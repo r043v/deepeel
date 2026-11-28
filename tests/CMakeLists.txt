@@ -178,6 +178,8 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_rng.nes
   ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_index.nes
   ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_branch.pce
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_pad.pce
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_vec.pce
   ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_adpcm.pce
   ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_sgx.pce
   ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_slide.pce

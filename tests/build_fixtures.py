@@ -860,6 +860,22 @@ def build_techniques_8bit(out):
     gb("fix_gb_cells", bytes.fromhex("af 2006 2004 00000000 18fe"))
     pce("fix_pce_decomp", bytes.fromhex("a200 a000 bd20e0 990020 c8 990020 c8 e8 e020 d0f0 80fe"), bytes(range(1, 33)))
     pce("fix_pce_status", bytes.fromhex("a9ff 5301 ad0000 2920 d004 a901 80fe a902 80fe"))   # technique 2: one VDC status read, branch on the VBlank flag
+    # the pad probe: lda $1000 (MPR0 = $FF, the hardware page — at boot m0boy maps every MPR to
+    # 0 but MPR7), bit 0 of the port is the I button (active low): the not-taken arm only runs
+    # with the button held (kernel mask DP_IN_B1, alternative 0)
+    pce("fix_pce_pad", bytes.fromhex("a9ff 5301 ad0010 2901 d002 80fe a901 80fe"))
+    # vector seeds (G1): the HuC6280 vector table under the power-on MPR — two distinct handlers
+    p = bytearray(0x4000)
+    pro = bytes.fromhex("a9f8 5302")
+    p[0:len(pro)] = pro
+    p[4:6] = bytes.fromhex("80fe")             # bra self
+    p[0x20:0x23] = bytes([0xE6, 0x00, 0x40])   # inc $00; rti
+    p[0x30:0x33] = bytes([0xE6, 0x01, 0x40])   # inc $01; rti
+    for v, tgt in ((0x1FF6, 0xE020), (0x1FF8, 0xE030), (0x1FFA, 0xE030), (0x1FFC, 0xE020)):
+        p[v], p[v + 1] = tgt & 0xFF, tgt >> 8
+    p[0x1FFE], p[0x1FFF] = 0x00, 0xE0
+    with open(os.path.join(out, "fix_pce_vec.pce"), "wb") as f:
+        f.write(p)
     pce("fix_pce_closure", bytes.fromhex("200be0 eaeaeaea 80fe"))
     # B8: page 1 (ROM $2000-$3FFF) never executes, so no window was journaled for it; its uncalled routine is still scanned
     # at the windows the mapper was seen to run code at

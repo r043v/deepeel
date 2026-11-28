@@ -237,23 +237,44 @@ static int pce_bank_view(DpMachine *m, unsigned bank) {
 // maps into RAM is legal, so only the low bound cuts
 static int pce_cut_pc(DpMachine *m, uint32_t pc) { (void)m; return pc < 0x2000u; }   // nonsense cut (audit E2): the MPR0 hardware I/O page never holds code
 static int pce_cut_sp(DpMachine *m) { pce_ensure(m); return dp_pce_cpu().s < 0x2000; }
-// shared DP_DEST_* knowledge: the VDC data ports write graphics memory, the
-// PSG (mirrored every $0400 from $0800) is fed music data
+// shared DP_DEST_* knowledge: the VDC data ports write graphics memory, the VCE color-data
+// port writes the palette, the PSG (mirrored every $0400 from $0800) is fed music data
 static uint8_t pce_data_dest(DpMachine *m, uint32_t a) {
     (void)m;
     uint32_t b = a & 0x1FFF;
     if (b >= 0x0104 && b <= 0x0107) return DP_DEST_VRAM;   // the VDC data ports
+    if (b >= 0x0404 && b <= 0x0405) return DP_DEST_CRAM;   // the VCE color-data word
     uint32_t off = (b - 0x0800) & 0x03FF;                  // the PSG mirrors every $0400
     if (b >= 0x0800 && off <= 9) return DP_DEST_MUSIC;
     return DP_DEST_NONE;
 }
+
 // the HuC6280 mirrors RAM into MPR-mapped windows (no fixed echo page): no pc cut
 
 // technique 2 (interrupts): where the CPU unmasks (CLI, PLP, RTI, or a write to the interrupt
 // mask $1402) one alternative per source (1 = VDC, 2 = timer) is forked with that source raised,
 // as the old PCE engine's fork_irq
 static int pce_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *bytes, unsigned k, uint8_t *save) {
-    (void)user; (void)pc;
+    (void)user;
+    // the old engine's pad forks: an abs read of the pad ports ($1000-$13FF of the hardware
+    // page 0xFF, as the bridge routes them) holds one button per alternative from here on
+    // (every mask with --pad-full, as the NES probe)
+    if ((bytes[0] == 0xAD || bytes[0] == 0xBD || bytes[0] == 0xB9 || bytes[0] == 0xBC || bytes[0] == 0xAE) &&   // lda/ldy/ldx abs[,x/y] — stores excluded
+        ((bytes[2] << 8) | bytes[1]) >= 0x1000 && ((bytes[2] << 8) | bytes[1]) <= 0x13FF &&
+        dp_pce_cpu().mpr[((bytes[2] << 8) | bytes[1]) >> 13] == 0xFF) {
+        static const uint32_t pads[] = { DP_IN_B1, DP_IN_B2, DP_IN_START, DP_IN_UP, DP_IN_RIGHT, DP_IN_DOWN, DP_IN_LEFT, DP_IN_SELECT };
+        unsigned n = m->pad_full ? dp_pad_count(m->input_bits) : (unsigned)(sizeof pads / sizeof *pads);
+        if (getenv("DP_PAD_DEBUG")) fprintf(stderr, "PADDBG k=%u n=%u pad_full=%u bits=%x\n", k, n, m->pad_full, m->input_bits);
+        if (k >= n) return 0;
+        uint8_t *tmp = malloc(m->state_bytes(m));
+        if (!tmp) return 0;
+        m->save(m, tmp);
+        m->set_input(m, m->pad_full ? dp_pad_subset(m->input_bits, k) : pads[k]);
+        m->save(m, save);
+        m->load(m, tmp);
+        free(tmp);
+        return 1;
+    }
     // `lda $0000..$03FF` of the VDC status register (I/O page mapped at MPR0): one state per status value,
     // the instruction runs on the live machine, A is overwritten, the state is saved, the live state restored
     if (bytes[0] == 0xAD && ((bytes[2] << 8) | bytes[1]) < 0x0400 && !(bytes[1] & 3)) {
@@ -345,6 +366,7 @@ DpMachine *dp_machine_pce(void) {
     DpMachine *m = calloc(1, sizeof *m);
     if (!w || !m) { free(w); free(m); return NULL; }
     m->name = "pce";
+    m->input_bits = 0xFF;   // up down left right I II Start Select (the pad probes)
     m->work_ram_base = 0x2000u; m->work_ram_len = 0x2000u;
     m->impl = w;             // the huc6280 DpIsa wrapper is not extracted yet
     m->state_bytes = pce_state_bytes;

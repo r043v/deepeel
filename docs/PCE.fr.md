@@ -9,15 +9,18 @@ signaler chaque lecture de la cartouche.
 
 ## Utilisation
 
-    deepeel pce explore jeu.pce [--tas FILE]... [--play FRAMES] [--sessions N] [--seed N]
-        [--max-total N] [--max-steps N] [--queue N] [--queue-max N] [--loop-cap N] [--fork-cap N]
-        [--novelty STEPS] [--novelty-frames N] [--novelty-archive N] [--novelty-cells]
-        [--pad-fork-cap N] [--irq-fork-cap N] [--no-irq-fork] [--no-static] [--no-infer]
-        [--multitap] [--jobs 2] [--entry ADDR]... [--seed-banks] [--seed-vectors N]
-        [--bank-dispatch] [--ctx-cap N] [--ctx-live] [--defer-tiers N] [--play-pool]
-        [--text rapport.txt] [--map carte.txt] [--png carte.png] [--evidence FILE]
-        [--summary FILE] [--core]
-    deepeel regs pce
+    deepeel pce explore jeu.pce [--tas FILE]... [--play-frames N] [--play-sessions N] [--sessions N]
+        [--max-total N] [--max-steps N] [--queue-max N] [--fork-cap N] [--fork-site-cap N] [--pad-full]
+        [--multitap] [--jobs 2] [--entry ADDR]... [--seed-banks] [--music-index [FILE]]
+        [--text rapport.txt] [--map carte.txt] [--png carte.png] [--summary FILE] [--cov FILE] [--evidence FILE]
+        [--watch] [--unbounded] [--time-limit N] [--core]
+
+Les options du moteur historique (`--novelty*`, `--pad-fork-cap`, `--irq-fork-cap`,
+`--no-static`, `--no-infer`, `--seed-vectors`, `--ctx-cap`, `--ctx-live`, `--loop-cap`,
+`--bank-dispatch`, `--demo`, `--lot`, `--tree`, `--export-state`, `--second-pass`, `--seed`)
+répondent « option retirée avec le moteur historique » au lieu de ne rien faire ;
+`--play`/`--sessions`/`--attract-frames` restent des alias des options de session du noyau.
+Voir `docs/PLAN-PCE-RETOUR.fr.md` pour l'inventaire du retrait et les tranches de retour.
 
 L'en-tête copieur de 512 octets est retiré s'il est présent. Les images de
 384 Kio suivent le découpage matériel (256 Kio en $00-$3F, la fin en
@@ -162,3 +165,17 @@ L'interpréteur et l'émetteur du recompilateur sont corrigés.
 **S2 : motif `lda #page ; tam #bit` (0.323.0).** Le balayage statique suit le nouveau mapping au lieu de s'arrêter au `tam`.
 Le compteur « through a lda/tam view » dénombre les `tam` ainsi résolus (non des octets) : Bonk 3 : 7, Tonma : 2,
 Raiden : 8 (`--max-total 3000`). Observations de l'outil ; le gain en octets n'est pas isolé.
+
+## 0.447.0 — retour des fourches pad dans le noyau
+
+Le détecteur de lecture manette de l'ancien moteur (`reads_pad`, `fork_pad`)
+revient dans le hook `pce_event_probe` : une lecture abs de `$1000-$13FF` sous
+la page `$FF` (MPR0 au boot m0boy) sème un état par bouton tenu, tous les
+masques avec `--pad-full` (D10 du noyau, plafonnement et compteurs génériques).
+`m->input_bits` est posé. Les vecteurs : l'entrée NMI (`$FFFC`) complète les
+entrées IRQ du registre plateforme (G1 générique — le semis par le registre
+couvrait déjà IRQ2/IRQ1/timer ; l'option morte `--seed-vectors` est retirée).
+La donnée couleur VCE (`$0404-$0405`) est typée `DP_DEST_CRAM` dans
+`data_dest` : les palettes entrent dans la couverture typée. Fixtures
+`fix_pce_pad` (16 variantes, 512 avec `--pad-full`) et `fix_pce_vec` (4
+graines de vecteurs) ; `tests/kernel_fixtures.sh`. Observations de l'outil.

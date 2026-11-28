@@ -37,6 +37,7 @@ static const DpEntry pce_entries[] = {
     { 0xFFF8, DP_SEED_IRQ, 1, "irq1" },
     { 0xFFFA, DP_SEED_IRQ, 1, "timer" },
     { 0xFFF6, DP_SEED_IRQ, 1, "irq2" },
+    { 0xFFFC, DP_SEED_IRQ, 1, "nmi" },   // the old engine's --seed-vectors seeded it too
 };
 
 static const DpPlatform pce_platform = {

@@ -1284,15 +1284,15 @@ static int cmd_nes(int argc, char **argv) {
 // PC Engine branch: the HuC6280 forking explorer over m0boy's machine.
 static int cmd_pce(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[2], "explore")) {
-        fprintf(stderr, "deepeel pce explore ROM [--tas FILE]... [--play FRAMES] [--sessions N] [--seed N] "
-                        "[--max-total N] [--max-steps N] [--queue N] [--loop-cap N] [--fork-cap N] "
-                        "[--novelty STEPS] [--novelty-frames N] [--novelty-archive N] [--novelty-cells] [--pad-fork-cap N] [--irq-fork-cap N] [--no-irq-fork] [--no-static] [--no-infer] [--multitap] [--jobs 2] "
-                        "[--text FILE] [--map FILE] [--png FILE] [--evidence FILE] [--entry ADDR]... [--seed-banks] [--music-index [FILE]] [--ctx-cap N] [--ctx-live] [--summary FILE]\n");
+        fprintf(stderr, "deepeel pce explore ROM [--tas FILE]... [--play-frames N] [--play-sessions N] [--sessions N] "
+                        "[--max-total N] [--max-steps N] [--queue-max N] [--fork-cap N] [--fork-site-cap N] [--pad-full] "
+                        "[--multitap] [--jobs 2] [--entry ADDR]... [--seed-banks] [--music-index [FILE]] "
+                        "[--text FILE] [--map FILE] [--png FILE] [--summary FILE] [--cov FILE] [--evidence FILE] "
+                        "[--watch] [--unbounded] [--time-limit N] [kernel options --*]\n");
         return 2;
     }
     const char *path = NULL, *png = NULL, *midx_file = NULL;
     DpPceOptions opt = dp_pce_options();
-    opt.demo_frames = DP_DEFAULT_ATTRACT_FRAMES;
     DpCliCommon cc = { .jobs = 1 };
     int core_flag = 1;   // the kernel is the only PCE engine
     int multitap = 0, use_core = core_flag; DpCoreConfig kcfg; dp_core_config_default(&kcfg);
@@ -1302,10 +1302,22 @@ static int cmd_pce(int argc, char **argv) {
         if (0) {}
         else if (!strcmp(a, "--core")) {}   // accepted: the kernel is the only engine
         else if (core_flag && dp_core_parse_option(&kcfg, argc, argv, i)) { i += dp_core_parse_option(&kcfg, argc, argv, i) - 1; }   // only with --core: the old engine owns --attract-frames etc.
+        // P14/M4: the historical engine's options answer instead of silently doing nothing
+        else if (!strcmp(a, "--novelty") || !strcmp(a, "--novelty-frames") || !strcmp(a, "--novelty-archive") || !strcmp(a, "--novelty-cells")
+              || !strcmp(a, "--pad-fork-cap") || !strcmp(a, "--irq-fork-cap") || !strcmp(a, "--no-static") || !strcmp(a, "--no-infer")
+              || !strcmp(a, "--seed-vectors") || !strcmp(a, "--ctx-cap") || !strcmp(a, "--ctx-live") || !strcmp(a, "--loop-cap")
+              || !strcmp(a, "--bank-dispatch") || !strcmp(a, "--demo") || !strcmp(a, "--lot") || !strcmp(a, "--spool")
+              || !strcmp(a, "--tree") || !strcmp(a, "--export-state") || !strcmp(a, "--second-pass") || !strcmp(a, "--seed")
+              || !strcmp(a, "--no-irq-fork")) {
+            fprintf(stderr, "deepeel: pce: %s: option retirée avec le moteur historique\n", a);
+            return 2;
+        }
+        // legacy aliases of the kernel's session options
+        else if (!strcmp(a, "--play") && i + 1 < argc) kcfg.play_frames = (uint32_t)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(a, "--sessions") && i + 1 < argc) kcfg.play_sessions = (uint32_t)strtoul(argv[++i], NULL, 0);
         DP_CLI_COMMON(opt, cc)
         DP_CLI_PLAYED(opt)
         else if (!strcmp(a, "--queue-max") && i + 1 < argc) opt.queue_max = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--seed-vectors")) opt.seed_vectors = 1;
         else if (!strcmp(a, "--seed-banks")) opt.seed_banks = 1;
         else if (!strcmp(a, "--music-index")) { if (i + 1 < argc && argv[i + 1][0] != '-') midx_file = argv[++i]; else midx_file = ""; }
         else if (!strcmp(a, "--entry") && i + 1 < argc) {
@@ -1317,10 +1329,6 @@ static int cmd_pce(int argc, char **argv) {
             if (opt.tas_count < 8) snprintf(opt.tas_paths[opt.tas_count++], 512, "%s", argv[++i]);
             else { fprintf(stderr, "deepeel: at most 8 TAS movies\n"); return 2; }
         }
-        else if (!strcmp(a, "--pad-fork-cap") && i + 1 < argc) opt.pad_fork_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--irq-fork-cap") && i + 1 < argc) opt.irq_fork_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--no-static")) opt.static_closure = 0;
-        else if (!strcmp(a, "--no-infer")) opt.infer = 0;
         else if (!strcmp(a, "--multitap")) multitap = 1;
         else if (skip_mapwin(argc, argv, &i)) {}
         else if (!path) path = a;
@@ -1330,8 +1338,6 @@ static int cmd_pce(int argc, char **argv) {
     const char *text = cc.text, *map = cc.map, *pce_ev = cc.evidence;
     dp_cli_arm_stop(cc.time_limit);
     if (opt.fork_cap > 255) opt.fork_cap = 255; // per-site counters are bytes
-    if (opt.pad_fork_cap > 255) opt.pad_fork_cap = 255;
-    if (opt.irq_fork_cap > 255) opt.irq_fork_cap = 255;
     if (multitap && pce_jobs > 1) { // the scan state is process-global: one instance only
         fprintf(stderr, "deepeel: --multitap keeps its scan state process-wide; running on one instance\n");
         pce_jobs = 1;
