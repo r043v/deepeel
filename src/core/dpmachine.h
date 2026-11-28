@@ -217,6 +217,10 @@ typedef struct DpIsa {
     // walked as an untrusted entry (provisional, never "executed").  `base` is the CPU address of rom[0].  Returns the
     // number written to `out` (at most `max`).
     size_t (*static_roots)(const uint8_t *rom, size_t n, uint32_t base, uint32_t *out, size_t max);
+    // C3/fix_pce_tam: 1 when the instruction writes the accumulator into the mapper selector
+    // (HuC6280 `tam #mask`); *sel receives the selector value.  The closure's bank simulation
+    // (closure_banks) queues the continuation under the re-mapped windows
+    int (*acc_map_write)(const uint8_t *bytes, uint32_t *sel);
 } DpIsa;
 
 const DpIsa *dp_isa_sm83(void);
@@ -377,6 +381,10 @@ struct DpMachine {
     // C3: 1 when a write to `addr` programs the cartridge mapper although the address is not in the ROM window (Sega $FFFC-$FFFF);
     // NULL: only writes into the ROM window count
     int (*mapper_reg)(struct DpMachine *, uint32_t addr);
+    // C3/fix_pce_tam: the target of DpIsa.acc_map_write — the MPRs selected by `sel` take `val`
+    // (HuC6280 tam: the lda #page / tam #mask motif of the old engine).  The closure's bank
+    // simulation walks the continuation under the re-mapped windows.  NULL: no selector model
+    int (*map_sel_write)(struct DpMachine *, uint32_t sel, uint8_t val);
     // C3: 1 when an OUT to this port is a memory-control write (a mapper/slot decoder can
     // hide the cartridge ROM and the stack RAM): the static walk then discards its concrete
     // SP and its ghost-return pile (the Sega closure's port_effect).  `port_known` = the

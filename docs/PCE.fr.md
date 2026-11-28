@@ -179,3 +179,11 @@ La donnée couleur VCE (`$0404-$0405`) est typée `DP_DEST_CRAM` dans
 `data_dest` : les palettes entrent dans la couverture typée. Fixtures
 `fix_pce_pad` (16 variantes, 512 avec `--pad-full`) et `fix_pce_vec` (4
 graines de vecteurs) ; `tests/kernel_fixtures.sh`. Observations de l'outil.
+`fix_pce_tam*` (0.447.0, même version) : le motif `lda #page ; tam #bit` revient
+sous forme générique — `DpIsa.acc_map_write` (le `tam` y est reconnu) et
+`DpMachine.map_sel_write` (`dp_pce_set_mpr_mask`) prolongent la simulation de
+banques de la closure (`closure_banks`) : la continuation du parcours statique
+est suivie sous les fenêtres re-mappées (compteur « closure bank writes
+simulated during walks », fixture `fix_pce_tam`). Là où l'exécution naturelle
+a déjà changé les MPR, la closure voit la vue courante ; le gain porte sur le
+côté non exécuté d'un conditionnel prouvé statiquement.

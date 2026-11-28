@@ -210,6 +210,13 @@ int dp_pce_bank16(uint32_t block) {
     return ok;
 }
 
+// the MPRs selected by `sel` take `v` (the closure's tam simulation: the lda #page / tam #mask motif)
+void dp_pce_set_mpr_mask(uint32_t sel, uint8_t v) {
+    for (unsigned i = 0; i < 8; i++)
+        if (sel & (1u << i)) machine.cpu.mpr[i] = v;
+    huc6280_map(&machine.cpu);
+}
+
 // map the physical ROM page into the window of pc and start there; 0 when no MPR value maps it
 int dp_pce_enter(uint32_t rom_page, uint16_t pc) {
     for (unsigned v = 0; v < 0x80; v++)

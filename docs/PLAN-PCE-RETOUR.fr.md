@@ -48,6 +48,13 @@ vecteurs distincts), lignes dans `tests/kernel_fixtures.sh`.
   registres), play-pool, loop-cap à paliers : rendement jamais isolé ou
   remplacé par la frontière/pool du noyau.
 
+## Fait ici (tranches 2)
+
+5. **Suivi `lda #page ; tam #bit` (S2, `fix_pce_tam*`)** — `DpIsa.acc_map_write`
+   + `DpMachine.map_sel_write`, la simulation de banques de la closure suit la
+   continuation sous les fenêtres re-mappées (générique : toute ISA à
+   sélecteur écrit par A peut l'utiliser).
+
 ## Tranches suivantes (au plan général, pas ici)
 
 | Objet | Où |

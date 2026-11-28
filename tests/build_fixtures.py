@@ -882,13 +882,14 @@ def build_techniques_8bit(out):
     pce("fix_pce_deadpage", bytes.fromhex("80fe"))
     with open(os.path.join(out, "fix_pce_deadpage.pce"), "r+b") as f:
         f.seek(0x2100); f.write(bytes.fromhex("a901 a200 e8 e003 d0fb 60"))
-    # S2 TAM peephole: lda #1 / tam #$80 remaps the executing window to ROM page 1; the swept fall-through is
-    # followed there (page 1 holds nop,nop,bra * at the same offset)
+    # S2 TAM motif (kernel form): the executed path jumps over the block; the proof pass walks the
+    # beq fall-through, the closure sees lda #1 / tam #$80 and walks the continuation under the
+    # re-mapped MPR7 (page 1 holds nops + a self-loop at $E00E, 4 static-only bytes)
     p = bytearray(0x4000)
     p[0:4] = bytes.fromhex("a9f85302")
-    p[4:8] = bytes.fromhex("a9015380")
-    p[8:10] = bytes.fromhex("80fe")
-    p[0x2000 + 8:0x2000 + 14] = bytes.fromhex("eaea4c00e0ea")
+    p[4:14] = bytes.fromhex("a200 e000 f008 a901 5380")   # ldx/cpx/beq over lda #1 / tam #$80
+    p[18:20] = bytes.fromhex("80fe")                       # $E012: the natural loop
+    p[0x200E:0x2012] = bytes.fromhex("eaea80fe")           # page 1 at $E00E, the tam continuation
     p[0x1FFE], p[0x1FFF] = 0x00, 0xE0
     with open(os.path.join(out, "fix_pce_tam.pce"), "wb") as f:
         f.write(p)

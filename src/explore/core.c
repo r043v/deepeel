@@ -513,14 +513,17 @@ static int regwalk_insert(RegWalk *rw, uint64_t key) {   // 1 inserted, 0 refuse
     return 0;
 }
 #define CLOSURE_BANK_NODES 16
-typedef struct { uint32_t addr; uint8_t val; int parent; } BankPoke;
+typedef struct { uint32_t addr; uint8_t val; int parent; uint32_t sel; } BankPoke;
 static inline unsigned reg_of(const DpCoreResult *r, uint32_t addr);
 // put the machine in the view of `node`: the saved live state, then the chain of mapper writes that led to the node
 static void bank_apply(DpMachine *m, const uint8_t *snap, const BankPoke *pk, int node) {
     int chain[CLOSURE_BANK_NODES + 1], n = 0;
     for (int i = node; i > 0 && n < CLOSURE_BANK_NODES; i = pk[i].parent) chain[n++] = i;
     m->load(m, snap);
-    while (n--) m->poke(m, pk[chain[n]].addr, pk[chain[n]].val);
+    while (n--) {
+        if (pk[chain[n]].sel) m->map_sel_write(m, pk[chain[n]].sel, pk[chain[n]].val);   // tam: the MPRs the mask selects
+        else m->poke(m, pk[chain[n]].addr, pk[chain[n]].val);
+    }
 }
 // C3: the return stack of a walk path (the shadow of what the real stack would hold): a direct call pushes its return address and the walk
 // continues there only when the callee reaches a return, so inline data after a call (the callee pops it and jumps past) is never swept
@@ -754,7 +757,7 @@ static void closure_run(DpCoreResult *r, const ClosureView *v, const DpIsa *isa,
         }
         if (!pass) budget--;   // a walk through known code has its own allowance (kthru), it never eats the budget of new code
         if (v->m && r->closure_banks) {
-            uint8_t av; uint32_t ad;
+            uint8_t av; uint32_t ad, sel;
             if (isa->acc_imm && isa->acc_imm(b, &av)) { acc = av; acc_known = 1; acc_age = 0; }
             else if (isa->st_acc_abs && isa->st_acc_abs(b, &ad)) {
                 int is_map = acc_known && v->m->poke && npk < CLOSURE_BANK_NODES &&
@@ -764,12 +767,24 @@ static void closure_run(DpCoreResult *r, const ClosureView *v, const DpIsa *isa,
                     if (snap) {
                         // additive and last: the walk goes on under the view it already has (exactly the plain walk); the continuation under
                         // the new view is queued behind it and only gets what budget is left
-                        pk[++npk] = (BankPoke){ ad, acc, cur }; r->closure_bank_sims++;
+                        pk[++npk] = (BankPoke){ ad, acc, cur, 0 }; r->closure_bank_sims++;
                         if (CLOSURE_ROOM()) { rets[sp] = cr; stack[sp][0] = pc + f.length; stack[sp][1] = bk; stack[sp][2] = trust; stack[sp][3] = (uint32_t)npk; rg[sp] = regs; sp++; }
                         else r->closure_stack_dropped++;
                     }
                 }
-            } else if (acc_known && (f.kind != DP_FLOW_SEQ || ++acc_age > 2)) acc_known = 0;
+            }
+            // C3/fix_pce_tam: the HuC6280's lda #page / tam #mask motif — A goes into the selected MPRs,
+            // the walk continues under the re-mapped windows (the old engine's static_tam, generic form)
+            else if (isa->acc_map_write && v->m->map_sel_write && acc_known && npk < CLOSURE_BANK_NODES &&
+                     isa->acc_map_write(b, &sel) && sel) {
+                if (!snap) { snap = malloc(v->m->state_bytes(v->m)); if (snap) v->m->save(v->m, snap); }
+                if (snap) {
+                    pk[++npk] = (BankPoke){ 0, acc, cur, sel }; r->closure_bank_sims++;
+                    if (CLOSURE_ROOM()) { rets[sp] = cr; stack[sp][0] = pc + f.length; stack[sp][1] = bk; stack[sp][2] = trust; stack[sp][3] = (uint32_t)npk; rg[sp] = regs; sp++; }
+                    else r->closure_stack_dropped++;
+                }
+            }
+            else if (acc_known && (f.kind != DP_FLOW_SEQ || ++acc_age > 2)) acc_known = 0;
         }
         if (isa->out_port && v->m && v->m->port_control) {   // C3: an OUT to a memory-control port can hide the stack RAM and the mapped ROM:
             int pk = 0; uint16_t pv = 0;                     // the concrete SP and the ghost-return pile die (the Sega closure's port_effect)

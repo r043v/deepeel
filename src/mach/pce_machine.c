@@ -232,6 +232,13 @@ static int pce_bank_view(DpMachine *m, unsigned bank) {
     pce_ensure(m);
     return bank ? dp_pce_bank16(bank) : 0;
 }
+// the closure's tam simulation (C3/fix_pce_tam): the MPRs the mask selects take A
+static int pce_map_sel_write(DpMachine *m, uint32_t sel, uint8_t val) {
+    pce_ensure(m);
+    if (!sel || sel > 0xFF) return 0;
+    dp_pce_set_mpr_mask(sel, val);
+    return 1;
+}
 // nonsense cut (audit E2): the HuC6280 stack lives in work RAM $2000-$3FFF
 // (MPR1) — an SP below that pops the hardware I/O page; a stack an MPR2+ page
 // maps into RAM is legal, so only the low bound cuts
@@ -389,6 +396,7 @@ DpMachine *dp_machine_pce(void) {
     m->set_pc = pce_set_pc;
     m->seed_regs = pce_seed_regs;
     m->bank_view = pce_bank_view;
+    m->map_sel_write = pce_map_sel_write;
     m->cut_sp = pce_cut_sp;
     m->data_dest = pce_data_dest;
     m->frame = pce_frame;
