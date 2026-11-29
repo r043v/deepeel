@@ -2154,7 +2154,7 @@ static int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
     if (fclose(f) != 0) ok = 0;
     if (ok && rename(temp, path) != 0) ok = 0;
     if (!ok) {
-        fprintf(stderr, "deepeel: failed to save complete kernel frontier: %s\n", path);
+        fprintf(stderr, "deepeel: failed to save complete kernel frontier: %s: %s\n", path, strerror(errno));
         unlink(temp);
         return 0;
     }

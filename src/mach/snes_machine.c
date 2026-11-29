@@ -265,7 +265,7 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
 
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
-                           uint32_t spc_clock_hz, int sram_fill) {
+                           uint32_t spc_clock_hz, int sram_fill, int s9x_poweron) {
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
@@ -285,9 +285,66 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map));
     machine.spc_clock_hz = spc_clock_hz;
+    /* snes9x keys this game fix on the extended-header ROMId "JG" (0xFFB2 in
+     * this dump) or the cartridge title; the title covers both the USA dump
+     * and the JPN one snes9x also lists (memmap.cpp).  This dump's title
+     * sits at 0xFFC0, not the LoROM 0x7FC0 slot snes_header_byte reads, so
+     * test the standard header slots directly. */
+    static const char jg_titles[][17] = {"ILLUSION OF GAIA ", "GAIA GENSOUKI 1 "};
+    static const uint32_t jg_slots[] = {0x7fc0, 0xffc0, 0x1ffc0, 0x40ffc0};
+    int is_jg = 0;
+    for (unsigned s = 0; s < 4 && !is_jg; s++)
+        for (unsigned t = 0; t < 2 && !is_jg; t++) {
+            is_jg = jg_slots[s] + 16 <= size;
+            for (unsigned i = 0; i < 16 && is_jg; i++)
+                if ((char)rom[jg_slots[s] + i] != jg_titles[t][i]) is_jg = 0;
+        }
+    is_jg = is_jg && s9x_poweron && !spc_clock_hz;
+    if (is_jg) {
+        /* snes9x paces the SPC700 at OneCycle master clocks per SPC cycle and
+         * its game-fix table runs Illusion of Gaia / Gaia Gensouki (ROMId
+         * "JG") at 13 instead of the default 21 (memmap.cpp, "APU timing
+         * hacks"); the boot SPC program upload flows through that faster
+         * APU, so the whole intro timing follows it. */
+        machine.spc_clock_hz = 21477272u / 13u;
+    }
     reset_master_clocks = reset_clocks;
+    /* snes9x transfers a whole general-DMA channel at the $420B write and
+     * charges the S-CPU once (dma.cpp S9xDoDMA); pacing the channel byte by
+     * byte delays the boot WRAM clear by about a frame and a half. */
+    machine.mdma_bulk = s9x_poweron;
     machine.cpu.slow += reset_master_clocks;
     if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
+    if (s9x_poweron) {
+        /* snes9x power-on state, beyond the WRAM fill above: the ARAM page
+         * template (apu.cpp S9xSoftResetAPU: zero/alternate-$FF $20-byte
+         * blocks, one page copied to all 256), the 64-byte SPC IPL ROM
+         * copied under its mapping window, $F1 = $80, and the CGRAM
+         * gradient (ppu.cpp S9xResetPPUCommon). */
+        static const uint8_t ipl_rom[64] = {
+            0xCD,0xEF,0xBD,0xE8,0x00,0xC6,0x1D,0xD0,0xFC,0x8F,0xAA,0xF4,0x8F,
+            0xBB,0xF5,0x78,0xCC,0xF4,0xD0,0xFB,0x2F,0x19,0xEB,0xF4,0xD0,0xFC,
+            0x7E,0xF4,0xD0,0x0B,0xE4,0xF5,0xCB,0xF4,0xD7,0x00,0xFC,0xD0,0xF3,
+            0xAB,0x01,0x10,0xEF,0x7E,0xF4,0x10,0xEB,0xBA,0xF6,0xDA,0x00,0xBA,
+            0xF4,0xC4,0xF4,0xDD,0x5D,0xD0,0xDB,0x1F,0x00,0x00,0xC0,0xFF
+        };
+        uint8_t *aram = machine.smp.ram;
+        for (unsigned page = 0; page < 256; page++)
+            for (unsigned block = 0; block < 8; block++)
+                memset(aram + page * 0x100 + block * 0x20, block & 1 ? 0xff : 0x00, 0x20);
+        memcpy(aram + 0xffc0, ipl_rom, sizeof ipl_rom);
+        aram[0xf1] = 0x80;
+        /* ports_out keep the reset's $AA/$BB ready signature: snes9x's real
+         * IPL ROM answers it within its first instructions, the simulated
+         * handshake must answer from reset or the game's boot wait never
+         * ends. */
+        for (unsigned c = 0; c < 256; c++) {
+            uint16_t color = (uint16_t)(((c & 7) << 2) | (((c >> 3) & 7) << 7) |
+                                        ((c & 0x80) ? 0x4000 : 0));
+            machine.cgram[c * 2] = (uint8_t)color;
+            machine.cgram[c * 2 + 1] = (uint8_t)(color >> 8);
+        }
+    }
     input = (MovieState){0};
     movie_boundary = boundary;
     if (sram_fill >= 0) memset(machine.sram, sram_fill, machine.sram_bytes);

@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <time.h>
 #include "snes9x.h"
 #include "memmap.h"
 #include "apu.h"
@@ -23,6 +25,7 @@
 #include "gfx.h"
 #include "soundux.h"
 #include "conffile.h"
+#include "ppu.h"
 #include "port.h"
 
 static FILE* dsy;
@@ -30,6 +33,8 @@ static uint32_t last_written = 0;
 static uint32_t g_first = 0, g_last = 0;
 static char** g_checkpoints;
 static int g_ncheckpoints;
+static const char* g_frames_dir = NULL; // watch mode: one PPM per movie frame
+static bool g_pace = FALSE;             // wait until the viewer ate the last image
 
 static void fail (const char* message);
 static void dump_frame (uint32 frame);
@@ -389,8 +394,50 @@ void CallRegisteredLuaMemHook (unsigned int, int, unsigned int, LuaMemHookType)
 // Called by S9xMovieUpdate right after each movie frame latch: the same
 // anchor the Lua frameadvance/framecount capture used. The state is the end
 // of the previous emulation frame with this frame's inputs just latched.
+// Watch feed: PPM (PIL sniffs the content, the lsnes feed names files .png).
+static void write_frame_image (uint32 frame)
+{
+    char path[_MAX_PATH];
+    char temp[_MAX_PATH];
+    sprintf(path, "%s/frame-%u.png", g_frames_dir, frame);
+    // publish under a temporary name: the watch reader must never see a
+    // half-written image (rename is atomic on the same directory)
+    sprintf(temp, "%s/frame-%u.tmp", g_frames_dir, frame);
+    FILE* out = fopen(temp, "wb");
+    if (!out)
+        fail("cannot write watch image");
+    uint32 width = IPPU.RenderedScreenWidth;
+    uint32 height = IPPU.RenderedScreenHeight;
+    fprintf(out, "P6\n%u %u\n255\n", width, height);
+    for (uint32 y = 0; y < height; y++)
+    {
+        const uint16* line = (const uint16*)(GFX.Screen + y * GFX.Pitch);
+        for (uint32 x = 0; x < width; x++)
+        {
+            uint16 pixel = line[x];
+            fputc(((pixel >> 11) & 0x1F) << 3, out);
+            fputc(((pixel >> 5) & 0x3F) << 2, out);
+            fputc((pixel & 0x1F) << 3, out);
+        }
+    }
+    fclose(out);
+    if (rename(temp, path) != 0)
+        fail("cannot publish watch image");
+}
+
 static void movie_frame_hook (uint32 frame)
 {
+    if (g_frames_dir)
+    {
+        char previous[_MAX_PATH];
+        sprintf(previous, "%s/frame-%u.png", g_frames_dir, frame - 1);
+        while (g_pace && frame > 1 && access(previous, F_OK) == 0)
+        {
+            struct timespec pause = {0, 1000000}; // viewer still on the last image
+            nanosleep(&pause, NULL);
+        }
+        write_frame_image(frame);
+    }
     if (frame < g_first || frame > g_last)
         return;
     dump_frame(frame);
@@ -430,6 +477,17 @@ int main (int argc, char** argv)
     g_last = (uint32) atoi(argv[5]);
     g_checkpoints = argv + 6;
     g_ncheckpoints = argc - 6;
+    for (int i = 6; i < argc; i++)
+    {
+        if (!strncmp(argv[i], "--frames-dir=", 13))
+        {
+            g_frames_dir = argv[i] + 13;
+            g_checkpoints = argv + i + 1;
+            g_ncheckpoints = argc - i - 1;
+        }
+        else if (!strcmp(argv[i], "--pace"))
+            g_pace = TRUE;
+    }
 
     // Mirror the win32 port defaults (wconfig.cpp InitDefaults) that the
     // published Snes9x 1.43 v9 TAS ran with; GUI-only fields omitted.
@@ -504,6 +562,10 @@ int main (int argc, char** argv)
     }
     if (S9xMovieOpen(movie_path, TRUE, sync_flags, info.SyncFlags2) != SUCCESS)
         fail("cannot open movie");
+    // Tile caches and the reduced buffers; without it only the backdrop is
+    // drawn (the movie's embedded savestate is not enough to set these up).
+    if (!S9xGraphicsInit())
+        fail("cannot init graphics");
 
     dsy = fopen(dsy_path, "wb");
     if (!dsy)
@@ -511,7 +573,8 @@ int main (int argc, char** argv)
     fwrite("DSY2", 1, 4, dsy);
 
     S9xMovieFrameHook = movie_frame_hook;
-    while (last_written < g_last)
+    // Watch mode (--frames-dir) replays the whole film; dumps stop at g_last.
+    while (last_written < g_last || (g_frames_dir && !S9xMovieFinished()))
         S9xMainLoop();
     if (fclose(dsy) != 0)
         fail("capture write failed");

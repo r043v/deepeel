@@ -70,11 +70,19 @@ def m0boy(args, stream, emulator, movie, reference=None):
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
     if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
         settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(movie))
-    if (args.platform == "snes" and not args.source_driver
-            and SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes"):
-        settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
-    if args.compat and SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes":
-        settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
+    if (args.platform == "snes" and not args.source_driver):
+        driver = SNES_REFERENCE_BINARIES.get(emulator, ("",))[0]
+        if driver == "lsnes":
+            settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
+        elif emulator == "Snes9x 1.43 v9":
+            # snes9x latches the movie inputs at vcounter 224 (PPU.ScreenHeight)
+            settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "snes9x-compatibility"
+    if SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes":
+        if args.compat:
+            settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
+    elif emulator == "Snes9x 1.43 v9":
+        # snes9x fills WRAM with 0x55 at reset, like lsnes v085.
+        settings["DEEPEEL_TAS_SNES_COMPAT"] = "snes9x"
     return command, settings, fingerprint(args.deepeel), ["frame", "native-save"], None
 
 
@@ -105,7 +113,7 @@ SNES_REFERENCE_BINARIES = {
     # films headless for the DSY2 capture. Not the published v9 executable;
     # documented as a tool observation.
     "Snes9x 1.43 v9": (
-        "snes9x", ".smv", "12361523223f588aaa98b0f534bcb8fd39ee2a4458c07882018c127b7625bc2a"),
+        "snes9x", ".smv", "f45e60adcd7f3637d911e5c8ec403a4c0884c4945b5419198b7e8b37fd22627a"),
 }
 SNES9X_LUA51_SHA256 = "e7f71ab646fe4aa48985fd078b61b4b84579da8fcc100b49e6813fd16a15fc1b"
 BIZHAWK_LIBSNES_SHA256 = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9"

@@ -368,3 +368,41 @@ python tools/snes_watch.py build/deepeel ROM.sfc FILM.lsmv lsnes-bsnes.exe \
 Le lanceur utilise la base TASVideos locale pour identifier le film, puis vérifie
 le binaire lsnes et le SHA-256 de la ROM. Il utilise Wine, Xvfb et Pillow.
 Fermer la fenêtre arrête les deux replays.
+
+### Profil snes9x 1.43 (859M)
+
+Le rejeu côte à côte avec la référence snes9x 1.43 (film 859M) révèle deux
+écarts de timing au démarrage d'Illusion of Gaia, désormais corrigés :
+
+- **Horloge du SPC700 « JG »** : snes9x 1.43 table l'horloge SPC sur 13
+  cycles maître par cycle SPC au lieu des 21 par défaut pour les ROM dont
+  l'identifiant étendu est `JG` — Illusion of Gaia et Gaia Gensouki
+  (« APU timing hacks », `memmap.cpp`). Le test se fait sur le titre de la
+  cartouche dans les emplacements d'en-tête usuels, car le `ROMId` de ce
+  dump vit à `$FFB2` et non à `$7FC0`. Le runtime de m0boy règle alors
+  `spc_clock_hz` à 2 147 7272/13 ≈ 1 652 097 Hz.
+- **DMA générale en bloc** : snes9x 1.43 transfère un canal complet de DMA
+  générale à l'écriture de `$420B` et ne charge le temps bus qu'une seule
+  fois sur l'horloge S-CPU (`dma.cpp`, `S9xDoDMA`). L'option `mdma_bulk`
+  du profil réplique ce comportement ; le mode par défaut reste le pacing
+  octet par octet contre les fins de tranche.
+- **Persistance `$F4`-`$F7` en ARAM** : snes9x route les écritures des
+  ports par le SPC700 vers `APU.OutPorts` seulement (l'A-RAM garde son
+  octet de reset) tandis que les écritures du S-CPU à `$2140`-`$2143` sont
+  réfléchies dans `IAPU.RAM` (`ppu.cpp`). m0boy suit désormais exactement
+  cette politique. Une expérience intermédiaire qui prêtait des cycles SPC
+  au S-CPU entre les deux écritures d'une paire a été abandonnée : elle
+  corrompt le flux de l'upload IPL.
+
+Avec `DEEPEEL_DSY_SNES_BOUNDARY=snes9x-compatibility`, la comparaison
+trame par trame des 60 premières trames de 859M donne : WRAM, VRAM, CGRAM
+et OAM concordent sur toutes les trames ; les flux de ports de l'upload
+IPL sont identiques octet par octet. Il reste l'octet bas du PC S-CPU
+(`0x30` contre `0x2f`) au repère de la ligne 224 — un écart de frontière
+d'instruction — et quelques octets internes du SPC700 en ARAM
+(`$01`, `$43`, `$51`, `$F2`/`$F3`, `$FD`/`$FE`), qui grandissent quand la
+musique démarre vers la trame 58.
+
+L'outil `output/port-trace/dsydiff.py` compare deux flux DSY2 et liste
+chaque trame divergente avec le décompte et le premier décalage par
+domaine. Les sorties de référence sont dans `output/desync-859m-62/`.

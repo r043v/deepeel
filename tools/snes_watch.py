@@ -61,27 +61,34 @@ def watch(args):
     metadata = tasmeta.require_movie(args.deepeel, args.rom, desync_run.timeline_frames(args.movie),
                                     args.movie_id or folder_id)
     emulator = metadata["emulator"]
-    if desync_run.SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] != "lsnes":
-        raise ValueError("this SNES watch requires a TASVideos lsnes rr2-β23 movie")
+    driver = desync_run.SNES_REFERENCE_BINARIES.get(emulator, ("",))[0]
+    if driver not in ("lsnes", "snes9x"):
+        raise ValueError("this SNES watch requires an lsnes rr2-β23 or Snes9x 1.43 v9 movie")
     total = metadata["frames"]
     run = SimpleNamespace(**vars(args), platform="snes", from_frame=1, frames=total,
                           checkpoint=[], source_driver=None)
     desync_run.validate_snes_reference(run, emulator, args.reference, args.movie)
-    command, settings, _, _ = desync_run.m0boy(run, None, emulator, args.movie)
+    command, settings, _, _, _ = desync_run.m0boy(run, None, emulator, args.movie)
     command += ["--watch", "60"]
     settings.update(DP_WATCH_FPS="60", DP_WATCH_SMOOTH="0", DEEPEEL_REF_NAME=emulator,
                     DEEPEEL_REF_WAIT_S="20")
 
     with tempfile.TemporaryDirectory(prefix="deepeel-snes-watch-") as temp:
         directory = Path(temp)
-        script = directory / "watch.lua"
-        script.write_text(f"local last_frame = {total}\n" +
-                          Path(__file__).with_name("lsnes_watch.lua").read_text())
         feed_path = directory / "reference.feed"
+        if driver == "snes9x":
+            # Native harness: replays the SMV itself, paced to the viewer.
+            reference_command = [str(args.reference), str(args.rom), str(args.movie),
+                                 str(directory / "capture.dsy"), "1", "1",
+                                 f"--frames-dir={directory}", "--pace"]
+        else:
+            script = directory / "watch.lua"
+            script.write_text(f"local last_frame = {total}\n" +
+                              Path(__file__).with_name("lsnes_watch.lua").read_text())
+            reference_command = ["xvfb-run", "-a", "wine", str(args.reference),
+                                 f"--lua={wine_path(script)}", "--unpause",
+                                 f"--rom-a={wine_path(args.rom)}", wine_path(args.movie)]
         settings["DEEPEEL_REF_FEED"] = str(feed_path)
-        reference_command = ["xvfb-run", "-a", "wine", str(args.reference),
-                             f"--lua={wine_path(script)}", "--unpause",
-                             f"--rom-a={wine_path(args.rom)}", wine_path(args.movie)]
         reference_env = os.environ.copy()
         reference_env.pop("WAYLAND_DISPLAY", None)
         reference_env.setdefault("WINEDEBUG", "-all")
