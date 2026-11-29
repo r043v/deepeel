@@ -202,9 +202,8 @@ de cette commande prennent en charge BK2, LSMV et SMV. Le cœur doit
   pilote doit reproduire le schéma du cœur intégré pour la plateforme
   correspondante. Les repères intra-trame restent un jalon distinct.
 
-Le pilote lsnes pour 4540M reste à fournir. La présence du nom exact
-dans le manifeste identifie le logiciel attendu. Le superviseur compare
-cette valeur à celle déclarée par le pilote externe.
+Le superviseur compare le nom exact de l'émulateur attendu à celui
+déclaré par le pilote externe.
 
 Pour une référence qui expose un sous-ensemble de l'état machine, répéter
 `--domain NOM` dans `desync run` ou `desync inspect`. Le comparateur exige
@@ -212,3 +211,32 @@ la présence et la même taille de chaque domaine demandé, à chaque trame
 comparée. La sélection est inscrite dans le manifeste et réutilisée à la
 réouverture de la session. Sans sélection explicite, le schéma complet reste
 obligatoire.
+
+### État machine de SmashManiac avec lsnes
+
+Le pilote intégré accepte le `lsnes-bsnes.exe` rr2‑β23 officiel sous Wine.
+Le binaire SNES a la même empreinte dans l'archive et dans l'installateur
+SGB de [TASVideos](https://tasvideos.org/EmulatorResources/Lsnes). Le pilote
+vérifie cette empreinte et celle de la ROM contenue dans le LSMV. lsnes
+charge lui-même le film avec son cœur bsnes v085 Compatibility et rejoue
+les entrées, y compris les resets.
+
+```sh
+deepeel desync run --platform snes --rom gaia.sfc --movie film.lsmv \
+  --movie-id 4540M --reference /chemin/lsnes-bsnes.exe --frames 120 \
+  --checkpoint 30 --checkpoint 120 --out output/gaia-4540M-desync
+```
+
+La comparaison porte par défaut sur WRAM, VRAM, A-RAM, OAM, CGRAM et
+les registres architecturaux du S-CPU. Le pilote exporte aussi la SRAM
+et l'IRAM SA-1 quand elles existent. Le snapshot natif de chaque
+émulateur est conservé à chaque `--checkpoint`. Celui de lsnes contient
+son état sérialisé, le film et ses compteurs de scrutation. Pour un
+checkpoint après la trame N, lsnes inscrit N+1 dans `saveframe` et
+synchronise les composants au moment de sérialiser. Le pilote vérifie
+ce curseur dans l'archive. La reprise appariée reste à implémenter.
+
+Le DSY2 rapproche les mêmes trames du film. Le relevé lsnes vient de
+`on_frame_emulated` et le relevé m0boy de sa fin de trame. L'identité
+du cycle matériel entre ces repères reste à établir, notamment pour
+interpréter les registres et les resets intra-trame.

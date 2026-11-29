@@ -88,6 +88,34 @@ def gambatte(args, stream, emulator):
     return command, {}, fingerprint(args.reference), ["frame", "native-save", "native-load"]
 
 
+LSNES_SNES = "lsnes rr2-β23 (with SGB Core)"
+LSNES_SNES_SHA256 = "d2324a06e11881592227440790be95b01136a94a89c07fb28299bd8985173323"
+
+
+def bundled_source(args, stream, emulator):
+    if args.platform != "snes" or emulator != LSNES_SNES:
+        return gambatte(args, stream, emulator)
+    if not args.reference:
+        raise ValueError("the lsnes source driver requires --reference /path/to/lsnes-bsnes.exe")
+    binary = fingerprint(args.reference)
+    if binary["sha256"] != LSNES_SNES_SHA256:
+        raise ValueError("expected the published lsnes rr2-beta23 SNES executable")
+    if args.movie.suffix.lower() != ".lsmv":
+        raise ValueError("the lsnes source driver requires an LSMV film")
+    with zipfile.ZipFile(args.movie) as archive:
+        rom_hash = archive.read("rom.sha256").decode("ascii").strip()
+    if rom_hash != fingerprint(args.rom)["sha256"]:
+        raise ValueError("ROM SHA-256 does not match the LSMV")
+    command = [sys.executable, str(HERE / "lsnes_dsy.py"), str(args.reference),
+               str(args.rom), str(args.movie), str(stream), "--frames", str(args.frames),
+               "--from-frame", str(args.from_frame)]
+    for frame in args.checkpoint:
+        command += ["--checkpoint", str(frame)]
+    if not args.domain:
+        args.domain = ["wram", "vram", "aram", "oam", "cgram", "scpu_regs"]
+    return command, {}, binary, ["frame", "native-save"]
+
+
 def external_source(args, stream, emulator):
     adapter = str(args.source_driver)
     identity = subprocess.run([adapter, "--identify"], env=clean_env(), text=True,
@@ -167,7 +195,7 @@ def replay(args):
         raise ValueError("checkpoints must lie within the capture window")
     args.checkpoint = sorted(set(args.checkpoint))
     drivers = []
-    source = external_source if args.source_driver else gambatte
+    source = external_source if args.source_driver else bundled_source
     for index, name in enumerate(args.core or ["m0boy", "source"]):
         stream = f"{index}-{name}.dsy"
         adapter = m0boy if name == "m0boy" else source

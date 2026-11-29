@@ -36,8 +36,9 @@ le manifeste, le pilote Gambatte de BizHawk 2.3 et 2.3.2 et les états
 natifs aux points de reprise appariés. La reprise orchestrée et les
 repères matériels plus fins restent à implémenter. Le même superviseur
 [lance les cœurs par plateforme et accepte un pilote externe](DESYNC.fr.md#pilote-externe-et-rejeu-snes).
-Le rejeu m0boy de 4540M est branché. Le pilote lsnes et la comparaison
-à la référence restent ouverts.
+[Le rejeu de 4540M avec lsnes](DESYNC.fr.md#état-machine-de-smashmaniac-avec-lsnes)
+capture les mémoires et les registres du S-CPU et produit des états natifs
+appariés. Le repère matériel commun et la reprise de ces états restent ouverts.
 
 ## Architecture
 
