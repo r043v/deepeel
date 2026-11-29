@@ -7035,3 +7035,7 @@ l'outil, cause non isolée, aucune référence FCEUX disponible localement).
   Reset de la Master System pendant les sessions. WonderSwan : les deux pavés
   complets (X1 à X4, Y1 à Y4) ; `Y2` était traduit en `X2`.
 - Sans effet mesurable sur WS, MSX et SG en 4 minutes.
+
+L’exploration PC Engine prend aussi en charge les images de piste de données
+CD-ROM² `.pcecd`. Voir [le guide PC Engine](PCE.fr.md) pour la conversion et
+les capacités du modèle CD.

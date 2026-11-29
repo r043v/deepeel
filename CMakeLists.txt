@@ -557,21 +557,24 @@ set_target_properties(deepeel_nes PROPERTIES IMPORTED_LOCATION ${DP_NES_ARCHIVE}
 add_dependencies(deepeel_nes dp_nes_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_z80 deepeel_nes deepeel_core)
 set(DP_PCE_RUNTIME "${M0BOY_DIR}/targets/pce/runtime")
+add_library(deepeel_pce_runtime STATIC
+  src/platform/pce/pcemach.c
+  ${DP_PCE_RUNTIME}/huc6280.c
+  ${DP_PCE_RUNTIME}/vdc.c
+  ${DP_PCE_RUNTIME}/psg.c)
+target_include_directories(deepeel_pce_runtime PUBLIC src ${DP_PCE_RUNTIME}
+  "${M0BOY_DIR}/targets/common/runtime"
+  PRIVATE include)
+target_compile_definitions(deepeel_pce_runtime PRIVATE PCE_TRACE M0_TL=__thread M0_NO_INPUT_PROBE)
 add_library(deepeel_pce STATIC
   src/platform/pce/hucdec.c
   src/mach/pce_machine.c
   src/mach/huc_isa.c
   src/mach/m68k_isa.c
-  src/platform/pce/pcemach.c
   src/platform/pce/registry.c
-  src/platform/pce/tas.c
-  ${DP_PCE_RUNTIME}/huc6280.c
-  ${DP_PCE_RUNTIME}/vdc.c
-  ${DP_PCE_RUNTIME}/psg.c)
-target_include_directories(deepeel_pce PUBLIC src ${DP_PCE_RUNTIME}
-  "${M0BOY_DIR}/targets/common/runtime")
+  src/platform/pce/tas.c)
 target_compile_definitions(deepeel_pce PRIVATE PCE_TRACE M0_TL=__thread M0_NO_INPUT_PROBE)
-target_link_libraries(deepeel_pce PUBLIC deepeel_core)
+target_link_libraries(deepeel_pce PUBLIC deepeel_core deepeel_pce_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_pce)
 
 # --- the m0boy Neo Geo Pocket machine (TLCS-900H + K2GE + T6W28) -------------

@@ -1288,13 +1288,14 @@ static int cmd_pce(int argc, char **argv) {
                         "[--max-total N] [--max-steps N] [--queue-max N] [--fork-cap N] [--fork-site-cap N] [--pad-full] "
                         "[--multitap] [--jobs 2] [--entry ADDR]... [--seed-banks] [--music-index [FILE]] "
                         "[--text FILE] [--map FILE] [--png FILE] [--summary FILE] [--cov FILE] [--evidence FILE] "
-                        "[--watch] [--unbounded] [--time-limit N] [kernel options --*]\n");
+                        "[--watch] [--unbounded] [--time-limit N] [--cd-hle-trace] [--cd-hle-coverage] [--arcade-card] [kernel options --*]\n");
         return 2;
     }
     const char *path = NULL, *png = NULL, *midx_file = NULL;
     DpPceOptions opt = dp_pce_options();
     DpCliCommon cc = { .jobs = 1 };
     int core_flag = 1;   // the kernel is the only PCE engine
+    int cd_trace = 0, cd_coverage = 0, cd_arcade = 0;
     int multitap = 0, use_core = core_flag; DpCoreConfig kcfg; dp_core_config_default(&kcfg);
     kcfg.visits_per_pc = 50000;   // Raiden at 2 M steps: natural 116 bytes at 64 visits, 2220 at 50000 (frame waits are long loops)
     for (int i = 3; i < argc; i++) {
@@ -1329,6 +1330,9 @@ static int cmd_pce(int argc, char **argv) {
             if (opt.tas_count < 8) snprintf(opt.tas_paths[opt.tas_count++], 512, "%s", argv[++i]);
             else { fprintf(stderr, "deepeel: at most 8 TAS movies\n"); return 2; }
         }
+        else if (!strcmp(a, "--arcade-card")) cd_arcade = 1;
+        else if (!strcmp(a, "--cd-hle-trace")) cd_trace = 1;
+        else if (!strcmp(a, "--cd-hle-coverage")) cd_coverage = 1;
         else if (!strcmp(a, "--multitap")) multitap = 1;
         else if (skip_mapwin(argc, argv, &i)) {}
         else if (!path) path = a;
@@ -1346,8 +1350,15 @@ static int cmd_pce(int argc, char **argv) {
     size_t size;
     uint8_t *data = nes_read_file(path, &size);
     if (!data) { fprintf(stderr, "deepeel: cannot read %s\n", path); return 1; }
+    const int cd = dp_pce_is_cd(data, size);
+    if ((cd_trace || cd_coverage || cd_arcade) && !cd) {
+        fprintf(stderr, "deepeel: CD options require a PCE CD image\n");
+        free(data);
+        return 2;
+    }
+    dp_pce_cd_hle_config(cd_trace, cd_coverage);
     DpMusicSeed *mseeds = NULL; size_t mn = 0; DpMusicKernelSeeds mks = {0};
-    {   // music-rip index: the shared glue reports the match for this dump and
+    if (!cd) {   // music-rip index: the shared glue reports the match for this dump and
         // runtime-verifies the local rips; the entry points seed both engines
         // (kernel: seeds + banks + regs; legacy: confirmed entries with the
         // rip's calling convention) — never silent
@@ -1367,11 +1378,28 @@ static int cmd_pce(int argc, char **argv) {
     opt.music_seed_count = (unsigned)mn;
     if (use_core) {
         if (!dp_pce_init(data, size)) { fprintf(stderr, "deepeel: --core: not a PCE image\n"); free(data); return 1; }
+        if (cd_arcade && !dp_pce_cd_arcade_enable()) {
+            fprintf(stderr, "deepeel: cannot allocate Arcade Card RAM\n");
+            dp_pce_close();
+            free(data);
+            return 1;
+        }
         DpMachine *km = dp_machine_pce();
-        if (km) dp_machine_pce_source(km, data, size);
+        if (km) {
+            dp_machine_pce_source(km, data, size);
+            if (cd_arcade) {
+                dp_machine_pce_arcade(km);
+                km->name = cd_coverage ? "pce-arcade-coverage" : "pce-arcade";
+            } else if (cd_coverage) km->name = "pce-cd-coverage";
+        }
         size_t hdr = size % 0x2000 == 512 ? 512 : 0;   // B8: the whole HuCard, pages scanned at their journaled windows
-        kcfg.rom_image = data + hdr; kcfg.rom_image_size = size - hdr;
+        kcfg.rom_image = data + hdr; kcfg.rom_image_size = dp_pce_rom_size();
         kcfg.jobs = (unsigned)pce_jobs;
+        if (cd) {
+            kcfg.no_forced_ram_cut = 1; // The synthetic System Card lives outside the disc image.
+            kcfg.no_infer = 1;
+            kcfg.no_closure = 1; // CD provenance is a runtime overlay, not HuCard MPR mirroring.
+        }
         uint32_t pepc[16]; for (int e = 0; e < opt.entry_count; e++) pepc[e] = opt.entries[e];
         if (!km) { free(data); return 1; }
         if (mn) {   // each seed's pc is the window this dump's MPR already shows, else re-banked (bank_view)
@@ -2268,7 +2296,7 @@ static ArSystem ar_detect(const char *path) {
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;
     if (!strcmp(ext, ".gb") || !strcmp(ext, ".gbc")) return AR_GB;
-    if (!strcmp(ext, ".pce")) return AR_PCE;
+    if (!strcmp(ext, ".pce") || !strcmp(ext, ".pcecd")) return AR_PCE;
     if (!strcmp(ext, ".gg")) return AR_GG;
     if (!strcmp(ext, ".sms")) return AR_SMS;
     if (!strcmp(ext, ".sg") || !strcmp(ext, ".sc")) return AR_SG;

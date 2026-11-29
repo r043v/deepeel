@@ -1,4 +1,4 @@
-# PC Engine (HuCard)
+# PC Engine (HuCard et CD-ROM²)
 
 deepeel explore les HuCards PC Engine / TurboGrafx-16 avec le cœur de
 m0boy : le HuC6280 (`targets/pce/runtime/huc6280.c`), le VDC et le PSG sont
@@ -6,6 +6,96 @@ compilés tels quels. Le pont `src/platform/pce/pcemach.c` inclut `pce.c` de
 m0boy et intercepte tout le bus hors WRAM : les fenêtres ROM directes du CPU
 sont coupées et le pont projette lui-même les pages MPR, ce qui lui permet de
 signaler chaque lecture de la cartouche.
+
+## Exploration CD-ROM² et Super CD-ROM²
+
+```bash
+mkdir -p output/ys3
+python3 tools/pce_cd_image.py "/chemin/Ys III - Wanderers from Ys (USA).zip" output/ys3/ys3.pcecd
+build/deepeel pce explore output/ys3/ys3.pcecd --jobs 2 --max-total 1000000 \
+    --play-sessions 4 --play-frames 600 --summary output/ys3/coverage.json
+```
+
+Le convertisseur accepte les ZIP avec CUE et BIN, les CUE autonomes et les CHD
+via `chdman extractcd --splitbin`. Il extrait la première piste MODE1 à partir
+d’INDEX 01 et conserve le numéro de piste et, pour les secteurs bruts, son LBA.
+Les index du rapport sont les offsets des secteurs utiles de 2 048 octets dans
+le `.pcecd`, avant les métadonnées de fin de fichier.
+
+Le pont HuC6280 charge l’IPL et modèle la System Card à haut niveau. Il
+sauvegarde les 256 Kio de RAM CD et Super CD, les fenêtres MPR et la provenance
+des transferts, ainsi que l’état SCSI, ADPCM et BRAM. Il attribue au disque les
+octets exécutés et lus dans les overlays en RAM CD tant que leur contenu
+correspond à leur source. Les lectures BIOS et SCSI alimentent l’observateur de
+copies. Les bifurcations de pad incluent les appels à `EX_JOYSNS`. Le noyau
+réutilise les sessions de jeu et les fourches d’IRQ. La fermeture statique
+HuCard et l’inférence de remplissage sont désactivées sur CD, où une même
+adresse peut désigner plusieurs overlays et où la piste mélange code et
+ressources.
+
+Le modèle couvre notamment le chargement d’overlays et les transferts vers la
+VRAM, les commandes SCSI TEST UNIT READY, REQUEST SENSE, READ(6) et les
+commandes NEC de lecture audio, de pause, de sous-canal Q et de table des
+pistes, une partie des appels vidéo et des vecteurs BIOS, la RAM et les états de lecture ADPCM.
+La System Card HLE fournit les opérations de fichiers BRAM, la table des
+pistes, le sous-canal Q synthétique et la lecture CDDA avec le fichier audio
+optionnel. Le décodeur ADPCM lit le tampon de 64 Kio ou les secteurs du
+disque avec `AD_CPLAY`. La lecture continue HLE signale chaque secteur
+atteint à l’observateur. Le DMA matériel ADPCM avance à raison de 75 secteurs
+par seconde et expose son état au registre $180C. Les registres $1805/$1806
+donnent le niveau PCM du canal sélectionné, avec alternance à la lecture de
+$1803. Les sous-canaux bruts et les délais mécaniques du lecteur restent à
+modéliser.
+
+`--arcade-card` ajoute les 2 Mio partagés, les quatre ports et leurs miroirs
+MPR $40–$43, l’auto-incrément, les opérations de décalage et de rotation.
+L’exploration enregistre les accès aux ports, y compris via les banques, et
+restaure la RAM d’extension avec chaque état de fourche. Les transferts
+`CD_READ` vers ces ports signalent leurs octets source au rapport.
+Les appels BIOS inconnus sont signalés et arrêtent le chemin concerné. La
+provenance peut être perdue lors de copies indirectes ou de recouvrements
+partiels successifs dans un même secteur de RAM.
+
+Le CHD et le ZIP de Ys III (USA) fournissent un `.pcecd` identique. Lors
+d’une campagne bornée sans TAS, la reprise a rechargé 1 880 états et parcouru
+5 218 trames supplémentaires. La couverture cumulée a atteint 7 409 octets
+de code naturel, 3 608 de code forcé et 358 400 octets source
+distincts marqués par les observateurs de copies. Ce sont des observations
+du modèle. Les plafonds de pas et de fourches ont été atteints.
+
+Un rejeu de 9 300 trames à partir d’une session m0boy a observé
+661 507 octets distincts, soit 1,306 % des 50 642 944 octets utiles de la
+piste de données. Les 20 406 octets exécutés recoupent les plages chargées
+par le jeu. Une campagne autonome bornée à cinq millions de pas de
+fourche a classé 0,709 % de cette même piste. Ces deux parcours mesurent
+des observations différentes et le calcul exclut les pistes audio.
+
+### Journal et profil HLE
+
+```bash
+build/deepeel pce explore output/ys3/ys3.pcecd --cd-hle-trace --cd-hle-coverage \
+    --jobs 2 --play-sessions 6 --play-frames 900 --max-total 5000000 \
+    --summary output/ys3/hle.json 2>output/ys3/hle.log
+```
+
+`--cd-hle-trace` écrit sur stderr les appels System Card, leurs arguments,
+leur résultat et les copies démarrées par ces appels. Il journalise aussi les
+commandes SCSI et les passages par les relais d’IRQ. L’attente de synchronisation
+est journalisée à son entrée et à sa sortie. La trace peut être volumineuse
+lorsque le noyau rejoue des chemins depuis plusieurs états.
+
+Le BIOS Super System Card 3.0 étudié route `PSG_BIOS` de $E0D8 vers $FE0C.
+L’entrée lit le numéro de commande dans `DH` et mappe la banque $02 dans MPR6.
+Le HLE configure le timer, enregistre les banques et les tables du pilote PSG,
+puis conserve ces paramètres dans les états. Avec `--cd-hle-coverage`, il
+court-circuite les commandes de lecture, d’arrêt et de volume implémentées
+dans ce profil. Les interrogations renvoient des pistes à l’arrêt. Les
+lectures des tables d’index et des entrées de canaux passent par l’observateur
+ROM. Le journal indique ces raccourcis avec `result=shortcut`. Les
+sauvegardes d’exploration du profil ont une identité propre.
+
+Références [manuel BIOS Hudson](https://github.com/MiSTer-devel/TurboGrafx16_MiSTer/blob/master/docs/Hu7%20CD%20System%20-%20BIOS%20Manual.pdf)
+et [manuel du pilote PSG Hudson](https://github.com/MiSTer-devel/TurboGrafx16_MiSTer/blob/master/docs/Hu7%20CD%20System%20-%20PSG%20Driver.pdf).
 
 ## Utilisation
 
@@ -187,3 +277,46 @@ est suivie sous les fenêtres re-mappées (compteur « closure bank writes
 simulated during walks », fixture `fix_pce_tam`). Là où l'exécution naturelle
 a déjà changé les MPR, la closure voit la vue courante ; le gain porte sur le
 côté non exécuté d'un conditionnel prouvé statiquement.
+
+### Jouer au CD sur PC dans m0boy
+
+Depuis m0boy, configurer CMake avec `-DDEEPEEL_DIR=/chemin/vers/memscan`
+et SDL2, puis compiler la cible `pce_cd_pc`. Le programme
+`build/bin/pce_cd_pc disque.pcecd` utilise le frontend partagé de m0boy,
+son HuC6280, son VDC et son PSG, avec le matériel CD et le BIOS HLE de
+deepeel. La manette SDL est détectée à l'ouverture et au branchement.
+Au clavier, les flèches déplacent, X et Z correspondent à I et II, Entrée
+à RUN et Maj à SELECT. `--record-input` enregistre les boutons par trame,
+`--input` les rejoue et `--cd-hle-trace` affiche les appels BIOS.
+Pour activer la musique CDDA et conserver les sauvegardes du jeu entre
+lancements, fournir le fichier de pistes produit par le convertisseur et
+un chemin BRAM. Le frontend écrit la BRAM à la fermeture si elle a changé.
+
+```bash
+python3 tools/pce_cd_image.py disque.zip disque.pcecd --audio disque.pceaudio
+build/bin/pce_cd_pc disque.pcecd --cd-audio disque.pceaudio --bram disque.bram
+```
+
+Avec `--bios /chemin/syscard3.pce`, m0boy exécute une System Card de
+256 Kio fournie par l’utilisateur, dès le vecteur de reset du HuC6280, via
+les registres du lecteur émulé. Ce mode exécute aussi le pilote PSG du
+firmware. Pour les jeux qui demandent l’extension Arcade Card, ajouter
+`--arcade-card`. Munir le lancement du fichier `.pceaudio` pour fournir la
+table des pistes complète et les secteurs CDDA au BIOS. Sur Ys III, ce mode
+passe le démarrage et charge le jeu. Des corruptions graphiques restent
+observables avec la System Card native. Le lecteur utilise le mode HLE par
+défaut.
+
+Le fichier `.pceaudio` contient la table des pistes et les secteurs PCM
+stéréo de 2 352 octets. Il ne change pas les offsets de couverture de la
+piste de données.
+
+Pour Ys III, la System Card établit le mode vidéo avant l'IPL. Le HLE
+reproduit le compteur de vblank attendu par `EX_VSYNC`, applique les
+registres vidéo mémorisés par le BIOS et restaure l'index VDC au retour
+des callbacks. Il reproduit aussi les transferts de la palette et la
+sélection du port VRAM par `EX_SETWRT` et `EX_SETRED`.
+Les transferts de couleur comptent par palette de 16 couleurs, soit
+32 octets. Le frontend PC recadre chaque image sur les lignes actives
+effectivement émises par le VDC et suit les changements de largeur
+programmés par le jeu, notamment le mode 192 × 144 de la cinématique de Ys III.

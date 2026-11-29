@@ -13,7 +13,8 @@ typedef struct {
     void *user;
     // clones keep the image and initialise the runtime lazily in the worker thread
     // that uses it: the PCE machine state is thread-local
-    uint8_t *img; size_t img_size; int inited;
+    const uint8_t *img; size_t img_size; int inited;
+    int cd, arcade, observing_disc_copy;
     uint64_t frames;   // completed frames (relative clock for sessions)
     const uint8_t *src; size_t src_size;
     // last observed block transfer: an identical one (same code, operands, MPR map, source bytes, observer mode)
@@ -22,10 +23,17 @@ typedef struct {
 } PceWrap;
 static void pce_ensure(DpMachine *m) {
     PceWrap *w = m->impl;
-    if (w->img && !w->inited) { dp_pce_init(w->img, w->img_size); w->inited = 1; }
+    if (w->img && !w->inited) {
+        if (!dp_pce_init(w->img, w->img_size)) return;
+        if (w->arcade && !dp_pce_cd_arcade_enable()) {
+            dp_pce_close();
+            return;
+        }
+        w->inited = 1;
+    }
 }
 
-static uint32_t pce_state_bytes(DpMachine *m) { (void)m; return (uint32_t)dp_pce_state_size() + 8; }
+static uint32_t pce_state_bytes(DpMachine *m) { pce_ensure(m); return (uint32_t)dp_pce_state_size() + 8; }
 static uint64_t pce_ctx_reg_hash(DpMachine *m) {   // C11: HuC6280 registers and the MPR bank registers (no clocks)
     pce_ensure(m);
     DpPceCpu c = dp_pce_cpu();
@@ -40,14 +48,31 @@ static void pce_load(DpMachine *m, const uint8_t *buf) { pce_ensure(m); dp_pce_l
 static uint8_t pce_fetch(DpMachine *m, uint32_t a) { pce_ensure(m); return dp_pce_peek((uint16_t)a); }
 static void pce_fetch_n(DpMachine *m, uint32_t a, uint8_t *o, unsigned n) { pce_ensure(m); dp_pce_peek_n((uint16_t)a, o, n); }
 static void pce_poke(DpMachine *m, uint32_t a, uint8_t v) { pce_ensure(m); dp_pce_poke((uint16_t)a, v); }
-static int64_t pce_rom_index(DpMachine *m, uint32_t a) { pce_ensure(m); return dp_pce_rom_index((uint16_t)a); }
+static int64_t pce_rom_index(DpMachine *m, uint32_t a) {
+    pce_ensure(m);
+    if (((PceWrap *)m->impl)->observing_disc_copy && a >= 0x10000) return a - 0x10000;
+    return dp_pce_rom_index((uint16_t)a);
+}
 
 // one step (an instruction or an interrupt dispatch)
 static int pce_run(DpMachine *m) {
     pce_ensure(m);
     int frame_done = 0;
     int ok = dp_pce_step(&frame_done) > 0;
-    if (frame_done) ((PceWrap *)m->impl)->frames++;
+    PceWrap *w = m->impl;
+    if (frame_done) w->frames++;
+    if (w->cd) {
+        uint32_t bytes;
+        unsigned channel;
+        uint32_t source = dp_pce_cd_copy(&bytes, &channel);
+        if (bytes && w->obs && w->obs->on_copy) {
+            // The shared copy observer takes a CPU address. Use a scoped range
+            // above the 16-bit bus for copies that originate on the disc.
+            w->observing_disc_copy = 1;
+            w->obs->on_copy(w->user, 0x10000 + source, bytes, channel);
+            w->observing_disc_copy = 0;
+        }
+    }
     return ok;
 }
 
@@ -73,7 +98,10 @@ static int pce_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h
 // (technique 1 reads, the ROM->RAM copy record, technique 6 streams) are decoded from the instruction
 // before it runs: every 65C02/HuC6280 addressing mode of the loads, stores and compares, and the
 // block transfers (TII/TDD/TIN/TIA/TAI).  Hardware registers are never peeked (a read could have effects).
-static int pce_readable(uint16_t a) { return (a >= 0x2000 && a < 0x4000) || dp_pce_rom_index(a) >= 0; }
+static int pce_readable(uint16_t a) {
+    unsigned page = dp_pce_mpr(a >> 13);
+    return (page >= 0xF8 && page <= 0xFB) || dp_pce_rom_index(a) >= 0;
+}
 static uint16_t pce_zp(uint8_t z) { return (uint16_t)(0x2000 + z); }
 static uint16_t pce_w16(uint16_t a) { return (uint16_t)(dp_pce_peek(a) | dp_pce_peek((uint16_t)(a + 1)) << 8); }
 
@@ -135,6 +163,12 @@ static int pce_ea(uint16_t pc, uint8_t op, uint16_t *ea, int *wr) {
     return 0;
 }
 
+static int pce_cd_bus_write(const PceWrap *w, const DpPceCpu *c, uint16_t addr) {
+    unsigned page = c->mpr[addr >> 13];
+    return w->cd && ((page == 0xFF && (addr & 0x1C00) == 0x1800) ||
+                     (w->arcade && page >= 0x40 && page <= 0x43));
+}
+
 static void pce_data_access(PceWrap *w, uint16_t pc, uint8_t op) {
     DpPceCpu c = dp_pce_cpu();
     if (op == 0x73 || op == 0xC3 || op == 0xD3 || op == 0xE3 || op == 0xF3) {   // block transfers: src, dst, length
@@ -157,7 +191,7 @@ static void pce_data_access(PceWrap *w, uint16_t pc, uint8_t op) {
                 SIGMIX(pce_readable(sa) ? dp_pce_peek(sa) : 0x100);
             }
         #undef SIGMIX
-        if (w->blk_valid && w->blk_sig == sig) return;
+        if (!w->cd && w->blk_valid && w->blk_sig == sig) return;
         w->blk_sig = sig; w->blk_valid = 1;
         for (unsigned i = 0; i < n; i++) {
             uint16_t sa, da;
@@ -171,7 +205,7 @@ static void pce_data_access(PceWrap *w, uint16_t pc, uint8_t op) {
             int rd = pce_readable(sa);
             uint8_t v = rd ? dp_pce_peek(sa) : 0;
             if (rd && w->obs->on_read) w->obs->on_read(w->user, sa, v);
-            if (w->obs->on_write) w->obs->on_write(w->user, da, v);
+            if (w->obs->on_write && !pce_cd_bus_write(w, &c, da)) w->obs->on_write(w->user, da, v);
         }
         return;
     }
@@ -181,8 +215,10 @@ static void pce_data_access(PceWrap *w, uint16_t pc, uint8_t op) {
         uint8_t v = op == 0x9C || op == 0x9E || op == 0x64 || op == 0x74 ? 0 :
                     (op == 0x84 || op == 0x94 || op == 0x8C) ? c.y :
                     (op == 0x86 || op == 0x96 || op == 0x8E) ? c.x : c.a;
-        if (w->obs->on_write) w->obs->on_write(w->user, ea, v);
-    } else if (pce_readable(ea) && w->obs->on_read) w->obs->on_read(w->user, ea, dp_pce_peek(ea));
+        if (w->obs->on_write && !pce_cd_bus_write(w, &c, ea)) w->obs->on_write(w->user, ea, v);
+    } else if (w->obs->on_read) {
+        if (pce_readable(ea)) w->obs->on_read(w->user, ea, dp_pce_peek(ea));
+    }
 }
 
 static void pce_trace_fn(void *user, uint16_t pc, uint8_t op) {
@@ -190,16 +226,37 @@ static void pce_trace_fn(void *user, uint16_t pc, uint8_t op) {
     if (w->obs) pce_data_access(w, pc, op);
     if (w->obs && w->obs->on_step) w->obs->on_step(w->user, pc, op, 0);
 }
+static void pce_hle_rom_read(void *user, uint32_t source, uint16_t addr) {
+    PceWrap *w = user;
+    if (w->obs->on_read && source < dp_pce_rom_size())
+        w->obs->on_read(w->user, addr, dp_pce_rom()[source]);
+}
+
+static void pce_hle_io_read(void *user, uint16_t reg, uint8_t value) {
+    PceWrap *w = user;
+    if (w->obs->on_read) w->obs->on_read(w->user, reg, value);
+}
+
+static void pce_hle_io_write(void *user, uint16_t reg, uint8_t value) {
+    PceWrap *w = user;
+    if (w->obs->on_write) w->obs->on_write(w->user, reg, value);
+}
+
 static void pce_observe(DpMachine *m, const DpObservers *o, void *user) {
     PceWrap *w = m->impl;
     pce_ensure(m);
     w->obs = o; w->user = user;
     dp_pce_trace(o ? pce_trace_fn : NULL, w);
+    if (w->cd) {
+        DpPceObserver bridge = { .user = w, .rom_read = pce_hle_rom_read,
+            .io_read = pce_hle_io_read, .io_write = pce_hle_io_write, .hle_only = 1 };
+        dp_pce_observe(o ? &bridge : NULL);
+    }
 }
 
 static void pce_close(DpMachine *m) {
     PceWrap *w = m->impl;
-    if (w->img) { if (w->inited) dp_pce_close(); free(w->img); }
+    if (w->inited || w->cd) dp_pce_close();
     free(m->impl);
     free(m);
 }
@@ -242,7 +299,11 @@ static int pce_map_sel_write(DpMachine *m, uint32_t sel, uint8_t val) {
 // nonsense cut (audit E2): the HuC6280 stack lives in work RAM $2000-$3FFF
 // (MPR1) — an SP below that pops the hardware I/O page; a stack an MPR2+ page
 // maps into RAM is legal, so only the low bound cuts
-static int pce_cut_pc(DpMachine *m, uint32_t pc) { (void)m; return pc < 0x2000u; }   // nonsense cut (audit E2): the MPR0 hardware I/O page never holds code
+static int pce_cut_pc(DpMachine *m, uint32_t pc) {
+    if (!((PceWrap *)m->impl)->cd) return pc < 0x2000u;
+    uint8_t page = dp_pce_mpr((pc & 0xFFFF) >> 13);
+    return !(page == 0 || (page >= 0x68 && page <= 0x87) || (page >= 0xF8 && page <= 0xFB));
+}   // nonsense cut (audit E2): the MPR0 hardware I/O page never holds code
 static int pce_cut_sp(DpMachine *m) { pce_ensure(m); return dp_pce_cpu().s < 0x2000; }
 // shared DP_DEST_* knowledge: the VDC data ports write graphics memory, the VCE color-data
 // port writes the palette, the PSG (mirrored every $0400 from $0800) is fed music data
@@ -252,7 +313,7 @@ static uint8_t pce_data_dest(DpMachine *m, uint32_t a) {
     if (b >= 0x0104 && b <= 0x0107) return DP_DEST_VRAM;   // the VDC data ports
     if (b >= 0x0404 && b <= 0x0405) return DP_DEST_CRAM;   // the VCE color-data word
     uint32_t off = (b - 0x0800) & 0x03FF;                  // the PSG mirrors every $0400
-    if (b >= 0x0800 && off <= 9) return DP_DEST_MUSIC;
+    if (b >= 0x0800 && b < 0x1000 && off <= 9) return DP_DEST_MUSIC;
     return DP_DEST_NONE;
 }
 
@@ -266,9 +327,10 @@ static int pce_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
     // the old engine's pad forks: an abs read of the pad ports ($1000-$13FF of the hardware
     // page 0xFF, as the bridge routes them) holds one button per alternative from here on
     // (every mask with --pad-full, as the NES probe)
-    if ((bytes[0] == 0xAD || bytes[0] == 0xBD || bytes[0] == 0xB9 || bytes[0] == 0xBC || bytes[0] == 0xAE) &&   // lda/ldy/ldx abs[,x/y] — stores excluded
+    if ((((PceWrap *)m->impl)->cd && bytes[0] == 0x20 && bytes[1] == 0x63 && bytes[2] == 0xE0 && dp_pce_cpu().mpr[7] == 0) ||
+        ((bytes[0] == 0xAD || bytes[0] == 0xBD || bytes[0] == 0xB9 || bytes[0] == 0xBC || bytes[0] == 0xAE) &&   // lda/ldy/ldx abs[,x/y] — stores excluded
         ((bytes[2] << 8) | bytes[1]) >= 0x1000 && ((bytes[2] << 8) | bytes[1]) <= 0x13FF &&
-        dp_pce_cpu().mpr[((bytes[2] << 8) | bytes[1]) >> 13] == 0xFF) {
+        dp_pce_cpu().mpr[((bytes[2] << 8) | bytes[1]) >> 13] == 0xFF)) {
         static const uint32_t pads[] = { DP_IN_B1, DP_IN_B2, DP_IN_START, DP_IN_UP, DP_IN_RIGHT, DP_IN_DOWN, DP_IN_LEFT, DP_IN_SELECT };
         unsigned n = m->pad_full ? dp_pad_count(m->input_bits) : (unsigned)(sizeof pads / sizeof *pads);
         if (getenv("DP_PAD_DEBUG")) fprintf(stderr, "PADDBG k=%u n=%u pad_full=%u bits=%x\n", k, n, m->pad_full, m->input_bits);
@@ -297,7 +359,7 @@ static int pce_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
         free(tmp);
         return 1;
     }
-    if (k >= 2) return 0;
+    if (k >= (dp_pce_cd_irq_enabled() ? 3u : 2u)) return 0;
     int unmask = bytes[0] == 0x58 || bytes[0] == 0x28 || bytes[0] == 0x40;
     if (!unmask && (bytes[0] == 0x8D || bytes[0] == 0x9C) && (((bytes[2] << 8) | bytes[1]) & 0x1FFF) == 0x1402) unmask = 1;
     if (!unmask) return 0;
@@ -336,24 +398,36 @@ const DpPlatformHooks *dp_machine_pce_hooks(void) {
     return &h;
 }
 
-static int pce_attach(DpMachine *m) { pce_ensure(m); return 1; }
+static int pce_attach(DpMachine *m) {
+    pce_ensure(m);
+    PceWrap *w = m->impl;
+    return !w->img || w->inited;
+}
 static DpMachine *pce_clone(DpMachine *m, unsigned worker) {
     (void)worker;
     PceWrap *o = m->impl, *w = calloc(1, sizeof *w);
     DpMachine *c = calloc(1, sizeof *c);
     if (!w || !c || !o->src) { free(w); free(c); return NULL; }
     *c = *m;
-    w->img = malloc(o->src_size);
-    if (!w->img) { free(w); free(c); return NULL; }
-    memcpy(w->img, o->src, o->src_size);
+    w->img = o->src;
+    w->cd = o->cd;
+    w->arcade = o->arcade;
     w->img_size = o->src_size;
     c->impl = w;
     c->attach = pce_attach;
     return c;
 }
+void dp_machine_pce_arcade(DpMachine *m) { ((PceWrap *)m->impl)->arcade = 1; }
+
 void dp_machine_pce_source(DpMachine *m, const uint8_t *data, size_t size) {
     PceWrap *w = m->impl;
     w->src = data; w->src_size = size;
+    w->cd = dp_pce_is_cd(data, size);
+    if (w->cd) {
+        m->cut_sp = NULL; // The HuC6280 stack address is always $2100 plus S.
+        m->bank_view = NULL; // A physical CD offset is not an MPR bank.
+        m->ctx_reg_hash = NULL; // WRAM-only projection would merge distinct overlays.
+    }
     m->clone = pce_clone;
 }
 

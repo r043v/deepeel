@@ -479,6 +479,7 @@ DpMachine *dp_machine_md(struct DpMdMach *impl);
 // singleton (dp_pce_init first)
 DpMachine *dp_machine_pce(void);
 /* give the PCE machine its ROM image (kept by the caller) so clone() can start workers */
+void dp_machine_pce_arcade(DpMachine *m);
 void dp_machine_pce_source(DpMachine *m, const uint8_t *data, size_t size);
 const struct DpPlatformHooks *dp_machine_pce_hooks(void);   /* IRQ-source probes */
 // the Neo Geo Pocket backend (src/mach/ngp_machine.c): dp_ngp_init(data,size)

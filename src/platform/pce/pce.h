@@ -48,7 +48,7 @@ int dp_huc_decode(const uint8_t *b, size_t size, uint16_t pc, DpHucIns *out);
 void dp_huc_format(const DpHucIns *in, const uint8_t *b, char *out, size_t size);
 
 // --- machine ----------------------------------------------------------------
-enum { DP_PCE_LINE_CYCLES_CSH = 455 };
+enum { DP_PCE_LINE_CYCLES_CSH = 455, DP_PCE_MAX_WIDTH = 1024, DP_PCE_WATCH_LINES = 262 };
 
 typedef struct {
     uint8_t a, x, y, s, p;
@@ -65,9 +65,16 @@ typedef struct {
     void (*rom_read)(void *user, uint32_t cell, uint16_t addr);
     void (*io_write)(void *user, uint16_t reg, uint8_t value); // reg: $0000-$1FFF of the hardware page
     void (*io_read)(void *user, uint16_t reg, uint8_t value);
+    int hle_only; // Base console MMIO is observed through instruction decoding.
 } DpPceObserver;
 
 void dp_pce_reference(int pcehawk);   // frame cut of the core that recorded the movie (0: TurboNyma, 1: PCEHawk)
+int dp_pce_cd_irq_enabled(void);
+void dp_pce_cd_hle_config(int trace, int coverage);
+int dp_pce_cd_arcade_enable(void);
+int dp_pce_cd_init_bios(const uint8_t *data, size_t size, const uint8_t *bios, size_t bios_size);
+int dp_pce_is_cd(const uint8_t *data, size_t size);
+uint32_t dp_pce_cd_copy(uint32_t *size, unsigned *channel);
 int dp_pce_init(const uint8_t *data, size_t size); // strips a 512-byte copier header
 void dp_pce_close(void);
 size_t dp_pce_rom_size(void);
@@ -109,7 +116,13 @@ void dp_pce_pad_port_write(uint8_t v);
 uint32_t dp_pce_frames(void);
 void dp_pce_watch_enable(int on);               // capture the VDC rows (costs time: off by default)
 void dp_pce_set_frame_hook(void (*fn)(void));   // called when a frame completes in dp_pce_step
+// The caller owns the audio companion buffer until dp_pce_close().
+size_t dp_pce_cd_bram(uint8_t *data, size_t size, int load);
+int dp_pce_cd_audio_attach(const uint8_t *data, size_t size);
+void dp_pce_audio_s16(int16_t *stereo, unsigned samples, unsigned rate);
+void dp_pce_audio(uint8_t *stereo, unsigned samples, unsigned rate);
 int dp_pce_render(uint32_t *argb, unsigned cap, int *w, int *h);
+int dp_pce_render_visible(uint32_t *argb, unsigned cap, int *w, int *h);
 // whole-machine snapshot (CPU, WRAM, VDC with VRAM, VCE, PSG, timer, pad,
 // line clock); dp_pce_state_hash covers the control state only (CPU, WRAM,
 // VDC registers, timer, pad, line phase) — the dedup key
