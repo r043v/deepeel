@@ -115,14 +115,13 @@ def clean_env():
     return env
 
 
-def run_driver(driver, out, first, last):
+def run_driver(driver, out):
     with (out / driver["log"]).open("wb") as log:
         result = subprocess.run(driver["command"], cwd=out / driver["workdir"],
                                 env={**clean_env(), **driver["settings"]},
                                 stdout=log, stderr=subprocess.STDOUT, check=False)
     if result.returncode:
         raise ValueError(f'{driver["name"]} exited {result.returncode}, see {driver["log"]}')
-    validate_stream(out / driver["stream"], first, last)
 
 
 def validate_stream(path, first, last):
@@ -194,7 +193,7 @@ def replay(args):
         (args.out / driver["workdir"]).mkdir()
     save_json(args.out / "manifest.json", manifest)
     with ThreadPoolExecutor(max_workers=len(drivers)) as workers:
-        jobs = [workers.submit(run_driver, driver, args.out, args.from_frame, args.frames) for driver in drivers]
+        jobs = [workers.submit(run_driver, driver, args.out) for driver in drivers]
         for job in jobs:
             job.result()
     if args.checkpoint:
@@ -205,40 +204,73 @@ def replay(args):
                 for frame in args.checkpoint
             ]
         save_json(args.out / "manifest.json", manifest)
-    command = [str(args.deepeel), "desync", "inspect", "--json",
-               *(driver["stream"] for driver in drivers)]
-    result = subprocess.run(command, cwd=args.out, text=True, stdout=subprocess.PIPE, check=False)
+    return inspect_session(args.deepeel, args.out)
+
+
+def inspect_session(deepeel, out):
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["version"] != 1 or manifest["anchor"] != "movie-frame-end":
+        raise ValueError("unsupported session manifest")
+    first, last = manifest["first_frame"], manifest["last_frame"]
+    if not 1 <= first <= last <= manifest["metadata"]["frames"]:
+        raise ValueError("invalid capture window in session manifest")
+    drivers = manifest["drivers"]
+    if len(drivers) < 2:
+        raise ValueError("session requires at least two streams")
+    streams = [driver["stream"] for driver in drivers]
+    if len(set(streams)) != len(streams):
+        raise ValueError("session stream names must be distinct")
+    for stream in streams:
+        if Path(stream).name != stream or not stream.endswith(".dsy"):
+            raise ValueError("session stream names must be local .dsy files")
+        validate_stream(out / stream, first, last)
+    result = subprocess.run([str(deepeel), "desync", "inspect", "--json", *streams],
+                            cwd=out, text=True, stdout=subprocess.PIPE, check=False)
     report = json.loads(result.stdout)
-    save_json(args.out / "report.json", report)
+    save_json(out / "report.json", report)
+    lines = [f'Platform {manifest["platform"]} | movie frames {first}–{last} | {manifest["anchor"]}',
+             f'Expected source {manifest["metadata"]["emulator"]}']
     for pair in report:
         candidate = drivers[pair["candidate"]]["stream"]
         summary = f'{drivers[0]["stream"]} / {candidate}: {pair["status"]}'
         if pair["status"] == "match":
-            print(f'{summary} ({pair["matched"]} frames)')
+            lines.append(f'{summary} ({pair["matched"]} frames)')
         else:
-            print(f'{summary} (frame {pair["frame_a"]}, domain {pair["domain"] or "-"})')
+            detail = f'frame {pair["frame_a"]}, domain {pair["domain"] or "-"}'
+            if pair["status"] == "diverged":
+                detail += f', byte 0x{pair["offset"]:x}, 0x{pair["value_a"]:02x} / 0x{pair["value_b"]:02x}'
+            lines.append(f"{summary} ({detail})")
+    report_text = "\n".join(lines) + "\n"
+    scratch = out / "report.txt.tmp"
+    scratch.write_text(report_text, encoding="utf-8")
+    scratch.replace(out / "report.txt")
+    print(report_text, end="")
     return result.returncode
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--deepeel", required=True)
+    parser.add_argument("--inspect-session", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--platform", choices=PLATFORM_COMMANDS, default="gbc")
     parser.add_argument("--movie-id", help="TASVideos publication or submission ID")
     for name in ("rom", "movie", "bios", "reference", "out", "source-driver"):
-        parser.add_argument("--" + name, required=name in ("rom", "movie", "out"),
-                            type=lambda path: Path(path).resolve())
-    parser.add_argument("--frames", required=True, type=int, help="last movie frame to capture")
+        parser.add_argument("--" + name, type=lambda path: Path(path).resolve())
+    parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
     args = parser.parse_args()
+    if not args.inspect_session and any(getattr(args, name) is None for name in ("rom", "movie", "out", "frames")):
+        parser.error("--rom, --movie, --out and --frames are required")
     if args.source_driver and args.reference:
         parser.error("choose either --source-driver or --reference")
     if args.movie_id and tasmeta.movie_id(Path(args.movie_id) / "movie") != args.movie_id:
         parser.error("--movie-id must be a number followed by M or S")
     args.deepeel = Path(shutil.which(args.deepeel) or args.deepeel).resolve()
     try:
+        if args.inspect_session:
+            return inspect_session(args.deepeel, args.inspect_session.resolve())
         return replay(args)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(2, f"desync run: {error}\n")

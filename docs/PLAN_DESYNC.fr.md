@@ -10,12 +10,12 @@ communs. L’[inventaire des outils existants](DESYNC.fr.md) indique le code à
 réutiliser et ses limites.
 
 La commande historique `deepeel desync A.dsy B.dsy` conserve sa syntaxe et
-ses résultats. Le mode orchestré pourrait prendre cette forme. Les noms et
-options restent à stabiliser au premier jalon.
+ses résultats. Une session orchestrée s'ouvre à nouveau depuis son répertoire.
 
 ```sh
-deepeel desync run --rom /chemin/jeu.gbc --movie-id ID \
-  --core m0boy --core source --out output/diagnostic
+deepeel desync run --rom /chemin/jeu.gbc --movie /chemin/film.bk2 \
+  --bios /chemin/cgb.bin --reference /chemin/bizhawk-2.3.2/libgambatte.so \
+  --frames 500 --core m0boy --core source --out output/diagnostic
 deepeel desync inspect output/diagnostic
 ```
 

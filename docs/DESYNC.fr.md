@@ -156,8 +156,10 @@ HRAM et SRAM si présente. Le bloc historique `io_raw` est propre à DSY1.
 
 Le répertoire de sortie doit être neuf. Il contient le manifeste avec
 les empreintes SHA-256 des entrées et des binaires, les commandes, les
-captures, les journaux et `report.json`. Chaque flux est vérifié sur
-toute la fenêtre demandée avant comparaison. `--from-frame` décale le
+captures, les journaux, `report.json` et `report.txt`. On peut rouvrir
+la session avec `deepeel desync inspect output/crystal-desync` pour
+recalculer ces rapports à partir des captures enregistrées. Chaque flux
+est vérifié sur toute la fenêtre demandée avant comparaison. `--from-frame` décale le
 début de la capture sans sauter les entrées du film. On peut répéter `--checkpoint N` pour capturer les états natifs des deux
 pilotes au bord de la même trame. Le manifeste enregistre leur empreinte
 et le curseur des entrées. Gambatte vérifie sur place qu'un état chargé
