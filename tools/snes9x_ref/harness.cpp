@@ -1,0 +1,519 @@
+/*
+   deepeel desync capture harness for the snes9x 1.43 (rr fork) core.
+
+   Replays an SMV movie headless and writes a DSY2 state stream matching the
+   m0boy SNES machine adapter domain order (see src/mach/snes_machine.c).
+   Native 32-bit Linux build: the i386 ASM CPU core (required for movie sync,
+   see Makefile.mingw) is 32-bit x86 assembly; no window, no Lua, no sound
+   device, no wine. Per-frame dumps happen through S9xMovieFrameHook, at the
+   same anchor as the historical Lua frameadvance capture.
+
+   usage: snes9x-capture <rom> <movie> <out.dsy> <first_frame> <last_frame>
+          [frame=freeze-path ...]
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "snes9x.h"
+#include "memmap.h"
+#include "apu.h"
+#include "movie.h"
+#include "snapshot.h"
+#include "display.h"
+#include "gfx.h"
+#include "soundux.h"
+#include "conffile.h"
+#include "port.h"
+
+static FILE* dsy;
+static uint32_t last_written = 0;
+static uint32_t g_first = 0, g_last = 0;
+static char** g_checkpoints;
+static int g_ncheckpoints;
+
+static void fail (const char* message);
+static void dump_frame (uint32 frame);
+
+static void le(FILE* out, uint32 value, int count)
+{
+    for (int i = 0; i < count; i++)
+    {
+        uint8_t byte = value & 0xFF;
+        fwrite(&byte, 1, 1, out);
+        value >>= 8;
+    }
+}
+
+static void write_domain(const char* name, const uint8_t* data, uint32 size)
+{
+    size_t len = strlen(name);
+    fwrite(&len, 1, 1, dsy);
+    fwrite(name, 1, len, dsy);
+    le(dsy, size, 4);
+    fwrite(data, 1, size, dsy);
+}
+
+static void write_domain_be16(const char* name, const uint16_t* data, uint32 count)
+{
+    size_t len = strlen(name);
+    fwrite(&len, 1, 1, dsy);
+    fwrite(name, 1, len, dsy);
+    le(dsy, count * 2, 4);
+    for (uint32 i = 0; i < count; i++)
+        le(dsy, data[i], 2);
+}
+
+static void dump_frame(uint32 frame)
+{
+    le(dsy, frame, 4);
+    le(dsy, 8, 2); // wram, vram, aram, oam, cgram, scpu_regs, vcounter (+sram)
+    write_domain("wram", Memory.RAM, 0x20000);
+    write_domain("vram", Memory.VRAM, 0x10000);
+    write_domain("aram", IAPU.RAM, 0x10000);
+    write_domain("oam", PPU.OAMData, 544);
+    write_domain_be16("cgram", PPU.CGDATA, 256);
+    uint32 sram_size = (uint32)(Memory.SRAMMask + 1);
+    if (sram_size > 0x20000)
+        sram_size = 0x20000;
+    if (sram_size)
+        write_domain("sram", Memory.SRAM, sram_size);
+    // Match snes_dump_dsy: pc, k, s, p, e, a, x, y, d, dbr.
+    uint8_t cpu[16] = {
+        (uint8)(Registers.PCw & 0xFF), (uint8)(Registers.PCw >> 8),
+        Registers.PB,
+        (uint8)(Registers.S.W & 0xFF), (uint8)(Registers.S.W >> 8),
+        Registers.PL, Registers.PH,
+        (uint8)(Registers.A.W & 0xFF), (uint8)(Registers.A.W >> 8),
+        (uint8)(Registers.X.W & 0xFF), (uint8)(Registers.X.W >> 8),
+        (uint8)(Registers.Y.W & 0xFF), (uint8)(Registers.Y.W >> 8),
+        (uint8)(Registers.D.W & 0xFF), (uint8)(Registers.D.W >> 8),
+        Registers.DB,
+    };
+    write_domain("scpu_regs", cpu, 16);
+    uint8_t vc[2] = {(uint8)(CPU.V_Counter & 0xFF), (uint8)((CPU.V_Counter >> 8) & 0xFF)};
+    write_domain("vcounter", vc, 2);
+    last_written = frame;
+}
+
+// Port callbacks the core expects (win32/unix ports provide these).
+
+void S9xExit ()
+{
+    fflush(stdout);
+    exit(1);
+}
+
+void S9xMessage (int /*type*/, int /*number*/, const char* message)
+{
+    fprintf(stdout, "%s\n", message);
+    fflush(stdout);
+}
+
+void S9xInitDisplay (int, char**)
+{
+    // No window, but the renderer still writes to a screen buffer: allocate
+    // what the unix video drivers allocate (gfx.h pitch is 1024 bytes).
+    GFX.Pitch = IMAGE_WIDTH * 2;
+    GFX.Screen = (uint8*) malloc(GFX.Pitch * IMAGE_HEIGHT);
+    GFX.SubScreen = (uint8*) malloc(GFX.Pitch * IMAGE_HEIGHT);
+    GFX.ZBuffer = (uint8*) malloc((GFX.Pitch >> 1) * IMAGE_HEIGHT);
+    GFX.SubZBuffer = (uint8*) malloc((GFX.Pitch >> 1) * IMAGE_HEIGHT);
+    if (!GFX.Screen || !GFX.SubScreen || !GFX.ZBuffer || !GFX.SubZBuffer)
+        fail("out of memory for the screen buffer");
+}
+
+bool8 S9xDeinitUpdate (int, int)
+{
+    return TRUE;
+}
+
+bool8 S9xInitUpdate (void)
+{
+    return TRUE;
+}
+
+void S9xProcessEvents (bool8)
+{
+}
+
+void S9xSetTitle (const char*)
+{
+}
+
+void S9xSyncSpeed ()
+{
+}
+
+void S9xInitInputDevices ()
+{
+}
+
+bool8 S9xOpenSoundDevice (int, bool8, int)
+{
+    // Headless capture: the device is a bottomless sink. SoundSync timing is
+    // driven by S9xGenerateSound inside the core, not by this device.
+    return TRUE;
+}
+
+const char* S9xGetDirectory (enum s9x_getdirtype)
+{
+    return ".";
+}
+
+const char* S9xGetFilename (const char* extension, enum s9x_getdirtype)
+{
+    static char filename [_MAX_PATH];
+    strcpy(filename, "snes9x-capture");
+    strcat(filename, extension);
+    return filename;
+}
+
+const char* S9xGetFilenameInc (const char* extension, enum s9x_getdirtype dirtype)
+{
+    return S9xGetFilename(extension, dirtype);
+}
+
+bool8 S9xDoScreenshot (int, int)
+{
+    return FALSE;
+}
+
+void S9xAutoSave ()
+{
+}
+
+// Symbols the win32 GUI normally provides; unused by the console capture.
+
+const char* S9xBasename (const char* filename)
+{
+    const char* slash = strrchr(filename, '/');
+    const char* back = strrchr(filename, '\\');
+    if (back > slash)
+        slash = back;
+    return slash ? slash + 1 : filename;
+}
+
+bool8 S9xOpenSnapshotFile (const char* base, bool8 read_only, STREAM* file)
+{
+    char path [_MAX_PATH];
+    strcpy(path, base);
+    if (!strchr(S9xBasename(base), '.'))
+        strcat(path, ".frz");
+    *file = OPEN_STREAM(path, read_only ? "rb" : "wb");
+    return *file ? TRUE : FALSE;
+}
+
+void S9xCloseSnapshotFile (STREAM file)
+{
+    CLOSE_STREAM(file);
+}
+
+bool8 S9xFreezePlatformDepends (const char*)
+{
+    return TRUE;
+}
+
+bool8 S9xUnfreezePlatformDepends (const char*)
+{
+    return TRUE;
+}
+
+extern "C" char* osd_GetPackDir ()
+{
+    return (char*) ".";
+}
+
+void Update_RAM_Search ()
+{
+}
+
+void S9xExtraUsage ()
+{
+}
+
+void S9xParseArg (char**, int&, int)
+{
+}
+
+void S9xParsePortConfig (ConfigFile&, int)
+{
+}
+
+// Lua hooks from luasav.h/s9xlua.h, dead without the Lua engine.
+class LuaSaveData
+{
+public:
+    ~LuaSaveData() { ClearRecords(); }
+    void ExportRecords(void*) const;
+    void ImportRecords(void*);
+    void ClearRecords();
+};
+
+void LuaSaveData::ExportRecords (void*) const {}
+void LuaSaveData::ImportRecords (void*) {}
+void LuaSaveData::ClearRecords () {}
+void CallRegisteredLuaLoadFunctions (int, const LuaSaveData&) {}
+void CallRegisteredLuaSaveFunctions (int, LuaSaveData&) {}
+void S9xLuaEnableGui (bool) {}
+void S9xLuaClearGui () {}
+
+void SetInfoDlgColor (unsigned char, unsigned char, unsigned char)
+{
+}
+
+void S9xLoadSDD1Data ()
+{
+}
+
+bool8 S9xLuaRerecordCountSkip ()
+{
+    return FALSE;
+}
+
+bool8 S9xReadMousePosition (int, int&, int&, uint32&)
+{
+    return FALSE;
+}
+
+bool8 S9xReadSuperScopePosition (int&, int&, uint32&)
+{
+    return FALSE;
+}
+
+uint32 S9xReadJoypad (int)
+{
+    // Movie playback latches the inputs itself.
+    return 0;
+}
+
+void S9xAutoSaveSRAM ()
+{
+}
+
+void S9xSetPalette ()
+{
+}
+
+void S9xLuaGui (void*, int, int, int, int)
+{
+}
+
+void CallRegisteredLuaFunctions (LuaCallID)
+{
+}
+
+// Sound is mixed inside the core (S9xGenerateSound when SoundSync); the unix
+// no-sound build ships the same empty generators.
+extern "C" void S9xGenerateSound (void)
+{
+}
+
+extern "C" void S9xGenerateFrameSound (void)
+{
+}
+
+extern "C" void snes9x_clear_change_log (void)
+{
+}
+
+char lua_spc_autosearch_filename [_MAX_PATH] = {0};
+
+// Path helpers the DOS/Windows-era core expects; the unix port ships these
+// too. Handles both separators.
+static const char* last_slash (const char* path)
+{
+    const char* slash = strrchr(path, '/');
+    const char* back = strrchr(path, '\\');
+    if (back > slash)
+        slash = back;
+    return slash;
+}
+
+void _splitpath (const char* path, char* drive, char* dir, char* name, char* ext)
+{
+    if (drive)
+        drive[0] = 0;
+    if (dir)
+        dir[0] = 0;
+    if (name)
+        name[0] = 0;
+    if (ext)
+        ext[0] = 0;
+    const char* slash = last_slash(path);
+    const char* dot = strrchr(path, '.');
+    if (dot && dot < slash)
+        dot = NULL;
+    const char* base = slash ? slash + 1 : path;
+    if (dir && slash)
+    {
+        size_t len = (size_t)(slash - path) + 1;
+        if (len >= (size_t) _MAX_PATH)
+            len = _MAX_PATH - 1;
+        memcpy(dir, path, len);
+        dir[len] = 0;
+    }
+    size_t stem = (dot ? (size_t)(dot - base) : strlen(base));
+    if (name && stem >= (size_t) _MAX_PATH)
+        stem = _MAX_PATH - 1;
+    if (name)
+    {
+        memcpy(name, base, stem);
+        name[stem] = 0;
+    }
+    if (ext && dot)
+        strcpy(ext, dot);
+}
+
+void _makepath (char* path, const char* drive, const char* dir, const char* name, const char* ext)
+{
+    (void) drive;
+    strcpy(path, dir ? dir : "");
+    strcat(path, name ? name : "");
+    if (ext && ext[0] && (!name || !strchr(name, '.')))
+        strcat(path, ext);
+}
+
+bool JustifierOffscreen ()
+{
+    return FALSE;
+}
+
+void JustifierButtons (uint32&)
+{
+}
+
+void CallRegisteredLuaMemHook (unsigned int, int, unsigned int, LuaMemHookType)
+{
+}
+
+// Called by S9xMovieUpdate right after each movie frame latch: the same
+// anchor the Lua frameadvance/framecount capture used. The state is the end
+// of the previous emulation frame with this frame's inputs just latched.
+static void movie_frame_hook (uint32 frame)
+{
+    if (frame < g_first || frame > g_last)
+        return;
+    dump_frame(frame);
+    for (int i = 0; i < g_ncheckpoints; i++)
+    {
+        char* arg = g_checkpoints[i];
+        char* equals = strchr(arg, '=');
+        if (equals && (uint32) atoi(arg) == frame)
+        {
+            *equals = 0;
+            STREAM out = OPEN_STREAM(equals + 1, "wb");
+            if (!out)
+                fail("cannot write native state");
+            S9xFreezeToStream(out);
+            CLOSE_STREAM(out);
+            *equals = '=';
+        }
+    }
+}
+
+static void fail (const char* message)
+{
+    fprintf(stderr, "snes9x-capture: %s\n", message);
+    fflush(stderr);
+    exit(1);
+}
+
+int main (int argc, char** argv)
+{
+    if (argc < 6)
+        fail("usage: snes9x-capture <rom> <movie> <out.dsy> <first> <last> [frame=freeze]...");
+
+    const char* rom_path = argv[1];
+    const char* movie_path = argv[2];
+    const char* dsy_path = argv[3];
+    g_first = (uint32) atoi(argv[4]);
+    g_last = (uint32) atoi(argv[5]);
+    g_checkpoints = argv + 6;
+    g_ncheckpoints = argc - 6;
+
+    // Mirror the win32 port defaults (wconfig.cpp InitDefaults) that the
+    // published Snes9x 1.43 v9 TAS ran with; GUI-only fields omitted.
+    memset(&Settings, 0, sizeof(Settings));
+    Settings.SoundSync = FALSE;
+    Settings.InterpolatedSound = TRUE;
+    Settings.SoundEnvelopeHeightReading = TRUE;
+    Settings.DisableSoundEcho = FALSE;
+    Settings.DisableMasterVolume = FALSE;
+    Settings.Mute = TRUE;
+    Settings.SoundSkipMethod = 0;
+    Settings.SoundPlaybackRate = 6; // 32000 Hz, win32 default
+    Settings.SixteenBitSound = TRUE;
+    Settings.Stereo = TRUE;
+    Settings.AltSampleDecode = FALSE;
+    Settings.ReverseStereo = FALSE;
+    Settings.SoundBufferSize = 4;
+    Settings.DisableSampleCaching = TRUE;
+    Settings.InitFastROMSetting = TRUE;
+    Settings.CyclesPercentage = 100;
+    Settings.Shutdown = TRUE;
+    Settings.ShutdownMaster = TRUE;
+    Settings.NextAPUEnabled = Settings.APUEnabled = TRUE;
+    Settings.PAL = FALSE;
+    Settings.FrameTimePAL = 20000;
+    Settings.FrameTimeNTSC = 16667;
+    Settings.FrameTime = Settings.FrameTimeNTSC;
+    Settings.H_Max = SNES_CYCLES_PER_SCANLINE;
+    Settings.HBlankStart = (256 * Settings.H_Max) / SNES_HCOUNTER_MAX;
+    Settings.SkipFrames = AUTO_FRAMERATE;
+    Settings.MouseMaster = FALSE;
+    Settings.SuperScopeMaster = FALSE;
+    Settings.MultiPlayer5Master = FALSE;
+    Settings.JoystickEnabled = FALSE;
+    Settings.Transparency = TRUE;
+    Settings.SupportHiRes = TRUE;
+    Settings.AutoSaveDelay = 15;
+    Settings.ApplyCheats = TRUE;
+    Settings.TurboMode = FALSE;
+    Settings.AutoMaxSkipFrames = 1;
+    Settings.SampleCatchup = FALSE;
+    Settings.UpAndDown = FALSE;
+
+    if (!Memory.Init() || !S9xInitAPU())
+        fail("out of memory");
+    // Allocates GFX.Screen/SubScreen/ZBuffer: the renderer writes there even
+    // headless (S9xUpdateScreen clears the screen each frame).
+    S9xInitDisplay(0, NULL);
+#ifdef GFX_MULTI_FORMAT
+    // Same as the unix port: pick the pixel format that fills in
+    // GFX.BuildPixel (BUILD_PIXEL goes through this pointer).
+    S9xSetRenderPixelFormat (RGB565);
+#endif
+    S9xInitSound(Settings.SoundPlaybackRate, Settings.Stereo,
+                 Settings.SoundBufferSize);
+    S9xSetSoundMute(TRUE);
+
+    if (!Memory.LoadROM((char*) rom_path))
+        fail("cannot load ROM");
+
+    struct MovieInfo info;
+    if (S9xMovieGetInfo(movie_path, &info) != SUCCESS)
+        fail("cannot read movie");
+    // Same negotiation as WinMoviePlay: honour the movie's sync flags.
+    uint8 sync_flags = info.SyncFlags;
+    if (sync_flags & MOVIE_SYNC_DATA_EXISTS)
+    {
+        if (Settings.SoundSync)
+            sync_flags |= MOVIE_SYNC_SYNCSOUND;
+        else
+            sync_flags &= ~MOVIE_SYNC_SYNCSOUND;
+    }
+    if (S9xMovieOpen(movie_path, TRUE, sync_flags, info.SyncFlags2) != SUCCESS)
+        fail("cannot open movie");
+
+    dsy = fopen(dsy_path, "wb");
+    if (!dsy)
+        fail("cannot write capture file");
+    fwrite("DSY2", 1, 4, dsy);
+
+    S9xMovieFrameHook = movie_frame_hook;
+    while (last_written < g_last)
+        S9xMainLoop();
+    if (fclose(dsy) != 0)
+        fail("capture write failed");
+    return 0;
+}

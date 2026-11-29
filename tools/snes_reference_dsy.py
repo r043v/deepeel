@@ -19,7 +19,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary", "rom", "movie", "stream"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--emulator", choices=("lsnes", "bizhawk"), required=True)
+    parser.add_argument("--emulator", choices=("lsnes", "bizhawk", "snes9x"), required=True)
     parser.add_argument("--from-frame", required=True, type=int)
     parser.add_argument("--frames", required=True, type=int)
     parser.add_argument("--checkpoint", action="append", default=[], type=int)
@@ -30,9 +30,30 @@ def main():
     if args.checkpoint:
         states.mkdir()
     lsnes = args.emulator == "lsnes"
+    snes9x = args.emulator == "snes9x"
     script = cwd / "capture.lua"
     capture = cwd / "capture.dsy"
     error_file = cwd / "capture-error.txt"
+
+    if snes9x:
+        # Native snes9x-capture harness: replays the SMV headless and writes
+        # the DSY2 stream itself (same domain order as the Lua writer was).
+        try:
+            command = [str(args.binary), str(args.rom), str(args.movie), str(capture),
+                       str(args.from_frame), str(args.frames)]
+            command += [f"{frame}={cwd / f'f{frame}.state'}" for frame in args.checkpoint]
+            result = subprocess.run(command, timeout=90 + args.frames * 0.12, check=False)
+            result.check_returncode()
+            for frame in args.checkpoint:
+                name = f"f{frame}.state"
+                # snes9x freeze files are plain binary, without a movie cursor.
+                if not (cwd / name).stat().st_size:
+                    raise ValueError(f"invalid native state at completed frame {frame}")
+                (cwd / name).replace(states / name)
+            capture.replace(args.stream)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            parser.exit(2, f"{args.emulator} capture: {error}\n")
+        return
 
     def lua_path(path):
         # lsnes save-state takes a command argument. Use a plain basename there.
@@ -45,14 +66,17 @@ def main():
         settings.append(f'    [{frame}] = {lua_path(cwd / f"f{frame}.state")},')
     settings.append("}")
     scripts = Path(__file__).parent
-    adapter = scripts / ("lsnes_dsy.lua" if lsnes else "bizhawk_snes_dsy.lua")
+    adapter = {"lsnes": "lsnes_dsy.lua", "bizhawk": "bizhawk_snes_dsy.lua"}[args.emulator]
     script.write_text("\n".join(settings) + "\n" + (scripts / "dsy_capture.lua").read_text() +
-                      "\n" + adapter.read_text())
+                      "\n" + (scripts / adapter).read_text())
 
     command = ["wine", str(args.binary), f"--lua={wine_path(script)}"]
     if lsnes:
         command += ["--unpause", "--set=savestate-default-binary=no",
                     f"--rom-a={wine_path(args.rom)}", wine_path(args.movie)]
+    elif snes9x:
+        command = ["wine", str(args.binary), wine_path(args.rom),
+                   f"-movie={wine_path(args.movie)}", f"-lua={wine_path(script)}"]
     else:
         command += [f"--config={wine_path(cwd / 'config.json')}",
                     f"--movie={wine_path(args.movie)}", wine_path(args.rom)]
@@ -62,13 +86,19 @@ def main():
     env.setdefault("WINEDEBUG", "-all")
     try:
         capture_frames = args.frames - args.from_frame + 1
-        timeout = 90 + args.frames * 0.12 + (0 if lsnes else capture_frames * 6)
+        timeout = 90 + args.frames * 0.12 + (capture_frames * 6 if args.emulator == "bizhawk" else 0)
         result = subprocess.run(command, env=env, timeout=timeout, check=False)
         if error_file.exists():
             raise ValueError(error_file.read_text())
         result.check_returncode()
         for frame in args.checkpoint:
             name = f"f{frame}.state"
+            if snes9x:
+                # snes9x freeze files are plain binary, without a movie cursor.
+                if not (cwd / name).stat().st_size:
+                    raise ValueError(f"invalid native state at completed frame {frame}")
+                (cwd / name).replace(states / name)
+                continue
             with zipfile.ZipFile(cwd / name) as state:
                 if lsnes:
                     # lsnes saves before emulation of the next movie frame.

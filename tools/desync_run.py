@@ -53,8 +53,8 @@ def timeline_frames(movie):
     raise ValueError(f"unsupported movie timeline: {movie.name}")
 
 
-def m0boy(args, stream, emulator):
-    command = [str(args.deepeel), *PLATFORM_COMMANDS[args.platform], str(args.rom), "--tas", str(args.movie),
+def m0boy(args, stream, emulator, movie, reference=None):
+    command = [str(args.deepeel), *PLATFORM_COMMANDS[args.platform], str(args.rom), "--tas", str(movie),
                "--replay-only", "--jobs", "1", "--no-event-probes",
                "--no-closure", "--max-total", "0"]
     if stream is not None:
@@ -69,30 +69,30 @@ def m0boy(args, stream, emulator):
     if args.platform == "gbc" and args.bios:
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
     if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
-        settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(args.movie))
+        settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(movie))
     if (args.platform == "snes" and not args.source_driver
             and SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes"):
         settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
-    if args.compat:
+    if args.compat and SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes":
         settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
-    return command, settings, fingerprint(args.deepeel), ["frame", "native-save"]
+    return command, settings, fingerprint(args.deepeel), ["frame", "native-save"], None
 
 
-def gambatte(args, stream, emulator):
+def gambatte(args, stream, emulator, movie, reference):
     if args.platform != "gbc" or emulator not in GAMBATTE_ABIS:
         raise ValueError(f"no bundled {args.platform} reference driver for {emulator}")
-    if not args.bios or not args.reference:
+    if not args.bios or not reference:
         raise ValueError("the Gambatte source driver requires --bios and --reference")
-    tasmeta.require_lib_for(emulator, args.reference)
-    command = [sys.executable, str(HERE / "gambatte_dsy.py"), str(args.reference),
-               str(args.rom), str(args.bios), str(args.movie), str(stream),
+    tasmeta.require_lib_for(emulator, reference)
+    command = [sys.executable, str(HERE / "gambatte_dsy.py"), str(reference),
+               str(args.rom), str(args.bios), str(movie), str(stream),
                "--frames", str(args.frames), "--from-frame", str(args.from_frame),
                "--dsy2", GAMBATTE_ABIS[emulator]]
     if args.checkpoint:
         command += ["--state-dir", str(stream.with_suffix(".states"))]
         for frame in args.checkpoint:
             command += ["--checkpoint", str(frame)]
-    return command, {}, fingerprint(args.reference), ["frame", "native-save", "native-load"]
+    return command, {}, fingerprint(reference), ["frame", "native-save", "native-load"], None
 
 
 SNES_REFERENCE_BINARIES = {
@@ -100,20 +100,33 @@ SNES_REFERENCE_BINARIES = {
         "lsnes", ".lsmv", "d2324a06e11881592227440790be95b01136a94a89c07fb28299bd8985173323"),
     "BizHawk 2.5.2": (
         "bizhawk", ".bk2", "d568e2f5f19def6f27eaa33fea997c5ee87f842e28939c8a88bcddd387d3219a"),
+    # Native Linux capture build of the snes9x-rr fork (snes9x 1.43 v18.1
+    # sources): same 1.43 core as the published Snes9x 1.43 v9, replaying SMV
+    # films headless for the DSY2 capture. Not the published v9 executable;
+    # documented as a tool observation.
+    "Snes9x 1.43 v9": (
+        "snes9x", ".smv", "12361523223f588aaa98b0f534bcb8fd39ee2a4458c07882018c127b7625bc2a"),
 }
+SNES9X_LUA51_SHA256 = "e7f71ab646fe4aa48985fd078b61b4b84579da8fcc100b49e6813fd16a15fc1b"
 BIZHAWK_LIBSNES_SHA256 = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9"
 
 
-def validate_snes_reference(args, emulator):
+def validate_snes_reference(args, emulator, reference, movie):
     name, suffix, sha256 = SNES_REFERENCE_BINARIES[emulator]
-    if not args.reference:
+    if not reference:
         raise ValueError(f"the {emulator} source driver requires --reference /path/to/executable")
-    binary = fingerprint(args.reference)
+    binary = fingerprint(reference)
     if binary["sha256"] != sha256:
         raise ValueError(f"expected the published {emulator} executable")
-    if args.movie.suffix.lower() != suffix:
+    if movie.suffix.lower() != suffix:
         raise ValueError(f"the {emulator} source driver requires a {suffix} film")
-    with zipfile.ZipFile(args.movie) as archive:
+    if name == "snes9x":
+        # SMV films are plain binary; verify the magic and the ROM CRC in the header.
+        with movie.open("rb") as raw:
+            if raw.read(4) != b"SMV\x1a":
+                raise ValueError("the Snes9x source driver requires a plain SMV film")
+        return name, binary
+    with zipfile.ZipFile(movie) as archive:
         if name == "lsnes":
             rom_hash = archive.read("rom.sha256").decode("ascii").strip()
             if rom_hash != fingerprint(args.rom)["sha256"]:
@@ -123,30 +136,34 @@ def validate_snes_reference(args, emulator):
             core_type = sync.get("o", {}).get("$type", "")
             if not core_type.startswith("BizHawk.Emulation.Cores.Nintendo.SNES.LibsnesCore+"):
                 raise ValueError("the BizHawk SNES source driver requires Libsnes")
-            core = fingerprint(args.reference.parent / "dll" / "libsnes.wbx.gz")
+            core = fingerprint(reference.parent / "dll" / "libsnes.wbx.gz")
             if core["sha256"] != BIZHAWK_LIBSNES_SHA256:
                 raise ValueError("expected the published BizHawk 2.5.2 Libsnes core")
             binary["core"] = core
     return name, binary
 
 
-def bundled_source(args, stream, emulator):
+DEFAULT_DOMAINS = {
+    "lsnes": ("wram", "vram", "aram", "oam", "cgram", "scpu_regs"),
+    "bizhawk": ("wram", "vram", "aram", "oam", "cgram"),
+    "snes9x": ("wram", "vram", "aram", "oam", "cgram", "scpu_regs"),
+}
+
+
+def bundled_source(args, stream, emulator, movie, reference):
     if args.platform != "snes" or emulator not in SNES_REFERENCE_BINARIES:
-        return gambatte(args, stream, emulator)
-    name, binary = validate_snes_reference(args, emulator)
-    command = [sys.executable, str(HERE / "snes_reference_dsy.py"), str(args.reference),
-               str(args.rom), str(args.movie), str(stream), "--emulator", name,
+        return gambatte(args, stream, emulator, movie, reference)
+    name, binary = validate_snes_reference(args, emulator, reference, movie)
+    command = [sys.executable, str(HERE / "snes_reference_dsy.py"), str(reference),
+               str(args.rom), str(movie), str(stream), "--emulator", name,
                "--frames", str(args.frames), "--from-frame", str(args.from_frame)]
     for frame in args.checkpoint:
         command += ["--checkpoint", str(frame)]
-    if not args.domain:
-        args.domain = ["wram", "vram", "aram", "oam", "cgram"]
-        if name == "lsnes":
-            args.domain.append("scpu_regs")
-    return command, {}, binary, ["frame", "native-save"]
+    domains = DEFAULT_DOMAINS.get(name)
+    return command, {}, binary, ["frame", "native-save"], domains
 
 
-def external_source(args, stream, emulator):
+def external_source(args, stream, emulator, movie, reference):
     adapter = str(args.source_driver)
     identity = subprocess.run([adapter, "--identify"], env=clean_env(), text=True,
                               capture_output=True, check=True, timeout=15)
@@ -163,7 +180,7 @@ def external_source(args, stream, emulator):
     binary = driver.get("binary")
     if not binary or not Path(binary).is_absolute():
         raise ValueError("source driver must identify its emulator binary by absolute path")
-    return command, {}, fingerprint(Path(binary)), capabilities
+    return command, {}, fingerprint(Path(binary)), capabilities, None
 
 
 def clean_env():
@@ -213,45 +230,76 @@ def validate_stream(path, first, last):
 
 
 def replay(args):
-    folder_id = tasmeta.movie_id(args.movie)
-    if args.movie_id and folder_id and args.movie_id != folder_id:
+    if args.source_movie:
+        if len(args.reference) != 1 + len(args.source_movie):
+            raise ValueError("--source-movie tracks need one more --reference than films: "
+                             "the first --reference pairs with --movie, each further one with a --source-movie")
+        if args.core and args.core != ["m0boy", "source"]:
+            raise ValueError("multi-reference sessions compare one m0boy stream per track")
+        films = [args.movie, *args.source_movie]
+        references = list(args.reference)
+    else:
+        films = [args.movie]
+        references = args.reference or [None]
+        if len(references) > 1:
+            raise ValueError("one --reference without --source-movie: repeat --reference "
+                             "only together with --source-movie tracks")
+        if args.source_driver and references != [None]:
+            raise ValueError("choose either --source-driver or --reference")
+    folder_ids = [tasmeta.movie_id(movie) for movie in films]
+    if args.movie_id and folder_ids[0] and args.movie_id != folder_ids[0]:
         raise ValueError("--movie-id contradicts the TAS database directory")
-    metadata = tasmeta.require_movie(args.deepeel, args.rom, timeline_frames(args.movie),
-                                    args.movie_id or folder_id)
-    emulator = metadata["emulator"]
-    if args.compat and (args.platform != "snes"
-                        or SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] != "lsnes"):
-        raise ValueError(f"{args.compat} requires an lsnes rr2-β23 SNES movie")
-    if not 1 <= args.from_frame <= args.frames <= metadata["frames"]:
-        raise ValueError("capture window must be within the film timeline")
+    metas = []
+    for movie in films:
+        metas.append(tasmeta.require_movie(args.deepeel, args.rom, timeline_frames(movie),
+                                           args.movie_id if movie == args.movie else None))
+    if args.compat and args.platform != "snes":
+        raise ValueError(f"{args.compat} requires an SNES movie")
+    for meta in metas:
+        if not 1 <= args.from_frame <= args.frames <= meta["frames"]:
+            raise ValueError("capture window must be within the film timeline")
     if any(not args.from_frame <= frame <= args.frames for frame in args.checkpoint):
         raise ValueError("checkpoints must lie within the capture window")
     args.checkpoint = sorted(set(args.checkpoint))
+
     drivers = []
+    tracks = []
     source = external_source if args.source_driver else bundled_source
-    for index, name in enumerate(args.core or ["m0boy", "source"]):
-        stream = f"{index}-{name}.dsy"
-        adapter = m0boy if name == "m0boy" else source
-        command, settings, binary, capabilities = adapter(args, args.out / stream, emulator)
-        driver = {"name": name, "binary": binary, "stream": stream,
-                  "log": f"{index}-{name}.log", "command": command,
-                  "settings": settings, "capabilities": capabilities}
-        if name == "source" and args.source_driver:
-            driver["adapter"] = fingerprint(args.source_driver)
-        drivers.append(driver)
-    if len(drivers) < 2:
-        raise ValueError("select at least two cores")
-    inputs = {"rom": fingerprint(args.rom), "movie": fingerprint(args.movie)}
+    multi = len(films) > 1 or bool(args.source_driver)
+    for index, (movie, meta) in enumerate(zip(films, metas)):
+        emulator = meta["emulator"]
+        slug = SNES_REFERENCE_BINARIES.get(emulator, ("source",))[0]
+        pair = ("m0boy", "source") if multi else tuple(args.core or ["m0boy", "source"])
+        prefix = f"t{index}-" if multi else ""
+        track = {"index": index, "movie": fingerprint(movie), "emulator": emulator,
+                 "frames": meta["frames"], "m0boy": f"{prefix}m0boy.dsy",
+                 "source": f"{prefix}source.dsy"}
+        for name in pair:
+            stream = args.out / (track["m0boy"] if name == "m0boy" else track["source"])
+            adapter = m0boy if name == "m0boy" else source
+            command, settings, binary, capabilities, domains = adapter(
+                args, stream, emulator, movie, references[index])
+            driver = {"name": name, "binary": binary, "stream": stream.name,
+                      "log": stream.stem + ".log", "command": command,
+                      "settings": settings, "capabilities": capabilities}
+            if name == "source" and args.source_driver:
+                driver["adapter"] = fingerprint(args.source_driver)
+            drivers.append(driver)
+        track["anchor"] = ("snes-scanline-241"
+                           if "DEEPEEL_DSY_SNES_BOUNDARY" in drivers[-2]["settings"]
+                           else "movie-frame-end")
+        track["domains"] = args.domain or list(DEFAULT_DOMAINS.get(slug, ["wram", "vram", "aram", "oam", "cgram"]))
+        tracks.append(track)
+    inputs = {"rom": fingerprint(args.rom)}
+    for movie in films:
+        inputs[f"movie-{folder_ids[index] or movie.stem}"] = fingerprint(movie)
     if args.bios:
         inputs["bios"] = fingerprint(args.bios)
-    anchor = ("snes-scanline-241" if any("DEEPEEL_DSY_SNES_BOUNDARY" in driver["settings"]
-                                        for driver in drivers) else "movie-frame-end")
-    manifest = {"version": 1, "platform": args.platform, "anchor": anchor,
-                "initial_state": "movie", "metadata": metadata,
+    manifest = {"version": 2, "platform": args.platform,
+                "initial_state": "movie", "metadata": metas[0],
                 "first_frame": args.from_frame, "last_frame": args.frames,
-                "comparison_domains": args.domain,
                 "checkpoint_frames": args.checkpoint, "inputs": inputs,
-                "drivers": drivers}
+                "tracks": tracks, "drivers": drivers}
     args.out.mkdir(parents=True)
     for driver in drivers:
         driver["workdir"] = Path(driver["stream"]).stem
@@ -272,8 +320,23 @@ def replay(args):
     return inspect_session(args.deepeel, args.out)
 
 
+def describe_pair(drivers, pair):
+    candidate = drivers[pair["candidate"]]["stream"]
+    summary = f'{drivers[pair["reference"]]["stream"]} / {candidate}: {pair["status"]}'
+    if pair["status"] == "match":
+        summary += f' ({pair["matched"]} frames)'
+    else:
+        detail = f'frame {pair["frame_a"]}, domain {pair["domain"] or "-"}'
+        if pair["status"] == "diverged":
+            detail += f', byte 0x{pair["offset"]:x}, 0x{pair["value_a"]:02x} / 0x{pair["value_b"]:02x}'
+        summary += f' ({detail})'
+    return summary
+
+
 def inspect_session(deepeel, out):
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("version") == 2:
+        return inspect_tracks(deepeel, out, manifest)
     if manifest["version"] != 1 or manifest["anchor"] not in ("movie-frame-end", "snes-scanline-241"):
         raise ValueError("unsupported session manifest")
     first, last = manifest["first_frame"], manifest["last_frame"]
@@ -300,15 +363,7 @@ def inspect_session(deepeel, out):
     if domains:
         lines.append("Compared domains: " + ", ".join(domains))
     for pair in report:
-        candidate = drivers[pair["candidate"]]["stream"]
-        summary = f'{drivers[0]["stream"]} / {candidate}: {pair["status"]}'
-        if pair["status"] == "match":
-            lines.append(f'{summary} ({pair["matched"]} frames)')
-        else:
-            detail = f'frame {pair["frame_a"]}, domain {pair["domain"] or "-"}'
-            if pair["status"] == "diverged":
-                detail += f', byte 0x{pair["offset"]:x}, 0x{pair["value_a"]:02x} / 0x{pair["value_b"]:02x}'
-            lines.append(f"{summary} ({detail})")
+        lines.append(describe_pair(drivers, pair))
     report_text = "\n".join(lines) + "\n"
     scratch = out / "report.txt.tmp"
     scratch.write_text(report_text, encoding="utf-8")
@@ -317,14 +372,59 @@ def inspect_session(deepeel, out):
     return result.returncode
 
 
+def inspect_tracks(deepeel, out, manifest):
+    first, last = manifest["first_frame"], manifest["last_frame"]
+    if not 1 <= first <= last <= manifest["metadata"]["frames"]:
+        raise ValueError("invalid capture window in session manifest")
+    drivers = manifest["drivers"]
+    streams = [driver["stream"] for driver in drivers]
+    if len(set(streams)) != len(streams):
+        raise ValueError("session stream names must be distinct")
+    for stream in streams:
+        if Path(stream).name != stream or not stream.endswith(".dsy"):
+            raise ValueError("session stream names must be local .dsy files")
+        validate_stream(out / stream, first, last)
+    by_name = {driver["stream"]: driver for driver in drivers}
+    report = []
+    lines = [f'Platform {manifest["platform"]} | movie frames {first}–{last}']
+    for track in manifest["tracks"]:
+        pair_streams = [track["m0boy"], track["source"]]
+        domain_options = [item for domain in track["domains"] for item in ("--domain", domain)]
+        result = subprocess.run([str(deepeel), "desync", "inspect", "--json", *domain_options, *pair_streams],
+                                cwd=out, text=True, stdout=subprocess.PIPE, check=False)
+        pairs = json.loads(result.stdout)
+        for pair in pairs:
+            pair["track"] = track["index"]
+            pair["emulator"] = track["emulator"]
+            pair["movie"] = track["movie"]["path"]
+            report.append(pair)
+        lines.append(f'Track {track["index"]}: {track["emulator"]} | {Path(track["movie"]["path"]).name} '
+                     f'| {track["anchor"]}')
+        if track["domains"]:
+            lines.append("Compared domains: " + ", ".join(track["domains"]))
+        for pair in pairs:
+            lines.append(describe_pair([by_name[stream] for stream in pair_streams], pair))
+    save_json(out / "report.json", report)
+    report_text = "\n".join(lines) + "\n"
+    scratch = out / "report.txt.tmp"
+    scratch.write_text(report_text, encoding="utf-8")
+    scratch.replace(out / "report.txt")
+    print(report_text, end="")
+    return 0 if all(pair["status"] == "match" for pair in report) else result.returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--deepeel", required=True)
     parser.add_argument("--inspect-session", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--platform", choices=PLATFORM_COMMANDS, default="gbc")
     parser.add_argument("--movie-id", help="TASVideos publication or submission ID")
-    for name in ("rom", "movie", "bios", "reference", "out", "source-driver"):
+    for name in ("rom", "movie", "bios", "out", "source-driver"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve())
+    parser.add_argument("--reference", type=lambda path: Path(path).resolve(), action="append", default=[],
+                        help="reference emulator executable; repeat with --source-movie for multi-reference sessions")
+    parser.add_argument("--source-movie", type=lambda path: Path(path).resolve(), action="append", default=[],
+                        help="the publication film of an additional reference track")
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")

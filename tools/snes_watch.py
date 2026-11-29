@@ -66,8 +66,8 @@ def watch(args):
     total = metadata["frames"]
     run = SimpleNamespace(**vars(args), platform="snes", from_frame=1, frames=total,
                           checkpoint=[], source_driver=None)
-    desync_run.validate_snes_reference(run, emulator)
-    command, settings, _, _ = desync_run.m0boy(run, None, emulator)
+    desync_run.validate_snes_reference(run, emulator, args.reference, args.movie)
+    command, settings, _, _ = desync_run.m0boy(run, None, emulator, args.movie)
     command += ["--watch", "60"]
     settings.update(DP_WATCH_FPS="60", DP_WATCH_SMOOTH="0", DEEPEEL_REF_NAME=emulator,
                     DEEPEEL_REF_WAIT_S="20")
