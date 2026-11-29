@@ -269,3 +269,15 @@ pendant la synchronisation interne de sa sauvegarde. Le pilote signale
 alors l'échec du checkpoint, même si la trame inscrite dans le fichier
 semble correcte. Une capture sans checkpoint permet d'observer ce passage
 sans déclencher la procédure de sauvegarde.
+
+### Point de comparaison SNES pour lsnes
+
+Avec le pilote lsnes rr2-β23, le superviseur sélectionne le début de la ligne
+241 comme frontière de replay et de capture pour m0boy. C'est la ligne où le
+cœur bsnes v085 rend la main à lsnes. Le domaine `vcounter` contient le numéro
+de ligne sur deux octets, en ordre little-endian. Il est accessible via
+`--domain vcounter`. Le réglage de replay est consigné dans le manifeste.
+
+m0boy s'arrête à la transition de ligne après avoir fini l'instruction en
+cours. Le compteur vertical commun permet d'écarter un décalage de plusieurs
+lignes. Le calage au cycle maître et à l'accès bus près reste à établir.

@@ -47,6 +47,7 @@ static void *observer_user;
 typedef struct { unsigned reset_delay; uint16_t pad; } MovieState;
 static MovieState input;
 static int instruction_executed;
+static unsigned movie_boundary;
 
 static void bus_rom(void *user, uint32_t index, unsigned kind) {
     if (kind == SNES_ROM_SA1) return;
@@ -121,8 +122,14 @@ static void set_pc(DpMachine *m, uint32_t addr) {
     machine.cpu.k = addr >> 16;
     machine.cpu.pc = (uint16_t)addr;
 }
+static uint64_t frame(DpMachine *m) {
+    (void)m;
+    return machine.frames - (machine.frame_phase != 0 &&
+           (!movie_boundary || machine.scanline < movie_boundary));
+}
+
 static void movie_reset(void) {
-    uint32_t frames = machine.frames - (machine.frame_phase != 0);
+    uint32_t frames = (uint32_t)frame(NULL);
     snes_reset();
     machine.frames = frames;
     snes_set_joypad(input.pad);
@@ -131,12 +138,12 @@ static void movie_reset(void) {
 static int step(DpMachine *m) {
     (void)m;
     instruction_executed = 0;
-    snes_step();
+    if (movie_boundary) snes_step_to_scanline(movie_boundary);
+    else snes_step();
     if (instruction_executed && input.reset_delay && !--input.reset_delay) movie_reset();
     machine.dsp.ring_r = machine.dsp.ring_w;
     return 1;
 }
-static uint64_t frame(DpMachine *m) { (void)m; return machine.frames - (machine.frame_phase != 0); }
 
 static void set_input(DpMachine *m, uint32_t mask) {
     static const uint32_t keys[] = {
@@ -207,20 +214,24 @@ static int snes_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
     };
     const snes_smp_t *smp = &machine.smp;
     const uint8_t smp_regs[] = {smp->pc, smp->pc >> 8, smp->a, smp->x, smp->y, smp->sp, smp->psw};
-    const char *names[15] = {
+    const char *names[16] = {
         "wram", "vram", "aram", "oam", "cgram", "scpu_regs", "smp_regs",
         "ppu_regs", "dsp_regs", "dma_regs", "apu_in", "apu_out"
     };
-    const uint8_t *data[15] = {
+    const uint8_t *data[16] = {
         machine.wram, machine.vram, smp->ram, machine.oam, machine.cgram, regs, smp_regs,
         machine.ppu_regs, machine.dsp.regs, &machine.dma[0][0], smp->ports_in, smp->ports_out
     };
-    uint32_t sizes[15] = {
+    uint32_t sizes[16] = {
         sizeof machine.wram, sizeof machine.vram, sizeof smp->ram, sizeof machine.oam,
         sizeof machine.cgram, sizeof regs, sizeof smp_regs, sizeof machine.ppu_regs,
         sizeof machine.dsp.regs, sizeof machine.dma, sizeof smp->ports_in, sizeof smp->ports_out
     };
     unsigned n = 12;
+    const uint8_t vcounter[] = {machine.scanline, machine.scanline >> 8};
+    if (movie_boundary) {
+        names[n] = "vcounter"; data[n] = vcounter; sizes[n++] = sizeof vcounter;
+    }
     if (machine.sram_bytes) {
         names[n] = "sram"; data[n] = machine.sram; sizes[n++] = machine.sram_bytes;
     }
@@ -237,7 +248,7 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
     return map <= 3 || map == 5 ? (int)map : -1;
 }
 
-DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie) {
+DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie, unsigned boundary) {
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
@@ -258,6 +269,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map));
     input = (MovieState){0};
+    movie_boundary = boundary;
     if (movie && movie->sram_size && machine.sram_bytes) {
         size_t n = movie->sram_size < machine.sram_bytes ? movie->sram_size : machine.sram_bytes;
         memcpy(machine.sram, movie->sram, n);

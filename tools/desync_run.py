@@ -68,6 +68,9 @@ def m0boy(args, stream, emulator):
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
     if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
         settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(args.movie))
+    if (args.platform == "snes" and not args.source_driver
+            and SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes"):
+        settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
     return command, settings, fingerprint(args.deepeel), ["frame", "native-save"]
 
 
@@ -229,7 +232,9 @@ def replay(args):
     inputs = {"rom": fingerprint(args.rom), "movie": fingerprint(args.movie)}
     if args.bios:
         inputs["bios"] = fingerprint(args.bios)
-    manifest = {"version": 1, "platform": args.platform, "anchor": "movie-frame-end",
+    anchor = ("snes-scanline-241" if any("DEEPEEL_DSY_SNES_BOUNDARY" in driver["settings"]
+                                        for driver in drivers) else "movie-frame-end")
+    manifest = {"version": 1, "platform": args.platform, "anchor": anchor,
                 "initial_state": "movie", "metadata": metadata,
                 "first_frame": args.from_frame, "last_frame": args.frames,
                 "comparison_domains": args.domain,
@@ -257,7 +262,7 @@ def replay(args):
 
 def inspect_session(deepeel, out):
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["version"] != 1 or manifest["anchor"] != "movie-frame-end":
+    if manifest["version"] != 1 or manifest["anchor"] not in ("movie-frame-end", "snes-scanline-241"):
         raise ValueError("unsupported session manifest")
     first, last = manifest["first_frame"], manifest["last_frame"]
     if not 1 <= first <= last <= manifest["metadata"]["frames"]:

@@ -32,6 +32,10 @@ local function capture(frame)
     domains[#domains + 1] = {"scpu_regs", #cpu, function()
         return {cpu:byte(1, #cpu)}
     end}
+    local vcounter = le(regs.vcounter, 2)
+    domains[#domains + 1] = {"vcounter", #vcounter, function()
+        return {vcounter:byte(1, #vcounter)}
+    end}
     write_frame(output, frame, domains)
 end
 
