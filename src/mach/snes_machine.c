@@ -83,10 +83,13 @@ static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
 }
 
 void snes_trace_step(const snes_cpu_t *cpu, uint32_t pc, uint64_t context) {
-    (void)cpu;
     (void)context;
     instruction_executed = 1;
-    if (observers && observers->on_step) observers->on_step(observer_user, pc, snes_peek(pc), 0);
+    if (observers && observers->on_step) {
+        uint8_t op = cpu == &machine.cpu && machine.mdma_prefetched
+                   ? machine.mdma_prefetch : snes_peek(pc);
+        observers->on_step(observer_user, pc, op, 0);
+    }
 }
 
 void snes_trace_dyn(const snes_cpu_t *cpu, uint32_t pc) { (void)cpu; (void)pc; }
@@ -113,13 +116,22 @@ static void load(DpMachine *m, const uint8_t *buf) {
     machine.sa1.cpu.wram = sa1_wram;
 }
 static int64_t rom_index(DpMachine *m, uint32_t addr) { (void)m; return snes_rom_index(addr & 0xffffff); }
-static uint8_t fetch(DpMachine *m, uint32_t addr) { (void)m; return snes_peek(addr & 0xffffff); }
+/* DSY captures keep the S-CPU's bus-visible PC. The explorer operates on
+ * instruction addresses, including the opcode waiting behind MDMA. */
+static uint32_t pc(DpMachine *m) {
+    (void)m;
+    return (uint32_t)machine.cpu.k << 16 | (uint16_t)(machine.cpu.pc - machine.mdma_prefetched);
+}
+static uint8_t fetch(DpMachine *m, uint32_t addr) {
+    if (machine.mdma_prefetched && addr == pc(m)) return machine.mdma_prefetch;
+    return snes_peek(addr & 0xffffff);
+}
 static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n) {
     for (unsigned i = 0; i < n; i++) out[i] = fetch(m, (addr & 0xff0000) | (uint16_t)(addr + i));
 }
-static uint32_t pc(DpMachine *m) { (void)m; return (uint32_t)machine.cpu.k << 16 | machine.cpu.pc; }
 static void set_pc(DpMachine *m, uint32_t addr) {
-    (void)m;
+    if (machine.mdma_prefetched && addr == pc(m)) return;
+    machine.mdma_prefetch = machine.mdma_prefetched = 0;
     machine.cpu.k = addr >> 16;
     machine.cpu.pc = (uint16_t)addr;
 }
@@ -179,7 +191,8 @@ static int flow(const uint8_t *b, uint32_t addr, DpFlowInfo *out) {
     unsigned op = b[0];
     out->length = snes_instruction_length(op, machine.cpu.p);
     out->cond = -1;
-    int irq = machine.cpu.nmi_pending || (machine.cpu.irq_line && !(machine.cpu.p & SNES_P_I));
+    int irq = !machine.mdma_prefetched &&
+              (machine.cpu.nmi_pending || (machine.cpu.irq_line && !(machine.cpu.p & SNES_P_I)));
     if ((op & 0x1f) == 0x10 && !irq && !machine.cpu.waiting && !machine.cpu.halted) {
         out->kind = DP_FLOW_COND;
         out->fall = 1;
