@@ -94,3 +94,45 @@ puis le premier repère divergent pour SmashManiac.
 
 Le [plan de réalisation détaillé](PLAN_DESYNC.fr.md) précise le contrat des
 pilotes, les formats de capture et les critères de sortie de chaque jalon.
+
+## Premiers flux synchronisés
+
+Le moteur de rejeu commun écrit les captures avec `--dsy2 FILE`. Le repère
+est le nombre de trames terminées du film, numérotées à partir de 1. La
+capture intervient avant l'application des entrées de la trame suivante.
+Les commandes de plateforme qui passent par `DpMachine` et chargent un
+TAS empruntent ce chemin. Le pilote fournit sa RAM de travail déclarée et
+peut exporter des domaines supplémentaires. GB/GBC conservent leurs
+domaines existants. La SNES expose les 128 Kio de WRAM, la VRAM, l'A-RAM,
+l'OAM, la palette, les registres S-CPU, SMP, PPU, DSP et DMA, les ports APU
+et, selon la cartouche, la SRAM, l'I-RAM et la BW-RAM du SA-1.
+
+Pour brancher un nouveau cœur ou vérifier son déterminisme sans film,
+`--dsy-boot N FILE` capture N trames avec les commandes au neutre. Cette
+commande utilise les primitives de trame et d'exécution de `DpMachine`
+et le même export de domaines. En mode TAS, `--dsy2` vérifie que
+`tasdb` peut identifier l'émulateur source avant le rejeu.
+
+```sh
+DEEPEEL_DSY_FRAMES=180 deepeel snes explore jeu.sfc --tas film.lsmv \
+  --replay-only --dsy2 candidat.dsy
+deepeel desync inspect --json temoin.dsy candidat.dsy autre.dsy
+deepeel nes explore jeu.nes --dsy-boot 10 boot.dsy
+```
+
+`DEEPEEL_DSY_FROM` et `DEEPEEL_DSY_FRAMES` bornent la fenêtre de capture.
+Le fichier commence par `DSY2`, suivi des enregistrements DSY1 en petit-boutiste.
+Pour produire un flux externe DSY2, le pilote doit capturer au même bord
+de trame, avec les mêmes noms, tailles et dispositions de domaines.
+`inspect` compare chaque candidat au premier flux et s'arrête à son
+premier écart. Les flux doivent commencer au même repère et employer une
+suite de repères consécutifs. Le code de sortie est 0 si les domaines
+capturés concordent, 1 si des octets diffèrent, 2 si la comparaison est
+incomplète ou invalide. Avec `--json`, les numéros de flux sont les indices
+d'arguments à partir de zéro, et le repère 0 indique une capture absente.
+Les fichiers DSY1 restent lisibles via `deepeel desync A.dsy B.dsy`.
+
+Les options existantes `--save-frames` et `--save-dir` permettent de
+capturer les états natifs m0boy au même point du rejeu. Le manifeste,
+le calage des émulateurs externes, la sélection de la référence TASVideos
+par le superviseur et la reprise appariée relèvent des jalons suivants.

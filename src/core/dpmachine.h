@@ -292,6 +292,8 @@ enum {
     DP_IN_PORT2 = 16         // shift of the second port
 };
 
+struct DpDsyWriter;
+
 struct DpMachine {
     const char *name;                      // "gb", "sms", "nes", ...
     const DpPlatform *plat;
@@ -303,8 +305,8 @@ struct DpMachine {
     uint32_t save_ram_en_addr; uint8_t save_ram_en_val, save_ram_en;   // B10: write that enables the cart RAM before seeding
     uint32_t save_ram_base, save_ram_len;  // B10: battery/cart RAM window the game may validate at boot (0 len: none)
     uint32_t work_ram_base, work_ram_len;  // A25: the CPU-visible work RAM range (0 len: unknown, defaults to $C000/$2000)
-    // Optional DSY1 frame writer for machines with comparable state beyond the CPU WRAM window.
-    void (*dump_dsy)(struct DpMachine *, FILE *, uint32_t frame);
+    // Optional normalized domains. Otherwise the shared writer captures declared work RAM.
+    int (*dump_dsy)(struct DpMachine *, struct DpDsyWriter *, uint32_t frame);
     // C13: dense index of the CPU-addressable RAM the core keys its per-address tables on (ram_index -1: not RAM).
     // Absent: the low 16 address bits (every 16-bit CPU).  ram_addr is the inverse, ram_size the index count.
     int64_t (*ram_index)(struct DpMachine *, uint32_t addr);

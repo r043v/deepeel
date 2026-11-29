@@ -782,3 +782,6 @@ add_test(NAME m68k_code_table COMMAND test_m68k_code_table)
 # GP32: branches, computed jump, Thumb, input register, self-unpacking application (generated programs)
 add_test(NAME core_gp32 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_gp32.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+
+add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)

@@ -1,0 +1,89 @@
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+def record(frame, *blocks):
+    encoded = bytearray(struct.pack("<IH", frame, len(blocks)))
+    for name, data in blocks:
+        name = name.encode("ascii")
+        encoded += bytes([len(name)]) + name
+        encoded += struct.pack("<I", len(data)) + data
+    return encoded
+
+
+def main(executable, fixtures_directory):
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        first = record(1, ("wram", b"abc"))
+        second = record(2, ("wram", b"def"))
+        fixtures = {
+            "base": first + second,
+            "same": first + second,
+            "different": first + record(2, ("wram", b"d!f")),
+            "wrong_size": first + record(2, ("wram", b"defg")),
+            "missing": first + record(2, ("vram", b"def")),
+            "extra": first + record(2, ("wram", b"def"), ("vram", b"g")),
+            "truncated": first + second[:-1],
+            "shifted": first + record(3, ("wram", b"def")),
+            "short": first,
+            "duplicate": first + record(2, ("wram", b"def"), ("wram", b"def")),
+            "empty": b"",
+            "no_domains": first + record(2),
+        }
+        for name, data in fixtures.items():
+            (root / name).write_bytes(b"DSY2" + data)
+
+        def inspect(exit_code, *names):
+            result = subprocess.run(
+                [executable, "desync", "inspect", "--json", root / "base",
+                 *(root / name for name in names)],
+                text=True, capture_output=True, check=False,
+            )
+            assert result.returncode == exit_code, result
+            return json.loads(result.stdout)
+
+        same, different = inspect(1, "same", "different")
+        assert same["status"] == "match" and same["matched"] == 2, same
+        assert different == {
+            "reference": 0, "candidate": 2, "status": "diverged",
+            "matched": 1, "frame_a": 2, "frame_b": 2,
+            "domain": "wram", "offset": 1, "value_a": 101, "value_b": 33,
+        }, different
+        cases = {
+            "wrong_size": "domain_size_mismatch",
+            "missing": "domain_missing_in_b",
+            "extra": "domain_missing_in_a",
+            "truncated": "invalid_stream",
+            "shifted": "unaligned",
+            "short": "unaligned",
+            "duplicate": "invalid_stream",
+            "empty": "unaligned",
+            "no_domains": "no_domains",
+        }
+        results = inspect(2, *cases)
+        assert [r["status"] for r in results] == list(cases.values()), results
+
+        for command, rom, ram_size in (
+            (["nes", "explore"], "fix_nes_branch.nes", 0x800),
+            (["z80", "explore", "sms"], "fix_z80_branch.sms", 0x2000),
+            (["pce", "explore"], "fix_pce_branch.pce", 0x2000),
+        ):
+            snapshot = root / rom
+            result = subprocess.run(
+                [executable, *command, fixtures_directory / rom,
+                 "--dsy-boot", "3", snapshot],
+                text=True, capture_output=True, check=False,
+            )
+            assert result.returncode == 0, result
+            payload = snapshot.read_bytes()
+            assert payload[:4] == b"DSY2", payload[:4]
+            assert len(payload) == 4 + 3 * (6 + 1 + 4 + 4 + ram_size)
+            assert struct.unpack_from("<IH", payload, 4) == (1, 1)
+
+
+
+main(sys.argv[1], Path(sys.argv[2]))

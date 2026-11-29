@@ -195,7 +195,7 @@ static uint32_t dsy_crc32(const uint8_t *p, size_t n) {
     for (size_t i = 0; i < n; i++) c = t[(c ^ p[i]) & 255] ^ (c >> 8);
     return ~c;
 }
-static void gb_dump_dsy(DpMachine *m, FILE *file, uint32_t frame) {
+static int gb_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
     const DpGblApi *api = gbw(m)->d->api;
     const gbl_cpu_t *cpu = api->gbr;
     const unsigned variant = (unsigned)api->variant;
@@ -223,9 +223,7 @@ static void gb_dump_dsy(DpMachine *m, FILE *file, uint32_t frame) {
         crc[k] = dsy_crc32(api->oam, 0xA0); snprintf(nm[k++], 16, "oam_crc");
         if (dp_gbl_variant_eram[variant]) { crc[k] = dsy_crc32(api->eram, dp_gbl_variant_eram[variant]); snprintf(nm[k++], 16, "sram_crc"); }
         for (unsigned i = 0; i < k; i++, n++) { dn[n] = nm[i]; dd[n] = (const uint8_t *)&crc[i]; dl[n] = 4; }
-        DpDsyWriter dw = {file};
-        dp_dsy_frame(&dw, frame, n, dn, dd, dl);
-        return;
+        return dp_dsy_frame(writer, frame, n, dn, dd, dl);
     }
     const char *names[] = {"wram", "wram_banks", "vram", "oam", "hram", "regs", "io_raw", "ie", "sram"};
     const uint8_t *data[] = {wram, api->wram, api->vram, api->oam, api->hram, regs, api->io, api->ie, api->eram};
@@ -234,8 +232,7 @@ static void gb_dump_dsy(DpMachine *m, FILE *file, uint32_t frame) {
         DP_GBL_COLOR_BUILD ? 0x4000 : 0x2000, 0xA0, 0x7F,
         sizeof regs, 0x80, 1, dp_gbl_variant_eram[variant]
     };
-    DpDsyWriter writer = {file};
-    dp_dsy_frame(&writer, frame, len[8] ? 9 : 8, names, data, len);
+    return dp_dsy_frame(writer, frame, len[8] ? 9 : 8, names, data, len);
 }
 
 // compact ROM index bank * 0x4000 + (addr & 0x3FFF); the window bank comes from the mapper state

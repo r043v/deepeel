@@ -9,6 +9,10 @@
 // Blocks are named memory areas or register images ("wram", "vram", "regs", "oam", ...): a producer emits the same
 // names on both sides; a name present on one side only is reported, not compared.
 typedef struct DpDsyWriter { FILE *f; } DpDsyWriter;
+struct DpMachine;
+int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
+int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);
+int dp_dsy_inspect(int count, char **paths, FILE *out, int json);
 int dp_dsy_open(DpDsyWriter *w, const char *path);
 int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len);
 void dp_dsy_close(DpDsyWriter *w);

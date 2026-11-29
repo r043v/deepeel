@@ -1,4 +1,5 @@
 #include "../core/dpmachine.h"
+#include "../core/desync.h"
 #include "../core/dpmovie.h"
 #include "../platform/platform.h"
 #include "snes.h"
@@ -196,6 +197,40 @@ static int64_t ram_index(DpMachine *m, uint32_t addr) {
 static uint32_t ram_addr(DpMachine *m, uint32_t index) { (void)m; return 0x7e0000 + index; }
 static const uint8_t *ram_view(DpMachine *m) { (void)m; return machine.wram; }
 
+static int snes_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
+    (void)m;
+    const snes_cpu_t *cpu = &machine.cpu;
+    const uint8_t regs[] = {
+        cpu->pc, cpu->pc >> 8, cpu->k, cpu->s, cpu->s >> 8, cpu->p, cpu->e,
+        cpu->a, cpu->a >> 8, cpu->x, cpu->x >> 8, cpu->y, cpu->y >> 8,
+        cpu->d, cpu->d >> 8, cpu->dbr
+    };
+    const snes_smp_t *smp = &machine.smp;
+    const uint8_t smp_regs[] = {smp->pc, smp->pc >> 8, smp->a, smp->x, smp->y, smp->sp, smp->psw};
+    const char *names[15] = {
+        "wram", "vram", "aram", "oam", "cgram", "scpu_regs", "smp_regs",
+        "ppu_regs", "dsp_regs", "dma_regs", "apu_in", "apu_out"
+    };
+    const uint8_t *data[15] = {
+        machine.wram, machine.vram, smp->ram, machine.oam, machine.cgram, regs, smp_regs,
+        machine.ppu_regs, machine.dsp.regs, &machine.dma[0][0], smp->ports_in, smp->ports_out
+    };
+    uint32_t sizes[15] = {
+        sizeof machine.wram, sizeof machine.vram, sizeof smp->ram, sizeof machine.oam,
+        sizeof machine.cgram, sizeof regs, sizeof smp_regs, sizeof machine.ppu_regs,
+        sizeof machine.dsp.regs, sizeof machine.dma, sizeof smp->ports_in, sizeof smp->ports_out
+    };
+    unsigned n = 12;
+    if (machine.sram_bytes) {
+        names[n] = "sram"; data[n] = machine.sram; sizes[n++] = machine.sram_bytes;
+    }
+    if (machine.sa1_attached) {
+        names[n] = "sa1_iram"; data[n] = machine.sa1.iram; sizes[n++] = sizeof machine.sa1.iram;
+        names[n] = "sa1_bwram"; data[n] = machine.sa1.bwram; sizes[n++] = sizeof machine.sa1.bwram;
+    }
+    return dp_dsy_frame(writer, frame, n, names, data, sizes);
+}
+
 static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
     if (at + 0x40 > size) return -1;
     unsigned map = rom[at + 0x15] & 15;
@@ -211,7 +246,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .set_input = set_input, .frame = frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
-        .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
+        .dump_dsy = snes_dump_dsy, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
     int hi = header_map(rom, size, 0xffc0);
     int lo = header_map(rom, size, 0x7fc0);

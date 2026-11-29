@@ -752,6 +752,7 @@ static int cmd_explore(int argc, char **argv) {
                         }
                     }
                     gkcfg.tas_masks = gmasks; gkcfg.tas_frames = gt.frames;
+                    gkcfg.dsy_rom = path; gkcfg.dsy_movie = scfg.tas[0];
                     // the recorder's sync profile, for a replay only: --random-movie takes the pad masks and leaves the machine alone
                     // (the profile restarts the boot ROM and rewrites RAM, which kills a run started from a saved state)
                     if (!gkcfg.random_movie) dp_machine_gb_set_tas(km, &gt);
@@ -1256,7 +1257,7 @@ static int cmd_nes(int argc, char **argv) {
         DpMovie kmov; memset(&kmov, 0, sizeof kmov);
         if (opt.tas_count > 0) {   // first movie replays in the kernel (m->frame counts the frames)
             char terr[160] = "";
-            if (dp_movie_load("nes", opt.tas_paths[0], &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; }
+            if (dp_movie_load("nes", opt.tas_paths[0], &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; kcfg.dsy_rom = path; kcfg.dsy_movie = opt.tas_paths[0]; }
             else fprintf(stderr, "deepeel: --tas: %s\n", terr);
         }
         DpCoreResult kr;
@@ -1420,7 +1421,7 @@ static int cmd_pce(int argc, char **argv) {
         DpMovie kmov; memset(&kmov, 0, sizeof kmov);
         if (opt.tas_count > 0) {
             char terr[160] = "";
-            if (dp_movie_load("pce", opt.tas_paths[0], &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; }
+            if (dp_movie_load("pce", opt.tas_paths[0], &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; kcfg.dsy_rom = path; kcfg.dsy_movie = opt.tas_paths[0]; }
             else fprintf(stderr, "deepeel: --tas: %s\n", terr);
         }
         DpCoreResult kr;
@@ -1497,6 +1498,7 @@ static int cmd_snes(int argc, char **argv) {
         cfg.tas_masks32 = movie.masks;
         cfg.tas_frames = movie.frames;
         cfg.tas_emu = emu;
+        cfg.dsy_rom = rom; cfg.dsy_movie = tas;
     }
     cfg.rom_image = image + header;
     cfg.rom_image_size = size - header;
@@ -1701,7 +1703,7 @@ static int cmd_md(int argc, char **argv) {
             DpMovie kmov; memset(&kmov, 0, sizeof kmov);
             if (md_core_tas) {   // GMV / BK2 pads -> kernel mask
                 char terr[160] = "";
-                if (dp_movie_load("md", md_core_tas, &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; }
+                if (dp_movie_load("md", md_core_tas, &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; kcfg.dsy_rom = argv[3]; kcfg.dsy_movie = md_core_tas; }
                 else fprintf(stderr, "deepeel: --tas: %s\n", terr);
             }
             DpCoreResult kr;
@@ -1855,6 +1857,7 @@ static int cmd_ngp(int argc, char **argv) {
                             }
                             kcfg.tas_masks32 = kmasks;
                             kcfg.tas_frames = bz.nframes;
+                            kcfg.dsy_rom = argv[3]; kcfg.dsy_movie = ktas;
                         }
                         if (rc) { dp_bz_free(&bz); free(rd); }
                         else if (getenv("DEEPEEL_TAS_MASKS")) {   // the movie as lr_dsy masks (U D L R B A Option -), for the BizHawk reference side
@@ -2174,6 +2177,7 @@ static int cmd_ws(int argc, char **argv) {
                             }
                             kcfg.tas_masks32 = kmasks;
                             kcfg.tas_frames = bz.nframes;
+                            kcfg.dsy_rom = argv[3]; kcfg.dsy_movie = ktas;
                         }
                         dp_bz_free(&bz); free(rd);
                     }
@@ -2221,6 +2225,16 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi]... [--ring DIR]
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
+    if (argc >= 3 && !strcmp(argv[2], "inspect")) {
+        int start = 3;
+        int json = start < argc && !strcmp(argv[start], "--json");
+        if (json) start++;
+        if (argc - start < 2) {
+            fprintf(stderr, "usage: deepeel desync inspect [--json] baseline.dsy candidate.dsy...\n");
+            return 2;
+        }
+        return dp_dsy_inspect(argc - start, argv + start, stdout, json);
+    }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32];
     memset(&o, 0, sizeof o);

@@ -25,6 +25,15 @@ le couple comparé et sa première divergence. Plusieurs émulateurs concordants
 apportent des éléments de diagnostic. Le rapport conserve leur provenance
 pour que la décision de fidélité puisse être vérifiée.
 
+## Mise en œuvre en cours
+
+[Le premier format et les commandes de capture](DESYNC.fr.md#premiers-flux-synchronisés)
+sont disponibles. Les cœurs intégrés partagent le contrat `DpMachine`,
+la capture du démarrage et le point de capture commun
+du rejeu TAS. La comparaison est aujourd'hui au bord de trame. Le manifeste,
+les adaptateurs de référence et les repères matériels plus fins restent à
+implémenter.
+
 ## Architecture
 
 ### Session et entrées

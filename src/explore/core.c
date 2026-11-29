@@ -6,6 +6,7 @@
 #include "tasshot.h"
 #include <lz4.h>
 #include "../core/sha1.h"
+#include "../core/desync.h"
 #include "../report/report.h"
 // weak: the standalone kernel tests link without the framebuffer watch (src/gui/fbwatch.c)
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));
@@ -173,7 +174,21 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--random-stall") && i + 1 < argc) { c->random_stall = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--save-frames") && i + 1 < argc) { c->save_frames = argv[i + 1]; return 2; }
     if (!strcmp(a, "--save-dir") && i + 1 < argc) { c->save_dir = argv[i + 1]; return 2; }
-    if (!strcmp(a, "--dsy") && i + 1 < argc) { c->dsy_path = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--dsy-boot") && i + 2 < argc) {
+        char *end;
+        unsigned long frames = strtoul(argv[i + 1], &end, 10);
+        if (!frames || frames > UINT32_MAX || *end || argv[i + 1][0] == '-') return 0;
+        c->dsy_boot_frames = (uint32_t)frames;
+        c->dsy_aligned = 1;
+        c->dsy_path = argv[i + 2];
+        return 3;
+    }
+    if ((!strcmp(a, "--dsy") || !strcmp(a, "--dsy2")) && i + 1 < argc) {
+        c->dsy_path = argv[i + 1];
+        c->dsy_boot_frames = 0;
+        c->dsy_aligned = !strcmp(a, "--dsy2");
+        return 2;
+    }
     if (!strcmp(a, "--no-tas-jitter")) { c->no_tas_jitter = 1; return 1; }
     if (!strcmp(a, "--no-sessions")) { c->no_sessions = 1; return 1; }
     if (!strcmp(a, "--no-start-attract")) { c->no_start_attract = 1; return 1; }
@@ -291,6 +306,9 @@ typedef struct {
     uint64_t *exactset;        // B5: (pc, backend state hash) keys already reached
     size_t exactcap, exactn;
     uint8_t *tas_start; uint32_t tas_pc; int tas_shifts_left;   // power-on state kept to queue the shifted movie replays once the unshifted one ends
+    DpDsyWriter dsy;
+    uint64_t dsy_last;
+    int dsy_failed;
     const DpMachine *snap_m;   // geometry for the periodic coverage snapshot
 } Shared;
 
@@ -2248,10 +2266,6 @@ static void poke_wide(DpMachine *m, uint32_t addr, int width, uint32_t v) {
 }
 
 
-// --dsy FILE: the unshifted movie replay writes its work RAM per frame in DSY1 (src/core/desync.h) for `deepeel desync`
-// against a reference emulator (tools/lr_dsy).  One writer: the first replay to reach a frame owns it (frames are monotone).
-static pthread_mutex_t dsy_mu = PTHREAD_MUTEX_INITIALIZER;
-static FILE *dsy_file; static uint64_t dsy_last;
 // the generic game-screen watch: every watch_every-th frame of the replayed movie / a session goes to the framebuffer window
 // watch: the movie's main replay only plays (no fork snapshot, RAM scan, spool compression or table-target walk per conditional/dispatch:
 // those were the freezes and a 3-7x slower replay).  DP_WATCH_LEAN=0 restores the exploring replay.
@@ -2306,26 +2320,21 @@ static void core_phase(const DpCoreConfig *cfg, const char *phase, unsigned rnd_
     if (fclose(o) || rename(tmp, path)) unlink(tmp);
 }
 
-static void core_dsy_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
-    uint32_t base = m->work_ram_len ? m->work_ram_base : 0xC000u, len = m->work_ram_len ? m->work_ram_len : 0x2000u;   // declared by the machine (A25)
-    pthread_mutex_lock(&dsy_mu);
-    if (!dsy_file) { dsy_file = fopen(cfg->dsy_path, "wb"); if (dsy_file) fwrite("DSY1", 1, 4, dsy_file); }
-    if (dsy_file && f > dsy_last && m->dump_dsy) {
-        m->dump_dsy(m, dsy_file, (uint32_t)f);
-        fflush(dsy_file);
-        dsy_last = f;
-    } else if (dsy_file && f > dsy_last) {
-        static uint8_t buf[0x10000];
-        if (len > sizeof buf) len = sizeof buf;
-        for (uint32_t i = 0; i < len; i++) buf[i] = m->fetch(m, base + i);
-        uint32_t fn = (uint32_t)f; uint16_t nb = 1; uint8_t nl = 4;
-        fwrite(&fn, 4, 1, dsy_file); fwrite(&nb, 2, 1, dsy_file); fwrite(&nl, 1, 1, dsy_file); fwrite("wram", 1, 4, dsy_file);
-        fwrite(&len, 4, 1, dsy_file); fwrite(buf, 1, len, dsy_file); fflush(dsy_file);
-        dsy_last = f;
+static void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame) {
+    pthread_mutex_lock(&sh->mu);
+    if (!sh->dsy_failed && frame > sh->dsy_last) {
+        if (frame > UINT32_MAX ||
+            (!sh->dsy.f && !dp_dsy_open_capture(&sh->dsy, sh->cfg->dsy_path, sh->cfg->dsy_aligned)) ||
+            !dp_dsy_capture(&sh->dsy, m, (uint32_t)frame) || fflush(sh->dsy.f)) {
+            fprintf(stderr, "deepeel: failed to capture frame %llu in %s\n",
+                    (unsigned long long)frame, sh->cfg->dsy_path);
+            sh->dsy_failed = 1;
+        } else {
+            sh->dsy_last = frame;
+        }
     }
-    pthread_mutex_unlock(&dsy_mu);
+    pthread_mutex_unlock(&sh->mu);
 }
-
 
 // --save-frames SPEC: parse "N", "A-B" or a comma list; returns whether f is selected and, through *last, the highest selected frame
 static int frame_spec(const char *p, uint64_t f, uint64_t *last) {
@@ -2516,7 +2525,7 @@ static void run_path(Worker *w, Pending *p) {
                 if (tas_shift == 0 && cfg->dsy_path && f > 0) {   // DEEPEEL_DSY_FROM=N: only frames >= N are written (window around a divergence)
                     static uint64_t dsy_from; static int dsy_from_init;
                     if (!dsy_from_init) { dsy_from_init = 1; const char *e = getenv("DEEPEEL_DSY_FROM"); if (e && *e) dsy_from = strtoull(e, NULL, 10); }
-                    if (f >= dsy_from) core_dsy_frame(cfg, m, f);
+                    if (f >= dsy_from) core_dsy_frame(sh, m, f);
                 }
                 if (tas_shift == 0 && cfg->dsy_path && f > 0) {   // DEEPEEL_DSY_FRAMES=N: the DSY1 reference stops after frame N
                     static uint64_t dsy_stop = ~0ull; static int dsy_stop_init;
@@ -3795,6 +3804,44 @@ uint64_t dp_mem_budget(void) {
     return avail;
 }
 
+static int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
+    if (!m || !m->frame || !m->run || (m->attach && !m->attach(m))) {
+        fprintf(stderr, "deepeel: boot capture requires a machine with frame and execution hooks\n");
+        return 0;
+    }
+    if (cfg->tas_frames || cfg->from_state || cfg->resume || cfg->campaign) {
+        fprintf(stderr, "deepeel: boot capture requires a fresh machine and neutral input\n");
+        return 0;
+    }
+    DpDsyWriter writer;
+    if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) {
+        fprintf(stderr, "deepeel: cannot open %s for capture\n", cfg->dsy_path);
+        return 0;
+    }
+    static const DpObservers capture_observers = {0};
+    if (m->observe) m->observe(m, &capture_observers, NULL);
+    if (m->set_input) m->set_input(m, 0);
+    uint64_t start = m->frame(m), completed = 0, frame_steps = 0;
+    while (completed < cfg->dsy_boot_frames &&
+           (!cfg->stop_requested || !*cfg->stop_requested) &&
+           (!cfg->max_total || out->steps < cfg->max_total) &&
+           frame_steps < 20000000 && m->run(m)) {
+        out->steps++;
+        frame_steps++;
+        uint64_t current = m->frame(m) - start;
+        if (current == completed) continue;
+        if (current != completed + 1 || !dp_dsy_capture(&writer, m, (uint32_t)current)) break;
+        completed = current;
+        if (cfg->save_frames) core_save_frame(cfg, m, current);
+        frame_steps = 0;
+    }
+    int ok = !fflush(writer.f) && completed == cfg->dsy_boot_frames;
+    dp_dsy_close(&writer);
+    if (!ok) fprintf(stderr, "deepeel: boot capture stopped after %llu of %u frames in %s\n",
+                     (unsigned long long)completed, cfg->dsy_boot_frames, cfg->dsy_path);
+    return ok;
+}
+
 int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, DpCoreResult *out) {
     DpCoreConfig cfg_unb = *cfg_in;
     if (cfg_unb.unbounded) {
@@ -3806,6 +3853,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     }
     const DpCoreConfig *cfg = &cfg_unb;
     memset(out, 0, sizeof *out);
+    if (cfg->dsy_boot_frames) return core_dsy_boot(m, cfg, out);
     // the classification products a previous run earned (execution hits, the
     // inferred classes, the probable-code walks, the typed destinations),
     // reloaded by --resume and merged after the fresh inference: a resumed
@@ -3814,6 +3862,26 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     out->rom_size = rom_size;
     if (!m || !m->isa || !m->run || !m->save || !m->load || !m->fetch || !m->rom_index) return 0;
     if (!m->state_bytes || !state_identity(m, cfg)) return 0;
+    if (cfg->dsy_aligned) {
+        const char *shift = getenv("DP_TAS_PAD_SHIFT");
+        if (!m->frame || !m->set_input || !(cfg->tas_masks || cfg->tas_masks32) ||
+            !cfg->tas_frames || (shift && atoi(shift))) {
+            fprintf(stderr, "deepeel: --dsy2 requires an unshifted TAS replay with frame and input hooks\n");
+            return 0;
+        }
+        char source[128];
+        if (!cfg->dsy_rom || !cfg->dsy_movie) {
+            fprintf(stderr, "deepeel: missing TASVideos lookup inputs for capture\n");
+            return 0;
+        }
+        dp_tasshot_emu(cfg->dsy_rom, cfg->tas_frames, cfg->dsy_movie, source, sizeof source);
+        if (!*source) {
+            fprintf(stderr, "deepeel: TASVideos could not resolve %s (%u frames)\n",
+                    cfg->dsy_movie, cfg->tas_frames);
+            return 0;
+        }
+        fprintf(stderr, "deepeel: capture source %s\n", source);
+    }
     if (!m->pc || !m->set_pc) { out->no_pc = 1; return 1; }
     out->flags = calloc(rom_size ? rom_size : 1, 1);
     out->prov = calloc(rom_size ? rom_size : 1, 1);
@@ -4367,6 +4435,10 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     }
 
 cleanup:
+    dp_dsy_close(&sh.dsy);
+    if (ok && cfg->dsy_aligned && !sh.dsy_last && !sh.dsy_failed)
+        fprintf(stderr, "deepeel: no TAS frames captured in %s\n", cfg->dsy_path);
+    if (sh.dsy_failed || (cfg->dsy_aligned && !sh.dsy_last)) ok = 0;
     free(sh.tas_start);
     if (cfg->hooks && cfg->hooks->finish && out->flags) cfg->hooks->finish(cfg->hooks->user, out);
     if (!cfg->no_infer || !cfg->no_spec) core_phase(cfg, "static", sh.rnd_done, sh.qn);
