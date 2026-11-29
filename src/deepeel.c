@@ -2226,14 +2226,25 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "inspect")) {
-        int start = 3;
-        int json = start < argc && !strcmp(argv[start], "--json");
-        if (json) start++;
-        if (argc - start < 2) {
-            fprintf(stderr, "usage: deepeel desync inspect [--json] baseline.dsy candidate.dsy...\n");
+        int start = 3, json = 0, domain_count = 0;
+        char *domains[32];
+        while (start < argc) {
+            if (!strcmp(argv[start], "--json")) {
+                json = 1;
+                start++;
+            } else if (!strcmp(argv[start], "--domain") && start + 1 < argc && domain_count < 32 &&
+                       argv[start + 1][0] && strlen(argv[start + 1]) < 24 &&
+                       strspn(argv[start + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
+                       strlen(argv[start + 1])) {
+                domains[domain_count++] = argv[start + 1];
+                start += 2;
+            } else break;
+        }
+        if (argc - start < 2 || argv[start][0] == '-') {
+            fprintf(stderr, "usage: deepeel desync inspect [--json] [--domain NAME]... baseline.dsy candidate.dsy...\n");
             return 2;
         }
-        return dp_dsy_inspect(argc - start, argv + start, stdout, json);
+        return dp_dsy_inspect(argc - start, argv + start, stdout, json, domain_count, domains);
     }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32];

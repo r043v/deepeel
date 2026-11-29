@@ -205,3 +205,10 @@ de cette commande prennent en charge BK2, LSMV et SMV. Le cœur doit
 Le pilote lsnes pour 4540M reste à fournir. La présence du nom exact
 dans le manifeste identifie le logiciel attendu. Le superviseur compare
 cette valeur à celle déclarée par le pilote externe.
+
+Pour une référence qui expose un sous-ensemble de l'état machine, répéter
+`--domain NOM` dans `desync run` ou `desync inspect`. Le comparateur exige
+la présence et la même taille de chaque domaine demandé, à chaque trame
+comparée. La sélection est inscrite dans le manifeste et réutilisée à la
+réouverture de la session. Sans sélection explicite, le schéma complet reste
+obligatoire.

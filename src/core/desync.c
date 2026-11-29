@@ -197,7 +197,14 @@ static int aligned_header(FILE *f) {
            !memcmp(header, "DSY2", sizeof header);
 }
 
-static DsyResult inspect_pair(const char *pa, const char *pb) {
+static int selected_domain(const char *name, int count, char **domains) {
+    if (!count) return 1;
+    for (int i = 0; i < count; i++)
+        if (!strcmp(name, domains[i])) return 1;
+    return 0;
+}
+
+static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains) {
     FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
     DsyResult r = {.status = "invalid_stream", .code = 2};
     Rec a = {0}, b = {0};
@@ -225,8 +232,16 @@ static DsyResult inspect_pair(const char *pa, const char *pb) {
             r.status = "no_domains";
             break;
         }
+        for (int i = 0; i < domain_count; i++) {
+            if (!find(&a, domains[i]) || !find(&b, domains[i])) {
+                r.status = find(&a, domains[i]) ? "domain_missing_in_b" : "domain_missing_in_a";
+                snprintf(r.domain, sizeof r.domain, "%s", domains[i]);
+                goto done;
+            }
+        }
         for (unsigned i = 0; i < a.n; i++) {
             const Blk *x = &a.b[i], *y = find(&b, x->name);
+            if (!selected_domain(x->name, domain_count, domains)) continue;
             if (!y || x->len != y->len) {
                 r.status = y ? "domain_size_mismatch" : "domain_missing_in_b";
                 strcpy(r.domain, x->name);
@@ -234,7 +249,7 @@ static DsyResult inspect_pair(const char *pa, const char *pb) {
             }
         }
         for (unsigned i = 0; i < b.n; i++) {
-            if (!find(&a, b.b[i].name)) {
+            if (!domain_count && !find(&a, b.b[i].name)) {
                 r.status = "domain_missing_in_a";
                 strcpy(r.domain, b.b[i].name);
                 goto done;
@@ -242,7 +257,7 @@ static DsyResult inspect_pair(const char *pa, const char *pb) {
         }
         for (unsigned i = 0; i < a.n; i++) {
             const Blk *x = &a.b[i], *y = find(&b, x->name);
-            if (memcmp(x->d, y->d, x->len)) {
+            if (selected_domain(x->name, domain_count, domains) && memcmp(x->d, y->d, x->len)) {
                 block_diffs(&options, x, y, &r.offset);
                 r.value_a = x->d[r.offset];
                 r.value_b = y->d[r.offset];
@@ -266,11 +281,12 @@ done:
     return r;
 }
 
-int dp_dsy_inspect(int count, char **paths, FILE *out, int json) {
+int dp_dsy_inspect(int count, char **paths, FILE *out, int json,
+                   int domain_count, char **domains) {
     int code = 0;
     if (json) fputs("[\n", out);
     for (int i = 1; i < count; i++) {
-        DsyResult r = inspect_pair(paths[0], paths[i]);
+        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains);
         if (r.code > code) code = r.code;
         if (json) {
             fprintf(out, "%s  {\"reference\":0,\"candidate\":%d,\"status\":\"%s\","

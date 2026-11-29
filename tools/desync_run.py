@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -185,6 +186,7 @@ def replay(args):
     manifest = {"version": 1, "platform": args.platform, "anchor": "movie-frame-end",
                 "initial_state": "movie", "metadata": metadata,
                 "first_frame": args.from_frame, "last_frame": args.frames,
+                "comparison_domains": args.domain,
                 "checkpoint_frames": args.checkpoint, "inputs": inputs,
                 "drivers": drivers}
     args.out.mkdir(parents=True)
@@ -224,12 +226,16 @@ def inspect_session(deepeel, out):
         if Path(stream).name != stream or not stream.endswith(".dsy"):
             raise ValueError("session stream names must be local .dsy files")
         validate_stream(out / stream, first, last)
-    result = subprocess.run([str(deepeel), "desync", "inspect", "--json", *streams],
+    domains = manifest.get("comparison_domains", [])
+    domain_options = [item for domain in domains for item in ("--domain", domain)]
+    result = subprocess.run([str(deepeel), "desync", "inspect", "--json", *domain_options, *streams],
                             cwd=out, text=True, stdout=subprocess.PIPE, check=False)
     report = json.loads(result.stdout)
     save_json(out / "report.json", report)
     lines = [f'Platform {manifest["platform"]} | movie frames {first}–{last} | {manifest["anchor"]}',
              f'Expected source {manifest["metadata"]["emulator"]}']
+    if domains:
+        lines.append("Compared domains: " + ", ".join(domains))
     for pair in report:
         candidate = drivers[pair["candidate"]]["stream"]
         summary = f'{drivers[0]["stream"]} / {candidate}: {pair["status"]}'
@@ -258,11 +264,14 @@ def main():
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve())
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
+    parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
     args = parser.parse_args()
     if not args.inspect_session and any(getattr(args, name) is None for name in ("rom", "movie", "out", "frames")):
         parser.error("--rom, --movie, --out and --frames are required")
+    if len(args.domain) > 32 or any(not re.fullmatch(r"[a-zA-Z0-9_]{1,23}", name) for name in args.domain):
+        parser.error("--domain accepts up to 32 names of at most 23 ASCII letters, digits or underscores")
     if args.source_driver and args.reference:
         parser.error("choose either --source-driver or --reference")
     if args.movie_id and tasmeta.movie_id(Path(args.movie_id) / "movie") != args.movie_id:
