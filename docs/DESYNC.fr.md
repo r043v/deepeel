@@ -349,6 +349,10 @@ Les captures et les états natifs des trames 30 et 120 sont dans
 `output/gaia-4540M-lsnes-apu-clock/`. La comparaison se fait à la ligne 241,
 avec la granularité de l’instruction côté m0boy. Le film diverge encore.
 
+Le profil `lsnes-v085` initialise aussi la SRAM de la cartouche à
+`0xff`, comme le cœur bsnes v085. Le décodage commun du champ de taille
+de l’en-tête donne 8 Kio de SRAM à Illusion of Gaia.
+
 ### Watch SNES avec lsnes
 
 Le watch réutilise la fenêtre et le flux vidéo de référence communs. m0boy et

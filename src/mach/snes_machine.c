@@ -265,7 +265,7 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
 
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
-                           uint32_t spc_clock_hz) {
+                           uint32_t spc_clock_hz, int sram_fill) {
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
@@ -280,9 +280,8 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     int lo = header_map(rom, size, 0x7fc0);
     int map = header_map(rom, size, 0x40ffc0) == 5 ? 2 :
               (hi == 1 || hi == 5 || (hi >= 0 && lo < 0));
-    static const uint32_t ram_size[] = {0, 2048, 8192, 32768};
-    unsigned ram = snes_header_byte(rom, size, map, 0x18);
-    snes_init(rom, size, map, ram < 4 ? ram_size[ram] : 0,
+    const uint32_t sram_bytes = snes_header_sram_size(snes_header_byte(rom, size, map, 0x18));
+    snes_init(rom, size, map, sram_bytes,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map));
     machine.spc_clock_hz = spc_clock_hz;
@@ -291,6 +290,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
     input = (MovieState){0};
     movie_boundary = boundary;
+    if (sram_fill >= 0) memset(machine.sram, sram_fill, machine.sram_bytes);
     if (movie && movie->sram_size && machine.sram_bytes) {
         size_t n = movie->sram_size < machine.sram_bytes ? movie->sram_size : machine.sram_bytes;
         memcpy(machine.sram, movie->sram, n);

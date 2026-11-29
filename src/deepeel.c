@@ -1503,7 +1503,7 @@ static int cmd_snes(int argc, char **argv) {
     }
     cfg.rom_image = image + header;
     cfg.rom_image_size = size - header;
-    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t);
+    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int);
     const char *phase = getenv("DEEPEEL_DSY_SNES_BOUNDARY");
     unsigned boundary = tas && phase && !strcmp(phase, "lsnes-v085-compatibility") ? 241 : 0;
     const char *compat = getenv("DEEPEEL_TAS_SNES_COMPAT");
@@ -1512,7 +1512,7 @@ static int cmd_snes(int argc, char **argv) {
                   ? 0x55 : -1;
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
                                         &movie, boundary, wram_fill, lsnes_v085 ? 186 : 0,
-                                        lsnes_v085 ? 24607104u / 24u : 0);
+                                        lsnes_v085 ? 24607104u / 24u : 0, lsnes_v085 ? 0xff : -1);
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--summary");
     if (cc.watch) {
