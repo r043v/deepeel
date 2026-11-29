@@ -263,3 +263,9 @@ DSY2 et la même validation de session.
 Les métadonnées TASVideos associent 859M à Snes9x 1.43 v9. Le
 [binaire historique](https://tasvideos.org/EmulatorResources/Snes9x)
 est disponible, son pilote de capture reste à écrire.
+
+Autour du premier reset de 4540M, lsnes peut franchir un bord vidéo
+pendant la synchronisation interne de sa sauvegarde. Le pilote signale
+alors l'échec du checkpoint, même si la trame inscrite dans le fichier
+semble correcte. Une capture sans checkpoint permet d'observer ce passage
+sans déclencher la procédure de sauvegarde.

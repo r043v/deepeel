@@ -50,8 +50,9 @@ end
 
 local function on_movie_frame()
     local frame = movie.currentframe()
+    assert(not pending_save, "lsnes crossed a video-frame boundary while saving checkpoint " ..
+           tostring(pending_save))
     if frame < first_frame or frame > last_frame then return end
-    assert(not pending_save, "lsnes advanced before saving the requested checkpoint")
     assert(movie.readonly(), "lsnes movie is not in playback mode")
     assert(frame == next_frame, "unexpected lsnes movie frame " .. frame)
     if not output then
