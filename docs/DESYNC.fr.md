@@ -323,7 +323,31 @@ de 4540M donne à la ligne 241 les résultats suivants.
 
 Les compteurs de ligne concordent sur les 120 captures. Les états
 natifs des trames 30 et 120 sont capturés dans les deux émulateurs.
-Les résultats sont dans `output/gaia-4540M-lsnes-reset/`.
+Les résultats sont dans `output/gaia-4540M-dma-final/`.
+
+### Amorce SPC700 de SmashManiac
+
+m0boy exécute maintenant le protocole IPL à la cadence du SPC700. Les écritures
+du S-CPU alimentent les ports d’entrée. Le SPC700 lit chaque commande, renvoie
+le compteur et écrit l’octet en ARAM aux étapes correspondantes. La simulation
+cadencée est active pour tous les replays SNES.
+
+Le profil `--compat lsnes-v085` règle aussi l’horloge du SPC700 à
+1 025 296 Hz. Le cœur bsnes v085 de la référence configure le S-SMP à
+24 607 104 Hz, soit 24 cycles maître par cycle SPC700. Le runtime de m0boy
+conserve sa fréquence nominale de 1 024 000 Hz par défaut.
+
+Sur les 120 premières trames de 4540M, l’écart ARAM à la trame 4 passe de
+446 octets à 2 avec l’IPL cadencée, puis à zéro avec l’horloge de référence.
+L’ARAM concorde aux trames 1 à 6 et sur 50 des 120 captures, contre 22 avant
+ces changements. Le premier écart ARAM est l’accusé du port 0 à la trame 7.
+À la trame 4, le seul écart parmi les six domaines sélectionnés est l’octet
+bas du PC S-CPU (`$82:91BC` et `$82:91C1`). Les écarts WRAM d’un octet
+aux trames 2 et 3 subsistent. Les 120 compteurs de ligne concordent.
+
+Les captures et les états natifs des trames 30 et 120 sont dans
+`output/gaia-4540M-lsnes-apu-clock/`. La comparaison se fait à la ligne 241,
+avec la granularité de l’instruction côté m0boy. Le film diverge encore.
 
 ### Watch SNES avec lsnes
 
