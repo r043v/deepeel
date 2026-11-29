@@ -34,11 +34,14 @@ def m0boy(args, stream, emulator):
     command = [str(args.deepeel), "explore", str(args.rom), "--tas", str(args.movie),
                "--replay-only", "--jobs", "1", "--no-event-probes", "--no-pointer-scan",
                "--no-closure", "--max-total", "0", "--dsy2", str(stream)]
+    if args.checkpoint:
+        command += ["--save-frames", ",".join(map(str, args.checkpoint)),
+                    "--save-dir", str(stream.with_suffix(".states"))]
     settings = {"DEEPEEL_DSY_FRAMES": str(args.frames), "DEEPEEL_DSY_FROM": str(args.from_frame),
                 "DEEPEEL_DSY_DIGEST": "0", "DEEPEEL_TAS_CGB_BIOS": str(args.bios)}
     if emulator == "BizHawk 2.3.2":
         settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(args.movie))
-    return command, settings, fingerprint(args.deepeel), ["frame"]
+    return command, settings, fingerprint(args.deepeel), ["frame", "native-save"]
 
 
 def gambatte(args, stream, emulator):
@@ -46,7 +49,11 @@ def gambatte(args, stream, emulator):
                str(args.rom), str(args.bios), str(args.movie), str(stream),
                "--frames", str(args.frames), "--from-frame", str(args.from_frame),
                "--dsy2", GAMBATTE_ABIS[emulator]]
-    return command, {}, fingerprint(args.reference), ["frame"]
+    if args.checkpoint:
+        command += ["--state-dir", str(stream.with_suffix(".states"))]
+        for frame in args.checkpoint:
+            command += ["--checkpoint", str(frame)]
+    return command, {}, fingerprint(args.reference), ["frame", "native-save", "native-load"]
 
 
 def clean_env():
@@ -101,6 +108,9 @@ def replay(args):
     tasmeta.require_lib_for(emulator, args.reference)
     if not 1 <= args.from_frame <= args.frames <= metadata["frames"]:
         raise ValueError("capture window must be within the film timeline")
+    if any(not args.from_frame <= frame <= args.frames for frame in args.checkpoint):
+        raise ValueError("checkpoints must lie within the capture window")
+    args.checkpoint = sorted(set(args.checkpoint))
     drivers = []
     for index, name in enumerate(args.core or ["m0boy", "source"]):
         stream = f"{index}-{name}.dsy"
@@ -122,6 +132,14 @@ def replay(args):
         jobs = [workers.submit(run_driver, driver, args.out, args.from_frame, args.frames) for driver in drivers]
         for job in jobs:
             job.result()
+    if args.checkpoint:
+        for driver in drivers:
+            state_dir = (args.out / driver["stream"]).with_suffix(".states")
+            driver["checkpoints"] = [
+                {"frame": frame, "input_cursor": frame, **fingerprint(state_dir / f"f{frame}.state")}
+                for frame in args.checkpoint
+            ]
+        save_json(args.out / "manifest.json", manifest)
     command = [str(args.deepeel), "desync", "inspect", "--json",
                *(driver["stream"] for driver in drivers)]
     result = subprocess.run(command, cwd=args.out, text=True, stdout=subprocess.PIPE, check=False)
@@ -141,6 +159,7 @@ def main():
         parser.add_argument("--" + name, required=True, type=lambda path: Path(path).resolve())
     parser.add_argument("--frames", required=True, type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
+    parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
     args = parser.parse_args()
     args.deepeel = Path(shutil.which(args.deepeel) or args.deepeel).resolve()

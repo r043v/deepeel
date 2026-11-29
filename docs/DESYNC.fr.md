@@ -158,5 +158,8 @@ Le répertoire de sortie doit être neuf. Il contient le manifeste avec
 les empreintes SHA-256 des entrées et des binaires, les commandes, les
 captures, les journaux et `report.json`. Chaque flux est vérifié sur
 toute la fenêtre demandée avant comparaison. `--from-frame` décale le
-début de la capture sans sauter les entrées du film. Les états natifs
-appariés et la restauration automatique restent à brancher.
+début de la capture sans sauter les entrées du film. On peut répéter `--checkpoint N` pour capturer les états natifs des deux
+pilotes au bord de la même trame. Le manifeste enregistre leur empreinte
+et le curseur des entrées. Gambatte vérifie sur place qu'un état chargé
+peut être resérialisé à l'identique. La reprise orchestrée depuis une
+paire de fichiers reste à brancher.

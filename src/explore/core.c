@@ -2532,7 +2532,7 @@ static void run_path(Worker *w, Pending *p) {
                     if (!dsy_stop_init) { dsy_stop_init = 1; const char *e = getenv("DEEPEEL_DSY_FRAMES"); if (e && *e) dsy_stop = strtoull(e, NULL, 10); }
                     if (f >= dsy_stop) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
                 }
-                if (tas_shift == 0 && cfg->save_frames && core_save_frame(cfg, m, f)) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
+                if (tas_shift == 0 && cfg->save_frames && core_save_frame(cfg, m, f) && !cfg->dsy_aligned) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
                 if (tas_shift == 0) core_watch_publish(cfg, m, f, (uint32_t)f, (uint32_t)cfg->tas_frames);
                 if (tas_shift == 0) {   // DEEPEEL_TAS_HRAM=<file>: HRAM per movie frame, comparable with the old engine's dump
                     static FILE *hf; static int hinit;

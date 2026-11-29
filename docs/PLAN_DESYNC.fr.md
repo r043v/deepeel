@@ -32,8 +32,9 @@ sont disponibles. Les cœurs intégrés partagent le contrat `DpMachine`,
 la capture du démarrage et le point de capture commun
 du rejeu TAS. La comparaison est aujourd'hui au bord de trame.
 [Le rejeu orchestré GBC](DESYNC.fr.md#rejeu-gbc-sur-deux-cœurs) ajoute
-le manifeste et le pilote Gambatte de BizHawk 2.3 et 2.3.2. La reprise
-appariée et les repères matériels plus fins restent à implémenter.
+le manifeste, le pilote Gambatte de BizHawk 2.3 et 2.3.2 et les états
+natifs aux points de reprise appariés. La reprise orchestrée et les
+repères matériels plus fins restent à implémenter.
 
 ## Architecture
 

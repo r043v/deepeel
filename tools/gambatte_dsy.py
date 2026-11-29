@@ -114,6 +114,11 @@ def replay(args):
         audio = (ct.c_short * (2 * 40000))()
         regs = (integer * 10)()
         elapsed_samples = 0
+        if args.checkpoint:
+            state_length = bind("newstatelen", integer, ptr)
+            save_state = bind("newstatesave", integer, ptr, ptr, integer)
+            check_state = bind("newstateload", integer, ptr, ptr, integer)
+            args.state_dir.mkdir()
         with ExitStack() as stack:
             output = stack.enter_context(args.output.open("wb"))
             if args.instructions:
@@ -144,6 +149,16 @@ def replay(args):
                 else:
                     run(core, video, 160, audio, ct.byref(samples))
                 elapsed_samples += samples.value
+                if frame in args.checkpoint:
+                    size = state_length(core)
+                    if size <= 0:
+                        raise ValueError(f"invalid native state size at frame {frame}")
+                    state = ct.create_string_buffer(size)
+                    restored = ct.create_string_buffer(size)
+                    if (not save_state(core, state, size) or not check_state(core, state, size)
+                            or not save_state(core, restored, size) or state.raw != restored.raw):
+                        raise ValueError(f"Gambatte native state did not round-trip at frame {frame}")
+                    (args.state_dir / f"f{frame}.state").write_bytes(state.raw)
                 get_regs(core, regs)
                 pc, sp, a, b, c, d, e, f, h, l = regs
                 blocks = {
@@ -186,6 +201,8 @@ def main():
     parser.add_argument("--bizhawk-232", action="store_true", help="use the Gambatte ABI/RTC of BizHawk 2.3.2")
     parser.add_argument("--instructions", type=Path, metavar="FILE",
                         help="also export pre-instruction time, PC, A, F, BC, DE, HL, SP, prefetch flag")
+    parser.add_argument("--checkpoint", type=int, action="append", default=[])
+    parser.add_argument("--state-dir", type=Path)
     parser.add_argument("--digest", action="store_true", help="write regs/hram/ie and CRC-32 of the large blocks only")
     parser.add_argument("--from-frame", type=int, default=0, metavar="N", help="write only frames >= N")
     parser.add_argument("--trace-start", type=int, default=1, metavar="FRAME")
@@ -193,6 +210,9 @@ def main():
     args = parser.parse_args()
     if args.frames is not None and args.frames < 1:
         parser.error("--frames must be positive")
+    if args.checkpoint and (not args.state_dir or min(args.checkpoint) < 1
+                            or (args.frames is not None and max(args.checkpoint) > args.frames)):
+        parser.error("checkpoints require a state directory and valid movie frames")
     if not 1 <= args.trace_start <= args.trace_end:
         parser.error("invalid instruction trace frame range")
     try:
