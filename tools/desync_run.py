@@ -56,7 +56,9 @@ def timeline_frames(movie):
 def m0boy(args, stream, emulator):
     command = [str(args.deepeel), *PLATFORM_COMMANDS[args.platform], str(args.rom), "--tas", str(args.movie),
                "--replay-only", "--jobs", "1", "--no-event-probes",
-               "--no-closure", "--max-total", "0", "--dsy2", str(stream)]
+               "--no-closure", "--max-total", "0"]
+    if stream is not None:
+        command += ["--dsy2", str(stream)]
     if args.platform in ("gb", "gbc"):
         command.append("--no-pointer-scan")
     if args.checkpoint:
@@ -102,9 +104,7 @@ SNES_REFERENCE_BINARIES = {
 BIZHAWK_LIBSNES_SHA256 = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9"
 
 
-def bundled_source(args, stream, emulator):
-    if args.platform != "snes" or emulator not in SNES_REFERENCE_BINARIES:
-        return gambatte(args, stream, emulator)
+def validate_snes_reference(args, emulator):
     name, suffix, sha256 = SNES_REFERENCE_BINARIES[emulator]
     if not args.reference:
         raise ValueError(f"the {emulator} source driver requires --reference /path/to/executable")
@@ -127,6 +127,13 @@ def bundled_source(args, stream, emulator):
             if core["sha256"] != BIZHAWK_LIBSNES_SHA256:
                 raise ValueError("expected the published BizHawk 2.5.2 Libsnes core")
             binary["core"] = core
+    return name, binary
+
+
+def bundled_source(args, stream, emulator):
+    if args.platform != "snes" or emulator not in SNES_REFERENCE_BINARIES:
+        return gambatte(args, stream, emulator)
+    name, binary = validate_snes_reference(args, emulator)
     command = [sys.executable, str(HERE / "snes_reference_dsy.py"), str(args.reference),
                str(args.rom), str(args.movie), str(stream), "--emulator", name,
                "--frames", str(args.frames), "--from-frame", str(args.from_frame)]

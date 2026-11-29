@@ -1452,6 +1452,7 @@ static int cmd_snes(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
     const char *rom = argv[3], *tas = NULL;
     DpCoreConfig cfg;
+    DpCliCommon cc = {0};
     dp_core_config_default(&cfg);
     cfg.no_tas_jitter = 1;
     cfg.visits_per_pc = 2000000;
@@ -1460,16 +1461,16 @@ static int cmd_snes(int argc, char **argv) {
         const char *a = argv[i];
         int used = dp_core_parse_option(&cfg, argc, argv, i);
         if (used) { i += used - 1; continue; }
-        if (i + 1 < argc) {
-            if (!strcmp(a, "--tas")) { tas = argv[++i]; continue; }
-            if (!strcmp(a, "--jobs")) { ++i; continue; } // one singleton per campaign worker
-            if (!strcmp(a, "--max-total")) { cfg.max_total = strtoull(argv[++i], NULL, 0); continue; }
-            if (!strcmp(a, "--text") || !strcmp(a, "--summary") || !strcmp(a, "--map") ||
-                !strcmp(a, "--cov")) { ++i; continue; }
+        if (!strcmp(a, "--tas") && i + 1 < argc) tas = argv[++i];
+        else if (!strcmp(a, "--jobs") && i + 1 < argc) ++i; // one singleton per campaign worker
+        else if (!strcmp(a, "--max-total") && i + 1 < argc) cfg.max_total = strtoull(argv[++i], NULL, 0);
+        else if (i + 1 < argc && (!strcmp(a, "--text") || !strcmp(a, "--summary") ||
+                                !strcmp(a, "--map") || !strcmp(a, "--cov"))) ++i;
+        DP_CLI_WATCH(cfg, cc)
+        else if (!skip_mapwin(argc, argv, &i)) {
+            fprintf(stderr, "deepeel snes: unknown option %s\n", a);
+            return 2;
         }
-        if (skip_mapwin(argc, argv, &i)) continue;
-        fprintf(stderr, "deepeel snes: unknown option %s\n", a);
-        return 2;
     }
     size_t size;
     uint8_t *image = nes_read_file(rom, &size);
@@ -1513,7 +1514,16 @@ static int cmd_snes(int argc, char **argv) {
                                         &movie, boundary, wram_fill, lsnes_reset ? 186 : 0);
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--summary");
+    if (cc.watch) {
+        dp_fbwatch_start("deepeel SNES watch (m0boy)");
+        if (tas) {
+            const char *base = strrchr(tas, '/');
+            dp_fbwatch_caption(base ? base + 1 : tas);
+        }
+    }
     int ok = dp_core_explore_cli(machine, cfg.rom_image_size, &cfg, &result, hint);
+    if (cc.watch) dp_fbwatch_stop();
+    if (cc.dump && dp_fb_dump_ppm(cc.dump)) fprintf(stderr, "deepeel: no frame to dump\n");
     if (ok) {
         dp_core_report(stdout, "snes", &result);
         core_outputs(argc, argv, "snes", rom, machine, &result);

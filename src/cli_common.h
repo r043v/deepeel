@@ -51,6 +51,9 @@ static inline void dp_cli_arm_stop(unsigned time_limit) {
     else if (!strcmp(a, "--tree") && i + 1 < argc) (opt).tree_path = argv[++i]; \
     else if (!strcmp(a, "--jobs") && i + 1 < argc) (cc).jobs = atoi(argv[++i]); \
     else if (!strcmp(a, "--export-state") && i + 1 < argc) (opt).export_state = argv[++i]; \
+    DP_CLI_WATCH(opt, cc)
+
+#define DP_CLI_WATCH(opt, cc) \
     else if (!strcmp(a, "--watch-dump") && i + 1 < argc) { (cc).dump = argv[++i]; setenv("DP_WATCH_SMOOTH", "0", 0); if (!(opt).watch_every) (opt).watch_every = 2; } \
     else if (!strcmp(a, "--watch")) { \
         int fps_ = 30; \

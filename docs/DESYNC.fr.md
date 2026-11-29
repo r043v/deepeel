@@ -324,3 +324,19 @@ de 4540M donne à la ligne 241 les résultats suivants.
 Les compteurs de ligne concordent sur les 120 captures. Les états
 natifs des trames 30 et 120 sont capturés dans les deux émulateurs.
 Les résultats sont dans `output/gaia-4540M-lsnes-reset/`.
+
+### Watch SNES avec lsnes
+
+Le watch réutilise la fenêtre et le flux vidéo de référence communs. m0boy et
+lsnes rejouent le même LSMV à une cadence cible de 60 images par seconde.
+Le compteur du replay m0boy cadence la publication des images de lsnes.
+Chaque volet affiche le numéro de la trame présentée.
+
+```sh
+python tools/snes_watch.py build/deepeel ROM.sfc FILM.lsmv lsnes-bsnes.exe \
+  --movie-id 4540M --compat lsnes-v085
+```
+
+Le lanceur utilise la base TASVideos locale pour identifier le film, puis vérifie
+le binaire lsnes et le SHA-256 de la ROM. Il utilise Wine, Xvfb et Pillow.
+Fermer la fenêtre arrête les deux replays.
