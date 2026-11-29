@@ -191,11 +191,19 @@ static int download(long id, char suffix, long gid) {
     char dir[PATH_MAX + 128], url[200]; size_t n;
     snprintf(dir, sizeof dir, "%s/movies/%ld", root, gid); mkdir(dir, 0755);
     snprintf(dir, sizeof dir, "%s/movies/%ld/%ld%c", root, gid, id, suffix);
-    if (mkdir(dir, 0755) && errno == EEXIST) return 1;
+    if (mkdir(dir, 0755) && errno == EEXIST) {
+        DIR *d = opendir(dir);
+        if (!d) return 0;
+        struct dirent *e;
+        int found = 0;
+        while ((e = readdir(d))) if (e->d_name[0] != '.') { found = 1; break; }
+        closedir(d);
+        if (found) return 1;
+    }
     snprintf(url, sizeof url, "https://tasvideos.org/%ld%c?handler=Download", id, suffix);
     unsigned char *z = dp_tas_http(url, &n); if (!z) { fprintf(stderr, "  %ld%c: download failed\n", id, suffix); rmdir(dir); return 0; }
     int got = dp_tas_unzip(z, n, dir); free(z);
-    if (!got) { fprintf(stderr, "  %ld%c: no movie in the archive\n", id, suffix); return 0; }
+    if (!got) { fprintf(stderr, "  %ld%c: no movie in the archive\n", id, suffix); rmdir(dir); return 0; }
     return 1;
 }
 typedef struct { long gid; int fetch, np, ns; } Lst;

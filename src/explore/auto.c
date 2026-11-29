@@ -195,7 +195,7 @@ typedef struct { const char *id, *cli[3], *systems, *exts; } Plat;
 static const Plat PLATS[] = {
     { "gb",  { "explore" },              "GB,GBC",  " .gb .gbc .sgb " },
     { "nes", { "nes", "explore" },       "NES",     " .nes " },
-    { "pce", { "pce", "explore" },       "PCE,SGX", " .pce " },
+    { "pce", { "pce", "explore" },       "PCE,SGX", " .pce .pcecd " },
     { "md",  { "md", "explore" },        "Genesis", " .md .gen .bin .smd " },
     { "sms", { "z80", "explore", "sms" }, "SMS",    " .sms " },
     { "gg",  { "z80", "explore", "gg" },  "GG",     " .gg " },
@@ -203,6 +203,8 @@ static const Plat PLATS[] = {
     { "msx", { "z80", "explore", "msx" }, "MSX",    " .rom .mx1 .mx2 " },
     { "ngp", { "ngp", "explore" },       "NGP",     " .ngp .ngc .ngd " },
     { "ws",  { "ws", "explore" },        "WSWAN",   " .ws .wsc " },
+    { "gp32", { "gp32", "explore" }, NULL, " .fxe .gxb .zpk " },
+    { "snes", { "snes", "explore" }, "SNES", " .sfc .smc " },
 };
 static const Plat *plat = &PLATS[0];   // the campaign's platform
 #define PLAT_CLI(av, n) for (int c_ = 0; c_ < 3 && plat->cli[c_]; c_++) av[n++] = (char *)plat->cli[c_]
@@ -230,15 +232,16 @@ static int find_sibling(const char *rom, const char *sha1, char *out, size_t cap
     return found;
 }
 static int movie_ext(const char *ext) {   // the recording formats the platform loaders read
-    static const char *const e[] = { ".bk2", ".vbm", ".vmv", ".gbm", ".gmv", ".fm2", ".mmv", ".mc2", ".fmv", ".smv", ".gm2" };
+    static const char *const e[] = { ".bk2", ".vbm", ".vmv", ".gbm", ".gmv", ".fm2", ".mmv", ".mc2", ".fmv", ".smv", ".lsmv", ".gm2" };
     for (size_t i = 0; i < sizeof e / sizeof *e; i++) if (!strcasecmp(ext, e[i])) return 1;
     return 0;
 }
 // the movies of the ROM, from the TASVideos-backed database (sync on demand, fetch the files): the `tasdb find
 // ROM --fetch` listing gives "game N" and one "  <id>M|S ... N frames" line per publication/submission; the files
 // live in <db>/movies/<game>/<id>/
-static size_t fetch_movies(const char *exe, const char *rom, Movie **out) {
+static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const char *const *ids, size_t nids) {
     size_t n = 0, cap = 0; *out = NULL;
+    if (!plat->systems) return 0;
     char db[1100]; snprintf(db, sizeof db, "%s", exe); { char *sl = strrchr(db, '/'); if (sl) *sl = 0; }
     { size_t l = strlen(db); snprintf(db + l, sizeof db - l, "/tasdb"); }
     if (getenv("DEEPEEL_TASDB")) snprintf(db, sizeof db, "%s", getenv("DEEPEEL_TASDB"));   // the same root as the tasdb module
@@ -266,6 +269,11 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out) {
             char id[32]; unsigned frames = 0;
             char *fr = strstr(line, " frames");
             if (!game || !fr || sscanf(line, " %31s", id) != 1 || !strchr("MS", id[strlen(id) - 1]) || id[0] < '0' || id[0] > '9') continue;
+            if (nids) {
+                size_t k = 0;
+                while (k < nids && strcmp(ids[k], id)) k++;
+                if (k == nids) continue;
+            }
             char *q = fr; while (q > line && q[-1] >= '0' && q[-1] <= '9') q--;
             frames = (unsigned)strtoul(q, NULL, 10);
             const char *mrom = rom, *sibling = "";
@@ -596,7 +604,7 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 
 #define FORK_CAP (cap / CAMP_FORK_SHARE > 1 ? cap / CAMP_FORK_SHARE : 1)
 #define FILM_CAP (cap * CAMP_FILM_PCT / 100 > 1 ? cap * CAMP_FILM_PCT / 100 : 1)
-int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name) {
+int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids) {
     plat = NULL; for (size_t i = 0; i < sizeof PLATS / sizeof *PLATS; i++) if (!strcmp(PLATS[i].id, platform)) plat = &PLATS[i];
     if (!plat) { fprintf(stderr, "deepeel auto: no campaign for platform %s\n", platform); return 2; }
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
@@ -613,7 +621,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     fprintf(stderr, "deepeel auto: %s | %ld cpu -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
             name, ncpu, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),
             (unsigned long long)(free_bytes(local) >> 30), overflow ? ", overflow " : "", overflow ? overflow : "");
-    Movie *mv; size_t nm = fetch_movies(exe, rom, &mv);
+    Movie *mv; size_t nm = fetch_movies(exe, rom, &mv, ids, nids);
+    if (nids && nm != nids) {
+        fprintf(stderr, "deepeel auto: resolved %zu of %zu requested TASVideos films\n", nm, nids);
+        free(mv);
+        return 2;
+    }
     fprintf(stderr, "deepeel auto: %zu movie(s) for this ROM%s\n", nm, nm ? ", longest first" : " (no TAS: exploration from the power-on state only)");
 
     Union un = { rom_size ? calloc(rom_size, 1) : NULL, rom_size, rom_size ? calloc(rom_size, 1) : NULL, rom_size ? calloc(rom_size, 1) : NULL, NULL };

@@ -38,6 +38,7 @@ static int convert(const uint8_t *src, uint32_t n, uint32_t (*fn)(uint8_t), DpMo
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz) {
     memset(out, 0, sizeof *out);
     int ok = 0;
+    if (!strcmp(plat, "snes")) return dp_movie_snes_load(path, out, err, errsz);
     if (!strcmp(plat, "nes")) {
         DpNesTas t; memset(&t, 0, sizeof t);
         if (dp_nes_tas_load(path, &t, err, errsz)) ok = convert(t.masks, t.frames, dp_movie_nes_pad, out);
@@ -58,4 +59,4 @@ int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, s
     return ok;
 }
 
-void dp_movie_free(DpMovie *m) { free(m->masks); memset(m, 0, sizeof *m); }
+void dp_movie_free(DpMovie *m) { free(m->masks); free(m->sram); memset(m, 0, sizeof *m); }

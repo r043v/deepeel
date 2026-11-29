@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.447.0 LANGUAGES C)
+project(deepeel VERSION 0.449.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -361,7 +361,7 @@ if(SDL2_FOUND AND BUILD_GUI)
   add_compile_definitions(DP_HAS_GUI=1)
 endif()
 
-add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
+add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
 target_compile_definitions(deepeel_lib PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -711,3 +711,17 @@ foreach(t IN LISTS dp_targets)
     target_compile_options(${t} PRIVATE -fno-lto)
   endif()
 endforeach()
+
+# SNES uses the common campaign, coverage kernel and live window.
+set(DP_SNES_RUNTIME "${M0BOY_DIR}/targets/snes/runtime")
+if(EXISTS "${DP_SNES_RUNTIME}/snes_sa1.c")
+  add_library(deepeel_snes STATIC src/mach/snes_machine.c
+    "${DP_SNES_RUNTIME}/snes.c" "${DP_SNES_RUNTIME}/snes_cpu.c"
+    "${DP_SNES_RUNTIME}/snes_ppu.c" "${DP_SNES_RUNTIME}/snes_smp.c"
+    "${DP_SNES_RUNTIME}/snes_dsp.c" "${DP_SNES_RUNTIME}/snes_dsp1.c"
+    "${DP_SNES_RUNTIME}/snes_fx.c" "${DP_SNES_RUNTIME}/snes_sa1.c")
+  target_compile_definitions(deepeel_snes PRIVATE SNES_TRACE machine=dp_snes_runtime_machine)
+  target_include_directories(deepeel_snes PRIVATE "${DP_SNES_RUNTIME}" "${M0BOY_DIR}/targets/common/runtime")
+  target_compile_definitions(deepeel_lib PRIVATE DP_HAS_SNES)
+  target_link_libraries(deepeel_lib PUBLIC deepeel_snes)
+endif()

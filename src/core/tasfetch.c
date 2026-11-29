@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <zlib.h>
 
-static const char *EXT[] = {".vbm", ".bk2", ".gbm", ".fm2", ".gmv", ".fm3", ".mc2", ".mmv", ".r08", ".lsmv", 0};
+static const char *EXT[] = {".vbm", ".bk2", ".gbm", ".fm2", ".gmv", ".fm3", ".mc2", ".mmv", ".r08", ".lsmv", ".smv", 0};
 
 static unsigned char *fetch(const char *url, size_t *len) {
     char cmd[1024]; snprintf(cmd, sizeof cmd, "curl -sSL --fail -A deepeel-tasfetch/3 --max-time 120 '%s'", url);
@@ -37,8 +37,8 @@ static int is_movie(const char *n) {
 static unsigned le16(const unsigned char *p) { return p[0] | p[1] << 8; }
 static uint32_t le32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-/* Unpack the movies of a zip held in memory into dir; appends their paths to stdout as --tas arguments. */
-static int unzip_movies(const unsigned char *z, size_t n, const char *dir) {
+/* Unpack the movies of a zip held in memory into dir; optionally appends their paths to stdout as --tas arguments. */
+static int unzip_movies(const unsigned char *z, size_t n, const char *dir, int emit) {
     if (n < 22) return 0;
     size_t e = n - 22; while (e > 0 && le32(z + e) != 0x06054b50u) e--;
     if (le32(z + e) != 0x06054b50u) return 0;
@@ -58,7 +58,7 @@ static int unzip_movies(const unsigned char *z, size_t n, const char *dir) {
             s.next_in = (Bytef *)(z + data); s.avail_in = csz; s.next_out = o; s.avail_out = usz;
             ok = inflate(&s, Z_FINISH) == Z_STREAM_END; inflateEnd(&s); } }
         if (ok) { char fp[1024]; snprintf(fp, sizeof fp, "%s/%s", dir, base); FILE *f = fopen(fp, "wb");
-            if (f) { fwrite(o, 1, usz, f); fclose(f); printf("--tas %s ", fp); got++; } }
+            if (f) { fwrite(o, 1, usz, f); fclose(f); if (emit) printf("--tas %s ", fp); got++; } }
         free(o);
     }
     return got;
@@ -160,7 +160,7 @@ int dp_tasfetch_command(int argc, char **argv) {   /* argv: deepeel tasfetch GAM
         snprintf(url, sizeof url, "https://tasvideos.org/%ld%c?handler=Download", id, pass ? 'S' : 'M');
         unsigned char *z = fetch(url, &n);
         if (!z) { fprintf(stderr, "  %ld%c: download failed\n", id, pass ? 'S' : 'M'); continue; }
-        if (!unzip_movies(z, n, dir)) fprintf(stderr, "  %ld%c: no movie in archive\n", id, pass ? 'S' : 'M');
+        if (!unzip_movies(z, n, dir, 1)) fprintf(stderr, "  %ld%c: no movie in archive\n", id, pass ? 'S' : 'M');
         free(z);
     }
     printf("\n");
@@ -169,4 +169,4 @@ int dp_tasfetch_command(int argc, char **argv) {   /* argv: deepeel tasfetch GAM
 
 /* Shared with tasdb.c: HTTP GET with retries, and movie extraction from a zip held in memory. */
 unsigned char *dp_tas_http(const char *url, size_t *len) { return fetch(url, len); }
-int dp_tas_unzip(const unsigned char *z, size_t n, const char *dir) { return unzip_movies(z, n, dir); }
+int dp_tas_unzip(const unsigned char *z, size_t n, const char *dir) { return unzip_movies(z, n, dir, 0); }

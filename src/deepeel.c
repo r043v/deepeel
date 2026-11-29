@@ -1414,6 +1414,81 @@ static int cmd_pce(int argc, char **argv) {
     return 2;
 }
 
+static int cmd_snes(int argc, char **argv) {
+#ifndef DP_HAS_SNES
+    (void)argc; (void)argv;
+    fprintf(stderr, "deepeel: the m0boy SNES runtime was unavailable at build time\n");
+    return 2;
+#else
+    if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
+    const char *rom = argv[3], *tas = NULL;
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    cfg.no_tas_jitter = 1;
+    cfg.visits_per_pc = 2000000;
+    cfg.snap_cov = argv_cov(argc, argv);
+    for (int i = 4; i < argc; i++) {
+        const char *a = argv[i];
+        int used = dp_core_parse_option(&cfg, argc, argv, i);
+        if (used) { i += used - 1; continue; }
+        if (i + 1 < argc) {
+            if (!strcmp(a, "--tas")) { tas = argv[++i]; continue; }
+            if (!strcmp(a, "--jobs")) { ++i; continue; } // one singleton per campaign worker
+            if (!strcmp(a, "--max-total")) { cfg.max_total = strtoull(argv[++i], NULL, 0); continue; }
+            if (!strcmp(a, "--text") || !strcmp(a, "--summary") || !strcmp(a, "--map") ||
+                !strcmp(a, "--cov")) { ++i; continue; }
+        }
+        if (skip_mapwin(argc, argv, &i)) continue;
+        fprintf(stderr, "deepeel snes: unknown option %s\n", a);
+        return 2;
+    }
+    size_t size;
+    uint8_t *image = nes_read_file(rom, &size);
+    size_t header = image && size % 32768 == 512 ? 512 : 0;
+    if (!image || size < header + 32768 || size > 16 * 1024 * 1024) {
+        fprintf(stderr, "deepeel snes: invalid image %s\n", rom);
+        free(image);
+        return 2;
+    }
+    DpMovie movie = {0};
+    char emu[80], error[256];
+    if (tas) {
+        if (!dp_movie_load("snes", tas, &movie, error, sizeof error)) {
+            fprintf(stderr, "deepeel snes: %s\n", error);
+            free(image);
+            return 2;
+        }
+        dp_tasshot_emu(rom, movie.frames, tas, emu, sizeof emu);
+        if (!*emu) {
+            fprintf(stderr, "deepeel snes: TASVideos could not resolve %s (%u frames)\n", tas, movie.frames);
+            dp_movie_free(&movie);
+            free(image);
+            return 2;
+        }
+        fprintf(stderr, "deepeel snes: replay %s (%u frames, source %s)\n", tas, movie.frames, emu);
+        cfg.tas_masks32 = movie.masks;
+        cfg.tas_frames = movie.frames;
+        cfg.tas_emu = emu;
+    }
+    cfg.rom_image = image + header;
+    cfg.rom_image_size = size - header;
+    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *);
+    DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size, &movie);
+    DpCoreResult result;
+    const char *hint = argv_opt(argc, argv, "--summary");
+    int ok = dp_core_explore_cli(machine, cfg.rom_image_size, &cfg, &result, hint);
+    if (ok) {
+        dp_core_report(stdout, "snes", &result);
+        core_outputs(argc, argv, "snes", rom, machine, &result);
+    }
+    machine->observe(machine, NULL, NULL);
+    dp_core_result_free(&result);
+    dp_movie_free(&movie);
+    free(image);
+    return ok ? 0 : 1;
+#endif
+}
+
 static void md_regs_print(void);
 static int cmd_regs(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "md")) { md_regs_print(); return 0; }
@@ -2176,9 +2251,9 @@ static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "de
 // The platform comes from the file (extension, then header), the outputs go to a dedicated directory
 // (<rom stem>.deepeel/ unless --out DIR), a saved analysis there is resumed on its own, and the
 // worker count and queue size follow the free RAM.  Any explicit option still wins (it comes last).
-typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32 } ArSystem;
+typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES } ArSystem;
 
-static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32" };
+static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes" };
 
 static ArSystem ar_detect(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -2189,6 +2264,7 @@ static ArSystem ar_detect(const char *path) {
     const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
     char ext[8] = ""; if (dot && (!slash || dot > slash) && strlen(dot) < sizeof ext) for (size_t i = 0; dot[i]; i++) ext[i] = (char)tolower((unsigned char)dot[i]);
     if (n >= 4 && !memcmp(h, "NES\x1a", 4)) return AR_NES;
+    if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc")) return AR_SNES;
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;
     if (!strcmp(ext, ".gb") || !strcmp(ext, ".gbc")) return AR_GB;
@@ -2225,7 +2301,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "snes", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -2282,6 +2358,7 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
         case AR_NGP: return cmd_ngp(n, (char **)av);
         case AR_WS: return cmd_ws(n, (char **)av);
         case AR_GP32: return cmd_gp32(n, (char **)av);
+        case AR_SNES: return cmd_snes(n, (char **)av);
         default:     return dp_sega_explore_command(n, (char **)av);
     }
 }
@@ -2303,12 +2380,33 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!ar_is_subcommand(argv[1]) && argv[1][0] != '-') {   // `deepeel ROM`: explore is the default, the system comes from the file
         ArSystem sys = ar_detect(argv[1]);
         if (sys == AR_NONE) { fprintf(stderr, "deepeel: %s: not a readable ROM, or its system is not recognised (use `deepeel <system> explore ROM`)\n", argv[1]); return 2; }
-        // no movie exists for the GP32 and its image is built by the machine: one exploration with many pad runs instead of a campaign
-        if (sys != AR_GP32 && (argc == 2 || (argc == 3 && argv[2][0] != '-'))) {   // `deepeel ROM [OVERFLOW_DIR]`: the whole campaign is managed by the supervisor
-            char exe[1024]; ssize_t el = readlink("/proc/self/exe", exe, sizeof exe - 1); if (el <= 0) snprintf(exe, sizeof exe, "%s", argv[0]); else exe[el] = 0;
-            char stem[256]; { const char *b = strrchr(argv[1], '/'); b = b ? b + 1 : argv[1]; snprintf(stem, sizeof stem, "%s", b); char *d = strrchr(stem, '.'); if (d && d != stem) *d = 0; }
-            char outdir[1100]; snprintf(outdir, sizeof outdir, "%s.deepeel", stem); mkdir(outdir, 0777);
-            return dp_auto_campaign(exe, ar_names[sys], argv[1], argc == 3 ? argv[2] : NULL, 0, outdir, stem);
+        int live = argc >= 3 && !strcmp(argv[2], "--live-coverage");
+        if (live || argc == 2 || (argc == 3 && argv[2][0] != '-')) {
+            char exe[1024];
+            ssize_t el = readlink("/proc/self/exe", exe, sizeof exe - 1);
+            if (el <= 0) snprintf(exe, sizeof exe, "%s", argv[0]); else exe[el] = 0;
+            char stem[256];
+            const char *base = strrchr(argv[1], '/');
+            snprintf(stem, sizeof stem, "%s", base ? base + 1 : argv[1]);
+            char *ext = strrchr(stem, '.');
+            if (ext && ext != stem) *ext = 0;
+            char outdir[1100];
+            snprintf(outdir, sizeof outdir, "%s.deepeel", stem);
+            const char *overflow = !live && argc == 3 ? argv[2] : NULL;
+            const char *ids[64];
+            size_t nids = 0;
+            for (int i = 3; live && i < argc; i++) {
+                if (!strcmp(argv[i], "--out") && i + 1 < argc)
+                    snprintf(outdir, sizeof outdir, "%s", argv[++i]);
+                else if (!strcmp(argv[i], "--movie-id") && i + 1 < argc && nids < 64)
+                    ids[nids++] = argv[++i];
+                else if (argv[i][0] != '-' && !overflow) overflow = argv[i];
+                else {
+                    fprintf(stderr, "usage: deepeel ROM --live-coverage [OVERFLOW_DIR] [--out DIR] [--movie-id NNNM]...\n");
+                    return 2;
+                }
+            }
+            return dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids);
         }
         return auto_explore(argc, argv, sys);
     }
@@ -2388,6 +2486,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "ngp")) return cmd_ngp(argc, argv);
     if (!strcmp(argv[1], "ws")) return cmd_ws(argc, argv);
     if (!strcmp(argv[1], "gp32")) return cmd_gp32(argc, argv);
+    if (!strcmp(argv[1], "snes")) return cmd_snes(argc, argv);
     if (!strcmp(argv[1], "z80") && argc > 2 && !strcmp(argv[2], "explore"))
         return dp_sega_explore_command(argc, argv);
     if (!strcmp(argv[1], "z80")) return dp_z80_command(argc, argv);

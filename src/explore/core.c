@@ -301,6 +301,7 @@ typedef struct {
     uint8_t last_val;     // its value
     int64_t rq_idx[8]; uint8_t rq_val[8]; unsigned rq_n;   // A2: pending ROM reads, paired in order with the writes they feed (move.w/.l = 2/4 reads then 2/4 writes)
     uint8_t *fed;         // 64 KiB bitmap: CPU addresses written by a natural verbatim ROM copy
+    uint16_t origin;
     int forced;           // the current path is a forced fork: speculative state
     int mapper_w;         // B7: the instruction just run wrote into the ROM address window (a mapper register)
     int age;              // instructions since that read; a stale read is not a copy
@@ -1617,6 +1618,41 @@ static void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
     }
 }
 
+// Physical ROM events can come from a second mapper or another CPU.
+static void obs_rom(void *u, uint32_t index, unsigned access) {
+    CopyObs *o = u;
+    if (index >= o->r->rom_size) return;
+    unsigned bits, source;
+    if (access == DP_ROM_FETCH || access == DP_ROM_OPCODE) {
+        bits = o->forced ? DP_CORE_FORCED : DP_CORE_NATURAL;
+        source = o->forced ? DP_SRC_FORK_FORCED : o->origin ? o->origin : DP_SRC_FORK_NATURAL;
+        if (access == DP_ROM_OPCODE) {
+            bits |= o->forced ? DP_CORE_START_FORCED : DP_CORE_START_NATURAL;
+            if (o->r->hits) __atomic_fetch_add(&o->r->hits[index], 1, __ATOMIC_RELAXED);
+        }
+    } else {
+        if (o->forced) {
+            if (access == DP_ROM_VRAM) o->r->copy_forced++;
+            return;
+        }
+        bits = DP_CORE_DATA;
+        source = o->origin ? o->origin : DP_SRC_FORK_NATURAL;
+        if (access == DP_ROM_VRAM) {
+            bits |= DP_CORE_COPIED;
+            source |= DP_SRC_COPY;
+            __atomic_store_n(&o->r->dest[index], DP_DEST_VRAM, __ATOMIC_RELAXED);
+        }
+    }
+    uint8_t previous = __atomic_load_n(&o->r->flags[index], __ATOMIC_RELAXED);
+    if ((previous & bits) != bits) {
+        previous = __atomic_fetch_or(&o->r->flags[index], bits, __ATOMIC_RELAXED);
+        if ((bits & DP_CORE_DATA) && !(previous & DP_CORE_DATA)) o->data_new++;
+        if ((bits & DP_CORE_COPIED) && !(previous & DP_CORE_COPIED)) o->r->copy_bytes++;
+    }
+    if ((__atomic_load_n(&o->r->src_flags[index], __ATOMIC_RELAXED) & source) != source)
+        __atomic_fetch_or(&o->r->src_flags[index], source, __ATOMIC_RELAXED);
+}
+
 // CPU port I/O: typed against the registry when the platform's registry is a port table
 static void obs_io(void *u, uint16_t port, uint8_t v, int write) {
     CopyObs *o = u;
@@ -2401,6 +2437,7 @@ static void run_path(Worker *w, Pending *p) {
     uint32_t ramp_last = UINT32_MAX;   // pc of the last ramp byte this path executed (rom_ramp)
     int cur_forced = forced0;
     uint16_t cur_origin = p->origin, cur_epoch = p->epoch;
+    w->cobs.origin = cur_origin ? cur_origin : (tas || play || attract) ? DP_SRC_SESSION : 0;
     unsigned fdepth = p->call_depth;   // calls made since the forced fork
     uint8_t last_imm = 0; unsigned imm_age = 99;   // B9: the previous 8-bit immediate load and its distance in instructions
     unsigned pad_slide = 0;   // consecutive executed steps inside a pure 00/FF run (padding is not code)
@@ -2901,7 +2938,7 @@ static void run_path(Worker *w, Pending *p) {
         int slid = ramp && ramp_last != UINT32_MAX && pc == ramp_last + 1;
         if (ramp) ramp_last = pc;   // kept across the rst $38 handler, whose ret lands on the next byte
         if (slid) loc->pad_unmarked++;
-        else mark(sh, loc, m, pc, (unsigned)len, cur_forced ? DP_CORE_FORCED : DP_CORE_NATURAL, cur_origin, w->path_actor);
+        else if (!m->observed_fetch || cfg->no_copies) mark(sh, loc, m, pc, (unsigned)len, cur_forced ? DP_CORE_FORCED : DP_CORE_NATURAL, cur_origin, w->path_actor);
         if (!cur_forced && isa->imm_ptr && loc->refs) {   // B9: an executed immediate that designates the ROM is a typed reference
             uint32_t imm;
             if (isa->imm_ptr(bytes, &imm)) {
@@ -3582,7 +3619,7 @@ static void *worker_main(void *arg) {
         return NULL;
     }
     // each worker hooks its own machine from its own thread (platform state may be thread-local)
-    DpObservers obsv = { NULL, obs_read, obs_write, obs_copy, obs_io, obs_mode };
+    DpObservers obsv = { NULL, obs_read, obs_write, obs_copy, obs_io, obs_mode, obs_rom };
     if (!cfg->no_copies && w->m->observe) w->m->observe(w->m, &obsv, &w->cobs);
     pthread_mutex_lock(&sh->mu);
     for (;;) {

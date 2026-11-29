@@ -195,3 +195,23 @@ par m0boy (`.cov`, PNG, `.map`, code en RAM) est documentée dans
 - `src/gui/` — visionneuse SDL2 temps réel (+ police 5×7 embarquée).
 - `tests/` — fixtures GB synthétiques générées à la construction (aucune ROM
   dans le dépôt) + tests C via ctest.
+
+### Couverture en direct sur SNES
+
+Le superviseur commun charge les films, lance les explorations en parallèle
+et agrège leurs observations dans la même fenêtre SDL2 que pour la GBC. Le
+cœur SNES provient du dépôt m0boy indiqué à CMake par `M0BOY_DIR`.
+
+```sh
+cmake --build build --target deepeel
+build/deepeel "/chemin/Illusion of Gaia (USA).sfc" --live-coverage \
+  --movie-id 859M --movie-id 4540M --movie-id 6212M
+```
+
+Les trois films sont joués sur m0boy. Les noms et versions de Snes9x, lsnes et
+BizHawk affichés dans la fenêtre proviennent des publications TASVideos.
+Consulter la [norme de couverture](docs/COUVERTURE.fr.md) pour le fonctionnement
+des campagnes et les limites du rejeu.
+
+L’[inventaire de la comparaison d’état](docs/DESYNC.fr.md) décrit les outils
+existants et le plan d’extension de `deepeel desync`.

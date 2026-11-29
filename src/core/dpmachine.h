@@ -251,7 +251,9 @@ typedef struct DpObservers {
     // optional: a token naming the observer's current mode (e.g. forced vs natural); a machine may skip re-observing
     // an identical block transfer only while the token is unchanged
     uint32_t (*mode)(void *user);
+    void (*on_rom)(void *user, uint32_t index, unsigned access);
 } DpObservers;
+enum { DP_ROM_READ, DP_ROM_FETCH, DP_ROM_VRAM, DP_ROM_OPCODE };
 enum { DP_COPY_DMA = 1, DP_COPY_GB_VRAM = 2, DP_COPY_GB_OAM = 3 };
 
 // a component of the incoming state a section's behaviour may depend on
@@ -412,6 +414,7 @@ struct DpMachine {
     /* optional: takes the stereo 44.1 kHz int16 frames produced since the last call (at most max_frames); returns the frame count (watch sound) */
     unsigned (*audio_read)(struct DpMachine *, int16_t *stereo, unsigned max_frames);
     void (*observe)(struct DpMachine *, const DpObservers *, void *user);
+    int observed_fetch; // coverage comes from bus fetches, including coprocessors
     int (*ctx_components)(struct DpMachine *, const DpCtxComp **out);   // count
     // C11: hash of the DP_CC_REG components (CPU registers, mapper state; no clocks, no RAM).  With the RAM pages a section reads
     // (DpCoreResult.live) it is the context projection the kernel evicts on.  NULL: no projection on this machine (cell key only).

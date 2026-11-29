@@ -1707,3 +1707,24 @@ en PRG ; leur écart (2 à 512 octets, signé) est conservé dans l'ancre et les
 (ses sauts passent par des tables lues en RAM ou des `rts` empilés, non par des mots de la banque fixe). Les cartes
 MMC1/MMC3/Camerica ajoutées en 0.324.0–0.325.0 n'ont pas de ROM réelle dans la machine : elles ne sont validées que par
 fixture. Observation de l'outil.
+
+
+### Superviseur commun aux plateformes
+
+La commande `deepeel ROM --live-coverage` démarre le même superviseur pour
+chaque plateforme prise en charge en mode campagne. La plateforme fournit le
+chargement de la ROM et des entrées, les observations, les instantanés et le
+rendu. Le superviseur répartit les relectures TAS, la partie sans entrées, les
+essais aléatoires, les raccords de films et les fourches. Il collecte les
+instantanés et fusionne les cartes de couverture dans la mosaïque commune.
+On peut répéter `--movie-id ID` pour choisir les films à rejouer ensemble.
+
+Sur SNES, l'adaptateur m0boy signale les lectures physiques de ROM, les
+instructions du S-CPU et du SA-1, les accès WRAM du S-CPU et les sources ROM
+des DMA vers la VRAM. Les fourches contrôlent le S-CPU. Pour Illusion of Gaia,
+les trois relectures démarrent et alimentent la couverture. Le film de
+SmashManiac reprend après ses resets depuis la correction de la remise à zéro
+du S-SMP. La synchronisation
+intégrale avec les émulateurs de publication reste à vérifier, notamment pour
+les films à resets en cours de trame. La couverture mesure l'exécution du cœur
+m0boy.

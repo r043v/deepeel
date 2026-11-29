@@ -1,0 +1,93 @@
+# Comparaison d’état et synchronisation des TAS
+
+## Inventaire actuel
+
+La couverture en direct exécute plusieurs films sur une machine par worker.
+La comparaison différentielle cherche la première divergence entre plusieurs
+cœurs rejouant **le même film**. Pour enquêter sur cette divergence, il faut
+pouvoir comparer leurs champs matériels et restaurer chaque cœur à son
+propre point de reprise. L’inventaire distingue ces deux capacités.
+
+| Outil | État disponible et alignement |
+|---|---|
+| [DSY1 et `deepeel desync`](../src/core/desync.c) | Compare deux flux de blocs nommés, octet par octet. Apparie les enregistrements par position après des décalages manuels, signale le premier écart et peut écrire l’historique local des captures avec `--ring`. Un bloc absent d’un côté ne déclenche pas à lui seul de divergence. |
+| [Producteur `explore --dsy`](../src/explore/core.c) | Capture par trame. [GB/GBC](../src/mach/gb_machine.c) fournit CPU, WRAM et banques, VRAM, OAM, HRAM, SRAM et une partie des E/S. L’export par défaut se limite à 64 Kio de WRAM, y compris sur SNES qui dispose de 128 Kio. |
+| [`gb_sync_check.py`](../tools/gb_sync_check.py), [`gambatte_dsy.py`](../tools/gambatte_dsy.py) | Orchestrent m0boy et Gambatte pour un BK2. Empreintes par banque, reprise du diagnostic sur une fenêtre détaillée, première trame divergente par bloc et adresses significatives. Les filtres et la lecture des champs sont spécifiques à la GB/GBC. |
+| [`bizhawk_dsy`](../tools/bizhawk_dsy/Program.cs) | Exporte des domaines mémoire depuis GPGX, SMSHawk, NesHawk, TurboNyma, PCEHawk et NeoPop. Rejoue des masques de manette. La SNES et l’export des états natifs restent à raccorder. |
+| [`lr_dsy`](../tools/lr_dsy.c), [`lr play`](../src/mach/lr_cmd.c), [adaptateur libretro](../src/mach/lr_machine.c) | Producteur de domaines RAM et, séparément, pilote de trame avec sauvegarde et restauration de l’état opaque lorsque le cœur les expose. `lr play` vérifie la reproductibilité. Les masques de `lr_dsy` couvrent huit boutons et ne représentent pas les resets intra-trame. |
+| [`--watch`](../src/gui/fbwatch.c), [flux de référence](../src/explore/md_ref_feed.h) et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo existants pour [Gambatte](../tools/gb_ref_live.c), [GBHawk](../tools/gbhawk_ref/Live.cs), [BizHawk](../tools/bizhawk_dsy/Program.cs), [GPGX](../tools/gpgx_lr_live.c) et [ClownMDEmu](../tools/md_ref_live.c). |
+| [`lockstep.py`](../tools/lockstep.py), [`trace_cmp.py`](../tools/trace_cmp.py) | Le premier lance deepeel et VBA-rr V7 et relève les écarts de PC, registres et cycles. Le second compare les traces textuelles après alignement sur une suite d’instructions commune et affiche le contexte des accès bus. |
+| Sondes `*_compare_reference` | [GG/SMS](../tools/gg_compare_reference.c) contre Genesis Plus GX, [Mega Drive](../tools/md_compare_reference.c) contre ClownMDEmu, [MSX](../tools/msx_compare_reference.c) contre fMSX, [NES](../tools/nes_compare_reference.c) contre Nestopia et [PCE](../tools/pce_compare_reference.c) contre Beetle PCE. Rejouent les mêmes entrées et comparent la RAM, parfois avec une empreinte d’image. Leurs différences de frontière de trame et de démarrage sont utiles à l’adaptation. |
+| Producteurs et diagnostics spécialisés | [`replay_compare.py`](../tools/replay_compare.py), [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`gens_wram_compare.py`](../tools/gens_wram_compare.py), [`vram_compare.py`](../tools/vram_compare.py), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), [`dsy_cmp.py`](../tools/dsy_cmp.py) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
+| [`tasdb`](../src/core/tasdb.c), [`tasmeta.py`](../tools/tasmeta.py), [patch TAS GB/GBC](../cmake/m0boy-tas-compat.patch) | TASVideos résout la version de l’émulateur source. Le patch GB/GBC fournit un précédent pour les comportements propres à un profil de rejeu. |
+
+Dans **m0boy**, le runtime SNES expose `snes_step`, l’état machine et les
+accès d’inspection dans `targets/snes/runtime/snes.h`. Le
+[pont deepeel](../src/mach/snes_machine.c) sérialise l’état natif et les
+entrées, délai de reset compris. Les slots GB (`m0_state`) et GP32
+(`gp32_state`) restaurent leurs états natifs. Le mode GB `--differential`,
+`tools/snes_sweep.py` et le test Vectrex vérifient des formes de parité
+entre chemins d’exécution ou cœurs ciblés. Aucun de ces chemins ne pilote
+une capture conjointe des émulateurs sources d’Illusion of Gaia.
+
+## Plan proposé pour un seul outil
+
+Faire de **`deepeel desync`** le point d’entrée commun et garder la
+comparaison historique `deepeel desync A.dsy B.dsy`. Le nouveau mode
+pilote deux cœurs ou davantage. Le superviseur de couverture peut appeler
+la même bibliothèque et afficher sa progression via le flux de référence.
+
+1. **Définir le contrat des pilotes.** Déclarer l’émulateur, sa version, le
+   cœur, les réglages, les empreintes ROM/BIOS et les capacités. Exposer
+   l’initialisation, l’injection d’événements d’entrée, l’avance jusqu’à
+   un repère, l’inspection et, si possible, la sauvegarde et la
+   restauration. Reprendre le transport et les appels de `DpMachine`,
+   libretro et BizHawk. Tirer des `*_compare_reference` les conversions
+   d’entrées, le chargement des BIOS, le calage du boot, les plans mémoire
+   comparables et les empreintes vidéo. Garder ces règles dans les
+   adaptateurs.
+2. **Faire correspondre les événements, avec une précision déclarée.**
+   Identifier un repère par la position dans le film et l’événement
+   disponible sur les deux cœurs, par exemple un VBlank, un latch de
+   manette ou un reset intra-trame. Conserver aussi trame locale, compteur
+   et phase matérielle quand le pilote les expose. Appliquer un calibrage
+   explicite avant comparaison. Signaler les repères manquants ou
+   incompatibles. La version source vient de TASVideos. Préserver le
+   démarrage depuis état ou SRAM, les entrées simultanées et les resets
+   selon le film et les capacités du pilote.
+3. **Capturer deux représentations au même arrêt.** Garder un état natif
+   restaurable par cœur avec sa position dans le flux d’entrées. Exporter
+   séparément des domaines nommés comparables, avec version de schéma et
+   définitions propres à la plateforme. Étiqueter champs absents et tailles
+   incompatibles. Garder DSY1 lisible et ajouter un format versionné pour
+   les repères, capacités et références aux états natifs. La machine
+   compare chaque référence au cœur choisi, avec des résultats distincts
+   par paire.
+4. **Localiser puis détailler.** Balayer par empreintes comme
+   `gb_sync_check.py`, en conservant des points de reprise appariés.
+   Au premier écart, restaurer le dernier point commun vérifié et avancer
+   au repère suivant avec des captures détaillées. Resserrer jusqu’au bus,
+   à l’IRQ ou à l’instruction lorsque les deux pilotes le permettent.
+   Reprendre le contexte de `trace_cmp.py` et la fenêtre de `--ring`.
+   Distinguer le premier écart brut du premier écart persistant. Une
+   divergence transitoire peut disparaître, donc la recherche fine
+   parcourt la fenêtre sans supposer des écarts monotones.
+5. **Valider sur la GBC, puis sur la SNES.** Migrer d’abord le couple
+   m0boy/Gambatte pour garder la valeur du diagnostic existant. Ajouter
+   ensuite m0boy/lsnes rr2-β23 pour SmashManiac. Vérifier les repères avant
+   le premier reset, puis les resets intra-trame. Brancher les versions
+   Snes9x et BizHawk des autres publications, puis les sondes spécialisées
+   au fil de leur migration. Les nouvelles plateformes ajoutent leur
+   schéma et leurs pilotes au même comparateur.
+6. **Transformer un écart en correction vérifiable.** Produire un rapport
+   reproductible avec versions, réglages, film, repères, champs divergents
+   et deux états de reprise si disponibles. Confirmer un défaut de
+   fidélité contre le comportement matériel avant de corriger m0boy.
+   Reproduire un comportement propre à l’émulateur source dans un profil
+   explicitement associé à sa version. Rejouer ensuite le film entier et
+   rapporter les écarts restants.
+
+Les premiers critères d’acceptation sont la conservation des résultats
+DSY1, la détection des captures absentes ou désalignées, la reproductibilité
+après restauration et un diagnostic qui donne le dernier repère commun
+puis le premier repère divergent pour SmashManiac.
