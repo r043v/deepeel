@@ -66,6 +66,9 @@ def m0boy(args, stream, emulator, movie, reference=None):
                     "--save-dir", str(stream.with_suffix(".states"))]
     settings = {"DEEPEEL_DSY_FRAMES": str(args.frames), "DEEPEEL_DSY_FROM": str(args.from_frame),
                 "DEEPEEL_DSY_DIGEST": "0"}
+    if args.platform == "snes":
+        # opt-in APU exchange trace, one file per side (m0boy runtime reads it)
+        settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".apu"))
     if args.platform == "gbc" and args.bios:
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
     if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
@@ -167,8 +170,12 @@ def bundled_source(args, stream, emulator, movie, reference):
                "--frames", str(args.frames), "--from-frame", str(args.from_frame)]
     for frame in args.checkpoint:
         command += ["--checkpoint", str(frame)]
+    settings = {}
+    if name == "snes9x":
+        # the capture harness traces the same exchanges to its own file
+        settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".ref.apu"))
     domains = DEFAULT_DOMAINS.get(name)
-    return command, {}, binary, ["frame", "native-save"], domains
+    return command, settings, binary, ["frame", "native-save"], domains
 
 
 def external_source(args, stream, emulator, movie, reference):

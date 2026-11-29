@@ -42,7 +42,9 @@ def main():
             command = [str(args.binary), str(args.rom), str(args.movie), str(capture),
                        str(args.from_frame), str(args.frames)]
             command += [f"{frame}={cwd / f'f{frame}.state'}" for frame in args.checkpoint]
-            result = subprocess.run(command, timeout=90 + args.frames * 0.12, check=False)
+            env = {key: value for key, value in os.environ.items()
+                   if key != "WAYLAND_DISPLAY"}
+            result = subprocess.run(command, env=env, timeout=90 + args.frames * 0.12, check=False)
             result.check_returncode()
             for frame in args.checkpoint:
                 name = f"f{frame}.state"

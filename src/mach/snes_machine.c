@@ -313,6 +313,10 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
      * charges the S-CPU once (dma.cpp S9xDoDMA); pacing the channel byte by
      * byte delays the boot WRAM clear by about a frame and a half. */
     machine.mdma_bulk = s9x_poweron;
+    /* the SPC700's port writes stay in the A-RAM except under the snes9x
+     * power-on profile (apumem.h S9xAPUSetByte writes OutPorts only);
+     * bsnes v085, lsnes's core, keeps the ports in RAM there. */
+    machine.spc_ports_in_ram = !s9x_poweron;
     machine.cpu.slow += reset_master_clocks;
     if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
     if (s9x_poweron) {

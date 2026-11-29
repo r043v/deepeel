@@ -386,11 +386,13 @@ Le rejeu côte à côte avec la référence snes9x 1.43 (film 859M) révèle deu
   fois sur l'horloge S-CPU (`dma.cpp`, `S9xDoDMA`). L'option `mdma_bulk`
   du profil réplique ce comportement ; le mode par défaut reste le pacing
   octet par octet contre les fins de tranche.
-- **Persistance `$F4`-`$F7` en ARAM** : snes9x route les écritures des
-  ports par le SPC700 vers `APU.OutPorts` seulement (l'A-RAM garde son
-  octet de reset) tandis que les écritures du S-CPU à `$2140`-`$2143` sont
-  réfléchies dans `IAPU.RAM` (`ppu.cpp`). m0boy suit désormais exactement
-  cette politique. Une expérience intermédiaire qui prêtait des cycles SPC
+- **Persistance `$F4`-`$F7` en ARAM** : les écritures du S-CPU à
+  `$2140`-`$2143` sont réfléchies dans l'A-RAM dans tous les cas
+  (`ppu.cpp`, `S9xSetPPU`). Les écritures des ports par le SPC700, elles,
+  suivent le profil : snes9x les route vers `APU.OutPorts` seulement
+  (l'A-RAM garde son octet de reset, `apumem.h`), tandis que le cœur
+  bsnes de lsnes les garde en RAM — le profil `lsnes-v085` conserve donc
+  le miroir, le profil snes9x ne l'applique pas. Une expérience intermédiaire qui prêtait des cycles SPC
   au S-CPU entre les deux écritures d'une paire a été abandonnée : elle
   corrompt le flux de l'upload IPL.
 
