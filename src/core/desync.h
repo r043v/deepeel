@@ -8,7 +8,7 @@
 // File layout: "DSY1", then per frame: u32 frame, u16 nblocks, per block: u8 namelen, name, u32 len, bytes.
 // Blocks are named memory areas or register images ("wram", "vram", "regs", "oam", ...): a producer emits the same
 // names on both sides; a name present on one side only is reported, not compared.
-typedef struct DpDsyWriter { FILE *f; } DpDsyWriter;
+typedef struct DpDsyWriter { FILE *f; int aligned; } DpDsyWriter;
 struct DpMachine;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);

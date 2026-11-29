@@ -13,7 +13,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-DB = os.environ.get("DEEPEEL_TASDB", "/run/media/m/Windows/deepeel-data/tasdb")
+DB = os.environ.get("DEEPEEL_TASDB")
 
 
 def movie_frames(movie):
@@ -23,21 +23,28 @@ def movie_frames(movie):
 
 
 def require_emulator(deepeel, rom, movie):
-    """Return the TASVideos emulator string (e.g. 'BizHawk 2.3.2') or exit with the reason."""
-    frames = movie_frames(movie)
-    r = subprocess.run([str(deepeel), "tasdb", "emu", str(rom), str(frames), "--dir", DB],
+    """Return the TASVideos emulator name, or exit with the reason."""
+    return require_movie(deepeel, rom, movie_frames(movie))["emulator"]
+
+
+def require_movie(deepeel, rom, frames):
+    """Resolve a counted input timeline through the local TASVideos database."""
+    command = [str(deepeel), "tasdb", "emu", str(rom), str(frames)]
+    if DB:
+        command += ["--dir", DB]
+    r = subprocess.run(command,
                        capture_output=True, text=True)
     hits = [dict(kv.split("=", 1) for kv in l.replace(" kind", "\x00kind").replace(" id", "\x00id").split("\x00"))
             for l in r.stdout.splitlines() if l.startswith("emulator=")]
     if r.returncode or not hits:
         sys.exit(f"tasmeta: TASVideos does not resolve this movie ({frames} frames): {r.stderr.strip()}\n"
-                 f"  (run `deepeel tasdb sync --systems <SYS> --dir {DB}` first)")
+                 "  (run `deepeel tasdb sync --systems <SYS>` first)")
     emus = {h["emulator"] for h in hits}
     if len(emus) != 1:
         sys.exit(f"tasmeta: ambiguous emulators {sorted(emus)} for {frames} frames")
     emu = emus.pop()
     print(f"tasmeta: {emu} ({', '.join(h['kind'] + ' ' + h['id'] for h in hits)}) from the TASVideos API", file=sys.stderr)
-    return emu
+    return {"emulator": emu, "frames": frames, "matches": hits}
 
 
 def require_lib_for(emu, lib):

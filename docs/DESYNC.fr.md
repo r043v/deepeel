@@ -133,6 +133,30 @@ d'arguments à partir de zéro, et le repère 0 indique une capture absente.
 Les fichiers DSY1 restent lisibles via `deepeel desync A.dsy B.dsy`.
 
 Les options existantes `--save-frames` et `--save-dir` permettent de
-capturer les états natifs m0boy au même point du rejeu. Le manifeste,
-le calage des émulateurs externes, la sélection de la référence TASVideos
-par le superviseur et la reprise appariée relèvent des jalons suivants.
+capturer les états natifs m0boy au même point du rejeu. Le calage
+automatique des émulateurs externes et la reprise appariée relèvent des
+jalons suivants.
+
+### Rejeu GBC sur deux cœurs
+
+```sh
+deepeel desync run --rom crystal.gbc --movie mrwint-pokemoncrystal.bk2 \
+  --bios cgb.bin --reference /chemin/bizhawk-2.3.2/libgambatte.so \
+  --core m0boy --core source --from-frame 400 --frames 500 \
+  --out output/crystal-desync
+```
+
+Cette commande lance m0boy et la bibliothèque Gambatte de BizHawk dans
+des processus distincts. Les ABI BizHawk 2.3 et 2.3.2 sont prises en
+charge. La version vient de TASVideos. Le film doit démarrer à
+l'allumage avec des trames rythmées par le VBlank. Les deux processus
+vérifient l'identité de la ROM et du BIOS. Les domaines DSY2 GBC communs
+sont les registres CPU, IE, la WRAM visible, les banques WRAM, VRAM, OAM,
+HRAM et SRAM si présente. Le bloc historique `io_raw` est propre à DSY1.
+
+Le répertoire de sortie doit être neuf. Il contient le manifeste avec
+les empreintes SHA-256 des entrées et des binaires, les commandes, les
+captures, les journaux et `report.json`. Chaque flux est vérifié sur
+toute la fenêtre demandée avant comparaison. `--from-frame` décale le
+début de la capture sans sauter les entrées du film. Les états natifs
+appariés et la restauration automatique restent à brancher.

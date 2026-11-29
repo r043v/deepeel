@@ -9,6 +9,7 @@ typedef struct { char name[24]; uint32_t len; uint8_t *d; } Blk;
 typedef struct { uint32_t frame; unsigned n; Blk *b; } Rec;
 
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned) {
+    w->aligned = aligned;
     w->f = fopen(path, "wb");
     if (!w->f) return 0;
     if (fwrite(aligned ? "DSY2" : "DSY1", 1, 4, w->f) == 4) return 1;

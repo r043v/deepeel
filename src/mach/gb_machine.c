@@ -225,14 +225,22 @@ static int gb_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
         for (unsigned i = 0; i < k; i++, n++) { dn[n] = nm[i]; dd[n] = (const uint8_t *)&crc[i]; dl[n] = 4; }
         return dp_dsy_frame(writer, frame, n, dn, dd, dl);
     }
-    const char *names[] = {"wram", "wram_banks", "vram", "oam", "hram", "regs", "io_raw", "ie", "sram"};
-    const uint8_t *data[] = {wram, api->wram, api->vram, api->oam, api->hram, regs, api->io, api->ie, api->eram};
+    const char *names[] = {"wram", "wram_banks", "vram", "oam", "hram", "regs", "ie", "sram", "io_raw"};
+    const uint8_t *data[] = {wram, api->wram, api->vram, api->oam, api->hram, regs, api->ie, api->eram, api->io};
     const uint32_t len[] = {
         sizeof wram, DP_GBL_COLOR_BUILD ? 0x8000 : 0x2000,
         DP_GBL_COLOR_BUILD ? 0x4000 : 0x2000, 0xA0, 0x7F,
-        sizeof regs, 0x80, 1, dp_gbl_variant_eram[variant]
+        sizeof regs, 1, dp_gbl_variant_eram[variant], 0x80
     };
-    return dp_dsy_frame(writer, frame, len[8] ? 9 : 8, names, data, len);
+    // DSY2 uses the shared GBC schema. DSY1 keeps its historical domain order.
+    if (writer->aligned) return dp_dsy_frame(writer, frame, len[7] ? 8 : 7, names, data, len);
+    const char *legacy_names[] = {names[0], names[1], names[2], names[3], names[4],
+                                  names[5], names[8], names[6], names[7]};
+    const uint8_t *legacy_data[] = {data[0], data[1], data[2], data[3], data[4],
+                                     data[5], data[8], data[6], data[7]};
+    const uint32_t legacy_len[] = {len[0], len[1], len[2], len[3], len[4],
+                                    len[5], len[8], len[6], len[7]};
+    return dp_dsy_frame(writer, frame, len[7] ? 9 : 8, legacy_names, legacy_data, legacy_len);
 }
 
 // compact ROM index bank * 0x4000 + (addr & 0x3FFF); the window bank comes from the mapper state

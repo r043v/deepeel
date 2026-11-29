@@ -30,9 +30,10 @@ pour que la décision de fidélité puisse être vérifiée.
 [Le premier format et les commandes de capture](DESYNC.fr.md#premiers-flux-synchronisés)
 sont disponibles. Les cœurs intégrés partagent le contrat `DpMachine`,
 la capture du démarrage et le point de capture commun
-du rejeu TAS. La comparaison est aujourd'hui au bord de trame. Le manifeste,
-les adaptateurs de référence et les repères matériels plus fins restent à
-implémenter.
+du rejeu TAS. La comparaison est aujourd'hui au bord de trame.
+[Le rejeu orchestré GBC](DESYNC.fr.md#rejeu-gbc-sur-deux-cœurs) ajoute
+le manifeste et le pilote Gambatte de BizHawk 2.3 et 2.3.2. La reprise
+appariée et les repères matériels plus fins restent à implémenter.
 
 ## Architecture
 

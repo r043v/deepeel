@@ -130,7 +130,7 @@ def replay(args):
                                 f"{r[9]:02x}{r[10]:02x} {r[2]:04x} {r[11]}\n")
 
                 set_trace = bind("settracecallback", None, ptr, trace_type)
-            output.write(b"DSY1")
+            output.write(b"DSY2" if args.dsy2 else b"DSY1")
             for frame, mask in enumerate(masks, 1):
                 if args.instructions:
                     if frame == args.trace_start:
@@ -181,6 +181,7 @@ def main():
     for name in ("library", "rom", "bios", "movie", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--frames", type=int)
+    parser.add_argument("--dsy2", action="store_true", help="write aligned DSY2 frames")
     parser.add_argument("--bizhawk-23", action="store_true", help="use the Gambatte ABI from BizHawk 2.3")
     parser.add_argument("--bizhawk-232", action="store_true", help="use the Gambatte ABI/RTC of BizHawk 2.3.2")
     parser.add_argument("--instructions", type=Path, metavar="FILE",
