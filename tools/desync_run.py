@@ -11,11 +11,18 @@ import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 
 import tasmeta
 from gb_sync_check import rtc_offset
 
 HERE = Path(__file__).resolve().parent
+PLATFORM_COMMANDS = {
+    "gb": ("explore",),
+    "gbc": ("explore",),
+    **{name: (name, "explore") for name in ("snes", "nes", "pce", "md", "ngp", "ws", "gp32")},
+    **{name: ("z80", "explore", name) for name in ("sms", "gg", "sg", "msx")},
+}
 GAMBATTE_ABIS = {"BizHawk 2.3": "--bizhawk-23", "BizHawk 2.3.2": "--bizhawk-232"}
 
 
@@ -30,21 +37,45 @@ def save_json(path, value):
     scratch.replace(path)
 
 
+def timeline_frames(movie):
+    suffix = movie.suffix.lower()
+    if suffix == ".bk2":
+        return tasmeta.movie_frames(movie)
+    if suffix == ".lsmv":
+        with zipfile.ZipFile(movie) as archive, archive.open("input") as timeline:
+            return sum(row.startswith(b"F") for row in timeline)
+    if suffix == ".smv":
+        with movie.open("rb") as stream:
+            header = stream.read(20)
+        if len(header) == 20 and header[:4] == b"SMV\x1a":
+            return struct.unpack_from("<I", header, 16)[0]
+    raise ValueError(f"unsupported movie timeline: {movie.name}")
+
+
 def m0boy(args, stream, emulator):
-    command = [str(args.deepeel), "explore", str(args.rom), "--tas", str(args.movie),
-               "--replay-only", "--jobs", "1", "--no-event-probes", "--no-pointer-scan",
+    command = [str(args.deepeel), *PLATFORM_COMMANDS[args.platform], str(args.rom), "--tas", str(args.movie),
+               "--replay-only", "--jobs", "1", "--no-event-probes",
                "--no-closure", "--max-total", "0", "--dsy2", str(stream)]
+    if args.platform in ("gb", "gbc"):
+        command.append("--no-pointer-scan")
     if args.checkpoint:
         command += ["--save-frames", ",".join(map(str, args.checkpoint)),
                     "--save-dir", str(stream.with_suffix(".states"))]
     settings = {"DEEPEEL_DSY_FRAMES": str(args.frames), "DEEPEEL_DSY_FROM": str(args.from_frame),
-                "DEEPEEL_DSY_DIGEST": "0", "DEEPEEL_TAS_CGB_BIOS": str(args.bios)}
-    if emulator == "BizHawk 2.3.2":
+                "DEEPEEL_DSY_DIGEST": "0"}
+    if args.platform == "gbc" and args.bios:
+        settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
+    if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
         settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(args.movie))
     return command, settings, fingerprint(args.deepeel), ["frame", "native-save"]
 
 
 def gambatte(args, stream, emulator):
+    if args.platform != "gbc" or emulator not in GAMBATTE_ABIS:
+        raise ValueError(f"no bundled {args.platform} reference driver for {emulator}")
+    if not args.bios or not args.reference:
+        raise ValueError("the Gambatte source driver requires --bios and --reference")
+    tasmeta.require_lib_for(emulator, args.reference)
     command = [sys.executable, str(HERE / "gambatte_dsy.py"), str(args.reference),
                str(args.rom), str(args.bios), str(args.movie), str(stream),
                "--frames", str(args.frames), "--from-frame", str(args.from_frame),
@@ -56,14 +87,37 @@ def gambatte(args, stream, emulator):
     return command, {}, fingerprint(args.reference), ["frame", "native-save", "native-load"]
 
 
+def external_source(args, stream, emulator):
+    adapter = str(args.source_driver)
+    identity = subprocess.run([adapter, "--identify"], env=clean_env(), text=True,
+                              capture_output=True, check=True, timeout=15)
+    driver = json.loads(identity.stdout)
+    if (not isinstance(driver, dict) or driver.get("protocol") != 1
+            or driver.get("emulator") != emulator):
+        raise ValueError(f"source driver must implement protocol 1 for {emulator}")
+    if args.platform not in driver.get("platforms", []):
+        raise ValueError(f"source driver does not support {args.platform}")
+    capabilities = driver.get("capabilities", [])
+    if "frame" not in capabilities or (args.checkpoint and "native-save" not in capabilities):
+        raise ValueError("source driver lacks the requested capture capabilities")
+    command = [adapter, "--manifest", str(args.out / "manifest.json"), "--stream", stream.name]
+    binary = driver.get("binary")
+    if not binary or not Path(binary).is_absolute():
+        raise ValueError("source driver must identify its emulator binary by absolute path")
+    return command, {}, fingerprint(Path(binary)), capabilities
+
+
 def clean_env():
-    return {key: value for key, value in os.environ.items()
-            if not key.startswith(("DEEPEEL_TAS_", "DEEPEEL_DSY_"))}
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("DEEPEEL_TAS_", "DEEPEEL_DSY_"))}
+    if "DEEPEEL_TASDB" in env:
+        env["DEEPEEL_TASDB"] = str(Path(env["DEEPEEL_TASDB"]).resolve())
+    return env
 
 
 def run_driver(driver, out, first, last):
     with (out / driver["log"]).open("wb") as log:
-        result = subprocess.run(driver["command"], cwd=out,
+        result = subprocess.run(driver["command"], cwd=out / driver["workdir"],
                                 env={**clean_env(), **driver["settings"]},
                                 stdout=log, stderr=subprocess.STDOUT, check=False)
     if result.returncode:
@@ -101,32 +155,43 @@ def validate_stream(path, first, last):
 
 
 def replay(args):
-    metadata = tasmeta.require_movie(args.deepeel, args.rom, tasmeta.movie_frames(args.movie))
+    folder_id = tasmeta.movie_id(args.movie)
+    if args.movie_id and folder_id and args.movie_id != folder_id:
+        raise ValueError("--movie-id contradicts the TAS database directory")
+    metadata = tasmeta.require_movie(args.deepeel, args.rom, timeline_frames(args.movie),
+                                    args.movie_id or folder_id)
     emulator = metadata["emulator"]
-    if emulator not in GAMBATTE_ABIS:
-        raise ValueError(f"no GBC source driver for {emulator}")
-    tasmeta.require_lib_for(emulator, args.reference)
     if not 1 <= args.from_frame <= args.frames <= metadata["frames"]:
         raise ValueError("capture window must be within the film timeline")
     if any(not args.from_frame <= frame <= args.frames for frame in args.checkpoint):
         raise ValueError("checkpoints must lie within the capture window")
     args.checkpoint = sorted(set(args.checkpoint))
     drivers = []
+    source = external_source if args.source_driver else gambatte
     for index, name in enumerate(args.core or ["m0boy", "source"]):
         stream = f"{index}-{name}.dsy"
-        adapter = m0boy if name == "m0boy" else gambatte
+        adapter = m0boy if name == "m0boy" else source
         command, settings, binary, capabilities = adapter(args, args.out / stream, emulator)
-        drivers.append({"name": name, "binary": binary, "stream": stream,
-                        "log": f"{index}-{name}.log", "command": command,
-                        "settings": settings, "capabilities": capabilities})
+        driver = {"name": name, "binary": binary, "stream": stream,
+                  "log": f"{index}-{name}.log", "command": command,
+                  "settings": settings, "capabilities": capabilities}
+        if name == "source" and args.source_driver:
+            driver["adapter"] = fingerprint(args.source_driver)
+        drivers.append(driver)
     if len(drivers) < 2:
         raise ValueError("select at least two cores")
-    manifest = {"version": 1, "platform": "gbc", "anchor": "movie-frame-end",
-                "initial_state": "power-on", "metadata": metadata,
+    inputs = {"rom": fingerprint(args.rom), "movie": fingerprint(args.movie)}
+    if args.bios:
+        inputs["bios"] = fingerprint(args.bios)
+    manifest = {"version": 1, "platform": args.platform, "anchor": "movie-frame-end",
+                "initial_state": "movie", "metadata": metadata,
                 "first_frame": args.from_frame, "last_frame": args.frames,
-                "inputs": {key: fingerprint(getattr(args, key)) for key in ("rom", "movie", "bios")},
+                "checkpoint_frames": args.checkpoint, "inputs": inputs,
                 "drivers": drivers}
     args.out.mkdir(parents=True)
+    for driver in drivers:
+        driver["workdir"] = Path(driver["stream"]).stem
+        (args.out / driver["workdir"]).mkdir()
     save_json(args.out / "manifest.json", manifest)
     with ThreadPoolExecutor(max_workers=len(drivers)) as workers:
         jobs = [workers.submit(run_driver, driver, args.out, args.from_frame, args.frames) for driver in drivers]
@@ -147,25 +212,35 @@ def replay(args):
     save_json(args.out / "report.json", report)
     for pair in report:
         candidate = drivers[pair["candidate"]]["stream"]
-        print(f'{drivers[0]["stream"]} / {candidate}: {pair["status"]}'
-              f' (frame {pair["frame_a"]}, domain {pair["domain"] or "-"})')
+        summary = f'{drivers[0]["stream"]} / {candidate}: {pair["status"]}'
+        if pair["status"] == "match":
+            print(f'{summary} ({pair["matched"]} frames)')
+        else:
+            print(f'{summary} (frame {pair["frame_a"]}, domain {pair["domain"] or "-"})')
     return result.returncode
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--deepeel", required=True)
-    for name in ("rom", "movie", "bios", "reference", "out"):
-        parser.add_argument("--" + name, required=True, type=lambda path: Path(path).resolve())
+    parser.add_argument("--platform", choices=PLATFORM_COMMANDS, default="gbc")
+    parser.add_argument("--movie-id", help="TASVideos publication or submission ID")
+    for name in ("rom", "movie", "bios", "reference", "out", "source-driver"):
+        parser.add_argument("--" + name, required=name in ("rom", "movie", "out"),
+                            type=lambda path: Path(path).resolve())
     parser.add_argument("--frames", required=True, type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
     args = parser.parse_args()
+    if args.source_driver and args.reference:
+        parser.error("choose either --source-driver or --reference")
+    if args.movie_id and tasmeta.movie_id(Path(args.movie_id) / "movie") != args.movie_id:
+        parser.error("--movie-id must be a number followed by M or S")
     args.deepeel = Path(shutil.which(args.deepeel) or args.deepeel).resolve()
     try:
         return replay(args)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(2, f"desync run: {error}\n")
 
 

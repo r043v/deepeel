@@ -34,7 +34,10 @@ du rejeu TAS. La comparaison est aujourd'hui au bord de trame.
 [Le rejeu orchestré GBC](DESYNC.fr.md#rejeu-gbc-sur-deux-cœurs) ajoute
 le manifeste, le pilote Gambatte de BizHawk 2.3 et 2.3.2 et les états
 natifs aux points de reprise appariés. La reprise orchestrée et les
-repères matériels plus fins restent à implémenter.
+repères matériels plus fins restent à implémenter. Le même superviseur
+[lance les cœurs par plateforme et accepte un pilote externe](DESYNC.fr.md#pilote-externe-et-rejeu-snes).
+Le rejeu m0boy de 4540M est branché. Le pilote lsnes et la comparaison
+à la référence restent ouverts.
 
 ## Architecture
 

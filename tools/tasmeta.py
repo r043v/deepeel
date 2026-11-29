@@ -24,21 +24,39 @@ def movie_frames(movie):
 
 def require_emulator(deepeel, rom, movie):
     """Return the TASVideos emulator name, or exit with the reason."""
-    return require_movie(deepeel, rom, movie_frames(movie))["emulator"]
+    return require_movie(deepeel, rom, movie_frames(movie), movie_id(movie))["emulator"]
 
 
-def require_movie(deepeel, rom, frames):
+def movie_id(movie):
+    """Read the publication or submission ID from the TAS database directory layout."""
+    folder = Path(movie).parent.name
+    if len(folder) > 1 and folder[-1] in "MS" and folder[:-1].isascii() and folder[:-1].isdigit():
+        return folder
+    return None
+
+
+def require_movie(deepeel, rom, frames, identifier=None):
     """Resolve a counted input timeline through the local TASVideos database."""
     command = [str(deepeel), "tasdb", "emu", str(rom), str(frames)]
+    if identifier:
+        command += ["--id", identifier]
     if DB:
         command += ["--dir", DB]
-    r = subprocess.run(command,
-                       capture_output=True, text=True)
+    r = subprocess.run(command, capture_output=True, text=True)
     hits = [dict(kv.split("=", 1) for kv in l.replace(" kind", "\x00kind").replace(" id", "\x00id").split("\x00"))
             for l in r.stdout.splitlines() if l.startswith("emulator=")]
+    if identifier:
+        kind = "publication" if identifier.endswith("M") else "submission"
+        hits = [hit for hit in hits if hit["kind"] == kind and hit["id"] == identifier[:-1]]
     if r.returncode or not hits:
         sys.exit(f"tasmeta: TASVideos does not resolve this movie ({frames} frames): {r.stderr.strip()}\n"
                  "  (run `deepeel tasdb sync --systems <SYS>` first)")
+    for hit in hits:
+        # Older tasdb caches double-encoded the UTF-8 bytes of source names.
+        try:
+            hit["emulator"] = hit["emulator"].encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
     emus = {h["emulator"] for h in hits}
     if len(emus) != 1:
         sys.exit(f"tasmeta: ambiguous emulators {sorted(emus)} for {frames} frames")

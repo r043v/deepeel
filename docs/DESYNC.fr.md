@@ -163,3 +163,43 @@ pilotes au bord de la même trame. Le manifeste enregistre leur empreinte
 et le curseur des entrées. Gambatte vérifie sur place qu'un état chargé
 peut être resérialisé à l'identique. La reprise orchestrée depuis une
 paire de fichiers reste à brancher.
+
+### Pilote externe et rejeu SNES
+
+`--platform snes` sélectionne le cœur SNES de m0boy. Pour vérifier le
+déterminisme de son rejeu de 4540M, on peut lancer deux instances isolées.
+
+```sh
+deepeel desync run --platform snes --rom gaia.sfc --movie film.lsmv \
+  --movie-id 4540M --core m0boy --core m0boy --frames 10 \
+  --checkpoint 5 --out output/gaia-desync
+```
+
+Pour comparer à l'émulateur source, fournir `--source-driver /chemin/pilote`
+et choisir `--core m0boy --core source`. Le contrat vaut pour toutes les
+plateformes que le superviseur accepte en option. Les compteurs de film
+de cette commande prennent en charge BK2, LSMV et SMV. Le cœur doit
+également savoir lire et rejouer le film choisi.
+
+- Le pilote reçoit `--identify` et écrit un objet JSON sur sa sortie
+  standard. Les clés sont `protocol` (entier 1), `emulator` (nom exact
+  de TASVideos), `platforms` (liste de noms), `binary` (chemin absolu
+  de l'émulateur) et `capabilities` (liste comprenant `frame` et, si
+  demandé, `native-save`). Le superviseur enregistre les empreintes de
+  l'émulateur et du pilote.
+- Pour rejouer, le pilote reçoit `--manifest /chemin/manifest.json` et
+  `--stream NOM.dsy`. Il trouve les entrées, les repères et son entrée
+  dans `drivers` via ce nom. Son répertoire courant lui est réservé.
+- Il écrit le DSY2 dans le répertoire du manifeste et, si demandés,
+  les états natifs dans `NOM.states/fN.state`. Le flux contient un
+  enregistrement par trame de `first_frame` à `last_frame` inclus.
+  Le bord de capture est celui de `movie-frame-end`, avant d'appliquer
+  les entrées suivantes. Le pilote doit terminer avec un code de
+  sortie nul uniquement si les captures demandées sont complètes.
+- Le comparateur exige les mêmes domaines de part et d'autre. Un
+  pilote doit reproduire le schéma du cœur intégré pour la plateforme
+  correspondante. Les repères intra-trame restent un jalon distinct.
+
+Le pilote lsnes pour 4540M reste à fournir. La présence du nom exact
+dans le manifeste identifie le logiciel attendu. Le superviseur compare
+cette valeur à celle déclarée par le pilote externe.
