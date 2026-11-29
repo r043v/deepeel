@@ -91,3 +91,6 @@ Les premiers critères d’acceptation sont la conservation des résultats
 DSY1, la détection des captures absentes ou désalignées, la reproductibilité
 après restauration et un diagnostic qui donne le dernier repère commun
 puis le premier repère divergent pour SmashManiac.
+
+Le [plan de réalisation détaillé](PLAN_DESYNC.fr.md) précise le contrat des
+pilotes, les formats de capture et les critères de sortie de chaque jalon.
