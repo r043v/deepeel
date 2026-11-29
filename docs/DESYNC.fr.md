@@ -297,22 +297,30 @@ comparaison à la ligne 241 déplace le premier écart WRAM de
 
 ### DMA de démarrage de SmashManiac
 
-La trace d'instructions de 4540M mène à la routine `$82:9F2C` qui
-écrit dans `$420B`. Elle lance notamment un transfert fixe de
-`0xFF00` octets vers le port WRAM `$2180`. Dans lsnes, le second
-déclenchement arrive à la ligne 15 et, à la ligne 241, le PC est
-encore à `$82:9F30` et la WRAM vaut toujours `0x55` à
-l'adresse `$7E:940A`. m0boy effectue actuellement les écritures
-du transfert dès son déclenchement. À la même frontière, cette
-adresse contient déjà `0x00`.
+La trace de 4540M mène à `$82:9F2C`, où le jeu écrit dans
+`$420B`. Le second transfert envoie `0xFF00` octets vers le
+port WRAM `$2180`. Auparavant, m0boy écrivait tous les octets
+dès le déclenchement. Il les transfère désormais au fil des créneaux
+du bus, interrompt le transfert pour le rafraîchissement de la WRAM
+et conserve sa position entre deux trames. Le S-CPU lit l'opcode
+suivant avant de céder le bus et l'exécute à la reprise. Le SPC700
+et le DSP gardent leur horloge pendant le transfert.
 
-Le cœur m0boy fait désormais tourner le SPC700 et le DSP pendant
-les créneaux DMA et reporte au début de la trame suivante la durée
-d'occupation restante. Le modèle doit encore échelonner les écritures
-sur le bus pour restituer un état intermédiaire du transfert.
+Le profil optionnel `--compat lsnes-v085` ajoute à
+`lsnes-v085-wram` le délai de 186 cycles maître utilisé par le
+cœur de référence à la mise sous tension et au reset. Le profil
+historique `lsnes-v085-wram` applique le remplissage WRAM seul.
 
-Sur les 120 premières trames comparées avec le profil
-`lsnes-v085-wram`, l'ARAM concorde sur les trois premières.
-Le premier écart ARAM se trouve à la trame 4, à l'adresse `$0001`
-(`0x00` dans m0boy et `0x06` dans lsnes). Les checkpoints natifs
-des trames 30 et 120 sont capturés dans les deux émulateurs.
+Avec `--compat lsnes-v085`, le rejeu des 120 premières trames
+de 4540M donne à la ligne 241 les résultats suivants.
+
+| Trame | État comparé |
+| --- | --- |
+| 1 | Les six domaines communs sélectionnés concordent. |
+| 2 | Un octet WRAM diffère à `$7F:3D2D` (`00` dans m0boy, `55` dans lsnes). |
+| 3 | Un octet WRAM diffère à `$7F:E68E`, avec les mêmes valeurs. |
+| 4 | La WRAM concorde. Premier écart ARAM à `$0001` (`00` et `06`) et premier écart dans les registres S-CPU (PC `$82:91C2` et `$82:91C1`). |
+
+Les compteurs de ligne concordent sur les 120 captures. Les états
+natifs des trames 30 et 120 sont capturés dans les deux émulateurs.
+Les résultats sont dans `output/gaia-4540M-lsnes-reset/`.
