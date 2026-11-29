@@ -248,7 +248,8 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
     return map <= 3 || map == 5 ? (int)map : -1;
 }
 
-DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie, unsigned boundary) {
+DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
+                           unsigned boundary, int wram_fill) {
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
@@ -268,6 +269,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     snes_init(rom, size, map, ram < 4 ? ram_size[ram] : 0,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map));
+    if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
     input = (MovieState){0};
     movie_boundary = boundary;
     if (movie && movie->sram_size && machine.sram_bytes) {

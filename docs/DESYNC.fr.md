@@ -281,3 +281,16 @@ de ligne sur deux octets, en ordre little-endian. Il est accessible via
 m0boy s'arrête à la transition de ligne après avoir fini l'instruction en
 cours. Le compteur vertical commun permet d'écarter un décalage de plusieurs
 lignes. Le calage au cycle maître et à l'accès bus près reste à établir.
+
+### Compatibilité WRAM de lsnes v085
+
+L'option `--compat lsnes-v085-wram` initialise la WRAM de m0boy à
+`0x55` à la mise sous tension du replay SNES. Le pilote exige une
+publication SNES attribuée à lsnes rr2-β23 par TASVideos et consigne le
+profil dans le manifeste. Le remplissage s'applique une fois au
+démarrage. Les resets du film suivent le comportement du cœur.
+
+Une sonde de lsnes avant l'exécution du code de la ROM a relevé
+`0x55` dans les 128 Kio de WRAM. Pour SmashManiac (4540M), la
+comparaison à la ligne 241 déplace le premier écart WRAM de
+`0x0100` à `0x940a` à la première trame. Le film diverge encore.

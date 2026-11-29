@@ -71,6 +71,8 @@ def m0boy(args, stream, emulator):
     if (args.platform == "snes" and not args.source_driver
             and SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes"):
         settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
+    if args.compat:
+        settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
     return command, settings, fingerprint(args.deepeel), ["frame", "native-save"]
 
 
@@ -210,6 +212,9 @@ def replay(args):
     metadata = tasmeta.require_movie(args.deepeel, args.rom, timeline_frames(args.movie),
                                     args.movie_id or folder_id)
     emulator = metadata["emulator"]
+    if args.compat and (args.platform != "snes"
+                        or SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] != "lsnes"):
+        raise ValueError("lsnes-v085-wram requires an lsnes rr2-β23 SNES movie")
     if not 1 <= args.from_frame <= args.frames <= metadata["frames"]:
         raise ValueError("capture window must be within the film timeline")
     if any(not args.from_frame <= frame <= args.frames for frame in args.checkpoint):
@@ -316,6 +321,8 @@ def main():
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
+    parser.add_argument("--compat", choices=("lsnes-v085-wram",),
+                        help="select a source-emulator compatibility profile for m0boy")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
     args = parser.parse_args()
