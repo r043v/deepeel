@@ -38,7 +38,10 @@ repères matériels plus fins restent à implémenter. Le même superviseur
 [lance les cœurs par plateforme et accepte un pilote externe](DESYNC.fr.md#pilote-externe-et-rejeu-snes).
 [Le rejeu de 4540M avec lsnes](DESYNC.fr.md#état-machine-de-smashmaniac-avec-lsnes)
 capture les mémoires et les registres du S-CPU et produit des états natifs
-appariés. Le repère matériel commun et la reprise de ces états restent ouverts.
+appariés. [Le rejeu de 6212M avec BizHawk 2.5.2](DESYNC.fr.md#état-machine-de-lehulk-avec-bizhawk)
+utilise le même encodeur et vérifie le curseur de l'état natif. Le repère
+matériel commun, la reprise de ces états et le pilote Snes9x 1.43 v9 restent
+ouverts.
 
 ## Architecture
 

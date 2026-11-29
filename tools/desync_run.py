@@ -88,31 +88,49 @@ def gambatte(args, stream, emulator):
     return command, {}, fingerprint(args.reference), ["frame", "native-save", "native-load"]
 
 
-LSNES_SNES = "lsnes rr2-β23 (with SGB Core)"
-LSNES_SNES_SHA256 = "d2324a06e11881592227440790be95b01136a94a89c07fb28299bd8985173323"
+SNES_REFERENCE_BINARIES = {
+    "lsnes rr2-β23 (with SGB Core)": (
+        "lsnes", ".lsmv", "d2324a06e11881592227440790be95b01136a94a89c07fb28299bd8985173323"),
+    "BizHawk 2.5.2": (
+        "bizhawk", ".bk2", "d568e2f5f19def6f27eaa33fea997c5ee87f842e28939c8a88bcddd387d3219a"),
+}
+BIZHAWK_LIBSNES_SHA256 = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9"
 
 
 def bundled_source(args, stream, emulator):
-    if args.platform != "snes" or emulator != LSNES_SNES:
+    if args.platform != "snes" or emulator not in SNES_REFERENCE_BINARIES:
         return gambatte(args, stream, emulator)
+    name, suffix, sha256 = SNES_REFERENCE_BINARIES[emulator]
     if not args.reference:
-        raise ValueError("the lsnes source driver requires --reference /path/to/lsnes-bsnes.exe")
+        raise ValueError(f"the {emulator} source driver requires --reference /path/to/executable")
     binary = fingerprint(args.reference)
-    if binary["sha256"] != LSNES_SNES_SHA256:
-        raise ValueError("expected the published lsnes rr2-beta23 SNES executable")
-    if args.movie.suffix.lower() != ".lsmv":
-        raise ValueError("the lsnes source driver requires an LSMV film")
+    if binary["sha256"] != sha256:
+        raise ValueError(f"expected the published {emulator} executable")
+    if args.movie.suffix.lower() != suffix:
+        raise ValueError(f"the {emulator} source driver requires a {suffix} film")
     with zipfile.ZipFile(args.movie) as archive:
-        rom_hash = archive.read("rom.sha256").decode("ascii").strip()
-    if rom_hash != fingerprint(args.rom)["sha256"]:
-        raise ValueError("ROM SHA-256 does not match the LSMV")
-    command = [sys.executable, str(HERE / "lsnes_dsy.py"), str(args.reference),
-               str(args.rom), str(args.movie), str(stream), "--frames", str(args.frames),
-               "--from-frame", str(args.from_frame)]
+        if name == "lsnes":
+            rom_hash = archive.read("rom.sha256").decode("ascii").strip()
+            if rom_hash != fingerprint(args.rom)["sha256"]:
+                raise ValueError("ROM SHA-256 does not match the LSMV")
+        else:
+            sync = json.loads(archive.read("SyncSettings.json"))
+            core_type = sync.get("o", {}).get("$type", "")
+            if not core_type.startswith("BizHawk.Emulation.Cores.Nintendo.SNES.LibsnesCore+"):
+                raise ValueError("the BizHawk SNES source driver requires Libsnes")
+            core = fingerprint(args.reference.parent / "dll" / "libsnes.wbx.gz")
+            if core["sha256"] != BIZHAWK_LIBSNES_SHA256:
+                raise ValueError("expected the published BizHawk 2.5.2 Libsnes core")
+            binary["core"] = core
+    command = [sys.executable, str(HERE / "snes_reference_dsy.py"), str(args.reference),
+               str(args.rom), str(args.movie), str(stream), "--emulator", name,
+               "--frames", str(args.frames), "--from-frame", str(args.from_frame)]
     for frame in args.checkpoint:
         command += ["--checkpoint", str(frame)]
     if not args.domain:
-        args.domain = ["wram", "vram", "aram", "oam", "cgram", "scpu_regs"]
+        args.domain = ["wram", "vram", "aram", "oam", "cgram"]
+        if name == "lsnes":
+            args.domain.append("scpu_regs")
     return command, {}, binary, ["frame", "native-save"]
 
 

@@ -1,5 +1,4 @@
 -- lsnes rr2-beta23 frame capture. The runner prepends the session settings.
-local unpack_bytes = table.unpack or unpack
 local mappings = {
     {"wram", "WRAM"}, {"vram", "VRAM"}, {"aram", "APURAM"},
     {"oam", "OAM"}, {"cgram", "CGRAM"}, {"sram", "SRAM"},
@@ -9,15 +8,6 @@ local output
 local next_frame = first_frame
 local pending_save
 
-local function le(value, count)
-    local bytes = {}
-    for i = 1, count do
-        bytes[i] = value % 256
-        value = math.floor(value / 256)
-    end
-    return string.char(unpack_bytes(bytes))
-end
-
 local function capture(frame)
     local domains = {}
     local available = {}
@@ -26,7 +16,11 @@ local function capture(frame)
         if available[mapping[2]] then
             local area = memory2[mapping[2]]
             local size = area:info().size
-            if size > 0 then domains[#domains + 1] = {mapping[1], area, size} end
+            if size > 0 then
+                domains[#domains + 1] = {mapping[1], size, function(offset, count)
+                    return area:readregion(offset, count)
+                end}
+            end
         end
     end
     assert(#domains >= 5, "SNES memory mappings unavailable")
@@ -35,17 +29,10 @@ local function capture(frame)
     local cpu = le(regs.pc, 2) .. le(regs.pb, 1) .. le(regs.s, 2)
         .. le(regs.p, 1) .. le(regs.e, 1) .. le(regs.a, 2)
         .. le(regs.x, 2) .. le(regs.y, 2) .. le(regs.d, 2) .. le(regs.db, 1)
-    assert(output:write(le(frame, 4), le(#domains + 1, 2)))
-    for _, domain in ipairs(domains) do
-        local name, area, size = unpack_bytes(domain)
-        assert(output:write(le(#name, 1), name, le(size, 4)))
-        for offset = 0, size - 1, 4096 do
-            local bytes = area:readregion(offset, math.min(4096, size - offset))
-            assert(output:write(string.char(unpack_bytes(bytes))))
-        end
-    end
-    local name = "scpu_regs"
-    assert(output:write(le(#name, 1), name, le(#cpu, 4), cpu))
+    domains[#domains + 1] = {"scpu_regs", #cpu, function()
+        return {cpu:byte(1, #cpu)}
+    end}
+    write_frame(output, frame, domains)
 end
 
 local function finish()
@@ -84,7 +71,7 @@ end
 function on_frame_emulated()
     local ok, message = pcall(on_movie_frame)
     if not ok then
-        local error_file = assert(io.open("capture-error.txt", "w"))
+        local error_file = assert(io.open(error_path, "w"))
         error_file:write(message, "\n")
         error_file:close()
         exec("quit-emulator")

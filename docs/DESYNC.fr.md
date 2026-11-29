@@ -240,3 +240,26 @@ Le DSY2 rapproche les mêmes trames du film. Le relevé lsnes vient de
 `on_frame_emulated` et le relevé m0boy de sa fin de trame. L'identité
 du cycle matériel entre ces repères reste à établir, notamment pour
 interpréter les registres et les resets intra-trame.
+
+### État machine de LeHulk avec BizHawk
+
+Le superviseur accepte également l'`EmuHawk.exe` du
+[paquet BizHawk 2.5.2](https://github.com/TASEmulators/BizHawk/releases/tag/2.5.2)
+sous Wine. Il vérifie l'empreinte de l'exécutable et du cœur Libsnes,
+puis laisse BizHawk charger le film et ses réglages de synchronisation.
+
+```sh
+deepeel desync run --platform snes --rom gaia.sfc --movie film.bk2 \
+  --movie-id 6212M --reference /chemin/EmuHawk.exe --frames 12 \
+  --checkpoint 5 --checkpoint 12 --out output/gaia-6212M-desync
+```
+
+Le pilote capture WRAM, VRAM, A-RAM, OAM, CGRAM et la SRAM disponible.
+Les états natifs incluent le blob Libsnes et le journal d'entrées de
+BizHawk. Le pilote vérifie la version et la trame déclarées dans
+chaque état. Les deux références SNES Lua utilisent le même encodeur
+DSY2 et la même validation de session.
+
+Les métadonnées TASVideos associent 859M à Snes9x 1.43 v9. Le
+[binaire historique](https://tasvideos.org/EmulatorResources/Snes9x)
+est disponible, son pilote de capture reste à écrire.
