@@ -48,6 +48,7 @@ typedef struct { unsigned reset_delay; uint16_t pad; } MovieState;
 static MovieState input;
 static int instruction_executed;
 static unsigned movie_boundary;
+static unsigned reset_master_clocks;
 
 static void bus_rom(void *user, uint32_t index, unsigned kind) {
     if (kind == SNES_ROM_SA1) return;
@@ -131,6 +132,7 @@ static uint64_t frame(DpMachine *m) {
 static void movie_reset(void) {
     uint32_t frames = (uint32_t)frame(NULL);
     snes_reset();
+    machine.cpu.slow += reset_master_clocks;
     machine.frames = frames;
     snes_set_joypad(input.pad);
 }
@@ -249,7 +251,7 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
 }
 
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
-                           unsigned boundary, int wram_fill) {
+                           unsigned boundary, int wram_fill, unsigned reset_clocks) {
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
@@ -269,6 +271,8 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     snes_init(rom, size, map, ram < 4 ? ram_size[ram] : 0,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map));
+    reset_master_clocks = reset_clocks;
+    machine.cpu.slow += reset_master_clocks;
     if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
     input = (MovieState){0};
     movie_boundary = boundary;

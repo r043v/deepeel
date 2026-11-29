@@ -214,7 +214,7 @@ def replay(args):
     emulator = metadata["emulator"]
     if args.compat and (args.platform != "snes"
                         or SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] != "lsnes"):
-        raise ValueError("lsnes-v085-wram requires an lsnes rr2-β23 SNES movie")
+        raise ValueError(f"{args.compat} requires an lsnes rr2-β23 SNES movie")
     if not 1 <= args.from_frame <= args.frames <= metadata["frames"]:
         raise ValueError("capture window must be within the film timeline")
     if any(not args.from_frame <= frame <= args.frames for frame in args.checkpoint):
@@ -321,7 +321,7 @@ def main():
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
-    parser.add_argument("--compat", choices=("lsnes-v085-wram",),
+    parser.add_argument("--compat", choices=("lsnes-v085-wram", "lsnes-v085"),
                         help="select a source-emulator compatibility profile for m0boy")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
