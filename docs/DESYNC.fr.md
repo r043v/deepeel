@@ -294,3 +294,25 @@ Une sonde de lsnes avant l'exécution du code de la ROM a relevé
 `0x55` dans les 128 Kio de WRAM. Pour SmashManiac (4540M), la
 comparaison à la ligne 241 déplace le premier écart WRAM de
 `0x0100` à `0x940a` à la première trame. Le film diverge encore.
+
+### DMA de démarrage de SmashManiac
+
+La trace d'instructions de 4540M mène à la routine `$82:9F2C` qui
+écrit dans `$420B`. Elle lance notamment un transfert fixe de
+`0xFF00` octets vers le port WRAM `$2180`. Dans lsnes, le second
+déclenchement arrive à la ligne 15 et, à la ligne 241, le PC est
+encore à `$82:9F30` et la WRAM vaut toujours `0x55` à
+l'adresse `$7E:940A`. m0boy effectue actuellement les écritures
+du transfert dès son déclenchement. À la même frontière, cette
+adresse contient déjà `0x00`.
+
+Le cœur m0boy fait désormais tourner le SPC700 et le DSP pendant
+les créneaux DMA et reporte au début de la trame suivante la durée
+d'occupation restante. Le modèle doit encore échelonner les écritures
+sur le bus pour restituer un état intermédiaire du transfert.
+
+Sur les 120 premières trames comparées avec le profil
+`lsnes-v085-wram`, l'ARAM concorde sur les trois premières.
+Le premier écart ARAM se trouve à la trame 4, à l'adresse `$0001`
+(`0x00` dans m0boy et `0x06` dans lsnes). Les checkpoints natifs
+des trames 30 et 120 sont capturés dans les deux émulateurs.
