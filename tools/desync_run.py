@@ -66,7 +66,7 @@ def m0boy(args, stream, emulator, movie, reference=None):
                     "--save-dir", str(stream.with_suffix(".states"))]
     settings = {"DEEPEEL_DSY_FRAMES": str(args.frames), "DEEPEEL_DSY_FROM": str(args.from_frame),
                 "DEEPEEL_DSY_DIGEST": "0"}
-    if args.platform == "snes":
+    if args.platform == "snes" and stream is not None:
         # opt-in APU exchange trace, one file per side (m0boy runtime reads it)
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".apu"))
     if args.platform == "gbc" and args.bios:
@@ -79,7 +79,8 @@ def m0boy(args, stream, emulator, movie, reference=None):
             settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
         elif emulator == "Snes9x 1.43 v9":
             # snes9x latches the movie inputs at vcounter 224 (PPU.ScreenHeight)
-            settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "snes9x-compatibility"
+            settings["DEEPEEL_DSY_SNES_BOUNDARY"] = os.environ.get(
+                "DEEPEEL_DSY_BOUNDARY_FORCE", "snes9x-compatibility")
     if SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes":
         if args.compat:
             settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
@@ -134,7 +135,9 @@ def validate_snes_reference(args, emulator, reference, movie):
     if not reference:
         raise ValueError(f"the {emulator} source driver requires --reference /path/to/executable")
     binary = fingerprint(reference)
-    if binary["sha256"] != sha256:
+    if binary["sha256"] != sha256 and not args.allow_unpinned_reference:
+        # an instrumented rebuild of the same sources (a new capture domain,
+        # say) is legitimate for diagnosis; its output is a tool observation
         raise ValueError(f"expected the published {emulator} executable")
     if movie.suffix.lower() != suffix:
         raise ValueError(f"the {emulator} source driver requires a {suffix} film")
@@ -453,6 +456,9 @@ def main():
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
+    parser.add_argument("--allow-unpinned-reference", action="store_true",
+                        help="accept a reference binary whose sha256 differs from the pinned one "
+                             "(instrumented rebuild of the same sources; diagnosis only)")
     parser.add_argument("--compat", choices=("lsnes-v085-wram", "lsnes-v085", "bsnes-v087-randomized"),
                         help="select a source-emulator compatibility profile for m0boy")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])

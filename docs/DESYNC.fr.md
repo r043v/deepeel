@@ -470,8 +470,13 @@ dans l'interpréteur quand `s9x_idle_skip` est actif : `s9x_memory_speed`
 rejoue la table `MemorySpeed` de `memmap.cpp` (`ResetSpeedMap`/
 `FixROMSpeed`, les régions fixes à 1 cycle, la ROM rapide du $420D) et
 facture chaque octet lu ou écrit par le bus ; les tables `s9x_ms`/
-`s9x_c6` (extraites de `cpuops.cpp` + `cpuaddr.h`) portent la charge
-d'adressage de chaque opcode en unités `MemSpeed` et cycles entiers, le
+`s9x_c6` portent la charge d'adressage de chaque opcode en unités
+`MemSpeed` et cycles entiers — **régénérées mécaniquement depuis le cœur
+ASM i386** (`cpuops.S` + `asmaddr.h` + `asmops.h`, en honnêtisant les
+`#if 0`/`#ifdef` du build de capture) : la première extraction, prise
+dans `cpuops.cpp`, avait raté les `ONE_CYCLE` embarqués dans les macros
+(décalages, incréments, transferts, empilements) et quelques immédiats
+(ADC/SBC #, SEP/REP, indirects dp). Le
 fetch ajoute une unité `MemSpeed`, les immédiats A/X une de plus quand
 le drapeau M/X dit deux octets, les branches prises leur cycle à l'endroit
 de la prise, WAI/STP gardent le fetch seul (le chemin `Shutdown` saute
@@ -483,7 +488,14 @@ restante est au tour près dans la phase CPU↔SPC de l'upload du démarrage
 (un polling de plus par octet que la référence, la séquence
 d'événements R/W/S ne diverge qu'au 33ᵉ événement : les trois premiers
 octets du protocole sont identiques, le quatrième écho arrive un tour
-de polling trop tard).
+de polling trop tard). Avec les tables régénérées, le churn cumulé des
+1 800 trames passe de 4,98 à 3,60 Mo d'octets divergents (les trames 4,
+6, 9 et 10 se rapprochent nettement) ; la séquence d'événements du
+protocole reste identique jusqu'au 33ᵉ événement. Le résidu de trame 1
+est l'octet bas du PC S-CPU au repère de la ligne 224 (`0x30` contre
+`0x2f`) : une frontière d'instruction — l'ancre voit le PC de l'opcode
+en cours côté référence, le suivant côté m0boy — et non une dérive de
+charge ; c'est le prochain chantier.
 
 Les coûts du handler IPL ($FFC0 de la ROM Nintendo, modélisé à la main
 dans `smp_ipl_step`) sont calibrés sur le décodage réel des octets
@@ -502,10 +514,41 @@ voisins : au feu avec CPU en exécution, snes9x fait **seulement**
 `APUExecuting = 0`, le saut d'horloge vers `NextEvent` n'arrive que si
 le S-CPU est en WAI, et le compteur est borné à 1 au-dessus de
 `> 1`) dégradait le premier octet (cinq polls au lieu de six), et le
-réordonnancement écriture-port-puis-rafale accélérait l'écho. La dérive
-restante est côté S-CPU : le segment « lecture de l'écho → écriture de
-l'octet suivant » de la routine d'upload du jeu (en ROM, boucle
-`LDA [dp],Y / INY / XCE / CMP $2140 / BNE` et sa queue) est facturé
-2 à 3 cycles de moins que la référence (72/126 ticks maîtres contre
-88/140) — la charge de ces instructions précises du 65816 est la piste
-suivante.
+réordonnancement écriture-port-puis-rafale accélérait l'écho.
+
+## Trame ~1125 (30 nov) : NMI dispatch et timers SPC
+
+Deux racines supplémentaires, toutes deux des répliques du comportement
+de snes9x 1.43 v9 dans le profil de compatibilité (le film SMV ne
+porte pas `MOVIE_SYNC_WIP1TIMING`, l'octet SyncFlags de
+`halamantariel2-illugaia.smv` est à 0, donc `UseWIPAPUTiming` est
+**false** côté référence) :
+
+- **Report du dispatch NMI** (`NMITriggerPoint = 4`, memmap.cpp) :
+  snes9x arme le NMI à `V_Counter == ScreenHeight` (hblank de la ligne
+  224) avec `NMICycleCount = 4` et décrémente à chaque itération de
+  `S9xMainLoop` — le dispatch tombe donc après la 2ᵉ lecture de
+  `$4210` qui voit le drapeau, pas après la 1ʳᵉ. Le cœur compte ce
+  retard (`nmi_delay`) et le **ré-ancre à 2** à la première lecture
+  `$4210` qui voit le bit 7 (position stable dans la boucle de poll,
+  là où le bord d'événement de la référence ne glisse pas avec le
+  résidu de facturation). Le motif des P poussés sur la pile (WRAM
+  `$1e4`-`$1f1`) suit la référence trame par trame.
+
+- **Timers SPC700** : le modèle correct ici est le scheduler continu
+  `S9xUpdateAPUTimer` (apu.cpp) — un tick T2 quand
+  `Cycles*10000 >= NextAPUTimerPos`, `+= 3366142` par tick, `-=
+  13680000` (H_Max×10000) et `Cycles -= H_Max` à chaque hblank_end du
+  cœur ASM ; T0/T1 tickent au 8ᵉ tick T2. Le bloc « WIP » (+4 T2 par
+  ligne, T0/T1 sur lignes impaires, cpuexec.cpp:389) **ne tourne pas**
+  : le cœur ASM a sa copie inline mais derrière `UseWIPAPUTiming`. En
+  +4 fixe par ligne le cœur perdait ~17 ticks T2 par trame (~1,6 %) et
+  les services 64 kHz du driver son dérivaient de plusieurs lignes
+  (routine d72 ligne 5 côté référence, ligne 11 côté cœur).
+
+Les sondes différentielles utilisées pour dater tout cela sont
+opt-in par variables d'environnement (`DEEPEEL_SNES_LINE_TRACE`,
+`DEEPEEL_SNES_CPU_TRACE`, `DEEPEEL_SNES_WATCH_ADDR`,
+`DEEPEEL_SNES_WIP_TRACE` côté cœur ; `DEEPEEL_REF_LINE_TRACE`,
+`DEEPEEL_SNES_WIP_TRACE` côté harnais de référence) ; le suivi est
+dans `output/watch/PLAN-CERTITUDES.fr.md`.

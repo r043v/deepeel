@@ -66,7 +66,7 @@ def watch(args):
         raise ValueError("this SNES watch requires an lsnes rr2-β23 or Snes9x 1.43 v9 movie")
     total = metadata["frames"]
     run = SimpleNamespace(**vars(args), platform="snes", from_frame=1, frames=total,
-                          checkpoint=[], source_driver=None)
+                          checkpoint=[], source_driver=None, allow_unpinned_reference=False)
     desync_run.validate_snes_reference(run, emulator, args.reference, args.movie)
     command, settings, _, _, _ = desync_run.m0boy(run, None, emulator, args.movie)
     command += ["--watch", "60"]

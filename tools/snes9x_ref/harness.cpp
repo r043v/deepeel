@@ -20,6 +20,7 @@
 #include "memmap.h"
 #include "apu.h"
 #include "movie.h"
+#include "disasm.h"
 #include "snapshot.h"
 #include "display.h"
 #include "gfx.h"
@@ -29,6 +30,46 @@
 #include "port.h"
 
 static FILE* dsy;
+// timer-hit dating (DEEPEEL_SNES_WIP_TRACE), written by apu.cpp's
+// S9xUpdateAPUTimer: frame, V_Counter, timer — aligned with the m0boy core
+FILE *wip_tracef;
+// cumulative consumed S-CPU cycles (cpuexec.S keeps the deficit of the
+// idle-skip out of this): the reference side of deepeel's "billed" domain.
+extern "C" unsigned long long g_bill;
+// per-scanline differential trace (DEEPEEL_REF_LINE_TRACE): vcounter,
+// cumulative billed cycles, PC offset, PB — one record per HBLANK_END.
+extern "C" void S9xTraceLineHook (void);
+static uint32_t g_trace_last = 0;   // set from main() once args are parsed
+static FILE* tracef;
+void S9xTraceLineHook (void)
+{
+    if (!tracef)
+    {
+        const char* path = getenv("DEEPEEL_REF_LINE_TRACE");
+        if (!path)
+            return;
+        tracef = fopen(path, "wb");
+        if (!tracef)
+            return;
+    }
+    if (g_trace_last && S9xMovieGetFrameCounter () > g_trace_last)
+        return;   // bounded diagnosis trace
+    // 5th word: one WRAM byte (DEEPEEL_SNES_WATCH_ADDR) sampled at the
+    // same instant, for write dating (matches the m0boy line trace).
+    static unsigned watch = ~0u;
+    static int watch_init;
+    if (!watch_init)
+    {
+        const char* w = getenv("DEEPEEL_SNES_WATCH_ADDR");
+        if (w) watch = (unsigned) strtoul(w, 0, 0);
+        watch_init = 1;
+    }
+    uint32_t rec[6] = {(uint32) CPU.V_Counter, (uint32) g_bill,
+                       (uint32) ((uintptr_t) CPU.PCAtOpcodeStart & 0xFFFFu), Registers.PB,
+                       watch < 0x20000u ? Memory.RAM[watch] : 0,
+                       (uint32) (IAPU.PC - IAPU.RAM)};
+    fwrite(rec, 4, 6, tracef);
+}
 static uint32_t last_written = 0;
 static uint32_t g_first = 0, g_last = 0;
 static char** g_checkpoints;
@@ -71,7 +112,7 @@ static void write_domain_be16(const char* name, const uint16_t* data, uint32 cou
 static void dump_frame(uint32 frame)
 {
     le(dsy, frame, 4);
-    le(dsy, 8, 2); // wram, vram, aram, oam, cgram, scpu_regs, vcounter (+sram)
+    le(dsy, 9, 2); // wram, vram, aram, oam, cgram, scpu_regs, vcounter, billed (+sram)
     write_domain("wram", Memory.RAM, 0x20000);
     write_domain("vram", Memory.VRAM, 0x10000);
     write_domain("aram", IAPU.RAM, 0x10000);
@@ -97,6 +138,11 @@ static void dump_frame(uint32 frame)
     write_domain("scpu_regs", cpu, 16);
     uint8_t vc[2] = {(uint8)(CPU.V_Counter & 0xFF), (uint8)((CPU.V_Counter >> 8) & 0xFF)};
     write_domain("vcounter", vc, 2);
+    // the cumulative consumed S-CPU cycles: the timing drift observable,
+    // the reference side of the deepeel "billed" domain (snes_billed_total).
+    uint32_t cyc = (uint32)g_bill;
+    uint8_t bl[4] = {(uint8)cyc, (uint8)(cyc >> 8), (uint8)(cyc >> 16), (uint8)(cyc >> 24)};
+    write_domain("billed", bl, 4);
     last_written = frame;
 }
 
@@ -476,6 +522,18 @@ int main (int argc, char** argv)
     g_first = (uint32) atoi(argv[4]);
     g_last = (uint32) atoi(argv[5]);
     g_checkpoints = argv + 6;
+    g_trace_last = g_last;
+    {
+        // per-op CPU trace for boot diagnosis (DEEPEEL_REF_CPU_TRACE)
+        const char *ct = getenv ("DEEPEEL_REF_CPU_TRACE");
+        if (ct) S9xTraceLogStream = fopen (ct, "w");
+    }
+    {
+        // timer-hit dating, aligned with the m0boy core's DEEPEEL_SNES_WIP_TRACE
+        extern FILE *wip_tracef;
+        const char *wt = getenv ("DEEPEEL_SNES_WIP_TRACE");
+        if (wt) wip_tracef = fopen (wt, "wb");
+    }
     g_ncheckpoints = argc - 6;
     for (int i = 6; i < argc; i++)
     {

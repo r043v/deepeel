@@ -247,6 +247,12 @@ static int snes_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
     if (movie_boundary) {
         names[n] = "vcounter"; data[n] = vcounter; sizes[n++] = sizeof vcounter;
     }
+    /* the cumulative billed S-CPU cycles: the timing drift observable */
+    const uint8_t billed[] = {
+        (uint8_t)snes_billed_total, (uint8_t)(snes_billed_total >> 8),
+        (uint8_t)(snes_billed_total >> 16), (uint8_t)(snes_billed_total >> 24)
+    };
+    names[n] = "billed"; data[n] = billed; sizes[n++] = sizeof billed;
     if (machine.sram_bytes) {
         names[n] = "sram"; data[n] = machine.sram; sizes[n++] = machine.sram_bytes;
     }

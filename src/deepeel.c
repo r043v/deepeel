@@ -1507,7 +1507,8 @@ static int cmd_snes(int argc, char **argv) {
     const char *phase = getenv("DEEPEEL_DSY_SNES_BOUNDARY");
     unsigned boundary = !tas || !phase ? 0 :
                         !strcmp(phase, "lsnes-v085-compatibility") ? 241 :
-                        !strcmp(phase, "snes9x-compatibility") ? 224 : 0;
+                        !strcmp(phase, "snes9x-compatibility") ? 224 :
+                        phase[0] >= '0' && phase[0] <= '9' ? (unsigned)atoi(phase) : 0;
     const char *compat = getenv("DEEPEEL_TAS_SNES_COMPAT");
     int lsnes_v085 = tas && compat && !strcmp(compat, "lsnes-v085");
     int bsnes_v087_poweron = tas && compat && !strcmp(compat, "bsnes-v087-randomized");
