@@ -481,14 +481,31 @@ mesure confirme la boucle d'attente de l'upload à 52 ticks maîtres par
 tour, la cadence de polling du logo identique à la référence ; la dérive
 restante est au tour près dans la phase CPU↔SPC de l'upload du démarrage
 (un polling de plus par octet que la référence, la séquence
-d'événements R/W/S ne diverge qu'au 14ᵉ événement : sept lectures du
-handshake au lieu de six).
+d'événements R/W/S ne diverge qu'au 33ᵉ événement : les trois premiers
+octets du protocole sont identiques, le quatrième écho arrive un tour
+de polling trop tard).
+
+Les coûts du handler IPL ($FFC0 de la ROM Nintendo, modélisé à la main
+dans `smp_ipl_step`) sont calibrés sur le décodage réel des octets
+`APUROM` (`globals.cpp`) avec la table `S9xAPUCycleLengths` : `BRA
+$FFEF` (4), `MOV $00,Y` (4), `MOV Y,$F4` (3), `MOV $F4,A` (4) — les
+valeurs codées en dur antérieures (5, 5, 5) faisaient arriver l'écho
+huit cycles trop tard. L'octroi des instructions SPC est passé au tick
+près (`smp_run_ticks` sans batch de 16) : l'écho-à-écho suit la
+référence au cycle près (25 cycles, 325 ticks maîtres).
 
 Deux répliques supplémentaires du côté SPC ont été explorées puis
-**retirées** : le rythme d'octroi SPC à unités de table par
-`IAPU.OneCycle` (avec le hack « JG » d'Illusion of Gaia à 13 au lieu de
-21, `memmap.cpp`) et le gel du S-SMP après un feu d'APUShutdown
-(`IAPU.APUExecuting = FALSE`, réarmé par un accès port). Toutes deux
-dégradent la réponse (neuf pollings ou réponse instantanée) : la
-granularité réelle du cœur ASM `i386/spc700.S`, qui exécute les ops
-grants en une passe sans passer par le crochet C, reste à modéliser.
+**retirées** : le gel du S-SMP après un feu d'APUShutdown
+(`IAPU.APUExecuting = FALSE`, réarmé par un accès $2140-$2143 — les
+sémantiques ASM sont décodées dans `i386/spc700.S` `ApuOp10` et
+voisins : au feu avec CPU en exécution, snes9x fait **seulement**
+`APUExecuting = 0`, le saut d'horloge vers `NextEvent` n'arrive que si
+le S-CPU est en WAI, et le compteur est borné à 1 au-dessus de
+`> 1`) dégradait le premier octet (cinq polls au lieu de six), et le
+réordonnancement écriture-port-puis-rafale accélérait l'écho. La dérive
+restante est côté S-CPU : le segment « lecture de l'écho → écriture de
+l'octet suivant » de la routine d'upload du jeu (en ROM, boucle
+`LDA [dp],Y / INY / XCE / CMP $2140 / BNE` et sa queue) est facturé
+2 à 3 cycles de moins que la référence (72/126 ticks maîtres contre
+88/140) — la charge de ces instructions précises du 65816 est la piste
+suivante.
