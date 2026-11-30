@@ -168,6 +168,23 @@ paire de fichiers reste à brancher.
 
 ### Pilote externe et rejeu SNES
 
+Pour un BK2 BizHawk 2.5.2 enregistré avec Libsnes et l'état initial
+aléatoire, `--compat bsnes-v087-randomized` sélectionne le profil de
+rejeu correspondant. Le runtime remplit la WRAM puis l'A-RAM depuis
+le même LFSR initialisé à zéro. Deepeel aligne le compteur du film
+sur l'entrée en VBlank à la ligne 225. L'émulateur et sa version
+restent résolus par TASVideos.
+
+```sh
+deepeel desync run --platform snes --rom plok.sfc --movie plok.bk2 \
+  --movie-id 4365M --reference /chemin/bizhawk-2.5.2/EmuHawk.exe \
+  --compat bsnes-v087-randomized --frames 16 --out output/plok-desync
+```
+
+Sur *Plok!* 4365M, ce profil ramène de 124 673 à 3 le nombre
+d'octets différents en WRAM à la première capture et aligne les
+16 premières captures d'A-RAM. La route diverge encore en jeu.
+
 `--platform snes` sélectionne le cœur SNES de m0boy. Pour vérifier le
 déterminisme de son rejeu de 4540M, on peut lancer deux instances isolées.
 
@@ -408,3 +425,70 @@ musique démarre vers la trame 58.
 L'outil `output/port-trace/dsydiff.py` compare deux flux DSY2 et liste
 chaque trame divergente avec le décompte et le premier décalage par
 domaine. Les sorties de référence sont dans `output/desync-859m-62/`.
+
+### La dérive du menu 859M : le modèle de charge du 65816
+
+La comparaison bornée à 1 800 trames (le menu après l'intro) diverge à
+partir de la trame 3 : le churn WRAM ($3E-$7B, $1E8-$205, 300 à 600
+octets par trame), puis la VRAM du menu à la trame 77 (tilemap `$A04E`)
+et la CGRAM/OAM à la trame 82. Les séquences de ports restent identiques
+octet pour octet ; ce sont les attentes entre deux écritures qui dérivent,
+dès la trame 1 (l'outil `dsydiff.py` liste chaque trame, et
+`DEEPEEL_SNES_APU_TRACE` trace les deux côtés de l'échange APU).
+
+Cause localisée : **le modèle de charge des instructions du 65816**. Le
+cœur ASM i386 de snes9x 1.43 charge chaque opcode de son `MemSpeed`
+d'lecture (+`MemSpeedx2` pour les formes absolues, `MemorySpeed[bloc]`
+par octet lu, lecture I/O gratuite) — environ 52 ticks maître pour la
+boucle d'attente de l'upload (`LDA [dp],Y / INY / XCE / CMP $2140 /
+BNE`, banque `$82:91B7`), soit 8,7 cycles CPU. L'interpréteur de m0boy
+applique la matrice WDC complète (6+2+2+4+3 = 17 cycles, ~26 avec les
+frais d'accès) — la même boucle coûte trois fois plus cher. La boucle
+de polling s'exécute donc moins souvent côté m0boy et l'écart
+s'accumule jusqu'à faire dévier le tilemap du menu.
+
+Deux pièces du même complexe `CPU_SHUTDOWN`/`SPC700_SHUTDOWN` de
+snes9x 1.43 sont répliquées sous le profil snes9x
+(`machine.s9x_idle_skip`, réglé par `s9x_poweron` dans
+`src/mach/snes_machine.c`) et nécessaires à la suite :
+
+- **La détection d'inactivité** : une lecture RAM marque le PC de
+  l'opcode (`cpu_wait_addr`), une lecture de port ou de compteur
+  `$FD`-`$FF` du SPC700 marque son PC sur deux emplacements
+  (`smp_wait_addr1/2`) ; les douze INC/DEC nourrissent le compteur de
+  rotation, chaque front d'événement ligne nourrit celui du 65816, la
+  lecture d'un port `$2140`-`$2143` réarme le SPC (`ppu.cpp`,
+  `SPC700_SHUTDOWN`) ; une branche prise vers l'adresse marquée
+  consomme le compteur et, à zéro, saute les deux horloges à la fin de
+  la tranche (`cpuops.cpp` `CPUShutdown`, `spc700.cpp` `APUShutdown`,
+  les six branchements conditionnels SPC armés, BVC/BVS nus).
+- **L'opcode SPC `$DA`** coûte 4 cycles (table `S9xAPUCycleLengths`),
+  pas 5.
+
+Le mode de charge « snes9x 1.43 » du 65816 est maintenant implémenté
+dans l'interpréteur quand `s9x_idle_skip` est actif : `s9x_memory_speed`
+rejoue la table `MemorySpeed` de `memmap.cpp` (`ResetSpeedMap`/
+`FixROMSpeed`, les régions fixes à 1 cycle, la ROM rapide du $420D) et
+facture chaque octet lu ou écrit par le bus ; les tables `s9x_ms`/
+`s9x_c6` (extraites de `cpuops.cpp` + `cpuaddr.h`) portent la charge
+d'adressage de chaque opcode en unités `MemSpeed` et cycles entiers, le
+fetch ajoute une unité `MemSpeed`, les immédiats A/X une de plus quand
+le drapeau M/X dit deux octets, les branches prises leur cycle à l'endroit
+de la prise, WAI/STP gardent le fetch seul (le chemin `Shutdown` saute
+l'horloge), BRK/COP natifs leurs `TWO_CYCLES`, et un feu de `CPUShutdown`
+jette le coût de l'opcode comme le `Cycles = NextEvent` de snes9x. La
+mesure confirme la boucle d'attente de l'upload à 52 ticks maîtres par
+tour, la cadence de polling du logo identique à la référence ; la dérive
+restante est au tour près dans la phase CPU↔SPC de l'upload du démarrage
+(un polling de plus par octet que la référence, la séquence
+d'événements R/W/S ne diverge qu'au 14ᵉ événement : sept lectures du
+handshake au lieu de six).
+
+Deux répliques supplémentaires du côté SPC ont été explorées puis
+**retirées** : le rythme d'octroi SPC à unités de table par
+`IAPU.OneCycle` (avec le hack « JG » d'Illusion of Gaia à 13 au lieu de
+21, `memmap.cpp`) et le gel du S-SMP après un feu d'APUShutdown
+(`IAPU.APUExecuting = FALSE`, réarmé par un accès port). Toutes deux
+dégradent la réponse (neuf pollings ou réponse instantanée) : la
+granularité réelle du cœur ASM `i386/spc700.S`, qui exécute les ops
+grants en une passe sans passer par le crochet C, reste à modéliser.

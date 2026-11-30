@@ -1503,15 +1503,23 @@ static int cmd_snes(int argc, char **argv) {
     }
     cfg.rom_image = image + header;
     cfg.rom_image_size = size - header;
-    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int, int);
+    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int, int, int);
     const char *phase = getenv("DEEPEEL_DSY_SNES_BOUNDARY");
     unsigned boundary = !tas || !phase ? 0 :
                         !strcmp(phase, "lsnes-v085-compatibility") ? 241 :
                         !strcmp(phase, "snes9x-compatibility") ? 224 : 0;
     const char *compat = getenv("DEEPEEL_TAS_SNES_COMPAT");
     int lsnes_v085 = tas && compat && !strcmp(compat, "lsnes-v085");
-    // lsnes v085 and snes9x both fill WRAM with 0x55 at reset (snes9x
-    // cpu.cpp S9xReset); BizHawk leaves it zeroed, the default matches that.
+    int bsnes_v087_poweron = tas && compat && !strcmp(compat, "bsnes-v087-randomized");
+    if (bsnes_v087_poweron && strcasecmp(emu, "BizHawk 2.5.2")) {
+        fprintf(stderr, "deepeel snes: bsnes-v087-randomized requires a BizHawk 2.5.2 movie\n");
+        dp_movie_free(&movie);
+        free(image);
+        return 2;
+    }
+    if (bsnes_v087_poweron) boundary = 225;
+    // lsnes v085 and Snes9x fill WRAM with 0x55; randomized Libsnes
+    // uses the runtime's power-on stream.
     int wram_fill = tas && compat &&
                     (!strcmp(compat, "lsnes-v085") || !strcmp(compat, "lsnes-v085-wram") ||
                      !strcmp(compat, "snes9x"))
@@ -1519,7 +1527,7 @@ static int cmd_snes(int argc, char **argv) {
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
                                         &movie, boundary, wram_fill, lsnes_v085 ? 186 : 0,
                                         lsnes_v085 ? 24607104u / 24u : 0, lsnes_v085 ? 0xff : -1,
-                                        tas && compat && !strcmp(compat, "snes9x"));
+                                        tas && compat && !strcmp(compat, "snes9x"), bsnes_v087_poweron);
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--summary");
     if (cc.watch) {

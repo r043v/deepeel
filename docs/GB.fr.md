@@ -1,5 +1,9 @@
 # Plateforme Game Boy
 
+L'outil de désynchronisation propose un profil SNES BizHawk 2.5.2
+Libsnes avec RAM initiale aléatoire et repère VBlank à la ligne 225.
+Voir [le rejeu SNES](DESYNC.fr.md#pilote-externe-et-rejeu-snes).
+
 L'amorçage des banques ROM utilise les registres propres à chaque contrôleur :
 bits hauts MBC1 et MBC5, adresse de sélection MBC2 et remise à zéro du
 neuvième bit MBC5. Une banque impossible à afficher est signalée au noyau au

@@ -86,6 +86,13 @@ def m0boy(args, stream, emulator, movie, reference=None):
     elif emulator == "Snes9x 1.43 v9":
         # snes9x fills WRAM with 0x55 at reset, like lsnes v085.
         settings["DEEPEEL_TAS_SNES_COMPAT"] = "snes9x"
+    elif args.compat == "bsnes-v087-randomized":
+        with zipfile.ZipFile(movie) as archive:
+            sync = json.loads(archive.read("SyncSettings.json")).get("o", {})
+        if (not sync.get("$type", "").startswith("BizHawk.Emulation.Cores.Nintendo.SNES.LibsnesCore+")
+                or sync.get("RandomizedInitialState") is not True):
+            raise ValueError("bsnes-v087-randomized requires a Libsnes movie with randomized initial state")
+        settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
     return command, settings, fingerprint(args.deepeel), ["frame", "native-save"], None
 
 
@@ -271,6 +278,8 @@ def replay(args):
     if args.compat and args.platform != "snes":
         raise ValueError(f"{args.compat} requires an SNES movie")
     for meta in metas:
+        if args.compat == "bsnes-v087-randomized" and meta["emulator"].casefold() != "bizhawk 2.5.2":
+            raise ValueError("bsnes-v087-randomized requires a BizHawk 2.5.2 movie")
         if not 1 <= args.from_frame <= args.frames <= meta["frames"]:
             raise ValueError("capture window must be within the film timeline")
     if any(not args.from_frame <= frame <= args.frames for frame in args.checkpoint):
@@ -300,7 +309,8 @@ def replay(args):
             if name == "source" and args.source_driver:
                 driver["adapter"] = fingerprint(args.source_driver)
             drivers.append(driver)
-        track["anchor"] = ("snes-scanline-241"
+        track["anchor"] = ("snes-scanline-225" if args.compat == "bsnes-v087-randomized"
+                           else "snes-scanline-241"
                            if "DEEPEEL_DSY_SNES_BOUNDARY" in drivers[-2]["settings"]
                            else "movie-frame-end")
         track["domains"] = args.domain or list(DEFAULT_DOMAINS.get(slug, ["wram", "vram", "aram", "oam", "cgram"]))
@@ -443,7 +453,7 @@ def main():
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
-    parser.add_argument("--compat", choices=("lsnes-v085-wram", "lsnes-v085"),
+    parser.add_argument("--compat", choices=("lsnes-v085-wram", "lsnes-v085", "bsnes-v087-randomized"),
                         help="select a source-emulator compatibility profile for m0boy")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")

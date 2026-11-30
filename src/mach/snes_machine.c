@@ -265,7 +265,8 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
 
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
-                           uint32_t spc_clock_hz, int sram_fill, int s9x_poweron) {
+                           uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
+                           int bsnes_v087_poweron) {
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
@@ -284,6 +285,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     snes_init(rom, size, map, sram_bytes,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map));
+    if (bsnes_v087_poweron) snes_power_ram_bsnes087();
     machine.spc_clock_hz = spc_clock_hz;
     /* snes9x keys this game fix on the extended-header ROMId "JG" (0xFFB2 in
      * this dump) or the cartridge title; the title covers both the USA dump
@@ -317,6 +319,11 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
      * power-on profile (apumem.h S9xAPUSetByte writes OutPorts only);
      * bsnes v085, lsnes's core, keeps the ports in RAM there. */
     machine.spc_ports_in_ram = !s9x_poweron;
+    /* snes9x's idle detection (CPU_SHUTDOWN / SPC700_SHUTDOWN, the harness
+     * runs Settings.Shutdown): RAM reads and port reads mark the opcode's
+     * PC, and a taken branch back to it fast-forwards the clocks once the
+     * spin counter has run out. */
+    machine.s9x_idle_skip = s9x_poweron;
     machine.cpu.slow += reset_master_clocks;
     if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
     if (s9x_poweron) {
