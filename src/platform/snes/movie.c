@@ -39,7 +39,11 @@ static int smv(const uint8_t *p, size_t n, DpMovie *out) {
     out->masks = calloc(frames, sizeof *out->masks);
     if (!out->masks) return 0;
     out->frames = frames;
-    p += input + 2; // first sample is the initial controller state
+    /* Sample 0 is the baseline controller state loaded on movie open before
+     * frame 1; sample f (f >= 1) is latched at scanline 224 of frame f, just
+     * before VBlank auto-joypad reads it.  Keeping sample 0 at masks[0] keeps
+     * every sample aligned with snes9x's V_Counter == 224 boundary. */
+    p += input;
     for (uint32_t f = 0; f < frames; f++, p += 2) {
         uint16_t word = p[0] | p[1] << 8;
         if (word == 0xffff) out->masks[f] = DP_MOVIE_RESET;

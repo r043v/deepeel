@@ -1519,6 +1519,7 @@ static int cmd_snes(int argc, char **argv) {
         return 2;
     }
     if (bsnes_v087_poweron) boundary = 225;
+    else if (tas && !boundary && !strncmp(emu, "Snes9x", 6)) boundary = 224;
     // lsnes v085 and Snes9x fill WRAM with 0x55; randomized Libsnes
     // uses the runtime's power-on stream.
     int wram_fill = tas && compat &&

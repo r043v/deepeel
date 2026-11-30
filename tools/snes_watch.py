@@ -66,11 +66,13 @@ def watch(args):
         raise ValueError("this SNES watch requires an lsnes rr2-β23 or Snes9x 1.43 v9 movie")
     total = metadata["frames"]
     run = SimpleNamespace(**vars(args), platform="snes", from_frame=1, frames=total,
-                          checkpoint=[], source_driver=None, allow_unpinned_reference=False)
+                          checkpoint=[], source_driver=None)
+    run.allow_unpinned_reference = args.allow_unpinned_reference
     desync_run.validate_snes_reference(run, emulator, args.reference, args.movie)
     command, settings, _, _, _ = desync_run.m0boy(run, None, emulator, args.movie)
     command += ["--watch", "60"]
-    settings.update(DP_WATCH_FPS="60", DP_WATCH_SMOOTH="0", DEEPEEL_REF_NAME=emulator,
+    fps = args.fps if args.fps is not None else os.environ.get("DP_WATCH_FPS", "60")
+    settings.update(DP_WATCH_FPS=str(fps), DP_WATCH_SMOOTH="0", DEEPEEL_REF_NAME=emulator,
                     DEEPEEL_REF_WAIT_S="20")
 
     with tempfile.TemporaryDirectory(prefix="deepeel-snes-watch-") as temp:
@@ -119,6 +121,10 @@ def main():
     for name in ("deepeel", "rom", "movie", "reference"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     parser.add_argument("--movie-id")
+    parser.add_argument("--allow-unpinned-reference", action="store_true",
+                        help="accept an instrumented rebuild of the reference sources")
+    parser.add_argument("--fps", type=float, default=None,
+                        help="target watch FPS (0 = uncapped; default 60 or DP_WATCH_FPS)")
     parser.add_argument("--compat", choices=("lsnes-v085", "lsnes-v085-wram"))
     try:
         return watch(parser.parse_args())

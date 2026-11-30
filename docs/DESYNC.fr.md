@@ -516,35 +516,55 @@ le S-CPU est en WAI, et le compteur est borné à 1 au-dessus de
 `> 1`) dégradait le premier octet (cinq polls au lieu de six), et le
 réordonnancement écriture-port-puis-rafale accélérait l'écho.
 
-## Trame ~1125 (30 nov) : NMI dispatch et timers SPC
+## Trame ~3000 (30 nov) : synchronisation après le changement de scène
 
-Deux racines supplémentaires, toutes deux des répliques du comportement
-de snes9x 1.43 v9 dans le profil de compatibilité (le film SMV ne
-porte pas `MOVIE_SYNC_WIP1TIMING`, l'octet SyncFlags de
-`halamantariel2-illugaia.smv` est à 0, donc `UseWIPAPUTiming` est
-**false** côté référence) :
+Quatre points, tous circonscrits au profil de compatibilité `snes9x`
+(le cœur matériel garde ses timings officiels) :
 
-- **Report du dispatch NMI** (`NMITriggerPoint = 4`, memmap.cpp) :
-  snes9x arme le NMI à `V_Counter == ScreenHeight` (hblank de la ligne
-  224) avec `NMICycleCount = 4` et décrémente à chaque itération de
-  `S9xMainLoop` — le dispatch tombe donc après la 2ᵉ lecture de
-  `$4210` qui voit le drapeau, pas après la 1ʳᵉ. Le cœur compte ce
-  retard (`nmi_delay`) et le **ré-ancre à 2** à la première lecture
-  `$4210` qui voit le bit 7 (position stable dans la boucle de poll,
-  là où le bord d'événement de la référence ne glisse pas avec le
-  résidu de facturation). Le motif des P poussés sur la pile (WRAM
-  `$1e4`-`$1f1`) suit la référence trame par trame.
+- **Timers SPC700 WIP** (correction de l'analyse précédente) : l'octet
+  SyncFlags de `halamantariel2-illugaia.smv` vaut `0x1e` et porte bien
+  `MOVIE_SYNC_WIP1TIMING` (`0x02`), confirmé empiriquement côté référence
+  (`UseWIPAPUTiming = 1` à chaque trame). Le cœur restaure donc en profil
+  `snes9x` le bloc WIP de `i386/cpuexec.S .hblank_end` (T2 += 4/ligne,
+  T0/T1 sur `V_Counter` impair post-incrément, compteurs 4 bits dans
+  `smp.ram[0xFD..0xFF]` remis à zéro à la lecture et sur front montant
+  de `$F1`), tandis que le report du dispatch NMI (`NMITriggerPoint = 4`
+  et ré-ancrage sur `$4210`) reste en place.
 
-- **Timers SPC700** : le modèle correct ici est le scheduler continu
-  `S9xUpdateAPUTimer` (apu.cpp) — un tick T2 quand
-  `Cycles*10000 >= NextAPUTimerPos`, `+= 3366142` par tick, `-=
-  13680000` (H_Max×10000) et `Cycles -= H_Max` à chaque hblank_end du
-  cœur ASM ; T0/T1 tickent au 8ᵉ tick T2. Le bloc « WIP » (+4 T2 par
-  ligne, T0/T1 sur lignes impaires, cpuexec.cpp:389) **ne tourne pas**
-  : le cœur ASM a sa copie inline mais derrière `UseWIPAPUTiming`. En
-  +4 fixe par ligne le cœur perdait ~17 ticks T2 par trame (~1,6 %) et
-  les services 64 kHz du driver son dérivaient de plusieurs lignes
-  (routine d72 ligne 5 côté référence, ligne 11 côté cœur).
+- **Alignement d'une trame des entrées `.smv`** (`src/platform/snes/movie.c`,
+  `src/deepeel.c`) : un fichier `.smv` contient `frames + 1` échantillons ;
+  l'échantillon 0 est l'état initial chargé à l'ouverture avant la trame 1,
+  et l'échantillon `f` (`f >= 1`) est verrouillé par `S9xMovieUpdate()` à
+  la ligne 224 de la trame `f`, juste avant le VBlank (ligne 225). Sauter
+  l'échantillon 0 décalait chaque bouton d'une trame en avance dès que la
+  frontière est à la ligne 224 (`snes9x-compatibility`). Conserver
+  l'échantillon 0 en `masks[0]` et appliquer par défaut la frontière 224
+  aux films Snes9x aligne `$0656` sur chaque trame.
+
+- **Absence de DRAM refresh dans snes9x 1.43** (`m0boy/targets/snes/runtime/snes.c`) :
+  le matériel réel prélève 40 cycles maîtres par ligne pour le
+  rafraîchissement DRAM, que snes9x 1.43 n'émule pas (toute la ligne
+  `H_Max = 1368` va au S-CPU). Ces ~2,9 % faisaient perdre une trame
+  complète pendant la décompression 65816 du changement de scène
+  (f2833–f2852). Le DRAM refresh reste actif en mode matériel et est
+  désactivé uniquement sous le profil `snes9x`.
+
+- **Saut `CPUShutdown` en mode pas-à-pas** (`m0boy/targets/snes/runtime/snes.c`) :
+  en mode `single_step` (utilisé par `deepeel`), `snes_run` recevait
+  `until = cpu.cycles + 1` au lieu de `slice_end`. Au déclenchement de
+  `snes_cpu_shutdown` (notamment la boucle `83:c6f6: PLY; BEQ $c6f6` à
+  f2891), l'horloge CPU n'avançait que d'un cycle au lieu de sauter à
+  `NextEvent` (`slice_end`). Compléter `cpu.cycles = slice_end` sur
+  `machine.smp_idle` aligne la durée de cette boucle sur la référence
+  (63 lignes).
+
+Observations sur *Illusion of Gaia (USA)* / 859M après ces correctifs
+(capture différentielle DSY2 contre le binaire `snes9x-capture` de
+référence) : le changement de scène ~f2900–f3000 passe avec 3 octets
+de différence en WRAM (au lieu de 25 674) et 0 octet de différence en
+VRAM/OAM/CGRAM ; la synchronisation tient jusqu'à la trame 10 000
+(2 à 16 octets de différence en WRAM aux jalons, 0 en VRAM/OAM/CGRAM,
+écart WRAM maximal observé 583 octets sur f5000–f10000).
 
 Les sondes différentielles utilisées pour dater tout cela sont
 opt-in par variables d'environnement (`DEEPEEL_SNES_LINE_TRACE`,
