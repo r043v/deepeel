@@ -572,3 +572,51 @@ opt-in par variables d'environnement (`DEEPEEL_SNES_LINE_TRACE`,
 `DEEPEEL_SNES_WIP_TRACE` côté cœur ; `DEEPEEL_REF_LINE_TRACE`,
 `DEEPEEL_SNES_WIP_TRACE` côté harnais de référence) ; le suivi est
 dans `output/watch/PLAN-CERTITUDES.fr.md`.
+
+## Trame ~21k (1er déc) : upload SPC700, boucle `.apuloop` et DMA B→A
+
+Le décrochage observé vers f21735–f22304 provenait d'un transfert audio
+SPC700 (f21735–f21767) qui tournait ~10 % trop vite dans `m0boy` et
+finissait 3 trames en avance (f21764 vs f21767), décalant ensuite la
+transition de scène à f22304. L'analyse fine de cette boucle et du
+passage sensible f5904–f5910 (fenêtre NMI désactivé de ~250 cycles) a
+mis au jour plusieurs écarts exacts par rapport à Snes9x 1.43, tous
+isolés dans le profil `snes9x` (sauf le `+2` de branchement SPC700 pris,
+corrigé aussi côté matériel) :
+
+- **Branchements SPC700 pris (`+2` cycles) et coût exact** (`snes_smp.c`) :
+  `smp_run_ticks()` ignorait la valeur de retour de `smp_step()` (qui porte
+  le `+2` de branchement pris, `IAPU.TwoCycles` dans `spc700.cpp`) et
+  mutait `bill_acc` avant exécution à chaque tick d'attente.
+- **Sémantique exacte de `.apuloop` et `APUShutdown()`** (`snes_smp.c`,
+  `snes_cpu.c`, `snes.c`) : `APU_EXECUTE` tourne en tête d'instruction
+  65816 dès que `credit >= 0` (`APU.Cycles <= CPU.Cycles`), sans revérifier
+  `APUExecuting` avant la fin du rattrapage (`i386/cpuexec.S:98–127`) ;
+  lorsque le 65816 n'est pas en `WAI`, `APUShutdown()` ne fait plus sauter
+  `cpu.cycles` à `slice_end` ; en état gelé, le crédit accumule sur la
+  scanline et est remis à `0` à `.hblank_end` juste avant les timers WIP
+  (`sync_coprocessors(end)` avant `snes_smp_wip_line()`) ; `CBNE` (`$2E`,
+  `$DE`) arme `APUShutdown()`.
+- **Facturation 65816 Snes9x 1.43** (`snes_cpu.c`, `snes.c`) : ajout des
+  immédiats 16 bits manquants `ADC #imm` (`$69`) et `SBC #imm` (`$E9`),
+  `TRB` (`$14`/`$1C`, `+6`), `MVP`/`MVN` (`$44`/`$54`), SRAM `$6000–$7FFF`
+  à `8` cycles, `S9xOpcode_NMI`/`IRQ` à `8` cycles/accès, parité `jp`
+  dans `CPUShutdown` (`asmops.h:893`), et `HBlankStart = (256*1368)/340`.
+- **DMA bulk multi-trames, DMA B→A gratuit et HDMA indirect** (`snes.c`,
+  `snes_ppu.c`) : report du dépassement `cpu.cycles > frame_end` au
+  changement de trame `FRAME_START` (corrigeant le clear WRAM de boot
+  `$82:9F2C` de 253 scanlines et calant la sortie IPL à la scanline exacte
+  `idx=1503, vc=193` ainsi que les timers WIP), suppression du prefetch
+  matériel en `mdma_bulk`, DMA B→A gratuit en cycles (`dma.cpp:755–854`,
+  qui évite 96 scanlines de retard à f21), et rechargement HDMA indirect à
+  32 cycles (`dma.cpp:987`).
+
+Résultat vérifié en DSY2 sur *Illusion of Gaia (USA)* / 859M :
+- **f5904–f5910** : 0 octet de diff WRAM/VRAM/OAM/CGRAM à f5904, f5905,
+  f5908, f5909 et f5910 (y compris le passage exact de la fenêtre NMI
+  désactivé de f5910), timers WIP `$FD`/`$FE` identiques à l'unité près.
+- **f18000–f22500** (4 501 trames consécutives) : **`max_vram = 0`,
+  `max_oam = 0`, `max_cgram = 0`** sur toute la plage, `wram = 0` à
+  f18000..f21735 et f21841..f22500 (`max_wram = 72` octets transitoires de
+  pile pendant l'upload f21750, `a_noecho = 1` = uniquement `$00F3` DSP).
+

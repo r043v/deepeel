@@ -21,7 +21,7 @@ Contrairement à une SNES réelle (où les RAM sont indéterminées ou aléatoir
 
 - **Longueur de scanline NTSC (`H_Max`)** : Snes9x 1.43 arrondit `SNES_CYCLES_PER_SCANLINE` à **1368 cycles maîtres** (`(63.695 µs × 3 579 545) × 6 + 0.5`), soit `228` cycles de base (×6) par ligne et `59 736` par trame NTSC (262 lignes), au lieu des **1364** cycles matériels (`snes.c:line_clock`).
 - **Absence de rafraîchissement DRAM** : le matériel prélève **40 cycles maîtres** par scanline (y compris pendant le DMA), soit ~2,9 % du budget CPU. Snes9x 1.43 n'émule aucun rafraîchissement DRAM : l'intégralité des 1368 cycles va au S-CPU. Sur une longue boucle 65816 (ex. les 19 trames de décompression du changement de scène `f2833–f2852` d'*Illusion of Gaia*), ces 40 cycles/ligne font perdre une trame complète si on ne les coupe pas dans le profil `snes9x` (`m0boy/targets/snes/runtime/snes.c`).
-- **Frontière HBlank** : `Settings.HBlankStart = (256 * H_Max) / 340` (`memmap.cpp`).
+- **Frontière HBlank** : `Settings.HBlankStart = (256 * H_Max) / 340` (`memmap.cpp`, soit `1030` cycles maîtres en NTSC, au lieu de `3/4 × H_Max = 1026`).
 
 ---
 
@@ -30,11 +30,12 @@ Contrairement à une SNES réelle (où les RAM sont indéterminées ou aléatoir
 La référence Linux/Win32 de Snes9x 1.43 v9 linke le cœur assembleur `i386/cpuexec.S` + `i386/cpuops.S` + `i386/asmops.h` + `i386/asmaddr.h` (les fichiers C++ `cpuexec.cpp` / `cpuops.cpp` ne sont pas linkés dans cette configuration).
 
 - **Table `MemorySpeed[]`** (`memmap.cpp`) :
-  - Zones `$2000–$5FFF` en banques `$00–$3F` et `$80–$BF` : `ONE_CYCLE` (6).
+  - Zones `$2000–$5FFF` uniquement (`n = 2..5`) en banques `$00–$3F` et `$80–$BF` : `ONE_CYCLE` (6).
+  - Zone SRAM `$6000–$7FFF` (`n = 6..7`) : `SLOW_ONE_CYCLE` (8).
   - ROM haute `$80–$FF` (`$8000–$FFFF` et `$C0–$FF:$0000–$7FFF`) : `FastROMSpeed` (6 si `$420D` bit 0 est armé, sinon 8).
   - Tout le reste (WRAM, miroirs, ROM lente, anciens ports manette) : `SLOW_ONE_CYCLE` (8).
 - **`CPU.MemSpeed`** : copié depuis `MemorySpeed[]` lors de `S9xSetPCBase` et facturé comme unité de fetch d'opcode et d'opérandes.
-- **Coûts internes d'instructions** : plusieurs instructions ajoutent des constantes `$6` / `$12` (`ONE_CYCLE` / `TWO_CYCLES`) codées en dur dans les macros ASM (décalages, incréments, transferts, pile, immédiats 16 bits) ; `m0boy/targets/snes/runtime/snes_cpu.c` les réplique via les tables `s9x_ms[]` et `s9x_c6[]` lorsque `s9x_idle_skip` est actif (et désactive le recompilateur natif en profil `snes9x` pour conserver cette facturation exacte).
+- **Coûts internes d'instructions** : plusieurs instructions ajoutent des constantes `$6` / `$12` (`ONE_CYCLE` / `TWO_CYCLES`) codées en dur dans les macros ASM (décalages, incréments, `TRB` `$14`/`$1C`, transferts `MVP`/`MVN` `$44`/`$54` à `3 × MemSpeed + 12` par octet déplacé, pile, tous les immédiats 16 bits dont `ADC #imm16` `$69` et `SBC #imm16` `$E9`, ainsi que `S9xOpcode_NMI`/`IRQ` qui facture `8` cycles par empilement/vecteur plus `12` internes = `60` en natif) ; `m0boy/targets/snes/runtime/snes_cpu.c` et `snes.c` les répliquent lorsque `s9x_idle_skip` est actif (et désactivent le recompilateur natif en profil `snes9x` pour conserver cette facturation exacte).
 
 ---
 
@@ -60,10 +61,12 @@ Activée par défaut (`Settings.Shutdown = TRUE`, `i386/asmops.h:CPUShutdown`) :
 
 ---
 
-## 6. DMA général en bloc (`S9xDoDMA`)
+## 6. DMA général en bloc (`S9xDoDMA`) et HDMA (`S9xDoHDMA`)
 
-- Contrairement au matériel qui arbitre le bus octet par octet contre les événements de ligne, Snes9x 1.43 exécute **tout le canal DMA immédiatement** lors de l'écriture `$420B` (`dma.cpp:S9xDoDMA`) et facture en une fois `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` (`8 × (count + 1)` cycles maîtres), puis rattrape les HBlanks dépassés (`while (CPU.Cycles > CPU.NextEvent) S9xDoHBlankProcessing()`).
-- Dans `m0boy`, `machine.mdma_bulk` active ce mode en profil `snes9x` (`snes_ppu.c`, `snes.c`), facturant directement sur `machine.cpu.cycles` au lieu de découper par tranche via `dma_stolen`.
+- **DMA A→B en bloc sans prefetch** : contrairement au matériel qui arbitre le bus octet par octet (avec un cycle de prefetch d'opcode et 18 cycles d'overhead), Snes9x 1.43 exécute **tout le canal DMA immédiatement** lors de l'écriture `$420B` (`dma.cpp:S9xDoDMA`) et facture en une fois `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` (`8 × (count + 1)` cycles maîtres), puis rattrape les HBlanks dépassés (`while (CPU.Cycles > CPU.NextEvent) S9xDoHBlankProcessing()`). Les DMA multi-trames (ex. le clear WRAM `2 × 65 536` octets au boot `$82:9F2C`, soit 766,5 scanlines) reportent leur dépassement `CPU.Cycles > frame_end` sur les trames suivantes (`snes.c:FRAME_START`).
+- **DMA B→A gratuit en cycles (`dma.cpp:755–854`)** : `S9xDoDMA` lève `CPU.InDMA = TRUE` en entrée mais n'incrémente `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` que dans la branche A→B (`!d->TransferDirection`). La branche `else` (transferts B→A, ex. lectures VRAM `$2139 → $7F` à `$82:8F37` à la trame 21 d'*Illusion of Gaia*) ne facture **aucun cycle CPU** (96 scanlines économisées par rapport au matériel).
+- **HDMA indirect (`dma.cpp:987`)** : le rechargement du pointeur 16 bits en mode HDMA indirect facture `SLOW_ONE_CYCLE << 2` = **32 cycles maîtres** dans Snes9x 1.43 au lieu des 16 cycles matériels (`snes_ppu.c:snes_hdma_line`).
+- Dans `m0boy`, `machine.mdma_bulk` et `machine.s9x_idle_skip` isolent ces comportements en profil `snes9x` (`snes_ppu.c`, `snes.c`), le cœur matériel conservant le découpage par tranche et les coûts réels.
 
 ---
 
@@ -93,13 +96,17 @@ L'octet `SyncFlags` de l'en-tête `.smv` pilote `Settings.UseWIPAPUTiming` (`MOV
 - **Écritures SPC700 vers `$F4–$F7`** (`apumem.h:S9xAPUSetByte`) : Snes9x écrit uniquement dans `APU.OutPorts[0..3]` sans modifier `IAPU.RAM[0xF4..0xF7]` (contrairement au matériel et à bsnes/lsnes où l'A-RAM sous-jacente est écrite). Piloté par `machine.spc_ports_in_ram = 0` en profil `snes9x`.
 - **Écritures S-CPU vers `$2140–$2143`** (`ppu.cpp:S9xSetPPU`) : Snes9x miroite l'octet dans l'A-RAM et réarme `IAPU.APUExecuting = TRUE`.
 
-### 7.4 Détection d'attente APU (`SPC700_SHUTDOWN`)
+### 7.4 Détection d'attente APU (`SPC700_SHUTDOWN`) et boucle `.apuloop`
 
-- Toute lecture SPC700 d'un port `$F4–$F7` ou d'un compteur timer `$FD–$FF` décale l'adresse de l'opcode dans une file à deux emplacements (`WaitAddress2 = WaitAddress1; WaitAddress1 = PC`).
-- Les 6 branchements conditionnels armés (`BPL`, `BMI`, `BNE`, `BEQ`, `BCC`, `BCS`, mais pas `BVC`/`BVS`) vérifient si la cible correspond à `WaitAddress1` ou `WaitAddress2`. Une fois le compteur de spin épuisé :
-  - si le S-CPU exécute (`CPUExecuting == TRUE`), Snes9x gèle l'APU (`APUExecuting = FALSE`) jusqu'au prochain accès `$2140–$2143` ou dépassement de cible timer ;
-  - si le S-CPU est en `WAI`, l'APU saute directement ses cycles au `NextEvent`.
-- Les instructions `INC`/`DEC` côté SPC700 incrémentent `WaitCounter`.
+- **Pénalité des branchements SPC700 pris** (`spc700.cpp`) : tout branchement conditionnel pris (`BPL`, `BMI`, `BCC`, `BCS`, `BNE`, `BEQ`, `BVC`, `BVS`, `BBS`, `BBC`, `CBNE`, `DBNZ`) ajoute `IAPU.TwoCycles` (`+2 × OneCycle`).
+- **Armement** : toute lecture SPC700 d'un port `$F4–$F7` ou d'un compteur timer `$FD–$FF` décale l'adresse de l'opcode dans une file à deux emplacements (`WaitAddress2 = WaitAddress1; WaitAddress1 = PC`). Les branchements armés sont `BPL`, `BMI`, `BNE`, `BEQ`, `BCC`, `BCS`, ainsi que **`CBNE dp` (`$2E`) et `CBNE dp+X` (`$DE`)** (`spc700.cpp:1493,1509`). Les instructions `INC`/`DEC` côté SPC700 incrémentent `WaitCounter`.
+- **Déclenchement** : une fois `WaitCounter == 0` :
+  - si le S-CPU exécute (`CPUExecuting == TRUE`), Snes9x gèle uniquement l'APU (`APUExecuting = FALSE`) sans faire sauter l'horloge du S-CPU ;
+  - si le S-CPU est en `WAI` (`CPUExecuting == FALSE`), l'APU et le S-CPU sautent directement au `NextEvent`.
+- **Boucle `.apuloop` dans `i386/cpuexec.S:98–127`** :
+  - `APU_EXECUTE` tourne en tête de chaque instruction 65816 (et **non** au milieu de `S9xGetPPU`/`S9xSetPPU`), dès que `APU.Cycles <= CPU.Cycles` (`credit >= 0`).
+  - `.L9` teste `APUExecuting` **une seule fois à l'entrée** ; la boucle interne `jmp .apuloop` ne revérifie **jamais** `APUExecuting`, si bien qu'un `APUShutdown()` déclenché au milieu d'un rattrapage continue d'exécuter des instructions SPC700 jusqu'à épuiser tout le crédit (`APU.Cycles > CPU.Cycles`).
+  - Tant que `APUExecuting == FALSE`, `APU.Cycles` reste figé pendant la scanline puis est remis à **`0` à `.hblank_end`** (`i386/cpuexec.S:372–378`) juste avant le bloc WIP timers : un réveil en milieu de scanline par un accès `$2140–$2143` confère donc au SPC700 le crédit écoulé depuis le début de la scanline.
 
 ---
 
