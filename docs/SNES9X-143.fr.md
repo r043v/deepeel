@@ -443,3 +443,11 @@ lecture supplémentaire de `$4210` en `$82:8053` et entre à 152.
 Le commit m0boy `ffdd48d` retire le réancrage à la lecture
 décrit dans la section sur le NMI. Le test vérifie que lire
 `$4210` efface le drapeau sans déplacer l'interruption.
+
+Après correction de la marque d'attente, la trace de 360M
+concorde à 201 004 sur `WaitAddress` effacé après `DEY` et
+`WaitCounter` à 12 après le `BNE`. Les 26 repères communs de
+201 001 à 201 251, espacés de 10 trames, concordent en WRAM,
+VRAM, OAM et CGRAM. Sur 859M, les 27 captures consécutives de
+176 784 à 176 810 concordent sur les 240 premiers octets
+d'A-RAM avec les mêmes corrections.
