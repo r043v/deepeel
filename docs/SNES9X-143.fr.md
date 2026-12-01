@@ -463,3 +463,21 @@ par octet, 360M concorde en WRAM, VRAM, OAM et CGRAM aux 821
 repères espacés de 250 trames jusqu'à 205 001. La comparaison
 inclut les deux écarts isolés signalés plus haut ainsi que le
 décrochage durable de 201 006.
+
+## 13. Vérification des films complets
+
+Avec m0boy `ffdd48d`, les deux films ont été rejoués jusqu'à leur
+dernière trame et comparés à Snes9x 1.43 rr i386. La WRAM, la VRAM,
+l'OAM, la CGRAM et les 240 premiers octets d'A-RAM concordent à
+chaque repère commun, échantillonné toutes les 1 000 trames avec
+capture explicite de la dernière trame.
+
+| Film | Premier repère | Dernière trame | Repères concordants |
+|---|---:|---:|---:|
+| 360M (1.43) | 1 | 456 745 | 458 |
+| 859M (1.43 v9) | 672 | 465 558 | 466 |
+
+Les flux de référence sont dans `output/gaia-360m-reference-full`
+et `output/gaia-859m-reference-full`. Les flux m0boy correspondants
+sont dans `output/gaia-360m-nmi-anchor-full` et
+`output/gaia-859m-nmi-anchor-full`.
