@@ -451,3 +451,9 @@ concorde à 201 004 sur `WaitAddress` effacé après `DEY` et
 VRAM, OAM et CGRAM. Sur 859M, les 27 captures consécutives de
 176 784 à 176 810 concordent sur les 240 premiers octets
 d'A-RAM avec les mêmes corrections.
+
+Après retrait du réancrage, les PC du S-CPU et leurs horloges
+sont identiques à ceux de Snes9x 1.43 rr sur la ligne 225 de la trame 176 789.
+Les neuf captures consécutives du passage restent identiques
+en WRAM, VRAM, OAM, CGRAM et dans les 240 premiers octets
+d'A-RAM.
