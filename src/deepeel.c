@@ -1514,6 +1514,7 @@ static int cmd_snes(int argc, char **argv) {
         compat = "snes9x";
     int lsnes_v085 = tas && compat && !strcmp(compat, "lsnes-v085");
     int bsnes_v087_poweron = tas && compat && !strcmp(compat, "bsnes-v087-randomized");
+    int bsnes_replay_timing = lsnes_v085 || bsnes_v087_poweron;
     if (bsnes_v087_poweron && strcasecmp(emu, "BizHawk 2.5.2")) {
         fprintf(stderr, "deepeel snes: bsnes-v087-randomized requires a BizHawk 2.5.2 movie\n");
         dp_movie_free(&movie);
@@ -1534,8 +1535,9 @@ static int cmd_snes(int argc, char **argv) {
                            (tas && (cfg.flight_dir || getenv("DEEPEEL_FLIGHT_DIR") || dp_fb_ref_configured()));
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
                                         &movie, boundary, wram_fill,
-                                        (lsnes_v085 || bsnes_v087_poweron) ? 186 : 0,
-                                        lsnes_v085 ? 24607104u / 24u : 0, lsnes_v085 ? 0xff : -1,
+                                        bsnes_replay_timing ? 186 : 0,
+                                        bsnes_replay_timing ? 24607104u / 24u : 0,
+                                        lsnes_v085 ? 0xff : -1,
                                         s9x_poweron, bsnes_v087_poweron, draw_steps);
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--summary");

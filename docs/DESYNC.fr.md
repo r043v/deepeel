@@ -800,3 +800,16 @@ trame 7. Pour 4540M, il reste un octet WRAM aux trames 2 et 3 et deux
 octets WRAM à la trame 8. Les 240 premiers octets d’A-RAM concordent
 sur les huit trames contrôlées. Les deux traces montrent encore un
 écart de quelques ticks à la sortie du premier long DMA.
+
+Après correction de l’horloge vidéo native de m0boy, les sept
+premières captures de 4540M concordent sur WRAM, VRAM, OAM, CGRAM et
+les 240 premiers octets d’A-RAM. Le balayage conserve sa fraction
+de tick et la ligne NTSC courte alterne avec le champ. La correction
+écarte les différences d’effacement des trames 2 et 3.
+
+Libsnes v087 fixe aussi son oscillateur audio à 24 607 104 Hz dans
+`snes/config/config.cpp`. Le profil BizHawk utilise donc la même
+fréquence SPC700 que le profil lsnes, soit 1 025 296 Hz. Avec ce
+réglage, les 240 premiers octets d’A-RAM de 6212M concordent sur les
+douze trames contrôlées. Il reste un octet WRAM d’effacement à la
+trame 2 et un écart WRAM à partir de la trame 9.
