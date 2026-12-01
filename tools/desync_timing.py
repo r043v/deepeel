@@ -14,9 +14,9 @@ def window(path, args):
             frame = int(row["frame"])
             if frame > args.last_frame:
                 break
-            if (frame >= args.first_frame and row["unit"] == args.unit and
+            if (frame >= args.first_frame and row["unit"] in args.unit and
                     args.first_line <= int(row["line"]) <= args.last_line and
-                    (args.address is None or int(row["pc"], 16) == args.address)):
+                    (not args.address or int(row["pc"], 16) in args.address)):
                 yield frame, row
 
 
@@ -24,7 +24,7 @@ def compare(reference, candidate, clocks_per_line, clock):
     # Repeated polling ops are only paired when the key occurs equally
     # often on both sides. Match by ordinal among those occurrences.
     def key(row):
-        return tuple(row[field] for field in ("pc", "a", "x", "y", "sp"))
+        return tuple(row[field] for field in ("unit", "pc", "a", "x", "y", "sp"))
 
     refs = Counter(key(row) for row in reference)
     matches = defaultdict(deque)
@@ -91,17 +91,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--unit", choices=("cpu", "smp", "read", "write"), default="cpu")
+    parser.add_argument("--unit", choices=("cpu", "smp", "read", "write"), action="append",
+                        help="event class, repeatable (default: cpu)")
     parser.add_argument("--first-frame", type=int, default=1)
     parser.add_argument("--last-frame", type=int, default=0xffffffff)
     parser.add_argument("--first-line", type=int, default=0)
     parser.add_argument("--last-line", type=int, default=0xffffffff)
     parser.add_argument("--events", action="store_true", help="print the selected events from both cores")
-    parser.add_argument("--address", type=lambda value: int(value, 0))
+    parser.add_argument("--address", type=lambda value: int(value, 0), action="append",
+                        help="event address, repeatable")
     parser.add_argument("--clocks-per-line", type=int, default=1368)
     parser.add_argument("--clock", choices=("cpu_clock", "apu_clock_or_credit"), default="cpu_clock")
     parser.add_argument("--min-change", type=int, default=42)
     args = parser.parse_args()
+    args.unit = set(args.unit or ["cpu"])
+    args.address = set(args.address or [])
     if (args.min_change <= 0 or args.clocks_per_line <= 0 or
             not 1 <= args.first_frame <= args.last_frame or not 0 <= args.first_line <= args.last_line):
         parser.error("invalid timing range")
