@@ -121,3 +121,12 @@ Dans Snes9x 1.43 (`movie.cpp`, `ppu.cpp`, `cpuexec.S`) :
 3. **Alignement dans `deepeel`** (`src/platform/snes/movie.c`, `src/deepeel.c`) :
    - La frontière `snes9x-compatibility` coupe la trame à la **scanline 224** (avant le VBlank 225) et est appliquée par défaut aux films Snes9x.
    - `smv()` conserve l'échantillon 0 en `masks[0]` (sans sauter `+ 2`), afin que `f = 0` applique l'échantillon 0 au démarrage et que chaque passage à la ligne 224 (`f = 1, 2, ...`) verrouille l'échantillon `f` avant le VBlank de la trame `f`. Sauter l'échantillon 0 décalait toutes les entrées d'une trame complète en avance.
+
+## 9. Diagnostic du film 859M
+
+L'API TASVideos donne Snes9x 1.43 v9 et 465 558 trames pour la publication
+859M. Les captures DSY2 de diagnostic utilisent le harnais natif Snes9x-rr
+1.43 à cœur i386. Le rapport indique la ligne 224 pour le profil Snes9x.
+Pour borner le coût d'un rejeu long, `deepeel desync run` désactive
+l'enregistreur de vol du candidat et n'active les traces d'échanges APU
+qu'avec `--apu-trace`.

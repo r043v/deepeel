@@ -58,7 +58,7 @@ def m0boy(args, stream, emulator, movie, reference=None):
                "--replay-only", "--jobs", "1", "--no-event-probes",
                "--no-closure", "--max-total", "0"]
     if stream is not None:
-        command += ["--dsy2", str(stream)]
+        command += ["--dsy2", str(stream), "--flight-mb", "0"]
     if args.platform in ("gb", "gbc"):
         command.append("--no-pointer-scan")
     if args.checkpoint:
@@ -66,8 +66,7 @@ def m0boy(args, stream, emulator, movie, reference=None):
                     "--save-dir", str(stream.with_suffix(".states"))]
     settings = {"DEEPEEL_DSY_FRAMES": str(args.frames), "DEEPEEL_DSY_FROM": str(args.from_frame),
                 "DEEPEEL_DSY_DIGEST": "0"}
-    if args.platform == "snes" and stream is not None:
-        # opt-in APU exchange trace, one file per side (m0boy runtime reads it)
+    if args.platform == "snes" and stream is not None and args.apu_trace:
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".apu"))
     if args.platform == "gbc" and args.bios:
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
@@ -181,7 +180,7 @@ def bundled_source(args, stream, emulator, movie, reference):
     for frame in args.checkpoint:
         command += ["--checkpoint", str(frame)]
     settings = {}
-    if name == "snes9x":
+    if name == "snes9x" and args.apu_trace:
         # the capture harness traces the same exchanges to its own file
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".ref.apu"))
     domains = DEFAULT_DOMAINS.get(name)
@@ -312,10 +311,15 @@ def replay(args):
             if name == "source" and args.source_driver:
                 driver["adapter"] = fingerprint(args.source_driver)
             drivers.append(driver)
-        track["anchor"] = ("snes-scanline-225" if args.compat == "bsnes-v087-randomized"
-                           else "snes-scanline-241"
-                           if "DEEPEEL_DSY_SNES_BOUNDARY" in drivers[-2]["settings"]
-                           else "movie-frame-end")
+        boundary = drivers[-2]["settings"].get("DEEPEEL_DSY_SNES_BOUNDARY", "")
+        scanline = {"snes9x-compatibility": 224, "lsnes-v085-compatibility": 241}.get(boundary)
+        if boundary.isdecimal():
+            scanline = int(boundary)
+        if args.compat == "bsnes-v087-randomized":
+            scanline = 225
+        elif not scanline and emulator == "Snes9x 1.43 v9":
+            scanline = 224
+        track["anchor"] = f"snes-scanline-{scanline}" if scanline else "movie-frame-end"
         track["domains"] = args.domain or list(DEFAULT_DOMAINS.get(slug, ["wram", "vram", "aram", "oam", "cgram"]))
         tracks.append(track)
     inputs = {"rom": fingerprint(args.rom)}
@@ -456,6 +460,7 @@ def main():
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
+    parser.add_argument("--apu-trace", action="store_true", help="record SNES APU port exchanges")
     parser.add_argument("--allow-unpinned-reference", action="store_true",
                         help="accept a reference binary whose sha256 differs from the pinned one "
                              "(instrumented rebuild of the same sources; diagnosis only)")
