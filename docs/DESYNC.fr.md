@@ -893,3 +893,12 @@ capture les accès au bus sans tracer toutes les instructions. Le
 mode est disponible pour lsnes, BizHawk et m0boy. Un TSV contenant
 uniquement son en-tête indique qu’aucun accès observé n’a eu lieu
 dans la fenêtre demandée.
+
+Après le changement de RDNMI, la zone `$0A50–$0AB5` de 4540M
+concorde aux 51 relevés de la trame 12 751 à la trame 13 001.
+Avant ce changement, `$0A50` et `$0AB4` différaient à 13 001.
+À 14 251, les trois mémoires vidéo concordent avec ce changement
+alors que la capture précédente divergeait sur chacune. Huit
+octets WRAM diffèrent encore à ce point, dont `$32BC` et `$32FE`.
+Sur 6212M, la première comparaison longue avant ce changement
+localise la divergence vidéo entre les trames 25 001 et 27 501.
