@@ -810,7 +810,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             mkdirs(t->dir);
             snprintf(t->live, sizeof t->live, "%s/live.bin", t->dir); snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
             snprintf(t->rep, sizeof t->rep, "%s/report.txt", t->dir);
-            char sdir[1250], snaps[1250], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
+            char sdir[1250], snaps[1250], flight_dir[512], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
             {   // queued states by RAM, not by count: a Colour machine state is five times a monochrome one
                 struct stat sb; static size_t state_bytes;
                 if (t->snap[0] && !stat(t->snap, &sb) && sb.st_size > 0) state_bytes = (size_t)sb.st_size;
@@ -838,6 +838,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (t->snap[0]) { A("--from-state"); A(t->snap); }
             if (t->kind == K_MOVIE) {   // the movie, then no input from its end state (the ending, the credits)
                 A("--tas"); A(mv[t->movie].path); A("--no-start-attract");
+                const char *flight_root = getenv("DEEPEEL_FLIGHT_DIR");
+                if (flight_root && *flight_root) {
+                    snprintf(flight_dir, sizeof flight_dir, "%s/%s", flight_root, id);
+                    A("--flight-dir"); A(flight_dir);
+                }
                 mkdirs(snaps); A("--snap-every"); A(CAMP_STR(CAMP_SNAP_EVERY)); A("--snap-dir"); A(snaps);
                 A("--tas-stall"); A(CAMP_STR(CAMP_MOVIE_STALL)); A("--tas-report"); A(t->rep);
                 snprintf(t->shot, sizeof t->shot, "%s/summary.png", t->dir); A("--tas-summary"); A(t->shot);

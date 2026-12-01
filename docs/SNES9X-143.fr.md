@@ -130,3 +130,11 @@ L'API TASVideos donne Snes9x 1.43 v9 et 465 558 trames pour la publication
 Pour borner le coût d'un rejeu long, `deepeel desync run` désactive
 l'enregistreur de vol du candidat et n'active les traces d'échanges APU
 qu'avec `--apu-trace`.
+
+La campagne simultanée 859M / 360M écrivait les deux films dans le même
+`flight/jump/` quand `DEEPEEL_FLIGHT_DIR` était défini. L'index contenait
+deux lignes pour une même trame et le dernier film à écrire remplaçait
+l'état du premier. Chaque tâche film utilise désormais un sous-dossier
+distinct. Pour diagnostiquer une ancienne campagne, reprendre les
+instantanés de `data/<tâche>/snaps/` après avoir identifié le film dans
+le journal de la tâche.
