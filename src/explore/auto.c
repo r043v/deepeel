@@ -457,12 +457,16 @@ static void infer_union(const char *exe, const char *rom, const char *local, Uni
     merge_flags(un, cov);
 }
 
-static void write_png(const Union *un, const char *png, const char *id, const char *name) {
-    if (!un->n) return;
+static int write_png(const Union *un, const char *png, const char *id, const char *name) {
+    if (!un->n) return 0;
     DpCoreResult r; memset(&r, 0, sizeof r);
     r.rom_size = un->n; r.flags = un->u; r.inferred = un->inf; r.prov = un->prov;   // transposed bytes stay out of the map file: it shows this ROM's own evidence
     snprintf(r.rom_title, sizeof r.rom_title, "%s", name);
-    dp_core_write_map(png, id, name, &r);
+    char tmp[1300];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp.png", png) >= (int)sizeof tmp) return 0;
+    if (dp_core_write_map(tmp, id, name, &r) == 0 && !rename(tmp, png)) return 1;
+    unlink(tmp);
+    return 0;
 }
 
 
@@ -483,7 +487,7 @@ static unsigned live_fps(Task *t, uint64_t frame) {
     else if (now - t->fps_t >= 1.0) { t->fps = (unsigned)((double)(frame - t->fps_frame) / (now - t->fps_t) + 0.5); t->fps_t = now; t->fps_frame = frame; }
     return t->fps;
 }
-static int draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
+static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
     enum { INFO = 32, COVINFO = 116, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
     typedef struct { Task *film, *q[CAMP_QUADRANTS]; } Tile;
@@ -517,7 +521,7 @@ static int draw_live(const Union *un, const char *name, time_t t_start, const St
         if (z <= 1 || (rows * chh + GAP <= ah && 2 * GAP + mapw + cols * cw <= aw)) break;
     }
     int cwid = mapw, chei = maph + COVINFO;
-    DpCanvas *c = dp_canvas_new(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au); if (!c) return 1;
+    DpCanvas *c = dp_canvas_new(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au); if (!c) return DP_LIVEWIN_UNAVAILABLE;
     // coverage tile: redrawn once a second at most (it walks the whole ROM), copied from its cache otherwise
     int cx = GAP, cy = GAP;
     static DpCanvas *cache; static time_t cache_t;
@@ -576,9 +580,9 @@ static int draw_live(const Union *un, const char *name, time_t t_start, const St
         snprintf(l, sizeof l, "workers %zu-%zu: %d running", tile * CAMP_QUADRANTS + 1, (tile + 1) * CAMP_QUADRANTS, any);
         dp_canvas_text(c, tx + 2, ty + th + 23, l, 1, 0xffd0b060u);
     }
-    int gone = dp_livewin_show(c, "deepeel - live coverage") && !getenv("DEEPEEL_LIVE_DUMP");   // closed or no display: stop composing
+    DpLiveWinStatus status = dp_livewin_show(c, "deepeel - live coverage");
     dp_canvas_free(c);
-    return !gone;
+    return status;
 }
 
 static unsigned bitrev(unsigned v) { unsigned r = 0; for (int i = 0; i < 16; i++) { r = (r << 1) | (v & 1); v >>= 1; } return r; }
@@ -710,7 +714,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (repf) { fprintf(repf, "%s\t%s\t%u\t%s\t%s\n", mv[t->movie].path, mv[t->movie].emu, mv[t->movie].frames, stalled ? "stagnation" : !ok ? "failed" : *rl ? "ok" : cut ? "interrupted" : "not replayed", rl); fflush(repf); }
             } else {
                 if (t->kind == K_FORK) { forks_done++; no_gain = a ? 0 : no_gain + 1; }
-                if (snapf) { fprintf(snapf, "%s\t%u\t%u\t%zu\t%zu\t%s\t%u\t%.1f\n", gname[t->movie], t->frame, t->pass + 1, t->score, t->gain, t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : "random", t->depth, cpu); fflush(snapf); }
+                if (snapf && t->kind != K_BOOT) { fprintf(snapf, "%s\t%u\t%u\t%zu\t%zu\t%s\t%u\t%.1f\n", gname[t->movie], t->frame, t->pass + 1, t->score, t->gain, t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : "random", t->depth, cpu); fflush(snapf); }
                 if (!t->cut && (ok || t->kind == K_FORK)) stack_result(&stk, t, cpu, CAMP_BOOT_RANDOM_TASKS);
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);   // also of a run cut short: its bytes are known now
             }
@@ -842,9 +846,14 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (flight_root && *flight_root) {
                     snprintf(flight_dir, sizeof flight_dir, "%s/%s", flight_root, id);
                     A("--flight-dir"); A(flight_dir);
+                } else if (!strcmp(platform, "snes") && !getenv("DEEPEEL_FLIGHT_MB")) {
+                    // Movie checkpoints are sufficient for coverage. Keep the
+                    // per-instruction diagnostic recorder opt-in here.
+                    A("--flight-mb"); A("0");
                 }
                 mkdirs(snaps); A("--snap-every"); A(CAMP_STR(CAMP_SNAP_EVERY)); A("--snap-dir"); A(snaps);
-                A("--tas-stall"); A(CAMP_STR(CAMP_MOVIE_STALL)); A("--tas-report"); A(t->rep);
+                if (!nids) { A("--tas-stall"); A(CAMP_STR(CAMP_MOVIE_STALL)); }
+                A("--tas-report"); A(t->rep);
                 snprintf(t->shot, sizeof t->shot, "%s/summary.png", t->dir); A("--tas-summary"); A(t->shot);
                 // identity printed on the picture: the source emulator is the TASVideos API's (resolved when the movie was listed)
                 { const char *b = strrchr(mv[t->movie].path, '/'); A("--tas-name"); A(b ? b + 1 : mv[t->movie].path);
@@ -916,7 +925,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         }
         for (int sl = 0; sl < 2000 / CAMP_WINDOW_MS; sl++) {   // fast RSS watch and live window between two supervision ticks (~2 s)
             usleep(CAMP_WINDOW_MS * 1000);
-            if (win_on) win_on = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
+            if (win_on) {
+                DpLiveWinStatus status = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
+                if (status == DP_LIVEWIN_CLOSED) {
+                    stopping = 1;
+                    win_on = 0;
+                    break;
+                }
+                win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
+            }
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && !tk[i].over_t) {
                 size_t rss = proc_rss(tk[i].pid); if (rss > tk[i].rss_peak) tk[i].rss_peak = rss;
                 if (rss > CHILD_RSS_CAP) {
@@ -936,7 +953,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     transpose(&un, rom, other, mv, nm);
     save_union(&un, cb);
     infer_union(exe, rom, local, &un);
-    write_png(&un, png, "auto", name);
+    int png_ok = write_png(&un, png, "auto", name);
+    if (!png_ok) fprintf(stderr, "deepeel auto: could not write the final coverage PNG to %s\n", png);
     save_union(&un, cb);
     if (repf) fclose(repf);
     if (snapf) fclose(snapf);
@@ -947,5 +965,5 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             cl, png, rep_all, cb);
     for (size_t m = 0; m < nm; m++) { free(other[m].u); free(other[m].inf); free(other[m].prov); }
     free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(mv); stack_free(&stk); free(gname); free(gsib);
-    return 0;
+    return png_ok ? 0 : 1;
 }

@@ -167,7 +167,7 @@ typedef struct DpCoreConfig {
     unsigned random_runs;     // --random N: N seeded random-pad runs started from the start state (each stops on random_stall frames without a new ROM byte)
     uint32_t random_frames;   // --random-frames N: frame cap of one random run (0 = none: only stagnation stops a run)
     int observe;              // --observe: sessions only (movie, attract, random): no fork, no deferred state; the movie's end state runs on as attract
-    int lean_sessions;        // attract and random sessions run without forks (a slow machine plays far); their checkpoints still fork
+    int lean_sessions;        // attract and play sessions run without forks (a slow machine plays far); play checkpoints still fork
     uint32_t random_min;      // --random-min N: a random run lasts at least N frames before stagnation may end it
     unsigned random_first;    // --random-first N: seed rank of the first random run (parallel processes play different pads)
     unsigned random_no_start; // --random-no-start N: the first N random runs never press Start (no pause or menu); the others use every button

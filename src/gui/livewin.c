@@ -50,9 +50,9 @@ int dp_livewin_area(int *w, int *h) {
     if (!SDL_GetDisplayUsableBounds(win ? SDL_GetWindowDisplayIndex(win) : 0, &r) && r.w > 320 && r.h > 320) { *w = r.w - 20; *h = r.h - BARS; }
     return 0;
 }
-int dp_livewin_show(const DpCanvas *c, const char *title) {
+DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
     const char *dump = getenv("DEEPEEL_LIVE_DUMP"); static time_t dumped; if (dump && *dump && time(NULL) != dumped) { dumped = time(NULL); char tmp[4096]; snprintf(tmp, sizeof tmp, "%s.tmp", dump); if (dp_canvas_save_png(c, tmp)) rename(tmp, dump); }   /* whole file or the previous one */   // control output: what the window shows, once a second
-    if (!video()) return 1;
+    if (!video()) return DP_LIVEWIN_UNAVAILABLE;
     if (!win || tw != c->w || th != c->h) {   // a new layout resizes the same window: only the texture is made again
         if (tex) SDL_DestroyTexture(tex);
         if (!win) {
@@ -63,15 +63,23 @@ int dp_livewin_show(const DpCanvas *c, const char *title) {
             if (cw != c->w || ch != c->h) SDL_SetWindowSize(win, c->w, c->h);
         }
         tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h) : NULL;
-        if (!tex) { fprintf(stderr, "deepeel: live window unavailable: %s\n", SDL_GetError()); dead = 1; return 1; }
+        if (!tex) { fprintf(stderr, "deepeel: live window unavailable: %s\n", SDL_GetError()); dead = 1; return DP_LIVEWIN_UNAVAILABLE; }
         SDL_RenderSetLogicalSize(ren, c->w, c->h);   // resizing keeps the aspect ratio (letterbox)
         tw = c->w; th = c->h;
     }
     SDL_Event e;
-    while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_q))) { dp_livewin_close(); dead = 1; return 1; }
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_QUIT ||
+            (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE) ||
+            (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_q))) {
+            dp_livewin_close();
+            dead = 1;
+            return DP_LIVEWIN_CLOSED;
+        }
+    }
     SDL_UpdateTexture(tex, NULL, c->px, c->w * 4);
     SDL_RenderClear(ren); SDL_RenderCopy(ren, tex, NULL, NULL); SDL_RenderPresent(ren);
-    return 0;
+    return DP_LIVEWIN_SHOWN;
 }
 void dp_livewin_close(void) {
     if (tex) SDL_DestroyTexture(tex); if (ren) SDL_DestroyRenderer(ren); if (win) SDL_DestroyWindow(win);
@@ -79,7 +87,7 @@ void dp_livewin_close(void) {
     if (decor_dir[0]) { char link[128]; snprintf(link, sizeof link, "%s/libdecor-cairo.so", decor_dir); unlink(link); rmdir(decor_dir); decor_dir[0] = 0; unsetenv("LIBDECOR_PLUGIN_DIR"); }
 }
 #else
-int dp_livewin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return 1; }
+DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return DP_LIVEWIN_UNAVAILABLE; }
 int dp_livewin_area(int *w, int *h) { *w = 1900; *h = 1000; return 0; }
 void dp_livewin_close(void) {}
 #endif

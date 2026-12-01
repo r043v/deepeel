@@ -2491,7 +2491,9 @@ static void run_path(Worker *w, Pending *p) {
     uint64_t snap_found = run_c0 + run_d0, snap_f = sess_f0;   // --snap-min: what was found up to the last snapshot of this run
 #define RUN_STATS() do { if (rnd) fprintf(stderr, "random run %u: frames %llu code %llu last %llu data %llu last %llu\n", play_k, (unsigned long long)(m->frame(m) - sess_f0), \
         (unsigned long long)(run_c - run_c0), (unsigned long long)(run_cf - sess_f0), (unsigned long long)(run_d - run_d0), (unsigned long long)(run_df - sess_f0)); } while (0)
-    uint8_t *sess_seen = (attract && cfg->attract_stall) || (tas && tas_shift == 0 && cfg->tas_stall_frames) ? calloc(loc->rom_size / 8 + 1, 1) : NULL;   // ROM bytes this very session executed
+    const int count_session = (attract && cfg->attract_stall) ||
+        (tas && tas_shift == 0 && (cfg->tas_stall_frames || cfg->tas_report || cfg->tas_summary || flight));
+    uint8_t *sess_seen = count_session ? calloc(loc->rom_size / 8 + 1, 1) : NULL;   // ROM bytes this very session executed
     int framed = m->frame && (attract || play || cur_input);   // visit counts restart every frame: a game loop is not a runaway loop
     if (attract) loc->attract_paths++;
     if (play) loc->play_paths++;
@@ -2765,9 +2767,9 @@ static void run_path(Worker *w, Pending *p) {
                 if (!burst) core_watch_publish(cfg, m, f, (uint32_t)(f - sess_f0), (uint32_t)sess_limit);   // the live screen also follows the attract/play sessions
                 if ((attract || rnd) && cfg->live_frame) core_live_frame(cfg, m, f);
                 vid = ++w->path_id;
-                // B3: attract and play sessions drop live states into the same pool as the movie: a checkpoint every tas_ckpt_every
+                // B3: play sessions drop live states into the same pool as the movie: a checkpoint every tas_ckpt_every
                 // session frames (bounded by tas_ckpt_cap) continues as a free natural path
-                if ((attract || play) && !burst && !cfg->no_tas_ckpt && !cfg->observe && cfg->tas_ckpt_every && f > sess_f0 && (f - sess_f0) % cfg->tas_ckpt_every == 0 &&
+                if (play && !burst && !cfg->no_tas_ckpt && !cfg->observe && cfg->tas_ckpt_every && f > sess_f0 && (f - sess_f0) % cfg->tas_ckpt_every == 0 &&
                     (cfg->unbounded || __atomic_load_n(&sh->sess_ckpts, __ATOMIC_RELAXED) < cfg->tas_ckpt_cap)) {
                     uint8_t *cp = malloc(sh->sbytes ? sh->sbytes : 1);
                     if (cp) {

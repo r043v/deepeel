@@ -1718,7 +1718,16 @@ rendu. Le superviseur répartit les relectures TAS, la partie sans entrées, les
 essais aléatoires, les raccords de films et les fourches. Il collecte les
 instantanés et fusionne les cartes de couverture dans la mosaïque commune.
 On peut répéter `--movie-id ID` pour choisir les films à rejouer ensemble.
+Les films choisis explicitement sont rejoués jusqu'à leur fin même si la
+couverture stagne.
+Les sessions sans entrées alimentent la carte et la mosaïque. Leurs états ne
+sont pas mis en file pour des essais aléatoires, y compris après la fin des films.
+Fermer la fenêtre, presser Échap ou envoyer SIGINT arrête les travailleurs,
+fusionne leur couverture et écrit le PNG final dans le répertoire de la campagne.
 
+Les campagnes SNES utilisent les checkpoints TAS pour la couverture.
+L'enregistreur de diagnostic peut être activé via `DEEPEEL_FLIGHT_DIR`
+ou `DEEPEEL_FLIGHT_MB`.
 Sur SNES, l'adaptateur m0boy signale les lectures physiques de ROM, les
 instructions du S-CPU et du SA-1, les accès WRAM du S-CPU et les sources ROM
 des DMA vers la VRAM. Les fourches contrôlent le S-CPU. Pour Illusion of Gaia,
