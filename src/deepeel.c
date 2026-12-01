@@ -1503,7 +1503,7 @@ static int cmd_snes(int argc, char **argv) {
     }
     cfg.rom_image = image + header;
     cfg.rom_image_size = size - header;
-    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int, int, int);
+    extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int, int, int, int);
     const char *phase = getenv("DEEPEEL_DSY_SNES_BOUNDARY");
     unsigned boundary = !(tas || cfg.dsy_boot_frames) || !phase ? 0 :
                         !strcmp(phase, "lsnes-v085-compatibility") ? 241 :
@@ -1528,10 +1528,14 @@ static int cmd_snes(int argc, char **argv) {
     int wram_fill = s9x_poweron || (tas && compat &&
                     (!strcmp(compat, "lsnes-v085") || !strcmp(compat, "lsnes-v085-wram")))
                   ? 0x55 : -1;
+    const int session_screen = cfg.live_frame && (tas || cfg.random_runs || cfg.play_frames ||
+                                                   (!cfg.no_start_attract && cfg.attract_frames));
+    const int draw_steps = session_screen || cfg.watch_every || cfg.tas_summary || cfg.save_frames ||
+                           (tas && (cfg.flight_dir || getenv("DEEPEEL_FLIGHT_DIR") || dp_fb_ref_configured()));
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
                                         &movie, boundary, wram_fill, lsnes_v085 ? 186 : 0,
                                         lsnes_v085 ? 24607104u / 24u : 0, lsnes_v085 ? 0xff : -1,
-                                        s9x_poweron, bsnes_v087_poweron);
+                                        s9x_poweron, bsnes_v087_poweron, draw_steps);
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--summary");
     if (cc.watch) {

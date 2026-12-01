@@ -179,6 +179,17 @@ static uint8_t fetch(DpMachine *m, uint32_t addr) {
     return snes_peek(addr & 0xffffff);
 }
 static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n) {
+    /* A plain LoROM window is linear up to the end of its 32 KiB half-bank. */
+    const snes_cpu_t *cpu = &machine.cpu;
+    if (!machine.mdma_prefetched && !cpu->hirom && !cpu->exhirom &&
+        !machine.sa1_attached && !machine.fx_attached && !machine.dsp1_attached &&
+        n <= 0x8000u - (addr & 0x7fffu)) {
+        const int32_t index = snes_rom_index(addr & 0xffffff);
+        if (index >= 0 && n <= cpu->rom_bytes - (uint32_t)index) {
+            memcpy(out, cpu->rom + index, n);
+            return;
+        }
+    }
     for (unsigned i = 0; i < n; i++) out[i] = fetch(m, (addr & 0xff0000) | (uint16_t)(addr + i));
 }
 static void set_pc(DpMachine *m, uint32_t addr) {
@@ -201,20 +212,23 @@ static void movie_reset(void) {
     snes_set_joypad(input.pad);
 }
 
-static int step(DpMachine *m) {
+static int render_steps;
+
+static int step_with_render(DpMachine *m, int draw) {
     (void)m;
     instruction_executed = 0;
-    if (movie_boundary) snes_step_to_scanline(movie_boundary);
-    else snes_step();
+    snes_step_to_scanline_render(movie_boundary, draw);
     if (instruction_executed && input.reset_delay && !--input.reset_delay) movie_reset();
     machine.dsp.ring_r = machine.dsp.ring_w;
     return 1;
 }
 
+static int step(DpMachine *m) { return step_with_render(m, render_steps); }
+
 static int advance_frame(DpMachine *m, int draw) {
     const uint64_t start = frame(m);
     while (frame(m) == start) {
-        if (input.reset_delay) step(m);
+        if (input.reset_delay) step_with_render(m, draw);
         else snes_run_to_scanline(movie_boundary, draw);
     }
     machine.dsp.ring_r = machine.dsp.ring_w;
@@ -334,7 +348,8 @@ static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
                            uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
-                           int bsnes_v087_poweron) {
+                           int bsnes_v087_poweron, int draw_steps) {
+    render_steps = draw_steps;
     static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
