@@ -457,3 +457,9 @@ sont identiques à ceux de Snes9x 1.43 rr sur la ligne 225 de la trame 176 789.
 Les neuf captures consécutives du passage restent identiques
 en WRAM, VRAM, OAM, CGRAM et dans les 240 premiers octets
 d'A-RAM.
+
+Avec les quatre corrections du profil et les transferts octet
+par octet, 360M concorde en WRAM, VRAM, OAM et CGRAM aux 821
+repères espacés de 250 trames jusqu'à 205 001. La comparaison
+inclut les deux écarts isolés signalés plus haut ainsi que le
+décrochage durable de 201 006.
