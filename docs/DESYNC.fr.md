@@ -676,6 +676,11 @@ avec les valeurs lues ou écrites. Quand la capture fournit la colonne
 `state`, elle expose aussi les champs propres au cœur. Les traces
 Snes9x et m0boy y consignent le compteur et la marque d'attente du CPU
 ainsi que les interruptions en attente.
+`--sequence FIELD` compare par rang au sein de chaque trame et affiche
+le premier écart ainsi que l'événement de référence qui le précède.
+Répéter l'option pour comparer plusieurs colonnes, par exemple
+`--sequence pc --sequence a`. La comparaison conserve les répétitions
+et signale aussi la fin du flux quand un cœur produit moins d'événements.
 
 Pour un rejeu d'état SNES, `--batch` avance directement entre les
 frontières du film. Le rendu des pixels est omis en l'absence de

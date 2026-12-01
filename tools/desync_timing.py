@@ -4,7 +4,7 @@
 import argparse
 from collections import Counter, defaultdict, deque
 import csv
-from itertools import groupby
+from itertools import groupby, zip_longest
 from pathlib import Path
 
 
@@ -51,6 +51,30 @@ def frames(path, args):
         yield frame, [row for _, row in rows]
 
 
+def describe(row):
+    if row is None:
+        return "(end of events)"
+    fields = ("line", "unit", "cpu_clock", "apu_clock_or_credit",
+              "pc", "op", "a", "x", "y", "sp", "out0", "out1", "out2", "out3")
+    details = " ".join(f"{field}={row[field]}" for field in fields)
+    if row.get("state"):
+        details += " " + row["state"]
+    return details
+
+
+def compare_sequence(frame, reference, candidate, fields):
+    previous = None
+    for ordinal, (a, b) in enumerate(zip_longest(reference, candidate), 1):
+        if a is None or b is None or any(a.get(field) != b.get(field) for field in fields):
+            print(f"f{frame}: first sequence difference at event {ordinal}")
+            if previous:
+                print(f"  preceding reference {describe(previous)}")
+            print(f"  reference {describe(a)}")
+            print(f"  candidate {describe(b)}")
+            return
+        previous = a
+
+
 def compare_traces(args):
     groups = [frames(path, args) for path in (args.reference, args.candidate)]
     reference, candidate = [next(group, None) for group in groups]
@@ -58,35 +82,37 @@ def compare_traces(args):
         frame = min(item[0] for item in (reference, candidate) if item)
         a = reference[1] if reference and reference[0] == frame else []
         b = candidate[1] if candidate and candidate[0] == frame else []
-        pairs = compare(a, b, args.clocks_per_line, args.clock)
-        counts = Counter(pair[-1] for pair in pairs)
-        print(f"f{frame}: {len(pairs)} paired of {len(a)}/{len(b)}; "
-              f"candidate-reference clocks {dict(counts.most_common(8))}")
-        previous = None
-        for index, other_index, row, offset in pairs:
-            if previous:
-                last_index, last_other_index, last_row, last_offset = previous
-                change = offset - last_offset
-                if (index == last_index + 1 and other_index == last_other_index + 1
-                        and abs(change) >= args.min_change):
-                    print(f"  line {row['line']} after {last_row['pc']}: "
-                          f"{last_offset:+d} -> {offset:+d} ({change:+d})")
-            previous = (index, other_index, row, offset)
+        if args.sequence:
+            compare_sequence(frame, a, b, args.sequence)
+        else:
+            compare_offsets(frame, a, b, args)
         if reference and reference[0] == frame:
             reference = next(groups[0], None)
         if candidate and candidate[0] == frame:
             candidate = next(groups[1], None)
 
 
+def compare_offsets(frame, a, b, args):
+    pairs = compare(a, b, args.clocks_per_line, args.clock)
+    counts = Counter(pair[-1] for pair in pairs)
+    print(f"f{frame}: {len(pairs)} paired of {len(a)}/{len(b)}; "
+          f"candidate-reference clocks {dict(counts.most_common(8))}")
+    previous = None
+    for index, other_index, row, offset in pairs:
+        if previous:
+            last_index, last_other_index, last_row, last_offset = previous
+            change = offset - last_offset
+            if (index == last_index + 1 and other_index == last_other_index + 1
+                    and abs(change) >= args.min_change):
+                print(f"  line {row['line']} after {last_row['pc']}: "
+                      f"{last_offset:+d} -> {offset:+d} ({change:+d})")
+        previous = (index, other_index, row, offset)
+
+
 def show_events(args):
     for side, path in (("reference", args.reference), ("candidate", args.candidate)):
         for frame, row in window(path, args):
-            fields = ("line", "unit", "cpu_clock", "apu_clock_or_credit",
-                      "pc", "op", "a", "x", "y", "sp", "out0", "out1", "out2", "out3")
-            details = " ".join(f"{field}={row[field]}" for field in fields)
-            if row.get("state"):
-                details += " " + row["state"]
-            print(f"{side} f{frame} {details}")
+            print(f"{side} f{frame} {describe(row)}")
 
 
 def main():
@@ -99,7 +125,13 @@ def main():
     parser.add_argument("--last-frame", type=int, default=0xffffffff)
     parser.add_argument("--first-line", type=int, default=0)
     parser.add_argument("--last-line", type=int, default=0xffffffff)
-    parser.add_argument("--events", action="store_true", help="print the selected events from both cores")
+    display = parser.add_mutually_exclusive_group()
+    display.add_argument("--events", action="store_true", help="print the selected events from both cores")
+    display.add_argument("--sequence", metavar="FIELD", action="append",
+                         choices=("line", "unit", "cpu_clock", "apu_clock_or_credit",
+                                  "pc", "op", "a", "x", "y", "sp", "out0", "out1",
+                                  "out2", "out3", "state"),
+                         help="show the first different event in each frame by ordinal, repeatable")
     parser.add_argument("--address", type=lambda value: int(value, 0), action="append",
                         help="event address, repeatable")
     parser.add_argument("--clocks-per-line", type=int, default=1368)
