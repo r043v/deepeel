@@ -291,9 +291,11 @@ BizHawk. Le pilote vérifie la version et la trame déclarées dans
 chaque état. Les deux références SNES Lua utilisent le même encodeur
 DSY2 et la même validation de session.
 
-Les métadonnées TASVideos associent 859M à Snes9x 1.43 v9. Le
-[binaire historique](https://tasvideos.org/EmulatorResources/Snes9x)
-est disponible, son pilote de capture reste à écrire.
+TASVideos identifie les films 360M et 859M respectivement comme Snes9x 1.43
+et Snes9x 1.43 v9. Les deux versions peuvent être comparées avec le pilote
+SMV et une référence instrumentée issue de Snes9x rr 1.43 v18.1. Le
+manifeste conserve la version de publication et l'empreinte du binaire
+utilisé. La capture est alignée sur la ligne 224 en NTSC.
 
 Autour du premier reset de 4540M, lsnes peut franchir un bord vidéo
 pendant la synchronisation interne de sa sauvegarde. Le pilote signale

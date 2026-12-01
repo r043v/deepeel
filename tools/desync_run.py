@@ -79,18 +79,18 @@ def m0boy(args, stream, emulator, movie, reference=None):
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
     if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
         settings["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(movie))
-    if (args.platform == "snes" and not args.source_driver):
-        driver = SNES_REFERENCE_BINARIES.get(emulator, ("",))[0]
+    driver = SNES_REFERENCE_BINARIES.get(emulator, ("",))[0]
+    if args.platform == "snes" and not args.source_driver:
         if driver == "lsnes":
             settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "lsnes-v085-compatibility"
-        elif emulator == "Snes9x 1.43 v9":
+        elif driver == "snes9x":
             # snes9x latches the movie inputs at vcounter 224 (PPU.ScreenHeight)
             settings["DEEPEEL_DSY_SNES_BOUNDARY"] = os.environ.get(
                 "DEEPEEL_DSY_BOUNDARY_FORCE", "snes9x-compatibility")
-    if SNES_REFERENCE_BINARIES.get(emulator, ("",))[0] == "lsnes":
+    if driver == "lsnes":
         if args.compat:
             settings["DEEPEEL_TAS_SNES_COMPAT"] = args.compat
-    elif emulator == "Snes9x 1.43 v9":
+    elif driver == "snes9x":
         # snes9x fills WRAM with 0x55 at reset, like lsnes v085.
         settings["DEEPEEL_TAS_SNES_COMPAT"] = "snes9x"
     elif args.compat == "bsnes-v087-randomized":
@@ -120,17 +120,18 @@ def gambatte(args, stream, emulator, movie, reference):
     return command, {}, fingerprint(reference), ["frame", "native-save", "native-load"], None
 
 
+# Headless rr v18.1 capture build from the Snes9x 1.43 lineage.
+# Both TASVideos versions retain their own metadata in the session.
+SNES9X_143_REFERENCE = (
+    "snes9x", ".smv", "f45e60adcd7f3637d911e5c8ec403a4c0884c4945b5419198b7e8b37fd22627a")
+
 SNES_REFERENCE_BINARIES = {
     "lsnes rr2-β23 (with SGB Core)": (
         "lsnes", ".lsmv", "d2324a06e11881592227440790be95b01136a94a89c07fb28299bd8985173323"),
     "BizHawk 2.5.2": (
         "bizhawk", ".bk2", "d568e2f5f19def6f27eaa33fea997c5ee87f842e28939c8a88bcddd387d3219a"),
-    # Native Linux capture build of the snes9x-rr fork (snes9x 1.43 v18.1
-    # sources): same 1.43 core as the published Snes9x 1.43 v9, replaying SMV
-    # films headless for the DSY2 capture. Not the published v9 executable;
-    # documented as a tool observation.
-    "Snes9x 1.43 v9": (
-        "snes9x", ".smv", "f45e60adcd7f3637d911e5c8ec403a4c0884c4945b5419198b7e8b37fd22627a"),
+    "Snes9x 1.43": SNES9X_143_REFERENCE,
+    "Snes9x 1.43 v9": SNES9X_143_REFERENCE,
 }
 SNES9X_LUA51_SHA256 = "e7f71ab646fe4aa48985fd078b61b4b84579da8fcc100b49e6813fd16a15fc1b"
 BIZHAWK_LIBSNES_SHA256 = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9"
@@ -388,7 +389,7 @@ def replay(args):
             scanline = int(boundary)
         if args.compat == "bsnes-v087-randomized":
             scanline = 225
-        elif not scanline and emulator == "Snes9x 1.43 v9":
+        elif not scanline and slug == "snes9x":
             scanline = 224
         track["anchor"] = f"snes-scanline-{scanline}" if scanline else "movie-frame-end"
         track["domains"] = args.domain or list(DEFAULT_DOMAINS.get(slug, ["wram", "vram", "aram", "oam", "cgram"]))
