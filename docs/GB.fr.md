@@ -7043,3 +7043,9 @@ l'outil, cause non isolée, aucune référence FCEUX disponible localement).
 L’exploration PC Engine prend aussi en charge les images de piste de données
 CD-ROM² `.pcecd`. Voir [le guide PC Engine](PCE.fr.md) pour la conversion et
 les capacités du modèle CD.
+
+En campagne de couverture, la fin de chaque film est suivie d'au moins
+14 400 trames sans entrée. Ensuite, l'épilogue s'arrête après 7 200 trames
+sans nouveau code ni nouvelles données ROM. La stagnation en cours de
+film découvert automatiquement passe à 43 200 trames. Les films choisis
+explicitement sont rejoués jusqu'au bout.

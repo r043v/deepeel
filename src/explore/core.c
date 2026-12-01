@@ -2640,7 +2640,8 @@ static void run_path(Worker *w, Pending *p) {
                 if (tas_shift == 0 && cfg->tas_summary && cfg->tas_frames && shot_next < 8 && k >= (int64_t)((uint64_t)shot_next * cfg->tas_frames / 8)) { core_tas_shot(cfg, m, f, "key"); shot_next++; }
                 if (tas_shift == 0 && cfg->tas_stall_frames && sess_seen && k >= 0 && k < (int64_t)cfg->tas_frames) {
                     // stagnation: no ROM byte new to this replay for tas_stall_frames frames = a desynced (or idle) movie
-                    if (sess_cov != sess_last_cov) { sess_last_cov = sess_cov; sess_prog_f = f; }
+                    uint64_t cov = sess_cov + (w->cobs.data_new - run_d0);
+                    if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }
                     else if (f - sess_prog_f >= cfg->tas_stall_frames) {
                         tas_stalled_at = f; tas_last_new = sess_prog_f; core_tas_shot(cfg, m, f, "stall");
                         fprintf(stderr, "deepeel: TAS-STAGNATION movie frame %llu of %llu: no new ROM byte since frame %llu (%llu bytes): desynced or idle movie, replay stopped\n",
@@ -2794,8 +2795,8 @@ static void run_path(Worker *w, Pending *p) {
                         }
                     }
                 }
-                if (attract && cfg->attract_stall) {   // stop after attract_stall frames without a newly covered ROM byte
-                    uint64_t cov = sess_cov;
+                if (attract && cfg->attract_stall && sess_seen) {   // stop after attract_stall frames without new code or data
+                    uint64_t cov = sess_cov + (w->cobs.data_new - run_d0);
                     if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }
                     else if (f - sess_f0 >= cfg->attract_min && f - sess_prog_f >= cfg->attract_stall) { loc->session_frames += f - sess_f0; loc->session_stalls++; break; }
                 }

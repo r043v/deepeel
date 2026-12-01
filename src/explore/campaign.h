@@ -14,7 +14,7 @@
 #ifndef CAMP_FILM_PCT
 #define CAMP_FILM_PCT          50      /* movies hold at most this share of the workers while snapshot items wait */
 #endif
-#define CAMP_MOVIE_STALL       36000    /* movie frames without a new ROM byte = stagnation (10 min of game time: a game may walk known parts for long) */
+#define CAMP_MOVIE_STALL       43200    /* movie frames without a new ROM byte = stagnation (12 min of game time: a game may walk known parts for long) */
 
 /* ---- pad-driven play from each snapshot and from power-on: random pads, and splices of the movie ---- */
 #define CAMP_RANDOM_RUNS       4        /* seeded runs of one item (random pads, or 5 s movie segments drawn at random) */
@@ -52,8 +52,8 @@
 #define CAMP_ATTRACT_MAX       216000   /* hard cap, frames (1 h of game time) */
 #define CAMP_ATTRACT_MIN       36000    /* from power-on: at least this long before a stagnation stop (10 min) */
 #define CAMP_ATTRACT_STALL     3600     /* frames without a new ROM byte ends it (1 min) */
-#define CAMP_POST_ATTRACT_MIN  10800    /* from the end state of each movie: at least 3 min */
-#define CAMP_POST_ATTRACT_STALL 3600
+#define CAMP_POST_ATTRACT_MIN  14400    /* from the end state of each movie: at least 4 min */
+#define CAMP_POST_ATTRACT_STALL 7200   /* 2 min without progress during the ending */
 
 /* ---- machine load ---- */
 #define CAMP_SPARE_CPUS        0        /* cores left without a worker: none, every child runs at the lowest priority */
