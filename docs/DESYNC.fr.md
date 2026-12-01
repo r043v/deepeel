@@ -695,7 +695,9 @@ ainsi que les interruptions en attente.
 Les événements SPC700 indiquent le stade et la sortie des trois
 minuteries, leur masque d'activation et le compteur d'attente.
 `--sequence FIELD` compare par rang au sein de chaque trame et affiche
-le premier écart ainsi que l'événement de référence qui le précède.
+le premier écart ainsi que l'événement de référence qui le précède. Un champ
+de la colonne `state` se sélectionne avec `--sequence state.CLE`, par
+exemple `--sequence state.wait_counter`.
 Répéter l'option pour comparer plusieurs colonnes, par exemple
 `--sequence pc --sequence a`. La comparaison conserve les répétitions
 et signale aussi la fin du flux quand un cœur produit moins d'événements.

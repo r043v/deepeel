@@ -62,10 +62,34 @@ def describe(row):
     return details
 
 
+SEQUENCE_FIELDS = ("line", "unit", "cpu_clock", "apu_clock_or_credit",
+                   "pc", "op", "a", "x", "y", "sp", "out0", "out1",
+                   "out2", "out3", "state")
+
+
+def sequence_field(name):
+    if name in SEQUENCE_FIELDS:
+        return name
+    prefix, dot, key = name.partition(".")
+    if prefix == "state" and dot and key.isidentifier():
+        return name
+    raise argparse.ArgumentTypeError(f"unknown timing field: {name}")
+
+
+def sequence_value(row, field):
+    if not field.startswith("state."):
+        return row.get(field)
+    key = field[6:] + "="
+    for entry in (row.get("state") or "").split():
+        if entry.startswith(key):
+            return entry[len(key):]
+    return None
+
+
 def compare_sequence(frame, reference, candidate, fields):
     previous = None
     for ordinal, (a, b) in enumerate(zip_longest(reference, candidate), 1):
-        if a is None or b is None or any(a.get(field) != b.get(field) for field in fields):
+        if a is None or b is None or any(sequence_value(a, field) != sequence_value(b, field) for field in fields):
             print(f"f{frame}: first sequence difference at event {ordinal}")
             if previous:
                 print(f"  preceding reference {describe(previous)}")
@@ -127,10 +151,7 @@ def main():
     parser.add_argument("--last-line", type=int, default=0xffffffff)
     display = parser.add_mutually_exclusive_group()
     display.add_argument("--events", action="store_true", help="print the selected events from both cores")
-    display.add_argument("--sequence", metavar="FIELD", action="append",
-                         choices=("line", "unit", "cpu_clock", "apu_clock_or_credit",
-                                  "pc", "op", "a", "x", "y", "sp", "out0", "out1",
-                                  "out2", "out3", "state"),
+    display.add_argument("--sequence", metavar="FIELD", action="append", type=sequence_field,
                          help="show the first different event in each frame by ordinal, repeatable")
     parser.add_argument("--address", type=lambda value: int(value, 0), action="append",
                         help="event address, repeatable")
