@@ -108,9 +108,17 @@ static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
 
 static void smp_timing(void *user, int op, int32_t credit) {
     (void)user;
+    if (machine.frames < timing.first || machine.frames > timing.last) return;
     const snes_smp_t *s = &machine.smp;
+    const uint16_t *stage = machine.s9x_idle_skip ? s->wip_phase : s->timer_phase;
+    const uint8_t *output = machine.s9x_idle_skip ? s->ram + 0xfd : s->timer_out;
+    char state[128];
+    snprintf(state, sizeof state,
+             "timer_stage=%u/%u/%u timer_output=%u/%u/%u timer_enable=%u wait_counter=%u",
+             stage[0], stage[1], stage[2], output[0], output[1], output[2],
+             s->control & 7u, machine.smp_wait_counter);
     dp_timing_write(&timing, machine.frames, machine.scanline, "smp", timing_cpu_clock(), credit,
-                    s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out, "");
+                    s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out, state);
 }
 
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {

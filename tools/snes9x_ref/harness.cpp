@@ -58,9 +58,17 @@ void dp_ref_cpu_timing() {
 void dp_ref_smp_timing() {
     if (!dp_ref_timing_enabled) return;
     const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    if (frame < timing.first || frame > timing.last) return;
+    const unsigned enabled = !!APU.TimerEnabled[0] | (!!APU.TimerEnabled[1] << 1)
+                             | (!!APU.TimerEnabled[2] << 2);
+    char state[128];
+    snprintf(state, sizeof state,
+             "timer_stage=%u/%u/%u timer_output=%u/%u/%u timer_enable=%u wait_counter=%u",
+             APU.Timer[0], APU.Timer[1], APU.Timer[2],
+             IAPU.RAM[0xfd], IAPU.RAM[0xfe], IAPU.RAM[0xff], enabled, (unsigned)IAPU.WaitCounter);
     dp_timing_write(&timing, frame, CPU.V_Counter, "smp", CPU.Cycles, APU.Cycles,
                     (uint32)(IAPU.PC - IAPU.RAM), *IAPU.PC, APURegisters.YA.B.A,
-                    APURegisters.X, APURegisters.YA.B.Y, APURegisters.S, APU.OutPorts, "");
+                    APURegisters.X, APURegisters.YA.B.Y, APURegisters.S, APU.OutPorts, state);
 }
 }
 

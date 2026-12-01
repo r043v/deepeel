@@ -676,6 +676,8 @@ avec les valeurs lues ou écrites. Quand la capture fournit la colonne
 `state`, elle expose aussi les champs propres au cœur. Les traces
 Snes9x et m0boy y consignent le compteur et la marque d'attente du CPU
 ainsi que les interruptions en attente.
+Les événements SPC700 indiquent le stade et la sortie des trois
+minuteries, leur masque d'activation et le compteur d'attente.
 `--sequence FIELD` compare par rang au sein de chaque trame et affiche
 le premier écart ainsi que l'événement de référence qui le précède.
 Répéter l'option pour comparer plusieurs colonnes, par exemple
