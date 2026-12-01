@@ -282,3 +282,21 @@ trames 43 672–43 692 et 59 240–59 270 du film 859M, face au harnais
 Snes9x rr i386. Un essai facturant aussi le DMA général dans le
 compteur du S-CPU donne les mêmes quatre mémoires sur la fenêtre
 59 240–59 270. Cet essai reste écarté du profil.
+
+### Lecture absolue à cheval sur deux banques à 7 713
+
+À la ligne 53, `LDA $0000,Y` en `$83:CA72` utilise `Y=$FFFF`
+et charge un mot. Le profil de référence lit son octet haut dans
+la banque suivante. L'ancien interpréteur m0boy revenait au début
+de la banque courante et chargeait `$F000` au lieu de `$0000`.
+Le `BMI` en `$83:CA75` bifurquait et laissait cinq octets de
+WRAM différents sur plusieurs milliers de trames.
+
+L'interpréteur et le code généré utilisent l'adresse sur 24 bits
+pour les accès absolus. La retenue de l'index et celle de l'octet
+haut du mot se propagent à la banque. Cette correction relève du
+cœur 65816. Les deux rejeux concordent sur les quatre mémoires
+pour chacune des 26 trames de 7 697 à 7 722. La commande
+`deepeel desync timing --sequence pc` localise le premier changement
+de chemin, puis `--events` permet de comparer l'accumulateur au
+branchement.
