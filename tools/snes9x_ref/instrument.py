@@ -67,6 +67,9 @@ def main(source, output, kind):
             anchor = "\t\t\t\t++Movie.CurrentFrame;"
             text = replace(text, anchor, anchor +
                            "\n\t\t\t\tif (S9xMovieFrameHook) S9xMovieFrameHook(Movie.CurrentFrame);")
+        anchor = "\tdefault:\n\t\tS9xUpdateFrameCounter();\n\t\tbreak;\n\t}\n}"
+        text = replace(text, anchor, anchor.replace("\n\t\tbreak;",
+            "\n\t\tif (S9xMovieFrameHook) S9xMovieFrameHook(0);\n\t\tbreak;"))
     elif kind == "ppu":
         for unit in ("CPU", "PPU"):
             for name, result, args, call in (

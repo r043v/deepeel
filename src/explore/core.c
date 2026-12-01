@@ -3905,6 +3905,11 @@ static int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *ou
         fprintf(stderr, "deepeel: boot capture requires a fresh machine and neutral input\n");
         return 0;
     }
+    const char *from = getenv("DEEPEEL_DSY_FROM");
+    const char *sample = getenv("DEEPEEL_DSY_STRIDE");
+    const uint32_t first = from ? (uint32_t)strtoul(from, NULL, 10) : 1;
+    const uint32_t stride = sample ? (uint32_t)strtoul(sample, NULL, 10) : 1;
+    if (!first || first > cfg->dsy_boot_frames || !stride) return 0;
     DpDsyWriter writer;
     if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) {
         fprintf(stderr, "deepeel: cannot open %s for capture\n", cfg->dsy_path);
@@ -3922,7 +3927,9 @@ static int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *ou
         frame_steps++;
         uint64_t current = m->frame(m) - start;
         if (current == completed) continue;
-        if (current != completed + 1 || !dp_dsy_capture(&writer, m, (uint32_t)current)) break;
+        if (current != completed + 1) break;
+        if (current >= first && (current == cfg->dsy_boot_frames || (current - first) % stride == 0) &&
+            !dp_dsy_capture(&writer, m, (uint32_t)current)) break;
         completed = current;
         if (cfg->save_frames) core_save_frame(cfg, m, current);
         frame_steps = 0;

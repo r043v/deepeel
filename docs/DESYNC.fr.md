@@ -120,6 +120,20 @@ deepeel desync inspect --json temoin.dsy candidat.dsy autre.dsy
 deepeel nes explore jeu.nes --dsy-boot 10 boot.dsy
 ```
 
+Sur SNES, `desync run --boot` compare l'attract depuis la mise sous
+tension, avec les deux manettes au neutre. Compiler le harnais
+`tools/snes9x_ref/build_snes9x_ref.sh` pour la référence Snes9x 1.43 rr.
+Le profil Snes9x est utilisé par défaut. `--compat native` garde la
+temporisation native de m0boy au même repère de capture. `--image` est
+répétable et sauvegarde le rendu des deux cœurs aux trames demandées,
+indépendamment du pas d'échantillonnage DSY2.
+
+```sh
+deepeel desync run --boot --platform snes --rom jeu.sfc \
+  --reference /chemin/snes9x-capture --out attract --frames 12000 \
+  --sample-every 100 --image 9000 --image 10000
+```
+
 `DEEPEEL_DSY_FROM` et `DEEPEEL_DSY_FRAMES` bornent la fenêtre de capture.
 Le fichier commence par `DSY2`, suivi des enregistrements DSY1 en petit-boutiste.
 Pour produire un flux externe DSY2, le pilote doit capturer au même bord

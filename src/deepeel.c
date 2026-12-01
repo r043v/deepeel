@@ -1505,7 +1505,7 @@ static int cmd_snes(int argc, char **argv) {
     cfg.rom_image_size = size - header;
     extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int, int, int);
     const char *phase = getenv("DEEPEEL_DSY_SNES_BOUNDARY");
-    unsigned boundary = !tas || !phase ? 0 :
+    unsigned boundary = !(tas || cfg.dsy_boot_frames) || !phase ? 0 :
                         !strcmp(phase, "lsnes-v085-compatibility") ? 241 :
                         !strcmp(phase, "snes9x-compatibility") ? 224 :
                         phase[0] >= '0' && phase[0] <= '9' ? (unsigned)atoi(phase) : 0;
@@ -1524,14 +1524,14 @@ static int cmd_snes(int argc, char **argv) {
     else if (tas && !boundary && !strncmp(emu, "Snes9x", 6)) boundary = 224;
     // lsnes v085 and Snes9x fill WRAM with 0x55; randomized Libsnes
     // uses the runtime's power-on stream.
-    int wram_fill = tas && compat &&
-                    (!strcmp(compat, "lsnes-v085") || !strcmp(compat, "lsnes-v085-wram") ||
-                     !strcmp(compat, "snes9x"))
+    int s9x_poweron = (tas || cfg.dsy_boot_frames) && compat && !strcmp(compat, "snes9x");
+    int wram_fill = s9x_poweron || (tas && compat &&
+                    (!strcmp(compat, "lsnes-v085") || !strcmp(compat, "lsnes-v085-wram")))
                   ? 0x55 : -1;
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
                                         &movie, boundary, wram_fill, lsnes_v085 ? 186 : 0,
                                         lsnes_v085 ? 24607104u / 24u : 0, lsnes_v085 ? 0xff : -1,
-                                        tas && compat && !strcmp(compat, "snes9x"), bsnes_v087_poweron);
+                                        s9x_poweron, bsnes_v087_poweron);
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--summary");
     if (cc.watch) {

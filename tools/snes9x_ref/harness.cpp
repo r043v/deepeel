@@ -8,7 +8,7 @@
    device, no wine. Per-frame dumps happen through S9xMovieFrameHook, at the
    same anchor as the historical Lua frameadvance capture.
 
-   usage: snes9x-capture <rom> <movie> <out.dsy> <first_frame> <last_frame>
+   usage: snes9x-capture <rom> <movie|--boot> <out.dsy> <first_frame> <last_frame>
           [frame=freeze-path ...]
 */
 #include <stdio.h>
@@ -33,18 +33,25 @@
 extern void (*S9xMovieFrameHook)(uint32 frame);
 
 static DpTimingTrace timing;
+static bool boot;
+static uint32 boot_frame;
+
+static uint32 capture_frame_counter()
+{
+    return boot ? boot_frame : S9xMovieGetFrameCounter();
+}
 extern "C" {
 int dp_ref_timing_enabled;
 
 void dp_ref_io_timing(unsigned address, unsigned value, int write) {
     if (!dp_ref_timing_enabled) return;
-    const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    const uint32 frame = capture_frame_counter() + (CPU.V_Counter < PPU.ScreenHeight);
     dp_timing_write(&timing, frame, CPU.V_Counter, write ? "write" : "read",
                     CPU.Cycles, 0, address, -1, value, 0, 0, 0, APU.OutPorts, "");
 }
 
 void dp_ref_cpu_timing() {
-    const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    const uint32 frame = capture_frame_counter() + (CPU.V_Counter < PPU.ScreenHeight);
     if (frame < timing.first || frame > timing.last) return;
     char state[96];
     snprintf(state, sizeof state, "wait_counter=%u wait_marked=%d nmi=%d irq=%d",
@@ -57,7 +64,7 @@ void dp_ref_cpu_timing() {
 
 void dp_ref_smp_timing() {
     if (!dp_ref_timing_enabled) return;
-    const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    const uint32 frame = capture_frame_counter() + (CPU.V_Counter < PPU.ScreenHeight);
     if (frame < timing.first || frame > timing.last) return;
     const unsigned enabled = !!APU.TimerEnabled[0] | (!!APU.TimerEnabled[1] << 1)
                              | (!!APU.TimerEnabled[2] << 2);
@@ -95,7 +102,7 @@ void S9xTraceLineHook (void)
         if (!tracef)
             return;
     }
-    if (g_trace_last && S9xMovieGetFrameCounter () > g_trace_last)
+    if (g_trace_last && capture_frame_counter() > g_trace_last)
         return;   // bounded diagnosis trace
     // 5th word: one WRAM byte (DEEPEEL_SNES_WATCH_ADDR) sampled at the
     // same instant, for write dating (matches the m0boy line trace).
@@ -514,9 +521,28 @@ static void write_frame_image (uint32 frame)
         fail("cannot publish watch image");
 }
 
+static bool boot_image_selected(uint32 frame)
+{
+    if (frame < g_first || frame > g_last)
+        return false;
+    const char* list = getenv("DEEPEEL_DSY_IMAGE_FRAMES");
+    if (!list)
+        return frame == g_last || (frame - g_first) % g_stride == 0;
+    while (*list) {
+        char* end;
+        if (strtoul(list, &end, 10) == frame)
+            return true;
+        if (*end != ',')
+            break;
+        list = end + 1;
+    }
+    return false;
+}
+
 static void movie_frame_hook (uint32 frame)
 {
-    if (g_frames_dir)
+    if (boot) frame = ++boot_frame;
+    if (g_frames_dir && (!boot || boot_image_selected(frame)))
     {
         char previous[_MAX_PATH];
         sprintf(previous, "%s/frame-%u.png", g_frames_dir, frame - 1);
@@ -557,10 +583,11 @@ static void fail (const char* message)
 int main (int argc, char** argv)
 {
     if (argc < 6)
-        fail("usage: snes9x-capture <rom> <movie> <out.dsy> <first> <last> [frame=freeze]...");
+        fail("usage: snes9x-capture <rom> <movie|--boot> <out.dsy> <first> <last> [frame=freeze]...");
 
     const char* rom_path = argv[1];
     const char* movie_path = argv[2];
+    boot = !strcmp(movie_path, "--boot");
     const char* dsy_path = argv[3];
     g_first = (uint32) atoi(argv[4]);
     g_last = (uint32) atoi(argv[5]);
@@ -654,20 +681,23 @@ int main (int argc, char** argv)
     if (!Memory.LoadROM((char*) rom_path))
         fail("cannot load ROM");
 
-    struct MovieInfo info;
-    if (S9xMovieGetInfo(movie_path, &info) != SUCCESS)
-        fail("cannot read movie");
-    // Same negotiation as WinMoviePlay: honour the movie's sync flags.
-    uint8 sync_flags = info.SyncFlags;
-    if (sync_flags & MOVIE_SYNC_DATA_EXISTS)
+    if (!boot)
     {
-        if (Settings.SoundSync)
-            sync_flags |= MOVIE_SYNC_SYNCSOUND;
-        else
-            sync_flags &= ~MOVIE_SYNC_SYNCSOUND;
+        struct MovieInfo info;
+        if (S9xMovieGetInfo(movie_path, &info) != SUCCESS)
+            fail("cannot read movie");
+        // Same negotiation as WinMoviePlay: honour the movie's sync flags.
+        uint8 sync_flags = info.SyncFlags;
+        if (sync_flags & MOVIE_SYNC_DATA_EXISTS)
+        {
+            if (Settings.SoundSync)
+                sync_flags |= MOVIE_SYNC_SYNCSOUND;
+            else
+                sync_flags &= ~MOVIE_SYNC_SYNCSOUND;
+        }
+        if (S9xMovieOpen(movie_path, TRUE, sync_flags, info.SyncFlags2) != SUCCESS)
+            fail("cannot open movie");
     }
-    if (S9xMovieOpen(movie_path, TRUE, sync_flags, info.SyncFlags2) != SUCCESS)
-        fail("cannot open movie");
     // Tile caches and the reduced buffers; without it only the backdrop is
     // drawn (the movie's embedded savestate is not enough to set these up).
     if (!S9xGraphicsInit())
@@ -680,7 +710,7 @@ int main (int argc, char** argv)
 
     S9xMovieFrameHook = movie_frame_hook;
     // Watch mode (--frames-dir) replays the whole film; dumps stop at g_last.
-    while (last_written < g_last || (g_frames_dir && !S9xMovieFinished()))
+    while (last_written < g_last || (!boot && g_frames_dir && !S9xMovieFinished()))
         S9xMainLoop();
     if (fclose(dsy) != 0)
         fail("capture write failed");

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the same TAS in isolated processes and compare their DSY2 streams."""
+"""Compare DSY2 captures from isolated movie replays or neutral boots."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -272,6 +272,57 @@ def validate_stream(path, first, last, stride=1):
             raise ValueError(f"{path.name}: captures past requested frame {last}")
 
 
+def boot(args):
+    emulator = "Snes9x 1.43 rr"
+    domains = args.domain or ["wram", "vram", "oam", "cgram"]
+    track = {"index": 0, "movie": None, "emulator": emulator, "frames": args.frames,
+             "m0boy": "m0boy.dsy", "source": "source.dsy", "domains": domains,
+             "anchor": "snes-scanline-224"}
+    drivers = []
+    for name in args.core or ("m0boy", "source"):
+        stream = args.out / track[name]
+        settings = {"DEEPEEL_DSY_FROM": str(args.from_frame), "DEEPEEL_DSY_FRAMES": str(args.frames),
+                    "DEEPEEL_DSY_STRIDE": str(args.sample_every), "DEEPEEL_DSY_DIGEST": "0"}
+        if args.timing_trace:
+            settings["DEEPEEL_DSY_TIMING_TRACE"] = str(stream.with_suffix(".timing.tsv"))
+        if name == "m0boy":
+            binary = args.deepeel
+            command = [str(binary), *PLATFORM_COMMANDS["snes"], str(args.rom),
+                       "--dsy-boot", str(args.frames), str(stream), "--max-total", "0"]
+            settings["DEEPEEL_DSY_SNES_BOUNDARY"] = "snes9x-compatibility"
+            if args.compat != "native":
+                settings["DEEPEEL_TAS_SNES_COMPAT"] = "snes9x"
+            if args.images:
+                command += ["--save-frames", ",".join(map(str, args.images)),
+                            "--save-dir", str(args.out / "m0boy-images")]
+        else:
+            binary = args.reference[0]
+            command = [str(binary), str(args.rom), "--boot", str(stream),
+                       str(args.from_frame), str(args.frames)]
+            if args.images:
+                settings["DEEPEEL_DSY_IMAGE_FRAMES"] = ",".join(map(str, args.images))
+                command.append(f"--frames-dir={args.out / 'source-images'}")
+        drivers.append({"name": name, "binary": fingerprint(binary), "stream": stream.name,
+                        "log": name + ".log", "workdir": name, "command": command,
+                        "settings": settings, "capabilities": ["frame"]})
+    manifest = {"version": 2, "platform": args.platform, "initial_state": "boot",
+                "metadata": {"emulator": emulator, "frames": args.frames},
+                "first_frame": args.from_frame, "last_frame": args.frames,
+                "sample_every": args.sample_every, "inputs": {"rom": fingerprint(args.rom)},
+                "tracks": [track], "drivers": drivers}
+    args.out.mkdir(parents=True)
+    for driver in drivers:
+        (args.out / driver["workdir"]).mkdir()
+        if args.images:
+            (args.out / (driver["name"] + "-images")).mkdir()
+    save_json(args.out / "manifest.json", manifest)
+    with ThreadPoolExecutor(max_workers=len(drivers)) as workers:
+        jobs = [workers.submit(run_driver, driver, args.out) for driver in drivers]
+        for job in jobs:
+            job.result()
+    return inspect_session(args.deepeel, args.out)
+
+
 def replay(args):
     if args.source_movie:
         if len(args.reference) != 1 + len(args.source_movie):
@@ -438,10 +489,13 @@ def inspect_tracks(deepeel, out, manifest):
         validate_stream(out / stream, first, last, manifest.get("sample_every", 1))
     by_name = {driver["stream"]: driver for driver in drivers}
     report = []
-    lines = [f'Platform {manifest["platform"]} | movie frames {first}–{last}']
+    run_kind = "neutral boot" if manifest.get("initial_state") == "boot" else "movie"
+    lines = [f'Platform {manifest["platform"]} | {run_kind} frames {first}–{last}']
     sample_options = ["--sampled"] if manifest.get("sample_every", 1) != 1 else []
     for track in manifest["tracks"]:
         pair_streams = [track["m0boy"], track["source"]]
+        if run_kind == "neutral boot":
+            pair_streams.reverse()
         if not all(stream in by_name for stream in pair_streams):
             continue  # A single-core capture has a validated stream, but no pair.
         domain_options = [item for domain in track["domains"] for item in ("--domain", domain)]
@@ -451,9 +505,10 @@ def inspect_tracks(deepeel, out, manifest):
         for pair in pairs:
             pair["track"] = track["index"]
             pair["emulator"] = track["emulator"]
-            pair["movie"] = track["movie"]["path"]
+            pair["movie"] = track["movie"]["path"] if track["movie"] else None
             report.append(pair)
-        lines.append(f'Track {track["index"]}: {track["emulator"]} | {Path(track["movie"]["path"]).name} '
+        label = Path(track["movie"]["path"]).name if track["movie"] else "neutral input"
+        lines.append(f'Track {track["index"]}: {track["emulator"]} | {label} '
                      f'| {track["anchor"]}')
         if track["domains"]:
             lines.append("Compared domains: " + ", ".join(track["domains"]))
@@ -473,6 +528,9 @@ def main():
     parser.add_argument("--deepeel", required=True)
     parser.add_argument("--inspect-session", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--platform", choices=PLATFORM_COMMANDS, default="gbc")
+    parser.add_argument("--boot", action="store_true", help="compare neutral-input SNES boots")
+    parser.add_argument("--image", dest="images", type=int, action="append", default=[],
+                        help="save a rendered boot frame from each core, repeatable")
     parser.add_argument("--movie-id", help="TASVideos publication or submission ID")
     for name in ("rom", "movie", "bios", "out", "source-driver"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve())
@@ -490,13 +548,30 @@ def main():
     parser.add_argument("--allow-unpinned-reference", action="store_true",
                         help="accept a reference binary whose sha256 differs from the pinned one "
                              "(instrumented rebuild of the same sources; diagnosis only)")
-    parser.add_argument("--compat", choices=("lsnes-v085-wram", "lsnes-v085", "bsnes-v087-randomized"),
+    parser.add_argument("--compat", choices=("lsnes-v085-wram", "lsnes-v085", "bsnes-v087-randomized", "snes9x", "native"),
                         help="select a source-emulator compatibility profile for m0boy")
     parser.add_argument("--checkpoint", type=int, action="append", default=[])
     parser.add_argument("--core", choices=("m0boy", "source"), action="append")
     args = parser.parse_args()
-    if not args.inspect_session and any(getattr(args, name) is None for name in ("rom", "movie", "out", "frames")):
-        parser.error("--rom, --movie, --out and --frames are required")
+    if not args.inspect_session and any(getattr(args, name) is None for name in ("rom", "out", "frames")):
+        parser.error("--rom, --out and --frames are required")
+    if args.boot:
+        if (args.platform != "snes" or args.movie or args.movie_id or args.source_movie
+                or args.source_driver or args.bios or args.checkpoint or args.apu_trace):
+            parser.error("--boot requires SNES with neutral input and supports --image for rendered frames")
+        if len(args.reference) != int(not args.core or "source" in args.core):
+            parser.error("--boot needs one instrumented Snes9x --reference when capturing the source")
+        if args.compat not in (None, "snes9x", "native"):
+            parser.error("--boot supports --compat snes9x (default) or native")
+        if not 1 <= args.from_frame <= args.frames <= 0xffffffff:
+            parser.error("invalid boot capture window")
+        if any(not args.from_frame <= frame <= args.frames for frame in args.images):
+            parser.error("--image frames must lie within the capture window")
+    elif not args.inspect_session:
+        if args.movie is None:
+            parser.error("--movie or --boot is required")
+        if args.images or args.compat in ("native", "snes9x"):
+            parser.error("--image and native/snes9x compatibility selection require --boot")
     if len(args.domain) > 32 or any(not re.fullmatch(r"[a-zA-Z0-9_]{1,23}", name) for name in args.domain):
         parser.error("--domain accepts up to 32 names of at most 23 ASCII letters, digits or underscores")
     if args.core and len(set(args.core)) != len(args.core):
@@ -505,8 +580,8 @@ def main():
         parser.error("--sample-every must be a positive 32-bit integer")
     if args.batch and args.platform != "snes":
         parser.error("--batch currently requires SNES")
-    if args.sample_every != 1 and (not args.batch or args.source_driver):
-        parser.error("--sample-every requires --batch and bundled drivers")
+    if args.sample_every != 1 and (not (args.batch or args.boot) or args.source_driver):
+        parser.error("--sample-every requires --boot or --batch with bundled drivers")
     if args.timing_trace and (args.platform != "snes" or args.source_driver):
         parser.error("--timing-trace currently requires the bundled SNES drivers")
     if args.source_driver and args.reference:
@@ -517,7 +592,7 @@ def main():
     try:
         if args.inspect_session:
             return inspect_session(args.deepeel, args.inspect_session.resolve())
-        return replay(args)
+        return boot(args) if args.boot else replay(args)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(2, f"desync run: {error}\n")
 
