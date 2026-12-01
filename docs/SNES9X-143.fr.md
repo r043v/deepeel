@@ -247,3 +247,22 @@ toutes les cinq trames, la première différence est en WRAM à 59 245
 (`$7E:01E8`, `$6D` dans le harnais et `$6E` dans m0boy).
 La CGRAM diverge à l'échantillon 59 250. À 60 000, les quatre
 mémoires diffèrent.
+
+### Descripteur HDMA et transfert audio vers 59 245
+
+La capture de chaque trame date le premier écart de WRAM à 59 244
+(`$7E:01E8`, `$35` dans le harnais et `$36` dans m0boy).
+L'écart d'exécution apparaît dès 59 241. À la ligne 224, le HDMA
+recharge un descripteur en RAM après le `CMP` en `$82:91A4`.
+Dans Snes9x rr i386, `S9xGetByte` marque le dernier PC même si
+`CPU.InDMA` est actif. Le `BNE` suivant peut alors déclencher
+`CPUShutdown`. Le profil m0boy omettait la marque sur les lectures
+de descripteur et de pointeur indirect.
+
+À la ligne 256, au premier `BEQ` en `$83:C6F7`, le compteur vaut
+63 côté référence et 387 côté candidat. Le handler i386 teste la
+parité du résultat de la comparaison avec 2. Cette différence fait
+exécuter un `PLY` de plus au candidat. Le dépilement se termine
+plus tôt et le transfert audio suivant commence en avance. La
+capture `deepeel desync timing --events` expose désormais l'état
+d'attente qui départage ces branches.
