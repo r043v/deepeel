@@ -426,3 +426,20 @@ Sur 859M, une nouvelle comparaison dense place le décrochage
 suivant à 176 789, en WRAM `$000E`. L'A-RAM basse décroche à
 176 790. La capture de référence est dans
 `output/gaia-859m-177k-dense`.
+
+Avec la facturation exacte du DMA seule, les cinq repères communs
+entre 176 672 et 177 672 concordent en WRAM, VRAM, OAM, CGRAM et
+dans les 240 premiers octets d'A-RAM. Avec la correction d'entrée
+d'interruption en plus, les neuf trames consécutives de 176 784 à
+176 792 concordent dans ces domaines.
+
+La trace montre encore un écart transitoire à 176 789 malgré la
+concordance des captures mémoire. À la ligne 225, le premier
+`LDA $4210` remet à 2 le délai d'interruption de m0boy, alors
+que l'assembleur i386 décompte les itérations depuis le HBlank
+sans modifier le délai lors de cette lecture. La référence entre
+en `$00:800B` à 122 cycles maîtres, tandis que m0boy exécute une
+lecture supplémentaire de `$4210` en `$82:8053` et entre à 152.
+Le commit m0boy `ffdd48d` retire le réancrage à la lecture
+décrit dans la section sur le NMI. Le test vérifie que lire
+`$4210` efface le drapeau sans déplacer l'interruption.
