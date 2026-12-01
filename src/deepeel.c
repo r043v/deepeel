@@ -1510,6 +1510,8 @@ static int cmd_snes(int argc, char **argv) {
                         !strcmp(phase, "snes9x-compatibility") ? 224 :
                         phase[0] >= '0' && phase[0] <= '9' ? (unsigned)atoi(phase) : 0;
     const char *compat = getenv("DEEPEEL_TAS_SNES_COMPAT");
+    if (tas && (!compat || !*compat) && !strncmp(emu, "Snes9x", 6))
+        compat = "snes9x";
     int lsnes_v085 = tas && compat && !strcmp(compat, "lsnes-v085");
     int bsnes_v087_poweron = tas && compat && !strcmp(compat, "bsnes-v087-randomized");
     if (bsnes_v087_poweron && strcasecmp(emu, "BizHawk 2.5.2")) {

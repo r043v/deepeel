@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.455.0 LANGUAGES C)
+project(deepeel VERSION 0.456.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -327,6 +327,7 @@ add_library(deepeel_core STATIC
   src/mach/bh_cmd.c
   ${GEN}/dp_gbl_instances.c
   src/explore/results.c
+  src/explore/flightrec.c
   src/explore/core.c
   src/explore/auto.c
   src/explore/stack.c
@@ -440,7 +441,7 @@ set_target_properties(deepeel_msx PROPERTIES IMPORTED_LOCATION ${DP_MSX_ARCHIVE}
   INTERFACE_LINK_LIBRARIES deepeel_z80)
 add_dependencies(deepeel_msx dp_msx_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_msx)
-add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/platform/sega/registry.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/core.c)
+add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/platform/sega/registry.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c)
 target_link_libraries(deepeel_sega PUBLIC deepeel_core)
 target_link_libraries(deepeel_sega PUBLIC ZLIB::ZLIB)
 # Native 256-wide Master System instance of the GG runtime (GG_OUT_WIDTH=256,

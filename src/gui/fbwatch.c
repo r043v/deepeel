@@ -60,6 +60,40 @@ int dp_fb_ref_active(int i) {
     return ref_feed[i] && ref_feed[i]->magic == DP_MDRF_MAGIC;
 }
 
+int dp_fb_ref_configured(void) {
+    for (int k = 0; k < DP_NREF; k++)
+        if (env2(ref_env_g[k], ref_env[k])) return 1;
+    return 0;
+}
+
+static uint32_t ref_diff_vf[DP_NREF];
+static double   ref_diff_pct[DP_NREF];
+static int      ref_diff_div[DP_NREF];
+static int      ref_diff_have[DP_NREF];
+
+void dp_fb_set_diff(int i, uint32_t vframe, double diff_pct, int diverged) {
+    if (i < 0 || i >= DP_NREF) return;
+    pthread_mutex_lock(&mu);
+    ref_diff_vf[i] = vframe;
+    ref_diff_pct[i] = diff_pct;
+    ref_diff_div[i] = diverged;
+    ref_diff_have[i] = 1;
+    pthread_mutex_unlock(&mu);
+}
+
+int dp_fb_get_diff(int i, uint32_t *vframe, double *diff_pct, int *diverged) {
+    if (i < 0 || i >= DP_NREF) return 0;
+    pthread_mutex_lock(&mu);
+    int have = ref_diff_have[i];
+    if (have) {
+        if (vframe) *vframe = ref_diff_vf[i];
+        if (diff_pct) *diff_pct = ref_diff_pct[i];
+        if (diverged) *diverged = ref_diff_div[i];
+    }
+    pthread_mutex_unlock(&mu);
+    return have;
+}
+
 const char *dp_fb_ref_name(int i) {
     const char *n = i >= 0 && i < DP_NREF ? env2(ref_name_env_g[i], ref_name_env[i]) : NULL;
     return n && *n ? n : i >= 0 && i < DP_NREF ? ref_name_def[i] : "";

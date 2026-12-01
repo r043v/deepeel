@@ -6,6 +6,7 @@
 #include "font5x7.h"
 #include "../common.h"
 #include "../explore/core.h"
+#include "../explore/flightrec.h"
 #include "../explore/md_ref_feed.h"
 #include "../explore/ref_feed.h"
 #include <pthread.h>
@@ -93,11 +94,14 @@ static void *fb_main(void *arg) {
     int sized_key = 0;
     while (!atomic_load(&fb_quit)) {
         SDL_Event e;
-        while (SDL_PollEvent(&e))
+        while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE)) {
                 atomic_store(&fb_quit, 1);
                 kill(getpid(), SIGINT);   // closing the window ends the run like Ctrl-C (report written), not just the display
+            } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_d) {
+                dp_flight_global_request_dump();
             }
+        }
         int W = 640, H = 480;
         SDL_GetRendererOutputSize(ren, &W, &H);
         int w, h;
@@ -214,16 +218,24 @@ static void *fb_main(void *arg) {
             draw_text(ren, 6, ch + 16, l2, 1, gui_color(done ? DP_C_DIM : DP_C_TEXT));
             for (int t = 1; t < ncell; t++) {
                 int k = slot[t], ox = (t % cols) * cw, oy = (t / cols) * rowh;
-                char r2[96];
+                char r2[128];
                 static double rr_t[3], rr_v[3], rr_f[3]; double rn = watch_now();   // measured advance of this reference per wall second
                 if (rn - rr_t[k] >= 1.0) { if (rr_t[k] > 0 && rvf[k] >= rr_f[k]) rr_v[k] = (rvf[k] - rr_f[k]) / (rn - rr_t[k]); rr_t[k] = rn; rr_f[k] = rvf[k]; }
-                snprintf(r2, sizeof r2, "frame %u  %.0f f/s", (unsigned)rvf[k], rr_v[k]);
-                draw_text(ren, ox + 6, oy + ch + 2, dp_fb_ref_name(k), 1, gui_color(DP_C_TITLE));
-                draw_text(ren, ox + 6, oy + ch + 16, r2, 1, gui_color(rdone[k] ? DP_C_DIM : DP_C_TEXT));
+                uint32_t dvf = 0; double dpct = 0.0; int ddiv = 0;
+                int has_diff = dp_fb_get_diff(k, &dvf, &dpct, &ddiv);
+                if (has_diff)
+                    snprintf(r2, sizeof r2, "frame %u  %.0f f/s  diff %.1f%%%s",
+                             (unsigned)rvf[k], rr_v[k], dpct, ddiv ? " DIVERGE!" : "");
+                else
+                    snprintf(r2, sizeof r2, "frame %u  %.0f f/s", (unsigned)rvf[k], rr_v[k]);
+                SDL_Color tc = ddiv ? (SDL_Color){ 255, 90, 90 }
+                             : (has_diff && dpct >= 1.0 ? gui_color(DP_C_WARN) : gui_color(DP_C_TITLE));
+                draw_text(ren, ox + 6, oy + ch + 2, dp_fb_ref_name(k), 1, tc);
+                draw_text(ren, ox + 6, oy + ch + 16, r2, 1, ddiv ? tc : gui_color(rdone[k] ? DP_C_DIM : DP_C_TEXT));
             }
         }
         {   // info line: what the window is, how to leave it
-            char inf[200]; snprintf(inf, sizeof inf, "windowed - Esc closes this movie - tiles share one scale - cycle counts are tool observations");
+            char inf[200]; snprintf(inf, sizeof inf, "windowed - Esc closes - D dumps flight recorder - tiles share one scale");
             draw_text(ren, 6, H - FB_INFO + 3, inf, 1, gui_color(DP_C_DIM));
         }
         SDL_RenderPresent(ren);

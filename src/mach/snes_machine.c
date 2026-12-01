@@ -71,6 +71,15 @@ static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
 
 static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
     bus_memory(user, addr, value, write);
+    if (observers && observers->on_io) observers->on_io(user, addr, value, write);
+}
+
+static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, uint32_t bytes, unsigned mode) {
+    if (observers && observers->on_copy) {
+        /* Pack channel (bits 0..2), DMAP/HDMA mode (bits 3..11), and B-bus register $21xx (bits 12..19). */
+        const unsigned meta = (channel & 7u) | ((mode & 0x1FFu) << 3) | ((unsigned)bbus << 12);
+        observers->on_copy(user, abus, bytes, meta);
+    }
 }
 
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
@@ -78,7 +87,8 @@ static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     observers = hooks;
     observer_user = user;
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
-                               .wram = hooks ? bus_memory : NULL, .io = hooks ? bus_io : NULL};
+                               .wram = hooks ? bus_memory : NULL, .io = hooks ? bus_io : NULL,
+                               .dma = hooks && hooks->on_copy ? bus_dma : NULL};
     snes_sa1_sinks = (snes_sa1_sinks_t){.ctx = user, .access = hooks && hooks->on_rom ? sa1_access : NULL};
 }
 

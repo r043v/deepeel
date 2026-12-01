@@ -71,6 +71,24 @@ def watch(args):
     desync_run.validate_snes_reference(run, emulator, args.reference, args.movie)
     command, settings, _, _, _ = desync_run.m0boy(run, None, emulator, args.movie)
     command += ["--watch", "60"]
+    if args.mapwin:
+        command += ["--mapwin"]
+    if args.flight_dir:
+        flight_dir = Path(args.flight_dir).resolve()
+    else:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        tag = args.movie_id or folder_id or args.movie.stem
+        flight_dir = (Path(__file__).resolve().parent.parent / "output" / "watch" / f"flight-{tag}-{stamp}")
+    flight_dir.mkdir(parents=True, exist_ok=True)
+    command += ["--flight-dir", str(flight_dir)]
+    if args.flight_mb is not None:
+        command += ["--flight-mb", str(args.flight_mb)]
+    if args.flight_disk_every is not None:
+        command += ["--flight-disk-every", str(args.flight_disk_every)]
+    if args.diverge_pct is not None:
+        command += ["--diverge-pct", str(args.diverge_pct)]
+    if args.stop_on_diverge:
+        command += ["--stop-on-diverge"]
     fps = args.fps if args.fps is not None else os.environ.get("DP_WATCH_FPS", "60")
     settings.update(DP_WATCH_FPS=str(fps), DP_WATCH_SMOOTH="0", DEEPEEL_REF_NAME=emulator,
                     DEEPEEL_REF_WAIT_S="20")
@@ -125,6 +143,18 @@ def main():
                         help="accept an instrumented rebuild of the reference sources")
     parser.add_argument("--fps", type=float, default=None,
                         help="target watch FPS (0 = uncapped; default 60 or DP_WATCH_FPS)")
+    parser.add_argument("--mapwin", action="store_true",
+                        help="also open the live ROM coverage map window (--mapwin)")
+    parser.add_argument("--flight-dir", default=None,
+                        help="flight recorder output directory (default: output/watch/flight-<id>-<ts>)")
+    parser.add_argument("--flight-mb", type=int, default=None,
+                        help="flight recorder RAM quota in MiB (default: 128; 0 = off)")
+    parser.add_argument("--flight-disk-every", type=int, default=None,
+                        help="frames between periodic jump checkpoints on disk (default: 1000)")
+    parser.add_argument("--diverge-pct", type=float, default=None,
+                        help="screen pixel diff %% threshold triggering divergence dump (default: 5.0)")
+    parser.add_argument("--stop-on-diverge", action="store_true",
+                        help="stop replay immediately after dumping a divergence bundle")
     parser.add_argument("--compat", choices=("lsnes-v085", "lsnes-v085-wram"))
     try:
         return watch(parser.parse_args())

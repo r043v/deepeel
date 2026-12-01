@@ -2,6 +2,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "core.h"
+#include "flightrec.h"
 #include "stop.h"
 #include "tasshot.h"
 #include <lz4.h>
@@ -10,9 +11,13 @@
 #include "../report/report.h"
 // weak: the standalone kernel tests link without the framebuffer watch (src/gui/fbwatch.c)
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));
+extern int  dp_fb_ref_configured(void) __attribute__((weak));
+extern void dp_fb_sync_gate(uint64_t frame) __attribute__((weak));
 extern void dp_tasshot_capture(uint64_t, const char *, const uint32_t *, int, int) __attribute__((weak));
 extern int dp_tasshot_finish(const char *, const DpTasSummary *) __attribute__((weak));
 extern void dp_watch_audio(const int16_t *stereo, unsigned frames) __attribute__((weak));   // the sound of the frame about to be published (44.1 kHz stereo)
+
+static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump(); }
 
 #include <pthread.h>
 #include <errno.h>
@@ -174,6 +179,14 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--random-stall") && i + 1 < argc) { c->random_stall = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--save-frames") && i + 1 < argc) { c->save_frames = argv[i + 1]; return 2; }
     if (!strcmp(a, "--save-dir") && i + 1 < argc) { c->save_dir = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--flight-dir") && i + 1 < argc) { c->flight_dir = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--flight-mb") && i + 1 < argc) { c->flight_mb = (uint32_t)strtoul(argv[i + 1], NULL, 0); c->flight_mb_set = 1; return 2; }
+    if (!strcmp(a, "--flight-ram-every") && i + 1 < argc) { c->flight_ram_every = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--flight-disk-every") && i + 1 < argc) { c->flight_disk_every = (uint32_t)strtoul(argv[i + 1], NULL, 0); c->flight_disk_set = 1; return 2; }
+    if (!strcmp(a, "--diverge-pct") && i + 1 < argc) { c->diverge_pct = atof(argv[i + 1]); c->diverge_pct_set = 1; return 2; }
+    if (!strcmp(a, "--diverge-tol") && i + 1 < argc) { unsigned long v = strtoul(argv[i + 1], NULL, 0); c->diverge_tol = (uint8_t)(v > 255 ? 255 : v); return 2; }
+    if (!strcmp(a, "--diverge-frames") && i + 1 < argc) { c->diverge_frames = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--stop-on-diverge")) { c->stop_on_diverge = 1; return 1; }
     if (!strcmp(a, "--dsy-boot") && i + 2 < argc) {
         char *end;
         unsigned long frames = strtoul(argv[i + 1], &end, 10);
@@ -335,6 +348,7 @@ typedef struct {
     uint32_t *fedsrc;     // parallel to fed: rom index + 1 of the source byte of that copy
     uint32_t *fedprod;    // rom index + 1 of the last ROM cell read before a non-copy store (approximate producer)
     uint64_t data_new;   // ROM bytes this worker was the first to mark as data
+    DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
 } CopyObs;
 
 #define RUN_MIN 16
@@ -1542,6 +1556,7 @@ static void obs_read(void *u, uint32_t addr, uint8_t v) {
     if (o->r->reg_plat && !o->forced) {
         unsigned rs = reg_of(o->r, addr);
         if (rs && (o->r->reg_plat->io_regs[rs - 1].rw & 1)) __atomic_fetch_add(&o->r->reg_reads[rs - 1], 1, __ATOMIC_RELAXED);
+        if (rs && o->flight) dp_flight_io(o->flight, addr, v, 0, rs);
     }
     int64_t k = o->m->rom_index(o->m, addr);
     int64_t ri = k < 0 && o->ramread ? ridx(o->m, addr) : -1;
@@ -1614,8 +1629,11 @@ static inline uint32_t ckpt_site(DpMachine *m, const DpCoreResult *loc) {
     return k >= 0 && (size_t)k < loc->rom_size ? (uint32_t)k + 1u : 0;
 }
 
+static __thread int g_lean_drop;   // watch, single worker, movie main replay: nobody consumes the queue meanwhile
 static void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
     CopyObs *o = u;
+    if (o->flight && !o->forced) dp_flight_dma(o->flight, src, len, channel);
+    if (g_lean_drop) return;
     if (o->forced) { o->r->copy_forced += len; return; }
     for (uint32_t i = 0; i < len; i++) {
         int64_t k = o->m->rom_index(o->m, src + i);
@@ -1674,6 +1692,10 @@ static void obs_rom(void *u, uint32_t index, unsigned access) {
 // CPU port I/O: typed against the registry when the platform's registry is a port table
 static void obs_io(void *u, uint16_t port, uint8_t v, int write) {
     CopyObs *o = u;
+    if (o->flight && !o->forced && (!o->r->reg_plat || o->r->reg_plat->port_io)) {
+        unsigned slot = (o->r->reg_slot && o->r->reg_plat && o->r->reg_plat->port_io) ? o->r->reg_slot[port] : 0;
+        dp_flight_io(o->flight, port, v, write, slot);
+    }
     if (!o->r->reg_slot || !o->r->reg_plat->port_io || o->forced || !o->r->reg_slot[port]) return;
     unsigned rs = o->r->reg_slot[port] - 1u;
     if (write) {
@@ -1687,6 +1709,7 @@ static uint32_t obs_mode(void *u) { return ((CopyObs *)u)->forced ? 1u : 0u; }
 static void obs_write(void *u, uint32_t addr, uint8_t v) {
     CopyObs *o = u;
     unsigned rs1 = o->r->reg_plat && !o->forced ? reg_of(o->r, addr) : 0;
+    if (rs1 && o->flight) dp_flight_io(o->flight, addr, v, 1, rs1);
     if (rs1 && (o->r->reg_plat->io_regs[rs1 - 1].rw & 2)) {
         unsigned rs = rs1 - 1u;
         __atomic_fetch_add(&o->r->reg_writes[rs], 1, __ATOMIC_RELAXED);
@@ -1887,7 +1910,6 @@ static int spill_pack(uint8_t **ref, const uint8_t *state, uint32_t n, uint8_t *
     return 1;
 }
 enum { TAS_INPUT = 0x40000000, SESSION_ATTRACT = 0x20000000, SESSION_PLAY = 0x20001000 };
-static __thread int g_lean_drop;   // watch, single worker, movie main replay: nobody consumes the queue meanwhile, so a push is pure cost (LZ4 spool writes froze the window)
 // pushes p; when the RAM queue is full, appends it to the spool.  Returns 1 if spilled.
 static int queue_push(Shared *sh, DpMachine *m, Pending p) {
     if (p.state && (sh->cfg->observe ? p.input < SESSION_ATTRACT : g_lean_drop)) { free(p.state); return 0; }   // observation: sessions only
@@ -2401,6 +2423,49 @@ static void run_path(Worker *w, Pending *p) {
     int tas = cur_input >= TAS_INPUT && (cfg->tas_masks || cfg->tas_masks32) && m->frame && m->set_input;
     int tas_shift = tas ? (int)(cur_input - TAS_INPUT) - 3 : 0;
     uint64_t tas_last = ~0ull; int tas_ended = 0;
+    uint32_t tas_cur_pad = 0;
+    DpFlightRec *flight = NULL;
+    int ref_cfg = dp_fb_ref_configured ? dp_fb_ref_configured() : 0;
+    if (tas && tas_shift == 0) {
+        const char *ef_dir  = cfg->flight_dir ? cfg->flight_dir : getenv("DEEPEEL_FLIGHT_DIR");
+        const char *ef_mb   = getenv("DEEPEEL_FLIGHT_MB");
+        const char *ef_ram  = getenv("DEEPEEL_FLIGHT_RAM_EVERY");
+        const char *ef_disk = getenv("DEEPEEL_FLIGHT_DISK_EVERY");
+        const char *ef_pct  = getenv("DEEPEEL_DIVERGE_PCT");
+        const char *ef_tol  = getenv("DEEPEEL_DIVERGE_TOL");
+        const char *ef_fr   = getenv("DEEPEEL_DIVERGE_FRAMES");
+        const char *ef_stop = getenv("DEEPEEL_STOP_ON_DIVERGE");
+        int interactive = cfg->watch_every || ref_cfg || (ef_dir && *ef_dir) || cfg->flight_mb_set || cfg->flight_disk_set;
+        uint32_t mb = cfg->flight_mb_set ? cfg->flight_mb
+                    : (ef_mb && *ef_mb) ? (uint32_t)strtoul(ef_mb, NULL, 0)
+                    : (interactive ? 128u : 32u);
+        if (mb > 0) {
+            DpFlightConfig fc = {
+                .dir             = ef_dir && *ef_dir ? ef_dir : NULL,
+                .platform        = m->name,
+                .rom_path        = cfg->dsy_rom ? cfg->dsy_rom : cfg->tas_rom,
+                .movie_path      = cfg->dsy_movie ? cfg->dsy_movie : cfg->tas_name,
+                .ram_mb          = mb,
+                .ram_snap_every  = cfg->flight_ram_every ? cfg->flight_ram_every
+                                 : (ef_ram && *ef_ram ? (uint32_t)strtoul(ef_ram, NULL, 0) : 1u),
+                .disk_snap_every = cfg->flight_disk_set ? cfg->flight_disk_every
+                                 : (ef_disk && *ef_disk ? (uint32_t)strtoul(ef_disk, NULL, 0) : 1000u),
+                .diverge_pct     = cfg->diverge_pct_set ? cfg->diverge_pct
+                                 : (ef_pct && *ef_pct ? atof(ef_pct) : 5.0),
+                .diverge_tol     = cfg->diverge_tol ? cfg->diverge_tol
+                                 : (ef_tol && *ef_tol ? (uint8_t)strtoul(ef_tol, NULL, 0) : 16u),
+                .diverge_frames  = cfg->diverge_frames ? cfg->diverge_frames
+                                 : (ef_fr && *ef_fr ? (uint32_t)strtoul(ef_fr, NULL, 0) : 1u),
+                .stop_on_diverge = cfg->stop_on_diverge || (ef_stop && *ef_stop && *ef_stop != '0'),
+                .disk_auto       = interactive
+            };
+            flight = dp_flight_create(&fc, m);
+            if (flight) {
+                signal(SIGUSR1, flight_sigusr1);
+                w->cobs.flight = flight;
+            }
+        }
+    }
     if (cur_input >= TAS_INPUT) cur_input = 0;
     // generic long sessions (every platform with a frame counter): attract = no input for attract_frames frames;
     // play = a pad epoch schedule (nine epochs over play_frames frames, each session starting at another catalog entry)
@@ -2533,7 +2598,24 @@ static void run_path(Worker *w, Pending *p) {
                     if (f >= dsy_stop) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
                 }
                 if (tas_shift == 0 && cfg->save_frames && core_save_frame(cfg, m, f) && !cfg->dsy_aligned) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
-                if (tas_shift == 0) core_watch_publish(cfg, m, f, (uint32_t)f, (uint32_t)cfg->tas_frames);
+                if (tas_shift == 0) {
+                    static __thread uint32_t fpx[512 * 512];
+                    int fw = 0, fh = 0, have_px = 0;
+                    int want_watch = cfg->watch_every && m->render && dp_watch_frame && (f % cfg->watch_every == 0);
+                    int want_flight_scr = flight && m->render && (ref_cfg || want_watch || cfg->flight_dir);
+                    if ((want_watch || want_flight_scr) && m->render(m, fpx, 512u * 512u, &fw, &fh) && fw > 0 && fh > 0)
+                        have_px = 1;
+                    if (want_watch && have_px) {
+                        if (m->audio_read && dp_watch_audio) { int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024); if (n) dp_watch_audio(au, n); }
+                        dp_watch_frame(fpx, fw, fh, f, (uint32_t)f, (uint32_t)cfg->tas_frames, 0);
+                    } else if (!cfg->watch_every && ref_cfg && dp_fb_sync_gate) {
+                        dp_fb_sync_gate(f);
+                    }
+                    if (flight && dp_flight_on_frame(flight, m, f, tas_cur_pad, have_px ? fpx : NULL, fw, fh, sess_cov)) {
+                        __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED);
+                        pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu);
+                    }
+                }
                 if (tas_shift == 0) {   // DEEPEEL_TAS_HRAM=<file>: HRAM per movie frame, comparable with the old engine's dump
                     static FILE *hf; static int hinit;
                     if (!hinit) { hinit = 1; const char *hn = getenv("DEEPEEL_TAS_HRAM"); if (hn) hf = fopen(hn, "wb"); }
@@ -2665,7 +2747,11 @@ static void run_path(Worker *w, Pending *p) {
                         pthread_mutex_unlock(&sh->mu);
                     }
                 }
-                else m->set_input(m, k < 0 ? 0 : cfg->tas_masks32 ? cfg->tas_masks32[k] : cfg->tas_masks[k]);
+                else {
+                    uint32_t pad = k < 0 ? 0 : cfg->tas_masks32 ? cfg->tas_masks32[k] : cfg->tas_masks[k];
+                    tas_cur_pad = pad;
+                    m->set_input(m, pad);
+                }
             }
         }
         if (tas_ended) break;   // the movie is over: its forks (queued along the way) carry the exploration on, the path does not eat the budget
@@ -2803,6 +2889,7 @@ static void run_path(Worker *w, Pending *p) {
         int have_flow = isa->flow && isa->flow(bytes, pc, &fi);
         int len = have_flow && fi.length ? fi.length : isa->length(bytes[0]);   // flow first: length() is a second full decode
         if (len <= 0) len = 1;
+        if (flight) dp_flight_step(flight, pc, bytes, (unsigned)len);
         // nonsense cuts (E2, the GB legacy eviction mutualized): an executed
         // instruction in echo/OAM/I-O space, a RET whose stack left the RAM
         // space, or a slide through pure 00/FF padding ends the path — the
@@ -3347,6 +3434,11 @@ static void run_path(Worker *w, Pending *p) {
         if (fi.kind == DP_FLOW_COND) w->win_on = w->cobs.track = 0;
     }
     w->win_on = w->cobs.track = 0;
+    if (flight) {
+        w->cobs.flight = NULL;
+        dp_flight_destroy(flight);
+        flight = NULL;
+    }
     free(sess_seen);
 }
 

@@ -55,7 +55,7 @@ static inline int dp_md_ref_read(DpMdRefFeed *f, uint32_t *out, int *w, int *h,
         uint32_t s0 = f->seq;
         if (s0 & 1u) continue;
         __sync_synchronize();
-        static uint32_t stage[DP_MDRF_MAX_W * DP_MDRF_MAX_H];   // one reader thread: a torn copy never reaches the caller
+        static __thread uint32_t stage[DP_MDRF_MAX_W * DP_MDRF_MAX_H];   // thread-local staging buffer: safe across window + explorer threads
         memcpy(stage, (const void *)f->px, sizeof stage);
         int rw = (int)f->w, rh = (int)f->h, rv = (int)f->vframe, rt = (int)f->total, rd = (int)f->done;
         __sync_synchronize();

@@ -785,3 +785,7 @@ set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180
 
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
+
+add_executable(test_flightrec test_flightrec.c)
+target_link_libraries(test_flightrec PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
+add_test(NAME flightrec COMMAND test_flightrec ${CMAKE_CURRENT_BINARY_DIR}/flightrec_test_out)

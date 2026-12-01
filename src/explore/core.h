@@ -179,6 +179,18 @@ typedef struct DpCoreConfig {
     unsigned random_hold;     // --random-hold N: one press in N of a random run is held 0.5 to 4 s instead of 8 frames (0: none)
     unsigned random_movie;    // --random-movie N: the first N random runs play 5 s segments of the --tas movie, drawn at random, instead of random pads
     uint32_t random_stall;    // --random-stall N: frames without a new ROM byte that end a random run (default 36000 = 10 min of game time)
+    // generic flight recorder & dual-screen divergence detector (src/explore/flightrec.h)
+    const char *flight_dir;       // --flight-dir DIR: jump checkpoints & divergence bundles
+    uint32_t flight_mb;           // --flight-mb N: RAM quota in MiB (0 disables)
+    int      flight_mb_set;
+    uint32_t flight_ram_every;    // --flight-ram-every N: frames between in-RAM snapshots
+    uint32_t flight_disk_every;   // --flight-disk-every N: frames between disk jump checkpoints
+    int      flight_disk_set;
+    double   diverge_pct;         // --diverge-pct P: screen pixel diff % trigger (default 5.0)
+    int      diverge_pct_set;
+    uint8_t  diverge_tol;         // --diverge-tol T: per-channel RGB tolerance (default 16)
+    uint32_t diverge_frames;      // --diverge-frames N: consecutive differing frames required (default 1)
+    int      stop_on_diverge;     // --stop-on-diverge: halt replay after dumping divergence bundle
 } DpCoreConfig;
 
 typedef struct DpCoreResult {

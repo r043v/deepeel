@@ -28,8 +28,12 @@ int dp_fb_caption_read(char *c1, size_t n1, char *c2, size_t n2);
 // external harness's latest frame; returns 0 without a feed or frame yet
 // feed 0: DEEPEEL_MD_REF_FEED, feed 1: DEEPEEL_MD_REF2_FEED; dp_fb_ref_name gives the emulator's name
 int dp_fb_ref_active(int i);
+int dp_fb_ref_configured(void);
 // replay sync: call once per replayed frame; publishes our frame to the references and waits while we are more than two frames ahead of the slowest live one
 void dp_fb_sync_gate(uint64_t frame);
+// live dual-screen divergence telemetry (updated by flight recorder, read by watch window)
+void dp_fb_set_diff(int i, uint32_t vframe, double diff_pct, int diverged);
+int  dp_fb_get_diff(int i, uint32_t *vframe, double *diff_pct, int *diverged);
 // seconds spent waiting in the gate so far (the window derives the unsynchronised speed), and a reference's own unsynchronised speed in tenths of frames/s
 double dp_fb_sync_waited(void);
 uint32_t dp_fb_ref_unsync_x10(int i);

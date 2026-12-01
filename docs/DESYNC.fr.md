@@ -620,3 +620,21 @@ Résultat vérifié en DSY2 sur *Illusion of Gaia (USA)* / 859M :
   f18000..f21735 et f21841..f22500 (`max_wram = 72` octets transitoires de
   pile pendant l'upload f21750, `a_noecho = 1` = uniquement `$00F3` DSP).
 
+## Enregistreur de vol générique et détecteur de divergence écran (`flightrec`)
+
+`src/explore/flightrec.h` / `flightrec.c` équipe désormais le noyau générique
+(`src/explore/core.c`) pour **toutes les plateformes et tous les cœurs**,
+**avec ou sans fenêtre `--watch`** :
+
+- **Quota RAM automatique (`--flight-mb N` / `DEEPEEL_FLIGHT_MB`, défaut 128 Mio en mode interactif, 32 Mio en headless, 0 = désactivé)** :
+  - ~50 % alloués à un anneau circulaire lock-free d'événements **opcode par opcode + matériel** (`STEP`, `IOR`/`IOW` MMIO et ports, `DMA`/`HDMA`, `FRAME`, `DIVERGE`, 24 octets/entrée).
+  - ~40 % alloués à un anneau de **snapshots d'état complets en RAM** (`m->save`, dimensionné sur `m->state_bytes`, `--flight-ram-every N`, défaut 1 trame).
+  - ~10 % alloués à un anneau **DSY2 matériel en RAM** (16 dernières trames via `dp_dsy_capture` / `open_memstream` : WRAM, VRAM, A-RAM, OAM, CGRAM, registres CPU/APU/PPU/DSP/DMA, cycles) et à un anneau de 16 écrans candidats.
+- **Snapshots de saut périodiques sur disque (`--flight-disk-every N` / `DEEPEEL_FLIGHT_DISK_EVERY`, défaut 1 000 trames)** : écrits de façon atomique sous `<flight-dir>/jump/f<N>.state` + `index.tsv`, directement rechargeables par `--from-state`.
+- **Analyseur double-écran en temps réel (`--diverge-pct`, défaut `5.0 %`, `--diverge-tol`, défaut `16/255`, `--diverge-frames`, défaut `1`)** : compare chaque image reçue d'une référence (`DpMdRefFeed` / `DEEPEEL_REF_FEED`) contre l'écran candidat de la **même trame exacte** (`ref_vframe`), affiche `diff X.X%` / `DIVERGE!` dans la fenêtre watch, et déclenche un dump complet (également déclenchable manuellement par touche `D` ou `SIGUSR1`) sous `<flight-dir>/diverge-f<N>/` :
+  - `summary.json`, `summary.txt` (incluant la commande `--from-state` prête à relancer) ;
+  - `timeline.tsv`, `events.bin`, `events.tsv`, `hw_log.tsv` ;
+  - `state.dsy` (flux DSY2 standard), `snapshots/f*.state`, `screens/{ours,ref,diff}-f<N>.ppm`.
+- Côté SNES (`src/mach/snes_machine.c`, `src/deepeel.c`) : les puits `snes_sinks.dma` (MDMA + HDMA) et `bus_io` sont branchés sur les observateurs génériques, et `cmd_snes` sélectionne automatiquement le profil `snes9x` pour les films `Snes9x` (y compris en campagne autonome `deepeel ROM` / fenêtre `live coverage`).
+
+
