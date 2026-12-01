@@ -481,3 +481,25 @@ Les flux de référence sont dans `output/gaia-360m-reference-full`
 et `output/gaia-859m-reference-full`. Les flux m0boy correspondants
 sont dans `output/gaia-360m-nmi-anchor-full` et
 `output/gaia-859m-nmi-anchor-full`.
+
+## 14. Optimisation du cœur et campagne de couverture
+
+Le rendu par ligne partage les lectures de carte et de plans sur les pixels
+d'une même rangée de tuile hors mosaïque et offset par tuile. Il prépare les
+intensités RGB une fois par ligne et calcule uniquement les fenêtres
+consultées. Pour le LoROM simple, deepeel récupère les octets contigus d'une
+instruction en un seul accès à la ROM. Les travailleurs sans image à publier
+sautent la composition des pixels en conservant les indicateurs de sprites.
+
+Les 100 000 lignes de rendu comparées à la version précédente, avec les huit
+modes graphiques, donnent les mêmes pixels et les mêmes indicateurs de
+débordement des sprites. Sur les deux films, les 21 repères du test après
+optimisation concordent avec la référence i386 en WRAM, VRAM, OAM, CGRAM et
+dans les 240 premiers octets d'A-RAM. Le test va jusqu'à 20 001 pour 360M
+et 20 672 pour 859M.
+
+La campagne `output/gaia-1.43-livecoverage-fast` rejoue 360M et 859M
+jusqu'au bout, y compris pendant une stagnation de la couverture. Les films
+fournissent des checkpoints à la campagne, et les sessions attract
+alimentent la carte et la fenêtre sans en fournir. Fermer la fenêtre
+déclenche la fusion de la couverture et l'écriture du PNG final.
