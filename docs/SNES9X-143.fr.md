@@ -43,7 +43,7 @@ La référence Linux/Win32 de Snes9x 1.43 v9 linke le cœur assembleur `i386/cpu
 
 Activée par défaut (`Settings.Shutdown = TRUE`, `i386/asmops.h:CPUShutdown`) :
 
-- **Marquage** : toute lecture en RAM (WRAM `$7E–$7F`, miroir `$0000–$1FFF` en banques `$00–$3F`/`$80–$BF`, SRAM `$6000–$7FFF`) enregistre `WaitAddress = PCAtOpcodeStart`.
+- **Marquage** : toute lecture en RAM (WRAM `$7E–$7F`, miroir `$0000–$1FFF` en banques `$00–$3F`/`$80–$BF`, SRAM `$6000–$7FFF`) enregistre `WaitAddress = PCAtOpcodeStart`. Les lectures des registres `$4210` et `$4212` font de même dans `S9xGetCPU`.
 - **Effacement** : les instructions `INC`/`DEC` (registre ou mémoire) remettent `WaitAddress = 0`. En revanche, **`PLY` (et les autres `PL*`) ne remettent pas `WaitAddress` à zéro**.
 - **Compteur de garde** : `WaitCounter` est incrémenté à chaque événement HBlank (`HBLANK_START` et `HBLANK_END`). Lorsqu'un branchement conditionnel pris (`BEQ`, `BNE`, `BMI`, `BPL`, `BCC`, `BCS`, `BVC`, `BVS`) saute exactement sur `WaitAddress` :
   - si `WaitCounter > 0`, il est ramené à `1` (s'il était `>= 2`) puis décrémenté ;
@@ -165,8 +165,18 @@ candidat. Une sonde qui remet uniquement `$51` à la phase de référence
 quatre mémoires concordent jusqu'à 32 000, puis une autre divergence
 apparaît.
 
-
 Le rattrapage après le DMA VRAM de 2 048 octets à la ligne 234 rétablit
 la phase du séquenceur. Après reprise à la trame 22 200, les valeurs de
 `$51` sont 28, 60 puis 92 aux trames 22 329 à 22 331, identiques à la
 référence.
+
+
+À la trame 32 216, la boucle d'attente NMI en `$82:804D` lisait
+`$4210` sans armer `CPUShutdown` côté candidat. La fenêtre de
+dépaquetage `PLY; BEQ` en `$83:C6F6` se terminait assez tôt pour que
+le jeu passe dans le VBlank une trame avant la référence. `$7E:0036`
+restait alors en avance et la divergence visuelle reprenait à la
+trame 33 026. Avec le marquage des deux registres, WRAM, VRAM, OAM
+et CGRAM concordent aux trames 32 211 à 32 230 et aux échantillons
+jusqu'à 38 000. Le correctif DMA passe également la fenêtre complète
+28 447 à 28 455.
