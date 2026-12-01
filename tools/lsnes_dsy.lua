@@ -106,8 +106,10 @@ if timing_path then
     local function on_instruction(...)
         checked(trace, ...)
     end
-    memory.registertrace(0, on_instruction)
-    memory.registertrace(1, on_instruction)
+    if not timing_watch_only then
+        memory.registertrace(0, on_instruction)
+        memory.registertrace(1, on_instruction)
+    end
     local function trace_bus(unit, address, value)
         local frame = movie.currentframe()
         if frame < first_frame or frame > last_frame then return end

@@ -166,13 +166,14 @@ static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     (void)m;
     dp_timing_init(&timing);
     init_timing_watch();
+    const int trace_instructions = timing.file && !getenv("DEEPEEL_DSY_TIMING_WATCH_ONLY");
     observers = hooks;
     observer_user = user;
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
                                .wram = hooks || timing_watch_count ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
                                .dma = hooks && hooks->on_copy ? bus_dma : NULL,
-                               .cpu_timing = timing.file ? cpu_timing : NULL,
-                               .smp_timing = timing.file ? smp_timing : NULL};
+                               .cpu_timing = trace_instructions ? cpu_timing : NULL,
+                               .smp_timing = trace_instructions ? smp_timing : NULL};
     snes_sa1_sinks = (snes_sa1_sinks_t){.ctx = user, .access = hooks && hooks->on_rom ? sa1_access : NULL};
 }
 

@@ -72,7 +72,9 @@ end
 for frame = 1, last_frame do
     running_frame = frame
     if timing and frame == first_frame then
-        event.onmemoryexecuteany(trace_callback, "deepeel timing", "System Bus")
+        if not timing_watch_only then
+            event.onmemoryexecuteany(trace_callback, "deepeel timing", "System Bus")
+        end
         for _, address in ipairs(timing_watch) do
             event.onmemoryread(function() checked(trace_bus, "read", address) end,
                 address, "deepeel timing read", "System Bus")

@@ -66,7 +66,9 @@ def main():
     timing_path = lua_path(Path(trace)) if trace else "nil"
     timing_watch = ",".join(hex(int(address, 0)) for address in
                             os.environ.get("DEEPEEL_DSY_TIMING_WATCH", "").split(",") if address)
-    settings = [f"local timing_path = {timing_path}", f"local timing_watch = {{{timing_watch}}}",
+    watch_only = os.environ.get("DEEPEEL_DSY_TIMING_WATCH_ONLY") == "1"
+    settings = [f"local timing_watch_only = {str(watch_only).lower()}",
+                f"local timing_path = {timing_path}", f"local timing_watch = {{{timing_watch}}}",
                 f"local first_frame = {args.from_frame}", f"local last_frame = {args.frames}",
                 f"local sample_every = {args.sample_every}",
                 f"local capture_path = {lua_path(capture)}",
@@ -129,8 +131,8 @@ def main():
         if trace:
             timing = cwd / Path(trace).name if lsnes else Path(trace)
             with timing.open() as stream:
-                if not stream.readline() or not stream.readline():
-                    raise ValueError("no instruction events in reference timing trace")
+                if not stream.readline() or (not watch_only and not stream.readline()):
+                    raise ValueError("missing reference timing trace data")
             if lsnes:
                 timing.replace(trace)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:

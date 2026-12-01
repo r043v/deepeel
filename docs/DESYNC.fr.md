@@ -887,3 +887,9 @@ modes d’adressage utilisent encore le chemin générique du bus.
 La capture lsnes désactive la cadence temps réel avec
 `set-speed turbo`. Les 60 premières trames de 4540M donnent un
 DSY2 identique octet pour octet avec et sans cette commande.
+
+`desync run --timing-trace --timing-watch-only --timing-watch 0xADRESSE`
+capture les accès au bus sans tracer toutes les instructions. Le
+mode est disponible pour lsnes, BizHawk et m0boy. Un TSV contenant
+uniquement son en-tête indique qu’aucun accès observé n’a eu lieu
+dans la fenêtre demandée.

@@ -58,7 +58,10 @@ def timing_watch_env(args):
     if not args.timing_watch:
         return {}
     addresses = ",".join(hex(address) for address in dict.fromkeys(args.timing_watch))
-    return {"DEEPEEL_DSY_TIMING_WATCH": addresses}
+    settings = {"DEEPEEL_DSY_TIMING_WATCH": addresses}
+    if args.timing_watch_only:
+        settings["DEEPEEL_DSY_TIMING_WATCH_ONLY"] = "1"
+    return settings
 
 
 def m0boy(args, stream, emulator, movie, reference=None):
@@ -568,6 +571,8 @@ def main():
     parser.add_argument("--timing-trace", action="store_true", help="record SNES CPU and SMP instruction timing")
     parser.add_argument("--timing-watch", type=lambda value: int(value, 0), action="append", default=[],
                         help="include accesses to this SNES address in the timing trace, repeatable")
+    parser.add_argument("--timing-watch-only", action="store_true",
+                        help="record only watched bus accesses in the timing trace")
     parser.add_argument("--apu-trace", action="store_true", help="record SNES APU port exchanges")
     parser.add_argument("--allow-unpinned-reference", action="store_true",
                         help="accept a reference binary whose sha256 differs from the pinned one "
@@ -608,6 +613,8 @@ def main():
         parser.error("--batch currently requires SNES")
     if args.sample_every != 1 and (not (args.batch or args.boot) or args.source_driver):
         parser.error("--sample-every requires --boot or --batch with bundled drivers")
+    if args.timing_watch_only and not args.timing_watch:
+        parser.error("--timing-watch-only needs at least one --timing-watch address")
     if args.timing_watch and (not args.timing_trace or args.boot or
                               any(not 0 <= address <= 0xffffff for address in args.timing_watch)):
         parser.error("--timing-watch needs --timing-trace on a movie and 24-bit addresses")
