@@ -180,3 +180,13 @@ trame 33 026. Avec le marquage des deux registres, WRAM, VRAM, OAM
 et CGRAM concordent aux trames 32 211 à 32 230 et aux échantillons
 jusqu'à 38 000. Le correctif DMA passe également la fenêtre complète
 28 447 à 28 455.
+
+
+Les échantillons des quatre mémoires concordent ensuite jusqu'à 54 000.
+À la trame 54 633, le `BRA` en `$82:8D84` retourne sur une lecture
+indirecte en RAM en `$82:8D46`. Le candidat déclenchait à tort
+`CPUShutdown` sur ce branchement et retardait la décompression de
+24 856 cycles maîtres après 51 déclenchements. Les handlers i386
+de `BRA`, `BCC` et `BCS` omettent l'appel, présent dans le cœur C++.
+L'alignement sur i386 élimine la divergence de 54 633 à 54 644. Un
+autre écart reste visible à 54 649.
