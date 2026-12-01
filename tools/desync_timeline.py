@@ -43,7 +43,7 @@ def frames(path, domains):
             yield frame, data
 
 
-def compare(reference, candidate, domains, offsets):
+def compare(reference, candidate, domains, offsets, ranges):
     captures = [frames(path, domains) for path in (reference, candidate)]
     a, b = [next(capture, None) for capture in captures]
     compared = skipped = 0
@@ -56,11 +56,15 @@ def compare(reference, candidate, domains, offsets):
                 left, right = a[1][name], b[1][name]
                 if len(left) != len(right):
                     raise ValueError(f"frame {frame}: unequal sizes for {name}")
+                start, stop = ranges.get(name, (0, len(left)))
+                if stop > len(left):
+                    raise ValueError(f"frame {frame}: range exceeds {name} size {len(left):#x}")
+                left, right = left[start:stop], right[start:stop]
                 if left == right:
                     continue
                 count = 0
                 changes = []
-                for address, (old, new) in enumerate(zip(left, right)):
+                for address, (old, new) in enumerate(zip(left, right), start):
                     if old != new:
                         count += 1
                         if len(changes) < offsets:
@@ -82,17 +86,34 @@ def compare(reference, candidate, domains, offsets):
     return int(bool(mismatches))
 
 
+def parse_range(value):
+    try:
+        name, first, end = value.split(":")
+        start, stop = int(first, 0), int(end, 0)
+        if name and 0 <= start < stop:
+            return name, (start, stop)
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("expected DOMAIN:START:STOP with 0 <= START < STOP")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--domain", required=True, action="append")
     parser.add_argument("--offsets", type=int, default=4)
+    parser.add_argument("--range", metavar="DOMAIN:START:STOP", action="append",
+                        type=parse_range, default=[], help="compare only offsets in [START, STOP)")
     args = parser.parse_args()
     if args.offsets < 0:
         parser.error("--offsets must be nonnegative")
+    domains = set(args.domain)
+    ranges = dict(args.range)
+    if len(ranges) != len(args.range) or ranges.keys() - domains:
+        parser.error("--range accepts one interval per selected domain")
     try:
-        return compare(args.reference, args.candidate, set(args.domain), args.offsets)
+        return compare(args.reference, args.candidate, domains, args.offsets, ranges)
     except (OSError, ValueError) as error:
         parser.exit(2, f"desync timeline: {error}\n")
 

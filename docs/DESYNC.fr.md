@@ -696,3 +696,13 @@ dans chaque domaine.
 deepeel desync timeline output/session/source.dsy \
   output/session/m0boy.dsy --domain wram --domain vram
 ```
+
+`--range DOMAIN:START:STOP` limite la comparaison aux octets de
+l'intervalle dans le domaine indiqué. `STOP` est exclu. Les adresses
+affichées restent relatives au début du domaine. L'option accepte un
+intervalle par domaine et s'utilise avec les mêmes arguments `--domain`.
+
+```sh
+deepeel desync timeline output/session/source.dsy \
+  output/session/m0boy.dsy --domain aram --range aram:0x51:0x52
+```
