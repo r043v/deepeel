@@ -849,3 +849,15 @@ de l’accumulateur dans la boucle à `$82:832E–8334`, et un manque
 de six ticks pour les `INC` mémoire en 16 bits. Le tableau 4-1
 de la [fiche WDC](https://www.mouser.com/datasheet/2/436/w65c816s-1062580.pdf#page=24)
 et les séquences du CPU de Libsnes v087 confirment les deux coûts.
+
+Après correction des deux familles d’instructions, 4540M concorde
+sur les mémoires contrôlées jusqu’à la trame 11. À la trame 12,
+l’écriture de `$76` à cheval sur la limite de capture explique
+l’octet différent. Les instructions appariées des lignes 200 à
+241 ont généralement le même temps sur les deux cœurs, à deux
+ticks près. Dans les 2 000 premières trames échantillonnées tous
+les 20 pas, VRAM, OAM et CGRAM concordent aux 101 points. Des
+écarts ponctuels subsistent en WRAM et dans les 240 octets d’A-RAM
+comparés. Sur 6212M, la première différence durable en WRAM a
+disparu de l’échantillon des 60 premières trames. Les différences
+ponctuelles en WRAM et en A-RAM restent à expliquer.
