@@ -8,43 +8,52 @@ from pathlib import Path
 import struct
 
 
-def frames(path, domains):
+def frames(path, domains, in_progress=False):
     with path.open("rb") as stream:
         size = os.fstat(stream.fileno()).st_size
 
         def read(count):
+            if stream.tell() + count > size:
+                raise EOFError(f"{path}: truncated capture")
             data = stream.read(count)
             if len(data) != count:
-                raise ValueError(f"{path}: truncated capture")
+                raise EOFError(f"{path}: truncated capture")
             return data
 
         if read(4) != b"DSY2":
             raise ValueError(f"{path}: expected DSY2")
         last = 0
         while stream.tell() < size:
-            frame, blocks = struct.unpack("<IH", read(6))
-            if frame <= last:
-                raise ValueError(f"{path}: out-of-order frame {frame}")
-            last = frame
-            data = {}
-            names = set()
-            for _ in range(blocks):
-                name = read(read(1)[0]).decode("ascii")
-                length, = struct.unpack("<I", read(4))
-                if not name or name in names or not length or stream.tell() + length > size:
-                    raise ValueError(f"{path}: invalid domain at frame {frame}")
-                names.add(name)
-                if name in domains:
-                    data[name] = read(length)
-                else:
-                    stream.seek(length, os.SEEK_CUR)
+            try:
+                frame, blocks = struct.unpack("<IH", read(6))
+                if frame <= last:
+                    raise ValueError(f"{path}: out-of-order frame {frame}")
+                last = frame
+                data = {}
+                names = set()
+                for _ in range(blocks):
+                    name = read(read(1)[0]).decode("ascii")
+                    length, = struct.unpack("<I", read(4))
+                    if not name or name in names or not length:
+                        raise ValueError(f"{path}: invalid domain at frame {frame}")
+                    if stream.tell() + length > size:
+                        raise EOFError(f"{path}: truncated domain at frame {frame}")
+                    names.add(name)
+                    if name in domains:
+                        data[name] = read(length)
+                    else:
+                        stream.seek(length, os.SEEK_CUR)
+            except EOFError:
+                if in_progress:
+                    return
+                raise
             if data.keys() != domains:
                 raise ValueError(f"{path}: missing {', '.join(sorted(domains - data.keys()))} at frame {frame}")
             yield frame, data
 
 
-def compare(reference, candidate, domains, offsets, ranges):
-    captures = [frames(path, domains) for path in (reference, candidate)]
+def compare(reference, candidate, domains, offsets, ranges, in_progress=False):
+    captures = [frames(path, domains, in_progress) for path in (reference, candidate)]
     a, b = [next(capture, None) for capture in captures]
     compared = skipped = 0
     mismatches = Counter()
@@ -105,6 +114,8 @@ def main():
     parser.add_argument("--offsets", type=int, default=4)
     parser.add_argument("--range", metavar="DOMAIN:START:STOP", action="append",
                         type=parse_range, default=[], help="compare only offsets in [START, STOP)")
+    parser.add_argument("--in-progress", action="store_true",
+                        help="compare complete records while either capture is still being written")
     args = parser.parse_args()
     if args.offsets < 0:
         parser.error("--offsets must be nonnegative")
@@ -113,8 +124,8 @@ def main():
     if len(ranges) != len(args.range) or ranges.keys() - domains:
         parser.error("--range accepts one interval per selected domain")
     try:
-        return compare(args.reference, args.candidate, domains, args.offsets, ranges)
-    except (OSError, ValueError) as error:
+        return compare(args.reference, args.candidate, domains, args.offsets, ranges, args.in_progress)
+    except (OSError, EOFError, ValueError) as error:
         parser.exit(2, f"desync timeline: {error}\n")
 
 

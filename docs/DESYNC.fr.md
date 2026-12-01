@@ -861,3 +861,8 @@ les 20 pas, VRAM, OAM et CGRAM concordent aux 101 points. Des
 comparés. Sur 6212M, la première différence durable en WRAM a
 disparu de l’échantillon des 60 premières trames. Les différences
 ponctuelles en WRAM et en A-RAM restent à expliquer.
+
+Pour lire une capture DSY2 pendant sa production, passer
+`--in-progress` à `desync timeline`. La comparaison s’arrête au
+dernier enregistrement complet disponible à l’ouverture du fichier.
+Une comparaison finale sans cette option exige un fichier complet.
