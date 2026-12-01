@@ -64,6 +64,12 @@ Activée par défaut (`Settings.Shutdown = TRUE`, `i386/asmops.h:CPUShutdown`) :
 ## 6. DMA général en bloc (`S9xDoDMA`) et HDMA (`S9xDoHDMA`)
 
 - **DMA A→B en bloc sans prefetch** : contrairement au matériel qui arbitre le bus octet par octet (avec un cycle de prefetch d'opcode et 18 cycles d'overhead), Snes9x 1.43 exécute **tout le canal DMA immédiatement** lors de l'écriture `$420B` (`dma.cpp:S9xDoDMA`) et facture en une fois `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` (`8 × (count + 1)` cycles maîtres), puis rattrape les HBlanks dépassés (`while (CPU.Cycles > CPU.NextEvent) S9xDoHBlankProcessing()`). Les DMA multi-trames (ex. le clear WRAM `2 × 65 536` octets au boot `$82:9F2C`, soit 766,5 scanlines) reportent leur dépassement `CPU.Cycles > frame_end` sur les trames suivantes (`snes.c:FRAME_START`).
+- **Rattrapage SPC700 avant les HBlanks différés** : après le transfert,
+  `S9xDoDMA` réactive l'APU et l'exécute jusqu'à l'horloge S-CPU facturée
+  avant de traiter les événements vidéo dépassés. Les timers WIP restent
+  cadencés par ces événements. Le profil de compatibilité de m0boy avance
+  le SPC700 à `cpu.cycles + dma_stolen` à cet endroit, sans le borner à la
+  fin de la ligne.
 - **DMA B→A gratuit en cycles (`dma.cpp:755–854`)** : `S9xDoDMA` lève `CPU.InDMA = TRUE` en entrée mais n'incrémente `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` que dans la branche A→B (`!d->TransferDirection`). La branche `else` (transferts B→A, ex. lectures VRAM `$2139 → $7F` à `$82:8F37` à la trame 21 d'*Illusion of Gaia*) ne facture **aucun cycle CPU** (96 scanlines économisées par rapport au matériel).
 - **HDMA indirect (`dma.cpp:987`)** : le rechargement du pointeur 16 bits en mode HDMA indirect facture `SLOW_ONE_CYCLE << 2` = **32 cycles maîtres** dans Snes9x 1.43 au lieu des 16 cycles matériels (`snes_ppu.c:snes_hdma_line`).
 - Dans `m0boy`, `machine.mdma_bulk` et `machine.s9x_idle_skip` isolent ces comportements en profil `snes9x` (`snes_ppu.c`, `snes.c`), le cœur matériel conservant le découpage par tranche et les coûts réels.
@@ -158,3 +164,9 @@ candidat. Une sonde qui remet uniquement `$51` à la phase de référence
 à la trame 27 000 élimine la divergence de 28 453. Les échantillons des
 quatre mémoires concordent jusqu'à 32 000, puis une autre divergence
 apparaît.
+
+
+Le rattrapage après le DMA VRAM de 2 048 octets à la ligne 234 rétablit
+la phase du séquenceur. Après reprise à la trame 22 200, les valeurs de
+`$51` sont 28, 60 puis 92 aux trames 22 329 à 22 331, identiques à la
+référence.
