@@ -839,3 +839,13 @@ contre H=374 dans lsnes, et la capture de la trame 8 concorde sur
 les cinq zones mémoire contrôlées. L’écart WRAM suivant apparaît
 à la trame 9. Pour 6212M, l’octet d’effacement à la trame 2 et
 les écarts WRAM à partir de la trame 9 subsistent.
+
+`desync timing --cost-summary --min-change 2` classe par adresse
+les écarts de coût récurrents. Le rapport compare les intervalles
+entre événements consécutifs appariés sur la même ligne, puis
+affiche l’écart médian et le nombre d’observations. Sur 4540M,
+il fait ressortir un surcoût de six ticks pour chaque décalage
+de l’accumulateur dans la boucle à `$82:832E–8334`, et un manque
+de six ticks pour les `INC` mémoire en 16 bits. Le tableau 4-1
+de la [fiche WDC](https://www.mouser.com/datasheet/2/436/w65c816s-1062580.pdf#page=24)
+et les séquences du CPU de Libsnes v087 confirment les deux coûts.

@@ -6,6 +6,7 @@ from collections import Counter, defaultdict, deque
 import csv
 from itertools import groupby, zip_longest
 from pathlib import Path
+from statistics import median
 
 
 def window(path, args):
@@ -108,6 +109,8 @@ def compare_traces(args):
         b = candidate[1] if candidate and candidate[0] == frame else []
         if args.sequence:
             compare_sequence(frame, a, b, args.sequence)
+        elif args.cost_summary:
+            compare_costs(frame, a, b, args)
         else:
             compare_offsets(frame, a, b, args)
         if reference and reference[0] == frame:
@@ -133,6 +136,25 @@ def compare_offsets(frame, a, b, args):
         previous = (index, other_index, row, offset)
 
 
+def compare_costs(frame, reference, candidate, args):
+    pairs = compare(reference, candidate, args.clocks_per_line, args.clock)
+    durations = defaultdict(list)
+    for (i, j, row, offset), (next_i, next_j, next_row, next_offset) in zip(pairs, pairs[1:]):
+        if next_i != i + 1 or next_j != j + 1:
+            continue
+        if row["line"] != next_row["line"] or candidate[j]["line"] != candidate[next_j]["line"]:
+            continue
+        durations[row["unit"], int(row["pc"], 16)].append(next_offset - offset)
+
+    costs = [(unit, address, len(changes), median(changes))
+             for (unit, address), changes in durations.items()]
+    costs = [cost for cost in costs if abs(cost[3]) >= args.min_change]
+    costs.sort(key=lambda cost: (-abs(cost[2] * cost[3]), cost[0], cost[1]))
+    print(f"f{frame}: candidate-reference cost for adjacent paired events within one scanline")
+    for unit, address, count, delta in costs:
+        print(f"  {unit} {address:06x}: median {delta:+g}, {count} observations")
+
+
 def show_events(args):
     for side, path in (("reference", args.reference), ("candidate", args.candidate)):
         for frame, row in window(path, args):
@@ -153,6 +175,8 @@ def main():
     display.add_argument("--events", action="store_true", help="print the selected events from both cores")
     display.add_argument("--sequence", metavar="FIELD", action="append", type=sequence_field,
                          help="show the first different event in each frame by ordinal, repeatable")
+    display.add_argument("--cost-summary", action="store_true",
+                         help="rank recurring cost differences by address for adjacent paired events")
     parser.add_argument("--address", type=lambda value: int(value, 0), action="append",
                         help="event address, repeatable")
     parser.add_argument("--clocks-per-line", type=int, default=1368)
