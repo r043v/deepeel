@@ -491,6 +491,10 @@ consultées. Pour le LoROM simple, deepeel récupère les octets contigus d'une
 instruction en un seul accès à la ROM. Les travailleurs sans image à publier
 sautent la composition des pixels en conservant les indicateurs de sprites.
 
+Sur 6 000 trames d’Illusion of Gaia en interprétation native avec rendu,
+le temps CPU utilisateur moyen de deux passages est passé de 27,19 s à
+23,60 s. Les empreintes de l’état, de l’image et de l’audio sont identiques.
+
 Les 100 000 lignes de rendu comparées à la version précédente, avec les huit
 modes graphiques, donnent les mêmes pixels et les mêmes indicateurs de
 débordement des sprites. Sur les deux films, les 21 repères du test après
