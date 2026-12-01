@@ -28,3 +28,16 @@ local function should_capture(frame)
     return frame >= first_frame and
         (frame == last_frame or (frame - first_frame) % sample_every == 0)
 end
+
+-- Match the timing TSV written by the native drivers.
+local function open_timing(path)
+    local file = assert(io.open(path, "w"))
+    assert(file:write("frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n"))
+    return file
+end
+
+local function write_instruction(file, frame, line, unit, clock, pc, a, x, y, sp)
+    assert(file:write(string.format(
+        "%d\t%d\t%s\t%d\t-1\t%06x\t-1\t%x\t%x\t%x\t%x\t-\t-\t-\t-\t\n",
+        frame, line, unit, clock, pc, a, x, y, sp)))
+end

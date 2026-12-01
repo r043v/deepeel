@@ -195,8 +195,6 @@ def bundled_source(args, stream, emulator, movie, reference):
         # the capture harness traces the same exchanges to its own file
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".ref.apu"))
     if args.timing_trace:
-        if name != "snes9x":
-            raise ValueError(f"{emulator} does not expose instruction timing")
         settings.update(DEEPEEL_DSY_TIMING_TRACE=str(stream.with_suffix(".timing.tsv")),
                         DEEPEEL_DSY_FROM=str(args.from_frame), DEEPEEL_DSY_FRAMES=str(args.frames))
     if name == "snes9x" and args.sample_every != 1:

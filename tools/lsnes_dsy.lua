@@ -5,6 +5,7 @@ local mappings = {
     {"sa1_iram", "SA1IRAM"},
 }
 local output
+local timing
 local next_frame = first_frame
 local pending_save
 
@@ -42,6 +43,7 @@ end
 local function finish()
     assert(output:close())
     output = nil
+    if timing then assert(timing:close()) end
     exec("quit-emulator")
 end
 
@@ -73,12 +75,37 @@ local function on_movie_frame()
     end
 end
 
-function on_frame_emulated()
-    local ok, message = pcall(on_movie_frame)
+local function checked(fn, ...)
+    local ok, message = pcall(fn, ...)
     if not ok then
         local error_file = assert(io.open(error_path, "w"))
         error_file:write(message, "\n")
         error_file:close()
         exec("quit-emulator")
     end
+end
+
+function on_frame_emulated()
+    checked(on_movie_frame)
+end
+
+if timing_path then
+    timing = open_timing(timing_path)
+    local function trace(processor, decoded, instruction)
+        if not instruction then return end
+        local frame = movie.currentframe()
+        if frame < first_frame or frame > last_frame then return end
+        local pc, a, x, y, sp = decoded:match(
+            "^([%.%x]+) .* A:(%x+) X:(%x+) Y:(%x+) S:(%x+)")
+        assert(pc, "unsupported lsnes instruction trace: " .. decoded)
+        pc = tonumber((pc:gsub("^%.%.", "00")), 16)
+        local regs = memory.getregisters()
+        write_instruction(timing, frame, regs.vcounter, processor == 0 and "cpu" or "smp",
+            regs.hcounter, pc, tonumber(a, 16), tonumber(x, 16), tonumber(y, 16), tonumber(sp, 16))
+    end
+    local function on_instruction(...)
+        checked(trace, ...)
+    end
+    memory.registertrace(0, on_instruction)
+    memory.registertrace(1, on_instruction)
 end

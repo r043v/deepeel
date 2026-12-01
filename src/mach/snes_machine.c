@@ -70,6 +70,13 @@ static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
     if (!write && observers->on_read) observers->on_read(user, addr, value);
 }
 
+static uint64_t frame(DpMachine *m) {
+    (void)m;
+    return machine.frames - (machine.frame_phase != 0 &&
+           (!movie_boundary || machine.scanline < movie_boundary));
+}
+
+
 static DpTimingTrace timing;
 
 static int32_t timing_cpu_clock(void) {
@@ -82,7 +89,7 @@ static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
         bus_memory(user, addr, value, write);
         if (observers->on_io) observers->on_io(user, addr, value, write);
     }
-    dp_timing_write(&timing, machine.frames, machine.scanline, write ? "write" : "read",
+    dp_timing_write(&timing, (uint32_t)frame(NULL) + 1, machine.scanline, write ? "write" : "read",
                     timing_cpu_clock(), 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out, "");
 }
 
@@ -97,18 +104,20 @@ static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, u
 static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
                        uint16_t a, uint16_t x, uint16_t y, uint16_t sp) {
     (void)user;
-    if (machine.frames < timing.first || machine.frames > timing.last) return;
+    const uint32_t movie_frame = (uint32_t)frame(NULL) + 1;
+    if (movie_frame < timing.first || movie_frame > timing.last) return;
     char state[96];
     snprintf(state, sizeof state, "wait_counter=%u wait_marked=%d nmi=%u irq=%u",
              machine.cpu_wait_counter, machine.cpu_wait_addr != 0,
              (unsigned)machine.cpu.nmi_pending, (unsigned)machine.cpu.irq_line);
-    dp_timing_write(&timing, machine.frames, machine.scanline, "cpu", clock, 0,
+    dp_timing_write(&timing, movie_frame, machine.scanline, "cpu", clock, 0,
                     pc, op, a, x, y, sp, machine.smp.ports_out, state);
 }
 
 static void smp_timing(void *user, int op, int32_t credit) {
     (void)user;
-    if (machine.frames < timing.first || machine.frames > timing.last) return;
+    const uint32_t movie_frame = (uint32_t)frame(NULL) + 1;
+    if (movie_frame < timing.first || movie_frame > timing.last) return;
     const snes_smp_t *s = &machine.smp;
     const uint16_t *stage = machine.s9x_idle_skip ? s->wip_phase : s->timer_phase;
     const uint8_t *output = machine.s9x_idle_skip ? s->ram + 0xfd : s->timer_out;
@@ -117,7 +126,7 @@ static void smp_timing(void *user, int op, int32_t credit) {
              "timer_stage=%u/%u/%u timer_output=%u/%u/%u timer_enable=%u wait_counter=%u",
              stage[0], stage[1], stage[2], output[0], output[1], output[2],
              s->control & 7u, machine.smp_wait_counter);
-    dp_timing_write(&timing, machine.frames, machine.scanline, "smp", timing_cpu_clock(), credit,
+    dp_timing_write(&timing, movie_frame, machine.scanline, "smp", timing_cpu_clock(), credit,
                     s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out, state);
 }
 
@@ -197,11 +206,6 @@ static void set_pc(DpMachine *m, uint32_t addr) {
     machine.mdma_prefetch = machine.mdma_prefetched = 0;
     machine.cpu.k = addr >> 16;
     machine.cpu.pc = (uint16_t)addr;
-}
-static uint64_t frame(DpMachine *m) {
-    (void)m;
-    return machine.frames - (machine.frame_phase != 0 &&
-           (!movie_boundary || machine.scanline < movie_boundary));
 }
 
 static void movie_reset(void) {

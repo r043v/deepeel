@@ -770,3 +770,33 @@ L’A-RAM, la VRAM, l’OAM et la CGRAM concordent sur cette première capture.
 Les trois premières trames présentent chacune des octets déjà mis à
 zéro côté m0boy dans la zone progressivement effacée par la ROM.
 Les captures initiales sont dans `output/gaia-next-sync/`.
+
+Les pilotes lsnes et BizHawk acceptent `--timing-trace` et écrivent le
+même TSV que m0boy. Les numéros de trame suivent la frontière du
+film, y compris pour les instructions exécutées entre cette frontière
+et la ligne zéro. lsnes fournit le compteur horizontal du S-CPU
+en ticks et les instructions du S-SMP. Pour ces dernières, la
+position est celle du S-CPU au moment du callback. BizHawk expose les
+instructions du S-CPU et sa position horizontale en points. Le pilote
+convertit les points en ticks par multiplication par quatre. Cette
+valeur est arrondie et ne tient pas compte des deux points longs en
+fin de ligne. Ces pilotes ne fournissent ni opcode brut, ni crédit
+SPC700, ni état des ports dans cette trace.
+
+Le premier opcode de 4540M part après 186 ticks dans lsnes. Celui de
+6212M part à environ 186 ticks dans le binaire BizHawk. Le chemin
+`snes/cpu/cpu.cpp` de Libsnes v087 ajoute explicitement ce délai.
+On le reprend dans les deux profils bsnes. La trace confirme que
+m0boy facturait aussi les 40 ticks de rafraîchissement WRAM dès le
+début de ligne. Le cœur natif place désormais ce coût vers H=536,
+avec la granularité actuelle du planificateur. Cette pause est
+documentée par les [mesures d’Anomie](https://wiki.superfamicom.org/timing).
+Le profil Snes9x 1.43 garde sa propre horloge.
+
+Le nouveau relevé 6212M concorde sur les cinq mémoires aux trames 1
+et 2. Deux octets d’effacement WRAM divergent à la trame 3, puis les
+premières différences hors effacement apparaissent en A-RAM à la
+trame 7. Pour 4540M, il reste un octet WRAM aux trames 2 et 3 et deux
+octets WRAM à la trame 8. Les 240 premiers octets d’A-RAM concordent
+sur les huit trames contrôlées. Les deux traces montrent encore un
+écart de quelques ticks à la sortie du premier long DMA.

@@ -1533,7 +1533,8 @@ static int cmd_snes(int argc, char **argv) {
     const int draw_steps = session_screen || cfg.watch_every || cfg.tas_summary || cfg.save_frames ||
                            (tas && (cfg.flight_dir || getenv("DEEPEEL_FLIGHT_DIR") || dp_fb_ref_configured()));
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
-                                        &movie, boundary, wram_fill, lsnes_v085 ? 186 : 0,
+                                        &movie, boundary, wram_fill,
+                                        (lsnes_v085 || bsnes_v087_poweron) ? 186 : 0,
                                         lsnes_v085 ? 24607104u / 24u : 0, lsnes_v085 ? 0xff : -1,
                                         s9x_poweron, bsnes_v087_poweron, draw_steps);
     DpCoreResult result;

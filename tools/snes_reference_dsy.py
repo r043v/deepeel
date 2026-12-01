@@ -62,7 +62,9 @@ def main():
         # lsnes save-state takes a command argument. Use a plain basename there.
         return json.dumps(path.name if lsnes else wine_path(path), ensure_ascii=False)
 
-    settings = [f"local first_frame = {args.from_frame}", f"local last_frame = {args.frames}",
+    trace = os.environ.get("DEEPEEL_DSY_TIMING_TRACE")
+    timing_path = lua_path(Path(trace)) if trace else "nil"
+    settings = [f"local timing_path = {timing_path}", f"local first_frame = {args.from_frame}", f"local last_frame = {args.frames}",
                 f"local sample_every = {args.sample_every}",
                 f"local capture_path = {lua_path(capture)}",
                 f"local error_path = {lua_path(error_file)}", "local checkpoints = {"]
@@ -121,6 +123,13 @@ def main():
                     raise ValueError(f"invalid native state at completed frame {frame}")
             (cwd / name).replace(states / name)
         capture.replace(args.stream)
+        if trace:
+            timing = cwd / Path(trace).name if lsnes else Path(trace)
+            with timing.open() as stream:
+                if not stream.readline() or not stream.readline():
+                    raise ValueError("no instruction events in reference timing trace")
+            if lsnes:
+                timing.replace(trace)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(2, f"{args.emulator} capture: {error}\n")
 

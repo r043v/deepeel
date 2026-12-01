@@ -52,9 +52,27 @@ local function checked(fn, ...)
 end
 
 if not checked(setup) then return end
+local timing
+local trace_callback
+local running_frame
+if timing_path then
+    timing = open_timing(timing_path)
+    local function trace()
+        local regs = emu.getregisters()
+        -- Libsnes exposes the horizontal dot, not the master clock.
+        write_instruction(timing, running_frame, regs.V, "cpu", regs.H * 4,
+            regs.PC, regs.A, regs.X, regs.Y, regs.S)
+    end
+    trace_callback = function() checked(trace) end
+end
 for frame = 1, last_frame do
+    running_frame = frame
+    if timing and frame == first_frame then
+        event.onmemoryexecuteany(trace_callback, "deepeel timing", "System Bus")
+    end
     emu.frameadvance()
     if not checked(capture, frame) then return end
 end
+if timing then assert(timing:close()) end
 assert(output:close())
 client.exit()
