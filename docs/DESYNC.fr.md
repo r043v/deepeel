@@ -828,3 +828,14 @@ atteint le stockage à la ligne 241. Les traces montrent deux tours
 supplémentaires de la boucle de réponse audio `$82:91F9–91FC`
 côté lsnes, soit 104 ticks, avant ce stockage. Le décalage se
 retrouve également dans la trace de 6212M.
+
+Le cœur natif exécute désormais les 64 octets de l’IPL avec le
+SPC700. Pour `MOVW dp,YA`, le relevé matériel de Kris Bleakley
+(table 6d) confirme cinq cycles, dont une lecture avant les deux
+écritures. Le chemin `op_stw_dp` de Libsnes v087 réalise la même
+séquence. Le profil Snes9x 1.43 conserve ses timings historiques.
+Sur 4540M, la dernière lecture de la boucle audio passe à H=376
+contre H=374 dans lsnes, et la capture de la trame 8 concorde sur
+les cinq zones mémoire contrôlées. L’écart WRAM suivant apparaît
+à la trame 9. Pour 6212M, l’octet d’effacement à la trame 2 et
+les écarts WRAM à partir de la trame 9 subsistent.
