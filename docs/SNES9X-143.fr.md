@@ -241,3 +241,9 @@ fenêtre 40 669–40 675 concorde de nouveau sur les quatre mémoires.
 Dans le rejeu échantillonné toutes les mille trames de 40 000 à
 60 000, le premier autre écart observé est en WRAM à 49 000,
 à l'adresse `$7E:01D0`. L'échantillonnage ne date pas son apparition.
+
+Sur le rejeu froid final, dans la fenêtre 59 000–60 000 capturée
+toutes les cinq trames, la première différence est en WRAM à 59 245
+(`$7E:01E8`, `$6D` dans le harnais et `$6E` dans m0boy).
+La CGRAM diverge à l'échantillon 59 250. À 60 000, les quatre
+mémoires diffèrent.
