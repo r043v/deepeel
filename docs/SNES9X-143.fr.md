@@ -376,3 +376,10 @@ PC reste sur l'opcode jusqu'au passage de A à `$FFFF`, ce qui permet
 aux interruptions de suspendre et reprendre le transfert. Le profil
 Snes9x conserve ses coûts par octet. Le test du runtime vérifie l'état
 intermédiaire du transfert et sa reprise.
+
+Avec la correction, les 441 captures de 859M, prises toutes les 250
+trames de 672 à 110 672, concordent avec Snes9x rr en WRAM, VRAM, OAM
+et CGRAM. Le passage dépasse les deux symptômes repérés à 106 389
+dans la trace et autour de 109 000 à l'écran. Le correctif
+`371e858` préserve aussi le PC de reprise dans le code recompilé
+lorsqu'un octet épuise le budget ou démarre un DMA.
