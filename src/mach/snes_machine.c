@@ -1,5 +1,6 @@
 #include "../core/dpmachine.h"
 #include "../core/desync.h"
+#include "../core/timing_trace.h"
 #include "../core/dpmovie.h"
 #include "../platform/platform.h"
 #include "snes.h"
@@ -69,9 +70,20 @@ static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
     if (!write && observers->on_read) observers->on_read(user, addr, value);
 }
 
+static DpTimingTrace timing;
+
+static int32_t timing_cpu_clock(void) {
+    return 6 * (int32_t)(machine.cpu.cycles + machine.dma_stolen -
+                         machine.line_start) + (int32_t)machine.cpu.slow;
+}
+
 static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
-    bus_memory(user, addr, value, write);
-    if (observers && observers->on_io) observers->on_io(user, addr, value, write);
+    if (observers) {
+        bus_memory(user, addr, value, write);
+        if (observers->on_io) observers->on_io(user, addr, value, write);
+    }
+    dp_timing_write(&timing, machine.frames, machine.scanline, write ? "write" : "read",
+                    timing_cpu_clock(), 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out);
 }
 
 static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, uint32_t bytes, unsigned mode) {
@@ -82,13 +94,30 @@ static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, u
     }
 }
 
+static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
+                       uint16_t a, uint16_t x, uint16_t y, uint16_t sp) {
+    (void)user;
+    dp_timing_write(&timing, machine.frames, machine.scanline, "cpu", clock, 0,
+                    pc, op, a, x, y, sp, machine.smp.ports_out);
+}
+
+static void smp_timing(void *user, int op, int32_t credit) {
+    (void)user;
+    const snes_smp_t *s = &machine.smp;
+    dp_timing_write(&timing, machine.frames, machine.scanline, "smp", timing_cpu_clock(), credit,
+                    s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out);
+}
+
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     (void)m;
+    dp_timing_init(&timing);
     observers = hooks;
     observer_user = user;
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
-                               .wram = hooks ? bus_memory : NULL, .io = hooks ? bus_io : NULL,
-                               .dma = hooks && hooks->on_copy ? bus_dma : NULL};
+                               .wram = hooks ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
+                               .dma = hooks && hooks->on_copy ? bus_dma : NULL,
+                               .cpu_timing = timing.file ? cpu_timing : NULL,
+                               .smp_timing = timing.file ? smp_timing : NULL};
     snes_sa1_sinks = (snes_sa1_sinks_t){.ctx = user, .access = hooks && hooks->on_rom ? sa1_access : NULL};
 }
 
@@ -165,6 +194,16 @@ static int step(DpMachine *m) {
     if (movie_boundary) snes_step_to_scanline(movie_boundary);
     else snes_step();
     if (instruction_executed && input.reset_delay && !--input.reset_delay) movie_reset();
+    machine.dsp.ring_r = machine.dsp.ring_w;
+    return 1;
+}
+
+static int advance_frame(DpMachine *m, int draw) {
+    const uint64_t start = frame(m);
+    while (frame(m) == start) {
+        if (input.reset_delay) step(m);
+        else snes_run_to_scanline(movie_boundary, draw);
+    }
     machine.dsp.ring_r = machine.dsp.ring_w;
     return 1;
 }
@@ -288,7 +327,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
         .rom_index = rom_index, .fetch = fetch, .fetch_n = fetch_n, .run = step,
         .pc = pc, .set_pc = set_pc, .invert_condition = invert,
-        .set_input = set_input, .frame = frame, .render = render, .observe = observe, .observed_fetch = 1,
+        .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
         .dump_dsy = snes_dump_dsy, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000

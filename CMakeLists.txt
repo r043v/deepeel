@@ -368,7 +368,7 @@ target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/rom
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
-target_compile_definitions(deepeel PRIVATE DP_DESYNC_RUN="${CMAKE_CURRENT_SOURCE_DIR}/tools/desync_run.py")
+target_compile_definitions(deepeel PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
 target_link_libraries(deepeel PRIVATE deepeel_lib)
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)

@@ -4,6 +4,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+from itertools import chain
 import json
 import os
 import re
@@ -68,6 +69,12 @@ def m0boy(args, stream, emulator, movie, reference=None):
                 "DEEPEEL_DSY_DIGEST": "0"}
     if args.platform == "snes" and stream is not None and args.apu_trace:
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".apu"))
+    if args.batch:
+        settings["DEEPEEL_DSY_DIRECT"] = "1"
+    if args.sample_every != 1:
+        settings["DEEPEEL_DSY_STRIDE"] = str(args.sample_every)
+    if args.timing_trace:
+        settings["DEEPEEL_DSY_TIMING_TRACE"] = str(stream.with_suffix(".timing.tsv"))
     if args.platform == "gbc" and args.bios:
         settings["DEEPEEL_TAS_CGB_BIOS"] = str(args.bios)
     if args.platform == "gbc" and emulator == "BizHawk 2.3.2":
@@ -183,6 +190,15 @@ def bundled_source(args, stream, emulator, movie, reference):
     if name == "snes9x" and args.apu_trace:
         # the capture harness traces the same exchanges to its own file
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".ref.apu"))
+    if args.timing_trace:
+        if name != "snes9x":
+            raise ValueError(f"{emulator} does not expose instruction timing")
+        settings.update(DEEPEEL_DSY_TIMING_TRACE=str(stream.with_suffix(".timing.tsv")),
+                        DEEPEEL_DSY_FROM=str(args.from_frame), DEEPEEL_DSY_FRAMES=str(args.frames))
+    if args.sample_every != 1:
+        if name != "snes9x":
+            raise ValueError(f"{emulator} does not expose sampled DSY2 capture")
+        settings["DEEPEEL_DSY_STRIDE"] = str(args.sample_every)
     domains = DEFAULT_DOMAINS.get(name)
     return command, settings, binary, ["frame", "native-save"], domains
 
@@ -222,9 +238,12 @@ def run_driver(driver, out):
                                 stdout=log, stderr=subprocess.STDOUT, check=False)
     if result.returncode:
         raise ValueError(f'{driver["name"]} exited {result.returncode}, see {driver["log"]}')
+    trace = driver["settings"].get("DEEPEEL_DSY_TIMING_TRACE")
+    if trace and (not Path(trace).is_file() or not Path(trace).stat().st_size):
+        raise ValueError(f'{driver["name"]} produced no timing trace; check its instrumentation')
 
 
-def validate_stream(path, first, last):
+def validate_stream(path, first, last, stride=1):
     """Check the full timeline even when inspect reports an early divergence."""
     with path.open("rb") as stream:
         size = os.fstat(stream.fileno()).st_size
@@ -237,7 +256,7 @@ def validate_stream(path, first, last):
 
         if read(4) != b"DSY2":
             raise ValueError(f"{path.name}: expected DSY2")
-        for expected in range(first, last + 1):
+        for expected in chain(range(first, last, stride), (last,)):
             frame, count = struct.unpack("<IH", read(6))
             if frame != expected or count == 0:
                 raise ValueError(f"{path.name}: invalid capture at frame {expected}")
@@ -311,7 +330,8 @@ def replay(args):
             if name == "source" and args.source_driver:
                 driver["adapter"] = fingerprint(args.source_driver)
             drivers.append(driver)
-        boundary = drivers[-2]["settings"].get("DEEPEEL_DSY_SNES_BOUNDARY", "")
+        boundary = next((driver["settings"].get("DEEPEEL_DSY_SNES_BOUNDARY", "")
+                         for driver in drivers[-len(pair):] if driver["name"] == "m0boy"), "")
         scanline = {"snes9x-compatibility": 224, "lsnes-v085-compatibility": 241}.get(boundary)
         if boundary.isdecimal():
             scanline = int(boundary)
@@ -323,14 +343,14 @@ def replay(args):
         track["domains"] = args.domain or list(DEFAULT_DOMAINS.get(slug, ["wram", "vram", "aram", "oam", "cgram"]))
         tracks.append(track)
     inputs = {"rom": fingerprint(args.rom)}
-    for movie in films:
+    for index, movie in enumerate(films):
         inputs[f"movie-{folder_ids[index] or movie.stem}"] = fingerprint(movie)
     if args.bios:
         inputs["bios"] = fingerprint(args.bios)
     manifest = {"version": 2, "platform": args.platform,
                 "initial_state": "movie", "metadata": metas[0],
                 "first_frame": args.from_frame, "last_frame": args.frames,
-                "checkpoint_frames": args.checkpoint, "inputs": inputs,
+                "checkpoint_frames": args.checkpoint, "sample_every": args.sample_every, "inputs": inputs,
                 "tracks": tracks, "drivers": drivers}
     args.out.mkdir(parents=True)
     for driver in drivers:
@@ -415,14 +435,17 @@ def inspect_tracks(deepeel, out, manifest):
     for stream in streams:
         if Path(stream).name != stream or not stream.endswith(".dsy"):
             raise ValueError("session stream names must be local .dsy files")
-        validate_stream(out / stream, first, last)
+        validate_stream(out / stream, first, last, manifest.get("sample_every", 1))
     by_name = {driver["stream"]: driver for driver in drivers}
     report = []
     lines = [f'Platform {manifest["platform"]} | movie frames {first}–{last}']
+    sample_options = ["--sampled"] if manifest.get("sample_every", 1) != 1 else []
     for track in manifest["tracks"]:
         pair_streams = [track["m0boy"], track["source"]]
+        if not all(stream in by_name for stream in pair_streams):
+            continue  # A single-core capture has a validated stream, but no pair.
         domain_options = [item for domain in track["domains"] for item in ("--domain", domain)]
-        result = subprocess.run([str(deepeel), "desync", "inspect", "--json", *domain_options, *pair_streams],
+        result = subprocess.run([str(deepeel), "desync", "inspect", "--json", *sample_options, *domain_options, *pair_streams],
                                 cwd=out, text=True, stdout=subprocess.PIPE, check=False)
         pairs = json.loads(result.stdout)
         for pair in pairs:
@@ -460,6 +483,9 @@ def main():
     parser.add_argument("--frames", type=int, help="last movie frame to capture")
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
+    parser.add_argument("--batch", action="store_true", help="capture the SNES replay without exploration")
+    parser.add_argument("--sample-every", type=int, default=1, help="DSY2 sampling interval; always captures the last frame")
+    parser.add_argument("--timing-trace", action="store_true", help="record SNES CPU and SMP instruction timing")
     parser.add_argument("--apu-trace", action="store_true", help="record SNES APU port exchanges")
     parser.add_argument("--allow-unpinned-reference", action="store_true",
                         help="accept a reference binary whose sha256 differs from the pinned one "
@@ -473,6 +499,16 @@ def main():
         parser.error("--rom, --movie, --out and --frames are required")
     if len(args.domain) > 32 or any(not re.fullmatch(r"[a-zA-Z0-9_]{1,23}", name) for name in args.domain):
         parser.error("--domain accepts up to 32 names of at most 23 ASCII letters, digits or underscores")
+    if args.core and len(set(args.core)) != len(args.core):
+        parser.error("--core cannot be repeated for the same core")
+    if not 1 <= args.sample_every <= 0xffffffff:
+        parser.error("--sample-every must be a positive 32-bit integer")
+    if args.batch and args.platform != "snes":
+        parser.error("--batch currently requires SNES")
+    if args.sample_every != 1 and (not args.batch or args.source_driver):
+        parser.error("--sample-every requires --batch and bundled drivers")
+    if args.timing_trace and (args.platform != "snes" or args.source_driver):
+        parser.error("--timing-trace currently requires the bundled SNES drivers")
     if args.source_driver and args.reference:
         parser.error("choose either --source-driver or --reference")
     if args.movie_id and tasmeta.movie_id(Path(args.movie_id) / "movie") != args.movie_id:

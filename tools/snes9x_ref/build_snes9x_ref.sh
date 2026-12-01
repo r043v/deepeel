@@ -8,6 +8,7 @@
 # an SMV movie and writes a DSY2 state stream; no display, no sound device,
 # no Lua engine.
 set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$1"
 OUT="$2"
 : "${SRC:?usage: $0 <source dir> <output binary>}" "${OUT:?}"
@@ -44,7 +45,13 @@ c() { # compile one C source
 S() { # gas one .S file
     [ -f "build-capture/$1.o" ] || $CC $INC $DEFS $OPT -x assembler-with-cpp -c "i386/$1.S" -o "build-capture/$1.o"
 }
-for f in cpuops cpuexec sa1ops; do S "$f"; done
+for f in cpuops cpuexec; do
+    kind=cpu
+    if [ "$f" = cpuops ]; then kind=cpuops; fi
+    python3 "$HERE/instrument.py" "i386/$f.S" "build-capture/$f.S" "$kind"
+    $CC $INC $DEFS $OPT -x assembler-with-cpp -c "build-capture/$f.S" -o "build-capture/$f.o"
+done
+S sa1ops
 for f in fxemu2 fxemu2b fxemu2c fxtable sfxproc ZSNES zsnesc4; do
     [ -f "build-capture/$f.o" ] || {
         src="i386/$f.asm"
@@ -58,10 +65,10 @@ done
 [ -f build-capture/bilinear.o ] || nasmo i386/bilinear.asm build-capture/bilinear.o
 
 # C++ core. The capture harness itself lives in the deepeel tools.
-for f in cpu sa1 sdd1 tile srtc gfx memmap clip conffile dsp1 ppu reader dma \
+for f in cpu sa1 sdd1 tile srtc gfx memmap clip conffile dsp1 reader \
          snes9x data globals spc7110 obc1 seta seta010 seta011 seta018 2xsai \
          sdd1emu c4 fxinst fxemu fxdbg spc700 soundux apu cheats \
-         cheats2 snaporig snapshot movie loadzip logger disasm; do o "$f"; done
+         cheats2 snaporig snapshot loadzip logger disasm; do o "$f"; done
 # -DBSD: unzip's 1990s code redeclares gmtime/localtime otherwise.
 for f in unzip/unzip unzip/explode unzip/unreduce unzip/unshrink unzip/ioapi; do
     [ -f "build-capture/$(basename "$f").o" ] || \
@@ -74,7 +81,12 @@ for f in jma/s9x-jma jma/7zlzma jma/crc32 jma/iiostrm jma/inbyte jma/jma \
         $CCC $INC $DEFS $OPT -std=c++03 -fexceptions -c "$f.cpp" -o "build-capture/$(basename "$f").o"
 done
 
-$CCC $INC $DEFS $OPT -c /home/m/dev/memscan/tools/snes9x_ref/harness.cpp \
+for f in dma ppu movie; do
+    python3 "$HERE/instrument.py" "$f.cpp" "build-capture/$f.cpp" "$f"
+    $CCC $INC $DEFS $OPT -c "build-capture/$f.cpp" -o "build-capture/$f.o"
+done
+
+$CCC $INC $DEFS $OPT -c "$HERE/harness.cpp" \
     -o build-capture/harness.o
 
 $CCC -m32 -no-pie build-capture/*.o -lz -o "$OUT" -Wno-narrowing

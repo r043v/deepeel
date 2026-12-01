@@ -28,6 +28,36 @@
 #include "conffile.h"
 #include "ppu.h"
 #include "port.h"
+#include "../../src/core/timing_trace.h"
+
+extern void (*S9xMovieFrameHook)(uint32 frame);
+
+static DpTimingTrace timing;
+extern "C" {
+int dp_ref_timing_enabled;
+
+void dp_ref_io_timing(unsigned address, unsigned value, int write) {
+    if (!dp_ref_timing_enabled) return;
+    const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    dp_timing_write(&timing, frame, CPU.V_Counter, write ? "write" : "read",
+                    CPU.Cycles, 0, address, -1, value, 0, 0, 0, APU.OutPorts);
+}
+
+void dp_ref_cpu_timing() {
+    const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    dp_timing_write(&timing, frame, CPU.V_Counter, "cpu", CPU.Cycles, 0,
+                    Registers.PBPC & 0xffffff, *CPU.PC, Registers.A.W,
+                    Registers.X.W, Registers.Y.W, Registers.S.W, APU.OutPorts);
+}
+
+void dp_ref_smp_timing() {
+    if (!dp_ref_timing_enabled) return;
+    const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    dp_timing_write(&timing, frame, CPU.V_Counter, "smp", CPU.Cycles, APU.Cycles,
+                    (uint32)(IAPU.PC - IAPU.RAM), *IAPU.PC, APURegisters.YA.B.A,
+                    APURegisters.X, APURegisters.YA.B.Y, APURegisters.S, APU.OutPorts);
+}
+}
 
 static FILE* dsy;
 // timer-hit dating (DEEPEEL_SNES_WIP_TRACE), written by apu.cpp's
@@ -71,7 +101,7 @@ void S9xTraceLineHook (void)
     fwrite(rec, 4, 6, tracef);
 }
 static uint32_t last_written = 0;
-static uint32_t g_first = 0, g_last = 0;
+static uint32_t g_first = 0, g_last = 0, g_stride = 1;
 static char** g_checkpoints;
 static int g_ncheckpoints;
 static const char* g_frames_dir = NULL; // watch mode: one PPM per movie frame
@@ -486,7 +516,7 @@ static void movie_frame_hook (uint32 frame)
     }
     if (frame < g_first || frame > g_last)
         return;
-    dump_frame(frame);
+    if (frame == g_last || (frame - g_first) % g_stride == 0) dump_frame(frame);
     for (int i = 0; i < g_ncheckpoints; i++)
     {
         char* arg = g_checkpoints[i];
@@ -523,6 +553,11 @@ int main (int argc, char** argv)
     g_last = (uint32) atoi(argv[5]);
     g_checkpoints = argv + 6;
     g_trace_last = g_last;
+    if (const char* stride = getenv("DEEPEEL_DSY_STRIDE"))
+        g_stride = (uint32_t)strtoul(stride, NULL, 10);
+    if (!g_stride) fail("capture stride must be positive");
+    dp_timing_init(&timing);
+    dp_ref_timing_enabled = timing.file != NULL;
     {
         // per-op CPU trace for boot diagnosis (DEEPEEL_REF_CPU_TRACE)
         const char *ct = getenv ("DEEPEEL_REF_CPU_TRACE");

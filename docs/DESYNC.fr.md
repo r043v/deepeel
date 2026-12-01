@@ -638,3 +638,48 @@ Résultat vérifié en DSY2 sur *Illusion of Gaia (USA)* / 859M :
 - Côté SNES (`src/mach/snes_machine.c`, `src/deepeel.c`) : les puits `snes_sinks.dma` (MDMA + HDMA) et `bus_io` sont branchés sur les observateurs génériques, et `cmd_snes` sélectionne automatiquement le profil `snes9x` pour les films `Snes9x` (y compris en campagne autonome `deepeel ROM` / fenêtre `live coverage`).
 
 
+
+### Chronologie des instructions et des accès MMIO
+
+`deepeel desync run --timing-trace` ajoute un fichier `*.timing.tsv` par
+cœur sur la fenêtre `--from-frame` à `--frames`. Le pilote SNES m0boy et
+le harnais i386 Snes9x rr émettent la trame, la ligne, l'horloge S-CPU,
+le PC et les registres de l'instruction, les sorties des quatre ports
+audio et, pour le SPC700, son horloge. Les lignes `read` et `write`
+placent l'adresse MMIO dans la colonne `pc` et la valeur dans `a`.
+L'opcode vaut `-1` pour les accès MMIO et pour l'IPL simulé. Le
+compteur auxiliaire du SPC700 correspond au crédit en ticks hors profil
+Snes9x. Les horloges MMIO reflètent le point de facturation propre à
+chaque cœur.
+
+Reconstruire le harnais de référence avec
+`tools/snes9x_ref/build_snes9x_ref.sh SOURCE BINAIRE`. Le script ajoute
+les hooks au moment de la compilation. Avec ce binaire instrumenté,
+passer `--reference BINAIRE --allow-unpinned-reference`. La comparaison
+reste une observation entre m0boy et le harnais rr i386. L’identifiant du film vient
+de la publication TASVideos.
+
+```sh
+deepeel desync timing output/session/source.timing.tsv \
+  output/session/m0boy.timing.tsv --unit read --address 0x4210
+```
+
+Le comparateur affiche les décalages en cycles maîtres par trame et les
+sauts de phase entre événements consécutifs appariés. Lorsque le
+nombre d'occurrences d'un même événement diffère, il l'exclut de
+l'appariement et les totaux de la trame exposent la différence.
+
+Pour un rejeu d'état SNES, `--batch` avance directement entre les
+frontières du film. Le rendu des pixels est omis en l'absence de
+`--checkpoint`. Les effets des sprites sur les registres de statut
+sont calculés. `--sample-every N` espace les écritures DSY2, avec une
+capture finale systématique. Les entrées du film sont toutes rejouées.
+L'option `deepeel desync inspect --sampled` accepte deux flux échantillonnés
+aux mêmes trames. La chronologie ci-dessous rapproche aussi deux
+fenêtres partiellement communes et affiche les octets qui diffèrent
+dans chaque domaine.
+
+```sh
+deepeel desync timeline output/session/source.dsy \
+  output/session/m0boy.dsy --domain wram --domain vram
+```

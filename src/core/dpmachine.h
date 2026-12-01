@@ -408,6 +408,8 @@ struct DpMachine {
     uint64_t (*state_hash)(struct DpMachine *);
     // completed frames since power-on (NULL: unknown); lets the kernel replay a movie
     uint64_t (*frame)(struct DpMachine *);
+    // Optional batched execution to the next movie boundary, preserving hardware state.
+    int (*advance_frame)(struct DpMachine *, int draw);
     // Optional game-screen access (the generic live watch, platform-neutral): watch(on) makes the machine capture its picture
     // (rendering costs time: off by default); render() writes the last completed frame as ARGB (at most `cap` pixels) and
     // returns 1 with its size, 0 when there is no picture.  NULL: this machine has no screen view (the watch says so).

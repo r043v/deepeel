@@ -3934,6 +3934,37 @@ static int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *ou
     return ok;
 }
 
+static int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
+    const char *from = getenv("DEEPEEL_DSY_FROM");
+    const char *stop = getenv("DEEPEEL_DSY_FRAMES");
+    const char *sample = getenv("DEEPEEL_DSY_STRIDE");
+    const uint32_t first = from ? (uint32_t)strtoul(from, NULL, 10) : 1;
+    const uint32_t last = stop ? (uint32_t)strtoul(stop, NULL, 10) : cfg->tas_frames;
+    const uint32_t stride = sample ? (uint32_t)strtoul(sample, NULL, 10) : 1;
+    if (!first || first > last || last > cfg->tas_frames || !stride ||
+        (m->attach && !m->attach(m)) || m->frame(m) != 0) return 0;
+    DpDsyWriter writer;
+    if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) return 0;
+    if (m->observe) m->observe(m, NULL, NULL);
+    uint32_t frame = 0;
+    while (frame < last && (!cfg->stop_requested || !*cfg->stop_requested)) {
+        const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
+        m->set_input(m, input);
+        ++frame;
+        if (!m->advance_frame(m, cfg->save_frames != NULL) || m->frame(m) != frame) break;
+        if (frame >= first && (frame == last || (frame - first) % stride == 0) &&
+            !dp_dsy_capture(&writer, m, frame)) break;
+        if (cfg->save_frames) core_save_frame(cfg, m, frame);
+        if (frame == last && fflush(writer.f) == 0) {
+            dp_dsy_close(&writer);
+            return 1;
+        }
+    }
+    dp_dsy_close(&writer);
+    fprintf(stderr, "deepeel: movie capture stopped at frame %u of %u\n", frame, last);
+    return 0;
+}
+
 int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, DpCoreResult *out) {
     DpCoreConfig cfg_unb = *cfg_in;
     if (cfg_unb.unbounded) {
@@ -3973,6 +4004,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             return 0;
         }
         fprintf(stderr, "deepeel: capture source %s\n", source);
+        if (getenv("DEEPEEL_DSY_DIRECT") && m->advance_frame && cfg->replay_only &&
+            !cfg->from_state && !cfg->resume && !cfg->watch_every && !cfg->observe)
+            return core_dsy_movie(m, cfg);
     }
     if (!m->pc || !m->set_pc) { out->no_pc = 1; return 1; }
     out->flags = calloc(rom_size ? rom_size : 1, 1);

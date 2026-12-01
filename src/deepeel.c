@@ -1544,7 +1544,7 @@ static int cmd_snes(int argc, char **argv) {
     int ok = dp_core_explore_cli(machine, cfg.rom_image_size, &cfg, &result, hint);
     if (cc.watch) dp_fbwatch_stop();
     if (cc.dump && dp_fb_dump_ppm(cc.dump)) fprintf(stderr, "deepeel: no frame to dump\n");
-    if (ok) {
+    if (ok && result.flags) {
         dp_core_report(stdout, "snes", &result);
         core_outputs(argc, argv, "snes", rom, machine, &result);
     }
@@ -2263,11 +2263,14 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "inspect")) {
-        int start = 3, json = 0, domain_count = 0;
+        int start = 3, json = 0, sampled = 0, domain_count = 0;
         char *domains[32];
         while (start < argc) {
             if (!strcmp(argv[start], "--json")) {
                 json = 1;
+                start++;
+            } else if (!strcmp(argv[start], "--sampled")) {
+                sampled = 1;
                 start++;
             } else if (!strcmp(argv[start], "--domain") && start + 1 < argc && domain_count < 32 &&
                        argv[start + 1][0] && strlen(argv[start + 1]) < 24 &&
@@ -2278,10 +2281,10 @@ static int cmd_desync(int argc, char **argv) {
             } else break;
         }
         if (argc - start < 2 || argv[start][0] == '-') {
-            fprintf(stderr, "usage: deepeel desync inspect [--json] [--domain NAME]... baseline.dsy candidate.dsy...\n");
+            fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--domain NAME]... baseline.dsy candidate.dsy...\n");
             return 2;
         }
-        return dp_dsy_inspect(argc - start, argv + start, stdout, json, domain_count, domains);
+        return dp_dsy_inspect(argc - start, argv + start, stdout, json, domain_count, domains, sampled);
     }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32];

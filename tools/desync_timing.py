@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Compare event timing from two deepeel desync runs."""
+
+import argparse
+from collections import Counter, defaultdict, deque
+import csv
+from itertools import groupby
+from pathlib import Path
+
+
+def window(path, args):
+    with path.open(newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            frame = int(row["frame"])
+            if frame > args.last_frame:
+                break
+            if (frame >= args.first_frame and row["unit"] == args.unit and
+                    (args.address is None or int(row["pc"], 16) == args.address)):
+                yield frame, row
+
+
+def compare(reference, candidate, clocks_per_line, clock):
+    # Repeated polling ops are only paired when the key occurs equally
+    # often on both sides. Match by ordinal among those occurrences.
+    def key(row):
+        return tuple(row[field] for field in ("pc", "a", "x", "y", "sp"))
+
+    refs = Counter(key(row) for row in reference)
+    matches = defaultdict(deque)
+    for index, row in enumerate(candidate):
+        matches[key(row)].append((index, row))
+    pairs = []
+    for index, row in enumerate(reference):
+        identity = key(row)
+        other = matches[identity]
+        if len(other) != refs[identity]:
+            continue
+        refs[identity] -= 1
+        other_index, match = other.popleft()
+        if row["op"] != match["op"] and "-1" not in (row["op"], match["op"]):
+            continue
+        offset = (int(match["line"]) - int(row["line"])) * clocks_per_line
+        offset += int(match[clock]) - int(row[clock])
+        pairs.append((index, other_index, row, offset))
+    return pairs
+
+
+def frames(path, args):
+    for frame, rows in groupby(window(path, args), key=lambda item: item[0]):
+        yield frame, [row for _, row in rows]
+
+
+def compare_traces(args):
+    groups = [frames(path, args) for path in (args.reference, args.candidate)]
+    reference, candidate = [next(group, None) for group in groups]
+    while reference or candidate:
+        frame = min(item[0] for item in (reference, candidate) if item)
+        a = reference[1] if reference and reference[0] == frame else []
+        b = candidate[1] if candidate and candidate[0] == frame else []
+        pairs = compare(a, b, args.clocks_per_line, args.clock)
+        counts = Counter(pair[-1] for pair in pairs)
+        print(f"f{frame}: {len(pairs)} paired of {len(a)}/{len(b)}; "
+              f"candidate-reference clocks {dict(counts.most_common(8))}")
+        previous = None
+        for index, other_index, row, offset in pairs:
+            if previous:
+                last_index, last_other_index, last_row, last_offset = previous
+                change = offset - last_offset
+                if (index == last_index + 1 and other_index == last_other_index + 1
+                        and abs(change) >= args.min_change):
+                    print(f"  line {row['line']} after {last_row['pc']}: "
+                          f"{last_offset:+d} -> {offset:+d} ({change:+d})")
+            previous = (index, other_index, row, offset)
+        if reference and reference[0] == frame:
+            reference = next(groups[0], None)
+        if candidate and candidate[0] == frame:
+            candidate = next(groups[1], None)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--unit", choices=("cpu", "smp", "read", "write"), default="cpu")
+    parser.add_argument("--first-frame", type=int, default=1)
+    parser.add_argument("--last-frame", type=int, default=0xffffffff)
+    parser.add_argument("--address", type=lambda value: int(value, 0))
+    parser.add_argument("--clocks-per-line", type=int, default=1368)
+    parser.add_argument("--clock", choices=("cpu_clock", "apu_clock_or_credit"), default="cpu_clock")
+    parser.add_argument("--min-change", type=int, default=42)
+    args = parser.parse_args()
+    if args.min_change <= 0 or args.clocks_per_line <= 0 or not 1 <= args.first_frame <= args.last_frame:
+        parser.error("invalid timing range")
+    try:
+        compare_traces(args)
+    except (OSError, KeyError, ValueError) as error:
+        parser.exit(2, f"desync timing: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

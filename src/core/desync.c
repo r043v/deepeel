@@ -204,7 +204,7 @@ static int selected_domain(const char *name, int count, char **domains) {
     return 0;
 }
 
-static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains) {
+static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains, int sampled) {
     FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
     DsyResult r = {.status = "invalid_stream", .code = 2};
     Rec a = {0}, b = {0};
@@ -223,7 +223,7 @@ static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, 
             break;
         }
         if ((sa && a.frame <= last) || (sb && b.frame <= last)) break;
-        if (!sa || !sb || a.frame != b.frame || (last && a.frame != last + 1)) {
+        if (!sa || !sb || a.frame != b.frame || (last && !sampled && a.frame != last + 1)) {
             r.status = "unaligned";
             r.code = 2;
             break;
@@ -282,11 +282,11 @@ done:
 }
 
 int dp_dsy_inspect(int count, char **paths, FILE *out, int json,
-                   int domain_count, char **domains) {
+                   int domain_count, char **domains, int sampled) {
     int code = 0;
     if (json) fputs("[\n", out);
     for (int i = 1; i < count; i++) {
-        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains);
+        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains, sampled);
         if (r.code > code) code = r.code;
         if (json) {
             fprintf(out, "%s  {\"reference\":0,\"candidate\":%d,\"status\":\"%s\","
