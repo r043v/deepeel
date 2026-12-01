@@ -383,3 +383,18 @@ et CGRAM. Le passage dépasse les deux symptômes repérés à 106 389
 dans la trace et autour de 109 000 à l'écran. Le correctif
 `371e858` préserve aussi le PC de reprise dans le code recompilé
 lorsqu'un octet épuise le budget ou démarre un DMA.
+
+À 104 233, les traces corrigées concordent sur la séquence des PC
+et les cycles du CPU, ainsi que sur les PC, accumulateurs et lignes
+du SPC700. L'octet `$0051` d'A-RAM concorde aux huit captures
+consécutives de 104 230 à 104 237 ainsi qu'aux 441 repères espacés.
+
+## 12. Repérage du décrochage de 360M
+
+Avec le même correctif et le pilote Snes9x 1.43 rr, les captures
+espacées de 250 trames jusqu'à 205 001 montrent deux écarts isolés de
+WRAM, à 167 001 et 180 251. Le premier écart persistant de WRAM et
+d'A-RAM basse apparaît entre 201 001 et 201 251. À 201 751, la VRAM,
+l'OAM et la CGRAM ont également décroché. Les repères proviennent
+de `output/gaia-360m-reference-205k` et
+`output/gaia-360m-block-move-205k`.
