@@ -341,3 +341,17 @@ La correction m0boy `7575ffd` rétablit l'armement au terme du délai de
 VBlank en mode natif. Le test de runtime vérifie que le gestionnaire
 NMI est exécuté exactement une fois sur la première trame après
 activation. Le profil Snes9x conserve son point d'armement propre.
+
+Après correction, le mode natif affiche de nouveau le disque, la
+séquence de l'île et l'écran titre complet. Les 2 015 images
+consécutives du titre corrigé, de 10 486 à 12 500, sont identiques
+entre elles. Aux 16 repères communs de 11 001 à 12 500, la VRAM,
+l'OAM et la CGRAM concordent avec Snes9x rr. Les transitions du
+démarrage natif restent décalées en nombre de trames.
+
+Le flux DSY2 du profil Snes9x, échantillonné toutes les 100 trames
+jusqu'à 12 500, reste identique avant et après la correction du NMI
+natif. Face à Snes9x rr, sa VRAM concorde aux 126 repères capturés.
+Le premier écart de WRAM échantillonné se trouve à la trame 101
+(`$0036`, référence `$14`, candidat `$13`). Les quatre mémoires
+concordent toujours aux trames 672–675 du film 859M.
