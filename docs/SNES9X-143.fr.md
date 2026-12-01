@@ -138,3 +138,23 @@ l'état du premier. Chaque tâche film utilise désormais un sous-dossier
 distinct. Pour diagnostiquer une ancienne campagne, reprendre les
 instantanés de `data/<tâche>/snaps/` après avoir identifié le film dans
 le journal de la tâche.
+
+Avec les instantanés du 859M, les captures concordent en WRAM, VRAM, OAM
+et CGRAM aux trames 27 000 et 28 000. La première divergence durable
+observée est à la trame 28 453. Le S-CPU lit déjà `$FF` sur `$2141` dans
+le candidat à la trame 28 452 (`$83:A02D`). La référence termine la
+transition musicale après cette lecture et le jeu avance avec une trame
+de retard.
+
+Le décalage se forme dans le séquenceur SPC700. À la trame 22 328, autour
+d'un DMA VRAM qui franchit plusieurs fins de ligne, la référence finit sa
+boucle d'initialisation et lit les compteurs WIP `$FD/$FE` plus tôt. Le
+tick qui coïncide avec le passage de la cadence `$53` de 23 à 32 est
+appliqué à l'ancienne cadence côté candidat. L'accumulateur `$51` vaut
+alors 19 au lieu de 28. Le passage suivant de 32 à 28 porte le décalage
+à −13 modulo 256. À la trame 27 253, l'acquittement du téléversement
+audio tombe aux lignes 37 et 73 respectivement dans la référence et le
+candidat. Une sonde qui remet uniquement `$51` à la phase de référence
+à la trame 27 000 élimine la divergence de 28 453. Les échantillons des
+quatre mémoires concordent jusqu'à 32 000, puis une autre divergence
+apparaît.
