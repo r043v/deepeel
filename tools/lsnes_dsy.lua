@@ -119,3 +119,6 @@ if timing_path then
         memory.registerwrite("BUS", address, function(_, value) checked(trace_bus, "write", address, value) end)
     end
 end
+
+-- Reference capture is driven by emulated frames and has no wall clock deadline.
+exec("set-speed turbo")

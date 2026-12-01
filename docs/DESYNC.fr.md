@@ -876,3 +876,14 @@ dans la tranche de la ligne 224. L’accumulateur reste à `$02` et
 la pile conserve un N différent au passage du NMI. Cette trace
 isole une lecture MMIO à cheval sur le VBlank. La modélisation
 des accès à l’intérieur d’une instruction reste à corriger.
+
+m0boy échantillonne désormais `$4210` au cycle de lecture pour
+`LDA` absolu et absolu long. À la trame 161, la lecture donne
+`$82` comme dans lsnes et les trois écarts de pile associés
+disparaissent. Le test du cœur couvre une lecture de chaque côté
+de la transition de VBlank et vérifie l’acquittement. Les autres
+modes d’adressage utilisent encore le chemin générique du bus.
+
+La capture lsnes désactive la cadence temps réel avec
+`set-speed turbo`. Les 60 premières trames de 4540M donnent un
+DSY2 identique octet pour octet avec et sans cette commande.
