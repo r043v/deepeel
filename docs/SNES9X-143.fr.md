@@ -44,7 +44,7 @@ La référence Linux/Win32 de Snes9x 1.43 v9 linke le cœur assembleur `i386/cpu
 Activée par défaut (`Settings.Shutdown = TRUE`, `i386/asmops.h:CPUShutdown`) :
 
 - **Marquage** : toute lecture en RAM (WRAM `$7E–$7F`, miroir `$0000–$1FFF` en banques `$00–$3F`/`$80–$BF`, SRAM `$6000–$7FFF`) enregistre `WaitAddress = PCAtOpcodeStart`. Les lectures des registres `$4210` et `$4212` font de même dans `S9xGetCPU`.
-- **Effacement** : les instructions `INC`/`DEC` (registre ou mémoire) remettent `WaitAddress = 0`. En revanche, **`PLY` (et les autres `PL*`) ne remettent pas `WaitAddress` à zéro**.
+- **Effacement** : `S9xSetByteWrapped` et `S9xSetWordWrapped` remettent `WaitAddress = 0` à chaque écriture du S-CPU. `INC A` et `DEC A` l'effacent aussi. En revanche, **`PLY` (et les autres `PL*`) ne remettent pas `WaitAddress` à zéro**.
 - **Compteur de garde** : `WaitCounter` est incrémenté à chaque événement HBlank (`HBLANK_START` et `HBLANK_END`). Lorsqu'un branchement conditionnel pris (`BEQ`, `BNE`, `BMI`, `BPL`, `BCC`, `BCS`, `BVC`, `BVS`) saute exactement sur `WaitAddress` :
   - si `WaitCounter > 0`, il est ramené à `1` (s'il était `>= 2`) puis décrémenté ;
   - si `WaitCounter == 0` et qu'aucun `NMI_FLAG` ni `IRQ_PENDING_FLAG` n'est levé, `WaitAddress` passe à `0` et `CPU.Cycles` saute directement à `CPU.NextEvent` (`slice_end`), en exécutant l'APU jusqu'à ce point.
@@ -186,7 +186,19 @@ Les échantillons des quatre mémoires concordent ensuite jusqu'à 54 000.
 À la trame 54 633, le `BRA` en `$82:8D84` retourne sur une lecture
 indirecte en RAM en `$82:8D46`. Le candidat déclenchait à tort
 `CPUShutdown` sur ce branchement et retardait la décompression de
-24 856 cycles maîtres après 51 déclenchements. Les handlers i386
+environ 25 000 cycles maîtres. Les handlers i386
 de `BRA`, `BCC` et `BCS` omettent l'appel, présent dans le cœur C++.
 L'alignement sur i386 élimine la divergence de 54 633 à 54 644. Un
 autre écart reste visible à 54 649.
+
+
+À la trame 54 647, une écriture en WRAM laissait survivre la marque
+d'attente du candidat. Le `BNE` en `$83:EB88` provoquait alors un saut
+à l'événement HBlank et ajoutait 640 cycles d'écart. Lue au-delà de
+l'entrée en VBlank, la lecture de purge de `$4210` en `$82:8049`
+effaçait le drapeau avant la boucle de scrutation, qui attendait ainsi
+une trame de plus. Avec l'effacement de la marque par les écritures
+du S-CPU, les quatre mémoires concordent sur toute la fenêtre
+54 629–54 700. Sur la vérification 40 665–40 760 après reprise,
+il reste un écart transitoire de WRAM à 40 736, résorbé à la trame
+suivante.
