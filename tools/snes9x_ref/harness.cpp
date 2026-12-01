@@ -40,14 +40,19 @@ void dp_ref_io_timing(unsigned address, unsigned value, int write) {
     if (!dp_ref_timing_enabled) return;
     const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
     dp_timing_write(&timing, frame, CPU.V_Counter, write ? "write" : "read",
-                    CPU.Cycles, 0, address, -1, value, 0, 0, 0, APU.OutPorts);
+                    CPU.Cycles, 0, address, -1, value, 0, 0, 0, APU.OutPorts, "");
 }
 
 void dp_ref_cpu_timing() {
     const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
+    if (frame < timing.first || frame > timing.last) return;
+    char state[96];
+    snprintf(state, sizeof state, "wait_counter=%u wait_marked=%d nmi=%d irq=%d",
+             (unsigned)CPU.WaitCounter, CPU.WaitAddress != NULL,
+             !!(CPU.Flags & NMI_FLAG), !!(CPU.Flags & IRQ_PENDING_FLAG));
     dp_timing_write(&timing, frame, CPU.V_Counter, "cpu", CPU.Cycles, 0,
                     Registers.PBPC & 0xffffff, *CPU.PC, Registers.A.W,
-                    Registers.X.W, Registers.Y.W, Registers.S.W, APU.OutPorts);
+                    Registers.X.W, Registers.Y.W, Registers.S.W, APU.OutPorts, state);
 }
 
 void dp_ref_smp_timing() {
@@ -55,7 +60,7 @@ void dp_ref_smp_timing() {
     const uint32 frame = S9xMovieGetFrameCounter() + (CPU.V_Counter < PPU.ScreenHeight);
     dp_timing_write(&timing, frame, CPU.V_Counter, "smp", CPU.Cycles, APU.Cycles,
                     (uint32)(IAPU.PC - IAPU.RAM), *IAPU.PC, APURegisters.YA.B.A,
-                    APURegisters.X, APURegisters.YA.B.Y, APURegisters.S, APU.OutPorts);
+                    APURegisters.X, APURegisters.YA.B.Y, APURegisters.S, APU.OutPorts, "");
 }
 }
 

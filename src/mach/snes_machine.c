@@ -83,7 +83,7 @@ static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
         if (observers->on_io) observers->on_io(user, addr, value, write);
     }
     dp_timing_write(&timing, machine.frames, machine.scanline, write ? "write" : "read",
-                    timing_cpu_clock(), 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out);
+                    timing_cpu_clock(), 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out, "");
 }
 
 static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, uint32_t bytes, unsigned mode) {
@@ -97,15 +97,20 @@ static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, u
 static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
                        uint16_t a, uint16_t x, uint16_t y, uint16_t sp) {
     (void)user;
+    if (machine.frames < timing.first || machine.frames > timing.last) return;
+    char state[96];
+    snprintf(state, sizeof state, "wait_counter=%u wait_marked=%d nmi=%u irq=%u",
+             machine.cpu_wait_counter, machine.cpu_wait_addr != 0,
+             (unsigned)machine.cpu.nmi_pending, (unsigned)machine.cpu.irq_line);
     dp_timing_write(&timing, machine.frames, machine.scanline, "cpu", clock, 0,
-                    pc, op, a, x, y, sp, machine.smp.ports_out);
+                    pc, op, a, x, y, sp, machine.smp.ports_out, state);
 }
 
 static void smp_timing(void *user, int op, int32_t credit) {
     (void)user;
     const snes_smp_t *s = &machine.smp;
     dp_timing_write(&timing, machine.frames, machine.scanline, "smp", timing_cpu_clock(), credit,
-                    s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out);
+                    s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out, "");
 }
 
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {

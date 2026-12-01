@@ -672,7 +672,10 @@ Les options `--first-line` et `--last-line` ciblent des lignes vidéo.
 `--unit` et `--address` sont répétables pour comparer plusieurs types
 d'événements et plusieurs adresses dans l'ordre de la capture.
 `--events` affiche directement les événements retenus pour chaque cœur,
-avec les valeurs lues ou écrites.
+avec les valeurs lues ou écrites. Quand la capture fournit la colonne
+`state`, elle expose aussi les champs propres au cœur. Les traces
+Snes9x et m0boy y consignent le compteur et la marque d'attente du CPU
+ainsi que les interruptions en attente.
 
 Pour un rejeu d'état SNES, `--batch` avance directement entre les
 frontières du film. Le rendu des pixels est omis en l'absence de

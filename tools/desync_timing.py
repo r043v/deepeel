@@ -84,6 +84,8 @@ def show_events(args):
             fields = ("line", "unit", "cpu_clock", "apu_clock_or_credit",
                       "pc", "op", "a", "x", "y", "sp", "out0", "out1", "out2", "out3")
             details = " ".join(f"{field}={row[field]}" for field in fields)
+            if row.get("state"):
+                details += " " + row["state"]
             print(f"{side} f{frame} {details}")
 
 
