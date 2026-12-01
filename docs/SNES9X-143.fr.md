@@ -202,3 +202,42 @@ du S-CPU, les quatre mémoires concordent sur toute la fenêtre
 54 629–54 700. Sur la vérification 40 665–40 760 après reprise,
 il reste un écart transitoire de WRAM à 40 736, résorbé à la trame
 suivante.
+
+### Transfert audio à la trame 40 672 du 859M
+
+Le S-CPU émet le dernier acquittement du transfert en `$82:9165`
+avec 252 cycles maîtres de retard dans le rejeu antérieur. Sa lecture
+de purge de `$4210` en `$82:8049` tombe alors à la ligne 225 au lieu
+de la ligne 224 et efface le drapeau que le jeu attend ensuite.
+
+Le profil convertissait séparément le temps du S-CPU et le coût des
+instructions SPC700 en ticks audio. L'arrondi changeait l'ordre des
+instructions et des accès aux ports aux limites de cette unité. Le
+profil garde désormais le prochain instant SPC700 en cycles maîtres
+relatifs à la ligne. Le cœur i386 exécute le SPC700 tant que son horloge
+ne dépasse pas celle du S-CPU, y compris au retour d'un DMA. Lors d'un
+arrêt du S-CPU, la boucle dédiée avance d'abord d'une instruction puis
+s'arrête dès que l'horloge atteint le prochain événement. Le DSP
+conserve sa cadence d'échantillonnage et le profil matériel conserve son
+ordonnanceur. Les anciens instantanés restent lisibles. Un ancien
+instantané du profil Snes9x amorce la nouvelle horloge SPC700 au début
+de la ligne, car l'ancien accumulateur ne contient pas la phase exacte.
+
+Deux rejeux depuis le démarrage concordent en WRAM, VRAM, OAM et CGRAM
+aux trames 40 669–40 675. À la trame 40 672, les deux cœurs renvoient
+`$02` aux scrutations de la ligne 224, puis `$82` à la première
+lecture de `$4210` sur la ligne 225 (cycle 68 dans le harnais i386 rr,
+cycle 50 dans m0boy). Le rejeu par instruction couvre aussi la fenêtre
+40 665–40 760. Il subsiste un écart de WRAM à 40 736 qui disparaît à
+40 737. La synchronisation du film entier reste à vérifier.
+
+`deepeel desync run --timing-trace` capture les instructions du S-CPU
+et du SPC700 et les accès MMIO dans le même repère. Pour retrouver les
+lectures de `$4210`, utiliser le comparateur de chronologie décrit
+dans [DESYNC.fr.md](DESYNC.fr.md).
+
+Après reconstruction du harnais depuis les sources rr vierges, la
+fenêtre 40 669–40 675 concorde de nouveau sur les quatre mémoires.
+Dans le rejeu échantillonné toutes les mille trames de 40 000 à
+60 000, le premier autre écart observé est en WRAM à 49 000,
+à l'adresse `$7E:01D0`. L'échantillonnage ne date pas son apparition.
