@@ -317,3 +317,27 @@ la boucle en `$049B`–`$049D`, l'accumulateur diffère alors que les
 deux instructions ont les mêmes horloges. La comparaison ciblée
 `--domain aram --range aram:0x51:0x52` borne l'apparition de l'écart de
 phase entre les échantillons 104 172 et 104 422.
+
+## 10. Démarrage sans manette et NMI natif
+
+L'attract se compare depuis la mise sous tension avec
+`deepeel desync run --boot --platform snes`, le harnais Snes9x 1.43 rr
+i386 et `--image` aux trames voulues. Le profil de compatibilité et le
+mode natif utilisent tous deux la ligne 224 comme repère sur ce jeu.
+Comparer le mode natif avec `--compat native`. Les timings et l'état
+initial du profil expliquent une partie des écarts entre les deux
+modes.
+
+Le commit m0boy `c562512`, qui déplace l'armement du NMI du profil
+Snes9x à la fin du HBlank précédent, avait retiré l'armement de VBlank
+du chemin natif. Quand le jeu laissait le bit 7 de `$4200` actif, la
+routine de NMI ne s'exécutait plus à chaque trame. Dans *Illusion of
+Gaia*, cela affectait l'introduction et ses transferts graphiques.
+Le rendu natif avant correction montre les mêmes tuiles corrompues aux
+trames 8 901, 9 001 et 9 101, pendant que la référence enchaîne le
+temple et le disque.
+
+La correction m0boy `7575ffd` rétablit l'armement au terme du délai de
+VBlank en mode natif. Le test de runtime vérifie que le gestionnaire
+NMI est exécuté exactement une fois sur la première trame après
+activation. Le profil Snes9x conserve son point d'armement propre.
