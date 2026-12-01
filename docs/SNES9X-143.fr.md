@@ -398,3 +398,31 @@ d'A-RAM basse apparaît entre 201 001 et 201 251. À 201 751, la VRAM,
 l'OAM et la CGRAM ont également décroché. Les repères proviennent
 de `output/gaia-360m-reference-205k` et
 `output/gaia-360m-block-move-205k`.
+
+La capture dense situe le premier écart de WRAM durable à 201 006.
+À 201 004, ligne 80, les deux CPU exécutent `DEY` en `$80:AE43`
+à 1 164 cycles maîtres. L'assembleur i386 de Snes9x efface
+`WaitAddress` sur `INX`, `DEX`, `INY` et `DEY`. m0boy
+conservait la marque provenant du `LDA` en `$80:AE3B`. Le `BNE`
+en `$80:AE44` saute en `$80:AE42`, où le HDMA a rafraîchi la marque, et ramène
+`WaitCounter` à 1 côté candidat, pendant qu'il reste à 12 côté
+référence. L'écart de 11 persiste jusqu'au début de 201 005.
+À la ligne 7 de cette trame, il change la parité testée par
+`CPUShutdown` et avance d'une instruction le dépilement. Plus
+loin, la boucle en `$82:9138` n'observe plus la même réponse à
+`$2140` au même instant. La conservation de la marque est corrigée côté profil
+Snes9x par m0boy `80d737f`.
+
+Deux écarts de phase supplémentaires sont corrigés dans le même
+profil. m0boy `f85db78` facture chaque cycle du DMA sur l'horloge
+du S-CPU, y compris les restes de 2 ou 4 cycles maîtres. m0boy
+`28cb8e3` reproduit le passage direct de l'entrée d'interruption
+au premier opcode du gestionnaire. À 201 003, ligne 225, le
+SPC700 candidat rattrapait son retard à 138 cycles maîtres, avant
+le `JML` en `$00:800B`. La boucle i386 exécute ce `JML` en
+premier et appelle le SPC700 à 170 cycles.
+
+Sur 859M, une nouvelle comparaison dense place le décrochage
+suivant à 176 789, en WRAM `$000E`. L'A-RAM basse décroche à
+176 790. La capture de référence est dans
+`output/gaia-859m-177k-dense`.
