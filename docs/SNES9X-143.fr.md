@@ -355,3 +355,24 @@ natif. Face à Snes9x rr, sa VRAM concorde aux 126 repères capturés.
 Le premier écart de WRAM échantillonné se trouve à la trame 101
 (`$0036`, référence `$14`, candidat `$13`). Les quatre mémoires
 concordent toujours aux trames 672–675 du film 859M.
+
+## 11. Reprise du SPC700 pendant un transfert MVN
+
+Sur 859M, `desync timing --sequence pc --sequence cpu_clock` situe le
+premier écart d'exécution de la trame 104 233 à la ligne 4. En
+`$82:0403`, Snes9x rr reprend l'opcode `MVN` pour l'octet suivant
+à 976 cycles maître. m0boy exécutait le transfert entier de 2 048
+octets d'un bloc et reprenait en `$82:0406` à la ligne 82.
+
+En conséquence, le SPC700 lit le compteur `$FD` à la ligne 82 et
+récupère 3 au lieu de 1 à la ligne 9. Le `MUL YA` en `$0473`
+produit alors `$00C0` au lieu de `$0040` dans YA. Cette différence
+précède l'écart de phase observé en A-RAM, puis l'écart de réponse
+au port CPU `$2140` à 106 389.
+
+m0boy `e30cc31` rend au planificateur la main après chaque octet de
+`MVN` et de `MVP`, dans l'interpréteur et le code recompilé. Le
+PC reste sur l'opcode jusqu'au passage de A à `$FFFF`, ce qui permet
+aux interruptions de suspendre et reprendre le transfert. Le profil
+Snes9x conserve ses coûts par octet. Le test du runtime vérifie l'état
+intermédiaire du transfert et sa reprise.
