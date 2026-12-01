@@ -300,3 +300,20 @@ pour chacune des 26 trames de 7 697 à 7 722. La commande
 `deepeel desync timing --sequence pc` localise le premier changement
 de chemin, puis `--events` permet de comparer l'accumulateur au
 branchement.
+
+### Acquittement audio à 106 389
+
+Après la correction 65816, les captures de WRAM, VRAM, OAM et CGRAM
+prises toutes les 250 trames concordent de 672 à 106 172. Un rejeu
+capturé trame par trame observe le prochain écart à 106 389 en WRAM.
+À la ligne 197, le S-CPU attend la réponse à sa commande `$F0`.
+Sur le passage en `$82:8BAC` au cycle maître 1 148, la référence
+lit encore `$01` sur `$2140` et m0boy lit déjà `$00`. Le nombre
+de tours d'attente et la pile divergent. Le transfert audio
+ultérieur décale le jeu à partir de 106 393.
+
+Le SPC700 a déjà une phase différente avant cette commande. Dans
+la boucle en `$049B`–`$049D`, l'accumulateur diffère alors que les
+deux instructions ont les mêmes horloges. La comparaison ciblée
+`--domain aram --range aram:0x51:0x52` borne l'apparition de l'écart de
+phase entre les échantillons 104 172 et 104 422.
