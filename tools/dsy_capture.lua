@@ -41,3 +41,10 @@ local function write_instruction(file, frame, line, unit, clock, pc, a, x, y, sp
         "%d\t%d\t%s\t%d\t-1\t%06x\t-1\t%x\t%x\t%x\t%x\t-\t-\t-\t-\t\n",
         frame, line, unit, clock, pc, a, x, y, sp)))
 end
+
+local function write_memory_event(file, frame, line, unit, clock, address, value)
+    local data = value and string.format("%x", value) or "-"
+    assert(file:write(string.format(
+        "%d\t%d\t%s\t%d\t-1\t%06x\t-1\t%s\t0\t0\t0\t-\t-\t-\t-\t\n",
+        frame, line, unit, clock, address, data)))
+end

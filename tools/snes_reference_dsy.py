@@ -64,7 +64,10 @@ def main():
 
     trace = os.environ.get("DEEPEEL_DSY_TIMING_TRACE")
     timing_path = lua_path(Path(trace)) if trace else "nil"
-    settings = [f"local timing_path = {timing_path}", f"local first_frame = {args.from_frame}", f"local last_frame = {args.frames}",
+    timing_watch = ",".join(hex(int(address, 0)) for address in
+                            os.environ.get("DEEPEEL_DSY_TIMING_WATCH", "").split(",") if address)
+    settings = [f"local timing_path = {timing_path}", f"local timing_watch = {{{timing_watch}}}",
+                f"local first_frame = {args.from_frame}", f"local last_frame = {args.frames}",
                 f"local sample_every = {args.sample_every}",
                 f"local capture_path = {lua_path(capture)}",
                 f"local error_path = {lua_path(error_file)}", "local checkpoints = {"]

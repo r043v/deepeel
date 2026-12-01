@@ -108,4 +108,14 @@ if timing_path then
     end
     memory.registertrace(0, on_instruction)
     memory.registertrace(1, on_instruction)
+    local function trace_bus(unit, address, value)
+        local frame = movie.currentframe()
+        if frame < first_frame or frame > last_frame then return end
+        local regs = memory.getregisters()
+        write_memory_event(timing, frame, regs.vcounter, unit, regs.hcounter, address, value)
+    end
+    for _, address in ipairs(timing_watch) do
+        memory.registerread("BUS", address, function(_, value) checked(trace_bus, "read", address, value) end)
+        memory.registerwrite("BUS", address, function(_, value) checked(trace_bus, "write", address, value) end)
+    end
 end

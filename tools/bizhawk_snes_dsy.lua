@@ -55,6 +55,10 @@ if not checked(setup) then return end
 local timing
 local trace_callback
 local running_frame
+local function trace_bus(unit, address)
+    local regs = emu.getregisters()
+    write_memory_event(timing, running_frame, regs.V, unit, regs.H * 4, address)
+end
 if timing_path then
     timing = open_timing(timing_path)
     local function trace()
@@ -69,6 +73,12 @@ for frame = 1, last_frame do
     running_frame = frame
     if timing and frame == first_frame then
         event.onmemoryexecuteany(trace_callback, "deepeel timing", "System Bus")
+        for _, address in ipairs(timing_watch) do
+            event.onmemoryread(function() checked(trace_bus, "read", address) end,
+                address, "deepeel timing read", "System Bus")
+            event.onmemorywrite(function() checked(trace_bus, "write", address) end,
+                address, "deepeel timing write", "System Bus")
+        end
     end
     emu.frameadvance()
     if not checked(capture, frame) then return end

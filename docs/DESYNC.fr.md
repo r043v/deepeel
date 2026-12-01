@@ -813,3 +813,18 @@ fréquence SPC700 que le profil lsnes, soit 1 025 296 Hz. Avec ce
 réglage, les 240 premiers octets d’A-RAM de 6212M concordent sur les
 douze trames contrôlées. Il reste un octet WRAM d’effacement à la
 trame 2 et un écart WRAM à partir de la trame 9.
+
+`desync run --timing-trace --timing-watch 0xADRESSE` ajoute les accès
+aux adresses demandées dans le TSV. L’option peut être répétée.
+Le pilote lsnes utilise l’espace BUS du S-CPU. BizHawk fournit
+l’instant des accès, mais son API Lua de cette version ne transmet
+pas leur valeur. m0boy fournit les adresses de bus de la WRAM et
+les adresses courtes des registres MMIO. Pour examiner les accès,
+utiliser `desync timing --unit read --unit write --address 0xADRESSE --events`.
+
+La différence de 4540M à la trame 8 apparaît entre la lecture de
+`$82:8D92` et le stockage en WRAM de `$82:8D96`. m0boy a déjà
+atteint le stockage à la ligne 241. Les traces montrent deux tours
+supplémentaires de la boucle de réponse audio `$82:91F9–91FC`
+côté lsnes, soit 104 ticks, avant ce stockage. Le décalage se
+retrouve également dans la trace de 6212M.

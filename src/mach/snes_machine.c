@@ -65,32 +65,64 @@ static void sa1_access(void *user, snes_sa1_space_t space, uint32_t index,
         observers->on_rom(user, index, kind == SNES_SA1_FETCH ? DP_ROM_FETCH : DP_ROM_READ);
 }
 
-static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
-    if (write && observers->on_write) observers->on_write(user, addr, value);
-    if (!write && observers->on_read) observers->on_read(user, addr, value);
-}
-
 static uint64_t frame(DpMachine *m) {
     (void)m;
     return machine.frames - (machine.frame_phase != 0 &&
            (!movie_boundary || machine.scanline < movie_boundary));
 }
 
-
 static DpTimingTrace timing;
+static uint32_t *timing_watch;
+static size_t timing_watch_count;
+
+static void init_timing_watch(void) {
+    const char *list = getenv("DEEPEEL_DSY_TIMING_WATCH");
+    if (!timing.file || !list || timing_watch) return;
+    size_t count = 1;
+    for (const char *p = list; *p; ++p)
+        count += *p == ',';
+    timing_watch = malloc(count * sizeof *timing_watch);
+    if (!timing_watch) abort();
+    while (*list) {
+        char *end;
+        unsigned long addr = strtoul(list, &end, 0);
+        if (end == list || addr > 0xffffff || (*end && *end != ',')) break;
+        timing_watch[timing_watch_count++] = (uint32_t)addr;
+        list = *end ? end + 1 : end;
+    }
+}
 
 static int32_t timing_cpu_clock(void) {
     return 6 * (int32_t)(machine.cpu.cycles + machine.dma_stolen -
                          machine.line_start) + (int32_t)machine.cpu.slow;
 }
 
-static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
-    if (observers) {
-        bus_memory(user, addr, value, write);
-        if (observers->on_io) observers->on_io(user, addr, value, write);
-    }
+static void trace_bus(uint32_t addr, uint8_t value, int write) {
     dp_timing_write(&timing, (uint32_t)frame(NULL) + 1, machine.scanline, write ? "write" : "read",
                     timing_cpu_clock(), 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out, "");
+}
+
+static void observe_bus(void *user, uint32_t addr, uint8_t value, int write) {
+    if (!observers) return;
+    if (write && observers->on_write) observers->on_write(user, addr, value);
+    if (!write && observers->on_read) observers->on_read(user, addr, value);
+}
+
+static int timing_watches(uint32_t addr) {
+    for (size_t i = 0; i < timing_watch_count; ++i)
+        if (addr == timing_watch[i]) return 1;
+    return 0;
+}
+
+static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
+    observe_bus(user, addr, value, write);
+    if (timing_watches(addr)) trace_bus(addr, value, write);
+}
+
+static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
+    observe_bus(user, addr, value, write);
+    if (observers && observers->on_io) observers->on_io(user, addr, value, write);
+    if (!timing_watch_count || timing_watches(addr)) trace_bus(addr, value, write);
 }
 
 static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, uint32_t bytes, unsigned mode) {
@@ -133,10 +165,11 @@ static void smp_timing(void *user, int op, int32_t credit) {
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     (void)m;
     dp_timing_init(&timing);
+    init_timing_watch();
     observers = hooks;
     observer_user = user;
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
-                               .wram = hooks ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
+                               .wram = hooks || timing_watch_count ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
                                .dma = hooks && hooks->on_copy ? bus_dma : NULL,
                                .cpu_timing = timing.file ? cpu_timing : NULL,
                                .smp_timing = timing.file ? smp_timing : NULL};
