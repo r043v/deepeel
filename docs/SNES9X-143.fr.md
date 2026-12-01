@@ -266,3 +266,19 @@ exécuter un `PLY` de plus au candidat. Le dépilement se termine
 plus tôt et le transfert audio suivant commence en avance. La
 capture `deepeel desync timing --events` expose désormais l'état
 d'attente qui départage ces branches.
+
+Le profil historique place le HBlank NTSC au cycle maître 1 024 et
+facture le HDMA dans le compteur du S-CPU en conservant la phase
+courante. L'ancien accumulateur DMA indépendant décalait la fin de
+la boucle de scrutation. À la trame 43 684, le dernier passage du
+`BPL` en `$82:8051` intervient désormais au cycle 1 364 de la
+ligne 224 dans les deux cœurs. Sans cette correction, le candidat
+exécutait ce passage sur la ligne 225, ce qui modifiait le compteur
+d'attente lors de l'entrée en NMI.
+
+Avec ces corrections et le marquage des lectures HDMA, les captures
+depuis le démarrage concordent en WRAM, VRAM, OAM et CGRAM sur les
+trames 43 672–43 692 et 59 240–59 270 du film 859M, face au harnais
+Snes9x rr i386. Un essai facturant aussi le DMA général dans le
+compteur du S-CPU donne les mêmes quatre mémoires sur la fenêtre
+59 240–59 270. Cet essai reste écarté du profil.
