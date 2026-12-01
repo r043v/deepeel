@@ -866,3 +866,13 @@ Pour lire une capture DSY2 pendant sa production, passer
 `--in-progress` à `desync timeline`. La comparaison s’arrête au
 dernier enregistrement complet disponible à l’ouverture du fichier.
 Une comparaison finale sans cette option exige un fichier complet.
+
+À la trame 161 de 4540M, la première différence récurrente en
+pile provient d’une lecture de RDNMI à `$82:804D`. L’instruction
+commence à H=1342 sur la ligne 224 dans lsnes et l’accumulateur
+contient `$82` au branchement suivant, à H=8 sur la ligne 225.
+m0boy commence l’instruction à H=1352 et la lecture est effectuée
+dans la tranche de la ligne 224. L’accumulateur reste à `$02` et
+la pile conserve un N différent au passage du NMI. Cette trace
+isole une lecture MMIO à cheval sur le VBlank. La modélisation
+des accès à l’intérieur d’une instruction reste à corriger.
