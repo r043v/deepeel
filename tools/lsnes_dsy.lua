@@ -63,7 +63,7 @@ local function on_movie_frame()
         output = assert(io.open(capture_path, "wb"))
         assert(output:write("DSY2"))
     end
-    capture(frame)
+    if should_capture(frame) then capture(frame) end
     next_frame = next_frame + 1
     if checkpoints[frame] then
         pending_save = frame

@@ -69,6 +69,8 @@ def m0boy(args, stream, emulator, movie, reference=None):
                 "DEEPEEL_DSY_DIGEST": "0"}
     if args.platform == "snes" and stream is not None and args.apu_trace:
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".apu"))
+    if args.coverage:
+        command += ["--state-dir", str(stream.with_suffix(".coverage")), "--no-frontier"]
     if args.batch:
         settings["DEEPEEL_DSY_DIRECT"] = "1"
     if args.sample_every != 1:
@@ -185,6 +187,7 @@ def bundled_source(args, stream, emulator, movie, reference):
     command = [sys.executable, str(HERE / "snes_reference_dsy.py"), str(reference),
                str(args.rom), str(movie), str(stream), "--emulator", name,
                "--frames", str(args.frames), "--from-frame", str(args.from_frame)]
+    command += ["--sample-every", str(args.sample_every)]
     for frame in args.checkpoint:
         command += ["--checkpoint", str(frame)]
     settings = {}
@@ -196,9 +199,7 @@ def bundled_source(args, stream, emulator, movie, reference):
             raise ValueError(f"{emulator} does not expose instruction timing")
         settings.update(DEEPEEL_DSY_TIMING_TRACE=str(stream.with_suffix(".timing.tsv")),
                         DEEPEEL_DSY_FROM=str(args.from_frame), DEEPEEL_DSY_FRAMES=str(args.frames))
-    if args.sample_every != 1:
-        if name != "snes9x":
-            raise ValueError(f"{emulator} does not expose sampled DSY2 capture")
+    if name == "snes9x" and args.sample_every != 1:
         settings["DEEPEEL_DSY_STRIDE"] = str(args.sample_every)
     domains = DEFAULT_DOMAINS.get(name)
     return command, settings, binary, ["frame", "native-save"], domains
@@ -413,6 +414,15 @@ def replay(args):
         jobs = [workers.submit(run_driver, driver, args.out) for driver in drivers]
         for job in jobs:
             job.result()
+    if args.coverage:
+        for driver in drivers:
+            if driver["name"] != "m0boy":
+                continue
+            coverage = (args.out / driver["stream"]).with_suffix(".coverage") / "coverage.bin"
+            if not coverage.is_file() or coverage.stat().st_size <= 8:
+                raise ValueError(f"{driver['stream']}: no coverage produced")
+            driver["coverage"] = str(coverage.relative_to(args.out))
+        save_json(args.out / "manifest.json", manifest)
     if args.checkpoint:
         for driver in drivers:
             state_dir = (args.out / driver["stream"]).with_suffix(".states")
@@ -543,6 +553,8 @@ def main():
     parser.add_argument("--from-frame", type=int, default=1, help="first movie frame to capture")
     parser.add_argument("--domain", action="append", default=[], help="compare only this domain, repeatable")
     parser.add_argument("--batch", action="store_true", help="capture the SNES replay without exploration")
+    parser.add_argument("--coverage", action="store_true",
+                        help="save ROM coverage from the m0boy replay alongside the state stream")
     parser.add_argument("--sample-every", type=int, default=1, help="DSY2 sampling interval; always captures the last frame")
     parser.add_argument("--timing-trace", action="store_true", help="record SNES CPU and SMP instruction timing")
     parser.add_argument("--apu-trace", action="store_true", help="record SNES APU port exchanges")
@@ -579,6 +591,8 @@ def main():
         parser.error("--core cannot be repeated for the same core")
     if not 1 <= args.sample_every <= 0xffffffff:
         parser.error("--sample-every must be a positive 32-bit integer")
+    if args.coverage and (args.batch or args.boot or (args.core and "m0boy" not in args.core)):
+        parser.error("--coverage requires an instrumented m0boy movie replay")
     if args.batch and args.platform != "snes":
         parser.error("--batch currently requires SNES")
     if args.sample_every != 1 and (not (args.batch or args.boot) or args.source_driver):

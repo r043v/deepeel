@@ -23,3 +23,8 @@ local function write_frame(output, frame, domains)
         end
     end
 end
+
+local function should_capture(frame)
+    return frame >= first_frame and
+        (frame == last_frame or (frame - first_frame) % sample_every == 0)
+end

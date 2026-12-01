@@ -36,7 +36,7 @@ local function capture(frame)
     assert(mode == "PLAY" or (mode == "FINISHED" and frame == movie.length()),
            "BizHawk movie stopped playing")
     assert(emu.framecount() == frame, "unexpected BizHawk movie frame " .. emu.framecount())
-    if frame >= first_frame then write_frame(output, frame, domains) end
+    if should_capture(frame) then write_frame(output, frame, domains) end
     if checkpoints[frame] then savestate.save(checkpoints[frame]) end
 end
 

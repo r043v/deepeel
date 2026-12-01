@@ -22,6 +22,7 @@ def main():
     parser.add_argument("--emulator", choices=("lsnes", "bizhawk", "snes9x"), required=True)
     parser.add_argument("--from-frame", required=True, type=int)
     parser.add_argument("--frames", required=True, type=int)
+    parser.add_argument("--sample-every", type=int, default=1)
     parser.add_argument("--checkpoint", action="append", default=[], type=int)
     args = parser.parse_args()
 
@@ -62,6 +63,7 @@ def main():
         return json.dumps(path.name if lsnes else wine_path(path), ensure_ascii=False)
 
     settings = [f"local first_frame = {args.from_frame}", f"local last_frame = {args.frames}",
+                f"local sample_every = {args.sample_every}",
                 f"local capture_path = {lua_path(capture)}",
                 f"local error_path = {lua_path(error_file)}", "local checkpoints = {"]
     for frame in args.checkpoint:

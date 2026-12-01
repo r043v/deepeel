@@ -726,3 +726,47 @@ intervalle par domaine et s'utilise avec les mêmes arguments `--domain`.
 deepeel desync timeline output/session/source.dsy \
   output/session/m0boy.dsy --domain aram --range aram:0x51:0x52
 ```
+
+### Couverture pendant l’analyse d’un rejeu
+
+`desync run --coverage` conserve le relevé de couverture de m0boy dans
+`m0boy.coverage/coverage.bin` (un dossier par flux m0boy). Il utilise
+les observateurs habituels de lectures ROM, d’exécution, de registres
+et de copies, depuis l’allumage jusqu’à `--frames`. On peut y joindre
+les traces de timing et d’APU quand le pilote les fournit.
+`--batch` reste dédié à la capture d’état sans ces observateurs.
+
+Les PC du SPC700 pointent dans l’A-RAM ou l’IPL. Les traces audio,
+horloges et dumps de mémoire servent à localiser les divergences.
+Les lectures de cartouche qui alimentent un transfert audio sont
+déjà relevées par l’observateur ROM. Les dumps ne permettent pas
+d’attribuer un octet d’A-RAM à son adresse de provenance en ROM.
+
+`--batch --sample-every N` fonctionne aussi avec les pilotes lsnes et
+BizHawk. Le rejeu passe par chaque trame et l’outil écrit la première,
+tous les repères espacés de N trames, et la dernière. Un état natif
+peut être demandé entre deux repères.
+
+### Reprise des TAS d’Illusion of Gaia
+
+Les exécutables vérifiés par le lanceur sont
+`output/desync-references/lsnes-rr2-beta23/lsnes-bsnes.exe` et
+`output/desync-references/bizhawk-2.5.2/EmuHawk.exe`. Le premier est livré
+avec `sources.tar`. Le dépôt local de BizHawk contient le tag `2.5.2`
+et les sources de Libsnes.
+
+Dans bsnes, `SMP::port_read` et `SMP::port_write` exposent la sortie
+du SPC700 en A-RAM, tandis que `CPU::port_write` écrit dans le verrou
+d’entrée séparé. m0boy appliquait le miroir Snes9x également aux écritures
+du S-CPU du profil natif. Le miroir reste désormais propre à Snes9x.
+Avec le profil lsnes v085, les captures d’A-RAM concordent aux trames
+1 à 6. Il reste `$F4` à la trame 7 (`2a` côté lsnes, `2b` côté m0boy).
+Avant le correctif, `$F5` et `$F7` divergeaient dès la trame 4.
+Les écarts WRAM d’un octet aux trames 2 et 3 restent à isoler.
+
+BizHawk 6212M, profil Libsnes v087 aléatoire et capture à la ligne 225,
+présente dès la trame 1 un écart de 23 octets WRAM à partir de `$7E:89B2`.
+L’A-RAM, la VRAM, l’OAM et la CGRAM concordent sur cette première capture.
+Les trois premières trames présentent chacune des octets déjà mis à
+zéro côté m0boy dans la zone progressivement effacée par la ROM.
+Les captures initiales sont dans `output/gaia-next-sync/`.
