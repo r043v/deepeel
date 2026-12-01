@@ -668,6 +668,9 @@ Le comparateur affiche les décalages en cycles maîtres par trame et les
 sauts de phase entre événements consécutifs appariés. Lorsque le
 nombre d'occurrences d'un même événement diffère, il l'exclut de
 l'appariement et les totaux de la trame exposent la différence.
+Les options `--first-line` et `--last-line` ciblent des lignes vidéo.
+`--events` affiche directement les événements retenus pour chaque cœur,
+avec les valeurs lues ou écrites.
 
 Pour un rejeu d'état SNES, `--batch` avance directement entre les
 frontières du film. Le rendu des pixels est omis en l'absence de

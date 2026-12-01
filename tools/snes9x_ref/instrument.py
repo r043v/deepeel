@@ -82,8 +82,8 @@ def main(source, output, kind):
                                 "    dp_ref_io_timing(Address, value, 0);\n"
                                 "    return value;\n")
                 else:
-                    wrapper += (f"    trace_inner_{name}({call});\n"
-                                "    dp_ref_io_timing(Address, value, 1);\n")
+                    wrapper += ("    dp_ref_io_timing(Address, value, 1);\n"
+                                f"    trace_inner_{name}({call});\n")
                 text += "\n" + wrapper + "}\n"
         text = ('extern "C" void dp_ref_io_timing(unsigned, unsigned, int);\n'
                 + text)

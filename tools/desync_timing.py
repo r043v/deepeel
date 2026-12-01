@@ -15,6 +15,7 @@ def window(path, args):
             if frame > args.last_frame:
                 break
             if (frame >= args.first_frame and row["unit"] == args.unit and
+                    args.first_line <= int(row["line"]) <= args.last_line and
                     (args.address is None or int(row["pc"], 16) == args.address)):
                 yield frame, row
 
@@ -77,6 +78,15 @@ def compare_traces(args):
             candidate = next(groups[1], None)
 
 
+def show_events(args):
+    for side, path in (("reference", args.reference), ("candidate", args.candidate)):
+        for frame, row in window(path, args):
+            fields = ("line", "unit", "cpu_clock", "apu_clock_or_credit",
+                      "pc", "op", "a", "x", "y", "sp", "out0", "out1", "out2", "out3")
+            details = " ".join(f"{field}={row[field]}" for field in fields)
+            print(f"{side} f{frame} {details}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
@@ -84,15 +94,19 @@ def main():
     parser.add_argument("--unit", choices=("cpu", "smp", "read", "write"), default="cpu")
     parser.add_argument("--first-frame", type=int, default=1)
     parser.add_argument("--last-frame", type=int, default=0xffffffff)
+    parser.add_argument("--first-line", type=int, default=0)
+    parser.add_argument("--last-line", type=int, default=0xffffffff)
+    parser.add_argument("--events", action="store_true", help="print the selected events from both cores")
     parser.add_argument("--address", type=lambda value: int(value, 0))
     parser.add_argument("--clocks-per-line", type=int, default=1368)
     parser.add_argument("--clock", choices=("cpu_clock", "apu_clock_or_credit"), default="cpu_clock")
     parser.add_argument("--min-change", type=int, default=42)
     args = parser.parse_args()
-    if args.min_change <= 0 or args.clocks_per_line <= 0 or not 1 <= args.first_frame <= args.last_frame:
+    if (args.min_change <= 0 or args.clocks_per_line <= 0 or
+            not 1 <= args.first_frame <= args.last_frame or not 0 <= args.first_line <= args.last_line):
         parser.error("invalid timing range")
     try:
-        compare_traces(args)
+        (show_events if args.events else compare_traces)(args)
     except (OSError, KeyError, ValueError) as error:
         parser.exit(2, f"desync timing: {error}\n")
 
