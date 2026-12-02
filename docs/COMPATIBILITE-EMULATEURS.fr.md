@@ -11,7 +11,7 @@ Légende. **S** = synchro établie sur toute la durée testée ; **P** = partiel
 ## Profils de compatibilité (mécanisme générique)
 
 Un enregistreur qui ne tourne pas comme le matériel (horloge, ordre des événements, latence d'entrée) est traité par
-**un profil** : une ligne de `src/core/emuprofile.c` (plateforme, préfixe du nom d'émulateur, réglages d'environnement
+**un profil** : un bloc texte (`profiles/compat/*.compat`, ou le défaut de `src/core/emuprofile.c` ; plateforme, préfixe du nom d'émulateur, réglages d'environnement
 du noyau). La campagne (`deepeel auto`) et `deepeel desync run` lisent la même table ; ajouter un enregistreur =
 ajouter une ligne, sans toucher au noyau ni aux outils. Un réglage marqué *replay seul* est ignoré quand une capture
 DSY2 alignée est demandée (le décalage d'entrée y est interdit).
@@ -51,5 +51,5 @@ plateformes de `~/dev/m0boy/roms` servent aux tests de rejeu ; les films, eux, v
 1. Résoudre le nom via `deepeel tasdb emu ROM TRAMES`.
 2. Si le rejeu diverge : produire la référence (rejeu réel de l'émulateur, `desync run`), localiser la première
    divergence (`desync first --unit write --addr-range … --final-words`).
-3. Reporter la cause sous forme de réglages noyau, puis les déclarer dans `src/core/emuprofile.c` (une ligne).
+3. Reporter la cause sous forme de réglages noyau, puis les déclarer dans un fichier `profiles/compat/NOM.compat` (blocs `platform=`, `emu=`, `note=`, `CLE=VALEUR`, suffixe ` replay` pour un réglage ignoré en capture alignée) : chargé à l'exécution depuis `$DEEPEEL_COMPAT_DIR` (défaut `./profiles/compat`), sans recompiler ; le bloc le plus tardif l'emporte. Le profil intégré par défaut est dans `src/core/emuprofile.c`.
 4. Mettre à jour ce tableau dans le même commit.

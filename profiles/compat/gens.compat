@@ -1,0 +1,6 @@
+# Overrides the built-in Gens profile (same platform and emulator prefix): the last block wins.
+platform=md
+emu=Gens
+note=Gens-rr profile: 488-cycle lines, Starscream timings, Gens DMA and input latch; the film input is seen one frame later
+DP_MD_GENS=1
+DP_TAS_PAD_SHIFT=1 replay
