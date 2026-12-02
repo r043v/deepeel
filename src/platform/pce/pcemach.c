@@ -511,6 +511,7 @@ int dp_pce_init(const uint8_t *data, size_t size) {
     line_no = (fl_no + pce_frame_start_line) % 262u;
     line_left = 0;
     line_start();
+    if (getenv("PCE_BOOT_ADD")) line_left += atoi(getenv("PCE_BOOT_ADD"));   // calibration: CPU cycles added to the first line (the boot phase inside the line)
     machine.line_cycles = machine.cpu.cycles;
     return 1;
 }

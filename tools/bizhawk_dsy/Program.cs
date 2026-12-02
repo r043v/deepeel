@@ -44,7 +44,7 @@ namespace BizhawkDsy
 
 	internal sealed class PcSink : ITraceSink
 {
-	public int Frame;
+	public int Frame; int _dbg;
 	private readonly StreamWriter _w; private readonly int _first;
 	public PcSink(string path, string first)
 	{
@@ -56,6 +56,8 @@ namespace BizhawkDsy
 	{
 		if (Frame < _first) return;
 		var d = info.Disassembly; int n = 0;
+		if (_dbg++ < 4) Console.Error.WriteLine("TRACEDBG[" + d + "]");
+		if (d.Length > 8 && d[2] == ':' && d[7] == ':' && Uri.IsHexDigit(d[0]) && Uri.IsHexDigit(d[3])) d = d.Substring(3);   // PCEHawk "MM:PPPP:" (MPR:PC): the logical PC, as deepeel logs it
 		while (n < d.Length && Uri.IsHexDigit(d[n])) n++;
 		if (n == 0 || n > 6) return;   // not an instruction line
 		_w.Write(Frame + "\t0\tcpu\t0\t0\t" + Convert.ToUInt32(d.Substring(0, n), 16).ToString("x6") + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n");
