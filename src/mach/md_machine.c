@@ -198,9 +198,8 @@ static int md_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *
     else if ((op & 0xF1F8) == 0x3010) { uint32_t a = dp_mdmach_an(w->m, op & 7); if (a == 0xC00004u || a == 0xC00006u) dn = (int)((op >> 9) & 7); }
     if (dn >= 0) {
         if (k >= sizeof vdp / sizeof *vdp) return 0;
-        uint8_t *pre = malloc(md_state_bytes(m));
+        uint8_t *pre = dp_mach_snapshot(m);
         if (!pre) return 0;
-        m->save(m, pre);
         md_run(m);
         m->save(m, save);
         dp_mdmach_state_set_dn_word(save, (unsigned)dn, vdp[k]);
@@ -210,9 +209,8 @@ static int md_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *
     }
     uint32_t nfull = m->pad_full ? dp_pad_count(m->input_bits | (m->pad_full > 1 ? m->input_bits_ext : 0)) : 0;
     if (k >= (nfull ? nfull : sizeof pads / sizeof *pads)) return 0;
-    uint8_t *pre = malloc(md_state_bytes(m));
+    uint8_t *pre = dp_mach_snapshot(m);
     if (!pre) return 0;
-    m->save(m, pre);
     w->pad_armed = 1; w->pad_seen = 0;
     md_run(m);
     w->pad_armed = 0;

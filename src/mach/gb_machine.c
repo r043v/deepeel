@@ -509,9 +509,8 @@ static int gb_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *
                          rsta ? (lcd_on ? 8u : 1u) :
                          ir || (serial && read_addr == 0xFF02) ? 2u : 256u;
         if (k >= count) return 0;
-        uint8_t *pre = malloc(m->state_bytes(m));
+        uint8_t *pre = dp_mach_snapshot(m);
         if (!pre) return 0;
-        m->save(m, pre);
         uint8_t value = rsta ? (uint8_t)(lcd_on ? (g->d->api->rd(0xFF41) & 0xF8u) | k :
                                                    g->d->api->rd(0xFF41) & 0xFCu) :
                         ir ? (uint8_t)((g->d->api->rd(0xFF56) & ~2u) | (k << 1)) : (uint8_t)k;
@@ -538,9 +537,8 @@ static int gb_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *
         return 1;
     }
     if (k >= sizeof pads) return 0;
-    uint8_t *pre = malloc(m->state_bytes(m));
+    uint8_t *pre = dp_mach_snapshot(m);
     if (!pre) return 0;
-    m->save(m, pre);
     g->joy_armed = 1; g->joy_seen = 0;
     gb_probe_run(m);
     g->joy_armed = 0;
@@ -571,9 +569,8 @@ static int gb_irq_source_alt(void *user, DpMachine *m, unsigned source, unsigned
     if (!(*d->api->ie & bit) || (d->api->io[0x0F] & bit)) return 0;
     /* Jitter the arrival itself, keeping the intervening concrete machine
      * state and leaving the live path and its observations untouched. */
-    uint8_t *before = malloc(m->state_bytes(m));
+    uint8_t *before = dp_mach_snapshot(m);
     if (!before) return 0;
-    m->save(m, before);
     int ok = 1;
     for (unsigned i = 1; i < delay && ok; i++) ok = gb_probe_run(m);
     if (ok && d->api->gbr->ime && (*d->api->ie & bit) && !(d->api->io[0x0F] & bit)) {

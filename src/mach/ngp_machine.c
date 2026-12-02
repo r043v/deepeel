@@ -190,9 +190,8 @@ static int ngp_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
                                      NGP_BTN_OPTION };
     unsigned nfull = m->pad_full ? dp_pad_count(m->input_bits) : 0;
     if (k >= (nfull ? nfull : sizeof pads / sizeof *pads)) return 0;
-    uint8_t *pre = malloc(ngp_wrap_state_bytes(m));
+    uint8_t *pre = dp_mach_snapshot(m);
     if (!pre) return 0;
-    m->save(m, pre);
     dp_ngp_pad_arm(1);
     int progress = ngp_run(m);
     int hit = dp_ngp_pad_seen();
@@ -200,9 +199,8 @@ static int ngp_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
     m->load(m, pre);
     free(pre);
     if (!progress || !hit) return 0;
-    pre = malloc(ngp_wrap_state_bytes(m));
+    pre = dp_mach_snapshot(m);
     if (!pre) return 0;
-    m->save(m, pre);
     if (nfull) dp_ngp_set_input(dp_pad_subset(m->input_bits, k));
     else dp_ngp_set_input(pads[k]);
     ngp_run(m);   // the probe instruction runs again, this time with the pad held
