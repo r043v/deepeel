@@ -41,6 +41,8 @@ uint64_t dp_lr_ram_hash(DpLibretro *lr);
 const uint8_t *dp_lr_memory(DpLibretro *lr, int id, size_t *size);
 // last frame: pointer to the core's pixels (valid until the next advance)
 const uint8_t *dp_lr_framebuffer(DpLibretro *lr, int *w, int *h, int *pitch, int *fmt);
+// converts a core frame to 0x00RRGGBB (fmt: DP_LR_FMT_*)
+void dp_lr_to_xrgb(const uint8_t *src, int w, int h, int pitch, int fmt, uint32_t *dst);
 unsigned long long dp_lr_frames(const DpLibretro *lr);
 const char *dp_lr_core_name(const DpLibretro *lr);
 

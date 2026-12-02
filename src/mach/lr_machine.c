@@ -20,6 +20,16 @@ static int lr_run(DpMachine *m) {
     return 1;
 }
 
+// A2: the native picture of the core (its own size), as 0x00RRGGBB
+static int lr_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
+    int pw, ph, pitch, fmt;
+    const uint8_t *fb = dp_lr_framebuffer(m->impl, &pw, &ph, &pitch, &fmt);
+    if (!fb || pw <= 0 || ph <= 0 || (size_t)pw * ph > cap) return 0;
+    dp_lr_to_xrgb(fb, pw, ph, pitch, fmt, argb);
+    *w = pw; *h = ph;
+    return 1;
+}
+
 static void lr_close(DpMachine *m) {
     dp_lr_close(m->impl);
     free(m);
@@ -35,6 +45,7 @@ DpMachine *dp_machine_libretro(DpLibretro *lr) {
     m->save = lr_save;
     m->load = lr_load;
     m->run = lr_run;
+    m->render = lr_render;
     m->close = lr_close;
     // no isa (no step), no fetch, no rom_index, no observe: the kernel
     // degrades and dp_lr_degradations() names the missing surfaces

@@ -425,3 +425,19 @@ DpLibretro *dp_lr_open_native(const char *name, size_t (*ssize)(void), bool (*se
              lr->name);
     return lr;
 }
+
+// converts the core's last frame to 0x00RRGGBB (fmt: libretro pixel format 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565)
+void dp_lr_to_xrgb(const uint8_t *src, int w, int h, int pitch, int fmt, uint32_t *dst) {
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        const uint8_t *p = src + (size_t)y * pitch;
+        uint32_t v;
+        if (fmt == 1) v = ((const uint32_t *)p)[x] & 0xFFFFFF;
+        else {
+            unsigned c = ((const uint16_t *)p)[x], r, g, b;
+            if (fmt == 2) { r = (c >> 11) & 31; g = (c >> 5) & 63; b = c & 31; r = r << 3 | r >> 2; g = g << 2 | g >> 4; b = b << 3 | b >> 2; }
+            else { r = (c >> 10) & 31; g = (c >> 5) & 31; b = c & 31; r = r << 3 | r >> 2; g = g << 3 | g >> 2; b = b << 3 | b >> 2; }
+            v = r << 16 | g << 8 | b;
+        }
+        dst[y * w + x] = v;
+    }
+}

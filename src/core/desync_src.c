@@ -271,7 +271,6 @@ static DpLibretro *lr_start(const char *who, const char *lib, const char *rom, i
     return lr;
 }
 
-static void to_xrgb(const uint8_t *src, int w, int h, int pitch, int fmt, uint32_t *dst);
 int dp_desync_lr_reference(int argc, char **argv) {
     RefArgs a = {0}; int rc = 2;
     if (!parse_ref("lr-reference", argc, argv, 4, &a, &rc)) return rc;
@@ -292,7 +291,7 @@ int dp_desync_lr_reference(int argc, char **argv) {
         dp_lr_advance(lr, 1);
         if (scr && dp_scr_wants(scr, (uint64_t)fr + 1)) {
             int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
-            if (fb && w > 0 && h > 0) { uint32_t *px = malloc((size_t)w * h * 4); to_xrgb(fb, w, h, pitch, fmt, px); dp_scr_put(scr, (uint64_t)fr + 1, px, w, h); free(px); }
+            if (fb && w > 0 && h > 0) { uint32_t *px = malloc((size_t)w * h * 4); dp_lr_to_xrgb(fb, w, h, pitch, fmt, px); dp_scr_put(scr, (uint64_t)fr + 1, px, w, h); free(px); }
         }
         if (fr + 1 < a.from) continue;
         const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
@@ -309,22 +308,6 @@ int dp_desync_lr_reference(int argc, char **argv) {
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 static volatile sig_atomic_t g_stop;
 static void on_sig(int s) { (void)s; g_stop = 1; }
-
-// converts the core's last frame to 0x00RRGGBB (fmt: libretro pixel format 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565)
-static void to_xrgb(const uint8_t *src, int w, int h, int pitch, int fmt, uint32_t *dst) {
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        const uint8_t *p = src + (size_t)y * pitch;
-        uint32_t v;
-        if (fmt == 1) v = ((const uint32_t *)p)[x] & 0xFFFFFF;
-        else {
-            unsigned c = ((const uint16_t *)p)[x], r, g, b;
-            if (fmt == 2) { r = (c >> 11) & 31; g = (c >> 5) & 63; b = c & 31; r = r << 3 | r >> 2; g = g << 2 | g >> 4; b = b << 3 | b >> 2; }
-            else { r = (c >> 10) & 31; g = (c >> 5) & 31; b = c & 31; r = r << 3 | r >> 2; g = g << 3 | g >> 2; b = b << 3 | b >> 2; }
-            v = r << 16 | g << 8 | b;
-        }
-        dst[y * w + x] = v;
-    }
-}
 
 // publishes the core's frames on a reference feed, never more than two frames ahead of the candidate (leader)
 int dp_desync_lr_feed(int argc, char **argv) {
@@ -352,7 +335,7 @@ int dp_desync_lr_feed(int argc, char **argv) {
         dp_lr_advance(lr, 1);
         int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
         if (!fb || w <= 0 || h <= 0) continue;
-        uint32_t *px = malloc((size_t)w * h * 4); to_xrgb(fb, w, h, pitch, fmt, px);
+        uint32_t *px = malloc((size_t)w * h * 4); dp_lr_to_xrgb(fb, w, h, pitch, fmt, px);
         int sx = (w + 425) / 426, sy = (h + 261) / 262, ow = w / sx, oh = h / sy;   // same decimation as the BizHawk producer
         uint32_t *out = malloc((size_t)ow * oh * 4);
         for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) out[y * ow + x] = px[y * sy * w + x * sx];
