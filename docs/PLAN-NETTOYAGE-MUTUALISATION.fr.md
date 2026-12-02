@@ -145,8 +145,7 @@ champs de bits). Règles :
    donc ce rattachement est central), contrat `required`/`forced`, bornage et saturation rapportés,
    sans division obligatoire (`feedback-no-divisions` : le SH-2 a un diviseur matériel, à modéliser
    sans division hôte superflue). Commentaires en anglais, docs en français, `docs/SATURN.fr.md`.
-3. **Terminer le cœur d'exploration (L).** SH-2 : jeu d'instructions complet (le disque ISA compte
-   58 lignes : probablement incomplet), délais de branchement, deux SH-2 (maître/esclave), SCU/DMA,
+3. **Terminer le cœur d'exploration (L).** SH-2 : jeu d'instructions complet *(vérifié 2026-12-03 : le décodeur du runtime couvre exactement les 53 752 opcodes SH7604, épinglé par `tests/test_sh2_decode.c` ; le disque ISA de 58 lignes n'est qu'une façade sur ce décodeur)*, délais de branchement, deux SH-2 (maître/esclave), SCU/DMA,
    interruptions (V-Blank, H-Blank, timers), SMPC, CD-ROM : lecture du cue/bin MODE1/2352 (la
    détection existe déjà : secteur 2352 si l'en-tête `SEGA SEGASATURN ` est à l'octet 16), chargement
    de l'IP.BIN, des zones AREA SYMBOL/PROGRAM, sauts de fichiers. Copies ROM→RAM, banques de la

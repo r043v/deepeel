@@ -812,3 +812,8 @@ set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sect
 # C3: the owner's Saturn memory map (checkout next to the repository) against registry.c; skipped when absent
 add_test(NAME saturn_memmap_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_memmap_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../sega.saturn.memory.map)
 set_tests_properties(saturn_memmap_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+
+# SH-2 decoder: exact SH7604 opcode set and delay-slot flags (Saturn runtime shared with m0boy).
+add_executable(test_sh2_decode test_sh2_decode.c)
+target_link_libraries(test_sh2_decode PRIVATE deepeel_lib)
+add_test(NAME sh2_decode COMMAND test_sh2_decode)
