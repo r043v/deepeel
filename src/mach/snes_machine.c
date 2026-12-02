@@ -72,6 +72,7 @@ static uint64_t frame(DpMachine *m) {
 }
 
 static DpTimingTrace timing;
+static int trace_cpu_rows;
 static uint32_t *timing_watch;
 static size_t timing_watch_count;
 static int timing_watch_all;   /* DEEPEEL_DSY_TIMING_WATCH=all: every observed bus access, as the cycle-level trace */
@@ -122,13 +123,17 @@ static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
     if (timing_watches(addr)) trace_bus(addr, value, write);
 }
 
+static void hist_io(uint16_t addr, uint8_t value, int write);
+static void hist_dma(unsigned channel, uint32_t abus, uint32_t bytes, unsigned mode);
 static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
+    hist_io(addr, value, write);
     observe_bus(user, addr, value, write);
     if (observers && observers->on_io) observers->on_io(user, addr, value, write);
     if ((!timing_watch_count && !timing_watch_all) || timing_watches(addr)) trace_bus(addr, value, write);
 }
 
 static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, uint32_t bytes, unsigned mode) {
+    hist_dma(channel, abus, bytes, mode);
     if (observers && observers->on_copy) {
         /* Pack channel (bits 0..2), DMAP/HDMA mode (bits 3..11), and B-bus register $21xx (bits 12..19). */
         const unsigned meta = (channel & 7u) | ((mode & 0x1FFu) << 3) | ((unsigned)bbus << 12);
@@ -136,9 +141,93 @@ static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, u
     }
 }
 
-static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
-                       uint16_t a, uint16_t x, uint16_t y, uint16_t sp) {
+/* Always-on hardware history: the last instructions (with registers), register accesses and DMA
+ * transfers, kept outside the machine state (diagnostic only) and dumped with every saved state
+ * and every divergence.  DEEPEEL_HISTORY_EVENTS sets the ring size (power of two, 0 = off). */
+typedef struct {
+    uint32_t frame;
+    uint16_t line;
+    int16_t clock;
+    uint8_t kind, val, p, dbr;
+    uint32_t addr;
+    uint16_t a, x, y, sp, dp;
+    uint8_t emu, op;
+    uint32_t aux;
+} HistRec;
+enum { HIST_CPU = 1, HIST_IO = 2, HIST_DMA = 3 };
+static HistRec *hist;
+static uint32_t hist_mask, hist_head;
+static int hist_init_done;
+
+static void hist_init(void) {
+    if (hist_init_done) return;
+    hist_init_done = 1;
+    const char *e = getenv("DEEPEEL_HISTORY_EVENTS");
+    unsigned long n = e ? strtoul(e, NULL, 0) : 1ul << 20;
+    if (!n) return;
+    while (n & (n - 1)) n &= n - 1;   /* round down to a power of two */
+    hist = calloc(n, sizeof *hist);
+    hist_mask = hist ? (uint32_t)n - 1 : 0;
+}
+
+static inline HistRec *hist_next(uint8_t kind, uint32_t addr, int32_t clock) {
+    HistRec *r = &hist[hist_head++ & hist_mask];
+    r->frame = (uint32_t)frame(NULL) + 1;
+    r->line = machine.scanline;
+    r->clock = (int16_t)clock;
+    r->kind = kind;
+    r->addr = addr;
+    return r;
+}
+
+static void hist_cpu(void *user, uint32_t pc, uint8_t op, int32_t clock, uint16_t a, uint16_t x,
+                     uint16_t y, uint16_t sp, uint8_t p, uint8_t dbr, uint16_t dp, uint8_t emu) {
     (void)user;
+    HistRec *r = hist_next(HIST_CPU, pc, clock);
+    r->op = op; r->a = a; r->x = x; r->y = y; r->sp = sp; r->p = p; r->dbr = dbr; r->dp = dp; r->emu = emu;
+}
+
+static void hist_io(uint16_t addr, uint8_t value, int write) {
+    if (!hist) return;
+    HistRec *r = hist_next(HIST_IO, addr, timing_cpu_clock());
+    r->val = value; r->aux = (uint32_t)write;
+}
+
+static void hist_dma(unsigned channel, uint32_t abus, uint32_t bytes, unsigned mode) {
+    if (!hist) return;
+    HistRec *r = hist_next(HIST_DMA, abus, timing_cpu_clock());
+    r->val = (uint8_t)channel; r->aux = bytes; r->dp = (uint16_t)mode;
+}
+
+static int history_dump(DpMachine *m, const char *path) {
+    (void)m;
+    if (!hist || !path) return 0;
+    FILE *f = fopen(path, "w");
+    if (!f) return 0;
+    const char *max = getenv("DEEPEEL_HISTORY_DUMP_MAX");
+    uint32_t cap = hist_mask + 1, count = hist_head < cap ? hist_head : cap;
+    const unsigned long limit = max ? strtoul(max, NULL, 0) : 200000ul;
+    if (limit && count > limit) count = (uint32_t)limit;
+    fprintf(f, "seq\tframe\tline\tclock\tunit\taddr\top_or_val\ta\tx\ty\tsp\tp\tdbr\tdp\temu\taux\n");
+    for (uint32_t i = hist_head - count; i != hist_head; i++) {
+        const HistRec *r = &hist[i & hist_mask];
+        if (r->kind == HIST_CPU)
+            fprintf(f, "%u\t%u\t%u\t%d\tcpu\t%06x\t%02x\t%04x\t%04x\t%04x\t%04x\t%02x\t%02x\t%04x\t%u\t\n",
+                    i, r->frame, r->line, r->clock, r->addr, r->op, r->a, r->x, r->y, r->sp, r->p, r->dbr, r->dp, r->emu);
+        else if (r->kind == HIST_IO)
+            fprintf(f, "%u\t%u\t%u\t%d\t%s\t%04x\t%02x\t\t\t\t\t\t\t\t\t\n",
+                    i, r->frame, r->line, r->clock, r->aux ? "io-w" : "io-r", r->addr, r->val);
+        else
+            fprintf(f, "%u\t%u\t%u\t%d\tdma\t%06x\tch%u\t\t\t\t\t\t\t%04x\t\t%u\n",
+                    i, r->frame, r->line, r->clock, r->addr, r->val, r->dp, r->aux);
+    }
+    return fclose(f) == 0;
+}
+
+static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
+                       uint16_t a, uint16_t x, uint16_t y, uint16_t sp,
+                       uint8_t p, uint8_t dbr, uint16_t dp, uint8_t emu) {
+    (void)user; (void)p; (void)dbr; (void)dp; (void)emu;
     const uint32_t movie_frame = (uint32_t)frame(NULL) + 1;
     if (movie_frame < timing.first || movie_frame > timing.last) return;
     char state[96];
@@ -165,17 +254,25 @@ static void smp_timing(void *user, int op, int32_t credit) {
                     s->pc, op, s->a, s->x, s->y, s->sp, s->ports_out, state);
 }
 
+static void cpu_sink(void *user, uint32_t pc, uint8_t op, int32_t clock, uint16_t a, uint16_t x,
+                     uint16_t y, uint16_t sp, uint8_t p, uint8_t dbr, uint16_t dp, uint8_t emu) {
+    if (hist) hist_cpu(user, pc, op, clock, a, x, y, sp, p, dbr, dp, emu);
+    if (trace_cpu_rows) cpu_timing(user, pc, op, clock, a, x, y, sp, p, dbr, dp, emu);
+}
+
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     (void)m;
+    hist_init();
     dp_timing_init(&timing);
     init_timing_watch();
     const int trace_instructions = timing.file && !getenv("DEEPEEL_DSY_TIMING_WATCH_ONLY");
+    trace_cpu_rows = trace_instructions;
     observers = hooks;
     observer_user = user;
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
-                               .wram = hooks || timing_watch_count || timing_watch_all ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
-                               .dma = hooks && hooks->on_copy ? bus_dma : NULL,
-                               .cpu_timing = trace_instructions ? cpu_timing : NULL,
+                               .wram = hooks || timing_watch_count || timing_watch_all ? bus_memory : NULL, .io = bus_io,
+                               .dma = bus_dma,
+                               .cpu_timing = hist || trace_instructions ? cpu_sink : NULL,
                                .smp_timing = trace_instructions ? smp_timing : NULL};
     snes_sa1_sinks = (snes_sa1_sinks_t){.ctx = user, .access = hooks && hooks->on_rom ? sa1_access : NULL};
 }
@@ -399,7 +496,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
-        .dump_dsy = snes_dump_dsy, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
+        .dump_dsy = snes_dump_dsy, .history_dump = history_dump, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
     int hi = header_map(rom, size, 0xffc0);
     int lo = header_map(rom, size, 0x7fc0);

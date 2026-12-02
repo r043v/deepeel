@@ -513,8 +513,8 @@ traiter individuellement.
   continu » côté GB (`test_sessions.c:100-155`) et Sega
   (`test_sega_spool.c:62`).
 - **Parité contre de vrais cœurs** (hors ctest obligatoire) :
-  `lr_gambatte_parity` et `lr_gpgx_trace.sh`, plus `tools/trace_cmp.py`,
-  `tools/replay_compare.py`, `tools/dsy_cmp.py`.
+  `lr_gambatte_parity` et `lr_gpgx_trace.sh`, plus `deepeel desync trace-cmp` et
+  `deepeel desync timeline`.
 
 ### 6.2 Ce qui manque
 

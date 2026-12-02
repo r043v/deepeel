@@ -5573,7 +5573,7 @@ Pour un BK2 CGB Gambatte à trames pilotées par le VBlank, produire le flux
 de référence avec la bibliothèque native de BizHawk et le BIOS du film.
 
 ```sh
-python3 tools/gambatte_dsy.py libgambatte.so jeu.gbc bios.bin film.bk2 reference.dsy --frames 1500
+deepeel desync gambatte-reference libgambatte.so jeu.gbc bios.bin film.bk2 reference.dsy --frames 1500
 deepeel desync native.dsy reference.dsy
 ```
 
@@ -6731,7 +6731,7 @@ attract tient désormais au moins `--attract-min` images (36 000 = 10 min de jeu
   Pokémon Crystal CGB (mrwint) : 43 → ~730 trames/s (observation de l'outil, un worker, sans fenêtre).
 - **Vérification d'état complète** : `python3 tools/gb_sync_check.py --deepeel BIN --lib libgambatte.so
   [--bizhawk-23] --rom R --bios B --movie M.bk2 --frames N --work DIR` produit les deux flux DSY1 (m0boy via
-  `explore --dsy`, Gambatte via `gambatte_dsy.py`) et compare à chaque trame regs, WRAM (banques), VRAM, OAM,
+  `explore --dsy`, Gambatte via `deepeel desync gambatte-reference`) et compare à chaque trame regs, WRAM (banques), VRAM, OAM,
   HRAM, SRAM, IE. Il rapporte, par bloc, la première trame divergente après le boot, le nombre de trames
   divergentes, les octets avec leur adresse (`$FF8B`, `bank3:$C0CA`…) et les registres de la trame précédente. Les
   octets que ni l'un ni l'autre cœur n'a écrits (motif d'allumage différent) sont ignorés. `--digest` (CRC-32 par banque,

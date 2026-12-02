@@ -2389,6 +2389,10 @@ static int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
         if (o) { m->save(m, buf); fwrite(buf, 1, n, o); fclose(o); }
         free(buf);
     }
+    if (m->history_dump) {   // the hardware history that led to this state
+        snprintf(fn, sizeof fn, "%s/f%llu.history.tsv", dir, (unsigned long long)f);
+        m->history_dump(m, fn);
+    }
     if (m->work_ram_len) {
         snprintf(fn, sizeof fn, "%s/f%llu.ram", dir, (unsigned long long)f);
         FILE *o = fopen(fn, "wb");

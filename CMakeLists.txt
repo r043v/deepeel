@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.466.0 LANGUAGES C)
+project(deepeel VERSION 0.473.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -314,6 +314,15 @@ add_library(deepeel_core STATIC
   src/core/bk2.c
   src/core/bizhawk.c
   src/core/desync.c
+  src/core/desync_explain.c
+  src/core/desync_trace.c
+  src/core/dsy_reader.c
+  src/core/desync_tracecmp.c
+  src/core/dpjson.c
+  src/core/dputil.c
+  src/core/desync_run.c
+  src/core/desync_ref.c
+  src/core/sha256.c
   src/core/sha1.c
   src/core/md5.c
   src/core/statefile.c
@@ -368,7 +377,7 @@ target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/rom
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
-target_compile_definitions(deepeel PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
+target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
 target_link_libraries(deepeel PRIVATE deepeel_lib)
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
@@ -730,3 +739,20 @@ if(EXISTS "${DP_SNES_RUNTIME}/snes_sa1.c")
   target_compile_definitions(deepeel_lib PRIVATE DP_HAS_SNES)
   target_link_libraries(deepeel_lib PUBLIC deepeel_snes)
 endif()
+
+# DSY1 producers for the m0boy NES and PCE runtimes (the candidate side of `deepeel desync`), built straight from the
+# m0boy sources; the bridge-level ones (pce_bridge_dsy) need the full platform library and stay manual.
+foreach(dsy_target nes pce)
+  set(dsy_runtime "${M0BOY_DIR}/targets/${dsy_target}/runtime")
+  if(dsy_target STREQUAL "nes")
+    set(dsy_src ${dsy_runtime}/nes.c ${dsy_runtime}/6502.c ${dsy_runtime}/apu.c ${dsy_runtime}/ppu.c)
+  else()
+    set(dsy_src ${dsy_runtime}/pce.c ${dsy_runtime}/huc6280.c ${dsy_runtime}/vdc.c ${dsy_runtime}/psg.c)
+  endif()
+  if(EXISTS "${dsy_runtime}" AND EXISTS "${PROJECT_SOURCE_DIR}/tools/${dsy_target}_dsy.c")
+    add_executable(${dsy_target}_dsy EXCLUDE_FROM_ALL tools/${dsy_target}_dsy.c ${dsy_src})
+    target_compile_definitions(${dsy_target}_dsy PRIVATE M0_NO_INPUT_PROBE M0_TL=)
+    target_include_directories(${dsy_target}_dsy PRIVATE ${dsy_runtime} "${M0BOY_DIR}/targets/common/runtime")
+    target_link_libraries(${dsy_target}_dsy PRIVATE m)
+  endif()
+endforeach()

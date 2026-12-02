@@ -332,6 +332,9 @@ struct DpMachine {
     // written in that form and --from-state accepts them.  Both return 1 on success; a failed load changes nothing.
     int (*shot_save)(struct DpMachine *, const char *path);
     int (*shot_load)(struct DpMachine *, const char *path);
+    // optional: write the always-on hardware history (the last instructions with their registers, register accesses,
+    // DMA transfers) as TSV; called with every saved state and every divergence dump.  Returns 1 on success.
+    int (*history_dump)(struct DpMachine *, const char *path);
     // memory geometry
     int64_t (*rom_index)(struct DpMachine *, uint32_t addr);  // <0 when not ROM
     uint8_t (*fetch)(struct DpMachine *, uint32_t addr);      // opcode view

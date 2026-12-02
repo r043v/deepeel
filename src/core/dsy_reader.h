@@ -1,0 +1,30 @@
+#ifndef DEEPEEL_DSY_READER_H
+#define DEEPEEL_DSY_READER_H
+// One reader for the DSY1/DSY2 captures, shared by `desync inspect`, `timeline`, `explain` and the DSY1 comparator.
+// A capture is the magic, then records: u32 frame, u16 block count, blocks {u8 name length, name, u32 length, bytes}.
+#include <stdint.h>
+#include <stdio.h>
+
+#define DSY_NAME_MAX 32
+typedef struct { char name[DSY_NAME_MAX]; uint32_t len; uint8_t *d; } DsyBlk;
+typedef struct { uint32_t frame; unsigned n; DsyBlk *b; } DsyRec;
+
+typedef struct {
+    FILE *f; const char *path; long size; uint32_t last;
+    int strict;            // names are 1..23 characters of [A-Za-z0-9_-.], unique within the record
+    int allow_empty;       // zero-length blocks are legal (always legal when strict)
+    int quiet;             // no message on stderr (the caller reports the status)
+    int check_order;       // frames must strictly increase (an error message is printed)
+    int in_progress;       // the file is still being written: an incomplete tail record is a clean end
+    const char *const *want; int nwant;   // keep only these blocks (NULL: all); the others are skipped unread
+    char magic;            // '1' or '2' once opened
+} DsyReader;
+
+// version: '1', '2', or 0 for either. Prints the reason on stderr and returns 0 on failure.
+int dsy_open(DsyReader *r, const char *path, int version);
+void dsy_close(DsyReader *r);
+// 1 record read, 0 end (or an incomplete tail while in_progress), -1 error (already reported when check_order/ in_progress apply)
+int dsy_next(DsyReader *r, DsyRec *rec);
+void dsy_rec_free(DsyRec *rec);
+const DsyBlk *dsy_find(const DsyRec *rec, const char *name);
+#endif

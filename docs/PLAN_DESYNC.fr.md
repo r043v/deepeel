@@ -101,7 +101,7 @@ ouverts.
   stockage sur disque selon le budget prévu. Sur un écart, relire la
   dernière fenêtre commune en détail et produire les premiers octets
   divergents, les valeurs décodées et les événements autour de l’écart.
-  Traces `lockstep.py` et `trace_cmp.py` servent de modèle au diagnostic fin.
+  `deepeel desync trace-cmp` et `desync first --unit cpu` servent de modèle au diagnostic fin.
 - Distinguer premier écart brut et premier écart persistant. Les écarts
   transitoires peuvent se résorber. Parcourir la fenêtre détaillée dans
   l’ordre. Versionner les règles de comparaison, par exemple une zone

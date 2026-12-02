@@ -1,0 +1,45 @@
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def ins(pc, a, t):
+    return f"I {pc:04x} a={a:02x} x=00 s=ff t={t}\n"
+
+
+def run(exe, *args):
+    return subprocess.run([exe, "desync", *args], capture_output=True, text=True)
+
+
+def main(exe):
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        a = [ins(0x8000 + i, i & 255, i) for i in range(60)]
+        b = ["I 7000 a=00\n"] * 3 + [ins(0x8000 + i, i & 255, i + 9) for i in range(60)]
+        b[3 + 40] = ins(0x8000 + 40, 0x99, 0)
+        a.insert(10, "W 2100=0f\n")
+        (d / "a.txt").write_text("".join(a)); (d / "b.txt").write_text("".join(b))
+        r = run(exe, "trace-cmp", str(d / "a.txt"), str(d / "b.txt"), "--align", "6")
+        assert r.returncode == 1 and "FIRST DIVERGENCE after 40 identical" in r.stdout, r.stdout + r.stderr
+        assert "W 2100=0f" in r.stdout
+        same = run(exe, "trace-cmp", str(d / "a.txt"), str(d / "a.txt"))
+        assert same.returncode == 0 and "identical over 60" in same.stdout, same.stdout
+
+        def cap(path, vals):
+            out = bytearray(b"DSY2")
+            for fr, m in enumerate(vals, 1):
+                out += struct.pack("<IH", fr, 1) + bytes([4]) + b"wram" + struct.pack("<I", len(m)) + m
+            path.write_bytes(out)
+        z = bytes(16)
+        cap(d / "x.dsy", [z] * 8); cap(d / "y.dsy", [z] * 2 + [bytes([1]) + z[1:]] * 4 + [z] * 2)
+        r = run(exe, "timeline", str(d / "x.dsy"), str(d / "y.dsy"), "--domain", "wram", "--sustain", "3")
+        assert "first difference 3, first sustained(3) 3" in r.stdout and "f3+4" in r.stdout, r.stdout
+        r = run(exe, "timeline", str(d / "x.dsy"), str(d / "y.dsy"), "--domain", "wram", "--extract", "0")
+        assert "f4: 00 01" in r.stdout, r.stdout
+        r = run(exe, "timeline", str(d / "x.dsy"), str(d / "y.dsy"), "--domain", "wram", "--min-diffs", "1", "--sustain", "1")
+        assert "first difference -1" in r.stdout, r.stdout
+
+
+main(sys.argv[1])

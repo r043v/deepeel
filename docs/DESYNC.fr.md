@@ -11,14 +11,15 @@ propre point de reprise. L’inventaire distingue ces deux capacités.
 | Outil | État disponible et alignement |
 |---|---|
 | [DSY1 et `deepeel desync`](../src/core/desync.c) | Compare deux flux de blocs nommés, octet par octet. Apparie les enregistrements par position après des décalages manuels, signale le premier écart et peut écrire l’historique local des captures avec `--ring`. Un bloc absent d’un côté ne déclenche pas à lui seul de divergence. |
+| [`desync run`, `desync inspect DIR`](../src/core/desync_run.c) | Exécutables seuls, sans Python : sessions isolées (manifest, rapport, états, auto-trace). Les pilotes de référence sont les sous-commandes `desync snes-reference` (lsnes natif, lsnes/BizHawk sous Wine, Snes9x) et `desync gambatte-reference` ([desync_ref.c](../src/core/desync_ref.c)). Les comparateurs `first`, `timeline`, `timing`, `explain` sont en C aussi ([desync_trace.c](../src/core/desync_trace.c)). |
 | [Producteur `explore --dsy`](../src/explore/core.c) | Capture par trame. [GB/GBC](../src/mach/gb_machine.c) fournit CPU, WRAM et banques, VRAM, OAM, HRAM, SRAM et une partie des E/S. L’export par défaut se limite à 64 Kio de WRAM, y compris sur SNES qui dispose de 128 Kio. |
-| [`gb_sync_check.py`](../tools/gb_sync_check.py), [`gambatte_dsy.py`](../tools/gambatte_dsy.py) | Orchestrent m0boy et Gambatte pour un BK2. Empreintes par banque, reprise du diagnostic sur une fenêtre détaillée, première trame divergente par bloc et adresses significatives. Les filtres et la lecture des champs sont spécifiques à la GB/GBC. |
+| [`gb_sync_check.py`](../tools/gb_sync_check.py), [`desync gambatte-reference`](../src/core/desync_ref.c) | Orchestrent m0boy et Gambatte pour un BK2. Empreintes par banque, reprise du diagnostic sur une fenêtre détaillée, première trame divergente par bloc et adresses significatives. Les filtres et la lecture des champs sont spécifiques à la GB/GBC. |
 | [`bizhawk_dsy`](../tools/bizhawk_dsy/Program.cs) | Exporte des domaines mémoire depuis GPGX, SMSHawk, NesHawk, TurboNyma, PCEHawk et NeoPop. Rejoue des masques de manette. La SNES et l’export des états natifs restent à raccorder. |
 | [`lr_dsy`](../tools/lr_dsy.c), [`lr play`](../src/mach/lr_cmd.c), [adaptateur libretro](../src/mach/lr_machine.c) | Producteur de domaines RAM et, séparément, pilote de trame avec sauvegarde et restauration de l’état opaque lorsque le cœur les expose. `lr play` vérifie la reproductibilité. Les masques de `lr_dsy` couvrent huit boutons et ne représentent pas les resets intra-trame. |
 | [`--watch`](../src/gui/fbwatch.c), [flux de référence](../src/explore/md_ref_feed.h) et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo existants pour [Gambatte](../tools/gb_ref_live.c), [GBHawk](../tools/gbhawk_ref/Live.cs), [BizHawk](../tools/bizhawk_dsy/Program.cs), [GPGX](../tools/gpgx_lr_live.c) et [ClownMDEmu](../tools/md_ref_live.c). |
-| [`lockstep.py`](../tools/lockstep.py), [`trace_cmp.py`](../tools/trace_cmp.py) | Le premier lance deepeel et VBA-rr V7 et relève les écarts de PC, registres et cycles. Le second compare les traces textuelles après alignement sur une suite d’instructions commune et affiche le contexte des accès bus. |
+| [`desync trace-cmp`](../src/core/desync_tracecmp.c), [`desync first --unit cpu`](../src/core/desync_trace.c) | `trace-cmp` compare deux traces textuelles `I pc k=v` après alignement sur une suite d’instructions commune, replie les boucles d’attente avec `--collapse` et affiche le contexte et les derniers accès registres de chaque côté. `first --unit cpu --drift` joue le même rôle sur les TSV de timing. |
 | Sondes `*_compare_reference` | [GG/SMS](../tools/gg_compare_reference.c) contre Genesis Plus GX, [Mega Drive](../tools/md_compare_reference.c) contre ClownMDEmu, [MSX](../tools/msx_compare_reference.c) contre fMSX, [NES](../tools/nes_compare_reference.c) contre Nestopia et [PCE](../tools/pce_compare_reference.c) contre Beetle PCE. Rejouent les mêmes entrées et comparent la RAM, parfois avec une empreinte d’image. Leurs différences de frontière de trame et de démarrage sont utiles à l’adaptation. |
-| Producteurs et diagnostics spécialisés | [`replay_compare.py`](../tools/replay_compare.py), [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`gens_wram_compare.py`](../tools/gens_wram_compare.py), [`vram_compare.py`](../tools/vram_compare.py), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), [`dsy_cmp.py`](../tools/dsy_cmp.py) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
+| Producteurs et diagnostics spécialisés | [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), [`dsy_cmp.py`](../tools/dsy_cmp.py) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
 | [`tasdb`](../src/core/tasdb.c), [`tasmeta.py`](../tools/tasmeta.py), [patch TAS GB/GBC](../cmake/m0boy-tas-compat.patch) | TASVideos résout la version de l’émulateur source. Le patch GB/GBC fournit un précédent pour les comportements propres à un profil de rejeu. |
 
 Dans **m0boy**, le runtime SNES expose `snes_step`, l’état machine et les
@@ -727,6 +728,23 @@ deepeel desync timeline output/session/source.dsy \
   output/session/m0boy.dsy --domain aram --range aram:0x51:0x52
 ```
 
+`--sustain N` ajoute un résumé : première trame différente, première
+divergence *soutenue* (au moins N trames consécutives qui diffèrent) et les
+huit plus longues séries. `--min-diffs M` ne compte une trame comme
+différente qu’au-delà de M octets, ce qui écarte le bruit (pile, octet
+volatil). `--shift S` apparie la trame f du candidat à la trame f+S de la
+référence. `--extract OFFSET` imprime, trame par trame, l’octet des deux
+côtés au décalage donné du premier domaine, pour suivre une ancre.
+
+```sh
+deepeel desync timeline pont.dsy ref.dsy --domain wram \
+  --range wram:0x200:0x2000 --shift 1 --sustain 20 --min-diffs 40
+```
+
+`deepeel desync trace-cmp A.txt B.txt` compare deux traces d’instructions
+textuelles (`I pc a=.. x=..`) et indique la première divergence avec son
+contexte ; voir l’inventaire en début de document.
+
 ### Couverture pendant l’analyse d’un rejeu
 
 `desync run --coverage` conserve le relevé de couverture de m0boy dans
@@ -974,10 +992,10 @@ deepeel desync run --platform snes --rom ROM --movie F.lsmv --movie-id ID --comp
   près côté harnais (chaque `op_read`/`op_write` de bsnes). Côté m0boy, `all` couvre les accès WRAM et E/S
   (les lectures ROM ne sont pas observées : comparer avec `--common-only`).
 - `--auto-trace` : à la première divergence d'état (trame F), relance les trames F-1..F avec `--timing-trace
-  --timing-watch all` dans `DIR/trace-fF/` et affiche, via `tools/desync_first.py`, la première différence
+  --timing-watch all` dans `DIR/trace-fF/` et affiche, via `deepeel desync first`, la première différence
   d'écriture, de lecture et d'instruction, puis les changements de décalage temporel (`--drift`) : l'événement
   affiché *avant* chaque changement est celui dont le coût diffère.
-- Utilisation manuelle : `python3 tools/desync_first.py ref.tsv cand.tsv --unit write|read|cpu --common-only
+- Utilisation manuelle : `deepeel desync first ref.tsv cand.tsv --unit write|read|cpu --common-only
   --time-tolerance 8 --drift 10`.
 - Oracle bas niveau du harnais : `--line-trace FILE` (D = `dma_counter`, position de la pause DRAM par ligne).
 
@@ -985,3 +1003,74 @@ Constat sur Illusion of Gaia 4540M, trame 12 : contenu des 7379 écritures ident
 trop tôt, de l'autre côté de la capture. Les décalages de 40 clocks alternent d'une instruction à l'autre : la
 pause de refresh DRAM tombe sur une autre instruction (granularité de tranche de m0boy), plus des écarts de 4
 clocks en fin de ligne.
+
+### Historique matériel permanent
+
+Chaque exécution SNES garde en anneau (1 048 576 événements par défaut,
+`DEEPEEL_HISTORY_EVENTS`, 0 = coupé) les dernières instructions avec
+registres (A, X, Y, S, P, DBR, DP, E), les accès aux registres E/S et les
+transferts DMA, avec trame, ligne et horloge. L'anneau n'est pas dans l'état
+sauvé. Il est écrit en `f<N>.history.tsv` avec chaque état sauvé
+(`--save-frames`) et en `hardware-history.tsv` dans tout bundle de
+divergence ; `DEEPEEL_HISTORY_DUMP_MAX` borne le nombre de lignes écrites
+(200 000 par défaut). `desync run --auto-trace` sauve l'état et l'historique
+aux trames F−1 et F. Observation de l'outil ; la reprise native (harnais
+bsnes) depuis un état reste à brancher.
+
+### Reprise, états périodiques et explication
+
+- `--state-every N` sauve, tous les N trames, l'état complet des deux
+  cœurs (`STATES/m0boy/fN.state` + `fN.history.tsv`, `STATES/source/fN.bin`
+  pour le harnais bsnes natif). `--state-dir` fixe le magasin (défaut
+  `SORTIE/states`).
+- `--resume-from N` repart des états de la trame N des deux côtés : la
+  fenêtre de capture commence à N+1. Vérifié : reprise du harnais natif
+  sur 100 trames identique octet pour octet à l'exécution continue, et
+  reprise m0boy (`--from-state`) identique sur 18 trames (observations de
+  l'outil). L'historique matériel de m0boy repart vide à la reprise.
+- `--auto-trace` reprend du dernier état stocké avant la fenêtre, trace
+  les trames F−1..F au cycle, sauve états et historique de F−1 et F, puis
+  lance `deepeel desync explain SESSION` (en C, dans l'exécutable ; `--writes N|all`, 32 par défaut, `--context N`, 48 par défaut), qui résume : octet divergent, dernières
+  écritures de chaque côté, première écriture qui diffère et les
+  instructions (avec registres) qui la précèdent.
+- Le harnais natif accepte `--save-state N:FICHIER` et
+  `--load-state N:FICHIER`.
+
+### Brancher une nouvelle plateforme
+
+Une plateforme est explicable sans code d'outil si elle fournit :
+1. `DpMachine.history_dump(m, chemin)` : anneau permanent écrit en TSV
+   `seq frame line clock unit addr op_or_val a x y sp p dbr dp emu aux`
+   (`unit` : `cpu`, `io-r`, `io-w`, `dma` ; colonnes sans objet vides) ;
+   le noyau l'appelle avec chaque état sauvé et chaque bundle de divergence ;
+2. la trace de timing `frame line unit cpu_clock … pc op a …` avec
+   `DEEPEEL_DSY_TIMING_WATCH=all` ;
+3. l'état sérialisé (`save`/`load`) pour la reprise ;
+4. la correspondance domaine/offset → adresse de bus dans `ADDRESS_MAPS`
+   de `src/core/desync_explain.c` (ou `--addr`).
+
+Une référence qui ne sait pas reprendre (BizHawk, Snes9x, Gambatte) n'empêche
+pas `--resume-from` : seul l'état m0boy est requis, la référence rejoue le
+film depuis son début en ne capturant qu'à partir de N+1, et m0boy,
+relancé depuis son état antérieur, est comparé aux états de la référence.
+
+
+### Lecteur DSY partagé, `inspect` avancé et réglages de la trace automatique (0.473.0)
+
+- **Lecteur unique** (`src/core/dsy_reader.[ch]`) : `desync A B` (DSY1), `inspect`, `timeline` et `run` lisent les
+  captures par le même code (mode strict pour `inspect`, mode « en cours d'écriture » pour `timeline`).
+  `run` appelle `inspect` comme fonction, plus de sous-processus.
+- **`desync inspect`** : `--ignore DOMAINE:LO-HI` (répétable, mêmes plages que le comparateur DSY1),
+  `--sustain N` (la différence est « soutenue » si N trames consécutives diffèrent, « transitoire » si les
+  domaines redeviennent identiques avant ; sinon « unresolved »). Le JSON de la première trame divergente
+  porte désormais `diff_bytes`, `domains` (tous les domaines qui diffèrent) et, avec `--sustain`,
+  `persistence` / `healed_frame`. `desync run` demande `--sustain 3` et l'écrit dans `report.json`/`report.txt`.
+- **Table de capacités** (`CAPS` dans `desync_run.c`) : timing, lot, reprise, `--boot`, profils `--compat`,
+  trace APU. Une nouvelle plateforme y ajoute une ligne ; les contrôles lisent la table, pas le nom.
+  `explain` a sa propre table `ADDRESS_MAP` (domaine → adresses du bus, miroirs compris).
+- **Trace automatique** : `--trace-tolerance N` (défaut 8 cycles, écart d'horloge toléré entre deux accès),
+  `--trace-drift N` / `--trace-drift-min N` (défauts 12 / 4, passe CPU).
+- **Protocole d'environnement** (version 1) lu par les machines : `DEEPEEL_DSY_FRAMES`, `_FROM`, `_DIGEST`,
+  `_DIRECT`, `_STRIDE`, `_SNES_BOUNDARY` (capture) ; `DEEPEEL_DSY_TIMING_TRACE`, `_WATCH`, `_WATCH_ONLY`
+  (trace de timing) ; `DEEPEEL_NATIVE_STATE_DIR`, `_SAVE_STATES`, `_LOAD_STATE` (états des références
+  natives) ; `DEEPEEL_HISTORY_DUMP_MAX` (historique matériel).

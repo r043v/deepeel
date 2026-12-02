@@ -516,6 +516,12 @@ static void dump_bundle(DpFlightRec *fr, DpMachine *m, uint64_t frame,
         }
     }
 
+    // 1b. The machine's always-on hardware history (instructions with registers, register accesses, DMA)
+    if (m && m->history_dump) {
+        snprintf(fn, sizeof fn, "%s/hardware-history.tsv", bdir);
+        m->history_dump(m, fn);
+    }
+
     // 2. Save DSY2 hardware-domain history stream (DSY2 magic + per-frame payloads)
     if (fr->dsy_count) {
         snprintf(fn, sizeof fn, "%s/state.dsy", bdir);

@@ -5,8 +5,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
-typedef struct { char name[24]; uint32_t len; uint8_t *d; } Blk;
-typedef struct { uint32_t frame; unsigned n; Blk *b; } Rec;
+#include "dsy_reader.h"
+typedef DsyBlk Blk;
+typedef DsyRec Rec;
 
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned) {
     w->aligned = aligned;
@@ -59,50 +60,8 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
     return ok;
 }
 
-static void rec_free(Rec *r) { for (unsigned i = 0; i < r->n; i++) free(r->b[i].d); free(r->b); memset(r, 0, sizeof *r); }
-
-static int read_le(FILE *f, uint32_t *value, unsigned size) {
-    *value = 0;
-    for (unsigned i = 0; i < size; i++) {
-        int byte = fgetc(f);
-        if (byte == EOF) return 0;
-        *value |= (uint32_t)byte << (8 * i);
-    }
-    return 1;
-}
-
-// 1 record, 0 clean EOF, -1 malformed or unreadable.
-static int rec_read(FILE *f, Rec *r, int strict) {
-    uint32_t nb;
-    int first = fgetc(f);
-    if (first == EOF) return ferror(f) ? -1 : 0;
-    if (ungetc(first, f) == EOF || !read_le(f, &r->frame, 4) || !read_le(f, &nb, 2)) return -1;
-    r->b = calloc(nb ? nb : 1, sizeof *r->b);
-    if (!r->b) return -1;
-    for (unsigned i = 0; i < nb; i++) {
-        int nl = fgetc(f);
-        Blk *b = &r->b[r->n];
-        char name[256];
-        if (nl <= 0 || fread(name, 1, nl, f) != (size_t)nl) goto malformed;
-        name[nl] = 0;
-        if (strict) {
-            if ((size_t)nl >= sizeof b->name || strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != (size_t)nl)
-                goto malformed;
-            for (unsigned j = 0; j < i; j++)
-                if (!strcmp(name, r->b[j].name)) goto malformed;
-        }
-        snprintf(b->name, sizeof b->name, "%.*s", (int)sizeof b->name - 1, name);
-        if (!read_le(f, &b->len, 4) || b->len > (256u << 20)) goto malformed;
-        b->d = malloc(b->len ? b->len : 1);
-        r->n++;
-        if (!b->d || fread(b->d, 1, b->len, f) != b->len) goto malformed;
-    }
-    return 1;
-malformed:
-    rec_free(r);
-    return -1;
-}
-static const Blk *find(const Rec *r, const char *n) { for (unsigned i = 0; i < r->n; i++) if (!strcmp(r->b[i].name, n)) return &r->b[i]; return NULL; }
+#define rec_free dsy_rec_free
+#define find dsy_find
 static int ignored(const DpDsyOptions *o, const char *blk, uint32_t i) {
     for (unsigned k = 0; k < o->nignore; k++) if (!strcmp(o->ignore[k].block, blk) && i >= o->ignore[k].lo && i <= o->ignore[k].hi) return 1;
     return 0;
@@ -112,7 +71,7 @@ static uint32_t block_diffs(const DpDsyOptions *o, const Blk *a, const Blk *b, u
     for (uint32_t i = 0; i < m; i++) if (a->d[i] != b->d[i] && !ignored(o, a->name, i)) { if (!n) *first = i; n++; }
     return n + (a->len != b->len);
 }
-static int skip_to(FILE *f, int n, Rec *r) { for (int i = 0; i < n; i++) { if (rec_read(f, r, 0) != 1) return 0; rec_free(r); } return 1; }
+static int skip_to(DsyReader *f, int n, Rec *r) { for (int i = 0; i < n; i++) { if (dsy_next(f, r) != 1) return 0; rec_free(r); } return 1; }
 static void ring_dump(const char *dir, char side, const Rec *r) {
     char p[1024];
     mkdir(dir, 0755);
@@ -124,23 +83,22 @@ static void ring_dump(const char *dir, char side, const Rec *r) {
 }
 
 int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared) {
-    FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
-    char m[4];
-    if (!fa || !fb || fread(m, 1, 4, fa) != 4 || memcmp(m, "DSY1", 4) || fread(m, 1, 4, fb) != 4 || memcmp(m, "DSY1", 4)) {
-        if (fa) fclose(fa);
-        if (fb) fclose(fb);
+    DsyReader fa, fb;
+    if (!dsy_open(&fa, pa, '1') || !dsy_open(&fb, pb, '1')) {
+        dsy_close(&fa); dsy_close(&fb);
         fprintf(out, "desync: cannot open %s / %s as DSY1\n", pa, pb);
         return -1;
     }
-    unsigned W = o->window ? o->window : 8, show = o->show ? o->show : 32;
+    fa.allow_empty = fb.allow_empty = 1;
+    unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
-    skip_to(fa, o->offset_a, &tmp); skip_to(fb, o->offset_b, &tmp);
+    skip_to(&fa, o->offset_a, &tmp); skip_to(&fb, o->offset_b, &tmp);
     Rec *ra = calloc(W, sizeof *ra), *rb = calloc(W, sizeof *rb);
     uint32_t n = 0; int rc = 0;
     for (;; n++) {
         Rec *a = &ra[n % W], *b = &rb[n % W];
         rec_free(a); rec_free(b);
-        if (rec_read(fa, a, 0) != 1 || rec_read(fb, b, 0) != 1) break;
+        if (dsy_next(&fa, a) != 1 || dsy_next(&fb, b) != 1) break;
         unsigned bad = 0;
         for (unsigned i = 0; i < a->n; i++) {
             const Blk *y = find(b, a->b[i].name);
@@ -179,7 +137,7 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
     if (!rc) fprintf(out, "identical over %u frame(s)\n", n);
     if (compared) *compared = n;
     for (unsigned i = 0; i < W; i++) { rec_free(&ra[i]); rec_free(&rb[i]); }
-    free(ra); free(rb); fclose(fa); fclose(fb);
+    free(ra); free(rb); dsy_close(&fa); dsy_close(&fb);
     return rc;
 }
 
@@ -189,13 +147,11 @@ typedef struct {
     uint32_t matched, frame_a, frame_b, offset;
     uint8_t value_a, value_b;
     int code;
+    uint32_t diff_bytes;                 // differing bytes of the first diverging frame (selected domains, ignored ranges excluded)
+    char domains[8][24]; int ndomains;   // the domains that differ in that frame
+    const char *persistence;             // with sustain: "sustained" | "transient" | "unresolved"
+    uint32_t healed_frame;               // transient: the first frame that matches again
 } DsyResult;
-
-static int aligned_header(FILE *f) {
-    char header[4];
-    return f && fread(header, 1, sizeof header, f) == sizeof header &&
-           !memcmp(header, "DSY2", sizeof header);
-}
 
 static int selected_domain(const char *name, int count, char **domains) {
     if (!count) return 1;
@@ -204,16 +160,16 @@ static int selected_domain(const char *name, int count, char **domains) {
     return 0;
 }
 
-static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains, int sampled) {
-    FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
+static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains, int sampled, const DpDsyOptions *options, int sustain) {
+    DsyReader fa = {0}, fb = {0};
     DsyResult r = {.status = "invalid_stream", .code = 2};
     Rec a = {0}, b = {0};
     uint32_t last = 0;
-    const DpDsyOptions options = {0};
-    if (!aligned_header(fa) || !aligned_header(fb)) goto done;
+    if (!dsy_open(&fa, pa, '2') || !dsy_open(&fb, pb, '2')) goto done;
+    fa.strict = fb.strict = fa.quiet = fb.quiet = 1;
 
     for (;;) {
-        int sa = rec_read(fa, &a, 1), sb = rec_read(fb, &b, 1);
+        int sa = dsy_next(&fa, &a), sb = dsy_next(&fb, &b);
         r.frame_a = sa == 1 ? a.frame : 0;
         r.frame_b = sb == 1 ? b.frame : 0;
         if (sa < 0 || sb < 0) break;
@@ -257,17 +213,33 @@ static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, 
         }
         for (unsigned i = 0; i < a.n; i++) {
             const Blk *x = &a.b[i], *y = find(&b, x->name);
-            if (selected_domain(x->name, domain_count, domains) && memcmp(x->d, y->d, x->len)) {
-                block_diffs(&options, x, y, &r.offset);
-                r.value_a = x->d[r.offset];
-                r.value_b = y->d[r.offset];
-                r.status = "diverged";
-                r.code = 1;
-                strcpy(r.domain, x->name);
-                break;
+            uint32_t first = 0, d;
+            if (!selected_domain(x->name, domain_count, domains) || !(d = block_diffs(options, x, y, &first))) continue;
+            if (r.code != 1) {
+                r.offset = first; r.value_a = x->d[first]; r.value_b = y->d[first];
+                r.status = "diverged"; r.code = 1; strcpy(r.domain, x->name);
             }
+            r.diff_bytes += d;
+            if (r.ndomains < 8) snprintf(r.domains[r.ndomains++], sizeof r.domains[0], "%s", x->name);
         }
-        if (r.code == 1) break;
+        if (r.code == 1) {
+            if (sustain > 0) {   // does the difference persist? `sustain` consecutive differing frames make it sustained
+                int run = 1; r.persistence = "unresolved";
+                while (run < sustain) {
+                    rec_free(&a); rec_free(&b);
+                    if (dsy_next(&fa, &a) != 1 || dsy_next(&fb, &b) != 1) break;
+                    int any = 0;
+                    for (unsigned i = 0; i < a.n && !any; i++) {
+                        const Blk *x = &a.b[i], *y = find(&b, x->name); uint32_t first;
+                        any = y && x->len == y->len && selected_domain(x->name, domain_count, domains) && block_diffs(options, x, y, &first);
+                    }
+                    if (!any) { r.persistence = "transient"; r.healed_frame = a.frame; break; }
+                    run++;
+                }
+                if (run >= sustain) r.persistence = "sustained";
+            }
+            break;
+        }
         last = a.frame;
         r.matched++;
         rec_free(&a);
@@ -276,27 +248,42 @@ static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, 
 done:
     rec_free(&a);
     rec_free(&b);
-    if (fa) fclose(fa);
-    if (fb) fclose(fb);
+    dsy_close(&fa); dsy_close(&fb);
     return r;
 }
 
 int dp_dsy_inspect(int count, char **paths, FILE *out, int json,
                    int domain_count, char **domains, int sampled) {
+    return dp_dsy_inspect_ex(count, paths, out, json, domain_count, domains, sampled, NULL, 0, 0);
+}
+int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_count, char **domains, int sampled,
+                      const DpDsyIgnore *ignore, unsigned nignore, int sustain) {
+    DpDsyOptions options = {0}; options.ignore = ignore; options.nignore = nignore;
     int code = 0;
     if (json) fputs("[\n", out);
     for (int i = 1; i < count; i++) {
-        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains, sampled);
+        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains, sampled, &options, sustain);
         if (r.code > code) code = r.code;
         if (json) {
             fprintf(out, "%s  {\"reference\":0,\"candidate\":%d,\"status\":\"%s\","
-                    "\"matched\":%u,\"frame_a\":%u,\"frame_b\":%u,\"domain\":\"%s\",\"offset\":%u,\"value_a\":%u,\"value_b\":%u}",
+                    "\"matched\":%u,\"frame_a\":%u,\"frame_b\":%u,\"domain\":\"%s\",\"offset\":%u,\"value_a\":%u,\"value_b\":%u",
                     i > 1 ? ",\n" : "", i, r.status, r.matched, r.frame_a, r.frame_b, r.domain, r.offset, r.value_a, r.value_b);
+            if (r.code == 1) {
+                fprintf(out, ",\"diff_bytes\":%u,\"domains\":[", r.diff_bytes);
+                for (int k = 0; k < r.ndomains; k++) fprintf(out, "%s\"%s\"", k ? "," : "", r.domains[k]);
+                fputc(']', out);
+                if (r.persistence) { fprintf(out, ",\"persistence\":\"%s\"", r.persistence); if (r.healed_frame) fprintf(out, ",\"healed_frame\":%u", r.healed_frame); }
+            }
+            fputc('}', out);
         } else {
             fprintf(out, "%s / %s: %s after %u matching frame(s) (A=%u B=%u)",
                     paths[0], paths[i], r.status, r.matched, r.frame_a, r.frame_b);
             if (*r.domain) fprintf(out, " block %s", r.domain);
-            if (r.code == 1) fprintf(out, " +%04x A=%02x B=%02x", r.offset, r.value_a, r.value_b);
+            if (r.code == 1) {
+                fprintf(out, " +%04x A=%02x B=%02x, %u byte(s) in", r.offset, r.value_a, r.value_b, r.diff_bytes);
+                for (int k = 0; k < r.ndomains; k++) fprintf(out, " %s", r.domains[k]);
+                if (r.persistence) fprintf(out, " [%s%s]", r.persistence, r.healed_frame ? ", matches again later" : "");
+            }
             fputc('\n', out);
         }
     }

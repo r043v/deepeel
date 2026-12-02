@@ -238,7 +238,9 @@ uint8_t *dp_zip_read(const uint8_t *in, size_t in_len, const char *needle, size_
             name[nlen] = 0;
         }
         int match = !needle;
-        if (needle) {
+        if (needle && needle[0] == '=') {   // "=name": the entry's exact, case-sensitive name
+            match = strlen(needle + 1) == nlen && !memcmp(in + cd + 46, needle + 1, nlen);
+        } else if (needle) {
             char buf[128];
             for (uint16_t i = 0; i < nlen && i < sizeof buf - 1; i++) {
                 char c = (char)in[cd + 46 + i];

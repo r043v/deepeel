@@ -3,7 +3,7 @@
 
 Produces (or reuses) two DSY1 streams for the same BK2 movie:
   native    deepeel explore --replay-only --dsy      (the m0boy core under test)
-  reference tools/gambatte_dsy.py                    (libgambatte of the movie's BizHawk)
+  reference deepeel desync gambatte-reference       (libgambatte of the movie's BizHawk)
 and compares every shared block of every frame (regs, wram, wram_banks, vram,
 oam, hram, sram, ie).  For each block it reports the first frame that differs
 once the boot is over, how many frames differ, and the first bytes with their
@@ -157,7 +157,7 @@ def main():
     if not args.reuse:
         ref.unlink(missing_ok=True)
         native.unlink(missing_ok=True)
-        cmd = [sys.executable, "-I", str(HERE / "gambatte_dsy.py"), str(args.lib), str(args.rom), str(args.bios),
+        cmd = [str(args.deepeel), "desync", "gambatte-reference", str(args.lib), str(args.rom), str(args.bios),
                str(args.movie), str(ref), "--frames", str(args.frames)]
         if args.bizhawk_23:
             cmd.append("--bizhawk-23")

@@ -2270,7 +2270,8 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "inspect")) {
-        int start = 3, json = 0, sampled = 0, domain_count = 0;
+        int start = 3, json = 0, sampled = 0, domain_count = 0, sustain = 0;
+        unsigned nign = 0; DpDsyIgnore ign[32];
         char *domains[32];
         while (start < argc) {
             if (!strcmp(argv[start], "--json")) {
@@ -2279,6 +2280,16 @@ static int cmd_desync(int argc, char **argv) {
             } else if (!strcmp(argv[start], "--sampled")) {
                 sampled = 1;
                 start++;
+            } else if (!strcmp(argv[start], "--sustain") && start + 1 < argc) {
+                sustain = atoi(argv[start + 1]);
+                start += 2;
+            } else if (!strcmp(argv[start], "--ignore") && start + 1 < argc && nign < 32) {
+                char *spec = argv[start + 1], *colon = strchr(spec, ':'), *dash = colon ? strchr(colon, '-') : NULL;
+                if (!dash || colon - spec >= (long)sizeof ign[0].block) { fprintf(stderr, "desync inspect: --ignore DOMAIN:LO-HI\n"); return 2; }
+                memset(&ign[nign], 0, sizeof ign[nign]);
+                memcpy(ign[nign].block, spec, (size_t)(colon - spec));
+                ign[nign].lo = (uint32_t)strtoul(colon + 1, NULL, 0); ign[nign].hi = (uint32_t)strtoul(dash + 1, NULL, 0); nign++;
+                start += 2;
             } else if (!strcmp(argv[start], "--domain") && start + 1 < argc && domain_count < 32 &&
                        argv[start + 1][0] && strlen(argv[start + 1]) < 24 &&
                        strspn(argv[start + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
@@ -2288,10 +2299,10 @@ static int cmd_desync(int argc, char **argv) {
             } else break;
         }
         if (argc - start < 2 || argv[start][0] == '-') {
-            fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--domain NAME]... baseline.dsy candidate.dsy...\n");
+            fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--sustain N] [--ignore DOMAIN:LO-HI]... [--domain NAME]... baseline.dsy candidate.dsy...\n");
             return 2;
         }
-        return dp_dsy_inspect(argc - start, argv + start, stdout, json, domain_count, domains, sampled);
+        return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain);
     }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32];

@@ -10,12 +10,15 @@
 //   --bus-all          log every CPU bus access (cycle level); rows "read"/"write"
 //   --bus-only         with --watch/--bus-all: omit the per-instruction "cpu" rows
 //   --line-trace FILE  per-scanline dma_counter / DRAM refresh trace of the core (L/R rows)
+//   --save-state N:FILE  serialize the machine after frame N (repeatable)
+//   --load-state N:FILE  resume from a state saved after frame N (the input log is skipped up to N)
 //   --altpoll          cpu.alt_poll_timings
 #include <snes/snes.hpp>
 #include "ui-libsnes/libsnes.hpp"
 #include <vector>
 #include <string>
 #include <set>
+#include <map>
 namespace SNES {
 extern FILE* dp_trace_fp; extern unsigned dp_trace_frame;
 extern void (*dp_bus_hook)(unsigned addr, unsigned data, bool write);
@@ -82,6 +85,7 @@ int main(int argc, char** argv) {
     unsigned from = atoi(argv[4]), to = atoi(argv[5]);
     g_tsv_from = from; g_tsv_to = to;
     std::vector<std::pair<std::string, unsigned>> domains;
+    std::map<unsigned, std::string> saves; unsigned load_frame = 0; const char* load_file = 0;
     const char* timing = 0; const char* line_trace = 0; bool bus_only = false, altpoll = false;
     std::string dom = "wram,vram,aram,oam,cgram";
     for(int i = 6; i < argc; i++) {
@@ -95,6 +99,13 @@ int main(int argc, char** argv) {
         else if(a == "--bus-all") g_bus_all = true;
         else if(a == "--bus-only") bus_only = true;
         else if(a == "--line-trace") line_trace = val();
+        else if(a == "--save-state" || a == "--load-state") {
+            std::string v = val(); size_t c = v.find(':');
+            if(c == std::string::npos) { fprintf(stderr, "%s wants N:FILE\n", a.c_str()); return 2; }
+            unsigned n = atoi(v.c_str());
+            if(a == "--save-state") saves[n] = v.substr(c + 1);
+            else { load_frame = n; static std::string keep; keep = v.substr(c + 1); load_file = keep.c_str(); }
+        }
         else if(a == "--altpoll") altpoll = true;
         else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
     }
@@ -132,9 +143,17 @@ int main(int argc, char** argv) {
     }
     char line[256];
     unsigned frame = 0;
+    bool loaded = false;
     while(fgets(line, sizeof line, inp)) {
         if(line[0] == '.') continue;                // extra subframe: not modelled
         frame++;
+        if(load_file && frame <= load_frame) {      // resume: skip the inputs the state already consumed
+            if(frame < load_frame) continue;
+            FILE* sf = fopen(load_file, "rb"); if(!sf) { perror(load_file); return 2; }
+            std::vector<uint8_t> sb; { uint8_t b[65536]; size_t n; while((n = fread(b, 1, sizeof b, sf)) > 0) sb.insert(sb.end(), b, b + n); fclose(sf); }
+            if(sb.size() != snes_serialize_size() || !snes_unserialize(sb.data(), (unsigned)sb.size())) { fprintf(stderr, "%s: not a state of this core\n", load_file); return 2; }
+            loaded = true; continue;
+        }
         if(frame > to) break;
         SNES::dp_trace_frame = frame; g_frame = frame;
         SNES::dp_trace_fp = lfp && frame >= g_tsv_from && frame <= g_tsv_to ? lfp : 0;
@@ -156,12 +175,19 @@ int main(int argc, char** argv) {
             } else SNES::system.reset();
         }
         if(!forced) { SNES::cpu.step_event = g_tsv ? trace_fn : nall::function<bool()>(); run_frame_checked(); SNES::cpu.step_event = nall::function<bool()>(); }
+        { auto it = saves.find(frame); if(it != saves.end()) {
+            std::vector<uint8_t> sb(snes_serialize_size());
+            FILE* sf = snes_serialize(sb.data(), (unsigned)sb.size()) ? fopen(it->second.c_str(), "wb") : 0;
+            if(!sf) { fprintf(stderr, "cannot save state to %s\n", it->second.c_str()); return 2; }
+            fwrite(sb.data(), 1, sb.size(), sf); fclose(sf);
+        } }
         if(frame >= from) {
             uint32_t f = frame; uint16_t cnt = (uint16_t)domains.size();
             fwrite(&f, 4, 1, out); fwrite(&cnt, 2, 1, out);
             for(auto& d : domains) put_domain(out, d.first.c_str(), d.second);
         }
     }
+    if(load_file && !loaded) { fprintf(stderr, "input log ends before frame %u\n", load_frame); return 2; }
     fclose(out);
     if(g_tsv) fclose(g_tsv);
     if(lfp) fclose(lfp);

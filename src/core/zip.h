@@ -16,6 +16,8 @@ uint8_t *dp_inflate(const uint8_t *in, size_t in_len, size_t *out_len);
 uint8_t *dp_zip_read(const uint8_t *in, size_t in_len, const char *needle,
                      size_t *out_len, char name[128]);
 
+// a needle starting with '=' selects the entry whose name is exactly the rest, case-sensitive.
+
 // true when the buffer starts with a zip local-file signature
 int dp_zip_is(const uint8_t *in, size_t in_len);
 

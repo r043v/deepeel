@@ -20,12 +20,15 @@ void dp_dsy_close(DpDsyWriter *w);
 
 typedef struct DpDsyIgnore { char block[24]; uint32_t lo, hi; } DpDsyIgnore;   // byte range left out of the comparison
 typedef struct DpDsyOptions {
-    unsigned window;            // frames of full state kept on both sides (default 8)
+    unsigned window;            // frames of full state kept on both sides (default 32)
     int offset_a, offset_b;     // frames skipped at the start of each stream (alignment)
     unsigned show;              // differing bytes listed per block (default 32)
     const DpDsyIgnore *ignore; unsigned nignore;
     const char *ring_dir;       // when set, the window's frames of both sides are written there at the divergence
 } DpDsyOptions;
+// inspect with a mask (`ignore`, the same ranges as the DSY1 comparator) and a persistence verdict over `sustain` frames (0: none)
+int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_count, char **domains, int sampled,
+                      const DpDsyIgnore *ignore, unsigned nignore, int sustain);
 // returns 0 identical (frames compared in *compared), 1 diverged (report printed to `out`), -1 error
 int dp_dsy_compare(const char *path_a, const char *path_b, const DpDsyOptions *o, FILE *out, uint32_t *compared);
 #endif

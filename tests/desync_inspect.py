@@ -52,7 +52,32 @@ def main(executable, fixtures_directory):
             "reference": 0, "candidate": 2, "status": "diverged",
             "matched": 1, "frame_a": 2, "frame_b": 2,
             "domain": "wram", "offset": 1, "value_a": 101, "value_b": 33,
+            "diff_bytes": 1, "domains": ["wram"],
         }, different
+        # a mask, several diverging domains, and the persistence verdict
+        third, fourth = record(3, ("wram", b"ghi")), record(4, ("wram", b"jkl"))
+        base4 = first + second + third + fourth
+        multi = record(1, ("wram", b"abc"), ("vram", b"xy"))
+        (root / "mbase").write_bytes(b"DSY2" + multi + record(2, ("wram", b"def"), ("vram", b"xy")))
+        (root / "mdiff").write_bytes(b"DSY2" + multi + record(2, ("wram", b"dXZ"), ("vram", b"xQ")))
+        (root / "b4").write_bytes(b"DSY2" + base4)
+        (root / "sustained").write_bytes(b"DSY2" + first + record(2, ("wram", b"d!f")) + record(3, ("wram", b"g!i")) + record(4, ("wram", b"j!l")))
+        (root / "transient").write_bytes(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + fourth)
+
+        def run(base, other, *extra):
+            result = subprocess.run([executable, "desync", "inspect", "--json", *extra, root / base, root / other],
+                                    text=True, capture_output=True, check=False)
+            return json.loads(result.stdout)[0]
+        wide = run("mbase", "mdiff")
+        assert wide["diff_bytes"] == 3 and wide["domains"] == ["wram", "vram"], wide
+        masked = run("mbase", "mdiff", "--ignore", "wram:1-2")
+        assert masked["domain"] == "vram" and masked["diff_bytes"] == 1, masked
+        assert run("mbase", "mdiff", "--ignore", "wram:1-2", "--ignore", "vram:1-1")["status"] == "match"
+        assert run("b4", "sustained", "--sustain", "3")["persistence"] == "sustained"
+        healed = run("b4", "transient", "--sustain", "3")
+        assert healed["persistence"] == "transient" and healed["healed_frame"] == 3, healed
+        assert "persistence" not in run("b4", "sustained")
+
         cases = {
             "wrong_size": "domain_size_mismatch",
             "missing": "domain_missing_in_b",
