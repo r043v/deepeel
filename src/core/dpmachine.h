@@ -445,6 +445,24 @@ struct DpMachine {
     void (*close)(struct DpMachine *);
 };
 
+// A1: shared probe helpers for the machine wrappers.  A probe snapshots the live state, runs the alternative
+// on the machine, saves the result, then puts the live state back.
+#include <stdlib.h>
+static inline uint8_t *dp_mach_snapshot(DpMachine *m) {
+    uint8_t *t = (uint8_t *)malloc(m->state_bytes(m));
+    if (t) m->save(m, t);
+    return t;
+}
+static inline void dp_mach_snapshot_restore(DpMachine *m, uint8_t *t) { m->load(m, t); free(t); }
+// hash of the saved image through a per-machine image hasher (NULL on allocation failure -> 0)
+static inline uint64_t dp_mach_image_hash(DpMachine *m, uint64_t (*fn)(const void *)) {
+    uint8_t *b = dp_mach_snapshot(m);
+    if (!b) return 0;
+    uint64_t h = fn(b);
+    free(b);
+    return h;
+}
+
 struct DpMach;
 // the GB backend (src/mach/gb_machine.c); takes ownership of the DpMach
 DpMachine *dp_machine_gb(struct DpMach *impl);

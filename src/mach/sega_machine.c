@@ -380,13 +380,11 @@ static int sega_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t
     if (bytes[0] == 0x76) {
         // HALT on an SMS: the Pause button raises an NMI that wakes it (handler at $66)
         if (s->msx || s->init_arg != 1 || k > 0 || c->nmi) return 0;
-        uint8_t *tmp = malloc(m->state_bytes(m));
+        uint8_t *tmp = dp_mach_snapshot(m);
         if (!tmp) return 0;
-        m->save(m, tmp);
         c->nmi = 1;
         m->save(m, save);
-        m->load(m, tmp);
-        free(tmp);
+        dp_mach_snapshot_restore(m, tmp);
         return 1;
     }
     if (bytes[0] != 0xDB) return 0;                       // in a,(n)
@@ -397,13 +395,11 @@ static int sega_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t
         // MSX keyboard matrix: PPI port B ($A9) forks one key down (active low) per alternative
         static const uint8_t kb[] = {0xFE, 0xFD, 0xFB, 0xF7, 0xEF, 0xDF, 0xBF, 0x7F};
         if (bytes[1] != 0xA9 || k >= sizeof kb) return 0;
-        uint8_t *tmp = malloc(m->state_bytes(m));
+        uint8_t *tmp = dp_mach_snapshot(m);
         if (!tmp) return 0;
-        m->save(m, tmp);
         int ok = m->run(m);
         if (ok) { c->a = kb[k]; m->save(m, save); }
-        m->load(m, tmp);
-        free(tmp);
+        dp_mach_snapshot_restore(m, tmp);
         return ok;
     }
     if (s->gg && !bytes[1]) { vals = start; n = sizeof start; }
@@ -415,9 +411,8 @@ static int sega_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t
     default: return 0;
     }
     if (k >= n) return 0;
-    uint8_t *tmp = malloc(m->state_bytes(m));
+    uint8_t *tmp = dp_mach_snapshot(m);
     if (!tmp) return 0;
-    m->save(m, tmp);
     int ok = m->run(m);
     if (ok) {
         c->a = vals[k];
@@ -425,8 +420,7 @@ static int sega_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t
         if ((bytes[1] & 0xC1) == 0xC0) m->set_input(m, (~vals[k]) & 0x3F);
         m->save(m, save);
     }
-    m->load(m, tmp);
-    free(tmp);
+    dp_mach_snapshot_restore(m, tmp);
     return ok;
 }
 // IRQ fork: the alternative to servicing a pending interrupt is to run the next
@@ -437,15 +431,13 @@ static int sega_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save)
     z80_t *c = s->b->cpu();
     if (!(c->nmi || (c->irq && c->iff1 && !c->ei_delay))) return 0;
     uint8_t irq = c->irq, nmi = c->nmi;
-    uint8_t *tmp = malloc(m->state_bytes(m));
+    uint8_t *tmp = dp_mach_snapshot(m);
     if (!tmp) return 0;
-    m->save(m, tmp);
     c->irq = c->nmi = 0;
     int ok = 1;
     for (unsigned i = 0; i < delay && ok; i++) ok = m->run(m);
     if (ok) { c->irq = irq; c->nmi = nmi; m->save(m, save); }
-    m->load(m, tmp);
-    free(tmp);
+    dp_mach_snapshot_restore(m, tmp);
     return ok;
 }
 const DpPlatformHooks *dp_machine_sega_hooks(void) {

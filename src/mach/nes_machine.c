@@ -117,24 +117,8 @@ static uint32_t nes_pc(DpMachine *m) { return dp_nesmach_pc(nes_impl(m)); }
 static void nes_set_pc(DpMachine *m, uint32_t pc) { dp_nesmach_set_pc(nes_impl(m), pc); }
 // kernel pad mask (bit0 up, 1 down, 2 left, 3 right, 4 button 1, 5 button 2, 6 start)
 // -> NES pad 0 (A, B, Select, Start, Up, Down, Left, Right = bits 0..7)
-static uint64_t nes_state_hash(DpMachine *m) {   // B5: the saved image minus cycle/frame clocks
-    uint32_t sb = m->state_bytes(m);
-    uint8_t *b = malloc(sb);
-    if (!b) return 0;
-    m->save(m, b);
-    uint64_t h = dp_nesmach_state_hash(b);
-    free(b);
-    return h;
-}
-static uint64_t nes_ctx_reg_hash(DpMachine *m) {   // C11
-    uint32_t sb = m->state_bytes(m);
-    uint8_t *b = malloc(sb);
-    if (!b) return 0;
-    m->save(m, b);
-    uint64_t h = dp_nesmach_ctx_hash(b);
-    free(b);
-    return h;
-}
+static uint64_t nes_state_hash(DpMachine *m) { return dp_mach_image_hash(m, dp_nesmach_state_hash); }   // B5: the saved image minus clocks
+static uint64_t nes_ctx_reg_hash(DpMachine *m) { return dp_mach_image_hash(m, dp_nesmach_ctx_hash); }   // C11
 // C3: the concrete 6502 registers (every byte known) for the static closure's bootstrapping
 static int nes_get_regs(DpMachine *m, DpRegState *out) {
     (void)m;
@@ -262,13 +246,11 @@ static int nes_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
         static const uint32_t pads[] = { 0x10, 0x20, 0x40, 0x01, 0x02, 0x04, 0x08, 0x80 };   // C12: + Select
         int full = m->pad_full != 0;   // --pad-full (D10): every port-1 mask at each strobe site
         if (k >= (full ? dp_pad_count(m->input_bits) : sizeof pads / sizeof *pads)) return 0;
-        uint8_t *tmp = malloc(m->state_bytes(m));
+        uint8_t *tmp = dp_mach_snapshot(m);
         if (!tmp) return 0;
-        m->save(m, tmp);
         m->set_input(m, full ? dp_pad_subset(m->input_bits, k) : pads[k]);
         m->save(m, save);
-        m->load(m, tmp);
-        free(tmp);
+        dp_mach_snapshot_restore(m, tmp);
         return 1;
     }
     if (k >= sizeof st) return 0;
@@ -281,8 +263,7 @@ static int nes_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
     m->save(m, tmp);
     nes_arm_read(m, 0x2002, st[k]);
     m->save(m, save);
-    m->load(m, tmp);
-    free(tmp);
+    dp_mach_snapshot_restore(m, tmp);
     return 1;
 }
 // techniques 9 / IRQ fork: with an NMI edge or the mapper IRQ line (MMC3 scanline

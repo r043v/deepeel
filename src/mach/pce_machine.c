@@ -335,13 +335,11 @@ static int pce_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
         unsigned n = m->pad_full ? dp_pad_count(m->input_bits) : (unsigned)(sizeof pads / sizeof *pads);
         if (getenv("DP_PAD_DEBUG")) fprintf(stderr, "PADDBG k=%u n=%u pad_full=%u bits=%x\n", k, n, m->pad_full, m->input_bits);
         if (k >= n) return 0;
-        uint8_t *tmp = malloc(m->state_bytes(m));
+        uint8_t *tmp = dp_mach_snapshot(m);
         if (!tmp) return 0;
-        m->save(m, tmp);
         m->set_input(m, m->pad_full ? dp_pad_subset(m->input_bits, k) : pads[k]);
         m->save(m, save);
-        m->load(m, tmp);
-        free(tmp);
+        dp_mach_snapshot_restore(m, tmp);
         return 1;
     }
     // `lda $0000..$03FF` of the VDC status register (I/O page mapped at MPR0): one state per status value,
@@ -349,27 +347,23 @@ static int pce_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
     if (bytes[0] == 0xAD && ((bytes[2] << 8) | bytes[1]) < 0x0400 && !(bytes[1] & 3)) {
         static const uint8_t vdc[] = {0x00, 0x20, 0x04, 0x40, 0x24};   // idle, vblank, raster, busy, vblank+raster
         if (k >= sizeof vdc) return 0;
-        uint8_t *tmp = malloc(m->state_bytes(m));
+        uint8_t *tmp = dp_mach_snapshot(m);
         if (!tmp) return 0;
-        m->save(m, tmp);
         m->run(m);
         dp_pce_set_a(vdc[k]);
         m->save(m, save);
-        m->load(m, tmp);
-        free(tmp);
+        dp_mach_snapshot_restore(m, tmp);
         return 1;
     }
     if (k >= (dp_pce_cd_irq_enabled() ? 3u : 2u)) return 0;
     int unmask = bytes[0] == 0x58 || bytes[0] == 0x28 || bytes[0] == 0x40;
     if (!unmask && (bytes[0] == 0x8D || bytes[0] == 0x9C) && (((bytes[2] << 8) | bytes[1]) & 0x1FFF) == 0x1402) unmask = 1;
     if (!unmask) return 0;
-    uint8_t *tmp = malloc(m->state_bytes(m));
+    uint8_t *tmp = dp_mach_snapshot(m);
     if (!tmp) return 0;
-    m->save(m, tmp);
     dp_pce_raise((int)k + 1);
     m->save(m, save);
-    m->load(m, tmp);
-    free(tmp);
+    dp_mach_snapshot_restore(m, tmp);
     return 1;
 }
 // techniques 9 / IRQ fork: when the next step would dispatch an interrupt, the state where it lands `delay`
@@ -378,9 +372,8 @@ static int pce_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save) 
     (void)user;
     pce_ensure(m);
     if (!dp_pce_irq_due()) return 0;
-    uint8_t *tmp = malloc(m->state_bytes(m));
+    uint8_t *tmp = dp_mach_snapshot(m);
     if (!tmp) return 0;
-    m->save(m, tmp);
     uint8_t p0 = dp_pce_cpu().p;
     dp_pce_set_flags((uint8_t)(p0 | 0x04));
     int ok = 1;
@@ -389,8 +382,7 @@ static int pce_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save) 
         dp_pce_set_flags((uint8_t)((dp_pce_cpu().p & ~0x04) | (p0 & 0x04)));
         m->save(m, save);
     }
-    m->load(m, tmp);
-    free(tmp);
+    dp_mach_snapshot_restore(m, tmp);
     return ok;
 }
 const DpPlatformHooks *dp_machine_pce_hooks(void) {
