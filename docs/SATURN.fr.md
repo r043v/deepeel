@@ -19,14 +19,14 @@ SH-2 du runtime m0boy (`targets/saturn/runtime`), noyau d'exploration génériqu
 côtés des conditionnels, copies ROM→WRAM, `exec_outside` / `exec_wram_rom`, SCU/DMA direct, interruptions
 V-Blank, SMPC au niveau commande.
 
-## BIOS : HLE hunté
+## BIOS : shunt (HLE)
 
 Le BIOS n'est pas exécuté par défaut : il a été **observé** (exécution du BIOS v1.00 JP jusqu'à son attente du
 boot CD) et l'état qu'il laisse dans la zone de travail `0x06000000..0x060007FF` est rejoué sans image BIOS
 (`src/platform/saturn/bios_hle.c`, 461 longs). Les vecteurs de service qui visent le code ROM du BIOS restent
 tels qu'observés : un appel de service est donc compté, non exécuté.
 
-`--bios FICHIER` exécute le vrai BIOS (reset par ses vecteurs) ; c'est l'outil de hunt, pas le chemin normal.
+`--bios FICHIER` exécute le vrai BIOS (reset par ses vecteurs) ; c’est l’outil de relevé de l’état post-BIOS, pas le chemin normal (le chemin normal shunte le BIOS).
 
 ### SMPC (HLE)
 
