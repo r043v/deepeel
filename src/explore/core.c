@@ -2527,7 +2527,7 @@ static void run_path(Worker *w, Pending *p) {
     if (cur_input == SESSION_ATTRACT || cur_input >= SESSION_PLAY) cur_input = 0;
     uint64_t sess_limit = attract ? cfg->attract_frames : rnd ? cfg->random_frames : burst ? cfg->ckpt_burst_frames : play ? cfg->play_frames : 0;
     uint64_t sess_f0 = (attract || play) ? m->frame(m) : 0, sess_last = ~0ull;
-    if ((cfg->watch_every || cfg->tas_summary || cfg->live_frame) && m->watch && ((tas && tas_shift == 0) || ((attract || play) && (!burst || rnd)))) m->watch(m, 1);
+    if ((cfg->watch_every || cfg->tas_summary || cfg->live_frame || (getenv("DEEPEEL_SCREEN_OUT") && tas && tas_shift == 0)) && m->watch && ((tas && tas_shift == 0) || ((attract || play) && (!burst || rnd)))) m->watch(m, 1);
     unsigned shot_next = 1; uint64_t seg_frame = ~0ull; unsigned sess_epoch = ~0u, sess_hold = 0; uint64_t sess_last_cov = 0; uint64_t tas_stalled_at = 0, tas_last_new = 0;
     uint64_t sess_cov = 0, sess_prog_f = sess_f0;
     // --random statistics of this run: new code and data bytes, and the frame of the last of each

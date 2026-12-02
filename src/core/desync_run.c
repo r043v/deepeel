@@ -414,6 +414,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
         s->binary = fingerprint(fx && *fx ? fx : hb); free(hb);
         sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
         sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
+        screen_env(a, stream, &s->settings);
         sv_add(&s->caps, "frame");
         {   // a profile that gives m0boy FCEUX's power-on RAM pattern means the oracle must keep its own (the script zeroes it otherwise)
             const DpEmuProfile *ep = dp_emu_profile_find(a->platform, emulator);
@@ -434,7 +435,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
     sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
     sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
     if (a->timing_trace && stream) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
-    if (!lr) screen_env(a, stream, &s->settings);   // BizHawk cores write the stream (bizhawk_dsy); other oracles have none yet
+    screen_env(a, stream, &s->settings);   // bizhawk_dsy and lr-reference write the stream
     sv_add(&s->caps, "frame");
     return 1;
 }
@@ -460,6 +461,7 @@ static int bundled_source(const Args *a, const char *stream, const char *emulato
         char *saved = du_fmt("%s/f%ld.bin", d, a->resume_from);
         if (a->resume_from && du_is_file(saved)) { char *v = du_fmt("%ld:%s", a->resume_from, saved); sv_set(&s->settings, "DEEPEEL_NATIVE_LOAD_STATE", v); free(v); }
         free(saved); free(d);
+        screen_env(a, stream, &s->settings);   // the native harness writes its picture
     }
     free(native.v);
     if (!strcmp(name, "snes9x") && a->apu_trace) { char *t = du_with_suffix(stream, ".ref.apu"); sv_set(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
@@ -620,7 +622,7 @@ static void attach_screen(const char *out, const char *s1, const char *s2, JVal 
         dpj_set(&o, "threshold_pct", dpj_n(pct)); dpj_set(&o, "tolerance", dpj_n(tol)); dpj_set(&o, "size_mismatch", dpj_n(st.size_mismatch));
         dpj_set(pr, "screen", o);
         jb_printf(lines, "  screen: %s (%u frame(s) compared, %u off at >= %g%% of pixels (tol %d), mean %.3f%%, max %.2f%% at frame %u, longest run %u%s)\n",
-                  v, st.compared, st.off, pct, tol, st.mean_pct, st.max_pct, st.max_frame, st.longest_run, st.size_mismatch ? "; sizes differ" : "");
+                  v, st.compared, st.off, pct, tol, st.mean_pct, st.max_pct, st.max_frame, st.longest_run, st.size_mismatch ? "; resampled (sizes differ)" : "");
     }
     free(a); free(b);
 }

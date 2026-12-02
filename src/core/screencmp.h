@@ -12,6 +12,12 @@
 #define DP_SCR_DEFAULT_PCT 5.0       // a frame is "off" when at least this share of its pixels differ
 #define DP_SCR_DEFAULT_TOL 16        // per-channel RGB difference tolerated before a pixel counts
 #define DP_SCR_TRANSIENT_RUN 3       // fewer consecutive off frames than this: noise (green)
+// sides of different sizes (a scaled LCD panel against a native-size oracle) are compared on a coarse grid of block means:
+// point sampling and averaging differ on every edge, so pixel-exact comparison would flag identical scenes
+// (the NES target's 160x128 panel is not a pixel-exact reduction of the 256x240 picture: 16x12 cells, tolerance 32, keep the scene level)
+#define DP_SCR_COARSE_W 16
+#define DP_SCR_COARSE_H 12
+#define DP_SCR_COARSE_TOL 32
 #define DP_SCR_SUSTAINED_RUN 30      // at least this many consecutive off frames: a real divergence (red)
 
 typedef struct DpScrWriter DpScrWriter;
@@ -28,7 +34,7 @@ typedef struct DpScrStats {
     uint32_t first_off;          // first off frame (0: none)
     uint32_t max_frame;          // frame of the largest difference
     uint32_t last_frame_off;     // 1 when the last compared frame is off
-    uint32_t size_mismatch;      // frames whose two sides have different sizes (compared on the common area)
+    uint32_t size_mismatch;      // frames whose two sides differ in size (both reduced by box averaging to a coarse grid of at most DP_SCR_COARSE_W x DP_SCR_COARSE_H)
     double   mean_pct, max_pct, threshold_pct;
     uint8_t  tol;
 } DpScrStats;

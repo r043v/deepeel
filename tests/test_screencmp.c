@@ -1,5 +1,7 @@
 // screencmp: stream round trip, tolerance, runs and verdicts
 #include "../src/core/screencmp.h"
+#include <stdio.h>
+#undef NDEBUG
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

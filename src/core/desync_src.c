@@ -1,5 +1,6 @@
 // desync_src.c: reference producers for md / nes / pce / sms / ngp (BizHawk) and any libretro core; see desync_src.h.
 #define _GNU_SOURCE
+#include "screencmp.h"
 #include "desync_src.h"
 #include "platforms.h"
 #include "dpmasks.h"
@@ -270,6 +271,7 @@ static DpLibretro *lr_start(const char *who, const char *lib, const char *rom, i
     return lr;
 }
 
+static void to_xrgb(const uint8_t *src, int w, int h, int pitch, int fmt, uint32_t *dst);
 int dp_desync_lr_reference(int argc, char **argv) {
     RefArgs a = {0}; int rc = 2;
     if (!parse_ref("lr-reference", argc, argv, 4, &a, &rc)) return rc;
@@ -283,10 +285,15 @@ int dp_desync_lr_reference(int argc, char **argv) {
     FILE *o = fopen(a.pos[3], "wb");
     if (!o) { free(mk); dp_lr_close(lr); return usage("lr-reference", "cannot create the output"); }
     fwrite("DSY2", 1, 4, o);
+    DpScrWriter *scr = dp_scr_open_env();   // DEEPEEL_SCREEN_OUT: the core's screen, compared by `desync run`
     static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };
     for (long fr = 0; fr < n; fr++) {
         lr_input(lr, pm, pn, fr);
         dp_lr_advance(lr, 1);
+        if (scr && dp_scr_wants(scr, (uint64_t)fr + 1)) {
+            int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
+            if (fb && w > 0 && h > 0) { uint32_t *px = malloc((size_t)w * h * 4); to_xrgb(fb, w, h, pitch, fmt, px); dp_scr_put(scr, (uint64_t)fr + 1, px, w, h); free(px); }
+        }
         if (fr + 1 < a.from) continue;
         const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
         for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (d[i] && sz[i]) nb++; else d[i] = NULL; }
@@ -295,7 +302,7 @@ int dp_desync_lr_reference(int argc, char **argv) {
         if (g_md && d[0] && sz[0] == sizeof sw) { for (unsigned i = 0; i < sizeof sw; i++) sw[i] = d[0][i ^ 1]; d[0] = sw; }
         for (int i = 0; i < 3; i++) if (d[i]) { uint8_t nl = (uint8_t)strlen(blk[i].name); fwrite(&nl, 1, 1, o); fwrite(blk[i].name, 1, nl, o); put_u32(o, (uint32_t)sz[i]); fwrite(d[i], 1, sz[i], o); }
     }
-    fclose(o); dp_lr_close(lr); free(mk);
+    fclose(o); dp_scr_close(scr); dp_lr_close(lr); free(mk);
     return 0;
 }
 

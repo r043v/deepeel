@@ -57,7 +57,7 @@ def run_case(plat, rom, c, frames):
     if sc:   # the screen decides (src/core/screencmp.h): a RAM byte that differs while the game screen stays equal is not a desync
         ram = res if res.startswith("diverged") else "RAM equal"
         txt = "%d frames, screen %.2f%% mean, %d/%d frames over %g%%, longest run %d; %s" % (sc["compared"], sc["mean_pct"], sc["off"], sc["compared"], sc["threshold_pct"], sc["longest_run"], ram[:90])
-        if sc["verdict"] == "match": return "match (%s)" % txt
+        if sc["verdict"] == "match" or (res.startswith("match") and sc["verdict"] != "diverged"): return "match (%s)" % txt   # equal RAM outweighs a short screen blip (panel cores are approximate pictures)
         return "diverged (frame %d, screen %s, %s)" % (sc["first_off"], "sustained" if sc["verdict"] == "diverged" else "transient", txt)
     for i in range(8):
         if i: res = run_once(plat, rom, c, frames, ff)

@@ -36,6 +36,20 @@ void dp_scr_put(DpScrWriter *w, uint64_t frame, const uint32_t *px, int width, i
 
 void dp_scr_close(DpScrWriter *w) { if (!w) return; fclose(w->f); free(w); }
 
+// Cores whose picture is a scaled panel (a handheld LCD target) and oracles at native size meet on the smaller grid:
+// every destination pixel is the mean of the source pixels it covers (proportional boxes)
+static void box_resample(const uint32_t *src, int sw, int sh, uint32_t *dst, int dw, int dh) {
+    for (int y = 0; y < dh; y++) {
+        int y0 = y * sh / dh, y1 = (y + 1) * sh / dh; if (y1 <= y0) y1 = y0 + 1;
+        for (int x = 0; x < dw; x++) {
+            int x0 = x * sw / dw, x1 = (x + 1) * sw / dw; if (x1 <= x0) x1 = x0 + 1;
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) { uint32_t p = src[(size_t)j * sw + i]; r += (p >> 16) & 255; g += (p >> 8) & 255; b += p & 255; n++; }
+            dst[(size_t)y * dw + x] = (r / n) << 16 | (g / n) << 8 | (b / n);
+        }
+    }
+}
+
 typedef struct { FILE *f; uint32_t frame, w, h; uint16_t *buf; size_t cap; int have; } Rd;
 
 static int rd_next(Rd *r) {
@@ -74,9 +88,15 @@ int dp_scr_compare(const char *pa, const char *pb, double threshold, uint8_t tol
         if (nm > cap) { xa = realloc(xa, nm * 4); xb = realloc(xb, nm * 4); cap = nm; }
         for (size_t i = 0; i < na; i++) xa[i] = expand(a.buf[i]);
         for (size_t i = 0; i < nb; i++) xb[i] = expand(b.buf[i]);
-        if (a.w != b.w || a.h != b.h) o->size_mismatch++;
+        int cw = (int)a.w, ch = (int)a.h;
+        if (a.w != b.w || a.h != b.h) {
+            o->size_mismatch++; cw = (int)(a.w < b.w ? a.w : b.w); ch = (int)(a.h < b.h ? a.h : b.h); if (cw > DP_SCR_COARSE_W) cw = DP_SCR_COARSE_W; if (ch > DP_SCR_COARSE_H) ch = DP_SCR_COARSE_H;
+            size_t nc = (size_t)cw * ch; uint32_t *ra = malloc(nc * 4), *rb = malloc(nc * 4);
+            box_resample(xa, (int)a.w, (int)a.h, ra, cw, ch); box_resample(xb, (int)b.w, (int)b.h, rb, cw, ch);
+            memcpy(xa, ra, nc * 4); memcpy(xb, rb, nc * 4); free(ra); free(rb);
+        }
         uint32_t dpx, tpx; double mae;
-        double pct = dp_flight_compare_screens(xa, (int)a.w, (int)a.h, xb, (int)b.w, (int)b.h, tol, &dpx, &tpx, &mae);
+        double pct = dp_flight_compare_screens(xa, cw, ch, xb, cw, ch, (a.w != b.w || a.h != b.h) && tol < DP_SCR_COARSE_TOL ? DP_SCR_COARSE_TOL : tol, &dpx, &tpx, &mae);
         o->compared++; sum += pct;
         if (pct > o->max_pct) { o->max_pct = pct; o->max_frame = a.frame; }
         int off = pct >= threshold;

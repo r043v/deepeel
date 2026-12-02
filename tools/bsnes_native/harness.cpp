@@ -26,6 +26,7 @@ extern void (*dp_bus_hook)(unsigned addr, unsigned data, bool write);
 
 static bool g_buttons[12];
 static bool g_video_done;
+static FILE* g_scr; static unsigned g_scr_w, g_scr_h, g_scr_every = 1; static std::vector<uint32_t> g_scr_px;
 static unsigned long g_cycles, g_target;
 static int16_t input_state(bool port, unsigned device, unsigned index, unsigned id) {
     if(port || device != SNES_DEVICE_JOYPAD || index != 0 || id > 11) return 0;
@@ -33,7 +34,18 @@ static int16_t input_state(bool port, unsigned device, unsigned index, unsigned 
 }
 struct MyIface : SNES::Interface {
     nall::string path(SNES::Cartridge::Slot, const nall::string& hint) { return nall::string("/nonexistent/", hint); }
-    void videoRefresh(const uint32_t*, bool, bool, bool) { g_video_done = true; }
+    void videoRefresh(const uint32_t* data, bool hires, bool interlace, bool overscan) {
+        g_video_done = true;
+        if(!g_scr) return;   // DEEPEEL_SCREEN_OUT: keep the picture as 0x00RRGGBB (the libsnes palette: luma 0-15 << 15, r << 10, g << 5, b), 9 front-porch lines skipped
+        unsigned w = hires ? 512 : 256, h = (overscan ? 239 : 224) << (interlace ? 1 : 0), pitch = 1024 >> interlace;
+        g_scr_w = w; g_scr_h = h; g_scr_px.resize((size_t)w * h);
+        const uint32_t* d = data + 9 * 1024;
+        for(unsigned y = 0; y < h; y++) for(unsigned x = 0; x < w; x++) {
+            uint32_t v = d[y * pitch + x]; double l = ((v >> 15) & 15) / 15.0;
+            unsigned r = (unsigned)(l * ((v >> 10) & 31) + 0.5), g = (unsigned)(l * ((v >> 5) & 31) + 0.5), b = (unsigned)(l * (v & 31) + 0.5);
+            g_scr_px[y * w + x] = ((r << 3 | r >> 2) << 16) | ((g << 3 | g >> 2) << 8) | (b << 3 | b >> 2);
+        }
+    }
     void audioSample(int16_t, int16_t) {}
     int16_t inputPoll(bool port, SNES::Input::Device device, unsigned index, unsigned id) {
         return input_state(port, (unsigned)device, index, id);
@@ -84,6 +96,7 @@ int main(int argc, char** argv) {
     if(argc < 6) { fprintf(stderr, "usage: harness ROM input.txt out.dsy FROM TO [options]\n"); return 2; }
     unsigned from = atoi(argv[4]), to = atoi(argv[5]);
     g_tsv_from = from; g_tsv_to = to;
+    if(const char* so = getenv("DEEPEEL_SCREEN_OUT")) if(*so && (g_scr = fopen(so, "wb"))) { fwrite("DSC1", 1, 4, g_scr); const char* e = getenv("DEEPEEL_SCREEN_EVERY"); if(e && atoi(e) > 0) g_scr_every = atoi(e); }
     std::vector<std::pair<std::string, unsigned>> domains;
     std::map<unsigned, std::string> saves; unsigned load_frame = 0; const char* load_file = 0;
     const char* timing = 0; const char* line_trace = 0; bool bus_only = false, altpoll = false;
@@ -181,6 +194,11 @@ int main(int argc, char** argv) {
             if(!sf) { fprintf(stderr, "cannot save state to %s\n", it->second.c_str()); return 2; }
             fwrite(sb.data(), 1, sb.size(), sf); fclose(sf);
         } }
+        if(g_scr && frame >= from && frame % g_scr_every == 0 && !g_scr_px.empty()) {   // DSC1 record (src/core/screencmp.h): RGB565
+            uint8_t hd[8] = { (uint8_t)frame, (uint8_t)(frame >> 8), (uint8_t)(frame >> 16), (uint8_t)(frame >> 24), (uint8_t)g_scr_w, (uint8_t)(g_scr_w >> 8), (uint8_t)g_scr_h, (uint8_t)(g_scr_h >> 8) };
+            fwrite(hd, 1, 8, g_scr);
+            for(uint32_t p : g_scr_px) { uint16_t v = (uint16_t)(((p >> 19) & 31) << 11 | ((p >> 10) & 63) << 5 | ((p >> 3) & 31)); fputc(v & 255, g_scr); fputc(v >> 8, g_scr); }
+        }
         if(frame >= from) {
             uint32_t f = frame; uint16_t cnt = (uint16_t)domains.size();
             fwrite(&f, 4, 1, out); fwrite(&cnt, 2, 1, out);
@@ -188,7 +206,7 @@ int main(int argc, char** argv) {
         }
     }
     if(load_file && !loaded) { fprintf(stderr, "input log ends before frame %u\n", load_frame); return 2; }
-    fclose(out);
+    fclose(out); if(g_scr) fclose(g_scr);
     if(g_tsv) fclose(g_tsv);
     if(lfp) fclose(lfp);
     return 0;
