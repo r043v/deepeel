@@ -40,8 +40,8 @@ DSY2 alignée est demandée (le décalage d'entrée y est interdit).
 | SNES | lsnes rr2-β23 (bsnes v085) | LSMV | lsnes natif ou sous wine | P | P | Gaia 4540M/6212M : piste DRAM `dma_counter` |
 | SNES | Snes9x 1.43 / 1.43 v9 (rr) | SMV | Snes9x capture | P | P | 859M : écarts A-RAM $F3/$F4-F7 (artefact de capture) |
 | SNES | BizHawk 2.5.2 (Libsnes) | BK2 | BizHawk | P | P | profil `bsnes-v087-randomized` |
-| NGP | BizHawk NeoPop | BK2 | BizHawk | ? | ? | producteur de référence présent |
-| SMS | BizHawk SMSHawk | BK2 | BizHawk | ? | ? | producteur de référence présent |
+| NGP | BizHawk 2.2 NeoPop | BK2 | BizHawk | bloqué | bloqué | Metal Slug 2nd Mission 3781M/6081S : la ROM locale (SHA1 71e1f9bf…) n'est pas le dump référencé par TASVideos, `tasmeta` ne résout donc pas le film (règle : API obligatoire) ; il faut le dump `[!]` |
+| SMS | BizHawk 1.11.6 (SMSHawk) | BK2 | BizHawk courant, cœur libretro Genesis Plus GX (`--reference …/genesis_plus_gx_libretro.so`) | D | D | Alex Kidd in Miracle World 5136S (3154M), ROMs U V1.0 et UE V1.1, 3000 trames : RAM identique jusqu'à la trame ~64 puis m0boy a une trame de retard (table de sprites vidée à la trame 67 contre 65/66 chez la référence) et diverge durablement dès la trame 86, avant la première entrée (trame 88) ; les deux oracles (BizHawk courant et GPGX) donnent le même résultat : écart de m0boy (phase de trame au démarrage), non encore corrigé ; `DP_TAS_PAD_SHIFT` sans effet sur SMS |
 
 « ? » : aucun film de cette plateforme n'a été rejoué sur ce poste face à son oracle. Les ROMs de toutes les
 plateformes de `~/dev/m0boy/roms` servent aux tests de rejeu ; les films, eux, viennent de TASVideos (récupérés par
