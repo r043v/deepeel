@@ -51,7 +51,7 @@ fixe $C000-$FFFF est la dernière banque physique. L'exécution hors ROM
 la glue CLI partagée (`src/core/music_index_seeds.c`, comme GB et les plateformes Z80) :
 CRC32 du fichier brut, recherche dans l'index musical (DPMDX002, hors dépôt), ligne de
 rapport unique. 0.340.0 : **ça sème** — les rips nsf de la bibliothèque locale sont vérifiés
-octet à octet contre le dump (batch `tools/rip_verify.py`, sidecars `.verified`), la paire
+octet à octet contre le dump (relocation `src/core/rip_verify.c` (le script Python `tools/rip_verify.py` est retiré), sidecars `.verified`), la paire
 (rip, dump) vérifiée porte la projection `init_rom`/`play_rom` en espace ROM, et les graines
 entrent dans les deux moteurs : noyau (`--core`, `seed_regs` + `bank_view` de la machine
 NES) et legacy (points d'entrée confirmés `DP_NES_TREE_MUSIC`, compteur `music-rip seeds`).

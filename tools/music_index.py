@@ -497,7 +497,7 @@ def _read_verified(path, load, sizes):
             banks = [None if b == "-1" else int(b) for b in d.get("banks", "").split(",") if b != ""]
             rec = {"crc": int(d["crc"], 16), "banks": banks}
             if "chunks" in d:
-                # rip_verify.py writes the matched segments directly (data-offset
+                # dp_rip_verify (src/core/rip_verify.c) writes the matched segments directly (data-offset
                 # space, the BAB `C rom,dest,len` convention): rom:dest:len,...
                 rec["chunks"] = [[int(v) for v in c.split(":")]
                                  for c in d["chunks"].split(",") if c]
@@ -612,7 +612,7 @@ def build(bab_dir, rip_dirs, dbfile, alias_files=()):
         counts[source] = n
 
     # ---- verified translations of the BAB rows ---------------------------
-    # output/bab/translate/<id>.verified (written by rip_verify.py --translate):
+    # output/bab/translate/<id>.verified (written at run time by src/core/rip_verify.c):
     # each line relocates the row's engine block into ANOTHER local dump of the
     # same platform — the engines are shared across regions, the shift is
     # measured by fragment vote, and every clone keeps the row's provenance.

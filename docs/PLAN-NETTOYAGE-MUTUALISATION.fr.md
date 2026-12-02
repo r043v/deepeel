@@ -80,7 +80,7 @@ pour sms, nes, ngp, ws (le script est devenu `cmake/dp_prefix_symbols.cmake`).
 
 ## Phase D — nettoyage
 
-**D1. Doublons Python / C (S à M).** `tools/rip_verify.py` et `tools/music_index.py` ont des
+**D1. Doublons Python / C (S à M) — `rip_verify.py` retiré (le C fait foi) ; `music_index.py` reste le constructeur d'index, le C n'étant que le lecteur ; tri des autres scripts à poursuivre.** `tools/rip_verify.py` et `tools/music_index.py` ont des
 équivalents C (`src/core/rip_verify.c`, `music_index.c`) : décider lequel fait foi, retirer l'autre.
 Trier les 27 scripts par la règle « générique → C » (candidats : `compat_matrix`/`compat_table` →
 `deepeel compat`, `tasvideos_fetch`, `bab_fetch`).

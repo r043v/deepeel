@@ -123,7 +123,7 @@ Les index ROM sont les offsets physiques, ce qui revient à
 la glue CLI partagée (`src/core/music_index_seeds.c`, comme GB et les plateformes Z80) :
 CRC32 du fichier brut, recherche dans l'index musical (DPMDX002, hors dépôt), ligne de
 rapport unique. 0.340.0 : **ça sème** — les rips hes de la bibliothèque locale sont vérifiés
-octet à octet contre le dump (batch `tools/rip_verify.py` par banques 8 Ko à travers les
+octet à octet contre le dump (relocation `src/core/rip_verify.c` (le script Python `tools/rip_verify.py` est retiré) par banques 8 Ko à travers les
 pages MPR du header, sidecars `.verified`), la paire (rip, dump) vérifiée porte la projection
 `init_rom`/`play_rom` en espace ROM, et les graines entrent dans les deux moteurs : noyau
 (`--core`, `seed_regs` + `bank_view` — les deux pages MPR du bloc à `$4000`-$`$7FFF`) et
