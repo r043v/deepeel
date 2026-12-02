@@ -165,7 +165,7 @@ champs de bits). Règles :
 
 ## Phase F — m0boy
 
-**F1. Fichiers cibles dupliqués (S).** `sg_audio.h` (2 copies, 6 lignes de différence sur 10),
+**F1. Fichiers cibles dupliqués (S) — examiné : les deux `sg_audio.h` ne diffèrent que par l’include et deux noms de fonction (cales de 7 lignes copiées par `sg1000/generator.cpp`) ; les deux `md_audio.h` ne sont pas des doublons (arithmétique 64 bits par rythme pour l’ESP32 contre 32 bits pour m0plus). Aucune fusion : elle exigerait de modifier le générateur, dont des fichiers sont déjà modifiés non commités (F2).** `sg_audio.h` (2 copies, 6 lignes de différence sur 10),
 `md_audio.h` (2 copies, 28 sur 34), les `gbl_config.h` de test (3) : remonter dans
 `targets/common/runtime`.
 
