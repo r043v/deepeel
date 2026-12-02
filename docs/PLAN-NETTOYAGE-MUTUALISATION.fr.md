@@ -88,7 +88,7 @@ Trier les 27 scripts par la règle « générique → C » (candidats : `compat_
 **D2. Films par plateforme (M, à vérifier).** `src/platform/{nes,pce,sega}/tas.c` (572 lignes)
 contre `src/explore/tas.c` (496) : fusion probable.
 
-**D3. Résidus des moteurs retirés (S).** Les `explore.h` de NES (144 l.) et PCE (124 l.) datent des
+**D3. Résidus des moteurs retirés (S) — FAIT (en-têtes `explore.h` réduits aux options ; audits marqués archive).** Les `explore.h` de NES (144 l.) et PCE (124 l.) datent des
 moteurs historiques : y trier ce qui vit encore (types) et déplacer ou supprimer le reste ; retirer
 les mentions « historique » de `COUVERTURE.fr.md` §1, `AUDIT-PARITE-MOTEURS.fr.md`,
 `PLAN-SUPPORT-EXPLORATION.fr.md`.

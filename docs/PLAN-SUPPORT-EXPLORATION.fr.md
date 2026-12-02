@@ -1,5 +1,7 @@
 # Support et progression des méthodes d'exploration
 
+> **Archive datée.** Les moteurs historiques décrits ici (`--legacy`, explorateurs par plateforme) sont retirés : le noyau `dp_core_explore` est le seul moteur (voir `AGENTS.md`). Les colonnes « moteur historique » sont conservées comme état des lieux d'époque.
+
 État de travail établi le 13 novembre 2026 pour deepeel 0.330.0. Cette
 photographie reprend la matrice §2.1 de [COUVERTURE.fr.md](COUVERTURE.fr.md)
 et le bilan discuté dans la session. Elle doit être révisée après audit du code :

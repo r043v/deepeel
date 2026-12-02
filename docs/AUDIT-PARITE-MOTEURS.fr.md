@@ -1,5 +1,7 @@
 # Audit de parité des moteurs d'exploration (0.330.0)
 
+> **Archive datée.** Les moteurs historiques décrits ici (`--legacy`, explorateurs par plateforme) sont retirés : le noyau `dp_core_explore` est le seul moteur (voir `AGENTS.md`). Les colonnes « moteur historique » sont conservées comme état des lieux d'époque.
+
 Audit réalisé le 14 novembre 2026 d'après PLAN-GLM-PARITE.fr.md (retiré),
 par lecture du code avec collecte de preuves `fichier:ligne` et croisement avec
 les tests `ctest` et les documents historiques. La matrice normative de
