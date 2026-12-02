@@ -1,5 +1,5 @@
 build/
-build-pgo/
+build-*/
 *.gb
 *.gbc
 *.sav
@@ -8,7 +8,6 @@ logs/
 deepeel-snaps/
 test_state_*/
 output/
-build-watch/
 Testing/
 
 # romset batch: ROM copies and campaign results stay out of git
