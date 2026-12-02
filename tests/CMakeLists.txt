@@ -257,6 +257,9 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_msx_v9938.msx
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gbs.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gbs.gbs
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe
 )
 
@@ -799,3 +802,9 @@ set_tests_properties(core_dos PROPERTIES TIMEOUT 30)
 add_executable(test_screencmp test_screencmp.c)
 target_link_libraries(test_screencmp PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
 add_test(NAME screencmp COMMAND test_screencmp WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+# Saturn: the data-track fixture and the flat binary (--load) explore to the same four code sections
+add_test(NAME saturn_iso_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso --max-steps 100000)
+set_tests_properties(saturn_iso_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
+add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
+set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)

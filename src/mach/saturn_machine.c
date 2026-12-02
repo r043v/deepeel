@@ -1,0 +1,351 @@
+#include "../platform/saturn/saturn_platform.h"
+#include "../core/coverage.h"
+#include "../explore/core.h"
+
+#include <inttypes.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+
+#define RAM_SIZE (2 * SATURN_WRAM_SIZE)
+#define ORIGINAL UINT32_C(0x80000000)
+
+typedef struct SaturnSnapshot {
+    SaturnState hardware;
+    uint64_t source_hash;
+    uint32_t source[RAM_SIZE];
+} SaturnSnapshot;
+
+typedef struct {
+    DpMachine machine;
+    Saturn runtime;
+    uint64_t source_hash;
+    uint32_t source[RAM_SIZE];
+    const SaturnImage *image;
+    const DpObservers *observers;
+    void *user;
+    int alternate;
+    _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
+    _Atomic uint64_t *shared_stops;
+    _Atomic uint64_t dma_unsupported;
+    _Atomic uint64_t *shared_dma_unsupported;
+} DpSaturn;
+
+static int64_t ram_index(DpMachine *m, uint32_t addr)
+{
+    (void)m;
+    const uint32_t a = saturn_physical(addr);
+    if (a - SATURN_WRAM_L < SATURN_WRAM_SIZE) return a - SATURN_WRAM_L;
+    if (a - SATURN_WRAM_H < SATURN_WRAM_SIZE) return SATURN_WRAM_SIZE + (a - SATURN_WRAM_H);
+    return -1;
+}
+
+static uint32_t ram_addr(DpMachine *m, uint32_t index)
+{
+    (void)m;
+    return index < SATURN_WRAM_SIZE ? SATURN_WRAM_L + index : SATURN_WRAM_H + index - SATURN_WRAM_SIZE;
+}
+
+static const uint8_t *ram_view(DpMachine *m)
+{
+    return ((DpSaturn *)m->impl)->runtime.state.wram;
+}
+
+static uint32_t bytes(DpMachine *m)
+{
+    (void)m;
+    return sizeof(SaturnSnapshot);
+}
+
+static void save(DpMachine *m, uint8_t *out)
+{
+    const DpSaturn *s = m->impl;
+    memcpy(out + offsetof(SaturnSnapshot, hardware), &s->runtime.state, sizeof s->runtime.state);
+    memcpy(out + offsetof(SaturnSnapshot, source_hash), &s->source_hash, sizeof s->source_hash);
+    memcpy(out + offsetof(SaturnSnapshot, source), s->source, sizeof s->source);
+}
+
+static void load(DpMachine *m, const uint8_t *in)
+{
+    DpSaturn *s = m->impl;
+    memcpy(&s->runtime.state, in + offsetof(SaturnSnapshot, hardware), sizeof s->runtime.state);
+    memcpy(&s->source_hash, in + offsetof(SaturnSnapshot, source_hash), sizeof s->source_hash);
+    memcpy(s->source, in + offsetof(SaturnSnapshot, source), sizeof s->source);
+    s->alternate = 0;
+}
+
+static int64_t rom_index(DpMachine *m, uint32_t addr)
+{
+    const DpSaturn *s = m->impl;
+    const int64_t index = ram_index(m, addr);
+    if (index < 0 || !(s->source[index] & ORIGINAL)) return -1;
+    return (s->source[index] & ~ORIGINAL) - 1;
+}
+
+static uint32_t source_get(DpMachine *m, uint32_t index)
+{
+    const DpSaturn *s = m->impl;
+    return s->source[index] & ~ORIGINAL;
+}
+
+static uint64_t mix(uint64_t value)
+{
+    value = (value ^ (value >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    value = (value ^ (value >> 27)) * UINT64_C(0x94d049bb133111eb);
+    return value ^ (value >> 31);
+}
+
+static void source_set(DpMachine *m, uint32_t index, uint32_t origin)
+{
+    DpSaturn *s = m->impl;
+    const uint64_t key = (uint64_t)index << 32;
+    const uint32_t previous = s->source[index];
+    if (previous != origin) {
+        s->source_hash ^= mix(key | previous) ^ mix(key | origin);
+        s->source[index] = origin;
+    }
+}
+
+static uint8_t fetch(DpMachine *m, uint32_t addr)
+{
+    return saturn_peek(&((DpSaturn *)m->impl)->runtime, addr);
+}
+
+static void poke(DpMachine *m, uint32_t addr, uint8_t value)
+{
+    DpSaturn *s = m->impl;
+    const int64_t index = ram_index(m, addr);
+    if (index >= 0 && fetch(m, addr) != value) source_set(m, (uint32_t)index, 0);
+    saturn_poke(&s->runtime, addr, value);
+}
+
+static uint32_t pc(DpMachine *m)
+{
+    return ((DpSaturn *)m->impl)->runtime.state.cpu.pc;
+}
+
+static void set_pc(DpMachine *m, uint32_t addr)
+{
+    SaturnCpu *cpu = &((DpSaturn *)m->impl)->runtime.state.cpu;
+    cpu->pc = addr;
+    cpu->stop = SATURN_RUNNING;
+}
+
+static int alternate(DpMachine *m, int cond)
+{
+    (void)cond;
+    ((DpSaturn *)m->impl)->alternate = 1;
+    return 1;
+}
+
+static _Atomic uint32_t g_last_stop_pc, g_last_fault_pc, g_last_pr, g_last_prev_pc;   // diagnostic: pc of the most recent stop (any worker)
+
+static int run(DpMachine *m)
+{
+    DpSaturn *s = m->impl;
+    const uint32_t previous = s->runtime.state.dma_unsupported;
+    const uint32_t before = s->runtime.state.cpu.pc;
+    const int ok = saturn_step_branch(&s->runtime, s->alternate);
+    s->alternate = 0;
+    if (s->runtime.state.dma_unsupported != previous)
+        atomic_fetch_add_explicit(s->shared_dma_unsupported, s->runtime.state.dma_unsupported - previous, memory_order_relaxed);
+    if (!ok) {
+        atomic_fetch_add_explicit(&s->shared_stops[s->runtime.state.cpu.stop], 1, memory_order_relaxed);
+        atomic_store_explicit(&g_last_stop_pc, s->runtime.state.cpu.pc, memory_order_relaxed);
+        atomic_store_explicit(&g_last_fault_pc, s->runtime.state.cpu.fault_pc, memory_order_relaxed);
+        atomic_store_explicit(&g_last_prev_pc, before, memory_order_relaxed);
+        atomic_store_explicit(&g_last_pr, s->runtime.state.cpu.pr, memory_order_relaxed);
+    }
+    return ok;
+}
+
+static uint64_t ctx_hash(DpMachine *m)
+{
+    const SaturnCpu *c = &((DpSaturn *)m->impl)->runtime.state.cpu;
+    uint64_t h = 1469598103934665603ull;
+    for (unsigned i = 0; i < 16; i++) h = (h ^ c->r[i]) * 1099511628211ull;
+    return h ^ mix((uint64_t)c->sr << 32 | c->pr) ^
+           mix((uint64_t)c->gbr << 32 | c->vbr) ^ mix((uint64_t)c->mach << 32 | c->macl);
+}
+
+static uint64_t state_hash(DpMachine *m)
+{
+    const DpSaturn *s = m->impl;
+    const SaturnState *hw = &s->runtime.state;
+    const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
+    return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing);
+}
+
+static int get_regs(DpMachine *m, DpRegState *out)
+{
+    const SaturnCpu *c = &((DpSaturn *)m->impl)->runtime.state.cpu;
+    dp_regstate_clear(out);
+    for (unsigned i = 0; i < 16; i++) {
+        out->v[i] = c->r[i];
+        out->known[i] = 15;
+    }
+    return 1;
+}
+
+static uint8_t data_dest(DpMachine *m, uint32_t addr)
+{
+    (void)m;
+    const uint32_t a = saturn_physical(addr);
+    if (a - SATURN_VDP1 < 0xc0000 || a - SATURN_VDP2 < 0x80000) return DP_DEST_VRAM;
+    if (a - 0x05f00000u < 0x1000) return DP_DEST_CRAM;
+    if (a - 0x05a00000u < 0x80000) return DP_DEST_SAMPLE;
+    if (a - 0x05b00000u < 0x1000) return DP_DEST_MUSIC;
+    if (a - 0x00180000u < 0x10000) return DP_DEST_SRAM;
+    return DP_DEST_NONE;
+}
+
+static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_t value)
+{
+    DpSaturn *s = context;
+    DpMachine *m = &s->machine;
+    const DpObservers *o = s->observers;
+    if (access == SATURN_WRITE) {
+        const int64_t i = ram_index(m, addr);
+        if (i >= 0 && (s->source[i] & ORIGINAL) && fetch(m, addr) != value)
+            source_set(m, (uint32_t)i, 0);
+        if (o && o->on_write) o->on_write(s->user, addr, value);
+        else if (i >= 0 && fetch(m, addr) != value) source_set(m, (uint32_t)i, 0);
+    } else if (o && access == SATURN_READ && o->on_read) {
+        o->on_read(s->user, addr, value);
+    } else if (o && access == SATURN_FETCH) {
+        if (!(addr & 1) && o->on_step) o->on_step(s->user, addr, value, 0);
+        const int64_t index = rom_index(m, addr);
+        if (index >= 0 && o->on_rom)
+            o->on_rom(s->user, (uint32_t)index, addr & 1 ? DP_ROM_FETCH : DP_ROM_OPCODE);
+    }
+}
+
+static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
+{
+    DpSaturn *s = context;
+    DpMachine *m = &s->machine;
+    const DpObservers *o = s->observers;
+    if (o && o->on_copy)
+        o->on_copy(s->user, src, width, data_dest(m, dst) == DP_DEST_VRAM ? DP_COPY_GB_VRAM : DP_COPY_DMA);
+    uint32_t source[4];
+    for (unsigned i = 0; i < width; i++) {
+        const int64_t index = ram_index(m, src + i);
+        source[i] = index >= 0 ? source_get(m, (uint32_t)index) : 0;
+    }
+    for (unsigned i = 0; i < width; i++) {
+        const int64_t index = ram_index(m, dst + i);
+        if (index >= 0 && fetch(m, src + i) != fetch(m, dst + i))
+            source_set(m, (uint32_t)index, source[i]);
+        else if (index >= 0 && !(s->source[index] & ORIGINAL))
+            source_set(m, (uint32_t)index, source[i]);
+    }
+}
+
+static uint64_t irq_ready(void *user, DpMachine *m)
+{
+    (void)user;
+    const int irq = saturn_irq_ready(&((DpSaturn *)m->impl)->runtime);
+    return irq < 0 ? 0 : UINT64_C(1) << irq;
+}
+
+static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, uint8_t *snapshot)
+{
+    DpSaturn *s = m->impl;
+    if (!(irq_ready(user, m) & (UINT64_C(1) << source))) return 0;
+    s->runtime.state.irq_hold = delay;
+    save(m, snapshot);
+    s->runtime.state.irq_hold = 0;
+    return 1;
+}
+
+const DpPlatformHooks *dp_saturn_hooks(void)
+{
+    static const DpPlatformHooks hooks = {
+        .irq_source_count = SATURN_IRQ_COUNT, .irq_source_ready = irq_ready,
+        .irq_source_alt = irq_alt,
+    };
+    return &hooks;
+}
+
+static uint64_t frame(DpMachine *m)
+{
+    return ((DpSaturn *)m->impl)->runtime.state.frame;
+}
+
+static void observe(DpMachine *m, const DpObservers *obs, void *user)
+{
+    DpSaturn *s = m->impl;
+    s->observers = obs;
+    s->user = user;
+}
+
+static void close_machine(DpMachine *m)
+{
+    free(m->impl);
+}
+
+static DpMachine *clone_machine(DpMachine *m, unsigned worker)
+{
+    (void)worker;
+    const DpSaturn *root = m->impl;
+    DpMachine *copy = dp_machine_saturn(root->image);
+    if (copy) {
+        DpSaturn *s = copy->impl;
+        s->shared_stops = root->shared_stops;
+        s->shared_dma_unsupported = root->shared_dma_unsupported;
+    }
+    return copy;
+}
+
+DpMachine *dp_machine_saturn(const SaturnImage *image)
+{
+    DpSaturn *s = calloc(1, sizeof *s);
+    if (!s || !saturn_boot(&s->runtime, image)) { free(s); return NULL; }
+    s->image = image;
+    s->shared_stops = s->stops;
+    s->shared_dma_unsupported = &s->dma_unsupported;
+    s->machine = (DpMachine){
+        .name = "saturn", .plat = dp_saturn_platform(), .isa = dp_isa_sh2(),
+        .code_base = image->base, .linear = 1, .impl = s, .observed_fetch = 1,
+        .work_ram_base = SATURN_WRAM_H, .work_ram_len = SATURN_WRAM_SIZE,
+        .ram_size = RAM_SIZE, .ram_view_len = RAM_SIZE, .ram_view = ram_view,
+        .ram_index = ram_index, .ram_addr = ram_addr, .ram_source = source_get,
+        .ram_source_set = source_set, .data_dest = data_dest,
+        .state_bytes = bytes, .save = save, .load = load, .rom_index = rom_index,
+        .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
+        .run = run, .invert_condition = alternate, .get_regs = get_regs,
+        .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame,
+        .clone = clone_machine, .close = close_machine,
+    };
+    s->runtime.observe = bus_access;
+    s->runtime.copy = bus_copy;
+    s->runtime.user = s;
+    for (unsigned i = 0; i < image->count; i++) {
+        const SaturnSegment *seg = &image->segments[i];
+        const uint32_t start = (uint32_t)ram_index(&s->machine, seg->addr);
+        for (uint32_t off = 0; off < seg->size; off++)
+            source_set(&s->machine, start + off, ORIGINAL | (seg->addr - image->base + off + 1));
+    }
+    return &s->machine;
+}
+
+void dp_saturn_report(DpMachine *m, FILE *out)
+{
+    const DpSaturn *s = m->impl;
+    const SaturnImage *image = s->image;
+    fprintf(out, "Saturn boot image: base=%08" PRIx32 " entry=%08" PRIx32 " size=%zu\n",
+            image->base, image->entry, image->size);
+    for (unsigned i = 0; i < image->count; i++) {
+        const SaturnSegment *seg = &image->segments[i];
+        fprintf(out, "  area offset=0x%" PRIx32 " bytes=%" PRIu32 " file_offset=0x%" PRIx64
+                " sector=%u header=%u\n", seg->addr - image->base, seg->size,
+                seg->file_offset, image->sector_size, image->sector_header);
+    }
+    const uint64_t dma = atomic_load_explicit(s->shared_dma_unsupported, memory_order_relaxed);
+    fprintf(out, "  unsupported SCU DMA requests: %" PRIu64 "\n", dma);
+    for (unsigned i = SATURN_SLEEP; i <= SATURN_ADDRESS_ERROR; i++) {
+        const uint64_t n = atomic_load_explicit(&s->shared_stops[i], memory_order_relaxed);
+        if (n) fprintf(out, "  stop %s: %" PRIu64 "\n", saturn_stop_name(i), n);
+    }
+    fprintf(out, "  last stop pc: %08" PRIx32 " (fault pc %08" PRIx32 ", pr %08" PRIx32 ", previous pc %08" PRIx32 ")\n", atomic_load_explicit(&g_last_stop_pc, memory_order_relaxed),
+            atomic_load_explicit(&g_last_fault_pc, memory_order_relaxed), atomic_load_explicit(&g_last_pr, memory_order_relaxed), atomic_load_explicit(&g_last_prev_pc, memory_order_relaxed));
+}

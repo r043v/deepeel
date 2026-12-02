@@ -3291,7 +3291,8 @@ static void run_path(Worker *w, Pending *p) {
         int stack_cond = have_flow && fi.cond >= 0 && m->invert_condition &&
                          ((fi.kind == DP_FLOW_CALL && fi.call) ||
                           (fi.kind == DP_FLOW_COND && fi.target < 0));
-        int cond = have_flow && fi.kind == DP_FLOW_COND && fi.target >= 0;
+        int cond = have_flow && fi.kind == DP_FLOW_COND && fi.target >= 0 &&
+                   (!fi.replay_condition || m->invert_condition);
         if (LEAN_PATH) { cond = 0; stack_cond = 0; }
         if (cond && cfg->fork_site_cap && !cur_epoch && w->capped[site_slot(m, pc, w->site_n, NULL)] == skey) { loc->sat_site++; cond = 0; }   // site already saturated: no snapshot, no lock
         uint8_t *pre = NULL;
@@ -3440,6 +3441,22 @@ static void run_path(Worker *w, Pending *p) {
             } else if (w->win_on && w->cobs.nram && !covered(loc, m, other) && solve_cond(w, cfg, pc, other, cur_input)) {
                 free(pre);   // proved a legal way to the other side: no forced inversion
             } else {
+                // A delayed conditional must execute its slot against the alternate
+                // destination. Restore the natural path after capturing those effects.
+                if (fi.replay_condition) {
+                    uint8_t *live = malloc(sh->sbytes);
+                    if (!live) { free(pre); loc->pending_dropped++; continue; }
+                    m->save(m, live);
+                    m->load(m, pre);
+                    CopyObs saved = w->cobs;
+                    w->cobs.forced = 1;
+                    int replayed = m->invert_condition(m, fi.cond) && m->run(m) && m->pc(m) == other;
+                    if (replayed) m->save(m, pre);
+                    w->cobs = saved;
+                    m->load(m, live);
+                    free(live);
+                    if (!replayed) { free(pre); continue; }
+                }
                 uint64_t pk = 0;
                 if (!cfg->no_proj && m->ctx_reg_hash && loc->live && w->pcache) {   // A5: the memo before the locks: a (site, projection) key once spent stays spent (the shared set only grows)
                     pk = proj_key(loc, m, pc, other) ^ 0xC11C11C11ull;

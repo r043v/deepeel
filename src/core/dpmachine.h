@@ -35,6 +35,7 @@ typedef struct DpFlowInfo {
     uint8_t halt;      // 1 when the run ends here (HALT / STOP)
     uint8_t pair;      // DP_FLOW_INDIRECT / register-indirect CALL: the DpRegState register holding
                        // the target (per-ISA indices below), DP_REG_PAIR_NONE when memory-based
+    uint8_t replay_condition; // execute both outcomes when redirecting PC would skip instruction effects
 } DpFlowInfo;
 
 #define DP_REG_PAIR_NONE 255

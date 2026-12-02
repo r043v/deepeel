@@ -46,6 +46,7 @@ int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, c
 #include "cpu/v30mz/v30mz.h"
 #include "platform/ngp/ngp_platform.h"
 #include "platform/ws/ws_platform.h"
+#include "platform/saturn/saturn_platform.h"
 #include "platform/nes/explore.h"
 #include "platform/pce/explore.h"
 #include "platform/pce/pce.h"
@@ -134,11 +135,12 @@ static void usage(void) {
             "  deepeel md explore ROM [options]\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
+            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
             "  deepeel dis rom.gb bank:addr [n]\n"
-            "  deepeel regs <gb|nes|pce|md|ngp|ws|sg|sms|gg|msx|gp32>   dump the register registry\n"
+            "  deepeel regs <gb|nes|pce|md|ngp|ws|sg|sms|gg|msx|gp32|saturn>   dump the register registry\n"
             "  deepeel map rom.gb                           static map only (pointer tables, padding)\n"
             "  deepeel maprender rom.gb in.map out.map.png [--meta f]\n"
             "  deepeel mapx x.map.png out [--chunk NAME]    extract one chunk of a map PNG\n"
@@ -1593,8 +1595,8 @@ static int cmd_regs(int argc, char **argv) {
             printf("  irq %s: vector slot %d\n", p->irqs[i].name, p->irqs[i].bit);
         return 0;
     }
-    if (argc >= 3 && !strcmp(argv[2], "gp32")) {
-        const DpPlatform *p = dp_machine_gp32_platform();
+    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "saturn"))) {
+        const DpPlatform *p = !strcmp(argv[2], "saturn") ? dp_saturn_platform() : dp_machine_gp32_platform();
         printf("%s register registry (%d entries, %d irqs):\n", p->name, p->io_reg_count, p->irq_count);
         for (int i = 0; i < p->io_reg_count; i++) {
             const DpIoReg *r = &p->io_regs[i];
@@ -1606,7 +1608,7 @@ static int cmd_regs(int argc, char **argv) {
     const DpSegaSystem *sega = argc >= 3 ? dp_sega_system(argv[2]) : NULL;
     if (sega) { dp_sega_regs(stdout, sega); return 0; }
     if (argc < 3 || strcmp(argv[2], "gb")) {
-        fprintf(stderr, "deepeel regs <platform> — platforms: gb, sg, sms, gg, msx, nes, pce, ngp, ws, gp32\n");
+        fprintf(stderr, "deepeel regs <platform> — platforms: gb, sg, sms, gg, msx, nes, pce, ngp, ws, gp32, saturn\n");
         return 2;
     }
     const DpPlatform *p = dp_platform_gb();
@@ -1956,6 +1958,95 @@ static int cmd_ngp(int argc, char **argv) {
     return rc;
 }
 
+
+static int saturn_address(const char *arg, uint32_t *value)
+{
+    char *end;
+    errno = 0;
+    unsigned long n = strtoul(arg, &end, 0);
+    if (errno || end == arg || *end || !n || n > UINT32_MAX) return 0;
+    *value = (uint32_t)n;
+    return 1;
+}
+
+static int cmd_saturn(int argc, char **argv)
+{
+    if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    cfg.hooks = dp_saturn_hooks();
+    cfg.attract_frames = 0;
+    uint32_t load_addr = 0, entry = 0;
+    for (int i = 4; i < argc; i++) {
+        const char *opt = argv[i];
+        if (!strcmp(opt, "--load") || !strcmp(opt, "--entry")) {
+            uint32_t *addr = !strcmp(opt, "--load") ? &load_addr : &entry;
+            if (++i == argc || !saturn_address(argv[i], addr)) {
+                fprintf(stderr, "deepeel saturn: invalid address for %s\n", opt);
+                return 2;
+            }
+            continue;
+        }
+        if (i + 1 < argc && !strcmp(opt, "--jobs")) {
+            const char *value = argv[++i];
+            if (!strcmp(value, "auto")) cfg.jobs = (unsigned)auto_jobs();
+            else if (!saturn_address(value, &cfg.jobs)) {
+                fprintf(stderr, "deepeel saturn: invalid --jobs\n");
+                return 2;
+            }
+            continue;
+        }
+        if (i + 1 < argc && (!strcmp(opt, "--max-total") || !strcmp(opt, "--max-steps"))) {
+            int total = !strcmp(opt, "--max-total");
+            char *end;
+            const char *value = argv[++i];
+            errno = 0;
+            uint64_t budget = strtoull(value, &end, 0);
+            if (errno || end == value || *end || *value == '-' || (!total && budget > UINT32_MAX)) {
+                fprintf(stderr, "deepeel saturn: invalid budget for %s\n", opt);
+                return 2;
+            }
+            if (total) cfg.max_total = budget;
+            else cfg.max_path_steps = (uint32_t)budget;
+            continue;
+        }
+        int used = dp_core_parse_option(&cfg, argc, argv, i);
+        if (used) i += used - 1;
+        else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
+                 !strcmp(opt, "--map") || !strcmp(opt, "--cov"))) i++;
+        else if (!skip_mapwin(argc, argv, &i)) {
+            fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
+            return 2;
+        }
+    }
+    SaturnImage image;
+    char error[256];
+    if (!saturn_image_open(&image, argv[3], load_addr, entry, error, sizeof error)) {
+        fprintf(stderr, "deepeel saturn: %s\n", error);
+        return 2;
+    }
+    DpMachine *m = dp_machine_saturn(&image);
+    if (!m) {
+        fprintf(stderr, "deepeel saturn: cannot initialize runtime\n");
+        saturn_image_close(&image);
+        return 1;
+    }
+    cfg.rom_image = image.bytes;
+    cfg.rom_image_size = image.size;
+    DpCoreResult result;
+    const char *hint = argv_opt(argc, argv, "--map");
+    if (!hint) hint = argv[3];
+    int ok = dp_core_explore_cli(m, image.size, &cfg, &result, hint);
+    if (ok) {
+        dp_saturn_report(m, stdout);
+        dp_core_report(stdout, "saturn", &result);
+        core_outputs(argc, argv, "saturn", argv[3], m, &result);
+    }
+    dp_core_result_free(&result);
+    m->close(m);
+    saturn_image_close(&image);
+    return ok ? 0 : 1;
+}
 
 // deepeel gp32 explore APP [options]: a GP32 application (.fxe, .gxb, .zpk)
 // on the m0boy S3C2400 runtime (ARM920T), with the HLE firmware or a BIOS.
@@ -2524,7 +2615,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -2717,6 +2808,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "ngp")) return cmd_ngp(argc, argv);
     if (!strcmp(argv[1], "ws")) return cmd_ws(argc, argv);
     if (!strcmp(argv[1], "dos")) return cmd_dos(argc, argv);
+    if (!strcmp(argv[1], "saturn")) return cmd_saturn(argc, argv);
     if (!strcmp(argv[1], "gp32")) return cmd_gp32(argc, argv);
     if (!strcmp(argv[1], "snes")) return cmd_snes(argc, argv);
     if (!strcmp(argv[1], "z80") && argc > 2 && !strcmp(argv[2], "explore"))

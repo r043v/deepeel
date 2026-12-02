@@ -717,6 +717,16 @@ if(DP_HAS_LTO AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 target_link_libraries(deepeel_lib PUBLIC deepeel_gp32)
 
+# Saturn executes the same SH-2 runtime in both tools.
+if(NOT TARGET m0boy_saturn_runtime)
+  add_subdirectory("${M0BOY_DIR}/targets/saturn/runtime" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
+endif()
+target_sources(deepeel_lib PRIVATE
+  src/mach/saturn_machine.c
+  src/mach/sh2_isa.c
+  src/platform/saturn/registry.c)
+target_link_libraries(deepeel_lib PUBLIC m0boy_saturn_runtime)
+
 target_link_libraries(deepeel_lib PUBLIC deepeel_core m ${DP_GUI_LIBS})
 
 option(BUILD_TESTS "Build the test suite" ON)
