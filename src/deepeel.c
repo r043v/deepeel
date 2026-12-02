@@ -1977,6 +1977,7 @@ static int cmd_saturn(int argc, char **argv)
     cfg.hooks = dp_saturn_hooks();
     cfg.attract_frames = 0;
     uint32_t load_addr = 0, entry = 0;
+    uint8_t *bios = NULL; size_t bios_size = 0;
     for (int i = 4; i < argc; i++) {
         const char *opt = argv[i];
         if (!strcmp(opt, "--load") || !strcmp(opt, "--entry")) {
@@ -1985,6 +1986,15 @@ static int cmd_saturn(int argc, char **argv)
                 fprintf(stderr, "deepeel saturn: invalid address for %s\n", opt);
                 return 2;
             }
+            continue;
+        }
+        if (!strcmp(opt, "--bios")) {
+            if (++i == argc) { fprintf(stderr, "deepeel saturn: --bios needs a file\n"); return 2; }
+            FILE *bf = fopen(argv[i], "rb");
+            if (!bf) { fprintf(stderr, "deepeel saturn: cannot open %s\n", argv[i]); return 2; }
+            bios = malloc(0x80000); bios_size = bios ? fread(bios, 1, 0x80000, bf) : 0;
+            fclose(bf);
+            if (bios_size < 8) { fprintf(stderr, "deepeel saturn: %s is not a BIOS image\n", argv[i]); return 2; }
             continue;
         }
         if (i + 1 < argc && !strcmp(opt, "--jobs")) {
@@ -2025,6 +2035,7 @@ static int cmd_saturn(int argc, char **argv)
         fprintf(stderr, "deepeel saturn: %s\n", error);
         return 2;
     }
+    dp_saturn_set_bios(bios, bios_size);
     DpMachine *m = dp_machine_saturn(&image);
     if (!m) {
         fprintf(stderr, "deepeel saturn: cannot initialize runtime\n");

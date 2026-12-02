@@ -724,7 +724,8 @@ endif()
 target_sources(deepeel_lib PRIVATE
   src/mach/saturn_machine.c
   src/mach/sh2_isa.c
-  src/platform/saturn/registry.c)
+  src/platform/saturn/registry.c
+  src/platform/saturn/bios_hle.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_saturn_runtime)
 
 target_link_libraries(deepeel_lib PUBLIC deepeel_core m ${DP_GUI_LIBS})
