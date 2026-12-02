@@ -7,9 +7,9 @@
 // timing = the instruction trace (CPU rows) of both sides; the SNES one also carries bus rows.
 #define NOBH NULL, NULL, NULL, NULL, 0
 static const DpPlatInfo PLATFORMS[] = {
-    { "gb",   { "explore" }, "GB,GBC", " .gb .gbc .sgb ", NULL, "gb", NULL, NULL, "", 1, 0xC000u, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0 },
-    { "gbc",  { "explore" }, NULL, NULL, " .gbc ", NOBH, 0xC000u, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0 },
-    { "snes", { "snes", "explore" }, "SNES", " .sfc .smc ", " .sfc .smc ", NOBH, 0x7E0000u, 0, 0x2000, 1, 1, 1, 1, 1, 1, 1, 1 },
+    { "gb",   { "explore" }, "GB,GBC", " .gb .gbc .sgb ", NULL, "gb", NULL, NULL, "", 1, 0xC000u, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1 },
+    { "gbc",  { "explore" }, NULL, NULL, " .gbc ", NOBH, 0xC000u, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1 },
+    { "snes", { "snes", "explore" }, "SNES", " .sfc .smc ", " .sfc .smc ", NOBH, 0x7E0000u, 0, 0x2000, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0 },
     { "nes",  { "nes", "explore" }, "NES", " .nes ", " .nes ", "nes", NULL, "BizHawk NesHawk", "", 1, 0x0000u, 0x0800u, 0x800, 1, 1, 1, 0, 0, 0, 0, 0 },
     { "pce",  { "pce", "explore" }, "PCE,SGX", " .pce .pcecd ", " .pce ", "pce", "turbo", NULL, "", 1, 0x2000u, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },
     { "md",   { "md", "explore" }, "Genesis", " .md .gen .bin .smd ", " .gen .md .smd ", "gen", "gpgx", "BizHawk Genesis Plus GX", "--max-total 2000000000", 0, 0xFF0000u, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },

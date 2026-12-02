@@ -295,7 +295,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     sv_add(&s->command, a->rom); sv_add(&s->command, "--tas"); sv_add(&s->command, movie);
     { const char *L_[] = { "--replay-only", "--jobs", "1", "--no-event-probes", "--no-closure", "--max-total", "2000000000" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
     if (stream) { sv_add(&s->command, "--dsy2"); sv_add(&s->command, stream); if (a->flight_mb >= 0) { sv_add(&s->command, "--flight-mb"); sv_addf(&s->command, "%ld", a->flight_mb); } }
-    if (streq(a->platform, "gb") || streq(a->platform, "gbc")) sv_add(&s->command, "--no-pointer-scan");
+    if (caps(a->platform)->no_pointer_scan) sv_add(&s->command, "--no-pointer-scan");
     Longs saved = {0}; for (int i = 0; i < a->checkpoint.n; i++) lg_add(&saved, a->checkpoint.v[i]);
     for (int i = 0; i < a->save_states.n; i++) lg_add(&saved, a->save_states.v[i]);
     periodic_states(a, &saved); lg_sort_unique(&saved);
@@ -882,7 +882,7 @@ static int replay(Args *a, int *status) {
         else if (!scanline && !strcmp(slug, "snes9x")) scanline = 224;
         t->anchor = scanline ? du_fmt("snes-scanline-%d", scanline) : strdup("movie-frame-end");
         if (a->domain.n) for (int i = 0; i < a->domain.n; i++) sv_add(&t->domains, a->domain.v[i]);
-        else if (!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) sv_add(&t->domains, "wram");   // the block every producer shares
+        else if (!caps(a->platform)->own_domains) sv_add(&t->domains, "wram");   // the block every producer shares
         else for (const char *const *d = default_domains(slug); *d; d++) if (!(is_native(reference) && !strcmp(slug, "lsnes") && !strcmp(*d, "scpu_regs"))) sv_add(&t->domains, *d);
     }
     JVal inputs = dpj_new(J_OBJ); dpj_set(&inputs, "rom", fingerprint(a->rom));

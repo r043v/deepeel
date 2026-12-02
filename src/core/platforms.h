@@ -18,6 +18,8 @@ typedef struct DpPlatInfo {
     uint32_t wram_base, wram_mirror_base, wram_mirror_size; int has_wram;   // CPU bus address of the first work-RAM byte and its mirror
     // what `desync run` can do (a new platform gets one row; the checks read these, not the name)
     int bundled_reference, timing, batch, resume, boot, compat, apu;
+    int own_domains;             // the producers declare their own comparison domains (no shared "wram" block)
+    int no_pointer_scan;         // exploration commands get --no-pointer-scan
 } DpPlatInfo;
 
 const DpPlatInfo *dp_platform_find(const char *id);       // NULL when unknown
