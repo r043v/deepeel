@@ -234,7 +234,7 @@ Un seul moteur (`sega_explore_one`), backends par machine
   (`explore.c:944-953`). Testé : `sega_coverage`, `rtcode_sms_source`,
   `sms_ym2413_typed`, watch dumps sg/sms/gg/msx.
 - **Parallélisme** : clones par `objcopy --redefine-syms`
-  (`cmake/dp_sega_prefix.cmake`), 16 pour SMS/GG, 2 pour SG/MSX, fusion des
+  (`cmake/dp_prefix_symbols.cmake`), 16 pour SMS/GG, 2 pour SG/MSX, fusion des
   preuves (`explore.c:2203-2269`). Testé : `test_sega_jobs.c` (jobs 2/3
   identiques au mono-cœur, clone MSX).
 

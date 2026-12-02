@@ -75,8 +75,8 @@ table unique, documentée, des variables `DEEPEEL_*`. Les contrats pincés par `
 **C3. Registres matériel : test de parité (M).** Les 10 `registry.c` (1 139 lignes) sont recopiés du
 dispatch des runtimes m0boy. Un test échoue si un port géré par le runtime manque au registre.
 
-**C4. CMake : `dp_embed_runtime()` (S).** Le bloc « runtime embarqué + préfixe objcopy » est répété
-pour sms, nes, ngp, ws (et le script `cmake/dp_sega_prefix.cmake` porte un nom propre à Sega).
+**C4. CMake : `dp_embed_runtime()` (S) — FAIT.** Le bloc « runtime embarqué + préfixe objcopy » est répété
+pour sms, nes, ngp, ws (le script est devenu `cmake/dp_prefix_symbols.cmake`).
 
 ## Phase D — nettoyage
 

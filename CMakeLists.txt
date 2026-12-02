@@ -473,18 +473,29 @@ target_compile_definitions(deepeel_sms_raw PRIVATE GG_ROM_TRACE=1 GG_OUT_WIDTH=2
 target_include_directories(deepeel_sms_raw PRIVATE
   ${M0BOY_DIR}/targets/gamegear/runtime ${M0BOY_DIR}/targets/common/runtime
   ${M0BOY_DIR}/targets/sg1000/runtime)
+# dp_embed_runtime(NAME RAW ARCHIVE PREFIX PATTERNS [ALL])
+# Prefixes every matching global of the raw runtime object library with objcopy (the MSX/Sega
+# technique) into ARCHIVE, and adds the custom target dp_<NAME>_runtime that produces it.
+function(dp_embed_runtime NAME RAW ARCHIVE PREFIX PATTERNS)
+  add_custom_command(OUTPUT ${ARCHIVE}
+    BYPRODUCTS ${ARCHIVE}.syms
+    COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
+      -DINPUT=$<TARGET_FILE:${RAW}> -DOUTPUT=${ARCHIVE}
+      "-DPREFIX=${PREFIX}" "-DPATTERNS=${PATTERNS}"
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_prefix_symbols.cmake
+    DEPENDS ${RAW} cmake/dp_prefix_symbols.cmake VERBATIM)
+  if(ARGV5 STREQUAL "ALL")
+    add_custom_target(dp_${NAME}_runtime ALL DEPENDS ${ARCHIVE})
+  else()
+    add_custom_target(dp_${NAME}_runtime DEPENDS ${ARCHIVE})
+  endif()
+endfunction()
+
 set(DP_SMS_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_sms.a)
-add_custom_command(OUTPUT ${DP_SMS_ARCHIVE}
-  BYPRODUCTS ${DP_SMS_ARCHIVE}.syms
-  COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
-    -DINPUT=$<TARGET_FILE:deepeel_sms_raw> -DOUTPUT=${DP_SMS_ARCHIVE}
-    -DPREFIX=dp_sms_ -DPATTERNS=machine|gg[A-Za-z0-9_]*|sg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_sega_prefix.cmake
-  DEPENDS deepeel_sms_raw cmake/dp_sega_prefix.cmake VERBATIM)
+dp_embed_runtime(sms deepeel_sms_raw ${DP_SMS_ARCHIVE} dp_sms_ "machine|gg[A-Za-z0-9_]*|sg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*" ALL)
 add_library(deepeel_sms STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_sms PROPERTIES IMPORTED_LOCATION ${DP_SMS_ARCHIVE}
   INTERFACE_LINK_LIBRARIES deepeel_z80)
-add_custom_target(dp_sms_runtime ALL DEPENDS ${DP_SMS_ARCHIVE})
 add_dependencies(deepeel_sms dp_sms_runtime)
 target_link_libraries(deepeel_sega PUBLIC deepeel_sms)
 
@@ -502,8 +513,8 @@ function(dp_sega_tls_flavour ID PREFIX PATTERNS)
     COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
       -DINPUT=$<TARGET_FILE:${RAW}> -DOUTPUT=${ARCH}
       "-DPREFIX=${PREFIX}" "-DPATTERNS=${PATTERNS}"
-      -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_sega_prefix.cmake
-    DEPENDS ${RAW} cmake/dp_sega_prefix.cmake VERBATIM)
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_prefix_symbols.cmake
+    DEPENDS ${RAW} cmake/dp_prefix_symbols.cmake VERBATIM)
   add_library(deepeel_${ID}t STATIC IMPORTED GLOBAL)
   set_target_properties(deepeel_${ID}t PROPERTIES IMPORTED_LOCATION ${ARCH} INTERFACE_LINK_LIBRARIES deepeel_z80)
   add_custom_target(dp_${ID}t_runtime DEPENDS ${ARCH})
@@ -562,14 +573,7 @@ target_compile_definitions(deepeel_nes_raw PRIVATE NES_TRACE NES_PPU_REFERENCE M
 target_include_directories(deepeel_nes_raw PUBLIC src
   ${DP_NES_RUNTIME} "${M0BOY_DIR}/targets/common/runtime")
 set(DP_NES_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_nes.a)
-add_custom_command(OUTPUT ${DP_NES_ARCHIVE}
-  BYPRODUCTS ${DP_NES_ARCHIVE}.syms
-  COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
-    -DINPUT=$<TARGET_FILE:deepeel_nes_raw> -DOUTPUT=${DP_NES_ARCHIVE}
-    -DPREFIX=dp_nesrt_ -DPATTERNS=machine|nes_[A-Za-z0-9_]*|apu_[A-Za-z0-9_]*|ppu_[A-Za-z0-9_]*
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_sega_prefix.cmake
-  DEPENDS deepeel_nes_raw cmake/dp_sega_prefix.cmake VERBATIM)
-add_custom_target(dp_nes_runtime DEPENDS ${DP_NES_ARCHIVE})
+dp_embed_runtime(nes deepeel_nes_raw ${DP_NES_ARCHIVE} dp_nesrt_ "machine|nes_[A-Za-z0-9_]*|apu_[A-Za-z0-9_]*|ppu_[A-Za-z0-9_]*")
 add_library(deepeel_nes STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_nes PROPERTIES IMPORTED_LOCATION ${DP_NES_ARCHIVE})
 add_dependencies(deepeel_nes dp_nes_runtime)
@@ -622,14 +626,7 @@ target_compile_definitions(deepeel_ngp_raw PRIVATE NGP_TRACE M0_TL=__thread)
 target_include_directories(deepeel_ngp_raw PUBLIC src
   ${DP_NGP_RUNTIME} ${DP_MD_Z80} "${M0BOY_DIR}/targets/common/runtime")
 target_link_libraries(deepeel_ngp_raw PUBLIC deepeel_core)
-add_custom_command(OUTPUT ${DP_NGP_ARCHIVE}
-  BYPRODUCTS ${DP_NGP_ARCHIVE}.syms
-  COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
-    -DINPUT=$<TARGET_FILE:deepeel_ngp_raw> -DOUTPUT=${DP_NGP_ARCHIVE}
-    -DPREFIX=dp_ngp_ -DPATTERNS=machine|ngp_[A-Za-z0-9_]*|z80_[A-Za-z0-9_]*
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_sega_prefix.cmake
-  DEPENDS deepeel_ngp_raw cmake/dp_sega_prefix.cmake VERBATIM)
-add_custom_target(dp_ngp_runtime DEPENDS ${DP_NGP_ARCHIVE})
+dp_embed_runtime(ngp deepeel_ngp_raw ${DP_NGP_ARCHIVE} dp_ngp_ "machine|ngp_[A-Za-z0-9_]*|z80_[A-Za-z0-9_]*")
 add_library(deepeel_ngp STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_ngp PROPERTIES IMPORTED_LOCATION ${DP_NGP_ARCHIVE})
 add_dependencies(deepeel_ngp dp_ngp_runtime)
@@ -671,14 +668,7 @@ target_compile_definitions(deepeel_ws_raw PRIVATE WS_ENABLE_BIZHAWK_TIMING=1 WS_
 target_include_directories(deepeel_ws_raw PUBLIC src
   ${DP_WS_RUNTIME} ${DP_DOS_RUNTIME} "${M0BOY_DIR}/targets/wonderswan/host")
 target_link_libraries(deepeel_ws_raw PUBLIC deepeel_core)
-add_custom_command(OUTPUT ${DP_WS_ARCHIVE}
-  BYPRODUCTS ${DP_WS_ARCHIVE}.syms
-  COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
-    -DINPUT=$<TARGET_FILE:deepeel_ws_raw> -DOUTPUT=${DP_WS_ARCHIVE}
-    -DPREFIX=dp_ws_ -DPATTERNS=ws_[A-Za-z0-9_]*
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_sega_prefix.cmake
-  DEPENDS deepeel_ws_raw cmake/dp_sega_prefix.cmake VERBATIM)
-add_custom_target(dp_ws_runtime DEPENDS ${DP_WS_ARCHIVE})
+dp_embed_runtime(ws deepeel_ws_raw ${DP_WS_ARCHIVE} dp_ws_ "ws_[A-Za-z0-9_]*")
 add_library(deepeel_ws STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_ws PROPERTIES IMPORTED_LOCATION ${DP_WS_ARCHIVE})
 add_dependencies(deepeel_ws dp_ws_runtime)
