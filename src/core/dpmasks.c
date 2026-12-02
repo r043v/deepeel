@@ -8,6 +8,7 @@
 static int button_bit(const char *n) {
     static const struct { const char *name; int bit; } B[] = {
         { "up", 0 }, { "down", 1 }, { "left", 2 }, { "right", 3 }, { "b", 4 }, { "a", 5 }, { "select", 6 }, { "start", 7 },
+        { "y1", 0 }, { "y3", 1 }, { "x1", 2 }, { "x3", 3 },   /* WonderSwan pad: Y1 up, Y3 down, X1 left, X3 right */
         { "ii", 4 }, { "i", 5 }, { "run", 7 }, { "b2", 4 }, { "b1", 5 }, { "c", 6 }, { "option", 6 } };
     for (size_t i = 0; i < sizeof B / sizeof *B; i++) if (!strcasecmp(n, B[i].name)) return B[i].bit;
     return -1;

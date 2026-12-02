@@ -287,7 +287,15 @@ void dp_ws_set_input(DpWs *d, uint32_t mask) {
     ws_set_keys(&d->ws, keys);
 }
 
-uint64_t dp_ws_frame(DpWs *d) { return d->ws.frames; }
+// DP_WS_EDGE_LINES=n: the movie-frame boundary falls n lines after (n < 0: before) the end of the vblank line (oracle frame phase)
+uint64_t dp_ws_frame(DpWs *d) {
+    static int shift = 1 << 30;
+    if (shift == 1 << 30) { const char *e = getenv("DP_WS_EDGE_LINES"); shift = e ? atoi(e) : 0; }
+    if (!shift) return d->ws.frames;
+    int per = d->ws.display[0x16] + 1, pos = ((int)d->ws.line - (WS_HEIGHT + 1) + per) % per;   // lines since the frame counter ticked
+    int64_t lines = (int64_t)d->ws.frames * per + pos - shift;   // the boundary moved by `shift` lines, floor division
+    return lines < 0 ? 0 : (uint64_t)(lines / per);
+}
 
 int dp_ws_render(DpWs *d, uint32_t *argb, unsigned cap, int *w, int *h) {
     if (cap < (unsigned)(WS_LINEAR_W * WS_LINEAR_H)) return 0;

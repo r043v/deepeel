@@ -1,4 +1,14 @@
 [
- {"sys":"WSWAN","emu":"BizHawk 2.2.2","c":"G","note":"3796M (Rockman & Forte, 79 796 trames) : timing du runtime verrouillé coup d'horloge par coup d'horloge contre Cygne, dérive nulle (docs/COUVERTURE.fr.md §3.7) ; pas rejoué dans cette campagne, pas d'oracle `desync run` pour WS"},
- {"sys":"WSWAN","emu":"BizHawk 1.11.6","c":"O","note":"5198S/3199M (Rockman, 78 461 trames) : non mesuré face à un oracle (aucun cœur WS dans `bizhawk_dsy`)"}
+ {
+  "sys": "WSWAN",
+  "emu": "BizHawk 2.2.2",
+  "c": "G",
+  "note": "3796M et 6106S (Rockman & Forte), 3000 trames, oracle BizHawk Cygne (`bizhawk_dsy ws`) : profil `bizhawk-ws.compat` (frontière de trame une trame entière plus tard) ; 17 trames sur 3000 diffèrent de 2-10 octets de WRAM (résidu de pile), toutes transitoires (observation de l'outil)"
+ },
+ {
+  "sys": "WSWAN",
+  "emu": "BizHawk 1.11.6",
+  "c": "G",
+  "note": "5198S et 3199M (Rockman), 3000 trames, oracle = Cygne du BizHawk courant : même résultat que 2.2.2 (17 trames transitoires sur 3000)"
+ }
 ]

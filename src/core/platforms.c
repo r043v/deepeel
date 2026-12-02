@@ -15,7 +15,7 @@ static const DpPlatInfo PLATFORMS[] = {
     { "md",   { "md", "explore" }, "Genesis", " .md .gen .bin .smd ", " .gen .md .smd ", "gen", "gpgx", "BizHawk Genesis Plus GX", "--max-total 2000000000", 0, 0xFF0000u, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },
     { "ngp",  { "ngp", "explore" }, "NGP", " .ngp .ngc .ngd ", " .ngp .ngc ", "ngp", "ngp", "BizHawk NeoPop", "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 },
     { "dos",  { "dos", "explore" }, NULL, " .exe .com ", " .exe .com ", NOBH, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 },
-    { "ws",   { "ws", "explore" }, "WSWAN", " .ws .wsc ", " .ws .wsc ", NOBH, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "ws",   { "ws", "explore" }, "WSWAN", " .ws .wsc ", " .ws .wsc ", "ws", NULL, "BizHawk Cygne", "", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 },
     { "gp32", { "gp32", "explore" }, NULL, " .fxe .gxb .zpk ", " .gp32 .fxe ", NOBH, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     { "sms",  { "z80", "explore", "sms" }, "SMS", " .sms ", " .sms ", "sms", NULL, "BizHawk SMSHawk", "", 1, 0xC000u, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },
     { "gg",   { "z80", "explore", "gg" }, "GG", " .gg ", " .gg ", NOBH, 0xC000u, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 },

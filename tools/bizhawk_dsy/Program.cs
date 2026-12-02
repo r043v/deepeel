@@ -131,8 +131,10 @@ internal static class Program
 					});
 				case "ngp":   // NeoPop (Mednafen, waterbox), the BizHawk NGP core; the movie's .ngc extension selects the Color BIOS path
 					return new NeoGeoPort(coreComm, rom, GameInfo.NullInstance, new(), new(), deterministic: true, ".ngc");
+				case "ws":   // Cygne (Mednafen WonderSwan, BizSwan native): the core TASVideos WonderSwan movies were recorded on
+					return new BizHawk.Emulation.Cores.WonderSwan.WonderSwan(rom, true, new(), new());
 				default:
-					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | gbbios | gbhawk | pce | pcehawk | ngp)");
+					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | gbbios | gbhawk | pce | pcehawk | ngp | ws)");
 					Environment.Exit(2);
 					return null;
 			}
@@ -158,7 +160,8 @@ internal static class Program
 					nm[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(prefix) && ((prefix == "" && b == Words[i]) || b.EndsWith(" " + (args[0] == "gen" && i == 6 ? "C" : args[0] == "ngp" && i == 6 ? "Option" : Words[i])) || ((args[0] == "pce" || args[0] == "pcehawk") && b.EndsWith(" " + (i == 4 ? (args[0] == "pcehawk" ? "B2" : "II") : i == 5 ? (args[0] == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
 				return nm;
 			}
-			var names = NamesFor(pre);
+			var names = args[0] == "ws"   // deepeel's pad bits -> Cygne buttons (Y1 up, Y3 down, X1 left, X3 right; no Select)
+				? new[] { "P1 Y1", "P1 Y3", "P1 X1", "P1 X3", "P1 B", "P1 A", null, "P1 Start" } : NamesFor(pre);
 			// BIZHAWK_MASKS_P2=<file>: the second controller (same layout), when the movie drives one (`deepeel desync masks` writes it as <masks>.p2)
 			var p2File = Environment.GetEnvironmentVariable("BIZHAWK_MASKS_P2");
 			var masks2 = p2File != null && args[0] != "ngp" ? File.ReadAllBytes(p2File) : null;
