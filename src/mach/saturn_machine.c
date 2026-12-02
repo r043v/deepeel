@@ -145,7 +145,7 @@ static int run(DpMachine *m)
     const uint32_t previous = s->runtime.state.dma_unsupported;
     const uint32_t before = s->runtime.state.cpu.pc;
     static int tr = -1; if (tr < 0) tr = getenv("DP_SATURN_TRACE") != NULL;
-    if (tr) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr);
+    if (tr) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending);
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
     s->alternate = 0;
     if (s->runtime.state.dma_unsupported != previous)
