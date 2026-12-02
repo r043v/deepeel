@@ -266,7 +266,7 @@ set(FIXTURES
 add_custom_command(
   OUTPUT ${FIXTURES}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_BINARY_DIR}
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/common.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gb.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/md.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/z80.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ngp.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/nes_pce.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/movies.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gp32.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dos.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/saturn.py
   COMMENT "building synthetic ROM fixtures"
 )
 
