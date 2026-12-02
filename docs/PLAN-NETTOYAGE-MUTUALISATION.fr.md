@@ -80,7 +80,7 @@ pour sms, nes, ngp, ws (le script est devenu `cmake/dp_prefix_symbols.cmake`).
 
 ## Phase D — nettoyage
 
-**D1. Doublons Python / C (S à M) — `rip_verify.py` retiré (le C fait foi) ; `music_index.py` reste le constructeur d'index, le C n'étant que le lecteur ; tri des autres scripts à poursuivre.** `tools/rip_verify.py` et `tools/music_index.py` ont des
+**D1. Doublons Python / C (S à M) — `rip_verify.py` retiré (le C fait foi) ; `music_index.py` reste le constructeur d'index, le C n'étant que le lecteur ; tri des 25 scripts de `tools/` fait (2026-12-03) : **à garder, hors génériques** — analyses de référence ponctuelles liées à un jeu (`ladx_disasm_ref`, `ladx_cov_check`, `s1disasm_ref`, `ida_asm_cov`, `ida_idb_code`, `rom_unused`), pilotes d'émulateur externe (`bizhawk_gb_driver`, `dsydiff`, `dsy1_cmp`), `tasmeta` (obligatoire pour les outils Python, voir AGENTS.md) ; **candidats au portage en C** (génériques, utilisés par la campagne) — `compat_matrix` + `compat_table` → `deepeel compat`, `tasvideos_fetch`, `bab_fetch`, `romset_batch`, `scan_all`, `compare_platforms`/`audit_matrix` ; le portage reste à faire.** `tools/rip_verify.py` et `tools/music_index.py` ont des
 équivalents C (`src/core/rip_verify.c`, `music_index.c`) : décider lequel fait foi, retirer l'autre.
 Trier les 27 scripts par la règle « générique → C » (candidats : `compat_matrix`/`compat_table` →
 `deepeel compat`, `tasvideos_fetch`, `bab_fetch`).
