@@ -512,6 +512,8 @@ static void describe_pair(const char *ref_stream, const char *cand_stream, const
             const char *per = dpj_str(dpj_get(pair, "persistence"), "");
             jb_printf(lines, ", %ld byte(s) differ", (long)dpj_num(dpj_get(pair, "diff_bytes"), 0));
             if (*per) jb_printf(lines, ", %s", per);
+            long sf = (long)dpj_num(dpj_get(pair, "sustained_frame"), 0);
+            if (sf) jb_printf(lines, "; first sustained difference at frame %ld, %s byte 0x%lx, 0x%02lx / 0x%02lx", sf, dpj_str(dpj_get(pair, "sustained_domain"), "-"), (long)dpj_num(dpj_get(pair, "sustained_offset"), 0), (long)dpj_num(dpj_get(pair, "sustained_value_a"), 0), (long)dpj_num(dpj_get(pair, "sustained_value_b"), 0));
         }
         jb_puts(lines, ")");
     }
@@ -828,6 +830,10 @@ static void auto_trace(const Args *a) {
     for (size_t i = 0; rep && i < rep->n; i++) if (streq(dpj_str(dpj_get(&rep->kids[i], "status"), ""), "diverged")) { div = &rep->kids[i]; break; }
     if (!div) { printf("auto-trace: no divergence to trace\n"); return; }
     long frame = (long)dpj_num(dpj_get(div, "frame_a"), 0);
+    if (!a->reference.n || !is_native(a->reference.v[0])) {   // bus-level traces need the native bsnes harness (tools/bsnes_native)
+        printf("auto-trace: skipped, the reference is not the native bsnes harness (no bus-level trace available); the first divergence is frame %ld\n", frame);
+        return;
+    }
     Args s = *a;
     s.from_frame = a->from_frame > frame - 1 ? a->from_frame : frame - 1; s.frames = frame;
     s.out = xfmt("%s/trace-f%ld", a->out, frame);
@@ -846,7 +852,7 @@ static void auto_trace(const Args *a) {
     if (du_is_dir(s.out)) du_rm_rf(s.out);
     printf("auto-trace: frames %ld-%ld -> %s\n", s.from_frame, frame, s.out); fflush(stdout);
     int st = 0;
-    if (!replay(&s, &st)) { fprintf(stderr, "desync run: %s\n", du_err); return; }
+    if (!replay(&s, &st)) { fprintf(stderr, "desync run: auto-trace skipped (%s); the comparison report above stands\n", du_err); return; }
     char *ref = xfmt("%s/source.timing.tsv", s.out), *cand = xfmt("%s/m0boy.timing.tsv", s.out);
     static const struct { const char *title, *unit; } passes[] = { { "bus writes", "write" }, { "bus reads", "read" }, { "CPU instructions", "cpu" } };
     for (int i = 0; i < 3; i++) {

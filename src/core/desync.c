@@ -151,6 +151,8 @@ typedef struct {
     char domains[8][24]; int ndomains;   // the domains that differ in that frame
     const char *persistence;             // with sustain: "sustained" | "transient" | "unresolved"
     uint32_t healed_frame;               // transient: the first frame that matches again
+    uint32_t sus_frame, sus_offset;      // transient first difference: where the first sustained one starts (0: none found)
+    char sus_domain[24]; uint8_t sus_a, sus_b;
 } DsyResult;
 
 static int selected_domain(const char *name, int count, char **domains) {
@@ -158,6 +160,29 @@ static int selected_domain(const char *name, int count, char **domains) {
     for (int i = 0; i < count; i++)
         if (!strcmp(name, domains[i])) return 1;
     return 0;
+}
+
+// Linear scan for the first run of `sustain` consecutive differing frames (a transient first difference hides it).
+static void find_sustained(const char *pa, const char *pb, int domain_count, char **domains, const DpDsyOptions *options, int sustain, DsyResult *r) {
+    DsyReader fa = {0}, fb = {0}; Rec a = {0}, b = {0};
+    if (!dsy_open(&fa, pa, '2') || !dsy_open(&fb, pb, '2')) goto out;
+    fa.strict = fb.strict = fa.quiet = fb.quiet = 1;
+    int run = 0; uint32_t start = 0, off = 0; char dom[24] = ""; uint8_t va = 0, vb = 0;
+    while (dsy_next(&fa, &a) == 1 && dsy_next(&fb, &b) == 1) {
+        int any = 0; uint32_t foff = 0; const char *fdom = NULL; uint8_t fva = 0, fvb = 0;
+        for (unsigned i = 0; i < a.n; i++) {
+            const Blk *x = &a.b[i], *y = find(&b, x->name); uint32_t first = 0;
+            if (!y || x->len != y->len || !selected_domain(x->name, domain_count, domains) || !block_diffs(options, x, y, &first)) continue;
+            if (!any) { any = 1; foff = first; fdom = x->name; fva = x->d[first]; fvb = y->d[first]; }
+        }
+        if (any) {
+            if (!run++) { start = a.frame; off = foff; snprintf(dom, sizeof dom, "%s", fdom); va = fva; vb = fvb; }
+            if (run >= sustain) { r->sus_frame = start; r->sus_offset = off; strcpy(r->sus_domain, dom); r->sus_a = va; r->sus_b = vb; break; }
+        } else run = 0;
+        rec_free(&a); rec_free(&b);
+    }
+out:
+    rec_free(&a); rec_free(&b); dsy_close(&fa); dsy_close(&fb);
 }
 
 static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains, int sampled, const DpDsyOptions *options, int sustain) {
@@ -237,6 +262,7 @@ static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, 
                     run++;
                 }
                 if (run >= sustain) r.persistence = "sustained";
+                else if (r.healed_frame) find_sustained(pa, pb, domain_count, domains, options, sustain, &r);
             }
             break;
         }
@@ -273,6 +299,7 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
                 for (int k = 0; k < r.ndomains; k++) fprintf(out, "%s\"%s\"", k ? "," : "", r.domains[k]);
                 fputc(']', out);
                 if (r.persistence) { fprintf(out, ",\"persistence\":\"%s\"", r.persistence); if (r.healed_frame) fprintf(out, ",\"healed_frame\":%u", r.healed_frame); }
+                if (r.sus_frame) fprintf(out, ",\"sustained_frame\":%u,\"sustained_domain\":\"%s\",\"sustained_offset\":%u,\"sustained_value_a\":%u,\"sustained_value_b\":%u", r.sus_frame, r.sus_domain, r.sus_offset, r.sus_a, r.sus_b);
             }
             fputc('}', out);
         } else {
@@ -283,6 +310,7 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
                 fprintf(out, " +%04x A=%02x B=%02x, %u byte(s) in", r.offset, r.value_a, r.value_b, r.diff_bytes);
                 for (int k = 0; k < r.ndomains; k++) fprintf(out, " %s", r.domains[k]);
                 if (r.persistence) fprintf(out, " [%s%s]", r.persistence, r.healed_frame ? ", matches again later" : "");
+                if (r.sus_frame) fprintf(out, "; first sustained difference: frame %u %s +%04x A=%02x B=%02x", r.sus_frame, r.sus_domain, r.sus_offset, r.sus_a, r.sus_b);
             }
             fputc('\n', out);
         }

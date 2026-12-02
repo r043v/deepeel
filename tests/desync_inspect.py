@@ -76,6 +76,11 @@ def main(executable, fixtures_directory):
         assert run("b4", "sustained", "--sustain", "3")["persistence"] == "sustained"
         healed = run("b4", "transient", "--sustain", "3")
         assert healed["persistence"] == "transient" and healed["healed_frame"] == 3, healed
+        assert "sustained_frame" not in healed, healed   # never differs again
+        (root / "late").write_bytes(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + record(4, ("wram", b"j!l")) + record(5, ("wram", b"m!o")) + record(6, ("wram", b"p!r")))
+        (root / "b6").write_bytes(b"DSY2" + first + second + third + fourth + record(5, ("wram", b"mno")) + record(6, ("wram", b"pqr")))
+        late = run("b6", "late", "--sustain", "3")
+        assert late["persistence"] == "transient" and late["sustained_frame"] == 4 and late["sustained_offset"] == 1, late
         assert "persistence" not in run("b4", "sustained")
 
         cases = {

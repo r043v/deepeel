@@ -1074,3 +1074,13 @@ relancé depuis son état antérieur, est comparé aux états de la référence.
   `_DIRECT`, `_STRIDE`, `_SNES_BOUNDARY` (capture) ; `DEEPEEL_DSY_TIMING_TRACE`, `_WATCH`, `_WATCH_ONLY`
   (trace de timing) ; `DEEPEEL_NATIVE_STATE_DIR`, `_SAVE_STATES`, `_LOAD_STATE` (états des références
   natives) ; `DEEPEEL_HISTORY_DUMP_MAX` (historique matériel).
+
+- **Première divergence soutenue** : quand la première différence est transitoire (les domaines redeviennent
+  identiques), `inspect` poursuit le balayage et ajoute `sustained_frame`, `sustained_domain`,
+  `sustained_offset`, `sustained_value_a/b` (premier passage de N trames consécutives qui diffèrent). Le
+  rapport de `desync run` l'affiche. Observation de l'outil sur Gaia 4540M contre le harnais bsnes natif
+  (`--compat lsnes-v085`, 1000 trames, 6 s) : première différence à la trame 12 (1 octet de WRAM, transitoire),
+  première différence soutenue à la trame 86 (A-RAM `0x3b`). Sur 6212M (BizHawk 2.5.2 sous Wine,
+  `--compat bsnes-v087-randomized`, 60 trames) : trame 2, 1 octet de WRAM, transitoire.
+- **Auto-trace** : le relevé au bus n'existe qu'avec le harnais natif ; avec toute autre référence, `run` le dit
+  et garde le rapport de comparaison au lieu d'échouer.
