@@ -551,6 +551,16 @@ static void describe_pair(const char *ref_stream, const char *cand_stream, const
 // In-process inspect (same code as `desync inspect`): stream paths are relative to the session directory.
 // Differences count as sustained after INSPECT_SUSTAIN consecutive frames; a shorter run is reported as transient.
 #define INSPECT_SUSTAIN 3
+// `--ignore DOMAIN:LO-HI` (repeatable): byte ranges left out of the comparison, e.g. uninitialised stack or a hardware-shadow flag bit
+static DpDsyIgnore g_ign[32]; static unsigned g_nign;
+static int add_ignore(const char *spec) {
+    const char *c = strchr(spec, ':'); char *e;
+    if (!c || c == spec || (size_t)(c - spec) >= sizeof g_ign[0].block || g_nign >= 32) return 0;
+    DpDsyIgnore *g = &g_ign[g_nign]; memset(g, 0, sizeof *g); memcpy(g->block, spec, (size_t)(c - spec));
+    g->lo = (uint32_t)strtoul(c + 1, &e, 0); g->hi = *e == '-' ? (uint32_t)strtoul(e + 1, &e, 0) : g->lo;
+    if (*e || g->hi < g->lo) return 0;
+    g_nign++; return 1;
+}
 static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts, const Strv *domains, const char *s1, const char *s2, int *rc) {
     (void)deepeel;
     char *p1 = s1[0] == '/' ? du_fmt("%s", s1) : du_join(out, s1), *p2 = s2[0] == '/' ? du_fmt("%s", s2) : du_join(out, s2);
@@ -558,7 +568,7 @@ static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts,
     for (int i = 0; i < domains->n && nd < 64; i++) doms[nd++] = domains->v[i];
     for (int i = 0; i < opts->n; i++) if (streq(opts->v[i], "--sampled")) sampled = 1;
     char *txt = NULL; size_t len = 0; FILE *mem = open_memstream(&txt, &len);
-    *rc = mem ? dp_dsy_inspect_ex(2, paths, mem, 1, nd, doms, sampled, NULL, 0, INSPECT_SUSTAIN) : 2;
+    *rc = mem ? dp_dsy_inspect_ex(2, paths, mem, 1, nd, doms, sampled, g_ign, g_nign, INSPECT_SUSTAIN) : 2;
     if (mem) fclose(mem);
     free(p1); free(p2);
     JVal *j = dpj_parse(txt ? txt : ""); free(txt);
@@ -1005,6 +1015,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--frames")) a.frames = atol(VAL);
         else if (!strcmp(o, "--from-frame")) a.from_frame = atol(VAL);
         else if (!strcmp(o, "--domain")) sv_add(&a.domain, VAL);
+        else if (!strcmp(o, "--ignore")) { if (!add_ignore(VAL)) return usage_error("--ignore expects DOMAIN:LO-HI"); }
         else if (!strcmp(o, "--batch")) a.batch = 1;
         else if (!strcmp(o, "--coverage")) a.coverage = 1;
         else if (!strcmp(o, "--state-every")) a.state_every = atol(VAL);

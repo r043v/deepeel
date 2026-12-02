@@ -253,6 +253,8 @@ Détail Bonk III : l'octet `$0082` diffère à chaque trame d'exactement 16 (bit
 
 Trace d'instructions de l'oracle : `bizhawk_dsy` l'écrit déjà (`BIZHAWK_TRACE=fichier`, `BIZHAWK_TRACE_WRITES=1`) pour les cœurs `ITraceable` (GBHawk, PCEHawk) ; le pilote de ce fichier ne la demande pas encore, et Gambatte n'en a pas (le film SML2 4042M, enregistré sur Gambatte, ne peut donc pas être tracé que sur GBHawk par approximation).
 
+`desync run --ignore DOMAINE:LO-HI` (répétable, bornes en décimal ou `0x`) exclut des plages d'octets de la comparaison, comme `desync inspect --ignore` : octets non initialisés, pile, bit d'indicateur matériel. Exemple Bonk III : `--ignore wram:0x82-0x82 --ignore wram:0x1a0-0x1ff` ramène la trame 1 à « transitoire » ; la première différence soutenue est à la trame 4 (`$000C`, 5 contre 6), le résidu restant est instruit.
+
 Le cœur SubGBHawk est traité comme GBHawk par le pilote. Les films Link's Awakening en cache (jeu 226, 4315M et 6911S) sont enregistrés sur la ROM japonaise, absente de m0boy : non mesurables.
 
 Le superviseur compare le nom exact de l'émulateur attendu à celui
