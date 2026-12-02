@@ -1,0 +1,6 @@
+# BizHawk PCEHawk (HuC6280 core up to 2.4): PHP pushes P as stored (B clear at power-on, reloaded by PLP/RTI),
+# where real hardware and m0boy's default push B set. Visible in the stack and in zero-page copies of P ($0082 bit 4).
+platform=pce
+emu=BizHawk 2
+note=PHP pushes P raw (B as stored)
+DP_PCE_PHP_RAW=1
