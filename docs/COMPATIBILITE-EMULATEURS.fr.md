@@ -18,7 +18,7 @@ DSY2 alignée est demandée (le décalage d'entrée y est interdit).
 
 | Plateforme | Préfixe | Réglages appliqués | Effet mesuré |
 |---|---|---|---|
-| md | `Gens` | `DP_MD_GENS=1` (lignes de 488 cycles, temps Starscream, DMA et verrou d'entrée Gens), `DP_TAS_PAD_SHIFT=1` (replay seul) | Sonic 1, film 8563S (Gens 11b), 3000 trames contre Gens-rr 11c : sans profil, X du joueur diverge dès la trame ~1000 (9467 contre 9469, puis 8500 contre 9466 à 2000) ; avec profil, écart ≤ 6 px à 2990 (9449 contre 9455), même zone/acte |
+| md | `Gens` | `DP_MD_GENS=1` (lignes de 488 cycles, temps Starscream, DMA et verrou d'entrée Gens), `DP_TAS_PAD_SHIFT=1` (replay seul) | Sonic 1, film 8563S (Gens 11b), 3000 trames contre Gens-rr 11c : sans profil (campagne : 100 % de stagnation), X du joueur diverge dès la trame ~1000 (9467 contre 9469, puis 8500 contre 9466 à 2000) ; avec profil, écart ≤ 6 px à 2990 (9449 contre 9455), même zone/acte |
 | gbc | `BizHawk 2.3.2` | `DEEPEEL_TAS_RTCOFF` lu dans le film | Crystal : registres alignés sur Gambatte jusqu'à la trame 9 982 |
 | snes | lsnes / Snes9x | `DEEPEEL_TAS_SNES_COMPAT`, frontière de trame propre au pilote | voir DESYNC.fr.md (SmashManiac, Gaia) |
 
@@ -31,7 +31,7 @@ DSY2 alignée est demandée (le décalage d'entrée y est interdit).
 | GBC | BizHawk 2.4.1, 2.9.1 | BK2 | BizHawk | ? | ? | films sur ROM japonaise |
 | GB | BizHawk GBHawk | BK2 | BizHawk | ? | ? | trace non concluante |
 | GB/GBC | VBA-rr (v22, v23.6 svn480) | VBM | VBA-rr (désactivé) | off | off | désynchro sur Zelda DX ; 2076M tient sur DMG |
-| MD | Gens-rr 11b / 11c, 9f, 9z | GMV | Gens-rr sous wine (`tools/gens_dsy.lua` : WRAM 64 Kio + registres par trame), BizHawk GPGX | S avec profil `Gens` (3000 trames) | S | rupture connue 1843S trame 37 318 ; SoR 1845S après V-int 20 407 |
+| MD | Gens-rr 11b / 11c, 9f, 9z | GMV | Gens-rr sous wine (`tools/gens_dsy.lua` : WRAM 64 Kio + registres par trame), BizHawk GPGX | S avec profil `Gens` : campagne Sonic 1 du 2026-12-02, 4 films rejoués jusqu'au bout sans stagnation (2342S 7 986 trames, 370S 9 611, 8563S 5 179, 1843S 60 644) ; Gens 11b et 11c identiques sur 8563S (RAM, 3000 trames) | S | rupture connue (mesures antérieures au profil, à refaire) 1843S trame 37 318 ; SoR 1845S après V-int 20 407 |
 | MD | BizHawk GPGX | BK2 | BizHawk (hook écriture/CPU) | ? | ? | ROM REV01 du film 7988S manquante |
 | NES | BizHawk NesHawk | BK2 | BizHawk | P | P | pause 2026-11-25 : désynchros films NES |
 | PCE | BizHawk PCEHawk | BK2 | BizHawk | P | P | Bonk III 4039M : 68 420 trames sans divergence soutenue |
@@ -45,6 +45,8 @@ DSY2 alignée est demandée (le décalage d'entrée y est interdit).
 « ? » : aucun film de cette plateforme n'a été rejoué sur ce poste face à son oracle. Les ROMs de toutes les
 plateformes de `~/dev/m0boy/roms` servent aux tests de rejeu ; les films, eux, viennent de TASVideos (récupérés par
 `deepeel auto` / `tasdb`).
+
+Les anciennes versions de Gens-rr (9.5b à 11svn) sont extraites de `GensRerecording_old_versions.7z` et tournent sous wine avec `tools/gens_dsy.lua` : elles servent d'oracle à la version exacte d'enregistrement.
 
 ## Comment ajouter un émulateur
 
