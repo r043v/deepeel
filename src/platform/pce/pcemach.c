@@ -408,7 +408,7 @@ static void line_start(void) {
 void dp_pce_reference(int pcehawk) {
     extern unsigned pce_vdc_waits;
     extern unsigned pce_irq_delay, pce_timer_extra, pce_timer_phase;
-    pce_irq_delay = pcehawk ? 0u : 44u;      // TurboNyma raises IRQ1 about 44 CPU cycles after the line end
+    pce_irq_delay = getenv("PCE_IRQ_DELAY") ? (unsigned)atoi(getenv("PCE_IRQ_DELAY")) : pcehawk ? 0u : 44u;      // TurboNyma raises IRQ1 about 44 CPU cycles after the line end (PCE_IRQ_DELAY: calibration)
     pce_timer_extra = pcehawk ? 1u : 0u;     // and its timer period is load + 1 ticks, first period 2 ticks longer
     pce_timer_phase = pcehawk ? 0u : 3u;
     { extern unsigned pce_timer_clk; pce_timer_clk = pcehawk ? 0u : 456u; }   // first timer period: 3 ticks and 480 prescaler cycles longer (measured on Shinobi)

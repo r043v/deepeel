@@ -2,6 +2,7 @@
 # where real hardware and m0boy's default push B set. Visible in the stack and in zero-page copies of P ($0082 bit 4).
 platform=pce
 emu=BizHawk 2
-note=PHP pushes P raw (B as stored), first line 270 CPU cycles longer (boot RAM-clear loop phase)
+note=PHP pushes P raw (B as stored), first line 270 CPU cycles longer (boot RAM-clear loop phase), IRQ1 80 CPU cycles after the line end (vblank wait loop at $E148)
 DP_PCE_PHP_RAW=1
 PCE_BOOT_ADD=270
+PCE_IRQ_DELAY=80
