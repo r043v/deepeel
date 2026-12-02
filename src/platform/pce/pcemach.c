@@ -479,7 +479,9 @@ int dp_pce_cd_init_bios(const uint8_t *data, size_t size, const uint8_t *bios, s
     return cd_init(data, size, bios, bios_size);
 }
 
+extern int pce_native __attribute__((weak));   // huc6280.c: 0 = the plain interpreter, no idle-loop fast path
 int dp_pce_init(const uint8_t *data, size_t size) {
+    if (getenv("DP_PCE_INTERP") && &pce_native) pce_native = 0;
     if (!data) return 0;
     if (dp_pce_is_cd(data, size)) return cd_init(data, size, NULL, 0);
     if (size < 0x2000) return 0;
