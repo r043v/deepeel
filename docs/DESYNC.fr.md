@@ -251,6 +251,8 @@ Le même pilote sert aussi PC Engine (PCEHawk, `BIZHAWK_PCE_CORE` pour TurboNyma
 
 Détail Bonk III : l'octet `$0082` diffère à chaque trame d'exactement 16 (bit 4, un indicateur stable), et la pile (`$01A0`-`$01FF`) porte des restes différents sous le pointeur ; 1 055 trames sur 1 395 diffèrent encore ailleurs : à instruire (bit 4 de `$0082`, puis le reste) avant de conclure que PCEHawk 2.11.1 et m0boy s'accordent.
 
+Trace d'instructions de l'oracle : `bizhawk_dsy` l'écrit déjà (`BIZHAWK_TRACE=fichier`, `BIZHAWK_TRACE_WRITES=1`) pour les cœurs `ITraceable` (GBHawk, PCEHawk) ; le pilote de ce fichier ne la demande pas encore, et Gambatte n'en a pas (le film SML2 4042M, enregistré sur Gambatte, ne peut donc pas être tracé que sur GBHawk par approximation).
+
 Le cœur SubGBHawk est traité comme GBHawk par le pilote. Les films Link's Awakening en cache (jeu 226, 4315M et 6911S) sont enregistrés sur la ROM japonaise, absente de m0boy : non mesurables.
 
 Le superviseur compare le nom exact de l'émulateur attendu à celui
