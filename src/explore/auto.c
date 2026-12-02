@@ -9,6 +9,7 @@
 // explorations that add no ROM byte to the union).
 #define _GNU_SOURCE
 #include "auto.h"
+#include "../core/platforms.h"
 #include "core.h"
 #include "tas.h"
 #include "xpose.h"
@@ -189,24 +190,10 @@ static uint8_t *read_rom(const char *path, size_t *n) {   // a Game Boy ROM file
     if (f) fclose(f);
     return d;
 }
-// How the campaign reaches each platform: its explore command, its TASVideos systems and its ROM file extensions.
-// Everything else (kernel options, coverage file, snapshots, live frames) is the same for all of them.
-typedef struct { const char *id, *cli[3], *systems, *exts; } Plat;
-static const Plat PLATS[] = {
-    { "gb",  { "explore" },              "GB,GBC",  " .gb .gbc .sgb " },
-    { "nes", { "nes", "explore" },       "NES",     " .nes " },
-    { "pce", { "pce", "explore" },       "PCE,SGX", " .pce .pcecd " },
-    { "md",  { "md", "explore" },        "Genesis", " .md .gen .bin .smd " },
-    { "sms", { "z80", "explore", "sms" }, "SMS",    " .sms " },
-    { "gg",  { "z80", "explore", "gg" },  "GG",     " .gg " },
-    { "sg",  { "z80", "explore", "sg" },  "SG1000", " .sg .sc " },
-    { "msx", { "z80", "explore", "msx" }, "MSX",    " .rom .mx1 .mx2 " },
-    { "ngp", { "ngp", "explore" },       "NGP",     " .ngp .ngc .ngd " },
-    { "ws",  { "ws", "explore" },        "WSWAN",   " .ws .wsc " },
-    { "gp32", { "gp32", "explore" }, NULL, " .fxe .gxb .zpk " },
-    { "snes", { "snes", "explore" }, "SNES", " .sfc .smc " },
-};
-static const Plat *plat = &PLATS[0];   // the campaign's platform
+// How the campaign reaches each platform: its explore command, TASVideos systems and ROM extensions come from the one
+// platform registry (core/platforms.c); everything else (kernel options, coverage file, snapshots, live frames) is common.
+typedef DpPlatInfo Plat;
+static const Plat *plat;   // the campaign's platform
 #define PLAT_CLI(av, n) for (int c_ = 0; c_ < 3 && plat->cli[c_]; c_++) av[n++] = (char *)plat->cli[c_]
 static int rom_ext(const char *name) {
     const char *ext = strrchr(name, '.'); char key[12];
@@ -609,8 +596,8 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 #define FORK_CAP (cap / CAMP_FORK_SHARE > 1 ? cap / CAMP_FORK_SHARE : 1)
 #define FILM_CAP (cap * CAMP_FILM_PCT / 100 > 1 ? cap * CAMP_FILM_PCT / 100 : 1)
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids) {
-    plat = NULL; for (size_t i = 0; i < sizeof PLATS / sizeof *PLATS; i++) if (!strcmp(PLATS[i].id, platform)) plat = &PLATS[i];
-    if (!plat) { fprintf(stderr, "deepeel auto: no campaign for platform %s\n", platform); return 2; }
+    plat = dp_platform_find(platform);
+    if (!plat || !plat->exts) { fprintf(stderr, "deepeel auto: no campaign for platform %s\n", platform); return 2; }
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     long cap = ncpu > CAMP_SPARE_CPUS ? ncpu - CAMP_SPARE_CPUS : 1;   // one worker per core, all at the lowest priority

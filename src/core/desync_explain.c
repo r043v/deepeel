@@ -10,6 +10,7 @@
 #include <string.h>
 #include <dirent.h>
 #include "dpjson.h"
+#include "platforms.h"
 
 typedef struct { char *buf; size_t len; } Text;
 
@@ -25,23 +26,13 @@ static int slurp(const char *path, Text *t) {
 
 // Domain offset -> CPU bus addresses, per platform.  A row maps `domain` offsets [0, size) to base+offset, and the first
 // `mirror_size` bytes also answer at mirror_base+offset (SNES: WRAM $7E0000-$7FFFFF, its first 8 KiB also at $0000-$1FFF).
-// A new platform adds rows here (or passes --addr).
-static const struct { const char *platform, *domain; uint32_t base, mirror_base, mirror_size; } ADDRESS_MAP[] = {
-    { "snes", "wram", 0x7E0000u, 0, 0x2000 },
-    { "nes",  "wram", 0x0000u, 0x0800u, 0x800 },
-    { "pce",  "wram", 0x2000u, 0, 0 },
-    { "gb",   "wram", 0xC000u, 0, 0 }, { "gbc", "wram", 0xC000u, 0, 0 },
-    { "sms",  "wram", 0xC000u, 0, 0 }, { "gg",  "wram", 0xC000u, 0, 0 }, { "sg", "wram", 0xC000u, 0, 0 }, { "msx", "wram", 0xC000u, 0, 0 },
-    { "md",   "wram", 0xFF0000u, 0, 0 },
-};
+// The rows live in core/platforms.c (or pass --addr).
 static int address_map(const char *platform, const char *domain, uint32_t off, uint32_t *a, int cap) {
+    const DpPlatInfo *p = dp_platform_find(platform);
+    if (!p || !p->has_wram || strcmp(domain, "wram")) return 0;
     int n = 0;
-    for (size_t i = 0; i < sizeof ADDRESS_MAP / sizeof *ADDRESS_MAP; i++) {
-        if (strcmp(ADDRESS_MAP[i].platform, platform) || strcmp(ADDRESS_MAP[i].domain, domain)) continue;
-        if (n < cap) a[n++] = ADDRESS_MAP[i].base + off;
-        if (off < ADDRESS_MAP[i].mirror_size && n < cap && ADDRESS_MAP[i].mirror_base != ADDRESS_MAP[i].base) a[n++] = (ADDRESS_MAP[i].mirror_base ? ADDRESS_MAP[i].mirror_base : 0) + off;
-        break;
-    }
+    if (cap > 0) a[n++] = p->wram_base + off;
+    if (off < p->wram_mirror_size && n < cap && p->wram_mirror_base != p->wram_base) a[n++] = p->wram_mirror_base + off;
     return n;
 }
 

@@ -2,6 +2,7 @@
 // (src/explore/md_ref_feed.h) that the m0boy window shows next to its own screen.  No script, no Python.
 #define _GNU_SOURCE
 #include "desync_watch.h"
+#include "platforms.h"
 #include "dppng.h"
 #include "dpmasks.h"
 #include "desync_src.h"
@@ -111,13 +112,7 @@ int dp_watch_pump_png(pid_t reference, pid_t candidate, const char *dir, void *f
 
 // ------------------------------------------------------------------------------------------------ BizHawk tiles
 typedef struct { const char *sys, *core, *wbx, *name, *extra; int has_play; } BhSys;
-static const BhSys BH[] = {
-    { "md", "gen", "gpgx", "BizHawk Genesis Plus GX", "--max-total 2000000000", 0 },
-    { "pce", "pce", "turbo", NULL, "", 1 },
-    { "nes", "nes", NULL, "BizHawk NesHawk", "", 1 },
-    { "sms", "sms", NULL, "BizHawk SMSHawk", "", 1 },
-    { "ngp", "ngp", "ngp", "BizHawk NeoPop", "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0", 0 },
-};
+
 
 
 
@@ -139,7 +134,9 @@ static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const 
 }
 
 int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
-    const BhSys *sy = NULL; for (size_t i = 0; i < sizeof BH / sizeof *BH; i++) if (!strcmp(BH[i].sys, b->system)) sy = &BH[i];
+    const DpPlatInfo *pf = dp_platform_find(b->system);
+    BhSys own = { "", "", NULL, "", "", 0 }; const BhSys *sy = NULL;
+    if (pf && pf->bh_core) { own = (BhSys){ pf->id, pf->bh_core, pf->bh_wbx, pf->bh_label, pf->bh_extra, pf->bh_play }; sy = &own; }
     static const BhSys LR = { "", "", NULL, "libretro core", "", 0 };
     if (!sy && b->lr_core) sy = &LR;
     if (!sy) FAIL("no BizHawk reference core for %s (md pce nes sms ngp; --reference CORE.so for a libretro core)", b->system);

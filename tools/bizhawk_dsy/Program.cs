@@ -58,6 +58,12 @@ namespace BizhawkDsy
 		if (n == 0 || n > 6) return;   // not an instruction line
 		_w.Write(Frame + "\t0\tcpu\t0\t0\t" + Convert.ToUInt32(d.Substring(0, n), 16).ToString("x6") + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n");
 	}
+	// BIZHAWK_TRACE_WRITES=1: the bus writes too (unit write, pc column = address, a column = value), what `desync first --unit write` compares
+	public void PutWrite(uint addr, byte val)
+	{
+		if (Frame < _first) return;
+		_w.Write(Frame + "\t0\twrite\t0\t0\t" + addr.ToString("x6") + "\t0\t" + val.ToString("x2") + "\t0\t0\t0\t0\t0\t0\t0\t-\n");
+	}
 	public void Close() { _w.Flush(); _w.Dispose(); }
 }
 
@@ -195,6 +201,15 @@ internal static class Program
 				if (tr == null) { Console.Error.WriteLine("this core has no CPU trace (ITraceable)"); Environment.Exit(3); }
 				traceSink = new PcSink(tracePath, Environment.GetEnvironmentVariable("DEEPEEL_DSY_FROM"));
 				tr.Sink = traceSink;
+				if (Environment.GetEnvironmentVariable("BIZHAWK_TRACE_WRITES") == "1")
+				{
+					var dbg = fe.Core.ServiceProvider.GetService<IDebuggable>();
+					if (dbg == null) { Console.Error.WriteLine("this core has no memory callbacks (IDebuggable)"); Environment.Exit(3); }
+					var sinkW = traceSink;
+					// the widest bus scope the core offers ("System Bus", else the first with BUS in its name, else the first)
+					var avail = dbg.MemoryCallbacks.AvailableScopes; string scope = avail.Contains("System Bus") ? "System Bus" : avail.FirstOrDefault(x => x.ToUpperInvariant().Contains("BUS")) ?? avail.First();
+					dbg.MemoryCallbacks.Add(new MemoryCallback(scope, MemoryCallbackType.Write, "dsyw", (a, v, fl) => { sinkW.PutWrite(a, (byte)v); return null; }, null, null));
+				}
 			}
 			using var w = new BinaryWriter(File.Create(args[3]));
 			w.Write(Encoding.ASCII.GetBytes("DSY1"));

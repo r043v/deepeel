@@ -448,6 +448,11 @@ instruction : trame, `pc`) ; `desync first --unit cpu` les compare. Seul le PC e
 registres hors SNES). Observation de l'outil sur Sonic 1 (MD, 300 trames) : les deux traces existent, mais les boucles d'attente
 (`$29AC/$29B0`) sont jouées en entier par BizHawk (≈ 11 000 instructions par trame) et abrégées par m0boy (≈ 650) ; la
 comparaison ne s'aligne donc qu'une fois sortie de ces boucles (choisir `--first-frame` sur la trame du premier écart DSY).
+Avec `--timing-watch all`, les écritures de bus sont tracées en plus (lignes `write`, adresse en colonne `pc`, valeur en
+colonne `a`) : BizHawk par ses rappels mémoire (`BIZHAWK_TRACE_WRITES`), m0boy par ses observateurs. Observation de l'outil
+sur Sonic 1 : les granularités ne sont pas encore normalisées (m0boy trace chaque octet y compris le VDP ; le rappel
+BizHawk de GPGX ne livre que la RAM 68000, un accès par mot), donc `desync first --unit write` n'aligne pas encore les
+deux flux sur MD ; le fichier sert à lire le flux d'écritures de chaque côté.
 Les cœurs sans `ITraceable` (NGP, TurboNyma) et libretro n'ont pas de trace.
 
 Limites : pas de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela suppose une
@@ -1136,3 +1141,10 @@ relancé depuis son état antérieur, est comparé aux états de la référence.
   `--compat bsnes-v087-randomized`, 60 trames) : trame 2, 1 octet de WRAM, transitoire.
 - **Auto-trace** : le relevé au bus n'existe qu'avec le harnais natif ; avec toute autre référence, `run` le dit
   et garde le rapport de comparaison au lieu d'échouer.
+
+## Registre des plateformes
+
+Tout ce que les outils savent d'une plateforme par son nom (commande d'exploration, systèmes TASVideos, extensions de ROM,
+cœur BizHawk, adresse de la RAM de travail et son miroir, capacités de `desync run`) est dans une seule table :
+[`src/core/platforms.c`](../src/core/platforms.c). Ajouter une console au lot, à `desync run`, au watch ou à
+`desync explain` = une ligne ; la machine (`src/mach/*_machine.c`) et l'ISA restent à écrire.

@@ -8,6 +8,7 @@
 #include "dputil.h"
 #include "desync_watch.h"
 #include "desync_src.h"
+#include "platforms.h"
 #include "../explore/md_ref_feed.h"
 #include <signal.h>
 #include <sys/wait.h>
@@ -25,33 +26,18 @@
 #define FAIL(...) do { snprintf(du_err, sizeof du_err, __VA_ARGS__); return 0; } while (0)
 
 // ------------------------------------------------------------------------------------------------ tables
-typedef struct { const char *name; const char *cmd[3]; } PlatCmd;
-static const PlatCmd PLATFORMS[] = {
-    { "gb", { "explore" } }, { "gbc", { "explore" } },
-    { "snes", { "snes", "explore" } }, { "nes", { "nes", "explore" } }, { "pce", { "pce", "explore" } },
-    { "md", { "md", "explore" } }, { "ngp", { "ngp", "explore" } }, { "ws", { "ws", "explore" } }, { "gp32", { "gp32", "explore" } },
-    { "sms", { "z80", "explore", "sms" } }, { "gg", { "z80", "explore", "gg" } },
-    { "sg", { "z80", "explore", "sg" } }, { "msx", { "z80", "explore", "msx" } },
-};
-// What `desync run` can do per platform.  A new platform gets one row; the checks below read the table, not the name.
-typedef struct { const char *name; int bundled_reference, timing, batch, resume, boot, compat, apu; } PlatCaps;
-static const PlatCaps CAPS[] = {
-    { "snes", 1, 1, 1, 1, 1, 1, 1 },
-    { "md", 1, 1, 0, 0, 0, 0, 0 }, { "nes", 1, 1, 0, 0, 0, 0, 0 }, { "pce", 1, 1, 0, 0, 0, 0, 0 }, { "sms", 1, 1, 0, 0, 0, 0, 0 },   // timing = the instruction trace (CPU rows) of both sides
-    { "ngp", 1, 0, 0, 0, 0, 0, 0 }, { "gb", 1, 0, 0, 0, 0, 0, 0 }, { "gbc", 1, 0, 0, 0, 0, 0, 0 },   // frame-by-frame DSY against BizHawk / libretro (desync_src.c)     // bundled drivers: timing trace, native-state resume, batch, boot, movie compat profiles
-};
+typedef DpPlatInfo PlatCaps;
 static const PlatCaps NOCAPS = {0};
-static const PlatCaps *caps(const char *n) { for (size_t i = 0; i < sizeof CAPS / sizeof *CAPS; i++) if (!strcmp(CAPS[i].name, n)) return &CAPS[i]; return &NOCAPS; }
+static const PlatCaps *caps(const char *n) { const DpPlatInfo *p = dp_platform_find(n); return p ? p : &NOCAPS; }
 
 // the command words that start an exploration of `name` after the program name ("z80 explore sms"); 0 when unknown
 int dp_platform_explore_cmd(const char *name, const char *out[3]) {
-    for (size_t i = 0; i < sizeof PLATFORMS / sizeof *PLATFORMS; i++) if (!strcmp(PLATFORMS[i].name, name)) {
-        int n = 0; for (; n < 3 && PLATFORMS[i].cmd[n]; n++) out[n] = PLATFORMS[i].cmd[n];
-        return n;
-    }
-    return 0;
+    const DpPlatInfo *p = dp_platform_find(name); int n = 0;
+    for (; p && n < 3 && p->cli[n]; n++) out[n] = p->cli[n];
+    return n;
 }
-static const PlatCmd *platform(const char *n) { for (size_t i = 0; i < sizeof PLATFORMS / sizeof *PLATFORMS; i++) if (!strcmp(PLATFORMS[i].name, n)) return &PLATFORMS[i]; return NULL; }
+#define platform(n) dp_platform_find(n)
+typedef DpPlatInfo PlatCmd;
 
 typedef struct { const char *emulator, *driver, *suffix, *sha256; } RefBin;
 static const char SNES9X_SHA[] = "f45e60adcd7f3637d911e5c8ec403a4c0884c4945b5419198b7e8b37fd22627a";
@@ -284,7 +270,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     memset(s, 0, sizeof *s);
     const PlatCmd *pc = platform(a->platform);
     sv_add(&s->command, a->deepeel);
-    for (int i = 0; i < 3 && pc->cmd[i]; i++) sv_add(&s->command, pc->cmd[i]);
+    for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&s->command, pc->cli[i]);
     sv_add(&s->command, a->rom); sv_add(&s->command, "--tas"); sv_add(&s->command, movie);
     { const char *L_[] = { "--replay-only", "--jobs", "1", "--no-event-probes", "--no-closure", "--max-total", "0" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
     if (stream) { sv_add(&s->command, "--dsy2"); sv_add(&s->command, stream); if (a->flight_mb >= 0) { sv_add(&s->command, "--flight-mb"); sv_addf(&s->command, "%ld", a->flight_mb); } }
@@ -410,6 +396,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
     }
     sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
     sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
+    if (a->timing_trace && stream) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
     sv_add(&s->caps, "frame");
     return 1;
 }
@@ -870,7 +857,6 @@ static void auto_trace(const Args *a) {
     s.checkpoint = (Longs){0}; s.auto_trace = 0;
     s.save_states = (Longs){0}; if (snes) { lg_add(&s.save_states, frame - 1); lg_add(&s.save_states, frame); }
     s.state_every = 0; s.no_auto_trace = 1;
-    if (!snes) { s.timing_watch = (Longs){0}; }   // the other platforms trace instructions only (no bus-level rows)
     long best = 0; char *md = du_fmt("%s/m0boy", a->state_dir); DIR *d = opendir(md);
     for (struct dirent *e; d && (e = readdir(d));) {
         long f; char tail[16];
@@ -885,7 +871,8 @@ static void auto_trace(const Args *a) {
     if (!replay(&s, &st)) { fprintf(stderr, "desync run: auto-trace skipped (%s); the comparison report above stands\n", du_err); return; }
     char *ref = du_fmt("%s/source.timing.tsv", s.out), *cand = du_fmt("%s/m0boy.timing.tsv", s.out);
     static const struct { const char *title, *unit; } passes[] = { { "bus writes", "write" }, { "bus reads", "read" }, { "CPU instructions", "cpu" } };
-    for (int i = snes ? 0 : 2; i < 3; i++) {
+    for (int i = 0; i < 3; i++) {
+        if (!snes && i == 1) continue;   // the other platforms trace bus writes and instructions (no bus reads)
         printf("\n== first divergence, %s ==\n", passes[i].title); fflush(stdout);
         Proc p = {0}; sv_add(&p.argv, a->deepeel); sv_add(&p.argv, "desync"); sv_add(&p.argv, "first"); sv_add(&p.argv, ref); sv_add(&p.argv, cand);
         { const char *L_[] = { "--common-only", "--time-tolerance" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&p.argv, L_[q_]); sv_addf(&p.argv, "%ld", a->trace_tolerance); sv_add(&p.argv, "--first-frame"); }
@@ -903,11 +890,8 @@ static void auto_trace(const Args *a) {
 // Platform of a ROM from its extension (and the CGB flag of a Game Boy header); NULL when it cannot be told.
 static const char *infer_platform(const char *rom) {
     const char *e = strrchr(rom, '.'); if (!e) return NULL;
-    static const struct { const char *ext, *plat; } T[] = {
-        { ".sfc", "snes" }, { ".smc", "snes" }, { ".nes", "nes" }, { ".pce", "pce" }, { ".gen", "md" }, { ".md", "md" }, { ".smd", "md" },
-        { ".sms", "sms" }, { ".gg", "gg" }, { ".sg", "sg" }, { ".ngp", "ngp" }, { ".ngc", "ngp" }, { ".ws", "ws" }, { ".wsc", "ws" }, { ".gp32", "gp32" }, { ".fxe", "gp32" },
-    };
-    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcasecmp(e, T[i].ext) && platform(T[i].plat)) return T[i].plat;
+    const DpPlatInfo *p = dp_platform_by_ext(rom);
+    if (p) return p->id;
     if (!strcasecmp(e, ".gbc")) return "gbc";
     if (!strcasecmp(e, ".gb")) { FILE *f = fopen(rom, "rb"); int c = 0; if (f) { if (!fseek(f, 0x143, SEEK_SET)) c = fgetc(f); fclose(f); } return c == 0x80 || c == 0xC0 ? "gbc" : "gb"; }
     return NULL;
@@ -931,7 +915,7 @@ static int run_watch(Args *a) {
     if (!streq(a->platform, "snes")) {
         const PlatCmd *pc = platform(a->platform); Strv prefix = {0};
         sv_add(&prefix, a->deepeel);
-        for (int i = 0; i < 3 && pc->cmd[i]; i++) sv_add(&prefix, pc->cmd[i]);
+        for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, pc->cli[i]);
         sv_add(&prefix, a->rom);
         WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL };
         int rc = dp_watch_bizhawk(&b, &w);

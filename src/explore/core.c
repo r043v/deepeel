@@ -322,7 +322,7 @@ typedef struct {
     DpDsyWriter dsy;
     uint64_t dsy_last;
     int dsy_failed;
-    FILE *pcf; int pc_state; uint64_t pc_first, pc_last;   // DEEPEEL_DSY_TIMING_TRACE instruction rows (pc_state 0 = not decided, 1 = on, 2 = off)
+    FILE *pcf; int pc_bus; int pc_state; uint64_t pc_first, pc_last;   // DEEPEEL_DSY_TIMING_TRACE instruction rows (pc_state 0 = not decided, 1 = on, 2 = off)
     const DpMachine *snap_m;   // geometry for the periodic coverage snapshot
 } Shared;
 
@@ -1552,6 +1552,13 @@ static inline unsigned reg_of(const DpCoreResult *r, uint32_t addr) {
     return addr < 65536 ? r->reg_slot[addr] : 0u;
 }
 
+// DEEPEEL_DSY_TIMING_TRACE + DEEPEEL_DSY_TIMING_WATCH: the bus writes of the traced movie frames, as `write` rows (pc column = address, a column =
+// value) next to the instruction rows; set by pc_trace_row for the single-worker unshifted movie replay
+static FILE *g_bus_f; static uint64_t g_bus_frame;
+static void bus_write_row(uint32_t addr, uint8_t v) {
+    if (g_bus_f) fprintf(g_bus_f, "%llu\t0\twrite\t0\t0\t%06x\t0\t%02x\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)g_bus_frame, addr & 0xffffff, v);
+}
+
 static void obs_read(void *u, uint32_t addr, uint8_t v) {
     CopyObs *o = u;
     if (o->r->reg_plat && !o->forced) {
@@ -1709,6 +1716,7 @@ static uint32_t obs_mode(void *u) { return ((CopyObs *)u)->forced ? 1u : 0u; }
 
 static void obs_write(void *u, uint32_t addr, uint8_t v) {
     CopyObs *o = u;
+    if (g_bus_f) bus_write_row(addr, v);
     unsigned rs1 = o->r->reg_plat && !o->forced ? reg_of(o->r, addr) : 0;
     if (rs1 && o->flight) dp_flight_io(o->flight, addr, v, 1, rs1);
     if (rs1 && (o->r->reg_plat->io_regs[rs1 - 1].rw & 2)) {
@@ -2354,12 +2362,14 @@ static void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc) {
         sh->pcf = fopen(tp, "w");
         if (!sh->pcf) { perror(tp); return; }
         sh->pc_first = a ? strtoull(a, NULL, 10) : 1; sh->pc_last = b ? strtoull(b, NULL, 10) : ~0ull;
+        { const char *wt = getenv("DEEPEEL_DSY_TIMING_WATCH"); sh->pc_bus = wt && *wt; }
         fprintf(sh->pcf, "frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
         sh->pc_state = 1;
     }
     uint64_t f = m->frame(m) + 1;
+    g_bus_frame = f; g_bus_f = sh->pc_bus && f >= sh->pc_first && f <= sh->pc_last ? sh->pcf : NULL;
     if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t0\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, pc & 0xffffff);
-    else if (f > sh->pc_last) { fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
+    else if (f > sh->pc_last) { g_bus_f = NULL; fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
 }
 
 static void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame) {
@@ -4615,7 +4625,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
 
 cleanup:
     dp_dsy_close(&sh.dsy);
-    if (sh.pcf) { fclose(sh.pcf); sh.pcf = NULL; }
+    if (sh.pcf) { g_bus_f = NULL; fclose(sh.pcf); sh.pcf = NULL; }
     if (ok && cfg->dsy_aligned && !sh.dsy_last && !sh.dsy_failed)
         fprintf(stderr, "deepeel: no TAS frames captured in %s\n", cfg->dsy_path);
     if (sh.dsy_failed || (cfg->dsy_aligned && !sh.dsy_last)) ok = 0;

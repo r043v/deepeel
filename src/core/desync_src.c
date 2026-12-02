@@ -1,6 +1,7 @@
 // desync_src.c: reference producers for md / nes / pce / sms / ngp (BizHawk) and any libretro core; see desync_src.h.
 #define _GNU_SOURCE
 #include "desync_src.h"
+#include "platforms.h"
 #include "dpmasks.h"
 #include "dputil.h"
 #include "../explore/md_ref_feed.h"
@@ -16,18 +17,17 @@ static int usage(const char *who, const char *msg) { fprintf(stderr, "%s: %s\n",
 #define FAILF(...) do { snprintf(du_err, sizeof du_err, __VA_ARGS__); return 0; } while (0)
 
 // ------------------------------------------------------------------------------------------------ BizHawk plumbing
-static const struct { const char *platform, *core, *wbx; } BHC[] = {
-    { "md", "gen", "gpgx" }, { "nes", "nes", NULL }, { "pce", "pce", "turbo" }, { "sms", "sms", NULL }, { "ngp", "ngp", "ngp" },
-    { "gen", "gen", "gpgx" }, { "pcehawk", "pcehawk", NULL },
-};
 int dp_movie_core_is_pcehawk(const char *movie) {
     size_t n; uint8_t *h = du_zip_member(movie, "Header.txt", &n);
     if (!h) return 0;
     int r = strstr((char *)h, "Core PCEHawk") != NULL; free(h); return r;
 }
 int dp_bizhawk_core_of(const char *platform, const char **core, const char **wbx) {
-    for (size_t i = 0; i < sizeof BHC / sizeof *BHC; i++) if (!strcmp(BHC[i].platform, platform)) { *core = BHC[i].core; *wbx = BHC[i].wbx; return 1; }
-    return 0;
+    if (!strcmp(platform, "pcehawk")) { *core = "pcehawk"; *wbx = NULL; return 1; }   // the core that recorded old PCE movies, not a platform
+    if (!strcmp(platform, "gen")) platform = "md";
+    const DpPlatInfo *p = dp_platform_find(platform);
+    if (!p || !p->bh_core) return 0;
+    *core = p->bh_core; *wbx = p->bh_wbx; return 1;
 }
 
 int dp_bizhawk_prepare(const char *wbx, char **bh_out, char **hawk_out) {
@@ -155,6 +155,8 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     const char *tt = getenv("DEEPEEL_DSY_TIMING_TRACE");   // set by `desync run --timing-trace`: the core's instruction trace
     if (tt && *tt) {
         sv_addf(&env, "BIZHAWK_TRACE=%s", tt);
+        const char *tw = getenv("DEEPEEL_DSY_TIMING_WATCH");   // --timing-watch: the bus writes as well
+        if (tw && *tw) sv_add(&env, "BIZHAWK_TRACE_WRITES=1");
         if (a.from > 0) sv_addf(&env, "DEEPEEL_DSY_FROM=%ld", a.from);
     }
     pid_t pid = dp_bizhawk_spawn(bh, hawk, core, rom, masks, raw, n, &env, NULL);
