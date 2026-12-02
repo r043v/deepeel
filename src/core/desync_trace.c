@@ -83,9 +83,52 @@ static long delta_of(const Ev *x, const Ev *y) { return (y->frame - x->frame) * 
 
 static int cmp_u32(const void *x, const void *y) { uint32_t a = *(const uint32_t *)x, b = *(const uint32_t *)y; return a < b ? -1 : a > b; }
 
+// --final-words: per frame, compare the bytes finally written, not the event stream. Needed on MD where BizHawk's bus hook reports the
+// 68000 accesses (a word write = one event at an even address, value up to $ffff, width unknown) while m0boy reports every byte.
+// A reference value <= $ff at an even address is ambiguous (byte write, or word $00vv): either reading is accepted when the candidate fits.
+static int final_words(const Evs *a, const Evs *b, long context) {
+    size_t span = (size_t)g_ahi - g_alo + 2; if (span > (1u << 24) + 2) span = (1u << 24) + 2;
+    uint16_t *R = calloc(span, 2), *C = calloc(span, 2); uint8_t *cov = calloc(span, 1);   // value | 0x100 when written
+    if (!R || !C || !cov) { fprintf(stderr, "desync first: out of memory\n"); return 2; }
+    size_t ia = 0, ib = 0; long shown = 0, frames = 0;
+    typedef struct { uint32_t a; unsigned v; } Amb;
+    while (ia < a->n || ib < b->n) {
+        long f = ia < a->n && (ib >= b->n || a->e[ia].frame <= b->e[ib].frame) ? a->e[ia].frame : b->e[ib].frame;
+        size_t sa = ia, sb = ib; Amb *amb = NULL; size_t na = 0;
+        for (; ia < a->n && a->e[ia].frame == f; ia++) {
+            const Ev *e = &a->e[ia]; unsigned v = (unsigned)strtoul(e->value, NULL, 16); size_t o = e->addr - g_alo;
+            if (o + 1 >= span) continue;
+            if (strlen(e->value) > 2) { R[o] = (v >> 8 & 0xff) | 0x100; R[o + 1] = (v & 0xff) | 0x100; }
+            else if (e->addr & 1) R[o] = v | 0x100;
+            else { amb = realloc(amb, (na + 1) * sizeof *amb); amb[na++] = (Amb){ e->addr, v }; }
+        }
+        for (; ib < b->n && b->e[ib].frame == f; ib++) { const Ev *e = &b->e[ib]; size_t o = e->addr - g_alo; if (o < span) C[o] = ((unsigned)strtoul(e->value, NULL, 16) & 0xff) | 0x100; }
+        int bad = 0;
+        for (size_t k = 0; k < na; k++) {
+            size_t o = amb[k].a - g_alo; unsigned v = amb[k].v;
+            if ((C[o] & 0x1ff) == 0x100 && (C[o + 1] & 0x1ff) == (v | 0x100)) { cov[o] = cov[o + 1] = 1; R[o] = 0x100; R[o + 1] = v | 0x100; }   // word $00vv
+            else if ((C[o] & 0x1ff) == (v | 0x100)) { cov[o] = 1; R[o] = v | 0x100; }   // byte vv
+            else { R[o] = v | 0x100; }   // neither reading fits: report as a plain byte difference below
+        }
+        for (size_t o = 0; o < span; o++) {
+            if (R[o] == C[o]) continue;
+            if (!bad) printf("first FINAL-STATE difference at frame %ld (%zu ref / %zu cand events in the frame)\n", f, ia - sa, ib - sb);
+            bad = 1;
+            if (shown < context * 8) { printf("  %06x: ref %s%02x   cand %s%02x\n", (unsigned)(o + g_alo), R[o] ? "" : "(none) ", R[o] & 0xff, C[o] ? "" : "(none) ", C[o] & 0xff); shown++; }
+        }
+        if (bad) { free(amb); free(R); free(C); free(cov); return 1; }
+        frames++;
+        for (size_t k = sa; k < ia; k++) { size_t o = a->e[k].addr - g_alo; if (o + 1 < span) R[o] = R[o + 1] = 0; }
+        for (size_t k = sb; k < ib; k++) { size_t o = b->e[k].addr - g_alo; if (o < span) C[o] = 0; }
+        free(amb);
+    }
+    printf("%ld frames: the final written bytes agree\n", frames);
+    free(R); free(C); free(cov); return 0;
+}
+
 int dp_desync_first(int argc, char **argv) {
     const char *ref = NULL, *cand = NULL;
-    int kinds = 0; long first = 1, last = 0xffffffffL, tol = -1, context = 3, drift = 0, drift_min = 2; int common = 0;
+    int kinds = 0; long first = 1, last = 0xffffffffL, tol = -1, context = 3, drift = 0, drift_min = 2; int common = 0, finalw = 0;
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--unit") && i + 1 < argc) { int b = unit_bit(argv[++i]); if (!b) { fprintf(stderr, "desync first: --unit write|read|cpu\n"); return 2; } kinds |= b; }
@@ -93,6 +136,7 @@ int dp_desync_first(int argc, char **argv) {
         else if (!strcmp(a, "--last-frame") && i + 1 < argc) last = atol(argv[++i]);
         else if (!strcmp(a, "--time-tolerance") && i + 1 < argc) tol = atol(argv[++i]);
         else if (!strcmp(a, "--common-only")) common = 1;
+        else if (!strcmp(a, "--final-words")) finalw = 1;
         else if (!strcmp(a, "--addr-range") && i + 1 < argc) { if (sscanf(argv[++i], "%x:%x", &g_alo, &g_ahi) != 2) { fprintf(stderr, "desync first: --addr-range LO:HI (hex)\n"); return 2; } }
         else if (!strcmp(a, "--context") && i + 1 < argc) context = atol(argv[++i]);
         else if (!strcmp(a, "--drift") && i + 1 < argc) drift = atol(argv[++i]);
@@ -101,10 +145,11 @@ int dp_desync_first(int argc, char **argv) {
         else if (a[0] != '-' && !cand) cand = a;
         else { fprintf(stderr, "desync first: unknown option %s\n", a); return 2; }
     }
-    if (!ref || !cand) { fprintf(stderr, "usage: deepeel desync first REF.tsv CAND.tsv [--unit write|read|cpu]... [--first-frame N] [--last-frame N] [--time-tolerance N] [--common-only] [--addr-range LO:HI] [--context N] [--drift N] [--drift-min N]\n"); return 2; }
+    if (!ref || !cand) { fprintf(stderr, "usage: deepeel desync first REF.tsv CAND.tsv [--unit write|read|cpu]... [--first-frame N] [--last-frame N] [--time-tolerance N] [--common-only] [--addr-range LO:HI] [--final-words] [--context N] [--drift N] [--drift-min N]\n"); return 2; }
     if (!kinds) kinds = 1;
     Evs a = {0}, b = {0};
     if (!load_ev(ref, kinds, first, last, &a) || !load_ev(cand, kinds, first, last, &b)) return 2;
+    if (finalw) { int rc = final_words(&a, &b, context); return rc; }
     if (common) {
         uint32_t *sa = malloc((a.n + 1) * sizeof *sa), *sb = malloc((b.n + 1) * sizeof *sb);
         for (size_t k = 0; k < a.n; k++) sa[k] = a.e[k].addr;

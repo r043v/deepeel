@@ -451,10 +451,13 @@ comparaison ne s'aligne donc qu'une fois sortie de ces boucles (choisir `--first
 Avec `--timing-watch all`, les écritures de bus sont tracées en plus (lignes `write`, adresse en colonne `pc`, valeur en
 colonne `a`) : BizHawk par ses rappels mémoire (`BIZHAWK_TRACE_WRITES`), m0boy par ses observateurs. Observation de l'outil
 sur Sonic 1 : les granularités ne sont pas encore normalisées (m0boy trace chaque octet y compris le VDP ; le rappel
-BizHawk de GPGX ne livre que la RAM 68000, un accès par mot), donc `desync first --unit write` n'aligne pas encore les
-deux flux sur MD (`--addr-range LO:HI` restreint la comparaison à une fenêtre de bus, par exemple `ff0000:ffffff`
-pour la RAM 68000 ; sur Sonic 1 les ordres de parcours diffèrent encore, effacement descendant côté BizHawk,
-ascendant côté m0boy) ; le fichier sert à lire le flux d'écritures de chaque côté.
+BizHawk de GPGX ne livre que la RAM 68000, un accès par mot), donc la comparaison événement par événement ne convient pas sur MD. `--addr-range LO:HI` restreint à une fenêtre de bus
+(`ff0000:ffffff` : RAM 68000) et `--final-words` compare, trame par trame, les octets finalement écrits (une valeur
+de référence ≤ `$ff` à adresse paire est ambiguë, octet ou mot `$00vv` : les deux lectures sont acceptées si le
+candidat correspond). Observation de l'outil sur Sonic 1 (120 trames) : les trames 10 à 51 ont le même état final
+d'écritures ; la trame 52 diverge parce que la référence n'y a aucune écriture alors que m0boy en a 921, un décalage de
+frontière de trame entre les deux côtés et pas encore une cause établie. Le début (trames 1-9, boucle d'effacement de
+la RAM) ne s'aligne pas non plus : la boucle n'en est pas au même point à la frontière de trame.
 Les cœurs sans `ITraceable` (NGP, TurboNyma) et libretro n'ont pas de trace.
 
 Limites : pas de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela suppose une
