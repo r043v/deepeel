@@ -6,6 +6,10 @@
 #include "dpjson.h"
 #include "desync.h"
 #include "dputil.h"
+#include "desync_watch.h"
+#include "../explore/md_ref_feed.h"
+#include <signal.h>
+#include <sys/wait.h>
 #include "sha1.h"
 #include "sha256.h"
 #include <dirent.h>
@@ -88,6 +92,8 @@ typedef struct {
     const char *compat;
     Longs checkpoint, save_states;
     Strv core;
+    int watch, third;           // live watch instead of a capture session
+    WatchOpts wo;
 } Args;
 
 static int lg_has_all(const Longs *l) { return lg_has(l, -1); }
@@ -891,9 +897,76 @@ int dp_desync_inspect_session(const char *deepeel, const char *dir) {
     return st;
 }
 
+// ------------------------------------------------------------------------------------------------ watch
+static char *wine_path_of(const char *p) { char *r = xfmt("Z:%s", p); for (char *c = r; *c; c++) if (*c == '/') *c = '\\'; return r; }
+// `desync run --watch`: m0boy's window next to the reference's screen, live.  SNES: the movie's emulator (TASVideos) picks the
+// producer (lsnes under wine+Xvfb, or the Snes9x harness) and its screenshots are published on the shared feed; the other
+// platforms use a BizHawk core driven by the movie's input masks.
+static int run_watch(Args *a) {
+    if (!a->movie) return usage_error("--watch needs --movie");
+    char *id = movie_id_of(a->movie); WatchOpts w = a->wo; w.tag = a->movie_id ? a->movie_id : id ? id : du_basename(a->movie);
+    if (!streq(a->platform, "snes")) {
+        const PlatCmd *pc = platform(a->platform); Strv prefix = {0};
+        sv_add(&prefix, a->deepeel);
+        for (int i = 0; i < 3 && pc->cmd[i]; i++) sv_add(&prefix, pc->cmd[i]);
+        sv_add(&prefix, a->rom);
+        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third };
+        int rc = dp_watch_bizhawk(&b, &w);
+        if (rc < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
+        return rc;
+    }
+    if (a->movie_id && id && strcmp(a->movie_id, id)) { fprintf(stderr, "desync run: --movie-id contradicts the TAS database directory\n"); return 2; }
+    long fr = timeline_frames(a->movie); Meta meta;
+    if (fr < 0 || !require_movie(a->deepeel, a->rom, fr, a->movie_id ? a->movie_id : id, &meta)) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
+    const RefBin *rb = refbin(meta.emulator);
+    if (!rb || (strcmp(rb->driver, "lsnes") && strcmp(rb->driver, "snes9x"))) { fprintf(stderr, "desync run: the SNES watch needs an lsnes rr2-beta23 or Snes9x 1.43 v9 movie (this one: %s)\n", meta.emulator); return 2; }
+    const char *reference = a->reference.n ? a->reference.v[0] : NULL, *name; JVal binary;
+    if (reference && !strcmp(rb->driver, "lsnes") && is_native(reference)) { fprintf(stderr, "desync run: the lsnes watch drives the Windows lsnes under wine (the native harness has no screen); pass that executable as --reference\n"); return 2; }
+    long total = a->frames > 0 && a->frames < meta.frames ? a->frames : meta.frames;
+    a->frames = total; a->from_frame = 1; a->state_every = 0; a->flight_mb = -1;
+    if (!validate_snes_reference(a, meta.emulator, reference, a->movie, &name, &binary)) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
+    Src src;
+    if (!m0boy(a, NULL, meta.emulator, a->movie, &src)) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
+    if (dp_watch_candidate_args(&src.command, &w) < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
+    const char *fps_env = getenv("DP_WATCH_FPS");
+    set_kvf(&src.settings, "DP_WATCH_FPS", "%g", w.fps >= 0 ? w.fps : fps_env ? atof(fps_env) : 60.0);
+    set_kv(&src.settings, "DP_WATCH_SMOOTH", "0"); set_kv(&src.settings, "DEEPEEL_REF_NAME", meta.emulator); set_kv(&src.settings, "DEEPEEL_REF_WAIT_S", "20");
+    const char *base = getenv("TMPDIR"); if (!base) base = "output/watch";
+    char *tb = du_resolve(base); du_mkdir_p(tb);
+    char *dir = xfmt("%s/deepeel-snes-watch-%d", tb, (int)getpid()); free(tb);
+    if (!du_mkdir_p(dir)) { fprintf(stderr, "desync run: cannot create %s\n", dir); return 2; }
+    char *feedp = xfmt("%s/reference.feed", dir); set_kv(&src.settings, "DEEPEEL_REF_FEED", feedp);
+    void *feed = dp_watch_feed_open(feedp);
+    if (!feed) { fprintf(stderr, "desync run: cannot create %s\n", feedp); return 2; }
+    Proc rp = {0}; rp.cwd = dir; sv_add(&rp.env, "WINEDEBUG=-all"); rp.drop = "WAYLAND_DISPLAY";
+    char *rlog = xfmt("%s/reference.log", dir); rp.log = rlog;
+    if (!strcmp(rb->driver, "snes9x")) {   // native harness: replays the SMV itself, paced to the viewer
+        char *cap = xfmt("%s/capture.dsy", dir), *fd = xfmt("--frames-dir=%s", dir);
+        { const char *L_[] = { reference, a->rom, a->movie, cap, "1", "1", fd, "--pace" }; for (size_t q = 0; q < sizeof L_ / sizeof *L_; q++) sv_add(&rp.argv, L_[q]); }
+        free(cap); free(fd);
+    } else {
+        char *lua = xfmt("%s/watch.lua", dir), *src_lua = xfmt("local last_frame = %ld\n%s", total, DP_LSNES_WATCH_LUA);
+        if (!du_write_file(lua, src_lua, strlen(src_lua))) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
+        char *wl = wine_path_of(lua), *wr = wine_path_of(a->rom), *wm = wine_path_of(a->movie);
+        if (du_which("xvfb-run")) { sv_add(&rp.argv, "xvfb-run"); sv_add(&rp.argv, "-a"); }
+        sv_add(&rp.argv, "wine"); sv_add(&rp.argv, reference); sv_addf(&rp.argv, "--lua=%s", wl); sv_add(&rp.argv, "--unpause"); sv_addf(&rp.argv, "--rom-a=%s", wr); sv_add(&rp.argv, wm);
+        free(lua); free(src_lua); free(wl); free(wr); free(wm);
+    }
+    pid_t ref = du_spawn(&rp, NULL);
+    Proc cp = {0}; cp.argv = src.command; cp.env = src.settings; cp.strip_dp = 0;
+    pid_t cand = ref < 0 ? -1 : du_spawn(&cp, NULL);
+    int rc = -1;
+    if (cand > 0) rc = dp_watch_pump_png(ref, cand, dir, feed, total);
+    if (rc < 0) fprintf(stderr, "desync run: %s\n", du_err);
+    dp_watch_reap(ref, rc < 0 ? cand : -1);
+    du_rm_rf(dir);
+    return rc < 0 ? 2 : rc;
+}
+
 int dp_desync_run(int argc, char **argv) {
     Args a; memset(&a, 0, sizeof a);
     a.deepeel = du_self_exe(); a.platform = NULL; a.frames = -1; a.from_frame = 1; a.sample_every = 1; a.flight_mb = -1; a.state_every = -1; a.trace_tolerance = 8; a.trace_drift = 12; a.trace_drift_min = 4;
+    a.wo.fps = -1; a.wo.flight_mb = -1; a.wo.flight_disk_every = -1; a.wo.diverge_pct = -1;
     for (int i = 0; i < argc; i++) {
         const char *o = argv[i];
         #define VAL (i + 1 < argc ? argv[++i] : (fprintf(stderr, "desync run: %s needs a value\n", o), exit(2), (char *)0))
@@ -924,7 +997,15 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--trace-tolerance") && i + 1 < argc) a.trace_tolerance = atol(argv[++i]);
         else if (!strcmp(o, "--trace-drift") && i + 1 < argc) a.trace_drift = atol(argv[++i]);
         else if (!strcmp(o, "--trace-drift-min") && i + 1 < argc) a.trace_drift_min = atol(argv[++i]);
-        else if (!strcmp(o, "--flight-mb")) a.flight_mb = atol(VAL);
+        else if (!strcmp(o, "--flight-mb")) { a.flight_mb = atol(VAL); a.wo.flight_mb = a.flight_mb; }
+        else if (!strcmp(o, "--watch")) a.watch = 1;
+        else if (!strcmp(o, "--third")) a.third = 1;
+        else if (!strcmp(o, "--fps")) a.wo.fps = atof(VAL);
+        else if (!strcmp(o, "--mapwin")) a.wo.mapwin = 1;
+        else if (!strcmp(o, "--flight-dir")) a.wo.flight_dir = VAL;
+        else if (!strcmp(o, "--flight-disk-every")) a.wo.flight_disk_every = atol(VAL);
+        else if (!strcmp(o, "--diverge-pct")) a.wo.diverge_pct = atof(VAL);
+        else if (!strcmp(o, "--stop-on-diverge")) a.wo.stop_on_diverge = 1;
         else if (!strcmp(o, "--timing-watch-only")) a.timing_watch_only = 1;
         else if (!strcmp(o, "--apu-trace")) a.apu_trace = 1;
         else if (!strcmp(o, "--allow-unpinned-reference")) a.allow_unpinned = 1;
@@ -940,6 +1021,7 @@ int dp_desync_run(int argc, char **argv) {
     if (!a.rom) return usage_error("--rom is required");
     if (!a.platform) { a.platform = infer_platform(a.rom); if (!a.platform) return usage_error("cannot infer the platform from the ROM: pass --platform"); }
     if (!a.out) { char *st = du_with_suffix(du_basename(a.movie ? a.movie : a.rom), ""); a.out = xfmt("output/desync-%s", st); a.out = du_resolve(a.out); free(st); }
+    if (a.watch) return run_watch(&a);
     if (a.boot && a.frames < 0) return usage_error("--boot requires --frames");
     if (a.boot) {
         if (!caps(a.platform)->boot || a.movie || a.movie_id || a.source_movie.n || a.source_driver || a.bios || a.checkpoint.n || a.apu_trace) return usage_error("--boot requires SNES with neutral input and supports --image for rendered frames");

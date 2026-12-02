@@ -387,21 +387,47 @@ Le profil `lsnes-v085` initialise aussi la SRAM de la cartouche à
 `0xff`, comme le cœur bsnes v085. Le décodage commun du champ de taille
 de l’en-tête donne 8 Kio de SRAM à Illusion of Gaia.
 
-### Watch SNES avec lsnes
+### Watch : `deepeel desync run --watch` (ou `desync watch`)
 
-Le watch réutilise la fenêtre et le flux vidéo de référence communs. m0boy et
-lsnes rejouent le même LSMV à une cadence cible de 60 images par seconde.
-Le compteur du replay m0boy cadence la publication des images de lsnes.
-Chaque volet affiche le numéro de la trame présentée.
+Le watch est un sous-mode de l'exécutable : aucun script Python ou shell. m0boy
+et la référence rejouent le même film ; la fenêtre commune montre les deux
+écrans côte à côte (flux `DpMdRefFeed`, `DEEPEEL_REF_FEED`). Le compteur du
+replay m0boy cadence la référence (`leader` du flux : deux trames d'avance au
+plus). Fermer la fenêtre arrête les deux côtés ; Ctrl-C aussi.
 
 ```sh
-python tools/snes_watch.py build/deepeel ROM.sfc FILM.lsmv lsnes-bsnes.exe \
-  --movie-id 4540M --compat lsnes-v085
+# SNES : l'émulateur du film (API TASVideos) choisit le producteur
+deepeel desync run --watch --rom ROM.sfc --movie FILM.lsmv --compat lsnes-v085 \
+  --reference lsnes-bsnes.exe --mapwin          # lsnes sous Wine + Xvfb
+deepeel desync run --watch --rom ROM.sfc --movie FILM.smv --reference snes9x-state-capture \
+  --allow-unpinned-reference                     # harnais Snes9x natif (--pace)
+# autres plateformes : cœur BizHawk piloté par les entrées du film (mono)
+deepeel desync watch --platform md  --rom ROM.md  --movie FILM.bk2
+deepeel desync watch --platform pce --rom ROM.pce --movie FILM.bk2 --third   # l'autre cœur PCE en 3e volet
 ```
 
-Le lanceur utilise la base TASVideos locale pour identifier le film, puis vérifie
-le binaire lsnes et le SHA-256 de la ROM. Il utilise Wine, Xvfb et Pillow.
-Fermer la fenêtre arrête les deux replays.
+Options : `--fps N` (0 = sans limite ; défaut `DP_WATCH_FPS` ou 60), `--frames N`,
+`--mapwin` (carte de couverture ROM en direct), `--flight-dir`, `--flight-mb`,
+`--flight-disk-every`, `--diverge-pct`, `--stop-on-diverge` (enregistreur de vol
+et analyseur de divergence, voir plus bas).
+
+- **SNES** : identification du film par la base TASVideos locale, vérification
+  du binaire de référence et du SHA-256 de la ROM (mêmes contrôles que `run`).
+  Le décodeur PNG/PPM est interne (`src/core/dppng.c`) ; le script Lua d'lsnes
+  est embarqué dans l'exécutable. Seules les références lsnes (exe Windows sous
+  Wine) et Snes9x 1.43 v9 ont un producteur d'écran ; BizHawk 2.5.2 SNES et le
+  harnais lsnes natif n'en ont pas (limite technique : pas de capture d'écran).
+- **Autres plateformes** (`md pce nes sms ngp`) : `deepeel desync masks FILM OUT`
+  (équivalent en C de l'ancien `tas_masks.py`, `.bk2`/`.fm2`/`.gmv`) fournit les
+  entrées à `bizhawk_dsy` sous `mono`. Variables : `BIZHAWK_DIR` (défaut
+  `~/dev/BizHawk`), `BIZHAWK_DSY` (chemin de `bizhawk_dsy.exe`), `PCE_REF_CORE`
+  (`pce`|`pcehawk`, sinon lu dans l'en-tête du film). La 3e tuile MD
+  (ClownMDEmu) de l'ancien script n'est pas reportée.
+- La couverture en direct est `--mapwin` ; la campagne automatique reste
+  `deepeel auto`.
+
+Les nombres affichés par la fenêtre sont des observations de l'outil, pas des
+mesures de matériel.
 
 ### Profil snes9x 1.43 (859M)
 

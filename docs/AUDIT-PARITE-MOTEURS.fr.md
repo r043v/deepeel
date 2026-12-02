@@ -368,7 +368,7 @@ Un seul moteur (`sega_explore_one`), backends par machine
 - **Parallélisme** : instance `dp_md2_`, split par `--entry` impair/pair
   (`md/jobs.c`). Testé : `md_jobs`, `md_play_jobs`, `platform_coverage_png`.
 - **Watch** : `--watch` + tuiles référence ClownMDEmu/GPGX libretro/BizHawk
-  (`deepeel.c:1866-2119`), `tools/watch_bizhawk.sh`. Testé : `md_watch_dump`,
+  (`deepeel.c:1866-2119`), `deepeel desync watch` (`src/core/desync_watch.c`). Testé : `md_watch_dump`,
   `lr_gpgx_trace` (cœur réel, skippé sans `DP_GPGX_TRACE_CORE`).
 
 ## 4. Le noyau `--core` : parité de la mutualisation

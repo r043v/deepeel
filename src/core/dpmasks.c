@@ -1,0 +1,105 @@
+#include "dpmasks.h"
+#include "dputil.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int button_bit(const char *n) {
+    static const struct { const char *name; int bit; } B[] = {
+        { "up", 0 }, { "down", 1 }, { "left", 2 }, { "right", 3 }, { "b", 4 }, { "a", 5 }, { "select", 6 }, { "start", 7 },
+        { "ii", 4 }, { "i", 5 }, { "run", 7 }, { "b2", 4 }, { "b1", 5 }, { "c", 6 }, { "option", 6 } };
+    for (size_t i = 0; i < sizeof B / sizeof *B; i++) if (!strcasecmp(n, B[i].name)) return B[i].bit;
+    return -1;
+}
+
+static uint8_t *push(uint8_t *v, size_t *n, size_t *cap, uint8_t m) {
+    if (*n == *cap) { *cap = *cap ? *cap * 2 : 4096; v = realloc(v, *cap); if (!v) return NULL; }
+    v[(*n)++] = m; return v;
+}
+
+static uint8_t *from_fm2(const char *text, size_t *n) {
+    uint8_t *v = NULL; size_t cap = 0; *n = 0;
+    for (const char *l = text; *l;) {
+        const char *e = strchr(l, '\n'); size_t len = e ? (size_t)(e - l) : strlen(l);
+        if (*l == '|') {
+            const char *p = memchr(l + 1, '|', len - 1);   // |commands|pad1|...
+            if (p && (size_t)(p + 1 - l) + 8 <= len) {
+                static const int bit[8] = { 3, 2, 1, 0, 7, 6, 4, 5 };   // R L D U T(Start) S(Select) B A
+                uint8_t m = 0;
+                for (int i = 0; i < 8; i++) if (p[1 + i] != '.' && p[1 + i] != ' ') m |= (uint8_t)(1 << bit[i]);
+                if (!(v = push(v, n, &cap, m))) return NULL;
+            }
+        }
+        if (!e) break;
+        l = e + 1;
+    }
+    return v;
+}
+
+static uint8_t *from_bk2(const char *path, size_t *n) {
+    size_t tl; uint8_t *log = du_zip_member(path, "Input Log.txt", &tl);
+    if (!log) return NULL;
+    char *text = (char *)log; *n = 0;
+    // LogKey: button names in log order; '#' starts a group, '|' separates buttons
+    char *key = strstr(text, "LogKey:");
+    if (!key) { snprintf(du_err, sizeof du_err, "%s: no LogKey in Input Log.txt", path); free(log); return NULL; }
+    char *kend = strchr(key, '\n'); if (kend) *kend = 0;
+    int col[512], nb = 0, ncol = 0, anyp1 = 0; char names[512][32];
+    for (char *t = key + 7; *t;) {
+        char *s = t; while (*t && *t != '#' && *t != '|' && *t != ',') t++;
+        char sv = *t; *t = 0;
+        while (isspace((unsigned char)*s)) s++;
+        char *q = s + strlen(s); while (q > s && isspace((unsigned char)q[-1])) *--q = 0;
+        if (*s && ncol < 512) { snprintf(names[ncol], sizeof names[0], "%s", s); if (!strncmp(s, "P1 ", 3)) anyp1 = 1; ncol++; }
+        if (!sv) break;
+        t++;
+    }
+    int bits[512];
+    for (int i = 0; i < ncol; i++) {
+        const char *nm = names[i]; int ok = 1;
+        if (anyp1) { if (strncmp(nm, "P1 ", 3)) ok = 0; else nm += 3; }
+        int b = ok ? button_bit(nm) : -1;
+        if (b >= 0) { col[nb] = i; bits[nb] = b; nb++; }
+    }
+    uint8_t *v = NULL; size_t cap = 0;
+    if (kend) *kend = '\n';
+    for (char *l = kend ? kend + 1 : text + strlen(text); *l;) {
+        char *e = strchr(l, '\n'); size_t len = e ? (size_t)(e - l) : strlen(l);
+        if (*l == '|') {
+            char flat[1024]; size_t f = 0;
+            for (size_t i = 0; i < len && f < sizeof flat - 1; i++) if (l[i] != '|' && l[i] != '\r') flat[f++] = l[i];
+            uint8_t m = 0;
+            for (int k = 0; k < nb; k++) if ((size_t)col[k] < f && flat[col[k]] != '.' && flat[col[k]] != ' ') m |= (uint8_t)(1 << bits[k]);
+            if (!(v = push(v, n, &cap, m))) break;
+        }
+        if (!e) break;
+        l = e + 1;
+    }
+    free(log);
+    return v;
+}
+
+static uint8_t *from_gmv(const uint8_t *d, size_t len, size_t *n) {
+    uint8_t *v = NULL; size_t cap = 0; *n = 0;
+    for (size_t i = 64; i + 3 <= len; i += 3) {
+        int g = ~d[i] & 0xff;   // U D L R B C A Start -> U D L R B A C(Select slot) Start
+        uint8_t m = (uint8_t)((g & 0x9f) | ((g & 0x40) ? 0x20 : 0) | ((g & 0x20) ? 0x40 : 0));
+        if (!(v = push(v, n, &cap, m))) return NULL;
+    }
+    return v;
+}
+
+uint8_t *dp_movie_masks(const char *path, size_t *n) {
+    *n = 0; du_err[0] = 0;
+    uint8_t *v;
+    if (du_has_suffix(path, ".bk2")) v = from_bk2(path, n);
+    else {
+        size_t len; uint8_t *d = du_read_file(path, &len);
+        if (!d) return NULL;
+        if (du_has_suffix(path, ".gmv")) v = from_gmv(d, len, n); else v = from_fm2((char *)d, n);
+        free(d);
+    }
+    if (!v || !*n) { if (!du_err[0]) snprintf(du_err, sizeof du_err, "%s: no input frames", path); free(v); return NULL; }
+    return v;
+}
