@@ -1,4 +1,5 @@
 #include "screencmp.h"
+#include "dsc1.h"
 #include <stdlib.h>
 #include <string.h>
 #include "../explore/flightrec.h"
@@ -10,7 +11,7 @@ DpScrWriter *dp_scr_open_env(void) {
     if (!p || !*p) return NULL;
     FILE *f = fopen(p, "wb");
     if (!f) return NULL;
-    fwrite("DSC1", 1, 4, f);
+    dp_dsc1_magic(f);
     DpScrWriter *w = calloc(1, sizeof *w);
     const char *e = getenv("DEEPEEL_SCREEN_EVERY");
     w->f = f; w->every = e && atoi(e) > 0 ? (uint32_t)atoi(e) : 1;
@@ -21,16 +22,7 @@ int dp_scr_wants(const DpScrWriter *w, uint64_t frame) { return w && frame % w->
 
 void dp_scr_put(DpScrWriter *w, uint64_t frame, const uint32_t *px, int width, int height) {
     if (!w || !px || width <= 0 || height <= 0 || width > 0xffff || height > 0xffff) return;
-    uint8_t h[8] = { (uint8_t)frame, (uint8_t)(frame >> 8), (uint8_t)(frame >> 16), (uint8_t)(frame >> 24),
-                     (uint8_t)width, (uint8_t)(width >> 8), (uint8_t)height, (uint8_t)(height >> 8) };
-    fwrite(h, 1, 8, w->f);
-    size_t n = (size_t)width * height;
-    uint8_t *row = malloc(n * 2);
-    for (size_t i = 0; i < n; i++) {
-        uint32_t p = px[i]; uint16_t v = (uint16_t)(((p >> 19) & 31) << 11 | ((p >> 10) & 63) << 5 | ((p >> 3) & 31));
-        row[2 * i] = (uint8_t)v; row[2 * i + 1] = (uint8_t)(v >> 8);
-    }
-    fwrite(row, 2, n, w->f); free(row);
+    dp_dsc1_record(w->f, (uint32_t)frame, px, (unsigned)width, (unsigned)height);
     fflush(w->f);
 }
 

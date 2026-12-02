@@ -13,6 +13,7 @@
 //   --save-state N:FILE  serialize the machine after frame N (repeatable)
 //   --load-state N:FILE  resume from a state saved after frame N (the input log is skipped up to N)
 //   --altpoll          cpu.alt_poll_timings
+#include "../../src/core/dsc1.h"
 #include <snes/snes.hpp>
 #include "ui-libsnes/libsnes.hpp"
 #include <vector>
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
     if(argc < 6) { fprintf(stderr, "usage: harness ROM input.txt out.dsy FROM TO [options]\n"); return 2; }
     unsigned from = atoi(argv[4]), to = atoi(argv[5]);
     g_tsv_from = from; g_tsv_to = to;
-    if(const char* so = getenv("DEEPEEL_SCREEN_OUT")) if(*so && (g_scr = fopen(so, "wb"))) { fwrite("DSC1", 1, 4, g_scr); const char* e = getenv("DEEPEEL_SCREEN_EVERY"); if(e && atoi(e) > 0) g_scr_every = atoi(e); }
+    if(const char* so = getenv("DEEPEEL_SCREEN_OUT")) if(*so && (g_scr = fopen(so, "wb"))) { dp_dsc1_magic(g_scr); const char* e = getenv("DEEPEEL_SCREEN_EVERY"); if(e && atoi(e) > 0) g_scr_every = atoi(e); }
     std::vector<std::pair<std::string, unsigned>> domains;
     std::map<unsigned, std::string> saves; unsigned load_frame = 0; const char* load_file = 0;
     const char* timing = 0; const char* line_trace = 0; bool bus_only = false, altpoll = false;
@@ -195,9 +196,7 @@ int main(int argc, char** argv) {
             fwrite(sb.data(), 1, sb.size(), sf); fclose(sf);
         } }
         if(g_scr && frame >= from && frame % g_scr_every == 0 && !g_scr_px.empty()) {   // DSC1 record (src/core/screencmp.h): RGB565
-            uint8_t hd[8] = { (uint8_t)frame, (uint8_t)(frame >> 8), (uint8_t)(frame >> 16), (uint8_t)(frame >> 24), (uint8_t)g_scr_w, (uint8_t)(g_scr_w >> 8), (uint8_t)g_scr_h, (uint8_t)(g_scr_h >> 8) };
-            fwrite(hd, 1, 8, g_scr);
-            for(uint32_t p : g_scr_px) { uint16_t v = (uint16_t)(((p >> 19) & 31) << 11 | ((p >> 10) & 63) << 5 | ((p >> 3) & 31)); fputc(v & 255, g_scr); fputc(v >> 8, g_scr); }
+            dp_dsc1_record(g_scr, (uint32_t)frame, g_scr_px.data(), g_scr_w, g_scr_h);
         }
         if(frame >= from) {
             uint32_t f = frame; uint16_t cnt = (uint16_t)domains.size();
