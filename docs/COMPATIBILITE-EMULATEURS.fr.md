@@ -1,0 +1,55 @@
+# Compatibilité des émulateurs d'enregistrement : état de la synchro deepeel et m0boy
+
+État au 2026-12-02. Toutes les valeurs sont des **observations de l'outil** (machine concrète, RAM à zéro), jamais des
+mesures de matériel. Le nom d'émulateur est celui de l'API TASVideos (`deepeel tasdb emu`), jamais l'en-tête du film.
+Complète [EMULATEURS.fr.md](EMULATEURS.fr.md) (liste des révisions suivies) et [DESYNC.fr.md](DESYNC.fr.md) (méthode).
+
+Légende. **S** = synchro établie sur toute la durée testée ; **P** = partielle (rupture connue) ; **D** = désynchronisé ;
+**?** = jamais mesuré ici ; **off** = film désactivé dans la campagne. « Oracle » = ce qui sert de référence pour
+`deepeel desync` (rejeu réel de l'émulateur, trace de bus/instructions ou RAM par trame).
+
+## Profils de compatibilité (mécanisme générique)
+
+Un enregistreur qui ne tourne pas comme le matériel (horloge, ordre des événements, latence d'entrée) est traité par
+**un profil** : une ligne de `src/core/emuprofile.c` (plateforme, préfixe du nom d'émulateur, réglages d'environnement
+du noyau). La campagne (`deepeel auto`) et `deepeel desync run` lisent la même table ; ajouter un enregistreur =
+ajouter une ligne, sans toucher au noyau ni aux outils. Un réglage marqué *replay seul* est ignoré quand une capture
+DSY2 alignée est demandée (le décalage d'entrée y est interdit).
+
+| Plateforme | Préfixe | Réglages appliqués | Effet mesuré |
+|---|---|---|---|
+| md | `Gens` | `DP_MD_GENS=1` (lignes de 488 cycles, temps Starscream, DMA et verrou d'entrée Gens), `DP_TAS_PAD_SHIFT=1` (replay seul) | Sonic 1, film 8563S (Gens 11b), 3000 trames contre Gens-rr 11c : sans profil, X du joueur diverge dès la trame ~1000 (9467 contre 9469, puis 8500 contre 9466 à 2000) ; avec profil, écart ≤ 6 px à 2990 (9449 contre 9455), même zone/acte |
+| gbc | `BizHawk 2.3.2` | `DEEPEEL_TAS_RTCOFF` lu dans le film | Crystal : registres alignés sur Gambatte jusqu'à la trame 9 982 |
+| snes | lsnes / Snes9x | `DEEPEEL_TAS_SNES_COMPAT`, frontière de trame propre au pilote | voir DESYNC.fr.md (SmashManiac, Gaia) |
+
+## Tableau par émulateur
+
+| Plateforme | Émulateur (révision) | Format | Oracle disponible | deepeel | m0boy | Notes |
+|---|---|---|---|---|---|---|
+| GB/GBC | BizHawk 2.3 / 2.3.0 (Gambatte) | BK2 | Gambatte natif (`gambatte-reference`), BizHawk | S | S | Zelda DX V1.0 : fin du jeu (4017M, 4084M) |
+| GBC | BizHawk 2.3.2 (Gambatte) | BK2 | idem + `--bizhawk-232` | P | P | Crystal : alignée à la trame 9 982, piste STAT mode 0 |
+| GBC | BizHawk 2.4.1, 2.9.1 | BK2 | BizHawk | ? | ? | films sur ROM japonaise |
+| GB | BizHawk GBHawk | BK2 | BizHawk | ? | ? | trace non concluante |
+| GB/GBC | VBA-rr (v22, v23.6 svn480) | VBM | VBA-rr (désactivé) | off | off | désynchro sur Zelda DX ; 2076M tient sur DMG |
+| MD | Gens-rr 11b / 11c, 9f, 9z | GMV | Gens-rr sous wine (`tools/gens_dsy.lua` : WRAM 64 Kio + registres par trame), BizHawk GPGX | S avec profil `Gens` (3000 trames) | S | rupture connue 1843S trame 37 318 ; SoR 1845S après V-int 20 407 |
+| MD | BizHawk GPGX | BK2 | BizHawk (hook écriture/CPU) | ? | ? | ROM REV01 du film 7988S manquante |
+| NES | BizHawk NesHawk | BK2 | BizHawk | P | P | pause 2026-11-25 : désynchros films NES |
+| PCE | BizHawk PCEHawk | BK2 | BizHawk | P | P | Bonk III 4039M : 68 420 trames sans divergence soutenue |
+| PCE | BizHawk 2.8 TurboNyma | BK2 | aucun émulateur actuel ne le rejoue | D | D | Shinobi (J) |
+| SNES | lsnes rr2-β23 (bsnes v085) | LSMV | lsnes natif ou sous wine | P | P | Gaia 4540M/6212M : piste DRAM `dma_counter` |
+| SNES | Snes9x 1.43 / 1.43 v9 (rr) | SMV | Snes9x capture | P | P | 859M : écarts A-RAM $F3/$F4-F7 (artefact de capture) |
+| SNES | BizHawk 2.5.2 (Libsnes) | BK2 | BizHawk | P | P | profil `bsnes-v087-randomized` |
+| NGP | BizHawk NeoPop | BK2 | BizHawk | ? | ? | producteur de référence présent |
+| SMS | BizHawk SMSHawk | BK2 | BizHawk | ? | ? | producteur de référence présent |
+
+« ? » : aucun film de cette plateforme n'a été rejoué sur ce poste face à son oracle. Les ROMs de toutes les
+plateformes de `~/dev/m0boy/roms` servent aux tests de rejeu ; les films, eux, viennent de TASVideos (récupérés par
+`deepeel auto` / `tasdb`).
+
+## Comment ajouter un émulateur
+
+1. Résoudre le nom via `deepeel tasdb emu ROM TRAMES`.
+2. Si le rejeu diverge : produire la référence (rejeu réel de l'émulateur, `desync run`), localiser la première
+   divergence (`desync first --unit write --addr-range … --final-words`).
+3. Reporter la cause sous forme de réglages noyau, puis les déclarer dans `src/core/emuprofile.c` (une ligne).
+4. Mettre à jour ce tableau dans le même commit.

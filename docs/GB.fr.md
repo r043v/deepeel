@@ -6961,7 +6961,7 @@ Remplace les passes en moitiés et les quotas de la 0.439 (réglages dans `src/e
 - `deepeel ROM [REP_DÉBORDEMENT]` lance la campagne autonome pour GB/GBC, NES, PC Engine, Mega Drive, Master System,
   Game Gear, SG-1000, MSX, Neo Geo Pocket et WonderSwan : même superviseur, mêmes réglages (`campaign.h`), seule la
   commande d'exploration des travaux change.
-- La transposition de couverture depuis une autre version de la ROM reste propre à la Game Boy ; ailleurs un film
+- La transposition de couverture depuis une autre version de la ROM existe sur toutes les plateformes (passes verbatim et tuiles ; la passe aux opérandes masqués ne connaît que l’encodage SM83) ; un film enregistré sur une autre version se rejoue sur la ROM de cette version, posée à côté de la nôtre.
   enregistré sur une autre version est signalé et écarté.
 - **Reprise depuis un snapshot** (SMS, Game Gear, SG-1000, MSX) : l'état restauré gardait des pointeurs du processus
   qui l'avait écrit. Une fourche pouvait planter (SMS/GG) et, sur MSX, un chargement venu d'un autre processus ou

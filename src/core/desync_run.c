@@ -3,6 +3,7 @@
 // compared.  The reference drivers are the internal subcommands `desync snes-reference` and
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
+#include "emuprofile.h"
 #include "dpjson.h"
 #include "desync.h"
 #include "dputil.h"
@@ -296,6 +297,8 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
     if (streq(a->platform, "gbc") && a->bios) sv_set(&s->settings, "DEEPEEL_TAS_CGB_BIOS", a->bios);
     if (streq(a->platform, "gbc") && streq(emulator, "BizHawk 2.3.2")) sv_setf(&s->settings, "DEEPEEL_TAS_RTCOFF", "%ld", rtc_offset(movie));
+    { const DpEmuProfile *ep = dp_emu_profile_find(a->platform, emulator);
+      for (size_t k = 0; ep && k < ep->n; k++) if (!(stream && ep->knobs[k].replay_only)) sv_set(&s->settings, ep->knobs[k].key, ep->knobs[k].value); }
     const RefBin *rb = refbin(emulator); const char *driver = rb ? rb->driver : "";
     if (streq(a->platform, "snes") && !a->source_driver) {
         if (streq(driver, "lsnes")) sv_set(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", "lsnes-v085-compatibility");

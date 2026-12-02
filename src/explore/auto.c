@@ -8,6 +8,7 @@
 // Only stagnation stops a search (kernel side: --tas-stall / --random-stall / --stall-time; here: a run of
 // explorations that add no ROM byte to the union).
 #define _GNU_SOURCE
+#include "../core/emuprofile.h"
 #include "auto.h"
 #include "../core/platforms.h"
 #include "core.h"
@@ -268,9 +269,6 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
                 char *tg = strstr(line, "[v"); unsigned other = tg ? (unsigned)strtoul(tg + 2, NULL, 10) : 0;
                 size_t k = 0; while (k < nvs && vs[k].id != other) k++;
                 if (k < nvs && !vs[k].looked) { vs[k].looked = 1; if (vs[k].sha1[0]) find_sibling(rom, vs[k].sha1, vs[k].path, sizeof vs[k].path); }
-                if (strcmp(plat->id, "gb")) {   // no content transposition on this platform yet: another version's coverage has nowhere to go
-                    fprintf(stderr, "deepeel auto: %s skipped: recorded on another version of the game (transposition is Game Boy only)\n", id); continue;
-                }
                 if (k == nvs || !vs[k].path[0]) {
                     fprintf(stderr, "deepeel auto: %s skipped: recorded on another version of the game; put the ROM of SHA1 %s beside ours to replay it there\n", id, k < nvs ? vs[k].sha1 : "?"); continue;
                 }
@@ -407,7 +405,7 @@ static void transpose(Union *un, const char *rom, const Union *other, const Movi
     for (size_t m = 0; m < nm && un->xpo; m++) {
         if (!mv[m].rom[0] || !other[m].n) continue;
         size_t sn; uint8_t *src = read_rom(mv[m].rom, &sn);
-        if (src) dp_xpose_gb(src, sn < other[m].n ? sn : other[m].n, other[m].u, dst, n, un->xpo);
+        if (src) { size_t sl = sn < other[m].n ? sn : other[m].n; if (!strcmp(plat->id, "gb") || !strcmp(plat->id, "gbc")) dp_xpose_gb(src, sl, other[m].u, dst, n, un->xpo); else dp_xpose(0, 0, src, sl, other[m].u, dst, n, un->xpo); }
         free(src);
     }
     free(dst);
@@ -652,6 +650,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     }
     if (restored) { size_t p = 0, d = 0; for (size_t i = 0; i < stk.nt; i++) { p += !tk[i].done; d += tk[i].done; } fprintf(stderr, "deepeel auto: stack resumed: %zu items pending, %zu films already done\n", p, d); }
     unsigned deep = (unsigned)stk.launches;   // snapshots saved by pad runs
+    int ram_wait = 0, ram_wait_said = 0;   // ram_wait: this tick left an item queued for lack of RAM (shown in the status line)
     size_t rss_light = CAMP_LIGHT_RSS, rss_heavy = CAMP_HEAVY_RSS, last_total = 0; Rss seen_light = { 0, 0 }, seen_heavy = { 0, 0 }; int no_gain = 0, forks_done = 0, failed = 0;
     const int gain_limit = cap * 2 > 8 ? (int)cap * 2 : 8;
     time_t t_start = time(NULL), t_log = 0, t_png = time(NULL), t_save = 0; uint32_t scr_w = 0, scr_h = 0; int win_on = !getenv("DEEPEEL_NO_WINDOW");
@@ -784,13 +783,19 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) {
             size_t cur = proc_rss(tk[i].pid), est = tk[i].kind == K_FORK ? rss_heavy : rss_light; if (cur < est) headroom += est - cur;
         }
-        int forks_ok = no_gain < gain_limit;
+        int forks_ok = no_gain < gain_limit; ram_wait = 0;
         for (; room > 0 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2; room--) {
             const int forks_fit = avail > reserve + headroom + rss_heavy;   // no room for a fork: a lighter item takes the core
             Task *t = stack_next(&stk, forks_ok && forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP);
             if (!t) break;
             size_t need = t->kind == K_FORK ? rss_heavy : rss_light;
-            if (avail <= reserve + headroom + need) break;
+            // the films are the campaign's first evidence and are light: they only respect half the reserve, never the whole of it
+            const uint64_t floor_ram = is_film(t) ? reserve / 2 : reserve;
+            if (avail <= floor_ram + headroom + need) {
+                // the reserve protects the machine, but a campaign that starts nothing observes nothing: one child always runs
+                if (running > 0) { ram_wait = 1; break; }
+                if (!ram_wait_said) { fprintf(stderr, "deepeel auto: RAM %llu MiB available under the %llu MiB reserve: one child runs anyway, more wait\n", (unsigned long long)(avail >> 20), (unsigned long long)((floor_ram + headroom + need) >> 20)); ram_wait_said = 1; }
+            }
             char id[64];
             for (;;) {   // a directory is never used twice: it holds snapshots the stack may still name
                 snprintf(id, sizeof id, "%c%llu", " mxbrs"[t->kind], stk.next_id++);
@@ -869,6 +874,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
 #undef A
             av[n] = NULL;
             // BizHawk 2.3.2 Gambatte counts its RTC in CPU cycles: the API names the release, the movie gives the divisor offset
+            unsetenv("DP_MD_GENS"); unsetenv("DP_TAS_PAD_SHIFT");
+            if (t->kind == K_MOVIE) dp_emu_profile_apply(platform, mv[t->movie].emu, 0);   // recorder compatibility profile (src/core/emuprofile.c)
             unsetenv("DEEPEEL_TAS_RTCOFF");
             if (t->kind == K_MOVIE && strstr(mv[t->movie].emu, "2.3.2")) {
                 DpTas tas; memset(&tas, 0, sizeof tas); char terr[160], off[16];
@@ -896,8 +903,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (t->kind == K_FORK) fq += !t->pid && !t->done;
             }
             char cl[300]; cov_line(&un, cl, sizeof cl);
-            fprintf(stderr, "[%ldm%02lds] ROM %s | workers %d/%ld (%d paused) | films %zu/%zu done, %d running | random %d running, %llu done, %zu queued | splices %d running, %llu done, %zu queued | forks %d running, %d done, %zu queued, streak %d%s | bytes per CPU s: random %.2f splice %.2f fork %.2f | failed %d | RAM avail %llu MiB | swap %+lld MiB | IO full %.0f%% | disk %s %llu GiB free\n",
-                    (long)(now - t_start) / 60, (long)(now - t_start) % 60, cl, running, cap, paused, films, films_n, run_kind[K_MOVIE] + run_kind[K_BOOT], run_kind[K_RANDOM], stk.played[0], rq, run_kind[K_SPLICE], stk.played[1], sq,
+            fprintf(stderr, "[%ldm%02lds]%s ROM %s | workers %d/%ld (%d paused) | films %zu/%zu done, %d running | random %d running, %llu done, %zu queued | splices %d running, %llu done, %zu queued | forks %d running, %d done, %zu queued, streak %d%s | bytes per CPU s: random %.2f splice %.2f fork %.2f | failed %d | RAM avail %llu MiB | swap %+lld MiB | IO full %.0f%% | disk %s %llu GiB free\n",
+                    (long)(now - t_start) / 60, (long)(now - t_start) % 60, ram_wait ? " [waiting for RAM]" : "", cl, running, cap, paused, films, films_n, run_kind[K_MOVIE] + run_kind[K_BOOT], run_kind[K_RANDOM], stk.played[0], rq, run_kind[K_SPLICE], stk.played[1], sq,
                     run_kind[K_FORK], forks_done, fq, no_gain, forks_ok ? "" : " (stagnation: no more forks)", stack_rate(&stk, 0), stack_rate(&stk, 1), stack_rate(&stk, 2), failed, (unsigned long long)(avail >> 20),
                     (long long)((int64_t)swap_used() - (int64_t)swap0) >> 20, io, base == local ? "local" : "overflow", (unsigned long long)(dfree >> 30));
         }

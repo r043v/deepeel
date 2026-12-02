@@ -53,24 +53,24 @@ static int index_init(Index *x, const uint8_t *src, size_t n, size_t win) {
 static void index_add(Index *x, size_t pos) { uint32_t *s = lookup(x, x->src + pos); if (*s == NONE) *s = (uint32_t)pos; else *s |= AMBIGUOUS; }
 
 // finds the windows of `src` in `dst` and extends each hit while the bytes agree, within the banks
-static void match_runs(const uint8_t *src, size_t sn, const uint8_t *dst, size_t dn, size_t win,
+static void match_runs(size_t bank, const uint8_t *src, size_t sn, const uint8_t *dst, size_t dn, size_t win,
                        const uint32_t *code_sum, const uint8_t *flags, uint8_t *done, uint8_t *out) {
     Index x; if (!index_init(&x, src, sn, win)) return;
     for (size_t s = 0; s + win <= sn; s++) {
-        if ((s & (BANK - 1)) > BANK - win || trivial(src + s, win)) continue;
+        if ((s & (bank - 1)) > bank - win || trivial(src + s, win)) continue;
         if (code_sum && code_sum[s + win] - code_sum[s] < WIN_CODE_MIN) continue;
         index_add(&x, s);
     }
     ptrdiff_t last = 0; int have = 0;
     for (size_t d = 0; d + win <= dn; ) {
-        uint32_t v = (d & (BANK - 1)) > BANK - win ? NONE : *lookup(&x, dst + d);
+        uint32_t v = (d & (bank - 1)) > bank - win ? NONE : *lookup(&x, dst + d);
         size_t s = v;
         if (v != NONE && (v & AMBIGUOUS)) {
             ptrdiff_t c = (ptrdiff_t)d + last;
             if (have && c >= 0 && (size_t)c + win <= sn && !memcmp(src + c, dst + d, win)) s = (size_t)c; else v = NONE;
         }
         if (v == NONE) { d++; continue; }
-        size_t a = d, b = d + win, lo = d & ~(size_t)(BANK - 1), hi = lo + BANK < dn ? lo + BANK : dn;
+        size_t a = d, b = d + win, lo = d & ~(size_t)(bank - 1), hi = lo + bank < dn ? lo + bank : dn;
         while (a > lo && s > d - a && dst[a - 1] == src[s - (d - a) - 1]) a--;
         while (b < hi && s + (b - d) < sn && dst[b] == src[s + (b - d)]) b++;
         for (size_t t = a; t < b; t++) if (!done[t]) { done[t] = 1; uint8_t c = cls(flags[s + t - d]); if (c && !out[t]) out[t] = c; }
@@ -79,14 +79,18 @@ static void match_runs(const uint8_t *src, size_t sn, const uint8_t *dst, size_t
     free(x.slot);
 }
 
-void dp_xpose_gb(const uint8_t *src, size_t sn, const uint8_t *flags, const uint8_t *dst, size_t dn, uint8_t *out) {
-    if (sn < BANK || dn < BANK) return;
-    uint8_t *done = calloc(dn, 1), *ms = mask_operands(src, sn), *md = mask_operands(dst, dn);
+// bank: the unit a match may not cross (the mapper's bank; 0 = a flat ROM, matches run across the whole image).
+// masked: also match the instructions with their operands masked; the masking knows the SM83 encoding only, so the other ISAs get the
+// verbatim and tile passes (a revision moves code by whole blocks: the verbatim windows between two changes still match).
+void dp_xpose(size_t bank, int masked, const uint8_t *src, size_t sn, const uint8_t *flags, const uint8_t *dst, size_t dn, uint8_t *out) {
+    if (!bank) bank = (size_t)1 << 30;
+    if (sn < WIN_VERBATIM || dn < WIN_VERBATIM) return;
+    uint8_t *done = calloc(dn, 1), *ms = masked ? mask_operands(src, sn) : malloc(1), *md = masked ? mask_operands(dst, dn) : malloc(1);
     uint32_t *sum = malloc((sn + 1) * sizeof *sum);
     if (done && ms && md && sum) {
-        match_runs(src, sn, dst, dn, WIN_VERBATIM, NULL, flags, done, out);
+        match_runs(bank, src, sn, dst, dn, WIN_VERBATIM, NULL, flags, done, out);
         sum[0] = 0; for (size_t i = 0; i < sn; i++) sum[i + 1] = sum[i] + ((flags[i] & CODE_BITS) != 0);
-        match_runs(ms, sn, md, dn, WIN_MASKED, sum, flags, done, out);
+        if (masked) match_runs(bank, ms, sn, md, dn, WIN_MASKED, sum, flags, done, out);
         Index x;
         if (index_init(&x, src, sn, TILE)) {
             for (size_t s = 0; s + TILE <= sn; s += TILE) if (!trivial(src + s, TILE) && cls(flags[s]) == DP_XPOSE_DATA && *lookup(&x, src + s) == NONE) index_add(&x, s);
@@ -99,4 +103,8 @@ void dp_xpose_gb(const uint8_t *src, size_t sn, const uint8_t *flags, const uint
         }
     }
     free(done); free(ms); free(md); free(sum);
+}
+void dp_xpose_gb(const uint8_t *src, size_t sn, const uint8_t *flags, const uint8_t *dst, size_t dn, uint8_t *out) {
+    if (sn < BANK || dn < BANK) return;
+    dp_xpose(BANK, 1, src, sn, flags, dst, dn, out);
 }
