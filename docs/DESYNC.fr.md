@@ -902,3 +902,86 @@ alors que la capture précédente divergeait sur chacune. Huit
 octets WRAM diffèrent encore à ce point, dont `$32BC` et `$32FE`.
 Sur 6212M, la première comparaison longue avant ce changement
 localise la divergence vidéo entre les trames 25 001 et 27 501.
+
+### Bits d’open bus de `$4210–$4212` et verrou NMI (profils bsnes)
+
+Dans bsnes (`cpu/mmio/mmio.cpp`), `$4210` renvoie les bits 6–4 du MDR,
+`$4211` les bits 6–0 et `$4212` les bits 5–1. m0boy renvoyait zéro. À la
+trame 86 de 4540M, un `LDA $4212` sur 16 bits lisait `$ffc0` côté m0boy et
+`$ffc2` côté lsnes, car l’octet précédent sur le bus était l’opérande `$42`.
+Les trois registres reprennent maintenant le MDR hors profil Snes9x, qui
+garde sa lecture historique.
+
+Le verrou NMI des profils bsnes ne dépend plus de `frames & 7` : bsnes
+arme `nmi_transition` un seul pas d’interrogation après le front. Le profil
+Snes9x garde son ancienne phase. Sur les 1 000 premières trames de 4540M,
+les trames dont la WRAM diffère passent de 583 à 572. Sur les 600 premières
+de 6212M, elles passent de 182 à 162. Les autres domaines sont inchangés.
+
+Limites relevées sur ces captures. L’écart suivant de 4540M vient de la
+pause de rafraîchissement DRAM, que lsnes place dans l’instruction qui
+franchit `530 + 8 - dma_counter` (H exact, vérifié après chaque cycle de
+bus). m0boy la place après l’instruction qui franchit 536 sur la grille de
+six horloges, d’où une instruction d’écart selon la ligne. Faire varier ce
+seuil de 530 à 538 ne change aucune des mesures : il faut modéliser les
+cycles de bus à l’intérieur de l’instruction, ce que le planificateur par
+instruction ne fait pas. Les captures complètes restent donc divergentes
+(4540M : VRAM à 14 251, 6212M : entre 25 001 et 27 501) ; la synchronisation
+à 100 % de ces deux films n’est pas atteinte.
+
+### Zones inutilisées de la ROM
+
+`tools/rom_unused.py coverage.bin ROM [taille_min] [taille_banque]` lit un
+`coverage.bin` (en-tête `COV1`) et classe chaque octet : couvert (un des
+drapeaux exécution, forcé, copié, compressé, donnée, fermeture statique),
+bourrage (plage uniforme `00`/`FF` non couverte) ou inutilisé (aucun
+drapeau). Sur la couverture des films 360M et 859M d’*Illusion of Gaia*
+(`output/gaia-1.43-two-films-livecoverage`) : 54,5 % des octets couverts,
+8 264 de bourrage, 945 683 (45,1 %) sans preuve d’usage, dont 131 plages de
+1 Ko ou plus (par exemple la banque `0f` entière, 32 Ko). C’est une
+observation de l’outil sur deux parcours de jeu, pas une preuve que ces
+octets sont morts : ils peuvent être des données jamais lues par ces films
+(autres mondes, musiques, textes).
+
+Vérification Snes9x après ces changements : le lanceur refuse le binaire
+`snes9x-1.43-v9/snes9x.exe` (empreinte différente de la référence épinglée) ;
+la capture instrumentée `snes9x-state-capture` passe avec
+`--allow-unpinned-reference`. Le premier écart de `desync run` (trame 5,
+`scpu_regs` octet 0, `0xb7`/`0xb8`) est du bruit de registre. Par domaine, sur
+les 600 premières trames de 859M : VRAM, OAM et CGRAM identiques ; WRAM
+différente sur 9 trames (7 à 19, octets `$72`, `$74`, `$3e`, `$1e9`), puis
+identique ; A-RAM différente sur 592 trames, presque toujours `$00F3`
+(la référence y expose `0xff`, artefact de capture déjà noté) et les ports
+`$F4–$F7`. Résultats identiques avec et sans les changements de cette série
+(observations de l’outil).
+
+## Référence native bsnes (lsnes) et remontée au cycle
+
+`tools/bsnes_native/` rejoue le journal d'entrées d'un `.lsmv` avec le cœur bsnes v085 de lsnes rr2-β23
+(profil *compatibility*), sans lsnes ni Wine. Ces nombres sont des observations de l'outil, pas des mesures
+du matériel.
+
+```
+tools/bsnes_native/build.sh <sources lsnes>/bsnes build/bsnes_native     # patch bsnes-trace.patch + harnais
+deepeel desync run --platform snes --rom ROM --movie F.lsmv --movie-id ID --compat lsnes-v085 \
+    --reference build/bsnes_native/bsnes-native --from-frame 1 --frames N --auto-trace --out DIR
+```
+
+- `--reference` pointe vers un ELF : la source devient le harnais (domaines wram, vram, aram, oam, cgram ;
+  `scpu_regs` n'est pas exposé par libsnes). 1000 trames en ≈ 4 s.
+- `--timing-trace` produit `source.timing.tsv` et `m0boy.timing.tsv` (une ligne par instruction CPU) ;
+  `--timing-watch ADRESSE` (répétable) ou `--timing-watch all` ajoute les accès de bus lus/écrits, au cycle
+  près côté harnais (chaque `op_read`/`op_write` de bsnes). Côté m0boy, `all` couvre les accès WRAM et E/S
+  (les lectures ROM ne sont pas observées : comparer avec `--common-only`).
+- `--auto-trace` : à la première divergence d'état (trame F), relance les trames F-1..F avec `--timing-trace
+  --timing-watch all` dans `DIR/trace-fF/` et affiche, via `tools/desync_first.py`, la première différence
+  d'écriture, de lecture et d'instruction, puis les changements de décalage temporel (`--drift`) : l'événement
+  affiché *avant* chaque changement est celui dont le coût diffère.
+- Utilisation manuelle : `python3 tools/desync_first.py ref.tsv cand.tsv --unit write|read|cpu --common-only
+  --time-tolerance 8 --drift 10`.
+- Oracle bas niveau du harnais : `--line-trace FILE` (D = `dma_counter`, position de la pause DRAM par ligne).
+
+Constat sur Illusion of Gaia 4540M, trame 12 : contenu des 7379 écritures identique ; m0boy écrit `$76` 34 clocks
+trop tôt, de l'autre côté de la capture. Les décalages de 40 clocks alternent d'une instruction à l'autre : la
+pause de refresh DRAM tombe sur une autre instruction (granularité de tranche de m0boy), plus des écarts de 4
+clocks en fin de ligne.

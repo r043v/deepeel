@@ -15,6 +15,34 @@ def wine_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
+def native_lsnes(args):
+    """Replay the LSMV input log with the native bsnes v085 harness (tools/bsnes_native): no Wine, no Lua."""
+    work = Path.cwd()
+    try:
+        with zipfile.ZipFile(args.movie) as movie:
+            (work / "input.txt").write_bytes(movie.read("input"))
+        if args.checkpoint:
+            raise ValueError("the native harness has no savestate support; drop --checkpoint")
+        capture = work / "capture.dsy"
+        # scpu_regs is not exposed by libsnes: the native source compares memory domains only
+        command = [str(args.binary), str(args.rom), str(work / "input.txt"), str(capture),
+                   str(args.from_frame), str(args.frames)]
+        trace = os.environ.get("DEEPEEL_DSY_TIMING_TRACE")
+        if trace:
+            command += ["--timing", trace]
+            watch = os.environ.get("DEEPEEL_DSY_TIMING_WATCH", "")
+            if watch == "all":
+                command.append("--bus-all")
+            elif watch:
+                command += ["--watch", watch]
+            if os.environ.get("DEEPEEL_DSY_TIMING_WATCH_ONLY") == "1":
+                command.append("--bus-only")
+        subprocess.run(command, check=True)
+        capture.replace(args.stream)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"lsnes native capture: {error}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary", "rom", "movie", "stream"):
@@ -31,6 +59,8 @@ def main():
     if args.checkpoint:
         states.mkdir()
     lsnes = args.emulator == "lsnes"
+    if lsnes and args.binary.read_bytes()[:4] == b"\x7fELF":
+        return native_lsnes(args)
     snes9x = args.emulator == "snes9x"
     script = cwd / "capture.lua"
     capture = cwd / "capture.dsy"

@@ -74,10 +74,12 @@ static uint64_t frame(DpMachine *m) {
 static DpTimingTrace timing;
 static uint32_t *timing_watch;
 static size_t timing_watch_count;
+static int timing_watch_all;   /* DEEPEEL_DSY_TIMING_WATCH=all: every observed bus access, as the cycle-level trace */
 
 static void init_timing_watch(void) {
     const char *list = getenv("DEEPEEL_DSY_TIMING_WATCH");
     if (!timing.file || !list || timing_watch) return;
+    if (!strcmp(list, "all")) { timing_watch_all = 1; return; }
     size_t count = 1;
     for (const char *p = list; *p; ++p)
         count += *p == ',';
@@ -109,6 +111,7 @@ static void observe_bus(void *user, uint32_t addr, uint8_t value, int write) {
 }
 
 static int timing_watches(uint32_t addr) {
+    if (timing_watch_all) return 1;
     for (size_t i = 0; i < timing_watch_count; ++i)
         if (addr == timing_watch[i]) return 1;
     return 0;
@@ -122,7 +125,7 @@ static void bus_memory(void *user, uint32_t addr, uint8_t value, int write) {
 static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
     observe_bus(user, addr, value, write);
     if (observers && observers->on_io) observers->on_io(user, addr, value, write);
-    if (!timing_watch_count || timing_watches(addr)) trace_bus(addr, value, write);
+    if ((!timing_watch_count && !timing_watch_all) || timing_watches(addr)) trace_bus(addr, value, write);
 }
 
 static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, uint32_t bytes, unsigned mode) {
@@ -170,7 +173,7 @@ static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     observers = hooks;
     observer_user = user;
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
-                               .wram = hooks || timing_watch_count ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
+                               .wram = hooks || timing_watch_count || timing_watch_all ? bus_memory : NULL, .io = hooks || timing.file ? bus_io : NULL,
                                .dma = hooks && hooks->on_copy ? bus_dma : NULL,
                                .cpu_timing = trace_instructions ? cpu_timing : NULL,
                                .smp_timing = trace_instructions ? smp_timing : NULL};

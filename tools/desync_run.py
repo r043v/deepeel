@@ -57,7 +57,9 @@ def timeline_frames(movie):
 def timing_watch_env(args):
     if not args.timing_watch:
         return {}
-    addresses = ",".join(hex(address) for address in dict.fromkeys(args.timing_watch))
+    addresses = ",".join(address if address == "all" else hex(address) for address in dict.fromkeys(args.timing_watch))
+    if "all" in args.timing_watch:
+        addresses = "all"
     settings = {"DEEPEEL_DSY_TIMING_WATCH": addresses}
     if args.timing_watch_only:
         settings["DEEPEEL_DSY_TIMING_WATCH_ONLY"] = "1"
@@ -150,11 +152,24 @@ SNES9X_LUA51_SHA256 = "e7f71ab646fe4aa48985fd078b61b4b84579da8fcc100b49e6813fd16
 BIZHAWK_LIBSNES_SHA256 = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9"
 
 
+def is_native(reference):
+    """The native bsnes harness (tools/bsnes_native) is an ELF; the published references are Windows executables."""
+    return bool(reference) and reference.is_file() and reference.read_bytes()[:4] == b"\x7fELF"
+
+
 def validate_snes_reference(args, emulator, reference, movie):
     name, suffix, sha256 = SNES_REFERENCE_BINARIES[emulator]
     if not reference:
         raise ValueError(f"the {emulator} source driver requires --reference /path/to/executable")
     binary = fingerprint(reference)
+    if is_native(reference):
+        if name != "lsnes":
+            raise ValueError("the native harness replays lsnes (bsnes v085) films only")
+        binary["native"] = "bsnes v085 compatibility, lsnes rr2-beta23 patchset"
+        with zipfile.ZipFile(movie) as archive:
+            if archive.read("rom.sha256").decode("ascii").strip() != fingerprint(args.rom)["sha256"]:
+                raise ValueError("ROM SHA-256 does not match the LSMV")
+        return name, binary
     if binary["sha256"] != sha256 and not args.allow_unpinned_reference:
         # an instrumented rebuild of the same sources (a new capture domain,
         # say) is legitimate for diagnosis; its output is a tool observation
@@ -206,6 +221,9 @@ def bundled_source(args, stream, emulator, movie, reference):
         # the capture harness traces the same exchanges to its own file
         settings["DEEPEEL_SNES_APU_TRACE"] = str(stream.with_suffix(".ref.apu"))
     if args.timing_trace:
+        if name != "lsnes" or not is_native(reference):
+            if "all" in args.timing_watch:
+                raise ValueError("--timing-watch all needs the native harness (tools/bsnes_native) as --reference")
         if name == "snes9x" and args.timing_watch:
             raise ValueError("the Snes9x harness exposes MMIO only; use --timing-trace without --timing-watch")
         settings.update(timing_watch_env(args))
@@ -406,6 +424,8 @@ def replay(args):
             scanline = 224
         track["anchor"] = f"snes-scanline-{scanline}" if scanline else "movie-frame-end"
         track["domains"] = args.domain or list(DEFAULT_DOMAINS.get(slug, ["wram", "vram", "aram", "oam", "cgram"]))
+        if is_native(references[index]) and not args.domain:
+            track["domains"] = [d for d in track["domains"] if d != "scpu_regs"]
         tracks.append(track)
     inputs = {"rom": fingerprint(args.rom)}
     for index, movie in enumerate(films):
@@ -546,6 +566,35 @@ def inspect_tracks(deepeel, out, manifest):
     return 0 if all(pair["status"] == "match" for pair in report) else result.returncode
 
 
+def auto_trace(args):
+    """Second pass on a diverged session: trace the frames around the first divergence at bus-cycle level."""
+    import copy
+    report = json.loads((args.out / "report.json").read_text(encoding="utf-8"))
+    diverged = [pair for pair in report if pair["status"] == "diverged"]
+    if not diverged:
+        print("auto-trace: no divergence to trace")
+        return
+    frame = diverged[0]["frame_a"]
+    second = copy.copy(args)
+    second.from_frame = max(args.from_frame, frame - 1)
+    second.frames = frame
+    second.out = args.out / f"trace-f{frame}"
+    second.timing_trace, second.timing_watch, second.timing_watch_only = True, ["all"], False
+    second.checkpoint, second.auto_trace = [], False
+    if second.out.exists():
+        shutil.rmtree(second.out)
+    print(f"auto-trace: frames {second.from_frame}-{frame} -> {second.out}")
+    replay(second)
+    first = HERE / "desync_first.py"
+    ref, cand = second.out / "source.timing.tsv", second.out / "m0boy.timing.tsv"
+    for title, extra in (("bus writes", ["--unit", "write"]), ("bus reads", ["--unit", "read"]),
+                         ("CPU instructions", ["--unit", "cpu"])):
+        print(f"\n== first divergence, {title} ==", flush=True)
+        subprocess.run([sys.executable, str(first), str(ref), str(cand), "--common-only",
+                        "--time-tolerance", "8", "--first-frame", str(second.from_frame),
+                        *(["--drift", "12", "--drift-min", "4"] if "cpu" in extra else []), *extra], check=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--deepeel", required=True)
@@ -569,8 +618,13 @@ def main():
                         help="save ROM coverage from the m0boy replay alongside the state stream")
     parser.add_argument("--sample-every", type=int, default=1, help="DSY2 sampling interval; always captures the last frame")
     parser.add_argument("--timing-trace", action="store_true", help="record SNES CPU and SMP instruction timing")
-    parser.add_argument("--timing-watch", type=lambda value: int(value, 0), action="append", default=[],
-                        help="include accesses to this SNES address in the timing trace, repeatable")
+    parser.add_argument("--timing-watch", type=lambda value: value if value == "all" else int(value, 0),
+                        action="append", default=[],
+                        help="include accesses to this SNES address in the timing trace, repeatable; "
+                             "'all' traces every observed bus access (cycle level; native harness reference)")
+    parser.add_argument("--auto-trace", action="store_true",
+                        help="on a divergence, re-run the two frames around it with a full cycle-level bus and "
+                             "instruction trace and print the first differing access (tools/desync_first.py)")
     parser.add_argument("--timing-watch-only", action="store_true",
                         help="record only watched bus accesses in the timing trace")
     parser.add_argument("--apu-trace", action="store_true", help="record SNES APU port exchanges")
@@ -616,7 +670,7 @@ def main():
     if args.timing_watch_only and not args.timing_watch:
         parser.error("--timing-watch-only needs at least one --timing-watch address")
     if args.timing_watch and (not args.timing_trace or args.boot or
-                              any(not 0 <= address <= 0xffffff for address in args.timing_watch)):
+                              any(address != "all" and not 0 <= address <= 0xffffff for address in args.timing_watch)):
         parser.error("--timing-watch needs --timing-trace on a movie and 24-bit addresses")
     if args.timing_trace and (args.platform != "snes" or args.source_driver):
         parser.error("--timing-trace currently requires the bundled SNES drivers")
@@ -628,7 +682,12 @@ def main():
     try:
         if args.inspect_session:
             return inspect_session(args.deepeel, args.inspect_session.resolve())
-        return boot(args) if args.boot else replay(args)
+        if args.boot:
+            return boot(args)
+        status = replay(args)
+        if args.auto_trace and status and not args.timing_trace:
+            auto_trace(args)
+        return status
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(2, f"desync run: {error}\n")
 
