@@ -17,17 +17,19 @@ HOME = os.path.expanduser("~")
 BIZ = os.environ.get("BIZHAWK_DIR", HOME + "/dev/BizHawk")
 EXE = os.environ.get("BIZHAWK_DSY", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bizhawk_dsy/bin/Debug/net48/bizhawk_dsy.exe"))
 # deepeel frame f == oracle capture index f + SHIFT[core]; the BootROM cores also carry the frames deepeel drops
-SHIFT = {"gb": -1, "gbbios": 334, "gbhawk": 333}
+SHIFT = {"pce": int(os.environ.get("BIZHAWK_PCE_SHIFT", "0")), "pcehawk": 0, "gb": -1, "gbbios": 334, "gbhawk": 333}
 WRAM = 0x2000   # deepeel's Game Boy wram domain; the oracle may expose the 32 KiB CGB bank set
 
 
 def identify():
     emu = os.environ.get("DEEPEEL_SOURCE_EMU", "")
-    print(json.dumps({"protocol": 1, "emulator": emu, "platforms": ["gb"], "binary": os.path.realpath(EXE),
+    print(json.dumps({"protocol": 1, "emulator": emu, "platforms": ["gb", "pce"], "binary": os.path.realpath(EXE),
                       "capabilities": ["frame"]}))
 
 
-def pick_core(movie):
+def pick_core(movie, platform="gb"):
+    if platform == "pce":   # BizHawk up to 2.4 recorded on PCEHawk, later on TurboNyma
+        return os.environ.get("BIZHAWK_PCE_CORE", "pcehawk")
     with zipfile.ZipFile(movie) as z:
         head = z.read("Header.txt").decode("utf-8", "replace")
     core = next((l.split(" ", 1)[1].strip() for l in head.splitlines() if l.startswith("Core ")), "Gambatte")
@@ -62,8 +64,8 @@ def main():
     rom = man["inputs"]["rom"]["path"]; movie = tr["movie"]["path"]
     first, last = man["first_frame"], man["last_frame"]
     wanted = set(tr.get("domains") or ["wram"])
-    core = pick_core(movie)
-    sh = SHIFT[core]
+    core = pick_core(movie, man["platform"])
+    sh = SHIFT["pce" if man["platform"] == "pce" else core]
     deepeel = os.environ.get("DEEPEEL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "deepeel"))
     masks = os.path.join(os.getcwd(), "oracle.masks")
     subprocess.run([deepeel, "desync", "masks", movie, masks], check=True, stdout=subprocess.DEVNULL)
@@ -79,7 +81,7 @@ def main():
             src = cap.get(fr + sh) or (cap.get(min(cap)) if fr + sh < min(cap) else None)   # before the first capture: power-on frame
             if src is None:
                 sys.exit("oracle has no capture for frame %d" % fr)
-            keep = [(n, b[:WRAM] if n == "wram" else b) for n, b in src if n in wanted]
+            keep = [(n, b[:WRAM] if n == "wram" and man["platform"] == "gb" else b) for n, b in src if n in wanted]
             if {n for n, _ in keep} != wanted:
                 sys.exit("oracle lacks a requested domain (%s)" % ",".join(sorted(wanted)))
             f.write(struct.pack("<IH", fr, len(keep)))
