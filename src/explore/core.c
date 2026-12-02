@@ -2372,12 +2372,20 @@ static void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc) {
     else if (f > sh->pc_last) { g_bus_f = NULL; fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
 }
 
+// The LCD-off virtual frame clock can cross two frame boundaries inside one step; no instruction runs between them, so the
+// skipped boundaries carry the same state.  The DSY stream stays gapless (the comparison needs consecutive frames).
+static int core_dsy_fill(Shared *sh, DpMachine *m, uint64_t frame) {
+    for (uint64_t k = sh->dsy_last + 1; sh->dsy_last && k < frame; k++)
+        if (!dp_dsy_capture(&sh->dsy, m, (uint32_t)k)) return 0;
+    return dp_dsy_capture(&sh->dsy, m, (uint32_t)frame);
+}
+
 static void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame) {
     pthread_mutex_lock(&sh->mu);
     if (!sh->dsy_failed && frame > sh->dsy_last) {
         if (frame > UINT32_MAX ||
             (!sh->dsy.f && !dp_dsy_open_capture(&sh->dsy, sh->cfg->dsy_path, sh->cfg->dsy_aligned)) ||
-            !dp_dsy_capture(&sh->dsy, m, (uint32_t)frame) || fflush(sh->dsy.f)) {
+            !core_dsy_fill(sh, m, frame) || fflush(sh->dsy.f)) {
             fprintf(stderr, "deepeel: failed to capture frame %llu in %s\n",
                     (unsigned long long)frame, sh->cfg->dsy_path);
             sh->dsy_failed = 1;
