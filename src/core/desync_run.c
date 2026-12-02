@@ -398,7 +398,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
     memset(s, 0, sizeof *s);
     int lr = reference && du_has_suffix(reference, ".so");
     const char *core, *wbx;
-    if (!lr && !(du_has_prefix(emulator, "BizHawk") && dp_bizhawk_core_of(a->platform, &core, &wbx)))
+    if (!lr && !(strcasestr(emulator, "bizhawk") && dp_bizhawk_core_of(a->platform, &core, &wbx)))
         FAIL("no bundled %s reference driver for %s (give --reference CORE.so for a libretro core)", a->platform, emulator);
     if (lr) {
         { const char *L_[] = { a->deepeel, "desync", "lr-reference", reference, a->rom, movie, stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
@@ -416,7 +416,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
 }
 
 static int bundled_source(const Args *a, const char *stream, const char *emulator, const char *movie, const char *reference, Src *s) {
-    if ((!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) || (reference && du_has_suffix(reference, ".so")) || (streq(a->platform, "gb") && !reference && du_has_prefix(emulator, "BizHawk"))) return generic_source(a, stream, emulator, movie, reference, s);
+    if ((!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) || (reference && du_has_suffix(reference, ".so")) || (streq(a->platform, "gb") && !reference && strcasestr(emulator, "bizhawk"))) return generic_source(a, stream, emulator, movie, reference, s);
     if (!streq(a->platform, "snes") || !refbin(emulator)) return gambatte(a, stream, emulator, movie, reference, s);
     memset(s, 0, sizeof *s);
     const char *name; JVal binary;

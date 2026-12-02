@@ -1,10 +1,11 @@
+#define _GNU_SOURCE
 #include "emuprofile.h"
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// Profiles are plain text, one block per recorder: `platform=`, `emu=` (prefix of the TASVideos emulator name), optional
+// Profiles are plain text, one block per recorder: `platform=`, `emu=` (substring of the TASVideos emulator name, case-insensitive: forks match too), optional
 // `note=`, then `KEY=VALUE` environment knobs (suffix ` replay` = ignored for an aligned capture). Blocks are separated
 // by a blank line, '#' starts a comment. The built-in text below is the default; `*.compat` files in $DEEPEEL_COMPAT_DIR
 // (default ./profiles/compat) are loaded on top, so a compatibility patch needs no rebuild.
@@ -66,7 +67,7 @@ const DpEmuProfile *dp_emu_profile_at(size_t i) { return i < dp_emu_profile_coun
 const DpEmuProfile *dp_emu_profile_find(const char *platform, const char *emu) {   // later (file) blocks override earlier ones
     if (!platform || !emu) return NULL;
     for (size_t i = dp_emu_profile_count(); i-- > 0;)
-        if (!strcmp(g_slot[i].p.platform, platform) && !strncmp(emu, g_slot[i].p.emu_prefix, strlen(g_slot[i].p.emu_prefix))) return &g_slot[i].p;
+        if (!strcmp(g_slot[i].p.platform, platform) && strcasestr(emu, g_slot[i].p.emu_prefix)) return &g_slot[i].p;
     return NULL;
 }
 int dp_emu_profile_apply(const char *platform, const char *emu, int aligned) {
