@@ -234,6 +234,14 @@ de cette commande prennent en charge BK2, LSMV et SMV. Le cœur doit
   pilote doit reproduire le schéma du cœur intégré pour la plateforme
   correspondante. Les repères intra-trame restent un jalon distinct.
 
+Pilote fourni pour Game Boy : `tools/bizhawk_gb_driver.py`, adossé à un vrai
+BizHawk (`tools/bizhawk_dsy`, cœur Gambatte, Gambatte avec boot ROM ou GBHawk
+selon l'en-tête du film). Il faut exporter `DEEPEEL_SOURCE_EMU` au nom exact
+TASVideos de l'émulateur du film. La trame 1 est un écart attendu (l'oracle
+n'a pas de capture avant la première trame ; le pilote la remplace par la
+première capture). Le décalage d'index et la révision réelle de BizHawk
+(2.11.1) sont indiqués dans le journal du pilote.
+
 Le superviseur compare le nom exact de l'émulateur attendu à celui
 déclaré par le pilote externe.
 
