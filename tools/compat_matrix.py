@@ -24,6 +24,8 @@ ROMS = {  # TASVideos game id -> (platform for desync run, [candidate ROMs])
     "2168": ("pce", ["pce/Bonk III - Bonk's Big Adventure (USA).pce"]),
     "211": ("snes", ["snes/Illusion of Gaia (USA).sfc"]), "249": ("snes", ["snes/Plok (USA).sfc"]),
     "604": ("sms", ["sms/Alex Kidd in Miracle World (UE) (V1.1) [!].sms", "sms/Alex Kidd in Miracle World (J) [!].sms"]),
+    "553": ("sms", ["sms/Castle of Illusion Starring Mickey Mouse (U) (V1.1) [!].sms", "sms/Castle of Illusion Starring Mickey Mouse (U) (V1.0) [!].sms"]),
+    "964": ("sms", ["sms/Sonic The Hedgehog (UE) [!].sms"]),
     "587": ("gg", ["gg/Sonic the Hedgehog (USA).gg"]),
 }
 
@@ -49,8 +51,16 @@ SNES_FRAMES = {"lsnes": 300, "BizHawk": 120, "Snes9x": 1200}
 def run_case(plat, rom, c, frames):
     # the tool reports only the first divergence: follow transient ones (healed_frame) to see whether the run ends in a match or a sustained divergence
     ff, blips, res = 0, [], None
-    for _ in range(8):
-        res = run_once(plat, rom, c, frames, ff)
+    res = run_once(plat, rom, c, frames, 0)
+    try: sc = json.load(open(f"{OUT}/{c['id']}/report.json"))[0].get("screen")
+    except (OSError, ValueError, IndexError, KeyError): sc = None
+    if sc:   # the screen decides (src/core/screencmp.h): a RAM byte that differs while the game screen stays equal is not a desync
+        ram = res if res.startswith("diverged") else "RAM equal"
+        txt = "%d frames, screen %.2f%% mean, %d/%d frames over %g%%, longest run %d; %s" % (sc["compared"], sc["mean_pct"], sc["off"], sc["compared"], sc["threshold_pct"], sc["longest_run"], ram[:90])
+        if sc["verdict"] == "match": return "match (%s)" % txt
+        return "diverged (frame %d, screen %s, %s)" % (sc["first_off"], "sustained" if sc["verdict"] == "diverged" else "transient", txt)
+    for i in range(8):
+        if i: res = run_once(plat, rom, c, frames, ff)
         try: rj = json.load(open(f"{OUT}/{c['id']}/report.json"))[0]
         except (OSError, ValueError, IndexError, KeyError): break
         if not res.startswith("diverged") or rj.get("persistence") != "transient" or not rj.get("healed_frame"): break

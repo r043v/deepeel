@@ -238,6 +238,9 @@ internal static class Program
 			}
 			using var w = new BinaryWriter(File.Create(args[3]));
 			w.Write(Encoding.ASCII.GetBytes("DSY1"));
+			var scrPath = Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_OUT"); BinaryWriter scrOut = null;
+			int scrEvery = int.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_EVERY"), out var se) && se > 0 ? se : 1;
+			if (!string.IsNullOrEmpty(scrPath)) { scrOut = new BinaryWriter(File.Create(scrPath)); scrOut.Write(Encoding.ASCII.GetBytes("DSC1")); }
 			for (int f = 0; f < frames; f++)
 			{
 				curF = f + 1; if (addPad != null && curF == ptLo - 1) { addPad(); addPad = null; }
@@ -259,6 +262,14 @@ internal static class Program
 					tw.Write("P6\n" + bw2 + " " + bh2 + "\n255\n"); tw.Flush();
 					foreach (var p in vb2) { ms2.WriteByte((byte)((p >> 16) & 0xFF)); ms2.WriteByte((byte)((p >> 8) & 0xFF)); ms2.WriteByte((byte)(p & 0xFF)); }
 					File.WriteAllBytes(System.IO.Path.Combine(ppmDir, "f" + (f + 1).ToString("D6") + ".ppm"), ms2.ToArray());
+				}
+				// DEEPEEL_SCREEN_OUT=<file> (DEEPEEL_SCREEN_EVERY=n): the frame's screen as a DSC1 record (src/core/screencmp.h), compared by `desync run`
+				if (scrOut != null && (f + 1) % scrEvery == 0)
+				{
+					var vbs = vp.GetVideoBuffer(); int sw = vp.BufferWidth, sh = vp.BufferHeight;
+					scrOut.Write((uint)(f + 1)); scrOut.Write((ushort)sw); scrOut.Write((ushort)sh);
+					for (int i = 0; i < sw * sh; i++) { int q = vbs[i]; scrOut.Write((ushort)((((q >> 19) & 31) << 11) | (((q >> 10) & 63) << 5) | ((q >> 3) & 31))); }
+					scrOut.Flush();
 				}
 				if (feed != null)
 				{

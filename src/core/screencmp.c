@@ -1,0 +1,96 @@
+#include "screencmp.h"
+#include <stdlib.h>
+#include <string.h>
+#include "../explore/flightrec.h"
+
+struct DpScrWriter { FILE *f; uint32_t every; };
+
+DpScrWriter *dp_scr_open_env(void) {
+    const char *p = getenv("DEEPEEL_SCREEN_OUT");
+    if (!p || !*p) return NULL;
+    FILE *f = fopen(p, "wb");
+    if (!f) return NULL;
+    fwrite("DSC1", 1, 4, f);
+    DpScrWriter *w = calloc(1, sizeof *w);
+    const char *e = getenv("DEEPEEL_SCREEN_EVERY");
+    w->f = f; w->every = e && atoi(e) > 0 ? (uint32_t)atoi(e) : 1;
+    return w;
+}
+
+int dp_scr_wants(const DpScrWriter *w, uint64_t frame) { return w && frame % w->every == 0; }
+
+void dp_scr_put(DpScrWriter *w, uint64_t frame, const uint32_t *px, int width, int height) {
+    if (!w || !px || width <= 0 || height <= 0 || width > 0xffff || height > 0xffff) return;
+    uint8_t h[8] = { (uint8_t)frame, (uint8_t)(frame >> 8), (uint8_t)(frame >> 16), (uint8_t)(frame >> 24),
+                     (uint8_t)width, (uint8_t)(width >> 8), (uint8_t)height, (uint8_t)(height >> 8) };
+    fwrite(h, 1, 8, w->f);
+    size_t n = (size_t)width * height;
+    uint8_t *row = malloc(n * 2);
+    for (size_t i = 0; i < n; i++) {
+        uint32_t p = px[i]; uint16_t v = (uint16_t)(((p >> 19) & 31) << 11 | ((p >> 10) & 63) << 5 | ((p >> 3) & 31));
+        row[2 * i] = (uint8_t)v; row[2 * i + 1] = (uint8_t)(v >> 8);
+    }
+    fwrite(row, 2, n, w->f); free(row);
+    fflush(w->f);
+}
+
+void dp_scr_close(DpScrWriter *w) { if (!w) return; fclose(w->f); free(w); }
+
+typedef struct { FILE *f; uint32_t frame, w, h; uint16_t *buf; size_t cap; int have; } Rd;
+
+static int rd_next(Rd *r) {
+    uint8_t h[8];
+    if (fread(h, 1, 8, r->f) != 8) { r->have = 0; return 0; }
+    r->frame = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; r->w = h[4] | h[5] << 8; r->h = h[6] | h[7] << 8;
+    size_t n = (size_t)r->w * r->h;
+    if (n > r->cap) { r->buf = realloc(r->buf, n * 2); r->cap = n; }
+    if (fread(r->buf, 2, n, r->f) != n) { r->have = 0; return 0; }
+    r->have = 1; return 1;
+}
+
+static uint32_t expand(uint16_t v) {   // RGB565 back to 0x00RRGGBB, replicating the high bits into the low ones
+    uint32_t r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31;
+    return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+}
+
+static int rd_open(Rd *r, const char *path) {
+    memset(r, 0, sizeof *r);
+    r->f = fopen(path, "rb");
+    char m[4];
+    if (!r->f || fread(m, 1, 4, r->f) != 4 || memcmp(m, "DSC1", 4)) { if (r->f) fclose(r->f); return 0; }
+    rd_next(r); return 1;
+}
+
+int dp_scr_compare(const char *pa, const char *pb, double threshold, uint8_t tol, DpScrStats *o) {
+    memset(o, 0, sizeof *o); o->threshold_pct = threshold; o->tol = tol;
+    Rd a, b;
+    if (!rd_open(&a, pa)) return 0;
+    if (!rd_open(&b, pb)) { fclose(a.f); free(a.buf); return 0; }
+    uint32_t *xa = NULL, *xb = NULL; size_t cap = 0; uint32_t run = 0; double sum = 0;
+    while (a.have && b.have) {
+        if (a.frame < b.frame) { rd_next(&a); continue; }
+        if (b.frame < a.frame) { rd_next(&b); continue; }
+        size_t na = (size_t)a.w * a.h, nb = (size_t)b.w * b.h, nm = na > nb ? na : nb;
+        if (nm > cap) { xa = realloc(xa, nm * 4); xb = realloc(xb, nm * 4); cap = nm; }
+        for (size_t i = 0; i < na; i++) xa[i] = expand(a.buf[i]);
+        for (size_t i = 0; i < nb; i++) xb[i] = expand(b.buf[i]);
+        if (a.w != b.w || a.h != b.h) o->size_mismatch++;
+        uint32_t dpx, tpx; double mae;
+        double pct = dp_flight_compare_screens(xa, (int)a.w, (int)a.h, xb, (int)b.w, (int)b.h, tol, &dpx, &tpx, &mae);
+        o->compared++; sum += pct;
+        if (pct > o->max_pct) { o->max_pct = pct; o->max_frame = a.frame; }
+        int off = pct >= threshold;
+        o->last_frame_off = (uint32_t)off;
+        if (off) { o->off++; if (!o->first_off) o->first_off = a.frame; if (++run > o->longest_run) o->longest_run = run; } else run = 0;
+        rd_next(&a); rd_next(&b);
+    }
+    o->mean_pct = o->compared ? sum / o->compared : 0;
+    fclose(a.f); fclose(b.f); free(a.buf); free(b.buf); free(xa); free(xb);
+    return 1;
+}
+
+const char *dp_scr_verdict(const DpScrStats *s) {
+    if (s->longest_run >= DP_SCR_SUSTAINED_RUN || (s->last_frame_off && s->longest_run >= DP_SCR_TRANSIENT_RUN)) return "diverged";
+    if (s->longest_run >= DP_SCR_TRANSIENT_RUN) return "transient";
+    return "match";
+}

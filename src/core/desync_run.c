@@ -8,6 +8,7 @@
 #include "desync.h"
 #include "dputil.h"
 #include "desync_watch.h"
+#include "screencmp.h"
 #include "desync_src.h"
 #include "platforms.h"
 #include "../explore/md_ref_feed.h"
@@ -90,6 +91,7 @@ typedef struct {
     const char *compat;
     Longs checkpoint, save_states;
     Strv core;
+    long screen_every;           // --screen-every N: screen stream every N frames (0 off, -1 auto: every frame up to 20000 frames, then every 10th)
     int watch, third;           // live watch instead of a capture session
     WatchOpts wo;
 } Args;
@@ -255,6 +257,13 @@ typedef struct {
     int has_adapter; JVal adapter; char *coverage; int has_ck; JVal ck;
 } Driver;
 
+// Screen stream (src/core/screencmp.h): both cores write their frames next to the capture; inspect compares them
+static void screen_env(const Args *a, const char *stream, Strv *settings) {
+    long every = a->screen_every >= 0 ? a->screen_every : (a->frames > 20000 ? 10 : 1);
+    if (!stream || !every) return;
+    char *t = du_fmt("%s.scr", stream); sv_set(settings, "DEEPEEL_SCREEN_OUT", t); free(t);
+    sv_setf(settings, "DEEPEEL_SCREEN_EVERY", "%ld", every);
+}
 static void timing_watch_env(const Args *a, Strv *settings) {
     if (!a->timing_watch.n) return;
     if (lg_has_all(&a->timing_watch)) sv_set(settings, "DEEPEEL_DSY_TIMING_WATCH", "all");
@@ -300,6 +309,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     sv_setf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
     sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame);
     sv_set(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
+    screen_env(a, stream, &s->settings);
     if (a->state_every && !a->save_states.n) sv_set(&s->settings, "DEEPEEL_HISTORY_DUMP_MAX", "50000");
     if (caps(a->platform)->apu && stream && a->apu_trace) { char *t = du_with_suffix(stream, ".apu"); sv_set(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
     if (a->coverage) { char *t = du_with_suffix(stream, ".coverage"); sv_add(&s->command, "--state-dir"); sv_add(&s->command, t); sv_add(&s->command, "--no-frontier"); free(t); }
@@ -424,6 +434,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
     sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
     sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
     if (a->timing_trace && stream) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
+    if (!lr) screen_env(a, stream, &s->settings);   // BizHawk cores write the stream (bizhawk_dsy); other oracles have none yet
     sv_add(&s->caps, "frame");
     return 1;
 }
@@ -593,6 +604,27 @@ static int write_report_txt(const char *out, const char *text) {
     fputs(text, stdout); return ok;
 }
 
+// Screen verdict of a pair: share of pixels off per frame, aggregated.  A RAM difference with a healed screen is not a desync.
+static void attach_screen(const char *out, const char *s1, const char *s2, JVal *pr, JBuf *lines) {
+    char *a = du_fmt("%s/%s.scr", out, s1), *b = du_fmt("%s/%s.scr", out, s2);
+    const char *ep = getenv("DEEPEEL_SCREEN_PCT"), *et = getenv("DEEPEEL_SCREEN_TOL");
+    double pct = ep && *ep ? atof(ep) : DP_SCR_DEFAULT_PCT; int tol = et && *et ? atoi(et) : DP_SCR_DEFAULT_TOL;
+    DpScrStats st;
+    if (du_is_file(a) && du_is_file(b) && dp_scr_compare(a, b, pct, (uint8_t)tol, &st) && st.compared) {
+        const char *v = dp_scr_verdict(&st);
+        JVal o = dpj_new(J_OBJ);
+        dpj_set(&o, "verdict", dpj_s(v)); dpj_set(&o, "compared", dpj_n(st.compared)); dpj_set(&o, "off", dpj_n(st.off));
+        dpj_set(&o, "off_share_pct", dpj_n(100.0 * st.off / st.compared)); dpj_set(&o, "mean_pct", dpj_n(st.mean_pct));
+        dpj_set(&o, "max_pct", dpj_n(st.max_pct)); dpj_set(&o, "max_frame", dpj_n(st.max_frame));
+        dpj_set(&o, "longest_run", dpj_n(st.longest_run)); dpj_set(&o, "first_off", dpj_n(st.first_off));
+        dpj_set(&o, "threshold_pct", dpj_n(pct)); dpj_set(&o, "tolerance", dpj_n(tol)); dpj_set(&o, "size_mismatch", dpj_n(st.size_mismatch));
+        dpj_set(pr, "screen", o);
+        jb_printf(lines, "  screen: %s (%u frame(s) compared, %u off at >= %g%% of pixels (tol %d), mean %.3f%%, max %.2f%% at frame %u, longest run %u%s)\n",
+                  v, st.compared, st.off, pct, tol, st.mean_pct, st.max_pct, st.max_frame, st.longest_run, st.size_mismatch ? "; sizes differ" : "");
+    }
+    free(a); free(b);
+}
+
 static int inspect_session(const char *deepeel, const char *out, int *status) {
     char *mp = du_join(out, "manifest.json"); size_t n; uint8_t *txt = du_read_file(mp, &n); free(mp);
     if (!txt) return 0;
@@ -652,6 +684,7 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         for (size_t i = 0; i < pairs->n; i++) {
             JVal pr = pairs->kids[i]; memset(&pairs->kids[i], 0, sizeof pairs->kids[i]);
             describe_pair(s1, s2, &pr, &lines);
+            attach_screen(out, s1, s2, &pr, &lines);
             all_match &= streq(dpj_str(dpj_get(&pr, "status"), ""), "match");
             dpj_set(&pr, "track", dpj_n(dpj_num(dpj_get(tr, "index"), 0)));
             dpj_set(&pr, "emulator", dpj_s(dpj_str(dpj_get(tr, "emulator"), "")));
@@ -1022,7 +1055,7 @@ static int run_watch(Args *a) {
 
 int dp_desync_run(int argc, char **argv) {
     Args a; memset(&a, 0, sizeof a);
-    a.deepeel = du_self_exe(); a.platform = NULL; a.frames = -1; a.from_frame = 1; a.sample_every = 1; a.flight_mb = -1; a.state_every = -1; a.trace_tolerance = 8; a.trace_drift = 12; a.trace_drift_min = 4;
+    a.deepeel = du_self_exe(); a.platform = NULL; a.frames = -1; a.from_frame = 1; a.sample_every = 1; a.screen_every = -1; a.flight_mb = -1; a.state_every = -1; a.trace_tolerance = 8; a.trace_drift = 12; a.trace_drift_min = 4;
     a.wo.fps = -1; a.wo.flight_mb = -1; a.wo.flight_disk_every = -1; a.wo.diverge_pct = -1;
     for (int i = 0; i < argc; i++) {
         const char *o = argv[i];
@@ -1048,6 +1081,9 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--resume-from")) a.resume_from = atol(VAL);
         else if (!strcmp(o, "--state-dir")) a.state_dir = VAL;
         else if (!strcmp(o, "--sample-every")) a.sample_every = atol(VAL);
+        else if (!strcmp(o, "--screen-every")) a.screen_every = atol(VAL);
+        else if (!strcmp(o, "--screen-pct")) setenv("DEEPEEL_SCREEN_PCT", VAL, 1);
+        else if (!strcmp(o, "--screen-tol")) setenv("DEEPEEL_SCREEN_TOL", VAL, 1);
         else if (!strcmp(o, "--timing-trace")) a.timing_trace = 1;
         else if (!strcmp(o, "--timing-watch")) { const char *v = VAL; lg_add(&a.timing_watch, !strcmp(v, "all") ? -1 : strtol(v, NULL, 0)); }
         else if (!strcmp(o, "--auto-trace")) a.auto_trace = 1;

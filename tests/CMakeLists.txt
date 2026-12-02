@@ -795,3 +795,7 @@ add_test(NAME flightrec COMMAND test_flightrec ${CMAKE_CURRENT_BINARY_DIR}/fligh
 
 add_test(NAME core_dos COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_dos.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
 set_tests_properties(core_dos PROPERTIES TIMEOUT 30)
+
+add_executable(test_screencmp test_screencmp.c)
+target_link_libraries(test_screencmp PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
+add_test(NAME screencmp COMMAND test_screencmp WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
