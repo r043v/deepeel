@@ -12,7 +12,7 @@
 #include "wsmach.h"
 #include "ws.h"
 #include "ws_bizhawk_boot.h"
-#include "../../cpu/v30mz/v30mz.h"
+#include "../cpu/v30mz/v30mz.h"
 
 enum { WS_LINEAR_W = 224, WS_LINEAR_H = 144 };
 

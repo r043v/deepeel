@@ -7,7 +7,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "../../core/dpmachine.h"
+#include "../core/dpmachine.h"
 #include "ws.h"
 
 // the bridge machine: the runtime is a plain struct member (no globals), the

@@ -1,5 +1,5 @@
 // ws_machine.c: the WonderSwan m0boy runtime as a DpMachine (spec §7.2).
-// The kernel-facing wrapper over the bridge (src/platform/ws/wsmach.c): a
+// The kernel-facing wrapper over the bridge (src/mach/wsmach.c): a
 // flat 20-bit linear bus whose ROM image maps through the bank registers at
 // $20000 and up; the machine owns one heap runtime per instance, so clones
 // are plain new machines.
@@ -10,7 +10,7 @@
 #include "../core/dpmachine.h"
 #include "../explore/core.h"
 #include "../cpu/v30mz/v30mz.h"
-#include "../platform/ws/wsmach.h"
+#include "wsmach.h"
 #include "../platform/ws/ws_platform.h"
 #include "ws.h"
 

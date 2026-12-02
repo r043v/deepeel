@@ -36,7 +36,7 @@ d'écran de `desync run` ne s'applique donc pas à ces cibles. Contrat unique : 
 l'image **native** (jamais le panneau de la cible META) ; repli générique depuis un instantané de la
 VRAM quand le cœur n'a pas de rendu de ligne.
 
-**A3. Règle de rangement des cœurs (S, déplacement sans changement de logique).** Aujourd'hui `nesmach`,
+**A3. Règle de rangement des cœurs (S, déplacement sans changement de logique) — FAIT pour `pcemach`, `ngpmach`, `wsmach` (désormais dans `src/mach/`) ; les backends Sega (`src/platform/sega/`) restent, imbriqués avec `closure`/`command`.** Aujourd'hui `nesmach`,
 `mdmach` sont dans `src/mach`, mais `pcemach` (2 277 l.), `ngpmach`, `wsmach`, les backends Sega sont
 dans `src/platform`. Choisir une règle (proposition : l'émulation dans `src/mach/<plateforme>/`, le
 registre et les films dans `src/platform/<plateforme>/`) et l'appliquer à tous.

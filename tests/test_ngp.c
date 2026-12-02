@@ -6,7 +6,7 @@
 #include <string.h>
 #include "../src/core/dpmachine.h"
 #include "../src/cpu/tlcs900/tlcs900.h"
-#include "../src/platform/ngp/ngpmach.h"
+#include "../src/mach/ngpmach.h"
 #include "test_util.h"
 
 int main(int argc, char **argv) {

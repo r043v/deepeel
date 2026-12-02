@@ -6,7 +6,7 @@
 #define DP_NGPMACH_H
 #include <stdint.h>
 #include <stddef.h>
-#include "../../core/dpmachine.h"
+#include "../core/dpmachine.h"
 
 int dp_ngp_init(const uint8_t *data, size_t size);   // owns a copy, installs the BIOS, resets
 void dp_ngp_close(void);

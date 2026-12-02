@@ -580,7 +580,7 @@ add_dependencies(deepeel_nes dp_nes_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_z80 deepeel_nes deepeel_core)
 set(DP_PCE_RUNTIME "${M0BOY_DIR}/targets/pce/runtime")
 add_library(deepeel_pce_runtime STATIC
-  src/platform/pce/pcemach.c
+  src/mach/pcemach.c
   ${DP_PCE_RUNTIME}/huc6280.c
   ${DP_PCE_RUNTIME}/vdc.c
   ${DP_PCE_RUNTIME}/psg.c)
@@ -613,7 +613,7 @@ add_library(deepeel_ngp_raw STATIC
   src/cpu/tlcs900/tlcs900.c
   src/mach/ngp_isa.c
   src/mach/ngp_machine.c
-  src/platform/ngp/ngpmach.c
+  src/mach/ngpmach.c
   src/platform/ngp/registry.c
   ${DP_NGP_RUNTIME}/ngp.c
   ${DP_NGP_RUNTIME}/ngp_cpu.c
@@ -654,7 +654,7 @@ add_library(deepeel_ws_raw STATIC
   ${DP_DOS_RUNTIME}/dos_assets.c
   src/mach/ws_isa.c
   src/mach/ws_machine.c
-  src/platform/ws/wsmach.c
+  src/mach/wsmach.c
   src/platform/ws/registry.c
   ${DP_WS_RUNTIME}/ws.c
   ${DP_WS_RUNTIME}/ws_cpu.c

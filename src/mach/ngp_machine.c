@@ -1,5 +1,5 @@
 // ngp_machine.c: the Neo Geo Pocket m0boy runtime as a DpMachine (spec §7.2).
-// The kernel-facing wrapper over the bridge (src/platform/ngp/ngpmach.c):
+// The kernel-facing wrapper over the bridge (src/mach/ngpmach.c):
 // the same thread-local machine, the generic geometry of a 24-bit flat bus
 // whose ROM image maps at $200000/$800000.
 #include <stdlib.h>
@@ -8,7 +8,7 @@
 #include "../core/dpmachine.h"
 #include "../explore/core.h"
 #include "../cpu/tlcs900/tlcs900.h"
-#include "../platform/ngp/ngpmach.h"
+#include "ngpmach.h"
 #include "../platform/ngp/ngp_platform.h"
 #include "ngp.h"     // the m0boy runtime's machine global (thread-local here)
 

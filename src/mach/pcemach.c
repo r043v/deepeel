@@ -21,8 +21,8 @@ int pce_sat_hdw;
 #include "pce.c"
 #undef pce_bus_read
 #undef pce_bus_write
-#include "pce.h"
-#include "../../core/dpmachine.h"
+#include "../platform/pce/pce.h"
+#include "../core/dpmachine.h"
 static void (*frame_hook_fn)(void);
 static unsigned boot_master(void) { const char *e = getenv("PCE_BOOT0"); return e ? (unsigned)atoi(e) : 237u; }   // calibration knob: master clocks of the first line piece
 int pce_vce_model;      // the VCE's vblank counter drives the VDC's phase re-arm (TurboNyma; PCEHawk rewinds at line 0)
