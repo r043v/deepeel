@@ -1,0 +1,7 @@
+# BizHawk (GPGX-derived Game Gear/SMS core): the movie frame ends 70 lines (15960 Z80 cycles) before line 0, i.e. at the
+# start of line 192, so the vblank interrupt and the game's reaction land in the NEXT captured frame. Found by tracing the
+# interrupt PCs of Genesis Plus GX against m0boy (Sonic GG 3483M: 3000 frames, divergence 3 -> 540, 143 differing frames).
+platform=gg
+emu=BizHawk 2
+note=frame boundary 70 lines before line 0 (GG_FRAME_PHASE, m0boy gamegear runtime)
+GG_FRAME_PHASE=15960

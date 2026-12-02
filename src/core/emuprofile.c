@@ -11,7 +11,10 @@
 static const char BUILTIN[] =
     "platform=md\nemu=Gens\n"
     "note=Gens-rr profile: 488-cycle lines, Starscream timings, Gens DMA and input latch; the film input is seen one frame later\n"
-    "DP_MD_GENS=1\nDP_TAS_PAD_SHIFT=1 replay\n";
+    "DP_MD_GENS=1\nDP_TAS_PAD_SHIFT=1 replay\n\n"
+    "platform=gg\nemu=BizHawk 2\n"
+    "note=frame boundary 70 lines before line 0 (GG_FRAME_PHASE, m0boy gamegear runtime)\n"
+    "GG_FRAME_PHASE=15960\n";
 
 typedef struct { DpEmuProfile p; char *text; } Slot;
 static Slot *g_slot; static size_t g_n, g_cap; static int g_loaded;
