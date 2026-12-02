@@ -162,6 +162,7 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     if (!strcmp(sys, "gb")) {   // BizHawk's three Game Boy cores; the movie header says which recorded it. Shifts measured on SML/SML2 (docs/DESYNC.fr.md)
         const char *c = a.core ? a.core : dp_gb_movie_core(movie);
         if (!strcmp(c, "gbhawk")) shift = 333; else if (!strcmp(c, "gbbios")) shift = 334; else if (!strcmp(c, "gb")) shift = -1; else return usage("bizhawk-reference", "unknown --core");
+        fprintf(stderr, "bizhawk-reference: Game Boy oracle core %s, capture shift %+ld\n", c, shift);
         core = c; a.core = NULL; g_wram_cap = 0x2000;
     }
     if (a.core) { if (!dp_bizhawk_core_of(a.core, &core, &wbx) && strcmp(a.core, core)) return usage("bizhawk-reference", "unknown --core"); }
