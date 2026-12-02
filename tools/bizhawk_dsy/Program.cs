@@ -23,6 +23,7 @@ using BizHawk.Emulation.Cores.Consoles.NEC.PCE;
 using BizHawk.Emulation.Cores.PCEngine;
 using BizHawk.Emulation.Cores.Nintendo.NES;
 using BizHawk.Emulation.Cores.Nintendo.Gameboy;
+using BizHawk.Emulation.Cores.Nintendo.GBHawk;
 using BizHawk.Emulation.Cores.Waterbox;
 using BizHawk.Emulation.Cores.Consoles.SNK;
 using SMSHawk = BizHawk.Emulation.Cores.Sega.MasterSystem.SMS;
@@ -101,6 +102,13 @@ internal static class Program
 				case "gbc":
 					return new Gameboy(coreComm, GameInfo.NullInstance, rom, new(), new Gameboy.GambatteSyncSettings
 					{ ConsoleMode = system == "gbc" ? Gameboy.GambatteSyncSettings.ConsoleModeType.GBC : Gameboy.GambatteSyncSettings.ConsoleModeType.GB }, true);
+				case "gbhawk":   // GBHawk (BizHawk 2.0-2.3 era Game Boy core, boots the DMG BootROM); BIZHAWK_GB_BIOS = the boot ROM file
+					{
+						var bios = Environment.GetEnvironmentVariable("BIZHAWK_GB_BIOS") ?? (Environment.GetEnvironmentVariable("HOME") + "/dev/m0boy/roms/gb/[BIOS] Nintendo Game Boy Boot ROM (World) (Rev 1).gb");
+						efp.UseReflectionCache(new[] { "gbbios" }, _ => File.OpenRead(bios));   // the provider only knows embedded resources: serve the file under one name
+						efp.EmbedPathMap[new FirmwareID("GB", "World")] = "gbbios";
+					}
+					return new GBHawk(coreComm, GameInfo.NullInstance, rom, new(), new GBHawk.GBSyncSettings { ConsoleMode = GBHawk.GBSyncSettings.ConsoleModeType.GB });
 				case "pce":   // TurboNyma (Mednafen PCE, waterbox), the BizHawk PC Engine core
 					return new TurboNyma(new CoreLoadParameters<NymaCore.NymaSettings, NymaCore.NymaSyncSettings>
 					{
@@ -116,7 +124,7 @@ internal static class Program
 				case "ngp":   // NeoPop (Mednafen, waterbox), the BizHawk NGP core; the movie's .ngc extension selects the Color BIOS path
 					return new NeoGeoPort(coreComm, rom, GameInfo.NullInstance, new(), new(), deterministic: true, ".ngc");
 				default:
-					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | pce | pcehawk | ngp)");
+					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | gbhawk | pce | pcehawk | ngp)");
 					Environment.Exit(2);
 					return null;
 			}
@@ -134,7 +142,7 @@ internal static class Program
 			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), masks.Length) : masks.Length) + dl;
 			using var fe = new DummyFrontend((efp, config, coreComm) => (Make(args[0], rom, coreComm, efp), 0));
 			var def = fe.Core.ControllerDefinition;
-			var pre = args[0] == "ngp" || args[0] == "gb" || args[0] == "gbc" ? "" : "P1 ";   // NGP and Gambatte: no port prefix   // NGP: the NeoPop controller has no port prefix
+			var pre = args[0] == "ngp" || args[0] == "gb" || args[0] == "gbc" || args[0] == "gbhawk" ? "" : "P1 ";   // NGP and Gambatte: no port prefix   // NGP: the NeoPop controller has no port prefix
 			string[] NamesFor(string prefix)
 			{
 				var nm = new string[8];
