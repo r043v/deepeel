@@ -37,7 +37,7 @@ static const PlatCmd PLATFORMS[] = {
 typedef struct { const char *name; int bundled_reference, timing, batch, resume, boot, compat, apu; } PlatCaps;
 static const PlatCaps CAPS[] = {
     { "snes", 1, 1, 1, 1, 1, 1, 1 },
-    { "md", 1, 0, 0, 0, 0, 0, 0 }, { "nes", 1, 0, 0, 0, 0, 0, 0 }, { "pce", 1, 0, 0, 0, 0, 0, 0 }, { "sms", 1, 0, 0, 0, 0, 0, 0 },
+    { "md", 1, 1, 0, 0, 0, 0, 0 }, { "nes", 1, 1, 0, 0, 0, 0, 0 }, { "pce", 1, 1, 0, 0, 0, 0, 0 }, { "sms", 1, 1, 0, 0, 0, 0, 0 },   // timing = the instruction trace (CPU rows) of both sides
     { "ngp", 1, 0, 0, 0, 0, 0, 0 }, { "gb", 1, 0, 0, 0, 0, 0, 0 }, { "gbc", 1, 0, 0, 0, 0, 0, 0 },   // frame-by-frame DSY against BizHawk / libretro (desync_src.c)     // bundled drivers: timing trace, native-state resume, batch, boot, movie compat profiles
 };
 static const PlatCaps NOCAPS = {0};
@@ -858,7 +858,8 @@ static void auto_trace(const Args *a) {
     for (size_t i = 0; rep && i < rep->n; i++) if (streq(dpj_str(dpj_get(&rep->kids[i], "status"), ""), "diverged")) { div = &rep->kids[i]; break; }
     if (!div) { printf("auto-trace: no divergence to trace\n"); return; }
     long frame = (long)dpj_num(dpj_get(div, "frame_a"), 0);
-    if (!a->reference.n || !is_native(a->reference.v[0])) {   // bus-level traces need the native bsnes harness (tools/bsnes_native)
+    int snes = streq(a->platform, "snes");
+    if (snes && (!a->reference.n || !is_native(a->reference.v[0]))) {   // bus-level traces need the native bsnes harness (tools/bsnes_native)
         printf("auto-trace: skipped, the reference is not the native bsnes harness (no bus-level trace available); the first divergence is frame %ld\n", frame);
         return;
     }
@@ -867,8 +868,9 @@ static void auto_trace(const Args *a) {
     s.out = du_fmt("%s/trace-f%ld", a->out, frame);
     s.timing_trace = 1; s.timing_watch = (Longs){0}; lg_add(&s.timing_watch, -1); s.timing_watch_only = 0;
     s.checkpoint = (Longs){0}; s.auto_trace = 0;
-    s.save_states = (Longs){0}; lg_add(&s.save_states, frame - 1); lg_add(&s.save_states, frame);
+    s.save_states = (Longs){0}; if (snes) { lg_add(&s.save_states, frame - 1); lg_add(&s.save_states, frame); }
     s.state_every = 0; s.no_auto_trace = 1;
+    if (!snes) { s.timing_watch = (Longs){0}; }   // the other platforms trace instructions only (no bus-level rows)
     long best = 0; char *md = du_fmt("%s/m0boy", a->state_dir); DIR *d = opendir(md);
     for (struct dirent *e; d && (e = readdir(d));) {
         long f; char tail[16];
@@ -883,7 +885,7 @@ static void auto_trace(const Args *a) {
     if (!replay(&s, &st)) { fprintf(stderr, "desync run: auto-trace skipped (%s); the comparison report above stands\n", du_err); return; }
     char *ref = du_fmt("%s/source.timing.tsv", s.out), *cand = du_fmt("%s/m0boy.timing.tsv", s.out);
     static const struct { const char *title, *unit; } passes[] = { { "bus writes", "write" }, { "bus reads", "read" }, { "CPU instructions", "cpu" } };
-    for (int i = 0; i < 3; i++) {
+    for (int i = snes ? 0 : 2; i < 3; i++) {
         printf("\n== first divergence, %s ==\n", passes[i].title); fflush(stdout);
         Proc p = {0}; sv_add(&p.argv, a->deepeel); sv_add(&p.argv, "desync"); sv_add(&p.argv, "first"); sv_add(&p.argv, ref); sv_add(&p.argv, cand);
         { const char *L_[] = { "--common-only", "--time-tolerance" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&p.argv, L_[q_]); sv_addf(&p.argv, "%ld", a->trace_tolerance); sv_add(&p.argv, "--first-frame"); }

@@ -19,10 +19,22 @@ Testing/
 build2/
 tools/smshawk_dump/bin/
 tools/smshawk_dump/obj/
-tools/bizhawk_md_live/bin/
-tools/bizhawk_md_live/obj/
 tools/bizhawk_dsy/bin/
 tools/bizhawk_dsy/obj/
 
 # BizHawk/Mono crash dumps
 mono_crash.*.json
+
+# caches NuGet, sorties de construction et sessions d'agents
+tools/*/.nuget/
+tools/*/.local/
+tools/*/obj/
+tools/*/bin/
+.zcode/
+__pycache__/
+*.pyc
+*.cards
+*.ngpflash
+mono_crash.*.json
+/*.png
+/*.ppm

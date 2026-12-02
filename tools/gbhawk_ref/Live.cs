@@ -8,7 +8,7 @@ using BizHawk.Emulation.Cores.Nintendo.GBHawk;
 
 // GBHawk live reference tile for the deepeel watch window: `gbh --live ROM inputs.txt BIOS FEED [dmg]`.
 // Same feed layout as src/explore/md_ref_feed.h (DpMdRefFeed); the core stays within two frames of the
-// frame counter the window publishes (`leader`), exactly like tools/gb_ref_live.
+// frame counter the window publishes (`leader`), exactly like `deepeel desync lr-feed`.
 static class Live {
     const int Magic = 0x52464D44, Max = 426 * 262, Size = 36 + Max * 4;
     public static int Run(string[] a) {

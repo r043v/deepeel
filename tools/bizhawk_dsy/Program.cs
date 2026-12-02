@@ -40,7 +40,28 @@ namespace BizhawkDsy
 		public GameInfo Game => GameInfo.NullInstance;
 	}
 
-	internal static class Program
+	internal sealed class PcSink : ITraceSink
+{
+	public int Frame;
+	private readonly StreamWriter _w; private readonly int _first;
+	public PcSink(string path, string first)
+	{
+		_w = new StreamWriter(path) { AutoFlush = false };
+		_first = first != null ? int.Parse(first) : 1;
+		_w.Write("frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
+	}
+	public void Put(TraceInfo info)
+	{
+		if (Frame < _first) return;
+		var d = info.Disassembly; int n = 0;
+		while (n < d.Length && Uri.IsHexDigit(d[n])) n++;
+		if (n == 0 || n > 6) return;   // not an instruction line
+		_w.Write(Frame + "\t0\tcpu\t0\t0\t" + Convert.ToUInt32(d.Substring(0, n), 16).ToString("x6") + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n");
+	}
+	public void Close() { _w.Flush(); _w.Dispose(); }
+}
+
+internal static class Program
 	{
 		private static readonly string[] Words = { "Up", "Down", "Left", "Right", "B", "A", "Select", "Start" };
 
@@ -164,6 +185,17 @@ namespace BizhawkDsy
 					return null;
 				}, null, null)); };
 			}
+			// BIZHAWK_TRACE=<file>: the core's CPU instruction trace as a timing TSV (`deepeel desync first --unit cpu` reads it): one row per
+			// executed instruction, frame = the movie frame being run, pc from the head of the core's own disassembly line
+			var tracePath = Environment.GetEnvironmentVariable("BIZHAWK_TRACE");
+			PcSink traceSink = null;
+			if (tracePath != null)
+			{
+				var tr = fe.Core.ServiceProvider.GetService<ITraceable>();
+				if (tr == null) { Console.Error.WriteLine("this core has no CPU trace (ITraceable)"); Environment.Exit(3); }
+				traceSink = new PcSink(tracePath, Environment.GetEnvironmentVariable("DEEPEEL_DSY_FROM"));
+				tr.Sink = traceSink;
+			}
 			using var w = new BinaryWriter(File.Create(args[3]));
 			w.Write(Encoding.ASCII.GetBytes("DSY1"));
 			for (int f = 0; f < frames; f++)
@@ -176,6 +208,7 @@ namespace BizhawkDsy
 				}
 				if (feed != null && syncFeed) while (f + 1 > dl && feed.ReadUInt32(28) + 2 < (uint)(f + 1 - dl)) Thread.Yield();   // two frames of slack: the lockstep ping-pong with 1 ms sleeps capped the pair near 7 frames/s   // replay sync: frame f+1 only once deepeel has published it
 				var tf = DateTime.UtcNow;
+				if (traceSink != null) traceSink.Frame = f + 1 - dl;
 				fe.Core.FrameAdvance(controller, true, false);
 				// BIZHAWK_PPM_DIR=<dir>: write the frame as <dir>/f000001.ppm (binary P6, native resolution), for pixel comparison with deepeel's --save-frames
 				var ppmDir = Environment.GetEnvironmentVariable("BIZHAWK_PPM_DIR");
@@ -221,6 +254,7 @@ namespace BizhawkDsy
 					w.Write(buf);
 				}
 			}
+			if (traceSink != null) traceSink.Close();
 		}
 	}
 }

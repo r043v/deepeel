@@ -16,7 +16,7 @@ propre point de reprise. L’inventaire distingue ces deux capacités.
 | [`gb_sync_check.py`](../tools/gb_sync_check.py), [`desync gambatte-reference`](../src/core/desync_ref.c) | Orchestrent m0boy et Gambatte pour un BK2. Empreintes par banque, reprise du diagnostic sur une fenêtre détaillée, première trame divergente par bloc et adresses significatives. Les filtres et la lecture des champs sont spécifiques à la GB/GBC. |
 | [`bizhawk_dsy`](../tools/bizhawk_dsy/Program.cs) | Exporte des domaines mémoire depuis GPGX, SMSHawk, NesHawk, TurboNyma, PCEHawk et NeoPop. Rejoue des masques de manette. La SNES et l’export des états natifs restent à raccorder. |
 | [`lr_dsy`](../tools/lr_dsy.c), [`lr play`](../src/mach/lr_cmd.c), [adaptateur libretro](../src/mach/lr_machine.c) | Producteur de domaines RAM et, séparément, pilote de trame avec sauvegarde et restauration de l’état opaque lorsque le cœur les expose. `lr play` vérifie la reproductibilité. Les masques de `lr_dsy` couvrent huit boutons et ne représentent pas les resets intra-trame. |
-| [`--watch`](../src/gui/fbwatch.c), [flux de référence](../src/explore/md_ref_feed.h) et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo existants pour [Gambatte](../tools/gb_ref_live.c), [GBHawk](../tools/gbhawk_ref/Live.cs), [BizHawk](../tools/bizhawk_dsy/Program.cs), [GPGX](../tools/gpgx_lr_live.c) et [ClownMDEmu](../tools/md_ref_live.c). |
+| [`--watch`](../src/gui/fbwatch.c), [flux de référence](../src/explore/md_ref_feed.h) et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo : [BizHawk](../tools/bizhawk_dsy/Program.cs), les cœurs libretro via `deepeel desync lr-feed` (Gambatte, Genesis Plus GX…), [GBHawk](../tools/gbhawk_ref/Live.cs) et [ClownMDEmu](../tools/md_ref_live.c). |
 | [`desync trace-cmp`](../src/core/desync_tracecmp.c), [`desync first --unit cpu`](../src/core/desync_trace.c) | `trace-cmp` compare deux traces textuelles `I pc k=v` après alignement sur une suite d’instructions commune, replie les boucles d’attente avec `--collapse` et affiche le contexte et les derniers accès registres de chaque côté. `first --unit cpu --drift` joue le même rôle sur les TSV de timing. |
 | Sondes `*_compare_reference` | [GG/SMS](../tools/gg_compare_reference.c) contre Genesis Plus GX, [Mega Drive](../tools/md_compare_reference.c) contre ClownMDEmu, [MSX](../tools/msx_compare_reference.c) contre fMSX, [NES](../tools/nes_compare_reference.c) contre Nestopia et [PCE](../tools/pce_compare_reference.c) contre Beetle PCE. Rejouent les mêmes entrées et comparent la RAM, parfois avec une empreinte d’image. Leurs différences de frontière de trame et de démarrage sont utiles à l’adaptation. |
 | Producteurs et diagnostics spécialisés | [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), [`dsy_cmp.py`](../tools/dsy_cmp.py) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
@@ -442,8 +442,16 @@ image sur le bloc `wram` (le seul que tous les producteurs partagent ; `--domain
 - `desync lr-reference CORE.so ROM FILM OUT.dsy [--frames N] [--from-frame N]` : tout cœur libretro (`wram`, `vram`, `sram`
   s'il les expose). Choisi par `--reference CORE.so`.
 
-Limites : pas de trace de timing, de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela
-suppose une instrumentation propre à chaque cœur de référence) .
+Trace d'instructions (`--timing-trace`, et `--auto-trace` par défaut à la première divergence) : MD, NES, PCE et SMS
+écrivent `source.timing.tsv` (BizHawk, via son interface `ITraceable`) et `m0boy.timing.tsv` (une ligne `cpu` par
+instruction : trame, `pc`) ; `desync first --unit cpu` les compare. Seul le PC est comparable (pas d'horloge ni de
+registres hors SNES). Observation de l'outil sur Sonic 1 (MD, 300 trames) : les deux traces existent, mais les boucles d'attente
+(`$29AC/$29B0`) sont jouées en entier par BizHawk (≈ 11 000 instructions par trame) et abrégées par m0boy (≈ 650) ; la
+comparaison ne s'aligne donc qu'une fois sortie de ces boucles (choisir `--first-frame` sur la trame du premier écart DSY).
+Les cœurs sans `ITraceable` (NGP, TurboNyma) et libretro n'ont pas de trace.
+
+Limites : pas de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela suppose une
+instrumentation propre à chaque cœur de référence).
 
 **Manettes** : toutes les manettes du film (jusqu'à 4) sont rejouées — `lr-reference`/`lr-feed` pilotent les ports libretro 0 à 3, BizHawk reçoit la deuxième manette par `BIZHAWK_MASKS_P2` (fichier `.p2` écrit à côté des masques). `desync masks FILM OUT [--port N]` extrait la manette N ; un port sans aucun appui est refusé (« idle »). La reprise d'une couverture interrompue est la norme : `deepeel ROM` relit `<rom>.deepeel/state` et continue la pile.
 

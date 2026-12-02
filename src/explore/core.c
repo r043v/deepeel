@@ -322,6 +322,7 @@ typedef struct {
     DpDsyWriter dsy;
     uint64_t dsy_last;
     int dsy_failed;
+    FILE *pcf; int pc_state; uint64_t pc_first, pc_last;   // DEEPEEL_DSY_TIMING_TRACE instruction rows (pc_state 0 = not decided, 1 = on, 2 = off)
     const DpMachine *snap_m;   // geometry for the periodic coverage snapshot
 } Shared;
 
@@ -2342,6 +2343,25 @@ static void core_phase(const DpCoreConfig *cfg, const char *phase, unsigned rnd_
     if (fclose(o) || rename(tmp, path)) unlink(tmp);
 }
 
+// One `cpu` row per executed instruction of the unshifted movie replay: the TSV `deepeel desync first --unit cpu` reads, frame = the
+// DSY boundary being reached.  The SNES machine writes its own richer trace, so it is left alone.
+static void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc) {
+    if (sh->pc_state == 2) return;
+    if (!sh->pc_state) {
+        const char *tp = getenv("DEEPEEL_DSY_TIMING_TRACE"), *a = getenv("DEEPEEL_DSY_FROM"), *b = getenv("DEEPEEL_DSY_FRAMES");
+        sh->pc_state = 2;
+        if (!tp || !*tp || !sh->cfg->dsy_aligned || !m->name || !strcmp(m->name, "snes")) return;
+        sh->pcf = fopen(tp, "w");
+        if (!sh->pcf) { perror(tp); return; }
+        sh->pc_first = a ? strtoull(a, NULL, 10) : 1; sh->pc_last = b ? strtoull(b, NULL, 10) : ~0ull;
+        fprintf(sh->pcf, "frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
+        sh->pc_state = 1;
+    }
+    uint64_t f = m->frame(m) + 1;
+    if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t0\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, pc & 0xffffff);
+    else if (f > sh->pc_last) { fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
+}
+
 static void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame) {
     pthread_mutex_lock(&sh->mu);
     if (!sh->dsy_failed && frame > sh->dsy_last) {
@@ -3259,6 +3279,7 @@ static void run_path(Worker *w, Pending *p) {
             if (pre) m->save(m, pre);
             else { cond = 0; stack_cond = 0; }
         }
+        if (tas && !tas_shift && sh->pc_state != 2) pc_trace_row(sh, m, pc);
         if (!m->run(m)) { free(pre); break; }
         if (!cur_forced && have_flow && fi.kind == DP_FLOW_INDIRECT && loc->jtent) jt_note(&w->cobs, m);
         if (stack_cond) {
@@ -3948,6 +3969,14 @@ static int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *ou
     return ok;
 }
 
+// DEEPEEL_DSY_TIMING_TRACE on a platform without its own timing trace: one `cpu` row per executed instruction (the TSV
+// `deepeel desync first --unit cpu` reads, the same layout as BizHawk's BIZHAWK_TRACE), frame = the boundary being reached
+typedef struct { FILE *f; uint32_t frame, first, last; } PcTrace;
+static void pc_trace_step(void *user, uint32_t pc, uint8_t op, int entry) {
+    PcTrace *t = user; (void)op; (void)entry;
+    if (t->frame >= t->first && t->frame <= t->last) fprintf(t->f, "%u\t0\tcpu\t0\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", t->frame, pc & 0xffffff);
+}
+
 static int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
     const char *from = getenv("DEEPEEL_DSY_FROM");
     const char *stop = getenv("DEEPEEL_DSY_FRAMES");
@@ -3959,22 +3988,32 @@ static int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
         (m->attach && !m->attach(m)) || m->frame(m) != 0) return 0;
     DpDsyWriter writer;
     if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) return 0;
-    if (m->observe) m->observe(m, NULL, NULL);
+    PcTrace pt = { NULL, 0, first, last };
+    static const DpObservers pc_obs = { .on_step = pc_trace_step };
+    const char *tp = getenv("DEEPEEL_DSY_TIMING_TRACE");
+    if (tp && *tp && m->name && strcmp(m->name, "snes") && m->observe) {   // the SNES machine writes its own, richer, trace
+        pt.f = fopen(tp, "w");
+        if (!pt.f) { perror(tp); dp_dsy_close(&writer); return 0; }
+        fprintf(pt.f, "frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
+        m->observe(m, &pc_obs, &pt);
+    } else if (m->observe) m->observe(m, NULL, NULL);
     uint32_t frame = 0;
     while (frame < last && (!cfg->stop_requested || !*cfg->stop_requested)) {
         const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
         m->set_input(m, input);
-        ++frame;
+        ++frame; pt.frame = frame;
         if (!m->advance_frame(m, cfg->save_frames != NULL) || m->frame(m) != frame) break;
         if (frame >= first && (frame == last || (frame - first) % stride == 0) &&
             !dp_dsy_capture(&writer, m, frame)) break;
         if (cfg->save_frames) core_save_frame(cfg, m, frame);
         if (frame == last && fflush(writer.f) == 0) {
             dp_dsy_close(&writer);
+            if (pt.f) fclose(pt.f);
             return 1;
         }
     }
     dp_dsy_close(&writer);
+    if (pt.f) fclose(pt.f);
     fprintf(stderr, "deepeel: movie capture stopped at frame %u of %u\n", frame, last);
     return 0;
 }
@@ -4576,6 +4615,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
 
 cleanup:
     dp_dsy_close(&sh.dsy);
+    if (sh.pcf) { fclose(sh.pcf); sh.pcf = NULL; }
     if (ok && cfg->dsy_aligned && !sh.dsy_last && !sh.dsy_failed)
         fprintf(stderr, "deepeel: no TAS frames captured in %s\n", cfg->dsy_path);
     if (sh.dsy_failed || (cfg->dsy_aligned && !sh.dsy_last)) ok = 0;

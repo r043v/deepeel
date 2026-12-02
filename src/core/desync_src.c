@@ -114,7 +114,7 @@ static int dsy1_to_dsy2(const char *in, const char *out, long from, long to) {
     return 1;
 }
 
-typedef struct { const char *pos[4]; int np; long frames, from; const char *core; } RefArgs;
+typedef struct { const char *pos[4]; int np; long frames, from; const char *core, *platform; unsigned lead, at, ins; } RefArgs;
 static int parse_ref(const char *who, int argc, char **argv, int need, RefArgs *r, int *rc) {
     r->frames = -1; r->from = 1;
     for (int i = 0; i < argc; i++) {
@@ -124,6 +124,8 @@ static int parse_ref(const char *who, int argc, char **argv, int need, RefArgs *
             const char *v = argv[++i];
             if (!strcmp(o, "--frames")) r->frames = atol(v); else if (!strcmp(o, "--from-frame")) r->from = atol(v);
             else if (!strcmp(o, "--core")) r->core = v;
+            else if (!strcmp(o, "--platform")) r->platform = v;
+            else if (!strcmp(o, "--shift")) { if (sscanf(v, "%u:%u:%u", &r->lead, &r->at, &r->ins) < 1) { *rc = usage(who, "--shift is LEAD[:AT:INS]"); return 0; } }
             else { *rc = usage(who, "unknown option"); return 0; }
         } else if (r->np < 4) r->pos[r->np++] = o; else { *rc = usage(who, "too many arguments"); return 0; }
     }
@@ -150,6 +152,11 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     free(mk);
     if (!dp_bizhawk_write_masks(movie, masks, n)) return usage("bizhawk-reference", du_err);
     Strv env = {0}; sv_add(&env, "BIZHAWK_DSY_RANGE_UNSET=1");   // full domains: the comparison needs every byte
+    const char *tt = getenv("DEEPEEL_DSY_TIMING_TRACE");   // set by `desync run --timing-trace`: the core's instruction trace
+    if (tt && *tt) {
+        sv_addf(&env, "BIZHAWK_TRACE=%s", tt);
+        if (a.from > 0) sv_addf(&env, "DEEPEEL_DSY_FROM=%ld", a.from);
+    }
     pid_t pid = dp_bizhawk_spawn(bh, hawk, core, rom, masks, raw, n, &env, NULL);
     if (pid < 0) return usage("bizhawk-reference", "cannot start mono");
     rc = du_wait(pid, 0);
@@ -161,17 +168,35 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
 }
 
 // ------------------------------------------------------------------------------------------------ libretro
+// Movie mask bits (U D L R B A C/Select Start) to libretro joypad ids.  The Genesis Plus GX pad is B=B, A=Y, C=A.
+static int g_md;
 static uint16_t to_retro(uint8_t m) {
-    static const int id[8] = { 4, 5, 6, 7, 0, 8, 2, 3 };   // Up Down Left Right B A Select Start -> joypad ids
+    static const int id[8] = { 4, 5, 6, 7, 0, 8, 2, 3 }, idmd[8] = { 4, 5, 6, 7, 0, 1, 8, 3 };
+    const int *t = g_md ? idmd : id;
     uint16_t r = 0;
-    for (int i = 0; i < 8; i++) if (m & (1u << i)) r |= (uint16_t)(1u << id[i]);
+    for (int i = 0; i < 8; i++) if (m & (1u << i)) r |= (uint16_t)(1u << t[i]);
     return r;
 }
-// every controller the movie drives: masks[port] (NULL for an absent pad); port 0 is the caller's
-static void lr_ports(const char *movie, uint8_t *first, size_t nfirst, uint8_t *pm[4], size_t pn[4]) {
+static int is_md(const RefArgs *a) {
+    if (a->platform) return !strcmp(a->platform, "md");
+    const char *e = strrchr(a->pos[1], '.');
+    return e && (!strcasecmp(e, ".md") || !strcasecmp(e, ".gen") || !strcasecmp(e, ".smd"));
+}
+// --shift LEAD:AT:INS: LEAD neutral frames first, INS more after movie frame AT (a core that boots later than the movie's)
+static uint8_t *shifted(const uint8_t *m, size_t n, const RefArgs *a, size_t *out) {
+    unsigned at = a->at > n ? (unsigned)n : a->at;
+    uint8_t *v = calloc(n + a->lead + a->ins + 1, 1);
+    memcpy(v + a->lead, m, at); memcpy(v + a->lead + at + a->ins, m + at, n - at);
+    *out = n + a->lead + a->ins;
+    return v;
+}
+// every controller the movie drives: pm[port] (NULL for an absent pad)
+static void lr_ports(const RefArgs *a, uint8_t *first, size_t nfirst, uint8_t *pm[4], size_t pn[4]) {
+    g_md = is_md(a);
     pm[0] = first; pn[0] = nfirst;
-    for (int p = 1; p < 4; p++) pm[p] = dp_movie_masks_port(movie, p, &pn[p]);
+    for (int p = 1; p < 4; p++) pm[p] = dp_movie_masks_port(a->pos[2], p, &pn[p]);
     du_err[0] = 0;
+    if (a->lead || a->ins) for (int p = 0; p < 4; p++) if (pm[p]) { uint8_t *v = shifted(pm[p], pn[p], a, &pn[p]); if (p) free(pm[p]); pm[p] = v; }   // pm[0] stays the caller's
 }
 static void lr_input(DpLibretro *lr, uint8_t *const pm[4], const size_t pn[4], long fr) {
     for (int p = 0; p < 4; p++) if (pm[p]) dp_lr_set_input(lr, (unsigned)p, to_retro(fr < (long)pn[p] ? pm[p][fr] : 0));
@@ -190,7 +215,8 @@ int dp_desync_lr_reference(int argc, char **argv) {
     size_t nm; uint8_t *mk = dp_movie_masks(a.pos[2], &nm);
     if (!mk) return usage("lr-reference", du_err);
     long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
-    uint8_t *pm[4]; size_t pn[4]; lr_ports(a.pos[2], mk, nm, pm, pn);
+    uint8_t *pm[4]; size_t pn[4]; lr_ports(&a, mk, nm, pm, pn);
+    if (pn[0] > (size_t)n) n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
     DpLibretro *lr = lr_start("lr-reference", a.pos[0], a.pos[1], &rc);
     if (!lr) { free(mk); return rc; }
     FILE *o = fopen(a.pos[3], "wb");
@@ -204,12 +230,15 @@ int dp_desync_lr_reference(int argc, char **argv) {
         const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
         for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (d[i] && sz[i]) nb++; else d[i] = NULL; }
         put_u32(o, (uint32_t)(fr + 1)); fwrite(&nb, 2, 1, o);
+        static uint8_t sw[0x10000];   // the Genesis Plus GX RAM is 16-bit-word swapped: back to the 68000's byte order
+        if (g_md && d[0] && sz[0] == sizeof sw) { for (unsigned i = 0; i < sizeof sw; i++) sw[i] = d[0][i ^ 1]; d[0] = sw; }
         for (int i = 0; i < 3; i++) if (d[i]) { uint8_t nl = (uint8_t)strlen(blk[i].name); fwrite(&nl, 1, 1, o); fwrite(blk[i].name, 1, nl, o); put_u32(o, (uint32_t)sz[i]); fwrite(d[i], 1, sz[i], o); }
     }
     fclose(o); dp_lr_close(lr); free(mk);
     return 0;
 }
 
+static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 static volatile sig_atomic_t g_stop;
 static void on_sig(int s) { (void)s; g_stop = 1; }
 
@@ -238,12 +267,19 @@ int dp_desync_lr_feed(int argc, char **argv) {
     long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
     DpMdRefFeed *feed = dp_md_ref_feed_open(a.pos[3], 0);
     if (!feed) { free(mk); return usage("lr-feed", "cannot open the feed"); }
-    uint8_t *pm[4]; size_t pn[4]; lr_ports(a.pos[2], mk, nm, pm, pn);
+    uint8_t *pm[4]; size_t pn[4]; lr_ports(&a, mk, nm, pm, pn);
+    n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
     DpLibretro *lr = lr_start("lr-feed", a.pos[0], a.pos[1], &rc);
     if (!lr) { free(mk); return rc; }
     signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
+    double t0 = now_s(), waited = 0, lastmove = t0; uint32_t lastleader = 0;
     for (long fr = 0; fr < n && !g_stop; fr++) {
-        while (!g_stop && feed->leader + 2 < (uint32_t)(fr + 1)) usleep(500);
+        for (; !g_stop;) {   // within two frames of the candidate; a stopped candidate releases after 2 s (90 s before its first frame)
+            double t = now_s(); uint32_t ld = feed->leader;
+            if (ld != lastleader) { lastleader = ld; lastmove = t; }
+            if ((uint32_t)fr <= ld + 2 || (lastleader != 0 && t - lastmove > 2.0) || (lastleader == 0 && t - t0 > 90.0)) break;
+            usleep(1000); waited += 0.001;
+        }
         lr_input(lr, pm, pn, fr);
         dp_lr_advance(lr, 1);
         int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
@@ -253,6 +289,8 @@ int dp_desync_lr_feed(int argc, char **argv) {
         uint32_t *out = malloc((size_t)ow * oh * 4);
         for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) out[y * ow + x] = px[y * sy * w + x * sx];
         dp_md_ref_publish(feed, out, ow, oh, (uint32_t)(fr + 1), (uint32_t)n, fr + 1 == n);
+        double busy = now_s() - t0 - waited;   // the producer's own speed, without the time spent waiting for the candidate
+        if (fr > 0 && fr % 30 == 0 && busy > 0.01) feed->unsync_x10 = (uint32_t)(10.0 * fr / busy);
         free(px); free(out);
     }
     dp_lr_close(lr); free(mk);
