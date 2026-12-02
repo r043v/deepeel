@@ -1689,6 +1689,35 @@ static void md_regs_print(void) {
                dp_md_regs[i].category);
 }
 
+// The exploration options every kernel-driven platform command accepts alike (watch window, caps, progress,
+// jobs); returns 1 when argv[*i] was consumed (and advances *i past its value).
+static int explore_common_option(DpCoreConfig *cfg, int argc, char **argv, int *i, int *watch, const char **dump) {
+    const char *o = argv[*i];
+    const int more = *i + 1 < argc;
+    if (!strcmp(o, "--watch-dump") && more) {
+        const char *path = argv[++*i];
+        if (dump) *dump = path;
+        setenv("DP_WATCH_SMOOTH", "0", 0);
+        if (!cfg->watch_every) cfg->watch_every = 2;
+    } else if (!strcmp(o, "--watch")) {   // the kernel's game-screen window (SDL2), 1..60 img/s (default 30)
+        int fps = 30;
+        if (more && argv[*i + 1][0] >= '0' && argv[*i + 1][0] <= '9') fps = atoi(argv[++*i]);
+        if (fps < 1) fps = 1;
+        if (fps > 60) fps = 60;
+        if (watch) *watch = 1;
+        cfg->watch_every = (unsigned)(60 / fps);
+    } else if (!strcmp(o, "--max-total") && more) cfg->max_total = strtoull(argv[++*i], NULL, 0);
+    else if (!strcmp(o, "--fork-cap") && more) cfg->fork_site_cap = (uint32_t)strtoul(argv[++*i], NULL, 0);
+    else if (!strcmp(o, "--progress") && more) cfg->progress_secs = (unsigned)strtoul(argv[++*i], NULL, 0);
+    else if (!strcmp(o, "--cov-every") && more) cfg->snap_secs = (unsigned)strtoul(argv[++*i], NULL, 0);
+    else if (!strcmp(o, "--jobs") && more) {
+        ++*i;
+        if (!strcmp(argv[*i], "auto")) { cfg->jobs = (unsigned)auto_jobs(); cfg->adaptive = 1; }
+        else cfg->jobs = (unsigned)strtoul(argv[*i], NULL, 0);
+    } else return 0;
+    return 1;
+}
+
 static int cmd_md(int argc, char **argv) {
     const char *md_rtcode = NULL;
     if (argc < 4) return usage(), 2;
@@ -1724,17 +1753,7 @@ static int cmd_md(int argc, char **argv) {
             }
             int used = dp_core_parse_option(&kcfg, argc, argv, i);
             if (used) { i += used - 1; continue; }
-            if (!strcmp(argv[i], "--watch-dump") && i + 1 < argc) { md_kdump = argv[++i]; setenv("DP_WATCH_SMOOTH", "0", 0); if (!kcfg.watch_every) kcfg.watch_every = 2; continue; }
-            if (!strcmp(argv[i], "--watch")) {   // the kernel publishes the replayed movie's screen at 1..60 img/s (default 30)
-                int fps = 30; if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') fps = atoi(argv[++i]);
-                if (fps < 1) fps = 1; if (fps > 60) fps = 60;
-                md_kwatch = 1; kcfg.watch_every = (unsigned)(60 / fps);
-            }
-            else if (!strcmp(argv[i], "--max-total") && i + 1 < argc) kcfg.max_total = strtoull(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--fork-cap") && i + 1 < argc) kcfg.fork_site_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--progress") && i + 1 < argc) kcfg.progress_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--cov-every") && i + 1 < argc) kcfg.snap_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--jobs") && i + 1 < argc) { ++i; if (!strcmp(argv[i], "auto")) { kcfg.jobs = (unsigned)auto_jobs(); kcfg.adaptive = 1; } else kcfg.jobs = (unsigned)strtoul(argv[i], NULL, 0); }
+            if (explore_common_option(&kcfg, argc, argv, &i, &md_kwatch, &md_kdump)) continue;
         }
         DpMdMach *mm = dp_mdmach_open(c.rom, c.size);
         if (mm) dp_mdmach_reset(mm);   // power-on state: the 68000 starts from the vectors (without it the path faults)
@@ -1837,18 +1856,8 @@ static int cmd_ngp(int argc, char **argv) {
             }
             int used = dp_core_parse_option(&kcfg, argc, argv, i);
             if (used) { i += used - 1; continue; }
-            if (!strcmp(argv[i], "--watch-dump") && i + 1 < argc) { kdump = argv[++i]; setenv("DP_WATCH_SMOOTH", "0", 0); if (!kcfg.watch_every) kcfg.watch_every = 2; continue; }
-            if (!strcmp(argv[i], "--watch")) {   // the kernel's game-screen window (SDL2)
-                int fps = 30; if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') fps = atoi(argv[++i]);
-                if (fps < 1) fps = 1; if (fps > 60) fps = 60;
-                kwatch = 1; kcfg.watch_every = (unsigned)(60 / fps);
-            }
-            else if (!strcmp(argv[i], "--max-total") && i + 1 < argc) kcfg.max_total = strtoull(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--fork-cap") && i + 1 < argc) kcfg.fork_site_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--progress") && i + 1 < argc) kcfg.progress_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--cov-every") && i + 1 < argc) kcfg.snap_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--jobs") && i + 1 < argc) { ++i; if (!strcmp(argv[i], "auto")) { kcfg.jobs = (unsigned)auto_jobs(); kcfg.adaptive = 1; } else kcfg.jobs = (unsigned)strtoul(argv[i], NULL, 0); }
-            else if (!strcmp(argv[i], "--text") && i + 1 < argc) ++i;   // the outputs: written by core_outputs from argv
+            if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, &kdump)) continue;
+            if (!strcmp(argv[i], "--text") && i + 1 < argc) ++i;   // the outputs: written by core_outputs from argv
             else if (!strcmp(argv[i], "--map") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--summary") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--cov") && i + 1 < argc) ++i;
@@ -2361,18 +2370,8 @@ static int cmd_ws(int argc, char **argv) {
             }
             int used = dp_core_parse_option(&kcfg, argc, argv, i);
             if (used) { i += used - 1; continue; }
-            if (!strcmp(argv[i], "--watch-dump") && i + 1 < argc) { setenv("DP_WATCH_SMOOTH", "0", 0); if (!kcfg.watch_every) kcfg.watch_every = 2; continue; }
-            if (!strcmp(argv[i], "--watch")) {
-                int fps = 30; if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') fps = atoi(argv[++i]);
-                if (fps < 1) fps = 1; if (fps > 60) fps = 60;
-                kwatch = 1; kcfg.watch_every = (unsigned)(60 / fps);
-            }
-            else if (!strcmp(argv[i], "--max-total") && i + 1 < argc) kcfg.max_total = strtoull(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--fork-cap") && i + 1 < argc) kcfg.fork_site_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--progress") && i + 1 < argc) kcfg.progress_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--cov-every") && i + 1 < argc) kcfg.snap_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(argv[i], "--jobs") && i + 1 < argc) { ++i; if (!strcmp(argv[i], "auto")) { kcfg.jobs = (unsigned)auto_jobs(); kcfg.adaptive = 1; } else kcfg.jobs = (unsigned)strtoul(argv[i], NULL, 0); }
-            else if (!strcmp(argv[i], "--text") && i + 1 < argc) ++i;
+            if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, NULL)) continue;
+            if (!strcmp(argv[i], "--text") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--map") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--summary") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--cov") && i + 1 < argc) ++i;
