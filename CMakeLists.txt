@@ -558,7 +558,7 @@ add_library(deepeel_nes_raw STATIC
   ${DP_NES_RUNTIME}/nes.c
   ${DP_NES_RUNTIME}/apu.c
   ${DP_NES_RUNTIME}/ppu.c)
-target_compile_definitions(deepeel_nes_raw PRIVATE NES_TRACE M0_TL=__thread M0_NO_INPUT_PROBE)
+target_compile_definitions(deepeel_nes_raw PRIVATE NES_TRACE NES_PPU_REFERENCE M0_TL=__thread M0_NO_INPUT_PROBE)
 target_include_directories(deepeel_nes_raw PUBLIC src
   ${DP_NES_RUNTIME} "${M0BOY_DIR}/targets/common/runtime")
 set(DP_NES_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_nes.a)

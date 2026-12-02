@@ -29,8 +29,8 @@ static DpNesMach *nes_impl(DpMachine *m) {
 
 static void nes_watch(DpMachine *m, int on) { dp_nesmach_watch_enable(nes_impl(m), on); }
 static int nes_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
-    if (cap < 160u * 128u) return 0;
-    dp_nesmach_render(nes_impl(m), argb); *w = 160; *h = 128; return 1;
+    if (cap < 256u * 240u) return 0;
+    dp_nesmach_render(nes_impl(m), argb); *w = 256; *h = 240; return 1;
 }
 static void nes_poke(DpMachine *m, uint32_t a, uint8_t v) { (void)nes_impl(m); dp_nesmach_poke(a, v); }
 static uint32_t nes_state_bytes(DpMachine *m) { (void)m; return (uint32_t)dp_nesmach_state_size() + 8; }

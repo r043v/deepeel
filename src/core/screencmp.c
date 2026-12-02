@@ -75,11 +75,42 @@ static int rd_open(Rd *r, const char *path) {
     rd_next(r); return 1;
 }
 
+// Palette-invariant comparison: cores of one platform legitimately render the same colour index with different RGB (the NES palette
+// above all).  For two pictures of equal size each colour of A is replaced by the colour of B it most often sits on, so only the
+// structure of the picture (which pixels share a colour, where the edges are) is compared, not the palette.
+typedef struct { uint32_t ca, cb, n; } ColPair;
+static int colpair_cmp(const void *x, const void *y) {
+    const ColPair *p = x, *q = y;
+    if (p->ca != q->ca) return p->ca < q->ca ? -1 : 1;
+    if (p->n != q->n) return p->n > q->n ? -1 : 1;
+    return p->cb < q->cb ? -1 : p->cb > q->cb;
+}
+static int cmp64(const void *x, const void *y) { uint64_t p = *(const uint64_t *)x, q = *(const uint64_t *)y; return p < q ? -1 : p > q; }
+static void remap_palette(uint32_t *xa, const uint32_t *xb, size_t n) {
+    uint64_t *key = malloc(n * sizeof *key); ColPair *pr = malloc(n * sizeof *pr);
+    if (!key || !pr) { free(key); free(pr); return; }
+    for (size_t i = 0; i < n; i++) key[i] = (uint64_t)xa[i] << 32 | xb[i];
+    // count distinct (a,b) pairs: sort the keys, run-length encode
+    qsort(key, n, sizeof *key, cmp64);
+    size_t np = 0;
+    for (size_t i = 0; i < n;) { size_t j = i; while (j < n && key[j] == key[i]) j++; pr[np++] = (ColPair){ (uint32_t)(key[i] >> 32), (uint32_t)key[i], (uint32_t)(j - i) }; i = j; }
+    qsort(pr, np, sizeof *pr, colpair_cmp);
+    // first entry of each ca is its majority partner; look the colour of each pixel up by bisection
+    size_t nu = 0; for (size_t i = 0; i < np; i++) if (!i || pr[i].ca != pr[i - 1].ca) pr[nu++] = pr[i];
+    for (size_t i = 0; i < n; i++) {
+        size_t lo = 0, hi = nu;
+        while (lo < hi) { size_t m = (lo + hi) / 2; if (pr[m].ca < xa[i]) lo = m + 1; else hi = m; }
+        if (lo < nu && pr[lo].ca == xa[i]) xa[i] = pr[lo].cb;
+    }
+    free(key); free(pr);
+}
+
 int dp_scr_compare(const char *pa, const char *pb, double threshold, uint8_t tol, DpScrStats *o) {
     memset(o, 0, sizeof *o); o->threshold_pct = threshold; o->tol = tol;
     Rd a, b;
     if (!rd_open(&a, pa)) return 0;
     if (!rd_open(&b, pb)) { fclose(a.f); free(a.buf); return 0; }
+    const char *rm = getenv("DEEPEEL_SCREEN_REMAP"); int remap = !(rm && rm[0] == '0');   // 0: compare the RGB values themselves
     uint32_t *xa = NULL, *xb = NULL; size_t cap = 0; uint32_t run = 0; double sum = 0;
     while (a.have && b.have) {
         if (a.frame < b.frame) { rd_next(&a); continue; }
@@ -95,6 +126,7 @@ int dp_scr_compare(const char *pa, const char *pb, double threshold, uint8_t tol
             box_resample(xa, (int)a.w, (int)a.h, ra, cw, ch); box_resample(xb, (int)b.w, (int)b.h, rb, cw, ch);
             memcpy(xa, ra, nc * 4); memcpy(xb, rb, nc * 4); free(ra); free(rb);
         }
+        if (a.w == b.w && a.h == b.h && remap) remap_palette(xa, xb, (size_t)cw * ch);
         uint32_t dpx, tpx; double mae;
         double pct = dp_flight_compare_screens(xa, cw, ch, xb, cw, ch, (a.w != b.w || a.h != b.h) && tol < DP_SCR_COARSE_TOL ? DP_SCR_COARSE_TOL : tol, &dpx, &tpx, &mae);
         o->compared++; sum += pct;

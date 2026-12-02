@@ -802,16 +802,28 @@ static void watch_row(void *host, unsigned row) {
     (void)host;
     machine.ppu.panel_out = watch_buf + (size_t)((row + 1) % 128) * 160;
 }
+/* The native picture (256x240): the runtime's reference renderer, one line per call, screen
+ * pixel c at row[c + fine x].  The 160x128 panel is the META target's reduction and is not
+ * what an emulator shows, so every comparison and snapshot uses this one. */
+static uint16_t full_buf[256 * 240];
+static void (*ref_render_row)(void *, unsigned);
+static void full_row(void *host, unsigned line, const uint16_t *pixels) {
+    (void)host;
+    if (line < 240) memcpy(full_buf + (size_t)line * 256, pixels + machine.ppu.x, 256 * sizeof *pixels);
+}
 void dp_nesmach_watch_enable(DpNesMach *d, int on) {
     (void)d;
+    if (!ref_render_row) ref_render_row = machine.ppu.render_row;
     watch_on = on;
     machine.ppu.panel = on ? watch_row : 0;
     machine.ppu.panel_out = watch_buf;
+    machine.row = on ? full_row : 0;
+    machine.ppu.render_row = on ? ref_render_row : 0;   /* the reference line runs only while watched */
 }
 void dp_nesmach_render(const DpNesMach *d, uint32_t *argb) {
     (void)d;
-    for (unsigned i = 0; i < 160 * 128; i++) {
-        uint16_t v = watch_buf[i];
+    for (unsigned i = 0; i < 256 * 240; i++) {
+        uint16_t v = full_buf[i];
         unsigned r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31;
         argb[i] = 0xFF000000u | ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
     }

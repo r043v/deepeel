@@ -11,7 +11,7 @@ local scr = SCR and io.open(SCR, "wb"); if scr then scr:write("DSC1") end
 local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
 for f = 0, N - 1 do
     emu.frameadvance();
-    if scr and (f + 1) % SEVERY == 0 then
+    if scr and f % SEVERY == 0 then   -- gui.gdscreenshot() right after frameadvance still shows the previous frame: the record is labelled f
         local g = gui.gdscreenshot()   -- GD truecolor: 0xFFFE, w, h (big endian), truecolor flag, transparent colour, then ARGB per pixel
         local w, h = g:byte(3) * 256 + g:byte(4), g:byte(5) * 256 + g:byte(6)
         local t, o = {}, 12
@@ -20,7 +20,7 @@ for f = 0, N - 1 do
             local v = math.floor(r / 8) * 2048 + math.floor(gg / 4) * 32 + math.floor(b / 8)
             t[#t + 1] = u16(v)
         end
-        scr:write(u32(f + 1), u16(w), u16(h), table.concat(t)); scr:flush()
+        scr:write(u32(f), u16(w), u16(h), table.concat(t)); scr:flush()
     end if f % 200 == 0 then out:flush(); print("frame", f) end
     local t = {}
     for i = 0, 0x7FF do t[#t + 1] = string.char(memory.readbyte(i)) end

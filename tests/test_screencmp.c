@@ -31,6 +31,17 @@ int main(void) {
     assert(cmp(blip, &s) && s.off == 2 && s.longest_run == 1 && !strcmp(dp_scr_verdict(&s), "match") && s.first_off == 5);
     assert(cmp(run10, &s) && s.longest_run == 10 && !strcmp(dp_scr_verdict(&s), "transient"));
     assert(cmp(tail, &s) && s.last_frame_off && !strcmp(dp_scr_verdict(&s), "diverged"));
+    // palette-invariant: the same picture in other colours matches, a moved edge does not
+    {
+        uint32_t pa[256], pb[256]; DpScrWriter *w;
+        for (int i = 0; i < 256; i++) { pa[i] = i % 16 < 8 ? 0x204060 : 0xE0A020; pb[i] = i % 16 < 8 ? 0x101010 : 0x80F0C0; }
+        setenv("DEEPEEL_SCREEN_OUT", "screencmp_a.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pa, 16, 16); dp_scr_close(w);
+        setenv("DEEPEEL_SCREEN_OUT", "screencmp_b.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pb, 16, 16); dp_scr_close(w);
+        assert(dp_scr_compare("screencmp_a.scr", "screencmp_b.scr", DP_SCR_DEFAULT_PCT, DP_SCR_DEFAULT_TOL, &s) && s.off == 0);
+        for (int i = 0; i < 256; i++) pb[i] = i % 16 < 12 ? 0x101010 : 0x80F0C0;   // the edge moved four columns
+        setenv("DEEPEEL_SCREEN_OUT", "screencmp_b.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pb, 16, 16); dp_scr_close(w);
+        assert(dp_scr_compare("screencmp_a.scr", "screencmp_b.scr", DP_SCR_DEFAULT_PCT, DP_SCR_DEFAULT_TOL, &s) && s.off == 1);
+    }
     remove("screencmp_a.scr"); remove("screencmp_b.scr");
     return 0;
 }

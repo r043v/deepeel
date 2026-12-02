@@ -14,7 +14,9 @@
 #define DP_SCR_TRANSIENT_RUN 3       // fewer consecutive off frames than this: noise (green)
 // sides of different sizes (a scaled LCD panel against a native-size oracle) are compared on a coarse grid of block means:
 // point sampling and averaging differ on every edge, so pixel-exact comparison would flag identical scenes
-// (the NES target's 160x128 panel is not a pixel-exact reduction of the 256x240 picture: 16x12 cells, tolerance 32, keep the scene level)
+// (only a core that has no native picture falls back to this: the NES core renders the native 256x240 picture while watched)
+// Equal-size pictures are compared up to a colour renaming (DEEPEEL_SCREEN_REMAP=0 turns that off): cores of one platform
+// show the same colour index with different RGB (the NES palette), which is not a desync.
 #define DP_SCR_COARSE_W 16
 #define DP_SCR_COARSE_H 12
 #define DP_SCR_COARSE_TOL 32
