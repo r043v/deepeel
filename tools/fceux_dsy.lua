@@ -3,6 +3,8 @@
 local OUT, N = os.getenv("DSY_OUT"), tonumber(os.getenv("DSY_FRAMES") or "6000")
 local function u32(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256) end
 local out = io.open(OUT, "wb"); out:write("DSY1")
+-- deepeel's machines power on with work RAM at zero; FCEUX's own pattern is 00/FF (DSY_KEEP_POWER_RAM=1 keeps it)
+if os.getenv("DSY_KEEP_POWER_RAM") ~= "1" then for i = 0, 0x7FF do memory.writebyte(i, 0) end end
 for f = 0, N - 1 do
     emu.frameadvance(); if f % 200 == 0 then out:flush(); print("frame", f) end
     local t = {}
