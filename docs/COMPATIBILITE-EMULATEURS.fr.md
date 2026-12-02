@@ -33,6 +33,7 @@ DSY2 alignée est demandée (le décalage d'entrée y est interdit).
 | GB/GBC | VBA-rr (v22, v23.6 svn480) | VBM | VBA-rr (désactivé) | off | off | désynchro sur Zelda DX ; 2076M tient sur DMG |
 | MD | Gens-rr 11b / 11c, 9f, 9z | GMV | Gens-rr sous wine (`tools/gens_dsy.lua` : WRAM 64 Kio + registres par trame), BizHawk GPGX | S avec profil `Gens` : campagne Sonic 1 du 2026-12-02, 4 films rejoués jusqu'au bout sans stagnation (2342S 7 986 trames, 370S 9 611, 8563S 5 179, 1843S 60 644) ; Gens 11b et 11c identiques sur 8563S (RAM, 3000 trames) | S | rupture connue (mesures antérieures au profil, à refaire) 1843S trame 37 318 ; SoR 1845S après V-int 20 407 |
 | MD | BizHawk GPGX | BK2 | BizHawk (hook écriture/CPU) | ? | ? | ROM REV01 du film 7988S manquante |
+| NES | FCEUX 2.2.2 | FM2 | FCEUX (non fourni ici) | stagnation | stagnation | Super Mario Bros. (World), 7675S (453 999 trames) : arrêt à la trame 44 391 sans nouvel octet ROM depuis 1 191 trames ; la stagnation est un critère de couverture, pas une preuve de desynchro (aucun oracle FCEUX sur ce poste) ; 59 films écartés : autre version de la ROM (SHA1 41cf3276…) |
 | NES | BizHawk NesHawk | BK2 | BizHawk | P | P | pause 2026-11-25 : désynchros films NES |
 | PCE | BizHawk PCEHawk | BK2 | BizHawk | P | P | Bonk III 4039M : 68 420 trames sans divergence soutenue |
 | PCE | BizHawk 2.8 TurboNyma | BK2 | aucun émulateur actuel ne le rejoue | D | D | Shinobi (J) |
