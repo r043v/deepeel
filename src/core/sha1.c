@@ -43,3 +43,26 @@ void dp_sha1(const uint8_t *data, size_t len, uint8_t out[20]) {
         out[4 * k + 2] = (uint8_t)(h[k] >> 8); out[4 * k + 3] = (uint8_t)h[k];
     }
 }
+
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+static void sha1_hex(const uint8_t *d, size_t n, char out[41]) {
+    uint8_t h[20];
+    dp_sha1(d, n, h);
+    for (int i = 0; i < 20; i++) snprintf(out + 2 * i, 3, "%02x", h[i]);
+}
+
+int dp_tas_sha1_identity(const char *want_hex, const uint8_t *rom, size_t size, int header_if) {
+    if (!want_hex || !want_hex[0]) return 3;
+    char want[41], a[41], b[41];
+    size_t n = 0;
+    for (; want_hex[n] && n < 40; n++) want[n] = (char)tolower((unsigned char)want_hex[n]);
+    want[n] = 0;
+    sha1_hex(rom, size, a);
+    if (!strcmp(want, a)) return 1;
+    size_t skip = header_if == 1 && size > 16 ? 16 : header_if == 2 && size > 512 && size % 1024 == 512 ? 512 : 0;
+    if (skip) { sha1_hex(rom + skip, size - skip, b); if (!strcmp(want, b)) return 1; }
+    return 2;
+}

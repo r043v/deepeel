@@ -85,7 +85,7 @@ pour sms, nes, ngp, ws (le script est devenu `cmake/dp_prefix_symbols.cmake`).
 Trier les 27 scripts par la règle « générique → C » (candidats : `compat_matrix`/`compat_table` →
 `deepeel compat`, `tasvideos_fetch`, `bab_fetch`).
 
-**D2. Films par plateforme (M, à vérifier).** `src/platform/{nes,pce,sega}/tas.c` (572 lignes)
+**D2. Films par plateforme (M, à vérifier) — identité SHA-1 mutualisée (`dp_tas_sha1_identity`, `src/core/sha1.c`) pour NES/PCE ; les chargeurs fm2/bk2/vbm diffèrent réellement par format et restent par plateforme (justifié : champs de touches et en-têtes propres).** `src/platform/{nes,pce,sega}/tas.c` (572 lignes)
 contre `src/explore/tas.c` (496) : fusion probable.
 
 **D3. Résidus des moteurs retirés (S) — FAIT (en-têtes `explore.h` réduits aux options ; audits marqués archive).** Les `explore.h` de NES (144 l.) et PCE (124 l.) datent des
