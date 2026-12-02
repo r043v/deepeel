@@ -2117,6 +2117,117 @@ static int cmd_gp32(int argc, char **argv) {
 // into the cartridge's reset flow, so the default root is the reset PC;
 // --entry adds 20-bit linear roots.  `deepeel ws dis ROM ADDR [N]`
 // disassembles from an image offset (the cov convention, linear=1).
+static uint32_t dos_sample_number(const char *text) {
+    char *end;
+    unsigned long long value = strtoull(text, &end, 10);
+    return *text && !*end && value <= UINT32_MAX ? (uint32_t)value : 0;
+}
+
+static int dos_capture(DpMachine *m, int argc, char **argv) {
+    if (argc != 7) return 2;
+    uint32_t first = dos_sample_number(argv[5]), last = dos_sample_number(argv[6]);
+    const char *sampling = getenv("DEEPEEL_DSY_STRIDE");
+    uint32_t stride = sampling ? dos_sample_number(sampling) : 1;
+    if (!first || last < first || !stride) return 2;
+    DpDsyWriter writer;
+    if (!dp_dsy_open_capture(&writer, argv[4], 1)) return 1;
+    uint64_t step = 0;
+    int ok = 1;
+    while (step < last && m->run(m)) {
+        ++step;
+        if (step >= first && (step == last || (step - first) % stride == 0)) {
+            if (!dp_dsy_capture(&writer, m, (uint32_t)step)) { ok = 0; break; }
+        }
+    }
+    if (step < last) {
+        dp_dos_stop_report(m);
+        fprintf(stderr, "deepeel: dos: captured %llu of %u requested steps\n",
+                (unsigned long long)step, last);
+    }
+    ok = !fflush(writer.f) && ok && step == last;
+    dp_dsy_close(&writer);
+    return ok ? 0 : 1;
+}
+
+static int dos_before_step(void *user, DpMachine *m, uint32_t pc) {
+    (void)user;
+    (void)pc;
+    return dp_dos_can_step(m);
+}
+
+static int cmd_dos(int argc, char **argv) {
+    int hle = argc >= 3 && !strcmp(argv[2], "explore-hle");
+    if (argc < 4 || (!hle && strcmp(argv[2], "explore") && strcmp(argv[2], "capture"))) {
+        fprintf(stderr, "usage: deepeel dos explore|explore-hle PROGRAM [options] | dos capture PROGRAM OUT.dsy FIRST LAST\n");
+        return 2;
+    }
+    size_t size = 0;
+    uint8_t *image = nes_read_file(argv[3], &size);
+    const char *ext = strrchr(argv[3], '.');
+    const char *name = strrchr(argv[3], '/');
+    name = name ? name + 1 : argv[3];
+    size_t dir_len = (size_t)(name - argv[3]);
+    char *extender = hle ? NULL : malloc(dir_len + sizeof "DOS4GW.EXE");
+    size_t extender_size = 0;
+    uint8_t *extender_image = NULL;
+    if (extender) {
+        memcpy(extender, argv[3], dir_len);
+        memcpy(extender + dir_len, "DOS4GW.EXE", sizeof "DOS4GW.EXE");
+        struct stat st;
+        if (!stat(extender, &st) && S_ISREG(st.st_mode) && st.st_size <= 0x100000)
+            extender_image = nes_read_file(extender, &extender_size);
+        free(extender);
+    }
+    DpMachine *m = NULL;
+    if (image)
+        m = hle ? dp_machine_dos_hle(image, size, argv[3])
+                : dp_machine_dos(image, size, ext && !strcasecmp(ext, ".com"), name, extender_image, extender_size);
+    free(extender_image);
+    if (!m) {
+        fprintf(stderr, "deepeel: dos: cannot load %s image %s\n", hle ? "DOS LE" : "DOS MZ/COM", argv[3]);
+        free(image);
+        return 1;
+    }
+    int rc = 0;
+    if (!strcmp(argv[2], "capture")) rc = dos_capture(m, argc, argv);
+    else {
+        DpCoreConfig cfg;
+        dp_core_config_default(&cfg);
+        static const DpPlatformHooks hooks = { .before_step = dos_before_step };
+        cfg.hooks = &hooks;
+        cfg.rom_image = image;
+        cfg.rom_image_size = size;
+        cfg.no_closure = cfg.no_spec = cfg.no_infer = 1;
+        cfg.snap_cov = argv_cov(argc, argv);
+        for (int i = 4; i < argc; ++i) {
+            const char *a = argv[i];
+            int common = !strncmp(a, "--dsy", 5) ? 0 : dp_core_parse_option(&cfg, argc, argv, i);
+            if (common) { i += common - 1; continue; }
+            if (i + 1 == argc) { rc = 2; break; }
+            if (!strcmp(a, "--max-total")) cfg.max_total = strtoull(argv[++i], NULL, 0);
+            else if (!strcmp(a, "--max-steps")) cfg.max_path_steps = strtoul(argv[++i], NULL, 0);
+            else if (!strcmp(a, "--stall-time")) cfg.stall_secs = strtoul(argv[++i], NULL, 0);
+            else if (!strcmp(a, "--jobs")) cfg.jobs = !strcmp(argv[++i], "auto") ? (unsigned)auto_jobs() : strtoul(argv[i], NULL, 0);
+            else if (!strcmp(a, "--text") || !strcmp(a, "--summary") ||
+                     !strcmp(a, "--map") || !strcmp(a, "--cov")) ++i;
+            else { rc = 2; break; }
+        }
+        if (rc) fprintf(stderr, "deepeel: dos: invalid exploration option\n");
+        else {
+            DpCoreResult result;
+            if (dp_core_explore_cli(m, size, &cfg, &result, argv_opt(argc, argv, "--summary"))) {
+                dp_core_report(stdout, m->name, &result);
+                core_outputs(argc, argv, m->name, argv[3], m, &result);
+                dp_dos_stop_report(m);
+            } else rc = 1;
+            dp_core_result_free(&result);
+        }
+    }
+    m->close(m);
+    free(image);
+    return rc;
+}
+
 static int cmd_ws(int argc, char **argv) {
     if (argc < 4) return usage(), 2;
     int rc = 0;
@@ -2362,9 +2473,9 @@ static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "de
 // The platform comes from the file (extension, then header), the outputs go to a dedicated directory
 // (<rom stem>.deepeel/ unless --out DIR), a saved analysis there is resumed on its own, and the
 // worker count and queue size follow the free RAM.  Any explicit option still wins (it comes last).
-typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES } ArSystem;
+typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES, AR_DOS } ArSystem;
 
-static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes" };
+static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes", "dos" };
 
 static ArSystem ar_detect(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -2376,6 +2487,7 @@ static ArSystem ar_detect(const char *path) {
     char ext[8] = ""; if (dot && (!slash || dot > slash) && strlen(dot) < sizeof ext) for (size_t i = 0; dot[i]; i++) ext[i] = (char)tolower((unsigned char)dot[i]);
     if (n >= 4 && !memcmp(h, "NES\x1a", 4)) return AR_NES;
     if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc")) return AR_SNES;
+    if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;
     if (!strcmp(ext, ".gb") || !strcmp(ext, ".gbc")) return AR_GB;
@@ -2412,7 +2524,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "snes", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -2467,6 +2579,7 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
         case AR_MD:  return cmd_md(n, (char **)av);
         case AR_NGP: return cmd_ngp(n, (char **)av);
         case AR_WS: return cmd_ws(n, (char **)av);
+        case AR_DOS: return cmd_dos(n, (char **)av);
         case AR_GP32: return cmd_gp32(n, (char **)av);
         case AR_SNES: return cmd_snes(n, (char **)av);
         default:     return dp_sega_explore_command(n, (char **)av);
@@ -2603,6 +2716,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "pce")) return cmd_pce(argc, argv);
     if (!strcmp(argv[1], "ngp")) return cmd_ngp(argc, argv);
     if (!strcmp(argv[1], "ws")) return cmd_ws(argc, argv);
+    if (!strcmp(argv[1], "dos")) return cmd_dos(argc, argv);
     if (!strcmp(argv[1], "gp32")) return cmd_gp32(argc, argv);
     if (!strcmp(argv[1], "snes")) return cmd_snes(argc, argv);
     if (!strcmp(argv[1], "z80") && argc > 2 && !strcmp(argv[2], "explore"))

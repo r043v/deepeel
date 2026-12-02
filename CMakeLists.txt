@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.505.0 LANGUAGES C)
+project(deepeel VERSION 0.506.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -644,9 +644,16 @@ set(DP_WS_RUNTIME "${M0BOY_DIR}/targets/wonderswan/runtime")
 if(NOT EXISTS "${DP_WS_RUNTIME}/ws.c" OR NOT EXISTS "${DP_WS_RUNTIME}/ws_cpu.c")
   message(FATAL_ERROR "M0BOY_DIR must provide targets/wonderswan/runtime (ws.c, ws_cpu.c)")
 endif()
+set(DP_DOS_RUNTIME "${M0BOY_DIR}/targets/dos/runtime")
 set(DP_WS_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_ws.a)
 add_library(deepeel_ws_raw STATIC
   src/cpu/v30mz/v30mz.c
+  src/mach/dos_machine.c
+  ${DP_DOS_RUNTIME}/dos_le.c
+  ${DP_DOS_RUNTIME}/dos_x86.c
+  ${DP_DOS_RUNTIME}/dos_services.c
+  ${DP_DOS_RUNTIME}/dos_stk.c
+  ${DP_DOS_RUNTIME}/dos_assets.c
   src/mach/ws_isa.c
   src/mach/ws_machine.c
   src/platform/ws/wsmach.c
@@ -661,7 +668,7 @@ add_library(deepeel_ws_raw STATIC
   ${DP_WS_RUNTIME}/ws_flash.c)
 target_compile_definitions(deepeel_ws_raw PRIVATE WS_ENABLE_BIZHAWK_TIMING=1 WS_ENABLE_COLOR=1)
 target_include_directories(deepeel_ws_raw PUBLIC src
-  ${DP_WS_RUNTIME} "${M0BOY_DIR}/targets/wonderswan/host")
+  ${DP_WS_RUNTIME} ${DP_DOS_RUNTIME} "${M0BOY_DIR}/targets/wonderswan/host")
 target_link_libraries(deepeel_ws_raw PUBLIC deepeel_core)
 add_custom_command(OUTPUT ${DP_WS_ARCHIVE}
   BYPRODUCTS ${DP_WS_ARCHIVE}.syms

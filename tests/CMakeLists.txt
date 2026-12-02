@@ -257,6 +257,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_msx_v9938.msx
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gbs.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gbs.gbs
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe
 )
 
 add_custom_command(
@@ -791,3 +792,6 @@ add_test(NAME desync_tracecmp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 add_executable(test_flightrec test_flightrec.c)
 target_link_libraries(test_flightrec PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
 add_test(NAME flightrec COMMAND test_flightrec ${CMAKE_CURRENT_BINARY_DIR}/flightrec_test_out)
+
+add_test(NAME core_dos COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_dos.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
+set_tests_properties(core_dos PROPERTIES TIMEOUT 30)

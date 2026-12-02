@@ -495,6 +495,11 @@ const DpIsa *dp_isa_tlcs900(void);
 const DpIsa *dp_isa_v30mz(void);
 /* the WonderSwan backend (src/mach/ws_machine.c): dp_ws_init(data,size) first
  * (src/platform/ws/wsmach.h), one heap Ws per machine — clones are trivial */
+DpMachine *dp_machine_dos_hle(const uint8_t *image, size_t size, const char *name);
+DpMachine *dp_machine_dos(const uint8_t *image, size_t size, int com, const char *name,
+                          const uint8_t *extender, size_t extender_size);
+void dp_dos_stop_report(DpMachine *m);
+int dp_dos_can_step(DpMachine *m);
 DpMachine *dp_machine_ws(void);
 void dp_machine_ws_source(DpMachine *m, const uint8_t *data, size_t size);
 const struct DpPlatformHooks *dp_machine_ws_hooks(void);   /* pad + IRQ-source probes */

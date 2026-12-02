@@ -628,8 +628,10 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         (void)pairs;
         FAIL("version 1 session manifests are no longer supported; re-run the session");
     }
-    jb_printf(&lines, "Platform %s | %s frames %ld–%ld\n", platform_name, streq(dpj_str(dpj_get(man, "initial_state"), ""), "boot") ? "neutral boot" : "movie", first, last);
     int boot = streq(dpj_str(dpj_get(man, "initial_state"), ""), "boot");
+    const char *unit = boot && streq(platform_name, "dos") ? "instructions" : "frames";
+    jb_printf(&lines, "Platform %s | %s %s %ld–%ld\n",
+              platform_name, boot ? "neutral boot" : "movie", unit, first, last);
     Strv opts = {0}; if (stride != 1) sv_add(&opts, "--sampled");
     const JVal *tracks = dpj_get(man, "tracks");
     for (size_t t = 0; tracks && t < tracks->n; t++) {
@@ -706,11 +708,13 @@ static int save_manifest(const Args *a, const char *initial, JVal metadata, cons
 
 // ------------------------------------------------------------------------------------------------ boot
 static int run_boot(Args *a, int *status) {
-    const char *emulator = "Snes9x 1.43 rr";
+    int dos = streq(a->platform, "dos");
+    const char *emulator = dos ? "DOS external DSY2 driver" : "Snes9x 1.43 rr";
     Strv domains = {0};
     if (a->domain.n) for (int i = 0; i < a->domain.n; i++) sv_add(&domains, a->domain.v[i]);
+    else if (dos) sv_add(&domains, "cpu");
     else { static const char *const D_[] = { "wram", "vram", "oam", "cgram" }; for (int q_ = 0; q_ < 4; q_++) sv_add(&domains, D_[q_]); }
-    Track tr = { 0 }; tr.emulator = (char *)emulator; tr.frames = a->frames; tr.m0boy = "m0boy.dsy"; tr.source = "source.dsy"; tr.domains = domains; tr.anchor = "snes-scanline-224";
+    Track tr = { 0 }; tr.emulator = (char *)emulator; tr.frames = a->frames; tr.m0boy = "m0boy.dsy"; tr.source = "source.dsy"; tr.domains = domains; tr.anchor = dos ? "dos-instruction-end" : "snes-scanline-224";
     Driver dr[2]; int nd = 0;
     for (int w = 0; w < 2; w++) {
         const char *name = a->core.n ? NULL : (w ? "source" : "m0boy");
@@ -723,8 +727,17 @@ static int run_boot(Args *a, int *status) {
         sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame); sv_setf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
         sv_setf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every); sv_set(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
         if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); }
-        sv_add(&s->caps, "frame");
-        if (!strcmp(name, "m0boy")) {
+        sv_add(&s->caps, dos ? "instruction" : "frame");
+        if (dos && !strcmp(name, "m0boy")) {
+            s->binary = fingerprint(a->deepeel);
+            sv_add(&s->command, a->deepeel);
+            sv_add(&s->command, "dos");
+            sv_add(&s->command, "capture");
+            sv_add(&s->command, a->rom);
+            sv_add(&s->command, stream);
+            sv_addf(&s->command, "%ld", a->from_frame);
+            sv_addf(&s->command, "%ld", a->frames);
+        } else if (!strcmp(name, "m0boy")) {
             s->binary = fingerprint(a->deepeel);
             { const char *L_[] = { a->deepeel, "snes", "explore", a->rom, "--dsy-boot" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
             sv_addf(&s->command, "%ld", a->frames); sv_add(&s->command, stream); sv_add(&s->command, "--max-total"); sv_add(&s->command, "0");
@@ -1069,9 +1082,13 @@ int dp_desync_run(int argc, char **argv) {
     if (a.watch) return run_watch(&a);
     if (a.boot && a.frames < 0) return usage_error("--boot requires --frames");
     if (a.boot) {
-        if (!caps(a.platform)->boot || a.movie || a.movie_id || a.source_movie.n || a.source_driver || a.bios || a.checkpoint.n || a.apu_trace) return usage_error("--boot requires SNES with neutral input and supports --image for rendered frames");
+        if (!caps(a.platform)->boot || a.movie || a.movie_id || a.source_movie.n || a.source_driver || a.bios || a.checkpoint.n || a.apu_trace) return usage_error("--boot requires SNES or DOS with neutral input");
         int want_source = !a.core.n; for (int i = 0; i < a.core.n; i++) want_source |= !strcmp(a.core.v[i], "source");
-        if (a.reference.n != want_source) return usage_error("--boot needs one instrumented Snes9x --reference when capturing the source");
+        int dos = streq(a.platform, "dos");
+        if (a.reference.n != want_source)
+            return usage_error(dos ? "--boot needs a DOS DSY2 driver as --reference when capturing the source"
+                                   : "--boot needs one instrumented Snes9x --reference when capturing the source");
+        if (dos && (a.compat || a.images.n)) return usage_error("DOS boot capture supports CPU instruction checkpoints");
         if (a.compat && strcmp(a.compat, "snes9x") && strcmp(a.compat, "native")) return usage_error("--boot supports --compat snes9x (default) or native");
         if (!(1 <= a.from_frame && a.from_frame <= a.frames && a.frames <= 0xffffffffL)) return usage_error("invalid boot capture window");
         for (int i = 0; i < a.images.n; i++) if (!(a.from_frame <= a.images.v[i] && a.images.v[i] <= a.frames)) return usage_error("--image frames must lie within the capture window");
