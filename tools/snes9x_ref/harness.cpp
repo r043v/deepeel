@@ -539,9 +539,53 @@ static bool boot_image_selected(uint32 frame)
     return false;
 }
 
+// DEEPEEL_SCREEN_OUT=<file> (DEEPEEL_SCREEN_EVERY=n): the screen as a DSC1 stream (src/core/screencmp.h):
+// "DSC1", then { u32 frame, u16 w, u16 h, w*h RGB565 little-endian } records, compared by `desync run`.
+// Called at the movie latch, where GFX.Screen still holds the previous frame's picture: the record is
+// labelled with the latched frame number, as the other drivers do (fceux_dsy.lua).
+static void write_screen_record (uint32 frame)
+{
+    static FILE* scr = NULL;
+    static bool opened = false;
+    static unsigned every = 1;
+    if (!opened)
+    {
+        opened = true;
+        const char* path = getenv("DEEPEEL_SCREEN_OUT");
+        if (!path)
+            return;
+        if (const char* e = getenv("DEEPEEL_SCREEN_EVERY"))
+            every = (unsigned) strtoul(e, NULL, 10);
+        if (!every)
+            every = 1;
+        scr = fopen(path, "wb");
+        if (!scr)
+            fail("cannot write DEEPEEL_SCREEN_OUT");
+        fwrite("DSC1", 1, 4, scr);
+    }
+    if (!scr || frame % every)
+        return;
+    const uint32 width = IPPU.RenderedScreenWidth;
+    const uint32 height = IPPU.RenderedScreenHeight;
+    uint8 head[8] = { (uint8) frame, (uint8) (frame >> 8), (uint8) (frame >> 16), (uint8) (frame >> 24),
+                      (uint8) width, (uint8) (width >> 8), (uint8) height, (uint8) (height >> 8) };
+    fwrite(head, 1, 8, scr);
+    for (uint32 y = 0; y < height; y++)
+    {
+        const uint16* line = (const uint16*) (GFX.Screen + y * GFX.Pitch);
+        for (uint32 x = 0; x < width; x++)
+        {
+            const uint8 px[2] = { (uint8) line[x], (uint8) (line[x] >> 8) };
+            fwrite(px, 1, 2, scr);
+        }
+    }
+    fflush(scr);
+}
+
 static void movie_frame_hook (uint32 frame)
 {
     if (boot) frame = ++boot_frame;
+    write_screen_record(frame);
     if (g_frames_dir && (!boot || boot_image_selected(frame)))
     {
         char previous[_MAX_PATH];

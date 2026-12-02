@@ -52,7 +52,7 @@ format et sont couverts par un test de relecture.
 capacité d'écran/RAM/timing. Généraliser les 5 `*_compare_reference` en un seul outil piloté par
 cette table. `tools/msx_compare_reference.sh` n'est référencé nulle part : le retirer ou le brancher.
 
-**B3. Flux d'écran manquants (M).** lsnes (Lua), EmuHawk SNES (Wine) et Snes9x n'écrivent pas encore
+**B3. Flux d'écran manquants (M) — Snes9x fait (`tools/snes9x_ref/harness.cpp`, vérifié) ; restent lsnes (absent du poste), EmuHawk SNES (Wine) :** lsnes (Lua) et EmuHawk SNES (Wine) n'écrivent pas encore
 de flux ; libretro (`lr-reference`) est écrit mais jamais essayé sur un film réel. Valider le
 renommage de palette sur GB, WS, SMS, PCE (aujourd'hui vérifié sur NES seulement).
 

@@ -8,7 +8,9 @@ jeu diffère de celui de l'oracle. `desync run` compare donc, trame par trame, d
 Chaque côté (le candidat deepeel, l'oracle) ajoute ses trames à un fichier :
 `"DSC1"`, puis des enregistrements `{ u32 trame, u16 largeur, u16 hauteur, largeur×hauteur pixels RGB565 petit-boutiste }`.
 Écrivain commun : `src/core/dsc1.h`. Les producteurs : le noyau deepeel (`desync_src.c`, `core.c`), le harnais
-bsnes (`tools/bsnes_native/harness.cpp`), les scripts Lua (`fceux_dsy.lua`, `lsnes_dsy.lua`) et `bizhawk_dsy`.
+bsnes (`tools/bsnes_native/harness.cpp`), le harnais Snes9x 1.43 rr (`tools/snes9x_ref/harness.cpp`, `DEEPEEL_SCREEN_OUT`/`DEEPEEL_SCREEN_EVERY`, essayé le 2026-12-03 sur Illusion of Gaia en `--boot` : 12 enregistrements 256×224, image non vide dès que le jeu affiche), le script Lua `fceux_dsy.lua` et `bizhawk_dsy`.
+
+**Pas encore de flux d'écran :** `lsnes_dsy.lua` (lsnes absent de ce poste, non essayé), EmuHawk SNES sous Wine, et `lr-reference` (écrit, jamais essayé sur un film réel).
 
 ## Variables d'environnement
 
