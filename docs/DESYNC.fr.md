@@ -452,7 +452,9 @@ Avec `--timing-watch all`, les écritures de bus sont tracées en plus (lignes `
 colonne `a`) : BizHawk par ses rappels mémoire (`BIZHAWK_TRACE_WRITES`), m0boy par ses observateurs. Observation de l'outil
 sur Sonic 1 : les granularités ne sont pas encore normalisées (m0boy trace chaque octet y compris le VDP ; le rappel
 BizHawk de GPGX ne livre que la RAM 68000, un accès par mot), donc `desync first --unit write` n'aligne pas encore les
-deux flux sur MD ; le fichier sert à lire le flux d'écritures de chaque côté.
+deux flux sur MD (`--addr-range LO:HI` restreint la comparaison à une fenêtre de bus, par exemple `ff0000:ffffff`
+pour la RAM 68000 ; sur Sonic 1 les ordres de parcours diffèrent encore, effacement descendant côté BizHawk,
+ascendant côté m0boy) ; le fichier sert à lire le flux d'écritures de chaque côté.
 Les cœurs sans `ITraceable` (NGP, TurboNyma) et libretro n'ont pas de trace.
 
 Limites : pas de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela suppose une

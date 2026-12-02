@@ -53,6 +53,7 @@ typedef struct { long frame, line, clock; char unit[8]; uint32_t addr; char valu
 typedef struct { Ev *e; size_t n, cap; } Evs;
 
 static int unit_bit(const char *u) { return !strcmp(u, "write") ? 1 : !strcmp(u, "read") ? 2 : !strcmp(u, "cpu") ? 4 : 0; }
+static uint32_t g_alo = 0, g_ahi = 0xffffffffu;   // --addr-range LO:HI (hex): only the bus events in this window
 static int load_ev(const char *path, int kinds, long first, long last, Evs *out) {
     TSV t; TRow r;
     if (!tsv_open(&t, path)) return 0;
@@ -61,7 +62,7 @@ static int load_ev(const char *path, int kinds, long first, long last, Evs *out)
     while (tsv_next(&t, &r)) {
         long fr = atol(r.f[cf]);
         if (fr > last) { row_free(&r); break; }
-        if (fr >= first && (unit_bit(r.f[cu]) & kinds)) {
+        if (fr >= first && (unit_bit(r.f[cu]) & kinds) && (strcmp(r.f[cu], "cpu") ? (uint32_t)strtoul(r.f[cp], NULL, 16) >= g_alo && (uint32_t)strtoul(r.f[cp], NULL, 16) <= g_ahi : 1)) {
             if (out->n == out->cap) { out->cap = out->cap ? out->cap * 2 : 4096; out->e = realloc(out->e, out->cap * sizeof *out->e); }
             Ev *e = &out->e[out->n++];
             e->frame = fr; e->line = atol(r.f[cl]); e->clock = atol(r.f[cc]);
@@ -92,6 +93,7 @@ int dp_desync_first(int argc, char **argv) {
         else if (!strcmp(a, "--last-frame") && i + 1 < argc) last = atol(argv[++i]);
         else if (!strcmp(a, "--time-tolerance") && i + 1 < argc) tol = atol(argv[++i]);
         else if (!strcmp(a, "--common-only")) common = 1;
+        else if (!strcmp(a, "--addr-range") && i + 1 < argc) { if (sscanf(argv[++i], "%x:%x", &g_alo, &g_ahi) != 2) { fprintf(stderr, "desync first: --addr-range LO:HI (hex)\n"); return 2; } }
         else if (!strcmp(a, "--context") && i + 1 < argc) context = atol(argv[++i]);
         else if (!strcmp(a, "--drift") && i + 1 < argc) drift = atol(argv[++i]);
         else if (!strcmp(a, "--drift-min") && i + 1 < argc) drift_min = atol(argv[++i]);
@@ -99,7 +101,7 @@ int dp_desync_first(int argc, char **argv) {
         else if (a[0] != '-' && !cand) cand = a;
         else { fprintf(stderr, "desync first: unknown option %s\n", a); return 2; }
     }
-    if (!ref || !cand) { fprintf(stderr, "usage: deepeel desync first REF.tsv CAND.tsv [--unit write|read|cpu]... [--first-frame N] [--last-frame N] [--time-tolerance N] [--common-only] [--context N] [--drift N] [--drift-min N]\n"); return 2; }
+    if (!ref || !cand) { fprintf(stderr, "usage: deepeel desync first REF.tsv CAND.tsv [--unit write|read|cpu]... [--first-frame N] [--last-frame N] [--time-tolerance N] [--common-only] [--addr-range LO:HI] [--context N] [--drift N] [--drift-min N]\n"); return 2; }
     if (!kinds) kinds = 1;
     Evs a = {0}, b = {0};
     if (!load_ev(ref, kinds, first, last, &a) || !load_ev(cand, kinds, first, last, &b)) return 2;
