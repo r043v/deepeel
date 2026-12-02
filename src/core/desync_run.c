@@ -148,6 +148,17 @@ static long timeline_frames(const char *movie) {
         if (f && fread(h, 1, 20, f) == 20 && !memcmp(h, "SMV\x1a", 4)) { fclose(f); return (long)(h[16] | h[17] << 8 | h[18] << 16 | (long)h[19] << 24); }
         if (f) fclose(f);
     }
+    if (du_has_suffix(movie, ".fm2")) {   // FCEUX text movie: one '|' line per frame
+        FILE *f = fopen(movie, "rb"); if (!f) return -1;
+        fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+        uint8_t *d = malloc((size_t)sz + 1); size_t r = d ? fread(d, 1, (size_t)sz, f) : 0; fclose(f);
+        long c = d ? count_lines_starting(d, r, '|') : -1; free(d); return c;
+    }
+    if (du_has_suffix(movie, ".gmv")) {   // Gens movie: 64-byte header, 3 bytes per frame
+        FILE *f = fopen(movie, "rb"); if (!f) return -1;
+        fseek(f, 0, SEEK_END); long sz = ftell(f); fclose(f);
+        return sz >= 64 ? (sz - 64) / 3 : -1;
+    }
     snprintf(du_err, sizeof du_err, "unsupported movie timeline: %s", du_basename(movie));
     return -1;
 }
@@ -273,7 +284,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     sv_add(&s->command, a->deepeel);
     for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&s->command, pc->cli[i]);
     sv_add(&s->command, a->rom); sv_add(&s->command, "--tas"); sv_add(&s->command, movie);
-    { const char *L_[] = { "--replay-only", "--jobs", "1", "--no-event-probes", "--no-closure", "--max-total", "0" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
+    { const char *L_[] = { "--replay-only", "--jobs", "1", "--no-event-probes", "--no-closure", "--max-total", "2000000000" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
     if (stream) { sv_add(&s->command, "--dsy2"); sv_add(&s->command, stream); if (a->flight_mb >= 0) { sv_add(&s->command, "--flight-mb"); sv_addf(&s->command, "%ld", a->flight_mb); } }
     if (streq(a->platform, "gb") || streq(a->platform, "gbc")) sv_add(&s->command, "--no-pointer-scan");
     Longs saved = {0}; for (int i = 0; i < a->checkpoint.n; i++) lg_add(&saved, a->checkpoint.v[i]);

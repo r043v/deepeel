@@ -319,6 +319,7 @@ void dp_nesmach_close(DpNesMach *d) {
 
 void dp_nesmach_reset(DpNesMach *d) {
     nes_reset();
+    { const char *rf = getenv("DP_NES_RAM_FILL"); if (rf && *rf) memset(machine.ram, (int)strtol(rf, NULL, 0), sizeof machine.ram); }   /* recorder power-on RAM pattern (profiles/compat) */
     machine.ppu.warmup = NES_PPU_WARMUP;
     memset(&d->rg, 0, sizeof d->rg);
     mapper_regs_init(d);
