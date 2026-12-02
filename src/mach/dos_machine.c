@@ -662,6 +662,28 @@ static int dos_alternate(DpMachine *m, int cond) {
     unsigned op = dos_fetch(m, dos_pc(m));
     return (d->alternate_loop = op >= 0xe0 && op <= 0xe3);
 }
+// A2: the picture is the VGA mode-13h plane (320x200 at A0000) through the BIOS default palette (the DAC ports are
+// not modelled, so a program palette is a stated limit); 0 when the plane is untouched (text mode / no graphics)
+static uint32_t dos_default_color(unsigned i) {
+    static const uint8_t ega[16][3] = {{0,0,0},{0,0,170},{0,170,0},{0,170,170},{170,0,0},{170,0,170},{170,85,0},{170,170,170},
+                                       {85,85,85},{85,85,255},{85,255,85},{85,255,255},{255,85,85},{255,85,255},{255,255,85},{255,255,255}};
+    if (i < 16) return (uint32_t)ega[i][0] << 16 | (uint32_t)ega[i][1] << 8 | ega[i][2];
+    if (i < 32) { uint32_t g = (i - 16) * 17; return g << 16 | g << 8 | g; }
+    unsigned c = i - 32, r = c / 36 % 6, g = c / 6 % 6, b = c % 6;
+    return (r * 51u) << 16 | (g * 51u) << 8 | b * 51u;
+}
+static int dos_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
+    const Dos *d = m->impl;
+    if (cap < 320u * 200u) return 0;
+    const uint8_t *vram = d->state.ram + 0xA0000;
+    int any = 0;
+    for (unsigned i = 0; i < 320u * 200u && !any; i++) any = vram[i] != 0;
+    if (!any) return 0;
+    for (unsigned i = 0; i < 320u * 200u; i++) argb[i] = 0xFF000000u | dos_default_color(vram[i]);
+    *w = 320; *h = 200;
+    return 1;
+}
+
 static void dos_close(DpMachine *m) { free(m->impl); free(m); }
 static DpMachine *dos_clone(DpMachine *m, unsigned worker) {
     Dos *d = m->impl;
@@ -806,6 +828,7 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
     m->observe = dos_observe;
     m->dump_dsy = hle ? NULL : dos_dump;
     m->clone = dos_clone;
+    m->render = dos_render;
     m->close = dos_close;
     return m;
 }
