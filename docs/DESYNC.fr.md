@@ -247,6 +247,8 @@ Mesures par ce pilote (WRAM, BizHawk 2.11.1 en oracle) : SML 6596M (Gambatte)
 SML2 4042M (Gambatte avec boot ROM) 1 011 trames sur 2 400, divergence
 massive à 2 314. Observations de l'outil, pas des mesures de matériel.
 
+Le cœur SubGBHawk est traité comme GBHawk par le pilote. Les films Link's Awakening en cache (jeu 226, 4315M et 6911S) sont enregistrés sur la ROM japonaise, absente de m0boy : non mesurables.
+
 Le superviseur compare le nom exact de l'émulateur attendu à celui
 déclaré par le pilote externe.
 

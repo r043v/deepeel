@@ -31,7 +31,7 @@ def pick_core(movie):
     with zipfile.ZipFile(movie) as z:
         head = z.read("Header.txt").decode("utf-8", "replace")
     core = next((l.split(" ", 1)[1].strip() for l in head.splitlines() if l.startswith("Core ")), "Gambatte")
-    if core == "GBHawk":
+    if core in ("GBHawk", "SubGBHawk"):
         return "gbhawk"
     return "gbbios" if "GB_Firmware_World" in head else "gb"
 
