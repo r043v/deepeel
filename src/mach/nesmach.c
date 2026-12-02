@@ -126,6 +126,8 @@ static void maps_of(const DpNesMach *d, const DpNesMapRegs *r, uint8_t prg[4], u
     }
 }
 
+static void power_ram(void);
+
 /* power-on register values: MMC1 control = 3, MMC5 modes 3 with the last bank under $E000 */
 static void mapper_regs_init(DpNesMach *d) {
     memset(&d->rg, 0, sizeof d->rg);
@@ -309,6 +311,7 @@ DpNesMach *dp_nesmach_open(const uint8_t *data, size_t size, int mapper,
     mapper_regs_init(d);
     mapper_apply(d);
     machine.ppu.warmup = NES_PPU_WARMUP;
+    power_ram();
     return d;
 }
 
@@ -317,9 +320,19 @@ void dp_nesmach_close(DpNesMach *d) {
     free(d);
 }
 
+/* DP_NES_RAM_FILL: the recorder's power-on RAM. "0xNN" fills one byte; a bare hex string (e.g. 00000000FFFFFFFF) is a pattern repeated over the 2 KiB (FCEUX 2.6+ default) */
+static void power_ram(void) {
+    const char *rf = getenv("DP_NES_RAM_FILL");
+    if (!rf || !*rf) return;
+    if (rf[0] == '0' && (rf[1] == 'x' || rf[1] == 'X')) { memset(machine.ram, (int)strtol(rf, NULL, 0), sizeof machine.ram); return; }
+    uint8_t pat[64]; size_t n = 0;
+    for (; rf[0] && rf[1] && n < sizeof pat; rf += 2) { char h[3] = { rf[0], rf[1], 0 }; pat[n++] = (uint8_t)strtoul(h, NULL, 16); }
+    for (size_t i = 0; n && i < sizeof machine.ram; i++) machine.ram[i] = pat[i % n];
+}
+
 void dp_nesmach_reset(DpNesMach *d) {
     nes_reset();
-    { const char *rf = getenv("DP_NES_RAM_FILL"); if (rf && *rf) memset(machine.ram, (int)strtol(rf, NULL, 0), sizeof machine.ram); }   /* recorder power-on RAM pattern (profiles/compat) */
+    power_ram();
     machine.ppu.warmup = NES_PPU_WARMUP;
     memset(&d->rg, 0, sizeof d->rg);
     mapper_regs_init(d);
