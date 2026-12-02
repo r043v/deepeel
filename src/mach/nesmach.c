@@ -9,6 +9,7 @@
 
 /* the first vblank after power-on does not happen: FCEUX raises its first one at the start of movie frame 2 */
 #define NES_PPU_WARMUP 1u
+static unsigned ppu_warmup(void) { const char *e = getenv("DP_NES_WARMUP"); return e && *e ? (unsigned)atoi(e) : NES_PPU_WARMUP; }   /* recorder boot phase (profiles/compat) */
 
 typedef struct { uint8_t v[16]; uint8_t shift, cnt; } DpNesMapRegs;
 
@@ -310,7 +311,7 @@ DpNesMach *dp_nesmach_open(const uint8_t *data, size_t size, int mapper,
     memset(&d->rg, 0, sizeof d->rg);
     mapper_regs_init(d);
     mapper_apply(d);
-    machine.ppu.warmup = NES_PPU_WARMUP;
+    machine.ppu.warmup = (uint8_t)ppu_warmup();
     power_ram();
     return d;
 }
@@ -333,7 +334,7 @@ static void power_ram(void) {
 void dp_nesmach_reset(DpNesMach *d) {
     nes_reset();
     power_ram();
-    machine.ppu.warmup = NES_PPU_WARMUP;
+    machine.ppu.warmup = (uint8_t)ppu_warmup();
     memset(&d->rg, 0, sizeof d->rg);
     mapper_regs_init(d);
     mapper_apply(d);
