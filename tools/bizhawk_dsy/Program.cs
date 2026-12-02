@@ -22,6 +22,7 @@ using BizHawk.Emulation.Cores.Consoles.Sega.gpgx;
 using BizHawk.Emulation.Cores.Consoles.NEC.PCE;
 using BizHawk.Emulation.Cores.PCEngine;
 using BizHawk.Emulation.Cores.Nintendo.NES;
+using BizHawk.Emulation.Cores.Nintendo.Gameboy;
 using BizHawk.Emulation.Cores.Waterbox;
 using BizHawk.Emulation.Cores.Consoles.SNK;
 using SMSHawk = BizHawk.Emulation.Cores.Sega.MasterSystem.SMS;
@@ -96,6 +97,10 @@ internal static class Program
 					efp.EmbedPathMap[new FirmwareID("NES", "Bios_FDS")] = "none";   // no FDS BIOS: the provider answers "absent" instead of throwing
 					return new NES(coreComm, GameInfo.NullInstance, rom, new(), new NES.NESSyncSettings   // work RAM at zero like deepeel's machines; BIZHAWK_NES_RAM=power keeps the core's FCEUX power-up pattern
 					{ InitialWRamStatePattern = Environment.GetEnvironmentVariable("BIZHAWK_NES_RAM") == "power" ? new byte[0] : new byte[] { 0 } });
+				case "gb":    // Gambatte, the BizHawk Game Boy / Game Boy Color core (no BootROM: BizHawk's own power-on state)
+				case "gbc":
+					return new Gameboy(coreComm, GameInfo.NullInstance, rom, new(), new Gameboy.GambatteSyncSettings
+					{ ConsoleMode = system == "gbc" ? Gameboy.GambatteSyncSettings.ConsoleModeType.GBC : Gameboy.GambatteSyncSettings.ConsoleModeType.GB }, true);
 				case "pce":   // TurboNyma (Mednafen PCE, waterbox), the BizHawk PC Engine core
 					return new TurboNyma(new CoreLoadParameters<NymaCore.NymaSettings, NymaCore.NymaSyncSettings>
 					{
@@ -111,7 +116,7 @@ internal static class Program
 				case "ngp":   // NeoPop (Mednafen, waterbox), the BizHawk NGP core; the movie's .ngc extension selects the Color BIOS path
 					return new NeoGeoPort(coreComm, rom, GameInfo.NullInstance, new(), new(), deterministic: true, ".ngc");
 				default:
-					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | pce | pcehawk | ngp)");
+					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | pce | pcehawk | ngp)");
 					Environment.Exit(2);
 					return null;
 			}
@@ -129,12 +134,12 @@ internal static class Program
 			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), masks.Length) : masks.Length) + dl;
 			using var fe = new DummyFrontend((efp, config, coreComm) => (Make(args[0], rom, coreComm, efp), 0));
 			var def = fe.Core.ControllerDefinition;
-			var pre = args[0] == "ngp" ? "" : "P1 ";   // NGP: the NeoPop controller has no port prefix
+			var pre = args[0] == "ngp" || args[0] == "gb" || args[0] == "gbc" ? "" : "P1 ";   // NGP and Gambatte: no port prefix   // NGP: the NeoPop controller has no port prefix
 			string[] NamesFor(string prefix)
 			{
 				var nm = new string[8];
 				for (int i = 0; i < 8; i++)   // PC Engine names: II = B, I = A, Run = Start; NGP: bit 6 = Option
-					nm[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(prefix) && (b.EndsWith(" " + (args[0] == "gen" && i == 6 ? "C" : args[0] == "ngp" && i == 6 ? "Option" : Words[i])) || ((args[0] == "pce" || args[0] == "pcehawk") && b.EndsWith(" " + (i == 4 ? (args[0] == "pcehawk" ? "B2" : "II") : i == 5 ? (args[0] == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
+					nm[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(prefix) && ((prefix == "" && b == Words[i]) || b.EndsWith(" " + (args[0] == "gen" && i == 6 ? "C" : args[0] == "ngp" && i == 6 ? "Option" : Words[i])) || ((args[0] == "pce" || args[0] == "pcehawk") && b.EndsWith(" " + (i == 4 ? (args[0] == "pcehawk" ? "B2" : "II") : i == 5 ? (args[0] == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
 				return nm;
 			}
 			var names = NamesFor(pre);
