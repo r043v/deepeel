@@ -31,4 +31,5 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
                       const DpDsyIgnore *ignore, unsigned nignore, int sustain);
 // returns 0 identical (frames compared in *compared), 1 diverged (report printed to `out`), -1 error
 int dp_dsy_compare(const char *path_a, const char *path_b, const DpDsyOptions *o, FILE *out, uint32_t *compared);
+int dp_platform_explore_cmd(const char *name, const char *out[3]);   // shared by desync run and the auto campaign
 #endif

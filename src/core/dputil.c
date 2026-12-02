@@ -205,3 +205,27 @@ int du_run(const Proc *p, char **capture) {
     }
     return du_wait(pid, p->timeout);
 }
+
+char *du_fmt(const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt); char *t = NULL;
+    if (vasprintf(&t, fmt, ap) < 0) t = NULL;
+    va_end(ap); return t;
+}
+char *du_join(const char *a, const char *b) { return du_fmt("%s/%s", a, b); }
+char *du_wine_path(const char *p) {
+    char *r = du_fmt("Z:%s", p);
+    for (char *c = r; r && *c; c++) if (*c == '/') *c = '\\';
+    return r;
+}
+void sv_set(Strv *s, const char *k, const char *v) {
+    size_t kl = strlen(k); char *e = du_fmt("%s=%s", k, v);
+    if (!e) return;
+    for (int i = 0; i < s->n; i++) if (!strncmp(s->v[i], k, kl) && s->v[i][kl] == '=') { free(s->v[i]); s->v[i] = e; return; }
+    sv_add(s, e); free(e);
+}
+void sv_setf(Strv *s, const char *k, const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt); char *t = NULL;
+    if (vasprintf(&t, fmt, ap) < 0) t = NULL;
+    va_end(ap);
+    if (t) { sv_set(s, k, t); free(t); }
+}

@@ -17,18 +17,11 @@
 #include <zlib.h>
 
 static int fail(const char *who, const char *msg) { fprintf(stderr, "%s: %s\n", who, msg); return 2; }
-static char *xfmt(const char *fmt, ...) {
-    va_list ap; va_start(ap, fmt); char *t = NULL; if (vasprintf(&t, fmt, ap) < 0) t = NULL; va_end(ap); return t;
-}
-static char *wine_path(const char *p) {
-    char *r = xfmt("Z:%s", p); for (char *c = r; *c; c++) if (*c == '/') *c = '\\';
-    return r;
-}
 static char *lua_quote(const char *s) {
     JBuf b = {0}; jb_str(&b, s); return b.p;
 }
 static char *slurp_tool(const char *name) {
-    char *p = xfmt("%s/%s", DP_DESYNC_TOOLS, name); size_t n; uint8_t *d = du_read_file(p, &n);
+    char *p = du_fmt("%s/%s", DP_DESYNC_TOOLS, name); size_t n; uint8_t *d = du_read_file(p, &n);
     if (!d) fprintf(stderr, "%s\n", du_err);
     free(p); return (char *)d;
 }
@@ -41,7 +34,7 @@ static int native_lsnes(const char *binary, const char *rom, const char *movie, 
     if (nck) return fail("lsnes native capture", "the native harness has no savestate support; drop --checkpoint");
     size_t n; uint8_t *in = du_zip_member(movie, "input", &n);
     if (!in) return fail("lsnes native capture", du_err);
-    char *input = xfmt("%s/input.txt", cwd), *cap = xfmt("%s/capture.dsy", cwd);
+    char *input = du_fmt("%s/input.txt", cwd), *cap = du_fmt("%s/capture.dsy", cwd);
     int ok = du_write_file(input, in, n); free(in);
     if (!ok) return fail("lsnes native capture", du_err);
     Proc p = {0};
@@ -127,7 +120,7 @@ int dp_desync_snes_reference(int argc, char **argv) {
     char *states = du_with_suffix(stream, ".states");
     if (nck && mkdir(states, 0777)) return fail("snes-reference", "cannot create the state directory");
     if (lsnes) { FILE *f = fopen(binary, "rb"); uint8_t m[4] = {0}; int elf = f && fread(m, 1, 4, f) == 4 && !memcmp(m, "\x7f" "ELF", 4); if (f) fclose(f); if (elf) return native_lsnes(binary, rom, movie, stream, from, frames, nck); }
-    char *capture = xfmt("%s/capture.dsy", cwd);
+    char *capture = du_fmt("%s/capture.dsy", cwd);
     char who[48]; snprintf(who, sizeof who, "%s capture", emu);
     double timeout = 90 + (double)frames * 0.12;
 
@@ -139,7 +132,7 @@ int dp_desync_snes_reference(int argc, char **argv) {
         int rc = run_cmd(&p);
         if (rc) { char m[64]; snprintf(m, sizeof m, "harness exited %d", rc); return fail(who, m); }
         for (int i = 0; i < nck; i++) {
-            char *s = xfmt("%s/f%ld.state", cwd, ck[i]), *d = xfmt("%s/f%ld.state", states, ck[i]);
+            char *s = du_fmt("%s/f%ld.state", cwd, ck[i]), *d = du_fmt("%s/f%ld.state", states, ck[i]);
             if (du_size(s) <= 0) { char m[96]; snprintf(m, sizeof m, "invalid native state at completed frame %ld", ck[i]); return fail(who, m); }
             if (!du_move(s, d)) return fail(who, du_err);
         }
@@ -151,41 +144,41 @@ int dp_desync_snes_reference(int argc, char **argv) {
     const char *trace = getenv("DEEPEEL_DSY_TIMING_TRACE"); if (trace && !*trace) trace = NULL;
     const char *watch = getenv("DEEPEEL_DSY_TIMING_WATCH"); if (!watch) watch = "";
     int watch_only = getenv("DEEPEEL_DSY_TIMING_WATCH_ONLY") && !strcmp(getenv("DEEPEEL_DSY_TIMING_WATCH_ONLY"), "1");
-    #define LUAP(path) (lsnes ? lua_quote(du_basename(path)) : ({ char *w_ = wine_path(path); char *q_ = lua_quote(w_); free(w_); q_; }))
+    #define LUAP(path) (lsnes ? lua_quote(du_basename(path)) : ({ char *w_ = du_wine_path(path); char *q_ = lua_quote(w_); free(w_); q_; }))
     char *tp = trace ? LUAP(trace) : strdup("nil"), *cp = LUAP(capture);
-    char *errfile = xfmt("%s/capture-error.txt", cwd); char *ep = LUAP(errfile);
+    char *errfile = du_fmt("%s/capture-error.txt", cwd); char *ep = LUAP(errfile);
     JBuf lua = {0};
     jb_printf(&lua, "local timing_watch_only = %s\nlocal timing_path = %s\nlocal timing_watch = {", watch_only ? "true" : "false", tp);
     { char *w = strdup(watch); int first = 1; for (char *t = strtok(w, ","); t; t = strtok(NULL, ",")) { jb_printf(&lua, "%s0x%lx", first ? "" : ",", strtoul(t, NULL, 0)); first = 0; } free(w); }
     jb_printf(&lua, "}\nlocal first_frame = %ld\nlocal last_frame = %ld\nlocal sample_every = %ld\nlocal capture_path = %s\nlocal error_path = %s\nlocal checkpoints = {\n", from, frames, every, cp, ep);
-    for (int i = 0; i < nck; i++) { char *s = xfmt("%s/f%ld.state", cwd, ck[i]); char *q = LUAP(s); jb_printf(&lua, "    [%ld] = %s,\n", ck[i], q); free(q); free(s); }
+    for (int i = 0; i < nck; i++) { char *s = du_fmt("%s/f%ld.state", cwd, ck[i]); char *q = LUAP(s); jb_printf(&lua, "    [%ld] = %s,\n", ck[i], q); free(q); free(s); }
     jb_puts(&lua, "}\n");
     char *cap_lua = slurp_tool("dsy_capture.lua"), *adapter = slurp_tool(lsnes ? "lsnes_dsy.lua" : "bizhawk_snes_dsy.lua");
     if (!cap_lua || !adapter) return 2;
     jb_puts(&lua, cap_lua); jb_puts(&lua, "\n"); jb_puts(&lua, adapter);
-    char *script = xfmt("%s/capture.lua", cwd);
+    char *script = du_fmt("%s/capture.lua", cwd);
     if (!du_write_file(script, lua.p, lua.n)) return fail(who, du_err);
 
     Proc p = {0}; p.drop = "WAYLAND_DISPLAY"; p.timeout = timeout + (bizhawk ? (double)(frames - from + 1) * 6 : 0);
     Strv env = {0}; sv_add(&env, "WINEDEBUG=-all"); if (getenv("WINEDEBUG")) { free(env.v[0]); env.n = 0; }
     p.env = env;
     char *xv = du_which("xvfb-run"); if (xv) { sv_add(&p.argv, "xvfb-run"); sv_add(&p.argv, "-a"); free(xv); }
-    char *ws = wine_path(script), *wm = wine_path(movie), *wr = wine_path(rom);
+    char *ws = du_wine_path(script), *wm = du_wine_path(movie), *wr = du_wine_path(rom);
     sv_add(&p.argv, "wine"); sv_add(&p.argv, binary); sv_addf(&p.argv, "--lua=%s", ws);
     if (lsnes) { sv_add(&p.argv, "--unpause"); sv_add(&p.argv, "--set=savestate-default-binary=no"); sv_addf(&p.argv, "--rom-a=%s", wr); sv_add(&p.argv, wm); }
-    else { char *cfg = xfmt("%s/config.json", cwd), *wc = wine_path(cfg); sv_addf(&p.argv, "--config=%s", wc); sv_addf(&p.argv, "--movie=%s", wm); sv_add(&p.argv, wr); free(cfg); free(wc); }
+    else { char *cfg = du_fmt("%s/config.json", cwd), *wc = du_wine_path(cfg); sv_addf(&p.argv, "--config=%s", wc); sv_addf(&p.argv, "--movie=%s", wm); sv_add(&p.argv, wr); free(cfg); free(wc); }
     int rc = run_cmd(&p);
     size_t en; uint8_t *err = du_read_file(errfile, &en);
     if (err) return fail(who, (char *)err);
     if (rc) { char m[64]; snprintf(m, sizeof m, "emulator exited %d", rc); return fail(who, m); }
     for (int i = 0; i < nck; i++) {
-        char *s = xfmt("%s/f%ld.state", cwd, ck[i]), *d = xfmt("%s/f%ld.state", states, ck[i]); char why[128];
+        char *s = du_fmt("%s/f%ld.state", cwd, ck[i]), *d = du_fmt("%s/f%ld.state", states, ck[i]); char why[128];
         if (!state_valid(s, lsnes, ck[i], why, sizeof why)) return fail(who, why);
         if (!du_move(s, d)) return fail(who, du_err);
     }
     if (!du_move(capture, stream)) return fail(who, du_err);
     if (trace) {
-        char *t = lsnes ? xfmt("%s/%s", cwd, du_basename(trace)) : strdup(trace);
+        char *t = lsnes ? du_fmt("%s/%s", cwd, du_basename(trace)) : strdup(trace);
         if (!check_timing_file(t, !watch_only)) return fail(who, "missing reference timing trace data");
         if (lsnes && !du_move(t, trace)) return fail(who, du_err);
     }
@@ -330,7 +323,7 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
             int size = st_len(core); uint8_t *a = malloc((size_t)(size > 0 ? size : 1)), *b = malloc((size_t)(size > 0 ? size : 1));
             if (size <= 0) { snprintf(msg, sizeof msg, "invalid native state size at frame %ld", frame); goto bad; }
             if (!st_save(core, a, size) || !st_load(core, a, size) || !st_save(core, b, size) || memcmp(a, b, (size_t)size)) { snprintf(msg, sizeof msg, "Gambatte native state did not round-trip at frame %ld", frame); goto bad; }
-            char *sp = xfmt("%s/f%ld.state", state_dir, frame); int w = du_write_file(sp, a, (size_t)size); free(sp); free(a); free(b);
+            char *sp = du_fmt("%s/f%ld.state", state_dir, frame); int w = du_write_file(sp, a, (size_t)size); free(sp); free(a); free(b);
             if (!w) { snprintf(msg, sizeof msg, "%s", du_err); goto bad; }
         }
         getregs(core, regs);

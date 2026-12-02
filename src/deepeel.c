@@ -2441,9 +2441,8 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
     int jobs = gb_replay ? 1 : auto_jobs(); snprintf(fjobs, sizeof fjobs, "%d", jobs);
     const char *av[640]; int n = 0;
     av[n++] = "deepeel";
-    if (sys == AR_GB) av[n++] = "explore";
-    else if (sys == AR_SMS || sys == AR_GG || sys == AR_SG || sys == AR_MSX) { av[n++] = "z80"; av[n++] = "explore"; av[n++] = names[sys]; }
-    else { av[n++] = names[sys]; av[n++] = "explore"; }
+    { const char *w[3]; int nw = dp_platform_explore_cmd(sys == AR_GB ? "gb" : names[sys], w);
+      if (nw) for (int i = 0; i < nw; i++) av[n++] = w[i]; else { av[n++] = names[sys]; av[n++] = "explore"; } }
     av[n++] = rom;
     if (!gb_replay) {
         av[n++] = "--state-dir"; av[n++] = sdir;

@@ -118,7 +118,6 @@ static const BhSys BH[] = {
     { "ngp", "ngp", "ngp", "BizHawk NeoPop", "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0", 0 },
 };
 
-static char *xfmt(const char *fmt, ...) { va_list ap; va_start(ap, fmt); char *t = NULL; if (vasprintf(&t, fmt, ap) < 0) t = NULL; va_end(ap); return t; }
 
 static int movie_core_is_pcehawk(const char *movie) {
     size_t n; uint8_t *h = du_zip_member(movie, "Header.txt", &n);
@@ -127,7 +126,7 @@ static int movie_core_is_pcehawk(const char *movie) {
 }
 
 static char *bizhawk_version(const char *hawk) {
-    char *p = xfmt("%s/src/BizHawk.Common/VersionInfo.cs", hawk); size_t n; uint8_t *d = du_read_file(p, &n); free(p);
+    char *p = du_fmt("%s/src/BizHawk.Common/VersionInfo.cs", hawk); size_t n; uint8_t *d = du_read_file(p, &n); free(p);
     if (!d) return strdup("?");
     char *s = strstr((char *)d, "MainVersion = \""), *r = strdup("?");
     if (s) { s += 15; char *e = strchr(s, '"'); if (e) { free(r); r = strndup(s, (size_t)(e - s)); } }
@@ -139,7 +138,7 @@ static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const 
     sv_add(&p.argv, "mono"); sv_add(&p.argv, bh); sv_add(&p.argv, core); sv_add(&p.argv, rom); sv_add(&p.argv, masks); sv_add(&p.argv, dsy); sv_addf(&p.argv, "%ld", n);
     const char *rng = getenv("BIZHAWK_DSY_RANGE");
     sv_addf(&p.env, "BIZHAWK_DSY_RANGE=%s", rng ? rng : "0-0");
-    char *ld = xfmt("LD_LIBRARY_PATH=%s/Assets/dll", hawk); sv_add(&p.env, ld); free(ld);
+    char *ld = du_fmt("LD_LIBRARY_PATH=%s/Assets/dll", hawk); sv_add(&p.env, ld); free(ld);
     sv_addf(&p.env, "BIZHAWK_FEED=%s", feed); sv_add(&p.env, "BIZHAWK_FEED_SYNC=1");
     p.log = log;
     return du_spawn(&p, NULL);
@@ -149,19 +148,19 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     const BhSys *sy = NULL; for (size_t i = 0; i < sizeof BH / sizeof *BH; i++) if (!strcmp(BH[i].sys, b->system)) sy = &BH[i];
     if (!sy) FAIL("no BizHawk reference core for %s (md pce nes sms ngp)", b->system);
     const char *home = getenv("HOME"), *hd = getenv("BIZHAWK_DIR");
-    char *hawk = hd ? strdup(hd) : xfmt("%s/dev/BizHawk", home ? home : ".");
+    char *hawk = hd ? strdup(hd) : du_fmt("%s/dev/BizHawk", home ? home : ".");
     char *self = du_self_exe(), *sd = self ? du_dirname(self) : strdup(".");
     const char *be = getenv("BIZHAWK_DSY");
-    char *bh = be ? strdup(be) : xfmt("%s/../tools/bizhawk_dsy/bin/Release/net48/bizhawk_dsy.exe", sd);
-    if (!du_is_file(bh)) { free(bh); bh = xfmt("%s/../tools/bizhawk_dsy/bin/Debug/net48/bizhawk_dsy.exe", sd); }
+    char *bh = be ? strdup(be) : du_fmt("%s/../tools/bizhawk_dsy/bin/Release/net48/bizhawk_dsy.exe", sd);
+    if (!du_is_file(bh)) { free(bh); bh = du_fmt("%s/../tools/bizhawk_dsy/bin/Debug/net48/bizhawk_dsy.exe", sd); }
     if (!du_is_file(bh)) FAIL("bizhawk_dsy.exe not found (build tools/bizhawk_dsy or set BIZHAWK_DSY)");
     if (!du_which("mono")) FAIL("mono is required to run the BizHawk reference");
     char *bdir = du_dirname(bh);
     if (sy->wbx) {   // the waterbox image the core loads, unpacked once next to the tool
-        char *dst = xfmt("%s/dll/%s.wbx", bdir, sy->wbx);
+        char *dst = du_fmt("%s/dll/%s.wbx", bdir, sy->wbx);
         if (!du_is_file(dst)) {
-            char *dd = xfmt("%s/dll", bdir); du_mkdir_p(dd); free(dd);
-            char *src = xfmt("%s/Assets/dll/%s.wbx.zst", hawk, sy->wbx);
+            char *dd = du_fmt("%s/dll", bdir); du_mkdir_p(dd); free(dd);
+            char *src = du_fmt("%s/Assets/dll/%s.wbx.zst", hawk, sy->wbx);
             Proc p = {0}; sv_add(&p.argv, "zstd"); sv_add(&p.argv, "-d"); sv_add(&p.argv, "-q"); sv_add(&p.argv, "-f"); sv_add(&p.argv, src); sv_add(&p.argv, "-o"); sv_add(&p.argv, dst);
             int rc = du_run(&p, NULL); free(src);
             if (rc) FAIL("cannot unpack %s.wbx (zstd -d failed)", sy->wbx);
@@ -169,7 +168,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         free(dst);
     }
     const char *td = getenv("TMPDIR"); if (!td) td = "output/watch"; char *tmp = du_resolve(td); du_mkdir_p(tmp);
-    char *masks = xfmt("%s/watch_%s.masks", tmp, b->system), *feed = xfmt("%s/watch_%s.feed", tmp, b->system), *feed2 = xfmt("%s/watch_%s.feed2", tmp, b->system);
+    char *masks = du_fmt("%s/watch_%s.masks", tmp, b->system), *feed = du_fmt("%s/watch_%s.feed", tmp, b->system), *feed2 = du_fmt("%s/watch_%s.feed2", tmp, b->system);
     size_t nm; uint8_t *mk = dp_movie_masks(b->movie, &nm);
     if (!mk) return -1;
     if (!du_write_file(masks, mk, nm)) { free(mk); FAIL("cannot write %s", masks); }
@@ -180,18 +179,18 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         const char *pc = getenv("PCE_REF_CORE");
         core = pc ? pc : movie_core_is_pcehawk(b->movie) ? "pcehawk" : "pce";
         char *v = bizhawk_version(hawk);
-        refname = xfmt(!strcmp(core, "pcehawk") ? "BizHawk %s PCEHawk" : "BizHawk %s TurboNyma (Mednafen 1.32.1)", v);
+        refname = du_fmt(!strcmp(core, "pcehawk") ? "BizHawk %s PCEHawk" : "BizHawk %s TurboNyma (Mednafen 1.32.1)", v);
         other = !strcmp(core, "pcehawk") ? "pce" : "pcehawk";
-        refname2 = xfmt(!strcmp(other, "pcehawk") ? "BizHawk %s PCEHawk" : "BizHawk %s TurboNyma (Mednafen 1.32.1)", v);
+        refname2 = du_fmt(!strcmp(other, "pcehawk") ? "BizHawk %s PCEHawk" : "BizHawk %s TurboNyma (Mednafen 1.32.1)", v);
         free(v); fprintf(stderr, "watch: reference core %s\n", core);
     }
     DpMdRefFeed *f1 = dp_md_ref_feed_open(feed, 1); if (!f1) FAIL("cannot create %s", feed);
-    char *log1 = xfmt("%s/watch_%s.log", tmp, b->system), *dsy1 = xfmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
+    char *log1 = du_fmt("%s/watch_%s.log", tmp, b->system), *dsy1 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
     pid_t bh1 = spawn_bh(bh, hawk, core, b->rom, masks, dsy1, n, feed, log1), bh2 = -1;
     if (bh1 < 0) return -1;
     if (b->third && other) {
         if (!dp_md_ref_feed_open(feed2, 1)) FAIL("cannot create %s", feed2);
-        char *log2 = xfmt("%s/watch_%s.log2", tmp, b->system), *dsy2 = xfmt("%s/watch_%s.%s.dsy", tmp, b->system, other);
+        char *log2 = du_fmt("%s/watch_%s.log2", tmp, b->system), *dsy2 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, other);
         bh2 = spawn_bh(bh, hawk, other, b->rom, masks, dsy2, n, feed2, log2);
     }
     Proc c = {0};
@@ -199,7 +198,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     sv_add(&c.argv, "--tas"); sv_add(&c.argv, b->movie);
     if (sy->has_play) { sv_add(&c.argv, "--play"); sv_addf(&c.argv, "%ld", n); }
     if (dp_watch_candidate_args(&c.argv, w) < 0) return -1;
-    { char *e = xfmt("%s", sy->extra); for (char *t = strtok(e, " "); t; t = strtok(NULL, " ")) sv_add(&c.argv, t); free(e); }
+    { char *e = du_fmt("%s", sy->extra); for (char *t = strtok(e, " "); t; t = strtok(NULL, " ")) sv_add(&c.argv, t); free(e); }
     sv_addf(&c.env, "DEEPEEL_REF_FEED=%s", feed);
     if (refname) sv_addf(&c.env, "DEEPEEL_REF_NAME=%s", refname);
     if (bh2 > 0) { sv_addf(&c.env, "DEEPEEL_REF2_FEED=%s", feed2); sv_addf(&c.env, "DEEPEEL_REF2_NAME=%s", refname2); }

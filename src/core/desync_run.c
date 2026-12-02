@@ -40,6 +40,14 @@ static const PlatCaps CAPS[] = {
 static const PlatCaps NOCAPS = {0};
 static const PlatCaps *caps(const char *n) { for (size_t i = 0; i < sizeof CAPS / sizeof *CAPS; i++) if (!strcmp(CAPS[i].name, n)) return &CAPS[i]; return &NOCAPS; }
 
+// the command words that start an exploration of `name` after the program name ("z80 explore sms"); 0 when unknown
+int dp_platform_explore_cmd(const char *name, const char *out[3]) {
+    for (size_t i = 0; i < sizeof PLATFORMS / sizeof *PLATFORMS; i++) if (!strcmp(PLATFORMS[i].name, name)) {
+        int n = 0; for (; n < 3 && PLATFORMS[i].cmd[n]; n++) out[n] = PLATFORMS[i].cmd[n];
+        return n;
+    }
+    return 0;
+}
 static const PlatCmd *platform(const char *n) { for (size_t i = 0; i < sizeof PLATFORMS / sizeof *PLATFORMS; i++) if (!strcmp(PLATFORMS[i].name, n)) return &PLATFORMS[i]; return NULL; }
 
 typedef struct { const char *emulator, *driver, *suffix, *sha256; } RefBin;
@@ -99,19 +107,7 @@ typedef struct {
 static int lg_has_all(const Longs *l) { return lg_has(l, -1); }
 
 // ------------------------------------------------------------------------------------------------ small helpers
-static void set_kv(Strv *s, const char *k, const char *v) {
-    size_t kl = strlen(k);
-    char *e = NULL; if (asprintf(&e, "%s=%s", k, v) < 0) return;
-    for (int i = 0; i < s->n; i++) if (!strncmp(s->v[i], k, kl) && s->v[i][kl] == '=') { free(s->v[i]); s->v[i] = e; return; }
-    sv_add(s, e); free(e);
-}
-static void set_kvf(Strv *s, const char *k, const char *fmt, ...) {
-    va_list ap; va_start(ap, fmt); char *t = NULL; if (vasprintf(&t, fmt, ap) < 0) t = NULL; va_end(ap);
-    if (t) { set_kv(s, k, t); free(t); }
-}
 static int streq(const char *a, const char *b) { return a && b && !strcmp(a, b); }
-static char *join_path(const char *a, const char *b) { char *r; if (asprintf(&r, "%s/%s", a, b) < 0) return NULL; return r; }
-static char *xfmt(const char *fmt, ...) { va_list ap; va_start(ap, fmt); char *t = NULL; if (vasprintf(&t, fmt, ap) < 0) t = NULL; va_end(ap); return t; }
 
 static JVal fingerprint(const char *path) {
     char hex[65]; JVal o = dpj_new(J_OBJ);
@@ -260,7 +256,7 @@ typedef struct {
 
 static void timing_watch_env(const Args *a, Strv *settings) {
     if (!a->timing_watch.n) return;
-    if (lg_has_all(&a->timing_watch)) set_kv(settings, "DEEPEEL_DSY_TIMING_WATCH", "all");
+    if (lg_has_all(&a->timing_watch)) sv_set(settings, "DEEPEEL_DSY_TIMING_WATCH", "all");
     else {
         char buf[4096] = ""; Longs seen = {0};
         for (int i = 0; i < a->timing_watch.n; i++) {
@@ -268,9 +264,9 @@ static void timing_watch_env(const Args *a, Strv *settings) {
             lg_add(&seen, a->timing_watch.v[i]);
             char t[32]; snprintf(t, sizeof t, "%s0x%lx", *buf ? "," : "", a->timing_watch.v[i]); strncat(buf, t, sizeof buf - strlen(buf) - 1);
         }
-        free(seen.v); set_kv(settings, "DEEPEEL_DSY_TIMING_WATCH", buf);
+        free(seen.v); sv_set(settings, "DEEPEEL_DSY_TIMING_WATCH", buf);
     }
-    if (a->timing_watch_only) set_kv(settings, "DEEPEEL_DSY_TIMING_WATCH_ONLY", "1");
+    if (a->timing_watch_only) sv_set(settings, "DEEPEEL_DSY_TIMING_WATCH_ONLY", "1");
 }
 static void periodic_states(const Args *a, Longs *out) {
     if (!a->state_every) return;
@@ -294,30 +290,30 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     for (int i = 0; i < a->save_states.n; i++) lg_add(&saved, a->save_states.v[i]);
     periodic_states(a, &saved); lg_sort_unique(&saved);
     if (saved.n) {
-        char *dir = a->checkpoint.n ? du_with_suffix(stream, ".states") : join_path(a->state_dir, "m0boy");
+        char *dir = a->checkpoint.n ? du_with_suffix(stream, ".states") : du_join(a->state_dir, "m0boy");
         char list[4096]; join_longs(&saved, list, sizeof list);
         sv_add(&s->command, "--save-frames"); sv_add(&s->command, list); sv_add(&s->command, "--save-dir"); sv_add(&s->command, dir); free(dir);
     }
     free(saved.v);
     if (a->resume_from) { sv_add(&s->command, "--from-state"); sv_addf(&s->command, "%s/m0boy/f%ld.state", a->state_dir, a->resume_from); }
-    set_kvf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
-    set_kvf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame);
-    set_kv(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
-    if (a->state_every && !a->save_states.n) set_kv(&s->settings, "DEEPEEL_HISTORY_DUMP_MAX", "50000");
-    if (caps(a->platform)->apu && stream && a->apu_trace) { char *t = du_with_suffix(stream, ".apu"); set_kv(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
+    sv_setf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
+    sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame);
+    sv_set(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
+    if (a->state_every && !a->save_states.n) sv_set(&s->settings, "DEEPEEL_HISTORY_DUMP_MAX", "50000");
+    if (caps(a->platform)->apu && stream && a->apu_trace) { char *t = du_with_suffix(stream, ".apu"); sv_set(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
     if (a->coverage) { char *t = du_with_suffix(stream, ".coverage"); sv_add(&s->command, "--state-dir"); sv_add(&s->command, t); sv_add(&s->command, "--no-frontier"); free(t); }
-    if (a->batch) set_kv(&s->settings, "DEEPEEL_DSY_DIRECT", "1");
-    if (a->sample_every != 1) set_kvf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every);
-    if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); set_kv(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
-    if (streq(a->platform, "gbc") && a->bios) set_kv(&s->settings, "DEEPEEL_TAS_CGB_BIOS", a->bios);
-    if (streq(a->platform, "gbc") && streq(emulator, "BizHawk 2.3.2")) set_kvf(&s->settings, "DEEPEEL_TAS_RTCOFF", "%ld", rtc_offset(movie));
+    if (a->batch) sv_set(&s->settings, "DEEPEEL_DSY_DIRECT", "1");
+    if (a->sample_every != 1) sv_setf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every);
+    if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
+    if (streq(a->platform, "gbc") && a->bios) sv_set(&s->settings, "DEEPEEL_TAS_CGB_BIOS", a->bios);
+    if (streq(a->platform, "gbc") && streq(emulator, "BizHawk 2.3.2")) sv_setf(&s->settings, "DEEPEEL_TAS_RTCOFF", "%ld", rtc_offset(movie));
     const RefBin *rb = refbin(emulator); const char *driver = rb ? rb->driver : "";
     if (streq(a->platform, "snes") && !a->source_driver) {
-        if (streq(driver, "lsnes")) set_kv(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", "lsnes-v085-compatibility");
-        else if (streq(driver, "snes9x")) { const char *f = getenv("DEEPEEL_DSY_BOUNDARY_FORCE"); set_kv(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", f ? f : "snes9x-compatibility"); }
+        if (streq(driver, "lsnes")) sv_set(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", "lsnes-v085-compatibility");
+        else if (streq(driver, "snes9x")) { const char *f = getenv("DEEPEEL_DSY_BOUNDARY_FORCE"); sv_set(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", f ? f : "snes9x-compatibility"); }
     }
-    if (streq(driver, "lsnes")) { if (a->compat) set_kv(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", a->compat); }
-    else if (streq(driver, "snes9x")) set_kv(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", "snes9x");
+    if (streq(driver, "lsnes")) { if (a->compat) sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", a->compat); }
+    else if (streq(driver, "snes9x")) sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", "snes9x");
     else if (streq(a->compat, "bsnes-v087-randomized")) {
         size_t n; uint8_t *d = du_zip_member(movie, "SyncSettings.json", &n); if (!d) return 0;
         JVal *j = dpj_parse((char *)d); free(d);
@@ -325,7 +321,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
         int ok = !strncmp(t, "BizHawk.Emulation.Cores.Nintendo.SNES.LibsnesCore+", 50) && dpj_get(o, "RandomizedInitialState") && dpj_get(o, "RandomizedInitialState")->t == J_BOOL && dpj_get(o, "RandomizedInitialState")->boolean;
         dpj_free(j);
         if (!ok) FAIL("bsnes-v087-randomized requires a Libsnes movie with randomized initial state");
-        set_kv(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", a->compat);
+        sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", a->compat);
     }
     s->binary = fingerprint(a->deepeel);
     sv_add(&s->caps, "frame"); sv_add(&s->caps, "native-save");
@@ -384,7 +380,7 @@ static int validate_snes_reference(const Args *a, const char *emulator, const ch
         const char *t = dpj_str(dpj_get(dpj_get(j, "o"), "$type"), "");
         int ok = !strncmp(t, "BizHawk.Emulation.Cores.Nintendo.SNES.LibsnesCore+", 50); dpj_free(j);
         if (!ok) FAIL("the BizHawk SNES source driver requires Libsnes");
-        char *dir = du_dirname(reference); char *core = xfmt("%s/dll/libsnes.wbx.gz", dir); free(dir);
+        char *dir = du_dirname(reference); char *core = du_fmt("%s/dll/libsnes.wbx.gz", dir); free(dir);
         JVal cf = fingerprint(core);
         int same = streq(dpj_str(dpj_get(&cf, "sha256"), ""), BIZHAWK_LIBSNES_SHA256);
         free(core);
@@ -409,22 +405,22 @@ static int bundled_source(const Args *a, const char *stream, const char *emulato
     lg_sort_unique(&native);
     int nat = is_native(reference) && !strcmp(name, "lsnes");
     if (nat && !strcmp(name, "lsnes")) {
-        char *d = join_path(a->state_dir, "source"); set_kv(&s->settings, "DEEPEEL_NATIVE_STATE_DIR", d);
-        if (native.n) { char l[4096]; join_longs(&native, l, sizeof l); set_kv(&s->settings, "DEEPEEL_NATIVE_SAVE_STATES", l); }
-        char *saved = xfmt("%s/f%ld.bin", d, a->resume_from);
-        if (a->resume_from && du_is_file(saved)) { char *v = xfmt("%ld:%s", a->resume_from, saved); set_kv(&s->settings, "DEEPEEL_NATIVE_LOAD_STATE", v); free(v); }
+        char *d = du_join(a->state_dir, "source"); sv_set(&s->settings, "DEEPEEL_NATIVE_STATE_DIR", d);
+        if (native.n) { char l[4096]; join_longs(&native, l, sizeof l); sv_set(&s->settings, "DEEPEEL_NATIVE_SAVE_STATES", l); }
+        char *saved = du_fmt("%s/f%ld.bin", d, a->resume_from);
+        if (a->resume_from && du_is_file(saved)) { char *v = du_fmt("%ld:%s", a->resume_from, saved); sv_set(&s->settings, "DEEPEEL_NATIVE_LOAD_STATE", v); free(v); }
         free(saved); free(d);
     }
     free(native.v);
-    if (!strcmp(name, "snes9x") && a->apu_trace) { char *t = du_with_suffix(stream, ".ref.apu"); set_kv(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
+    if (!strcmp(name, "snes9x") && a->apu_trace) { char *t = du_with_suffix(stream, ".ref.apu"); sv_set(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
     if (a->timing_trace) {
         if ((strcmp(name, "lsnes") || !nat) && lg_has_all(&a->timing_watch)) FAIL("--timing-watch all needs the native harness (tools/bsnes_native) as --reference");
         if (!strcmp(name, "snes9x") && a->timing_watch.n) FAIL("the Snes9x harness exposes MMIO only; use --timing-trace without --timing-watch");
         timing_watch_env(a, &s->settings);
-        char *t = du_with_suffix(stream, ".timing.tsv"); set_kv(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t);
-        set_kvf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame); set_kvf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
+        char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t);
+        sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame); sv_setf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
     }
-    if (!strcmp(name, "snes9x") && a->sample_every != 1) set_kvf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every);
+    if (!strcmp(name, "snes9x") && a->sample_every != 1) sv_setf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every);
     s->binary = binary;
     sv_add(&s->caps, "frame"); sv_add(&s->caps, "native-save");
     for (const char *const *d = default_domains(name); *d; d++) sv_add(&s->domains, *d);
@@ -461,8 +457,8 @@ static int run_all(Driver *dr, int n, const char *out) {
     for (int i = 0; i < n; i++) {
         Proc p = {0}; p.argv = dr[i].s.command; p.env = dr[i].s.settings; p.strip_dp = 1;
         const char *db = getenv("DEEPEEL_TASDB");
-        if (db && !du_env_get(&p.env, "DEEPEEL_TASDB")) { char *ab = du_resolve(db); set_kv(&p.env, "DEEPEEL_TASDB", ab); free(ab); }
-        p.cwd = xfmt("%s/%s", out, dr[i].workdir); p.log = xfmt("%s/%s", out, dr[i].log);
+        if (db && !du_env_get(&p.env, "DEEPEEL_TASDB")) { char *ab = du_resolve(db); sv_set(&p.env, "DEEPEEL_TASDB", ab); free(ab); }
+        p.cwd = du_fmt("%s/%s", out, dr[i].workdir); p.log = du_fmt("%s/%s", out, dr[i].log);
         pid[i] = du_spawn(&p, NULL); rc[i] = pid[i] < 0 ? -1 : 0;
     }
     for (int i = 0; i < n; i++) if (pid[i] > 0) rc[i] = du_wait(pid[i], 0);
@@ -531,7 +527,7 @@ static void describe_pair(const char *ref_stream, const char *cand_stream, const
 #define INSPECT_SUSTAIN 3
 static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts, const Strv *domains, const char *s1, const char *s2, int *rc) {
     (void)deepeel;
-    char *p1 = s1[0] == '/' ? xfmt("%s", s1) : join_path(out, s1), *p2 = s2[0] == '/' ? xfmt("%s", s2) : join_path(out, s2);
+    char *p1 = s1[0] == '/' ? du_fmt("%s", s1) : du_join(out, s1), *p2 = s2[0] == '/' ? du_fmt("%s", s2) : du_join(out, s2);
     char *paths[2] = { p1, p2 }, *doms[64]; int nd = 0, sampled = 0;
     for (int i = 0; i < domains->n && nd < 64; i++) doms[nd++] = domains->v[i];
     for (int i = 0; i < opts->n; i++) if (streq(opts->v[i], "--sampled")) sampled = 1;
@@ -544,12 +540,12 @@ static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts,
 }
 
 static int write_report_txt(const char *out, const char *text) {
-    char *p = join_path(out, "report.txt"); int ok = du_write_file(p, text, strlen(text)); free(p);
+    char *p = du_join(out, "report.txt"); int ok = du_write_file(p, text, strlen(text)); free(p);
     fputs(text, stdout); return ok;
 }
 
 static int inspect_session(const char *deepeel, const char *out, int *status) {
-    char *mp = join_path(out, "manifest.json"); size_t n; uint8_t *txt = du_read_file(mp, &n); free(mp);
+    char *mp = du_join(out, "manifest.json"); size_t n; uint8_t *txt = du_read_file(mp, &n); free(mp);
     if (!txt) return 0;
     JVal *man = dpj_parse((char *)txt); free(txt);
     if (!man) FAIL("invalid manifest.json");
@@ -569,7 +565,7 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         const char *s = dpj_str(dpj_get(&drivers->kids[i], "stream"), "");
         for (size_t k = 0; k < i; k++) if (streq(dpj_str(dpj_get(&drivers->kids[k], "stream"), ""), s)) FAIL("session stream names must be distinct");
         if (strchr(s, '/') || !du_has_suffix(s, ".dsy")) FAIL("session stream names must be local .dsy files");
-        char *p = join_path(out, s); int ok = validate_stream(p, first, last, stride); free(p);
+        char *p = du_join(out, s); int ok = validate_stream(p, first, last, stride); free(p);
         if (!ok) return 0;
     }
     const char *platform_name = dpj_str(dpj_get(man, "platform"), "");
@@ -613,7 +609,7 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         }
         free(pairs);
     }
-    char *rp = join_path(out, "report.json"); int ok = save_json(rp, &report); free(rp);
+    char *rp = du_join(out, "report.json"); int ok = save_json(rp, &report); free(rp);
     if (!ok) return 0;
     if (!write_report_txt(out, lines.p ? lines.p : "")) return 0;
     *status = all_match ? 0 : (rc ? rc : 1);
@@ -655,7 +651,7 @@ static int save_manifest(const Args *a, const char *initial, JVal metadata, cons
     dpj_set(&m, "tracks", ta);
     JVal da = dpj_new(J_ARR); for (int i = 0; i < ndr; i++) dpj_push(&da, driver_json(&dr[i]));
     dpj_set(&m, "drivers", da);
-    char *p = join_path(a->out, "manifest.json"); int ok = save_json(p, &m); free(p);
+    char *p = du_join(a->out, "manifest.json"); int ok = save_json(p, &m); free(p);
     return ok;   // the tree shares leaf buffers with the live structs: it is intentionally not freed
 }
 
@@ -672,21 +668,21 @@ static int run_boot(Args *a, int *status) {
         if (a->core.n) { if (w >= a->core.n) break; name = a->core.v[w]; }
         Driver *d = &dr[nd++]; memset(d, 0, sizeof *d);
         d->name = strdup(name); d->stream = strdup(!strcmp(name, "m0boy") ? tr.m0boy : tr.source);
-        char *stream = join_path(a->out, d->stream);
-        d->log = xfmt("%s.log", name); d->workdir = strdup(name);
+        char *stream = du_join(a->out, d->stream);
+        d->log = du_fmt("%s.log", name); d->workdir = strdup(name);
         Src *s = &d->s;
-        set_kvf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame); set_kvf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
-        set_kvf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every); set_kv(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
-        if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); set_kv(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); }
+        sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame); sv_setf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
+        sv_setf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every); sv_set(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
+        if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); }
         sv_add(&s->caps, "frame");
         if (!strcmp(name, "m0boy")) {
             s->binary = fingerprint(a->deepeel);
             { const char *L_[] = { a->deepeel, "snes", "explore", a->rom, "--dsy-boot" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
             sv_addf(&s->command, "%ld", a->frames); sv_add(&s->command, stream); sv_add(&s->command, "--max-total"); sv_add(&s->command, "0");
-            set_kv(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", "snes9x-compatibility");
-            if (!streq(a->compat, "native")) set_kv(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", "snes9x");
+            sv_set(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", "snes9x-compatibility");
+            if (!streq(a->compat, "native")) sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", "snes9x");
             if (a->images.n) {
-                char l[4096]; join_longs(&a->images, l, sizeof l); char *dd = join_path(a->out, "m0boy-images");
+                char l[4096]; join_longs(&a->images, l, sizeof l); char *dd = du_join(a->out, "m0boy-images");
                 sv_add(&s->command, "--save-frames"); sv_add(&s->command, l); sv_add(&s->command, "--save-dir"); sv_add(&s->command, dd); free(dd);
             }
         } else {
@@ -694,7 +690,7 @@ static int run_boot(Args *a, int *status) {
             { const char *L_[] = { bin, a->rom, "--boot", stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
             sv_addf(&s->command, "%ld", a->from_frame); sv_addf(&s->command, "%ld", a->frames);
             if (a->images.n) {
-                char l[4096]; join_longs(&a->images, l, sizeof l); set_kv(&s->settings, "DEEPEEL_DSY_IMAGE_FRAMES", l);
+                char l[4096]; join_longs(&a->images, l, sizeof l); sv_set(&s->settings, "DEEPEEL_DSY_IMAGE_FRAMES", l);
                 sv_addf(&s->command, "--frames-dir=%s/source-images", a->out);
             }
         }
@@ -704,8 +700,8 @@ static int run_boot(Args *a, int *status) {
     JVal inputs = dpj_new(J_OBJ); dpj_set(&inputs, "rom", fingerprint(a->rom));
     if (!du_mkdir_p(a->out)) FAIL("cannot create %s", a->out);
     for (int i = 0; i < nd; i++) {
-        char *w = join_path(a->out, dr[i].workdir); mkdir(w, 0777); free(w);
-        if (a->images.n) { char *w2 = xfmt("%s/%s-images", a->out, dr[i].name); mkdir(w2, 0777); free(w2); }
+        char *w = du_join(a->out, dr[i].workdir); mkdir(w, 0777); free(w);
+        if (a->images.n) { char *w2 = du_fmt("%s/%s-images", a->out, dr[i].name); mkdir(w2, 0777); free(w2); }
     }
     if (!save_manifest(a, "boot", md, &inputs, NULL, (int)a->sample_every, &tr, 1, dr, nd)) return 0;
     if (!run_all(dr, nd, a->out)) return 0;
@@ -741,10 +737,10 @@ static int replay(Args *a, int *status) {
         if (streq(a->compat, "bsnes-v087-randomized") && strcasecmp(metas[i].emulator, "bizhawk 2.5.2")) FAIL("bsnes-v087-randomized requires a BizHawk 2.5.2 movie");
         if (!(1 <= a->from_frame && a->from_frame <= a->frames && a->frames <= metas[i].frames)) FAIL("capture window must be within the film timeline");
     }
-    { char *sd = a->state_dir ? du_resolve(a->state_dir) : xfmt("%s/states", a->out); char *r = du_resolve(sd); free(sd); a->state_dir = r; }
+    { char *sd = a->state_dir ? du_resolve(a->state_dir) : du_fmt("%s/states", a->out); char *r = du_resolve(sd); free(sd); a->state_dir = r; }
     if (a->resume_from) {
         if (!caps(a->platform)->resume) FAIL("--resume-from is not wired for the %s reference", a->platform);
-        char *missing = xfmt("%s/m0boy/f%ld.state", a->state_dir, a->resume_from);
+        char *missing = du_fmt("%s/m0boy/f%ld.state", a->state_dir, a->resume_from);
         if (!du_is_file(missing)) FAIL("--resume-from %ld: %s is missing (save it with --state-every or an earlier --auto-trace)", a->resume_from, missing);
         free(missing);
         if (a->resume_from + 1 > a->from_frame) a->from_frame = a->resume_from + 1;
@@ -765,19 +761,19 @@ static int replay(Args *a, int *status) {
         else { pair[0] = "m0boy"; pair[1] = "source"; np = 2; }
         char prefix[16] = ""; if (multi) snprintf(prefix, sizeof prefix, "t%d-", idx);
         Track *t = &tracks[idx]; t->index = idx; t->movie = fingerprint(movie); t->has_movie = 1; t->emulator = strdup(emulator); t->frames = meta->frames;
-        t->m0boy = xfmt("%sm0boy.dsy", prefix); t->source = xfmt("%ssource.dsy", prefix);
+        t->m0boy = du_fmt("%sm0boy.dsy", prefix); t->source = du_fmt("%ssource.dsy", prefix);
         int first_of_track = nd;
         for (int k = 0; k < np; k++) {
             const char *name = pair[k]; int is_m = !strcmp(name, "m0boy");
             Driver *d = &dr[nd++]; memset(d, 0, sizeof *d);
             d->name = strdup(name); d->stream = strdup(is_m ? t->m0boy : t->source);
-            char *stream = join_path(a->out, d->stream);
+            char *stream = du_join(a->out, d->stream);
             int ok = is_m ? m0boy(a, stream, emulator, movie, &d->s)
                           : a->source_driver ? external_source(a, stream, emulator, movie, reference, &d->s)
                                              : bundled_source(a, stream, emulator, movie, reference, &d->s);
             free(stream);
             if (!ok) return 0;
-            char *stem = du_with_suffix(d->stream, ""); d->log = xfmt("%s.log", stem); d->workdir = stem;
+            char *stem = du_with_suffix(d->stream, ""); d->log = du_fmt("%s.log", stem); d->workdir = stem;
             if (!is_m && a->source_driver) { d->adapter = fingerprint(a->source_driver); d->has_adapter = 1; }
             if (!is_m && d->s.has_domains && !a->domain.n) { /* default domains of the bundled driver */ }
         }
@@ -787,28 +783,28 @@ static int replay(Args *a, int *status) {
         if (*boundary && strspn(boundary, "0123456789") == strlen(boundary)) scanline = atoi(boundary);
         if (streq(a->compat, "bsnes-v087-randomized")) scanline = 225;
         else if (!scanline && !strcmp(slug, "snes9x")) scanline = 224;
-        t->anchor = scanline ? xfmt("snes-scanline-%d", scanline) : strdup("movie-frame-end");
+        t->anchor = scanline ? du_fmt("snes-scanline-%d", scanline) : strdup("movie-frame-end");
         if (a->domain.n) for (int i = 0; i < a->domain.n; i++) sv_add(&t->domains, a->domain.v[i]);
         else for (const char *const *d = default_domains(slug); *d; d++) if (!(is_native(reference) && !strcmp(slug, "lsnes") && !strcmp(*d, "scpu_regs"))) sv_add(&t->domains, *d);
     }
     JVal inputs = dpj_new(J_OBJ); dpj_set(&inputs, "rom", fingerprint(a->rom));
     for (int i = 0; i < nf; i++) {
-        char *k = xfmt("movie-%s", ids[i] ? ids[i] : (const char *)(du_basename(films.v[i]))); // stem below
-        if (!ids[i]) { char *st = du_with_suffix(du_basename(films.v[i]), ""); free(k); k = xfmt("movie-%s", st); free(st); }
+        char *k = du_fmt("movie-%s", ids[i] ? ids[i] : (const char *)(du_basename(films.v[i]))); // stem below
+        if (!ids[i]) { char *st = du_with_suffix(du_basename(films.v[i]), ""); free(k); k = du_fmt("movie-%s", st); free(st); }
         dpj_set(&inputs, k, fingerprint(films.v[i])); free(k);
     }
     if (a->bios) dpj_set(&inputs, "bios", fingerprint(a->bios));
     if (!du_mkdir_p(a->out)) FAIL("cannot create %s", a->out);
-    for (int i = 0; i < nd; i++) { char *w = join_path(a->out, dr[i].workdir); if (mkdir(w, 0777)) { snprintf(du_err, sizeof du_err, "cannot create %s", w); return 0; } free(w); }
+    for (int i = 0; i < nd; i++) { char *w = du_join(a->out, dr[i].workdir); if (mkdir(w, 0777)) { snprintf(du_err, sizeof du_err, "cannot create %s", w); return 0; } free(w); }
     JVal md = meta_json(&metas[0]);
     if (!save_manifest(a, "movie", md, &inputs, &a->checkpoint, (int)a->sample_every, tracks, nf, dr, nd)) return 0;
     if (!run_all(dr, nd, a->out)) return 0;
     if (a->coverage) {
         for (int i = 0; i < nd; i++) {
             if (strcmp(dr[i].name, "m0boy")) continue;
-            char *base = du_with_suffix(dr[i].stream, ".coverage"); char *cov = xfmt("%s/%s/coverage.bin", a->out, base);
+            char *base = du_with_suffix(dr[i].stream, ".coverage"); char *cov = du_fmt("%s/%s/coverage.bin", a->out, base);
             if (du_size(cov) <= 8) FAIL("%s: no coverage produced", dr[i].stream);
-            dr[i].coverage = xfmt("%s/coverage.bin", base); free(cov); free(base);
+            dr[i].coverage = du_fmt("%s/coverage.bin", base); free(cov); free(base);
         }
         if (!save_manifest(a, "movie", meta_json(&metas[0]), &inputs, &a->checkpoint, (int)a->sample_every, tracks, nf, dr, nd)) return 0;
     }
@@ -816,7 +812,7 @@ static int replay(Args *a, int *status) {
         for (int i = 0; i < nd; i++) {
             char *sdir = du_with_suffix(dr[i].stream, ".states"); JVal arr = dpj_new(J_ARR);
             for (int k = 0; k < a->checkpoint.n; k++) {
-                char *f = xfmt("%s/%s/f%ld.state", a->out, sdir, a->checkpoint.v[k]);
+                char *f = du_fmt("%s/%s/f%ld.state", a->out, sdir, a->checkpoint.v[k]);
                 JVal o = dpj_new(J_OBJ); dpj_set(&o, "frame", dpj_n((double)a->checkpoint.v[k])); dpj_set(&o, "input_cursor", dpj_n((double)a->checkpoint.v[k]));
                 JVal fp = fingerprint(f); for (size_t q = 0; q < fp.n; q++) { JVal *kid = &fp.kids[q]; dpj_set(&o, fp.keys[q], *kid); }
                 dpj_push(&arr, o); free(f);
@@ -830,7 +826,7 @@ static int replay(Args *a, int *status) {
 
 // ------------------------------------------------------------------------------------------------ auto-trace
 static void auto_trace(const Args *a) {
-    char *rp = xfmt("%s/report.json", a->out); size_t n; uint8_t *txt = du_read_file(rp, &n); free(rp);
+    char *rp = du_fmt("%s/report.json", a->out); size_t n; uint8_t *txt = du_read_file(rp, &n); free(rp);
     JVal *rep = txt ? dpj_parse((char *)txt) : NULL; free(txt);
     const JVal *div = NULL;
     for (size_t i = 0; rep && i < rep->n; i++) if (streq(dpj_str(dpj_get(&rep->kids[i], "status"), ""), "diverged")) { div = &rep->kids[i]; break; }
@@ -842,12 +838,12 @@ static void auto_trace(const Args *a) {
     }
     Args s = *a;
     s.from_frame = a->from_frame > frame - 1 ? a->from_frame : frame - 1; s.frames = frame;
-    s.out = xfmt("%s/trace-f%ld", a->out, frame);
+    s.out = du_fmt("%s/trace-f%ld", a->out, frame);
     s.timing_trace = 1; s.timing_watch = (Longs){0}; lg_add(&s.timing_watch, -1); s.timing_watch_only = 0;
     s.checkpoint = (Longs){0}; s.auto_trace = 0;
     s.save_states = (Longs){0}; lg_add(&s.save_states, frame - 1); lg_add(&s.save_states, frame);
     s.state_every = 0; s.no_auto_trace = 1;
-    long best = 0; char *md = xfmt("%s/m0boy", a->state_dir); DIR *d = opendir(md);
+    long best = 0; char *md = du_fmt("%s/m0boy", a->state_dir); DIR *d = opendir(md);
     for (struct dirent *e; d && (e = readdir(d));) {
         long f; char tail[16];
         if (sscanf(e->d_name, "f%ld.%15s", &f, tail) == 2 && !strcmp(tail, "state") && f <= s.from_frame - 1 && f > best) best = f;
@@ -859,7 +855,7 @@ static void auto_trace(const Args *a) {
     printf("auto-trace: frames %ld-%ld -> %s\n", s.from_frame, frame, s.out); fflush(stdout);
     int st = 0;
     if (!replay(&s, &st)) { fprintf(stderr, "desync run: auto-trace skipped (%s); the comparison report above stands\n", du_err); return; }
-    char *ref = xfmt("%s/source.timing.tsv", s.out), *cand = xfmt("%s/m0boy.timing.tsv", s.out);
+    char *ref = du_fmt("%s/source.timing.tsv", s.out), *cand = du_fmt("%s/m0boy.timing.tsv", s.out);
     static const struct { const char *title, *unit; } passes[] = { { "bus writes", "write" }, { "bus reads", "read" }, { "CPU instructions", "cpu" } };
     for (int i = 0; i < 3; i++) {
         printf("\n== first divergence, %s ==\n", passes[i].title); fflush(stdout);
@@ -898,7 +894,6 @@ int dp_desync_inspect_session(const char *deepeel, const char *dir) {
 }
 
 // ------------------------------------------------------------------------------------------------ watch
-static char *wine_path_of(const char *p) { char *r = xfmt("Z:%s", p); for (char *c = r; *c; c++) if (*c == '/') *c = '\\'; return r; }
 // `desync run --watch`: m0boy's window next to the reference's screen, live.  SNES: the movie's emulator (TASVideos) picks the
 // producer (lsnes under wine+Xvfb, or the Snes9x harness) and its screenshots are published on the shared feed; the other
 // platforms use a BizHawk core driven by the movie's input masks.
@@ -929,25 +924,25 @@ static int run_watch(Args *a) {
     if (!m0boy(a, NULL, meta.emulator, a->movie, &src)) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
     if (dp_watch_candidate_args(&src.command, &w) < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
     const char *fps_env = getenv("DP_WATCH_FPS");
-    set_kvf(&src.settings, "DP_WATCH_FPS", "%g", w.fps >= 0 ? w.fps : fps_env ? atof(fps_env) : 60.0);
-    set_kv(&src.settings, "DP_WATCH_SMOOTH", "0"); set_kv(&src.settings, "DEEPEEL_REF_NAME", meta.emulator); set_kv(&src.settings, "DEEPEEL_REF_WAIT_S", "20");
+    sv_setf(&src.settings, "DP_WATCH_FPS", "%g", w.fps >= 0 ? w.fps : fps_env ? atof(fps_env) : 60.0);
+    sv_set(&src.settings, "DP_WATCH_SMOOTH", "0"); sv_set(&src.settings, "DEEPEEL_REF_NAME", meta.emulator); sv_set(&src.settings, "DEEPEEL_REF_WAIT_S", "20");
     const char *base = getenv("TMPDIR"); if (!base) base = "output/watch";
     char *tb = du_resolve(base); du_mkdir_p(tb);
-    char *dir = xfmt("%s/deepeel-snes-watch-%d", tb, (int)getpid()); free(tb);
+    char *dir = du_fmt("%s/deepeel-snes-watch-%d", tb, (int)getpid()); free(tb);
     if (!du_mkdir_p(dir)) { fprintf(stderr, "desync run: cannot create %s\n", dir); return 2; }
-    char *feedp = xfmt("%s/reference.feed", dir); set_kv(&src.settings, "DEEPEEL_REF_FEED", feedp);
+    char *feedp = du_fmt("%s/reference.feed", dir); sv_set(&src.settings, "DEEPEEL_REF_FEED", feedp);
     void *feed = dp_watch_feed_open(feedp);
     if (!feed) { fprintf(stderr, "desync run: cannot create %s\n", feedp); return 2; }
     Proc rp = {0}; rp.cwd = dir; sv_add(&rp.env, "WINEDEBUG=-all"); rp.drop = "WAYLAND_DISPLAY";
-    char *rlog = xfmt("%s/reference.log", dir); rp.log = rlog;
+    char *rlog = du_fmt("%s/reference.log", dir); rp.log = rlog;
     if (!strcmp(rb->driver, "snes9x")) {   // native harness: replays the SMV itself, paced to the viewer
-        char *cap = xfmt("%s/capture.dsy", dir), *fd = xfmt("--frames-dir=%s", dir);
+        char *cap = du_fmt("%s/capture.dsy", dir), *fd = du_fmt("--frames-dir=%s", dir);
         { const char *L_[] = { reference, a->rom, a->movie, cap, "1", "1", fd, "--pace" }; for (size_t q = 0; q < sizeof L_ / sizeof *L_; q++) sv_add(&rp.argv, L_[q]); }
         free(cap); free(fd);
     } else {
-        char *lua = xfmt("%s/watch.lua", dir), *src_lua = xfmt("local last_frame = %ld\n%s", total, DP_LSNES_WATCH_LUA);
+        char *lua = du_fmt("%s/watch.lua", dir), *src_lua = du_fmt("local last_frame = %ld\n%s", total, DP_LSNES_WATCH_LUA);
         if (!du_write_file(lua, src_lua, strlen(src_lua))) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
-        char *wl = wine_path_of(lua), *wr = wine_path_of(a->rom), *wm = wine_path_of(a->movie);
+        char *wl = du_wine_path(lua), *wr = du_wine_path(a->rom), *wm = du_wine_path(a->movie);
         if (du_which("xvfb-run")) { sv_add(&rp.argv, "xvfb-run"); sv_add(&rp.argv, "-a"); }
         sv_add(&rp.argv, "wine"); sv_add(&rp.argv, reference); sv_addf(&rp.argv, "--lua=%s", wl); sv_add(&rp.argv, "--unpause"); sv_addf(&rp.argv, "--rom-a=%s", wr); sv_add(&rp.argv, wm);
         free(lua); free(src_lua); free(wl); free(wr); free(wm);
@@ -1020,7 +1015,7 @@ int dp_desync_run(int argc, char **argv) {
     }
     if (!a.rom) return usage_error("--rom is required");
     if (!a.platform) { a.platform = infer_platform(a.rom); if (!a.platform) return usage_error("cannot infer the platform from the ROM: pass --platform"); }
-    if (!a.out) { char *st = du_with_suffix(du_basename(a.movie ? a.movie : a.rom), ""); a.out = xfmt("output/desync-%s", st); a.out = du_resolve(a.out); free(st); }
+    if (!a.out) { char *st = du_with_suffix(du_basename(a.movie ? a.movie : a.rom), ""); a.out = du_fmt("output/desync-%s", st); a.out = du_resolve(a.out); free(st); }
     if (a.watch) return run_watch(&a);
     if (a.boot && a.frames < 0) return usage_error("--boot requires --frames");
     if (a.boot) {

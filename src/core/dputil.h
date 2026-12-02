@@ -9,6 +9,11 @@ typedef struct { char **v; int n, cap; } Strv;
 void sv_add(Strv *s, const char *x);
 void sv_addf(Strv *s, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void sv_free(Strv *s);
+void sv_set(Strv *s, const char *k, const char *v);          // "K=V" list: replace K or append
+void sv_setf(Strv *s, const char *k, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+char *du_fmt(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // malloc'd printf; NULL on failure
+char *du_join(const char *a, const char *b);                 // "a/b"
+char *du_wine_path(const char *unix_path);                   // "Z:\\dir\\file" as Wine sees it
 
 extern char du_err[512];                                   // last failure reason of the helpers below
 uint8_t *du_read_file(const char *path, size_t *len);      // NUL-terminated copy; NULL on error (du_err set)
