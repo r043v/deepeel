@@ -242,6 +242,11 @@ n'a pas de capture avant la première trame ; le pilote la remplace par la
 première capture). Le décalage d'index et la révision réelle de BizHawk
 (2.11.1) sont indiqués dans le journal du pilote.
 
+Mesures par ce pilote (WRAM, BizHawk 2.11.1 en oracle) : SML 6596M (Gambatte)
+80 trames sur 2 897 diffèrent ; SML2 3746M (GBHawk) 22 trames sur 2 297 ;
+SML2 4042M (Gambatte avec boot ROM) 1 011 trames sur 2 400, divergence
+massive à 2 314. Observations de l'outil, pas des mesures de matériel.
+
 Le superviseur compare le nom exact de l'émulateur attendu à celui
 déclaré par le pilote externe.
 
