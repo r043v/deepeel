@@ -44,7 +44,7 @@ namespace BizhawkDsy
 
 	internal sealed class PcSink : ITraceSink
 {
-	public int Frame;
+	public int Frame; public Func<long> Clock;
 	private readonly StreamWriter _w; private readonly int _first;
 	public PcSink(string path, string first)
 	{
@@ -59,7 +59,7 @@ namespace BizhawkDsy
 		if (d.Length > 8 && d[2] == ':' && d[7] == ':' && Uri.IsHexDigit(d[0]) && Uri.IsHexDigit(d[3])) d = d.Substring(3);   // PCEHawk "MM:PPPP:" (MPR:PC): the logical PC, as deepeel logs it
 		while (n < d.Length && Uri.IsHexDigit(d[n])) n++;
 		if (n == 0 || n > 6) return;   // not an instruction line
-		_w.Write(Frame + "\t0\tcpu\t0\t0\t" + Convert.ToUInt32(d.Substring(0, n), 16).ToString("x6") + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n");
+		_w.Write(Frame + "\t0\tcpu\t" + (Clock != null ? Clock() : 0) + "\t0\t" + Convert.ToUInt32(d.Substring(0, n), 16).ToString("x6") + "\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n");
 	}
 	// BIZHAWK_TRACE_WRITES=1: the bus writes too (unit write, pc column = address, a column = value), what `desync first --unit write` compares
 	public void PutWrite(uint addr, ushort val)
@@ -222,6 +222,7 @@ internal static class Program
 				if (tr == null) { Console.Error.WriteLine("this core has no CPU trace (ITraceable)"); Environment.Exit(3); }
 				traceSink = new PcSink(tracePath, Environment.GetEnvironmentVariable("DEEPEEL_DSY_FROM"));
 				tr.Sink = traceSink;
+				if (fe.Core is PCEngine pcT) traceSink.Clock = () => pcT.TotalExecutedCycles;   // CPU cycles at the instruction (PCEHawk)
 				if (Environment.GetEnvironmentVariable("BIZHAWK_TRACE_WRITES") == "1")
 				{
 					var dbg = fe.Core.ServiceProvider.GetService<IDebuggable>();
