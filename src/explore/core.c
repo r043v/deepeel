@@ -17,6 +17,7 @@ extern void dp_tasshot_capture(uint64_t, const char *, const uint32_t *, int, in
 extern int dp_tasshot_finish(const char *, const DpTasSummary *) __attribute__((weak));
 extern void dp_watch_audio(const int16_t *stereo, unsigned frames) __attribute__((weak));   // the sound of the frame about to be published (44.1 kHz stereo)
 
+extern uint32_t dp_pce_trace_clock(void) __attribute__((weak));   // the PCE machine's CPU cycle at the traced instruction (pcemach.c)
 static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump(); }
 
 #include <pthread.h>
@@ -2368,7 +2369,7 @@ static void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc) {
     }
     uint64_t f = m->frame(m) + 1;
     g_bus_frame = f; g_bus_f = sh->pc_bus && f >= sh->pc_first && f <= sh->pc_last ? sh->pcf : NULL;
-    if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t0\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, pc & 0xffffff);
+    if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t%u\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, m->name && !strcmp(m->name, "pce") && dp_pce_trace_clock ? dp_pce_trace_clock() : 0u, pc & 0xffffff);
     else if (f > sh->pc_last) { g_bus_f = NULL; fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
 }
 

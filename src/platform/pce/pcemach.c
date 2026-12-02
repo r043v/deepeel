@@ -2193,6 +2193,9 @@ static M0_TL void *trace_user;
 
 void dp_pce_trace(DpPceTraceFn fn, void *user) { trace_fn = fn; trace_user = user; }
 
+uint32_t tr_clk_;   // CPU cycles into the run call at the instruction the trace hook is on
+void pce_trace_clk(uint32_t cyc) { tr_clk_ = cyc; }
+uint32_t dp_pce_trace_clock(void) { return tr_clk_; }
 uint16_t tr_pc_;   // the instruction the trace hook is on (the WRAM-write log's pc)
 void pce_trace_step(uint16_t pc) {
     tr_pc_ = pc;
