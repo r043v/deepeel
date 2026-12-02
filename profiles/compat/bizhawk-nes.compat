@@ -2,6 +2,7 @@
 # first one only at movie frame 2). Super Mario Bros. 6012M: divergence frame 2 -> 4 (3 bytes -> 2 bytes at the PRNG $07A7).
 platform=nes
 emu=BizHawk 2
-note=power-on PPUSTATUS vblank set, no warm-up frame
+note=power-on PPUSTATUS vblank set, no warm-up frame, frame boundary one line earlier (241)
 DP_NES_WARMUP=0
 DP_NES_PWR_VBL=1
+DP_NES_FRAME_EDGE=241

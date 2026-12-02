@@ -390,7 +390,9 @@ int64_t dp_nesmach_seed_pc(DpNesMach *d, uint32_t rom) {
  * the NMI served at its start reads this frame's pads however long the game
  * takes to reach $4016. The runtime raises the NMI on line 241 and hands back
  * with the line counter already past it. */
-#define NES_FRAME_EDGE 242u
+#define NES_FRAME_EDGE_DEFAULT 242u
+static unsigned frame_edge(void) { const char *e = getenv("DP_NES_FRAME_EDGE"); return e && *e ? (unsigned)atoi(e) : NES_FRAME_EDGE_DEFAULT; }   /* recorder frame boundary (profiles/compat) */
+#define NES_FRAME_EDGE frame_edge()
 
 uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
     nes_trace.user = d;
