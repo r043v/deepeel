@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include <time.h>
 #include <stdbool.h>
-#include <dlfcn.h>
+#include "lr_ref.h"
 #include <signal.h>
 
 #include "../src/gui/watch.h"
@@ -39,13 +39,7 @@ static unsigned g_dut_w;             /* DUT panel width: 256 (SMS native) or 160
 #define LR_ENV_GET_SYSTEM_DIRECTORY 9
 #define LR_ENV_GET_CAN_DUPE 20
 enum { LR_PF_0RGB1555 = 0, LR_PF_XRGB8888 = 1, LR_PF_RGB565 = 2 };
-struct lr_system_info { const char *library_name, *library_version, *valid_extensions; bool need_fullpath, block_extract; };
-struct lr_game_info { const char *path; const void *data; size_t size; const char *meta; };
 
-typedef bool (*lr_environment_t)(unsigned cmd, void *data);
-typedef void (*lr_video_t)(const void *data, unsigned w, unsigned h, size_t pitch);
-typedef void (*lr_poll_t)(void);
-typedef int16_t (*lr_input_state_t)(unsigned port, unsigned device, unsigned index, unsigned id);
 
 /* RetroPad ids as GPGX's SMS/GG pad (DEVICE_PAD2B) reads them: B -> GG 1, A -> GG 2 */
 enum { LR_ID_B = 0, LR_ID_START = 3, LR_ID_UP = 4,
@@ -262,8 +256,6 @@ static void dut_frame(void *u) {
     /* the frame callback sees the finished frame in g_dut.px */
 }
 
-#define RS(sym, var) do { void *p = dlsym(lib, sym); if (!p) { fprintf(stderr, "missing %s\n", sym); return 2; } *(void **)&(var) = p; } while (0)
-
 int main(int argc, char **argv) {
     if (argc != 4) { fprintf(stderr, "usage: gg_compare_reference ROM movie.bk2 frames\n"); return 2; }
     const char *old_path = getenv("DP_GG_OLD_HAWK_FRAMES");
@@ -276,22 +268,19 @@ int main(int argc, char **argv) {
     if (!old_path) {
         const char *so = getenv("DP_GPGX_SO");
         if (!so) so = "../Genesis-Plus-GX/genesis_plus_gx_libretro.so";
-        lib = dlopen(so, RTLD_NOW | RTLD_LOCAL);
-        if (!lib) { fprintf(stderr, "dlopen %s: %s\n", so, dlerror()); return 2; }
-        RS("retro_run", g_retro_run);
-        void (*set_env)(lr_environment_t); RS("retro_set_environment", set_env);
-        void (*set_video)(lr_video_t); RS("retro_set_video_refresh", set_video);
-        void (*set_poll)(lr_poll_t); RS("retro_set_input_poll", set_poll);
-        void (*set_input)(lr_input_state_t); RS("retro_set_input_state", set_input);
-        void (*set_audio)(void (*)(int16_t, int16_t)); RS("retro_set_audio_sample", set_audio);
-        void (*set_audio_batch)(void (*)(int16_t *, size_t)); RS("retro_set_audio_sample_batch", set_audio_batch);
-        unsigned (*api)(void); RS("retro_api_version", api);
-        void (*init)(void); RS("retro_init", init);
-        RS("retro_load_game", load);
-        RS("retro_get_memory_data", mem_data);
-        RS("retro_get_memory_size", mem_size);
-        void (*get_info)(struct lr_system_info *); RS("retro_get_system_info", get_info);
-    #undef RS
+        LrCore lc;
+        if (lr_core_open(&lc, so)) return 2;
+        lib = lc.lib;
+        g_retro_run = lc.run; load = lc.load; mem_data = lc.mem_data; mem_size = lc.mem_size;
+        void (*set_env)(lr_environment_t) = lc.set_env;
+        void (*set_video)(lr_video_t) = lc.set_video;
+        void (*set_poll)(lr_poll_t) = lc.set_poll;
+        void (*set_input)(lr_input_state_t) = lc.set_input;
+        void (*set_audio)(void (*)(int16_t, int16_t)) = lc.set_audio;
+        void (*set_audio_batch)(void (*)(int16_t *, size_t)) = lc.set_audio_batch;
+        unsigned (*api)(void) = lc.api;
+        void (*init)(void) = lc.init;
+        void (*get_info)(struct lr_system_info *) = lc.get_info; (void)get_info;
         if (api() != 1) { fprintf(stderr, "unsupported libretro API %u\n", api()); return 2; }
 
         set_video(ref_video); set_poll(ref_poll); set_input(ref_input);

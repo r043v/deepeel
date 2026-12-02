@@ -47,7 +47,7 @@ registre et les films dans `src/platform/<plateforme>/`) et l'appliquer à tous.
 `dp_scr_put`) ; `harness.cpp` et `desync_src.c` l'utilisent, les pilotes Lua et C# documentent le
 format et sont couverts par un test de relecture.
 
-**B2. Descripteur d'oracle en table (L) — en grande partie fait : `platforms.c` porte déjà capacités et pilotes (`DpPlatInfo`, `REFBINS`) ; `own_domains` et `no_pointer_scan` y sont ajoutés. Restent des tests de nom propres à SNES/GBC (pilotes, BIOS) et les 5 `*_compare_reference` à fusionner ; `msx_compare_reference.sh` est référencé par `DESYNC.fr.md`, donc conservé.** `desync_run.c` contient environ 13 branches
+**B2. Descripteur d'oracle en table (L) — en grande partie fait : `platforms.c` porte déjà capacités et pilotes (`DpPlatInfo`, `REFBINS`) ; `own_domains` et `no_pointer_scan` y sont ajoutés. Restent des tests de nom propres à SNES/GBC (pilotes, BIOS) et les `*_compare_reference` : le chargement libretro (types, dlopen, symboles) est mutualisé dans `tools/lr_ref.h` pour nes/pce/msx/gg (md n’utilise pas libretro) ; reste la boucle de trame ; `msx_compare_reference.sh` est référencé par `DESYNC.fr.md`, donc conservé.** `desync_run.c` contient environ 13 branches
 `streq(platform, …)`. Remplacer par une table : plateforme, émulateur, pilote, variables d'environnement,
 capacité d'écran/RAM/timing. Généraliser les 5 `*_compare_reference` en un seul outil piloté par
 cette table. `tools/msx_compare_reference.sh` n'est référencé nulle part : le retirer ou le brancher.
