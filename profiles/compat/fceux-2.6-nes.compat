@@ -1,8 +1,0 @@
-# FCEUX 2.6 (newppu): power-on RAM is the 00000000FFFFFFFF pattern and the recorder captures 65 CPU cycles into line 240.
-# Super Mario Bros. 10514S: 3000 frames match the real FCEUX oracle (edge 240 + 40..90 cycles; the line-granular edge left frame 35 off by 1-2 bytes).
-platform=nes
-emu=FCEUX 2.6
-note=FCEUX power-on RAM pattern, frame boundary 65 cycles into line 240
-DP_NES_RAM_FILL=00000000FFFFFFFF
-DP_NES_FRAME_EDGE=240
-DP_NES_EDGE_CYC=65

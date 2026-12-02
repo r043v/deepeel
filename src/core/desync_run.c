@@ -405,6 +405,10 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
         sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
         sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
         sv_add(&s->caps, "frame");
+        {   // a profile that gives m0boy FCEUX's power-on RAM pattern means the oracle must keep its own (the script zeroes it otherwise)
+            const DpEmuProfile *ep = dp_emu_profile_find(a->platform, emulator);
+            for (size_t k = 0; ep && k < ep->n; k++) if (streq(ep->knobs[k].key, "DP_NES_RAM_FILL")) sv_set(&s->settings, "DSY_KEEP_POWER_RAM", "1");
+        }
         return 1;
     }
     if (!lr && !(strcasestr(emulator, "bizhawk") && dp_bizhawk_core_of(a->platform, &core, &wbx)))
