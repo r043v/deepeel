@@ -70,7 +70,13 @@ static uint8_t *from_bk2(const char *path, int port, size_t *n) {
         char *e = strchr(l, '\n'); size_t len = e ? (size_t)(e - l) : strlen(l);
         if (*l == '|') {
             char flat[1024]; size_t f = 0;
-            for (size_t i = 0; i < len && f < sizeof flat - 1; i++) if (l[i] != '|' && l[i] != '\r') flat[f++] = l[i];
+            size_t gs = 0;   // start of the current group in flat: an axis field ("    0," : width-padded integer + comma) is one column
+            for (size_t i = 0; i < len && f < sizeof flat - 1; i++) {
+                if (l[i] == '|') { gs = f; continue; }
+                if (l[i] == '\r') continue;
+                if (l[i] == ',') { f = gs; flat[f++] = '.'; gs = f; continue; }
+                flat[f++] = l[i];
+            }
             uint8_t m = 0;
             for (int k = 0; k < nb; k++) if ((size_t)col[k] < f && flat[col[k]] != '.' && flat[col[k]] != ' ') m |= (uint8_t)(1 << bits[k]);
             if (!(v = push(v, n, &cap, m))) break;
