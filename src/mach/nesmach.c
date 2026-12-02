@@ -208,8 +208,18 @@ static void io_paste(void *data, uint32_t bytes, void *ctx) {
     *p += bytes;
 }
 
+/* DP_NES_EDGE_CYC=k: the frame boundary falls k CPU cycles into line NES_FRAME_EDGE instead of
+ * at its start (a recorder captures between two instructions, not between two lines) */
+static unsigned edge_cyc(void) { static int init; static unsigned v; if (!init) { const char *e = getenv("DP_NES_EDGE_CYC"); v = e && *e ? (unsigned)atoi(e) : 0u; init = 1; } return v; }
+static unsigned frame_edge(void);
+static M0_TL unsigned ec_line = ~0u, ec_base; static M0_TL int ec_fired;
 static void t_step(void *u, unsigned pc, unsigned op) {
     DpNesMach *d = u;
+    if (edge_cyc()) {
+        if (machine.line != ec_line) { ec_line = machine.line; ec_base = machine.cpu.cycles; }
+        if (machine.line < frame_edge()) ec_fired = 0;
+        else if (machine.line == frame_edge() && !ec_fired && machine.cpu.cycles - ec_base >= edge_cyc()) { ec_fired = 1; if (d->h.on_frame) d->h.on_frame(d->h.user); }
+    }
     if (d->steps >= d->budget) { nes_trace.stop = 1; return; }
     if (getenv("NS_DBG") && d->steps < 40) fprintf(stderr, "PC %04x op %02x bank_base %u fixed %u prgbuf6 %02x\n", pc, op, machine.cpu.bank_base, machine.cpu.fixed_base, machine.cpu.prg ? machine.cpu.prg[6] : 0xEE);
     ++d->steps;
@@ -421,7 +431,7 @@ uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
         }
         /* the frame boundary is the vblank (see NES_FRAME_EDGE): on_frame once
          * it is passed, even when a hook stop raced it */
-        if (before < NES_FRAME_EDGE && machine.line >= NES_FRAME_EDGE && d->h.on_frame) d->h.on_frame(d->h.user);
+        if (!edge_cyc() && before < NES_FRAME_EDGE && machine.line >= NES_FRAME_EDGE && d->h.on_frame) d->h.on_frame(d->h.user);
         if (nes_trace.stop) break;
     }
     return d->steps;
