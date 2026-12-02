@@ -35,6 +35,16 @@ def main(exe):
         fm2.write_text("version 3\n|0|R.......|........||\n|0|.L.....A|........||\n|0|...U.S..|........||\n")
         r = run(exe, "desync", "masks", str(fm2), str(out))
         assert r.returncode == 0 and out.read_bytes() == bytes([0x08, 0x24, 0x41]), (r, out.read_bytes())
+        fm2.write_text("version 3\n|0|R.......|.U......||\n|0|.L......|........||\n")
+        m1, m2 = Path(d) / "p1", Path(d) / "p2"
+        assert run(exe, "desync", "masks", str(fm2), str(m1)).returncode == 0 and m1.read_bytes() == b"\x08\x04", "pad 1"
+        assert run(exe, "desync", "masks", str(fm2), str(m2), "--port", "2").returncode == 0 and m2.read_bytes() == b"\x04\x00", "pad 2"
+        r = run(exe, "desync", "masks", str(fm2), str(m2), "--port", "3")
+        assert r.returncode == 2, r   # no third pad in the movie
+        r = run(exe, "desync", "lr-reference", "a.so", str(rom), str(fm2))
+        assert r.returncode == 2 and "wrong number" in r.stderr, r
+        r = run(exe, "desync", "bizhawk-reference", "snes", str(rom), str(fm2), str(out))
+        assert r.returncode == 2 and "SYSTEM must be" in r.stderr, r
         fm2.write_text("nothing here\n")
         r = run(exe, "desync", "masks", str(fm2), str(out))
         assert r.returncode == 2 and "no input frames" in r.stderr, r

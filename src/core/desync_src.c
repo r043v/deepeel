@@ -1,0 +1,260 @@
+// desync_src.c: reference producers for md / nes / pce / sms / ngp (BizHawk) and any libretro core; see desync_src.h.
+#define _GNU_SOURCE
+#include "desync_src.h"
+#include "dpmasks.h"
+#include "dputil.h"
+#include "../explore/md_ref_feed.h"
+#include "../mach/libretro.h"
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+static int usage(const char *who, const char *msg) { fprintf(stderr, "%s: %s\n", who, msg); return 2; }
+#define FAILF(...) do { snprintf(du_err, sizeof du_err, __VA_ARGS__); return 0; } while (0)
+
+// ------------------------------------------------------------------------------------------------ BizHawk plumbing
+static const struct { const char *platform, *core, *wbx; } BHC[] = {
+    { "md", "gen", "gpgx" }, { "nes", "nes", NULL }, { "pce", "pce", "turbo" }, { "sms", "sms", NULL }, { "ngp", "ngp", "ngp" },
+    { "gen", "gen", "gpgx" }, { "pcehawk", "pcehawk", NULL },
+};
+int dp_movie_core_is_pcehawk(const char *movie) {
+    size_t n; uint8_t *h = du_zip_member(movie, "Header.txt", &n);
+    if (!h) return 0;
+    int r = strstr((char *)h, "Core PCEHawk") != NULL; free(h); return r;
+}
+int dp_bizhawk_core_of(const char *platform, const char **core, const char **wbx) {
+    for (size_t i = 0; i < sizeof BHC / sizeof *BHC; i++) if (!strcmp(BHC[i].platform, platform)) { *core = BHC[i].core; *wbx = BHC[i].wbx; return 1; }
+    return 0;
+}
+
+int dp_bizhawk_prepare(const char *wbx, char **bh_out, char **hawk_out) {
+    const char *home = getenv("HOME"), *hd = getenv("BIZHAWK_DIR");
+    char *hawk = hd ? strdup(hd) : du_fmt("%s/dev/BizHawk", home ? home : ".");
+    char *self = du_self_exe(), *sd = self ? du_dirname(self) : strdup(".");
+    const char *be = getenv("BIZHAWK_DSY");
+    char *bh = be ? strdup(be) : du_fmt("%s/../tools/bizhawk_dsy/bin/Release/net48/bizhawk_dsy.exe", sd);
+    if (!du_is_file(bh)) { free(bh); bh = du_fmt("%s/../tools/bizhawk_dsy/bin/Debug/net48/bizhawk_dsy.exe", sd); }
+    if (!du_is_file(bh)) FAILF("bizhawk_dsy.exe not found (build tools/bizhawk_dsy or set BIZHAWK_DSY)");
+    if (!du_which("mono")) FAILF("mono is required to run the BizHawk reference");
+    if (wbx) {   // the waterbox image the core loads, unpacked once next to the tool
+        char *bdir = du_dirname(bh), *dst = du_fmt("%s/dll/%s.wbx", bdir, wbx);
+        if (!du_is_file(dst)) {
+            char *dd = du_fmt("%s/dll", bdir); du_mkdir_p(dd); free(dd);
+            char *src = du_fmt("%s/Assets/dll/%s.wbx.zst", hawk, wbx);
+            Proc p = {0}; sv_add(&p.argv, "zstd"); sv_add(&p.argv, "-d"); sv_add(&p.argv, "-q"); sv_add(&p.argv, "-f"); sv_add(&p.argv, src); sv_add(&p.argv, "-o"); sv_add(&p.argv, dst);
+            int rc = du_run(&p, NULL); free(src);
+            if (rc) FAILF("cannot unpack %s.wbx (zstd -d failed)", wbx);
+        }
+        free(dst); free(bdir);
+    }
+    *bh_out = bh; *hawk_out = hawk; free(self); free(sd);
+    return 1;
+}
+
+pid_t dp_bizhawk_spawn(const char *bh, const char *hawk, const char *core, const char *rom, const char *masks, const char *out, long n, const Strv *extra_env, const char *log) {
+    Proc p = {0};
+    sv_add(&p.argv, "mono"); sv_add(&p.argv, bh); sv_add(&p.argv, core); sv_add(&p.argv, rom); sv_add(&p.argv, masks); sv_add(&p.argv, out); sv_addf(&p.argv, "%ld", n);
+    char *ld = du_fmt("LD_LIBRARY_PATH=%s/Assets/dll", hawk); sv_add(&p.env, ld); free(ld);
+    char *p2 = du_fmt("%s.p2", masks);   // the second controller, when the movie has one (BIZHAWK_MASKS_P2)
+    if (du_is_file(p2)) sv_addf(&p.env, "BIZHAWK_MASKS_P2=%s", p2);
+    free(p2);
+    for (int i = 0; extra_env && i < extra_env->n; i++) sv_add(&p.env, extra_env->v[i]);
+    p.log = log;
+    return du_spawn(&p, NULL);
+}
+
+// writes the first controller's masks to `path` (n frames) and, when the movie drives a second pad, `path`.p2
+int dp_bizhawk_write_masks(const char *movie, const char *path, long n) {
+    size_t nm; uint8_t *mk = dp_movie_masks(movie, &nm);
+    if (!mk) return 0;
+    if ((long)nm < n) n = (long)nm;
+    int ok = du_write_file(path, mk, (size_t)n); free(mk);
+    char *p2 = du_fmt("%s.p2", path); unlink(p2);
+    uint8_t *m2 = ok ? dp_movie_masks_port(movie, 1, &nm) : NULL;
+    if (m2) { ok = du_write_file(p2, m2, nm < (size_t)n ? nm : (size_t)n); free(m2); }
+    free(p2);
+    return ok;
+}
+
+// ------------------------------------------------------------------------------------------------ DSY writing
+static void put_u32(FILE *f, uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; fwrite(b, 1, 4, f); }
+
+// copies the records of a DSY1 stream whose frame lies in [from, to] into a DSY2 stream (to <= 0: no upper bound)
+static int dsy1_to_dsy2(const char *in, const char *out, long from, long to) {
+    FILE *i = fopen(in, "rb"); if (!i) FAILF("cannot open %s", in);
+    FILE *o = fopen(out, "wb"); if (!o) { fclose(i); FAILF("cannot create %s", out); }
+    uint8_t m[4]; int ok = fread(m, 1, 4, i) == 4 && !memcmp(m, "DSY1", 4);
+    if (ok) fwrite("DSY2", 1, 4, o);
+    long written = 0;
+    while (ok) {
+        uint8_t h[6]; size_t g = fread(h, 1, 6, i);
+        if (g == 0) break;
+        if (g != 6) { ok = 0; break; }
+        uint32_t fr = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; unsigned nb = h[4] | h[5] << 8;
+        int keep = (long)fr >= from && (to <= 0 || (long)fr <= to);
+        if (keep) fwrite(h, 1, 6, o);
+        for (unsigned b = 0; ok && b < nb; b++) {
+            uint8_t nl; if (fread(&nl, 1, 1, i) != 1) { ok = 0; break; }
+            char name[256]; uint8_t l4[4];
+            if (fread(name, 1, nl, i) != nl || fread(l4, 1, 4, i) != 4) { ok = 0; break; }
+            uint32_t len = l4[0] | l4[1] << 8 | l4[2] << 16 | (uint32_t)l4[3] << 24;
+            uint8_t *d = malloc(len ? len : 1);
+            if (fread(d, 1, len, i) != len) { free(d); ok = 0; break; }
+            if (keep) { fwrite(&nl, 1, 1, o); fwrite(name, 1, nl, o); fwrite(l4, 1, 4, o); fwrite(d, 1, len, o); }
+            free(d);
+        }
+        written += keep;
+    }
+    fclose(i); fclose(o);
+    if (!ok) FAILF("%s is truncated", in);
+    if (!written) FAILF("%s has no frame in the requested window", in);
+    return 1;
+}
+
+typedef struct { const char *pos[4]; int np; long frames, from; const char *core; } RefArgs;
+static int parse_ref(const char *who, int argc, char **argv, int need, RefArgs *r, int *rc) {
+    r->frames = -1; r->from = 1;
+    for (int i = 0; i < argc; i++) {
+        const char *o = argv[i];
+        if (!strncmp(o, "--", 2)) {
+            if (i + 1 >= argc) { *rc = usage(who, "missing option value"); return 0; }
+            const char *v = argv[++i];
+            if (!strcmp(o, "--frames")) r->frames = atol(v); else if (!strcmp(o, "--from-frame")) r->from = atol(v);
+            else if (!strcmp(o, "--core")) r->core = v;
+            else { *rc = usage(who, "unknown option"); return 0; }
+        } else if (r->np < 4) r->pos[r->np++] = o; else { *rc = usage(who, "too many arguments"); return 0; }
+    }
+    if (r->np != need) { *rc = usage(who, "wrong number of arguments"); return 0; }
+    if (r->frames == 0 || r->frames < -1 || r->from < 1) { *rc = usage(who, "--frames and --from-frame must be positive"); return 0; }
+    return 1;
+}
+
+// ------------------------------------------------------------------------------------------------ bizhawk-reference
+int dp_desync_bizhawk_reference(int argc, char **argv) {
+    RefArgs a = {0}; int rc = 2;
+    if (!parse_ref("bizhawk-reference", argc, argv, 4, &a, &rc)) return rc;
+    const char *sys = a.pos[0], *rom = a.pos[1], *movie = a.pos[2], *out = a.pos[3], *core, *wbx;
+    if (!dp_bizhawk_core_of(sys, &core, &wbx)) return usage("bizhawk-reference", "SYSTEM must be md, nes, pce, sms or ngp");
+    if (!strcmp(sys, "pce") && !a.core) { const char *pc = getenv("PCE_REF_CORE"); a.core = pc ? pc : dp_movie_core_is_pcehawk(movie) ? "pcehawk" : NULL; }
+    if (a.core) { if (!dp_bizhawk_core_of(a.core, &core, &wbx) && strcmp(a.core, core)) return usage("bizhawk-reference", "unknown --core"); }
+    char *bh, *hawk;
+    if (!dp_bizhawk_prepare(wbx, &bh, &hawk)) return usage("bizhawk-reference", du_err);
+    size_t nm; uint8_t *mk = dp_movie_masks(movie, &nm);
+    if (!mk) return usage("bizhawk-reference", du_err);
+    long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
+    if (a.from > n) { free(mk); return usage("bizhawk-reference", "--from-frame is beyond the movie"); }
+    char *masks = du_fmt("%s.masks", out), *raw = du_fmt("%s.raw", out);
+    free(mk);
+    if (!dp_bizhawk_write_masks(movie, masks, n)) return usage("bizhawk-reference", du_err);
+    Strv env = {0}; sv_add(&env, "BIZHAWK_DSY_RANGE_UNSET=1");   // full domains: the comparison needs every byte
+    pid_t pid = dp_bizhawk_spawn(bh, hawk, core, rom, masks, raw, n, &env, NULL);
+    if (pid < 0) return usage("bizhawk-reference", "cannot start mono");
+    rc = du_wait(pid, 0);
+    if (rc) { fprintf(stderr, "bizhawk-reference: bizhawk_dsy exited %d\n", rc); return 1; }
+    if (!dsy1_to_dsy2(raw, out, a.from, n)) return usage("bizhawk-reference", du_err);
+    { char *p2 = du_fmt("%s.p2", masks); unlink(p2); free(p2); }
+    unlink(raw); unlink(masks);
+    return 0;
+}
+
+// ------------------------------------------------------------------------------------------------ libretro
+static uint16_t to_retro(uint8_t m) {
+    static const int id[8] = { 4, 5, 6, 7, 0, 8, 2, 3 };   // Up Down Left Right B A Select Start -> joypad ids
+    uint16_t r = 0;
+    for (int i = 0; i < 8; i++) if (m & (1u << i)) r |= (uint16_t)(1u << id[i]);
+    return r;
+}
+// every controller the movie drives: masks[port] (NULL for an absent pad); port 0 is the caller's
+static void lr_ports(const char *movie, uint8_t *first, size_t nfirst, uint8_t *pm[4], size_t pn[4]) {
+    pm[0] = first; pn[0] = nfirst;
+    for (int p = 1; p < 4; p++) pm[p] = dp_movie_masks_port(movie, p, &pn[p]);
+    du_err[0] = 0;
+}
+static void lr_input(DpLibretro *lr, uint8_t *const pm[4], const size_t pn[4], long fr) {
+    for (int p = 0; p < 4; p++) if (pm[p]) dp_lr_set_input(lr, (unsigned)p, to_retro(fr < (long)pn[p] ? pm[p][fr] : 0));
+}
+static DpLibretro *lr_start(const char *who, const char *lib, const char *rom, int *rc) {
+    char err[256] = "";
+    DpLibretro *lr = dp_lr_open(lib, err, sizeof err);
+    if (!lr) { fprintf(stderr, "%s: open: %s\n", who, err); *rc = 1; return NULL; }
+    if (!dp_lr_load_rom(lr, rom, err, sizeof err)) { fprintf(stderr, "%s: rom: %s\n", who, err); dp_lr_close(lr); *rc = 1; return NULL; }
+    return lr;
+}
+
+int dp_desync_lr_reference(int argc, char **argv) {
+    RefArgs a = {0}; int rc = 2;
+    if (!parse_ref("lr-reference", argc, argv, 4, &a, &rc)) return rc;
+    size_t nm; uint8_t *mk = dp_movie_masks(a.pos[2], &nm);
+    if (!mk) return usage("lr-reference", du_err);
+    long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
+    uint8_t *pm[4]; size_t pn[4]; lr_ports(a.pos[2], mk, nm, pm, pn);
+    DpLibretro *lr = lr_start("lr-reference", a.pos[0], a.pos[1], &rc);
+    if (!lr) { free(mk); return rc; }
+    FILE *o = fopen(a.pos[3], "wb");
+    if (!o) { free(mk); dp_lr_close(lr); return usage("lr-reference", "cannot create the output"); }
+    fwrite("DSY2", 1, 4, o);
+    static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };
+    for (long fr = 0; fr < n; fr++) {
+        lr_input(lr, pm, pn, fr);
+        dp_lr_advance(lr, 1);
+        if (fr + 1 < a.from) continue;
+        const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
+        for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (d[i] && sz[i]) nb++; else d[i] = NULL; }
+        put_u32(o, (uint32_t)(fr + 1)); fwrite(&nb, 2, 1, o);
+        for (int i = 0; i < 3; i++) if (d[i]) { uint8_t nl = (uint8_t)strlen(blk[i].name); fwrite(&nl, 1, 1, o); fwrite(blk[i].name, 1, nl, o); put_u32(o, (uint32_t)sz[i]); fwrite(d[i], 1, sz[i], o); }
+    }
+    fclose(o); dp_lr_close(lr); free(mk);
+    return 0;
+}
+
+static volatile sig_atomic_t g_stop;
+static void on_sig(int s) { (void)s; g_stop = 1; }
+
+// converts the core's last frame to 0x00RRGGBB (fmt: libretro pixel format 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565)
+static void to_xrgb(const uint8_t *src, int w, int h, int pitch, int fmt, uint32_t *dst) {
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        const uint8_t *p = src + (size_t)y * pitch;
+        uint32_t v;
+        if (fmt == 1) v = ((const uint32_t *)p)[x] & 0xFFFFFF;
+        else {
+            unsigned c = ((const uint16_t *)p)[x], r, g, b;
+            if (fmt == 2) { r = (c >> 11) & 31; g = (c >> 5) & 63; b = c & 31; r = r << 3 | r >> 2; g = g << 2 | g >> 4; b = b << 3 | b >> 2; }
+            else { r = (c >> 10) & 31; g = (c >> 5) & 31; b = c & 31; r = r << 3 | r >> 2; g = g << 3 | g >> 2; b = b << 3 | b >> 2; }
+            v = r << 16 | g << 8 | b;
+        }
+        dst[y * w + x] = v;
+    }
+}
+
+// publishes the core's frames on a reference feed, never more than two frames ahead of the candidate (leader)
+int dp_desync_lr_feed(int argc, char **argv) {
+    RefArgs a = {0}; int rc = 2;
+    if (!parse_ref("lr-feed", argc, argv, 4, &a, &rc)) return rc;
+    size_t nm; uint8_t *mk = dp_movie_masks(a.pos[2], &nm);
+    if (!mk) return usage("lr-feed", du_err);
+    long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
+    DpMdRefFeed *feed = dp_md_ref_feed_open(a.pos[3], 0);
+    if (!feed) { free(mk); return usage("lr-feed", "cannot open the feed"); }
+    uint8_t *pm[4]; size_t pn[4]; lr_ports(a.pos[2], mk, nm, pm, pn);
+    DpLibretro *lr = lr_start("lr-feed", a.pos[0], a.pos[1], &rc);
+    if (!lr) { free(mk); return rc; }
+    signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
+    for (long fr = 0; fr < n && !g_stop; fr++) {
+        while (!g_stop && feed->leader + 2 < (uint32_t)(fr + 1)) usleep(500);
+        lr_input(lr, pm, pn, fr);
+        dp_lr_advance(lr, 1);
+        int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
+        if (!fb || w <= 0 || h <= 0) continue;
+        uint32_t *px = malloc((size_t)w * h * 4); to_xrgb(fb, w, h, pitch, fmt, px);
+        int sx = (w + 425) / 426, sy = (h + 261) / 262, ow = w / sx, oh = h / sy;   // same decimation as the BizHawk producer
+        uint32_t *out = malloc((size_t)ow * oh * 4);
+        for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) out[y * ow + x] = px[y * sy * w + x * sx];
+        dp_md_ref_publish(feed, out, ow, oh, (uint32_t)(fr + 1), (uint32_t)n, fr + 1 == n);
+        free(px); free(out);
+    }
+    dp_lr_close(lr); free(mk);
+    return g_stop ? 130 : 0;
+}

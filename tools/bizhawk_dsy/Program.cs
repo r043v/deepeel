@@ -102,10 +102,19 @@ namespace BizhawkDsy
 			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), masks.Length) : masks.Length) + dl;
 			using var fe = new DummyFrontend((efp, config, coreComm) => (Make(args[0], rom, coreComm, efp), 0));
 			var def = fe.Core.ControllerDefinition;
-			var names = new string[8];
 			var pre = args[0] == "ngp" ? "" : "P1 ";   // NGP: the NeoPop controller has no port prefix
-			for (int i = 0; i < 8; i++)   // PC Engine names: II = B, I = A, Run = Start; NGP: bit 6 = Option
-				names[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(pre) && (b.EndsWith(" " + (args[0] == "gen" && i == 6 ? "C" : args[0] == "ngp" && i == 6 ? "Option" : Words[i])) || ((args[0] == "pce" || args[0] == "pcehawk") && b.EndsWith(" " + (i == 4 ? (args[0] == "pcehawk" ? "B2" : "II") : i == 5 ? (args[0] == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
+			string[] NamesFor(string prefix)
+			{
+				var nm = new string[8];
+				for (int i = 0; i < 8; i++)   // PC Engine names: II = B, I = A, Run = Start; NGP: bit 6 = Option
+					nm[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(prefix) && (b.EndsWith(" " + (args[0] == "gen" && i == 6 ? "C" : args[0] == "ngp" && i == 6 ? "Option" : Words[i])) || ((args[0] == "pce" || args[0] == "pcehawk") && b.EndsWith(" " + (i == 4 ? (args[0] == "pcehawk" ? "B2" : "II") : i == 5 ? (args[0] == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
+				return nm;
+			}
+			var names = NamesFor(pre);
+			// BIZHAWK_MASKS_P2=<file>: the second controller (same layout), when the movie drives one (`deepeel desync masks` writes it as <masks>.p2)
+			var p2File = Environment.GetEnvironmentVariable("BIZHAWK_MASKS_P2");
+			var masks2 = p2File != null && args[0] != "ngp" ? File.ReadAllBytes(p2File) : null;
+			var names2 = masks2 != null ? NamesFor("P2 ") : null;
 			Console.Error.WriteLine("buttons: " + string.Join(", ", names.Select((n, i) => Words[i] + "=" + (n ?? "-"))));
 			var controller = new SimpleController(def);
 			var domains = fe.CoreAsMemDomains;
@@ -160,7 +169,11 @@ namespace BizhawkDsy
 			for (int f = 0; f < frames; f++)
 			{
 				curF = f + 1; if (addPad != null && curF == ptLo - 1) { addPad(); addPad = null; }
-				for (int i = 0; i < 8; i++) if (names[i] != null) controller[names[i]] = (f >= dl && (masks[f - dl] & (1 << i)) != 0);
+				for (int i = 0; i < 8; i++)
+				{
+					if (names[i] != null) controller[names[i]] = (f >= dl && (masks[f - dl] & (1 << i)) != 0);
+					if (names2 != null && names2[i] != null) controller[names2[i]] = f >= dl && f - dl < masks2.Length && (masks2[f - dl] & (1 << i)) != 0;
+				}
 				if (feed != null && syncFeed) while (f + 1 > dl && feed.ReadUInt32(28) + 2 < (uint)(f + 1 - dl)) Thread.Yield();   // two frames of slack: the lockstep ping-pong with 1 ms sleeps capped the pair near 7 frames/s   // replay sync: frame f+1 only once deepeel has published it
 				var tf = DateTime.UtcNow;
 				fe.Core.FrameAdvance(controller, true, false);

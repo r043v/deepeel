@@ -12,6 +12,7 @@ void sv_free(Strv *s);
 void sv_set(Strv *s, const char *k, const char *v);          // "K=V" list: replace K or append
 void sv_setf(Strv *s, const char *k, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 char *du_fmt(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // malloc'd printf; NULL on failure
+int du_has_prefix(const char *s, const char *prefix);
 char *du_join(const char *a, const char *b);                 // "a/b"
 char *du_wine_path(const char *unix_path);                   // "Z:\\dir\\file" as Wine sees it
 

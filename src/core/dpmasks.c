@@ -18,12 +18,13 @@ static uint8_t *push(uint8_t *v, size_t *n, size_t *cap, uint8_t m) {
     v[(*n)++] = m; return v;
 }
 
-static uint8_t *from_fm2(const char *text, size_t *n) {
+static uint8_t *from_fm2(const char *text, int port, size_t *n) {
     uint8_t *v = NULL; size_t cap = 0; *n = 0;
     for (const char *l = text; *l;) {
         const char *e = strchr(l, '\n'); size_t len = e ? (size_t)(e - l) : strlen(l);
         if (*l == '|') {
-            const char *p = memchr(l + 1, '|', len - 1);   // |commands|pad1|...
+            const char *p = memchr(l + 1, '|', len - 1);   // |commands|pad1|pad2|...
+            for (int k = 0; p && k < port; k++) { const char *q = memchr(p + 1, '|', len - (size_t)(p + 1 - l)); p = q; }
             if (p && (size_t)(p + 1 - l) + 8 <= len) {
                 static const int bit[8] = { 3, 2, 1, 0, 7, 6, 4, 5 };   // R L D U T(Start) S(Select) B A
                 uint8_t m = 0;
@@ -37,7 +38,7 @@ static uint8_t *from_fm2(const char *text, size_t *n) {
     return v;
 }
 
-static uint8_t *from_bk2(const char *path, size_t *n) {
+static uint8_t *from_bk2(const char *path, int port, size_t *n) {
     size_t tl; uint8_t *log = du_zip_member(path, "Input Log.txt", &tl);
     if (!log) return NULL;
     char *text = (char *)log; *n = 0;
@@ -58,7 +59,8 @@ static uint8_t *from_bk2(const char *path, size_t *n) {
     int bits[512];
     for (int i = 0; i < ncol; i++) {
         const char *nm = names[i]; int ok = 1;
-        if (anyp1) { if (strncmp(nm, "P1 ", 3)) ok = 0; else nm += 3; }
+        if (anyp1) { char pre[8]; snprintf(pre, sizeof pre, "P%d ", port + 1); if (strncmp(nm, pre, 3)) ok = 0; else nm += 3; }
+        else if (port) ok = 0;   // a single unprefixed pad (NES-style logs name the second one P2 too, so this is the one-pad case)
         int b = ok ? button_bit(nm) : -1;
         if (b >= 0) { col[nb] = i; bits[nb] = b; nb++; }
     }
@@ -80,25 +82,32 @@ static uint8_t *from_bk2(const char *path, size_t *n) {
     return v;
 }
 
-static uint8_t *from_gmv(const uint8_t *d, size_t len, size_t *n) {
+static uint8_t *from_gmv(const uint8_t *d, size_t len, int port, size_t *n) {
     uint8_t *v = NULL; size_t cap = 0; *n = 0;
     for (size_t i = 64; i + 3 <= len; i += 3) {
-        int g = ~d[i] & 0xff;   // U D L R B C A Start -> U D L R B A C(Select slot) Start
+        int g = ~d[i + (port ? 1 : 0)] & 0xff;   // U D L R B C A Start -> U D L R B A C(Select slot) Start
         uint8_t m = (uint8_t)((g & 0x9f) | ((g & 0x40) ? 0x20 : 0) | ((g & 0x20) ? 0x40 : 0));
         if (!(v = push(v, n, &cap, m))) return NULL;
     }
     return v;
 }
 
-uint8_t *dp_movie_masks(const char *path, size_t *n) {
+uint8_t *dp_movie_masks(const char *path, size_t *n) { return dp_movie_masks_port(path, 0, n); }
+
+uint8_t *dp_movie_masks_port(const char *path, int port, size_t *n) {
     *n = 0; du_err[0] = 0;
     uint8_t *v;
-    if (du_has_suffix(path, ".bk2")) v = from_bk2(path, n);
+    if (port < 0 || port > 7 || (port > 1 && du_has_suffix(path, ".gmv"))) { snprintf(du_err, sizeof du_err, "%s: no controller %d", path, port + 1); return NULL; }
+    if (du_has_suffix(path, ".bk2")) v = from_bk2(path, port, n);
     else {
         size_t len; uint8_t *d = du_read_file(path, &len);
         if (!d) return NULL;
-        if (du_has_suffix(path, ".gmv")) v = from_gmv(d, len, n); else v = from_fm2((char *)d, n);
+        if (du_has_suffix(path, ".gmv")) v = from_gmv(d, len, port, n); else v = from_fm2((char *)d, port, n);
         free(d);
+    }
+    if (v && port) {   // a pad that never presses anything is not a pad of the movie
+        size_t i = 0; while (i < *n && !v[i]) i++;
+        if (i == *n) { snprintf(du_err, sizeof du_err, "%s: controller %d is idle", path, port + 1); free(v); return NULL; }
     }
     if (!v || !*n) { if (!du_err[0]) snprintf(du_err, sizeof du_err, "%s: no input frames", path); free(v); return NULL; }
     return v;

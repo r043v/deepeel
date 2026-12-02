@@ -4,6 +4,7 @@
 #include "desync_watch.h"
 #include "dppng.h"
 #include "dpmasks.h"
+#include "desync_src.h"
 #include "../explore/md_ref_feed.h"
 #include <errno.h>
 #include <stdarg.h>
@@ -119,11 +120,6 @@ static const BhSys BH[] = {
 };
 
 
-static int movie_core_is_pcehawk(const char *movie) {
-    size_t n; uint8_t *h = du_zip_member(movie, "Header.txt", &n);
-    if (!h) return 0;
-    int r = strstr((char *)h, "Core PCEHawk") != NULL; free(h); return r;
-}
 
 static char *bizhawk_version(const char *hawk) {
     char *p = du_fmt("%s/src/BizHawk.Common/VersionInfo.cs", hawk); size_t n; uint8_t *d = du_read_file(p, &n); free(p);
@@ -134,50 +130,32 @@ static char *bizhawk_version(const char *hawk) {
 }
 
 static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const char *rom, const char *masks, const char *dsy, long n, const char *feed, const char *log) {
-    Proc p = {0};
-    sv_add(&p.argv, "mono"); sv_add(&p.argv, bh); sv_add(&p.argv, core); sv_add(&p.argv, rom); sv_add(&p.argv, masks); sv_add(&p.argv, dsy); sv_addf(&p.argv, "%ld", n);
+    Strv env = {0};
     const char *rng = getenv("BIZHAWK_DSY_RANGE");
-    sv_addf(&p.env, "BIZHAWK_DSY_RANGE=%s", rng ? rng : "0-0");
-    char *ld = du_fmt("LD_LIBRARY_PATH=%s/Assets/dll", hawk); sv_add(&p.env, ld); free(ld);
-    sv_addf(&p.env, "BIZHAWK_FEED=%s", feed); sv_add(&p.env, "BIZHAWK_FEED_SYNC=1");
-    p.log = log;
-    return du_spawn(&p, NULL);
+    sv_addf(&env, "BIZHAWK_DSY_RANGE=%s", rng ? rng : "0-0");
+    sv_addf(&env, "BIZHAWK_FEED=%s", feed); sv_add(&env, "BIZHAWK_FEED_SYNC=1");
+    pid_t p = dp_bizhawk_spawn(bh, hawk, core, rom, masks, dsy, n, &env, log);
+    sv_free(&env); return p;
 }
 
 int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     const BhSys *sy = NULL; for (size_t i = 0; i < sizeof BH / sizeof *BH; i++) if (!strcmp(BH[i].sys, b->system)) sy = &BH[i];
-    if (!sy) FAIL("no BizHawk reference core for %s (md pce nes sms ngp)", b->system);
-    const char *home = getenv("HOME"), *hd = getenv("BIZHAWK_DIR");
-    char *hawk = hd ? strdup(hd) : du_fmt("%s/dev/BizHawk", home ? home : ".");
-    char *self = du_self_exe(), *sd = self ? du_dirname(self) : strdup(".");
-    const char *be = getenv("BIZHAWK_DSY");
-    char *bh = be ? strdup(be) : du_fmt("%s/../tools/bizhawk_dsy/bin/Release/net48/bizhawk_dsy.exe", sd);
-    if (!du_is_file(bh)) { free(bh); bh = du_fmt("%s/../tools/bizhawk_dsy/bin/Debug/net48/bizhawk_dsy.exe", sd); }
-    if (!du_is_file(bh)) FAIL("bizhawk_dsy.exe not found (build tools/bizhawk_dsy or set BIZHAWK_DSY)");
-    if (!du_which("mono")) FAIL("mono is required to run the BizHawk reference");
-    char *bdir = du_dirname(bh);
-    if (sy->wbx) {   // the waterbox image the core loads, unpacked once next to the tool
-        char *dst = du_fmt("%s/dll/%s.wbx", bdir, sy->wbx);
-        if (!du_is_file(dst)) {
-            char *dd = du_fmt("%s/dll", bdir); du_mkdir_p(dd); free(dd);
-            char *src = du_fmt("%s/Assets/dll/%s.wbx.zst", hawk, sy->wbx);
-            Proc p = {0}; sv_add(&p.argv, "zstd"); sv_add(&p.argv, "-d"); sv_add(&p.argv, "-q"); sv_add(&p.argv, "-f"); sv_add(&p.argv, src); sv_add(&p.argv, "-o"); sv_add(&p.argv, dst);
-            int rc = du_run(&p, NULL); free(src);
-            if (rc) FAIL("cannot unpack %s.wbx (zstd -d failed)", sy->wbx);
-        }
-        free(dst);
-    }
+    static const BhSys LR = { "", "", NULL, "libretro core", "", 0 };
+    if (!sy && b->lr_core) sy = &LR;
+    if (!sy) FAIL("no BizHawk reference core for %s (md pce nes sms ngp; --reference CORE.so for a libretro core)", b->system);
+    char *bh = NULL, *hawk = NULL;
+    if (!b->lr_core && !dp_bizhawk_prepare(sy->wbx, &bh, &hawk)) return -1;
     const char *td = getenv("TMPDIR"); if (!td) td = "output/watch"; char *tmp = du_resolve(td); du_mkdir_p(tmp);
     char *masks = du_fmt("%s/watch_%s.masks", tmp, b->system), *feed = du_fmt("%s/watch_%s.feed", tmp, b->system), *feed2 = du_fmt("%s/watch_%s.feed2", tmp, b->system);
     size_t nm; uint8_t *mk = dp_movie_masks(b->movie, &nm);
     if (!mk) return -1;
-    if (!du_write_file(masks, mk, nm)) { free(mk); FAIL("cannot write %s", masks); }
     free(mk);
+    if (!dp_bizhawk_write_masks(b->movie, masks, (long)nm)) FAIL("cannot write %s", masks);
     long n = b->frames > 0 && b->frames < (long)nm ? b->frames : (long)nm;
     const char *core = sy->core; char *refname = sy->name ? strdup(sy->name) : NULL, *refname2 = NULL; const char *other = NULL;
     if (!strcmp(b->system, "pce")) {   // the core that recorded the movie: PCEHawk (BizHawk <= 2.4) or TurboNyma (Mednafen)
         const char *pc = getenv("PCE_REF_CORE");
-        core = pc ? pc : movie_core_is_pcehawk(b->movie) ? "pcehawk" : "pce";
+        core = pc ? pc : dp_movie_core_is_pcehawk(b->movie) ? "pcehawk" : "pce";
         char *v = bizhawk_version(hawk);
         refname = du_fmt(!strcmp(core, "pcehawk") ? "BizHawk %s PCEHawk" : "BizHawk %s TurboNyma (Mednafen 1.32.1)", v);
         other = !strcmp(core, "pcehawk") ? "pce" : "pcehawk";
@@ -186,7 +164,14 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     }
     DpMdRefFeed *f1 = dp_md_ref_feed_open(feed, 1); if (!f1) FAIL("cannot create %s", feed);
     char *log1 = du_fmt("%s/watch_%s.log", tmp, b->system), *dsy1 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
-    pid_t bh1 = spawn_bh(bh, hawk, core, b->rom, masks, dsy1, n, feed, log1), bh2 = -1;
+    pid_t bh1, bh2 = -1;
+    if (b->lr_core) {   // any libretro core: the executable's own lr-feed producer
+        Proc r = {0}; char *self2 = du_self_exe();
+        sv_add(&r.argv, self2 ? self2 : "deepeel"); sv_add(&r.argv, "desync"); sv_add(&r.argv, "lr-feed");
+        sv_add(&r.argv, b->lr_core); sv_add(&r.argv, b->rom); sv_add(&r.argv, b->movie); sv_add(&r.argv, feed);
+        sv_add(&r.argv, "--frames"); sv_addf(&r.argv, "%ld", n); r.log = log1;
+        bh1 = du_spawn(&r, NULL);
+    } else bh1 = spawn_bh(bh, hawk, core, b->rom, masks, dsy1, n, feed, log1);
     if (bh1 < 0) return -1;
     if (b->third && other) {
         if (!dp_md_ref_feed_open(feed2, 1)) FAIL("cannot create %s", feed2);

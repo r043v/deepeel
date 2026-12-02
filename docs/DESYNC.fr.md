@@ -423,11 +423,29 @@ et analyseur de divergence, voir plus bas).
   `~/dev/BizHawk`), `BIZHAWK_DSY` (chemin de `bizhawk_dsy.exe`), `PCE_REF_CORE`
   (`pce`|`pcehawk`, sinon lu dans l'en-tête du film). La 3e tuile MD
   (ClownMDEmu) de l'ancien script n'est pas reportée.
+- **Cœur libretro** : `--reference CORE.so` remplace BizHawk comme référence (n'importe quelle plateforme, GB incluse) ; le
+  producteur d'écran est `deepeel desync lr-feed CORE.so ROM FILM FEED` (en C, cadencé par le compteur du replay).
 - La couverture en direct est `--mapwin` ; la campagne automatique reste
   `deepeel auto`.
 
 Les nombres affichés par la fenêtre sont des observations de l'outil, pas des
 mesures de matériel.
+
+### Références hors SNES/GB dans `desync run`
+
+`deepeel desync run --platform md|nes|pce|sms|ngp|gb|gbc --movie FILM --rom ROM` compare m0boy à une référence image par
+image sur le bloc `wram` (le seul que tous les producteurs partagent ; `--domain` en ajoute d'autres) :
+
+- `desync bizhawk-reference SYSTEM ROM FILM OUT.dsy [--frames N] [--from-frame N] [--core NAME]` : `bizhawk_dsy` sous `mono`
+  (même résolution de BizHawk que le watch : `BIZHAWK_DIR`, `BIZHAWK_DSY`, `PCE_REF_CORE`), les masques d'entrée venant de
+  `desync masks`. Choisi automatiquement quand TASVideos dit « BizHawk … ».
+- `desync lr-reference CORE.so ROM FILM OUT.dsy [--frames N] [--from-frame N]` : tout cœur libretro (`wram`, `vram`, `sram`
+  s'il les expose). Choisi par `--reference CORE.so`.
+
+Limites : pas de trace de timing, de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela
+suppose une instrumentation propre à chaque cœur de référence) .
+
+**Manettes** : toutes les manettes du film (jusqu'à 4) sont rejouées — `lr-reference`/`lr-feed` pilotent les ports libretro 0 à 3, BizHawk reçoit la deuxième manette par `BIZHAWK_MASKS_P2` (fichier `.p2` écrit à côté des masques). `desync masks FILM OUT [--port N]` extrait la manette N ; un port sans aucun appui est refusé (« idle »). La reprise d'une couverture interrompue est la norme : `deepeel ROM` relit `<rom>.deepeel/state` et continue la pile.
 
 ### Profil snes9x 1.43 (859M)
 

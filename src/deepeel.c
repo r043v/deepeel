@@ -2490,8 +2490,15 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!ar_is_subcommand(argv[1]) && argv[1][0] != '-') {   // `deepeel ROM`: explore is the default, the system comes from the file
         ArSystem sys = ar_detect(argv[1]);
         if (sys == AR_NONE) { fprintf(stderr, "deepeel: %s: not a readable ROM, or its system is not recognised (use `deepeel <system> explore ROM`)\n", argv[1]); return 2; }
-        int live = argc >= 3 && !strcmp(argv[2], "--live-coverage");
-        if (live || argc == 2 || (argc == 3 && argv[2][0] != '-')) {
+        // the campaign options only (--live-coverage, --out DIR, --movie-id ID, one overflow dir) keep `deepeel ROM` a campaign
+        int live = 0, camp = 1, ndir = 0;
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--live-coverage")) live = 1;
+            else if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id")) && i + 1 < argc) { i++; live = 1; }
+            else if (argv[i][0] != '-' && !ndir++) { }
+            else camp = 0;
+        }
+        if (camp) {
             char exe[1024];
             ssize_t el = readlink("/proc/self/exe", exe, sizeof exe - 1);
             if (el <= 0) snprintf(exe, sizeof exe, "%s", argv[0]); else exe[el] = 0;
@@ -2502,10 +2509,11 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             if (ext && ext != stem) *ext = 0;
             char outdir[1100];
             snprintf(outdir, sizeof outdir, "%s.deepeel", stem);
-            const char *overflow = !live && argc == 3 ? argv[2] : NULL;
+            const char *overflow = NULL;
             const char *ids[64];
             size_t nids = 0;
-            for (int i = 3; live && i < argc; i++) {
+            for (int i = 2; i < argc; i++) {
+                if (!strcmp(argv[i], "--live-coverage")) continue;
                 if (!strcmp(argv[i], "--out") && i + 1 < argc)
                     snprintf(outdir, sizeof outdir, "%s", argv[++i]);
                 else if (!strcmp(argv[i], "--movie-id") && i + 1 < argc && nids < 64)

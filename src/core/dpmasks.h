@@ -7,4 +7,6 @@
 #include <stdint.h>
 // returns a malloc'd array of *n masks, or NULL with du_err set
 uint8_t *dp_movie_masks(const char *path, size_t *n);
+// controller `port` (0 = first) of the movie; NULL with du_err set when the movie has no such pad or it never presses a button
+uint8_t *dp_movie_masks_port(const char *path, int port, size_t *n);
 #endif

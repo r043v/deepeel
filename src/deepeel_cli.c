@@ -16,11 +16,16 @@ int dp_desync_run(int argc, char **argv);
 int dp_desync_inspect_session(const char *deepeel, const char *dir);
 int dp_desync_snes_reference(int argc, char **argv);
 int dp_desync_gambatte_reference(int argc, char **argv);
+int dp_desync_bizhawk_reference(int argc, char **argv);
+int dp_desync_lr_reference(int argc, char **argv);
+int dp_desync_lr_feed(int argc, char **argv);
 
-// deepeel desync masks MOVIE OUT: the first controller as one byte per frame (the bizhawk_dsy / lr_dsy input)
+// deepeel desync masks MOVIE OUT [--port N]: one controller (1 = first) as one byte per frame (the bizhawk_dsy / lr_dsy input)
 static int cmd_masks(int argc, char **argv) {
-    if (argc != 2) { fprintf(stderr, "usage: deepeel desync masks MOVIE OUT.masks\n"); return 2; }
-    size_t n; uint8_t *m = dp_movie_masks(argv[0], &n);
+    int port = 0;
+    if (argc == 4 && !strcmp(argv[2], "--port")) { port = atoi(argv[3]) - 1; argc = 2; }
+    if (argc != 2) { fprintf(stderr, "usage: deepeel desync masks MOVIE OUT.masks [--port N]\n"); return 2; }
+    size_t n; uint8_t *m = dp_movie_masks_port(argv[0], port, &n);
     if (!m || !du_write_file(argv[1], m, n)) { fprintf(stderr, "desync masks: %s\n", du_err); return 2; }
     fprintf(stderr, "%zu frames\n", n); free(m); return 0;
 }
@@ -34,6 +39,9 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
     if (!strcmp(argv[2], "snes-reference")) return dp_desync_snes_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "gambatte-reference")) return dp_desync_gambatte_reference(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "bizhawk-reference")) return dp_desync_bizhawk_reference(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "lr-reference")) return dp_desync_lr_reference(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "lr-feed")) return dp_desync_lr_feed(argc - 3, argv + 3);
     if (!strcmp(argv[2], "masks")) return cmd_masks(argc - 3, argv + 3);
     if (!strcmp(argv[2], "watch")) {   // alias of `desync run --watch`
         char **v = malloc((size_t)(argc + 1) * sizeof *v); int n = 0; v[n++] = "--watch";

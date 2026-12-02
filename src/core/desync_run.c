@@ -7,6 +7,7 @@
 #include "desync.h"
 #include "dputil.h"
 #include "desync_watch.h"
+#include "desync_src.h"
 #include "../explore/md_ref_feed.h"
 #include <signal.h>
 #include <sys/wait.h>
@@ -35,7 +36,9 @@ static const PlatCmd PLATFORMS[] = {
 // What `desync run` can do per platform.  A new platform gets one row; the checks below read the table, not the name.
 typedef struct { const char *name; int bundled_reference, timing, batch, resume, boot, compat, apu; } PlatCaps;
 static const PlatCaps CAPS[] = {
-    { "snes", 1, 1, 1, 1, 1, 1, 1 },     // bundled drivers: timing trace, native-state resume, batch, boot, movie compat profiles
+    { "snes", 1, 1, 1, 1, 1, 1, 1 },
+    { "md", 1, 0, 0, 0, 0, 0, 0 }, { "nes", 1, 0, 0, 0, 0, 0, 0 }, { "pce", 1, 0, 0, 0, 0, 0, 0 }, { "sms", 1, 0, 0, 0, 0, 0, 0 },
+    { "ngp", 1, 0, 0, 0, 0, 0, 0 }, { "gb", 1, 0, 0, 0, 0, 0, 0 }, { "gbc", 1, 0, 0, 0, 0, 0, 0 },   // frame-by-frame DSY against BizHawk / libretro (desync_src.c)     // bundled drivers: timing trace, native-state resume, batch, boot, movie compat profiles
 };
 static const PlatCaps NOCAPS = {0};
 static const PlatCaps *caps(const char *n) { for (size_t i = 0; i < sizeof CAPS / sizeof *CAPS; i++) if (!strcmp(CAPS[i].name, n)) return &CAPS[i]; return &NOCAPS; }
@@ -390,7 +393,29 @@ static int validate_snes_reference(const Args *a, const char *emulator, const ch
     return 1;
 }
 
+// md / nes / pce / sms / ngp against BizHawk (mono) and any platform against a libretro core given as --reference CORE.so
+static int generic_source(const Args *a, const char *stream, const char *emulator, const char *movie, const char *reference, Src *s) {
+    memset(s, 0, sizeof *s);
+    int lr = reference && du_has_suffix(reference, ".so");
+    const char *core, *wbx;
+    if (!lr && !(du_has_prefix(emulator, "BizHawk") && dp_bizhawk_core_of(a->platform, &core, &wbx)))
+        FAIL("no bundled %s reference driver for %s (give --reference CORE.so for a libretro core)", a->platform, emulator);
+    if (lr) {
+        { const char *L_[] = { a->deepeel, "desync", "lr-reference", reference, a->rom, movie, stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
+        s->binary = fingerprint(reference);
+    } else {
+        char *bh, *hawk; if (!dp_bizhawk_prepare(wbx, &bh, &hawk)) return 0;
+        { const char *L_[] = { a->deepeel, "desync", "bizhawk-reference", a->platform, a->rom, movie, stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
+        s->binary = fingerprint(bh); free(bh); free(hawk);
+    }
+    sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
+    sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
+    sv_add(&s->caps, "frame");
+    return 1;
+}
+
 static int bundled_source(const Args *a, const char *stream, const char *emulator, const char *movie, const char *reference, Src *s) {
+    if ((!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) || (reference && du_has_suffix(reference, ".so"))) return generic_source(a, stream, emulator, movie, reference, s);
     if (!streq(a->platform, "snes") || !refbin(emulator)) return gambatte(a, stream, emulator, movie, reference, s);
     memset(s, 0, sizeof *s);
     const char *name; JVal binary;
@@ -785,6 +810,7 @@ static int replay(Args *a, int *status) {
         else if (!scanline && !strcmp(slug, "snes9x")) scanline = 224;
         t->anchor = scanline ? du_fmt("snes-scanline-%d", scanline) : strdup("movie-frame-end");
         if (a->domain.n) for (int i = 0; i < a->domain.n; i++) sv_add(&t->domains, a->domain.v[i]);
+        else if (!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) sv_add(&t->domains, "wram");   // the block every producer shares
         else for (const char *const *d = default_domains(slug); *d; d++) if (!(is_native(reference) && !strcmp(slug, "lsnes") && !strcmp(*d, "scpu_regs"))) sv_add(&t->domains, *d);
     }
     JVal inputs = dpj_new(J_OBJ); dpj_set(&inputs, "rom", fingerprint(a->rom));
@@ -905,7 +931,7 @@ static int run_watch(Args *a) {
         sv_add(&prefix, a->deepeel);
         for (int i = 0; i < 3 && pc->cmd[i]; i++) sv_add(&prefix, pc->cmd[i]);
         sv_add(&prefix, a->rom);
-        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third };
+        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL };
         int rc = dp_watch_bizhawk(&b, &w);
         if (rc < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
         return rc;

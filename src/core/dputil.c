@@ -229,3 +229,4 @@ void sv_setf(Strv *s, const char *k, const char *fmt, ...) {
     va_end(ap);
     if (t) { sv_set(s, k, t); free(t); }
 }
+int du_has_prefix(const char *s, const char *p) { return s && p && !strncmp(s, p, strlen(p)); }
