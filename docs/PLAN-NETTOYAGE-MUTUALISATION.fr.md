@@ -93,7 +93,7 @@ moteurs historiques : y trier ce qui vit encore (types) et déplacer ou supprime
 les mentions « historique » de `COUVERTURE.fr.md` §1, `AUDIT-PARITE-MOTEURS.fr.md`,
 `PLAN-SUPPORT-EXPLORATION.fr.md`.
 
-**D4. Docs et fixtures (M).** Découper `docs/GB.fr.md` par sujet. Découper
+**D4. Docs et fixtures (M) — critère d'écran documenté (`docs/CRITERE-ECRAN.fr.md`) ; découpages de `GB.fr.md` et `build_fixtures.py` restent.** Découper `docs/GB.fr.md` par sujet. Découper
 `tests/build_fixtures.py` (129 Ko) par plateforme. Documenter dans `docs/` le critère d'écran, les
 options `--screen-every/--screen-pct/--screen-tol`, `DEEPEEL_SCREEN_OUT`, `DEEPEEL_SCREEN_REMAP`,
 l'image native NES.
