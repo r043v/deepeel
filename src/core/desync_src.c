@@ -193,6 +193,41 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     return 0;
 }
 
+// ------------------------------------------------------------------------------------------------ fceux-reference
+// FCEUX itself, headless (Qt offscreen), driven by tools/fceux_dsy.lua: it plays the FM2 and writes the 2 KiB work RAM each frame.
+// DEEPEEL_FCEUX = the binary (default ~/dev/fceux/build2/src/fceux), DEEPEEL_FCEUX_LUA = the script, DEEPEEL_FCEUX_NEWPPU = 0 for the old PPU.
+int dp_desync_fceux_reference(int argc, char **argv) {
+    RefArgs a = {0}; int rc = 2;
+    if (!parse_ref("fceux-reference", argc, argv, 4, &a, &rc)) return rc;
+    const char *sys = a.pos[0], *rom = a.pos[1], *movie = a.pos[2], *out = a.pos[3];
+    if (strcmp(sys, "nes")) return usage("fceux-reference", "SYSTEM must be nes");
+    if (!du_has_suffix(movie, ".fm2")) return usage("fceux-reference", "FCEUX plays an FM2 film");
+    size_t nm; uint8_t *mk = dp_movie_masks(movie, &nm);
+    if (!mk) return usage("fceux-reference", du_err);
+    free(mk);
+    long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
+    if (a.from > n) return usage("fceux-reference", "--from-frame is beyond the movie");
+    const char *home = getenv("HOME"), *bin = getenv("DEEPEEL_FCEUX"), *lua = getenv("DEEPEEL_FCEUX_LUA"), *np = getenv("DEEPEEL_FCEUX_NEWPPU");
+    char *def = du_fmt("%s/dev/fceux/build2/src/fceux", home ? home : "."); if (!bin || !*bin) bin = def;
+    if (!lua || !*lua) lua = "tools/fceux_dsy.lua";
+    char exe[4096]; ssize_t el = readlink("/proc/self/exe", exe, sizeof exe - 1); exe[el > 0 ? el : 0] = 0;
+    char *ed = du_dirname(exe), *luaabs = lua[0] == '/' ? NULL : du_fmt("%s/../%s", ed, lua); free(ed);   // tools/ next to build/
+    if (luaabs) lua = luaabs;
+    if (access(bin, X_OK)) return usage("fceux-reference", "no FCEUX binary (set DEEPEEL_FCEUX)");
+    char cwd[4096]; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
+    char *raw = du_fmt("%s%s.raw", out[0] == '/' ? "" : cwd, out[0] == '/' ? out : du_fmt("/%s", out));   // FCEUX changes directory: absolute paths only
+    Proc p = {0};
+    sv_add(&p.argv, bin); sv_add(&p.argv, "--newppu"); sv_add(&p.argv, np && *np ? np : "1");
+    sv_add(&p.argv, "--loadlua"); sv_add(&p.argv, lua); sv_add(&p.argv, "--playmov"); sv_add(&p.argv, movie); sv_add(&p.argv, rom);
+    sv_add(&p.env, "QT_QPA_PLATFORM=offscreen"); sv_addf(&p.env, "DSY_OUT=%s", raw); sv_addf(&p.env, "DSY_FRAMES=%ld", n + 2);
+    char *flog = du_fmt("%s.fceux.log", out); p.log = flog; p.timeout = 3600;
+    rc = du_run(&p, NULL); (void)rc; free(flog);
+    if (!du_is_file(raw)) return usage("fceux-reference", "FCEUX produced no capture (is the Lua script reachable?)");
+    if (!dsy1_to_dsy2(raw, out, a.from, n, 0)) return usage("fceux-reference", du_err);
+    unlink(raw); free(raw); free(def);
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ libretro
 // Movie mask bits (U D L R B A C/Select Start) to libretro joypad ids.  The Genesis Plus GX pad is B=B, A=Y, C=A.
 static int g_md;

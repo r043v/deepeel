@@ -17,6 +17,7 @@ int dp_desync_inspect_session(const char *deepeel, const char *dir);
 int dp_desync_snes_reference(int argc, char **argv);
 int dp_desync_gambatte_reference(int argc, char **argv);
 int dp_desync_bizhawk_reference(int argc, char **argv);
+int dp_desync_fceux_reference(int argc, char **argv);
 int dp_desync_lr_reference(int argc, char **argv);
 int dp_desync_lr_feed(int argc, char **argv);
 
@@ -39,6 +40,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
     if (!strcmp(argv[2], "snes-reference")) return dp_desync_snes_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "gambatte-reference")) return dp_desync_gambatte_reference(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "fceux-reference")) return dp_desync_fceux_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "bizhawk-reference")) return dp_desync_bizhawk_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-reference")) return dp_desync_lr_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-feed")) return dp_desync_lr_feed(argc - 3, argv + 3);

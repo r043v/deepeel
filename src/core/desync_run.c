@@ -398,6 +398,15 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
     memset(s, 0, sizeof *s);
     int lr = reference && du_has_suffix(reference, ".so");
     const char *core, *wbx;
+    if (!lr && streq(a->platform, "nes") && strcasestr(emulator, "fceux")) {   // FCEUX itself, headless (desync fceux-reference)
+        { const char *L_[] = { a->deepeel, "desync", "fceux-reference", a->platform, a->rom, movie, stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
+        const char *fx = getenv("DEEPEEL_FCEUX"); char *hb = du_fmt("%s/dev/fceux/build2/src/fceux", getenv("HOME") ? getenv("HOME") : ".");
+        s->binary = fingerprint(fx && *fx ? fx : hb); free(hb);
+        sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
+        sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
+        sv_add(&s->caps, "frame");
+        return 1;
+    }
     if (!lr && !(strcasestr(emulator, "bizhawk") && dp_bizhawk_core_of(a->platform, &core, &wbx)))
         FAIL("no bundled %s reference driver for %s (give --reference CORE.so for a libretro core)", a->platform, emulator);
     if (lr) {
