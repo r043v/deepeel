@@ -408,6 +408,7 @@ static void line_start(void) {
 void dp_pce_reference(int pcehawk) {
     extern unsigned pce_vdc_waits;
     extern unsigned pce_irq_delay, pce_timer_extra, pce_timer_phase;
+    extern void pce_rcr_delay_init(void); pce_rcr_delay_init();
     pce_irq_delay = getenv("PCE_IRQ_DELAY") ? (unsigned)atoi(getenv("PCE_IRQ_DELAY")) : pcehawk ? 0u : 44u;      // TurboNyma raises IRQ1 about 44 CPU cycles after the line end (PCE_IRQ_DELAY: calibration)
     pce_timer_extra = pcehawk ? 1u : 0u;     // and its timer period is load + 1 ticks, first period 2 ticks longer
     pce_timer_phase = pcehawk ? 0u : 3u;
@@ -991,6 +992,8 @@ int dp_pce_irq_due(void) {
 // returns 1 when the frame completed (the boot frame before frame 1 is not reported)
 
 unsigned pce_vsync_extra = 0;   // CPU cycles the vsync's VD is held back (TurboNyma profile; calibration knob PCE_VSEXTRA)
+static M0_TL unsigned pce_rcr_delay;   // set by pce_rcr_delay_init()
+void pce_rcr_delay_init(void) { pce_rcr_delay = getenv("PCE_RCR_DELAY") ? (unsigned)atoi(getenv("PCE_RCR_DELAY")) : 0u; }
 static M0_TL int irq_defer;   // CPU cycles IRQ1 is still held back after a line end (TurboNyma profile)
 static void vce_edge_advance(unsigned spent) {
     if (!pce_vce_model || vce_vb_left <= 0) return;
@@ -1029,6 +1032,7 @@ static int line_finish(void) {
         }
         update_irq();
         if (pce_irq_delay && !(st_before & 0x20u) && (machine.vdc.status & 0x20u)) { c->irq_low &= (uint8_t)~PCE_IQ_IRQ1; irq_defer = (int)pce_irq_delay + ((line_no <= 1 && (machine.vdc.status & 0x20u)) ? pce_vsync_extra : 0); }   // a freshly raised VD lands one defer later, wherever the VCE's vsync sits inside the line
+        if (pce_rcr_delay && !(st_before & 0x04u) && (machine.vdc.status & 0x04u) && !irq_defer) { c->irq_low &= (uint8_t)~PCE_IQ_IRQ1; irq_defer = (int)pce_rcr_delay; }   // PCE_RCR_DELAY: the raster compare IRQ lands this many cycles into the line (calibration)
         const uint32_t nominal_next = c->cycles + (uint32_t)line_left;   // line_left <= 0: the overshoot is inside the next line
         if (++fl_no >= (pce_vce_model ? (vce_first_frame ? 258u : vce_frame_total) : total)) {   // the reference's frame 0: the 237-master hsync piece + 257 full lines
             fl_no = 0;
