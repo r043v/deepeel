@@ -22,6 +22,13 @@ int dp_movie_core_is_pcehawk(const char *movie) {
     if (!h) return 0;
     int r = strstr((char *)h, "Core PCEHawk") != NULL; free(h); return r;
 }
+// The BizHawk Game Boy core that recorded a movie: GBHawk/SubGBHawk, Gambatte with the DMG BootROM (GB_Firmware_World in the header), plain Gambatte
+const char *dp_gb_movie_core(const char *movie) {
+    size_t n; uint8_t *h = du_zip_member(movie, "Header.txt", &n);
+    const char *r = "gb";
+    if (h) { if (strstr((char *)h, "Core GBHawk") || strstr((char *)h, "Core SubGBHawk")) r = "gbhawk"; else if (strstr((char *)h, "GB_Firmware_World")) r = "gbbios"; free(h); }
+    return r;
+}
 int dp_bizhawk_core_of(const char *platform, const char **core, const char **wbx) {
     if (!strcmp(platform, "pcehawk")) { *core = "pcehawk"; *wbx = NULL; return 1; }   // the core that recorded old PCE movies, not a platform
     if (!strcmp(platform, "gen")) platform = "md";
@@ -83,30 +90,40 @@ int dp_bizhawk_write_masks(const char *movie, const char *path, long n) {
 static void put_u32(FILE *f, uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; fwrite(b, 1, 4, f); }
 
 // copies the records of a DSY1 stream whose frame lies in [from, to] into a DSY2 stream (to <= 0: no upper bound)
-static int dsy1_to_dsy2(const char *in, const char *out, long from, long to) {
+// shift: oracle capture index = deepeel frame + shift (a deepeel frame before the first capture repeats the first, the power-on state)
+static void put_rec(FILE *o, long fr, const uint8_t *h, const uint8_t *rec, size_t n) {
+    uint8_t hh[6]; memcpy(hh, h, 6); hh[0] = (uint8_t)fr; hh[1] = (uint8_t)(fr >> 8); hh[2] = (uint8_t)(fr >> 16); hh[3] = (uint8_t)(fr >> 24);
+    fwrite(hh, 1, 6, o); fwrite(rec, 1, n, o);
+}
+static uint32_t g_wram_cap;   // Game Boy (DMG): GBHawk exposes the 32 KiB CGB bank set, deepeel compares the 8 KiB DMG WRAM
+static int dsy1_to_dsy2(const char *in, const char *out, long from, long to, long shift) {
     FILE *i = fopen(in, "rb"); if (!i) FAILF("cannot open %s", in);
     FILE *o = fopen(out, "wb"); if (!o) { fclose(i); FAILF("cannot create %s", out); }
     uint8_t m[4]; int ok = fread(m, 1, 4, i) == 4 && !memcmp(m, "DSY1", 4);
     if (ok) fwrite("DSY2", 1, 4, o);
-    long written = 0;
+    long written = 0; int first = 1;
     while (ok) {
         uint8_t h[6]; size_t g = fread(h, 1, 6, i);
         if (g == 0) break;
         if (g != 6) { ok = 0; break; }
         uint32_t fr = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; unsigned nb = h[4] | h[5] << 8;
-        int keep = (long)fr >= from && (to <= 0 || (long)fr <= to);
-        if (keep) fwrite(h, 1, 6, o);
+        long df = (long)fr - shift;   // deepeel's frame number of this capture
+        int keep = df >= from && (to <= 0 || df <= to);
+        uint8_t *rec = NULL; size_t rn = 0, rc_ = 0;
         for (unsigned b = 0; ok && b < nb; b++) {
             uint8_t nl; if (fread(&nl, 1, 1, i) != 1) { ok = 0; break; }
             char name[256]; uint8_t l4[4];
             if (fread(name, 1, nl, i) != nl || fread(l4, 1, 4, i) != 4) { ok = 0; break; }
             uint32_t len = l4[0] | l4[1] << 8 | l4[2] << 16 | (uint32_t)l4[3] << 24;
-            uint8_t *d = malloc(len ? len : 1);
-            if (fread(d, 1, len, i) != len) { free(d); ok = 0; break; }
-            if (keep) { fwrite(&nl, 1, 1, o); fwrite(name, 1, nl, o); fwrite(l4, 1, 4, o); fwrite(d, 1, len, o); }
-            free(d);
+            if (rn + 1 + nl + 4 + len > rc_) { rc_ = (rn + 1 + nl + 4 + len) * 2; rec = realloc(rec, rc_); }
+            rec[rn++] = nl; memcpy(rec + rn, name, nl); rn += nl; memcpy(rec + rn, l4, 4); rn += 4;
+            if (fread(rec + rn, 1, len, i) != len) { ok = 0; break; }
+            if (g_wram_cap && len > g_wram_cap && nl == 4 && !memcmp(name, "wram", 4)) { uint32_t c = g_wram_cap; memcpy(rec + rn - 4, &c, 4); len = c; }   // little-endian host
+            rn += len;
         }
-        written += keep;
+        if (ok && first && shift < 0) for (long e = df + shift; e < df; e++) if (e >= from && (to <= 0 || e <= to)) { put_rec(o, e, h, rec, rn); written++; }
+        if (ok && keep) { put_rec(o, df, h, rec, rn); written++; }
+        first = 0; free(rec);
     }
     fclose(i); fclose(o);
     if (!ok) FAILF("%s is truncated", in);
@@ -141,6 +158,12 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     const char *sys = a.pos[0], *rom = a.pos[1], *movie = a.pos[2], *out = a.pos[3], *core, *wbx;
     if (!dp_bizhawk_core_of(sys, &core, &wbx)) return usage("bizhawk-reference", "SYSTEM must be md, nes, pce, sms or ngp");
     if (!strcmp(sys, "pce") && !a.core) { const char *pc = getenv("PCE_REF_CORE"); a.core = pc ? pc : dp_movie_core_is_pcehawk(movie) ? "pcehawk" : NULL; }
+    long shift = 0;
+    if (!strcmp(sys, "gb")) {   // BizHawk's three Game Boy cores; the movie header says which recorded it. Shifts measured on SML/SML2 (docs/DESYNC.fr.md)
+        const char *c = a.core ? a.core : dp_gb_movie_core(movie);
+        if (!strcmp(c, "gbhawk")) shift = 333; else if (!strcmp(c, "gbbios")) shift = 334; else if (!strcmp(c, "gb")) shift = -1; else return usage("bizhawk-reference", "unknown --core");
+        core = c; a.core = NULL; g_wram_cap = 0x2000;
+    }
     if (a.core) { if (!dp_bizhawk_core_of(a.core, &core, &wbx) && strcmp(a.core, core)) return usage("bizhawk-reference", "unknown --core"); }
     char *bh, *hawk;
     if (!dp_bizhawk_prepare(wbx, &bh, &hawk)) return usage("bizhawk-reference", du_err);
@@ -150,7 +173,7 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     if (a.from > n) { free(mk); return usage("bizhawk-reference", "--from-frame is beyond the movie"); }
     char *masks = du_fmt("%s.masks", out), *raw = du_fmt("%s.raw", out);
     free(mk);
-    if (!dp_bizhawk_write_masks(movie, masks, n)) return usage("bizhawk-reference", du_err);
+    if (!dp_bizhawk_write_masks(movie, masks, n + (shift > 0 ? shift : 0) + 2)) return usage("bizhawk-reference", du_err);
     Strv env = {0}; sv_add(&env, "BIZHAWK_DSY_RANGE_UNSET=1");   // full domains: the comparison needs every byte
     const char *tt = getenv("DEEPEEL_DSY_TIMING_TRACE");   // set by `desync run --timing-trace`: the core's instruction trace
     if (tt && *tt) {
@@ -159,11 +182,11 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
         if (tw && *tw) sv_add(&env, "BIZHAWK_TRACE_WRITES=1");
         if (a.from > 0) sv_addf(&env, "DEEPEEL_DSY_FROM=%ld", a.from);
     }
-    pid_t pid = dp_bizhawk_spawn(bh, hawk, core, rom, masks, raw, n, &env, NULL);
+    pid_t pid = dp_bizhawk_spawn(bh, hawk, core, rom, masks, raw, n + (shift > 0 ? shift : 0) + 2, &env, NULL);
     if (pid < 0) return usage("bizhawk-reference", "cannot start mono");
     rc = du_wait(pid, 0);
     if (rc) { fprintf(stderr, "bizhawk-reference: bizhawk_dsy exited %d\n", rc); return 1; }
-    if (!dsy1_to_dsy2(raw, out, a.from, n)) return usage("bizhawk-reference", du_err);
+    if (!dsy1_to_dsy2(raw, out, a.from, n, shift)) return usage("bizhawk-reference", du_err);
     { char *p2 = du_fmt("%s.p2", masks); unlink(p2); free(p2); }
     unlink(raw); unlink(masks);
     return 0;

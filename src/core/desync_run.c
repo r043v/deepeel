@@ -416,7 +416,7 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
 }
 
 static int bundled_source(const Args *a, const char *stream, const char *emulator, const char *movie, const char *reference, Src *s) {
-    if ((!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) || (reference && du_has_suffix(reference, ".so"))) return generic_source(a, stream, emulator, movie, reference, s);
+    if ((!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) || (reference && du_has_suffix(reference, ".so")) || (streq(a->platform, "gb") && !reference && du_has_prefix(emulator, "BizHawk"))) return generic_source(a, stream, emulator, movie, reference, s);
     if (!streq(a->platform, "snes") || !refbin(emulator)) return gambatte(a, stream, emulator, movie, reference, s);
     memset(s, 0, sizeof *s);
     const char *name; JVal binary;

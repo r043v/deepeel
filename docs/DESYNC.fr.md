@@ -257,6 +257,8 @@ Trace d'instructions de l'oracle : `bizhawk_dsy` l'écrit déjà (`BIZHAWK_TRACE
 
 Le cœur SubGBHawk est traité comme GBHawk par le pilote. Les films Link's Awakening en cache (jeu 226, 4315M et 6911S) sont enregistrés sur la ROM japonaise, absente de m0boy : non mesurables.
 
+Game Boy dans la voie intégrée : `desync run --platform gb` avec un film BizHawk lance directement `deepeel desync bizhawk-reference gb` (sans script Python). Le cœur est choisi par l'en-tête du film (GBHawk/SubGBHawk → `gbhawk`, `GB_Firmware_World` → Gambatte avec boot ROM `gbbios`, sinon `gb`) ; l'index de capture est décalé de −1 / +334 / +333 (mesuré, voir ci-dessus) et la WRAM est tronquée à 8 Kio. Mesure de l'outil : SML2 3746M, 22 trames sur 2297 diffèrent ; SML 6596M, 85 sur 3000 (le pilote Python en donnait 80).
+
 Le superviseur compare le nom exact de l'émulateur attendu à celui
 déclaré par le pilote externe.
 
