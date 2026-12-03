@@ -1,6 +1,6 @@
 # Audit de la matrice §2.1
 
-Généré par `tools/audit_matrix.py` à partir de `docs/COUVERTURE.fr.md`. Les marques
+Généré par `deepeel compat audit` à partir de `docs/COUVERTURE.fr.md`. Les marques
 sont les affirmations du document ; ce script en audite la forme et les totaux, il ne
 remesure pas l'outil.
 

@@ -193,9 +193,77 @@ int dp_compat_table(const char *root)
     return 0;
 }
 
+// ---- compat audit: J13 audit of docs/COUVERTURE.fr.md section 2.1 (C port of the former tools/audit_matrix.py) ----
+// Parses the synthesis matrix, checks it is well-formed (9 cells per row, known symbols only), tallies
+// done/partial/missing per platform and lists the open cells.  The marks are the document's own claims.
+static char *trim(char *s)
+{
+    while (*s == ' ' || *s == '\t') s++;
+    char *e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r')) *--e = 0;
+    return s;
+}
+
+static int starts(const char *s, const char *p) { return !strncmp(s, p, strlen(p)); }
+
+int dp_compat_audit(const char *doc, const char *dest)
+{
+    static const char *const PLAT[] = { "GB", "SMS/GG", "MSX", "NES", "PCE", "MD", "NGP" };
+    enum { NPLAT = 7 };
+    char *text = slurp(doc);
+    if (!text) { fprintf(stderr, "compat audit: cannot read %s\n", doc); return 1; }
+    char *start = strstr(text, "### 2.1 Matrice de synth\xc3\xa8se"), *end = start ? strstr(start, "**Norme**") : NULL;
+    if (!start || !end) { fprintf(stderr, "compat audit: section 2.1 not found in %s\n", doc); return 1; }
+    *end = 0;
+    int tally[NPLAT][4] = { { 0 } };   // done, partial, missing, na
+    JBuf open_cells = { 0 }, problems = { 0 };
+    int rows = 0, nopen = 0, nprob = 0;
+    for (char *line = start, *nl; line; line = nl ? nl + 1 : NULL) {
+        nl = strchr(line, '\n'); if (nl) *nl = 0;
+        if (!starts(line, "| ") || starts(line, "| #") || starts(line, "|---")) continue;
+        char *cells[16]; int nc = 0;
+        char *body = trim(line);
+        if (*body == '|') body++;
+        size_t bl = strlen(body); if (bl && body[bl - 1] == '|') body[bl - 1] = 0;
+        for (char *c = body; c && nc < 16;) { char *bar = strchr(c, '|'); if (bar) *bar = 0; cells[nc++] = trim(c); c = bar ? bar + 1 : NULL; }
+        rows++;
+        if (nc != 9) { jb_printf(&problems, "- %s: %d cells, expected 9\n", nc ? cells[0] : "?", nc); nprob++; continue; }
+        for (int p = 0; p < NPLAT; p++) {
+            const char *v = cells[2 + p];
+            int k;
+            const char *slash = strchr(v, '/'); size_t first = slash ? (size_t)(slash - v) : strlen(v);
+            int has_cross_first = 0; for (size_t i = 0; i + 2 < first + 1 && i < first; i++) if (!strncmp(v + i, "\xe2\x9c\x97", 3)) has_cross_first = 1;
+            if (starts(v, "\xe2\x9c\x85") || (strstr(v, "\xe2\x9c\x85") && !has_cross_first && !starts(v, "\xe2\x97\x90"))) k = 0;
+            else if (starts(v, "\xe2\x97\x90")) k = 1;
+            else if (starts(v, "\xe2\x9c\x97")) k = 2;
+            else if (starts(v, "\xe2\x80\x94")) k = 3;
+            else { jb_printf(&problems, "- %s %s: unknown mark '%s'\n", cells[0], PLAT[p], v); nprob++; continue; }
+            tally[p][k]++;
+            if (k == 1 || k == 2) { jb_printf(&open_cells, "| %s | %s | %s | %s |\n", cells[0], cells[1], PLAT[p], v); nopen++; }
+        }
+        if (!nl) break;
+    }
+    JBuf o = { 0 };
+    jb_printf(&o, "# Audit de la matrice \xc2\xa7" "2.1\n\nG\xc3\xa9n\xc3\xa9r\xc3\xa9 par `deepeel compat audit` \xc3\xa0 partir de `docs/COUVERTURE.fr.md`. Les marques\n"
+                  "sont les affirmations du document ; ce script en audite la forme et les totaux, il ne\nremesure pas l'outil.\n\n"
+                  "%d lignes de technique, %d plateformes.\n\n| Plateforme | \xe2\x9c\x85 fait | \xe2\x97\x90 partiel | \xe2\x9c\x97 absent | \xe2\x80\x94 sans objet |\n|---|---|---|---|---|\n", rows, NPLAT);
+    for (int p = 0; p < NPLAT; p++) jb_printf(&o, "| %s | %d | %d | %d | %d |\n", PLAT[p], tally[p][0], tally[p][1], tally[p][2], tally[p][3]);
+    jb_printf(&o, "\nCellules ouvertes (\xe2\x97\x90 ou \xe2\x9c\x97) : %d.\n\n| # | Technique | Plateforme | \xc3\x89tat |\n|---|---|---|---|\n", nopen);
+    if (open_cells.p) jb_puts(&o, open_cells.p);
+    if (nprob) jb_printf(&o, "\nProbl\xc3\xa8mes de forme : %d.\n%s", nprob, problems.p); else jb_puts(&o, "\nProbl\xc3\xa8mes de forme : aucun.\n");
+    if (dest) {
+        FILE *f = fopen(dest, "wb");
+        if (!f) { fprintf(stderr, "compat audit: cannot write %s\n", dest); return 1; }
+        fwrite(o.p, 1, o.n, f); fclose(f);
+    }
+    printf("%d rows, %d open cells, %d problems\n", rows, nopen, nprob);
+    return nprob ? 1 : 0;
+}
+
 int dp_compat_command(int argc, char **argv)
 {
     if (argc >= 3 && !strcmp(argv[2], "table")) return dp_compat_table(argc >= 4 ? argv[3] : ".");
-    fprintf(stderr, "usage: deepeel compat table [ROOT]\n");
+    if (argc >= 4 && !strcmp(argv[2], "audit")) return dp_compat_audit(argv[3], argc >= 5 ? argv[4] : NULL);
+    fprintf(stderr, "usage: deepeel compat table [ROOT] | compat audit COUVERTURE.fr.md [OUT.md]\n");
     return 2;
 }
