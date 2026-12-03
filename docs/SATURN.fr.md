@@ -368,3 +368,15 @@ trame 704 à 900. Le maître exécute une attente sur le FRT (`$06013E2A`) et
 vivant mais boucle sur le logo sans émettre de commande CD ; la condition
 de sortie reste à identifier (observation de l'outil, pas une mesure
 matérielle).
+
+Suite (Yabause sur 2400 trames, `yb2400.hw`) : la boucle `$06051D3A` est le
+cœur de la routine `$06051E6C` (réinitialisation par registres du bloc CD :
+écritures de 9 et 8 dans le registre 4, puis sondage du bit `$80` du
+registre 6, au plus `$752F` tours). Yabause lit `0xFF` aux miroirs
+`$25895xxx` et épuise ce délai de la trame 704 à 923, puis émet des
+commandes CD (123 733 écritures de CR1 sur 2400 trames). Le noyau lit 0 :
+le sondage sort aussitôt. Les 16 dernières commandes CD du noyau (trame 337)
+sont identiques, dans le même ordre, à celles de Yabause juste avant la trame
+926 ; Yabause enchaîne ensuite `$4401`, `$4200`, `$4603`, le noyau n'émet
+plus rien. Le point à élucider est donc la branche suivante de la machine
+d'états du jeu après ce sondage, et non le sondage lui-même.
