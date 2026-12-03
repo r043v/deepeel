@@ -175,3 +175,11 @@ Mode minuteur d'intervalle de `WTCSR` (`$FFFFFE80`) / `WTCNT` (`$FFFFFE81`) : é
 l'overflow et demande d'interruption d'intervalle (niveau : `IPRA` bits 7–4, vecteur : `VCRWDT` bits 14–8). Cette
 interruption est une source sur puce, hors masque SCU. Non modélisé : le mode « watchdog » (reset) et `RSTCSR`.
 Modèle d'après le manuel SH7604, sans journal de référence : test `saturn_wdt`.
+
+## DMAC du SH-2
+
+Canaux 0 et 1 (`$FFFFFF80`/`$FFFFFF90` : SAR, DAR, TCR 24 bits, CHCR ; `DMAOR` en `$FFFFFFB0`). Un bloc part à
+l'écriture de `CHCR` avec `DE=1` et `DMAOR.DME=1` (requête automatique) : unités de 1, 2, 4 ou 16 octets (`TS`),
+source et destination fixes, incrémentées ou décrémentées (`SM`/`DM`). Le bloc entier est déplacé d'un coup ;
+`TE` est posé à la fin, `IE` demande l'interruption du canal (niveau `IPRA` 11–8, vecteur `VCRDMA0/1`). Non modélisé :
+requêtes externes, `DMAOR.NMIF/AE`, priorité entre canaux, durée des cycles de bus. Test `saturn_dmac`.
