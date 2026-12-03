@@ -355,3 +355,16 @@ un coût d'une instruction par cycle sans état d'attente, alors que les deux
 oracles comptent des accès de bus (ROM, WRAM, registres) plus lents (Ymir :
 ROM/LWRAM 2 cycles, SMPC 4, VDP2 20, CD block 40). Ce modèle d'accès n'est pas
 encore dans le noyau.
+
+### Bomberman HLE après le logo (2026-12-03)
+
+`hwtrace_diff` (rapports `drift` et `stall`) montre que le blocage n'en est
+pas un : la boucle `$06051D3A` est une routine de lecture d'un registre du
+bloc CD avec compteurs de bits (diagnostic) ; Yabause y reste aussi de la
+trame 704 à 900. Le maître exécute une attente sur le FRT (`$06013E2A`) et
+écrit des commandes VDP1 à chaque trame ; l'esclave tourne sur sa file
+(`$06028550`). L'image alterne : logo SEGA à la trame 400, noir à 700, logo
+à 1200, noir à 1500 (périodicité d'environ 300 trames). Le jeu est donc
+vivant mais boucle sur le logo sans émettre de commande CD ; la condition
+de sortie reste à identifier (observation de l'outil, pas une mesure
+matérielle).
