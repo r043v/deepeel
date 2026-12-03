@@ -258,6 +258,20 @@ Test : `test_saturn_vdp` (fond, cellules, retournement, palette, défilement, sp
 
 ## Comparaison du démarrage de Bomberman
 
+Pour comparer les deux chemins m0boy, le premier accès matériel commun
+de l'initialisation du jeu (lecture à `$0602F8E6`) donne un repère de trame.
+Sur le disque US avec le BIOS japonais v1.00, il apparaît à la trame DSY3
+648 quand le RTC est marqué réglé dès le reset pour l'essai. Il apparaît
+à la trame 1 de la capture HLE antérieure à la correction de SSHON.
+`deepeel desync hle.dsy3 bios.dsy3 --offset-b 647` relève alors 3 080 octets
+différents en HWRAM et 68 001 en VRAM VDP2 dès la première paire de trames.
+Ce repère aligne les trames à un accès commun, avec des états hérités
+du démarrage qui diffèrent encore.
+
+Après la correction de SSHON, le HLE franchit l'attente de l'esclave pendant
+la première trame. Le maître s'arrête ensuite sur un appel du jeu via le
+vecteur `$06000358`, vers `$0007D600` dans le BIOS japonais v1.00.
+
 Le démarrage sans entrées se compare dans `deepeel desync` avec le BIOS US
 v1.00a. `deepeel saturn explore IMAGE --bios BIOS --dsy-run natif.dsy
 --dsy-frames 650` produit la capture native. La cible CMake `lr_dsy` écrit
