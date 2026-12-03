@@ -334,3 +334,24 @@ La résolution par empreinte de `tasdb emu` échoue avec le MDF
 local et avec la piste 1 extraite. Les captures ci-dessus utilisent des
 entrées nulles. Le film reste à valider avec le disque et la référence de sa
 publication.
+
+## Écriture de MINIT / SINIT (2026-12-03)
+
+Le maître de Saturn Bomberman réveille la file de travaux de son esclave par
+une écriture à `$21000000` (`$01000000` physique). Le noyau routait cette
+écriture vers le FRT du maître, et celle à `$01800000` vers celui de
+l'esclave : l'esclave attendait indéfiniment `FTCSR.ICF` (`$06028550`), le
+maître tournait sur le sémaphore 2 que l'esclave tenait (`TAS.B` à
+`$06000B02`) et le démarrage HLE restait noir. Les adresses sont corrigées :
+`$01000000` atteint l'esclave, `$01800000` le maître. La trame 400 du HLE
+affiche le logo SEGA.
+
+Trace de la divergence BIOS natif / Yabause (`hwtrace_diff --offset-b 1`,
+45 trames) : les accès concordent jusqu'à la lecture de TVSTAT
+(`$05F80004`, PC `$06001132`) ; natif trame 36, Yabause 39, Ymir 38.
+Les premiers accès du BIOS (trame 4 natif, 6 Yabause) sont déjà décalés d'une
+trame : l'écart de phase se forme dans le BIOS, qui s'exécute depuis la ROM à
+un coût d'une instruction par cycle sans état d'attente, alors que les deux
+oracles comptent des accès de bus (ROM, WRAM, registres) plus lents (Ymir :
+ROM/LWRAM 2 cycles, SMPC 4, VDP2 20, CD block 40). Ce modèle d'accès n'est pas
+encore dans le noyau.
