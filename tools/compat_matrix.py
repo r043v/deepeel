@@ -6,7 +6,7 @@
 Results are appended to output/compat/results.jsonl; an emulator revision stops after --want confirmed syncs
 (two syncs on one emulator mean that emulator is in sync) or --max-tries attempts.  Observations of the tool only.
 """
-import glob, json, os, re, subprocess, sys, collections
+import glob, hashlib, json, os, re, subprocess, sys, zipfile, collections
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 T = ROOT + "/build/tasdb"; R = os.path.expanduser("~/dev/m0boy/roms"); OUT = ROOT + "/output/compat"
@@ -47,6 +47,16 @@ def inventory():
     return rows
 
 SNES_FRAMES = {"lsnes": 300, "BizHawk": 120, "Snes9x": 1200}
+
+def film_rom_mismatch(movie, rom_path):
+    """True when a .bk2 header names a ROM SHA1 that matches neither the file nor the file without its 16-byte iNES header."""
+    if not movie.endswith(".bk2"): return False
+    try: hdr = zipfile.ZipFile(movie).read("Header.txt").decode("utf-8", "replace")
+    except (OSError, KeyError, zipfile.BadZipFile): return False
+    m = re.search(r"^SHA1\s+([0-9A-Fa-f]{40})", hdr, re.M)
+    if not m: return False
+    data = open(rom_path, "rb").read()
+    return m.group(1).lower() not in (hashlib.sha1(data).hexdigest(), hashlib.sha1(data[16:]).hexdigest())
 
 def run_case(plat, rom, c, frames):
     # the tool reports only the first divergence: follow transient ones (healed_frame) to see whether the run ends in a match or a sustained divergence
@@ -120,6 +130,7 @@ def main():
             for rom in roms:
                 if not os.path.exists(R + "/" + rom): continue
                 res = run_case(plat_, rom, c, frames)
+                if res.startswith("diverged") and film_rom_mismatch(c["file"], R + "/" + rom): res = "error: ROM SHA1 differs from the film header, divergence not attributable"
                 for fb in (1000, 400, 150):
                     if "capture window" not in res: break
                     res = run_case(plat_, rom, c, fb)
