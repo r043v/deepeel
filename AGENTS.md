@@ -35,7 +35,7 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   octets, l'exécution est rattachée à leurs octets source en ROM
   (`exec_wram_rom`) : le code copié puis exécuté en WRAM est du code de la ROM.
 - Un changement visible dans les rapports ou la fenêtre incrémente la version
-  dans `CMakeLists.txt` (projet) ou est noté dans `docs/GB.fr.md`.
+  dans `CMakeLists.txt` (projet) ou est noté dans `docs/GB-HISTORIQUE.fr.md`.
 - Les nombres produits sur ROMs réelles sont des observations de l'outil
   (machine concrète, RAM à zéro, registres événementiels statiques) — pas des
   mesures de matériel. Ne pas les présenter comme telles.
