@@ -192,3 +192,6 @@ de la factorisation possible est inconnue, d'où un audit par couche avant de d�
 3. B1, B2, B3 ; puis E étapes 4 et 5 (Sonic Jam) ; B4 en tâche de fond.
 4. C1 à C4, D1 à D4 (nettoyages à faible risque en intercalaire).
 5. E étape 6, F1, F2, puis F3/F4 seulement après audit et tests de référence.
+
+
+**Note D1 (2026-12-03).** `tools/scan_all.py` n'est référencé par aucun test ni par le code ; son mode `scan-z80` passait `--indirect-total`, option disparue du noyau (retirée du script), et son `digest` lit le schéma de `summary.json` de l'ère 0.249 (`closure`, `tree`, `queue_overflows`…) non revérifié contre le noyau actuel. Avant de le porter en C, décider s'il est encore utilisé : le porter à l'aveugle figerait un schéma peut-être périmé.

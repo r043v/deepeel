@@ -161,7 +161,6 @@ def cmd_scan_z80(args):
             binary, "z80", "explore", args.system, path,
             "--max-total", str(args.max_total),
             "--input-total", str(args.max_total),
-            "--indirect-total", str(args.max_total),
             "--seed-banks", "--jobs", str(args.jobs),
             "--text", os.path.join(out_dir, f"{slug}.txt"),
             "--map", os.path.join(out_dir, f"{slug}.map.png"),
