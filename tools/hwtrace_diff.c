@@ -2,6 +2,11 @@
 // written by the patched Yabause oracle (YB_HWTRACE) and by the core (DP_SATURN_HWTRACE).  Timing differs between emulators, so the streams are
 // compared as sequences of *distinct* accesses: consecutive identical reads (same cpu, address, width, value) collapse into one, which removes
 // the polling-loop count.  Writes are never collapsed.  Reports the first divergence per hardware area, with the surrounding accesses.
+// After the divergences it prints two automatic reports so that a stall or a timing drift is seen without a manual analysis:
+//   drift: per hardware block (first access of each 16-byte block, read or write), the frame in A and in B; each time the B-A frame gap changes
+//          is listed (the gap appears between two blocks first touched at the same gap: the code in between is where the clocks disagree);
+//   stall: per trace, the last frame's hottest (cpu, pc, address) spin loops, the CPUs that never wrote a hardware register, and the MINIT/SINIT
+//          writes (a CPU waiting on its FRT input capture with no write ever seen is a lost wake-up).
 // usage: hwtrace_diff A.hw B.hw [--offset-b N] [--max N] [--area-limit N]
 #include <stdint.h>
 #include <stdio.h>
@@ -56,6 +61,81 @@ static void show(const char *tag, const Trace *t, size_t i)
     if (r->count > 1) printf(" (x%u)\n", r->count);
 }
 
+#define BLK_MAX 4096
+typedef struct { uint32_t key; uint32_t frame; size_t idx; } First;
+
+// first access of each (16-byte block, direction) in trace order
+static size_t firsts(const Trace *t, First *out, size_t cap)
+{
+    size_t n = 0;
+    uint32_t *tab = calloc(1u << 20, sizeof *tab);   // open-addressed set of keys + 1
+    for (size_t i = 0; i < t->n && n < cap; i++) {
+        const Rec *r = &t->r[i];
+        const uint32_t key = (r->addr >> 4) * 2 + (r->info & 1);
+        uint32_t h = (key * 2654435761u) >> 12;
+        while (tab[h & 0xfffff] && tab[h & 0xfffff] != key + 1) h++;
+        if (tab[h & 0xfffff]) continue;
+        tab[h & 0xfffff] = key + 1;
+        out[n++] = (First){ key, r->frame, i };
+    }
+    free(tab);
+    return n;
+}
+
+static void drift_report(const Trace *a, const Trace *b)
+{
+    First *fa = malloc(BLK_MAX * sizeof *fa), *fb = malloc(BLK_MAX * sizeof *fb);
+    const size_t na = firsts(a, fa, BLK_MAX), nb = firsts(b, fb, BLK_MAX);
+    printf("drift (first access of each hardware block; B-A frame gap changes):\n");
+    long prev = 0; int have = 0; unsigned shown = 0;
+    for (size_t i = 0; i < na && shown < 12; i++)
+        for (size_t j = 0; j < nb; j++)
+            if (fb[j].key == fa[i].key) {
+                const long gap = (long)fb[j].frame - (long)fa[i].frame;
+                if (!have || gap != prev) {
+                    const Rec *r = &a->r[fa[i].idx];
+                    printf("  A frame %u, B frame %u (gap %+ld) at %08x %c pc %08x [%s]\n", fa[i].frame, fb[j].frame, gap, r->addr, r->info & 1 ? 'W' : 'R', r->pc, area(r->addr));
+                    prev = gap; have = 1; shown++;
+                }
+                break;
+            }
+    free(fa); free(fb);
+}
+
+static void stall_report(const char *tag, const Trace *t)
+{
+    if (!t->n) return;
+    const uint32_t last = t->r[t->n - 1].frame;
+    typedef struct { unsigned cpu; uint32_t pc, addr; uint64_t n; int w; } Spin;
+    Spin sp[64]; unsigned ns = 0; uint64_t total = 0;
+    int wrote[8] = {0}, seen[8] = {0};
+    unsigned minit = 0, sinit = 0;
+    for (size_t i = 0; i < t->n; i++) {
+        const Rec *r = &t->r[i];
+        const unsigned cpu = (r->info >> 16) & 7;
+        seen[cpu] = 1;
+        if ((r->info & 1) && r->addr < 0xfffffe00u) wrote[cpu] = 1;
+        if ((r->info & 1) && r->addr >= 0x01000000u && r->addr < 0x02000000u) { if (r->addr & 0x800000u) sinit++; else minit++; }
+        if (r->frame != last) continue;
+        total += r->count;
+        unsigned k = 0;
+        while (k < ns && !(sp[k].cpu == cpu && sp[k].pc == r->pc && sp[k].addr == r->addr && sp[k].w == (int)(r->info & 1))) k++;
+        if (k == ns && ns < 64) sp[ns++] = (Spin){ cpu, r->pc, r->addr, 0, (int)(r->info & 1) };
+        if (k < 64 && k < ns) sp[k].n += r->count;
+    }
+    printf("stall [%s] last frame %u: %llu accesses\n", tag, last, (unsigned long long)total);
+    for (unsigned pass = 0; pass < 4; pass++) {
+        unsigned best = ns; uint64_t bn = 0;
+        for (unsigned k = 0; k < ns; k++) if (sp[k].n > bn) { bn = sp[k].n; best = k; }
+        if (best == ns) break;
+        printf("  cpu %u pc %08x %c %08x [%s] x%llu%s\n", sp[best].cpu, sp[best].pc, sp[best].w ? 'W' : 'R', sp[best].addr, area(sp[best].addr),
+               (unsigned long long)bn, total && bn * 2 > total ? "  <- spin" : "");
+        sp[best].n = 0;
+    }
+    for (unsigned c = 0; c < 8; c++) if (seen[c] && !wrote[c]) printf("  cpu %u never wrote a hardware register\n", c);
+    printf("  MINIT writes (-> slave FRT) %u, SINIT writes (-> master FRT) %u\n", minit, sinit);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: hwtrace_diff A.hw B.hw [--offset-b N] [--max N]\n"); return 2; }
@@ -87,5 +167,7 @@ int main(int argc, char **argv)
         else { i++; j++; }
     }
     printf("compared up to A #%zu / B #%zu%s\n", i, j, shown >= max ? " (stopped at --max)" : "");
+    drift_report(&a, &b);
+    stall_report("A", &a); stall_report("B", &b);
     return shown ? 1 : 0;
 }
