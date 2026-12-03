@@ -1,5 +1,6 @@
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
+#include "../core/desync.h"
 #include "saturn_vdp.h"
 #include "saturn_devices.h"
 #include "../explore/core.h"
@@ -343,6 +344,28 @@ static uint64_t frame(DpMachine *m)
     return ((DpSaturn *)m->impl)->runtime.state.frame;
 }
 
+// DSY1 blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
+static int dump_dsy(DpMachine *m, DpDsyWriter *w, uint32_t fr)
+{
+    const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
+    const char *names[4] = { "wram", "lram", "vram", "cram" };
+    const uint8_t *data[4] = { hw->wram + SATURN_WRAM_SIZE, hw->wram, hw->vdp2, hw->cram };
+    const uint32_t len[4] = { SATURN_WRAM_SIZE, SATURN_WRAM_SIZE, sizeof hw->vdp2, sizeof hw->cram };
+    return dp_dsy_frame(w, fr, 4, names, data, len);
+}
+
+// one video frame: instructions until the frame counter advances (no pad is modelled yet, the input mask is ignored)
+static int advance_frame(DpMachine *m, int draw)
+{
+    (void)draw;
+    const uint64_t start = frame(m);
+    while (frame(m) == start)
+        if (!run(m)) return 0;
+    return 1;
+}
+
+static void set_input(DpMachine *m, uint32_t mask) { (void)m; (void)mask; }
+
 // Generic watch picture: the on-demand VDP renderer reads the machine without changing it, so watch(on) needs no state.
 static void watch_picture(DpMachine *m, int on) { (void)m; (void)on; }
 
@@ -414,6 +437,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame, .watch = watch_picture, .render = render_picture,
+        .dump_dsy = dump_dsy, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
     s->runtime.observe = bus_access;

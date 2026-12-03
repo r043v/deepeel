@@ -2035,7 +2035,8 @@ static int cmd_saturn(int argc, char **argv)
         int used = dp_core_parse_option(&cfg, argc, argv, i);
         if (used) i += used - 1;
         else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
-                 !strcmp(opt, "--map") || !strcmp(opt, "--cov"))) i++;
+                 !strcmp(opt, "--map") || !strcmp(opt, "--cov") ||
+                 !strcmp(opt, "--dsy-run") || !strcmp(opt, "--dsy-frames"))) i++;
         else if (!skip_mapwin(argc, argv, &i)) {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
             return 2;
@@ -2053,6 +2054,17 @@ static int cmd_saturn(int argc, char **argv)
         fprintf(stderr, "deepeel saturn: cannot initialize runtime\n");
         saturn_image_close(&image);
         return 1;
+    }
+    const char *dsy_out = argv_opt(argc, argv, "--dsy-run");   // --dsy-run OUT.dsy FRAMES: no-input DSY1 for `deepeel desync` against the oracles
+    if (dsy_out) {
+        const unsigned frames = (unsigned)strtoul(argv_opt(argc, argv, "--dsy-frames") ? argv_opt(argc, argv, "--dsy-frames") : "60", NULL, 10);
+        DpDsyWriter w; int ok = dp_dsy_open_capture(&w, dsy_out, 0);
+        for (unsigned f = 1; ok && f <= frames; f++)
+            ok = m->advance_frame(m, 0) && dp_dsy_capture(&w, m, f);
+        if (w.f) dp_dsy_close(&w);
+        if (!ok) fprintf(stderr, "deepeel saturn: dsy capture stopped\n");
+        m->close(m); saturn_image_close(&image);
+        return ok ? 0 : 1;
     }
     size_t rom_size = 0;
     uint8_t *rom = dp_saturn_rom_build(&image, &rom_size);
