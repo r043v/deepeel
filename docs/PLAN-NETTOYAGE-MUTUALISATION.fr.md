@@ -173,7 +173,7 @@ champs de bits). Règles :
 binaires non suivis (AKA_Emulator, `aka_launcher.bin` et sa sauvegarde) à sortir du répertoire ;
 archiver ou mettre à jour les docs datées (`META_STATUS_2026-09-30`, `ANALYSE_GG_SMS_2026-10-14`).
 
-**F3. Squelette d'émetteur commun (L, risque élevé).** Les émetteurs par système (snes 1 543, sg1000
+**F3. Squelette d'émetteur commun (L, risque élevé) — tests de référence posés 2026-12-03 (m0boy `tests/test_sg1000_golden.py` : condensat des sources générées par cible et mode, test `sg1000_generated_sources_reference`) ; la refonte reste à faire.** Les émetteurs par système (snes 1 543, sg1000
 1 412, pce 1 253, vectrex 1 044, nes 840, md 770, ngp 525 lignes) suivent le même enchaînement
 (`plan`, `emit_region`, `emit_ins`, `select`, `decode`). La duplication textuelle est faible
 (générateurs similaires à 5–26 %) ; le doublon est structurel. À étudier sur `ir_builder` (utilisé
