@@ -112,3 +112,8 @@ Après `ESEL` à l'initialisation, la commande `60` et la coupe d'état exact en
 activée pour le Saturn) : 32 380 commandes CD, 0 non gérée, 169 des 251 registres touchés (VDP1, VDP2, SCSP,
 SMPC, CD), ROM naturelle 3 872 octets. Observations de l'outil, pas des mesures matérielles. Suite : modéliser
 les attentes suivantes (HIRQ lu 1,5 M fois, TVSTAT 56 M fois), puis VDP1/VDP2.
+
+Suite (même jour) : `SCDQ` est levé à chaque bord vidéo (le lecteur signale la mise à jour du sous-code Q), les
+commandes de sélecteur (`30`, `40-48`, `60`) lèvent `ESEL`, `11/12` (pause/seek) et `52` (infos secteur) sont
+gérées. La séquence observée de Sonic Jam atteint `51 52 44 72 71 72 73 06 … 48 … 11` puis recommence
+(`04 00 75 04 60 …`) : la raison de ce redémarrage reste à trouver.
