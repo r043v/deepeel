@@ -242,9 +242,9 @@ int main(int argc, char **argv) {
         CHECK_MSG(m->watch && m->render, "sega machine has the live watch");
         m->watch(m, 1);
         for (unsigned k = 0; k < 400000 && m->run(m); k++) {}
-        static uint32_t px[512 * 512];
+        static uint32_t px[DP_PICTURE_MAX];
         int pw = 0, ph = 0;
-        int got = m->render(m, px, 512u * 512u, &pw, &ph);;
+        int got = m->render(m, px, DP_PICTURE_MAX, &pw, &ph);;
         CHECK_MSG(got && pw >= 160 && pw <= 256 && ph >= 144 && ph <= 192, "sega frame has a screen size");
         m->watch(m, 0);
         free(a); free(bb);

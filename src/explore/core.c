@@ -602,14 +602,14 @@ static void run_path(Worker *w, Pending *p) {
                 }
                 if (tas_shift == 0 && cfg->save_frames && core_save_frame(cfg, m, f) && !cfg->dsy_aligned) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
                 if (tas_shift == 0) {
-                    static __thread uint32_t fpx[512 * 512];
+                    static __thread uint32_t fpx[DP_PICTURE_MAX];
                     int fw = 0, fh = 0, have_px = 0;
                     int want_watch = cfg->watch_every && m->render && dp_watch_frame && (f % cfg->watch_every == 0);
                     int want_flight_scr = flight && m->render && (ref_cfg || want_watch || cfg->flight_dir);
                     static DpScrWriter *scr_out; static int scr_init;   // DEEPEEL_SCREEN_OUT: the screen stream desync run compares with the oracle's
                     if (!scr_init) { scr_init = 1; scr_out = dp_scr_open_env(); }
                     int want_scr = scr_out && m->render && dp_scr_wants(scr_out, f);
-                    if ((want_watch || want_flight_scr || want_scr) && m->render(m, fpx, 512u * 512u, &fw, &fh) && fw > 0 && fh > 0)
+                    if ((want_watch || want_flight_scr || want_scr) && m->render(m, fpx, DP_PICTURE_MAX, &fw, &fh) && fw > 0 && fh > 0)
                         have_px = 1;
                     if (want_scr && have_px) dp_scr_put(scr_out, f, fpx, fw, fh);
                     if (want_watch && have_px) {

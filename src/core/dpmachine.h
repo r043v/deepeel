@@ -94,6 +94,8 @@ typedef struct DpMemOp {
     uint32_t addr;    // DP_AM_ABS: the address; DP_AM_HIGH_IMM: $FF00 + n
 } DpMemOp;
 
+/* Capacity (in pixels) of the buffer a `render` hook is given: Saturn 704x480 is the largest picture. */
+#define DP_PICTURE_MAX (704u * 512u)
 typedef struct DpMachine DpMachine;   // the machine hooks take and return it (declared in full below)
 
 // A code table: `stride` bytes per entry, `rel` = signed offsets from the base (else absolute pointers).  base_reg >= 0:

@@ -1999,7 +1999,7 @@ static int cmd_saturn(int argc, char **argv)
     cfg.attract_frames = 0;
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;
-    const char *saturn_tas = NULL;
+    const char *saturn_tas = NULL, *dsy_pad_path = NULL;
     int dsy_window = 0;
     for (int i = 4; i < argc; i++) {
         const char *opt = argv[i];
@@ -2044,6 +2044,7 @@ static int cmd_saturn(int argc, char **argv)
             continue;
         }
         if (i + 1 < argc && !strcmp(opt, "--tas")) { saturn_tas = argv[++i]; continue; }
+        if (i + 1 < argc && !strcmp(opt, "--dsy-pad")) { dsy_pad_path = argv[++i]; continue; }
         if (!strcmp(opt, "--dsy-window")) { dsy_window = 1; continue; }
         int used = dp_core_parse_option(&cfg, argc, argv, i);
         if (used) i += used - 1;
@@ -2057,6 +2058,11 @@ static int cmd_saturn(int argc, char **argv)
     }
     SaturnImage image;
     char error[256];
+    const char *dsy_out = argv_opt(argc, argv, "--dsy-run");
+    if (dsy_pad_path && (!dsy_out || saturn_tas)) {
+        fprintf(stderr, "deepeel saturn: --dsy-pad requires --dsy-run and no --tas\n");
+        return 2;
+    }
     if (!saturn_image_open(&image, argv[3], load_addr, entry, error, sizeof error)) {
         fprintf(stderr, "deepeel saturn: %s\n", error);
         return 2;
@@ -2078,7 +2084,6 @@ static int cmd_saturn(int argc, char **argv)
         }
         cfg.tas_masks32 = saturn_movie.masks; cfg.tas_frames = saturn_movie.frames;
     }
-    const char *dsy_out = argv_opt(argc, argv, "--dsy-run");
     if (dsy_window && (!dsy_out || !dp_fbwatch_available())) {
         fprintf(stderr, "deepeel saturn: --dsy-window requires --dsy-run and the SDL2 viewer\n");
         m->close(m); saturn_image_close(&image);
@@ -2104,10 +2109,22 @@ static int cmd_saturn(int argc, char **argv)
             dp_fbwatch_progress(0, frames, 0);
         }
         DpDsyWriter w; int ok = dp_dsy_open_ex(&w, dsy_out, 0, dp_dsy_env_interval());
-        static uint32_t px[352 * 256];
+        FILE *pad = dsy_pad_path ? fopen(dsy_pad_path, "rb") : NULL;
+        if (dsy_pad_path && !pad) { perror(dsy_pad_path); ok = 0; }
+        static uint32_t px[DP_PICTURE_MAX];
         for (unsigned f = 1; ok && !saturn_capture_interrupted && f <= frames; f++)
         {
             if (saturn_movie.masks) m->set_input(m, f <= saturn_movie.frames ? saturn_movie.masks[f - 1] : 0);
+            if (pad) {
+                uint8_t bytes[2] = { 0 };
+                const size_t n = fread(bytes, 1, sizeof bytes, pad);
+                if (ferror(pad) || n == 1 || (bytes[1] & 0xe0)) {
+                    fprintf(stderr, "deepeel saturn: invalid pad mask at frame %u\n", f);
+                    ok = 0;
+                    break;
+                }
+                m->set_input(m, bytes[0] | (uint32_t)bytes[1] << 8);
+            }
             ok = m->advance_frame(m, 0) && dp_dsy_capture(&w, m, f);
             if (ok && dsy_window) {
                 int pw = 0, ph = 0;
@@ -2123,11 +2140,12 @@ static int cmd_saturn(int argc, char **argv)
             sigaction(SIGINT, &old, NULL);
         }
         if (w.f) dp_dsy_close(&w);
+        if (pad) fclose(pad);
         if (!ok) fprintf(stderr, "deepeel saturn: dsy capture stopped\n");
         const char *ppm = argv_opt(argc, argv, "--dsy-ppm");   // the last frame, as a PPM
         if (ppm && m->render) {
             int pw = 0, ph = 0;
-            FILE *o = m->render(m, px, 352 * 256, &pw, &ph) ? fopen(ppm, "wb") : NULL;
+            FILE *o = m->render(m, px, DP_PICTURE_MAX, &pw, &ph) ? fopen(ppm, "wb") : NULL;
             if (o) { fprintf(o, "P6\n%d %d\n255\n", pw, ph); for (int i = 0; i < pw * ph; i++) { fputc(px[i] >> 16, o); fputc(px[i] >> 8, o); fputc(px[i], o); } fclose(o); }
         }
         m->close(m); saturn_image_close(&image);
