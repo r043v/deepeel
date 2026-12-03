@@ -401,3 +401,17 @@ des deux traces (la divergence se lisait dans la première commande dont la rép
 diffère). `hwtrace_diff` ne l'avait pas remontée parce que les deux traces ne sont
 pas alignées en trames après le démarrage : piste d'amélioration, aligner les
 commandes CD par séquence.
+
+Bomberman HLE, comparaison des commandes du jeu avec Yabause (2026-12-03) : filtrées sur le
+PC de la bibliothèque CD du jeu (`$0606C544`), les 19 premières commandes (hors `$00` et
+répétitions) sont identiques dans les deux traces ; les deux boucles ensuite sur le même
+cycle `$30 $10 $51 $52 $53 $61 $06 $62 $50 $51 $48 $44 $42 $46 $48 $51 $50 $48`. Les ensembles
+de codes de commande sont les mêmes (18 codes). Écarts restants : (1) le noyau livre le
+premier secteur d'un Play tout de suite (Yabause : aucun, le jeu sonde `$51` plusieurs
+fois) ; (2) à la fin d'un cycle le HIRQ du noyau porte CSCT (bit 2) là où Yabause porte DRDY
+(bit 1) ; (3) la FAD du statut est à `$0CF2` côté noyau à la trame 363 contre `$A7` côté
+Yabause au même point du cycle : le jeu consomme les secteurs bien plus vite et le noyau
+n'émet plus de `$44` après le dernier `$48`. Méthode : filtrer par PC d'appelant pour ne pas
+mélanger le BIOS réel (PC `$42xx`) et le jeu. Le BIOS réel et le HLE exécutent des codes
+différents avant la bibliothèque du jeu : la trame d'une trace Yabause n'est pas celle du
+noyau.
