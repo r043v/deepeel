@@ -842,3 +842,5 @@ add_test(NAME ws_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURC
 set_tests_properties(ws_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 add_test(NAME ngp_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ngp_regs_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../m0boy)
 set_tests_properties(ngp_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+add_test(NAME msx_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msx_regs_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../m0boy)
+set_tests_properties(msx_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)

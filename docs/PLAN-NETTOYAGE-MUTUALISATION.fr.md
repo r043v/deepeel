@@ -72,7 +72,7 @@ boucle TAS, écran/flight recorder, checkpoints, forks. Un `DpExploreCfg` rempli
 table unique, documentée, des variables `DEEPEEL_*`. Les contrats pincés par `test_core` et
 `test_coverage` servent de filet.
 
-**C3. Registres matériel : test de parité (M) — FAIT pour la Saturn (`tests/saturn_memmap_parity.py`, memory map du propriétaire ; relève `PARALLELIO = 0x2010007`, adresse à 7 chiffres, défaut de la map) ; NES, WonderSwan et NGP faits (`tests/{nes,ws,ngp}_regs_parity.py`, adresses de dispatch du runtime m0boy ; NGP : le port `0x21` est volontairement « inutilisé ») ; PCE, MSX, SG/SMS/GG et GP32 restent.** Les 10 `registry.c` (1 139 lignes) sont recopiés du
+**C3. Registres matériel : test de parité (M) — FAIT pour la Saturn (`tests/saturn_memmap_parity.py`, memory map du propriétaire ; relève `PARALLELIO = 0x2010007`, adresse à 7 chiffres, défaut de la map) ; NES, WonderSwan et NGP faits (`tests/{nes,ws,ngp}_regs_parity.py`, adresses de dispatch du runtime m0boy ; NGP : le port `0x21` est volontairement « inutilisé ») ; MSX fait aussi (`msx_regs_parity.py`) ; PCE, SG/SMS/GG et GP32 restent.** Les 10 `registry.c` (1 139 lignes) sont recopiés du
 dispatch des runtimes m0boy. Un test échoue si un port géré par le runtime manque au registre.
 
 **C4. CMake : `dp_embed_runtime()` (S) — FAIT.** Le bloc « runtime embarqué + préfixe objcopy » est répété
