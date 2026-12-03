@@ -1,5 +1,28 @@
 # Comparaison d’état et synchronisation des TAS
 
+
+## Format DSY standard (DSY3)
+
+Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/core/desync.c`) et un lecteur (`dsy_next`,
+`src/core/dsy_reader.c`) ; tous les cœurs écrivent par `dp_dsy_capture`, qui lit les crochets génériques de
+`DpMachine` :
+
+- `domains` : la liste des zones mémoire de la machine (nom, pointeur, longueur), un bloc DSY chacune ;
+- `events` : les événements de la trame (IRQ prise, DMA, changement de banque, écriture de registre), écrits
+  comme bloc `events` de 16 octets par événement (horloge, type | argument << 16, pc, valeur) ;
+- `dump_dsy` : réservé aux machines dont les blocs sont recomposés (GB, SNES, DOS).
+
+Une nouvelle plateforme n'a qu'à déclarer ses `domains` (et `events`) : aucun code DSY à écrire.
+
+Disposition : `DSY3`, un octet « aligné » (captures sur le bord d'instruction, ex-DSY2), un entier `interval`.
+Tous les `interval` enregistrements (`DEEPEEL_DSY_SNAP`, défaut 30), chaque bloc est écrit complet ; entre deux,
+un bloc est la liste des plages d'octets modifiées depuis l'enregistrement précédent. `DEEPEEL_DSY_SNAP=1` redonne
+la disposition simple (`DSY1`/`DSY2`). Le lecteur reconstruit toujours les blocs complets : comparateurs et
+inspecteurs ne voient pas la différence. Mesure : 20 trames Saturn, 52,5 Mo → 7,9 Mo (`--snap 8`).
+
+`deepeel desync pack ENTRÉE SORTIE [--snap N] [--aligned]` réécrit n'importe quelle capture (DSY1, DSY2, DSY3, y
+compris celles des outils Lua/C#/Python des émulateurs de référence) dans cette disposition.
+
 ## Inventaire actuel
 
 La couverture en direct exécute plusieurs films sur une machine par worker.
