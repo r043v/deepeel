@@ -1,0 +1,72 @@
+// Saturn VDP renderer: back screen, an NBG0 cell layer (flips, scroll, palette), priorities, a VDP1 sprite.
+#include "saturn.h"
+#include "saturn_vdp.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int fail;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); fail = 1; } } while (0)
+
+static void w16(uint8_t *p, unsigned o, unsigned v) { p[o] = v >> 8; p[o + 1] = v; }
+
+int main(void)
+{
+    Saturn *s = calloc(1, sizeof *s);
+    uint32_t *px = malloc(SATURN_VDP_MAX_W * SATURN_VDP_MAX_H * 4);
+    unsigned w, h;
+    uint8_t *r = s->state.vdp2_regs;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+
+    CHECK(saturn_render(s, px, &w, &h) == -1 && w == 320 && h == 224 && px[0] == 0, "display off must be black");
+
+    w16(r, 0x00, 0x8000);                              // DISP on, 320x224
+    w16(s->state.vdp2, 0x10, 0x001f);                  // back screen word at VRAM $10: pure red
+    w16(r, 0xac, 0); w16(r, 0xae, 8);                  // BKTA = $10 / 2
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xffff0000u && px[w * h - 1] == 0xffff0000u, "back screen red, got %08x", px[0]);
+
+    // NBG0: 16-colour cells, 1-word pattern names, 1x1 characters, plane A at VRAM $0.
+    w16(r, 0x20, 0x0001); w16(r, 0x28, 0x0000); w16(r, 0x30, 0x8000);
+    w16(r, 0xf8, 0x0003);                              // NBG0 priority 3
+    w16(r, 0x0e, 0x0000);                              // CRAM mode 0 (RGB555, 1024 colours)
+    w16(s->state.cram, 2 * 1, 0x03e0);                 // palette 0, colour 1 = green
+    w16(s->state.cram, 2 * 17, 0x7c00);                // palette 1, colour 1 = blue
+    // character 1 at $20: row 0 pixels 1,0,0,0,0,0,0,0 (colour 1 at the left dot); everything else transparent
+    s->state.vdp2[0x20] = 0x10;
+    w16(s->state.vdp2, 0, 0x0001);                     // cell (0,0) uses character 1, palette 0
+    w16(s->state.vdp2, 2, 0x1001);                     // cell (1,0): character 1, palette 1
+    w16(s->state.vdp2, 4, 0x0401);                     // cell (2,0): character 1, horizontal flip
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff00ff00u, "NBG0 dot (0,0) green, got %08x", px[0]);
+    CHECK(px[1] == 0xffff0000u, "transparent dot shows the back screen, got %08x", px[1]);
+    CHECK(px[8] == 0xff0000ffu, "palette 1 gives blue, got %08x", px[8]);
+    CHECK(px[16 + 7] == 0xff00ff00u && px[16] == 0xffff0000u, "horizontal flip moves the dot to x=7");
+
+    w16(r, 0x70, 8);                                   // SCXIN0 = 8: the layer scrolls left by one cell
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff0000ffu, "scroll by 8 shows cell 1, got %08x", px[0]);
+    w16(r, 0x70, 0);
+
+    // VDP1: a 8x1 normal sprite, 16 bpp RGB, white, at (0,0); priority register PRISA = 2 (below NBG0's 3)
+    w16(s->state.vdp1, 0x00, 0x0000);                  // CMDCTRL normal sprite, next
+    w16(s->state.vdp1, 0x04, 0x0005);                  // colour mode 5 (RGB)
+    w16(s->state.vdp1, 0x08, 0x0100 / 8);              // texture at $100
+    w16(s->state.vdp1, 0x0a, 0x0101);                  // 8 x 1
+    w16(s->state.vdp1, 0x0c, 2); w16(s->state.vdp1, 0x0e, 0);   // XA, YA
+    w16(s->state.vdp1, 0x20, 0x8000);                  // END
+    for (int i = 0; i < 8; i++) w16(s->state.vdp1, 0x100 + i * 2, 0xffff);
+    w16(r, 0xe0, 0x0020);                              // SPCTL: RGB data when MSB set
+    w16(r, 0xf0, 0x0002);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[2] == 0xffffffffu - 0 && px[9] == 0xffffffffu, "sprite pixel (2..9,0) white, got %08x %08x", px[2], px[9]);
+    CHECK(px[0] == 0xff00ff00u, "sprite does not touch (0,0)");
+    w16(r, 0xf0, 0x0004);                              // sprite priority 4 beats NBG0 at (2..)
+    saturn_render(s, px, &w, &h);
+    CHECK(px[2] == 0xffffffffu, "sprite above NBG0");
+    CHECK(px[0] == 0xff00ff00u && px[8] != 0xff00ff00u, "layers around the sprite are intact");
+
+    free(px); free(s);
+    puts(fail ? "saturn vdp: FAIL" : "saturn vdp: ok");
+    return fail;
+}

@@ -215,3 +215,20 @@ Modèle suivi sur le matériel (SMPC, FRT, zones MINIT/SINIT) et sur les démarr
 Limites : le conflit d'accès au bus (arbitrage maître/esclave) n'est pas modélisé, ni les caches ; l'exploration deepeel
 fork l'état complet (donc l'esclave suit le maître) mais ne choisit pas encore d'entrelacement différent ; les
 interruptions SCU ne vont qu'au maître. Test : `saturn_slave`.
+
+## Rendu VDP1/VDP2 (2026-12-03)
+
+`saturn_render` (m0boy, `saturn_vdp.c`) dessine à la demande une trame depuis la VRAM, la CRAM et les registres, sans
+modifier l'état émulé (pas d'effacement, pas d'échange de tampon, pas de bits de statut). Écrit d'après la carte des
+registres (miroir de la doc Sega), sans reprise de code d'un autre émulateur.
+
+- VDP2 : écran de fond (BKTA, par ligne si bit 15), NBG0-NBG3 en cellules (noms de motif 1 et 2 mots, caractères 1×1 et
+  2×2, retournements, plans/pages, défilement entier et fractionnaire) et en bitmap, couleurs 16/256/2048/RGB555/RGB888,
+  modes de CRAM (RAMCTL), décalage de CRAM (CRAOFA), priorités (PRINA/PRINB), transparence.
+- VDP1 : liste de commandes (sprite normal, mis à l'échelle, distordu, polygone, polyligne, ligne, clipping système et
+  utilisateur, coordonnées locales, saut/appel/retour), mesh, retournements, modes de couleur 0-5 ; sprite compose avec
+  les NBG selon SPCTL (types 0-7, RGB) et PRISA-PRISD.
+- Reporté : RBG0/RBG1, zoom, défilement par ligne/cellule, fenêtres, calcul de couleur, ombres, mosaïque, entrelacé,
+  modes 640/704 (dessinés à demi-largeur), tampon VDP1 8 bpp, codes de fin de texture, gouraud.
+
+Test : `test_saturn_vdp` (fond, cellules, retournement, palette, défilement, sprite et priorités).
