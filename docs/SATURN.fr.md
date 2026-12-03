@@ -117,3 +117,7 @@ Suite (même jour) : `SCDQ` est levé à chaque bord vidéo (le lecteur signale 
 commandes de sélecteur (`30`, `40-48`, `60`) lèvent `ESEL`, `11/12` (pause/seek) et `52` (infos secteur) sont
 gérées. La séquence observée de Sonic Jam atteint `51 52 44 72 71 72 73 06 … 48 … 11` puis recommence
 (`04 00 75 04 60 …`) : la raison de ce redémarrage reste à trouver.
+
+Run 250 M pas après ces ajouts : ROM naturelle 6 982 octets (3 872 avant), 179 registres sur 251 touchés,
+26 forks d'IRQ, 13 commandes CD sur le chemin compté, 0 non gérée. Observations de l'outil, pas des mesures
+matérielles.
