@@ -70,3 +70,12 @@ de l'ordre des champs de bits du compilateur (défini par l'implémentation, C11
   `--unbounded` ne termine pas dans un délai raisonnable (états de 12 Mio). Aucun chiffre de couverture n'est
   donc avancé ici.
 - Test de parité memory map ↔ `registry.c` (C3) : à écrire.
+
+## Sonde d'événement TVSTAT (2026-12-03)
+
+Technique 2 (sondes de registres événementiels) portée sur la Saturn : une instruction qui lit `TVSTAT`
+(VDP2, `$5F80004`) fourche sur les statuts plausibles (inactif, VBlank, HBlank, les deux). Le cadencement
+vidéo de la machine atteint le VBlank après environ 400 000 cycles, bien au-delà du plafond de boucle d'un
+chemin : sans sonde, une boucle d'attente du VBlank ne sort jamais. Observation de l'outil sur Sonic Jam
+(piste 1) : 31 240 pas, 167 sondes sur 1 site, 468 exécutions hors ROM (contre 7 776 pas et 52 avant) ;
+le bloc CD ne reçoit toujours aucune commande, la suite du boot reste à localiser.

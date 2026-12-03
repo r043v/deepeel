@@ -25,6 +25,7 @@ typedef struct {
     const DpObservers *observers;
     void *user;
     int alternate;
+    int tvstat_armed, tvstat_seen;   // event probe: did the next instruction read TVSTAT?
     _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
     _Atomic uint64_t *shared_stops;
     _Atomic uint64_t dma_unsupported;
@@ -236,6 +237,7 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     DpSaturn *s = context;
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
+    if (s->tvstat_armed && access == SATURN_READ && (saturn_physical(addr) & ~1u) == SATURN_VDP2_REGS + 4) s->tvstat_seen = 1;
     if (access == SATURN_WRITE) {
         const int64_t i = ram_index(m, addr);
         if (i >= 0 && (s->source[i] & ORIGINAL) && fetch(m, addr) != value)
@@ -291,9 +293,38 @@ static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, ui
     return 1;
 }
 
+// Technique 2 (event-register probes): an instruction that reads VDP2 TVSTAT forks on the statuses the video
+// timing can present (idle, VBlank, HBlank, both).  The machine's own cadence needs ~400k cycles to reach VBlank,
+// far past a path's loop cap, so a wait-for-VBlank loop would never see it.
+static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *bytes, unsigned k, uint8_t *snapshot)
+{
+    (void)user; (void)pc; (void)bytes;
+    static const uint8_t status[] = {0x00, 0x08, 0x04, 0x0c};
+    DpSaturn *s = m->impl;
+    if (k >= sizeof status) return 0;
+    uint8_t *pre = dp_mach_snapshot(m);
+    if (!pre) return 0;
+    const DpObservers *observers = s->observers;
+    s->observers = NULL;
+    s->tvstat_armed = 1; s->tvstat_seen = 0;
+    run(m);
+    s->tvstat_armed = 0;
+    s->observers = observers;
+    const int hit = s->tvstat_seen;
+    m->load(m, pre);
+    if (hit) {
+        saturn_poke(&s->runtime, SATURN_VDP2_REGS + 5, status[k]);
+        m->save(m, snapshot);
+        m->load(m, pre);
+    }
+    free(pre);
+    return hit;
+}
+
 const DpPlatformHooks *dp_saturn_hooks(void)
 {
     static const DpPlatformHooks hooks = {
+        .event_probe = event_probe,
         .irq_source_count = SATURN_IRQ_COUNT, .irq_source_ready = irq_ready,
         .irq_source_alt = irq_alt,
     };
