@@ -41,8 +41,10 @@ efface des bits), masque (`$2589000C`) et `CR1..CR4` (`$25890018..24`) réponden
 `CR4` exécute la commande et la réponse revient dans les mêmes registres, sans temps de lecteur. Commandes modélisées :
 Get Status (00), Get Hardware Info (01), Get TOC (02), Get Session Info (03), Initialize (04), End Data Transfer (06),
 Play Disc (10), connexion/filtres (30, 40-46, sans effet : une seule partition), Reset Selector (48), Get Buffer
-Size (50), Get Sector Number (51), Calculate/Get Actual Size (53/54), Get Sector Data (61), Delete (62), Get then
-Delete (63). Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
+Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calculate Actual Size (52), Get Actual Size (53),
+Get Sector Info (54), Get Sector Data (61), Delete (62), Get then Delete (63). En mode adresse de trame, la fin de
+Play Disc est le début plus un nombre de trames ; 61/62/63 lèvent aussi EHST (référence : Yabause `cs2.c`, Ymir
+`cdblock.cpp`). Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
 explore` (« CD block: … »), jamais acceptée en silence. Le système de fichiers (70-75), les filtres réels, MPEG et le
 sous-code ne sont pas modélisés.
 

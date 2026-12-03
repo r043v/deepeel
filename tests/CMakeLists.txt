@@ -852,3 +852,7 @@ add_test(NAME saturn_hblank COMMAND test_saturn_hblank)
 add_executable(test_saturn_slave test_saturn_slave.c)
 target_link_libraries(test_saturn_slave PRIVATE deepeel_lib)
 add_test(NAME saturn_slave COMMAND test_saturn_slave)
+
+add_executable(test_saturn_cd test_saturn_cd.c)
+target_link_libraries(test_saturn_cd PRIVATE deepeel_lib)
+add_test(NAME saturn_cd COMMAND test_saturn_cd)
