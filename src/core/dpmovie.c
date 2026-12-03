@@ -3,6 +3,7 @@
 #include "../platform/nes/tas.h"
 #include "../platform/pce/tas.h"
 #include "../platform/md/movie.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,10 +36,38 @@ static int convert(const uint8_t *src, uint32_t n, uint32_t (*fn)(uint8_t), DpMo
     return 1;
 }
 
+// BizHawk 1.x text movie (.bkm) of a Saturn: "|cmd|P1|P2|" per frame, each pad 13 characters in the order
+// Up Down Left Right Start A B C X Y Z L R ('.' = released); the result is the Saturn pad layout (saturn.h): bit0 Up 1 Down
+// 2 Left 3 Right 4 A 5 B 6 C 7 Start 8 X 9 Y 10 Z 11 L 12 R, port 2 in bits 16-28.
+static int saturn_bkm_load(const char *path, DpMovie *out, char *err, size_t errsz) {
+    static const unsigned bit[13] = { 0, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10, 11, 12 };
+    FILE *f = fopen(path, "rb");
+    if (!f) { if (err && errsz) snprintf(err, errsz, "cannot open %s", path); return 0; }
+    uint32_t cap = 4096, n = 0;
+    uint32_t *m = malloc(cap * sizeof *m);
+    char line[256];
+    while (m && fgets(line, sizeof line, f)) {
+        if (line[0] != '|' || strlen(line) < 32 || line[2] != '|') continue;
+        uint32_t k = 0;
+        for (unsigned p = 0; p < 2; p++)
+            for (unsigned i = 0; i < 13; i++) {
+                const char c = line[3 + p * 14 + i];
+                if (c != '.' && c != ' ') k |= 1u << (bit[i] + p * 16);
+            }
+        if (n == cap) { uint32_t *g = realloc(m, (cap *= 2) * sizeof *m); if (!g) { free(m); m = NULL; break; } m = g; }
+        m[n++] = k;
+    }
+    fclose(f);
+    if (!m) { if (err && errsz) snprintf(err, errsz, "out of memory"); return 0; }
+    out->masks = m; out->frames = n;
+    return 1;
+}
+
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz) {
     memset(out, 0, sizeof *out);
     int ok = 0;
     if (!strcmp(plat, "snes")) return dp_movie_snes_load(path, out, err, errsz);
+    if (!strcmp(plat, "saturn")) return saturn_bkm_load(path, out, err, errsz);
     if (!strcmp(plat, "nes")) {
         DpNesTas t; memset(&t, 0, sizeof t);
         if (dp_nes_tas_load(path, &t, err, errsz)) ok = convert(t.masks, t.frames, dp_movie_nes_pad, out);

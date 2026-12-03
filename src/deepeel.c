@@ -1991,6 +1991,7 @@ static int cmd_saturn(int argc, char **argv)
     cfg.attract_frames = 0;
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;
+    const char *saturn_tas = NULL;
     for (int i = 4; i < argc; i++) {
         const char *opt = argv[i];
         if (!strcmp(opt, "--load") || !strcmp(opt, "--entry")) {
@@ -2033,6 +2034,7 @@ static int cmd_saturn(int argc, char **argv)
             else cfg.max_path_steps = (uint32_t)budget;
             continue;
         }
+        if (i + 1 < argc && !strcmp(opt, "--tas")) { saturn_tas = argv[++i]; continue; }
         int used = dp_core_parse_option(&cfg, argc, argv, i);
         if (used) i += used - 1;
         else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
@@ -2056,12 +2058,25 @@ static int cmd_saturn(int argc, char **argv)
         saturn_image_close(&image);
         return 1;
     }
+    DpMovie saturn_movie = {0};
+    if (saturn_tas) {   // --tas FILE.bkm: the pad masks drive the run (DSY capture) and the explorer's replay path
+        char terr[256];
+        if (!dp_movie_load("saturn", saturn_tas, &saturn_movie, terr, sizeof terr)) {
+            fprintf(stderr, "deepeel saturn: --tas: %s\n", terr);
+            m->close(m); saturn_image_close(&image);
+            return 2;
+        }
+        cfg.tas_masks32 = saturn_movie.masks; cfg.tas_frames = saturn_movie.frames;
+    }
     const char *dsy_out = argv_opt(argc, argv, "--dsy-run");   // --dsy-run OUT.dsy FRAMES: no-input DSY1 for `deepeel desync` against the oracles
     if (dsy_out) {
         const unsigned frames = (unsigned)strtoul(argv_opt(argc, argv, "--dsy-frames") ? argv_opt(argc, argv, "--dsy-frames") : "60", NULL, 10);
         DpDsyWriter w; int ok = dp_dsy_open_ex(&w, dsy_out, 0, dp_dsy_env_interval());
         for (unsigned f = 1; ok && f <= frames; f++)
+        {
+            if (saturn_movie.masks) m->set_input(m, f <= saturn_movie.frames ? saturn_movie.masks[f - 1] : 0);
             ok = m->advance_frame(m, 0) && dp_dsy_capture(&w, m, f);
+        }
         if (w.f) dp_dsy_close(&w);
         if (!ok) fprintf(stderr, "deepeel saturn: dsy capture stopped\n");
         m->close(m); saturn_image_close(&image);
