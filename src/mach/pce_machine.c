@@ -434,12 +434,19 @@ static int pce_ctx_components(DpMachine *m, const DpCtxComp **out) {
     return (int)(sizeof pce_ctx / sizeof *pce_ctx);
 }
 
+static unsigned pce_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    unsigned n = 0; const uint8_t *d; uint32_t l; const char *nm; (void)m;
+    while (n < max && (nm = dp_pce_domain(n, &d, &l))) { out[n].name = nm; out[n].data = d; out[n].len = l; n++; }
+    return n;
+}
+
 DpMachine *dp_machine_pce(void) {
     PceWrap *w = calloc(1, sizeof *w);
     DpMachine *m = calloc(1, sizeof *m);
     if (!w || !m) { free(w); free(m); return NULL; }
     m->name = "pce";
     m->input_bits = 0xFF;   // up down left right I II Start Select (the pad probes)
+    m->domains = pce_domains;
     m->work_ram_base = 0x2000u; m->work_ram_len = 0x2000u;
     m->impl = w;             // the huc6280 DpIsa wrapper is not extracted yet
     m->state_bytes = pce_state_bytes;

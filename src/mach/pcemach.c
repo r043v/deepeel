@@ -614,6 +614,16 @@ uint8_t dp_pce_peek(uint16_t addr) {
 }
 
 // n bytes from addr (n <= 0x2000): one MPR lookup per 8 KiB page, the same bytes dp_pce_peek returns one by one
+// memory area i (wram, vram, sat, vce) for the generic DSY writer; NULL past the last.  Words are little-endian bytes on the host.
+const char *dp_pce_domain(unsigned i, const uint8_t **data, uint32_t *len) {
+    switch (i) {
+    case 0: *data = machine.wram; *len = sizeof machine.wram; return "wram";
+    case 1: *data = (const uint8_t *)machine.vdc.vram; *len = sizeof machine.vdc.vram; return "vram";
+    case 2: *data = (const uint8_t *)machine.vdc.sat; *len = sizeof machine.vdc.sat; return "sat";
+    case 3: *data = (const uint8_t *)machine.vce_colors; *len = sizeof machine.vce_colors; return "vce";
+    default: return NULL;
+    }
+}
 void dp_pce_peek_n(uint16_t addr, uint8_t *out, unsigned n) {
     while (n) {
         const unsigned off = addr & 0x1FFF, k = n < 0x2000 - off ? n : 0x2000 - off;

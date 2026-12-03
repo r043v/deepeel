@@ -94,6 +94,7 @@ int64_t dp_pce_rom_index(uint16_t addr);
 int64_t dp_pce_rom_index_mpr(const uint8_t *mpr, uint16_t addr);
 // side-effect-free byte view (no I/O side effects; hardware reads $FF)
 uint8_t dp_pce_peek(uint16_t addr);
+const char *dp_pce_domain(unsigned i, const uint8_t **data, uint32_t *len);   /* DSY memory areas */
 void dp_pce_peek_n(uint16_t addr, uint8_t *out, unsigned n);
 void dp_pce_poke(uint16_t addr, uint8_t v);   /* work RAM through the mapping, no CPU access */
 // true when the next step dispatches an interrupt instead of an instruction
