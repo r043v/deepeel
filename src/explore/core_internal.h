@@ -148,4 +148,10 @@ void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const D
 void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, uint8_t how, uint16_t origin, uint8_t actor);
 int rom_ramp(DpMachine *m, uint32_t pc, uint8_t v);
 
+// service threads and the static inference pass (core_threads.c)
+void *monitor_main(void *arg);
+void *controller_main(void *arg);
+void *limits_main(void *arg);
+void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg);
+
 #endif
