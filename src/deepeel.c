@@ -2160,19 +2160,8 @@ static int cmd_gp32(int argc, char **argv) {
         } else {
             int used = dp_core_parse_option(&kcfg, argc, argv, i);
             if (used) { i += used - 1; continue; }
-            if (!strcmp(a, "--watch-dump") && more) { kdump = argv[++i]; setenv("DP_WATCH_SMOOTH", "0", 0); if (!kcfg.watch_every) kcfg.watch_every = 2; }
-            else if (!strcmp(a, "--watch")) {
-                int fps = 30; if (more && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') fps = atoi(argv[++i]);
-                if (fps < 1) fps = 1;
-                if (fps > 60) fps = 60;
-                kwatch = 1; kcfg.watch_every = (unsigned)(60 / fps);
-            }
-            else if (!strcmp(a, "--max-total") && more) kcfg.max_total = strtoull(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--max-steps") && more) kcfg.max_path_steps = strtoull(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--fork-cap") && more) kcfg.fork_site_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--progress") && more) kcfg.progress_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--cov-every") && more) kcfg.snap_secs = (unsigned)strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--jobs") && more) { ++i; if (!strcmp(argv[i], "auto")) { kcfg.jobs = (unsigned)auto_jobs(); kcfg.adaptive = 1; } else kcfg.jobs = (unsigned)strtoul(argv[i], NULL, 0); }
+            if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, &kdump)) continue;
+            if (!strcmp(a, "--max-steps") && more) kcfg.max_path_steps = strtoull(argv[++i], NULL, 0);
             else if ((!strcmp(a, "--text") || !strcmp(a, "--map") || !strcmp(a, "--summary") || !strcmp(a, "--cov") ||
                       !strcmp(a, "--rtcode") || !strcmp(a, "--romdata") || !strcmp(a, "--evidence")) && more) ++i;   // written by core_outputs
             else if (!skip_mapwin(argc, argv, &i)) { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
