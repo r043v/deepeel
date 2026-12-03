@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+static uint32_t peek(const Saturn *s, uint32_t a) { uint32_t v = 0; for (unsigned i = 0; i < 4; i++) v = v << 8 | saturn_peek(s, a + i); return v; }
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { fprintf(stderr, "usage: %s BIOS ISO STEPS [OUT.ppm]\n", argv[0]); return 2; }
@@ -54,7 +56,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < 24; i += 2) printf(" %02x%02x", saturn_peek(s, s->state.cpu.pc - 8 + i), saturn_peek(s, s->state.cpu.pc - 8 + i + 1));
     printf("\nr0-r7:"); for (int i = 0; i < 8; i++) printf(" %08x", s->state.cpu.r[i]);
     if (getenv("PROBE_DUMP")) { FILE *f = fopen(getenv("PROBE_DUMP"), "wb"); if (f) { fwrite(s->state.wram + SATURN_WRAM_SIZE, 1, SATURN_WRAM_SIZE, f); fclose(f); } }   // high work RAM
-    printf("\nsr=%08x\ncd hirq=%08x status=%02x fad=%u buf=%u\nscsp nonzero:", s->state.cpu.sr, s->state.cdb.hirq, s->state.cdb.status, s->state.cdb.fad, s->state.cdb.buf_count);
+    printf("\nirq_pending=%08x ims=%08x vbr=%08x\nsr=%08x\ncd hirq=%08x status=%02x fad=%u buf=%u\nscsp nonzero:", s->state.irq_pending, peek(s, 0x25fe00a0), (unsigned)s->state.cpu.vbr, s->state.cpu.sr, s->state.cdb.hirq, s->state.cdb.status, s->state.cdb.fad, s->state.cdb.buf_count);
     for (unsigned i = 0; i < 0x1000; i += 2) if (s->state.scsp[i] || s->state.scsp[i + 1]) printf(" %03x=%02x%02x", i, s->state.scsp[i], s->state.scsp[i + 1]);
     printf("\nsound[700..710]:"); for (unsigned i = 0; i < 16; i++) printf(" %02x", s->state.sound[0x700 + i]);
     printf("\n");
