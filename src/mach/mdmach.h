@@ -83,6 +83,8 @@ uint32_t dp_mdmach_pc(const DpMdMach *m);
 uint32_t dp_mdmach_sp(const DpMdMach *m);   /* the live A7 */
 uint32_t dp_mdmach_fault_pc(const DpMdMach *m);
 uint32_t dp_mdmach_peek32(const DpMdMach *m, uint32_t addr);
+/* domain i: 0 wram, 1 vram, 2 vsram, 3 cram, 4 zram (the Z80 RAM); NULL past the last */
+const uint8_t *dp_mdmach_domain(const DpMdMach *m, unsigned i, const char **name, uint32_t *len);
 const uint8_t *dp_mdmach_ram(const DpMdMach *m);   /* the 64 KiB work RAM */
 /* coarse screen fingerprint (plane A/B name tables: tile >> 3 sampled every 4th, scroll >> 5) */
 /* render the current VDP state: 320x224 ARGB into pixels (stride 320) */

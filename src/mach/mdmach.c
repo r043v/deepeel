@@ -320,6 +320,14 @@ uint8_t dp_mdmach_vdp_code(const DpMdMach *d) { return d->m->vdp_code; }
 int dp_mdmach_rom_visible(const DpMdMach *d, uint32_t addr) {
     return addr < 0x400000u && !(d->m->sram_enable && addr >= 0x200000u && addr < 0x210000u);
 }
+const uint8_t *dp_mdmach_domain(const DpMdMach *d, unsigned i, const char **name, uint32_t *len) {
+    const struct { const char *n; const uint8_t *p; uint32_t l; } t[] = {
+        { "wram", d->m->ram, sizeof d->m->ram }, { "vram", d->m->vram, sizeof d->m->vram }, { "vsram", d->m->vsram, sizeof d->m->vsram },
+        { "cram", (const uint8_t *)d->m->cram, sizeof d->m->cram }, { "zram", d->m->zram, sizeof d->m->zram } };
+    if (i >= sizeof t / sizeof *t) return NULL;
+    *name = t[i].n; *len = t[i].l;
+    return t[i].p;
+}
 const uint8_t *dp_mdmach_ram(const DpMdMach *d) { return d->m->ram; }
 void dp_mdmach_render(const DpMdMach *d, uint32_t *pixels) {
     DpMdMach *w = (DpMdMach *)d;

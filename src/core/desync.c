@@ -109,6 +109,13 @@ void dp_dsy_close(DpDsyWriter *w) {
 
 int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
     if (m->dump_dsy) return m->dump_dsy(m, w, frame);
+    if (m->domains) {   // the machine's declared domains: one DSY block each
+        DpDomain d[32];
+        unsigned n = m->domains(m, d, 32);
+        const char *names[32]; const uint8_t *data[32]; uint32_t lens[32];
+        for (unsigned i = 0; i < n; i++) { names[i] = d[i].name; data[i] = d[i].data; lens[i] = d[i].len; }
+        return dp_dsy_frame(w, frame, n, names, data, lens);
+    }
     uint32_t len = m->work_ram_len;
     if (!len || !m->fetch) return dp_dsy_frame(w, frame, 0, NULL, NULL, NULL);
     const uint8_t *view = NULL;

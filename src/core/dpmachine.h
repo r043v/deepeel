@@ -294,6 +294,7 @@ enum {
 };
 
 struct DpDsyWriter;
+typedef struct DpDomain { const char *name; const uint8_t *data; uint32_t len; } DpDomain;
 
 struct DpMachine {
     const char *name;                      // "gb", "sms", "nes", ...
@@ -306,6 +307,10 @@ struct DpMachine {
     uint32_t save_ram_en_addr; uint8_t save_ram_en_val, save_ram_en;   // B10: write that enables the cart RAM before seeding
     uint32_t save_ram_base, save_ram_len;  // B10: battery/cart RAM window the game may validate at boot (0 len: none)
     uint32_t work_ram_base, work_ram_len;  // A25: the CPU-visible work RAM range (0 len: unknown, defaults to $C000/$2000)
+    // Memory areas and register images the hardware exposes (work RAM, video RAM, palettes, sprite tables, I/O...): the one list the DSY
+    // writer, the flight ring and the comparison read.  Fills out[] with at most `max` entries and returns the count; `data` points at live
+    // machine memory (valid until the next step).  A platform declares its domains here and needs no writer of its own.
+    unsigned (*domains)(struct DpMachine *, struct DpDomain *out, unsigned max);
     // Optional normalized domains. Otherwise the shared writer captures declared work RAM.
     int (*dump_dsy)(struct DpMachine *, struct DpDsyWriter *, uint32_t frame);
     // C13: dense index of the CPU-addressable RAM the core keys its per-address tables on (ram_index -1: not RAM).

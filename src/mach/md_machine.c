@@ -29,6 +29,11 @@ static uint32_t md_ram_addr(DpMachine *m, uint32_t i) { (void)m; return i < 0x10
 
 static unsigned md_audio_read(DpMachine *m, int16_t *st, unsigned max) { return dp_mdmach_audio_read(((MdMachWrap *)m->impl)->m, st, max); }
 static const uint8_t *md_ram_view(DpMachine *m) { return dp_mdmach_ram(((MdMachWrap *)m->impl)->m); }
+static unsigned md_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    unsigned n = 0; const char *name; uint32_t len; const uint8_t *p;
+    while (n < max && (p = dp_mdmach_domain(((MdMachWrap *)m->impl)->m, n, &name, &len))) { out[n] = (DpDomain){ name, p, len }; n++; }
+    return n;
+}
 static uint32_t md_state_bytes(DpMachine *m) { (void)m; return (uint32_t)dp_mdmach_state_size() + 8; }
 static void md_save(DpMachine *m, uint8_t *buf) { dp_mdmach_save(((MdMachWrap *)m->impl)->m, buf); memcpy(buf + dp_mdmach_state_size(), &((MdMachWrap *)m->impl)->frames, 8); }
 static void md_load(DpMachine *m, const uint8_t *buf) { dp_mdmach_load(((MdMachWrap *)m->impl)->m, buf); memcpy(&((MdMachWrap *)m->impl)->frames, buf + dp_mdmach_state_size(), 8); }
@@ -292,6 +297,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     if (!w || !m) { free(w); free(m); return NULL; }
     w->m = impl;
     m->name = "md";
+    m->domains = md_domains;
     m->work_ram_base = 0xFF0000u; m->work_ram_len = 0x10000u;
     m->ram_index = md_ram_index; m->ram_addr = md_ram_addr; m->ram_size = 0x20000u;
     m->ram_view = md_ram_view; m->ram_view_len = 0x10000u;
