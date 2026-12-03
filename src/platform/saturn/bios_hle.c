@@ -666,6 +666,17 @@ static const struct { uint16_t offset; uint32_t value; } k_work_area[] = {
 
 void dp_saturn_hle_seed(void *context, void (*write32)(void *context, uint32_t address, uint32_t value))
 {
-    for (size_t i = 0; i < sizeof k_work_area / sizeof k_work_area[0]; i++)
-        write32(context, 0x06000000u + k_work_area[i].offset, k_work_area[i].value);
+    for (size_t i = 0; i < sizeof k_work_area / sizeof k_work_area[0]; i++) {
+        const uint32_t offset = k_work_area[i].offset, value = k_work_area[i].value;
+        write32(context, 0x06000000u + offset, value);
+        // SYS_SETSINT reads the ROM's default table when the handler argument is NULL.
+        if (offset < 0x200)
+            write32(context, 0x00000600u + offset, value);
+    }
+    // Master INTC values initialized by the BIOS before invoking the IP.
+    write32(context, 0xfffffe60u, 0x0f006061u);
+    write32(context, 0xfffffe64u, 0x62636465u);
+    write32(context, 0xfffffe68u, 0x66000000u);
+    write32(context, 0xfffffee0u, 0x00010000u);
+    write32(context, 0xfffffee4u, 0x68690000u);
 }
