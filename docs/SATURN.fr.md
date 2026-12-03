@@ -136,3 +136,11 @@ Avec `--no-event-probes`, la séquence de commandes CD observée (30 M pas) est
 puis le chemin retombe sur `04`. Aucune commande `74` : la demande `73` ne porte que sur l'id 0, et la suite
 dépend d'un retour du bloc CD (format de `72`/`73`, tampon du répertoire) non encore identifié. Observation de
 l'outil, pas une mesure matérielle.
+
+## DMA SCU indirect (2026-12-03)
+
+Le mode indirect est modélisé : le registre d'écriture du canal désigne une table en WRAM d'entrées de 12 octets
+`{octets, destination, source | fin<<31}`, parcourue jusqu'au bit de fin (256 entrées au plus), chaque entrée
+suivant le même chemin de copie (observateurs, enregistrements ROM→RAM) que le mode direct. Une table hors
+WRAM ou un bus non modélisé reste compté dans `dma_unsupported` (source IRQ 12). **Aucun test dédié** : les
+fixtures actuelles n'exercent pas le DMA SCU ; seuls les 5 tests Saturn existants ont été rejoués (verts).
