@@ -13,5 +13,9 @@ void dp_saturn_hle_seed(void *context, void (*write32)(void *context, uint32_t a
 DpMachine *dp_machine_saturn(const SaturnImage *image);
 const struct DpPlatformHooks *dp_saturn_hooks(void);
 void dp_saturn_report(DpMachine *m, FILE *out);
+// The explorer's ROM space: the boot image, then the first DP_SATURN_DISC_WINDOW bytes of the disc's user data
+// (2048 bytes per data sector), so that code the game loads from the CD is attributed to the disc.
+#define DP_SATURN_DISC_WINDOW (16u << 20)
+uint8_t *dp_saturn_rom_build(const SaturnImage *image, size_t *size);
 
 #endif

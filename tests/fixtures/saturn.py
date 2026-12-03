@@ -67,3 +67,95 @@ def build_saturn(out):
         raw.extend(disc[i:i + sector])
         raw.extend(bytes(288))
     write("fix_saturn_raw.bin", raw)
+
+
+def build_saturn_cd(out):
+    """A boot program that reads a data sector through the CD block, copies it to WRAM and runs it."""
+    base = 0x06004000
+    sector = 2048
+    prog = []      # (kind, value): ("w", opcode) or ("lit", n, value)
+    pool = []
+
+    def w(op):
+        prog.append(op)
+
+    def lit(n, value):
+        pool.append(value)
+        prog.append(("lit", n, len(pool) - 1))
+
+    def command(cr1, cr2, cr3, cr4):
+        # CR1..CR4 sit 4 bytes apart; R4 points at CR1.  R0 carries each 16-bit value.
+        for k, value in enumerate((cr1, cr2, cr3, cr4)):
+            lit(0, value)
+            w(0x8100 | (4 << 4) | (k * 2))          # MOV.W R0,@(k*2,R4)
+
+    lit(4, 0x25890018)
+    command(0x0400, 0, 0, 0)                       # Initialize CD System
+    command(0x1080, 172, 0, 1)                     # Play Disc: FAD 172 (sector 22), one sector
+    command(0x6100, 0, 0, 1)                       # Get Sector Data: buffer position 0, one sector
+    lit(5, 0x25818000)                             # data transfer register
+    lit(6, 0x06008000)                             # copy destination
+    w(0xe704)                                      # MOV #4,R7
+    loop = len(prog)
+    w(0x6052 | (5 << 4))                           # MOV.L @R5,R0
+    w(0x2602)                                      # MOV.L R0,@R6
+    w(0x7604)                                      # ADD #4,R6
+    w(0x4710)                                      # DT R7
+    w(("bf", loop))                                # BF loop
+    command(0x0600, 0, 0, 0)                       # End Data Transfer
+    lit(1, 0x06008000)
+    w(0x410b)                                      # JSR @R1
+    w(0x0009)
+    w(0x001b)                                      # SLEEP
+
+    # assemble: the pool follows the code, 4-byte aligned
+    size = len(prog) * 2
+    pool_at = (size + 3) & ~3
+    code = bytearray(pool_at + len(pool) * 4)
+    for i, item in enumerate(prog):
+        at = i * 2
+        if isinstance(item, int):
+            op = item
+        elif item[0] == "lit":
+            target = pool_at + item[2] * 4
+            disp = (target - ((at + 4) & ~3)) // 4
+            assert 0 <= disp < 256
+            op = 0xd000 | (item[1] << 8) | disp
+        else:
+            disp = (item[1] * 2 - (at + 4)) // 2
+            op = 0x8b00 | (disp & 0xff)
+        struct.pack_into(">H", code, at, op)
+    for i, value in enumerate(pool):
+        struct.pack_into(">I", code, pool_at + i * 4, value)
+
+    disc = bytearray(24 * sector)
+    disc[:16] = b"SEGA SEGASATURN "
+    disc[0x60:0xd0] = b"SATURN CD FIXTURE".ljust(0x70, b" ")
+    struct.pack_into(">I", disc, 0xe0, 0x1000)
+    struct.pack_into(">I", disc, 0xf0, base)
+    struct.pack_into(">HHHHI", disc, 0xe00, 0xd101, 0x412b, 0x0009, 0x0009, base)
+
+    def record(at, lba, size_, flags, name):
+        length = 33 + len(name) + (len(name) % 2 == 0)
+        disc[at] = length
+        struct.pack_into("<I", disc, at + 2, lba)
+        struct.pack_into(">I", disc, at + 6, lba)
+        struct.pack_into("<I", disc, at + 10, size_)
+        struct.pack_into(">I", disc, at + 14, size_)
+        disc[at + 25] = flags
+        disc[at + 32] = len(name)
+        disc[at + 33:at + 33 + len(name)] = name
+        return length
+
+    pvd = 16 * sector
+    disc[pvd:pvd + 7] = b"\x01CD001\x01"
+    record(pvd + 156, 20, sector, 2, b"\0")
+    offset = 20 * sector
+    offset += record(offset, 20, sector, 2, b"\0")
+    offset += record(offset, 20, sector, 2, b"\1")
+    record(offset, 21, len(code), 0, b"BOOT.BIN;1")
+    disc[21 * sector:21 * sector + len(code)] = code
+    # sector 22: RTS; NOP and padding, the code the program loads through the CD block
+    struct.pack_into(">HHII", disc, 22 * sector, 0x000b, 0x0009, 0x0009000b, 0x0009000b)
+    with open(os.path.join(out, "fix_saturn_cd.iso"), "wb") as target:
+        target.write(disc)

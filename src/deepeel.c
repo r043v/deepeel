@@ -2051,12 +2051,15 @@ static int cmd_saturn(int argc, char **argv)
         saturn_image_close(&image);
         return 1;
     }
-    cfg.rom_image = image.bytes;
-    cfg.rom_image_size = image.size;
+    size_t rom_size = 0;
+    uint8_t *rom = dp_saturn_rom_build(&image, &rom_size);
+    if (!rom) { fprintf(stderr, "deepeel saturn: out of memory\n"); m->close(m); saturn_image_close(&image); return 1; }
+    cfg.rom_image = rom;
+    cfg.rom_image_size = rom_size;
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--map");
     if (!hint) hint = argv[3];
-    int ok = dp_core_explore_cli(m, image.size, &cfg, &result, hint);
+    int ok = dp_core_explore_cli(m, rom_size, &cfg, &result, hint);
     if (ok) {
         dp_saturn_report(m, stdout);
         dp_core_report(stdout, "saturn", &result);
@@ -2064,6 +2067,7 @@ static int cmd_saturn(int argc, char **argv)
     }
     dp_core_result_free(&result);
     m->close(m);
+    free(rom);
     saturn_image_close(&image);
     return ok ? 0 : 1;
 }

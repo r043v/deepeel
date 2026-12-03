@@ -1,5 +1,6 @@
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
+#include "saturn_devices.h"
 #include "../explore/core.h"
 
 #include <inttypes.h>
@@ -73,9 +74,39 @@ static void load(DpMachine *m, const uint8_t *in)
     s->alternate = 0;
 }
 
+static size_t disc_window(const SaturnImage *image)
+{
+    if (!image->disc || !image->sector_size) return 0;
+    const size_t user = image->disc_size / image->sector_size * 2048u;
+    return user < DP_SATURN_DISC_WINDOW ? user : DP_SATURN_DISC_WINDOW;
+}
+
+uint8_t *dp_saturn_rom_build(const SaturnImage *image, size_t *size)
+{
+    const size_t window = disc_window(image);
+    uint8_t *rom = calloc(image->size + window ? image->size + window : 1, 1);
+    if (!rom) return NULL;
+    memcpy(rom, image->bytes, image->size);
+    for (size_t off = 0; off < window; off++) {
+        const uint64_t at = (uint64_t)(off / 2048u) * image->sector_size + image->sector_header + off % 2048u;
+        if (at < image->disc_size) rom[image->size + off] = image->disc[at];
+    }
+    *size = image->size + window;
+    return rom;
+}
+
+// Disc window addresses (observation only) map to ROM indices after the boot image.
+static int64_t disc_rom_index(const DpSaturn *s, uint32_t addr)
+{
+    const uint32_t off = addr - SATURN_DISC_WINDOW;
+    return addr >= SATURN_DISC_WINDOW && off < disc_window(s->image) ? (int64_t)s->image->size + off : -1;
+}
+
 static int64_t rom_index(DpMachine *m, uint32_t addr)
 {
     const DpSaturn *s = m->impl;
+    const int64_t disc = disc_rom_index(s, addr);
+    if (disc >= 0) return disc;
     const int64_t index = ram_index(m, addr);
     if (index < 0 || !(s->source[index] & ORIGINAL)) return -1;
     return (s->source[index] & ~ORIGINAL) - 1;
@@ -174,7 +205,7 @@ static uint64_t state_hash(DpMachine *m)
     const DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
-    return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing);
+    return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^ mix(saturn_cd_signature(&hw->cdb));
 }
 
 static int get_regs(DpMachine *m, DpRegState *out)
@@ -231,11 +262,12 @@ static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
     uint32_t source[4];
     for (unsigned i = 0; i < width; i++) {
         const int64_t index = ram_index(m, src + i);
-        source[i] = index >= 0 ? source_get(m, (uint32_t)index) : 0;
+        const int64_t disc = disc_rom_index(s, src + i);
+        source[i] = disc >= 0 ? ORIGINAL | (uint32_t)(disc + 1) : index >= 0 ? source_get(m, (uint32_t)index) : 0;
     }
     for (unsigned i = 0; i < width; i++) {
         const int64_t index = ram_index(m, dst + i);
-        if (index >= 0 && fetch(m, src + i) != fetch(m, dst + i))
+        if (index >= 0 && (disc_rom_index(s, src) >= 0 || fetch(m, src + i) != fetch(m, dst + i)))
             source_set(m, (uint32_t)index, source[i]);
         else if (index >= 0 && !(s->source[index] & ORIGINAL))
             source_set(m, (uint32_t)index, source[i]);
@@ -356,6 +388,9 @@ void dp_saturn_report(DpMachine *m, FILE *out)
     }
     const uint64_t dma = atomic_load_explicit(s->shared_dma_unsupported, memory_order_relaxed);
     fprintf(out, "  unsupported SCU DMA requests: %" PRIu64 "\n", dma);
+    fprintf(out, "  CD block: disc %s, %" PRIu32 " commands, %" PRIu32 " unhandled (last %02" PRIx32 ")\n",
+            image->disc ? "present" : "absent", s->runtime.state.cdb.commands, s->runtime.state.cdb.unhandled,
+            s->runtime.state.cdb.last_unhandled);
     for (unsigned i = SATURN_SLEEP; i <= SATURN_ADDRESS_ERROR; i++) {
         const uint64_t n = atomic_load_explicit(&s->shared_stops[i], memory_order_relaxed);
         if (n) fprintf(out, "  stop %s: %" PRIu64 "\n", saturn_stop_name(i), n);

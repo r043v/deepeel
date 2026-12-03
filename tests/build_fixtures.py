@@ -30,12 +30,12 @@ from fixtures.nes_pce import build_nes_pce
 from fixtures.movies import build_movies
 from fixtures.gp32 import build_gp32
 from fixtures.dos import build_dos
-from fixtures.saturn import build_saturn
+from fixtures.saturn import build_saturn, build_saturn_cd
 
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     # the order is kept: later builders may overwrite what earlier ones wrote
-    for builder in (build_saturn, build_dos, build_gp32, build_ngp, build_nes_pce, build_z80_family, build_movies,
+    for builder in (build_saturn, build_saturn_cd, build_dos, build_gp32, build_ngp, build_nes_pce, build_z80_family, build_movies,
                     build_md_z80, build_md_techniques, build_techniques_8bit, build_md, build):
         builder(out)

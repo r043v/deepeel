@@ -260,6 +260,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso
   ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe
 )
 
@@ -806,6 +807,12 @@ add_test(NAME screencmp COMMAND test_screencmp WORKING_DIRECTORY ${CMAKE_CURRENT
 # Saturn: the data-track fixture and the flat binary (--load) explore to the same four code sections
 add_test(NAME saturn_iso_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso --max-steps 100000)
 set_tests_properties(saturn_iso_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
+# CD block: the program issues Initialize / Play Disc / Get Sector Data / End Data Transfer, copies a disc sector to WRAM
+# through the data port and runs it; the executed bytes are traced to their sector (disc window of the ROM space).
+add_test(NAME saturn_cd_commands COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000)
+set_tests_properties(saturn_cd_commands PROPERTIES PASS_REGULAR_EXPRESSION "CD block: disc present, 4 commands, 0 unhandled" FIXTURES_REQUIRED fixtures TIMEOUT 120)
+add_test(NAME saturn_cd_exec_from_disc COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000)
+set_tests_properties(saturn_cd_exec_from_disc PROPERTIES PASS_REGULAR_EXPRESSION "RAM-executed instructions traced to ROM copy sources: 1" FIXTURES_REQUIRED fixtures TIMEOUT 120)
 add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
 set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
 

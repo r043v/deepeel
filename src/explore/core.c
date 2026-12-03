@@ -1576,6 +1576,14 @@ static void obs_write(void *u, uint32_t addr, uint8_t v) {
         if (o->fedprod) __atomic_store_n(&o->fedprod[wi], 0, __ATOMIC_RELAXED);
     }
     if (o->last_rom < 0 || o->age > 4) return;
+    if (v != o->last_val && o->rq_n > 1) {   // stale reads ahead of the run being copied (a literal-pool load before a loop): resync to the newest contiguous run when it starts with this byte
+        unsigned j = o->rq_n - 1;
+        while (j > 0 && o->rq_idx[j] == o->rq_idx[j - 1] + 1) j--;
+        if (j > 0 && o->rq_val[j] == v) {
+            o->rq_n -= j; memmove(o->rq_idx, o->rq_idx + j, o->rq_n * sizeof o->rq_idx[0]); memmove(o->rq_val, o->rq_val + j, o->rq_n);
+            o->last_rom = o->rq_idx[0]; o->last_val = o->rq_val[0];
+        }
+    }
     if (wi >= 0 && v != o->last_val && o->fedprod && !o->forced) __atomic_store_n(&o->fedprod[wi], (uint32_t)o->last_rom + 1, __ATOMIC_RELAXED);
     if (o->m->data_dest) {   // the write's hardware destination types the data the last ROM read fed
         uint8_t dest = o->m->data_dest(o->m, addr);
