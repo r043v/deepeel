@@ -1,5 +1,5 @@
 diff --git a/yabause/src/libretro/libretro.c b/yabause/src/libretro/libretro.c
-index a5c771f..2cceef4 100644
+index a5c771f..007dacd 100644
 --- a/yabause/src/libretro/libretro.c
 +++ b/yabause/src/libretro/libretro.c
 @@ -1173,14 +1173,22 @@ unsigned retro_api_version(void)
@@ -27,3 +27,150 @@ index a5c771f..2cceef4 100644
  }
  
  void retro_deinit(void)
+@@ -1195,8 +1203,10 @@ void retro_reset(void)
+    YabauseSetDecilineMode(1);
+ }
+ 
++extern u32 hwprobe_frame;
+ void retro_run(void)
+ {
++   hwprobe_frame++;
+    unsigned i;
+    bool fastforward = false;
+    bool updated     = false;
+diff --git a/yabause/src/memory.c b/yabause/src/memory.c
+index 438a106..df43bb6 100644
+--- a/yabause/src/memory.c
++++ b/yabause/src/memory.c
+@@ -767,11 +767,42 @@ void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
+ 
+ //////////////////////////////////////////////////////////////////////////////
+ 
++u8 FASTCALL MappedMemoryReadByteNocache_raw(SH2_struct *sh, u32 addr);
++u16 FASTCALL MappedMemoryReadWordNocache_raw(SH2_struct *sh, u32 addr);
++u32 FASTCALL MappedMemoryReadLongNocache_raw(SH2_struct *sh, u32 addr);
++void FASTCALL MappedMemoryWriteByteNocache_raw(SH2_struct *sh, u32 addr, u8 val);
++void FASTCALL MappedMemoryWriteWordNocache_raw(SH2_struct *sh, u32 addr, u16 val);
++void FASTCALL MappedMemoryWriteLongNocache_raw(SH2_struct *sh, u32 addr, u32 val);
++
++/* deepeel oracle patch: YB_HWTRACE=file logs every CPU access to a hardware register (SMPC, MINIT/SINIT, CD block,
++   SCSP regs, VDP1/VDP2 regs, SCU, SH-2 on-chip) as 20-byte little-endian records {frame, pc, addr, value, info}
++   with info = write | width << 8 | cpu << 16 (cpu 1 = slave).  Reads log the value the CPU got. */
++#include <stdio.h>
++#include <stdlib.h>
++u32 hwprobe_frame;
++static FILE *hwprobe_file; static int hwprobe_init;
++static int hwprobe_region(u32 a)
++{
++   if (a >= 0xFFFFFE00u) return 1;
++   if (a >> 29) { if ((a >> 29) != 1 && (a >> 29) != 5) return 0; }
++   a &= 0x1FFFFFFFu;
++   return (a >= 0x00100000u && a < 0x00180000u) || (a >= 0x01000000u && a < 0x02000000u) || (a >= 0x05800000u && a < 0x05900000u) ||
++          (a >= 0x05B00000u && a < 0x05C00000u) || (a >= 0x05D00000u && a < 0x05D00020u) || (a >= 0x05F80000u && a < 0x05FC0000u) ||
++          (a >= 0x05FE0000u && a < 0x05FF0000u);
++}
++static void hwprobe(SH2_struct *sh, int write, u32 addr, int width, u32 value)
++{
++   if (!hwprobe_init) { const char *p = getenv("YB_HWTRACE"); hwprobe_file = p ? fopen(p, "wb") : NULL; hwprobe_init = 1; }
++   if (!hwprobe_file || !hwprobe_region(addr)) return;
++   u32 rec[5] = { hwprobe_frame, sh->regs.PC, addr, value, (u32)write | (u32)width << 8 | (sh == SSH2 ? 1u << 16 : 0) };
++   fwrite(rec, 4, 5, hwprobe_file);
++}
++
+ u8 FASTCALL MappedMemoryReadByteCacheEnabled(SH2_struct *sh, u32 addr) {
+       return cache_memory_read_b(sh, &sh->onchip.cache, addr);
+ }
+ 
+-u8 FASTCALL MappedMemoryReadByteNocache(SH2_struct *sh, u32 addr)
++u8 FASTCALL MappedMemoryReadByteNocache_raw(SH2_struct *sh, u32 addr)
+ {
+    switch (addr >> 29)
+    {
+@@ -826,7 +857,7 @@ u16 FASTCALL MappedMemoryReadWordCacheEnabled(SH2_struct *sh, u32 addr) {
+    return cache_memory_read_w(sh, &sh->onchip.cache, addr);
+ }
+ 
+-u16 FASTCALL MappedMemoryReadWordNocache(SH2_struct *sh, u32 addr)
++u16 FASTCALL MappedMemoryReadWordNocache_raw(SH2_struct *sh, u32 addr)
+ {
+    switch (addr >> 29)
+    {
+@@ -881,7 +912,7 @@ u32 FASTCALL MappedMemoryReadLongCacheEnabled(SH2_struct *sh, u32 addr) {
+    return cache_memory_read_l(sh, &sh->onchip.cache, addr);
+ }
+ 
+-u32 FASTCALL MappedMemoryReadLongNocache(SH2_struct *sh, u32 addr)
++u32 FASTCALL MappedMemoryReadLongNocache_raw(SH2_struct *sh, u32 addr)
+ {
+    switch (addr >> 29)
+    {
+@@ -942,7 +973,7 @@ void FASTCALL MappedMemoryWriteByteCacheEnabled(SH2_struct *sh, u32 addr, u8 val
+ #endif
+    cache_memory_write_b(sh, &sh->onchip.cache, addr, val);
+ }
+-void FASTCALL MappedMemoryWriteByteNocache(SH2_struct *sh, u32 addr, u8 val)
++void FASTCALL MappedMemoryWriteByteNocache_raw(SH2_struct *sh, u32 addr, u8 val)
+ {
+ #ifdef SH2_TRACE
+    sh2_trace_writeb(addr, val);
+@@ -1005,7 +1036,7 @@ void FASTCALL MappedMemoryWriteWordCacheEnabled(SH2_struct *sh, u32 addr, u16 va
+    cache_memory_write_w(sh, &sh->onchip.cache, addr, val);
+ }
+ 
+-void FASTCALL MappedMemoryWriteWordNocache(SH2_struct *sh, u32 addr, u16 val)
++void FASTCALL MappedMemoryWriteWordNocache_raw(SH2_struct *sh, u32 addr, u16 val)
+ {
+ #ifdef SH2_TRACE
+    sh2_trace_writew(addr, val);
+@@ -1068,7 +1099,7 @@ void FASTCALL MappedMemoryWriteLongCacheEnabled(SH2_struct *sh, u32 addr, u32 va
+    cache_memory_write_l(sh, &sh->onchip.cache, addr, val);
+ }
+ 
+-void FASTCALL MappedMemoryWriteLongNocache(SH2_struct *sh, u32 addr, u32 val)
++void FASTCALL MappedMemoryWriteLongNocache_raw(SH2_struct *sh, u32 addr, u32 val)
+ {
+ #ifdef SH2_TRACE
+    sh2_trace_writel(addr, val);
+@@ -2153,3 +2184,42 @@ result_struct *MappedMemorySearch(u32 startaddr, u32 endaddr, int searchtype,
+    maxresults[0] = numresults;
+    return results;
+ }
++
++u8 FASTCALL MappedMemoryReadByteNocache(SH2_struct *sh, u32 addr)
++{
++   u8 v = MappedMemoryReadByteNocache_raw(sh, addr);
++   hwprobe(sh, 0, addr, 1, v);
++   return v;
++}
++
++u16 FASTCALL MappedMemoryReadWordNocache(SH2_struct *sh, u32 addr)
++{
++   u16 v = MappedMemoryReadWordNocache_raw(sh, addr);
++   hwprobe(sh, 0, addr, 2, v);
++   return v;
++}
++
++u32 FASTCALL MappedMemoryReadLongNocache(SH2_struct *sh, u32 addr)
++{
++   u32 v = MappedMemoryReadLongNocache_raw(sh, addr);
++   hwprobe(sh, 0, addr, 4, v);
++   return v;
++}
++
++void FASTCALL MappedMemoryWriteByteNocache(SH2_struct *sh, u32 addr, u8 val)
++{
++   hwprobe(sh, 1, addr, 1, val);
++   MappedMemoryWriteByteNocache_raw(sh, addr, val);
++}
++
++void FASTCALL MappedMemoryWriteWordNocache(SH2_struct *sh, u32 addr, u16 val)
++{
++   hwprobe(sh, 1, addr, 2, val);
++   MappedMemoryWriteWordNocache_raw(sh, addr, val);
++}
++
++void FASTCALL MappedMemoryWriteLongNocache(SH2_struct *sh, u32 addr, u32 val)
++{
++   hwprobe(sh, 1, addr, 4, val);
++   MappedMemoryWriteLongNocache_raw(sh, addr, val);
++}

@@ -427,6 +427,26 @@ static const uint8_t *g_bios;
 static size_t g_bios_size;
 void dp_saturn_set_bios(const uint8_t *bios, size_t size) { g_bios = bios; g_bios_size = size; }
 
+// DP_SATURN_HWTRACE=file: every CPU/DMA access to a hardware register as 20-byte little-endian records {frame, pc, addr, value, info},
+// info = write | width << 8 | cpu << 16 (the same layout the patched Yabause oracle writes with YB_HWTRACE): see tools/hwtrace_diff.c.
+static FILE *g_hwtrace;
+static int hw_region(uint32_t a)
+{
+    if (a >= 0xfffffe00u) return 1;
+    if ((a >> 29) != 0 && (a >> 29) != 1 && (a >> 29) != 5) return 0;
+    a &= 0x1fffffffu;
+    return (a >= 0x00100000u && a < 0x00180000u) || (a >= 0x01000000u && a < 0x02000000u) || (a >= 0x05800000u && a < 0x05900000u) ||
+           (a >= 0x05b00000u && a < 0x05c00000u) || (a >= 0x05d00000u && a < 0x05d00020u) || (a >= 0x05f80000u && a < 0x05fc0000u) ||
+           (a >= 0x05fe0000u && a < 0x05ff0000u);
+}
+static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint32_t value, uint32_t pc, int slave)
+{
+    const DpSaturn *s = user;
+    if (!g_hwtrace || !hw_region(addr)) return;
+    const uint32_t rec[5] = { (uint32_t)s->runtime.state.frame, pc, addr, value, (uint32_t)write | width << 8 | (slave ? 1u << 16 : 0u) };
+    fwrite(rec, 4, 5, g_hwtrace);
+}
+
 DpMachine *dp_machine_saturn(const SaturnImage *image)
 {
     DpSaturn *s = calloc(1, sizeof *s);
@@ -457,6 +477,8 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
     s->runtime.observe = bus_access;
     s->runtime.copy = bus_copy;
     s->runtime.user = s;
+    if (!g_hwtrace && getenv("DP_SATURN_HWTRACE")) g_hwtrace = fopen(getenv("DP_SATURN_HWTRACE"), "wb");
+    if (g_hwtrace) s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {
         const SaturnSegment *seg = &image->segments[i];
         const uint32_t start = (uint32_t)ram_index(&s->machine, seg->addr);
