@@ -29,6 +29,11 @@ static void command(Saturn *s, uint16_t cr1, uint16_t cr2, uint16_t cr3, uint16_
 
 static uint16_t cr(const Saturn *s, unsigned i) { return (uint16_t)(s->state.cd[0x18 + 4 * i] << 8 | s->state.cd[0x19 + 4 * i]); }
 
+static void poke32(Saturn *s, uint32_t address, uint32_t value)
+{
+    for (unsigned i = 0; i < 4; i++) saturn_poke(s, address + i, value >> (24 - 8 * i));
+}
+
 int main(void)
 {
     static Saturn s;
@@ -50,6 +55,20 @@ int main(void)
     CHECK((cr(&s, 0) & 0xff) == 0 && cr(&s, 1) == 162);
     command(&s, 0x6100, 0, 0, 1);                              // Get Sector Data
     CHECK(s.state.cdb.hirq & 0x0080);                          // EHST
+    const uint32_t dst = 0x06008000u;
+    for (unsigned i = 0; i < 20; i++) disc[10 * 2048 + i] = 0x40 + i;
+    saturn_poke(&s, dst + 17, 0x99);
+    poke32(&s, SATURN_SCU, 0x25818000u);
+    poke32(&s, SATURN_SCU + 4, dst);
+    poke32(&s, SATURN_SCU + 8, 17);
+    poke32(&s, SATURN_SCU + 0x0c, 2);
+    poke32(&s, SATURN_SCU + 0x14, 7);
+    poke32(&s, SATURN_SCU + 0x10, 0x101);
+    saturn_mmio_write(&s, SATURN_SCU + 0x10, 4, 0, 0x101);
+    CHECK(s.state.dma_unsupported == 0);
+    CHECK(s.state.cdb.xfer_pos == 17);
+    for (unsigned i = 0; i < 17; i++) CHECK(saturn_peek(&s, dst + i) == 0x40 + i);
+    CHECK(saturn_peek(&s, dst + 17) == 0x99);
     s.state.cdb.hirq = 0;
     command(&s, 0x6200, 0, 0, 0xffff);                         // Delete Sector Data
     CHECK(s.state.cdb.hirq & 0x0080);

@@ -274,6 +274,12 @@ reprend dans l’état pause et les 123 premières commandes CD comparées
 concordent avec le démarrage BIOS. Les vecteurs du FRT et du watchdog
 reprennent les valeurs installées par le BIOS japonais v1.00.
 
+Les traces étendues des deux chemins concordent sur les 216 premières
+commandes CD du jeu. Avant la correction de la DMA, les deux chemins
+rejetaient un transfert CD de 17 octets vers `$06098E50`. Le DMA transmet
+désormais les octets du dernier mot partiel. Le HLE atteint ensuite
+1 384 commandes CD sans DMA rejetée lors de l’essai sur 100 trames.
+
 Le démarrage sans entrées se compare dans `deepeel desync` avec le BIOS US
 v1.00a. `deepeel saturn explore IMAGE --bios BIOS --dsy-run natif.dsy
 --dsy-frames 650` produit la capture native. La cible CMake `lr_dsy` écrit
