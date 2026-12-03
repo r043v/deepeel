@@ -266,6 +266,11 @@ capture HWRAM, LWRAM, VRAM VDP2 et CRAM par des lectures sans effet de bord.
 Son horloge virtuelle part du 31 décembre 1993 à 23 h 59 min 59 s, comme
 celle du runtime après un démarrage à froid.
 
+Ajouter `--dsy-window` à la commande native affiche les trames de la capture
+DSY3 dans la fenêtre SDL2. La fenêtre ralentit la capture pour laisser le
+temps de suivre l'animation. Échap arrête la capture et conserve les trames
+déjà enregistrées.
+
 La première divergence brute avec chaque oracle est à la trame 5. La HWRAM
 native a déjà reçu 3 425 octets qui diffèrent. Avec `--offset-b 1` (oracle
 en seconde position), tous les domaines communs concordent pendant 36
