@@ -64,6 +64,7 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "explore/seedset.h"
 #include "core/bizhawk.h"
 #include "core/desync.h"
+#include "core/dsy_reader.h"
 static const char *argv_cov(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--cov")) return argv[i + 1];
     return NULL;
@@ -2488,6 +2489,29 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi]... [--ring DIR]
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
+    if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: rewrite any DSY in the standard layout
+        const char *in = NULL, *out = NULL; unsigned snap = dp_dsy_env_interval(); int aligned = -1;
+        for (int i = 3; i < argc; i++) {
+            if (!strcmp(argv[i], "--snap") && i + 1 < argc) snap = (unsigned)strtoul(argv[++i], NULL, 10);
+            else if (!strcmp(argv[i], "--aligned")) aligned = 1;
+            else if (!in) in = argv[i]; else if (!out) out = argv[i];
+            else { fprintf(stderr, "deepeel desync pack: unexpected %s\n", argv[i]); return 2; }
+        }
+        if (!in || !out) { fprintf(stderr, "usage: deepeel desync pack IN OUT [--snap N] [--aligned]\n"); return 2; }
+        DsyReader r; if (!dsy_open(&r, in, 0)) return 1;
+        r.allow_empty = 1;
+        if (aligned < 0) aligned = r.magic == '2' || (r.magic == '3' && r.aligned);
+        DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, aligned, snap)) { dsy_close(&r); fprintf(stderr, "deepeel desync pack: cannot create %s\n", out); return 1; }
+        DsyRec rec; unsigned long n = 0; int rc;
+        while ((rc = dsy_next(&r, &rec)) > 0) {
+            const char *nm[64]; const uint8_t *dt[64]; uint32_t ln[64]; unsigned k = rec.n < 64 ? rec.n : 64;
+            for (unsigned q = 0; q < k; q++) { nm[q] = rec.b[q].name; dt[q] = rec.b[q].d; ln[q] = rec.b[q].len; }
+            dp_dsy_frame(&w, rec.frame, k, nm, dt, ln); dsy_rec_free(&rec); n++;
+        }
+        dp_dsy_close(&w); dsy_close(&r);
+        if (rc < 0) { fprintf(stderr, "deepeel desync pack: %s is damaged\n", in); return 1; }
+        printf("packed %lu records -> %s (snapshot every %u)\n", n, out, snap); return 0;
+    }
     if (argc >= 3 && !strcmp(argv[2], "inspect")) {
         int start = 3, json = 0, sampled = 0, domain_count = 0, sustain = 0;
         unsigned nign = 0; DpDsyIgnore ign[32];
