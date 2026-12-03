@@ -157,3 +157,13 @@ Test `tests/test_sh2_divu.c` (3 cas, vert). Les autres registres internes (FRT, 
 `FRC` (`$FFFFFE12`) compte à horloge/8 (1 cycle par instruction, 2 avec délai) ; le dépassement lève `FTCSR.OVF`.
 Non modélisés : sélection d'horloge de `TCR`, comparaisons de sortie (OCR), capture d'entrée, interruptions FRT.
 Contrôlé par `tests/test_sh2_divu.c` (800 nops → FRC ≈ 100). WDT, DMAC, INTC : encore de la RAM brute.
+
+## End Data Transfer renvoie les mots lus (2026-12-03)
+
+La commande `06` répondait toujours `CR2 = 0xffff` (« rien transféré »). Elle renvoie maintenant le nombre de
+mots lus sur le port de données depuis le début du transfert (`CR1` bas = bits 23-16, `CR2` = bits 15-0),
+`0xffffff` s'il n'y a eu aucune lecture. Effet observé : le chemin de Sonic Jam change (la séquence
+`72 71 72 73` n'apparaît plus ; après `03 03 48 44 42 46` le jeu sonde `51`/`50`, nombre de secteurs et taille de
+tampon) et la ROM naturelle atteint 8 212 octets en 30 M pas sans sondes d'événement (contre 6 982 sur le run de
+250 M précédent : budgets différents, non comparables strictement). Toujours aucune commande `74` ni `10`.
+Observation de l'outil, pas une mesure matérielle.
