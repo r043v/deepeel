@@ -1,0 +1,53 @@
+diff --git a/libs/ymir-core/include/ymir/sys/bus.hpp b/libs/ymir-core/include/ymir/sys/bus.hpp
+index a683e86..89f335f 100644
+--- a/libs/ymir-core/include/ymir/sys/bus.hpp
++++ b/libs/ymir-core/include/ymir/sys/bus.hpp
+@@ -21,6 +21,10 @@
+ 
+ namespace ymir::sys {
+ 
++// Access probe for oracle tracing (deepeel): called for every bus access when set.
++inline void (*g_busProbe)(int write, uint32 address, unsigned width, uint32 value) = nullptr;
++
++
+ using FnRead8 = uint8 (*)(uint32 address, void *ctx);   ///< Function signature for 8-bit reads.
+ using FnRead16 = uint16 (*)(uint32 address, void *ctx); ///< Function signature for 16-bit reads.
+ using FnRead32 = uint32 (*)(uint32 address, void *ctx); ///< Function signature for 32-bit reads.
+@@ -167,6 +171,12 @@ public:
+     /// @return the value read from the handler
+     template <mem_primitive T>
+     FLATTEN FORCE_INLINE T Read(uint32 address) const {
++        const T v = ReadRaw<T>(address);
++        if (g_busProbe) g_busProbe(0, address & kAddressMask & ~(sizeof(T) - 1), sizeof(T), v);
++        return v;
++    }
++    template <mem_primitive T>
++    FLATTEN FORCE_INLINE T ReadRaw(uint32 address) const {
+         address &= kAddressMask & ~(sizeof(T) - 1);
+ 
+         const MemoryPage &entry = m_pages[address >> pageGranularityBits];
+@@ -192,6 +202,11 @@ public:
+     /// @param[in] value the value to write
+     template <mem_primitive T>
+     FLATTEN FORCE_INLINE void Write(uint32 address, T value) {
++        if (g_busProbe) g_busProbe(1, address & kAddressMask & ~(sizeof(T) - 1), sizeof(T), value);
++        WriteRaw<T>(address, value);
++    }
++    template <mem_primitive T>
++    FLATTEN FORCE_INLINE void WriteRaw(uint32 address, T value) {
+         address &= kAddressMask & ~(sizeof(T) - 1);
+ 
+         const MemoryPage &entry = m_pages[address >> pageGranularityBits];
+diff --git a/libs/ymir-core/src/ymir/media/loader/loader_mdf_mds.cpp b/libs/ymir-core/src/ymir/media/loader/loader_mdf_mds.cpp
+index 566073e..e339d87 100644
+--- a/libs/ymir-core/src/ymir/media/loader/loader_mdf_mds.cpp
++++ b/libs/ymir-core/src/ymir/media/loader/loader_mdf_mds.cpp
+@@ -220,7 +220,7 @@ bool Load(std::filesystem::path mdsPath, Disc &disc, bool preloadToRAM, CbLoader
+                 track.indices.emplace_back(); // Insert dummy index 00
+                 auto &index = track.indices.emplace_back();
+                 track.controlADR = (trackData.controlADR << 4u) | (trackData.controlADR >> 4u);
+-                if (track.controlADR == 0x01 && trackData.sectorSize != 2352) {
++                if (track.controlADR == 0x01 && trackData.sectorSize != 2352 && trackData.sectorSize != 2448) {
+                     /*fmt::println("MDF/MDS: Session {} audio track {:3d} has invalid sector size: {}",
+                                  sessionData.sessionNumber, trackData.trackNum, trackData.sectorSize);*/
+                     return false;
