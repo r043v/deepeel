@@ -20,7 +20,7 @@ int main(int c, char **v) {
     DpLibretro *lr = dp_lr_open(v[1], err, sizeof err);
     if (!lr) { fprintf(stderr, "open: %s\n", err); return 1; }
     if (!dp_lr_load_rom(lr, v[2], err, sizeof err)) { fprintf(stderr, "rom: %s\n", err); return 1; }
-    FILE *f = fopen(v[3], "rb"); if (!f) return 1;
+    FILE *f = fopen(v[3], "rb"); if (!f) { fprintf(stderr, "lr_dsy: cannot open masks %s\n", v[3]); return 1; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *masks = malloc((size_t)n + 1); if (fread(masks, 1, (size_t)n, f) != (size_t)n) return 1; fclose(f);
     // LR_MASK16=1: masks.bin holds 2 bytes per frame, little-endian, as raw libretro joypad bits (Saturn: 12 buttons);
@@ -42,6 +42,7 @@ int main(int c, char **v) {
     }
     DpDsyWriter out;
     int ok = dp_dsy_open_ex(&out, v[4], 0, dp_dsy_env_interval());
+    if (!ok) fprintf(stderr, "lr_dsy: cannot open the DSY output %s\n", v[4]);
     // libretro ids: 2 system RAM, 3 video RAM, 0 save RAM; LR_SATURN=1 selects the patched Yabause map (tools/yabause_dsy.patch):
     // 2 = HWRAM, 3 = LWRAM, 4 = VDP2 VRAM
     const int sat = getenv("LR_SATURN") != NULL;
@@ -66,7 +67,9 @@ int main(int c, char **v) {
             data[count] = memory;
             lengths[count++] = (uint32_t)size;
         }
+        if (ok && !count) { fprintf(stderr, "lr_dsy: the core exposes no memory block at frame %ld\n", fr + 1); ok = 0; }
         if (ok) ok = dp_dsy_frame(&out, (uint32_t)(fr + 1), count, names, data, lengths);
+        if (!ok) fprintf(stderr, "lr_dsy: capture stopped at frame %ld\n", fr + 1);
     }
     if (out.f) dp_dsy_close(&out);
     free(p2);

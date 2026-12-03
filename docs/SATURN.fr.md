@@ -380,3 +380,13 @@ sont identiques, dans le même ordre, à celles de Yabause juste avant la trame
 926 ; Yabause enchaîne ensuite `$4401`, `$4200`, `$4603`, le noyau n'émet
 plus rien. Le point à élucider est donc la branche suivante de la machine
 d'états du jeu après ce sondage, et non le sondage lui-même.
+
+Essai du flux de secteurs au rythme du lecteur (2026-12-03, non retenu) : le
+bloc CD range jusqu'à 200 secteurs d'un coup à chaque lecture ; Yabause fait
+passer l'état à PLAY (`$03`) pendant la lecture. En limitant le flux à 2
+secteurs par trame, Bomberman HLE émet 5 769 écritures de CR1 au lieu de
+2 952 et continue jusqu'à la trame 363 (contre 337) avec les commandes
+`$44/$42/$46` de Yabause, sans aller plus loin. Les tests `saturn_cd` et
+`saturn_cd_exec_from_disc` (la fixture exécute des octets du disque avant
+leur arrivée) supposent le flux instantané : le changement est retiré tant que
+ces fixtures n'attendent pas le drapeau de fin de lecture.
