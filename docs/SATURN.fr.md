@@ -167,3 +167,11 @@ mots lus sur le port de données depuis le début du transfert (`CR1` bas = bits
 tampon) et la ROM naturelle atteint 8 212 octets en 30 M pas sans sondes d'événement (contre 6 982 sur le run de
 250 M précédent : budgets différents, non comparables strictement). Toujours aucune commande `74` ni `10`.
 Observation de l'outil, pas une mesure matérielle.
+
+## Watchdog du SH-2 (WDT)
+
+Mode minuteur d'intervalle de `WTCSR` (`$FFFFFE80`) / `WTCNT` (`$FFFFFE81`) : écritures mot à clé (`$A5xx` pour
+`WTCSR`, `$5Axx` pour `WTCNT`), comptage tous les 2^k cycles (k = 1, 6, 7, 8, 9, 10, 12, 13 pour CKS 0–7), `OVF` à
+l'overflow et demande d'interruption d'intervalle (niveau : `IPRA` bits 7–4, vecteur : `VCRWDT` bits 14–8). Cette
+interruption est une source sur puce, hors masque SCU. Non modélisé : le mode « watchdog » (reset) et `RSTCSR`.
+Modèle d'après le manuel SH7604, sans journal de référence : test `saturn_wdt`.
