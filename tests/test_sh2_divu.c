@@ -27,6 +27,17 @@ int main(void)
     if ((int32_t)q != -14 || (int32_t)r != -2) { printf("FAIL -100/7: q=%d r=%d\n", (int32_t)q, (int32_t)r); fail = 1; }
     run(5, 0, &q, &r, &c);
     if (q != 0x7fffffffu || !(c & 1)) { printf("FAIL 5/0: q=%x dvcr=%x\n", q, c); fail = 1; }
+    {   // free-running timer: 800 one-cycle nops advance FRC ($FFFFFE12) by 100 (clock/8)
+        Saturn *s = calloc(1, sizeof *s);
+        uint8_t nops[1600];
+        for (unsigned i = 0; i < sizeof nops; i += 2) { nops[i] = 0; nops[i + 1] = 9; }
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        saturn_load(s, 0x06004000u, nops, sizeof nops);
+        for (int i = 0; i < 800; i++) saturn_step(s);
+        const unsigned frc = s->state.onchip[0x12] << 8 | s->state.onchip[0x13];
+        if (frc < 99 || frc > 101) { printf("FAIL frt: frc=%u\n", frc); fail = 1; }
+        free(s);
+    }
     puts(fail ? "sh2 divu: FAIL" : "sh2 divu: ok");
     return fail;
 }

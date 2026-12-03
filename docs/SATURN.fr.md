@@ -151,3 +151,9 @@ fixtures actuelles n'exercent pas le DMA SCU ; seuls les 5 tests Saturn existant
 reste (DVDNTH) ; division par zéro ou dépassement : `DVCR.OVF` levé, quotient saturé (le reste dans ces cas est
 une approximation, le dividende). Latence non modélisée, miroir `$20-3F` et interruption OVFIE non modélisés.
 Test `tests/test_sh2_divu.c` (3 cas, vert). Les autres registres internes (FRT, WDT, DMAC, INTC) restent de la RAM brute.
+
+## Timer libre FRT du SH-2 (2026-12-03)
+
+`FRC` (`$FFFFFE12`) compte à horloge/8 (1 cycle par instruction, 2 avec délai) ; le dépassement lève `FTCSR.OVF`.
+Non modélisés : sélection d'horloge de `TCR`, comparaisons de sortie (OCR), capture d'entrée, interruptions FRT.
+Contrôlé par `tests/test_sh2_divu.c` (800 nops → FRC ≈ 100). WDT, DMAC, INTC : encore de la RAM brute.
