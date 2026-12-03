@@ -16,7 +16,7 @@ static int write_le(FILE *f, uint32_t value, unsigned size) {
 }
 unsigned dp_dsy_env_interval(void) {
     const char *e = getenv("DEEPEEL_DSY_SNAP");
-    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 1;
+    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 30;
     return n ? n : 1;
 }
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval) {

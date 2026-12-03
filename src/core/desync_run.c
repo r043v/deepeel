@@ -3,6 +3,7 @@
 // compared.  The reference drivers are the internal subcommands `desync snes-reference` and
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
+#include "dsy_reader.h"
 #include "emuprofile.h"
 #include "dpjson.h"
 #include "desync.h"
@@ -510,6 +511,8 @@ static int run_all(Driver *dr, int n, const char *out) {
         Proc p = {0}; p.argv = dr[i].s.command; p.env = dr[i].s.settings; p.strip_dp = 1;
         const char *db = getenv("DEEPEEL_TASDB");
         if (db && !du_env_get(&p.env, "DEEPEEL_TASDB")) { char *ab = du_resolve(db); sv_set(&p.env, "DEEPEEL_TASDB", ab); free(ab); }
+        const char *snap = getenv("DEEPEEL_DSY_SNAP");   // the snapshot interval of the streams the drivers write
+        if (snap && !du_env_get(&p.env, "DEEPEEL_DSY_SNAP")) sv_set(&p.env, "DEEPEEL_DSY_SNAP", snap);
         p.cwd = du_fmt("%s/%s", out, dr[i].workdir); p.log = du_fmt("%s/%s", out, dr[i].log);
         pid[i] = du_spawn(&p, NULL); rc[i] = pid[i] < 0 ? -1 : 0;
     }
@@ -524,31 +527,24 @@ static int run_all(Driver *dr, int n, const char *out) {
 }
 
 static int validate_stream(const char *path, long first, long last, long stride) {
-    FILE *f = fopen(path, "rb"); const char *name = du_basename(path);
-    if (!f) FAIL("cannot open %s", path);
-    fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
-    uint8_t h[6]; char m[4];
-    if (fread(m, 1, 4, f) != 4) { fclose(f); FAIL("%s: truncated capture", name); }
-    if (memcmp(m, "DSY2", 4)) { fclose(f); FAIL("%s: expected DSY2", name); }
+    const char *name = du_basename(path);
+    DsyReader r;
+    if (!dsy_open(&r, path, '2')) FAIL("%s: expected an aligned DSY capture", name);   // DSY2, or DSY3 written aligned
+    r.strict = 1; r.quiet = 1; r.check_order = 0;
     for (long expected = first;; expected += stride) {
         if (expected >= last) expected = last;
-        if (fread(h, 1, 6, f) != 6) { fclose(f); FAIL("%s: truncated capture", name); }
-        long frame = h[0] | h[1] << 8 | h[2] << 16 | (long)h[3] << 24; int count = h[4] | h[5] << 8;
-        if (frame != expected || !count) { fclose(f); FAIL("%s: invalid capture at frame %ld", name, expected); }
-        char seen[32][256]; int ns = 0;
-        for (int k = 0; k < count; k++) {
-            uint8_t nl; char nm[256]; uint8_t lb[4];
-            if (fread(&nl, 1, 1, f) != 1 || fread(nm, 1, nl, f) != nl || fread(lb, 1, 4, f) != 4) { fclose(f); FAIL("%s: truncated capture", name); }
-            nm[nl] = 0; long len = lb[0] | lb[1] << 8 | lb[2] << 16 | (long)lb[3] << 24;
-            int dup = 0; for (int q = 0; q < ns; q++) dup |= !strcmp(seen[q], nm);
-            if (!nl || dup || !len || ftell(f) + len > size) { fclose(f); FAIL("%s: invalid domain at frame %ld", name, frame); }
-            if (ns < 32) strcpy(seen[ns++], nm);
-            fseek(f, len, SEEK_CUR);
-        }
+        DsyRec rec;
+        int rc = dsy_next(&r, &rec);
+        if (rc < 0) { dsy_close(&r); FAIL("%s: invalid capture at frame %ld", name, expected); }
+        if (rc == 0) { dsy_close(&r); FAIL("%s: truncated capture", name); }
+        int bad = (long)rec.frame != expected || !rec.n;
+        for (unsigned k = 0; !bad && k < rec.n; k++) bad = !rec.b[k].len;
+        dsy_rec_free(&rec);
+        if (bad) { dsy_close(&r); FAIL("%s: invalid capture at frame %ld", name, expected); }
         if (expected == last) break;
     }
-    int extra = fgetc(f) != EOF; fclose(f);
-    if (extra) FAIL("%s: captures past requested frame %ld", name, last);
+    DsyRec extra; int more = dsy_next(&r, &extra) != 0; dsy_rec_free(&extra); dsy_close(&r);
+    if (more) FAIL("%s: captures past requested frame %ld", name, last);
     return 1;
 }
 

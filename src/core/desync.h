@@ -15,7 +15,7 @@
 typedef struct DpDsyBase DpDsyBase;
 typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; } DpDsyWriter;
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: DSY1/DSY2, a full snapshot every record
-unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP (default 1)
+unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 30; 1 = the plain DSY1/DSY2 layout)
 struct DpMachine;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);

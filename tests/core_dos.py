@@ -1,3 +1,5 @@
+import os
+os.environ["DEEPEEL_DSY_SNAP"] = "1"   # these checks parse the plain per-record layout
 import json
 import pathlib
 import struct
