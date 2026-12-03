@@ -191,3 +191,15 @@ visible (224 par trame ; la 224ᵉ coïncide avec le VBlank-in) la source SCU 2 
 démarrage 2 est lancé. Le registre VCNT (VDP2 `+$0A`) suit le compteur de ligne (0 au début de la trame). Test :
 `saturn_hblank` (224 HBlank-in par trame, VCNT = 3 trois lignes après le retour à zéro). Observation du modèle, pas
 une mesure matérielle ; timers SCU : le timer 0 (source 3) se déclenche quand le compteur de ligne atteint T0C (`+$90`), le timer 1 (source 4) à chaque début de ligne si T1MD (`+$98`) bit 0, ou seulement sur la ligne du timer 0 avec le bit 8 ; la position en ligne T1S n’est pas modélisée (levée au début de ligne). Non modélisés : HCNT et le bit HBLANK de TVSTAT.
+
+## SH-2 esclave
+
+L'état contient un second jeu de registres (`slave`), son bloc sur puce (`slave_onchip`) et un drapeau `slave_on`.
+Les commandes SMPC `SSHON` (0x02) et `SSHOFF` (0x03) le démarrent (PC et SR du reset maître) et l'arrêtent.
+`saturn_step_slave` exécute une instruction esclave : elle échange temporairement registres et bloc sur puce avec ceux
+du maître, réutilise le même décodeur et le même bus, puis restitue. Le test `saturn_slave` épingle ce contrat.
+
+Limites : l'esclave n'est pas encore ordonnancé par `saturn_step` ni exploré par deepeel (les forks d'exploration ne
+portent qu'un CPU) ; chaque pas esclave fait avancer les périphériques comme un pas maître (le temps est donc compté
+deux fois si les deux CPU tournent) ; l'entrée de l'esclave est le PC du maître au reset, pas le vecteur BIOS réel ;
+les interruptions inter-processeurs (MINIT/SINIT) ne sont pas modélisées.
