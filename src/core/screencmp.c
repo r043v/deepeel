@@ -111,16 +111,24 @@ int dp_scr_compare(const char *pa, const char *pb, double threshold, uint8_t tol
         if (nm > cap) { xa = realloc(xa, nm * 4); xb = realloc(xb, nm * 4); cap = nm; }
         for (size_t i = 0; i < na; i++) xa[i] = expand(a.buf[i]);
         for (size_t i = 0; i < nb; i++) xb[i] = expand(b.buf[i]);
-        int cw = (int)a.w, ch = (int)a.h;
-        if (a.w != b.w || a.h != b.h) {
-            o->size_mismatch++; cw = (int)(a.w < b.w ? a.w : b.w); ch = (int)(a.h < b.h ? a.h : b.h); if (cw > DP_SCR_COARSE_W) cw = DP_SCR_COARSE_W; if (ch > DP_SCR_COARSE_H) ch = DP_SCR_COARSE_H;
+        // same width, different height: one side shows the overscan the other crops (NES 256x240 against BizHawk's 256x224):
+        // crop the taller picture symmetrically so the rows line up and the comparison stays exact instead of coarse
+        uint32_t aw = a.w, ah = a.h, bw = b.w, bh = b.h;
+        if (aw == bw && ah != bh) {
+            uint32_t d = ah > bh ? ah - bh : bh - ah, top = d / 2;
+            if (ah > bh) { memmove(xa, xa + (size_t)top * aw, (size_t)bh * aw * 4); ah = bh; }
+            else { memmove(xb, xb + (size_t)top * bw, (size_t)ah * bw * 4); bh = ah; }
+        }
+        int cw = (int)aw, ch = (int)ah;
+        if (aw != bw || ah != bh) {
+            o->size_mismatch++; cw = (int)(aw < bw ? aw : bw); ch = (int)(ah < bh ? ah : bh); if (cw > DP_SCR_COARSE_W) cw = DP_SCR_COARSE_W; if (ch > DP_SCR_COARSE_H) ch = DP_SCR_COARSE_H;
             size_t nc = (size_t)cw * ch; uint32_t *ra = malloc(nc * 4), *rb = malloc(nc * 4);
-            box_resample(xa, (int)a.w, (int)a.h, ra, cw, ch); box_resample(xb, (int)b.w, (int)b.h, rb, cw, ch);
+            box_resample(xa, (int)aw, (int)ah, ra, cw, ch); box_resample(xb, (int)bw, (int)bh, rb, cw, ch);
             memcpy(xa, ra, nc * 4); memcpy(xb, rb, nc * 4); free(ra); free(rb);
         }
-        if (a.w == b.w && a.h == b.h && remap) remap_palette(xa, xb, (size_t)cw * ch);
+        if (aw == bw && ah == bh && remap) remap_palette(xa, xb, (size_t)cw * ch);
         uint32_t dpx, tpx; double mae;
-        double pct = dp_flight_compare_screens(xa, cw, ch, xb, cw, ch, (a.w != b.w || a.h != b.h) && tol < DP_SCR_COARSE_TOL ? DP_SCR_COARSE_TOL : tol, &dpx, &tpx, &mae);
+        double pct = dp_flight_compare_screens(xa, cw, ch, xb, cw, ch, (aw != bw || ah != bh) && tol < DP_SCR_COARSE_TOL ? DP_SCR_COARSE_TOL : tol, &dpx, &tpx, &mae);
         o->compared++; sum += pct;
         if (pct > o->max_pct) { o->max_pct = pct; o->max_frame = a.frame; }
         int off = pct >= threshold;

@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Comparaison d'écran : surbalayage rogné (2026-12-03)
+
+`dp_scr_compare` (`src/core/screencmp.c`) rogne maintenant symétriquement l'image la plus haute quand les deux
+flux ont la même largeur et des hauteurs différentes (NES 256x240 du cœur contre 256x224 de BizHawk), au lieu
+de tomber sur la grille grossière 16x12 qui désalignait les 8 lignes de surbalayage. Avant ce correctif, tous les
+films NES divergeaient « dès la trame 1 » sur l'écran (65 à 93 % des pixels) ; après, les BizHawk 2.x concordent
+à 0,00-0,03 %. Observation de l'outil, pas une mesure de matériel. Test : `screencmp` (cas surbalayage).
+
 ## Correctifs J0 (0.29.0)
 
 Les correctifs relevés par la norme (`docs/COUVERTURE.fr.md` §10.12) :

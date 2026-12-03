@@ -42,6 +42,20 @@ int main(void) {
         setenv("DEEPEEL_SCREEN_OUT", "screencmp_b.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pb, 16, 16); dp_scr_close(w);
         assert(dp_scr_compare("screencmp_a.scr", "screencmp_b.scr", DP_SCR_DEFAULT_PCT, DP_SCR_DEFAULT_TOL, &s) && s.off == 1);
     }
+    // overscan: same width, the taller picture carries extra rows top and bottom (NES 240 against 224): cropped, compared exactly
+    {
+        uint32_t pa[16 * 16], pb[16 * 24]; DpScrWriter *w;
+        for (int i = 0; i < 256; i++) pa[i] = (i / 16) % 4 < 2 ? 0x204060 : 0xE0A020;
+        for (int i = 0; i < 16 * 24; i++) pb[i] = 0x000000;
+        memcpy(pb + 16 * 4, pa, sizeof pa);                       // 4 extra rows above and below
+        setenv("DEEPEEL_SCREEN_OUT", "screencmp_a.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pa, 16, 16); dp_scr_close(w);
+        setenv("DEEPEEL_SCREEN_OUT", "screencmp_b.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pb, 16, 24); dp_scr_close(w);
+        assert(dp_scr_compare("screencmp_a.scr", "screencmp_b.scr", DP_SCR_DEFAULT_PCT, DP_SCR_DEFAULT_TOL, &s) && s.off == 0 && s.size_mismatch == 0);
+        assert(dp_scr_compare("screencmp_b.scr", "screencmp_a.scr", DP_SCR_DEFAULT_PCT, DP_SCR_DEFAULT_TOL, &s) && s.off == 0 && s.size_mismatch == 0);
+        for (int i = 0; i < 256; i++) pb[16 * 4 + i] = i % 16 < 8 ? 0x204060 : 0xE0A020;   // the picture differs: must be seen
+        setenv("DEEPEEL_SCREEN_OUT", "screencmp_b.scr", 1); w = dp_scr_open_env(); dp_scr_put(w, 1, pb, 16, 24); dp_scr_close(w);
+        assert(dp_scr_compare("screencmp_a.scr", "screencmp_b.scr", DP_SCR_DEFAULT_PCT, DP_SCR_DEFAULT_TOL, &s) && s.off == 1);
+    }
     remove("screencmp_a.scr"); remove("screencmp_b.scr");
     return 0;
 }
