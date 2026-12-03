@@ -378,7 +378,7 @@ static unsigned events(DpMachine *m, DpEvent *out, unsigned max)
     return n;
 }
 
-static void set_input(DpMachine *m, uint32_t mask) { (void)m; (void)mask; }
+static void set_input(DpMachine *m, uint32_t mask) { DpSaturn *s = m->impl; s->runtime.state.pad[0] = (uint16_t)mask; }   // port 1; bit layout in saturn.h
 
 // Generic watch picture: the on-demand VDP renderer reads the machine without changing it, so watch(on) needs no state.
 static void watch_picture(DpMachine *m, int on) { (void)m; (void)on; }
@@ -451,7 +451,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame, .watch = watch_picture, .render = render_picture,
-        .dump_dsy = NULL, .domains = domains, .events = events, .advance_frame = advance_frame, .set_input = set_input,
+        .input_bits = 0x1FFFu, .dump_dsy = NULL, .domains = domains, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
     s->runtime.observe = bus_access;
