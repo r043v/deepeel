@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include "core/compat.h"
 #include "explore/md_ref_feed.h"
 #include "core/md5.h"
 #include "core/sha1.h"
@@ -2631,7 +2632,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -2816,6 +2817,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     }
     if (!strcmp(argv[1], "tasfetch")) return dp_tasfetch_command(argc, argv);
     if (!strcmp(argv[1], "tasdb")) return dp_tasdb_command(argc, argv);
+    if (!strcmp(argv[1], "compat")) return dp_compat_command(argc, argv);
     if (!strcmp(argv[1], "lr")) return dp_lr_command(argc, argv);
     if (!strcmp(argv[1], "bh")) return dp_bh_command(argc, argv);
     if (!strcmp(argv[1], "md")) return cmd_md(argc, argv);

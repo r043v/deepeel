@@ -379,7 +379,7 @@ if(SDL2_FOUND AND BUILD_GUI)
   add_compile_definitions(DP_HAS_GUI=1)
 endif()
 
-add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
+add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
 target_compile_definitions(deepeel_lib PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

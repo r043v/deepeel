@@ -1,0 +1,201 @@
+// compat.c: `deepeel compat table` renders output/compat/results.jsonl (+ docs/compat_manual.json for the platforms
+// without an automatic oracle) as the per-platform emulator tables of docs/COMPATIBILITE-MATRICE.fr.md
+// (green / orange / red).  C port of the former tools/compat_table.py; its output was byte-identical.
+#include "compat.h"
+#include "dpjson.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define GREEN "\xf0\x9f\x9f\xa2"
+#define ORANGE "\xf0\x9f\x9f\xa0"
+#define RED "\xf0\x9f\x94\xb4"
+
+typedef struct { const char *sys, *emu, *id, *result; JVal *root; } Row;
+typedef struct { const char *emu, *color; Row **rows; size_t nrows; char *detail; } Item;
+
+static char *slurp(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    size_t n = 0, cap = 1 << 16; char *p = malloc(cap + 1);
+    for (size_t r; (r = fread(p + n, 1, cap - n, f)) > 0;) { n += r; if (n == cap) p = realloc(p, (cap *= 2) + 1); }
+    fclose(f); p[n] = 0;
+    return p;
+}
+
+// "diverged (frame N" with N <= 2 and "sustained" on GB/GBC: the shape of a start-state mismatch of the harness
+static int inconclusive(const Row *r)
+{
+    if (strcmp(r->sys, "GB") && strcmp(r->sys, "GBC")) return 0;
+    if (strncmp(r->result, "diverged (frame ", 16) || !isdigit((unsigned char)r->result[16])) return 0;
+    return atol(r->result + 16) <= 2 && strstr(r->result, "sustained");
+}
+
+static const char *verdict(Row **rs, size_t n)
+{
+    size_t inc = 0;
+    for (size_t i = 0; i < n; i++) inc += inconclusive(rs[i]);
+    if (n && inc == n) return ORANGE;
+    int ok = 0, bad = 0, sustained = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (inc < n && inconclusive(rs[i])) continue;
+        if (!strncmp(rs[i]->result, "match", 5)) ok++;
+        if (!strncmp(rs[i]->result, "diverged", 8)) { bad++; if (strstr(rs[i]->result, "sustained")) sustained++; }
+    }
+    if (ok && !bad) return GREEN;
+    if (bad && !ok) return sustained ? RED : ORANGE;
+    return ORANGE;
+}
+
+// Byte length of the code points [from, to) of s (Python slices count code points, not bytes).
+static const char *cp_skip(const char *s, size_t n) { while (n-- && *s) { s++; while ((*s & 0xc0) == 0x80) s++; } return s; }
+
+static void cell(JBuf *o, const Row *r)
+{
+    const char *t = r->result;
+    if (!strncmp(t, "match", 5)) {   // "match (xxx)" -> "id : S (xxx)"
+        size_t n = strlen(t);
+        jb_printf(o, "%s : S (%.*s)", r->id, (int)(n > 8 ? n - 8 : 0), t + 7);
+    } else if (inconclusive(r)) {
+        jb_printf(o, "%s : non concluant (\xc3\xa9" "cart d\xc3\xa8s la trame 1, \xc3\xa9tat de d\xc3\xa9part du harnais \xc3\xa0 confirmer)", r->id);
+    } else if (strstr(t, ", screen ")) {
+        const char *e = strstr(t, "screen ") + 7; size_t n = strlen(e);
+        while (n && e[n - 1] == ')') n--;
+        jb_printf(o, "%s : \xc3\xa9" "cran %.*s", r->id, (int)n, e);
+    } else {
+        const char *f = strstr(t, "frame "), *b = strstr(t, " byte(s) differ, ");
+        if (f && b && isdigit((unsigned char)f[6]) && b > f + 6) {
+            const char *d = b; while (d > f + 6 && isdigit((unsigned char)d[-1])) d--;
+            const char *w = b + 17; size_t wl = 0; while (isalnum((unsigned char)w[wl]) || w[wl] == '_') wl++;
+            if (d < b && wl) {
+                jb_printf(o, "%s : diverge trame %ld (%.*s o., %.*s)", r->id, atol(f + 6), (int)(b - d), d, (int)wl, w);
+                return;
+            }
+        }
+        jb_printf(o, "%s : %.*s", r->id, (int)(cp_skip(t, 70) - t), t);
+    }
+}
+
+static int by_sys(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
+static int by_emu(const void *a, const void *b) { return strcmp(((const Item *)a)->emu, ((const Item *)b)->emu); }   // stable below
+
+int dp_compat_table(const char *root)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/output/compat/results.jsonl", root);
+    char *text = slurp(path);
+    if (!text) { fprintf(stderr, "compat table: cannot read %s\n", path); return 1; }
+    Row *rows = NULL; size_t nrows = 0, rcap = 0;
+    for (char *line = text, *nl; *line; line = nl ? nl + 1 : line + strlen(line)) {
+        nl = strchr(line, '\n'); if (nl) *nl = 0;
+        if (*line) {
+            JVal *v = dpj_parse(line);
+            if (v) {
+                if (nrows == rcap) rows = realloc(rows, (rcap = rcap ? rcap * 2 : 256) * sizeof *rows);
+                rows[nrows++] = (Row){ dpj_str(dpj_get(v, "sys"), ""), dpj_str(dpj_get(v, "emu"), ""), dpj_str(dpj_get(v, "id"), ""),
+                                        dpj_str(dpj_get(v, "result"), ""), v };
+            }
+        }
+        if (!nl) break;
+    }
+    snprintf(path, sizeof path, "%s/docs/compat_manual.json", root);
+    char *mtext = slurp(path);
+    JVal *manual = mtext ? dpj_parse(mtext) : NULL;
+    const size_t nmanual = manual ? manual->n : 0;
+
+    const char **systems = malloc((nrows + nmanual + 1) * sizeof *systems); size_t nsys = 0;
+    for (size_t i = 0; i < nrows + nmanual; i++) {
+        const char *s = i < nrows ? rows[i].sys : dpj_str(dpj_get(dpj_at(manual, i - nrows), "sys"), "");
+        size_t k = 0; while (k < nsys && strcmp(systems[k], s)) k++;
+        if (k == nsys) systems[nsys++] = s;
+    }
+    qsort(systems, nsys, sizeof *systems, by_sys);
+
+    JBuf o = { 0 };
+    static const char *const header[] = {
+    "# Matrice de compatibilité : émulateurs d'enregistrement, par plateforme",
+    "",
+    "Généré par `deepeel compat table` d'après `tools/compat_matrix.py` (rejeu des films TASVideos locaux contre l'émulateur source). Observations de l'outil (RAM à zéro, profils `profiles/compat`), **pas** des mesures de matériel.",
+    "",
+    "- 🟢 **S** : synchro confirmée contre l'émulateur réel (deux films concordants, ou le seul film disponible).",
+    "- 🟠 : partielle (divergence tardive ou transitoire, résultats mêlés) ou **non établie** (pas d'oracle sur ce poste, ROM absente, film trop court).",
+    "- 🔴 : désynchro franche (divergence soutenue ou dès les premières trames).",
+    "",
+    "**Critère d'écran** (`src/core/screencmp.h`, `desync run`) : quand les deux cœurs fournissent leur écran (cœurs BizHawk), le verdict vient de la comparaison trame par trame, pas de la RAM : une trame est « écartée » si au moins 5 % de ses pixels diffèrent de plus de 16 par canal (`--screen-pct`, `--screen-tol`). Moins de 3 trames écartées d'affilée et écran final égal : 🟢 (un octet de RAM qui diffère ne suffit pas) ; série de 3 à 29 qui se résorbe : 🟠 ; 30 d'affilée ou écran encore écarté à la fin : 🔴. Seuils estimés par l'outil, à ajuster sur mesures.",
+    "",
+    "Un émulateur s'arrête après 2 synchros confirmées (au plus 3 essais). Les résultats « erreur » (autre version de ROM, format de film) ne comptent pas comme essai.",
+    "",
+        NULL };
+    for (size_t i = 0; header[i]; i++) { jb_puts(&o, header[i]); jb_puts(&o, "\n"); }
+    int first_line = 1; (void)first_line;
+    for (size_t si = 0; si < nsys; si++) {
+        const char *sys = systems[si];
+        jb_printf(&o, "## %s\n\n| | \xc3\x89mulateur (r\xc3\xa9vision) | Films rejou\xc3\xa9s | D\xc3\xa9tail |\n|---|---|---|---|\n", sys);
+        Item *items = NULL; size_t nitems = 0;
+        // emulators of this system in first-seen order (the Python dict order)
+        const char **emus = malloc((nrows + 1) * sizeof *emus); size_t nemus = 0;
+        for (size_t i = 0; i < nrows; i++) {
+            if (strcmp(rows[i].sys, sys)) continue;
+            size_t k = 0; while (k < nemus && strcmp(emus[k], rows[i].emu)) k++;
+            if (k == nemus) emus[nemus++] = rows[i].emu;
+        }
+        items = calloc(nemus + nmanual + 1, sizeof *items);
+        for (size_t k = 0; k < nemus; k++) {
+            Row **rs = malloc((nrows + 1) * sizeof *rs), **real = malloc((nrows + 1) * sizeof *real); size_t n = 0, nr = 0;
+            for (size_t i = 0; i < nrows; i++) if (!strcmp(rows[i].sys, sys) && !strcmp(rows[i].emu, emus[k])) {
+                rs[n++] = &rows[i];
+                if (strncmp(rows[i].result, "error", 5)) real[nr++] = &rows[i];
+            }
+            JBuf d = { 0 };
+            Item *it = &items[nitems++];
+            it->emu = emus[k];
+            if (nr) {
+                it->color = verdict(real, nr); it->rows = real; it->nrows = nr;
+                for (size_t i = 0; i < nr; i++) { if (i) jb_puts(&d, "; "); cell(&d, real[i]); }
+            } else {
+                it->color = ORANGE; it->rows = rs; it->nrows = n;
+                const char *from = cp_skip(rs[0]->result, 7), *to = cp_skip(rs[0]->result, 90);
+                jb_printf(&d, "non testable : %.*s", (int)(to - from), from);
+            }
+            it->detail = d.p ? d.p : strdup("");
+        }
+        for (size_t m = 0; m < nmanual; m++) {
+            const JVal *e = dpj_at(manual, m);
+            if (strcmp(dpj_str(dpj_get(e, "sys"), ""), sys)) continue;
+            const char *c = dpj_str(dpj_get(e, "c"), "O");
+            Item *it = &items[nitems++];
+            it->emu = dpj_str(dpj_get(e, "emu"), "");
+            it->color = *c == 'G' ? GREEN : *c == 'R' ? RED : ORANGE;
+            it->detail = strdup(dpj_str(dpj_get(e, "note"), ""));
+        }
+        // stable sort by emulator name (insertion sort keeps the Python sorted() stability)
+        for (size_t i = 1; i < nitems; i++) {
+            Item x = items[i]; size_t j = i;
+            while (j > 0 && by_emu(&items[j - 1], &x) > 0) { items[j] = items[j - 1]; j--; }
+            items[j] = x;
+        }
+        for (size_t i = 0; i < nitems; i++) {
+            jb_printf(&o, "| %s | %s | ", items[i].color, items[i].emu);
+            if (!items[i].nrows) jb_puts(&o, "\xe2\x80\x94");
+            for (size_t r = 0; r < items[i].nrows; r++) { if (r) jb_puts(&o, ", "); jb_puts(&o, items[i].rows[r]->id); }
+            jb_printf(&o, " | %s |\n", items[i].detail);
+        }
+        jb_puts(&o, "\n");
+    }
+    snprintf(path, sizeof path, "%s/docs/COMPATIBILITE-MATRICE.fr.md", root);
+    FILE *f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "compat table: cannot write %s\n", path); return 1; }
+    size_t len = o.n; while (len && o.p[len - 1] == '\n') len--;   // "\n".join(out) ends with exactly one newline
+    fwrite(o.p, 1, len, f); fputc('\n', f); fclose(f);
+    return 0;
+}
+
+int dp_compat_command(int argc, char **argv)
+{
+    if (argc >= 3 && !strcmp(argv[2], "table")) return dp_compat_table(argc >= 4 ? argv[3] : ".");
+    fprintf(stderr, "usage: deepeel compat table [ROOT]\n");
+    return 2;
+}
