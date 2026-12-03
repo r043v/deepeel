@@ -110,4 +110,42 @@ void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc);
 void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame);
 int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f);
 
+typedef struct RegWalk RegWalk;
+#define REG_IND_CAP 8            // distinct resolutions followed at one indirect site
+#define REG_SET_CAP (1u << 16)   // initial per-worker seed dedup; grows by rehashing up to REG_SET_CEIL (the Sega closure's node cap is 262144)
+#define REG_SET_CEIL (1u << 20)  // hard ceiling of the dedup set: beyond it seeds are refused and counted (memory bound)
+struct RegWalk {
+    DpCoreResult *r;
+    const DpCoreConfig *cfg;
+    size_t rom_size;
+    uint64_t *set;          // (rom index, regstate hash) already seeded
+    unsigned set_cap, set_n;
+    uint8_t *site_seeds;    // direct-mapped per site: seed walks accepted
+    uint8_t *ind_vals;      // direct-mapped per site: resolutions followed at an indirect site
+    uint32_t mask;          // direct-mapped mask of the two tables above
+    uint8_t *provd;         // per rom index bit: the constant read was already recorded
+};
+#define DP_CODE_TABLE_MAX 256   // entries followed per code table (byte-indexed dispatch: object ids reach 0xFF)
+// the static passes (core_closure.c)
+uint64_t reg_hash(const DpRegState *s);
+int regwalk_seen(RegWalk *rw, uint64_t key);
+int regwalk_insert(RegWalk *rw, uint64_t key);
+int code_table_resolve(DpMachine *m, const DpIsa *isa, DpCodeTable *t, const DpRegState *rs);
+unsigned code_table_targets(DpMachine *m, const DpIsa *isa, const DpCodeTable *t, uint32_t *out, unsigned max);
+int chain_short(DpMachine *m, const DpIsa *isa, uint32_t pc);
+int chain_plausible(DpMachine *m, const DpIsa *isa, uint32_t pc);
+int chain_legal(DpMachine *m, const DpIsa *isa, uint32_t pc);
+int chain_stub(DpMachine *m, const DpIsa *isa, uint32_t pc);
+void closure_walk(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t root, RegWalk *rw);
+void closure_walk_untrusted(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t root, RegWalk *rw);
+void closure_walk_regs(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t root, const DpRegState *regs, RegWalk *rw);
+void static_proof(DpCoreResult *r, const DpMachine *m, const DpCoreConfig *cfg);
+void speculative_gaps(DpCoreResult *r, const DpIsa *isa, const DpCoreConfig *cfg, const DpMachine *mach, unsigned win);
+void speculative_gaps_pages(DpCoreResult *r, const DpIsa *isa, const DpCoreConfig *cfg, const DpMachine *mach);
+void closure_abs_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t ta, RegWalk *rw);
+void closure_jp_table(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg, const DpIsa *isa, uint32_t pc, unsigned pair, const uint32_t *ring, unsigned nring, RegWalk *rw);
+void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const DpCodeTable *t, RegWalk *rw);
+void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, uint8_t how, uint16_t origin, uint8_t actor);
+int rom_ramp(DpMachine *m, uint32_t pc, uint8_t v);
+
 #endif
