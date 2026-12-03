@@ -1,0 +1,31 @@
+// SCU DMA, indirect mode: a table of {bytes, destination, source | end<<31} entries in WRAM is walked to the end flag.
+#include "saturn.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void p32(Saturn *s, uint32_t a, uint32_t v) { for (int i = 0; i < 4; i++) saturn_poke(s, a + i, (uint8_t)(v >> (24 - 8 * i))); }
+
+int main(void)
+{
+    Saturn *s = calloc(1, sizeof *s);
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    const uint8_t code[] = { 0x21, 0x32, 0x00, 0x09 };   // mov.l r3,@r1 ; nop
+    saturn_load(s, 0x06004000u, code, sizeof code);
+    for (int i = 0; i < 12; i++) { saturn_poke(s, 0x06007000u + i, (uint8_t)(0x10 + i)); saturn_poke(s, 0x06007100u + i, (uint8_t)(0x80 + i)); }
+    p32(s, 0x06005000u, 8);  p32(s, 0x06005004u, 0x06006000u); p32(s, 0x06005008u, 0x06007000u);
+    p32(s, 0x0600500cu, 4);  p32(s, 0x06005010u, 0x06006100u); p32(s, 0x06005014u, 0x06007100u | 0x80000000u);
+    p32(s, 0x25fe0000u + 4, 0x06005000u);                 // write register holds the table in indirect mode
+    p32(s, 0x25fe0000u + 0x0c, 0x102);                    // read advances, write +4
+    p32(s, 0x25fe0000u + 0x14, 7 | (1u << 24));           // start by write, indirect
+    s->state.cpu.r[1] = 0x25fe0010u; s->state.cpu.r[3] = 1;
+    saturn_step(s);
+    int fail = 0;
+    for (int i = 0; i < 8; i++) if (saturn_peek(s, 0x06006000u + i) != 0x10 + i) fail = 1;
+    for (int i = 0; i < 4; i++) if (saturn_peek(s, 0x06006100u + i) != 0x80 + i) fail = 1;
+    if (saturn_peek(s, 0x06006104u) != 0) fail = 1;
+    if (s->state.dma_unsupported) fail = 1;
+    puts(fail ? "scu indirect dma: FAIL" : "scu indirect dma: ok");
+    free(s);
+    return fail;
+}

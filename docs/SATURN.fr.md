@@ -142,8 +142,8 @@ l'outil, pas une mesure matérielle.
 Le mode indirect est modélisé : le registre d'écriture du canal désigne une table en WRAM d'entrées de 12 octets
 `{octets, destination, source | fin<<31}`, parcourue jusqu'au bit de fin (256 entrées au plus), chaque entrée
 suivant le même chemin de copie (observateurs, enregistrements ROM→RAM) que le mode direct. Une table hors
-WRAM ou un bus non modélisé reste compté dans `dma_unsupported` (source IRQ 12). **Aucun test dédié** : les
-fixtures actuelles n'exercent pas le DMA SCU ; seuls les 5 tests Saturn existants ont été rejoués (verts).
+WRAM ou un bus non modélisé reste compté dans `dma_unsupported` (source IRQ 12). **Test** `tests/test_saturn_scu_dma.c` (table de 2 entrées, fin respectée, vert) ; avant lui les
+fixtures n'exerçaient pas le DMA SCU.
 
 ## Diviseur matériel SH-2 (DIVU) (2026-12-03)
 
