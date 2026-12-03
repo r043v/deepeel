@@ -260,10 +260,170 @@ int dp_compat_audit(const char *doc, const char *dest)
     return nprob ? 1 : 0;
 }
 
+// ---- compat compare: cross-platform comparative table (C port of the former tools/compare_platforms.py) ----
+// Walks campaign directories, reads every summary.json and renders one markdown row per ROM grouped by platform
+// plus a per-platform aggregate.  Every field is best-effort: a missing one prints as an em dash.  The numbers are
+// observations of the tool (concrete machine, zeroed RAM), never hardware measurements.
+#include <dirent.h>
+#include <sys/stat.h>
+
+typedef struct { int plat; char *rom; int has[6]; double v[6]; size_t order; } CmpRow;   // size known inferred steps paths forks exec -> 0..5 (+ see below)
+enum { C_SIZE, C_KNOWN, C_INFERRED, C_STEPS, C_PATHS, C_FORKS };   // exec bytes live in the extra row fields below
+typedef struct { CmpRow r; int has_exec; double exec; } CmpFull;
+
+static const char *const CMP_PLATFORMS[] = { "gb", "nes", "md", "sg", "sms", "gg", "msx", "pce", NULL };
+
+static int cmp_platform(const char *path, const JVal *summary)
+{
+    // first path component equal to a platform or starting with "<platform>-"
+    char *copy = strdup(path), *save = NULL;
+    for (char *part = strtok_r(copy, "/\\", &save); part; part = strtok_r(NULL, "/\\", &save))
+        for (int p = 0; CMP_PLATFORMS[p]; p++) {
+            size_t n = strlen(CMP_PLATFORMS[p]);
+            if (!strcmp(part, CMP_PLATFORMS[p]) || (!strncmp(part, CMP_PLATFORMS[p], n) && part[n] == '-')) { free(copy); return p; }
+        }
+    free(copy); (void)summary;
+    return 99;   // unknown platform: sorted last, absent from the aggregate (its name is not printed by the Python tool either way)
+}
+
+static const JVal *num_of(const JVal *v) { return v && v->t == J_NUM ? v : NULL; }
+static int truthy(const JVal *v) { return v && ((v->t == J_NUM && v->num != 0) || (v->t == J_STR && v->str && *v->str) || (v->t == J_BOOL && v->boolean)); }
+
+static void fmt_int(JBuf *o, int has, double v)
+{
+    if (!has) { jb_puts(o, "\xe2\x80\x94"); return; }
+    char digits[64]; snprintf(digits, sizeof digits, "%.0f", v < 0 ? -v : v);
+    size_t n = strlen(digits);
+    if (v < 0) jb_puts(o, "-");
+    for (size_t i = 0; i < n; i++) { if (i && (n - i) % 3 == 0) jb_puts(o, " "); char c[2] = { digits[i], 0 }; jb_puts(o, c); }
+}
+
+static void fmt_pct(JBuf *o, int has, double v)
+{
+    if (!has) jb_puts(o, "\xe2\x80\x94"); else jb_printf(o, "%.1f %%", v);
+}
+
+static void walk_summaries(const char *dir, char ***paths, size_t *n, size_t *cap)
+{
+    DIR *d = opendir(dir);
+    if (!d) return;
+    char **names = NULL; size_t nn = 0, nc = 0;
+    for (struct dirent *e; (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (nn == nc) names = realloc(names, (nc = nc ? nc * 2 : 16) * sizeof *names);
+        names[nn++] = strdup(e->d_name);
+    }
+    closedir(d);
+    qsort(names, nn, sizeof *names, by_sys);
+    for (size_t i = 0; i < nn; i++) {
+        char full[2048]; snprintf(full, sizeof full, "%s/%s", dir, names[i]);
+        struct stat st;
+        if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) walk_summaries(full, paths, n, cap);
+        else if (!strcmp(names[i], "summary.json")) {
+            if (*n == *cap) *paths = realloc(*paths, (*cap = *cap ? *cap * 2 : 16) * sizeof **paths);
+            (*paths)[(*n)++] = strdup(full);
+        }
+        free(names[i]);
+    }
+    free(names);
+}
+
+static int cmp_rows(const void *a, const void *b)
+{
+    const CmpFull *x = a, *y = b;
+    if (x->r.plat != y->r.plat) return x->r.plat < y->r.plat ? -1 : 1;
+    int c = strcmp(x->r.rom, y->r.rom);
+    if (c) return c;
+    return x->r.order < y->r.order ? -1 : x->r.order > y->r.order;
+}
+
+int dp_compat_compare(int argc, char **argv)
+{
+    const char *out_path = NULL; const char *dirs[64]; int nd = 0;
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--out") && i + 1 < argc) out_path = argv[++i];
+        else if (nd < 64) dirs[nd++] = argv[i];
+    }
+    if (!nd) { fprintf(stderr, "usage: deepeel compat compare DIR... [--out FILE]\n"); return 2; }
+    CmpFull *rows = NULL; size_t nrows = 0, rcap = 0;
+    for (int d = 0; d < nd; d++) {
+        char **paths = NULL; size_t np = 0, pc = 0;
+        walk_summaries(dirs[d], &paths, &np, &pc);
+        for (size_t i = 0; i < np; i++) {
+            char *text = slurp(paths[i]);
+            JVal *sum = text ? dpj_parse(text) : NULL;
+            if (!sum) { fprintf(stderr, "compare_platforms: %s: unreadable summary\n", paths[i]); continue; }
+            if (nrows == rcap) rows = realloc(rows, (rcap = rcap ? rcap * 2 : 32) * sizeof *rows);
+            CmpFull *r = &rows[nrows]; memset(r, 0, sizeof *r); r->r.order = nrows++;
+            r->r.plat = cmp_platform(paths[i], sum);
+            const JVal *rom = dpj_get(sum, "rom"), *map = dpj_get(sum, "map"), *c = dpj_get(sum, "counters");
+            const JVal *title = dpj_get(rom, "title");
+            if (truthy(title) && title->t == J_STR) r->r.rom = strdup(title->str);
+            else {   // basename of the summary's directory
+                char *dup = strdup(paths[i]); char *slash = strrchr(dup, '/'); if (slash) *slash = 0;
+                char *base = strrchr(dup, '/'); r->r.rom = strdup(base ? base + 1 : dup); free(dup);
+            }
+            const JVal *known = dpj_get(sum, "known_pct");
+            if (!known || known->t == J_NULL) known = dpj_get(map, "known_pct");
+            if (num_of(known)) { r->r.has[C_KNOWN] = 1; r->r.v[C_KNOWN] = known->num; }
+            const JVal *size = dpj_get(rom, "size");
+            if (!truthy(size)) size = dpj_get(rom, "bytes");
+            if (!truthy(size)) { size = dpj_get(sum, "prg_size"); if (!size) size = dpj_get(sum, "rom_size"); }
+            if (num_of(size)) { r->r.has[C_SIZE] = 1; r->r.v[C_SIZE] = size->num; }
+            const JVal *inf = dpj_get(map, "inferred_pct"); if (!inf) inf = dpj_get(sum, "inferred_pct");
+            if (num_of(inf)) { r->r.has[C_INFERRED] = 1; r->r.v[C_INFERRED] = inf->num; }
+            const JVal *steps = dpj_get(c, "steps"), *paths_v = dpj_get(c, "paths");
+            if (num_of(steps)) { r->r.has[C_STEPS] = 1; r->r.v[C_STEPS] = steps->num; }
+            if (num_of(paths_v)) { r->r.has[C_PATHS] = 1; r->r.v[C_PATHS] = paths_v->num; }
+            const JVal *forks = dpj_get(c, "forks");
+            if (!truthy(forks)) forks = dpj_get(c, "forks_branch");
+            if (num_of(forks)) { r->r.has[C_FORKS] = 1; r->r.v[C_FORKS] = forks->num; }
+            const JVal *ex = dpj_get(c, "exec_bytes");
+            if (num_of(ex)) { r->has_exec = 1; r->exec = ex->num; }
+        }
+    }
+    if (!nrows) { fprintf(stderr, "compare_platforms: no summary.json found\n"); return 1; }
+    qsort(rows, nrows, sizeof *rows, cmp_rows);
+    JBuf o = { 0 };
+    jb_puts(&o, "# Tableau comparatif des plateformes\n\nObservations de l'outil (machine concr\xc3\xa8te, RAM \xc3\xa0 z\xc3\xa9ro) \xe2\x80\x94 pas des mesures de mat\xc3\xa9riel. "
+                "Les budgets diff\xc3\xa8rent d'une campagne \xc3\xa0 l'autre : le tableau compare ce qui a \xc3\xa9t\xc3\xa9 ex\xc3\xa9" "cut\xc3\xa9, pas la difficult\xc3\xa9 intrins\xc3\xa8que des plateformes.\n\nSources : ");
+    for (int i = 0; i < nd; i++) jb_printf(&o, "%s`%s/`", i ? ", " : "", dirs[i]);
+    jb_puts(&o, ".  G\xc3\xa9n\xc3\xa9r\xc3\xa9 par `deepeel compat compare`.\n");
+    int cur = -1;
+    for (size_t i = 0; i < nrows; i++) {
+        const CmpFull *r = &rows[i];
+        if (r->r.plat != cur) {
+            cur = r->r.plat;
+            jb_printf(&o, "\n## %s\n\n| ROM | taille | connu | inf\xc3\xa9r\xc3\xa9 | pas | courses | fourches | octets ex\xc3\xa9" "cut\xc3\xa9s |\n|---|---|---|---|---|---|---|---|\n",
+                      cur < 8 ? CMP_PLATFORMS[cur] : "?");
+        }
+        jb_printf(&o, "| %s | ", r->r.rom);
+        fmt_int(&o, r->r.has[C_SIZE], r->r.v[C_SIZE]); jb_puts(&o, " | ");
+        fmt_pct(&o, r->r.has[C_KNOWN], r->r.v[C_KNOWN]); jb_puts(&o, " | ");
+        fmt_pct(&o, r->r.has[C_INFERRED], r->r.v[C_INFERRED]); jb_puts(&o, " | ");
+        fmt_int(&o, r->r.has[C_STEPS], r->r.v[C_STEPS]); jb_puts(&o, " | ");
+        fmt_int(&o, r->r.has[C_PATHS], r->r.v[C_PATHS]); jb_puts(&o, " | ");
+        fmt_int(&o, r->r.has[C_FORKS], r->r.v[C_FORKS]); jb_puts(&o, " | ");
+        fmt_int(&o, r->has_exec, r->exec); jb_puts(&o, " |\n");
+    }
+    jb_puts(&o, "\n## Agr\xc3\xa9gat par plateforme\n\n| plateforme | ROMs | connu moyen |\n|---|---|---|\n");
+    for (int p = 0; CMP_PLATFORMS[p]; p++) {
+        int n = 0; double sum = 0;
+        for (size_t i = 0; i < nrows; i++) if (rows[i].r.plat == p && rows[i].r.has[C_KNOWN]) { n++; sum += rows[i].r.v[C_KNOWN]; }
+        if (n) jb_printf(&o, "| %s | %d | %.1f %% |\n", CMP_PLATFORMS[p], n, sum / n);
+    }
+    FILE *f = out_path ? fopen(out_path, "wb") : stdout;
+    if (!f) { fprintf(stderr, "compare_platforms: cannot write %s\n", out_path); return 1; }
+    fwrite(o.p, 1, o.n, f);
+    if (out_path) fclose(f); else fflush(f);
+    return 0;
+}
+
 int dp_compat_command(int argc, char **argv)
 {
     if (argc >= 3 && !strcmp(argv[2], "table")) return dp_compat_table(argc >= 4 ? argv[3] : ".");
     if (argc >= 4 && !strcmp(argv[2], "audit")) return dp_compat_audit(argv[3], argc >= 5 ? argv[4] : NULL);
-    fprintf(stderr, "usage: deepeel compat table [ROOT] | compat audit COUVERTURE.fr.md [OUT.md]\n");
+    if (argc >= 3 && !strcmp(argv[2], "compare")) return dp_compat_compare(argc - 3, argv + 3);
+    fprintf(stderr, "usage: deepeel compat table [ROOT] | compat audit COUVERTURE.fr.md [OUT.md] | compat compare DIR... [--out FILE]\n");
     return 2;
 }

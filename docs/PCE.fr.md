@@ -232,7 +232,7 @@ Observations de l'outil, pas des mesures de matériel.
 `pce explore --summary FILE` écrit le même profil JSON de campagne que MD
 (deepeel, platform, rom_size, classes du map, known_pct, compteurs de pas,
 courses, fourches, coupes, exécution hors ROM) : la matière première de
-`tools/compare_platforms.py`, qui alimente la ligne PCE du tableau comparatif
+`deepeel compat compare`, qui alimente la ligne PCE du tableau comparatif
 `docs/COMPARATIF.fr.md`. Test `pce_summary`. Première observation (Raiden
 USA, 5 M pas, borné 120 s) : 18,3 % connus — cohérent avec le tableau
 ci-dessus (les données de niveaux ne se révèlent qu'en jouant).
