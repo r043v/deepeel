@@ -38,6 +38,12 @@ def main(executable, fixtures_directory):
         }
         for name, data in fixtures.items():
             (root / name).write_bytes(b"DSY2" + data)
+        # the comparator names the first differing event of an "events" block
+        ev = lambda clock, kind, pc: struct.pack("<IIII", clock, kind, pc, 0)
+        (root / "ev_a").write_bytes(b"DSY1" + record(1, ("events", ev(5, 1, 0x100))))
+        (root / "ev_b").write_bytes(b"DSY1" + record(1, ("events", ev(5, 4, 0x104))))
+        out = subprocess.run([executable, "desync", str(root / "ev_a"), str(root / "ev_b")], text=True, capture_output=True).stdout
+        assert "event #0 A: irq" in out and "event #0 B: reg" in out, out
 
         def inspect(exit_code, *names):
             result = subprocess.run(

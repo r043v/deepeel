@@ -167,6 +167,22 @@ static void ring_dump(const char *dir, char side, const Rec *r) {
     }
 }
 
+// the "events" block is 16-byte entries (clock, kind | arg << 16, pc, value): name the first pair that differs
+static void explain_events(FILE *out, const Blk *a, const Blk *b) {
+    static const char *kn[] = { "?", "irq", "dma", "bank", "reg" };
+    unsigned na = a->len / 16, nb = b->len / 16, n = na < nb ? na : nb, i = 0;
+    while (i < n && !memcmp(a->d + i * 16, b->d + i * 16, 16)) i++;
+    if (i == n && na == nb) return;
+    for (unsigned side = 0; side < 2; side++) {
+        const Blk *x = side ? b : a; unsigned cnt = side ? nb : na;
+        if (i >= cnt) { fprintf(out, "    event #%u: %c has none (%u event(s))\n", i, side ? 'B' : 'A', cnt); continue; }
+        const uint8_t *q = x->d + i * 16; uint32_t v[4];
+        for (unsigned k = 0; k < 4; k++) v[k] = q[k * 4] | q[k * 4 + 1] << 8 | q[k * 4 + 2] << 16 | (uint32_t)q[k * 4 + 3] << 24;
+        unsigned kind = v[1] & 0xFFFF; 
+        fprintf(out, "    event #%u %c: %s arg=%u clock=%u pc=%08x value=%08x\n", i, side ? 'B' : 'A', kind < 5 ? kn[kind] : "?", v[1] >> 16, v[0], v[2], v[3]);
+    }
+}
+
 int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared) {
     DsyReader fa, fb;
     if (!dsy_open(&fa, pa, '1') || !dsy_open(&fb, pb, '1')) {
@@ -202,6 +218,7 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
             unsigned shown = 0;
             for (uint32_t k = 0; k < a->b[i].len && k < y->len && shown < show; k++)
                 if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x\n", k, a->b[i].d[k], y->d[k]); shown++; }
+            if (!strcmp(a->b[i].name, "events")) explain_events(out, &a->b[i], y);
         }
         for (unsigned i = 0; i < b->n; i++) if (!find(a, b->b[i].name)) fprintf(out, "  block %-10s only in B\n", b->b[i].name);
         // history: the window's earlier frames, oldest first, with the per-block difference count (all ignored bytes excluded)
