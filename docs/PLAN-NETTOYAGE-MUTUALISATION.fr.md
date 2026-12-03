@@ -204,3 +204,8 @@ Contre un flux Yabause (240pSuite, BIOS US), `deepeel desync yb.dsy me.dsy --off
 (HWRAM `$06000000`–`$06001FFF`) en avance de quelques octets côté cœur (26 octets à la trame 20, nature sous-trame) ;
 hors de cette zone l'accord tient jusqu'à la trame 72, où Yabause écrit en HWRAM `$06010002`… des données que le cœur
 n'a pas (piste : fidélité du CD block pendant le chargement). À reprendre à partir de là.
+
+Sonde `saturn_bios_probe BIOS ISO PAS` (`tools/`, cible CMake `saturn_bios_probe`) : avec le BIOS US et 240pSuite, le cœur
+exécute le BIOS, le CD block reçoit 21 commandes vers 50 M de pas puis ~22 par 10 M de pas, 0 non gérée, et le PC arrive
+dans le code du disque (`$0602xxxx`, boucle d'attente `$060402e4`). Le BIOS réel démarre donc le jeu de bout en bout ;
+l'écart à Yabause (trame 72) est un écart de rythme du chargement CD, pas un échec de chargement.
