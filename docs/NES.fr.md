@@ -87,7 +87,7 @@ devient une graine de fourche. Formats :
 Le rejeu est **best-effort** : un film enregistré sur une autre version de
 la ROM (ou une autre région — les TAS NES DuckTales sont NTSC/USA, la ROM
 du dépôt d'essai est Europe/PAL) désynchronise à la première divergence ;
-l'exploration par fourches prend le relais. `tools/tasvideos_fetch.py
+l'exploration par fourches prend le relais. `deepeel tasfetch
 ROM.nes DIR --system NES [--game "DuckTales"]` télécharge les films.
 
 ## Sessions de jeu

@@ -86,13 +86,15 @@ static void urlenc(const char *in, char *out, size_t cap) {
     out[k] = 0;
 }
 /* Game ids whose TASVideos name equals the ROM's title (file name without extension and "(...)" tags). */
+static const char *g_system, *g_game;   /* --system / --game overrides of the ROM-derived lookup */
 static int games_of_rom(const char *rom, long *ids, int max) {
     const char *b = strrchr(rom, '/'); b = b ? b + 1 : rom;
     char raw[256], title[256], q[800], url[1024]; size_t k = 0;
     for (int depth = 0; *b && k + 1 < sizeof raw; b++) { if (*b == '(') depth++; else if (*b == ')') { if (depth) depth--; } else if (!depth) raw[k++] = *b; }
     raw[k] = 0; char *dot = strrchr(raw, '.'); if (dot) *dot = 0;
+    if (g_game) snprintf(raw, sizeof raw, "%s", g_game);
     norm(raw, title, sizeof title);
-    urlenc(raw, q, sizeof q); char sys[128]; urlenc(system_of(rom), sys, sizeof sys);
+    urlenc(raw, q, sizeof q); char sys[128]; urlenc(g_system ? g_system : system_of(rom), sys, sizeof sys);
     snprintf(url, sizeof url, "https://tasvideos.org/Games/List?SearchTerms=%s&System=%s", q, sys);
     size_t n; unsigned char *h = fetch(url, &n); if (!h) return 0;
     h = realloc(h, n + 1); h[n] = 0; int c = 0;
@@ -127,16 +129,45 @@ static int ids_merge(const char *html, char suffix, long *ids, int have, int max
     return have;
 }
 
+/* `deepeel tasfetch --search TERMS [--system S]`: list the Games-list entries matching TERMS (id, name, URL). */
+static int search_games(const char *terms, const char *system) {
+    char q[800], sys[128], url[1024]; urlenc(terms, q, sizeof q); urlenc(system ? system : "", sys, sizeof sys);
+    snprintf(url, sizeof url, "https://tasvideos.org/Games/List?SearchTerms=%s&System=%s", q, sys);
+    size_t n; unsigned char *h = fetch(url, &n); if (!h) { fprintf(stderr, "game search failed\n"); return 1; }
+    h = realloc(h, n + 1); h[n] = 0;
+    long seen[512]; int c = 0;
+    for (const char *p = (char *)h; (p = strstr(p, "href=\"/")); p += 7) {
+        char *end; long v = strtol(p + 7, &end, 10);
+        if (end == p + 7 || *end != 'G' || end[1] != '"') continue;
+        const char *gt = strchr(end, '>'), *lt = gt ? strchr(gt, '<') : 0; if (!lt) continue;
+        gt++; while (gt < lt && isspace((unsigned char)*gt)) gt++;
+        const char *e = lt; while (e > gt && isspace((unsigned char)e[-1])) e--;
+        if (e == gt) continue;
+        int dup = 0; for (int i = 0; i < c; i++) dup |= seen[i] == v;
+        if (dup || c >= 512) continue;
+        seen[c++] = v; printf("%ldG  %.*s   https://tasvideos.org/%ldG\n", v, (int)(e - gt), gt, v);
+    }
+    free(h); return 0;
+}
+
 int dp_tasfetch_command(int argc, char **argv) {   /* argv: deepeel tasfetch GAME OUT [--list] [--max N] */
-    const char *target = 0, *out = 0; int list = 0, mx = 1 << 30;
+    const char *target = 0, *out = 0, *search = 0, *gidlist = 0; int list = 0, mx = 1 << 30;
+    g_system = g_game = 0;
     for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "--list")) list = 1;
+        if (!strcmp(argv[i], "--search") && i + 1 < argc) search = argv[++i];
+        else if (!strcmp(argv[i], "--system") && i + 1 < argc) g_system = argv[++i];
+        else if (!strcmp(argv[i], "--game") && i + 1 < argc) g_game = argv[++i];
+        else if (!strcmp(argv[i], "--game-id") && i + 1 < argc) gidlist = argv[++i];
+        else if (!strcmp(argv[i], "--list")) list = 1;
         else if (!strcmp(argv[i], "--max") && i + 1 < argc) mx = atoi(argv[++i]);
         else if (!target) target = argv[i]; else if (!out) out = argv[i];
     }
-    if (!target || !out) { fprintf(stderr, "usage: deepeel tasfetch GAME_ID|NNNG|URL OUT_DIR [--list] [--max N]\n"); return 2; }
+    if (search) return search_games(search, g_system);
+    if (!target || !out) { fprintf(stderr, "usage: deepeel tasfetch GAME_ID|NNNG|URL|ROM OUT_DIR [--game-id N[,N]] [--game NAME] [--system S] [--list] [--max N]\n       deepeel tasfetch --search TERMS [--system S]\n"); return 2; }
     long gids[16]; int ng = 0;
-    if (access(target, R_OK) == 0) ng = games_of_rom(target, gids, 16);
+    for (const char *g = gidlist; g && *g && ng < 16;) { char *e; long v = strtol(g, &e, 10); if (e == g) break; gids[ng++] = v; g = *e == ',' ? e + 1 : e; }
+    if (ng) { /* explicit ids: no lookup */ }
+    else if (access(target, R_OK) == 0) ng = games_of_rom(target, gids, 16);
     else { const char *d = target; while (*d && !isdigit((unsigned char)*d)) d++; long g = strtol(d, 0, 10); if (g > 0) gids[ng++] = g; }
     if (!ng) { fprintf(stderr, "no TASVideos game found for '%s'\n", target); return 2; }
     static long mids[4096], sids[4096]; char url[256]; size_t n; int nm = 0, ns = 0;

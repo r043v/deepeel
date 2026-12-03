@@ -3422,7 +3422,7 @@ Prendre tous les films possible est la norme : plus de plafond de 8 films
 chaque worker dont le film se termine enchaîne sur le suivant non réclamé
 (état d'allumage, profil de synchro propre au film) : « TAS queue: worker N
 starts movie k/n ». Un film refusé (autre ROM) est sauté, déjà rapporté ;
-la fin de `--tas-solo` attend la file vide. `tasvideos_fetch.py` lit la
+la fin de `--tas-solo` attend la file vide. `deepeel tasfetch` lit la
 Subs-List du jeu (tous statuts). Test : 20 copies d'un film sur 16 machines,
 4 films en file, tous rejoués.
 

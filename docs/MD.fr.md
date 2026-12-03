@@ -313,7 +313,7 @@ Référence Gens-rr (v11c, sous wine) : `tools/gens_dump.lua` rejoue le film et 
 
 ### Re-mesure Gens-rr (13 novembre 2026) : film 1843S (Sonic 1, GMV 6 boutons)
 
-`tools/tasvideos_fetch.py` a re-téléchargé les 27 films Sonic 1 (`tas/sonic1-refetch`) : les liens de
+`deepeel tasfetch` a re-téléchargé les 27 films Sonic 1 (`tas/sonic1-refetch`) : les liens de
 `tas/games/sonic-md-all` étaient cassés. `md_compare_reference` acceptait seulement les GMV à 2 manettes 3
 boutons (`33`) ; il accepte maintenant `3` ou `6` par port (les films « 66 » dont les octets d'entrée sont
 `FF FF` en dehors du premier). Observations de l'outil (pas des mesures matérielles), ROM USA/Europe, 3000 trames :

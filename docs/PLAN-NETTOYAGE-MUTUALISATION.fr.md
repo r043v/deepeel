@@ -195,3 +195,4 @@ de la factorisation possible est inconnue, d'où un audit par couche avant de d�
 
 
 **Note D1 (2026-12-03).** `tools/scan_all.py` n'est référencé par aucun test ni par le code ; son mode `scan-z80` passait `--indirect-total`, option disparue du noyau (retirée du script), et son `digest` lit le schéma de `summary.json` de l'ère 0.249 (`closure`, `tree`, `queue_overflows`…) non revérifié contre le noyau actuel. Avant de le porter en C, décider s'il est encore utilisé : le porter à l'aveugle figerait un schéma peut-être périmé.
+**`tasvideos_fetch` porté (2026-12-03)** : `deepeel tasfetch` couvre aussi `--search`, `--system`, `--game`, `--game-id` ; `--search` identique au Python sur 50 lignes ; script retiré.

@@ -1003,7 +1003,7 @@ code / data / padding.
 - `--html f` : page web autonome (carrés par banque, légende, tableau des
   classes, journal de découverte : temps, source, crédit, octets connus).
   Le rapport texte affiche aussi les 40 dernières entrées du journal.
-- `tools/tasvideos_fetch.py ROM.gb DIR [--game-id N] [--max N] [--list]`
+- `deepeel tasfetch ROM.gb DIR [--game-id N] [--max N] [--list]`
   télécharge **tous** les films TASVideos du jeu : la Subs-List du jeu
   (`Subs-List?GameId=N`, toutes les soumissions quel que soit le statut —
   publiées, rejetées, annulées, playground), plus les publications ; reprise
