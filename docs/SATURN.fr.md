@@ -30,15 +30,22 @@ tels qu'observés : un appel de service est donc compté, non exécuté.
 
 ### SMPC (HLE)
 
-Une écriture octet dans COMREG (`$20100000+$1F`) exécute la commande immédiatement, efface SF (`+$63`), recopie
-le code dans OREG31 (`+$5F`), met SR (`+$61`) à `0x40` pour INTBACK et lève l'interruption « System Manager ».
+Une écriture octet dans COMREG (`$20100000+$1F`) traite la commande et
+recopie son code dans OREG31 (`+$5F`). SF (`+$63`) reste actif pendant
+un délai approximatif. À la fin de ce délai, SF est effacé et INTBACK lève
+l’interruption « System Manager ». Les commandes comme RESENAB et RESDISA
+se terminent sans cette interruption.
 Avec ce modèle le BIOS réel sort de l'attente SMPC et atteint sa boucle d'attente logicielle en WRAM.
 
 ### Bloc CD (HLE, 2026-12-03)
 
 `targets/saturn/runtime/saturn_cd.c` (partagé avec m0boy). Les registres `HIRQ` (`$25890008`, une écriture de 0
-efface des bits), masque (`$2589000C`) et `CR1..CR4` (`$25890018..24`) répondent au niveau commande : l'écriture de
-`CR4` exécute la commande et la réponse revient dans les mêmes registres, sans temps de lecteur. Commandes modélisées :
+efface des bits), masque (`$2589000C`) et `CR1..CR4` (`$25890018..24`) répondent au niveau commande. L’écriture de
+`CR4` mémorise les quatre mots. Le bloc publie la réponse puis relève CMOK
+après 64 cycles maître, délai de communication approximatif. Sur le BIOS
+US de Bomberman, Get Hardware Info donne maintenant des lectures de HIRQ
+avec CMOK bas avant la réponse, comme dans la trace Ymir. Le temps de
+déplacement du lecteur reste à modéliser. Commandes modélisées :
 Get Status (00), Get Hardware Info (01), Get TOC (02), Get Session Info (03), Initialize (04), End Data Transfer (06),
 Play Disc (10), connexion/filtres (30, 40-46, sans effet : une seule partition), Reset Selector (48), Get Buffer
 Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calculate Actual Size (52), Get Actual Size (53),
@@ -57,6 +64,15 @@ le code copié du disque puis exécuté en WRAM est rattaché à son secteur (`e
 `fix_saturn_cd.iso` (tests `saturn_cd_commands`, `saturn_cd_exec_from_disc`). Observations de l'outil, pas des
 mesures matérielles ; le format exact de plusieurs réponses (matériel 01, session 03) est une approximation à
 confronter à un jeu réel.
+
+#### Interruption du bloc CD (EXT0)
+
+La ligne d'interruption du bloc CD est `HIRQ & masque != 0`. Sur front montant, le SCU lève l'interruption externe 0
+(bit 16 de IST, niveau 7, vecteur `0x50`) ; IMS bit 15 masque les interruptions du bus A. L'acquittement du CPU efface
+le bit 16 de IST. Le cœur et le shunt partagent ce code (`saturn_raise_ext0`, `saturn_cd.c`). Bomberman : sa
+bibliothèque GFS (HWRAM `0x0605xxxx`..`0x0607xxxx`, gestionnaire watchdog `0x06025700`) émet 254 commandes ; après la
+dernière utile (0x61, trame 566) elle efface DRDY elle-même, envoie 0x00 puis boucle sans relire le port de données.
+Le jeu reste sur le logo SEGA : la cause n'est pas isolée (comparaison avec la trace Yabause sur 1 500 trames à faire).
 
 ## Registre matériel
 
@@ -230,6 +246,62 @@ registres (miroir de la doc Sega), sans reprise de code d'un autre émulateur.
   utilisateur, coordonnées locales, saut/appel/retour), mesh, retournements, modes de couleur 0-5 ; sprite compose avec
   les NBG selon SPCTL (types 0-7, RGB) et PRISA-PRISD.
 - Reporté : RBG0/RBG1, zoom, défilement par ligne/cellule, fenêtres, calcul de couleur, ombres, mosaïque, entrelacé,
-  modes 640/704 (dessinés à demi-largeur), tampon VDP1 8 bpp, codes de fin de texture, gouraud.
+  modes 640/704 (dessinés à demi-largeur), tampon VDP1 8 bpp, codes de fin de texture.
+- Le VDP1 décode séparément le format de texture et le calcul de couleur dans CMDPMOD. Les quadrilatères RGB
+  appliquent le Gouraud simple via CMDGRDA, utilisé par l’animation du BIOS US. Les modes combinés et le Gouraud
+  sur les lignes restent à implémenter.
 
 Test : `test_saturn_vdp` (fond, cellules, retournement, palette, défilement, sprite et priorités).
+
+
+## Comparaison du démarrage de Bomberman
+
+Le démarrage sans entrées se compare dans `deepeel desync` avec le BIOS US
+v1.00a. `deepeel saturn explore IMAGE --bios BIOS --dsy-run natif.dsy
+--dsy-frames 650` produit la capture native. La cible CMake `lr_dsy` écrit
+directement le DSY3 de Yabause avec `LR_SATURN=1`, la piste 1 en BIN/CUE et des
+masques nuls. Le pilote `tools/ymir_hwtrace` accepte un fichier DSY en
+cinquième argument, après la sortie de trace matérielle. Il lit le MDS et
+capture HWRAM, LWRAM, VRAM VDP2 et CRAM par des lectures sans effet de bord.
+Son horloge virtuelle part du 31 décembre 1993 à 23 h 59 min 59 s, comme
+celle du runtime après un démarrage à froid.
+
+La première divergence brute avec chaque oracle est à la trame 5. La HWRAM
+native a déjà reçu 3 425 octets qui diffèrent. Avec `--offset-b 1` (oracle
+en seconde position), tous les domaines communs concordent pendant 36
+trames avec chaque oracle, contre 20 avant la correction du SH‑2.
+`BT` et `BF` sans slot de délai coûtent trois cycles quand ils sont pris,
+un sinon. Cela corrige la boucle `DT` / `BF` à `$00001D3C` dans le BIOS US.
+La première divergence alignée concerne toujours 72 octets de HWRAM, à
+partir de `$06000227` (native 37, référence 38). Elle inclut le marqueur
+`2RDY` à `$06000240`, écrit par le BIOS au PC `$0600118C`.
+Dans les traces de bus, le BIOS interroge le SMPC au PC `$0600115C` à la
+trame 36 dans le runtime, 38 dans Ymir et 39 dans Yabause. La panne de
+synchronisation restante se situe dans cette phase de démarrage.
+[Manuel SH‑2 Renesas](https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054696#page=153).
+
+Le SMPC rapporte maintenant RESD actif et STE inactif à froid dans INTBACK
+OREG0. RESENAB et RESDISA modifient RESD. Cette correction fait passer le BIOS
+natif par le PC `$0602BD0A`, également observé chez Ymir. À la trame 650
+sans entrées, la capture native affiche le menu de langue du BIOS US.
+Une séquence de touches synthétique permet aussi d’atteindre son écran de
+réglage de l’heure.
+SETTIME mémorise les sept champs RTC et active STE. INTBACK restitue
+la date avec le jour de semaine et le mois dans le même octet. L’horloge
+avance avec les cycles émulés, sur la base de la cadence NTSC approximative
+du runtime. Le bouton RESET physique reste à modéliser.
+[Manuel SMPC Sega](https://antime.kapsi.fi/sega/files/ST-169-R1-072694.pdf#page=56).
+
+Le catalogue TASVideos identifie la publication 2615M, en 36 832 trames sous
+BizHawk 1.6.1. `deepeel tasdb fetch 1555` extrait son fichier BKM, identique
+octet pour octet au film local. Les auteurs indiquent un BIOS japonais
+v1.00 pour la soumission 4326S, même si le disque est américain. Avec ce
+BIOS et sans entrées, la capture native et Ymir concordent aussi pendant
+36 trames avec `--offset-b 1`. À la paire suivante, 71 octets de HWRAM
+diffèrent.
+[Discussion de la soumission](https://tasvideos.org/Forum/Topics/15420).
+
+La résolution par empreinte de `tasdb emu` échoue avec le MDF
+local et avec la piste 1 extraite. Les captures ci-dessus utilisent des
+entrées nulles. Le film reste à valider avec le disque et la référence de sa
+publication.

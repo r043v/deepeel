@@ -2039,7 +2039,7 @@ static int cmd_saturn(int argc, char **argv)
         if (used) i += used - 1;
         else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
                  !strcmp(opt, "--map") || !strcmp(opt, "--cov") ||
-                 !strcmp(opt, "--dsy-run") || !strcmp(opt, "--dsy-frames"))) i++;
+                 !strcmp(opt, "--dsy-run") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
         else if (!skip_mapwin(argc, argv, &i)) {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
             return 2;
@@ -2079,6 +2079,12 @@ static int cmd_saturn(int argc, char **argv)
         }
         if (w.f) dp_dsy_close(&w);
         if (!ok) fprintf(stderr, "deepeel saturn: dsy capture stopped\n");
+        const char *ppm = argv_opt(argc, argv, "--dsy-ppm");   // the last frame, as a PPM
+        if (ppm && m->render) {
+            static uint32_t px[352 * 256]; int pw = 0, ph = 0;
+            FILE *o = m->render(m, px, 352 * 256, &pw, &ph) ? fopen(ppm, "wb") : NULL;
+            if (o) { fprintf(o, "P6\n%d %d\n255\n", pw, ph); for (int i = 0; i < pw * ph; i++) { fputc(px[i] >> 16, o); fputc(px[i] >> 8, o); fputc(px[i], o); } fclose(o); }
+        }
         m->close(m); saturn_image_close(&image);
         return ok ? 0 : 1;
     }

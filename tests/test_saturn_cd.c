@@ -19,6 +19,12 @@ static void command(Saturn *s, uint16_t cr1, uint16_t cr2, uint16_t cr3, uint16_
         s->state.cd[0x19 + 4 * i] = (uint8_t)v[i];
     }
     saturn_cd_write(s, SATURN_CD_REGS + 0x24, 2, cr4);
+    CHECK(!(s->state.cdb.hirq & 1));
+    CHECK(s->state.cdb.cmd_cycles > 1);
+    saturn_cd_advance(s, s->state.cdb.cmd_cycles - 1);
+    CHECK(!(s->state.cdb.hirq & 1));
+    saturn_cd_advance(s, 1);
+    CHECK(s->state.cdb.hirq & 1);
 }
 
 static uint16_t cr(const Saturn *s, unsigned i) { return (uint16_t)(s->state.cd[0x18 + 4 * i] << 8 | s->state.cd[0x19 + 4 * i]); }

@@ -21,6 +21,37 @@ int main(void)
     CHECK(o[4] == (uint8_t)~(0x80 | 0x08 | 0x04), "data1 %02x", o[4]);   // Right, Start, A pressed
     CHECK(o[6] == (uint8_t)~(0x80 | 0x10), "data2 %02x", o[6]);          // X, R pressed
     CHECK(o[8] == 0xf0, "port 2 empty %02x", o[8]);
+    CHECK(!(s->state.irq_pending & (1u << 7)), "INTBACK has not interrupted while SF is busy");
+    saturn_devices_tick(s, 300);
+    CHECK(s->state.smpc[0x63] == 0 && (s->state.irq_pending & (1u << 7)),
+          "INTBACK completion clears SF and requests the SMPC IRQ");
+    s->state.irq_pending &= ~(1u << 7);
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x1a);
+    saturn_devices_tick(s, 300);
+    CHECK(s->state.smpc[0x63] == 0 && !(s->state.irq_pending & (1u << 7)),
+          "RESDISA completes without requesting the SMPC IRQ");
+    s->state.smpc[0x01] = 0x01; s->state.smpc[0x03] = 0x00;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(o[0] == 0x40, "cold INTBACK reports RESD, with STE clear, got %02x", o[0]);
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x19);          // RESENAB
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(o[0] == 0x00, "RESENAB clears RESD, got %02x", o[0]);
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x1a);          // RESDISA
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(o[0] == 0x40, "RESDISA restores RESD, got %02x", o[0]);
+    CHECK(o[2] == 0x19 && o[4] == 0x93 && o[6] == 0x5c && o[14] == 0x59,
+          "cold RTC starts on Friday 1993-12-31 just before midnight");
+    const uint8_t leap_eve[] = { 0x19, 0x96, 0x32, 0x28, 0x23, 0x59, 0x59 };
+    for (unsigned i = 0; i < sizeof leap_eve; i++) s->state.smpc[1 + 2 * i] = leap_eve[i];
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x16);          // SETTIME
+    s->state.smpc[0x01] = 0x01; s->state.smpc[0x03] = 0;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(o[0] == 0xc0 && o[8] == 0x28 && o[14] == 0x59, "SETTIME reports STE and the entered date");
+    s->state.cycles = s->state.smpc_rtc_next - 1;
+    saturn_devices_tick(s, 1);
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(o[6] == 0x42 && o[8] == 0x29 && o[10] == 0 && o[12] == 0 && o[14] == 0,
+          "RTC rolls into leap day and advances the weekday");
     puts(fail ? "FAIL" : "ok");
     return fail;
 }

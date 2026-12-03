@@ -89,6 +89,12 @@ def build_saturn_cd(out):
             lit(0, value)
             w(0x8100 | (4 << 4) | (k * 2))          # MOV.W R0,@(k*2,R4)
 
+        poll = len(prog)
+        w(0x6031)                                  # MOV.W @R3,R0
+        w(0xc801)                                  # TST #1,R0 (CMOK)
+        prog.append(("bt", poll))                   # BT while CMOK is clear
+
+    lit(3, 0x25890008)
     lit(4, 0x25890018)
     command(0x0400, 0, 0, 0)                       # Initialize CD System
     command(0x1080, 172, 0, 1)                     # Play Disc: FAD 172 (sector 22), one sector
@@ -123,7 +129,7 @@ def build_saturn_cd(out):
             op = 0xd000 | (item[1] << 8) | disp
         else:
             disp = (item[1] * 2 - (at + 4)) // 2
-            op = 0x8b00 | (disp & 0xff)
+            op = (0x8900 if item[0] == "bt" else 0x8b00) | (disp & 0xff)
         struct.pack_into(">H", code, at, op)
     for i, value in enumerate(pool):
         struct.pack_into(">I", code, pool_at + i * 4, value)

@@ -42,7 +42,7 @@ int main(int argc, char **argv)
             if (i >= bfrom && s->state.cpu.pc == brk[b] && hits[b]++ < 3) {
                 printf("BREAK %08x step %lu r0-r14:", brk[b], i);
                 for (int r = 0; r < 15; r++) printf(" %08x", s->state.cpu.r[r]);
-                printf(" r15=%08x\n", s->state.cpu.r[15]);
+                printf(" r15=%08x pr=%08x\n", s->state.cpu.r[15], s->state.cpu.pr);
             }
         if (hold) s->state.pad[0] = (i >= pf && i < pt) ? (uint16_t)pm : 0;
         if (!saturn_step(s)) { printf("stopped at step %lu pc=%08x\n", i, s->state.cpu.pc); break; }

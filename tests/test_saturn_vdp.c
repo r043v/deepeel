@@ -50,7 +50,7 @@ int main(void)
 
     // VDP1: a 8x1 normal sprite, 16 bpp RGB, white, at (0,0); priority register PRISA = 2 (below NBG0's 3)
     w16(s->state.vdp1, 0x00, 0x0000);                  // CMDCTRL normal sprite, next
-    w16(s->state.vdp1, 0x04, 0x0005);                  // colour mode 5 (RGB)
+    w16(s->state.vdp1, 0x04, 0x0028);                  // colour mode 5 (RGB)
     w16(s->state.vdp1, 0x08, 0x0100 / 8);              // texture at $100
     w16(s->state.vdp1, 0x0a, 0x0101);                  // 8 x 1
     w16(s->state.vdp1, 0x0c, 2); w16(s->state.vdp1, 0x0e, 0);   // XA, YA
@@ -65,6 +65,19 @@ int main(void)
     saturn_render(s, px, &w, &h);
     CHECK(px[2] == 0xffffffffu, "sprite above NBG0");
     CHECK(px[0] == 0xff00ff00u && px[8] != 0xff00ff00u, "layers around the sprite are intact");
+
+    // RGB sprite with Gouraud shading: red rises across the span, blue stays neutral.
+    w16(s->state.vdp1, 0x04, 0x002c);
+    w16(s->state.vdp1, 0x1c, 0x0200 / 8);
+    for (unsigned i = 0; i < 8; i++) w16(s->state.vdp1, 0x100 + i * 2, 0xfc00);
+    w16(s->state.vdp1, 0x200, 0x4210);
+    w16(s->state.vdp1, 0x202, 0x421f);
+    w16(s->state.vdp1, 0x204, 0x421f);
+    w16(s->state.vdp1, 0x206, 0x4210);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[2] == 0xff0000ffu && px[9] == 0xff7b00ffu,
+          "Gouraud red offsets preserve blue, got %08x %08x", px[2], px[9]);
+    CHECK(px[5] == 0xff3100ffu, "Gouraud red interpolates across the sprite, got %08x", px[5]);
 
     free(px); free(s);
     puts(fail ? "saturn vdp: FAIL" : "saturn vdp: ok");

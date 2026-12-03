@@ -1,8 +1,9 @@
-// lr_dsy: per-frame DSY1 producer (src/core/desync.h) for ANY libretro core: the reference side of `deepeel desync`
+// lr_dsy: per-frame DSY producer (src/core/desync.h) for ANY libretro core: the reference side of `deepeel desync`
 // for GB (gambatte), NES (mesen/fceumm), PCE (beetle-pce) ...  Emits "wram" (RETRO_MEMORY_SYSTEM_RAM), "vram" (id 3)
 // and "sram" (id 0) when the core exposes them.
 // usage: lr_dsy CORE.so ROM masks.bin out.dsy [FRAMES]
 //   masks: one byte per frame, bits 0 Up 1 Down 2 Left 3 Right 4 B 5 A 6 Select 7 Start (libretro joypad ids B0 Select2 Start3 U4 D5 L6 R7 A8)
+#include "core/desync.h"
 #include "mach/libretro.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,35 +27,50 @@ int main(int c, char **v) {
     // LR_MASKS_P2=file: the second port, same layout.
     const int m16 = getenv("LR_MASK16") != NULL;
     uint8_t *p2 = NULL;
+    long n2 = 0;
     if (getenv("LR_MASKS_P2")) {
         FILE *g = fopen(getenv("LR_MASKS_P2"), "rb"); if (!g) return 1;
-        fseek(g, 0, SEEK_END); long n2 = ftell(g); fseek(g, 0, SEEK_SET);
+        fseek(g, 0, SEEK_END); n2 = ftell(g); fseek(g, 0, SEEK_SET);
         p2 = malloc((size_t)n2 + 1); if (fread(p2, 1, (size_t)n2, g) != (size_t)n2) return 1; fclose(g);
     }
     if (m16) n /= 2;
     if (c > 5 && atol(v[5]) > 0) n = atol(v[5]) < n ? atol(v[5]) : n;
-    FILE *o = fopen(v[4], "wb"); if (!o) return 1;
-    fwrite("DSY1", 1, 4, o);
+    if (p2 && m16 && n > n2 / 2) {
+        fprintf(stderr, "lr_dsy: port 2 input is shorter than the capture\n");
+        free(p2); free(masks); dp_lr_close(lr);
+        return 1;
+    }
+    DpDsyWriter out;
+    int ok = dp_dsy_open_ex(&out, v[4], 0, dp_dsy_env_interval());
     // libretro ids: 2 system RAM, 3 video RAM, 0 save RAM; LR_SATURN=1 selects the patched Yabause map (tools/yabause_dsy.patch):
     // 2 = HWRAM, 3 = LWRAM, 4 = VDP2 VRAM
     const int sat = getenv("LR_SATURN") != NULL;
     const struct { int id; const char *name; } blk[3] = {
         { 2, "wram" }, { 3, sat ? "lram" : "vram" }, { sat ? 4 : 0, sat ? "vram" : "sram" } };
-    for (long fr = 0; fr < n; fr++) {
+    for (long fr = 0; ok && fr < n; fr++) {
         if (m16) {
             dp_lr_set_input(lr, 0, (uint16_t)(masks[fr * 2] | masks[fr * 2 + 1] << 8));
             if (p2) dp_lr_set_input(lr, 1, (uint16_t)(p2[fr * 2] | p2[fr * 2 + 1] << 8));
         } else dp_lr_set_input(lr, 0, to_retro(masks[fr]));
         dp_lr_advance(lr, 1);
-        const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
-        for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (d[i] && sz[i]) nb++; else d[i] = NULL; }
-        uint32_t fn = (uint32_t)(fr + 1);
-        fwrite(&fn, 4, 1, o); fwrite(&nb, 2, 1, o);
-        for (int i = 0; i < 3; i++) if (d[i]) {
-            uint8_t nl = (uint8_t)strlen(blk[i].name); uint32_t len = (uint32_t)sz[i];
-            fwrite(&nl, 1, 1, o); fwrite(blk[i].name, 1, nl, o); fwrite(&len, 4, 1, o); fwrite(d[i], 1, len, o);
+        const char *names[3];
+        const uint8_t *data[3];
+        uint32_t lengths[3];
+        unsigned count = 0;
+        for (int i = 0; i < 3; i++) {
+            size_t size;
+            const uint8_t *memory = dp_lr_memory(lr, blk[i].id, &size);
+            if (!memory || !size) continue;
+            if (size > UINT32_MAX) { ok = 0; break; }
+            names[count] = blk[i].name;
+            data[count] = memory;
+            lengths[count++] = (uint32_t)size;
         }
+        if (ok) ok = dp_dsy_frame(&out, (uint32_t)(fr + 1), count, names, data, lengths);
     }
-    fclose(o); dp_lr_close(lr);
-    return 0;
+    if (out.f) dp_dsy_close(&out);
+    free(p2);
+    free(masks);
+    dp_lr_close(lr);
+    return ok ? 0 : 1;
 }

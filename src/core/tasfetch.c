@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <zlib.h>
 
-static const char *EXT[] = {".vbm", ".bk2", ".gbm", ".fm2", ".gmv", ".fm3", ".mc2", ".mmv", ".r08", ".lsmv", ".smv", 0};
+static const char *EXT[] = {".vbm", ".bk2", ".bkm", ".gbm", ".fm2", ".gmv", ".fm3", ".mc2", ".mmv", ".r08", ".lsmv", ".smv", 0};
 
 static unsigned char *fetch(const char *url, size_t *len) {
     char cmd[1024]; snprintf(cmd, sizeof cmd, "curl -sSL --fail -A deepeel-tasfetch/3 --max-time 120 '%s'", url);

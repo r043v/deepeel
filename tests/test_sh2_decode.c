@@ -3,6 +3,7 @@
 // with a delay slot must report it.
 #include "saturn.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 int main(void)
 {
@@ -19,6 +20,24 @@ int main(void)
             printf("FAIL: opcode %04x delay %d expected %d\n", d[i].op, saturn_decode(d[i].op).delay, d[i].delay);
             fail = 1;
         }
+    Saturn *s = calloc(1, sizeof *s);
+    if (!s) return 1;
+    const uint32_t pc = 0x06004000;
+    for (unsigned bt = 0; bt < 2; bt++) {
+        for (unsigned alternate = 0; alternate < 2; alternate++) {
+            saturn_reset(s, pc, 0x06008000);
+            saturn_poke(s, pc, bt ? 0x89 : 0x8b);
+            saturn_poke(s, pc + 1, 0x02);
+            s->state.cpu.sr &= ~1u;
+            const int taken = bt == alternate;
+            if (!saturn_step_branch(s, alternate) || s->state.cycles != (taken ? 3u : 1u) ||
+                s->state.cpu.pc != pc + (taken ? 8u : 2u)) {
+                printf("FAIL: branch path or timing for BT=%u alternate=%u\n", bt, alternate);
+                fail = 1;
+            }
+        }
+    }
+    free(s);
     puts(fail ? "sh2 decode: FAIL" : "sh2 decode: ok (53752 opcodes)");
     return fail;
 }

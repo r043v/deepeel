@@ -392,6 +392,10 @@ target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
 target_include_directories(deepeel_libretro PUBLIC src)
 target_link_libraries(deepeel PRIVATE deepeel_libretro ${CMAKE_DL_LIBS})
+
+add_executable(lr_dsy EXCLUDE_FROM_ALL tools/lr_dsy.c)
+target_link_libraries(lr_dsy PRIVATE deepeel_core)
+
 add_library(deepeel_z80 STATIC
   ${M0BOY_DIR}/targets/sg1000/runtime/z80.c
   src/cpu/z80/z80.c

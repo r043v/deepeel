@@ -213,7 +213,10 @@ static uint64_t state_hash(DpMachine *m)
     const DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
-    return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^ mix(saturn_cd_signature(&hw->cdb));
+    uint64_t rtc = hw->smpc_time_set;
+    for (unsigned i = 0; i < sizeof hw->smpc_rtc; i++) rtc = (rtc << 8) | hw->smpc_rtc[i];
+    return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
+           mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
 }
 
 static int get_regs(DpMachine *m, DpRegState *out)
