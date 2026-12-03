@@ -1,5 +1,6 @@
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
+#include "saturn_vdp.h"
 #include "saturn_devices.h"
 #include "../explore/core.h"
 
@@ -171,13 +172,15 @@ static int alternate(DpMachine *m, int cond)
 
 static _Atomic uint32_t g_last_stop_pc, g_last_fault_pc, g_last_pr, g_last_prev_pc;   // diagnostic: pc of the most recent stop (any worker)
 
+static _Atomic int g_trace_armed;   // DP_SATURN_TRACE_AFTER_CD: instruction trace starts at the first CD "Change Dir" write
+
 static int run(DpMachine *m)
 {
     DpSaturn *s = m->impl;
     const uint32_t previous = s->runtime.state.dma_unsupported;
     const uint32_t before = s->runtime.state.cpu.pc;
     static int tr = -1; if (tr < 0) tr = getenv("DP_SATURN_TRACE") != NULL;
-    if (tr) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
+    if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
     s->alternate = 0;
     if (s->runtime.state.dma_unsupported != previous)
@@ -238,6 +241,7 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
     { static int ct = -1; if (ct < 0) ct = getenv("DP_SATURN_TRACE_CD") != NULL;
+      if (access == SATURN_WRITE && saturn_physical(addr) == 0x05890018u && value == 0x70) atomic_store_explicit(&g_trace_armed, 1, memory_order_relaxed);
       if (ct && access != SATURN_FETCH && (saturn_physical(addr) >> 16) == 0x0589) fprintf(stderr, "C %c %08x %02x pc=%08x\n", access == SATURN_WRITE ? 'W' : 'R', saturn_physical(addr), value, s->runtime.state.cpu.pc); }
     if (s->tvstat_armed && access == SATURN_READ && (saturn_physical(addr) & ~1u) == SATURN_VDP2_REGS + 4) s->tvstat_seen = 1;
     if (access == SATURN_WRITE) {
@@ -339,6 +343,18 @@ static uint64_t frame(DpMachine *m)
     return ((DpSaturn *)m->impl)->runtime.state.frame;
 }
 
+// Generic watch picture: the on-demand VDP renderer reads the machine without changing it, so watch(on) needs no state.
+static void watch_picture(DpMachine *m, int on) { (void)m; (void)on; }
+
+static int render_picture(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h)
+{
+    if (cap < SATURN_VDP_MAX_W * SATURN_VDP_MAX_H) return 0;
+    unsigned uw, uh;
+    if (saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &uw, &uh) < 0) return 0;
+    *w = (int)uw; *h = (int)uh;
+    return 1;
+}
+
 static void observe(DpMachine *m, const DpObservers *obs, void *user)
 {
     DpSaturn *s = m->impl;
@@ -397,7 +413,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
         .state_bytes = bytes, .save = save, .load = load, .rom_index = rom_index,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
-        .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame,
+        .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame, .watch = watch_picture, .render = render_picture,
         .clone = clone_machine, .close = close_machine,
     };
     s->runtime.observe = bus_access;
