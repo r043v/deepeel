@@ -7,6 +7,9 @@
 //          is listed (the gap appears between two blocks first touched at the same gap: the code in between is where the clocks disagree);
 //   stall: per trace, the last frame's hottest (cpu, pc, address) spin loops, the CPUs that never wrote a hardware register, and the MINIT/SINIT
 //          writes (a CPU waiting on its FRT input capture with no write ever seen is a lost wake-up).
+//   progress: the last 16 writes of each trace are searched in the other one; when they are found, the trace that stops there is *behind*:
+//          the report gives the frame where the other one passes the same point and the writes it goes on with (the next steps that the lagging
+//          emulator never takes - a lost wake-up, a state machine that does not advance), with the code that issues them.
 // usage: hwtrace_diff A.hw B.hw [--offset-b N] [--max N] [--area-limit N]
 #include <stdint.h>
 #include <stdio.h>
@@ -136,6 +139,47 @@ static void stall_report(const char *tag, const Trace *t)
     printf("  MINIT writes (-> slave FRT) %u, SINIT writes (-> master FRT) %u\n", minit, sinit);
 }
 
+// writes only, as (addr, value, info) keys; the other trace is searched for the last K writes of this one
+static void progress_report(const char *ta, const Trace *a, const char *tb, const Trace *b)
+{
+    enum { K = 16 };
+    size_t na = 0, nb = 0;
+    size_t *wa = malloc(a->n * sizeof *wa), *wb = malloc(b->n * sizeof *wb);
+    for (size_t i = 0; i < a->n; i++) if (a->r[i].info & 1) wa[na++] = i;
+    for (size_t i = 0; i < b->n; i++) if (b->r[i].info & 1) wb[nb++] = i;
+    // consecutive identical writes (a spin that writes the same value) are one step; the search walks back from the end of A until a
+    // window of K writes is found in B, so a loop that only exists in one trace does not hide the point where they were still alike
+    size_t m = 0;
+    for (size_t i = 0; i < na; i++) if (!m || a->r[wa[m - 1]].addr != a->r[wa[i]].addr || a->r[wa[m - 1]].value != a->r[wa[i]].value) wa[m++] = wa[i];
+    na = m; m = 0;
+    for (size_t i = 0; i < nb; i++) if (!m || b->r[wb[m - 1]].addr != b->r[wb[i]].addr || b->r[wb[m - 1]].value != b->r[wb[i]].value) wb[m++] = wb[i];
+    nb = m;
+    if (na >= K && nb >= K) {
+        size_t lo = na > 20000 ? na - 20000 : K;
+        for (size_t end = na; end >= lo; end--) {
+            const size_t st = end - K;
+            for (size_t at = nb - K + 1; at-- > 0;) {
+                size_t k = 0;
+                while (k < K && a->r[wa[st + k]].addr == b->r[wb[at + k]].addr && a->r[wa[st + k]].value == b->r[wb[at + k]].value
+                       && (a->r[wa[st + k]].info & 0xffff) == (b->r[wb[at + k]].info & 0xffff)) k++;
+                if (k < K) continue;
+                const size_t after = at + K;
+                if (after < nb && end < na + 1) {
+                    printf("progress: %s writes %zu distinct steps after the window matched in %s; the %d writes ending at frame %u of %s are found in %s at frame %u;\n"
+                           "  %s then goes on with %zu more writes (to frame %u):\n", ta, na - end, tb, K, a->r[wa[end - 1]].frame, ta, tb, b->r[wb[at]].frame, tb, nb - after, b->r[b->n - 1].frame);
+                    for (size_t q = after; q < nb && q < after + 8; q++) {
+                        const Rec *r = &b->r[wb[q]];
+                        printf("    %s frame %u pc %08x W%u %08x <- %x [%s]\n", tb, r->frame, r->pc, (r->info >> 8) & 255, r->addr, r->value, area(r->addr));
+                    }
+                }
+                goto done;
+            }
+        }
+    }
+done:
+    free(wa); free(wb);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: hwtrace_diff A.hw B.hw [--offset-b N] [--max N]\n"); return 2; }
@@ -169,5 +213,6 @@ int main(int argc, char **argv)
     printf("compared up to A #%zu / B #%zu%s\n", i, j, shown >= max ? " (stopped at --max)" : "");
     drift_report(&a, &b);
     stall_report("A", &a); stall_report("B", &b);
+    progress_report("A", &a, "B", &b); progress_report("B", &b, "A", &a);
     return shown ? 1 : 0;
 }
