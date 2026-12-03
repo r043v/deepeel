@@ -1,0 +1,29 @@
+diff --git a/yabause/src/libretro/libretro.c b/yabause/src/libretro/libretro.c
+index a5c771f..2cceef4 100644
+--- a/yabause/src/libretro/libretro.c
++++ b/yabause/src/libretro/libretro.c
+@@ -1173,14 +1173,22 @@ unsigned retro_api_version(void)
+     return RETRO_API_VERSION;
+ }
+ 
++/* deepeel oracle patch: expose the work RAMs through the bus read function (the core stores them byte-swapped).
++   id 2 = HWRAM $06000000 (1 MiB), id 3 = LWRAM $00200000 (1 MiB), id 4 = VDP2 VRAM (512 KiB) */
++#include "memory.h"
++static u8 dsy_buf[3][0x100000];
+ void *retro_get_memory_data(unsigned id)
+ {
+-   return NULL;
++   if (id < 2 || id > 4) return NULL;
++   const u32 base = id == 2 ? 0x06000000u : id == 3 ? 0x00200000u : 0x05e00000u;
++   const u32 n = id == 4 ? 0x80000u : 0x100000u;
++   for (u32 i = 0; i < n; i++) dsy_buf[id - 2][i] = MappedMemoryReadByteNocache(MSH2, base + i);
++   return dsy_buf[id - 2];
+ }
+ 
+ size_t retro_get_memory_size(unsigned id)
+ {
+-   return 0;
++   return id == 2 || id == 3 ? 0x100000 : id == 4 ? 0x80000 : 0;
+ }
+ 
+ void retro_deinit(void)

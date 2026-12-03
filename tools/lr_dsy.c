@@ -22,12 +22,25 @@ int main(int c, char **v) {
     FILE *f = fopen(v[3], "rb"); if (!f) return 1;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *masks = malloc((size_t)n + 1); if (fread(masks, 1, (size_t)n, f) != (size_t)n) return 1; fclose(f);
+    // LR_MASK16=1: masks.bin holds 2 bytes per frame, little-endian, as raw libretro joypad bits (Saturn: 12 buttons);
+    // LR_MASKS_P2=file: the second port, same layout.
+    const int m16 = getenv("LR_MASK16") != NULL;
+    uint8_t *p2 = NULL;
+    if (getenv("LR_MASKS_P2")) {
+        FILE *g = fopen(getenv("LR_MASKS_P2"), "rb"); if (!g) return 1;
+        fseek(g, 0, SEEK_END); long n2 = ftell(g); fseek(g, 0, SEEK_SET);
+        p2 = malloc((size_t)n2 + 1); if (fread(p2, 1, (size_t)n2, g) != (size_t)n2) return 1; fclose(g);
+    }
+    if (m16) n /= 2;
     if (c > 5 && atol(v[5]) > 0) n = atol(v[5]) < n ? atol(v[5]) : n;
     FILE *o = fopen(v[4], "wb"); if (!o) return 1;
     fwrite("DSY1", 1, 4, o);
-    static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };
+    static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };   // patched Yabause: 2 = HWRAM, 3 = LWRAM
     for (long fr = 0; fr < n; fr++) {
-        dp_lr_set_input(lr, 0, to_retro(masks[fr]));
+        if (m16) {
+            dp_lr_set_input(lr, 0, (uint16_t)(masks[fr * 2] | masks[fr * 2 + 1] << 8));
+            if (p2) dp_lr_set_input(lr, 1, (uint16_t)(p2[fr * 2] | p2[fr * 2 + 1] << 8));
+        } else dp_lr_set_input(lr, 0, to_retro(masks[fr]));
         dp_lr_advance(lr, 1);
         const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
         for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (d[i] && sz[i]) nb++; else d[i] = NULL; }

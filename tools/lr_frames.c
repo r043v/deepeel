@@ -14,6 +14,13 @@ int main(int c, char **v) {
     for (long f = 1; f <= n; f++) {
         dp_lr_advance(lr, 1);
         if (f % every && f != n) continue;
+        if (getenv("LR_DUMP_RAM")) {   // LR_DUMP_RAM=prefix: HWRAM (id 2) and VDP2 VRAM (id 4) of the patched Yabause
+            for (int id = 2; id <= 4; id += 2) {
+                size_t sz; const uint8_t *m = dp_lr_memory(lr, id, &sz);
+                char rn[512]; snprintf(rn, sizeof rn, "%s%06ld.%d.bin", getenv("LR_DUMP_RAM"), f, id);
+                FILE *r = m ? fopen(rn, "wb") : NULL; if (r) { fwrite(m, 1, sz, r); fclose(r); }
+            }
+        }
         int w, h, pitch, fmt;
         const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
         if (!fb) { printf("frame %ld: no video\n", f); continue; }
