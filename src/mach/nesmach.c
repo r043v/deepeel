@@ -828,6 +828,21 @@ void dp_nesmach_render(const DpNesMach *d, uint32_t *argb) {
         argb[i] = 0xFF000000u | ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
     }
 }
+// the machine's memory areas, one per index (NULL name past the last): the generic DSY writer's domains
+const char *dp_nesmach_domain(const DpNesMach *d, unsigned i, const uint8_t **data, uint32_t *len) {
+    (void)d;
+    switch (i) {
+    case 0: *data = machine.ram; *len = sizeof machine.ram; return "wram";
+    case 1: *data = machine.oam; *len = sizeof machine.oam; return "oam";
+#if !NES_NO_PRG_RAM
+    case 2: *data = machine.wram; *len = sizeof machine.wram; return "sram";
+    case 3: *data = machine.chr_ram; *len = sizeof machine.chr_ram; return "chr_ram";
+#else
+    case 2: *data = machine.chr_ram; *len = sizeof machine.chr_ram; return "chr_ram";
+#endif
+    default: return NULL;
+    }
+}
 const uint8_t *dp_nesmach_ram(const DpNesMach *d) { (void)d; return machine.ram; }
 /* debugger-style write of internal RAM (not a CPU access) */
 void dp_nesmach_poke(uint32_t addr, uint8_t v) { if (addr < 0x2000u) machine.ram[addr & 0x7FF] = v; else if (addr >= 0x6000u && addr < 0x8000u) nes_bus_write((uint16_t)addr, v); }   // B10: cart PRG-RAM too

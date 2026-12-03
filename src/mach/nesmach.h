@@ -138,4 +138,6 @@ const uint8_t *dp_nesmach_ram(const DpNesMach *m);
 uint64_t dp_nesmach_screen_key(const DpNesMach *m);
 unsigned dp_nesmach_ppu_v(const DpNesMach *m);  /* the PPU address ($2006/$2007) */
 
+/* memory area i (wram, oam, sram, chr_ram) for the generic DSY writer; NULL past the last */
+const char *dp_nesmach_domain(const DpNesMach *m, unsigned i, const uint8_t **data, uint32_t *len);
 #endif

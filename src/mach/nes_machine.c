@@ -36,6 +36,11 @@ static void nes_poke(DpMachine *m, uint32_t a, uint8_t v) { (void)nes_impl(m); d
 static uint32_t nes_state_bytes(DpMachine *m) { (void)m; return (uint32_t)dp_nesmach_state_size() + 8; }
 static void nes_save(DpMachine *m, uint8_t *buf) { dp_nesmach_save(nes_impl(m), buf); memcpy(buf + dp_nesmach_state_size(), &((NesMachWrap *)m->impl)->frames, 8); }
 static void nes_load(DpMachine *m, const uint8_t *buf) { dp_nesmach_load(nes_impl(m), buf); memcpy(&((NesMachWrap *)m->impl)->frames, buf + dp_nesmach_state_size(), 8); }
+static unsigned nes_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    unsigned n = 0; const uint8_t *d; uint32_t l; const char *nm;
+    while (n < max && (nm = dp_nesmach_domain(nes_impl(m), n, &d, &l))) { out[n].name = nm; out[n].data = d; out[n].len = l; n++; }
+    return n;
+}
 static uint8_t nes_fetch(DpMachine *m, uint32_t a) { return dp_nesmach_read(nes_impl(m), a); }
 static int64_t nes_rom_index(DpMachine *m, uint32_t a) { return dp_nesmach_rom_index(nes_impl(m), a); }
 
@@ -200,6 +205,7 @@ DpMachine *dp_machine_nes(const uint8_t *rom, size_t size, int mapper, char *err
     w->m = impl;
     m->name = "nes";
     m->input_bits = 0xFF;   // d-pad, A, B, Start, Select
+    m->domains = nes_domains;
     m->work_ram_base = 0; m->work_ram_len = 0x800u;
     m->bank_shift = 14; m->code_base = 0x8000u; m->bank_window = 0x8000u; m->fixed_high = 1;   // C3/B8: 16 KiB PRG windows, the last bank fixed high
     m->save_ram_base = 0x6000u; m->save_ram_len = 0x2000u;

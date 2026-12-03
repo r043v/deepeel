@@ -113,8 +113,10 @@ def main(executable, fixtures_directory):
             assert result.returncode == 0, result
             payload = snapshot.read_bytes()
             assert payload[:4] == b"DSY2", payload[:4]
-            assert len(payload) == 4 + 3 * (6 + 1 + 4 + 4 + ram_size)
-            assert struct.unpack_from("<IH", payload, 4) == (1, 1)
+            frame, blocks = struct.unpack_from("<IH", payload, 4)
+            assert frame == 1 and blocks >= 1
+            assert payload[10] == 4 and payload[11:15] == b"wram"   # the work RAM leads; a machine may declare more areas
+            assert struct.unpack_from("<I", payload, 15)[0] == ram_size
 
 
 
