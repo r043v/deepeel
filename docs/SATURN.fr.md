@@ -94,3 +94,14 @@ Observations de l'outil (piste 1, machine HLE sans BIOS) :
   snapshotée au-delà de 16 visites. Même exploration de code, environ 300 fois plus vite.
 - `cmd_saturn` : `visits_per_pc` à 4 000 000 (les attentes de boot comptent des centaines de milliers
   d'itérations).
+
+## Vecteurs d'interruption et commandes de système de fichiers CD (2026-12-03)
+
+- Le shunt BIOS positionne `VBR = $06000000` (la table de vecteurs que le BIOS laisse en HWRAM) et sème aussi
+  `$06000800-$06000AFF` : les stubs d'interruption (`$840…`) et le répartiteur commun (`$8F0`), relevés par
+  exécution du vrai BIOS. Sans eux, le VBlank sautait dans de la mémoire vide.
+- Effet observé : Sonic Jam émet ses premières commandes CD, la couverture naturelle passe de 522 à
+  ~2 700 octets de ROM. Observation de l'outil, pas une mesure matérielle.
+- Le bloc CD répond aux commandes 70 à 75 (ISO9660 : répertoire courant, portée, informations de fichier,
+  lecture de fichier, abandon). Les filtres restent non modélisés. Le run borné s'arrête encore sur un saut à
+  `$00000000` (pointeur vers le code BIOS absent) : suite à traiter.
