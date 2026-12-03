@@ -1,4 +1,4 @@
-// core_internal.h: types shared by the kernel's translation units (core.c, core_spool.c).  Private to src/explore/.
+// core_internal.h: types shared by the kernel's translation units (core.c, core_spool.c, core_dsy.c ...).  Private to src/explore/.
 #ifndef DEEPEEL_CORE_INTERNAL_H
 #define DEEPEEL_CORE_INTERNAL_H
 #include <pthread.h>
@@ -99,6 +99,10 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out);
 
 extern FILE *g_bus_f; extern uint64_t g_bus_frame;   // the optional bus-write trace (core.c)
 void core_snapshot(DpMachine *m, const char *path);
+
+// the DSY capture drivers (core_dsy.c)
+int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out);
+int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg);
 
 // the game-screen side (core_screen.c)
 int watch_lean(const DpCoreConfig *cfg);

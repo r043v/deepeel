@@ -1,0 +1,101 @@
+// core_dsy.c: the DSY capture drivers of the kernel -- a no-input boot run and a movie replay, each writing one DSY record per
+// sampled frame (the stream `deepeel desync` compares with the oracles).  Split from core.c.
+#include "core_internal.h"
+#include "../core/desync.h"
+#include <stdlib.h>
+#include <string.h>
+
+int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
+    if (!m || !m->frame || !m->run || (m->attach && !m->attach(m))) {
+        fprintf(stderr, "deepeel: boot capture requires a machine with frame and execution hooks\n");
+        return 0;
+    }
+    if (cfg->tas_frames || cfg->from_state || cfg->resume || cfg->campaign) {
+        fprintf(stderr, "deepeel: boot capture requires a fresh machine and neutral input\n");
+        return 0;
+    }
+    const char *from = getenv("DEEPEEL_DSY_FROM");
+    const char *sample = getenv("DEEPEEL_DSY_STRIDE");
+    const uint32_t first = from ? (uint32_t)strtoul(from, NULL, 10) : 1;
+    const uint32_t stride = sample ? (uint32_t)strtoul(sample, NULL, 10) : 1;
+    if (!first || first > cfg->dsy_boot_frames || !stride) return 0;
+    DpDsyWriter writer;
+    if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) {
+        fprintf(stderr, "deepeel: cannot open %s for capture\n", cfg->dsy_path);
+        return 0;
+    }
+    static const DpObservers capture_observers = {0};
+    if (m->observe) m->observe(m, &capture_observers, NULL);
+    if (m->set_input) m->set_input(m, 0);
+    uint64_t start = m->frame(m), completed = 0, frame_steps = 0;
+    while (completed < cfg->dsy_boot_frames &&
+           (!cfg->stop_requested || !*cfg->stop_requested) &&
+           (!cfg->max_total || out->steps < cfg->max_total) &&
+           frame_steps < 20000000 && m->run(m)) {
+        out->steps++;
+        frame_steps++;
+        uint64_t current = m->frame(m) - start;
+        if (current == completed) continue;
+        if (current != completed + 1) break;
+        if (current >= first && (current == cfg->dsy_boot_frames || (current - first) % stride == 0) &&
+            !dp_dsy_capture(&writer, m, (uint32_t)current)) break;
+        completed = current;
+        if (cfg->save_frames) core_save_frame(cfg, m, current);
+        frame_steps = 0;
+    }
+    int ok = !fflush(writer.f) && completed == cfg->dsy_boot_frames;
+    dp_dsy_close(&writer);
+    if (!ok) fprintf(stderr, "deepeel: boot capture stopped after %llu of %u frames in %s\n",
+                     (unsigned long long)completed, cfg->dsy_boot_frames, cfg->dsy_path);
+    return ok;
+}
+
+// DEEPEEL_DSY_TIMING_TRACE on a platform without its own timing trace: one `cpu` row per executed instruction (the TSV
+// `deepeel desync first --unit cpu` reads, the same layout as BizHawk's BIZHAWK_TRACE), frame = the boundary being reached
+typedef struct { FILE *f; uint32_t frame, first, last; } PcTrace;
+static void pc_trace_step(void *user, uint32_t pc, uint8_t op, int entry) {
+    PcTrace *t = user; (void)op; (void)entry;
+    if (t->frame >= t->first && t->frame <= t->last) fprintf(t->f, "%u\t0\tcpu\t0\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", t->frame, pc & 0xffffff);
+}
+
+int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
+    const char *from = getenv("DEEPEEL_DSY_FROM");
+    const char *stop = getenv("DEEPEEL_DSY_FRAMES");
+    const char *sample = getenv("DEEPEEL_DSY_STRIDE");
+    const uint32_t first = from ? (uint32_t)strtoul(from, NULL, 10) : 1;
+    const uint32_t last = stop ? (uint32_t)strtoul(stop, NULL, 10) : cfg->tas_frames;
+    const uint32_t stride = sample ? (uint32_t)strtoul(sample, NULL, 10) : 1;
+    if (!first || first > last || last > cfg->tas_frames || !stride ||
+        (m->attach && !m->attach(m)) || m->frame(m) != 0) return 0;
+    DpDsyWriter writer;
+    if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) return 0;
+    PcTrace pt = { NULL, 0, first, last };
+    static const DpObservers pc_obs = { .on_step = pc_trace_step };
+    const char *tp = getenv("DEEPEEL_DSY_TIMING_TRACE");
+    if (tp && *tp && m->name && strcmp(m->name, "snes") && m->observe) {   // the SNES machine writes its own, richer, trace
+        pt.f = fopen(tp, "w");
+        if (!pt.f) { perror(tp); dp_dsy_close(&writer); return 0; }
+        fprintf(pt.f, "frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
+        m->observe(m, &pc_obs, &pt);
+    } else if (m->observe) m->observe(m, NULL, NULL);
+    uint32_t frame = 0;
+    while (frame < last && (!cfg->stop_requested || !*cfg->stop_requested)) {
+        const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
+        m->set_input(m, input);
+        ++frame; pt.frame = frame;
+        if (!m->advance_frame(m, cfg->save_frames != NULL) || m->frame(m) != frame) break;
+        if (frame >= first && (frame == last || (frame - first) % stride == 0) &&
+            !dp_dsy_capture(&writer, m, frame)) break;
+        if (cfg->save_frames) core_save_frame(cfg, m, frame);
+        if (frame == last && fflush(writer.f) == 0) {
+            dp_dsy_close(&writer);
+            if (pt.f) fclose(pt.f);
+            return 1;
+        }
+    }
+    dp_dsy_close(&writer);
+    if (pt.f) fclose(pt.f);
+    fprintf(stderr, "deepeel: movie capture stopped at frame %u of %u\n", frame, last);
+    return 0;
+}
+
