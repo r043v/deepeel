@@ -183,3 +183,11 @@ l'écriture de `CHCR` avec `DE=1` et `DMAOR.DME=1` (requête automatique) : unit
 source et destination fixes, incrémentées ou décrémentées (`SM`/`DM`). Le bloc entier est déplacé d'un coup ;
 `TE` est posé à la fin, `IE` demande l'interruption du canal (niveau `IPRA` 11–8, vecteur `VCRDMA0/1`). Non modélisé :
 requêtes externes, `DMAOR.NMIF/AE`, priorité entre canaux, durée des cycles de bus. Test `saturn_dmac`.
+
+## HBlank-in et VCNT du VDP2 (2026-12-03)
+
+Le VDP2 n'était modélisé que par ses bascules VBlank-in/out. Le modèle ajoute le HBlank-in : à chaque fin de ligne
+visible (224 par trame ; la 224ᵉ coïncide avec le VBlank-in) la source SCU 2 est levée et le DMA SCU de facteur de
+démarrage 2 est lancé. Le registre VCNT (VDP2 `+$0A`) suit le compteur de ligne (0 au début de la trame). Test :
+`saturn_hblank` (224 HBlank-in par trame, VCNT = 3 trois lignes après le retour à zéro). Observation du modèle, pas
+une mesure matérielle ; non modélisés : HCNT, le bit HBLANK de TVSTAT, les timers 0/1 du SCU (sources 3/4).

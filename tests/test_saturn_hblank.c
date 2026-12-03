@@ -1,0 +1,28 @@
+// VDP2 line timing: HBlank-in (SCU source 2) once per visible line, VCNT follows the line counter.
+#include "saturn.h"
+#include "saturn_devices.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+    int fail = 0;
+    Saturn *s = calloc(1, sizeof *s);
+    static uint8_t nops[8192];
+    for (unsigned i = 0; i < sizeof nops; i += 2) { nops[i] = 0; nops[i + 1] = 9; }
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_load(s, 0x06004000u, nops, sizeof nops);
+    unsigned hblank = 0;
+    for (int line = 0; line < 263; line++) {          // one scanline (1716 cycles) per tick
+        saturn_devices_tick(s, 1716);
+        if (s->state.irq_pending & (1u << 2)) { hblank++; s->state.irq_pending &= ~(1u << 2); }
+    }
+    if (hblank != 224) { printf("FAIL hblank count %u (want 224)\n", hblank); fail = 1; }
+    if (s->state.frame != 1) { printf("FAIL frame %u (want 1)\n", (unsigned)s->state.frame); fail = 1; }
+    saturn_devices_tick(s, 3 * 1716);
+    const unsigned vcnt = (saturn_peek(s, SATURN_VDP2_REGS + 0x0a) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 0x0b);
+    if (vcnt != 3) { printf("FAIL vcnt %u (want 3)\n", vcnt); fail = 1; }
+    free(s);
+    puts(fail ? "saturn hblank: FAIL" : "saturn hblank: ok");
+    return fail;
+}

@@ -846,3 +846,6 @@ add_test(NAME msx_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 set_tests_properties(msx_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 add_test(NAME gp32_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gp32_regs_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../m0boy)
 set_tests_properties(gp32_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+add_executable(test_saturn_hblank test_saturn_hblank.c)
+target_link_libraries(test_saturn_hblank PRIVATE deepeel_lib)
+add_test(NAME saturn_hblank COMMAND test_saturn_hblank)
