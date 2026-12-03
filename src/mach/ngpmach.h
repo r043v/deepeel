@@ -13,6 +13,7 @@ void dp_ngp_close(void);
 int dp_ngp_step(void);                                // one instruction, 0 on fault (the explorer's run)
 uint32_t dp_ngp_pc(void);
 void dp_ngp_set_pc(uint32_t pc);
+const char *dp_ngp_domain(unsigned i, const uint8_t **data, uint32_t *len);   // DSY memory areas
 uint8_t dp_ngp_peek(uint32_t addr);                   // the bus view, no side effect
 void dp_ngp_poke(uint32_t addr, uint8_t v);
 size_t dp_ngp_state_size(void);

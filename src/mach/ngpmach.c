@@ -84,6 +84,17 @@ uint32_t dp_ngp_pc(void) { return machine.cpu.pc; }
 
 void dp_ngp_set_pc(uint32_t pc) { machine.cpu.pc = pc & 0xFFFFFF; }
 
+// memory area i for the generic DSY writer (work RAM, then the K2GE's RAMs); NULL past the last
+const char *dp_ngp_domain(unsigned i, const uint8_t **data, uint32_t *len) {
+    switch (i) {
+    case 0: *data = machine.ram; *len = sizeof machine.ram; return "wram";
+    case 1: *data = machine.gfx.scroll_vram; *len = sizeof machine.gfx.scroll_vram; return "scroll";
+    case 2: *data = machine.gfx.character_ram; *len = sizeof machine.gfx.character_ram; return "chr";
+    case 3: *data = machine.gfx.sprite_vram; *len = sizeof machine.gfx.sprite_vram; return "oam";
+    case 4: *data = machine.gfx.palette_ram; *len = sizeof machine.gfx.palette_ram; return "cram";
+    default: return NULL;
+    }
+}
 uint8_t dp_ngp_peek(uint32_t addr) { return ngp_peek(addr); }
 
 void dp_ngp_poke(uint32_t addr, uint8_t v) {

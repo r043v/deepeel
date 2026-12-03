@@ -254,11 +254,18 @@ static void ngp_close(DpMachine *m) {
     free(m);
 }
 
+static unsigned ngp_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    unsigned n = 0; const uint8_t *d; uint32_t l; const char *nm; (void)m;
+    while (n < max && (nm = dp_ngp_domain(n, &d, &l))) { out[n].name = nm; out[n].data = d; out[n].len = l; n++; }
+    return n;
+}
+
 DpMachine *dp_machine_ngp(void) {
     NgpWrap *w = calloc(1, sizeof *w);
     DpMachine *m = calloc(1, sizeof *m);
     if (!w || !m) { free(w); free(m); return NULL; }
     m->name = "ngp";
+    m->domains = ngp_domains;
     m->plat = dp_ngp_platform();
     m->isa = dp_isa_tlcs900();
     m->work_ram_base = 0x4000u; m->work_ram_len = 0x3000u;
