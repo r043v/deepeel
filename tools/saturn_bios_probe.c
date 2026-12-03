@@ -28,6 +28,8 @@ int main(int argc, char **argv)
     const unsigned long hist_from = getenv("PROBE_HIST") ? strtoul(getenv("PROBE_HIST"), 0, 0) : (unsigned long)-1;
     static uint32_t hist_pc[1 << 16]; static unsigned long hist_n[1 << 16]; unsigned nhist = 0;
     const unsigned long bfrom = getenv("PROBE_BFROM") ? strtoul(getenv("PROBE_BFROM"), 0, 0) : 0;   // PROBE_BFROM=step : ignore breakpoints before that step
+    unsigned long trace_from = (unsigned long)-1, trace_n = 0;
+    if (getenv("PROBE_TRACE")) { char *e; trace_from = strtoul(getenv("PROBE_TRACE"), &e, 0); if (*e == ',') trace_n = strtoul(e + 1, 0, 0); }
     for (unsigned long i = 0; i < total; i++) {
         if (i >= hist_from) {
             uint32_t pc = s->state.cpu.pc & ~hist_mask; unsigned k = (pc * 2654435761u) >> 16;
@@ -35,6 +37,7 @@ int main(int argc, char **argv)
             if (!hist_n[k]) nhist++;
             hist_pc[k] = pc; hist_n[k]++;
         }
+        if (i >= trace_from && i < trace_from + trace_n) printf("TR %08x\n", s->state.cpu.pc);   // PROBE_TRACE=step,count
         for (unsigned b = 0; b < nbrk; b++)
             if (i >= bfrom && s->state.cpu.pc == brk[b] && hits[b]++ < 3) {
                 printf("BREAK %08x step %lu r0-r14:", brk[b], i);
@@ -54,7 +57,7 @@ int main(int argc, char **argv)
     }
     printf("pc=%08x code:", s->state.cpu.pc);
     for (unsigned i = 0; i < 24; i += 2) printf(" %02x%02x", saturn_peek(s, s->state.cpu.pc - 8 + i), saturn_peek(s, s->state.cpu.pc - 8 + i + 1));
-    printf("\nr0-r7:"); for (int i = 0; i < 8; i++) printf(" %08x", s->state.cpu.r[i]); printf("\nr15=%08x pr=%08x", s->state.cpu.r[15], s->state.cpu.pr);
+    printf("\nr0-r7:"); for (int i = 0; i < 8; i++) printf(" %08x", s->state.cpu.r[i]); printf("\nFRT tier=%02x ftcsr=%02x frc=%04x ocr=%04x tcr=%02x tocr=%02x hidden ocra=%04x ocrb=%04x vcrc=%04x vcrd=%02x iprb=%04x", saturn_peek(s,0xfffffe10), saturn_peek(s,0xfffffe11), saturn_peek(s,0xfffffe12)<<8|saturn_peek(s,0xfffffe13), saturn_peek(s,0xfffffe14)<<8|saturn_peek(s,0xfffffe15), saturn_peek(s,0xfffffe16), saturn_peek(s,0xfffffe17), (saturn_peek(s,0xfffffe38)<<8|saturn_peek(s,0xfffffe39))^0xffff, (saturn_peek(s,0xfffffe3a)<<8|saturn_peek(s,0xfffffe3b))^0xffff, saturn_peek(s,0xfffffe66)<<8|saturn_peek(s,0xfffffe67), saturn_peek(s,0xfffffe68), saturn_peek(s,0xfffffe60)<<8|saturn_peek(s,0xfffffe61)); printf("\nr15=%08x pr=%08x", s->state.cpu.r[15], s->state.cpu.pr);
     if (getenv("PROBE_DUMP")) { FILE *f = fopen(getenv("PROBE_DUMP"), "wb"); if (f) { fwrite(s->state.wram + SATURN_WRAM_SIZE, 1, SATURN_WRAM_SIZE, f); fclose(f); } }   // high work RAM
     printf("\nirq_pending=%08x ims=%08x vbr=%08x\nsr=%08x\ncd hirq=%08x status=%02x fad=%u buf=%u\nscsp nonzero:", s->state.irq_pending, peek(s, 0x25fe00a0), (unsigned)s->state.cpu.vbr, s->state.cpu.sr, s->state.cdb.hirq, s->state.cdb.status, s->state.cdb.fad, s->state.cdb.buf_count);
     for (unsigned i = 0; i < 0x1000; i += 2) if (s->state.scsp[i] || s->state.scsp[i + 1]) printf(" %03x=%02x%02x", i, s->state.scsp[i], s->state.scsp[i + 1]);
