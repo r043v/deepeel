@@ -17,10 +17,12 @@ typedef struct {
     int check_order;       // frames must strictly increase (an error message is printed)
     int in_progress;       // the file is still being written: an incomplete tail record is a clean end
     const char *const *want; int nwant;   // keep only these blocks (NULL: all); the others are skipped unread
-    char magic;            // '1' or '2' once opened
+    char magic;            // '1', '2' or '3' (diffs against the previous record, rebuilt by dsy_next) once opened
+    uint32_t interval; int aligned;   // DSY3 header
+    DsyRec base;           // DSY3: the previous record's wanted blocks
 } DsyReader;
 
-// version: '1', '2', or 0 for either. Prints the reason on stderr and returns 0 on failure.
+// version: '1', '2', '3', or 0 for any. Prints the reason on stderr and returns 0 on failure.
 int dsy_open(DsyReader *r, const char *path, int version);
 void dsy_close(DsyReader *r);
 // 1 record read, 0 end (or an incomplete tail while in_progress), -1 error (already reported when check_order/ in_progress apply)

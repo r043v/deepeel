@@ -2058,7 +2058,7 @@ static int cmd_saturn(int argc, char **argv)
     const char *dsy_out = argv_opt(argc, argv, "--dsy-run");   // --dsy-run OUT.dsy FRAMES: no-input DSY1 for `deepeel desync` against the oracles
     if (dsy_out) {
         const unsigned frames = (unsigned)strtoul(argv_opt(argc, argv, "--dsy-frames") ? argv_opt(argc, argv, "--dsy-frames") : "60", NULL, 10);
-        DpDsyWriter w; int ok = dp_dsy_open_capture(&w, dsy_out, 0);
+        DpDsyWriter w; int ok = dp_dsy_open_ex(&w, dsy_out, 0, dp_dsy_env_interval());
         for (unsigned f = 1; ok && f <= frames; f++)
             ok = m->advance_frame(m, 0) && dp_dsy_capture(&w, m, f);
         if (w.f) dp_dsy_close(&w);

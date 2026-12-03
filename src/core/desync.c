@@ -9,25 +9,90 @@
 typedef DsyBlk Blk;
 typedef DsyRec Rec;
 
-int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned) {
-    w->aligned = aligned;
-    w->f = fopen(path, "wb");
-    if (!w->f) return 0;
-    if (fwrite(aligned ? "DSY2" : "DSY1", 1, 4, w->f) == 4) return 1;
-    dp_dsy_close(w);
-    return 0;
-}
-int dp_dsy_open(DpDsyWriter *w, const char *path) {
-    return dp_dsy_open_capture(w, path, 0);
-}
-
 static int write_le(FILE *f, uint32_t value, unsigned size) {
     for (unsigned i = 0; i < size; i++, value >>= 8)
         if (fputc(value & 255, f) == EOF) return 0;
     return 1;
 }
+unsigned dp_dsy_env_interval(void) {
+    const char *e = getenv("DEEPEEL_DSY_SNAP");
+    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 1;
+    return n ? n : 1;
+}
+int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval) {
+    memset(w, 0, sizeof *w);
+    w->aligned = aligned; w->interval = interval > 1 ? interval : 0;
+    w->f = fopen(path, "wb");
+    if (!w->f) return 0;
+    if (!w->interval) { if (fwrite(aligned ? "DSY2" : "DSY1", 1, 4, w->f) == 4) return 1; }
+    else if (fwrite("DSY3", 1, 4, w->f) == 4 && fputc(aligned != 0, w->f) != EOF) {
+        uint32_t i = w->interval;
+        if (write_le(w->f, i, 4)) return 1;
+    }
+    dp_dsy_close(w);
+    return 0;
+}
+int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned) {
+    return dp_dsy_open_ex(w, path, aligned, dp_dsy_env_interval());
+}
+int dp_dsy_open(DpDsyWriter *w, const char *path) {
+    return dp_dsy_open_ex(w, path, 0, 1);
+}
+
+struct DpDsyBase { unsigned n; struct { char name[256]; uint32_t len; uint8_t *d; } *b; };
+
+static int put_name(FILE *f, const char *name) {
+    size_t nl = strlen(name);
+    return nl && nl <= UINT8_MAX && fputc((int)nl, f) != EOF && fwrite(name, 1, nl, f) == nl;
+}
+// DSY3 block: the changed runs against `old` (runs closer than 16 bytes are merged), or the whole block when there is no usable base
+static int put_block3(DpDsyWriter *w, const char *name, const uint8_t *d, uint32_t len, int snap) {
+    DpDsyBase *base = w->prev;
+    unsigned at = 0;
+    while (base && at < base->n && strcmp(base->b[at].name, name)) at++;
+    int diff = !snap && base && at < base->n && base->b[at].len == len;
+    if (!put_name(w->f, name) || fputc(diff, w->f) == EOF || !write_le(w->f, len, 4)) return 0;
+    if (!diff) return !len || fwrite(d, 1, len, w->f) == len;
+    const uint8_t *o = base->b[at].d;
+    uint32_t runs = 0;
+    for (uint32_t i = 0; i < len;) {
+        if (d[i] == o[i]) { i++; continue; }
+        uint32_t s = i, e = i + 1, gap = 0;
+        for (uint32_t j = e; j < len && gap < 16; j++) { if (d[j] != o[j]) { e = j + 1; gap = 0; } else gap++; }
+        runs++; i = e; (void)s;
+    }
+    if (!write_le(w->f, runs, 4)) return 0;
+    for (uint32_t i = 0; i < len;) {
+        if (d[i] == o[i]) { i++; continue; }
+        uint32_t s = i, e = i + 1, gap = 0;
+        for (uint32_t j = e; j < len && gap < 16; j++) { if (d[j] != o[j]) { e = j + 1; gap = 0; } else gap++; }
+        if (!write_le(w->f, s, 4) || !write_le(w->f, e - s, 4) || fwrite(d + s, 1, e - s, w->f) != e - s) return 0;
+        i = e;
+    }
+    return 1;
+}
+static void remember(DpDsyWriter *w, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
+    if (!w->prev) w->prev = calloc(1, sizeof *w->prev);
+    DpDsyBase *p = w->prev;
+    for (unsigned i = 0; i < p->n; i++) free(p->b[i].d);
+    free(p->b); p->n = 0; p->b = calloc(n ? n : 1, sizeof *p->b);
+    if (!p->b) return;
+    for (unsigned i = 0; i < n; i++) {
+        snprintf(p->b[i].name, sizeof p->b[i].name, "%s", names[i]);
+        p->b[i].len = len[i]; p->b[i].d = malloc(len[i] ? len[i] : 1);
+        if (p->b[i].d) memcpy(p->b[i].d, data[i], len[i]);
+        p->n = i + 1;
+    }
+}
 int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
     if (!w->f || n > UINT16_MAX || !write_le(w->f, frame, 4) || !write_le(w->f, n, 2)) return 0;
+    if (w->interval) {
+        const int snap = w->since % w->interval == 0;
+        for (unsigned i = 0; i < n; i++) if (!put_block3(w, names[i], data[i], len[i], snap)) return 0;
+        w->since++;
+        remember(w, n, names, data, len);
+        return 1;
+    }
     for (unsigned i = 0; i < n; i++) {
         size_t nl = strlen(names[i]);
         if (!nl || nl > UINT8_MAX || fputc((int)nl, w->f) == EOF ||
@@ -36,7 +101,11 @@ int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *
     }
     return 1;
 }
-void dp_dsy_close(DpDsyWriter *w) { if (w->f) fclose(w->f); w->f = NULL; }
+void dp_dsy_close(DpDsyWriter *w) {
+    if (w->f) fclose(w->f);
+    w->f = NULL;
+    if (w->prev) { for (unsigned i = 0; i < w->prev->n; i++) free(w->prev->b[i].d); free(w->prev->b); free(w->prev); w->prev = NULL; }
+}
 
 int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
     if (m->dump_dsy) return m->dump_dsy(m, w, frame);

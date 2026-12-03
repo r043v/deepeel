@@ -8,7 +8,14 @@
 // File layout: "DSY1", then per frame: u32 frame, u16 nblocks, per block: u8 namelen, name, u32 len, bytes.
 // Blocks are named memory areas or register images ("wram", "vram", "regs", "oam", ...): a producer emits the same
 // names on both sides; a name present on one side only is reported, not compared.
-typedef struct DpDsyWriter { FILE *f; int aligned; } DpDsyWriter;
+// "DSY3" (written when the snapshot interval is > 1): the same records, but only every `interval`-th record carries every block in full;
+// between them a block is a list of changed byte runs against the previous record.  Header after the magic: u8 aligned, u32 interval.
+// Block layout in DSY3: u8 namelen, name, u8 kind (0 full, 1 diff), u32 len, then the bytes (kind 0) or u32 runs and {u32 off, u32 n, bytes}.
+// dsy_next (dsy_reader.h) rebuilds the full blocks, so a consumer never sees the difference.
+typedef struct DpDsyBase DpDsyBase;
+typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; } DpDsyWriter;
+int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: DSY1/DSY2, a full snapshot every record
+unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP (default 1)
 struct DpMachine;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);
