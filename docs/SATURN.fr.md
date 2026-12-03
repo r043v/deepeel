@@ -105,3 +105,10 @@ Observations de l'outil (piste 1, machine HLE sans BIOS) :
 - Le bloc CD répond aux commandes 70 à 75 (ISO9660 : répertoire courant, portée, informations de fichier,
   lecture de fichier, abandon). Les filtres restent non modélisés. Le run borné s'arrête encore sur un saut à
   `$00000000` (pointeur vers le code BIOS absent) : suite à traiter.
+
+### Run Sonic Jam 250 M pas (2026-12-03)
+
+Après `ESEL` à l'initialisation, la commande `60` et la coupe d'état exact en mode borné (`exact_bounded`,
+activée pour le Saturn) : 32 380 commandes CD, 0 non gérée, 169 des 251 registres touchés (VDP1, VDP2, SCSP,
+SMPC, CD), ROM naturelle 3 872 octets. Observations de l'outil, pas des mesures matérielles. Suite : modéliser
+les attentes suivantes (HIRQ lu 1,5 M fois, TVSTAT 56 M fois), puis VDP1/VDP2.
