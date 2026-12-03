@@ -824,3 +824,6 @@ set_tests_properties(saturn_memmap_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE
 add_executable(test_sh2_decode test_sh2_decode.c)
 target_link_libraries(test_sh2_decode PRIVATE deepeel_lib)
 add_test(NAME sh2_decode COMMAND test_sh2_decode)
+add_executable(test_sh2_divu test_sh2_divu.c)
+target_link_libraries(test_sh2_divu PRIVATE deepeel_lib)
+add_test(NAME sh2_divu COMMAND test_sh2_divu)

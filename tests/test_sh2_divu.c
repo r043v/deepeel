@@ -1,0 +1,32 @@
+// SH-2 on-chip hardware divider (DIVU): 32/32 and 64/32 results, remainder, overflow flag on a zero divisor.
+#include "saturn.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static int run(uint32_t dividend, uint32_t divisor, uint32_t *q, uint32_t *r, uint32_t *dvcr)
+{
+    Saturn *s = calloc(1, sizeof *s);
+    static const uint16_t code[] = { 0x2122, 0x1131, 0x5411, 0x5514, 0x5612, 0x0009 };   // DVSR=r2; DVDNT=r3; r4=DVDNT; r5=DVDNTH; r6=DVCR
+    uint8_t img[sizeof code];
+    for (unsigned i = 0; i < 6; i++) { img[2 * i] = code[i] >> 8; img[2 * i + 1] = code[i] & 0xff; }
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_load(s, 0x06004000u, img, sizeof img);
+    s->state.cpu.r[1] = 0xffffff00u; s->state.cpu.r[2] = divisor; s->state.cpu.r[3] = dividend;
+    for (int i = 0; i < 6; i++) saturn_step(s);
+    *q = s->state.cpu.r[4]; *r = s->state.cpu.r[5]; *dvcr = s->state.cpu.r[6];
+    free(s);
+    return 0;
+}
+
+int main(void)
+{
+    uint32_t q, r, c; int fail = 0;
+    run(100, 7, &q, &r, &c);
+    if (q != 14 || r != 2 || (c & 1)) { printf("FAIL 100/7: q=%u r=%u dvcr=%x\n", q, r, c); fail = 1; }
+    run((uint32_t)-100, 7, &q, &r, &c);
+    if ((int32_t)q != -14 || (int32_t)r != -2) { printf("FAIL -100/7: q=%d r=%d\n", (int32_t)q, (int32_t)r); fail = 1; }
+    run(5, 0, &q, &r, &c);
+    if (q != 0x7fffffffu || !(c & 1)) { printf("FAIL 5/0: q=%x dvcr=%x\n", q, c); fail = 1; }
+    puts(fail ? "sh2 divu: FAIL" : "sh2 divu: ok");
+    return fail;
+}

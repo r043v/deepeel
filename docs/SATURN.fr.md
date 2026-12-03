@@ -144,3 +144,10 @@ Le mode indirect est modélisé : le registre d'écriture du canal désigne une 
 suivant le même chemin de copie (observateurs, enregistrements ROM→RAM) que le mode direct. Une table hors
 WRAM ou un bus non modélisé reste compté dans `dma_unsupported` (source IRQ 12). **Aucun test dédié** : les
 fixtures actuelles n'exercent pas le DMA SCU ; seuls les 5 tests Saturn existants ont été rejoués (verts).
+
+## Diviseur matériel SH-2 (DIVU) (2026-12-03)
+
+`$FFFFFF00` : écrire DVDNT (`04`, 32/32) ou DVDNTL (`14`, 64/32) calcule immédiatement quotient (DVDNT/DVDNTL),
+reste (DVDNTH) ; division par zéro ou dépassement : `DVCR.OVF` levé, quotient saturé (le reste dans ces cas est
+une approximation, le dividende). Latence non modélisée, miroir `$20-3F` et interruption OVFIE non modélisés.
+Test `tests/test_sh2_divu.c` (3 cas, vert). Les autres registres internes (FRT, WDT, DMAC, INTC) restent de la RAM brute.
