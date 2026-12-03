@@ -219,9 +219,11 @@ Modèle suivi sur le matériel (SMPC, FRT, zones MINIT/SINIT) et sur les démarr
   (`SaturnSh2Side`). Le contexte esclave est garé dans `state.slave` ; il est échangé avec les emplacements du maître
   le temps d'exécuter l'esclave (le code du bus adresse `state.cpu`).
 - **SSHON / SSHOFF (SMPC 0x02 / 0x03) :** SSHON remet l'esclave à zéro (TIER = $81, vecteur FRT d'entrée de capture $64).
-  Avec une image BIOS, l'esclave démarre sur ses vecteurs de reset. Avec le BIOS shunté (HLE), il attend SINIT
-  comme le BIOS réel, puis saute à l'adresse stockée en $06000250 (VBR $06000400, pile lue en $060002AC, sinon $06001000
-  car la pile esclave de l'en-tête disque n'est pas lue).
+  Avec une image BIOS, l'esclave démarre sur ses vecteurs de reset. Le shunt BIOS
+  lance la routine du jeu à SSHON si son adresse est installée en $06000250.
+  Il fixe VBR à $06000400 et lit la pile en $060002AC, avec $06001000 par défaut.
+  Quand l'entrée est encore celle de la boucle d'attente du BIOS, le shunt
+  laisse l'esclave en veille et relit le pointeur au prochain SINIT.
 - **MINIT / SINIT :** une écriture en $01000000–$017FFFFF (MINIT, octet : adresses impaires seulement) déclenche la
   capture d'entrée du FRT du maître ; en $01800000–$01FFFFFF (SINIT), celle de l'esclave : FTCSR.ICF, et l'interruption
   (source 16, niveau IPRB 11-8, vecteur VCRC haut) si TIER.ICIE.

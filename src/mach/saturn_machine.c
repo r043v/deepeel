@@ -390,7 +390,7 @@ static int render_picture(DpMachine *m, uint32_t *argb, unsigned cap, int *w, in
 {
     if (cap < SATURN_VDP_MAX_W * SATURN_VDP_MAX_H) return 0;
     unsigned uw, uh;
-    if (saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &uw, &uh) < 0) return 0;
+    saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &uw, &uh);  // Display-off frames are valid black frames.
     *w = (int)uw; *h = (int)uh;
     return 1;
 }
