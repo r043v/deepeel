@@ -54,7 +54,7 @@ int main(int argc, char **argv)
     }
     printf("pc=%08x code:", s->state.cpu.pc);
     for (unsigned i = 0; i < 24; i += 2) printf(" %02x%02x", saturn_peek(s, s->state.cpu.pc - 8 + i), saturn_peek(s, s->state.cpu.pc - 8 + i + 1));
-    printf("\nr0-r7:"); for (int i = 0; i < 8; i++) printf(" %08x", s->state.cpu.r[i]);
+    printf("\nr0-r7:"); for (int i = 0; i < 8; i++) printf(" %08x", s->state.cpu.r[i]); printf("\nr15=%08x pr=%08x", s->state.cpu.r[15], s->state.cpu.pr);
     if (getenv("PROBE_DUMP")) { FILE *f = fopen(getenv("PROBE_DUMP"), "wb"); if (f) { fwrite(s->state.wram + SATURN_WRAM_SIZE, 1, SATURN_WRAM_SIZE, f); fclose(f); } }   // high work RAM
     printf("\nirq_pending=%08x ims=%08x vbr=%08x\nsr=%08x\ncd hirq=%08x status=%02x fad=%u buf=%u\nscsp nonzero:", s->state.irq_pending, peek(s, 0x25fe00a0), (unsigned)s->state.cpu.vbr, s->state.cpu.sr, s->state.cdb.hirq, s->state.cdb.status, s->state.cdb.fad, s->state.cdb.buf_count);
     for (unsigned i = 0; i < 0x1000; i += 2) if (s->state.scsp[i] || s->state.scsp[i + 1]) printf(" %03x=%02x%02x", i, s->state.scsp[i], s->state.scsp[i + 1]);
