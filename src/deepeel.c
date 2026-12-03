@@ -2311,10 +2311,9 @@ static int cmd_dos(int argc, char **argv) {
             int common = !strncmp(a, "--dsy", 5) ? 0 : dp_core_parse_option(&cfg, argc, argv, i);
             if (common) { i += common - 1; continue; }
             if (i + 1 == argc) { rc = 2; break; }
-            if (!strcmp(a, "--max-total")) cfg.max_total = strtoull(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--max-steps")) cfg.max_path_steps = strtoul(argv[++i], NULL, 0);
+            if (!strncmp(a, "--dsy", 5) ? 0 : explore_common_option(&cfg, argc, argv, &i, NULL, NULL)) continue;
+            if (!strcmp(a, "--max-steps")) cfg.max_path_steps = strtoul(argv[++i], NULL, 0);
             else if (!strcmp(a, "--stall-time")) cfg.stall_secs = strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--jobs")) cfg.jobs = !strcmp(argv[++i], "auto") ? (unsigned)auto_jobs() : strtoul(argv[i], NULL, 0);
             else if (!strcmp(a, "--text") || !strcmp(a, "--summary") ||
                      !strcmp(a, "--map") || !strcmp(a, "--cov")) ++i;
             else { rc = 2; break; }

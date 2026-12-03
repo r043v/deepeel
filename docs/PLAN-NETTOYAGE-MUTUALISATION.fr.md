@@ -62,7 +62,7 @@ seuils estimés (5 %, 3 trames, 30 trames, tolérance 16) sur NES, SMS, PCE.
 
 ## Phase C — structure de deepeel
 
-**C1. Commandes par plateforme pilotées par table (L) — partiel : `explore_common_option()` factorise les options communes (watch, caps, progress, jobs) de MD/NGP/WS ; GP32 utilise désormais `explore_common_option()` (2026-12-03) ; le reste du pilotage par table (`platforms.c`) est à poursuivre pour nes/pce/saturn/dos.** Neuf `cmd_*` (nes, pce, md, ngp, ws, saturn,
+**C1. Commandes par plateforme pilotées par table (L) — partiel : `explore_common_option()` factorise les options communes (watch, caps, progress, jobs) de MD/NGP/WS ; GP32 et DOS utilisent désormais `explore_common_option()` (2026-12-03) ; NES/PCE partagent déjà leurs options via la macro `DP_CLI_COMMON` ; Saturn garde volontairement sa validation stricte des valeurs (`--jobs`/`--max-total` rejetés si invalides). Le pilotage complet par table (`platforms.c`) n’est pas fait : la factorisation des options communes l’a rendu secondaire.** Neuf `cmd_*` (nes, pce, md, ngp, ws, saturn,
 gp32, dos, snes) font environ 1 300 lignes de `deepeel.c` ; `cmd_ngp`/`cmd_ws` se ressemblent à 55 %,
 `cmd_nes`/`cmd_pce` à 38 %. Options, valeurs par défaut et registre déclarés en données dans
 `platforms.c`. Objectif : `deepeel.c` ≈ 1 500 lignes.
