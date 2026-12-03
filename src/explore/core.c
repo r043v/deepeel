@@ -3030,7 +3030,7 @@ static void run_path(Worker *w, Pending *p) {
             // window: the sequential instructions before a conditional; their start state and RAM reads feed solve_cond
             if (fi.kind == DP_FLOW_COND) { /* closes the window below */ }
             else if (fi.kind != DP_FLOW_SEQ) w->win_on = w->cobs.track = 0;
-            else if (!w->win_on && cond_ahead(w, isa, pc) && !win_both_natural(w, loc, m, pc)) {
+            else if (!w->win_on && w->visits[vi] <= 16 && cond_ahead(w, isa, pc) && !win_both_natural(w, loc, m, pc)) {   // a pc revisited past 16 times in one path (a delay loop) was solved or failed on its first turns: no more full-state window snapshots
                 m->save(m, w->wsnap);
                 w->win_on = 1; w->win_pc = pc; w->win_n = 0; w->win_ni = 0; w->cobs.nram = 0; w->cobs.track = 1;
             }
@@ -3140,9 +3140,13 @@ static void run_path(Worker *w, Pending *p) {
         if (LEAN_PATH) { cond = 0; stack_cond = 0; }
         if (cond && cfg->fork_site_cap && !cur_epoch && w->capped[site_slot(m, pc, w->site_n, NULL)] == skey) { loc->sat_site++; cond = 0; }   // site already saturated: no snapshot, no lock
         uint8_t *pre = NULL;
+        // a conditional revisited many times in one path (a delay loop of 10^5..10^6 iterations) forks on its first turns, then
+        // on powers of two only: the exit side it would queue later is the same code, and a full-state snapshot per iteration
+        // (12 MiB on the Saturn) made such a boot crawl at 3k steps/s.  Counted with pruned-covered, never silent.
+        if (cond && !stack_cond && w->visits[vi] > 8 && (w->visits[vi] & (w->visits[vi] - 1))) { loc->pruned_covered++; cond = 0; }
         // both sides already covered by natural paths: the fork is pruned below whatever side is taken, so the
         // full-state snapshot is not made (pruned_covered is counted all the same)
-        int pre_skip = cond && !stack_cond && covered_natural(loc, m, pc + (uint32_t)len) && covered_natural(loc, m, (uint32_t)fi.target);
+        int pre_skip = cond && !stack_cond && covered(loc, m, pc + (uint32_t)len) && covered(loc, m, (uint32_t)fi.target);   // covered by any path (natural or forced): the post-step test below prunes exactly the same forks, so the 12 MiB snapshot of a delay-loop iteration is never taken
         if ((cond || stack_cond) && !pre_skip) {
             pre = malloc(sh->sbytes);
             if (pre) m->save(m, pre);

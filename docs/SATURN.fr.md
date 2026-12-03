@@ -79,3 +79,18 @@ vidéo de la machine atteint le VBlank après environ 400 000 cycles, bien au-de
 chemin : sans sonde, une boucle d'attente du VBlank ne sort jamais. Observation de l'outil sur Sonic Jam
 (piste 1) : 31 240 pas, 167 sondes sur 1 site, 468 exécutions hors ROM (contre 7 776 pas et 52 avant) ;
 le bloc CD ne reçoit toujours aucune commande, la suite du boot reste à localiser.
+
+## Boot de Sonic Jam : attente du VBlank (2026-12-03)
+
+Observations de l'outil (piste 1, machine HLE sans BIOS) :
+- IP.BIN sauvegarde et restaure `SR` autour de ses mises à jour du masque SCU, puis attend qu'un compteur
+  en HWRAM (`$060032AC`) change. Avec `SR=0xF0` au passage de relais, aucune interruption n'est jamais
+  servie et la boucle ne sort pas : la machine HLE livre maintenant `SR=0` (le BIOS passe la main
+  interruptions autorisées). Effet : couverture naturelle 312 → 522 octets, 6 forks d'IRQ, `COMREG` du
+  SMPC touché. Le bloc CD ne reçoit encore aucune commande.
+- Noyau : une boucle de temporisation de 10^5..10^6 itérations prenait un snapshot de 12 Mio par
+  conditionnel (3 000 pas/s). Un conditionnel revisité plus de 8 fois dans un chemin ne fourche plus que
+  sur les puissances de deux (compté dans `pruned-covered`), et la fenêtre du solveur n'est plus
+  snapshotée au-delà de 16 visites. Même exploration de code, environ 300 fois plus vite.
+- `cmd_saturn` : `visits_per_pc` à 4 000 000 (les attentes de boot comptent des centaines de milliers
+  d'itérations).

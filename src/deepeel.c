@@ -1984,6 +1984,7 @@ static int cmd_saturn(int argc, char **argv)
     DpCoreConfig cfg;
     dp_core_config_default(&cfg);
     cfg.hooks = dp_saturn_hooks();
+    cfg.visits_per_pc = 4000000;   // boot delay loops count up to hundreds of thousands of iterations (Sonic Jam: three nested waits before the first CD command)
     cfg.attract_frames = 0;
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;

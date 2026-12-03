@@ -177,7 +177,7 @@ static int run(DpMachine *m)
     const uint32_t previous = s->runtime.state.dma_unsupported;
     const uint32_t before = s->runtime.state.cpu.pc;
     static int tr = -1; if (tr < 0) tr = getenv("DP_SATURN_TRACE") != NULL;
-    if (tr) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending);
+    if (tr) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14]);
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
     s->alternate = 0;
     if (s->runtime.state.dma_unsupported != previous)
@@ -299,7 +299,7 @@ static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, ui
 static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *bytes, unsigned k, uint8_t *snapshot)
 {
     (void)user; (void)pc; (void)bytes;
-    static const uint8_t status[] = {0x00, 0x08, 0x04, 0x0c};
+    static const uint8_t status[] = {0x00, 0x08, 0x04, 0x0c, 0x01, 0x02};   // + PAL and ODD-field flags
     DpSaturn *s = m->impl;
     if (k >= sizeof status) return 0;
     uint8_t *pre = dp_mach_snapshot(m);
@@ -311,6 +311,7 @@ static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *byt
     s->tvstat_armed = 0;
     s->observers = observers;
     const int hit = s->tvstat_seen;
+    if (hit && k == 0 && getenv("DP_SATURN_TRACE")) fprintf(stderr, "P tvstat read at %08x\n", pc);
     m->load(m, pre);
     if (hit) {
         saturn_poke(&s->runtime, SATURN_VDP2_REGS + 5, status[k]);
@@ -376,7 +377,10 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
     DpSaturn *s = calloc(1, sizeof *s);
     if (s) { s->runtime.bios = g_bios; s->runtime.bios_size = g_bios_size; }
     if (!s || !saturn_boot(&s->runtime, image)) { free(s); return NULL; }
-    if (!g_bios) dp_saturn_hle_seed(&s->runtime, hle_write32);   // no BIOS image: HLE boot state
+    if (!g_bios) {   // no BIOS image: HLE boot state
+        dp_saturn_hle_seed(&s->runtime, hle_write32);
+        s->runtime.state.cpu.sr = 0;   // the BIOS hands over with interrupts enabled: IP.BIN saves and restores SR around its SCU mask updates and then waits for a V-Blank counter
+    }
     s->image = image;
     s->shared_stops = s->stops;
     s->shared_dma_unsupported = &s->dma_unsupported;
