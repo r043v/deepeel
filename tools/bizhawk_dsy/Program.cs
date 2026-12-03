@@ -28,6 +28,8 @@ using BizHawk.Emulation.Cores.Waterbox;
 using BizHawk.Emulation.Cores.Consoles.SNK;
 using SMSHawk = BizHawk.Emulation.Cores.Sega.MasterSystem.SMS;
 using BizHawk.Tests.Testroms;
+using BizHawk.Emulation.DiscSystem;
+using BizHawk.Emulation.Cores.Consoles.Sega.Saturn;
 
 namespace BizhawkDsy
 {
@@ -70,7 +72,15 @@ namespace BizhawkDsy
 	public void Close() { _w.Flush(); _w.Dispose(); }
 }
 
-internal static class Program
+internal sealed class SatDisc : IDiscAsset
+	{
+		public SatDisc(string path) { DiscData = Disc.LoadAutomagic(path); DiscType = DiscType.SegaSaturn; DiscName = Path.GetFileNameWithoutExtension(path); }
+		public Disc DiscData { get; set; }
+		public DiscType DiscType { get; set; }
+		public string DiscName { get; set; }
+	}
+
+	internal static class Program
 	{
 		private static readonly string[] Words = { "Up", "Down", "Left", "Right", "B", "A", "Select", "Start" };
 
@@ -78,6 +88,7 @@ internal static class Program
 		private static readonly Dictionary<string, string> Blocks = new()
 		{
 			{ "68K RAM", "wram" }, { "Main RAM", "wram" }, { "WRAM", "wram" }, { "RAM", "wram" },
+			{ "Work Ram High", "wram" }, { "Work Ram Low", "lram" }, { "VDP2 Ram", "vram" }, { "VDP2 CRam", "cram" },   // Saturnus (Mednafen ss)
 			{ "Z80 RAM", "zram" }, { "Main Memory", "wram" }, { "Work Ram", "wram" }, { "CIRAM (nametables)", "vram" }, { "PALRAM", "cram" }, { "OAM", "oam" }, { "VRAM", "vram" }, { "CRAM", "cram" }, { "VSRAM", "vsrm" },
 		};
 
@@ -131,10 +142,22 @@ internal static class Program
 					});
 				case "ngp":   // NeoPop (Mednafen, waterbox), the BizHawk NGP core; the movie's .ngc extension selects the Color BIOS path
 					return new NeoGeoPort(coreComm, rom, GameInfo.NullInstance, new(), new(), deterministic: true, ".ngc");
+				case "sat":   // Saturnus (Mednafen 1.32.1 ss, waterbox): the core BizHawk 2.x runs; ROM = the .cue/.mds/.ccd path; BIZHAWK_SAT_BIOS = BIOS file (one for J and U)
+					{
+						var bios = Environment.GetEnvironmentVariable("BIZHAWK_SAT_BIOS") ?? (Environment.GetEnvironmentVariable("HOME") + "/dev/m0boy/roms/saturn/Sega Saturn BIOS v1.00 (1994)(Sega)(JP)(M6).bin");
+						efp.UseReflectionCache(new[] { "satbios" }, _ => File.OpenRead(bios));
+						efp.EmbedPathMap[new FirmwareID("SAT", "J")] = "satbios";
+						efp.EmbedPathMap[new FirmwareID("SAT", "U")] = "satbios";
+					}
+					return new Saturnus(new CoreLoadParameters<NymaCore.NymaSettings, NymaCore.NymaSyncSettings>
+					{
+						Comm = coreComm, DeterministicEmulationRequested = true, Game = GameInfo.NullInstance,
+						Discs = { new SatDisc(Environment.GetEnvironmentVariable("BIZHAWK_SAT_DISC")) }, Settings = new(), SyncSettings = new(),
+					});
 				case "ws":   // Cygne (Mednafen WonderSwan, BizSwan native): the core TASVideos WonderSwan movies were recorded on
 					return new BizHawk.Emulation.Cores.WonderSwan.WonderSwan(rom, true, new(), new());
 				default:
-					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | gbbios | gbhawk | pce | pcehawk | ngp | ws)");
+					Console.Error.WriteLine("unknown system " + system + " (gen | sms | nes | gb | gbc | gbbios | gbhawk | pce | pcehawk | ngp | ws | sat)");
 					Environment.Exit(2);
 					return null;
 			}
@@ -144,7 +167,8 @@ internal static class Program
 		{
 			if (args.Length < 4) { Console.Error.WriteLine("usage: bizhawk_dsy SYSTEM ROM masks.bin out.dsy [FRAMES]"); Environment.Exit(2); }
 			var system = args[0];
-			var rom = File.ReadAllBytes(args[1]);
+			var rom = args[0] == "sat" ? new byte[0] : File.ReadAllBytes(args[1]);   // sat: the disc is opened by path
+			if (args[0] == "sat") Environment.SetEnvironmentVariable("BIZHAWK_SAT_DISC", args[1]);
 			var masks = File.ReadAllBytes(args[2]);
 			// BIZHAWK_INPUT_DELAY=k: the movie starts k frames late (idle input), for a core whose boot is slower than the one that
 			// recorded the movie; the published frame number stays the movie frame (f + 1 - k), so the tiles remain comparable
@@ -185,6 +209,7 @@ internal static class Program
 				if (ngpDom == null) { Console.Error.WriteLine("ngp: no RAM domain covering $" + ngpBase.ToString("x") + "+$" + ngpLen.ToString("x") + "; domains: " + string.Join(", ", domains.Select(d => d.Name + "(" + d.Size + ")"))); Environment.Exit(2); }
 				Console.Error.WriteLine("ngp: wram $" + ngpBase.ToString("x") + "+$" + ngpLen.ToString("x") + " from domain '" + ngpDom.Name + "' (" + ngpDom.Size + ")");
 			}
+			Console.Error.WriteLine("domains: " + string.Join(", ", domains.Select(d => d.Name + "(" + d.Size + ")")));
 			Console.Error.WriteLine("blocks: " + string.Join(", ", picked.Select(p => p.block + "<-" + p.dom.Name + "(" + p.dom.Size + ")")));
 			// BIZHAWK_DSY_RANGE=lo-hi (hex, inclusive): only that window of every block is read, the rest stays zero
 			long lo = 0, hi = long.MaxValue;

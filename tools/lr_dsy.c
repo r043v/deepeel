@@ -35,7 +35,11 @@ int main(int c, char **v) {
     if (c > 5 && atol(v[5]) > 0) n = atol(v[5]) < n ? atol(v[5]) : n;
     FILE *o = fopen(v[4], "wb"); if (!o) return 1;
     fwrite("DSY1", 1, 4, o);
-    static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };   // patched Yabause: 2 = HWRAM, 3 = LWRAM
+    // libretro ids: 2 system RAM, 3 video RAM, 0 save RAM; LR_SATURN=1 selects the patched Yabause map (tools/yabause_dsy.patch):
+    // 2 = HWRAM, 3 = LWRAM, 4 = VDP2 VRAM
+    const int sat = getenv("LR_SATURN") != NULL;
+    const struct { int id; const char *name; } blk[3] = {
+        { 2, "wram" }, { 3, sat ? "lram" : "vram" }, { sat ? 4 : 0, sat ? "vram" : "sram" } };
     for (long fr = 0; fr < n; fr++) {
         if (m16) {
             dp_lr_set_input(lr, 0, (uint16_t)(masks[fr * 2] | masks[fr * 2 + 1] << 8));
