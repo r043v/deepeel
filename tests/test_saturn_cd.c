@@ -46,6 +46,7 @@ int main(void)
     CHECK((cr(&s, 2) >> 8) == 24);
 
     command(&s, 0x1080, 0x0000 + 160, 0x0080, 3);             // Play Disc: frame address 160, 3 frames
+    for (unsigned i = 0; i < 2; i++) saturn_cd_tick(&s);       // the first sector is there, one more per tick
     command(&s, 0x5100, 0, 0, 0);                              // Get Sector Number
     CHECK(cr(&s, 3) == 3);
     command(&s, 0x5200, 1, 0x0000, 2);                         // Calculate Actual Size: 2 sectors from the second
