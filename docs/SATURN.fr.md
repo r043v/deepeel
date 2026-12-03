@@ -121,3 +121,10 @@ gérées. La séquence observée de Sonic Jam atteint `51 52 44 72 71 72 73 06 �
 Run 250 M pas après ces ajouts : ROM naturelle 6 982 octets (3 872 avant), 179 registres sur 251 touchés,
 26 forks d'IRQ, 13 commandes CD sur le chemin compté, 0 non gérée. Observations de l'outil, pas des mesures
 matérielles.
+
+## Memory map du propriétaire : correction à la source (2026-12-03)
+
+`PARALLELIO` valait `0x2010007` (7 chiffres) ; corrigé en `0x20100075` (PDR1) dans
+`sega.saturn.memory.map` (commit local `e4ae6de`, **non poussé**, à la demande du propriétaire seulement).
+Preuve : toutes les autres adresses SMPC de la map ont 8 chiffres et ses voisines PDR1/PDR2/DDR1/DDR2 sont en
+`0x75/0x77/0x79/0x7B`. `tests/saturn_memmap_parity.py` ne relève plus de défaut.
