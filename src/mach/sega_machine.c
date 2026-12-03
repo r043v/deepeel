@@ -40,6 +40,13 @@ typedef struct {
     int gg;                  // Game Gear: the memory-control port is $3E (SMS/SG: the even ports under $40)
 } SegaMach;
 
+static unsigned sega_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    const DpSegaBackend *b = ((SegaMach *)m->impl)->b;
+    unsigned n = 0; const uint8_t *d; uint32_t l; const char *nm;
+    if (!b->domain) return 0;
+    while (n < max && (nm = b->domain(n, &d, &l))) { out[n].name = nm; out[n].data = d; out[n].len = l; n++; }
+    return n;
+}
 static uint32_t sega_state_bytes(DpMachine *m) { return (uint32_t)((SegaMach *)m->impl)->b->state_size; }
 static void sega_save(DpMachine *m, uint8_t *buf) { ((SegaMach *)m->impl)->b->save(buf); }
 static uint8_t sega_obs_in(void *u, uint16_t a) {
@@ -330,6 +337,7 @@ DpMachine *dp_machine_sega(const void *backend) {
     s->attached = 1;
     sega_capture(s);
     m->name = "sega";
+    m->domains = sega_domains;
     m->work_ram_base = 0xC000u; m->work_ram_len = 0x2000u;
     m->isa = dp_isa_z80();
     m->ctx_components = sega_ctx_components;

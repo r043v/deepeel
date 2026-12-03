@@ -225,7 +225,16 @@ static uint64_t screen_key(void) {
 }
 static uint64_t frame_count(void) { return machine.frames; }
 static const uint8_t *ram_view(size_t *n) { *n=sizeof(machine.ram); return machine.ram; }
+static const char *domain(unsigned i,const uint8_t **data,uint32_t *len) {
+    switch(i) {
+    case 0: *data=machine.ram; *len=(uint32_t)sizeof machine.ram; return "wram";
+    case 1: *data=machine.vram; *len=(uint32_t)sizeof machine.vram; return "vram";
+    case 2: *data=machine.vdp; *len=(uint32_t)sizeof machine.vdp; return "vdp";
+    case 3: *data=machine.cram; *len=(uint32_t)sizeof machine.cram; return "cram";
+    default: return NULL;
+    }
+}
 const DpSegaBackend *dp_sega_backend_gg(void) {
-    static const DpSegaBackend ops={init,cpu,read,write,in,out,advance,rom_index,sizeof(State),save,load,ram_index,vdp_target,input,set_input,mapper,vdp_command,irq_sources,DP_SEGA_RAM_TAGS,8192,0xc1,0x80,0x81,NULL,NULL,control_state,select_mapper,seed_geometry,seed_window,NULL,NULL,NULL,screen_key,ram_view,watch,tas_compat,service,frame_count,tas_instruction,watch_view};
+    static const DpSegaBackend ops={init,cpu,read,write,in,out,advance,rom_index,sizeof(State),save,load,ram_index,vdp_target,input,set_input,mapper,vdp_command,irq_sources,DP_SEGA_RAM_TAGS,8192,0xc1,0x80,0x81,NULL,NULL,control_state,select_mapper,seed_geometry,seed_window,NULL,NULL,NULL,screen_key,ram_view,watch,tas_compat,service,frame_count,tas_instruction,watch_view,domain};
     return &ops;
 }

@@ -92,6 +92,8 @@ typedef struct {
     // kernel live watch (DpMachine.render): the last completed frame as ARGB, 0 when nothing was drawn yet.
     // watch(UINT_MAX, ...) captures the rows without publishing them to the framebuffer window.
     int (*watch_view)(const uint32_t **argb, int *w, int *h);
+    // Memory area i for the generic DSY writer (wram, vram, vdp registers, cram where the chip has one); NULL name past the last.
+    const char *(*domain)(unsigned i, const uint8_t **data, uint32_t *len);
 } DpSegaBackend;
 // weak: standalone runtime tests link the backends without the framebuffer watch
 void dp_fb_publish(const uint32_t *argb, int w, int h, uint64_t frame) __attribute__((weak));
