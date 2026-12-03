@@ -66,6 +66,7 @@ de l'ordre des champs de bits du compilateur (défini par l'implémentation, C11
 
 ## Limites connues (techniques ou à faire)
 
+- HCNT et le bit HBLANK de TVSTAT suivent la position dans la ligne (427 points par ligne, mode 320).
 - Pas encore modélisés : système de fichiers du bloc CD (70-75), filtres, VDP1/VDP2 au-delà des registres, SCU DMA indirect,
   registres internes SH-2 (watchdog, FRT, DMAC), SH-2 esclave, SCSP/68000.
 - Sonic Jam (Rev A) : l'exploration borne sur la saturation de sites (288) après 7 020 pas ; le mode

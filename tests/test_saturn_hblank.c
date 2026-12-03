@@ -22,6 +22,12 @@ int main(void)
     saturn_devices_tick(s, 3 * 1716);
     const unsigned vcnt = (saturn_peek(s, SATURN_VDP2_REGS + 0x0a) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 0x0b);
     if (vcnt != 3) { printf("FAIL vcnt %u (want 3)\n", vcnt); fail = 1; }
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, 100);                          // early in line 0: visible dots, HBLANK clear
+    const unsigned hc0 = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
+    if (hc0 != 24 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hcnt %u / hblank early\n", hc0); fail = 1; }
+    saturn_devices_tick(s, 1500);                         // late in the line: HBLANK set
+    if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hblank late\n"); fail = 1; }
     // SCU timers: T0C = 5 -> source 3 once per frame on line 5; T1MD = 1 -> source 4 every line
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_poke(s, SATURN_SCU + 0x93, 5);                 // T0C = 5 (big-endian word at +$90)
