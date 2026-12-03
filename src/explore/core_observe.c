@@ -1,0 +1,247 @@
+// core_observe.c: the machine observers of the exploration kernel (reads, writes, ROM reads, copies, ports), split from core.c.
+#include "core_internal.h"
+#include <string.h>
+#include <stdlib.h>
+
+// closes the current stream: a long one whose RAM output is not 1:1 is a decompressor input
+void run_flush(CopyObs *o) {
+    if (o->run_hi >= 0 && !o->no_decompress && !o->forced) {
+        int64_t reads = o->run_hi - o->run_lo + 1;
+        int64_t w = o->run_writes;
+        int64_t diff = w > reads ? w - reads : reads - w;
+        if (reads >= RUN_MIN && w >= RUN_MIN && diff * 4 > reads) {
+            for (int64_t k = o->run_lo; k <= o->run_hi; k++) {
+                uint8_t old = __atomic_fetch_or(&o->r->flags[k], DP_CORE_COMPRESSED, __ATOMIC_RELAXED);
+                if (!(old & DP_CORE_COMPRESSED)) o->r->compressed_bytes++;
+            }
+            o->r->decompress_runs++;
+        }
+    }
+    if (o->run_hi >= 0 && !o->forced && o->run_hi - o->run_lo < (int64_t)o->r->rom_size)
+        for (int64_t k = o->run_lo; k <= o->run_hi; k++) __atomic_fetch_and(&o->r->src_flags[k], ~SRC_RUNFRESH, __ATOMIC_RELAXED);
+    o->run_lo = o->run_hi = -1; o->run_writes = 0; o->run_sweep = 0;
+}
+
+// registry slot + 1 of a memory address (0 = not a register); port tables are reached through obs_io only
+static inline unsigned reg_of(const DpCoreResult *r, uint32_t addr) {
+    if (!r->reg_plat || r->reg_plat->port_io) return 0;
+    if (r->reg_plat->find) { int i = r->reg_plat->find(addr); return i < 0 ? 0u : (unsigned)i + 1u; }
+    return addr < 65536 ? r->reg_slot[addr] : 0u;
+}
+
+// DEEPEEL_DSY_TIMING_TRACE + DEEPEEL_DSY_TIMING_WATCH: the bus writes of the traced movie frames, as `write` rows (pc column = address, a column =
+// value) next to the instruction rows; set by pc_trace_row for the single-worker unshifted movie replay
+FILE *g_bus_f; uint64_t g_bus_frame;
+static void bus_write_row(uint32_t addr, uint8_t v) {
+    if (g_bus_f) fprintf(g_bus_f, "%llu\t0\twrite\t0\t0\t%06x\t0\t%02x\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)g_bus_frame, addr & 0xffffff, v);
+}
+
+void obs_read(void *u, uint32_t addr, uint8_t v) {
+    CopyObs *o = u;
+    if (o->r->reg_plat && !o->forced) {
+        unsigned rs = reg_of(o->r, addr);
+        if (rs && (o->r->reg_plat->io_regs[rs - 1].rw & 1)) __atomic_fetch_add(&o->r->reg_reads[rs - 1], 1, __ATOMIC_RELAXED);
+        if (rs && o->flight) dp_flight_io(o->flight, addr, v, 0, rs);
+    }
+    int64_t k = o->m->rom_index(o->m, addr);
+    int64_t ri = k < 0 && o->ramread ? ridx(o->m, addr) : -1;
+    if (ri >= 0 && !o->forced && !o->ramread[ri]) {   // P6: forced paths must not join the semantic cell (same rule as the live bitmap below)
+        __atomic_store_n(&o->ramread[ri], 1, __ATOMIC_RELAXED);
+        __atomic_store_n(&o->ramread[rsize(o->m) + ((uint32_t)ri >> RAMREAD_BLOCK)], 1, __ATOMIC_RELAXED);
+        if (o->ctx_epoch) __atomic_fetch_add(o->ctx_epoch, 1, __ATOMIC_RELAXED);   // A2: the semantic cell changed
+    }
+    if (k < 0 && o->track && o->nram < 4) {
+        unsigned i = 0;
+        while (i < o->nram && o->ram[i] != addr) i++;
+        if (i == o->nram) o->ram[o->nram++] = addr;
+    }
+    if (ri >= 0 && !o->forced && o->r->live && o->m->pc) {   // C11: the instruction that read this RAM page
+        int64_t ci = o->m->rom_index(o->m, o->m->pc(o->m));
+        uint32_t pg = (uint32_t)ri >> 8;
+        if (ci >= 0 && (size_t)ci < o->r->rom_size && pg < o->r->live_w * 32u)
+            __atomic_fetch_or(&o->r->live[((size_t)ci >> 8) * o->r->live_w + (pg >> 5)], 1u << (pg & 31u), __ATOMIC_RELAXED);
+    }
+    if (k >= 0 && (size_t)k < o->r->rom_size) {
+        if (!o->forced && o->run_sweep) __atomic_fetch_or(&o->r->src_flags[k], SRC_SWEEP, __ATOMIC_RELAXED);   // inside a sweep: neither data nor a closure stopper
+        else if (!o->forced && !(__atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED) & DP_CORE_DATA)) {
+            __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA, __ATOMIC_RELAXED);
+            __atomic_fetch_or(&o->r->src_flags[k], SRC_RUNFRESH, __ATOMIC_RELAXED);
+            o->data_new++;
+        }
+        if (!o->forced && !o->run_sweep) {   // A13: a byte read as data by a natural path is not static code unless it was ever executed
+            uint8_t fl = __atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED);
+            if ((fl & DP_CORE_STATIC) && !(fl & (DP_CORE_NATURAL | DP_CORE_FORCED))) {
+                __atomic_fetch_and(&o->r->flags[k], (uint8_t)~DP_CORE_STATIC, __ATOMIC_RELAXED);
+                __atomic_fetch_add(&o->r->closure_stopped_data, 1, __ATOMIC_RELAXED);
+            }
+        }
+        if (o->age > 4) o->rq_n = 0;   // stale reads are not copy sources
+        if (o->rq_n == 8) { memmove(o->rq_idx, o->rq_idx + 1, 7 * sizeof o->rq_idx[0]); memmove(o->rq_val, o->rq_val + 1, 7); o->rq_n--; }
+        o->rq_idx[o->rq_n] = k; o->rq_val[o->rq_n] = v; o->rq_n++;
+        o->last_rom = o->rq_idx[0]; o->last_val = o->rq_val[0]; o->age = 0;
+        if (o->run_hi >= 0 && k >= o->run_hi && k <= o->run_hi + 2) o->run_hi = k;
+        else { run_flush(o); o->run_lo = o->run_hi = k; }
+        if (!o->forced && !o->run_sweep && o->run_hi - o->run_lo + 1 >= SWEEP_MIN && (int64_t)o->run_writes * 16 < o->run_hi - o->run_lo + 1) {
+            o->run_sweep = 1;   // the run is a sweep: take back the DATA this very run set (bytes read elsewhere keep theirs)
+            for (int64_t j = o->run_lo; j <= o->run_hi; j++) {
+                if (!(__atomic_load_n(&o->r->src_flags[j], __ATOMIC_RELAXED) & SRC_RUNFRESH)) continue;
+                __atomic_fetch_and(&o->r->src_flags[j], ~SRC_RUNFRESH, __ATOMIC_RELAXED);
+                __atomic_fetch_or(&o->r->src_flags[j], SRC_SWEEP, __ATOMIC_RELAXED);
+                __atomic_fetch_and(&o->r->flags[j], (uint8_t)~DP_CORE_DATA, __ATOMIC_RELAXED);
+            }
+        }
+    }
+}
+
+// The pointer table behind a computed jump (`ld a,(hl+) / ld h,(hl) / ... / jp hl`): the two ROM bytes among the recent
+// data reads that hold the address just jumped to.  Little-endian 16-bit pointers: the 8-bit CPUs.
+void jt_note(CopyObs *o, DpMachine *m) {
+    if (m->linear && !m->page_shift) return;
+    if (o->age > 8) return;
+    uint32_t t = m->pc(m);
+    if (t > 0xFFFFu) return;
+    for (unsigned i = o->rq_n; i-- > 0; )
+        for (unsigned j = o->rq_n; j-- > 0; )
+            if (o->rq_idx[j] == o->rq_idx[i] + 1 && o->rq_val[i] == (t & 255u) && o->rq_val[j] == (t >> 8)) {
+                __atomic_store_n(&o->r->jtent[o->rq_idx[i]], 1, __ATOMIC_RELAXED);
+                return;
+            }
+}
+// B11: a hardware copy (DMA) moves ROM bytes the CPU never read: the source is data that was copied
+
+__thread int g_lean_drop;   // watch, single worker, movie main replay: nobody consumes the queue meanwhile
+void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
+    CopyObs *o = u;
+    if (o->flight && !o->forced) dp_flight_dma(o->flight, src, len, channel);
+    if (g_lean_drop) return;
+    if (o->forced) { o->r->copy_forced += len; return; }
+    for (uint32_t i = 0; i < len; i++) {
+        int64_t k = o->m->rom_index(o->m, src + i);
+        if (k < 0 && o->m->ram_source) {
+            int64_t ri = ridx(o->m, src + i);
+            uint32_t origin = ri >= 0 ? o->m->ram_source(o->m, (uint32_t)ri) : 0;
+            if (origin) k = (int64_t)origin - 1;
+        }
+        if (k < 0 || (size_t)k >= o->r->rom_size) continue;
+        uint8_t was = __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA | DP_CORE_COPIED, __ATOMIC_RELAXED);
+        if (!(was & DP_CORE_DATA)) o->data_new++;
+        __atomic_fetch_or(&o->r->src_flags[k], DP_SRC_COPY, __ATOMIC_RELAXED);
+        if (channel == DP_COPY_GB_VRAM)
+            __atomic_store_n(&o->r->dest[k], DP_DEST_VRAM, __ATOMIC_RELAXED);
+        else if (channel == DP_COPY_GB_OAM)
+            __atomic_store_n(&o->r->dest[k], DP_DEST_OAM, __ATOMIC_RELAXED);
+        if (!(was & DP_CORE_COPIED)) o->r->copy_bytes++;
+    }
+}
+
+// Physical ROM events can come from a second mapper or another CPU.
+void obs_rom(void *u, uint32_t index, unsigned access) {
+    CopyObs *o = u;
+    if (index >= o->r->rom_size) return;
+    unsigned bits, source;
+    if (access == DP_ROM_FETCH || access == DP_ROM_OPCODE) {
+        bits = o->forced ? DP_CORE_FORCED : DP_CORE_NATURAL;
+        source = o->forced ? DP_SRC_FORK_FORCED : o->origin ? o->origin : DP_SRC_FORK_NATURAL;
+        if (access == DP_ROM_OPCODE) {
+            bits |= o->forced ? DP_CORE_START_FORCED : DP_CORE_START_NATURAL;
+            if (o->r->hits) __atomic_fetch_add(&o->r->hits[index], 1, __ATOMIC_RELAXED);
+        }
+    } else {
+        if (o->forced) {
+            if (access == DP_ROM_VRAM) o->r->copy_forced++;
+            return;
+        }
+        bits = DP_CORE_DATA;
+        source = o->origin ? o->origin : DP_SRC_FORK_NATURAL;
+        if (access == DP_ROM_VRAM) {
+            bits |= DP_CORE_COPIED;
+            source |= DP_SRC_COPY;
+            __atomic_store_n(&o->r->dest[index], DP_DEST_VRAM, __ATOMIC_RELAXED);
+        }
+    }
+    uint8_t previous = __atomic_load_n(&o->r->flags[index], __ATOMIC_RELAXED);
+    if ((previous & bits) != bits) {
+        previous = __atomic_fetch_or(&o->r->flags[index], bits, __ATOMIC_RELAXED);
+        if ((bits & DP_CORE_DATA) && !(previous & DP_CORE_DATA)) o->data_new++;
+        if ((bits & DP_CORE_COPIED) && !(previous & DP_CORE_COPIED)) o->r->copy_bytes++;
+    }
+    if ((__atomic_load_n(&o->r->src_flags[index], __ATOMIC_RELAXED) & source) != source)
+        __atomic_fetch_or(&o->r->src_flags[index], source, __ATOMIC_RELAXED);
+}
+
+// CPU port I/O: typed against the registry when the platform's registry is a port table
+void obs_io(void *u, uint16_t port, uint8_t v, int write) {
+    CopyObs *o = u;
+    if (o->flight && !o->forced && (!o->r->reg_plat || o->r->reg_plat->port_io)) {
+        unsigned slot = (o->r->reg_slot && o->r->reg_plat && o->r->reg_plat->port_io) ? o->r->reg_slot[port] : 0;
+        dp_flight_io(o->flight, port, v, write, slot);
+    }
+    if (!o->r->reg_slot || !o->r->reg_plat->port_io || o->forced || !o->r->reg_slot[port]) return;
+    unsigned rs = o->r->reg_slot[port] - 1u;
+    if (write) {
+        __atomic_fetch_add(&o->r->reg_writes[rs], 1, __ATOMIC_RELAXED);
+        __atomic_fetch_or(&o->r->reg_vals[rs * 8u + (v >> 5)], 1u << (v & 31u), __ATOMIC_RELAXED);
+    } else __atomic_fetch_add(&o->r->reg_reads[rs], 1, __ATOMIC_RELAXED);
+}
+
+uint32_t obs_mode(void *u) { return ((CopyObs *)u)->forced ? 1u : 0u; }
+
+void obs_write(void *u, uint32_t addr, uint8_t v) {
+    CopyObs *o = u;
+    if (g_bus_f) bus_write_row(addr, v);
+    unsigned rs1 = o->r->reg_plat && !o->forced ? reg_of(o->r, addr) : 0;
+    if (rs1 && o->flight) dp_flight_io(o->flight, addr, v, 1, rs1);
+    if (rs1 && (o->r->reg_plat->io_regs[rs1 - 1].rw & 2)) {
+        unsigned rs = rs1 - 1u;
+        __atomic_fetch_add(&o->r->reg_writes[rs], 1, __ATOMIC_RELAXED);
+        __atomic_fetch_or(&o->r->reg_vals[rs * 8u + (v >> 5)], 1u << (v & 31u), __ATOMIC_RELAXED);
+    }
+    const int64_t rik = o->m->rom_index(o->m, addr);   // one lookup: it is the hot call of block-transfer observation
+    if (rik >= 0 ||
+        (o->m->mapper_reg && o->m->mapper_reg(o->m, addr))) o->mapper_w = 1;
+    if (o->run_hi >= 0 && rik < 0) o->run_writes++;
+    int64_t wi = rik < 0 ? ridx(o->m, addr) : -1;
+    if (wi >= 0 && o->m->ram_source_set) o->m->ram_source_set(o->m, (uint32_t)wi, 0);
+    // A later write replaces the previous provenance even if there has been
+    // no recent ROM read. Do this before the stale-read early return.
+    if (!o->forced && wi >= 0) {
+        if (o->fed) __atomic_store_n(&o->fed[wi], 0, __ATOMIC_RELAXED);
+        if (o->fedsrc) __atomic_store_n(&o->fedsrc[wi], 0, __ATOMIC_RELAXED);
+        if (o->fedprod) __atomic_store_n(&o->fedprod[wi], 0, __ATOMIC_RELAXED);
+    }
+    if (o->last_rom < 0 || o->age > 4) return;
+    if (v != o->last_val && o->rq_n > 1) {   // stale reads ahead of the run being copied (a literal-pool load before a loop): resync to the newest contiguous run when it starts with this byte
+        unsigned j = o->rq_n - 1;
+        while (j > 0 && o->rq_idx[j] == o->rq_idx[j - 1] + 1) j--;
+        if (j > 0 && o->rq_val[j] == v) {
+            o->rq_n -= j; memmove(o->rq_idx, o->rq_idx + j, o->rq_n * sizeof o->rq_idx[0]); memmove(o->rq_val, o->rq_val + j, o->rq_n);
+            o->last_rom = o->rq_idx[0]; o->last_val = o->rq_val[0];
+        }
+    }
+    if (wi >= 0 && v != o->last_val && o->fedprod && !o->forced) __atomic_store_n(&o->fedprod[wi], (uint32_t)o->last_rom + 1, __ATOMIC_RELAXED);
+    if (o->m->data_dest) {   // the write's hardware destination types the data the last ROM read fed
+        uint8_t dest = o->m->data_dest(o->m, addr);
+        if (dest && o->last_rom >= 0 && (size_t)o->last_rom < o->r->rom_size)
+            __atomic_store_n(&o->r->dest[o->last_rom], dest, __ATOMIC_RELAXED);
+    }
+    if (rik < 0 && v == o->last_val) {
+        // Provenance describes the current machine state, including forced
+        // paths. Keep it even when speculative copies are excluded from the
+        // global coverage counters below.
+        if (o->m->ram_source_set && wi >= 0)
+            o->m->ram_source_set(o->m, (uint32_t)wi, (uint32_t)o->last_rom + 1);
+        if (o->forced) o->r->copy_forced++;
+        else {
+            __atomic_fetch_or(&o->r->flags[o->last_rom], DP_CORE_COPIED, __ATOMIC_RELAXED);
+            __atomic_fetch_or(&o->r->src_flags[o->last_rom], DP_SRC_COPY, __ATOMIC_RELAXED);
+            o->r->copy_bytes++;
+            if (o->fed && wi >= 0) __atomic_store_n(&o->fed[wi], 1, __ATOMIC_RELAXED);
+            if (o->fedsrc && wi >= 0) __atomic_store_n(&o->fedsrc[wi], (uint32_t)o->last_rom + 1, __ATOMIC_RELAXED);
+        }
+    }
+    if (o->rq_n) {   // consume the head, the next pending read becomes the head
+        o->rq_n--; memmove(o->rq_idx, o->rq_idx + 1, o->rq_n * sizeof o->rq_idx[0]); memmove(o->rq_val, o->rq_val + 1, o->rq_n);
+    }
+    if (o->rq_n) { o->last_rom = o->rq_idx[0]; o->last_val = o->rq_val[0]; } else o->last_rom = -1;
+}
+

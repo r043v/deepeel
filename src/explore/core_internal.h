@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "core.h"
 #include "../core/desync.h"
+#include "flightrec.h"
 
 typedef struct {
     uint8_t *state;
@@ -157,5 +158,61 @@ void *monitor_main(void *arg);
 void *controller_main(void *arg);
 void *limits_main(void *arg);
 void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg);
+
+
+// the machine observers (core_observe.c)
+typedef struct {
+    DpMachine *m;
+    DpCoreResult *r;
+    int64_t last_rom;     // ROM index of the oldest unconsumed ROM read (FIFO head), -1 when empty
+    uint8_t last_val;     // its value
+    int64_t rq_idx[8]; uint8_t rq_val[8]; unsigned rq_n;   // A2: pending ROM reads, paired in order with the writes they feed (move.w/.l = 2/4 reads then 2/4 writes)
+    uint8_t *fed;         // 64 KiB bitmap: CPU addresses written by a natural verbatim ROM copy
+    uint16_t origin;
+    int forced;           // the current path is a forced fork: speculative state
+    int mapper_w;         // B7: the instruction just run wrote into the ROM address window (a mapper register)
+    int age;              // instructions since that read; a stale read is not a copy
+    // technique 6: a sequential ROM read stream and the RAM writes it feeds
+    int64_t run_lo, run_hi;
+    uint32_t run_writes;
+    int run_sweep;         // the current read run is a whole-ROM style sweep (checksum, hash): its bytes are not "data read"
+    int no_decompress;
+    // technique 1 (solve): non-ROM addresses read inside the current window
+    uint32_t ram[4]; unsigned nram; int track;
+    uint8_t *ramread;     // technique 8: 64 KiB bitmap of non-ROM data addresses any path has read (the semantic cell)
+    uint64_t *ctx_epoch;  // A2: shared cell-context epoch, to invalidate the per-worker memo
+    uint32_t *fedsrc;     // parallel to fed: rom index + 1 of the source byte of that copy
+    uint32_t *fedprod;    // rom index + 1 of the last ROM cell read before a non-copy store (approximate producer)
+    uint64_t data_new;   // ROM bytes this worker was the first to mark as data
+    DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
+} CopyObs;
+
+#define RUN_MIN 16
+#define SWEEP_MIN 4096                 // a sequential read run this long with (almost) no writes is a sweep, not a table read
+#define SRC_SWEEP    (1u << 16)        // src_flags: byte read only by a sweep (never counted as known data)
+#define SRC_RUNFRESH (1u << 17)        // src_flags: DATA freshly set by the current run (undone if the run turns out a sweep)
+// B3: a checkpoint's cell is the code location it was taken at: the per-site pick count (least visited first) orders it
+static inline uint32_t ckpt_site(DpMachine *m, const DpCoreResult *loc) {
+    int64_t k = m->rom_index(m, m->pc(m));
+    return k >= 0 && (size_t)k < loc->rom_size ? (uint32_t)k + 1u : 0;
+}
+void run_flush(CopyObs *o);
+void jt_note(CopyObs *o, DpMachine *m);
+void obs_read(void *u, uint32_t addr, uint8_t v);
+void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel);
+void obs_rom(void *u, uint32_t index, unsigned access);
+void obs_io(void *u, uint16_t port, uint8_t v, int write);
+void obs_write(void *u, uint32_t addr, uint8_t v);
+uint32_t obs_mode(void *u);
+extern FILE *g_bus_f; extern uint64_t g_bus_frame;
+
+
+// C13: dense RAM index of an address (the machine's own, else the low 16 bits); -1 outside RAM
+static inline int64_t ridx(DpMachine *m, uint32_t a) { return m->ram_index ? m->ram_index(m, a) : (int64_t)(a & 0xFFFF); }
+static inline uint32_t rsize(DpMachine *m) { return m->ram_size ? m->ram_size : 0x10000u; }
+static inline uint32_t raddr(DpMachine *m, uint32_t i) { return m->ram_addr ? m->ram_addr(m, i) : i; }
+// the byte of RAM index i: straight from the platform's contiguous view when it has one, else through fetch
+static inline uint8_t rbyte(DpMachine *m, const uint8_t *view, uint32_t i) { return view && i < m->ram_view_len ? view[i] : m->fetch(m, raddr(m, i)); }
+#define RAMREAD_BLOCK 12u
 
 #endif
