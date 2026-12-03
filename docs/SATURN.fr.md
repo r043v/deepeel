@@ -128,3 +128,11 @@ matérielles.
 `sega.saturn.memory.map` (commit local `e4ae6de`, **non poussé**, à la demande du propriétaire seulement).
 Preuve : toutes les autres adresses SMPC de la map ont 8 chiffres et ses voisines PDR1/PDR2/DDR1/DDR2 sont en
 `0x75/0x77/0x79/0x7B`. `tests/saturn_memmap_parity.py` ne relève plus de défaut.
+
+### Sonic Jam : chemin naturel sans sondes d'événement (2026-12-03)
+
+Avec `--no-event-probes`, la séquence de commandes CD observée (30 M pas) est
+`00 75 04 60 00 06 02 06 00 50 11 00 00 50 00 50 51 53 52 51 51 51 44 48 48 44 44 72 71 72 73 06 06 73 06 03 03 44 40 42 00 00 70 72 …`
+puis le chemin retombe sur `04`. Aucune commande `74` : la demande `73` ne porte que sur l'id 0, et la suite
+dépend d'un retour du bloc CD (format de `72`/`73`, tampon du répertoire) non encore identifié. Observation de
+l'outil, pas une mesure matérielle.
