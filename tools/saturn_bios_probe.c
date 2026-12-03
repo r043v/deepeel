@@ -16,12 +16,48 @@ int main(int argc, char **argv)
     s->bios = bios; s->bios_size = n;
     saturn_boot(s, &img);
     const unsigned long total = strtoul(argv[3], 0, 0);
+    const char *hold = getenv("PROBE_PAD");   // PROBE_PAD=mask@from-to (steps): hold a pad mask
+    unsigned pm = 0; unsigned long pf = 0, pt = 0;
+    if (hold) sscanf(hold, "%x@%lu-%lu", &pm, &pf, &pt);
+    uint32_t brk[8]; unsigned nbrk = 0, hits[8] = { 0 };   // PROBE_BREAK=addr,addr,... : print registers the first 3 times a pc is reached
+    if (getenv("PROBE_BREAK")) for (const char *c = getenv("PROBE_BREAK"); *c && nbrk < 8;) { brk[nbrk++] = (uint32_t)strtoul(c, (char **)&c, 16); if (*c == ',') c++; }
+    // PROBE_HIST=from : histogram of the pcs executed from that step on (printed at the end, most frequent first)
+    const uint32_t hist_mask = getenv("PROBE_HISTMASK") ? (uint32_t)strtoul(getenv("PROBE_HISTMASK"), 0, 0) : 0;   // PROBE_HISTMASK=0xff : group the histogram by address block
+    const unsigned long hist_from = getenv("PROBE_HIST") ? strtoul(getenv("PROBE_HIST"), 0, 0) : (unsigned long)-1;
+    static uint32_t hist_pc[1 << 16]; static unsigned long hist_n[1 << 16]; unsigned nhist = 0;
+    const unsigned long bfrom = getenv("PROBE_BFROM") ? strtoul(getenv("PROBE_BFROM"), 0, 0) : 0;   // PROBE_BFROM=step : ignore breakpoints before that step
     for (unsigned long i = 0; i < total; i++) {
+        if (i >= hist_from) {
+            uint32_t pc = s->state.cpu.pc & ~hist_mask; unsigned k = (pc * 2654435761u) >> 16;
+            while (hist_n[k] && hist_pc[k] != pc) k = (k + 1) & 0xffff;
+            if (!hist_n[k]) nhist++;
+            hist_pc[k] = pc; hist_n[k]++;
+        }
+        for (unsigned b = 0; b < nbrk; b++)
+            if (i >= bfrom && s->state.cpu.pc == brk[b] && hits[b]++ < 3) {
+                printf("BREAK %08x step %lu r0-r14:", brk[b], i);
+                for (int r = 0; r < 15; r++) printf(" %08x", s->state.cpu.r[r]);
+                printf(" r15=%08x\n", s->state.cpu.r[15]);
+            }
+        if (hold) s->state.pad[0] = (i >= pf && i < pt) ? (uint16_t)pm : 0;
         if (!saturn_step(s)) { printf("stopped at step %lu pc=%08x\n", i, s->state.cpu.pc); break; }
         if (i % (total / 20 ? total / 20 : 1) == 0)
             printf("step %lu pc=%08x cd commands=%u unhandled=%u last=%02x\n", i, s->state.cpu.pc,
                    s->state.cdb.commands, s->state.cdb.unhandled, s->state.cdb.last_unhandled);
     }
+    if (nhist) for (int top = 0; top < 40; top++) {
+        unsigned bk = 0; for (unsigned k = 0; k < 1 << 16; k++) if (hist_n[k] > hist_n[bk]) bk = k;
+        if (!hist_n[bk]) break;
+        printf("HIST %08x %lu\n", hist_pc[bk], hist_n[bk]); hist_n[bk] = 0;
+    }
+    printf("pc=%08x code:", s->state.cpu.pc);
+    for (unsigned i = 0; i < 24; i += 2) printf(" %02x%02x", saturn_peek(s, s->state.cpu.pc - 8 + i), saturn_peek(s, s->state.cpu.pc - 8 + i + 1));
+    printf("\nr0-r7:"); for (int i = 0; i < 8; i++) printf(" %08x", s->state.cpu.r[i]);
+    if (getenv("PROBE_DUMP")) { FILE *f = fopen(getenv("PROBE_DUMP"), "wb"); if (f) { fwrite(s->state.wram + SATURN_WRAM_SIZE, 1, SATURN_WRAM_SIZE, f); fclose(f); } }   // high work RAM
+    printf("\nsr=%08x\ncd hirq=%08x status=%02x fad=%u buf=%u\nscsp nonzero:", s->state.cpu.sr, s->state.cdb.hirq, s->state.cdb.status, s->state.cdb.fad, s->state.cdb.buf_count);
+    for (unsigned i = 0; i < 0x1000; i += 2) if (s->state.scsp[i] || s->state.scsp[i + 1]) printf(" %03x=%02x%02x", i, s->state.scsp[i], s->state.scsp[i + 1]);
+    printf("\nsound[700..710]:"); for (unsigned i = 0; i < 16; i++) printf(" %02x", s->state.sound[0x700 + i]);
+    printf("\n");
     if (argc > 4) {   // optional picture of the final state (PPM)
         static uint32_t px[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H]; unsigned w, h;
         saturn_render(s, px, &w, &h);
