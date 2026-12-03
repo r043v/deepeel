@@ -3,6 +3,7 @@
 
 #include <dlfcn.h>
 #include <stdbool.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,6 +71,14 @@ struct DpLibretro {
 // control (the multi-instance scheme of §8.3 copies the .so instead)
 static __thread DpLibretro *g_cur;
 
+// RETRO_ENVIRONMENT_GET_LOG_INTERFACE: some cores call the logger unguarded.  Silent unless DP_LR_LOG is set.
+static void log_fn(int level, const char *fmt, ...) {
+    static int on = -1;
+    if (on < 0) on = getenv("DP_LR_LOG") != NULL;
+    if (!on) return;
+    va_list ap; va_start(ap, fmt); fprintf(stderr, "[lr %d] ", level); vfprintf(stderr, fmt, ap); va_end(ap);
+}
+
 static bool env_cb_fn(unsigned cmd, void *data) {
     DpLibretro *lr = g_cur;
     if (!lr) return false;
@@ -94,6 +103,9 @@ static bool env_cb_fn(unsigned cmd, void *data) {
             lr->level = 1;
             return true;
         }
+    case 27:   // GET_LOG_INTERFACE
+        if (data) *(void **)data = (void *)log_fn;
+        return true;
     case RETRO_ENV_SET_MEMORY_MAPS:
         lr->memmaps = 1;
         return true;
