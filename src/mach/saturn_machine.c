@@ -345,13 +345,14 @@ static uint64_t frame(DpMachine *m)
 }
 
 // DSY1 blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
-static int dump_dsy(DpMachine *m, DpDsyWriter *w, uint32_t fr)
+static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
 {
     const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
-    const char *names[4] = { "wram", "lram", "vram", "cram" };
-    const uint8_t *data[4] = { hw->wram + SATURN_WRAM_SIZE, hw->wram, hw->vdp2, hw->cram };
-    const uint32_t len[4] = { SATURN_WRAM_SIZE, SATURN_WRAM_SIZE, sizeof hw->vdp2, sizeof hw->cram };
-    return dp_dsy_frame(w, fr, 4, names, data, len);
+    const DpDomain d[4] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
+                            { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram } };
+    unsigned n = max < 4 ? max : 4;
+    for (unsigned i = 0; i < n; i++) out[i] = d[i];
+    return n;
 }
 
 // one video frame: instructions until the frame counter advances (no pad is modelled yet, the input mask is ignored)
@@ -362,6 +363,16 @@ static int advance_frame(DpMachine *m, int draw)
     while (frame(m) == start)
         if (!run(m)) return 0;
     return 1;
+}
+
+static unsigned events(DpMachine *m, DpEvent *out, unsigned max)
+{
+    SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
+    unsigned n = hw->ev_n < max ? hw->ev_n : max;
+    for (unsigned i = 0; i < n; i++)
+        out[i] = (DpEvent){ hw->ev[i][0], DP_EV_IRQ, (uint16_t)hw->ev[i][1], hw->ev[i][3], hw->ev[i][2] };
+    hw->ev_n = 0;
+    return n;
 }
 
 static void set_input(DpMachine *m, uint32_t mask) { (void)m; (void)mask; }
@@ -437,7 +448,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame, .watch = watch_picture, .render = render_picture,
-        .dump_dsy = dump_dsy, .advance_frame = advance_frame, .set_input = set_input,
+        .dump_dsy = NULL, .domains = domains, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
     s->runtime.observe = bus_access;

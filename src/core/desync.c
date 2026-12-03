@@ -114,6 +114,15 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
         unsigned n = m->domains(m, d, 32);
         const char *names[32]; const uint8_t *data[32]; uint32_t lens[32];
         for (unsigned i = 0; i < n; i++) { names[i] = d[i].name; data[i] = d[i].data; lens[i] = d[i].len; }
+        uint8_t evb[256 * 16]; DpEvent ev[256];
+        if (m->events && n < 32) {
+            unsigned ne = m->events(m, ev, 256);
+            for (unsigned i = 0; i < ne; i++) {
+                uint8_t *q = evb + i * 16; const uint32_t v[4] = { ev[i].clock, (uint32_t)ev[i].kind | (uint32_t)ev[i].arg << 16, ev[i].pc, ev[i].value };
+                for (unsigned k = 0; k < 4; k++) { q[k * 4] = (uint8_t)v[k]; q[k * 4 + 1] = (uint8_t)(v[k] >> 8); q[k * 4 + 2] = (uint8_t)(v[k] >> 16); q[k * 4 + 3] = (uint8_t)(v[k] >> 24); }
+            }
+            names[n] = "events"; data[n] = evb; lens[n] = ne * 16; n++;
+        }
         return dp_dsy_frame(w, frame, n, names, data, lens);
     }
     uint32_t len = m->work_ram_len;
