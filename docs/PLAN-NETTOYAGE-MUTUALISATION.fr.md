@@ -196,3 +196,11 @@ de la factorisation possible est inconnue, d'où un audit par couche avant de d�
 
 **Note D1 (2026-12-03).** `tools/scan_all.py` n'est référencé par aucun test ni par le code ; son mode `scan-z80` passait `--indirect-total`, option disparue du noyau (retirée du script), et son `digest` lit le schéma de `summary.json` de l'ère 0.249 (`closure`, `tree`, `queue_overflows`…) non revérifié contre le noyau actuel. Avant de le porter en C, décider s'il est encore utilisé : le porter à l'aveugle figerait un schéma peut-être périmé.
 **`tasvideos_fetch` porté (2026-12-03)** : `deepeel tasfetch` couvre aussi `--search`, `--system`, `--game`, `--game-id` ; `--search` identique au Python sur 50 lignes ; script retiré.
+
+## Calage du boot Saturn (2026-12-03)
+
+Avec un BIOS fourni, le cœur démarre au vecteur de reset du BIOS sans précharger l'image en HWRAM (m0boy `saturn_boot`).
+Contre un flux Yabause (240pSuite, BIOS US), `deepeel desync yb.dsy me.dsy --offset-a 1` : zone de travail du BIOS
+(HWRAM `$06000000`–`$06001FFF`) en avance de quelques octets côté cœur (26 octets à la trame 20, nature sous-trame) ;
+hors de cette zone l'accord tient jusqu'à la trame 72, où Yabause écrit en HWRAM `$06010002`… des données que le cœur
+n'a pas (piste : fidélité du CD block pendant le chargement). À reprendre à partir de là.
