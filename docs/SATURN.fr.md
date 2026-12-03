@@ -390,3 +390,14 @@ secteurs par trame, Bomberman HLE émet 5 769 écritures de CR1 au lieu de
 `saturn_cd_exec_from_disc` (la fixture exécute des octets du disque avant
 leur arrivée) supposent le flux instantané : le changement est retiré tant que
 ces fixtures n'attendent pas le drapeau de fin de lecture.
+
+Cause du blocage de Bomberman HLE (2026-12-03) : la commande CD `$01` (Get Hardware
+Info) renvoyait CR2=`$0002`, CR4=`$0600` ; Yabause renvoie CR2=`$0201`, CR4=`$0400`.
+Le jeu enchaîne abort/end transfer/get status/get copy error/reset selector/set
+sector length, vérifie cette réponse, et recommence la séquence en cas d'écart (une
+commande `$00` par trame). Avec les valeurs de Yabause il passe à `$02` (TOC), `$03`,
+`$04`, `$10`, `$30`. Méthode : comparer, commande par commande, les réponses CR1-CR4
+des deux traces (la divergence se lisait dans la première commande dont la réponse
+diffère). `hwtrace_diff` ne l'avait pas remontée parce que les deux traces ne sont
+pas alignées en trames après le démarrage : piste d'amélioration, aligner les
+commandes CD par séquence.
