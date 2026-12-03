@@ -190,4 +190,4 @@ Le VDP2 n'était modélisé que par ses bascules VBlank-in/out. Le modèle ajout
 visible (224 par trame ; la 224ᵉ coïncide avec le VBlank-in) la source SCU 2 est levée et le DMA SCU de facteur de
 démarrage 2 est lancé. Le registre VCNT (VDP2 `+$0A`) suit le compteur de ligne (0 au début de la trame). Test :
 `saturn_hblank` (224 HBlank-in par trame, VCNT = 3 trois lignes après le retour à zéro). Observation du modèle, pas
-une mesure matérielle ; non modélisés : HCNT, le bit HBLANK de TVSTAT, les timers 0/1 du SCU (sources 3/4).
+une mesure matérielle ; timers SCU : le timer 0 (source 3) se déclenche quand le compteur de ligne atteint T0C (`+$90`), le timer 1 (source 4) à chaque début de ligne si T1MD (`+$98`) bit 0, ou seulement sur la ligne du timer 0 avec le bit 8 ; la position en ligne T1S n’est pas modélisée (levée au début de ligne). Non modélisés : HCNT et le bit HBLANK de TVSTAT.

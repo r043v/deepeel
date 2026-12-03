@@ -22,6 +22,17 @@ int main(void)
     saturn_devices_tick(s, 3 * 1716);
     const unsigned vcnt = (saturn_peek(s, SATURN_VDP2_REGS + 0x0a) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 0x0b);
     if (vcnt != 3) { printf("FAIL vcnt %u (want 3)\n", vcnt); fail = 1; }
+    // SCU timers: T0C = 5 -> source 3 once per frame on line 5; T1MD = 1 -> source 4 every line
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_poke(s, SATURN_SCU + 0x93, 5);                 // T0C = 5 (big-endian word at +$90)
+    saturn_poke(s, SATURN_SCU + 0x9b, 1);                 // T1MD bit 0
+    unsigned t0n = 0, t1n = 0;
+    for (int line = 0; line < 263; line++) {
+        saturn_devices_tick(s, 1716);
+        if (s->state.irq_pending & (1u << 3)) { t0n++; s->state.irq_pending &= ~(1u << 3); }
+        if (s->state.irq_pending & (1u << 4)) { t1n++; s->state.irq_pending &= ~(1u << 4); }
+    }
+    if (t0n != 1 || t1n != 263) { printf("FAIL timers t0=%u t1=%u (want 1, 263)\n", t0n, t1n); fail = 1; }
     free(s);
     puts(fail ? "saturn hblank: FAIL" : "saturn hblank: ok");
     return fail;
