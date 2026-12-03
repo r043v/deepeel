@@ -346,6 +346,7 @@ add_library(deepeel_core STATIC
   src/explore/flightrec.c
   src/explore/core.c
   src/explore/core_config.c
+  src/explore/core_spool.c
   src/explore/auto.c
   src/explore/stack.c
   src/explore/xpose.c
@@ -458,7 +459,7 @@ set_target_properties(deepeel_msx PROPERTIES IMPORTED_LOCATION ${DP_MSX_ARCHIVE}
   INTERFACE_LINK_LIBRARIES deepeel_z80)
 add_dependencies(deepeel_msx dp_msx_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_msx)
-add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/platform/sega/registry.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c src/explore/core_config.c)
+add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/platform/sega/registry.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c src/explore/core_config.c src/explore/core_spool.c)
 target_link_libraries(deepeel_sega PUBLIC deepeel_core)
 target_link_libraries(deepeel_sega PUBLIC ZLIB::ZLIB)
 # Native 256-wide Master System instance of the GG runtime (GG_OUT_WIDTH=256,

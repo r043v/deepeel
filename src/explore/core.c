@@ -2,7 +2,7 @@
 #include "../core/screencmp.h"
 #include <sys/stat.h>
 #include <unistd.h>
-#include "core.h"
+#include "core_internal.h"
 #include "flightrec.h"
 #include "stop.h"
 #include "tasshot.h"
@@ -28,19 +28,6 @@ static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump()
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-    uint8_t *state;
-    uint32_t pc;       // where the forced path resumes
-    int forced;
-    uint32_t site;     // fork site rom index + 1 (0: none), for the per-site novelty score
-    uint32_t input;    // held pad mask + 1 (0: none); inherited by every fork of the path
-    uint8_t seed;      // a configured seed: dropped at pick time when its start is already covered
-    uint8_t vector;    // a registry vector entry: real machine state, no forced inversion (the taint RET cut does not apply)
-    uint16_t origin;   // A6: DP_SRC_* bit of a fabricated or session start, inherited by every fork (0: the game's own flow)
-    uint16_t epoch;    // B3: checkpoint epoch (0: none) the path descends from; the per-site fork cap restarts in each epoch
-    uint32_t tri;      // P2/A19: target rom index + 1, resolved under the pushing mapping (0: unknown — pick falls back to covered())
-    uint32_t call_depth; // calls already made since this forced path began
-} Pending;
 
 // C13: dense RAM index of an address (the machine's own, else the low 16 bits); -1 outside RAM
 static inline int64_t ridx(DpMachine *m, uint32_t a) { return m->ram_index ? m->ram_index(m, a) : (int64_t)(a & 0xFFFF); }
@@ -59,13 +46,7 @@ static inline uint32_t site_slot(DpMachine *m, uint32_t pc, uint32_t n, uint32_t
     return (uint32_t)((kk * 2654435761u) >> 8) & (n - 1);
 }
 
-static unsigned org_enc(uint16_t o) { unsigned i = 0; while (o) { i++; o >>= 1; } return i; }   // bit index + 1, 0: none
-static uint16_t org_dec(unsigned i) { return i ? (uint16_t)(1u << (i - 1)) : 0; }
 
-typedef struct {
-    uint32_t pc;
-    uint32_t count;
-} Site;
 
 #define REG_IND_CAP 8            // distinct resolutions followed at one indirect site
 #define REG_SET_CAP (1u << 16)   // initial per-worker seed dedup; grows by rehashing up to REG_SET_CEIL (the Sega closure's node cap is 262144)
@@ -114,55 +95,6 @@ void dp_core_result_free(DpCoreResult *r) {
     memset(r, 0, sizeof *r);
 }
 
-typedef struct { Site *s; size_t cap, n; } SiteTab;
-
-// state shared by every worker; the machines themselves are private
-typedef struct {
-    pthread_mutex_t mu;
-    pthread_cond_t cv;
-    Pending *q;
-    size_t qn, qcap;
-    uint64_t spool_dropped;   // forks refused by --spool-max, added to pending_dropped at the end
-    uint8_t *spool_ref, *def_ref;   // spilled states are stored XORed with the first one of their file: siblings differ little, LZ4 then writes a fraction of the bytes
-    int def_fd1; uint64_t def_end, def_spilled;   // deferred states beyond DEF_RAM_MAX live in an unlinked file (fd+1; 0 = none yet), read back only by the frontier export
-    Pending *def; size_t defn, defcap;   // B6: states of paths stopped by a bounded cap, kept for the frontier (never re-run in this run)
-    SiteTab sites;
-    uint32_t *site_picks, *site_gain;   // per fork site (rom index + 1): paths run / new ROM bytes they found
-    int active;                // workers currently running a path
-    uint64_t steps;            // global instruction count (atomic)
-    unsigned ckpts;            // A22/B3: movie checkpoints queued so far (atomic)
-    unsigned sess_ckpts;       // B3: attract/play session checkpoints queued so far (atomic, own cap)
-    uint8_t live_sig[4][256]; unsigned live_chosen;   // B3: sampled work-RAM signatures of the checkpoints the live vector seeds start from (guarded by mu)
-    uint64_t paths_done;       // finished paths (atomic), for the progress line
-    unsigned rnd_done;         // finished --random runs (atomic), for the phase file
-    int stop_monitor;
-    int halt;                  // 0 running, 1 max-time reached, 2 stagnation (atomic): workers wind down
-    int spool_fd, spool_write_failed, spool_read_failed, checkpoint_failed; uint64_t spool_n, spool_head, spool_total, picks; uint32_t spool_rs; uint64_t *spool_off; size_t spool_offcap; uint64_t spool_end;   // disk overflow: FIFO of zlib-compressed records, spool_off[i] = file offset of record i
-    int frontier_lz4;  // Preserve the saved format when resuming a compressed frontier.
-    unsigned allowed;          // adaptive mode: workers with index < allowed may take work (atomic)
-    unsigned wmin, wmax;
-    DpCoreResult *out;
-    const DpCoreConfig *cfg;
-    uint8_t *fed;
-    uint32_t *fedsrc;
-    uint32_t *fedprod;
-    uint8_t *ramread;
-    uint32_t sbytes;
-    uint64_t *cellset;         // technique 8: open-addressing set of (target, RAM cell) keys
-    size_t cellcap, celln;
-    uint64_t *probeset;        // technique 2: sites already probed
-    size_t probecap, proben;
-    uint8_t *probectx;         // B1: contexts a probe site has been re-armed under (by rom index)
-    uint64_t ctx_epoch;        // A2: bumped whenever the semantic cell's read-set grows (new ramread bit); guards the per-worker cell-key memo
-    uint64_t *exactset;        // B5: (pc, backend state hash) keys already reached
-    size_t exactcap, exactn;
-    uint8_t *tas_start; uint32_t tas_pc; int tas_shifts_left;   // power-on state kept to queue the shifted movie replays once the unshifted one ends
-    DpDsyWriter dsy;
-    uint64_t dsy_last;
-    int dsy_failed;
-    FILE *pcf; int pc_bus; int pc_state; uint64_t pc_first, pc_last;   // DEEPEEL_DSY_TIMING_TRACE instruction rows (pc_state 0 = not decided, 1 = on, 2 = off)
-    const DpMachine *snap_m;   // geometry for the periodic coverage snapshot
-} Shared;
 
 typedef struct {
     DpMachine *m;
@@ -1475,7 +1407,7 @@ static inline uint32_t ckpt_site(DpMachine *m, const DpCoreResult *loc) {
     return k >= 0 && (size_t)k < loc->rom_size ? (uint32_t)k + 1u : 0;
 }
 
-static __thread int g_lean_drop;   // watch, single worker, movie main replay: nobody consumes the queue meanwhile
+__thread int g_lean_drop;   // watch, single worker, movie main replay: nobody consumes the queue meanwhile
 static void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
     CopyObs *o = u;
     if (o->flight && !o->forced) dp_flight_dma(o->flight, src, len, channel);
@@ -1717,327 +1649,6 @@ static void ctx_note(Shared *sh, int64_t ri) {
     if (pcx < 255) __atomic_store_n(&sh->probectx[ri], (uint8_t)(pcx + 1), __ATOMIC_RELAXED);
 }
 
-
-// Queue overflow goes to disk, never away: a record is {pc, forced, site, input} + the saved state.
-// All called with sh->mu held.  If the disk is unusable the state stays in RAM beyond queue_max.
-typedef struct { uint32_t pc, forced, site, input; uint16_t epoch; } SpoolHead;   // forced bit 0, seed bit 1, vector bit 2; B3 epoch (P5: was not serialized)
-static void ram_push(Shared *sh, DpMachine *m, Pending p) {
-    if (m) { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }
-
-    if (sh->qn == sh->qcap) { sh->qcap = sh->qcap ? sh->qcap * 2 : 64; sh->q = realloc(sh->q, sh->qcap * sizeof *sh->q); }
-    sh->q[sh->qn++] = p;
-}
-static int spool_open(Shared *sh) {
-    if (sh->spool_fd >= 0) return 1;
-    if (sh->spool_fd == -1) return 0;   // failed once: stay in RAM
-    /* The overflow belongs on disk, wherever that is: TMPDIR, then beside the
-     * frontier (the state dir — the spool's natural home, it holds what the
-     * frontier will persist anyway), then /tmp.  A missing TMPDIR must not
-     * pin the whole frontier in RAM (Zelda US: 422 k states, ~9 GiB, the
-     * export survived by luck). */
-    const char *tmp = getenv("TMPDIR");
-    const char *dirs[3] = { (tmp && *tmp) ? tmp : NULL, sh->cfg->state_dir, "/tmp" };
-    for (int t = 0; t < 3; t++) {
-        if (!dirs[t]) continue;
-        char path[512]; snprintf(path, sizeof path, "%s/deepeel-spool-XXXXXX", dirs[t]);
-        int fd = mkstemp(path);
-        if (fd >= 0) {
-            unlink(path);
-            sh->spool_fd = fd; sh->spool_rs = (uint32_t)(sizeof(SpoolHead) + sh->sbytes);
-            return 1;
-        }
-    }
-    perror("deepeel: kernel spool unavailable (TMPDIR, the state dir and /tmp all failed); retaining states in RAM");
-    sh->spool_fd = -1; return 0;
-}
-static void state_xor(uint8_t *restrict d, const uint8_t *restrict s, const uint8_t *restrict ref, size_t n) { for (size_t i = 0; i < n; i++) d[i] = s[i] ^ ref[i]; }
-static void state_unxor(uint8_t *restrict st, const uint8_t *restrict ref, size_t n) { for (size_t i = 0; i < n; i++) st[i] ^= ref[i]; }
-// payload of one spilled state: XOR with *ref (taken from the first state seen), then LZ4; *clen 0 = stored uncompressed
-static int spill_pack(uint8_t **ref, const uint8_t *state, uint32_t n, uint8_t *pl, int cap, uint32_t *clen) {
-    uint8_t *d = malloc(n ? n : 1);
-    if (!d) return 0;
-    if (!*ref) { if (!(*ref = malloc(n ? n : 1))) { free(d); return 0; } memcpy(*ref, state, n); }
-    state_xor(d, state, *ref, n);
-    int cl = LZ4_compress_default((const char *)d, (char *)pl, (int)n, cap);
-    *clen = 0;
-    if (cl > 0 && (uint32_t)cl < n) *clen = (uint32_t)cl; else memcpy(pl, d, n);
-    free(d);
-    return 1;
-}
-enum { TAS_INPUT = 0x40000000, SESSION_ATTRACT = 0x20000000, SESSION_PLAY = 0x20001000 };
-// pushes p; when the RAM queue is full, appends it to the spool.  Returns 1 if spilled.
-static int queue_push(Shared *sh, DpMachine *m, Pending p) {
-    if (p.state && (sh->cfg->observe ? p.input < SESSION_ATTRACT : g_lean_drop)) { free(p.state); return 0; }   // observation: sessions only
-    if (m) { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }   // P2: resolved once, at push, under the state's own mapping
-
-    const DpCoreConfig *cfg = sh->cfg;
-    if (cfg->queue_max && cfg->spool_max && sh->qn >= cfg->queue_max && sh->spool_end >= cfg->spool_max) {   // disk budget spent: counted, never silent
-        free(p.state); sh->spool_dropped++; return 0;
-    }
-    if (cfg->queue_max && sh->qn >= cfg->queue_max && !sh->spool_write_failed && spool_open(sh)) {
-        // record = SpoolHead, u32 clen (0: raw), payload; states are mostly empty RAM/VRAM, so LZ4 cuts the disk traffic several-fold
-        int cb_ = LZ4_compressBound((int)sh->sbytes);
-        uint8_t *rec = malloc(sizeof(SpoolHead) + 4 + (size_t)cb_);
-        if (rec) {
-            SpoolHead h = { p.pc, (uint32_t)!!p.forced | ((uint32_t)!!p.seed << 1) | ((uint32_t)!!p.vector << 2) | (org_enc(p.origin) << 3) | (p.call_depth << 8), p.site, p.input, p.epoch };
-            memcpy(rec, &h, sizeof h);
-            uint8_t *pl = rec + sizeof h + 4;
-            uint32_t clen = 0;
-            if (!sh->spool_n) { free(sh->spool_ref); sh->spool_ref = NULL; }   // empty file: take a fresher reference
-            int packed = spill_pack(&sh->spool_ref, p.state, sh->sbytes, pl, cb_, &clen);
-            memcpy(rec + sizeof h, &clen, 4);
-            size_t len = sizeof h + 4 + (clen ? clen : sh->sbytes);
-            uint64_t idx = sh->spool_head + sh->spool_n;
-            if (idx >= sh->spool_offcap) {
-                size_t nc = sh->spool_offcap ? sh->spool_offcap * 2 : 4096;
-                uint64_t *no = realloc(sh->spool_off, nc * sizeof *no);
-                if (no) { sh->spool_off = no; sh->spool_offcap = nc; }
-            }
-            if (packed && idx < sh->spool_offcap) {
-                ssize_t w = pwrite(sh->spool_fd, rec, len, (off_t)sh->spool_end);
-                free(rec);
-                if (w == (ssize_t)len) { sh->spool_off[idx] = sh->spool_end; sh->spool_end += len; sh->spool_n++; sh->spool_total++; free(p.state); return 1; }
-            } else free(rec);
-        }
-        fprintf(stderr, "deepeel: kernel spool write failed; retaining further states in RAM\n");
-        sh->spool_write_failed = 1;
-    }
-    ram_push(sh, m, p);
-    return 0;
-}
-#define DEF_TOTAL_MAX 8192u   // deferred states kept in all (RAM + disk): a saturated site re-deferring forever must not fill the disk; the rest is counted in pending_dropped
-#define DEF_RAM_MAX 1024u   // deferred states kept in RAM; the rest go to the deferred spool (never silent, never lost)
-#define DEF_RAM_BYTES (192ull << 20)   // and never more than this: a Colour machine state is 664 KiB, 1024 of them overflow a 1 GiB child
-static size_t def_ram_max(const Shared *sh) { size_t n = sh->sbytes ? (size_t)(DEF_RAM_BYTES / sh->sbytes) : DEF_RAM_MAX; return n < DEF_RAM_MAX ? n : DEF_RAM_MAX; }
-// appends p (state consumed) to the deferred spool; 1 on success.  Called with sh->mu held.
-static int def_spill(Shared *sh, Pending p) {
-    if (!sh->def_fd1) {
-        const char *tmp = getenv("TMPDIR");
-        const char *dirs[3] = { (tmp && *tmp) ? tmp : NULL, sh->cfg->state_dir, "/tmp" };
-        for (int t = 0; t < 3 && !sh->def_fd1; t++) {
-            if (!dirs[t]) continue;
-            char path[512]; snprintf(path, sizeof path, "%s/deepeel-deferred-XXXXXX", dirs[t]);
-            int fd = mkstemp(path);
-            if (fd >= 0) { unlink(path); sh->def_fd1 = fd + 1; }
-        }
-        if (!sh->def_fd1) return 0;
-    }
-    int cb = LZ4_compressBound((int)sh->sbytes);
-    uint8_t *rec = malloc(sizeof(SpoolHead) + 4 + (size_t)cb);
-    if (!rec) return 0;
-    SpoolHead h = { p.pc, (uint32_t)!!p.forced | ((uint32_t)!!p.seed << 1) | ((uint32_t)!!p.vector << 2) | (org_enc(p.origin) << 3) | (p.call_depth << 8), p.site, p.input, p.epoch };
-    memcpy(rec, &h, sizeof h);
-    uint8_t *pl = rec + sizeof h + 4;
-    uint32_t clen = 0;
-    if (!spill_pack(&sh->def_ref, p.state, sh->sbytes, pl, cb, &clen)) { free(rec); return 0; }
-    memcpy(rec + sizeof h, &clen, 4);
-    size_t len = sizeof h + 4 + (clen ? clen : sh->sbytes);
-    ssize_t w = pwrite(sh->def_fd1 - 1, rec, len, (off_t)sh->def_end);
-    free(rec);
-    if (w != (ssize_t)len) return 0;
-    sh->def_end += len; sh->def_spilled++;
-    free(p.state);
-    return 1;
-}
-// B6: a path stopped by sat_path / sat_loop reports its state instead of losing it: with a state dir the
-// snapshot joins the frontier (resumed later, e.g. under --unbounded) and is counted as deferred.
-static void defer_state(Shared *sh, DpMachine *m, DpCoreResult *loc, Pending p) {
-    if (!sh->cfg->state_dir || sh->cfg->unbounded || sh->cfg->observe) { free(p.state); return; }   // P7
-    if (__atomic_load_n(&sh->defn, __ATOMIC_RELAXED) + __atomic_load_n(&sh->def_spilled, __ATOMIC_RELAXED) >= DEF_TOTAL_MAX) { free(p.state); loc->pending_dropped++; return; }   // P7: the caller's snapshot (when it passed one) is owned here either way
-    { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }
-    if (p.state) {   // P7: the caller already holds the state to defer (a capped fork), do not re-snapshot past it
-        pthread_mutex_lock(&sh->mu);
-        if (sh->defn >= def_ram_max(sh) && def_spill(sh, p)) { pthread_mutex_unlock(&sh->mu); loc->deferred++; return; }
-        if (sh->defn == sh->defcap) { sh->defcap = sh->defcap ? sh->defcap * 2 : 64; sh->def = realloc(sh->def, sh->defcap * sizeof *sh->def); }
-        sh->def[sh->defn++] = p;
-        pthread_mutex_unlock(&sh->mu);
-        loc->deferred++;
-        return;
-    }
-    uint8_t *snap = malloc(sh->sbytes ? sh->sbytes : 1);
-    if (!snap) return;
-    m->save(m, snap);
-    p.state = snap; p.pc = m->pc(m);
-    pthread_mutex_lock(&sh->mu);
-    if (sh->defn >= def_ram_max(sh) && def_spill(sh, p)) { pthread_mutex_unlock(&sh->mu); loc->deferred++; return; }
-    if (sh->defn == sh->defcap) { sh->defcap = sh->defcap ? sh->defcap * 2 : 64; sh->def = realloc(sh->def, sh->defcap * sizeof *sh->def); }
-    sh->def[sh->defn++] = p;
-    pthread_mutex_unlock(&sh->mu);
-    loc->deferred++;
-}
-// reads record i of the spool into a freshly allocated raw state; 0 on failure
-static int spool_read(Shared *sh, uint64_t i, SpoolHead *h, uint8_t **state) {
-    uint8_t hd[sizeof(SpoolHead) + 4];
-    off_t off = (off_t)sh->spool_off[i];
-    if (pread(sh->spool_fd, hd, sizeof hd, off) != (ssize_t)sizeof hd) return 0;
-    uint32_t clen; memcpy(h, hd, sizeof *h); memcpy(&clen, hd + sizeof *h, 4);
-    uint8_t *st = malloc(sh->sbytes ? sh->sbytes : 1);
-    if (!st) return 0;
-    if (!clen) {
-        if (pread(sh->spool_fd, st, sh->sbytes, off + (off_t)sizeof hd) != (ssize_t)sh->sbytes) { free(st); return 0; }
-    } else {
-        uint8_t *cb = malloc(clen);
-        int ok = cb && pread(sh->spool_fd, cb, clen, off + (off_t)sizeof hd) == (ssize_t)clen && LZ4_decompress_safe((const char *)cb, (char *)st, (int)clen, (int)sh->sbytes) == (int)sh->sbytes;
-        free(cb);
-        if (!ok) { free(st); return 0; }
-    }
-    state_unxor(st, sh->spool_ref, sh->sbytes);
-    *state = st;
-    return 1;
-}
-// Bring back the oldest spilled records. The consumed prefix is discarded
-// when the spool becomes empty; appends never overwrite unread records.
-static int spool_refill(Shared *sh, size_t limit) {
-    size_t want = limit ? limit : sh->cfg->queue_max ? sh->cfg->queue_max / 2 : 64;
-    if (want < 1) want = 1;
-    int ok = 1;
-    while (want-- && sh->spool_n) {
-        SpoolHead h; uint8_t *st = NULL;
-        if (!spool_read(sh, sh->spool_head, &h, &st)) { ok = 0; break; }
-        sh->spool_head++; sh->spool_n--;
-        ram_push(sh, NULL, (Pending){ st, h.pc, (int)(h.forced & 1), h.site, h.input, (uint8_t)((h.forced >> 1) & 1), (uint8_t)((h.forced >> 2) & 1), org_dec((h.forced >> 3) & 31), h.epoch, 0, h.forced >> 8 });
-    }
-    if (!sh->spool_n) { sh->spool_head = 0; sh->spool_end = 0; if (ftruncate(sh->spool_fd, 0) != 0) { /* later appends overwrite it */ } }
-    if (!ok) fprintf(stderr, "deepeel: cannot read complete kernel spool; exploration stopped\n");
-    return ok;
-}
-
-// Load the entire declared frontier or fail before starting exploration.  A
-// truncated or incompatible file must not be replaced by a partial replay.
-static int frontier_load(Shared *sh, const char *path, DpCoreResult *out) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        if (errno == ENOENT) return 1;
-        perror("deepeel: cannot open kernel frontier");
-        return 0;
-    }
-    struct stat st;
-    uint32_t hd[3];
-    uint64_t record = sizeof(SpoolHead) + (uint64_t)sh->sbytes;
-    int valid = fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 0 &&
-                fread(hd, sizeof *hd, 3, f) == 3 && hd[1] == sh->sbytes;
-    int compressed = valid && hd[0] == 0x32524644u;
-    if (compressed)
-        valid = sh->sbytes <= LZ4_MAX_INPUT_SIZE &&
-                (uint64_t)st.st_size >= 12 + (uint64_t)hd[2] * (sizeof(SpoolHead) + 4);
-    else if (valid)
-        valid = hd[0] == 0x31524644u && hd[2] <= (UINT64_MAX - 12) / record &&
-                (uint64_t)st.st_size == 12 + (uint64_t)hd[2] * record;
-    if (!valid) {
-        fprintf(stderr, "deepeel: invalid, incompatible or truncated kernel frontier: %s\n", path);
-        fclose(f);
-        return 0;
-    }
-    uint8_t *buffer = compressed ? malloc(sh->sbytes ? sh->sbytes : 1) : NULL;
-    if (compressed && !buffer) { fclose(f); return 0; }
-    for (uint32_t i = 0; i < hd[2]; i++) {
-        SpoolHead h;
-        uint8_t *state = malloc(sh->sbytes ? sh->sbytes : 1);
-        uint32_t length = 0;
-        int ok = state && fread(&h, sizeof h, 1, f) == 1 &&
-                 (!compressed || fread(&length, sizeof length, 1, f) == 1);
-        if (ok && length)
-            ok = length < sh->sbytes && fread(buffer, 1, length, f) == length &&
-                 LZ4_decompress_safe((const char *)buffer, (char *)state, (int)length, (int)sh->sbytes) == (int)sh->sbytes;
-        else if (ok)
-            ok = fread(state, 1, sh->sbytes, f) == sh->sbytes;
-        if (!ok) {
-            free(state);
-            free(buffer);
-            fprintf(stderr, "deepeel: cannot read complete kernel frontier: %s\n", path);
-            fclose(f);
-            return 0;
-        }
-        queue_push(sh, NULL, (Pending){ state, h.pc, (int)(h.forced & 1), h.site, h.input, (uint8_t)((h.forced >> 1) & 1), (uint8_t)((h.forced >> 2) & 1), org_dec((h.forced >> 3) & 31), h.epoch, 0, h.forced >> 8 });
-        out->resumed++;
-    }
-    free(buffer);
-    if (compressed && (fgetc(f) != EOF || ferror(f))) {
-        fprintf(stderr, "deepeel: unexpected data after kernel frontier: %s\n", path);
-        fclose(f);
-        return 0;
-    }
-    if (fclose(f) != 0) { perror("deepeel: closing kernel frontier"); return 0; }
-    sh->frontier_lz4 = compressed;
-    return 1;
-}
-
-static int frontier_write_record(FILE *f, const SpoolHead *head, const uint8_t *state,
-                                 size_t size, uint8_t *buffer, int capacity) {
-    if (fwrite(head, sizeof *head, 1, f) != 1) return 0;
-    if (buffer) {
-        int result = LZ4_compress_default((const char *)state, (char *)buffer, (int)size, capacity);
-        uint32_t length = result > 0 && (size_t)result < size ? (uint32_t)result : 0;
-        if (fwrite(&length, sizeof length, 1, f) != 1) return 0;
-        if (length) return fwrite(buffer, 1, length, f) == length;
-    }
-    return fwrite(state, 1, size, f) == size;
-}
-
-// Commit a complete frontier by rename so a failed write cannot replace the
-// previous file. Both formats store a 32-bit record count.
-static int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
-    uint64_t count = sh->qn + sh->spool_n + sh->defn + sh->def_spilled;
-    if (!count) {
-        if (unlink(path) == 0 || errno == ENOENT) return 1;
-        perror("deepeel: cannot remove empty kernel frontier");
-        return 0;
-    }
-    if (count > UINT32_MAX) {
-        fprintf(stderr, "deepeel: kernel frontier has too many records\n");
-        return 0;
-    }
-    char temp[640];
-    if (snprintf(temp, sizeof temp, "%s.tmp-XXXXXX", path) >= (int)sizeof temp) return 0;
-    int fd = mkstemp(temp);
-    if (fd < 0) { perror("deepeel: cannot create kernel frontier"); return 0; }
-    FILE *f = fdopen(fd, "wb");
-    if (!f) { close(fd); unlink(temp); return 0; }
-    int compressed = (sh->cfg->frontier_lz4 || sh->frontier_lz4) && sh->sbytes <= LZ4_MAX_INPUT_SIZE;
-    int capacity = compressed ? LZ4_compressBound((int)sh->sbytes) : 0;
-    uint8_t *buffer = compressed ? malloc((size_t)capacity) : NULL;
-    uint32_t hd[3] = { compressed ? 0x32524644u : 0x31524644u, (uint32_t)sh->sbytes, (uint32_t)count };
-    int ok = (!compressed || buffer) && fwrite(hd, sizeof *hd, 3, f) == 3;
-    for (size_t i = 0; ok && i < sh->qn; i++) {
-        SpoolHead h = { sh->q[i].pc, (uint32_t)!!sh->q[i].forced | ((uint32_t)!!sh->q[i].seed << 1) | ((uint32_t)!!sh->q[i].vector << 2) | (org_enc(sh->q[i].origin) << 3) | (sh->q[i].call_depth << 8), sh->q[i].site, sh->q[i].input, sh->q[i].epoch };
-        ok = frontier_write_record(f, &h, sh->q[i].state, sh->sbytes, buffer, capacity);
-    }
-    for (size_t i = 0; ok && i < sh->defn; i++) {
-        SpoolHead h = { sh->def[i].pc, (uint32_t)!!sh->def[i].forced | ((uint32_t)!!sh->def[i].seed << 1) | ((uint32_t)!!sh->def[i].vector << 2) | (org_enc(sh->def[i].origin) << 3) | (sh->def[i].call_depth << 8), sh->def[i].site, sh->def[i].input, sh->def[i].epoch };
-        ok = frontier_write_record(f, &h, sh->def[i].state, sh->sbytes, buffer, capacity);
-    }
-    for (uint64_t off = 0, i = 0; ok && i < sh->def_spilled; i++) {   // the deferred spool, record by record
-        uint8_t hd[sizeof(SpoolHead) + 4]; SpoolHead h; uint32_t clen;
-        uint8_t *st = malloc(sh->sbytes ? sh->sbytes : 1), *cbuf = NULL;
-        ok = st && pread(sh->def_fd1 - 1, hd, sizeof hd, (off_t)off) == (ssize_t)sizeof hd;
-        if (ok) { memcpy(&h, hd, sizeof h); memcpy(&clen, hd + sizeof h, 4); }
-        if (ok && !clen) ok = pread(sh->def_fd1 - 1, st, sh->sbytes, (off_t)(off + sizeof hd)) == (ssize_t)sh->sbytes;
-        else if (ok) {
-            cbuf = malloc(clen);
-            ok = cbuf && pread(sh->def_fd1 - 1, cbuf, clen, (off_t)(off + sizeof hd)) == (ssize_t)clen && LZ4_decompress_safe((const char *)cbuf, (char *)st, (int)clen, (int)sh->sbytes) == (int)sh->sbytes;
-        }
-        if (ok) state_unxor(st, sh->def_ref, sh->sbytes);
-        if (ok) { off += sizeof hd + (clen ? clen : sh->sbytes); ok = frontier_write_record(f, &h, st, sh->sbytes, buffer, capacity); }
-        free(cbuf); free(st);
-    }
-    for (uint64_t i = 0; ok && i < sh->spool_n; i++) {
-        SpoolHead h; uint8_t *st = NULL;
-        ok = spool_read(sh, sh->spool_head + i, &h, &st) &&
-             frontier_write_record(f, &h, st, sh->sbytes, buffer, capacity);
-        free(st);
-    }
-    free(buffer);
-    if (fflush(f) != 0 || (ok && compressed && fsync(fd) != 0)) ok = 0;
-    if (fclose(f) != 0) ok = 0;
-    if (ok && rename(temp, path) != 0) ok = 0;
-    if (!ok) {
-        fprintf(stderr, "deepeel: failed to save complete kernel frontier: %s: %s\n", path, strerror(errno));
-        unlink(temp);
-        return 0;
-    }
-    out->saved = count;
-    return 1;
-}
 
 // pad masks cycled by play sessions (kernel mask bits: up down left right button1 button2 start)
 static const uint32_t play_catalog[10] = {0, 0x10, 0x40, 0x20, 0x01, 0x02, 0x04, 0x08, 0x80, 0x100};   // C12: + Select, C
