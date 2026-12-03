@@ -89,6 +89,7 @@ typedef struct DpCoreConfig {
     unsigned tas_ckpt_every, tas_ckpt_cap;   // movie frames between checkpoints; total cap
     int no_held_budget;        // A26: held-pad sessions share the global budget again
     uint64_t held_steps;       // A26: step cap of one held-pad session path (0: unbounded)
+    int exact_bounded;         // the exact-state loop cut also applies to a bounded run (a platform whose delay loops are long spins on a static register)
     int no_exact;              // B5: off switch of the exact-state loop cut (the run then ends only by exhaustion or a cap)
     int no_spec, no_live_seeds;               // B8: off switch of the speculative gap disassembly
     int no_closure_ret;        // C3: off switch of the walk-time return stack (a direct call continues where its callee returns, not blindly after it)

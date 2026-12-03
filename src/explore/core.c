@@ -2760,9 +2760,9 @@ static void run_path(Worker *w, Pending *p) {
         }
         uint32_t skey, vi = site_slot(m, pc, w->site_n, &skey);
         if (w->stamp[vi] != vid) { w->stamp[vi] = vid; w->visits[vi] = 0; }
-        if (!tas && (cfg->visits_per_pc || (cfg->unbounded && m->state_hash && !cfg->no_exact))) ++w->visits[vi];   // B5 counts visits without a cap
+        if (!tas && (cfg->visits_per_pc || ((cfg->unbounded || cfg->exact_bounded) && m->state_hash && !cfg->no_exact))) ++w->visits[vi];   // B5 counts visits without a cap
         if (!tas && cfg->visits_per_pc && w->visits[vi] > cfg->visits_per_pc) { loc->sat_loop++; defer_state(sh, m, loc, (Pending){ NULL, 0, cur_forced, 0, p->input, 0, 0, cur_origin, cur_epoch }); break; }
-        if (cfg->unbounded && !tas && m->state_hash && !cfg->no_exact && w->visits[vi] >= 4 && (!(w->visits[vi] & (w->visits[vi] - 1)) || !(w->visits[vi] & 63))) {
+        if ((cfg->unbounded || cfg->exact_bounded) && !tas && m->state_hash && !cfg->no_exact && w->visits[vi] >= 4 && (!(w->visits[vi] & (w->visits[vi] - 1)) || !(w->visits[vi] & 63))) {
             // B5: the pc was revisited 4, 8, 16... and every 64 times on this path (a loop whose period is a frame needs the dense samples); the same machine state at the same pc means
             // the continuation was (or is being) explored already: a spin loop ends here instead of running forever
             // A fabricated branch cannot prove that the same machine state
