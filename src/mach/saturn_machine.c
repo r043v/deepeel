@@ -12,6 +12,7 @@
 #define RAM_SIZE (2 * SATURN_WRAM_SIZE)
 #define ORIGINAL UINT32_C(0x80000000)
 
+static _Atomic uint32_t g_cd_commands_max;   // the most CD commands any explored path issued
 typedef struct SaturnSnapshot {
     SaturnState hardware;
     uint64_t source_hash;
@@ -186,6 +187,8 @@ static int run(DpMachine *m)
     s->alternate = 0;
     if (s->runtime.state.dma_unsupported != previous)
         atomic_fetch_add_explicit(s->shared_dma_unsupported, s->runtime.state.dma_unsupported - previous, memory_order_relaxed);
+    if (s->runtime.state.cdb.commands > atomic_load_explicit(&g_cd_commands_max, memory_order_relaxed))   // the report is path-independent
+        atomic_store_explicit(&g_cd_commands_max, s->runtime.state.cdb.commands, memory_order_relaxed);
     if (!ok) {
         atomic_fetch_add_explicit(&s->shared_stops[s->runtime.state.cpu.stop], 1, memory_order_relaxed);
         atomic_store_explicit(&g_last_stop_pc, s->runtime.state.cpu.pc, memory_order_relaxed);
@@ -478,7 +481,7 @@ void dp_saturn_report(DpMachine *m, FILE *out)
     const uint64_t dma = atomic_load_explicit(s->shared_dma_unsupported, memory_order_relaxed);
     fprintf(out, "  unsupported SCU DMA requests: %" PRIu64 "\n", dma);
     fprintf(out, "  CD block: disc %s, %" PRIu32 " commands, %" PRIu32 " unhandled (last %02" PRIx32 ")\n",
-            image->disc ? "present" : "absent", s->runtime.state.cdb.commands, s->runtime.state.cdb.unhandled,
+            image->disc ? "present" : "absent", atomic_load_explicit(&g_cd_commands_max, memory_order_relaxed), s->runtime.state.cdb.unhandled,
             s->runtime.state.cdb.last_unhandled);
     for (unsigned i = SATURN_SLEEP; i <= SATURN_ADDRESS_ERROR; i++) {
         const uint64_t n = atomic_load_explicit(&s->shared_stops[i], memory_order_relaxed);
