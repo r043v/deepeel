@@ -29,7 +29,7 @@ int watch_lean(const DpCoreConfig *cfg) {
 }
 
 void core_watch_publish(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint32_t movie_frame, uint32_t total) {
-    static __thread uint32_t px[DP_PICTURE_MAX];
+    uint32_t *px = dp_pic_buf(0);
     if (!cfg->watch_every || !m->render || !dp_watch_frame || f % cfg->watch_every) return;
     int w = 0, h = 0;
     if (m->render(m, px, DP_PICTURE_MAX, &w, &h) && w > 0 && h > 0) {
@@ -39,7 +39,7 @@ void core_watch_publish(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint3
 }
 
 void core_tas_shot(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, const char *tag) {
-    static __thread uint32_t px[DP_PICTURE_MAX]; int w = 0, h = 0;
+    uint32_t *px = dp_pic_buf(1); int w = 0, h = 0;
     if (cfg->tas_summary && dp_tasshot_capture && m->render && m->render(m, px, DP_PICTURE_MAX, &w, &h) && w > 0 && h > 0) dp_tasshot_capture(f, tag, px, w, h);
 }
 
@@ -49,7 +49,7 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
     if (now - last < (cfg->live_frame_ms ? cfg->live_frame_ms : 500u) * 1e-3) return;
     last = now;
-    static __thread uint32_t px[DP_PICTURE_MAX]; int w = 0, h = 0;
+    uint32_t *px = dp_pic_buf(2); int w = 0, h = 0;
     if (!m->render || !m->render(m, px, DP_PICTURE_MAX, &w, &h) || w < 1 || h < 1) return;
     char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", cfg->live_frame);
     FILE *o = fopen(tmp, "wb"); if (!o) return;
@@ -159,7 +159,7 @@ int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
         if (o) { for (uint32_t i = 0; i < m->work_ram_len; i++) fputc(m->fetch(m, m->work_ram_base + i), o); fclose(o); }
     }
     if (m->render) {
-        static __thread uint32_t px[DP_PICTURE_MAX]; int w = 0, h = 0;
+        uint32_t *px = dp_pic_buf(3); int w = 0, h = 0;
         if (m->render(m, px, DP_PICTURE_MAX, &w, &h) && w > 0 && h > 0) {
             snprintf(fn, sizeof fn, "%s/f%llu.ppm", dir, (unsigned long long)f);
             FILE *o = fopen(fn, "wb");

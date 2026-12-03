@@ -215,4 +215,76 @@ static inline uint32_t raddr(DpMachine *m, uint32_t i) { return m->ram_addr ? m-
 static inline uint8_t rbyte(DpMachine *m, const uint8_t *view, uint32_t i) { return view && i < m->ram_view_len ? view[i] : m->fetch(m, raddr(m, i)); }
 #define RAMREAD_BLOCK 12u
 
+// Per-site tables and the worker state, shared by core.c, core_sites.c and core_workers.c
+// A3: per-site tables (visits, capped, rng) keyed on the ROM index (bank-aware), folded when the ROM exceeds the table
+#define SITE_BITS 20u
+static inline uint32_t site_slot(DpMachine *m, uint32_t pc, uint32_t n, uint32_t *key) {
+    int64_t k = m->rom_index(m, pc);
+    uint32_t kk = k >= 0 ? (uint32_t)k + 1u : (pc | 0x80000000u);
+    if (key) *key = kk;
+    if (k >= 0 && (uint64_t)k < n) return (uint32_t)k;
+    return (uint32_t)((kk * 2654435761u) >> 8) & (n - 1);
+}
+
+
+
+
+
+typedef struct RegWalk RegWalk;   // C3: the regstate-aware closure state, defined below
+typedef struct {
+    Shared *sh;
+    DpMachine *m;
+    DpCoreResult loc;     // private counters; the coverage arrays are the shared ones
+    CopyObs cobs;
+    uint32_t site_n;       // size of the per-site tables below (power of two)
+    uint32_t *visits, *stamp;
+    uint32_t *rng_stamp;   // per ld a,(nn) site: path id of the last visit (technique 4)
+    uint8_t *rng_last;
+    uint32_t path_id;
+    int ok;
+    unsigned idx;
+    uint32_t *capped;      // direct-mapped cache of conditional sites that reached fork_site_cap (pc + 1)
+    unsigned step_batch;   // steps not yet added to the shared counter (flushed every 256)
+    uint64_t *pcache; unsigned pcap;   // A5: memo of the projection-pruned forks (site, projection); the shared set only grows, so a spent key stays spent
+    uint64_t *ckm_ep, *ckm_ck, *ckspent; int64_t *ckm_ri;   // A2: direct-mapped per-ri cell-key memo (4096) and known-spent composed keys
+    uint32_t pcring[32]; unsigned pcring_n;   // A12: the last executed instruction starts of this path (never operand bytes)
+    uint8_t *wsnap;        // technique 1: state at the start of the window before a conditional
+    uint32_t *winmemo;     // direct-mapped: (rom index + 1) * 2 + (a conditional follows within 5 sequential instructions)
+    RegWalk *regwalk;      // C3: the regstate-aware closure's per-worker caps and seed dedup
+    uint8_t path_actor;   // P13/A9: DP_ACTOR_* of the running path, stamped into first_actor at first cover
+    int win_on; uint32_t win_pc; unsigned win_n;
+    uint8_t win_imm[24]; unsigned win_ni;
+    uint8_t *irqscratch;       // IRQ hook output, kept per worker (the hook is asked before any lock)
+    uint64_t keycache[1 << 17];   // direct-mapped: probeset keys known present (never removed), read without the shared mutex
+    pthread_t th;
+} Worker;
+
+static inline int kc_known(const Worker *w, uint64_t key) { return w->keycache[(key * 0x9E3779B97F4A7C15ull) >> 47] == key; }
+static inline void kc_add(Worker *w, uint64_t key) { w->keycache[(key * 0x9E3779B97F4A7C15ull) >> 47] = key; }
+
+// core_sites.c (non-static so core.c / core_workers.c share them)
+static inline size_t keyhash(uint64_t k) { k ^= k >> 33; k *= 0xff51afd7ed558ccdull; k ^= k >> 33; return (size_t)k; }
+static const uint32_t play_catalog[10] = {0, 0x10, 0x40, 0x20, 0x01, 0x02, 0x04, 0x08, 0x80, 0x100};   // C12: + Select, C
+#define PLAY_PADS(m) ((m)->play_pads ? (m)->n_play_pads : 10u)
+int cond_ahead(Worker *w, const DpIsa *isa, uint32_t pc);
+int win_both_natural(Worker *w, DpCoreResult *loc, DpMachine *m, uint32_t pc);
+int covered_natural(DpCoreResult *r, DpMachine *m, uint32_t pc);
+int covered(DpCoreResult *r, DpMachine *m, uint32_t pc);
+uint32_t *site_count(SiteTab *t, uint32_t pc);
+uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m, uint32_t other);
+uint64_t proj_key(const DpCoreResult *r, DpMachine *m, uint32_t pc, uint32_t other);
+int keyset_insert(uint64_t **set, size_t *cap, size_t *n, uint64_t key);
+void ctx_note(Shared *sh, int64_t ri);
+unsigned solve_cond(Worker *w, const DpCoreConfig *cfg, uint32_t condpc, uint32_t other, uint32_t input);
+int direct_ram_load(DpMachine *m, const DpIsa *isa, const uint8_t *b, uint32_t *addr, int *idx_reg, int *width, int *dreg);
+void poke_wide(DpMachine *m, uint32_t addr, int width, uint32_t v);
+int ctx_rearm(Worker *w, const DpCoreConfig *cfg, DpCoreResult *loc, DpMachine *m, int64_t ri, uint64_t tag, uint64_t sub, unsigned visit);
+int ram_signature(DpMachine *m, const DpIsa *isa, uint32_t pc, const uint8_t *b, int dl_len, int idx_reg, uint32_t dl_addr,
+                  int dl_width, int dl_dreg, uint32_t *addr, uint32_t *val, int *width);
+int cell_insert(Shared *sh, uint64_t key);
+void run_path(Worker *w, Pending *p);   // core.c: one exploration path (the fork/TAS/checkpoint engine)
+
+// Per-thread render buffers on the heap: 704x512 pixels each would overflow the 8 MB thread stack as static TLS.
+uint32_t *dp_pic_buf(unsigned slot);
+
 #endif
