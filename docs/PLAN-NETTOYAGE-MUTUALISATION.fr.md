@@ -67,7 +67,7 @@ gp32, dos, snes) font environ 1 300 lignes de `deepeel.c` ; `cmd_ngp`/`cmd_ws` s
 `cmd_nes`/`cmd_pce` à 38 %. Options, valeurs par défaut et registre déclarés en données dans
 `platforms.c`. Objectif : `deepeel.c` ≈ 1 500 lignes.
 
-**C2. Découper `core.c` et centraliser la configuration (L, risque moyen) — partiel : `core_config.c` (défauts et options communes, 160 lignes) sorti de `core.c` ; restent frontière/spool, boucle TAS, écran/flight recorder, checkpoints, forks ; la table des variables est dans `docs/VARIABLES.fr.md` (110 variables, 23 avec un rôle tiré du code, 87 à documenter).** Modules : frontière/spool,
+**C2. Découper `core.c` et centraliser la configuration (L, risque moyen) — partiel : `core_config.c` (défauts et options communes, 160 lignes) sorti de `core.c` ; restent frontière/spool, boucle TAS, écran/flight recorder, checkpoints, forks ; la table des variables est dans `docs/VARIABLES.fr.md` (110 variables, toutes documentées ; les rôles issus d’une lecture du code (non du commentaire) sont à confirmer par le propriétaire).** Modules : frontière/spool,
 boucle TAS, écran/flight recorder, checkpoints, forks. Un `DpExploreCfg` rempli une seule fois ; une
 table unique, documentée, des variables `DEEPEEL_*`. Les contrats pincés par `test_core` et
 `test_coverage` servent de filet.
