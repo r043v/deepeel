@@ -97,4 +97,17 @@ int spool_refill(Shared *sh, size_t limit);
 int frontier_load(Shared *sh, const char *path, DpCoreResult *out);
 int frontier_save(Shared *sh, const char *path, DpCoreResult *out);
 
+extern FILE *g_bus_f; extern uint64_t g_bus_frame;   // the optional bus-write trace (core.c)
+void core_snapshot(DpMachine *m, const char *path);
+
+// the game-screen side (core_screen.c)
+int watch_lean(const DpCoreConfig *cfg);
+void core_watch_publish(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint32_t movie_frame, uint32_t total);
+void core_tas_shot(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, const char *tag);
+void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f);
+void core_phase(const DpCoreConfig *cfg, const char *phase, unsigned rnd_done, size_t queued);
+void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc);
+void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame);
+int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f);
+
 #endif

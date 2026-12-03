@@ -1,0 +1,173 @@
+// core_screen.c: the kernel's game-screen side: live watch publication, TAS screenshots, DSY frame rows, frame saves.
+#include <sys/stat.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../core/screencmp.h"
+#include "flightrec.h"
+#include "tasshot.h"
+#include "../core/sha1.h"
+#include "../report/report.h"
+#include "core_internal.h"
+extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));
+extern int  dp_fb_ref_configured(void) __attribute__((weak));
+extern void dp_fb_sync_gate(uint64_t frame) __attribute__((weak));
+extern void dp_tasshot_capture(uint64_t, const char *, const uint32_t *, int, int) __attribute__((weak));
+extern int dp_tasshot_finish(const char *, const DpTasSummary *) __attribute__((weak));
+extern void dp_watch_audio(const int16_t *stereo, unsigned frames) __attribute__((weak));   // the sound of the frame about to be published (44.1 kHz stereo)
+extern uint32_t dp_pce_trace_clock(void) __attribute__((weak));   // the PCE machine's CPU cycle at the traced instruction (pcemach.c)
+
+
+// the generic game-screen watch: every watch_every-th frame of the replayed movie / a session goes to the framebuffer window
+// watch: the movie's main replay only plays (no fork snapshot, RAM scan, spool compression or table-target walk per conditional/dispatch:
+// those were the freezes and a 3-7x slower replay).  DP_WATCH_LEAN=0 restores the exploring replay.
+int watch_lean(const DpCoreConfig *cfg) {
+    static int lean = -1;
+    if (lean < 0) { const char *e = getenv("DP_WATCH_LEAN"); lean = e && *e == '0' ? 0 : 1; }
+    return lean && (cfg->watch_every || cfg->replay_only);
+}
+
+void core_watch_publish(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint32_t movie_frame, uint32_t total) {
+    static __thread uint32_t px[512 * 512];
+    if (!cfg->watch_every || !m->render || !dp_watch_frame || f % cfg->watch_every) return;
+    int w = 0, h = 0;
+    if (m->render(m, px, 512u * 512u, &w, &h) && w > 0 && h > 0) {
+        if (m->audio_read && dp_watch_audio) { int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024); if (n) dp_watch_audio(au, n); }
+        dp_watch_frame(px, w, h, f, movie_frame, total, 0);
+    }
+}
+
+void core_tas_shot(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, const char *tag) {
+    static __thread uint32_t px[512 * 512]; int w = 0, h = 0;
+    if (cfg->tas_summary && dp_tasshot_capture && m->render && m->render(m, px, 512u * 512u, &w, &h) && w > 0 && h > 0) dp_tasshot_capture(f, tag, px, w, h);
+}
+
+// --live-frame: at most one screen write per 500 ms of wall clock; cheap when the interval has not elapsed
+void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
+    static __thread double last; struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+    if (now - last < (cfg->live_frame_ms ? cfg->live_frame_ms : 500u) * 1e-3) return;
+    last = now;
+    static __thread uint32_t px[512 * 512]; int w = 0, h = 0;
+    if (!m->render || !m->render(m, px, 512u * 512u, &w, &h) || w < 1 || h < 1) return;
+    char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", cfg->live_frame);
+    FILE *o = fopen(tmp, "wb"); if (!o) return;
+    uint32_t hd[2] = { (uint32_t)w, (uint32_t)h }, tot = cfg->tas_frames; uint64_t fr = f;
+    int ok = fwrite(hd, 4, 2, o) == 2 && fwrite(&fr, 8, 1, o) == 1 && fwrite(&tot, 4, 1, o) == 1 && fwrite(px, 4, (size_t)w * h, o) == (size_t)w * h;
+    if (fclose(o) || !ok || rename(tmp, cfg->live_frame)) unlink(tmp);
+}
+
+// <live-frame>.st: what this process is doing, for the supervisor: "phase random_done random_total queued".  Written
+// when the phase changes, else twice a second at most.
+void core_phase(const DpCoreConfig *cfg, const char *phase, unsigned rnd_done, size_t queued) {
+    static __thread double last; static __thread const char *was;
+    if (!cfg->live_frame) return;
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+    if (was == phase && now - last < 0.5) return;
+    was = phase; last = now;
+    char path[1100], tmp[1110]; snprintf(path, sizeof path, "%s.st", cfg->live_frame); snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *o = fopen(tmp, "w"); if (!o) return;
+    fprintf(o, "%s %u %u %zu\n", phase, rnd_done, cfg->random_runs, queued);
+    if (fclose(o) || rename(tmp, path)) unlink(tmp);
+}
+
+// One `cpu` row per executed instruction of the unshifted movie replay: the TSV `deepeel desync first --unit cpu` reads, frame = the
+// DSY boundary being reached.  The SNES machine writes its own richer trace, so it is left alone.
+void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc) {
+    if (sh->pc_state == 2) return;
+    if (!sh->pc_state) {
+        const char *tp = getenv("DEEPEEL_DSY_TIMING_TRACE"), *a = getenv("DEEPEEL_DSY_FROM"), *b = getenv("DEEPEEL_DSY_FRAMES");
+        sh->pc_state = 2;
+        if (!tp || !*tp || !sh->cfg->dsy_aligned || !m->name || !strcmp(m->name, "snes")) return;
+        sh->pcf = fopen(tp, "w");
+        if (!sh->pcf) { perror(tp); return; }
+        sh->pc_first = a ? strtoull(a, NULL, 10) : 1; sh->pc_last = b ? strtoull(b, NULL, 10) : ~0ull;
+        { const char *wt = getenv("DEEPEEL_DSY_TIMING_WATCH"); sh->pc_bus = wt && *wt; }
+        fprintf(sh->pcf, "frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
+        sh->pc_state = 1;
+    }
+    uint64_t f = m->frame(m) + 1;
+    g_bus_frame = f; g_bus_f = sh->pc_bus && f >= sh->pc_first && f <= sh->pc_last ? sh->pcf : NULL;
+    if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t%u\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, m->name && !strcmp(m->name, "pce") && dp_pce_trace_clock ? dp_pce_trace_clock() : 0u, pc & 0xffffff);
+    else if (f > sh->pc_last) { g_bus_f = NULL; fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
+}
+
+// The LCD-off virtual frame clock can cross two frame boundaries inside one step; no instruction runs between them, so the
+// skipped boundaries carry the same state.  The DSY stream stays gapless (the comparison needs consecutive frames).
+static int core_dsy_fill(Shared *sh, DpMachine *m, uint64_t frame) {
+    for (uint64_t k = sh->dsy_last + 1; sh->dsy_last && k < frame; k++)
+        if (!dp_dsy_capture(&sh->dsy, m, (uint32_t)k)) return 0;
+    return dp_dsy_capture(&sh->dsy, m, (uint32_t)frame);
+}
+
+void core_dsy_frame(Shared *sh, DpMachine *m, uint64_t frame) {
+    pthread_mutex_lock(&sh->mu);
+    if (!sh->dsy_failed && frame > sh->dsy_last) {
+        if (frame > UINT32_MAX ||
+            (!sh->dsy.f && !dp_dsy_open_capture(&sh->dsy, sh->cfg->dsy_path, sh->cfg->dsy_aligned)) ||
+            !core_dsy_fill(sh, m, frame) || fflush(sh->dsy.f)) {
+            fprintf(stderr, "deepeel: failed to capture frame %llu in %s\n",
+                    (unsigned long long)frame, sh->cfg->dsy_path);
+            sh->dsy_failed = 1;
+        } else {
+            sh->dsy_last = frame;
+        }
+    }
+    pthread_mutex_unlock(&sh->mu);
+}
+
+// --save-frames SPEC: parse "N", "A-B" or a comma list; returns whether f is selected and, through *last, the highest selected frame
+static int frame_spec(const char *p, uint64_t f, uint64_t *last) {
+    int hit = 0; if (last) *last = 0;
+    while (p && *p) {
+        char *e; uint64_t a = strtoull(p, &e, 10), b = a;
+        if (e == p) break;
+        if (*e == '-') { p = e + 1; b = strtoull(p, &e, 10); }
+        if (f >= a && f <= b) hit = 1;
+        if (last && b > *last) *last = b;
+        if (*e != ',') break;
+        p = e + 1;
+    }
+    return hit;
+}
+
+// one selected movie frame: <dir>/f<N>.state (raw machine state, DpMachine.save), .ppm (screen) and .ram (work RAM)
+int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
+    uint64_t last; if (!frame_spec(cfg->save_frames, f, &last)) return f >= last && last > 0;
+    const char *dir = cfg->save_dir ? cfg->save_dir : ".";
+    char fn[600];
+    mkdir(dir, 0777);   /* an existing directory is fine */
+    if (m->shot_save) {
+        snprintf(fn, sizeof fn, "%s/f%llu.state", dir, (unsigned long long)f);
+        core_snapshot(m, fn);
+    } else if (m->state_bytes && m->save) {
+        uint32_t n = m->state_bytes(m); uint8_t *buf = malloc(n);
+        snprintf(fn, sizeof fn, "%s/f%llu.state", dir, (unsigned long long)f);
+        FILE *o = buf ? fopen(fn, "wb") : NULL;
+        if (o) { m->save(m, buf); fwrite(buf, 1, n, o); fclose(o); }
+        free(buf);
+    }
+    if (m->history_dump) {   // the hardware history that led to this state
+        snprintf(fn, sizeof fn, "%s/f%llu.history.tsv", dir, (unsigned long long)f);
+        m->history_dump(m, fn);
+    }
+    if (m->work_ram_len) {
+        snprintf(fn, sizeof fn, "%s/f%llu.ram", dir, (unsigned long long)f);
+        FILE *o = fopen(fn, "wb");
+        if (o) { for (uint32_t i = 0; i < m->work_ram_len; i++) fputc(m->fetch(m, m->work_ram_base + i), o); fclose(o); }
+    }
+    if (m->render) {
+        static __thread uint32_t px[512 * 512]; int w = 0, h = 0;
+        if (m->render(m, px, 512u * 512u, &w, &h) && w > 0 && h > 0) {
+            snprintf(fn, sizeof fn, "%s/f%llu.ppm", dir, (unsigned long long)f);
+            FILE *o = fopen(fn, "wb");
+            if (o) { fprintf(o, "P6\n%d %d\n255\n", w, h);
+                for (int i = 0; i < w * h; i++) { uint8_t c[3] = { (uint8_t)(px[i] >> 16), (uint8_t)(px[i] >> 8), (uint8_t)px[i] }; fwrite(c, 1, 3, o); }
+                fclose(o); }
+        }
+    }
+    fprintf(stderr, "deepeel: saved movie frame %llu in %s\n", (unsigned long long)f, dir);
+    return f >= last;
+}
