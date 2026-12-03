@@ -1,4 +1,5 @@
-// Slave SH-2: SMPC SSHON starts it, it runs its own registers, SSHOFF stops it.
+// Slave SH-2: SSHON resets it into the HLE-BIOS idle loop, SINIT starts it through the pointer at $06000250, it runs
+// concurrently with the master on its own context, MINIT reaches the master, SSHOFF stops it.
 #include <stdio.h>
 #include <string.h>
 #include "saturn.h"
@@ -7,22 +8,41 @@
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
+static void poke32(Saturn *s, uint32_t a, uint32_t v) { for (int i = 0; i < 4; i++) saturn_poke(s, a + i, (uint8_t)(v >> (24 - 8 * i))); }
+
 int main(void) {
     static Saturn s;
     saturn_reset(&s, 0x06004000u, 0x06100000u);
-    // master code at 0x06004000 and the slave entry both point at: mov #5,r1 ; add #2,r1 ; nop...
-    const uint8_t code[] = {0xe1, 0x05, 0x71, 0x02, 0x00, 0x09, 0x00, 0x09};
-    CHECK(saturn_load(&s, 0x06004000u, code, sizeof code));
-    CHECK(saturn_step_slave(&s) == 0);                      // off after reset
-    saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x02);              // SSHON
-    CHECK(s.state.slave_on == 1);
-    CHECK(saturn_step_slave(&s) == 1);
-    CHECK(saturn_step_slave(&s) == 1);
-    CHECK(s.state.slave.r[1] == 7);
-    CHECK(s.state.cpu.r[1] == 0);                           // the master's registers are untouched
-    CHECK(s.state.cpu.pc == 0x06004000u);
-    saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x03);              // SSHOFF
-    CHECK(saturn_step_slave(&s) == 0);
+    const uint8_t nops[] = {0x00, 0x09, 0x00, 0x09, 0x00, 0x09, 0x00, 0x09, 0x00, 0x09, 0x00, 0x09};
+    const uint8_t slave_code[] = {0xe1, 0x05, 0x71, 0x02, 0xa0, 0xfe, 0x00, 0x09};   // r1=5; r1+=2; bra . ; nop
+    CHECK(saturn_load(&s, 0x06004000u, nops, sizeof nops));
+    CHECK(saturn_load(&s, 0x06005000u, slave_code, sizeof slave_code));
+    poke32(&s, 0x06000250u, 0x06005000u);
+    poke32(&s, 0x060002acu, 0x06080000u);
+    for (int i = 0; i < 4; i++) saturn_step(&s);
+    CHECK(s.state.slave.cpu.r[1] == 0);                      // off: nothing runs
+    saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x02);   // SSHON
+    CHECK(s.state.slave_on == 1 && s.state.slave_wait == 1);
+    s.state.cpu.pc = 0x06004000u;
+    for (int i = 0; i < 3; i++) saturn_step(&s);
+    CHECK(s.state.slave.cpu.r[1] == 0);                      // idle until SINIT
+    saturn_ici(&s, 1);                                       // SINIT
+    CHECK(s.state.slave_wait == 0);
+    CHECK(s.state.slave.onchip[0x11] & 0x80);                // slave FTCSR.ICF
+    s.state.cpu.pc = 0x06004000u;
+    for (int i = 0; i < 8; i++) saturn_step(&s);
+    CHECK(s.state.slave.cpu.r[1] == 7);                      // the slave ran concurrently
+    CHECK(s.state.slave.cpu.r[15] == 0x06080000u);
+    CHECK(s.state.cpu.r[1] == 0);                            // the master's context is untouched
+    CHECK(s.state.in_slave == 0);
+    CHECK(s.state.slave_cycles >= s.state.cycles - 8);       // caught up with the master clock
+    saturn_ici(&s, 0);                                       // MINIT reaches the master's FRT
+    CHECK(s.state.onchip[0x11] & 0x80);
+    saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x03);   // SSHOFF
+    const uint64_t c = s.state.slave_cycles;
+    s.state.cpu.pc = 0x06004000u;
+    for (int i = 0; i < 4; i++) saturn_step(&s);
+    CHECK(s.state.slave_cycles == c);
     printf(fails ? "saturn_slave: FAIL\n" : "saturn_slave: ok\n");
     return fails != 0;
 }

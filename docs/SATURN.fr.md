@@ -194,12 +194,22 @@ une mesure matérielle ; timers SCU : le timer 0 (source 3) se déclenche quand 
 
 ## SH-2 esclave
 
-L'état contient un second jeu de registres (`slave`), son bloc sur puce (`slave_onchip`) et un drapeau `slave_on`.
-Les commandes SMPC `SSHON` (0x02) et `SSHOFF` (0x03) le démarrent (PC et SR du reset maître) et l'arrêtent.
-`saturn_step_slave` exécute une instruction esclave : elle échange temporairement registres et bloc sur puce avec ceux
-du maître, réutilise le même décodeur et le même bus, puis restitue. Le test `saturn_slave` épingle ce contrat.
+Modèle suivi sur le matériel (SMPC, FRT, zones MINIT/SINIT) et sur les démarrages de référence de Yabause et Ymir.
 
-Limites : l'esclave n'est pas encore ordonnancé par `saturn_step` ni exploré par deepeel (les forks d'exploration ne
-portent qu'un CPU) ; chaque pas esclave fait avancer les périphériques comme un pas maître (le temps est donc compté
-deux fois si les deux CPU tournent) ; l'entrée de l'esclave est le PC du maître au reset, pas le vecteur BIOS réel ;
-les interruptions inter-processeurs (MINIT/SINIT) ne sont pas modélisées.
+- **Contexte par SH-2 :** registres, bloc sur puce, interruptions sur puce en attente et phases des temporisateurs
+  (`SaturnSh2Side`). Le contexte esclave est garé dans `state.slave` ; il est échangé avec les emplacements du maître
+  le temps d'exécuter l'esclave (le code du bus adresse `state.cpu`).
+- **SSHON / SSHOFF (SMPC 0x02 / 0x03) :** SSHON remet l'esclave à zéro (TIER = $81, vecteur FRT d'entrée de capture $64).
+  Avec une image BIOS, l'esclave démarre sur ses vecteurs de reset. Avec le BIOS shunté (HLE), il attend SINIT
+  comme le BIOS réel, puis saute à l'adresse stockée en $06000250 (VBR $06000400, pile lue en $060002AC, sinon $06001000
+  car la pile esclave de l'en-tête disque n'est pas lue).
+- **MINIT / SINIT :** une écriture en $01000000–$017FFFFF (MINIT, octet : adresses impaires seulement) déclenche la
+  capture d'entrée du FRT du maître ; en $01800000–$01FFFFFF (SINIT), celle de l'esclave : FTCSR.ICF, et l'interruption
+  (source 16, niveau IPRB 11-8, vecteur VCRC haut) si TIER.ICIE.
+- **Ordonnancement :** après chaque pas du maître, l'esclave exécute des instructions jusqu'à rattraper l'horloge du bus
+  maître (`state.cycles`). Pendant qu'il tourne, les ticks de périphériques n'avancent que ses propres temporisateurs
+  (FRT, WDT) : le temps n'est plus compté deux fois. Un esclave inactif voit ses temporisateurs avancer quand même.
+
+Limites : le conflit d'accès au bus (arbitrage maître/esclave) n'est pas modélisé, ni les caches ; l'exploration deepeel
+fork l'état complet (donc l'esclave suit le maître) mais ne choisit pas encore d'entrelacement différent ; les
+interruptions SCU ne vont qu'au maître. Test : `saturn_slave`.
