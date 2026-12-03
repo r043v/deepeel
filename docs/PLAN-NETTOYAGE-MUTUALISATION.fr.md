@@ -180,7 +180,7 @@ archiver ou mettre à jour les docs datées (`META_STATUS_2026-09-30`, `ANALYSE_
 surtout par SM83 ? à vérifier). Règle bloquante : le firmware SG-1000 doit rester identique octet
 pour octet ; poser des tests de référence **avant** toute refonte.
 
-**F4. Audit des frontends (L).** `m0plus` (12,3 k lignes), `meta` (11,3 k), `gp32` (12,9 k) et
+**F4. Audit des frontends (L) — audit de premier niveau fait (2026-12-03) : aucun fichier homonyme entre `m0plus` et `meta` (host, platform, runtime) ; les noyaux CPU diffèrent (ARMv6-M dans `m0plus/gm0/gm0.c`, ARM920T dans `gp32/runtime/arm920t.c`, LR35902 dans `meta/runtime/gbl_*`) ; `consoles` ne compte que 3,6 k lignes de C. Aucune factorisation sûre n'est apparente à ce niveau ; un audit fonction par fonction des couches `host`/`display` reste à faire avant toute refonte.** `m0plus` (12,3 k lignes), `meta` (11,3 k), `gp32` (12,9 k) et
 `consoles` (5,8 k) ont des couches `host/platform/runtime` parallèles. Contenu non lu : l'ampleur
 de la factorisation possible est inconnue, d'où un audit par couche avant de décider.
 
