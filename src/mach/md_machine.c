@@ -16,7 +16,11 @@ typedef struct {
     const uint8_t *rom; size_t rom_size;   // for clone()
     uint64_t frames;   // completed frames (relative clock for sessions)
     int pad_armed, pad_seen;   // pad-port read detection for the event probe
+    DpEvent ev[256]; unsigned ev_n; uint32_t ev_last_dma;   // events since the last drain (DP_EV_DMA runs, VDP/Z80-bus/bank register stores)
 } MdMachWrap;
+static void md_ev(MdMachWrap *w, unsigned kind, unsigned arg, uint32_t pc, uint32_t value) {
+    if (w->ev_n < 256) w->ev[w->ev_n++] = (DpEvent){ .clock = (uint32_t)w->frames, .kind = (uint16_t)kind, .arg = (uint16_t)arg, .pc = pc, .value = value };
+}
 
 // C13: dense RAM index: 68000 work RAM $FF0000-$FFFFFF -> 0..$FFFF, Z80 bus RAM $A00000-$A0FFFF -> $10000..$1FFFF
 static int64_t md_ram_index(DpMachine *m, uint32_t a) {
@@ -90,11 +94,16 @@ static void md_on_read(void *user, uint32_t addr, unsigned size) {
 }
 static void md_on_write(void *user, uint32_t addr, unsigned size, uint32_t value) {
     MdMachWrap *w = user;
+    const uint32_t a24 = addr & 0xFFFFFFu;   // VDP ports, I/O + Z80 bus request/reset, the bank register, the SRAM/mapper area
+    if ((a24 >= 0xC00000u && a24 < 0xC00020u) || (a24 >= 0xA11000u && a24 < 0xA11300u) || (a24 >= 0xA130F0u && a24 < 0xA13100u))
+        md_ev(w, DP_EV_REG, size, dp_mdmach_pc(w->m), (a24 << 8 >> 8) ^ (value << 24));
     if (w->obs && w->obs->on_write)
         for (unsigned k = 0; k < size; k++) w->obs->on_write(w->user, addr + k, (uint8_t)(value >> (8 * (size - 1 - k))));   // big-endian slice of a size-byte value (was a fixed 24-bit shift: wrong for byte/word writes)
 }
 static void md_on_dma_read(void *user, uint32_t addr, unsigned size) {
     MdMachWrap *w = user;
+    if (addr != w->ev_last_dma) md_ev(w, DP_EV_DMA, size, dp_mdmach_pc(w->m), addr);   // one event per contiguous run
+    w->ev_last_dma = addr + size;
     if (w->obs && w->obs->on_copy) w->obs->on_copy(w->user, addr, size, DP_COPY_DMA);
 }
 static void md_on_frame(void *user) { ((MdMachWrap *)user)->frames++; }
@@ -103,6 +112,10 @@ static int md_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h)
     dp_mdmach_render(((MdMachWrap *)m->impl)->m, argb); *w = 320; *h = 224; return 1;
 }
 static uint64_t md_frame(DpMachine *m) { return ((MdMachWrap *)m->impl)->frames; }
+static unsigned md_events(DpMachine *m, DpEvent *out, unsigned max) {
+    MdMachWrap *w = m->impl; unsigned n = w->ev_n < max ? w->ev_n : max;
+    memcpy(out, w->ev, n * sizeof *out); w->ev_n = 0; return n;
+}
 static void md_observe(DpMachine *m, const DpObservers *o, void *user) {
     MdMachWrap *w = m->impl;
     w->obs = o; w->user = user;
@@ -298,6 +311,9 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     w->m = impl;
     m->name = "md";
     m->domains = md_domains;
+    m->events = md_events;
+    { DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read };
+      dp_mdmach_set_hooks(impl, &h); }   // the handlers tolerate no observer: events are recorded either way
     m->work_ram_base = 0xFF0000u; m->work_ram_len = 0x10000u;
     m->ram_index = md_ram_index; m->ram_addr = md_ram_addr; m->ram_size = 0x20000u;
     m->ram_view = md_ram_view; m->ram_view_len = 0x10000u;
