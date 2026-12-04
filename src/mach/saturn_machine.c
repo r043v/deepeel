@@ -487,6 +487,16 @@ static int hw_region(uint32_t a)
 static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint32_t value, uint32_t pc, int slave)
 {
     const DpSaturn *s = user;
+    static uint32_t ww = 1;   // DEEPEEL_SAT_WATCHW=hex: log every write that overlaps the 4 bytes at this physical address (diagnostic)
+    if (ww == 1) ww = getenv("DEEPEEL_SAT_WATCHW") ? (uint32_t)strtoul(getenv("DEEPEEL_SAT_WATCHW"), NULL, 16) : 0;
+    if (ww && write && (addr & 0x1fffffffu) + width > ww && (addr & 0x1fffffffu) < ww + 4)
+        fprintf(stderr, "wwatch frame=%llu pc=%08x W%u %08x <- %08x\n", (unsigned long long)s->runtime.state.frame, pc, width, addr, value);
+    static int sr = -1; if (sr < 0) sr = getenv("DEEPEEL_SAT_WATCHSND") != NULL;   // log the distinct (pc, address) reads of sound RAM / SCSP after frame 950
+    if (sr && !write && !slave && s->runtime.state.frame >= 950 && (addr & 0x1fe00000u) == 0x05a00000u) {
+        static uint32_t seen[4096][2]; static unsigned ns; int hit = 0;
+        for (unsigned i = 0; i < ns; i++) if (seen[i][0] == pc && seen[i][1] == addr) { hit = 1; break; }
+        if (!hit && ns < 4096) { seen[ns][0] = pc; seen[ns++][1] = addr; fprintf(stderr, "sndread frame=%llu pc=%08x R%u %08x -> %08x\n", (unsigned long long)s->runtime.state.frame, pc, width, addr, value); }
+    }
     if (!g_hwtrace || !hw_region(addr)) return;
     const uint32_t rec[5] = { (uint32_t)s->runtime.state.frame, pc, addr, value, (uint32_t)write | width << 8 | (slave ? 1u << 16 : 0u) };
     fwrite(rec, 4, 5, g_hwtrace);
@@ -523,7 +533,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
     s->runtime.copy = bus_copy;
     s->runtime.user = s;
     if (!g_hwtrace && getenv("DP_SATURN_HWTRACE")) g_hwtrace = fopen(getenv("DP_SATURN_HWTRACE"), "wb");
-    if (g_hwtrace) s->runtime.probe = hw_probe;
+    if (g_hwtrace || getenv("DEEPEEL_SAT_WATCHW") || getenv("DEEPEEL_SAT_WATCHSND")) s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {
         const SaturnSegment *seg = &image->segments[i];
         const uint32_t start = (uint32_t)ram_index(&s->machine, seg->addr);

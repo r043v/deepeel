@@ -5560,6 +5560,18 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.523.0 — Saturn : le 68000 du son est émulé (2026-12-04)
+
+Le Saturn natif n'avait pas de CPU son : le jeu écrit des commandes dans la RAM son (`0x700`) et attend les réponses du
+pilote 68000 (`0x7a0`, position de lecture). Le noyau 68000 de m0boy (`md_full_cpu.c`, compilé avec `MD_EXT_BUS`, symboles
+renommés `sat68k_*`) tourne maintenant sur la RAM son et les registres SCSP (`saturn_m68k.c`) : timers A/B/C, registres
+d'interruption des deux CPU (SCIEB/SCIPD/SCIRE/SCILV, MCIEB/MCIPD/MCIRE, source SCU 6), SNDON/SNDOFF (commandes SMPC
+0x06/0x07), moniteur de position des slots (MSLC/CA, KYONEX, pas OCT/FNS, boucle/arrêt à LEA). Pas d'audio ni de DSP.
+Observation de l'outil : le pilote du jeu s'exécute (interruptions de timer prises), la RAM son native à la trame 1000
+ne diffère plus de Yabause que par `0x7a0` et des données PCM encore en chargement ; la pompe CD ne s'arrête plus à la trame
+907 (4 052 entrées de journal CD à 1 300 trames contre 3 727). Diagnostics : `DEEPEEL_SAT_SNDDBG`, `DEEPEEL_SAT_SNDDUMP`
+(+ `_FILE`), `DEEPEEL_SAT_WATCHW`, `DEEPEEL_SAT_WATCHSND`.
+
 ## 0.522.0 — desync : détail par ligne d'image, `desync hw`
 
 `desync --ranges` détaille le domaine `image` ligne par ligne (pixels différents, premier x). `hwtrace_diff` devient la sous-commande `deepeel desync hw A.hw B.hw` (comparaison des accès aux registres natif/oracle, rapports drift/stall/progress).
