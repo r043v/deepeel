@@ -5562,6 +5562,8 @@ Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se com
 
 ## 0.525.5 — Saturn : secteurs CD livrés en continu
 
+- Le décalage d'environ 700 trames avec Yabause est le démarrage du vrai BIOS, que notre BIOS HLE saute : trames 441–595 de Yabause = lecture du disque par le BIOS (TOC, secteur 0x18b…), puis ~104 trames d'attente (logo) jusqu'à la première commande du jeu (`75` + `04` init, trame 699, qui correspond à la trame native 1). Les deux journaux sont identiques à partir de là (378 commandes de même durée, 242 contre 245 trames).
+
 - Un secteur toutes les 1/150 s de temps émulé (180523 cycles maître) au lieu de deux rafales par trame. Le journal CD natif suit maintenant Yabause sur trois blocs (378, 2375 puis 222 commandes, au lieu de deux) ; la dérive du décalage d'images passe de 700→560 à 656→610 sur 1000 trames. Les divergences restantes sont des phases de scrutation du jeu (2 trames d'attente chez Yabause contre 3 chez nous).
 
 ## 0.525.4 — Saturn : le lecteur CD lit pendant un transfert hôte
