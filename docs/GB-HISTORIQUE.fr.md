@@ -5560,6 +5560,13 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.524.0 — Saturn : journal d'interruptions `irqlog` (2026-12-04)
+
+Nouveau domaine DSY `irqlog` (natif) : toutes les interruptions prises, SH-2 maître et 68000 son, entrées de 16 octets
+(horloge machine, pc interrompu, vecteur, source, CPU, niveau), anneau de 256 comme `cdlog`. Comparable avec
+`deepeel desync log A B --domain irqlog` (alignement sur la plus longue suite commune) ; l'oracle ne l'écrit pas encore
+(il faut un correctif Yabause/Ymir), donc aujourd'hui il sert à comparer deux exécutions natives et à lire la chronologie.
+
 ## 0.523.0 — Saturn : le 68000 du son est émulé (2026-12-04)
 
 Le Saturn natif n'avait pas de CPU son : le jeu écrit des commandes dans la RAM son (`0x700`) et attend les réponses du

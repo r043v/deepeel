@@ -367,7 +367,8 @@ static uint64_t frame(DpMachine *m)
 static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
 {
     const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
-    static uint8_t cdlog[4112];
+    static uint8_t cdlog[4112], irqlog[4112];
+    saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, irqlog);   // interrupts taken by every CPU: clock, pc, vector, source, cpu, level
     saturn_cd_export_log(&((DpSaturn *)m->impl)->runtime, cdlog);   // CD block commands and responses, as the oracle patch exports them
     static uint8_t sh2[2][0x60];   // master and slave registers, bus order: r0-r15 pc pr sr gbr vbr mach macl
     for (int k = 0; k < 2; k++) {
@@ -388,13 +389,13 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
                 o[0] = (uint8_t)(p >> 16); o[1] = (uint8_t)(p >> 8); o[2] = (uint8_t)p;
             }
     }
-    const DpDomain d[15] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
+    const DpDomain d[16] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
                             { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog },
                             { "sound", (uint8_t *)hw->sound, sizeof hw->sound },
                             { "vdp2reg", (uint8_t *)hw->vdp2_regs, sizeof hw->vdp2_regs }, { "vdp1", hw->vdp1, sizeof hw->vdp1 }, { "vdp1reg", hw->vdp1_regs, sizeof hw->vdp1_regs },
                             { "sh2", sh2[0], sizeof sh2[0] }, { "sh2s", sh2[1], sizeof sh2[1] }, { "scu", hw->scu, sizeof hw->scu },
-                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image } };
-    unsigned n = max < 15 ? max : 15;
+                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image }, { "irqlog", irqlog, sizeof irqlog } };
+    unsigned n = max < 16 ? max : 16;
     for (unsigned i = 0; i < n; i++) out[i] = d[i];
     return n;
 }
