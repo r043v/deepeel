@@ -5555,3 +5555,7 @@ explicitement sont rejoués jusqu'au bout.
 ## 0.520.0 — Saturn : domaines DSY3 complets
 
 `deepeel desync` compare maintenant aussi, natif contre Yabause : `cram`, `vdp2reg`, `vdp1` (VRAM VDP1), `vdp1reg`, `sh2` et `sh2s` (registres des deux SH-2), `scu`, `smpc`, `scsp`. Le patch de l'oracle (`tools/yabause_dsy.patch`) expose les ids 10-15 en ordre bus (big endian). Reste à couvrir : tampon d'image VDP1 et image finale, événements d'interruption côté oracle, second oracle (Ymir) hors `cdlog`.
+
+## 0.521.0 — Saturn : domaine `image`
+
+Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).

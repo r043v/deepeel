@@ -377,13 +377,24 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
         w[16] = c->pc; w[17] = c->pr; w[18] = c->sr; w[19] = c->gbr; w[20] = c->vbr; w[21] = c->mach; w[22] = c->macl;
         for (int i = 0; i < 24; i++) for (int b = 0; b < 4; b++) sh2[k][i * 4 + b] = (uint8_t)(w[i] >> (24 - 8 * b));
     }
-    const DpDomain d[14] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
+    static uint8_t image[320 * 224 * 3];   // the renderer's output cropped to 320x224, RGB888, as the oracle's "image"
+    {
+        static uint32_t argb[704 * 512];
+        unsigned w = 0, h = 0;
+        memset(image, 0, sizeof image);
+        if (saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &w, &h))
+            for (unsigned y = 0; y < 224 && y < h; y++) for (unsigned x = 0; x < 320 && x < w; x++) {
+                const uint32_t p = argb[y * w + x]; uint8_t *o = image + (y * 320 + x) * 3;
+                o[0] = (uint8_t)(p >> 16); o[1] = (uint8_t)(p >> 8); o[2] = (uint8_t)p;
+            }
+    }
+    const DpDomain d[15] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
                             { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog },
                             { "sound", (uint8_t *)hw->sound, sizeof hw->sound },
                             { "vdp2reg", (uint8_t *)hw->vdp2_regs, sizeof hw->vdp2_regs }, { "vdp1", hw->vdp1, sizeof hw->vdp1 }, { "vdp1reg", hw->vdp1_regs, sizeof hw->vdp1_regs },
                             { "sh2", sh2[0], sizeof sh2[0] }, { "sh2s", sh2[1], sizeof sh2[1] }, { "scu", hw->scu, sizeof hw->scu },
-                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp } };
-    unsigned n = max < 14 ? max : 14;
+                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image } };
+    unsigned n = max < 15 ? max : 15;
     for (unsigned i = 0; i < n; i++) out[i] = d[i];
     return n;
 }

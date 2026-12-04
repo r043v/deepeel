@@ -35,7 +35,7 @@ index accaa2d..e60e9c3 100644
        }
        else
 diff --git a/yabause/src/libretro/libretro.c b/yabause/src/libretro/libretro.c
-index a5c771f..04505cc 100644
+index a5c771f..723217d 100644
 --- a/yabause/src/libretro/libretro.c
 +++ b/yabause/src/libretro/libretro.c
 @@ -26,6 +26,7 @@
@@ -46,7 +46,7 @@ index a5c771f..04505cc 100644
  
  #include "m68kcore.h"
  #include "vidogl.h"
-@@ -1173,14 +1174,69 @@ unsigned retro_api_version(void)
+@@ -1173,14 +1174,74 @@ unsigned retro_api_version(void)
      return RETRO_API_VERSION;
  }
  
@@ -101,6 +101,11 @@ index a5c771f..04505cc 100644
 +      for (int i = 0; i < 0x100; i++) { v2[i * 2] = (u8)(((u16 *)Vdp2Regs)[i] >> 8); v2[i * 2 + 1] = (u8)((u16 *)Vdp2Regs)[i]; }
 +      return v2;
 +   }
++   if (id == 16) {   // VDP1 frame buffer as the SH-2 bus reads it ($25C80000, 256 KiB), bus order
++      static u8 fb[0x40000];
++      for (u32 i = 0; i < 0x40000; i++) fb[i] = MappedMemoryReadByteNocache(MSH2, 0x25c80000u + i);
++      return fb;
++   }
 +   if (id == 5) { return Vdp2ColorRam; }
 +   if (id == 7) return Vdp1Ram;
 +   if (id == 4) return Vdp2Ram;
@@ -114,11 +119,11 @@ index a5c771f..04505cc 100644
  size_t retro_get_memory_size(unsigned id)
  {
 -   return 0;
-+   return id == 2 || id == 3 ? 0x100000 : id == 4 ? 0x80000 : id == 5 ? 0x1000 : id == 6 ? 0x200 : id == 7 ? 0x80000 : id == 8 ? 16 + 256 * 16 : id == 9 ? 0x80000 : id == 10 || id == 11 ? 0x60 : id == 12 ? 0x100 : id == 13 ? 0x80 : id == 14 ? 0x1000 : id == 15 ? 0x20 : 0;
++   return id == 2 || id == 3 ? 0x100000 : id == 4 ? 0x80000 : id == 5 ? 0x1000 : id == 6 ? 0x200 : id == 7 ? 0x80000 : id == 8 ? 16 + 256 * 16 : id == 9 ? 0x80000 : id == 10 || id == 11 ? 0x60 : id == 12 ? 0x100 : id == 13 ? 0x80 : id == 14 ? 0x1000 : id == 15 ? 0x20 : id == 16 ? 0x40000 : 0;
  }
  
  void retro_deinit(void)
-@@ -1195,8 +1251,10 @@ void retro_reset(void)
+@@ -1195,8 +1256,10 @@ void retro_reset(void)
     YabauseSetDecilineMode(1);
  }
  
