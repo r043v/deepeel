@@ -66,7 +66,7 @@ static char fb_title[64];
 
 static void *fb_main(void *arg) {
     (void)arg;
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "deepeel: watch: SDL_Init: %s\n", SDL_GetError());
         return NULL;
     }
@@ -77,7 +77,7 @@ static void *fb_main(void *arg) {
     if (!win || !ren) {
         fprintf(stderr, "deepeel: watch: %s\n", SDL_GetError());
         if (win) SDL_DestroyWindow(win);
-        SDL_Quit();
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
         return NULL;
     }
     static uint32_t px[DP_FB_MAX_W * DP_FB_MAX_H];
@@ -244,7 +244,7 @@ static void *fb_main(void *arg) {
     if (tex) SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
-    SDL_Quit();
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
     return NULL;
 }
 int dp_fbwatch_available(void) { return 1; }

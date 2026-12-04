@@ -5,10 +5,6 @@
 
 int dp_saturn_present_window(DpSaturnPresent *p, const char *title)
 {
-#ifdef SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR
-    // Keep an explicit SDL override, while avoiding a libdecor plugin crash on Wayland.
-    SDL_SetHintWithPriority(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "0", SDL_HINT_DEFAULT);
-#endif
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) return 0;
     p->window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 448,
                                  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
@@ -100,6 +96,28 @@ static int choose_format(DpSaturnPresent *p, VkPhysicalDevice physical, VkSurfac
     return ok;
 }
 
+static VkPresentModeKHR choose_present_mode(VkPhysicalDevice physical, VkSurfaceKHR surface)
+{
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    uint32_t count = 0;
+    if (!getenv("DEEPEEL_NO_PACE") ||
+        vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &count, NULL) != VK_SUCCESS ||
+        !count) return mode;
+    VkPresentModeKHR *modes = calloc(count, sizeof *modes);
+    if (!modes) return mode;
+    if (vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &count, modes) == VK_SUCCESS) {
+        for (uint32_t i = 0; i < count; ++i) {
+            if (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                mode = modes[i];
+                break;
+            }
+            if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = modes[i];
+        }
+    }
+    free(modes);
+    return mode;
+}
+
 static int open_swapchain(DpSaturnPresent *p, VkPhysicalDevice physical, VkDevice device, uint32_t family)
 {
     int w, h;
@@ -125,7 +143,8 @@ static int open_swapchain(DpSaturnPresent *p, VkPhysicalDevice physical, VkDevic
         .minImageCount = count, .imageFormat = format.format, .imageColorSpace = format.colorSpace,
         .imageExtent = extent, .imageArrayLayers = 1, .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE, .queueFamilyIndexCount = 1, .pQueueFamilyIndices = &family,
-        .preTransform = caps.currentTransform, .compositeAlpha = alpha, .presentMode = VK_PRESENT_MODE_FIFO_KHR,
+        .preTransform = caps.currentTransform, .compositeAlpha = alpha,
+        .presentMode = choose_present_mode(physical, p->surface),
         .clipped = VK_TRUE,
     };
     VkResult result = vkCreateSwapchainKHR(device, &info, NULL, &p->swapchain);
@@ -173,39 +192,51 @@ static void transition(VkCommandBuffer cmd, VkImage image, VkImageLayout old_lay
 }
 
 void dp_saturn_present_record(DpSaturnPresent *p, VkCommandBuffer cmd, VkBuffer frame,
-                              VkDeviceSize offset, uint32_t w, uint32_t h)
+                              VkDeviceSize offset, uint32_t w, uint32_t h, int display_on)
 {
     const VkImage destination = p->images[p->index];
-    transition(cmd, p->source, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-    const VkBufferImageCopy copy = {
-        .bufferOffset = offset, .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .imageExtent = {w, h, 1},
-    };
-    vkCmdCopyBufferToImage(cmd, frame, p->source, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-    transition(cmd, p->source, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-
-    transition(cmd, destination, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-    const VkClearColorValue black = { .float32 = {0, 0, 0, 1} };
-    const VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-    vkCmdClearColorImage(cmd, destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
-    transition(cmd, destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-
     uint32_t dw = p->extent.width, dh = p->extent.height;
-    if ((uint64_t)dw * h > (uint64_t)dh * w) dw = SDL_max(1u, dh * w / h);
-    else dh = SDL_max(1u, dw * h / w);
-    const int32_t x = (p->extent.width - dw) / 2, y = (p->extent.height - dh) / 2;
-    const VkImageBlit blit = {
-        .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .srcOffsets = {{0, 0, 0}, {w, h, 1}},
-        .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstOffsets = {{x, y, 0}, {x + dw, y + dh, 1}},
-    };
-    vkCmdBlitImage(cmd, p->source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                   destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+    if ((uint64_t)dw * h > (uint64_t)dh * w)
+        dw = SDL_max(1u, (uint64_t)dh * w / h);
+    else
+        dh = SDL_max(1u, (uint64_t)dw * h / w);
+    const int bars = dw != p->extent.width || dh != p->extent.height;
+
+    if (display_on && !p->source_valid) {
+        transition(cmd, p->source, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        const VkBufferImageCopy copy = {
+            .bufferOffset = offset, .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+            .imageExtent = {w, h, 1},
+        };
+        vkCmdCopyBufferToImage(cmd, frame, p->source, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        transition(cmd, p->source, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        p->source_valid = 1;
+    }
+
+    // Chain the layout transition to the swapchain acquire wait at the transfer stage.
+    transition(cmd, destination, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    if (!display_on || bars) {
+        const VkClearColorValue black = { .float32 = {0, 0, 0, 1} };
+        const VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vkCmdClearColorImage(cmd, destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
+    }
+    if (display_on) {
+        if (bars)
+            transition(cmd, destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                       VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        const int32_t x = (p->extent.width - dw) / 2, y = (p->extent.height - dh) / 2;
+        const VkImageBlit blit = {
+            .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .srcOffsets = {{0, 0, 0}, {w, h, 1}},
+            .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstOffsets = {{x, y, 0}, {x + dw, y + dh, 1}},
+        };
+        vkCmdBlitImage(cmd, p->source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                       destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+    }
     transition(cmd, destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                VK_ACCESS_TRANSFER_WRITE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
 }

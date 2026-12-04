@@ -11,6 +11,9 @@
 #include <inttypes.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#ifdef DP_HAS_GUI
+#include <SDL.h>
+#endif
 
 #define RAM_SIZE (2 * SATURN_WRAM_SIZE)
 #define ORIGINAL UINT32_C(0x80000000)
@@ -34,12 +37,20 @@ typedef struct {
     DpSaturnVulkan *video;
     int video_selected, direct_window;
 #endif
+#ifdef DP_HAS_GUI
+    SDL_GameController *controller;
+    SDL_AudioDeviceID audio_device;
+    atomic_uint keys;
+    int controller_init, audio_init;
+    unsigned audio_count;
+    int16_t audio_pcm[2048];
+#endif
     uint64_t source_hash;
     uint32_t source[RAM_SIZE];
     const SaturnImage *image;
     const DpObservers *observers;
     SaturnCapturePicture *capture_picture;
-    int omit_capture_image;
+    int omit_capture_image, fast_playback;
     void *user;
     int alternate;
     int trace_cd, trace_after_cd;
@@ -193,6 +204,29 @@ static _Atomic uint32_t g_last_stop_pc, g_last_fault_pc, g_last_pr, g_last_prev_
 
 static _Atomic int g_trace_armed;   // DP_SATURN_TRACE_AFTER_CD: instruction trace starts at the first CD "Change Dir" write
 
+static void record_progress(DpSaturn *s, uint32_t previous)
+{
+    const SaturnState *state = &s->runtime.state;
+    if (state->dma_unsupported != previous)
+        atomic_fetch_add_explicit(s->shared_dma_unsupported, state->dma_unsupported - previous, memory_order_relaxed);
+    if (state->cdb.commands > atomic_load_explicit(&g_cd_commands_max, memory_order_relaxed))
+        atomic_store_explicit(&g_cd_commands_max, state->cdb.commands, memory_order_relaxed);
+}
+
+static void record_stop(DpSaturn *s, uint32_t before)
+{
+    const SaturnCpu *cpu = &s->runtime.state.cpu;
+    if (getenv("DEEPEEL_SAT_PC"))
+        fprintf(stderr, "stop %d r2=%08x sp=%08x pc=%08x fault_pc=%08x prev=%08x pr=%08x\n",
+                (int)cpu->stop, (unsigned)cpu->r[2], (unsigned)cpu->r[15],
+                (unsigned)cpu->pc, (unsigned)cpu->fault_pc, (unsigned)before, (unsigned)cpu->pr);
+    atomic_fetch_add_explicit(&s->shared_stops[cpu->stop], 1, memory_order_relaxed);
+    atomic_store_explicit(&g_last_stop_pc, cpu->pc, memory_order_relaxed);
+    atomic_store_explicit(&g_last_fault_pc, cpu->fault_pc, memory_order_relaxed);
+    atomic_store_explicit(&g_last_prev_pc, before, memory_order_relaxed);
+    atomic_store_explicit(&g_last_pr, cpu->pr, memory_order_relaxed);
+}
+
 static int run(DpMachine *m)
 {
     DpSaturn *s = m->impl;
@@ -215,18 +249,8 @@ static int run(DpMachine *m)
     }
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
     s->alternate = 0;
-    if (s->runtime.state.dma_unsupported != previous)
-        atomic_fetch_add_explicit(s->shared_dma_unsupported, s->runtime.state.dma_unsupported - previous, memory_order_relaxed);
-    if (s->runtime.state.cdb.commands > atomic_load_explicit(&g_cd_commands_max, memory_order_relaxed))   // the report is path-independent
-        atomic_store_explicit(&g_cd_commands_max, s->runtime.state.cdb.commands, memory_order_relaxed);
-    if (!ok) {
-        if (getenv("DEEPEEL_SAT_PC")) fprintf(stderr, "stop %d r2=%08x sp=%08x pc=%08x fault_pc=%08x prev=%08x pr=%08x\n", (int)s->runtime.state.cpu.stop, (unsigned)s->runtime.state.cpu.r[2], (unsigned)s->runtime.state.cpu.r[15], (unsigned)s->runtime.state.cpu.pc, (unsigned)s->runtime.state.cpu.fault_pc, (unsigned)before, (unsigned)s->runtime.state.cpu.pr);
-        atomic_fetch_add_explicit(&s->shared_stops[s->runtime.state.cpu.stop], 1, memory_order_relaxed);
-        atomic_store_explicit(&g_last_stop_pc, s->runtime.state.cpu.pc, memory_order_relaxed);
-        atomic_store_explicit(&g_last_fault_pc, s->runtime.state.cpu.fault_pc, memory_order_relaxed);
-        atomic_store_explicit(&g_last_prev_pc, before, memory_order_relaxed);
-        atomic_store_explicit(&g_last_pr, s->runtime.state.cpu.pr, memory_order_relaxed);
-    }
+    record_progress(s, previous);
+    if (!ok) record_stop(s, before);
     return ok;
 }
 
@@ -400,6 +424,14 @@ static uint64_t frame(DpMachine *m)
 // DSY1 blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
 int dp_saturn_window_start(DpMachine *m, const char *title)
 {
+#ifdef DP_HAS_GUI
+    const char *driver = SDL_getenv("SDL_VIDEODRIVER");
+    if ((!driver || !SDL_strcmp(driver, "wayland")) && SDL_getenv("WAYLAND_DISPLAY")) {
+        // The GTK libdecor plugin can start Rust image-loader threads. On glibc,
+        // their stack allocation must also fit the executable's static TLS.
+        SDL_setenv("RUST_MIN_STACK", "4194304", 0);
+    }
+#endif
 #ifdef DP_HAS_SATURN_VULKAN
     DpSaturn *s = m->impl;
     const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
@@ -426,6 +458,16 @@ int dp_saturn_window_active(DpMachine *m)
 #else
     (void)m;
     return 0;
+#endif
+}
+
+void dp_saturn_window_title(DpMachine *m, const char *title)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    dp_saturn_vulkan_window_title(((DpSaturn *)m->impl)->video, title);
+#else
+    (void)m;
+    (void)title;
 #endif
 }
 
@@ -462,9 +504,9 @@ int dp_saturn_window_present(DpMachine *m)
     return 0;
 }
 
-static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *height)
-{
 #ifdef DP_HAS_SATURN_VULKAN
+static void select_video(DpSaturn *s)
+{
     if (!s->video_selected) {
         const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
         s->video_selected = 1;
@@ -474,6 +516,13 @@ static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *
             else fprintf(stderr, "Saturn video: Vulkan unavailable, using software\n");
         }
     }
+}
+#endif
+
+static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *height)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    select_video(s);
     if (s->video) {
         if (dp_saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) return 0;
         close_video_after_error(s);
@@ -500,7 +549,17 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
     }
     static uint8_t image[320 * 224 * 3];   // the renderer's output cropped to 320x224, RGB888, as the oracle's "image"
     enum { IMAGE_DOMAIN = 14 };
+    int image_captured = 0;
+#ifdef DP_HAS_SATURN_VULKAN
     if (!s->omit_capture_image && max > IMAGE_DOMAIN) {
+        select_video(s);
+        if (s->video) {
+            image_captured = dp_saturn_vulkan_capture(s->video, &s->runtime, image);
+            if (!image_captured) close_video_after_error(s);
+        }
+    }
+#endif
+    if (!image_captured && !s->omit_capture_image && max > IMAGE_DOMAIN) {
         static uint32_t scratch[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
         SaturnCapturePicture *picture = s->capture_picture;
         uint32_t *argb = picture ? picture->pixels : scratch;
@@ -548,13 +607,44 @@ int dp_saturn_capture_picture(DpMachine *m, DpDsyWriter *writer, uint32_t frame,
     return ok;
 }
 
-// one video frame: instructions until the frame counter advances (no pad is modelled yet, the input mask is ignored)
+void dp_saturn_prepare_playback(DpMachine *m)
+{
+    DpSaturn *s = m->impl;
+    // This machine is consumed by playback, where no exploration provenance is exported.
+    if (!s->trace_cd && !s->trace_after_cd) s->runtime.observe = NULL;
+    s->runtime.copy = NULL;
+    s->fast_playback = !getenv("DP_SATURN_TRACE") && !getenv("DEEPEEL_SAT_WATCHPC") &&
+                       !getenv("DEEPEEL_SAT_HIST");
+}
+
+static int step_playback_frame(DpSaturn *s)
+{
+    Saturn *runtime = &s->runtime;
+    const uint64_t start = runtime->state.frame;
+    const uint32_t previous = runtime->state.dma_unsupported;
+    do {
+        const uint32_t pc = runtime->state.cpu.pc;
+        if (!saturn_step(runtime)) {
+            record_progress(s, previous);
+            record_stop(s, pc);
+            return 0;
+        }
+    } while (runtime->state.frame == start);
+    record_progress(s, previous);
+    return 1;
+}
+
 static int advance_frame(DpMachine *m, int draw)
 {
     (void)draw;
-    const uint64_t start = frame(m);
-    while (frame(m) == start)
-        if (!run(m)) return 0;
+    DpSaturn *s = m->impl;
+    if (s->fast_playback) {
+        if (!step_playback_frame(s)) return 0;
+    } else {
+        const uint64_t start = frame(m);
+        while (frame(m) == start)
+            if (!run(m)) return 0;
+    }
     {   // DEEPEEL_SAT_WRAMDUMP=FILE with DEEPEEL_SAT_WRAMDUMP_FRAME=N: raw work RAM (LWRAM then HWRAM) and slave pc at frame N (diagnostic)
         const char *wf = getenv("DEEPEEL_SAT_WRAMDUMP");
         if (wf && getenv("DEEPEEL_SAT_WRAMDUMP_FRAME") && frame(m) == (uint64_t)atol(getenv("DEEPEEL_SAT_WRAMDUMP_FRAME"))) {
@@ -581,6 +671,134 @@ static unsigned events(DpMachine *m, DpEvent *out, unsigned max)
 }
 
 static void set_input(DpMachine *m, uint32_t mask) { DpSaturn *s = m->impl; s->runtime.state.pad[0] = (uint16_t)mask; }   // port 1; bit layout in saturn.h
+
+#ifdef DP_HAS_GUI
+static const SDL_Scancode saturn_keys[] = {
+    SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
+    SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_RETURN,
+    SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_Q, SDL_SCANCODE_W,
+};
+
+static int SDLCALL saturn_key_event(void *user, SDL_Event *event)
+{
+    DpSaturn *s = user;
+    if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+        atomic_store(&s->keys, 0);
+    if (event->type == SDL_KEYDOWN || event->type == SDL_KEYUP) {
+        for (unsigned bit = 0; bit < sizeof saturn_keys / sizeof *saturn_keys; bit++) {
+            if (event->key.keysym.scancode != saturn_keys[bit]) continue;
+            if (event->type == SDL_KEYDOWN) atomic_fetch_or(&s->keys, 1u << bit);
+            else atomic_fetch_and(&s->keys, ~(1u << bit));
+        }
+    }
+    return 1;
+}
+
+static void saturn_audio_sample(void *user, int16_t left, int16_t right)
+{
+    DpSaturn *s = user;
+    if (s->audio_count + 2 > sizeof s->audio_pcm / sizeof *s->audio_pcm) return;
+    s->audio_pcm[s->audio_count++] = left;
+    s->audio_pcm[s->audio_count++] = right;
+}
+#endif
+
+void dp_saturn_live_start(DpMachine *m, int sound)
+{
+#ifdef DP_HAS_GUI
+    DpSaturn *s = m->impl;
+    atomic_init(&s->keys, 0);
+    SDL_AddEventWatch(saturn_key_event, s);
+    s->controller_init = SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0;
+    if (!s->controller_init)
+        fprintf(stderr, "Saturn controller: %s\n", SDL_GetError());
+    if (!sound) return;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+        const SDL_AudioSpec format = { .freq = 44100, .format = AUDIO_S16SYS, .channels = 2, .samples = 512 };
+        s->audio_init = 1;
+        s->audio_device = SDL_OpenAudioDevice(NULL, 0, &format, NULL, 0);
+    }
+    if (!s->audio_device) {
+        fprintf(stderr, "Saturn audio: %s\n", SDL_GetError());
+        return;
+    }
+    s->runtime.audio = saturn_audio_sample;
+    SDL_PauseAudioDevice(s->audio_device, 0);
+    fprintf(stderr, "Saturn audio: %s (SCSP PCM stereo)\n", SDL_GetCurrentAudioDriver());
+#else
+    (void)m;
+    (void)sound;
+#endif
+}
+
+void dp_saturn_live_input(DpMachine *m)
+{
+#ifdef DP_HAS_GUI
+    DpSaturn *s = m->impl;
+    uint32_t mask = atomic_load(&s->keys);
+    if (s->controller_init) {
+        if (s->controller && !SDL_GameControllerGetAttached(s->controller)) {
+            SDL_GameControllerClose(s->controller);
+            s->controller = NULL;
+        }
+        for (int i = 0, count = s->controller ? 0 : SDL_NumJoysticks(); i < count; i++) {
+            if (SDL_IsGameController(i) && (s->controller = SDL_GameControllerOpen(i))) {
+                fprintf(stderr, "Saturn controller: %s\n", SDL_GameControllerName(s->controller));
+                break;
+            }
+        }
+        if (s->controller) {
+            static const SDL_GameControllerButton buttons[] = {
+                SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+                SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
+                SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+                SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+                SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+            };
+            for (unsigned bit = 0; bit < sizeof buttons / sizeof *buttons; bit++)
+                if (SDL_GameControllerGetButton(s->controller, buttons[bit])) mask |= 1u << bit;
+            const int x = SDL_GameControllerGetAxis(s->controller, SDL_CONTROLLER_AXIS_LEFTX);
+            const int y = SDL_GameControllerGetAxis(s->controller, SDL_CONTROLLER_AXIS_LEFTY);
+            if (y < -16000) mask |= 1u;
+            if (y > 16000) mask |= 2u;
+            if (x < -16000) mask |= 4u;
+            if (x > 16000) mask |= 8u;
+            if (SDL_GameControllerGetAxis(s->controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) mask |= 1u << 11;
+            if (SDL_GameControllerGetAxis(s->controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) mask |= 1u << 12;
+        }
+    }
+    m->set_input(m, mask);
+#else
+    (void)m;
+#endif
+}
+
+void dp_saturn_live_audio(DpMachine *m)
+{
+#ifdef DP_HAS_GUI
+    DpSaturn *s = m->impl;
+    if (s->audio_count && SDL_GetQueuedAudioSize(s->audio_device) < 44100 * 4 / 10)
+        SDL_QueueAudio(s->audio_device, s->audio_pcm, s->audio_count * sizeof *s->audio_pcm);
+    s->audio_count = 0;
+#else
+    (void)m;
+#endif
+}
+
+void dp_saturn_live_stop(DpMachine *m)
+{
+#ifdef DP_HAS_GUI
+    DpSaturn *s = m->impl;
+    SDL_DelEventWatch(saturn_key_event, s);
+    s->runtime.audio = NULL;
+    if (s->audio_device) SDL_CloseAudioDevice(s->audio_device);
+    if (s->audio_init) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    if (s->controller) SDL_GameControllerClose(s->controller);
+    if (s->controller_init) SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
+#else
+    (void)m;
+#endif
+}
 
 // Generic watch picture: the on-demand VDP renderer reads the machine without changing it, so watch(on) needs no state.
 static void watch_picture(DpMachine *m, int on) { (void)m; (void)on; }

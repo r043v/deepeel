@@ -517,6 +517,25 @@ Mesures de l'outil (Bomberman Saturn, sans film d'entrées, `desync` sur `cdlog`
 - Titre, attract et premier niveau : constatés dans la fenêtre par le propriétaire, pas de contrôle automatique. Le film d'entrées
   (`--tas`) n'est pas rejoué dans cette comparaison.
 
+## Jouer sur PC
+
+```sh
+deepeel saturn play /chemin/vers/le/disque.mdf
+```
+
+Le mode jeu ouvre une fenêtre Vulkan et utilise la première manette reconnue
+par SDL2 sur le port 1. Le rendu logiciel est disponible avec
+`DEEPEEL_SATURN_VIDEO=software`. La croix et le stick gauche dirigent le jeu.
+Start lance la partie. Au clavier, utiliser les flèches, Entrée (Start),
+Z/X/C (A/B/C), A/S/D (X/Y/Z) et Q/W (L/R). Échap ferme la fenêtre.
+
+Le son sort par SDL2 en stéréo à 44,1 kHz. Le mixage direct PCM du SCSP utilise
+l'adressage, le pas et les boucles des voix déjà suivis par le core m0boy
+(`353da53` ou plus récent).
+Les enveloppes, la FM, le DSP et les pistes CD audio restent à émuler.
+L'option `--mute` coupe la sortie audio. Le mode `explore` conserve ses
+entrées reproductibles et fonctionne sans périphérique.
+
 ## Rendu sur PC
 
 Avec `--dsy-window`, la fenêtre et le domaine DSY `image` partagent le rendu
@@ -534,14 +553,34 @@ copie intermédiaire. Les autres appareils utilisent un tampon de transfert.
 
 Avec `--dsy-window` seul, l’image composée est présentée directement dans une
 swapchain Vulkan. Aucun pixel ne revient côté CPU pendant le rendu de la
-fenêtre. `--dsy-run` et `--dsy-ppm` demandent une lecture de l’image pour
-les fichiers. Pendant l’affichage direct, le CPU peut avancer l’émulation
-de la trame suivante pendant que le GPU dessine.
+fenêtre. La décoration native affiche les trames émulées par seconde et
+le rapport au temps réel NTSC (59,82 trames/s), par exemple `72.0 fps  1.20x`
+avec `DEEPEEL_NO_PACE=1`. Dans ce mode, Vulkan choisit une présentation
+immédiate ou de type mailbox si le pilote la propose.
+Pour le domaine DSY `image`, Vulkan recadre et convertit la trame
+en RGB888 sur GPU. Seuls les 215 040 octets de ce domaine sont relus.
+`--dsy-ppm` récupère l’image entière à sa résolution native. Pendant
+l’affichage direct, le CPU peut avancer l’émulation de la trame suivante
+pendant que le GPU dessine.
 
 Associer `--dsy-no-image` à `--dsy-run` pour enregistrer les autres domaines
 DSY sans relire les pixels, y compris avec la fenêtre Vulkan ouverte. Le
 backend garde la couche VDP1 et l’image composée en mémoire GPU et réutilise
-chacune tant que ses entrées restent identiques.
+chacune tant que ses entrées restent identiques. Les compteurs de balayage
+et TVSTAT restent visibles dans les domaines DSY. Ils ne déclenchent plus
+de recomposition Vulkan. Tant que l’image est identique et que la fenêtre
+ne demande pas de rafraîchissement, le backend laisse la dernière image
+affichée et évite une nouvelle soumission à la swapchain. Les captures
+réutilisent les pixels déjà relus.
+Si l’affichage est désactivé, la fenêtre efface directement l’image de la
+swapchain.
+
+La boucle de rejeu CLI exécute les instructions SH-2 par trame. Elle évite
+le suivi de provenance ROM propre à l’exploration et regroupe les compteurs
+de bilan en fin de trame. Les sondes demandées restent actives.
+Sur 240 trames de Bomberman avec le Radeon Rembrandt, fenêtre Vulkan
+et temporisation désactivée, ce chemin a réduit le temps d’émulation
+de 25,35 à 21,46 ms par trame lors d’un essai avant/après.
 
 `DEEPEEL_SATURN_TIMING=1` affiche le temps moyen d’émulation et le temps
 moyen consacré au rendu, à la présentation ou à la capture demandée. Sur
@@ -556,12 +595,15 @@ sont identiques octet pour octet.
 
 `DEEPEEL_SATURN_FB_PROBE=1` compte les lectures SH-2, les écritures SH-2 et
 les écritures de valeurs non nulles dans la fenêtre du framebuffer VDP1
-(`$05C80000–$05CBFFFF`). Sur les 1 800 premières trames de Saturn Bomberman
+(`$05C80000–$05CBFFFF`). Sur les 7 200 premières trames de Saturn Bomberman
 en HLE, sans entrée, les 131 072 écritures portaient toutes la valeur zéro
 et aucune lecture SH-2 n’a été observée. Le runtime actuel ne prend pas
 cette plage comme source de DMA SCU, donc cette sonde ne permet pas de tirer
 de conclusion sur les lectures DMA du matériel. Le framebuffer rasterisé
 de Vulkan reste distinct de la fenêtre mémoire visible par la machine.
+Un rejeu avec des pressions START/A a également donné zéro lecture SH-2
+sur les 6 700 trames atteintes. Ce rejeu s’est interrompu avant les 10 000
+trames demandées.
 
 Sur le Radeon intégré Rembrandt, les 1 000 premières trames de Bomberman
 en HLE donnent une capture DSY identique au rendu logiciel. Le test de

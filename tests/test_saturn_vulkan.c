@@ -8,6 +8,7 @@ static Saturn saturn;
 static uint32_t cpu[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
 static uint32_t gpu[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
 static uint16_t sprites[512 * 256];
+static uint8_t rgb[DP_SATURN_DSY_IMAGE_BYTES];
 
 static void reg(unsigned address, unsigned value)
 {
@@ -35,6 +36,22 @@ static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
         fprintf(stderr, "%s: pixel (%u,%u): CPU %08x, Vulkan %08x\n",
                 name, i % width, i / width, cpu[i], gpu[i]);
         return 0;
+    }
+    memset(rgb, 0xa5, sizeof rgb);
+    if (!dp_saturn_vulkan_capture(v, &saturn, rgb)) {
+        fprintf(stderr, "%s: RGB capture failed\n", name);
+        return 0;
+    }
+    for (unsigned y = 0; y < 224; ++y) {
+        for (unsigned x = 0; x < 320; ++x) {
+            const uint32_t pixel = cpu[y * width + x];
+            const unsigned at = (y * 320 + x) * 3;
+            if (rgb[at] == (uint8_t)(pixel >> 16) &&
+                rgb[at + 1] == (uint8_t)(pixel >> 8) &&
+                rgb[at + 2] == (uint8_t)pixel) continue;
+            fprintf(stderr, "%s: RGB capture differs at (%u,%u)\n", name, x, y);
+            return 0;
+        }
     }
     return 1;
 }
@@ -93,6 +110,9 @@ int main(void)
         reg(0x28, (mode << 4) | 0x1e0e);
         ok &= compare(v, "bitmap layers", NULL);
     }
+    reg(0x00, 0x80e3);
+    ok &= compare(v, "crop of high resolution bitmap layers", NULL);
+    reg(0x00, 0x8000);
 
     reg(0x20, 0);
     reg(0xe0, 0x20);
@@ -135,6 +155,9 @@ int main(void)
     for (unsigned i = 0; i < 4; ++i) command_word(0x800 + i * 2, 0x3333 + i * 876);
     command_word(0x60, 0x8000);
     ok &= compare(v, "Gouraud textured quad with mesh and clipping", sprites);
+    reg(0x04, 0x000c);
+    reg(0x08, 0x01a0);
+    reg(0x0a, 0x00e0);
     ok &= compare(v, "unchanged sprite layer and composed frame", sprites);
     reg(0x00, 0);
     ok &= compare(v, "display disabled after composition", sprites);
@@ -142,8 +165,6 @@ int main(void)
     ok &= compare(v, "display restored using cached sprites", sprites);
     command_word(0x100 + 22 * 2, 0xf81f);
     ok &= compare(v, "changed sprite layer without VDP2 writes", sprites);
-
-
     dp_saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }

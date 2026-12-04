@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.525.5 LANGUAGES C)
+project(deepeel VERSION 0.525.7 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -731,7 +731,7 @@ if(BUILD_SATURN_VULKAN)
   find_package(Vulkan QUIET)
   find_program(DP_GLSLANG_VALIDATOR glslangValidator)
   if(Vulkan_FOUND AND DP_GLSLANG_VALIDATOR)
-    foreach(vdp vdp1 vdp2)
+    foreach(vdp vdp1 vdp2 capture)
       set(shader "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/saturn/shaders/${vdp}.comp")
       set(header "${CMAKE_CURRENT_BINARY_DIR}/saturn_${vdp}_spirv.h")
       add_custom_command(OUTPUT "${header}"

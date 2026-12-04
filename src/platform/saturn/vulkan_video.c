@@ -1,4 +1,5 @@
 #include "vulkan_video.h"
+#include "saturn_capture_spirv.h"
 #include "saturn_vdp1_spirv.h"
 #include "saturn_vdp2_spirv.h"
 
@@ -18,6 +19,9 @@ enum {
     UPLOAD_PAGE = 4096,
     UPLOAD_REGIONS = (VIDEO_BYTES + VDP1_BYTES) / UPLOAD_PAGE + 5,
     FRAME_BYTES = SATURN_VDP_MAX_W * SATURN_VDP_MAX_H * sizeof(uint32_t),
+    HOST_ARGB = 1u << 0,
+    HOST_RGB = 1u << 1,
+    HOST_SPRITES = 1u << 2,
 };
 
 struct DpSaturnVulkan {
@@ -29,13 +33,14 @@ struct DpSaturnVulkan {
     VkDeviceMemory memory, staging_memory;
     uint8_t *mapped;
     uint8_t shadow[VIDEO_BYTES + VDP1_BYTES];
-    int uploaded_vdp1, uploaded_vdp2, frame_valid, in_flight;
+    int uploaded_vdp1, uploaded_vdp2, frame_valid, rgb_valid, in_flight;
+    unsigned host_valid;
     VkDeviceSize sprite_offset, frame_offset, vdp1_offset;
     VkDescriptorSetLayout bindings;
     VkDescriptorPool descriptors;
     VkDescriptorSet set;
     VkPipelineLayout layout;
-    VkPipeline vdp1, vdp2;
+    VkPipeline vdp1, vdp2, capture;
     VkCommandPool commands;
     VkCommandBuffer command;
     VkFence fence;
@@ -172,7 +177,7 @@ static int open_buffer(DpSaturnVulkan *v)
     VkDeviceSize alignment = props.limits.minStorageBufferOffsetAlignment;
     v->sprite_offset = align_offset(VIDEO_BYTES, alignment);
     v->frame_offset = align_offset(v->sprite_offset + SPRITE_BYTES, alignment);
-    v->vdp1_offset = align_offset(v->frame_offset + FRAME_BYTES, alignment);
+    v->vdp1_offset = align_offset(v->frame_offset + FRAME_BYTES + DP_SATURN_DSY_IMAGE_BYTES, alignment);
     VkDeviceSize size = v->vdp1_offset + VDP1_BYTES;
     const VkBufferUsageFlags transfer = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     const VkMemoryPropertyFlags coherent = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -227,7 +232,7 @@ static int open_descriptors(DpSaturnVulkan *v)
     const VkDescriptorBufferInfo buffers[] = {
         { v->buffer, 0, VIDEO_BYTES },
         { v->buffer, v->sprite_offset, SPRITE_BYTES },
-        { v->buffer, v->frame_offset, FRAME_BYTES },
+        { v->buffer, v->frame_offset, FRAME_BYTES + DP_SATURN_DSY_IMAGE_BYTES },
         { v->buffer, v->vdp1_offset, VDP1_BYTES },
     };
     VkWriteDescriptorSet writes[4] = {0};
@@ -272,7 +277,8 @@ static int open_pipeline(DpSaturnVulkan *v, uint32_t family)
     if (vkCreatePipelineLayout(v->device, &layout, NULL, &v->layout) != VK_SUCCESS) return 0;
 
     if (!create_pipeline(v, dp_saturn_vdp1_spirv, sizeof dp_saturn_vdp1_spirv, &v->vdp1) ||
-        !create_pipeline(v, dp_saturn_vdp2_spirv, sizeof dp_saturn_vdp2_spirv, &v->vdp2)) return 0;
+        !create_pipeline(v, dp_saturn_vdp2_spirv, sizeof dp_saturn_vdp2_spirv, &v->vdp2) ||
+        !create_pipeline(v, dp_saturn_capture_spirv, sizeof dp_saturn_capture_spirv, &v->capture)) return 0;
 
     const VkCommandPoolCreateInfo pool = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = family,
@@ -332,14 +338,32 @@ int dp_saturn_vulkan_window_closed(DpSaturnVulkan *v)
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) return 1;
-            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
-                v->present.rebuild = 1;
+            if (event.type != SDL_WINDOWEVENT || event.window.windowID != SDL_GetWindowID(v->present.window))
+                continue;
+            switch (event.window.event) {
+            case SDL_WINDOWEVENT_CLOSE: return 1;
+            case SDL_WINDOWEVENT_SIZE_CHANGED: v->present.rebuild = 1; break;
+            case SDL_WINDOWEVENT_EXPOSED:
+            case SDL_WINDOWEVENT_RESTORED:
+                v->present.refresh = 1;
+                break;
+            }
         }
     }
 #else
     (void)v;
 #endif
     return 0;
+}
+
+void dp_saturn_vulkan_window_title(DpSaturnVulkan *v, const char *title)
+{
+#ifdef DP_SATURN_VULKAN_PRESENT
+    if (v && v->present.window) SDL_SetWindowTitle(v->present.window, title);
+#else
+    (void)v;
+    (void)title;
+#endif
 }
 
 void dp_saturn_vulkan_close(DpSaturnVulkan *v)
@@ -354,6 +378,7 @@ void dp_saturn_vulkan_close(DpSaturnVulkan *v)
         vkDestroyCommandPool(v->device, v->commands, NULL);
         vkDestroyPipeline(v->device, v->vdp1, NULL);
         vkDestroyPipeline(v->device, v->vdp2, NULL);
+        vkDestroyPipeline(v->device, v->capture, NULL);
         vkDestroyPipelineLayout(v->device, v->layout, NULL);
         vkDestroyDescriptorPool(v->device, v->descriptors, NULL);
         vkDestroyDescriptorSetLayout(v->device, v->bindings, NULL);
@@ -398,8 +423,8 @@ static uint32_t upload_changed(DpSaturnVulkan *v, const uint8_t *bytes, size_t s
     return count;
 }
 
-int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
-                           uint32_t *argb, unsigned *width, unsigned *height)
+static int render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
+                  uint32_t *argb, uint8_t *rgb, unsigned *width, unsigned *height)
 {
     const SaturnState *state = &s->state;
     const unsigned tvmd = (state->vdp2_regs[0] << 8) | state->vdp2_regs[1];
@@ -413,40 +438,64 @@ int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprite
         if (vkWaitForFences(v->device, 1, &v->fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return 0;
         v->in_flight = 0;
     }
-    int presenting = 0;
+    int presenting = 0, window = 0;
 #ifdef DP_SATURN_VULKAN_PRESENT
-    if (v->present.surface) {
-        presenting = dp_saturn_present_acquire(&v->present, v->physical, v->device, v->family);
-        if (presenting < 0) return 0;
-    }
+    window = v->present.surface != VK_NULL_HANDLE;
 #endif
-    if (!sprites && !presenting && (!argb || !(tvmd & 0x8000))) {
-        if (argb) memset(argb, 0, frame_size);
-        *width = dimensions[0];
-        *height = dimensions[1];
-        return 1;
-    }
+    const int display_on = (tvmd & 0x8000) != 0;
+    const unsigned host_requested = (argb && display_on ? HOST_ARGB : 0) |
+                                    (rgb && display_on ? HOST_RGB : 0) |
+                                    (sprites ? HOST_SPRITES : 0);
+    const VkDeviceSize rgb_offset = v->frame_offset + FRAME_BYTES;
+    if (argb && !display_on) memset(argb, 0, frame_size);
+    if (rgb && !display_on) memset(rgb, 0, DP_SATURN_DSY_IMAGE_BYTES);
+    if (!host_requested && !window) goto finish;
     VkBufferCopy upload[UPLOAD_REGIONS];
     uint32_t uploads = 0;
-    if (tvmd & 0x8000) {
+    if (display_on) {
         const size_t vram_size = sizeof state->vdp2;
         const size_t cram_size = sizeof state->cram;
+        uint8_t regs[sizeof state->vdp2_regs];
+        memcpy(regs, state->vdp2_regs, sizeof regs);
+        // The shader does not use TVSTAT or the latched beam counters.
+        memset(regs + 0x04, 0, 0x08);
         uploads += upload_changed(v, state->vdp2, vram_size, v->uploaded_vdp2, v->shadow, 0, upload + uploads);
         uploads += upload_changed(v, state->cram, cram_size, v->uploaded_vdp2, v->shadow + vram_size, vram_size, upload + uploads);
-        uploads += upload_changed(v, state->vdp2_regs, sizeof state->vdp2_regs, v->uploaded_vdp2,
+        uploads += upload_changed(v, regs, sizeof regs, v->uploaded_vdp2,
                                   v->shadow + vram_size + cram_size, vram_size + cram_size, upload + uploads);
         v->uploaded_vdp2 = 1;
     }
     const int vdp2_changed = uploads != 0;
     uint32_t vdp1_uploads = 0;
-    if ((tvmd & 0x8000) || sprites) {
+    if (display_on || sprites) {
         vdp1_uploads = upload_changed(v, state->vdp1, VDP1_BYTES, v->uploaded_vdp1,
                                       v->shadow + VIDEO_BYTES, v->vdp1_offset, upload + uploads);
         v->uploaded_vdp1 = 1;
     }
     uploads += vdp1_uploads;
-    const int compose = (tvmd & 0x8000) && (!v->frame_valid || vdp2_changed || vdp1_uploads);
-    if (vdp1_uploads) v->frame_valid = 0;
+    const int compose = display_on && (!v->frame_valid || vdp2_changed || vdp1_uploads);
+    if (vdp1_uploads) {
+        v->frame_valid = 0;
+        v->host_valid &= ~HOST_SPRITES;
+    }
+    if (compose) {
+        v->rgb_valid = 0;
+        v->host_valid &= ~(HOST_ARGB | HOST_RGB);
+#ifdef DP_SATURN_VULKAN_PRESENT
+        v->present.source_valid = 0;
+#endif
+    }
+#ifdef DP_SATURN_VULKAN_PRESENT
+    if (window && (compose || !v->present.displayed || v->present.display_on != display_on ||
+                   v->present.refresh || v->present.rebuild)) {
+        presenting = dp_saturn_present_acquire(&v->present, v->physical, v->device, v->family);
+        if (presenting < 0) return 0;
+        if (!presenting) v->present.refresh = 1;
+    }
+#endif
+    const unsigned readback = host_requested & ~v->host_valid;
+    const int pack = (host_requested & HOST_RGB) && !v->rgb_valid;
+    if (!uploads && !compose && !readback && !presenting) goto finish;
 
     if (vkResetCommandPool(v->device, v->commands, 0) != VK_SUCCESS ||
         vkResetFences(v->device, 1, &v->fence) != VK_SUCCESS) return 0;
@@ -465,7 +514,7 @@ int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprite
         vkCmdPipelineBarrier(v->command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                              0, 1, &upload_barrier, 0, NULL, 0, NULL);
     }
-    if (vdp1_uploads || compose)
+    if (vdp1_uploads || compose || pack)
         vkCmdBindDescriptorSets(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->layout, 0, 1, &v->set, 0, NULL);
     if (vdp1_uploads) {
         vkCmdBindPipeline(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->vdp1);
@@ -482,13 +531,26 @@ int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprite
         vkCmdPushConstants(v->command, v->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof dimensions, dimensions);
         vkCmdDispatch(v->command, (dimensions[0] + 7) / 8, (dimensions[1] + 7) / 8, 1);
         v->frame_valid = 1;
-    } else if (!(tvmd & 0x8000)) {
-        vkCmdFillBuffer(v->command, v->buffer, v->frame_offset, frame_size, 0);
-        v->frame_valid = 0;
     }
-    const VkPipelineStageFlags output_stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
-    const VkAccessFlags output_writes = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
-    if (presenting || (v->staging && (argb || sprites))) {
+    const VkPipelineStageFlags output_stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    const VkAccessFlags output_writes = VK_ACCESS_SHADER_WRITE_BIT;
+    if (pack) {
+        const VkMemoryBarrier capture_input = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .srcAccessMask = output_writes, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+        };
+        vkCmdPipelineBarrier(v->command, output_stages, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 1, &capture_input, 0, NULL, 0, NULL);
+        vkCmdBindPipeline(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->capture);
+        vkCmdPushConstants(v->command, v->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof dimensions, dimensions);
+        vkCmdDispatch(v->command, 10, 28, 1);
+        v->rgb_valid = 1;
+    }
+    int copy_to_present_image = 0;
+#ifdef DP_SATURN_VULKAN_PRESENT
+    copy_to_present_image = presenting && display_on && !v->present.source_valid;
+#endif
+    if (copy_to_present_image || (v->staging && readback)) {
         const VkMemoryBarrier shader_output = {
             .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
             .srcAccessMask = output_writes, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
@@ -498,16 +560,17 @@ int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprite
     }
 #ifdef DP_SATURN_VULKAN_PRESENT
     if (presenting) dp_saturn_present_record(&v->present, v->command, v->buffer, v->frame_offset,
-                                             dimensions[0], dimensions[1]);
+                                             dimensions[0], dimensions[1], display_on);
 #endif
-    if (v->staging && (argb || sprites)) {
-        VkBufferCopy download[2];
+    if (v->staging && readback) {
+        VkBufferCopy download[3];
         uint32_t count = 0;
-        if (argb) download[count++] = (VkBufferCopy){ v->frame_offset, v->frame_offset, frame_size };
-        if (sprites) download[count++] = (VkBufferCopy){ v->sprite_offset, v->sprite_offset, SPRITE_BYTES };
+        if (readback & HOST_ARGB) download[count++] = (VkBufferCopy){ v->frame_offset, v->frame_offset, frame_size };
+        if (readback & HOST_RGB) download[count++] = (VkBufferCopy){ rgb_offset, rgb_offset, DP_SATURN_DSY_IMAGE_BYTES };
+        if (readback & HOST_SPRITES) download[count++] = (VkBufferCopy){ v->sprite_offset, v->sprite_offset, SPRITE_BYTES };
         vkCmdCopyBuffer(v->command, v->buffer, v->staging, count, download);
     }
-    if (argb || sprites) {
+    if (readback) {
         const VkMemoryBarrier readback = {
             .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
             .srcAccessMask = v->staging ? VK_ACCESS_TRANSFER_WRITE_BIT : output_writes,
@@ -533,18 +596,46 @@ int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprite
     if (vkQueueSubmit(v->queue, 1, &submit, v->fence) != VK_SUCCESS) return 0;
     v->in_flight = 1;
 #ifdef DP_SATURN_VULKAN_PRESENT
-    if (presenting && !dp_saturn_present_submit(&v->present, v->queue)) return 0;
+    if (presenting) {
+        if (!dp_saturn_present_submit(&v->present, v->queue)) return 0;
+        v->present.displayed = 1;
+        v->present.display_on = display_on;
+        v->present.refresh = 0;
+    }
 #endif
-    if (argb || sprites) {
+    if (readback) {
         if (vkWaitForFences(v->device, 1, &v->fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return 0;
         v->in_flight = 0;
+        v->host_valid |= readback;
     }
-    if (argb) memcpy(argb, v->mapped + v->frame_offset, frame_size);
-    if (sprites) {
+finish:
+    if (host_requested & HOST_ARGB) memcpy(argb, v->mapped + v->frame_offset, frame_size);
+    if (host_requested & HOST_RGB) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        const uint32_t *words = (const uint32_t *)(v->mapped + rgb_offset);
+        for (size_t i = 0; i < DP_SATURN_DSY_IMAGE_BYTES; ++i)
+            rgb[i] = (uint8_t)(words[i / 4] >> ((i % 4) * 8));
+#else
+        memcpy(rgb, v->mapped + rgb_offset, DP_SATURN_DSY_IMAGE_BYTES);
+#endif
+    }
+    if (host_requested & HOST_SPRITES) {
         const uint32_t *pixels = (const uint32_t *)(v->mapped + v->sprite_offset);
         for (size_t i = 0; i < 512 * 256; ++i) sprites[i] = (uint16_t)pixels[i];
     }
     *width = dimensions[0];
     *height = dimensions[1];
     return 1;
+}
+
+int dp_saturn_vulkan_render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
+                           uint32_t *argb, unsigned *width, unsigned *height)
+{
+    return render(v, s, sprites, argb, NULL, width, height);
+}
+
+int dp_saturn_vulkan_capture(DpSaturnVulkan *v, const Saturn *s, uint8_t rgb[DP_SATURN_DSY_IMAGE_BYTES])
+{
+    unsigned width, height;
+    return render(v, s, NULL, NULL, rgb, &width, &height);
 }

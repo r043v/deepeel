@@ -11,9 +11,16 @@ void dp_saturn_set_bios(const uint8_t *bios, size_t size);
 // Seeds the BIOS work area of the post-BIOS state (the BIOS is shunted, not executed) through write32.
 void dp_saturn_hle_seed(void *context, void (*write32)(void *context, uint32_t address, uint32_t value));
 DpMachine *dp_machine_saturn(const SaturnImage *image);
+// Enter playback mode for a machine dedicated to the CLI capture or window.
+void dp_saturn_prepare_playback(DpMachine *m);
+void dp_saturn_live_start(DpMachine *m, int sound);
+void dp_saturn_live_input(DpMachine *m);
+void dp_saturn_live_audio(DpMachine *m);
+void dp_saturn_live_stop(DpMachine *m);
 int dp_saturn_window_start(DpMachine *m, const char *title);
 int dp_saturn_window_active(DpMachine *m);
 int dp_saturn_window_closed(DpMachine *m);
+void dp_saturn_window_title(DpMachine *m, const char *title);
 int dp_saturn_window_present(DpMachine *m);
 
 void dp_saturn_omit_capture_image(DpMachine *m);
