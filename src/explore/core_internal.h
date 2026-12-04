@@ -258,6 +258,7 @@ typedef struct {
     uint64_t keycache[1 << 17];   // direct-mapped: probeset keys known present (never removed), read without the shared mutex
     pthread_t th;
 } Worker;
+DpFlightRec *core_flight_open(Worker *w, int ref_cfg);   // core_screen.c
 
 static inline int kc_known(const Worker *w, uint64_t key) { return w->keycache[(key * 0x9E3779B97F4A7C15ull) >> 47] == key; }
 static inline void kc_add(Worker *w, uint64_t key) { w->keycache[(key * 0x9E3779B97F4A7C15ull) >> 47] = key; }

@@ -171,3 +171,50 @@ int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     fprintf(stderr, "deepeel: saved movie frame %llu in %s\n", (unsigned long long)f, dir);
     return f >= last;
 }
+
+// the TAS main replay's flight recorder: configuration from the kernel config, then DEEPEEL_FLIGHT_* / DEEPEEL_DIVERGE_* variables
+static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump(); }
+DpFlightRec *core_flight_open(Worker *w, int ref_cfg) {
+    const DpCoreConfig *cfg = w->sh->cfg;
+    DpMachine *m = w->m;
+    DpFlightRec *flight = NULL;
+    const char *ef_dir  = cfg->flight_dir ? cfg->flight_dir : getenv("DEEPEEL_FLIGHT_DIR");
+    const char *ef_mb   = getenv("DEEPEEL_FLIGHT_MB");
+    const char *ef_ram  = getenv("DEEPEEL_FLIGHT_RAM_EVERY");
+    const char *ef_disk = getenv("DEEPEEL_FLIGHT_DISK_EVERY");
+    const char *ef_pct  = getenv("DEEPEEL_DIVERGE_PCT");
+    const char *ef_tol  = getenv("DEEPEEL_DIVERGE_TOL");
+    const char *ef_fr   = getenv("DEEPEEL_DIVERGE_FRAMES");
+    const char *ef_stop = getenv("DEEPEEL_STOP_ON_DIVERGE");
+    int interactive = cfg->watch_every || ref_cfg || (ef_dir && *ef_dir) || cfg->flight_mb_set || cfg->flight_disk_set;
+    uint32_t mb = cfg->flight_mb_set ? cfg->flight_mb
+                : (ef_mb && *ef_mb) ? (uint32_t)strtoul(ef_mb, NULL, 0)
+                : (interactive ? 128u : 32u);
+    if (mb > 0) {
+        DpFlightConfig fc = {
+            .dir             = ef_dir && *ef_dir ? ef_dir : NULL,
+            .platform        = m->name,
+            .rom_path        = cfg->dsy_rom ? cfg->dsy_rom : cfg->tas_rom,
+            .movie_path      = cfg->dsy_movie ? cfg->dsy_movie : cfg->tas_name,
+            .ram_mb          = mb,
+            .ram_snap_every  = cfg->flight_ram_every ? cfg->flight_ram_every
+                             : (ef_ram && *ef_ram ? (uint32_t)strtoul(ef_ram, NULL, 0) : 1u),
+            .disk_snap_every = cfg->flight_disk_set ? cfg->flight_disk_every
+                             : (ef_disk && *ef_disk ? (uint32_t)strtoul(ef_disk, NULL, 0) : 1000u),
+            .diverge_pct     = cfg->diverge_pct_set ? cfg->diverge_pct
+                             : (ef_pct && *ef_pct ? atof(ef_pct) : 5.0),
+            .diverge_tol     = cfg->diverge_tol ? cfg->diverge_tol
+                             : (ef_tol && *ef_tol ? (uint8_t)strtoul(ef_tol, NULL, 0) : 16u),
+            .diverge_frames  = cfg->diverge_frames ? cfg->diverge_frames
+                             : (ef_fr && *ef_fr ? (uint32_t)strtoul(ef_fr, NULL, 0) : 1u),
+            .stop_on_diverge = cfg->stop_on_diverge || (ef_stop && *ef_stop && *ef_stop != '0'),
+            .disk_auto       = interactive
+        };
+        flight = dp_flight_create(&fc, m);
+        if (flight) {
+            signal(SIGUSR1, flight_sigusr1);
+            w->cobs.flight = flight;
+        }
+    }
+    return flight;
+}
