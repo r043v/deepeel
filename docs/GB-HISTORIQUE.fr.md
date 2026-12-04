@@ -5635,3 +5635,7 @@ ne diffère plus de Yabause que par `0x7a0` et des données PCM encore en charge
 ## 0.522.0 — desync : détail par ligne d'image, `desync hw`
 
 `desync --ranges` détaille le domaine `image` ligne par ligne (pixels différents, premier x). `hwtrace_diff` devient la sous-commande `deepeel desync hw A.hw B.hw` (comparaison des accès aux registres natif/oracle, rapports drift/stall/progress).
+
+## 0.526.0 — hooks BizHawk Saturnus
+
+Le cœur `ss.wbx` de BizHawk exporte `cdlog`, `irqlog`, `sh2`, `sh2s` et `vdp2reg` comme domaines mémoire (`tools/bizhawk_ss_mednafen.patch`, `tools/bizhawk_ss_nyma.patch`) ; `bizhawk_dsy` les écrit dans le DSY1, comparables par `deepeel desync` avec Yabause et Ymir. La découverte passe par défaut par la fenêtre « live coverage » générique avec options communes transmises aux enfants.

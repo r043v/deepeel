@@ -7,13 +7,15 @@ static uint64_t key_of(uint16_t pc, const uint8_t *b, int len) {
     for (int i = 0; i < len; i++) h = (h ^ b[i]) * 1099511628211ull;
     return h | 1;
 }
+// slot index: a Fibonacci mix of the whole key (the pc-only keys differ in their low 16 bits only, which `key >> 7` crowded into 512 slots)
+static inline uint32_t idx(uint64_t key, uint32_t mask) { return (uint32_t)((key * 0x9E3779B97F4A7C15ull) >> 32) & mask; }
 static int grow(DpRamArch *a) {
     uint32_t nc = a->cap ? a->cap * 2 : 1024;
     DpRamEntry *nt = calloc(nc, sizeof *nt);
     if (!nt) return 0;
     for (uint32_t i = 0; i < a->cap; i++) {
         if (!a->e[i].key) continue;
-        uint32_t j = (uint32_t)(a->e[i].key >> 7) & (nc - 1);
+        uint32_t j = idx(a->e[i].key, nc - 1);
         while (nt[j].key) j = (j + 1) & (nc - 1);
         nt[j] = a->e[i];
     }
@@ -21,7 +23,7 @@ static int grow(DpRamArch *a) {
     return 1;
 }
 static DpRamEntry *slot(DpRamArch *a, uint64_t key) {
-    uint32_t j = (uint32_t)(key >> 7) & (a->cap - 1);
+    uint32_t j = idx(key, a->cap - 1);
     while (a->e[j].key && a->e[j].key != key) j = (j + 1) & (a->cap - 1);
     return &a->e[j];
 }

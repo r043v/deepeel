@@ -863,13 +863,13 @@ cleanup:
     // Do not publish any new state after detecting an unreadable spool: even
     // later reads could return holes after a subsequent append extended it.
     if (sh.spool_read_failed || sh.checkpoint_failed) ok = 0;
-    if (ok && cfg->state_dir && sh.celln) {   // archived (target, RAM) cells for --resume
+    if (ok && cfg->state_dir && sh.celln && !cfg->lean_state) {   // archived (target, RAM) cells for --resume
         char kp[600]; snprintf(kp, sizeof kp, "%s/cells.bin", cfg->state_dir);
         mkdir(cfg->state_dir, 0777);
         FILE *kf = fopen(kp, "wb");
         if (kf) { for (size_t i = 0; i < sh.cellcap; i++) if (sh.cellset[i]) fwrite(&sh.cellset[i], sizeof sh.cellset[i], 1, kf); fclose(kf); }
     }
-    if (ok && cfg->state_dir) {   // discovery log for --resume
+    if (ok && cfg->state_dir && !cfg->lean_state) {   // discovery log for --resume
         char dp[600]; snprintf(dp, sizeof dp, "%s/disc.bin", cfg->state_dir);
         mkdir(cfg->state_dir, 0777);
         FILE *df = fopen(dp, "wb");
@@ -883,31 +883,32 @@ cleanup:
             uint32_t hd[2] = { 0x31564F43u, (uint32_t)rom_size };
             uint32_t ext[2] = { 0x31524353u, (uint32_t)rom_size };
             fwrite(hd, 4, 2, cf); fwrite(out->flags, 1, rom_size, cf);
-            fwrite(ext, sizeof *ext, 2, cf); fwrite(out->src_flags, sizeof *out->src_flags, rom_size, cf);
-            uint32_t act[2] = { 0x31524F41u, (uint32_t)rom_size };   // P13/A9: "AOR1", the first-cover actor per byte
-            fwrite(act, sizeof *act, 2, cf); fwrite(out->first_actor, 1, rom_size, cf);   // appended: an older resume still reads the first three sections
-            // the classification products of THIS run, appended the same way:
-            // the execution hits (the heat), the inferred classes, the
-            // probable-code walks, the typed data destinations — a later
-            // resume re-exports the same map without re-exploring
-            if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
-            uint32_t hs[2] = { 0x31544948u, (uint32_t)rom_size };   // "HIT1"
-            fwrite(hs, sizeof *hs, 2, cf); fwrite(out->hits, sizeof *out->hits, rom_size, cf);
+            if (!cfg->lean_state) {
+                fwrite(ext, sizeof *ext, 2, cf); fwrite(out->src_flags, sizeof *out->src_flags, rom_size, cf);
+                uint32_t act[2] = { 0x31524F41u, (uint32_t)rom_size };   // P13/A9: "AOR1", the first-cover actor per byte
+                fwrite(act, sizeof *act, 2, cf); fwrite(out->first_actor, 1, rom_size, cf);   // appended: an older resume still reads the first three sections
+                // the classification products of THIS run, appended the same way: the execution hits (the heat), the inferred classes,
+                // the probable-code walks, the typed data destinations: a later resume re-exports the same map without re-exploring
+                if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
+                uint32_t hs[2] = { 0x31544948u, (uint32_t)rom_size };   // "HIT1"
+                fwrite(hs, sizeof *hs, 2, cf); fwrite(out->hits, sizeof *out->hits, rom_size, cf);
+            } else if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
+            // a campaign child (--lean-state) is merged then deleted: its supervisor reads only these sections
             uint32_t isec[2] = { 0x31464E49u, (uint32_t)rom_size };   // "INF1"
             fwrite(isec, sizeof *isec, 2, cf); fwrite(out->inferred, 1, rom_size, cf);
             uint32_t psec[2] = { 0x31565250u, (uint32_t)rom_size };   // "PRV1"
             fwrite(psec, sizeof *psec, 2, cf); fwrite(out->prov, 1, rom_size, cf);
             uint32_t dsec[2] = { 0x31545344u, (uint32_t)rom_size };   // "DST1"
-            fwrite(dsec, sizeof *dsec, 2, cf); fwrite(out->dest, 1, rom_size, cf);
+            if (!cfg->lean_state) { fwrite(dsec, sizeof *dsec, 2, cf); fwrite(out->dest, 1, rom_size, cf); }
             uint32_t jsec[2] = { 0x3154504Au, (uint32_t)rom_size };   // "JPT1"
             if (out->jtent) { fwrite(jsec, sizeof *jsec, 2, cf); fwrite(out->jtent, 1, rom_size, cf); }
             uint32_t msec[2] = { 0x31444F4Du, (uint32_t)rom_size };   // "MOD1": the instruction set of each instruction head
-            if (out->isa_mode) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
+            if (out->isa_mode && !cfg->lean_state) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
             fclose(cf);
         }
     }
     out->exact_states = sh.exactn;
-    if (ok && cfg->state_dir && sh.exactn) {   // B5: exact.bin, the states reached, reloaded by --resume
+    if (ok && cfg->state_dir && sh.exactn && !cfg->lean_state) {   // B5: exact.bin, the states reached, reloaded by --resume
         char ep[600]; snprintf(ep, sizeof ep, "%s/exact.bin", cfg->state_dir);
         FILE *ef = fopen(ep, "wb");
         if (ef) {

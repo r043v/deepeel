@@ -89,6 +89,7 @@ internal sealed class SatDisc : IDiscAsset
 		{
 			{ "68K RAM", "wram" }, { "Main RAM", "wram" }, { "WRAM", "wram" }, { "RAM", "wram" },
 			{ "Work Ram High", "wram" }, { "Work Ram Low", "lram" }, { "VDP2 Ram", "vram" }, { "VDP2 CRam", "cram" },   // Saturnus (Mednafen ss)
+			{ "cdlog", "cdlog" }, { "irqlog", "irqlog" }, { "sh2", "sh2" }, { "sh2s", "sh2s" }, { "vdp2reg", "vdp2reg" },   // the exchange domains of the patched ss core (tools/bizhawk_ss_dsy.patch), same blocks as the Yabause and Ymir hooks
 			{ "Z80 RAM", "zram" }, { "Main Memory", "wram" }, { "Work Ram", "wram" }, { "CIRAM (nametables)", "vram" }, { "PALRAM", "cram" }, { "OAM", "oam" }, { "VRAM", "vram" }, { "CRAM", "cram" }, { "VSRAM", "vsrm" },
 		};
 
@@ -262,7 +263,12 @@ internal sealed class SatDisc : IDiscAsset
 				}
 			}
 			using var w = new BinaryWriter(File.Create(args[3]));
-			w.Write(Encoding.ASCII.GetBytes("DSY1"));
+			// DEEPEEL_DSY_SNAP=N (default 30): DSY3, a full block every N records and changed byte runs in between; 1 = plain DSY1
+			uint snapN = uint.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_DSY_SNAP"), out var sn) ? sn : 30u;
+			if (system == "ngp") snapN = 1;
+			var prevBlk = new Dictionary<string, byte[]>(); uint since = 0;
+			if (snapN > 1) { w.Write(Encoding.ASCII.GetBytes("DSY3")); w.Write((byte)0); w.Write(snapN); }
+			else w.Write(Encoding.ASCII.GetBytes("DSY1"));
 			var scrPath = Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_OUT"); BinaryWriter scrOut = null;
 			int scrEvery = int.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_EVERY"), out var se) && se > 0 ? se : 1;
 			if (!string.IsNullOrEmpty(scrPath)) { scrOut = new BinaryWriter(File.Create(scrPath)); scrOut.Write(Encoding.ASCII.GetBytes("DSC1")); }
@@ -323,12 +329,31 @@ internal sealed class SatDisc : IDiscAsset
 				else foreach (var (blk, dom) in picked)
 				{
 					var bn = Encoding.ASCII.GetBytes(blk);
-					w.Write((byte)bn.Length); w.Write(bn); w.Write((uint)dom.Size);
 					var buf = new byte[dom.Size];
 					if (lo == 0 && hi >= dom.Size) dom.BulkPeekByte(0L.RangeToExclusive(dom.Size), buf);
 					else for (long a = lo; a < Math.Min(hi, dom.Size); a++) buf[a] = dom.PeekByte(a);   // peeks are slow on a waterbox core: a window keeps replays fast
-					w.Write(buf);
+					w.Write((byte)bn.Length); w.Write(bn);
+					if (snapN <= 1) { w.Write((uint)dom.Size); w.Write(buf); continue; }
+					prevBlk.TryGetValue(blk, out var old);
+					bool diff = since % snapN != 0 && old != null && old.Length == buf.Length;
+					w.Write((byte)(diff ? 1 : 0)); w.Write((uint)buf.Length);
+					if (!diff) w.Write(buf);
+					else
+					{
+						var runs = new List<(int s, int e)>(); int len = buf.Length, i = 0;
+						while (i < len && buf[i] == old[i]) i++;
+						while (i < len)
+						{
+							int e = i + 1;
+							for (;;) { int nd = e; while (nd < len && buf[nd] == old[nd]) nd++; if (nd >= len || nd - e >= 16) break; e = nd + 1; }
+							runs.Add((i, e)); i = e; while (i < len && buf[i] == old[i]) i++;
+						}
+						w.Write((uint)runs.Count);
+						foreach (var (rs, re) in runs) { w.Write((uint)rs); w.Write((uint)(re - rs)); w.Write(buf, rs, re - rs); }
+					}
+					prevBlk[blk] = buf;
 				}
+				since++;
 			}
 			if (traceSink != null) traceSink.Close();
 		}

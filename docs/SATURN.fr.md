@@ -290,6 +290,19 @@ capture HWRAM, LWRAM, VRAM VDP2 et CRAM par des lectures sans effet de bord.
 Son horloge virtuelle part du 31 décembre 1993 à 23 h 59 min 59 s, comme
 celle du runtime après un démarrage à froid.
 
+BizHawk Saturnus (Mednafen `ss`, cœur waterbox) exporte les mêmes domaines
+que Yabause et Ymir : `cdlog` (registres HIRQ/CR et anneau des commandes CD),
+`irqlog` (anneau des exceptions d'interruption du SH-2 maître : PC, vecteur,
+niveau), `sh2` et `sh2s` (registres des deux SH-2, big endian) et `vdp2reg`
+(512 octets). Les patchs sont `tools/bizhawk_ss_mednafen.patch` (sous-module
+`waterbox/nyma/mednafen` de BizHawk, nouveau `src/ss/dp_trace.h`) et
+`tools/bizhawk_ss_nyma.patch` (`waterbox/nyma/ss.cpp`, cinq `AddMemoryDomain`).
+Après application : `make -f ss.mak install` dans `waterbox/nyma`, puis
+`bizhawk_dsy sat DISQUE.cue masques.bin sortie.dsy N` (cue sur la piste 1
+extraite en 2352 octets ; le `.mds` de 2448 octets n'est pas lu). Les horloges
+de `irqlog` restent à 0 et les interruptions de l'esclave ne sont pas
+journalisées (observation de l'outil sur 400 trames de Bomberman).
+
 Ajouter `--dsy-window` à la commande native affiche les trames de la capture
 DSY3 dans la fenêtre SDL2. La fenêtre ralentit la capture pour laisser le
 temps de suivre l'animation. Échap arrête la capture et conserve les trames

@@ -153,6 +153,7 @@ static void background_priority(void) {
 #endif
 }
 static pid_t spawn(const char *exe, char **av, const char *log) {
+    if (getenv("DEEPEEL_AUTO_ECHO")) { fprintf(stderr, "deepeel auto: spawn"); for (char **a = av; *a; a++) fprintf(stderr, " [%s]", *a); fputc('\n', stderr); }
     pid_t pid = fork();
     if (pid == 0) {
         int fd = open(log, 1 | 64 | 512, 0666);   // O_WRONLY|O_CREAT|O_TRUNC
@@ -227,8 +228,30 @@ static int movie_ext(const char *ext) {   // the recording formats the platform 
 // the movies of the ROM, from the TASVideos-backed database (sync on demand, fetch the files): the `tasdb find
 // ROM --fetch` listing gives "game N" and one "  <id>M|S ... N frames" line per publication/submission; the files
 // live in <db>/movies/<game>/<id>/
+static const char *g_child_args[32]; static int g_nchild_args;
+void dp_auto_add_child_arg(const char *arg) { if (g_nchild_args < 32) g_child_args[g_nchild_args++] = arg; }
+int dp_auto_child_option(const char *opt) {   // the kernel options every platform's campaign accepts and hands to its children (one option set for all)
+    static const char *const flag[] = { "--unbounded", "--no-irq-fork", "--no-pointer-scan", NULL };
+    static const char *const val[] = { "--entry", "--load", "--bios", "--card", "--fork-cap", "--loop-cap", "--cpi", "--ntsc", NULL };
+    for (int i = 0; flag[i]; i++) if (!strcmp(opt, flag[i])) return 1;
+    for (int i = 0; val[i]; i++) if (!strcmp(opt, val[i])) return 2;
+    return 0;
+}
+static const char *g_forced_movie;
+void dp_auto_force_movie(const char *path) { g_forced_movie = path; }
 static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const char *const *ids, size_t nids) {
     size_t n = 0, cap = 0; *out = NULL;
+    if (g_forced_movie) {   // the owner's decision: this film, whatever the API knows of it (its emulator is shown as forced)
+        DpMovie m; char terr[160];
+        if (!dp_movie_load(plat->id, g_forced_movie, &m, terr, sizeof terr)) { fprintf(stderr, "deepeel auto: --movie-file %s: %s\n", g_forced_movie, terr); return 0; }
+        struct stat sb; if (stat(g_forced_movie, &sb)) memset(&sb, 0, sizeof sb);
+        *out = calloc(1, sizeof **out);
+        snprintf((*out)[0].path, sizeof (*out)[0].path, "%s", g_forced_movie);
+        (*out)[0].frames = m.frames; (*out)[0].size = (unsigned long)sb.st_size;
+        snprintf((*out)[0].emu, sizeof (*out)[0].emu, "%s", "BizHawk 1.6.1 (forced)");
+        dp_movie_free(&m);
+        return 1;
+    }
     if (!plat->systems) return 0;
     char db[1100]; snprintf(db, sizeof db, "%s", exe); { char *sl = strrchr(db, '/'); if (sl) *sl = 0; }
     { size_t l = strlen(db); snprintf(db + l, sizeof db - l, "/tasdb"); }
@@ -312,6 +335,32 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
 }
 
 typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+// The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
+// restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
+// <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
+static uint8_t g_prof[8192];
+static int g_prof_dirty;
+static void prof_merge(const char *path) {
+    FILE *f = fopen(path, "r"); if (!f) return;
+    char line[64]; unsigned w;
+    if (fgets(line, sizeof line, f) && !strncmp(line, "deepeel-", 8))
+        while (fgets(line, sizeof line, f)) if (strlen(line) >= 4 && sscanf(line, "%4x", &w) == 1 && w < 65536 && !(g_prof[w >> 3] & (1u << (w & 7)))) { g_prof[w >> 3] |= (uint8_t)(1u << (w & 7)); g_prof_dirty = 1; }
+    fclose(f);
+}
+static void prof_merge_dir(const char *dir) {
+    DIR *d = opendir(dir); if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d))) { size_t l = strlen(de->d_name); if (l > 4 && !strcmp(de->d_name + l - 4, ".sh2")) { char p[1400]; snprintf(p, sizeof p, "%s/%s", dir, de->d_name); prof_merge(p); } }
+    closedir(d);
+}
+static void prof_save(const char *outdir) {
+    if (!plat->profile_opt) return;
+    char p[1300], t[1310]; snprintf(p, sizeof p, "%s/coverage.sh2", outdir); snprintf(t, sizeof t, "%s.tmp", p);
+    FILE *f = fopen(t, "w"); if (!f) return;
+    int n = 0; fprintf(f, "deepeel-%s-sh2-v1\n", plat->id);
+    for (unsigned w = 0; w < 65536; w++) if (g_prof[w >> 3] & (1u << (w & 7))) { fprintf(f, "%04x\n", w); n++; }
+    if (fclose(f) || !n || rename(t, p)) unlink(t);
+}
 static size_t merge_flags(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = fopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
@@ -412,11 +461,19 @@ static void transpose(Union *un, const char *rom, const Union *other, const Movi
 }
 // the merged coverage, and each other version's as observed on its ROM
 static void save_all(const Union *un, const char *cb, const Union *other, const Movie *mv, size_t nm, const char *outdir) {
-    save_union(un, cb);
+    save_union(un, cb); prof_save(outdir);
     for (size_t m = 0; m < nm; m++) if (other[m].n) {
         const char *b = strrchr(mv[m].path, '/'); char p[1300]; snprintf(p, sizeof p, "%s/versions", outdir); mkdir(p, 0777);
         snprintf(p, sizeof p, "%s/versions/%s.cov", outdir, b ? b + 1 : mv[m].path); save_union(&other[m], p);
     }
+}
+// The periodic save runs in a forked child: it holds a copy-on-write snapshot of the union and the stack, so a slow or throttled disk
+// (iowait, dirty-page limits) never freezes the window or the scheduler. One saver at a time; every synchronous write waits for it first.
+static pid_t g_saver;
+static void saver_wait(int block) {
+    if (g_saver <= 0) return;
+    pid_t r = waitpid(g_saver, NULL, block ? 0 : WNOHANG);
+    if (r == g_saver || r < 0) g_saver = 0;
 }
 // stops a child's process group; after `secs` without an exit it is killed (the live coverage it published is kept)
 static void stop_child(pid_t pid, int secs) {
@@ -599,6 +656,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     long cap = ncpu > CAMP_SPARE_CPUS ? ncpu - CAMP_SPARE_CPUS : 1;   // one worker per core, all at the lowest priority
+    long wthreads = !strcmp(platform, "saturn") ? 2 : 1;   // host threads one worker of this platform occupies: it counts that many cores of the cap
+    long cores = cap; cap = cores / wthreads > 0 ? cores / wthreads : 1;
     uint64_t swap0 = swap_used(), swap_ref = swap0;   // swap_ref: the level growth is measured from
     char local[1100]; snprintf(local, sizeof local, "%s/data", outdir); mkdirs(local);
     {   // one campaign per output directory: a second one (or one still stopping) would write over the same children
@@ -607,11 +666,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) { fprintf(stderr, "deepeel auto: another campaign is running (or still stopping) in %s\n", outdir); return 1; }
     }
     if (overflow) mkdirs(overflow);
-    fprintf(stderr, "deepeel auto: %s | %ld cpu -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
-            name, ncpu, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),
+    if (plat->profile_opt) { char pp[1300]; snprintf(pp, sizeof pp, "%s/coverage.sh2", outdir); prof_merge(pp); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_dir(pp); }
+    fprintf(stderr, "deepeel auto: %s | %ld cpu (%ld per worker) -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
+            name, ncpu, wthreads, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),
             (unsigned long long)(free_bytes(local) >> 30), overflow ? ", overflow " : "", overflow ? overflow : "");
     Movie *mv; size_t nm = fetch_movies(exe, rom, &mv, ids, nids);
-    if (nids && nm != nids) {
+    if (nids && !g_forced_movie && nm != nids) {
         fprintf(stderr, "deepeel auto: resolved %zu of %zu requested TASVideos films\n", nm, nids);
         free(mv);
         return 2;
@@ -682,6 +742,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
             char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", t->dir);
             size_t a = merge_flags(UNION_OF(t), sc); a += merge_flags(UNION_OF(t), t->live); t->gain += a;
+            { char pp[1250]; snprintf(pp, sizeof pp, "%s/profile.sh2", t->dir); prof_merge(pp); }
             if (UNION_OF(t) != &un && a) other_new = 1;
             int ok = WIFEXITED(st) && !WEXITSTATUS(st);
             if (!ok && !t->over_t && !stopping && !g_stop) { failed++; fprintf(stderr, "deepeel auto: child failed (%s %d), see %s\n", WIFSIGNALED(st) ? "signal" : "exit", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st), t->log); }
@@ -708,11 +769,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (ok && !is_film(t) && !(t->kind == K_FORK && getenv("DEEPEEL_AUTO_KEEP"))) gone[ngone++] = t;   // test control: the forks keep their coverage files
         }
         if (ngone) {   // the merged coverage is on disk before a child's copy of it goes
-            save_union(&un, cb);
+            saver_wait(1); save_union(&un, cb);
             struct stat sb;
             if (!stat(cb, &sb)) for (size_t i = 0; i < ngone; i++) {
                 static const char *const f[] = { "state/coverage.bin", "state/disc.bin", "state/cells.bin", "live.bin" };
                 for (unsigned k = 0; k < 4; k++) { char p[1300]; snprintf(p, sizeof p, "%s/%s", gone[i]->dir, f[k]); unlink(p); }
+                unlink(gone[i]->live);
             }
         }
         // 2. new snapshots: random runs and a fork exploration from each
@@ -804,7 +866,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (access(t->dir, F_OK) && access(other_base, F_OK)) break;
             }
             mkdirs(t->dir);
-            snprintf(t->live, sizeof t->live, "%s/live.bin", t->dir); snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
+            snprintf(t->live, sizeof t->live, "/dev/shm/deepeel-%d-%s.flags", (int)getpid(), id);   // the supervisor feed is rewritten whole every few seconds: memory, never the disk snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
             snprintf(t->rep, sizeof t->rep, "%s/report.txt", t->dir);
             char sdir[1250], snaps[1250], flight_dir[512], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
             {   // queued states by RAM, not by count: a Colour machine state is five times a monochrome one
@@ -826,8 +888,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const char *av_rom = SIBLING(t) ? mv[t->movie].rom : rom;
             A(exe); PLAT_CLI(av, n); A(av_rom);
             A("--jobs"); A("1"); A("--max-total"); A(HUGE_STEPS); A("--queue-max"); A(queue_arg);   // RAM share of one child: the rest spills to its disk spool
-            A("--state-dir"); A(sdir); A("--no-frontier"); A("--spool-max"); A(spool_arg);
+            A("--state-dir"); A(sdir); A("--lean-state"); A("--no-frontier");
+            char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.sh2", t->dir); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
             A("--live-flags"); A(t->live); A("--live-frame"); A(t->lfr); A("--live-frame-ms"); A(CAMP_STR(CAMP_LIVE_FRAME_MS));
+            for (int i = 0; i < g_nchild_args && n < 56; i++) A(g_child_args[i]);
             if (t->kind != K_FORK) { A("--observe"); A("--no-closure"); }   // observation: no fork, no spool; what runs is recorded
             A("--fabricated-forced");   // a bank or event fork runs a state the game never reached: not an observation
             A("--no-infer"); A("--no-spec");   // the inference runs once, on the merged coverage
@@ -909,7 +973,14 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     (long long)((int64_t)swap_used() - (int64_t)swap0) >> 20, io, base == local ? "local" : "overflow", (unsigned long long)(dfree >> 30));
         }
         if (now - t_png >= CAMP_PNG_SECS && total != last_total) { write_png(&un, png, "auto", name); t_png = now; last_total = total; }
-        if (now - t_save >= CAMP_SAVE_SECS) { save_all(&un, cb, other, mv, nm, outdir); stack_save(&stk, stk_path); t_save = now; }   // coverage first: the stack never claims work whose bytes are not on disk
+        saver_wait(0);
+        if (now - t_save >= CAMP_SAVE_SECS && !g_saver) {
+            if (plat->profile_opt) { char fd_[1250]; snprintf(fd_, sizeof fd_, "%s/found", outdir); prof_merge_dir(fd_); }
+            fflush(NULL); pid_t sp = fork();
+            if (sp == 0) { save_all(&un, cb, other, mv, nm, outdir); stack_save(&stk, stk_path); _exit(0); }
+            if (sp > 0) g_saver = sp; else { save_all(&un, cb, other, mv, nm, outdir); stack_save(&stk, stk_path); }
+            t_save = now;
+        }   // coverage first: the stack never claims work whose bytes are not on disk
         // 5. end: told to stop, or nothing running and nothing left to start
         if (g_stop || stopping) {
             if (!stop_t) { stop_t = now; for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { kill(-tk[i].pid, SIGCONT); kill(-tk[i].pid, SIGINT); tk[i].paused = 0; } }
@@ -940,8 +1011,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         }
     }
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); }
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (tk[i].pid && !tk[i].done) { tk[i].cut = 1; if (is_pads(&tk[i])) collect_deep(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]), &deep); }
+    saver_wait(1);
     save_all(&un, cb, other, mv, nm, outdir);
     stack_save(&stk, stk_path);
     transpose(&un, rom, other, mv, nm);
@@ -952,7 +1024,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     save_union(&un, cb);
     if (repf) fclose(repf);
     if (snapf) fclose(snapf);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); unlink(tk[i].lfr); }   // screens published in /dev/shm
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); unlink(tk[i].lfr); unlink(tk[i].live); }   // screens published in /dev/shm
     dp_livewin_close();
     char cl[300]; cov_line(&un, cl, sizeof cl);
     fprintf(stderr, "deepeel auto: finished, ROM %s, observations of the tool; map %s, movies report %s, merged coverage %s\n",

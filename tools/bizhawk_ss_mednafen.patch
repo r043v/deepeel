@@ -1,0 +1,166 @@
+diff --git a/src/ss/cdb.cpp b/src/ss/cdb.cpp
+index ecbf8fe..2381e6c 100644
+--- a/src/ss/cdb.cpp
++++ b/src/ss/cdb.cpp
+@@ -137,6 +137,7 @@
+ #include "scu.h"
+ #include "sound.h"
+ #include "cdb.h"
++#include "dp_trace.h"
+ 
+ #include <src/cdrom/CDUtility.h>
+ #include <src/cdrom/CDInterface.h>
+@@ -1858,9 +1859,29 @@ static void MakeReport(const bool rejected = false, const uint8 hb = 0)
+  Results[3] = CurPosInfo.fad;
+ }
+ 
++DpTrace dp_trace;
++static void DpCdLog(void)   // the command in CData and its response in Results; periodic status polls are not logged
++{
++ const unsigned op = CData[0] >> 8;
++ if(op == 0x00 || op == 0x50 || op == 0x51)
++  return;
++ memmove(dp_trace.cd_ring[0], dp_trace.cd_ring[1], sizeof(dp_trace.cd_ring) - sizeof(dp_trace.cd_ring[0]));
++ for(unsigned i = 0; i < 4; i++) { dp_trace.cd_ring[255][i] = CData[i]; dp_trace.cd_ring[255][4 + i] = Results[i]; }
++ dp_trace.cd_total++;
++}
++void DP_CdbExport(uint8_t *o)
++{
++ memset(o, 0, 4112);
++ for(unsigned k = 0; k < 4; k++) o[k] = (uint8)(dp_trace.cd_total >> (8 * k));
++ const uint16 now[6] = { HIRQ, HIRQ_Mask, Results[0], Results[1], Results[2], Results[3] };
++ for(unsigned k = 0; k < 6; k++) { o[4 + 2 * k] = (uint8)now[k]; o[5 + 2 * k] = (uint8)(now[k] >> 8); }
++ for(unsigned e = 0; e < 256; e++) for(unsigned w = 0; w < 8; w++) { o[16 + e * 16 + w * 2] = (uint8)dp_trace.cd_ring[e][w]; o[17 + e * 16 + w * 2] = (uint8)(dp_trace.cd_ring[e][w] >> 8); }
++}
++
+ static void CDStatusResults(const bool rejected = false, const uint8 hb = 0)
+ {
+  MakeReport(rejected, hb);
++ DpCdLog();
+ 
+  SS_DBG(SS_DBG_CDB, "[CDB]   Results: %04x %04x %04x %04x\n", Results[0], Results[1], Results[2], Results[3]);
+  ResultsRead = false;
+@@ -1875,6 +1896,7 @@ static void BasicResults(uint32 res0, uint32 res1, uint32 res2, uint32 res3)
+  Results[1] = res1;
+  Results[2] = res2;
+  Results[3] = res3;
++ DpCdLog();
+  ResultsRead = false;
+ 
+  SS_DBG(SS_DBG_CDB, "[CDB]   Results: %04x %04x %04x %04x\n", Results[0], Results[1], Results[2], Results[3]);
+diff --git a/src/ss/dp_trace.h b/src/ss/dp_trace.h
+new file mode 100644
+index 0000000..010c12c
+--- /dev/null
++++ b/src/ss/dp_trace.h
+@@ -0,0 +1,29 @@
++// deepeel exchange hooks: the same "cdlog" / "irqlog" / "sh2" domains the Yabause patch (tools/yabause_dsy.patch) and the Ymir tracer
++// (tools/ymir_hwtrace) export, so `deepeel desync` compares BizHawk's Saturnus core with them.  Layouts (src/core/desync_log.c):
++//   cdlog  4112 bytes: u32 total, then HIRQ, mask, CR1..CR4 (u16, the values the host reads now), ring of 256 right-aligned
++//          entries of 8 u16 {command CR1..CR4, response CR1..CR4}; status polls (00, 50, 51) are not logged.
++//   irqlog 4112 bytes: u32 total, ring of 256 right-aligned entries of 16 bytes {clock u32 (0), interrupted pc u32, vector u16, source u8,
++//          cpu u8, level u8} for the master SH-2.
++//   sh2/sh2s 0x60 bytes: big-endian words r0-r15, pc, pr, sr, gbr, vbr, mach, macl.
++//   vdp2reg 0x200 bytes: the VDP2 register file.
++#ifndef DP_TRACE_H
++#define DP_TRACE_H
++#include <stdint.h>
++#include <string.h>
++namespace MDFN_IEN_SS
++{
++struct DpTrace
++{
++ uint16_t cd_ring[256][8];
++ uint32_t cd_total;
++ uint8_t  irq_ring[256][16];
++ uint32_t irq_total;
++ uint8_t  irq_level;   // the priority of the interrupt being taken, set at the call site
++ uint8_t  cdlog[4112], irqlog[4112], sh2[2][0x60], vdp2reg[0x200];
++};
++extern DpTrace dp_trace;
++void DP_CdbExport(uint8_t *o);      // cdb.cpp: fills the cdlog domain
++namespace VDP2 { void DP_Vdp2Export(uint8_t *o); }   // vdp2.cpp: fills the vdp2reg domain
++void DP_FrameExport(void);          // ss.cpp: refreshes every deepeel domain (end of frame)
++}
++#endif
+diff --git a/src/ss/sh7095.inc b/src/ss/sh7095.inc
+index bf337f4..9620af3 100644
+--- a/src/ss/sh7095.inc
++++ b/src/ss/sh7095.inc
+@@ -3349,6 +3349,8 @@ static const uint8 InstrDecodeTab[65536] =
+  /* Save SR to stack */							\
+  /* Save PC to stack */							\
+  /* Read exception vector table */					\
++ if((exnum) == EXCEPTION_INT && this == &CPU[0]) { uint8 *e_ = dp_trace.irq_ring[dp_trace.irq_total++ & 255u]; memset(e_, 0, 16); \
++  for(unsigned i_ = 0; i_ < 4; i_++) e_[4 + i_] = (uint8)(PC >> (8 * i_)); e_[8] = (uint8)(vecnum); e_[12] = dp_trace.irq_level; }	\
+  R[15] -= 4;								\
+  MemWrite32(R[15], SR);							\
+  timestamp++;								\
+diff --git a/src/ss/sh7095_ops.inc b/src/ss/sh7095_ops.inc
+index de0a8a6..0a466e7 100644
+--- a/src/ss/sh7095_ops.inc
++++ b/src/ss/sh7095_ops.inc
+@@ -1956,6 +1956,7 @@ switch(Pipe_ID >> 24)
+ 	  GetPendingInt(&opexec_vecnum);
+ 
+ 	  PC -= 4;
++	  dp_trace.irq_level = opexec_ipr;
+ 	  Exception(EXCEPTION_INT, opexec_vecnum, opexec_new_PC);
+ 	  //
+ 	  //
+diff --git a/src/ss/ss.cpp b/src/ss/ss.cpp
+index 9ebbb5c..d3537d8 100644
+--- a/src/ss/ss.cpp
++++ b/src/ss/ss.cpp
+@@ -968,6 +968,27 @@ static void Emulate(EmulateSpecStruct* espec_arg)
+    }
+   }
+  }
++ DP_FrameExport();
++}
++
++void DP_FrameExport(void)   // the deepeel exchange domains (dp_trace.h), refreshed at the end of every frame
++{
++ DP_CdbExport(dp_trace.cdlog);
++ VDP2::DP_Vdp2Export(dp_trace.vdp2reg);
++ {
++  const uint32 n = dp_trace.irq_total < 256 ? dp_trace.irq_total : 256;
++  memset(dp_trace.irqlog, 0, sizeof dp_trace.irqlog);
++  for(unsigned i = 0; i < 4; i++) dp_trace.irqlog[i] = (uint8)(dp_trace.irq_total >> (8 * i));
++  for(uint32 k = 0; k < n; k++) memcpy(dp_trace.irqlog + 16 + (256 - n + k) * 16, dp_trace.irq_ring[(dp_trace.irq_total - n + k) & 255u], 16);
++ }
++ for(unsigned c = 0; c < 2; c++)
++ {
++  const SH7095 &p = CPU[c];
++  uint32 w[24] = {};
++  for(unsigned r = 0; r < 16; r++) w[r] = p.R[r];
++  w[16] = p.PC; w[17] = p.PR; w[18] = p.SR; w[19] = p.GBR; w[20] = p.VBR; w[21] = p.MACH; w[22] = p.MACL;
++  for(unsigned i = 0; i < 24; i++) for(unsigned b = 0; b < 4; b++) dp_trace.sh2[c][i * 4 + b] = (uint8)(w[i] >> (24 - 8 * b));
++ }
+ }
+ 
+ static void OutputMIDI(uint8 v)
+diff --git a/src/ss/ss.h b/src/ss/ss.h
+index a183ce8..7f1318d 100644
+--- a/src/ss/ss.h
++++ b/src/ss/ss.h
+@@ -25,6 +25,7 @@
+ #include <src/types.h>
+ 
+ #include <trio/trio.h>
++#include "dp_trace.h"
+ 
+ using namespace Mednafen;
+ 
+diff --git a/src/ss/vdp2.cpp b/src/ss/vdp2.cpp
+index cf3503a..049b4b4 100644
+--- a/src/ss/vdp2.cpp
++++ b/src/ss/vdp2.cpp
+@@ -49,6 +49,7 @@ static sscpu_timestamp_t lastts;
+ //
+ //
+ static uint16 RawRegs[0x100];	// For debugging
++void DP_Vdp2Export(uint8_t *o) { for(unsigned i = 0; i < 0x100; i++) { o[i * 2] = (uint8)(RawRegs[i] >> 8); o[i * 2 + 1] = (uint8)RawRegs[i]; } }   // big endian, the bus layout
+ 
+ static bool DisplayOn;
+ static bool BorderMode;

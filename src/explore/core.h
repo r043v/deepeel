@@ -106,6 +106,7 @@ typedef struct DpCoreConfig {
     const char *cov_hits_path; // --cov-hits: a coverage v1 file whose per-line hits seed the heat (the max wins; the report then shows the played usage of that campaign)
     const char *cov_transfer_rom, *cov_transfer_cov;   // --cov-transfer ROM COV: another revision's (or this one's own) coverage replayed as forced-path seeds where the four-byte instruction windows match byte for byte
     int unbounded;             // --unbounded: no step/path/site-fork ceilings; the RAM queue spills to the disk spool
+    int lean_state;            // --lean-state: write only coverage.bin to the state dir (no disc.bin, cells.bin, exact.bin): a campaign child is merged then deleted, never resumed
     int campaign;              // --campaign: a bounded phase 1 (the platform's width-first shape, --max-time/--max-total bound, default 120 s) then --resume --unbounded in the same process; one report per phase
     const volatile sig_atomic_t *stop_requested; // cooperative interruption, checked between instructions
     int no_closure;            // static closure off (no STATIC marking from natural direct transfers)

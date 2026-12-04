@@ -80,25 +80,36 @@ static uint32_t cov_square(const uint8_t *fl, size_t lo, size_t hi) {   // domin
     int best = 0; size_t bc = 0; for (int k = 1; k < 6; k++) if (cnt[k] > bc) { bc = cnt[k]; best = k; }
     return bc ? col[best] : col[0];
 }
+// A big image (a disc): at most 12x12 tiles, each 16x16 squares (256 px), so a square stands for bank'/256 bytes where bank' is the 16 KiB
+// bank doubled until the tiles fit. Smaller ROMs keep one tile per bank (*grouped = 0) and the adaptive square size below.
+static size_t map_bank(size_t n, size_t bank, int *grouped) {
+    *grouped = 0;
+    while ((n + bank - 1) / bank > 144) { bank <<= 1; *grouped = 1; }
+    return bank;
+}
 // one tile per ROM bank, one square per `block` bytes; the block is the smallest power of two whose squares stay >= 3 px, so a square is
 // never one byte except for tiny ROMs. Returns the block used.
 int dp_canvas_covmap_width(size_t n, size_t bank, int cw, int ch) {   // the width dp_canvas_covmap really draws in a (cw, ch) cell
     if (!n || !bank || cw < 8 || ch < 8) return 0;
+    int grouped; bank = map_bank(n, bank, &grouped);
     size_t banks = (n + bank - 1) / bank; int rows;
     int cols = dp_canvas_grid((int)banks, 1, 1, cw, ch, &rows);
     int tile = (cw / cols < ch / rows ? cw / cols : ch / rows), gap = tile > 24 ? 4 : 1; tile -= gap;
     int per = 1; size_t block = 1;
-    for (;; block <<= 1) { per = 1; while ((size_t)per * per * block < bank) per++; if (tile / per >= 3 || block >= bank) break; }
+    if (grouped) { per = 16; block = bank / 256; }
+    else for (;; block <<= 1) { per = 1; while ((size_t)per * per * block < bank) per++; if (tile / per >= 3 || block >= bank) break; }
     int sq = tile / per; if (sq < 1) sq = 1;
     return cols * per * sq + (cols - 1) * gap;
 }
 size_t dp_canvas_covmap(DpCanvas *c, int cx, int cy, int cw, int ch, const uint8_t *fl, size_t n, size_t bank, const uint8_t *inf, const uint8_t *prov, const uint8_t *xpo) {
     if (!n || !bank || cw < 8 || ch < 8) return 0;
+    int grouped; bank = map_bank(n, bank, &grouped);
     size_t banks = (n + bank - 1) / bank; int rows;
     int cols = dp_canvas_grid((int)banks, 1, 1, cw, ch, &rows);
     int tile = (cw / cols < ch / rows ? cw / cols : ch / rows), gap = tile > 24 ? 4 : 1; tile -= gap;
     size_t block = 1; int per = 1, sq = 1;
-    for (;; block <<= 1) {
+    if (grouped) { per = 16; block = bank / 256; sq = tile / per; }
+    else for (;; block <<= 1) {
         per = 1; while ((size_t)per * per * block < bank) per++;
         sq = tile / per; if (sq >= 3 || block >= bank) break;
     }

@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include "core/platforms.h"
 #include "core/compat.h"
 #include "explore/md_ref_feed.h"
 #include "core/md5.h"
@@ -2835,9 +2836,9 @@ static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "de
 // The platform comes from the file (extension, then header), the outputs go to a dedicated directory
 // (<rom stem>.deepeel/ unless --out DIR), a saved analysis there is resumed on its own, and the
 // worker count and queue size follow the free RAM.  Any explicit option still wins (it comes last).
-typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES, AR_DOS } ArSystem;
+typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES, AR_DOS, AR_SATURN } ArSystem;
 
-static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes", "dos" };
+static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes", "dos", "saturn" };
 
 static ArSystem ar_detect(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -2849,6 +2850,7 @@ static ArSystem ar_detect(const char *path) {
     char ext[8] = ""; if (dot && (!slash || dot > slash) && strlen(dot) < sizeof ext) for (size_t i = 0; dot[i]; i++) ext[i] = (char)tolower((unsigned char)dot[i]);
     if (n >= 4 && !memcmp(h, "NES\x1a", 4)) return AR_NES;
     if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc")) return AR_SNES;
+    if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
     if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;
@@ -2962,6 +2964,31 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             atexit(dp_kmapwin_stop);
             break;
         }
+    // `deepeel <platform words> ROM` with nothing but campaign options is the same campaign as `deepeel ROM`: one discovery window, one
+    // option set, whatever the platform (a child of the campaign always carries kernel options such as --jobs, so it never lands here)
+    char **cargv = NULL;
+    for (size_t pi = 0; pi < dp_platform_count() && !cargv; pi++) {
+        const DpPlatInfo *pl = dp_platform_at(pi);
+        if (!pl->exts) continue;
+        int k = 0; while (k < 3 && pl->cli[k]) k++;
+        if (!k || argc < k + 2) continue;
+        int match = 1;
+        for (int w = 0; w < k && match; w++) match = !strcmp(argv[1 + w], pl->cli[w]);
+        if (!match || argv[k + 1][0] == '-' || access(argv[k + 1], R_OK)) continue;
+        int only = 1;
+        for (int i = k + 2; i < argc && only; i++) {
+            if (!strcmp(argv[i], "--live-coverage")) continue;
+            if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file")) && i + 1 < argc) { i++; continue; }
+            int co = dp_auto_child_option(argv[i]);
+            if (co == 1 || (co == 2 && i + 1 < argc)) { i += co - 1; continue; }
+            only = 0;
+        }
+        if (!only) continue;
+        cargv = calloc((size_t)argc + 1, sizeof *cargv);
+        cargv[0] = argv[0]; cargv[1] = argv[k + 1];
+        for (int i = k + 2; i < argc; i++) cargv[i - k] = argv[i];
+        argc -= k; argv = cargv;
+    }
     if (!ar_is_subcommand(argv[1]) && argv[1][0] != '-') {   // `deepeel ROM`: explore is the default, the system comes from the file
         ArSystem sys = ar_detect(argv[1]);
         if (sys == AR_NONE) { fprintf(stderr, "deepeel: %s: not a readable ROM, or its system is not recognised (use `deepeel <system> explore ROM`)\n", argv[1]); return 2; }
@@ -2969,7 +2996,8 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
         int live = 0, camp = 1, ndir = 0;
         for (int i = 2; i < argc; i++) {
             if (!strcmp(argv[i], "--live-coverage")) live = 1;
-            else if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id")) && i + 1 < argc) { i++; live = 1; }
+            else if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file")) && i + 1 < argc) { i++; live = 1; }
+            else if (dp_auto_child_option(argv[i]) == 1 || (dp_auto_child_option(argv[i]) == 2 && i + 1 < argc)) i += dp_auto_child_option(argv[i]) - 1;
             else if (argv[i][0] != '-' && !ndir++) { }
             else camp = 0;
         }
@@ -2989,6 +3017,9 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             size_t nids = 0;
             for (int i = 2; i < argc; i++) {
                 if (!strcmp(argv[i], "--live-coverage")) continue;
+                if (!strcmp(argv[i], "--movie-file") && i + 1 < argc) { dp_auto_force_movie(argv[++i]); continue; }
+                int co = dp_auto_child_option(argv[i]);
+                if (co) { dp_auto_add_child_arg(argv[i]); if (co == 2 && i + 1 < argc) dp_auto_add_child_arg(argv[++i]); continue; }
                 if (!strcmp(argv[i], "--out") && i + 1 < argc)
                     snprintf(outdir, sizeof outdir, "%s", argv[++i]);
                 else if (!strcmp(argv[i], "--movie-id") && i + 1 < argc && nids < 64)
