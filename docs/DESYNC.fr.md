@@ -32,6 +32,15 @@ compris celles des outils Lua/C#/Python des émulateurs de référence) dans cet
   compare la séquence, sans dépendre des trames : plus longue suite commune
   (le BIOS HLE et le BIOS réel n'écrivent pas le même préfixe), puis la première
   différence avec les trames des deux côtés (`*` sur les mots différents).
+- Options de `desync log` : `--domain NAME` (autre domaine journal), `--list N` (liste les N premières entrées de chaque côté,
+  utile pour apparier des blocs hors de l'outil), `--ignore-word W` (met à zéro le mot 16 bits W de chaque entrée des deux
+  journaux : horloge, numérotation de source…), `--mask-op HH=w,w` (idem, limité aux entrées dont la commande est HH).
+- **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy3 TRAME SORTIE.ppm
+  [--width W --height H]` extrait une trame ; `TRAME` peut être une plage `DEBUT-FIN[:PAS]` et `SORTIE` un motif contenant un `%u`
+  (`deepeel desync image a.dsy3 700-4500:2 'dir/%u.ppm'`, 1150 trames en 2 s). Les deux exécutions ne sont pas à la même trame
+  (le BIOS HLE saute le démarrage) : on extrait une plage de chaque côté et on apparie chaque trame à la plus proche de
+  l'autre capture pour mesurer le décalage local et sa dérive.
+
 - `deepeel desync A B --ranges` liste les octets différents en plages fusionnées
   (écart ≤ 16) au lieu d'un octet par ligne.
 - `--baseline` ignore les octets déjà différents à la première trame comparée :

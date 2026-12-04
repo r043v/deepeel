@@ -497,3 +497,23 @@ haute résolution avant `$06062BEA` est la cause à trouver ; elle est probablem
 Outils : `SATURN_DUMP_WRAM`/`SATURN_DUMP_VRAM` (images brutes), l'oracle expose `Vdp2Regs` (id 6) et `Vdp1Ram` (id 7) ;
 les registres de l'id 6 de Yabause sont incohérents (copie interne), la trace `YB_HWTRACE` est la référence fiable. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
+
+## Comparaison native / Yabause de la cinématique de Bomberman (2026-12-04)
+
+Mesures de l'outil (Bomberman Saturn, sans film d'entrées, `desync` sur `cdlog` et `image`), pas des mesures matérielles.
+
+- **Décalage de départ** : le premier journal CD de Yabause est à la trame 441 (vrai BIOS : lecture du disque trames 441–595, attente
+  du logo jusqu'à la trame 699) ; la première commande du jeu (`75` puis `04`) est à la trame 699 de Yabause et à la trame 1 du
+  noyau, dont le BIOS HLE saute tout le démarrage. Ce n'est pas un défaut du noyau : à partir de là, 378 commandes identiques
+  durent 242 trames (noyau) et 245 (Yabause).
+- **Débit du lecteur** : le noyau livre un secteur toutes les 1/150 s de temps émulé (`SECTOR_CYCLES` = 180 523 cycles maître,
+  lecteur 2x), y compris pendant un transfert hôte (les secteurs s'ajoutent en queue du tampon). Avant ce réglage la cinématique
+  natif avançait 1,24 fois plus vite que Yabause ; le décalage d'images dérive maintenant de 656 à 610 trames sur 1000 trames.
+  `DEEPEEL_SAT_CDTRACE=1` trace tampon, adresse de trame et transfert à chaque tick.
+- **Accord** : trois blocs de commandes communs (378, 2375 et 222) ; l'écart moyen d'image entre trames appariées est de 2 à 3
+  sur 255 de la trame native 700 à 4000. Les écarts de 12–15 relevés à quelques trames sont la même scène à quelques trames près.
+- **Divergence connue** : à la trame native 655 le jeu attend 3 trames entre deux scrutations du tampon, 2 chez Yabause. C'est le
+  rythme d'exécution du code du jeu (précision en cycles du SH-2), pas le bloc CD. Reste à traiter.
+- Titre, attract et premier niveau : constatés dans la fenêtre par le propriétaire, pas de contrôle automatique. Le film d'entrées
+  (`--tas`) n'est pas rejoué dans cette comparaison.
+
