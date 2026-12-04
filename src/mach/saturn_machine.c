@@ -183,6 +183,7 @@ static int run(DpMachine *m)
     const uint32_t before = s->runtime.state.cpu.pc;
     static int tr = -1; if (tr < 0) tr = getenv("DP_SATURN_TRACE") != NULL;
     if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
+    if (getenv("DEEPEEL_SAT_WATCHPC") && before == (uint32_t)strtoul(getenv("DEEPEEL_SAT_WATCHPC"), NULL, 16)) { const uint32_t *r = s->runtime.state.cpu.r; fprintf(stderr, "watch pc=%08x frame=%llu r0..r7=%08x %08x %08x %08x %08x %08x %08x %08x r8..r13=%08x %08x %08x %08x %08x %08x pr=%08x\n", before, (unsigned long long)s->runtime.state.frame, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], (unsigned)s->runtime.state.cpu.pr); }
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
     s->alternate = 0;
     if (s->runtime.state.dma_unsupported != previous)
@@ -190,6 +191,7 @@ static int run(DpMachine *m)
     if (s->runtime.state.cdb.commands > atomic_load_explicit(&g_cd_commands_max, memory_order_relaxed))   // the report is path-independent
         atomic_store_explicit(&g_cd_commands_max, s->runtime.state.cdb.commands, memory_order_relaxed);
     if (!ok) {
+        if (getenv("DEEPEEL_SAT_PC")) fprintf(stderr, "stop %d r2=%08x sp=%08x pc=%08x fault_pc=%08x prev=%08x pr=%08x\n", (int)s->runtime.state.cpu.stop, (unsigned)s->runtime.state.cpu.r[2], (unsigned)s->runtime.state.cpu.r[15], (unsigned)s->runtime.state.cpu.pc, (unsigned)s->runtime.state.cpu.fault_pc, (unsigned)before, (unsigned)s->runtime.state.cpu.pr);
         atomic_fetch_add_explicit(&s->shared_stops[s->runtime.state.cpu.stop], 1, memory_order_relaxed);
         atomic_store_explicit(&g_last_stop_pc, s->runtime.state.cpu.pc, memory_order_relaxed);
         atomic_store_explicit(&g_last_fault_pc, s->runtime.state.cpu.fault_pc, memory_order_relaxed);
@@ -371,6 +373,10 @@ static int advance_frame(DpMachine *m, int draw)
     const uint64_t start = frame(m);
     while (frame(m) == start)
         if (!run(m)) return 0;
+    static int pc_trace = -1;   // DEEPEEL_SAT_PC=N: the master SH-2 PC at the end of every N-th frame (diagnostic)
+    if (pc_trace < 0) pc_trace = getenv("DEEPEEL_SAT_PC") ? atoi(getenv("DEEPEEL_SAT_PC")) : 0;
+    if (pc_trace > 0 && frame(m) % (unsigned)pc_trace == 0)
+        { const SaturnCpu *c = &((DpSaturn *)m->impl)->runtime.state.cpu; fprintf(stderr, "frame %llu pc=%08x r4=%08x r5=%08x r14=%08x sp=%08x\n", (unsigned long long)frame(m), (unsigned)c->pc, (unsigned)c->r[4], (unsigned)c->r[5], (unsigned)c->r[14], (unsigned)c->r[15]); }
     return 1;
 }
 
