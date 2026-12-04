@@ -473,7 +473,7 @@ static size_t g_bios_size;
 void dp_saturn_set_bios(const uint8_t *bios, size_t size) { g_bios = bios; g_bios_size = size; }
 
 // DP_SATURN_HWTRACE=file: every CPU/DMA access to a hardware register as 20-byte little-endian records {frame, pc, addr, value, info},
-// info = write | width << 8 | cpu << 16 (the same layout the patched Yabause oracle writes with YB_HWTRACE): see tools/hwtrace_diff.c.
+// info = write | width << 8 | cpu << 16 (the same layout the patched Yabause oracle writes with YB_HWTRACE): see src/core/desync_hw.c.
 static FILE *g_hwtrace;
 static int hw_region(uint32_t a)
 {

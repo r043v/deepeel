@@ -346,7 +346,7 @@ maître tournait sur le sémaphore 2 que l'esclave tenait (`TAS.B` à
 `$01000000` atteint l'esclave, `$01800000` le maître. La trame 400 du HLE
 affiche le logo SEGA.
 
-Trace de la divergence BIOS natif / Yabause (`hwtrace_diff --offset-b 1`,
+Trace de la divergence BIOS natif / Yabause (`deepeel desync hw --offset-b 1`,
 45 trames) : les accès concordent jusqu'à la lecture de TVSTAT
 (`$05F80004`, PC `$06001132`) ; natif trame 36, Yabause 39, Ymir 38.
 Les premiers accès du BIOS (trame 4 natif, 6 Yabause) sont déjà décalés d'une
@@ -358,7 +358,7 @@ encore dans le noyau.
 
 ### Bomberman HLE après le logo (2026-12-03)
 
-`hwtrace_diff` (rapports `drift` et `stall`) montre que le blocage n'en est
+`deepeel desync hw` (rapports `drift` et `stall`) montre que le blocage n'en est
 pas un : la boucle `$06051D3A` est une routine de lecture d'un registre du
 bloc CD avec compteurs de bits (diagnostic) ; Yabause y reste aussi de la
 trame 704 à 900. Le maître exécute une attente sur le FRT (`$06013E2A`) et
@@ -398,7 +398,7 @@ sector length, vérifie cette réponse, et recommence la séquence en cas d'éca
 commande `$00` par trame). Avec les valeurs de Yabause il passe à `$02` (TOC), `$03`,
 `$04`, `$10`, `$30`. Méthode : comparer, commande par commande, les réponses CR1-CR4
 des deux traces (la divergence se lisait dans la première commande dont la réponse
-diffère). `hwtrace_diff` ne l'avait pas remontée parce que les deux traces ne sont
+diffère). `desync hw` ne l'avait pas remontée parce que les deux traces ne sont
 pas alignées en trames après le démarrage : piste d'amélioration, aligner les
 commandes CD par séquence.
 

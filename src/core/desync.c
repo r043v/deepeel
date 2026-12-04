@@ -234,6 +234,17 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
             if (!d) continue;
             fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x\n", a->b[i].name, d, a->b[i].len, y->len, first);
             unsigned shown = 0;
+            if (o->ranges && !strcmp(a->b[i].name, "image")) {   // the picture: differing pixels per scanline (320 px of 3 bytes)
+                const uint32_t m = a->b[i].len < y->len ? a->b[i].len : y->len;
+                for (uint32_t row = 0; row * 960 < m && shown < show; row++) {
+                    uint32_t cnt = 0, fx = 0;
+                    for (uint32_t x = 0; x < 320 && row * 960 + x * 3 + 2 < m; x++) {
+                        const uint8_t *pa = a->b[i].d + row * 960 + x * 3, *pb = y->d + row * 960 + x * 3;
+                        if (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2]) { if (!cnt) fx = x; cnt++; }
+                    }
+                    if (cnt) { fprintf(out, "    line %3u  %u px differ, first at x=%u\n", row, cnt, fx); shown++; }
+                }
+            } else
             if (o->ranges) {   // merged runs: [lo-hi] n bytes, first A/B values
                 const uint32_t m = a->b[i].len < y->len ? a->b[i].len : y->len;
                 for (uint32_t k = 0; k < m && shown < show;) {

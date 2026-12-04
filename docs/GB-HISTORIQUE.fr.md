@@ -5559,3 +5559,7 @@ explicitement sont rejoués jusqu'au bout.
 ## 0.521.0 — Saturn : domaine `image`
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
+
+## 0.522.0 — desync : détail par ligne d'image, `desync hw`
+
+`desync --ranges` détaille le domaine `image` ligne par ligne (pixels différents, premier x). `hwtrace_diff` devient la sous-commande `deepeel desync hw A.hw B.hw` (comparaison des accès aux registres natif/oracle, rapports drift/stall/progress).

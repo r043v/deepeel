@@ -32,11 +32,13 @@ static int cmd_masks(int argc, char **argv) {
 }
 
 int dp_desync_log(int argc, char **argv);
+int dp_desync_hw(int argc, char **argv);
 
 int main(int argc, char **argv) {
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
     if (!strcmp(argv[2], "explain")) return dp_desync_explain(argc - 3, argv + 3);
     if (!strcmp(argv[2], "log")) return dp_desync_log(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "hw")) return dp_desync_hw(argc - 3, argv + 3);
     if (!strcmp(argv[2], "first")) return dp_desync_first(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
     if (!strcmp(argv[2], "trace-cmp")) return dp_desync_tracecmp(argc - 3, argv + 3);

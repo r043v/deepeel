@@ -10,7 +10,7 @@
 //   progress: the last 16 writes of each trace are searched in the other one; when they are found, the trace that stops there is *behind*:
 //          the report gives the frame where the other one passes the same point and the writes it goes on with (the next steps that the lagging
 //          emulator never takes - a lost wake-up, a state machine that does not advance), with the code that issues them.
-// usage: hwtrace_diff A.hw B.hw [--offset-b N] [--max N] [--area-limit N]
+// usage: deepeel desync hw A.hw B.hw [--offset-b N] [--max N] [--area-limit N]
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -180,9 +180,10 @@ done:
     free(wa); free(wb);
 }
 
-int main(int argc, char **argv)
+int dp_desync_hw(int argc0, char **argv0)
 {
-    if (argc < 3) { fprintf(stderr, "usage: hwtrace_diff A.hw B.hw [--offset-b N] [--max N]\n"); return 2; }
+    char *argv[64]; int argc = argc0 + 1; if (argc > 63) argc = 63; argv[0] = "desync hw"; for (int k = 1; k < argc; k++) argv[k] = argv0[k - 1]; argv[argc] = NULL;
+    if (argc < 3) { fprintf(stderr, "usage: deepeel desync hw A.hw B.hw [--offset-b N] [--max N]\n"); return 2; }
     int off_b = 0; unsigned max = 40;
     for (int i = 3; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--offset-b")) off_b = atoi(argv[i + 1]);
