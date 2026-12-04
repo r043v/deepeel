@@ -457,5 +457,8 @@ rendu par `saturn_vdp.c`, mais un mélange par ratio avec la couche du dessous, 
 foncé chez ce noyau `(0, 57, 0)`, avec le même dessin. Ce n'est pas l'écran de fond (mot `$0000` à `$7FFFE`). Le pixel vert vient de NBG0 (aucun sprite VDP1 dessus), entrée de CRAM 4 = `$80E0` (stable de 62 à 100 millions de pas :
 ce n'est pas un fondu). Chez Yabause un élément noir recouvre ce contour ; candidats non testés : un sprite VDP1 dont
 le pixel vaut 0 mais est opaque (`SPD`), que le tampon de sprite (0 = rien de dessiné) confond avec « transparent »,
-ou l'ombre de sprite (`SDCTL` = `$0101` : ombre activée sur NBG0). `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+ou l'ombre de sprite (`SDCTL` = `$0101` : ombre activée sur NBG0).
+Vérification de la première piste : le tampon VDP1 est vide à cet instant (le rendu redessine la liste de commandes à chaque
+trame) et la liste contient un polygone `colr=0` (`pmod=$00E0`). Un code de sprite 0 en mode palette est cependant transparent sur
+le matériel, donc ce polygone ne peut pas cacher le contour : la première piste est écartée. Reste l'ombre de sprite. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
