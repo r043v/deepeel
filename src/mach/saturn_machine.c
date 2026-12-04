@@ -2,6 +2,9 @@
 #include "../core/coverage.h"
 #include "../core/desync.h"
 #include "saturn_vdp.h"
+#ifdef DP_HAS_SATURN_VULKAN
+#include "../platform/saturn/vulkan_video.h"
+#endif
 #include "saturn_devices.h"
 #include "../explore/core.h"
 
@@ -13,6 +16,11 @@
 #define ORIGINAL UINT32_C(0x80000000)
 
 static _Atomic uint32_t g_cd_commands_max;   // the most CD commands any explored path issued
+typedef struct {
+    uint32_t *pixels;
+    unsigned width, height;
+} SaturnCapturePicture;
+
 typedef struct SaturnSnapshot {
     SaturnState hardware;
     uint64_t source_hash;
@@ -22,12 +30,21 @@ typedef struct SaturnSnapshot {
 typedef struct {
     DpMachine machine;
     Saturn runtime;
+#ifdef DP_HAS_SATURN_VULKAN
+    DpSaturnVulkan *video;
+    int video_selected, direct_window;
+#endif
     uint64_t source_hash;
     uint32_t source[RAM_SIZE];
     const SaturnImage *image;
     const DpObservers *observers;
+    SaturnCapturePicture *capture_picture;
+    int omit_capture_image;
     void *user;
     int alternate;
+    int trace_cd, trace_after_cd;
+    int probe_framebuffer;
+    uint64_t framebuffer_reads, framebuffer_writes, framebuffer_nonzero_writes;
     int tvstat_armed, tvstat_seen;   // event probe: did the next instruction read TVSTAT?
     _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
     _Atomic uint64_t *shared_stops;
@@ -224,7 +241,7 @@ static uint64_t ctx_hash(DpMachine *m)
 
 static uint64_t state_hash(DpMachine *m)
 {
-    const DpSaturn *s = m->impl;
+    DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
     uint64_t rtc = hw->smpc_time_set;
@@ -261,16 +278,27 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     DpSaturn *s = context;
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
-    { static int ct = -1; if (ct < 0) ct = getenv("DP_SATURN_TRACE_CD") != NULL;
-      if (access == SATURN_WRITE && saturn_physical(addr) == 0x05890018u && value == 0x70) atomic_store_explicit(&g_trace_armed, 1, memory_order_relaxed);
-      if (ct && access != SATURN_FETCH && (saturn_physical(addr) >> 16) == 0x0589) fprintf(stderr, "C %c %08x %02x pc=%08x\n", access == SATURN_WRITE ? 'W' : 'R', saturn_physical(addr), value, s->runtime.state.cpu.pc); }
+    if (!o && access == SATURN_FETCH) return;
+
+    if (s->trace_after_cd && access == SATURN_WRITE && value == 0x70 && saturn_physical(addr) == 0x05890018u)
+        atomic_store_explicit(&g_trace_armed, 1, memory_order_relaxed);
+    if (s->trace_cd && access != SATURN_FETCH) {
+        const uint32_t physical = saturn_physical(addr);
+        if ((physical >> 16) == 0x0589)
+            fprintf(stderr, "C %c %08x %02x pc=%08x\n",
+                    access == SATURN_WRITE ? 'W' : 'R', physical, value, s->runtime.state.cpu.pc);
+    }
     if (s->tvstat_armed && access == SATURN_READ && (saturn_physical(addr) & ~1u) == SATURN_VDP2_REGS + 4) s->tvstat_seen = 1;
     if (access == SATURN_WRITE) {
+        const int observed = o && o->on_write;
         const int64_t i = ram_index(m, addr);
-        if (i >= 0 && (s->source[i] & ORIGINAL) && fetch(m, addr) != value)
-            source_set(m, (uint32_t)i, 0);
-        if (o && o->on_write) o->on_write(s->user, addr, value);
-        else if (i >= 0 && fetch(m, addr) != value) source_set(m, (uint32_t)i, 0);
+        if (i >= 0) {
+            const uint32_t origin = s->source[i];
+            // The runtime reports writes before updating WRAM.
+            if (origin && (!observed || (origin & ORIGINAL)) && s->runtime.state.wram[i] != value)
+                source_set(m, (uint32_t)i, 0);
+        }
+        if (observed) o->on_write(s->user, addr, value);
     } else if (o && access == SATURN_READ && o->on_read) {
         o->on_read(s->user, addr, value);
     } else if (o && access == SATURN_FETCH) {
@@ -279,6 +307,11 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
         if (index >= 0 && o->on_rom)
             o->on_rom(s->user, (uint32_t)index, addr & 1 ? DP_ROM_FETCH : DP_ROM_OPCODE);
     }
+}
+
+static int framebuffer_address(uint32_t address)
+{
+    return saturn_physical(address) - 0x05c80000u < sizeof(((SaturnState *)0)->framebuffer);
 }
 
 static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
@@ -365,9 +398,94 @@ static uint64_t frame(DpMachine *m)
 }
 
 // DSY1 blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
+int dp_saturn_window_start(DpMachine *m, const char *title)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    DpSaturn *s = m->impl;
+    const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
+    s->video_selected = 1;
+    if (backend && !strcmp(backend, "software")) return 0;
+    s->video = dp_saturn_vulkan_create_window(title);
+    if (!s->video) {
+        fprintf(stderr, "Saturn video: Vulkan presentation unavailable, using software\n");
+        return 0;
+    }
+    s->direct_window = 1;
+    fprintf(stderr, "Saturn video: Vulkan direct presentation\n");
+    return 1;
+#else
+    (void)m; (void)title;
+    return 0;
+#endif
+}
+
+int dp_saturn_window_active(DpMachine *m)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    return ((DpSaturn *)m->impl)->direct_window;
+#else
+    (void)m;
+    return 0;
+#endif
+}
+
+int dp_saturn_window_closed(DpMachine *m)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    return dp_saturn_vulkan_window_closed(((DpSaturn *)m->impl)->video);
+#else
+    (void)m;
+    return 0;
+#endif
+}
+
+#ifdef DP_HAS_SATURN_VULKAN
+static void close_video_after_error(DpSaturn *s)
+{
+    fprintf(stderr, "Saturn video: Vulkan frame failed, using software\n");
+    dp_saturn_vulkan_close(s->video);
+    s->video = NULL;
+    s->direct_window = 0;
+}
+#endif
+
+int dp_saturn_window_present(DpMachine *m)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    DpSaturn *s = m->impl;
+    unsigned width, height;
+    if (s->video && dp_saturn_vulkan_render(s->video, &s->runtime, NULL, NULL, &width, &height)) return 1;
+    if (s->video) close_video_after_error(s);
+#else
+    (void)m;
+#endif
+    return 0;
+}
+
+static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *height)
+{
+#ifdef DP_HAS_SATURN_VULKAN
+    if (!s->video_selected) {
+        const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
+        s->video_selected = 1;
+        if (!backend || strcmp(backend, "software")) {
+            s->video = dp_saturn_vulkan_create();
+            if (s->video) fprintf(stderr, "Saturn video: Vulkan\n");
+            else fprintf(stderr, "Saturn video: Vulkan unavailable, using software\n");
+        }
+    }
+    if (s->video) {
+        if (dp_saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) return 0;
+        close_video_after_error(s);
+    }
+#endif
+    return saturn_render(&s->runtime, argb, width, height);
+}
+
 static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
 {
-    const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
+    DpSaturn *s = m->impl;
+    const SaturnState *hw = &s->runtime.state;
     static uint8_t cdlog[4112], irqlog[4112], irqlog68[4112];
     saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, 0, irqlog);
     saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, 1, irqlog68);   // interrupts taken by every CPU: clock, pc, vector, source, cpu, level
@@ -381,15 +499,22 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
         for (int i = 0; i < 24; i++) for (int b = 0; b < 4; b++) sh2[k][i * 4 + b] = (uint8_t)(w[i] >> (24 - 8 * b));
     }
     static uint8_t image[320 * 224 * 3];   // the renderer's output cropped to 320x224, RGB888, as the oracle's "image"
-    {
-        static uint32_t argb[704 * 512];
+    enum { IMAGE_DOMAIN = 14 };
+    if (!s->omit_capture_image && max > IMAGE_DOMAIN) {
+        static uint32_t scratch[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
+        SaturnCapturePicture *picture = s->capture_picture;
+        uint32_t *argb = picture ? picture->pixels : scratch;
         unsigned w = 0, h = 0;
         memset(image, 0, sizeof image);
-        if (saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &w, &h) == 0)   // 0 = drawn, -1 = display off (black)
+        if (render_frame(s, argb, &w, &h) == 0)   // 0 = drawn, -1 = display off (black)
             for (unsigned y = 0; y < 224 && y < h; y++) for (unsigned x = 0; x < 320 && x < w; x++) {
                 const uint32_t p = argb[y * w + x]; uint8_t *o = image + (y * 320 + x) * 3;
                 o[0] = (uint8_t)(p >> 16); o[1] = (uint8_t)(p >> 8); o[2] = (uint8_t)p;
             }
+        if (picture) {
+            picture->width = w;
+            picture->height = h;
+        }
     }
     const DpDomain d[17] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
                             { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog },
@@ -397,9 +522,30 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
                             { "vdp2reg", (uint8_t *)hw->vdp2_regs, sizeof hw->vdp2_regs }, { "vdp1", hw->vdp1, sizeof hw->vdp1 }, { "vdp1reg", hw->vdp1_regs, sizeof hw->vdp1_regs },
                             { "sh2", sh2[0], sizeof sh2[0] }, { "sh2s", sh2[1], sizeof sh2[1] }, { "scu", hw->scu, sizeof hw->scu },
                             { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image }, { "irqlog", irqlog, sizeof irqlog }, { "irqlog68", irqlog68, sizeof irqlog68 } };
-    unsigned n = max < 17 ? max : 17;
-    for (unsigned i = 0; i < n; i++) out[i] = d[i];
+    unsigned n = 0;
+    for (unsigned i = 0; i < sizeof d / sizeof *d && n < max; ++i) {
+        if (s->omit_capture_image && i == IMAGE_DOMAIN) continue;
+        out[n++] = d[i];
+    }
     return n;
+}
+
+void dp_saturn_omit_capture_image(DpMachine *m)
+{
+    ((DpSaturn *)m->impl)->omit_capture_image = 1;
+}
+
+int dp_saturn_capture_picture(DpMachine *m, DpDsyWriter *writer, uint32_t frame,
+                              uint32_t argb[DP_PICTURE_MAX], int *width, int *height)
+{
+    DpSaturn *s = m->impl;
+    SaturnCapturePicture picture = { .pixels = argb };
+    s->capture_picture = &picture;
+    const int ok = dp_dsy_capture(writer, m, frame);
+    s->capture_picture = NULL;
+    *width = (int)picture.width;
+    *height = (int)picture.height;
+    return ok;
 }
 
 // one video frame: instructions until the frame counter advances (no pad is modelled yet, the input mask is ignored)
@@ -443,7 +589,7 @@ static int render_picture(DpMachine *m, uint32_t *argb, unsigned cap, int *w, in
 {
     if (cap < SATURN_VDP_MAX_W * SATURN_VDP_MAX_H) return 0;
     unsigned uw, uh;
-    saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &uw, &uh);  // Display-off frames are valid black frames.
+    render_frame(m->impl, argb, &uw, &uh);  // Display-off frames are valid black frames.
     *w = (int)uw; *h = (int)uh;
     return 1;
 }
@@ -457,6 +603,16 @@ static void observe(DpMachine *m, const DpObservers *obs, void *user)
 
 static void close_machine(DpMachine *m)
 {
+    DpSaturn *s = m->impl;
+    if (s->probe_framebuffer)
+        fprintf(stderr, "Saturn VDP1 framebuffer through frame %" PRIu64
+                        ": SH-2 reads=%" PRIu64 ", SH-2 writes=%" PRIu64 " (nonzero=%" PRIu64
+                        ")\n",
+                s->runtime.state.frame, s->framebuffer_reads, s->framebuffer_writes,
+                s->framebuffer_nonzero_writes);
+#ifdef DP_HAS_SATURN_VULKAN
+    dp_saturn_vulkan_close(s->video);
+#endif
     free(m->impl);
 }
 
@@ -497,7 +653,15 @@ static int hw_region(uint32_t a)
 }
 static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint32_t value, uint32_t pc, int slave)
 {
-    const DpSaturn *s = user;
+    DpSaturn *s = user;
+    if (s->probe_framebuffer && framebuffer_address(addr)) {
+        if (write) {
+            ++s->framebuffer_writes;
+            if (value) ++s->framebuffer_nonzero_writes;
+        } else {
+            ++s->framebuffer_reads;
+        }
+    }
     static uint32_t ww = 1;   // DEEPEEL_SAT_WATCHW=hex: log every write that overlaps the 4 bytes at this physical address (diagnostic)
     if (ww == 1) ww = getenv("DEEPEEL_SAT_WATCHW") ? (uint32_t)strtoul(getenv("DEEPEEL_SAT_WATCHW"), NULL, 16) : 0;
     if (ww && write && (addr & 0x1fffffffu) + width > ww && (addr & 0x1fffffffu) < ww + 4)
@@ -540,11 +704,15 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
         .input_bits = 0x1FFFu, .dump_dsy = NULL, .domains = domains, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
+    s->trace_cd = getenv("DP_SATURN_TRACE_CD") != NULL;
+    s->trace_after_cd = getenv("DP_SATURN_TRACE_AFTER_CD") != NULL;
     s->runtime.observe = bus_access;
     s->runtime.copy = bus_copy;
     s->runtime.user = s;
     if (!g_hwtrace && getenv("DP_SATURN_HWTRACE")) g_hwtrace = fopen(getenv("DP_SATURN_HWTRACE"), "wb");
-    if (g_hwtrace || getenv("DEEPEEL_SAT_WATCHW") || getenv("DEEPEEL_SAT_WATCHSND")) s->runtime.probe = hw_probe;
+    s->probe_framebuffer = getenv("DEEPEEL_SATURN_FB_PROBE") != NULL;
+    if (s->probe_framebuffer || g_hwtrace || getenv("DEEPEEL_SAT_WATCHW") || getenv("DEEPEEL_SAT_WATCHSND"))
+        s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {
         const SaturnSegment *seg = &image->segments[i];
         const uint32_t start = (uint32_t)ram_index(&s->machine, seg->addr);

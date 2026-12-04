@@ -1,0 +1,149 @@
+#include "../src/platform/saturn/vulkan_video.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static Saturn saturn;
+static uint32_t cpu[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
+static uint32_t gpu[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
+static uint16_t sprites[512 * 256];
+
+static void reg(unsigned address, unsigned value)
+{
+    saturn.state.vdp2_regs[address] = value >> 8;
+    saturn.state.vdp2_regs[address + 1] = value;
+}
+
+static void command_word(unsigned address, unsigned value)
+{
+    saturn.state.vdp1[address] = value >> 8;
+    saturn.state.vdp1[address + 1] = value;
+}
+
+static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
+{
+    unsigned width, height, gpu_width, gpu_height;
+    saturn_render(&saturn, cpu, &width, &height);
+    if (!dp_saturn_vulkan_render(v, &saturn, layer, gpu, &gpu_width, &gpu_height) ||
+        width != gpu_width || height != gpu_height) {
+        fprintf(stderr, "%s: Vulkan render failed or dimensions differ\n", name);
+        return 0;
+    }
+    for (unsigned i = 0; i < width * height; ++i) {
+        if (cpu[i] == gpu[i]) continue;
+        fprintf(stderr, "%s: pixel (%u,%u): CPU %08x, Vulkan %08x\n",
+                name, i % width, i / width, cpu[i], gpu[i]);
+        return 0;
+    }
+    return 1;
+}
+
+static void fill(uint8_t *bytes, size_t count)
+{
+    uint32_t rng = 1;
+    for (size_t i = 0; i < count; ++i) {
+        rng = rng * 1664525u + 1013904223u;
+        bytes[i] = rng >> 24;
+    }
+}
+
+int main(void)
+{
+    DpSaturnVulkan *v = getenv("DP_TEST_SATURN_VULKAN_WINDOW")
+        ? dp_saturn_vulkan_create_window("Saturn Vulkan parity") : dp_saturn_vulkan_create();
+    if (!v) {
+        fputs("Saturn Vulkan initialization failed\n", stderr);
+        return 1;
+    }
+
+    // End the VDP1 list immediately except for the explicit sprite test.
+    saturn.state.vdp1[0] = 0x80;
+    fill(saturn.state.vdp2, sizeof saturn.state.vdp2);
+    fill(saturn.state.cram, sizeof saturn.state.cram);
+    int ok = compare(v, "display disabled", NULL);
+    reg(0x00, 0x80e3);
+    reg(0xac, 0x8007);
+    reg(0xae, 0xffc0);
+    ok &= compare(v, "per-line backdrop in high resolution", NULL);
+
+    reg(0x00, 0x8000);
+    reg(0x20, 0x050f);
+    reg(0x2a, 0x0031);
+    reg(0x2c, 0x0705);
+    reg(0x30, 0x81f1);
+    reg(0x32, 0x42c7);
+    reg(0x34, 0xc13e);
+    reg(0x36, 0x0000);
+    reg(0x3a, 0x00e4);
+    reg(0x3c, 0x7412);
+    reg(0x40, 0x2712);
+    reg(0x42, 0x203f);
+    reg(0x70, 0x7f0);
+    reg(0x74, 0x1f0);
+    reg(0x92, 0x1f9);
+    reg(0xe4, 0x3712);
+    reg(0xf8, 0x0202);
+    reg(0xfa, 0x0102);
+
+    for (unsigned mode = 0; mode < 5; ++mode) {
+        reg(0x0e, (mode % 3) << 12);
+        reg(0x28, (mode << 4) | 0x1101);
+        ok &= compare(v, "cell layers", NULL);
+        reg(0x28, (mode << 4) | 0x1e0e);
+        ok &= compare(v, "bitmap layers", NULL);
+    }
+
+    reg(0x20, 0);
+    reg(0xe0, 0x20);
+    reg(0xf0, 0x07);
+    // One diagonal VDP1 line ending at (3,3), then END.
+    saturn.state.vdp1[0] = 0;
+    saturn.state.vdp1[1] = 6;
+    saturn.state.vdp1[6] = 0xfc;
+    saturn.state.vdp1[7] = 0;
+    saturn.state.vdp1[17] = 3;
+    saturn.state.vdp1[19] = 3;
+    saturn.state.vdp1[0x20] = 0x80;
+    ok &= compare(v, "VDP1 direct color composition", sprites);
+    for (unsigned i = 0; i < 512 * 256; ++i) {
+        const uint16_t expected = i % 513 == 0 && i / 513 < 4 ? 0xfc00 : 0;
+        if (sprites[i] == expected) continue;
+        fprintf(stderr, "VDP1 raw framebuffer differs at %u\n", i);
+        ok = 0;
+        break;
+    }
+
+    memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+    // A clipped, distorted, textured quad with Gouraud shading and mesh.
+    command_word(0, 9);
+    command_word(20, 120);
+    command_word(22, 100);
+    command_word(0x20, 8);
+    command_word(0x20 + 12, 8);
+    command_word(0x20 + 14, 8);
+    command_word(0x20 + 20, 80);
+    command_word(0x20 + 22, 75);
+    command_word(0x40, 2 | 0x10);
+    command_word(0x40 + 4, 0x520 | 4);
+    command_word(0x40 + 8, 0x20);
+    command_word(0x40 + 10, 0x0210);
+    static const unsigned points[] = { 2, 1, 89, 11, 72, 81, 11, 73 };
+    for (unsigned i = 0; i < 8; ++i) command_word(0x40 + 12 + i * 2, points[i]);
+    command_word(0x40 + 28, 0x100);
+    for (unsigned i = 0; i < 16 * 16; ++i) command_word(0x100 + i * 2, 0x8000 | i * 113);
+    for (unsigned i = 0; i < 4; ++i) command_word(0x800 + i * 2, 0x3333 + i * 876);
+    command_word(0x60, 0x8000);
+    ok &= compare(v, "Gouraud textured quad with mesh and clipping", sprites);
+    ok &= compare(v, "unchanged sprite layer and composed frame", sprites);
+    reg(0x00, 0);
+    ok &= compare(v, "display disabled after composition", sprites);
+    reg(0x00, 0x8000);
+    ok &= compare(v, "display restored using cached sprites", sprites);
+    command_word(0x100 + 22 * 2, 0xf81f);
+    ok &= compare(v, "changed sprite layer without VDP2 writes", sprites);
+
+
+    dp_saturn_vulkan_close(v);
+    return ok ? 0 : 1;
+}

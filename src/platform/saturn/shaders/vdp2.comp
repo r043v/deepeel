@@ -1,0 +1,216 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// Each Saturn memory block packs four consecutive bus bytes into a uint,
+// with the first byte in bits 0–7. Sprite pixels are unpacked 16-bit values.
+layout(std430, binding = 0) readonly buffer VideoMemory {
+    uint vram[0x20000];
+    uint cram[0x400];
+    uint regs[0x80];
+} memory;
+layout(std430, binding = 1) readonly buffer SpriteFramebuffer {
+    uint pixels[];
+} sprites;
+layout(std430, binding = 2) writeonly buffer Framebuffer {
+    uint pixels[];
+} frame;
+layout(push_constant) uniform Frame {
+    uint width;
+    uint height;
+} screen;
+
+uint byteAt(uint word, uint offset)
+{
+    return (word >> ((offset & 3u) * 8u)) & 255u;
+}
+
+uint vramByte(uint address)
+{
+    address &= 0x7ffffu;
+    return byteAt(memory.vram[address / 4u], address);
+}
+
+uint vramWord(uint address)
+{
+    return (vramByte(address) << 8) | vramByte(address + 1u);
+}
+
+uint reg(uint address)
+{
+    uint word = memory.regs[address / 4u];
+    return (byteAt(word, address) << 8) | byteAt(word, address + 1u);
+}
+
+uint rgb555(uint word)
+{
+    uvec3 c = (uvec3(word) >> uvec3(0, 5, 10)) & 31u;
+    c = (c << 3) | (c >> 2);
+    return 0xff000000u | (c.r << 16) | (c.g << 8) | c.b;
+}
+
+uint cramColor(uint index)
+{
+    uint mode = (reg(0x0eu) >> 12) & 3u;
+    if (mode >= 2u)
+        return 0xff000000u | (memory.cram[index & 0x3ffu] >> 8);
+    uint address = (index & (mode == 0u ? 0x3ffu : 0x7ffu)) * 2u;
+    uint word = memory.cram[address / 4u];
+    return rgb555((byteAt(word, address) << 8) | byteAt(word, address + 1u));
+}
+
+uint scroll(uint layer, uint axis)
+{
+    uint address = layer < 2u ? 0x70u + layer * 16u + axis * 4u
+                              : 0x90u + (layer - 2u) * 4u + axis * 2u;
+    return reg(address) & 0x7ffu;
+}
+
+bool backgroundPixel(uint n, uvec2 p, out uint color)
+{
+    uint control = n < 2u ? reg(0x28u) >> (n * 8u)
+                          : reg(0x2au) >> ((n - 2u) * 4u);
+    uint mode = n < 2u ? min((control >> 4) & (n == 0u ? 7u : 3u), 4u)
+                       : (control >> 1) & 1u;
+    bool bitmap = n < 2u && (control & 2u) != 0u;
+    bool big = (control & 1u) != 0u;
+    bool opaqueZero = (reg(0x20u) & (0x100u << n)) != 0u;
+    uint bits = mode == 0u ? 4u : mode == 1u ? 8u : mode == 4u ? 32u : 16u;
+    uint mapOffset = (reg(0x3cu) >> (n * 4u)) & 7u;
+    uint palette;
+    uint address;
+    uint x;
+    p += uvec2(scroll(n, 0u), scroll(n, 1u));
+
+    if (bitmap) {
+        uvec2 size = uvec2((control & 8u) != 0u ? 1024u : 512u,
+                           (control & 4u) != 0u ? 512u : 256u);
+        p %= size;
+        x = p.x;
+        address = mapOffset * 0x20000u + (p.y * size.x + p.x) * bits / 8u;
+        palette = (reg(0x2cu) >> (n * 8u)) & 7u;
+    } else {
+        uint pattern = reg(0x30u + n * 2u);
+        bool oneWord = (pattern & 0x8000u) != 0u;
+        bool noFlip = (pattern & 0x4000u) != 0u;
+        uint planeSize = (reg(0x3au) >> (n * 2u)) & 3u;
+        uvec2 planePages = uvec2(planeSize > 0u ? 2u : 1u, planeSize >= 2u ? 2u : 1u);
+        uint pages = planePages.x * planePages.y;
+        uvec2 planePixels = planePages * 512u;
+        p %= planePixels * 2u;
+        uint plane = (p.y / planePixels.y) * 2u + p.x / planePixels.x;
+        p %= planePixels;
+        uint page = (p.y / 512u) * planePages.x + p.x / 512u;
+        p %= 512u;
+
+        uint cellSize = big ? 16u : 8u;
+        uint cells = 512u / cellSize;
+        uint nameBytes = oneWord ? 2u : 4u;
+        uint pageBytes = cells * cells * nameBytes;
+        uint map = reg(0x40u + n * 4u + (plane / 2u) * 2u);
+        uint planeNumber = (mapOffset << 6) | ((map >> ((plane & 1u) * 8u)) & 63u);
+        uint name = ((planeNumber / pages) * pages + page) * pageBytes
+                    + ((p.y / cellSize) * cells + p.x / cellSize) * nameBytes;
+        uint first = vramWord(name);
+        uint character;
+        uvec2 flip;
+
+        if (oneWord) {
+            uint supplement = pattern & 31u;
+            uint base = first & (noFlip ? 0xfffu : 0x3ffu);
+            flip = noFlip ? uvec2(0) : (uvec2(first) >> uvec2(10, 11)) & 1u;
+            character = big ? (base << 2) | (supplement & 3u) | ((supplement >> 2) << 12)
+                            : base | (supplement << (noFlip ? 12 : 10));
+            palette = mode == 0u ? (((pattern >> 5) & 7u) << 4) | (first >> 12)
+                                 : (first >> 12) & 7u;
+        } else {
+            character = vramWord(name + 2u);
+            flip = (uvec2(first) >> uvec2(14, 15)) & 1u;
+            palette = first & 0x7fu;
+        }
+
+        p %= cellSize;
+        if (flip.x != 0u) p.x = cellSize - 1u - p.x;
+        if (flip.y != 0u) p.y = cellSize - 1u - p.y;
+        uint subcell = big ? (p.y / 8u) * 2u + p.x / 8u : 0u;
+        p %= 8u;
+        x = p.x;
+        address = (character & 0x7fffu) * 32u + subcell * 8u * bits
+                  + (p.y * 8u + p.x) * bits / 8u;
+    }
+
+    uint code;
+    switch (mode) {
+    case 0u: code = (vramByte(address) >> ((x & 1u) == 0u ? 4u : 0u)) & 15u; break;
+    case 1u: code = vramByte(address); break;
+    case 2u: code = vramWord(address) & 0x7ffu; break;
+    case 3u:
+        code = vramWord(address);
+        color = rgb555(code);
+        return (code & 0x8000u) != 0u || opaqueZero;
+    default:
+        code = vramByte(address);
+        color = 0xff000000u | (vramByte(address + 3u) << 16)
+                | (vramByte(address + 2u) << 8) | vramByte(address + 1u);
+        return (code & 0x80u) != 0u || opaqueZero;
+    }
+
+    uint offset = ((reg(0xe4u) >> (n * 4u)) & 7u) << 8;
+    uint paletteBase = mode == 0u ? palette << 4 : mode == 1u ? palette << 8 : 0u;
+    color = cramColor(offset + paletteBase + code);
+    return code != 0u || opaqueZero;
+}
+
+uint composeSprite(uint pixel, uint best, uint background)
+{
+    if (pixel == 0u) return background;
+    uint control = reg(0xe0u);
+    uint priority;
+    uint color;
+    if ((control & 32u) != 0u && (pixel & 0x8000u) != 0u) {
+        priority = reg(0xf0u) & 7u;
+        color = rgb555(pixel);
+    } else {
+        const uint shifts[8] = uint[8](14u, 13u, 14u, 13u, 13u, 12u, 12u, 12u);
+        const uint priorityMasks[8] = uint[8](3u, 7u, 1u, 3u, 3u, 7u, 7u, 7u);
+        const uint dataMasks[8] = uint[8](0x7ffu, 0x7ffu, 0x7ffu, 0x7ffu, 0x3ffu, 0x7ffu, 0x3ffu, 0x1ffu);
+        uint type = control & 15u;
+        uint index = type < 8u ? (pixel >> shifts[type]) & priorityMasks[type] : 0u;
+        uint data = pixel & (type < 8u ? dataMasks[type] : 255u);
+        if (data == 0u) return background;
+        priority = (reg(0xf0u + (index / 2u) * 2u) >> ((index & 1u) * 8u)) & 7u;
+        color = cramColor(data + (((reg(0xe6u) >> 4) & 7u) << 8));
+    }
+    return priority != 0u && priority >= best ? color : background;
+}
+
+void main()
+{
+    uvec2 p = gl_GlobalInvocationID.xy;
+    if (p.x >= screen.width || p.y >= screen.height) return;
+    uint outputIndex = p.y * screen.width + p.x;
+    uint tvmd = reg(0u);
+    if ((tvmd & 0x8000u) == 0u) {
+        frame.pixels[outputIndex] = 0u;
+        return;
+    }
+
+    uint back = reg(0xacu);
+    uint address = (((back & 7u) << 16) | reg(0xaeu)) * 2u;
+    uint color = rgb555(vramWord(address + ((back & 0x8000u) != 0u ? p.y * 2u : 0u)));
+    uint best = 0u;
+    for (int layer = 3; layer >= 0; --layer) {
+        uint n = uint(layer);
+        uint priority = (reg(n < 2u ? 0xf8u : 0xfau) >> ((n & 1u) * 8u)) & 7u;
+        if (priority == 0u || priority < best || (reg(0x20u) & (1u << n)) == 0u) continue;
+        uint dot;
+        if (backgroundPixel(n, p, dot)) {
+            color = dot;
+            best = priority;
+        }
+    }
+
+    uint sx = (tvmd & 2u) != 0u ? 2u : 1u;
+    uint sy = ((tvmd >> 6) & 3u) == 3u ? 2u : 1u;
+    frame.pixels[outputIndex] = composeSprite(sprites.pixels[(p.y / sy) * 512u + p.x / sx], best, color);
+}

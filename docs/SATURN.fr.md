@@ -517,3 +517,59 @@ Mesures de l'outil (Bomberman Saturn, sans film d'entrées, `desync` sur `cdlog`
 - Titre, attract et premier niveau : constatés dans la fenêtre par le propriétaire, pas de contrôle automatique. Le film d'entrées
   (`--tas`) n'est pas rejoué dans cette comparaison.
 
+## Rendu sur PC
+
+Avec `--dsy-window`, la fenêtre et le domaine DSY `image` partagent le rendu
+de la trame. La capture conserve son recadrage RGB888 de 320 × 224 pixels.
+
+Sur PC, Vulkan est essayé lors du premier rendu. Le VDP1 rasterise sa liste
+de commandes, puis le VDP2 compose les fonds, résout les palettes et intègre
+les sprites. Les deux passes partagent le framebuffer VDP1 en mémoire locale
+au GPU. Les mémoires vidéo visibles sur le bus Saturn restent dans l’état
+émulé. Le moteur compare leur contenu au miroir précédent et envoie les pages
+modifiées par groupes de pages contiguës. Sur un GPU intégré, si Vulkan
+fournit une allocation locale et cohérente visible du CPU, les pages sont
+écrites directement dans cette allocation et la capture peut la lire sans
+copie intermédiaire. Les autres appareils utilisent un tampon de transfert.
+
+Avec `--dsy-window` seul, l’image composée est présentée directement dans une
+swapchain Vulkan. Aucun pixel ne revient côté CPU pendant le rendu de la
+fenêtre. `--dsy-run` et `--dsy-ppm` demandent une lecture de l’image pour
+les fichiers. Pendant l’affichage direct, le CPU peut avancer l’émulation
+de la trame suivante pendant que le GPU dessine.
+
+Associer `--dsy-no-image` à `--dsy-run` pour enregistrer les autres domaines
+DSY sans relire les pixels, y compris avec la fenêtre Vulkan ouverte. Le
+backend garde la couche VDP1 et l’image composée en mémoire GPU et réutilise
+chacune tant que ses entrées restent identiques.
+
+`DEEPEEL_SATURN_TIMING=1` affiche le temps moyen d’émulation et le temps
+moyen consacré au rendu, à la présentation ou à la capture demandée. Sur
+240 trames de Bomberman sur le Radeon Rembrandt, fenêtre Vulkan seule et
+sans temporisation logicielle, la mesure donne 27,2 ms d’émulation et
+0,17 ms de sortie par trame. Cette dernière mesure couvre le temps passé
+côté hôte, y compris une attente GPU éventuelle.
+Dans une capture sans image de 240 trames, la suppression des lectures
+WRAM redondantes de l’observateur de bus fait passer le temps d’émulation
+de 27,7 à 25,3 ms par trame sur la même machine. Les domaines DSY conservés
+sont identiques octet pour octet.
+
+`DEEPEEL_SATURN_FB_PROBE=1` compte les lectures SH-2, les écritures SH-2 et
+les écritures de valeurs non nulles dans la fenêtre du framebuffer VDP1
+(`$05C80000–$05CBFFFF`). Sur les 1 800 premières trames de Saturn Bomberman
+en HLE, sans entrée, les 131 072 écritures portaient toutes la valeur zéro
+et aucune lecture SH-2 n’a été observée. Le runtime actuel ne prend pas
+cette plage comme source de DMA SCU, donc cette sonde ne permet pas de tirer
+de conclusion sur les lectures DMA du matériel. Le framebuffer rasterisé
+de Vulkan reste distinct de la fenêtre mémoire visible par la machine.
+
+Sur le Radeon intégré Rembrandt, les 1 000 premières trames de Bomberman
+en HLE donnent une capture DSY identique au rendu logiciel. Le test de
+parité synthétique passe sur ce Radeon et sur llvmpipe.
+
+Utiliser `DEEPEEL_SATURN_VIDEO=software` pour sélectionner le rendu logiciel.
+Le rendu logiciel sert aussi de repli quand Vulkan ou la double précision
+dans les shaders est indisponible. `-DBUILD_SATURN_VULKAN=OFF` exclut ce backend
+de la construction. Avec le SDK Vulkan et `glslangValidator`, le test
+`saturn_vulkan` compare le rendu des deux VDP au logiciel et vérifie aussi
+des pixels du framebuffer brut du VDP1.

@@ -726,6 +726,36 @@ target_sources(deepeel_lib PRIVATE
   src/platform/saturn/bios_hle.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_saturn_runtime)
 
+option(BUILD_SATURN_VULKAN "Build the Saturn Vulkan shaders when the Vulkan SDK is available" ON)
+if(BUILD_SATURN_VULKAN)
+  find_package(Vulkan QUIET)
+  find_program(DP_GLSLANG_VALIDATOR glslangValidator)
+  if(Vulkan_FOUND AND DP_GLSLANG_VALIDATOR)
+    foreach(vdp vdp1 vdp2)
+      set(shader "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/saturn/shaders/${vdp}.comp")
+      set(header "${CMAKE_CURRENT_BINARY_DIR}/saturn_${vdp}_spirv.h")
+      add_custom_command(OUTPUT "${header}"
+        COMMAND "${DP_GLSLANG_VALIDATOR}" -V --target-env vulkan1.0 --vn dp_saturn_${vdp}_spirv
+                -o "${header}" "${shader}"
+        DEPENDS "${shader}" VERBATIM)
+      list(APPEND DP_SATURN_SHADER_HEADERS "${header}")
+    endforeach()
+    add_custom_target(deepeel_saturn_shaders DEPENDS ${DP_SATURN_SHADER_HEADERS})
+    add_library(deepeel_saturn_vulkan STATIC src/platform/saturn/vulkan_video.c)
+    add_dependencies(deepeel_saturn_vulkan deepeel_saturn_shaders)
+    target_include_directories(deepeel_saturn_vulkan PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(deepeel_saturn_vulkan PUBLIC m0boy_saturn_runtime Vulkan::Vulkan)
+    if(SDL2_FOUND AND BUILD_GUI)
+      target_sources(deepeel_saturn_vulkan PRIVATE src/platform/saturn/vulkan_present.c)
+      target_include_directories(deepeel_saturn_vulkan PRIVATE ${SDL2_INCLUDE_DIRS})
+      target_compile_definitions(deepeel_saturn_vulkan PRIVATE DP_SATURN_VULKAN_PRESENT)
+      target_link_libraries(deepeel_saturn_vulkan PUBLIC ${SDL2_LIBRARIES})
+    endif()
+    target_link_libraries(deepeel_lib PUBLIC deepeel_saturn_vulkan)
+    target_compile_definitions(deepeel_lib PRIVATE DP_HAS_SATURN_VULKAN)
+  endif()
+endif()
+
 target_link_libraries(deepeel_lib PUBLIC deepeel_core m ${DP_GUI_LIBS})
 
 option(BUILD_TESTS "Build the test suite" ON)

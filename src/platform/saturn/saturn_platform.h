@@ -11,6 +11,14 @@ void dp_saturn_set_bios(const uint8_t *bios, size_t size);
 // Seeds the BIOS work area of the post-BIOS state (the BIOS is shunted, not executed) through write32.
 void dp_saturn_hle_seed(void *context, void (*write32)(void *context, uint32_t address, uint32_t value));
 DpMachine *dp_machine_saturn(const SaturnImage *image);
+int dp_saturn_window_start(DpMachine *m, const char *title);
+int dp_saturn_window_active(DpMachine *m);
+int dp_saturn_window_closed(DpMachine *m);
+int dp_saturn_window_present(DpMachine *m);
+
+void dp_saturn_omit_capture_image(DpMachine *m);
+int dp_saturn_capture_picture(DpMachine *m, struct DpDsyWriter *writer, uint32_t frame,
+                              uint32_t argb[DP_PICTURE_MAX], int *width, int *height);
 const struct DpPlatformHooks *dp_saturn_hooks(void);
 void dp_saturn_report(DpMachine *m, FILE *out);
 // The explorer's ROM space: the boot image, then the first DP_SATURN_DISC_WINDOW bytes of the disc's user data
