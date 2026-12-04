@@ -52,7 +52,7 @@ format et sont couverts par un test de relecture.
 capacité d'écran/RAM/timing. Généraliser les 5 `*_compare_reference` en un seul outil piloté par
 cette table. `tools/msx_compare_reference.sh` n'est référencé nulle part : le retirer ou le brancher.
 
-**B3. Flux d'écran manquants (M) — Snes9x fait (`tools/snes9x_ref/harness.cpp`, vérifié) ; restent lsnes (absent du poste), EmuHawk SNES (Wine) :** lsnes (Lua) et EmuHawk SNES (Wine) n'écrivent pas encore
+**B3. Flux d'écran manquants (M) — Snes9x fait (`tools/snes9x_ref/harness.cpp`, vérifié) ; lsnes couvert par le harnais bsnes natif ; reste EmuHawk SNES (Wine) :** lsnes (Lua) et EmuHawk SNES (Wine) n'écrivent pas encore
 de flux ; libretro (`lr-reference`) est écrit mais jamais essayé sur un film réel. Valider le
 renommage de palette sur GB, WS, SMS, PCE (aujourd'hui vérifié sur NES seulement).
 
@@ -113,7 +113,7 @@ les mentions « historique » de `COUVERTURE.fr.md` §1, `AUDIT-PARITE-MOTEURS.f
 options `--screen-every/--screen-pct/--screen-tol`, `DEEPEEL_SCREEN_OUT`, `DEEPEEL_SCREEN_REMAP`,
 l'image native NES.
 
-**D5. Hygiène du dépôt (S).** Ajouter `build-saturn/` (et tout `build-*/`) au `.gitignore`.
+**D5. Hygiène du dépôt (S) — `build-*/` est dans `.gitignore` (fait).** Ajouter `build-saturn/` (et tout `build-*/`) au `.gitignore`.
 Nettoyer `output/` (115 Go ; les gros essais vont sur `/run/media/m/Windows/deepeel-data`).
 Incrémenter la version (0.508.0) pour les changements d'écran déjà commités.
 
