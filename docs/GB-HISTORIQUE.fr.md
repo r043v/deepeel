@@ -5560,6 +5560,11 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.525.2 — `desync image` par plage ; vitesse de la cinématique d'intro Saturn
+
+- `deepeel desync image A.dsy3 DEBUT-FIN[:PAS] 'dir/%u.ppm'` extrait une plage de trames en un passage (2 s pour 1150 trames).
+- Mesure (Saturn Bomberman, intro, Yabause vs noyau, appariement image par image, écart moyen ≈ 2,5/255) : la première commande CD arrive à la trame 441 chez Yabause (vrai BIOS) contre 1 chez nous (HLE) ; ensuite la cinématique native avance ≈ 1,24 fois plus vite que celle de Yabause (natif 800 = Yabause 1406, natif 2750 = Yabause 2982). Cause suspectée : cadence de livraison des secteurs (`SECTORS_PER_TICK`, deux ticks par trame) ; la référence est la vraie Saturn (CD block 2x = 150 secteurs/s), pas Yabause.
+
 ## 0.525.1 — DSY3 : écriture des différences par mots de 8 octets
 
 - `put_block3` (diff d'une trame contre la précédente) saute les zones identiques 8 octets à la fois ; même regroupement des différences (écart de 16 octets), fichier identique octet pour octet.

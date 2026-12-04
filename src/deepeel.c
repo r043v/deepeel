@@ -2609,20 +2609,31 @@ static int cmd_desync(int argc, char **argv) {
         printf("packed %lu records -> %s (snapshot every %u)\n", n, out, snap); return 0;
     }
     if (argc >= 6 && !strcmp(argv[2], "image")) {   // desync image A.dsy3 FRAME OUT.ppm [--width W --height H]: one frame's "image" block as PPM
+        // FRAME may be a range FIRST-LAST[:STEP]; OUT.ppm then holds a %u that receives the frame number
+        char *dash = strchr(argv[4], '-');
         const uint32_t want = (uint32_t)strtoul(argv[4], NULL, 10);
+        const uint32_t last = dash ? (uint32_t)strtoul(dash + 1, NULL, 10) : want;
+        const char *colon = dash ? strchr(dash, ':') : NULL;
+        const uint32_t step = colon ? (uint32_t)strtoul(colon + 1, NULL, 10) : 1;
         unsigned w = 320, h = 224;
         for (int i = 6; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--width")) w = (unsigned)atoi(argv[i + 1]); else if (!strcmp(argv[i], "--height")) h = (unsigned)atoi(argv[i + 1]); }
         DsyReader r; if (!dsy_open(&r, argv[3], 0)) return 1;
         r.allow_empty = 1;
         DsyRec rec; int rc, found = 0;
-        while (!found && (rc = dsy_next(&r, &rec)) > 0) {
-            if (rec.frame == want)
+        const int ranged = dash != NULL;
+        while ((ranged || !found) && (rc = dsy_next(&r, &rec)) > 0) {
+            if (rec.frame >= want && rec.frame <= last && (rec.frame - want) % (step ? step : 1) == 0)
                 for (unsigned q = 0; q < rec.n; q++)
                     if (!strcmp(rec.b[q].name, "image") && rec.b[q].len >= w * h * 3) {
-                        FILE *o = fopen(argv[5], "wb");
+                        char name[512];
+                        if (ranged) snprintf(name, sizeof name, argv[5], rec.frame);   // the user's OUT pattern holds one %u
+                        else snprintf(name, sizeof name, "%s", argv[5]);
+                        FILE *o = fopen(name, "wb");
                         if (o) { fprintf(o, "P6\n%u %u\n255\n", w, h); fwrite(rec.b[q].d, 1, (size_t)w * h * 3, o); fclose(o); found = 1; }
                     }
+            const int done = rec.frame >= last;
             dsy_rec_free(&rec);
+            if (done) break;
         }
         dsy_close(&r);
         if (!found) { fprintf(stderr, "deepeel desync image: no image block at frame %u in %s\n", want, argv[3]); return 1; }
