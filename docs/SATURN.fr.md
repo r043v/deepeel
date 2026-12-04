@@ -465,5 +465,9 @@ Mesure suivante : NBG0 est ici un **bitmap 256 couleurs** (`CHCTLA` bits 6-4 = 1
 bien le code 4 avec une palette 0 et `CRAOFA` 0 : l'index lu est correct, ce n'est ni un décalage de palette ni un sprite. Le
 contenu de la CRAM[4..6] (`$80E0`, `$BCE0`, `$DCE0`, une rampe vert-bleu) est celui que le jeu a écrit. Reste à comparer le
 contenu de la CRAM de Yabause à la même trame (le noir viendrait d'une écriture CRAM que nous n'exécutons pas, ou d'un écran
-de fond différent), ce qui demande un dump de CRAM côté Yabause. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+de fond différent), ce qui demande un dump de CRAM côté Yabause.
+Réserve : les deux images n'étant pas à la même phase, l'écart de contour peut n'être qu'une différence d'animation de palette
+(la rampe CRAM[4..6] est typique d'un effet de brillance) et non un défaut de rendu. À trancher en alignant les phases (même
+trame d'animation) avant de modifier `saturn_vdp.c`. `BUP_Write` demande le format réel des chaînes de blocs de fichiers, absent
+de la memory map : à documenter d'abord depuis un comportement observé (Yabause `bios.c`), puis à implémenter. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
