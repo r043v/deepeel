@@ -615,3 +615,44 @@ dans les shaders est indisponible. `-DBUILD_SATURN_VULKAN=OFF` exclut ce backend
 de la construction. Avec le SDK Vulkan et `glslangValidator`, le test
 `saturn_vulkan` compare le rendu des deux VDP au logiciel et vérifie aussi
 des pixels du framebuffer brut du VDP1.
+
+## Recompilation SH‑2 guidée par la couverture
+
+`--sh2-coverage` exporte les mots d'instruction lus par les deux SH‑2.
+L'exploration inclut les chemins forcés parcourus par deepeel. Une capture DSY
+ou une session `play` peut aussi alimenter le profil. Le profil inclut les
+slots de délai et le code exécuté en WRAM, même lorsque ce code vient du CD
+ou a été réécrit. Garder les profils d'un vrai jeu hors des dépôts.
+
+```sh
+deepeel saturn explore jeu.iso --max-total 1000000 --sh2-coverage /tmp/jeu.sh2
+m0recomp --system saturn --target desktop --coverage /tmp/jeu.sh2 -o /tmp/jeu-saturn jeu.iso
+cmake -G Ninja -S /tmp/jeu-saturn -B /tmp/jeu-saturn/build -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/jeu-saturn/build
+SATURN_NATIVE_STATS=1 /tmp/jeu-saturn/build/saturn_host jeu.iso --steps 1000000
+```
+
+Répéter `--coverage` pour réunir plusieurs parcours. m0recomp spécialise en
+C les instructions séquentielles couvertes. Le runtime garde la lecture réelle
+du mot SH‑2 et sélectionne sa traduction par valeur. Les sauts, les exceptions
+et les mots séquentiels absents du profil passent par le chemin habituel.
+`saturn_host --interp` force ce chemin pour les comparaisons.
+
+La cible PC produit le lecteur Vulkan avec les traductions générées.
+
+```sh
+m0recomp --system saturn --target pc --coverage /tmp/jeu.sh2 -o /tmp/jeu-pc jeu.iso
+cmake -G Ninja -S /tmp/jeu-pc -B /tmp/jeu-pc/build -DDEEPEEL_SOURCE_DIR=/chemin/deepeel
+cmake --build /tmp/jeu-pc/build
+/tmp/jeu-pc/build/deepeel/deepeel saturn play jeu.iso
+```
+
+En mode `play`, un thread exécute les deux SH‑2 et transmet l'audio à SDL.
+Le thread principal traite les entrées, la fenêtre et la soumission Vulkan.
+Le moteur conserve l'ordre des accès au bus des deux SH‑2. Régler
+`DEEPEEL_SATURN_SINGLE_THREAD=1` pour faire tourner l'émulation sur le thread
+principal. Pour activer les traductions dans une compilation directe de
+deepeel, utiliser `-DSATURN_NATIVE_HEADER=/tmp/jeu-pc/runtime/saturn_native_ops.inc`.
+`DEEPEEL_SATURN_INTERP=1` force l'interpréteur SH‑2 et
+`DEEPEEL_SATURN_NATIVE_STATS=1` affiche le nombre de mots exécutés en natif.
+Le choix du moteur SH‑2 est indépendant de `DEEPEEL_SATURN_VIDEO`.

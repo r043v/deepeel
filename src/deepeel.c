@@ -137,8 +137,8 @@ static void usage(void) {
             "  deepeel md explore ROM [options]\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
-            "  deepeel saturn play IMAGE [--bios FILE] [--mute]\n"
-            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [options]\n"
+            "  deepeel saturn play IMAGE [--bios FILE] [--mute] [--sh2-coverage FILE]\n"
+            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
@@ -2054,7 +2054,7 @@ static int cmd_saturn(int argc, char **argv)
         int used = dp_core_parse_option(&cfg, argc, argv, i);
         if (used) i += used - 1;
         else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
-                 !strcmp(opt, "--map") || !strcmp(opt, "--cov") ||
+                 !strcmp(opt, "--map") || !strcmp(opt, "--cov") || !strcmp(opt, "--sh2-coverage") ||
                  !strcmp(opt, "--dsy-run") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
         else if (!skip_mapwin(argc, argv, &i)) {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
@@ -2063,6 +2063,7 @@ static int cmd_saturn(int argc, char **argv)
     }
     SaturnImage image;
     char error[256];
+    const char *sh2_coverage = argv_opt(argc, argv, "--sh2-coverage");
     const char *dsy_out = argv_opt(argc, argv, "--dsy-run");
     if (live && (saturn_tas || dsy_pad_path)) {
         fprintf(stderr, "deepeel saturn: use explore for recorded input\n");
@@ -2087,6 +2088,7 @@ static int cmd_saturn(int argc, char **argv)
         saturn_image_close(&image);
         return 1;
     }
+    if (sh2_coverage) dp_saturn_cover_sh2(m);
     DpMovie saturn_movie = {0};
     if (saturn_tas) {   // --tas FILE.bkm: the pad masks drive the run (DSY capture) and the explorer's replay path
         char terr[256];
@@ -2161,8 +2163,9 @@ static int cmd_saturn(int argc, char **argv)
             struct timespec t0;
             if (timing || dsy_window) clock_gettime(CLOCK_MONOTONIC, &t0);
             int pw = 0, ph = 0;
-            ok = m->advance_frame(m, 0);
-            if (live) dp_saturn_live_audio(m);
+            int closed = 0;
+            ok = live ? dp_saturn_live_frame(m, &closed) : m->advance_frame(m, 0);
+            if (closed) { saturn_capture_interrupted = 1; break; }
             struct timespec emulated;
             if (timing) clock_gettime(CLOCK_MONOTONIC, &emulated);
             if (ok && dsy_out)
@@ -2246,6 +2249,7 @@ static int cmd_saturn(int argc, char **argv)
             FILE *o = m->render(m, px, DP_PICTURE_MAX, &pw, &ph) ? fopen(ppm, "wb") : NULL;
             if (o) { fprintf(o, "P6\n%d %d\n255\n", pw, ph); for (int i = 0; i < pw * ph; i++) { fputc(px[i] >> 16, o); fputc(px[i] >> 8, o); fputc(px[i], o); } fclose(o); }
         }
+        if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
         m->close(m); saturn_image_close(&image);
         return saturn_capture_interrupted ? (live ? 0 : 130) : (ok ? 0 : 1);
     }
@@ -2263,6 +2267,7 @@ static int cmd_saturn(int argc, char **argv)
         dp_core_report(stdout, "saturn", &result);
         core_outputs(argc, argv, "saturn", argv[3], m, &result);
     }
+    if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
     dp_core_result_free(&result);
     m->close(m);
     free(rom);

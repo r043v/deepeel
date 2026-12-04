@@ -39,6 +39,9 @@ typedef struct {
 #endif
 #ifdef DP_HAS_GUI
     SDL_GameController *controller;
+    SDL_Thread *emulation_thread;
+    SDL_sem *frame_start, *frame_done;
+    int frame_ok, stop_thread;
     SDL_AudioDeviceID audio_device;
     atomic_uint keys;
     int controller_init, audio_init;
@@ -61,6 +64,8 @@ typedef struct {
     _Atomic uint64_t *shared_stops;
     _Atomic uint64_t dma_unsupported;
     _Atomic uint64_t *shared_dma_unsupported;
+    _Atomic uint32_t coverage_storage[2048];
+    _Atomic uint32_t *coverage_words;
 } DpSaturn;
 
 static int64_t ram_index(DpMachine *m, uint32_t addr)
@@ -295,6 +300,38 @@ static uint8_t data_dest(DpMachine *m, uint32_t addr)
     if (a - 0x05b00000u < 0x1000) return DP_DEST_MUSIC;
     if (a - 0x00180000u < 0x10000) return DP_DEST_SRAM;
     return DP_DEST_NONE;
+}
+
+static void cover_opcode(void *context, uint16_t opcode)
+{
+    DpSaturn *s = context;
+    _Atomic uint32_t *slot = &s->coverage_words[opcode / 32];
+    const uint32_t bit = UINT32_C(1) << (opcode % 32);
+    if (!(atomic_load_explicit(slot, memory_order_relaxed) & bit))
+        atomic_fetch_or_explicit(slot, bit, memory_order_relaxed);
+}
+
+void dp_saturn_cover_sh2(DpMachine *m)
+{
+    DpSaturn *s = m->impl;
+    s->coverage_words = s->coverage_storage;
+    for (unsigned i = 0; i < 2048; ++i) atomic_init(&s->coverage_words[i], 0);
+    s->runtime.observe_opcode = cover_opcode;
+}
+
+int dp_saturn_write_sh2(DpMachine *m, const char *path)
+{
+    const DpSaturn *s = m->impl;
+    FILE *out = fopen(path, "w");
+    if (!out) return 0;
+    fputs("deepeel-saturn-sh2-v1\n", out);
+    for (unsigned i = 0; i < 2048; ++i) {
+        const uint32_t words = atomic_load_explicit(&s->coverage_words[i], memory_order_relaxed);
+        for (unsigned bit = 0; bit < 32; ++bit)
+            if (words & (UINT32_C(1) << bit)) fprintf(out, "%04x\n", i * 32 + bit);
+    }
+    const int written = !ferror(out);
+    return fclose(out) == 0 && written;
 }
 
 static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_t value)
@@ -703,6 +740,40 @@ static void saturn_audio_sample(void *user, int16_t left, int16_t right)
 }
 #endif
 
+static void saturn_live_audio(DpMachine *m);
+
+#ifdef DP_HAS_GUI
+static int SDLCALL saturn_emulation_thread(void *user)
+{
+    DpSaturn *s = user;
+    while (SDL_SemWait(s->frame_start) == 0 && !s->stop_thread) {
+        s->frame_ok = s->machine.advance_frame(&s->machine, 0);
+        saturn_live_audio(&s->machine);
+        SDL_SemPost(s->frame_done);
+    }
+    return 0;
+}
+#endif
+
+int dp_saturn_live_frame(DpMachine *m, int *closed)
+{
+#ifdef DP_HAS_GUI
+    DpSaturn *s = m->impl;
+    if (s->emulation_thread) {
+        SDL_SemPost(s->frame_start);
+        while (SDL_SemWaitTimeout(s->frame_done, 4) == SDL_MUTEX_TIMEDOUT) {
+            if (!*closed && dp_saturn_window_active(m)) *closed = dp_saturn_window_closed(m);
+        }
+        return s->frame_ok;
+    }
+#else
+    (void)closed;
+#endif
+    const int ok = m->advance_frame(m, 0);
+    saturn_live_audio(m);
+    return ok;
+}
+
 void dp_saturn_live_start(DpMachine *m, int sound)
 {
 #ifdef DP_HAS_GUI
@@ -712,6 +783,20 @@ void dp_saturn_live_start(DpMachine *m, int sound)
     s->controller_init = SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0;
     if (!s->controller_init)
         fprintf(stderr, "Saturn controller: %s\n", SDL_GetError());
+    if (!getenv("DEEPEEL_SATURN_SINGLE_THREAD")) {
+        s->frame_start = SDL_CreateSemaphore(0);
+        s->frame_done = SDL_CreateSemaphore(0);
+        if (s->frame_start && s->frame_done) {
+#if SDL_VERSION_ATLEAST(2, 0, 9)
+            s->emulation_thread = SDL_CreateThreadWithStackSize(saturn_emulation_thread, "Saturn SH-2",
+                                                              4 * 1024 * 1024, s);
+#else
+            s->emulation_thread = SDL_CreateThread(saturn_emulation_thread, "Saturn SH-2", s);
+#endif
+        }
+        if (s->emulation_thread) fprintf(stderr, "Saturn: emulation worker active\n");
+        else fprintf(stderr, "Saturn: emulation worker unavailable: %s\n", SDL_GetError());
+    }
     if (!sound) return;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
         const SDL_AudioSpec format = { .freq = 44100, .format = AUDIO_S16SYS, .channels = 2, .samples = 512 };
@@ -773,7 +858,7 @@ void dp_saturn_live_input(DpMachine *m)
 #endif
 }
 
-void dp_saturn_live_audio(DpMachine *m)
+static void saturn_live_audio(DpMachine *m)
 {
 #ifdef DP_HAS_GUI
     DpSaturn *s = m->impl;
@@ -789,6 +874,13 @@ void dp_saturn_live_stop(DpMachine *m)
 {
 #ifdef DP_HAS_GUI
     DpSaturn *s = m->impl;
+    if (s->emulation_thread) {
+        s->stop_thread = 1;
+        SDL_SemPost(s->frame_start);
+        SDL_WaitThread(s->emulation_thread, NULL);
+    }
+    if (s->frame_done) SDL_DestroySemaphore(s->frame_done);
+    if (s->frame_start) SDL_DestroySemaphore(s->frame_start);
     SDL_DelEventWatch(saturn_key_event, s);
     s->runtime.audio = NULL;
     if (s->audio_device) SDL_CloseAudioDevice(s->audio_device);
@@ -831,6 +923,8 @@ static void close_machine(DpMachine *m)
 #ifdef DP_HAS_SATURN_VULKAN
     dp_saturn_vulkan_close(s->video);
 #endif
+    if (getenv("DEEPEEL_SATURN_NATIVE_STATS"))
+        fprintf(stderr, "Saturn native SH-2 words=%" PRIu64 "\n", s->runtime.native_steps);
     free(m->impl);
 }
 
@@ -841,6 +935,8 @@ static DpMachine *clone_machine(DpMachine *m, unsigned worker)
     DpMachine *copy = dp_machine_saturn(root->image);
     if (copy) {
         DpSaturn *s = copy->impl;
+        s->coverage_words = root->coverage_words;
+        s->runtime.observe_opcode = root->runtime.observe_opcode;
         s->shared_stops = root->shared_stops;
         s->shared_dma_unsupported = root->shared_dma_unsupported;
     }
@@ -924,6 +1020,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
     };
     s->trace_cd = getenv("DP_SATURN_TRACE_CD") != NULL;
     s->trace_after_cd = getenv("DP_SATURN_TRACE_AFTER_CD") != NULL;
+    s->runtime.interp_only = getenv("DEEPEEL_SATURN_INTERP") != NULL;
     s->runtime.observe = bus_access;
     s->runtime.copy = bus_copy;
     s->runtime.user = s;

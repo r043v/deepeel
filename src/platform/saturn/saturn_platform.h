@@ -14,8 +14,8 @@ DpMachine *dp_machine_saturn(const SaturnImage *image);
 // Enter playback mode for a machine dedicated to the CLI capture or window.
 void dp_saturn_prepare_playback(DpMachine *m);
 void dp_saturn_live_start(DpMachine *m, int sound);
+int dp_saturn_live_frame(DpMachine *m, int *closed);
 void dp_saturn_live_input(DpMachine *m);
-void dp_saturn_live_audio(DpMachine *m);
 void dp_saturn_live_stop(DpMachine *m);
 int dp_saturn_window_start(DpMachine *m, const char *title);
 int dp_saturn_window_active(DpMachine *m);
@@ -27,6 +27,8 @@ void dp_saturn_omit_capture_image(DpMachine *m);
 int dp_saturn_capture_picture(DpMachine *m, struct DpDsyWriter *writer, uint32_t frame,
                               uint32_t argb[DP_PICTURE_MAX], int *width, int *height);
 const struct DpPlatformHooks *dp_saturn_hooks(void);
+void dp_saturn_cover_sh2(DpMachine *m);
+int dp_saturn_write_sh2(DpMachine *m, const char *path);
 void dp_saturn_report(DpMachine *m, FILE *out);
 // The explorer's ROM space: the boot image, then the first DP_SATURN_DISC_WINDOW bytes of the disc's user data
 // (2048 bytes per data sector), so that code the game loads from the CD is attributed to the disc.
