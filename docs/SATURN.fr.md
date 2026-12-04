@@ -449,7 +449,12 @@ ce noyau, qui saute l'intro en HLE, vers 80 millions de pas). Moyennes RGB par z
 | bas | 114, 70, 48 | 127, 79, 41 |
 
 Les teintes concordent (pas d'échange rouge/bleu) mais le noyau est plus clair, surtout en vert et en bleu.
-Les deux images ne sont pas à la même phase d'animation : la mesure n'est donc qu'indicative. Hypothèse, non
-prouvée : l'écran-titre active le calcul de couleur du sprite (`CCCTL` = `$0040`, `SPCTL` = `$3004`, `CCRSA` =
-`$0500`) et `saturn_vdp.c` ne lit ni `CCCTL`, ni les rapports `CCR*`, ni les décalages `CLOFEN` : le mélange
-n'est pas rendu. `SATURN_VDP2_REGS=1` affiche les registres VDP2 de l'hôte pour reprendre la mesure.
+Les deux images ne sont pas à la même phase d'animation : la mesure n'est donc qu'indicative.
+
+Hypothèse écartée : le calcul de couleur du sprite (`CCCTL` = `$0040`, `SPCTL` = `$3004`, `CCRSA` = `$0500`) n'est pas
+rendu par `saturn_vdp.c`, mais un mélange par ratio avec la couche du dessous, essayé puis retiré, ne change pas l'image
+(aucun pixel du sprite n'a son MSB à 1). Écart localisé : le contour du logo est noir chez Yabause `(0, 0, 0)` et vert
+foncé chez ce noyau `(0, 57, 0)`, avec le même dessin. Ce n'est pas l'écran de fond (mot `$0000` à `$7FFFE`). Piste
+suivante : l'entrée de CRAM ou la couche qui produit ce vert (palette modifiée par le jeu entre deux trames, ou pixel
+de sprite lu avec un autre décalage de palette). `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+fond et les premières entrées de CRAM de l'hôte.
