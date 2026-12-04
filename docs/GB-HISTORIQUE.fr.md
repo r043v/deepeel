@@ -5560,6 +5560,11 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.525.1 — DSY3 : écriture des différences par mots de 8 octets
+
+- `put_block3` (diff d'une trame contre la précédente) saute les zones identiques 8 octets à la fois ; même regroupement des différences (écart de 16 octets), fichier identique octet pour octet.
+- Saturn, 900 trames avec capture : 33 s → 27,8 s.
+
 ## 0.525.0 — Saturn : domaine `image` réellement exporté, `desync image`
 
 - Correctif : `saturn_render` renvoie 0 quand l'image est dessinée (-1 écran éteint) ; l'export du domaine `image` du DSY testait l'inverse et n'écrivait que des images noires. La vidéo native est maintenant comparable à celle de l'oracle.

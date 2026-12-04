@@ -46,6 +46,27 @@ static int put_name(FILE *f, const char *name) {
     return nl && nl <= UINT8_MAX && fputc((int)nl, f) != EOF && fwrite(name, 1, nl, f) == nl;
 }
 // DSY3 block: the changed runs against `old` (runs closer than 16 bytes are merged), or the whole block when there is no usable base
+// First index >= i where d and o differ (len if none): 8 bytes at a time over the long identical stretches of a frame diff.
+static inline uint32_t next_diff(const uint8_t *d, const uint8_t *o, uint32_t i, uint32_t len) {
+    while (i + 8 <= len) {
+        uint64_t a, b; memcpy(&a, d + i, 8); memcpy(&b, o + i, 8);
+        if (a != b) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            break;
+#else
+            return i + ((uint32_t)__builtin_ctzll(a ^ b) >> 3);
+#endif
+        }
+        i += 8;
+    }
+    while (i < len && d[i] == o[i]) i++;
+    return i;
+}
+// One run of differences starting at s: it ends after 16 equal bytes, as the byte loop it replaces did.
+static inline uint32_t run_end(const uint8_t *d, const uint8_t *o, uint32_t s, uint32_t len) {
+    uint32_t e = s + 1;
+    for (;;) { const uint32_t nd = next_diff(d, o, e, len); if (nd >= len || nd - e >= 16) return e; e = nd + 1; }
+}
 static int put_block3(DpDsyWriter *w, const char *name, const uint8_t *d, uint32_t len, int snap) {
     DpDsyBase *base = w->prev;
     unsigned at = 0;
@@ -55,19 +76,12 @@ static int put_block3(DpDsyWriter *w, const char *name, const uint8_t *d, uint32
     if (!diff) return !len || fwrite(d, 1, len, w->f) == len;
     const uint8_t *o = base->b[at].d;
     uint32_t runs = 0;
-    for (uint32_t i = 0; i < len;) {
-        if (d[i] == o[i]) { i++; continue; }
-        uint32_t s = i, e = i + 1, gap = 0;
-        for (uint32_t j = e; j < len && gap < 16; j++) { if (d[j] != o[j]) { e = j + 1; gap = 0; } else gap++; }
-        runs++; i = e; (void)s;
-    }
+    for (uint32_t i = next_diff(d, o, 0, len); i < len;) { runs++; i = next_diff(d, o, run_end(d, o, i, len), len); }
     if (!write_le(w->f, runs, 4)) return 0;
-    for (uint32_t i = 0; i < len;) {
-        if (d[i] == o[i]) { i++; continue; }
-        uint32_t s = i, e = i + 1, gap = 0;
-        for (uint32_t j = e; j < len && gap < 16; j++) { if (d[j] != o[j]) { e = j + 1; gap = 0; } else gap++; }
+    for (uint32_t i = next_diff(d, o, 0, len); i < len;) {
+        const uint32_t s = i, e = run_end(d, o, s, len);
         if (!write_le(w->f, s, 4) || !write_le(w->f, e - s, 4) || fwrite(d + s, 1, e - s, w->f) != e - s) return 0;
-        i = e;
+        i = next_diff(d, o, e, len);
     }
     return 1;
 }
