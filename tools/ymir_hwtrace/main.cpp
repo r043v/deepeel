@@ -121,10 +121,10 @@ int main(int argc, char **argv) {
         if (g_out) fclose(g_out);
         return 1;
     }
-    const char *names[] = {"wram", "lram", "vram", "cram", "cdlog", "irqlog", "sound", "scsp", "vdp1reg", "vdp2reg", "vdp1"};
-    constexpr uint32 bases[] = {0x06000000, 0x00200000, 0x05e00000, 0x05f00000, 0, 0, 0x05a00000, 0x05b00000, 0x05d00000, 0x05f80000, 0x05c00000};
-    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 4112, 4112, 0x80000, 0x1000, 0x20, 0x200, 0x80000};
-    constexpr size_t NDOM = 11;
+    const char *names[] = {"wram", "lram", "vram", "cram", "cdlog", "irqlog", "sound", "scsp", "vdp1reg", "vdp2reg", "vdp1", "sh2", "sh2s"};
+    constexpr uint32 bases[] = {0x06000000, 0x00200000, 0x05e00000, 0x05f00000, 0, 0, 0x05a00000, 0x05b00000, 0x05d00000, 0x05f80000, 0x05c00000, 0, 0};
+    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 4112, 4112, 0x80000, 0x1000, 0x20, 0x200, 0x80000, 0x60, 0x60};
+    constexpr size_t NDOM = 13;
     std::array<std::vector<uint8>, NDOM> domains;
     const uint8 *data[NDOM];
     if (out.f) {
@@ -140,13 +140,21 @@ int main(int argc, char **argv) {
         saturn.RunFrame();
         if (!out.f) continue;
         for (size_t j = 0; j < NDOM; ++j) {
-            if (j == 4 || j == 5) continue;
+            if (j == 4 || j == 5 || j >= 11) continue;
             for (uint32 offset = 0; offset < sizes[j]; ++offset) {
                 domains[j][offset] = saturn.mainBus.Peek<uint8>(bases[j] + offset);
             }
         }
         cdlog.Export(saturn, domains[4].data());
         export_irq(domains[5].data());
+        for (int k = 0; k < 2; k++) {   // master and slave registers, big endian words: r0-r15 pc pr sr gbr vbr mach macl (the core's layout)
+            auto &p = (k ? saturn.slaveSH2 : saturn.masterSH2).GetProbe();
+            uint32 w[24] = {};
+            for (int r = 0; r < 16; r++) w[r] = p.R(r);
+            w[16] = p.PC(); w[17] = p.PR(); w[18] = p.SR().u32; w[19] = p.GBR(); w[20] = p.VBR(); w[21] = p.MAC().H; w[22] = p.MAC().L;
+            uint8 *o = domains[11 + k].data();
+            for (int i = 0; i < 24; i++) for (int b = 0; b < 4; b++) o[i * 4 + b] = (uint8)(w[i] >> (24 - 8 * b));
+        }
         ok = dp_dsy_frame(&out, (uint32)i + 1, domains.size(), names, data, sizes);
     }
     if (out.f) dp_dsy_close(&out);
