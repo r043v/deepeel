@@ -5560,6 +5560,11 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.525.3 — Saturn : débit CD à 150 secteurs/s
+
+- Le journal CD montre le jeu qui lit 2 secteurs par commande « Get then Delete » côté natif contre 1 côté Yabause : le CD natif livrait 2 secteurs par trame, le lecteur 2x en livre 2,5 (150/s). Le flux cadencé utilise désormais un accumulateur de quarts de secteur (5 par tick, 2 ticks par trame ; `DEEPEEL_SAT_QUARTERS` pour le diagnostic).
+- Effet mesuré (appariement d'images natif/Yabause) : le décalage de trames entre les deux, qui dérivait de 600 à 230 sur la cinématique d'intro, reste ≈ 690 → 660 (au lieu de 1,24× plus vite). Reste ≈ 250 trames de plus que les 440 du BIOS HLE avant la trame native 750 (écrans fixes plus longs côté Yabause), non expliqué.
+
 ## 0.525.2 — `desync image` par plage ; vitesse de la cinématique d'intro Saturn
 
 - `deepeel desync image A.dsy3 DEBUT-FIN[:PAS] 'dir/%u.ppm'` extrait une plage de trames en un passage (2 s pour 1150 trames).
