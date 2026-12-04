@@ -40,6 +40,21 @@ int main(int c, char **v) {
         free(p2); free(masks); dp_lr_close(lr);
         return 1;
     }
+    // LR_DUMP_ID=N LR_DUMP_FILE=f: skip the DSY output, run all frames and write libretro memory block N at the end
+    // (Saturn oracle: id 5 = colour RAM).
+    if (getenv("LR_DUMP_ID") && getenv("LR_DUMP_FILE")) {
+        for (long fr = 0; fr < n; fr++) {
+            if (m16) dp_lr_set_input(lr, 0, (uint16_t)(masks[fr * 2] | masks[fr * 2 + 1] << 8));
+            else dp_lr_set_input(lr, 0, to_retro(masks[fr]));
+            dp_lr_advance(lr, 1);
+        }
+        size_t size = 0;
+        const uint8_t *memory = dp_lr_memory(lr, atoi(getenv("LR_DUMP_ID")), &size);
+        FILE *d = memory && size ? fopen(getenv("LR_DUMP_FILE"), "wb") : NULL;
+        if (d) { fwrite(memory, 1, size, d); fclose(d); }
+        free(p2); free(masks); dp_lr_close(lr);
+        return d ? 0 : 1;
+    }
     DpDsyWriter out;
     int ok = dp_dsy_open_ex(&out, v[4], 0, dp_dsy_env_interval());
     if (!ok) fprintf(stderr, "lr_dsy: cannot open the DSY output %s\n", v[4]);

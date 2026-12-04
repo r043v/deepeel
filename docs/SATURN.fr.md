@@ -469,5 +469,12 @@ de fond différent), ce qui demande un dump de CRAM côté Yabause.
 Réserve : les deux images n'étant pas à la même phase, l'écart de contour peut n'être qu'une différence d'animation de palette
 (la rampe CRAM[4..6] est typique d'un effet de brillance) et non un défaut de rendu. À trancher en alignant les phases (même
 trame d'animation) avant de modifier `saturn_vdp.c`. `BUP_Write` demande le format réel des chaînes de blocs de fichiers, absent
-de la memory map : à documenter d'abord depuis un comportement observé (Yabause `bios.c`), puis à implémenter. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+de la memory map : à documenter d'abord depuis un comportement observé (Yabause `bios.c`), puis à implémenter.
+
+Outil ajouté : `lr_dsy` avec `LR_DUMP_ID=N LR_DUMP_FILE=f` saute la sortie DSY, exécute toutes les trames et écrit le bloc mémoire
+libretro `N` à la fin. L'oracle Yabause local (`deepeel-data/oracles/yabause-lr`) a reçu un bloc id 5 = CRAM (`$05F00000`, 4 Ko) ;
+essai à 1 500, 4 000, 8 000 et 12 000 trames sur la piste 1 de Bomberman : la HWRAM contient bien l'en-tête du jeu (`SEGA…BOMBERMAN`
+à `$06002000`), mais la VRAM VDP2 (id 4) et la CRAM (id 5) lues ainsi sont entièrement nulles. La lecture sans cache de ces zones par
+l'oracle est donc à comprendre avant de s'en servir comme référence de palette (le chemin `ymir_hwtrace` lit la CRAM de Ymir, absent
+de cette machine). `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
