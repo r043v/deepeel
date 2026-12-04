@@ -60,6 +60,14 @@ renommage de palette sur GB, WS, SMS, PCE (aujourd'hui vérifié sur NES seuleme
 `docs/COMPATIBILITE-MATRICE.fr.md`, la lier depuis `docs/COMPATIBILITE-EMULATEURS.fr.md`. Valider les
 seuils estimés (5 %, 3 trames, 30 trames, tolérance 16) sur NES, SMS, PCE.
 
+*Statut (2026-12-04) : NES, SMS, PCE rejoués avec le critère d'écran, matrice régénérée. NES : toutes les
+révisions BizHawk 2.x et FCEUX testées concordent (écran 0,00 à 1,07 %) ; le premier rejeu divergeait « dès la trame 1 »
+à cause du surbalayage (256x240 contre 256x224), corrigé par le rognage de `screencmp.c` (seuils 5 %/3/30/16
+inchangés). Les films sur une ROM d'empreinte différente ou partant d'un savestate sont « non testables ». SMS
+(BizHawk, RAM de départ) et PCE (BizHawk 2.3.1 à 2.4.0, octet `0xa`, trame 15) : mêmes résultats qu'avant, sans
+oracle d'écran (pas de flux d'écran côté source) ; les films Dega `.mmv` restent illisibles. Reste : oracle d'écran
+SMS/PCE, divergences BizHawk 1.x (QuickNES) non examinées.*
+
 ## Phase C — structure de deepeel
 
 **C1. Commandes par plateforme pilotées par table (L) — partiel : `explore_common_option()` factorise les options communes (watch, caps, progress, jobs) de MD/NGP/WS ; GP32 et DOS utilisent désormais `explore_common_option()` (2026-12-03) ; NES/PCE partagent déjà leurs options via la macro `DP_CLI_COMMON` ; Saturn garde volontairement sa validation stricte des valeurs (`--jobs`/`--max-total` rejetés si invalides). Le pilotage complet par table (`platforms.c`) n’est pas fait : la factorisation des options communes l’a rendu secondaire.** Neuf `cmd_*` (nes, pce, md, ngp, ws, saturn,
