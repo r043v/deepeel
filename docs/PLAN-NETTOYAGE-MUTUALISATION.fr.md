@@ -56,6 +56,13 @@ cette table. `tools/msx_compare_reference.sh` n'est référencé nulle part : le
 de flux ; libretro (`lr-reference`) est écrit mais jamais essayé sur un film réel. Valider le
 renommage de palette sur GB, WS, SMS, PCE (aujourd'hui vérifié sur NES seulement).
 
+*Statut (2026-12-04) : correction des faits. lsnes n'est pas absent : `output/desync-references/lsnes-rr2-beta23` porte
+les binaires Windows (Wine), mais l'oracle lsnes de la matrice SNES est déjà le harnais bsnes natif, qui écrit son flux
+d'écran (B1) ; il n'y a pas de flux supplémentaire à écrire côté lsnes. Renommage de palette : vérifié sur NES et sur
+GB (SML, BizHawk 2.9.1 : écran 0,00 % alors que 1 666 octets de RAM diffèrent à la trame 1) ; SMS passe par le même
+chemin (10 films avec écran). Restent : EmuHawk SNES sous Wine (flux d'écran à écrire), PCE (pas de flux d'écran côté
+source), WS (non essayé).*
+
 **B4. Rejouer la matrice de compatibilité (M, long à tourner)** avec le critère d'écran, régénérer
 `docs/COMPATIBILITE-MATRICE.fr.md`, la lier depuis `docs/COMPATIBILITE-EMULATEURS.fr.md`. Valider les
 seuils estimés (5 %, 3 trames, 30 trames, tolérance 16) sur NES, SMS, PCE.
