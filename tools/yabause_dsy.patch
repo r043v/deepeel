@@ -1,8 +1,52 @@
+diff --git a/yabause/src/cs2.c b/yabause/src/cs2.c
+index accaa2d..e60e9c3 100644
+--- a/yabause/src/cs2.c
++++ b/yabause/src/cs2.c
+@@ -963,6 +963,21 @@ int Cs2ForceCloseTray( int coreid, const char * cdpath ) {
+  * CS2 devices execution cycle. 
+  * @param[in]  timing Cycles to execute in usec
+  */
++/* deepeel oracle patch: ring of the last 256 executed CD block commands (polls $00/$50/$51 left out) with their response,
++   exported through libretro memory id 6 as {u32 total, 3 zero words} then 32 entries of 8 LE u16: CR1..CR4 in, CR1..CR4 out. */
++u16 deepeel_cdlog[256][8];
++u32 deepeel_cdlog_total;
++static void deepeel_cdlog_push(const u16 *in)
++{
++   const u16 op = in[0] >> 8;
++   if (op == 0x00 || op == 0x50 || op == 0x51) return;
++   memmove(deepeel_cdlog[0], deepeel_cdlog[1], sizeof deepeel_cdlog - sizeof deepeel_cdlog[0]);
++   for (int i = 0; i < 4; i++) deepeel_cdlog[255][i] = in[i];
++   deepeel_cdlog[255][4] = Cs2Area->reg.CR1; deepeel_cdlog[255][5] = Cs2Area->reg.CR2;
++   deepeel_cdlog[255][6] = Cs2Area->reg.CR3; deepeel_cdlog[255][7] = Cs2Area->reg.CR4;
++   deepeel_cdlog_total++;
++}
++
+ void Cs2Exec(u32 timing) {
+    Cs2Area->_statuscycles += timing * 3;
+    Cs2Area->_periodiccycles += timing * 3;
+@@ -971,7 +986,9 @@ void Cs2Exec(u32 timing) {
+    {
+       if (Cs2Area->_commandtiming < timing)
+       {
++         u16 in[4] = { Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4 };
+          Cs2Execute();
++         deepeel_cdlog_push(in);
+          Cs2Area->_commandtiming = 0;
+       }
+       else
 diff --git a/yabause/src/libretro/libretro.c b/yabause/src/libretro/libretro.c
-index a5c771f..007dacd 100644
+index a5c771f..04505cc 100644
 --- a/yabause/src/libretro/libretro.c
 +++ b/yabause/src/libretro/libretro.c
-@@ -1173,14 +1173,22 @@ unsigned retro_api_version(void)
+@@ -26,6 +26,7 @@
+ 
+ #include "cs0.h"
+ #include "cs2.h"
++#include "scsp.h"
+ 
+ #include "m68kcore.h"
+ #include "vidogl.h"
+@@ -1173,14 +1174,69 @@ unsigned retro_api_version(void)
      return RETRO_API_VERSION;
  }
  
@@ -10,9 +54,56 @@ index a5c771f..007dacd 100644
 +   id 2 = HWRAM $06000000 (1 MiB), id 3 = LWRAM $00200000 (1 MiB), id 4 = VDP2 VRAM (512 KiB) */
 +#include "memory.h"
 +static u8 dsy_buf[3][0x100000];
++extern u16 deepeel_cdlog[256][8];
++extern u32 deepeel_cdlog_total;
++static u8 dsy_cdlog[16 + 256 * 16];
  void *retro_get_memory_data(unsigned id)
  {
 -   return NULL;
++   if (id == 8) {
++      memset(dsy_cdlog, 0, 16);
++      for (int k = 0; k < 4; k++) dsy_cdlog[k] = (u8)(deepeel_cdlog_total >> (8 * k));
++      {   // header bytes 4..15: HIRQ, HIRQ mask, CR1..CR4 as they are now
++         const u16 r[6] = { Cs2Area->reg.HIRQ, Cs2Area->reg.HIRQMASK, Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4 };
++         for (int k = 0; k < 6; k++) { dsy_cdlog[4 + k * 2] = (u8)r[k]; dsy_cdlog[5 + k * 2] = (u8)(r[k] >> 8); }
++      }
++      for (int e = 0; e < 256; e++) for (int w = 0; w < 8; w++) { dsy_cdlog[16 + e * 16 + w * 2] = (u8)deepeel_cdlog[e][w]; dsy_cdlog[17 + e * 16 + w * 2] = (u8)(deepeel_cdlog[e][w] >> 8); }
++      return dsy_cdlog;
++   }
++   if (id == 9) {   // sound RAM as the SH-2 sees it (bus order), not Yabause's internal layout
++      static u8 snd_buf[0x80000];
++      for (u32 i = 0; i < 0x80000; i++) snd_buf[i] = MappedMemoryReadByteNocache(MSH2, 0x25a00000u + i);
++      return snd_buf;
++   }
++   if (id >= 10 && id <= 15) {   // deepeel DSY blocks: SH-2 registers (master 10, slave 11), SCU 12, SMPC 13, SCSP 14, VDP1 registers 15; all in bus (big endian) order
++      static u8 hw_buf[6][0x1000];
++      u8 *o = hw_buf[id - 10];
++      if (id == 10 || id == 11) {
++         const sh2regs_struct *r = &(id == 10 ? MSH2 : SSH2)->regs;
++         u32 w[24]; memset(w, 0, sizeof w);
++         for (int k = 0; k < 16; k++) w[k] = r->R[k];
++         w[16] = r->PC; w[17] = r->PR; w[18] = r->SR.all; w[19] = r->GBR; w[20] = r->VBR; w[21] = r->MACH; w[22] = r->MACL;
++         for (int k = 0; k < 24; k++) for (int b = 0; b < 4; b++) o[k * 4 + b] = (u8)(w[k] >> (24 - 8 * b));
++      } else if (id == 12) {   // SCU $25FE0000..$FF, the DSP port registers ($80-$8F) left out (reads advance the DSP)
++         memset(o, 0, 0x100);
++         for (u32 a = 0; a < 0x100; a += 4) if (a < 0x80 || a >= 0x90) { u32 v = MappedMemoryReadLongNocache(MSH2, 0x25fe0000u + a); for (int b = 0; b < 4; b++) o[a + b] = (u8)(v >> (24 - 8 * b)); }
++      } else if (id == 13) for (u32 i = 0; i < 0x80; i++) o[i] = MappedMemoryReadByteNocache(MSH2, 0x20100000u + i);
++      else if (id == 14) for (u32 i = 0; i < 0x1000; i++) o[i] = MappedMemoryReadByteNocache(MSH2, 0x25b00000u + i);
++      else {   // VDP1 TVMR FBCR PTMR EWDR EWLR EWRR ENDR(unused) EDSR LOPR COPR MODR as 16-bit big endian words at the hardware offsets
++         const u16 v[12] = { Vdp1Regs->TVMR, Vdp1Regs->FBCR, Vdp1Regs->PTMR, Vdp1Regs->EWDR, Vdp1Regs->EWLR, Vdp1Regs->EWRR, Vdp1Regs->ENDR, Vdp1Regs->EDSR, Vdp1Regs->LOPR, Vdp1Regs->COPR, Vdp1Regs->MODR, 0 };
++         memset(o, 0, 0x20);
++         for (int k = 0; k < 11; k++) { o[k * 2] = (u8)(v[k] >> 8); o[k * 2 + 1] = (u8)v[k]; }
++      }
++      return o;
++   }
++   if (id == 6) {   // VDP2 registers, bus order (Yabause keeps host-endian 16-bit words)
++      static u8 v2[0x200];
++      for (int i = 0; i < 0x100; i++) { v2[i * 2] = (u8)(((u16 *)Vdp2Regs)[i] >> 8); v2[i * 2 + 1] = (u8)((u16 *)Vdp2Regs)[i]; }
++      return v2;
++   }
++   if (id == 5) { return Vdp2ColorRam; }
++   if (id == 7) return Vdp1Ram;
++   if (id == 4) return Vdp2Ram;
 +   if (id < 2 || id > 4) return NULL;
 +   const u32 base = id == 2 ? 0x06000000u : id == 3 ? 0x00200000u : 0x05e00000u;
 +   const u32 n = id == 4 ? 0x80000u : 0x100000u;
@@ -23,11 +114,11 @@ index a5c771f..007dacd 100644
  size_t retro_get_memory_size(unsigned id)
  {
 -   return 0;
-+   return id == 2 || id == 3 ? 0x100000 : id == 4 ? 0x80000 : 0;
++   return id == 2 || id == 3 ? 0x100000 : id == 4 ? 0x80000 : id == 5 ? 0x1000 : id == 6 ? 0x200 : id == 7 ? 0x80000 : id == 8 ? 16 + 256 * 16 : id == 9 ? 0x80000 : id == 10 || id == 11 ? 0x60 : id == 12 ? 0x100 : id == 13 ? 0x80 : id == 14 ? 0x1000 : id == 15 ? 0x20 : 0;
  }
  
  void retro_deinit(void)
-@@ -1195,8 +1203,10 @@ void retro_reset(void)
+@@ -1195,8 +1251,10 @@ void retro_reset(void)
     YabauseSetDecilineMode(1);
  }
  

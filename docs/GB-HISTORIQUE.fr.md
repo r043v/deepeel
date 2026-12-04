@@ -5551,3 +5551,7 @@ En campagne de couverture, la fin de chaque film est suivie d'au moins
 sans nouveau code ni nouvelles données ROM. La stagnation en cours de
 film découvert automatiquement passe à 43 200 trames. Les films choisis
 explicitement sont rejoués jusqu'au bout.
+
+## 0.520.0 — Saturn : domaines DSY3 complets
+
+`deepeel desync` compare maintenant aussi, natif contre Yabause : `cram`, `vdp2reg`, `vdp1` (VRAM VDP1), `vdp1reg`, `sh2` et `sh2s` (registres des deux SH-2), `scu`, `smpc`, `scsp`. Le patch de l'oracle (`tools/yabause_dsy.patch`) expose les ids 10-15 en ordre bus (big endian). Reste à couvrir : tampon d'image VDP1 et image finale, événements d'interruption côté oracle, second oracle (Ymir) hors `cdlog`.
