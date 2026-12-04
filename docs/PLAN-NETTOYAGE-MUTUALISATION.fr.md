@@ -61,7 +61,7 @@ les binaires Windows (Wine), mais l'oracle lsnes de la matrice SNES est déjà l
 d'écran (B1) ; il n'y a pas de flux supplémentaire à écrire côté lsnes. Renommage de palette : vérifié sur NES et sur
 GB (SML, BizHawk 2.9.1 : écran 0,00 % alors que 1 666 octets de RAM diffèrent à la trame 1) ; SMS passe par le même
 chemin (10 films avec écran). Restent : EmuHawk SNES sous Wine (flux d'écran à écrire), PCE (pas de flux d'écran côté
-source), WS (non essayé).*
+source) ; WS n'a aucun film dans l'inventaire de la matrice (rien à rejouer).*
 
 **B4. Rejouer la matrice de compatibilité (M, long à tourner)** avec le critère d'écran, régénérer
 `docs/COMPATIBILITE-MATRICE.fr.md`, la lier depuis `docs/COMPATIBILITE-EMULATEURS.fr.md`. Valider les
