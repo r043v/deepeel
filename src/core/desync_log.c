@@ -23,6 +23,7 @@ static int load(const char *path, const char *domain, unsigned header, unsigned 
             uint32_t total = b->d[0] | b->d[1] << 8 | b->d[2] << 16 | (uint32_t)b->d[3] << 24;
             unsigned ring = (b->len - header) / entry;
             if (!seen) { prev = total > ring ? total - ring : 0; seen = 1; if (total > ring) q->lost = total - ring; }
+            if (getenv("DP_LOG_DEBUG")) fprintf(stderr, "f%u total %u prev %u\n", rec.frame, total, prev);
             uint32_t fresh = total - prev;
             if (fresh > ring) { q->lost += fresh - ring; fresh = ring; }
             for (uint32_t k = 0; k < fresh; k++) {
@@ -48,12 +49,28 @@ static void show(const char *tag, const Seq *q, size_t i, unsigned entry, const 
     printf("\n");
 }
 
+// --mask-op HH=w,w: the 16-bit words w (0-7: command CR1..CR4, response CR1..CR4) of the entries whose command opcode is HH are
+// ignored (zeroed in both logs): a field that depends on the INPUT (disc size, ...) rather than on the behaviour under test.
+typedef struct { unsigned op, words; } Mask;
+static void apply_mask(Seq *q, unsigned entry, const Mask *m, int nm) {
+    for (size_t i = 0; i < q->n; i++) for (int k = 0; k < nm; k++) {
+        uint8_t *e = q->e + i * entry;
+        if (e[1] != m[k].op) continue;
+        for (unsigned w = 0; w < 8 && w * 2 + 1 < entry; w++) if (m[k].words >> w & 1) e[w * 2] = e[w * 2 + 1] = 0;
+    }
+}
+
 int dp_desync_log(int argc, char **argv) {
-    const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4, list = 0;
+    const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4, list = 0; Mask mask[16]; int nm = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--domain") && i + 1 < argc) domain = argv[++i];
         else if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--header") && i + 1 < argc) header = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--mask-op") && i + 1 < argc && nm < 16) {
+            char *eq; mask[nm].op = (unsigned)strtoul(argv[++i], &eq, 16); mask[nm].words = 0;
+            while (*eq == '=' || *eq == ',') mask[nm].words |= 1u << (strtoul(eq + 1, &eq, 10) & 7);
+            nm++;
+        }
         else if (!strcmp(argv[i], "--list") && i + 1 < argc) list = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--context") && i + 1 < argc) ctx = (unsigned)atoi(argv[++i]);
         else if (!a) a = argv[i]; else if (!b) b = argv[i];
@@ -61,6 +78,7 @@ int dp_desync_log(int argc, char **argv) {
     if (!a || !b || entry < 2) { fprintf(stderr, "usage: deepeel desync log A.dsy B.dsy [--domain cdlog] [--entry 16] [--header 16] [--context 4]\n"); return 2; }
     Seq x = {0}, y = {0};
     if (!load(a, domain, header, entry, &x) || !load(b, domain, header, entry, &y)) return 2;
+    apply_mask(&x, entry, mask, nm); apply_mask(&y, entry, mask, nm);
     if (list) {   // --list N: print the first N entries of each log, no comparison
         for (size_t k = 0; k < list; k++) show("A", &x, k, entry, NULL);
         for (size_t k = 0; k < list; k++) show("B", &y, k, entry, NULL);

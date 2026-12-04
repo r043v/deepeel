@@ -34,7 +34,7 @@ struct PcTracer final : debug::ISH2Tracer {
 // "cdlog" domain, same layout as the Yabause patch and the deepeel core: {u32 total, HIRQ, mask, CR1..CR4}, then a ring of 32
 // entries {command CR1..CR4, response CR1..CR4}.  Periodic status polls (00, 50, 51) are not logged, like the other two.
 struct CdLogTracer final : debug::ICDBlockTracer {
-    uint16 cmd[4] = {}, ring[32][8] = {};
+    uint16 cmd[4] = {}, ring[256][8] = {};
     uint32 total = 0;
     void ProcessCommand(uint16 a, uint16 b, uint16 c, uint16 d) override { cmd[0] = a; cmd[1] = b; cmd[2] = c; cmd[3] = d; }
     void ProcessCommandResponse(uint16 a, uint16 b, uint16 c, uint16 d) override {
@@ -42,17 +42,17 @@ struct CdLogTracer final : debug::ICDBlockTracer {
         if (getenv("YMIR_CD_ALL") && (g_frame % 100 == 0 || op != 0)) fprintf(stderr, "f%u %04x %04x %04x %04x -> %04x %04x %04x %04x\n", g_frame, cmd[0], cmd[1], cmd[2], cmd[3], a, b, c, d);
         if (op == 0x00 || op == 0x50 || op == 0x51) return;
         memmove(ring[0], ring[1], sizeof ring - sizeof ring[0]);
-        for (int i = 0; i < 4; i++) ring[31][i] = cmd[i];
-        ring[31][4] = a; ring[31][5] = b; ring[31][6] = c; ring[31][7] = d;
+        for (int i = 0; i < 4; i++) ring[255][i] = cmd[i];
+        ring[255][4] = a; ring[255][5] = b; ring[255][6] = c; ring[255][7] = d;
         total++;
     }
     void Export(Saturn &s, uint8 *o) const {
-        memset(o, 0, 528);
+        memset(o, 0, 4112);
         for (int k = 0; k < 4; k++) o[k] = (uint8)(total >> (8 * k));
         const uint16 now[6] = {s.mainBus.Peek<uint16>(0x25890008), s.mainBus.Peek<uint16>(0x2589000C), s.mainBus.Peek<uint16>(0x25890018),
                                s.mainBus.Peek<uint16>(0x2589001C), s.mainBus.Peek<uint16>(0x25890020), s.mainBus.Peek<uint16>(0x25890024)};
         for (int k = 0; k < 6; k++) { o[4 + 2 * k] = (uint8)now[k]; o[5 + 2 * k] = (uint8)(now[k] >> 8); }
-        for (int e = 0; e < 32; e++) for (int w = 0; w < 8; w++) { o[16 + e * 16 + w * 2] = (uint8)ring[e][w]; o[17 + e * 16 + w * 2] = (uint8)(ring[e][w] >> 8); }
+        for (int e = 0; e < 256; e++) for (int w = 0; w < 8; w++) { o[16 + e * 16 + w * 2] = (uint8)ring[e][w]; o[17 + e * 16 + w * 2] = (uint8)(ring[e][w] >> 8); }
     }
 };
 
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
     }
     const char *names[] = {"wram", "lram", "vram", "cram", "cdlog"};
     constexpr uint32 bases[] = {0x06000000, 0x00200000, 0x05e00000, 0x05f00000};
-    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 528};
+    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 4112};
     std::array<std::vector<uint8>, 5> domains;
     const uint8 *data[5];
     if (out.f) {

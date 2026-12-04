@@ -354,7 +354,7 @@ static uint64_t frame(DpMachine *m)
 static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
 {
     const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
-    static uint8_t cdlog[528];
+    static uint8_t cdlog[4112];
     saturn_cd_export_log(&((DpSaturn *)m->impl)->runtime, cdlog);   // CD block commands and responses, as the oracle patch exports them
     const DpDomain d[5] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
                             { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog } };
