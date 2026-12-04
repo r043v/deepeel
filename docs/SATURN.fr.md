@@ -415,3 +415,14 @@ n'émet plus de `$44` après le dernier `$48`. Méthode : filtrer par PC d'appel
 mélanger le BIOS réel (PC `$42xx`) et le jeu. Le BIOS réel et le HLE exécutent des codes
 différents avant la bibliothèque du jeu : la trame d'une trace Yabause n'est pas celle du
 noyau.
+
+## Services de sauvegarde (BUP) en HLE (2026-12-04)
+
+Sans image BIOS, le HLE répond aux appels BUP du jeu à des adresses de remplacement (`BUP_Init` en `$0007D600`,
+table de fonctions en `$0007D700`). Services pris en charge sur une mémoire interne formatée et vide : `Format`,
+`Stat`, `SelPart` (toujours la partition unique), `Dir` (0 fichier), `Read`/`Delete`/`Verify` (introuvable, code 5 ;
+mémoire non formatée : code 2). `Write` n'est pas pris en charge : l'appel s'arrête sur un fetch non mappé, ce qui
+signale le premier jeu qui écrit une sauvegarde. La sauvegarde interne est formatée par défaut
+(`SATURN_BACKUP_FORMAT=0` la laisse vierge). Observation de l'outil : Saturn Bomberman (US) atteint ainsi son
+menu principal (Traditional / QuickLink / NetLink Zone) sans ROM BIOS ; sans le formatage, il appelait `Dir`
+puis s'arrêtait sur l'écran de promotion NetLink.
