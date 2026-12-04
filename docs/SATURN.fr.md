@@ -482,5 +482,18 @@ nulles contre 758, une seule identique ; la CRAM du noyau est une rampe réguli�
 sont pourtant presque identiques à l'écran. Charger la VRAM de Yabause dans notre rendu (`SATURN_LOAD_VRAM`/`SATURN_LOAD_CRAM`, avec
 nos registres) donne une image brouillée dans les deux ordres d'octets : les deux exécutions n'ont pas la même disposition mémoire
 à cet instant, donc la VRAM ne se compare pas octet à octet sans aligner aussi les registres VDP2 (non exposés par l'oracle).
-Piste suivante : exposer les registres VDP2 de Yabause (id 6) pour rejouer son état complet dans `saturn_render`. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+Piste suivante (faite, voir ci-dessous) : les registres VDP2 de Yabause.
+
+**Résultat (2026-12-04) : les deux exécutions ne sont pas dans le même écran du jeu.** Les registres VDP2 de Yabause, rejoués depuis
+sa trace matérielle (`YB_HWTRACE`, les écritures de registres jusqu'à la trame 8000), donnent `TVMD` `$8000` (320x224), `BGON` `$000F`,
+`CHCTLA` `$0010` (NBG0 en cellules 256 couleurs) ; le noyau, à 80 millions de pas, `TVMD` `$80D2` (640x480 entrelacé), `BGON`
+`$0101`, `CHCTLA` `$001E` (NBG0 bitmap). Les écritures de `TVMD` de Yabause viennent de `$06001412`, `$06010212`, `$06010D3E`,
+`$06010D9E`, `$06002318` puis `$0609B742` et jamais de `$80D2` ; celles du noyau viennent toutes de `$06062BEA`, une routine générique
+qui copie une table de registres VDP2 de `$0608E6F0` : le jeu y a placé la configuration haute résolution. Le noyau ne passe donc
+pas par les mêmes écritures d'initialisation que Yabause : l'écran que l'on compare est le splash en haute résolution
+(`SPLASH2.GIF`, chaînes `NETLOGO`/`SATLOGO` présentes dans le jeu), pas l'écran-titre de Yabause. Le contour vert n'est donc pas
+comparable tel quel à Yabause : il faut d'abord faire suivre au noyau le même chemin (la condition qui choisit la configuration
+haute résolution avant `$06062BEA` est la cause à trouver ; elle est probablement liée à l'état laissé par le BIOS HLE).
+Outils : `SATURN_DUMP_WRAM`/`SATURN_DUMP_VRAM` (images brutes), l'oracle expose `Vdp2Regs` (id 6) et `Vdp1Ram` (id 7) ;
+les registres de l'id 6 de Yabause sont incohérents (copie interne), la trace `YB_HWTRACE` est la référence fiable. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
