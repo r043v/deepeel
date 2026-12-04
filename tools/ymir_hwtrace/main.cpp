@@ -2,6 +2,7 @@
 // (YB_HWTRACE) and the deepeel core (DP_SATURN_HWTRACE): {frame, pc, addr, value, info = write | width << 8 | cpu << 16}.
 // Needs the bus probe patch in ymir-core (sys/bus.hpp, g_busProbe).  Usage: ymir_hwtrace BIOS DISC.mds FRAMES OUT.hw [OUT.dsy]
 #include <ymir/core/types.hpp>
+#include <ymir/debug/cdblock_tracer_base.hpp>
 #include <ymir/debug/sh2_tracer_base.hpp>
 #include <ymir/media/loader/loader.hpp>
 #include <ymir/sys/bus.hpp>
@@ -14,6 +15,7 @@ extern "C" {
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <vector>
@@ -27,6 +29,31 @@ struct PcTracer final : debug::ISH2Tracer {
     uint32 cpu;
     explicit PcTracer(uint32 c) : cpu(c) {}
     void ExecuteInstruction(uint32 pc, uint16, bool) override { g_pc = pc; g_cpu = cpu; }
+};
+
+// "cdlog" domain, same layout as the Yabause patch and the deepeel core: {u32 total, HIRQ, mask, CR1..CR4}, then a ring of 32
+// entries {command CR1..CR4, response CR1..CR4}.  Periodic status polls (00, 50, 51) are not logged, like the other two.
+struct CdLogTracer final : debug::ICDBlockTracer {
+    uint16 cmd[4] = {}, ring[32][8] = {};
+    uint32 total = 0;
+    void ProcessCommand(uint16 a, uint16 b, uint16 c, uint16 d) override { cmd[0] = a; cmd[1] = b; cmd[2] = c; cmd[3] = d; }
+    void ProcessCommandResponse(uint16 a, uint16 b, uint16 c, uint16 d) override {
+        const unsigned op = cmd[0] >> 8;
+        if (getenv("YMIR_CD_ALL") && (g_frame % 100 == 0 || op != 0)) fprintf(stderr, "f%u %04x %04x %04x %04x -> %04x %04x %04x %04x\n", g_frame, cmd[0], cmd[1], cmd[2], cmd[3], a, b, c, d);
+        if (op == 0x00 || op == 0x50 || op == 0x51) return;
+        memmove(ring[0], ring[1], sizeof ring - sizeof ring[0]);
+        for (int i = 0; i < 4; i++) ring[31][i] = cmd[i];
+        ring[31][4] = a; ring[31][5] = b; ring[31][6] = c; ring[31][7] = d;
+        total++;
+    }
+    void Export(Saturn &s, uint8 *o) const {
+        memset(o, 0, 528);
+        for (int k = 0; k < 4; k++) o[k] = (uint8)(total >> (8 * k));
+        const uint16 now[6] = {s.mainBus.Peek<uint16>(0x25890008), s.mainBus.Peek<uint16>(0x2589000C), s.mainBus.Peek<uint16>(0x25890018),
+                               s.mainBus.Peek<uint16>(0x2589001C), s.mainBus.Peek<uint16>(0x25890020), s.mainBus.Peek<uint16>(0x25890024)};
+        for (int k = 0; k < 6; k++) { o[4 + 2 * k] = (uint8)now[k]; o[5 + 2 * k] = (uint8)(now[k] >> 8); }
+        for (int e = 0; e < 32; e++) for (int w = 0; w < 8; w++) { o[16 + e * 16 + w * 2] = (uint8)ring[e][w]; o[17 + e * 16 + w * 2] = (uint8)(ring[e][w] >> 8); }
+    }
 };
 
 // Same register regions as deepeel's hw_region (physical addresses).
@@ -51,13 +78,21 @@ int main(int argc, char **argv) {
     saturn.LoadIPL(std::span<uint8, sys::kIPLSize>(bios.data(), sys::kIPLSize));
     media::Disc disc{};
     if (!media::LoadDisc(argv[2], disc, false, [](media::MessageType, std::string m) { fprintf(stderr, "%s\n", m.c_str()); })) { fprintf(stderr, "disc load failed\n"); return 1; }
-    saturn.LoadDisc(std::move(disc));
     saturn.configuration.rtc.mode = core::config::rtc::Mode::Virtual;
+    {   // a fresh SMPC has no saved settings: the BIOS would wait in its language / clock screen
+        smpc::PersistentSMPCData settings{};
+        settings.STE = true;
+        saturn.SMPC.LoadPersistentData(settings);
+    }
     saturn.Reset(true);
+    saturn.LoadDisc(std::move(disc));   // after the reset: the drive reports the new disc to the BIOS like a closed tray
     saturn.SMPC.GetRTC().SetDateTime({1993, 12, 31, 5, 23, 59, 59});
+    fprintf(stderr, "tray open: %d\n", (int)saturn.IsTrayOpen());
     PcTracer master(0), slave(1);
     saturn.masterSH2.UseTracer(&master);
     saturn.slaveSH2.UseTracer(&slave);
+    CdLogTracer cdlog;
+    saturn.CDBlock.UseTracer(&cdlog);
     saturn.EnableDebugTracing(true);
     g_out = fopen(argv[4], "wb");
     sys::g_busProbe = probe;
@@ -68,11 +103,11 @@ int main(int argc, char **argv) {
         if (g_out) fclose(g_out);
         return 1;
     }
-    const char *names[] = {"wram", "lram", "vram", "cram"};
+    const char *names[] = {"wram", "lram", "vram", "cram", "cdlog"};
     constexpr uint32 bases[] = {0x06000000, 0x00200000, 0x05e00000, 0x05f00000};
-    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000};
-    std::array<std::vector<uint8>, 4> domains;
-    const uint8 *data[4];
+    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 528};
+    std::array<std::vector<uint8>, 5> domains;
+    const uint8 *data[5];
     if (out.f) {
         for (size_t j = 0; j < domains.size(); ++j) {
             domains[j].resize(sizes[j]);
@@ -85,11 +120,12 @@ int main(int argc, char **argv) {
         g_frame = (uint32)i;
         saturn.RunFrame();
         if (!out.f) continue;
-        for (size_t j = 0; j < domains.size(); ++j) {
+        for (size_t j = 0; j < 4; ++j) {
             for (uint32 offset = 0; offset < sizes[j]; ++offset) {
                 domains[j][offset] = saturn.mainBus.Peek<uint8>(bases[j] + offset);
             }
         }
+        cdlog.Export(saturn, domains[4].data());
         ok = dp_dsy_frame(&out, (uint32)i + 1, domains.size(), names, data, sizes);
     }
     if (out.f) dp_dsy_close(&out);

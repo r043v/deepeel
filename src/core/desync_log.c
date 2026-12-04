@@ -49,17 +49,23 @@ static void show(const char *tag, const Seq *q, size_t i, unsigned entry, const 
 }
 
 int dp_desync_log(int argc, char **argv) {
-    const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4;
+    const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4, list = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--domain") && i + 1 < argc) domain = argv[++i];
         else if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--header") && i + 1 < argc) header = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--list") && i + 1 < argc) list = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--context") && i + 1 < argc) ctx = (unsigned)atoi(argv[++i]);
         else if (!a) a = argv[i]; else if (!b) b = argv[i];
     }
     if (!a || !b || entry < 2) { fprintf(stderr, "usage: deepeel desync log A.dsy B.dsy [--domain cdlog] [--entry 16] [--header 16] [--context 4]\n"); return 2; }
     Seq x = {0}, y = {0};
     if (!load(a, domain, header, entry, &x) || !load(b, domain, header, entry, &y)) return 2;
+    if (list) {   // --list N: print the first N entries of each log, no comparison
+        for (size_t k = 0; k < list; k++) show("A", &x, k, entry, NULL);
+        for (size_t k = 0; k < list; k++) show("B", &y, k, entry, NULL);
+        return 0;
+    }
     printf("%s: A %zu entries (%u lost before the first frame), B %zu entries (%u lost)\n", domain, x.n, x.lost, y.n, y.lost);
     // longest common run over every alignment (the logs are short: a few thousand entries)
     size_t best = 0, bi = 0, bj = 0;
