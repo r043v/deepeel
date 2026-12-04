@@ -460,5 +460,10 @@ le pixel vaut 0 mais est opaque (`SPD`), que le tampon de sprite (0 = rien de de
 ou l'ombre de sprite (`SDCTL` = `$0101` : ombre activée sur NBG0).
 Vérification de la première piste : le tampon VDP1 est vide à cet instant (le rendu redessine la liste de commandes à chaque
 trame) et la liste contient un polygone `colr=0` (`pmod=$00E0`). Un code de sprite 0 en mode palette est cependant transparent sur
-le matériel, donc ce polygone ne peut pas cacher le contour : la première piste est écartée. Reste l'ombre de sprite. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+le matériel, donc ce polygone ne peut pas cacher le contour : la première piste est écartée. Reste l'ombre de sprite.
+Mesure suivante : NBG0 est ici un **bitmap 256 couleurs** (`CHCTLA` bits 6-4 = 1, bitmap), et les pixels du contour valent
+bien le code 4 avec une palette 0 et `CRAOFA` 0 : l'index lu est correct, ce n'est ni un décalage de palette ni un sprite. Le
+contenu de la CRAM[4..6] (`$80E0`, `$BCE0`, `$DCE0`, une rampe vert-bleu) est celui que le jeu a écrit. Reste à comparer le
+contenu de la CRAM de Yabause à la même trame (le noir viendrait d'une écriture CRAM que nous n'exécutons pas, ou d'un écran
+de fond différent), ce qui demande un dump de CRAM côté Yabause. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
