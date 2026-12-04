@@ -5560,6 +5560,11 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.524.2 — Saturn : décodage par table, IRQ par bits
+
+- `saturn_decode` : table de 65536 entrées remplie avant `main` ; `saturn_irq_ready` ne visite que les sources en attente.
+- 900 trames : 39,5 s → 33 s ; DSY identique octet pour octet.
+
 ## 0.524.1 — Saturn : accélération du cœur (×2)
 
 - `getenv` retiré du chemin par instruction (`DEEPEEL_SAT_WATCHPC` mis en cache) : ≈ 9 % du temps.
