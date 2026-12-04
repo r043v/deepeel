@@ -61,7 +61,7 @@ static void apply_mask(Seq *q, unsigned entry, const Mask *m, int nm) {
 }
 
 int dp_desync_log(int argc, char **argv) {
-    const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4, list = 0; Mask mask[16]; int nm = 0;
+    const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4, list = 0; Mask mask[16]; int nm = 0; unsigned ign = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--domain") && i + 1 < argc) domain = argv[++i];
         else if (!strcmp(argv[i], "--entry") && i + 1 < argc) entry = (unsigned)atoi(argv[++i]);
@@ -71,6 +71,7 @@ int dp_desync_log(int argc, char **argv) {
             while (*eq == '=' || *eq == ',') mask[nm].words |= 1u << (strtoul(eq + 1, &eq, 10) & 7);
             nm++;
         }
+        else if (!strcmp(argv[i], "--ignore-word") && i + 1 < argc) ign |= 1u << (atoi(argv[++i]) & 31);
         else if (!strcmp(argv[i], "--list") && i + 1 < argc) list = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--context") && i + 1 < argc) ctx = (unsigned)atoi(argv[++i]);
         else if (!a) a = argv[i]; else if (!b) b = argv[i];
@@ -79,6 +80,8 @@ int dp_desync_log(int argc, char **argv) {
     Seq x = {0}, y = {0};
     if (!load(a, domain, header, entry, &x) || !load(b, domain, header, entry, &y)) return 2;
     apply_mask(&x, entry, mask, nm); apply_mask(&y, entry, mask, nm);
+    if (ign) for (Seq *q = &x; q; q = q == &x ? &y : NULL)   // --ignore-word W: 16-bit word W (entry byte 2W) is zeroed in both logs (clock, source numbering...)
+        for (size_t i = 0; i < q->n; i++) for (unsigned w = 0; w * 2 + 1 < entry; w++) if (ign >> w & 1) q->e[i * entry + w * 2] = q->e[i * entry + w * 2 + 1] = 0;
     if (list) {   // --list N: print the first N entries of each log, no comparison
         for (size_t k = 0; k < list; k++) show("A", &x, k, entry, NULL);
         for (size_t k = 0; k < list; k++) show("B", &y, k, entry, NULL);

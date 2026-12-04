@@ -5566,6 +5566,12 @@ Nouveau domaine DSY `irqlog` (natif) : toutes les interruptions prises, SH-2 ma�
 (horloge machine, pc interrompu, vecteur, source, CPU, niveau), anneau de 256 comme `cdlog`. Comparable avec
 `deepeel desync log A B --domain irqlog` (alignement sur la plus longue suite commune) ; l'oracle ne l'écrit pas encore
 (il faut un correctif Yabause/Ymir), donc aujourd'hui il sert à comparer deux exécutions natives et à lire la chronologie.
+Complément (même version) : `irqlog` ne contient que le SH-2 maître, `irqlog68` le 68000 son ; `desync log` accepte
+`--ignore-word W` (mot 16 bits de l'entrée mis à zéro des deux côtés : horloge = mots 0-1, pc = mots 2-3, source = mot 5).
+`tools/ymir_hwtrace` écrit maintenant `irqlog` (tracer `Interrupt` de Ymir, horloge à 0), `sound`, `scsp`, `vdp1`, `vdp1reg`
+et `vdp2reg` par lectures sans effet de bord, en plus des cinq domaines précédents. Observation (700 trames, BIOS HLE natif
+contre BIOS réel Ymir) : les suites de vecteurs concordent sur 155 entrées puis le natif lève des rafales de vecteur 0x68
+(5 en une trame, f67) que Ymir ne lève pas — piste à suivre.
 
 ## 0.523.0 — Saturn : le 68000 du son est émulé (2026-12-04)
 

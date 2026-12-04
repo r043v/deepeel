@@ -25,11 +25,29 @@ using namespace ymir;
 static FILE *g_out;
 static uint32 g_frame, g_pc, g_cpu;
 
+// "irqlog" domain (master SH-2 interrupts), same layout as the deepeel core: {clock u32 (0 here), interrupted pc u32, vector u16,
+// source u8, cpu u8, level u8}; ring of 256 right-aligned, header = total.  Compare with `desync log --domain irqlog --ignore-word 0
+// --ignore-word 1 --ignore-word 5` (clock and source numbering differ between cores).
+static uint8 g_irq[256][16];
+static uint32 g_irq_total;
 struct PcTracer final : debug::ISH2Tracer {
     uint32 cpu;
     explicit PcTracer(uint32 c) : cpu(c) {}
     void ExecuteInstruction(uint32 pc, uint16, bool) override { g_pc = pc; g_cpu = cpu; }
+    void Interrupt(uint8 vec, uint8 level, sh2::InterruptSource, uint32 pc) override {
+        if (cpu) return;
+        uint8 *e = g_irq[g_irq_total++ & 255u];
+        memset(e, 0, 16);
+        for (int i = 0; i < 4; i++) e[4 + i] = (uint8)(pc >> (8 * i));
+        e[8] = vec; e[12] = level;
+    }
 };
+static void export_irq(uint8 *o) {
+    const uint32 n = g_irq_total < 256 ? g_irq_total : 256;
+    memset(o, 0, 4112);
+    for (int i = 0; i < 4; i++) o[i] = (uint8)(g_irq_total >> (8 * i));
+    for (uint32 k = 0; k < n; k++) memcpy(o + 16 + (256 - n + k) * 16, g_irq[(g_irq_total - n + k) & 255u], 16);
+}
 
 // "cdlog" domain, same layout as the Yabause patch and the deepeel core: {u32 total, HIRQ, mask, CR1..CR4}, then a ring of 32
 // entries {command CR1..CR4, response CR1..CR4}.  Periodic status polls (00, 50, 51) are not logged, like the other two.
@@ -103,11 +121,12 @@ int main(int argc, char **argv) {
         if (g_out) fclose(g_out);
         return 1;
     }
-    const char *names[] = {"wram", "lram", "vram", "cram", "cdlog"};
-    constexpr uint32 bases[] = {0x06000000, 0x00200000, 0x05e00000, 0x05f00000};
-    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 4112};
-    std::array<std::vector<uint8>, 5> domains;
-    const uint8 *data[5];
+    const char *names[] = {"wram", "lram", "vram", "cram", "cdlog", "irqlog", "sound", "scsp", "vdp1reg", "vdp2reg", "vdp1"};
+    constexpr uint32 bases[] = {0x06000000, 0x00200000, 0x05e00000, 0x05f00000, 0, 0, 0x05a00000, 0x05b00000, 0x05d00000, 0x05f80000, 0x05c00000};
+    constexpr uint32 sizes[] = {0x100000, 0x100000, 0x80000, 0x1000, 4112, 4112, 0x80000, 0x1000, 0x20, 0x200, 0x80000};
+    constexpr size_t NDOM = 11;
+    std::array<std::vector<uint8>, NDOM> domains;
+    const uint8 *data[NDOM];
     if (out.f) {
         for (size_t j = 0; j < domains.size(); ++j) {
             domains[j].resize(sizes[j]);
@@ -120,12 +139,14 @@ int main(int argc, char **argv) {
         g_frame = (uint32)i;
         saturn.RunFrame();
         if (!out.f) continue;
-        for (size_t j = 0; j < 4; ++j) {
+        for (size_t j = 0; j < NDOM; ++j) {
+            if (j == 4 || j == 5) continue;
             for (uint32 offset = 0; offset < sizes[j]; ++offset) {
                 domains[j][offset] = saturn.mainBus.Peek<uint8>(bases[j] + offset);
             }
         }
         cdlog.Export(saturn, domains[4].data());
+        export_irq(domains[5].data());
         ok = dp_dsy_frame(&out, (uint32)i + 1, domains.size(), names, data, sizes);
     }
     if (out.f) dp_dsy_close(&out);
