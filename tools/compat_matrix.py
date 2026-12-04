@@ -58,6 +58,17 @@ def film_rom_mismatch(movie, rom_path):
     data = open(rom_path, "rb").read()
     return m.group(1).lower() not in (hashlib.sha1(data).hexdigest(), hashlib.sha1(data[16:]).hexdigest())
 
+def film_starts_from_savestate(movie):
+    """True for an .fm2 with an embedded savestate line or a .bk2 flagged StartsFromSavestate: the zero-RAM cold start cannot match it."""
+    try:
+        if movie.endswith(".bk2"): return "StartsFromSavestate" in zipfile.ZipFile(movie).read("Header.txt").decode("utf-8", "replace")
+        if movie.endswith(".fm2"):
+            for l in open(movie, errors="replace"):
+                if l.startswith("savestate "): return True
+                if l.startswith("|"): break
+    except (OSError, KeyError, zipfile.BadZipFile): pass
+    return False
+
 def run_case(plat, rom, c, frames):
     # the tool reports only the first divergence: follow transient ones (healed_frame) to see whether the run ends in a match or a sustained divergence
     ff, blips, res = 0, [], None
@@ -130,6 +141,7 @@ def main():
             for rom in roms:
                 if not os.path.exists(R + "/" + rom): continue
                 res = run_case(plat_, rom, c, frames)
+                if res.startswith("diverged") and film_starts_from_savestate(c["file"]): res = "error: the film starts from a savestate, cold start cannot match"
                 if res.startswith("diverged") and film_rom_mismatch(c["file"], R + "/" + rom): res = "error: ROM SHA1 differs from the film header, divergence not attributable"
                 for fb in (1000, 400, 150):
                     if "capture window" not in res: break

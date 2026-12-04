@@ -85,41 +85,41 @@ Un émulateur s'arrête après 2 synchros confirmées (au plus 3 essais). Les r�
 
 | | Émulateur (révision) | Films rejoués | Détail |
 |---|---|---|---|
-| 🟠 | 100th_Coin's Hot Swap Fork of BizHawk 2.8 | 8197S | 8197S : diverge trame 1565 (1 o., transient) |
-| 🔴 | BizHawk 1.11.9.1 | 5389S | 5389S : diverge trame 2 (3 o., sustained) |
-| 🔴 | BizHawk 1.13.2 | 7901S | 7901S : diverge trame 2 (3 o., sustained) |
+| 🟢 | 100th_Coin's Hot Swap Fork of BizHawk 2.8 | 8197S | 8197S : S (3000 frames, screen 0.03% mean, 0/3000 frames over 5%, longest run 0; diverged (frame 1565, domain wram, byte 0x228, 0x00 / 0xf8, 1 byte(s) differ, transient)) |
+| 🟠 | BizHawk 1.11.9.1 | 5389S | non testable : ROM SHA1 differs from the film header, divergence not attributable |
+| 🟠 | BizHawk 1.13.2 | 7901S | non testable : ROM SHA1 differs from the film header, divergence not attributable |
 | 🟠 | BizHawk 1.7.3 | 4382S | non testable : desync run: /home/m/dev/memscan/build/tasdb/movies/1/4382S/Super Mario Bros.bk2: no |
-| 🟢 | BizHawk 2.10 | 10643S, 9753S | 10643S : S (3000 frames); 9753S : S (3000 frames) |
-| 🟢 | BizHawk 2.2.2 | 6018S | 6018S : S (3000 frames) |
-| 🟢 | BizHawk 2.3.0 | 6071S | 6071S : S (3000 frames) |
-| 🟢 | BizHawk 2.3.1 | 6378S | 6378S : S (400 frames) |
-| 🟢 | BizHawk 2.6.2 | 7205S, 7307S | 7205S : S (3000 frames); 7307S : S (1000 frames) |
-| 🔴 | BizHawk 2.8 | 6028M, 6052M, 9125S | 6028M : diverge trame 6 (4 o., sustained); 6052M : diverge trame 6 (4 o., sustained); 9125S : diverge trame 6 (4 o., sustained) |
-| 🟠 | BizHawk 2.9.1 | 6012M, 8415S, 8991S | 6012M : S (3000 frames); 8415S : diverge trame 35 (1 o., transient); 8991S : S (3000 frames) |
-| 🟠 | BizHawk 2.9.2 - dev build | 9450S | 9450S : diverge trame 35 (1 o., transient) |
-| 🟠 | BizHawk 2.9.2.0 | 9135S | 9135S : diverge trame 35 (1 o., transient) |
-| 🟢 | FCEUX 2.0.0 | 3212S | 3212S : S (3000 frames) |
-| 🟢 | FCEUX 2.0.2 | 1330M, 2362S | 1330M : S (3000 frames); 2362S : S (3000 frames) |
-| 🟢 | FCEUX 2.1.0 | 2355S | 2355S : S (3000 frames) |
-| 🟢 | FCEUX 2.1.0a | 2330S, 2344S | 2330S : S (3000 frames); 2344S : S (3000 frames) |
-| 🟢 | FCEUX 2.1.1 | 1331M, 2361S | 1331M : S (3000 frames); 2361S : S (3000 frames) |
-| 🟠 | FCEUX 2.1.2 | 2753S, 5426S | 2753S : S (3000 frames); 5426S : diverge trame 105 (2 o., sustained) |
-| 🟢 | FCEUX 2.1.3 | 3055S, 3100S | 3055S : S (3000 frames); 3100S : S (1000 frames) |
-| 🟢 | FCEUX 2.1.4a | 1962M, 3078S | 1962M : S (3000 frames); 3078S : S (3000 frames) |
-| 🟠 | FCEUX 2.1.5 | 3298S, 3382S, 3507S | 3298S : diverge trame 302 (2 o., sustained); 3382S : S (3000 frames); 3507S : S (3000 frames) |
-| 🟢 | FCEUX 2.2.0 | 4383S | 4383S : S (3000 frames) |
-| 🟢 | FCEUX 2.2.0.2776 | 5146S | 5146S : S (3000 frames) |
-| 🟢 | FCEUX 2.2.1 | 2676M, 2977M | 2676M : S (3000 frames); 2977M : S (3000 frames) |
-| 🟢 | FCEUX 2.2.2 | 4444M, 4634S | 4444M : S (3000 frames); 4634S : S (400 frames) |
-| 🟢 | FCEUX 2.2.3 | 1332M, 1349M | 1332M : S (3000 frames); 1349M : S (3000 frames) |
-| 🟢 | FCEUX 2.3.0 | 7110S | 7110S : S (3000 frames) |
-| 🟢 | FCEUX 2.3.3 | 5659S | 5659S : S (3000 frames) |
-| 🟢 | FCEUX 2.4.0 | 7305S | 7305S : S (3000 frames) |
-| 🟢 | FCEUX 2.6.4 | 10180S, 6555M | 10180S : S (3000 frames); 6555M : S (3000 frames) |
-| 🟢 | FCEUX 2.6.5 | 8055S, 8588S | 8055S : S (3000 frames); 8588S : S (3000 frames) |
-| 🟠 | FCEUX 2.6.6 | 10555S, 10708S, 6785M | 10555S : diverge trame 1 (1104 o., sustained); 10708S : S (3000 frames); 6785M : S (3000 frames) |
-| 🟢 | FCEUX 2.6.6 New PPU | 10514S | 10514S : S (3000 frames) |
-| 🟢 | FCEUX 2.8.0 | 10859S | 10859S : S (3000 frames) |
+| 🟢 | BizHawk 2.10 | 10643S, 9753S | 10643S : S (3000 frames, screen 0.01% mean, 0/3000 frames over 5%, longest run 0; RAM equal); 9753S : S (3000 frames, screen 0.01% mean, 0/3000 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | BizHawk 2.2.2 | 6018S | 6018S : S (3000 frames, screen 0.01% mean, 0/3000 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | BizHawk 2.3.0 | 6071S | 6071S : S (3000 frames, screen 0.02% mean, 0/3000 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | BizHawk 2.3.1 | 6378S | 6378S : S (400 frames, screen 0.00% mean, 0/400 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | BizHawk 2.6.2 | 7205S, 7307S | 7205S : S (3000 frames, screen 0.00% mean, 0/3000 frames over 5%, longest run 0; RAM equal); 7307S : S (1000 frames, screen 0.00% mean, 0/1000 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | BizHawk 2.8 | 8165S | 8165S : S (1000 frames, screen 0.00% mean, 0/1000 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | BizHawk 2.9.1 | 6012M, 8415S | 6012M : S (3000 frames, screen 0.00% mean, 0/3000 frames over 5%, longest run 0; RAM equal); 8415S : S (3000 frames, screen 0.00% mean, 0/3000 frames over 5%, longest run 0; diverged (frame 35, domain wram, byte 0x228, 0x00 / 0xf8, 1 byte(s) differ, transient)) |
+| 🟢 | BizHawk 2.9.2 - dev build | 9450S | 9450S : S (3000 frames, screen 0.00% mean, 0/3000 frames over 5%, longest run 0; diverged (frame 35, domain wram, byte 0x228, 0x00 / 0xf8, 1 byte(s) differ, transient)) |
+| 🟢 | BizHawk 2.9.2.0 | 9135S | 9135S : S (3000 frames, screen 0.01% mean, 0/3000 frames over 5%, longest run 0; diverged (frame 35, domain wram, byte 0x228, 0x00 / 0xf8, 1 byte(s) differ, transient)) |
+| 🟢 | FCEUX 2.0.0 | 3212S | 3212S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.0.2 | 1330M, 2362S | 1330M : S (3001 frames, screen 0.12% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 2362S : S (3001 frames, screen 0.12% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.1.0 | 2355S | 2355S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.1.0a | 2330S, 2344S | 2330S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 2344S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.1.1 | 1331M, 2361S | 1331M : S (3001 frames, screen 0.13% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 2361S : S (3001 frames, screen 0.13% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.1.2 | 2753S, 5426S | 2753S : S (3001 frames, screen 0.22% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 5426S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; diverged (frame 34, domain wram, byte 0x6fd, 0x00 / 0x10, 2 byte(s) differ, transient; fir) |
+| 🟢 | FCEUX 2.1.3 | 3055S, 3100S | 3055S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 3100S : S (1001 frames, screen 0.45% mean, 0/1001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.1.4a | 1962M, 3078S | 1962M : S (3001 frames, screen 0.13% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 3078S : S (3001 frames, screen 0.13% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.1.5 | 3298S, 3382S | 3298S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; diverged (frame 302, domain wram, byte 0x6fd, 0x00 / 0x01, 2 byte(s) differ, sustained)); 3382S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.2.0 | 4383S | 4383S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.2.0.2776 | 5146S | 5146S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.2.1 | 2676M, 2977M | 2676M : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 2977M : S (3001 frames, screen 0.25% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.2.2 | 4444M, 4634S | 4444M : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 4634S : S (401 frames, screen 1.07% mean, 0/401 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.2.3 | 1332M, 1349M | 1332M : S (3001 frames, screen 0.12% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 1349M : S (3001 frames, screen 0.13% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.3.0 | 7110S | 7110S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.3.3 | 5659S | 5659S : S (3001 frames, screen 0.25% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.4.0 | 7305S | 7305S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.6.4 | 10180S, 6555M | 10180S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 6555M : S (3001 frames, screen 0.13% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.6.5 | 8055S, 8588S | 8055S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 8588S : S (3001 frames, screen 0.25% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.6.6 | 10708S, 6785M | 10708S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal); 6785M : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.6.6 New PPU | 10514S | 10514S : S (3001 frames, screen 0.24% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
+| 🟢 | FCEUX 2.8.0 | 10859S | 10859S : S (3001 frames, screen 0.23% mean, 0/3001 frames over 5%, longest run 0; RAM equal) |
 
 ## PCE
 
