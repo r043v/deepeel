@@ -5560,6 +5560,12 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.525.0 — Saturn : domaine `image` réellement exporté, `desync image`
+
+- Correctif : `saturn_render` renvoie 0 quand l'image est dessinée (-1 écran éteint) ; l'export du domaine `image` du DSY testait l'inverse et n'écrivait que des images noires. La vidéo native est maintenant comparable à celle de l'oracle.
+- Nouvelle sous-commande `deepeel desync image A.dsy3 TRAME OUT.ppm [--width W --height H]` : extrait le bloc `image` d'une trame.
+- Premières mesures (écart moyen d'image natif/Yabause, trames 300/600/900/1200/1500/1700) : 80 / 42 / 279 / 289 / 222 / 124 — les deux sont dans l'intro mais pas à la même scène.
+
 ## 0.524.2 — Saturn : décodage par table, IRQ par bits
 
 - `saturn_decode` : table de 65536 entrées remplie avant `main` ; `saturn_irq_ready` ne visite que les sources en attente.

@@ -2608,6 +2608,26 @@ static int cmd_desync(int argc, char **argv) {
         if (rc < 0) { fprintf(stderr, "deepeel desync pack: %s is damaged\n", in); return 1; }
         printf("packed %lu records -> %s (snapshot every %u)\n", n, out, snap); return 0;
     }
+    if (argc >= 6 && !strcmp(argv[2], "image")) {   // desync image A.dsy3 FRAME OUT.ppm [--width W --height H]: one frame's "image" block as PPM
+        const uint32_t want = (uint32_t)strtoul(argv[4], NULL, 10);
+        unsigned w = 320, h = 224;
+        for (int i = 6; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--width")) w = (unsigned)atoi(argv[i + 1]); else if (!strcmp(argv[i], "--height")) h = (unsigned)atoi(argv[i + 1]); }
+        DsyReader r; if (!dsy_open(&r, argv[3], 0)) return 1;
+        r.allow_empty = 1;
+        DsyRec rec; int rc, found = 0;
+        while (!found && (rc = dsy_next(&r, &rec)) > 0) {
+            if (rec.frame == want)
+                for (unsigned q = 0; q < rec.n; q++)
+                    if (!strcmp(rec.b[q].name, "image") && rec.b[q].len >= w * h * 3) {
+                        FILE *o = fopen(argv[5], "wb");
+                        if (o) { fprintf(o, "P6\n%u %u\n255\n", w, h); fwrite(rec.b[q].d, 1, (size_t)w * h * 3, o); fclose(o); found = 1; }
+                    }
+            dsy_rec_free(&rec);
+        }
+        dsy_close(&r);
+        if (!found) { fprintf(stderr, "deepeel desync image: no image block at frame %u in %s\n", want, argv[3]); return 1; }
+        return 0;
+    }
     if (argc >= 3 && !strcmp(argv[2], "inspect")) {
         int start = 3, json = 0, sampled = 0, domain_count = 0, sustain = 0;
         unsigned nign = 0; DpDsyIgnore ign[32];

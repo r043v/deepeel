@@ -385,7 +385,7 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
         static uint32_t argb[704 * 512];
         unsigned w = 0, h = 0;
         memset(image, 0, sizeof image);
-        if (saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &w, &h))
+        if (saturn_render(&((DpSaturn *)m->impl)->runtime, argb, &w, &h) == 0)   // 0 = drawn, -1 = display off (black)
             for (unsigned y = 0; y < 224 && y < h; y++) for (unsigned x = 0; x < 320 && x < w; x++) {
                 const uint32_t p = argb[y * w + x]; uint8_t *o = image + (y * 320 + x) * 3;
                 o[0] = (uint8_t)(p >> 16); o[1] = (uint8_t)(p >> 8); o[2] = (uint8_t)p;
