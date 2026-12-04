@@ -426,3 +426,11 @@ signale le premier jeu qui écrit une sauvegarde. La sauvegarde interne est form
 (`SATURN_BACKUP_FORMAT=0` la laisse vierge). Observation de l'outil : Saturn Bomberman (US) atteint ainsi son
 menu principal (Traditional / QuickLink / NetLink Zone) sans ROM BIOS ; sans le formatage, il appelait `Dir`
 puis s'arrêtait sur l'écran de promotion NetLink.
+
+### Chemin pixel (2026-12-04)
+
+La fenêtre SDL (`SDL_PIXELFORMAT_ARGB8888`) et l'export `--ppm` (rouge = `px >> 16`) lisent le même tampon de
+`saturn_render` : aucun échange rouge/bleu entre eux, vérifié par lecture du code. Le menu de Saturn Bomberman
+rendu par ce tampon a la sphère bleue et l'éclat orange attendus. Une comparaison pixel à pixel avec Yabause
+reste impossible tant que les deux n'affichent pas la même scène à la même trame (Yabause est encore dans
+l'animation d'ouverture après 2 800 trames, là où ce noyau affiche le menu).
