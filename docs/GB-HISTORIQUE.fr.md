@@ -5560,6 +5560,10 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.525.4 — Saturn : le lecteur CD lit pendant un transfert hôte
+
+- Le flux natif se suspendait pendant un transfert hôte (`xfer=1`) alors que le buffer n'était jamais plein (≤ 27 secteurs) : le débit tombait à 1,4–1,9 secteurs/trame entre les trames 750 et 1250. Le lecteur continue maintenant de lire pendant le transfert (les secteurs s'ajoutent en queue). La dérive de décalage d'images avec Yabause diminue (2000 : 604 → 628). `DEEPEEL_SAT_CDTRACE=1` trace buffer/FAD/transfert à chaque tick.
+
 ## 0.525.3 — Saturn : débit CD à 150 secteurs/s
 
 - Le journal CD montre le jeu qui lit 2 secteurs par commande « Get then Delete » côté natif contre 1 côté Yabause : le CD natif livrait 2 secteurs par trame, le lecteur 2x en livre 2,5 (150/s). Le flux cadencé utilise désormais un accumulateur de quarts de secteur (5 par tick, 2 ticks par trame ; `DEEPEEL_SAT_QUARTERS` pour le diagnostic).
