@@ -434,3 +434,22 @@ La fenêtre SDL (`SDL_PIXELFORMAT_ARGB8888`) et l'export `--ppm` (rouge = `px >>
 rendu par ce tampon a la sphère bleue et l'éclat orange attendus. Une comparaison pixel à pixel avec Yabause
 reste impossible tant que les deux n'affichent pas la même scène à la même trame (Yabause est encore dans
 l'animation d'ouverture après 2 800 trames, là où ce noyau affiche le menu).
+
+### Couleurs : première comparaison à Yabause (2026-12-04)
+
+Scène commune : l'écran-titre de Saturn Bomberman (Yabause l'atteint vers la trame 7 500 après l'intro vidéo ;
+ce noyau, qui saute l'intro en HLE, vers 80 millions de pas). Moyennes RGB par zone (320x224, Yabause trames
+8000/8500 stables) :
+
+| zone | Yabause | noyau |
+| --- | --- | --- |
+| ciel | 89, 56, 97 | 99, 71, 127 |
+| logo | 146, 97, 73 | 152, 124, 85 |
+| ville | 94, 48, 52 | 115, 72, 59 |
+| bas | 114, 70, 48 | 127, 79, 41 |
+
+Les teintes concordent (pas d'échange rouge/bleu) mais le noyau est plus clair, surtout en vert et en bleu.
+Les deux images ne sont pas à la même phase d'animation : la mesure n'est donc qu'indicative. Hypothèse, non
+prouvée : l'écran-titre active le calcul de couleur du sprite (`CCCTL` = `$0040`, `SPCTL` = `$3004`, `CCRSA` =
+`$0500`) et `saturn_vdp.c` ne lit ni `CCCTL`, ni les rapports `CCR*`, ni les décalages `CLOFEN` : le mélange
+n'est pas rendu. `SATURN_VDP2_REGS=1` affiche les registres VDP2 de l'hôte pour reprendre la mesure.
