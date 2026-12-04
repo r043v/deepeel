@@ -454,7 +454,8 @@ Les deux images ne sont pas à la même phase d'animation : la mesure n'est donc
 Hypothèse écartée : le calcul de couleur du sprite (`CCCTL` = `$0040`, `SPCTL` = `$3004`, `CCRSA` = `$0500`) n'est pas
 rendu par `saturn_vdp.c`, mais un mélange par ratio avec la couche du dessous, essayé puis retiré, ne change pas l'image
 (aucun pixel du sprite n'a son MSB à 1). Écart localisé : le contour du logo est noir chez Yabause `(0, 0, 0)` et vert
-foncé chez ce noyau `(0, 57, 0)`, avec le même dessin. Ce n'est pas l'écran de fond (mot `$0000` à `$7FFFE`). Piste
-suivante : l'entrée de CRAM ou la couche qui produit ce vert (palette modifiée par le jeu entre deux trames, ou pixel
-de sprite lu avec un autre décalage de palette). `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
-fond et les premières entrées de CRAM de l'hôte.
+foncé chez ce noyau `(0, 57, 0)`, avec le même dessin. Ce n'est pas l'écran de fond (mot `$0000` à `$7FFFE`). Le pixel vert vient de NBG0 (aucun sprite VDP1 dessus), entrée de CRAM 4 = `$80E0` (stable de 62 à 100 millions de pas :
+ce n'est pas un fondu). Chez Yabause un élément noir recouvre ce contour ; candidats non testés : un sprite VDP1 dont
+le pixel vaut 0 mais est opaque (`SPD`), que le tampon de sprite (0 = rien de dessiné) confond avec « transparent »,
+ou l'ombre de sprite (`SDCTL` = `$0101` : ombre activée sur NBG0). `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
