@@ -5560,6 +5560,13 @@ explicitement sont rejoués jusqu'au bout.
 
 Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
 
+## 0.524.1 — Saturn : accélération du cœur (×2)
+
+- `getenv` retiré du chemin par instruction (`DEEPEEL_SAT_WATCHPC` mis en cache) : ≈ 9 % du temps.
+- `saturn_peek`/`saturn_poke` : chemin rapide pour la RAM de travail (HWRAM/LWRAM), sans parcourir `bus_offset`.
+- `saturn_irq_ready` lit IMS directement ; `saturn_devices_tick` écrit VCNT/HCNT/TVSTAT sans passer par le bus quand l'octet ne change pas.
+- 900 trames de Saturn Bomberman : 82 s → 39,5 s ; DSY produit identique octet pour octet.
+
 ## 0.524.0 — Saturn : journal d'interruptions `irqlog` (2026-12-04)
 
 Nouveau domaine DSY `irqlog` (natif) : toutes les interruptions prises, SH-2 maître et 68000 son, entrées de 16 octets
