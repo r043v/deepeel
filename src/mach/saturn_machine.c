@@ -408,6 +408,14 @@ static int advance_frame(DpMachine *m, int draw)
     const uint64_t start = frame(m);
     while (frame(m) == start)
         if (!run(m)) return 0;
+    {   // DEEPEEL_SAT_WRAMDUMP=FILE with DEEPEEL_SAT_WRAMDUMP_FRAME=N: raw work RAM (LWRAM then HWRAM) and slave pc at frame N (diagnostic)
+        const char *wf = getenv("DEEPEEL_SAT_WRAMDUMP");
+        if (wf && getenv("DEEPEEL_SAT_WRAMDUMP_FRAME") && frame(m) == (uint64_t)atol(getenv("DEEPEEL_SAT_WRAMDUMP_FRAME"))) {
+            const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
+            FILE *o = fopen(wf, "wb"); if (o) { fwrite(hw->wram, 1, sizeof hw->wram, o); fclose(o); }
+            fprintf(stderr, "dump f%llu master pc=%08x pr=%08x slave pc=%08x pr=%08x stop=%d/%d\n", (unsigned long long)frame(m), (unsigned)hw->cpu.pc, (unsigned)hw->cpu.pr, (unsigned)hw->slave.cpu.pc, (unsigned)hw->slave.cpu.pr, (int)hw->cpu.stop, (int)hw->slave.cpu.stop);
+        }
+    }
     static int pc_trace = -1;   // DEEPEEL_SAT_PC=N: the master SH-2 PC at the end of every N-th frame (diagnostic)
     if (pc_trace < 0) pc_trace = getenv("DEEPEEL_SAT_PC") ? atoi(getenv("DEEPEEL_SAT_PC")) : 0;
     if (pc_trace > 0 && frame(m) % (unsigned)pc_trace == 0)

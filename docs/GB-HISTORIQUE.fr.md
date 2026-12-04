@@ -5572,6 +5572,10 @@ Complément (même version) : `irqlog` ne contient que le SH-2 maître, `irqlog6
 et `vdp2reg` par lectures sans effet de bord, en plus des cinq domaines précédents. Observation (700 trames, BIOS HLE natif
 contre BIOS réel Ymir) : les suites de vecteurs concordent sur 155 entrées puis le natif lève des rafales de vecteur 0x68
 (5 en une trame, f67) que Ymir ne lève pas — piste à suivre.
+Correctif SCSP (même version) : le mode de boucle d'un slot (LPCTL) était lu dans l'octet haut du registre au lieu de l'octet
+bas ; les slots s'arrêtaient à LEA au lieu de boucler et la position `0x7A0` restait figée (0x0F depuis la trame 920), ce qui
+figeait l'intro. Observation de l'outil : 8 517 entrées de journal CD à 2 400 trames (4 052 avant, arrêt à la trame 1101) et
+l'image native passe à la scène suivante de l'intro. Diagnostics : `DEEPEEL_SAT_WRAMDUMP(_FRAME)`, arrêt des slots avec `DEEPEEL_SAT_SNDDBG`.
 
 ## 0.523.0 — Saturn : le 68000 du son est émulé (2026-12-04)
 
