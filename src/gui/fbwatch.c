@@ -32,6 +32,12 @@ void dp_fbwatch_progress(uint32_t f, uint32_t total, int done) {
     pthread_mutex_unlock(&mu);
 }
 
+void dp_fbwatch_progress_info(const char *info) {   // appended to the progress line just written (speed, fps)
+    pthread_mutex_lock(&mu);
+    snprintf(cap2 + strlen(cap2), sizeof cap2 - strlen(cap2), "%s", info);
+    pthread_mutex_unlock(&mu);
+}
+
 int dp_fb_caption_read(char *c1, size_t n1, char *c2, size_t n2) {
     int done = 0;
     pthread_mutex_lock(&mu);

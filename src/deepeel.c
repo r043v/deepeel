@@ -2125,14 +2125,20 @@ static int cmd_saturn(int argc, char **argv)
                 }
                 m->set_input(m, bytes[0] | (uint32_t)bytes[1] << 8);
             }
+            struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
             ok = m->advance_frame(m, 0) && dp_dsy_capture(&w, m, f);
             if (ok && dsy_window) {
                 int pw = 0, ph = 0;
                 if (m->render(m, px, sizeof px / sizeof *px, &pw, &ph))
                     dp_fb_publish(px, pw, ph, f);
+                // speed: the time spent emulating (the 60 Hz pacing sleep excluded) over the last 30 frames, against the 59.82 Hz Saturn
+                static double work; static unsigned n; static char info[96];
+                struct timespec t1; clock_gettime(CLOCK_MONOTONIC, &t1);
+                work += (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-9;
+                if (++n == 30) { const double fps = 30.0 / work; snprintf(info, sizeof info, "  %.1f fps  %.0f%%", fps, fps * 100.0 / 59.82); work = 0; n = 0; }
                 dp_fbwatch_progress(f, frames, f == frames);
-                const struct timespec delay = { 0, 1000000000 / 60 };
-                nanosleep(&delay, NULL);
+                if (info[0]) dp_fbwatch_progress_info(info);
+                if (!getenv("DEEPEEL_NO_PACE")) { const struct timespec delay = { 0, 1000000000 / 60 }; nanosleep(&delay, NULL); }
             }
         }
         if (dsy_window) {

@@ -22,6 +22,7 @@ void dp_fbwatch_stop(void);
 // the explorer updates per published frame; done dims the progress line
 void dp_fbwatch_caption(const char *base);
 void dp_fbwatch_progress(uint32_t frame, uint32_t total, int done);
+void dp_fbwatch_progress_info(const char *info);   /* text appended to the progress line (fps, speed %) */
 // the window thread reads the caption back; returns the done flag
 int dp_fb_caption_read(char *c1, size_t n1, char *c2, size_t n2);
 // reference tile (DEEPEEL_MD_REF_FEED, src/explore/md_ref_feed.h): the
