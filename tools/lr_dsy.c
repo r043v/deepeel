@@ -61,19 +61,19 @@ int main(int c, char **v) {
     // libretro ids: 2 system RAM, 3 video RAM, 0 save RAM; LR_SATURN=1 selects the patched Yabause map (tools/yabause_dsy.patch):
     // 2 = HWRAM, 3 = LWRAM, 4 = VDP2 VRAM
     const int sat = getenv("LR_SATURN") != NULL;
-    const struct { int id; const char *name; } blk[4] = {
-        { 2, "wram" }, { 3, sat ? "lram" : "vram" }, { sat ? 4 : 0, sat ? "vram" : "sram" }, { 8, "cdlog" } };   // id 8: Saturn CD block command ring (oracle patch)
+    const struct { int id; const char *name; } blk[5] = {
+        { 2, "wram" }, { 3, sat ? "lram" : "vram" }, { sat ? 4 : 0, sat ? "vram" : "sram" }, { 8, "cdlog" }, { 9, "sound" } };   // id 8: Saturn CD block command ring (oracle patch)
     for (long fr = 0; ok && fr < n; fr++) {
         if (m16) {
             dp_lr_set_input(lr, 0, (uint16_t)(masks[fr * 2] | masks[fr * 2 + 1] << 8));
             if (p2) dp_lr_set_input(lr, 1, (uint16_t)(p2[fr * 2] | p2[fr * 2 + 1] << 8));
         } else dp_lr_set_input(lr, 0, to_retro(masks[fr]));
         dp_lr_advance(lr, 1);
-        const char *names[4];
-        const uint8_t *data[4];
-        uint32_t lengths[4];
+        const char *names[5];
+        const uint8_t *data[5];
+        uint32_t lengths[5];
         unsigned count = 0;
-        for (int i = 0; i < (sat ? 4 : 3); i++) {
+        for (int i = 0; i < (sat ? 5 : 3); i++) {
             size_t size;
             const uint8_t *memory = dp_lr_memory(lr, blk[i].id, &size);
             if (!memory || !size) continue;

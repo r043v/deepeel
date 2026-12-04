@@ -2141,7 +2141,13 @@ static int cmd_saturn(int argc, char **argv)
         }
         if (w.f) dp_dsy_close(&w);
         if (pad) fclose(pad);
-        if (!ok) fprintf(stderr, "deepeel saturn: dsy capture stopped\n");
+        if (getenv("DEEPEEL_DUMP_DOMAIN") && getenv("DEEPEEL_DUMP_FILE") && m->domains) {   // diagnostic: the last state of one domain
+            DpDomain dd[8]; unsigned nd = m->domains(m, dd, 8);
+            for (unsigned i = 0; i < nd; i++) if (!strcmp(dd[i].name, getenv("DEEPEEL_DUMP_DOMAIN"))) {
+                FILE *df = fopen(getenv("DEEPEEL_DUMP_FILE"), "wb"); if (df) { fwrite(dd[i].data, 1, dd[i].len, df); fclose(df); }
+            }
+        }
+        if (!ok) fprintf(stderr, "deepeel saturn: dsy capture stopped at frame %u of %u\n", (unsigned)m->frame(m), (unsigned)frames);
         const char *ppm = argv_opt(argc, argv, "--dsy-ppm");   // the last frame, as a PPM
         if (ppm && m->render) {
             int pw = 0, ph = 0;
