@@ -709,7 +709,12 @@ static unsigned events(DpMachine *m, DpEvent *out, unsigned max)
     return n;
 }
 
-static void set_input(DpMachine *m, uint32_t mask) { DpSaturn *s = m->impl; s->runtime.state.pad[0] = (uint16_t)mask; }   // port 1; bit layout in saturn.h
+static void set_input(DpMachine *m, uint32_t mask)
+{
+    DpSaturn *s = m->impl;
+    s->runtime.state.pad[0] = (uint16_t)mask;
+    s->runtime.state.pad[1] = (uint16_t)(mask >> 16);
+}
 
 #ifdef DP_HAS_GUI
 static const SDL_Scancode saturn_keys[] = {

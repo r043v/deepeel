@@ -312,6 +312,21 @@ ignoré), `vdp1reg` (11 mots comme le patch Yabause), `sound` (RAM son 512 Kio),
 quelques centaines de Mo au lieu de plusieurs Go. Manquent côté BizHawk :
 `irqlog68` (68000 son) et les horloges d'`irqlog`.
 
+Pour rejouer les deux manettes du BKM, `tools/saturn_bkm.py FILM.bkm MASQUES`
+produit `MASQUES.p1` et `MASQUES.p2`. Passer `MASQUES.p1` au pilote avec
+`BIZHAWK_SAT_MASK16=1` et `BIZHAWK_MASKS_P2=MASQUES.p2`. Chaque masque
+contient les 13 boutons. Le rejeu natif avec `--tas FILM.bkm` lit directement
+les deux ports du BKM.
+
+Appliquer aussi `tools/bizhawk_waterbox_bulk.patch` à la racine du checkout
+BizHawk. La lecture des domaines en mémoire directe dont les mots sont
+permutés, notamment les deux RAM de travail Saturn, entre une fois dans
+Waterbox par domaine et restitue les octets dans le même ordre logique.
+Sur 120 trames sans entrées de Saturn Bomberman avec le BIOS US, la capture
+DSY3 restait identique octet pour octet. La durée observée est passée
+d’environ 103 s (timestamps du journal et du fichier) à 4,34 s
+(`perf stat`, démarrage compris).
+
 Ajouter `--dsy-window` à la commande native affiche les trames de la capture
 DSY3 dans la fenêtre SDL2. La fenêtre ralentit la capture pour laisser le
 temps de suivre l'animation. Échap arrête la capture et conserve les trames

@@ -181,6 +181,7 @@ static int ignored(const DpDsyOptions *o, const char *blk, uint32_t i) {
 }
 static uint32_t block_diffs(const DpDsyOptions *o, const Blk *a, const Blk *b, uint32_t *first) {
     uint32_t n = 0, m = a->len < b->len ? a->len : b->len;
+    if (!memcmp(a->d, b->d, m)) { *first = m; return a->len != b->len; }
     for (uint32_t i = 0; i < m; i++) if (a->d[i] != b->d[i] && !ignored(o, a->name, i)) { if (!n) *first = i; n++; }
     return n + (a->len != b->len);
 }
@@ -212,22 +213,40 @@ static void explain_events(FILE *out, const Blk *a, const Blk *b) {
 }
 
 int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared) {
-    DsyReader fa, fb;
+    DsyReader fa = {0}, fb = {0};
     if (!dsy_open(&fa, pa, '1') || !dsy_open(&fb, pb, '1')) {
         dsy_close(&fa); dsy_close(&fb);
         fprintf(out, "desync: cannot open %s / %s as DSY1\n", pa, pb);
         return -1;
     }
     fa.allow_empty = fb.allow_empty = 1;
+    fa.want = fb.want = o->domains;
+    fa.nwant = fb.nwant = o->domain_count;
+    fb.in_progress = o->live_b;
     unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
-    skip_to(&fa, o->offset_a, &tmp); skip_to(&fb, o->offset_b, &tmp);
+    if (!skip_to(&fa, o->offset_a, &tmp) || !skip_to(&fb, o->offset_b, &tmp)) {
+        fprintf(out, "desync: capture ended before the requested offset\n");
+        dsy_close(&fa); dsy_close(&fb);
+        return -1;
+    }
     Rec *ra = calloc(W, sizeof *ra), *rb = calloc(W, sizeof *rb);
     uint32_t n = 0; int rc = 0;
     for (;; n++) {
         Rec *a = &ra[n % W], *b = &rb[n % W];
         rec_free(a); rec_free(b);
-        if (dsy_next(&fa, a) != 1 || dsy_next(&fb, b) != 1) break;
+        int sa = dsy_next(&fa, a);
+        int sb = sa == 1 ? dsy_next(&fb, b) : 0;
+        if (sa < 0 || sb < 0) { rc = -1; break; }
+        if (!sa || !sb) break;
+        for (int i = 0; i < o->domain_count; i++) {
+            if (find(a, o->domains[i]) && find(b, o->domains[i])) continue;
+            fprintf(out, "desync: domain %s missing from A frame %u or B frame %u\n",
+                    o->domains[i], a->frame, b->frame);
+            rc = -1;
+            break;
+        }
+        if (rc < 0) break;
         unsigned bad = 0;
         if (o->baseline && !n) {
             for (unsigned i = 0; i < a->n; i++) { const Blk *y = find(b, a->b[i].name); if (y) baseline_take(&a->b[i], y); }

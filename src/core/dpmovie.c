@@ -37,13 +37,14 @@ static int convert(const uint8_t *src, uint32_t n, uint32_t (*fn)(uint8_t), DpMo
 }
 
 // BizHawk 1.x text movie (.bkm) of a Saturn: "|cmd|P1|P2|" per frame, each pad 13 characters in the order
-// Up Down Left Right Start A B C X Y Z L R ('.' = released); the result is the Saturn pad layout (saturn.h): bit0 Up 1 Down
+// Up Down Left Right Start X Y Z A B C L R ('.' = released); the result is the Saturn pad layout (saturn.h): bit0 Up 1 Down
 // 2 Left 3 Right 4 A 5 B 6 C 7 Start 8 X 9 Y 10 Z 11 L 12 R, port 2 in bits 16-28.
 static int saturn_bkm_load(const char *path, DpMovie *out, char *err, size_t errsz) {
-    static const unsigned bit[13] = { 0, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10, 11, 12 };
+    static const unsigned bit[13] = { 0, 1, 2, 3, 7, 8, 9, 10, 4, 5, 6, 11, 12 };
     FILE *f = fopen(path, "rb");
     if (!f) { if (err && errsz) snprintf(err, errsz, "cannot open %s", path); return 0; }
     uint32_t cap = 4096, n = 0;
+    int port2_connected = 0;
     uint32_t *m = malloc(cap * sizeof *m);
     char line[256];
     while (m && fgets(line, sizeof line, f)) {
@@ -56,9 +57,12 @@ static int saturn_bkm_load(const char *path, DpMovie *out, char *err, size_t err
             }
         if (n == cap) { uint32_t *g = realloc(m, (cap *= 2) * sizeof *m); if (!g) { free(m); m = NULL; break; } m = g; }
         m[n++] = k;
+        port2_connected |= (k >> 16) != 0;
     }
     fclose(f);
     if (!m) { if (err && errsz) snprintf(err, errsz, "out of memory"); return 0; }
+    if (port2_connected)
+        for (uint32_t f = 0; f < n; f++) m[f] |= UINT32_C(0x80000000);
     out->masks = m; out->frames = n;
     return 1;
 }

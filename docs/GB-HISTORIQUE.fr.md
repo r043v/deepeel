@@ -5639,3 +5639,16 @@ ne diffère plus de Yabause que par `0x7a0` et des données PCM encore en charge
 ## 0.526.0 — hooks BizHawk Saturnus
 
 Le cœur `ss.wbx` de BizHawk exporte `cdlog`, `irqlog`, `sh2`, `sh2s` et `vdp2reg` comme domaines mémoire (`tools/bizhawk_ss_mednafen.patch`, `tools/bizhawk_ss_nyma.patch`) ; `bizhawk_dsy` les écrit dans le DSY1, comparables par `deepeel desync` avec Yabause et Ymir. La découverte passe par défaut par la fenêtre « live coverage » générique avec options communes transmises aux enfants.
+
+## Saturn — entrées du rejeu BKM
+
+Le rejeu natif décode l’ordre des boutons du BKM de BizHawk 1.x et transmet
+le port 2 au SMPC lorsque le film contient des entrées sur ce port.
+Le pilote BizHawk accepte les masques complets des deux manettes. L’écriture
+DSY3 détecte en bloc les domaines identiques entre deux trames.
+
+`deepeel desync --domain wram --live-b` cible le domaine choisi dans une
+capture BizHawk en cours. `BIZHAWK_SAT_WATCH_WRITE=06000000:4` journalise
+les écritures SH-2 qui touchent ces quatre octets, avec le compteur de bus
+et le PC brut du pipeline. La reconstruction complète du cœur avec ce
+hook reste à valider.

@@ -171,18 +171,27 @@ internal sealed class SatDisc : IDiscAsset
 			var rom = args[0] == "sat" ? new byte[0] : File.ReadAllBytes(args[1]);   // sat: the disc is opened by path
 			if (args[0] == "sat") Environment.SetEnvironmentVariable("BIZHAWK_SAT_DISC", args[1]);
 			var masks = File.ReadAllBytes(args[2]);
+			// Full Saturn pad masks use the libretro button bits emitted by saturn_bkm.py.
+			bool satMask16 = system == "sat" && Environment.GetEnvironmentVariable("BIZHAWK_SAT_MASK16") == "1";
+			int maskWidth = satMask16 ? 2 : 1;
+			if (masks.Length % maskWidth != 0) throw new InvalidDataException("incomplete pad 1 mask");
+			int ReadMask(byte[] data, int frame) => frame < 0 || frame >= data.Length / maskWidth ? 0
+				: satMask16 ? data[2 * frame] | (data[2 * frame + 1] << 8) : data[frame];
 			// BIZHAWK_INPUT_DELAY=k: the movie starts k frames late (idle input), for a core whose boot is slower than the one that
 			// recorded the movie; the published frame number stays the movie frame (f + 1 - k), so the tiles remain comparable
 			int dl = int.TryParse(Environment.GetEnvironmentVariable("BIZHAWK_INPUT_DELAY"), out var dlv) && dlv > 0 ? dlv : 0;
-			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), masks.Length) : masks.Length) + dl;
+			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), masks.Length / maskWidth) : masks.Length / maskWidth) + dl;
 			using var fe = new DummyFrontend((efp, config, coreComm) => (Make(args[0], rom, coreComm, efp), 0));
 			var def = fe.Core.ControllerDefinition;
 			var pre = args[0] == "ngp" || args[0] == "gb" || args[0] == "gbc" || args[0] == "gbhawk" || args[0] == "gbbios" ? "" : "P1 ";   // NGP and Gambatte: no port prefix   // NGP: the NeoPop controller has no port prefix
+			string[] satButtons = { "A", "X", null, "Start", "Up", "Down", "Left", "Right", "B", "Y", "Z", "C", "L", "R" };
 			string[] NamesFor(string prefix)
 			{
+				if (satMask16)
+					return satButtons.Select(button => button == null ? null : def.BoolButtons.FirstOrDefault(b => b == prefix + button)).ToArray();
 				var nm = new string[8];
 				for (int i = 0; i < 8; i++)   // PC Engine names: II = B, I = A, Run = Start; NGP: bit 6 = Option
-					nm[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(prefix) && ((prefix == "" && b == Words[i]) || b.EndsWith(" " + (args[0] == "gen" && i == 6 ? "C" : args[0] == "ngp" && i == 6 ? "Option" : Words[i])) || ((args[0] == "pce" || args[0] == "pcehawk") && b.EndsWith(" " + (i == 4 ? (args[0] == "pcehawk" ? "B2" : "II") : i == 5 ? (args[0] == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
+					nm[i] = def.BoolButtons.FirstOrDefault(b => b.StartsWith(prefix) && ((prefix == "" && b == Words[i]) || b.EndsWith(" " + ((system == "gen" || system == "sat") && i == 6 ? "C" : system == "ngp" && i == 6 ? "Option" : Words[i])) || ((system == "pce" || system == "pcehawk") && b.EndsWith(" " + (i == 4 ? (system == "pcehawk" ? "B2" : "II") : i == 5 ? (system == "pcehawk" ? "B1" : "I") : i == 7 ? "Run" : "\0")))));
 				return nm;
 			}
 			var names = args[0] == "ws"   // deepeel's pad bits -> Cygne buttons (Y1 up, Y3 down, X1 left, X3 right; no Select)
@@ -190,10 +199,38 @@ internal sealed class SatDisc : IDiscAsset
 			// BIZHAWK_MASKS_P2=<file>: the second controller (same layout), when the movie drives one (`deepeel desync masks` writes it as <masks>.p2)
 			var p2File = Environment.GetEnvironmentVariable("BIZHAWK_MASKS_P2");
 			var masks2 = p2File != null && args[0] != "ngp" ? File.ReadAllBytes(p2File) : null;
+			if (masks2 != null && masks2.Length % maskWidth != 0) throw new InvalidDataException("incomplete pad 2 mask");
 			var names2 = masks2 != null ? NamesFor("P2 ") : null;
-			Console.Error.WriteLine("buttons: " + string.Join(", ", names.Select((n, i) => Words[i] + "=" + (n ?? "-"))));
+			var labels = satMask16 ? satButtons : Words;
+			if (names2 != null) Console.Error.WriteLine("pad 2: " + string.Join(", ", names2.Where(n => n != null)));
+			Console.Error.WriteLine("buttons: " + string.Join(", ", names.Select((n, i) => (labels[i] ?? "-") + "=" + (n ?? "-"))));
 			var controller = new SimpleController(def);
 			var domains = fe.CoreAsMemDomains;
+			var watch = Environment.GetEnvironmentVariable("BIZHAWK_SAT_WATCH_WRITE");
+			MemoryDomain watchTotal = null, watchRing = null;
+			var watchCount = watch == null ? null : new byte[4];
+			var writes = watch == null ? null : new byte[256 * 20];
+			uint writesRead = 0;
+			if (watch != null)
+			{
+				var fields = watch.Split(':');
+				if (system != "sat" || fields.Length != 2)
+					throw new ArgumentException("BIZHAWK_SAT_WATCH_WRITE requires Saturn and HEX_ADDRESS:HEX_LENGTH");
+				uint address = Convert.ToUInt32(fields[0], 16), size = Convert.ToUInt32(fields[1], 16);
+				if (size == 0 || (ulong)address + size > 0x08000000)
+					throw new ArgumentOutOfRangeException(nameof(watch), "expected a physical Saturn bus range");
+				MemoryDomain RequireWatchDomain(string name) => domains.FirstOrDefault(d => d.Name == name)
+					?? throw new InvalidOperationException("Saturn core lacks the bus-write watch hooks: " + name);
+				void ConfigureWatch(string name, uint value)
+				{
+					var d = RequireWatchDomain(name);
+					for (int b = 0; b < 4; b++) d.PokeByte(b, (byte)(value >> (8 * b)));
+				}
+				watchTotal = RequireWatchDomain("dp_watch_total");
+				watchRing = RequireWatchDomain("dp_watch_ring");
+				ConfigureWatch("dp_watch_address", address);
+				ConfigureWatch("dp_watch_length", size);
+			}
 			var picked = new List<(string block, MemoryDomain dom)>();
 			var used = new HashSet<string>();
 			foreach (var d in domains)
@@ -267,20 +304,31 @@ internal sealed class SatDisc : IDiscAsset
 			uint snapN = uint.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_DSY_SNAP"), out var sn) ? sn : 30u;
 			if (system == "ngp") snapN = 1;
 			var prevBlk = new Dictionary<string, byte[]>(); uint since = 0;
+			var captureBuffers = new Dictionary<string, byte[]>();
+			var blockNames = new Dictionary<string, byte[]>();
+			var runs = new List<(int s, int e)>();
 			if (snapN > 1) { w.Write(Encoding.ASCII.GetBytes("DSY3")); w.Write((byte)0); w.Write(snapN); }
 			else w.Write(Encoding.ASCII.GetBytes("DSY1"));
+			byte[] CaptureBuffer(string blk, long size)
+			{
+				if (!captureBuffers.TryGetValue(blk, out var buf) || buf == null || buf.LongLength != size)
+					captureBuffers[blk] = buf = new byte[size];
+				return buf;
+			}
 			void WriteBlk(string blk, byte[] buf)
 			{
-				var bn = Encoding.ASCII.GetBytes(blk);
+				if (!blockNames.TryGetValue(blk, out var bn)) blockNames.Add(blk, bn = Encoding.ASCII.GetBytes(blk));
 				w.Write((byte)bn.Length); w.Write(bn);
 				if (snapN <= 1) { w.Write((uint)buf.Length); w.Write(buf); return; }
 				prevBlk.TryGetValue(blk, out var old);
 				bool diff = since % snapN != 0 && old != null && old.Length == buf.Length;
 				w.Write((byte)(diff ? 1 : 0)); w.Write((uint)buf.Length);
 				if (!diff) w.Write(buf);
+				else if (buf.AsSpan().SequenceEqual(old)) w.Write(0u);
 				else
 				{
-					var runs = new List<(int s, int e)>(); int len = buf.Length, i = 0;
+					runs.Clear();
+					int len = buf.Length, i = 0;
 					while (i < len && buf[i] == old[i]) i++;
 					while (i < len)
 					{
@@ -292,6 +340,7 @@ internal sealed class SatDisc : IDiscAsset
 					foreach (var (rs, re) in runs) { w.Write((uint)rs); w.Write((uint)(re - rs)); w.Write(buf, rs, re - rs); }
 				}
 				prevBlk[blk] = buf;
+				captureBuffers[blk] = old;
 			}
 			var scrPath = Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_OUT"); BinaryWriter scrOut = null;
 			int scrEvery = int.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_EVERY"), out var se) && se > 0 ? se : 1;
@@ -299,15 +348,34 @@ internal sealed class SatDisc : IDiscAsset
 			for (int f = 0; f < frames; f++)
 			{
 				curF = f + 1; if (addPad != null && curF == ptLo - 1) { addPad(); addPad = null; }
-				for (int i = 0; i < 8; i++)
+				int mask1 = ReadMask(masks, f - dl);
+				int mask2 = masks2 == null ? 0 : ReadMask(masks2, f - dl);
+				for (int i = 0; i < names.Length; i++)
 				{
-					if (names[i] != null) controller[names[i]] = (f >= dl && (masks[f - dl] & (1 << i)) != 0);
-					if (names2 != null && names2[i] != null) controller[names2[i]] = f >= dl && f - dl < masks2.Length && (masks2[f - dl] & (1 << i)) != 0;
+					if (names[i] != null) controller[names[i]] = (mask1 & (1 << i)) != 0;
+					if (names2 != null && names2[i] != null) controller[names2[i]] = (mask2 & (1 << i)) != 0;
 				}
 				if (feed != null && syncFeed) while (f + 1 > dl && feed.ReadUInt32(28) + 2 < (uint)(f + 1 - dl)) Thread.Yield();   // two frames of slack: the lockstep ping-pong with 1 ms sleeps capped the pair near 7 frames/s   // replay sync: frame f+1 only once deepeel has published it
 				var tf = DateTime.UtcNow;
 				if (traceSink != null) traceSink.Frame = f + 1 - dl;
 				fe.Core.FrameAdvance(controller, true, false);
+				if (watchTotal != null)
+				{
+					watchTotal.BulkPeekByte(0L.RangeToExclusive(4), watchCount);
+					uint total = BitConverter.ToUInt32(watchCount, 0);
+					if (total != writesRead)
+					{
+						if (total - writesRead > 256)
+							throw new InvalidOperationException($"Saturn write watch overflow at frame {f + 1}; narrow the range");
+						watchRing.BulkPeekByte(0L.RangeToExclusive(writes.Length), writes);
+						for (; writesRead != total; writesRead++)
+						{
+							int off = (int)(writesRead & 255) * 20;
+							uint info = BitConverter.ToUInt32(writes, off + 12);
+							Console.Error.WriteLine($"wwatch frame={f} cpu={(info >> 8) & 1} dma={info >> 16} pipeline_pc={BitConverter.ToUInt32(writes, off + 8):x8} W{info & 255} {BitConverter.ToUInt32(writes, off):x8} <- {BitConverter.ToUInt32(writes, off + 4):x8} bus_clock={BitConverter.ToUInt32(writes, off + 16)}");
+						}
+					}
+				}
 				// BIZHAWK_PPM_DIR=<dir>: write the frame as <dir>/f000001.ppm (binary P6, native resolution), for pixel comparison with deepeel's --save-frames
 				var ppmDir = Environment.GetEnvironmentVariable("BIZHAWK_PPM_DIR");
 				if (ppmDir != null && f + 1 - dl >= 0)
@@ -330,7 +398,7 @@ internal sealed class SatDisc : IDiscAsset
 				{
 					int bw = vp.BufferWidth, bh = vp.BufferHeight, sx = (bw + 425) / 426, sy = (bh + 261) / 262, ow = bw / sx, oh = bh / sy;
 					var vb = vp.GetVideoBuffer();
-					if (Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_LOG") != null && f % (int.TryParse(Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_EVERY"), out var ve) && ve > 0 ? ve : 100) == 0) { int nz = 0; foreach (var p in vb) if ((p & 0xFFFFFF) != 0) nz++; Console.Error.WriteLine("video f=" + f + " " + bw + "x" + bh + " nonblack=" + nz + " pad=" + masks[f].ToString("x2")); }
+					if (Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_LOG") != null && f % (int.TryParse(Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_EVERY"), out var ve) && ve > 0 ? ve : 100) == 0) { int nz = 0; foreach (var p in vb) if ((p & 0xFFFFFF) != 0) nz++; Console.Error.WriteLine("video f=" + f + " " + bw + "x" + bh + " nonblack=" + nz + " pad=" + mask1.ToString("x2")); }
 					uint seq = feed.ReadUInt32(4);
 					feed.Write(4, seq + 1);
 					for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) feed.Write(36 + (y * ow + x) * 4, (uint)vb[y * sy * bw + x * sx] | 0xFF000000u);
@@ -354,7 +422,7 @@ internal sealed class SatDisc : IDiscAsset
 				{
 					foreach (var (blk, dom) in picked)
 					{
-						var buf = new byte[dom.Size];
+						var buf = CaptureBuffer(blk, dom.Size);
 						if (lo == 0 && hi >= dom.Size) dom.BulkPeekByte(0L.RangeToExclusive(dom.Size), buf);
 						else for (long a = lo; a < Math.Min(hi, dom.Size); a++) buf[a] = dom.PeekByte(a);   // peeks are slow on a waterbox core: a window keeps replays fast
 						WriteBlk(blk, buf);
@@ -362,7 +430,8 @@ internal sealed class SatDisc : IDiscAsset
 					if (system == "sat")   // "image": the picture cropped to 320x224, RGB888 (the native runtime's block)
 					{
 						var vbi = vp.GetVideoBuffer(); int iw = vp.BufferWidth, ih = vp.BufferHeight;
-						var img = new byte[320 * 224 * 3];
+						var img = CaptureBuffer("image", 320 * 224 * 3);
+						if (iw < 320 || ih < 224) Array.Clear(img, 0, img.Length);
 						for (int y = 0; y < 224 && y < ih; y++) for (int x = 0; x < 320 && x < iw; x++) { int p = vbi[y * iw + x]; int o = (y * 320 + x) * 3; img[o] = (byte)(p >> 16); img[o + 1] = (byte)(p >> 8); img[o + 2] = (byte)p; }
 						WriteBlk("image", img);
 					}

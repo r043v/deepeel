@@ -50,10 +50,10 @@ index ecbf8fe..2381e6c 100644
   SS_DBG(SS_DBG_CDB, "[CDB]   Results: %04x %04x %04x %04x\n", Results[0], Results[1], Results[2], Results[3]);
 diff --git a/src/ss/dp_trace.h b/src/ss/dp_trace.h
 new file mode 100644
-index 0000000..32512b5
+index 0000000..7f9436b
 --- /dev/null
 +++ b/src/ss/dp_trace.h
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,37 @@
 +// deepeel exchange hooks: the same "cdlog" / "irqlog" / "sh2" domains the Yabause patch (tools/yabause_dsy.patch) and the Ymir tracer
 +// (tools/ymir_hwtrace) export, so `deepeel desync` compares BizHawk's Saturnus core with them.  Layouts (src/core/desync_log.c):
 +//   cdlog  4112 bytes: u32 total, then HIRQ, mask, CR1..CR4 (u16, the values the host reads now), ring of 256 right-aligned
@@ -77,6 +77,10 @@ index 0000000..32512b5
 + uint8_t  irq_level;   // the priority of the interrupt being taken, set at the call site
 + uint8_t  cdlog[4112], irqlog[4112], sh2[2][0x60], vdp2reg[0x200];
 + uint8_t  scu[0x100], smpc[0x80], scsp[0x1000], vdp1reg[0x20];
++ // Writable physical address and length, followed by a cumulative ring of bus writes.
++ uint32_t watch_address, watch_length;
++ uint32_t watch_total, watch_ring[256][5];  // address, value, pipeline PC, info, bus timestamp
++
 +};
 +extern DpTrace dp_trace;
 +void DP_CdbExport(uint8_t *o);      // cdb.cpp: fills the cdlog domain
@@ -88,10 +92,27 @@ index 0000000..32512b5
 +}
 +#endif
 diff --git a/src/ss/sh7095.inc b/src/ss/sh7095.inc
-index bf337f4..9620af3 100644
+index bf337f4..1a5e237 100644
 --- a/src/ss/sh7095.inc
 +++ b/src/ss/sh7095.inc
-@@ -3349,6 +3349,8 @@ static const uint8 InstrDecodeTab[65536] =
+@@ -2157,6 +2157,16 @@ INLINE T SH7095::OnChipRegRead_INLINE(uint32 A)
+ template<typename T>
+ void INLINE SH7095::BSC_BusWrite(uint32 A, T V, const bool BurstHax, int32* SH2DMAHax)
+ {
++ if(MDFN_UNLIKELY(dp_trace.watch_length && A + sizeof(T) > dp_trace.watch_address &&
++                  A < dp_trace.watch_address + dp_trace.watch_length))
++ {
++  uint32_t* const entry = dp_trace.watch_ring[dp_trace.watch_total++ & 255u];
++  entry[0] = A;
++  entry[1] = V;
++  entry[2] = SH2DMAHax ? 0 : PC;
++  entry[3] = sizeof(T) | ((this == &CPU[1]) << 8) | ((SH2DMAHax != nullptr) << 16);
++  entry[4] = SH7095_mem_timestamp;
++ }
+  uint32 DB = SH7095_DB;
+ 
+  if(!BurstHax)
+@@ -3349,6 +3359,8 @@ static const uint8 InstrDecodeTab[65536] =
   /* Save SR to stack */							\
   /* Save PC to stack */							\
   /* Read exception vector table */					\

@@ -1,0 +1,26 @@
+diff --git a/src/BizHawk.Emulation.Cores/Waterbox/WaterboxMemoryDomain.cs b/src/BizHawk.Emulation.Cores/Waterbox/WaterboxMemoryDomain.cs
+index 751d7125c1..1c92eef6ba 100644
+--- a/src/BizHawk.Emulation.Cores/Waterbox/WaterboxMemoryDomain.cs
++++ b/src/BizHawk.Emulation.Cores/Waterbox/WaterboxMemoryDomain.cs
+@@ -106,7 +106,20 @@ namespace BizHawk.Emulation.Cores.Waterbox
+ 		{
+ 			if (_addressMangler != 0)
+ 			{
+-				base.BulkPeekByte(addresses, values);
++				// Keep the logical byte order while entering Waterbox only once.
++				if (addresses is null || values is null || addresses.Count() != (ulong)values.Length
++					|| addresses.Start < 0 || addresses.EndInclusive >= Size)
++				{
++					base.BulkPeekByte(addresses, values);
++					return;
++				}
++
++				using (_monitor.EnterExit())
++				{
++					var data = (byte*)_data;
++					for (var i = 0; i < values.Length; i++)
++						values[i] = data[(addresses.Start + i) ^ _addressMangler];
++				}
+ 				return;
+ 			}
+ 
