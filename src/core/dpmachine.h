@@ -70,6 +70,8 @@ enum {
 enum { DP_M6502R_A, DP_M6502R_X, DP_M6502R_Y, DP_M6502R_S, DP_M6502R_NREGS = DP_M6502R_S + 1 };
 enum { DP_HUCR_A, DP_HUCR_X, DP_HUCR_Y, DP_HUCR_S, DP_HUCR_MPR0,
        DP_HUCR_MPR7 = DP_HUCR_MPR0 + 7, DP_HUCR_NREGS = DP_HUCR_MPR7 + 1 };
+// SH-2: R0..R15 (R15 = SP) then the two special registers the constant walk follows
+enum { DP_SH2R_R0 = 0, DP_SH2R_SP = 15, DP_SH2R_PR = 16, DP_SH2R_GBR = 17, DP_SH2R_NREGS = 18 };
 enum { DP_M68KR_D0, DP_M68KR_D7 = DP_M68KR_D0 + 7, DP_M68KR_A0 = 8, DP_M68KR_A7 = 15,
        DP_M68KR_NREGS = DP_M68KR_A7 + 1 };
 

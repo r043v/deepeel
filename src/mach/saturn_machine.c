@@ -287,6 +287,8 @@ static int get_regs(DpMachine *m, DpRegState *out)
         out->v[i] = c->r[i];
         out->known[i] = 15;
     }
+    out->v[DP_SH2R_PR] = c->pr; out->known[DP_SH2R_PR] = 15;
+    out->v[DP_SH2R_GBR] = c->gbr; out->known[DP_SH2R_GBR] = 15;
     return 1;
 }
 

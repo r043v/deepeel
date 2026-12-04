@@ -2000,6 +2000,7 @@ static int cmd_saturn(int argc, char **argv)
     cfg.visits_per_pc = 4000000;   // boot delay loops count up to hundreds of thousands of iterations (Sonic Jam: three nested waits before the first CD command)
     cfg.exact_bounded = 1;   // a TVSTAT/HIRQ poll spins on an unchanging state: cut it at the first exact repeat
     cfg.attract_frames = 0;
+    int saturn_watch = 0;   // --watch [FPS]: the explorer's replayed sessions (attract, movie, random pads) on screen
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;
     const char *saturn_tas = NULL, *dsy_pad_path = NULL;
@@ -2051,6 +2052,13 @@ static int cmd_saturn(int argc, char **argv)
         if (!strcmp(opt, "--dsy-no-image")) { dsy_no_image = 1; continue; }
         if (live && !strcmp(opt, "--mute")) { mute = 1; continue; }
         if (!strcmp(opt, "--dsy-window")) { dsy_window = 1; continue; }
+        if (!live && !strcmp(opt, "--watch")) {
+            saturn_watch = 30;
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') saturn_watch = atoi(argv[++i]);
+            if (saturn_watch < 1) saturn_watch = 1;
+            if (saturn_watch > 60) saturn_watch = 60;
+            continue;
+        }
         int used = dp_core_parse_option(&cfg, argc, argv, i);
         if (used) i += used - 1;
         else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
@@ -2261,7 +2269,9 @@ static int cmd_saturn(int argc, char **argv)
     DpCoreResult result;
     const char *hint = argv_opt(argc, argv, "--map");
     if (!hint) hint = argv[3];
+    if (saturn_watch) { cfg.watch_every = (unsigned)(60 / saturn_watch); dp_fbwatch_start("deepeel saturn watch"); }
     int ok = dp_core_explore_cli(m, rom_size, &cfg, &result, hint);
+    if (saturn_watch) dp_fbwatch_stop();
     if (ok) {
         dp_saturn_report(m, stdout);
         dp_core_report(stdout, "saturn", &result);

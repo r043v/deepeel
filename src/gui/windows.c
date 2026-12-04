@@ -297,9 +297,21 @@ static void *kw_main(void *arg) {
             int w = GAP + pr * (TILE * k + GAP), h = GAP + rws * (TILE * k + GAP) + LEG_H;
             if (w <= maxW && h <= maxH) { found = 1; per_row = pr; sc = k; }
         }
-    if (!found) { per_row = tiles < 8 ? tiles : 8; sc = 1; }
+    // Too big for the screen at one pixel per byte (a disc window): a plain raster where each pixel stands for `bpp` bytes (a power of two)
+    // (the strongest class of the group wins), as wide as the usable area, so the window never exceeds the display.
+    size_t bpp = 1;
     int cols = tiles < per_row ? tiles : per_row, rows = (tiles + per_row - 1) / per_row;
-    int W = GAP + cols * (TILE * sc + GAP), H = GAP + rows * (TILE * sc + GAP) + LEG_H;
+    int W, H;
+    if (!found) {
+        int rw = maxW < 4096 ? maxW : 4096, rh = maxH - LEG_H > 64 ? maxH - LEG_H : 64;
+        while ((size + bpp - 1) / bpp > (size_t)rw * (size_t)rh) bpp <<= 1;   // power of two, like the other platforms' map blocks
+        size_t npx = (size + bpp - 1) / bpp;
+        int pw = rw, ph = (int)((npx + (size_t)pw - 1) / (size_t)pw);
+        W = pw; H = ph + LEG_H;
+    } else {
+        W = GAP + cols * (TILE * sc + GAP); H = GAP + rows * (TILE * sc + GAP) + LEG_H;
+    }
+    uint8_t *rank = !found ? calloc((size_t)W * (H - LEG_H), 1) : NULL;
     SDL_Window *win = SDL_CreateWindow(kw_title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_RESIZABLE);
     SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, 0) : NULL;
     SDL_Texture *tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H - LEG_H) : NULL;
@@ -323,6 +335,13 @@ static void *kw_main(void *arg) {
             cnt[0] += !!(f & DP_CORE_NATURAL); cnt[1] += !!(!(f & DP_CORE_NATURAL) && (f & DP_CORE_FORCED));
             cnt[2] += !!(!(f & (DP_CORE_NATURAL | DP_CORE_FORCED)) && (f & DP_CORE_STATIC));
             cnt[3] += !!(!(f & (DP_CORE_NATURAL | DP_CORE_FORCED | DP_CORE_STATIC)) && (f & DP_CORE_DATA));
+            if (!found) {
+                size_t pi = gi / bpp;
+                uint8_t rk = (f & DP_CORE_NATURAL) ? 4 : (f & DP_CORE_FORCED) ? 3 : (f & DP_CORE_STATIC) ? 2 : (f & DP_CORE_DATA) ? 1 : 0;
+                if (gi % bpp == 0) { rank[pi] = 0; px[pi] = 0xff18181c; }
+                if (rk > rank[pi]) { rank[pi] = rk; px[pi] = kw_color(f); }
+                continue;
+            }
             int t = (int)(gi / TILE_BYTES); size_t g = gi % TILE_BYTES;
             int x = GAP + (t % per_row) * (TILE * sc + GAP) + (int)(g % TILE) * sc, y = GAP + (t / per_row) * (TILE * sc + GAP) + (int)(g / TILE) * sc;
             uint32_t v = kw_color(f);
@@ -346,6 +365,7 @@ static void *kw_main(void *arg) {
         char line[160];
         snprintf(line, sizeof line, "natural %.1f%%  forced %.1f%%  static %.1f%%  data %.1f%%", size ? 100.0 * (double)cnt[0] / (double)size : 0.0,
                  size ? 100.0 * (double)cnt[1] / (double)size : 0.0, size ? 100.0 * (double)cnt[2] / (double)size : 0.0, size ? 100.0 * (double)cnt[3] / (double)size : 0.0);
+        if (bpp > 1) { size_t n = strlen(line); snprintf(line + n, sizeof line - n, "  1 px = %zu bytes", bpp); }
         SDL_Color white = { 0xe0, 0xe0, 0xe0, 255 };
         draw_text(ren, 6, H - LEG_H + 4, line, 1, white);
         SDL_RenderPresent(ren);
@@ -356,7 +376,7 @@ static void *kw_main(void *arg) {
             SDL_Delay(20);
         }
     }
-    free(px);
+    free(px); free(rank);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);

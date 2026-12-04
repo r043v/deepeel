@@ -656,3 +656,18 @@ deepeel, utiliser `-DSATURN_NATIVE_HEADER=/tmp/jeu-pc/runtime/saturn_native_ops.
 `DEEPEEL_SATURN_INTERP=1` force l'interpréteur SH‑2 et
 `DEEPEEL_SATURN_NATIVE_STATS=1` affiche le nombre de mots exécutés en natif.
 Le choix du moteur SH‑2 est indépendant de `DEEPEEL_SATURN_VIDEO`.
+
+### Vitesse du projet généré (LTO, PBO, ticks différés)
+
+Mesures de l'outil sur Bomberman (60 M d'instructions SH‑2, machine concrète, pas du matériel) :
+17 M instr/s avant, 25 M avec les ticks de périphériques différés, 35 M avec LTO, 63 M avec LTO + PBO.
+
+- **Ticks différés exacts** (runtime m0boy) : le maître accumule les cycles dus (`owed`) et ne réveille les périphériques
+  qu'à l'instruction qui franchit la prochaine échéance (`deadline` : ligne vidéo, FRT, WDT, CD, 68000 son, RTC, sprite,
+  SMPC). Tout accès hors RAM de travail synchronise d'abord. Le chemin exact reste pour l'esclave, `observe` et `probe`.
+  Vérifié : même état final (registres, horloge, hash mémoire) que le chemin tick par instruction à 0,7 M, 3 M et 20 M pas.
+- **LTO** : `SATURN_LTO=ON` par défaut (`-flto -fno-semantic-interposition -fno-plt`), appliqué au runtime et, pour la
+  cible PC, au front Vulkan de deepeel.
+- **PBO** en deux passes : `-DSATURN_PBO=GENERATE`, jouer (le profil va dans `SATURN_PBO_DIR`), puis `-DSATURN_PBO=USE`
+  (`-fprofile-use -fprofile-partial-training`, le code jamais exécuté reste optimisé en taille).
+- **Cible PC** : présentation directe Vulkan (`dp_saturn_window_start`), comme l'interpréteur, sans tampon CPU intermédiaire.

@@ -878,3 +878,7 @@ if(TARGET deepeel_saturn_vulkan)
   target_link_libraries(test_saturn_vulkan PRIVATE deepeel_saturn_vulkan)
   add_test(NAME saturn_vulkan COMMAND test_saturn_vulkan)
 endif()
+
+add_executable(test_sh2_isa test_sh2_isa.c)
+target_link_libraries(test_sh2_isa PRIVATE deepeel_lib)
+add_test(NAME sh2_isa COMMAND test_sh2_isa)
