@@ -31,6 +31,8 @@ typedef struct DpDsyOptions {
     int offset_a, offset_b;     // frames skipped at the start of each stream (alignment)
     unsigned show;              // differing bytes listed per block (default 32)
     const DpDsyIgnore *ignore; unsigned nignore;
+    int ranges;                 // list the differing bytes as merged ranges (gap <= 16) instead of one per line
+    int baseline;               // bytes that already differ at the first compared frame are ignored: the first NEW divergence (HLE vs real boot)
     const char *ring_dir;       // when set, the window's frames of both sides are written there at the divergence
 } DpDsyOptions;
 // inspect with a mask (`ignore`, the same ranges as the DSY1 comparator) and a persistence verdict over `sustain` frames (0: none)

@@ -23,6 +23,21 @@ inspecteurs ne voient pas la différence. Mesure : 20 trames Saturn, 52,5 Mo →
 `deepeel desync pack ENTRÉE SORTIE [--snap N] [--aligned]` réécrit n'importe quelle capture (DSY1, DSY2, DSY3, y
 compris celles des outils Lua/C#/Python des émulateurs de référence) dans cette disposition.
 
+## Journaux ordonnés, `--ranges` et `--baseline`
+
+- **Domaine journal** : un bloc de 16 octets d'en-tête (`u32` total au début) suivi
+  d'un anneau d'entrées de 16 octets, la plus ancienne d'abord. Saturn l'utilise
+  pour le bloc CD (`cdlog` : commande CR1-CR4 puis réponse CR1-CR4 ; octets 4..15
+  de l'en-tête = HIRQ, masque, CR1-CR4 courants). `deepeel desync log A B`
+  compare la séquence, sans dépendre des trames : plus longue suite commune
+  (le BIOS HLE et le BIOS réel n'écrivent pas le même préfixe), puis la première
+  différence avec les trames des deux côtés (`*` sur les mots différents).
+- `deepeel desync A B --ranges` liste les octets différents en plages fusionnées
+  (écart ≤ 16) au lieu d'un octet par ligne.
+- `--baseline` ignore les octets déjà différents à la première trame comparée :
+  la première divergence *nouvelle*, utile quand les deux démarrages diffèrent
+  (HLE contre BIOS réel). Avec `--offset-b` pour aligner les trames.
+
 ## Inventaire actuel
 
 La couverture en direct exécute plusieurs films sur une machine par worker.

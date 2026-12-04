@@ -147,7 +147,21 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
 
 #define rec_free dsy_rec_free
 #define find dsy_find
+// --baseline: per block, the bytes that differed at the first compared frame
+static struct { char name[24]; uint8_t *m; uint32_t len; } g_base[8];
+static int g_nbase;
+static void baseline_free(void) { for (int i = 0; i < g_nbase; i++) free(g_base[i].m); g_nbase = 0; }
+static void baseline_take(const Blk *a, const Blk *b) {
+    if (g_nbase >= 8) return;
+    const uint32_t m = a->len < b->len ? a->len : b->len;
+    uint8_t *mask = calloc(m ? m : 1, 1);
+    if (!mask) return;
+    for (uint32_t i = 0; i < m; i++) mask[i] = a->d[i] != b->d[i];
+    snprintf(g_base[g_nbase].name, sizeof g_base[0].name, "%s", a->name);
+    g_base[g_nbase].m = mask; g_base[g_nbase].len = m; g_nbase++;
+}
 static int ignored(const DpDsyOptions *o, const char *blk, uint32_t i) {
+    for (int k = 0; k < g_nbase; k++) if (!strcmp(g_base[k].name, blk) && i < g_base[k].len && g_base[k].m[i]) return 1;
     for (unsigned k = 0; k < o->nignore; k++) if (!strcmp(o->ignore[k].block, blk) && i >= o->ignore[k].lo && i <= o->ignore[k].hi) return 1;
     return 0;
 }
@@ -201,6 +215,10 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
         rec_free(a); rec_free(b);
         if (dsy_next(&fa, a) != 1 || dsy_next(&fb, b) != 1) break;
         unsigned bad = 0;
+        if (o->baseline && !n) {
+            for (unsigned i = 0; i < a->n; i++) { const Blk *y = find(b, a->b[i].name); if (y) baseline_take(&a->b[i], y); }
+            fprintf(out, "baseline: the bytes that differ at the first compared frame (A f%u / B f%u) are ignored\n", a->frame, b->frame);
+        }
         for (unsigned i = 0; i < a->n; i++) {
             const Blk *y = find(b, a->b[i].name);
             uint32_t first = 0;
@@ -216,6 +234,16 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
             if (!d) continue;
             fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x\n", a->b[i].name, d, a->b[i].len, y->len, first);
             unsigned shown = 0;
+            if (o->ranges) {   // merged runs: [lo-hi] n bytes, first A/B values
+                const uint32_t m = a->b[i].len < y->len ? a->b[i].len : y->len;
+                for (uint32_t k = 0; k < m && shown < show;) {
+                    if (a->b[i].d[k] == y->d[k] || ignored(o, a->b[i].name, k)) { k++; continue; }
+                    uint32_t lo = k, hi = k, cnt = 0;
+                    for (uint32_t j = k; j < m && j <= hi + 16; j++) if (a->b[i].d[j] != y->d[j] && !ignored(o, a->b[i].name, j)) { hi = j; cnt++; }
+                    fprintf(out, "    +%05x..+%05x  %u byte(s)  first A=%02x B=%02x\n", lo, hi, cnt, a->b[i].d[lo], y->d[lo]);
+                    shown++; k = hi + 1;
+                }
+            } else
             for (uint32_t k = 0; k < a->b[i].len && k < y->len && shown < show; k++)
                 if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x\n", k, a->b[i].d[k], y->d[k]); shown++; }
             if (!strcmp(a->b[i].name, "events")) explain_events(out, &a->b[i], y);
@@ -237,6 +265,7 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
         break;
     }
     if (!rc) fprintf(out, "identical over %u frame(s)\n", n);
+    baseline_free();
     if (compared) *compared = n;
     for (unsigned i = 0; i < W; i++) { rec_free(&ra[i]); rec_free(&rb[i]); }
     free(ra); free(rb); dsy_close(&fa); dsy_close(&fb);
