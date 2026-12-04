@@ -472,9 +472,15 @@ trame d'animation) avant de modifier `saturn_vdp.c`. `BUP_Write` demande le form
 de la memory map : à documenter d'abord depuis un comportement observé (Yabause `bios.c`), puis à implémenter.
 
 Outil ajouté : `lr_dsy` avec `LR_DUMP_ID=N LR_DUMP_FILE=f` saute la sortie DSY, exécute toutes les trames et écrit le bloc mémoire
-libretro `N` à la fin. L'oracle Yabause local (`deepeel-data/oracles/yabause-lr`) a reçu un bloc id 5 = CRAM (`$05F00000`, 4 Ko) ;
-essai à 1 500, 4 000, 8 000 et 12 000 trames sur la piste 1 de Bomberman : la HWRAM contient bien l'en-tête du jeu (`SEGA…BOMBERMAN`
-à `$06002000`), mais la VRAM VDP2 (id 4) et la CRAM (id 5) lues ainsi sont entièrement nulles. La lecture sans cache de ces zones par
-l'oracle est donc à comprendre avant de s'en servir comme référence de palette (le chemin `ymir_hwtrace` lit la CRAM de Ymir, absent
-de cette machine). `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
+libretro `N` à la fin. L'oracle Yabause local (`deepeel-data/oracles/yabause-lr`) expose maintenant `Vdp2Ram` (id 4) et `Vdp2ColorRam`
+(id 5). **Piège** : Yabause doit être lancé depuis un dossier contenant `saturn_bios.bin` ; sans lui, le jeu se charge (en-tête dans la
+HWRAM) mais l'affichage reste éteint, VRAM et CRAM nulles. Les blocs de Yabause sont en ordre d'octets de l'hôte (mots permutés).
+
+Mesure à la trame 8000 du titre de Bomberman (Yabause, CRAM permutée) contre ce noyau à 80 millions de pas : 416 entrées de CRAM non
+nulles contre 758, une seule identique ; la CRAM du noyau est une rampe régulière (`$8000, $BC00, $DC00, $FC00, $80E0…`) sur
+`$000-$2FF`, la CRAM de Yabause la vraie palette du titre (`$9466` à l'index 4) avec des entrées jusqu'à `$32F`. Les deux images
+sont pourtant presque identiques à l'écran. Charger la VRAM de Yabause dans notre rendu (`SATURN_LOAD_VRAM`/`SATURN_LOAD_CRAM`, avec
+nos registres) donne une image brouillée dans les deux ordres d'octets : les deux exécutions n'ont pas la même disposition mémoire
+à cet instant, donc la VRAM ne se compare pas octet à octet sans aligner aussi les registres VDP2 (non exposés par l'oracle).
+Piste suivante : exposer les registres VDP2 de Yabause (id 6) pour rejouer son état complet dans `saturn_render`. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
