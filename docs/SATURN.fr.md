@@ -303,6 +303,15 @@ extraite en 2352 octets ; le `.mds` de 2448 octets n'est pas lu). Les horloges
 de `irqlog` restent à 0 et les interruptions de l'esclave ne sont pas
 journalisées (observation de l'outil sur 400 trames de Bomberman).
 
+Le cœur exporte aussi `scu` (registres en lecture CPU, port DSP exclu ; IMS
+est en écriture seule, donc 0), `smpc` (IREG, OREG, SR, SF aux octets impairs ;
+COMREG n'est pas conservé par ce cœur), `scsp` (registres, port MIDI 0x404
+ignoré), `vdp1reg` (11 mots comme le patch Yabause), `sound` (RAM son 512 Kio),
+`vdp1` (RAM VDP1) et, côté pilote, `image` (320×224 RGB888 rognée). Le pilote
+écrit du DSY3 (`DEEPEEL_DSY_SNAP`, défaut 30) : 6 000 trames tiennent en
+quelques centaines de Mo au lieu de plusieurs Go. Manquent côté BizHawk :
+`irqlog68` (68000 son) et les horloges d'`irqlog`.
+
 Ajouter `--dsy-window` à la commande native affiche les trames de la capture
 DSY3 dans la fenêtre SDL2. La fenêtre ralentit la capture pour laisser le
 temps de suivre l'animation. Échap arrête la capture et conserve les trames

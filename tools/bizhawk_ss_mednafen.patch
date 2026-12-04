@@ -50,10 +50,10 @@ index ecbf8fe..2381e6c 100644
   SS_DBG(SS_DBG_CDB, "[CDB]   Results: %04x %04x %04x %04x\n", Results[0], Results[1], Results[2], Results[3]);
 diff --git a/src/ss/dp_trace.h b/src/ss/dp_trace.h
 new file mode 100644
-index 0000000..010c12c
+index 0000000..32512b5
 --- /dev/null
 +++ b/src/ss/dp_trace.h
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,33 @@
 +// deepeel exchange hooks: the same "cdlog" / "irqlog" / "sh2" domains the Yabause patch (tools/yabause_dsy.patch) and the Ymir tracer
 +// (tools/ymir_hwtrace) export, so `deepeel desync` compares BizHawk's Saturnus core with them.  Layouts (src/core/desync_log.c):
 +//   cdlog  4112 bytes: u32 total, then HIRQ, mask, CR1..CR4 (u16, the values the host reads now), ring of 256 right-aligned
@@ -76,10 +76,14 @@ index 0000000..010c12c
 + uint32_t irq_total;
 + uint8_t  irq_level;   // the priority of the interrupt being taken, set at the call site
 + uint8_t  cdlog[4112], irqlog[4112], sh2[2][0x60], vdp2reg[0x200];
++ uint8_t  scu[0x100], smpc[0x80], scsp[0x1000], vdp1reg[0x20];
 +};
 +extern DpTrace dp_trace;
 +void DP_CdbExport(uint8_t *o);      // cdb.cpp: fills the cdlog domain
 +namespace VDP2 { void DP_Vdp2Export(uint8_t *o); }   // vdp2.cpp: fills the vdp2reg domain
++namespace VDP1 { void DP_Vdp1Export(uint8_t *o); }   // vdp1.cpp: the 11 registers as 16-bit big-endian words (TVMR FBCR PTMR EWDR EWLR EWRR ENDR EDSR LOPR COPR MODR)
++void DP_SmpcExport(uint8_t *o);     // smpc.cpp: the SMPC register file at its bus offsets
++void DP_ScspExport(uint8_t *o);     // sound.cpp: the SCSP registers ($25B00000, 0x1000 bytes)
 +void DP_FrameExport(void);          // ss.cpp: refreshes every deepeel domain (end of frame)
 +}
 +#endif
@@ -108,11 +112,52 @@ index de0a8a6..0a466e7 100644
  	  Exception(EXCEPTION_INT, opexec_vecnum, opexec_new_PC);
  	  //
  	  //
+diff --git a/src/ss/smpc.cpp b/src/ss/smpc.cpp
+index 8537bfd..4315956 100644
+--- a/src/ss/smpc.cpp
++++ b/src/ss/smpc.cpp
+@@ -861,6 +861,15 @@ void SMPC_Write(const sscpu_timestamp_t timestamp, uint8 A, uint8 V)
+  SS_SetEventNT(&events[SS_EVENT_SMPC], nt);
+ }
+ 
++void DP_SmpcExport(uint8_t *o)   // the registers on their odd bus bytes ($20100000 + 2n+1): IREG0-6, OREG0-31, SR, SF; COMREG is not kept by this core
++{
++ memset(o, 0, 0x80);
++ for(unsigned i = 0; i < 7; i++) o[1 + i * 2] = IREG[i];
++ for(unsigned i = 0; i < 0x20; i++) o[0x21 + i * 2] = OREG[i];
++ o[0x61] = SR;
++ o[0x63] = SF;
++}
++
+ uint8 SMPC_Read(const sscpu_timestamp_t timestamp, uint8 A)
+ {
+  uint8 ret = BusBuffer;
+diff --git a/src/ss/sound.cpp b/src/ss/sound.cpp
+index 59d49a0..afc2c74 100644
+--- a/src/ss/sound.cpp
++++ b/src/ss/sound.cpp
+@@ -235,6 +235,16 @@ void SOUND_Set68KActive(bool active)
+  SoundCPU.SetExtHalted(!active);
+ }
+ 
++void DP_ScspExport(uint8_t *o)   // the SCSP register file as the SH-2 reads it; the MIDI input port (0x404) is skipped, a read consumes a byte
++{
++ for(uint32 a = 0; a < 0x1000; a += 2)
++ {
++  uint16 v = 0;
++  if((a & ~1u) != 0x404) SCSP.RW<uint16, false>(0x100000 + a, v);
++  o[a] = (uint8)(v >> 8); o[a + 1] = (uint8)v;
++ }
++}
++
+ uint16 SOUND_Read16(uint32 A)
+ {
+  uint16 ret;
 diff --git a/src/ss/ss.cpp b/src/ss/ss.cpp
-index 9ebbb5c..d3537d8 100644
+index 9ebbb5c..4320bd7 100644
 --- a/src/ss/ss.cpp
 +++ b/src/ss/ss.cpp
-@@ -968,6 +968,27 @@ static void Emulate(EmulateSpecStruct* espec_arg)
+@@ -968,6 +968,36 @@ static void Emulate(EmulateSpecStruct* espec_arg)
     }
    }
   }
@@ -122,6 +167,15 @@ index 9ebbb5c..d3537d8 100644
 +void DP_FrameExport(void)   // the deepeel exchange domains (dp_trace.h), refreshed at the end of every frame
 +{
 + DP_CdbExport(dp_trace.cdlog);
++ VDP1::DP_Vdp1Export(dp_trace.vdp1reg);
++ DP_SmpcExport(dp_trace.smpc);
++ DP_ScspExport(dp_trace.scsp);
++ for(uint32 a = 0; a < 0x100; a += 4)   // SCU registers by their read view; the DSP port ($80-$8F) is left out, as in the Yabause patch
++ {
++  uint32 db = 0;
++  if(a < 0x80 || a >= 0x90) SCU_RegRW_DB<uint32, false>(a, &db);
++  for(unsigned b = 0; b < 4; b++) dp_trace.scu[a + b] = (uint8)(db >> (24 - 8 * b));
++ }
 + VDP2::DP_Vdp2Export(dp_trace.vdp2reg);
 + {
 +  const uint32 n = dp_trace.irq_total < 256 ? dp_trace.irq_total : 256;
@@ -152,6 +206,24 @@ index a183ce8..7f1318d 100644
  
  using namespace Mednafen;
  
+diff --git a/src/ss/vdp1.cpp b/src/ss/vdp1.cpp
+index 8fe4746..8527a04 100644
+--- a/src/ss/vdp1.cpp
++++ b/src/ss/vdp1.cpp
+@@ -1207,6 +1207,13 @@ static INLINE uint16 ReadReg(const unsigned which)
+  }
+ }
+ 
++void DP_Vdp1Export(uint8_t *o)
++{
++ const uint16 v[11] = { (uint16)TVMR, (uint16)FBCR, (uint16)PTMR, EWDR, EWLR, EWRR, 0, (uint16)EDSR, LOPR, (uint16)(CurCommandAddr >> 2), ReadReg(0xB) };
++ memset(o, 0, 0x20);
++ for(unsigned i = 0; i < 11; i++) { o[i * 2] = (uint8)(v[i] >> 8); o[i * 2 + 1] = (uint8)v[i]; }
++}
++
+ //
+ // Due to the emulated CPUs running faster than they should(due to lack of instruction cache emulation, lack of emulation of some pipeline details,
+ // lack of memory refresh cycle emulation), there is the potential that a game may write too much data too fast, causing drawing to timeout and abort,
 diff --git a/src/ss/vdp2.cpp b/src/ss/vdp2.cpp
 index cf3503a..049b4b4 100644
 --- a/src/ss/vdp2.cpp
