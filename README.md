@@ -55,6 +55,23 @@ Les sorties vont dans `<nom>.deepeel/` : carte PNG, `.txt`, `.json`, `.cov`
 et `state/` (reprise automatique, SIGINT compris). Le run s'arrête à
 l'épuisement, sur SIGINT, ou après 15 minutes sans nouvel octet de ROM.
 
+## deepeel desync
+
+Outil complet de recherche de **déviance** entre plusieurs sources
+d'émulation : il rejoue la même entrée (film, session) sur plusieurs machines
+— m0boy, cœurs libretro, BizHawk, patches d'émulateurs fournis dans `tools/`
+— et compare leurs états pas à pas pour localiser la première divergence
+(lecture, registre, timing). Utilisé pour valider les machines m0boy et les
+profils de compatibilité (`deepeel compat`).
+
+## m0boy
+
+deepeel est lié à **m0boy**, le multi-émulateur et
+recompilateur : il fournit les machines embarquées (`M0BOY_DIR`) et **exploite
+les couvertures** produites par deepeel (`.cov`, cartes PNG, code en RAM)
+pour guider sa recompilation — voir
+[docs/m0boy-consommation.fr.md](docs/m0boy-consommation.fr.md).
+
 ## Documentation
 
 La norme de couverture commune à toutes les plateformes est
