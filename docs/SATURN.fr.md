@@ -288,6 +288,16 @@ source et destination fixes, incrémentées ou décrémentées (`SM`/`DM`). Le b
 `TE` est posé à la fin, `IE` demande l'interruption du canal (niveau `IPRA` 11–8, vecteur `VCRDMA0/1`). Non modélisé :
 requêtes externes, `DMAOR.NMIF/AE`, priorité entre canaux, durée des cycles de bus. Test `saturn_dmac`.
 
+## Erreur d'adresse CPU sur accès de données non alignés (2026-12-05)
+
+Une lecture ou écriture de données 16/32 bits non alignée ne halte plus le CPU : le bus effectue l'accès à
+l'adresse alignée (bits bas ignorés) et le SH-2 prend une erreur d'adresse CPU à la frontière d'instruction,
+avant toute interruption — vecteur 9 (`VBR + $24`), SR puis le PC de l'instruction fautive empilés, niveau 15 ;
+le handler du jeu reprend ou répare. Retrouvé contre Saturnus en rejouant Clockwork Knight (le titre passe un
+`mov.l` non aligné à `$0600ECFA`). Divergences des oracles : Ymir aligne l'accès sans lever d'exception (TODO
+chez eux), Yabause fait l'accès brut octet par octet. Dans la boucle DMAC on-chip, le cas reste un halt
+(`SATURN_ADDRESS_ERROR`, erreur d'adresse DMA, non modélisée). Voir la memory map `SH2.md`.
+
 ## HBlank-in et VCNT du VDP2 (2026-12-03)
 
 Le VDP2 n'était modélisé que par ses bascules VBlank-in/out. Le modèle ajoute le HBlank-in : à chaque fin de ligne
