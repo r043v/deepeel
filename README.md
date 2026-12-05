@@ -70,7 +70,9 @@ deepeel est lié à [m0boy](https://github.com/r043v/m0boy), le multi-émulateur
 recompilateur : il fournit les machines embarquées (`M0BOY_DIR`) et **exploite
 les couvertures** produites par deepeel (`.cov`, cartes PNG, code en RAM)
 pour guider sa recompilation — voir
-[docs/m0boy-consommation.fr.md](docs/m0boy-consommation.fr.md).
+[docs/m0boy-consommation.fr.md](docs/m0boy-consommation.fr.md). La boucle se
+ferme avec [gm0](https://github.com/r043v/gm0), qui rejoue les firmwares et
+enregistre les sessions qui étendent la couverture suivante.
 
 ## Documentation
 
@@ -90,3 +92,6 @@ est [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md), le comparatif des campagnes
 - `src/report/`, `src/gui/` — rapports et fenêtres SDL2.
 - `tools/`, `profiles/`, `tests/`, `docs/` — campagnes, profils de
   compatibilité, fixtures générées (aucune ROM dans le dépôt), documentation.
+
+Projet volontairement et massivement vibe codé (GLM, Claude, GPT), guidé et
+testé par r043v. Le projet a pris source depuis gbrecomp.
