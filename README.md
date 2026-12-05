@@ -29,7 +29,7 @@ report and a coverage export — same SDL2 window, same exploration core
 
 GB/GBC · SNES · NES · PC Engine · Mega Drive · SG-1000 / Master System /
 Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Neo Geo MVS · Saturn ·
-DOS · any libretro core.
+DOS.
 
 ## Build
 
@@ -74,6 +74,11 @@ declares its domains). `deepeel desync pack` rewrites any capture (DSY1/DSY2,
 including the Lua/C#/Python dumps of reference emulators) into this layout;
 `desync log` compares ordered event journals (CD commands, IRQs) and
 `desync image` extracts RGB888 video frames to align two runs frame by frame.
+When syncing a TAS, the **compatibility patches** (`profiles/compat/`,
+`tools/` emulator patches) between m0boy and the source emulator of the TAS
+movie are applied: the replay has to accept the movie the way its emulator
+of origin did (boundary modes `snes9x`, `lsnes-v085`, `bsnes-v087-randomized`
+for SNES, and the per-emulator profiles of `deepeel compat`).
 
 ## m0boy
 

@@ -30,7 +30,7 @@ plateformes.
 
 GB/GBC · SNES · NES · PC Engine · Mega Drive · SG-1000 / Master System /
 Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Neo Geo MVS · Saturn ·
-DOS · tout cœur libretro.
+DOS.
 
 ## Construction
 
@@ -77,7 +77,12 @@ réécrit n'importe quelle capture (DSY1/DSY2, y compris les dumps
 Lua/C#/Python des émulateurs de référence) dans cette disposition ;
 `desync log` compare des journaux d'événements ordonnés (commandes CD, IRQ)
 et `desync image` extrait les trames vidéo RGB888 pour apparier deux
-exécutions trame par trame.
+exécutions trame par trame. Pour la synchronisation d'un TAS, les **patches
+de compatibilité** (`profiles/compat/`, patches d'émulateurs dans `tools/`)
+entre m0boy et l'émulateur source du film TAS sont appliqués : le rejeu doit
+accepter le film comme son émulateur d'origine l'a fait (modes frontière
+`snes9x`, `lsnes-v085`, `bsnes-v087-randomized` pour la SNES, et les profils
+par émulateur de `deepeel compat`).
 
 ## m0boy
 
