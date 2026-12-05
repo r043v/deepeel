@@ -867,6 +867,19 @@ comparé à une capture Saturnus du même film dont les masques sont décalés d
   que de l’instrumentation (domaines DSY, journal CD, journal d’IRQ,
   anneaux d’écriture) — aucune modification de timing : les écarts se
   corrigent dans le noyau, jamais dans l’oracle.
+- **Vitesse de lecture configurable** (m0boy `DEEPEEL_SAT_CD_SPEED`, 1 =
+  lecteur réel) : à x2 la fenêtre de 775 commandes se comprime de 414 à
+  276 trames ; à x4 la chambre apparaît dès la capture 213 contre 229
+  chez Saturnus — Saturnus livre bien son flux plus vite que le pacing
+  moyen de 150 secteurs/s.  Mais la forme de la fourche ne suit pas :
+  chez Saturnus la chambre se découpe d’un bloc (0 → 38 691 pixels non
+  noirs en une trame, B923, offset 694 → capture 229) puis se complète
+  lentement ; côté HLE, à x2 comme à x4, elle se dessine
+  progressivement sur ~200 trames (courbe 12 k → 41 k pixels identique,
+  seule l’origine avance).  Le jeu décode donc la chambre pendant
+  l’écran noir puis la bascule par un échange de framebuffer que le HLE
+  ne restitue pas : la vraie correction est la classe « Draw End /
+  échange FB » de Bomberman, pas la vitesse du lecteur.
 
 
 ## Comparaison native / Yabause de la cinématique de Bomberman (2026-12-04)
