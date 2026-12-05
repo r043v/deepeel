@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include "md5.h"
 #include "sha1.h"
+#include "saturn_image.h"
 
 unsigned char *dp_tas_http(const char *url, size_t *len);
 int dp_tas_unzip(const unsigned char *z, size_t n, const char *dir);
@@ -309,9 +310,24 @@ int dp_tasdb_command(int argc, char **argv) {
     }
     if (argc < 3) { fprintf(stderr, "usage: deepeel tasdb sync [--systems A,B] | emu ROM FRAMES [--id NNNN[M|S]] | find ROM [--fetch] | fetch GAME_ID   [--dir D]\n"); return 2; }
     set_root(dir);
-    if (!strcmp(argv[2], "emu") && pos && pos2) return cmd_emu(pos, atol(pos2), mid);
+    if (pos && ((!strcmp(argv[2], "emu") && pos2) || !strcmp(argv[2], "find"))) {
+        SaturnImage image = {0};
+        const char *rom = pos;
+        size_t length = strlen(pos);
+        if (length >= 4 && (!strcmp(pos + length - 4, ".cue") ||
+                            !strcmp(pos + length - 4, ".CUE"))) {
+            char error[256];
+            if (!saturn_image_open(&image, pos, 0, 0, error, sizeof error)) {
+                fprintf(stderr, "tasdb: %s\n", error);
+                return 2;
+            }
+            rom = image.data_path;
+        }
+        int status = !strcmp(argv[2], "emu") ? cmd_emu(rom, atol(pos2), mid) : cmd_find(rom, fetch);
+        saturn_image_close(&image);
+        return status;
+    }
     if (!strcmp(argv[2], "sync")) return cmd_sync(systems);
-    if (!strcmp(argv[2], "find") && pos) return cmd_find(pos, fetch);
     if (!strcmp(argv[2], "fetch") && pos) return list_game(atol(pos), 1) ? 0 : 1;
     fprintf(stderr, "usage: deepeel tasdb sync [--systems A,B] | emu ROM FRAMES [--id NNNN[M|S]] | find ROM [--fetch] | fetch GAME_ID   [--dir D]\n"); return 2;
 }
