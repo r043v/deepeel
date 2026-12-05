@@ -1,5 +1,5 @@
 diff --git a/waterbox/nyma/ss.cpp b/waterbox/nyma/ss.cpp
-index b879b1928e..e32787f76c 100644
+index b879b1928e..e097950562 100644
 --- a/waterbox/nyma/ss.cpp
 +++ b/waterbox/nyma/ss.cpp
 @@ -7,6 +7,7 @@
@@ -10,12 +10,13 @@ index b879b1928e..e32787f76c 100644
  #include <src/ss/smpc.h>
  namespace MDFN_IEN_SS
  {
-@@ -169,6 +170,21 @@ ECL_EXPORT void GetMemoryAreas(MemoryArea* m)
+@@ -169,6 +170,22 @@ ECL_EXPORT void GetMemoryAreas(MemoryArea* m)
  	AddMemoryDomain("Boot Rom", BIOSROM, 524288, MEMORYAREA_FLAGS_WRITABLE | MEMORYAREA_FLAGS_SWAPPED | MEMORYAREA_FLAGS_YUGEENDIAN | MEMORYAREA_FLAGS_WORDSIZE2);
  	AddMemoryDomain("Work Ram Low", WorkRAML, sizeof(WorkRAML), MEMORYAREA_FLAGS_WRITABLE | MEMORYAREA_FLAGS_SWAPPED | MEMORYAREA_FLAGS_YUGEENDIAN | MEMORYAREA_FLAGS_WORDSIZE2);
  	AddMemoryDomain("Work Ram High", WorkRAMH, sizeof(WorkRAMH), MEMORYAREA_FLAGS_WRITABLE | MEMORYAREA_FLAGS_SWAPPED | MEMORYAREA_FLAGS_YUGEENDIAN | MEMORYAREA_FLAGS_WORDSIZE2 | MEMORYAREA_FLAGS_PRIMARY);
 +	// deepeel exchange domains (mednafen/src/ss/dp_trace.h): the same blocks the Yabause patch and the Ymir tracer export
 +	AddMemoryDomain("cdlog", MDFN_IEN_SS::dp_trace.cdlog, sizeof MDFN_IEN_SS::dp_trace.cdlog, MEMORYAREA_FLAGS_WORDSIZE1);
++	AddMemoryDomain("dp_cd_log_sector_count", &MDFN_IEN_SS::dp_trace.cd_log_sector_count, sizeof(uint8_t), MEMORYAREA_FLAGS_WRITABLE | MEMORYAREA_FLAGS_WORDSIZE1);
 +	AddMemoryDomain("irqlog", MDFN_IEN_SS::dp_trace.irqlog, sizeof MDFN_IEN_SS::dp_trace.irqlog, MEMORYAREA_FLAGS_WORDSIZE1);
 +	AddMemoryDomain("sh2", MDFN_IEN_SS::dp_trace.sh2[0], sizeof MDFN_IEN_SS::dp_trace.sh2[0], MEMORYAREA_FLAGS_WORDSIZE1);
 +	AddMemoryDomain("sh2s", MDFN_IEN_SS::dp_trace.sh2[1], sizeof MDFN_IEN_SS::dp_trace.sh2[1], MEMORYAREA_FLAGS_WORDSIZE1);

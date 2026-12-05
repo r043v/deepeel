@@ -2,6 +2,18 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Désynchronisation Saturn
+
+- Le rejeu Saturn exige une correspondance TASVideos et signale les commandes système BKM non prises en charge.
+- Le hook Saturnus inscrit dans `irqlog` le cycle SH‑2 de prise de chaque interruption journalisée.
+- Le pilote BizHawk peut activer un point de surveillance à partir d’une trame donnée avec `BIZHAWK_SAT_WATCH_FROM`.
+- Le VDP1 annule le dessin en cours après une écriture dans ENDR ou un échange de framebuffer. Un dessin annulé ne déclenche plus Draw End.
+- `desync log --frame-alignment` signale les différences de cadence entre événements autour de la divergence.
+
+Le filtrage des journaux peut cibler l’octet du vecteur IRQ. La comparaison
+ponctuelle de deux trames DSY permet d’examiner une plage mémoire à un
+décalage choisi.
+
 ## Comparaison d'écran : surbalayage rogné (2026-12-03)
 
 `dp_scr_compare` (`src/core/screencmp.c`) rogne maintenant symétriquement l'image la plus haute quand les deux
@@ -5652,3 +5664,14 @@ capture BizHawk en cours. `BIZHAWK_SAT_WATCH_WRITE=06000000:4` journalise
 les écritures SH-2 qui touchent ces quatre octets, avec le compteur de bus
 et le PC brut du pipeline. La reconstruction complète du cœur avec ce
 hook reste à valider.
+
+
+`deepeel desync log` peut comparer depuis une trame choisie dans chaque
+capture et signaler le premier écart de la séquence. `--skip-op` retire les
+sondages enregistrés par un seul cœur et `--report-word` localise les écarts
+de réponse au sein des commandes alignées.
+
+`desync log --only-op` filtre aussi les listes par opcode. Le contexte avant
+un écart affiche les deux journaux par paires.
+
+- Saturn accepte les films BK2 Saturnus à manettes numériques et conserve la connexion du second port indiquée dans le film.

@@ -58,6 +58,7 @@ typedef struct {
     int alternate;
     int trace_cd, trace_after_cd;
     int probe_framebuffer;
+    uint32_t watch_address, watch_length;
     uint64_t framebuffer_reads, framebuffer_writes, framebuffer_nonzero_writes;
     int tvstat_armed, tvstat_seen;   // event probe: did the next instruction read TVSTAT?
     _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
@@ -273,10 +274,12 @@ static uint64_t state_hash(DpMachine *m)
     DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
+    const uint64_t sprite_cycles = hw->sprite_end_at ? hw->sprite_end_at - hw->cycles : 0;
+    const uint64_t sprite_timing = (sprite_cycles << 1) | hw->vdp1_manual_pending;
     uint64_t rtc = hw->smpc_time_set;
     for (unsigned i = 0; i < sizeof hw->smpc_rtc; i++) rtc = (rtc << 8) | hw->smpc_rtc[i];
     return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
-           mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
+           mix(sprite_timing) ^ mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
 }
 
 static int get_regs(DpMachine *m, DpRegState *out)
@@ -983,10 +986,12 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
             ++s->framebuffer_reads;
         }
     }
-    static uint32_t ww = 1;   // DEEPEEL_SAT_WATCHW=hex: log every write that overlaps the 4 bytes at this physical address (diagnostic)
-    if (ww == 1) ww = getenv("DEEPEEL_SAT_WATCHW") ? (uint32_t)strtoul(getenv("DEEPEEL_SAT_WATCHW"), NULL, 16) : 0;
-    if (ww && write && (addr & 0x1fffffffu) + width > ww && (addr & 0x1fffffffu) < ww + 4)
-        fprintf(stderr, "wwatch frame=%llu pc=%08x W%u %08x <- %08x\n", (unsigned long long)s->runtime.state.frame, pc, width, addr, value);
+    const uint32_t physical = addr & 0x1fffffffu;
+    if (s->watch_length && write && physical + width > s->watch_address &&
+        physical < (uint64_t)s->watch_address + s->watch_length)
+        fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x W%u %08x <- %08x clock=%llu\n",
+                (unsigned long long)s->runtime.state.frame, slave, pc, width, addr, value,
+                (unsigned long long)s->runtime.state.cycles);
     static int sr = -1; if (sr < 0) sr = getenv("DEEPEEL_SAT_WATCHSND") != NULL;   // log the distinct (pc, address) reads of sound RAM / SCSP after frame 950
     if (sr && !write && !slave && s->runtime.state.frame >= 950 && (addr & 0x1fe00000u) == 0x05a00000u) {
         static uint32_t seen[4096][2]; static unsigned ns; int hit = 0;
@@ -1033,7 +1038,21 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
     s->runtime.user = s;
     if (!g_hwtrace && getenv("DP_SATURN_HWTRACE")) g_hwtrace = fopen(getenv("DP_SATURN_HWTRACE"), "wb");
     s->probe_framebuffer = getenv("DEEPEEL_SATURN_FB_PROBE") != NULL;
-    if (s->probe_framebuffer || g_hwtrace || getenv("DEEPEEL_SAT_WATCHW") || getenv("DEEPEEL_SAT_WATCHSND"))
+    const char *watch = getenv("DEEPEEL_SAT_WATCHW");
+    if (watch) {
+        char *end;
+        const unsigned long address = strtoul(watch, &end, 16);
+        if (end != watch && address <= 0x1fffffffu && (!*end || *end == ':')) {
+            const char *length_arg = *end == ':' ? end + 1 : NULL;
+            const unsigned long length = length_arg ? strtoul(length_arg, &end, 16) : 4;
+            if ((!length_arg || end != length_arg) && !*end && length && length <= 0x20000000u - address) {
+                s->watch_address = (uint32_t)address;
+                s->watch_length = (uint32_t)length;
+            }
+        }
+        if (!s->watch_length) fprintf(stderr, "DEEPEEL_SAT_WATCHW requires HEX_ADDRESS[:HEX_LENGTH] on the physical bus\n");
+    }
+    if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHSND"))
         s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {
         const SaturnSegment *seg = &image->segments[i];

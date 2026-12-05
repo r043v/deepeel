@@ -76,17 +76,31 @@ int dp_tasshot_finish(const char *path, const DpTasSummary *s) {
 }
 
 void dp_tasshot_emu(const char *rom, uint32_t frames, const char *movie, char *out, size_t n) {
-    char cmd[7000], idarg[80] = ""; out[0] = 0;
+    char cmd[7000], idarg[80] = "", match[80] = ""; out[0] = 0;
     if (movie) {   // .../movies/<game>/<NNNN[M|S]>/file
         const char *e = strrchr(movie, '/');
         if (e) { const char *b = e; while (b > movie && b[-1] != '/') b--; size_t l = (size_t)(e - b), d = 0; while (d + 1 < l && b[d] >= '0' && b[d] <= '9') d++;
-                 if (l >= 2 && d == l - 1 && (b[l - 1] == 'M' || b[l - 1] == 'S') && l < 20) snprintf(idarg, sizeof idarg, " --id %.*s", (int)l, b); }
+                 if (l >= 2 && d == l - 1 && (b[l - 1] == 'M' || b[l - 1] == 'S') && l < 20) {
+                     snprintf(idarg, sizeof idarg, " --id %.*s", (int)l, b);
+                     snprintf(match, sizeof match, " kind=%s id=%.*s",
+                              b[l - 1] == 'M' ? "publication" : "submission", (int)d, b);
+                 } }
     }
     char exe[1100]; ssize_t el = readlink("/proc/self/exe", exe, sizeof exe - 1); if (el <= 0) return; exe[el] = 0;   // popen's shell would otherwise be "self"
     char qe[2300], qr[4400];
     snprintf(cmd, sizeof cmd, "%s tasdb emu %s %u%s 2>/dev/null", dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr), frames, idarg);
     FILE *p = popen(cmd, "r"); if (!p) return;
-    char line[256];
-    while (fgets(line, sizeof line, p)) if (!strncmp(line, "emulator=", 9)) { char *e = strstr(line, " kind="); if (e) *e = 0; line[strcspn(line, "\n")] = 0; snprintf(out, n, "%s", line + 9); break; }
-    pclose(p);
+    char line[1024], source[1024] = "";
+    int ambiguous = 0;
+    while (fgets(line, sizeof line, p)) {
+        if (strncmp(line, "emulator=", 9)) continue;
+        char *end = strstr(line, " kind=");
+        if (!end || end == line + 9) continue;
+        end[strcspn(end, "\r\n")] = 0;
+        if (*match && strcmp(end, match)) continue;
+        *end = 0;
+        if (!*source) snprintf(source, sizeof source, "%s", line + 9);
+        else if (strcmp(source, line + 9)) ambiguous = 1;
+    }
+    if (pclose(p) == 0 && !ambiguous && strlen(source) < n) snprintf(out, n, "%s", source);
 }

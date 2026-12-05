@@ -72,6 +72,25 @@ int main(void)
     CHECK(s.state.cpu.pc == s.state.cpu.pr);
     CHECK(peek32(&s, dma_vector) == 0x0600087c);
 
+    CHECK(call(&s, peek32(&s, 0x06000328), 1, 0, 0));
+    CHECK(peek32(&s, 0x06000324) == 1);
+    CHECK(saturn_peek(&s, SATURN_VDP2_REGS + 1) == 1);
+    CHECK(s.state.smpc_reset_disabled);
+    CHECK(!s.state.slave_on);
+    CHECK(!s.state.smpc_done);
+
+    // SYS_INITSCU tail-calls the installed interrupt-mask service.
+    seed32(&s, SATURN_SCU + 0x20, 0xffffffffu);
+    s.state.cpu.pc = peek32(&s, 0x0600032c);
+    s.state.cpu.pr = 0x06008000;
+    for (unsigned i = 0; i < 32 && s.state.cpu.pc != s.state.cpu.pr; i++)
+        CHECK(saturn_step(&s));
+    CHECK(s.state.cpu.pc == s.state.cpu.pr);
+    CHECK(s.state.cpu.vbr == 0x06000000);
+    CHECK(peek32(&s, SATURN_SCU + 0x20) == 0);
+    CHECK(peek32(&s, SATURN_SCU + 0x34) == 7);
+    CHECK(peek32(&s, SATURN_SCU + 0xb0) == 0x1ff01ff0u);
+
     static const uint8_t disc = 0;
     s.disc = &disc;
     saturn_cd_reset(&s);

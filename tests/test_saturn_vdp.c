@@ -1,5 +1,6 @@
 // Saturn VDP renderer: back screen, an NBG0 cell layer (flips, scroll, palette), priorities, a VDP1 sprite.
 #include "saturn.h"
+#include "saturn_devices.h"
 #include "saturn_vdp.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,46 @@ static int fail;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); fail = 1; } } while (0)
 
 static void w16(uint8_t *p, unsigned o, unsigned v) { p[o] = v >> 8; p[o + 1] = v; }
+
+static void test_manual_framebuffer_change(Saturn *s)
+{
+    const unsigned frame_cycles = 263u * 1716u;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_mmio_write(s, 0x05d00002u, 2, 0, 3);
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 2);
+    s->state.vdp1_regs[0x11] = 2;
+
+    saturn_devices_tick(s, frame_cycles);
+    CHECK(s->state.vdp1_regs[3] == 3, "manual swap preserves FBCR");
+    CHECK(s->state.vdp1_regs[0x11] == 1, "swap moves CEF to BEF");
+    CHECK(s->state.sprite_end_at != 0, "swap starts automatic drawing");
+
+    saturn_devices_tick(s, frame_cycles);
+    CHECK(s->state.vdp1_regs[0x11] == 3, "draw end sets CEF and preserves BEF");
+    CHECK(s->state.sprite_end_at == 0, "manual swap happens only once");
+
+    saturn_mmio_write(s, 0x05d00002u, 2, 3, 3);
+    saturn_devices_tick(s, frame_cycles);
+    CHECK(s->state.sprite_end_at != 0, "rewriting the same FBCR rearms a manual swap");
+}
+
+static void test_draw_abort(Saturn *s)
+{
+    const unsigned frame_cycles = 263u * 1716u;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
+    saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
+    saturn_devices_tick(s, 8000);
+    CHECK(!(s->state.vdp1_regs[0x11] & 2), "ENDR suppresses draw completion");
+    CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "ENDR suppresses Draw End interrupt");
+
+    saturn_devices_tick(s, frame_cycles - 8001);
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
+    saturn_devices_tick(s, 1);
+    CHECK(s->state.sprite_end_at == 0, "framebuffer swap aborts an unfinished draw");
+    saturn_devices_tick(s, 8000);
+    CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "aborted draw never interrupts");
+}
 
 int main(void)
 {
@@ -79,6 +120,8 @@ int main(void)
           "Gouraud red offsets preserve blue, got %08x %08x", px[2], px[9]);
     CHECK(px[5] == 0xff3100ffu, "Gouraud red interpolates across the sprite, got %08x", px[5]);
 
+    test_manual_framebuffer_change(s);
+    test_draw_abort(s);
     free(px); free(s);
     puts(fail ? "saturn vdp: FAIL" : "saturn vdp: ok");
     return fail;

@@ -35,6 +35,25 @@ compris celles des outils Lua/C#/Python des émulateurs de référence) dans cet
 - Options de `desync log` : `--domain NAME` (autre domaine journal), `--list N` (liste les N premières entrées de chaque côté,
   utile pour apparier des blocs hors de l'outil), `--ignore-word W` (met à zéro le mot 16 bits W de chaque entrée des deux
   journaux : horloge, numérotation de source…), `--mask-op HH=w,w` (idem, limité aux entrées dont la commande est HH).
+  `--live-a` et `--live-b` lisent les trames complètes d’une capture en cours d’écriture. `--from-a TRAME` et `--from-b TRAME`
+  écartent les entrées antérieures à la trame indiquée dans chaque capture, par exemple pour partir de la première commande du jeu.
+  Après avoir ancré le début des deux journaux, `--prefix` compare leurs premières entrées dans l’ordre et signale
+  le premier écart, même si une séquence commune plus longue reprend plus tard. Le contexte de cet écart
+  affiche les deux journaux par paires, avec les valeurs d’origine et les différences prises en compte par la comparaison.
+  `--skip-op HH` retire un opcode CD de la comparaison, par exemple `--skip-op 51` si une seule capture
+  journalise les sondages Get Sector Number. `--only-op HH` garde uniquement les opcodes CD demandés,
+  y compris avec `--list`. Les deux options peuvent être répétées. Les pertes du journal
+  sont signalées avant prise en compte du filtre. `--filter-byte N` choisit l’octet sur lequel
+  s’appliquent ces filtres. Par exemple, `--domain irqlog --filter-byte 8 --only-op 4d`
+  isole les interruptions de fin de dessin VDP1.
+  Les deux premiers mots du journal `irqlog` donnent l’horodatage 32 bits,
+  mot faible en premier. Saturnus donne les cycles SH‑2 depuis le début de la
+  trame BizHawk et m0boy donne les cycles depuis son démarrage.
+  `--report-word W` compte les différences du mot d’origine W dans les entrées alignées et affiche la
+  première et la dernière paire concernées. On peut ainsi suivre le FAD (`--report-word 7`) tout en
+  alignant uniquement les commandes (`--ignore-word 4 --ignore-word 5 --ignore-word 6 --ignore-word 7`).
+  `--frame-alignment` affiche les trames de début et de fin de la séquence commune et la plage de décalage entre ses événements.
+  Dans le contexte de la divergence, il indique aussi les intervalles en trames entre deux événements consécutifs lorsque les captures diffèrent sur cet intervalle.
 - **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy3 TRAME SORTIE.ppm
   [--width W --height H]` extrait une trame ; `TRAME` peut être une plage `DEBUT-FIN[:PAS]` et `SORTIE` un motif contenant un `%u`
   (`deepeel desync image a.dsy3 700-4500:2 'dir/%u.ppm'`, 1150 trames en 2 s). Les deux exécutions ne sont pas à la même trame
@@ -867,7 +886,9 @@ divergence *soutenue* (au moins N trames consécutives qui diffèrent) et les
 huit plus longues séries. `--min-diffs M` ne compte une trame comme
 différente qu’au-delà de M octets, ce qui écarte le bruit (pile, octet
 volatil). `--shift S` apparie la trame f du candidat à la trame f+S de la
-référence. `--extract OFFSET` imprime, trame par trame, l’octet des deux
+référence. `--frame N` limite la comparaison à la trame N de la référence et à
+la trame N−S du candidat avec `--shift S`. Cette comparaison ponctuelle accepte aussi
+les captures sans alignement sur un film. `--extract OFFSET` imprime, trame par trame, l’octet des deux
 côtés au décalage donné du premier domaine, pour suivre une ancre.
 
 ```sh

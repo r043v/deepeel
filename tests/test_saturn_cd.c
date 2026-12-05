@@ -1,5 +1,5 @@
 // CD block (HLE): Play Disc counts frames from the start, Calculate/Get Actual Size and Get Sector Info use the
-// commands 0x52/0x53/0x54, Get Buffer Size reports free/total blocks, sector data commands raise EHST.
+// commands 0x52/0x53/0x54, Get Buffer Size reports free/total blocks, transfer completion raises EHST.
 #include <stdio.h>
 #include <string.h>
 #include "saturn.h"
@@ -41,12 +41,48 @@ int main(void)
     s.disc = disc; s.disc_size = sizeof disc; s.disc_sector = 2048; s.disc_header = 0;
     saturn_cd_reset(&s);
 
+    static const uint8_t bios[8] = {0};
+    s.bios = bios;
+    s.bios_size = sizeof bios;
+    saturn_cd_reset(&s);
+    command(&s, 0x0100, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0);
+    command(&s, 0x0200, 0, 0, 0);
+    CHECK(cr(&s, 0) & 0x8000);
+    saturn_cd_advance(&s, s.state.cdb.startup_cycles);
+    CHECK(s.state.cdb.startup_cycles == 0);
+    command(&s, 0x0200, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0x4100);
+    s.bios = NULL;
+    s.bios_size = 0;
+    saturn_cd_reset(&s);
+
+    command(&s, 0x0100, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0x0100 && cr(&s, 1) == 2 && cr(&s, 2) == 0 && cr(&s, 3) == 0x0600);
+    command(&s, 0x0200, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0x4100 && cr(&s, 1) == 204);
+    command(&s, 0x0200, 0, 0, 0);
+    CHECK(cr(&s, 0) & 0x8000);
+    command(&s, 0x0600, 0, 0, 0);
+
     command(&s, 0x5000, 0, 0, 0);                              // Get Buffer Size
     CHECK(cr(&s, 1) == SATURN_CD_BUFFER && cr(&s, 3) == SATURN_CD_BUFFER);
     CHECK((cr(&s, 2) >> 8) == 24);
 
     command(&s, 0x1080, 0x0000 + 160, 0x0080, 3);             // Play Disc: frame address 160, 3 frames
-    for (unsigned i = 0; i < 2; i++) saturn_cd_tick(&s);       // the first sector is there, one more per tick
+    const unsigned seek = s.state.cdb.seek_cycles;
+    CHECK(seek > 1);
+    saturn_cd_advance(&s, seek - 1);
+    CHECK(s.state.cdb.buf_count == 0);
+    saturn_cd_advance(&s, 1);
+    CHECK(s.state.cdb.buf_count == 1);
+    CHECK(s.state.cdb.pace_acc == 0);
+    saturn_cd_advance(&s, 180522u);
+    CHECK(s.state.cdb.buf_count == 1);
+    saturn_cd_advance(&s, 1);
+    CHECK(s.state.cdb.buf_count == 2);
+    while (s.state.cdb.buf_count < 3 && s.state.cdb.pend_count)
+        saturn_cd_advance(&s, saturn_cd_deadline(&s));
     command(&s, 0x5100, 0, 0, 0);                              // Get Sector Number
     CHECK(cr(&s, 3) == 3);
     command(&s, 0x5200, 1, 0x0000, 2);                         // Calculate Actual Size: 2 sectors from the second
@@ -54,8 +90,11 @@ int main(void)
     CHECK(cr(&s, 1) == 2 * 1024);                              // 2048-byte sectors counted in words
     command(&s, 0x5400, 2, 0, 0);                              // Get Sector Info of the third sector
     CHECK((cr(&s, 0) & 0xff) == 0 && cr(&s, 1) == 162);
+    s.state.cdb.hirq &= (uint16_t)~0x0080u;
     command(&s, 0x6100, 0, 0, 1);                              // Get Sector Data
-    CHECK(s.state.cdb.hirq & 0x0080);                          // EHST
+    CHECK(cr(&s, 0) & 0x4000);                                // DTREQ
+    CHECK(s.state.cdb.hirq & 0x0002);                          // DRDY
+    CHECK(!(s.state.cdb.hirq & 0x0080));                       // EHST waits for End Data Transfer
     const uint32_t dst = 0x06008000u;
     for (unsigned i = 0; i < 20; i++) disc[10 * 2048 + i] = 0x40 + i;
     saturn_poke(&s, dst + 17, 0x99);
@@ -70,11 +109,46 @@ int main(void)
     CHECK(s.state.cdb.xfer_pos == 17);
     for (unsigned i = 0; i < 17; i++) CHECK(saturn_peek(&s, dst + i) == 0x40 + i);
     CHECK(saturn_peek(&s, dst + 17) == 0x99);
+    command(&s, 0x0600, 0, 0, 0);
+    CHECK(s.state.cdb.hirq & 0x0080);
     s.state.cdb.hirq = 0;
     command(&s, 0x6200, 0, 0, 0xffff);                         // Delete Sector Data
     CHECK(s.state.cdb.hirq & 0x0080);
     command(&s, 0x5100, 0, 0, 0);
     CHECK(cr(&s, 3) == 0);
+    disc[16 * 2048 + 156 + 2] = 17;                           // Root directory at LBA 17
+    disc[16 * 2048 + 156 + 11] = 8;                          // 2048 bytes
+    command(&s, 0x7000, 0, 0x00ff, 0xffff);                   // Change to root
+    CHECK(!(s.state.cdb.hirq & 0x0200));                      // EFLS waits for the private read
+    const unsigned directory_read = (unsigned)s.state.cdb.dir_cycles;
+    CHECK(directory_read > 1);
+    saturn_cd_advance(&s, directory_read - 1);
+    CHECK(!(s.state.cdb.hirq & 0x0200));
+    saturn_cd_advance(&s, 1);
+    CHECK(s.state.cdb.hirq & 0x0200);
+    CHECK(s.state.cdb.fad == 168 && s.state.cdb.buf_count == 0);
+
+    uint8_t *dir = disc + 17 * 2048;
+    dir[0] = dir[34] = 34;                                  // Directory and parent records
+    dir[68] = 48; dir[68 + 32] = 1;                          // File ID 2, one-byte name
+    dir[68 + 34 + 4] = 0x88;
+    dir[68 + 34 + 6] = 'X'; dir[68 + 34 + 7] = 'A';
+    dir[68 + 34 + 8] = 27;                                  // XA file number differs from record ID
+    command(&s, 0x7300, 0, 0, 2);
+    CHECK(cr(&s, 0) & 0x4000);
+    CHECK(s.state.cdb.inline_buf[10] == 27 && s.state.cdb.inline_buf[11] == 0x88);
+    dir[68 + 34 + 6] = 0;
+    command(&s, 0x0600, 0, 0, 0);
+    command(&s, 0x7300, 0, 0, 2);
+    CHECK(s.state.cdb.inline_buf[10] == 0 && s.state.cdb.inline_buf[11] == 0);
+
+    command(&s, 0x5100, 0, 0, 0);
+    saturn_cd_advance(&s, s.state.cdb.report_cycles);
+    CHECK(!(cr(&s, 0) & 0x2000));                             // Unread command result stays visible
+    saturn_cd_read(&s, SATURN_CD_REGS + 0x24, 2);
+    saturn_cd_advance(&s, s.state.cdb.report_cycles);
+    CHECK(cr(&s, 0) & 0x2000);                                // Periodic report after CR4 acknowledgement
+
     printf(fails ? "saturn_cd: FAIL\n" : "saturn_cd: ok\n");
     return fails != 0;
 }

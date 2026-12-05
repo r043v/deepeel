@@ -2099,17 +2099,30 @@ static int cmd_saturn(int argc, char **argv)
     }
     if (sh2_coverage) dp_saturn_cover_sh2(m);
     DpMovie saturn_movie = {0};
-    if (saturn_tas) {   // --tas FILE.bkm: the pad masks drive the run (DSY capture) and the explorer's replay path
+    char saturn_source[256];
+    if (saturn_tas) {   // --tas FILE.bkm or FILE.bk2: the pad masks drive the run (DSY capture) and the explorer's replay path
         char terr[256];
         if (!dp_movie_load("saturn", saturn_tas, &saturn_movie, terr, sizeof terr)) {
             fprintf(stderr, "deepeel saturn: --tas: %s\n", terr);
             m->close(m); saturn_image_close(&image);
             return 2;
         }
+        dp_tasshot_emu(argv[3], saturn_movie.frames, saturn_tas, saturn_source, sizeof saturn_source);
+        if (!*saturn_source) {
+            fprintf(stderr, "deepeel saturn: TASVideos could not resolve the source emulator for %s (%u frames)\n",
+                    saturn_tas, saturn_movie.frames);
+            dp_movie_free(&saturn_movie);
+            m->close(m); saturn_image_close(&image);
+            return 2;
+        }
+        fprintf(stderr, "deepeel saturn: replay %s (%u frames, source %s)\n",
+                saturn_tas, saturn_movie.frames, saturn_source);
         cfg.tas_masks32 = saturn_movie.masks; cfg.tas_frames = saturn_movie.frames;
+        cfg.tas_emu = saturn_source;
     }
     if (dsy_window && !dp_fbwatch_available()) {
         fprintf(stderr, "deepeel saturn: %s requires the SDL2 viewer\n", live ? "play" : "--dsy-window");
+        dp_movie_free(&saturn_movie);
         m->close(m); saturn_image_close(&image);
         return 2;
     }
@@ -2125,6 +2138,7 @@ static int cmd_saturn(int argc, char **argv)
             const struct sigaction action = { .sa_handler = saturn_capture_interrupt };
             if (sigaction(SIGINT, &action, &old) != 0) {
                 perror("deepeel saturn: SIGINT");
+                dp_movie_free(&saturn_movie);
                 m->close(m); saturn_image_close(&image);
                 return 1;
             }
@@ -2133,6 +2147,7 @@ static int cmd_saturn(int argc, char **argv)
             if (!direct && dp_fbwatch_start(live ? "deepeel Saturn" : "deepeel Saturn DSY3") != 0) {
                 if (live) dp_saturn_live_stop(m);
                 sigaction(SIGINT, &old, NULL);
+                dp_movie_free(&saturn_movie);
                 m->close(m); saturn_image_close(&image);
                 return 1;
             }
@@ -2259,12 +2274,13 @@ static int cmd_saturn(int argc, char **argv)
             if (o) { fprintf(o, "P6\n%d %d\n255\n", pw, ph); for (int i = 0; i < pw * ph; i++) { fputc(px[i] >> 16, o); fputc(px[i] >> 8, o); fputc(px[i], o); } fclose(o); }
         }
         if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
+        dp_movie_free(&saturn_movie);
         m->close(m); saturn_image_close(&image);
         return saturn_capture_interrupted ? (live ? 0 : 130) : (ok ? 0 : 1);
     }
     size_t rom_size = 0;
     uint8_t *rom = dp_saturn_rom_build(&image, &rom_size);
-    if (!rom) { fprintf(stderr, "deepeel saturn: out of memory\n"); m->close(m); saturn_image_close(&image); return 1; }
+    if (!rom) { fprintf(stderr, "deepeel saturn: out of memory\n"); dp_movie_free(&saturn_movie); m->close(m); saturn_image_close(&image); return 1; }
     cfg.rom_image = rom;
     cfg.rom_image_size = rom_size;
     DpCoreResult result;
@@ -2280,6 +2296,7 @@ static int cmd_saturn(int argc, char **argv)
     }
     if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
     dp_core_result_free(&result);
+    dp_movie_free(&saturn_movie);
     m->close(m);
     free(rom);
     saturn_image_close(&image);

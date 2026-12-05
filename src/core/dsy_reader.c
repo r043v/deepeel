@@ -30,9 +30,9 @@ int dsy_open(DsyReader *r, const char *path, int version) {
 }
 void dsy_close(DsyReader *r) { if (r->f) fclose(r->f); r->f = NULL; dsy_rec_free(&r->base); }
 
-static int fail(DsyReader *r, DsyRec *rec, const char *what, uint32_t frame) {
+static int fail(DsyReader *r, DsyRec *rec, const char *what, uint32_t frame, int truncated) {
     dsy_rec_free(rec);
-    if (r->in_progress) return 0;
+    if (r->in_progress && truncated) return 0;
     if (r->quiet) return -1;
     if (frame) fprintf(stderr, "%s: %s at frame %u\n", r->path, what, frame); else fprintf(stderr, "%s: %s\n", r->path, what);
     return -1;
@@ -41,42 +41,44 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
     memset(rec, 0, sizeof *rec);
     if (ftell(r->f) >= r->size) return 0;
     uint8_t h[6];
-    if (!rd(r, h, 6)) return fail(r, rec, "truncated capture", 0);
+    if (!rd(r, h, 6)) return fail(r, rec, "truncated capture", 0, 1);
     uint32_t frame = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; unsigned nb = h[4] | h[5] << 8;
     if (r->check_order && frame <= r->last && r->last) { fprintf(stderr, "%s: out-of-order frame %u\n", r->path, frame); return -1; }
     rec->frame = frame; rec->b = calloc(nb ? nb : 1, sizeof *rec->b);
     for (unsigned k = 0; k < nb; k++) {
         uint8_t nl, lb[4], kind = 0; char name[256];
-        if (!rd(r, &nl, 1) || !rd(r, name, nl) || (r->magic == '3' && !rd(r, &kind, 1)) || !rd(r, lb, 4)) return fail(r, rec, "truncated capture", 0);
+        if (!rd(r, &nl, 1) || !rd(r, name, nl) || (r->magic == '3' && !rd(r, &kind, 1)) || !rd(r, lb, 4)) return fail(r, rec, "truncated capture", 0, 1);
         name[nl] = 0; uint32_t len = lb[0] | lb[1] << 8 | lb[2] << 16 | (uint32_t)lb[3] << 24;
         if (!nl || (r->strict ? nl >= 24 || strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != nl : nl >= DSY_NAME_MAX))
-            return fail(r, rec, "invalid domain", frame);
-        if (r->strict) for (unsigned j = 0; j < rec->n; j++) if (!strcmp(name, rec->b[j].name)) return fail(r, rec, "duplicate domain", frame);
-        if (r->strict ? len > (256u << 20) : (!len && !r->allow_empty)) return fail(r, rec, "invalid domain", frame);
+            return fail(r, rec, "invalid domain", frame, 0);
+        if (r->strict) for (unsigned j = 0; j < rec->n; j++) if (!strcmp(name, rec->b[j].name)) return fail(r, rec, "duplicate domain", frame, 0);
+        if (r->strict ? len > (256u << 20) : (!len && !r->allow_empty)) return fail(r, rec, "invalid domain", frame, 0);
         int wanted = !r->want;
         for (int i = 0; !wanted && i < r->nwant; i++) wanted = !strcmp(r->want[i], name);
         if (kind == 1) {   // DSY3 diff: runs of changed bytes over the previous record's block
             uint8_t nb4[4];
-            if (!rd(r, nb4, 4)) return fail(r, rec, "truncated capture", 0);
+            if (!rd(r, nb4, 4)) return fail(r, rec, "truncated capture", 0, 1);
             uint32_t runs = nb4[0] | nb4[1] << 8 | nb4[2] << 16 | (uint32_t)nb4[3] << 24;
             const DsyBlk *old = wanted ? dsy_find(&r->base, name) : NULL;
-            if (wanted && (!old || old->len != len)) return fail(r, rec, "diff without a base block", frame);
+            if (wanted && (!old || old->len != len)) return fail(r, rec, "diff without a base block", frame, 0);
             DsyBlk *b = NULL;
-            if (wanted) { b = &rec->b[rec->n++]; memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1); if (!b->d) return fail(r, rec, "out of memory", frame); memcpy(b->d, old->d, len); }
+            if (wanted) { b = &rec->b[rec->n++]; memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1); if (!b->d) return fail(r, rec, "out of memory", frame, 0); memcpy(b->d, old->d, len); }
             for (uint32_t k2 = 0; k2 < runs; k2++) {
                 uint8_t rh[8];
-                if (!rd(r, rh, 8)) return fail(r, rec, "truncated capture", 0);
+                if (!rd(r, rh, 8)) return fail(r, rec, "truncated capture", 0, 1);
                 uint32_t off = rh[0] | rh[1] << 8 | rh[2] << 16 | (uint32_t)rh[3] << 24, n = rh[4] | rh[5] << 8 | rh[6] << 16 | (uint32_t)rh[7] << 24;
-                if ((uint64_t)off + n > len || ftell(r->f) + (long)n > r->size) return fail(r, rec, "bad diff run", frame);
-                if (b) { if (fread(b->d + off, 1, n, r->f) != n) return fail(r, rec, "truncated domain", frame); }
+                if ((uint64_t)off + n > len) return fail(r, rec, "bad diff run", frame, 0);
+                if (ftell(r->f) + (long)n > r->size) return fail(r, rec, "truncated diff run", frame, 1);
+                if (b) { if (fread(b->d + off, 1, n, r->f) != n) return fail(r, rec, "truncated domain", frame, 1); }
                 else fseek(r->f, (long)n, SEEK_CUR);
             }
             continue;
         }
-        if (ftell(r->f) + (long)len > r->size) return fail(r, rec, "truncated domain", frame);
+        if (ftell(r->f) + (long)len > r->size) return fail(r, rec, "truncated domain", frame, 1);
         if (!wanted) { fseek(r->f, (long)len, SEEK_CUR); continue; }
         DsyBlk *b = &rec->b[rec->n++]; memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1);
-        if (!b->d || (len && fread(b->d, 1, len, r->f) != len)) return fail(r, rec, "truncated domain", frame);
+        if (!b->d) return fail(r, rec, "out of memory", frame, 0);
+        if (len && fread(b->d, 1, len, r->f) != len) return fail(r, rec, "truncated domain", frame, 1);
     }
     if (r->magic == '3') {   // the next record's diffs apply to this one
         dsy_rec_free(&r->base);

@@ -1,5 +1,5 @@
 diff --git a/src/ss/cdb.cpp b/src/ss/cdb.cpp
-index ecbf8fe..2381e6c 100644
+index ecbf8fe..659a068 100644
 --- a/src/ss/cdb.cpp
 +++ b/src/ss/cdb.cpp
 @@ -137,6 +137,7 @@
@@ -18,7 +18,7 @@ index ecbf8fe..2381e6c 100644
 +static void DpCdLog(void)   // the command in CData and its response in Results; periodic status polls are not logged
 +{
 + const unsigned op = CData[0] >> 8;
-+ if(op == 0x00 || op == 0x50 || op == 0x51)
++ if(op == 0x00 || op == 0x50 || (op == 0x51 && !dp_trace.cd_log_sector_count))
 +  return;
 + memmove(dp_trace.cd_ring[0], dp_trace.cd_ring[1], sizeof(dp_trace.cd_ring) - sizeof(dp_trace.cd_ring[0]));
 + for(unsigned i = 0; i < 4; i++) { dp_trace.cd_ring[255][i] = CData[i]; dp_trace.cd_ring[255][4 + i] = Results[i]; }
@@ -50,15 +50,15 @@ index ecbf8fe..2381e6c 100644
   SS_DBG(SS_DBG_CDB, "[CDB]   Results: %04x %04x %04x %04x\n", Results[0], Results[1], Results[2], Results[3]);
 diff --git a/src/ss/dp_trace.h b/src/ss/dp_trace.h
 new file mode 100644
-index 0000000..7f9436b
+index 0000000..44262c5
 --- /dev/null
 +++ b/src/ss/dp_trace.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,38 @@
 +// deepeel exchange hooks: the same "cdlog" / "irqlog" / "sh2" domains the Yabause patch (tools/yabause_dsy.patch) and the Ymir tracer
 +// (tools/ymir_hwtrace) export, so `deepeel desync` compares BizHawk's Saturnus core with them.  Layouts (src/core/desync_log.c):
 +//   cdlog  4112 bytes: u32 total, then HIRQ, mask, CR1..CR4 (u16, the values the host reads now), ring of 256 right-aligned
 +//          entries of 8 u16 {command CR1..CR4, response CR1..CR4}; status polls (00, 50, 51) are not logged.
-+//   irqlog 4112 bytes: u32 total, ring of 256 right-aligned entries of 16 bytes {clock u32 (0), interrupted pc u32, vector u16, source u8,
++//   irqlog 4112 bytes: u32 total, ring of 256 right-aligned entries of 16 bytes {frame-relative SH-2 clock u32, interrupted pc u32, vector u16, source u8,
 +//          cpu u8, level u8} for the master SH-2.
 +//   sh2/sh2s 0x60 bytes: big-endian words r0-r15, pc, pr, sr, gbr, vbr, mach, macl.
 +//   vdp2reg 0x200 bytes: the VDP2 register file.
@@ -72,6 +72,7 @@ index 0000000..7f9436b
 +{
 + uint16_t cd_ring[256][8];
 + uint32_t cd_total;
++ uint8_t cd_log_sector_count;
 + uint8_t  irq_ring[256][16];
 + uint32_t irq_total;
 + uint8_t  irq_level;   // the priority of the interrupt being taken, set at the call site
@@ -92,7 +93,7 @@ index 0000000..7f9436b
 +}
 +#endif
 diff --git a/src/ss/sh7095.inc b/src/ss/sh7095.inc
-index bf337f4..1a5e237 100644
+index bf337f4..03c3e9e 100644
 --- a/src/ss/sh7095.inc
 +++ b/src/ss/sh7095.inc
 @@ -2157,6 +2157,16 @@ INLINE T SH7095::OnChipRegRead_INLINE(uint32 A)
@@ -117,7 +118,7 @@ index bf337f4..1a5e237 100644
   /* Save PC to stack */							\
   /* Read exception vector table */					\
 + if((exnum) == EXCEPTION_INT && this == &CPU[0]) { uint8 *e_ = dp_trace.irq_ring[dp_trace.irq_total++ & 255u]; memset(e_, 0, 16); \
-+  for(unsigned i_ = 0; i_ < 4; i_++) e_[4 + i_] = (uint8)(PC >> (8 * i_)); e_[8] = (uint8)(vecnum); e_[12] = dp_trace.irq_level; }	\
++  for(unsigned i_ = 0; i_ < 4; i_++) { e_[i_] = (uint8)((uint32)timestamp >> (8 * i_)); e_[4 + i_] = (uint8)(PC >> (8 * i_)); } e_[8] = (uint8)(vecnum); e_[12] = dp_trace.irq_level; }	\
   R[15] -= 4;								\
   MemWrite32(R[15], SR);							\
   timestamp++;								\

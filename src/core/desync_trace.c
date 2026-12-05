@@ -219,8 +219,8 @@ static int cap_next(Cap *c, Frame *fr) {
     if (r == 1 && fr->n != (unsigned)c->nwant) { fprintf(stderr, "%s: a requested domain is missing at frame %u\n", c->path, fr->frame); frame_free(fr); return -1; }
     return r;
 }
-static int cap_open(Cap *c, const char *path, const char **want, int nwant, int in_progress) {
-    if (!dsy_open(c, path, '2')) return 0;
+static int cap_open(Cap *c, const char *path, const char **want, int nwant, int in_progress, int version) {
+    if (!dsy_open(c, path, version)) return 0;
     c->want = want; c->nwant = nwant; c->in_progress = in_progress; c->check_order = 1;
     return 1;
 }
@@ -228,6 +228,7 @@ static const Dom *dom_find(const Frame *f, const char *n) { return dsy_find(f, n
 
 int dp_desync_timeline(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0, extract = -1;
+    uint32_t selected_frame = 0;
     struct { char name[32]; uint32_t lo, hi; } ranges[32]; int nr = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--domain") && i + 1 < argc && nd < 32) domains[nd++] = argv[++i];
@@ -236,6 +237,16 @@ int dp_desync_timeline(int argc, char **argv) {
         else if (!strcmp(argv[i], "--sustain") && i + 1 < argc) sustain = atol(argv[++i]);
         else if (!strcmp(argv[i], "--min-diffs") && i + 1 < argc) min_diffs = atol(argv[++i]);
         else if (!strcmp(argv[i], "--shift") && i + 1 < argc) shift = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--frame") && i + 1 < argc) {
+            const char *arg = argv[++i];
+            char *end;
+            const unsigned long frame = strtoul(arg, &end, 10);
+            if (end == arg || *end || *arg == '-' || !frame || frame > UINT32_MAX) {
+                fprintf(stderr, "desync timeline: invalid --frame %s\n", arg);
+                return 2;
+            }
+            selected_frame = (uint32_t)frame;
+        }
         else if (!strcmp(argv[i], "--extract") && i + 1 < argc) extract = atol(argv[++i]);
         else if (!strcmp(argv[i], "--range") && i + 1 < argc && nr < 32) {
             char *s = argv[++i], *c1 = strchr(s, ':'), *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
@@ -246,31 +257,48 @@ int dp_desync_timeline(int argc, char **argv) {
         else if (argv[i][0] != '-' && !pb) pb = argv[i];
         else { fprintf(stderr, "desync timeline: unknown option %s\n", argv[i]); return 2; }
     }
-    if (!pa || !pb || !nd || offsets < 0) { fprintf(stderr, "usage: deepeel desync timeline REF.dsy CAND.dsy --domain NAME... [--offsets N] [--range D:START:STOP] [--in-progress] [--sustain N] [--min-diffs M] [--shift S] [--extract OFFSET]\n"); return 2; }
+    if (!pa || !pb || !nd || offsets < 0) { fprintf(stderr, "usage: deepeel desync timeline REF.dsy CAND.dsy --domain NAME... [--offsets N] [--range D:START:STOP] [--in-progress] [--sustain N] [--min-diffs M] [--shift S] [--frame N] [--extract OFFSET]\n"); return 2; }
+    if (selected_frame && (shift > (long)selected_frame ||
+                           shift < (int64_t)selected_frame - UINT32_MAX)) {
+        fprintf(stderr, "desync timeline: candidate frame outside the capture frame range\n");
+        return 2;
+    }
+    const uint32_t candidate_frame = selected_frame - (uint32_t)shift;
     Cap ca, cb;
-    if (!cap_open(&ca, pa, domains, nd, in_progress) || !cap_open(&cb, pb, domains, nd, in_progress)) return 2;
+    // A selected pair can be compared even when neither capture is movie-aligned.
+    const int version = selected_frame ? 0 : '2';
+    if (!cap_open(&ca, pa, domains, nd, in_progress, version) ||
+        !cap_open(&cb, pb, domains, nd, in_progress, version)) return 2;
+    ca.allow_empty = cb.allow_empty = selected_frame != 0;
     Frame a = {0}, b = {0};
     int ra = cap_next(&ca, &a), rb = cap_next(&cb, &b);
+    if (selected_frame) {
+        while (ra > 0 && a.frame < selected_frame) { frame_free(&a); ra = cap_next(&ca, &a); }
+        while (rb > 0 && b.frame < candidate_frame) { frame_free(&b); rb = cap_next(&cb, &b); }
+    }
     if (rb > 0) b.frame += (uint32_t)shift;   // --shift S: candidate frame f pairs with reference frame f+S
     long compared = 0, skipped = 0, mism[32] = {0};
     long streak = 0, first_bad = -1, first_sust = -1, nruns = 0, runcap = 0; struct { long start, len; } *runs = NULL;
     while (ra > 0 && rb > 0) {
+        if (selected_frame && (a.frame != selected_frame || b.frame != selected_frame)) break;
         if (a.frame == b.frame) {
             compared++;
             long ftot = 0;
             if (extract >= 0) {
                 const Dom *l = dom_find(&a, domains[0]), *r = dom_find(&b, domains[0]);
-                if ((uint32_t)extract >= l->len || (uint32_t)extract >= r->len) { fprintf(stderr, "desync timeline: --extract offset outside %s\n", domains[0]); return 2; }
+                if (!l || !r || (uint32_t)extract >= l->len || (uint32_t)extract >= r->len) { fprintf(stderr, "desync timeline: --extract offset outside %s\n", domains[0]); return 2; }
                 printf("f%u: %02x %02x\n", a.frame, l->d[extract], r->d[extract]);
+                if (selected_frame) break;
                 frame_free(&a); frame_free(&b); ra = cap_next(&ca, &a); rb = cap_next(&cb, &b); if (rb > 0) b.frame += (uint32_t)shift;
                 continue;
             }
             for (int k = 0; k < nd; k++) {
                 const Dom *l = dom_find(&a, domains[k]), *r = dom_find(&b, domains[k]);
+                if (!l || !r) { fprintf(stderr, "desync timeline: frame %u: missing domain %s\n", a.frame, domains[k]); return 2; }
                 if (l->len != r->len) { fprintf(stderr, "desync timeline: frame %u: unequal sizes for %s\n", a.frame, domains[k]); return 2; }
                 uint32_t lo = 0, hi = l->len;
                 for (int q = 0; q < nr; q++) if (!strcmp(ranges[q].name, domains[k])) { lo = ranges[q].lo; hi = ranges[q].hi; }
-                if (hi > l->len) { fprintf(stderr, "desync timeline: range exceeds %s size\n", domains[k]); return 2; }
+                if (lo > hi || hi > l->len) { fprintf(stderr, "desync timeline: invalid range for %s\n", domains[k]); return 2; }
                 if (!memcmp(l->d + lo, r->d + lo, hi - lo)) continue;
                 long count = 0, listed = 0; char changes[4096] = "";
                 for (uint32_t x = lo; x < hi; x++) if (l->d[x] != r->d[x]) {
@@ -289,14 +317,25 @@ int dp_desync_timeline(int argc, char **argv) {
                 runs[nruns - 1].len++;
                 if (sustain > 0 && streak == sustain && first_sust < 0) first_sust = a.frame - sustain + 1;
             } else streak = 0;
+            if (selected_frame) break;
             frame_free(&a); frame_free(&b); ra = cap_next(&ca, &a); rb = cap_next(&cb, &b); if (rb > 0) b.frame += (uint32_t)shift;
         } else if (a.frame < b.frame) { skipped++; streak = 0; frame_free(&a); ra = cap_next(&ca, &a); }
         else { skipped++; streak = 0; frame_free(&b); rb = cap_next(&cb, &b); if (rb > 0) b.frame += (uint32_t)shift; }
     }
     if (ra < 0 || rb < 0) return 2;
-    skipped += (ra > 0) + (rb > 0);
-    for (Frame f = {0}; ra > 0 && (frame_free(&a), (ra = cap_next(&ca, &a)) > 0); ) skipped++, (void)f;
-    for (Frame f = {0}; rb > 0 && (frame_free(&b), (rb = cap_next(&cb, &b)) > 0); ) skipped++, (void)f;
+    if (selected_frame) {
+        frame_free(&a); frame_free(&b);
+        dsy_close(&ca); dsy_close(&cb);
+        if (!compared) {
+            fprintf(stderr, "desync timeline: no pair at reference frame %u\n", selected_frame);
+            return 2;
+        }
+        printf("reference frame %u, candidate frame %u\n", selected_frame, candidate_frame);
+    } else {
+        skipped += (ra > 0) + (rb > 0);
+        for (Frame f = {0}; ra > 0 && (frame_free(&a), (ra = cap_next(&ca, &a)) > 0); ) skipped++, (void)f;
+        for (Frame f = {0}; rb > 0 && (frame_free(&b), (rb = cap_next(&cb, &b)) > 0); ) skipped++, (void)f;
+    }
     if (!compared) { fprintf(stderr, "desync timeline: the streams have no shared frame numbers\n"); return 2; }
     printf("%ld compared, %ld unpaired; frames with differences by domain: ", compared, skipped);
     int idx[32]; for (int i = 0; i < nd; i++) idx[i] = i;

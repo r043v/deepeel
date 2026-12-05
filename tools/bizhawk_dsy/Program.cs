@@ -206,11 +206,19 @@ internal sealed class SatDisc : IDiscAsset
 			Console.Error.WriteLine("buttons: " + string.Join(", ", names.Select((n, i) => (labels[i] ?? "-") + "=" + (n ?? "-"))));
 			var controller = new SimpleController(def);
 			var domains = fe.CoreAsMemDomains;
+			if (system == "sat" && Environment.GetEnvironmentVariable("DEEPEEL_SAT_CDLOG_SECTOR_COUNT") != null)
+			{
+				var sectorCount = domains.FirstOrDefault(d => d.Name == "dp_cd_log_sector_count")
+					?? throw new InvalidOperationException("Saturn core lacks the CD sector count logging hook");
+				sectorCount.PokeByte(0, 1);
+			}
 			var watch = Environment.GetEnvironmentVariable("BIZHAWK_SAT_WATCH_WRITE");
 			MemoryDomain watchTotal = null, watchRing = null;
 			var watchCount = watch == null ? null : new byte[4];
 			var writes = watch == null ? null : new byte[256 * 20];
 			uint writesRead = 0;
+			Action watchEnable = null;
+			int watchFrom = 0;
 			if (watch != null)
 			{
 				var fields = watch.Split(':');
@@ -229,7 +237,10 @@ internal sealed class SatDisc : IDiscAsset
 				watchTotal = RequireWatchDomain("dp_watch_total");
 				watchRing = RequireWatchDomain("dp_watch_ring");
 				ConfigureWatch("dp_watch_address", address);
-				ConfigureWatch("dp_watch_length", size);
+				var from = Environment.GetEnvironmentVariable("BIZHAWK_SAT_WATCH_FROM");
+				if (from != null && (!int.TryParse(from, out watchFrom) || watchFrom < 0))
+					throw new ArgumentException("BIZHAWK_SAT_WATCH_FROM requires a nonnegative frame number");
+				watchEnable = () => ConfigureWatch("dp_watch_length", size);
 			}
 			var picked = new List<(string block, MemoryDomain dom)>();
 			var used = new HashSet<string>();
@@ -358,8 +369,9 @@ internal sealed class SatDisc : IDiscAsset
 				if (feed != null && syncFeed) while (f + 1 > dl && feed.ReadUInt32(28) + 2 < (uint)(f + 1 - dl)) Thread.Yield();   // two frames of slack: the lockstep ping-pong with 1 ms sleeps capped the pair near 7 frames/s   // replay sync: frame f+1 only once deepeel has published it
 				var tf = DateTime.UtcNow;
 				if (traceSink != null) traceSink.Frame = f + 1 - dl;
+				if (f == watchFrom) watchEnable?.Invoke();
 				fe.Core.FrameAdvance(controller, true, false);
-				if (watchTotal != null)
+				if (watchTotal != null && f >= watchFrom)
 				{
 					watchTotal.BulkPeekByte(0L.RangeToExclusive(4), watchCount);
 					uint total = BitConverter.ToUInt32(watchCount, 0);

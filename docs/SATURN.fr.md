@@ -44,16 +44,16 @@ efface des bits), masque (`$2589000C`) et `CR1..CR4` (`$25890018..24`) réponden
 `CR4` mémorise les quatre mots. Le bloc publie la réponse puis relève CMOK
 après 64 cycles maître, délai de communication approximatif. Sur le BIOS
 US de Bomberman, Get Hardware Info donne maintenant des lectures de HIRQ
-avec CMOK bas avant la réponse, comme dans la trace Ymir. Le temps de
-déplacement du lecteur reste à modéliser. Commandes modélisées :
+avec CMOK bas avant la réponse, comme dans la trace Ymir. Les recherches et
+la disponibilité des secteurs utilisent leurs propres délais. Commandes modélisées :
 Get Status (00), Get Hardware Info (01), Get TOC (02), Get Session Info (03), Initialize (04), End Data Transfer (06),
 Play Disc (10), connexion/filtres (30, 40-46, sans effet : une seule partition), Reset Selector (48), Get Buffer
 Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calculate Actual Size (52), Get Actual Size (53),
 Get Sector Info (54), Get Sector Data (61), Delete (62), Get then Delete (63). En mode adresse de trame, la fin de
-Play Disc est le début plus un nombre de trames ; 61/62/63 lèvent aussi EHST (référence : Yabause `cs2.c`, Ymir
-`cdblock.cpp`). Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
-explore` (« CD block: … »), jamais acceptée en silence. Le système de fichiers (70-75), les filtres réels, MPEG et le
-sous-code ne sont pas modélisés.
+Play Disc est le début plus un nombre de trames. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
+End Data Transfer et Delete Sector Data lèvent EHST. Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
+explore` (« CD block: … »), jamais acceptée en silence. Les commandes de fichiers 70 à 75 utilisent les répertoires ISO 9660.
+Les filtres réels, MPEG et le contenu du sous-code restent à modéliser.
 
 Le tampon contient des adresses de trame (200 blocs), pas des données : un fork copie quelques centaines d'octets et
 les octets sont lus dans l'image du disque (mappée en lecture seule) au transfert. Le port de données (`$25818000`
@@ -177,6 +177,15 @@ Test `tests/test_sh2_divu.c` (3 cas, vert). Les autres registres internes (FRT, 
 Non modélisés : sélection d'horloge de `TCR`, comparaisons de sortie (OCR), capture d'entrée, interruptions FRT.
 Contrôlé par `tests/test_sh2_divu.c` (800 nops → FRC ≈ 100). WDT, DMAC, INTC : encore de la RAM brute.
 
+## Masques d’interruption SCU et DMA VDP1
+
+Les écritures dans IST conservent les interruptions internes au SH-2.
+Pour les requêtes SCU en attente, elles traduisent les bits matériels de
+fin de dessin VDP1 et d’interruption externe A-bus. L’interruption externe
+du lecteur CD a le niveau 7. La fin de dessin déclenche les canaux DMA
+armés sur le facteur 6. Ces comportements sont couverts par
+`test_saturn_scu_dma`.
+
 ## End Data Transfer renvoie les mots lus (2026-12-03)
 
 La commande `06` répondait toujours `CR2 = 0xffff` (« rien transféré »). Elle renvoie maintenant le nombre de
@@ -253,6 +262,10 @@ registres (miroir de la doc Sega), sans reprise de code d'un autre émulateur.
   appliquent le Gouraud simple via CMDGRDA, utilisé par l’animation du BIOS US. Les modes combinés et le Gouraud
   sur les lignes restent à implémenter.
 
+La demande manuelle de bascule du VDP1 est mémorisée séparément de FBCR.
+La bascule copie CEF vers BEF et efface CEF. La fin du dessin remet CEF à 1
+et déclenche l’interruption correspondante.
+
 Test : `test_saturn_vdp` (fond, cellules, retournement, palette, défilement, sprite et priorités).
 
 
@@ -299,9 +312,9 @@ niveau), `sh2` et `sh2s` (registres des deux SH-2, big endian) et `vdp2reg`
 `tools/bizhawk_ss_nyma.patch` (`waterbox/nyma/ss.cpp`, cinq `AddMemoryDomain`).
 Après application : `make -f ss.mak install` dans `waterbox/nyma`, puis
 `bizhawk_dsy sat DISQUE.cue masques.bin sortie.dsy N` (cue sur la piste 1
-extraite en 2352 octets ; le `.mds` de 2448 octets n'est pas lu). Les horloges
-de `irqlog` restent à 0 et les interruptions de l'esclave ne sont pas
-journalisées (observation de l'outil sur 400 trames de Bomberman).
+extraite en 2352 octets ; le `.mds` de 2448 octets n'est pas lu). Le domaine
+`irqlog` journalise les interruptions du SH-2 maître et leur cycle dans
+la trame. Les anciennes captures peuvent encore contenir des horloges à zéro.
 
 Le cœur exporte aussi `scu` (registres en lecture CPU, port DSP exclu ; IMS
 est en écriture seule, donc 0), `smpc` (IREG, OREG, SR, SF aux octets impairs ;
@@ -310,13 +323,59 @@ ignoré), `vdp1reg` (11 mots comme le patch Yabause), `sound` (RAM son 512 Kio),
 `vdp1` (RAM VDP1) et, côté pilote, `image` (320×224 RGB888 rognée). Le pilote
 écrit du DSY3 (`DEEPEEL_DSY_SNAP`, défaut 30) : 6 000 trames tiennent en
 quelques centaines de Mo au lieu de plusieurs Go. Manquent côté BizHawk :
-`irqlog68` (68000 son) et les horloges d'`irqlog`.
+`irqlog68` (68000 son).
 
-Pour rejouer les deux manettes du BKM, `tools/saturn_bkm.py FILM.bkm MASQUES`
-produit `MASQUES.p1` et `MASQUES.p2`. Passer `MASQUES.p1` au pilote avec
-`BIZHAWK_SAT_MASK16=1` et `BIZHAWK_MASKS_P2=MASQUES.p2`. Chaque masque
-contient les 13 boutons. Le rejeu natif avec `--tas FILM.bkm` lit directement
-les deux ports du BKM.
+Pour extraire les deux manettes d’un BKM ou d’un BK2 Saturnus,
+`tools/saturn_bkm.py FILM MASQUES` produit `MASQUES.p1` et `MASQUES.p2`.
+Passer `MASQUES.p1` au pilote avec `BIZHAWK_SAT_MASK16=1` et
+`BIZHAWK_MASKS_P2=MASQUES.p2`. Chaque masque contient les 13 boutons.
+Le fichier `MASQUES.masks` est le format huit bits de l’ancien pilote
+BizHawk. `--dsy-pad` attend des mots 16 bits au format natif m0boy.
+
+Le rejeu natif avec `--tas FILM` lit les deux ports après résolution de
+l’émulateur d’origine dans la base TASVideos. Pour un BK2 Saturnus à
+manettes numériques, la connexion du second port vient de
+`SyncSettings.json`, même si tous ses boutons restent relâchés. Une
+commande système non prise en charge arrête le rejeu avec son numéro
+de trame.
+
+Les domaines DSY sont communs entre versions du cœur. Les points
+d’instrumentation dépendent du code de BizHawk et de Saturnus. Les
+patchs `bizhawk_ss_nyma.patch` et `bizhawk_ss_mednafen.patch` ciblent
+l’arborescence Nyma récente. Le tag BizHawk 2.4.2 a son propre
+`waterbox/ss` et expose ses domaines par `AddMemoryDomain`.
+
+### Clockwork Knight
+
+La piste 1 USA fournie correspond à la version 2165 de TASVideos.
+Le film 4236M compte 50 667 trames et a été publié avec BizHawk 2.4.2.
+Son BK2 indique le BIOS US/EU 1.00
+(`faa8ea183a6d7bbe5d4e03bb1332519800d3fbc3`).
+Les captures de diagnostic emploient le BIOS US 1.00a disponible pour
+m0boy et pour le Saturnus récent. Le premier Get Hardware Info renvoie
+désormais les mêmes quatre mots des deux côtés, `0000 0002 0000 0600`,
+pendant la montée en vitesse du disque. La requête suivante est envoyée
+trame 56 par m0boy pendant la montée en vitesse et trame 422 par Saturnus
+après celle-ci. Sept requêtes concordent avant que m0boy soumette
+`7500` et Saturnus `0200` (Get TOC).
+
+Le HLE franchit désormais les appels système `SYS_CHGSYSCK` pour
+le mode 320 points et `SYS_INITSCU`. Le premier applique l’état de
+sortie exposé au programme pour ce mode en conservant la table
+d’interruptions HLE. Le second configure le SCU et appelle le service de
+masque d’interruptions installé par le BIOS. Le HLE atteint 650 trames
+sur ce film. L’identité de l’état post-BIOS et la synchronisation
+du film restent à vérifier.
+
+Les corrections de comportement des périphériques Saturn vivent dans
+`m0boy/targets/saturn/runtime`, y compris quand une capture de TAS a servi
+au diagnostic. Les patchs BizHawk de deepeel ajoutent les domaines de capture.
+Une adaptation de comportement propre au rejeu doit être liée au film et à
+la version de l’émulateur résolus par TASVideos.
+Le pilote `bizhawk_dsy sat` lance Saturnus. Pour Bomberman 2615M, la
+publication TASVideos indique BizHawk 1.6.1. Une capture Saturnus récente
+sert donc à comparer le comportement du noyau, tandis que la validation
+du rejeu d’origine exige la version publiée et le disque correspondant.
 
 Appliquer aussi `tools/bizhawk_waterbox_bulk.patch` à la racine du checkout
 BizHawk. La lecture des domaines en mémoire directe dont les mots sont
@@ -534,6 +593,105 @@ haute résolution avant `$06062BEA` est la cause à trouver ; elle est probablem
 Outils : `SATURN_DUMP_WRAM`/`SATURN_DUMP_VRAM` (images brutes), l'oracle expose `Vdp2Regs` (id 6) et `Vdp1Ram` (id 7) ;
 les registres de l'id 6 de Yabause sont incohérents (copie interne), la trace `YB_HWTRACE` est la référence fiable. `SATURN_VDP2_REGS=1` affiche les registres VDP2, le mot de l'écran de
 fond et les premières entrées de CRAM de l'hôte ; `SATURN_CRAM=1` liste la CRAM non nulle.
+
+## Alignement de Bomberman HLE sur BizHawk (2026-12-05)
+
+Dans les captures de diagnostic sans entrées côté m0boy, la première séquence
+de commandes CD du jeu commence à la trame 1 du HLE et à la trame 495 de
+BizHawk. Le démarrage HLE charge directement le programme du disque. Le
+décalage de départ évolue ensuite avec le rythme du lecteur et du jeu.
+
+```sh
+deepeel desync log natif.dsy3 bh_tas.dsy3 --live-b --from-b 495 --prefix --frame-alignment \
+  --ignore-word 4 --ignore-word 5 --ignore-word 6 --ignore-word 7
+```
+
+La commande compare les quatre mots de chaque requête CD depuis le début
+du jeu. Retirer les `--ignore-word` compare aussi les réponses. Le contexte
+affiche les mots des réponses dans les deux cas.
+
+Le délai HLE des recherches dépend de la distance et du sens du déplacement.
+Le lecteur attend aussi de finir les lectures privées des répertoires avant
+de relever EFLS. Les rapports périodiques suivent le lecteur et remplacent
+seulement une réponse déjà lue jusqu’à CR4. Get File Info renvoie le numéro
+de fichier XA, ou zéro en l’absence de champ XA.
+
+Le préfixe commun passe de 378 à 3 758 commandes. À l’index 378,
+le jeu demande maintenant un secteur à la fois sur les deux émulateurs
+au premier transfert de fichier (`0x63`). À l’index 1 162, il programme
+le même numéro de fichier dans le filtre CD (`0x42`).
+
+Le premier écart de requête restant est `5200 0000 0100` à l’index 3 758.
+Le jeu demande dix secteurs côté HLE (trame 829) et cinq dans BizHawk
+(trame 1408). Le débit observé en amont oscille autour de cinq secteurs
+toutes les deux trames. La demande de cinq se reproduit dans une capture
+BizHawk sans entrées (trame 1594). Après la suppression du lot précédent,
+le premier sondage 0x51 donne déjà cinq secteurs côté HLE, contre deux
+côté BizHawk. Le jeu effectue encore des sondages dans les deux cas,
+et retrouve respectivement dix et cinq secteurs avant le transfert suivant.
+
+En ancrant la comparaison avant Play Disc, à la trame 775 du HLE et 1354
+dans la capture BizHawk, `--report-word 7` relève deux écarts parmi les
+251 commandes alignées. Play Disc renvoie immédiatement le FAD demandé
+`$342f` dans le HLE, alors que BizHawk répond encore avec l’ancienne
+position `$139c`. Le FAD renvoyé concorde ensuite jusqu’à la suppression
+des cinq secteurs du premier lot. À cette suppression, la réponse a déjà
+trois secteurs d’avance dans le HLE (`$3470` contre `$346d`).
+`--skip-op 51` reproduit le même alignement sur la capture de diagnostic
+BizHawk qui journalise aussi Get Sector Number. La correction du décompte
+à la fin d’une recherche conserve ce résultat. Lors d’un essai, facturer
+huit cycles par mot lu sur le bus CD a retardé la demande HLE de cinq
+trames, en conservant le même écart de nombre de secteurs.
+
+Pour examiner les sondages sans reconstruire les journaux texte, lancer
+m0boy et le pilote BizHawk patché avec `DEEPEEL_SAT_CDLOG_SECTOR_COUNT=1`.
+Cette option ajoute `0x51` au domaine `cdlog`. Sur les captures sans entrées,
+`desync log A.dsy3 B.dsy3 --from-a 823 --from-b 1590 --only-op 51
+--only-op 52 --only-op 62 --list 27` montre le dernier transfert ouvert
+sur le même FAD (`$346b`) et les sondages avant sa suppression.
+Le HLE compte dix secteurs à la fin de ce transfert et BizHawk sept.
+Une trace locale du HLE montre que le DMA lit les 10 240 octets en un seul
+burst à la trame DSY 825, puis que le logiciel attend jusqu’à la trame 827
+pour terminer le transfert (`0x06`). BizHawk l’ouvre à la trame 1592
+et le termine à la trame 1593. Le domaine `irqlog` montre un Draw End
+VDP1 (`$4d`) à la trame BizHawk 1593, alors que le HLE n’en reçoit pas
+à la trame correspondante 826. Reporter l’échange de framebuffer au
+premier HBlank suivant VBlank-out a déplacé l’écart de requête à
+l’index 3 743. L’essai a été retiré et le rôle du Draw End reste à établir.
+
+`DEEPEEL_SAT_WATCHW=060bb920:40` suit les écritures sur la même plage physique
+que `BIZHAWK_SAT_WATCH_WRITE=060bb920:40`. La trace m0boy inclut le SH‑2
+et son horloge maître absolue. La trace BizHawk donne l’horloge de bus dans
+la trame. `BIZHAWK_SAT_WATCH_FROM=1588` active la surveillance à partir
+de la trame 1588 du pilote, numérotée à partir de zéro. Cela évite de
+saturer le journal avec les accès antérieurs. Avec un point de surveillance
+sur `$0600603c`, BizHawk montre la
+remise à zéro du drapeau de dessin vers 14 800 cycles dans la trame et son
+passage à 1 vers 78 000 cycles pendant cette séquence. La liste VDP1
+contient alors un sprite déformé couvrant 320 × 160 pixels sur les deux
+captures. Un délai de dessin fixe de 62 600 cycles combiné au HBlank
+suivant déclenche toujours le premier écart de requête à l’index 3 743.
+
+Sur les captures sans entrées, la surveillance de CR1 (`05890018:2`)
+mesure environ 902 000 cycles entre `0x61` et `0x06` chez m0boy,
+contre 448 000 chez BizHawk. Après `0x62`, le lot suivant est demandé
+environ 897 000 cycles plus tard chez m0boy et 445 000 chez BizHawk.
+Dans cette fenêtre, la demande m0boy passe à 10 secteurs et celle de
+BizHawk reste à 5. Les deux intervalles couvrent environ deux trames
+chez m0boy et une chez BizHawk.
+
+Le code du jeu demande l’échange manuel dans FBCR à `$0609dc22`.
+Le thread vidéo remet ensuite le drapeau `$0600603c` à zéro et attend
+qu’il soit réarmé par Draw End. Au VBlank-out, m0boy a déjà traité
+l’échange quand le jeu écrit FBCR. Une simulation qui attend le HBlank
+permet au dessin de se terminer pendant cette trame, mais décale la phase
+du CD et avance le premier écart de requête à l’index 3 743.
+Dans la capture BizHawk sans entrées, le nouveau journal horodaté
+situe Draw End environ 64 260 cycles après VBlank-out aux trames
+1592–1594. Les deux IRQ du SMPC arrivent environ 7 700 et 350 700
+cycles après VBlank-out. Reproduire ces délais avec l’échange au
+HBlank a conservé l’écart à l’index 3 743.
+
 
 ## Comparaison native / Yabause de la cinématique de Bomberman (2026-12-04)
 

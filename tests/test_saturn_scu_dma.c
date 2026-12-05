@@ -1,5 +1,6 @@
 // SCU DMA, indirect mode: a table of {bytes, destination, source | end<<31} entries in WRAM is walked to the end flag.
 #include "saturn.h"
+#include "saturn_devices.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,31 @@ int main(void)
     if (saturn_peek(s, 0x06006104u) != 0) fail = 1;
     if (s->state.dma_unsupported) fail = 1;
     puts(fail ? "scu indirect dma: FAIL" : "scu indirect dma: ok");
+
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    p32(s, 0x06007000u, 0x12345678);
+    p32(s, 0x25fe0000u, 0x06007000u);
+    p32(s, 0x25fe0004u, 0x06006000u);
+    p32(s, 0x25fe0008u, 4);
+    p32(s, 0x25fe000cu, 0x102);
+    p32(s, 0x25fe0010u, 0x100);
+    p32(s, 0x25fe0014u, 6);
+    s->state.sprite_end_at = 1;
+    saturn_devices_tick(s, 1);
+    if (saturn_peek(s, 0x06006000u) != 0x12 || saturn_peek(s, 0x06006003u) != 0x78) {
+        puts("scu dma on sprite end: FAIL");
+        fail = 1;
+    }
+
+    saturn_raise_ext0(s);
+    s->state.irq_pending |= 1u << SATURN_IRQ_WDT;
+    p32(s, 0x25fe00a4u, 1u << 13);
+    saturn_mmio_write(s, 0x25fe00a4u, 4, (1u << 16) | (1u << 13), 1u << 13);
+    if (s->state.irq_pending != ((1u << SATURN_IRQ_WDT) | (1u << SATURN_IRQ_SPRITE)) ||
+        saturn_irq_level(s, SATURN_IRQ_EXT0) != 7) {
+        puts("scu interrupt status and A-bus priority: FAIL");
+        fail = 1;
+    }
     free(s);
     return fail;
 }
