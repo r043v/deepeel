@@ -1,0 +1,354 @@
+#include "neogeo_internal.h"
+#include "../core/coverage.h"
+#include "../core/machine.h"
+
+#define R(lo, hi, name, category, rw, impl) {lo, hi, name, category, rw, DP_IMPL_MODELLED | (impl)}
+static const DpIoReg regs[] = {
+    R(0x2ffff0, 0x2fffff, "P_BANK", "mapper", 2, DP_IMPL_BANK_LO),
+    R(0x300000, 0x300001, "P1_WATCHDOG", "input", 3, 0),
+    R(0x300080, 0x300081, "TEST", "input", 1, 0),
+    R(0x320000, 0x320001, "SOUND_RTC_COIN", "sound", 3, DP_IMPL_EVENT),
+    R(0x340000, 0x340001, "P2", "input", 1, 0),
+    R(0x380000, 0x380001, "STATUS_A", "input", 1, 0),
+    R(0x380010, 0x380011, "OUTPUT_LATCH", "sys", 2, 0),
+    R(0x380020, 0x380021, "SLOT", "sys", 2, 0),
+    R(0x380030, 0x380031, "LED_LATCH", "sys", 2, 0),
+    R(0x380040, 0x380041, "LED_DATA", "sys", 2, 0),
+    R(0x380050, 0x380051, "RTC", "serial", 2, DP_IMPL_EVENT),
+    R(0x380060, 0x380067, "COIN_COUNTER_LOCKOUT", "sys", 2, 0),
+    R(0x3a0000, 0x3a001f, "SYSTEM_LATCH", "sys", 2, DP_IMPL_WINDOW),
+    R(0x3c0000, 0x3c0001, "LSPC_ADDR", "video", 3, 0),
+    R(0x3c0002, 0x3c0003, "LSPC_DATA", "video", 3, 0),
+    R(0x3c0004, 0x3c0005, "LSPC_MOD", "video", 3, 0),
+    R(0x3c0006, 0x3c0007, "LSPC_MODE", "video", 3, DP_IMPL_EVENT),
+    R(0x3c0008, 0x3c000b, "LSPC_TIMER", "timer", 2, DP_IMPL_EVENT),
+    R(0x3c000c, 0x3c000d, "LSPC_IRQ_ACK", "interrupt", 2, DP_IMPL_IRQ),
+    R(0x400000, 0x401fff, "PALETTE", "video", 3, DP_IMPL_WINDOW),
+    R(NG_DP_PORT, NG_DP_PORT, "Z80_COMMAND", "sound", 3, 0),
+    R(NG_DP_PORT + 4, NG_DP_PORT + 7, "YM2610", "sound", 3, DP_IMPL_EVENT),
+    R(NG_DP_PORT + 8, NG_DP_PORT + 11, "Z80_BANK_NMI_ON", "mapper", 3, DP_IMPL_BANK_LO),
+    R(NG_DP_PORT + 12, NG_DP_PORT + 12, "Z80_REPLY", "sound", 2, 0),
+    R(NG_DP_PORT + 0x18, NG_DP_PORT + 0x18, "Z80_NMI_OFF", "interrupt", 2, DP_IMPL_IRQ)
+};
+#undef R
+
+static uint32_t io_address(uint32_t a)
+{
+    if (a >= NG_DP_PORT && a < NG_DP_PORT + 0x100) {
+        unsigned port = a - NG_DP_PORT;
+        if (port != 0x18 && (port & 0x8c) == 8) a = NG_DP_PORT + (port & 0x8f);
+    } else if (a >= 0x400000 && a < 0x800000) a = 0x400000 | (a & 0x1fff);
+    else switch (a & 0xfe0000) {
+    case 0x300000: a &= 0xfe0081; break;
+    case 0x320000: case 0x340000: a &= 0xfe0001; break;
+    case 0x380000: a &= 0xfe00ff; break;
+    case 0x3a0000: a &= 0xfe001f; break;
+    case 0x3c0000: a &= 0xfe000f; break;
+    }
+    return a;
+}
+
+static int find_reg(uint32_t a)
+{
+    a = io_address(a);
+    for (unsigned i = 0; i < sizeof regs / sizeof *regs; ++i)
+        if (a >= regs[i].lo && a <= regs[i].hi) return (int)i;
+    return -1;
+}
+
+const DpPlatform *dp_neogeo_platform(void)
+{
+    static const DpIrq irqs[] = {{2, 0x64, "VBlank"}, {1, 0x68, "raster"}, {0, 0x6c, "power-on"}};
+    static const DpPlatform p = {
+        .name = "Neo Geo MVS", .io_regs = regs, .io_reg_count = sizeof regs / sizeof *regs,
+        .irqs = irqs, .irq_count = sizeof irqs / sizeof *irqs, .find = find_reg
+    };
+    return &p;
+}
+
+static size_t layout(const NgRoms *r, DpNgRegion *regions, uint8_t *image)
+{
+    const NgRom rom[NG_LO + 1] = {
+        [NG_P] = r->p, [NG_BIOS] = r->bios, [NG_M] = r->m, [NG_SM1] = r->sm1,
+        [NG_S] = r->s, [NG_SFIX] = r->sfix, [NG_C] = r->c, [NG_V] = r->v, [NG_LO] = r->lo
+    };
+    uint32_t bank = 0;
+    for (unsigned i = 0; i <= NG_LO; ++i) {
+        if (!rom[i].size) continue;
+        uint32_t base = dp_rom_index(bank, 0);
+        if (regions) regions[i] = (DpNgRegion){base, rom[i].size};
+        if (image) memcpy(image + base, rom[i].bytes, rom[i].size);
+        bank += (rom[i].size + 0x3fff) / 0x4000;
+    }
+    return dp_rom_index(bank, 0);
+}
+
+uint8_t *dp_neogeo_image(const NgRoms *roms, size_t *size)
+{
+    *size = layout(roms, NULL, NULL);
+    uint8_t *image = calloc(*size, 1);
+    if (image) layout(roms, NULL, image);
+    return image;
+}
+
+static int64_t index_of(DpNeoGeo *d, NgDomain domain, uint32_t offset)
+{
+    const DpNgRegion *r = d->regions + domain;
+    return offset < r->size ? (int64_t)r->base + offset : -1;
+}
+
+static int64_t rom_index(DpMachine *m, uint32_t a)
+{
+    DpNeoGeo *d = dp_ng(m);
+    uint32_t off;
+    NgDomain region = a >= NG_DP_Z80 && a <= NG_DP_Z80 + 0xffff
+        ? ng_sound_rom(d->ng, (uint16_t)a, &off) : ng_main_rom(d->ng, a, &off);
+    return region == NG_NONE ? -1 : index_of(d, region, off);
+}
+
+static int64_t ram_index(DpMachine *m, uint32_t a)
+{
+    (void)m;
+    if ((a >> 20) == 1) return a & 0xffff;
+    if ((a >> 20) == 0xd) return 0x10000 + (a & 0xffff);
+    if (a >= NG_DP_Z80 + 0xf800 && a <= NG_DP_Z80 + 0xffff)
+        return 0x20000 + (a & 0x7ff);
+    return -1;
+}
+
+static uint32_t ram_addr(DpMachine *m, uint32_t i)
+{
+    (void)m;
+    if (i < 0x10000) return 0x100000 + i;
+    if (i < 0x20000) return 0xd00000 + i - 0x10000;
+    return NG_DP_Z80 + 0xf800 + i - 0x20000;
+}
+
+static uint8_t fetch(DpMachine *m, uint32_t a)
+{
+    DpNeoGeo *d = dp_ng(m);
+    if (a >= NG_DP_Z80 && a <= NG_DP_Z80 + 0xffff) {
+        uint32_t off;
+        NgDomain domain = ng_sound_rom(d->ng, (uint16_t)a, &off);
+        if (domain == NG_NONE) return ng_state(d->ng)->zram[a & 0x7ff];
+        const NgRom r = domain == NG_M ? d->roms.m : d->roms.sm1;
+        return off < r.size ? r.bytes[off] : 0xff;
+    }
+    uint16_t word = ng_peek16(d->ng, a & ~1u);
+    return (uint8_t)(word >> ((a & 1) ? 0 : 8));
+}
+
+static void report_rom(DpNeoGeo *d, NgDomain domain, uint32_t offset, unsigned access)
+{
+    int64_t i = index_of(d, domain, offset);
+    if (i >= 0 && d->obs->on_rom) d->obs->on_rom(d->user, (uint32_t)i, access);
+}
+
+static void event(void *user, const NgEvent *e)
+{
+    DpNeoGeo *d = user;
+    if (d->capture) dp_ng_trace(d, e);
+    if (d->watch && e->kind == NG_FRAME && d->obs)
+        ng_render(d->ng, d->pixels);
+    const DpObservers *o = d->obs;
+    if (!o) return;
+    if (e->kind == NG_EXEC) {
+        uint32_t a = e->address;
+        if (e->device == NG_MAIN && o->on_step)
+            o->on_step(d->user, a, (uint8_t)(e->value >> 8), 0);
+        for (unsigned i = 0; i < e->size; ++i) {
+            NgDomain domain = e->domain;
+            uint32_t offset = e->offset + i;
+            if (e->device == NG_SOUND && i)
+                domain = ng_sound_rom(d->ng, (uint16_t)(a + i), &offset);
+            report_rom(d, domain, offset, i ? DP_ROM_FETCH : DP_ROM_OPCODE);
+        }
+        return;
+    }
+    if (e->kind != NG_READ && e->kind != NG_WRITE) return;
+    if (e->device == NG_VIDEO) {
+        if (e->kind == NG_READ)
+            for (unsigned i = 0; i < e->size; ++i)
+                report_rom(d, e->domain, e->offset + i, DP_ROM_VRAM);
+        return;
+    }
+    uint32_t a = e->address;
+    if (e->device == NG_SOUND) {
+        a = e->domain == NG_ZPORT ? NG_DP_PORT + (a & 0xff) : NG_DP_Z80 + a;
+    }
+    for (unsigned i = 0; i < e->size; ++i) {
+        uint8_t v = (uint8_t)(e->value >> ((e->size - i - 1) * 8));
+        if (e->kind == NG_READ && o->on_read) o->on_read(d->user, a + i, v);
+        if (e->kind == NG_WRITE && o->on_write) o->on_write(d->user, a + i, v);
+    }
+}
+
+static void observe(DpMachine *m, const DpObservers *o, void *u)
+{
+    DpNeoGeo *d = dp_ng(m);
+    d->obs = o;
+    d->user = u;
+}
+
+static uint32_t state_bytes(DpMachine *m)
+{
+    (void)m;
+    return sizeof(NgSnapshot) + sizeof(((DpNeoGeo *)0)->source);
+}
+
+static void save(DpMachine *m, uint8_t *buf)
+{
+    DpNeoGeo *d = dp_ng(m);
+    NgSnapshot snapshot;
+    ng_save(d->ng, &snapshot);
+    memcpy(buf, &snapshot, sizeof snapshot);
+    memcpy(buf + sizeof snapshot, d->source, sizeof d->source);
+}
+
+static void load(DpMachine *m, const uint8_t *buf)
+{
+    DpNeoGeo *d = dp_ng(m);
+    NgSnapshot snapshot;
+    memcpy(&snapshot, buf, sizeof snapshot);
+    ng_load(d->ng, &snapshot);
+    memcpy(d->source, buf + sizeof snapshot, sizeof d->source);
+}
+
+static uint32_t source_get(DpMachine *m, uint32_t i) { return dp_ng(m)->source[i]; }
+static void source_set(DpMachine *m, uint32_t i, uint32_t src) { dp_ng(m)->source[i] = src; }
+static int run(DpMachine *m) { return ng_step(dp_ng(m)->ng); }
+static uint64_t frame(DpMachine *m) { return ng_state(dp_ng(m)->ng)->frame; }
+static uint32_t pc(DpMachine *m)
+{
+    NgMainState c;
+    ng_main_state(dp_ng(m)->ng, &c);
+    return c.pc & 0xffffff;
+}
+static void set_pc(DpMachine *m, uint32_t a) { ng_set_pc(dp_ng(m)->ng, a); }
+static int invert(DpMachine *m, int condition) { return ng_invert_condition(dp_ng(m)->ng, condition); }
+static void poke(DpMachine *m, uint32_t a, uint8_t value)
+{
+    DpNeoGeo *d = dp_ng(m);
+    if (a >= NG_DP_Z80 + 0xf800 && a <= NG_DP_Z80 + 0xffff)
+        ng_state(d->ng)->zram[a & 0x7ff] = value;
+    else if (a < NG_DP_PORT) ng_poke(d->ng, a, value);
+}
+
+static uint8_t data_dest(DpMachine *m, uint32_t a)
+{
+    (void)m;
+    a = io_address(a) & ~1u;
+    if (a == 0x3c0002) return DP_DEST_VRAM;
+    if (a >= 0x400000 && a <= 0x401fff) return DP_DEST_CRAM;
+    if ((a >> 20) == 0xd) return DP_DEST_SRAM;
+    if (a == 0x320000 || a == NG_DP_PORT + 4 || a == NG_DP_PORT + 6) return DP_DEST_MUSIC;
+    return DP_DEST_NONE;
+}
+
+static int get_regs(DpMachine *m, DpRegState *r)
+{
+    NgMainState c;
+    ng_main_state(dp_ng(m)->ng, &c);
+    dp_regstate_clear(r);
+    for (unsigned i = 0; i < 8; i++) {
+        r->v[DP_M68KR_D0 + i] = c.d[i];
+        r->v[DP_M68KR_A0 + i] = c.a[i];
+    }
+    memset(r->known, 15, DP_M68KR_NREGS);
+    return !c.fault;
+}
+
+static unsigned vector_seeds(DpMachine *m, uint32_t *pcs, unsigned max)
+{
+    unsigned n = 0;
+    for (unsigned i = 1; i < 48 && n < max; ++i) {
+        uint32_t a = 0xc00000 + i * 4, p = 0;
+        for (unsigned j = 0; j < 4; ++j) p = (p << 8) | fetch(m, a + j);
+        if (!(p & 1) && p && rom_index(m, p) >= 0) pcs[n++] = p;
+    }
+    return n;
+}
+
+static uint8_t pad(uint32_t b)
+{
+    return (uint8_t)((b & 0x3f) | ((b & (DP_IN_C | DP_IN_X)) >> 2));
+}
+static void input(DpMachine *m, uint32_t bits)
+{
+    NgInputs *in = &ng_state(dp_ng(m)->ng)->input;
+    in->p1 = pad(bits);
+    in->p2 = pad(bits >> DP_IN_PORT2);
+    in->starts = ((bits & DP_IN_START) ? 1 : 0) | ((bits & (DP_IN_START << DP_IN_PORT2)) ? 4 : 0);
+    in->coins = ((bits & NG_DP_COIN1) ? 1 : 0) | ((bits & NG_DP_COIN2) ? 2 : 0) |
+                ((bits & NG_DP_SERVICE) ? 4 : 0);
+    in->test = !!(bits & NG_DP_TEST);
+}
+
+static void watch(DpMachine *m, int on) { dp_ng(m)->watch = on; }
+static int render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h)
+{
+    if (cap < NG_WIDTH * NG_HEIGHT) return 0;
+    DpNeoGeo *d = dp_ng(m);
+    if (!d->watch || !d->obs) ng_render(d->ng, d->pixels);
+    memcpy(argb, d->pixels, sizeof d->pixels);
+    *w = NG_WIDTH;
+    *h = NG_HEIGHT;
+    return 1;
+}
+
+static int advance(DpMachine *m, int draw)
+{
+    DpNeoGeo *d = dp_ng(m);
+    if (!ng_frame(d->ng)) return 0;
+    if (draw && !(d->watch && d->obs)) ng_render(d->ng, d->pixels);
+    return 1;
+}
+static int mapper_reg(DpMachine *m, uint32_t a)
+{
+    (void)m;
+    a = io_address(a);
+    return (a >= 0x2ffff0 && a <= 0x2fffff) || (a >= 0x3a0000 && a <= 0x3a001f) ||
+           (a >= NG_DP_PORT + 8 && a <= NG_DP_PORT + 11);
+}
+static const uint8_t *ram_view(DpMachine *m) { return ng_state(dp_ng(m)->ng)->wram; }
+static DpMachine *clone(DpMachine *m, unsigned worker)
+{
+    (void)worker;
+    return dp_machine_neogeo(&dp_ng(m)->roms);
+}
+static void close_machine(DpMachine *m)
+{
+    DpNeoGeo *d = dp_ng(m);
+    ng_destroy(d->ng);
+    free(d->trace);
+    free(d);
+}
+
+DpMachine *dp_machine_neogeo(const NgRoms *roms)
+{
+    DpNeoGeo *d = calloc(1, sizeof *d);
+    if (!d) return NULL;
+    d->ng = ng_create(roms);
+    if (!d->ng) { free(d); return NULL; }
+    d->roms = *roms;
+    layout(roms, d->regions, NULL);
+    static const uint32_t pads[] = {0, NG_DP_COIN1 | DP_IN_START, NG_DP_COIN1, DP_IN_START,
+        DP_IN_B1, DP_IN_B2, DP_IN_UP, DP_IN_DOWN, DP_IN_LEFT, DP_IN_RIGHT, DP_IN_C, DP_IN_X};
+    d->dp = (DpMachine){
+        .name = "neogeo", .impl = d, .plat = dp_neogeo_platform(), .isa = dp_isa_68000(),
+        .work_ram_base = 0x100000, .work_ram_len = 0x10000, .save_ram_base = 0xd00000, .save_ram_len = 0x10000,
+        .save_ram_en = 1, .save_ram_en_addr = 0x3a001d,
+        .ram_size = NG_DP_RAM, .ram_view_len = 0x10000, .ram_view = ram_view, .ram_index = ram_index,
+        .ram_addr = ram_addr, .ram_source = source_get, .ram_source_set = source_set,
+        .state_bytes = state_bytes, .save = save, .load = load, .rom_index = rom_index, .fetch = fetch,
+        .vector_seeds = vector_seeds, .run = run, .pc = pc, .set_pc = set_pc, .invert_condition = invert,
+        .data_dest = data_dest, .poke = poke, .mapper_reg = mapper_reg, .get_regs = get_regs,
+        .input_bits = 0x37f, .input_bits_ext = NG_DP_COIN1 | NG_DP_COIN2 | NG_DP_SERVICE | NG_DP_TEST,
+        .play_pads = pads, .n_play_pads = sizeof pads / sizeof *pads, .set_input = input,
+        .frame = frame, .advance_frame = advance, .watch = watch, .render = render,
+        .observe = observe, .observed_fetch = 1, .clone = clone, .close = close_machine,
+        .domains = dp_ng_domains, .dump_dsy = dp_ng_dump
+    };
+    ng_observe(d->ng, event, d);
+    return &d->dp;
+}

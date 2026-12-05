@@ -14,6 +14,8 @@ static const DpPlatInfo PLATFORMS[] = {
     { "pce",  { "pce", "explore" }, "PCE,SGX", " .pce .pcecd ", " .pce ", "pce", "turbo", NULL, "", 1, 0x2000u, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },
     { "md",   { "md", "explore" }, "Genesis", " .md .gen .bin .smd ", " .gen .md .smd ", "gen", "gpgx", "BizHawk Genesis Plus GX", "--max-total 2000000000", 0, 0xFF0000u, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },
     { "ngp",  { "ngp", "explore" }, "NGP", " .ngp .ngc .ngd ", " .ngp .ngc ", "ngp", "ngp", "BizHawk NeoPop", "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 },
+    { .id = "neogeo", .cli = { "neogeo", "explore" }, .systems = "Arcade", .exts = " .zip ",
+      .wram_base = 0x100000, .has_wram = 1, .own_domains = 1 },
     { "saturn", { "saturn", "explore" }, "Saturn", " .cue .mds .mdf .ccd ", NULL, "sat", "ss", "BizHawk Saturnus", "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0", 0, 0x06000000u, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, "--sh2-coverage" },   // BKM movies came from BizHawk 1.6.1 (Yabause): the Yabause libretro oracle (tools/lr_dsy, LR_SATURN=1) complements it
     { "dos",  { "dos", "explore" }, NULL, " .exe .com ", " .exe .com ", NOBH, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 },
     { "ws",   { "ws", "explore" }, "WSWAN", " .ws .wsc ", " .ws .wsc ", "ws", NULL, "BizHawk Cygne", "", 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 },

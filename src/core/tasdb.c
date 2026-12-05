@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include "md5.h"
 #include "sha1.h"
+#include "neogeo_rom.h"
 #include "saturn_image.h"
 
 unsigned char *dp_tas_http(const char *url, size_t *len);
@@ -164,7 +165,7 @@ static int scan(const char *sub, int col, const char *val, line_cb cb, void *u) 
     DIR *dir = opendir(d); if (!dir) return 0; struct dirent *e;
     while ((e = readdir(dir))) { size_t l = strlen(e->d_name); if (l < 5 || strcmp(e->d_name + l - 4, ".tsv")) continue;
         char fp[PATH_MAX + 300]; snprintf(fp, sizeof fp, "%s/%s", d, e->d_name); FILE *f = fopen(fp, "r"); if (!f) continue;
-        char sys[64]; snprintf(sys, sizeof sys, "%.*s", (int)(l - 4 < 63 ? l - 4 : 63), e->d_name); static char line[8192];
+        char sys[64]; snprintf(sys, sizeof sys, "%.*s", (int)(l - 4 < 63 ? l - 4 : 63), e->d_name); char line[8192];
         while (fgets(line, sizeof line, f)) { const char *s = line;
             for (int c = 0; c < col && s; c++) { s = strchr(s, '\t'); if (s) s++; }
             if (!s) continue; size_t fl = strcspn(s, "\t\n");
@@ -242,16 +243,26 @@ static int list_game(long gid, int fetch) {
 /* `tasdb emu ROM FRAMES`: the single, mandatory source of the emulator a movie was made and verified on.  The game is
  * matched by ROM hash, then the publication/submission with the same frame count; stdout carries machine-readable
  * lines `emulator=BizHawk 2.3.2 kind=publication id=4015` (exit 0), nothing otherwise (exit 1: no match, 3: no database). */
-typedef struct { long frames; int n; const char *id; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
+typedef struct { long frames; int n; const char *id; const char *arcade_version; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
 static void on_emu_pub(const char *sys, const char *line, void *u) {
     EmuQ *q = u; char id[32], fr[32], emu[64]; (void)sys;
     col_of(line, 0, id, sizeof id); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
+    if (q->arcade_version) {
+        char version[32];
+        col_of(line, 2, version, sizeof version);
+        if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
+    }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "M") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
     if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=publication id=%s\n", emu, id); q->n++; }
 }
 static void on_emu_sub(const char *sys, const char *line, void *u) {
     EmuQ *q = u; char id[32], fr[32], emu[64]; (void)sys;
     col_of(line, 0, id, sizeof id); col_of(line, 5, fr, sizeof fr); col_of(line, 7, emu, sizeof emu);
+    if (q->arcade_version) {
+        char version[32];
+        col_of(line, 3, version, sizeof version);
+        if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
+    }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "S") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
     if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=submission id=%s\n", emu, id); q->n++; }
 }
@@ -270,6 +281,22 @@ static Match match_rom(uint8_t *d, size_t sz, char md[33], char sh[41]) {
     }
 }
 
+/* Arcade publications may use a chip-set identity. A verified set can also
+ * match the API's driver/version pair, independent of the ZIP container. */
+static void on_tophuntr_version(const char *sys, const char *line, void *u)
+{
+    EmuQ *q = u;
+    char game[32], version[32], board[32];
+    col_of(line, 0, game, sizeof game);
+    col_of(line, 1, version, sizeof version);
+    col_of(line, 5, board, sizeof board);
+    if (strcmp(sys, "Arcade") || strcmp(board, "NGM-046")) return;
+    q->arcade_version = version;
+    scan("pubs", 1, game, on_emu_pub, q);
+    scan("subs", 2, game, on_emu_sub, q);
+    q->arcade_version = NULL;
+}
+
 static int cmd_emu(const char *rom, long frames, const char *mid) {
     char sysf[PATH_MAX + 64]; snprintf(sysf, sizeof sysf, "%s/systems.tsv", root);
     if (access(sysf, R_OK)) { fprintf(stderr, "tasdb: no database in %s (run `deepeel tasdb sync` first)\n", root); return 3; }
@@ -277,8 +304,10 @@ static int cmd_emu(const char *rom, long frames, const char *mid) {
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *d = malloc((size_t)sz + 1); if (fread(d, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(d); return 2; } fclose(f);
     char md[33], sh[41]; Match mt = match_rom(d, (size_t)sz, md, sh); free(d);
-    EmuQ q = { frames, 0, mid };
+    EmuQ q = { .frames = frames, .id = mid };
     for (int i = 0; i < mt.n; i++) { char g[32]; snprintf(g, sizeof g, "%ld", mt.gids[i]); scan("pubs", 1, g, on_emu_pub, &q); scan("subs", 2, g, on_emu_sub, &q); }
+    if (!q.n && ng_tophuntr_verify(rom))
+        scan("games", 6, "tophuntr.zip (NGM-046)", on_tophuntr_version, &q);
     if (!q.n) fprintf(stderr, "tasdb: no publication/submission of this ROM has %ld frames\n", frames);
     return q.n ? 0 : 1;
 }

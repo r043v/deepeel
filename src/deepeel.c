@@ -68,6 +68,7 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "explore/seedset.h"
 #include "core/bizhawk.h"
 #include "core/desync.h"
+#include "mach/neogeo_machine.h"
 #include "core/sha256.h"
 #include "core/dsy_reader.h"
 #include "core/dputil.h"
@@ -141,6 +142,7 @@ static void usage(void) {
             "  deepeel nes explore ROM [options]\n"
             "  deepeel pce explore ROM [options]\n"
             "  deepeel md explore ROM [options]\n"
+            "  deepeel neogeo explore tophuntr.zip --bios neogeo.zip [options]\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--mute]\n"
@@ -149,7 +151,7 @@ static void usage(void) {
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
             "  deepeel dis rom.gb bank:addr [n]\n"
-            "  deepeel regs <gb|nes|pce|md|ngp|ws|sg|sms|gg|msx|gp32|saturn>   dump the register registry\n"
+            "  deepeel regs <gb|nes|pce|md|ngp|ws|sg|sms|gg|msx|gp32|saturn|neogeo>   dump the register registry\n"
             "  deepeel map rom.gb                           static map only (pointer tables, padding)\n"
             "  deepeel maprender rom.gb in.map out.map.png [--meta f]\n"
             "  deepeel mapx x.map.png out [--chunk NAME]    extract one chunk of a map PNG\n"
@@ -1604,8 +1606,9 @@ static int cmd_regs(int argc, char **argv) {
             printf("  irq %s: vector slot %d\n", p->irqs[i].name, p->irqs[i].bit);
         return 0;
     }
-    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "saturn"))) {
-        const DpPlatform *p = !strcmp(argv[2], "saturn") ? dp_saturn_platform() : dp_machine_gp32_platform();
+    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "saturn") || !strcmp(argv[2], "neogeo"))) {
+        const DpPlatform *p = !strcmp(argv[2], "saturn") ? dp_saturn_platform() :
+                              !strcmp(argv[2], "neogeo") ? dp_neogeo_platform() : dp_machine_gp32_platform();
         printf("%s register registry (%d entries, %d irqs):\n", p->name, p->io_reg_count, p->irq_count);
         for (int i = 0; i < p->io_reg_count; i++) {
             const DpIoReg *r = &p->io_regs[i];
@@ -1617,7 +1620,7 @@ static int cmd_regs(int argc, char **argv) {
     const DpSegaSystem *sega = argc >= 3 ? dp_sega_system(argv[2]) : NULL;
     if (sega) { dp_sega_regs(stdout, sega); return 0; }
     if (argc < 3 || strcmp(argv[2], "gb")) {
-        fprintf(stderr, "deepeel regs <platform> — platforms: gb, sg, sms, gg, msx, nes, pce, ngp, ws, gp32, saturn\n");
+        fprintf(stderr, "deepeel regs <platform> — platforms: gb, sg, sms, gg, msx, nes, pce, ngp, ws, gp32, saturn, neogeo\n");
         return 2;
     }
     const DpPlatform *p = dp_platform_gb();
@@ -1725,6 +1728,103 @@ static int explore_common_option(DpCoreConfig *cfg, int argc, char **argv, int *
         else cfg->jobs = (unsigned)strtoul(argv[*i], NULL, 0);
     } else return 0;
     return 1;
+}
+
+static int cmd_neogeo(int argc, char **argv)
+{
+    if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    cfg.snap_cov = argv_cov(argc, argv);
+    const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *tas = NULL, *dump = NULL;
+    int watch = 0, picture = 1, raw_events = 0;
+    for (int i = 4; i < argc; ++i) {
+        const char *arg = argv[i];
+        if (explore_common_option(&cfg, argc, argv, &i, &watch, &dump) ||
+            skip_mapwin(argc, argv, &i)) continue;
+        int used = dp_core_parse_option(&cfg, argc, argv, i);
+        if (used) { i += used - 1; continue; }
+        if (!strcmp(arg, "--dsy-no-image")) picture = 0;
+        else if (!strcmp(arg, "--dsy-events")) raw_events = 1;
+        else if (!strcmp(arg, "--bios") && i + 1 < argc) bios = argv[++i];
+        else if (!strcmp(arg, "--bios-entry") && i + 1 < argc) bios_entry = argv[++i];
+        else if (!strcmp(arg, "--tas") && i + 1 < argc) tas = argv[++i];
+        else if (i + 1 < argc && (!strcmp(arg, "--cov") || !strcmp(arg, "--map") ||
+                 !strcmp(arg, "--summary") || !strcmp(arg, "--text") || !strcmp(arg, "--rtcode"))) ++i;
+        else { fprintf(stderr, "deepeel neogeo: unknown or incomplete option %s\n", arg); return 2; }
+    }
+
+    char default_bios[4096];
+    if (!bios) {
+        const char *slash = strrchr(cart, '/');
+        size_t prefix = slash ? (size_t)(slash + 1 - cart) : 0;
+        if (prefix + sizeof "neogeo.zip" > sizeof default_bios) return 2;
+        memcpy(default_bios, cart, prefix);
+        memcpy(default_bios + prefix, "neogeo.zip", sizeof "neogeo.zip");
+        bios = default_bios;
+    }
+    NgRoms roms;
+    char err[256], emu[128];
+    if (!ng_tophuntr_load(&roms, cart, bios, bios_entry, err, sizeof err)) {
+        fprintf(stderr, "deepeel neogeo: %s\n", err);
+        return 2;
+    }
+    DpMovie movie = {0};
+    DpMachine *m = NULL;
+    uint8_t *image = NULL;
+    int status = 2;
+    if (tas) {
+        if (bios_entry && strcmp(bios_entry, "sp1-u2")) {
+            fprintf(stderr, "deepeel neogeo: this movie requires the sp1-u2 BIOS\n");
+            goto done;
+        }
+        if (!dp_movie_load("neogeo", tas, &movie, err, sizeof err)) {
+            fprintf(stderr, "deepeel neogeo: %s\n", err);
+            goto done;
+        }
+        dp_tasshot_emu(cart, movie.frames, tas, emu, sizeof emu);
+        if (!*emu) {
+            fprintf(stderr, "deepeel neogeo: TASVideos could not resolve %s (%u frames)\n", tas, movie.frames);
+            goto done;
+        }
+        fprintf(stderr, "deepeel neogeo: replay %u frames, source %s\n", movie.frames, emu);
+        cfg.tas_masks32 = movie.masks;
+        cfg.tas_frames = movie.frames;
+        cfg.tas_emu = emu;
+        cfg.dsy_rom = cart;
+        cfg.dsy_movie = tas;
+    }
+    size_t size;
+    image = dp_neogeo_image(&roms, &size);
+    m = dp_machine_neogeo(&roms);
+    if (!image || !m) {
+        fprintf(stderr, "deepeel neogeo: cannot allocate machine or compact ROM image\n");
+        status = 1;
+        goto done;
+    }
+    cfg.rom_image = image;
+    cfg.rom_image_size = size;
+    if (cfg.dsy_path) dp_neogeo_capture(m, picture, raw_events);
+    if (watch) dp_fbwatch_start("deepeel Neo Geo MVS watch");
+    DpCoreResult result;
+    const char *hint = argv_opt(argc, argv, "--summary");
+    if (!hint) hint = argv_cov(argc, argv);
+    int ok = dp_core_explore_cli(m, size, &cfg, &result, hint);
+    if (watch) dp_fbwatch_stop();
+    if (dump && dp_fb_dump_ppm(dump)) fprintf(stderr, "deepeel neogeo: no frame to dump\n");
+    if (ok && result.flags) {
+        dp_core_report(stdout, "neogeo", &result);
+        core_outputs(argc, argv, "neogeo", cart, m, &result);
+    }
+    dp_core_result_free(&result);
+    status = ok ? 0 : 1;
+
+done:
+    if (m) m->close(m);
+    free(image);
+    dp_movie_free(&movie);
+    ng_roms_free(&roms);
+    return status;
 }
 
 static int cmd_md(int argc, char **argv) {
@@ -3103,7 +3203,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "neogeo", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -3327,6 +3427,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "ws")) return cmd_ws(argc, argv);
     if (!strcmp(argv[1], "dos")) return cmd_dos(argc, argv);
     if (!strcmp(argv[1], "saturn")) return cmd_saturn(argc, argv);
+    if (!strcmp(argv[1], "neogeo")) return cmd_neogeo(argc, argv);
     if (!strcmp(argv[1], "gp32")) return cmd_gp32(argc, argv);
     if (!strcmp(argv[1], "snes")) return cmd_snes(argc, argv);
     if (!strcmp(argv[1], "z80") && argc > 2 && !strcmp(argv[2], "explore"))
