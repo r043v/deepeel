@@ -880,6 +880,27 @@ comparé à une capture Saturnus du même film dont les masques sont décalés d
   l’écran noir puis la bascule par un échange de framebuffer que le HLE
   ne restitue pas : la vraie correction est la classe « Draw End /
   échange FB » de Bomberman, pas la vitesse du lecteur.
+- **Fenêtre VDP1 et échange de framebuffer** (m0boy, 2026-12-05) : la
+  correction était là.  (1) La fenêtre des registres VDP1 est les 32
+  premiers octets de la fenêtre framebuffer ($05C80000-$1F), pas une
+  zone séparée — le noyau la répondait à une adresse distincte et le jeu
+  n'écrivait donc aucun registre (aucune trace d'écriture en 260 trames,
+  TVMR/FBCR à zéro là où Saturnus porte TVMR=0x0003, FBCR=0x0002).
+  (2) Le VDP1 a deux framebuffers de 256 Ko ; l'affichage montre celui
+  où le VDP1 ne dessine pas, l'échange se fait au VBlank (FCM effacé =
+  automatique, FCM posé = manuel avec FCT) et PTMR bit 1 relance le
+  dessin dans le tampon devenu côté dessin ; EWRR/EWDR effacent ce
+  tampon quand TVMR.VBE est posé.  (3) Le BIOS réel laisse après son
+  init TVMR=0x0003, FBCR=0x0002 (FCM, pas d'échange automatique),
+  PTMR=0x0002, EWRR=0x58E0, EDSR=0x0001 (Saturnus, Clockwork Knight US
+  à son démarrage) — le HLE BIOS m0boy applique ces valeurs ; sans FCM
+  les tampons s'échangeraient à chaque VBlank et les écritures directes
+  du jeu alterneraient entre les deux moitiés.  Résultat : la chambre de
+  l'intro se publie maintenant d'un bloc côté HLE (0 → ~36 000 pixels
+  en une trame à ~434 contre 229 côté Saturnus) au lieu du remplissage
+  progressif sur ~200 trames ; l'écart restant est la consommation CD
+  deux fois plus lente (fenêtre de 775 commandes), signal par secteur
+  toujours à identifier.
 
 
 ## Comparaison native / Yabause de la cinématique de Bomberman (2026-12-04)

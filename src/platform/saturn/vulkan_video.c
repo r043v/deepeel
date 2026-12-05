@@ -15,9 +15,9 @@
 enum {
     VIDEO_BYTES = 0x80000 + 0x1000 + 0x200,
     VDP1_BYTES = 0x80000,
-    SPRITE_BYTES = 512 * 256 * sizeof(uint32_t),
+    SPRITE_BYTES = 512 * 256 * 2,   // one VDP1 framebuffer, the big-endian bus bytes the composition shader reads
     UPLOAD_PAGE = 4096,
-    UPLOAD_REGIONS = (VIDEO_BYTES + VDP1_BYTES) / UPLOAD_PAGE + 5,
+    UPLOAD_REGIONS = (VIDEO_BYTES + VDP1_BYTES + SPRITE_BYTES) / UPLOAD_PAGE + 5,
     FRAME_BYTES = SATURN_VDP_MAX_W * SATURN_VDP_MAX_H * sizeof(uint32_t),
     HOST_ARGB = 1u << 0,
     HOST_RGB = 1u << 1,
@@ -32,7 +32,7 @@ struct DpSaturnVulkan {
     VkBuffer buffer, staging;
     VkDeviceMemory memory, staging_memory;
     uint8_t *mapped;
-    uint8_t shadow[VIDEO_BYTES + VDP1_BYTES];
+    uint8_t shadow[VIDEO_BYTES + VDP1_BYTES + SPRITE_BYTES];
     int uploaded_vdp1, uploaded_vdp2, frame_valid, rgb_valid, in_flight;
     unsigned host_valid;
     VkDeviceSize sprite_offset, frame_offset, vdp1_offset;
@@ -466,15 +466,17 @@ static int render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
         v->uploaded_vdp2 = 1;
     }
     const int vdp2_changed = uploads != 0;
-    uint32_t vdp1_uploads = 0;
+    // The sprite plane is the framebuffer the display shows (the VDP1 draws into the other one until the next
+    // exchange); uploaded as raw big-endian bus bytes, no command-list execution on the GPU any more.
+    uint32_t sprite_uploads = 0;
     if (display_on || sprites) {
-        vdp1_uploads = upload_changed(v, state->vdp1, VDP1_BYTES, v->uploaded_vdp1,
-                                      v->shadow + VIDEO_BYTES, v->vdp1_offset, upload + uploads);
+        sprite_uploads = upload_changed(v, state->framebuffer[state->vdp1_draw_fb ^ 1], SPRITE_BYTES, v->uploaded_vdp1,
+                                        v->shadow + VIDEO_BYTES + VDP1_BYTES, v->sprite_offset, upload + uploads);
         v->uploaded_vdp1 = 1;
     }
-    uploads += vdp1_uploads;
-    const int compose = display_on && (!v->frame_valid || vdp2_changed || vdp1_uploads);
-    if (vdp1_uploads) {
+    uploads += sprite_uploads;
+    const int compose = display_on && (!v->frame_valid || vdp2_changed || sprite_uploads);
+    if (sprite_uploads) {
         v->frame_valid = 0;
         v->host_valid &= ~HOST_SPRITES;
     }
@@ -514,18 +516,8 @@ static int render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
         vkCmdPipelineBarrier(v->command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                              0, 1, &upload_barrier, 0, NULL, 0, NULL);
     }
-    if (vdp1_uploads || compose || pack)
+    if (sprite_uploads || compose || pack)
         vkCmdBindDescriptorSets(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->layout, 0, 1, &v->set, 0, NULL);
-    if (vdp1_uploads) {
-        vkCmdBindPipeline(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->vdp1);
-        vkCmdDispatch(v->command, 8, 1, 1);
-        const VkMemoryBarrier composition = {
-            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-            .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-        };
-        vkCmdPipelineBarrier(v->command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                             0, 1, &composition, 0, NULL, 0, NULL);
-    }
     if (compose) {
         vkCmdBindPipeline(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->vdp2);
         vkCmdPushConstants(v->command, v->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof dimensions, dimensions);
@@ -620,8 +612,8 @@ finish:
 #endif
     }
     if (host_requested & HOST_SPRITES) {
-        const uint32_t *pixels = (const uint32_t *)(v->mapped + v->sprite_offset);
-        for (size_t i = 0; i < 512 * 256; ++i) sprites[i] = (uint16_t)pixels[i];
+        const uint8_t *bytes = v->mapped + v->sprite_offset;
+        for (size_t i = 0; i < 512 * 256; ++i) sprites[i] = (uint16_t)((bytes[i * 2] << 8) | bytes[i * 2 + 1]);
     }
     *width = dimensions[0];
     *height = dimensions[1];

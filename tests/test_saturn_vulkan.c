@@ -1,4 +1,5 @@
 #include "../src/platform/saturn/vulkan_video.h"
+#include "saturn_vdp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +21,14 @@ static void command_word(unsigned address, unsigned value)
 {
     saturn.state.vdp1[address] = value >> 8;
     saturn.state.vdp1[address + 1] = value;
+}
+
+// Publishes the current command list drawing the way a VBlank exchange does: the VDP1 rasterises into its draw-side
+// framebuffer, then the two buffers swap and the drawing becomes visible (and readable through HOST_SPRITES).
+static void draw_and_flip(void)
+{
+    saturn_vdp1_execute(&saturn);
+    saturn.state.vdp1_draw_fb ^= 1;
 }
 
 static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
@@ -134,6 +143,7 @@ int main(void)
     saturn.state.vdp1[17] = 3;
     saturn.state.vdp1[19] = 3;
     saturn.state.vdp1[0x20] = 0x80;
+    draw_and_flip();
     ok &= compare(v, "VDP1 direct color composition", sprites);
     for (unsigned i = 0; i < 512 * 256; ++i) {
         const uint16_t expected = i % 513 == 0 && i / 513 < 4 ? 0xfc00 : 0;
@@ -163,6 +173,7 @@ int main(void)
     for (unsigned i = 0; i < 16 * 16; ++i) command_word(0x100 + i * 2, 0x8000 | i * 113);
     for (unsigned i = 0; i < 4; ++i) command_word(0x800 + i * 2, 0x3333 + i * 876);
     command_word(0x60, 0x8000);
+    draw_and_flip();
     ok &= compare(v, "Gouraud textured quad with mesh and clipping", sprites);
     reg(0x04, 0x000c);
     reg(0x08, 0x01a0);
@@ -173,6 +184,7 @@ int main(void)
     reg(0x00, 0x8000);
     ok &= compare(v, "display restored using cached sprites", sprites);
     command_word(0x100 + 22 * 2, 0xf81f);
+    draw_and_flip();
     ok &= compare(v, "changed sprite layer without VDP2 writes", sprites);
     dp_saturn_vulkan_close(v);
     return ok ? 0 : 1;

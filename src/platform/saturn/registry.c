@@ -5,7 +5,7 @@
 #define REG(base, offset, width, name, category, rw, impl) \
     { (base) + (offset), (base) + (offset) + (width) - 1, name, category, rw, impl }
 #define SMPC(offset, name, rw) REG(SATURN_SMPC, offset, 1, name, "smpc", rw, 0)
-#define VDP1(offset, name, rw) REG(0x05d00000u, offset, 2, name, "vdp1", rw, 0)
+#define VDP1(offset, name, rw) REG(0x05c80000u, offset, 2, name, "vdp1", rw, 0)
 #define VDP2(offset, name, rw) REG(0x05f80000u, offset, 2, name, "vdp2", rw, ((offset) == 4 ? DP_IMPL_EVENT | DP_IMPL_MODELLED : 0))
 #define SCU(offset, name, impl) REG(0x05fe0000u, offset, 4, name, "scu", 3, impl)
 static const DpIoReg regs[] = {

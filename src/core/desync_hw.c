@@ -49,7 +49,7 @@ static const char *area(uint32_t a)
     if (a >= 0x01000000u && a < 0x02000000u) return "minit/sinit";
     if (a >= 0x05800000u && a < 0x05900000u) return "cs2.cd-block";
     if (a >= 0x05b00000u && a < 0x05c00000u) return "scsp";
-    if (a >= 0x05d00000u && a < 0x05d00020u) return "vdp1.regs";
+    if (a >= 0x05c80000u && a < 0x05c80020u) return "vdp1.regs";
     if (a >= 0x05f80000u && a < 0x05fc0000u) return "vdp2.regs";
     if (a >= 0x05fe0000u && a < 0x05ff0000u) return a >= 0x05fe0000u + 0x80u && a < 0x05fe0000u + 0xc0u ? "scu.regs" : "scu";
     return "other";

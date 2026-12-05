@@ -11,6 +11,14 @@ static int fail;
 
 static void w16(uint8_t *p, unsigned o, unsigned v) { p[o] = v >> 8; p[o + 1] = v; }
 
+// Publishes the current command list drawing the way a VBlank exchange does: the VDP1 rasterises into its draw-side
+// framebuffer, then the two buffers swap and the drawing becomes visible.
+static void exchange(Saturn *s)
+{
+    saturn_vdp1_execute(s);
+    s->state.vdp1_draw_fb ^= 1;
+}
+
 static void test_two_word_palette(Saturn *s, uint32_t *pixels)
 {
     unsigned width, height;
@@ -44,12 +52,14 @@ static void test_sprite_end_codes(Saturn *s, uint32_t *pixels)
     w16(s->state.cram, 2, 0x001f);
     w16(s->state.cram, 30, 0x7fff);
 
+    exchange(s);
     saturn_render(s, pixels, &width, &height);
     CHECK(pixels[0] == 0xffff0000u && pixels[1] == 0xff000000u &&
           pixels[2] == 0xffff0000u && pixels[4] == 0xff000000u,
           "VDP1 skips end code pixels and ends the span on the second code");
 
     w16(s->state.vdp1, 0x04, 0x0080);
+    exchange(s);
     saturn_render(s, pixels, &width, &height);
     CHECK(pixels[1] == 0xffffffffu && pixels[4] == 0xffff0000u,
           "VDP1 ECD treats the same texture codes as colors");
@@ -59,8 +69,8 @@ static void test_manual_framebuffer_change(Saturn *s)
 {
     const unsigned frame_cycles = 263u * 1716u;
     saturn_reset(s, 0x06004000u, 0x06008000u);
-    saturn_mmio_write(s, 0x05d00002u, 2, 0, 3);
-    saturn_mmio_write(s, 0x05d00004u, 2, 0, 2);
+    saturn_mmio_write(s, 0x05c80002u, 2, 0, 3);
+    saturn_mmio_write(s, 0x05c80004u, 2, 0, 2);
     s->state.vdp1_regs[0x11] = 2;
 
     saturn_devices_tick(s, frame_cycles);
@@ -72,7 +82,7 @@ static void test_manual_framebuffer_change(Saturn *s)
     CHECK(s->state.vdp1_regs[0x11] == 3, "draw end sets CEF and preserves BEF");
     CHECK(s->state.sprite_end_at == 0, "manual swap happens only once");
 
-    saturn_mmio_write(s, 0x05d00002u, 2, 3, 3);
+    saturn_mmio_write(s, 0x05c80002u, 2, 3, 3);
     saturn_devices_tick(s, frame_cycles);
     CHECK(s->state.sprite_end_at != 0, "rewriting the same FBCR rearms a manual swap");
 }
@@ -81,14 +91,15 @@ static void test_draw_abort(Saturn *s)
 {
     const unsigned frame_cycles = 263u * 1716u;
     saturn_reset(s, 0x06004000u, 0x06008000u);
-    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
-    saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
+    saturn_mmio_write(s, 0x05c80002u, 2, 2, 0);   // leave manual change mode: the test exercises the automatic exchange
+    saturn_mmio_write(s, 0x05c80004u, 2, 0, 1);
+    saturn_mmio_write(s, 0x05c8000cu, 2, 0, 0);
     saturn_devices_tick(s, 8000);
     CHECK(!(s->state.vdp1_regs[0x11] & 2), "ENDR suppresses draw completion");
     CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "ENDR suppresses Draw End interrupt");
 
     saturn_devices_tick(s, frame_cycles - 8001);
-    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
+    saturn_mmio_write(s, 0x05c80004u, 2, 0, 1);
     saturn_devices_tick(s, 1);
     CHECK(s->state.sprite_end_at == 0, "framebuffer swap aborts an unfinished draw");
     saturn_devices_tick(s, 8000);
@@ -151,6 +162,7 @@ int main(void)
     for (int i = 0; i < 8; i++) w16(s->state.vdp1, 0x100 + i * 2, 0xffff);
     w16(r, 0xe0, 0x0020);                              // SPCTL: RGB data when MSB set
     w16(r, 0xf0, 0x0002);
+    exchange(s);
     saturn_render(s, px, &w, &h);
     CHECK(px[2] == 0xffffffffu - 0 && px[9] == 0xffffffffu, "sprite pixel (2..9,0) white, got %08x %08x", px[2], px[9]);
     CHECK(px[0] == 0xff00ff00u, "sprite does not touch (0,0)");
@@ -167,6 +179,7 @@ int main(void)
     w16(s->state.vdp1, 0x202, 0x421f);
     w16(s->state.vdp1, 0x204, 0x421f);
     w16(s->state.vdp1, 0x206, 0x4210);
+    exchange(s);
     saturn_render(s, px, &w, &h);
     CHECK(px[2] == 0xff0000ffu && px[9] == 0xff7b00ffu,
           "Gouraud red offsets preserve blue, got %08x %08x", px[2], px[9]);

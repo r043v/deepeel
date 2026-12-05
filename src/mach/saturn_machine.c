@@ -385,7 +385,9 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
 
 static int framebuffer_address(uint32_t address)
 {
-    return saturn_physical(address) - 0x05c80000u < sizeof(((SaturnState *)0)->framebuffer);
+    // the register window ($05C80000-$1F) sits in front of the two 256 KB framebuffers; the window exposes the one
+    // the VDP1 draws into
+    return saturn_physical(address) - 0x05c80020u < sizeof(((SaturnState *)0)->framebuffer[0]);
 }
 
 static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
@@ -676,7 +678,7 @@ static int capture_handoff(DpSaturn *s)
         for (unsigned byte = 0; byte < 8; ++byte)
             satclock[i * 8 + byte] = (uint8_t)(timing[i] >> (byte * 8));
     const DpDomain extra[] = {
-        { "framebuf", hw->framebuffer, sizeof hw->framebuffer },
+        { "framebuf", &hw->framebuffer[0][0], sizeof hw->framebuffer },
         { "backup", hw->backup, sizeof hw->backup },
         { "onchip", hw->onchip, sizeof hw->onchip },
         { "onchips", hw->slave.onchip, sizeof hw->slave.onchip },
@@ -1280,7 +1282,7 @@ static int hw_region(uint32_t a)
     if ((a >> 29) != 0 && (a >> 29) != 1 && (a >> 29) != 5) return 0;
     a &= 0x1fffffffu;
     return (a >= 0x00100000u && a < 0x00180000u) || (a >= 0x01000000u && a < 0x02000000u) || (a >= 0x05800000u && a < 0x05900000u) ||
-           (a >= 0x05b00000u && a < 0x05c00000u) || (a >= 0x05d00000u && a < 0x05d00020u) || (a >= 0x05f80000u && a < 0x05fc0000u) ||
+           (a >= 0x05b00000u && a < 0x05c00000u) || (a >= 0x05c80000u && a < 0x05c80020u) || (a >= 0x05f80000u && a < 0x05fc0000u) ||
            (a >= 0x05fe0000u && a < 0x05ff0000u);
 }
 static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint32_t value, uint32_t pc, int slave)
