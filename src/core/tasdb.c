@@ -178,7 +178,7 @@ static const char *col_of(const char *line, int col, char *out, size_t cap) {
     if (!s) { out[0] = 0; return out; } size_t l = strcspn(s, "\t\n"); if (l >= cap) l = cap - 1; memcpy(out, s, l); out[l] = 0; return out;
 }
 
-typedef struct { long gids[64]; int n; const char *md5, *sha1; } Match;
+typedef struct { long gids[64]; int n; char *md5, *sha1; } Match;
 static void on_game(const char *sys, const char *line, void *u) {
     Match *m = u; char gid[32], sha[64], md[64], name[256], ver[64]; (void)sys;
     col_of(line, 0, gid, sizeof gid); col_of(line, 3, sha, sizeof sha); col_of(line, 2, md, sizeof md);
@@ -312,12 +312,24 @@ static int cmd_emu(const char *rom, long frames, const char *mid) {
     return q.n ? 0 : 1;
 }
 
+static void match_tophuntr_version(const char *sys, const char *line, void *u)
+{
+    Match *match = u;
+    char board[32];
+    col_of(line, 5, board, sizeof board);
+    if (strcmp(sys, "Arcade") || strcmp(board, "NGM-046")) return;
+    col_of(line, 3, match->sha1, 41);
+    on_game(sys, line, match);
+}
+
 static int cmd_find(const char *rom, int fetch) {
     setvbuf(stdout, NULL, _IOLBF, 0);   // callers merge both streams: whole lines only
     FILE *f = fopen(rom, "rb"); if (!f) { perror(rom); return 2; }
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *d = malloc((size_t)sz + 1); if (fread(d, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(d); return 2; } fclose(f);
     char md[33], sh[41]; Match mt = match_rom(d, (size_t)sz, md, sh);
+    if (!mt.n && ng_tophuntr_verify(rom))
+        scan("games", 6, "tophuntr.zip (NGM-046)", match_tophuntr_version, &mt);
     fprintf(stderr, "ROM md5 %s sha1 %s\n", md, sh);   // the identity the database knows the ROM under (read by the campaign)
     if (!mt.n && sz % 1024 == 512) {   /* .smd: 512-byte header, interleaved; not the TASVideos hash */
         fprintf(stderr, "no match (a 512-byte header suggests an SMD dump: use a plain .bin/.md)\n"); }

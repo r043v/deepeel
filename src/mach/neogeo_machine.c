@@ -1,4 +1,5 @@
 #include "neogeo_internal.h"
+#include "neogeo_rom.h"
 #include "../core/coverage.h"
 #include "../core/machine.h"
 #include "../explore/core.h"
@@ -410,6 +411,11 @@ static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, ui
     m->save(m, buf);
     ng_irq_delay(ng, source, 0);
     return 1;
+}
+
+int dp_neogeo_boot_profile(DpMachine *m, const char *path, uint32_t *frame)
+{
+    return ng_boot_profile(dp_ng(m)->ng, path, frame);
 }
 
 const DpPlatformHooks *dp_neogeo_hooks(void)

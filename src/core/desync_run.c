@@ -9,6 +9,7 @@
 #include "desync.h"
 #include "dputil.h"
 #include "desync_watch.h"
+#include "../explore/md_ref_feed.h"
 #include "screencmp.h"
 #include "desync_src.h"
 #include "platforms.h"
@@ -93,6 +94,8 @@ typedef struct {
     Longs checkpoint, save_states;
     Strv core;
     long screen_every;           // --screen-every N: screen stream every N frames (0 off, -1 auto: every frame up to 20000 frames, then every 10th)
+    int ng_events;
+    char *ng_boot_profile;
     int watch, third;           // live watch instead of a capture session
     WatchOpts wo;
 } Args;
@@ -297,7 +300,11 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     if (streq(a->platform, "neogeo") && a->bios) {
         sv_add(&s->command, "--bios"); sv_add(&s->command, a->bios);
     }
+    if (a->ng_boot_profile) {
+        sv_add(&s->command, "--boot-profile"); sv_add(&s->command, a->ng_boot_profile);
+    }
     { const char *L_[] = { "--replay-only", "--jobs", "1", "--no-event-probes", "--no-closure", "--max-total", "2000000000" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
+    if (stream && a->ng_events) sv_add(&s->command, "--dsy-events");
     if (stream) { sv_add(&s->command, "--dsy2"); sv_add(&s->command, stream); if (a->flight_mb >= 0) { sv_add(&s->command, "--flight-mb"); sv_addf(&s->command, "%ld", a->flight_mb); } }
     if (caps(a->platform)->no_pointer_scan) sv_add(&s->command, "--no-pointer-scan");
     Longs saved = {0}; for (int i = 0; i < a->checkpoint.n; i++) lg_add(&saved, a->checkpoint.v[i]);
@@ -895,9 +902,28 @@ static int replay(Args *a, int *status) {
         dpj_set(&inputs, k, fingerprint(films.v[i])); free(k);
     }
     if (a->bios) dpj_set(&inputs, "bios", fingerprint(a->bios));
+    if (a->ng_boot_profile) dpj_set(&inputs, "boot_profile", fingerprint(a->ng_boot_profile));
     if (!du_mkdir_p(a->out)) FAIL("cannot create %s", a->out);
     for (int i = 0; i < nd; i++) { char *w = du_join(a->out, dr[i].workdir); if (mkdir(w, 0777)) { snprintf(du_err, sizeof du_err, "cannot create %s", w); return 0; } free(w); }
     JVal md = meta_json(&metas[0]);
+    if (a->watch) {
+        char *feed = du_join(a->out, "reference.feed");
+        void *mapping = dp_watch_feed_open(feed);
+        if (!mapping) FAIL("cannot create watch feed %s", feed);
+        munmap(mapping, sizeof(DpMdRefFeed));
+        a->wo.tag = a->movie_id ? a->movie_id : du_basename(a->movie);
+        for (int i = 0; i < nd; i++) {
+            sv_set(&dr[i].s.settings, "DP_NG_WATCH_FEED", feed);
+            if (strcmp(dr[i].name, "m0boy")) continue;
+            if (dp_watch_candidate_args(&dr[i].s.command, &a->wo) < 0) return 0;
+            sv_set(&dr[i].s.settings, "DEEPEEL_REF_FEED", feed);
+            sv_set(&dr[i].s.settings, "DEEPEEL_REF_NAME", metas[0].emulator);
+            sv_set(&dr[i].s.settings, "DEEPEEL_REF_WAIT_S", "90");
+            sv_set(&dr[i].s.settings, "DP_WATCH_SMOOTH", "0");
+            sv_setf(&dr[i].s.settings, "DP_WATCH_FPS", "%g", a->wo.fps < 0 ? 59.19 : a->wo.fps);
+        }
+        free(feed);
+    }
     if (!save_manifest(a, "movie", md, &inputs, &a->checkpoint, (int)a->sample_every, tracks, nf, dr, nd)) return 0;
     if (!run_all(dr, nd, a->out)) return 0;
     if (a->coverage) {
@@ -1071,6 +1097,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--movie-id")) a.movie_id = VAL;
         else if (!strcmp(o, "--rom")) a.rom = du_resolve(VAL);
         else if (!strcmp(o, "--movie")) a.movie = du_resolve(VAL);
+        else if (!strcmp(o, "--boot-profile")) a.ng_boot_profile = du_resolve(VAL);
         else if (!strcmp(o, "--bios")) a.bios = du_resolve(VAL);
         else if (!strcmp(o, "--out")) a.out = du_resolve(VAL);
         else if (!strcmp(o, "--source-driver")) a.source_driver = du_resolve(VAL);
@@ -1098,6 +1125,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--trace-drift-min") && i + 1 < argc) a.trace_drift_min = atol(argv[++i]);
         else if (!strcmp(o, "--flight-mb")) { a.flight_mb = atol(VAL); a.wo.flight_mb = a.flight_mb; }
         else if (!strcmp(o, "--watch")) a.watch = 1;
+        else if (!strcmp(o, "--dsy-events")) a.ng_events = 1;
         else if (!strcmp(o, "--third")) a.third = 1;
         else if (!strcmp(o, "--fps")) a.wo.fps = atof(VAL);
         else if (!strcmp(o, "--mapwin")) a.wo.mapwin = 1;
@@ -1120,7 +1148,12 @@ int dp_desync_run(int argc, char **argv) {
     if (!a.rom) return usage_error("--rom is required");
     if (!a.platform) { a.platform = infer_platform(a.rom); if (!a.platform) return usage_error("cannot infer the platform from the ROM: pass --platform"); }
     if (!a.out) { char *st = du_with_suffix(du_basename(a.movie ? a.movie : a.rom), ""); a.out = du_fmt("output/desync-%s", st); a.out = du_resolve(a.out); free(st); }
-    if (a.watch) return run_watch(&a);
+    if (a.ng_boot_profile && (!streq(a.platform, "neogeo") || !a.movie || a.resume_from))
+        return usage_error("--boot-profile requires a Neo Geo movie capture");
+    if (a.watch && !streq(a.platform, "neogeo")) return run_watch(&a);
+    if (a.watch && (!a.movie || !a.source_driver || a.core.n || a.third))
+        return usage_error("Neo Geo --watch requires --movie and the BizHawk --source-driver with both captures");
+    if (a.ng_events && !streq(a.platform, "neogeo")) return usage_error("--dsy-events requires Neo Geo");
     if (a.boot && a.frames < 0) return usage_error("--boot requires --frames");
     if (a.boot) {
         if (!caps(a.platform)->boot || a.movie || a.movie_id || a.source_movie.n || a.source_driver || a.bios || a.checkpoint.n || a.apu_trace) return usage_error("--boot requires SNES or DOS with neutral input");

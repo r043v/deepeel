@@ -70,6 +70,7 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max)
     LE(c.pc, 4); LE(c.usp, 4); LE(c.sr, 2); LE(c.opcode, 2);
     LE(c.stopped, 1); LE(c.fault, 1);
     END("m68k_regs", cpu);
+    DOMAIN("main_pc", d->cpu + 64, 4);
     BEGIN(sound);
     LE(z->a, 1); LE(z->f, 1); LE(z->bc, 2); LE(z->de, 2); LE(z->hl, 2);
     LE(z->af2, 2); LE(z->bc2, 2); LE(z->de2, 2); LE(z->hl2, 2);
@@ -99,6 +100,7 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max)
     BEGIN(video_ctrl);
     LE(s->rtc_shift, 8); LE(s->rtc_pulse_origin, 8); LE(s->rtc_data_origin, 8);
     LE(s->rtc_pins, 1); LE(s->rtc_command, 1); LE(s->rtc_serial, 1);
+    LE(s->rtc_tp, 1); LE(s->rtc_data, 1); LE(s->rtc_data_period, 4);
     END("rtc_serial", video_ctrl);
     BEGIN(board);
     p = d->board + 32;
@@ -121,7 +123,7 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max)
                 LE(d->event_hash[device][kind], 8);
             }
         END("bus_digest", event_summary);
-        if (d->raw_events) DOMAIN("ng_events", d->trace, d->trace_len);
+        if (d->raw_events && d->trace_len) DOMAIN("ng_events", d->trace, d->trace_len);
         if (d->picture) DOMAIN("image", d->pixels, sizeof d->pixels);
     }
 #undef END
@@ -225,7 +227,7 @@ uint64_t dp_ng_state_hash(DpMachine *m)
     }
     const uint64_t t = s->cycle;
     uint8_t timing[80], *p = timing;
-    le(&p, t % NG_FRAME_CYCLES, 4);
+    le(&p, (t + s->frame_phase) % NG_FRAME_CYCLES, 4);
     le(&p, s->main_pending, 4);
     le(&p, s->watchdog_at - t, 8);
     le(&p, s->raster_at ? s->raster_at - t : 0, 8);

@@ -29,13 +29,14 @@ end
 for frame = 1, last do
     emu.frameadvance()
     assert(emu.framecount() == frame)
-    print("Neo Geo frame " .. frame)
+    if frame == 1 or frame % 600 == 0 then print("Neo Geo frame " .. frame) end
     if frame >= first then
         local path = root .. "/" .. frame
         dump(path .. ".wram", 0x100000, 65536, false)
         dump(path .. ".sram", 0xd00000, 65536, false)
         dump(path .. ".palette_live", 0x400000, 8192, true)
         client.screenshot(path .. ".png")
+        assert(assert(io.open(path .. ".ready", "wb")):close())
     end
 end
 

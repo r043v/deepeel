@@ -5681,3 +5681,11 @@ un écart affiche les deux journaux par paires.
 - Saturn accepte les films BK2 Saturnus à manettes numériques et conserve la connexion du second port indiquée dans le film.
 
 - Saturn accepte les CUE à pistes BIN séparées et peut capturer le passage de main à l’IP avec `DEEPEEL_SAT_HANDOFF`.
+
+## Neo Geo MVS
+
+Le pilote BizHawk 2.9.1 capture les états natifs MAME en DSY3 et alimente
+le Watch de deepeel. La commande `desync run --boot-profile` peut démarrer
+m0boy à partir d'un profil de sortie du BIOS généré avec
+`tools/neogeo_boot_profile.py`. Le profil conserve le numéro de trame du
+film et la position du faisceau au moment de la capture.

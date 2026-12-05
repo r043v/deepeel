@@ -7,6 +7,7 @@
 const struct DpPlatformHooks *dp_neogeo_hooks(void);
 const DpPlatform *dp_neogeo_platform(void);
 DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu);
+int dp_neogeo_boot_profile(DpMachine *m, const char *path, uint32_t *frame);
 uint8_t *dp_neogeo_image(const NgRoms *roms, size_t *size);
 void dp_neogeo_capture(DpMachine *m, int picture, int raw_events);
 

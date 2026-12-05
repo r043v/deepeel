@@ -1738,6 +1738,7 @@ static int cmd_neogeo(int argc, char **argv)
     cfg.hooks = dp_neogeo_hooks();
     cfg.snap_cov = argv_cov(argc, argv);
     const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *tas = NULL, *dump = NULL;
+    const char *boot_profile = NULL;
     int watch = 0, picture = 1, raw_events = 0, sound_cpu = 0;
     for (int i = 4; i < argc; ++i) {
         const char *arg = argv[i];
@@ -1757,6 +1758,7 @@ static int cmd_neogeo(int argc, char **argv)
         }
         else if (!strcmp(arg, "--bios") && i + 1 < argc) bios = argv[++i];
         else if (!strcmp(arg, "--bios-entry") && i + 1 < argc) bios_entry = argv[++i];
+        else if (!strcmp(arg, "--boot-profile") && i + 1 < argc) boot_profile = argv[++i];
         else if (!strcmp(arg, "--tas") && i + 1 < argc) tas = argv[++i];
         else if (i + 1 < argc && (!strcmp(arg, "--cov") || !strcmp(arg, "--map") ||
                  !strcmp(arg, "--summary") || !strcmp(arg, "--text") || !strcmp(arg, "--rtcode"))) ++i;
@@ -1810,6 +1812,15 @@ static int cmd_neogeo(int argc, char **argv)
         fprintf(stderr, "deepeel neogeo: cannot allocate machine or compact ROM image\n");
         status = 1;
         goto done;
+    }
+    if (boot_profile) {
+        uint32_t frame;
+        if ((bios_entry && strcmp(bios_entry, "sp1-u2")) ||
+            !dp_neogeo_boot_profile(m, boot_profile, &frame) || (tas && frame >= movie.frames)) {
+            fprintf(stderr, "deepeel neogeo: invalid US MVS v2 boot profile %s\n", boot_profile);
+            goto done;
+        }
+        fprintf(stderr, "deepeel neogeo: HLE boot at movie frame %u\n", frame);
     }
     cfg.rom_image = image;
     cfg.rom_image_size = size;

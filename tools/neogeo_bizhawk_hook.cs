@@ -1,0 +1,80 @@
+// read-only bridge to the MAME Lua runtime inside the pinned BizHawk arcade core
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using BizHawk.Client.Common;
+using BizHawk.Client.EmuHawk;
+using BizHawk.Emulation.Common;
+using BizHawk.Emulation.Cores.Arcades.MAME;
+
+[ExternalTool("deepeel Neo Geo capture")]
+public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
+{
+    protected override string WindowTitleStatic => "deepeel Neo Geo capture";
+
+    [RequiredService]
+    private IEmulator Emulator { get; set; }
+    [RequiredService]
+    private IMemoryDomains Memory { get; set; }
+
+    private readonly string root = Environment.GetEnvironmentVariable("DP_NG_REF_WORK");
+    private readonly string script = Environment.GetEnvironmentVariable("DP_NG_MAME_SCRIPT");
+    private readonly int first = int.Parse(Environment.GetEnvironmentVariable("DP_NG_FIRST"));
+    private readonly int last = int.Parse(Environment.GetEnvironmentVariable("DP_NG_LAST"));
+    private LibMAME core;
+    private int captured;
+
+    private byte[] Read(string command)
+    {
+        Memory.SystemBus.Enter();
+        try
+        {
+            int length;
+            IntPtr pointer = core.mame_lua_get_string(command, out length);
+            if (pointer == IntPtr.Zero || length <= 0)
+                throw new InvalidDataException("MAME returned no Neo Geo capture");
+            try
+            {
+                var bytes = new byte[length];
+                Marshal.Copy(pointer, bytes, 0, length);
+                return bytes;
+            }
+            finally { core.mame_lua_free_string(pointer); }
+        }
+        finally { Memory.SystemBus.Exit(); }
+    }
+
+    protected override void FastUpdateAfter() { UpdateAfter(); }
+
+    protected override void UpdateAfter()
+    {
+        int frame = Emulator.Frame;
+        if (frame < first || frame > last || frame == captured) return;
+        try
+        {
+            if (core == null)
+            {
+                var settings = ((MAME)Emulator).GetSyncSettings();
+                if (settings.RTCSettings.UseRealTime ||
+                    settings.RTCSettings.InitialTime != new DateTime(2010, 1, 1) ||
+                    !settings.DriverSettings.TryGetValue("[tophuntr] bios", out string bios) ||
+                    bios != "us-v2")
+                    throw new InvalidDataException("Expected Top Hunter US MVS v2 and fixed RTC 2010-01-01");
+                var field = typeof(MAME).GetField("_core", BindingFlags.Instance | BindingFlags.NonPublic);
+                core = (LibMAME)field.GetValue(Emulator);
+                File.WriteAllBytes(Path.Combine(root, "mame-items.txt"), Read(File.ReadAllText(script)));
+            }
+            string destination = Path.Combine(root, frame + ".mame");
+            string temporary = destination + ".tmp";
+            File.WriteAllBytes(temporary, Read("return dp_ng_capture()"));
+            File.Move(temporary, destination);
+            captured = frame;
+        }
+        catch (Exception error)
+        {
+            File.WriteAllText(Path.Combine(root, "hook-error"), error.ToString());
+            Close();
+        }
+    }
+}

@@ -1,0 +1,77 @@
+-- Executed in the Arcade core's native Lua VM. Read the save items directly,
+-- without issuing emulated I/O writes or changing the video address latch.
+local machine = manager.machine
+local devices = {}
+local groups = {}
+local shared = {}
+local domains = {
+    [":audiocpu"] = {["0/f800-ffff"] = "zram"},
+    [":spritegen"] = {["0/m_videoram"] = "vram"},
+    [":"] = {["0/m_paletteram"] = "palette"},
+}
+local main = machine.devices[":maincpu"]
+local state = main.state
+local pc, sr = state["PC"], state["SR"]
+for tag, device in pairs(machine.devices) do
+    if tag == ":" or tag == ":maincpu" or tag == ":audiocpu" or
+       tag == ":spritegen" or tag == ":screen" or tag == ":palette" or
+       tag:match("^:ymsnd") or tag:match("^:upd") or tag:match("^:rtc") or
+       tag == ":audionmi" or tag:match("^:soundlatch") or tag:match("^:watchdog") or
+       tag:match("^:systemlatch") then
+        local items = {}
+        for name, index in pairs(device.items) do
+            -- The root device also reports all descendants.
+            if tag ~= ":" or not name:match("^:") then
+                local item = emu.item(index)
+                local size = item.size * item.count
+                if size > 0 then
+                    items[#items + 1] = {name, item, size}
+                    local common = domains[tag] and domains[tag][name]
+                    if common then shared[#shared + 1] = {common, item, size} end
+                end
+            end
+        end
+        table.sort(items, function(a, b) return a[1] < b[1] end)
+        if #items > 0 then
+            local name = "bz_" .. (tag == ":" and "board" or tag:sub(2):gsub(":", "_"))
+            assert(#name <= 23)
+            devices[#devices + 1] = {name, items}
+        end
+    end
+end
+table.sort(shared, function(a, b) return a[1] < b[1] end)
+table.sort(devices, function(a, b) return a[1] < b[1] end)
+for _, device in ipairs(devices) do
+    local offset = 0
+    for _, item in ipairs(device[2]) do
+        groups[#groups + 1] = string.format("%s\t%d\t%d\t%s", device[1], offset, item[3], item[1])
+        offset = offset + item[3]
+    end
+end
+
+function dp_ng_capture()
+    local blocks = {string.pack("<I2", #devices + #shared + 4)}
+    blocks[#blocks + 1] = string.pack("<s1s4", "main_pc", string.pack("<I4", pc.value))
+    blocks[#blocks + 1] = string.pack("<s1s4", "bz_main_sr", string.pack("<I2", sr.value))
+    local ports = machine.ioport.ports
+    blocks[#blocks + 1] = string.pack("<s1s4", "bz_ports",
+        string.pack("<I2I2I2I2", ports[":DSW"]:read(), ports[":TEST"]:read(),
+                    ports[":SYSTEM"]:read(), ports[":AUDIO_COIN"]:read()))
+    for _, item in ipairs(shared) do
+        blocks[#blocks + 1] = string.pack("<s1s4", item[1], item[2]:read_block(0, item[3]))
+    end
+    local screen = machine.screens[":screen"]
+    local timing = string.pack("<i8i8I8d", machine.time.seconds, machine.time.attoseconds,
+                               screen:frame_number(), screen:time_until_pos(0, 0))
+    blocks[#blocks + 1] = string.pack("<s1s4", "bz_timing", timing)
+    for _, device in ipairs(devices) do
+        local data = {}
+        for _, item in ipairs(device[2]) do
+            data[#data + 1] = item[2]:read_block(0, item[3])
+        end
+        blocks[#blocks + 1] = string.pack("<s1s4", device[1], table.concat(data))
+    end
+    return table.concat(blocks)
+end
+
+return table.concat(groups, "\n") .. "\n"
