@@ -1735,9 +1735,10 @@ static int cmd_neogeo(int argc, char **argv)
     if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
     DpCoreConfig cfg;
     dp_core_config_default(&cfg);
+    cfg.hooks = dp_neogeo_hooks();
     cfg.snap_cov = argv_cov(argc, argv);
     const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *tas = NULL, *dump = NULL;
-    int watch = 0, picture = 1, raw_events = 0;
+    int watch = 0, picture = 1, raw_events = 0, sound_cpu = 0;
     for (int i = 4; i < argc; ++i) {
         const char *arg = argv[i];
         if (explore_common_option(&cfg, argc, argv, &i, &watch, &dump) ||
@@ -1746,6 +1747,14 @@ static int cmd_neogeo(int argc, char **argv)
         if (used) { i += used - 1; continue; }
         if (!strcmp(arg, "--dsy-no-image")) picture = 0;
         else if (!strcmp(arg, "--dsy-events")) raw_events = 1;
+        else if (!strcmp(arg, "--cpu") && i + 1 < argc) {
+            const char *cpu = argv[++i];
+            if (strcmp(cpu, "m68k") && strcmp(cpu, "z80")) {
+                fprintf(stderr, "deepeel neogeo: --cpu expects m68k or z80\n");
+                return 2;
+            }
+            sound_cpu = !strcmp(cpu, "z80");
+        }
         else if (!strcmp(arg, "--bios") && i + 1 < argc) bios = argv[++i];
         else if (!strcmp(arg, "--bios-entry") && i + 1 < argc) bios_entry = argv[++i];
         else if (!strcmp(arg, "--tas") && i + 1 < argc) tas = argv[++i];
@@ -1796,7 +1805,7 @@ static int cmd_neogeo(int argc, char **argv)
     }
     size_t size;
     image = dp_neogeo_image(&roms, &size);
-    m = dp_machine_neogeo(&roms);
+    m = dp_machine_neogeo(&roms, sound_cpu);
     if (!image || !m) {
         fprintf(stderr, "deepeel neogeo: cannot allocate machine or compact ROM image\n");
         status = 1;
@@ -3151,9 +3160,9 @@ static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "de
 // The platform comes from the file (extension, then header), the outputs go to a dedicated directory
 // (<rom stem>.deepeel/ unless --out DIR), a saved analysis there is resumed on its own, and the
 // worker count and queue size follow the free RAM.  Any explicit option still wins (it comes last).
-typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES, AR_DOS, AR_SATURN } ArSystem;
+typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES, AR_DOS, AR_SATURN, AR_NEOGEO } ArSystem;
 
-static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes", "dos", "saturn" };
+static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes", "dos", "saturn", "neogeo" };
 
 static ArSystem ar_detect(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -3163,6 +3172,7 @@ static ArSystem ar_detect(const char *path) {
     uint8_t h[0x8000 + 16]; size_t n = fread(h, 1, sizeof h, f); fclose(f);
     const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
     char ext[8] = ""; if (dot && (!slash || dot > slash) && strlen(dot) < sizeof ext) for (size_t i = 0; dot[i]; i++) ext[i] = (char)tolower((unsigned char)dot[i]);
+    if (!strcmp(ext, ".zip")) return ng_tophuntr_verify(path) ? AR_NEOGEO : AR_NONE;
     if (n >= 4 && !memcmp(h, "NES\x1a", 4)) return AR_NES;
     if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc")) return AR_SNES;
     if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
@@ -3256,6 +3266,7 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
         case AR_NES: return cmd_nes(n, (char **)av);
         case AR_PCE: return cmd_pce(n, (char **)av);
         case AR_MD:  return cmd_md(n, (char **)av);
+        case AR_NEOGEO: return cmd_neogeo(n, (char **)av);
         case AR_NGP: return cmd_ngp(n, (char **)av);
         case AR_WS: return cmd_ws(n, (char **)av);
         case AR_DOS: return cmd_dos(n, (char **)av);

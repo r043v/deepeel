@@ -4,8 +4,9 @@
 #include "../core/dpmachine.h"
 #include "neogeo_rom.h"
 
+const struct DpPlatformHooks *dp_neogeo_hooks(void);
 const DpPlatform *dp_neogeo_platform(void);
-DpMachine *dp_machine_neogeo(const NgRoms *roms);
+DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu);
 uint8_t *dp_neogeo_image(const NgRoms *roms, size_t *size);
 void dp_neogeo_capture(DpMachine *m, int picture, int raw_events);
 

@@ -2,7 +2,7 @@
 
 Outil générique de découverte de la **memory map** des ROMs, plateforme par
 plateforme (GB, NES, PCE, Mega Drive, SG/SMS/GG, MSX, Neo Geo Pocket,
-WonderSwan, GP32). Il contient le registre matériel complet de chaque console
+WonderSwan, GP32, [Neo Geo MVS](docs/NEOGEO.fr.md)). Il contient le registre matériel complet de chaque console
 (registres IO, fenêtres de mapper, IRQ), il exécute la ROM dans la **machine
 m0boy** (l'interpréteur GB dont le run_hash est tenu par la suite de tests
 m0boy, embarquée comme dépendance `M0BOY_DIR`) et consigne **tout** : chaque
