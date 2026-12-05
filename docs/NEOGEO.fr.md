@@ -35,6 +35,15 @@ capturé à la sortie du BIOS MVS US v2 à la trame 560. La ROM du BIOS reste
 utilisée pour ses appels ultérieurs. Le profil s’obtient avec
 `tools/neogeo_boot_profile.py` à partir de la capture de référence.
 
+La campagne de couverture peut utiliser ce même profil pour rejouer le TAS.
+Utiliser un nouveau dossier de sortie pour repartir avec des points de reprise
+issus de ce rejeu.
+
+```sh
+deepeel /chemin/tophuntr.zip --live-coverage --movie-id 9785S \
+  --boot-profile /chemin/9785S-boot-v2.ngb --out output/neogeo/live-9785S-hle
+```
+
 La couverture suit aussi les lectures des ROM V par les décodeurs ADPCM.
 Le domaine DSY3 `ym2610_adpcm` expose les positions, accumulateurs, flags de
 fin et la phase des décodeurs de m0boy. Avec `--dsy-events`, le domaine

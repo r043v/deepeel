@@ -3315,7 +3315,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
         int only = 1;
         for (int i = k + 2; i < argc && only; i++) {
             if (!strcmp(argv[i], "--live-coverage")) continue;
-            if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file")) && i + 1 < argc) { i++; continue; }
+            if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file") || !strcmp(argv[i], "--boot-profile")) && i + 1 < argc) { i++; continue; }
             int co = dp_auto_child_option(argv[i]);
             if (co == 1 || (co == 2 && i + 1 < argc)) { i += co - 1; continue; }
             only = 0;
@@ -3333,7 +3333,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
         int live = 0, camp = 1, ndir = 0;
         for (int i = 2; i < argc; i++) {
             if (!strcmp(argv[i], "--live-coverage")) live = 1;
-            else if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file")) && i + 1 < argc) { i++; live = 1; }
+            else if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file") || !strcmp(argv[i], "--boot-profile")) && i + 1 < argc) { i++; live = 1; }
             else if (dp_auto_child_option(argv[i]) == 1 || (dp_auto_child_option(argv[i]) == 2 && i + 1 < argc)) i += dp_auto_child_option(argv[i]) - 1;
             else if (argv[i][0] != '-' && !ndir++) { }
             else camp = 0;
@@ -3350,10 +3350,12 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             char outdir[1100];
             snprintf(outdir, sizeof outdir, "%s.deepeel", stem);
             const char *overflow = NULL;
+            const char *boot_profile = NULL;
             const char *ids[64];
             size_t nids = 0;
             for (int i = 2; i < argc; i++) {
                 if (!strcmp(argv[i], "--live-coverage")) continue;
+                if (!strcmp(argv[i], "--boot-profile") && i + 1 < argc) { boot_profile = argv[++i]; continue; }
                 if (!strcmp(argv[i], "--movie-file") && i + 1 < argc) { dp_auto_force_movie(argv[++i]); continue; }
                 int co = dp_auto_child_option(argv[i]);
                 if (co) { dp_auto_add_child_arg(argv[i]); if (co == 2 && i + 1 < argc) dp_auto_add_child_arg(argv[++i]); continue; }
@@ -3367,7 +3369,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
                     return 2;
                 }
             }
-            return dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids);
+            return dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids, boot_profile);
         }
         return auto_explore(argc, argv, sys);
     }

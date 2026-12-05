@@ -650,7 +650,11 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 
 #define FORK_CAP (cap / CAMP_FORK_SHARE > 1 ? cap / CAMP_FORK_SHARE : 1)
 #define FILM_CAP (cap * CAMP_FILM_PCT / 100 > 1 ? cap * CAMP_FILM_PCT / 100 : 1)
-int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids) {
+int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
+    if (boot_profile && (strcmp(platform, "neogeo") || nids != 1 || g_forced_movie || access(boot_profile, R_OK))) {
+        fprintf(stderr, "deepeel auto: --boot-profile requires a readable profile and a single Neo Geo --movie-id\n");
+        return 2;
+    }
     plat = dp_platform_find(platform);
     if (!plat || !plat->exts) { fprintf(stderr, "deepeel auto: no campaign for platform %s\n", platform); return 2; }
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
@@ -866,7 +870,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (access(t->dir, F_OK) && access(other_base, F_OK)) break;
             }
             mkdirs(t->dir);
-            snprintf(t->live, sizeof t->live, "/dev/shm/deepeel-%d-%s.flags", (int)getpid(), id);   // the supervisor feed is rewritten whole every few seconds: memory, never the disk snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
+            snprintf(t->live, sizeof t->live, "/dev/shm/deepeel-%d-%s.flags", (int)getpid(), id);
+            snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
             snprintf(t->rep, sizeof t->rep, "%s/report.txt", t->dir);
             char sdir[1250], snaps[1250], flight_dir[512], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
             {   // queued states by RAM, not by count: a Colour machine state is five times a monochrome one
@@ -883,7 +888,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             snprintf(sdir, sizeof sdir, "%s/state", t->dir); snprintf(snaps, sizeof snaps, "%s/snaps", t->dir);
             snprintf(t->lfr, sizeof t->lfr, "/dev/shm/deepeel-%d-%s.frame", (int)getpid(), id);
-            char *av[64]; int n = 0;
+            char *av[96]; int n = 0;
 #define A(x) av[n++] = (char *)(x)
             const char *av_rom = SIBLING(t) ? mv[t->movie].rom : rom;
             A(exe); PLAT_CLI(av, n); A(av_rom);
@@ -898,6 +903,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (t->snap[0]) { A("--from-state"); A(t->snap); }
             if (t->kind == K_MOVIE) {   // the movie, then no input from its end state (the ending, the credits)
                 A("--tas"); A(mv[t->movie].path); A("--no-start-attract");
+                if (boot_profile) { A("--boot-profile"); A(boot_profile); }
                 const char *flight_root = getenv("DEEPEEL_FLIGHT_DIR");
                 if (flight_root && *flight_root) {
                     snprintf(flight_dir, sizeof flight_dir, "%s/%s", flight_root, id);
