@@ -402,6 +402,40 @@ extraite en 2352 octets ; le `.mds` de 2448 octets n'est pas lu). Le domaine
 `irqlog` journalise les interruptions du SH-2 maître et leur cycle dans
 la trame. Les anciennes captures peuvent encore contenir des horloges à zéro.
 
+Trois pièges de ce chemin de référence, chacun silencieux ou presque :
+
+- **BIOS** : un disque région US demande le firmware `SAT:$U`, et
+  `bizhawk_dsy` mappe `$J` comme `$U` sur la même variable
+  `BIZHAWK_SAT_BIOS` (défaut : le BIOS JP v1.00 de m0boy). Sans
+  `BIZHAWK_SAT_BIOS` pointé sur le BIOS US 1.00a, le cœur rejette le
+  démarrage et BizHawk rapporte seulement « Core rejected the CDs! »
+  (l'exception réelle est avalée par le `catch(...)` de `InitCd` dans
+  `waterbox/nyma/NymaCore.cpp` — la remplacer temporairement par un
+  `catch(std::exception&)` qui affiche `e.what()` puis reconstruire
+  `make -f ss.mak install` révèle la cause). La watch hérite de la
+  variable : la poser avant `deepeel desync run --watch`.
+- **ss.wbx périmé** : `dp_bizhawk_prepare` décompresse
+  `Assets/dll/ss.wbx.zst` vers `tools/bizhawk_dsy/bin/*/dll/ss.wbx`
+  seulement si le fichier n'existe pas. Un vieux binaire non patché
+  (ou antérieur à un changement du C#) y reste donc indéfiniment ;
+  le supprimer avant une course qui suit une reconstruction du cœur.
+- **InitCd (rejet CD)** : tout échec de démarrage avec disque — BIOS
+  faux, disque illisible, tas waterbox saturé — sort par le même
+  « Core rejected the CDs! ». Le cœur a alors lu le SGID du disque :
+  ce n'est pas la cue qui est en cause. Recette complète de capture
+  référence Clockwork Knight (TAS enregistré sur le `.bin` piste 1,
+  2165/4236M/6397S) :
+
+      BIZHAWK_SAT_BIOS="$HOME/dev/m0boy/roms/saturn/Sega Saturn BIOS v1.00a (1995)(Sega)(US)(M6).bin" \
+      TMPDIR=/tmp/bhwatch \
+        deepeel desync run --platform saturn --watch --rom DISQUE.cue \
+        --movie FILM.bk2 --frames N   # N doit dépasser les 460 trames BIOS HLE
+
+  La fenêtre de notre runtime reste ouverte pendant la course ; le côté
+  référence vit quand la première tuile compare (`watch: tile sizes ours
+  352x224, ref0 330x240`). Un `ref0 0x0` signifie que le côté BizHawk est
+  mort : lire `TMPDIR/watch_saturn.log`.
+
 Le cœur exporte aussi `scu` (registres en lecture CPU, port DSP exclu ; IMS
 est en écriture seule, donc 0), `smpc` (IREG, OREG, SR, SF aux octets impairs ;
 COMREG n'est pas conservé par ce cœur), `scsp` (registres, port MIDI 0x404

@@ -385,9 +385,9 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
 
 static int framebuffer_address(uint32_t address)
 {
-    // the register window ($05C80000-$1F) sits in front of the two 256 KB framebuffers; the window exposes the one
-    // the VDP1 draws into
-    return saturn_physical(address) - 0x05c80020u < sizeof(((SaturnState *)0)->framebuffer[0]);
+    // the register window ($05C80000-$1F) sits in front of the two 256 KB framebuffers; the window exposes both,
+    // the low half on the draw side and the high half on the display side
+    return saturn_physical(address) - 0x05c80020u < 2u * sizeof(((SaturnState *)0)->framebuffer[0]);
 }
 
 static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
@@ -506,7 +506,10 @@ int dp_saturn_window_start(DpMachine *m, const char *title)
 int dp_saturn_window_active(DpMachine *m)
 {
 #ifdef DP_HAS_SATURN_VULKAN
-    return ((DpSaturn *)m->impl)->direct_window;
+    {   // the software backend has no window: never close the replay over it
+        DpSaturn *s = (DpSaturn *)m->impl;
+        return s->direct_window || (s->video_selected && !s->video);
+    }
 #else
     (void)m;
     return 0;

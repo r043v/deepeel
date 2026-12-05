@@ -2219,6 +2219,8 @@ static int cmd_saturn(int argc, char **argv)
         cfg.tas_masks32 = saturn_movie.masks + skipped;
         cfg.tas_frames = saturn_movie.frames - skipped;
         cfg.tas_emu = saturn_source;
+        cfg.dsy_rom = argv[3];
+        cfg.dsy_movie = saturn_tas;   // the aligned capture resolves the film's emulator through TASVideos
     }
     if (dsy_window && !dp_fbwatch_available()) {
         fprintf(stderr, "deepeel saturn: %s requires the SDL2 viewer\n", live ? "play" : "--dsy-window");

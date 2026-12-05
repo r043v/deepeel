@@ -225,9 +225,8 @@ static int history_dump(DpMachine *m, const char *path) {
 }
 
 static void cpu_timing(void *user, uint32_t pc, uint8_t op, int32_t clock,
-                       uint16_t a, uint16_t x, uint16_t y, uint16_t sp,
-                       uint8_t p, uint8_t dbr, uint16_t dp, uint8_t emu) {
-    (void)user; (void)p; (void)dbr; (void)dp; (void)emu;
+                       uint16_t a, uint16_t x, uint16_t y, uint16_t sp) {
+    (void)user;
     const uint32_t movie_frame = (uint32_t)frame(NULL) + 1;
     if (movie_frame < timing.first || movie_frame > timing.last) return;
     char state[96];
@@ -255,9 +254,10 @@ static void smp_timing(void *user, int op, int32_t credit) {
 }
 
 static void cpu_sink(void *user, uint32_t pc, uint8_t op, int32_t clock, uint16_t a, uint16_t x,
-                     uint16_t y, uint16_t sp, uint8_t p, uint8_t dbr, uint16_t dp, uint8_t emu) {
-    if (hist) hist_cpu(user, pc, op, clock, a, x, y, sp, p, dbr, dp, emu);
-    if (trace_cpu_rows) cpu_timing(user, pc, op, clock, a, x, y, sp, p, dbr, dp, emu);
+                     uint16_t y, uint16_t sp) {
+    // the m0boy sink no longer carries P/DBR/DP/E: read them from the CPU state at the same instant
+    if (hist) hist_cpu(user, pc, op, clock, a, x, y, sp, machine.cpu.p, machine.cpu.dbr, machine.cpu.d, machine.cpu.e);
+    if (trace_cpu_rows) cpu_timing(user, pc, op, clock, a, x, y, sp);
 }
 
 static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
