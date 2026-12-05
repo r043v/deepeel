@@ -22,6 +22,7 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
     private readonly string script = Environment.GetEnvironmentVariable("DP_NG_MAME_SCRIPT");
     private readonly int first = int.Parse(Environment.GetEnvironmentVariable("DP_NG_FIRST"));
     private readonly int last = int.Parse(Environment.GetEnvironmentVariable("DP_NG_LAST"));
+    private readonly bool trace = Environment.GetEnvironmentVariable("DP_NG_MMIO") == "1";
     private LibMAME core;
     private int captured;
 
@@ -45,6 +46,36 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         finally { Memory.SystemBus.Exit(); }
     }
 
+    private void Initialize()
+    {
+        if (core != null) return;
+        var settings = ((MAME)Emulator).GetSyncSettings();
+        if (settings.RTCSettings.UseRealTime ||
+            settings.RTCSettings.InitialTime != new DateTime(2010, 1, 1) ||
+            !settings.DriverSettings.TryGetValue("[tophuntr] bios", out string bios) ||
+            bios != "us-v2")
+            throw new InvalidDataException("Expected Top Hunter US MVS v2 and fixed RTC 2010-01-01");
+        var field = typeof(MAME).GetField("_core", BindingFlags.Instance | BindingFlags.NonPublic);
+        core = (LibMAME)field.GetValue(Emulator);
+        File.WriteAllBytes(Path.Combine(root, "mame-items.txt"), Read("local trace = " + (trace ? "true" : "false") + "\n" + File.ReadAllText(script)));
+    }
+
+    private void Fail(Exception error)
+    {
+        File.WriteAllText(Path.Combine(root, "hook-error"), error.ToString());
+        Close();
+    }
+
+    protected override void FastUpdateBefore() { UpdateBefore(); }
+
+    protected override void UpdateBefore()
+    {
+        if (!trace || core != null || Emulator.Frame + 1 < first ||
+            Emulator.Frame >= last) return;
+        try { Initialize(); }
+        catch (Exception error) { Fail(error); }
+    }
+
     protected override void FastUpdateAfter() { UpdateAfter(); }
 
     protected override void UpdateAfter()
@@ -53,18 +84,7 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         if (frame < first || frame > last || frame == captured) return;
         try
         {
-            if (core == null)
-            {
-                var settings = ((MAME)Emulator).GetSyncSettings();
-                if (settings.RTCSettings.UseRealTime ||
-                    settings.RTCSettings.InitialTime != new DateTime(2010, 1, 1) ||
-                    !settings.DriverSettings.TryGetValue("[tophuntr] bios", out string bios) ||
-                    bios != "us-v2")
-                    throw new InvalidDataException("Expected Top Hunter US MVS v2 and fixed RTC 2010-01-01");
-                var field = typeof(MAME).GetField("_core", BindingFlags.Instance | BindingFlags.NonPublic);
-                core = (LibMAME)field.GetValue(Emulator);
-                File.WriteAllBytes(Path.Combine(root, "mame-items.txt"), Read(File.ReadAllText(script)));
-            }
+            Initialize();
             string destination = Path.Combine(root, frame + ".mame");
             string temporary = destination + ".tmp";
             File.WriteAllBytes(temporary, Read("return dp_ng_capture()"));
@@ -73,8 +93,7 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         }
         catch (Exception error)
         {
-            File.WriteAllText(Path.Combine(root, "hook-error"), error.ToString());
-            Close();
+            Fail(error);
         }
     }
 }

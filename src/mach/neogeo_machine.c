@@ -186,6 +186,10 @@ static void event(void *user, const NgEvent *e)
                 report_rom(d, e->domain, e->offset + i, DP_ROM_VRAM);
         return;
     }
+    if (e->domain == NG_V) {
+        report_rom(d, NG_V, e->offset, DP_ROM_READ);
+        return;
+    }
     uint32_t a = e->address;
     if (e->device == NG_SOUND) {
         if (e->domain == NG_ZPORT) a = NG_DP_PORT + (a & 0xff);

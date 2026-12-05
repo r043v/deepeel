@@ -30,4 +30,16 @@ mots de 32 bits pour l'adresse, l'offset, la taille et la valeur, en petit-bouti
 
 Le pilote optionnel `tools/neogeo_bizhawk.py` de `desync run` utilise
 `DEEPEEL_BIZHAWK_291` pour retrouver BizHawk et TASVideos pour identifier le
-film. Le recalage du film 9785S reste à faire.
+film. Le profil de démarrage `--boot-profile` du film 9785S charge l’état
+capturé à la sortie du BIOS MVS US v2 à la trame 560. La ROM du BIOS reste
+utilisée pour ses appels ultérieurs. Le profil s’obtient avec
+`tools/neogeo_boot_profile.py` à partir de la capture de référence.
+
+La couverture suit aussi les lectures des ROM V par les décodeurs ADPCM.
+Le domaine DSY3 `ym2610_adpcm` expose les positions, accumulateurs, flags de
+fin et la phase des décodeurs de m0boy. Avec `--dsy-events`, le domaine
+`bz_mmio` de BizHawk enregistre les accès au bus des deux CPU sur les plages
+instrumentées. Un compteur de pertes sur 32 bits précède les enregistrements.
+Chaque enregistrement contient le cycle sur 64 bits, le CPU et le sens sur
+8 bits chacun, le masque sur 16 bits, puis l’adresse, la valeur et le PC
+sur 32 bits, en petit-boutiste.

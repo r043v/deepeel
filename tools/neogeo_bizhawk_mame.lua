@@ -12,6 +12,7 @@ local domains = {
 local main = machine.devices[":maincpu"]
 local state = main.state
 local pc, sr = state["PC"], state["SR"]
+local zpc = machine.devices[":audiocpu"].state["PC"]
 for tag, device in pairs(machine.devices) do
     if tag == ":" or tag == ":maincpu" or tag == ":audiocpu" or
        tag == ":spritegen" or tag == ":screen" or tag == ":palette" or
@@ -49,8 +50,43 @@ for _, device in ipairs(devices) do
     end
 end
 
+-- Taps observe naturally occurring reads and writes. Returning nil leaves the
+-- bus value untouched. Retain the tap objects for the lifetime of the VM.
+local events, dropped = {}, 0
+local screen = machine.screens[":screen"]
+dp_ng_taps = {}
+local function tap(space, first, last, device, write)
+    local method = write and space.install_write_tap or space.install_read_tap
+    dp_ng_taps[#dp_ng_taps + 1] = method(space, first, last, "deepeel", function(addr, value, mask)
+        if #events >= 65536 then
+            dropped = dropped + 1
+            return
+        end
+        local now = machine.time
+        local cycles = now.seconds * 12000000 +
+                       math.floor(now.attoseconds / (1e18 / 12000000) + 0.5)
+        events[#events + 1] = string.pack("<I8BBI2I4I4I4", cycles, device, write and 1 or 0,
+            mask, addr, value, device == 0 and pc.value or zpc.value)
+    end)
+end
+if trace then
+    local bus = main.spaces["program"]
+    tap(bus, 0x300000, 0x380081, 0, false)
+    tap(bus, 0x300000, 0x3c000f, 0, true)
+    tap(bus, 0x3c0000, 0x3c000f, 0, false)
+    tap(bus, 0x400000, 0x401fff, 0, true)
+    local io = machine.devices[":audiocpu"].spaces["io"]
+    tap(io, 0, 0xffff, 1, false)
+    tap(io, 0, 0xffff, 1, true)
+end
+
 function dp_ng_capture()
-    local blocks = {string.pack("<I2", #devices + #shared + 4)}
+    local blocks = {string.pack("<I2", #devices + #shared + 4 + (trace and 1 or 0))}
+    if trace then
+        blocks[#blocks + 1] = string.pack("<s1s4", "bz_mmio",
+            string.pack("<I4", dropped) .. table.concat(events))
+        events, dropped = {}, 0
+    end
     blocks[#blocks + 1] = string.pack("<s1s4", "main_pc", string.pack("<I4", pc.value))
     blocks[#blocks + 1] = string.pack("<s1s4", "bz_main_sr", string.pack("<I2", sr.value))
     local ports = machine.ioport.ports
@@ -60,7 +96,6 @@ function dp_ng_capture()
     for _, item in ipairs(shared) do
         blocks[#blocks + 1] = string.pack("<s1s4", item[1], item[2]:read_block(0, item[3]))
     end
-    local screen = machine.screens[":screen"]
     local timing = string.pack("<i8i8I8d", machine.time.seconds, machine.time.attoseconds,
                                screen:frame_number(), screen:time_until_pos(0, 0))
     blocks[#blocks + 1] = string.pack("<s1s4", "bz_timing", timing)

@@ -886,6 +886,9 @@ static int replay(Args *a, int *status) {
         if (*boundary && strspn(boundary, "0123456789") == strlen(boundary)) scanline = atoi(boundary);
         if (streq(a->compat, "bsnes-v087-randomized")) scanline = 225;
         else if (!scanline && !strcmp(slug, "snes9x")) scanline = 224;
+        if (a->ng_events && !strcmp(a->platform, "neogeo"))
+            for (int i = first_of_track; i < nd; ++i)
+                if (strcmp(dr[i].name, "m0boy")) sv_set(&dr[i].s.settings, "DP_NG_MMIO", "1");
         t->anchor = scanline ? du_fmt("snes-scanline-%d", scanline) : strdup("movie-frame-end");
         if (a->domain.n) for (int i = 0; i < a->domain.n; i++) sv_add(&t->domains, a->domain.v[i]);
         else if (streq(a->platform, "neogeo")) {

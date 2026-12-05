@@ -5,7 +5,7 @@
 
 enum { NG_DP_PORT = 0x1000000, NG_DP_Z80 = 0x1010000, NG_DP_MAIN = 0x2000000, NG_DP_RAM = 0x20800 };
 enum { NG_DP_COIN1 = DP_IN_Y, NG_DP_COIN2 = DP_IN_Z, NG_DP_SERVICE = DP_IN_MODE, NG_DP_TEST = 1u << 14 };
-enum { NG_CAPTURE_DOMAINS = 25 };
+enum { NG_CAPTURE_DOMAINS = 26 };
 
 typedef struct {
     uint32_t base, size;
@@ -25,7 +25,7 @@ typedef struct {
     size_t trace_len, trace_cap;
     uint32_t pixels[NG_WIDTH * NG_HEIGHT];
     uint8_t vram[0x11000], palette[0x4000], video[64], video_ctrl[32], clock[64], cpu[96], sound[48],
-            board[224], ym[544], inputs[6], event_summary[4 * NG_EVENT_COUNT * 16];
+            board[224], ym[544], audio[143], inputs[6], event_summary[4 * NG_EVENT_COUNT * 16];
 } DpNeoGeo;
 
 static inline DpNeoGeo *dp_ng(DpMachine *m) { return m->impl; }

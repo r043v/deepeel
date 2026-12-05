@@ -110,6 +110,17 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max)
     LE(s->ym_at[0], 8); LE(s->ym_at[1], 8); LE(s->ym_status, 1);
     LE(s->ym_addr[0], 1); LE(s->ym_addr[1], 1);
     END("ym2610", ym);
+    BEGIN(audio);
+    LE(s->audio.next - s->cycle, 8);
+    LE(s->audio.busy_until > s->cycle ? s->audio.busy_until - s->cycle : 0, 8);
+    LE(s->audio.fraction, 4); LE(s->audio.divider, 1);
+    LE(s->audio.eos, 1); LE(s->audio.mask, 1); LE(s->audio.bank, 1);
+    for (unsigned i = 0; i < 7; ++i) {
+        const NgAdpcm *ch = i < 6 ? s->audio.a + i : &s->audio.b;
+        LE(ch->nibble, 4); LE(ch->sample, 4); LE(ch->previous, 4);
+        LE(ch->step, 4); LE(ch->active, 1);
+    }
+    END("ym2610_adpcm", audio);
     DOMAIN("ym2610_regs", s->ym_regs, sizeof s->ym_regs);
     BEGIN(inputs);
     LE(s->input.p1, 1); LE(s->input.p2, 1); LE(s->input.starts, 1);
