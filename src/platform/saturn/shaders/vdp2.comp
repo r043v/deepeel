@@ -70,6 +70,16 @@ uint scroll(uint layer, uint axis)
     return reg(address) & 0x7ffu;
 }
 
+// ZMXIN0/ZMYIN0 (NBG0) and ZMXIN1/ZMYIN1 (NBG1): bitmap sampling step in 1/256 pixel, read like the
+// scroll through two registers.  Below 0x100 the bitmap is enlarged — Clockwork Knight's FMV
+// (ZMXIN0 = 230) stretches its 288-px rasters across the visible width.  Tiles have no zoom.
+uint zoomStep(uint layer, uint axis)
+{
+    uint address = axis == 0u ? (layer == 0u ? 0x78u : 0x88u) : (layer == 0u ? 0x7cu : 0x8cu);
+    uint step = ((reg(address) << 8) | (reg(address + 2u) >> 8)) & 0x3ffu;
+    return step != 0u ? step : 0x100u;
+}
+
 bool backgroundPixel(uint n, uvec2 p, out uint color)
 {
     uint control = n < 2u ? reg(0x28u) >> (n * 8u)
@@ -84,7 +94,11 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
     uint palette;
     uint address;
     uint x;
-    p += uvec2(scroll(n, 0u), scroll(n, 1u));
+    // The scroll itself is not zoomed: the bitmap coordinate is scroll + screen * step (Clockwork
+    // Knight's FMV lands at screen 14 with scroll 19 and bitmap offset 32, like the oracle).
+    p = bitmap ? uvec2(scroll(n, 0u) + (p.x * zoomStep(n, 0u) >> 8u),
+                       scroll(n, 1u) + (p.y * zoomStep(n, 1u) >> 8u))
+               : p + uvec2(scroll(n, 0u), scroll(n, 1u));
 
     if (bitmap) {
         uvec2 size = uvec2((control & 8u) != 0u ? 1024u : 512u,
