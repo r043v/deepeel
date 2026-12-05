@@ -2888,7 +2888,10 @@ static int bz_open(const char *path, DpBzMovie *m) {
     if (!ok) fprintf(stderr, "deepeel: %s: %s\n", path, err);
     return ok;
 }
-// deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--ignore block:lo-hi]... [--ring DIR]
+// deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--search N] [--ignore block:lo-hi]... [--ring DIR]
+// --search N: B may drift by up to N frames (a real BIOS boots in more frames than the HLE hand-off, so the TAS
+// inputs land 240 frames apart on Clockwork Knight): the offset is searched at the first frame and re-searched
+// whenever a compared frame differs by more than a few thousand bytes, each adoption being reported
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: rewrite any DSY in the standard layout
@@ -2980,13 +2983,15 @@ static int cmd_desync(int argc, char **argv) {
         }
         return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain);
     }
-    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32];
     memset(&o, 0, sizeof o);
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--window") && i + 1 < argc) o.window = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--offset-a") && i + 1 < argc) o.offset_a = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--offset-b") && i + 1 < argc) o.offset_b = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--search") && i + 1 < argc) o.search = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--tolerance") && i + 1 < argc) o.tolerance = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--show") && i + 1 < argc) o.show = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--ring") && i + 1 < argc) o.ring_dir = argv[++i];
         else if (!strcmp(argv[i], "--ranges")) o.ranges = 1;

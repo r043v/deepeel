@@ -36,11 +36,15 @@ typedef struct DpDsyOptions {
     int ranges;                 // list the differing bytes as merged ranges (gap <= 16) instead of one per line
     int baseline;               // bytes that already differ at the first compared frame are ignored: the first NEW divergence (HLE vs real boot)
     const char *ring_dir;       // when set, the window's frames of both sides are written there at the divergence
+    unsigned search;            // --search N: B can drift by up to N frames (boot of a different length): re-align at the first frame and
+                                // whenever a compared frame differs by more than a few thousand bytes, reporting each offset change
+    unsigned tolerance;         // --tolerance N: frames differing by at most N bytes are walked past (transients) and summarised;
+                                // the DESYNC report fires on the first frame above the tolerance
 } DpDsyOptions;
 // inspect with a mask (`ignore`, the same ranges as the DSY1 comparator) and a persistence verdict over `sustain` frames (0: none)
 int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_count, char **domains, int sampled,
                       const DpDsyIgnore *ignore, unsigned nignore, int sustain);
 // returns 0 identical (frames compared in *compared), 1 diverged (report printed to `out`), -1 error
-int dp_dsy_compare(const char *path_a, const char *path_b, const DpDsyOptions *o, FILE *out, uint32_t *compared);
+int dp_dsy_compare(const char *path_a, const char *path_b, DpDsyOptions *o, FILE *out, uint32_t *compared);   // o->offset_b is updated when --search re-aligns
 int dp_platform_explore_cmd(const char *name, const char *out[3]);   // shared by desync run and the auto campaign
 #endif

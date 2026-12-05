@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "desync.h"
 #include "dpmachine.h"
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -186,6 +187,108 @@ static uint32_t block_diffs(const DpDsyOptions *o, const Blk *a, const Blk *b, u
     return n + (a->len != b->len);
 }
 static int skip_to(DsyReader *f, int n, Rec *r) { for (int i = 0; i < n; i++) { if (dsy_next(f, r) != 1) return 0; rec_free(r); } return 1; }
+// reopen a stream and skip to the record index `skip` (used after --search adopts a new offset)
+static int dsy_reseek(DsyReader *f, const char *path, const DpDsyOptions *o, int skip, Rec *r) {
+    dsy_close(f);
+    if (!dsy_open(f, path, 0)) return 0;
+    f->allow_empty = 1;
+    f->want = o->domains;
+    f->nwant = o->domain_count;
+    f->in_progress = o->live_b;
+    return skip_to(f, skip, r);
+}
+
+// --search: a B stream whose boot ran longer (a real BIOS against an HLE hand-off) drifts by whole frames. The
+// candidates are compared on a sample (every 37th byte, the same offsets of every block) of the records, small
+// enough to hold 2N+K of them; the exact comparison keeps running on the full blocks once the offset is adopted.
+#define DRIFT_STRIDE 37
+#define DRIFT_K 5          // frame pairs scored per candidate offset
+#define DRIFT_TRIGGER 4096 // re-search when a compared frame differs by more than this many bytes
+typedef struct { char name[24]; uint32_t n; uint8_t *d; } Sample;
+static unsigned sample_build(const Rec *r, Sample *out, unsigned max) {
+    unsigned k = 0;
+    for (unsigned i = 0; i < r->n && k < max; i++) {
+        uint32_t cnt = 0;
+        for (uint32_t j = DRIFT_STRIDE / 2; j < r->b[i].len; j += DRIFT_STRIDE) cnt++;
+        out[k].d = malloc(cnt ? cnt : 1);
+        if (!out[k].d) break;
+        snprintf(out[k].name, sizeof out[k].name, "%s", r->b[i].name);
+        uint32_t t = 0;
+        for (uint32_t j = DRIFT_STRIDE / 2; j < r->b[i].len; j += DRIFT_STRIDE) out[k].d[t++] = r->b[i].d[j];
+        out[k].n = cnt;
+        k++;
+    }
+    return k;
+}
+static void samples_free(Sample *s, unsigned n) { for (unsigned i = 0; i < n; i++) free(s[i].d); }
+static uint32_t sample_diff(const Sample *a, unsigned na, const Sample *b, unsigned nb) {
+    uint32_t tot = 0;
+    for (unsigned i = 0; i < na; i++)
+        for (unsigned j = 0; j < nb; j++) {
+            if (strcmp(a[i].name, b[j].name)) continue;
+            const uint32_t m = a[i].n < b[j].n ? a[i].n : b[j].n;
+            for (uint32_t k = 0; k < m; k++) if (a[i].d[k] != b[j].d[k]) tot++;
+            break;
+        }
+    return tot;
+}
+// score every candidate offset dcur-N..dcur+N of B against the K records of A starting at compared index n;
+// returns the best absolute B offset (records are read by index: B record index = A record index + offset)
+static int drift_search(const char *pa, const char *pb, const DpDsyOptions *o, unsigned n, int dcur, FILE *out, uint32_t *best_cost, uint32_t *cur_cost) {
+    const int N = (int)o->search;
+    const unsigned W = 2u * N + DRIFT_K, MAXB = 32;
+    DsyReader fa = {0}, fb = {0};
+    Rec r = {0};
+    Sample (*A)[MAXB] = calloc(DRIFT_K, sizeof *A), (*B)[MAXB] = calloc(W, sizeof *B);
+    unsigned *an = calloc(DRIFT_K, sizeof *an), *bn = calloc(W, sizeof *bn);
+    int found = INT_MIN;
+    if (!A || !B || !an || !bn) goto done;
+    if (!dsy_open(&fa, pa, 0) || !dsy_open(&fb, pb, 0)) goto done;
+    fa.allow_empty = fb.allow_empty = 1;
+    fa.want = fb.want = o->domains;
+    fa.nwant = fb.nwant = o->domain_count;
+    if (!skip_to(&fa, o->offset_a + n, &r)) goto done;
+    for (unsigned k = 0; k < DRIFT_K; k++) {
+        if (dsy_next(&fa, &r) != 1) goto done;
+        an[k] = sample_build(&r, A[k], MAXB);
+        rec_free(&r);
+    }
+    for (unsigned w = 0; w < W; w++) bn[w] = UINT32_MAX;
+    if (!skip_to(&fb, o->offset_b + dcur - N + n, &r)) goto done;
+    for (unsigned w = 0; w < W; w++) {
+        if (dsy_next(&fb, &r) != 1) break;
+        bn[w] = sample_build(&r, B[w], MAXB);
+        rec_free(&r);
+    }
+    {   // candidate j pairs A frame k with B frame j + k; j = N is the current offset
+        uint32_t best = UINT32_MAX, cur = UINT32_MAX;
+        int bestj = N;
+        for (int j = 0; j <= 2 * N; j++) {
+            uint32_t cost = 0;
+            for (unsigned k = 0; k < DRIFT_K; k++) {
+                if (bn[j + k] == UINT32_MAX) { cost = UINT32_MAX; break; }
+                cost += sample_diff(A[k], an[k], B[j + k], bn[j + k]);
+            }
+            if (cost == UINT32_MAX) continue;
+            if (j == N) cur = cost;
+            if (cost < best || (cost == best && abs(j - N) < abs(bestj - N))) { best = cost; bestj = j; }
+        }
+        if (cur != UINT32_MAX && best < cur) {
+            *best_cost = best;
+            *cur_cost = cur;
+            found = o->offset_b + dcur - N + bestj;
+            fprintf(out, "drift: at compared frame %u: B offset %d -> %d (sampled diff %u -> %u over %u frame(s))\n",
+                    n, o->offset_b + dcur, found, cur, best, DRIFT_K);
+        }
+    }
+done:
+    for (unsigned k = 0; k < DRIFT_K; k++) samples_free(A[k], an[k]);
+    for (unsigned w = 0; w < W; w++) samples_free(B[w], bn[w]);
+    free(A); free(B); free(an); free(bn);
+    rec_free(&r);
+    dsy_close(&fa); dsy_close(&fb);
+    return found;
+}
 static void ring_dump(const char *dir, char side, const Rec *r) {
     char p[1024];
     mkdir(dir, 0755);
@@ -276,7 +379,7 @@ static void explain_sh2(FILE *out, const DpDsyOptions *o, const Blk *a, const Bl
     }
 }
 
-int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared) {
+int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, uint32_t *compared) {
     DsyReader fa = {0}, fb = {0};
     if (!dsy_open(&fa, pa, 0) || !dsy_open(&fb, pb, 0)) {
         dsy_close(&fa); dsy_close(&fb);
@@ -295,7 +398,19 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
         return -1;
     }
     Rec *ra = calloc(W, sizeof *ra), *rb = calloc(W, sizeof *rb);
-    uint32_t n = 0; int rc = 0;
+    uint32_t n = 0, tolerated = 0, t_max = 0, t_first = 0; int rc = 0;
+    if (o->search) {   // the boot lengths differ (HLE vs real BIOS): find the offset before the first comparison
+        uint32_t bc = 0, cc = 0;
+        const int found = drift_search(pa, pb, o, 0, 0, out, &bc, &cc);
+        if (found != INT_MIN) {
+            o->offset_b = found;
+            if (!dsy_reseek(&fb, pb, o, o->offset_b, &tmp)) {
+                fprintf(out, "desync: capture ended at the searched offset %d\n", found);
+                dsy_close(&fa); dsy_close(&fb); free(ra); free(rb);
+                return -1;
+            }
+        }
+    }
     for (;; n++) {
         Rec *a = &ra[n % W], *b = &rb[n % W];
         rec_free(a); rec_free(b);
@@ -325,7 +440,7 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
                 break;
             }
         }
-        unsigned bad = 0;
+        uint32_t bad = 0, total = 0;
         if (o->baseline && !n) {
             for (unsigned i = 0; i < a->n; i++) { const Blk *y = find(b, a->b[i].name); if (y) baseline_take(&a->b[i], y); }
             fprintf(out, "baseline: the bytes that differ at the first compared frame (A f%u / B f%u) are ignored\n", a->frame, b->frame);
@@ -333,9 +448,37 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
         for (unsigned i = 0; i < a->n; i++) {
             const Blk *y = find(b, a->b[i].name);
             uint32_t first = 0;
+            if (!y) continue;
+            const uint32_t d = block_diffs(o, &a->b[i], y, &first);
+            total += d;
+            if (d) bad++;
+        }
+        if (o->search && total > DRIFT_TRIGGER && n) {   // the streams slipped: find the offset again and re-do this frame
+            uint32_t bc = 0, cc = 0;
+            const int found = drift_search(pa, pb, o, n, 0, out, &bc, &cc);
+            if (found != INT_MIN) {
+                o->offset_b = found;
+                if (!dsy_reseek(&fb, pb, o, o->offset_b + n + 1, &tmp)) {
+                    fprintf(out, "desync: capture ended at the searched offset %d\n", found);
+                    rc = -1;
+                    break;
+                }
+                rec_free(a); rec_free(b);
+                n--;
+                continue;
+            }
+        }
+        for (unsigned i = 0; i < a->n; i++) {
+            const Blk *y = find(b, a->b[i].name);
+            uint32_t first = 0;
             if (y && block_diffs(o, &a->b[i], y, &first)) bad++;
         }
         if (!bad) continue;
+        if (o->tolerance && total <= o->tolerance) {   // transient: walked past, summarised at the end
+            if (!tolerated++) t_first = n;
+            if (total > t_max) t_max = total;
+            continue;
+        }
         rc = 1;
         fprintf(out, "DESYNC at compared frame %u (A frame %u, B frame %u)\n", n, a->frame, b->frame);
         for (unsigned i = 0; i < a->n; i++) {
@@ -394,6 +537,7 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
         }
         break;
     }
+    if (!rc && tolerated) fprintf(out, "tolerated %u frame(s) within %u byte(s), first at compared frame %u\n", tolerated, t_max, t_first);
     if (!rc) fprintf(out, "identical over %u frame(s)\n", n);
     baseline_free();
     if (compared) *compared = n;
