@@ -98,7 +98,15 @@ def build_saturn_cd(out):
     lit(4, 0x25890018)
     command(0x0400, 0, 0, 0)                       # Initialize CD System
     command(0x1080, 172, 0, 1)                     # Play Disc: FAD 172 (sector 22), one sector
+    poll = len(prog)
+    w(0x6031)                                      # MOV.W @R3,R0
+    w(0xc804)                                      # TST #4,R0 (CSCT: the sector crossed into the buffer)
+    prog.append(("bt", poll))                      # BT while no sector has arrived (the drive seek runs first)
     command(0x6100, 0, 0, 1)                       # Get Sector Data: buffer position 0, one sector
+    poll = len(prog)
+    w(0x6031)                                      # MOV.W @R3,R0
+    w(0xc802)                                      # TST #2,R0 (DRDY: the transfer is armed, the port delivers)
+    prog.append(("bt", poll))                      # BT while DRDY is clear
     lit(5, 0x25818000)                             # data transfer register
     lit(6, 0x06008000)                             # copy destination
     w(0xe704)                                      # MOV #4,R7

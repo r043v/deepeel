@@ -39,9 +39,19 @@ int main(void)
         fputs("the rewritten opcode did not fall back\n", stderr);
         return EXIT_FAILURE;
     }
-    if (!compare_step(&native, &interp, 0) || native.native_steps != 3 ||
-        native.state.cpu.stop != SATURN_ADDRESS_ERROR || interp.native_steps) {
-        fputs("native address error diverged\n", stderr);
+    // the misaligned mov.l performs its access at the aligned address and arms an address error (vector 9)
+    if (!compare_step(&native, &interp, 1) || native.native_steps != 3 || interp.native_steps ||
+        native.state.cpu.r[2] != 0xe101a000 || native.state.cpu.addr_err_pending != 1 ||
+        native.state.cpu.addr_err_pc != SATURN_WRAM_H + 8 || native.state.cpu.stop != SATURN_RUNNING) {
+        fputs("native misaligned access diverged\n", stderr);
+        return EXIT_FAILURE;
+    }
+    // the address error is taken at the instruction boundary: SR and the faulting PC are stacked, PC comes from VBR + $24
+    const uint32_t sp = native.state.cpu.r[15];
+    if (!compare_step(&native, &interp, 1) || native.state.cpu.addr_err_pending ||
+        native.state.cpu.r[15] != sp - 8 || native.state.cpu.pc != 0 ||   // the vector read at VBR + $24 (empty ROM)
+        saturn_peek(&native, sp - 8) != 0x06 || saturn_peek(&native, sp - 5) != 0x08) {
+        fputs("the address error exception diverged\n", stderr);
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

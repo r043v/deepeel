@@ -34,6 +34,7 @@ int main(void)
         saturn_reset(s, 0x06004000u, 0x06008000u);
         saturn_load(s, 0x06004000u, nops, sizeof nops);
         for (int i = 0; i < 800; i++) saturn_step(s);
+        saturn_flush(s);   // batched steps defer the device ticks: bring the FRT up to the bus clock
         const unsigned frc = s->state.onchip[0x12] << 8 | s->state.onchip[0x13];
         if (frc < 99 || frc > 101) { printf("FAIL frt: frc=%u\n", frc); fail = 1; }
         free(s);
