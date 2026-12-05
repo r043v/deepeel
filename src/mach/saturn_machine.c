@@ -917,11 +917,26 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     return ok;
 }
 
+// DEEPEEL_SAT_CAPTURE_LINE=N: stop each playback frame at video line N (of 263) instead of the physical end of
+// frame.  BizHawk/mednafen ends its frame when VCounter reaches top blanking - 1 (line 254 in NTSC, vdp2.cpp
+// VTimings), so the work the game does in lines 254..263 lands on the NEXT snapshot there: the DSY comparison saw
+// a phantom one-frame lead of the native runtime's VBlank work.  Capturing at the same line compares the same
+// execution point on both sides.
+static unsigned capture_line(void)
+{
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("DEEPEEL_SAT_CAPTURE_LINE"); v = e ? atoi(e) : 0; }
+    return (unsigned)v;
+}
+
 static int step_playback_frame(DpSaturn *s)
 {
     Saturn *runtime = &s->runtime;
     const uint64_t start = runtime->state.frame;
     const uint32_t previous = runtime->state.dma_unsupported;
+    const unsigned cap = capture_line();   // video line whose start ends the frame (0: the physical boundary, line 263)
+    uint32_t phase = runtime->state.video_phase;
+    int crossed = 0;
     do {
         const uint32_t pc = runtime->state.cpu.pc;
         if (!saturn_step(runtime)) {
@@ -929,7 +944,12 @@ static int step_playback_frame(DpSaturn *s)
             record_stop(s, pc);
             return 0;
         }
-    } while (runtime->state.frame == start);
+        if (cap) {   // crossed the capture line since the previous step (the phase wraps at the end of frame)
+            const uint32_t now = runtime->state.video_phase;
+            if (phase % (263u * 1716u) < cap * 1716u && now % (263u * 1716u) >= cap * 1716u) crossed = 1;
+            phase = now;
+        }
+    } while (runtime->state.frame == start && !crossed);
     record_progress(s, previous);
     return 1;
 }

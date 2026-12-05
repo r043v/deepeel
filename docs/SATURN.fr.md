@@ -832,6 +832,43 @@ cycles après VBlank-out. Reproduire ces délais avec l’échange au
 HBlank a conservé l’écart à l’index 3 743.
 
 
+## Alignement de Clockwork Knight HLE sur Saturnus (2026-12-05)
+
+Le replay HLE du film ezgames69v3 (Clockwork Knight US, BizHawk 2.4.2) est
+comparé à une capture Saturnus du même film dont les masques sont décalés de
+240 trames (le démarrage BIOS réel dure ~695 trames, le HLE en saute 460) :
+`saturnus-shift-4400.dsy`, aligné avec `desync --offset-b 695 --baseline
+--search 64`.
+
+- **Frontière de trame** : mednafen termine sa trame hôte quand VCounter
+  atteint le début du blanking haut moins une ligne (ligne 254 de 263 en
+  NTSC, `vdp2.cpp VTimings`) ; le replay m0boy s’arrêtait à la ligne 263.
+  Le travail que le jeu fait sur VBlank-out (lignes 254–263) passait donc
+  à la trame suivante dans la capture BizHawk : avance fantôme d’une trame
+  du travail VBlank du noyau. `DEEPEEL_SAT_CAPTURE_LINE=N` (replay) arrête
+  chaque trame à la ligne N et aligne le point de capture ; sans cet
+  environnement, le point physique (263) reste le comportement.
+- **Bit 7 de CR1 (is_cdrom)** : corrigé côté fidélité (m0boy).  Voir la
+  memory map (`cdblock.h`).  Avant, le HLE répondait `0100` là où Saturnus
+  répond `0180` à chaque statut du jeu (Clockwork Knight démarre avec la
+  tête parquée à FAD 645 dans la piste de données, le HLE à 150).
+- **Fourche restante** : écrans identiques au pixel près jusqu’à la
+  capture 227 (A) / 921 (B).  À 228/922 la cinématique de la chambre
+  commence chez B ; A reste noir ~260 trames de plus puis rattrape à
+  ~500 — mais les journaux CD (`desync log --ignore-word 4..7`) montrent
+  775 commandes strictement identiques réparties sur 414 trames côté HLE
+  contre 215 côté Saturnus : le jeu côté HLE consomme les mêmes secteurs
+  deux fois plus lentement en trames.  Les boucles chaudes du maître HLE
+  dans cette fenêtre sont 060346D0–06034A40 (pilote CD du jeu) et
+  06075B80–06075BD0 ; le signal attendu par secteur reste à identifier
+  (classe Draw End / échange framebuffer de Bomberman).
+- **Méthode** : le patch oracle BizHawk (`tools/bizhawk_ss_mednafen.patch`,
+  `tools/bizhawk_ss_nyma.patch`, `tools/yabause_dsy.patch`) ne contient
+  que de l’instrumentation (domaines DSY, journal CD, journal d’IRQ,
+  anneaux d’écriture) — aucune modification de timing : les écarts se
+  corrigent dans le noyau, jamais dans l’oracle.
+
+
 ## Comparaison native / Yabause de la cinématique de Bomberman (2026-12-04)
 
 Mesures de l'outil (Bomberman Saturn, sans film d'entrées, `desync` sur `cdlog` et `image`), pas des mesures matérielles.
