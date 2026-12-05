@@ -66,7 +66,7 @@ profils de compatibilité (`deepeel compat`).
 
 ## m0boy
 
-deepeel est lié à **m0boy**, le multi-émulateur et
+deepeel est lié à [m0boy](https://github.com/r043v/m0boy), le multi-émulateur et
 recompilateur : il fournit les machines embarquées (`M0BOY_DIR`) et **exploite
 les couvertures** produites par deepeel (`.cov`, cartes PNG, code en RAM)
 pour guider sa recompilation — voir
