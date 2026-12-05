@@ -1,36 +1,37 @@
 # deepeel
 
+*Version française : [README.fr.md](README.fr.md).*
+
 ![deepeel](deepeel.live.coverage.png)
 
-deepeel découvre la **couverture** des ROMs de manière générique : il exécute
-la ROM dans la machine correspondante du dépôt **m0boy** (embarquée comme
-dépendance `M0BOY_DIR`), consigne tout (octets exécutés, lectures de données
-ROM, accès registres, copies ROM→VRAM/RAM, changements de banque) et produit
-carte, rapport et export de couverture — même fenêtre SDL2, même noyau
-d'exploration (`src/explore/core.c`), mêmes sorties pour toutes les
-plateformes.
+deepeel discovers the **coverage** of ROMs in a generic way: it runs the ROM
+in the matching machine from the **m0boy** repository (embedded as the
+`M0BOY_DIR` dependency), logs everything (executed bytes, ROM data reads,
+register accesses, ROM→VRAM/RAM copies, bank switches) and produces a map, a
+report and a coverage export — same SDL2 window, same exploration core
+(`src/explore/core.c`), same outputs for every platform.
 
-## Méthodes
+## Methods
 
-- **Recherche statique** : désassemblage, provenance des sauts indirects
-  (tables de pointeurs), détection de données.
-- **Replay TAS** : rejeu d'un film TAS (vmv/vbm/bk2/gbm/fm2/gmv/log, `.smv`
-  pour SNES, `.bkm` pour Saturn) ; métadonnées obligatoires depuis l'API
-  TASVideos (`deepeel tasdb`).
-- **Replay humain** : sessions jouées, instantanés relançables.
-- **Play random** : exploration autonome à fourches — les deux issues de
-  chaque conditionnel, forks d'IRQ, dédup d'états, éviction par contexte,
-  anti-boucles bornées et rapportées (spool disque, `--resume`).
-- Campagnes multi-ROMs (`tools/scan_all.py`) et ponts machines externes
+- **Static search**: disassembly, provenance of indirect jumps (pointer
+  tables), data detection.
+- **TAS replay**: replay of a TAS movie (vmv/vbm/bk2/gbm/fm2/gmv/log, `.smv`
+  for SNES, `.bkm` for Saturn); metadata mandatory from the TASVideos API
+  (`deepeel tasdb`).
+- **Human replay**: played sessions, relaunchable snapshots.
+- **Random play**: autonomous fork exploration — both sides of every
+  conditional, IRQ forks, state dedup, context eviction, bounded and reported
+  anti-loops (disk spool, `--resume`).
+- Multi-ROM campaigns (`tools/scan_all.py`) and external machine bridges
   (libretro, BizHawk).
 
-## Plateformes sources supportées
+## Supported source platforms
 
 GB/GBC · SNES · NES · PC Engine · Mega Drive · SG-1000 / Master System /
 Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Neo Geo MVS · Saturn ·
-DOS · tout cœur libretro.
+DOS · any libretro core.
 
-## Construction
+## Build
 
 ```bash
 cmake -G Ninja -B build . -DBUILD_TESTS=ON
@@ -38,60 +39,61 @@ ninja -C build
 ctest --test-dir build --output-on-failure
 ```
 
-SDL2 est optionnel (`-DBUILD_GUI=OFF` pour s'en passer).
+SDL2 is optional (`-DBUILD_GUI=OFF` to skip it).
 
 ## Usage
 
 ```bash
-deepeel jeu.gb         # le système vient du fichier (extension puis en-tête)
-deepeel explore rom.gb --tas film.bk2 --watch 10 --mapwin 2
-deepeel saturn explore jeu.cue --bios-hle us-1.00a
+deepeel game.gb        # the system comes from the file (extension then header)
+deepeel explore rom.gb --tas movie.bk2 --watch 10 --mapwin 2
+deepeel saturn explore game.cue --bios-hle us-1.00a
 deepeel lr explore core.so rom.sfc
-deepeel map rom.gb     # carte statique seule
+deepeel map rom.gb     # static map only
 deepeel dis rom.gb 2:4000 12
 ```
 
-Les sorties vont dans `<nom>.deepeel/` : carte PNG, `.txt`, `.json`, `.cov`
-et `state/` (reprise automatique, SIGINT compris). Le run s'arrête à
-l'épuisement, sur SIGINT, ou après 15 minutes sans nouvel octet de ROM.
+Outputs go to `<name>.deepeel/`: PNG map, `.txt`, `.json`, `.cov` and
+`state/` (automatic resume, SIGINT included). A run stops at exhaustion, on
+SIGINT, or after 15 minutes without a new ROM byte.
 
 ## deepeel desync
 
-Outil complet de recherche de **déviance** entre plusieurs sources
-d'émulation : il rejoue la même entrée (film, session) sur plusieurs machines
-— m0boy, cœurs libretro, BizHawk, patches d'émulateurs fournis dans `tools/`
-— et compare leurs états pas à pas pour localiser la première divergence
-(lecture, registre, timing). Utilisé pour valider les machines m0boy et les
-profils de compatibilité (`deepeel compat`).
+A full tool for hunting **divergence** between several emulation sources: it
+replays the same input (movie, session) on several machines — m0boy,
+libretro cores, BizHawk, emulator patches provided in `tools/` — and compares
+their states step by step to locate the first divergence (read, register,
+timing). Used to validate the m0boy machines and the compatibility profiles
+(`deepeel compat`).
 
 ## m0boy
 
-deepeel est lié à [m0boy](https://github.com/r043v/m0boy), le multi-émulateur et
-recompilateur : il fournit les machines embarquées (`M0BOY_DIR`) et **exploite
-les couvertures** produites par deepeel (`.cov`, cartes PNG, code en RAM)
-pour guider sa recompilation — voir
-[docs/m0boy-consommation.fr.md](docs/m0boy-consommation.fr.md). La boucle se
-ferme avec [gm0](https://github.com/r043v/gm0), qui rejoue les firmwares et
-enregistre les sessions qui étendent la couverture suivante.
+deepeel is linked to [m0boy](https://github.com/r043v/m0boy), the
+multi-emulator and recompiler: it provides the embedded machines (`M0BOY_DIR`)
+and **consumes the coverage** produced by deepeel (`.cov`, PNG maps, RAM code)
+to guide its recompilation — see
+[docs/m0boy-consommation.fr.md](docs/m0boy-consommation.fr.md). The loop
+closes with [gm0](https://github.com/r043v/gm0), which replays the firmwares
+and records the sessions that extend the next coverage.
 
 ## Documentation
 
-La norme de couverture commune à toutes les plateformes est
-[docs/COUVERTURE.fr.md](docs/COUVERTURE.fr.md) ; chaque plateforme a sa page
-dans `docs/` (`GB.fr.md`, `SATURN.fr.md`…), le bilan des techniques essayées
-est [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md), le comparatif des campagnes
+The coverage standard common to all platforms is
+[docs/COUVERTURE.fr.md](docs/COUVERTURE.fr.md); each platform has its page
+under `docs/` (`GB.fr.md`, `SATURN.fr.md`…), the record of techniques tried
+is [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md), the campaign comparison
 [docs/COMPARATIF.fr.md](docs/COMPARATIF.fr.md).
 
 ## Layout
 
-- `src/core/` — formats, cartouches, films TAS, désync, profils émulateurs.
-- `src/cpu/` — décodeurs statiques (sm83, z80, m6502, m68k, tlcs900, v30mz).
-- `src/mach/` — pont vers les machines m0boy embarquées.
-- `src/platform/<sys>/` — registre matériel par plateforme.
-- `src/explore/` — moteur à fourches, dédup, frontière/spool, arbre commun.
-- `src/report/`, `src/gui/` — rapports et fenêtres SDL2.
-- `tools/`, `profiles/`, `tests/`, `docs/` — campagnes, profils de
-  compatibilité, fixtures générées (aucune ROM dans le dépôt), documentation.
+- `src/core/` — formats, cartridges, TAS movies, desync, emulator profiles.
+- `src/cpu/` — static decoders (sm83, z80, m6502, m68k, tlcs900, v30mz).
+- `src/mach/` — bridge to the embedded m0boy machines.
+- `src/platform/<sys>/` — hardware registry per platform.
+- `src/explore/` — fork engine, dedup, frontier/spool, common tree.
+- `src/report/`, `src/gui/` — reports and SDL2 windows.
+- `tools/`, `profiles/`, `tests/`, `docs/` — campaigns, compatibility
+  profiles, generated fixtures (no ROM in the repository), documentation.
 
-Projet volontairement et massivement vibe codé (GLM, Claude, GPT), guidé et
-testé par r043v. Le projet a pris source depuis gbrecomp.
+The project is deliberately and massively vibe coded (GLM, Claude, GPT),
+guided and tested by r043v. The project took its source from
+[gbrecomp](https://github.com/arcanite24/gb-recompiled).
