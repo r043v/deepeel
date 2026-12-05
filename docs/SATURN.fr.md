@@ -352,20 +352,40 @@ Le film 4236M compte 50 667 trames et a été publié avec BizHawk 2.4.2.
 Son BK2 indique le BIOS US/EU 1.00
 (`faa8ea183a6d7bbe5d4e03bb1332519800d3fbc3`).
 Les captures de diagnostic emploient le BIOS US 1.00a disponible pour
-m0boy et pour le Saturnus récent. Le premier Get Hardware Info renvoie
-désormais les mêmes quatre mots des deux côtés, `0000 0002 0000 0600`,
-pendant la montée en vitesse du disque. La requête suivante est envoyée
-trame 56 par m0boy pendant la montée en vitesse et trame 422 par Saturnus
-après celle-ci. Sept requêtes concordent avant que m0boy soumette
-`7500` et Saturnus `0200` (Get TOC).
+m0boy et pour le Saturnus récent. Le profil de replay m0boy reçoit l’heure
+initiale et la langue du BK2 après résolution de BizHawk 2.4.2 par TASVideos.
+Sans RTC valide, le BIOS local reste dans son interface de démarrage.
 
-Le HLE franchit désormais les appels système `SYS_CHGSYSCK` pour
-le mode 320 points et `SYS_INITSCU`. Le premier applique l’état de
-sortie exposé au programme pour ce mode en conservant la table
-d’interruptions HLE. Le second configure le SCU et appelle le service de
-masque d’interruptions installé par le BIOS. Le HLE atteint 650 trames
-sur ce film. L’identité de l’état post-BIOS et la synchronisation
-du film restent à vérifier.
+Le CUE à fichiers séparés fournit la table des pistes et la fin de session
+à `$19BF8`. La piste de données sert à identifier la ROM auprès de TASVideos.
+Les pistes audio sont décrites dans la table sans prise en charge de leur
+lecture CDDA. Le bloc CD attend la lecture de l’identifiant du disque avant de
+lever EFLS pour l’authentification. La première recherche de répertoire
+met à jour le FAD même si le BIOS annule la lecture du répertoire. Les
+19 premières commandes et leurs réponses concordent avec la capture de
+diagnostic. L’écart suivant commence sur Play Disc (`$10`), pendant la
+transition du lecteur de la recherche au début de la lecture.
+
+Avec le BIOS réel, le SMPC réveille le SH-2 sur NMI lors de la fin de
+`CKCHG352` ou `CKCHG320`. La durée de cette transition est approchée
+et le changement de fréquence et les remises à zéro des périphériques
+restent incomplets. Le HLE applique l’état de sortie de `SYS_CHGSYSCK`
+et configure le SCU via `SYS_INITSCU`.
+
+Pour comparer le passage de main au programme, lancer `saturn explore`
+avec `--dsy-run` et définir `DEEPEEL_SAT_HANDOFF` sur le chemin d’un
+second fichier DSY. Utiliser un chemin différent pour chaque exécution.
+Ce fichier contient une capture alignée à l’entrée de l’IP, avant
+l’exécution de sa première instruction. Le bloc `satstate` conserve
+l’intégralité de l’état interne m0boy pour inspection avec la même
+construction du cœur. Les domaines nommés se comparent avec
+`deepeel desync inspect` et `deepeel desync timeline --frame 1`.
+
+Sur Clockwork Knight, l’entrée `$06002E00` concorde pour les registres
+architecturaux des deux SH-2 et la RAM de travail basse. L’état vidéo,
+sonore, SCU et CD, la phase vidéo et une partie de la RAM de travail
+haute divergent encore. La synchronisation intégrale du film reste à
+vérifier avec le BIOS et la révision BizHawk de publication.
 
 Les corrections de comportement des périphériques Saturn vivent dans
 `m0boy/targets/saturn/runtime`, y compris quand une capture de TAS a servi

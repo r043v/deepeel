@@ -123,6 +123,15 @@ static int saturn_movie_load(const char *path, DpMovie *out, char *err, size_t e
         const JVal *tap2 = dpj_get(sync, "Port2Multitap");
         const int valid = dpj_num(dpj_get(sync, "Port1"), -1) == 1 && (p2 == 0 || p2 == 1) &&
             dpj_is(tap1, J_BOOL) && !tap1->boolean && dpj_is(tap2, J_BOOL) && !tap2->boolean;
+        const char *initial_time = dpj_str(dpj_get(sync, "InitialTime"), "");
+        const JVal *realtime = dpj_get(sync, "UseRealTime");
+        const double language = dpj_num(dpj_get(sync, "Language"), -1);
+        if (strlen(initial_time) == sizeof out->saturn_initial_time - 1 &&
+            dpj_is(realtime, J_BOOL) && !realtime->boolean &&
+            language >= 0 && language <= 5 && (unsigned)language == language) {
+            memcpy(out->saturn_initial_time, initial_time, sizeof out->saturn_initial_time);
+            out->saturn_language = (unsigned)language;
+        }
         dpj_free(json);
         free(settings);
         if (!valid) {

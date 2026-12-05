@@ -149,6 +149,33 @@ int main(void)
     saturn_cd_advance(&s, s.state.cdb.report_cycles);
     CHECK(cr(&s, 0) & 0x2000);                                // Periodic report after CR4 acknowledgement
 
+    static const SaturnToc toc = { .track = { 0x41000096, 0x010000d6, 0x010000e2 },
+                                   .count = 3, .lead_out = 0x104 };
+    s.disc_toc = &toc;
+    saturn_cd_reset(&s);
+    command(&s, 0x0300, 0, 0, 0);
+    CHECK(cr(&s, 3) == 0x104);
+    command(&s, 0x0200, 0, 0, 0);
+    CHECK(s.state.cdb.inline_buf[4] == 1 && s.state.cdb.inline_buf[7] == 0xd6);
+    CHECK(s.state.cdb.inline_buf[400] == 1 && s.state.cdb.inline_buf[401] == 3);
+
+    memcpy(disc, "SEGA SEGASATURN ", 16);
+    saturn_cd_reset(&s);
+    command(&s, 0xe100, 0, 0, 0);
+    CHECK(cr(&s, 1) == 0);
+    saturn_cd_write(&s, SATURN_CD_REGS + 8, 2, ~0x0200u);
+    command(&s, 0xe000, 0, 0, 0);
+    CHECK(!(s.state.cdb.hirq & 0x0200) && s.state.cdb.auth_cycles);
+    command(&s, 0xe100, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0xffff && cr(&s, 1) == 0xffff);
+    saturn_cd_advance(&s, s.state.cdb.auth_cycles);
+    CHECK(s.state.cdb.hirq & 0x0200);
+    command(&s, 0xe100, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0 && cr(&s, 1) == 4);
+    saturn_cd_advance(&s, s.state.cdb.auth_seek_cycles);
+    command(&s, 0xe100, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0x0100 && cr(&s, 1) == 4);
+
     printf(fails ? "saturn_cd: FAIL\n" : "saturn_cd: ok\n");
     return fails != 0;
 }

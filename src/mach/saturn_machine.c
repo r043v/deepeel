@@ -6,6 +6,7 @@
 #include "../platform/saturn/vulkan_video.h"
 #endif
 #include "saturn_devices.h"
+#include "saturn_replay.h"
 #include "../explore/core.h"
 
 #include <inttypes.h>
@@ -54,6 +55,7 @@ typedef struct {
     const DpObservers *observers;
     SaturnCapturePicture *capture_picture;
     int omit_capture_image, fast_playback;
+    const char *handoff_capture;
     void *user;
     int alternate;
     int trace_cd, trace_after_cd;
@@ -274,12 +276,14 @@ static uint64_t state_hash(DpMachine *m)
     DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
+    const uint64_t smpc_timing = ((hw->smpc_done ? hw->smpc_done - hw->cycles : 0) << 1) |
+                                 hw->master_nmi_pending;
     const uint64_t sprite_cycles = hw->sprite_end_at ? hw->sprite_end_at - hw->cycles : 0;
     const uint64_t sprite_timing = (sprite_cycles << 1) | hw->vdp1_manual_pending;
     uint64_t rtc = hw->smpc_time_set;
     for (unsigned i = 0; i < sizeof hw->smpc_rtc; i++) rtc = (rtc << 8) | hw->smpc_rtc[i];
     return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
-           mix(sprite_timing) ^ mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
+           mix(sprite_timing) ^ mix(smpc_timing) ^ mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
 }
 
 static int get_regs(DpMachine *m, DpRegState *out)
@@ -649,14 +653,69 @@ int dp_saturn_capture_picture(DpMachine *m, DpDsyWriter *writer, uint32_t frame,
     return ok;
 }
 
+// Save the normal comparison domains and the full runtime state at the IP entry.
+static int capture_handoff(DpSaturn *s)
+{
+    saturn_flush(&s->runtime);
+    const int omit_image = s->omit_capture_image;
+    s->omit_capture_image = 1;
+    DpDomain blocks[32];
+    const SaturnState *hw = &s->runtime.state;
+    const DpDomain extra[] = {
+        { "framebuf", hw->framebuffer, sizeof hw->framebuffer },
+        { "backup", hw->backup, sizeof hw->backup },
+        { "onchip", hw->onchip, sizeof hw->onchip },
+        { "onchips", hw->slave.onchip, sizeof hw->slave.onchip },
+        { "cdreg", hw->cd, sizeof hw->cd },
+        { "smpcrtc", hw->smpc_rtc, sizeof hw->smpc_rtc },
+        { "smpcmem", hw->smem, sizeof hw->smem },
+        { "satstate", (const uint8_t *)hw, sizeof *hw },
+    };
+    const unsigned extra_count = sizeof extra / sizeof *extra;
+    unsigned n = domains(&s->machine, blocks, 32 - extra_count);
+    s->omit_capture_image = omit_image;
+    for (unsigned i = 0; i < extra_count; ++i) blocks[n++] = extra[i];
+    const char *names[32];
+    const uint8_t *data[32];
+    uint32_t lengths[32];
+    for (unsigned i = 0; i < n; ++i) {
+        names[i] = blocks[i].name;
+        data[i] = blocks[i].data;
+        lengths[i] = blocks[i].len;
+    }
+    DpDsyWriter writer = {0};
+    const char *path = s->handoff_capture;
+    s->handoff_capture = NULL;
+    if (!dp_dsy_open_ex(&writer, path, 1, 1)) {
+        perror(path);
+        return 0;
+    }
+    const int ok = dp_dsy_frame(&writer, 1, n, names, data, lengths);
+    dp_dsy_close(&writer);
+    if (ok)
+        fprintf(stderr, "deepeel saturn: handoff PC=%08x frame=%llu clock=%llu saved to %s\n",
+                s->runtime.state.cpu.pc, (unsigned long long)s->runtime.state.frame,
+                (unsigned long long)s->runtime.state.cycles, path);
+    else
+        fprintf(stderr, "deepeel saturn: could not write handoff to %s\n", path);
+    return ok;
+}
+
 void dp_saturn_prepare_playback(DpMachine *m)
 {
     DpSaturn *s = m->impl;
     // This machine is consumed by playback, where no exploration provenance is exported.
     if (!s->trace_cd && !s->trace_after_cd) s->runtime.observe = NULL;
     s->runtime.copy = NULL;
+    s->handoff_capture = getenv("DEEPEEL_SAT_HANDOFF");
     s->fast_playback = !getenv("DP_SATURN_TRACE") && !getenv("DEEPEEL_SAT_WATCHPC") &&
                        !getenv("DEEPEEL_SAT_HIST");
+}
+
+int dp_saturn_handoff_pending(DpMachine *m)
+{
+    const DpSaturn *s = m->impl;
+    return s->handoff_capture != NULL;
 }
 
 static int step_playback_frame(DpSaturn *s)
@@ -680,12 +739,15 @@ static int advance_frame(DpMachine *m, int draw)
 {
     (void)draw;
     DpSaturn *s = m->impl;
-    if (s->fast_playback) {
+    if (s->fast_playback && !s->handoff_capture) {
         if (!step_playback_frame(s)) return 0;
     } else {
         const uint64_t start = frame(m);
-        while (frame(m) == start)
+        while (frame(m) == start) {
+            if (s->handoff_capture && saturn_physical(s->runtime.state.cpu.pc) == s->image->entry &&
+                !capture_handoff(s)) return 0;
             if (!run(m)) return 0;
+        }
     }
     {   // DEEPEEL_SAT_WRAMDUMP=FILE with DEEPEEL_SAT_WRAMDUMP_FRAME=N: raw work RAM (LWRAM then HWRAM) and slave pc at frame N (diagnostic)
         const char *wf = getenv("DEEPEEL_SAT_WRAMDUMP");
@@ -962,6 +1024,13 @@ static void hle_write32(void *context, uint32_t address, uint32_t value)
 static const uint8_t *g_bios;
 static size_t g_bios_size;
 void dp_saturn_set_bios(const uint8_t *bios, size_t size) { g_bios = bios; g_bios_size = size; }
+
+int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned language)
+{
+    DpSaturn *s = m->impl;
+    return saturn_replay_saturnus_rtc(&s->runtime, initial_time, language);
+}
+
 
 // DP_SATURN_HWTRACE=file: every CPU/DMA access to a hardware register as 20-byte little-endian records {frame, pc, addr, value, info},
 // info = write | width << 8 | cpu << 16 (the same layout the patched Yabause oracle writes with YB_HWTRACE): see src/core/desync_hw.c.

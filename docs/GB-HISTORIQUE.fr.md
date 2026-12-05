@@ -5675,3 +5675,5 @@ de réponse au sein des commandes alignées.
 un écart affiche les deux journaux par paires.
 
 - Saturn accepte les films BK2 Saturnus à manettes numériques et conserve la connexion du second port indiquée dans le film.
+
+- Saturn accepte les CUE à pistes BIN séparées et peut capturer le passage de main à l’IP avec `DEEPEEL_SAT_HANDOFF`.

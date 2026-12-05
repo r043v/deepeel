@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "saturn.h"
 #include "saturn_devices.h"
+#include "saturn_replay.h"
 #include "../src/platform/saturn/saturn_platform.h"
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "line %d: %s\n", __LINE__, #test); return 1; } } while (0)
@@ -101,5 +102,23 @@ int main(void)
     CHECK(saturn_peek(&s, 0x25890018) == 0x21);
     CHECK(saturn_peek(&s, 0x25890019) == 0);
     CHECK(saturn_peek(&s, 0x25890025) == 150);
+    const uint32_t sleep_pc = 0x06004000, handler = sleep_pc + 16, stack = 0x06008000;
+    saturn_reset(&s, sleep_pc, stack);
+    saturn_poke(&s, sleep_pc, 0x00);
+    saturn_poke(&s, sleep_pc + 1, 0x1b);    // SLEEP
+    seed32(&s, s.state.cpu.vbr + 11 * 4, handler);
+    saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, SATURN_SMPC_CKCHG352);
+    CHECK(saturn_step(&s) && s.state.cpu.stop == SATURN_SLEEP);
+    for (unsigned i = 0; i < 2048 && s.state.cpu.pc != handler; ++i)
+        CHECK(saturn_step(&s));
+    CHECK(s.state.cpu.pc == handler && s.state.cpu.stop == SATURN_RUNNING);
+    CHECK(!s.state.smpc_done && !s.state.master_nmi_pending);
+    CHECK(peek32(&s, stack - 8) == sleep_pc + 2);
+    CHECK(peek32(&s, stack - 4) == 0xf0);
+
+    CHECK(!saturn_replay_saturnus_rtc(&s, "2010-02-29T00:00:00", 5));
+    CHECK(saturn_replay_saturnus_rtc(&s, "2010-01-01T00:00:00", 5));
+    CHECK(s.state.smpc_time_set && s.state.smem[3] == 5);
+    CHECK(s.state.smpc_rtc[0] == 0x20 && s.state.smpc_rtc[1] == 0x10 && s.state.smpc_rtc[2] == 0x51);
     return 0;
 }

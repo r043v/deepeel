@@ -2107,10 +2107,17 @@ static int cmd_saturn(int argc, char **argv)
             m->close(m); saturn_image_close(&image);
             return 2;
         }
-        dp_tasshot_emu(argv[3], saturn_movie.frames, saturn_tas, saturn_source, sizeof saturn_source);
+        dp_tasshot_emu(image.data_path ? image.data_path : argv[3], saturn_movie.frames, saturn_tas, saturn_source, sizeof saturn_source);
         if (!*saturn_source) {
             fprintf(stderr, "deepeel saturn: TASVideos could not resolve the source emulator for %s (%u frames)\n",
                     saturn_tas, saturn_movie.frames);
+            dp_movie_free(&saturn_movie);
+            m->close(m); saturn_image_close(&image);
+            return 2;
+        }
+        if (!strcmp(saturn_source, "BizHawk 2.4.2") &&
+            !dp_saturn_replay_rtc(m, saturn_movie.saturn_initial_time, saturn_movie.saturn_language)) {
+            fprintf(stderr, "deepeel saturn: BizHawk 2.4.2 replay requires deterministic RTC and language settings\n");
             dp_movie_free(&saturn_movie);
             m->close(m); saturn_image_close(&image);
             return 2;
@@ -2272,6 +2279,10 @@ static int cmd_saturn(int argc, char **argv)
             int pw = 0, ph = 0;
             FILE *o = m->render(m, px, DP_PICTURE_MAX, &pw, &ph) ? fopen(ppm, "wb") : NULL;
             if (o) { fprintf(o, "P6\n%d %d\n255\n", pw, ph); for (int i = 0; i < pw * ph; i++) { fputc(px[i] >> 16, o); fputc(px[i] >> 8, o); fputc(px[i], o); } fclose(o); }
+        }
+        if (dp_saturn_handoff_pending(m)) {
+            fprintf(stderr, "deepeel saturn: handoff PC %08x was not reached\n", image.entry);
+            ok = 0;
         }
         if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
         dp_movie_free(&saturn_movie);

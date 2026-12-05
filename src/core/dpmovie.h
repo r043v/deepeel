@@ -5,7 +5,14 @@
 /* C6/E12: one movie type for the kernel. Every platform loader (NES FM2/BK2, PCE, Mega Drive
  * GMV/BK2) yields per-frame pad bytes in its own layout; dp_movie_load converts them once to
  * the kernel's DpInput masks (core/dpmachine.h) so the explorer sees a single representation. */
-typedef struct { uint32_t *masks; uint32_t frames; uint8_t *sram; size_t sram_size; } DpMovie;
+typedef struct {
+    uint32_t *masks;
+    uint32_t frames;
+    uint8_t *sram;
+    size_t sram_size;
+    char saturn_initial_time[20];
+    unsigned saturn_language;
+} DpMovie;
 #define DP_MOVIE_RESET (1u << 13)
 #define DP_MOVIE_RESET_DELAY_SHIFT 14
 int dp_movie_snes_load(const char *path, DpMovie *out, char *err, size_t errsz);
