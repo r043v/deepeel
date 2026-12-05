@@ -590,9 +590,10 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
 {
     DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
-    static uint8_t cdlog[4112], irqlog[4112], irqlog68[4112];
+    static uint8_t cdlog[4112], irqlog[4112], irqlog68[4112], dmalog[4112];
     saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, 0, irqlog);
     saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, 1, irqlog68);   // interrupts taken by every CPU: clock, pc, vector, source, cpu, level
+    saturn_dmalog_export(&((DpSaturn *)m->impl)->runtime, dmalog);   // SCU DMA bursts: source, destination, count, increment — desync sees every texture/FMV upload
     saturn_cd_export_log(&((DpSaturn *)m->impl)->runtime, cdlog);   // CD block commands and responses, as the oracle patch exports them
     static uint8_t sh2[2][0x60];   // master and slave registers, bus order: r0-r15 pc pr sr gbr vbr mach macl
     for (int k = 0; k < 2; k++) {
@@ -630,12 +631,13 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
             picture->height = h;
         }
     }
-    const DpDomain d[17] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
+    const DpDomain d[18] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
                             { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog },
                             { "sound", (uint8_t *)hw->sound, sizeof hw->sound },
                             { "vdp2reg", (uint8_t *)hw->vdp2_regs, sizeof hw->vdp2_regs }, { "vdp1", hw->vdp1, sizeof hw->vdp1 }, { "vdp1reg", hw->vdp1_regs, sizeof hw->vdp1_regs },
                             { "sh2", sh2[0], sizeof sh2[0] }, { "sh2s", sh2[1], sizeof sh2[1] }, { "scu", hw->scu, sizeof hw->scu },
-                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image }, { "irqlog", irqlog, sizeof irqlog }, { "irqlog68", irqlog68, sizeof irqlog68 } };
+                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image }, { "irqlog", irqlog, sizeof irqlog }, { "irqlog68", irqlog68, sizeof irqlog68 },
+                            { "dmalog", dmalog, sizeof dmalog } };
     unsigned n = 0;
     for (unsigned i = 0; i < sizeof d / sizeof *d && n < max; ++i) {
         if (s->omit_capture_image && i == IMAGE_DOMAIN) continue;
@@ -1196,6 +1198,12 @@ static int render_picture(DpMachine *m, uint32_t *argb, unsigned cap, int *w, in
     if (cap < SATURN_VDP_MAX_W * SATURN_VDP_MAX_H) return 0;
     unsigned uw, uh;
     render_frame(m->impl, argb, &uw, &uh);  // Display-off frames are valid black frames.
+    // 352-mode frames keep the right 32 columns for overscan: pictures show the 320 visible ones (the oracle's crop).
+    if (uw > 320u) {   // rows stay untouched; the stride shrinks, so the rows shift left in place
+        for (unsigned y = 0; y < uh; y++)
+            memmove(argb + y * 320, argb + y * uw, 320 * sizeof *argb);
+        uw = 320;
+    }
     *w = (int)uw; *h = (int)uh;
     return 1;
 }
