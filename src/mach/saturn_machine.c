@@ -1198,12 +1198,6 @@ static int render_picture(DpMachine *m, uint32_t *argb, unsigned cap, int *w, in
     if (cap < SATURN_VDP_MAX_W * SATURN_VDP_MAX_H) return 0;
     unsigned uw, uh;
     render_frame(m->impl, argb, &uw, &uh);  // Display-off frames are valid black frames.
-    // 352-mode frames keep the right 32 columns for overscan: pictures show the 320 visible ones (the oracle's crop).
-    if (uw > 320u) {   // rows stay untouched; the stride shrinks, so the rows shift left in place
-        for (unsigned y = 0; y < uh; y++)
-            memmove(argb + y * 320, argb + y * uw, 320 * sizeof *argb);
-        uw = 320;
-    }
     *w = (int)uw; *h = (int)uh;
     return 1;
 }

@@ -230,10 +230,8 @@ void dp_saturn_present_record(DpSaturnPresent *p, VkCommandBuffer cmd, VkBuffer 
                        VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
         const int32_t x = (p->extent.width - dw) / 2, y = (p->extent.height - dh) / 2;
-        // 352-mode frames keep the right 32 columns for overscan: present only the 320 visible ones (the oracle's crop).
-        const uint32_t visible_w = w > 320u ? 320u : w;
         const VkImageBlit blit = {
-            .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .srcOffsets = {{0, 0, 0}, {visible_w, h, 1}},
+            .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .srcOffsets = {{0, 0, 0}, {w, h, 1}},
             .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstOffsets = {{x, y, 0}, {x + dw, y + dh, 1}},
         };
         vkCmdBlitImage(cmd, p->source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
