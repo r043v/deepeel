@@ -1,5 +1,8 @@
+#include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include "saturn.h"
 #include "saturn_devices.h"
 #include "saturn_replay.h"
@@ -28,6 +31,111 @@ static int call(Saturn *s, uint32_t pc, uint32_t arg1, uint32_t arg2, uint32_t a
 static void seed32(void *context, uint32_t address, uint32_t value)
 {
     for (unsigned i = 0; i < 4; i++) saturn_poke(context, address + i, value >> (24 - 8 * i));
+}
+
+static int test_handoff_and_nvram(void)
+{
+    static const uint8_t disc[2048];
+    static const uint8_t bios[] = {
+        0, 0, 0, 8, 0x06, 0, 0x80, 0,  // Reset PC and SP.
+        0xd1, 0x01, 0x41, 0x2b, 0xe0, 0x2a, 0, 9, // MOV.L; JMP; MOV #42,R0 (delay slot).
+        0x06, 0, 0x2e, 0,
+    };
+    const SaturnImage image = {
+        .entry = 0x06002e00, .sector_size = sizeof disc,
+        .disc = disc, .disc_size = sizeof disc,
+    };
+    char first[] = "/tmp/deepeel-saturn-nvram-a.XXXXXX";
+    char second[] = "/tmp/deepeel-saturn-nvram-b.XXXXXX";
+    int a = mkstemp(first), b = mkstemp(second);
+    CHECK(a >= 0 && b >= 0);
+    close(a);
+    close(b);
+    CHECK(unlink(first) == 0);
+    dp_saturn_set_bios(bios, sizeof bios);
+    DpMachine *m = dp_machine_saturn(&image);
+    CHECK(m && dp_saturn_nvram_load(m, first));
+    CHECK(dp_saturn_replay_rtc(m, "2010-01-01T00:00:00", 5));
+    m->poke(m, 0x00180101, 0x6a);
+    char cache[] = "/tmp/deepeel-saturn-boot.XXXXXX";
+    CHECK(mkdtemp(cache));
+    int hit;
+    CHECK(dp_saturn_boot_cached(m, cache, "test", NULL, &hit) && !hit);
+    CHECK(m->pc(m) == image.entry);
+    DpRegState regs;
+    CHECK(m->get_regs(m, &regs) && regs.v[0] == 42);
+    CHECK(dp_saturn_nvram_save(m, first));
+    m->close(m);
+
+    m = dp_machine_saturn(&image);
+    CHECK(m && dp_saturn_nvram_load(m, first));
+    CHECK(m->fetch(m, 0x00180101) == 0x6a);
+    CHECK(!dp_saturn_nvram_load(m, second));
+    m->poke(m, 0x00180101, 0x7b);  // A different backup must use a separate boot state.
+    CHECK(dp_saturn_boot_cached(m, cache, "test", NULL, &hit) && !hit);
+    CHECK(m->pc(m) == image.entry);
+    m->close(m);
+
+    m = dp_machine_saturn(&image);
+    CHECK(m && dp_saturn_nvram_load(m, first));
+    CHECK(dp_saturn_boot_cached(m, cache, "test", NULL, &hit) && hit);
+    CHECK(m->get_regs(m, &regs) && regs.v[0] == 42);
+    CHECK(dp_saturn_nvram_save(m, second));
+    FILE *f = fopen(first, "rb"), *g = fopen(second, "rb");
+    CHECK(f && g);
+    for (int ch; (ch = fgetc(f)) != EOF;) CHECK(ch == fgetc(g));
+    CHECK(fgetc(g) == EOF && !ferror(f) && !ferror(g));
+    fclose(f);
+    fclose(g);
+    DIR *dir = opendir(cache);
+    CHECK(dir);
+    for (struct dirent *entry; (entry = readdir(dir));) {
+        if (entry->d_name[0] == '.') continue;
+        char path[sizeof cache + 256];
+        snprintf(path, sizeof path, "%s/%s", cache, entry->d_name);
+        CHECK(unlink(path) == 0);
+    }
+    closedir(dir);
+    CHECK(rmdir(cache) == 0);
+    unlink(first);
+    unlink(second);
+    m->close(m);
+    dp_saturn_set_bios(NULL, 0);
+    return 0;
+}
+
+static int test_profile_hle(void)
+{
+    static uint8_t disc[2048];
+    static uint8_t ip[0x88] = {
+        0xd1, 0x0d, 0x20, 0x0a, 0x62, 0x12, 0x21, 0x1a, 0x22, 0x28, 0x89, 0,
+        [0x84] = 0xe0, 0x2a, 0, 9,  // MOV #42,R0; NOP.
+    };
+    const SaturnImage image = {
+        .entry = 0x06002e00, .base = 0x06002d7c, .size = sizeof ip, .bytes = ip,
+        .sector_size = sizeof disc, .disc = disc, .disc_size = sizeof disc,
+    };
+    CHECK(!dp_machine_saturn_hle(&image, DP_SATURN_BIOS_DEFAULT));
+    const DpSaturnBiosProfile profiles[] = { DP_SATURN_BIOS_JP_100, DP_SATURN_BIOS_US_100A };
+    for (unsigned i = 0; i < sizeof profiles / sizeof profiles[0]; ++i) {
+        DpMachine *m = dp_machine_saturn_hle(&image, profiles[i]);
+        CHECK(m && m->pc(m) == image.entry && m->frame(m) == 0);
+        CHECK(m->fetch(m, 0x06000208) == (i ? '0' : 'D'));
+        CHECK(m->fetch(m, 0x06000220) == (i ? 0x5b : 0x17));
+        CHECK(m->fetch(m, 0x00000804) == 0);
+        CHECK(m->fetch(m, 0x00180001) == 0);
+        CHECK(m->fetch(m, 0x06002d7c) == (i ? 0 : 6));
+        CHECK(m->fetch(m, 0x06002d80) == (i ? 0x62 : 0));
+        DpMachine *worker = m->clone(m, 0);
+        CHECK(worker && worker->pc(worker) == image.entry);
+        CHECK(worker->fetch(worker, 0x06000208) == (i ? '0' : 'D'));
+        worker->close(worker);
+        DpRegState regs;
+        CHECK(m->run(m) && m->get_regs(m, &regs) && regs.v[0] == 42);
+        m->close(m);
+        ip[0] = 0;  // A custom preamble stays intact.
+    }
+    return 0;
 }
 
 int main(void)
@@ -120,5 +228,5 @@ int main(void)
     CHECK(saturn_replay_saturnus_rtc(&s, "2010-01-01T00:00:00", 5));
     CHECK(s.state.smpc_time_set && s.state.smem[3] == 5);
     CHECK(s.state.smpc_rtc[0] == 0x20 && s.state.smpc_rtc[1] == 0x10 && s.state.smpc_rtc[2] == 0x51);
-    return 0;
+    return test_handoff_and_nvram() || test_profile_hle();
 }

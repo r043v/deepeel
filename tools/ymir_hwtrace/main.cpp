@@ -17,6 +17,7 @@ extern "C" {
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <vector>
 
@@ -32,8 +33,17 @@ static uint8 g_irq[256][16];
 static uint32 g_irq_total;
 struct PcTracer final : debug::ISH2Tracer {
     uint32 cpu;
+    uint32 handoff_pc = 0;
+    std::function<void(uint32)> handoff;
     explicit PcTracer(uint32 c) : cpu(c) {}
-    void ExecuteInstruction(uint32 pc, uint16, bool) override { g_pc = pc; g_cpu = cpu; }
+    void ExecuteInstruction(uint32 pc, uint16, bool) override {
+        g_pc = pc;
+        g_cpu = cpu;
+        if (handoff_pc && (pc & 0x1fffffffu) == handoff_pc) {
+            handoff_pc = 0;
+            handoff(pc);
+        }
+    }
     void Interrupt(uint8 vec, uint8 level, sh2::InterruptSource, uint32 pc) override {
         if (cpu) return;
         uint8 *e = g_irq[g_irq_total++ & 255u];
@@ -89,6 +99,16 @@ static void probe(int write, uint32 addr, unsigned width, uint32 value) {
 
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: %s BIOS DISC.mds FRAMES OUT.hw [OUT.dsy]\n", argv[0]); return 2; }
+    uint32 handoff_pc = 0;
+    if (const char *arg = getenv("YMIR_HANDOFF_PC")) {
+        char *end;
+        const unsigned long pc = strtoul(arg, &end, 16);
+        if (argc < 6 || end == arg || *end || !pc || pc > 0x1fffffffu) {
+            fprintf(stderr, "YMIR_HANDOFF_PC requires a physical hexadecimal PC and OUT.dsy\n");
+            return 2;
+        }
+        handoff_pc = static_cast<uint32>(pc);
+    }
     std::ifstream f(argv[1], std::ios::binary);
     std::vector<uint8> bios((std::istreambuf_iterator<char>(f)), {});
     if (bios.size() != sys::kIPLSize) { fprintf(stderr, "BIOS must be %zu bytes\n", (size_t)sys::kIPLSize); return 1; }
@@ -116,7 +136,8 @@ int main(int argc, char **argv) {
     sys::g_busProbe = probe;
     const int frames = atoi(argv[3]);
     DpDsyWriter out{};
-    if (!g_out || (argc > 5 && !dp_dsy_open_ex(&out, argv[5], 0, dp_dsy_env_interval()))) {
+    if (!g_out || (argc > 5 && !dp_dsy_open_ex(&out, argv[5], handoff_pc != 0,
+                                               handoff_pc ? 30 : dp_dsy_env_interval()))) {
         fprintf(stderr, "cannot open capture output\n");
         if (g_out) fclose(g_out);
         return 1;
@@ -134,11 +155,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    bool ok = true;
-    for (int i = 0; ok && i < frames; i++) {
-        g_frame = (uint32)i;
-        saturn.RunFrame();
-        if (!out.f) continue;
+    const auto capture = [&](uint32 frame, uint32 master_pc) {
         for (size_t j = 0; j < NDOM; ++j) {
             if (j == 4 || j == 5 || j >= 11) continue;
             for (uint32 offset = 0; offset < sizes[j]; ++offset) {
@@ -152,10 +169,27 @@ int main(int argc, char **argv) {
             uint32 w[24] = {};
             for (int r = 0; r < 16; r++) w[r] = p.R(r);
             w[16] = p.PC(); w[17] = p.PR(); w[18] = p.SR().u32; w[19] = p.GBR(); w[20] = p.VBR(); w[21] = p.MAC().H; w[22] = p.MAC().L;
+            if (k == 0 && master_pc) w[16] = master_pc;
             uint8 *o = domains[11 + k].data();
             for (int i = 0; i < 24; i++) for (int b = 0; b < 4; b++) o[i * 4 + b] = (uint8)(w[i] >> (24 - 8 * b));
         }
-        ok = dp_dsy_frame(&out, (uint32)i + 1, domains.size(), names, data, sizes);
+        return dp_dsy_frame(&out, frame, domains.size(), names, data, sizes) != 0;
+    };
+    bool ok = true, reached = false;
+    master.handoff_pc = handoff_pc;
+    master.handoff = [&](uint32 pc) {
+        reached = true;
+        ok = capture(1, pc);
+        fprintf(stderr, "Ymir handoff PC=%08x frame=%u\n", pc, g_frame);
+    };
+    for (int i = 0; ok && !reached && i < frames; i++) {
+        g_frame = (uint32)i;
+        saturn.RunFrame();
+        if (out.f && !handoff_pc) ok = capture((uint32)i + 1, 0);
+    }
+    if (handoff_pc && !reached) {
+        fprintf(stderr, "Ymir did not reach handoff PC=%08x\n", handoff_pc);
+        ok = false;
     }
     if (out.f) dp_dsy_close(&out);
     fclose(g_out);

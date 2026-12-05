@@ -114,6 +114,15 @@ int main(void)
     ok &= compare(v, "crop of high resolution bitmap layers", NULL);
     reg(0x00, 0x8000);
 
+    reg(0x110, 0x002f);
+    reg(0x112, 0x002a);
+    reg(0x114, 0x0020);
+    reg(0x116, 0x01c0);
+    reg(0x11a, 0x0100);
+    reg(0x11e, 0x00ff);
+    ok &= compare(v, "independent signed color offsets", NULL);
+    reg(0x110, 0);
+
     reg(0x20, 0);
     reg(0xe0, 0x20);
     reg(0xf0, 0x07);

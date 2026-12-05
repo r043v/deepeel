@@ -1,6 +1,7 @@
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
 #include "../core/desync.h"
+#include "../core/sha256.h"
 #include "saturn_vdp.h"
 #ifdef DP_HAS_SATURN_VULKAN
 #include "../platform/saturn/vulkan_video.h"
@@ -10,8 +11,10 @@
 #include "../explore/core.h"
 
 #include <inttypes.h>
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <unistd.h>
 #ifdef DP_HAS_GUI
 #include <SDL.h>
 #endif
@@ -55,6 +58,7 @@ typedef struct {
     const DpObservers *observers;
     SaturnCapturePicture *capture_picture;
     int omit_capture_image, fast_playback;
+    DpSaturnBiosProfile bios_profile;
     const char *handoff_capture;
     void *user;
     int alternate;
@@ -661,6 +665,16 @@ static int capture_handoff(DpSaturn *s)
     s->omit_capture_image = 1;
     DpDomain blocks[32];
     const SaturnState *hw = &s->runtime.state;
+    // Platform-independent values for desync. The full satstate below is native.
+    const uint64_t timing[] = {
+        hw->cycles, hw->frame, hw->slave_cycles, hw->video_phase,
+        hw->irq_pending, hw->smpc_done, hw->smpc_rtc_next, hw->sprite_end_at,
+        hw->ev_n, hw->ev_lost,
+    };
+    uint8_t satclock[sizeof timing];
+    for (unsigned i = 0; i < sizeof timing / sizeof *timing; ++i)
+        for (unsigned byte = 0; byte < 8; ++byte)
+            satclock[i * 8 + byte] = (uint8_t)(timing[i] >> (byte * 8));
     const DpDomain extra[] = {
         { "framebuf", hw->framebuffer, sizeof hw->framebuffer },
         { "backup", hw->backup, sizeof hw->backup },
@@ -669,6 +683,7 @@ static int capture_handoff(DpSaturn *s)
         { "cdreg", hw->cd, sizeof hw->cd },
         { "smpcrtc", hw->smpc_rtc, sizeof hw->smpc_rtc },
         { "smpcmem", hw->smem, sizeof hw->smem },
+        { "satclock", satclock, sizeof satclock },
         { "satstate", (const uint8_t *)hw, sizeof *hw },
     };
     const unsigned extra_count = sizeof extra / sizeof *extra;
@@ -686,7 +701,7 @@ static int capture_handoff(DpSaturn *s)
     DpDsyWriter writer = {0};
     const char *path = s->handoff_capture;
     s->handoff_capture = NULL;
-    if (!dp_dsy_open_ex(&writer, path, 1, 1)) {
+    if (!dp_dsy_open_ex(&writer, path, 1, 30)) {
         perror(path);
         return 0;
     }
@@ -716,6 +731,190 @@ int dp_saturn_handoff_pending(DpMachine *m)
 {
     const DpSaturn *s = m->impl;
     return s->handoff_capture != NULL;
+}
+
+int dp_saturn_boot_to_ip(DpMachine *m, int (*interrupted)(void))
+{
+    DpSaturn *s = m->impl;
+    Saturn *runtime = &s->runtime;
+    if (!runtime->bios || !s->image->sector_size) return 0;
+    // A cold runtime already has the SMPC's default date. A configured
+    // clock lets the BIOS proceed without a language or clock dialog.
+    runtime->state.smpc_time_set = 1;
+    // Keep absolute time and all pending events. The first IP instruction belongs
+    // to the caller, including when a capture was requested at that boundary.
+    for (uint64_t steps = 0; steps < UINT64_C(1800000000) && runtime->state.frame < 1800; ++steps) {
+        if (interrupted && interrupted()) return 0;
+        if (saturn_physical(runtime->state.cpu.pc) == s->image->entry) {
+            saturn_flush(runtime);
+            return 1;
+        }
+        if (!saturn_step(runtime)) return 0;
+    }
+    return 0;
+}
+
+static const uint8_t nvram_magic[] = { 'D', 'P', 'S', 'A', 'T', 'N', 'V', 1 };
+
+static void saturn_format_backup(Saturn *runtime)
+{
+    static const char tag[] = "BackUpRam Format";
+    for (unsigned i = 0; i < sizeof runtime->state.backup; i += 2) {
+        saturn_poke(runtime, 0x00180000u + i, 0xff);
+        saturn_poke(runtime, 0x00180001u + i, i < 128 ? (uint8_t)tag[(i / 2) % 16] : 0);
+    }
+}
+
+int dp_saturn_nvram_load(DpMachine *m, const char *path)
+{
+    DpSaturn *s = m->impl;
+    Saturn *r = &s->runtime;
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        if (errno != ENOENT) return 0;
+        if (!r->bios && !s->bios_profile) saturn_format_backup(r);
+        return 1;
+    }
+    uint8_t magic[sizeof nvram_magic], smem[4], rtc[7], ste, backup[sizeof r->state.backup];
+    int ok = fread(magic, 1, sizeof magic, f) == sizeof magic &&
+             !memcmp(magic, nvram_magic, sizeof magic) &&
+             fread(smem, 1, sizeof smem, f) == sizeof smem &&
+             fread(rtc, 1, sizeof rtc, f) == sizeof rtc &&
+             fread(&ste, 1, 1, f) == 1 && ste <= 1 &&
+             fread(backup, 1, sizeof backup, f) == sizeof backup &&
+             fgetc(f) == EOF && !ferror(f);
+    if (fclose(f)) ok = 0;
+    if (!ok) { errno = EINVAL; return 0; }
+    memcpy(r->state.smem, smem, sizeof smem);
+    memcpy(r->state.smpc_rtc, rtc, sizeof rtc);
+    r->state.smpc_time_set = ste;
+    for (unsigned i = 0; i < sizeof backup; ++i) saturn_poke(r, 0x00180000u + i, backup[i]);
+    return 1;
+}
+
+static int saturn_save_file(const char *path, int (*write_data)(FILE *, const void *),
+                            const void *data)
+{
+    char *temp = malloc(strlen(path) + sizeof ".XXXXXX");
+    if (!temp) return 0;
+    sprintf(temp, "%s.XXXXXX", path);
+    int fd = mkstemp(temp);
+    if (fd < 0) { free(temp); return 0; }
+    FILE *f = fdopen(fd, "wb");
+    int ok = f && write_data(f, data) && fflush(f) == 0 && fsync(fd) == 0;
+    if (f ? fclose(f) : close(fd)) ok = 0;
+    if (ok) ok = rename(temp, path) == 0;
+    if (!ok) {
+        const int error = errno;
+        unlink(temp);
+        errno = error;
+    }
+    free(temp);
+    return ok;
+}
+
+static int write_nvram(FILE *f, const void *data)
+{
+    const SaturnState *hw = data;
+    return fwrite(nvram_magic, 1, sizeof nvram_magic, f) == sizeof nvram_magic &&
+             fwrite(hw->smem, 1, sizeof hw->smem, f) == sizeof hw->smem &&
+             fwrite(hw->smpc_rtc, 1, sizeof hw->smpc_rtc, f) == sizeof hw->smpc_rtc &&
+             fwrite(&hw->smpc_time_set, 1, 1, f) == 1 &&
+             fwrite(hw->backup, 1, sizeof hw->backup, f) == sizeof hw->backup;
+}
+
+int dp_saturn_nvram_save(DpMachine *m, const char *path)
+{
+    DpSaturn *s = m->impl;
+    saturn_flush(&s->runtime);
+    return saturn_save_file(path, write_nvram, &s->runtime.state);
+}
+
+typedef struct {
+    char key[65];
+    char checksum[65];
+    SaturnState state;
+} SaturnBootCache;
+
+static const uint8_t boot_cache_magic[] = { 'D', 'P', 'S', 'A', 'T', 'B', 'C', 1 };
+
+static int write_boot_cache(FILE *f, const void *data)
+{
+    return fwrite(boot_cache_magic, sizeof boot_cache_magic, 1, f) == 1 &&
+           fwrite(data, sizeof(SaturnBootCache), 1, f) == 1;
+}
+
+// A cache entry describes a specific cold start, including the battery-backed
+// bytes. Retaining the mapped BIOS also keeps its revision-specific services.
+int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build_id,
+                          int (*interrupted)(void), int *hit)
+{
+    DpSaturn *s = m->impl;
+    Saturn *r = &s->runtime;
+    *hit = 0;
+    if (!r->bios || !s->image->sector_size) return 0;
+    if (!build_id) return dp_saturn_boot_to_ip(m, interrupted);
+    if (interrupted && interrupted()) return 0;
+
+    SaturnBootCache *cache = calloc(1, sizeof *cache);
+    if (!cache) return 0;
+    struct {
+        unsigned entry, sector, header;
+        int interp_only;
+        char bios[65], disc[65], toc[65], initial[65], build[65];
+    } identity;
+    memset(&identity, 0, sizeof identity);
+    identity.entry = s->image->entry;
+    identity.sector = r->disc_sector;
+    identity.header = r->disc_header;
+    identity.interp_only = r->interp_only;
+    dp_sha256_hex(r->bios, r->bios_size, identity.bios);
+    dp_sha256_hex(r->disc, r->disc_size, identity.disc);
+    if (interrupted && interrupted()) { free(cache); return 0; }
+    dp_sha256_hex((const uint8_t *)&s->image->toc, sizeof s->image->toc, identity.toc);
+    dp_sha256_hex((const uint8_t *)&r->state, sizeof r->state, identity.initial);
+    dp_sha256_hex((const uint8_t *)build_id, strlen(build_id), identity.build);
+    char key[65];
+    dp_sha256_hex((const uint8_t *)&identity, sizeof identity, key);
+
+    char *path = malloc(strlen(directory) + sizeof key + sizeof "/.boot");
+    if (!path) { free(cache); return 0; }
+    sprintf(path, "%s/%s.boot", directory, key);
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        uint8_t magic[sizeof boot_cache_magic];
+        int valid = fread(magic, sizeof magic, 1, f) == 1 &&
+                    !memcmp(magic, boot_cache_magic, sizeof magic) &&
+                    fread(cache, sizeof *cache, 1, f) == 1 &&
+                    fgetc(f) == EOF && !ferror(f);
+        fclose(f);
+        if (valid && !memcmp(cache->key, key, sizeof key)) {
+            char checksum[65];
+            dp_sha256_hex((const uint8_t *)&cache->state, sizeof cache->state, checksum);
+            if (!memcmp(cache->checksum, checksum, sizeof checksum) &&
+                !cache->state.in_slave &&
+                saturn_physical(cache->state.cpu.pc) == s->image->entry) {
+                memcpy(&r->state, &cache->state, sizeof r->state);
+                r->owed = 0;
+                saturn_flush(r);
+                *hit = 1;
+                free(path);
+                free(cache);
+                return 1;
+            }
+        }
+    }
+
+    int ok = dp_saturn_boot_to_ip(m, interrupted);
+    if (ok) {
+        memcpy(cache->key, key, sizeof key);
+        memcpy(&cache->state, &r->state, sizeof r->state);
+        dp_sha256_hex((const uint8_t *)&cache->state, sizeof cache->state, cache->checksum);
+        if (!saturn_save_file(path, write_boot_cache, cache)) perror(path);
+    }
+    free(path);
+    free(cache);
+    return ok;
 }
 
 static int step_playback_frame(DpSaturn *s)
@@ -1004,7 +1203,9 @@ static DpMachine *clone_machine(DpMachine *m, unsigned worker)
 {
     (void)worker;
     const DpSaturn *root = m->impl;
-    DpMachine *copy = dp_machine_saturn(root->image);
+    DpMachine *copy = root->bios_profile
+        ? dp_machine_saturn_hle(root->image, root->bios_profile)
+        : dp_machine_saturn(root->image);
     if (copy) {
         DpSaturn *s = copy->impl;
         s->coverage_words = root->coverage_words;
@@ -1072,16 +1273,22 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
     fwrite(rec, 4, 5, g_hwtrace);
 }
 
-DpMachine *dp_machine_saturn(const SaturnImage *image)
+static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
+                                 size_t size, DpSaturnBiosProfile profile)
 {
     DpSaturn *s = calloc(1, sizeof *s);
-    if (s) { s->runtime.bios = g_bios; s->runtime.bios_size = g_bios_size; }
-    if (!s || !saturn_boot(&s->runtime, image)) { free(s); return NULL; }
-    if (!g_bios) {   // no BIOS image: HLE boot state
+    if (!s) return NULL;
+    s->runtime.bios = bios;
+    s->runtime.bios_size = size;
+    if (!saturn_boot(&s->runtime, image)) { free(s); return NULL; }
+    if (profile) {
+        if (!dp_saturn_hle_seed_profile(&s->runtime, image, profile)) { free(s); return NULL; }
+    } else if (!bios) {
         dp_saturn_hle_seed(&s->runtime, hle_write32);
-        s->runtime.state.cpu.vbr = 0x06000000u;   // the BIOS points VBR at its HWRAM vector table (the dumped work area)
-        s->runtime.state.cpu.sr = 0;   // the BIOS hands over with interrupts enabled: IP.BIN saves and restores SR around its SCU mask updates and then waits for a V-Blank counter
+        s->runtime.state.cpu.vbr = SATURN_WRAM_H;
+        s->runtime.state.cpu.sr = 0;
     }
+    s->bios_profile = profile;
     s->image = image;
     s->shared_stops = s->stops;
     s->shared_dma_unsupported = &s->dma_unsupported;
@@ -1130,6 +1337,17 @@ DpMachine *dp_machine_saturn(const SaturnImage *image)
             source_set(&s->machine, start + off, ORIGINAL | (seg->addr - image->base + off + 1));
     }
     return &s->machine;
+}
+
+DpMachine *dp_machine_saturn(const SaturnImage *image)
+{
+    return saturn_machine(image, g_bios, g_bios_size, DP_SATURN_BIOS_DEFAULT);
+}
+
+DpMachine *dp_machine_saturn_hle(const SaturnImage *image, DpSaturnBiosProfile profile)
+{
+    if (!profile) return NULL;
+    return saturn_machine(image, NULL, 0, profile);
 }
 
 void dp_saturn_report(DpMachine *m, FILE *out)

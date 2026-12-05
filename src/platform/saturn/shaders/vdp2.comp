@@ -161,6 +161,18 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
     return code != 0u || opaqueZero;
 }
 
+uint colorOffset(uint color, uint source)
+{
+    if ((reg(0x110u) & source) == 0u) return color;
+    uint address = (reg(0x112u) & source) == 0u ? 0x114u : 0x11au;
+    ivec3 delta = ivec3(bitfieldExtract(int(reg(address)), 0, 9),
+                         bitfieldExtract(int(reg(address + 2u)), 0, 9),
+                         bitfieldExtract(int(reg(address + 4u)), 0, 9));
+    ivec3 rgb = ivec3((uvec3(color) >> uvec3(16, 8, 0)) & 255u);
+    uvec3 result = uvec3(clamp(rgb + delta, ivec3(0), ivec3(255)));
+    return 0xff000000u | (result.r << 16) | (result.g << 8) | result.b;
+}
+
 uint composeSprite(uint pixel, uint best, uint background)
 {
     if (pixel == 0u) return background;
@@ -181,7 +193,7 @@ uint composeSprite(uint pixel, uint best, uint background)
         priority = (reg(0xf0u + (index / 2u) * 2u) >> ((index & 1u) * 8u)) & 7u;
         color = cramColor(data + (((reg(0xe6u) >> 4) & 7u) << 8));
     }
-    return priority != 0u && priority >= best ? color : background;
+    return priority != 0u && priority >= best ? colorOffset(color, 1u << 6) : background;
 }
 
 void main()
@@ -199,6 +211,7 @@ void main()
     uint address = (((back & 7u) << 16) | reg(0xaeu)) * 2u;
     uint color = rgb555(vramWord(address + ((back & 0x8000u) != 0u ? p.y * 2u : 0u)));
     uint best = 0u;
+    uint source = 1u << 5;
     for (int layer = 3; layer >= 0; --layer) {
         uint n = uint(layer);
         uint priority = (reg(n < 2u ? 0xf8u : 0xfau) >> ((n & 1u) * 8u)) & 7u;
@@ -207,10 +220,11 @@ void main()
         if (backgroundPixel(n, p, dot)) {
             color = dot;
             best = priority;
+            source = 1u << n;
         }
     }
 
     uint sx = (tvmd & 2u) != 0u ? 2u : 1u;
     uint sy = ((tvmd >> 6) & 3u) == 3u ? 2u : 1u;
-    frame.pixels[outputIndex] = composeSprite(sprites.pixels[(p.y / sy) * 512u + p.x / sx], best, color);
+    frame.pixels[outputIndex] = composeSprite(sprites.pixels[(p.y / sy) * 512u + p.x / sx], best, colorOffset(color, source));
 }

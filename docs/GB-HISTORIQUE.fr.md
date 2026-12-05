@@ -4,6 +4,10 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Désynchronisation Saturn
 
+- Le VDP2 réplique les écritures CRAM dans les deux banques en mode RGB555 à 1024 couleurs. Les rendus logiciel et Vulkan appliquent les décalages de couleurs de la couche visible. Les rapports DSY nomment les registres VDP2 qui divergent.
+- Le HLE Saturn accepte les profils `jp-1.00` et `us-1.00a` sans fichier BIOS. DSY3 compare ces profils au démarrage natif au premier PC de l’IP. Le cache d’état natif est accessible via `--bios-handoff`.
+- La capture DSY3 du passage de main est comparable directement avec `deepeel desync`. Le rapport nomme les registres SH-2 et les échéances Saturn qui divergent et indique les domaines fournis par un seul oracle.
+- Le mode Saturn `--bios-handoff` ouvre la session au premier PC de l’IP. Le mode jeu conserve SMEM, la RTC et la RAM de sauvegarde interne entre les sessions.
 - Le rejeu Saturn exige une correspondance TASVideos et signale les commandes système BKM non prises en charge.
 - Le hook Saturnus inscrit dans `irqlog` le cycle SH‑2 de prise de chaque interruption journalisée.
 - Le pilote BizHawk peut activer un point de surveillance à partir d’une trame donnée avec `BIZHAWK_SAT_WATCH_FROM`.

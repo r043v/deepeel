@@ -21,12 +21,88 @@ V-Blank, SMPC au niveau commande.
 
 ## BIOS : shunt (HLE)
 
-Le BIOS n'est pas exécuté par défaut : il a été **observé** (exécution du BIOS v1.00 JP jusqu'à son attente du
-boot CD) et l'état qu'il laisse dans la zone de travail `0x06000000..0x060007FF` est rejoué sans image BIOS
-(`src/platform/saturn/bios_hle.c`, 461 longs). Les vecteurs de service qui visent le code ROM du BIOS restent
-tels qu'observés : un appel de service est donc compté, non exécuté.
+Sans image BIOS, le démarrage initialise la zone de travail à partir d’un
+relevé du BIOS US v1.00a (`src/platform/saturn/bios_hle.c`). Les appels qui
+pointent vers la ROM du BIOS ne disposent que des services émulés par le runtime.
 
 `--bios FICHIER` exécute le vrai BIOS (reset par ses vecteurs) ; c’est l’outil de relevé de l’état post-BIOS, pas le chemin normal (le chemin normal shunte le BIOS).
+
+`--bios-handoff FICHIER` exécute le BIOS de 512 Kio en arrière-plan jusqu’au
+premier PC de l’IP du disque, puis démarre la présentation ou la capture.
+Les deux SH-2, les mémoires, le bloc CD et les échéances des périphériques
+continuent dans le même état, avec l’horloge absolue du BIOS. Les appels
+système continuent à utiliser le BIOS fourni. Le mode valide l’horloge pour
+franchir l’écran de configuration. Au premier démarrage, le SMPC part de la
+même date que le pilote Ymir local, le 31 décembre 1993 à 23 h 59 min 59 s.
+Le chargement s’arrête avec une erreur si le point de passage de main est
+inaccessible. Le HLE autonome conserve son profil fixe.
+
+`--bios-hle jp-1.00` et `--bios-hle us-1.00a` démarrent directement à
+l’IP à la trame zéro. Chaque profil utilise les valeurs observées à la
+passation du BIOS correspondant et complète la zone de travail à partir de
+l’en-tête du disque. Le préambule Sega est ajusté si ses instructions sont
+reconnues. Aucun fichier BIOS ni cache n’est nécessaire. Une révision
+inconnue est signalée au lancement.
+
+DSY3 confirme que la WRAM entière et les registres des deux SH-2 sont
+identiques au même PC sur Saturn Bomberman et Clockwork Knight pour ces
+deux profils. Les données vidéo, le son et les échéances des périphériques
+gardent des différences avec la fin du démarrage complet. Les services
+système du HLE sont partiels. Les autres révisions restent à caractériser.
+
+`--bios-handoff FICHIER --boot-cache RÉPERTOIRE` réutilise un état complet au
+même point de passage de main. À la première utilisation d’une combinaison,
+le BIOS fourni initialise l’état et deepeel enregistre le résultat. Les
+démarrages suivants restaurent directement cet état et gardent le BIOS
+mappé pour ses services. La clé tient compte du BIOS, du disque et de sa
+table des pistes, de l’exécutable et de l’état initial chargé depuis la
+NVRAM. Une modification de la RTC, du SMEM ou des sauvegardes peut donc
+nécessiter un nouveau démarrage BIOS. Une entrée illisible ou dont la somme
+de contrôle diffère est reconstruite. Le cache dépend du binaire qui l’a
+créé et peut être supprimé indépendamment du fichier NVRAM.
+
+Le mode `play` conserve les quatre octets SMEM, le réglage de l’horloge RTC
+et la RAM de sauvegarde interne dans
+`${XDG_STATE_HOME:-$HOME/.local/state}/deepeel/saturn.nvram`. La RTC reprend
+la date émulée de fin de session. `--nvram FICHIER` choisit un autre profil
+ou active la persistance pour une capture sans TAS. Le profil est chargé
+avant le premier pas CPU et le fichier est remplacé atomiquement en fin de
+session réussie. Un verrou empêche deux sessions de modifier le même profil.
+La RAM interne contient 32 Kio de données sur les adresses impaires de sa
+fenêtre de 64 Kio, conformément au guide Sega *Saturn System Library User’s
+Guide* pour la capacité interne. Les services BUP du HLE autonome restent
+partiels.
+
+```sh
+DEEPEEL_SAT_HANDOFF=natif.dsy3 deepeel saturn explore disque.cue \
+  --bios-handoff bios.bin --dsy-run jeu.dsy3 --dsy-frames 1 --dsy-no-image
+YMIR_HANDOFF_PC=06002e00 build/ymir_hwtrace bios.bin disque.mds 1000 /dev/null ymir.dsy3
+deepeel desync natif.dsy3 ymir.dsy3 --ranges --show 4
+```
+
+Le profil de démarrage de Saturn Bomberman (US) atteint l’IP à la trame 648
+avec le BIOS JP v1.00 et à la trame 618 avec le BIOS US v1.00a dans m0boy.
+Pour chaque BIOS, le mode de passage de main et le démarrage classique
+produisent le même état au PC `$06002E00`. Les seuls écarts sont dans
+la file d’observation des IRQ, que la capture continue vide à chaque trame.
+`desync` en indique les compteurs dans `satclock` ainsi que les octets
+correspondants dans le bloc natif `satstate`.
+Pour ces captures produites par le même binaire, la comparaison
+`--ignore satclock:40-4f --ignore satstate:308-70f` écarte uniquement cette
+file. Les offsets dans `satstate` dépendent de la disposition de la structure C.
+
+En mode cache, sur Saturn Bomberman (US) et Clockwork Knight (US), pour les
+deux révisions, `deepeel desync` compare l’état restauré avec celui du BIOS au passage de
+main et sur les huit premières trames de jeu. Tous les domaines capturés
+concordent, sans filtre.
+
+Au même PC dans Saturn Bomberman, Ymir donne les mêmes WRAM et registres
+du SH-2 maître pour les deux révisions testées. Dans Clockwork Knight,
+les registres concordent et un octet diffère en WRAM à `$0600024A`
+(`$20` dans m0boy, `$40` dans Ymir). La CRAM, les registres de l’esclave, le son, le VDP1 et
+les journaux d’IRQ et du CD présentent des écarts. Les captures locales
+Yabause et BizHawk restent échantillonnées à la trame. Elles permettent de
+suivre le chargement de l’IP et les premières commandes du jeu.
 
 ### SMPC (HLE)
 
@@ -386,6 +462,16 @@ architecturaux des deux SH-2 et la RAM de travail basse. L’état vidéo,
 sonore, SCU et CD, la phase vidéo et une partie de la RAM de travail
 haute divergent encore. La synchronisation intégrale du film reste à
 vérifier avec le BIOS et la révision BizHawk de publication.
+
+La CRAM native au passage de main US v1.00a concorde avec Ymir sur les
+4 Kio après correction des écritures miroir en mode RGB555 à 1024 couleurs.
+Avant correction, 1 646 octets divergeaient dans la seconde banque.
+Clockwork Knight active aussi les décalages de couleurs du VDP2 pendant
+ses fondus. Le rendu logiciel et Vulkan appliquent les valeurs signées et
+les bornent par canal. Le rapport DSY indique notamment les différences
+sur RAMCTL, CLOFEN, CLOFSL et les composantes des deux banques de décalage.
+Cette correction du périphérique ne fournit pas la palette laissée par
+l’animation du BIOS au HLE.
 
 Les corrections de comportement des périphériques Saturn vivent dans
 `m0boy/targets/saturn/runtime`, y compris quand une capture de TAS a servi

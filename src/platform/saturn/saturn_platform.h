@@ -11,10 +11,23 @@ void dp_saturn_set_bios(const uint8_t *bios, size_t size);
 int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned language);
 // Seeds the BIOS work area of the post-BIOS state (the BIOS is shunted, not executed) through write32.
 void dp_saturn_hle_seed(void *context, void (*write32)(void *context, uint32_t address, uint32_t value));
+typedef enum {
+    DP_SATURN_BIOS_DEFAULT,
+    DP_SATURN_BIOS_JP_100,
+    DP_SATURN_BIOS_US_100A,
+} DpSaturnBiosProfile;
+
+int dp_saturn_hle_seed_profile(Saturn *runtime, const SaturnImage *image, DpSaturnBiosProfile profile);
+DpMachine *dp_machine_saturn_hle(const SaturnImage *image, DpSaturnBiosProfile profile);
 DpMachine *dp_machine_saturn(const SaturnImage *image);
 // Enter playback mode for a machine dedicated to the CLI capture or window.
 void dp_saturn_prepare_playback(DpMachine *m);
 int dp_saturn_handoff_pending(DpMachine *m);
+int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build_id,
+                          int (*interrupted)(void), int *hit);
+int dp_saturn_boot_to_ip(DpMachine *m, int (*interrupted)(void));
+int dp_saturn_nvram_load(DpMachine *m, const char *path);
+int dp_saturn_nvram_save(DpMachine *m, const char *path);
 void dp_saturn_live_start(DpMachine *m, int sound);
 int dp_saturn_live_frame(DpMachine *m, int *closed);
 void dp_saturn_live_input(DpMachine *m);

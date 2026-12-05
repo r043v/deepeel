@@ -17,7 +17,9 @@ int dsy_open(DsyReader *r, const char *path, int version) {
     fseek(r->f, 0, SEEK_END); r->size = ftell(r->f); fseek(r->f, 0, SEEK_SET);
     char m[4];
     if (!rd(r, m, 4) || memcmp(m, "DSY", 3) || (m[3] < '1' || m[3] > '3') || (version && m[3] != '3' && m[3] != version)) {
-        fprintf(stderr, "%s: expected DSY%c\n", path, version ? version : '2'); fclose(r->f); r->f = NULL; return 0;
+        if (version) fprintf(stderr, "%s: expected DSY%c\n", path, version);
+        else fprintf(stderr, "%s: expected DSY capture\n", path);
+        fclose(r->f); r->f = NULL; return 0;
     }
     r->magic = m[3];
     if (m[3] == '3') {

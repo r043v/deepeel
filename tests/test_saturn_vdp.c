@@ -84,6 +84,14 @@ int main(void)
     CHECK(px[8] == 0xff0000ffu, "palette 1 gives blue, got %08x", px[8]);
     CHECK(px[16 + 7] == 0xff00ff00u && px[16] == 0xffff0000u, "horizontal flip moves the dot to x=7");
 
+    w16(r, 0x110, 0x0021);                             // Enable offsets on NBG0 and the back screen.
+    w16(r, 0x112, 0x0020);                             // Back screen uses bank B.
+    w16(r, 0x114, 0x0020); w16(r, 0x116, 0x01c0);     // A: R +32, G -64.
+    w16(r, 0x11a, 0x0100); w16(r, 0x11e, 0x00ff);     // B: R -256, B +255.
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff20bf00u && px[1] == 0xff0000ffu, "independent signed color offsets for NBG0 and back screen");
+    w16(r, 0x110, 0);
+
     w16(r, 0x70, 8);                                   // SCXIN0 = 8: the layer scrolls left by one cell
     saturn_render(s, px, &w, &h);
     CHECK(px[0] == 0xff0000ffu, "scroll by 8 shows cell 1, got %08x", px[0]);
@@ -119,6 +127,13 @@ int main(void)
     CHECK(px[2] == 0xff0000ffu && px[9] == 0xff7b00ffu,
           "Gouraud red offsets preserve blue, got %08x %08x", px[2], px[9]);
     CHECK(px[5] == 0xff3100ffu, "Gouraud red interpolates across the sprite, got %08x", px[5]);
+
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_poke(s, 0x25f00802u, 0x7c);
+    CHECK(saturn_peek(s, 0x05f00002u) == 0x7c, "mode 0 mirrors an upper-bank CRAM write");
+    saturn_poke(s, 0x05f8000eu, 0x10);
+    saturn_poke(s, 0x05f00002u, 0x03);
+    CHECK(saturn_peek(s, 0x05f00802u) == 0x7c, "mode 1 preserves the other CRAM bank");
 
     test_manual_framebuffer_change(s);
     test_draw_abort(s);

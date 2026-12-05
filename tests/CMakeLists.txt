@@ -596,6 +596,9 @@ add_test(NAME bizhawk_reader COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<T
 set_tests_properties(bizhawk_reader PROPERTIES FIXTURES_REQUIRED fixtures)
 
 add_test(NAME desync_finder COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/desync_fixture.py $d && $x desync $d/dsy_a.dsy $d/dsy_a.dsy | grep -q 'identical over 6' && ! $x desync $d/dsy_a.dsy $d/dsy_b.dsy > $d/dsy.out; grep -q 'compared frame 4' $d/dsy.out && grep -q '+0010  A=aa  B=ab' $d/dsy.out && grep -q 'window (5 frames' $d/dsy.out && $x desync $d/dsy_a.dsy $d/dsy_b.dsy --ignore wram:10 | grep -q 'identical over 6'")
+add_test(NAME desync_aligned_dsy3 COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; $x desync pack $d/dsy_a.dsy $d/dsy_a_aligned.dsy --aligned --snap 2 && $x desync $d/dsy_a_aligned.dsy $d/dsy_a.dsy | grep -q 'identical over 6'")
+set_tests_properties(desync_finder PROPERTIES FIXTURES_SETUP desync_capture)
+set_tests_properties(desync_aligned_dsy3 PROPERTIES FIXTURES_REQUIRED desync_capture)
 
 # Features the kernel does not have yet (play sessions, the legacy spool/lot frontier) stay pinned to the old GB explorer, which is kept but no longer the default.
 add_test(NAME frontier_kernel COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/frontier_kernel.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_irq.gb)

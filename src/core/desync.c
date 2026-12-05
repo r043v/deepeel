@@ -212,11 +212,75 @@ static void explain_events(FILE *out, const Blk *a, const Blk *b) {
     }
 }
 
+static void explain_vdp2(FILE *out, const DpDsyOptions *o, const Blk *a, const Blk *b)
+{
+    static const struct { uint16_t at; const char *name; } regs[] = {
+        { 0x000, "TVMD" }, { 0x004, "TVSTAT" }, { 0x008, "HCNT" }, { 0x00a, "VCNT" },
+        { 0x00e, "RAMCTL" },
+        { 0x020, "BGON" }, { 0x028, "CHCTLA" }, { 0x02a, "CHCTLB" },
+        { 0x0e0, "SPCTL" }, { 0x0e4, "CRAOFA" }, { 0x0e6, "CRAOFB" }, { 0x0ec, "CCCTL" },
+        { 0x110, "CLOFEN" }, { 0x112, "CLOFSL" },
+        { 0x114, "COAR" }, { 0x116, "COAG" }, { 0x118, "COAB" },
+        { 0x11a, "COBR" }, { 0x11c, "COBG" }, { 0x11e, "COBB" },
+    };
+    for (size_t i = 0; i < sizeof regs / sizeof regs[0]; ++i) {
+        const unsigned at = regs[i].at;
+        if (at + 1 >= a->len || at + 1 >= b->len) continue;
+        if ((a->d[at] == b->d[at] || ignored(o, a->name, at)) &&
+            (a->d[at + 1] == b->d[at + 1] || ignored(o, a->name, at + 1))) continue;
+        const unsigned x = a->d[at] << 8 | a->d[at + 1];
+        const unsigned y = b->d[at] << 8 | b->d[at + 1];
+        fprintf(out, "    VDP2 %-6s A=%04x B=%04x\n", regs[i].name, x, y);
+    }
+}
+
+static void explain_satclock(FILE *out, const DpDsyOptions *o, const Blk *a, const Blk *b)
+{
+    static const char *const fields[] = {
+        "master cycles", "frame", "slave cycles", "video phase",
+        "pending IRQ mask", "SMPC completion", "RTC next tick", "VDP1 draw end",
+        "queued IRQ observations", "dropped IRQ observations",
+    };
+    if (a->len != sizeof fields / sizeof *fields * 8 || a->len != b->len) return;
+    for (unsigned i = 0; i < sizeof fields / sizeof *fields; ++i) {
+        uint64_t x = 0, y = 0;
+        int differs = 0;
+        for (unsigned j = 0; j < 8; ++j) {
+            const unsigned k = i * 8 + j;
+            x |= (uint64_t)a->d[k] << (8 * j);
+            y |= (uint64_t)b->d[k] << (8 * j);
+            if (a->d[k] != b->d[k] && !ignored(o, a->name, k)) differs = 1;
+        }
+        if (differs)
+            fprintf(out, "    %s: A=%llu B=%llu\n", fields[i], (unsigned long long)x, (unsigned long long)y);
+    }
+}
+
+static void explain_sh2(FILE *out, const DpDsyOptions *o, const Blk *a, const Blk *b)
+{
+    static const char *const regs[] = {
+        "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11",
+        "r12", "r13", "r14", "r15", "pc", "pr", "sr", "gbr", "vbr", "mach", "macl",
+    };
+    if (a->len != 0x60 || b->len != 0x60) return;
+    for (unsigned i = 0; i < sizeof regs / sizeof *regs; ++i) {
+        uint32_t x = 0, y = 0;
+        int differs = 0;
+        for (unsigned j = 0; j < 4; ++j) {
+            const unsigned k = i * 4 + j;
+            x = x << 8 | a->d[k];
+            y = y << 8 | b->d[k];
+            if (a->d[k] != b->d[k] && !ignored(o, a->name, k)) differs = 1;
+        }
+        if (differs) fprintf(out, "    %s: A=%08x B=%08x\n", regs[i], x, y);
+    }
+}
+
 int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared) {
     DsyReader fa = {0}, fb = {0};
-    if (!dsy_open(&fa, pa, '1') || !dsy_open(&fb, pb, '1')) {
+    if (!dsy_open(&fa, pa, 0) || !dsy_open(&fb, pb, 0)) {
         dsy_close(&fa); dsy_close(&fb);
-        fprintf(out, "desync: cannot open %s / %s as DSY1\n", pa, pb);
+        fprintf(out, "desync: cannot open %s / %s as DSY captures\n", pa, pb);
         return -1;
     }
     fa.allow_empty = fb.allow_empty = 1;
@@ -247,6 +311,20 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
             break;
         }
         if (rc < 0) break;
+        if (!n && !o->domain_count) {
+            unsigned shared = 0;
+            for (unsigned i = 0; i < a->n; ++i) {
+                if (find(b, a->b[i].name)) ++shared;
+                else fprintf(out, "  block %-10s only in A\n", a->b[i].name);
+            }
+            for (unsigned i = 0; i < b->n; ++i)
+                if (!find(a, b->b[i].name)) fprintf(out, "  block %-10s only in B\n", b->b[i].name);
+            if (!shared && (a->n || b->n)) {
+                fprintf(out, "desync: no common domains in A frame %u and B frame %u\n", a->frame, b->frame);
+                rc = -1;
+                break;
+            }
+        }
         unsigned bad = 0;
         if (o->baseline && !n) {
             for (unsigned i = 0; i < a->n; i++) { const Blk *y = find(b, a->b[i].name); if (y) baseline_take(&a->b[i], y); }
@@ -262,7 +340,10 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
         fprintf(out, "DESYNC at compared frame %u (A frame %u, B frame %u)\n", n, a->frame, b->frame);
         for (unsigned i = 0; i < a->n; i++) {
             const Blk *y = find(b, a->b[i].name);
-            if (!y) { fprintf(out, "  block %-10s only in A\n", a->b[i].name); continue; }
+            if (!y) {
+                if (n) fprintf(out, "  block %-10s only in A\n", a->b[i].name);
+                continue;
+            }
             uint32_t first = 0, d = block_diffs(o, &a->b[i], y, &first);
             if (!d) continue;
             fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x\n", a->b[i].name, d, a->b[i].len, y->len, first);
@@ -291,8 +372,13 @@ int dp_dsy_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
             for (uint32_t k = 0; k < a->b[i].len && k < y->len && shown < show; k++)
                 if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x\n", k, a->b[i].d[k], y->d[k]); shown++; }
             if (!strcmp(a->b[i].name, "events")) explain_events(out, &a->b[i], y);
+            if (!strcmp(a->b[i].name, "satclock")) explain_satclock(out, o, &a->b[i], y);
+            if (!strcmp(a->b[i].name, "vdp2reg")) explain_vdp2(out, o, &a->b[i], y);
+            if (!strcmp(a->b[i].name, "sh2") || !strcmp(a->b[i].name, "sh2s"))
+                explain_sh2(out, o, &a->b[i], y);
         }
-        for (unsigned i = 0; i < b->n; i++) if (!find(a, b->b[i].name)) fprintf(out, "  block %-10s only in B\n", b->b[i].name);
+        if (n) for (unsigned i = 0; i < b->n; i++)
+            if (!find(a, b->b[i].name)) fprintf(out, "  block %-10s only in B\n", b->b[i].name);
         // history: the window's earlier frames, oldest first, with the per-block difference count (all ignored bytes excluded)
         unsigned have = n + 1 < W ? n + 1 : W;
         fprintf(out, "  window (%u frames kept%s):\n", have, o->ring_dir ? ", dumped" : "");
