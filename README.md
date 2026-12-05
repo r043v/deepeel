@@ -65,6 +65,16 @@ their states step by step to locate the first divergence (read, register,
 timing). Used to validate the m0boy machines and the compatibility profiles
 (`deepeel compat`).
 
+The captures use the **DSY3** format: one frame record every `interval`
+frames (full memory blocks — one block per machine domain, plus 16-byte
+`events` per IRQ/DMA/bank switch/register write), and between two records
+only the byte ranges modified since the previous one; the reader always
+rebuilds full blocks, so comparators see no difference (a new platform only
+declares its domains). `deepeel desync pack` rewrites any capture (DSY1/DSY2,
+including the Lua/C#/Python dumps of reference emulators) into this layout;
+`desync log` compares ordered event journals (CD commands, IRQs) and
+`desync image` extracts RGB888 video frames to align two runs frame by frame.
+
 ## m0boy
 
 deepeel is linked to [m0boy](https://github.com/r043v/m0boy), the

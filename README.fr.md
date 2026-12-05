@@ -66,6 +66,19 @@ d'émulation : il rejoue la même entrée (film, session) sur plusieurs machines
 (lecture, registre, timing). Utilisé pour valider les machines m0boy et les
 profils de compatibilité (`deepeel compat`).
 
+Les captures utilisent le format **DSY3** : un enregistrement de trame toutes
+les `interval` trames (blocs mémoire complets — un bloc par domaine de la
+machine, plus des `events` de 16 octets par IRQ/DMA/changement de
+banque/écriture de registre), et entre deux enregistrements seulement les
+plages d'octets modifiées depuis le précédent ; le lecteur reconstruit
+toujours les blocs complets, les comparateurs ne voient pas la différence
+(une nouvelle plateforme ne déclare que ses domaines). `deepeel desync pack`
+réécrit n'importe quelle capture (DSY1/DSY2, y compris les dumps
+Lua/C#/Python des émulateurs de référence) dans cette disposition ;
+`desync log` compare des journaux d'événements ordonnés (commandes CD, IRQ)
+et `desync image` extrait les trames vidéo RGB888 pour apparier deux
+exécutions trame par trame.
+
 ## m0boy
 
 deepeel est lié à [m0boy](https://github.com/r043v/m0boy), le multi-émulateur et
