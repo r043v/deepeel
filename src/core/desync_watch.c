@@ -205,7 +205,21 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     if (cand < 0) { dp_watch_reap(bh1, -1); return -1; }
     trap_signals();
     int rc = 0;
-    while (!poll_child(cand, &rc)) { if (g_stop) { rc = 130; break; } usleep(100000); }
+    uint32_t last_leader = f1->leader; time_t last_move = time(NULL);
+    while (!poll_child(cand, &rc)) {
+        if (g_stop) { rc = 130; break; }
+        if (f1->leader != last_leader) { last_leader = f1->leader; last_move = time(NULL); }
+        else if ((long)f1->leader < n && time(NULL) - last_move > 10) { rc = 0; break; }   // the runtime stopped: the candidate stays alive but frozen
+        usleep(100000);
+    }
+    if (!g_stop && bh1 > 0) {   // the candidate finished or stopped: the watch window already shows the reference tiles, let its film run out
+        kill(cand, SIGTERM); waitpid(cand, NULL, 0);
+        fprintf(stderr, "watch: candidate stopped at frame %u (status %d); the reference keeps playing — Esc in the watch window stops\n", last_leader, rc);
+        int rr = 0;
+        while (!poll_child(bh1, &rr)) { if (g_stop) break; usleep(100000); }
+        if (!g_stop && bh2 > 0) { while (!poll_child(bh2, &rr)) { if (g_stop) break; usleep(100000); } }
+        if (!g_stop) { dp_watch_reap(-1, -1); return rc; }
+    }
     dp_watch_reap(bh1, g_stop ? cand : -1);
     if (bh2 > 0) dp_watch_reap(bh2, -1);
     return rc;
