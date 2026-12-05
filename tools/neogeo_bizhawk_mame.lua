@@ -55,8 +55,8 @@ function dp_ng_capture()
     blocks[#blocks + 1] = string.pack("<s1s4", "bz_main_sr", string.pack("<I2", sr.value))
     local ports = machine.ioport.ports
     blocks[#blocks + 1] = string.pack("<s1s4", "bz_ports",
-        string.pack("<I2I2I2I2", ports[":DSW"]:read(), ports[":TEST"]:read(),
-                    ports[":SYSTEM"]:read(), ports[":AUDIO_COIN"]:read()))
+        string.pack("<I2I2I2", ports[":DSW"]:read(), ports[":TEST"]:read(),
+                    ports[":SYSTEM"]:read()))
     for _, item in ipairs(shared) do
         blocks[#blocks + 1] = string.pack("<s1s4", item[1], item[2]:read_block(0, item[3]))
     end
