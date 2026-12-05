@@ -2,6 +2,8 @@
 #define _GNU_SOURCE
 #include "screencmp.h"
 #include "desync_src.h"
+#include "desync.h"
+#include "dsy_reader.h"
 #include "platforms.h"
 #include "dpmasks.h"
 #include "dpmovie.h"
@@ -121,44 +123,34 @@ long dp_bizhawk_write_saturn_masks(const char *movie_path, const char *masks, lo
 // ------------------------------------------------------------------------------------------------ DSY writing
 static void put_u32(FILE *f, uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; fwrite(b, 1, 4, f); }
 
-// copies the records of a DSY1 stream whose frame lies in [from, to] into a DSY2 stream (to <= 0: no upper bound)
+// copies the records of a DSY1/DSY2/DSY3 stream whose frame lies in [from, to] into a plain DSY2 stream
+// (to <= 0: no upper bound).  The drivers write DSY3 (spooled diffs) since the snapshot interval became
+// the default, so the conversion goes through the shared reader (dsy_reader.h), which rebuilds every record.
 // shift: oracle capture index = deepeel frame + shift (a deepeel frame before the first capture repeats the first, the power-on state)
-static void put_rec(FILE *o, long fr, const uint8_t *h, const uint8_t *rec, size_t n) {
-    uint8_t hh[6]; memcpy(hh, h, 6); hh[0] = (uint8_t)fr; hh[1] = (uint8_t)(fr >> 8); hh[2] = (uint8_t)(fr >> 16); hh[3] = (uint8_t)(fr >> 24);
-    fwrite(hh, 1, 6, o); fwrite(rec, 1, n, o);
-}
 static uint32_t g_wram_cap;   // Game Boy (DMG): GBHawk exposes the 32 KiB CGB bank set, deepeel compares the 8 KiB DMG WRAM
-static int dsy1_to_dsy2(const char *in, const char *out, long from, long to, long shift) {
-    FILE *i = fopen(in, "rb"); if (!i) FAILF("cannot open %s", in);
-    FILE *o = fopen(out, "wb"); if (!o) { fclose(i); FAILF("cannot create %s", out); }
-    uint8_t m[4]; int ok = fread(m, 1, 4, i) == 4 && !memcmp(m, "DSY1", 4);
-    if (ok) fwrite("DSY2", 1, 4, o);
-    long written = 0; int first = 1;
-    while (ok) {
-        uint8_t h[6]; size_t g = fread(h, 1, 6, i);
-        if (g == 0) break;
-        if (g != 6) { ok = 0; break; }
-        uint32_t fr = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; unsigned nb = h[4] | h[5] << 8;
-        long df = (long)fr - shift;   // deepeel's frame number of this capture
+static int dsy_to_dsy2(const char *in, const char *out, long from, long to, long shift) {
+    DsyReader r; if (!dsy_open(&r, in, 0)) FAILF("cannot open %s", in);
+    r.allow_empty = 1;
+    DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, 1, 1)) { dsy_close(&r); FAILF("cannot create %s", out); }
+    long written = 0; int first = 1, rc;
+    DsyRec rec;
+    while ((rc = dsy_next(&r, &rec)) > 0) {
+        long df = (long)rec.frame - shift;   // deepeel's frame number of this capture
         int keep = df >= from && (to <= 0 || df <= to);
-        uint8_t *rec = NULL; size_t rn = 0, rc_ = 0;
-        for (unsigned b = 0; ok && b < nb; b++) {
-            uint8_t nl; if (fread(&nl, 1, 1, i) != 1) { ok = 0; break; }
-            char name[256]; uint8_t l4[4];
-            if (fread(name, 1, nl, i) != nl || fread(l4, 1, 4, i) != 4) { ok = 0; break; }
-            uint32_t len = l4[0] | l4[1] << 8 | l4[2] << 16 | (uint32_t)l4[3] << 24;
-            if (rn + 1 + nl + 4 + len > rc_) { rc_ = (rn + 1 + nl + 4 + len) * 2; rec = realloc(rec, rc_); }
-            rec[rn++] = nl; memcpy(rec + rn, name, nl); rn += nl; memcpy(rec + rn, l4, 4); rn += 4;
-            if (fread(rec + rn, 1, len, i) != len) { ok = 0; break; }
-            if (g_wram_cap && len > g_wram_cap && nl == 4 && !memcmp(name, "wram", 4)) { uint32_t c = g_wram_cap; memcpy(rec + rn - 4, &c, 4); len = c; }   // little-endian host
-            rn += len;
+        unsigned k = 0; const char *nm[64]; const uint8_t *dt[64]; uint32_t ln[64];
+        for (unsigned q = 0; q < rec.n && k < 64; q++) {
+            uint32_t len = rec.b[q].len;
+            if (g_wram_cap && len > g_wram_cap && !strcmp(rec.b[q].name, "wram")) len = g_wram_cap;
+            nm[k] = rec.b[q].name; dt[k] = rec.b[q].d; ln[k] = len; k++;
         }
-        if (ok && first && shift < 0) for (long e = df + shift; e < df; e++) if (e >= from && (to <= 0 || e <= to)) { put_rec(o, e, h, rec, rn); written++; }
-        if (ok && keep) { put_rec(o, df, h, rec, rn); written++; }
-        first = 0; free(rec);
+        if (first && shift < 0)
+            for (long e = df + shift; e < df; e++)
+                if (e >= from && (to <= 0 || e <= to)) { dp_dsy_frame(&w, (uint32_t)e, k, nm, dt, ln); written++; }
+        if (keep) { dp_dsy_frame(&w, (uint32_t)df, k, nm, dt, ln); written++; }
+        first = 0; dsy_rec_free(&rec);
     }
-    fclose(i); fclose(o);
-    if (!ok) FAILF("%s is truncated", in);
+    dp_dsy_close(&w); dsy_close(&r);
+    if (rc < 0) FAILF("%s is damaged", in);
     if (!written) FAILF("%s has no frame in the requested window", in);
     return 1;
 }
@@ -219,7 +211,7 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     if (pid < 0) return usage("bizhawk-reference", "cannot start mono");
     rc = du_wait(pid, 0);
     if (rc) { fprintf(stderr, "bizhawk-reference: bizhawk_dsy exited %d\n", rc); return 1; }
-    if (!dsy1_to_dsy2(raw, out, a.from, n, shift)) return usage("bizhawk-reference", du_err);
+    if (!dsy_to_dsy2(raw, out, a.from, n, shift)) return usage("bizhawk-reference", du_err);
     { char *p2 = du_fmt("%s.p2", masks); unlink(p2); free(p2); }
     unlink(raw); unlink(masks);
     return 0;
@@ -255,7 +247,7 @@ int dp_desync_fceux_reference(int argc, char **argv) {
     char *flog = du_fmt("%s.fceux.log", out); p.log = flog; p.timeout = 3600;
     rc = du_run(&p, NULL); (void)rc; free(flog);
     if (!du_is_file(raw)) return usage("fceux-reference", "FCEUX produced no capture (is the Lua script reachable?)");
-    if (!dsy1_to_dsy2(raw, out, a.from, n, 0)) return usage("fceux-reference", du_err);
+    if (!dsy_to_dsy2(raw, out, a.from, n, 0)) return usage("fceux-reference", du_err);
     unlink(raw); free(raw); free(def);
     return 0;
 }
