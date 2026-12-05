@@ -30,6 +30,31 @@ static void test_two_word_palette(Saturn *s, uint32_t *pixels)
     CHECK(pixels[0] == 0xffff0000u, "NBG2 256-color palette uses bits 6:4, got %08x", pixels[0]);
 }
 
+static void test_sprite_end_codes(Saturn *s, uint32_t *pixels)
+{
+    unsigned width, height;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    w16(s->state.vdp2_regs, 0, 0x8000);
+    w16(s->state.vdp2_regs, 0xf0, 1);
+    w16(s->state.vdp1, 0x08, 0x100 / 8);
+    w16(s->state.vdp1, 0x0a, 0x0101);
+    w16(s->state.vdp1, 0x20, 0x8000);
+    w16(s->state.vdp1, 0x100, 0x1f1f);
+    w16(s->state.vdp1, 0x102, 0x1111);
+    w16(s->state.cram, 2, 0x001f);
+    w16(s->state.cram, 30, 0x7fff);
+
+    saturn_render(s, pixels, &width, &height);
+    CHECK(pixels[0] == 0xffff0000u && pixels[1] == 0xff000000u &&
+          pixels[2] == 0xffff0000u && pixels[4] == 0xff000000u,
+          "VDP1 skips end code pixels and ends the span on the second code");
+
+    w16(s->state.vdp1, 0x04, 0x0080);
+    saturn_render(s, pixels, &width, &height);
+    CHECK(pixels[1] == 0xffffffffu && pixels[4] == 0xffff0000u,
+          "VDP1 ECD treats the same texture codes as colors");
+}
+
 static void test_manual_framebuffer_change(Saturn *s)
 {
     const unsigned frame_cycles = 263u * 1716u;
@@ -155,6 +180,7 @@ int main(void)
     CHECK(saturn_peek(s, 0x05f00802u) == 0x7c, "mode 1 preserves the other CRAM bank");
 
     test_two_word_palette(s, px);
+    test_sprite_end_codes(s, px);
     test_manual_framebuffer_change(s);
     test_draw_abort(s);
     free(px); free(s);

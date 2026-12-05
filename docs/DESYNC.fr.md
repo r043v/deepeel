@@ -495,12 +495,18 @@ deepeel desync run --watch --rom ROM.sfc --movie FILM.smv --reference snes9x-sta
 # autres plateformes : cœur BizHawk piloté par les entrées du film (mono)
 deepeel desync watch --platform md  --rom ROM.md  --movie FILM.bk2
 deepeel desync watch --platform pce --rom ROM.pce --movie FILM.bk2 --third   # l'autre cœur PCE en 3e volet
+BIZHAWK_SAT_BIOS=BIOS.bin deepeel desync watch --platform saturn --rom DISQUE.cue --movie FILM.bk2
 ```
 
 Options : `--fps N` (0 = sans limite ; défaut `DP_WATCH_FPS` ou 60), `--frames N`,
 `--mapwin` (carte de couverture ROM en direct), `--flight-dir`, `--flight-mb`,
 `--flight-disk-every`, `--diverge-pct`, `--stop-on-diverge` (enregistreur de vol
 et analyseur de divergence, voir plus bas).
+
+Pour Saturn, les deux manettes du BK2 alimentent le cœur Saturnus. Le BIOS
+fourni par `BIZHAWK_SAT_BIOS` sert à la référence. Le HLE m0boy publie ses
+images avec les numéros du film, en ajoutant le nombre de trames de démarrage
+qu'il signale pour ce disque et ce film.
 
 - **SNES** : identification du film par la base TASVideos locale, vérification
   du binaire de référence et du SHA-256 de la ROM (mêmes contrôles que `run`).

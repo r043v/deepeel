@@ -129,6 +129,7 @@ static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const 
     const char *rng = getenv("BIZHAWK_DSY_RANGE");
     sv_addf(&env, "BIZHAWK_DSY_RANGE=%s", rng ? rng : "0-0");
     sv_addf(&env, "BIZHAWK_FEED=%s", feed); sv_add(&env, "BIZHAWK_FEED_SYNC=1");
+    if (!strcmp(core, "sat")) sv_add(&env, "BIZHAWK_SAT_MASK16=1");
     pid_t p = dp_bizhawk_spawn(bh, hawk, core, rom, masks, dsy, n, &env, log);
     sv_free(&env); return p;
 }
@@ -144,11 +145,19 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     if (!b->lr_core && !dp_bizhawk_prepare(sy->wbx, &bh, &hawk)) return -1;
     const char *td = getenv("TMPDIR"); if (!td) td = "output/watch"; char *tmp = du_resolve(td); du_mkdir_p(tmp);
     char *masks = du_fmt("%s/watch_%s.masks", tmp, b->system), *feed = du_fmt("%s/watch_%s.feed", tmp, b->system), *feed2 = du_fmt("%s/watch_%s.feed2", tmp, b->system);
-    size_t nm; uint8_t *mk = dp_movie_masks(b->movie, &nm);
-    if (!mk) return -1;
-    free(mk);
-    if (!dp_bizhawk_write_masks(b->movie, masks, (long)nm)) FAIL("cannot write %s", masks);
-    long n = b->frames > 0 && b->frames < (long)nm ? b->frames : (long)nm;
+    const int saturn = !strcmp(b->system, "saturn");
+    long n;
+    if (saturn) {
+        n = dp_bizhawk_write_saturn_masks(b->movie, masks, b->frames);
+        if (n < 0) return -1;
+    } else {
+        size_t nm;
+        uint8_t *mk = dp_movie_masks(b->movie, &nm);
+        if (!mk) return -1;
+        free(mk);
+        if (!dp_bizhawk_write_masks(b->movie, masks, (long)nm)) FAIL("cannot write %s", masks);
+        n = b->frames > 0 && b->frames < (long)nm ? b->frames : (long)nm;
+    }
     const char *core = sy->core; char *refname = sy->name ? strdup(sy->name) : NULL, *refname2 = NULL; const char *other = NULL;
     if (!strcmp(b->system, "pce")) {   // the core that recorded the movie: PCEHawk (BizHawk <= 2.4) or TurboNyma (Mednafen)
         const char *pc = getenv("PCE_REF_CORE");
@@ -179,7 +188,11 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     for (int i = 0; i < b->prefix->n; i++) sv_add(&c.argv, b->prefix->v[i]);
     sv_add(&c.argv, "--tas"); sv_add(&c.argv, b->movie);
     if (sy->has_play) { sv_add(&c.argv, "--play"); sv_addf(&c.argv, "%ld", n); }
-    if (dp_watch_candidate_args(&c.argv, w) < 0) return -1;
+    if (saturn) {
+        sv_add(&c.argv, "--dsy-window");
+        sv_add(&c.argv, "--dsy-frames");
+        sv_addf(&c.argv, "%ld", n);
+    } else if (dp_watch_candidate_args(&c.argv, w) < 0) return -1;
     { char *e = du_fmt("%s", sy->extra); for (char *t = strtok(e, " "); t; t = strtok(NULL, " ")) sv_add(&c.argv, t); free(e); }
     sv_addf(&c.env, "DEEPEEL_REF_FEED=%s", feed);
     if (refname) sv_addf(&c.env, "DEEPEEL_REF_NAME=%s", refname);

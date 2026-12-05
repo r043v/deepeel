@@ -38,6 +38,7 @@ int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, c
 #include "explore/coverage_defaults.h"
 #include "report/report.h"
 #include "gui/fbwatch.h"
+#include "explore/stop.h"
 #include "gui/kmapwin.h"
 #include "cpu/sm83/sm83.h"
 #include "platform/sega/sega.h"
@@ -2184,6 +2185,7 @@ static int cmd_saturn(int argc, char **argv)
     }
     if (sh2_coverage) dp_saturn_cover_sh2(m);
     DpMovie saturn_movie = {0};
+    unsigned skipped = 0;
     char saturn_source[256];
     if (saturn_tas) {   // --tas FILE.bkm or FILE.bk2: the pad masks drive the run (DSY capture) and the explorer's replay path
         char terr[256];
@@ -2210,7 +2212,7 @@ static int cmd_saturn(int argc, char **argv)
         }
         fprintf(stderr, "deepeel saturn: replay %s (%u frames, source %s)\n",
                 saturn_tas, saturn_movie.frames, saturn_source);
-        const unsigned skipped = dp_saturn_hle_skipped_frames(m, saturn_source, saturn_movie.frames);
+        skipped = dp_saturn_hle_skipped_frames(m, saturn_source, saturn_movie.frames);
         if (skipped)
             fprintf(stderr, "deepeel saturn: HLE skipped %u BIOS frames; replay begins at movie frame %u\n",
                     skipped, skipped + 1);
@@ -2239,7 +2241,18 @@ static int cmd_saturn(int argc, char **argv)
         if (dsy_no_image) dp_saturn_omit_capture_image(m);
         const int capture_picture = dsy_out && !dsy_no_image;
         const char *limit = argv_opt(argc, argv, "--dsy-frames");
-        const unsigned frames = limit ? (unsigned)strtoul(limit, NULL, 10) : live ? UINT32_MAX : 60;
+        const int compare_watch = dsy_window && getenv("DEEPEEL_REF_FEED");
+        unsigned frames = limit ? (unsigned)strtoul(limit, NULL, 10) : live ? UINT32_MAX : 60;
+        const unsigned film_offset = compare_watch ? skipped : 0;
+        if (compare_watch) {
+            if (frames <= film_offset) {
+                fprintf(stderr, "deepeel saturn: watch frame limit precedes the HLE handoff\n");
+                dp_movie_free(&saturn_movie);
+                saturn_command_close(m, &image, bios);
+                return 2;
+            }
+            frames -= film_offset;
+        }
         struct sigaction old;
         int direct = 0;
         const int handle_interrupt = dsy_window || bios_handoff || nvram;
@@ -2286,7 +2299,7 @@ static int cmd_saturn(int argc, char **argv)
             return saturn_capture_interrupted ? 130 : 1;
         }
         if (dsy_window) {
-            direct = dp_saturn_window_start(m, "deepeel Saturn Vulkan");
+            direct = !compare_watch && dp_saturn_window_start(m, "deepeel Saturn Vulkan");
             if (live) dp_saturn_live_start(m, !mute);
             if (!direct && dp_fbwatch_start(live ? "deepeel Saturn" : "deepeel Saturn DSY3") != 0) {
                 if (live) dp_saturn_live_stop(m);
@@ -2298,7 +2311,7 @@ static int cmd_saturn(int argc, char **argv)
             }
             const char *base = strrchr(argv[3], '/');
             dp_fbwatch_caption(base ? base + 1 : argv[3]);
-            dp_fbwatch_progress(0, frames, 0);
+            dp_fbwatch_progress(film_offset, frames + film_offset, 0);
         }
         DpDsyWriter w = {0};
         int ok = !dsy_out || dp_dsy_open_ex(&w, dsy_out, 0, dp_dsy_env_interval());
@@ -2318,6 +2331,9 @@ static int cmd_saturn(int argc, char **argv)
         const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
         for (unsigned f = 1; f && ok && !saturn_capture_interrupted && f <= frames; f++)
         {
+            if (dsy_window && !direct && dp_stop) break;
+            if (compare_watch) dp_fb_sync_gate((uint64_t)f + film_offset);
+            if (compare_watch && dp_stop) break;
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
             if (live) dp_saturn_live_input(m);
             if (saturn_movie.masks) {
@@ -2354,7 +2370,7 @@ static int cmd_saturn(int argc, char **argv)
                 }
                 if (!direct) {
                     if (!pw || !ph) m->render(m, px, DP_PICTURE_MAX, &pw, &ph);
-                    if (pw > 0 && ph > 0) dp_fb_publish(px, pw, ph, f);
+                    if (pw > 0 && ph > 0) dp_fb_publish(px, pw, ph, (uint64_t)f + film_offset);
                 }
             }
             struct timespec completed;
@@ -2385,10 +2401,10 @@ static int cmd_saturn(int argc, char **argv)
                     speed_frames = 0;
                 }
                 if (!direct) {
-                    dp_fbwatch_progress(f, frames, f == frames);
+                    dp_fbwatch_progress(f + film_offset, frames + film_offset, f == frames);
                     if (speed[0]) dp_fbwatch_progress_info(speed);
                 }
-                if (pace) {
+                if (pace && !compare_watch) {
                     const int64_t elapsed = (int64_t)(completed.tv_sec - t0.tv_sec) * INT64_C(1000000000) +
                                             completed.tv_nsec - t0.tv_nsec;
                     if (elapsed < frame_period_ns) {
@@ -2397,6 +2413,16 @@ static int cmd_saturn(int argc, char **argv)
                     }
                 }
             }
+        }
+        if (compare_watch && !saturn_capture_interrupted && !dp_stop) {
+            if (!ok) {
+                const unsigned movie_frame = (unsigned)m->frame(m) + film_offset;
+                fprintf(stderr, "deepeel saturn: watch stopped at movie frame %u\n", movie_frame);
+                dp_fbwatch_progress(movie_frame, frames + film_offset, 0);
+                dp_fbwatch_progress_info("  emulation stopped");
+            }
+            const struct timespec delay = { .tv_nsec = 50000000 };
+            while (!saturn_capture_interrupted && !dp_stop) nanosleep(&delay, NULL);
         }
         if (timed_frames)
             fprintf(stderr, "Saturn timing (%u frames): emulation %.3f ms/frame, output %.3f ms/frame\n",

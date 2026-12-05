@@ -875,6 +875,13 @@ fournit une allocation locale et cohérente visible du CPU, les pages sont
 écrites directement dans cette allocation et la capture peut la lire sans
 copie intermédiaire. Les autres appareils utilisent un tampon de transfert.
 
+Les codes de fin de texture sont traités dans les deux moteurs de rendu.
+Quand le bit ECD de `CMDPMOD` vaut zéro, le VDP1 masque le premier code et
+arrête la ligne au second. À la trame 1660 du film 4236M de Clockwork Knight,
+la comparaison DSY3 associe les contours blancs du titre à ces codes dans
+les textures VDP1. Le correctif modifie l’image sans changer la VRAM VDP1,
+les registres VDP2 ni la CRAM du HLE à la trame comparée.
+
 Avec `--dsy-window` seul, l’image composée est présentée directement dans une
 swapchain Vulkan. Aucun pixel ne revient côté CPU pendant le rendu de la
 fenêtre. La décoration native affiche les trames émulées par seconde et

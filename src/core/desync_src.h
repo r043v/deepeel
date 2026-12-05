@@ -18,6 +18,7 @@ int dp_bizhawk_prepare(const char *wbx, char **bizhawk_dsy, char **hawk_dir);
 int dp_bizhawk_core_of(const char *platform, const char **core, const char **wbx);
 int dp_movie_core_is_pcehawk(const char *movie);   // a PC Engine BK2 recorded on PCEHawk (BizHawk <= 2.4), not TurboNyma
 const char *dp_gb_movie_core(const char *movie);   // gb | gbbios | gbhawk: the BizHawk Game Boy core that recorded a BK2
+long dp_bizhawk_write_saturn_masks(const char *movie, const char *path, long limit);
 int dp_bizhawk_write_masks(const char *movie, const char *path, long n);   // pad 1 to `path`, pad 2 to `path`.p2 when the movie has one
 // spawns `mono bizhawk_dsy CORE ROM MASKS OUT.dsy N` with the environment it needs (extra env entries appended)
 pid_t dp_bizhawk_spawn(const char *bh, const char *hawk, const char *core, const char *rom, const char *masks, const char *out, long n, const Strv *extra_env, const char *log);
