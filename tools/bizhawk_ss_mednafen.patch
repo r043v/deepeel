@@ -86,7 +86,7 @@ index 0000000..44262c5
 +extern DpTrace dp_trace;
 +void DP_CdbExport(uint8_t *o);      // cdb.cpp: fills the cdlog domain
 +namespace VDP2 { void DP_Vdp2Export(uint8_t *o); }   // vdp2.cpp: fills the vdp2reg domain
-+namespace VDP1 { void DP_Vdp1Export(uint8_t *o); }   // vdp1.cpp: the 11 registers as 16-bit big-endian words (TVMR FBCR PTMR EWDR EWLR EWRR ENDR EDSR LOPR COPR MODR)
++namespace VDP1 { void DP_Vdp1Export(uint8_t *o); }   // vdp1.cpp: VDP1 registers as big-endian words at their bus offsets
 +void DP_SmpcExport(uint8_t *o);     // smpc.cpp: the SMPC register file at its bus offsets
 +void DP_ScspExport(uint8_t *o);     // sound.cpp: the SCSP registers ($25B00000, 0x1000 bytes)
 +void DP_FrameExport(void);          // ss.cpp: refreshes every deepeel domain (end of frame)
@@ -238,9 +238,9 @@ index 8fe4746..8527a04 100644
  
 +void DP_Vdp1Export(uint8_t *o)
 +{
-+ const uint16 v[11] = { (uint16)TVMR, (uint16)FBCR, (uint16)PTMR, EWDR, EWLR, EWRR, 0, (uint16)EDSR, LOPR, (uint16)(CurCommandAddr >> 2), ReadReg(0xB) };
++ const uint16 v[12] = { (uint16)TVMR, (uint16)FBCR, (uint16)PTMR, EWDR, EWLR, EWRR, 0, 0, (uint16)EDSR, LOPR, (uint16)(CurCommandAddr >> 2), ReadReg(0xB) };
 + memset(o, 0, 0x20);
-+ for(unsigned i = 0; i < 11; i++) { o[i * 2] = (uint8)(v[i] >> 8); o[i * 2 + 1] = (uint8)v[i]; }
++ for(unsigned i = 0; i < 12; i++) { o[i * 2] = (uint8)(v[i] >> 8); o[i * 2 + 1] = (uint8)v[i]; }
 +}
 +
  //

@@ -395,7 +395,7 @@ la trame. Les anciennes captures peuvent encore contenir des horloges à zéro.
 Le cœur exporte aussi `scu` (registres en lecture CPU, port DSP exclu ; IMS
 est en écriture seule, donc 0), `smpc` (IREG, OREG, SR, SF aux octets impairs ;
 COMREG n'est pas conservé par ce cœur), `scsp` (registres, port MIDI 0x404
-ignoré), `vdp1reg` (11 mots comme le patch Yabause), `sound` (RAM son 512 Kio),
+ignoré), `vdp1reg` (mots big endian aux offsets matériels), `sound` (RAM son 512 Kio),
 `vdp1` (RAM VDP1) et, côté pilote, `image` (320×224 RGB888 rognée). Le pilote
 écrit du DSY3 (`DEEPEEL_DSY_SNAP`, défaut 30) : 6 000 trames tiennent en
 quelques centaines de Mo au lieu de plusieurs Go. Manquent côté BizHawk :
@@ -472,6 +472,29 @@ les bornent par canal. Le rapport DSY indique notamment les différences
 sur RAMCTL, CLOFEN, CLOFSL et les composantes des deux banques de décalage.
 Cette correction du périphérique ne fournit pas la palette laissée par
 l’animation du BIOS au HLE.
+
+Les films 3743M, 3978M et 4236M ont les mêmes entrées jusqu’à la trame 1200.
+À cette trame, le VDP2 de la référence Saturnus avec BIOS US 1.00a est
+désactivé, alors que le HLE sans compensation affiche le titre. Dans ces
+captures, le premier échantillon de BizHawk exécutant le programme chargé
+est la trame 461, contre la trame 1 du HLE. Pour ce disque et ces trois
+films, le HLE annonce donc 460 trames sautées. Les entrées commencent à
+la trame 461 du film en exploration et en capture DSY. Les fichiers BK2
+restent intacts. Cette mesure est un alignement du passage de main avec
+le BIOS US 1.00a local. Les films ont été enregistrés avec le BIOS US 1.00
+et leurs versions BizHawk respectives. Après compensation, les trois
+rejeux HLE affichent le menu Start / Option à leur trame 1200. Le bloc
+`vdp2reg` concorde avec la trame 1660 de la capture de référence. La CRAM
+et l’image brute diffèrent encore.
+
+Le titre active NBG2 en caractères de 16×16, 256 couleurs et noms de
+motifs sur deux mots. Le numéro de palette occupe les bits 6 à 4 du
+premier mot. Le correctif logiciel et Vulkan restaure la palette du
+modèle sur la capture HLE de la trame 1200, comparée au titre de la
+référence à sa trame 1500. Le registre matériel VDP1 laisse un mot réservé
+après ENDR. EDSR, LOPR, COPR et MODR sont aux offsets `$10`, `$12`,
+`$14` et `$16`. Les anciens exports BizHawk plaçaient ces quatre
+registres deux octets trop tôt.
 
 Les corrections de comportement des périphériques Saturn vivent dans
 `m0boy/targets/saturn/runtime`, y compris quand une capture de TAS a servi

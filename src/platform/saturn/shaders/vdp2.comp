@@ -119,14 +119,16 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
             uint supplement = pattern & 31u;
             uint base = first & (noFlip ? 0xfffu : 0x3ffu);
             flip = noFlip ? uvec2(0) : (uvec2(first) >> uvec2(10, 11)) & 1u;
-            character = big ? (base << 2) | (supplement & 3u) | ((supplement >> 2) << 12)
-                            : base | (supplement << (noFlip ? 12 : 10));
+            uint upper = supplement & (big ? (noFlip ? 0x10u : 0x1cu)
+                                           : (noFlip ? 0x1cu : 0x1fu));
+            character = big ? (base << 2) | (supplement & 3u) | (upper << 10)
+                            : base | (upper << 10);
             palette = mode == 0u ? (((pattern >> 5) & 7u) << 4) | (first >> 12)
                                  : (first >> 12) & 7u;
         } else {
             character = vramWord(name + 2u);
             flip = (uvec2(first) >> uvec2(14, 15)) & 1u;
-            palette = first & 0x7fu;
+            palette = mode == 1u ? (first >> 4) & 7u : first & 0x7fu;
         }
 
         p %= cellSize;

@@ -11,6 +11,25 @@ static int fail;
 
 static void w16(uint8_t *p, unsigned o, unsigned v) { p[o] = v >> 8; p[o + 1] = v; }
 
+static void test_two_word_palette(Saturn *s, uint32_t *pixels)
+{
+    unsigned width, height;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    uint8_t *regs = s->state.vdp2_regs;
+    w16(regs, 0x00, 0x8000);
+    w16(regs, 0x20, 0x0004);  // NBG2.
+    w16(regs, 0x2a, 0x0003);  // 16x16, 256 colors.
+    w16(regs, 0x0e, 0x1000);  // 2048 RGB555 colors.
+    w16(regs, 0xfa, 1);
+    w16(s->state.vdp2, 0, 0x0013);       // Palette 1; the low nibble is ignored.
+    w16(s->state.vdp2, 2, 0x0008);
+    s->state.vdp2[0x100] = 1;
+    w16(s->state.cram, 0x101 * 2, 0x001f);
+    w16(s->state.cram, 0x301 * 2, 0x7c00);
+    saturn_render(s, pixels, &width, &height);
+    CHECK(pixels[0] == 0xffff0000u, "NBG2 256-color palette uses bits 6:4, got %08x", pixels[0]);
+}
+
 static void test_manual_framebuffer_change(Saturn *s)
 {
     const unsigned frame_cycles = 263u * 1716u;
@@ -135,6 +154,7 @@ int main(void)
     saturn_poke(s, 0x05f00002u, 0x03);
     CHECK(saturn_peek(s, 0x05f00802u) == 0x7c, "mode 1 preserves the other CRAM bank");
 
+    test_two_word_palette(s, px);
     test_manual_framebuffer_change(s);
     test_draw_abort(s);
     free(px); free(s);

@@ -1226,6 +1226,24 @@ static const uint8_t *g_bios;
 static size_t g_bios_size;
 void dp_saturn_set_bios(const uint8_t *bios, size_t size) { g_bios = bios; g_bios_size = size; }
 
+unsigned dp_saturn_hle_skipped_frames(DpMachine *m, const char *emulator, unsigned movie_frames)
+{
+    const DpSaturn *s = m->impl;
+    const SaturnImage *image = s->image;
+    const size_t product = image->sector_header + 0x20;
+    if (s->runtime.bios || s->bios_profile == DP_SATURN_BIOS_JP_100 ||
+        !image->disc || product + 16 > image->disc_size ||
+        memcmp(image->disc + product, "MK-81007  V1.002", 16)) return 0;
+
+    // Clockwork Knight: the first BizHawk US 1.00a capture already executing
+    // game code is frame 461; the HLE's corresponding first sample is frame 1.
+    // Only the three calibrated recordings share this startup input sequence.
+    if ((movie_frames == 52693 && !strcmp(emulator, "BizHawk 2.2.1")) ||
+        (movie_frames == 51775 && !strcmp(emulator, "BizHawk 2.3.1")) ||
+        (movie_frames == 50667 && !strcmp(emulator, "BizHawk 2.4.2"))) return 460;
+    return 0;
+}
+
 int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned language)
 {
     DpSaturn *s = m->impl;

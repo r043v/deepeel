@@ -2200,16 +2200,22 @@ static int cmd_saturn(int argc, char **argv)
             saturn_command_close(m, &image, bios);
             return 2;
         }
-        if (!strcmp(saturn_source, "BizHawk 2.4.2") &&
+        if ((saturn_movie.saturn_initial_time[0] || !strcmp(saturn_source, "BizHawk 2.4.2")) &&
             !dp_saturn_replay_rtc(m, saturn_movie.saturn_initial_time, saturn_movie.saturn_language)) {
-            fprintf(stderr, "deepeel saturn: BizHawk 2.4.2 replay requires deterministic RTC and language settings\n");
+            fprintf(stderr, "deepeel saturn: %s replay requires valid deterministic RTC and language settings\n",
+                    saturn_source);
             dp_movie_free(&saturn_movie);
             saturn_command_close(m, &image, bios);
             return 2;
         }
         fprintf(stderr, "deepeel saturn: replay %s (%u frames, source %s)\n",
                 saturn_tas, saturn_movie.frames, saturn_source);
-        cfg.tas_masks32 = saturn_movie.masks; cfg.tas_frames = saturn_movie.frames;
+        const unsigned skipped = dp_saturn_hle_skipped_frames(m, saturn_source, saturn_movie.frames);
+        if (skipped)
+            fprintf(stderr, "deepeel saturn: HLE skipped %u BIOS frames; replay begins at movie frame %u\n",
+                    skipped, skipped + 1);
+        cfg.tas_masks32 = saturn_movie.masks + skipped;
+        cfg.tas_frames = saturn_movie.frames - skipped;
         cfg.tas_emu = saturn_source;
     }
     if (dsy_window && !dp_fbwatch_available()) {
@@ -2308,11 +2314,17 @@ static int cmd_saturn(int argc, char **argv)
         char speed[64] = "";
         uint64_t emulation_ns = 0, output_ns = 0;
         unsigned timed_frames = 0;
+        const char *pad_shift_env = getenv("DP_TAS_PAD_SHIFT");
+        const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
         for (unsigned f = 1; f && ok && !saturn_capture_interrupted && f <= frames; f++)
         {
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
             if (live) dp_saturn_live_input(m);
-            if (saturn_movie.masks) m->set_input(m, f <= saturn_movie.frames ? saturn_movie.masks[f - 1] : 0);
+            if (saturn_movie.masks) {
+                const int64_t movie_frame = (int64_t)f - 1 - pad_shift;
+                m->set_input(m, movie_frame >= 0 && movie_frame < cfg.tas_frames
+                            ? cfg.tas_masks32[movie_frame] : 0);
+            }
             if (pad) {
                 uint8_t bytes[2] = { 0 };
                 const size_t n = fread(bytes, 1, sizeof bytes, pad);
