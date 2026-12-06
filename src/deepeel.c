@@ -1767,7 +1767,7 @@ static int cmd_neogeo(int argc, char **argv)
     }
 
     char movie_path[4096], movie_err[256];
-    if (tas && dp_tasdb_movie(tas, movie_path, sizeof movie_path, movie_err, sizeof movie_err)) {
+    if (tas && dp_tasdb_movie(tas, movie_path, sizeof movie_path, NULL, movie_err, sizeof movie_err)) {
         fprintf(stderr, "deepeel neogeo: %s\n", movie_err);
         return 2;
     }

@@ -388,7 +388,8 @@ static void on_movie_gid_sub(const char *sys, const char *line, void *u) {
     long *gid = u;
     if (!*gid) { char g[32]; col_of(line, 2, g, sizeof g); *gid = atol(g); }
 }
-int dp_tasdb_movie(const char *spec, char *out, size_t cap, char *err, size_t errsz) {
+int dp_tasdb_movie(const char *spec, char *out, size_t cap, long *game,
+                   char *err, size_t errsz) {
     out[0] = 0;
     if (err && errsz) err[0] = 0;
     if (!spec) return 1;
@@ -415,6 +416,7 @@ int dp_tasdb_movie(const char *spec, char *out, size_t cap, char *err, size_t er
         if (e->d_name[0] != '.') { snprintf(out, cap, "%s/%s", dir, e->d_name); found = 1; break; }
     closedir(d);
     if (!found) { snprintf(err, errsz, "%s: no movie file inside", dir); return 1; }
+    if (game) *game = gid;
     return 0;
 }
 

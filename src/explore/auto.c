@@ -39,6 +39,8 @@
 #endif
 
 #include "campaign.h"
+#include "../core/tasdb.h"
+#include "../core/tasdb.h"
 #include "stack.h"
 #include "../report/report.h"
 #include "../gui/livewin.h"
@@ -329,6 +331,46 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
             n++;
         }
         free(line); if (p) fclose(p);
+    }
+    /* Movies the container hash cannot see (a repacked MVS set): the requested
+     * ids resolve through the shared database path, the API stays the source. */
+    for (size_t k = 0; nids && k < nids; ++k) {
+        size_t listed = 0;
+        while (listed < n && strstr((*out)[listed].path, ids[k])) listed++;
+        if (listed < n) continue;
+        char path[1100], merr[256];
+        long game = 0;
+        if (dp_tasdb_movie(ids[k], path, sizeof path, &game, merr, sizeof merr)) {
+            fprintf(stderr, "deepeel auto: %s skipped: %s\n", ids[k], merr);
+            continue;
+        }
+        DpMovie m; char terr[160];
+        if (!dp_movie_load(plat->id, path, &m, terr, sizeof terr)) {
+            fprintf(stderr, "deepeel auto: %s: %s\n", path, terr);
+            continue;
+        }
+        unsigned frames = m.frames;
+        uint64_t input = 0xcbf29ce484222325ull;
+        for (uint32_t f = 0; f < m.frames; f++) input = (input ^ m.masks[f]) * 0x100000001b3ull;
+        dp_movie_free(&m);
+        struct stat sb;
+        if (stat(path, &sb)) memset(&sb, 0, sizeof sb);
+        int dup = 0;
+        for (size_t i = 0; i < n; i++) if ((*out)[i].frames == frames && ((*out)[i].size == (unsigned long)sb.st_size || (input && (*out)[i].input == input))) dup = 1;
+        if (dup) continue;
+        if (n == cap) { cap = cap ? cap * 2 : 16; *out = realloc(*out, cap * sizeof **out); }
+        Movie *mv = *out + n;
+        snprintf(mv->path, sizeof mv->path, "%s", path);
+        mv->frames = frames; mv->size = (unsigned long)sb.st_size; mv->input = input; mv->rom[0] = 0;
+        snprintf(mv->emu, sizeof mv->emu, "unresolved");
+        char c2[7000], qe[2300], qr[4400];
+        snprintf(c2, sizeof c2, "%s tasdb emu %s %u --id %s 2>/dev/null", dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr), frames, ids[k]);
+        FILE *e = popen(c2, "r"); char el[256];
+        while (e && fgets(el, sizeof el, e)) if (!strncmp(el, "emulator=", 9)) { char *kk = strstr(el, " kind="); if (kk) *kk = 0; el[strcspn(el, "\n")] = 0; snprintf(mv->emu, sizeof mv->emu, "%.47s", el + 9); break; }
+        if (e) { while (fgets(el, sizeof el, e)) {} pclose(e); }
+        if (!strcmp(mv->emu, "unresolved")) { fprintf(stderr, "deepeel auto: %s skipped: the TASVideos API does not name its emulator\n", path); continue; }
+        n++;
+        fprintf(stderr, "deepeel auto: %s resolved by id: %u frames, emulator %s\n", ids[k], frames, mv->emu);
     }
     if (n) qsort(*out, n, sizeof **out, cmp_movie);
     return n;
