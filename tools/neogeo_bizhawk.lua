@@ -29,7 +29,11 @@ end
 for frame = 1, last do
     emu.frameadvance()
     assert(emu.framecount() == frame)
-    if frame == 1 or frame % 600 == 0 then print("Neo Geo frame " .. frame) end
+    if frame == 1 or frame % 600 == 0 then
+        local progress = assert(io.open(root .. "/progress", "w"))
+        assert(progress:write(frame))
+        assert(progress:close())
+    end
     if frame >= first then
         local path = root .. "/" .. frame
         dump(path .. ".wram", 0x100000, 65536, false)

@@ -75,12 +75,21 @@ def publish(feed, data, frame, total):
 
 def wait_frame(proc, ready):
     deadline = time.monotonic() + 90
+    progress = ready.with_name("progress")
+    last_progress = None
     while not ready.is_file():
         failed = ready.with_name("hook-error")
         if failed.is_file():
             raise ValueError(failed.read_text())
         if proc.poll() is not None:
             raise ValueError(f"EmuHawk exited before {ready.name} ({proc.returncode})")
+        try:
+            stamp = progress.stat().st_mtime_ns
+        except FileNotFoundError:
+            stamp = None
+        if stamp != last_progress:
+            last_progress = stamp
+            deadline = time.monotonic() + 90
         if time.monotonic() > deadline:
             raise ValueError(f"EmuHawk stalled before {ready.name}")
         time.sleep(0.002)

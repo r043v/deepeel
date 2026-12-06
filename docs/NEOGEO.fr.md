@@ -21,6 +21,8 @@ fichiers aux outils de supervision.
 
 Les captures DSY3 exposent la VRAM, les deux palettes, la palette active, les
 latches et échéances du LSPC, les CPU, les RAM et l'image 320×224. Le domaine
+`lspc_pending` contient les écritures VRAM en attente de la fin du cycle bus.
+Le domaine
 `bus_digest` contient un compteur et un hachage par appareil et type
 d'événement. Avec `--dsy-events`, `ng_events` ajoute les événements ordonnés
 du modèle, y compris les listes de sprites, les lectures de motifs et de

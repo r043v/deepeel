@@ -88,6 +88,13 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max)
     LE(s->anim, 1); LE(s->anim_timer, 1); LE(s->timer_reload, 4); LE(s->raster_at, 8);
     LE(s->irq, 1); LE(s->sys & 0xa1, 1);
     END("lspc", video);
+    uint8_t *writes = p;
+    LE(s->video_write_count, 1);
+    for (unsigned i = 0; i < s->video_write_count; ++i) {
+        const NgVideoWrite *write = &s->video_writes[i];
+        LE(write->address, 4); LE(write->value, 2); LE(write->size, 1);
+    }
+    DOMAIN("lspc_pending", writes, (size_t)(p - writes));
     BEGIN(board);
     LE(s->p_bank, 4);
     for (unsigned i = 0; i < 4; ++i) LE(s->m_bank[i], 1);
