@@ -382,6 +382,7 @@ add_library(deepeel_core STATIC
   src/gui/font5x7.c
   src/gui/canvas.c
   src/gui/livewin.c
+  src/gui/liveview.c
   src/explore/tasshot.c
   src/gui/fbwatch.c
   src/gui/windows.c

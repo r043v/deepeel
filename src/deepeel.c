@@ -3172,6 +3172,7 @@ static int cmd_tas(int argc, char **argv) {
 
 int dp_tasfetch_command(int argc, char **argv);
 int dp_tasdb_command(int argc, char **argv);
+int dp_live_command(int argc, char **argv);  // src/gui/liveview.c: the supervisor screen of --live-frame children
 
 static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "deepeel ROM map", (int)(intptr_t)u); }
 // ---- `deepeel ROM [options]`: the zero-argument entry -------------------------------------------------
@@ -3231,7 +3232,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "neogeo", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "neogeo", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "live", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -3470,6 +3471,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "covmap")) return cmd_covmap(argc, argv);
     if (!strcmp(argv[1], "tas")) return cmd_tas(argc, argv);
     if (!strcmp(argv[1], "desync")) return cmd_desync(argc, argv);
+    if (!strcmp(argv[1], "live")) return dp_live_command(argc, argv);
     if (!strcmp(argv[1], "map")) return cmd_map(argc, argv);
     if (!strcmp(argv[1], "regs")) return cmd_regs(argc, argv);
     if (!strcmp(argv[1], "dis")) return cmd_dis(argc, argv);
