@@ -5689,3 +5689,19 @@ le Watch de deepeel. La commande `desync run --boot-profile` peut démarrer
 m0boy à partir d'un profil de sortie du BIOS généré avec
 `tools/neogeo_boot_profile.py`. Le profil conserve le numéro de trame du
 film et la position du faisceau au moment de la capture.
+
+## LTO par défaut sur tout l'arbre (2026-12-06)
+
+Le build standalone de deepeel active l'optimisation au lien (LTO) sur tous
+les noeuds quand la chaîne d'outils la supporte (`CMAKE_INTERPROCEDURAL_OPTIMIZATION`),
+machine GB m0boy générée comprise : le drapeau `-flto=auto` est ajouté à
+`BASE_FLAGS` de `cmake/dp_gbl_build.cmake`, qui gère déjà ce cas par
+partial-link `-flinker-output=nolto-rel` (le point faible
+`gbl_platform_safe_point`, corrigé par `noipa` côté m0boy, reste à surveiller
+à tout changement de flags — la suite `test_core`/`gbconform` le couvre).
+Les runtimes dont les symboles sont renommés par objcopy (`*_raw`) sont
+explicitement exclus (propriété IPO à OFF et `-fno-lto`), y compris quand
+l'IPO vient d'un projet hôte : deepeel est construit dans l'arbre par m0boy,
+qui active désormais le LTO sur son propre build. `cmake/pgo.cmake` n'a pas
+changé : il passe déjà LTO et `-fprofile-*` par `CMAKE_C_FLAGS`/`BASE_FLAGS`,
+toutes plateformes d'entraînement comprises.

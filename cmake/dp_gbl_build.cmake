@@ -14,6 +14,30 @@
 
 set(SOURCES gbl_core.c gbl_cpu.c gbl_ppu.c gbl_apu.c)
 separate_arguments(BASE_FLAGS UNIX_COMMAND "${BASE_FLAGS}")
+# Clang cannot do this script's GCC-style partial link (`-flinker-output=nolto-rel`, a GNU
+# linker option): without LTO the per-file objects are ordinary and objcopy works, so the
+# GB machine simply keeps the profile flags (PGO trains it the same) and loses only LTO
+# when the tree is built with clang (embedded in m0boy).
+execute_process(COMMAND ${CMAKE_C_COMPILER} --version OUTPUT_VARIABLE cc_ver ERROR_QUIET)
+if(cc_ver MATCHES "clang")
+  foreach(flag ${BASE_FLAGS})
+    if(flag MATCHES "^@")
+      string(SUBSTRING "${flag}" 1 -1 rsp)
+      file(READ "${rsp}" rsp_flags)
+      string(REPLACE "\n" ";" rsp_list "${rsp_flags}")
+      string(REPLACE " " ";" rsp_list "${rsp_list}")
+      list(FILTER rsp_list EXCLUDE REGEX "^(-flto|$)")
+      list(JOIN rsp_list " " rsp_flags)
+      set(nolto_rsp "${DP_GBL_OUT}/gen_nolto.rsp")
+      file(WRITE "${nolto_rsp}" "${rsp_flags}\n")
+      list(REMOVE_ITEM BASE_FLAGS "${flag}")
+      list(APPEND BASE_FLAGS "@${nolto_rsp}")
+    else()
+      list(FILTER BASE_FLAGS EXCLUDE REGEX "^-flto")
+    endif()
+  endforeach()
+  set(DP_GBL_NO_MERGE 1)
+endif()
 file(MAKE_DIRECTORY ${DP_GBL_OUT})
 if(DP_GBL_PATCH)
   set(rt ${DP_GBL_OUT}/runtime)
@@ -108,7 +132,7 @@ ${cgbdef}#define GBL_ERAM_SIZE ${eram}
 
   # with -flto: the variant is optimised across its files here, into one ordinary object (objcopy cannot
   # rename symbols inside LTO bytecode)
-  if(BASE_FLAGS MATCHES "-flto" OR BASE_FLAGS MATCHES "^@")
+  if(NOT DP_GBL_NO_MERGE AND (BASE_FLAGS MATCHES "-flto" OR BASE_FLAGS MATCHES "^@"))
     set(obj ${DP_GBL_OUT}/v${v}_all.o)
     execute_process(COMMAND ${CMAKE_C_COMPILER} -r -nostdlib -O2 ${BASE_FLAGS} -flinker-output=nolto-rel ${vobjs} -o ${obj}
       RESULT_VARIABLE r)

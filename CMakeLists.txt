@@ -10,6 +10,23 @@ endif()
 
 add_compile_options(-Wall -Wextra -Wno-unused-parameter)
 
+# Link-time optimisation for the whole tree when the toolchain supports it:
+# every ordinary target, every embedded runtime and the generated m0boy GB
+# machine (via the -flto in BASE_FLAGS below).  The runtimes whose symbols are
+# renamed by objcopy after compilation must stay ordinary objects — see the
+# *_raw loop at the end of this file (objcopy does not rename inside LTO
+# bytecode).  When embedded (m0boy), the host project decides; this tree keeps
+# its own choice only when standalone.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT DP_HAS_LTO LANGUAGES C)
+option(DP_LTO "link-time optimisation of the whole tree" ON)
+if(DP_HAS_LTO AND DP_LTO)
+  set(DP_LTO_FLAG "-flto=auto")
+  if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+  endif()
+endif()
+
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(SDL2 QUIET sdl2)
@@ -272,7 +289,7 @@ add_custom_command(OUTPUT ${GBL_ARCH}
     -DDP_GBL_OUT=${GEN}/mach
     -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
     -DOBJCOPY=${DP_OBJCOPY} -DNM=${DP_NM} -DAR=${DP_AR}
-    -DBASE_FLAGS=${CMAKE_C_FLAGS}
+    "-DBASE_FLAGS=${CMAKE_C_FLAGS} ${DP_LTO_FLAG}"
     -DDP_GBL_VARIANTS=${DP_GBL_VARIANTS_COMMA}
     -DDP_GBL_CGB=${DP_GBL_CGB}
     -DDP_MACHINES=${DP_MACHINES}
@@ -706,8 +723,8 @@ add_library(deepeel_gp32 STATIC
 target_compile_definitions(deepeel_gp32 PRIVATE GP32_SYNC_CARD="${DP_GP32_RUNTIME}/../sync_card.py")
 target_include_directories(deepeel_gp32 PUBLIC src ${DP_GP32_RUNTIME})
 target_link_libraries(deepeel_gp32 PUBLIC deepeel_core ZLIB::ZLIB m)
-include(CheckIPOSupported)
-check_ipo_supported(RESULT DP_HAS_LTO LANGUAGES C)
+# DP_HAS_LTO is checked at the top of the file; this target follows the tree's
+# global choice (off when embedded, see above).
 # Not when embedded: the host project links this archive with its own toolchain,
 # which may not read link time optimisation objects (Clang without a plugin).
 if(DP_HAS_LTO AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -783,6 +800,10 @@ endif()
 get_property(dp_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(t IN LISTS dp_targets)
   if(t MATCHES "_raw$")
+    # real objects only: the objcopy prefixing of these archives needs a symbol
+    # table, and IPO (own choice above or inherited from a host project) would
+    # emit LTO bytecode
+    set_target_properties(${t} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
     target_compile_options(${t} PRIVATE -fno-lto)
   endif()
 endforeach()

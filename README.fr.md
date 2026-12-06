@@ -42,6 +42,15 @@ ctest --test-dir build --output-on-failure
 
 SDL2 est optionnel (`-DBUILD_GUI=OFF` pour s'en passer).
 
+L'optimisation au lien (LTO) est activée sur tout l'arbre quand la chaîne
+d'outils la supporte, machine GB m0boy générée comprise ; les runtimes dont
+les symboles sont renommés par objcopy (`*_raw`) restent des objets ordinaires.
+Une construction profil-guidée entraîne chaque machine sur une ROM réelle :
+
+```bash
+cmake -DROM=jeu.gb[;md.gen;nes.nes;...] -P cmake/pgo.cmake   # -> build-pgo/deepeel
+```
+
 ## Usage
 
 ```bash

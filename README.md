@@ -41,6 +41,15 @@ ctest --test-dir build --output-on-failure
 
 SDL2 is optional (`-DBUILD_GUI=OFF` to skip it).
 
+Link-time optimisation is enabled for the whole tree when the toolchain
+supports it, including the generated m0boy GB machine; the runtimes whose
+symbols are renamed by objcopy (`*_raw`) stay ordinary objects. A
+profile-guided build trains every machine on a real ROM of each platform:
+
+```bash
+cmake -DROM=rom.gb[;md.gen;nes.nes;...] -P cmake/pgo.cmake   # -> build-pgo/deepeel
+```
+
 ## Usage
 
 ```bash
