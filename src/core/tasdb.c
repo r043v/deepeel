@@ -173,6 +173,17 @@ static int scan(const char *sub, int col, const char *val, line_cb cb, void *u) 
         fclose(f); }
     closedir(dir); return hits;
 }
+/* Calls cb for every line of <sub>/SYS.tsv (system filter applied by the callback). */
+static int scan_all(const char *sub, line_cb cb, void *u) {
+    char d[PATH_MAX + 64]; snprintf(d, sizeof d, "%s/%s", root, sub); int hits = 0;
+    DIR *dir = opendir(d); if (!dir) return 0; struct dirent *e;
+    while ((e = readdir(dir))) { size_t l = strlen(e->d_name); if (l < 5 || strcmp(e->d_name + l - 4, ".tsv")) continue;
+        char fp[PATH_MAX + 300]; snprintf(fp, sizeof fp, "%s/%s", d, e->d_name); FILE *f = fopen(fp, "r"); if (!f) continue;
+        char sys[64]; snprintf(sys, sizeof sys, "%.*s", (int)(l - 4 < 63 ? l - 4 : 63), e->d_name); char line[8192];
+        while (fgets(line, sizeof line, f)) { cb(sys, line, u); hits++; }
+        fclose(f); }
+    closedir(dir); return hits;
+}
 static const char *col_of(const char *line, int col, char *out, size_t cap) {
     const char *s = line; for (int c = 0; c < col && s; c++) { s = strchr(s, '\t'); if (s) s++; }
     if (!s) { out[0] = 0; return out; } size_t l = strcspn(s, "\t\n"); if (l >= cap) l = cap - 1; memcpy(out, s, l); out[l] = 0; return out;
@@ -243,7 +254,11 @@ static int list_game(long gid, int fetch) {
 /* `tasdb emu ROM FRAMES`: the single, mandatory source of the emulator a movie was made and verified on.  The game is
  * matched by ROM hash, then the publication/submission with the same frame count; stdout carries machine-readable
  * lines `emulator=BizHawk 2.3.2 kind=publication id=4015` (exit 0), nothing otherwise (exit 1: no match, 3: no database). */
-typedef struct { long frames; int n; const char *id; const char *arcade_version; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
+typedef struct { long frames; int n; const char *id; const char *arcade_version; char emus[8][64]; int nemu; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
+static void emu_seen(EmuQ *q, const char *emu) {
+    for (int i = 0; i < q->nemu; i++) if (!strcmp(q->emus[i], emu)) return;
+    if (q->nemu < 8) snprintf(q->emus[q->nemu++], 64, "%s", emu);
+}
 static void on_emu_pub(const char *sys, const char *line, void *u) {
     EmuQ *q = u; char id[32], fr[32], emu[64]; (void)sys;
     col_of(line, 0, id, sizeof id); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
@@ -253,18 +268,33 @@ static void on_emu_pub(const char *sys, const char *line, void *u) {
         if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
     }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "M") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
-    if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=publication id=%s\n", emu, id); q->n++; }
+    if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=publication id=%s\n", emu, id); emu_seen(q, emu); q->n++; }
 }
 static void on_emu_sub(const char *sys, const char *line, void *u) {
     EmuQ *q = u; char id[32], fr[32], emu[64]; (void)sys;
-    col_of(line, 0, id, sizeof id); col_of(line, 5, fr, sizeof fr); col_of(line, 7, emu, sizeof emu);
+    col_of(line, 0, id, sizeof id); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
     if (q->arcade_version) {
         char version[32];
         col_of(line, 3, version, sizeof version);
         if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
     }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "S") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
-    if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=submission id=%s\n", emu, id); q->n++; }
+    if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=submission id=%s\n", emu, id); emu_seen(q, emu); q->n++; }
+}
+/* Arcade frame-count fallback: chips make the ROM an MVS cart but the ZIP
+ * container differs from the reference set; the API stays the sole source
+ * (frames, and the movie id when known) and ambiguity is refused. */
+static void on_emu_frames_pub(const char *sys, const char *line, void *u) {
+    EmuQ *q = u; char fr[32];
+    col_of(line, 3, fr, sizeof fr);
+    if (strcmp(sys, "Arcade") || atol(fr) != q->frames) return;
+    on_emu_pub(sys, line, u);
+}
+static void on_emu_frames_sub(const char *sys, const char *line, void *u) {
+    EmuQ *q = u; char fr[32];
+    col_of(line, 5, fr, sizeof fr);
+    if (strcmp(sys, "Arcade") || atol(fr) != q->frames) return;
+    on_emu_sub(sys, line, u);
 }
 /* The games holding the ROM, by SHA1 then MD5 of the file; md / sh receive the identity that matched.  TASVideos
  * hashes NES dumps with an iNES 1.0 header: a file whose header differs (NES 2.0 fields, trailing bytes) is tried
@@ -308,6 +338,11 @@ static int cmd_emu(const char *rom, long frames, const char *mid) {
     for (int i = 0; i < mt.n; i++) { char g[32]; snprintf(g, sizeof g, "%ld", mt.gids[i]); scan("pubs", 1, g, on_emu_pub, &q); scan("subs", 2, g, on_emu_sub, &q); }
     if (!q.n && ng_tophuntr_verify(rom))
         scan("games", 6, "tophuntr.zip (NGM-046)", on_tophuntr_version, &q);
+    if (!q.n && ng_cart_verify(rom)) {   /* generic MVS chip set, container differs */
+        scan_all("pubs", on_emu_frames_pub, &q);
+        scan_all("subs", on_emu_frames_sub, &q);
+    }
+    if (q.nemu > 1) { fprintf(stderr, "tasdb: %d emulators claim %ld frames, refusing to guess\n", q.nemu, frames); return 1; }
     if (!q.n) fprintf(stderr, "tasdb: no publication/submission of this ROM has %ld frames\n", frames);
     return q.n ? 0 : 1;
 }
@@ -336,6 +371,50 @@ static int cmd_find(const char *rom, int fetch) {
     free(d);
     if (!mt.n) { fprintf(stderr, "no TASVideos game has this ROM hash (run `deepeel tasdb sync` first?)\n"); return 1; }
     for (int i = 0; i < mt.n; i++) list_game(mt.gids[i], fetch);
+    return 0;
+}
+
+/* One shared ROM<->TAS sync point: a movie spec is a file path or a TASVideos
+ * id NNNN[M|S]. An id is matched in the local database (sync first), downloaded
+ * under movies/<game>/<id><M|S>/ and the movie file returned — the layout the
+ * emulator resolution (`dp_tasshot_emu`) keys on. 0 on success. */
+static void on_movie_gid(const char *sys, const char *line, void *u) {
+    (void)sys;
+    long *gid = u;
+    if (!*gid) { char g[32]; col_of(line, 1, g, sizeof g); *gid = atol(g); }
+}
+static void on_movie_gid_sub(const char *sys, const char *line, void *u) {
+    (void)sys;
+    long *gid = u;
+    if (!*gid) { char g[32]; col_of(line, 2, g, sizeof g); *gid = atol(g); }
+}
+int dp_tasdb_movie(const char *spec, char *out, size_t cap, char *err, size_t errsz) {
+    out[0] = 0;
+    if (err && errsz) err[0] = 0;
+    if (!spec) return 1;
+    if (strchr(spec, '/') || !strcmp(spec + strlen(spec) > 4 ? spec + strlen(spec) - 4 : spec, ".bk2")) {
+        snprintf(out, cap, "%s", spec);
+        return 0;
+    }
+    size_t l = strlen(spec);
+    int digits = l >= 2 && l <= 9 && strspn(spec, "0123456789") == l - 1;
+    char kind = digits ? spec[l - 1] : 0;
+    if (kind != 'M' && kind != 'S') { snprintf(err, errsz, "%s: neither a movie file nor an NNNN[M|S] id", spec); return 1; }
+    set_root(NULL);
+    char idcol[32]; snprintf(idcol, sizeof idcol, "%.*s", (int)(l - 1), spec);
+    long gid = 0;
+    scan("pubs", 0, idcol, on_movie_gid, &gid);
+    if (!gid) scan("subs", 0, idcol, on_movie_gid_sub, &gid);
+    if (!gid) { snprintf(err, errsz, "%s: no such publication/submission (run `deepeel tasdb sync` first?)", spec); return 1; }
+    if (!download(atol(idcol), kind, gid)) { snprintf(err, errsz, "%s: download failed", spec); return 1; }
+    char dir[PATH_MAX + 64]; snprintf(dir, sizeof dir, "%s/movies/%ld/%s", root, gid, spec);
+    DIR *d = opendir(dir);
+    if (!d) { snprintf(err, errsz, "%s: movie directory vanished", dir); return 1; }
+    struct dirent *e; int found = 0;
+    while ((e = readdir(d)))
+        if (e->d_name[0] != '.') { snprintf(out, cap, "%s/%s", dir, e->d_name); found = 1; break; }
+    closedir(d);
+    if (!found) { snprintf(err, errsz, "%s: no movie file inside", dir); return 1; }
     return 0;
 }
 

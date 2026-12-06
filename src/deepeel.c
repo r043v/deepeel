@@ -67,6 +67,7 @@ int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, c
 const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const void *)dp_tasshot_finish };
 #include "explore/seedset.h"
 #include "core/bizhawk.h"
+#include "core/tasdb.h"
 #include "core/desync.h"
 #include "mach/neogeo_machine.h"
 #include "core/sha256.h"
@@ -142,7 +143,7 @@ static void usage(void) {
             "  deepeel nes explore ROM [options]\n"
             "  deepeel pce explore ROM [options]\n"
             "  deepeel md explore ROM [options]\n"
-            "  deepeel neogeo explore tophuntr.zip --bios neogeo.zip [options]\n"
+            "  deepeel neogeo explore mslug.zip --bios neogeo.zip [options]\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--mute]\n"
@@ -1765,6 +1766,12 @@ static int cmd_neogeo(int argc, char **argv)
         else { fprintf(stderr, "deepeel neogeo: unknown or incomplete option %s\n", arg); return 2; }
     }
 
+    char movie_path[4096], movie_err[256];
+    if (tas && dp_tasdb_movie(tas, movie_path, sizeof movie_path, movie_err, sizeof movie_err)) {
+        fprintf(stderr, "deepeel neogeo: %s\n", movie_err);
+        return 2;
+    }
+    if (tas && movie_path[0]) tas = movie_path;
     char default_bios[4096];
     if (!bios) {
         const char *slash = strrchr(cart, '/');
@@ -1774,25 +1781,25 @@ static int cmd_neogeo(int argc, char **argv)
         memcpy(default_bios + prefix, "neogeo.zip", sizeof "neogeo.zip");
         bios = default_bios;
     }
-    NgRoms roms;
-    char err[256], emu[128];
-    if (!ng_tophuntr_load(&roms, cart, bios, bios_entry, err, sizeof err)) {
-        fprintf(stderr, "deepeel neogeo: %s\n", err);
-        return 2;
-    }
     DpMovie movie = {0};
     DpMachine *m = NULL;
     uint8_t *image = NULL;
     int status = 2;
+    char err[256], emu[128];
     if (tas) {
-        if (bios_entry && strcmp(bios_entry, "sp1-u2")) {
-            fprintf(stderr, "deepeel neogeo: this movie requires the sp1-u2 BIOS\n");
-            goto done;
-        }
+        /* the movie names the BIOS the MAME core booted (default "euro") */
         if (!dp_movie_load("neogeo", tas, &movie, err, sizeof err)) {
             fprintf(stderr, "deepeel neogeo: %s\n", err);
-            goto done;
+            return 2;
         }
+    }
+    NgRoms roms;
+    if (!ng_cart_load(&roms, cart, bios, movie.neogeo_bios[0] ? movie.neogeo_bios : NULL,
+                      bios_entry, err, sizeof err)) {
+        fprintf(stderr, "deepeel neogeo: %s\n", err);
+        return 2;
+    }
+    if (tas) {
         dp_tasshot_emu(cart, movie.frames, tas, emu, sizeof emu);
         if (!*emu) {
             fprintf(stderr, "deepeel neogeo: TASVideos could not resolve %s (%u frames)\n", tas, movie.frames);
@@ -3183,7 +3190,7 @@ static ArSystem ar_detect(const char *path) {
     uint8_t h[0x8000 + 16]; size_t n = fread(h, 1, sizeof h, f); fclose(f);
     const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
     char ext[8] = ""; if (dot && (!slash || dot > slash) && strlen(dot) < sizeof ext) for (size_t i = 0; dot[i]; i++) ext[i] = (char)tolower((unsigned char)dot[i]);
-    if (!strcmp(ext, ".zip")) return ng_tophuntr_verify(path) ? AR_NEOGEO : AR_NONE;
+    if (!strcmp(ext, ".zip")) return ng_cart_verify(path) ? AR_NEOGEO : AR_NONE;
     if (n >= 4 && !memcmp(h, "NES\x1a", 4)) return AR_NES;
     if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc")) return AR_SNES;
     if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)

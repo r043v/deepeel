@@ -154,13 +154,19 @@ static int saturn_movie_load(const char *path, DpMovie *out, char *err, size_t e
 
 static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t errsz)
 {
-    static const char key[] = "LogKey:Coin 1|Coin 2|Service 1|Service Mode|1 Player Start|2 Players Start|"
-        "#P1 A|P1 B|P1 C|P1 D|P1 Down|P1 Left|P1 Right|P1 Up|"
-        "#P2 A|P2 B|P2 C|P2 D|P2 Down|P2 Left|P2 Right|P2 Up|";
-    static const uint32_t system[] = {DP_IN_Y, DP_IN_Z, DP_IN_MODE, 1u << 14,
-                                     DP_IN_START, DP_IN_START << DP_IN_PORT2};
-    static const uint32_t pad[] = {DP_IN_B1, DP_IN_B2, DP_IN_C, DP_IN_X,
-                                   DP_IN_DOWN, DP_IN_LEFT, DP_IN_RIGHT, DP_IN_UP};
+    /* Field names of the Arcade Neo Geo controller set; any order, any count:
+     * the LogKey defines the layout and '#' controller prefixes are ignored. */
+    static const struct { const char *name; uint32_t bits; } fields[] = {
+        {"Coin 1", DP_IN_Y}, {"Coin 2", DP_IN_Z}, {"Service 1", DP_IN_MODE},
+        {"Service Mode", 1u << 14},
+        {"1 Player Start", DP_IN_START}, {"2 Players Start", DP_IN_START << DP_IN_PORT2},
+        {"P1 A", DP_IN_B1}, {"P1 B", DP_IN_B2}, {"P1 C", DP_IN_C}, {"P1 D", DP_IN_X},
+        {"P1 Down", DP_IN_DOWN}, {"P1 Left", DP_IN_LEFT}, {"P1 Right", DP_IN_RIGHT}, {"P1 Up", DP_IN_UP},
+        {"P2 A", DP_IN_B1 << DP_IN_PORT2}, {"P2 B", DP_IN_B2 << DP_IN_PORT2},
+        {"P2 C", DP_IN_C << DP_IN_PORT2}, {"P2 D", DP_IN_X << DP_IN_PORT2},
+        {"P2 Down", DP_IN_DOWN << DP_IN_PORT2}, {"P2 Left", DP_IN_LEFT << DP_IN_PORT2},
+        {"P2 Right", DP_IN_RIGHT << DP_IN_PORT2}, {"P2 Up", DP_IN_UP << DP_IN_PORT2}
+    };
     size_t size, len;
     uint8_t *raw = du_read_file(path, &size);
     uint8_t *log = raw ? dp_zip_read(raw, size, "=Input Log.txt", &len, NULL) : NULL;
@@ -174,49 +180,85 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
     const JVal *sync = dpj_get(json, "o"), *rtc = dpj_get(sync, "RTCSettings");
     const JVal *realtime = dpj_get(rtc, "UseRealTime");
     const char *initial = dpj_str(dpj_get(rtc, "InitialTime"), "");
-    const char *bios = dpj_str(dpj_get(dpj_get(sync, "DriverSettings"), "[tophuntr] bios"), "");
+    /* The MAME core stores the BIOS choice under "[<driver>] bios"; movies
+     * without one use the driver's default BIOS ("euro", MAME index 0). Other
+     * DriverSettings (DSW overrides) are ignored: the default hardware state
+     * matches them. */
+    const JVal *drivers = dpj_get(sync, "DriverSettings");
+    char bios[32] = "";
+    if (dpj_is(drivers, J_OBJ))
+        for (size_t i = 0; i < drivers->n; ++i) {
+            const char *k = drivers->keys[i];
+            size_t l = strlen(k);
+            if (l > 6 && !strcmp(k + l - 6, "] bios"))
+                snprintf(bios, sizeof bios, "%s", dpj_str(dpj_get(drivers, k), ""));
+        }
     int matches = dpj_is(realtime, J_BOOL) && !realtime->boolean &&
-        !strcmp(initial, "2010-01-01T00:00:00") && !strcmp(bios, "us-v2");
+        !strcmp(initial, "2010-01-01T00:00:00");
     dpj_free(json);
-    why = "expected the Top Hunter US MVS v2 BIOS and fixed RTC 2010-01-01";
+    why = "expected a fixed RTC 2010-01-01 (MAME arcade clock)";
     if (!matches) goto fail;
     why = "invalid Neo Geo BK2 controller layout";
-    int keyed = 0;
-    size_t capacity = len / 26;
-    if (!capacity || capacity > UINT32_MAX || capacity > SIZE_MAX / sizeof *masks) goto fail;
-    masks = malloc(capacity * sizeof *masks);
-    if (!masks) { why = "out of memory"; goto fail; }
+    size_t nfields = 0;
+    uint32_t *bits = NULL;
     for (size_t pos = 0; pos < len;) {
         const uint8_t *line = log + pos;
         size_t count = 0;
         while (pos + count < len && line[count] != '\n') ++count;
         pos += count + 1;
         if (count && line[count - 1] == '\r') --count;
-        if (count >= 7 && !memcmp(line, "LogKey:", 7)) {
-            if (count != sizeof key - 1 || memcmp(line, key, count)) goto fail;
-            keyed = 1;
+        if (count > 7 && !memcmp(line, "LogKey:", 7)) {
+            const char *key = (const char *)line + 7;
+            size_t keylen = count - 7;
+            nfields = 1;
+            for (size_t i = 0; i < keylen; ++i) if (key[i] == '|') ++nfields;
+            free(bits);
+            bits = malloc(nfields * sizeof *bits);
+            if (!bits) { why = "out of memory"; goto fail; }
+            size_t start = 0;
+            for (size_t f = 0; f < nfields; ++f) {
+                size_t stop = start;
+                while (stop < keylen && key[stop] != '|') ++stop;
+                const char *name = key + start;
+                size_t l = stop - start;
+                if (l && *name == '#') { ++name; --l; }   /* sticky controller prefix */
+                bits[f] = 0;
+                for (size_t i = 0; i < sizeof fields / sizeof *fields; ++i)
+                    if (l == strlen(fields[i].name) && !memcmp(name, fields[i].name, l))
+                        bits[f] = fields[i].bits;
+                start = stop + 1;
+            }
         } else if (count && line[0] == '|') {
-            if (!keyed || count != 26 || line[7] != '|' || line[16] != '|' ||
-                line[25] != '|' || frames >= capacity) goto fail;
-            uint32_t bits = 0;
-            for (unsigned i = 0; i < 6; ++i)
-                if (line[i + 1] != '.' && line[i + 1] != ' ') bits |= system[i];
-            for (unsigned p = 0; p < 2; ++p)
-                for (unsigned i = 0; i < 8; ++i)
-                    if (line[8 + p * 9 + i] != '.' && line[8 + p * 9 + i] != ' ')
-                        bits |= pad[i] << (p * DP_IN_PORT2);
-            masks[frames++] = bits;
+            if (!nfields || frames >= (size_t)(len / 26) + 1024) goto fail;
+            /* one character per field between the '|' separators */
+            const uint8_t *s = line + 1, *end = line + count;
+            uint32_t value = 0;
+            for (size_t f = 0; s < end && f < nfields; ++f) {
+                while (s < end && (*s == '|' || *s == '\r')) ++s;
+                if (s >= end) break;
+                if (*s != '.' && *s != ' ') value |= bits[f];
+                ++s;
+            }
+            if (s < end) goto fail;
+            if (frames >= UINT32_MAX) goto fail;
+            uint32_t *next = realloc(masks, (frames + 1) * sizeof *masks);
+            if (!next) { why = "out of memory"; goto fail; }
+            masks = next;
+            masks[frames++] = value;
         }
     }
+    free(bits);
     if (!frames) goto fail;
     free(log);
     free(settings);
+    snprintf(out->neogeo_bios, sizeof out->neogeo_bios, "%s", *bios ? bios : "euro");
     out->masks = masks;
     out->frames = frames;
     return 1;
 
 fail:
     if (err && errsz) snprintf(err, errsz, "%s at frame %u", why, frames + 1);
+    free(bits);
     free(masks);
     free(log);
     free(settings);

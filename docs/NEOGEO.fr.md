@@ -1,9 +1,18 @@
 # Neo Geo MVS
 
-deepeel utilise les deux CPU et le LSPC de m0boy. Le chargeur reconnaît
-Top Hunter NGM-046 par les CRC de ses puces. Il prend le BIOS `neogeo.zip`
-à côté du jeu, ou à l'emplacement donné par `--bios`. Les fichiers restent
-hors du dépôt.
+Voir le [diagnostic de synchronisation et la livraison native](NEOGEO-SYNC.fr.md).
+
+deepeel utilise les deux CPU et le LSPC de m0boy. Le chargeur est générique :
+les puces d'un set MVS sont reconnues par leur suffixe MAME (`p1`, `sp2`… pour
+P avec entrelacement de mots de 16 bits, `mN`, `sN`, `cN` par paires
+entrelacées, `vN`), les tailles de régions suivent la cartouche. Le chip
+sécurité vient du zip BIOS (`neogeo.zip` à côté du jeu, ou `--bios`), choisi
+par CRC d'après le nom court MAME du BIOS (`--bios-entry` ne sert que de
+repli par nom de membre) ; la table couvre le `NEOGEO_BIOS` de MAME 0.252,
+la version que BizHawk 2.9.1 pilote. Le zip BIOS fournit aussi `sm1`, `sfix`
+et `lo`. Un film BK2 sans clé `[<driver>] bios` dans ses SyncSettings démarre
+sur le BIOS par défaut du driver MAME (`euro`). Les fichiers restent hors du
+dépôt.
 
 ```sh
 deepeel neogeo explore /chemin/tophuntr.zip --watch 60 --mapwin \

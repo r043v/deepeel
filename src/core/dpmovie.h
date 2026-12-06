@@ -12,6 +12,9 @@ typedef struct {
     size_t sram_size;
     char saturn_initial_time[20];
     unsigned saturn_language;
+    /* Neo Geo: MAME BIOS short name the movie was made with ("euro" default);
+     * the TASVideos API rule still applies before a replay runs. */
+    char neogeo_bios[32];
 } DpMovie;
 #define DP_MOVIE_RESET (1u << 13)
 #define DP_MOVIE_RESET_DELAY_SHIFT 14
