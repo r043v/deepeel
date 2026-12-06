@@ -167,6 +167,7 @@ def capture(directory, exe, mono, manifest, stream):
         )
         script = Path(__file__).with_suffix(".lua").resolve()
         config, plugin = build_hook(directory, work)
+        env["ALSOFT_DRIVERS"] = "null"
         env["DP_NG_MAME_SCRIPT"] = str(script.with_name("neogeo_bizhawk_mame.lua"))
         cmd = [mono, str(exe), f"--config={config}", f"--open-ext-tool-dll={plugin}",
                f"--lua={script}", f"--movie={movie}", str(cart)]
