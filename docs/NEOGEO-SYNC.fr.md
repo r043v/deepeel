@@ -386,3 +386,38 @@ l’analyse par trame (`main_pc`, WRAM, image).
   `desync` direct compare des blocs différents. La comparaison trames
   documentées (`$10F275`, callbacks, images) demande une référence m0boy
   (type `ref-mslug/ref.dsy`) pour Top Hunter — prochaine action.
+
+## Vérification du rejeu TAS Top Hunter (2026-12-07)
+
+Le rejeu est désormais comparé aux captures source BizHawk sur les deux
+fenêtres documentées, en mode rejeu pur (pas d'exploration de fourches) :
+
+```sh
+DEEPEEL_DSY_FROM=11990 DEEPEEL_DSY_FRAMES=12110 build/deepeel neogeo explore \
+  output/neogeo/tophuntr.zip --bios /home/m/Téléchargements/neogeo.zip \
+  --tas /tmp/tas/6651M/mcbobx-tophuntr-1player.bk2 \
+  --boot-profile /tmp/t0prof-569.bin --dsy /tmp/t0ours12000.dsy \
+  --dsy-no-image --replay-only --jobs 1 --max-total 0
+build/deepeel desync /tmp/t0ours12000.dsy \
+  output/neogeo/sync-12000-mmio/t0-source.dsy --domain wram
+```
+
+- **569–720** (`hle-clean-reference/t0-source.dsy`, décalage +9) :
+  `wram`, `main_pc` et `palette` **identiques sur 152 trames**. Seules
+  restent des différences transitoires d'une trame : `vram` à 617
+  (28 octets à `+10c2a`, zone d'écriture sprite/tile), `zram`/`sram`
+  1 octet à 570 (`$07FA`, `$D00021`), résorbées la trame suivante.
+- **11990–12110** (`sync-12000-mmio/t0-source.dsy`, mêmes numéros) :
+  `palette` identique ; `wram` identique sauf 1 octet transitoire à la
+  première trame de la fenêtre (`$10F273`) ; `main_pc` ne diffère qu'à la
+  trame 11998 par la phase de la boucle d'attente `$0CDC/$0CE0`
+  (`tst.b $10008E` / `beq`), pas par un changement de chemin ; `vram`
+  transitoire à 12044 (23 octets à `+10c2a`).
+
+La divergence réelle autrefois observée vers la trame 12 068 (MULU.W) ne
+se reproduit plus : l'état de jeu (`wram`) et la palette restent alignés
+sur toute la fenêtre. Les écarts résiduels sont des octets transitoires de
+RAM sonore/sauvegarde et des phases de boucle au bord de trame, pas des
+divergences de logique de jeu. La capture m0boy de référence
+(`hle-clean-reference/t0-m0boy.dsy`, boot 560, antérieure aux corrections)
+reste historique et ne doit pas servir de base de comparaison.
