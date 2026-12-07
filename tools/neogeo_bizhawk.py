@@ -273,6 +273,12 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
                     png.unlink()
                     ready.unlink()
                     if frame >= first:
+                        # DP_NG_CAPTURE_DOMAINS: keep only the named domains (a long
+                        # movie needs this: bz_* device dumps alone are ~0.9 MB/frame)
+                        keep = os.environ.get("DP_NG_CAPTURE_DOMAINS")
+                        if keep:
+                            wanted = {name.strip() for name in keep.split(",") if name.strip()}
+                            blocks = {k: v for k, v in blocks.items() if k in wanted}
                         write_frame(stream, frame, blocks, base, frame - first, interval)
                         base = blocks
                     if feed is not None:

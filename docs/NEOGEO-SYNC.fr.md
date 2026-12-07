@@ -428,3 +428,47 @@ disponibles (560–720, 11 990–12 110, 14 992–15 008) donnent le même
 verdict. La capture m0boy de référence
 (`hle-clean-reference/t0-m0boy.dsy`, boot 560, antérieure aux corrections)
 reste historique et ne doit pas servir de base de comparaison.
+
+## Film complet Top Hunter 6651M : verdict (2026-12-07)
+
+La référence BizHawk est désormais capturable sur tout le film. Deux
+prérequis ont été corrigés : le build `output/neogeo/bizhawk-2.9.1`
+(assembly 2.9.1.0, domaine `m68000 : System Bus`) et les diffs DSY3 de
+`tools/neogeo_bizhawk.py` (`write_frame` cherchait un bloc précédent avec
+une clé `bytes` dans un dictionnaire à clés `str`, donc chaque trame
+réécrivait tout). La capture peut se limiter aux domaines utiles :
+
+```sh
+DEEPEEL_DSY_SNAP=100000 DP_NG_CAPTURE_DOMAINS=wram,sram,palette,palette_live,main_pc,vram,zram \
+DEEPEEL_BIZHAWK_291=output/neogeo/bizhawk-2.9.1 \
+python3 tools/neogeo_bizhawk.py --rom output/neogeo/tophuntr.zip \
+  --bios neogeo.zip --movie /tmp/tas/6651M/mcbobx-tophuntr-1player.bk2 \
+  --first 560 --last 43666 --out output/neogeo/t0-ref-full.dsy
+```
+
+Rejeu correspondant (20 min) :
+
+```sh
+DEEPEEL_DSY_FROM=560 DEEPEEL_DSY_FRAMES=43666 build/deepeel neogeo explore \
+  output/neogeo/tophuntr.zip --bios neogeo.zip \
+  --tas /tmp/tas/6651M/mcbobx-tophuntr-1player.bk2 \
+  --boot-profile /tmp/t0prof-569.bin --dsy output/neogeo/t0-ours-full.dsy \
+  --dsy-no-image --replay-only --jobs 1 --max-total 0
+```
+
+Comparaison (`--offset-b 9` : notre rejeu démarre à la trame 569, la
+référence à 560) sur **43 098 trames communes, 569 → 43 666** :
+
+| domaine | verdict |
+|---|---|
+| `palette` | **identique** sur 43 098 trames |
+| `wram` | identique après tolérance des transitoires ; en ignorant la page de pile `$10F200-$10F2FF`, seuls 29 trames diffèrent de 2 octets (`$B748`) et se résorbent en ≤ 2 trames |
+| `main_pc` | identique après tolérance ≤ 2 trames (27 109 trames avec l'alternance de phase `$0CDC/$0CE0` de la boucle d'attente) |
+| `vram` | identique après tolérance (2 379 trames, 66 octets au plus, écritures sprite/tile au bord de trame) |
+| `sram` | identique après tolérance (31 120 trames, 3 octets `$D00020-21`) |
+| `zram` | identique après tolérance (42 692 trames, 58 octets d'état du Z80/YM2610) |
+
+**Aucune divergence soutenue** : toutes les différences résiduelles sont
+des blips d'une à quelques trames aux bords de trame (phase de boucle,
+pile/scratch, état sonore), et l'état de jeu revient identique. La
+divergence historique vers 12 068 (MULU.W) n'apparaît plus.
