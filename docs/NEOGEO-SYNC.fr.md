@@ -362,3 +362,27 @@ l’analyse par trame (`main_pc`, WRAM, image).
 | `bz_soundlatch(2)`, `bz_systemlatch` | `bus_digest` | verrous bus |
 | `wram`/`sram`/`zram`/`vram` | idem | mémoires |
 
+
+## Journal du 2026-12-07 (suite) — rejeu TAS Top Hunter lancé
+
+- **Profil** : `deepeel neogeo profile output/neogeo/hle-clean-reference/t0-source.dsy 569 /tmp/t0prof-569.bin`
+  (la capture source contient les blocs timing/sr/pc à la trame 569).
+- **Résolution TASVideos** : `dp_tasshot_emu` exige que le **répertoire
+  parent** du film porte l'identifiant TASVideos (`NNNN[M|S]`). Le film est
+  une publication : placé dans `/tmp/tas/6651M/`, il résout
+  `emulator=BizHawk 2.9.1 kind=publication id=6651` (43666 trames). Un
+  répertoire `9785S` (identifiant de soumission) ne résout pas.
+- **Rejeu exécuté** :
+  ```
+  DEEPEEL_DSY_FRAMES=1200 build/deepeel neogeo explore output/neogeo/tophuntr.zip \
+    --bios /home/m/Téléchargements/neogeo.zip \
+    --tas /tmp/tas/6651M/mcbobx-tophuntr-1player.bk2 \
+    --boot-profile /tmp/t0prof-569.bin --dsy /tmp/t0ours3.dsy --dsy-no-image
+  ```
+  Sortie : `replay 43666 frames, source BizHawk 2.9.1`, `HLE boot at movie
+  frame 569`, code de sortie 0, DSY produit (967 801 octets, 1200 trames).
+- **Comparaison** : `hle-clean-reference/t0-source.dsy` est une capture
+  source (blocs `bz_*`), pas une référence aux domaines m0boy ; un
+  `desync` direct compare des blocs différents. La comparaison trames
+  documentées (`$10F275`, callbacks, images) demande une référence m0boy
+  (type `ref-mslug/ref.dsy`) pour Top Hunter — prochaine action.
