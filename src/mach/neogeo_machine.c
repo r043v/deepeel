@@ -1,5 +1,6 @@
 #include "neogeo_internal.h"
 #include "neogeo_rom.h"
+#include "neogeo_bios_hle.h"
 #include "../core/coverage.h"
 #include "../core/machine.h"
 #include "../explore/core.h"
@@ -239,7 +240,16 @@ static void source_set(DpMachine *m, uint32_t i, uint32_t src) { dp_ng(m)->sourc
 static int run(DpMachine *m)
 {
     DpNeoGeo *d = dp_ng(m);
-    return d->sound_cpu ? ng_step_sound(d->ng) : ng_step(d->ng);
+    int r = d->sound_cpu ? ng_step_sound(d->ng) : ng_step(d->ng);
+    if (!r && getenv("DP_NG_DEBUG")) {
+        const z80_t *z = ng_sound_state(d->ng);
+        NgMainState c;
+        ng_main_state(d->ng, &c);
+        fprintf(stderr, "dp_neogeo: run returned 0 frame %llu main pc %06x sr %04x fault %d | z80 pc %04x fault %d halted %d\n",
+                (unsigned long long)ng_state(d->ng)->frame, c.pc & 0xffffff, c.sr, c.fault,
+                z->pc, z->fault, z->halted);
+    }
+    return r;
 }
 static uint64_t frame(DpMachine *m) { return ng_state(dp_ng(m)->ng)->frame; }
 static uint32_t pc(DpMachine *m)
@@ -420,6 +430,15 @@ static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, ui
 int dp_neogeo_boot_profile(DpMachine *m, const char *path, uint32_t *frame)
 {
     return ng_boot_profile(dp_ng(m)->ng, path, frame);
+}
+
+int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen)
+{
+    DpNeoGeo *d = dp_ng(m);
+    const NgBiosVariant *v = ng_bios_variant(variant);
+    if (!v || !ng_bios_hle_enable(d->ng, v) || !ng_bios_hle_boot(d->ng)) return 0;
+    if (chosen) *chosen = ng_bios_hle_variant_name(d->ng);
+    return 1;
 }
 
 const DpPlatformHooks *dp_neogeo_hooks(void)

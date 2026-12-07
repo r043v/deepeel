@@ -252,18 +252,51 @@ mslug n'appelle jamais la table d'appels directement (aucun `jsr $C0xxxx`
 dans le P ROM) : ses appels BIOS passent par des pointeurs en WRAM — les
 mêmes entrées interceptées.
 
-**Prochaine piste (pas encore creusée)** : la divergence f570 sur les
-pointeurs `$10F2A4+` — c'est le *jeu* (pas le BIOS) qui choisit un autre
-callback dès la première trame. Le déclencheur probable est une lecture
-liée à la phase de trame (compteur LSPC `$3C0008`, position de l'IRQ1 dans
-la trame, ou RTC). À faire : dans `ng_events` de f570, comparer les
-lectures (registres vidéo, RTC 0x320000, cycle de l'IRQ NG_IRQ à
-115365920) avec ce que MAME aurait à la même trame — l'IRQ de la réf ne
-peut pas être capturée (BizHawk), donc raisonner sur le point dans la
-trame où MAME arme l'IRQ1 (scanline 224+) vs `neogeo.c` (fin de trame).
-Le but : rendre la première trame post-hand-off bit-identique
-(`$10F2A4` réf `8662`), ensuite tout devrait suivre (le BIOS a le même
-état et les mêmes entrées à f578).
+**Prochaine piste (pas encore creusée)** : ~~la divergence f570 sur les
+pointeurs `$10F2A4+`~~ **résolue** (les corrections SYSTEM des sessions
+précédentes ont aussi supprimé celle-ci) ; sur `ours8.dsy` (0.529.0,
+`/run/media/m/Windows/deepeel-dsy/`) la WRAM de f570 est **identique** à la
+référence. Bilan de la re-mesure (analyses d'événements `/tmp/ngbios/evdump.py`,
+capture événementielle DSY1 `ours-ev2.dsy` f569-640) :
+
+- la lecture de `$3C0008`/`$320000` en f570-571 est **absente** des deux côtés
+  (hypothèse « compteur LSPC/RTC » éliminée) ; l'IRQ1 tombe à phase 32/202752,
+  ce qui est correct (MAME arme l'IRQ1 au scanline `control>>8`, 0 par défaut) ;
+- la page contrat BIOS (`$10FD81` user_request, `$10FDAF-B4` décision,
+  `$10FDDA` compte-crédits) est **identique** f578-600 : le 2P Start est
+  désormais consommé (le stall du journal ci-dessus est dépassé) ;
+- **images 306/317 échantillons identiques de f569 à f1200** (avant :
+  82-89 % de pixels divergents à f600-840) ;
+- divergence résiduelle, jeu uniquement : `$10F275` (réf `0x18` vs nous
+  `0x14`, constant dès f574 — compteur par trame, 24 vs 20), callbacks
+  `$10F29D-$10F2C9` et `$106EE1` (valeurs tournantes, instantanés internes),
+  SRAM `$D00020-22` (rotation du jeu) ; PC légèrement différent (`0x13690`
+  vs `0x13644` à f600, même routine) ;
+- image : bandeau haut divergent f583-632 (texte d'intro mission, 3-25
+  rangées pleine largeur) et 7 px en f860 (rangées 8-18, col 144-159).
+  À creuser : ce que le jeu lit pour `$10F275` (24 vs 20 — compteur de
+  coupures raster ou de sous-événements par trame).
+
+**Outillage desync pour le hand-off (2026-12-07)** : `deepeel neogeo explore
+--bios-hle VARIANTE` arme le HLE BIOS dans deepeel (aucun état gelé requis côté
+outil), et `--bios-key VARIANTE` sélectionne la variante du BIOS réel. Une
+capture de boot complète se fait sans plafond d'exploration :
+
+```sh
+./build/deepeel neogeo explore mslug.zip --bios neogeo.zip \
+  --bios-key euro-s1 --bios-entry sp-s2.sp1 \
+  --dsy-boot 282 /tmp/real282.dsy --dsy-events --dsy-no-image
+./build/deepeel desync events /tmp/real282.dsy --summary
+```
+
+`core_dsy_boot` n'est plus borné par `max_total` (le « 202/282 » venait du
+budget global de 5 M pas, pas d'un plafond par trame) ; `DEEPEEL_DSY_MAX_STEPS`
+borne les pas par trame (0 = illimité). `desync events --summary` remonte le
+hand-off et l'activité BIOS avant de donner la main au jeu : première exécution
+cartouche (`f280`, `$0008F6`, cycle 56 752 214 sur mslug/sp-s2), écritures de la
+page contrat (`$10FD80`, `$10FD81`, `$10FE8C`, `$3C000C`, `$300001`), palette,
+IRQ, banques et comptes par domaine. `--landmarks` liste la première occurrence
+de chaque couple (kind, device, domain) et `--exec` filtre les exécutions.
 
 **Formats de romsets** : le chargeur accepte les quatre formes rencontrées —
 zip MAME (`mslug.zip`, fichiers plats `201-p1.p1`), zip FBNeo/Geolith
@@ -287,8 +320,9 @@ sur la partition Windows NTFS (sur `/home` btrfs `compress=zstd`, les DSY
 sont déjà compressés ~10× physiquement — supprimer des Go logiques ne
 libère presque rien). Captures vivantes : `/run/media/m/Windows/deepeel-dsy/`.
 
-**Artefacts** : `output/neogeo/ref-mslug/{ref.dsy (f1-1200), ours.dsy…
-ours6.dsy, ours_s1/-s1.dsy (shifts), ours_ev.dsy (événements f569-590),
+**Artefacts** : `output/neogeo/ref-mslug/{ref.dsy (f1-1200), ours8.dsy et
+ours-z.dsy (LZ4, 1200 trames) sur /run/media/m/Windows/deepeel-dsy/,
+ours-ev2.dsy (événements f569-640, DSY1),
 profile-mslug-569..580.bin, ref.mame-items.tsv}` ;
 `/tmp/{cmp_dsy.py, ngpeek.c, syscheck.c, mslugcmp/*.png, dp-mslug-dsy*.log}` ;
 trace d'instructions historique `/tmp/mslug-pctrace.log`.

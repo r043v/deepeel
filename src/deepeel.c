@@ -1758,8 +1758,8 @@ static int cmd_neogeo(int argc, char **argv)
     dp_core_config_default(&cfg);
     cfg.hooks = dp_neogeo_hooks();
     cfg.snap_cov = argv_cov(argc, argv);
-    const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *tas = NULL, *dump = NULL;
-    const char *boot_profile = NULL;
+    const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *bios_key = NULL, *tas = NULL, *dump = NULL;
+    const char *boot_profile = NULL, *bios_hle = NULL;
     int watch = 0, picture = 1, raw_events = 0, sound_cpu = 0;
     for (int i = 4; i < argc; ++i) {
         const char *arg = argv[i];
@@ -1779,7 +1779,10 @@ static int cmd_neogeo(int argc, char **argv)
         }
         else if (!strcmp(arg, "--bios") && i + 1 < argc) bios = argv[++i];
         else if (!strcmp(arg, "--bios-entry") && i + 1 < argc) bios_entry = argv[++i];
+        else if (!strcmp(arg, "--bios-key") && i + 1 < argc) bios_key = argv[++i];
         else if (!strcmp(arg, "--boot-profile") && i + 1 < argc) boot_profile = argv[++i];
+        else if (!strncmp(arg, "--bios-hle=", 11)) bios_hle = arg + 11;
+        else if (!strcmp(arg, "--bios-hle") && i + 1 < argc) bios_hle = argv[++i];
         else if (!strcmp(arg, "--tas") && i + 1 < argc) tas = argv[++i];
         else if (i + 1 < argc && (!strcmp(arg, "--cov") || !strcmp(arg, "--map") ||
                  !strcmp(arg, "--summary") || !strcmp(arg, "--text") || !strcmp(arg, "--rtcode"))) ++i;
@@ -1814,7 +1817,7 @@ static int cmd_neogeo(int argc, char **argv)
         }
     }
     NgRoms roms;
-    if (!ng_cart_load(&roms, cart, bios, movie.neogeo_bios[0] ? movie.neogeo_bios : NULL,
+    if (!ng_cart_load(&roms, cart, bios, bios_key ? bios_key : (movie.neogeo_bios[0] ? movie.neogeo_bios : NULL),
                       bios_entry, err, sizeof err)) {
         fprintf(stderr, "deepeel neogeo: %s\n", err);
         return 2;
@@ -1848,6 +1851,18 @@ static int cmd_neogeo(int argc, char **argv)
             goto done;
         }
         fprintf(stderr, "deepeel neogeo: HLE boot at movie frame %u\n", frame);
+    }
+    if (bios_hle) {
+        const char *chosen = NULL;
+        if (boot_profile) {
+            fprintf(stderr, "deepeel neogeo: choose either --bios-hle or --boot-profile\n");
+            goto done;
+        }
+        if (!dp_neogeo_enable_hle(m, bios_hle, &chosen)) {
+            fprintf(stderr, "deepeel neogeo: no HLE boot state for variant %s\n", bios_hle);
+            goto done;
+        }
+        fprintf(stderr, "deepeel neogeo: HLE BIOS armed (variant %s)\n", chosen ? chosen : bios_hle);
     }
     cfg.rom_image = image;
     cfg.rom_image_size = size;
@@ -2510,6 +2525,12 @@ static int cmd_saturn(int argc, char **argv)
             if (timing) clock_gettime(CLOCK_MONOTONIC, &emulated);
             if (ok && dsy_out)
                 ok = dsy_window && capture_picture ? dp_saturn_capture_picture(m, &w, f, px, &pw, &ph) : dp_dsy_capture(&w, m, f);
+            else if (!ok && dsy_out) {
+                if (dp_dsy_capture(&w, m, f))
+                    fprintf(stderr, "deepeel saturn: saved stopped state at DSY frame %u\n", f);
+                else
+                    fprintf(stderr, "deepeel saturn: could not save stopped state\n");
+            }
             if (ok && dsy_window) {
                 if (direct && !capture_picture) dp_saturn_window_present(m);
                 if (direct && !dp_saturn_window_active(m)) {

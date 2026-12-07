@@ -1,5 +1,7 @@
-// deepeel desync events CAPTURE.dsy [--writes|--reads] [--first-frame N] [--last-frame N]
-//   [--address A]... [--device main|sound|video|board] [--max N]
+// deepeel desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all]
+//   [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]
+// deepeel desync events CAPTURE.dsy --summary
+// deepeel desync events CAPTURE.dsy --landmarks
 //
 // Decode the raw Neo Geo bus trace ('ng_events' domain, produced by --dsy-events:
 // one 28-byte row per event — cycle u64, kind, device, domain, pad, address,
@@ -7,29 +9,142 @@
 // During the BIOS boot frames every main-CPU write is a BIOS write, so this is
 // what the original BIOS writes and when; pass --last-frame to bound the boot
 // phase (the HLE offset reported by the host gives that bound directly).
+//
+// --summary answers the boot-synchronisation question directly: what does the
+// BIOS accomplish before handing the machine to the game?  It reports the
+// hand-off (first main exec in the cart P ROM), the contract-page writes
+// ($10FD80 handshake, $10FD81 request, $10FE8C sound latch, $3C000C IRQ ack,
+// $300001 watchdog), palette/video activity, IRQ raises and per-frame counts.
+// --landmarks prints the first occurrence of every (kind, device, domain) so a
+// new capture immediately shows which bus paths it exercises.
 #include "dsy_reader.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* NgEventKind / NgDevice order from the runtime (neogeo.h) — the trace rows
- * store these small integers directly. */
+/* NgEventKind / NgDevice / NgDomain order from the runtime (neogeo.h) — the
+ * trace rows store these small integers directly. */
 enum { NGK_READ, NGK_WRITE, NGK_EXEC, NGK_IRQ, NGK_BANK, NGK_FRAME, NGK_RESET, NGK_SCANLINE, NGK_IRQ_RAISE, NGK_ANIMATION, NGK_COUNT };
 static const char *KIND[NGK_COUNT] = {"read", "write", "exec", "irq", "bank", "frame", "reset", "scanline", "irq_raise", "animation"};
 static const char *DEVICE[] = {"main", "sound", "video", "board"};
+enum { NGD_NONE, NGD_P, NGD_BIOS, NGD_M, NGD_SM1, NGD_WRAM, NGD_SRAM, NGD_ZRAM,
+       NGD_PALETTE, NGD_VRAM, NGD_IO, NGD_ZPORT, NGD_S, NGD_SFIX, NGD_C, NGD_V, NGD_LO, NGD_LSPC, NGD_COUNT };
+static const char *DOMAIN[] = {"none", "p", "bios", "m", "sm1", "wram", "sram", "zram",
+                               "palette", "vram", "io", "zport", "s", "sfix", "c", "v", "lo", "lspc"};
+
+static uint64_t row_u64(const uint8_t *p, unsigned off) {
+    uint64_t v = 0;
+    for (int k = 7; k >= 0; k--) v = v << 8 | p[off + k];
+    return v;
+}
+static uint32_t row_u32(const uint8_t *p, unsigned off) {
+    return (uint32_t)p[off] | (uint32_t)p[off + 1] << 8 |
+           (uint32_t)p[off + 2] << 16 | (uint32_t)p[off + 3] << 24;
+}
+
+static void print_row(long frame, const uint8_t *p) {
+    uint64_t cycle = row_u64(p, 0);
+    unsigned kind = p[8], dev = p[9], domain = p[10];
+    uint32_t address = row_u32(p, 12), offset = row_u32(p, 16), size = row_u32(p, 20), value = row_u32(p, 24);
+    printf("f%ld %s %s/%s cycle %" PRIu64 " %06x", frame, KIND[kind < NGK_COUNT ? kind : 0],
+           dev < 4 ? DEVICE[dev] : "?", domain < NGD_COUNT ? DOMAIN[domain] : "?", cycle, address);
+    if (kind == NGK_EXEC) printf(" op %04x", value & 0xffff);
+    else if (kind == NGK_WRITE || kind == NGK_READ) printf("%s <- %0*x (%u b) [%s+%x]",
+             kind == NGK_WRITE ? " " : " ", size * 2, value, size,
+             domain < NGD_COUNT ? DOMAIN[domain] : "?", offset);
+    printf("\n");
+}
+
+typedef struct {
+    uint64_t count[NGK_COUNT][4], cycle_first[NGK_COUNT][4], cycle_last[NGK_COUNT][4];
+    uint64_t domain_count[NGD_COUNT];
+    int seen[NGK_COUNT][4];
+    int handoff, have_frame, first_frame, last_frame;
+    long handoff_frame;
+    uint64_t handoff_cycle, handoff_address;
+    int have_bios_exec, have_first_p;
+    long first_p_frame;
+    uint64_t first_bios_exec_cycle, first_p_cycle, first_p_address;
+    uint64_t contract_count, palette_writes, video_writes, irq_raises, bank_events, rom_exec;
+    uint64_t c_handshake, c_request, c_sound, c_irqack, c_watchdog;
+    uint64_t first_c_cycle[5], first_c_value[5];
+    long first_c_frame[5];
+    int have_c[5];
+    uint64_t total;
+} Summary;
+
+enum { C_HANDSHAKE, C_REQUEST, C_SOUND, C_IRQACK, C_WATCHDOG };
+
+static void summary_row(Summary *s, long frame, const uint8_t *p) {
+    uint64_t cycle = row_u64(p, 0);
+    unsigned kind = p[8], dev = p[9], domain = p[10];
+    uint32_t address = row_u32(p, 12), value = row_u32(p, 24);
+    if (!s->total++) { s->first_frame = frame; s->have_frame = 1; }
+    s->last_frame = frame;
+    if (kind >= NGK_COUNT) return;
+    if (dev >= 4) dev = 0;
+    if (!s->count[kind][dev]++) { s->cycle_first[kind][dev] = cycle; }
+    s->cycle_last[kind][dev] = cycle;
+    if (domain < NGD_COUNT) s->domain_count[domain]++;
+    if (kind == NGK_EXEC && dev == 0) {
+        if (domain == NGD_BIOS) {
+            if (!s->have_bios_exec) s->first_bios_exec_cycle = cycle;
+            s->have_bios_exec = 1;
+            s->rom_exec++;
+        }
+        if (domain == NGD_P && !s->have_first_p) {
+            s->have_first_p = 1;
+            s->first_p_frame = frame;
+            s->first_p_cycle = cycle;
+            s->first_p_address = address;
+            /* a cart fetch after BIOS execution is the BIOS-to-game hand-off */
+            if (s->have_bios_exec && s->first_bios_exec_cycle < cycle) {
+                s->handoff = 1;
+                s->handoff_frame = frame;
+                s->handoff_cycle = cycle;
+                s->handoff_address = address;
+            }
+        }
+    }
+    if (kind == NGK_IRQ_RAISE) s->irq_raises++;
+    if (kind == NGK_BANK) s->bank_events++;
+    if (kind == NGK_WRITE && dev == 0) {
+        if (address >= 0x400000 && address < 0x402000) s->palette_writes++;
+        if (address >= 0x10FD80 && address < 0x110000) {
+            s->contract_count++;
+            int slot = -1;
+            if (address == 0x10FD80) slot = C_HANDSHAKE;
+            else if (address == 0x10FD81) slot = C_REQUEST;
+            else if (address == 0x10FE8C) slot = C_SOUND;
+            else if (address == 0x3C000C) slot = C_IRQACK;
+            else if (address == 0x300001) slot = C_WATCHDOG;
+            if (slot >= 0 && !s->have_c[slot]) {
+                s->have_c[slot] = 1;
+                s->first_c_frame[slot] = frame;
+                s->first_c_cycle[slot] = cycle;
+                s->first_c_value[slot] = value;
+            }
+        }
+    }
+    if (kind == NGK_WRITE && dev == 2) s->video_writes++;
+}
 
 int dp_desync_ng_events(int argc, char **argv) {
     const char *path = NULL;
-    int want_write = 1, want_read = 0;
+    int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
     uint32_t addr[256]; int naddr = 0; int device = -1;
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
         #define NEXT (i + 1 < argc ? argv[++i] : (fprintf(stderr, "desync events: %s needs a value\n", a), exit(2), (char *)0))
-        if (!strcmp(a, "--writes")) { want_write = 1; want_read = 0; }
+        if (!strcmp(a, "--writes")) { want_write = 1; want_read = 0; want_exec = 0; }
         else if (!strcmp(a, "--reads")) { want_read = 1; }
+        else if (!strcmp(a, "--exec")) { want_exec = 1; want_write = want_read = 0; }
         else if (!strcmp(a, "--both")) { want_read = 1; want_write = 1; }
+        else if (!strcmp(a, "--all")) { want_read = 1; want_write = 1; want_exec = 1; }
+        else if (!strcmp(a, "--summary")) summary = 1;
+        else if (!strcmp(a, "--landmarks")) landmarks = 1;
         else if (!strcmp(a, "--first-frame")) first_frame = atol(NEXT);
         else if (!strcmp(a, "--last-frame")) last_frame = atol(NEXT);
         else if (!strcmp(a, "--max")) max = atol(NEXT);
@@ -43,38 +158,82 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: deepeel desync events CAPTURE.dsy [--writes|--reads|--both] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: deepeel desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
     if (!dsy_open(&r, path, 0)) { fprintf(stderr, "desync events: cannot read %s\n", path); return 2; }
     DsyRec rec;
     long shown = 0;
+    Summary sum;
+    memset(&sum, 0, sizeof sum);
+    int seen_landmark[NGK_COUNT][4][NGD_COUNT];
+    memset(seen_landmark, 0, sizeof seen_landmark);
     while (dsy_next(&r, &rec) == 1) {
         const DsyBlk *ev = dsy_find(&rec, "ng_events");
         if (ev && rec.frame >= first_frame && rec.frame <= last_frame) {
             for (size_t off = 0; off + 28 <= ev->len; off += 28) {
                 const uint8_t *p = ev->d + off;
-                uint64_t cycle = 0; for (int k = 7; k >= 0; k--) cycle = cycle << 8 | p[k];
-                unsigned kind = p[8], dev = p[9];
-                uint32_t address = p[12] | p[13] << 8 | p[14] << 16 | (uint32_t)p[15] << 24;
-                uint32_t size = p[20] | p[21] << 8 | p[22] << 16 | (uint32_t)p[23] << 24;
-                uint32_t value = p[24] | p[25] << 8 | p[26] << 16 | (uint32_t)p[27] << 24;
+                if (summary) { summary_row(&sum, rec.frame, p); continue; }
+                unsigned kind = p[8], dev = p[9], domain = p[10];
+                if (landmarks) {
+                    if (kind >= NGK_COUNT || dev >= 4 || domain >= NGD_COUNT) continue;
+                    if (seen_landmark[kind][dev][domain]++) continue;
+                    printf("# landmark %-13s %-5s %-7s ", KIND[kind], DEVICE[dev], DOMAIN[domain]);
+                    print_row(rec.frame, p);
+                    if (++shown >= max) { dsy_rec_free(&rec); dsy_close(&r); return 0; }
+                    continue;
+                }
                 if (want_write && kind == NGK_WRITE) ;
                 else if (want_read && kind == NGK_READ) ;
+                else if (want_exec && kind == NGK_EXEC) ;
                 else continue;
                 if (device >= 0 && dev != (unsigned)device) continue;
                 int hit = !naddr;
-                for (int k = 0; k < naddr; k++) hit |= address == addr[k];
+                for (int k = 0; k < naddr; k++) {
+                    uint32_t address = row_u32(p, 12);
+                    hit |= address == addr[k];
+                }
                 if (!hit) continue;
-                printf("f%ld %s %s cycle %" PRIu64 " %06x <- %0*x (%u b)\n", rec.frame,
-                       KIND[kind], dev < 4 ? DEVICE[dev] : "?", cycle, address,
-                       size * 2, value, size);
+                print_row(rec.frame, p);
                 if (++shown >= max) { dsy_rec_free(&rec); dsy_close(&r); return 0; }
             }
         }
         dsy_rec_free(&rec);
     }
     dsy_close(&r);
+    if (summary) {
+        printf("# capture %s: %" PRIu64 " events, frames %d..%d\n", path, sum.total,
+               sum.have_frame ? sum.first_frame : 0, sum.last_frame);
+        if (sum.handoff)
+            printf("# hand-off: first main exec in P ROM at f%ld cycle %" PRIu64 " address %06" PRIx64 "\n",
+                   sum.handoff_frame, sum.handoff_cycle, sum.handoff_address);
+        else if (sum.have_first_p)
+            printf("# first cart exec (no BIOS execution before it; HLE/frozen start) at f%ld cycle %" PRIu64
+                   " address %06" PRIx64 "\n",
+                   sum.first_p_frame, sum.first_p_cycle, sum.first_p_address);
+        else
+            printf("# hand-off: no main exec in P ROM in the captured window\n");
+        printf("# main exec BIOS: %" PRIu64 " | IRQ raises: %" PRIu64 " | bank events: %" PRIu64 "\n",
+               sum.rom_exec, sum.irq_raises, sum.bank_events);
+        printf("# main writes: contract %" PRIu64 " | palette %" PRIu64 " | video %" PRIu64 "\n",
+               sum.contract_count, sum.palette_writes, sum.video_writes);
+        static const char *CN[] = {"$10FD80 handshake", "$10FD81 request", "$10FE8C sound-latch",
+                                   "$3C000C IRQ ack", "$300001 watchdog"};
+        for (int k = 0; k < 5; k++)
+            if (sum.have_c[k]) printf("#   %-18s first f%ld cycle %" PRIu64 " value %02" PRIx64 "\n",
+                                      CN[k], sum.first_c_frame[k], sum.first_c_cycle[k], sum.first_c_value[k]);
+        for (unsigned k = 0; k < NGD_COUNT; k++)
+            if (sum.domain_count[k]) printf("# domain %-6s %" PRIu64 "\n", DOMAIN[k], sum.domain_count[k]);
+        for (unsigned k = 0; k < NGK_COUNT; k++) {
+            uint64_t total = 0;
+            for (unsigned d = 0; d < 4; d++) total += sum.count[k][d];
+            if (!total) continue;
+            printf("# %-10s", KIND[k]);
+            for (unsigned d = 0; d < 4; d++)
+                if (sum.count[k][d]) printf(" %s=%" PRIu64, DEVICE[d], sum.count[k][d]);
+            printf("\n");
+        }
+    }
     return 0;
 }

@@ -16,8 +16,12 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     }
     const char *from = getenv("DEEPEEL_DSY_FROM");
     const char *sample = getenv("DEEPEEL_DSY_STRIDE");
+    const char *cap_env = getenv("DEEPEEL_DSY_MAX_STEPS");
     const uint32_t first = from ? (uint32_t)strtoul(from, NULL, 10) : 1;
     const uint32_t stride = sample ? (uint32_t)strtoul(sample, NULL, 10) : 1;
+    /* per-frame step ceiling: the BIOS boot has long RAM/VRAM clear loops, so
+     * a capture can set DEEPEEL_DSY_MAX_STEPS=0 to lift the default 20M */
+    const uint64_t step_cap = cap_env ? strtoull(cap_env, NULL, 0) : 20000000ull;
     if (!first || first > cfg->dsy_boot_frames || !stride) return 0;
     DpDsyWriter writer;
     if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) {
@@ -30,13 +34,20 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     uint64_t start = m->frame(m), completed = 0, frame_steps = 0;
     while (completed < cfg->dsy_boot_frames &&
            (!cfg->stop_requested || !*cfg->stop_requested) &&
-           (!cfg->max_total || out->steps < cfg->max_total) &&
-           frame_steps < 20000000 && m->run(m)) {
+           (!step_cap || frame_steps < step_cap) && m->run(m)) {
+        /* a boot capture is bounded by its target frames, not by the
+         * exploration step budget: the BIOS boot has long clear loops and
+         * --dsy-boot must reach the hand-off whatever the default cap is */
         out->steps++;
         frame_steps++;
         uint64_t current = m->frame(m) - start;
         if (current == completed) continue;
-        if (current != completed + 1) break;
+        if (current != completed + 1) {
+            fprintf(stderr, "deepeel: boot capture frame jump %llu -> %llu at step %llu (max_total %llu)\n",
+                    (unsigned long long)completed, (unsigned long long)current,
+                    (unsigned long long)out->steps, (unsigned long long)cfg->max_total);
+            break;
+        }
         if (current >= first && (current == cfg->dsy_boot_frames || (current - first) % stride == 0) &&
             !dp_dsy_capture(&writer, m, (uint32_t)current)) break;
         completed = current;
@@ -45,8 +56,10 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     }
     int ok = !fflush(writer.f) && completed == cfg->dsy_boot_frames;
     dp_dsy_close(&writer);
-    if (!ok) fprintf(stderr, "deepeel: boot capture stopped after %llu of %u frames in %s\n",
-                     (unsigned long long)completed, cfg->dsy_boot_frames, cfg->dsy_path);
+    if (!ok) fprintf(stderr, "deepeel: boot capture stopped after %llu of %u frames in %s"
+                     " (machine frame %llu, pc %06x)\n",
+                     (unsigned long long)completed, cfg->dsy_boot_frames, cfg->dsy_path,
+                     (unsigned long long)(m->frame ? m->frame(m) : 0), m->pc ? m->pc(m) : 0);
     return ok;
 }
 
