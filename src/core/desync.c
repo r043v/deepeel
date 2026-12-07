@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <lz4.h>
 
 #include "dsy_reader.h"
 typedef DsyBlk Blk;
@@ -68,17 +69,68 @@ static inline uint32_t run_end(const uint8_t *d, const uint8_t *o, uint32_t s, u
     uint32_t e = s + 1;
     for (;;) { const uint32_t nd = next_diff(d, o, e, len); if (nd >= len || nd - e >= 16) return e; e = nd + 1; }
 }
+// DEEPEEL_DSY_COMPRESS=0 opts out; the default packs whole/diff payloads with LZ4 (kind 2)
+// only when the packed form is strictly smaller, so a capture never grows and the CPU cost
+// is the LZ4 block pass (GB/s) — no real trade-off.
+static int dsy_compress(void) {
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("DEEPEEL_DSY_COMPRESS"); v = !(e && *e && *e != '0'); }
+    return v;
+}
+// kind 2 block: name, kind, u32 logical size, u32 clen, u32 inner payload size,
+// then LZ4 of [inner kind byte][payload]; return 1 when written (the caller wrote nothing else).
+// The inner payload size is stored because a packed runs stream is unrelated to the block size.
+static int put_packed(FILE *f, const char *name, uint32_t len, uint8_t inner, const uint8_t *payload, uint32_t plen) {
+    if (plen <= 64 || plen > LZ4_MAX_INPUT_SIZE) return 0;
+    const int bound = LZ4_compressBound((int)plen + 1);
+    uint8_t *src = malloc((size_t)plen + 1), *dst = malloc((size_t)bound);
+    if (!src || !dst) { free(src); free(dst); return 0; }
+    src[0] = inner;
+    memcpy(src + 1, payload, plen);
+    const int cl = LZ4_compress_default((const char *)src, (char *)dst, (int)plen + 1, bound);
+    free(src);
+    int ok = 0;
+    if (cl > 0 && (uint32_t)cl < plen + 1)   // packed must win, or the block stays plain
+        ok = put_name(f, name) && fputc(2, f) != EOF && write_le(f, len, 4) && write_le(f, (uint32_t)cl, 4) &&
+             write_le(f, plen, 4) && fwrite(dst, 1, (size_t)cl, f) == (size_t)cl;
+    free(dst);
+    return ok;
+}
+static unsigned write_mem_le(uint8_t *p, uint32_t v) {
+    for (unsigned i = 0; i < 4; i++, v >>= 8) *p++ = (uint8_t)(v & 255);
+    return 4;
+}
 static int put_block3(DpDsyWriter *w, const char *name, const uint8_t *d, uint32_t len, int snap) {
     DpDsyBase *base = w->prev;
     unsigned at = 0;
     while (base && at < base->n && strcmp(base->b[at].name, name)) at++;
-    int diff = !snap && base && at < base->n && base->b[at].len == len;
-    if (!put_name(w->f, name) || fputc(diff, w->f) == EOF || !write_le(w->f, len, 4)) return 0;
-    if (!diff) return !len || fwrite(d, 1, len, w->f) == len;
+    const int diff = !snap && base && at < base->n && base->b[at].len == len;
+    if (!diff) {   // whole block: kind 0, or kind 2 when LZ4 wins
+        if (dsy_compress() && put_packed(w->f, name, len, 0, d, len)) return 1;
+        if (!put_name(w->f, name) || fputc(0, w->f) == EOF || !write_le(w->f, len, 4)) return 0;
+        return !len || fwrite(d, 1, len, w->f) == len;
+    }
     const uint8_t *o = base->b[at].d;
     uint32_t runs = 0;
     for (uint32_t i = next_diff(d, o, 0, len); i < len;) { runs++; i = next_diff(d, o, run_end(d, o, i, len), len); }
-    if (!write_le(w->f, runs, 4)) return 0;
+    uint8_t *buf = NULL, *p = NULL;   // runs stream: u32 count + entries; built only when packing is on
+    if (dsy_compress() && runs > 1 && (buf = malloc((size_t)4 + (size_t)runs * 8 + len))) {
+        p = buf + write_mem_le(buf, runs);
+        for (uint32_t i = next_diff(d, o, 0, len); i < len;) {
+            const uint32_t s = i, e = run_end(d, o, s, len);
+            p += write_mem_le(p, s);
+            p += write_mem_le(p, e - s);
+            memcpy(p, d + s, e - s);
+            p += e - s;
+            i = next_diff(d, o, e, len);
+        }
+        if (put_packed(w->f, name, len, 1, buf, (uint32_t)(p - buf))) { free(buf); return 1; }
+    }
+    if (!put_name(w->f, name) || fputc(1, w->f) == EOF || !write_le(w->f, len, 4) || !write_le(w->f, runs, 4)) {
+        free(buf);
+        return 0;
+    }
+    free(buf);
     for (uint32_t i = next_diff(d, o, 0, len); i < len;) {
         const uint32_t s = i, e = run_end(d, o, s, len);
         if (!write_le(w->f, s, 4) || !write_le(w->f, e - s, 4) || fwrite(d + s, 1, e - s, w->f) != e - s) return 0;

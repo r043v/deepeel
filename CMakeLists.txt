@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.528.5 LANGUAGES C)
+project(deepeel VERSION 0.529.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -738,7 +738,7 @@ if(NOT TARGET m0boy_neogeo_runtime)
   add_subdirectory("${M0BOY_DIR}/targets/neogeo/runtime" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-neogeo")
   target_link_libraries(m0boy_neogeo_runtime PUBLIC deepeel_z80)
 endif()
-target_sources(deepeel_lib PRIVATE src/mach/neogeo_machine.c src/mach/neogeo_dsy.c)
+target_sources(deepeel_lib PRIVATE src/mach/neogeo_machine.c src/mach/neogeo_dsy.c src/mach/neogeo_profile.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 
 # Saturn executes the same SH-2 runtime in both tools.

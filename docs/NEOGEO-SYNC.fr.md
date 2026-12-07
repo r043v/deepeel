@@ -133,7 +133,7 @@ runtime m0boy ont été tirées de la comparaison DSY3 avec la référence :
    lancement du cartouche vers la trame 569 de la référence. Le boot BIOS
    complet de m0boy a encore une divergence résiduelle dans la boucle de
    test : la synchronisation passe par le **profil de hand-off**
-   (`tools/neogeo_boot_profile.py ref.dsy 569 profile.bin`, puis
+   (`deepeel neogeo profile ref.dsy 569 profile.bin`, puis
    `deepeel neogeo explore … --boot-profile profile.bin`), la voie établie
    depuis Top Hunter.
 
@@ -143,7 +143,9 @@ runtime m0boy ont été tirées de la comparaison DSY3 avec la référence :
 
 ```sh
 ln -sf ref.mame-items.tsv output/neogeo/ref-mslug/mame-items.tsv   # si absent
-tools/neogeo_boot_profile.py output/neogeo/ref-mslug/ref.dsy 569 \
+# depuis deepeel 0.529.0, la conversion est intégrée en C (byte-identique au
+# script python, qui reste en repli) :
+build/deepeel neogeo profile output/neogeo/ref-mslug/ref.dsy 569 \
     output/neogeo/ref-mslug/profile-mslug-569.bin
 DEEPEEL_DSY_FRAMES=1200 DEEPEEL_DSY_SNAP=8 build/deepeel neogeo explore \
     /home/m/Téléchargements/mslug.zip --bios /home/m/Téléchargements/neogeo.zip \
@@ -262,6 +264,28 @@ trame où MAME arme l'IRQ1 (scanline 224+) vs `neogeo.c` (fin de trame).
 Le but : rendre la première trame post-hand-off bit-identique
 (`$10F2A4` réf `8662`), ensuite tout devrait suivre (le BIOS a le même
 état et les mêmes entrées à f578).
+
+**Formats de romsets** : le chargeur accepte les quatre formes rencontrées —
+zip MAME (`mslug.zip`, fichiers plats `201-p1.p1`), zip FBNeo/Geolith
+(contenant un membre conteneur `.neo` TerraOnion), `.neo` nu, et répertoire
+nu. 20 cartouches de l'utilisateur démarent sans faute sous `--bios-hle` à
+320 trames, tous formats confondus ; le comptage d'instructions est
+bit-identique entre formats pour un même jeu (mslug ×4, mslugx ×2). Exception
+documentée : le `kof98.neo` du set Geolith est un dump P1 de révision
+différente (identique sur `$000-$801`, ~93 % divergent ensuite ; P2/S/M/V/C
+identiques) — pas un défaut du chargeur. Les sets MAME chiffrés sont rejetés
+par la garde signature `NEO-GEO\0` à `$100` de P (7 caractères, deux moitiés,
+deux ordres d'octets).
+
+**Compression DSY3** : depuis deepeel 0.529.0, l'écrivain DSY3 emballe
+nativement chaque bloc en un enregistrement kind 2 (LZ4 block, préfixé
+`{u32 clen, u32 plen}` autour de `[kind interne][payload]`) — uniquement
+quand strictement plus petit, jamais plus gros ; les lecteurs C et python
+restent compatibles avec les fichiers anciens. `DEEPEEL_DSY_COMPRESS=0`
+désactive. Gain mesuré sur la capture mslug 1200 trames : 3,6 Go → 647 Mo
+sur la partition Windows NTFS (sur `/home` btrfs `compress=zstd`, les DSY
+sont déjà compressés ~10× physiquement — supprimer des Go logiques ne
+libère presque rien). Captures vivantes : `/run/media/m/Windows/deepeel-dsy/`.
 
 **Artefacts** : `output/neogeo/ref-mslug/{ref.dsy (f1-1200), ours.dsy…
 ours6.dsy, ours_s1/-s1.dsy (shifts), ours_ev.dsy (événements f569-590),

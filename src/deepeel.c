@@ -1733,6 +1733,26 @@ static int explore_common_option(DpCoreConfig *cfg, int argc, char **argv, int *
 
 static int cmd_neogeo(int argc, char **argv)
 {
+    // deepeel neogeo profile REF.dsy FRAME OUT [--items FILE]: the MAME-reference
+    // handoff frame becomes an m0boy boot profile (the former tools/neogeo_boot_profile.py)
+    if (argc >= 6 && !strcmp(argv[2], "profile")) {
+        const char *items = NULL;
+        for (int i = 6; i < argc; ++i)
+            if (!strcmp(argv[i], "--items") && i + 1 < argc) items = argv[++i];
+            else { fprintf(stderr, "deepeel neogeo profile: unknown option %s\n", argv[i]); return 2; }
+        char err[256];
+        char items_buf[4096];
+        if (!items) {   // the schema sits next to the capture
+            const char *slash = strrchr(argv[3], '/');
+            size_t prefix = slash ? (size_t)(slash + 1 - argv[3]) : 0;
+            if (prefix + sizeof "mame-items.tsv" > sizeof items_buf) return 2;
+            memcpy(items_buf, argv[3], prefix);
+            memcpy(items_buf + prefix, "mame-items.tsv", sizeof "mame-items.tsv");
+            items = items_buf;
+        }
+        const uint32_t frame = (uint32_t)strtoul(argv[4], NULL, 0);
+        return dp_neogeo_ref_profile(argv[3], frame, items, argv[5], err, sizeof err) ? 0 : (fprintf(stderr, "deepeel neogeo profile: %s\n", err), 2);
+    }
     if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
     DpCoreConfig cfg;
     dp_core_config_default(&cfg);

@@ -2,6 +2,7 @@
 #include "dsy_reader.h"
 #include <stdlib.h>
 #include <string.h>
+#include <lz4.h>
 
 static int rd(DsyReader *r, void *p, size_t n) {
     if (ftell(r->f) + (long)n > r->size) return 0;
@@ -57,30 +58,74 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
         if (r->strict ? len > (256u << 20) : (!len && !r->allow_empty)) return fail(r, rec, "invalid domain", frame, 0);
         int wanted = !r->want;
         for (int i = 0; !wanted && i < r->nwant; i++) wanted = !strcmp(r->want[i], name);
-        if (kind == 1) {   // DSY3 diff: runs of changed bytes over the previous record's block
-            uint8_t nb4[4];
-            if (!rd(r, nb4, 4)) return fail(r, rec, "truncated capture", 0, 1);
-            uint32_t runs = nb4[0] | nb4[1] << 8 | nb4[2] << 16 | (uint32_t)nb4[3] << 24;
-            const DsyBlk *old = wanted ? dsy_find(&r->base, name) : NULL;
-            if (wanted && (!old || old->len != len)) return fail(r, rec, "diff without a base block", frame, 0);
-            DsyBlk *b = NULL;
-            if (wanted) { b = &rec->b[rec->n++]; memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1); if (!b->d) return fail(r, rec, "out of memory", frame, 0); memcpy(b->d, old->d, len); }
-            for (uint32_t k2 = 0; k2 < runs; k2++) {
-                uint8_t rh[8];
-                if (!rd(r, rh, 8)) return fail(r, rec, "truncated capture", 0, 1);
-                uint32_t off = rh[0] | rh[1] << 8 | rh[2] << 16 | (uint32_t)rh[3] << 24, n = rh[4] | rh[5] << 8 | rh[6] << 16 | (uint32_t)rh[7] << 24;
-                if ((uint64_t)off + n > len) return fail(r, rec, "bad diff run", frame, 0);
-                if (ftell(r->f) + (long)n > r->size) return fail(r, rec, "truncated diff run", frame, 1);
-                if (b) { if (fread(b->d + off, 1, n, r->f) != n) return fail(r, rec, "truncated domain", frame, 1); }
-                else fseek(r->f, (long)n, SEEK_CUR);
+        uint8_t *z = NULL;   // kind 2: decompressed stream [inner kind byte][inner payload]
+        uint32_t zlen = 0;   // its size (inner payload + the kind byte)
+        if (kind == 2) {
+            uint8_t cb[8];
+            if (!rd(r, cb, 8)) return fail(r, rec, "truncated capture", 0, 1);
+            const uint32_t clen = cb[0] | cb[1] << 8 | cb[2] << 16 | (uint32_t)cb[3] << 24;
+            const uint32_t plen = cb[4] | cb[5] << 8 | cb[6] << 16 | (uint32_t)cb[7] << 24;
+            if (!clen || clen > (256u << 20) || plen > (256u << 20)) return fail(r, rec, "invalid domain", frame, 0);
+            uint8_t *cz = malloc(clen);
+            z = malloc((size_t)plen + 1);
+            if (!cz || !z) { free(cz); free(z); return fail(r, rec, "out of memory", frame, 0); }
+            if (!rd(r, cz, clen) || LZ4_decompress_safe((const char *)cz, (char *)z, (int)clen, (int)plen + 1) != (int)plen + 1) {
+                free(cz); free(z); return fail(r, rec, "truncated domain", frame, 1);
             }
+            zlen = plen + 1;
+            free(cz);
+        }
+        const int inner = kind == 2 ? z[0] : kind;
+        if (inner == 1) {   // DSY3 diff: runs of changed bytes over the previous record's block
+            const DsyBlk *old = wanted ? dsy_find(&r->base, name) : NULL;
+            if (wanted && (!old || old->len != len)) { free(z); return fail(r, rec, "diff without a base block", frame, 0); }
+            DsyBlk *b = NULL;
+            if (wanted) {
+                b = &rec->b[rec->n++];
+                memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1);
+                if (!b->d) { free(z); return fail(r, rec, "out of memory", frame, 0); }
+                memcpy(b->d, old->d, len);
+            }
+            if (kind == 1) {   // runs straight from the file
+                uint8_t nb4[4];
+                if (!rd(r, nb4, 4)) { free(z); return fail(r, rec, "truncated capture", 0, 1); }
+                const uint32_t runs = nb4[0] | nb4[1] << 8 | nb4[2] << 16 | (uint32_t)nb4[3] << 24;
+                for (uint32_t k2 = 0; k2 < runs; k2++) {
+                    uint8_t rh[8];
+                    if (!rd(r, rh, 8)) { free(z); return fail(r, rec, "truncated capture", 0, 1); }
+                    uint32_t off = rh[0] | rh[1] << 8 | rh[2] << 16 | (uint32_t)rh[3] << 24, n = rh[4] | rh[5] << 8 | rh[6] << 16 | (uint32_t)rh[7] << 24;
+                    if ((uint64_t)off + n > len) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
+                    if (ftell(r->f) + (long)n > r->size) { free(z); return fail(r, rec, "truncated diff run", frame, 1); }
+                    if (b) { if (fread(b->d + off, 1, n, r->f) != n) { free(z); return fail(r, rec, "truncated domain", frame, 1); } }
+                    else fseek(r->f, (long)n, SEEK_CUR);
+                }
+            } else {   // packed runs (kind 2): u32 count + entries inside the LZ4 stream
+                const uint8_t *s = z + 1;
+                const uint8_t *end = z + zlen;
+                if (zlen < 5) { free(z); return fail(r, rec, "invalid domain", frame, 0); }
+                const uint32_t runs = s[0] | s[1] << 8 | s[2] << 16 | (uint32_t)s[3] << 24;
+                s += 4;
+                for (uint32_t k2 = 0; k2 < runs; k2++) {
+                    if (s + 8 > end) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
+                    const uint32_t off = s[0] | s[1] << 8 | s[2] << 16 | (uint32_t)s[3] << 24, n = s[4] | s[5] << 8 | s[6] << 16 | (uint32_t)s[7] << 24;
+                    s += 8;
+                    if ((uint64_t)off + n > len || s + n > end) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
+                    if (b) memcpy(b->d + off, s, n);
+                    s += n;
+                }
+            }
+            free(z);
             continue;
         }
-        if (ftell(r->f) + (long)len > r->size) return fail(r, rec, "truncated domain", frame, 1);
-        if (!wanted) { fseek(r->f, (long)len, SEEK_CUR); continue; }
+        const uint8_t *payload = kind == 2 ? z + 1 : NULL;
+        if (!payload && ftell(r->f) + (long)len > r->size) return fail(r, rec, "truncated domain", frame, 1);
+        if (payload && zlen - 1 < len) return fail(r, rec, "invalid domain", frame, 0);
+        if (!wanted) { if (!payload) fseek(r->f, (long)len, SEEK_CUR); free(z); continue; }
         DsyBlk *b = &rec->b[rec->n++]; memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1);
-        if (!b->d) return fail(r, rec, "out of memory", frame, 0);
-        if (len && fread(b->d, 1, len, r->f) != len) return fail(r, rec, "truncated domain", frame, 1);
+        if (!b->d) { free(z); return fail(r, rec, "out of memory", frame, 0); }
+        if (payload) memcpy(b->d, payload, len);
+        else if (len && fread(b->d, 1, len, r->f) != len) { free(z); return fail(r, rec, "truncated domain", frame, 1); }
+        free(z);
     }
     if (r->magic == '3') {   // the next record's diffs apply to this one
         dsy_rec_free(&r->base);

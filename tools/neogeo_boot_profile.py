@@ -7,6 +7,49 @@ import struct
 import zlib
 
 
+def lz4_decompress(src, uncompressed_size):
+    """Decode an LZ4 block (the format LZ4_compress_default produces) without a dependency."""
+    out = bytearray()
+    i = 0
+    while i < len(src):
+        token = src[i]
+        i += 1
+        literal = token >> 4
+        if literal == 15:
+            while True:
+                b = src[i]
+                i += 1
+                literal += b
+                if b != 255:
+                    break
+        out += src[i:i + literal]
+        i += literal
+        if i >= len(src):
+            break
+        offset = src[i] | src[i + 1] << 8
+        i += 2
+        match = token & 15
+        if match == 15:
+            while True:
+                b = src[i]
+                i += 1
+                match += b
+                if b != 255:
+                    break
+        match += 4
+        start = len(out) - offset
+        if start < 0:
+            raise ValueError("invalid LZ4 block")
+        if offset >= match:
+            out += out[start:start + match]
+        else:
+            for _ in range(match):
+                out.append(out[-offset])
+    if len(out) != uncompressed_size:
+        raise ValueError("LZ4 block size mismatch")
+    return bytes(out)
+
+
 def capture_frame(path, wanted):
     with path.open("rb") as stream:
         def read(size):
@@ -28,18 +71,33 @@ def capture_frame(path, wanted):
                 length, = unpack("B")
                 name = read(length).decode("ascii")
                 kind, length = unpack("BI")
+                packed = None
+                if kind == 2:   # LZ4-packed block: u32 clen, u32 inner size, then [inner kind][payload]
+                    clen, inner_size = unpack("II")
+                    packed = lz4_decompress(read(clen), inner_size + 1)
+                    kind = packed[0]
+
+                at = 1
+                def take(n):
+                    if packed is not None:
+                        nonlocal at
+                        r = packed[at:at + n]
+                        at += n
+                        return r
+                    return read(n)
+
                 if kind == 0:
-                    data = read(length)
+                    data = take(length)
                 elif kind == 1 and len(base.get(name, b"")) == length:
                     data = bytearray(base[name])
-                    runs, = unpack("I")
+                    runs, = struct.unpack("<I", take(4))
                     end = 0
                     for _ in range(runs):
-                        offset, size = unpack("II")
+                        offset, size = struct.unpack("<II", take(8))
                         if offset < end or offset + size > length:
                             raise ValueError(f"invalid DSY3 delta in {name}")
                         end = offset + size
-                        data[offset:end] = read(size)
+                        data[offset:end] = take(size)
                 else:
                     raise ValueError(f"invalid DSY3 block in {name}")
                 blocks[name] = data
