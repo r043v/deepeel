@@ -297,6 +297,9 @@ cartouche (`f280`, `$0008F6`, cycle 56 752 214 sur mslug/sp-s2), écritures de l
 page contrat (`$10FD80`, `$10FD81`, `$10FE8C`, `$3C000C`, `$300001`), palette,
 IRQ, banques et comptes par domaine. `--landmarks` liste la première occurrence
 de chaque couple (kind, device, domain) et `--exec` filtre les exécutions.
+La trace du hand-off extraite de cette capture est dans `/tmp/ho2.txt`
+(trames 284–292) ; l'état du HLE et les tâches restantes sont suivis dans
+`m0boy/docs/NEOGEO-HLE.fr.md`.
 
 **Formats de romsets** : le chargeur accepte les quatre formes rencontrées —
 zip MAME (`mslug.zip`, fichiers plats `201-p1.p1`), zip FBNeo/Geolith
