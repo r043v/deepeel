@@ -2,9 +2,9 @@
 
 ## Clockwork Knight (USA, 3S), film 4236M
 
-Le rejeu m0boy s'arrête juste après la scène de Betsy, au passage en
-jeu. Le film ezgames69v3 est publié avec BizHawk 2.4.2 (50 667 trames,
-fiche TASVideos).
+Le crash après la scène de Betsy a été corrigé dans m0boy. La
+synchronisation du film reste en cours. Le film ezgames69v3 est
+publié avec BizHawk 2.4.2 (50 667 trames, fiche TASVideos).
 Les essais antérieurs et leurs modes de démarrage sont décrits dans
 [SATURN.fr.md](SATURN.fr.md#clockwork-knight).
 
@@ -411,3 +411,82 @@ Les nouveaux domaines facultatifs suivent les rôles affichage et
 dessin, ce qui permet de distinguer un tampon vide d'un problème de
 composition VDP2. Les artefacts de reproduction restent sous
 `/run/media/m/Windows/ck-sync/`.
+
+## Comparaison du parcours 4236M après Betsy
+
+La base TASVideos associe la piste 1 au jeu 2052, version 2165, et
+le film 4236M à BizHawk 2.4.2. Le BK2 reste intact. Le rejeu local
+Saturnus utilise toujours le cœur récent, le BIOS US 1.00a et un
+délai fixe de 240 trames sur les deux manettes. Les numéros DSY
+rapportés au film valent donc Saturnus moins 240 et HLE plus 460.
+
+La nouvelle capture Saturnus reproduit la pause à sa trame 5249,
+soit la trame 5009 du film. Le mot à `$06036204` passe à zéro au
+même numéro de trame du film dans les deux noyaux. Dans Saturnus,
+l'image situe la pause devant la plateforme suspendue et le bloc K,
+dans Betsy's Room. Le BK2 envoie 1 480 trames d'entrées non neutres
+entre les deux pressions Start. La pause des deux rejeux locaux
+ne suffit donc pas à valider le parcours du film de publication.
+
+La comparaison `desync log` retrouve le même préfixe de 3 779
+commandes CD filtrées, jusqu'à la trame 2779 HLE et 3481 Saturnus.
+Le décalage entre les deux varie de 701 à 703 trames autour des
+chargements. En jeu, un alignement des listes VDP1 sur les numéros
+du film (+700 entre captures) retrouve notamment 80 blocs de
+commandes identiques sur 200 entre les trames HLE 3300 et 3499
+sur la fenêtre VRAM `$20–$FF`. Une liste différente à la même
+trame peut être en cours de construction par le SH‑2. Les listes
+et les images servent à chercher deux états de jeu durablement
+distincts avant de remonter aux entrées et à leur échantillonnage.
+
+La [vidéo de publication](https://tasvideos.org/4236M) montre
+le premier niveau terminé vers 75 secondes. Les rejeux à vitesse
+normale restent dans la première salle à ce repère. Le premier
+écart qui change la route est l'appui Start de la trame BK2 728.
+L'octet de manette `OREG2` (`$20100025`) vaut `$F7` aux trames
+DSY 268 HLE et 968 Saturnus. Le bit Start actif bas a donc été
+présenté par le SMPC. Le jeu ne suspend la lecture de la cinématique
+qu'à l'appui suivant, à la trame BK2 1053, dans les deux rejeux.
+La vidéo publiée montre une extinction de la première cinématique
+vers 14,4 secondes, après le carton de l'encodage.
+
+| Événement CD | HLE normal | Saturnus récent | HLE ×2 | HLE ×4 |
+| --- | ---: | ---: | ---: | ---: |
+| Play Disc, FAD `$3A3D` | 185 | 883 | 127 | 97 |
+| Pause Disc de la cinématique | 593 | 1293 | 268 | 268 |
+| Play Disc, FAD `$064F` du premier niveau | 2582 | 3284 | 1615 | 1615 |
+| Premier Play Disc après la fin du niveau | absent jusqu'à 12000 | absent jusqu'à 8740 | 4239 | 4239 |
+
+Les deux accélérations conservent les recherches CD et rejouent
+les entrées originales, sans décalage d'entrée ajouté. L'avance
+prise avant le premier appui Start permet de quitter la cinématique
+à la trame du film 728. En ×4, le rejeu atteint le deuxième niveau
+et reste en jeu à la trame HLE 5200. Les images du premier niveau
+suivent le parcours publié avec des différences visuelles. Les
+relevés `film4236-play*.txt`, les captures DSY3 et les planches
+`film4236-*-startup.png` et `film4236-cd4-route.png` sont conservés
+sur le disque Windows. Les multiplicateurs mesurent la sensibilité
+du film aux temps de livraison. Les durées de lecture des secteurs
+du tag 2.4.2 sont calculées sur 150 secteurs/s dans la piste de
+données. La différence de timing exacte reste à isoler avec ce
+cœur et le BIOS US 1.00 du film.
+
+Le rejeu ×2 terminé sur 9 000 trames suit aussi le premier niveau.
+Les essais ×2 et ×4 ont la même suite de 46 commandes Play Disc et
+Seek/Pause jusqu'au chargement de 1‑2. Les données de cette salle
+terminent leur chargement à 4783 en ×2 et 4734 en ×4. Dans l'essai ×2,
+le joueur revient au début de la deuxième salle avant la trame du
+film 7444, où Start le laisse en pause. La vidéo publiée passe
+par la sortie secrète de 1‑2 puis avance jusqu'au boss. Le réglage
+×2 résout donc le premier écart de route et laisse une divergence
+dans 1‑2. La planche est `film4236-cd2-route.png`. L'essai long ×2
+`film4236-native-cd2-full.dsy3` a été interrompu sur demande avec
+une capture partielle. Utiliser la capture terminée
+`film4236-native-cd2-9000.dsy3` pour reprendre.
+
+La distribution BizHawk 2.4.2 est extraite sous
+`/run/media/m/Windows/ck-sync/BizHawk-2.4.2/`. Comparer d'abord la
+sortie de la cinématique à 728 et l'entrée de 1‑2 avec ce cœur.
+Le BIOS US 1.00 SHA‑1 `faa8ea183a6d7bbe5d4e03bb1332519800d3fbc3`
+n'a pas été retrouvé localement. Un essai avec le BIOS US 1.00a
+disponible peut isoler les différences entre révisions de Saturnus.
