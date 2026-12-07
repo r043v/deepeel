@@ -472,3 +472,47 @@ référence à 560) sur **43 098 trames communes, 569 → 43 666** :
 des blips d'une à quelques trames aux bords de trame (phase de boucle,
 pile/scratch, état sonore), et l'état de jeu revient identique. La
 divergence historique vers 12 068 (MULU.W) n'apparaît plus.
+
+## Différentiel HLE BIOS vs BIOS réel (2026-12-07)
+
+Le HLE BIOS vit dans **m0boy** (`targets/neogeo/runtime/neogeo_bios_hle.c`) ;
+le détail et le journal de travail sont dans `m0boy/docs/NEOGEO-HLE.fr.md`.
+La référence de synchronisation vérifiée est `sp-s2.sp1` (CRC `9036d879`),
+sélectionnée par `--bios-key euro` ; l'ancien tableau qui annonçait
+`euro = sp-e` était faux.
+
+Le mode de mesure exploitable sur une cartouche quelconque est
+`neogeo_host CART BIOS --bios-key euro --bios-hle=euro --check-armed
+--bios-check N` : les deux machines exécutent le **même BIOS réel depuis le
+reset**, seule la machine HLE a les services armés. C'est le vrai diff
+« avec / sans services HLE » ; un boot HLE depuis le reset n'existe encore que
+pour Metal Slug et Top Hunter (blobs gelés par cartouche).
+
+Script de campagne : `m0boy/tools/neogeo/neogeo_hle_sweep.sh`.
+
+```sh
+m0boy/tools/neogeo/neogeo_hle_sweep.sh \
+  --roms "/run/media/m/Windows/data/neogeoaesmvscomplete/Neo Geo AES - MVS/Final Burn Neo romset" \
+  --bios ~/Téléchargements/neogeo.zip --frames 400 --jobs 8 \
+  --report /tmp/neogeo-hle-sweep.md
+```
+
+Résultat du 2026-12-07 sur les 170 cartouches FBNeo : **153 bit-identiques**,
+6 divergences de registres résiduels (flipshot, ganryu, mslug4, nitd, preisle2,
+rotd ; aucune n'affecte PC/SP/WRAM utile/VRAM), 11 non bootables (P ROM
+chiffrée que l'assembleur de ROM rejette, ou archive sans programme). Metal
+Slug et Top Hunter sont bit-identiques sur 2 000 trames (services armés) et
+2 000/2 000 sur leur profil post-menu.
+
+Corrections de cette campagne :
+
+- les trames où un service atomique chevauche la frontière vidéo ne sont plus
+  comptées comme divergences (compteur de trames sautées, écart de cycles
+  borné) : avant ce correctif, Top Hunter « divergeait » trame 752 et Metal
+  Slug 766 alors que les deux machines faisaient le même travail ;
+- contrat `a5 = $10F300` après une entrée BIOS directe qui fait
+  `lea $10F300,a5` (corrige Metal Slug trame 766) ;
+- les services non réimplémentés (calendrier RTC, crédit descendant, carte,
+  how-to-play, contrôleur) laissent le **code BIOS réel** s'exécuter quand
+  l'image réelle est présente, au lieu d'un `rts` muet (resynchronise douze
+  cartouches qui lisaient le calendrier RTC à l'écran attract).
