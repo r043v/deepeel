@@ -4,8 +4,9 @@
 
 Le crash après la scène de Betsy a été corrigé dans m0boy. La
 synchronisation du film reste en cours. Le film ezgames69v3 est
-publié avec BizHawk 2.4.2 (50 667 trames, fiche TASVideos).
-Les essais antérieurs et leurs modes de démarrage sont décrits dans
+publié avec BizHawk 2.4.2 (50 667 trames, fiche TASVideos). Le
+cœur original rejoué sous Wine sert désormais de référence pour
+le parcours. Les essais antérieurs sont décrits dans
 [SATURN.fr.md](SATURN.fr.md#clockwork-knight).
 
 Plan de travail : reproduire le symptôme en capture DSY3, distinguer un
@@ -13,7 +14,7 @@ arrêt de l’hôte d’un blocage du jeu, puis remonter au premier écart causa
 Vérifier ensuite le passage au niveau avec le même film et conserver les
 repères de comparaison dans ce journal.
 
-## État du diagnostic
+## Reproduction du crash initial
 
 - Le rejeu HLE saute 460 trames BIOS. Les captures locales sont dans
   `output/ck-sync/`. La référence de travail est
@@ -490,3 +491,101 @@ sortie de la cinématique à 728 et l'entrée de 1‑2 avec ce cœur.
 Le BIOS US 1.00 SHA‑1 `faa8ea183a6d7bbe5d4e03bb1332519800d3fbc3`
 n'a pas été retrouvé localement. Un essai avec le BIOS US 1.00a
 disponible peut isoler les différences entre révisions de Saturnus.
+
+## Référence BizHawk 2.4.2 sous Wine
+
+Le fichier `ss.wbx.gz` de la distribution 2.4.2 tourne sous
+Wine avec .NET 8. Le lanceur de diagnostic `sat242.cs` lit les
+deux manettes et les commandes de console directement dans
+`Input Log.txt`, à partir de la première trame et avec les réglages
+Saturnus par défaut de cette version. L'API TASVideos confirme le
+choix de la version. L'essai emploie le BIOS US 1.00a disponible.
+Le noyau natif est celui de la distribution. Le lanceur réutilise
+`BizHawk.BizInvoke` du tag 2.4.2 recompilé avec
+`AssemblyBuilder.DefineDynamicAssembly` et un `callvirt` pour
+le callback d'interface. Mono natif s'arrête sur le constructeur
+Unix de Waterbox, Wine Mono sur le proxy `SetFirmwareCallbacks`.
+Les sources de l'adaptation .NET, la DLL d'origine et le lanceur
+sont sous `/run/media/m/Windows/ck-sync/`. Ce préfixe Wine
+doit présenter Windows 10 à l'hôte `dotnet.exe` du répertoire
+`dotnet-win`. Le réglage temporaire utilisé pour cet essai a
+été retiré après l'arrêt des captures.
+
+Le rejeu 2.4.2 sans décalage se termine à la borne choisie de
+8 500 trames. La cinématique s'arrête au Start de 728, puis le
+rejeu traverse 1‑1 et trouve la sortie secrète de 1‑2. Les Start
+5009 et 7444 arrivent pendant les cinématiques de transition.
+Les planches `film4236-242/opening.jpg` et
+`film4236-242/route.jpg` montrent ces repères. La référence
+récente avec le décalage de 240 trames ne convient plus pour
+valider le parcours du film.
+
+La seconde exécution instrumentée de 2.4.2 intercepte son
+callback de lecture disque. `film4236-242-full/sectors-0.dsy3`
+contient les LBA en ordre d'appel, trame du film par trame du film,
+dans le domaine `cdread` (entiers 32 bits signés little-endian).
+`show-sat242-sectors.py` produit `sector-runs.txt`. Le callback
+sert aussi à lire le sous-code et peut demander plusieurs fois
+le même LBA pendant une pause. Il ne date pas la remise du secteur
+au SH-2. L'enregistrement de référence a été arrêté après 11 500
+trames pour lancer les essais natifs en séquence.
+
+| Premier accès au FAD | BizHawk 2.4.2, trame du film | HLE normal, trame du film | HLE, recherche 2.4.2 et 150 secteurs/s |
+| --- | ---: | ---: | ---: |
+| `$394C`, données de la première cinématique | 523 | commande à 519 | secteur à 503 |
+| `$3A3D`, flux de la cinématique | 637 | commande à 645 | secteur à 615 |
+| `$22D7`, retour au titre | 782 | commande à 1121 | secteur à 792 |
+| `$2523`, transition vers Betsy | 1652 | commande à 2035 | commande à 2035 |
+
+Le `cdb.cpp` de 2.4.2 modélise la recherche avec 256 000 unités
+d'horloge, puis deux périodes de secteur et un terme de distance.
+La fonction `seek_time` de m0boy utilisée ici part de treize
+périodes et ajoute des termes de direction et de distance.
+L'essai natif `film4236-native-oldseek-9000.dsy3` (interrompu
+après l'entrée dans le niveau) remplace seulement ce calcul dans
+un binaire de travail. Le lecteur garde le débit normal. Start
+728 arrête la première cinématique. Le retour au titre et
+l'appui 1053 divergent encore, puis Betsy commence au même
+repère tardif qu'en HLE normal. Avancer toutes les entrées de 24
+trames avec ce calcul remet le flux initial autour de 639 mais
+fait de nouveau manquer Start 728
+(`film4236-native-oldseek-shift24-1300.dsy3`).
+
+En 1‑2, la référence commence à lire `$0810` à 5129 et `$08EB`
+à 5217, puis atteint `$0A02` à 5334. Le ×2 HLE termine ces blocs
+à la trame du film 5243. La fin de lecture arrive environ 90
+trames plus tôt.
+
+L'essai `film4236-native-oldseek-from4200-7700.dsy3` conserve le
+début en ×2 et reprend les recherches 2.4.2 avec 150 secteurs/s à
+la trame physique 4200, avant la transition 1‑1 → 1‑2. Le script
+`film4236-cdread-ring.py` convertit les deux traces en journaux DSY3
+pour `desync log --domain cdread --entry 4 --header 4 --prefix`.
+Après suppression des rappels consécutifs du même LBA, les deux
+lecteurs parcourent les 498 mêmes secteurs de 1‑2. Le premier
+arrive aux trames du film 5128 HLE et 5129 2.4.2 et le dernier à
+5332 HLE et 5333 2.4.2. L'appel 2.4.2 suivant à 5333 vise le
+premier secteur hors transfert, `$0A02`.
+
+La sortie secrète manque toujours dans l'essai mixte. Les images
+de la trame du film 5800 montrent les deux joueurs devant le lit
+et les soldats. À 6000, la référence avance au-delà du lit et
+le natif reste sous celui-ci. La planche comparative est
+`film4236-mixed/compare.jpg`. Le rapprochement des accès CD
+permet de chercher l'écart de simulation ou de phase d'entrée
+dans cette fenêtre. Le binaire de travail est produit par
+`build-ck242-trial.py`. Le runtime m0boy partagé conserve son
+timing.
+
+Le balayage de phase `build-ck242-phase.py` restaure le même
+état avant la dernière lecture de 1‑2. Il modifie la durée de
+livraison des 279 secteurs à partir de `$08EB`, avec les entrées
+originales. Les essais −2 et +2 trames se terminent sans aucune
+demande du FAD `$2B7A`, que la référence lit à 7322 après la
+sortie secrète. Le balayage a été arrêté après ces deux essais.
+Reprendre par une capture des appels d'interrogation de manette
+de Saturnus 2.4.2 autour des trames 5500–6000, et les lectures
+SMPC côté natif. Tester le rejeu aligné sur la ligne 254
+(`DEEPEEL_SAT_CAPTURE_LINE=254`) pour isoler l'effet de la
+frontière d'application des entrées. Le journal de l'essai est
+`film4236-stage2-phase.log`, sur le disque Windows.
