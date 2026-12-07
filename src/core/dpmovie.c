@@ -158,7 +158,9 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
      * the LogKey defines the layout and '#' controller prefixes are ignored. */
     static const struct { const char *name; uint32_t bits; } fields[] = {
         {"Coin 1", DP_IN_Y}, {"Coin 2", DP_IN_Z}, {"Service 1", DP_IN_MODE},
-        {"Service Mode", 1u << 14},
+        /* BizHawk's "Service Mode" is MAME's ":DSW" Setting Mode toggle, not the live service pin: the movie
+         * pins the DSW to 0 through SyncSettings and the BIOS never re-samples it, so the press is a no-op here. */
+        {"Service Mode", 0},
         {"1 Player Start", DP_IN_START}, {"2 Players Start", DP_IN_START << DP_IN_PORT2},
         {"P1 A", DP_IN_B1}, {"P1 B", DP_IN_B2}, {"P1 C", DP_IN_C}, {"P1 D", DP_IN_X},
         {"P1 Down", DP_IN_DOWN}, {"P1 Left", DP_IN_LEFT}, {"P1 Right", DP_IN_RIGHT}, {"P1 Up", DP_IN_UP},

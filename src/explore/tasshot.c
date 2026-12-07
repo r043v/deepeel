@@ -97,6 +97,8 @@ void dp_tasshot_emu(const char *rom, uint32_t frames, const char *movie, char *o
         char *end = strstr(line, " kind=");
         if (!end || end == line + 9) continue;
         end[strcspn(end, "\r\n")] = 0;
+        char *after_id = end ? strstr(end, " id=") : NULL;   // later machine fields (zip=…) don't take part in the id match
+        if (after_id) { char *p = after_id + 4; while (*p && *p != ' ') p++; *p = 0; }
         if (*match && strcmp(end, match)) continue;
         *end = 0;
         if (!*source) snprintf(source, sizeof source, "%s", line + 9);

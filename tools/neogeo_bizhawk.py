@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Protocol 1 source driver for the BizHawk 2.9.1 Top Hunter movie."""
+"""Protocol 1 source driver for the BizHawk 2.9.1 Neo Geo reference captures.
+
+Two invocation modes:
+  --manifest/--stream  driven by `deepeel desync run` (desync session manifest);
+  --rom/--movie/--out  direct capture of one movie onto a ROM set, frames
+                       first..last, resolved through the TASVideos API.
+"""
 
 import argparse
+import atexit
 import hashlib
 import json
 import mmap
@@ -34,16 +41,19 @@ def release():
 
 def merge_roms(destination, paths):
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as out:
-        names = set()
+        contents = {}
         for path in paths:
             with zipfile.ZipFile(path) as source:
                 for item in source.infolist():
                     if item.is_dir() or "/" in item.filename:
                         continue
-                    if item.filename in names:
-                        raise ValueError(f"duplicate member {item.filename}")
-                    out.writestr(item.filename, source.read(item))
-                    names.add(item.filename)
+                    data = source.read(item)
+                    if item.filename in contents:
+                        if contents[item.filename] != data:   # shared chips (lo, sfix…) ship in both sets
+                            raise ValueError(f"conflicting duplicate member {item.filename}")
+                        continue
+                    out.writestr(item.filename, data)
+                    contents[item.filename] = data
 
 
 def write_frame(out, frame, blocks, base, index, interval):
@@ -74,7 +84,7 @@ def publish(feed, data, frame, total):
 
 
 def wait_frame(proc, ready):
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
     progress = ready.with_name("progress")
     last_progress = None
     while not ready.is_file():
@@ -139,9 +149,42 @@ def parse_mame(path):
     return blocks
 
 
-def capture(directory, exe, mono, manifest, stream):
-    from PIL import Image
+def movie_frames(path):
+    """Frame count from the BK2 input log; the authoritative metadata still comes
+    from the TASVideos API (`deepeel tasdb emu`), checked by the caller."""
+    log = None
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if name.endswith("Input Log.txt"):
+                log = archive.read(name)
+                break
+    if log is None:
+        raise ValueError(f"{path}: no input log")
+    count = sum(1 for line in log.decode("utf-8", "replace").splitlines() if line.startswith("|"))
+    if not count:
+        raise ValueError(f"{path}: empty input log")
+    return count
 
+
+def require_emulator(rom, frames):
+    """Repository rule: TASVideos is the only metadata source; refuse an
+    unresolvable movie rather than trusting the file header. Also returns the
+    reference set name (`zip=`): BizHawk runs the MAME `neogeo` driver, the
+    merged cart must carry the MAME set name."""
+    deepeel = shutil.which("deepeel") or "build/deepeel"
+    try:
+        out = subprocess.check_output([deepeel, "tasdb", "emu", str(rom), str(frames)],
+                                      stderr=subprocess.DEVNULL, text=True)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError(f"TASVideos could not resolve {rom} ({frames} frames); run `deepeel tasdb sync`")
+    line = out.strip().splitlines()[-1].strip() if out.strip() else ""
+    fields = dict(kv.split("=", 1) for kv in line.split() if "=" in kv)
+    if "emulator" not in fields:
+        raise ValueError(f"TASVideos could not resolve {rom} ({frames} frames)")
+    return fields["emulator"], fields.get("zip")
+
+
+def capture(directory, exe, mono, manifest, stream):
     session = json.loads(manifest.read_text())
     track = next(t for t in session["tracks"] if t["source"] == stream)
     if session["platform"] != "neogeo" or track["emulator"] != "BizHawk 2.9.1":
@@ -150,94 +193,108 @@ def capture(directory, exe, mono, manifest, stream):
     rom = Path(session["inputs"]["rom"]["path"])
     bios = Path(session["inputs"].get("bios", {}).get("path", rom.with_name("neogeo.zip")))
     first, last = session["first_frame"], session["last_frame"]
+    frames = session["metadata"]["frames"]
+    out = manifest.parent / stream
+    items = manifest.parent / "mame-items.tsv"
+    capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items)
+
+
+def capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, zip_name=None):
+    if os.environ.get("DP_NG_REF_KEEP"):   # debugging: leave the work tree behind
+        work = Path(tempfile.mkdtemp(prefix="neogeo-reference-", dir=Path.cwd()))
+        print(f"reference work kept: {work}", flush=True)
+        _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, work, zip_name)
+        return
     with tempfile.TemporaryDirectory(prefix="neogeo-reference-", dir=Path.cwd()) as temp:
-        work = Path(temp)
-        cart = work / "tophuntr.zip"
-        merge_roms(cart, (rom, bios))
-        env = os.environ.copy()
-        env.update(
-            DP_NG_REF_WORK=str(work),
-            DP_NG_FIRST=str(first),
-            DP_NG_LAST=str(last),
-            DP_NG_MOVIE_FRAMES=str(session["metadata"]["frames"]),
-            LD_LIBRARY_PATH=f"{directory / 'dll'}:{directory}:{env.get('LD_LIBRARY_PATH', '')}",
-            TZ="UTC",
-            MONO_CRASH_NOFILE="1",
-            MONO_WINFORMS_XIM_STYLE="disabled",
-        )
-        script = Path(__file__).with_suffix(".lua").resolve()
-        config, plugin = build_hook(directory, work)
-        env["ALSOFT_DRIVERS"] = "null"
-        env["DP_NG_MAME_SCRIPT"] = str(script.with_name("neogeo_bizhawk_mame.lua"))
-        cmd = [mono, str(exe), f"--config={config}", f"--open-ext-tool-dll={plugin}",
-               f"--lua={script}", f"--movie={movie}", str(cart)]
-        cmd = ["xvfb-run", "-a", *cmd]
-        feed_path = os.environ.get("DP_NG_WATCH_FEED")
-        feed = None
-        if feed_path:
-            with open(feed_path, "r+b") as handle:
-                feed = mmap.mmap(handle.fileno(), 0)
-            if feed[:4] != struct.pack("<I", 0x52464D44):
-                raise ValueError("invalid deepeel Watch feed")
-        watch_first = 1
-        if feed is not None and "boot_profile" in session["inputs"]:
-            with open(session["inputs"]["boot_profile"]["path"], "rb") as profile:
-                magic, watch_first = struct.unpack("<4sI", profile.read(8))
-            if magic != b"NGB2" or not 1 <= watch_first <= first:
-                raise ValueError("the DSY3 capture must start at or after the boot profile frame")
-        capture_first = watch_first if feed is not None else first
-        env["DP_NG_FIRST"] = str(capture_first)
-        interval = max(2, int(os.environ.get("DEEPEEL_DSY_SNAP", "30")))
-        temporary = work / stream
-        with subprocess.Popen(cmd, cwd=directory, env=env, start_new_session=True) as proc:
-            try:
-                base = {}
-                with temporary.open("wb") as out:
-                    out.write(b"DSY3" + struct.pack("<BI", 1, interval))
-                    for frame in range(capture_first, last + 1):
-                        ready = work / f"{frame}.ready"
-                        wait_frame(proc, ready)
-                        native = work / f"{frame}.mame"
-                        wait_frame(proc, native)
-                        blocks = parse_mame(native)
-                        native.unlink()
-                        for name, size in (("wram", 65536), ("sram", 65536), ("palette_live", 8192)):
-                            path = work / f"{frame}.{name}"
-                            data = path.read_bytes()
-                            path.unlink()
-                            if len(data) != size:
-                                raise ValueError(f"short {name} at frame {frame}")
-                            blocks[name] = data
-                        png = work / f"{frame}.png"
-                        with Image.open(png) as image:
-                            if image.size != (320, 224):
-                                raise ValueError(f"unexpected screen size {image.size} at frame {frame}")
-                            blocks["image"] = image.convert("RGBA").tobytes("raw", "BGRA")
-                        png.unlink()
-                        ready.unlink()
-                        if frame >= first:
-                            write_frame(out, frame, blocks, base, frame - first, interval)
-                            base = blocks
-                        if feed is not None:
-                            deadline = time.monotonic() + 30
-                            while struct.unpack_from("<I", feed, 28)[0] < frame:
-                                if time.monotonic() >= deadline:
-                                    raise ValueError(f"Watch candidate stalled before frame {frame}")
-                                time.sleep(0.002)
-                            publish(feed, blocks["image"], frame, last)
+        _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, Path(temp), zip_name)
+
+
+def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, work, zip_name):
+    from PIL import Image
+
+    # the zip stem selects the MAME driver: the TASVideos reference set name wins
+    base = re.sub(r"\.zip$", "", (zip_name or rom.stem), flags=re.I)
+    stem = re.sub(r"[^a-z0-9]", "", base.lower()) or "cart"
+    cart = work / f"{stem}.zip"
+    merge_roms(cart, (rom, bios))
+    env = os.environ.copy()
+    env.update(
+        DP_NG_REF_WORK=str(work),
+        DP_NG_FIRST=str(first),
+        DP_NG_LAST=str(last),
+        DP_NG_MOVIE_FRAMES=str(frames),
+        LD_LIBRARY_PATH=f"{directory / 'dll'}:{directory}:{env.get('LD_LIBRARY_PATH', '')}",
+        TZ="UTC",
+        MONO_CRASH_NOFILE="1",
+        MONO_WINFORMS_XIM_STYLE="disabled",
+    )
+    script = Path(__file__).with_suffix(".lua").resolve()
+    config, plugin = build_hook(directory, work)
+    env["ALSOFT_DRIVERS"] = "null"
+    env["DP_NG_MAME_SCRIPT"] = str(script.with_name("neogeo_bizhawk_mame.lua"))
+    cmd = [mono, str(exe), f"--config={config}", f"--open-ext-tool-dll={plugin}",
+           f"--lua={script}", f"--movie={movie}", str(cart)]
+    cmd = ["xvfb-run", "-a", *cmd]
+    feed_path = os.environ.get("DP_NG_WATCH_FEED")
+    feed = None
+    if feed_path:
+        with open(feed_path, "r+b") as handle:
+            feed = mmap.mmap(handle.fileno(), 0)
+        if feed[:4] != struct.pack("<I", 0x52464D44):
+            raise ValueError("invalid deepeel Watch feed")
+    capture_first = 1 if feed is not None else first
+    env["DP_NG_FIRST"] = str(capture_first)
+    interval = max(2, int(os.environ.get("DEEPEEL_DSY_SNAP", "30")))
+    temporary = work / "stream.dsy"
+    with subprocess.Popen(cmd, cwd=directory, env=env, start_new_session=True) as proc:
+        try:
+            base = {}
+            with temporary.open("wb") as stream:
+                stream.write(b"DSY3" + struct.pack("<BI", 1, interval))
+                for frame in range(capture_first, last + 1):
+                    ready = work / f"{frame}.ready"
+                    wait_frame(proc, ready)
+                    native = work / f"{frame}.mame"
+                    wait_frame(proc, native)
+                    blocks = parse_mame(native)
+                    native.unlink()
+                    for name, size in (("wram", 65536), ("sram", 65536), ("palette_live", 8192)):
+                        path = work / f"{frame}.{name}"
+                        data = path.read_bytes()
+                        path.unlink()
+                        if len(data) != size:
+                            raise ValueError(f"short {name} at frame {frame}")
+                        blocks[name] = data
+                    png = work / f"{frame}.png"
+                    with Image.open(png) as image:
+                        if image.size != (320, 224):
+                            raise ValueError(f"unexpected screen size {image.size} at frame {frame}")
+                        blocks["image"] = image.convert("RGBA").tobytes("raw", "BGRA")
+                    png.unlink()
+                    ready.unlink()
+                    if frame >= first:
+                        write_frame(stream, frame, blocks, base, frame - first, interval)
+                        base = blocks
+                    if feed is not None:
+                        deadline = time.monotonic() + 30
+                        while struct.unpack_from("<I", feed, 28)[0] < frame:
+                            if time.monotonic() >= deadline:
+                                raise ValueError(f"Watch candidate stalled before frame {frame}")
+                            time.sleep(0.002)
+                        publish(feed, blocks["image"], frame, last)
                 status = proc.wait(timeout=30)
-            except BaseException:
-                if proc.poll() is None:
-                    os.killpg(proc.pid, signal.SIGTERM)
-                raise
-            finally:
-                if feed is not None:
-                    feed.close()
-        done = work / "done"
-        if not done.is_file() or int(done.read_text()) != last:
-            raise ValueError(f"EmuHawk capture incomplete ({status})")
-        os.replace(work / "mame-items.txt", manifest.parent / "mame-items.tsv")
-        os.replace(temporary, manifest.parent / stream)
+        except BaseException:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+            raise
+        finally:
+            if feed is not None:
+                feed.close()
+    done = work / "done"
+    if not done.is_file() or int(done.read_text()) != last:
+        raise ValueError(f"EmuHawk capture incomplete ({status})")
+    os.replace(work / "mame-items.txt", items)
+    os.replace(temporary, out)
 
 
 def main():
@@ -245,6 +302,12 @@ def main():
     parser.add_argument("--identify", action="store_true")
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--stream")
+    parser.add_argument("--rom", type=Path)
+    parser.add_argument("--bios", type=Path)
+    parser.add_argument("--movie", type=Path)
+    parser.add_argument("--first", type=int, default=1)
+    parser.add_argument("--last", type=int)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     directory, exe, mono = release()
     if args.identify:
@@ -252,8 +315,16 @@ def main():
                           "binary": str(exe), "capabilities": ["frame"]}))
     elif args.manifest and args.stream and Path(args.stream).name == args.stream:
         capture(directory, exe, mono, args.manifest.resolve(), args.stream)
+    elif args.rom and args.movie and args.out:
+        frames = movie_frames(args.movie)
+        emulator, zip_name = require_emulator(args.rom, frames)
+        print(f"reference: {args.movie} ({frames} frames, source {emulator}, set {zip_name or args.rom.stem})", flush=True)
+        bios = args.bios or args.rom.with_name("neogeo.zip")
+        capture_run(directory, exe, mono, args.movie.resolve(), args.rom.resolve(), bios.resolve(),
+                    args.first, args.last or frames, frames, args.out.resolve(),
+                    args.out.with_suffix(".mame-items.tsv"), zip_name)
     else:
-        parser.error("pass --identify or both --manifest and --stream")
+        parser.error("pass --identify, --manifest+--stream, or --rom+--movie+--out")
 
 
 if __name__ == "__main__":

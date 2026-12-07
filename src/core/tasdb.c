@@ -254,32 +254,48 @@ static int list_game(long gid, int fetch) {
 /* `tasdb emu ROM FRAMES`: the single, mandatory source of the emulator a movie was made and verified on.  The game is
  * matched by ROM hash, then the publication/submission with the same frame count; stdout carries machine-readable
  * lines `emulator=BizHawk 2.3.2 kind=publication id=4015` (exit 0), nothing otherwise (exit 1: no match, 3: no database). */
-typedef struct { long frames; int n; const char *id; const char *arcade_version; char emus[8][64]; int nemu; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
+typedef struct { long frames; int n; const char *id; const char *arcade_version; char emus[8][64]; int nemu; char zip[64]; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
 static void emu_seen(EmuQ *q, const char *emu) {
     for (int i = 0; i < q->nemu; i++) if (!strcmp(q->emus[i], emu)) return;
     if (q->nemu < 8) snprintf(q->emus[q->nemu++], 64, "%s", emu);
 }
+static void on_game_zip(const char *sys, const char *line, void *u) {   /* the reference set name of the game (drives MAME/BizHawk game lookup) */
+    char *zip = u; (void)sys;
+    col_of(line, 6, zip, 64);
+}
+static void emu_zip(EmuQ *q, const char *sys, const char *gid) {
+    if (strcmp(sys, "Arcade") || q->zip[0]) return;
+    scan("games", 0, gid, on_game_zip, q->zip);
+}
 static void on_emu_pub(const char *sys, const char *line, void *u) {
-    EmuQ *q = u; char id[32], fr[32], emu[64]; (void)sys;
-    col_of(line, 0, id, sizeof id); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
+    EmuQ *q = u; char id[32], fr[32], emu[64], gid[32]; (void)sys;
+    col_of(line, 0, id, sizeof id); col_of(line, 1, gid, sizeof gid); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
     if (q->arcade_version) {
         char version[32];
         col_of(line, 2, version, sizeof version);
         if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
     }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "M") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
-    if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=publication id=%s\n", emu, id); emu_seen(q, emu); q->n++; }
+    if (atol(fr) == q->frames || byid) {
+        emu_zip(q, sys, gid);
+        printf("emulator=%s kind=publication id=%s%s%s\n", emu, id, q->zip[0] ? " zip=" : "", q->zip[0] ? q->zip : "");
+        emu_seen(q, emu); q->n++;
+    }
 }
 static void on_emu_sub(const char *sys, const char *line, void *u) {
-    EmuQ *q = u; char id[32], fr[32], emu[64]; (void)sys;
-    col_of(line, 0, id, sizeof id); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
+    EmuQ *q = u; char id[32], fr[32], emu[64], gid[32]; (void)sys;
+    col_of(line, 0, id, sizeof id); col_of(line, 2, gid, sizeof gid); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
     if (q->arcade_version) {
         char version[32];
         col_of(line, 3, version, sizeof version);
         if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
     }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "S") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
-    if (atol(fr) == q->frames || byid) { printf("emulator=%s kind=submission id=%s\n", emu, id); emu_seen(q, emu); q->n++; }
+    if (atol(fr) == q->frames || byid) {
+        emu_zip(q, sys, gid);
+        printf("emulator=%s kind=submission id=%s%s%s\n", emu, id, q->zip[0] ? " zip=" : "", q->zip[0] ? q->zip : "");
+        emu_seen(q, emu); q->n++;
+    }
 }
 /* Arcade frame-count fallback: chips make the ROM an MVS cart but the ZIP
  * container differs from the reference set; the API stays the sole source

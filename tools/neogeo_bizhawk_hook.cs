@@ -50,11 +50,16 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
     {
         if (core != null) return;
         var settings = ((MAME)Emulator).GetSyncSettings();
+        // generic: any Neo Geo set, fixed RTC; the movie's `[<driver>] bios` key is optional (absent = MAME default "euro")
+        string bios = null;
+        if (settings.DriverSettings != null) {
+            foreach (var pair in settings.DriverSettings) {
+                if (pair.Key.EndsWith("] bios")) { bios = pair.Value; break; }
+            }
+        }
         if (settings.RTCSettings.UseRealTime ||
-            settings.RTCSettings.InitialTime != new DateTime(2010, 1, 1) ||
-            !settings.DriverSettings.TryGetValue("[tophuntr] bios", out string bios) ||
-            bios != "us-v2")
-            throw new InvalidDataException("Expected Top Hunter US MVS v2 and fixed RTC 2010-01-01");
+            settings.RTCSettings.InitialTime != new DateTime(2010, 1, 1))
+            throw new InvalidDataException("Expected a fixed RTC 2010-01-01");
         var field = typeof(MAME).GetField("_core", BindingFlags.Instance | BindingFlags.NonPublic);
         core = (LibMAME)field.GetValue(Emulator);
         File.WriteAllBytes(Path.Combine(root, "mame-items.txt"), Read("local trace = " + (trace ? "true" : "false") + "\n" + File.ReadAllText(script)));
