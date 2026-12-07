@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.530.0 LANGUAGES C)
+project(deepeel VERSION 0.531.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -742,9 +742,32 @@ endif()
 target_sources(deepeel_lib PRIVATE src/mach/neogeo_machine.c src/mach/neogeo_dsy.c src/mach/neogeo_profile.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 
-# Saturn executes the same SH-2 runtime in both tools.
+# Saturn shares m0boy's runtime. The optional movie build patches a private copy.
+option(DP_SATURNUS_TAS_COMPAT "Use experimental Saturnus VRAM timing for TAS replay" OFF)
+if(DP_SATURNUS_TAS_COMPAT AND TARGET m0boy_saturn_runtime)
+  message(FATAL_ERROR "DP_SATURNUS_TAS_COMPAT requires a deepeel-owned Saturn runtime target")
+endif()
 if(NOT TARGET m0boy_saturn_runtime)
-  add_subdirectory("${M0BOY_DIR}/targets/saturn/runtime" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
+  set(dp_saturn_runtime "${M0BOY_DIR}/targets/saturn/runtime")
+  if(DP_SATURNUS_TAS_COMPAT)
+    set(dp_saturn_copy "${CMAKE_CURRENT_BINARY_DIR}/saturnus-tas-runtime")
+    set(dp_saturn_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-saturnus-tas-compat.patch")
+    file(GLOB dp_saturn_sources CONFIGURE_DEPENDS
+      "${dp_saturn_runtime}/*.c" "${dp_saturn_runtime}/*.h" "${dp_saturn_runtime}/CMakeLists.txt")
+    foreach(dp_saturn_source IN LISTS dp_saturn_sources)
+      get_filename_component(dp_saturn_name "${dp_saturn_source}" NAME)
+      configure_file("${dp_saturn_source}" "${dp_saturn_copy}/${dp_saturn_name}" COPYONLY)
+    endforeach()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${dp_saturn_patch}")
+    execute_process(COMMAND patch --batch --forward -p1 -i "${dp_saturn_patch}"
+      WORKING_DIRECTORY "${dp_saturn_copy}" RESULT_VARIABLE dp_saturn_patch_result)
+    if(NOT dp_saturn_patch_result EQUAL 0)
+      message(FATAL_ERROR "Saturnus TAS compatibility patch failed for ${dp_saturn_runtime}")
+    endif()
+    set(dp_saturn_runtime "${dp_saturn_copy}")
+    set(SATURN_NEIGHBOR_TARGETS "${M0BOY_DIR}/targets")
+  endif()
+  add_subdirectory("${dp_saturn_runtime}" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
 endif()
 target_sources(deepeel_lib PRIVATE
   src/mach/saturn_machine.c

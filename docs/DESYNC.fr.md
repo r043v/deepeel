@@ -52,6 +52,13 @@ compris celles des outils Lua/C#/Python des émulateurs de référence) dans cet
   `--report-word W` compte les différences du mot d’origine W dans les entrées alignées et affiche la
   première et la dernière paire concernées. On peut ainsi suivre le FAD (`--report-word 7`) tout en
   alignant uniquement les commandes (`--ignore-word 4 --ignore-word 5 --ignore-word 6 --ignore-word 7`).
+  `--saturn-cd` annote les entrées du journal Saturn standard. Il affiche la plage de
+  `Play Disc` (FAD, LBA, nombre de secteurs quand la plage est explicite), les sélecteurs,
+  offsets et tailles des demandes au tampon, et le compte de secteurs des sondages
+  `$51` présents dans la capture. Pour repérer les lectures, utiliser par exemple
+  `deepeel desync log A B --saturn-cd --only-op 10 --only-op 11 --only-op 61 --list 500`.
+  La trame d’un `Get Sector Data` avec DTREQ borne la date de disponibilité du secteur.
+  Le FAD de sa réponse est celui du lecteur et peut différer du FAD du secteur dans le tampon.
   `--frame-alignment` affiche les trames de début et de fin de la séquence commune et la plage de décalage entre ses événements.
   Dans le contexte de la divergence, il indique aussi les intervalles en trames entre deux événements consécutifs lorsque les captures diffèrent sur cet intervalle.
 - **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy3 TRAME SORTIE.ppm
@@ -904,7 +911,11 @@ deepeel desync timeline pont.dsy ref.dsy --domain wram \
 
 `deepeel desync trace-cmp A.txt B.txt` compare deux traces d’instructions
 textuelles (`I pc a=.. x=..`) et indique la première divergence avec son
-contexte ; voir l’inventaire en début de document.
+contexte. `--cycle-deltas` compare aussi l’écart entre les champs `t=`
+de deux entrées alignées consécutives. Les horloges sont en hexadécimal
+et doivent être monotones sur le segment comparé. Les origines peuvent
+différer. Pour un point de surveillance dont l’horloge revient à zéro
+à chaque trame, comparer une seule trame ou convertir en horloge continue.
 
 ### Couverture pendant l’analyse d’un rejeu
 

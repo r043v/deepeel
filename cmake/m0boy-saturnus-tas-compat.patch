@@ -1,0 +1,27 @@
+--- a/sh2.c
++++ b/sh2.c
+@@ -148,4 +148,12 @@
+     }
+     time_sync(s);
++    // Saturnus models two 16-bit bus beats for every SH-2 VRAM read.
++    const uint32_t physical = saturn_physical(addr);
++    if (!s->in_dmac) {
++        if (physical - SATURN_VDP1 < 0x80000)
++            saturn_devices_tick(s, 28);
++        else if (physical - SATURN_VDP2 < 0x80000)
++            saturn_devices_tick(s, 40);
++    }
+     const int port = saturn_cd_is_data_port(addr);   // reads pop the CD transfer FIFO and are seen at the disc offset
+     for (unsigned i = 0; i < width; i++) {
+@@ -239,4 +247,11 @@
+     time_sync(s);
+     const uint32_t physical = saturn_physical(addr);
++    // The VDP1 increment approximates the observed write-buffer delay in the replay.
++    if (!s->in_dmac) {
++        if (physical - SATURN_VDP1 < 0x80000)
++            saturn_devices_tick(s, 6);
++        else if (physical - SATURN_VDP2 < 0x80000)
++            saturn_devices_tick(s, 2);
++    }
+     uint32_t previous = 0;
+     const uint8_t wdt_csr = s->state.onchip[0x80], wdt_cnt = s->state.onchip[0x81];   // restored after the keyed write

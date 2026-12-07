@@ -51,7 +51,62 @@ static int load(const char *path, const char *domain, unsigned header, unsigned 
     return seen;
 }
 
-static void show(const char *tag, const Seq *q, size_t i, unsigned entry, const uint8_t *other) {
+static unsigned cd_word(const uint8_t *event, unsigned word) {
+    return event[2 * word] | event[2 * word + 1] << 8;
+}
+
+static void show_cd(const uint8_t *event) {
+    const unsigned cr1 = cd_word(event, 0), cr2 = cd_word(event, 1);
+    const unsigned cr3 = cd_word(event, 2), cr4 = cd_word(event, 3);
+    const unsigned response = cd_word(event, 4);
+    const unsigned start = (cr1 & 0xff) << 16 | cr2;
+    const unsigned end = (cr3 & 0xff) << 16 | cr4;
+    const unsigned selector = cr3 >> 8;
+    switch (cr1 >> 8) {
+    case 0x10:
+        printf(" | Play Disc");
+        if (start != 0xffffff && (start & 0x800000)) {
+            const unsigned fad = start & 0x7fffff;
+            printf(" FAD=0x%06x", fad);
+            if (fad >= 150) printf(" LBA=%u", fad - 150);
+        } else printf(" start-code=0x%06x", start);
+        if (start != 0xffffff && end != 0xffffff && (start & end & 0x800000))
+            printf(" sectors=%u", end & 0x7fffff);
+        else printf(" end-code=0x%06x", end);
+        break;
+    case 0x11:
+        if (start == 0xffffff) printf(" | Pause Disc");
+        else if (!start) printf(" | Stop Disc");
+        else if (start & 0x800000) printf(" | Seek Disc FAD=0x%06x", start & 0x7fffff);
+        else printf(" | Seek Disc target-code=0x%06x", start);
+        break;
+    case 0x48:
+        printf(" | Reset Selector flags=0x%02x selector=%u", cr1 & 0xff, selector);
+        break;
+    case 0x51:
+        printf(" | Get Sector Number selector=%u", selector);
+        if (!(response & 0x8000)) printf(" buffered=%u", cd_word(event, 7));
+        break;
+    case 0x54:
+        printf(" | Get Sector Info selector=%u offset=%u", selector, cr2);
+        if (!(response & 0x8000))
+            printf(" reply-FAD=0x%06x", (response & 0xff) << 16 | cd_word(event, 5));
+        break;
+    case 0x61: case 0x62: case 0x63:
+        printf(" | %s selector=%u offset=%u", cr1 >> 8 == 0x62 ? "Delete Sector Data" :
+               cr1 >> 8 == 0x63 ? "Get and Delete Sector Data" : "Get Sector Data", selector, cr2);
+        if (cr4 == 0xffff) printf(" sectors=all");
+        else printf(" sectors=%u", cr4);
+        if (cr1 >> 8 != 0x62 && (response & 0xc000) == 0x4000)
+            printf(" DTREQ drive-FAD=0x%06x", (cd_word(event, 6) & 0xff) << 16 | cd_word(event, 7));
+        break;
+    case 0x74:
+        printf(" | Read File id=%u sector-offset=%u filter=%u", end, start, selector);
+        break;
+    }
+}
+
+static void show(const char *tag, const Seq *q, size_t i, unsigned entry, const uint8_t *other, int decode_cd) {
     if (i >= q->n) { printf("    %s #%zu: (none)\n", tag, i); return; }
     printf("    %s #%zu f%u:", tag, i, q->frame[i]);
     const uint8_t *bytes = (q->raw ? q->raw : q->e) + i * entry;
@@ -59,6 +114,7 @@ static void show(const char *tag, const Seq *q, size_t i, unsigned entry, const 
         if (w == entry / 2) printf("  ->");
         printf(" %04x%s", bytes[w] | bytes[w + 1] << 8, other && memcmp(q->e + i * entry + w, other + w, 2) ? "*" : "");
     }
+    if (decode_cd) show_cd(bytes);
     printf("\n");
 }
 
@@ -83,7 +139,7 @@ static void apply_mask(Seq *q, unsigned entry, const Mask *m, int nm) {
 
 int dp_desync_log(int argc, char **argv) {
     const char *a = NULL, *b = NULL, *domain = "cdlog"; unsigned entry = 16, header = 16, ctx = 4, list = 0; Mask mask[16]; int nm = 0; unsigned ign = 0;
-    int live_a = 0, live_b = 0, frame_alignment = 0, prefix = 0;
+    int live_a = 0, live_b = 0, frame_alignment = 0, prefix = 0, decode_cd = 0;
     uint32_t first_a = 0, first_b = 0;
     unsigned report_word = 0;
     int report = 0;
@@ -137,6 +193,7 @@ int dp_desync_log(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--live-a")) live_a = 1;
         else if (!strcmp(argv[i], "--live-b")) live_b = 1;
+        else if (!strcmp(argv[i], "--saturn-cd")) decode_cd = 1;
         else if (!strcmp(argv[i], "--prefix")) prefix = 1;
         else if (!strcmp(argv[i], "--frame-alignment")) frame_alignment = 1;
         else if ((!strcmp(argv[i], "--from-a") || !strcmp(argv[i], "--from-b")) && i + 1 < argc) {
@@ -157,11 +214,15 @@ int dp_desync_log(int argc, char **argv) {
         else if (argv[i][0] != '-' && !b) b = argv[i];
         else { fprintf(stderr, "desync log: unexpected argument %s\n", argv[i]); return 2; }
     }
-    if (!a || !b || entry < 2 || filter_byte >= entry || header < 4 || header > UINT32_MAX - entry || (report && (2 * report_word + 1 >= entry || list))) { fprintf(stderr, "usage: deepeel desync log A.dsy B.dsy [--domain cdlog] [--entry 16] [--header 16] [--context 4] [--live-a] [--live-b] [--frame-alignment] [--prefix] [--from-a FRAME] [--from-b FRAME] [--report-word W] [--skip-op HH] [--only-op HH] [--filter-byte N]\n"); return 2; }
+    if (!a || !b || entry < 2 || filter_byte >= entry || header < 4 || header > UINT32_MAX - entry || (report && (2 * report_word + 1 >= entry || list))) { fprintf(stderr, "usage: deepeel desync log A.dsy B.dsy [--saturn-cd] [--domain cdlog] [--entry 16] [--header 16] [--context 4] [--live-a] [--live-b] [--frame-alignment] [--prefix] [--from-a FRAME] [--from-b FRAME] [--report-word W] [--skip-op HH] [--only-op HH] [--filter-byte N]\n"); return 2; }
+    if (decode_cd && (strcmp(domain, "cdlog") || entry != 16 || header != 16 || filter_byte != 1)) {
+        fprintf(stderr, "desync log: --saturn-cd requires the standard cdlog layout\n");
+        return 2;
+    }
     if (only) for (unsigned op = 0; op < 256; op++) skip_op[op] |= !only_op[op];
     Seq x = {0}, y = {0};
     if (!load(a, domain, header, entry, live_a, first_a, filter_byte, skip_op, &x) || !load(b, domain, header, entry, live_b, first_b, filter_byte, skip_op, &y)) return 2;
-    if (!list && (ign || nm)) for (Seq *q = &x; q; q = q == &x ? &y : NULL) {
+    if ((!list || decode_cd) && (ign || nm)) for (Seq *q = &x; q; q = q == &x ? &y : NULL) {
         if (!q->n) continue;
         q->raw = malloc(q->n * entry);
         if (!q->raw) { fprintf(stderr, "desync log: out of memory preserving event context\n"); return 2; }
@@ -174,8 +235,8 @@ int dp_desync_log(int argc, char **argv) {
         if (x.lost || y.lost)
             fprintf(stderr, "%s: incomplete event history (A lost %u, B lost %u before filtering)\n",
                     domain, x.lost, y.lost);
-        for (size_t k = 0; k < list; k++) show("A", &x, k, entry, NULL);
-        for (size_t k = 0; k < list; k++) show("B", &y, k, entry, NULL);
+        for (size_t k = 0; k < list; k++) show("A", &x, k, entry, NULL, decode_cd);
+        for (size_t k = 0; k < list; k++) show("B", &y, k, entry, NULL, decode_cd);
         return 0;
     }
     printf("%s: A %zu entries (%u lost before the first frame), B %zu entries (%u lost)\n", domain, x.n, x.lost, y.n, y.lost);
@@ -218,12 +279,12 @@ int dp_desync_log(int argc, char **argv) {
         printf("word %u differs in %zu/%zu aligned entries\n", report_word, count, best);
         if (count) {
             printf("  First aligned difference:\n");
-            show("A", &x, bi + first, entry, NULL);
-            show("B", &y, bj + first, entry, NULL);
+            show("A", &x, bi + first, entry, NULL, decode_cd);
+            show("B", &y, bj + first, entry, NULL, decode_cd);
             if (last != first) {
                 printf("  Last aligned difference:\n");
-                show("A", &x, bi + last, entry, NULL);
-                show("B", &y, bj + last, entry, NULL);
+                show("A", &x, bi + last, entry, NULL, decode_cd);
+                show("B", &y, bj + last, entry, NULL, decode_cd);
             }
         }
     }
@@ -233,13 +294,13 @@ int dp_desync_log(int argc, char **argv) {
     if (ea == x.n || eb == y.n) result = ea == x.n ? "A ends before B" : "B ends before A";
     printf("%s: A #%zu, B #%zu\n", result, ea, eb);
     for (size_t k = best > ctx ? best - ctx : 0; k < best; k++) {
-        show("A", &x, bi + k, entry, NULL);
-        show("B", &y, bj + k, entry, NULL);
+        show("A", &x, bi + k, entry, NULL, decode_cd);
+        show("B", &y, bj + k, entry, NULL, decode_cd);
         if (frame_alignment && k) show_frame_gap(&x, bi + k, &y, bj + k);
     }
     for (unsigned k = 0; k < ctx; k++) {
-        show("A", &x, ea + k, entry, ea + k < x.n && eb + k < y.n ? y.e + (eb + k) * entry : NULL);
-        show("B", &y, eb + k, entry, ea + k < x.n && eb + k < y.n ? x.e + (ea + k) * entry : NULL);
+        show("A", &x, ea + k, entry, ea + k < x.n && eb + k < y.n ? y.e + (eb + k) * entry : NULL, decode_cd);
+        show("B", &y, eb + k, entry, ea + k < x.n && eb + k < y.n ? x.e + (ea + k) * entry : NULL, decode_cd);
         if (frame_alignment && !k && best) show_frame_gap(&x, ea, &y, eb);
     }
     return 1;

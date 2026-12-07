@@ -54,5 +54,24 @@ int main(void)
         fputs("the address error exception diverged\n", stderr);
         return EXIT_FAILURE;
     }
+
+    static const uint8_t conditional[] = {
+        0x8d, 0x01, // bt/s to +6
+        0x71, 0x01, // add #1,r1 (native delay slot)
+    };
+    for (unsigned taken = 0; taken <= 1; ++taken) {
+        saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
+        if (!saturn_load(&native, SATURN_WRAM_H, conditional, sizeof conditional)) return EXIT_FAILURE;
+        native.state.cpu.sr = (native.state.cpu.sr & ~1u) | taken;
+        interp = native;
+        interp.interp_only = 1;
+        if (!compare_step(&native, &interp, 1) ||
+            native.state.cycles + native.owed != 2 + taken ||
+            native.state.cpu.pc != SATURN_WRAM_H + 4 + 2 * taken ||
+            native.state.cpu.r[1] != 1 || native.native_steps != 1) {
+            fputs("conditional delay-slot timing diverged\n", stderr);
+            return EXIT_FAILURE;
+        }
+    }
     return EXIT_SUCCESS;
 }

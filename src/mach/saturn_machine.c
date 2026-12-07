@@ -65,6 +65,7 @@ typedef struct {
     int trace_cd, trace_after_cd;
     int probe_framebuffer;
     uint32_t watch_address, watch_length;
+    uint64_t watch_from;
     uint64_t framebuffer_reads, framebuffer_writes, framebuffer_nonzero_writes;
     int tvstat_armed, tvstat_seen;   // event probe: did the next instruction read TVSTAT?
     _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
@@ -1304,6 +1305,7 @@ static int hw_region(uint32_t a)
 static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint32_t value, uint32_t pc, int slave)
 {
     DpSaturn *s = user;
+    value &= UINT32_MAX >> (8u * (4u - width));
     if (s->probe_framebuffer && framebuffer_address(addr)) {
         if (write) {
             ++s->framebuffer_writes;
@@ -1313,7 +1315,8 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         }
     }
     const uint32_t physical = addr & 0x1fffffffu;
-    if (s->watch_length && write && physical + width > s->watch_address &&
+    if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&
+        physical + width > s->watch_address &&
         physical < (uint64_t)s->watch_address + s->watch_length)
         fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x W%u %08x <- %08x clock=%llu\n",
                 (unsigned long long)s->runtime.state.frame, slave, pc, width, addr, value,
@@ -1383,6 +1386,17 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
             }
         }
         if (!s->watch_length) fprintf(stderr, "DEEPEEL_SAT_WATCHW requires HEX_ADDRESS[:HEX_LENGTH] on the physical bus\n");
+        const char *from = getenv("DEEPEEL_SAT_WATCH_FROM");
+        if (from && s->watch_length) {
+            errno = 0;
+            const unsigned long long first = strtoull(from, &end, 10);
+            if (*from >= '0' && *from <= '9' && !*end && !errno)
+                s->watch_from = first;
+            else {
+                fprintf(stderr, "DEEPEEL_SAT_WATCH_FROM requires a nonnegative decimal frame\n");
+                s->watch_length = 0;
+            }
+        }
     }
     if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHSND"))
         s->runtime.probe = hw_probe;

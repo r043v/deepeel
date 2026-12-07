@@ -838,9 +838,10 @@ l’index 3 743. L’essai a été retiré et le rôle du Draw End reste à éta
 `DEEPEEL_SAT_WATCHW=060bb920:40` suit les écritures sur la même plage physique
 que `BIZHAWK_SAT_WATCH_WRITE=060bb920:40`. La trace m0boy inclut le SH‑2
 et son horloge maître absolue. La trace BizHawk donne l’horloge de bus dans
-la trame. `BIZHAWK_SAT_WATCH_FROM=1588` active la surveillance à partir
-de la trame 1588 du pilote, numérotée à partir de zéro. Cela évite de
-saturer le journal avec les accès antérieurs. Avec un point de surveillance
+la trame. `DEEPEEL_SAT_WATCH_FROM=1588` et
+`BIZHAWK_SAT_WATCH_FROM=1588` limitent chacun la sortie aux trames à
+partir de 1588 dans leur propre rejeu, numérotées à partir de zéro.
+Cela évite de saturer le journal avec les accès antérieurs. Avec un point de surveillance
 sur `$0600603c`, BizHawk montre la
 remise à zéro du drapeau de dessin vers 14 800 cycles dans la trame et son
 passage à 1 vers 78 000 cycles pendant cette séquence. La liste VDP1

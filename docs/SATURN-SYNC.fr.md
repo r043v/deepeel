@@ -91,3 +91,260 @@ analyse au voisinage du VBlank, choisir `DEEPEEL_SAT_CAPTURE_LINE=254`
 sur le rejeu m0boy. Cette option produit le même état DSY3 en chemin
 rapide et avec la sonde de PC sur les dix premières trames vérifiées.
 Les 16 tests Saturn de `build-lto` passent.
+
+## Reprise après le passage en jeu
+
+Un rejeu HLE à vitesse CD normale, sans image, atteint l'échantillon
+6000. Capture locale dans `/dev/shm/ck-sync-6000.dsy3`, journal dans
+`output/ck-sync/normal-6000.log`. Un premier essai sous `/tmp` a été
+interrompu par le quota d'écriture. La référence Saturnus s'arrête à
+4400 et limite la comparaison de cette session.
+
+```sh
+deepeel desync log /dev/shm/ck-sync-6000.dsy3 ~/ck-align/saturnus-shift-4400.dsy \
+  --from-a 1643 --from-b 2344 --skip-op 00 --skip-op 50 --skip-op 51 \
+  --ignore-word 4 --ignore-word 5 --ignore-word 6 --ignore-word 7 \
+  --prefix --frame-alignment
+```
+
+Les 3779 commandes retenues ont les mêmes arguments et le même ordre de
+l'échantillon m0boy 1643 / Saturnus 2344 jusqu'à 2748 / 3481. Sur les
+1523 premières, le changement de cadence le plus marqué se situe entre
+la pause et le vidage du sélecteur (1770 / 2472, écart de 702 trames)
+et la sélection suivante, `4401` (2551 / 3284, écart de 733 trames),
+qui précède la lecture du FAD `$064F`. Le FAD suivant `$072A` est
+demandé à 2649 / 3382. Les réponses et les sondages de statut sont
+exclus de cette comparaison. Pour localiser les 31 trames d'écart,
+comparer VBlank, fin de dessin et lectures de manette dans la fenêtre
+entre les deux commandes, en prenant la pause comme origine locale.
+La suite du film reste à comparer avec une référence plus longue.
+
+### Localisation des 31 trames
+
+La nouvelle capture est conservée sur le disque Windows dans
+`/run/media/m/Windows/ck-sync/normal-2750.dsy3` (171 Mio, sans image,
+vitesse CD normale). Elle s'arrête après la dernière commande utile
+pour cette comparaison. `cd-comparison.txt`, `normal.frames` et
+`reference.frames` dans le même dossier conservent le résultat de
+`desync log` et les relevés DSY de PC, PR et interruptions.
+
+| Repère DSY | m0boy | Saturnus |
+| --- | ---: | ---: |
+| Pause et vidage du sélecteur | 1770 | 2472 |
+| Premier échantillon de la décompression avec PR `$00203382` | 1771 | 2472 |
+| Passage au bloc suivant, PR `$00203398` | 1781 | 2497 |
+| Activation de l'affichage, TVMD de `$0001` à `$8001` | 1792 | 2524 |
+| Retour de la temporisation d'affichage, PR `$0601ED88` | 2545 | 3277 |
+| Sélection CD `4401` | 2551 | 3284 |
+
+De la pause à l'activation de l'affichage, il s'écoule 22 trames chez
+m0boy et 52 chez Saturnus. Les deux captures ont ensuite 753 trames
+entre l'activation et le retour de la temporisation. Elles comptent
+chacune 753 interruptions sonores `$4B` pendant cette période, entre
+les deux bornes (activation incluse, retour exclu).
+
+Le SH-2 passe les trames supplémentaires dans le décompresseur
+`$0601119C–$0601126C`. Les données compressées sont lues en LWRAM et
+la copie de références arrière (`$06011226–$06011236`) relit puis
+écrit des octets dans la VRAM du VDP2 via la fenêtre non cachée
+`$25E00000`. Lors de la réactivation de TVMD, les 158 720 octets du
+domaine `vram` entre les offsets `$00000` et `$26C00` exclu sont
+identiques. Le reste du domaine présente des écarts. La décompression
+explique où le délai apparaît. Le coût exact des accès LWRAM et
+VDP2 reste à isoler. À vérifier en priorité, les lectures et
+écritures VRAM du SH-2 au niveau du bus B, puis le débit de cette
+boucle avant de rejouer le film complet.
+
+## Débit CD en jeu libre
+
+`DEEPEEL_SAT_DRIVE_FAST=1` active le mode de diagnostic déjà présent
+dans m0boy. La recherche d'une lecture Play Disc est supprimée, les
+secteurs arrivent en rafale jusqu'à remplir le tampon de 200 secteurs
+et la pause de fin de lecture est immédiate. Les horloges du jeu et
+les autres temporisateurs CD restent actifs. `DEEPEEL_SAT_CD_SPEED`
+règle seulement le cadenceur des secteurs, de 1 à 16, avec la
+recherche conservée.
+
+Sur 240 trames de démarrage HLE sans film ni entrée, la lecture de
+37 secteurs à `$22D7` prend 22 trames physiques en mode normal et
+se termine dans sa trame de lancement en mode rapide (53 contre 12).
+La lecture de 237 secteurs à `$394C` prend 103 trames en mode normal
+et 5 en rapide, avec 200 secteurs encore dans le tampon à la fin de
+la livraison rapide. Le jeu doit donc toujours consommer des secteurs
+pour libérer des places. Sa boucle d'attente matérielle peut sortir
+plus tôt, tandis qu'une attente sur le VBlank ou une cadence de
+cinématique peut continuer à imposer son propre délai. Cet essai
+s'arrête au début de la cinématique. Le mode rapide reste un réglage
+de diagnostic hors synchronisation TAS.
+
+## Latence des lectures CD autour de Betsy
+
+Relevé réalisé à partir des deux captures existantes, à partir de m0boy 1643
+et Saturnus 2344. `desync log --saturn-cd` affiche le FAD et le LBA demandés,
+le compte de secteurs, les demandes au tampon et le bit de réponse DTREQ.
+
+| FAD initial | Secteurs | Play Disc m0boy / Saturnus | Premier transfert après Play | Dernier transfert après Play m0boy / Saturnus |
+| --- | ---: | --- | --- | --- |
+| `$0025C9` | 302 | 1643 / 2344 | +7 / +7 | +127 / +128 |
+| `$00064F` | 219 | 2551 / 3284 | +9 / +9 | +96 / +96 |
+| `$00072A` | 230 | 2649 / 3382 | +7 / +7 | +99 / +99 |
+
+Les 751 commandes `Get Sector Data` acceptées demandent chacune un secteur
+à l’offset 0 du sélecteur 0. Le FAD courant renvoyé par le lecteur suit la
+même suite dans les deux captures. Une fois chaque `Play Disc` aligné,
+495 transferts tombent dans la même trame relative et 256 une trame plus
+tard dans Saturnus. Entre le premier et le dernier transfert, la cadence
+observée est d’environ 2,5 secteurs par trame. La cadence CD observée
+n’explique donc pas les 30 trames prises par la décompression.
+
+Les deux journaux omettent les sondages `$51` dans ces captures. Le
+premier DTREQ indique que le secteur est disponible au plus tard dans
+cette trame, et le FAD de la réponse est la position courante du lecteur.
+Le prochain relevé CD, si une divergence le justifie, peut activer
+`DEEPEEL_SAT_CDLOG_SECTOR_COUNT=1` des deux côtés pour observer le tampon
+aux sondages du jeu, en surveillant les pertes du journal. Un horodatage
+exact du remplissage du tampon demanderait un événement émis au moment
+de l’insertion. Relevé décodé sur le disque Windows dans
+`/run/media/m/Windows/ck-sync/cd-timing.txt`.
+
+```sh
+w=/run/media/m/Windows/ck-sync
+deepeel desync log "$w/normal-2750.dsy3" "$HOME/ck-align/saturnus-shift-4400.dsy" \
+  --saturn-cd --from-a 1643 --from-b 2344 \
+  --only-op 10 --only-op 11 --only-op 61 --list 757 > "$w/cd-timing.txt"
+```
+
+## Cycles de la boucle SH-2 de décompression
+
+Deux sondes d’écriture sur la plage VRAM physique `$05E23000–$05E2307F`
+ont capturé les mêmes 128 valeurs aux mêmes adresses (m0boy 1779,
+Saturnus 2494 en trames du pilote à partir de zéro). Le rejeu suit le
+film 4236M résolu par TASVideos avec vitesse CD normale et garde le
+décalage de 240 masques de la référence. Les sondes
+`DEEPEEL_SAT_WATCHW=05e23000:80` et
+`BIZHAWK_SAT_WATCH_WRITE=05e23000:80` consignent respectivement
+l’horloge maître de m0boy et l’horloge de bus dans la trame Saturnus.
+Les dumps DSY ont été dirigés vers `/dev/null`.
+
+Le PC rapporté pour l’écriture en slot de délai `$06011236` est
+`$06011234` chez m0boy et `$06011228` ou `$0601123A` côté Saturnus,
+selon l’issue du branchement. Le littéral `$0601124E` est rapporté
+comme `$06011252` en PC de pipeline Saturnus. Après normalisation,
+`desync trace-cmp` aligne 128 écritures (120 copies et 8 littéraux).
+`--cycle-deltas` signale l’écart dès `$05E23000→$05E23001`,
+**9 cycles m0boy contre 52 Saturnus**. Sur les 73 passages entre
+deux octets du même token de copie, Saturnus donne 52 cycles si la
+seconde branche est prise (27 cas) et 51 si elle termine le token
+(46 cas). m0boy donne 9 dans les deux cas. Entre la première et la
+dernière écriture de cette fenêtre, les horloges avancent de
+3 646 et 9 794 cycles.
+
+La sonde isolée m0boy a rejoué les octets du programme autour de
+`$06011226`. Les sept instructions `$06011226–$06011232` coûtent
+une unité chacune, lecture HWRAM du curseur, écriture HWRAM du
+curseur et lecture VRAM `MOV.B @R0+,R1` comprises. La paire
+`BT/S` et `MOV.B R1,@R2` coûte deux unités, branche prise ou non.
+Les deux relevés m0boy utilisent l’interpréteur (`SATURN_NATIVE_HEADER`
+vide).
+
+Dans le code de l’oracle Saturnus, `SCU_FromSH2_BusRW_DB` découpe
+même la lecture d’un octet en deux lectures B-bus de 16 bits.
+`BBusRW_DB` avance l’horloge de 20 cycles pour chacune, soit 40
+cycles de bus pour la lecture `$06011230`. L’écriture de l’octet
+`$06011236` avance l’horloge de bus de deux cycles et réserve trois
+cycles de plus avant le prochain accès B-bus. Le modèle tient aussi
+compte du pipeline, du cache et du SDRAM côté HWRAM. Le relevé
+entre écritures mesure l’itération entière. Les coûts CPU séparés
+côté Saturnus restent à instrumenter pour distinguer ce qui se
+recouvre dans le pipeline. Les valeurs sont celles des émulateurs.
+
+Les traces et la normalisation sont sur le disque Windows dans
+`/run/media/m/Windows/ck-sync/` (`cycle-{m0boy,saturnus}.log`,
+`cycle-align.py`, `cycle-intervals.txt` et `cycle-*.trace`). La
+comparaison horodatée se reproduit ainsi.
+
+```sh
+w=/run/media/m/Windows/ck-sync
+deepeel desync trace-cmp "$w/cycle-m0boy.trace" "$w/cycle-saturnus.trace" \
+  --names m0boy,Saturnus --cycle-deltas
+```
+
+### Timing des accès VRAM et comparaison des modèles
+
+- Sega, [SCU Final Specs, précaution 32](https://antime.kapsi.fi/sega/files/ST-210-110194.pdf#page=13). Une lecture SH-2 de 8 ou 16 bits sur le bus A ou B déclenche une transaction externe de 32 bits. Une écriture conserve sa largeur. Sega indique que les lectures d’octets consécutifs prennent donc plus de temps que les écritures.
+- Sega, [manuel VDP1, p. 19](https://antime.kapsi.fi/sega/files/ST-013-R3-061694.pdf) et [manuel VDP2, § 3.3, p. 35](https://antime.kapsi.fi/sega/files/ST-058-R2-060194.pdf). Pour VDP1, les accès passent par un arbitrage qui peut entraîner plus de dix cycles d’attente. Pour VDP2, en période d’affichage, la VRAM accorde les accès CPU selon le créneau de la banque et une lecture suspend le CPU jusqu’à sa disponibilité. Ces documents établissent la dissymétrie et les attentes variables. Ils ne donnent pas une latence CPU fixe valable pour la boucle de Clockwork Knight.
+- Saturnus, `scu.inc::BBusRW_DB` et `SCU_FromSH2_BusRW_DB`. Les deux phases de lecture de 16 bits coûtent 14 cycles chacune sur VDP1 et 20 chacune sur VDP2. Une écriture CPU avance le bus de 2 cycles et réserve 9 cycles supplémentaires côté VDP1, 3 côté VDP2, avant le prochain accès B-bus. La réservation et la progression CPU se recouvrent.
+- [Ymir, `Saturn::ConfigureAccessCycles`, révision 0159aa2](https://github.com/StrikerX3/Ymir/blob/0159aa2/libs/ymir-core/src/ymir/sys/saturn.cpp). La table active modélise 22/2 cycles lecture/écriture en VRAM VDP1 et 20/2 en VDP2. La table commentée qui passe `misctest` affiche 45/45 et 40/40. Le code justifie la table active par les approximations de son cache, de son tampon d'écriture et du contrôleur de bus SH-2. Le pilote headless local a démarré Clockwork Knight et journalisé 2800 trames sans entrées. Ce parcours n'a pas atteint la séquence CD post-Betsy du film et ne donne aucun relevé de cycles comparable sur cette scène.
+- Yabause, source locale BizHawk 1.11.4, `sh2int.c::SH2movbl/SH2movbs`, `memory.c::MappedMemoryReadByte`, `vdp2.c::Vdp2RamReadByte`. Les instructions facturent un cycle et l'accès VRAM appelle directement la mémoire, sans latence supplémentaire. Ce modèle est proche de m0boy sur cet accès. Le hook Yabause de desync journalise les accès et leur trame, sans horloge par accès. La comparaison Yabause ici est une lecture du code.
+
+Le premier bloc, PR `$00203382`, se décompresse en VDP2. En
+inspectant les registres de la DSY3, les blocs suivants (PR
+`$00203398`, `$002033A0`, `$002033A8`, `$002033B0`) utilisent
+la VRAM **VDP1**. Le bloc `$00203398` a par exemple ses pointeurs
+de lecture et d’écriture vers `$25C1AF60` au début du bloc côté
+m0boy, et vers `$25C1B8E2` et `$25C1BC3B` pendant la première
+trame du bloc côté Saturnus. Le coût de la copie VDP2 ne peut donc
+pas expliquer à lui seul la durée jusqu'à TVMD.
+
+L'essai de compatibilité VDP2 ajoute 40 cycles sur les lectures CPU
+de VRAM et 2 sur les écritures. Sur les 128 écritures VDP2 alignées,
+les 73 itérations consécutives du même token passent toutes de 9 à
+51 cycles. Les mêmes intervalles chez Saturnus coûtent 51 ou 52
+cycles. Sur la fenêtre complète, l'essai passe de 3646 à 8660 cycles,
+contre 9794. La réactivation TVMD passe de 1792 à 1805, et les
+158720 octets du bloc VDP2 concordent encore au moment de la
+réactivation. La VRAM hors de ce bloc comporte aussi d'autres
+données, qui diffèrent dans la capture.
+
+Les tables de latences des émulateurs servent à la compatibilité du
+film. Le modèle matériel de m0boy devra reproduire les phases et
+l'arbitrage du bus. Aucun coefficient fixe issu de ces essais ne
+constitue une mesure sur console. Pour la reprise, utiliser les fichiers
+`saturnus-waits.*`, `trial.regs`, `ref.regs` et `ymir-clockwork-idle.log`
+sous `/run/media/m/Windows/ck-sync/`. Les quatre manuels Sega y sont
+également conservés en PDF et en texte.
+
+### État vérifié avant reprise
+
+Le coût de `BT/S` et `BF/S` pris est corrigé directement dans
+m0boy. La branche consomme deux états au lieu d'un, auxquels
+s'ajoute l'instruction exécutée dans le slot. Le test `saturn_native`
+vérifie 3 cycles pris, 2 cycles sans branchement, avec le même
+résultat pour le slot natif et interprété.
+[Manuel Hitachi SH‑1/SH‑2, tableau 5.7](https://bitsavers.trailing-edge.com/components/hitachi/superH/1995_SH1_SH2_Programming_Manual_3rd_Edition.pdf#page=40)
+
+Le patch Saturnus est une option de construction Deepeel désactivée
+par défaut. Ajouter `-DDP_SATURNUS_TAS_COMPAT=ON` à la commande CMake
+habituelle. CMake applique `cmake/m0boy-saturnus-tas-compat.patch`
+sur une copie du runtime dans le répertoire de build. Les incréments
+compatibilité sont 28/6 cycles en lecture/écriture VRAM VDP1 et
+40/2 en VDP2, pour les accès CPU. Les six cycles VDP1 en écriture
+approchent le coût combiné observé dans le rejeu, dont une partie
+dépend du tampon d'écriture dans Saturnus.
+
+| Variante | Pause | TVMD | Durée |
+| --- | ---: | ---: | ---: |
+| m0boy initial | 1770 | 1792 | 22 |
+| Essai VDP2 seul | 1770 | 1805 | 35 |
+| Essai VDP1 et VDP2, avant correction du branchement | 1770 | 1821 | 51 |
+| Correction SH‑2 et patch Saturnus | 1770 | 1822 | **52** |
+| Saturnus | 2472 | 2524 | **52** |
+
+Avec la dernière variante, la scène reste affichée pendant les
+mêmes 753 trames entre TVMD et PR `$0601ED88`. Les 158720 octets du
+bloc VDP2 concordent. Les 625 transactions CD consécutives comparables
+jusqu'à la fin de la capture (m0boy 2640) présentent un décalage
+de 702 à 703 trames, contre 701 à 702 avant cette scène. La sonde
+VDP1 aligne 128 écritures par PC, adresse et valeur. Le modèle
+compatibilité dépense 6315 cycles sur cette fenêtre, contre 6600
+chez Saturnus. La concordance à la trame près sur cette scène
+laisse des écarts entre instructions et un décalage absolu hérité
+du démarrage.
+
+La capture finale `saturnus-final.dsy3` et les relevés
+`saturnus-final.{frames,log,trace}` et `saturnus-final-after.cd`
+sont dans `/run/media/m/Windows/ck-sync/`. Les mesures du dernier
+rejeu s'arrêtent à la trame 2640. À la reprise, utiliser les premiers
+écarts CD et les entrées TAS avant Betsy pour réduire l'écart de
+phase restant, et mesurer les attentes B-bus sur une console pour
+le modèle matériel.

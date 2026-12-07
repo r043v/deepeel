@@ -27,6 +27,18 @@ def main(exe):
         same = run(exe, "trace-cmp", str(d / "a.txt"), str(d / "a.txt"))
         assert same.returncode == 0 and "identical over 60" in same.stdout, same.stdout
 
+        (d / "a.txt").write_text(ins(0x8000, 0, "100") + ins(0x8002, 1, "109"))
+        (d / "b.txt").write_text(ins(0x8000, 0, "200") + ins(0x8002, 1, "209"))
+        options = ("trace-cmp", str(d / "a.txt"), str(d / "b.txt"), "--align", "2", "--cycle-deltas")
+        r = run(exe, *options)
+        assert r.returncode == 0 and "identical over 2" in r.stdout, r
+        (d / "b.txt").write_text(ins(0x8000, 0, "200") + ins(0x8002, 1, "234"))
+        r = run(exe, *options)
+        assert r.returncode == 1 and "A +9 cycles, B +52 cycles" in r.stdout, r
+        (d / "b.txt").write_text(ins(0x8000, 0, "200") + ins(0x8002, 1, "10"))
+        r = run(exe, *options)
+        assert r.returncode == 2 and "monotonic hexadecimal" in r.stderr, r
+
         def cap(path, vals):
             out = bytearray(b"DSY2")
             for fr, m in enumerate(vals, 1):
