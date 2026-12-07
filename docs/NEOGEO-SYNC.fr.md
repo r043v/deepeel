@@ -414,10 +414,17 @@ build/deepeel desync /tmp/t0ours12000.dsy \
   (`tst.b $10008E` / `beq`), pas par un changement de chemin ; `vram`
   transitoire à 12044 (23 octets à `+10c2a`).
 
+- **14992–15008** (`sync-15000-timed/t0-source.dsy`, mêmes numéros) :
+  `palette` et `vram` identiques ; `wram` et `main_pc` ne diffèrent qu'à
+  la première trame de la fenêtre (4 octets à `$10F268`, phase de boucle),
+  puis sont identiques.
+
 La divergence réelle autrefois observée vers la trame 12 068 (MULU.W) ne
 se reproduit plus : l'état de jeu (`wram`) et la palette restent alignés
 sur toute la fenêtre. Les écarts résiduels sont des octets transitoires de
 RAM sonore/sauvegarde et des phases de boucle au bord de trame, pas des
-divergences de logique de jeu. La capture m0boy de référence
+divergences de logique de jeu. Toutes les fenêtres de référence BizHawk
+disponibles (560–720, 11 990–12 110, 14 992–15 008) donnent le même
+verdict. La capture m0boy de référence
 (`hle-clean-reference/t0-m0boy.dsy`, boot 560, antérieure aux corrections)
 reste historique et ne doit pas servir de base de comparaison.
