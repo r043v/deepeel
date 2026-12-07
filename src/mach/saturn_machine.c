@@ -931,33 +931,53 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
 // execution point on both sides.
 static unsigned capture_line(void)
 {
-    static int v = -1;
-    if (v < 0) { const char *e = getenv("DEEPEEL_SAT_CAPTURE_LINE"); v = e ? atoi(e) : 0; }
-    return (unsigned)v;
+    static int line = -1;
+    if (line < 0) {
+        const char *value = getenv("DEEPEEL_SAT_CAPTURE_LINE");
+        char *end;
+        const long parsed = value ? strtol(value, &end, 10) : 0;
+        line = 0;
+        if (value && (*end || end == value || parsed < 0 || parsed >= 263))
+            fprintf(stderr, "DEEPEEL_SAT_CAPTURE_LINE requires a line from 0 to 262\n");
+        else
+            line = (int)parsed;
+    }
+    return (unsigned)line;
 }
 
 static int step_playback_frame(DpSaturn *s)
 {
     Saturn *runtime = &s->runtime;
-    const uint64_t start = runtime->state.frame;
+    const int fast = s->fast_playback && !s->handoff_capture;
+    uint64_t last_frame = runtime->state.frame;
     const uint32_t previous = runtime->state.dma_unsupported;
-    const unsigned cap = capture_line();   // video line whose start ends the frame (0: the physical boundary, line 263)
+    const uint32_t capture_phase = capture_line() * 1716u;
     uint32_t phase = runtime->state.video_phase;
     int crossed = 0;
     do {
         const uint32_t pc = runtime->state.cpu.pc;
-        if (!saturn_step(runtime)) {
+        if (!fast) {
+            if (s->handoff_capture && saturn_physical(pc) == s->image->entry &&
+                !capture_handoff(s)) return 0;
+            if (!run(&s->machine)) return 0;
+        } else if (!saturn_step(runtime)) {
             record_progress(s, previous);
             record_stop(s, pc);
             return 0;
         }
-        if (cap) {   // crossed the capture line since the previous step (the phase wraps at the end of frame)
+        const uint64_t elapsed = runtime->state.frame - last_frame;
+        if (capture_phase) {
             const uint32_t now = runtime->state.video_phase;
-            if (phase % (263u * 1716u) < cap * 1716u && now % (263u * 1716u) >= cap * 1716u) crossed = 1;
+            // A step can span frame wrap (or more than one frame in SLEEP).
+            crossed = elapsed ? phase < capture_phase || now >= capture_phase || elapsed > 1
+                              : phase < capture_phase && now >= capture_phase;
             phase = now;
+        } else {
+            crossed = elapsed != 0;
         }
-    } while (runtime->state.frame == start && !crossed);
-    record_progress(s, previous);
+        last_frame = runtime->state.frame;
+    } while (!crossed);
+    if (fast) record_progress(s, previous);
     return 1;
 }
 
@@ -965,16 +985,7 @@ static int advance_frame(DpMachine *m, int draw)
 {
     (void)draw;
     DpSaturn *s = m->impl;
-    if (s->fast_playback && !s->handoff_capture) {
-        if (!step_playback_frame(s)) return 0;
-    } else {
-        const uint64_t start = frame(m);
-        while (frame(m) == start) {
-            if (s->handoff_capture && saturn_physical(s->runtime.state.cpu.pc) == s->image->entry &&
-                !capture_handoff(s)) return 0;
-            if (!run(m)) return 0;
-        }
-    }
+    if (!step_playback_frame(s)) return 0;
     {   // DEEPEEL_SAT_WRAMDUMP=FILE with DEEPEEL_SAT_WRAMDUMP_FRAME=N: raw work RAM (LWRAM then HWRAM) and slave pc at frame N (diagnostic)
         const char *wf = getenv("DEEPEEL_SAT_WRAMDUMP");
         if (wf && getenv("DEEPEEL_SAT_WRAMDUMP_FRAME") && frame(m) == (uint64_t)atol(getenv("DEEPEEL_SAT_WRAMDUMP_FRAME"))) {

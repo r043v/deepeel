@@ -3,6 +3,9 @@
 État au 2026-12-03. Les nombres ci-dessous sont des **observations de l'outil** (machine concrète, RAM à zéro),
 pas des mesures de matériel.
 
+Le [journal de synchronisation Saturn](SATURN-SYNC.fr.md) suit le rejeu de
+Clockwork Knight, les captures de référence et les vérifications en cours.
+
 ## Commande
 
 ```

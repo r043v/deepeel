@@ -149,6 +149,24 @@ int main(void)
     saturn_cd_advance(&s, s.state.cdb.report_cycles);
     CHECK(cr(&s, 0) & 0x2000);                                // Periodic report after CR4 acknowledgement
 
+    saturn_cd_reset(&s);
+    command(&s, 0x1080, 160, 0x0080, 3);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+    saturn_cd_write(&s, SATURN_CD_REGS + 8, 2, ~0x0010u);
+    command(&s, 0x11ff, 0xffff, 0, 0);                       // Pause the in-flight play
+    saturn_cd_advance(&s, 2 * 180523u);
+    CHECK(!(s.state.cdb.hirq & 0x0010));                      // Pause did not complete the interrupted play
+    command(&s, 0x5100, 0, 0, 0);
+    CHECK(cr(&s, 3) == 1);                                   // Keep the buffered sector
+    command(&s, 0x4800, 0, 0, 0);
+    saturn_cd_advance(&s, 2 * 180523u);
+    command(&s, 0x5100, 0, 0, 0);
+    CHECK(cr(&s, 3) == 0);                                   // The old play cannot refill the selector
+    command(&s, 0x1080, 170, 0x0080, 2);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+    command(&s, 0x5400, 0, 0, 0);
+    CHECK(cr(&s, 1) == 170);
+
     static const SaturnToc toc = { .track = { 0x41000096, 0x010000d6, 0x010000e2 },
                                    .count = 3, .lead_out = 0x104 };
     s.disc_toc = &toc;

@@ -13,6 +13,7 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 - Le pilote BizHawk peut activer un point de surveillance à partir d’une trame donnée avec `BIZHAWK_SAT_WATCH_FROM`.
 - Le VDP1 annule le dessin en cours après une écriture dans ENDR ou un échange de framebuffer. Un dessin annulé ne déclenche plus Draw End.
 - `desync log --frame-alignment` signale les différences de cadence entre événements autour de la divergence.
+- Le point de capture Saturn `DEEPEEL_SAT_CAPTURE_LINE` produit un échantillon par passage de la ligne choisie. Le rejeu DSY3 conserve aussi l'état du SH‑2 lorsque le noyau signale un arrêt.
 
 Le filtrage des journaux peut cibler l’octet du vecteur IRQ. La comparaison
 ponctuelle de deux trames DSY permet d’examiner une plage mémoire à un
