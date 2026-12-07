@@ -20,7 +20,7 @@ struct DpMachine;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);
 int dp_dsy_inspect(int count, char **paths, FILE *out, int json,
-                   int domain_count, char **domains, int sampled);
+                   int domain_count, char **domains, int sampled, const char *platform);
 int dp_dsy_open(DpDsyWriter *w, const char *path);
 int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len);
 void dp_dsy_close(DpDsyWriter *w);
@@ -41,9 +41,10 @@ typedef struct DpDsyOptions {
     unsigned tolerance;         // --tolerance N: frames differing by at most N bytes are walked past (transients) and summarised;
                                 // the DESYNC report fires on the first frame above the tolerance
 } DpDsyOptions;
-// inspect with a mask (`ignore`, the same ranges as the DSY1 comparator) and a persistence verdict over `sustain` frames (0: none)
+// inspect with a mask (`ignore`, the same ranges as the DSY1 comparator) and a persistence verdict over `sustain` frames (0: none).
+// `platform` (e.g. "neogeo") enables the platform's landmark decoding in the divergence report; NULL or "" keeps it raw.
 int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_count, char **domains, int sampled,
-                      const DpDsyIgnore *ignore, unsigned nignore, int sustain);
+                      const DpDsyIgnore *ignore, unsigned nignore, int sustain, const char *platform);
 // returns 0 identical (frames compared in *compared), 1 diverged (report printed to `out`), -1 error
 int dp_dsy_compare(const char *path_a, const char *path_b, DpDsyOptions *o, FILE *out, uint32_t *compared);   // o->offset_b is updated when --search re-aligns
 int dp_platform_explore_cmd(const char *name, const char *out[3]);   // shared by desync run and the auto campaign

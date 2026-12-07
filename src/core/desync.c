@@ -558,6 +558,7 @@ typedef struct {
     uint32_t healed_frame;               // transient: the first frame that matches again
     uint32_t sus_frame, sus_offset;      // transient first difference: where the first sustained one starts (0: none found)
     char sus_domain[24]; uint8_t sus_a, sus_b;
+    char note[256];                      // platform landmark decoding of the diverging frame ("" when none)
 } DsyResult;
 
 static int selected_domain(const char *name, int count, char **domains) {
@@ -565,6 +566,37 @@ static int selected_domain(const char *name, int count, char **domains) {
     for (int i = 0; i < count; i++)
         if (!strcmp(name, domains[i])) return 1;
     return 0;
+}
+
+// Neo Geo MVS BIOS (sp-s2) WRAM landmarks: the boot / start-press handshake fields, at bus $10FD80-$10FDFF
+// (offsets in the 64 KiB wram domain, which starts at $100000).  When a divergence lands in this page the
+// inspect report names the fields on both sides instead of one raw byte offset.
+static const struct { uint16_t off; const char *name; int bytes; } ng_marks[] = {
+    {0xfd81, "user_request", 1},   // 2: title/attract, 3: start-game request (consumed -> mission start)
+    {0xfd98, "in_mirror", 8},      // BIOS mirror of P1/P2/start/coin ports (a press updates here first)
+    {0xfdaf, "decision", 6},       // game<->BIOS decision area ($10FDAF, $10FDB0, $10FDB4)
+    {0xfdda, "countdown", 2},      // BIOS countdown ($10FDDA-B)
+};
+
+// both sides' landmark values as " name=A... B..."; assumes x/y are the 64 KiB wram blocks of the diverging frame
+static void ng_wram_note(const Blk *x, const Blk *y, char *out, size_t cap) {
+    out[0] = 0;
+    size_t n = (size_t)snprintf(out, cap, "neogeo bios:");
+    for (size_t i = 0; i < sizeof ng_marks / sizeof *ng_marks && n < cap; i++) {
+        n += (size_t)snprintf(out + n, cap - n, " %s A=", ng_marks[i].name);
+        for (int k = 0; k < ng_marks[i].bytes && n < cap; k++)
+            n += (size_t)snprintf(out + n, cap - n, "%02x", x->d[ng_marks[i].off + k]);
+        n += (size_t)snprintf(out + n, cap - n, " B=");
+        for (int k = 0; k < ng_marks[i].bytes && n < cap; k++)
+            n += (size_t)snprintf(out + n, cap - n, "%02x", y->d[ng_marks[i].off + k]);
+    }
+    if (x->d[ng_marks[0].off] != y->d[ng_marks[0].off]) {
+        const uint8_t a = x->d[ng_marks[0].off], b = y->d[ng_marks[0].off];
+        if (!memcmp(x->d + ng_marks[1].off, y->d + ng_marks[1].off, ng_marks[1].bytes))
+            snprintf(out + n, cap - n, "; the press is mirrored identically on both sides but only one consumed it (3 = start-game request)");
+        else
+            snprintf(out + n, cap - n, "; the BIOS start handshake diverged (3 = start-game request, seen %02x / %02x)", a, b);
+    }
 }
 
 // Linear scan for the first run of `sustain` consecutive differing frames (a transient first difference hides it).
@@ -590,7 +622,7 @@ out:
     rec_free(&a); rec_free(&b); dsy_close(&fa); dsy_close(&fb);
 }
 
-static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains, int sampled, const DpDsyOptions *options, int sustain) {
+static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, char **domains, int sampled, const DpDsyOptions *options, int sustain, const char *platform) {
     DsyReader fa = {0}, fb = {0};
     DsyResult r = {.status = "invalid_stream", .code = 2};
     Rec a = {0}, b = {0};
@@ -648,6 +680,9 @@ static DsyResult inspect_pair(const char *pa, const char *pb, int domain_count, 
             if (r.code != 1) {
                 r.offset = first; r.value_a = x->d[first]; r.value_b = y->d[first];
                 r.status = "diverged"; r.code = 1; strcpy(r.domain, x->name);
+                const Blk *wx = find(&a, "wram"), *wy = find(&b, "wram");
+                if (platform && !strcmp(platform, "neogeo") && wx && wy && wx->len == 0x10000 && wy->len == 0x10000)
+                    ng_wram_note(wx, wy, r.note, sizeof r.note);
             }
             r.diff_bytes += d;
             if (r.ndomains < 8) snprintf(r.domains[r.ndomains++], sizeof r.domains[0], "%s", x->name);
@@ -684,16 +719,16 @@ done:
 }
 
 int dp_dsy_inspect(int count, char **paths, FILE *out, int json,
-                   int domain_count, char **domains, int sampled) {
-    return dp_dsy_inspect_ex(count, paths, out, json, domain_count, domains, sampled, NULL, 0, 0);
+                   int domain_count, char **domains, int sampled, const char *platform) {
+    return dp_dsy_inspect_ex(count, paths, out, json, domain_count, domains, sampled, NULL, 0, 0, platform);
 }
 int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_count, char **domains, int sampled,
-                      const DpDsyIgnore *ignore, unsigned nignore, int sustain) {
+                      const DpDsyIgnore *ignore, unsigned nignore, int sustain, const char *platform) {
     DpDsyOptions options = {0}; options.ignore = ignore; options.nignore = nignore;
     int code = 0;
     if (json) fputs("[\n", out);
     for (int i = 1; i < count; i++) {
-        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains, sampled, &options, sustain);
+        DsyResult r = inspect_pair(paths[0], paths[i], domain_count, domains, sampled, &options, sustain, platform);
         if (r.code > code) code = r.code;
         if (json) {
             fprintf(out, "%s  {\"reference\":0,\"candidate\":%d,\"status\":\"%s\","
@@ -705,6 +740,7 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
                 fputc(']', out);
                 if (r.persistence) { fprintf(out, ",\"persistence\":\"%s\"", r.persistence); if (r.healed_frame) fprintf(out, ",\"healed_frame\":%u", r.healed_frame); }
                 if (r.sus_frame) fprintf(out, ",\"sustained_frame\":%u,\"sustained_domain\":\"%s\",\"sustained_offset\":%u,\"sustained_value_a\":%u,\"sustained_value_b\":%u", r.sus_frame, r.sus_domain, r.sus_offset, r.sus_a, r.sus_b);
+                if (*r.note) fprintf(out, ",\"note\":\"%s\"", r.note);
             }
             fputc('}', out);
         } else {
@@ -716,6 +752,7 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
                 for (int k = 0; k < r.ndomains; k++) fprintf(out, " %s", r.domains[k]);
                 if (r.persistence) fprintf(out, " [%s%s]", r.persistence, r.healed_frame ? ", matches again later" : "");
                 if (r.sus_frame) fprintf(out, "; first sustained difference: frame %u %s +%04x A=%02x B=%02x", r.sus_frame, r.sus_domain, r.sus_offset, r.sus_a, r.sus_b);
+                if (*r.note) fprintf(out, "\n  %s", r.note);
             }
             fputc('\n', out);
         }

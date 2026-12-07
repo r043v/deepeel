@@ -41,13 +41,219 @@ Cela comprend 2,3 % de code exécuté naturellement, 66,4 % de données lues et
 0,2 % de code prouvé statiquement. Ces résultats proviennent de deepeel.
 Le PNG est produit à côté de la couverture fusionnée `coverage.bin`.
 
-Les premiers binaires PC embarquent le jeu et le BIOS. Leur build Release
-utilise `-O3` avec GCC, sans PGO ni LTO. Ces exécutables utilisent les
-interpréteurs 68000 et Z80. La conversion en C doit partir des débuts
-d’instruction enregistrés dans la couverture, avec l’adresse bus et la
-banque ROM prises en compte lors du dispatch. Ce profil d’instructions
-et le PGO du compilateur hôte sont deux entrées distinctes.
+La première livraison embarquait les régions ROM et utilisait les deux
+interpréteurs. Depuis m0boy `3e3897e`, `tools/neogeo/emit.sh` produit le
+projet C à partir des débuts d’instruction naturels et forcés de `coverage.bin`.
+Pour Top Hunter, il a généré **79 788 entrées 68000** et **4 501 entrées Z80**.
+Le pourcentage de couverture inclut les données. Le générateur utilise les
+débuts d’instruction et laisse les régions graphiques et sonores en données ROM.
+
+L’émetteur 68000 réutilise le décodeur et les opérations C Mega Drive. Le
+dispatch valide l’adresse logique et le mappage physique avant d’exécuter
+une instruction. Les lectures continuent de passer par le bus Neo Geo, y
+compris quand leur adresse est constante. Les écritures VRAM et interruptions
+gardent la cadence du runtime. Le Z80 spécialise son cœur partagé avec les
+opérandes décodées et vérifie que l’instruction tient dans le mappage actif.
+La RAM exécutable et les entrées absentes ou non traduites utilisent le repli
+interprété. Le réglage CMake `M0BOY_NEOGEO_NATIVE_DIR` permet d’utiliser le C
+généré dans le runtime, y compris pour un rejeu instrumenté.
+
+Après le chargement du profil à la trame 560, le rejeu natif a exécuté
+770 256 098 instructions 68000 compilées et 1 347 888 en repli, soit
+**99,83 %** d’instructions compilées. Les 338 109 230 instructions Z80
+sont toutes passées par le code compilé. Sur les **431** points comparés
+de la trame 600 à 43 600, les images et la WRAM sont identiques au rejeu
+interprété de m0boy. La trame 2 000 du démarrage autonome est aussi
+identique entre Linux et Windows sous Wine. Un essai avec des entrées
+scriptées a aussi produit 1 689 600 paires PCM identiques entre code compilé
+et interprété, avec l’empreinte `b08647b10483d062`.
+
+Le profil deepeel pilote la sélection du code invité. Le LTO et le PGO
+optimisent ensuite la compilation hôte. Le PGO a pour entraînement les
+7 200 premières trames du démarrage autonome, avec la démo du jeu.
+Sous Linux, le LTO et le PGO s’appliquent à l’ensemble du code C.
+Pour Windows, MinGW applique le PGO de branches au C généré et le LTO
+au runtime et au frontend. Le lien Windows avec le PGO et le LTO sur les
+mêmes unités échoue dans GCC 16.2.0. Les fréquences de branches sont
+exportées par MinGW et importées avec `gcov-tool merge-stream`.
 
 Le LSPC et l’entrée manette sont branchés au frontend SDL2. Le YM2610 fournit
 le PCM stéréo, avec les voies FM, SSG et ADPCM. Une comparaison audio
 échantillon par échantillon avec BizHawk reste à faire.
+
+## Metal Slug (5776M) : diagnostic du boot
+
+Le TAS [5776M](https://tasvideos.org/5776M) (35 389 trames, BizHawk 2.9.1,
+`mslug.zip`). Entrées du film (LogKey BK2, 6+8+8 boutons) :
+
+- trame 288 (rangée 287) : **Service Mode** (port TEST 0x300080 bit 7,
+  0xff80 → 0xff00) — no-op côté m0boy (DSW épinglé, BIOS ne le relit pas) ;
+- trames 564 et 567 : **Coin 1** (port AUDIO_COIN 0x320000 bits actifs bas) ;
+- trame 578 : **2 Players Start** (SYSTEM 0x380000 bit 10, 0xffff → 0xfbff
+  pendant une trame) ;
+- trame 581 puis en continu : **P1 C** maintenu.
+
+La référence démarre une partie à 2 joueurs à la trame 579-580 (fondu noir
+581, mission 1 avec HUD « 1UP=2 / 2UP=2 » à 600). Quatre corrections du
+runtime m0boy ont été tirées de la comparaison DSY3 avec la référence :
+
+1. **Assemblage du P ROM (corrigé).** MAME charge `201-p1.p1` avec
+   `ROM_LOAD16_WORD_SWAP(0x100000) + ROM_CONTINUE(0)` : la **seconde moitié**
+   du fichier va dans la banque basse `$000000-$0FFFFF`, chaque mot 16 bits
+   inversé d'octets ; la première moitié monte en `$100000-$1FFFFF`. La
+   première heuristique (128 premiers mots à 0x00/0xFF = padding) échouait sur
+   Metal Slug : mot parasite `0101` à l'octet 40 du padding → la CPU exécutait
+   la moitié 1 byteswappée (fetch `0100`/`fff8` au lieu de `4e71` au PC de
+   hand-off `05a868`, cascade d'illegal → crawl BIOS `c131xx`). La détection
+   fiable est la **signature cartouche `NEO-GEO\0` à `$100` de la banque
+   basse** (octets inversés dans le fichier : `data[half + 0x100 + (j^1)]`) ;
+   repli padding sinon. Vérifications au 68k : en-tête NGH `0201`, vecteur
+   IRQ1 `00c00426` à `$64`, `4ef9 0000 07cc` vers `$122`, `peek 05a868 = 4e71`
+   (`/tmp/ngpeek.c`, compile avec `-I targets/neogeo/runtime
+   -I targets/megadrive/runtime -I targets/sg1000/runtime` + libs
+   `libm0boy_neogeo_{rom,runtime}.a libm0boy_cpu_z80.a libm0boy_z80_runtime.a
+   -lz -larchive` ; `NgMachine` est opaque : inclure `neogeo.c` pour toucher
+   `m->state`).
+2. **Port SYSTEM (0x380000) (corrigé).** Bit 15 type de matériel (**1 = MVS**
+   — le laisser à 0 déclare une AES), bits 12-14 état carte mémoire à 1,
+   bits 9/11 (*Next/Previous Game* actifs bas) à 1, bits 8/10 *Start* P1/P2 :
+   le bit passe **à 0 tant que le bouton est pressé**
+   (`startsel_edge_joy_r`, lecture directe, pas d'edge hardware).
+   `m0boy` renvoie `0xfa00 | (~starts & 0x05) << 8 | 0xff` : défaut `0xffff`,
+   1P pressé `0xfeff` (bit 8), 2P pressé `0xfbff` (bit 10) — vérifié
+   bit-exact vs référence. L'ancienne formule `0x0a00 | … | 0xff` laissait
+   bit15=0 (AES) et bits 12-14 à 0 ; le jeu en AES ignore un 2P Start au
+   titre.
+3. **Octet DIP (0x300001).** Le BIOS euro lit l'octet DIP au boot (c11bca,
+   c11b70) et en dérive la branche du test de cadence IRQ ; la valeur MAME
+   par défaut reste **0xff** (tout OFF, actif bas).
+4. **Boot BIOS et hand-off.** Le boot euro enchaîne des phases pilotées par
+   l'IRQ VBLANK (vecteur 0x64 → `c11646`, compteur `$10fee4` par trame) :
+   test RAM par tranches, test de cadence IRQ (57-64 trames), checksum, puis
+   lancement du cartouche vers la trame 569 de la référence. Le boot BIOS
+   complet de m0boy a encore une divergence résiduelle dans la boucle de
+   test : la synchronisation passe par le **profil de hand-off**
+   (`tools/neogeo_boot_profile.py ref.dsy 569 profile.bin`, puis
+   `deepeel neogeo explore … --boot-profile profile.bin`), la voie établie
+   depuis Top Hunter.
+
+### Journal de session (2026-12-07) — état exact après les corrections
+
+**Chaîne d'outils qui marche** (refaire tout dans cet ordre) :
+
+```sh
+ln -sf ref.mame-items.tsv output/neogeo/ref-mslug/mame-items.tsv   # si absent
+tools/neogeo_boot_profile.py output/neogeo/ref-mslug/ref.dsy 569 \
+    output/neogeo/ref-mslug/profile-mslug-569.bin
+DEEPEEL_DSY_FRAMES=1200 DEEPEEL_DSY_SNAP=8 build/deepeel neogeo explore \
+    /home/m/Téléchargements/mslug.zip --bios /home/m/Téléchargements/neogeo.zip \
+    --tas /tmp/bk2/mamuuuut-metalslug.bk2 --boot-profile \
+    output/neogeo/ref-mslug/profile-mslug-569.bin \
+    --dsy output/neogeo/ref-mslug/oursN.dsy [--dsy-events]
+# comparaison trame à trame : /tmp/cmp_dsy.py ref.dsy oursN.dsy <offset>
+#    — image = BGRA 4 o/px (320x224x4), PAS RGB 3 o
+```
+
+**Résultat actuel (ours6.dsy, après les deux corrections)** : état de
+hand-off identique à la référence à f569 (PC `05a868`, écran identique
+f569-f578), puis :
+
+- f570 : 4 octets WRAM diffèrent — les pointeurs de callback du jeu en
+  `$10F2A4-$10F2B4` (`8662/85d6/…` réf vs `8740/86b4/…` chez nous) et
+  `$106EE1`. **La première trame post-hand-off prend déjà un chemin de code
+  différent**, tout en dessinant le même écran (les diffs visuelles
+  n'apparaissent qu'à f579 : animation du logo, y176-223, écart 5.57 px).
+- f579 : la référence **consomme** le 2P Start (`USER_REQUEST $10FD81`
+  2→3, crédits 02→00, `$10FDDA-B` remis à 0) ; chez nous le port SYSTEM
+  renvoie bien `0xfbff` à la trame du press (vérifié par événements
+  `--dsy-events` : READ 0x380000 = `fb` à f579, exactement 2 lectures),
+  le miroir BIOS `$10FD99/9F` se met à jour **identiquement** (04→03),
+  mais la machine à états BIOS/jeu ne va pas vers USER_REQUEST=3 :
+  `$10FDAF` finit à 1 (réf : 2), `$10FDB4` à 0 (réf : 3), `$10FDB0=1`
+  (réf : 0). Le jeu reste au titre « PUSH P1 START! CREDITS 02 » pendant
+  que la réf est en mission 1 (f590 = compte « 60 », f600 = jeu HUD).
+
+**Hypothèses déjà éliminées** (ne pas re-tester) :
+
+- ROM/BIOS : le romset FBNeo/Geolith de l'utilisateur et `neogeo.zip`
+  BIOS sont identiques sha1 aux copies utilisées (`201-p1.p1` = `b888993d…`,
+  `sp-s2.sp1` = `4f5ed710…`) ;
+- shift d'entrées : `DP_TAS_PAD_SHIFT=1` et `-1` donnent des sorties
+  **identiques** à shift 0 (le press à 578/579/580 ne change rien) → le
+  problème n'est pas la trame d'échantillonnage de l'entrée ;
+- port SYSTEM : après correction, valeurs bit-exact (`syscheck.c` :
+  starts=0→ffff, 1→feff, 4→fbff) ;
+- le BIOS lit bien le press pendant la bonne trame (événements) et le
+  crédit est compté (2 pièces f564/f567 → CREDITS 02 affiché) ;
+- `USER_REQUEST` `$10FD81` n'est référencé par aucune constante dans
+  `sp-s2.sp1` (accès via base An) — analyse statique BIOS inutile, passer
+  par les événements EXEC.
+
+**Détection automatique — `desync inspect --platform neogeo`** (depuis deepeel
+0.528.5) : les trouvailles manuelles du journal sont désormais remontées par
+l'outil lui-même. Quand une divergence touche une session Neo Geo, `inspect`
+(et donc `desync run`, qui passe la plateforme du manifeste) décode les
+landmarks BIOS sp-s2 de la page `$10FD80` des deux côtés et les imprime sous la
+ligne de divergence : `user_request` ($10FD81, 3 = demande de lancement),
+`in_mirror` ($10FD98-9F, miroir des ports entrées), `decision` ($10FDAF-B4),
+`countdown` ($10FDDA-B). Si `user_request` diffère alors que le miroir
+d'entrées est identique des deux côtés, l'outil conclut lui-même :
+« *the press is mirrored identically on both sides but only one consumed it
+(3 = start-game request)* ». Vérifié sur les artefacts Metal Slug : à f570
+il remonte `wram +f2a4` (pointeurs jeu) avec le handshake BIOS encore
+identique ; à f579 il produit exactement le diagnostic manuel du stall du
+2P Start. En ligne de commande directe, les flux DSY3 s'alignent d'abord
+(`desync pack --snap 1 --aligned` + renumérotation, cf. `/tmp/reframe.py`),
+la session `desync run` le fait toute seule.
+
+**Prochaine piste (pas encore creusée)** : la divergence f570 sur les
+pointeurs `$10F2A4+` — c'est le *jeu* (pas le BIOS) qui choisit un autre
+callback dès la première trame. Le déclencheur probable est une lecture
+liée à la phase de trame (compteur LSPC `$3C0008`, position de l'IRQ1 dans
+la trame, ou RTC). À faire : dans `ng_events` de f570, comparer les
+lectures (registres vidéo, RTC 0x320000, cycle de l'IRQ NG_IRQ à
+115365920) avec ce que MAME aurait à la même trame — l'IRQ de la réf ne
+peut pas être capturée (BizHawk), donc raisonner sur le point dans la
+trame où MAME arme l'IRQ1 (scanline 224+) vs `neogeo.c` (fin de trame).
+Le but : rendre la première trame post-hand-off bit-identique
+(`$10F2A4` réf `8662`), ensuite tout devrait suivre (le BIOS a le même
+état et les mêmes entrées à f578).
+
+**Artefacts** : `output/neogeo/ref-mslug/{ref.dsy (f1-1200), ours.dsy…
+ours6.dsy, ours_s1/-s1.dsy (shifts), ours_ev.dsy (événements f569-590),
+profile-mslug-569..580.bin, ref.mame-items.tsv}` ;
+`/tmp/{cmp_dsy.py, ngpeek.c, syscheck.c, mslugcmp/*.png, dp-mslug-dsy*.log}` ;
+trace d'instructions historique `/tmp/mslug-pctrace.log`.
+
+### Décalage de trames et méthode
+
+Sans profil, la comparaison brute du boot n’aligne pas : les phases BIOS
+sont pilotées par l’IRQ et la cadence MAME (202 752 cycles/trame,
+59,185 Hz) diffère légèrement des 60 Hz de m0boy, et une divergence
+résiduelle du boot BIOS fausse ensuite tout alignement constant. Avec le
+profil de hand-off chargé à la trame 569, le rejeu démarre sur l’état
+référence et l’alignement attendu est l’offset 0.
+
+La méthode reste : capturer la référence en DSY3
+(`tools/neogeo_bizhawk.py --rom … --movie … --out ref.dsy`), capturer le
+rejeu m0boy (`deepeel neogeo explore … --tas … --replay-only --dsy ours.dsy`,
+`DEEPEEL_DSY_FRAMES` borne les trames, `DEEPEEL_DSY_SNAP` l’intervalle),
+puis `deepeel desync ref.dsy ours.dsy --search N` pour l’alignement et
+l’analyse par trame (`main_pc`, WRAM, image).
+
+### Correspondance des blocs DSY3
+
+| référence BizHawk | rejeu m0boy | contenu |
+|---|---|---|
+| `bz_maincpu` | `m68k_regs`, `main_pc` | état 68000 (registres, PC) |
+| `bz_audiocpu` | `z80_regs` | état Z80 |
+| `bz_upd4990a` | `rtc`, `rtc_serial` | RTC série uPD4990a |
+| `bz_ports` | `input` | ports d’entrée |
+| `bz_screen`, `image` | `image` | écran 320×224 BGRA |
+| `bz_palette` | `palette`, `palette_live` | palettes |
+| `bz_watchdog`, `bz_timing`, `bz_main_sr` | `clocks`, `board`, `board_ports` | horloges et board |
+| `bz_ymsnd` | `ym2610`, `ym2610_regs`, `ym2610_adpcm` | son |
+| `bz_spritegen` | `lspc`, `lspc_pending` | LSPC |
+| `bz_soundlatch(2)`, `bz_systemlatch` | `bus_digest` | verrous bus |
+| `wram`/`sram`/`zram`/`vram` | idem | mémoires |
+

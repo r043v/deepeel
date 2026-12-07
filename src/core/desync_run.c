@@ -574,6 +574,8 @@ static void describe_pair(const char *ref_stream, const char *cand_stream, const
             if (*per) jb_printf(lines, ", %s", per);
             long sf = (long)dpj_num(dpj_get(pair, "sustained_frame"), 0);
             if (sf) jb_printf(lines, "; first sustained difference at frame %ld, %s byte 0x%lx, 0x%02lx / 0x%02lx", sf, dpj_str(dpj_get(pair, "sustained_domain"), "-"), (long)dpj_num(dpj_get(pair, "sustained_offset"), 0), (long)dpj_num(dpj_get(pair, "sustained_value_a"), 0), (long)dpj_num(dpj_get(pair, "sustained_value_b"), 0));
+            const char *note = dpj_str(dpj_get(pair, "note"), "");
+            if (*note) jb_printf(lines, "\n  %s", note);
         }
         jb_puts(lines, ")");
     }
@@ -593,14 +595,14 @@ static int add_ignore(const char *spec) {
     if (*e || g->hi < g->lo) return 0;
     g_nign++; return 1;
 }
-static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts, const Strv *domains, const char *s1, const char *s2, int *rc) {
+static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts, const Strv *domains, const char *s1, const char *s2, int *rc, const char *platform) {
     (void)deepeel;
     char *p1 = s1[0] == '/' ? du_fmt("%s", s1) : du_join(out, s1), *p2 = s2[0] == '/' ? du_fmt("%s", s2) : du_join(out, s2);
     char *paths[2] = { p1, p2 }, *doms[64]; int nd = 0, sampled = 0;
     for (int i = 0; i < domains->n && nd < 64; i++) doms[nd++] = domains->v[i];
     for (int i = 0; i < opts->n; i++) if (streq(opts->v[i], "--sampled")) sampled = 1;
     char *txt = NULL; size_t len = 0; FILE *mem = open_memstream(&txt, &len);
-    *rc = mem ? dp_dsy_inspect_ex(2, paths, mem, 1, nd, doms, sampled, g_ign, g_nign, INSPECT_SUSTAIN) : 2;
+    *rc = mem ? dp_dsy_inspect_ex(2, paths, mem, 1, nd, doms, sampled, g_ign, g_nign, INSPECT_SUSTAIN, platform) : 2;
     if (mem) fclose(mem);
     free(p1); free(p2);
     JVal *j = dpj_parse(txt ? txt : ""); free(txt);
@@ -663,7 +665,7 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         const JVal *dom = dpj_get(man, "comparison_domains"); Strv doms = {0};
         for (size_t i = 0; dom && i < dom->n; i++) sv_add(&doms, dpj_str(&dom->kids[i], ""));
         Strv none = {0};
-        JVal *pairs = run_inspect(deepeel, out, &none, &doms, dpj_str(dpj_get(&drivers->kids[0], "stream"), ""), dpj_str(dpj_get(&drivers->kids[1], "stream"), ""), &rc);
+        JVal *pairs = run_inspect(deepeel, out, &none, &doms, dpj_str(dpj_get(&drivers->kids[0], "stream"), ""), dpj_str(dpj_get(&drivers->kids[1], "stream"), ""), &rc, platform_name);
         // version 1 manifests list every stream: inspect compares the first against all the others
         (void)pairs;
         FAIL("version 1 session manifests are no longer supported; re-run the session");
@@ -683,7 +685,7 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         if (!h1 || !h2) continue;   // a single-core capture has a validated stream, but no pair
         Strv doms = {0}; const JVal *dj = dpj_get(tr, "domains");
         for (size_t i = 0; dj && i < dj->n; i++) sv_add(&doms, dpj_str(&dj->kids[i], ""));
-        JVal *pairs = run_inspect(deepeel, out, &opts, &doms, s1, s2, &rc);
+        JVal *pairs = run_inspect(deepeel, out, &opts, &doms, s1, s2, &rc, platform_name);
         if (!pairs || !dpj_is(pairs, J_ARR)) FAIL("desync inspect produced no report for %s / %s", s1, s2);
         const JVal *mv = dpj_get(tr, "movie");
         const char *mpath = dpj_is(mv, J_OBJ) ? dpj_str(dpj_get(mv, "path"), "") : NULL;

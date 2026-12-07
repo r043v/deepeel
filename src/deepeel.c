@@ -3080,11 +3080,14 @@ static int cmd_desync(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "inspect")) {
         int start = 3, json = 0, sampled = 0, domain_count = 0, sustain = 0;
         unsigned nign = 0; DpDsyIgnore ign[32];
-        char *domains[32];
+        char *domains[32]; const char *platform = NULL;
         while (start < argc) {
             if (!strcmp(argv[start], "--json")) {
                 json = 1;
                 start++;
+            } else if (!strcmp(argv[start], "--platform") && start + 1 < argc) {
+                platform = argv[start + 1];
+                start += 2;
             } else if (!strcmp(argv[start], "--sampled")) {
                 sampled = 1;
                 start++;
@@ -3107,10 +3110,10 @@ static int cmd_desync(int argc, char **argv) {
             } else break;
         }
         if (argc - start < 2 || argv[start][0] == '-') {
-            fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--sustain N] [--ignore DOMAIN:LO-HI]... [--domain NAME]... baseline.dsy candidate.dsy...\n");
+            fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--sustain N] [--platform NAME] [--ignore DOMAIN:LO-HI]... [--domain NAME]... baseline.dsy candidate.dsy...\n");
             return 2;
         }
-        return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain);
+        return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
     }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32];
