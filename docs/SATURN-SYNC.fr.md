@@ -348,3 +348,66 @@ rejeu s'arrêtent à la trame 2640. À la reprise, utiliser les premiers
 écarts CD et les entrées TAS avant Betsy pour réduire l'écart de
 phase restant, et mesurer les attentes B-bus sur une console pour
 le modèle matériel.
+
+## Reprise après le signalement d’un nouveau gel
+
+Le rejeu 4236M en HLE, à vitesse CD normale, avec le correctif SH‑2
+et le patch Saturnus, atteint 12 000 trames avec un code de sortie
+nul. Le journal et la capture sans images sont
+`post-betsy-12000.{log,dsy3}` sur le disque Windows. Le premier
+diagnostic s'arrêtait avant la fin des chargements du niveau. Le
+nouveau rejeu compare 3779 commandes CD successives à l'ancienne
+référence Saturnus, jusqu'aux trames 2779 et 3481 respectivement.
+
+Le SH‑2 maître exécute la logique du niveau avant la trame 4549.
+De 4549 à 6983, les échantillons tombent sur la boucle
+`$0600302A–$0600302E`, qui attend que le mot à `$06036204`
+devienne non nul. VBlank et les interruptions continuent. Ce mot
+vaut 1 à 4548, 0 à 4600, puis 1 à 6984. La reprise du code du
+niveau à 6984 coïncide exactement avec la seconde impulsion Start,
+après celle de 4549. Avec les 460 trames sautées par le HLE, ces
+deux impulsions sont aux trames 5009 et 7444 du BK2. Le rejeu
+fait donc apparaître une pause réversible, distincte de l'exception
+d'adresse du premier diagnostic. Il reste à déterminer pourquoi
+le film envoie Start à ce moment dans le rejeu de publication.
+
+### Start sur l'écran « Betsy's Room »
+
+Le déclencheur signalé est un appui manuel sur Start sur la scène.
+Pour l'isoler, `betsy-start1850.pad` reprend les entrées de démarrage,
+puis envoie Start seul aux trames de capture 1850–1853 et relâche
+la manette. Les deux essais utilisent ce même fichier via
+`saturn explore --dsy-window --dsy-pad`, sans lancer le BK2 complet.
+
+- L'ancien `build/deepeel` rend dans une fenêtre Vulkan et s'arrête
+  à la trame physique 2770 (échantillon DSY3 2767). Le gestionnaire
+  termine sur `SLEEP` à `$060032EE`, le PC empilé vaut `$0600ECF8`
+  et le pointeur LWRAM `$002FA528` vaut `$E6DAE509`. Ce sont les
+  signatures de l'ancienne corruption CD. Le processus retourne 1
+  après avoir écrit sa capture terminale `betsy-window1850.dsy3`.
+- Le binaire de contrôle `deepeel-betsy-current`, relié au runtime CD
+  corrigé et au SH‑2 actuel, atteint la trame de capture 3150 avec
+  code de sortie nul en fenêtre Vulkan. L'option de timing TAS est
+  désactivée. Le pointeur est `$002F57E4`. L'image
+  `betsy-current-window.png` montre le chevalier, les objets et le
+  HUD. À ce point, la DSY3 contient 22 506 mots non nuls dans
+  `vdp1display` et 22 511 dans `vdp1draw`.
+
+Le binaire CMake complet `build-betsy/deepeel` sur le disque Windows
+répète le même parcours en Vulkan jusqu'à 3150. L'image finale
+`betsy-cmake-window.png` est identique à celle du binaire de contrôle.
+Le pointeur et les comptages VDP1 concordent dans
+`betsy-cmake-window.dsy3`. Les tests `saturn_cd` et `saturn_native`
+passent dans ce build.
+
+Dans `betsy-old-vs-current.cd`, la première divergence de commandes
+dans la fenêtre ouverte à 666 est à 673/674. Juste avant, la lecture
+`61` trouve la tête du lecteur à `$3ED0` du côté qui crashe et à
+`$22EA` avec le correctif. La première lecture comparée suivante
+atteint `$22EB` côté corrigé. Les commandes de chargement ultérieures
+peuvent rester identiques malgré la corruption plus tôt dans le film.
+
+Les nouveaux domaines facultatifs suivent les rôles affichage et
+dessin, ce qui permet de distinguer un tampon vide d'un problème de
+composition VDP2. Les artefacts de reproduction restent sous
+`/run/media/m/Windows/ck-sync/`.

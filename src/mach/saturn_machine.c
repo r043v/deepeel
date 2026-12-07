@@ -632,7 +632,7 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
             picture->height = h;
         }
     }
-    const DpDomain d[18] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
+    const DpDomain d[] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
                             { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog },
                             { "sound", (uint8_t *)hw->sound, sizeof hw->sound },
                             { "vdp2reg", (uint8_t *)hw->vdp2_regs, sizeof hw->vdp2_regs }, { "vdp1", hw->vdp1, sizeof hw->vdp1 }, { "vdp1reg", hw->vdp1_regs, sizeof hw->vdp1_regs },
@@ -643,6 +643,11 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
     for (unsigned i = 0; i < sizeof d / sizeof *d && n < max; ++i) {
         if (s->omit_capture_image && i == IMAGE_DOMAIN) continue;
         out[n++] = d[i];
+    }
+    if (max - n >= 2 && getenv("DEEPEEL_SAT_DSY_VDP1_FB")) {
+        const unsigned draw = hw->vdp1_draw_fb;
+        out[n++] = (DpDomain){ "vdp1display", hw->framebuffer[draw ^ 1], sizeof hw->framebuffer[0] };
+        out[n++] = (DpDomain){ "vdp1draw", hw->framebuffer[draw], sizeof hw->framebuffer[0] };
     }
     return n;
 }
