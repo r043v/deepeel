@@ -59,10 +59,10 @@ def merge_roms(destination, paths):
 def write_frame(out, frame, blocks, base, index, interval):
     out.write(struct.pack("<IH", frame, len(blocks)))
     for name, data in blocks.items():
+        old = base.get(name)          # base keys are the domain strings, not the encoded bytes
         name = name.encode("ascii")
         payload = data
         kind = 0
-        old = base.get(name)
         if index % interval and old is not None and len(old) == len(data):
             size = len(data)
             changed = (int.from_bytes(old, "little") ^ int.from_bytes(data, "little")).to_bytes(size, "little")
