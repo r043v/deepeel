@@ -33,6 +33,7 @@ static int cmd_masks(int argc, char **argv) {
 
 int dp_desync_log(int argc, char **argv);
 int dp_desync_hw(int argc, char **argv);
+int dp_desync_ng_events(int argc, char **argv);
 
 int main(int argc, char **argv) {
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
@@ -43,6 +44,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
     if (!strcmp(argv[2], "trace-cmp")) return dp_desync_tracecmp(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "events")) return dp_desync_ng_events(argc - 3, argv + 3);
     if (!strcmp(argv[2], "snes-reference")) return dp_desync_snes_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "gambatte-reference")) return dp_desync_gambatte_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "fceux-reference")) return dp_desync_fceux_reference(argc - 3, argv + 3);

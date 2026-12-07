@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.529.0 LANGUAGES C)
+project(deepeel VERSION 0.530.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -344,6 +344,7 @@ add_library(deepeel_core STATIC
   src/core/dpmasks.c
   src/core/screencmp.c
   src/core/desync_tracecmp.c
+  src/core/desync_ng_events.c
   src/core/dpjson.c
   src/core/dputil.c
   src/core/desync_run.c
