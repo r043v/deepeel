@@ -206,6 +206,20 @@ identique ; à f579 il produit exactement le diagnostic manuel du stall du
 (`desync pack --snap 1 --aligned` + renumérotation, cf. `/tmp/reframe.py`),
 la session `desync run` le fait toute seule.
 
+**Décision BIOS / HLE (cible de la livraison)** : m0boy recompile tout le
+code invité ; livrer la ROM de jeu plus un binaire BIOS propriétaire SNK
+est incohérent. Le BIOS réel reste le chemin de la **sync** (la référence
+BizHawk/MAME exécute `sp-s2.sp1`, et le DSY3 compare la WRAM où vivent les
+zones de décision), mais la **livraison** passe par un HLE de contrat :
+`neogeo_bios_hle.c` réimplémente uniquement la surface exercée —
+échantillonnage des entrées par trame d'IRQ (miroirs `$10FD98-9F`),
+machine start/crédits (`USER_REQUEST` `$10FD81`, `RESULT`, décision
+`$10FDAF-B4`), et ce que la campagne de couverture montre pour chaque
+jeu (deepeel fournit la liste des EXEC/READ BIOS : c'est la spécification
+du HLE et la preuve de sa complétude). Validation en deux temps :
+BIOS réel vs HLE identiques sur la page contrat et l'image du film,
+puis `desync` vs la référence ; ensuite le HLE devient le chemin unique.
+
 **Prochaine piste (pas encore creusée)** : la divergence f570 sur les
 pointeurs `$10F2A4+` — c'est le *jeu* (pas le BIOS) qui choisit un autre
 callback dès la première trame. Le déclencheur probable est une lecture
