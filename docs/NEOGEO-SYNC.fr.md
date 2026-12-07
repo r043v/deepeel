@@ -220,6 +220,36 @@ du HLE et la preuve de sa complétude). Validation en deux temps :
 BIOS réel vs HLE identiques sur la page contrat et l'image du film,
 puis `desync` vs la référence ; ensuite le HLE devient le chemin unique.
 
+**HLE BIOS — implémentation (modèle Saturn)** : `neogeo_bios_hle.c` dans le
+runtime m0boy ne livre aucune image BIOS. Deux mécanismes :
+
+- **Démarrage congelé** : l'état intégral que le BIOS officiel laisse à la
+  première instruction du jeu est capturé par le BIOS réel
+  (`neogeo_host --bios-freeze FICHIER`, format NGB3 : `NgSnapshot` complet
+  WRAM/SRAM/ZRAM/palettes/VRAM/CPU/Z80/board) puis compilé en données C
+  (`tools/neogeo_bios_freeze.py` → `neogeo_bios_boot.h`). Le boot HLE
+  applique cet état bit pour bit — l'état machine au démarrage du jeu est
+  *par construction* celui du BIOS officiel, par variante (les 16 BIOS
+  MAME de `bios_table`).
+- **Services en C** : la table d'appels `$C00402-$C00540` (SYSTEM_INT1,
+  SYSTEM_IO, CREDIT_*, CARD, calendar, FIX_CLEAR, LSP_1st, MESS_OUT…) est
+  interceptée au fetch d'instruction (`MdTrace.handled`, posé par
+  `main_start`) — les mêmes adresses d'entrée sur tous les BIOS SNK, les
+  variantes différant par capacités (MVS/AES/calendar/CD). Le reverse du
+  handler VBlank réel (sp-s2, `$C11646`) a montré que le BIOS ne jsr'd
+  jamais de pointeur jeu : tout passe par la zone contrat WRAM (`$10FD80`
+  handshake, `$10FD81` user_request, `$10FDAF` décision, `$10FDDA`
+  compte-crédits BCD, miroirs `$10FEDC-DF`) et par la pile du jeu.
+
+**Garantie intégrale** : `neogeo_host --bios-check N` boot le BIOS réel
+depuis le reset (déterministe) et le HLE depuis l'état congelé, fait
+avancer les deux machines N trames et compare les `NgSnapshot` octet par
+octet (jusqu'aux résidus de pile et aux compteurs BCD de la backup RAM) ;
+l'objectif est N=2000 trames bit-identiques, par variante de BIOS.
+mslug n'appelle jamais la table d'appels directement (aucun `jsr $C0xxxx`
+dans le P ROM) : ses appels BIOS passent par des pointeurs en WRAM — les
+mêmes entrées interceptées.
+
 **Prochaine piste (pas encore creusée)** : la divergence f570 sur les
 pointeurs `$10F2A4+` — c'est le *jeu* (pas le BIOS) qui choisit un autre
 callback dès la première trame. Le déclencheur probable est une lecture
