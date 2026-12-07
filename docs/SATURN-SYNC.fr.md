@@ -589,3 +589,119 @@ SMPC côté natif. Tester le rejeu aligné sur la ligne 254
 (`DEEPEEL_SAT_CAPTURE_LINE=254`) pour isoler l'effet de la
 frontière d'application des entrées. Le journal de l'essai est
 `film4236-stage2-phase.log`, sur le disque Windows.
+
+### Entrées et apparition de l'écart en 1‑2
+
+La capture `film4236-242-poll/frames-0.tsv` de BizHawk 2.4.2
+compte un appel à `InputCallbacks` par trame du film de 5300 à
+6100. Ce callback est déclenché quand le SMPC entame l'acquisition
+des périphériques. Il précède les lectures d'OREG par le SH‑2.
+
+Le rejeu mixte avec `DEEPEEL_SAT_CAPTURE_LINE=254` produit
+`film4236-native-line254-7100.dsy3` et
+`film4236-native-line254-polls.tsv`. Le crochet ciblé du binaire
+de travail (`build-ck242-poll.py`) ne relève que les lectures
+d'OREG2 et OREG3 avec l'identifiant de manette numérique en OREG1.
+De 5412 à 6100, le SH‑2 lit les deux octets une fois par trame,
+toujours à la ligne 224, depuis les PC `$06010B9A` (OREG2) et
+`$06010B92` (OREG3). La ligne 254 ne change donc pas la trame du
+film disponible à ces lectures.
+
+`compare-ck242-poll.py` produit deux DSY3 alignés dans le domaine
+`smpc_pad`. La référence contient le nombre de callbacks 2.4.2 et
+les deux octets de manette calculés à partir du BK2. Le natif
+contient le nombre de lectures d'OREG2 et les octets lus sur le
+bus. `desync inspect --domain smpc_pad` trouve 689 trames
+identiques de 5412 à 6100. Les appels du SMPC de référence pendant
+le chargement et les lectures par le SH‑2 natif mesurent des
+événements différents, surtout avant 5412.
+
+Le journal CD de cet essai à la ligne 254 donne les mêmes 4039
+livraisons (FAD et trame physique) que l'essai mixte précédent.
+Aucune des deux captures ne rejoint la sortie secrète. Les images
+rapprochées dans `film4236-mixed/dense/comparison.jpg` avancent le
+premier écart visuel au fondu d'entrée de 1‑2. Les deux écrans
+sont noirs à 5410. L'image native a déjà davantage éclairci à
+5430–5470, et à 5500 les positions à l'écran diffèrent près des
+cubes WALK. L'écart sous le lit est manifeste à 5850. La différence
+de luminosité doit être recoupée avec un état du jeu ou les
+registres de fondu, car les deux rendus ne produisent pas exactement
+les mêmes couleurs à la fin du fondu.
+
+Les essais de retard de la fin de livraison de 1‑2 à −5 et
++3 à +8 trames n'atteignent pas `$2B7A` dans le rejeu borné à
+7000 trames natives. Les résultats sont dans
+`film4236-stage2-phase-wide.log`. Le retard de +5 rapproche le
+fondu de la référence à 5450, mais éloigne la trajectoire à 5850
+(`film4236-mixed/phase5.jpg`). Il ne suffit donc pas à recaler
+le jeu.
+
+### Chronologie du jeu en 1‑1
+
+Les captures mémoire de 2.4.2 normalisent l'ordre des octets par
+mot de 16 bits pour comparer les adresses de bus. Les captures
+DSY3 `native-score.dsy3` et `ref-score.dsy3`, dans
+`film4236-mixed/`, exposent le score HWRAM `$06058CD4` (32 bits
+big-endian) dans le domaine `score`. Desync le trouve identique
+de 1000 à 3589. Les dix premiers gains tombent aux mêmes trames.
+Le gain de 200 points passe de 1540 à 1740 à 3590 en natif et à
+3591 dans 2.4.2. Le décompte de fin de niveau crédite le bonus
+à 4527 des deux côtés et aboutit à 24 190 en natif et à 24 240
+dans la référence. La planche `film4236-mixed/results-4500.jpg`
+montre 3:29 et 3:30 au HUD. Le bonus partiel à `$0605C0FC`
+vaut 10 450 et 10 500. Il rend compte des 50 points de différence.
+
+Le chronomètre (secondes restantes à `$060587A0`, 16 bits
+big-endian) est initialisé à 240 à 2182 en natif et à 2263
+dans 2.4.2. Il passe à 239 à 2395 en natif et à 2478 dans la
+référence, puis descend toutes les 60 trames environ. Le
+décalage de 83 trames précède donc l'écart de score. La dernière
+lecture du transfert de 1‑1 dans l'essai mixte est
+`$080F` à 2181, alors que le callback 2.4.2 atteint le premier
+secteur suivant `$0810` à 2263. Le débit ×2 conservé jusqu'à la
+fin de 1‑1 est le premier paramètre à isoler. L'essai suivant
+revient dès la trame physique 1600 au calcul de recherche 2.4.2
+et à 150 secteurs/s (`film4236-native-cdnormal1600-7100.dsy3`).
+
+Le retour à 150 secteurs/s dès 1600 termine le transfert de 1‑1
+à 2261 (`$080F`). Le chronomètre est initialisé à 2262 et passe à
+239 à 2475, contre 2263 et 2478 dans 2.4.2. Le bonus final est de
+nouveau 24 240 à 4527. Le gain décalé à 3590 reste mesurable.
+Les transferts de 1‑2 se terminent toujours à 5332 et le rejeu
+n'atteint pas `$2B7A` sur les 7100 trames natives capturées.
+
+Dans les commandes VDP1 de 1‑2, la première commande sprite
+marquée `$FF40` fournit des coordonnées comparables de la tête
+du personnage. De 5420 à 5444 ses coordonnées et son adresse
+de texture coïncident à chaque trame avec la référence avancée
+de quatre trames. Le premier appui directionnel de la séquence
+est à 5453. Les commandes de sprite mettent ainsi en évidence
+le décalage d'animation avant cet appui, indépendamment du fondu.
+Les deux rejeux remontent ensuite à 24 740 points avant 5800.
+À 5850, la coordonnée Y de la commande est −17 dans la
+référence et +30 dans le natif. La référence engrange 500
+points de plus avant 6000. Les relevés sont produits par
+`compare-ck242-vdp1-player.py` sur les captures clairsemées
+`film4236-242-state/state-0.dsy3` et
+`film4236-mixed/native-normal1600-state.dsy3`.
+
+La capture dense `film4236-242-jump/state-0.dsy3` et son
+équivalent `film4236-mixed/native-jump.dsy3` resserrent la
+divergence au niveau du lit. La commande de tête est identique
+de 5750 à 5787, diffère de 5788 à 5793, redevient identique de
+5794 à 5803, puis diffère jusqu'à la fin de la fenêtre à 5855.
+`compare-ck242-jump.py` produit les domaines DSY3 `player`
+correspondants. La divergence se retrouve dans les mots HWRAM
+`$0605E1BE` et `$0605E1DC`, notamment à 5788 et 5804.
+À 5804, Y vaut −4 dans la référence et −17 en natif. Le film
+relâche A à 5796 et ne le réactive qu'à 5852. Les deux rejeux
+reçoivent donc les mêmes entrées au moment où les coordonnées
+divergent de nouveau.
+
+À la reprise, tracer les PC et l'ordre des écritures de ces
+deux mots avant 5788 et 5804, et comparer les mises à jour du
+personnage et de ses contacts. Le décalage d'animation antérieur
+à 5453 et le premier écart de saut sont deux repères mesurés.
+Leur lien causal reste à établir. Le débit hybride est un
+essai de synchronisation local. Aucun changement de timing CD
+n'a été intégré au runtime.
