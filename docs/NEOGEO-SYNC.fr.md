@@ -819,6 +819,16 @@ surtout le désync de logique de jeu à la trame 4557, indépendant de
 l'animation : la WRAM du jeu diverge (`$10120A`, `$103FA0`…) alors que le BIOS
 lit les mêmes entrées (`$10FD96-$10FD9D` identiques jusqu'à la trame 4561).
 
+Ces trois résidus partagent une même variable BIOS, `$106F28`, compteur de
+phase des clignotements (le bit 0 choisit la direction d'un effet créé par le
+BIOS). Il vaut `$0B` chez MAME et `$0C` chez nous à la trame 620, et reste
+décalé de un ensuite : il est incrémenté aux mêmes trames, mais une fois de
+trop au démarrage du jeu (première incrémentation un cran plus tôt). D'où la
+parité inversée des trames 591/597/…, l'écart de 64 px de 2080 à 2120, et
+l'objet clignotant créé en plus à la trame 4557 (`$101208`/`$10120A`), sans
+changement des variables de jeu ni des entrées. C'est donc un écart
+d'ordonnancement à la transition d'écran, pas un défaut du rendu ni du noyau.
+
 `tools/neogeo_bizhawk_mame.lua` capture aussi, sous `trace`, le bloc SRAM
 `$D00000-$D0FFFF`, la shadow WRAM `$10FD80-$10FDA1` (soft-DIP) et les lectures
 de `$10FD96-$10FD97` (entrées du BIOS), utiles aux diffs.
