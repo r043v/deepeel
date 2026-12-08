@@ -649,3 +649,22 @@ cartouche ~13 trames trop tard ; `$10FD80=82` arrive donc après l'appui start
 de 578 au lieu d'avant. La relance directe au start reste le comportement
 livré ; `mslug` reste synchronisé sur HOW TO PLAY aux trames 600/720. Suite
 225/225.
+
+### Menu cartouche rendu à la première pièce (2026-12-08)
+
+Le HLE attendait l'appui start pour rendre la main à la cartouche ; la
+référence la rend à la première pièce. Un hook de trame crédite désormais les
+pièces à chaque frontière (`ng_bios_hle_frame`) et le crédit est remonté à la
+boucle garée (`credit_fresh`), qui entre dans le dispatch `$122` avec
+`$FD80=82/$FD81=02/$FDAE=03/$FDAF=01` et remet le type de record manette à 0.
+
+Comparaison pixel à pixel avec le vrai BIOS sur `mslug` (`--tas`) :
+
+```
+600 diff 0    720 diff 0    733 diff 0    736 diff 178588
+```
+
+et l'état de lancement en trame 580 concorde exactement
+(`FD80=82 FD81=03 FDAE=03 FDAF=02 D00034=0000`). La bascule HOW TO PLAY →
+jeu (733→736) reste l'écart ouvert ; la zone BIOS `$10FC00..$10FCFF` est
+peuplée en référence et nulle dans le HLE. Suite 225/225.
