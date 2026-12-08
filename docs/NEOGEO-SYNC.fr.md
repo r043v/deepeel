@@ -668,3 +668,11 @@ et l'état de lancement en trame 580 concorde exactement
 (`FD80=82 FD81=03 FDAE=03 FDAF=02 D00034=0000`). La bascule HOW TO PLAY →
 jeu (733→736) reste l'écart ouvert ; la zone BIOS `$10FC00..$10FCFF` est
 peuplée en référence et nulle dans le HLE. Suite 225/225.
+
+### Piste `$10FC00` (2026-12-08)
+
+Le watch d'écritures montre que `$10FC00..$10FCFF` est de la comptabilité
+BIOS réécrite chaque trame (son/RTC), pas un bloc du hand-off ; une seule
+écriture en trame 733. Ce n'est pas le déclencheur de la bascule 733→736.
+Prochain axe : l'état caché qui diverge en trame 734 alors que 566→733 est
+déjà identique à la référence.
