@@ -739,3 +739,31 @@ la trame 600 montre encore `HOW TO PLAY` / `CREDIT 00` : chez MAME aussi le
 crédit est à 0 dès la main, donc l'affichage n'est pas le discriminant. Le
 prochain contrôle porte sur l'état cartouche aux trames 720-740 (via
 `bz_maincpu` ré-échangé, l'image DSY étant noire par intermittence).
+
+### Décalage d'une trame des entrées BK2 (2026-12-08)
+
+Bug du parser Neo Geo, corrigé dans `src/core/dpmovie.c` : BizHawk écrit une
+ligne de `Input Log.txt` par trame du film et **la première ligne est la
+trame 1**. MAME applique la ligne `N` pendant la trame `N` ; `deepeel`
+appliquait `masks[f]` (ligne `f`), donc **une trame trop tôt**. Conséquence
+visible : le premier `Down` du film (ligne 289) manquait ou tombait avant
+l'échantillonnage VBlank, et toute la navigation du menu test glissait.
+
+Le parser décale maintenant les masques d'une trame (`masks[f]` = ligne
+`f - 1`, `masks[0] = 0`) **sans changer `out->frames`** : le compteur reste le
+nombre de lignes du film, ce qu'exige la validation TASVideos. Vérifié après
+correction contre BizHawk 2.9.1/MAME : `Down` échantillonné en trame 290, `A`
+en 293, `C` en 315, comme la référence. `DP_TAS_PAD_SHIFT` n'agit pas sur
+l'application des entrées en `--replay-only` (il ne sert qu'au reporting `k`) :
+ce n'était pas la bonne piste.
+
+Reste ouvert : même avec les entrées alignées, le curseur du menu haut niveau
+du BIOS démarre sur la ligne 0 (le titre `HARDWARE TEST`) alors que BizHawk le
+place sur la ligne 1 (`SETTING UP THE HARD DIP`) ; `deepeel` ouvre donc HARD
+DIP au lieu de SOFT DIP et `$D00227` reste à `03` (défauts LEVEL-4 / HOW TO
+PLAY). `$FD97` concorde désormais avec la référence à la phase près, donc
+l'écart est dans l'état initial du curseur, pas dans l'entrée.
+
+`tools/neogeo_bizhawk_mame.lua` capture aussi, sous `trace`, le bloc SRAM
+`$D00000-$D0FFFF` et la shadow WRAM `$10FD80-$10FDA1` (soft-DIP et entrées du
+BIOS), utiles aux prochains diffs.

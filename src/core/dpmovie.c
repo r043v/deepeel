@@ -202,9 +202,9 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
      * the LogKey defines the layout and '#' controller prefixes are ignored. */
     static const struct { const char *name; uint32_t bits; } fields[] = {
         {"Coin 1", DP_IN_Y}, {"Coin 2", DP_IN_Z}, {"Service 1", DP_IN_MODE},
-        /* BizHawk's "Service Mode" is MAME's ":DSW" Setting Mode toggle, not the live service pin: the movie
-         * pins the DSW to 0 through SyncSettings and the BIOS never re-samples it, so the press is a no-op here. */
-        {"Service Mode", 0},
+        /* BizHawk's "Service Mode" is MAME's TEST port switch (IPT_SERVICE, $300000 bit 7), the pin the BIOS
+         * samples to enter the hardware-test menu: Service 1 is only the service credit. */
+        {"Service Mode", DP_IN_TEST},
         {"1 Player Start", DP_IN_START}, {"2 Players Start", DP_IN_START << DP_IN_PORT2},
         {"P1 A", DP_IN_B1}, {"P1 B", DP_IN_B2}, {"P1 C", DP_IN_C}, {"P1 D", DP_IN_X},
         {"P1 Down", DP_IN_DOWN}, {"P1 Left", DP_IN_LEFT}, {"P1 Right", DP_IN_RIGHT}, {"P1 Up", DP_IN_UP},
@@ -309,6 +309,14 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
     }
     free(bits);
     if (!frames) goto fail;
+    /* BizHawk writes a BK2 log line per movie frame and the first line is frame 1:
+     * MAME applies line N during frame N, so line N lands one frame later than its
+     * index. deepeel frame 0 has no movie input: shift the masks one frame so that
+     * masks[f] is the pad MAME applies during deepeel frame f (line f - 1). The
+     * frame count stays the original (TASVideos validation); the unused tail line
+     * is dropped. */
+    if (frames > 1) memmove(masks + 1, masks, (size_t)(frames - 1) * sizeof *masks);
+    masks[0] = 0;
     free(log);
     free(settings);
     snprintf(out->neogeo_bios, sizeof out->neogeo_bios, "%s", *bios ? bios : "euro");

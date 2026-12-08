@@ -4,7 +4,7 @@
 #include "neogeo_machine.h"
 
 enum { NG_DP_PORT = 0x1000000, NG_DP_Z80 = 0x1010000, NG_DP_MAIN = 0x2000000, NG_DP_RAM = 0x20800 };
-enum { NG_DP_COIN1 = DP_IN_Y, NG_DP_COIN2 = DP_IN_Z, NG_DP_SERVICE = DP_IN_MODE, NG_DP_TEST = 1u << 14 };
+enum { NG_DP_COIN1 = DP_IN_Y, NG_DP_COIN2 = DP_IN_Z, NG_DP_SERVICE = DP_IN_MODE, NG_DP_TEST = DP_IN_TEST };
 enum { NG_CAPTURE_DOMAINS = 26 };
 
 typedef struct {

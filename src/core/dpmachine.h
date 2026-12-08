@@ -294,6 +294,7 @@ enum {
     DP_IN_SELECT = 1 << 7,   // Select (GB, NES, PCE); the Sega reset key
     DP_IN_C = 1 << 8,        // Mega Drive C
     DP_IN_X = 1 << 9, DP_IN_Y = 1 << 10, DP_IN_Z = 1 << 11, DP_IN_MODE = 1 << 12,   // Mega Drive six-button
+    DP_IN_TEST = 1 << 14,    // service/test switch (Neo Geo "Service Mode")
     DP_IN_PORT2 = 16         // shift of the second port
 };
 
