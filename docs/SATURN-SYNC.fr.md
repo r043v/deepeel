@@ -831,9 +831,16 @@ Première trame où WRAM +0x240 est non nul (BIOS US 1.00a réel, CUE d'origine)
   pendant au moins N trames, appariées par adresse de code) : la boucle de délai du BIOS en `$1d3c` (`dt r3` / `bf`, r3 = 3 600 000)
   dure 32 trames (6-37) chez m0boy, 33 chez Ymir et Yabause (6-38). Aucune lecture/écriture de registre n'y a lieu : la trace d'accès
   (`desync hw`) n'avait donc rien à montrer, seule la durée change. L'avance « d'une trame » est entièrement cette boucle.
-- Chiffres m0boy : boucle de 14 400 000 cycles (`dt` 1 + `bf` pris 3 = 4 cycles par tour, soit la valeur du manuel SH7604),
-  trame = 263 x 1716 cycles : 31,9 trames. Les oracles tournent environ 3 % plus lentement (≈ 4,1 cycles par tour) ; je n'ai pas isolé
-  pourquoi (Ymir modélise le cache d'instructions et les cycles d'accès BIOS 2/2/4 ; m0boy n'a pas de cache). À trancher contre le matériel
-  (doc Sega) avant de toucher m0boy : aucun correctif fait.
+- **Verdict : m0boy a raison, aucun changement.** `DT` coûte 1 cycle et `BF` pris 3 (Renesas SH-1/SH-2 Software Manual § 6.1.6, repris dans
+  `sega.saturn.memory.map/SH2.md`) : 4 cycles par tour, 14 400 000 cycles, trame = 263 x 1716 cycles, soit 31,9 trames, ce que fait m0boy
+  (32 trames, 6-37). Le BIOS active le cache (CCR = $01 à `$200003a2`) : la boucle de 4 octets est servie par le cache d'instructions, sans
+  accès bus. Ymir ne modélise pas ce cas par défaut (`emulateSH2Cache = false`) : chaque rechargement du pipeline après un `BF` pris relit la
+  ROM BIOS (accès 2 cycles), d'où 33 trames. Activé (`ymir-cache`, variante de `ymir-attract`), le cache de Ymir ralentit encore le BIOS
+  (nettoyage mémoire 8 trames au lieu de 5, boucle de délai finie après la trame 40) : l'écart est dans le coût d'accès de Ymir, pas dans m0boy.
+  Les documents Sega ne sont pas en local (seuls des liens antime.kapsi.fi figurent dans les docs) : le verdict repose sur la table de cycles.
+- HLE (`--bios-hle us-1.00a`) contre le BIOS réel (handoff) sur R-Type Leo : pas identique à l'entrée du jeu (VRAM/CRAM laissées par le
+  BIOS réel absentes, registres SH-2 et pointeurs BIOS en WRAM +$250 différents) ; la première boucle d'attente du jeu (`$0605ddd6`) se termine à
+  la même trame 180 des deux côtés, la suivante (`$0605acdc`) sort à la trame 188 en HLE contre 362 avec le BIOS réel (temps CD du BIOS réel).
+  HLE n'est donc synchrone que jusqu'à la trame 180 ; ensuite la lecture CD du BIOS réel diverge.
 - Les « spins » sans correspondance de `desync spins` sur la fin d'une capture sont la boucle d'attente de VBlank du jeu (PC identique à
   chaque fin de trame) ; Saturnus ne s'apparie pas, il rapporte le PC avec l'autre miroir de cache.
