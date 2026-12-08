@@ -780,3 +780,10 @@ compare l'image seule, pas les domaines DSY3. Les mesures de vitesse
 (10,2 ms d'émulation par trame sur les 3 000 premières trames) sont les
 mêmes avec les deux BIOS. `deepeel saturn play` accepte désormais `--tas`
 et suit la boucle de rejeu, puis rend le pad au clavier à la fin du film.
+
+## CUE à un seul BIN accepté (2026-12-08)
+
+`saturn_image.c` accepte désormais un CUE d'origine à un seul `FILE` (R-Type Leo v30 : 1 BIN, 11 pistes). Les pistes sont placées par
+leur `INDEX 01` ; un `PREGAP` (absent du fichier) décale les pistes suivantes, un `POSTGAP` est ignoré. Seule la piste 1 fournit des
+données. La TOC diffère du CUE reconstruit par pistes (piste 2 à +150 secteurs, comme sur un vrai disque), d'où une divergence de
+capture dès la trame 163 entre les deux ; à utiliser pour toute comparaison Ymir/Yabause du jeu d'origine.

@@ -1018,6 +1018,15 @@ la comparaison DSY3 associe les contours blancs du titre à ces codes dans
 les textures VDP1. Le correctif modifie l’image sans changer la VRAM VDP1,
 les registres VDP2 ni la CRAM du HLE à la trame comparée.
 
+Pour un quadrilatère déformé dont les deux bords progressent dans le même
+sens vertical, le shader VDP1 cherche par dichotomie la première travée
+qui peut couvrir la ligne de sortie et s’arrête quand les deux bords
+l’ont dépassée. Sur les longues travées obliques, il cherche aussi le
+premier pixel potentiellement visible si les codes de fin de texture
+sont désactivés. Avec ces codes actifs, le shader parcourt les texels qui
+précèdent la zone visible pour détecter une fin de travée. Le test Vulkan
+compare le résultat au rendu logiciel dans les deux modes.
+
 Avec `--dsy-window` seul, l’image composée est présentée directement dans une
 swapchain Vulkan. La présentation de l’image composée ne relit pas les pixels
 côté CPU. La décoration native affiche les trames émulées par seconde et
@@ -1055,6 +1064,15 @@ moyen consacré au rendu, à la présentation ou à la capture demandée. Sur
 sans temporisation logicielle, la mesure donne 27,2 ms d’émulation et
 0,17 ms de sortie par trame. Cette dernière mesure couvre le temps passé
 côté hôte, y compris une attente GPU éventuelle.
+
+Dans Clockwork Knight, avec les deux VDP sous Vulkan, `DEEPEEL_NO_PACE=1`
+et sans capture, le passage des maisons qui tombent est descendu à 0,6×.
+Sur 150 sondages espacés de 13 ms, le thread principal attendait une
+synchronisation DRM 87 fois et le thread d’émulation Saturn attendait un
+futex 93 fois. Le relevé date d’avant l’optimisation des longues travées
+obliques. Il ne distingue pas le rendu Vulkan de la présentation. Le
+gain de cadence sur ce passage reste à mesurer.
+
 En fenêtre Vulkan directe, le titre publie le numéro de trame au plus dix
 fois par seconde pendant le jeu pour limiter le coût de la décoration
 de la fenêtre.
