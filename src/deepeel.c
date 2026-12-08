@@ -134,6 +134,7 @@ static int cmd_maprender(int argc, char **argv);
 #include <time.h>
 #include "cli_common.h"
 #include "core/dpmachine.h"
+#include "core/emuprofile.h"
 
 static void usage(void) {
     fprintf(stderr,
@@ -1823,6 +1824,11 @@ static int cmd_neogeo(int argc, char **argv)
             goto done;
         }
         fprintf(stderr, "deepeel neogeo: replay %u frames, source %s\n", movie.frames, emu);
+        /* Recorder quirks (MAME-derived 68000 multiply timing) come from the
+         * compat profile; the runtime itself stays on the MC68000 timing. */
+        int knobs = dp_emu_profile_apply("neogeo", emu, 0);
+        if (knobs)
+            fprintf(stderr, "deepeel neogeo: compat profile applied (%d settings)\n", knobs);
         cfg.tas_masks32 = movie.masks;
         cfg.tas_frames = movie.frames;
         cfg.tas_emu = emu;

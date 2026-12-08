@@ -1,6 +1,6 @@
 # Compatibilité des émulateurs d'enregistrement : état de la synchro deepeel et m0boy
 
-État au 2026-12-02. Toutes les valeurs sont des **observations de l'outil** (machine concrète, RAM à zéro), jamais des
+État au 2026-12-09. Toutes les valeurs sont des **observations de l'outil** (machine concrète, RAM à zéro), jamais des
 mesures de matériel. Le nom d'émulateur est celui de l'API TASVideos (`deepeel tasdb emu`), jamais l'en-tête du film.
 Complète [EMULATEURS.fr.md](EMULATEURS.fr.md) (liste des révisions suivies) et [DESYNC.fr.md](DESYNC.fr.md) (méthode).
 La matrice rejouée avec le critère d'écran, révision par révision, est [COMPATIBILITE-MATRICE.fr.md](COMPATIBILITE-MATRICE.fr.md)
@@ -23,6 +23,7 @@ DSY2 alignée est demandée (le décalage d'entrée y est interdit).
 | md | `Gens` | `DP_MD_GENS=1` (lignes de 488 cycles, temps Starscream, DMA et verrou d'entrée Gens), `DP_TAS_PAD_SHIFT=1` (replay seul) | Sonic 1, film 8563S (Gens 11b), 3000 trames contre Gens-rr 11c : sans profil (campagne : 100 % de stagnation), X du joueur diverge dès la trame ~1000 (9467 contre 9469, puis 8500 contre 9466 à 2000) ; avec profil, écart ≤ 6 px à 2990 (9449 contre 9455), même zone/acte |
 | gbc | `BizHawk 2.3.2` | `DEEPEEL_TAS_RTCOFF` lu dans le film | Crystal : registres alignés sur Gambatte jusqu'à la trame 9 982 |
 | snes | lsnes / Snes9x | `DEEPEEL_TAS_SNES_COMPAT`, frontière de trame propre au pilote | voir DESYNC.fr.md (SmashManiac, Gaia) |
+| neogeo | `BizHawk 2`, `MAME` | `NG_MAME_ALU_TIMING=1` (`profiles/compat/bizhawk-neogeo.compat`) | le tableau 68000 de MAME facture 54 cycles fixes pour MULU/MULS là où le MC68000 prend 38+2n ; Metal Slug 5776M, trames 285-335 identiques avec le profil ; l'exploration garde le temps matériel |
 
 ## Tableau par émulateur
 

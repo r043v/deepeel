@@ -1,0 +1,13 @@
+# MAME-derived 68000 (MAME's m68k_in.lst table): MULU/MULS cost a flat 54 clocks
+# (38 + 16) on the 68000, where the MC68000 takes 38 + 2n (n = ones of the source
+# for MULU, 01/10 pairs of source<<1 for MULS, 38..70 total).  The Neo Geo runtime
+# defaults to the hardware timing; TAS replay asks for the recorder's table.
+platform=neogeo
+emu=BizHawk
+note=MAME 68000 table: fixed 54-clock MULU/MULS instead of the MC68000 38+2n
+NG_MAME_ALU_TIMING=1
+
+platform=neogeo
+emu=MAME
+note=MAME 68000 table: fixed 54-clock MULU/MULS instead of the MC68000 38+2n
+NG_MAME_ALU_TIMING=1

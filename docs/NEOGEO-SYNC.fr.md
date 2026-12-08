@@ -832,3 +832,35 @@ d'ordonnancement à la transition d'écran, pas un défaut du rendu ni du noyau.
 `tools/neogeo_bizhawk_mame.lua` capture aussi, sous `trace`, le bloc SRAM
 `$D00000-$D0FFFF`, la shadow WRAM `$10FD80-$10FDA1` (soft-DIP) et les lectures
 de `$10FD96-$10FD97` (entrées du BIOS), utiles aux diffs.
+
+### Fidélité matérielle du 68000 : le multiplicateur (2026-12-09)
+
+Audit des coûts de cycle que la synchronisation avait réglés sur la référence.
+Source matérielle : *M68000 8-/16-/32-Bit Microprocessors User's Manual*,
+section 8. MULU fait `38+2n` cycles, MULS `38+2n` aussi, avec `n` = nombre de
+bits à 1 de la source (MULU) ou de transitions 01/10 de la source concaténée
+avec un 0 (MULS) ; le maximum documenté est 70. Le tableau 68000 de MAME
+(`m68k_in.lst`, colonne 0) donne au contraire **54 fixes** pour les deux, une
+valeur moyenne de son cœur Musashi. BizHawk 2.9.1 utilise ce cœur pour le Neo
+Geo : 54 est donc ce que voit le film, pas ce que fait la puce.
+
+Le runtime Neo Geo activait `MD_FIXED_MULTIPLY_TIMING` pour **toutes** ses
+exécutions : l'exploration ordinaire, pas seulement le rejeu TAS, tournait donc
+sur l'approximation de l'émulateur. C'est corrigé : le multiplicateur du 68000
+suit désormais `38+2n` par défaut ; un champ `mul_fixed` du CPU et
+`NG_MAME_ALU_TIMING=1` rétablissent les 54 clocks de MAME. Le profil
+`profiles/compat/bizhawk-neogeo.compat` l'active pour les films BizHawk/MAME,
+et `deepeel neogeo explore --tas` l'applique avant de créer la machine.
+
+Les autres coûts vérifiés concordent déjà avec le manuel : opérations de bit
+sur registre de données (6/8/10/8 cycles, +4 en immédiat), calcul d'adresse
+effective (table 8-1), et DIVU/DIVS restent sur le modèle microcode variable
+(122-158 / 140-158) du runtime.
+
+Mesure de non-régression, film `mamuuuut-metalslug.bk2`, rejeu `--tas`
+(profil appliqué) : trames 1 à 360 capturées, **51/51 trames de 285 à 335
+identiques pixel par pixel** à `mslug-menu.dsy`. L'exploration sans film garde
+le temps matériel. Écart connu et assumé : MAME fixe aussi DIVU/DIVS à 140/158 ;
+les films rejoués n'en dépendent pas, le profil ne les touche donc pas tant
+qu'un rejeu complet ne l'a pas validé. Observations de l'outil, pas des
+mesures de matériel.
