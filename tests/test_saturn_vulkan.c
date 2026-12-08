@@ -243,6 +243,9 @@ int main(void)
     command_word(0x100 + 22 * 2, 0xf81f);
     draw_and_flip();
     ok &= compare(v, "changed sprite layer without VDP2 writes", sprites);
+    command_word(0x40 + 4, 0x5a4);
+    draw_and_flip();
+    ok &= compare_vdp1(v, "slanted texture spans with end codes disabled");
     dp_saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }
