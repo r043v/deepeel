@@ -309,14 +309,9 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
     }
     free(bits);
     if (!frames) goto fail;
-    /* BizHawk writes a BK2 log line per movie frame and the first line is frame 1:
-     * MAME applies line N during frame N, so line N lands one frame later than its
-     * index. deepeel frame 0 has no movie input: shift the masks one frame so that
-     * masks[f] is the pad MAME applies during deepeel frame f (line f - 1). The
-     * frame count stays the original (TASVideos validation); the unused tail line
-     * is dropped. */
-    if (frames > 1) memmove(masks + 1, masks, (size_t)(frames - 1) * sizeof *masks);
-    masks[0] = 0;
+    /* BizHawk writes one Input Log line per movie frame; the line is applied
+     * at the frame boundary (VBlank), which is where the Neo Geo machine now
+     * advances its frame counter. masks[f] is used directly for frame f. */
     free(log);
     free(settings);
     snprintf(out->neogeo_bios, sizeof out->neogeo_bios, "%s", *bios ? bios : "euro");

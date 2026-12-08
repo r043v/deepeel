@@ -740,30 +740,52 @@ crédit est à 0 dès la main, donc l'affichage n'est pas le discriminant. Le
 prochain contrôle porte sur l'état cartouche aux trames 720-740 (via
 `bz_maincpu` ré-échangé, l'image DSY étant noire par intermittence).
 
-### Décalage d'une trame des entrées BK2 (2026-12-08)
+### Frontière de trame au VBlank : la vraie cause (2026-12-08)
 
-Bug du parser Neo Geo, corrigé dans `src/core/dpmovie.c` : BizHawk écrit une
-ligne de `Input Log.txt` par trame du film et **la première ligne est la
-trame 1**. MAME applique la ligne `N` pendant la trame `N` ; `deepeel`
-appliquait `masks[f]` (ligne `f`), donc **une trame trop tôt**. Conséquence
-visible : le premier `Down` du film (ligne 289) manquait ou tombait avant
-l'échantillonnage VBlank, et toute la navigation du menu test glissait.
+Le menu test du BIOS ne sélectionnait pas le soft-DIP : le curseur du menu
+haut niveau restait sur `HARDWARE TEST` (ligne 0) et ouvrait HARD DIP au lieu
+de `SETTING UP THE CABINET`, laissant `$D00226` à `0103` (défauts LEVEL-4 /
+HOW TO PLAY) et le jeu sur son écran d'attente.
 
-Le parser décale maintenant les masques d'une trame (`masks[f]` = ligne
-`f - 1`, `masks[0] = 0`) **sans changer `out->frames`** : le compteur reste le
-nombre de lignes du film, ce qu'exige la validation TASVideos. Vérifié après
-correction contre BizHawk 2.9.1/MAME : `Down` échantillonné en trame 290, `A`
-en 293, `C` en 315, comme la référence. `DP_TAS_PAD_SHIFT` n'agit pas sur
-l'application des entrées en `--replay-only` (il ne sert qu'au reporting `k`) :
-ce n'était pas la bonne piste.
+Deux pistes ont été écartées, mesures à l'appui :
 
-Reste ouvert : même avec les entrées alignées, le curseur du menu haut niveau
-du BIOS démarre sur la ligne 0 (le titre `HARDWARE TEST`) alors que BizHawk le
-place sur la ligne 1 (`SETTING UP THE HARD DIP`) ; `deepeel` ouvre donc HARD
-DIP au lieu de SOFT DIP et `$D00227` reste à `03` (défauts LEVEL-4 / HOW TO
-PLAY). `$FD97` concorde désormais avec la référence à la phase près, donc
-l'écart est dans l'état initial du curseur, pas dans l'entrée.
+- **Décaler les masques du film** (`masks[f]` = ligne `f - 1`) alignait bien
+  les valeurs de port lues par le BIOS, mais décalait aussi l'entrée du menu
+  test : un `Down` restait perdu pendant l'initialisation du menu. Le parser
+  applique donc de nouveau **la ligne `f` à la trame `f`**, sans décalage.
+- `DP_TAS_PAD_SHIFT` n'agit pas sur l'application des entrées en `--replay-only`
+  (seulement sur le reporting `k`) : ce n'était pas la piste.
+
+La cause réelle était la **frontière de trame du runtime Neo Geo**. `s->frame`
+et l'émission `NG_FRAME` se faisaient au début du balayage visible
+(`phase == frame_phase`, phase 0). BizHawk/MAME capturent « fin de trame `N` »
+au **VBlank**, et le BIOS échantillonne les manettes à ce même VBlank. Le
+runtime avançait donc sa trame et appliquait l'entrée du film une fraction de
+trame trop tôt : l'initialisation du menu test se terminait juste après le
+premier `Down` du film, qui était ignoré.
+
+Correctif (`targets/neogeo/runtime/neogeo.c`, m0boy) : le compteur de trame,
+`NG_FRAME`, `picture_ready` et le tick HLE se font désormais dans la branche
+`VBLANK_IRQ`, au même instant que l'échantillonnage des pads. La numérotation
+deepeel coincide alors avec celle de BizHawk (fin de trame au VBlank).
+
+Vérification, film `mamuuuut-metalslug.bk2`, BIOS `euro` (`sp-s2.sp1`) :
+
+| mesure | avant | après |
+|---|---|---|
+| entrée du menu test | trame 288 (fin de trame) | trame 288, même PC que BizHawk |
+| `Down` (ligne 289) vu par le menu | non | oui, trame 290 |
+| `Down` (ligne 291) / `A` (ligne 292) | un seul `Down` puis `A` | les deux `Down` puis `A` |
+| commit soft-DIP `$D00226` | jamais | `0103 → 0107`, trame 314 |
+| image trame 285-335 | curseur une ligne trop haut | **identique pixel par pixel** à `mslug-menu.dsy` |
+| image trame 590-620 | écran HOW TO PLAY | **identique** à `mslug-img.dsy` (jeu Metal Slug) |
+
+Résidu observé : quelques trames (591, puis 597/602/607/612/617) diffèrent de
+960 pixels (une ligne du HUD) ou ~6 000 pixels pour 591, périodiquement toutes
+5 trames. C'est le compteur d'animation LSPC, qui change de phase d'une trame
+par rapport à la capture de référence ; le reste de l'image est identique.
+Ces nombres sont des observations de l'outil, pas des mesures matérielles.
 
 `tools/neogeo_bizhawk_mame.lua` capture aussi, sous `trace`, le bloc SRAM
-`$D00000-$D0FFFF` et la shadow WRAM `$10FD80-$10FDA1` (soft-DIP et entrées du
-BIOS), utiles aux prochains diffs.
+`$D00000-$D0FFFF`, la shadow WRAM `$10FD80-$10FDA1` (soft-DIP) et les lectures
+de `$10FD96-$10FD97` (entrées du BIOS), utiles aux diffs.
