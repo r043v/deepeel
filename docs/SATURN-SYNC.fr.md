@@ -787,3 +787,27 @@ et suit la boucle de rejeu, puis rend le pad au clavier à la fin du film.
 leur `INDEX 01` ; un `PREGAP` (absent du fichier) décale les pistes suivantes, un `POSTGAP` est ignoré. Seule la piste 1 fournit des
 données. La TOC diffère du CUE reconstruit par pistes (piste 2 à +150 secteurs, comme sur un vrai disque), d'où une divergence de
 capture dès la trame 163 entre les deux ; à utiliser pour toute comparaison Ymir/Yabause du jeu d'origine.
+
+## R-Type Leo, attract : sync depuis le handoff BIOS contre Ymir (2026-12-08)
+
+Méthode : BIOS US 1.00a réel des deux côtés, CUE d'origine, cartouche DRAM 4 Mo. m0boy : `saturn explore --bios-handoff BIOS`
+(handoff trame 632, PC `06004000`). Ymir : `ymir-handoff` (variante de `ymir-attract` qui continue de capturer chaque trame après
+`YMIR_HANDOFF_PC=6004000`, `YMIR_AFTER=1`), sources dans `ck-sync/r-type-leo/attract/`. Comparaison `deepeel desync mh.dsy3 yh.dsy3`.
+Sans handoff, les deux boots BIOS divergent dès la trame 38 (WRAM) : la phase BIOS n'est pas cadencée pareil.
+
+Relevés (aucun classé « fidélité matérielle m0boy » pour l'instant) :
+- **Cadence CD** : même séquence de commandes dans `cdlog`, mais m0boy charge le premier bloc de LRAM à la trame 25 après handoff, Ymir à la 10.
+  Cause : Ymir fixe le seek à 5 ticks (`kSeekTicks`, commentaire « TODO: calculate realistic seek time ») ; m0boy modélise la mécanique
+  Saturnus. Écart de l'oracle, pas un défaut m0boy. Avec `DEEPEEL_SAT_DRIVE_FAST=1` m0boy devient plus lent encore (trame 32) : pas un remède.
+- Non classés (état au handoff, Ymir vs m0boy) : RAM son `+30000..3FFFF` non nulle chez Ymir seulement ; VRAM VDP1 avec motifs `55`/`AA`
+  chez Ymir seulement (test mémoire BIOS ?) ; WRAM `+024A` `20` contre `80` ; VRAM VDP2 `+0849..` `0D` contre `00` à la trame 2.
+- Conséquence : tant que le seek de Ymir n'est pas réaliste, un lockstep trame à trame du jeu est impossible ; piste suivante = Yabause
+  (seek plus proche du matériel) ou comparer les cartes mémoire sur des évènements (fin de chargement) plutôt qu'en numéro de trame.
+
+Règle de placement : correctif de fidélité matérielle → m0boy ; le reste → patch de compatibilité séparé.
+
+## Optimisation (R-Type Leo, 0,23×)
+
+`store_bus_byte` ne met plus le `memory_hash` à jour si l'octet ne change pas (bit-identique, capture de 300 trames identique) : gain ≈ 2 %.
+Profil : `step_inner` 11,7 %, `saturn_devices_tick` 9,2 %, `store_bus_byte`+`write_bus`+`bus_offset` ≈ 21 %, `swap_side` 4,5 %.
+Piste suivante : chemin rapide MMIO/WRAM dans `write_bus` (`bus_offset` résolu par table de pages).
