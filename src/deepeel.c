@@ -148,7 +148,7 @@ static void usage(void) {
             "  deepeel neogeo explore mslug.zip --bios neogeo.zip [options]\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
-            "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--mute]\n"
+            "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
@@ -2233,7 +2233,7 @@ static int cmd_saturn(int argc, char **argv)
     int bios_handoff = 0;
     DpSaturnBiosProfile bios_profile = DP_SATURN_BIOS_DEFAULT;
     const char *saturn_tas = NULL, *dsy_pad_path = NULL;
-    int dsy_window = live, dsy_no_image = 0, mute = 0;
+    int dsy_window = live, dsy_no_image = 0, mute = 0, cart_ram = 0;
     for (int i = 4; i < argc; i++) {
         const char *opt = argv[i];
         if (!strcmp(opt, "--load") || !strcmp(opt, "--entry")) {
@@ -2290,6 +2290,7 @@ static int cmd_saturn(int argc, char **argv)
         if (i + 1 < argc && !strcmp(opt, "--tas")) { saturn_tas = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--dsy-pad")) { dsy_pad_path = argv[++i]; continue; }
         if (!strcmp(opt, "--dsy-no-image")) { dsy_no_image = 1; continue; }
+        if (!strcmp(opt, "--cart-ram-4m")) { cart_ram = 1; continue; }
         if (live && !strcmp(opt, "--mute")) { mute = 1; continue; }
         if (!strcmp(opt, "--dsy-window")) { dsy_window = 1; continue; }
         if (!live && !strcmp(opt, "--watch")) {
@@ -2337,6 +2338,7 @@ static int cmd_saturn(int argc, char **argv)
         fprintf(stderr, "deepeel saturn: %s\n", error);
         return 2;
     }
+    image.cart_ram_enabled = cart_ram;
     if (bios_path) {
         FILE *bf = fopen(bios_path, "rb");
         if (bf) {
@@ -2577,17 +2579,17 @@ static int cmd_saturn(int argc, char **argv)
                     if (seconds > 0) {
                         const double fps = speed_frames / seconds;
                         snprintf(speed, sizeof speed, "  %.1f fps  %.2fx", fps, fps / saturn_fps);
-                        if (direct) {
-                            char title[96];
-                            snprintf(title, sizeof title, "deepeel Saturn Vulkan%s", speed);
-                            dp_saturn_window_title(m, title);
-                        }
                     }
                     speed_start = completed;
                     speed_frames = 0;
                 }
-                if (!direct) {
-                    dp_fbwatch_progress(f + film_offset, frames + film_offset, f == frames);
+                if (direct) {
+                    char title[128];
+                    snprintf(title, sizeof title, "deepeel Saturn Vulkan | Frame %u%s", f, speed);
+                    dp_saturn_window_title(m, title);
+                } else {
+                    const unsigned total = live && frames == UINT32_MAX ? 0 : frames + film_offset;
+                    dp_fbwatch_progress(f + film_offset, total, f == frames);
                     if (speed[0]) dp_fbwatch_progress_info(speed);
                 }
                 if (pace && !compare_watch) {

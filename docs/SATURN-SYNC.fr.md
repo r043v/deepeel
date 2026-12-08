@@ -705,3 +705,37 @@ personnage et de ses contacts. Le décalage d'animation antérieur
 Leur lien causal reste à établir. Le débit hybride est un
 essai de synchronisation local. Aucun changement de timing CD
 n'a été intégré au runtime.
+
+## Test d’horloge audio de R-Type Leo v30
+
+Le programme mesure deux périodes du timer A du SCSP. Il acquitte le bit 6
+de MCIPD par MCIRE, puis mesure l’intervalle avec le compteur libre du SH-2
+divisé par 128. Les captures DSY3 donnent la valeur calculée par le jeu
+à l’adresse `$06082FB8`.
+
+| Capture | Trame du résultat | Valeur calculée |
+| --- | ---: | ---: |
+| Ymir, BIOS US 1.00a | 831 | 44 145 Hz |
+| m0boy, HLE US 1.00a avant correction | 163 | −26 245 Hz |
+| m0boy, HLE US 1.00a après correction | 180 | 44 090 Hz |
+
+L’écriture SH-2 dans MCIRE efface désormais les bits demandés dans MCIPD.
+La lecture de FRC haut mémorise l’octet bas jusqu’à sa lecture, ce qui
+évite de compter un faux tour de compteur lors d’une retenue entre les
+deux accès. Le budget 68000/SCSP distingue les horloges maître NTSC des
+modes 320 et 352 points. Avec ces corrections, le jeu passe le contrôle
+en BIOS HLE. Les valeurs sont des mesures réalisées par le programme
+dans les deux émulateurs.
+
+## Chargement de G.BIN dans R-Type Leo v30
+
+Le disque contient `G.BIN` (2 410 120 octets). Le programme le charge à
+`$225A8000`, un alias SH-2 de `$025A8000` dans la cartouche RAM de 4 Mio,
+puis vérifie sa signature `RTG2`. Sans cartouche, la zone renvoie `$FF`
+et les écritures sont ignorées.
+
+Avec `--cart-ram-4m` et le profil HLE US, la surveillance du bus enregistre
+`$52544732` à la destination à la trame 713. À la trame 1 100, le jeu a
+poursuivi jusqu’à `EFFECTS 98`. Une partie a ensuite été démarrée en mode
+`play`. Des défauts graphiques restent à localiser à l’aide du numéro
+de trame affiché dans le titre.

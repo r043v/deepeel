@@ -28,12 +28,6 @@ typedef struct {
     unsigned width, height;
 } SaturnCapturePicture;
 
-typedef struct SaturnSnapshot {
-    SaturnState hardware;
-    uint64_t source_hash;
-    uint32_t source[RAM_SIZE];
-} SaturnSnapshot;
-
 typedef struct {
     DpMachine machine;
     Saturn runtime;
@@ -96,26 +90,33 @@ static const uint8_t *ram_view(DpMachine *m)
     return ((DpSaturn *)m->impl)->runtime.state.wram;
 }
 
+static size_t hardware_bytes(const DpSaturn *s)
+{
+    return s->runtime.cart_ram_enabled ? sizeof(SaturnState) : offsetof(SaturnState, cart_ram);
+}
+
 static uint32_t bytes(DpMachine *m)
 {
-    (void)m;
-    return sizeof(SaturnSnapshot);
+    const DpSaturn *s = m->impl;
+    return hardware_bytes(s) + sizeof s->source_hash + sizeof s->source;
 }
 
 static void save(DpMachine *m, uint8_t *out)
 {
     const DpSaturn *s = m->impl;
-    memcpy(out + offsetof(SaturnSnapshot, hardware), &s->runtime.state, sizeof s->runtime.state);
-    memcpy(out + offsetof(SaturnSnapshot, source_hash), &s->source_hash, sizeof s->source_hash);
-    memcpy(out + offsetof(SaturnSnapshot, source), s->source, sizeof s->source);
+    const size_t hw = hardware_bytes(s);
+    memcpy(out, &s->runtime.state, hw);
+    memcpy(out + hw, &s->source_hash, sizeof s->source_hash);
+    memcpy(out + hw + sizeof s->source_hash, s->source, sizeof s->source);
 }
 
 static void load(DpMachine *m, const uint8_t *in)
 {
     DpSaturn *s = m->impl;
-    memcpy(&s->runtime.state, in + offsetof(SaturnSnapshot, hardware), sizeof s->runtime.state);
-    memcpy(&s->source_hash, in + offsetof(SaturnSnapshot, source_hash), sizeof s->source_hash);
-    memcpy(s->source, in + offsetof(SaturnSnapshot, source), sizeof s->source);
+    const size_t hw = hardware_bytes(s);
+    memcpy(&s->runtime.state, in, hw);
+    memcpy(&s->source_hash, in + hw, sizeof s->source_hash);
+    memcpy(s->source, in + hw + sizeof s->source_hash, sizeof s->source);
     s->alternate = 0;
 }
 
@@ -282,7 +283,7 @@ static uint64_t state_hash(DpMachine *m)
     const SaturnState *hw = &s->runtime.state;
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
     const uint64_t smpc_timing = ((hw->smpc_done ? hw->smpc_done - hw->cycles : 0) << 1) |
-                                 hw->master_nmi_pending;
+                                 hw->master_nmi_pending | ((uint64_t)hw->smpc_dot352 << 63);
     const uint64_t sprite_cycles = hw->sprite_end_at ? hw->sprite_end_at - hw->cycles : 0;
     const uint64_t sprite_timing = (sprite_cycles << 1) | hw->vdp1_manual_pending;
     uint64_t rtc = hw->smpc_time_set;
@@ -697,7 +698,7 @@ static int capture_handoff(DpSaturn *s)
         { "smpcrtc", hw->smpc_rtc, sizeof hw->smpc_rtc },
         { "smpcmem", hw->smem, sizeof hw->smem },
         { "satclock", satclock, sizeof satclock },
-        { "satstate", (const uint8_t *)hw, sizeof *hw },
+        { "satstate", (const uint8_t *)hw, hardware_bytes(s) },
     };
     const unsigned extra_count = sizeof extra / sizeof *extra;
     unsigned n = domains(&s->machine, blocks, 32 - extra_count);
@@ -885,7 +886,7 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     dp_sha256_hex(r->disc, r->disc_size, identity.disc);
     if (interrupted && interrupted()) { free(cache); return 0; }
     dp_sha256_hex((const uint8_t *)&s->image->toc, sizeof s->image->toc, identity.toc);
-    dp_sha256_hex((const uint8_t *)&r->state, sizeof r->state, identity.initial);
+    dp_sha256_hex((const uint8_t *)&r->state, hardware_bytes(s), identity.initial);
     dp_sha256_hex((const uint8_t *)build_id, strlen(build_id), identity.build);
     char key[65];
     dp_sha256_hex((const uint8_t *)&identity, sizeof identity, key);

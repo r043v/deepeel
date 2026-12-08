@@ -76,6 +76,19 @@ fenêtre de 64 Kio, conformément au guide Sega *Saturn System Library User’s
 Guide* pour la capacité interne. Les services BUP du HLE autonome restent
 partiels.
 
+`--cart-ram-4m` insère une cartouche de RAM de 4 Mio en mode `play` ou
+`explore`. Elle répond avec l’identifiant `$5C` et expose la RAM de
+`$02400000` à `$027FFFFF`. Exemple de lancement de R-Type Leo v30 avec le
+profil HLE US et un CUE compatible avec le lecteur Saturn de deepeel.
+
+```sh
+deepeel saturn play "R-Type Leo.cue" --bios-hle us-1.00a --cart-ram-4m
+```
+
+Le titre de la fenêtre indique le numéro de trame à partir de 1. Pour
+rapprocher un défaut graphique d’une capture DSY3, garder le même disque,
+le même profil de démarrage et les mêmes entrées manette.
+
 ```sh
 DEEPEEL_SAT_HANDOFF=natif.dsy3 deepeel saturn explore disque.cue \
   --bios-handoff bios.bin --dsy-run jeu.dsy3 --dsy-frames 1 --dsy-no-image

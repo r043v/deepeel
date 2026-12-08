@@ -15,6 +15,30 @@ static int compare_step(Saturn *native, Saturn *interp, int expected)
 int main(void)
 {
     static Saturn native, interp;
+    const uint32_t cart_alias = 0x20000000u + SATURN_CART_RAM_BASE;
+    saturn_reset(&native, cart_alias, SATURN_WRAM_H + 0xfffc);
+    saturn_poke(&native, cart_alias, 0xe1);
+    if (saturn_peek(&native, SATURN_CART_RAM_BASE) != 0xff ||
+        saturn_peek(&native, 0x24ffffff) != 0xff)
+        return EXIT_FAILURE;
+    native.cart_ram_enabled = 1;
+    saturn_reset(&native, cart_alias, SATURN_WRAM_H + 0xfffc);
+    saturn_poke(&native, cart_alias, 0xe1); // mov #1,r1
+    saturn_poke(&native, cart_alias + 1, 0x01);
+    saturn_poke(&native, cart_alias + SATURN_CART_RAM_SIZE - 1, 0x5a);
+    if (saturn_peek(&native, SATURN_CART_RAM_BASE) != 0xe1 ||
+        saturn_peek(&native, SATURN_CART_RAM_BASE + SATURN_CART_RAM_SIZE - 1) != 0x5a ||
+        saturn_peek(&native, cart_alias + SATURN_CART_RAM_SIZE) != 0xff ||
+        saturn_peek(&native, 0x24ffffff) != 0x5c ||
+        !saturn_step(&native) || native.state.cpu.r[1] != 1) {
+        fputs("4 MiB cartridge bus mapping diverged\n", stderr);
+        return EXIT_FAILURE;
+    }
+    saturn_reset(&native, cart_alias, SATURN_WRAM_H + 0xfffc);
+    if (!native.cart_ram_enabled || saturn_peek(&native, SATURN_CART_RAM_BASE) != 0)
+        return EXIT_FAILURE;
+    native.cart_ram_enabled = 0;
+
     static const uint8_t program[] = {
         0xe1, 0x01, // mov #1,r1 (native)
         0xa0, 0x00, // bra to +6 (interpreter)
@@ -72,6 +96,40 @@ int main(void)
             fputs("conditional delay-slot timing diverged\n", stderr);
             return EXIT_FAILURE;
         }
+    }
+    static const uint8_t scsp_write[] = { 0x20, 0x11 }; // mov.w r1,@r0
+    saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
+    if (!saturn_load(&native, SATURN_WRAM_H, scsp_write, sizeof scsp_write))
+        return EXIT_FAILURE;
+    native.state.cpu.r[0] = 0x25b0042e;
+    native.state.cpu.r[1] = 0x40;
+    saturn_poke(&native, 0x05b0042d, 0xc0);
+    interp = native;
+    interp.interp_only = 1;
+    if (!compare_step(&native, &interp, 1) ||
+        saturn_peek(&native, 0x05b0042d) != 0x80) {
+        fputs("MCIRE did not clear only the requested SCSP pending bit\n", stderr);
+        return EXIT_FAILURE;
+    }
+    static const uint8_t frc_reads[] = {
+        0x60, 0x10, // mov.b @r1,r0
+        0x60, 0x20, // mov.b @r2,r0
+    };
+    saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
+    if (!saturn_load(&native, SATURN_WRAM_H, frc_reads, sizeof frc_reads))
+        return EXIT_FAILURE;
+    native.state.cpu.r[1] = 0xfffffe12u;
+    native.state.cpu.r[2] = 0xfffffe13u;
+    saturn_poke(&native, 0xfffffe16u, 3); // external clock, advance explicitly below
+    saturn_poke(&native, 0xfffffe12u, 0x12);
+    saturn_poke(&native, 0xfffffe13u, 0xff);
+    if (!saturn_step(&native) || native.state.cpu.r[0] != 0x12)
+        return EXIT_FAILURE;
+    saturn_poke(&native, 0xfffffe12u, 0x13);
+    saturn_poke(&native, 0xfffffe13u, 0);
+    if (!saturn_step(&native) || native.state.cpu.r[0] != UINT32_MAX) {
+        fputs("FRC low byte did not retain the value latched by the high byte read\n", stderr);
+        return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
 }

@@ -15,6 +15,9 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Désynchronisation Saturn
 
+- Le titre de la fenêtre Saturn affiche le numéro de chaque trame présentée.
+- Saturn accepte `--cart-ram-4m` en jeu et en exploration pour insérer une cartouche de RAM de 4 Mio.
+
 - La capture DSY3 peut enregistrer les tampons d'affichage et de dessin du VDP1 avec `DEEPEEL_SAT_DSY_VDP1_FB=1`.
 - Le VDP2 réplique les écritures CRAM dans les deux banques en mode RGB555 à 1024 couleurs. Les rendus logiciel et Vulkan appliquent les décalages de couleurs de la couche visible. Les rapports DSY nomment les registres VDP2 qui divergent.
 - Le HLE Saturn accepte les profils `jp-1.00` et `us-1.00a` sans fichier BIOS. DSY3 compare ces profils au démarrage natif au premier PC de l’IP. Le cache d’état natif est accessible via `--bios-handoff`.
