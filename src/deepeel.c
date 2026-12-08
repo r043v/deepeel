@@ -2505,6 +2505,7 @@ static int cmd_saturn(int argc, char **argv)
         const double saturn_fps = 59.82;
         const int64_t frame_period_ns = 16716817;
         struct timespec speed_start = {0};
+        struct timespec last_title = {0};
         unsigned speed_frames = 0;
         char speed[64] = "";
         uint64_t emulation_ns = 0, output_ns = 0;
@@ -2584,9 +2585,14 @@ static int cmd_saturn(int argc, char **argv)
                     speed_frames = 0;
                 }
                 if (direct) {
-                    char title[128];
-                    snprintf(title, sizeof title, "deepeel Saturn Vulkan | Frame %u%s", f, speed);
-                    dp_saturn_window_title(m, title);
+                    const int64_t title_elapsed = (int64_t)(completed.tv_sec - last_title.tv_sec) *
+                                                 INT64_C(1000000000) + completed.tv_nsec - last_title.tv_nsec;
+                    if (f == 1 || f == frames || title_elapsed >= INT64_C(100000000)) {
+                        char title[128];
+                        snprintf(title, sizeof title, "deepeel Saturn Vulkan | Frame %u%s", f, speed);
+                        dp_saturn_window_title(m, title);
+                        last_title = completed;
+                    }
                 } else {
                     const unsigned total = live && frames == UINT32_MAX ? 0 : frames + film_offset;
                     dp_fbwatch_progress(f + film_offset, total, f == frames);

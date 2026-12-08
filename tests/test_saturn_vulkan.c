@@ -65,6 +65,19 @@ static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
     return 1;
 }
 
+static int compare_vdp1(DpSaturnVulkan *v, const char *name)
+{
+    static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
+    const unsigned buffer = saturn.state.vdp1_draw_fb ^ 1u;
+    const uint8_t *visible = saturn.state.framebuffer[buffer];
+    if (dp_saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer) &&
+        compare(v, name, NULL) &&
+        dp_saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
+        !memcmp(framebuffer, visible, sizeof framebuffer)) return 1;
+    fprintf(stderr, "%s: VDP1 Vulkan rasterization differs from software\n", name);
+    return 0;
+}
+
 static void fill(uint8_t *bytes, size_t count)
 {
     uint32_t rng = 1;
@@ -162,6 +175,7 @@ int main(void)
     saturn.state.vdp1[19] = 3;
     saturn.state.vdp1[0x20] = 0x80;
     draw_and_flip();
+    ok &= compare_vdp1(v, "diagonal line");
     ok &= compare(v, "VDP1 direct color composition", sprites);
     for (unsigned i = 0; i < 512 * 256; ++i) {
         const uint16_t expected = i % 513 == 0 && i / 513 < 4 ? 0xfc00 : 0;
@@ -169,6 +183,30 @@ int main(void)
         fprintf(stderr, "VDP1 raw framebuffer differs at %u\n", i);
         ok = 0;
         break;
+    }
+
+    memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+    command_word(4, 0x0028);
+    command_word(8, 0x20);
+    command_word(10, 0x0108);
+    command_word(12, 32);
+    command_word(14, 40);
+    command_word(16, 7);
+    command_word(18, 9);
+    command_word(0x20, 0x8000);
+    for (unsigned i = 0; i < 64; ++i) command_word(0x100 + i * 2, 0x83e0);
+    static const unsigned anchor_rows[] = {40, 36, 31};
+    for (unsigned i = 0; i < sizeof anchor_rows / sizeof *anchor_rows; ++i) {
+        command_word(0, 0x0601 + i * 0x0400);
+        draw_and_flip();
+        ok &= compare_vdp1(v, "scaled sprite vertical anchor");
+        ok &= compare(v, "scaled sprite anchor bounds", sprites);
+        const unsigned top = anchor_rows[i];
+        if (sprites[(top - 1) * 512 + 32] || sprites[(top + 10) * 512 + 32] ||
+            sprites[top * 512 + 32] != 0x83e0 || sprites[(top + 9) * 512 + 32] != 0x83e0) {
+            fprintf(stderr, "VDP1 scaled sprite has incorrect Y bounds for anchor %u\n", i);
+            ok = 0;
+        }
     }
 
     memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
@@ -192,6 +230,7 @@ int main(void)
     for (unsigned i = 0; i < 4; ++i) command_word(0x800 + i * 2, 0x3333 + i * 876);
     command_word(0x60, 0x8000);
     draw_and_flip();
+    ok &= compare_vdp1(v, "Gouraud textured quad with mesh and clipping");
     ok &= compare(v, "Gouraud textured quad with mesh and clipping", sprites);
     reg(0x04, 0x000c);
     reg(0x08, 0x01a0);

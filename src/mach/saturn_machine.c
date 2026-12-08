@@ -101,9 +101,17 @@ static uint32_t bytes(DpMachine *m)
     return hardware_bytes(s) + sizeof s->source_hash + sizeof s->source;
 }
 
+static void sync_vdp1(DpSaturn *s)
+{
+    if (!s->runtime.access_vdp1) return;
+    s->runtime.access_vdp1(s, 0, SATURN_VDP1_READ);
+    s->runtime.access_vdp1(s, 1, SATURN_VDP1_READ);
+}
+
 static void save(DpMachine *m, uint8_t *out)
 {
-    const DpSaturn *s = m->impl;
+    DpSaturn *s = m->impl;
+    sync_vdp1(s);
     const size_t hw = hardware_bytes(s);
     memcpy(out, &s->runtime.state, hw);
     memcpy(out + hw, &s->source_hash, sizeof s->source_hash);
@@ -113,6 +121,10 @@ static void save(DpMachine *m, uint8_t *out)
 static void load(DpMachine *m, const uint8_t *in)
 {
     DpSaturn *s = m->impl;
+    if (s->runtime.access_vdp1) {
+        s->runtime.access_vdp1(s, 0, SATURN_VDP1_OVERWRITE);
+        s->runtime.access_vdp1(s, 1, SATURN_VDP1_OVERWRITE);
+    }
     const size_t hw = hardware_bytes(s);
     memcpy(&s->runtime.state, in, hw);
     memcpy(&s->source_hash, in + hw, sizeof s->source_hash);
@@ -476,6 +488,25 @@ static uint64_t frame(DpMachine *m)
 }
 
 // DSY1 blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
+#ifdef DP_HAS_SATURN_VULKAN
+static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
+{
+    DpSaturn *s = user;
+    if (!s->video) return 0;
+    if (dp_saturn_vulkan_draw_vdp1(s->video, vram, buffer)) return 1;
+    s->runtime.draw_vdp1 = NULL;
+    fprintf(stderr, "Saturn VDP1: Vulkan draw failed, using software\n");
+    return 0;
+}
+static void saturn_access_vdp1(void *user, unsigned buffer, SaturnVdp1Access access)
+{
+    DpSaturn *s = user;
+    if (s->video && !dp_saturn_vulkan_access_vdp1(s->video, buffer,
+                                               s->runtime.state.framebuffer[buffer], access))
+        fprintf(stderr, "Saturn VDP1: Vulkan framebuffer readback failed\n");
+}
+#endif
+
 int dp_saturn_window_start(DpMachine *m, const char *title)
 {
 #ifdef DP_HAS_GUI
@@ -497,6 +528,11 @@ int dp_saturn_window_start(DpMachine *m, const char *title)
         return 0;
     }
     s->direct_window = 1;
+    if (getenv("DEEPEEL_SATURN_VDP1_VULKAN")) {
+        s->runtime.draw_vdp1 = saturn_draw_vdp1;
+        s->runtime.access_vdp1 = saturn_access_vdp1;
+        fprintf(stderr, "Saturn VDP1: Vulkan rasterizer enabled\n");
+    }
     fprintf(stderr, "Saturn video: Vulkan direct presentation\n");
     return 1;
 #else
@@ -542,8 +578,11 @@ int dp_saturn_window_closed(DpMachine *m)
 static void close_video_after_error(DpSaturn *s)
 {
     fprintf(stderr, "Saturn video: Vulkan frame failed, using software\n");
+    sync_vdp1(s);
     dp_saturn_vulkan_close(s->video);
     s->video = NULL;
+    s->runtime.draw_vdp1 = NULL;
+    s->runtime.access_vdp1 = NULL;
     s->direct_window = 0;
 }
 #endif
@@ -646,6 +685,7 @@ static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
         out[n++] = d[i];
     }
     if (max - n >= 2 && getenv("DEEPEEL_SAT_DSY_VDP1_FB")) {
+        sync_vdp1(s);
         const unsigned draw = hw->vdp1_draw_fb;
         out[n++] = (DpDomain){ "vdp1display", hw->framebuffer[draw ^ 1], sizeof hw->framebuffer[0] };
         out[n++] = (DpDomain){ "vdp1draw", hw->framebuffer[draw], sizeof hw->framebuffer[0] };
@@ -675,6 +715,7 @@ int dp_saturn_capture_picture(DpMachine *m, DpDsyWriter *writer, uint32_t frame,
 static int capture_handoff(DpSaturn *s)
 {
     saturn_flush(&s->runtime);
+    sync_vdp1(s);
     const int omit_image = s->omit_capture_image;
     s->omit_capture_image = 1;
     DpDomain blocks[32];

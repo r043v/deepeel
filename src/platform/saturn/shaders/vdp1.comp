@@ -10,10 +10,13 @@ layout(std430, binding = 3) readonly buffer SpriteMemory {
     uint words[];
 } memory;
 
+layout(push_constant) uniform Draw { uint wordOffset; } draw;
+
 int row;
 ivec2 systemClip;
 ivec4 userClip;
 ivec2 origin;
+uint scanline[512];
 
 uint readByte(uint address)
 {
@@ -38,7 +41,7 @@ void plot(int x, int y, uint mode, uint color)
         if (inside == ((mode & 0x200u) != 0u)) return;
     }
     if ((mode & 0x100u) != 0u && ((x ^ y) & 1) != 0) return;
-    sprites.pixels[row * 512 + x] = color;
+    scanline[x] = color;
 }
 
 bool texel(uint mode, uint palette, uint source, uint width, uint x, uint y, out uint color, out bool endCode)
@@ -176,7 +179,7 @@ void main()
     systemClip = ivec2(511, 255);
     userClip = ivec4(0, 0, 511, 255);
     origin = ivec2(0);
-    for (int x = 0; x < 512; ++x) sprites.pixels[row * 512 + x] = 0u;
+    for (int x = 0; x < 512; ++x) scanline[x] = 0u;
 
     uint address = 0u;
     uint returnAddress = 0u;
@@ -210,8 +213,8 @@ void main()
                 uint anchor = (ctrl >> 8) & 15u;
                 if (anchor != 0u) {
                     uint horizontal = anchor & 3u, vertical = anchor >> 2;
-                    a -= ivec2(horizontal == 2u ? p[1].x / 2 : horizontal == 3u ? p[1].x : 0,
-                               vertical == 1u ? p[1].y / 2 : vertical == 2u ? p[1].y : 0);
+                    a -= ivec2(horizontal == 2u ? p[1].x >> 1 : horizontal == 3u ? p[1].x : 0,
+                               vertical == 2u ? p[1].y >> 1 : vertical == 3u ? p[1].y : 0);
                     c = a + p[1];
                 }
                 a += origin;
@@ -242,5 +245,11 @@ void main()
             break;
         }
         address &= 0x7ffffu;
+    }
+    // Store two big-endian bus pixels per storage word.
+    for (int x = 0; x < 512; x += 2) {
+        uint a = scanline[x], b = scanline[x + 1];
+        sprites.pixels[draw.wordOffset + row * 256 + x / 2] =
+            (a >> 8) | ((a & 255u) << 8) | ((b >> 8) << 16) | ((b & 255u) << 24);
     }
 }

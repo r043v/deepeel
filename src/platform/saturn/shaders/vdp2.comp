@@ -12,17 +12,19 @@ layout(std430, binding = 0) readonly buffer VideoMemory {
 layout(std430, binding = 1) readonly buffer SpriteFramebuffer {
     uint words[];   // the displayed VDP1 framebuffer, big-endian bus bytes packed little-endian into words
 } sprites;
-uint spriteByte(uint address)
-{
-    return (sprites.words[address >> 2u] >> ((address & 3u) * 8u)) & 255u;
-}
 layout(std430, binding = 2) writeonly buffer Framebuffer {
     uint pixels[];
 } frame;
 layout(push_constant) uniform Frame {
     uint width;
     uint height;
+    uint spriteWordOffset;
 } screen;
+uint spriteByte(uint address)
+{
+    return (sprites.words[screen.spriteWordOffset + (address >> 2u)] >> ((address & 3u) * 8u)) & 255u;
+}
+
 
 uint byteAt(uint word, uint offset)
 {

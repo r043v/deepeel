@@ -33,8 +33,9 @@ struct DpSaturnVulkan {
     VkDeviceMemory memory, staging_memory;
     uint8_t *mapped;
     uint8_t shadow[VIDEO_BYTES + VDP1_BYTES + SPRITE_BYTES];
-    int uploaded_vdp1, uploaded_vdp2, frame_valid, rgb_valid, in_flight;
-    unsigned host_valid;
+    int uploaded_vdp1, uploaded_vdp1_vram, uploaded_vdp2, frame_valid, rgb_valid, in_flight;
+    unsigned host_valid, resident_vdp1, synced_vdp1;
+    unsigned sprite_bank;
     VkDeviceSize sprite_offset, frame_offset, vdp1_offset;
     VkDescriptorSetLayout bindings;
     VkDescriptorPool descriptors;
@@ -176,7 +177,7 @@ static int open_buffer(DpSaturnVulkan *v)
     vkGetPhysicalDeviceProperties(v->physical, &props);
     VkDeviceSize alignment = props.limits.minStorageBufferOffsetAlignment;
     v->sprite_offset = align_offset(VIDEO_BYTES, alignment);
-    v->frame_offset = align_offset(v->sprite_offset + SPRITE_BYTES, alignment);
+    v->frame_offset = align_offset(v->sprite_offset + 3 * SPRITE_BYTES, alignment);
     v->vdp1_offset = align_offset(v->frame_offset + FRAME_BYTES + DP_SATURN_DSY_IMAGE_BYTES, alignment);
     VkDeviceSize size = v->vdp1_offset + VDP1_BYTES;
     const VkBufferUsageFlags transfer = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
@@ -231,7 +232,7 @@ static int open_descriptors(DpSaturnVulkan *v)
 
     const VkDescriptorBufferInfo buffers[] = {
         { v->buffer, 0, VIDEO_BYTES },
-        { v->buffer, v->sprite_offset, SPRITE_BYTES },
+        { v->buffer, v->sprite_offset, 3 * SPRITE_BYTES },
         { v->buffer, v->frame_offset, FRAME_BYTES + DP_SATURN_DSY_IMAGE_BYTES },
         { v->buffer, v->vdp1_offset, VDP1_BYTES },
     };
@@ -269,7 +270,7 @@ static int create_pipeline(DpSaturnVulkan *v, const uint32_t *code, size_t size,
 
 static int open_pipeline(DpSaturnVulkan *v, uint32_t family)
 {
-    const VkPushConstantRange push = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 2 * sizeof(uint32_t) };
+    const VkPushConstantRange push = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 3 * sizeof(uint32_t) };
     const VkPipelineLayoutCreateInfo layout = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
         .pSetLayouts = &v->bindings, .pushConstantRangeCount = 1, .pPushConstantRanges = &push,
@@ -429,9 +430,13 @@ static int render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
     const SaturnState *state = &s->state;
     const unsigned tvmd = (state->vdp2_regs[0] << 8) | state->vdp2_regs[1];
     const unsigned vres = (tvmd >> 4) & 3;
+    const unsigned visible = state->vdp1_draw_fb ^ 1u;
+    const unsigned bank = v->resident_vdp1 & (1u << visible) ? 1u + visible : 0u;
+    const VkDeviceSize sprite_offset = v->sprite_offset + bank * SPRITE_BYTES;
     const uint32_t dimensions[] = {
         ((tvmd & 1) ? 352u : 320u) * ((tvmd & 2) ? 2u : 1u),
         (vres == 0 ? 224u : vres == 1 ? 240u : 256u) * ((tvmd & 0xc0) == 0xc0 ? 2u : 1u),
+        bank * SPRITE_BYTES / sizeof(uint32_t),
     };
     const size_t frame_size = (size_t)dimensions[0] * dimensions[1] * sizeof *argb;
     if (v->in_flight) {
@@ -466,17 +471,17 @@ static int render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
         v->uploaded_vdp2 = 1;
     }
     const int vdp2_changed = uploads != 0;
-    // The sprite plane is the framebuffer the display shows (the VDP1 draws into the other one until the next
-    // exchange); uploaded as raw big-endian bus bytes, no command-list execution on the GPU any more.
     uint32_t sprite_uploads = 0;
-    if (display_on || sprites) {
-        sprite_uploads = upload_changed(v, state->framebuffer[state->vdp1_draw_fb ^ 1], SPRITE_BYTES, v->uploaded_vdp1,
-                                        v->shadow + VIDEO_BYTES + VDP1_BYTES, v->sprite_offset, upload + uploads);
+    if ((display_on || sprites) && !bank) {
+        sprite_uploads = upload_changed(v, state->framebuffer[visible], SPRITE_BYTES, v->uploaded_vdp1,
+                                        v->shadow + VIDEO_BYTES + VDP1_BYTES, sprite_offset, upload + uploads);
         v->uploaded_vdp1 = 1;
     }
     uploads += sprite_uploads;
-    const int compose = display_on && (!v->frame_valid || vdp2_changed || sprite_uploads);
-    if (sprite_uploads) {
+    const int sprite_changed = sprite_uploads || v->sprite_bank != bank;
+    v->sprite_bank = bank;
+    const int compose = display_on && (!v->frame_valid || vdp2_changed || sprite_changed);
+    if (sprite_changed) {
         v->frame_valid = 0;
         v->host_valid &= ~HOST_SPRITES;
     }
@@ -559,7 +564,7 @@ static int render(DpSaturnVulkan *v, const Saturn *s, uint16_t *sprites,
         uint32_t count = 0;
         if (readback & HOST_ARGB) download[count++] = (VkBufferCopy){ v->frame_offset, v->frame_offset, frame_size };
         if (readback & HOST_RGB) download[count++] = (VkBufferCopy){ rgb_offset, rgb_offset, DP_SATURN_DSY_IMAGE_BYTES };
-        if (readback & HOST_SPRITES) download[count++] = (VkBufferCopy){ v->sprite_offset, v->sprite_offset, SPRITE_BYTES };
+        if (readback & HOST_SPRITES) download[count++] = (VkBufferCopy){ sprite_offset, sprite_offset, SPRITE_BYTES };
         vkCmdCopyBuffer(v->command, v->buffer, v->staging, count, download);
     }
     if (readback) {
@@ -612,7 +617,7 @@ finish:
 #endif
     }
     if (host_requested & HOST_SPRITES) {
-        const uint8_t *bytes = v->mapped + v->sprite_offset;
+        const uint8_t *bytes = v->mapped + sprite_offset;
         for (size_t i = 0; i < 512 * 256; ++i) sprites[i] = (uint16_t)((bytes[i * 2] << 8) | bytes[i * 2 + 1]);
     }
     *width = dimensions[0];
@@ -630,4 +635,101 @@ int dp_saturn_vulkan_capture(DpSaturnVulkan *v, const Saturn *s, uint8_t rgb[DP_
 {
     unsigned width, height;
     return render(v, s, NULL, NULL, rgb, &width, &height);
+}
+
+static int wait_commands(DpSaturnVulkan *v)
+{
+    if (!v->in_flight) return 1;
+    if (vkWaitForFences(v->device, 1, &v->fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return 0;
+    v->in_flight = 0;
+    return 1;
+}
+
+static int begin_commands(DpSaturnVulkan *v)
+{
+    const VkCommandBufferBeginInfo begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    return vkResetCommandPool(v->device, v->commands, 0) == VK_SUCCESS &&
+           vkResetFences(v->device, 1, &v->fence) == VK_SUCCESS &&
+           vkBeginCommandBuffer(v->command, &begin) == VK_SUCCESS;
+}
+
+static int submit_commands(DpSaturnVulkan *v)
+{
+    const VkSubmitInfo submit = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &v->command,
+    };
+    if (vkEndCommandBuffer(v->command) != VK_SUCCESS ||
+        vkQueueSubmit(v->queue, 1, &submit, v->fence) != VK_SUCCESS) return 0;
+    v->in_flight = 1;
+    return 1;
+}
+
+int dp_saturn_vulkan_draw_vdp1(DpSaturnVulkan *v, const uint8_t *vram, unsigned buffer)
+{
+    if (!wait_commands(v) || !begin_commands(v)) return 0;
+    VkBufferCopy input[VDP1_BYTES / UPLOAD_PAGE];
+    const uint32_t count = upload_changed(v, vram, VDP1_BYTES, v->uploaded_vdp1_vram,
+                                          v->shadow + VIDEO_BYTES, v->vdp1_offset, input);
+    if (v->staging && count) {
+        vkCmdCopyBuffer(v->command, v->staging, v->buffer, count, input);
+        const VkMemoryBarrier upload = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+        };
+        vkCmdPipelineBarrier(v->command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 1, &upload, 0, NULL, 0, NULL);
+    }
+
+    const uint32_t word_offset = (1u + buffer) * SPRITE_BYTES / sizeof(uint32_t);
+    vkCmdBindDescriptorSets(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->layout, 0, 1, &v->set, 0, NULL);
+    vkCmdBindPipeline(v->command, VK_PIPELINE_BIND_POINT_COMPUTE, v->vdp1);
+    vkCmdPushConstants(v->command, v->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof word_offset, &word_offset);
+    vkCmdDispatch(v->command, 8, 1, 1);
+    const VkMemoryBarrier output = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_HOST_READ_BIT,
+    };
+    vkCmdPipelineBarrier(v->command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT |
+                         VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &output, 0, NULL, 0, NULL);
+    if (!submit_commands(v)) return 0;
+    v->uploaded_vdp1_vram = 1;
+    v->resident_vdp1 |= 1u << buffer;
+    v->synced_vdp1 &= ~(1u << buffer);
+    if (v->sprite_bank == 1u + buffer) {
+        v->frame_valid = 0;
+        v->host_valid &= ~HOST_SPRITES;
+    }
+    return 1;
+}
+
+int dp_saturn_vulkan_access_vdp1(DpSaturnVulkan *v, unsigned buffer,
+                               uint8_t *framebuffer, SaturnVdp1Access access)
+{
+    const unsigned bit = 1u << buffer;
+    if (!(v->resident_vdp1 & bit)) return 1;
+    if (access != SATURN_VDP1_OVERWRITE && !(v->synced_vdp1 & bit)) {
+        if (!wait_commands(v)) return 0;
+        const VkDeviceSize offset = v->sprite_offset + (1u + buffer) * SPRITE_BYTES;
+        if (v->staging) {
+            if (!begin_commands(v)) return 0;
+            const VkBufferCopy copy = { offset, offset, SPRITE_BYTES };
+            vkCmdCopyBuffer(v->command, v->buffer, v->staging, 1, &copy);
+            const VkMemoryBarrier readback = {
+                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+            };
+            vkCmdPipelineBarrier(v->command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                                 0, 1, &readback, 0, NULL, 0, NULL);
+            if (!submit_commands(v) || !wait_commands(v)) return 0;
+        }
+        memcpy(framebuffer, v->mapped + offset, SPRITE_BYTES);
+        v->synced_vdp1 |= bit;
+    }
+    if (access != SATURN_VDP1_READ) v->resident_vdp1 &= ~bit;
+    return 1;
 }

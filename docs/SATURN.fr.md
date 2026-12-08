@@ -998,10 +998,14 @@ Avec `--dsy-window`, la fenêtre et le domaine DSY `image` partagent le rendu
 de la trame. La capture conserve son recadrage RGB888 de 320 × 224 pixels.
 
 Sur PC, Vulkan est essayé lors du premier rendu. Le VDP1 rasterise sa liste
-de commandes, puis le VDP2 compose les fonds, résout les palettes et intègre
-les sprites. Les deux passes partagent le framebuffer VDP1 en mémoire locale
-au GPU. Les mémoires vidéo visibles sur le bus Saturn restent dans l’état
-émulé. Le moteur compare leur contenu au miroir précédent et envoie les pages
+de commandes en logiciel par défaut. Le VDP2 compose les fonds, résout les
+palettes et intègre le framebuffer VDP1 sur GPU. Dans la fenêtre de jeu,
+`DEEPEEL_SATURN_VDP1_VULKAN=1` active la rasterisation VDP1 expérimentale
+sur GPU. Chaque commande de lancement traite la liste avec la VRAM en vigueur
+et écrit dans le tampon de dessin GPU. Le VDP2 lit directement le tampon GPU
+affiché. Un accès du SH-2 ou du DMA au framebuffer, une sauvegarde d’état ou
+une capture des tampons synchronise les pixels nécessaires côté hôte.
+Le moteur compare les mémoires vidéo au miroir précédent et envoie les pages
 modifiées par groupes de pages contiguës. Sur un GPU intégré, si Vulkan
 fournit une allocation locale et cohérente visible du CPU, les pages sont
 écrites directement dans cette allocation et la capture peut la lire sans
@@ -1015,8 +1019,8 @@ les textures VDP1. Le correctif modifie l’image sans changer la VRAM VDP1,
 les registres VDP2 ni la CRAM du HLE à la trame comparée.
 
 Avec `--dsy-window` seul, l’image composée est présentée directement dans une
-swapchain Vulkan. Aucun pixel ne revient côté CPU pendant le rendu de la
-fenêtre. La décoration native affiche les trames émulées par seconde et
+swapchain Vulkan. La présentation de l’image composée ne relit pas les pixels
+côté CPU. La décoration native affiche les trames émulées par seconde et
 le rapport au temps réel NTSC (59,82 trames/s), par exemple `72.0 fps  1.20x`
 avec `DEEPEEL_NO_PACE=1`. Dans ce mode, Vulkan choisit une présentation
 immédiate ou de type mailbox si le pilote la propose.
@@ -1051,6 +1055,17 @@ moyen consacré au rendu, à la présentation ou à la capture demandée. Sur
 sans temporisation logicielle, la mesure donne 27,2 ms d’émulation et
 0,17 ms de sortie par trame. Cette dernière mesure couvre le temps passé
 côté hôte, y compris une attente GPU éventuelle.
+En fenêtre Vulkan directe, le titre publie le numéro de trame au plus dix
+fois par seconde pendant le jeu pour limiter le coût de la décoration
+de la fenêtre.
+
+Le VDP1 place les sprites redimensionnés selon leur ancre verticale
+haute, centrale ou basse, dans le rendu logiciel comme dans Vulkan.
+Dans Clockwork Knight, l’ancre basse erronée pouvait placer le personnage
+une hauteur de sprite trop bas et le faire apparaître enfoncé dans les
+cubes à lettres. La correction a été vérifiée en jeu avec Vulkan. Le
+test de parité contrôle les bornes Y des trois ancrages.
+
 Dans une capture sans image de 240 trames, la suppression des lectures
 WRAM redondantes de l’observateur de bus fait passer le temps d’émulation
 de 27,7 à 25,3 ms par trame sur la même machine. Les domaines DSY conservés
