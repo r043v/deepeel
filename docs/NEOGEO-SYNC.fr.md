@@ -581,3 +581,21 @@ Le détail des mesures, des classes d'échec et des suites est tenu dans
 reconstruit en C, sans image BIOS ». Prochaine étape côté deepeel : brancher
 `neogeo explore` sur ce boot C (sans image BIOS) et revalider le rejeu TAS avec
 l'offset de 280 trames.
+
+### Replays sans BIOS : table de zoom et requête de relance (2026-12-08)
+
+La campagne « sans faute » ne garantissait pas l'image : `deepeel neogeo
+explore --bios-hle` affichait un écran noir sur les replays. Deux correctifs
+côté m0boy :
+
+- `ng_cart_load(..., bios = NULL, ...)` **régénère** `$000-lo.lo` (table de
+  zoom Y, 128 Kio) au lieu d'un octet nul. Sans elle `sprite_row` sortait tôt
+  et aucune sprite/décor n'était dessiné ;
+- `SYSTEM_RETURN` relance maintenant par la **requête 2** ($FD81=2), le chemin
+  de sélection du menu : `$D00060` nul mène à `$C11260` et au vrai `d0=2`.
+  La requête 0 renvoyait `$FDAE=0`, le stub d'auto-test du jeu rappelait
+  indéfiniment `SYSTEM_RETURN` (palette/VRAM jamais écrites).
+
+`mslug` sans BIOS dessine désormais (900 trames, 55 couleurs ; TAS 162
+couleurs). Les sets à P2 protégé (`mslugx`, `kof98`…) restent noirs : leur
+test de banque `$2FFFFF` attend le P2 déchiffré (NEO-PCM2), chantier distinct.

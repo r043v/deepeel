@@ -1790,7 +1790,7 @@ static int cmd_neogeo(int argc, char **argv)
     }
     if (tas && movie_path[0]) tas = movie_path;
     char default_bios[4096];
-    if (!bios) {
+    if (!bios && !bios_hle) {   /* HLE pur: no BIOS image at all, the C boot reconstructs it */
         const char *slash = strrchr(cart, '/');
         size_t prefix = slash ? (size_t)(slash + 1 - cart) : 0;
         if (prefix + sizeof "neogeo.zip" > sizeof default_bios) return 2;
