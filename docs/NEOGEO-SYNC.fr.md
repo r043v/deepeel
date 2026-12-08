@@ -621,3 +621,17 @@ joueurs) ; le HLE reste sur les pages HOW TO PLAY. L'écart est documenté dans
 `m0boy/docs/NEOGEO-HLE.fr.md` (reprise asynchrone du handler `$128` de la
 cartouche par le chemin de crédit `$C11728`/`$C11752`), pas encore reproduite.
 Le reste du rejeu et la couverture ne sont pas affectés ; suite 225/225 verte.
+
+### Crédit `$128` et continuation `$C11752` (2026-12-08, suite)
+
+Le runtime HLE câble maintenant la reprise asynchrone du handler de crédit
+`$128` depuis `SYSTEM_IO` : au retour, `$C11752` applique `$10FD81=3`,
+`$FEE1=1`, `$FDDA=0`, `$FEE0=0` et rend la main à la cartouche avec la pile du
+`SYSTEM_IO` appelant (plus de saut sauvage sur `$000004`). Le test de crédit
+`$C116D8` a aussi été corrigé (extraction des bits 6,4,2,0 de `$10FDAD` par
+`add.b`/`addx.b`). Ces deux points sont nécessaires mais pas suffisants :
+la référence écrit `$FD81=3` depuis le menu BIOS (`$C11774`), et la branche
+`SYSTEM_IO` équivalente reste court-circuitée par `$FDDA`/la branche
+« crédit appliqué » (`$FD81=6`). Le rejeu `--tas` conserve donc la relance
+directe au start ; `mslug` reste synchronisé sur HOW TO PLAY aux trames
+600/720, la bascule vers le jeu (~736) reste l'écart ouvert. Suite 225/225.
