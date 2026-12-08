@@ -20,6 +20,8 @@ typedef struct {
     void *user;
     uint32_t source[NG_DP_RAM];
     int sound_cpu, watch, capture, picture, raw_events, failed;
+    int bios_exit_count;
+    uint32_t last_main_pc;
     uint64_t event_count[4][NG_EVENT_COUNT], event_hash[4][NG_EVENT_COUNT];
     uint8_t *trace;
     size_t trace_len, trace_cap;

@@ -159,10 +159,62 @@ static void report_rom(DpNeoGeo *d, NgDomain domain, uint32_t offset, unsigned a
     if (i >= 0 && d->obs->on_rom) d->obs->on_rom(d->user, (uint32_t)i, access);
 }
 
+
+/* DP_NG_BIOS_EXIT=<stem>: capture the exact cycle and whole-machine state the
+ * first time the BIOS hands control to the cartridge ($122).  The file layout
+ * is the neogeo_host NGB3 freeze (magic, cycle, frame, frame_phase, NgSnapshot)
+ * plus raw wram/sram for a byte diff against a reference.  The HLE hands off at
+ * the same vector, so the same hook measures the synthetic boot. */
+static void bios_exit_capture(DpNeoGeo *d, const NgEvent *e)
+{
+    const char *stem = getenv("DP_NG_BIOS_EXIT");
+    if (!stem || !*stem || d->sound_cpu || d->bios_exit_count >= 8) return;
+    if (e->kind != NG_EXEC || e->device != NG_MAIN) return;
+    const uint32_t from_pc = d->last_main_pc;
+    d->last_main_pc = e->address & 0xffffff;
+    if ((e->address & 0xffffff) != 0x122) return;
+    const unsigned nth = (unsigned)d->bios_exit_count++;
+    const NgState *b = ng_state(d->ng);
+    NgMainState st;
+    ng_main_state(d->ng, &st);
+    fprintf(stderr,
+            "NGBIOSEXIT f=%llu cyc=%llu ins=%u pc=%06x sr=%04x usp=%08x "
+            "d0=%08x d1=%08x d2=%08x d3=%08x d4=%08x d5=%08x d6=%08x d7=%08x "
+            "a0=%08x a1=%08x a2=%08x a3=%08x a4=%08x a5=%08x a6=%08x a7=%08x "
+            "bank=%06x sys=%02x phase=%llu from=%06x nth=%u\n",
+            (unsigned long long)b->frame, (unsigned long long)b->cycle,
+            (unsigned)st.instructions, (unsigned)st.pc, (unsigned)st.sr, (unsigned)st.usp,
+            st.d[0], st.d[1], st.d[2], st.d[3], st.d[4], st.d[5], st.d[6], st.d[7],
+            st.a[0], st.a[1], st.a[2], st.a[3], st.a[4], st.a[5], st.a[6], st.a[7],
+            (unsigned)b->p_bank, (unsigned)b->sys, (unsigned long long)b->frame_phase,
+            from_pc, nth);
+    NgSnapshot snap;
+    ng_save(d->ng, &snap);
+    char path[4096];
+    snprintf(path, sizeof path, "%s-f%llu.ngb3", stem, (unsigned long long)b->frame);
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        const uint64_t fields[3] = {b->cycle, b->frame, b->frame_phase};
+        fwrite("NGB3", 1, 4, f);
+        for (unsigned i = 0; i < 3; ++i) {   /* little-endian, as neogeo_host writes it */
+            uint8_t le[8];
+            for (unsigned k = 0; k < 8; ++k) le[k] = (uint8_t)(fields[i] >> (8 * k));
+            fwrite(le, 1, 8, f);
+        }
+        fwrite(&snap, sizeof snap, 1, f);
+        fclose(f);
+    }
+    snprintf(path, sizeof path, "%s-f%llu.wram", stem, (unsigned long long)b->frame);
+    if ((f = fopen(path, "wb"))) { fwrite(b->wram, 1, sizeof b->wram, f); fclose(f); }
+    snprintf(path, sizeof path, "%s-f%llu.sram", stem, (unsigned long long)b->frame);
+    if ((f = fopen(path, "wb"))) { fwrite(b->sram, 1, sizeof b->sram, f); fclose(f); }
+}
+
 static void event(void *user, const NgEvent *e)
 {
     DpNeoGeo *d = user;
     if (d->capture) dp_ng_trace(d, e);
+    bios_exit_capture(d, e);
     const DpObservers *o = d->obs;
     if (!o) return;
     if (e->kind == NG_EXEC) {
@@ -241,13 +293,13 @@ static int run(DpMachine *m)
 {
     DpNeoGeo *d = dp_ng(m);
     int r = d->sound_cpu ? ng_step_sound(d->ng) : ng_step(d->ng);
-    if (getenv("DP_NG_ENTRYLOG") && !d->sound_cpu) {
+    if ((getenv("DP_NG_ENTRYLOG") || getenv("DP_NG_BIOSLOG")) && !d->sound_cpu) {
         static uint64_t lastf = ~0ull;
         const NgState *b = ng_state(d->ng);
         if (b->frame != lastf) {
             lastf = b->frame;
             NgMainState st; ng_main_state(d->ng, &st);
-            if (st.pc < 0x100000)
+            if (st.pc < 0x100000 || getenv("DP_NG_BIOSLOG"))
                 fprintf(stderr, "NGENTRY f=%llu pc=%06x d0=%x d1=%x fd80=%02x fd81=%02x fdae=%02x fdaf=%02x d34=%02x%02x d1c=%02x\n",
                         (unsigned long long)b->frame, st.pc, st.d[0] & 0xff, st.d[1] & 0xff,
                         b->wram[0xFD80], b->wram[0xFD81], b->wram[0xFDAE], b->wram[0xFDAF],
@@ -393,10 +445,10 @@ static int advance(DpMachine *m, int draw)
     DpNeoGeo *d = dp_ng(m);
     if (draw) ng_scanout(d->ng, 1);
     int ok = ng_frame(d->ng);
-    if (getenv("DP_NG_ENTRYLOG")) {
+    if (getenv("DP_NG_ENTRYLOG") || getenv("DP_NG_BIOSLOG")) {
         NgMainState st; ng_main_state(d->ng, &st);
         const NgState *b = ng_state(d->ng);
-        if (st.pc < 0x100000)
+        if (st.pc < 0x100000 || getenv("DP_NG_BIOSLOG"))
             fprintf(stderr, "NGENTRY f=%llu pc=%06x d0=%x d1=%x fd80=%02x fd81=%02x fdae=%02x fdaf=%02x d34=%02x%02x d1c=%02x\n",
                     (unsigned long long)b->frame, st.pc, st.d[0] & 0xff, st.d[1] & 0xff,
                     b->wram[0xFD80], b->wram[0xFD81], b->wram[0xFDAE], b->wram[0xFDAF],

@@ -676,3 +676,66 @@ BIOS réécrite chaque trame (son/RTC), pas un bloc du hand-off ; une seule
 écriture en trame 733. Ce n'est pas le déclencheur de la bascule 733→736.
 Prochain axe : l'état caché qui diverge en trame 734 alors que 566→733 est
 déjà identique à la référence.
+
+### Hook de sortie BIOS et état exact (2026-12-08)
+
+`DP_NG_BIOS_EXIT=STEM` arme un observateur de pas : à chaque entrée du
+compteur programme à `$122` (le saut BIOS → cartouche), il imprime la trame,
+le cycle 12 MHz, le compteur d'instructions, PC/SR/USP, D0-D7, A0-A7, la banque
+P, `sys` et `frame_phase`, et écrit l'état complet au format NGB3
+(`STEM-f<TRAME>.ngb3`) plus les 64 Kio WRAM/SRAM bruts pour un diff direct.
+Même point des deux côtés : le HLE pose aussi PC=$122.
+
+Rejeu `mslug`/TAS, BIOS réel contre HLE pur :
+
+| sortie | réel | HLE |
+|---|---|---|
+| automatique trame 279 | cycle 56756140, SR 2704, 39 octets de pile BIOS différents | cycle 56756140, SR 2700, même état ailleurs |
+| après pièce | **trame 566**, cycle 114945870, D0=3, D1=$0000FF82, SR **$2704**, A0=$00C111EA, A1=$00D0011A, A2=$0010007E | **trame 565**, cycle 114554888, D0=3, D1=$00000002, SR **$2004**, A0=$0010E48C, A1=$0010007A, A2=$00D00124 |
+
+Au relancement, 187 octets de WRAM (pile `$10F2A0-$10F2FF`) et 127 octets de
+SRAM (`$D0001C`, `$D00020-22`, `$D00038`, `$D0005D`, `$D0010B…`) diffèrent. Le
+SR réel a le masque d'interruption à 7 (`$0700`), le HLE à 0 : le jeu reçoit
+donc ses VBlank à un autre moment. La capture DSY BizHawk/MAME des trames
+560-582 (`tools/neogeo_bizhawk.py`, domaine `main_pc`) place la première
+instruction cartouche en **trame 569** (`pc=$05A868`) : le BIOS réel de
+deepeel (566) est déjà trois trames en avance sur la référence, le HLE (565)
+quatre. L'écart n'est donc pas seulement HLE.
+
+### Configuration BIOS : API TASVideos (2026-12-08)
+
+L'API TASVideos ne transporte pas les réglages de synchronisation de
+l'émulateur. Le choix BIOS/DIP est dans le `SyncSettings.json` du BK2, sous
+`DriverSettings` / `"[<driver>] bios"` ; `dpmovie.c` le lit et retombe sur
+`"euro"` quand la clé est absente (c'est le cas de `mamuuuut-metalslug.bk2`,
+qui ne pin que l'horloge 2010-01-01 et un DSW `[kizuna]`). Le défaut MAME est
+donc `euro`, soit `sp-s2.sp1` (CRC32 `9036d879`), pas `us-v2` comme l'écrit
+encore la doc HLE de m0boy. `deepeel --bios` charge bien ce même BIOS.
+
+`DP_NG_BIOSLOG=1` (avec ou sans `DP_NG_ENTRYLOG`) journalise aussi les trames
+exécutées en BIOS : sans lui, `NGENTRY` ne montre que le code cartouche
+(`pc < $100000`), ce qui masque toute la phase menu.
+
+### Horodatage de la relance par pièce (2026-12-08)
+
+Rejeu `mslug`/TAS, BIOS réel deepeel contre BizHawk 2.9.1/MAME :
+
+- deepeel crédite la pièce 1 à la trame 564.93 et saute à `$122` à la trame
+  **566.93**, avec **un seul crédit** en SRAM ($D00034=1) ; la pièce 2 (ligne
+  567 du film) est traitée par la **cartouche** à 567.92, après la main ;
+- BizHawk crédite la pièce 1 ($D00034=1) puis la 2 ($D00034=2) et n'entre dans
+  la cartouche qu'aux trames 568/569 ; le BIOS y **efface les crédits** à la
+  main ($D00034=0 à partir de 569).
+
+Attention à l'endianness des captures MAME : l'item `bz_maincpu` de la DSY est
+la RAM 16 bits du 68000 en mots little-endian, donc **échangée par paires**
+d'octets par rapport aux tableaux `wram`/`sram` de deepeel. Après échange,
+l'enregistrement de main du BIOS concorde presque octet pour octet (seuls
+`$10FD80` et `$10FD8B` diffèrent à l'instant du saut).
+
+Avec un report de main de 4 trames (`NG_HLE_HANDOFF_DELAY=4`, expérience locale),
+le HLE sort à la trame **569** avec deux crédits (même instant que MAME), mais
+la trame 600 montre encore `HOW TO PLAY` / `CREDIT 00` : chez MAME aussi le
+crédit est à 0 dès la main, donc l'affichage n'est pas le discriminant. Le
+prochain contrôle porte sur l'état cartouche aux trames 720-740 (via
+`bz_maincpu` ré-échangé, l'image DSY étant noire par intermittence).
