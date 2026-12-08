@@ -811,3 +811,20 @@ Règle de placement : correctif de fidélité matérielle → m0boy ; le reste �
 `store_bus_byte` ne met plus le `memory_hash` à jour si l'octet ne change pas (bit-identique, capture de 300 trames identique) : gain ≈ 2 %.
 Profil : `step_inner` 11,7 %, `saturn_devices_tick` 9,2 %, `store_bus_byte`+`write_bus`+`bus_offset` ≈ 21 %, `swap_side` 4,5 %.
 Piste suivante : chemin rapide MMIO/WRAM dans `write_bus` (`bus_offset` résolu par table de pages).
+
+## R-Type Leo, démarrage BIOS : quatre oracles (2026-12-08)
+
+Première trame où WRAM +0x240 est non nul (BIOS US 1.00a réel, CUE d'origine) :
+
+| émulateur | trame |
+|---|---|
+| m0boy | 38 |
+| Ymir | 39 |
+| Yabause (libretro patché) | 39 |
+| Saturnus (BizHawk Mednafen 1.32.1) | 43 |
+
+- Les quatre ne sont pas alignés : m0boy est en avance d'une trame sur Ymir et Yabause, de cinq sur Saturnus. Observation de l'outil, pas une mesure de matériel.
+- Trace des accès (`DP_SATURN_HWTRACE` / `YB_HWTRACE`) : le 2e INTBACK (COMREG $10) est écrit trame 37 chez m0boy, 38 chez Yabause (décalage de numérotation +1 déjà retiré) ; l'avance est donc réelle et se forme avant l'init WRAM.
+- Autre écart net : après le démarrage, Yabause relit CR1 du bloc CD en boucle (une seule valeur, $2100) alors que m0boy voit varier le statut CD ; le débit CD diffère entre émulateurs.
+- Saturnus : lancer avec `LD_LIBRARY_PATH=~/dev/BizHawk/Assets/dll` (sinon `dlopen` du waterbox échoue) et ne pas tuer le processus par un `head` en tube ; ~15 min pour 1500 trames.
+- Reste à faire : isoler la cause de l'avance (latence reset SMPC / première INTBACK) avant de décider si c'est une erreur de fidélité de m0boy.
