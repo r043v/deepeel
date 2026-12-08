@@ -528,7 +528,8 @@ int dp_saturn_window_start(DpMachine *m, const char *title)
         return 0;
     }
     s->direct_window = 1;
-    if (getenv("DEEPEEL_SATURN_VDP1_VULKAN")) {
+    const char *vdp1_gpu = getenv("DEEPEEL_SATURN_VDP1_VULKAN");   // on by default; "0" falls back to the software rasterizer
+    if (!vdp1_gpu || strcmp(vdp1_gpu, "0")) {
         s->runtime.draw_vdp1 = saturn_draw_vdp1;
         s->runtime.access_vdp1 = saturn_access_vdp1;
         fprintf(stderr, "Saturn VDP1: Vulkan rasterizer enabled\n");
