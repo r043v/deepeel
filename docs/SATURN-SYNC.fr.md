@@ -827,4 +827,13 @@ Première trame où WRAM +0x240 est non nul (BIOS US 1.00a réel, CUE d'origine)
 - Trace des accès (`DP_SATURN_HWTRACE` / `YB_HWTRACE`) : le 2e INTBACK (COMREG $10) est écrit trame 37 chez m0boy, 38 chez Yabause (décalage de numérotation +1 déjà retiré) ; l'avance est donc réelle et se forme avant l'init WRAM.
 - Autre écart net : après le démarrage, Yabause relit CR1 du bloc CD en boucle (une seule valeur, $2100) alors que m0boy voit varier le statut CD ; le débit CD diffère entre émulateurs.
 - Saturnus : lancer avec `LD_LIBRARY_PATH=~/dev/BizHawk/Assets/dll` (sinon `dlopen` du waterbox échoue) et ne pas tuer le processus par un `head` en tube ; ~15 min pour 1500 trames.
-- Reste à faire : isoler la cause de l'avance (latence reset SMPC / première INTBACK) avant de décider si c'est une erreur de fidélité de m0boy.
+- **Cause isolée** par `deepeel desync spins A.dsy3 B.dsy3` (nouveau : les phases où le PC maître reste dans une fenêtre de 64 octets
+  pendant au moins N trames, appariées par adresse de code) : la boucle de délai du BIOS en `$1d3c` (`dt r3` / `bf`, r3 = 3 600 000)
+  dure 32 trames (6-37) chez m0boy, 33 chez Ymir et Yabause (6-38). Aucune lecture/écriture de registre n'y a lieu : la trace d'accès
+  (`desync hw`) n'avait donc rien à montrer, seule la durée change. L'avance « d'une trame » est entièrement cette boucle.
+- Chiffres m0boy : boucle de 14 400 000 cycles (`dt` 1 + `bf` pris 3 = 4 cycles par tour, soit la valeur du manuel SH7604),
+  trame = 263 x 1716 cycles : 31,9 trames. Les oracles tournent environ 3 % plus lentement (≈ 4,1 cycles par tour) ; je n'ai pas isolé
+  pourquoi (Ymir modélise le cache d'instructions et les cycles d'accès BIOS 2/2/4 ; m0boy n'a pas de cache). À trancher contre le matériel
+  (doc Sega) avant de toucher m0boy : aucun correctif fait.
+- Les « spins » sans correspondance de `desync spins` sur la fin d'une capture sont la boucle d'attente de VBlank du jeu (PC identique à
+  chaque fin de trame) ; Saturnus ne s'apparie pas, il rapporte le PC avec l'autre miroir de cache.

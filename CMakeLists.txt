@@ -334,6 +334,7 @@ add_library(deepeel_core STATIC
   src/core/desync_explain.c
   src/core/desync_log.c
   src/core/desync_hw.c
+  src/core/desync_spins.c
   src/core/platforms.c
   src/core/emuprofile.c
   src/core/desync_trace.c
