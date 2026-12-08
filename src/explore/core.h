@@ -159,6 +159,10 @@ typedef struct DpCoreConfig {
     uint32_t tas_stall_frames;   // --tas-stall N: the unshifted movie replay stops after N frames without a ROM byte new to it (a desynced or idle movie); reported in tas_report (0: off)
     unsigned snap_every;      // --snap-every N: the unshifted movie replay writes <snap_dir>/s<frame>.state every N frames (0: off)
     const char *snap_dir;     // --snap-dir D
+    const char *snap_index;    // --snap-index PREFIX: publish recent ROM access ranges for targeted lookup
+    unsigned snap_window;     // --snap-window N: score over N emulated frames (0: legacy snapshot filenames)
+    unsigned snap_radius;     // --snap-radius N: proximity in physical ROM bytes, in 64-byte blocks
+    unsigned random_patience; // --random-patience N: extra stagnation allowance for a productive pad run
     unsigned snap_min;        // --snap-min N: a random run writes <snap_dir>/d<found>-<run>-<frame>.state after finding N new ROM bytes, at most one per snap_every frames (0: off)
     unsigned live_frame_ms;   // --live-frame-ms N: minimum wall-clock gap between two screen publications (default 500)
     const char *live_frame;   // --live-frame FILE: the unshifted movie replay writes its screen there (w,h,frame,total + ARGB) about twice a second, for the supervisor's live window
@@ -303,6 +307,7 @@ size_t dp_core_sections(const DpCoreResult *r, DpCoreSection *out, size_t cap);
 // Common kernel options, parsed once for every platform CLI: --cells LO-HI, --no-event-probes, --no-decompress, --no-copies,
 // --no-forced-ram-cut, --no-novelty-order, --visits-per-pc N.  Returns the
 // number of argv entries consumed (0: not a kernel option).
+int dp_core_read_cpu(unsigned long long *idle, unsigned long long *total);
 int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i);
 
 // Prints the kernel's result in the shared report format (the platform-neutral

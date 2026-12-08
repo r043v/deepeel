@@ -1,12 +1,11 @@
 // auto.c: the autonomous coverage campaign.  `deepeel ROM [OVERFLOW_DIR]` is the whole interface: this
 // supervisor fetches the TAS movies of the ROM (TASVideos API through the tasdb module), replays them in
-// parallel longest first (each replay = a child process: `explore --tas M --replay-only`, with machine snapshots
+// parallel longest first (each replay = a child process with machine snapshots
 // and a stagnation detector that logs desynced/incompatible movies), then works through one stack (stack.h) of what
 // can be done from every snapshot (random pads, movie splices, both sides of every conditional), most promising
 // first, one child per core, merges the coverage bytes of every child and writes the final PNG.  A campaign run
 // again in the same directory resumes its stack.  CPU workers, RAM and swap, disk and overflow are managed here, with no script.
-// Only stagnation stops a search (kernel side: --tas-stall / --random-stall / --stall-time; here: a run of
-// explorations that add no ROM byte to the union).
+// Individual runs have their own stagnation limits. The campaign keeps serving pending regions.
 #define _GNU_SOURCE
 #include "../core/emuprofile.h"
 #include "auto.h"
@@ -40,8 +39,9 @@
 
 #include "campaign.h"
 #include "../core/tasdb.h"
-#include "../core/tasdb.h"
 #include "stack.h"
+#include "padding.h"
+#include "tasshot.h"
 #include "../report/report.h"
 #include "../gui/livewin.h"
 #define CHILD_RSS_CAP CAMP_CHILD_RSS_CAP
@@ -100,7 +100,7 @@ static void draw_phases(DpCanvas *c, int y, const Stack *s) {
     dp_canvas_text(c, 2, y + 40, l, 1, col[run[2] ? RUN : WAIT]);
     snprintf(l, sizeof l, "states     %zu queued in the running forks, %zu closing", q, sta);
     dp_canvas_text(c, 2, y + 50, l, 1, col[run[2] ? RUN : WAIT]);
-    snprintf(l, sizeof l, "snapshots  %zu in the stack, %zu pad runs | inference at the end", snaps, runs);
+    snprintf(l, sizeof l, "snapshots  %zu in the stack, %zu pad runs", snaps, runs);
     dp_canvas_text(c, 2, y + 60, l, 1, col[snaps ? DONE : WAIT]);
 }
 
@@ -139,6 +139,44 @@ static size_t proc_rss(pid_t pid) {
     if (f) { if (fscanf(f, "%lu %lu", &a, &b) != 2) b = 0; fclose(f); }
     return (size_t)b * (size_t)sysconf(_SC_PAGESIZE);
 }
+typedef struct {
+    unsigned long long idle, total;
+    double ours;
+} CpuSample;
+
+static long cpu_capacity(CpuSample *last, const Stack *s, double reaped_cpu,
+                         long ncpu, long cores, long threads, pid_t inference) {
+    CpuSample now = { .ours = reaped_cpu };
+    long max_workers = cores / threads > 0 ? cores / threads : 1;
+    if (!dp_core_read_cpu(&now.idle, &now.total)) return max_workers;
+    for (size_t i = 0; i < s->nt; i++) {
+        const Task *t = &s->tk[i];
+        clockid_t id;
+        struct timespec used;
+        if (running_task(t) && !clock_getcpuclockid(t->pid, &id) && !clock_gettime(id, &used))
+            now.ours += used.tv_sec + used.tv_nsec * 1e-9;
+    }
+    clockid_t id;
+    struct timespec used;
+    if (inference > 0 && !clock_getcpuclockid(inference, &id) && !clock_gettime(id, &used))
+        now.ours += used.tv_sec + used.tv_nsec * 1e-9;
+    long want = max_workers;
+    if (last->total && now.total > last->total && now.idle >= last->idle) {
+        double elapsed = (double)(now.total - last->total) / sysconf(_SC_CLK_TCK);
+        double idle = (double)(now.idle - last->idle) / (now.total - last->total);
+        double own = now.ours > last->ours ? (now.ours - last->ours) * ncpu / elapsed : 0;
+        double free_cores = idle * ncpu + own - CAMP_SPARE_CPUS;
+        if (free_cores < cores) want = (long)(free_cores / threads + 0.5);
+    }
+    *last = now;
+    return want > 0 ? want : 1;
+}
+
+static double child_cpu(const struct rusage *r) {
+    return (double)(r->ru_utime.tv_sec + r->ru_stime.tv_sec) +
+           (double)(r->ru_utime.tv_usec + r->ru_stime.tv_usec) * 1e-6;
+}
+
 static void copy_file(const char *from, const char *to) {
     FILE *a = fopen(from, "rb"), *b = a ? fopen(to, "wb") : NULL; char buf[1 << 16]; size_t n;
     while (b && (n = fread(buf, 1, sizeof buf, a)) > 0) fwrite(buf, 1, n, b);
@@ -234,24 +272,49 @@ static const char *g_child_args[32]; static int g_nchild_args;
 void dp_auto_add_child_arg(const char *arg) { if (g_nchild_args < 32) g_child_args[g_nchild_args++] = arg; }
 int dp_auto_child_option(const char *opt) {   // the kernel options every platform's campaign accepts and hands to its children (one option set for all)
     static const char *const flag[] = { "--unbounded", "--no-irq-fork", "--no-pointer-scan", NULL };
-    static const char *const val[] = { "--entry", "--load", "--bios", "--card", "--fork-cap", "--loop-cap", "--cpi", "--ntsc", NULL };
+    static const char *const val[] = { "--entry", "--load", "--bios", "--card", "--fork-cap", "--loop-cap", "--cpi", "--ntsc", "--snap-window", "--snap-radius", NULL };
     for (int i = 0; flag[i]; i++) if (!strcmp(opt, flag[i])) return 1;
     for (int i = 0; val[i]; i++) if (!strcmp(opt, val[i])) return 2;
     return 0;
 }
 static const char *g_forced_movie;
 void dp_auto_force_movie(const char *path) { g_forced_movie = path; }
+static int movie_frames(const char *path, unsigned *frames, uint64_t *input, char *error, size_t error_n) {
+    uint64_t hash = 0xcbf29ce484222325ull;
+    if (!strcmp(plat->id, "gb")) {
+        DpTas tas = {0};
+        if (!dp_tas_load(path, &tas, error, error_n)) return 0;
+        *frames = tas.frames;
+        if (input) for (uint32_t f = 0; f < tas.frames; f++) hash = (hash ^ tas.masks[f]) * 0x100000001b3ull;
+        dp_tas_free(&tas);
+    } else {
+        DpMovie movie;
+        if (!dp_movie_load(plat->id, path, &movie, error, error_n)) return 0;
+        *frames = movie.frames;
+        if (input) for (uint32_t f = 0; f < movie.frames; f++) hash = (hash ^ movie.masks[f]) * 0x100000001b3ull;
+        dp_movie_free(&movie);
+    }
+    if (input) *input = hash;
+    return 1;
+}
+
 static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const char *const *ids, size_t nids) {
     size_t n = 0, cap = 0; *out = NULL;
-    if (g_forced_movie) {   // the owner's decision: this film, whatever the API knows of it (its emulator is shown as forced)
-        DpMovie m; char terr[160];
-        if (!dp_movie_load(plat->id, g_forced_movie, &m, terr, sizeof terr)) { fprintf(stderr, "deepeel auto: --movie-file %s: %s\n", g_forced_movie, terr); return 0; }
+    if (g_forced_movie) {
+        char terr[160];
+        unsigned frames;
+        if (!movie_frames(g_forced_movie, &frames, NULL, terr, sizeof terr)) { fprintf(stderr, "deepeel auto: --movie-file %s: %s\n", g_forced_movie, terr); return 0; }
+        char emu[sizeof ((Movie *)0)->emu];
+        dp_tasshot_emu(rom, frames, g_forced_movie, emu, sizeof emu);
+        if (!*emu) {
+            fprintf(stderr, "deepeel auto: TASVideos could not resolve %s (%u frames)\n", g_forced_movie, frames);
+            return 0;
+        }
         struct stat sb; if (stat(g_forced_movie, &sb)) memset(&sb, 0, sizeof sb);
         *out = calloc(1, sizeof **out);
         snprintf((*out)[0].path, sizeof (*out)[0].path, "%s", g_forced_movie);
-        (*out)[0].frames = m.frames; (*out)[0].size = (unsigned long)sb.st_size;
-        snprintf((*out)[0].emu, sizeof (*out)[0].emu, "%s", "BizHawk 1.6.1 (forced)");
-        dp_movie_free(&m);
+        (*out)[0].frames = frames; (*out)[0].size = (unsigned long)sb.st_size;
+        snprintf((*out)[0].emu, sizeof (*out)[0].emu, "%s", emu);
         return 1;
     }
     if (!plat->systems) return 0;
@@ -311,12 +374,10 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
             }
             closedir(d);
             if (!best[0]) continue;
-            uint64_t input = 0;   // FNV-1a of the decoded pad frames
-            if (!strcmp(plat->id, "gb")) { DpTas tas; memset(&tas, 0, sizeof tas); char terr[160];
-              if (dp_tas_load(best, &tas, terr, sizeof terr)) { input = 0xcbf29ce484222325ull; for (uint32_t i = 0; i < tas.frames; i++) input = (input ^ tas.masks[i]) * 0x100000001b3ull; }
-              dp_tas_free(&tas); }
-            else { DpMovie m; char terr[160];
-              if (dp_movie_load(plat->id, best, &m, terr, sizeof terr)) { input = 0xcbf29ce484222325ull; for (uint32_t i = 0; i < m.frames; i++) input = (input ^ m.masks[i]) * 0x100000001b3ull; dp_movie_free(&m); } }
+            uint64_t input = 0;
+            unsigned decoded;
+            char decode_error[160];
+            movie_frames(best, &decoded, &input, decode_error, sizeof decode_error);
             int dup = 0; for (size_t i = 0; i < n; i++) if ((*out)[i].frames == frames && ((*out)[i].size == (unsigned long)bsz || (input && (*out)[i].input == input))) dup = 1;   // the same movie as publication and submission
             if (dup) continue;
             if (n == cap) { cap = cap ? cap * 2 : 16; *out = realloc(*out, cap * sizeof **out); }
@@ -335,8 +396,10 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     /* Movies the container hash cannot see (a repacked MVS set): the requested
      * ids resolve through the shared database path, the API stays the source. */
     for (size_t k = 0; nids && k < nids; ++k) {
+        char component[80];
+        snprintf(component, sizeof component, "/%s/", ids[k]);
         size_t listed = 0;
-        while (listed < n && strstr((*out)[listed].path, ids[k])) listed++;
+        while (listed < n && !strstr((*out)[listed].path, component)) listed++;
         if (listed < n) continue;
         char path[1100], merr[256];
         long game = 0;
@@ -344,15 +407,13 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
             fprintf(stderr, "deepeel auto: %s skipped: %s\n", ids[k], merr);
             continue;
         }
-        DpMovie m; char terr[160];
-        if (!dp_movie_load(plat->id, path, &m, terr, sizeof terr)) {
+        char terr[160];
+        unsigned frames;
+        uint64_t input;
+        if (!movie_frames(path, &frames, &input, terr, sizeof terr)) {
             fprintf(stderr, "deepeel auto: %s: %s\n", path, terr);
             continue;
         }
-        unsigned frames = m.frames;
-        uint64_t input = 0xcbf29ce484222325ull;
-        for (uint32_t f = 0; f < m.frames; f++) input = (input ^ m.masks[f]) * 0x100000001b3ull;
-        dp_movie_free(&m);
         struct stat sb;
         if (stat(path, &sb)) memset(&sb, 0, sizeof sb);
         int dup = 0;
@@ -376,7 +437,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     return n;
 }
 
-typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
 // restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
 // <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
@@ -416,7 +477,7 @@ static size_t merge_flags(Union *un, const char *path) {   // header "COV1" + si
     if (b && fread(b, 1, un->n, f) == un->n) {
         for (size_t i = 0; i < un->n; i++) {   // gain: bytes that get their first evidence other than forced execution
             if ((b[i] & ~DP_CORE_FORCED) && !(un->u[i] & ~DP_CORE_FORCED)) added++;
-            un->u[i] |= b[i];
+            if (b[i] & ~un->u[i]) { un->u[i] |= b[i]; un->revision++; }
         }
         // a finished child's coverage.bin appends its suspects: "INF1" (static inference) and "PRV1" (probable-code walks)
         uint32_t sh[2];
@@ -523,22 +584,65 @@ static void stop_child(pid_t pid, int secs) {
     for (int i = 0; i < secs * 20; i++) { if (waitpid(pid, NULL, WNOHANG) != 0) return; usleep(50000); }
     kill(-pid, SIGKILL); waitpid(pid, NULL, 0);
 }
-// the static inference (padding, gaps, tables, probable code) runs once, on the merged coverage: a child's partial view
-// would leave guesses the rest of the campaign contradicts
-static void infer_union(const char *exe, const char *rom, const char *local, Union *un) {
-    if (!un->n) return;
-    char dir[1200], sdir[1250], log[1250], cov[1300];
-    snprintf(dir, sizeof dir, "%s/final", local); snprintf(sdir, sizeof sdir, "%s/state", dir); snprintf(log, sizeof log, "%s/log.txt", dir); snprintf(cov, sizeof cov, "%s/coverage.bin", sdir);
+// Infer from a consistent copy of the merged observations, never a partial child view.
+typedef struct {
+    pid_t pid;
+    char coverage[1300], log[1250];
+} Inference;
+
+static void start_inference(Inference *job, const char *exe, const char *rom,
+                            const char *dir, Union *un) {
+    char state[1250];
+    job->pid = 0;
+    snprintf(state, sizeof state, "%s/state", dir);
+    snprintf(job->log, sizeof job->log, "%s/log.txt", dir);
+    snprintf(job->coverage, sizeof job->coverage, "%s/coverage.bin", state);
     mkdirs(dir);
-    if (!seed_state(un, sdir, 1)) return;
-    fprintf(stderr, "deepeel auto: static inference on the merged coverage\n");
-    char *av[16]; int n = 0; av[n++] = (char *)exe; PLAT_CLI(av, n);
-    { const char *const rest[] = { rom, "--jobs", "1", "--state-dir", sdir, "--no-frontier", "--resume", "--observe", "--no-start-attract" }; for (size_t i = 0; i < sizeof rest / sizeof *rest; i++) av[n++] = (char *)rest[i]; }
+    if (!seed_state(un, state, 1)) return;
+    char *av[24]; int n = 0; av[n++] = (char *)exe; PLAT_CLI(av, n);
+    const char *const args[] = { rom, "--jobs", "1", "--state-dir", state,
+        "--no-frontier", "--lean-state", "--resume", "--observe", "--no-start-attract" };
+    for (size_t i = 0; i < sizeof args / sizeof *args; i++) av[n++] = (char *)args[i];
     av[n] = NULL;
-    pid_t pid = spawn(exe, av, log); int st = 0;
-    if (pid < 0 || waitpid(pid, &st, 0) != pid || !WIFEXITED(st) || WEXITSTATUS(st)) { fprintf(stderr, "deepeel auto: static inference failed, see %s\n", log); return; }
-    memset(un->inf, 0, un->n);
-    merge_flags(un, cov);
+    job->pid = spawn(exe, av, job->log);
+    if (job->pid > 0) fprintf(stderr, "deepeel auto: static inference on merged coverage (%s)\n", dir);
+}
+
+static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
+    if (job->pid <= 0) return 0;
+    int status;
+    struct rusage usage;
+    pid_t result;
+    do { result = wait4(job->pid, &status, block ? 0 : WNOHANG, &usage); }
+    while (result < 0 && errno == EINTR);
+    if (!result) return 0;
+    job->pid = 0;
+    if (result > 0) *cpu += child_cpu(&usage);
+    if (result < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
+        fprintf(stderr, "deepeel auto: static inference failed, see %s\n", job->log);
+        return 0;
+    }
+    // A seed contains no INF1 or PRV1 sections. Require both complete products.
+    FILE *f = fopen(job->coverage, "rb");
+    uint8_t *flags = malloc(un->n), *inf = malloc(un->n), *prov = malloc(un->n);
+    uint32_t hd[2];
+    int valid = f && flags && inf && prov &&
+        fread(hd, sizeof *hd, 2, f) == 2 && hd[0] == 0x31564f43u && hd[1] == un->n &&
+        fread(flags, 1, un->n, f) == un->n &&
+        fread(hd, sizeof *hd, 2, f) == 2 && hd[0] == 0x31464e49u && hd[1] == un->n &&
+        fread(inf, 1, un->n, f) == un->n &&
+        fread(hd, sizeof *hd, 2, f) == 2 && hd[0] == 0x31565250u && hd[1] == un->n &&
+        fread(prov, 1, un->n, f) == un->n;
+    if (valid) {
+        memcpy(un->inf, inf, un->n);
+        memcpy(un->prov, prov, un->n);
+        for (size_t i = 0; i < un->n; i++) un->u[i] |= flags[i] & DP_CORE_STATIC;
+    }
+    if (f) fclose(f);
+    free(flags); free(inf); free(prov);
+    if (!valid) fprintf(stderr, "deepeel auto: incomplete static inference, see %s\n", job->log);
+    if (valid) fprintf(stderr, "deepeel auto: published static inference (%s)\n", job->log);
+    return valid;
 }
 
 static int write_png(const Union *un, const char *png, const char *id, const char *name) {
@@ -576,9 +680,18 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     enum { INFO = 32, COVINFO = 116, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
     typedef struct { Task *film, *q[CAMP_QUADRANTS]; } Tile;
     static LiveFrame lf[TILES][CAMP_QUADRANTS]; static Tile tl[TILES]; size_t ns = 0;
-    for (size_t i = 0; i < nt; i++) if (running_task(&tk[i])) read_phase(&tk[i]);
-    // one quadrant per worker, always at the same place; then one full tile per film
-    for (long k = 0; k < (cap + CAMP_QUADRANTS - 1) / CAMP_QUADRANTS && ns < TILES; k++) memset(&tl[ns++], 0, sizeof tl[0]);
+    unsigned active = 0;
+    for (size_t i = 0; i < nt; i++) if (running_task(&tk[i])) {
+        read_phase(&tk[i]);
+        active += !tk[i].paused;
+    }
+    // Keep occupied slots stable and omit unused trailing rows of worker tiles.
+    size_t slots = 0;
+    for (size_t i = 0; i < nt; i++)
+        if (running_task(&tk[i]) && !is_film(&tk[i]) && tk[i].slot >= 0 && (size_t)tk[i].slot >= slots)
+            slots = (size_t)tk[i].slot + 1;
+    for (size_t k = 0; k < (slots + CAMP_QUADRANTS - 1) / CAMP_QUADRANTS && ns < TILES; k++)
+        memset(&tl[ns++], 0, sizeof tl[0]);
     const size_t nq = ns;
     for (size_t i = 0; i < nt; i++) {
         Task *t = &tk[i]; if (!running_task(t)) continue;
@@ -624,7 +737,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             dp_canvas_text(cache, 2, chei - COVINFO + 13, l, 1, 0xff96c8ffu);
             snprintf(l, sizeof l, "suspect: code %.1f%% data %.1f%% padding %.1f%% | 1 square %zu B", cs.scode * pc, cs.sdata * pc, cs.pad * pc, block);
             dp_canvas_text(cache, 2, chei - COVINFO + 23, l, 1, 0xffd0a050u);
-            snprintf(l, sizeof l, "from other ROM versions: code %.1f%% data %.1f%%", cs.xcode * pc, cs.xdata * pc);
+            snprintf(l, sizeof l, "workers %u/%ld | other versions: code %.1f%% data %.1f%%", active, cap, cs.xcode * pc, cs.xdata * pc);
             dp_canvas_text(cache, 2, chei - COVINFO + 33, l, 1, 0xffc090e8u);
             draw_phases(cache, chei - COVINFO + 46, stk);
         }
@@ -670,8 +783,61 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
 }
 
 static unsigned bitrev(unsigned v) { unsigned r = 0; for (int i = 0; i < 16; i++) { r = (r << 1) | (v & 1); v >>= 1; } return r; }
-static int snap_frame(const char *n) { return n[0] == 's' ? atoi(n + 1) : -1; }
-static int cmp_snap(const void *a, const void *b) { return snap_frame(*(char *const *)a) - snap_frame(*(char *const *)b); }
+typedef struct { unsigned frame; size_t score; char name[256]; } FilmSnapshot;
+
+static int cmp_snap(const void *a, const void *b) {
+    unsigned x = ((const FilmSnapshot *)a)->frame, y = ((const FilmSnapshot *)b)->frame;
+    return (x > y) - (x < y);
+}
+
+static void collect_movie(Stack *s, Task *task, int splice, int forks) {
+    if (!task->pid || task->collected) return;
+    char dir[1250]; snprintf(dir, sizeof dir, "%s/snaps", task->dir);
+    DIR *d = opendir(dir);
+    if (!d) { task->collected = task->done; return; }
+    FilmSnapshot *snap = NULL;
+    size_t n = 0, cap = 0;
+    struct dirent *entry;
+    while ((entry = readdir(d))) {
+        unsigned frame;
+        size_t score = 0;
+        int end = 0;
+        if (sscanf(entry->d_name, "s%u-%zu.state%n", &frame, &score, &end) != 2 || !end) {
+            if (sscanf(entry->d_name, "s%u.state%n", &frame, &end) != 1 || !end) continue;
+        }
+        if (entry->d_name[end] || frame <= s->gsnap[task->movie]) continue;
+        if (n == cap) {
+            size_t new_cap = cap ? cap * 2 : 64;
+            FilmSnapshot *grown = realloc(snap, new_cap * sizeof *snap);
+            if (!grown) {
+                fprintf(stderr, "deepeel auto: cannot collect film snapshots (out of memory)\n");
+                free(snap);
+                closedir(d);
+                return;
+            }
+            snap = grown;
+            cap = new_cap;
+        }
+        snap[n] = (FilmSnapshot){ .frame = frame, .score = score };
+        snprintf(snap[n++].name, sizeof snap[0].name, "%s", entry->d_name);
+    }
+    closedir(d);
+    if (n > 1) qsort(snap, n, sizeof *snap, cmp_snap);
+    for (size_t i = 0; i < n; i++) {
+        const FilmSnapshot *item = &snap[i];
+        if (item->frame <= s->gsnap[task->movie]) continue;
+        char path[1100];
+        if ((size_t)snprintf(path, sizeof path, "%s/%s", dir, item->name) >= sizeof path) continue;
+        if (!stack_add_snapshot(s, task->movie, path, item->frame, bitrev(item->frame / CAMP_SNAP_EVERY),
+                                item->score, 0, splice, forks)) {
+            free(snap);
+            return;
+        }
+        s->gsnap[task->movie] = item->frame;
+    }
+    free(snap);
+    task->collected = task->done;
+}
 
 static int free_slot(const Task *tk, size_t nt) {
     for (int s = 0;; s++) { size_t i = 0; while (i < nt && !(running_task(&tk[i]) && !is_film(&tk[i]) && tk[i].slot == s)) i++; if (i == nt) return s; }
@@ -685,13 +851,126 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
         unsigned found, run, fr; int end = 0;
         if (sscanf(de->d_name, "d%u-%u-%u.state%n", &found, &run, &fr, &end) != 3 || !end || de->d_name[end]) continue;
         char p[1100]; if ((size_t)snprintf(p, sizeof p, "%s/%s", sd, de->d_name) >= sizeof p) continue;
-        stack_add_snapshot(s, t->movie, p, fr, bitrev((*count)++), found, t->depth + 1, splice, forks);
+        if (!stack_add_snapshot(s, t->movie, p, fr, bitrev((*count)++), found, t->depth + 1, splice, forks))
+            s->dropped += 1u + !!splice + !!forks;
     }
     closedir(d);
 }
 
 #define FORK_CAP (cap / CAMP_FORK_SHARE > 1 ? cap / CAMP_FORK_SHARE : 1)
 #define FILM_CAP (cap * CAMP_FILM_PCT / 100 > 1 ? cap * CAMP_FILM_PCT / 100 : 1)
+typedef struct {
+    uint64_t distance, score, first, last;
+    char *state;
+} SnapshotMatch;
+
+static int compare_matches(const void *a, const void *b) {
+    const SnapshotMatch *x = a, *y = b;
+    if (x->distance != y->distance) return x->distance < y->distance ? -1 : 1;
+    if (x->score != y->score) return x->score > y->score ? -1 : 1;
+    return strcmp(x->state, y->state);
+}
+
+static int target_number(const char *s, char **end, int base, uint64_t *value) {
+    if (*s < '0' || (*s > '9' && (base != 16 || (!strchr("abcdefABCDEF", *s))))) return 0;
+    errno = 0;
+    *value = strtoull(s, end, base);
+    return !errno && *end != s;
+}
+
+static int target_offset(const char *s, char **end, int gb, uint64_t *offset) {
+    const char *colon = strchr(s, ':'), *dash = strchr(s, '-');
+    if (!colon || (dash && dash < colon))
+        return target_number(s, end, s[0] == '0' && (s[1] == 'x' || s[1] == 'X') ? 16 : 10, offset);
+    uint64_t bank, address;
+    if (!gb || !target_number(s, end, 16, &bank) || *end != colon ||
+        !target_number(colon + 1, end, 16, &address) ||
+        bank > UINT64_MAX / 0x4000 || address >= 0x8000) return 0;
+    *offset = bank * 0x4000 + (address & 0x3fff);
+    return 1;
+}
+
+int dp_auto_snapshot_search(const char *outdir, const char *platform, const char *target) {
+    char *end;
+    uint64_t first, last;
+    int gb = !strcmp(platform, "gb") || !strcmp(platform, "gbc");
+    if (!target_offset(target, &end, gb, &first)) goto invalid;
+    last = first;
+    if (*end == '-' && !target_offset(end + 1, &end, gb, &last)) goto invalid;
+    if (*end || first > last) goto invalid;
+
+    char dir[1200];
+    snprintf(dir, sizeof dir, "%s/snapshot-index", outdir);
+    DIR *d = opendir(dir);
+    SnapshotMatch *matches = NULL;
+    size_t n = 0, capacity = 0;
+    int error = 0;
+    struct dirent *entry;
+    while (d && (entry = readdir(d))) {
+        size_t length = strlen(entry->d_name);
+        if (length <= 7 || strcmp(entry->d_name + length - 7, ".access")) continue;
+        char path[1500];
+        snprintf(path, sizeof path, "%s/%s", dir, entry->d_name);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        char *line = NULL;
+        size_t line_cap = 0;
+        unsigned long long score, low, high;
+        SnapshotMatch match = { .distance = UINT64_MAX };
+        if (getline(&line, &line_cap, f) > 0 && sscanf(line, "deepeel-snapshot 1 %llu", &score) == 1 &&
+            getline(&line, &line_cap, f) > 0) {
+            line[strcspn(line, "\n")] = 0;
+            if (line[0] == '/' && !access(line, R_OK)) {
+                match.state = strdup(line);
+                if (!match.state) error = 1;
+                match.score = score;
+                while (match.state && getline(&line, &line_cap, f) > 0 &&
+                       sscanf(line, "%llx %llx", &low, &high) == 2 && low <= high) {
+                    uint64_t distance = high < first ? first - high : low > last ? low - last : 0;
+                    if (distance < match.distance) {
+                        match.first = low;
+                        match.last = high;
+                        match.distance = distance;
+                    }
+                }
+            }
+        }
+        free(line);
+        fclose(f);
+        if (match.state && match.distance < UINT64_MAX) {
+            if (n == capacity) {
+                size_t next = capacity ? capacity * 2 : 64;
+                SnapshotMatch *grown = realloc(matches, next * sizeof *matches);
+                if (!grown) error = 1;
+                else { matches = grown; capacity = next; }
+            }
+            if (!error) { matches[n++] = match; continue; }
+        }
+        free(match.state);
+        if (error) break;
+    }
+    if (d) closedir(d);
+    if (error) fprintf(stderr, "deepeel: cannot load snapshot matches (out of memory)\n");
+    else if (!n) fprintf(stderr, "deepeel: no accessible indexed snapshots in %s (legacy snapshots have no access history)\n", dir);
+    else {
+        qsort(matches, n, sizeof *matches, compare_matches);
+        printf("distance_bytes_at_64B_resolution\tscore\tclosest_rom_interval\tstate\n");
+        for (size_t i = 0; i < n; i++) {
+            const SnapshotMatch *m = &matches[i];
+            printf("%llu\t%llu\t0x%llx-0x%llx\t%s\n",
+                   (unsigned long long)m->distance, (unsigned long long)m->score,
+                   (unsigned long long)m->first, (unsigned long long)m->last, m->state);
+        }
+    }
+    for (size_t i = 0; i < n; i++) free(matches[i].state);
+    free(matches);
+    return error || !n;
+
+invalid:
+    fprintf(stderr, "deepeel: invalid snapshot target %s (expected OFFSET or FIRST-LAST, GB also BANK:ADDR)\n", target);
+    return 2;
+}
+
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
     if (boot_profile && (strcmp(platform, "neogeo") || nids != 1 || g_forced_movie || access(boot_profile, R_OK))) {
         fprintf(stderr, "deepeel auto: --boot-profile requires a readable profile and a single Neo Geo --movie-id\n");
@@ -703,7 +982,16 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     long cap = ncpu > CAMP_SPARE_CPUS ? ncpu - CAMP_SPARE_CPUS : 1;   // one worker per core, all at the lowest priority
     long wthreads = !strcmp(platform, "saturn") ? 2 : 1;   // host threads one worker of this platform occupies: it counts that many cores of the cap
-    long cores = cap; cap = cores / wthreads > 0 ? cores / wthreads : 1;
+    long cores = cap;
+#ifdef __linux__
+    cpu_set_t affinity;
+    if (!sched_getaffinity(0, sizeof affinity, &affinity) && CPU_COUNT(&affinity) < cores)
+        cores = CPU_COUNT(&affinity);
+#endif
+    cap = cores / wthreads > 0 ? cores / wthreads : 1;
+    CpuSample cpu_sample = {0};
+    double reaped_cpu = 0;
+
     uint64_t swap0 = swap_used(), swap_ref = swap0;   // swap_ref: the level growth is measured from
     char local[1100]; snprintf(local, sizeof local, "%s/data", outdir); mkdirs(local);
     {   // one campaign per output directory: a second one (or one still stopping) would write over the same children
@@ -711,20 +999,30 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         int fd = open(lk, O_RDWR | O_CREAT | O_CLOEXEC, 0666);   // held until this process exits
         if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) { fprintf(stderr, "deepeel auto: another campaign is running (or still stopping) in %s\n", outdir); return 1; }
     }
+    char index_dir[1200], live_inference[1200], final_inference[1200];
+    snprintf(index_dir, sizeof index_dir, "%s/snapshot-index", outdir);
+    snprintf(live_inference, sizeof live_inference, "%s/live-inference", local);
+    snprintf(final_inference, sizeof final_inference, "%s/final", local);
+    mkdirs(index_dir);
     if (overflow) mkdirs(overflow);
     if (plat->profile_opt) { char pp[1300]; snprintf(pp, sizeof pp, "%s/coverage.sh2", outdir); prof_merge(pp); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_dir(pp); }
     fprintf(stderr, "deepeel auto: %s | %ld cpu (%ld per worker) -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
             name, ncpu, wthreads, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),
             (unsigned long long)(free_bytes(local) >> 30), overflow ? ", overflow " : "", overflow ? overflow : "");
     Movie *mv; size_t nm = fetch_movies(exe, rom, &mv, ids, nids);
-    if (nids && !g_forced_movie && nm != nids) {
+    if ((g_forced_movie && !nm) || (nids && !g_forced_movie && nm != nids)) {
         fprintf(stderr, "deepeel auto: resolved %zu of %zu requested TASVideos films\n", nm, nids);
         free(mv);
         return 2;
     }
     fprintf(stderr, "deepeel auto: %zu movie(s) for this ROM%s\n", nm, nm ? ", longest first" : " (no TAS: exploration from the power-on state only)");
 
-    Union un = { rom_size ? calloc(rom_size, 1) : NULL, rom_size, rom_size ? calloc(rom_size, 1) : NULL, rom_size ? calloc(rom_size, 1) : NULL, NULL };
+    Union un = { .n = rom_size };
+    if (rom_size) {
+        un.u = calloc(rom_size, 1);
+        un.inf = calloc(rom_size, 1);
+        un.prov = calloc(rom_size, 1);
+    }
     Union *other = calloc(nm + 1, sizeof *other);   // per movie recorded on another ROM version: its coverage, on that ROM
     int other_new = 0; time_t t_xpose = 0;
 #define SIBLING(t) ((size_t)(t)->movie < nm && mv[(t)->movie].rom[0])   // the group of a movie recorded on another ROM version
@@ -747,7 +1045,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (!restored) {
         stack_add(&stk, K_BOOT, (int)nm);   // attract from the power-on state, shown like a movie
         stack_add(&stk, K_FORK, (int)nm);   // forks from the power-on state
-        for (unsigned j = 0; j < CAMP_BOOT_RANDOM_TASKS; j++) { Task *t = stack_add(&stk, K_RANDOM, (int)nm); t->first = j * CAMP_RANDOM_RUNS; t->key = j; }   // pad runs from power-on
+        for (unsigned j = 0; j < CAMP_BOOT_RANDOM_TASKS; j++) { Task *t = stack_add(&stk, K_RANDOM, (int)nm); t->first = j; t->key = j; }   // pad runs from power-on
         if (splice_from < nm) { Task *t = stack_add(&stk, K_SPLICE, (int)nm); t->key = 0; }
     }
     for (size_t m = 0; m < nm; m++) {   // every movie has its film task, also one found since the last run
@@ -758,12 +1056,32 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     unsigned deep = (unsigned)stk.launches;   // snapshots saved by pad runs
     int ram_wait = 0, ram_wait_said = 0;   // ram_wait: this tick left an item queued for lack of RAM (shown in the status line)
     size_t rss_light = CAMP_LIGHT_RSS, rss_heavy = CAMP_HEAVY_RSS, last_total = 0; Rss seen_light = { 0, 0 }, seen_heavy = { 0, 0 }; int no_gain = 0, forks_done = 0, failed = 0;
-    const int gain_limit = cap * 2 > 8 ? (int)cap * 2 : 8;
     time_t t_start = time(NULL), t_log = 0, t_png = time(NULL), t_save = 0; uint32_t scr_w = 0, scr_h = 0; int win_on = !getenv("DEEPEEL_NO_WINDOW");
     char png[1200]; snprintf(png, sizeof png, "%s/%s.map.png", outdir, name);
     char cb[1200]; snprintf(cb, sizeof cb, "%s/coverage.bin", outdir);
     size_t kept = merge_flags(&un, cb);   // a campaign run again in the same directory keeps what it had found
     if (kept) fprintf(stderr, "deepeel auto: %zu ROM bytes already known from %s\n", kept, cb);
+    if (!strcmp(platform, "gb") || !strcmp(platform, "gbc")) {
+        size_t image_n = 0;
+        uint8_t *image = read_rom(rom, &image_n);
+        if (image && image_n % 0x4000 == 0) {
+            if (!un.n) {
+                Union initial = { .u = calloc(image_n, 1), .n = image_n, .inf = calloc(image_n, 1), .prov = calloc(image_n, 1) };
+                if (initial.u && initial.inf && initial.prov) un = initial;
+                else { free(initial.u); free(initial.inf); free(initial.prov); }
+            }
+            if (un.n == image_n) {
+                size_t padding = 0;
+                for (size_t i = 0; i + 64 <= image_n; i += 64) {
+                    if (!dp_likely_padding(image + i, 64)) continue;
+                    for (size_t k = i; k < i + 64; k++)
+                        if (!un.inf[k] && !un.u[k]) { un.inf[k] = DP_MAP_INF_PAD; padding++; }
+                }
+                fprintf(stderr, "deepeel auto: initial ROM scan: %zu bytes of probable padding\n", padding);
+            }
+        }
+        free(image);
+    }
     char rep_all[1200]; snprintf(rep_all, sizeof rep_all, "%s/movies.txt", outdir);
     FILE *repf = fopen(rep_all, "a");
     char snap_all[1200]; snprintf(snap_all, sizeof snap_all, "%s/snapshots.tsv", outdir);
@@ -771,8 +1089,17 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (snapf && !ftell(snapf)) fprintf(snapf, "movie\tframe\tpass\tscore\tnew_bytes\ttechnique\tdepth\tcpu_secs\n");
     int stopping = 0; time_t last_shed = 0, stop_t = 0;
 
+    Inference inference = {0};
+    const char *interval = getenv("DEEPEEL_INFER_EVERY");
+    const unsigned long infer_every = interval ? strtoul(interval, NULL, 10) : 60;
+    time_t last_infer = t_start;
+    uint64_t last_observed = 0;
+    int map_dirty = 0;
+
+    dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
         // 1. reap
+        map_dirty |= finish_inference(&inference, &un, 0, &reaped_cpu);
         stack_compact(&stk);
         int running = 0, paused = 0, run_kind[K_KINDS] = { 0 };
         static Task *gone[256]; size_t ngone = 0;
@@ -784,7 +1111,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (w != t->pid) { running++; paused += t->paused; run_kind[t->kind]++; continue; }
             t->done = 1; t->paused = 0; read_phase(t);
             t->cut = stopping || g_stop;
-            const double cpu = (double)(ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) + (double)(ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) * 1e-6;
+            const double cpu = child_cpu(&ru);
+            reaped_cpu += cpu;
             rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
             char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", t->dir);
             size_t a = merge_flags(UNION_OF(t), sc); a += merge_flags(UNION_OF(t), t->live); t->gain += a;
@@ -823,29 +1151,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 unlink(gone[i]->live);
             }
         }
-        // 2. new snapshots: random runs and a fork exploration from each
-        for (size_t i = 0, n0 = stk.nt; i < n0 && !stopping; i++) {
-            Task *f = &tk[i]; if (f->kind != K_MOVIE || !f->pid || f->collected) continue;
-            char sd[1250]; snprintf(sd, sizeof sd, "%s/snaps", f->dir);
-            int fin = f->done;
-            DIR *d = opendir(sd); if (!d) { f->collected = fin; continue; }
-            char **names = NULL; size_t nn = 0, nc = 0; struct dirent *de;
-            while ((de = readdir(d))) if (de->d_name[0] == 's' && strstr(de->d_name, ".state") && !strstr(de->d_name, ".tmp") && snap_frame(de->d_name) > (int)stk.gsnap[f->movie]) {
-                if (nn == nc) { nc = nc ? nc * 2 : 64; names = realloc(names, nc * sizeof *names); }
-                names[nn++] = strdup(de->d_name);
-            }
-            closedir(d);
-            qsort(names, nn, sizeof *names, cmp_snap);
-            size_t found = nn ? (f->gain - f->mark) / nn : 0; if (nn) f->mark = f->gain;   // what the movie found around these snapshots
-            for (size_t k = 0; k < nn; k++) {
-                unsigned fr = (unsigned)snap_frame(names[k]);
-                char p[1100]; snprintf(p, sizeof p, "%s/%s", sd, names[k]);
-                stack_add_snapshot(&stk, f->movie, p, fr, bitrev(fr / CAMP_SNAP_EVERY), found, 0, SPLICES((size_t)f->movie), !SIBLING(f));   // another ROM version: pad runs only
-                stk.gsnap[f->movie] = fr;
-                free(names[k]);
-            }
-            free(names);
-            f->collected = fin;
+        // A replay publishes complete snapshots while running, including during shutdown.
+        for (size_t i = 0, n0 = stk.nt; i < n0; i++) {
+            Task *t = &tk[i];
+            if (t->kind == K_MOVIE) collect_movie(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t));
         }
 
         // 3. resources, then start what fits
@@ -879,29 +1188,60 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (v != (size_t)-1) {
                 Task *t = &tk[v];
                 fprintf(stderr, "deepeel auto: RAM %llu MiB available%s: %s %s killed, re-queued\n", (unsigned long long)(avail >> 20), swap_grew ? ", swap growing" : "", t->kind == K_MOVIE ? mv[t->movie].path : "exploration", t->snap);
-                kill(-t->pid, SIGKILL); waitpid(t->pid, NULL, 0); t->done = 1; t->gain += merge_flags(UNION_OF(t), t->live);
+                kill(-t->pid, SIGKILL);
+                struct rusage usage;
+                pid_t killed;
+                do { killed = wait4(t->pid, NULL, 0, &usage); } while (killed < 0 && errno == EINTR);
+                if (killed > 0) reaped_cpu += child_cpu(&usage);
+                t->done = 1; t->gain += merge_flags(UNION_OF(t), t->live);
                 rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
                 stack_requeue(&stk, t, t->shrink);
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);
                 running--;
+                run_kind[t->kind]--;
+                paused -= t->paused;
+                t->paused = 0;
             }
         }
-        long room = cap - (running - paused);
+
         time_t tnow = time(NULL); uint64_t headroom = 0;   // memory the running children are still expected to take
         for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) {
             size_t cur = proc_rss(tk[i].pid), est = tk[i].kind == K_FORK ? rss_heavy : rss_light; if (cur < est) headroom += est - cur;
         }
-        int forks_ok = no_gain < gain_limit; ram_wait = 0;
+        const long cpu_cap = cpu_capacity(&cpu_sample, &stk, reaped_cpu, ncpu, cores, wthreads, inference.pid);
+        const uint64_t inference_need = CAMP_LIGHT_RSS + 16 * (uint64_t)un.n;
+        if (inference.pid > 0) {
+            size_t rss = proc_rss(inference.pid);
+            if (rss < inference_need) headroom += inference_need - rss;
+        } else if (infer_every && !g_stop && !stopping && un.n && !swap_grew &&
+                   dfree > LOCAL_MIN_FREE / 2 && io < CAMP_IO_PAUSE &&
+                   avail > reserve + headroom + inference_need &&
+                   tnow >= last_infer && (unsigned long)(tnow - last_infer) >= infer_every) {
+            if (un.revision != last_observed && running - paused < cpu_cap) {
+                last_infer = tnow;
+                start_inference(&inference, exe, rom, live_inference, &un);
+                if (inference.pid > 0) {
+                    headroom += inference_need;
+                    last_observed = un.revision;
+                }
+            }
+        }
+        const uint64_t committed = reserve + headroom;
+        long ram_cap = running + (avail > committed ? (long)((avail - committed) / rss_light) : 0);
+        if (!ram_cap) ram_cap = 1;
+        cap = cpu_cap < ram_cap ? cpu_cap : ram_cap;
+        long room = cap - (running - paused) - (inference.pid > 0);
+        ram_wait = ram_cap < cpu_cap && room <= 0;
         for (; room > 0 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2; room--) {
             const int forks_fit = avail > reserve + headroom + rss_heavy;   // no room for a fork: a lighter item takes the core
-            Task *t = stack_next(&stk, forks_ok && forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP);
+            Task *t = stack_next(&stk, forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP);
             if (!t) break;
             size_t need = t->kind == K_FORK ? rss_heavy : rss_light;
             // the films are the campaign's first evidence and are light: they only respect half the reserve, never the whole of it
             const uint64_t floor_ram = is_film(t) ? reserve / 2 : reserve;
             if (avail <= floor_ram + headroom + need) {
                 // the reserve protects the machine, but a campaign that starts nothing observes nothing: one child always runs
-                if (running > 0) { ram_wait = 1; break; }
+                if (running > 0 || inference.pid > 0) { ram_wait = 1; break; }
                 if (!ram_wait_said) { fprintf(stderr, "deepeel auto: RAM %llu MiB available under the %llu MiB reserve: one child runs anyway, more wait\n", (unsigned long long)(avail >> 20), (unsigned long long)((floor_ram + headroom + need) >> 20)); ram_wait_said = 1; }
             }
             char id[64];
@@ -915,7 +1255,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             snprintf(t->live, sizeof t->live, "/dev/shm/deepeel-%d-%s.flags", (int)getpid(), id);
             snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
             snprintf(t->rep, sizeof t->rep, "%s/report.txt", t->dir);
-            char sdir[1250], snaps[1250], flight_dir[512], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
+            char sdir[1250], snaps[1250], index_prefix[1300], flight_dir[512], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
             {   // queued states by RAM, not by count: a Colour machine state is five times a monochrome one
                 struct stat sb; static size_t state_bytes;
                 if (t->snap[0] && !stat(t->snap, &sb) && sb.st_size > 0) state_bytes = (size_t)sb.st_size;
@@ -930,7 +1270,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             snprintf(sdir, sizeof sdir, "%s/state", t->dir); snprintf(snaps, sizeof snaps, "%s/snaps", t->dir);
             snprintf(t->lfr, sizeof t->lfr, "/dev/shm/deepeel-%d-%s.frame", (int)getpid(), id);
-            char *av[96]; int n = 0;
+            char *av[128]; int n = 0;
 #define A(x) av[n++] = (char *)(x)
             const char *av_rom = SIBLING(t) ? mv[t->movie].rom : rom;
             A(exe); PLAT_CLI(av, n); A(av_rom);
@@ -938,25 +1278,33 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             A("--state-dir"); A(sdir); A("--lean-state"); A("--no-frontier");
             char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.sh2", t->dir); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
             A("--live-flags"); A(t->live); A("--live-frame"); A(t->lfr); A("--live-frame-ms"); A(CAMP_STR(CAMP_LIVE_FRAME_MS));
-            for (int i = 0; i < g_nchild_args && n < 56; i++) A(g_child_args[i]);
-            if (t->kind != K_FORK) { A("--observe"); A("--no-closure"); }   // observation: no fork, no spool; what runs is recorded
+
+            if (t->kind != K_FORK) { A("--observe"); A("--no-closure"); A("--no-tas-ckpt"); A("--no-tas-jitter"); }   // observation: no fork, no spool; what runs is recorded
             A("--fabricated-forced");   // a bank or event fork runs a state the game never reached: not an observation
-            A("--no-infer"); A("--no-spec");   // the inference runs once, on the merged coverage
+            A("--no-infer"); A("--no-spec");   // inference uses the merged coverage
+            if ((t->kind == K_MOVIE || is_pads(t)) && !SIBLING(t)) {
+                snprintf(index_prefix, sizeof index_prefix, "%s/%s", index_dir, id);
+                A("--snap-index"); A(index_prefix);
+                A("--snap-window"); A(CAMP_STR(CAMP_SNAP_EVERY));
+            }
             if (t->snap[0]) { A("--from-state"); A(t->snap); }
             if (t->kind == K_MOVIE) {   // the movie, then no input from its end state (the ending, the credits)
+                if (seed_state(UNION_OF(t), sdir, 1)) A("--resume");
                 A("--tas"); A(mv[t->movie].path); A("--no-start-attract");
                 if (boot_profile) { A("--boot-profile"); A(boot_profile); }
                 const char *flight_root = getenv("DEEPEEL_FLIGHT_DIR");
                 if (flight_root && *flight_root) {
                     snprintf(flight_dir, sizeof flight_dir, "%s/%s", flight_root, id);
                     A("--flight-dir"); A(flight_dir);
-                } else if (!strcmp(platform, "snes") && !getenv("DEEPEEL_FLIGHT_MB")) {
+                } else if (!getenv("DEEPEEL_FLIGHT_MB")) {
                     // Movie checkpoints are sufficient for coverage. Keep the
                     // per-instruction diagnostic recorder opt-in here.
                     A("--flight-mb"); A("0");
                 }
                 mkdirs(snaps); A("--snap-every"); A(CAMP_STR(CAMP_SNAP_EVERY)); A("--snap-dir"); A(snaps);
-                if (!nids) { A("--tas-stall"); A(CAMP_STR(CAMP_MOVIE_STALL)); }
+                if (SIBLING(t)) { A("--snap-window"); A(CAMP_STR(CAMP_SNAP_EVERY)); }
+                A("--snap-radius"); A("128");
+                if (!nids && !g_forced_movie) { A("--tas-stall"); A(CAMP_STR(CAMP_MOVIE_STALL)); }
                 A("--tas-report"); A(t->rep);
                 snprintf(t->shot, sizeof t->shot, "%s/summary.png", t->dir); A("--tas-summary"); A(t->shot);
                 // identity printed on the picture: the source emulator is the TASVideos API's (resolved when the movie was listed)
@@ -970,19 +1318,26 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (seed_state(UNION_OF(t), sdir, t->kind == K_FORK)) A("--resume");
                 if (is_pads(t)) {
                     snprintf(first_arg, sizeof first_arg, "%u", t->first);
-                    A("--random"); A(CAMP_STR(CAMP_RANDOM_RUNS)); A("--random-first"); A(first_arg);
+                    A("--random"); A("1"); A("--random-first"); A(first_arg);
                     if (t->kind == K_SPLICE) {   // every run plays segments of the group's movie
-                        A("--tas"); A(mv[(size_t)t->movie < nm ? (size_t)t->movie : splice_from].path); A("--random-movie"); A(CAMP_STR(CAMP_RANDOM_RUNS));
-                    } else { A("--random-no-start"); A(CAMP_STR(CAMP_RANDOM_NO_START)); A("--random-no-select"); A(CAMP_STR(CAMP_RANDOM_NO_SELECT)); }
+                        A("--tas"); A(mv[(size_t)t->movie < nm ? (size_t)t->movie : splice_from].path); A("--random-movie"); A("1");
+                    } else {
+                        unsigned seed_class = t->snap[0] ? t->first % 4 : (t->first + t->pass) % 4;
+                        if (seed_class < CAMP_RANDOM_NO_START) { A("--random-no-start"); A("1"); }
+                        if (seed_class < CAMP_RANDOM_NO_SELECT) { A("--random-no-select"); A("1"); }
+                    }
                     mkdirs(snaps); A("--snap-every"); A(CAMP_STR(CAMP_SNAP_EVERY)); A("--snap-dir"); A(snaps); A("--snap-min"); A(CAMP_STR(CAMP_DEEP_MIN));
                     snprintf(min_arg, sizeof min_arg, "%u", CAMP_RANDOM_MIN);
                     A("--random-min"); A(min_arg); A("--random-stall"); A(CAMP_STR(CAMP_RANDOM_STALL));
                     A("--random-hold"); A(CAMP_STR(CAMP_RANDOM_HOLD));
+                    A("--random-frames"); A(CAMP_STR(CAMP_RANDOM_MAX));
+                    A("--random-patience"); A(CAMP_STR(CAMP_RANDOM_PATIENCE));
                 } else {
                     A("--stall-time"); A(CAMP_STR(CAMP_EXPLORE_STALL_SECS));
                     if (CAMP_EXPLORE_MAX_SECS) { A("--max-time"); A(CAMP_STR(CAMP_EXPLORE_MAX_SECS)); }
                 }
             }
+            for (int i = 0; i < g_nchild_args; i++) A(g_child_args[i]);
 #undef A
             av[n] = NULL;
             // BizHawk 2.3.2 Gambatte counts its RTC in CPU cycles: the API names the release, the movie gives the divisor offset
@@ -1015,12 +1370,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (t->kind == K_FORK) fq += !t->pid && !t->done;
             }
             char cl[300]; cov_line(&un, cl, sizeof cl);
-            fprintf(stderr, "[%ldm%02lds]%s ROM %s | workers %d/%ld (%d paused) | films %zu/%zu done, %d running | random %d running, %llu done, %zu queued | splices %d running, %llu done, %zu queued | forks %d running, %d done, %zu queued, streak %d%s | bytes per CPU s: random %.2f splice %.2f fork %.2f | failed %d | RAM avail %llu MiB | swap %+lld MiB | IO full %.0f%% | disk %s %llu GiB free\n",
-                    (long)(now - t_start) / 60, (long)(now - t_start) % 60, ram_wait ? " [waiting for RAM]" : "", cl, running, cap, paused, films, films_n, run_kind[K_MOVIE] + run_kind[K_BOOT], run_kind[K_RANDOM], stk.played[0], rq, run_kind[K_SPLICE], stk.played[1], sq,
-                    run_kind[K_FORK], forks_done, fq, no_gain, forks_ok ? "" : " (stagnation: no more forks)", stack_rate(&stk, 0), stack_rate(&stk, 1), stack_rate(&stk, 2), failed, (unsigned long long)(avail >> 20),
+            fprintf(stderr, "[%ldm%02lds]%s ROM %s | workers %d/%ld (%d paused, %d inference) | films %zu/%zu done, %d running | random %d running, %llu done, %zu queued | splices %d running, %llu done, %zu queued | forks %d running, %d done, %zu queued, streak %d | bytes per CPU s: random %.2f splice %.2f fork %.2f | failed %d | RAM avail %llu MiB | swap %+lld MiB | IO full %.0f%% | disk %s %llu GiB free\n",
+                    (long)(now - t_start) / 60, (long)(now - t_start) % 60, ram_wait ? " [waiting for RAM]" : "", cl, running + (inference.pid > 0), cap, paused, inference.pid > 0, films, films_n, run_kind[K_MOVIE] + run_kind[K_BOOT], run_kind[K_RANDOM], stk.played[0], rq, run_kind[K_SPLICE], stk.played[1], sq,
+                    run_kind[K_FORK], forks_done, fq, no_gain, stack_rate(&stk, 0), stack_rate(&stk, 1), stack_rate(&stk, 2), failed, (unsigned long long)(avail >> 20),
                     (long long)((int64_t)swap_used() - (int64_t)swap0) >> 20, io, base == local ? "local" : "overflow", (unsigned long long)(dfree >> 30));
         }
-        if (now - t_png >= CAMP_PNG_SECS && total != last_total) { write_png(&un, png, "auto", name); t_png = now; last_total = total; }
+        if (now - t_png >= CAMP_PNG_SECS && (map_dirty || total != last_total)) { write_png(&un, png, "auto", name); t_png = now; last_total = total; map_dirty = 0; }
         saver_wait(0);
         if (now - t_save >= CAMP_SAVE_SECS && !g_saver) {
             if (plat->profile_opt) { char fd_[1250]; snprintf(fd_, sizeof fd_, "%s/found", outdir); prof_merge_dir(fd_); }
@@ -1034,7 +1389,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (!stop_t) { stop_t = now; for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { kill(-tk[i].pid, SIGCONT); kill(-tk[i].pid, SIGINT); tk[i].paused = 0; } }
             if (!running || now - stop_t > CAMP_STOP_SECS) break;
         } else if (!running) {
-            if (!stack_next(&stk, no_gain < gain_limit, FORK_CAP, FILM_CAP)) break;
+            if (!stack_next(&stk, 1, FORK_CAP, FILM_CAP)) break;
         }
         for (int sl = 0; sl < 2000 / CAMP_WINDOW_MS; sl++) {   // fast RSS watch and live window between two supervision ticks (~2 s)
             usleep(CAMP_WINDOW_MS * 1000);
@@ -1061,12 +1416,19 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (tk[i].pid && !tk[i].done) { tk[i].cut = 1; if (is_pads(&tk[i])) collect_deep(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]), &deep); }
+    for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (tk[i].kind == K_MOVIE)
+        collect_movie(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]));
     saver_wait(1);
     save_all(&un, cb, other, mv, nm, outdir);
     stack_save(&stk, stk_path);
     transpose(&un, rom, other, mv, nm);
     save_union(&un, cb);
-    infer_union(exe, rom, local, &un);
+    if (inference.pid > 0) stop_child(inference.pid, 2);
+    inference.pid = 0;
+    if (un.n) {
+        start_inference(&inference, exe, rom, final_inference, &un);
+        finish_inference(&inference, &un, 1, &reaped_cpu);
+    }
     int png_ok = write_png(&un, png, "auto", name);
     if (!png_ok) fprintf(stderr, "deepeel auto: could not write the final coverage PNG to %s\n", png);
     save_union(&un, cb);

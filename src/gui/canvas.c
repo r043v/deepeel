@@ -1,6 +1,7 @@
 #include "canvas.h"
 #include "font5x7.h"
 #include "../core/snapshot_png.h"
+#include "../report/report.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,10 +123,17 @@ size_t dp_canvas_covmap(DpCanvas *c, int cx, int cy, int cw, int ch, const uint8
             size_t lo = b * bank + i * block, hi = lo + block; if (lo >= n) break; if (hi > n) hi = n;
             int x = tx + (int)(i % per) * sq, y = ty + (int)(i / per) * sq;
             uint32_t col = cov_square(fl, lo, hi);
-            if (col == 0xff26262eu) for (size_t k = lo; k < hi; k++) if ((inf && inf[k]) || (prov && prov[k])) { col = 0xffb07828u; break; }
-            if (xpo && (col == 0xff26262eu || col == 0xffb07828u)) {   // nothing observed here: what another version of the ROM showed
-                size_t code = 0, data = 0; for (size_t k = lo; k < hi; k++) { code += xpo[k] == 1; data += xpo[k] == 2; }
+            if (col == 0xff26262eu) {
+                size_t padding = 0, code = 0, data = 0;
+                for (size_t k = lo; k < hi; k++) {
+                    uint8_t hint = inf ? inf[k] : 0;
+                    if ((prov && prov[k]) || (hint && hint != DP_MAP_INF_PAD && hint != DP_MAP_PAD))
+                        col = 0xffb07828u;
+                    else if (hint) padding++;
+                    if (xpo) { code += xpo[k] == 1; data += xpo[k] == 2; }
+                }
                 if (code || data) col = code > data ? 0xffa060d0u : 0xff309890u;
+                else if (padding == hi - lo) col = 0xff62626au;
             }
             dp_canvas_rect(c, x, y, sq > 2 ? sq - 1 : sq, sq > 2 ? sq - 1 : sq, col);
         }

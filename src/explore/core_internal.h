@@ -160,6 +160,26 @@ void *limits_main(void *arg);
 void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg);
 
 
+#define SNAP_BLOCK_BYTES 64u
+#define SNAP_OBSERVED (DP_CORE_NATURAL | DP_CORE_DATA | DP_CORE_COPIED | DP_CORE_COMPRESSED)
+
+typedef struct {
+    uint8_t *seen;
+    uint64_t *touch;             // last frame plus one per compact ROM block
+    uint64_t frame, discoveries;
+    int campaign_novelty;       // exclude evidence loaded at the start of a pad run
+} SnapshotEvidence;
+
+static inline void snapshot_access(SnapshotEvidence *e, size_t index, uint8_t flags) {
+    if (!e || !e->seen) return;
+    if (e->touch) e->touch[index / SNAP_BLOCK_BYTES] = e->frame + 1;
+    uint8_t bit = (uint8_t)(1u << (index & 7));
+    if (!(e->seen[index >> 3] & bit)) {
+        e->seen[index >> 3] |= bit;
+        if (!e->campaign_novelty || !(flags & SNAP_OBSERVED)) e->discoveries++;
+    }
+}
+
 // the machine observers (core_observe.c)
 typedef struct {
     DpMachine *m;
@@ -184,6 +204,7 @@ typedef struct {
     uint32_t *fedsrc;     // parallel to fed: rom index + 1 of the source byte of that copy
     uint32_t *fedprod;    // rom index + 1 of the last ROM cell read before a non-copy store (approximate producer)
     uint64_t data_new;   // ROM bytes this worker was the first to mark as data
+    SnapshotEvidence *snapshot;
     DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
 } CopyObs;
 

@@ -32,13 +32,21 @@ void stack_compact(Stack *s) {
     }
     s->nt = n;
 }
-void stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks) {
+int stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks) {
+    size_t needed = 1u + !!splice + !!forks;
+    if (s->max - s->nt < needed) {
+        if (!s->admission_deferred) fprintf(stderr, "deepeel auto: the work stack is full (%zu items): snapshot admission deferred\n", s->max);
+        s->admission_deferred = 1;
+        return 0;
+    }
+    s->admission_deferred = 0;
     static const int kinds[] = { K_RANDOM, K_SPLICE, K_FORK };
     for (int i = 0; i < 3; i++) {
         if ((kinds[i] == K_SPLICE && !splice) || (kinds[i] == K_FORK && !forks)) continue;
-        Task *t = stack_add(s, kinds[i], group); if (!t) return;
+        Task *t = stack_add(s, kinds[i], group);
         snprintf(t->snap, sizeof t->snap, "%s", snap); t->frame = frame; t->key = key; t->score = score; t->depth = depth;
     }
+    return 1;
 }
 // What an item is worth: bytes per CPU second measured on items of its kind (same technique, first play or replay, same
 // order of magnitude of the score), started from a guess that grows with the score; then corrected by what its
@@ -56,22 +64,29 @@ static double priority(const Stack *s, const Task *t) {
     double f = (r->got + CAMP_REGION_PRIOR) / (r->expected + CAMP_REGION_PRIOR);
     if (f < 0.25) f = 0.25;
     if (f > 4.0) f = 4.0;
-    double p = bucket_rate(s, t) * f;
+    double p = bucket_rate(s, t) * f / ((1.0 + r->launches / 4.0) * (1.0 + 2.0 * r->active));
     if (s->sibling[t->movie]) p /= CAMP_SIBLING_DIV;   // another ROM version: its bytes only reach ours by transposition
     return p;
 }
 Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap) {
     long forks = 0, films = 0; Task *film = NULL; int other = 0;
+    for (size_t i = 0; i < s->ng * STACK_REGIONS; i++) s->region[i].active = 0;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
         const int waiting = !t->pid && !t->done;
         if (is_film(t) && waiting && !film) film = t;
         if (!is_film(t) && waiting && (t->kind != K_FORK || forks_ok)) other = 1;
+        if (!is_film(t) && running_task(t))
+            s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)].active++;
         films += is_film(t) && running_task(t);
         forks += t->kind == K_FORK && running_task(t);
     }
+    if (forks >= fork_cap) {
+        forks_ok = 0;
+        other = 0;
+        for (size_t i = 0; i < s->nt; i++) if (is_pads(&s->tk[i]) && !s->tk[i].pid && !s->tk[i].done) { other = 1; break; }
+    }
     if (film && (films < film_cap || !other)) return film;
-    if (forks >= fork_cap) forks_ok = 0;
     // the floor: one start in CAMP_FLOOR_EVERY goes to the technique served least, on its coarsest untried snapshot
     int floor = -1;
     if (s->launches % CAMP_FLOOR_EVERY == CAMP_FLOOR_EVERY - 1) {
@@ -79,21 +94,29 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap) {
         for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (!is_film(t) && !t->pid && !t->done) have[tech_of(t->kind)] = 1; }
         for (int k = 0; k < STACK_TECHS; k++) if (have[k] && (k != 2 || forks_ok) && (floor < 0 || s->picked[k] < s->picked[floor])) floor = k;
     }
-    Task *best = NULL; double bp = 0;
+    Task *best = NULL; double bp = 0; unsigned best_tier = 0;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
         if (is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok)) continue;
-        if (floor >= 0) {
-            if (tech_of(t->kind) != floor) continue;
-            if (!best || t->pass < best->pass || (t->pass == best->pass && t->key < best->key)) best = t;
-        } else {
-            const double p = priority(s, t);
-            if (!best || p > bp || (p == bp && t->key < best->key)) { best = t; bp = p; }
+        if (floor >= 0 && tech_of(t->kind) != floor) continue;
+        const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)];
+        const unsigned tier = t->pass ? 2 : r->launches ? 1 : 0;
+        const double p = priority(s, t);
+        if (!best || tier < best_tier ||
+            (tier == best_tier && (p > bp || (p == bp && t->key < best->key)))) {
+            best = t;
+            best_tier = tier;
+            bp = p;
         }
     }
     return best;
 }
-void stack_launched(Stack *s, const Task *t) { if (!is_film(t)) { s->launches++; s->picked[tech_of(t->kind)]++; } }
+void stack_launched(Stack *s, const Task *t) {
+    if (is_film(t)) return;
+    s->launches++;
+    s->picked[tech_of(t->kind)]++;
+    s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)].launches++;
+}
 void stack_requeue(Stack *s, const Task *o, int shrink) {
     Task *r = stack_add(s, o->kind, o->movie); if (!r) return;
     memcpy(r->snap, o->snap, sizeof r->snap); r->pass = o->pass; r->score = o->score; r->key = o->key; r->frame = o->frame; r->first = o->first; r->depth = o->depth; r->shrink = shrink;
@@ -106,10 +129,11 @@ void stack_result(Stack *s, Task *t, double cpu_secs, size_t boot_tasks) {
     StackStat *st = &s->stat[tech_of(t->kind)][t->pass != 0][bucket(t->score)];
     st->bytes += (double)t->gain; st->secs += cpu_secs; st->n++;
     // a snapshot that still gives is played again, other seeds (a fork exploration is deterministic: once is enough)
-    if (!is_pads(t) || t->gain < CAMP_RANDOM_AGAIN || t->pass + 1 >= CAMP_RANDOM_PASSES) return;
+    if (!is_pads(t) || t->pass + 1 >= CAMP_RANDOM_PASSES ||
+        (t->pass + 1 >= CAMP_PROBE_RUNS && t->gain < CAMP_RANDOM_AGAIN)) return;
     Task *n = stack_add(s, t->kind, t->movie); if (!n) return;
     memcpy(n->snap, t->snap, sizeof n->snap); n->key = t->key; n->frame = t->frame; n->depth = t->depth;
-    n->pass = t->pass + 1; n->score = t->gain; n->first = t->first + (t->snap[0] ? 1u : (unsigned)boot_tasks) * CAMP_RANDOM_RUNS;
+    n->pass = t->pass + 1; n->score = t->gain; n->first = t->first + (t->snap[0] || t->kind == K_SPLICE ? 1u : (unsigned)boot_tasks);
 }
 double stack_rate(const Stack *s, int tech) {
     double b = 0, c = 0;
@@ -126,7 +150,7 @@ int stack_save(const Stack *s, const char *path) {
     for (int k = 0; k < STACK_TECHS; k++) for (int r = 0; r < 2; r++) for (int b = 0; b < STACK_BUCKETS; b++) { const StackStat *st = &s->stat[k][r][b]; if (st->n) fprintf(f, "stat\t%d\t%d\t%d\t%.1f\t%.3f\t%u\n", k, r, b, st->bytes, st->secs, st->n); }
     for (size_t g = 0; g < s->ng; g++) {
         fprintf(f, "group\t%u\t%s\n", s->gsnap[g], s->name[g]);
-        for (int i = 0; i < STACK_REGIONS; i++) { const StackRegion *r = &s->region[g * STACK_REGIONS + i]; if (r->expected > 0) fprintf(f, "region\t%d\t%.2f\t%.2f\t%s\n", i, r->got, r->expected, s->name[g]); }
+        for (int i = 0; i < STACK_REGIONS; i++) { const StackRegion *r = &s->region[g * STACK_REGIONS + i]; if (r->expected > 0 || r->launches) fprintf(f, "region\t%d\t%.2f\t%.2f\t%s\t%u\n", i, r->got, r->expected, s->name[g], r->launches); }
     }
     for (size_t i = 0; i < s->nt; i++) {
         const Task *t = &s->tk[i];
@@ -156,7 +180,7 @@ size_t stack_load(Stack *s, const char *path) {
             const unsigned k = (unsigned)atoi(v[1]), r = (unsigned)atoi(v[2]), b = (unsigned)atoi(v[3]);
             if (k < STACK_TECHS && r < 2 && b < STACK_BUCKETS) s->stat[k][r][b] = (StackStat){ atof(v[4]), atof(v[5]), (unsigned)atoi(v[6]) };
         } else if (!strcmp(v[0], "group") && n == 3) { const int g = group_of(s, v[2]); if (g >= 0) s->gsnap[g] = (unsigned)strtoul(v[1], NULL, 10); }
-        else if (!strcmp(v[0], "region") && n == 5) { const int g = group_of(s, v[4]), i = atoi(v[1]); if (g >= 0 && i >= 0 && i < STACK_REGIONS) s->region[(size_t)g * STACK_REGIONS + i] = (StackRegion){ atof(v[2]), atof(v[3]) }; }
+        else if (!strcmp(v[0], "region") && (n == 5 || n == 6)) { const int g = group_of(s, v[4]), i = atoi(v[1]); if (g >= 0 && i >= 0 && i < STACK_REGIONS) s->region[(size_t)g * STACK_REGIONS + i] = (StackRegion){ atof(v[2]), atof(v[3]), n == 6 ? (unsigned)strtoul(v[5], NULL, 10) : 0, 0 }; }
         else if (!strcmp(v[0], "task") && n == 12) {
             const int kind = atoi(v[1]), g = group_of(s, v[10]); struct stat sb;
             if (kind <= 0 || kind >= K_KINDS || g < 0 || (v[11][0] && stat(v[11], &sb))) { lost++; continue; }

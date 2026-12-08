@@ -62,6 +62,8 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
             __atomic_fetch_or(&o->r->live[((size_t)ci >> 8) * o->r->live_w + (pg >> 5)], 1u << (pg & 31u), __ATOMIC_RELAXED);
     }
     if (k >= 0 && (size_t)k < o->r->rom_size) {
+        if (o->snapshot && !o->forced && !o->run_sweep)
+            snapshot_access(o->snapshot, (size_t)k, __atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED));
         if (!o->forced && o->run_sweep) __atomic_fetch_or(&o->r->src_flags[k], SRC_SWEEP, __ATOMIC_RELAXED);   // inside a sweep: neither data nor a closure stopper
         else if (!o->forced && !(__atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED) & DP_CORE_DATA)) {
             __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA, __ATOMIC_RELAXED);
@@ -124,6 +126,7 @@ void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
         }
         if (k < 0 || (size_t)k >= o->r->rom_size) continue;
         uint8_t was = __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA | DP_CORE_COPIED, __ATOMIC_RELAXED);
+        snapshot_access(o->snapshot, (size_t)k, was);
         if (!(was & DP_CORE_DATA)) o->data_new++;
         __atomic_fetch_or(&o->r->src_flags[k], DP_SRC_COPY, __ATOMIC_RELAXED);
         if (channel == DP_COPY_GB_VRAM)
@@ -160,6 +163,7 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
         }
     }
     uint8_t previous = __atomic_load_n(&o->r->flags[index], __ATOMIC_RELAXED);
+    if (!o->forced) snapshot_access(o->snapshot, index, previous);
     if ((previous & bits) != bits) {
         previous = __atomic_fetch_or(&o->r->flags[index], bits, __ATOMIC_RELAXED);
         if ((bits & DP_CORE_DATA) && !(previous & DP_CORE_DATA)) o->data_new++;

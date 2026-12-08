@@ -103,6 +103,10 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--tas-stall") && i + 1 < argc) { c->tas_stall_frames = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-every") && i + 1 < argc) { c->snap_every = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-dir") && i + 1 < argc) { c->snap_dir = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--snap-index") && i + 1 < argc) { c->snap_index = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--snap-window") && i + 1 < argc) { c->snap_window = (unsigned)strtoul(argv[i + 1], NULL, 0); if (c->snap_window > 36000) c->snap_window = 36000; return 2; }
+    if (!strcmp(a, "--snap-radius") && i + 1 < argc) { c->snap_radius = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--random-patience") && i + 1 < argc) { c->random_patience = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-min") && i + 1 < argc) { c->snap_min = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--live-frame-ms") && i + 1 < argc) { c->live_frame_ms = (unsigned)atoi(argv[i + 1]); return 2; }
     if (!strcmp(a, "--live-frame") && i + 1 < argc) { c->live_frame = argv[i + 1]; return 2; }

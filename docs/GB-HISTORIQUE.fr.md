@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Live Coverage et recherche de snapshots
+
+- Le replay TAS donne à chaque snapshot un score fondé sur les octets découverts pendant les 300 dernières trames. Les accès proches de zones encore non observées ajoutent un bonus plafonné. `--snap-window` règle la fenêtre en trames et `--snap-radius` règle la proximité en octets, par blocs de 64. Un rayon nul désactive le bonus.
+- Le superviseur répartit les premiers essais entre les régions du film. Chaque tâche manette lance un seul essai. Les régions déjà parcourues perdent progressivement en priorité. Les runs productifs bénéficient d'un délai plus long avant la coupe pour stagnation. L'attract observe la ROM sans produire de snapshot.
+- La fenêtre affiche la capacité courante des workers selon la charge CPU et la RAM disponible. Le scan initial GB signale en gris les blocs d'au moins 64 octets homogènes en `00` ou `FF` comme remplissage probable. L'inférence sur l'union se rafraîchit au plus une fois par minute si la couverture évolue et qu'un worker est disponible. La variable `DEEPEEL_INFER_EVERY` règle l'intervalle en secondes, avec `0` pour garder la seule passe de clôture.
+- `deepeel ROM --snap-target 0x9000-0x90ff --out DIR` classe les états de la campagne par distance minimale aux blocs ROM récemment accédés. Pour la GB, la notation hexadécimale `02:5000` est également acceptée. Le chemin de la dernière colonne permet une reprise avec `explore ROM --from-state CHEMIN`. La requête est disponible pendant la campagne et exclut les snapshots d'autres versions de la ROM. Les anciens états restent relançables, leur classement requiert un nouveau replay avec index.
+
 ## Désynchronisation Saturn
 
 - La capture DSY3 peut enregistrer les tampons d'affichage et de dessin du VDP1 avec `DEEPEEL_SAT_DSY_VDP1_FB=1`.

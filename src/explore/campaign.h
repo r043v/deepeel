@@ -17,12 +17,14 @@
 #define CAMP_MOVIE_STALL       43200    /* movie frames without a new ROM byte = stagnation (12 min of game time: a game may walk known parts for long) */
 
 /* ---- pad-driven play from each snapshot and from power-on: random pads, and splices of the movie ---- */
-#define CAMP_RANDOM_RUNS       4        /* seeded runs of one item (random pads, or 5 s movie segments drawn at random) */
+#define CAMP_PROBE_RUNS        2        /* independent seeds before requiring a measured gain */
 #define CAMP_RANDOM_NO_START   2        /* random pads: of which this many (the first ones) never press Start */
 #define CAMP_RANDOM_NO_SELECT  1        /* ... and among those, this many never press Select either */
 #define CAMP_DEEP_MIN          32       /* a run that found this many new bytes saves a snapshot (one per CAMP_SNAP_EVERY frames at most), queued like any other */
-#define CAMP_RANDOM_MIN        3600     /* a run lasts at least this long (1 min of game time; two runs of 1 min beat four of 30 s) */
-#define CAMP_RANDOM_STALL      600      /* then ends after this many frames without a ROM byte new to the campaign (10 s) */
+#define CAMP_RANDOM_MIN        900     /* minimum trial: 15 s of game time */
+#define CAMP_RANDOM_STALL      480      /* then ends after this many frames without a ROM byte new to the campaign (8 s) */
+#define CAMP_RANDOM_PATIENCE   1320     /* productive runs get up to 30 s total without a discovery */
+#define CAMP_RANDOM_MAX        10800    /* one pad trial lasts at most 3 min of game time */
 #define CAMP_RANDOM_HOLD       32       /* random pads: one press in this many is held 0.5 to 4 s; the others last 8 frames */
 #define CAMP_RANDOM_AGAIN      64       /* an item that found this many new bytes is queued again, other seeds ... */
 #define CAMP_RANDOM_PASSES     12       /* ... up to this many plays */
@@ -45,7 +47,7 @@
 
 /* ---- fork exploration (both sides of every conditional) ---- */
 #define CAMP_FORK_SHARE        4        /* fork explorations hold at most 1/4 of the workers (memory and disk) */
-#define CAMP_EXPLORE_STALL_SECS 1800    /* wall-clock seconds without any new byte before a fork exploration ends */
+#define CAMP_EXPLORE_STALL_SECS 120    /* wall-clock seconds without any new byte before a fork exploration ends */
 #define CAMP_EXPLORE_MAX_SECS  0        /* wall-clock cap of one fork exploration (0: none, only stagnation stops it) */
 
 /* ---- attract mode (no input) ---- */

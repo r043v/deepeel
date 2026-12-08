@@ -24,7 +24,7 @@ typedef struct {
     int cut;                       // ended by the campaign's stop: saved as pending
     char ph[12]; unsigned rnd_done, rnd_total; size_t queued;   // from <lfr>.st: current phase, random runs, states queued in the child
     int stalled;                   // movies: the replay ended on stagnation
-    size_t gain, mark;             // bytes this child added to its coverage; films: the gain already credited to snapshots
+    size_t gain;             // bytes this child added to its coverage
     unsigned pass; size_t score;   // times this item was played before; what made the snapshot worth playing (bytes found there)
     unsigned depth;                // snapshots between this one and a movie or power-on (0: taken from a film)
 } Task;
@@ -37,7 +37,7 @@ typedef struct { double bytes, secs; unsigned n; } StackStat;
 #define STACK_TECHS 3              /* random pads, movie splices, forks */
 #define STACK_BUCKETS 17           /* order of magnitude of the score */
 #define STACK_REGIONS 512          /* neighbourhoods of a group: CAMP_REGION_FRAMES each */
-typedef struct { double got, expected; } StackRegion;
+typedef struct { double got, expected; unsigned launches, active; } StackRegion;
 
 typedef struct {
     Task *tk; size_t nt, max;
@@ -48,6 +48,7 @@ typedef struct {
     StackStat stat[STACK_TECHS][2][STACK_BUCKETS];   // [technique][replayed][bucket]
     StackRegion *region;           // ng x STACK_REGIONS
     unsigned long long next_id, launches, picked[STACK_TECHS];
+    int admission_deferred;        // log each period with a full queue once
     unsigned long long played[STACK_TECHS], dropped;   // items finished (since the first run) and items the full stack refused
 } Stack;
 
@@ -57,7 +58,7 @@ Task *stack_add(Stack *s, int kind, int group);
 // forget the finished items (films stay, as done): call when no Task pointer is held
 void stack_compact(Stack *s);
 // the three techniques on one snapshot (film_group: a movie exists to splice from)
-void stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks);
+int stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks);
 // the next item to start, NULL if nothing may start now
 Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap);
 void stack_launched(Stack *s, const Task *t);

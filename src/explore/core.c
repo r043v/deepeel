@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include "core_internal.h"
 #include "flightrec.h"
+#include "padding.h"
 #include "stop.h"
 #include "tasshot.h"
 #include <lz4.h>
@@ -73,23 +74,101 @@ void dp_core_result_free(DpCoreResult *r) {
 
 // the machine state as a file, restartable with --from-state; atomic: a supervisor never reads a half-written one.
 // A machine with shots writes `path` as a ".png" (replacing a ".state" suffix)
-void core_snapshot(DpMachine *m, const char *path) {
-    if (m->shot_save) {
+static int write_snapshot(DpMachine *m, const char *path, int portable) {
+    if (portable && m->shot_save) {
         size_t n = strlen(path);
         if (n > 6 && !strcmp(path + n - 6, ".state")) n -= 6;
         else if (n > 4 && !strcmp(path + n - 4, ".png")) n -= 4;
-        char png[720];
-        if (snprintf(png, sizeof png, "%.*s.png", (int)n, path) >= (int)sizeof png || !m->shot_save(m, png))
-            fprintf(stderr, "deepeel: cannot write the snapshot %s\n", png);
-        return;
+        char png[1500];
+        if (snprintf(png, sizeof png, "%.*s.png", (int)n, path) < (int)sizeof png && m->shot_save(m, png))
+            return 1;
+    } else if (m->state_bytes && m->save) {
+        uint32_t n = m->state_bytes(m);
+        uint8_t *b = malloc(n ? n : 1);
+        char tmp[1500];
+        if (b && snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp) {
+            FILE *f = fopen(tmp, "wb");
+            if (f) {
+                m->save(m, b);
+                int ok = fwrite(b, 1, n, f) == n;
+                if (fclose(f) == 0 && ok && rename(tmp, path) == 0) { free(b); return 1; }
+                unlink(tmp);
+            }
+        }
+        free(b);
     }
-    if (!m->state_bytes || !m->save) return;
-    uint32_t n = m->state_bytes(m); uint8_t *b = malloc(n ? n : 1);
-    char tmp[720]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE *f = b ? fopen(tmp, "wb") : NULL;
-    if (f) { m->save(m, b); int ok = fwrite(b, 1, n, f) == n; if (fclose(f) || !ok || rename(tmp, path)) unlink(tmp); }
-    free(b);
+    fprintf(stderr, "deepeel: cannot write the snapshot %s\n", path);
+    return 0;
 }
+
+void core_snapshot(DpMachine *m, const char *path) { write_snapshot(m, path, 1); }
+
+static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, size_t rom_size,
+                           const char *state, uint64_t score) {
+    if (!cfg->snap_index || !e->touch) return;
+    char path[1500], tmp[1510];
+    const char *name = strrchr(state, '/');
+    if (snprintf(path, sizeof path, "%s-%s.access", cfg->snap_index, name ? name + 1 : state) >= (int)sizeof path)
+        return;
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (f) {
+        char *absolute = realpath(state, NULL);
+        int ok = absolute != NULL;
+        if (ok) fprintf(f, "deepeel-snapshot 1 %llu\n%s\n", (unsigned long long)score, absolute);
+        free(absolute);
+        uint64_t since = e->frame > cfg->snap_window ? e->frame - cfg->snap_window : 0;
+        size_t blocks = (rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES;
+        for (size_t i = 0; i < blocks;) {
+            if (e->touch[i] <= since) { i++; continue; }
+            size_t j = i + 1;
+            while (j < blocks && e->touch[j] > since) j++;
+            size_t end = j * SNAP_BLOCK_BYTES;
+            fprintf(f, "%zx %zx\n", i * SNAP_BLOCK_BYTES, (end < rom_size ? end : rom_size) - 1);
+            i = j;
+        }
+        ok = ok && !ferror(f);
+        if (fclose(f) == 0 && ok && rename(tmp, path) == 0) return;
+        unlink(tmp);
+    }
+    fprintf(stderr, "deepeel: cannot index snapshot %s\n", state);
+}
+
+typedef struct {
+    uint64_t frame, total;
+} DiscoverySample;
+
+// Count nearby unresolved blocks once, irrespective of how often the movie
+// polled the same address. Radius is rounded down to whole blocks.
+static uint64_t snapshot_frontier(const SnapshotEvidence *e, const DpCoreConfig *cfg,
+                                 const DpCoreResult *r, uint64_t since) {
+    if (!e->touch || !cfg->snap_radius) return 0;
+    size_t blocks = (r->rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES;
+    size_t radius = cfg->snap_radius / SNAP_BLOCK_BYTES;
+    size_t next = 0, last = SIZE_MAX;
+    double nearby = 0;
+    for (size_t b = 0; b < blocks; b++) {
+        if (next < b) next = b;
+        while (next < blocks && e->touch[next] <= since) next++;
+        if (next == b) last = b;
+        size_t distance = next == blocks ? SIZE_MAX : next - b;
+        if (last != SIZE_MAX && b - last < distance) distance = b - last;
+        if (distance > radius) continue;
+        size_t start = b * SNAP_BLOCK_BYTES;
+        size_t end = r->rom_size - start < SNAP_BLOCK_BYTES ? r->rom_size : start + SNAP_BLOCK_BYTES;
+        if (cfg->rom_image && end <= cfg->rom_image_size && dp_likely_padding(cfg->rom_image + start, end - start)) continue;
+        for (size_t k = start; k < end; k++) {
+            uint8_t flags = __atomic_load_n(&r->flags[k], __ATOMIC_RELAXED);
+            if (!(flags & SNAP_OBSERVED)) {
+                nearby += 1.0 / (1.0 + (double)distance);
+                break;
+            }
+        }
+    }
+    // A soft cap still separates snapshots when many nearby blocks are unresolved.
+    return (uint64_t)(256.0 * nearby / (64.0 + nearby));
+}
+
 void run_path(Worker *w, Pending *p) {
     Shared *sh = w->sh;
     const DpCoreConfig *cfg = sh->cfg;
@@ -131,12 +210,24 @@ void run_path(Worker *w, Pending *p) {
     uint64_t sess_cov = 0, sess_prog_f = sess_f0;
     // --random statistics of this run: new code and data bytes, and the frame of the last of each
     uint64_t run_c0 = loc->plain_new_bytes + loc->novelty_new_bytes, run_d0 = w->cobs.data_new, run_c = run_c0, run_d = run_d0, run_cf = sess_f0, run_df = sess_f0;
-    uint64_t snap_found = run_c0 + run_d0, snap_f = sess_f0;   // --snap-min: what was found up to the last snapshot of this run
+    uint64_t snap_found = 0, snap_f = sess_f0;   // --snap-min: what was found up to the last snapshot of this run
 #define RUN_STATS() do { if (rnd) fprintf(stderr, "random run %u: frames %llu code %llu last %llu data %llu last %llu\n", play_k, (unsigned long long)(m->frame(m) - sess_f0), \
         (unsigned long long)(run_c - run_c0), (unsigned long long)(run_cf - sess_f0), (unsigned long long)(run_d - run_d0), (unsigned long long)(run_df - sess_f0)); } while (0)
     const int count_session = (attract && cfg->attract_stall) ||
         (tas && tas_shift == 0 && (cfg->tas_stall_frames || cfg->tas_report || cfg->tas_summary || flight));
     uint8_t *sess_seen = count_session ? calloc(loc->rom_size / 8 + 1, 1) : NULL;   // ROM bytes this very session executed
+    SnapshotEvidence evidence = { .campaign_novelty = rnd || cfg->resume };
+    const int scored_movie = tas && tas_shift == 0 && cfg->snap_window && cfg->snap_every && cfg->snap_dir;
+    DiscoverySample *recent = scored_movie ? calloc(cfg->snap_window, sizeof *recent) : NULL;
+    if (recent || (rnd && cfg->random_patience))
+        evidence.seen = calloc(loc->rom_size / 8 + 1, 1);
+    if (evidence.seen && (recent || (rnd && cfg->snap_index)))
+        evidence.touch = calloc((loc->rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES, sizeof *evidence.touch);
+    if ((scored_movie && (!recent || !evidence.seen || !evidence.touch)) ||
+        (rnd && cfg->random_patience && !evidence.seen))
+        fprintf(stderr, "deepeel: incomplete snapshot evidence (out of memory)\n");
+    w->cobs.snapshot = evidence.seen ? &evidence : NULL;
+    uint64_t recent_base = 0, recent_next = 0, recent_first = 0, random_progress = 0;
     int framed = m->frame && (attract || play || cur_input);   // visit counts restart every frame: a game loop is not a runaway loop
     if (attract) loc->attract_paths++;
     if (play) loc->play_paths++;
@@ -232,6 +323,15 @@ void run_path(Worker *w, Pending *p) {
             uint64_t f = m->frame(m);
             if (f != tas_last) {
                 tas_last = f;
+                evidence.frame = f;
+                uint64_t since = f > cfg->snap_window ? f - cfg->snap_window : 0;
+                if (recent) {
+                    while (recent_first < recent_next &&
+                           recent[recent_first % cfg->snap_window].frame <= since) {
+                        recent_base = recent[recent_first++ % cfg->snap_window].total;
+                    }
+                    recent[recent_next++ % cfg->snap_window] = (DiscoverySample){ f, evidence.discoveries };
+                }
                 if (tas_shift == 0 && cfg->dsy_path && f > 0) {   // DEEPEEL_DSY_FROM=N: only frames >= N are written (window around a divergence)
                     static uint64_t dsy_from; static int dsy_from_init;
                     if (!dsy_from_init) { dsy_from_init = 1; const char *e = getenv("DEEPEEL_DSY_FROM"); if (e && *e) dsy_from = strtoull(e, NULL, 10); }
@@ -280,8 +380,15 @@ void run_path(Worker *w, Pending *p) {
                 int64_t k = (int64_t)f - tas_shift - (tas_shift == 0 ? env_shift : 0);
                 if (tas_shift == 0 && cfg->snap_every && cfg->snap_dir && f > 0 && f % cfg->snap_every == 0 && k >= 0 && k < (int64_t)cfg->tas_frames && m->state_bytes && m->save) {
                     // autonomous campaign: the machine state every snap_every movie frames, restartable with --from-state
-                    char sfn[700]; snprintf(sfn, sizeof sfn, "%s/s%llu.state", cfg->snap_dir, (unsigned long long)f);
-                    core_snapshot(m, sfn);
+                    char sfn[1400]; int n;
+                    uint64_t score = 0;
+                    if (scored_movie) {
+                        score = evidence.discoveries - recent_base + snapshot_frontier(&evidence, cfg, loc, since);
+                        n = snprintf(sfn, sizeof sfn, "%s/s%llu-%llu.state", cfg->snap_dir,
+                                     (unsigned long long)f, (unsigned long long)score);
+                    } else n = snprintf(sfn, sizeof sfn, "%s/s%llu.state", cfg->snap_dir, (unsigned long long)f);
+                    if (n >= 0 && n < (int)sizeof sfn && write_snapshot(m, sfn, !scored_movie))
+                        snapshot_index(cfg, &evidence, loc->rom_size, sfn, score);
                 }
                 if (tas_shift == 0 && cfg->live_frame) core_live_frame(cfg, m, f);
                 if (tas_shift == 0 && cfg->tas_summary && cfg->tas_frames && shot_next < 8 && k >= (int64_t)((uint64_t)shot_next * cfg->tas_frames / 8)) { core_tas_shot(cfg, m, f, "key"); shot_next++; }
@@ -357,7 +464,7 @@ void run_path(Worker *w, Pending *p) {
                     }
                 }
                 if (k >= (int64_t)cfg->tas_frames) {
-                    m->set_input(m, 0); tas = 0;
+                    m->set_input(m, 0); tas = 0; w->cobs.snapshot = NULL;
                     tas_ended = 1;
                     if (tas_shift == 0 && cfg->tas_report) {
                         FILE *rf = fopen(cfg->tas_report, "w");
@@ -409,6 +516,7 @@ void run_path(Worker *w, Pending *p) {
             uint64_t f = m->frame(m);
             if (f != sess_last) {
                 sess_last = f;
+                evidence.frame = f;
                 if ((attract || play) && m->poke)   // frozen memory: the sessions then observe a modified game
                     for (unsigned z = 0; z < cfg->freeze_n; z++)
                         for (unsigned k = 0; k < cfg->freeze[z].len; k++) m->poke(m, cfg->freeze[z].addr + k, cfg->freeze[z].data[k]);
@@ -452,16 +560,26 @@ void run_path(Worker *w, Pending *p) {
                     if (c != run_c) { run_c = c; run_cf = f; }
                     if (w->cobs.data_new != run_d) { run_d = w->cobs.data_new; run_df = f; }
                     // a run that goes somewhere new is a new starting point: runs started there go deeper
-                    if (cfg->snap_min && cfg->snap_dir && cfg->snap_every && run_c + run_d - snap_found >= cfg->snap_min && f - snap_f >= cfg->snap_every) {
-                        char sfn[700]; snprintf(sfn, sizeof sfn, "%s/d%llu-%u-%llu.state", cfg->snap_dir, (unsigned long long)(run_c + run_d - snap_found), play_k, (unsigned long long)f);
-                        core_snapshot(m, sfn);
-                        snap_found = run_c + run_d; snap_f = f;
+                    random_progress = evidence.seen ? evidence.discoveries : run_c - run_c0 + run_d - run_d0;
+                    if (cfg->snap_min && cfg->snap_dir && cfg->snap_every && random_progress - snap_found >= cfg->snap_min && f - snap_f >= cfg->snap_every) {
+                        char sfn[1400];
+                        uint64_t score = random_progress - snap_found;
+                        int n = snprintf(sfn, sizeof sfn, "%s/d%llu-%u-%llu.state", cfg->snap_dir,
+                                         (unsigned long long)score, play_k, (unsigned long long)f);
+                        if (n >= 0 && n < (int)sizeof sfn && write_snapshot(m, sfn, !cfg->random_patience)) {
+                            snapshot_index(cfg, &evidence, loc->rom_size, sfn, score);
+                            snap_found = random_progress;
+                        }
+                        snap_f = f;
                     }
                 }
                 if (rnd && cfg->random_stall) {   // a random run ends after random_stall frames without a ROM byte (code or data) new to the process
-                    uint64_t cov = loc->plain_new_bytes + loc->novelty_new_bytes + w->cobs.data_new;
+                    uint64_t cov = random_progress;
+                    uint64_t patience = cfg->random_stall;
+                    if (cfg->random_patience && cov)
+                        patience += cov >= 64 ? cfg->random_patience : cfg->random_patience * cov / 64;
                     if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }
-                    else if (f - sess_f0 >= cfg->random_min && f - sess_prog_f >= cfg->random_stall) { RUN_STATS(); loc->session_frames += f - sess_f0; loc->session_stalls++; break; }
+                    else if (f - sess_f0 >= cfg->random_min && f - sess_prog_f >= patience) { RUN_STATS(); loc->session_frames += f - sess_f0; loc->session_stalls++; break; }
                 }
                 if ((attract || play) && sess_limit && f - sess_f0 >= sess_limit) {
                     RUN_STATS();
@@ -684,7 +802,16 @@ void run_path(Worker *w, Pending *p) {
         int slid = ramp && ramp_last != UINT32_MAX && pc == ramp_last + 1;
         if (ramp) ramp_last = pc;   // kept across the rst $38 handler, whose ret lands on the next byte
         if (slid) loc->pad_unmarked++;
-        else if (!m->observed_fetch || cfg->no_copies) mark(sh, loc, m, pc, (unsigned)len, cur_forced ? DP_CORE_FORCED : DP_CORE_NATURAL, cur_origin, w->path_actor);
+        else if (!m->observed_fetch || cfg->no_copies) {
+            if (w->cobs.snapshot && !cur_forced) {
+                for (int i = 0; i < len; i++) {
+                    int64_t k = m->rom_index(m, pc + (unsigned)i);
+                    if (k >= 0 && (size_t)k < loc->rom_size)
+                        snapshot_access(&evidence, (size_t)k, __atomic_load_n(&loc->flags[k], __ATOMIC_RELAXED));
+                }
+            }
+            mark(sh, loc, m, pc, (unsigned)len, cur_forced ? DP_CORE_FORCED : DP_CORE_NATURAL, cur_origin, w->path_actor);
+        }
         if (!cur_forced && isa->imm_ptr && loc->refs) {   // B9: an executed immediate that designates the ROM is a typed reference
             uint32_t imm;
             if (isa->imm_ptr(bytes, &imm)) {
@@ -1111,6 +1238,10 @@ void run_path(Worker *w, Pending *p) {
         dp_flight_destroy(flight);
         flight = NULL;
     }
+    w->cobs.snapshot = NULL;
+    free(evidence.seen);
+    free(evidence.touch);
+    free(recent);
     free(sess_seen);
 }
 

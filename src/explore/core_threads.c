@@ -57,7 +57,7 @@ void *monitor_main(void *arg) {
 
 // adaptive mode: every second, allowed = cores not used by other processes, lowered when
 // MemAvailable is under 10% of the total or 1 GiB.  Worker 0 always runs.
-static int read_cpu(unsigned long long *idle, unsigned long long *total) {
+int dp_core_read_cpu(unsigned long long *idle, unsigned long long *total) {
     FILE *f = fopen("/proc/stat", "r");
     if (!f) return 0;
     unsigned long long v[8] = {0};
@@ -84,14 +84,14 @@ void *controller_main(void *arg) {
     Shared *sh = arg;
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     unsigned long long i0 = 0, t0 = 0, i1, t1;
-    int have = read_cpu(&i0, &t0);
+    int have = dp_core_read_cpu(&i0, &t0);
     unsigned ram_cap = sh->wmax;
     struct timespec pc0, pc1, w0, w1;
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &pc0); clock_gettime(CLOCK_MONOTONIC, &w0);
     while (!__atomic_load_n(&sh->stop_monitor, __ATOMIC_RELAXED)) {
         struct timespec ts = {1, 0};
         nanosleep(&ts, NULL);
-        if (!have || !read_cpu(&i1, &t1) || t1 <= t0) { have = read_cpu(&i0, &t0); continue; }
+        if (!have || !dp_core_read_cpu(&i1, &t1) || t1 <= t0) { have = dp_core_read_cpu(&i0, &t0); continue; }
         double busy = ncpu * (1.0 - (double)(i1 - i0) / (double)(t1 - t0));   // cores in use, ours included
         i0 = i1; t0 = t1;
         unsigned cur = __atomic_load_n(&sh->allowed, __ATOMIC_RELAXED);
@@ -131,8 +131,11 @@ void *limits_main(void *arg) {
         nanosleep(&ts, NULL);
         time_t now = time(NULL);
         size_t n = 0;
-        for (size_t i = 0; i < sh->out->rom_size; i++) if (sh->out->flags[i] & (DP_CORE_NATURAL | DP_CORE_FORCED)) n++;
-        if (n != seen) { seen = n; last_gain = now; }
+        if (cfg->stall_secs) for (size_t i = 0; i < sh->out->rom_size; i++) {
+            uint8_t flags = __atomic_load_n(&sh->out->flags[i], __ATOMIC_RELAXED);
+            if (flags & (SNAP_OBSERVED | DP_CORE_FORCED)) n++;
+        }
+        if (n > seen) { seen = n; last_gain = now; }
         int why = 0;
         if (cfg->max_secs && (uint32_t)(now - t0) >= cfg->max_secs) why = 1;
         else if (cfg->stall_secs && (uint32_t)(now - t0) >= cfg->min_secs && (uint32_t)(now - last_gain) >= cfg->stall_secs) why = 2;
