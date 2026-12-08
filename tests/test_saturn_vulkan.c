@@ -132,6 +132,50 @@ static int compositor_tests(DpSaturnVulkan *v)
     return ok;
 }
 
+static void vram_long(unsigned address, unsigned value)
+{
+    vram_word(address, value >> 16);
+    vram_word(address + 2, value & 0xffff);
+}
+
+// RBG0 with an identity rotation table: hand-computed, the software renderer has no rotation.
+static int rotation_tests(DpSaturnVulkan *v)
+{
+    int ok = 1;
+    memset(saturn.state.vdp2, 0, sizeof saturn.state.vdp2);
+    memset(saturn.state.cram, 0, sizeof saturn.state.cram);
+    memset(saturn.state.vdp2_regs, 0, sizeof saturn.state.vdp2_regs);
+    reg(0x00, 0x8000);
+    reg(0x20, 0x0010);          // RBG0 on
+    reg(0x2a, 0x3200);          // RBG0: RGB555 bitmap, 512x256
+    reg(0xfc, 0x0001);          // RBG0 priority 1
+    reg(0xac, 0x0003);
+    reg(0xae, 0x8000);
+    vram_word(0x70000, 0x001f); // red back screen
+    reg(0xbc, 0);               // rotation parameter table at 0x10000
+    reg(0xbe, 0x8000);
+    const unsigned table = 0x10000;
+    vram_long(table + 0x10, 0x10000);   // deltaYst = 1.0: line y starts at Yst = y
+    vram_long(table + 0x14, 0x10000);   // deltaX = 1.0
+    vram_long(table + 0x1c, 0x10000);   // A = 1.0
+    vram_long(table + 0x2c, 0x10000);   // E = 1.0
+    vram_long(table + 0x4c, 0x10000);   // kx = 1.0 (8.16)
+    vram_long(table + 0x50, 0x10000);   // ky = 1.0
+    for (unsigned x = 0; x < 16; ++x) vram_word(x * 2, 0x83e0);   // opaque green, first bitmap row
+    ok &= expect_pixel(v, "RBG0 identity: opaque dot", 5, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "RBG0 identity: transparent dot shows the back screen", 20, 0, 0xffff0000);
+    vram_long(table + 0x00, 4 << 16);   // Xst = 4.0: screen x samples bitmap x + 4
+    ok &= expect_pixel(v, "RBG0 shifted start: last opaque dot", 11, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "RBG0 shifted start: first transparent dot", 12, 0, 0xffff0000);
+    reg(0xd4, 0x0002);          // RBG0 window 0 enabled, area bit 0
+    reg(0xc0, 0);
+    reg(0xc2, 0);
+    reg(0xc4, 2);
+    reg(0xc6, 0x1ff);
+    ok &= expect_pixel(v, "RBG0 window hides the layer inside", 1, 0, 0xffff0000);
+    return ok;
+}
+
 static int compare_vdp1(DpSaturnVulkan *v, const char *name)
 {
     static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
@@ -314,6 +358,7 @@ int main(void)
     draw_and_flip();
     ok &= compare_vdp1(v, "slanted texture spans with end codes disabled");
     ok &= compositor_tests(v);
+    ok &= rotation_tests(v);
     dp_saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }

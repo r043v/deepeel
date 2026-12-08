@@ -79,8 +79,10 @@ comportement, puis gagner du temps CPU.
   (`vdp2.comp`) : NBG0-3 (cellules, bitmap, zoom), fenêtres (boîtes, tables de
   ligne, fenêtre sprite), calcul de couleur (ratio, additif, second écran,
   écran de ligne, CC étendu), ombre sprite, priorité et CC spéciaux, types de
-  sprite 0-F, décalage de couleur. Reste à porter : rotation (RBG0/RBG1),
-  mosaïque, vertical cell scroll, réduction, gradation, mesh. Objectif : tout ce qui est possible sur le GPU, cible PC.
+  sprite 0-F, décalage de couleur, RBG0 (tables de paramètres A/B, modes
+  coefficient et fenêtre, table de coefficients VRAM/CRAM, débordement d'écran,
+  cellules et bitmap ; produits 64 bits par `imulExtended`, état par ligne en
+  forme fermée). Reste à porter : RBG1 (sans RBG0 simultané), mosaïque, vertical cell scroll, réduction, gradation, mesh. Objectif : tout ce qui est possible sur le GPU, cible PC.
 - Profil `saturn play` R-Type Leo (thread SH-2 = 97,6 %) : le CPU, pas la
   vidéo, domine ; `swap_side` (memcpy de 0x200 octets) ≈ 14 %. Un quantum de
   tranche maître/esclave n'apporte rien (8,4 ms/trame, sortie identique).
