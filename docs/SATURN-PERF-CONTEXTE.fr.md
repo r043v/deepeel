@@ -43,6 +43,13 @@ comportement, puis gagner du temps CPU.
   textures sur le fond dessiné (à localiser, rendu Vulkan récent) ; tester avec
   le vrai BIOS (`/run/media/m/Windows/deepeel-data/bios/`) et pas le HLE.
 
+- Mesure 3 : vrai BIOS US 1.00a (`--bios`) au lieu du HLE, trames 0-3000 :
+  10,2 ms d'émulation + 1,2 ms de sortie, même vitesse que le HLE.
+- Retour utilisateur : mes lancements (`explore --dsy-run`, boucle de rejeu
+  CLI) atteignent 1,9× là où leur lancement donne 0,7×. Les mesures ci-dessus
+  ne reflètent donc PAS le chemin lent. À mesurer : `saturn play`
+  (`dp_saturn_live_frame`, thread d'émulation + présentation), avec le film.
+
 ## Plan
 
 1. Localiser la trame lente (sonder des tranches de film).
