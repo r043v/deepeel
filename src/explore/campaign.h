@@ -60,6 +60,11 @@
 #define CAMP_ATTRACT_MAX       216000   /* hard cap, frames (1 h of game time) */
 #define CAMP_ATTRACT_MIN       36000    /* from power-on: at least this long before a stagnation stop (10 min) */
 #define CAMP_ATTRACT_STALL     3600     /* frames without a new ROM byte ends it (1 min) */
+#define CAMP_IDLE_EVERY        16       /* probe one film snapshot out of sixteen */
+#define CAMP_IDLE_PARALLEL     1
+#define CAMP_IDLE_MIN          28800    /* allow an eight-minute game timer to expire */
+#define CAMP_IDLE_MAX          46800    /* timer allowance plus one stagnation window */
+#define CAMP_IDLE_STALL        18000    /* five minutes of emulated time at 60 fps */
 #define CAMP_POST_ATTRACT_MIN  14400    /* from the end state of each movie: at least 4 min */
 #define CAMP_POST_ATTRACT_STALL 7200   /* 2 min without progress during the ending */
 

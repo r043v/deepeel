@@ -9,6 +9,8 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 - La fenêtre affiche la capacité courante des workers selon la charge CPU et la RAM disponible. Le scan initial GB signale en gris les blocs d'au moins 64 octets homogènes en `00` ou `FF` comme remplissage probable. L'inférence sur l'union se rafraîchit au plus une fois par minute si la couverture évolue et qu'un worker est disponible. La variable `DEEPEEL_INFER_EVERY` règle l'intervalle en secondes, avec `0` pour garder la seule passe de clôture.
 - `deepeel ROM --snap-target 0x9000-0x90ff --out DIR` classe les états de la campagne par distance minimale aux blocs ROM récemment accédés. Pour la GB, la notation hexadécimale `02:5000` est également acceptée. Le chemin de la dernière colonne permet une reprise avec `explore ROM --from-state CHEMIN`. La requête est disponible pendant la campagne et exclut les snapshots d'autres versions de la ROM. Les anciens états restent relançables, leur classement requiert un nouveau replay avec index.
 
+- Live Coverage rejoue un snapshot TAS sur seize sans aucune touche pour laisser expirer les minuteurs, à raison d’un essai simultané et avec cinq minutes émulées de stagnation. Ces essais et les réserves conditionnelles ont leurs propres compteurs. Le ciblage privilégie les accès qui encadrent le trou dans la même banque GB. Les nouveaux index permettent à `--snap-target` d'afficher l'adresse et le site ROM des lectures voisines.
+
 ## Désynchronisation Saturn
 
 - La capture DSY3 peut enregistrer les tampons d'affichage et de dessin du VDP1 avec `DEEPEEL_SAT_DSY_VDP1_FB=1`.

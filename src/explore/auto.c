@@ -71,17 +71,19 @@ static void read_phase(Task *t) {
 // the main tile's progress block: one line per technique (grey: nothing yet, white: running, green: all done)
 static void draw_phases(DpCanvas *c, int y, const Stack *s) {
     Task *tk = s->tk;
-    size_t mt = 0, md = 0, mr = 0, ms = 0, ar = 0, bt = 0, bd = 0, br = 0, q = 0, runs = 0, fp = 0, sta = 0, snaps = 0;
+    size_t mt = 0, md = 0, mr = 0, ms = 0, ar = 0, bt = 0, bd = 0, br = 0, q = 0, fp = 0, sta = 0;
+    size_t reserved = 0;
     size_t run[STACK_TECHS] = { 0 }, wait[STACK_TECHS] = { 0 };
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &tk[i]; int on = running_task(t), att = on && !strcmp(t->ph, "attract");
         if (t->kind == K_MOVIE) { mt++; md += t->done && !t->cut; mr += on && !att; ar += att; ms += t->stalled; }
         else if (t->kind == K_BOOT) { bt++; bd += t->done; br += on; }
         else {
-            const int k = t->kind == K_RANDOM ? 0 : t->kind == K_SPLICE ? 1 : 2;
-            run[k] += on; wait[k] += !t->pid && !t->done; snaps += k == 2 && t->snap[0];
+            const int k = t->kind == K_RANDOM ? 0 : t->kind == K_SPLICE ? 1 : t->kind == K_IDLE ? 3 : 2;
+            run[k] += on; wait[k] += !t->pid && !t->done && !t->target_only;
+            reserved += t->target_only && !t->pid && !t->done;
             if (!on) continue;
-            if (k < 2) runs += t->rnd_done; else { fp += t->paused; q += t->queued; sta += !strcmp(t->ph, "static"); }
+            if (k == 2) { fp += t->paused; q += t->queued; sta += !strcmp(t->ph, "static"); }
         }
     }
     enum { WAIT = 0, RUN = 1, DONE = 2 };
@@ -100,8 +102,9 @@ static void draw_phases(DpCanvas *c, int y, const Stack *s) {
     dp_canvas_text(c, 2, y + 40, l, 1, col[run[2] ? RUN : WAIT]);
     snprintf(l, sizeof l, "states     %zu queued in the running forks, %zu closing", q, sta);
     dp_canvas_text(c, 2, y + 50, l, 1, col[run[2] ? RUN : WAIT]);
-    snprintf(l, sizeof l, "snapshots  %zu in the stack, %zu pad runs", snaps, runs);
-    dp_canvas_text(c, 2, y + 60, l, 1, col[snaps ? DONE : WAIT]);
+    snprintf(l, sizeof l, "idle       %zu running, %llu done, %zu queued | %zu target reserve",
+             run[3], s->played[3], wait[3], reserved);
+    dp_canvas_text(c, 2, y + 60, l, 1, col[run[3] ? RUN : WAIT]);
 }
 
 static volatile sig_atomic_t g_stop;
@@ -763,9 +766,10 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
             const unsigned fps = f[j].px ? live_fps(t, f[j].frame) : 0u;
             if (t->targeting)
-                snprintf(l, sizeof l, "%s @%zx %uf", t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "film" : "rand",
+                snprintf(l, sizeof l, "%s @%zx %uf", t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "film" : t->kind == K_IDLE ? "idle" : "rand",
                          (t->target - 1) * CAMP_TARGET_BLOCK, fps);
             else if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %uf", from, t->queued, fps);
+            else if (t->kind == K_IDLE) snprintf(l, sizeof l, "idle %s %uf", from, fps);
             else snprintf(l, sizeof l, "%s %s %u/%u %uf", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, fps);
             dp_canvas_text(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, l, 1, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
         }
@@ -828,6 +832,14 @@ static void collect_movie(Stack *s, Task *task, int splice, int forks) {
             free(snap);
             return;
         }
+        if (forks && item->frame % (CAMP_SNAP_EVERY * CAMP_IDLE_EVERY) == 0 &&
+            s->nt < s->max / 2) {
+            Task *idle = stack_add(s, K_IDLE, task->movie);
+            snprintf(idle->snap, sizeof idle->snap, "%s", path);
+            idle->frame = item->frame;
+            idle->key = bitrev(item->frame / (CAMP_SNAP_EVERY * CAMP_IDLE_EVERY));
+            idle->score = item->score;
+        }
         s->gsnap[task->movie] = item->frame;
     }
     free(snap);
@@ -855,7 +867,14 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 #define FORK_CAP (cap / CAMP_FORK_SHARE > 1 ? cap / CAMP_FORK_SHARE : 1)
 #define FILM_CAP (cap * CAMP_FILM_PCT / 100 > 1 ? cap * CAMP_FILM_PCT / 100 : 1)
 typedef struct {
+    uint64_t offset, reader;
+    unsigned address;
+    int seen;
+} TargetRead;
+
+typedef struct {
     uint64_t distance, score, first, last;
+    TargetRead before, after;
     char *state;
 } SnapshotMatch;
 
@@ -877,9 +896,32 @@ static int read_snapshot_interval(FILE *file, char **line, size_t *capacity,
         sscanf(*line, "%llx %llx", low, high) == 2 && *low <= *high;
 }
 
+static void read_target_edges(FILE *f, char **line, size_t *capacity,
+                              uint64_t first, uint64_t last, int gb,
+                              TargetRead *before, TargetRead *after) {
+    if (!*line || (*line)[0] != 'R') return;
+    do {
+        unsigned long long offset, reader;
+        unsigned address;
+        if (sscanf(*line, "R %llx %llx %x", &offset, &reader, &address) != 3) continue;
+        if (offset < first && (!gb || offset / 0x4000 == first / 0x4000) &&
+            (!before->seen || offset > before->offset))
+            *before = (TargetRead){ offset, reader, address, 1 };
+        if (offset > last && (!gb || offset / 0x4000 == last / 0x4000) &&
+            (!after->seen || offset < after->offset))
+            *after = (TargetRead){ offset, reader, address, 1 };
+    } while (getline(line, capacity, f) > 0);
+}
+
+static int same_reader(const TargetRead *before, const TargetRead *after) {
+    return before->seen && after->seen && before->reader == after->reader;
+}
+
 static int compare_matches(const void *a, const void *b) {
     const SnapshotMatch *x = a, *y = b;
     if (x->distance != y->distance) return x->distance < y->distance ? -1 : 1;
+    int same_x = same_reader(&x->before, &x->after), same_y = same_reader(&y->before, &y->after);
+    if (same_x != same_y) return same_y - same_x;
     if (x->score != y->score) return x->score > y->score ? -1 : 1;
     return strcmp(x->state, y->state);
 }
@@ -943,6 +985,8 @@ int dp_auto_snapshot_search(const char *outdir, const char *platform, const char
                         match.distance = distance;
                     }
                 }
+                if (match.state)
+                    read_target_edges(f, &line, &line_cap, first, last, gb, &match.before, &match.after);
             }
         }
         free(line);
@@ -964,12 +1008,21 @@ int dp_auto_snapshot_search(const char *outdir, const char *platform, const char
     else if (!n) fprintf(stderr, "deepeel: no accessible indexed snapshots in %s (legacy snapshots have no access history)\n", dir);
     else {
         qsort(matches, n, sizeof *matches, compare_matches);
-        printf("distance_bytes_at_64B_resolution\tscore\tclosest_rom_interval\tstate\n");
+        printf("distance_bytes_at_64B_resolution\tscore\tclosest_rom_interval\tread_before\tread_after\tstate\n");
         for (size_t i = 0; i < n; i++) {
             const SnapshotMatch *m = &matches[i];
-            printf("%llu\t%llu\t0x%llx-0x%llx\t%s\n",
+            printf("%llu\t%llu\t0x%llx-0x%llx",
                    (unsigned long long)m->distance, (unsigned long long)m->score,
-                   (unsigned long long)m->first, (unsigned long long)m->last, m->state);
+                   (unsigned long long)m->first, (unsigned long long)m->last);
+            const TargetRead edges[] = { m->before, m->after };
+            for (size_t j = 0; j < sizeof edges / sizeof *edges; j++) {
+                const TargetRead *edge = &edges[j];
+                if (edge->seen)
+                    printf("\t0x%llx@0x%llx(bus=0x%x)", (unsigned long long)edge->offset,
+                           (unsigned long long)edge->reader, edge->address);
+                else printf("\t-");
+            }
+            printf("\t%s\n", m->state);
         }
     }
     for (size_t i = 0; i < n; i++) free(matches[i].state);
@@ -1050,6 +1103,19 @@ static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) 
     targets->every = !remaining ? 0 : remaining <= content / 5 ? 2 : remaining <= content / 2 ? 4 : 8;
 }
 
+static void consider_target(const Targets *targets, Task *task, size_t block,
+                            uint64_t distance, double evidence) {
+    if (!targets->weight[block] || distance > targets->radius) return;
+    const TargetSector *sector = &targets->sectors[target_sector(block + 1)];
+    if (sector->active || sector->misses >= CAMP_TARGET_MISSES) return;
+    double value = evidence * (32.0 + targets->weight[block]) /
+        ((1.0 + (double)distance / CAMP_TARGET_BLOCK) * (1.0 + sector->misses));
+    if (value > task->target_value) {
+        task->target = block + 1;
+        task->target_value = value;
+    }
+}
+
 static void rank_target(const Targets *targets, const char *index_dir, Task *task) {
     task->target = 0;
     task->target_value = 0;
@@ -1074,25 +1140,37 @@ static void rank_target(const Targets *targets, const char *index_dir, Task *tas
     }
     if (matches) {
         const size_t limit = targets->bytes;
+        const int gb = !strcmp(plat->id, "gb") || !strcmp(plat->id, "gbc");
+        size_t previous = limit;
         while (read_snapshot_interval(f, &line, &capacity, &low, &high) && low < limit) {
             if (high >= limit) high = limit - 1;
             size_t first = low > targets->radius ? low - targets->radius : 0;
             size_t last = targets->radius < limit - high ? high + targets->radius : limit - 1;
             for (size_t block = first / CAMP_TARGET_BLOCK; block <= last / CAMP_TARGET_BLOCK; block++) {
-                if (!targets->weight[block]) continue;
-                const TargetSector *sector = &targets->sectors[target_sector(block + 1)];
-                if (sector->active || sector->misses >= CAMP_TARGET_MISSES) continue;
                 size_t start_byte = block * CAMP_TARGET_BLOCK;
-                uint64_t distance = interval_distance(start_byte, start_byte + CAMP_TARGET_BLOCK - 1, low, high);
-                if (distance > targets->radius) continue;
-                // Keep isolated bytes eligible and prefer recent accesses close to the hole.
-                double value = (32.0 + targets->weight[block]) /
-                    ((1.0 + (double)distance / CAMP_TARGET_BLOCK) * (1.0 + sector->misses));
-                if (value > task->target_value) {
-                    task->target = block + 1;
-                    task->target_value = value;
+                size_t end_byte = start_byte + CAMP_TARGET_BLOCK - 1;
+                if (gb && (end_byte / 0x4000 < low / 0x4000 || start_byte / 0x4000 > high / 0x4000))
+                    continue;
+                uint64_t distance = interval_distance(start_byte, end_byte, low, high);
+                consider_target(targets, task, block, distance, 1.0);
+                // Both gap edges were touched in the same snapshot window.
+                if (previous < start_byte && end_byte < low &&
+                    low - previous <= 2 * targets->radius &&
+                    (!gb || previous / 0x4000 == low / 0x4000)) {
+                    uint64_t left = start_byte - previous;
+                    consider_target(targets, task, block, left > distance ? left : distance, 2.0);
                 }
             }
+            previous = high;
+        }
+        if (task->target) {
+            TargetRead before = {0}, after = {0};
+            size_t start_byte = (task->target - 1) * CAMP_TARGET_BLOCK;
+            size_t end_byte = start_byte + CAMP_TARGET_BLOCK - 1;
+            read_target_edges(f, &line, &capacity, start_byte, end_byte, gb, &before, &after);
+            if (same_reader(&before, &after) && start_byte - before.offset <= targets->radius &&
+                after.offset - end_byte <= targets->radius)
+                task->target_value *= 1.5;
         }
     }
     free(line);
@@ -1313,7 +1391,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (repf) { fprintf(repf, "%s\t%s\t%u\t%s\t%s\n", mv[t->movie].path, mv[t->movie].emu, mv[t->movie].frames, stalled ? "stagnation" : !ok ? "failed" : *rl ? "ok" : cut ? "interrupted" : "not replayed", rl); fflush(repf); }
             } else {
                 if (t->kind == K_FORK) { forks_done++; no_gain = a ? 0 : no_gain + 1; }
-                if (snapf && t->kind != K_BOOT) { fprintf(snapf, "%s\t%u\t%u\t%zu\t%zu\t%s\t%u\t%.1f\n", gname[t->movie], t->frame, t->pass + 1, t->score, t->gain, t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : "random", t->depth, cpu); fflush(snapf); }
+                if (snapf && t->kind != K_BOOT) { fprintf(snapf, "%s\t%u\t%u\t%zu\t%zu\t%s\t%u\t%.1f\n", gname[t->movie], t->frame, t->pass + 1, t->score, t->gain, t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : t->kind == K_IDLE ? "idle" : "random", t->depth, cpu); fflush(snapf); }
                 if (!t->cut && (ok || t->kind == K_FORK)) stack_result(&stk, t, cpu, CAMP_BOOT_RANDOM_TASKS);
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);   // also of a run cut short: its bytes are known now
             }
@@ -1438,7 +1516,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             char id[64];
             for (;;) {   // a directory is never used twice: it holds snapshots the stack may still name
-                snprintf(id, sizeof id, "%c%llu", " mxbrs"[t->kind], stk.next_id++);
+                snprintf(id, sizeof id, "%c%llu", " mxbrsi"[t->kind], stk.next_id++);
                 snprintf(t->dir, sizeof t->dir, "%s/%s", base, id);
                 char other_base[1250]; snprintf(other_base, sizeof other_base, "%s/%s", base == local && overflow ? overflow : local, id);
                 if (access(t->dir, F_OK) && access(other_base, F_OK)) break;
@@ -1503,6 +1581,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 { const char *b = strrchr(mv[t->movie].path, '/'); A("--tas-name"); A(b ? b + 1 : mv[t->movie].path);
                   A("--tas-emu"); A(mv[t->movie].emu); b = strrchr(av_rom, '/'); A("--tas-rom"); A(b ? b + 1 : av_rom); }
                 A("--attract-frames"); A(CAMP_STR(CAMP_ATTRACT_MAX)); A("--attract-min"); A(CAMP_STR(CAMP_POST_ATTRACT_MIN)); A("--attract-stall"); A(CAMP_STR(CAMP_POST_ATTRACT_STALL));
+            } else if (t->kind == K_IDLE) {
+                A("--attract-frames"); A(CAMP_STR(CAMP_IDLE_MAX));
+                A("--attract-min"); A(CAMP_STR(CAMP_IDLE_MIN));
+                A("--attract-stall"); A(CAMP_STR(CAMP_IDLE_STALL));
             } else if (t->kind == K_BOOT) {
                 A("--attract-frames"); A(CAMP_STR(CAMP_ATTRACT_MAX)); A("--attract-min"); A(CAMP_STR(CAMP_ATTRACT_MIN)); A("--attract-stall"); A(CAMP_STR(CAMP_ATTRACT_STALL));
             } else {
@@ -1552,7 +1634,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     targets.sectors[index].active = 1;
                     fprintf(stderr, "deepeel auto: targeting 0x%zx from %s (%s seed %u%s)\n",
                             (t->target - 1) * CAMP_TARGET_BLOCK, t->snap,
-                            t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : "random", t->first,
+                            t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : t->kind == K_IDLE ? "idle" : "random", t->first,
                             t->target_only ? ", reserve" : "");
                 }
             }
@@ -1565,17 +1647,21 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         size_t total = union_stats(&un).classified;
         if (now - t_log >= CAMP_LOG_SECS) {
             t_log = now;
-            size_t films = 0, films_n = 0, rq = 0, sq = 0, fq = 0;
+            size_t films = 0, films_n = 0, rq = 0, reserve_q = 0, idle_q = 0, sq = 0, fq = 0;
             for (size_t i = 0; i < stk.nt; i++) {
                 Task *t = &tk[i];
                 if (is_film(t)) { films_n++; films += t->done && !t->cut; }
-                if (t->kind == K_RANDOM) rq += !t->pid && !t->done;
+                if (t->kind == K_RANDOM && !t->pid && !t->done) {
+                    if (t->target_only) reserve_q++;
+                    else rq++;
+                }
+                if (t->kind == K_IDLE) idle_q += !t->pid && !t->done;
                 if (t->kind == K_SPLICE) sq += !t->pid && !t->done;
                 if (t->kind == K_FORK) fq += !t->pid && !t->done;
             }
             char cl[300]; cov_line(&un, cl, sizeof cl);
-            fprintf(stderr, "[%ldm%02lds]%s ROM %s | workers %d/%ld (%d paused, %d inference) | films %zu/%zu done, %d running | random %d running, %llu done, %zu queued | splices %d running, %llu done, %zu queued | forks %d running, %d done, %zu queued, streak %d | bytes per CPU s: random %.2f splice %.2f fork %.2f | failed %d | RAM avail %llu MiB | swap %+lld MiB | IO full %.0f%% | disk %s %llu GiB free\n",
-                    (long)(now - t_start) / 60, (long)(now - t_start) % 60, ram_wait ? " [waiting for RAM]" : "", cl, running + (inference.pid > 0), cap, paused, inference.pid > 0, films, films_n, run_kind[K_MOVIE] + run_kind[K_BOOT], run_kind[K_RANDOM], stk.played[0], rq, run_kind[K_SPLICE], stk.played[1], sq,
+            fprintf(stderr, "[%ldm%02lds]%s ROM %s | workers %d/%ld (%d paused, %d inference) | films %zu/%zu done, %d running | random %d running, %llu done, %zu queued, %zu target reserve | idle %d running, %llu done, %zu queued | splices %d running, %llu done, %zu queued | forks %d running, %d done, %zu queued, streak %d | bytes per CPU s: random %.2f splice %.2f fork %.2f | failed %d | RAM avail %llu MiB | swap %+lld MiB | IO full %.0f%% | disk %s %llu GiB free\n",
+                    (long)(now - t_start) / 60, (long)(now - t_start) % 60, ram_wait ? " [waiting for RAM]" : "", cl, running + (inference.pid > 0), cap, paused, inference.pid > 0, films, films_n, run_kind[K_MOVIE] + run_kind[K_BOOT], run_kind[K_RANDOM], stk.played[0], rq, reserve_q, run_kind[K_IDLE], stk.played[3], idle_q, run_kind[K_SPLICE], stk.played[1], sq,
                     run_kind[K_FORK], forks_done, fq, no_gain, stack_rate(&stk, 0), stack_rate(&stk, 1), stack_rate(&stk, 2), failed, (unsigned long long)(avail >> 20),
                     (long long)((int64_t)swap_used() - (int64_t)swap0) >> 20, io, base == local ? "local" : "overflow", (unsigned long long)(dfree >> 30));
         }

@@ -308,3 +308,85 @@ les classes inconnues ou suspectes.
   capture DSY côté m0boy jusqu'à la trame 43 725, puis poursuite de
   l'exploration depuis les snapshots. CTest : 224 réussites, contrôle
   optionnel de parité Gambatte ignoré.
+
+### Retour du run DMG 2091M et recherche des derniers trous
+
+Le run de Super Mario Land v1.0 finit en 11 min 32 s. Le fichier
+`coverage.bin` contient 15 455 octets de code exécuté, 44 514 de données
+observées et 596 de code prouvé statiquement. Ces 60 565 octets donnent
+92,4 % de la ROM de 65 536 octets. Les 4 971 restants sont répartis en
+2 030 octets exécutés sous forçage, 170 de code suspect, 1 522 de données
+suspectes et 1 249 de remplissage présumé (tous à `FF`). Aucun octet
+n'est totalement sans catégorie. Il reste 3 722 octets à vérifier si
+l'on met le remplissage présumé de côté.
+
+- Exposer le nombre de tâches éligibles et celui des réserves à cible.
+  À la fin du run, les 373 entrées aléatoires affichées ne se
+  traduisent par aucun départ. Réutiliser les créneaux libres pour des
+  modes encore non essayés, en gardant les réserves conditionnelles pour
+  les cibles étayées.
+- Essayer un rejeu sans touches à partir de snapshots de jeu actif,
+  répartis sur le film. Choisir en priorité les états proches d'une
+  expiration observée, puis échantillonner le reste. Laisser au
+  minuteur le temps d'expirer même si la couverture stagne entre-temps,
+  puis observer la transition. Comparer à budget CPU égal aux replays
+  aléatoires et dédupliquer les états équivalents. Garder ces essais
+  distincts de l'attract et ne pas leur faire produire de snapshots.
+- Pour chaque plage à vérifier, partir des accès aux deux bords dans la
+  même banque. Garder le PC lecteur ou sauteur, le mapping ROM actif,
+  le snapshot et, aux sites utiles, la base, l'index, le pas et l'origine
+  des opérandes. Inverser les expressions simples avec les bornes
+  observées, puis remonter vers les conditions qui produisent l'index
+  ou choisissent la banque. Rejouer depuis le snapshot et garder une
+  hypothèse comme telle jusqu'à l'accès constaté. Commencer notamment
+  par la plage de données suspectes `0xdcc4–0xdd13` du fichier ROM.
+
+Mise en œuvre. Un snapshot TAS sur seize alimente un essai sans touches sur
+la ROM principale. Un seul essai à la fois, au moins 28 800 trames de jeu
+pour laisser expirer un minuteur long, arrêt après 18 000 trames sans
+découverte (environ cinq minutes émulées à 60 Hz), plafond de 46 800 trames. Le pad chargé est
+explicitement relâché. Ces essais n'émettent aucun snapshot. La fenêtre et
+le journal distinguent ces essais, les travaux ordinaires en attente et les
+réserves conditionnelles.
+
+La recherche automatique privilégie les accès qui encadrent la cible dans
+la même banque GB et ajoute un bonus lorsque le même site a lu aux deux
+bords. Les nouveaux index conservent un témoin de lecture CPU par bloc de
+64 octets dans la fenêtre récente. `--snap-target` affiche les témoins
+proches des deux bords (offset lu, offset de l'instruction et adresse bus).
+Les anciens index restent utilisables. Il reste à remonter des témoins à
+l'expression qui produit l'adresse, à résoudre les conditions sur ses
+opérandes et à en mesurer le rendement. La sélection des essais sans pad
+reste temporelle, sans détection automatique du compteur du jeu.
+
+Confiance du code. La classe « forcé » est un bit, sans profondeur.
+Elle réunit les inversions sans témoin et les états fabriqués, dont les
+solutions locales de branchement validées par rejeu. Le solveur modifie un
+octet de RAM avant le test et vérifie que le test prend naturellement
+l'autre issue. Cela prouve une transition locale pour cet octet, mais pas
+que le jeu peut produire cette valeur. Le profil de recompilation GB
+exporte le code forcé en `0x5` (exécuté et spéculatif). Le générateur Meta
+peut le compiler selon le décodage, les preuves de données et le budget.
+
+Vérification DMG. Rejeu 2091M jusqu'à la trame 43 726, avec 36 snapshots
+indexés. Pour la cible `0xdcc4–0xdd13`, le snapshot de la trame 25 200
+a un témoin à `0xdcc1` et celui de la trame 26 400 en a un à `0xddbf`.
+Les deux lectures viennent de l'instruction `LD A,(HL+)` à l'offset
+`0x21df` (adresses bus `$5cc1` et `$5dbf`, banque 3). La distance
+grossière du premier snapshot vaut zéro car son bloc chevauche la cible.
+Le témoin à trois octets du trou permet de situer l'accès exact. Pour
+tester l'hypothèse d'un parcours de table, remonter la valeur chargée
+dans HL et les conditions d'arrêt de la boucle, avant de chercher un
+index. Un rejeu sans touches depuis le snapshot de la trame 1 200 s'est
+arrêté sur stagnation après 28 800 trames avec les réglages initiaux,
+avec 4 856 octets de code
+observés. L'apparition du message « Time Over » n'a pas été vérifiée.
+
+Le désassemblage de `$21C0–$21DF` donne une piste concrète. Sur la branche
+dont la base est `$4000`, le code lit une table de pointeurs indexée par
+`[$FFE4]`, puis une seconde table indexée par `[$FFE5]`. En banque 3,
+les valeurs `[$FFE4] = 0` et `[$FFE5] = 2` donnent statiquement
+`$503F` puis `$5CC2`, soit l'offset ROM `0xdcc2`, deux octets avant
+la cible. Cela reste une hypothèse à vérifier sur un état qui conserve le
+mapping de banque et prend cette branche. Le parseur peut s'arrêter
+avant d'atteindre la cible.

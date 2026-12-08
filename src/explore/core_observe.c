@@ -62,8 +62,14 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
             __atomic_fetch_or(&o->r->live[((size_t)ci >> 8) * o->r->live_w + (pg >> 5)], 1u << (pg & 31u), __ATOMIC_RELAXED);
     }
     if (k >= 0 && (size_t)k < o->r->rom_size) {
-        if (o->snapshot && !o->forced && !o->run_sweep)
-            snapshot_access(o->snapshot, (size_t)k, __atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED));
+        if (o->snapshot && !o->forced && !o->run_sweep) {
+            SnapshotEvidence *snap = o->snapshot;
+            snapshot_access(snap, (size_t)k, __atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED));
+            if (snap->reads && o->snapshot_reader >= 0)
+                snap->reads[(size_t)k / SNAP_BLOCK_BYTES] = (SnapshotRead){
+                    snap->frame + 1, (size_t)k, (size_t)o->snapshot_reader, addr
+                };
+        }
         if (!o->forced && o->run_sweep) __atomic_fetch_or(&o->r->src_flags[k], SRC_SWEEP, __ATOMIC_RELAXED);   // inside a sweep: neither data nor a closure stopper
         else if (!o->forced && !(__atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED) & DP_CORE_DATA)) {
             __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA, __ATOMIC_RELAXED);

@@ -127,6 +127,11 @@ static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, s
             fprintf(f, "%zx %zx\n", i * SNAP_BLOCK_BYTES, (end < rom_size ? end : rom_size) - 1);
             i = j;
         }
+        for (size_t i = 0; e->reads && i < blocks; i++) {
+            const SnapshotRead *read = &e->reads[i];
+            if (read->frame > since)
+                fprintf(f, "R %zx %zx %x\n", read->index, read->reader, read->address);
+        }
         ok = ok && !ferror(f);
         if (fclose(f) == 0 && ok && rename(tmp, path) == 0) return;
         unlink(tmp);
@@ -223,6 +228,9 @@ void run_path(Worker *w, Pending *p) {
         evidence.seen = calloc(loc->rom_size / 8 + 1, 1);
     if (evidence.seen && (recent || (rnd && cfg->snap_index)))
         evidence.touch = calloc((loc->rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES, sizeof *evidence.touch);
+    if (evidence.touch && cfg->snap_index)
+        evidence.reads = calloc((loc->rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES, sizeof *evidence.reads);
+    w->cobs.snapshot_reader = -1;
     if ((scored_movie && (!recent || !evidence.seen || !evidence.touch)) ||
         (rnd && cfg->random_patience && !evidence.seen))
         fprintf(stderr, "deepeel: incomplete snapshot evidence (out of memory)\n");
@@ -236,7 +244,7 @@ void run_path(Worker *w, Pending *p) {
     w->path_actor = path_actor;
     // a session shares half the total budget with its siblings: it must not starve the natural path
     uint64_t session_cap = cfg->max_total / (2 * (cfg->sessions ? (cfg->sessions > 16 ? 16 : cfg->sessions) : 16));
-    if (m->set_input && cur_input) m->set_input(m, cur_input - 1);   // input 0: keep the loaded state's held pad (probe forks hold theirs)
+    if (m->set_input && (cur_input || attract)) m->set_input(m, attract ? 0 : cur_input - 1);   // input 0: keep the loaded state's held pad (probe forks hold theirs)
     loc->paths++;
     run_flush(&w->cobs);
     // a path born from a fabricated state (--fabricated-forced) is a forced path: its code, data reads and closures are hypotheses
@@ -1035,6 +1043,8 @@ void run_path(Worker *w, Pending *p) {
             else { cond = 0; stack_cond = 0; }
         }
         if (tas && !tas_shift && sh->pc_state != 2) pc_trace_row(sh, m, pc);
+        if (w->cobs.snapshot && w->cobs.snapshot->reads)
+            w->cobs.snapshot_reader = m->rom_index(m, pc);
         if (!m->run(m)) { free(pre); break; }
         if (!cur_forced && have_flow && fi.kind == DP_FLOW_INDIRECT && loc->jtent) jt_note(&w->cobs, m);
         if (stack_cond) {
@@ -1241,6 +1251,7 @@ void run_path(Worker *w, Pending *p) {
     w->cobs.snapshot = NULL;
     free(evidence.seen);
     free(evidence.touch);
+    free(evidence.reads);
     free(recent);
     free(sess_seen);
 }

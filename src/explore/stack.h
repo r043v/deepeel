@@ -33,13 +33,13 @@ typedef struct {
     int targeting;                  // selected through the target quota rather than broad exploration
     unsigned target_remaining;     // unresolved bytes in the sector when this run started
 } Task;
-enum { K_MOVIE = 1, K_FORK = 2, K_BOOT = 3, K_RANDOM = 4, K_SPLICE = 5, K_KINDS = 6 };
+enum { K_MOVIE = 1, K_FORK = 2, K_BOOT = 3, K_RANDOM = 4, K_SPLICE = 5, K_IDLE = 6, K_KINDS = 7 };
 static inline int is_film(const Task *t) { return t->kind == K_MOVIE || t->kind == K_BOOT; }
 static inline int is_pads(const Task *t) { return t->kind == K_RANDOM || t->kind == K_SPLICE; }   // pad-driven runs from a snapshot
 static inline int running_task(const Task *t) { return t->pid && !t->done; }
 
 typedef struct { double bytes, secs; unsigned n; } StackStat;
-#define STACK_TECHS 3              /* random pads, movie splices, forks */
+#define STACK_TECHS 4              /* random pads, movie splices, forks, no input */
 #define STACK_BUCKETS 17           /* order of magnitude of the score */
 #define STACK_REGIONS 512          /* neighbourhoods of a group: CAMP_REGION_FRAMES each */
 typedef struct { unsigned remaining, misses, active; } TargetSector;

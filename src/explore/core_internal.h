@@ -164,7 +164,14 @@ void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg);
 #define SNAP_OBSERVED (DP_CORE_NATURAL | DP_CORE_DATA | DP_CORE_COPIED | DP_CORE_COMPRESSED)
 
 typedef struct {
+    uint64_t frame;
+    size_t index, reader;
+    uint32_t address;
+} SnapshotRead;
+
+typedef struct {
     uint8_t *seen;
+    SnapshotRead *reads;        // most recent CPU data read per compact ROM block
     uint64_t *touch;             // last frame plus one per compact ROM block
     uint64_t frame, discoveries;
     int campaign_novelty;       // exclude evidence loaded at the start of a pad run
@@ -205,6 +212,7 @@ typedef struct {
     uint32_t *fedprod;    // rom index + 1 of the last ROM cell read before a non-copy store (approximate producer)
     uint64_t data_new;   // ROM bytes this worker was the first to mark as data
     SnapshotEvidence *snapshot;
+    int64_t snapshot_reader;
     DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
 } CopyObs;
 

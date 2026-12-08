@@ -6,7 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-static int tech_of(int kind) { return kind == K_RANDOM ? 0 : kind == K_SPLICE ? 1 : 2; }
+static int tech_of(int kind) { return kind == K_RANDOM ? 0 : kind == K_SPLICE ? 1 : kind == K_IDLE ? 3 : 2; }
 static unsigned bucket(size_t score) { unsigned b = 0; while (score && b < STACK_BUCKETS - 1) { score >>= 1; b++; } return b; }
 static unsigned region_of(unsigned frame) { unsigned r = frame / CAMP_REGION_FRAMES; return r < STACK_REGIONS ? r : STACK_REGIONS - 1; }
 
@@ -70,7 +70,7 @@ static double priority(const Stack *s, const Task *t) {
 }
 Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned target_every, long target_cap, int *targeted) {
     if (targeted) *targeted = 0;
-    long forks = 0, films = 0, targeting = 0; Task *film = NULL; int other = 0;
+    long forks = 0, films = 0, targeting = 0, idle = 0; Task *film = NULL; int other = 0;
     for (size_t i = 0; i < s->ng * STACK_REGIONS; i++) s->region[i].active = 0;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
@@ -82,18 +82,20 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         targeting += t->targeting && running_task(t);
         films += is_film(t) && running_task(t);
         forks += t->kind == K_FORK && running_task(t);
+        idle += t->kind == K_IDLE && running_task(t);
     }
     if (forks >= fork_cap) {
         forks_ok = 0;
         other = 0;
-        for (size_t i = 0; i < s->nt; i++) if (is_pads(&s->tk[i]) && !s->tk[i].target_only && !s->tk[i].pid && !s->tk[i].done) { other = 1; break; }
+        for (size_t i = 0; i < s->nt; i++) if ((is_pads(&s->tk[i]) || (s->tk[i].kind == K_IDLE && idle < CAMP_IDLE_PARALLEL)) && !s->tk[i].target_only && !s->tk[i].pid && !s->tk[i].done) { other = 1; break; }
     }
     if (film && (films < film_cap || !other)) return film;
     // the floor: one start in CAMP_FLOOR_EVERY goes to the technique served least, on its coarsest untried snapshot
     int floor = -1;
     if (s->launches % CAMP_FLOOR_EVERY == CAMP_FLOOR_EVERY - 1) {
         int have[STACK_TECHS] = { 0 };
-        for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (!is_film(t) && !t->target_only && !t->pid && !t->done) have[tech_of(t->kind)] = 1; }
+        for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (!is_film(t) && !t->target_only && !t->pid && !t->done &&
+                (t->kind != K_IDLE || idle < CAMP_IDLE_PARALLEL)) have[tech_of(t->kind)] = 1; }
         for (int k = 0; k < STACK_TECHS; k++) if (have[k] && (k != 2 || forks_ok) && (floor < 0 || s->picked[k] < s->picked[floor])) floor = k;
     }
     Task *best = NULL; double bp = 0; unsigned best_tier = 0;
@@ -101,7 +103,8 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
     const int target_slot = target_every && targeting < target_cap;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
-        if (is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok)) continue;
+        if (is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok) ||
+            (t->kind == K_IDLE && idle >= CAMP_IDLE_PARALLEL)) continue;
         const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)];
         const unsigned tier = t->pass ? 2 : r->launches ? 1 : 0;
         const double p = priority(s, t);
@@ -170,6 +173,7 @@ int stack_save(const Stack *s, const char *path) {
     FILE *f = fopen(tmp, "w"); if (!f) return 0;
     fprintf(f, "deepeel-stack 1\nnext\t%llu\t%llu\t%llu\t%llu\t%llu\n", s->next_id, s->launches, s->picked[0], s->picked[1], s->picked[2]);
     fprintf(f, "played\t%llu\t%llu\t%llu\t%llu\n", s->played[0], s->played[1], s->played[2], s->dropped);
+    fprintf(f, "idle\t%llu\t%llu\n", s->picked[3], s->played[3]);
     for (int k = 0; k < STACK_TECHS; k++) for (int r = 0; r < 2; r++) for (int b = 0; b < STACK_BUCKETS; b++) { const StackStat *st = &s->stat[k][r][b]; if (st->n) fprintf(f, "stat\t%d\t%d\t%d\t%.1f\t%.3f\t%u\n", k, r, b, st->bytes, st->secs, st->n); }
     for (size_t g = 0; g < s->ng; g++) {
         fprintf(f, "group\t%u\t%s\n", s->gsnap[g], s->name[g]);
@@ -202,6 +206,10 @@ size_t stack_load(Stack *s, const char *path) {
     while (getline(&line, &cap, f) > 0) {
         const int n = split(line, v, 16);
         if (!strcmp(v[0], "next") && n == 6) { s->next_id = strtoull(v[1], NULL, 10); s->launches = strtoull(v[2], NULL, 10); for (int k = 0; k < 3; k++) s->picked[k] = strtoull(v[3 + k], NULL, 10); }
+        else if (!strcmp(v[0], "idle") && n == 3) {
+            s->picked[3] = strtoull(v[1], NULL, 10);
+            s->played[3] = strtoull(v[2], NULL, 10);
+        }
         else if (!strcmp(v[0], "target") && n == 4) {
             unsigned long long i = strtoull(v[1], NULL, 10);
             unsigned remaining = (unsigned)strtoul(v[2], NULL, 10);

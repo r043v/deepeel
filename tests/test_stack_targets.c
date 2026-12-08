@@ -70,6 +70,19 @@ int main(void) {
     unlink(saved);
     CHECK(stack.tk[0].target_only && !stack.tk[0].target && !stack.tk[0].targeting);
     CHECK(stack.target_sectors[0].misses == CAMP_TARGET_MISSES && stack.target_sectors[0].remaining == 64);
+    for (unsigned i = 0; i < CAMP_IDLE_PARALLEL; i++) {
+        Task *idle = stack_add(&stack, K_IDLE, 0);
+        CHECK(idle);
+        idle->pid = 1;
+    }
+    Task *idle = stack_add(&stack, K_IDLE, 0);
+    CHECK(idle);
+    CHECK(stack_next(&stack, 0, 0, 1, 0, 1, &targeted) == NULL);
+    stack.tk[2].pid = 0;
+    stack.tk[2].done = 1;
+    CHECK(stack_next(&stack, 0, 0, 1, 0, 1, &targeted) == idle && !targeted);
+    stack_launched(&stack, idle);
+    CHECK(stack.picked[3] == 1 && stack.picked[0] == 0);
     stack_free(&stack);
     return 0;
 }
