@@ -13,6 +13,8 @@ int dp_neogeo_boot_profile(DpMachine *m, const char *path, uint32_t *frame);
  * and the variant actually serving the machine (auto-detected from the cart
  * CRC when the requested one ships no frozen boot). */
 int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen);
+/* Stamp the uPD4990A RTC epoch (seconds since 1970) on the machine. */
+void dp_neogeo_set_rtc(DpMachine *m, uint32_t epoch);
 int dp_neogeo_ref_profile(const char *capture, uint32_t frame, const char *items_path,
                           const char *out_path, char *err, size_t cap);
 uint8_t *dp_neogeo_image(const NgRoms *roms, size_t *size);

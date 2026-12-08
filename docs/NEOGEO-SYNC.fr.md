@@ -497,22 +497,51 @@ m0boy/tools/neogeo/neogeo_hle_sweep.sh \
   --report /tmp/neogeo-hle-sweep.md
 ```
 
-Résultat du 2026-12-07 sur les 170 cartouches FBNeo : **153 bit-identiques**,
-6 divergences de registres résiduels (flipshot, ganryu, mslug4, nitd, preisle2,
-rotd ; aucune n'affecte PC/SP/WRAM utile/VRAM), 11 non bootables (P ROM
-chiffrée que l'assembleur de ROM rejette, ou archive sans programme). Metal
-Slug et Top Hunter sont bit-identiques sur 2 000 trames (services armés) et
-2 000/2 000 sur leur profil post-menu.
+Résultat du 2026-12-08 sur les 170 cartouches FBNeo : **153 bit-identiques**,
+7 divergences (flipshot, ganryu, mslug4, nitd, preisle2, rotd : registres
+résiduels qui n'affectent ni PC/SP/WRAM utile/VRAM ; jockeygp : dérive
+persistante du chemin `SYSTEM_IO`/crédit après la trame 294), 10 non bootables
+(7 P ROM chiffrées, `powerins` qui n'est pas un jeu Neo Geo, `puzzldpr` split
+sans C/M/V, `neogeo.zip` qui est le BIOS). Metal Slug et Top Hunter sont
+bit-identiques sur 2 000 trames (services armés) et 2 000/2 000 sur leur profil
+post-menu. `pbobblen` boote désormais (puce P `ep1` reconnue).
 
 Corrections de cette campagne :
 
 - les trames où un service atomique chevauche la frontière vidéo ne sont plus
   comptées comme divergences (compteur de trames sautées, écart de cycles
-  borné) : avant ce correctif, Top Hunter « divergeait » trame 752 et Metal
-  Slug 766 alors que les deux machines faisaient le même travail ;
+  borné). Pendant le boot BIOS, où les deux machines peuvent rester
+  déphasées plusieurs dizaines de trames (jockeygp 108, s1945p 9), le saut
+  n'a pas de plafond : la comparaison reprend au hand-off. Une dérive qui ne
+  se résorbe pas avant la dernière trame reste une divergence ;
 - contrat `a5 = $10F300` après une entrée BIOS directe qui fait
   `lea $10F300,a5` (corrige Metal Slug trame 766) ;
 - les services non réimplémentés (calendrier RTC, crédit descendant, carte,
-  how-to-play, contrôleur) laissent le **code BIOS réel** s'exécuter quand
-  l'image réelle est présente, au lieu d'un `rts` muet (resynchronise douze
-  cartouches qui lisaient le calendrier RTC à l'écran attract).
+  how-to-play) laissent le **code BIOS réel** s'exécuter quand l'image réelle
+  est présente, au lieu d'un `rts` muet (resynchronise douze cartouches qui
+  lisaient le calendrier RTC à l'écran attract) ;
+- `CONTROLLER_SETUP` (`$C004D4 -> $C18462`) est porté en C avec le contrat de
+  registres (`a5/a4/a2/d0`) et le coût exact (158 cycles), validé par
+  `NG_CHECK_CALL` : le HLE lit le DIP par le port hôte `$300001` et relâche
+  `$380001`, les manettes restant servies par les ports mémoire de l'hôte.
+
+## Horloge RTC du rejeu (2026-12-08)
+
+Le modèle uPD4990A du runtime m0boy part d'une époque fixe
+**2010-01-01T00:00:00 UTC** (Unix `1262304000`), la même que MAME/BizHawk. C'est une
+entrée du rejeu, pas l'horloge de la machine hôte : sans cela deux exécutions
+d'un même film ne liraient pas la même date.
+
+Le chargeur de film (`src/core/dpmovie.c`) lit désormais
+`SyncSettings.RTCSettings.InitialTime` du BK2 et l'applique, quelle que soit la
+date (auparavant seul `2010-01-01T00:00:00` était accepté). `UseRealTime` doit
+rester `false` ; sinon le film est refusé comme non déterministe. Priorité :
+
+1. `--rtc VALEUR` explicite (`YYYY-MM-DD[THH:MM:SS]`, époque Unix, ou
+   `system` pour l'horloge de l'hôte en jeu libre) ;
+2. l'`InitialTime` du film TAS ;
+3. 2010-01-01 UTC.
+
+L'époque est posée après le profil de boot / bloc HLE (`dp_neogeo_set_rtc`),
+donc elle n'est pas écrasée par le snapshot ; les appels `READ_CALENDAR`
+ultérieurs la voient.

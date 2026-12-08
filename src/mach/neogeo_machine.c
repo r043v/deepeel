@@ -441,6 +441,11 @@ int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen)
     return 1;
 }
 
+void dp_neogeo_set_rtc(DpMachine *m, uint32_t epoch)
+{
+    ng_set_rtc_epoch(dp_ng(m)->ng, epoch);
+}
+
 const DpPlatformHooks *dp_neogeo_hooks(void)
 {
     static const DpPlatformHooks hooks = {

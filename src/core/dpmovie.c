@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 uint32_t dp_movie_nes_pad(uint8_t b) {   // NES pad: A B Select Start U D L R = bits 0..7
     uint32_t k = 0;
@@ -152,6 +153,37 @@ static int saturn_movie_load(const char *path, DpMovie *out, char *err, size_t e
     return ok;
 }
 
+static uint32_t rtc_days_from_civil(int y, unsigned m, unsigned d)
+{
+    y -= m <= 2;
+    int era = (y >= 0 ? y : y - 399) / 400;
+    unsigned yoe = (unsigned)(y - era * 400);
+    unsigned doy = (153u * (m + (m > 2 ? -3u : 9u)) + 2u) / 5u + d - 1u;
+    unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    return (uint32_t)(era * 146097 + (int)doe - 719468);
+}
+
+int dp_rtc_parse(const char *s, uint32_t *out)
+{
+    if (!s || !*s) return 0;
+    int Y, M, D, h = 0, mi = 0, se = 0;
+    int got = sscanf(s, "%d-%d-%dT%d:%d:%d", &Y, &M, &D, &h, &mi, &se);
+    if (got != 6) got = sscanf(s, "%d-%d-%d", &Y, &M, &D);
+    if (got == 6 || got == 3) {
+        if (M < 1 || M > 12 || D < 1 || D > 31 || h < 0 || h > 23 ||
+            mi < 0 || mi > 59 || se < 0 || se > 60) return 0;
+        *out = rtc_days_from_civil(Y, (unsigned)M, (unsigned)D) * 86400u +
+               (uint32_t)h * 3600u + (uint32_t)mi * 60u + (uint32_t)se;
+        return 1;
+    }
+    char *end;
+    errno = 0;
+    unsigned long v = strtoul(s, &end, 10);
+    if (errno || *end || v > 0xfffffffful) return 0;
+    *out = (uint32_t)v;
+    return 1;
+}
+
 static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t errsz)
 {
     /* Field names of the Arcade Neo Geo controller set; any order, any count:
@@ -195,11 +227,25 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
             if (l > 6 && !strcmp(k + l - 6, "] bios"))
                 snprintf(bios, sizeof bios, "%s", dpj_str(dpj_get(drivers, k), ""));
         }
-    int matches = dpj_is(realtime, J_BOOL) && !realtime->boolean &&
-        !strcmp(initial, "2010-01-01T00:00:00");
+    /* Freeze must be deterministic: UseRealTime=false.  The pinned date is
+     * used as-is (any date, not just the 2010 reference); an absent date
+     * falls back to 2010-01-01. */
+    int fixed = dpj_is(realtime, J_BOOL) && !realtime->boolean;
+    uint32_t rtc_epoch = 315619200u;
+    int rtc_valid = 0;
+    if (fixed && *initial) {
+        if (!dp_rtc_parse(initial, &rtc_epoch)) {
+            dpj_free(json);
+            why = "invalid Neo Geo BK2 RTC InitialTime";
+            goto fail;
+        }
+        rtc_valid = 1;
+    }
     dpj_free(json);
-    why = "expected a fixed RTC 2010-01-01 (MAME arcade clock)";
-    if (!matches) goto fail;
+    why = "the movie does not pin a deterministic RTC (UseRealTime must be false)";
+    if (!fixed) goto fail;
+    out->neogeo_rtc = rtc_epoch;
+    out->neogeo_rtc_valid = (unsigned)rtc_valid;
     why = "invalid Neo Geo BK2 controller layout";
     size_t nfields = 0;
     uint32_t *bits = NULL;

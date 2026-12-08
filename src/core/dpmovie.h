@@ -12,6 +12,11 @@ typedef struct {
     size_t sram_size;
     char saturn_initial_time[20];
     unsigned saturn_language;
+    /* Neo Geo: the RTC the movie pins (BK2 SyncSettings "RTCSettings.
+     * InitialTime"; UseRealTime must be false).  Not part of the input log,
+     * so it travels with the movie for the replay to stamp on the machine. */
+    uint32_t neogeo_rtc;
+    unsigned neogeo_rtc_valid;
     /* Neo Geo: MAME BIOS short name the movie was made with ("euro" default);
      * the TASVideos API rule still applies before a replay runs. */
     char neogeo_bios[32];
@@ -22,6 +27,10 @@ int dp_movie_snes_load(const char *path, DpMovie *out, char *err, size_t errsz);
 /* plat: "nes", "pce" or "md". Returns 1 on success; on failure err holds the reason. */
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz);
 void dp_movie_free(DpMovie *m);
+/* Parse the BizHawk / MAME RTC form "YYYY-MM-DDTHH:MM:SS" (or a bare
+ * "YYYY-MM-DD", or a decimal Unix epoch) into seconds since 1970.  Returns 1
+ * on success.  Exposed for the CLI's --rtc override. */
+int dp_rtc_parse(const char *s, uint32_t *out);
 /* The per-platform conversions, exposed for tests. */
 uint32_t dp_movie_nes_pad(uint8_t b);
 uint32_t dp_movie_pce_pad(uint8_t b);

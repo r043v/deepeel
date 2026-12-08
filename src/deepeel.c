@@ -1760,6 +1760,9 @@ static int cmd_neogeo(int argc, char **argv)
     cfg.snap_cov = argv_cov(argc, argv);
     const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *bios_key = NULL, *tas = NULL, *dump = NULL;
     const char *boot_profile = NULL, *bios_hle = NULL;
+    const char *rtc_arg = NULL;
+    uint32_t rtc_epoch = 1262304000u;   /* 2010-01-01 UTC, real Unix seconds */
+    int rtc_set = 0;
     int watch = 0, picture = 1, raw_events = 0, sound_cpu = 0;
     for (int i = 4; i < argc; ++i) {
         const char *arg = argv[i];
@@ -1784,6 +1787,7 @@ static int cmd_neogeo(int argc, char **argv)
         else if (!strncmp(arg, "--bios-hle=", 11)) bios_hle = arg + 11;
         else if (!strcmp(arg, "--bios-hle") && i + 1 < argc) bios_hle = argv[++i];
         else if (!strcmp(arg, "--tas") && i + 1 < argc) tas = argv[++i];
+        else if (!strcmp(arg, "--rtc") && i + 1 < argc) rtc_arg = argv[++i];
         else if (i + 1 < argc && (!strcmp(arg, "--cov") || !strcmp(arg, "--map") ||
                  !strcmp(arg, "--summary") || !strcmp(arg, "--text") || !strcmp(arg, "--rtcode"))) ++i;
         else { fprintf(stderr, "deepeel neogeo: unknown or incomplete option %s\n", arg); return 2; }
@@ -1835,6 +1839,24 @@ static int cmd_neogeo(int argc, char **argv)
         cfg.dsy_rom = cart;
         cfg.dsy_movie = tas;
     }
+    /* RTC priority: explicit --rtc (incl. "system" for live play), then the
+     * clock the TAS pins in its SyncSettings, then the 2010 reference. */
+    if (rtc_arg) {
+        if (!strcmp(rtc_arg, "system") || !strcmp(rtc_arg, "host")) {
+            time_t now = time(NULL);
+            if (now < 0) { fprintf(stderr, "deepeel neogeo: cannot read the host clock\n"); goto done; }
+            rtc_epoch = (uint32_t)now;
+            rtc_set = 1;
+        } else if (dp_rtc_parse(rtc_arg, &rtc_epoch)) {
+            rtc_set = 1;
+        } else {
+            fprintf(stderr, "deepeel neogeo: invalid --rtc value %s\n", rtc_arg);
+            goto done;
+        }
+    } else if (tas && movie.neogeo_rtc_valid) {
+        rtc_epoch = movie.neogeo_rtc;
+        rtc_set = 1;
+    }
     size_t size;
     image = dp_neogeo_image(&roms, &size);
     m = dp_machine_neogeo(&roms, sound_cpu);
@@ -1864,6 +1886,10 @@ static int cmd_neogeo(int argc, char **argv)
         }
         fprintf(stderr, "deepeel neogeo: HLE BIOS armed (variant %s)\n", chosen ? chosen : bios_hle);
     }
+    dp_neogeo_set_rtc(m, rtc_epoch);
+    if (rtc_set)
+        fprintf(stderr, "deepeel neogeo: RTC epoch %u (%s)\n", rtc_epoch,
+                rtc_arg ? "explicit --rtc" : "from the movie");
     cfg.rom_image = image;
     cfg.rom_image_size = size;
     if (cfg.dsy_path) dp_neogeo_capture(m, picture, raw_events);
