@@ -1,0 +1,60 @@
+# Saturn : contexte de travail sur la vitesse (journal de session)
+
+Fichier de travail : état, essais, succès/échecs, plan. Mis à jour au fil de
+la session du 2026-12-08. Les nombres sont des observations de l'outil sur
+cette machine (Radeon Rembrandt, 16 threads), pas des mesures de matériel.
+
+## Objectif
+
+Le noyau Saturn (m0boy via `src/mach/saturn_machine.c`) reste trop lent,
+surtout au passage des maisons qui tombent dans Clockwork Knight (0,6×
+mesuré avant les derniers correctifs Vulkan). Utiliser `desync` / les
+captures DSY3 pour vérifier qu'aucune optimisation ne change le
+comportement, puis gagner du temps CPU.
+
+## Entrées
+
+- Disque : `/run/media/m/Windows/roms/saturn/clockwork/…(USA) (3S).cue`
+- Film : `build-saturn/tasdb/movies/2052/4236M/ezgames69v3-clockworkknight.bk2`
+  (50 667 trames, BizHawk 2.4.2, 460 trames BIOS sautées en HLE)
+- Commande de base (sans son) :
+  `SDL_AUDIODRIVER=dummy DEEPEEL_SATURN_TIMING=1 DEEPEEL_NO_PACE=1 build/deepeel saturn explore CUE --tas BK2 --dsy-run OUT.dsy3 --dsy-frames N --dsy-no-image`
+
+## Journal
+
+- Derniers commits (HEAD 679f7f94) : Vulkan VDP1/VDP2 (GPU, quads, ancres),
+  option cartouche 4 Mio, Neo Geo. Rien de perf CPU côté noyau SH-2.
+- Mesure 1 : trames 0-2500, CPU seul (`--dsy-no-image`) : 10,1 ms/trame
+  d'émulation, 1,2 ms de sortie. Le passage lent n'est pas dans cette plage.
+
+- Mesure 2 (fenêtre Vulkan, `--dsy-window`, NO_PACE) : trames 0-3000 ≈ 10,1 ms
+  d'émulation + 1,6 ms de sortie ; 0-5700 ≈ 10,1 + 1,4 ; avec
+  `DEEPEEL_SATURN_VDP1_VULKAN=1` la sortie monte à 2,6-3,7 ms (plus lent
+  que VDP1 logiciel sur ces plages). Toujours > 1× : le passage à 0,6× est
+  plus loin dans le film.
+- Profil CPU (perf, 3000 trames) : `step_inner` 32 %, `sequential` 9 %,
+  `dp_dsy_frame` 7 % (capture), `fetch` 6,5 %, `saturn_devices_tick` 5 %,
+  `saturn_irq_ready` 4,5 %. Le code SH-2 est dans `~/dev/m0boy/targets/saturn/runtime/sh2.c`
+  (table de décodage 64K et lots de cycles déjà en place). Pas de traductions
+  natives dans ce build (`native words=0`).
+- Garde-fou : la capture DSY3 des 3000 premières trames est identique octet
+  pour octet entre interpréteur et chemin par défaut.
+- Retours utilisateur : pousser à chaque avancée ; artefacts aux bords des
+  textures sur le fond dessiné (à localiser, rendu Vulkan récent) ; tester avec
+  le vrai BIOS (`/run/media/m/Windows/deepeel-data/bios/`) et pas le HLE.
+
+## Plan
+
+1. Localiser la trame lente (sonder des tranches de film).
+2. `perf record` sur cette tranche, trouver le point chaud.
+3. Optimiser sans changer le comportement : vérifier avec une capture DSY3
+   avant/après (`desync` ou comparaison de domaines) — identique octet pour octet.
+4. Noter ici succès/échecs, puis une ligne dans `docs/SATURN.fr.md`.
+
+## Succès
+
+(rien encore)
+
+## Échecs / pistes éliminées
+
+(rien encore)
