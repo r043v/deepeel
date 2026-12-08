@@ -545,3 +545,34 @@ rester `false` ; sinon le film est refusé comme non déterministe. Priorité :
 L'époque est posée après le profil de boot / bloc HLE (`dp_neogeo_set_rtc`),
 donc elle n'est pas écrasée par le snapshot ; les appels `READ_CALENDAR`
 ultérieurs la voient.
+
+## Boot HLE sans image BIOS (2026-12-08)
+
+Le profil de boot gelé n'est plus la voie de livraison. Dans m0boy,
+`ng_bios_hle_boot()` **reconstruit en C** l'état du hand-off `jmp $122`
+(registres 68000, SRAM, page de travail WRAM, motif VRAM, registres
+LSPC/board, phase série uPD4990A, frontière trame 279 / cycle 56 756 140) à
+partir des constantes du BIOS synthétique et de l'en-tête de la cartouche.
+`neogeo_bios_boot.h` n'est plus lu ; `--check-blob` est supprimé.
+
+Conséquence pour deepeel : `ng_cart_load(..., bios = NULL, ...)` charge une
+cartouche sans BIOS, et `neogeo_host CART --bios-hle=euro` démarre sans
+troisième argument. L'horloge de film et l'offset restent ceux du §« Horloge RTC
+du rejeu » : offset de 280 trames (`machine F-280`), époque RTC posée après le
+boot.
+
+La référence de synchronisation reste le **vrai BIOS** exécuté par deepeel
+(capture au hand-off, `deepeel desync events --summary`). Le contrôle
+différentiel `--bios-check` compare le boot C au boot réel à partir du
+hand-off ; les zones non fonctionnelles (ZRAM, VRAM précoce, minuteurs YM/RTC,
+compteur d'instructions, pile morte) s'ignorent via `NG_CHECK_IGNORE` en plages
+multiples. État au 2026-12-08 : campagnes `mslug` et plusieurs cartouches en
+phase après le hand-off ; **121/170** cartouches démarrent 200 trames sans
+faute sans BIOS, 49 restent en échec (première trame, boot, `s1945p`), en plus
+des 7 P chiffrées non bootables par conception.
+
+Le détail des mesures, des classes d'échec et des suites est tenu dans
+`m0boy/docs/NEOGEO-HLE.fr.md`, section « Journal du 2026-12-08 (suite) — boot
+reconstruit en C, sans image BIOS ». Prochaine étape côté deepeel : brancher
+`neogeo explore` sur ce boot C (sans image BIOS) et revalider le rejeu TAS avec
+l'offset de 280 trames.
