@@ -65,6 +65,73 @@ static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
     return 1;
 }
 
+
+static void vram_word(unsigned address, unsigned value)
+{
+    saturn.state.vdp2[address] = value >> 8;
+    saturn.state.vdp2[address + 1] = value;
+}
+
+// Pins pixels of the compositor stages the software renderer does not implement (windows, colour
+// calculation, line colour screen): the expected values are worked out by hand from the hardware rules.
+static int expect_pixel(DpSaturnVulkan *v, const char *name, unsigned x, unsigned y, uint32_t expected)
+{
+    unsigned width, height;
+    if (!dp_saturn_vulkan_render(v, &saturn, NULL, gpu, &width, &height)) {
+        fprintf(stderr, "%s: Vulkan render failed\n", name);
+        return 0;
+    }
+    if (gpu[y * width + x] == expected) return 1;
+    fprintf(stderr, "%s: pixel (%u,%u): Vulkan %08x, expected %08x\n", name, x, y, gpu[y * width + x], expected);
+    return 0;
+}
+
+static int compositor_tests(DpSaturnVulkan *v)
+{
+    int ok = 1;
+    memset(saturn.state.vdp2, 0, sizeof saturn.state.vdp2);
+    memset(saturn.state.cram, 0, sizeof saturn.state.cram);
+    memset(saturn.state.vdp2_regs, 0, sizeof saturn.state.vdp2_regs);
+    memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
+    reg(0x00, 0x8000);
+    reg(0x20, 0x0001);          // NBG0 on
+    reg(0x28, 0x0032);          // NBG0: RGB555 bitmap
+    reg(0xf8, 0x0001);          // NBG0 priority 1
+    reg(0xac, 0x0003);          // back screen at 0x70000, one colour
+    reg(0xae, 0x8000);
+    vram_word(0x70000, 0x001f); // red
+    for (unsigned x = 0; x < 16; ++x) vram_word(x * 2, 0x83e0);   // opaque green, first bitmap row
+    ok &= expect_pixel(v, "opaque layer over the back screen", 5, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "transparent dot shows the back screen", 20, 0, 0xffff0000);
+
+    reg(0xec, 0x0001);          // NBG0 takes part in colour calculation
+    reg(0x108, 0x0010);         // ratio register 16 -> top screen weight 15/32
+    ok &= expect_pixel(v, "ratio blend with the back screen", 5, 0, 0xff877700);
+    reg(0xec, 0x0101);          // additive
+    ok &= expect_pixel(v, "additive blend", 5, 0, 0xffffff00);
+
+    reg(0xec, 0x0001);
+    reg(0xe8, 0x0001);          // NBG0 inserts the line colour screen below itself
+    reg(0xa8, 0x0003);          // line colour table at 0x60000: one CRAM index
+    reg(0xaa, 0x0000);
+    vram_word(0x60000, 5);
+    saturn.state.cram[10] = 0x7c; // CRAM word 5 = blue
+    ok &= expect_pixel(v, "line colour screen replaces the second screen", 5, 0, 0xff007787);
+
+    reg(0xe8, 0);
+    reg(0xec, 0);
+    reg(0xd0, 0x0002);          // NBG0 window 0 enabled, area bit 0
+    reg(0xc0, 0);
+    reg(0xc2, 0);
+    reg(0xc4, 2);               // pixels 0..1: the end X is inclusive and its bit 0 is ignored at normal resolution
+    reg(0xc6, 0x1ff);
+    ok &= expect_pixel(v, "window hides the layer inside", 1, 0, 0xffff0000);
+    ok &= expect_pixel(v, "layer visible outside the window", 2, 0, 0xff00ff00);
+    reg(0xd0, 0x0003);          // area bit set: the layer is hidden outside instead
+    ok &= expect_pixel(v, "inverted window shows the layer inside", 1, 0, 0xff00ff00);
+    return ok;
+}
+
 static int compare_vdp1(DpSaturnVulkan *v, const char *name)
 {
     static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
@@ -246,6 +313,7 @@ int main(void)
     command_word(0x40 + 4, 0x5a4);
     draw_and_flip();
     ok &= compare_vdp1(v, "slanted texture spans with end codes disabled");
+    ok &= compositor_tests(v);
     dp_saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }

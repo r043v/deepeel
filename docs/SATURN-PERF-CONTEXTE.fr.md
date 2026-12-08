@@ -75,11 +75,12 @@ comportement, puis gagner du temps CPU.
 ## GPU par défaut (2026-12-08)
 
 - Fenêtre Vulkan : le rasterizer VDP1 (`vdp1.comp`) est actif par défaut ;
-  `DEEPEEL_SATURN_VDP1_VULKAN=0` rétablit le logiciel. Le VDP2 est déjà un
-  shader (`vdp2.comp`, NBG0/NBG1 cellules et bitmap, zoom, priorités,
-  composition sprite) mais ne couvre pas encore tout : rotation (RBG), NBG2/3,
-  fenêtres, calcul de couleur, mosaïque sont à porter (le reste suit le
-  chemin logiciel). Objectif : tout ce qui est possible sur le GPU, cible PC.
+  `DEEPEEL_SATURN_VDP1_VULKAN=0` rétablit le logiciel. Le VDP2 est un shader
+  (`vdp2.comp`) : NBG0-3 (cellules, bitmap, zoom), fenêtres (boîtes, tables de
+  ligne, fenêtre sprite), calcul de couleur (ratio, additif, second écran,
+  écran de ligne, CC étendu), ombre sprite, priorité et CC spéciaux, types de
+  sprite 0-F, décalage de couleur. Reste à porter : rotation (RBG0/RBG1),
+  mosaïque, vertical cell scroll, réduction, gradation, mesh. Objectif : tout ce qui est possible sur le GPU, cible PC.
 - Profil `saturn play` R-Type Leo (thread SH-2 = 97,6 %) : le CPU, pas la
   vidéo, domine ; `swap_side` (memcpy de 0x200 octets) ≈ 14 %. Un quantum de
   tranche maître/esclave n'apporte rien (8,4 ms/trame, sortie identique).

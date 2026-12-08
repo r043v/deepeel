@@ -65,6 +65,16 @@ uint cramColor(uint index)
     return rgb555((byteAt(word, address) << 8) | byteAt(word, address + 1u));
 }
 
+// MSB of a colour RAM entry (bit 15 of an RGB555 word, bit 31 of an RGB888 long word).
+bool cramMsb(uint index)
+{
+    uint mode = (reg(0x0eu) >> 12) & 3u;
+    if (mode >= 2u)
+        return (memory.cram[index & 0x3ffu] & 0x80u) != 0u;
+    uint address = (index & (mode == 0u ? 0x3ffu : 0x7ffu)) * 2u;
+    return (byteAt(memory.cram[address / 4u], address) & 0x80u) != 0u;
+}
+
 uint scroll(uint layer, uint axis)
 {
     uint address = layer < 2u ? 0x70u + layer * 16u + axis * 4u
@@ -141,7 +151,16 @@ uvec2 backgroundPosition(uint layer, bool bitmap, uvec2 p)
     return (origin + uvec2(p.x * stepX, row)) >> 8u;
 }
 
-bool backgroundPixel(uint n, uvec2 p, out uint color)
+// Priority number of a background (PRINA/PRINB/PRIR), bits 2-0 of the layer's byte.
+uint layerPriority(uint n)
+{
+    return (reg(n < 2u ? 0xf8u : 0xfau) >> ((n & 1u) * 8u)) & 7u;
+}
+
+// One background pixel with the attributes the compositor needs: priority after the special
+// priority function (SFPRMD), the colour-calculation flag after SFCCMD, and whether the colour
+// came from a palette.
+bool backgroundPixel(uint n, uvec2 p, out uint color, out uint priority, out bool calc)
 {
     uint control = n < 2u ? reg(0x28u) >> (n * 8u)
                           : reg(0x2au) >> ((n - 2u) * 4u);
@@ -155,7 +174,12 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
     uint palette;
     uint address;
     uint x;
+    bool charCalc;       // special colour calculation bit of the character / bitmap
+    bool charPriority;   // special priority bit of the character / bitmap
     p = backgroundPosition(n, bitmap, p);
+    color = 0u;
+    priority = 0u;
+    calc = false;
 
     if (bitmap) {
         uvec2 size = uvec2((control & 8u) != 0u ? 1024u : 512u,
@@ -163,7 +187,10 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
         p %= size;
         x = p.x;
         address = mapOffset * 0x20000u + (p.y * size.x + p.x) * bits / 8u;
-        palette = (reg(0x2cu) >> (n * 8u)) & 7u;
+        uint bmp = reg(0x2cu) >> (n * 8u);
+        palette = bmp & 7u;
+        charCalc = (bmp & 0x10u) != 0u;
+        charPriority = (bmp & 0x20u) != 0u;
     } else {
         uint pattern = reg(0x30u + n * 2u);
         bool oneWord = (pattern & 0x8000u) != 0u;
@@ -201,10 +228,14 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
                             : base | (upper << 10);
             palette = mode == 0u ? (((pattern >> 5) & 7u) << 4) | (first >> 12)
                                  : (first >> 12) & 7u;
+            charCalc = (pattern & 0x100u) != 0u;
+            charPriority = (pattern & 0x200u) != 0u;
         } else {
             character = vramWord(name + 2u);
             flip = (uvec2(first) >> uvec2(14, 15)) & 1u;
             palette = mode == 1u ? (first >> 4) & 7u : first & 0x7fu;
+            charCalc = (first & 0x1000u) != 0u;
+            charPriority = (first & 0x2000u) != 0u;
         }
 
         p %= cellSize;
@@ -218,6 +249,8 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
     }
 
     uint code;
+    bool msb;
+    uint dot = 7u;     // colour data bits 3-1 compared with the special function code
     switch (mode) {
     case 0u: code = (vramByte(address) >> ((x & 1u) == 0u ? 4u : 0u)) & 15u; break;
     case 1u: code = vramByte(address); break;
@@ -225,19 +258,124 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
     case 3u:
         code = vramWord(address);
         color = rgb555(code);
-        return (code & 0x8000u) != 0u || opaqueZero;
+        if ((code & 0x8000u) == 0u && !opaqueZero) return false;
+        msb = true;
+        break;
     default:
         code = vramByte(address);
         color = 0xff000000u | (vramByte(address + 3u) << 16)
                 | (vramByte(address + 2u) << 8) | vramByte(address + 1u);
-        return (code & 0x80u) != 0u || opaqueZero;
+        if ((code & 0x80u) == 0u && !opaqueZero) return false;
+        msb = true;
+        break;
+    }
+    if (mode < 3u) {
+        if (code == 0u && !opaqueZero) return false;
+        uint offset = ((reg(0xe4u) >> (n * 4u)) & 7u) << 8;
+        uint paletteBase = mode == 0u ? palette << 4 : mode == 1u ? palette << 8 : 0u;
+        color = cramColor(offset + paletteBase + code);
+        msb = cramMsb(offset + paletteBase + code);
+        dot = (code >> 1) & 7u;
     }
 
-    uint offset = ((reg(0xe4u) >> (n * 4u)) & 7u) << 8;
-    uint paletteBase = mode == 0u ? palette << 4 : mode == 1u ? palette << 8 : 0u;
-    color = cramColor(offset + paletteBase + code);
-    return code != 0u || opaqueZero;
+    // Special function code (SFSEL/SFCODE) match for this dot.
+    uint codes = (reg(0x26u) >> (((reg(0x24u) >> n) & 1u) * 8u)) & 255u;
+    bool match = ((codes >> dot) & 1u) != 0u;
+
+    priority = layerPriority(n);
+    uint prMode = (reg(0xeau) >> (n * 2u)) & 3u;
+    if (prMode == 1u)
+        priority = (priority & 6u) | (charPriority ? 1u : 0u);
+    else if (prMode == 2u)
+        priority = (priority & 6u) | (charPriority && mode < 3u && match ? 1u : 0u);
+
+    // Colour calculation: CCCTL enables it for the layer, SFCCMD selects which dots take part.
+    if (((reg(0xecu) >> n) & 1u) != 0u) {
+        uint ccMode = (reg(0xeeu) >> (n * 2u)) & 3u;
+        calc = ccMode == 0u || (ccMode == 1u && charCalc) ||
+               (ccMode == 2u && charCalc && match) || (ccMode == 3u && msb);
+    }
+    return true;
 }
+
+// ---- Windows --------------------------------------------------------------------------------
+
+bool gHires;          // 640/704-wide modes: window X coordinates are used as they are
+uint gYScale;         // 2 in double-density interlace
+bool gSpriteWindow;   // SD bit of the current sprite pixel
+
+int signExtend16(uint value)
+{
+    return bitfieldExtract(int(value), 0, 16);
+}
+
+// One rectangular window (0 or 1), optionally replaced per line by a line window table.
+bool windowBox(uint w, uvec2 p)
+{
+    uint a = 0xc0u + w * 8u;
+    int startX = int(reg(a) & 0x3ffu);
+    int endX = int(reg(a + 4u) & 0x3ffu);
+    int startY = int(reg(a + 2u) & 0x3ffu) << (gYScale - 1u);
+    int endY = int(reg(a + 6u) & 0x3ffu) << (gYScale - 1u);
+    uint table = reg(0xd8u + w * 4u);
+    if ((table & 0x8000u) != 0u) {
+        uint address = (((table & 7u) << 16) | reg(0xdau + w * 4u)) * 2u + (p.y / gYScale) * 4u;
+        startX = signExtend16(vramWord(address));
+        endX = signExtend16(vramWord(address + 2u));
+    }
+    // Games rely on signed coordinates: 0000..FFFE is empty, FFFE..02C0 covers the whole line.
+    if (startX < 0) startX = 0;
+    if (endX < 0) {
+        if (startX >= endX) startX = 0x3ff;
+        endX = 0;
+    }
+    if (!gHires) {
+        startX >>= 1;
+        endX >>= 1;
+    }
+    ivec2 q = ivec2(p);
+    return q.x >= startX && q.x <= endX && q.y >= startY && q.y <= endY;
+}
+
+// One window control byte (WCTLA-D): bit0/1 window 0 area/enable, 2/3 window 1, 4/5 sprite
+// window, 7 logic.  The result is true where the layer is cut away.
+bool windowHit(uint ctl, uvec2 p, bool withSprite)
+{
+    bool use0 = (ctl & 2u) != 0u;
+    bool use1 = (ctl & 8u) != 0u;
+    bool useS = withSprite && (ctl & 0x20u) != 0u;
+    if (!use0 && !use1 && !useS) return false;
+    bool all = (ctl & 0x80u) != 0u;
+    bool result = all;
+    if (use0) {
+        bool v = windowBox(0u, p) != ((ctl & 1u) != 0u);
+        result = all ? (result && v) : (result || v);
+    }
+    if (use1) {
+        bool v = windowBox(1u, p) != ((ctl & 4u) != 0u);
+        result = all ? (result && v) : (result || v);
+    }
+    if (useS) {
+        bool v = gSpriteWindow != ((ctl & 0x10u) != 0u);
+        result = all ? (result && v) : (result || v);
+    }
+    return result;
+}
+
+uint windowControl(uint layer)
+{
+    // layer: 0 sprite, 1 RBG0, 2..5 NBG0..NBG3
+    switch (layer) {
+    case 0u: return reg(0xd4u) >> 8;
+    case 1u: return reg(0xd4u) & 255u;
+    case 2u: return reg(0xd0u) & 255u;
+    case 3u: return reg(0xd0u) >> 8;
+    case 4u: return reg(0xd2u) & 255u;
+    default: return reg(0xd2u) >> 8;
+    }
+}
+
+// ---- Colour -------------------------------------------------------------------------------------
 
 uint colorOffset(uint color, uint source)
 {
@@ -251,27 +389,131 @@ uint colorOffset(uint color, uint source)
     return 0xff000000u | (result.r << 16) | (result.g << 8) | result.b;
 }
 
-uint composeSprite(uint pixel, uint best, uint background)
+ivec3 unpack(uint color)
 {
-    if (pixel == 0u) return background;
-    uint control = reg(0xe0u);
+    return ivec3((uvec3(color) >> uvec3(16, 8, 0)) & 255u);
+}
+
+uint pack(ivec3 c)
+{
+    uvec3 u = uvec3(clamp(c, ivec3(0), ivec3(255)));
+    return 0xff000000u | (u.r << 16) | (u.g << 8) | u.b;
+}
+
+// ---- Sprites ------------------------------------------------------------------------------------
+
+struct Sprite {
+    bool opaque;
+    uint rgb;
     uint priority;
-    uint color;
-    if ((control & 32u) != 0u && (pixel & 0x8000u) != 0u) {
-        priority = reg(0xf0u) & 7u;
-        color = rgb555(pixel);
-    } else {
-        const uint shifts[8] = uint[8](14u, 13u, 14u, 13u, 13u, 12u, 12u, 12u);
-        const uint priorityMasks[8] = uint[8](3u, 7u, 1u, 3u, 3u, 7u, 7u, 7u);
-        const uint dataMasks[8] = uint[8](0x7ffu, 0x7ffu, 0x7ffu, 0x7ffu, 0x3ffu, 0x7ffu, 0x3ffu, 0x1ffu);
-        uint type = control & 15u;
-        uint index = type < 8u ? (pixel >> shifts[type]) & priorityMasks[type] : 0u;
-        uint data = pixel & (type < 8u ? dataMasks[type] : 255u);
-        if (data == 0u) return background;
-        priority = (reg(0xf0u + (index / 2u) * 2u) >> ((index & 1u) * 8u)) & 7u;
-        color = cramColor(data + (((reg(0xe6u) >> 4) & 7u) << 8));
+    uint ratio;     // colour calculation ratio, already 31 - CCRS
+    bool shadow;    // normal shadow pattern: darkens what is under it, not drawn itself
+    bool sd;        // MSB shadow / sprite window bit
+    bool msb;       // MSB of the sprite word, for the "colour data MSB" calculation condition
+};
+
+uint spritePriorityRegister(uint index)
+{
+    return (reg(0xf0u + (index / 2u) * 2u) >> ((index & 1u) * 8u)) & 7u;
+}
+
+uint spriteRatio(uint index)
+{
+    return 31u - ((reg(0x100u + (index / 2u) * 2u) >> ((index & 1u) * 8u)) & 31u);
+}
+
+Sprite fetchSprite(uvec2 p)
+{
+    Sprite s;
+    s.opaque = false; s.rgb = 0u; s.priority = 0u; s.ratio = 31u;
+    s.shadow = false; s.sd = false; s.msb = false;
+    uint sx = gHires ? 2u : 1u;
+    uint at = (p.y / gYScale) * 512u + p.x / sx;
+    uint raw = (spriteByte(at * 2u) << 8) | spriteByte(at * 2u + 1u);
+    uint control = reg(0xe0u);
+    uint type = control & 15u;
+    bool spriteWindow = (control & 16u) != 0u;
+
+    if ((control & 32u) != 0u && (raw & 0x8000u) != 0u) {
+        // Mixed format: this dot is RGB555.
+        if (type >= 8u) { if ((raw & 255u) == 0u) return s; }
+        else if (type >= 2u && spriteWindow && (raw & 0x7fffu) == 0u) return s;
+        s.opaque = true;
+        s.rgb = rgb555(raw);
+        s.priority = spritePriorityRegister(0u);
+        s.ratio = spriteRatio(0u);
+        s.msb = true;
+        return s;
     }
-    return priority != 0u && priority >= best ? colorOffset(color, 1u << 6) : background;
+
+    // Per type: colour data width, priority and colour-ratio position (shift, width).
+    const uint dcBits[16] = uint[16](11u, 11u, 11u, 11u, 10u, 11u, 10u, 9u, 7u, 6u, 6u, 6u, 8u, 8u, 8u, 8u);
+    const uint prShift[16] = uint[16](14u, 13u, 14u, 13u, 13u, 12u, 12u, 12u, 7u, 7u, 6u, 0u, 7u, 7u, 6u, 0u);
+    const uint prWidth[16] = uint[16](2u, 3u, 1u, 2u, 2u, 3u, 3u, 3u, 1u, 1u, 2u, 0u, 1u, 1u, 2u, 0u);
+    const uint ccShift[16] = uint[16](11u, 11u, 11u, 11u, 10u, 11u, 10u, 9u, 0u, 6u, 0u, 6u, 0u, 6u, 0u, 6u);
+    const uint ccWidth[16] = uint[16](3u, 2u, 3u, 2u, 3u, 1u, 2u, 3u, 0u, 1u, 0u, 2u, 0u, 1u, 0u, 2u);
+    if (type >= 8u) raw &= 255u;
+    uint bits = dcBits[type];
+    uint data = raw & ((1u << bits) - 1u);
+    s.sd = type >= 2u && type < 8u && (raw & 0x8000u) != 0u;
+    s.msb = type < 8u && (raw & 0x8000u) != 0u;
+    uint rest = raw & (type < 8u ? 0x7fffu : 255u);
+    if (rest == 0u && !s.sd) return s;
+    s.opaque = true;
+    s.shadow = data == (1u << bits) - 2u;
+    uint priorityIndex = prWidth[type] == 0u ? 0u : (raw >> prShift[type]) & ((1u << prWidth[type]) - 1u);
+    uint ratioIndex = ccWidth[type] == 0u ? 0u : (raw >> ccShift[type]) & ((1u << ccWidth[type]) - 1u);
+    s.priority = spritePriorityRegister(priorityIndex);
+    s.ratio = spriteRatio(ratioIndex);
+    s.rgb = cramColor(data + (((reg(0xe6u) >> 4) & 7u) << 8));
+    return s;
+}
+
+// ---- Compositor ---------------------------------------------------------------------------------
+
+const uint LAYER_SPRITE = 0u, LAYER_RBG0 = 1u, LAYER_NBG0 = 2u, LAYER_BACK = 6u, LAYER_LINE = 7u;
+
+struct LayerPixel {
+    uint rgb;
+    uint priority;   // 0: transparent
+    bool calc;       // this dot takes part in colour calculation (BG layers)
+};
+
+// CCCTL enable bit, LNCLEN bit and colour-offset/shadow bit of a layer.
+uint calcBit(uint layer)  { return layer == LAYER_SPRITE ? 6u : layer == LAYER_RBG0 ? 4u : layer - LAYER_NBG0; }
+uint lineBit(uint layer)  { return layer == LAYER_SPRITE ? 5u : layer == LAYER_RBG0 ? 4u : layer - LAYER_NBG0; }
+uint offsetBit(uint layer){ return layer == LAYER_SPRITE ? 6u : layer == LAYER_RBG0 ? 4u : layer == LAYER_BACK ? 5u : layer - LAYER_NBG0; }
+
+uint layerRatio(uint layer, Sprite sp)
+{
+    switch (layer) {
+    case LAYER_SPRITE: return sp.ratio;
+    case LAYER_RBG0:   return 31u - (reg(0x10cu) & 31u);
+    case LAYER_BACK:   return 31u - ((reg(0x10eu) >> 8) & 31u);
+    case LAYER_LINE:   return 31u - (reg(0x10eu) & 31u);
+    default: {
+        uint n = layer - LAYER_NBG0;
+        return 31u - ((reg(0x108u + (n / 2u) * 2u) >> ((n & 1u) * 8u)) & 31u);
+    }
+    }
+}
+
+// Whether colour calculation can apply to the layer at all (CCCTL), without per-dot flags.
+bool calcAllowed(uint layer, Sprite sp)
+{
+    uint ccctl = reg(0xecu);
+    if (layer == LAYER_BACK) return (ccctl & 0x8000u) != 0u;
+    if (layer == LAYER_LINE) return (ccctl & 0x20u) != 0u;
+    if ((ccctl & (1u << calcBit(layer))) == 0u) return false;
+    if (layer != LAYER_SPRITE) return true;
+    uint spctl = reg(0xe0u);
+    uint limit = (spctl >> 8) & 7u;
+    switch ((spctl >> 12) & 3u) {
+    case 0u: return sp.priority <= limit;
+    case 1u: return sp.priority == limit;
+    case 2u: return sp.priority >= limit;
+    default: return sp.msb;
+    }
 }
 
 void main()
@@ -284,27 +526,100 @@ void main()
         frame.pixels[outputIndex] = 0u;
         return;
     }
+    gHires = (tvmd & 2u) != 0u;
+    gYScale = ((tvmd >> 6) & 3u) == 3u ? 2u : 1u;
+    uint line = p.y;   // the software renderer indexes the per-line tables by output line too
+
+    Sprite sp = fetchSprite(p);
+    gSpriteWindow = sp.sd;
 
     uint back = reg(0xacu);
-    uint address = (((back & 7u) << 16) | reg(0xaeu)) * 2u;
-    uint color = rgb555(vramWord(address + ((back & 0x8000u) != 0u ? p.y * 2u : 0u)));
-    uint best = 0u;
-    uint source = 1u << 5;
-    for (int layer = 3; layer >= 0; --layer) {
-        uint n = uint(layer);
-        uint priority = (reg(n < 2u ? 0xf8u : 0xfau) >> ((n & 1u) * 8u)) & 7u;
-        if (priority == 0u || priority < best || (reg(0x20u) & (1u << n)) == 0u) continue;
-        uint dot;
-        if (backgroundPixel(n, p, dot)) {
-            color = dot;
-            best = priority;
-            source = 1u << n;
+    uint backAddress = (((back & 7u) << 16) | reg(0xaeu)) * 2u;
+    uint backColor = rgb555(vramWord(backAddress + ((back & 0x8000u) != 0u ? line * 2u : 0u)));
+    uint lineTable = reg(0xa8u);
+    uint lineAddress = (((lineTable & 7u) << 16) | reg(0xaau)) * 2u;
+    uint lineColor = cramColor(vramWord(lineAddress + ((lineTable & 0x8000u) != 0u ? line * 2u : 0u)));
+
+    LayerPixel layers[6];
+    for (uint i = 0u; i < 6u; ++i) layers[i] = LayerPixel(0u, 0u, false);
+    if (sp.opaque && !windowHit(windowControl(0u), p, true)) {
+        layers[0] = LayerPixel(sp.rgb, sp.priority, true);
+        if (sp.shadow) layers[0].priority = 0u;   // normal shadow only darkens
+    }
+    for (uint n = 0u; n < 4u; ++n) {
+        if ((reg(0x20u) & (1u << n)) == 0u || windowHit(windowControl(LAYER_NBG0 + n), p, true)) continue;
+        uint color, priority;
+        bool calc;
+        if (backgroundPixel(n, p, color, priority, calc))
+            layers[LAYER_NBG0 + n] = LayerPixel(color, priority, calc);
+    }
+
+    // The three topmost opaque layers: higher priority first, lower layer index on ties.
+    uint stack[3] = uint[3](LAYER_BACK, LAYER_BACK, LAYER_BACK);
+    uint stackPriority[3] = uint[3](0u, 0u, 0u);
+    for (uint layer = 0u; layer < 6u; ++layer) {
+        uint priority = layers[layer].priority;
+        if (priority == 0u) continue;
+        for (int i = 0; i < 3; ++i) {
+            if (priority > stackPriority[i]) {
+                for (int j = 2; j > i; --j) {
+                    stack[j] = stack[j - 1];
+                    stackPriority[j] = stackPriority[j - 1];
+                }
+                stack[i] = layer;
+                stackPriority[i] = priority;
+                break;
+            }
         }
     }
 
-    uint sx = (tvmd & 2u) != 0u ? 2u : 1u;
-    uint sy = ((tvmd >> 6) & 3u) == 3u ? 2u : 1u;
-    uint at = (p.y / sy) * 512u + p.x / sx;
-    uint pixel = (spriteByte(at * 2u) << 8) | spriteByte(at * 2u + 1u);
-    frame.pixels[outputIndex] = composeSprite(pixel, best, colorOffset(color, source));
+    uint top = stack[0];
+    uint second = stack[1];
+    // Layer colours indexed like the layers; back and line screens last.
+    uint colors[8];
+    for (uint i = 0u; i < 6u; ++i) colors[i] = layers[i].rgb;
+    colors[6] = backColor;
+    colors[7] = lineColor;
+
+    bool calcWindow = windowHit(reg(0xd6u) >> 8, p, true);
+    bool topCalc = false;
+    if (!calcWindow && calcAllowed(top, sp))
+        topCalc = top == LAYER_SPRITE || top == LAYER_BACK || layers[top].calc;
+
+    ivec3 out0 = unpack(colors[top]);
+    if (topCalc) {
+        bool lineScreen = top != LAYER_BACK && ((reg(0xe8u) >> lineBit(top)) & 1u) != 0u;
+        ivec3 under = unpack(colors[second]);
+        uint ccctl = reg(0xecu);
+        bool normalTv = (tvmd & 6u) == 0u;
+        if (normalTv && (ccctl & 0x400u) != 0u) {
+            // Extended colour calculation: the second screen is itself blended with the third.
+            if (calcAllowed(second, sp)) under = (under + unpack(colors[stack[2]])) >> 1;
+            if (lineScreen) {
+                ivec3 lc = unpack(lineColor);
+                under = (ccctl & 0x20u) != 0u ? (under + lc) >> 1 : lc;
+            }
+        } else if (lineScreen) {
+            under = unpack(lineColor);
+        }
+        if ((ccctl & 0x100u) != 0u) {
+            out0 = min(out0 + under, ivec3(255));
+        } else {
+            uint ratioLayer = (ccctl & 0x200u) != 0u ? second : top;
+            uint ratio = (ccctl & 0x200u) != 0u && lineScreen ? layerRatio(LAYER_LINE, sp)
+                                                              : layerRatio(ratioLayer, sp);
+            out0 = under + (((out0 - under) * int(ratio)) >> 5);
+        }
+    }
+
+    // Sprite shadow: darkens the top layer when a shadow dot sits at or above its priority.
+    if (sp.priority >= stackPriority[0] && (sp.shadow || (sp.sd && (reg(0xe0u) & 16u) == 0u))) {
+        uint sdctl = reg(0xe2u);
+        bool enabled = top == LAYER_SPRITE ? sp.sd
+                     : top == LAYER_BACK ? (sdctl & 0x20u) != 0u
+                     : ((sdctl >> (top == LAYER_RBG0 ? 4u : top - LAYER_NBG0)) & 1u) != 0u;
+        if (enabled) out0 >>= 1;
+    }
+
+    frame.pixels[outputIndex] = colorOffset(pack(out0), 1u << offsetBit(top));
 }
