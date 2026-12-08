@@ -2322,8 +2322,8 @@ static int cmd_saturn(int argc, char **argv)
         fprintf(stderr, "deepeel saturn: --nvram and --bios-handoff require playback or capture without --tas\n");
         return 2;
     }
-    if (live && (saturn_tas || dsy_pad_path)) {
-        fprintf(stderr, "deepeel saturn: use explore for recorded input\n");
+    if (live && dsy_pad_path) {   // play --tas FILM follows the replay path, then hands the pad back to the keyboard
+        fprintf(stderr, "deepeel saturn: use explore for recorded pad files\n");
         return 2;
     }
     if (dsy_no_image && !dsy_out) {
@@ -2518,12 +2518,12 @@ static int cmd_saturn(int argc, char **argv)
             if (compare_watch) dp_fb_sync_gate((uint64_t)f + film_offset);
             if (compare_watch && dp_stop) break;
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
-            if (live) dp_saturn_live_input(m);
-            if (saturn_movie.masks) {
-                const int64_t movie_frame = (int64_t)f - 1 - pad_shift;
+            const int64_t movie_frame = (int64_t)f - 1 - pad_shift;
+            const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
+            if (live && !movie_active) dp_saturn_live_input(m);
+            if (movie_active)
                 m->set_input(m, movie_frame >= 0 && movie_frame < cfg.tas_frames
                             ? cfg.tas_masks32[movie_frame] : 0);
-            }
             if (pad) {
                 uint8_t bytes[2] = { 0 };
                 const size_t n = fread(bytes, 1, sizeof bytes, pad);
