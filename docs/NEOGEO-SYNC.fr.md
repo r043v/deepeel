@@ -566,13 +566,15 @@ La référence de synchronisation reste le **vrai BIOS** exécuté par deepeel
 différentiel `--bios-check` compare le boot C au boot réel à partir du
 hand-off ; les zones non fonctionnelles (ZRAM, VRAM précoce, minuteurs YM/RTC,
 compteur d'instructions, pile morte) s'ignorent via `NG_CHECK_IGNORE` en plages
-multiples. État au 2026-12-08 : **140/170** cartouches démarrent 200 trames sans faute
-sans BIOS, après trois correctifs généraux (stub de hand-off `$C11286`,
-signature cartouche sur 7 octets, vecteurs synthétiques écrits en big-endian).
-Restent 20 échecs non expliqués (`superspy`, `wh1`, `wh2`, `whp`, `wjammers`,
-`mslug2`, `neocup98`, `fightfev`, `gururin`, `irrmaze`, `quizdais`, `pulstar`,
-`quizkof`, `rotd`, `androdun`, `crswd2bl`, `jockeygp`, `shocktr2`, `ninjamas`,
-`overtop`), en plus des 7 P chiffrées et de 3 entrées non jouables.
+multiples. État au 2026-12-08 : **160/160 cartouches jouables** démarrent
+300 trames sans faute sans BIOS, après six correctifs généraux (stub de
+hand-off `$C11286`, signature cartouche sur 7 octets, vecteurs 68000 32 bits
+`00 C0 xx xx`, copie soft-DIP exacte `rec[6..17] >> 4`, miroir
+`$FEE8/$FEE9`, handler de menu `$C111EA`). Les 7 P chiffrées et les 3 entrées
+sans programme (`neogeo`, `powerins`, `puzzldpr`) restent hors campagne. La
+parité stricte avec le vrai BIOS reste en retrait sur le timing menu/relance
+(`superspy`, `neocup98`, `jockeygp`) et sur le record carte mémoire `$FDD2`
+(`irrmaze`, `quizkof`) : écarts suivis, sans faute.
 
 Le détail des mesures, des classes d'échec et des suites est tenu dans
 `m0boy/docs/NEOGEO-HLE.fr.md`, section « Journal du 2026-12-08 (suite) — boot
