@@ -12,7 +12,7 @@ int dp_neogeo_boot_profile(DpMachine *m, const char *path, uint32_t *frame);
 /* arm the high-level BIOS emulation and apply its post-BIOS state; returns 1
  * and the variant actually serving the machine (auto-detected from the cart
  * CRC when the requested one ships no frozen boot). */
-int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen);
+int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen, int wait_start);
 /* Stamp the uPD4990A RTC epoch (seconds since 1970) on the machine. */
 void dp_neogeo_set_rtc(DpMachine *m, uint32_t epoch);
 int dp_neogeo_ref_profile(const char *capture, uint32_t frame, const char *items_path,

@@ -1870,7 +1870,7 @@ static int cmd_neogeo(int argc, char **argv)
             fprintf(stderr, "deepeel neogeo: choose either --bios-hle or --boot-profile\n");
             goto done;
         }
-        if (!dp_neogeo_enable_hle(m, bios_hle, &chosen)) {
+        if (!dp_neogeo_enable_hle(m, bios_hle, &chosen, tas != NULL)) {
             fprintf(stderr, "deepeel neogeo: no HLE boot state for variant %s\n", bios_hle);
             goto done;
         }

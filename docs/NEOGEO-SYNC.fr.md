@@ -599,3 +599,25 @@ côté m0boy :
 `mslug` sans BIOS dessine désormais (900 trames, 55 couleurs ; TAS 162
 couleurs). Les sets à P2 protégé (`mslugx`, `kof98`…) restent noirs : leur
 test de banque `$2FFFFF` attend le P2 déchiffré (NEO-PCM2), chantier distinct.
+
+### Rejeu TAS sans BIOS : le menu ne doit pas être sauté (2026-12-08)
+
+`deepeel neogeo explore mslug.zip --bios-hle=euro --tas <film>` restait sur
+« INSERT COIN » alors que la référence avec BIOS jouait. La cause est le menu :
+le HLE relançait la cartouche au hand-off (trame 280) et brûlait les pièces
+(trames 564/567) et le start 2 joueurs (578) du film en attract. Avec `--tas`,
+le boot C gare désormais la machine sur l'écran titre et laisse le film choisir
+le jeu (`ng_bios_hle_wait_start`) ; les pièces sont comptées sur
+`$D0003A/$D0003B` (et non le compteur de son `$D00038/$D00039`) et la relance
+publie l'état mesuré de la référence en trame 580 (`$FD80=$82`, `$FD81=$03`,
+`$FDAE=$03`, `$FDAF=$02`, record `$FDB0..$FDB7`, compteurs de pièces remis à
+zéro). Le BIOS échantillonne les manettes au VBlank : le runtime mémorise cet
+échantillon pour ne pas perdre un appui d'une trame.
+
+Mesure : `mslug` pur HLE affiche **HOW TO PLAY** en trame 600 comme la
+référence (137 couleurs), la trame 720 est identique, et les drapeaux de
+lancement concordent. Le vrai BIOS passe au jeu vers la trame 736 (HUD 2
+joueurs) ; le HLE reste sur les pages HOW TO PLAY. L'écart est documenté dans
+`m0boy/docs/NEOGEO-HLE.fr.md` (reprise asynchrone du handler `$128` de la
+cartouche par le chemin de crédit `$C11728`/`$C11752`), pas encore reproduite.
+Le reste du rejeu et la couverture ne sont pas affectés ; suite 225/225 verte.

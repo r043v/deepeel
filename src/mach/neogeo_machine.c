@@ -241,6 +241,19 @@ static int run(DpMachine *m)
 {
     DpNeoGeo *d = dp_ng(m);
     int r = d->sound_cpu ? ng_step_sound(d->ng) : ng_step(d->ng);
+    if (getenv("DP_NG_ENTRYLOG") && !d->sound_cpu) {
+        static uint64_t lastf = ~0ull;
+        const NgState *b = ng_state(d->ng);
+        if (b->frame != lastf) {
+            lastf = b->frame;
+            NgMainState st; ng_main_state(d->ng, &st);
+            if (st.pc < 0x100000)
+                fprintf(stderr, "NGENTRY f=%llu pc=%06x d0=%x d1=%x fd80=%02x fd81=%02x fdae=%02x fdaf=%02x d34=%02x%02x d1c=%02x\n",
+                        (unsigned long long)b->frame, st.pc, st.d[0] & 0xff, st.d[1] & 0xff,
+                        b->wram[0xFD80], b->wram[0xFD81], b->wram[0xFDAE], b->wram[0xFDAF],
+                        b->sram[0x34], b->sram[0x35], b->sram[0x1C]);
+        }
+    }
     if (!r && getenv("DP_NG_DEBUG")) {
         const z80_t *z = ng_sound_state(d->ng);
         NgMainState c;
@@ -379,7 +392,17 @@ static int advance(DpMachine *m, int draw)
 {
     DpNeoGeo *d = dp_ng(m);
     if (draw) ng_scanout(d->ng, 1);
-    return ng_frame(d->ng);
+    int ok = ng_frame(d->ng);
+    if (getenv("DP_NG_ENTRYLOG")) {
+        NgMainState st; ng_main_state(d->ng, &st);
+        const NgState *b = ng_state(d->ng);
+        if (st.pc < 0x100000)
+            fprintf(stderr, "NGENTRY f=%llu pc=%06x d0=%x d1=%x fd80=%02x fd81=%02x fdae=%02x fdaf=%02x d34=%02x%02x d1c=%02x\n",
+                    (unsigned long long)b->frame, st.pc, st.d[0] & 0xff, st.d[1] & 0xff,
+                    b->wram[0xFD80], b->wram[0xFD81], b->wram[0xFDAE], b->wram[0xFDAF],
+                    b->sram[0x34], b->sram[0x35], b->sram[0x1C]);
+    }
+    return ok;
 }
 static int mapper_reg(DpMachine *m, uint32_t a)
 {
@@ -432,11 +455,13 @@ int dp_neogeo_boot_profile(DpMachine *m, const char *path, uint32_t *frame)
     return ng_boot_profile(dp_ng(m)->ng, path, frame);
 }
 
-int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen)
+int dp_neogeo_enable_hle(DpMachine *m, const char *variant, const char **chosen, int wait_start)
 {
     DpNeoGeo *d = dp_ng(m);
     const NgBiosVariant *v = ng_bios_variant(variant);
-    if (!v || !ng_bios_hle_enable(d->ng, v) || !ng_bios_hle_boot(d->ng)) return 0;
+    if (!v || !ng_bios_hle_enable(d->ng, v)) return 0;
+    ng_bios_hle_wait_start(d->ng, wait_start && !getenv("NG_HLE_NO_WAIT"));
+    if (!ng_bios_hle_boot(d->ng)) return 0;
     if (chosen) *chosen = ng_bios_hle_variant_name(d->ng);
     return 1;
 }
