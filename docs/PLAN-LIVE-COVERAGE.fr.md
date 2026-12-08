@@ -390,3 +390,19 @@ les valeurs `[$FFE4] = 0` et `[$FFE5] = 2` donnent statiquement
 la cible. Cela reste une hypothèse à vérifier sur un état qui conserve le
 mapping de banque et prend cette branche. Le parseur peut s'arrêter
 avant d'atteindre la cible.
+
+### Bilan du run 2091M avec rejeux sans touches espacés
+
+Le run du commit `243123af` termine à 60 643 octets connus hors suspects
+sur 65 536 (92,5 %), soit 78 octets de plus que le run précédent. Le score
+arrondi de 92,5 % apparaît à 3 min 30 s. À 7 min 57 s, il reste trois
+workers de forks, une tâche de fork en file et 266 réserves aléatoires
+conditionnelles. Le TAS a rejoué ses 43 726 entrées sans stagnation.
+
+Les neuf essais sans touches consignés dans `snapshots.tsv` ont consommé
+153,7 secondes CPU et apporté 32 octets inédits au moment de leur passage.
+Le snapshot de la trame 9 600 en apporte 22 et celui de la trame 33 600 en
+apporte 10. Les sept autres n'en apportent aucun. Ces gains ne permettent
+pas d'attribuer l'écart de 78 octets aux seuls essais sans touches, les
+autres techniques ayant également tourné. L'apparition de « Time Over »
+reste à vérifier.

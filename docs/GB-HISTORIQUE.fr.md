@@ -11,6 +11,8 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 - Live Coverage rejoue un snapshot TAS sur seize sans aucune touche pour laisser expirer les minuteurs, à raison d’un essai simultané et avec cinq minutes émulées de stagnation. Ces essais et les réserves conditionnelles ont leurs propres compteurs. Le ciblage privilégie les accès qui encadrent le trou dans la même banque GB. Les nouveaux index permettent à `--snap-target` d'afficher l'adresse et le site ROM des lectures voisines.
 
+- Sur Super Mario Land v1.0 DMG (TAS 2091M), le run atteint 92,5 % hors suspects, soit 60 643 octets connus. Deux des neuf essais sans touches apportent 32 octets inédits à eux deux. Le détail figure dans [le suivi Live Coverage](PLAN-LIVE-COVERAGE.fr.md#bilan-du-run-2091m-avec-rejeux-sans-touches-espacés).
+
 ## Désynchronisation Saturn
 
 - La capture DSY3 peut enregistrer les tampons d'affichage et de dessin du VDP1 avec `DEEPEEL_SAT_DSY_VDP1_FB=1`.
