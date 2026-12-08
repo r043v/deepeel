@@ -769,3 +769,14 @@ La capture compare la zone 320 × 224 et conserve les états vidéo et SH‑2.
   Vulkan produisent les mêmes pixels. Aucun pixel du décor corrigé
   ne diffère de plus de 16 niveaux par canal de la référence Ymir
   calculée depuis le même état.
+
+## Clockwork Knight : rejeu avec le BIOS US 1.00a réel et en HLE (2026-12-08)
+
+Film 4236M, même disque. Le HLE saute 460 trames de BIOS : le rejeu BIOS
+réel s'arrête donc à N + 460 trames pour comparer la même trame de film.
+Les images 320 × 224 enregistrées par `--dsy-ppm` sont identiques octet pour
+octet aux trames de film 2000 et 5000 (236 559 octets chacune). Ce test
+compare l'image seule, pas les domaines DSY3. Les mesures de vitesse
+(10,2 ms d'émulation par trame sur les 3 000 premières trames) sont les
+mêmes avec les deux BIOS. `deepeel saturn play` accepte désormais `--tas`
+et suit la boucle de rejeu, puis rend le pad au clavier à la fin du film.

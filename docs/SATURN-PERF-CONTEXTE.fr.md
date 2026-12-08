@@ -50,6 +50,12 @@ comportement, puis gagner du temps CPU.
   ne reflètent donc PAS le chemin lent. À mesurer : `saturn play`
   (`dp_saturn_live_frame`, thread d'émulation + présentation), avec le film.
 
+- Fait : `saturn play --tas FILM` suit la boucle de rejeu (commit e2d80c40).
+  Même vitesse que `explore` sur les 3 000 premières trames (10,2 ms).
+- Succès : image identique HLE / BIOS réel aux trames de film 2000 et 5000.
+- Piège : `/tmp` est un tmpfs ; les captures DSY3 l'ont rempli. Tout gros
+  fichier va dans `/run/media/m/Windows/deepeel-data/saturn-session`.
+
 ## Plan
 
 1. Localiser la trame lente (sonder des tranches de film).
