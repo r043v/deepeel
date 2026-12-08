@@ -247,10 +247,11 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             fprintf(stderr, "deepeel: missing TASVideos lookup inputs for capture\n");
             return 0;
         }
-        dp_tasshot_emu(cfg->dsy_rom, cfg->tas_frames, cfg->dsy_movie, source, sizeof source);
+        uint32_t timeline = cfg->tas_timeline_frames ? cfg->tas_timeline_frames : cfg->tas_frames;
+        dp_tasshot_emu(cfg->dsy_rom, timeline, cfg->dsy_movie, source, sizeof source);
         if (!*source) {
             fprintf(stderr, "deepeel: TASVideos could not resolve %s (%u frames)\n",
-                    cfg->dsy_movie, cfg->tas_frames);
+                    cfg->dsy_movie, timeline);
             return 0;
         }
         fprintf(stderr, "deepeel: capture source %s\n", source);

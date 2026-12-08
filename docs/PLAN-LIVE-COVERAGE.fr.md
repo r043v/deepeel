@@ -215,3 +215,96 @@
   Les essais GB, la reprise après SIGINT et la comparaison des ordonnanceurs
   sont terminés. La prochaine mesure est la couverture comparée de campagnes
   longues, à ressources identiques.
+
+## Ciblage automatique des trous
+
+Le superviseur utilise les mêmes intervalles d'accès que la recherche manuelle
+`--snap-target`. Il recalcule les cibles après publication de l'inférence et
+au plus toutes les dix secondes lorsqu'une place se libère. Un accès situé à
+512 octets ou moins peut servir de point de départ. Le rayon se règle avec
+`--snap-radius N`. Le classement tient compte
+de la distance, du nombre et de la nature des octets à résoudre et du rendement
+déjà mesuré pour la technique. Une exécution forcée seule reçoit moins de poids
+qu'un octet inconnu ou qu'un indice indépendant de code.
+
+| Part des octets encore à résoudre, hors remplissage homogène | Part des admissions ciblées, si un candidat est disponible |
+| --- | --- |
+| Plus de 50 % | Jusqu'à 1 sur 8 |
+| Entre 20 % et 50 % | Jusqu'à 1 sur 4 |
+| 20 % ou moins | Jusqu'à 1 sur 2 |
+
+Les quotas s'appliquent pendant le balayage large. Les films et l'admission de
+la technique la moins servie gardent leur priorité. Un seul worker cible à la
+fois un secteur de 1 Kio. Après deux essais sans réduction du nombre d'octets
+à résoudre, le secteur attend une nouvelle preuve. Le journal de pile conserve
+ces tentatives lors d'une reprise. En fin de campagne, une graine manette
+supplémentaire par snapshot éligible permet de poursuivre si la file ordinaire
+est vide. La fenêtre indique l'adresse ROM visée par chaque worker ciblé.
+`DEEPEEL_SNAP_TARGETS=0` désactive le ciblage automatique.
+
+Sur Game Boy, le scan initial cherche les suites contiguës d'au moins
+64 octets identiques valant `00` ou `FF`, y compris aux frontières des blocs
+de la carte. Leur couleur indique du remplissage probable. Une observation
+dynamique prime sur cette indication. L'inférence affine la carte en cours
+de campagne et à la fin. Une plage uniforme peut contenir des données valides
+ou des instructions et une plage inutilisée peut contenir des octets
+hétérogènes. L'outil laisse les plages sans preuve suffisamment solide dans
+les classes inconnues ou suspectes.
+
+### Suivi du ciblage automatique
+
+- Le premier essai visible sur Super Mario Land a montré que de longues
+  exécutions forcées pouvaient faire passer des secteurs artificiels devant
+  des trous sans accès. Leur poids a été réduit. Les plages homogènes
+  détectées au démarrage restent disponibles comme indice de remplissage
+  pour l'ordonnanceur, même après une exécution forcée.
+- Vérification de l'ordonnanceur sur des cas déterministes. Le test couvre
+  la priorité du balayage large, l'admission ciblée, l'exclusion d'un secteur
+  déjà actif, le quota réservé à la technique la moins servie et la reprise
+  des essais et du budget d'un secteur.
+- Cas de fin de campagne construit à partir d'états et d'intervalles réels
+  de Super Mario Land. La carte de départ ne laisse que 64 octets à résoudre
+  à `0x9a80` et une plage de 594 octets `FF` classée comme remplissage.
+  Deux graines de réserve ont ciblé le trou. Leur échec a fermé le budget
+  du secteur avant le troisième essai et le compteur a été sauvegardé.
+  Les trois index placent l'accès le plus proche à un octet du trou.
+  Avec le dernier état, un rayon de zéro ne lance aucun essai et un rayon
+  d'un octet le lance. La commande manuelle retourne la même distance.
+- Comparaison indicative de 110 secondes sur Super Mario Land, avec deux
+  CPU logiques réservés par campagne, même film et même exécutable. Le
+  ciblage actif a atteint 23 546 octets observés et 26 821 connus en incluant
+  le code prouvé statiquement. Le témoin a atteint 20 947 et 24 853 octets.
+  La campagne ciblée a lancé neuf essais ciblés. Les huit terminés n'ont
+  réduit aucun de leurs secteurs, et le neuvième a été interrompu avec la
+  campagne. La différence globale dépend donc de l'ordre des admissions
+  et des autres essais. La comparaison doit être reproduite avant de
+  conclure à un gain systématique.
+- Le scan brut de Super Mario Land marque cinq plages, soit 1 204 octets,
+  dont 594 octets `FF` de `0x7dae` à `0x7fff`. Celui de Super Mario
+  Land 2 marque 116 plages, soit 23 088 octets, dont 2 048 octets `00` de
+  `0x77680` à `0x77e7f`. Les fenêtres SDL ont été ouvertes sur le bureau
+  pour les deux jeux.
+- La campagne finale visible sur Super Mario Land 2 a lancé huit essais
+  ciblés en 70 secondes. Sept se sont terminés avant l'arrêt. Dans le
+  secteur de `0xec80`, le nombre d'octets non résolus est passé de 567 à
+  565 pendant un essai. Les six autres secteurs terminés sont restés
+  stables. Aucun enfant n'a échoué et la dernière passe d'inférence a
+  publié la carte après SIGINT.
+- La reprise avec le dernier exécutable a conservé les deux échecs du
+  secteur synthétique et la graine restante sans relancer le trou.
+  La suite CTest finale donne 224 réussites, aucun échec et un test
+  optionnel ignoré (`lr_gambatte_parity`).
+
+### Film Game Boy DMG 2091M
+
+- Le chargeur VBM existant est partagé avec le chargement commun des films,
+  Live Coverage et la capture desync. Le 2091M déclare 43 725 trames et
+  contient 43 726 entrées. TASVideos résout VBA-rr v24 avec le premier nombre.
+- Live Coverage lancé avec le film 2091M et la ROM World v1.0.
+- Le rejeu m0boy du 2091M est confirmé synchronisé jusqu’à la fin avec
+  l’émulateur de référence VBA-rr v24. La comparaison automatisée
+  nécessite un pilote VBA-rr pour produire le flux DSY2 de référence.
+- Vérifié sur le film réel : rejeu Live Coverage jusqu'à 43 726 entrées,
+  capture DSY côté m0boy jusqu'à la trame 43 725, puis poursuite de
+  l'exploration depuis les snapshots. CTest : 224 réussites, contrôle
+  optionnel de parité Gambatte ignoré.

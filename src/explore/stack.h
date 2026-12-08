@@ -27,6 +27,11 @@ typedef struct {
     size_t gain;             // bytes this child added to its coverage
     unsigned pass; size_t score;   // times this item was played before; what made the snapshot worth playing (bytes found there)
     unsigned depth;                // snapshots between this one and a movie or power-on (0: taken from a film)
+    int target_only;                // one additional pad seed, eligible only for a ROM target
+    size_t target;                  // ROM block + 1, zero means no candidate
+    double target_value;
+    int targeting;                  // selected through the target quota rather than broad exploration
+    unsigned target_remaining;     // unresolved bytes in the sector when this run started
 } Task;
 enum { K_MOVIE = 1, K_FORK = 2, K_BOOT = 3, K_RANDOM = 4, K_SPLICE = 5, K_KINDS = 6 };
 static inline int is_film(const Task *t) { return t->kind == K_MOVIE || t->kind == K_BOOT; }
@@ -37,6 +42,7 @@ typedef struct { double bytes, secs; unsigned n; } StackStat;
 #define STACK_TECHS 3              /* random pads, movie splices, forks */
 #define STACK_BUCKETS 17           /* order of magnitude of the score */
 #define STACK_REGIONS 512          /* neighbourhoods of a group: CAMP_REGION_FRAMES each */
+typedef struct { unsigned remaining, misses, active; } TargetSector;
 typedef struct { double got, expected; unsigned launches, active; } StackRegion;
 
 typedef struct {
@@ -48,6 +54,9 @@ typedef struct {
     StackStat stat[STACK_TECHS][2][STACK_BUCKETS];   // [technique][replayed][bucket]
     StackRegion *region;           // ng x STACK_REGIONS
     unsigned long long next_id, launches, picked[STACK_TECHS];
+    TargetSector *target_sectors;
+    size_t target_sector_count;
+    int targets_enabled;
     int admission_deferred;        // log each period with a full queue once
     unsigned long long played[STACK_TECHS], dropped;   // items finished (since the first run) and items the full stack refused
 } Stack;
@@ -60,7 +69,7 @@ void stack_compact(Stack *s);
 // the three techniques on one snapshot (film_group: a movie exists to splice from)
 int stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks);
 // the next item to start, NULL if nothing may start now
-Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap);
+Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned target_every, long target_cap, int *targeted);
 void stack_launched(Stack *s, const Task *t);
 // a child ended on its own: teach the model and, if it found enough, queue it again with other seeds
 void stack_result(Stack *s, Task *t, double cpu_secs, size_t boot_tasks);

@@ -167,16 +167,30 @@ static int log_parse(const uint8_t *d, size_t n, DpTas *out, char *err, size_t e
 // VBM button bits match the deepeel layout exactly
 // (A=1 B=2 Select=4 Start=8 Right=16 Left=32 Up=64 Down=128).
 
+static uint32_t vbm_u32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+           (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
 static int vbm_parse(const uint8_t *d, size_t n, DpTas *out, char *err, size_t errsz) {
-    if (n >= 0x40 && !memcmp(d, "VBM\x1a", 4)) {
+    if (n >= 4 && !memcmp(d, "VBM\x1a", 4)) {
+        if (n < 0x40 || vbm_u32(d + 4) != 1) {
+            snprintf(err, errsz, "VBM: invalid header or unsupported version");
+            return 0;
+        }
+        if (d[0x16] & 0x05) {
+            snprintf(err, errsz, "VBM: Game Boy Advance and Super Game Boy recordings are unsupported");
+            return 0;
+        }
         uint8_t start_flags = d[0x14];
         uint8_t ctl = d[0x15] & 0x0F;
         if (!ctl) ctl = 1;
-        uint32_t offset = d[0x3C] | (d[0x3D] << 8) | ((uint32_t)(d[0x3E] | d[0x3F] << 8) << 16);
-        if (!offset || offset >= n) {
+        uint32_t offset = vbm_u32(d + 0x3C);
+        if (offset < 0x40 || offset >= n) {
             snprintf(err, errsz, "VBM: no controller data");
             return 0;
         }
+        out->is_cgb = (d[0x16] & 0x02) != 0;
         out->anchored = (start_flags & 0x03) != 0;
         out->recorder = DP_TAS_REC_VBA; // binary VBM: VBA-rr / VBA-M
         out->recorder_rev = d[0x30];
@@ -189,8 +203,15 @@ static int vbm_parse(const uint8_t *d, size_t n, DpTas *out, char *err, size_t e
         for (int i = 0; i < 4; i++)
             if (ctl & (1 << i)) nctl++;
         size_t fsize = (size_t)nctl * 2;
-        size_t avail = n - offset;
-        size_t nframes = avail / fsize;
+        uint32_t recorded = vbm_u32(d + 0x0C);
+        // VBA stores length minus one for compatibility. Keep its extra
+        // input for replay, and use the recorded length for TASVideos lookup.
+        size_t nframes = (n - offset) / fsize;
+        if ((uint64_t)recorded + 1 > nframes) {
+            snprintf(err, errsz, "VBM: truncated controller data");
+            return 0;
+        }
+        out->timeline_frames = recorded;
         for (size_t f = 0; f < nframes; f++) {
             const uint8_t *fr = d + offset + f * fsize;
             if (!emit(out, fr[0], err, errsz)) return 0; // controller 1
@@ -358,7 +379,7 @@ static int tas_load_buf(uint8_t *d, size_t n, DpTas *out, char *err, size_t errs
         return 0;
     }
     if (dp_zip_is(d, n)) return tas_load_zip(d, n, out, err, errsz, depth);
-    if (!memcmp(d, "VBM\x1a", 4) || (n > 12 && !memcmp(d, "VBM_MOVIE", 9)))
+    if ((n >= 4 && !memcmp(d, "VBM\x1a", 4)) || (n > 12 && !memcmp(d, "VBM_MOVIE", 9)))
         return vbm_parse(d, n, out, err, errsz);
     if (memchr(d, '|', n < 4096 ? n : 4096)) return log_parse(d, n, out, err, errsz);
     snprintf(err, errsz, "unknown movie format");
@@ -392,8 +413,9 @@ int dp_tas_load(const char *path, DpTas *out, char *err, size_t errsz) {
     snprintf(out->source, sizeof out->source, "%s", path);
     int ok = tas_load_buf(d, (size_t)sz, out, err, errsz, 0);
     free(d);
-    if (!ok) dp_tas_free(out);
-    else if (out->boot_frames > 0 && out->masks && out->frames > (uint32_t)out->boot_frames) {
+    if (!ok) { dp_tas_free(out); return 0; }
+    if (!out->timeline_frames) out->timeline_frames = out->frames;
+    if (out->boot_frames > 0 && out->masks && out->frames > (uint32_t)out->boot_frames) {
         // the frames the boot ROM spent are not the cartridge's: drop their
         // (idle) input so frame 0 is the one that holds $0100
         memmove(out->masks, out->masks + out->boot_frames, (out->frames - (uint32_t)out->boot_frames) * sizeof *out->masks);
@@ -479,6 +501,13 @@ int dp_tas_find_cgb_bios(DpTas *t, const char *rom_path, char *out, size_t outsz
         if (find_cgb_bios(t, dir, 2, out, outsz)) return 1;
     }
     return find_cgb_bios(t, DP_FIRMWARE_DIR, 2, out, outsz);
+}
+
+uint8_t dp_tas_reference_pad(uint8_t pad) {
+    return (uint8_t)(((pad & 0x40) >> 6) | ((pad & 0x80) >> 6) |
+                    ((pad & 0x20) >> 3) | ((pad & 0x10) >> 1) |
+                    ((pad & 0x01) << 5) | ((pad & 0x02) << 3) |
+                    ((pad & 0x0C) << 4));
 }
 
 void dp_tas_free(DpTas *t) {

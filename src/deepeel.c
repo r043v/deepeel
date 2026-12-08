@@ -744,30 +744,18 @@ static int cmd_explore(int argc, char **argv) {
                     }
                 }
                 if (gt.frames && (gmasks = malloc(gt.frames))) {
-                    for (uint32_t f = 0; f < gt.frames; f++) {
-                        uint8_t b = gt.masks[f], k = 0;
-                        if (b & 64) k |= 0x01;
-                        if (b & 128) k |= 0x02;
-                        if (b & 32) k |= 0x04;
-                        if (b & 16) k |= 0x08;
-                        if (b & 1) k |= 0x10;
-                        if (b & 2) k |= 0x20;
-                        if (b & 8) k |= 0x40;
-                        if (b & 4) k |= 0x80;   // select
-                        gmasks[f] = k;
-                    }
+                    for (uint32_t f = 0; f < gt.frames; f++)
+                        gmasks[f] = dp_movie_gb_pad(gt.masks[f]);
                     if (getenv("DEEPEEL_TAS_MASKS")) {   // the movie as tools/lr_dsy masks (U D L R B A Select Start), for the reference side
                         FILE *mf = fopen(getenv("DEEPEEL_TAS_MASKS"), "wb");
                         if (mf) {
-                            for (uint32_t f = 0; f < gt.frames; f++) {
-                                uint8_t k = gmasks[f], r = (uint8_t)(k & 0x0F);
-                                if (k & 0x10) r |= 0x20; if (k & 0x20) r |= 0x10; if (k & 0x40) r |= 0x80; if (k & 0x80) r |= 0x40;
-                                fputc(r, mf);
-                            }
+                            for (uint32_t f = 0; f < gt.frames; f++)
+                                fputc(dp_tas_reference_pad(gt.masks[f]), mf);
                             fclose(mf);
                         }
                     }
                     gkcfg.tas_masks = gmasks; gkcfg.tas_frames = gt.frames;
+                    gkcfg.tas_timeline_frames = gt.timeline_frames;
                     gkcfg.dsy_rom = path; gkcfg.dsy_movie = scfg.tas[0];
                     // the recorder's sync profile, for a replay only: --random-movie takes the pad masks and leaves the machine alone
                     // (the profile restarts the boot ROM and rewrites RAM, which kills a run started from a saved state)
@@ -777,7 +765,7 @@ static int cmd_explore(int argc, char **argv) {
                         if (!gkcfg.tas_name) gkcfg.tas_name = mb ? mb + 1 : scfg.tas[0];
                         if (!gkcfg.tas_rom) gkcfg.tas_rom = rb ? rb + 1 : path;
                         if (!gkcfg.tas_profile) { dp_tas_profile(&gt, prof, sizeof prof); gkcfg.tas_profile = prof; }
-                        if (!gkcfg.tas_emu) { dp_tasshot_emu(path, gt.frames, scfg.tas[0], emu, sizeof emu); gkcfg.tas_emu = emu; }
+                        if (!gkcfg.tas_emu) { dp_tasshot_emu(path, gt.timeline_frames, scfg.tas[0], emu, sizeof emu); gkcfg.tas_emu = emu; }
                     }
                 } else fprintf(stderr, "deepeel: --tas: %s\n", terr);
             }

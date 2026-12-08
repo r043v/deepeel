@@ -126,6 +126,7 @@ typedef struct DpCoreConfig {
     const uint8_t *tas_masks;   /* TAS replay (techniques 9): one kernel pad mask per frame, needs DpMachine.frame */
     const uint32_t *tas_masks32; /* C12: the wide form (DpInput bits, core/dpmachine.h); wins over tas_masks */
     uint32_t tas_frames;
+    uint32_t tas_timeline_frames; /* recorded length for TASVideos lookup, defaults to tas_frames */
     unsigned watch_every;       /* --watch: the unshifted movie replay publishes its game screen every N frames (DpMachine.render; 0 = off) */
     int replay_only;            /* --replay-only: play the movie lean (no fork, scan or spool work), stop at its end or after the last --save-frames frame */
     const char *save_frames;    /* --save-frames SPEC (N, A-B, comma list): full machine state + screen + work RAM of those movie frames, written to save_dir */

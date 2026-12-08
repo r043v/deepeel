@@ -8,6 +8,7 @@
 typedef struct {
     uint32_t *masks;
     uint32_t frames;
+    uint32_t timeline_frames; // when the recorded length differs from replay
     uint8_t *sram;
     size_t sram_size;
     char saturn_initial_time[20];
@@ -24,7 +25,8 @@ typedef struct {
 #define DP_MOVIE_RESET (1u << 13)
 #define DP_MOVIE_RESET_DELAY_SHIFT 14
 int dp_movie_snes_load(const char *path, DpMovie *out, char *err, size_t errsz);
-/* plat: "nes", "pce" or "md". Returns 1 on success; on failure err holds the reason. */
+/* Load a supported platform movie. Returns 1 on success. */
+uint32_t dp_movie_gb_pad(uint8_t b);
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz);
 void dp_movie_free(DpMovie *m);
 /* Parse the BizHawk / MAME RTC form "YYYY-MM-DDTHH:MM:SS" (or a bare

@@ -5714,3 +5714,31 @@ l'IPO vient d'un projet hôte : deepeel est construit dans l'arbre par m0boy,
 qui active désormais le LTO sur son propre build. `cmake/pgo.cmake` n'a pas
 changé : il passe déjà LTO et `-fprofile-*` par `CMAKE_C_FLAGS`/`BASE_FLAGS`,
 toutes plateformes d'entraînement comprises.
+
+### Live Coverage et recherche des derniers trous
+
+La campagne peut sélectionner automatiquement des snapshots dont les accès
+récents passent à proximité d'une zone ROM inconnue ou suspecte. La part
+d'essais ciblés augmente à mesure que le balayage avance. La fenêtre indique
+l'adresse ROM ciblée sur la tuile du worker. Le premier scan Game Boy prend
+désormais en compte les longues suites de `00` ou `FF` même si elles
+commencent au milieu d'un bloc de la carte. Voir
+[le suivi du ciblage Live Coverage](PLAN-LIVE-COVERAGE.fr.md#ciblage-automatique-des-trous).
+
+### Watch de désynchronisation Game Boy
+
+- `deepeel desync watch` lance le rejeu Game Boy du noyau actuel pour afficher le TAS à côté de la référence BizHawk.
+
+### Séances VBM en couverture et en désynchronisation
+
+Le lecteur Game Boy alimente désormais la représentation commune des films.
+La longueur déclarée du VBM sert à la résolution TASVideos. Le rejeu conserve
+l'entrée supplémentaire que VBA lit dans le fichier. Live Coverage et
+`desync run` utilisent cette distinction. Une capture m0boy est disponible
+avec `--core m0boy`. Pour comparer au VBA-rr de publication, le banc accepte
+un pilote DSY2 via `--source-driver`. Un cœur libretro sélectionné
+explicitement permet une comparaison entre émulateurs et le watch.
+
+Rejeu confirmé synchronisé jusqu’à la fin avec VBA-rr v24 pour le film
+2091M de *Super Mario Land* (World v1.0, démarrage à froid en DMG). La
+capture DSY2 locale couvre les 43 725 trames côté m0boy.

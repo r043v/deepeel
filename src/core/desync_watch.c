@@ -135,6 +135,8 @@ static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const 
 }
 
 int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
+    if (!b->lr_core && (du_has_suffix(b->movie, ".vbm") || du_has_suffix(b->movie, ".vmv")))
+        FAIL("VBM watch requires an explicit --reference CORE.so; BizHawk is not the VBM recorder");
     const DpPlatInfo *pf = dp_platform_find(b->system);
     BhSys own = { "", "", NULL, "", "", 0 }; const BhSys *sy = NULL;
     if (pf && pf->bh_core) { own = (BhSys){ pf->id, pf->bh_core, pf->bh_wbx, pf->bh_label, pf->bh_extra, pf->bh_play }; sy = &own; }
@@ -187,7 +189,11 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     Proc c = {0};
     for (int i = 0; i < b->prefix->n; i++) sv_add(&c.argv, b->prefix->v[i]);
     sv_add(&c.argv, "--tas"); sv_add(&c.argv, b->movie);
-    if (sy->has_play) { sv_add(&c.argv, "--play"); sv_addf(&c.argv, "%ld", n); }
+    if (!strcmp(b->system, "gb") || !strcmp(b->system, "gbc")) {
+        sv_add(&c.argv, "--replay-only");
+        sv_add(&c.argv, "--jobs");
+        sv_add(&c.argv, "1");
+    } else if (sy->has_play) { sv_add(&c.argv, "--play"); sv_addf(&c.argv, "%ld", n); }
     if (saturn) {
         sv_add(&c.argv, "--dsy-window");
         sv_add(&c.argv, "--dsy-frames");

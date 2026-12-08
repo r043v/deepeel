@@ -17,6 +17,7 @@
 typedef struct DpTas {
     uint8_t *masks;   // one byte per frame
     uint32_t frames;
+    uint32_t timeline_frames; // recorded length before boot trimming or VBM compatibility frame
     int anchored;     // 1 = the movie starts from a savestate (replay from
                       // power-on is best-effort, not frame-exact)
     char source[512]; // file path
@@ -72,6 +73,7 @@ void dp_tas_profile(const DpTas *t, char *out, size_t n);
 // message in `err` otherwise
 int dp_tas_load(const char *path, DpTas *out, char *err, size_t errsz);
 void dp_tas_free(DpTas *t);
+uint8_t dp_tas_reference_pad(uint8_t pad); // U D L R B A Select Start
 int dp_tas_needs_cgb_bios(const DpTas *t);
 int dp_tas_find_cgb_bios(DpTas *t, const char *rom_path, char *out, size_t outsz);   // by the movie's SHA-1
 int dp_tas_load_cgb_bios(DpTas *t, const char *path, char *err, size_t errsz);

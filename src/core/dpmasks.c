@@ -1,4 +1,5 @@
 #include "dpmasks.h"
+#include "../explore/tas.h"
 #include "dputil.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -99,12 +100,26 @@ static uint8_t *from_gmv(const uint8_t *d, size_t len, int port, size_t *n) {
     return v;
 }
 
+static uint8_t *from_vbm(const char *path, int port, size_t *n) {
+    if (port) {
+        snprintf(du_err, sizeof du_err, "%s: no controller %d", path, port + 1);
+        return NULL;
+    }
+    DpTas tas;
+    if (!dp_tas_load(path, &tas, du_err, sizeof du_err)) return NULL;
+    for (uint32_t f = 0; f < tas.frames; f++)
+        tas.masks[f] = dp_tas_reference_pad(tas.masks[f]);
+    *n = tas.frames;
+    return tas.masks;
+}
+
 uint8_t *dp_movie_masks(const char *path, size_t *n) { return dp_movie_masks_port(path, 0, n); }
 
 uint8_t *dp_movie_masks_port(const char *path, int port, size_t *n) {
     *n = 0; du_err[0] = 0;
     uint8_t *v;
     if (port < 0 || port > 7 || (port > 1 && du_has_suffix(path, ".gmv"))) { snprintf(du_err, sizeof du_err, "%s: no controller %d", path, port + 1); return NULL; }
+    if (du_has_suffix(path, ".vbm") || du_has_suffix(path, ".vmv")) return from_vbm(path, port, n);
     if (du_has_suffix(path, ".bk2")) v = from_bk2(path, port, n);
     else {
         size_t len; uint8_t *d = du_read_file(path, &len);

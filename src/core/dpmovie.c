@@ -3,6 +3,7 @@
 #include "dpjson.h"
 #include "dputil.h"
 #include "zip.h"
+#include "../explore/tas.h"
 #include "../platform/nes/tas.h"
 #include "../platform/pce/tas.h"
 #include "../platform/md/movie.h"
@@ -10,6 +11,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+
+uint32_t dp_movie_gb_pad(uint8_t b) {
+    return ((b & 0x40) ? DP_IN_UP : 0) |
+           ((b & 0x80) ? DP_IN_DOWN : 0) |
+           ((b & 0x20) ? DP_IN_LEFT : 0) |
+           ((b & 0x10) ? DP_IN_RIGHT : 0) |
+           ((b & 0x01) ? DP_IN_B1 : 0) |
+           ((b & 0x02) ? DP_IN_B2 : 0) |
+           ((b & 0x08) ? DP_IN_START : 0) |
+           ((b & 0x04) ? DP_IN_SELECT : 0);
+}
 
 uint32_t dp_movie_nes_pad(uint8_t b) {   // NES pad: A B Select Start U D L R = bits 0..7
     uint32_t k = 0;
@@ -319,7 +331,14 @@ int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, s
     if (!strcmp(plat, "snes")) return dp_movie_snes_load(path, out, err, errsz);
     if (!strcmp(plat, "neogeo")) return neogeo_movie_load(path, out, err, errsz);
     if (!strcmp(plat, "saturn")) return saturn_movie_load(path, out, err, errsz);
-    if (!strcmp(plat, "nes")) {
+    if (!strcmp(plat, "gb") || !strcmp(plat, "gbc")) {
+        DpTas t;
+        if (!dp_tas_load(path, &t, err, errsz)) return 0;
+        ok = convert(t.masks, t.frames, dp_movie_gb_pad, out);
+        if (ok) out->timeline_frames = t.timeline_frames;
+        else if (err && errsz) snprintf(err, errsz, "cannot allocate movie inputs");
+        dp_tas_free(&t);
+    } else if (!strcmp(plat, "nes")) {
         DpNesTas t; memset(&t, 0, sizeof t);
         if (dp_nes_tas_load(path, &t, err, errsz)) ok = convert(t.masks, t.frames, dp_movie_nes_pad, out);
         dp_nes_tas_free(&t);

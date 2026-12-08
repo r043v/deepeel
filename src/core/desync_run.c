@@ -4,6 +4,7 @@
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
 #include "dsy_reader.h"
+#include "../explore/tas.h"
 #include "emuprofile.h"
 #include "dpjson.h"
 #include "desync.h"
@@ -140,7 +141,14 @@ static long count_lines_starting(const uint8_t *d, size_t n, int ch) {
     for (int at_start = 1; i < n; i++) { if (at_start && d[i] == ch) c++; at_start = d[i] == '\n'; }
     return c;
 }
-static long timeline_frames(const char *movie) {
+static long timeline_frames(const char *plat, const char *movie) {
+    if (streq(plat, "gb") || streq(plat, "gbc")) {
+        DpTas tas;
+        if (!dp_tas_load(movie, &tas, du_err, sizeof du_err)) return -1;
+        long frames = tas.timeline_frames;
+        dp_tas_free(&tas);
+        return frames;
+    }
     if (du_has_suffix(movie, ".bk2")) {
         size_t n; uint8_t *d = du_zip_member(movie, "Input Log.txt", &n); if (!d) return -1;
         long c = count_lines_starting(d, n, '|'); free(d); return c;
@@ -453,6 +461,8 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
 
 static int bundled_source(const Args *a, const char *stream, const char *emulator, const char *movie, const char *reference, Src *s) {
     if ((!streq(a->platform, "snes") && !streq(a->platform, "gbc") && !streq(a->platform, "gb")) || (reference && du_has_suffix(reference, ".so")) || (streq(a->platform, "gb") && !reference && strcasestr(emulator, "bizhawk"))) return generic_source(a, stream, emulator, movie, reference, s);
+    if (strcasestr(emulator, "VBA"))
+        FAIL("no bundled reference driver for %s; pass --source-driver for the recorder, or --core m0boy for candidate capture", emulator);
     if (!streq(a->platform, "snes") || !refbin(emulator)) return gambatte(a, stream, emulator, movie, reference, s);
     memset(s, 0, sizeof *s);
     const char *name; JVal binary;
@@ -833,8 +843,8 @@ static int replay(Args *a, int *status) {
     if (a->movie_id && ids[0] && strcmp(a->movie_id, ids[0])) FAIL("--movie-id contradicts the TAS database directory");
     Meta *metas = calloc((size_t)nf, sizeof *metas);
     for (int i = 0; i < nf; i++) {
-        long fr = timeline_frames(films.v[i]); if (fr < 0) return 0;
-        if (!require_movie(a->deepeel, a->rom, fr, i == 0 ? a->movie_id : NULL, &metas[i])) return 0;
+        long fr = timeline_frames(a->platform, films.v[i]); if (fr < 0) return 0;
+        if (!require_movie(a->deepeel, a->rom, fr, i == 0 && a->movie_id ? a->movie_id : ids[i], &metas[i])) return 0;
     }
     if (a->frames < 0) { a->frames = metas[0].frames; for (int i = 1; i < nf; i++) if (metas[i].frames < a->frames) a->frames = metas[i].frames; }   // default: the whole film
     if (a->compat && !caps(a->platform)->compat) FAIL("%s requires an SNES movie", a->compat);
@@ -1032,6 +1042,15 @@ static int run_watch(Args *a) {
     if (!a->movie) return usage_error("--watch needs --movie");
     char *id = movie_id_of(a->movie); WatchOpts w = a->wo; w.tag = a->movie_id ? a->movie_id : id ? id : du_basename(a->movie);
     if (!streq(a->platform, "snes")) {
+        if (du_has_suffix(a->movie, ".vbm") || du_has_suffix(a->movie, ".vmv")) {
+            if (a->movie_id && id && strcmp(a->movie_id, id))
+                return usage_error("--movie-id contradicts the TAS database directory");
+            long frames = timeline_frames(a->platform, a->movie);
+            Meta meta;
+            if (frames < 0 || !require_movie(a->deepeel, a->rom, frames, a->movie_id ? a->movie_id : id, &meta))
+                return usage_error(du_err);
+            if (a->frames <= 0 || a->frames > meta.frames) a->frames = meta.frames;
+        }
         const PlatCmd *pc = platform(a->platform); Strv prefix = {0};
         sv_add(&prefix, a->deepeel);
         for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, pc->cli[i]);
@@ -1042,7 +1061,7 @@ static int run_watch(Args *a) {
         return rc;
     }
     if (a->movie_id && id && strcmp(a->movie_id, id)) { fprintf(stderr, "desync run: --movie-id contradicts the TAS database directory\n"); return 2; }
-    long fr = timeline_frames(a->movie); Meta meta;
+    long fr = timeline_frames(a->platform, a->movie); Meta meta;
     if (fr < 0 || !require_movie(a->deepeel, a->rom, fr, a->movie_id ? a->movie_id : id, &meta)) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
     const RefBin *rb = refbin(meta.emulator);
     if (!rb || (strcmp(rb->driver, "lsnes") && strcmp(rb->driver, "snes9x"))) { fprintf(stderr, "desync run: the SNES watch needs an lsnes rr2-beta23 or Snes9x 1.43 v9 movie (this one: %s)\n", meta.emulator); return 2; }

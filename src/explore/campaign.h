@@ -43,6 +43,12 @@
 #define CAMP_REGION_PRIOR      256      /* bytes of doubt before a neighbourhood's results count in full */
 #define CAMP_SIBLING_DIV       4        /* items on another ROM version are worth this much less */
 #define CAMP_FLOOR_EVERY       8        /* one start in this many goes to the technique served least, coarsest snapshot first */
+#define CAMP_TARGET_BLOCK       64      /* snapshot index resolution */
+#define CAMP_TARGET_SECTOR      1024    /* nearby holes share a retry budget */
+#define CAMP_TARGET_RADIUS      512     /* maximum distance from a recorded access */
+#define CAMP_TARGET_EVERY       10      /* refresh the frontier and a batch of candidates */
+#define CAMP_TARGET_BATCH       1024    /* index reads per refresh */
+#define CAMP_TARGET_MISSES      2       /* demote a sector after misses at the same coverage */
 #define CAMP_SAVE_SECS         30       /* coverage and stack written to disk this often */
 
 /* ---- fork exploration (both sides of every conditional) ---- */

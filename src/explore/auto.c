@@ -281,19 +281,11 @@ static const char *g_forced_movie;
 void dp_auto_force_movie(const char *path) { g_forced_movie = path; }
 static int movie_frames(const char *path, unsigned *frames, uint64_t *input, char *error, size_t error_n) {
     uint64_t hash = 0xcbf29ce484222325ull;
-    if (!strcmp(plat->id, "gb")) {
-        DpTas tas = {0};
-        if (!dp_tas_load(path, &tas, error, error_n)) return 0;
-        *frames = tas.frames;
-        if (input) for (uint32_t f = 0; f < tas.frames; f++) hash = (hash ^ tas.masks[f]) * 0x100000001b3ull;
-        dp_tas_free(&tas);
-    } else {
-        DpMovie movie;
-        if (!dp_movie_load(plat->id, path, &movie, error, error_n)) return 0;
-        *frames = movie.frames;
-        if (input) for (uint32_t f = 0; f < movie.frames; f++) hash = (hash ^ movie.masks[f]) * 0x100000001b3ull;
-        dp_movie_free(&movie);
-    }
+    DpMovie movie;
+    if (!dp_movie_load(plat->id, path, &movie, error, error_n)) return 0;
+    *frames = movie.timeline_frames ? movie.timeline_frames : movie.frames;
+    if (input) for (uint32_t f = 0; f < movie.frames; f++) hash = (hash ^ movie.masks[f]) * 0x100000001b3ull;
+    dp_movie_free(&movie);
     if (input) *input = hash;
     return 1;
 }
@@ -437,7 +429,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     return n;
 }
 
-typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *fill; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
 // restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
 // <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
@@ -770,9 +762,12 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
             const unsigned fps = f[j].px ? live_fps(t, f[j].frame) : 0u;
-            if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %uf", from, t->queued, fps);
+            if (t->targeting)
+                snprintf(l, sizeof l, "%s @%zx %uf", t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "film" : "rand",
+                         (t->target - 1) * CAMP_TARGET_BLOCK, fps);
+            else if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %uf", from, t->queued, fps);
             else snprintf(l, sizeof l, "%s %s %u/%u %uf", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, fps);
-            dp_canvas_text(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, l, 1, t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
+            dp_canvas_text(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, l, 1, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
         }
         snprintf(l, sizeof l, "workers %zu-%zu: %d running", tile * CAMP_QUADRANTS + 1, (tile + 1) * CAMP_QUADRANTS, any);
         dp_canvas_text(c, tx + 2, ty + th + 23, l, 1, 0xffd0b060u);
@@ -864,6 +859,24 @@ typedef struct {
     char *state;
 } SnapshotMatch;
 
+static uint64_t interval_distance(uint64_t first, uint64_t last, uint64_t low, uint64_t high) {
+    return high < first ? first - high : low > last ? low - last : 0;
+}
+
+static int read_snapshot_header(FILE *file, char **line, size_t *capacity, unsigned long long *score) {
+    if (getline(line, capacity, file) <= 0 ||
+        sscanf(*line, "deepeel-snapshot 1 %llu", score) != 1 ||
+        getline(line, capacity, file) <= 0) return 0;
+    (*line)[strcspn(*line, "\n")] = 0;
+    return (*line)[0] == '/';
+}
+
+static int read_snapshot_interval(FILE *file, char **line, size_t *capacity,
+                                  unsigned long long *low, unsigned long long *high) {
+    return getline(line, capacity, file) > 0 &&
+        sscanf(*line, "%llx %llx", low, high) == 2 && *low <= *high;
+}
+
 static int compare_matches(const void *a, const void *b) {
     const SnapshotMatch *x = a, *y = b;
     if (x->distance != y->distance) return x->distance < y->distance ? -1 : 1;
@@ -917,16 +930,13 @@ int dp_auto_snapshot_search(const char *outdir, const char *platform, const char
         size_t line_cap = 0;
         unsigned long long score, low, high;
         SnapshotMatch match = { .distance = UINT64_MAX };
-        if (getline(&line, &line_cap, f) > 0 && sscanf(line, "deepeel-snapshot 1 %llu", &score) == 1 &&
-            getline(&line, &line_cap, f) > 0) {
-            line[strcspn(line, "\n")] = 0;
-            if (line[0] == '/' && !access(line, R_OK)) {
+        if (read_snapshot_header(f, &line, &line_cap, &score)) {
+            if (!access(line, R_OK)) {
                 match.state = strdup(line);
                 if (!match.state) error = 1;
                 match.score = score;
-                while (match.state && getline(&line, &line_cap, f) > 0 &&
-                       sscanf(line, "%llx %llx", &low, &high) == 2 && low <= high) {
-                    uint64_t distance = high < first ? first - high : low > last ? low - last : 0;
+                while (match.state && read_snapshot_interval(f, &line, &line_cap, &low, &high)) {
+                    uint64_t distance = interval_distance(first, last, low, high);
                     if (distance < match.distance) {
                         match.first = low;
                         match.last = high;
@@ -969,6 +979,158 @@ int dp_auto_snapshot_search(const char *outdir, const char *platform, const char
 invalid:
     fprintf(stderr, "deepeel: invalid snapshot target %s (expected OFFSET or FIRST-LAST, GB also BANK:ADDR)\n", target);
     return 2;
+}
+
+typedef struct {
+    TargetSector *sectors;
+    uint16_t *weight;
+    size_t blocks, bytes, cursor, radius;
+    unsigned every;
+} Targets;
+
+static unsigned target_byte(const Union *un, size_t i) {
+    if (un->u[i] & ~DP_CORE_FORCED) return 0;
+    if (un->prov[i] || un->inf[i] == DP_MAP_INF_CODE) return 4;
+    if ((un->fill && un->fill[i]) || un->inf[i] == DP_MAP_PAD) return 0;
+    if (un->u[i] & DP_CORE_FORCED) return 1;
+    if (!un->inf[i]) return 3;
+    return un->inf[i] == DP_MAP_INF_PAD ? 1 : 2;
+}
+
+static unsigned target_sector_remaining(const Union *un, size_t sector) {
+    size_t first = sector * CAMP_TARGET_SECTOR, end = first + CAMP_TARGET_SECTOR;
+    if (end > un->n) end = un->n;
+    unsigned count = 0;
+    for (size_t i = first; i < end; i++) count += target_byte(un, i) != 0;
+    return count;
+}
+
+static size_t target_sector(size_t target) {
+    return (target - 1) / (CAMP_TARGET_SECTOR / CAMP_TARGET_BLOCK);
+}
+
+static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) {
+    if (!un->n || !stack->targets_enabled) return;
+    if (!targets->blocks) {
+        size_t blocks = (un->n - 1) / CAMP_TARGET_BLOCK + 1;
+        size_t sectors = (un->n - 1) / CAMP_TARGET_SECTOR + 1;
+        targets->weight = calloc(blocks, sizeof *targets->weight);
+        targets->sectors = calloc(sectors, sizeof *targets->sectors);
+        if (!targets->weight || !targets->sectors) {
+            free(targets->weight); free(targets->sectors);
+            targets->weight = NULL; targets->sectors = NULL;
+            return;
+        }
+        targets->blocks = blocks;
+        targets->bytes = un->n;
+        stack->target_sectors = targets->sectors;
+        stack->target_sector_count = sectors;
+    }
+    size_t remaining = 0, content = 0;
+    unsigned sector_remaining = 0;
+    for (size_t block = 0; block < targets->blocks; block++) {
+        size_t first = block * CAMP_TARGET_BLOCK, end = first + CAMP_TARGET_BLOCK;
+        if (end > un->n) end = un->n;
+        unsigned weight = 0;
+        for (size_t i = first; i < end; i++) {
+            unsigned value = target_byte(un, i);
+            weight += value;
+            sector_remaining += value != 0;
+            content += value != 0 || (un->u[i] & ~DP_CORE_FORCED);
+        }
+        targets->weight[block] = (uint16_t)weight;
+        if (end % CAMP_TARGET_SECTOR == 0 || end == un->n) {
+            TargetSector *sector = &targets->sectors[target_sector(block + 1)];
+            if (sector_remaining < sector->remaining) sector->misses = 0;
+            sector->remaining = sector_remaining;
+            remaining += sector_remaining;
+            sector_remaining = 0;
+        }
+    }
+    targets->every = !remaining ? 0 : remaining <= content / 5 ? 2 : remaining <= content / 2 ? 4 : 8;
+}
+
+static void rank_target(const Targets *targets, const char *index_dir, Task *task) {
+    task->target = 0;
+    task->target_value = 0;
+    // The writer uses <run>-<snapshot filename>.access in the shared index.
+    const char *name = strrchr(task->snap, '/');
+    if (!name || name - task->snap < 7 || strncmp(name - 6, "/snaps", 6)) return;
+    const char *run = name - 6, *start = run;
+    while (start > task->snap && start[-1] != '/') start--;
+    char index[1500];
+    if (snprintf(index, sizeof index, "%s/%.*s-%s.access", index_dir,
+                 (int)(run - start), start, name + 1) >= (int)sizeof index) return;
+    FILE *f = fopen(index, "r");
+    if (!f) return;
+    char *line = NULL;
+    size_t capacity = 0;
+    unsigned long long score, low, high;
+    int matches = read_snapshot_header(f, &line, &capacity, &score);
+    if (matches && strcmp(line, task->snap)) {
+        char *absolute = realpath(task->snap, NULL);
+        matches = absolute && !strcmp(line, absolute);
+        free(absolute);
+    }
+    if (matches) {
+        const size_t limit = targets->bytes;
+        while (read_snapshot_interval(f, &line, &capacity, &low, &high) && low < limit) {
+            if (high >= limit) high = limit - 1;
+            size_t first = low > targets->radius ? low - targets->radius : 0;
+            size_t last = targets->radius < limit - high ? high + targets->radius : limit - 1;
+            for (size_t block = first / CAMP_TARGET_BLOCK; block <= last / CAMP_TARGET_BLOCK; block++) {
+                if (!targets->weight[block]) continue;
+                const TargetSector *sector = &targets->sectors[target_sector(block + 1)];
+                if (sector->active || sector->misses >= CAMP_TARGET_MISSES) continue;
+                size_t start_byte = block * CAMP_TARGET_BLOCK;
+                uint64_t distance = interval_distance(start_byte, start_byte + CAMP_TARGET_BLOCK - 1, low, high);
+                if (distance > targets->radius) continue;
+                // Keep isolated bytes eligible and prefer recent accesses close to the hole.
+                double value = (32.0 + targets->weight[block]) /
+                    ((1.0 + (double)distance / CAMP_TARGET_BLOCK) * (1.0 + sector->misses));
+                if (value > task->target_value) {
+                    task->target = block + 1;
+                    task->target_value = value;
+                }
+            }
+        }
+    }
+    free(line);
+    fclose(f);
+}
+
+static void refresh_target_tasks(Targets *targets, Stack *stack, const char *index_dir, size_t budget) {
+    if (!targets->every || !stack->nt) return;
+    if (targets->cursor >= stack->nt) targets->cursor = 0;
+    for (size_t n = 0; n < stack->nt && budget; n++) {
+        Task *t = &stack->tk[targets->cursor++];
+        if (targets->cursor == stack->nt) targets->cursor = 0;
+        if (t->done || t->pid || !t->snap[0] || stack->sibling[t->movie]) continue;
+        rank_target(targets, index_dir, t);
+        budget--;
+    }
+}
+
+static void validate_targets(const Targets *targets, Stack *stack) {
+    for (size_t i = 0; i < stack->nt; i++) {
+        Task *t = &stack->tk[i];
+        if (!t->target_value || !t->target || t->pid || t->done) continue;
+        if (!targets->weight[t->target - 1]) t->target_value = 0;
+    }
+}
+
+static void release_target(Targets *targets, const Union *un, const Task *task, int finished) {
+    if (!task->targeting) return;
+    size_t index = target_sector(task->target);
+    TargetSector *sector = &targets->sectors[index];
+    sector->active = 0;
+    if (!finished) return;
+    unsigned remaining = target_sector_remaining(un, index);
+    if (remaining < task->target_remaining) sector->misses = 0;
+    else sector->misses++;
+    sector->remaining = remaining;
+    fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses\n",
+            (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses);
 }
 
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
@@ -1038,6 +1200,43 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (!stack_init(&stk, 2 * nm + 64 + CAMP_SNAPSHOT_TASKS, nm + 1, gname, gsib)) { fprintf(stderr, "deepeel auto: out of memory\n"); return 1; }
     Task *const tk = stk.tk;
     char stk_path[1200]; snprintf(stk_path, sizeof stk_path, "%s/stack.tsv", outdir);
+    char cb[1200]; snprintf(cb, sizeof cb, "%s/coverage.bin", outdir);
+    size_t kept = merge_flags(&un, cb);   // a campaign run again in the same directory keeps what it had found
+    if (kept) fprintf(stderr, "deepeel auto: %zu ROM bytes already known from %s\n", kept, cb);
+    if (!strcmp(platform, "gb") || !strcmp(platform, "gbc")) {
+        size_t image_n = 0;
+        uint8_t *image = read_rom(rom, &image_n);
+        if (image && image_n % 0x4000 == 0) {
+            if (!un.n) {
+                Union initial = { .u = calloc(image_n, 1), .n = image_n, .inf = calloc(image_n, 1), .prov = calloc(image_n, 1) };
+                if (initial.u && initial.inf && initial.prov) un = initial;
+                else { free(initial.u); free(initial.inf); free(initial.prov); }
+            }
+            if (un.n == image_n) {
+                size_t padding = 0;
+                un.fill = calloc(image_n, 1);
+                for (size_t i = 0; i < image_n;) {
+                    size_t end = i + 1;
+                    while (end < image_n && image[end] == image[i]) end++;
+                    if (dp_likely_padding(image + i, end - i)) {
+                        if (un.fill) memset(un.fill + i, 1, end - i);
+                        for (size_t k = i; k < end; k++)
+                            if (!un.inf[k] && !un.u[k]) { un.inf[k] = DP_MAP_PAD; padding++; }
+                    }
+                    i = end;
+                }
+                fprintf(stderr, "deepeel auto: initial ROM scan: %zu bytes of probable padding\n", padding);
+            }
+        }
+        free(image);
+    }
+    Targets targets = { .radius = CAMP_TARGET_RADIUS };
+    for (int i = 0; i + 1 < g_nchild_args; i++)
+        if (!strcmp(g_child_args[i], "--snap-radius"))
+            targets.radius = (unsigned)strtoul(g_child_args[i + 1], NULL, 0);
+    const char *target_toggle = getenv("DEEPEEL_SNAP_TARGETS");
+    stk.targets_enabled = !target_toggle || strcmp(target_toggle, "0");
+    refresh_target_map(&targets, &un, &stk);
     const size_t restored = stack_load(&stk, stk_path);
     for (size_t m = 0; m < nm; m++) if (other[m].n == 0 && mv[m].rom[0]) {   // what other ROM versions showed in earlier runs
         const char *b = strrchr(mv[m].path, '/'); char p[1300]; snprintf(p, sizeof p, "%s/versions/%s.cov", outdir, b ? b + 1 : mv[m].path); merge_flags(&other[m], p);
@@ -1058,30 +1257,6 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     size_t rss_light = CAMP_LIGHT_RSS, rss_heavy = CAMP_HEAVY_RSS, last_total = 0; Rss seen_light = { 0, 0 }, seen_heavy = { 0, 0 }; int no_gain = 0, forks_done = 0, failed = 0;
     time_t t_start = time(NULL), t_log = 0, t_png = time(NULL), t_save = 0; uint32_t scr_w = 0, scr_h = 0; int win_on = !getenv("DEEPEEL_NO_WINDOW");
     char png[1200]; snprintf(png, sizeof png, "%s/%s.map.png", outdir, name);
-    char cb[1200]; snprintf(cb, sizeof cb, "%s/coverage.bin", outdir);
-    size_t kept = merge_flags(&un, cb);   // a campaign run again in the same directory keeps what it had found
-    if (kept) fprintf(stderr, "deepeel auto: %zu ROM bytes already known from %s\n", kept, cb);
-    if (!strcmp(platform, "gb") || !strcmp(platform, "gbc")) {
-        size_t image_n = 0;
-        uint8_t *image = read_rom(rom, &image_n);
-        if (image && image_n % 0x4000 == 0) {
-            if (!un.n) {
-                Union initial = { .u = calloc(image_n, 1), .n = image_n, .inf = calloc(image_n, 1), .prov = calloc(image_n, 1) };
-                if (initial.u && initial.inf && initial.prov) un = initial;
-                else { free(initial.u); free(initial.inf); free(initial.prov); }
-            }
-            if (un.n == image_n) {
-                size_t padding = 0;
-                for (size_t i = 0; i + 64 <= image_n; i += 64) {
-                    if (!dp_likely_padding(image + i, 64)) continue;
-                    for (size_t k = i; k < i + 64; k++)
-                        if (!un.inf[k] && !un.u[k]) { un.inf[k] = DP_MAP_INF_PAD; padding++; }
-                }
-                fprintf(stderr, "deepeel auto: initial ROM scan: %zu bytes of probable padding\n", padding);
-            }
-        }
-        free(image);
-    }
     char rep_all[1200]; snprintf(rep_all, sizeof rep_all, "%s/movies.txt", outdir);
     FILE *repf = fopen(rep_all, "a");
     char snap_all[1200]; snprintf(snap_all, sizeof snap_all, "%s/snapshots.tsv", outdir);
@@ -1090,6 +1265,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     int stopping = 0; time_t last_shed = 0, stop_t = 0;
 
     Inference inference = {0};
+    time_t last_target_scan = 0;
     const char *interval = getenv("DEEPEEL_INFER_EVERY");
     const unsigned long infer_every = interval ? strtoul(interval, NULL, 10) : 60;
     time_t last_infer = t_start;
@@ -1099,7 +1275,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
         // 1. reap
-        map_dirty |= finish_inference(&inference, &un, 0, &reaped_cpu);
+        int inferred = finish_inference(&inference, &un, 0, &reaped_cpu);
+        map_dirty |= inferred;
         stack_compact(&stk);
         int running = 0, paused = 0, run_kind[K_KINDS] = { 0 };
         static Task *gone[256]; size_t ngone = 0;
@@ -1119,6 +1296,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             { char pp[1250]; snprintf(pp, sizeof pp, "%s/profile.sh2", t->dir); prof_merge(pp); }
             if (UNION_OF(t) != &un && a) other_new = 1;
             int ok = WIFEXITED(st) && !WEXITSTATUS(st);
+            release_target(&targets, &un, t, ok && !t->cut && !t->over_t);
             if (!ok && !t->over_t && !stopping && !g_stop) { failed++; fprintf(stderr, "deepeel auto: child failed (%s %d), see %s\n", WIFSIGNALED(st) ? "signal" : "exit", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st), t->log); }
             if (is_film(t) && a && !SIBLING(t)) no_gain = 0;
             if (t->kind == K_MOVIE) {
@@ -1195,6 +1373,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (killed > 0) reaped_cpu += child_cpu(&usage);
                 t->done = 1; t->gain += merge_flags(UNION_OF(t), t->live);
                 rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
+                release_target(&targets, &un, t, 0);
                 stack_requeue(&stk, t, t->shrink);
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);
                 running--;
@@ -1216,8 +1395,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         } else if (infer_every && !g_stop && !stopping && un.n && !swap_grew &&
                    dfree > LOCAL_MIN_FREE / 2 && io < CAMP_IO_PAUSE &&
                    avail > reserve + headroom + inference_need &&
-                   tnow >= last_infer && (unsigned long)(tnow - last_infer) >= infer_every) {
-            if (un.revision != last_observed && running - paused < cpu_cap) {
+                   running - paused < cpu_cap && un.revision != last_observed) {
+            const int due = tnow >= last_infer && (unsigned long)(tnow - last_infer) >= infer_every;
+            const int draining = !running && stk.targets_enabled &&
+                !stack_next(&stk, 1, FORK_CAP, FILM_CAP, 0, 0, NULL);
+            if (due || draining) {
                 last_infer = tnow;
                 start_inference(&inference, exe, rom, live_inference, &un);
                 if (inference.pid > 0) {
@@ -1232,9 +1414,19 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         cap = cpu_cap < ram_cap ? cpu_cap : ram_cap;
         long room = cap - (running - paused) - (inference.pid > 0);
         ram_wait = ram_cap < cpu_cap && room <= 0;
+        if (inferred || (!g_stop && !stopping && room > 0 && tnow - last_target_scan >= CAMP_TARGET_EVERY)) {
+            refresh_target_map(&targets, &un, &stk);
+            refresh_target_tasks(&targets, &stk, index_dir, CAMP_TARGET_BATCH);
+            validate_targets(&targets, &stk);
+            last_target_scan = tnow;
+        }
         for (; room > 0 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2; room--) {
             const int forks_fit = avail > reserve + headroom + rss_heavy;   // no room for a fork: a lighter item takes the core
-            Task *t = stack_next(&stk, forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP);
+            const unsigned every = targets.every;
+            const long target_cap = every && cap / every > 0 ? cap / every : 1;
+            int targeted;
+            Task *t = stack_next(&stk, forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP,
+                                 every, target_cap, &targeted);
             if (!t) break;
             size_t need = t->kind == K_FORK ? rss_heavy : rss_light;
             // the films are the campaign's first evidence and are light: they only respect half the reserve, never the whole of it
@@ -1351,7 +1543,19 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             t->t0 = tnow; t->slot = is_film(t) ? -1 : free_slot(tk, stk.nt); t->pid = spawn(exe, av, t->log); stack_launched(&stk, t);
             if (t->pid < 0) { t->pid = 0; t->done = 1; }
-            else { running++; run_kind[t->kind]++; headroom += need; }
+            else {
+                running++; run_kind[t->kind]++; headroom += need;
+                if (targeted) {
+                    size_t index = target_sector(t->target);
+                    t->targeting = 1;
+                    t->target_remaining = target_sector_remaining(&un, index);
+                    targets.sectors[index].active = 1;
+                    fprintf(stderr, "deepeel auto: targeting 0x%zx from %s (%s seed %u%s)\n",
+                            (t->target - 1) * CAMP_TARGET_BLOCK, t->snap,
+                            t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : "random", t->first,
+                            t->target_only ? ", reserve" : "");
+                }
+            }
         }
 
         // 4. monitor, periodic PNG
@@ -1389,7 +1593,14 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (!stop_t) { stop_t = now; for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { kill(-tk[i].pid, SIGCONT); kill(-tk[i].pid, SIGINT); tk[i].paused = 0; } }
             if (!running || now - stop_t > CAMP_STOP_SECS) break;
         } else if (!running) {
-            if (!stack_next(&stk, 1, FORK_CAP, FILM_CAP)) break;
+            if (!stack_next(&stk, 1, FORK_CAP, FILM_CAP, targets.every, 1, NULL)) {
+                if (inference.pid <= 0) {
+                    refresh_target_map(&targets, &un, &stk);
+                    refresh_target_tasks(&targets, &stk, index_dir, stk.nt);
+                    validate_targets(&targets, &stk);
+                    if (!stack_next(&stk, 1, FORK_CAP, FILM_CAP, targets.every, 1, NULL)) break;
+                }
+            }
         }
         for (int sl = 0; sl < 2000 / CAMP_WINDOW_MS; sl++) {   // fast RSS watch and live window between two supervision ticks (~2 s)
             usleep(CAMP_WINDOW_MS * 1000);
@@ -1440,6 +1651,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     fprintf(stderr, "deepeel auto: finished, ROM %s, observations of the tool; map %s, movies report %s, merged coverage %s\n",
             cl, png, rep_all, cb);
     for (size_t m = 0; m < nm; m++) { free(other[m].u); free(other[m].inf); free(other[m].prov); }
-    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(mv); stack_free(&stk); free(gname); free(gsib);
+    free(targets.weight);
+    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.fill); free(mv); stack_free(&stk); free(gname); free(gsib);
     return png_ok ? 0 : 1;
 }
