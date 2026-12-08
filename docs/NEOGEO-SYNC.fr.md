@@ -635,3 +635,17 @@ la référence écrit `$FD81=3` depuis le menu BIOS (`$C11774`), et la branche
 « crédit appliqué » (`$FD81=6`). Le rejeu `--tas` conserve donc la relance
 directe au start ; `mslug` reste synchronisé sur HOW TO PLAY aux trames
 600/720, la bascule vers le jeu (~736) reste l'écart ouvert. Suite 225/225.
+
+### `$C1173A` et latence du hand-off (2026-12-08)
+
+Le traceur réel a établi que le chemin de crédit écrit `$10FDB4` avec la valeur
+rotée de `$10FDAD` en `$C1173A` (bits 6,4,2,0), puis `$C11742`/`$C1174E`/
+`$C11752`/`$C1176E` jusqu'à `$10FD81=3`. Le HLE stockait à tort le mode de
+crédit, d'où `FDB4=0` et la sortie du chemin : corrigé.
+
+Reste un écart de latence mesuré : la séquence du menu cartouche prend ~19
+trames HLE contre ~6 réelles, et le hand-off synthétique `$C11286` démarre la
+cartouche ~13 trames trop tard ; `$10FD80=82` arrive donc après l'appui start
+de 578 au lieu d'avant. La relance directe au start reste le comportement
+livré ; `mslug` reste synchronisé sur HOW TO PLAY aux trames 600/720. Suite
+225/225.
