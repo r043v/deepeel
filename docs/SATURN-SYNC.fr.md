@@ -837,7 +837,7 @@ Première trame où WRAM +0x240 est non nul (BIOS US 1.00a réel, CUE d'origine)
   accès bus. Ymir ne modélise pas ce cas par défaut (`emulateSH2Cache = false`) : chaque rechargement du pipeline après un `BF` pris relit la
   ROM BIOS (accès 2 cycles), d'où 33 trames. Activé (`ymir-cache`, variante de `ymir-attract`), le cache de Ymir ralentit encore le BIOS
   (nettoyage mémoire 8 trames au lieu de 5, boucle de délai finie après la trame 40) : l'écart est dans le coût d'accès de Ymir, pas dans m0boy.
-  Les documents Sega ne sont pas en local (seuls des liens antime.kapsi.fi figurent dans les docs) : le verdict repose sur la table de cycles.
+  Vérifié dans le manuel matériel SH7604 (antime.kapsi.fi/sega/files/sh7604.pdf, copie locale `deepeel-data/sega-docs/`, tableau des instructions) : `DT Rn` = 1 cycle, `BF label` = 3/1 (pris/non pris). Le verdict ne change pas.
 - HLE (`--bios-hle us-1.00a`) contre le BIOS réel (handoff) sur R-Type Leo : pas identique à l'entrée du jeu (VRAM/CRAM laissées par le
   BIOS réel absentes, registres SH-2 et pointeurs BIOS en WRAM +$250 différents) ; la première boucle d'attente du jeu (`$0605ddd6`) se termine à
   la même trame 180 des deux côtés, la suivante (`$0605acdc`) sort à la trame 188 en HLE contre 362 avec le BIOS réel (temps CD du BIOS réel).

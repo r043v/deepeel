@@ -76,7 +76,7 @@ if trace then
     tap(bus, 0x3c0000, 0x3c000f, 0, false)
     tap(bus, 0x400000, 0x401fff, 0, true)
     tap(bus, 0xd00000, 0xd0ffff, 0, true)
-    tap(bus, 0x10fd80, 0x10fda1, 0, true)
+    tap(bus, 0x100000, 0x10ffff, 0, true)
     tap(bus, 0x10fd96, 0x10fd97, 0, false)
     local io = machine.devices[":audiocpu"].spaces["io"]
     tap(io, 0, 0xffff, 1, false)
