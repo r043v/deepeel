@@ -72,12 +72,71 @@ uint scroll(uint layer, uint axis)
 
 // ZMXIN0/ZMYIN0 (NBG0) and ZMXIN1/ZMYIN1 (NBG1): bitmap sampling step in 1/256 pixel, read like the
 // scroll through two registers.  Below 0x100 the bitmap is enlarged — Clockwork Knight's FMV
-// (ZMXIN0 = 230) stretches its 288-px rasters across the visible width.  Tiles have no zoom.
+// (ZMXIN0 = 230) stretches its 288-px rasters across the visible width.
 uint zoomStep(uint layer, uint axis)
 {
     uint address = axis == 0u ? (layer == 0u ? 0x78u : 0x88u) : (layer == 0u ? 0x7cu : 0x8cu);
     uint step = ((reg(address) << 8) | (reg(address + 2u) >> 8)) & 0x3ffu;
     return step != 0u ? step : 0x100u;
+}
+
+uint vramLong(uint address)
+{
+    return (vramWord(address) << 16u) | vramWord(address + 2u);
+}
+
+uint patternCycles(uint bank)
+{
+    uint address = 0x10u + bank * 4u;
+    return (reg(address) << 16u) | reg(address + 2u);
+}
+
+bool patternNameAccessible(uint layer, uint address)
+{
+    uint bank = (address & 0x7ffffu) >> 17u;
+    uint partitions = reg(0x0eu);
+    if ((partitions & (0x100u << (bank / 2u))) == 0u) bank &= ~1u;
+    uint cycles = patternCycles(bank);
+    uint slots = (reg(0u) & 2u) == 0u ? 8u : 4u;
+    for (uint slot = 0u; slot < slots; ++slot) {
+        if (((cycles >> (28u - slot * 4u)) & 15u) == layer) return true;
+    }
+    // Register-only snapshots and test scenes can omit the cycle tables.
+    uint configured = patternCycles(0u) | patternCycles(2u);
+    if ((partitions & 0x100u) != 0u) configured |= patternCycles(1u);
+    if ((partitions & 0x200u) != 0u) configured |= patternCycles(3u);
+    return configured == 0u;
+}
+
+uvec2 backgroundPosition(uint layer, bool bitmap, uvec2 p)
+{
+    uint control = layer < 2u ? (reg(0x9au) >> (layer * 8u)) & 0x3eu : 0u;
+    uvec2 origin = uvec2(scroll(layer, 0u), scroll(layer, 1u));
+    if ((control & 0xeu) == 0u) {
+        if (!bitmap) return origin + p;
+        return origin + ((p * uvec2(zoomStep(layer, 0u), zoomStep(layer, 1u))) >> 8u);
+    }
+
+    uint scrollAddress = 0xa0u + layer * 4u;
+    uint table = ((reg(scrollAddress) & 7u) << 17u) | ((reg(scrollAddress + 2u) & 0xfffeu) << 1u);
+    uint shift = control >> 4u;
+    uint within = p.y & ((1u << shift) - 1u);
+    uint entry = table + (p.y >> shift) * uint(bitCount(control & 0xeu)) * 4u;
+    uint stepX = zoomStep(layer, 0u);
+    uint stepY = zoomStep(layer, 1u);
+    uint row = p.y * stepY;
+    origin.x = (origin.x << 8u) + (reg(0x72u + layer * 16u) >> 8u);
+    if ((control & 2u) != 0u) {
+        origin.x += (vramLong(entry) >> 8u) & 0x7ffffu;
+        entry += 4u;
+    }
+    if ((control & 4u) != 0u) {
+        row = ((vramLong(entry) >> 8u) & 0x7ffffu) + within * stepY;
+        entry += 4u;
+    }
+    if ((control & 8u) != 0u && within == 0u) stepX = (vramLong(entry) >> 8u) & 0x7ffu;
+    origin.y = (origin.y << 8u) + (reg(0x76u + layer * 16u) >> 8u);
+    return (origin + uvec2(p.x * stepX, row)) >> 8u;
 }
 
 bool backgroundPixel(uint n, uvec2 p, out uint color)
@@ -94,11 +153,7 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
     uint palette;
     uint address;
     uint x;
-    // The scroll itself is not zoomed: the bitmap coordinate is scroll + screen * step (Clockwork
-    // Knight's FMV lands at screen 14 with scroll 19 and bitmap offset 32, like the oracle).
-    p = bitmap ? uvec2(scroll(n, 0u) + (p.x * zoomStep(n, 0u) >> 8u),
-                       scroll(n, 1u) + (p.y * zoomStep(n, 1u) >> 8u))
-               : p + uvec2(scroll(n, 0u), scroll(n, 1u));
+    p = backgroundPosition(n, bitmap, p);
 
     if (bitmap) {
         uvec2 size = uvec2((control & 8u) != 0u ? 1024u : 512u,
@@ -129,6 +184,7 @@ bool backgroundPixel(uint n, uvec2 p, out uint color)
         uint planeNumber = (mapOffset << 6) | ((map >> ((plane & 1u) * 8u)) & 63u);
         uint name = ((planeNumber / pages) * pages + page) * pageBytes
                     + ((p.y / cellSize) * cells + p.x / cellSize) * nameBytes;
+        if (!patternNameAccessible(n, name)) return false;
         uint first = vramWord(name);
         uint character;
         uvec2 flip;

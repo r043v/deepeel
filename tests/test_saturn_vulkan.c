@@ -123,6 +123,24 @@ int main(void)
     ok &= compare(v, "crop of high resolution bitmap layers", NULL);
     reg(0x00, 0x8000);
 
+    reg(0x28, 0x1101);
+    reg(0x9a, 0x3616);
+    reg(0xa0, 3);
+    reg(0xa2, 0x0400);
+    reg(0xa4, 3);
+    reg(0xa6, 0x0c00);
+    ok &= compare(v, "cell layers with horizontal and vertical line scroll", NULL);
+    reg(0x10, 0x4567);
+    reg(0x12, 0xfeee);
+    reg(0x18, 0x0123);
+    reg(0x1a, 0xfeee);
+    ok &= compare(v, "pattern-name VRAM bank selection", NULL);
+    reg(0x9a, 0);
+    reg(0x10, 0);
+    reg(0x12, 0);
+    reg(0x18, 0);
+    reg(0x1a, 0);
+
     reg(0x110, 0x002f);
     reg(0x112, 0x002a);
     reg(0x114, 0x0020);

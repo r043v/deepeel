@@ -152,6 +152,27 @@ int main(void)
     CHECK(px[0] == 0xff0000ffu, "scroll by 8 shows cell 1, got %08x", px[0]);
     w16(r, 0x70, 0);
 
+    w16(r, 0x9a, 0x0016);                              // X and Y entries for each pair of output rows.
+    w16(r, 0xa2, 0x8000);                              // Line scroll table at VRAM $10000.
+    w16(s->state.vdp2, 0x10000, 8);
+    w16(s->state.vdp2, 0x10004, 7);
+    s->state.vdp2[0x20 + 7 * 4] = 0x10;
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff0000ffu && px[w] == 0xffff0000u && px[2 * w] == 0xff00ff00u,
+          "line scroll selects its own X and Y, reused for two rows");
+    w16(r, 0x9a, 0);
+    s->state.vdp2[0x20 + 7 * 4] = 0;
+
+    w16(r, 0x10, 0x4567);                              // No NBG0 pattern-name reads from bank A.
+    w16(r, 0x12, 0xffff);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xffff0000u, "disabled pattern-name reads leave the back screen visible");
+    w16(r, 0x12, 0xfff0);                              // NBG0 pattern name in the last slot.
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff00ff00u, "pattern names are visible with a matching access slot");
+    w16(r, 0x10, 0);
+    w16(r, 0x12, 0);
+
     // VDP1: a 8x1 normal sprite, 16 bpp RGB, white, at (0,0); priority register PRISA = 2 (below NBG0's 3)
     w16(s->state.vdp1, 0x00, 0x0000);                  // CMDCTRL normal sprite, next
     w16(s->state.vdp1, 0x04, 0x0028);                  // colour mode 5 (RGB)

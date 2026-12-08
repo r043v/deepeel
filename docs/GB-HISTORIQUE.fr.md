@@ -15,6 +15,8 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Désynchronisation Saturn
 
+- Le VDP2 applique le défilement par ligne de NBG0 et NBG1 et vérifie les accès aux noms de motifs par banque VRAM. Les rendus logiciel et Vulkan corrigent le décor et les tuiles parasites de l’attract de R-Type Leo v30.
+
 - Le titre de la fenêtre Saturn affiche le numéro de chaque trame présentée.
 - Saturn accepte `--cart-ram-4m` en jeu et en exploration pour insérer une cartouche de RAM de 4 Mio.
 

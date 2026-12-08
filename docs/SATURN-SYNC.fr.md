@@ -739,3 +739,33 @@ Avec `--cart-ram-4m` et le profil HLE US, la surveillance du bus enregistre
 poursuivi jusqu’à `EFFECTS 98`. Une partie a ensuite été démarrée en mode
 `play`. Des défauts graphiques restent à localiser à l’aide du numéro
 de trame affiché dans le titre.
+
+
+## R-Type Leo v30, attract contre Ymir 0.4.1
+
+Captures DSY3 sans entrée, même CUE et cartouche DRAM 4 Mio. m0boy
+démarre au HLE US. Ymir exécute le BIOS US 1.00a avec les réglages SMPC
+préinitialisés et une horloge déterministe. Le décalage se mesure sur la
+scène du jeu. L’entrée de l’attract correspond aux trames 2795 et 3524.
+La capture compare la zone 320 × 224 et conserve les états vidéo et SH‑2.
+
+- À l’entrée, 36 331 pixels sur 71 680 diffèrent de plus de 16 niveaux
+  sur au moins un canal RGB. NBG2 lit d’abord ses noms de motifs dans la
+  banque A0, dont les créneaux excluent cette lecture. Ymir masque cette
+  couche. Autoriser artificiellement les accès de NBG2 dans les quatre
+  banques fait réapparaître les tuiles parasites dans Ymir.
+- À la trame 2821 (3550 côté Ymir), les registres VDP2 utiles au
+  rendu hors compteurs de balayage, ainsi que la CRAM, coïncident.
+  `SCRCTL=$0606` active les défilements par ligne horizontal et vertical
+  de NBG0 et NBG1. En rejouant le même état VDP2 m0boy dans Ymir,
+  neutraliser SCRCTL reproduit la disparition du pilier et de la
+  partie inférieure du décor.
+- Les deux rendus appliquent les tables de défilement par ligne et
+  limitent les lectures de noms de motifs aux banques prévues par les
+  créneaux configurés. Les captures synthétiques sans table de créneaux
+  gardent leur accès par défaut. La temporisation complète des
+  lectures de motifs et le défilement vertical par cellule restent à
+  modéliser. Sur les états VDP2 des deux trames rejouées, logiciel et
+  Vulkan produisent les mêmes pixels. Aucun pixel du décor corrigé
+  ne diffère de plus de 16 niveaux par canal de la référence Ymir
+  calculée depuis le même état.
