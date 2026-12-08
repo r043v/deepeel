@@ -566,10 +566,13 @@ La référence de synchronisation reste le **vrai BIOS** exécuté par deepeel
 différentiel `--bios-check` compare le boot C au boot réel à partir du
 hand-off ; les zones non fonctionnelles (ZRAM, VRAM précoce, minuteurs YM/RTC,
 compteur d'instructions, pile morte) s'ignorent via `NG_CHECK_IGNORE` en plages
-multiples. État au 2026-12-08 : campagnes `mslug` et plusieurs cartouches en
-phase après le hand-off ; **121/170** cartouches démarrent 200 trames sans
-faute sans BIOS, 49 restent en échec (première trame, boot, `s1945p`), en plus
-des 7 P chiffrées non bootables par conception.
+multiples. État au 2026-12-08 : **140/170** cartouches démarrent 200 trames sans faute
+sans BIOS, après trois correctifs généraux (stub de hand-off `$C11286`,
+signature cartouche sur 7 octets, vecteurs synthétiques écrits en big-endian).
+Restent 20 échecs non expliqués (`superspy`, `wh1`, `wh2`, `whp`, `wjammers`,
+`mslug2`, `neocup98`, `fightfev`, `gururin`, `irrmaze`, `quizdais`, `pulstar`,
+`quizkof`, `rotd`, `androdun`, `crswd2bl`, `jockeygp`, `shocktr2`, `ninjamas`,
+`overtop`), en plus des 7 P chiffrées et de 3 entrées non jouables.
 
 Le détail des mesures, des classes d'échec et des suites est tenu dans
 `m0boy/docs/NEOGEO-HLE.fr.md`, section « Journal du 2026-12-08 (suite) — boot
