@@ -94,6 +94,28 @@ void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     if (r->closure_jp_entries) fprintf(out, "provenance: %llu jp-hl targets, %llu data bytes static\n", U(r->closure_jp_entries), U(r->prov_data_bytes));
     if (r->closure_jp_tables) fprintf(out, "S4 operand tables of executed JP HL: %llu tables, %llu entries\n", U(r->closure_jp_tables), U(r->closure_jp_entries));
     fprintf(out, "rom bytes: natural %zu, forced %zu (speculative), static-only %zu\n", nat, forced, stat_only);
+    // Gap bracket: every ROM byte not proven by a natural execution gets exactly one cause (priority order),
+    // so the leftover is explained instead of only counted.
+    {
+        size_t g_data = 0, g_forced = 0, g_static = 0, g_prov = 0, g_spec = 0, g_icode = 0, g_ipad = 0, g_idata = 0, g_never = 0;
+        for (size_t i = 0; i < r->rom_size; i++) {
+            uint8_t f = r->flags[i];
+            if (f & DP_CORE_NATURAL) continue;
+            if (f & DP_CORE_DATA) g_data++;
+            else if (f & DP_CORE_FORCED) g_forced++;
+            else if (f & DP_CORE_STATIC) g_static++;
+            else if (r->prov && r->prov[i]) g_prov++;
+            else if (r->spec && r->spec[i]) g_spec++;
+            else if (r->inferred && r->inferred[i] == DP_MAP_INF_CODE) g_icode++;
+            else if (r->inferred && r->inferred[i] == DP_MAP_INF_PAD) g_ipad++;
+            else if (r->inferred && r->inferred[i] == DP_MAP_INF_DATA) g_idata++;
+            else g_never++;
+        }
+        fprintf(out, "gap bracket (bytes not natural, one cause each): read as data %zu, executed only on a forced path %zu (a condition never taken naturally), "
+                     "reached by the static closure but never executed %zu, untrusted walk only %zu, speculative disassembly only %zu, "
+                     "inferred code %zu, inferred padding %zu, inferred data %zu, never found %zu\n",
+                g_data, g_forced, g_static, g_prov, g_spec, g_icode, g_ipad, g_idata, g_never);
+    }
     #undef U
 }
 

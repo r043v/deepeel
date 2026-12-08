@@ -5751,3 +5751,17 @@ explicitement permet une comparaison entre émulateurs et le watch.
 Rejeu confirmé synchronisé jusqu’à la fin avec VBA-rr v24 pour le film
 2091M de *Super Mario Land* (World v1.0, démarrage à froid en DMG). La
 capture DSY2 locale couvre les 43 725 trames côté m0boy.
+
+## 0.532.0 : « gap bracket » dans le rapport du noyau
+
+Idée reprise d'un outil tiers de recompilation SNES (rapport natif contre
+interprété avec la cause de chaque reste), adaptée à la couverture de deepeel.
+Le rapport ajoute la ligne `gap bracket` : chaque octet ROM non prouvé par
+une exécution naturelle reçoit une seule cause, par ordre de priorité : lu
+comme donnée, exécuté seulement sur un chemin forcé (condition jamais prise
+naturellement), atteint par la clôture statique sans exécution, marche non
+fiable seule, désassemblage spéculatif seul, code/bourrage/données inférés,
+jamais trouvé. Observation de l'outil (FFMQ, 30 s, RAM à zéro) : 5 500 octets
+natifs, 284 338 « jamais trouvés », 124 236 bourrage inféré.
+Limite : la cause « boucle d'attente » ou « largeur de registre » d'un outil
+de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
