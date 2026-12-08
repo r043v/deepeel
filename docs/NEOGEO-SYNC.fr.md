@@ -782,9 +782,42 @@ Vérification, film `mamuuuut-metalslug.bk2`, BIOS `euro` (`sp-s2.sp1`) :
 
 Résidu observé : quelques trames (591, puis 597/602/607/612/617) diffèrent de
 960 pixels (une ligne du HUD) ou ~6 000 pixels pour 591, périodiquement toutes
-5 trames. C'est le compteur d'animation LSPC, qui change de phase d'une trame
-par rapport à la capture de référence ; le reste de l'image est identique.
-Ces nombres sont des observations de l'outil, pas des mesures matérielles.
+5 trames. La section suivante montre que ce n'est pas le compteur d'animation
+(il a été corrigé et le résidu subsiste) mais un décalage de registre de
+balayage en cours de trame. Ces nombres sont des observations de l'outil, pas
+des mesures matérielles.
+
+### Phase du compteur d'animation LSPC (2026-12-08)
+
+Une fois les trames alignées, il restait des écarts d'image alors que la VRAM
+et la palette étaient identiques à 6 octets près : trames 622/627/632
+(960 à 2 880 pixels), puis, à partir de la trame 1738 et surtout de 2030 à
+4500, des milliers de pixels sur les sprites animés. Le compteur
+d'auto-animation de la capture MAME (`bz_spritegen[0]`, avec son compteur de
+rechargement en `[2]`) et le nôtre (`lspc[8]`/`[9]`) ne différaient que de un
+cran, et seulement aux trames d'incrément : notre tick se faisait à
+`phase == VSYNC` (ligne 256), donc après l'image ; MAME programme son timer à
+VSSTART, le compteur est déjà avancé quand la trame suivante est dessinée.
+
+Correctif dans `targets/neogeo/runtime/neogeo.c` (m0boy) : le tick du compteur
+d'animation se fait au début du balayage visible (ligne 16), avant
+`video_boundary`, au lieu de la ligne 256. L'image dessinée et l'état capturé
+utilisent alors le même cran que MAME.
+
+Mesures après correctif, film `mamuuuut-metalslug.bk2` :
+
+| mesure | avant | après |
+|---|---|---|
+| `lspc[8]`/`[9]` contre `bz_spritegen[0]`/`[2]` | un cran de retard aux incréments | **identiques** (trames 620-629) |
+| menu test, trames 285-335 | identiques | **identiques** |
+| trames 618-650 | 622/627/632 différentes (960/2 880/960 px) | **toutes identiques** |
+| trames 2080-2120 | 1 619 à 1 899 px | **64 px** constants |
+
+Reste ouvert au terme de cette passe : le petit écart de 64 pixels (un élément
+de score/HUD) ; les bandes d'une ligne des trames 591/597/602/607/612/617 ; et
+surtout le désync de logique de jeu à la trame 4557, indépendant de
+l'animation : la WRAM du jeu diverge (`$10120A`, `$103FA0`…) alors que le BIOS
+lit les mêmes entrées (`$10FD96-$10FD9D` identiques jusqu'à la trame 4561).
 
 `tools/neogeo_bizhawk_mame.lua` capture aussi, sous `trace`, le bloc SRAM
 `$D00000-$D0FFFF`, la shadow WRAM `$10FD80-$10FDA1` (soft-DIP) et les lectures
