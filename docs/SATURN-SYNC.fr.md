@@ -875,3 +875,10 @@ L'échantillon A 1793 tombe au milieu de cette boucle (les octets non encore eff
 Saturnus l'échantillon B 2496 la trouve terminée. C'est donc un décalage de phase de la boucle par rapport à la
 limite de trame, de l'ordre de la durée de la boucle, et pas une divergence de logique : les mêmes octets
 finissent à `$00` des deux côtés. Même famille que le coût des accès bus déjà mesuré plus haut.
+
+Même rejeu avec `--tolerance 3000 --search 20 --ignore wram:1d00-1fff` : la phase de la scène de la trame 1793
+est absorbée et les deux captures restent appariées jusqu'à la trame comparée 1115 (A 2758). Là l'alignement saute
+de B 2345 à B 2390 en trois étapes (+20, +10, +15 trames ; écart échantillonné 1089 → 100) : m0boy est 45 trames
+logiques en retard sur Saturnus à cet endroit, c'est-à-dire la même zone que le chargement CD décrit plus haut
+(trame physique 2770, crash initial). La suite reste appariée jusqu'à A 2851 / B 3596 (3004 octets). Le décalage
+de 45 trames est le premier écart de rythme à expliquer (durée d'un transfert CD ou d'une décompression).
