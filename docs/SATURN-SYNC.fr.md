@@ -947,3 +947,8 @@ cadencés pareil ; la suite passe par le handoff BIOS et la comparaison sur év�
 Handoff Clockwork Knight (PC `06004000`) : m0boy à la trame 635, Ymir à la trame 1124 (BIOS US 1.00a, mêmes entrées). L'écart de 489 trames avant le
 jeu est trop grand pour un lockstep ; la WRAM basse (zone BIOS, +0000..) diffère dès la première trame comparée. Cause du retard Ymir non isolée
 (candidat : lecture CD plus lente côté Ymir ou test de disque BIOS différent). À traiter par `desync spins` sur la phase BIOS.
+Correction (`desync spins`, captures complètes sans handoff) : le « handoff trame 1124 » d'Ymir n'est pas le premier passage du jeu. Ymir exécute déjà la
+boucle d'attente du jeu `060346d2..060346e8` dès la trame 497, m0boy (handoff 635) y est à la trame ≈ 647 : m0boy est environ 150 trames en retard sur
+Ymir au démarrage du jeu, pas en avance. Le PC `06004000` est atteint à nouveau plus tard par Ymir (rechargement) ; pour Clockwork Knight il faut
+un handoff sur `060346d2` (boucle d'attente) plutôt que sur `06004000`. En capture complète avec `--bios` (sans handoff), m0boy reste figé de la
+trame 76 à 1200 sur `060402e6` : le boot BIOS réel ne démarre pas le jeu dans ce mode (à examiner).
