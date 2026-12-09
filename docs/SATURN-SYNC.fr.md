@@ -844,3 +844,20 @@ Première trame où WRAM +0x240 est non nul (BIOS US 1.00a réel, CUE d'origine)
   HLE n'est donc synchrone que jusqu'à la trame 180 ; ensuite la lecture CD du BIOS réel diverge.
 - Les « spins » sans correspondance de `desync spins` sur la fin d'une capture sont la boucle d'attente de VBlank du jeu (PC identique à
   chaque fin de trame) ; Saturnus ne s'apparie pas, il rapporte le PC avec l'autre miroir de cache.
+
+## Rejeu 2026-12-09 : build PGO contre Saturnus
+
+Capture de 3000 trames avec le binaire PGO (`cmake/pgo.cmake`, 10,57 → 8,03 ms par trame,
+DSY3 identique au binaire normal sur 1500 trames), comparée à la référence Saturnus :
+
+```sh
+deepeel desync cur3000.dsy3 ~/ck-align/saturnus-shift-4400.dsy \
+  --offset-a 1643 --offset-b 2346 --domain wram --tolerance 400 --ranges
+```
+
+`--search 40` ramène l'alignement à B 2346. Les deux côtés restent à environ 180 octets d'écart
+de WRAM (compteurs et timing de bus déjà décrits plus haut) pendant 69 trames comparées. L'écart
+dépasse la tolérance à A 1713 / B 2416 : 415 octets, dont 360 octets contigus en
+`$01D6F–$01F4B` de la WRAM-H, premier octet A=00 B=1E. C'est le prochain point à expliquer
+(tampon ou table écrite par une boucle de copie dont le temps diffère). Observation de l'outil,
+pas une mesure de matériel.
