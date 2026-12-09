@@ -883,9 +883,18 @@ logiques en retard sur Saturnus à cet endroit, c'est-à-dire la même zone que 
 (trame physique 2770, crash initial). La suite reste appariée jusqu'à A 2851 / B 3596 (3004 octets). Le décalage
 de 45 trames est le premier écart de rythme à expliquer (durée d'un transfert CD ou d'une décompression).
 
-Relevé CD autour de ce saut (`desync log --saturn-cd --from-a 2600 --from-b 3350 --only-op 10 --only-op 11 --only-op 61`) :
-les deux côtés lisent le même flux (`Get Sector Data`, un secteur par commande, 8 secteurs toutes les 3 trames) à la
-même cadence. Au point d'appariement, B est 44 secteurs (`$06DE` contre `$06B2`) plus loin dans le flux que A. Le
-décalage de 45 trames n'est donc pas une cadence CD différente : les deux lecteurs avancent au même rythme et c'est le
-départ de la lecture qui diffère de 44 secteurs. Reste à trouver quelle commande (Play, seek) a démarré la lecture plus
-tôt côté Saturnus, en remontant le journal CD avant A 2600.
+Relevé CD autour de ce saut (`desync log --saturn-cd --from-a 2300 --from-b 3050 --only-op 10 --only-op 11`) :
+les commandes Play et Pause sont identiques des deux côtés, aux mêmes durées, avec un décalage constant de 732 trames
+entre A et B.
+
+| Commande | A | B | Décalage |
+|---|---|---|---|
+| Play FAD `$064F`, 219 secteurs | 2552 | 3284 | 732 |
+| Pause | 2648 | 3380 | 732 |
+| Play FAD `$072A`, 230 secteurs | 2650 | 3382 | 732 |
+| Pause | 2749 | 3481 | 732 |
+
+Le rythme du CD est donc synchrone à la trame près (96 puis 99 trames de lecture des deux côtés). L'écart de
+44 secteurs d'un relevé précédent venait d'un point de départ `--from-b` mal choisi (3350 au lieu de 3332) ; ce n'est
+pas un défaut de m0boy. Le saut d'alignement de 45 trames vu par `desync --search` a donc une autre cause que le CD
+(rythme de calcul entre deux chargements, à chercher après A 2758).
