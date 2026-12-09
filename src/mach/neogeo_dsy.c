@@ -9,8 +9,28 @@ static void le(uint8_t **out, uint64_t value, unsigned bytes)
     }
 }
 
+/* Per-event bus digest (the `bus_digest` domain) and, with --dsy-events, the raw
+ * 28-byte rows (`ng_events`).  The digest runs on every bus event: it chains FNV-1a over
+ * a fold of the row's four little-endian 64-bit words, built as integers (the byte-wise form,
+ * and a word reload of a byte-written row, each cost about half of a replay). */
 void dp_ng_trace(DpNeoGeo *d, const NgEvent *e)
 {
+    const uint64_t w[4] = {
+        e->cycle,
+        (uint64_t)(e->kind & 0xff) | (uint64_t)(e->device & 0xff) << 8 | (uint64_t)(e->domain & 0xff) << 16 |
+            (uint64_t)e->address << 32,
+        (uint64_t)e->offset | (uint64_t)e->size << 32,
+        (uint32_t)e->value,
+    };
+    uint64_t *n = &d->event_count[e->device][e->kind];
+    uint64_t *h = &d->event_hash[e->device][e->kind];
+    uint64_t hv = (*n)++ ? *h : UINT64_C(14695981039346656037);
+    /* fold the row with independent multiplies, then one chained FNV step */
+    uint64_t m = w[0] ^ (w[1] * UINT64_C(0x9E3779B97F4A7C15)) ^ (w[2] * UINT64_C(0xC2B2AE3D27D4EB4F)) ^
+                 (w[3] * UINT64_C(0x165667B19E3779F9));
+    hv = (hv ^ m ^ (m >> 29)) * UINT64_C(1099511628211);
+    *h = hv;
+    if (!d->raw_events || d->failed) return;
     uint8_t row[28], *p = row;
     le(&p, e->cycle, 8);
     le(&p, e->kind, 1);
@@ -21,11 +41,6 @@ void dp_ng_trace(DpNeoGeo *d, const NgEvent *e)
     le(&p, e->offset, 4);
     le(&p, e->size, 4);
     le(&p, e->value, 4);
-    uint64_t *n = &d->event_count[e->device][e->kind];
-    uint64_t *h = &d->event_hash[e->device][e->kind];
-    if (!(*n)++) *h = UINT64_C(14695981039346656037);
-    for (unsigned i = 0; i < sizeof row; ++i) *h = (*h ^ row[i]) * UINT64_C(1099511628211);
-    if (!d->raw_events || d->failed) return;
     if (d->trace_len > UINT32_MAX - sizeof row) { d->failed = 1; return; }
     if (d->trace_len + sizeof row > d->trace_cap) {
         size_t cap = d->trace_cap ? d->trace_cap * 2 : 65536;

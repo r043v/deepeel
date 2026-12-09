@@ -84,7 +84,7 @@ if trace then
 end
 
 function dp_ng_capture()
-    local blocks = {string.pack("<I2", #devices + #shared + 4 + (trace and 1 or 0))}
+    local blocks = {string.pack("<I2", #devices + #shared + 7 + (trace and 1 or 0))}
     if trace then
         blocks[#blocks + 1] = string.pack("<s1s4", "bz_mmio",
             string.pack("<I4", dropped) .. table.concat(events))
@@ -96,6 +96,12 @@ function dp_ng_capture()
     blocks[#blocks + 1] = string.pack("<s1s4", "bz_ports",
         string.pack("<I2I2I2", ports[":DSW"]:read(), ports[":TEST"]:read(),
                     ports[":SYSTEM"]:read()))
+    -- WRAM, backup SRAM and live palette straight from the bus, one string each
+    -- (the BizHawk Lua byte-table dump of the same ranges cost ~85 ms a frame)
+    local bus = main.spaces["program"]
+    blocks[#blocks + 1] = string.pack("<s1s4", "wram", bus:read_range(0x100000, 0x10ffff, 8))
+    blocks[#blocks + 1] = string.pack("<s1s4", "sram", bus:read_range(0xd00000, 0xd0ffff, 8))
+    blocks[#blocks + 1] = string.pack("<s1s4", "palette_live", bus:read_range(0x400000, 0x401fff, 8):gsub("(.)(.)", "%2%1"))   -- big-endian bus -> little-endian words
     for _, item in ipairs(shared) do
         blocks[#blocks + 1] = string.pack("<s1s4", item[1], item[2]:read_block(0, item[3]))
     end

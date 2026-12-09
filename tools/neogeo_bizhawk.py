@@ -205,7 +205,7 @@ def capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out
         print(f"reference work kept: {work}", flush=True)
         _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, work, zip_name)
         return
-    with tempfile.TemporaryDirectory(prefix="neogeo-reference-", dir=Path.cwd()) as temp:
+    with tempfile.TemporaryDirectory(prefix="neogeo-reference-", dir=os.environ.get("DP_NG_REF_WORKDIR", os.getcwd())) as temp:
         _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, Path(temp), zip_name)
 
 
@@ -259,12 +259,8 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
                     blocks = parse_mame(native)
                     native.unlink()
                     for name, size in (("wram", 65536), ("sram", 65536), ("palette_live", 8192)):
-                        path = work / f"{frame}.{name}"
-                        data = path.read_bytes()
-                        path.unlink()
-                        if len(data) != size:
-                            raise ValueError(f"short {name} at frame {frame}")
-                        blocks[name] = data
+                        if len(blocks.get(name, b"")) != size:
+                            raise ValueError(f"short {name} at frame {frame}: {len(blocks.get(name, b''))} bytes, want {size}")
                     png = work / f"{frame}.png"
                     with Image.open(png) as image:
                         if image.size != (320, 224):
@@ -299,8 +295,31 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
     done = work / "done"
     if not done.is_file() or int(done.read_text()) != last:
         raise ValueError(f"EmuHawk capture incomplete ({status})")
+    if (work / "profile").is_file():
+        print((work / "profile").read_text().strip(), flush=True)
     move_any(work / "mame-items.txt", items)
     move_any(temporary, out)
+
+
+def play_run(directory, exe, mono, movie, rom, bios, frames, zip_name):
+    """Same hooked EmuHawk as the captures (plugin + Lua), on the real display
+    and without any capture: watch the movie play (DP_NG_SPEED = % speed)."""
+    from tempfile import mkdtemp
+    work = Path(mkdtemp(prefix="neogeo-play-", dir=os.environ.get("DP_NG_REF_WORKDIR", os.getcwd())))
+    base = re.sub(r"\.zip$", "", (zip_name or rom.stem), flags=re.I)
+    cart = work / f"{re.sub(r'[^a-z0-9]', '', base.lower()) or 'cart'}.zip"
+    merge_roms(cart, (rom, bios))
+    env = os.environ.copy()
+    env.update(DP_NG_REF_WORK=str(work), DP_NG_FIRST=str(frames + 1), DP_NG_LAST=str(frames),
+               DP_NG_MOVIE_FRAMES=str(frames), DP_NG_PLAY="1", TZ="UTC", MONO_CRASH_NOFILE="1",
+               LD_LIBRARY_PATH=f"{directory / 'dll'}:{directory}:{env.get('LD_LIBRARY_PATH', '')}")
+    env["DP_NG_MAME_SCRIPT"] = str(Path(__file__).with_name("neogeo_bizhawk_mame.lua").resolve())
+    config, plugin = build_hook(directory, work)
+    script = Path(__file__).with_suffix(".lua").resolve()
+    cmd = [mono, str(exe), f"--config={config}", f"--open-ext-tool-dll={plugin}",
+           f"--lua={script}", f"--movie={movie}", str(cart)]
+    print(f"EmuHawk: {' '.join(cmd)}", flush=True)
+    subprocess.run(cmd, cwd=directory, env=env)
 
 
 def move_any(source, destination):
@@ -324,6 +343,8 @@ def main():
     parser.add_argument("--first", type=int, default=1)
     parser.add_argument("--last", type=int)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--play", action="store_true",
+                        help="run the hooked BizHawk visibly on the movie, no capture, left open at the end")
     args = parser.parse_args()
     directory, exe, mono = release()
     if args.identify:
@@ -331,6 +352,12 @@ def main():
                           "binary": str(exe), "capabilities": ["frame"]}))
     elif args.manifest and args.stream and Path(args.stream).name == args.stream:
         capture(directory, exe, mono, args.manifest.resolve(), args.stream)
+    elif args.rom and args.movie and args.play:
+        frames = movie_frames(args.movie)
+        emulator, zip_name = require_emulator(args.rom, frames)
+        print(f"play: {args.movie} ({frames} frames, source {emulator})", flush=True)
+        bios = args.bios or args.rom.with_name("neogeo.zip")
+        play_run(directory, exe, mono, args.movie.resolve(), args.rom.resolve(), bios.resolve(), frames, zip_name)
     elif args.rom and args.movie and args.out:
         frames = movie_frames(args.movie)
         emulator, zip_name = require_emulator(args.rom, frames)

@@ -213,7 +213,8 @@ static int require_movie(const char *deepeel, const char *rom, long frames, cons
         if (strncmp(line, "emulator=", 9)) continue;
         char *k = strstr(line, " kind="), *i = k ? strstr(k, " id=") : NULL;
         if (!k || !i) continue;
-        Hit h = { strndup(line + 9, (size_t)(k - line - 9)), strndup(k + 6, (size_t)(i - k - 6)), strdup(i + 4) };
+        const char *ie = i + 4 + strcspn(i + 4, " \t");   // the id stops at the next field (zip=…)
+        Hit h = { strndup(line + 9, (size_t)(k - line - 9)), strndup(k + 6, (size_t)(i - k - 6)), strndup(i + 4, (size_t)(ie - i - 4)) };
         hits = realloc(hits, (size_t)(nh + 1) * sizeof *hits); hits[nh++] = h;
     }
     free(out);

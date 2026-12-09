@@ -902,3 +902,26 @@ L'écart de 4557 n'est donc plus une divergence de logique de jeu : seuls des
 octets de pile/scratch du BIOS diffèrent par intermittence. Ces nombres sont
 des observations de l'outil (machine concrète, RAM à zéro), pas des mesures de
 matériel.
+
+## Débit de rejeu et de capture (2026-12-09)
+
+Constat : Metal Slug 5776M tournait à ~9 fps en `desync run --watch` ; m0boy seul ~33 fps.
+Mesures de l'outil (RAM à zéro, pas du matériel), 1500 trames `--replay-only --dsy2`, domaines
+`wram sram zram vram palette_live image main_pc` identiques avant/après chaque changement :
+
+- **Référence BizHawk** : les dumps WRAM/SRAM/palette passaient par des tables d'octets Lua
+  (85 ms/trame). Ils viennent maintenant de la capture MAME native (`read_range` sur le bus,
+  `tools/neogeo_bizhawk_mame.lua`) : 0,04 ms. Reste `frameadvance` (~22 ms, cœur MAME du hook,
+  BIOS réel) et la capture d'écran PNG (~5 ms). `DP_NG_PROFILE=1` écrit le temps par phase.
+- **m0boy** : `getenv` dans le chemin chaud (par évènement bus et par pas CPU) mis en cache ;
+  `bus_digest` (domaine légitime, absent de la référence, hors empreinte d'état) calculé sans
+  passer par une ligne d'octets (plus de blocage de store-forwarding) et avec une seule
+  multiplication chaînée par évènement. Les valeurs de `bus_digest` changent : ne pas comparer
+  avec des `.dsy` antérieurs. 45 s → 24 s (~62 fps, 2,2 s de démarrage compris).
+- `--play` (`tools/neogeo_bizhawk.py`) : rejoue le film dans EmuHawk visible.
+- `desync run` : l'identifiant TASVideos s'arrête au champ suivant (`zip=`).
+
+Limite : 500-1000 fps n'est pas atteint. Le profil restant est plat (rendu `scan_row` 7 %,
+observateurs ROM `run_path`/`obs_rom` 13 %, `event` 23 %, lecture bus 7 %) ; piste suivante :
+supprimer les observateurs d'exploration et les `atomic` par opcode en rejeu seul, et ne
+rendre l'image que sur les trames capturées.
