@@ -1,4 +1,5 @@
 #include "neogeo_internal.h"
+#include "../core/domain_map.h"
 #include "neogeo_rom.h"
 #include "neogeo_bios_hle.h"
 #include "../core/coverage.h"
@@ -503,6 +504,7 @@ static void close_machine(DpMachine *m)
 {
     DpNeoGeo *d = dp_ng(m);
     ng_destroy(d->ng);
+    dp_dm_free(d->dp.dmap);
     free(d->trace);
     free(d);
 }
@@ -586,8 +588,9 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .frame = frame, .advance_frame = advance, .watch = watch, .render = render,
         .observe = observe, .observed_fetch = 1, .clone = clone, .close = close_machine,
         .state_hash = dp_ng_state_hash, .ctx_reg_hash = dp_ng_context_hash,
-        .domains = dp_ng_domains, .dump_dsy = dp_ng_dump
+        .domains = NULL
     };
+    dp_ng_declare(d);
     dp_ng_sync_events(d);
     return &d->dp;
 }

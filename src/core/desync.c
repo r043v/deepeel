@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "desync.h"
+#include "domain_map.h"
 #include "dpmachine.h"
 #include <limits.h>
 #include <pthread.h>
@@ -19,7 +20,7 @@ static int write_le(FILE *f, uint32_t value, unsigned size) {
 }
 unsigned dp_dsy_env_interval(void) {
     const char *e = getenv("DEEPEEL_DSY_SNAP");
-    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 60;
+    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 240;
     return n ? n : 1;
 }
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval) {
@@ -38,6 +39,7 @@ int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned inter
 // DEEPEEL_DSY_HASH=1 also writes <path>.dsh (a hash per block per frame); =only writes nothing but the hashes (the data stream stays empty)
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned) {
     if (!dp_dsy_open_ex(w, path, aligned, dp_dsy_env_interval())) return 0;
+    w->path = strdup(path);
     const char *h = getenv("DEEPEEL_DSY_HASH");
     if (h && *h && *h != '0') {
         char hp[1100]; snprintf(hp, sizeof hp, "%s.dsh", path);
@@ -371,6 +373,7 @@ void dp_dsy_close(DpDsyWriter *w) {
         fwrite(t, 1, 8, w->f); fwrite("DSIX", 1, 4, w->f);
     }
     free(w->idx); w->idx = NULL; w->nidx = w->cidx = 0;
+    free(w->path); w->path = NULL;
     if (w->f) fclose(w->f);
     w->f = NULL;
     if (w->hf) fclose(w->hf);
@@ -379,6 +382,21 @@ void dp_dsy_close(DpDsyWriter *w) {
 }
 
 int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
+    if (m->dmap) {   // declared domains: assembled here, the field names written once beside the capture
+        if (w->path && !w->named) {
+            char np[1100]; snprintf(np, sizeof np, "%s.map", w->path);
+            FILE *nf = fopen(np, "w");
+            if (nf) { dp_dm_describe(m->dmap, nf); fclose(nf); }
+            w->named = 1;
+        }
+        DpDomain d[64];
+        unsigned n = dp_dm_domains(m->dmap, d, 64, domain_wanted);
+        const char *names[64]; const uint8_t *data[64]; uint32_t lens[64];
+        for (unsigned i = 0; i < n; i++) { names[i] = d[i].name; data[i] = d[i].data; lens[i] = d[i].len; }
+        const int ok = !dp_dm_failed(m->dmap) && dp_dsy_frame(w, frame, n, names, data, lens);
+        dp_dm_done(m->dmap);
+        return ok;
+    }
     if (m->dump_dsy) return m->dump_dsy(m, w, frame);
     if (m->domains) {   // the machine's declared domains: one DSY block each
         DpDomain d[32];
@@ -635,6 +653,15 @@ static void explain_sh2(FILE *out, const DpDsyOptions *o, const Blk *a, const Bl
     }
 }
 
+// "  (m68k_regs.pc+1)": the declared field holding a differing byte, from the capture's .map sidecar (domain_map.h)
+static const char *field_label(const DpDmNames *nm, const char *block, uint32_t off, char *buf, size_t cap) {
+    uint32_t fo = 0;
+    const char *f = dp_dm_names_at(nm, block, off, &fo);
+    if (!f) return "";
+    if (off > fo) snprintf(buf, cap, "  (%s+%u)", f, off - fo); else snprintf(buf, cap, "  (%s)", f);
+    return buf;
+}
+
 int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, uint32_t *compared) {
     if (dp_dsy_is_hash(pa) || dp_dsy_is_hash(pb)) return dp_dsh_compare(pa, pb, o, out, compared);
     DsyReader fa = {0}, fb = {0};
@@ -647,6 +674,8 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     fa.want = fb.want = o->domains;
     fa.nwant = fb.nwant = o->domain_count;
     fb.in_progress = o->live_b;
+    char mp[1100], lbl[96]; snprintf(mp, sizeof mp, "%s.map", pa);
+    DpDmNames *names = dp_dm_names_load(mp);
     unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
     if (o->from && (!dsy_goto(&fa, o->from) || !dsy_goto(&fb, o->from))) {
@@ -751,7 +780,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
             }
             uint32_t first = 0, d = block_diffs(o, &a->b[i], y, &first);
             if (!d) continue;
-            fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x\n", a->b[i].name, d, a->b[i].len, y->len, first);
+            fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x%s\n", a->b[i].name, d, a->b[i].len, y->len, first, field_label(names, a->b[i].name, first, lbl, sizeof lbl));
             unsigned shown = 0;
             if (o->ranges && !strcmp(a->b[i].name, "image")) {   // the picture: differing pixels per scanline (320 px of 3 bytes)
                 const uint32_t m = a->b[i].len < y->len ? a->b[i].len : y->len;
@@ -775,7 +804,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
                 }
             } else
             for (uint32_t k = 0; k < a->b[i].len && k < y->len && shown < show; k++)
-                if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x\n", k, a->b[i].d[k], y->d[k]); shown++; }
+                if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x%s\n", k, a->b[i].d[k], y->d[k], field_label(names, a->b[i].name, k, lbl, sizeof lbl)); shown++; }
             if (!strcmp(a->b[i].name, "events")) explain_events(out, &a->b[i], y);
             if (!strcmp(a->b[i].name, "satclock")) explain_satclock(out, o, &a->b[i], y);
             if (!strcmp(a->b[i].name, "vdp2reg")) explain_vdp2(out, o, &a->b[i], y);
@@ -804,7 +833,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     baseline_free();
     if (compared) *compared = n;
     for (unsigned i = 0; i < W; i++) { rec_free(&ra[i]); rec_free(&rb[i]); }
-    free(ra); free(rb); dsy_close(&fa); dsy_close(&fb);
+    free(ra); free(rb); dsy_close(&fa); dsy_close(&fb); dp_dm_names_free(names);
     return rc;
 }
 

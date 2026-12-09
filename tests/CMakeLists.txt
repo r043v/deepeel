@@ -892,3 +892,7 @@ endif()
 add_executable(test_sh2_isa test_sh2_isa.c)
 target_link_libraries(test_sh2_isa PRIVATE deepeel_lib)
 add_test(NAME sh2_isa COMMAND test_sh2_isa)
+
+add_executable(test_domain_map test_domain_map.c)
+target_link_libraries(test_domain_map PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
+add_test(NAME domain_map COMMAND test_domain_map)

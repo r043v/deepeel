@@ -21,7 +21,7 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_DSY_DIRECT` | `0` rétablit la boucle de l'explorateur pour un rejeu simple ; par défaut un rejeu (`--replay-only`, sans reprise d'état) passe par la boucle directe, sans machinerie de fourches | `explore/core_workers.c` |
 | `DEEPEEL_DSY_ASYNC` | `0` écrit les DSY dans le thread d'émulation ; par défaut un thread écrivain fait le diff, LZ4 et `fwrite` (capture sans lecteur en direct) | `core/desync.c` |
 | `DEEPEEL_DSY_HASH` | chemin d'un flux `.dsh` (« DSH1 ») : un hash 64 bits par trame et par domaine, écrit à côté de la capture ; `deepeel desync A.dsh B.dsy` compare au niveau hash (première trame/domaine qui diffère) | `core/desync.c`, `core/desync_hash.c` |
-| `DEEPEEL_DSY_SNAP` | un enregistrement complet toutes les N trames (défaut 60) ; une table « DSIX » en fin de fichier permet `deepeel desync … --from TRAME` (saut au snap précédent puis rejeu des diffs) | `core/desync.c`, `core/dsy_reader.c` |
+| `DEEPEEL_DSY_SNAP` | un enregistrement complet toutes les N trames (défaut 240) ; une table « DSIX » en fin de fichier permet `deepeel desync … --from TRAME` (saut au snap précédent puis rejeu des diffs) | `core/desync.c`, `core/dsy_reader.c` |
 | `DEEPEEL_DSY_DOMAINS` | liste `a,b,c` : seuls ces blocs sont écrits dans le DSY (toutes plateformes) ; vide = tous | `core/desync.c` |
 | `DEEPEEL_DSY_FRAMES` | nombre de trames de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_FROM` | première trame de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
@@ -115,7 +115,7 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DP_SEGA_TAS_MASKS` | fichier de sortie : le film chargé en un octet de masque par trame (alimente le dumper BizHawk) | `platform/sega/tas.c` |
 | `DP_TAS_PAD_SHIFT` | k : le rejeu non décalé voit l’entrée du film k trames plus tard (films Gens-rr : 1) | `explore/core.c` |
 | `DP_WATCH_EVLOG` | fenêtre watch : journal des évènements | `gui/watch.c` |
-| `DP_WATCH_FPS` | cadence d’affichage de la fenêtre watch (défaut 60) | `core/desync_run.c`, `core/desync_watch.c`, `gui/fbwatch.c` |
+| `DP_WATCH_FPS` | cadence d’affichage de la fenêtre watch (défaut 240) | `core/desync_run.c`, `core/desync_watch.c`, `gui/fbwatch.c` |
 | `DP_WATCH_JITTER` | per window present: how many frames the tile advanced (smooth = steady), once a second | `gui/windows.c` |
 | `DP_WATCH_LEAN` | fenêtre watch : « 0 » désactive le mode économe | `explore/core.c` |
 | `DP_WATCH_SMOOTH` | fenêtre watch : « 0 » désactive le lissage | `gui/fbwatch.c` |

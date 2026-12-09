@@ -322,6 +322,9 @@ struct DpMachine {
     // writer, the flight ring and the comparison read.  Fills out[] with at most `max` entries and returns the count; `data` points at live
     // machine memory (valid until the next step).  A platform declares its domains here and needs no writer of its own.
     unsigned (*domains)(struct DpMachine *, struct DpDomain *out, unsigned max);
+    // The declarative form (domain_map.h): the machine declares named fields and memory runs once; deepeel assembles, encodes, skips the
+    // unwanted domains and writes the field names next to the capture.  Takes precedence over `domains` and `dump_dsy`.
+    struct DpDomainMap *dmap;
     // Optional normalized domains. Otherwise the shared writer captures declared work RAM.
     int (*dump_dsy)(struct DpMachine *, struct DpDsyWriter *, uint32_t frame);
     // C13: dense index of the CPU-addressable RAM the core keys its per-address tables on (ram_index -1: not RAM).

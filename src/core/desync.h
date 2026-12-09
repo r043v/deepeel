@@ -14,7 +14,7 @@
 // dsy_next (dsy_reader.h) rebuilds the full blocks, so a consumer never sees the difference.
 typedef struct DpDsyBase DpDsyBase;
 typedef struct DpDsyAsync DpDsyAsync;
-typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; DpDsyAsync *async; struct DsyJob *spare; FILE *hf; int hash_only, live; struct DsyIdx *idx; unsigned nidx, cidx; } DpDsyWriter;
+typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; DpDsyAsync *async; struct DsyJob *spare; FILE *hf; int hash_only, live; struct DsyIdx *idx; unsigned nidx, cidx; char *path; int named; } DpDsyWriter;
 uint64_t dp_dsy_hash(const void *data, size_t len);   // the per-block hash of the .dsh stream (and of the DSY blocks a comparison hashes on the fly)
 // A DSY3 capture ends with a snapshot table (footer "DSIX": count, {u32 frame, u64 offset} per full record, u64 table offset, "DSIX"):
 // a reader jumps to the last full record at or before the frame it wants and replays the diffs from there (dsy_seek, dsy_reader.h).
@@ -23,7 +23,7 @@ uint64_t dp_dsy_hash(const void *data, size_t len);   // the per-block hash of t
 int dp_dsy_async_start(DpDsyWriter *w);
 int dp_dsy_flush(DpDsyWriter *w);   // wait for the queued records, then fflush; 0 when a write failed
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: DSY1/DSY2, a full snapshot every record
-unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 60; 1 = the plain DSY1/DSY2 layout)
+unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 240: the snapshot table makes a jump cost the same at any spacing; 1 = the plain DSY1/DSY2 layout)
 struct DpMachine;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);
