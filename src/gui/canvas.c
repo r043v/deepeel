@@ -41,16 +41,21 @@ int dp_canvas_fit(int w, int h, int cw, int ch, int *dw, int *dh) {
 }
 int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int sw, int sh) {
     int dw, dh, f = dp_canvas_fit(sw, sh, cw, ch, &dw, &dh);
+    if (f >= 1 && sw > 0 && sh > 0) {   // enlarged: fill the cell (aspect kept) with a fractional zoom instead of the whole-number one
+        if ((long)cw * sh <= (long)ch * sw) { dw = cw; dh = (int)((long)sh * cw / sw); } else { dh = ch; dw = (int)((long)sw * ch / sh); }
+        if (dw < 1 || dh < 1) return f;
+    }
     int ox = cx + (cw - dw) / 2, oy = cy + (ch - dh) / 2;
     int x0c = ox < 0 ? -ox : 0, x1c = ox + dw > c->w ? c->w - ox : dw;   // columns of the tile that land inside the canvas
     if (x1c <= x0c) return f;
     for (int y = 0; y < dh; y++) {
         int Y = oy + y; if (Y < 0 || Y >= c->h) continue;
         uint32_t *dst = c->px + (size_t)Y * c->w + ox;
-        if (f >= 1) {   // integer zoom: one source pixel repeated f times, no per-pixel division
-            const uint32_t *row = src + (size_t)(y / f) * sw;
-            int sx = x0c / f, rep = x0c % f;
-            for (int x = x0c; x < x1c; x++) { dst[x] = row[sx] | 0xff000000u; if (++rep == f) { rep = 0; sx++; } }
+        if (f >= 1) {   // enlargement: nearest source pixel, stepped in 16.16 fixed point (no per-pixel division)
+            const uint32_t *row = src + (size_t)((long)y * sh / dh) * sw;
+            const uint32_t step = (uint32_t)(((uint64_t)sw << 16) / (uint32_t)dw);
+            uint32_t sx = step * (uint32_t)x0c;
+            for (int x = x0c; x < x1c; x++, sx += step) dst[x] = row[sx >> 16] | 0xff000000u;
         } else {        // reduction by d: mean of a d x d block
             int d = -f, yy = y * d;
             for (int x = x0c; x < x1c; x++) {

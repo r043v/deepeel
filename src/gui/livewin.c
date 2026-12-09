@@ -44,7 +44,12 @@ int dp_livewin_area(int *w, int *h) {
     if (win) {
         int cw, ch; SDL_GetWindowSize(win, &cw, &ch);
         if (cw != tw || ch != th || (SDL_GetWindowFlags(win) & SDL_WINDOW_MAXIMIZED)) sized = 1;
-        if (sized) { *w = cw; *h = ch; return 1; }
+        if (sized) {   // the user's size is adopted once it has stopped changing (a drag does not relayout at every step)
+            static int rw, rh, aw, ah; static Uint32 rt;
+            if (cw != rw || ch != rh) { rw = cw; rh = ch; rt = SDL_GetTicks(); }
+            if (!aw || SDL_GetTicks() - rt >= 250) { aw = rw; ah = rh; }
+            *w = aw; *h = ah; return 1;
+        }
     }
     SDL_Rect r;
     if (!SDL_GetDisplayUsableBounds(win ? SDL_GetWindowDisplayIndex(win) : 0, &r) && r.w > 320 && r.h > 320) { *w = r.w - 20; *h = r.h - BARS; }

@@ -764,7 +764,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
     // window, then the next one to the right
     int aw, ah; const int imposed = dp_livewin_area(&aw, &ah);
-    int ctw = (int)w0 * (imposed ? 3 : 2), cth, cw, chh, mapw, maph, rows, cols;   // tile size: whole zooms first, then 10% steps until everything fits the screen
+    int ctw = imposed ? aw : (int)w0 * 2, cth, cw, chh, mapw, maph, rows, cols;   // tile size: whole zooms first, then 10% steps until everything fits the screen
     for (;;) {
         cth = ctw * (int)h0 / (int)w0; cw = ctw + GAP; chh = cth + INFO + GAP;
         rows = (ah - GAP) / chh; if (rows < 1) rows = 1;
@@ -773,7 +773,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         mapw = dp_canvas_covmap_width(un->n, 0x4000, maph, maph);
         if (mapw < TEXTW) mapw = TEXTW;   // the text lines under the map
         if (ctw <= 48 || (rows * chh + GAP <= ah && 2 * GAP + mapw + cols * cw <= aw)) break;
-        ctw = ctw > (int)w0 ? ctw - (int)w0 : ctw * 9 / 10;
+        ctw = imposed ? ctw - ctw / 20 - 1 : ctw > (int)w0 ? ctw - (int)w0 : ctw * 9 / 10;   // a window of the user's size: fine 5% steps to fill it
     }
     int cwid = mapw, chei = maph + COVINFO;
     DpCanvas *c = dp_canvas_new(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au); if (!c) return DP_LIVEWIN_UNAVAILABLE;
