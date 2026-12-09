@@ -10,6 +10,7 @@
 #include <lz4.h>
 
 #include "dsy_reader.h"
+#include "screencmp.h"
 typedef DsyBlk Blk;
 typedef DsyRec Rec;
 
@@ -154,7 +155,8 @@ struct DpDsyAsync {
     pthread_t th; pthread_mutex_t mu; pthread_cond_t cv;
     DsyJob *head, *tail, *pool; size_t queued; int busy, stop, err;
 };
-#define DSY_ASYNC_MAX_BYTES ((size_t)128 << 20)   // the producer waits when this much is queued: bounded memory, back-pressure on a slow disk
+// the producer waits past dp_queue_limit_bytes() (DEEPEEL_QUEUE_MB, default 1 GiB): bounded memory, back-pressure on a slow disk
+#define DSY_ASYNC_MAX_BYTES dp_queue_limit_bytes()
 
 static void job_free(DsyJob *j) { if (!j) return; for (unsigned i = 0; i < j->cap; i++) free(j->b[i].buf); free(j->b); free(j); }
 static DsyJob *job_get(DpDsyWriter *w) {

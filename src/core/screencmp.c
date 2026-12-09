@@ -1,10 +1,44 @@
 #include "screencmp.h"
 #include "dsc1.h"
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../explore/flightrec.h"
 
-struct DpScrWriter { FILE *f; uint32_t every; };
+// The writer thread owns the file: dp_scr_put copies the picture into a queue and returns, so a slow disk never stalls the
+// emulation until DEEPEEL_QUEUE_MB (default 1024) of pictures are waiting.
+typedef struct ScrJob { struct ScrJob *next; uint32_t frame; unsigned w, h; uint32_t px[]; } ScrJob;
+struct DpScrWriter {
+    FILE *f; uint32_t every;
+    pthread_t th; pthread_mutex_t mu; pthread_cond_t cv;
+    ScrJob *head, *tail; size_t queued, max; int stop, busy;
+};
+
+size_t dp_queue_limit_bytes(void) {
+    const char *e = getenv("DEEPEEL_QUEUE_MB");
+    long mb = e ? atol(e) : 1024;
+    return (size_t)(mb > 0 ? mb : 1024) << 20;
+}
+
+static void *scr_main(void *arg) {
+    DpScrWriter *w = arg;
+    pthread_mutex_lock(&w->mu);
+    for (;;) {
+        while (!w->head && !w->stop) pthread_cond_wait(&w->cv, &w->mu);
+        if (!w->head) break;
+        ScrJob *j = w->head; w->head = j->next; if (!w->head) w->tail = NULL;
+        w->busy = 1;
+        pthread_mutex_unlock(&w->mu);
+        dp_dsc1_record(w->f, j->frame, j->px, j->w, j->h);
+        fflush(w->f);   // a live reader sees each picture as soon as it is complete
+        pthread_mutex_lock(&w->mu);
+        w->queued -= sizeof *j + (size_t)j->w * j->h * 4; w->busy = 0;
+        pthread_cond_broadcast(&w->cv);
+        free(j);
+    }
+    pthread_mutex_unlock(&w->mu);
+    return NULL;
+}
 
 DpScrWriter *dp_scr_open_env(void) {
     const char *p = getenv("DEEPEEL_SCREEN_OUT");
@@ -14,7 +48,10 @@ DpScrWriter *dp_scr_open_env(void) {
     dp_dsc1_magic(f);
     DpScrWriter *w = calloc(1, sizeof *w);
     const char *e = getenv("DEEPEEL_SCREEN_EVERY");
-    w->f = f; w->every = e && atoi(e) > 0 ? (uint32_t)atoi(e) : 1;
+    w->f = f; w->every = e && atoi(e) > 0 ? (uint32_t)atoi(e) : 1; w->max = dp_queue_limit_bytes();
+    fflush(f);
+    pthread_mutex_init(&w->mu, NULL); pthread_cond_init(&w->cv, NULL);
+    if (pthread_create(&w->th, NULL, scr_main, w)) { fclose(f); free(w); return NULL; }
     return w;
 }
 
@@ -22,11 +59,26 @@ int dp_scr_wants(const DpScrWriter *w, uint64_t frame) { return w && frame % w->
 
 void dp_scr_put(DpScrWriter *w, uint64_t frame, const uint32_t *px, int width, int height) {
     if (!w || !px || width <= 0 || height <= 0 || width > 0xffff || height > 0xffff) return;
-    dp_dsc1_record(w->f, (uint32_t)frame, px, (unsigned)width, (unsigned)height);
-    fflush(w->f);
+    size_t bytes = sizeof(ScrJob) + (size_t)width * height * 4;
+    ScrJob *j = malloc(bytes);
+    if (!j) return;
+    j->next = NULL; j->frame = (uint32_t)frame; j->w = (unsigned)width; j->h = (unsigned)height;
+    memcpy(j->px, px, (size_t)width * height * 4);
+    pthread_mutex_lock(&w->mu);
+    while (w->queued > w->max) pthread_cond_wait(&w->cv, &w->mu);   // back-pressure only past the limit
+    if (w->tail) w->tail->next = j; else w->head = j;
+    w->tail = j; w->queued += bytes;
+    pthread_cond_broadcast(&w->cv);
+    pthread_mutex_unlock(&w->mu);
 }
 
-void dp_scr_close(DpScrWriter *w) { if (!w) return; fclose(w->f); free(w); }
+void dp_scr_close(DpScrWriter *w) {
+    if (!w) return;
+    pthread_mutex_lock(&w->mu); w->stop = 1; pthread_cond_broadcast(&w->cv); pthread_mutex_unlock(&w->mu);
+    pthread_join(w->th, NULL);
+    pthread_mutex_destroy(&w->mu); pthread_cond_destroy(&w->cv);
+    fclose(w->f); free(w);
+}
 
 // Cores whose picture is a scaled panel (a handheld LCD target) and oracles at native size meet on the smaller grid:
 // every destination pixel is the mean of the source pixels it covers (proportional boxes)

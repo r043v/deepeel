@@ -6,6 +6,7 @@
 //
 // DSC1: "DSC1", then records { u32 frame, u16 w, u16 h, w*h RGB565 little-endian }.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -46,3 +47,6 @@ int dp_scr_compare(const char *path_a, const char *path_b, double threshold_pct,
 // "match" (green): no run of DP_SCR_TRANSIENT_RUN off frames and the screen ends equal; "transient" (orange): off frames
 // that heal; "diverged" (red): a run of DP_SCR_SUSTAINED_RUN off frames, or still off at the end
 const char *dp_scr_verdict(const DpScrStats *s);
+
+// bound of the writer queues (DSY records, pictures) in bytes: DEEPEEL_QUEUE_MB, default 1024
+size_t dp_queue_limit_bytes(void);
