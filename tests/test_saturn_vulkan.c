@@ -132,6 +132,12 @@ static int compositor_tests(DpSaturnVulkan *v)
     return ok;
 }
 
+static void vram_long(unsigned address, unsigned value)
+{
+    vram_word(address, value >> 16);
+    vram_word(address + 2, value & 0xffff);
+}
+
 static int mosaic_tests(DpSaturnVulkan *v)
 {
     int ok = 1;
@@ -157,13 +163,17 @@ static int mosaic_tests(DpSaturnVulkan *v)
     ok &= expect_pixel(v, "mosaic: line 1 repeats line 0", 0, 1, 0xff00ff00);
     reg(0x22, 0);
     ok &= expect_pixel(v, "mosaic off again: line 1 is blue", 0, 1, 0xff0000ff);
-    return ok;
-}
 
-static void vram_long(unsigned address, unsigned value)
-{
-    vram_word(address, value >> 16);
-    vram_word(address + 2, value & 0xffff);
+    // Vertical cell scroll: the table at 0x1000 holds one long word per 8-dot column; column 0 is scrolled by one line.
+    vram_word(16, 0x83e0);      // x = 8, line 0: green
+    vram_long(0x1000, 0x00010000);   // column 0: +1.0 line (11.8 fixed point, bits 26-8)
+    reg(0x9a, 0x0001);          // NBG0 vertical cell scroll
+    reg(0x9c, 0x0000);
+    reg(0x9e, 0x0800);          // table byte address 0x1000
+    ok &= expect_pixel(v, "vertical cell scroll: column 0 shows line 1", 0, 0, 0xff0000ff);
+    ok &= expect_pixel(v, "vertical cell scroll: column 1 is unchanged", 8, 0, 0xff00ff00);
+    reg(0x9a, 0);
+    return ok;
 }
 
 // RBG0 with an identity rotation table: hand-computed, the software renderer has no rotation.

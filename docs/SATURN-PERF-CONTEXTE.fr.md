@@ -97,7 +97,7 @@ comportement, puis gagner du temps CPU.
   sprite 0-F, décalage de couleur, RBG0 (tables de paramètres A/B, modes
   coefficient et fenêtre, table de coefficients VRAM/CRAM, débordement d'écran,
   cellules et bitmap ; produits 64 bits par `imulExtended`, état par ligne en
-  forme fermée). Mosaïque (MZCTL, NBG0-3 et RBG0, taille H/V) faite. Reste à porter : RBG1 (sans RBG0 simultané), vertical cell scroll, réduction, gradation, mesh. Objectif : tout ce qui est possible sur le GPU, cible PC.
+  forme fermée). Mosaïque (MZCTL, NBG0-3 et RBG0, taille H/V) faite. Défilement vertical par cellule fait (SCRCTL bits 0/8, table VCSTA ; colonne indexée par l'abscisse écran >> 3 et entrelacement NBG0/NBG1 d'après mes notes du matériel, non revérifiés contre Ymir : source hors ligne). Reste à porter : RBG1 (sans RBG0 simultané), réduction, gradation, mesh. Objectif : tout ce qui est possible sur le GPU, cible PC.
 - Profil `saturn play` R-Type Leo (thread SH-2 = 97,6 %) : le CPU, pas la
   vidéo, domine ; `swap_side` (memcpy de 0x200 octets) ≈ 14 %. Un quantum de
   tranche maître/esclave n'apporte rien (8,4 ms/trame, sortie identique).

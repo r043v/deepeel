@@ -258,7 +258,20 @@ uvec2 backgroundPosition(uint layer, bool bitmap, uvec2 p)
 {
     uint control = layer < 2u ? (reg(0x9au) >> (layer * 8u)) & 0x3eu : 0u;
     uvec2 origin = uvec2(scroll(layer, 0u), scroll(layer, 1u));
+    // Vertical cell scroll (SCRCTL bit 0 / 8, table at VCSTA 0x9C/0x9E): one long word per 8-dot screen column, added
+    // to the vertical scroll in 11.8 fixed point.  NBG0 and NBG1 interleave their entries when both use the table.
+    uint vcsY = 0u;
+    if (layer < 2u && ((reg(0x9au) >> (layer * 8u)) & 1u) != 0u) {
+        uint vcsTable = ((reg(0x9cu) & 7u) << 17u) | ((reg(0x9eu) & 0xfffeu) << 1u);
+        uint both = (reg(0x9au) & 0x0101u) == 0x0101u ? 1u : 0u;
+        vcsY = (vramLong(vcsTable + (p.x >> 3u) * (4u << both) + (layer == 1u ? both * 4u : 0u)) >> 8u) & 0x7ffffu;
+    }
     if ((control & 0xeu) == 0u) {
+        if (vcsY != 0u) {
+            uvec2 step = bitmap ? uvec2(zoomStep(layer, 0u), zoomStep(layer, 1u)) : uvec2(256u);
+            origin.y = (origin.y << 8u) + (reg(0x76u + layer * 16u) >> 8u) + vcsY;
+            return uvec2(origin.x + ((p.x * step.x) >> 8u), (origin.y + p.y * step.y) >> 8u);
+        }
         if (!bitmap) return origin + p;
         return origin + ((p * uvec2(zoomStep(layer, 0u), zoomStep(layer, 1u))) >> 8u);
     }
@@ -270,14 +283,14 @@ uvec2 backgroundPosition(uint layer, bool bitmap, uvec2 p)
     uint entry = table + (p.y >> shift) * uint(bitCount(control & 0xeu)) * 4u;
     uint stepX = zoomStep(layer, 0u);
     uint stepY = zoomStep(layer, 1u);
-    uint row = p.y * stepY;
+    uint row = p.y * stepY + vcsY;
     origin.x = (origin.x << 8u) + (reg(0x72u + layer * 16u) >> 8u);
     if ((control & 2u) != 0u) {
         origin.x += (vramLong(entry) >> 8u) & 0x7ffffu;
         entry += 4u;
     }
     if ((control & 4u) != 0u) {
-        row = ((vramLong(entry) >> 8u) & 0x7ffffu) + within * stepY;
+        row = ((vramLong(entry) >> 8u) & 0x7ffffu) + within * stepY + vcsY;
         entry += 4u;
     }
     if ((control & 8u) != 0u && within == 0u) stepX = (vramLong(entry) >> 8u) & 0x7ffu;
