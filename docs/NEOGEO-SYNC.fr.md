@@ -864,3 +864,41 @@ le temps matériel. Écart connu et assumé : MAME fixe aussi DIVU/DIVS à 140/1
 les films rejoués n'en dépendent pas, le profil ne les touche donc pas tant
 qu'un rejeu complet ne l'a pas validé. Observations de l'outil, pas des
 mesures de matériel.
+
+### Film complet : horloge RTC du BIOS et phase de `$106F28` (2026-12-09)
+
+Le rejeu depuis le reset restait décalé à la transition d'écran du démarrage :
+le BIOS quittait sa boucle de palette environ 30 trames trop tôt, le premier
+crédit du film (ligne 564) était alors accepté par notre BIOS mais ignoré par
+MAME, et le cartouche démarrait deux trames trop tôt. Le compteur BIOS
+`$106F28`, incrémenté toutes les deux trames par le jeu, restait donc en avance
+d'un cran : c'est lui qui créait un objet clignotant de plus à la trame 4557
+(`btst.b #0,$106F28` à `$52C3E`), puis faisait diverger l'image jusqu'à la fin.
+
+La cause est la broche TP du uPD4990A. Après la commande 7 (TP 4096 Hz), MAME
+laisse le BIOS observer une impulsion à 1 Hz, sans front au moment de l'écriture ;
+notre modèle réarmait la TP à 4096 Hz et basculait immédiatement, ce qui
+terminait la boucle d'attente du BIOS. Le profil de compatibilité active
+désormais `NG_MAME_RTC_TP=1`, qui reproduit cette observation (`rtc_half_period`
+= 1 Hz, pas de bascule à l'écriture) ; le runtime garde par défaut le
+comportement de la puce (4096 Hz, bascule immédiate). Le même profil porte
+maintenant les temps MAME de DIVU/DIVS (140/158 clocks fixes, table
+`m68k_in.lst`), en plus des 54 clocks fixes de MULU/MULS déjà présents.
+
+Mesures sur `mamuuuut-metalslug.bk2`, profil appliqué (`NG_MAME_ALU_TIMING=1`,
+`NG_MAME_RTC_TP=1`) :
+
+| mesure | résultat |
+|---|---|
+| menu test, trames 285-335 | **51/51 identiques** pixel par pixel à `mslug-menu.dsy` |
+| cartouche, première instruction | trame **569**, `pc=$05A868`, comme BizHawk/MAME |
+| `$106F28` à la trame 575 et après | **identique** à la référence |
+| fenêtre dense 4400-4700 | **toutes les images identiques sauf la trame 4468** (48 px transitoires) |
+| trame 4557, variables de jeu `$10120A` / `$103FA0` | **identiques** (`$3F` / `$00`) |
+| trame 4557, `$106F28` | **identique** (`$01`) |
+| trame 4557, WRAM | 10 octets, tous dans la page de travail BIOS `$10F261-$10F29D` |
+
+L'écart de 4557 n'est donc plus une divergence de logique de jeu : seuls des
+octets de pile/scratch du BIOS diffèrent par intermittence. Ces nombres sont
+des observations de l'outil (machine concrète, RAM à zéro), pas des mesures de
+matériel.
