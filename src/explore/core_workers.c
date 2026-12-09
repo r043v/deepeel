@@ -20,7 +20,6 @@ extern int dp_tasshot_finish(const char *, const DpTasSummary *) __attribute__((
 extern void dp_watch_audio(const int16_t *stereo, unsigned frames) __attribute__((weak));   // the sound of the frame about to be published (44.1 kHz stereo)
 
 extern uint32_t dp_pce_trace_clock(void) __attribute__((weak));   // the PCE machine's CPU cycle at the traced instruction (pcemach.c)
-static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump(); }
 
 #include <pthread.h>
 #include <errno.h>

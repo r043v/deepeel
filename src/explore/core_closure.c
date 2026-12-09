@@ -83,7 +83,6 @@ int regwalk_insert(RegWalk *rw, uint64_t key) {   // 1 inserted, 0 refused: the 
 }
 #define CLOSURE_BANK_NODES 16
 typedef struct { uint32_t addr; uint8_t val; int parent; uint32_t sel; } BankPoke;
-static inline unsigned reg_of(const DpCoreResult *r, uint32_t addr);
 // put the machine in the view of `node`: the saved live state, then the chain of mapper writes that led to the node
 static void bank_apply(DpMachine *m, const uint8_t *snap, const BankPoke *pk, int node) {
     int chain[CLOSURE_BANK_NODES + 1], n = 0;

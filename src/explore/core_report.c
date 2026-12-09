@@ -194,7 +194,7 @@ size_t dp_core_transfer_seeds(const uint8_t *rom, size_t rom_size,
             uint32_t *np = realloc(tp, cap * sizeof *np);
             uint16_t *nb = realloc(tb, cap * sizeof *nb);
             if (!np || !nb) {
-                free(np); free(nb); free(tp); free(tb); free(seen); free(other); fclose(cf);
+                if (np) tp = np; if (nb) tb = nb; free(tp); free(tb); free(seen); free(other); fclose(cf);
                 fprintf(stderr, "deepeel: --cov-transfer: out of memory\n");
                 return 0;
             }
