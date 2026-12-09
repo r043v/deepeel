@@ -12,6 +12,7 @@ import atexit
 import hashlib
 import json
 import mmap
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -83,6 +84,31 @@ def publish(feed, data, frame, total):
     struct.pack_into("<I", feed, 4, seq + 2)
 
 
+def read_exact(fd, proc, work, count, what):
+    """Read `count` bytes from the frame pipe; a dead EmuHawk or a silent one for too long is an error."""
+    import select
+    chunks, left = [], count
+    deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
+    while left:
+        if not select.select([fd], [], [], 1.0)[0]:
+            failed = work / "hook-error"
+            if failed.is_file():
+                raise ValueError(failed.read_text())
+            if proc.poll() is not None:
+                raise ValueError(f"EmuHawk exited before {what} ({proc.returncode})")
+            if time.monotonic() > deadline:
+                raise ValueError(f"EmuHawk silent before {what}")
+            continue
+        piece = os.read(fd, min(left, 1 << 20))
+        if not piece:
+            failed = work / "hook-error"
+            raise ValueError(failed.read_text() if failed.is_file() else f"EmuHawk closed the frame pipe before {what}")
+        chunks.append(piece)
+        left -= len(piece)
+        deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
+    return b"".join(chunks)
+
+
 def wait_frame(proc, ready):
     deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
     progress = ready.with_name("progress")
@@ -130,8 +156,7 @@ def build_hook(directory, work):
     return isolated, plugin.name
 
 
-def parse_mame(path):
-    data = path.read_bytes()
+def parse_mame(data, name="frame"):
     count, = struct.unpack_from("<H", data)
     offset = 2
     blocks = {}
@@ -145,7 +170,7 @@ def parse_mame(path):
         blocks[name] = data[offset:offset + size]
         offset += size
     if offset != len(data):
-        raise ValueError(f"invalid MAME frame {path.name}")
+        raise ValueError(f"invalid MAME frame {name}")
     return blocks
 
 
@@ -200,11 +225,8 @@ def capture(directory, exe, mono, manifest, stream):
 
 
 def work_root():
-    """Per-frame hand-off files (hook dumps, raw screens) live in RAM: DP_NG_REF_WORKDIR, else /dev/shm, else the cwd."""
-    root = os.environ.get("DP_NG_REF_WORKDIR")
-    if root:
-        return root
-    return "/dev/shm" if os.access("/dev/shm", os.W_OK) else os.getcwd()
+    """Directory of the small control files (progress, done, errors); frames themselves go through a pipe."""
+    return os.environ.get("DP_NG_REF_WORKDIR", os.getcwd())
 
 
 def capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, zip_name=None):
@@ -228,6 +250,7 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
     env = os.environ.copy()
     env.update(
         DP_NG_REF_WORK=str(work),
+        DP_NG_PIPE=str(work / "frames.pipe"),
         DP_NG_FIRST=str(first),
         DP_NG_LAST=str(last),
         DP_NG_MOVIE_FRAMES=str(frames),
@@ -254,36 +277,42 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
     env["DP_NG_FIRST"] = str(capture_first)
     interval = max(2, int(os.environ.get("DEEPEEL_DSY_SNAP", "30")))
     temporary = work / "stream.dsy"
+    pipe_path = work / "frames.pipe"
+    os.mkfifo(pipe_path)
+    pipe_fd = os.open(pipe_path, os.O_RDONLY | os.O_NONBLOCK)   # the hook opens the write end
+    try:
+        fcntl.fcntl(pipe_fd, 1031, 1 << 20)   # F_SETPIPE_SZ: a whole frame fits
+    except OSError:
+        pass
     with subprocess.Popen(cmd, cwd=directory, env=env, start_new_session=True) as proc:
         try:
             base = {}
             with temporary.open("wb") as stream:
                 stream.write(b"DSY3" + struct.pack("<BI", 1, interval))
                 for frame in range(capture_first, last + 1):
-                    ready = work / f"{frame}.ready"
-                    wait_frame(proc, ready)
-                    native = work / f"{frame}.mame"
-                    wait_frame(proc, native)
-                    blocks = parse_mame(native)
-                    native.unlink()
+                    got, mame_size = struct.unpack("<II", read_exact(pipe_fd, proc, work, 8, f"frame {frame}"))
+                    if got != frame:
+                        raise ValueError(f"frame pipe out of step: got {got}, want {frame}")
+                    blocks = parse_mame(read_exact(pipe_fd, proc, work, mame_size, f"frame {frame}"), f"{frame}")
                     for name, size in (("wram", 65536), ("sram", 65536), ("palette_live", 8192)):
                         if len(blocks.get(name, b"")) != size:
                             raise ValueError(f"short {name} at frame {frame}: {len(blocks.get(name, b''))} bytes, want {size}")
-                    raw = work / f"{frame}.raw"
-                    wait_frame(proc, raw)
-                    data = raw.read_bytes()
-                    raw.unlink()
+                    screen_size, = struct.unpack("<I", read_exact(pipe_fd, proc, work, 4, f"frame {frame}"))
+                    data = read_exact(pipe_fd, proc, work, screen_size, f"frame {frame}")
                     size = struct.unpack_from("<II", data)
                     if size != (320, 224):
                         raise ValueError(f"unexpected screen size {size} at frame {frame}")
                     blocks["image"] = data[8:]
+                    ready = work / f"{frame}.ready"
                     png = work / f"{frame}.png"
+                    if os.environ.get("DP_NG_PNG") == "1":
+                        wait_frame(proc, ready)
                     if png.is_file():   # DP_NG_PNG=1 (check): the PNG screenshot must equal the raw frame
                         with Image.open(png) as image:
                             if image.convert("RGBA").tobytes("raw", "BGRA") != blocks["image"]:
                                 raise ValueError(f"raw frame differs from the screenshot at frame {frame}")
                         png.unlink()
-                    ready.unlink()
+                    ready.unlink(missing_ok=True)
                     if frame >= first:
                         # DP_NG_CAPTURE_DOMAINS: keep only the named domains (a long
                         # movie needs this: bz_* device dumps alone are ~0.9 MB/frame)
@@ -306,6 +335,7 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
                 os.killpg(proc.pid, signal.SIGTERM)
             raise
         finally:
+            os.close(pipe_fd)
             if feed is not None:
                 feed.close()
     done = work / "done"

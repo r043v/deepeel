@@ -84,7 +84,7 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
     // the finished frame straight from the core's video buffer: u32 width, u32 height, then BGRA bytes (alpha forced opaque).
     // Replaces client.screenshot, whose PNG encode + decode cost ~5 ms per frame.
     private byte[] screen;
-    private void WriteScreen(string path)
+    private byte[] GrabScreen()
     {
         IVideoProvider video = Emulator.AsVideoProvider();
         int[] pixels = video.GetVideoBuffer();
@@ -94,8 +94,23 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         BitConverter.GetBytes(video.BufferHeight).CopyTo(screen, 4);
         Buffer.BlockCopy(pixels, 0, screen, 8, count * 4);
         for (int i = 8 + 3; i < screen.Length; i += 4) screen[i] = 0xFF;
-        File.WriteAllBytes(path + ".tmp", screen);
-        File.Move(path + ".tmp", path);
+        return screen;
+    }
+
+    // frames travel through a named pipe (DP_NG_PIPE): no per-frame file, the reader's pace is the back-pressure.
+    // Record: u32 frame, u32 mame length, mame dump, u32 screen length, screen.
+    private Stream pipe;
+    private void Send(int frame, byte[] mame, byte[] picture)
+    {
+        if (pipe == null) pipe = new FileStream(Environment.GetEnvironmentVariable("DP_NG_PIPE"), FileMode.Open, FileAccess.Write, FileShare.None, 1 << 16);
+        var head = new byte[8];
+        BitConverter.GetBytes(frame).CopyTo(head, 0);
+        BitConverter.GetBytes(mame.Length).CopyTo(head, 4);
+        pipe.Write(head, 0, 8);
+        pipe.Write(mame, 0, mame.Length);
+        pipe.Write(BitConverter.GetBytes(picture.Length), 0, 4);
+        pipe.Write(picture, 0, picture.Length);
+        pipe.Flush();
     }
 
     protected override void FastUpdateAfter() { UpdateAfter(); }
@@ -107,11 +122,8 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         try
         {
             Initialize();
-            string destination = Path.Combine(root, frame + ".mame");
-            string temporary = destination + ".tmp";
-            WriteScreen(Path.Combine(root, frame + ".raw"));
-            File.WriteAllBytes(temporary, Read("return dp_ng_capture()"));
-            File.Move(temporary, destination);
+            byte[] picture = GrabScreen();
+            Send(frame, Read("return dp_ng_capture()"), picture);
             captured = frame;
         }
         catch (Exception error)

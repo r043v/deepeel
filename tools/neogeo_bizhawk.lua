@@ -28,7 +28,7 @@ for frame = 1, last do
         if prof then prof.dump = prof.dump + clock() - t0; t0 = clock() end
         if os.getenv("DP_NG_PNG") == "1" then client.screenshot(path .. ".png") end   -- the hook writes the raw frame (<frame>.raw)
         if prof then prof.shot = prof.shot + clock() - t0; prof.n = prof.n + 1 end
-        assert(assert(io.open(path .. ".ready", "wb")):close())
+        if os.getenv("DP_NG_PNG") == "1" then assert(assert(io.open(path .. ".ready", "wb")):close()) end   -- frames themselves arrive through the pipe
     end
 end
 
