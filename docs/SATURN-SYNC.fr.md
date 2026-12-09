@@ -868,3 +868,10 @@ au moment de l'échantillon, pas une écriture de logique divergente. Masqué av
 l'écart suivant est à A 1793 / B 2496 (1926 octets) : une série de blocs de 13 octets tous les `$40` à
 partir de `$363DD` (A=`$20`, B=`$00`), soit des lignes de 64 octets d'un tampon texte ou tuiles rempli
 par m0boy avant Saturnus. À expliquer : l'ordre de la boucle de remplissage par rapport à la trame.
+
+Cause de l'écart A 1793 / B 2496 : `DEEPEEL_SAT_WATCHW=060363c0:80` attribue les écritures de `$060363C0…` à une boucle
+d'effacement par `MOV.L` (PC `$06003784`, un mot toutes les 8 unités d'horloge), exécutée à la trame 1792 côté m0boy.
+L'échantillon A 1793 tombe au milieu de cette boucle (les octets non encore effacés valent encore `$20`) ; côté
+Saturnus l'échantillon B 2496 la trouve terminée. C'est donc un décalage de phase de la boucle par rapport à la
+limite de trame, de l'ordre de la durée de la boucle, et pas une divergence de logique : les mêmes octets
+finissent à `$00` des deux côtés. Même famille que le coût des accès bus déjà mesuré plus haut.
