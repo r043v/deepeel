@@ -959,3 +959,9 @@ Boot BIOS réel de m0boy sur Clockwork Knight (sans handoff) : à la trame 100 l
 4112 contre un journal vide chez Ymir, déjà dans le jeu), le PC reste dans `060402e6` (zone chargée en `06040000`, pas le jeu). Le BIOS de m0boy tourne
 donc encore dans sa séquence de lecture disque / lecteur CD au lieu de lancer le jeu. Piste : comparer la TOC du CUE reconstruit (pistes 2 et 3 audio,
 INDEX 01 à `01689C` et `017628` chez Ymir) à celle que m0boy présente au BIOS ; le handoff HLE masque ce défaut.
+
+**Cause du blocage `060402e6` trouvée (2026-12-09)** : sans `--tas`, m0boy démarre avec une SMPC neuve (STE = 0, horloge non réglée), donc le BIOS
+réel affiche son écran de langue / horloge (`06040000`) et attend une touche : comportement d'une Saturn à pile vide, pas un défaut. Le premier
+INTBACK le montre (OREG0 = `40` chez m0boy, `c0` chez Ymir dont `ymir_hwtrace` charge STE = 1). Avec `--tas FILM` l'horloge initiale du film règle STE
+et le BIOS démarre le jeu (boucle `060346e8` à la trame 647). Les captures `--dsy-pad` sans `--tas` ne règlent pas l'horloge : utiliser `--tas`.
+Reste l'écart de durée du BIOS : la phase `0601120e..0601125c` (logo) finit à la trame 507 chez m0boy contre 343 chez Ymir (≈ 160 trames).
