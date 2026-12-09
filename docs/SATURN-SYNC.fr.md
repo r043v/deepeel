@@ -898,3 +898,11 @@ Le rythme du CD est donc synchrone à la trame près (96 puis 99 trames de lectu
 44 secteurs d'un relevé précédent venait d'un point de départ `--from-b` mal choisi (3350 au lieu de 3332) ; ce n'est
 pas un défaut de m0boy. Le saut d'alignement de 45 trames vu par `desync --search` a donc une autre cause que le CD
 (rythme de calcul entre deux chargements, à chercher après A 2758).
+
+Avec l'alignement fixé sur le chargement CD (`--offset-a 2552 --offset-b 3284`, décalage 732, mêmes masques
+`--ignore wram:1d00-1fff --ignore wram:36000-37fff --tolerance 3000`), les deux captures restent dans la tolérance
+jusqu'à A 2759 / B 3491, soit 10 trames après la dernière Pause (A 2749). L'écart est alors de 5229 octets, dont
+environ 5000 en `$46960–$47E2x` de la WRAM-H avec A=`$01`, B=`$00` sur des runs réguliers (table de drapeaux ou de
+collisions du niveau, que m0boy a déjà écrite au moment de l'échantillon et pas Saturnus). Premier écart causal à
+expliquer : qui écrit cette table et à quelle trame logique (`DEEPEEL_SAT_WATCHW=06046960:80`), puis si la phase de
+la boucle d'écriture ou une vraie divergence de données la sépare de Saturnus.
