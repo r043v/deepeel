@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.535.0 LANGUAGES C)
+project(deepeel VERSION 0.536.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -395,6 +395,7 @@ find_package(Threads REQUIRED)
 find_library(LZ4_LIB lz4 REQUIRED) # fast state compression for the exploration spool
 find_package(ZLIB REQUIRED) # PNG maps and snapshots: compressed image and zTXt chunks
 target_link_libraries(deepeel_core PUBLIC Threads::Threads ZLIB::ZLIB ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
+target_link_libraries(dp_mdmach_lib PUBLIC deepeel_core)   # the V-int diagnostic writer uses the shared DSY writer
 target_compile_definitions(deepeel_core PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_compile_definitions(deepeel_core PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_core PUBLIC

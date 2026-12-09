@@ -22,8 +22,8 @@ uint64_t dp_dsy_hash(const void *data, size_t len);   // the per-block hash of t
 // reads the file while it grows (a live watch) must not use it, or calls dp_dsy_flush.  DEEPEEL_DSY_ASYNC=0 opts out.
 int dp_dsy_async_start(DpDsyWriter *w);
 int dp_dsy_flush(DpDsyWriter *w);   // wait for the queued records, then fflush; 0 when a write failed
-int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: DSY1/DSY2, a full snapshot every record
-unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 240: the snapshot table makes a jump cost the same at any spacing; 1 = the plain DSY1/DSY2 layout)
+int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: a full record every frame (DSY3 still)
+unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 240: the snapshot table makes a jump cost the same at any spacing; 1 = a full record every frame, still DSY3)
 struct DpMachine;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);

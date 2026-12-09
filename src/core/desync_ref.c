@@ -2,6 +2,7 @@
 // (replaces tools/snes_reference_dsy.py and tools/gambatte_dsy.py).  Both write a DSY2 stream the way the
 // m0boy side does, so `desync inspect` can compare them.
 #define _GNU_SOURCE
+#include "desync.h"
 #include "dpjson.h"
 #include "dputil.h"
 #include "sha1.h"
@@ -196,20 +197,23 @@ static void trace_cb(unsigned *r) {
     fprintf(g_trace, "%ld %04x %02x %02x %02x%02x %02x%02x %02x%02x %04x %u\n", when, r[1], r[3], r[8], r[4], r[5], r[6], r[7], r[9], r[10], r[2], r[11]);
 }
 
-static void put_u32(FILE *f, uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; fwrite(b, 1, 4, f); }
-static void put_blk(FILE *f, const char *name, const void *d, size_t n) { uint8_t l = (uint8_t)strlen(name); fwrite(&l, 1, 1, f); fwrite(name, 1, l, f); put_u32(f, (uint32_t)n); fwrite(d, 1, n, f); }
-static void put_crc(FILE *f, const char *base, int i, const uint8_t *d, size_t n) {
-    char name[40]; if (i >= 0) snprintf(name, sizeof name, "%s%d_crc", base, i); else snprintf(name, sizeof name, "%s_crc", base);
-    uint32_t c = (uint32_t)crc32(0, d, (uInt)n); put_blk(f, name, &c, 4);   // little-endian host
+// One frame's blocks, collected then handed to the shared DSY3 writer (the writer owns layout, diffs, index and hashes).
+typedef struct { const char *n[48]; const uint8_t *d[48]; uint32_t l[48]; char nm[16][40]; uint32_t crc[16]; unsigned k, kc; } RefFrame;
+static void fr_blk(RefFrame *f, const char *name, const void *d, size_t n) { if (f->k < 48) { f->n[f->k] = name; f->d[f->k] = d; f->l[f->k] = (uint32_t)n; f->k++; } }
+static void fr_crc(RefFrame *f, const char *base, int i, const uint8_t *d, size_t n) {
+    if (f->kc >= 16) return;
+    if (i >= 0) snprintf(f->nm[f->kc], sizeof f->nm[0], "%s%d_crc", base, i); else snprintf(f->nm[f->kc], sizeof f->nm[0], "%s_crc", base);
+    f->crc[f->kc] = (uint32_t)crc32(0, d, (uInt)n);   // little-endian host
+    fr_blk(f, f->nm[f->kc], &f->crc[f->kc], 4); f->kc++;
 }
 #define NEED(sym, var) do { *(void **)&(var) = dlsym(lib, "gambatte_" sym); if (!(var)) { snprintf(msg, sizeof msg, "missing symbol gambatte_%s", sym); goto bad; } } while (0)
 
 int dp_desync_gambatte_reference(int argc, char **argv) {
-    const char *pos[5] = {0}; int np = 0, dsy2 = 0, b23 = 0, b232 = 0, digest = 0; long frames_max = -1, from = 0, ts = 1, te = 0x7fffffff;
+    const char *pos[5] = {0}; int np = 0, b23 = 0, b232 = 0, digest = 0; long frames_max = -1, from = 0, ts = 1, te = 0x7fffffff;
     long ck[MAXCK]; int nck = 0; const char *state_dir = NULL, *instr = NULL;
     for (int i = 0; i < argc; i++) {
         const char *o = argv[i];
-        if (!strcmp(o, "--dsy2")) dsy2 = 1; else if (!strcmp(o, "--bizhawk-23")) b23 = 1; else if (!strcmp(o, "--bizhawk-232")) b232 = 1; else if (!strcmp(o, "--digest")) digest = 1;
+        if (!strcmp(o, "--dsy2")) ; else if (!strcmp(o, "--bizhawk-23")) b23 = 1; else if (!strcmp(o, "--bizhawk-232")) b232 = 1; else if (!strcmp(o, "--digest")) digest = 1;
         else if (o[0] == '-' && o[1] == '-') {
             if (i + 1 >= argc) return fail("gambatte-reference", "missing option value");
             const char *v = argv[++i];
@@ -226,7 +230,7 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
     for (int i = 0; i < nck; i++) if (ck[i] < 1 || (frames_max > 0 && ck[i] > frames_max)) return fail("gambatte-reference", "checkpoints require a state directory and valid movie frames");
     if (ts < 1 || ts > te) return fail("gambatte-reference", "invalid instruction trace frame range");
     char msg[256] = ""; void *lib = NULL, *core = NULL; uint8_t *rom = NULL, *bios = NULL, *masks = NULL; size_t rn = 0, bn = 0, nmask = 0;
-    FILE *out = NULL; int rc = 1; JVal *sync = NULL; uint8_t *hdr = NULL, *log = NULL;
+    DpDsyWriter out; int out_open = 0; int rc = 1; JVal *sync = NULL; uint8_t *hdr = NULL, *log = NULL;
     void *(*create)(void); void (*destroy)(void *);
     rom = du_read_file(pos[1], &rn); bios = du_read_file(pos[2], &bn);
     if (!rom || !bios) { snprintf(msg, sizeof msg, "%s", du_err); goto bad; }
@@ -309,8 +313,8 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
     void (*set_trace)(void *, void (*)(unsigned *)) = NULL;
     if (nck) { NEED("newstatelen", st_len); NEED("newstatesave", st_save); NEED("newstateload", st_load); if (!du_mkdir_p(state_dir)) { snprintf(msg, sizeof msg, "%s", du_err); goto bad; } }
     if (instr) { NEED("settracecallback", set_trace); g_trace = fopen(instr, "w"); if (!g_trace) { snprintf(msg, sizeof msg, "cannot open %s", instr); goto bad; } }
-    out = fopen(pos[4], "wb"); if (!out) { snprintf(msg, sizeof msg, "cannot open %s", pos[4]); goto bad; }
-    fwrite(dsy2 ? "DSY2" : "DSY1", 1, 4, out);
+    if (!dp_dsy_open_capture(&out, pos[4], 1)) { snprintf(msg, sizeof msg, "cannot open %s", pos[4]); goto bad; }
+    out_open = 1;
     uint32_t *video = calloc(160 * 144, 4); int16_t *audio = calloc(2 * 40000, 2); int regs[10];
     for (size_t fi = 0; fi < nmask; fi++) {
         long frame = (long)fi + 1; g_frame = frame; g_mask = masks[fi];
@@ -339,30 +343,30 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
         uint8_t regs12[12] = { (uint8_t)pc, (uint8_t)(pc >> 8), (uint8_t)sp, (uint8_t)(sp >> 8), (uint8_t)A, (uint8_t)(F & 0xf0), (uint8_t)C, (uint8_t)B, (uint8_t)E, (uint8_t)D, (uint8_t)Lr, (uint8_t)H };
         if (!digest) {
             int bank = cpuread(core, 0xff70) & 7; if (!bank) bank = 1;
-            int nb = 2 /*regs,ie*/ + 1 /*wram_banks*/ + (ap[1] ? 1 : 0) + (ap[2] ? 1 : 0) + (ap[3] ? 1 : 0) + (ap[4] ? 1 : 0) + 1 /*wram*/;
-            put_u32(out, (uint32_t)frame); uint16_t c16 = (uint16_t)nb; fwrite(&c16, 2, 1, out);
-            put_blk(out, "regs", regs12, 12); put_blk(out, "ie", &ie, 1);
-            put_blk(out, "wram_banks", wr, wl);
+            RefFrame f = {0};
+            fr_blk(&f, "regs", regs12, 12); fr_blk(&f, "ie", &ie, 1);
+            fr_blk(&f, "wram_banks", wr, wl);
             const char *nm[4] = { "vram", "sram", "oam", "hram" };
-            for (int q = 1; q < 5; q++) if (ap[q]) put_blk(out, nm[q - 1], ap[q], al[q]);
+            for (int q = 1; q < 5; q++) if (ap[q]) fr_blk(&f, nm[q - 1], ap[q], al[q]);
             uint8_t w[0x2000]; memcpy(w, wr, 0x1000); if ((size_t)(bank + 1) * 0x1000 <= wl) memcpy(w + 0x1000, wr + (size_t)bank * 0x1000, 0x1000); else memset(w + 0x1000, 0, 0x1000);
-            put_blk(out, "wram", w, 0x2000);
+            fr_blk(&f, "wram", w, 0x2000);
+            dp_dsy_frame(&out, (uint32_t)frame, f.k, f.n, f.d, f.l);
         } else {
             int nw = (int)(wl / 0x1000), nv = ap[1] ? (int)(al[1] / 0x2000) : 0;
-            int nb = 3 + nw + nv + 1 + (ap[2] ? 1 : 0);
-            put_u32(out, (uint32_t)frame); uint16_t c16 = (uint16_t)nb; fwrite(&c16, 2, 1, out);
-            put_blk(out, "regs", regs12, 12); put_blk(out, "hram", ap[4], al[4]); put_blk(out, "ie", &ie, 1);
-            for (int i = 0; i < nw; i++) put_crc(out, "wram", i, wr + (size_t)i * 0x1000, 0x1000);
-            for (int i = 0; i < nv; i++) put_crc(out, "vram", i, ap[1] ? (uint8_t *)ap[1] + (size_t)i * 0x2000 : NULL, 0x2000);
-            put_crc(out, "oam", -1, ap[3], al[3]);
-            if (ap[2]) put_crc(out, "sram", -1, ap[2], al[2]);
+            RefFrame f = {0};
+            fr_blk(&f, "regs", regs12, 12); fr_blk(&f, "hram", ap[4], al[4]); fr_blk(&f, "ie", &ie, 1);
+            for (int i = 0; i < nw; i++) fr_crc(&f, "wram", i, wr + (size_t)i * 0x1000, 0x1000);
+            for (int i = 0; i < nv; i++) fr_crc(&f, "vram", i, ap[1] ? (uint8_t *)ap[1] + (size_t)i * 0x2000 : NULL, 0x2000);
+            fr_crc(&f, "oam", -1, ap[3], al[3]);
+            if (ap[2]) fr_crc(&f, "sram", -1, ap[2], al[2]);
+            dp_dsy_frame(&out, (uint32_t)frame, f.k, f.n, f.d, f.l);
         }
     }
     free(video); free(audio);
     rc = 0;
 bad:
     if (rc && !*msg) snprintf(msg, sizeof msg, "failed");
-    if (out) fclose(out);
+    if (out_open) dp_dsy_close(&out);
     if (g_trace) fclose(g_trace);
     if (core && destroy) destroy(core);
     free(rom); free(bios); free(masks); free(hdr); free(log); dpj_free(sync);

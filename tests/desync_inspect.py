@@ -6,6 +6,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+sys.path.insert(0, str(Path(__file__).parent))
+import dsy3
 
 
 def record(frame, *blocks):
@@ -115,14 +117,13 @@ def main(executable, fixtures_directory):
                 [executable, *command, fixtures_directory / rom,
                  "--dsy-boot", "3", snapshot],
                 text=True, capture_output=True, check=False,
+                env={**os.environ, **dsy3.ENV},
             )
             assert result.returncode == 0, result
-            payload = snapshot.read_bytes()
-            assert payload[:4] == b"DSY2", payload[:4]
-            frame, blocks = struct.unpack_from("<IH", payload, 4)
-            assert frame == 1 and blocks >= 1
-            assert payload[10] == 4 and payload[11:15] == b"wram"   # the work RAM leads; a machine may declare more areas
-            assert struct.unpack_from("<I", payload, 15)[0] == ram_size
+            frame, blocks = dsy3.read(snapshot.read_bytes())[0]
+            assert frame == 1 and blocks
+            assert blocks[0][0] == "wram"   # the work RAM leads; a machine may declare more areas
+            assert len(blocks[0][1]) == ram_size
 
 
 

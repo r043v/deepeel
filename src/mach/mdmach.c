@@ -6,6 +6,7 @@
 #include "md_full.h"
 #include "md_trace.h"
 #include "md_dbg.h"
+#include "../core/desync.h"
 
 void dp_mdrom_set(const uint8_t *rom, size_t size);
 uint32_t dp_mdrom_peek32(uint32_t a);
@@ -130,9 +131,9 @@ void dp_mdmach_close(DpMdMach *d) {
 
 void dp_mdmach_set_hooks(DpMdMach *d, const DpMdHooks *h) { d->h = *h; }
 
-/* DP_MD_DSY_VINT=<file>: diagnostic DSY1 writer sampling work RAM at the V-int vector like the Gens exec hook
+/* DP_MD_DSY_VINT=<file>: diagnostic DSY3 writer sampling work RAM at the V-int vector like the Gens exec hook
  * (the reference side of `deepeel desync`); one sample per V-int, numbered from 0. */
-static FILE *vint_dsy;
+static DpDsyWriter vint_w; static int vint_dsy;
 static void vint_sample(void *u, const struct MdFull *m) {
     (void)u;
     static int64_t last_frame = -1;
@@ -155,14 +156,11 @@ static void vint_sample(void *u, const struct MdFull *m) {
     // only the first machine (the primary replay), not shifted replays or forks
     if (getenv("DP_MD_VINT_LOG")) fprintf(stderr, "V n=%u frames=%u line=%u fc=%u pc=%06x f62a=%02x\n", vint_n, (unsigned)m->frames, (unsigned)m->line, (unsigned)m->frame_cycles, (unsigned)m->pc, m->ram[0xf62a]);
     int zdump = getenv("DP_MD_DSY_ZRAM") != NULL;   // DP_MD_DSY_ZRAM=1: add the 8 KiB Z80 RAM block "zram" (Z80 handshake debugging)
-    uint16_t nb = zdump ? 3 : 2; uint8_t nl = 4; uint32_t len = 0x10000u, rl = 68, regs[17];
+    uint32_t regs[17];
     for (int i = 0; i < 8; i++) { regs[i] = m->d[i]; regs[8 + i] = m->a[i]; }
     { uint32_t sp = m->a[7]; regs[16] = ((uint32_t)m->ram[(sp + 2) & 0xffff] << 24) | ((uint32_t)m->ram[(sp + 3) & 0xffff] << 16) | ((uint32_t)m->ram[(sp + 4) & 0xffff] << 8) | m->ram[(sp + 5) & 0xffff]; }   // the interrupted PC (pushed by the interrupt), what Gens reports at the vector
-    fwrite(&vint_n, 4, 1, vint_dsy); fwrite(&nb, 2, 1, vint_dsy); fwrite(&nl, 1, 1, vint_dsy); fwrite("wram", 1, 4, vint_dsy);
-    fwrite(&len, 4, 1, vint_dsy); fwrite(m->ram, 1, len, vint_dsy);
-    fwrite(&nl, 1, 1, vint_dsy); fwrite("regs", 1, 4, vint_dsy); fwrite(&rl, 4, 1, vint_dsy); fwrite(regs, 4, 17, vint_dsy); 
-    if (zdump) { uint32_t zl = 0x2000u; fwrite(&nl, 1, 1, vint_dsy); fwrite("zram", 1, 4, vint_dsy); fwrite(&zl, 4, 1, vint_dsy); fwrite(m->zram, 1, zl, vint_dsy); }
-    fflush(vint_dsy);
+    const char *bn[3] = { "wram", "regs", "zram" }; const uint8_t *bd[3] = { m->ram, (const uint8_t *)regs, m->zram }; uint32_t bl[3] = { 0x10000u, 68, 0x2000u };
+    dp_dsy_frame(&vint_w, vint_n, zdump ? 3 : 2, bn, bd, bl);
     vint_n++;
 }
 
@@ -180,7 +178,7 @@ void dp_mdmach_reset(DpMdMach *d) {
     md_full_reset(d->m);
     if ((getenv("DP_MD_SHOT") || getenv("DP_MD_LINESCREEN")) && !d->screen) { d->screen = calloc(320u * 224u, sizeof *d->screen); if (d->screen) d->m->screen = d->screen; }   /* per-line screen for DP_MD_SHOT (H-int palette swaps) */
     { const char *vp = getenv("DP_MD_DSY_VINT");
-      if (vp && *vp && !vint_dsy) { vint_dsy = fopen(vp, "wb"); if (vint_dsy) fwrite("DSY1", 1, 4, vint_dsy); }
+      if (vp && *vp && !vint_dsy) vint_dsy = dp_dsy_open_capture(&vint_w, vp, 1);
       if (vint_dsy && !vint_owner) vint_owner = d->m;
       if (vint_dsy) { d->m->phase_hook = vint_sample; d->m->phase_on_vint = 1; } }
     d->resume_frame = 0;

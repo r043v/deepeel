@@ -304,9 +304,8 @@ int dp_desync_lr_reference(int argc, char **argv) {
     if (pn[0] > (size_t)n) n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
     DpLibretro *lr = lr_start("lr-reference", a.pos[0], a.pos[1], &rc);
     if (!lr) { free(mk); return rc; }
-    FILE *o = fopen(a.pos[3], "wb");
-    if (!o) { free(mk); dp_lr_close(lr); return usage("lr-reference", "cannot create the output"); }
-    fwrite("DSY2", 1, 4, o);
+    DpDsyWriter o;
+    if (!dp_dsy_open_capture(&o, a.pos[3], 1)) { free(mk); dp_lr_close(lr); return usage("lr-reference", "cannot create the output"); }
     DpScrWriter *scr = dp_scr_open_env();   // DEEPEEL_SCREEN_OUT: the core's screen, compared by `desync run`
     static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };
     for (long fr = 0; fr < n; fr++) {
@@ -317,14 +316,15 @@ int dp_desync_lr_reference(int argc, char **argv) {
             if (fb && w > 0 && h > 0) { uint32_t *px = malloc((size_t)w * h * 4); dp_lr_to_xrgb(fb, w, h, pitch, fmt, px); dp_scr_put(scr, (uint64_t)fr + 1, px, w, h); free(px); }
         }
         if (fr + 1 < a.from) continue;
-        const uint8_t *d[3]; size_t sz[3]; uint16_t nb = 0;
-        for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (d[i] && sz[i]) nb++; else d[i] = NULL; }
-        put_u32(o, (uint32_t)(fr + 1)); fwrite(&nb, 2, 1, o);
+        const uint8_t *d[3]; size_t sz[3];
+        for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (!(d[i] && sz[i])) d[i] = NULL; }
         static uint8_t sw[0x10000];   // the Genesis Plus GX RAM is 16-bit-word swapped: back to the 68000's byte order
         if (g_md && d[0] && sz[0] == sizeof sw) { for (unsigned i = 0; i < sizeof sw; i++) sw[i] = d[0][i ^ 1]; d[0] = sw; }
-        for (int i = 0; i < 3; i++) if (d[i]) { uint8_t nl = (uint8_t)strlen(blk[i].name); fwrite(&nl, 1, 1, o); fwrite(blk[i].name, 1, nl, o); put_u32(o, (uint32_t)sz[i]); fwrite(d[i], 1, sz[i], o); }
+        const char *bn[3]; const uint8_t *bd[3]; uint32_t bl[3]; unsigned k = 0;
+        for (int i = 0; i < 3; i++) if (d[i]) { bn[k] = blk[i].name; bd[k] = d[i]; bl[k] = (uint32_t)sz[i]; k++; }
+        dp_dsy_frame(&o, (uint32_t)(fr + 1), k, bn, bd, bl);
     }
-    fclose(o); dp_scr_close(scr); dp_lr_close(lr); free(mk);
+    dp_dsy_close(&o); dp_scr_close(scr); dp_lr_close(lr); free(mk);
     return 0;
 }
 

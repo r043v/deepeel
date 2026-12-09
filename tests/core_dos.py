@@ -1,5 +1,6 @@
 import os
-os.environ["DEEPEEL_DSY_SNAP"] = "1"   # these checks parse the plain per-record layout
+os.environ["DEEPEEL_DSY_SNAP"] = "1"   # these checks read every record complete
+os.environ["DEEPEEL_DSY_COMPRESS"] = "0"
 import json
 import pathlib
 import struct
@@ -29,16 +30,13 @@ with tempfile.TemporaryDirectory() as work:
     manifest = json.loads((session / "manifest.json").read_text())
     assert manifest["tracks"][0]["anchor"] == "dos-instruction-end"
     stream = (session / "m0boy.dsy").read_bytes()
-    assert stream[:4] == b"DSY2"
-    offset = 4
+    sys.path.insert(0, str(pathlib.Path(__file__).parent))
+    import dsy3
     checkpoints = {}
-    while offset < len(stream):
-        step, domains = struct.unpack_from("<IH", stream, offset)
-        assert domains == 1 and stream[offset + 6:offset + 10] == b"\x03cpu"
-        size, = struct.unpack_from("<I", stream, offset + 10)
-        assert size == 28
-        checkpoints[step] = struct.unpack_from("<14H", stream, offset + 14)
-        offset += 14 + size
+    for step, blocks in dsy3.read(stream):
+        assert [n for n, _ in blocks] == ["cpu"], blocks
+        assert len(blocks[0][1]) == 28
+        checkpoints[step] = struct.unpack("<14H", blocks[0][1])
     assert list(checkpoints) == [1, 3, 5, 6]
     assert checkpoints[1][0] == 0x1010  # loaded relocation
     assert checkpoints[3][8] == 10     # natural taken side

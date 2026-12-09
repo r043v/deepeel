@@ -25,11 +25,10 @@ unsigned dp_dsy_env_interval(void) {
 }
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval) {
     memset(w, 0, sizeof *w);
-    w->aligned = aligned; w->interval = interval > 1 ? interval : 0;
+    w->aligned = aligned; w->interval = interval ? interval : 1;   // DSY3 only: interval 1 records every block in full
     w->f = fopen(path, "wb");
     if (!w->f) return 0;
-    if (!w->interval) { if (fwrite(aligned ? "DSY2" : "DSY1", 1, 4, w->f) == 4) return 1; }
-    else if (fwrite("DSY3", 1, 4, w->f) == 4 && fputc(aligned != 0, w->f) != EOF) {
+    if (fwrite("DSY3", 1, 4, w->f) == 4 && fputc(aligned != 0, w->f) != EOF) {
         uint32_t i = w->interval;
         if (write_le(w->f, i, 4)) return 1;
     }
@@ -86,7 +85,7 @@ static inline uint32_t run_end(const uint8_t *d, const uint8_t *o, uint32_t s, u
 // is the LZ4 block pass (GB/s) — no real trade-off.
 static int dsy_compress(void) {
     static int v = -1;
-    if (v < 0) { const char *e = getenv("DEEPEEL_DSY_COMPRESS"); v = !(e && *e && *e != '0'); }
+    if (v < 0) { const char *e = getenv("DEEPEEL_DSY_COMPRESS"); v = !(e && *e == '0'); }
     return v;
 }
 // kind 2 block: name, kind, u32 logical size, u32 clen, u32 inner payload size,
@@ -147,7 +146,7 @@ static int domain_wanted(const char *name) {
     return 0;
 }
 
-enum { K_NONE, K_RAW, K_FULL, K_DIFF };   // NONE: hash only; RAW: the DSY1/DSY2 layout; FULL/DIFF: DSY3 kinds 0/1
+enum { K_NONE, K_FULL, K_DIFF };   // NONE: hash only; FULL/DIFF: DSY3 kinds 0/1
 typedef struct { char name[256]; int kind; uint32_t len, runs, plen; uint8_t *buf; size_t cap; uint64_t hash; } DsyOut;
 struct DsyIdx { uint32_t frame; uint64_t off; };
 typedef struct DsyJob { struct DsyJob *next; uint32_t frame; unsigned n, cap; int snap; DsyOut *b; size_t bytes; } DsyJob;
@@ -212,9 +211,9 @@ static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, con
     if (n > 4096 || !job_blocks(j, n)) return 0;
     j->frame = frame; j->n = n; j->bytes = 0; j->snap = 0;
     uint8_t fresh[4096];
-    const int hash_only = w->hash_only, interval = w->interval != 0;
-    if (interval && !hash_only && !prev_layout(w, n, names, len, fresh)) return 0;
-    const int snap = interval && w->since % w->interval == 0;
+    const int hash_only = w->hash_only;
+    if (!hash_only && !prev_layout(w, n, names, len, fresh)) return 0;
+    const int snap = w->since % w->interval == 0;
     j->snap = snap && !hash_only;
     for (unsigned i = 0; i < n; i++) {
         DsyOut *o = &j->b[i];
@@ -222,12 +221,12 @@ static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, con
         o->len = len[i]; o->runs = 0; o->plen = 0;
         o->hash = w->hf ? dp_dsy_hash(data[i], len[i]) : 0;
         if (hash_only) { o->kind = K_NONE; continue; }
-        if (!interval || snap || fresh[i]) {
-            o->kind = interval ? K_FULL : K_RAW;
+        if (snap || fresh[i]) {
+            o->kind = K_FULL;
             uint8_t *b = out_buf(o, len[i] ? len[i] : 1);
             if (!b) return 0;
             if (len[i]) memcpy(b, data[i], len[i]);
-            if (interval && len[i]) memcpy(w->prev->b[i].d, data[i], len[i]);
+            if (len[i]) memcpy(w->prev->b[i].d, data[i], len[i]);
             o->plen = len[i]; j->bytes += len[i];
             continue;
         }
@@ -246,7 +245,7 @@ static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, con
         write_mem_le(b, runs);
         o->kind = K_DIFF; o->runs = runs; o->plen = (uint32_t)(q - b); j->bytes += o->plen;
     }
-    if (interval && !hash_only) w->since++;
+    if (!hash_only) w->since++;
     return 1;
 }
 
@@ -264,11 +263,7 @@ static int dsy_emit(DpDsyWriter *w, const DsyJob *j) {
         ok = write_le(f, j->frame, 4) && write_le(f, j->n, 2);
         for (unsigned i = 0; ok && i < j->n; i++) {
             const DsyOut *o = &j->b[i];
-            if (o->kind == K_RAW) {
-                size_t nl = strlen(o->name);
-                ok = nl && nl <= UINT8_MAX && fputc((int)nl, f) != EOF && fwrite(o->name, 1, nl, f) == nl && write_le(f, o->len, 4) &&
-                     (!o->len || fwrite(o->buf, 1, o->len, f) == o->len);
-            } else if (o->kind == K_FULL) {   // whole block: kind 0, or kind 2 when LZ4 wins
+            if (o->kind == K_FULL) {   // whole block: kind 0, or kind 2 when LZ4 wins
                 if (dsy_compress() && put_packed(f, o->name, o->len, 0, o->buf, o->len)) continue;
                 ok = put_name(f, o->name) && fputc(0, f) != EOF && write_le(f, o->len, 4) && (!o->len || fwrite(o->buf, 1, o->len, f) == o->len);
             } else if (o->kind == K_DIFF) {

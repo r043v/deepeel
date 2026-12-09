@@ -15,9 +15,10 @@ Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/core/desync.
 Une nouvelle plateforme n'a qu'à déclarer ses `domains` (et `events`) : aucun code DSY à écrire.
 
 Disposition : `DSY3`, un octet « aligné » (captures sur le bord d'instruction, ex-DSY2), un entier `interval`.
-Tous les `interval` enregistrements (`DEEPEEL_DSY_SNAP`, défaut 30), chaque bloc est écrit complet ; entre deux,
-un bloc est la liste des plages d'octets modifiées depuis l'enregistrement précédent. `DEEPEEL_DSY_SNAP=1` redonne
-la disposition simple (`DSY1`/`DSY2`). Le lecteur reconstruit toujours les blocs complets : comparateurs et
+Tous les `interval` enregistrements (`DEEPEEL_DSY_SNAP`, défaut 240), chaque bloc est écrit complet ; entre deux,
+un bloc est la liste des plages d'octets modifiées depuis l'enregistrement précédent. `DEEPEEL_DSY_SNAP=1` écrit
+un enregistrement complet à chaque trame (toujours `DSY3`). Plus aucun écrivain ne produit `DSY1`/`DSY2` : le lecteur
+ne les accepte que comme format d'import (captures externes anciennes), à convertir avec `desync pack`. Le lecteur reconstruit toujours les blocs complets : comparateurs et
 inspecteurs ne voient pas la différence. Mesure : 20 trames Saturn, 52,5 Mo → 7,9 Mo (`--snap 8`).
 
 `deepeel desync pack ENTRÉE SORTIE [--snap N] [--aligned]` réécrit n'importe quelle capture (DSY1, DSY2, DSY3, y
@@ -209,8 +210,8 @@ deepeel desync run --boot --platform snes --rom jeu.sfc \
 ```
 
 `DEEPEEL_DSY_FROM` et `DEEPEEL_DSY_FRAMES` bornent la fenêtre de capture.
-Le fichier commence par `DSY2`, suivi des enregistrements DSY1 en petit-boutiste.
-Pour produire un flux externe DSY2, le pilote doit capturer au même bord
+Un flux externe en `DSY1`/`DSY2` (import seulement) se convertit avec `desync pack`.
+Pour produire un flux externe, le pilote doit capturer au même bord
 de trame, avec les mêmes noms, tailles et dispositions de domaines.
 `inspect` compare chaque candidat au premier flux et s'arrête à son
 premier écart. Les flux doivent commencer au même repère et employer une
@@ -218,7 +219,7 @@ suite de repères consécutifs. Le code de sortie est 0 si les domaines
 capturés concordent, 1 si des octets diffèrent, 2 si la comparaison est
 incomplète ou invalide. Avec `--json`, les numéros de flux sont les indices
 d'arguments à partir de zéro, et le repère 0 indique une capture absente.
-Les fichiers DSY1 restent lisibles via `deepeel desync A.dsy B.dsy`.
+Les anciens fichiers DSY1/DSY2 restent lisibles (import) via `deepeel desync A.dsy B.dsy`.
 
 Les options existantes `--save-frames` et `--save-dir` permettent de
 capturer les états natifs m0boy au même point du rejeu. Le calage
