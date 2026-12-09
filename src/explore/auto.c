@@ -792,12 +792,17 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         double pc = un->n ? 100.0 / (double)un->n : 0.0; long el = (long)(time(NULL) - t_start); int ty0 = cy + chei - COVINFO;
         snprintf(l, sizeof l, "%s  %02ld:%02ld:%02ld  known %.1f%%", name, el / 3600, el / 60 % 60, el % 60, cs.known * pc);
         dp_canvas_text(c, cx + 2, ty0 + 3, l, 1, 0xff80e090u);
-        snprintf(l, sizeof l, "code %.1f%%  data %.1f%%  proven static %.1f%%", cs.code * pc, cs.data * pc, cs.proven * pc);
-        dp_canvas_text(c, cx + 2, ty0 + 13, l, 1, 0xff96c8ffu);
-        snprintf(l, sizeof l, "suspect: code %.1f%% data %.1f%% padding %.1f%% | 1 square %zu B", cs.scode * pc, cs.sdata * pc, cs.pad * pc, block);
-        dp_canvas_text(c, cx + 2, ty0 + 23, l, 1, 0xffd0a050u);
-        snprintf(l, sizeof l, "workers %u/%ld | other versions: code %.1f%% data %.1f%%", active, cap, cs.xcode * pc, cs.xdata * pc);
-        dp_canvas_text(c, cx + 2, ty0 + 33, l, 1, 0xffc090e8u);
+        // the text carries the map's colours: each figure is drawn in the colour of its squares
+        const struct { int y; const char *fmt; uint32_t col; double v; } seg[] = {
+            {13, "code %.1f%%", 0xff5a8ff0u, cs.code * pc}, {13, "data %.1f%%", 0xff50c060u, cs.data * pc}, {13, "proven static %.1f%%", 0xff9cc4f0u, cs.proven * pc},
+            {23, "suspect code %.1f%%", 0xffe09038u, cs.scode * pc}, {23, "data %.1f%%", 0xffe0d040u, cs.sdata * pc}, {23, "padding %.1f%%", 0xff9a9aa2u, cs.pad * pc},
+            {33, "other versions: code %.1f%%", 0xffb878e8u, cs.xcode * pc}, {33, "data %.1f%%", 0xff40b8a8u, cs.xdata * pc} };
+        int sx = cx + 2, sy = -1;
+        for (size_t q = 0; q < sizeof seg / sizeof seg[0]; q++) {
+            if (seg[q].y != sy) { sy = seg[q].y; sx = cx + 2; if (sy == 33) { snprintf(l, sizeof l, "workers %u/%ld | ", active, cap); dp_canvas_text(c, sx, ty0 + sy, l, 1, 0xffc8c8d0u); sx += dp_canvas_text_w(l, 1); } }
+            snprintf(l, sizeof l, seg[q].fmt, seg[q].v); dp_canvas_text(c, sx, ty0 + seg[q].y, l, 1, seg[q].col); sx += dp_canvas_text_w(l, 1) + 8;
+            if (q == 5) { snprintf(l, sizeof l, "| 1 square %zu B", block); dp_canvas_text(c, sx, ty0 + 23, l, 1, 0xffc8c8d0u); }
+        }
         draw_phases(c, ty0 + 46, stk);
     }
     // the group tiles

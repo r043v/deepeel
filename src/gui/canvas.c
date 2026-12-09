@@ -141,14 +141,15 @@ size_t dp_canvas_covmap(DpCanvas *c, int cx, int cy, int cw, int ch, const uint8
             int x = tx + (int)(i % per) * sq, y = ty + (int)(i / per) * sq;
             uint32_t col = cov_square(fl, lo, hi);
             if (col == 0xff26262eu) {
-                size_t padding = 0, code = 0, data = 0;
+                size_t padding = 0, code = 0, data = 0, scode = 0, sdata = 0;   // scode/sdata: suspect (provisional or inferred) code / data
                 for (size_t k = lo; k < hi; k++) {
                     uint8_t hint = inf ? inf[k] : 0;
-                    if ((prov && prov[k]) || (hint && hint != DP_MAP_INF_PAD && hint != DP_MAP_PAD))
-                        col = 0xffb07828u;
+                    if ((prov && prov[k]) || hint == DP_MAP_INF_CODE) scode++;
+                    else if (hint && hint != DP_MAP_INF_PAD && hint != DP_MAP_PAD) sdata++;
                     else if (hint) padding++;
                     if (xpo) { code += xpo[k] == 1; data += xpo[k] == 2; }
                 }
+                if (scode || sdata) col = scode >= sdata ? 0xffe09038u : 0xffe0d040u;   // suspect code orange, suspect data yellow
                 if (code || data) col = code > data ? 0xffa060d0u : 0xff309890u;
                 else if (padding == hi - lo) col = 0xff62626au;
             }
