@@ -736,7 +736,7 @@ static void draw_picture(DpCanvas *c, int tx, int ty, int tw, int th, const Live
 }
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
-    enum { INFO = 32, COVINFO = 116, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
+    enum { COVINFO = 116, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
     typedef struct { Task *film, *q[CAMP_QUADRANTS]; } Tile;
     static LiveFrame lf[TILES][CAMP_QUADRANTS]; static Tile tl[TILES]; size_t ns = 0;
     unsigned active = 0;
@@ -773,6 +773,8 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         ns = out;
     }
     const uint32_t crop = (uint32_t)plat->side_crop, g_mrg[2] = {crop, crop};   // columns the platform hides on each side
+    int film_tiles = 0; for (size_t k = 0; k < ns; k++) film_tiles |= tl[k].film != NULL;
+    const int INFO = film_tiles ? 32 : 13;   // text under a tile: three lines for a movie tile, one for the others
     uint32_t w0 = *sw ? *sw - g_mrg[0] - g_mrg[1] : 160, h0 = *sh_ ? *sh_ : 144;
     // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
     // window, then the next one to the right
