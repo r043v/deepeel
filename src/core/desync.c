@@ -335,7 +335,7 @@ static int drift_search(const char *pa, const char *pb, const DpDsyOptions *o, u
     }
 done:
     for (unsigned k = 0; k < DRIFT_K; k++) samples_free(A[k], an[k]);
-    for (unsigned w = 0; w < W; w++) samples_free(B[w], bn[w]);
+    for (unsigned w = 0; w < W; w++) samples_free(B[w], bn[w] == UINT32_MAX ? 0 : bn[w]);   // UINT32_MAX marks a B frame not read
     free(A); free(B); free(an); free(bn);
     rec_free(&r);
     dsy_close(&fa); dsy_close(&fb);
