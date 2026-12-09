@@ -19,3 +19,16 @@
 #pragma once
 #include <stdint.h>
 int dp_desync_ingest(int argc, char **argv);
+
+// Producer side, for in-process cores (libretro, m0boy references...): the pipe path is in DEEPEEL_REF_PIPE, set by the supervisor.
+typedef struct DpRefOut DpRefOut;
+DpRefOut *dp_refout_open(void);   // NULL when DEEPEEL_REF_PIPE is unset or cannot be opened
+// One frame: `n` named blocks plus, when `px` is not NULL, the screen (w*h pixels, 0x00RRGGBB) as the reserved "@screen" block.
+int dp_refout_frame(DpRefOut *o, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *lens,
+                    const uint32_t *px, int w, int h);
+void dp_refout_close(DpRefOut *o);
+// Whether the supervisor wants the screen (a .scr file or a watch tile is attached): DEEPEEL_REF_SCREEN=1.
+int dp_refout_wants_screen(void);
+// Runs `self desync SUB ARGS...` under `desync ingest` when it is not already: the shared reader writes the DSY3 (OUT, "-" = none),
+// the .scr and the watch feed.  Returns -1 when this process already is the producer (carry on), else the supervisor's exit code.
+int dp_refout_supervise(const char *sub, int argc, char **argv, const char *out, long first, long last, const char *feed, int aligned);

@@ -1,4 +1,5 @@
 // core_workers.c: worker threads, checkpoint identity and the dp_core_explore driver (split out of core.c).
+#include "../core/zfile.h"
 #include "../core/screencmp.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -515,7 +516,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         sh.q = NULL;
     if (cfg->state_dir && cfg->resume) {   // the coverage proved by previous runs is OR-ed back: a resumed report never knows less
         char cp[600]; snprintf(cp, sizeof cp, "%s/coverage.bin", cfg->state_dir);
-        FILE *cf = fopen(cp, "rb");
+        FILE *cf = dp_zopen(cp, "rb");
         if (cf) {
             uint32_t hd[2];
             if (fread(hd, 4, 2, cf) == 2 && hd[0] == 0x31564F43u && hd[1] == rom_size) {
@@ -561,7 +562,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     }
     if (cfg->state_dir && cfg->resume && out->jtent) {   // "JPT1" wherever it sits: a supervisor's seed file holds no other section
         char cp[600]; snprintf(cp, sizeof cp, "%s/coverage.bin", cfg->state_dir);
-        FILE *cf = fopen(cp, "rb"); uint32_t hd[2];
+        FILE *cf = dp_zopen(cp, "rb"); uint32_t hd[2];
         uint8_t *buf = malloc(rom_size ? rom_size : 1);
         if (cf && buf && fread(hd, 4, 2, cf) == 2 && hd[0] == 0x31564F43u && hd[1] == rom_size && !fseek(cf, (long)rom_size, SEEK_CUR))
             while (fread(hd, 4, 2, cf) == 2 && hd[1] == rom_size) {
@@ -881,7 +882,7 @@ cleanup:
     if (ok && cfg->state_dir) {   // coverage map for --resume
         char cp[600]; snprintf(cp, sizeof cp, "%s/coverage.bin", cfg->state_dir);
         mkdir(cfg->state_dir, 0777);
-        FILE *cf = fopen(cp, "wb");
+        FILE *cf = dp_zopen(cp, "wb");
         if (cf) {
             uint32_t hd[2] = { 0x31564F43u, (uint32_t)rom_size };
             uint32_t ext[2] = { 0x31524353u, (uint32_t)rom_size };

@@ -1,5 +1,6 @@
 // The reader side of the generic reference-frame pipe (refpipe.h).
 #include "refpipe.h"
+#include "dputil.h"
 #include "desync.h"
 #include "screencmp.h"
 #include "../explore/md_ref_feed.h"
@@ -90,11 +91,13 @@ int dp_desync_ingest(int argc, char **argv) {
     DpMdRefFeed *feed = feed_path ? dp_md_ref_feed_open(feed_path, 0) : NULL;
     if (feed_path && !feed) { fprintf(stderr, "ingest: cannot open the feed %s\n", feed_path); return 2; }
     DpScrWriter *scr = dp_scr_open_env();
-    DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, aligned, dp_dsy_env_interval())) { fprintf(stderr, "ingest: cannot create %s\n", out); return 2; }
-    dp_dsy_async_start(&w);
+    const int nodsy = !strcmp(out, "-");   // feed/screen only: no DSY record
+    DpDsyWriter w = {0}; if (!nodsy && !dp_dsy_open_ex(&w, out, aligned, dp_dsy_env_interval())) { fprintf(stderr, "ingest: cannot create %s\n", out); return 2; }
+    if (!nodsy) dp_dsy_async_start(&w);
     int prc = -1;
     if (cmd >= 0 && cmd < argc) {
         setenv("DEEPEEL_REF_PIPE", pipe_path, 1);
+        if (feed || scr) setenv("DEEPEEL_REF_SCREEN", "1", 1);
         pid_t pid = fork();
         if (pid == 0) { setpgid(0, 0); execvp(argv[cmd], argv + cmd); perror(argv[cmd]); _exit(127); }
         if (pid < 0) { perror("ingest: fork"); return 2; }
@@ -135,7 +138,7 @@ int dp_desync_ingest(int argc, char **argv) {
         }
         frame = fr;
         if (!t_first) t_first = now_s();
-        if ((long)fr >= first && !dp_dsy_frame(&w, fr, k, names, data, lens)) { fprintf(stderr, "ingest: DSY write failed at frame %u\n", fr); goto done; }
+        if (!nodsy && k && (long)fr >= first && !dp_dsy_frame(&w, fr, k, names, data, lens)) { fprintf(stderr, "ingest: DSY write failed at frame %u\n", fr); goto done; }
         if (shot) {
             size_t c = (size_t)sw * sh;
             if (c > pxcap) { free(px); px = malloc((pxcap = c) * 4); if (!px) goto done; }
@@ -161,12 +164,70 @@ int dp_desync_ingest(int argc, char **argv) {
     }
 done:
     if (rc && p.producer > 0 && !p.exited) kill(-p.producer, SIGTERM);
-    if (!dp_dsy_flush(&w)) rc = 1;
-    dp_dsy_close(&w);
+    if (!nodsy) { if (!dp_dsy_flush(&w)) rc = 1; dp_dsy_close(&w); }
     if (scr) dp_scr_close(scr);
     // a complete stream is the success criterion: an emulator that kills itself at shutdown (BizHawk, 137) is not a failure
     if (!rc && p.producer && wait_producer(&p, &prc) && prc) fprintf(stderr, "ingest: stream complete; the producer then exited %d\n", prc);
     else if (rc && p.producer > 0 && !p.exited) { waitpid(p.producer, NULL, 0); }
     free(buf); free(px); free(tile); close(p.fd); unlink(pipe_path);
+    return rc;
+}
+
+// ------------------------------------------------------------------------------------------------ producer side
+struct DpRefOut { int fd; uint8_t *buf; size_t cap; };
+
+static int write_all(int fd, const void *p, size_t n) {
+    const uint8_t *b = p;
+    while (n) { ssize_t w = write(fd, b, n); if (w < 0) { if (errno == EINTR) continue; return 0; } b += w; n -= (size_t)w; }
+    return 1;
+}
+int dp_refout_wants_screen(void) { const char *e = getenv("DEEPEEL_REF_SCREEN"); return e && *e == '1'; }
+DpRefOut *dp_refout_open(void) {
+    const char *path = getenv("DEEPEEL_REF_PIPE");
+    if (!path || !*path) return NULL;
+    int fd = open(path, O_WRONLY);
+    if (fd < 0) { perror("refpipe: open"); return NULL; }
+    signal(SIGPIPE, SIG_IGN);   // a reader that left is a write error, not a signal death
+    DpRefOut *o = calloc(1, sizeof *o);
+    if (!o || !write_all(fd, "DRP1", 4)) { free(o); close(fd); return NULL; }
+    o->fd = fd; return o;
+}
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+int dp_refout_frame(DpRefOut *o, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *lens,
+                    const uint32_t *px, int w, int h) {
+    size_t need = 10 + 2;
+    for (unsigned i = 0; i < n; i++) need += 5 + strlen(names[i]) + lens[i];
+    size_t shot = px ? 4 + (size_t)w * h * 4 : 0;
+    if (px) need += 5 + 7 + shot;
+    if (need > o->cap) { free(o->buf); o->buf = malloc(o->cap = need); if (!o->buf) { o->cap = 0; return 0; } }
+    uint8_t *b = o->buf; size_t off = 8;
+    b[off++] = (uint8_t)(n + (px ? 1 : 0)); b[off++] = (uint8_t)((n + (px ? 1 : 0)) >> 8);
+    for (unsigned i = 0; i < n; i++) {
+        size_t l = strlen(names[i]); b[off++] = (uint8_t)l; memcpy(b + off, names[i], l); off += l;
+        put32(b + off, lens[i]); off += 4; memcpy(b + off, data[i], lens[i]); off += lens[i];
+    }
+    if (px) {
+        b[off++] = 7; memcpy(b + off, "@screen", 7); off += 7; put32(b + off, (uint32_t)shot); off += 4;
+        b[off++] = (uint8_t)w; b[off++] = (uint8_t)(w >> 8); b[off++] = (uint8_t)h; b[off++] = (uint8_t)(h >> 8);
+        for (size_t i = 0; i < (size_t)w * h; i++) { put32(b + off, px[i]); off += 4; }
+    }
+    put32(b, frame); put32(b + 4, (uint32_t)(off - 8));
+    return write_all(o->fd, b, off);
+}
+void dp_refout_close(DpRefOut *o) { if (!o) return; close(o->fd); free(o->buf); free(o); }
+
+int dp_refout_supervise(const char *sub, int argc, char **argv, const char *out, long first, long last, const char *feed, int aligned) {
+    if (getenv("DEEPEEL_REF_PIPE")) return -1;
+    char *self = du_self_exe(), *pipe = du_fmt("%s.pipe", strcmp(out, "-") ? out : (feed ? feed : "ref"));
+    Strv a = {0};
+    sv_add(&a, self ? self : "deepeel"); sv_add(&a, "desync"); sv_add(&a, "ingest"); sv_add(&a, pipe); sv_add(&a, out);
+    if (first > 1) { sv_add(&a, "--first"); sv_addf(&a, "%ld", first); }
+    if (last > 0) { sv_add(&a, "--last"); sv_addf(&a, "%ld", last); }
+    if (feed) { sv_add(&a, "--feed"); sv_add(&a, feed); }
+    if (aligned) sv_add(&a, "--aligned");
+    sv_add(&a, "--"); sv_add(&a, self ? self : "deepeel"); sv_add(&a, "desync"); sv_add(&a, sub);
+    for (int i = 0; i < argc; i++) sv_add(&a, argv[i]);
+    int rc = dp_desync_ingest(a.n - 3, a.v + 3);   // the arguments after "deepeel desync ingest"
+    free(self); free(pipe);
     return rc;
 }

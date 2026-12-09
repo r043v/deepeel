@@ -8,8 +8,37 @@ Usage: rom_unused.py coverage.bin ROM [min_run] [bank_size]
 """
 import sys, struct
 
+def lz4_block(src, n):
+    # one LZ4 block (no frame): the codec of src/core/zfile.c
+    out = bytearray(); i = 0
+    while i < len(src):
+        t = src[i]; i += 1; l = t >> 4
+        if l == 15:
+            while True:
+                b = src[i]; i += 1; l += b
+                if b != 255: break
+        out += src[i:i + l]; i += l
+        if i >= len(src): break
+        o = src[i] | src[i + 1] << 8; i += 2; m = t & 15
+        if m == 15:
+            while True:
+                b = src[i]; i += 1; m += b
+                if b != 255: break
+        m += 4
+        for _ in range(m): out.append(out[-o])
+    return bytes(out)
+
+def unz(d):
+    # coverage.bin may be compressed ("DPZ1": chunks of u32 raw length, u32 stored length, data); plain files pass through
+    if d[:4] != b'DPZ1': return d
+    out = []; o = 4
+    while o + 8 <= len(d):
+        rl, sl = struct.unpack_from('<II', d, o); o += 8
+        out.append(d[o:o + sl] if sl == rl else lz4_block(d[o:o + sl], rl)); o += sl
+    return b''.join(out)
+
 def main():
-    cov = open(sys.argv[1], 'rb').read()
+    cov = unz(open(sys.argv[1], 'rb').read())
     rom = open(sys.argv[2], 'rb').read()
     min_run = int(sys.argv[3]) if len(sys.argv) > 3 else 256
     bank = int(sys.argv[4], 0) if len(sys.argv) > 4 else 0x8000

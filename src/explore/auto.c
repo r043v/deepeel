@@ -7,6 +7,7 @@
 // again in the same directory resumes its stack.  CPU workers, RAM and swap, disk and overflow are managed here, with no script.
 // Individual runs have their own stagnation limits. The campaign keeps serving pending regions.
 #define _GNU_SOURCE
+#include "../core/zfile.h"
 #include "../core/emuprofile.h"
 #include "auto.h"
 #include "../core/platforms.h"
@@ -461,7 +462,7 @@ static void prof_save(const char *outdir) {
     if (fclose(f) || !n || rename(t, p)) unlink(t);
 }
 static size_t merge_flags(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
-    FILE *f = fopen(path, "rb"); uint32_t hd[2];
+    FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
     if (fread(hd, 4, 2, f) != 2 || hd[0] != 0x31564F43u || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); return 0; }
     if (!un->n) {   // the kernel's compact ROM size, learned from the first child
@@ -520,7 +521,7 @@ static void cov_line(const Union *un, char *out, size_t n) {
 static void save_union(const Union *un, const char *path) {   // "COV1" flags, then the suspects: "INF1", "PRV1"; atomic
     if (!un->n) return;
     char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE *f = fopen(tmp, "wb"); if (!f) return;
+    FILE *f = dp_zopen(tmp, "wb"); if (!f) return;
     uint32_t hd[2] = { 0x31564F43u, (uint32_t)un->n }, is[2] = { 0x31464E49u, (uint32_t)un->n }, ps[2] = { 0x31565250u, (uint32_t)un->n };
     int ok = fwrite(hd, 4, 2, f) == 2 && fwrite(un->u, 1, un->n, f) == un->n && fwrite(is, 4, 2, f) == 2 && fwrite(un->inf, 1, un->n, f) == un->n &&
              fwrite(ps, 4, 2, f) == 2 && fwrite(un->prov, 1, un->n, f) == un->n;
@@ -534,7 +535,7 @@ static int seed_state(const Union *un, const char *sdir, int forced) {   // a ch
     if (!un->n) return 0;
     mkdirs(sdir);
     char cp[1300]; snprintf(cp, sizeof cp, "%s/coverage.bin", sdir);
-    FILE *cf = fopen(cp, "wb"); uint32_t hd[2] = { 0x31564F43u, (uint32_t)un->n };
+    FILE *cf = dp_zopen(cp, "wb"); uint32_t hd[2] = { 0x31564F43u, (uint32_t)un->n };
     if (!cf) return 0;
     uint8_t *u = malloc(un->n);
     if (!u) { fclose(cf); return 0; }
@@ -619,7 +620,7 @@ static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
         return 0;
     }
     // A seed contains no INF1 or PRV1 sections. Require both complete products.
-    FILE *f = fopen(job->coverage, "rb");
+    FILE *f = dp_zopen(job->coverage, "rb");
     uint8_t *flags = malloc(un->n), *inf = malloc(un->n), *prov = malloc(un->n);
     uint32_t hd[2];
     int valid = f && flags && inf && prov &&

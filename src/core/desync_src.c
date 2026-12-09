@@ -3,6 +3,7 @@
 #include "screencmp.h"
 #include "desync_src.h"
 #include "desync.h"
+#include "refpipe.h"
 #include "dsy_reader.h"
 #include "platforms.h"
 #include "dpmasks.h"
@@ -312,71 +313,65 @@ int dp_desync_lr_reference(int argc, char **argv) {
     long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
     uint8_t *pm[4]; size_t pn[4]; lr_ports(&a, mk, nm, pm, pn);
     if (pn[0] > (size_t)n) n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
+    // the frames go through the generic pipe: the shared reader writes the DSY3 and the .scr
+    if ((rc = dp_refout_supervise("lr-reference", argc, argv, a.pos[3], a.from, n, NULL, 1)) >= 0) { free(mk); return rc; }
     DpLibretro *lr = lr_start("lr-reference", a.pos[0], a.pos[1], &rc);
     if (!lr) { free(mk); return rc; }
-    DpDsyWriter o;
-    if (!dp_dsy_open_capture(&o, a.pos[3], 1)) { free(mk); dp_lr_close(lr); return usage("lr-reference", "cannot create the output"); }
-    DpScrWriter *scr = dp_scr_open_env();   // DEEPEEL_SCREEN_OUT: the core's screen, compared by `desync run`
+    DpRefOut *o = dp_refout_open();
+    if (!o) { free(mk); dp_lr_close(lr); return usage("lr-reference", "cannot open the reference pipe"); }
+    const int want_scr = dp_refout_wants_screen();
     static const struct { int id; const char *name; } blk[3] = { { 2, "wram" }, { 3, "vram" }, { 0, "sram" } };
-    for (long fr = 0; fr < n; fr++) {
+    int ok = 1;
+    for (long fr = 0; ok && fr < n; fr++) {
         lr_input(lr, pm, pn, fr);
         dp_lr_advance(lr, 1);
-        if (scr && dp_scr_wants(scr, (uint64_t)fr + 1)) {
-            int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
-            if (fb && w > 0 && h > 0) { uint32_t *px = malloc((size_t)w * h * 4); dp_lr_to_xrgb(fb, w, h, pitch, fmt, px); dp_scr_put(scr, (uint64_t)fr + 1, px, w, h); free(px); }
+        uint32_t *px = NULL; int w = 0, h = 0;
+        if (want_scr) {
+            int pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
+            if (fb && w > 0 && h > 0) { px = malloc((size_t)w * h * 4); dp_lr_to_xrgb(fb, w, h, pitch, fmt, px); }
         }
-        if (fr + 1 < a.from) continue;
-        const uint8_t *d[3]; size_t sz[3];
-        for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (!(d[i] && sz[i])) d[i] = NULL; }
-        static uint8_t sw[0x10000];   // the Genesis Plus GX RAM is 16-bit-word swapped: back to the 68000's byte order
-        if (g_md && d[0] && sz[0] == sizeof sw) { for (unsigned i = 0; i < sizeof sw; i++) sw[i] = d[0][i ^ 1]; d[0] = sw; }
         const char *bn[3]; const uint8_t *bd[3]; uint32_t bl[3]; unsigned k = 0;
-        for (int i = 0; i < 3; i++) if (d[i]) { bn[k] = blk[i].name; bd[k] = d[i]; bl[k] = (uint32_t)sz[i]; k++; }
-        dp_dsy_frame(&o, (uint32_t)(fr + 1), k, bn, bd, bl);
+        if (fr + 1 >= a.from) {
+            const uint8_t *d[3]; size_t sz[3];
+            for (int i = 0; i < 3; i++) { d[i] = dp_lr_memory(lr, blk[i].id, &sz[i]); if (!(d[i] && sz[i])) d[i] = NULL; }
+            static uint8_t sw[0x10000];   // the Genesis Plus GX RAM is 16-bit-word swapped: back to the 68000's byte order
+            if (g_md && d[0] && sz[0] == sizeof sw) { for (unsigned i = 0; i < sizeof sw; i++) sw[i] = d[0][i ^ 1]; d[0] = sw; }
+            for (int i = 0; i < 3; i++) if (d[i]) { bn[k] = blk[i].name; bd[k] = d[i]; bl[k] = (uint32_t)sz[i]; k++; }
+        }
+        ok = dp_refout_frame(o, (uint32_t)(fr + 1), k, bn, bd, bl, px, w, h);
+        free(px);
     }
-    dp_dsy_close(&o); dp_scr_close(scr); dp_lr_close(lr); free(mk);
-    return 0;
+    dp_refout_close(o); dp_lr_close(lr); free(mk);
+    return ok ? 0 : 1;
 }
 
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 static volatile sig_atomic_t g_stop;
 static void on_sig(int s) { (void)s; g_stop = 1; }
 
-// publishes the core's frames on a reference feed, never more than two frames ahead of the candidate (leader)
+// publishes the core's frames on a reference feed: the shared reader (desync ingest, no DSY) keeps it within two frames of the candidate
 int dp_desync_lr_feed(int argc, char **argv) {
     RefArgs a = {0}; int rc = 2;
     if (!parse_ref("lr-feed", argc, argv, 4, &a, &rc)) return rc;
     size_t nm; uint8_t *mk = dp_movie_masks(a.pos[2], &nm);
     if (!mk) return usage("lr-feed", du_err);
-    long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
-    DpMdRefFeed *feed = dp_md_ref_feed_open(a.pos[3], 0);
-    if (!feed) { free(mk); return usage("lr-feed", "cannot open the feed"); }
     uint8_t *pm[4]; size_t pn[4]; lr_ports(&a, mk, nm, pm, pn);
-    n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
+    long n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
+    if ((rc = dp_refout_supervise("lr-feed", argc, argv, "-", 1, n, a.pos[3], 0)) >= 0) { free(mk); return rc; }
     DpLibretro *lr = lr_start("lr-feed", a.pos[0], a.pos[1], &rc);
     if (!lr) { free(mk); return rc; }
-    signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
-    double t0 = now_s(), waited = 0, lastmove = t0; uint32_t lastleader = 0;
-    for (long fr = 0; fr < n && !g_stop; fr++) {
-        for (; !g_stop;) {   // within two frames of the candidate; a stopped candidate releases after 2 s (90 s before its first frame)
-            double t = now_s(); uint32_t ld = feed->leader;
-            if (ld != lastleader) { lastleader = ld; lastmove = t; }
-            if ((uint32_t)fr <= ld + 2 || (lastleader != 0 && t - lastmove > 2.0) || (lastleader == 0 && t - t0 > 90.0)) break;
-            usleep(1000); waited += 0.001;
-        }
+    DpRefOut *o = dp_refout_open();
+    if (!o) { free(mk); dp_lr_close(lr); return usage("lr-feed", "cannot open the reference pipe"); }
+    int ok = 1;
+    for (long fr = 0; ok && fr < n; fr++) {
         lr_input(lr, pm, pn, fr);
         dp_lr_advance(lr, 1);
         int w, h, pitch, fmt; const uint8_t *fb = dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt);
         if (!fb || w <= 0 || h <= 0) continue;
         uint32_t *px = malloc((size_t)w * h * 4); dp_lr_to_xrgb(fb, w, h, pitch, fmt, px);
-        int sx = (w + 425) / 426, sy = (h + 261) / 262, ow = w / sx, oh = h / sy;   // same decimation as the BizHawk producer
-        uint32_t *out = malloc((size_t)ow * oh * 4);
-        for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) out[y * ow + x] = px[y * sy * w + x * sx];
-        dp_md_ref_publish(feed, out, ow, oh, (uint32_t)(fr + 1), (uint32_t)n, fr + 1 == n);
-        double busy = now_s() - t0 - waited;   // the producer's own speed, without the time spent waiting for the candidate
-        if (fr > 0 && fr % 30 == 0 && busy > 0.01) feed->unsync_x10 = (uint32_t)(10.0 * fr / busy);
-        free(px); free(out);
+        ok = dp_refout_frame(o, (uint32_t)(fr + 1), 0, NULL, NULL, NULL, px, w, h);
+        free(px);
     }
-    dp_lr_close(lr); free(mk);
-    return g_stop ? 130 : 0;
+    dp_refout_close(o); dp_lr_close(lr); free(mk);
+    return ok ? 0 : 1;
 }

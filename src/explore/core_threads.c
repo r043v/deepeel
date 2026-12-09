@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
+#include "../core/zfile.h"
 #include "stop.h"
 #include "../report/report.h"
 #include "core_internal.h"
@@ -35,7 +36,7 @@ void *monitor_main(void *arg) {
                 sh->cfg->max_total ? "" : " (no step limit)");
         if (sh->cfg->live_flags) {   // supervisor feed: header "COV1"+size, then one flag byte per ROM index (read-while-written is harmless: flags only grow)
             char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", sh->cfg->live_flags);
-            FILE *lf = fopen(tmp, "wb");
+            FILE *lf = dp_zopen(tmp, "wb");
             if (lf) {
                 uint32_t hd[2] = { 0x31564F43u, (uint32_t)sh->out->rom_size };
                 int lok = fwrite(hd, 4, 2, lf) == 2 && fwrite(sh->out->flags, 1, sh->out->rom_size, lf) == sh->out->rom_size;
