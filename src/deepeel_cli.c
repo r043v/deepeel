@@ -20,6 +20,7 @@ int dp_desync_bizhawk_reference(int argc, char **argv);
 int dp_desync_fceux_reference(int argc, char **argv);
 int dp_desync_lr_reference(int argc, char **argv);
 int dp_desync_lr_feed(int argc, char **argv);
+int dp_desync_ingest(int argc, char **argv);
 
 // deepeel desync masks MOVIE OUT [--port N]: one controller (1 = first) as one byte per frame (the bizhawk_dsy / lr_dsy input)
 static int cmd_masks(int argc, char **argv) {
@@ -52,6 +53,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "fceux-reference")) return dp_desync_fceux_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "bizhawk-reference")) return dp_desync_bizhawk_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-reference")) return dp_desync_lr_reference(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "ingest")) return dp_desync_ingest(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-feed")) return dp_desync_lr_feed(argc - 3, argv + 3);
     if (!strcmp(argv[2], "masks")) return cmd_masks(argc - 3, argv + 3);
     if (!strcmp(argv[2], "watch")) {   // alias of `desync run --watch`

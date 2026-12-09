@@ -11,8 +11,6 @@ import argparse
 import atexit
 import hashlib
 import json
-import mmap
-import fcntl
 import os
 from pathlib import Path
 import re
@@ -57,80 +55,6 @@ def merge_roms(destination, paths):
                     contents[item.filename] = data
 
 
-def write_frame(out, frame, blocks, base, index, interval):
-    out.write(struct.pack("<IH", frame, len(blocks)))
-    for name, data in blocks.items():
-        old = base.get(name)          # base keys are the domain strings, not the encoded bytes
-        name = name.encode("ascii")
-        payload = data
-        kind = 0
-        if index % interval and old is not None and len(old) == len(data):
-            size = len(data)
-            changed = (int.from_bytes(old, "little") ^ int.from_bytes(data, "little")).to_bytes(size, "little")
-            runs = [struct.pack("<II", m.start(), m.end() - m.start()) + data[m.start():m.end()]
-                    for m in re.finditer(rb"[^\x00]+(?:\x00{1,8}[^\x00]+)*", changed)]
-            if 4 + sum(map(len, runs)) < size:
-                payload = struct.pack("<I", len(runs)) + b"".join(runs)
-                kind = 1
-        out.write(bytes([len(name)]) + name + struct.pack("<BI", kind, len(data)))
-        out.write(payload)
-
-
-def publish(feed, data, frame, total):
-    seq, = struct.unpack_from("<I", feed, 4)
-    struct.pack_into("<I", feed, 4, seq + 1)
-    feed[36:36 + len(data)] = data
-    struct.pack_into("<5I", feed, 8, frame, total, 320, 224, frame == total)
-    struct.pack_into("<I", feed, 4, seq + 2)
-
-
-def read_exact(fd, proc, work, count, what):
-    """Read `count` bytes from the frame pipe; a dead EmuHawk or a silent one for too long is an error."""
-    import select
-    chunks, left = [], count
-    deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
-    while left:
-        if not select.select([fd], [], [], 1.0)[0]:
-            failed = work / "hook-error"
-            if failed.is_file():
-                raise ValueError(failed.read_text())
-            if proc.poll() is not None:
-                raise ValueError(f"EmuHawk exited before {what} ({proc.returncode})")
-            if time.monotonic() > deadline:
-                raise ValueError(f"EmuHawk silent before {what}")
-            continue
-        piece = os.read(fd, min(left, 1 << 20))
-        if not piece:
-            failed = work / "hook-error"
-            raise ValueError(failed.read_text() if failed.is_file() else f"EmuHawk closed the frame pipe before {what}")
-        chunks.append(piece)
-        left -= len(piece)
-        deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
-    return b"".join(chunks)
-
-
-def wait_frame(proc, ready):
-    deadline = time.monotonic() + float(os.environ.get("DP_NG_REF_TIMEOUT", "300"))
-    progress = ready.with_name("progress")
-    last_progress = None
-    while not ready.is_file():
-        failed = ready.with_name("hook-error")
-        if failed.is_file():
-            raise ValueError(failed.read_text())
-        if proc.poll() is not None:
-            raise ValueError(f"EmuHawk exited before {ready.name} ({proc.returncode})")
-        try:
-            stamp = progress.stat().st_mtime_ns
-        except FileNotFoundError:
-            stamp = None
-        if stamp != last_progress:
-            last_progress = stamp
-            deadline = time.monotonic() + 90
-        if time.monotonic() > deadline:
-            raise ValueError(f"EmuHawk stalled before {ready.name}")
-        time.sleep(0.002)
-
-
 def build_hook(directory, work):
     tools = work / "hook"
     tools.mkdir()
@@ -155,23 +79,6 @@ def build_hook(directory, work):
     isolated.write_text(json.dumps(config))
     return isolated, plugin.name
 
-
-def parse_mame(data, name="frame"):
-    count, = struct.unpack_from("<H", data)
-    offset = 2
-    blocks = {}
-    for _ in range(count):
-        size = data[offset]
-        offset += 1
-        name = data[offset:offset + size].decode("ascii")
-        offset += size
-        size, = struct.unpack_from("<I", data, offset)
-        offset += 4
-        blocks[name] = data[offset:offset + size]
-        offset += size
-    if offset != len(data):
-        raise ValueError(f"invalid MAME frame {name}")
-    return blocks
 
 
 def movie_frames(path):
@@ -240,7 +147,6 @@ def capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out
 
 
 def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, work, zip_name):
-    from PIL import Image
 
     # the zip stem selects the MAME driver: the TASVideos reference set name wins
     base = re.sub(r"\.zip$", "", (zip_name or rom.stem), flags=re.I)
@@ -267,77 +173,41 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
            f"--lua={script}", f"--movie={movie}", str(cart)]
     cmd = ["xvfb-run", "-a", *cmd]
     feed_path = os.environ.get("DP_NG_WATCH_FEED")
-    feed = None
-    if feed_path:
-        with open(feed_path, "r+b") as handle:
-            feed = mmap.mmap(handle.fileno(), 0)
-        if feed[:4] != struct.pack("<I", 0x52464D44):
-            raise ValueError("invalid deepeel Watch feed")
-    capture_first = 1 if feed is not None else first
+    capture_first = 1 if feed_path else first   # the watch needs every picture, the record starts at `first`
     env["DP_NG_FIRST"] = str(capture_first)
-    interval = max(2, int(os.environ.get("DEEPEEL_DSY_SNAP", "30")))
     temporary = work / "stream.dsy"
     pipe_path = work / "frames.pipe"
-    os.mkfifo(pipe_path)
-    pipe_fd = os.open(pipe_path, os.O_RDONLY | os.O_NONBLOCK)   # the hook opens the write end
-    try:
-        fcntl.fcntl(pipe_fd, 1031, 1 << 20)   # F_SETPIPE_SZ: a whole frame fits
-    except OSError:
-        pass
-    with subprocess.Popen(cmd, cwd=directory, env=env, start_new_session=True) as proc:
-        try:
-            base = {}
-            with temporary.open("wb") as stream:
-                stream.write(b"DSY3" + struct.pack("<BI", 1, interval))
-                for frame in range(capture_first, last + 1):
-                    got, mame_size = struct.unpack("<II", read_exact(pipe_fd, proc, work, 8, f"frame {frame}"))
-                    if got != frame:
-                        raise ValueError(f"frame pipe out of step: got {got}, want {frame}")
-                    blocks = parse_mame(read_exact(pipe_fd, proc, work, mame_size, f"frame {frame}"), f"{frame}")
-                    for name, size in (("wram", 65536), ("sram", 65536), ("palette_live", 8192)):
-                        if len(blocks.get(name, b"")) != size:
-                            raise ValueError(f"short {name} at frame {frame}: {len(blocks.get(name, b''))} bytes, want {size}")
-                    screen_size, = struct.unpack("<I", read_exact(pipe_fd, proc, work, 4, f"frame {frame}"))
-                    data = read_exact(pipe_fd, proc, work, screen_size, f"frame {frame}")
-                    size = struct.unpack_from("<II", data)
-                    if size != (320, 224):
-                        raise ValueError(f"unexpected screen size {size} at frame {frame}")
-                    blocks["image"] = data[8:]
-                    ready = work / f"{frame}.ready"
-                    png = work / f"{frame}.png"
-                    if os.environ.get("DP_NG_PNG") == "1":
-                        wait_frame(proc, ready)
-                    if png.is_file():   # DP_NG_PNG=1 (check): the PNG screenshot must equal the raw frame
-                        with Image.open(png) as image:
-                            if image.convert("RGBA").tobytes("raw", "BGRA") != blocks["image"]:
-                                raise ValueError(f"raw frame differs from the screenshot at frame {frame}")
-                        png.unlink()
-                    ready.unlink(missing_ok=True)
-                    if frame >= first:
-                        # DP_NG_CAPTURE_DOMAINS: keep only the named domains (a long
-                        # movie needs this: bz_* device dumps alone are ~0.9 MB/frame)
-                        keep = os.environ.get("DP_NG_CAPTURE_DOMAINS")
-                        if keep:
-                            wanted = {name.strip() for name in keep.split(",") if name.strip()}
-                            blocks = {k: v for k, v in blocks.items() if k in wanted}
-                        write_frame(stream, frame, blocks, base, frame - first, interval)
-                        base = blocks
-                    if feed is not None:
-                        deadline = time.monotonic() + 30
-                        while struct.unpack_from("<I", feed, 28)[0] < frame:
-                            if time.monotonic() >= deadline:
-                                raise ValueError(f"Watch candidate stalled before frame {frame}")
-                            time.sleep(0.002)
-                        publish(feed, blocks["image"], frame, last)
+    env["DP_NG_PIPE"] = str(pipe_path)
+    keep = os.environ.get("DP_NG_CAPTURE_DOMAINS")   # a long movie needs it: bz_* device dumps alone are ~0.9 MB/frame
+    ingest_env = dict(os.environ, **({"DEEPEEL_DSY_DOMAINS": keep} if keep else {}))
+    # the executable's generic frame-pipe reader (src/core/refpipe.c) owns the pipe, the DSY3 record and the Watch feed
+    ingest_cmd = [shutil.which("deepeel") or "build/deepeel", "desync", "ingest", str(pipe_path), str(temporary),
+                  "--first", str(first), "--last", str(last)]
+    if feed_path:
+        ingest_cmd += ["--feed", feed_path]
+    with subprocess.Popen(ingest_cmd, env=ingest_env) as reader:
+        for _ in range(500):   # the reader creates the pipe before anything writes
+            if pipe_path.exists() or reader.poll() is not None:
+                break
+            time.sleep(0.01)
+        with subprocess.Popen(cmd, cwd=directory, env=env, start_new_session=True) as proc:
+            try:
+                while reader.poll() is None:
+                    failed = work / "hook-error"
+                    if failed.is_file():
+                        raise ValueError(failed.read_text())
+                    if proc.poll() is not None and not (work / "done").is_file():
+                        raise ValueError(f"EmuHawk exited before the last frame ({proc.returncode})")
+                    time.sleep(0.2)
+                if reader.returncode != 0:
+                    raise ValueError(f"frame reader failed ({reader.returncode})")
                 status = proc.wait(timeout=30)
-        except BaseException:
-            if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGTERM)
-            raise
-        finally:
-            os.close(pipe_fd)
-            if feed is not None:
-                feed.close()
+            except BaseException:
+                if proc.poll() is None:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                if reader.poll() is None:
+                    reader.terminate()
+                raise
     done = work / "done"
     if not done.is_file() or int(done.read_text()) != last:
         raise ValueError(f"EmuHawk capture incomplete ({status})")
