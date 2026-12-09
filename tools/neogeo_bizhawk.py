@@ -261,12 +261,20 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
                     for name, size in (("wram", 65536), ("sram", 65536), ("palette_live", 8192)):
                         if len(blocks.get(name, b"")) != size:
                             raise ValueError(f"short {name} at frame {frame}: {len(blocks.get(name, b''))} bytes, want {size}")
+                    raw = work / f"{frame}.raw"
+                    wait_frame(proc, raw)
+                    data = raw.read_bytes()
+                    raw.unlink()
+                    size = struct.unpack_from("<II", data)
+                    if size != (320, 224):
+                        raise ValueError(f"unexpected screen size {size} at frame {frame}")
+                    blocks["image"] = data[8:]
                     png = work / f"{frame}.png"
-                    with Image.open(png) as image:
-                        if image.size != (320, 224):
-                            raise ValueError(f"unexpected screen size {image.size} at frame {frame}")
-                        blocks["image"] = image.convert("RGBA").tobytes("raw", "BGRA")
-                    png.unlink()
+                    if png.is_file():   # DP_NG_PNG=1 (check): the PNG screenshot must equal the raw frame
+                        with Image.open(png) as image:
+                            if image.convert("RGBA").tobytes("raw", "BGRA") != blocks["image"]:
+                                raise ValueError(f"raw frame differs from the screenshot at frame {frame}")
+                        png.unlink()
                     ready.unlink()
                     if frame >= first:
                         # DP_NG_CAPTURE_DOMAINS: keep only the named domains (a long

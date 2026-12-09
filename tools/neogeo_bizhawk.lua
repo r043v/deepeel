@@ -26,7 +26,7 @@ for frame = 1, last do
     if frame >= first then
         local path = root .. "/" .. frame
         if prof then prof.dump = prof.dump + clock() - t0; t0 = clock() end
-        client.screenshot(path .. ".png")
+        if os.getenv("DP_NG_PNG") == "1" then client.screenshot(path .. ".png") end   -- the hook writes the raw frame (<frame>.raw)
         if prof then prof.shot = prof.shot + clock() - t0; prof.n = prof.n + 1 end
         assert(assert(io.open(path .. ".ready", "wb")):close())
     end

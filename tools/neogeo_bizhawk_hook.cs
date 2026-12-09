@@ -81,6 +81,23 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         catch (Exception error) { Fail(error); }
     }
 
+    // the finished frame straight from the core's video buffer: u32 width, u32 height, then BGRA bytes (alpha forced opaque).
+    // Replaces client.screenshot, whose PNG encode + decode cost ~5 ms per frame.
+    private byte[] screen;
+    private void WriteScreen(string path)
+    {
+        IVideoProvider video = Emulator.AsVideoProvider();
+        int[] pixels = video.GetVideoBuffer();
+        int count = video.BufferWidth * video.BufferHeight;
+        if (screen == null || screen.Length != 8 + count * 4) screen = new byte[8 + count * 4];
+        BitConverter.GetBytes(video.BufferWidth).CopyTo(screen, 0);
+        BitConverter.GetBytes(video.BufferHeight).CopyTo(screen, 4);
+        Buffer.BlockCopy(pixels, 0, screen, 8, count * 4);
+        for (int i = 8 + 3; i < screen.Length; i += 4) screen[i] = 0xFF;
+        File.WriteAllBytes(path + ".tmp", screen);
+        File.Move(path + ".tmp", path);
+    }
+
     protected override void FastUpdateAfter() { UpdateAfter(); }
 
     protected override void UpdateAfter()
@@ -92,6 +109,7 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
             Initialize();
             string destination = Path.Combine(root, frame + ".mame");
             string temporary = destination + ".tmp";
+            WriteScreen(Path.Combine(root, frame + ".raw"));
             File.WriteAllBytes(temporary, Read("return dp_ng_capture()"));
             File.Move(temporary, destination);
             captured = frame;
