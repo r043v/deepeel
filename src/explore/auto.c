@@ -794,7 +794,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     // the group tiles
     for (size_t k = 0; k < ns; ) {
         int tx = 2 * GAP + cwid + (int)(k / (size_t)rows) * cw, ty = GAP + (int)(k % (size_t)rows) * chh, tw = (int)w0 * z, th = (int)h0 * z;
-        Tile *g = &tl[k]; LiveFrame *f = lf[k]; const size_t tile = k++;
+        Tile *g = &tl[k]; LiveFrame *f = lf[k]; k++;
         dp_canvas_rect(c, tx, ty, tw, th + INFO, 0xff0c0c10u);
         if (g->film) {   // the movie, or an attract run (no input): a full screen
             Task *t = g->film; int att = !strcmp(t->ph, "attract");
