@@ -43,27 +43,29 @@ int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *
 
 // Same for a window of the picture: src points at its top-left pixel, `stride` is the pixel pitch of the whole picture.
 int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int stride, int sw, int sh) {
-    int dw, dh, f = dp_canvas_fit(sw, sh, cw, ch, &dw, &dh);
-    if (f >= 1 && sw > 0 && sh > 0) {   // enlarged: fill the cell (aspect kept) with a fractional zoom instead of the whole-number one
-        if ((long)cw * sh <= (long)ch * sw) { dw = cw; dh = (int)((long)sh * cw / sw); } else { dh = ch; dw = (int)((long)sw * ch / sh); }
-        if (dw < 1 || dh < 1) return f;
-    }
+    if (sw <= 0 || sh <= 0 || cw <= 0 || ch <= 0) return 0;
+    int dw, dh;   // the picture fills the cell (aspect kept) at any scale: fractional nearest zoom up, box average down
+    if ((long)cw * sh <= (long)ch * sw) { dw = cw; dh = (int)((long)sh * cw / sw); } else { dh = ch; dw = (int)((long)sw * ch / sh); }
+    if (dw < 1 || dh < 1) return 0;
+    const int up = dw >= sw && dh >= sh, f = up ? 1 : -1;
     int ox = cx + (cw - dw) / 2, oy = cy + (ch - dh) / 2;
     int x0c = ox < 0 ? -ox : 0, x1c = ox + dw > c->w ? c->w - ox : dw;   // columns of the tile that land inside the canvas
     if (x1c <= x0c) return f;
     for (int y = 0; y < dh; y++) {
         int Y = oy + y; if (Y < 0 || Y >= c->h) continue;
         uint32_t *dst = c->px + (size_t)Y * c->w + ox;
-        if (f >= 1) {   // enlargement: nearest source pixel, stepped in 16.16 fixed point (no per-pixel division)
+        if (up) {   // nearest source pixel, stepped in 16.16 fixed point (no per-pixel division)
             const uint32_t *row = src + (size_t)((long)y * sh / dh) * stride;
             const uint32_t step = (uint32_t)(((uint64_t)sw << 16) / (uint32_t)dw);
             uint32_t sx = step * (uint32_t)x0c;
             for (int x = x0c; x < x1c; x++, sx += step) dst[x] = row[sx >> 16] | 0xff000000u;
-        } else {        // reduction by d: mean of a d x d block
-            int d = -f, yy = y * d;
+        } else {    // mean of the source block under the destination pixel
+            int j0 = (int)((long)y * sh / dh), j1 = (int)((long)(y + 1) * sh / dh); if (j1 <= j0) j1 = j0 + 1;
+            int xs = (int)((long)x0c * sw / dw);
             for (int x = x0c; x < x1c; x++) {
-                int xx = x * d; unsigned r = 0, g = 0, b = 0, n = 0;
-                for (int j = yy; j < yy + d && j < sh; j++) for (int i = xx; i < xx + d && i < sw; i++) { uint32_t q = src[(size_t)j * stride + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
+                int i0 = xs, i1 = (int)((long)(x + 1) * sw / dw); if (i1 <= i0) i1 = i0 + 1; xs = i1;
+                unsigned r = 0, g = 0, b = 0, n = 0;
+                for (int j = j0; j < j1 && j < sh; j++) for (int i = i0; i < i1 && i < sw; i++) { uint32_t q = src[(size_t)j * stride + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
                 dst[x] = n ? 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n) : 0xff000000u;
             }
         }
