@@ -66,15 +66,25 @@ int dp_bizhawk_prepare(const char *wbx, char **bh_out, char **hawk_out) {
 }
 
 pid_t dp_bizhawk_spawn(const char *bh, const char *hawk, const char *core, const char *rom, const char *masks, const char *out, long n, const Strv *extra_env, const char *log) {
-    Proc p = {0};
+    // `deepeel desync ingest` supervises the producer: the frames come back through the generic pipe (src/core/refpipe.h) and it
+    // writes the DSY3, the .scr and the Watch tile; the pid returned is the supervisor's, it exits once `out` is complete.
+    Proc p = {0}; char *self = du_self_exe(), *pipe = du_fmt("%s.pipe", out), *feed = NULL;
+    for (int i = 0; extra_env && i < extra_env->n; i++) if (!strncmp(extra_env->v[i], "BIZHAWK_FEED=", 13)) feed = (char *)extra_env->v[i] + 13;
+    sv_add(&p.argv, self ? self : "deepeel"); sv_add(&p.argv, "desync"); sv_add(&p.argv, "ingest"); sv_add(&p.argv, pipe); sv_add(&p.argv, out);
+    sv_add(&p.argv, "--last"); sv_addf(&p.argv, "%ld", n);
+    if (feed) { sv_add(&p.argv, "--feed"); sv_add(&p.argv, feed); }
+    sv_add(&p.argv, "--");
     sv_add(&p.argv, "mono"); sv_add(&p.argv, bh); sv_add(&p.argv, core); sv_add(&p.argv, rom); sv_add(&p.argv, masks); sv_add(&p.argv, out); sv_addf(&p.argv, "%ld", n);
     char *ld = du_fmt("LD_LIBRARY_PATH=%s/Assets/dll", hawk); sv_add(&p.env, ld); free(ld);
+    if (!strcmp(core, "ngp")) sv_add(&p.env, "DEEPEEL_DSY_SNAP=1");   // one block per record: the stream is a single 1 KiB domain
     char *p2 = du_fmt("%s.p2", masks);   // the second controller, when the movie has one (BIZHAWK_MASKS_P2)
     if (du_is_file(p2)) sv_addf(&p.env, "BIZHAWK_MASKS_P2=%s", p2);
     free(p2);
     for (int i = 0; extra_env && i < extra_env->n; i++) sv_add(&p.env, extra_env->v[i]);
     p.log = log;
-    return du_spawn(&p, NULL);
+    pid_t pid = du_spawn(&p, NULL);
+    free(self); free(pipe);
+    return pid;
 }
 
 // writes the first controller's masks to `path` (n frames) and, when the movie drives a second pad, `path`.p2

@@ -310,16 +310,15 @@ internal sealed class SatDisc : IDiscAsset
 					dbg.MemoryCallbacks.Add(new MemoryCallback(scope, MemoryCallbackType.Write, "dsyw", (a, v, fl) => { sinkW.PutWrite(a, (ushort)v); return null; }, null, null));
 				}
 			}
-			using var w = new BinaryWriter(File.Create(args[3]));
-			// DEEPEEL_DSY_SNAP=N (default 30): DSY3, a full block every N records and changed byte runs in between; 1 = plain DSY1
-			uint snapN = uint.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_DSY_SNAP"), out var sn) ? sn : 30u;
-			if (system == "ngp") snapN = 1;
-			var prevBlk = new Dictionary<string, byte[]>(); uint since = 0;
+			// frames go to the generic reference-frame pipe (src/core/refpipe.h): `deepeel desync ingest` writes the DSY3, the .scr and the
+			// Watch tile.  It is the supervisor that started this process and sets DEEPEEL_REF_PIPE.
+			var pipePath = Environment.GetEnvironmentVariable("DEEPEEL_REF_PIPE");
+			if (string.IsNullOrEmpty(pipePath)) { Console.Error.WriteLine("bizhawk_dsy: run it through `deepeel desync ingest PIPE OUT -- mono bizhawk_dsy.exe ...` (DEEPEEL_REF_PIPE unset)"); Environment.Exit(2); }
+			using var pipe = new FileStream(pipePath, FileMode.Open, FileAccess.Write, FileShare.None, 1 << 16);
+			pipe.Write(Encoding.ASCII.GetBytes("DRP1"), 0, 4);
 			var captureBuffers = new Dictionary<string, byte[]>();
 			var blockNames = new Dictionary<string, byte[]>();
-			var runs = new List<(int s, int e)>();
-			if (snapN > 1) { w.Write(Encoding.ASCII.GetBytes("DSY3")); w.Write((byte)0); w.Write(snapN); }
-			else w.Write(Encoding.ASCII.GetBytes("DSY1"));
+			var body = new MemoryStream(1 << 20); var bw = new BinaryWriter(body); int blocksInRecord = 0;
 			byte[] CaptureBuffer(string blk, long size)
 			{
 				if (!captureBuffers.TryGetValue(blk, out var buf) || buf == null || buf.LongLength != size)
@@ -329,33 +328,9 @@ internal sealed class SatDisc : IDiscAsset
 			void WriteBlk(string blk, byte[] buf)
 			{
 				if (!blockNames.TryGetValue(blk, out var bn)) blockNames.Add(blk, bn = Encoding.ASCII.GetBytes(blk));
-				w.Write((byte)bn.Length); w.Write(bn);
-				if (snapN <= 1) { w.Write((uint)buf.Length); w.Write(buf); return; }
-				prevBlk.TryGetValue(blk, out var old);
-				bool diff = since % snapN != 0 && old != null && old.Length == buf.Length;
-				w.Write((byte)(diff ? 1 : 0)); w.Write((uint)buf.Length);
-				if (!diff) w.Write(buf);
-				else if (buf.AsSpan().SequenceEqual(old)) w.Write(0u);
-				else
-				{
-					runs.Clear();
-					int len = buf.Length, i = 0;
-					while (i < len && buf[i] == old[i]) i++;
-					while (i < len)
-					{
-						int e = i + 1;
-						for (;;) { int nd = e; while (nd < len && buf[nd] == old[nd]) nd++; if (nd >= len || nd - e >= 16) break; e = nd + 1; }
-						runs.Add((i, e)); i = e; while (i < len && buf[i] == old[i]) i++;
-					}
-					w.Write((uint)runs.Count);
-					foreach (var (rs, re) in runs) { w.Write((uint)rs); w.Write((uint)(re - rs)); w.Write(buf, rs, re - rs); }
-				}
-				prevBlk[blk] = buf;
-				captureBuffers[blk] = old;
+				bw.Write((byte)bn.Length); bw.Write(bn); bw.Write((uint)buf.Length); bw.Write(buf); blocksInRecord++;
 			}
-			var scrPath = Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_OUT"); BinaryWriter scrOut = null;
-			int scrEvery = int.TryParse(Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_EVERY"), out var se) && se > 0 ? se : 1;
-			if (!string.IsNullOrEmpty(scrPath)) { scrOut = new BinaryWriter(File.Create(scrPath)); scrOut.Write(Encoding.ASCII.GetBytes("DSC1")); }
+			bool wantScreen = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DEEPEEL_SCREEN_OUT"));
 			for (int f = 0; f < frames; f++)
 			{
 				curF = f + 1; if (addPad != null && curF == ptLo - 1) { addPad(); addPad = null; }
@@ -398,37 +373,32 @@ internal sealed class SatDisc : IDiscAsset
 					foreach (var p in vb2) { ms2.WriteByte((byte)((p >> 16) & 0xFF)); ms2.WriteByte((byte)((p >> 8) & 0xFF)); ms2.WriteByte((byte)(p & 0xFF)); }
 					File.WriteAllBytes(System.IO.Path.Combine(ppmDir, "f" + (f + 1).ToString("D6") + ".ppm"), ms2.ToArray());
 				}
-				// DEEPEEL_SCREEN_OUT=<file> (DEEPEEL_SCREEN_EVERY=n): the frame's screen as a DSC1 record (src/core/screencmp.h), compared by `desync run`
-				if (scrOut != null && (f + 1) % scrEvery == 0)
+				body.SetLength(0); blocksInRecord = 0;
+				if (feed != null || wantScreen)   // the reserved "@screen" block: u16 width, u16 height, BGRA pixels (the reader writes the .scr and the Watch tile)
 				{
 					var vbs = vp.GetVideoBuffer(); int sw = vp.BufferWidth, sh = vp.BufferHeight;
-					scrOut.Write((uint)(f + 1)); scrOut.Write((ushort)sw); scrOut.Write((ushort)sh);
-					for (int i = 0; i < sw * sh; i++) { int q = vbs[i]; scrOut.Write((ushort)((((q >> 19) & 31) << 11) | (((q >> 10) & 63) << 5) | ((q >> 3) & 31))); }
-					scrOut.Flush();
+					var shot = new byte[4 + sw * sh * 4];
+					shot[0] = (byte)sw; shot[1] = (byte)(sw >> 8); shot[2] = (byte)sh; shot[3] = (byte)(sh >> 8);
+					Buffer.BlockCopy(vbs, 0, shot, 4, sw * sh * 4);
+					WriteBlk("@screen", shot);
 				}
 				if (feed != null)
 				{
-					int bw = vp.BufferWidth, bh = vp.BufferHeight, sx = (bw + 425) / 426, sy = (bh + 261) / 262, ow = bw / sx, oh = bh / sy;
-					var vb = vp.GetVideoBuffer();
-					if (Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_LOG") != null && f % (int.TryParse(Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_EVERY"), out var ve) && ve > 0 ? ve : 100) == 0) { int nz = 0; foreach (var p in vb) if ((p & 0xFFFFFF) != 0) nz++; Console.Error.WriteLine("video f=" + f + " " + bw + "x" + bh + " nonblack=" + nz + " pad=" + mask1.ToString("x2")); }
-					uint seq = feed.ReadUInt32(4);
-					feed.Write(4, seq + 1);
-					for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) feed.Write(36 + (y * ow + x) * 4, (uint)vb[y * sy * bw + x * sx] | 0xFF000000u);
-					feed.Write(8, (uint)Math.Max(f + 1 - dl, 0)); feed.Write(12, (uint)(frames - dl)); feed.Write(16, (uint)ow); feed.Write(20, (uint)oh); feed.Write(24, f + 1 == frames ? 1u : 0u);   // done=1 on the movie's last frame
-					feed.Write(4, seq + 2);
+					if (Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_LOG") != null && f % (int.TryParse(Environment.GetEnvironmentVariable("BIZHAWK_VIDEO_EVERY"), out var ve) && ve > 0 ? ve : 100) == 0) { var vb = vp.GetVideoBuffer(); int nz = 0; foreach (var p in vb) if ((p & 0xFFFFFF) != 0) nz++; Console.Error.WriteLine("video f=" + f + " " + vp.BufferWidth + "x" + vp.BufferHeight + " nonblack=" + nz + " pad=" + mask1.ToString("x2")); }
 					worked += (DateTime.UtcNow - tf).TotalSeconds;
-					feed.Write(32, (uint)((f + 1) / Math.Max(worked, 1e-3) * 10));   // speed without the pacing sleeps, tenths of frames/s
+					var fb = new byte[16];   // the "@feed" block: frame shown, total, done on the movie's last frame, speed without the pacing sleeps (tenths of frames/s)
+					BitConverter.GetBytes((uint)Math.Max(f + 1 - dl, 0)).CopyTo(fb, 0); BitConverter.GetBytes((uint)(frames - dl)).CopyTo(fb, 4);
+					BitConverter.GetBytes(f + 1 == frames ? 1u : 0u).CopyTo(fb, 8); BitConverter.GetBytes((uint)((f + 1) / Math.Max(worked, 1e-3) * 10)).CopyTo(fb, 12);
+					WriteBlk("@feed", fb);
 					var due = syncFeed ? TimeSpan.Zero : t0.AddSeconds((f + 1) / (double)feedFps) - DateTime.UtcNow;
 					if (due > TimeSpan.Zero) Thread.Sleep(due);
 				}
-				w.Write((uint)(f + 1)); w.Write((ushort)(system == "ngp" ? 1 : picked.Count + (system == "sat" ? 1 : 0)));
 				if (system == "ngp")
 				{
 					var buf = new byte[ngpLen];
 					if (lo == 0 && hi >= ngpLen) ngpDom.BulkPeekByte(ngpBase.RangeToExclusive(ngpBase + ngpLen), buf);
 					else for (long a = 0; a < ngpLen; a++) buf[a] = ngpDom.PeekByte(ngpBase + a);
-					var bn = Encoding.ASCII.GetBytes("wram");
-					w.Write((byte)bn.Length); w.Write(bn); w.Write((uint)ngpLen); w.Write(buf);
+					WriteBlk("wram", buf);
 				}
 				else
 				{
@@ -448,8 +418,12 @@ internal sealed class SatDisc : IDiscAsset
 						WriteBlk("image", img);
 					}
 				}
-				since++;
+				bw.Flush();
+				var rh = new byte[10];   // u32 frame, u32 size, u16 block count
+				BitConverter.GetBytes((uint)(f + 1)).CopyTo(rh, 0); BitConverter.GetBytes((uint)(2 + body.Length)).CopyTo(rh, 4); BitConverter.GetBytes((ushort)blocksInRecord).CopyTo(rh, 8);
+				pipe.Write(rh, 0, 10); pipe.Write(body.GetBuffer(), 0, (int)body.Length);
 			}
+			pipe.Flush();
 			if (traceSink != null) traceSink.Close();
 		}
 	}

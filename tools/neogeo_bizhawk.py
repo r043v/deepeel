@@ -156,7 +156,6 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
     env = os.environ.copy()
     env.update(
         DP_NG_REF_WORK=str(work),
-        DP_NG_PIPE=str(work / "frames.pipe"),
         DP_NG_FIRST=str(first),
         DP_NG_LAST=str(last),
         DP_NG_MOVIE_FRAMES=str(frames),
@@ -177,37 +176,17 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
     env["DP_NG_FIRST"] = str(capture_first)
     temporary = work / "stream.dsy"
     pipe_path = work / "frames.pipe"
-    env["DP_NG_PIPE"] = str(pipe_path)
     keep = os.environ.get("DP_NG_CAPTURE_DOMAINS")   # a long movie needs it: bz_* device dumps alone are ~0.9 MB/frame
-    ingest_env = dict(os.environ, **({"DEEPEEL_DSY_DOMAINS": keep} if keep else {}))
-    # the executable's generic frame-pipe reader (src/core/refpipe.c) owns the pipe, the DSY3 record and the Watch feed
-    ingest_cmd = [shutil.which("deepeel") or "build/deepeel", "desync", "ingest", str(pipe_path), str(temporary),
-                  "--first", str(first), "--last", str(last)]
+    ingest_env = dict(env, **({"DEEPEEL_DSY_DOMAINS": keep} if keep else {}))
+    # `deepeel desync ingest` (src/core/refpipe.c) is the supervisor: it owns the pipe, runs EmuHawk, writes the DSY3 and feeds the Watch
+    ingest = [os.path.abspath(shutil.which("deepeel") or "build/deepeel"), "desync", "ingest", str(pipe_path.resolve()), str(temporary.resolve()),
+              "--first", str(first), "--last", str(last), "--aligned", "--screen-as", "image"]
     if feed_path:
-        ingest_cmd += ["--feed", feed_path]
-    with subprocess.Popen(ingest_cmd, env=ingest_env) as reader:
-        for _ in range(500):   # the reader creates the pipe before anything writes
-            if pipe_path.exists() or reader.poll() is not None:
-                break
-            time.sleep(0.01)
-        with subprocess.Popen(cmd, cwd=directory, env=env, start_new_session=True) as proc:
-            try:
-                while reader.poll() is None:
-                    failed = work / "hook-error"
-                    if failed.is_file():
-                        raise ValueError(failed.read_text())
-                    if proc.poll() is not None and not (work / "done").is_file():
-                        raise ValueError(f"EmuHawk exited before the last frame ({proc.returncode})")
-                    time.sleep(0.2)
-                if reader.returncode != 0:
-                    raise ValueError(f"frame reader failed ({reader.returncode})")
-                status = proc.wait(timeout=30)
-            except BaseException:
-                if proc.poll() is None:
-                    os.killpg(proc.pid, signal.SIGTERM)
-                if reader.poll() is None:
-                    reader.terminate()
-                raise
+        ingest += ["--feed", os.path.abspath(feed_path)]
+    status = subprocess.run(ingest + ["--", *cmd], cwd=directory, env=ingest_env).returncode
+    if status:
+        failed = work / "hook-error"
+        raise ValueError(failed.read_text() if failed.is_file() else f"EmuHawk capture failed ({status})")
     done = work / "done"
     if not done.is_file() or int(done.read_text()) != last:
         raise ValueError(f"EmuHawk capture incomplete ({status})")

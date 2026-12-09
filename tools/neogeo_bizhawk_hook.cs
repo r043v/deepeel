@@ -97,27 +97,27 @@ public sealed class NeoGeoCapture : ToolFormBase, IExternalToolForm
         return screen;
     }
 
-    // frames travel through a named pipe (DP_NG_PIPE) read by `deepeel desync ingest` (src/core/refpipe.h, wire format DRP1):
+    // frames travel through a named pipe (DEEPEEL_REF_PIPE) read by `deepeel desync ingest` (src/core/refpipe.h, wire format DRP1):
     // no per-frame file, the reader's pace is the back-pressure.  The picture goes in as one more block, "image".
     private Stream pipe;
     private void Send(int frame, byte[] mame, byte[] picture)
     {
         if (pipe == null)
         {
-            pipe = new FileStream(Environment.GetEnvironmentVariable("DP_NG_PIPE"), FileMode.Open, FileAccess.Write, FileShare.None, 1 << 16);
-            var header = new byte[] { (byte)'D', (byte)'R', (byte)'P', (byte)'1', 5, (byte)'i', (byte)'m', (byte)'a', (byte)'g', (byte)'e',
-                                      0x40, 0x01, 0xE0, 0x00 };   // screen block "image", 320 x 224
-            pipe.Write(header, 0, header.Length);
+            pipe = new FileStream(Environment.GetEnvironmentVariable("DEEPEEL_REF_PIPE"), FileMode.Open, FileAccess.Write, FileShare.None, 1 << 16);
+            pipe.Write(new byte[] { (byte)'D', (byte)'R', (byte)'P', (byte)'1' }, 0, 4);
         }
+        // the picture is the reserved "@screen" block: u16 width, u16 height, BGRA pixels (picture = u32 width, u32 height, pixels)
         int pixels = picture.Length - 8;
         int count = mame[0] | mame[1] << 8;
-        var record = new byte[mame.Length + 1 + 5 + 4 + pixels];
+        var record = new byte[mame.Length + 1 + 7 + 4 + 4 + pixels];
         Buffer.BlockCopy(mame, 0, record, 0, mame.Length);
         record[0] = (byte)((count + 1) & 0xFF); record[1] = (byte)((count + 1) >> 8);
         int at = mame.Length;
-        record[at++] = 5;
-        foreach (char c in "image") record[at++] = (byte)c;
-        BitConverter.GetBytes(pixels).CopyTo(record, at); at += 4;
+        record[at++] = 7;
+        foreach (char c in "@screen") record[at++] = (byte)c;
+        BitConverter.GetBytes(pixels + 4).CopyTo(record, at); at += 4;
+        record[at++] = picture[0]; record[at++] = picture[1]; record[at++] = picture[4]; record[at++] = picture[5];
         Buffer.BlockCopy(picture, 8, record, at, pixels);
         var head = new byte[8];
         BitConverter.GetBytes(frame).CopyTo(head, 0);
