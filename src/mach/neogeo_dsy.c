@@ -32,6 +32,11 @@ void dp_ng_trace(DpNeoGeo *d, const NgEvent *e)
     hv = (hv ^ m ^ (m >> 29)) * UINT64_C(1099511628211);
     *h = hv;
     if (!d->raw_events || d->failed) return;
+    {   /* rows of frames before the first captured one are never written: do not buffer them */
+        static uint64_t from = UINT64_MAX;
+        if (from == UINT64_MAX) { const char *f = getenv("DEEPEEL_DSY_FROM"); from = f ? strtoull(f, NULL, 10) : 0; }
+        if (from && ng_state(d->ng)->frame + 1 < from) return;
+    }
     uint8_t row[28], *p = row;
     le(&p, e->cycle, 8);
     le(&p, e->kind, 1);
