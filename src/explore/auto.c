@@ -471,9 +471,20 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
         if (!un->u || !un->inf || !un->prov) { fclose(f); return 0; }
         un->n = hd[1];
     }
-    uint8_t *b = malloc(un->n); size_t added = 0;
+    static uint8_t *mbuf; static size_t mcap;   // one scratch buffer for every merge (callers hold g_merge_mu)
+    if (mcap < un->n) { free(mbuf); mbuf = malloc(un->n); mcap = mbuf ? un->n : 0; }
+    uint8_t *b = mbuf; size_t added = 0;
     if (b && fread(b, 1, un->n, f) == un->n) {
-        for (size_t i = 0; i < un->n; i++) {   // gain: bytes that get their first evidence other than forced execution
+        size_t i = 0;   // gain: bytes that get their first evidence other than forced execution; eight bytes at a time, a word with nothing new is skipped
+        for (; i + 8 <= un->n; i += 8) {
+            uint64_t bw, uw; memcpy(&bw, b + i, 8); memcpy(&uw, un->u + i, 8);
+            if (!(bw & ~uw)) continue;
+            for (size_t k = i; k < i + 8; k++) {
+                if ((b[k] & ~DP_CORE_FORCED) && !(un->u[k] & ~DP_CORE_FORCED)) added++;
+                if (b[k] & ~un->u[k]) { un->u[k] |= b[k]; un->revision++; }
+            }
+        }
+        for (; i < un->n; i++) {
             if ((b[i] & ~DP_CORE_FORCED) && !(un->u[i] & ~DP_CORE_FORCED)) added++;
             if (b[i] & ~un->u[i]) { un->u[i] |= b[i]; un->revision++; }
         }
@@ -488,7 +499,7 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
             if (fseek(f, skip, SEEK_CUR)) break;
         }
     }
-    free(b); fclose(f);
+    fclose(f);
     return added;
 }
 static pthread_mutex_t g_merge_mu = PTHREAD_MUTEX_INITIALIZER;   // one merge at a time: the supervisor and the live merge thread both fold flags into the unions
@@ -1252,6 +1263,7 @@ static void *live_merge_main(void *arg) {
             size_t a = merge_flags(sib ? &m->other[t->movie] : m->un, t->live);
             t->live_stamp = st; t->gain += a;
             if (a && sib) m->other_new = 1;
+            usleep(40000);   // one worker at a time, spaced out: no burst of 28 MB reads
         }
         for (int k = 0; k < 5 && !m->stop; k++) usleep(100000);
     }

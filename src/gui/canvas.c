@@ -42,16 +42,23 @@ int dp_canvas_fit(int w, int h, int cw, int ch, int *dw, int *dh) {
 int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int sw, int sh) {
     int dw, dh, f = dp_canvas_fit(sw, sh, cw, ch, &dw, &dh);
     int ox = cx + (cw - dw) / 2, oy = cy + (ch - dh) / 2;
-    for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) {
-        int X = ox + x, Y = oy + y; if (X < 0 || Y < 0 || X >= c->w || Y >= c->h) continue;
-        uint32_t v;
-        if (f >= 1) v = src[(size_t)(y / f) * sw + x / f];
-        else {
-            int d = -f, x0 = x * d, y0 = y * d; unsigned r = 0, g = 0, b = 0, n = 0;
-            for (int j = y0; j < y0 + d && j < sh; j++) for (int i = x0; i < x0 + d && i < sw; i++) { uint32_t p = src[(size_t)j * sw + i]; r += (p >> 16) & 255; g += (p >> 8) & 255; b += p & 255; n++; }
-            v = n ? 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n) : 0xff000000u;
+    int x0c = ox < 0 ? -ox : 0, x1c = ox + dw > c->w ? c->w - ox : dw;   // columns of the tile that land inside the canvas
+    if (x1c <= x0c) return f;
+    for (int y = 0; y < dh; y++) {
+        int Y = oy + y; if (Y < 0 || Y >= c->h) continue;
+        uint32_t *dst = c->px + (size_t)Y * c->w + ox;
+        if (f >= 1) {   // integer zoom: one source pixel repeated f times, no per-pixel division
+            const uint32_t *row = src + (size_t)(y / f) * sw;
+            int sx = x0c / f, rep = x0c % f;
+            for (int x = x0c; x < x1c; x++) { dst[x] = row[sx] | 0xff000000u; if (++rep == f) { rep = 0; sx++; } }
+        } else {        // reduction by d: mean of a d x d block
+            int d = -f, yy = y * d;
+            for (int x = x0c; x < x1c; x++) {
+                int xx = x * d; unsigned r = 0, g = 0, b = 0, n = 0;
+                for (int j = yy; j < yy + d && j < sh; j++) for (int i = xx; i < xx + d && i < sw; i++) { uint32_t q = src[(size_t)j * sw + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
+                dst[x] = n ? 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n) : 0xff000000u;
+            }
         }
-        c->px[(size_t)Y * c->w + X] = v | 0xff000000u;
     }
     return f;
 }
