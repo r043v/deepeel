@@ -13,7 +13,7 @@
 void *monitor_main(void *arg) {
     Shared *sh = arg;
     unsigned secs = sh->cfg->progress_secs, t = 0;
-    time_t t0 = time(NULL); long last_snap = 0;
+    time_t t0 = time(NULL); long last_snap = 0, last_live = -1000;
     while (!__atomic_load_n(&sh->stop_monitor, __ATOMIC_RELAXED)) {
         struct timespec ts = {0, 100000000};
         nanosleep(&ts, NULL);
@@ -34,8 +34,9 @@ void *monitor_main(void *arg) {
                 el / 60, el % 60, st, el ? st / 1e6 / el : 0.0,
                 (unsigned long long)__atomic_load_n(&sh->paths_done, __ATOMIC_RELAXED), qn, act, nat, forced,
                 sh->cfg->max_total ? "" : " (no step limit)");
-        if (sh->cfg->live_flags) {   // supervisor feed: header "COV1"+size, then one flag byte per ROM index (read-while-written is harmless: flags only grow)
+        if (sh->cfg->live_flags && el - last_live >= 10) {   // supervisor feed, every 10 s (the finished run's coverage.bin carries the rest): header "COV1"+size, then one flag byte per ROM index (read-while-written is harmless: flags only grow)
             char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", sh->cfg->live_flags);
+            last_live = el;
             FILE *lf = dp_zopen(tmp, "wb");
             if (lf) {
                 uint32_t hd[2] = { 0x31564F43u, (uint32_t)sh->out->rom_size };

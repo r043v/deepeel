@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <pthread.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -461,7 +462,7 @@ static void prof_save(const char *outdir) {
     for (unsigned w = 0; w < 65536; w++) if (g_prof[w >> 3] & (1u << (w & 7))) { fprintf(f, "%04x\n", w); n++; }
     if (fclose(f) || !n || rename(t, p)) unlink(t);
 }
-static size_t merge_flags(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
+static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
     if (fread(hd, 4, 2, f) != 2 || hd[0] != 0x31564F43u || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); return 0; }
@@ -489,6 +490,10 @@ static size_t merge_flags(Union *un, const char *path) {   // header "COV1" + si
     }
     free(b); fclose(f);
     return added;
+}
+static pthread_mutex_t g_merge_mu = PTHREAD_MUTEX_INITIALIZER;   // one merge at a time: the supervisor and the live merge thread both fold flags into the unions
+static size_t merge_flags(Union *un, const char *path) {
+    pthread_mutex_lock(&g_merge_mu); size_t r = merge_flags_unlocked(un, path); pthread_mutex_unlock(&g_merge_mu); return r;
 }
 // Each ROM byte counts once.  Observed while running: code (executed by a natural path), else data (read, copied,
 // decompressed).  Proven without running: code reached by direct transfers from executed code.  Suspect: forced (only
@@ -1213,6 +1218,27 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
             (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses);
 }
 
+// Live merge thread: folds each running child's live flags into the unions off the supervisor/window thread
+// (decompression and the 28 MB ORs no longer stall the blit).  A file is read again only when its mtime moved.
+typedef struct { Task *tk; const Stack *stk; Union *un, *other; const Movie *mv; size_t nm; volatile int stop, other_new; } LiveMerge;
+static void *live_merge_main(void *arg) {
+    LiveMerge *m = arg;
+    while (!m->stop) {
+        for (size_t i = 0; i < m->stk->nt && !m->stop; i++) {
+            Task *t = &m->tk[i];
+            if (!running_task(t)) continue;
+            struct stat ls; if (stat(t->live, &ls)) continue;
+            long long st = (long long)ls.st_mtim.tv_sec * 1000000000LL + ls.st_mtim.tv_nsec;
+            if (st == t->live_stamp) continue;
+            int sib = (size_t)t->movie < m->nm && m->mv[t->movie].rom[0];
+            size_t a = merge_flags(sib ? &m->other[t->movie] : m->un, t->live);
+            t->live_stamp = st; t->gain += a;
+            if (a && sib) m->other_new = 1;
+        }
+        for (int k = 0; k < 5 && !m->stop; k++) usleep(100000);
+    }
+    return NULL;
+}
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
     if (boot_profile && (strcmp(platform, "neogeo") || nids != 1 || g_forced_movie || access(boot_profile, R_OK))) {
         fprintf(stderr, "deepeel auto: --boot-profile requires a readable profile and a single Neo Geo --movie-id\n");
@@ -1352,6 +1378,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     uint64_t last_observed = 0;
     int map_dirty = 0;
 
+    LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
+    pthread_t lm_th; int lm_on = pthread_create(&lm_th, NULL, live_merge_main, &lm) == 0;
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
         // 1. reap
@@ -1644,9 +1672,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
 
         // 4. monitor, periodic PNG
         time_t now = time(NULL);
-        for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { struct stat ls; if (stat(tk[i].live, &ls)) continue; long long st = (long long)ls.st_mtim.tv_sec * 1000000000LL + ls.st_mtim.tv_nsec; if (st == tk[i].live_stamp) continue; tk[i].live_stamp = st; size_t a = merge_flags(UNION_OF(&tk[i]), tk[i].live); tk[i].gain += a; if (a && SIBLING(&tk[i])) other_new = 1; }
+        if (lm.other_new) { other_new = 1; lm.other_new = 0; }
         if (other_new && now - t_xpose >= CAMP_XPOSE_SECS) { transpose(&un, rom, other, mv, nm); other_new = 0; t_xpose = now; }
-        size_t total = union_stats(&un).classified;
+        static uint64_t stats_rev = ~0ull; static size_t total_cache;   // the 28 MB stats pass only when the union moved
+        if (un.revision != stats_rev) { stats_rev = un.revision; total_cache = union_stats(&un).classified; }
+        size_t total = total_cache;
         if (now - t_log >= CAMP_LOG_SECS) {
             t_log = now;
             size_t films = 0, films_n = 0, rq = 0, reserve_q = 0, idle_q = 0, sq = 0, fq = 0;
@@ -1712,6 +1742,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
         }
     }
+    if (lm_on) { lm.stop = 1; pthread_join(lm_th, NULL); lm_on = 0; }
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (tk[i].pid && !tk[i].done) { tk[i].cut = 1; if (is_pads(&tk[i])) collect_deep(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]), &deep); }
