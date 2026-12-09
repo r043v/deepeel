@@ -809,10 +809,9 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             if (t->kind == K_MOVIE) { snprintf(l, sizeof l, "source: %.24s%s", mv[t->movie].emu, mv[t->movie].rom[0] ? " | on its own ROM" : ""); dp_canvas_text(c, tx + 2, ty + th + 23, l, 1, 0xffd0b060u); }
             continue;
         }
-        int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th, any = 0;
+        int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th;
         for (int j = 0; j < CAMP_QUADRANTS; j++) {
             Task *t = g->q[j]; if (!t) continue;
-            any++;
             if (f[j].px) dp_canvas_tile(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, f[j].px, (int)f[j].w, (int)f[j].h);
             char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
@@ -825,8 +824,6 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             else snprintf(l, sizeof l, "%s %s %u/%u %uf", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, fps);
             dp_canvas_text(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, l, 1, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
         }
-        snprintf(l, sizeof l, "workers %zu-%zu: %d running", tile * CAMP_QUADRANTS + 1, (tile + 1) * CAMP_QUADRANTS, any);
-        dp_canvas_text(c, tx + 2, ty + th + 23, l, 1, 0xffd0b060u);
     }
     DpLiveWinStatus status = dp_livewin_show(c, "deepeel - live coverage");
     dp_canvas_free(c);
