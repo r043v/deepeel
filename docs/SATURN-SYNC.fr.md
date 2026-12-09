@@ -882,3 +882,10 @@ de B 2345 à B 2390 en trois étapes (+20, +10, +15 trames ; écart échantillon
 logiques en retard sur Saturnus à cet endroit, c'est-à-dire la même zone que le chargement CD décrit plus haut
 (trame physique 2770, crash initial). La suite reste appariée jusqu'à A 2851 / B 3596 (3004 octets). Le décalage
 de 45 trames est le premier écart de rythme à expliquer (durée d'un transfert CD ou d'une décompression).
+
+Relevé CD autour de ce saut (`desync log --saturn-cd --from-a 2600 --from-b 3350 --only-op 10 --only-op 11 --only-op 61`) :
+les deux côtés lisent le même flux (`Get Sector Data`, un secteur par commande, 8 secteurs toutes les 3 trames) à la
+même cadence. Au point d'appariement, B est 44 secteurs (`$06DE` contre `$06B2`) plus loin dans le flux que A. Le
+décalage de 45 trames n'est donc pas une cadence CD différente : les deux lecteurs avancent au même rythme et c'est le
+départ de la lecture qui diffère de 44 secteurs. Reste à trouver quelle commande (Play, seek) a démarré la lecture plus
+tôt côté Saturnus, en remontant le journal CD avant A 2600.
