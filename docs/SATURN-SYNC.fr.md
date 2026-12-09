@@ -952,3 +952,6 @@ boucle d'attente du jeu `060346d2..060346e8` dès la trame 497, m0boy (handoff 6
 Ymir au démarrage du jeu, pas en avance. Le PC `06004000` est atteint à nouveau plus tard par Ymir (rechargement) ; pour Clockwork Knight il faut
 un handoff sur `060346d2` (boucle d'attente) plutôt que sur `06004000`. En capture complète avec `--bios` (sans handoff), m0boy reste figé de la
 trame 76 à 1200 sur `060402e6` : le boot BIOS réel ne démarre pas le jeu dans ce mode (à examiner).
+Essai de calage (handoff Ymir sur `060346d2` trame 483, m0boy handoff 635, `--offset-a` 10 à 14, WRAM basse ignorée) : aucune phase ne tient, WRAM
+(~1200 octets) et `cdlog` divergent dès la première trame comparée. Le journal CD diffère (seek fixe d'Ymir) ; un calage trame à trame de ce jeu
+exige de comparer sur évènements. `desync --search 40` plante (`free(): invalid pointer`), à corriger.
