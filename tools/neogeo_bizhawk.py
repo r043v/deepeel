@@ -199,13 +199,21 @@ def capture(directory, exe, mono, manifest, stream):
     capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items)
 
 
+def work_root():
+    """Per-frame hand-off files (hook dumps, raw screens) live in RAM: DP_NG_REF_WORKDIR, else /dev/shm, else the cwd."""
+    root = os.environ.get("DP_NG_REF_WORKDIR")
+    if root:
+        return root
+    return "/dev/shm" if os.access("/dev/shm", os.W_OK) else os.getcwd()
+
+
 def capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, zip_name=None):
     if os.environ.get("DP_NG_REF_KEEP"):   # debugging: leave the work tree behind
-        work = Path(tempfile.mkdtemp(prefix="neogeo-reference-", dir=Path.cwd()))
+        work = Path(tempfile.mkdtemp(prefix="neogeo-reference-", dir=work_root()))
         print(f"reference work kept: {work}", flush=True)
         _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, work, zip_name)
         return
-    with tempfile.TemporaryDirectory(prefix="neogeo-reference-", dir=os.environ.get("DP_NG_REF_WORKDIR", os.getcwd())) as temp:
+    with tempfile.TemporaryDirectory(prefix="neogeo-reference-", dir=work_root()) as temp:
         _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, out, items, Path(temp), zip_name)
 
 
@@ -313,7 +321,7 @@ def play_run(directory, exe, mono, movie, rom, bios, frames, zip_name):
     """Same hooked EmuHawk as the captures (plugin + Lua), on the real display
     and without any capture: watch the movie play (DP_NG_SPEED = % speed)."""
     from tempfile import mkdtemp
-    work = Path(mkdtemp(prefix="neogeo-play-", dir=os.environ.get("DP_NG_REF_WORKDIR", os.getcwd())))
+    work = Path(mkdtemp(prefix="neogeo-play-", dir=work_root()))
     base = re.sub(r"\.zip$", "", (zip_name or rom.stem), flags=re.I)
     cart = work / f"{re.sub(r'[^a-z0-9]', '', base.lower()) or 'cart'}.zip"
     merge_roms(cart, (rom, bios))
