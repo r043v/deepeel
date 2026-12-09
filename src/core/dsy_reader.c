@@ -91,6 +91,8 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
     uint32_t frame = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; unsigned nb = h[4] | h[5] << 8;
     if (r->check_order && frame <= r->last && r->last) { fprintf(stderr, "%s: out-of-order frame %u\n", r->path, frame); return -1; }
     rec->frame = frame; rec->b = calloc(nb ? nb : 1, sizeof *rec->b);
+    uint8_t patched[UINT16_MAX + 1] = {0};   // record blocks whose base block was already updated in place
+    if (!rec->b) return fail(r, rec, "out of memory", frame, 0);
     for (unsigned k = 0; k < nb; k++) {
         uint8_t nl, lb[4], kind = 0; char name[256];
         if (!rd(r, &nl, 1) || !rd(r, name, nl) || (r->magic == '3' && !rd(r, &kind, 1)) || !rd(r, lb, 4)) return fail(r, rec, "truncated capture", 0, 1);
@@ -127,7 +129,7 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
                 b = &rec->b[rec->n++];
                 memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1);
                 if (!b->d) { free(z); return fail(r, rec, "out of memory", frame, 0); }
-                memcpy(b->d, old->d, len);
+                patched[rec->n - 1] = 1;   // the runs land in the base block (its buffer is kept); the record takes one copy at the end
             }
             if (kind == 1) {   // runs straight from the file
                 uint8_t nb4[4];
@@ -139,7 +141,7 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
                     uint32_t off = rh[0] | rh[1] << 8 | rh[2] << 16 | (uint32_t)rh[3] << 24, n = rh[4] | rh[5] << 8 | rh[6] << 16 | (uint32_t)rh[7] << 24;
                     if ((uint64_t)off + n > len) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
                     if (ftell(r->f) + (long)n > r->size) { free(z); return fail(r, rec, "truncated diff run", frame, 1); }
-                    if (b) { if (fread(b->d + off, 1, n, r->f) != n) { free(z); return fail(r, rec, "truncated domain", frame, 1); } }
+                    if (b) { if (fread(old->d + off, 1, n, r->f) != n) { free(z); return fail(r, rec, "truncated domain", frame, 1); } }
                     else fseek(r->f, (long)n, SEEK_CUR);
                 }
             } else {   // packed runs (kind 2): u32 count + entries inside the LZ4 stream
@@ -153,11 +155,12 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
                     const uint32_t off = s[0] | s[1] << 8 | s[2] << 16 | (uint32_t)s[3] << 24, n = s[4] | s[5] << 8 | s[6] << 16 | (uint32_t)s[7] << 24;
                     s += 8;
                     if ((uint64_t)off + n > len || s + n > end) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
-                    if (b) memcpy(b->d + off, s, n);
+                    if (b) memcpy(old->d + off, s, n);
                     s += n;
                 }
             }
             free(z);
+            if (b) memcpy(b->d, old->d, len);
             continue;
         }
         const uint8_t *payload = kind == 2 ? z + 1 : NULL;
@@ -170,12 +173,17 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
         else if (len && fread(b->d, 1, len, r->f) != len) { free(z); return fail(r, rec, "truncated domain", frame, 1); }
         free(z);
     }
-    if (r->magic == '3') {   // the next record's diffs apply to this one
-        dsy_rec_free(&r->base);
-        r->base.n = rec->n; r->base.b = calloc(rec->n ? rec->n : 1, sizeof *r->base.b);
-        for (unsigned i = 0; r->base.b && i < rec->n; i++) {
-            r->base.b[i] = rec->b[i]; r->base.b[i].d = malloc(rec->b[i].len ? rec->b[i].len : 1);
-            if (r->base.b[i].d) memcpy(r->base.b[i].d, rec->b[i].d, rec->b[i].len);
+    if (r->magic == '3') {   // the next record's diffs apply to this one: keep the base blocks, refresh the ones not patched in place
+        DsyBlk *nbk = calloc(rec->n ? rec->n : 1, sizeof *nbk);
+        if (nbk) {
+            for (unsigned i = 0; i < rec->n; i++) {
+                DsyBlk *o = (DsyBlk *)dsy_find(&r->base, rec->b[i].name);
+                if (o && o->len == rec->b[i].len) { nbk[i] = *o; o->d = NULL; if (!patched[i]) memcpy(nbk[i].d, rec->b[i].d, rec->b[i].len); continue; }
+                nbk[i] = rec->b[i]; nbk[i].d = malloc(rec->b[i].len ? rec->b[i].len : 1);
+                if (nbk[i].d) memcpy(nbk[i].d, rec->b[i].d, rec->b[i].len);
+            }
+            dsy_rec_free(&r->base);
+            r->base.n = rec->n; r->base.b = nbk;
         }
     }
     r->last = frame;
