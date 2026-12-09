@@ -969,3 +969,7 @@ Logo BIOS (m0boy, `--tas`, trames 100-200) : ≈ 1000 itérations par trame de b
 `FFFFFF00/04/10/14`) ; la trace d'accès d'Ymir (`region()` de `ymir_hwtrace`) n'inclut pas l'on-chip SH-2, donc pas de comparaison possible. Le DIVU de
 m0boy est instantané (pas de latence de 39 cycles, `sh2.c` `divu_write`) : un écart de cadence du logo vient plutôt du nombre d'itérations (quotient
 dépendant d'une horloge ou d'un compteur FRT) que de la latence. À faire : tracer l'on-chip côté Ymir et comparer les valeurs lues de FRT/DIVU.
+`ymir_hwtrace` : `YMIR_COUNT_PC=HEX` imprime sur stderr, par trame, le nombre d'exécutions de ce PC (SH-2 maître). Boucle du logo `0603a8a4` : même
+cadence des deux côtés (904 itérations par paire de trames) ; m0boy démarre l'animation à la trame 87 et la termine à 295 (208 trames), Ymir de 95 à 332
+(237 trames). Le logo n'explique donc pas l'avance d'Ymir au démarrage du jeu (497 contre 647) : l'écart se forme après l'animation (phases
+`06011214..0601125c`, lectures disque), à comparer avec le même compteur sur les PC de ces boucles.

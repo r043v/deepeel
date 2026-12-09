@@ -31,6 +31,7 @@ static uint32 g_frame, g_pc, g_cpu;
 // --ignore-word 1 --ignore-word 5` (clock and source numbering differ between cores).
 static uint8 g_irq[256][16];
 static uint32 g_irq_total;
+static uint32 g_count_pc = 0, g_count = 0;   // YMIR_COUNT_PC=HEX: executions of this PC per frame (master), printed on stderr
 struct PcTracer final : debug::ISH2Tracer {
     uint32 cpu;
     uint32 handoff_pc = 0;
@@ -39,6 +40,7 @@ struct PcTracer final : debug::ISH2Tracer {
     void ExecuteInstruction(uint32 pc, uint16, bool) override {
         g_pc = pc;
         g_cpu = cpu;
+        if (g_count_pc && !cpu && (pc & 0x1fffffffu) == g_count_pc) g_count++;
         if (handoff_pc && (pc & 0x1fffffffu) == handoff_pc) {
             handoff_pc = 0;
             handoff(pc);
@@ -145,6 +147,7 @@ int main(int argc, char **argv) {
     port.ConnectControlPad();   // after the reset: the drive reports the new disc to the BIOS like a closed tray
     saturn.SMPC.GetRTC().SetDateTime({1993, 12, 31, 5, 23, 59, 59});
     fprintf(stderr, "tray open: %d\n", (int)saturn.IsTrayOpen());
+    if (const char *c = getenv("YMIR_COUNT_PC")) g_count_pc = (uint32)strtoul(c, nullptr, 16);
     PcTracer master(0), slave(1);
     saturn.masterSH2.UseTracer(&master);
     saturn.slaveSH2.UseTracer(&slave);
@@ -205,6 +208,7 @@ int main(int argc, char **argv) {
         g_frame = (uint32)i;
         if (pad_file) { uint8_t b[2] = {0, 0}; g_pad_mask = fread(b, 1, 2, pad_file) == 2 ? (uint16_t)(b[0] | b[1] << 8) : 0; }
         saturn.RunFrame();
+        if (g_count_pc) { fprintf(stderr, "pccount %d %u\n", i + 1, g_count); g_count = 0; }
         if (out.f && !handoff_pc) ok = capture((uint32)i + 1, 0);
     }
     if (handoff_pc && !reached) {
