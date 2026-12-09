@@ -1644,7 +1644,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
 
         // 4. monitor, periodic PNG
         time_t now = time(NULL);
-        for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { size_t a = merge_flags(UNION_OF(&tk[i]), tk[i].live); tk[i].gain += a; if (a && SIBLING(&tk[i])) other_new = 1; }
+        for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { struct stat ls; if (stat(tk[i].live, &ls)) continue; long long st = (long long)ls.st_mtim.tv_sec * 1000000000LL + ls.st_mtim.tv_nsec; if (st == tk[i].live_stamp) continue; tk[i].live_stamp = st; size_t a = merge_flags(UNION_OF(&tk[i]), tk[i].live); tk[i].gain += a; if (a && SIBLING(&tk[i])) other_new = 1; }
         if (other_new && now - t_xpose >= CAMP_XPOSE_SECS) { transpose(&un, rom, other, mv, nm); other_new = 0; t_xpose = now; }
         size_t total = union_stats(&un).classified;
         if (now - t_log >= CAMP_LOG_SECS) {

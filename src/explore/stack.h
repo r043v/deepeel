@@ -24,6 +24,7 @@ typedef struct {
     int cut;                       // ended by the campaign's stop: saved as pending
     char ph[12]; unsigned rnd_done, rnd_total; size_t queued;   // from <lfr>.st: current phase, random runs, states queued in the child
     int stalled;                   // movies: the replay ended on stagnation
+    long long live_stamp;    // mtime (ns) of the live flags last merged: an unchanged file is not read again
     size_t gain;             // bytes this child added to its coverage
     unsigned pass; size_t score;   // times this item was played before; what made the snapshot worth playing (bytes found there)
     unsigned depth;                // snapshots between this one and a movie or power-on (0: taken from a film)
