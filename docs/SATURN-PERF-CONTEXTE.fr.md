@@ -66,11 +66,26 @@ comportement, puis gagner du temps CPU.
 
 ## Succès
 
-(rien encore)
+- Spécialisation par opcode (`SATURN_NATIVE_HEADER`, liste des opcodes
+  séquentiels réellement exécutés : 3 147 sur 1 500 trames de Clockwork Knight) :
+  10,80 → 10,12 ms/trame d'émulation (−6 %), capture DSY3 des 1 500 trames
+  identique octet pour octet. Observation de l'outil, une machine. Le gain est
+  faible : le coût de `step_inner` n'est pas l'aiguillage d'opcode. Non gardé en
+  configuration (la liste vient d'un run) ; à générer par `m0recomp` depuis la
+  couverture quand le build natif sera branché.
 
 ## Échecs / pistes éliminées
 
-(rien encore)
+- `swap_side` par échange sur place (au lieu de trois copies) : DSY3 identique,
+  aucun gain (10,80 → 10,84 ms/trame). Le « 14 % » venait d'un profil R-Type
+  Leo ; sur Clockwork l'esclave est peu actif.
+- `saturn_irq_ready` (5,5 %) : déjà gardée par `irq_pending` et TIER/FTCSR ;
+  gain plafonné à 5 % au mieux, non tenté.
+- Profil perf 9 000 trames de Clockwork (9,97 ms/trame) : `step_inner` 32 %,
+  `v1_quad` 12,6 % (VDP1 logiciel, sur GPU dans la fenêtre), `sequential`
+  7,5 %, `dp_dsy_frame` 7,1 % (capture seulement), `fetch` 5,9 %,
+  `saturn_irq_ready` 5,5 %, `advance_frame` 4,7 %. La scène à 0,7× n'est pas
+  dans les 9 000 premières trames de film.
 
 ## GPU par défaut (2026-12-08)
 
