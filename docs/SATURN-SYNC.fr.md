@@ -973,3 +973,10 @@ dépendant d'une horloge ou d'un compteur FRT) que de la latence. À faire : tra
 cadence des deux côtés (904 itérations par paire de trames) ; m0boy démarre l'animation à la trame 87 et la termine à 295 (208 trames), Ymir de 95 à 332
 (237 trames). Le logo n'explique donc pas l'avance d'Ymir au démarrage du jeu (497 contre 647) : l'écart se forme après l'animation (phases
 `06011214..0601125c`, lectures disque), à comparer avec le même compteur sur les PC de ces boucles.
+
+**Premier calage utile, Clockwork Knight (2026-12-09)** : `ymir_hwtrace` avec `YMIR_AFTER=1 YMIR_HANDOFF_PC=60346d2` continue à capturer après le handoff
+(Ymir trame 483). Comparaison `deepeel desync ckh_m0.dsy3 ckh3_ymir.dsy3 --offset-a 12 --domain wram --baseline --ignore wram:0x1d00-0x2000`
+(m0boy handoff 635 sur `06004000`) : la WRAM reste identique pendant 5 trames (la pile BIOS `+1d00..+2000` exclue : 13 octets de pile différents).
+Première divergence à la 6e trame comparée : un bloc de 251 octets à `+5ae02..+5af67` rempli côté m0boy, encore à zéro côté Ymir, donc donnée livrée
+par le CD à un instant différent (seek fixe d'Ymir contre mécanique modélisée de m0boy). Le décalage de 12 trames est celui qui aligne le plus
+longtemps (11 et 13 divergent plus tôt).

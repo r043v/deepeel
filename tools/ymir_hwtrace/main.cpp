@@ -204,12 +204,15 @@ int main(int argc, char **argv) {
         ok = capture(1, pc);
         fprintf(stderr, "Ymir handoff PC=%08x frame=%u\n", pc, g_frame);
     };
-    for (int i = 0; ok && !reached && i < frames; i++) {
+    const bool after = getenv("YMIR_AFTER") != nullptr;   // keep capturing a frame after the hand-off snapshot (frame 2, 3, ...)
+    int after_n = 1;
+    for (int i = 0; ok && (!reached || after) && i < frames; i++) {
         g_frame = (uint32)i;
         if (pad_file) { uint8_t b[2] = {0, 0}; g_pad_mask = fread(b, 1, 2, pad_file) == 2 ? (uint16_t)(b[0] | b[1] << 8) : 0; }
         saturn.RunFrame();
         if (g_count_pc) { fprintf(stderr, "pccount %d %u\n", i + 1, g_count); g_count = 0; }
         if (out.f && !handoff_pc) ok = capture((uint32)i + 1, 0);
+        else if (out.f && after && reached) ok = capture((uint32)++after_n, 0);
     }
     if (handoff_pc && !reached) {
         fprintf(stderr, "Ymir did not reach handoff PC=%08x\n", handoff_pc);
