@@ -21,7 +21,6 @@ typedef struct DpPlatInfo {
     int own_domains;             // the producers declare their own comparison domains (no shared "wram" block)
     int no_pointer_scan;         // exploration commands get --no-pointer-scan
     const char *profile_opt;     // option that makes an exploration write its recompiler profile (the opcodes it executed); NULL = none. The campaign merges them into <out>/coverage.sh2
-    int side_crop;               // picture columns hidden on each side by the live window (the machine's blank border, e.g. Neo Geo 320 -> 304 visible)
 } DpPlatInfo;
 
 const DpPlatInfo *dp_platform_find(const char *id);       // NULL when unknown

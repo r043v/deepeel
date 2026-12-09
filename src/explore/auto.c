@@ -722,21 +722,9 @@ static void *map_render_main(void *arg) {
     }
     return NULL;
 }
-enum { GAP = 4 };   // pixels between the tiles
-// A frame in its cell.  The platform's blank side columns are left out of the cell, except on the last lines (the text row
-// of the machine), which are drawn in full into the gap on both sides.
-static void draw_picture(DpCanvas *c, int tx, int ty, int tw, int th, const LiveFrame *f) {
-    const int w = (int)f->w, h = (int)f->h, cr = plat->side_crop;
-    if (cr <= 0 || w <= 2 * cr) { dp_canvas_tile(c, tx, ty, tw, th, f->px, w, h); return; }
-    const int fw = (int)((long)tw * w / (w - 2 * cr)), m = (fw - tw) / 2, keep = (int)(16L * th / h);   // the full picture is wider than the cell by m on each side
-    dp_canvas_tile(c, tx - m, ty, fw, th, f->px, w, h);
-    const int room = GAP / 2; const uint32_t bg = 0xff15151au;   // the gap between two tiles is shared: only half of it is used on each side
-    dp_canvas_rect(c, tx - m, ty, m, th - keep, bg); dp_canvas_rect(c, tx + tw, ty, m, th - keep, bg);
-    if (m > room) { dp_canvas_rect(c, tx - m, ty, m - room, th, 0xff15151au); dp_canvas_rect(c, tx + tw + room, ty, m - room, th, 0xff15151au); }
-}
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
-    enum { COVINFO = 116, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
+    enum { COVINFO = 116, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
     typedef struct { Task *film, *q[CAMP_QUADRANTS]; } Tile;
     static LiveFrame lf[TILES][CAMP_QUADRANTS]; static Tile tl[TILES]; size_t ns = 0;
     unsigned active = 0;
@@ -772,10 +760,9 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         }
         ns = out;
     }
-    const uint32_t crop = (uint32_t)plat->side_crop, g_mrg[2] = {crop, crop};   // columns the platform hides on each side
     int film_tiles = 0; for (size_t k = 0; k < ns; k++) film_tiles |= tl[k].film != NULL;
     const int INFO = film_tiles ? 32 : 13;   // text under a tile: three lines for a movie tile, one for the others
-    uint32_t w0 = *sw ? *sw - g_mrg[0] - g_mrg[1] : 160, h0 = *sh_ ? *sh_ : 144;
+    uint32_t w0 = *sw ? *sw : 160, h0 = *sh_ ? *sh_ : 144;
     // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
     // window, then the next one to the right
     int aw, ah; const int imposed = dp_livewin_area(&aw, &ah);
@@ -821,7 +808,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         if (g->film) {   // the movie, or an attract run (no input): a full screen
             Task *t = g->film; int att = !strcmp(t->ph, "attract");
             const char *b = "power-on"; if (t->movie < (int)nm) { b = strrchr(mv[t->movie].path, '/'); b = b ? b + 1 : mv[t->movie].path; }
-            if (f[0].px) draw_picture(c, tx, ty, tw, th, &f[0]);
+            if (f[0].px) dp_canvas_tile(c, tx, ty, tw, th, f[0].px, (int)f[0].w, (int)f[0].h);
             unsigned long long fr = f[0].px ? (unsigned long long)f[0].frame : 0; unsigned fps = f[0].px ? live_fps(t, f[0].frame) : 0;
             snprintf(l, sizeof l, "%.40s", b); dp_canvas_text(c, tx + 2, ty + th + 3, l, 1, 0xffc8c8d0u);
             if (t->kind == K_BOOT) snprintf(l, sizeof l, "attract (no input)  frame %llu  %u fps", fr, fps);
@@ -834,7 +821,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th;
         for (int j = 0; j < CAMP_QUADRANTS; j++) {
             Task *t = g->q[j]; if (!t) continue;
-            if (f[j].px) draw_picture(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, &f[j]);
+            if (f[j].px) dp_canvas_tile(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, f[j].px, (int)f[j].w, (int)f[j].h);
             char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
             const unsigned fps = f[j].px ? live_fps(t, f[j].frame) : 0u;
