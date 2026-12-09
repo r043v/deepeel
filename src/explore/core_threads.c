@@ -14,6 +14,11 @@ void *monitor_main(void *arg) {
     Shared *sh = arg;
     unsigned secs = sh->cfg->progress_secs, t = 0;
     time_t t0 = time(NULL); long last_snap = 0, last_live = -1000;
+    // live feed = the 4 KiB blocks whose flags differ from the ones this run started with (cumulative, so a missed file loses nothing);
+    // the supervisor reads kilobytes instead of the whole 28 MB map.  Blocks changed before this point arrive with the final coverage.bin.
+    enum { LIVE_BS = 4096 };
+    uint8_t *live_base = sh->cfg->live_flags ? malloc(sh->out->rom_size) : NULL;
+    if (live_base) memcpy(live_base, sh->out->flags, sh->out->rom_size);
     while (!__atomic_load_n(&sh->stop_monitor, __ATOMIC_RELAXED)) {
         struct timespec ts = {0, 100000000};
         nanosleep(&ts, NULL);
@@ -38,11 +43,19 @@ void *monitor_main(void *arg) {
             char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", sh->cfg->live_flags);
             last_live = el;
             FILE *lf = dp_zopen(tmp, "wb");
-            if (lf) {
-                uint32_t hd[2] = { 0x31564F43u, (uint32_t)sh->out->rom_size };
-                int lok = fwrite(hd, 4, 2, lf) == 2 && fwrite(sh->out->flags, 1, sh->out->rom_size, lf) == sh->out->rom_size;
+            if (lf && live_base) {
+                size_t n = sh->out->rom_size, nb = (n + LIVE_BS - 1) / LIVE_BS, cnt = 0;
+                for (size_t k = 0; k < nb; k++) { size_t o = k * LIVE_BS, l = n - o < LIVE_BS ? n - o : LIVE_BS; cnt += memcmp(live_base + o, sh->out->flags + o, l) != 0; }
+                uint32_t hd[4] = { 0x3156444Cu /* "LDV1" */, (uint32_t)n, LIVE_BS, (uint32_t)cnt };
+                int lok = fwrite(hd, 4, 4, lf) == 4;
+                for (size_t k = 0; k < nb && lok; k++) {
+                    size_t o = k * LIVE_BS, l = n - o < LIVE_BS ? n - o : LIVE_BS;
+                    if (!memcmp(live_base + o, sh->out->flags + o, l)) continue;
+                    uint32_t idx = (uint32_t)k; uint8_t blk[LIVE_BS] = { 0 }; memcpy(blk, sh->out->flags + o, l);
+                    lok = fwrite(&idx, 4, 1, lf) == 1 && fwrite(blk, 1, LIVE_BS, lf) == LIVE_BS;
+                }
                 if (fclose(lf) || !lok || rename(tmp, sh->cfg->live_flags)) unlink(tmp);
-            }
+            } else if (lf) fclose(lf);
         }
         if (sh->cfg->snap_cov && sh->cfg->snap_secs && sh->snap_m && el - last_snap >= (long)sh->cfg->snap_secs) {   // periodic coverage snapshot: a crash or a kill no longer loses the run
             char tmp[1024];

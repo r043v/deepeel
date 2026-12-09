@@ -465,7 +465,23 @@ static void prof_save(const char *outdir) {
 static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
-    if (fread(hd, 4, 2, f) != 2 || hd[0] != 0x31564F43u || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); return 0; }
+    if (fread(hd, 4, 2, f) != 2) { fclose(f); return 0; }
+    if (hd[0] == 0x3156444Cu) {   // "LDV1": a worker's live feed, only the 4 KiB blocks that differ from its start
+        uint32_t bs, cnt; size_t added = 0;
+        if (!un->n || hd[1] != un->n || fread(&bs, 4, 1, f) != 1 || fread(&cnt, 4, 1, f) != 1 || !bs || bs > 65536) { fclose(f); return 0; }
+        uint8_t blk[65536];
+        for (uint32_t k = 0; k < cnt; k++) {
+            uint32_t idx; if (fread(&idx, 4, 1, f) != 1 || fread(blk, 1, bs, f) != bs) break;
+            size_t o = (size_t)idx * bs; if (o >= un->n) continue;
+            size_t l = un->n - o < bs ? un->n - o : bs;
+            for (size_t i = 0; i < l; i++) {
+                if ((blk[i] & ~DP_CORE_FORCED) && !(un->u[o + i] & ~DP_CORE_FORCED)) added++;
+                if (blk[i] & ~un->u[o + i]) { un->u[o + i] |= blk[i]; un->revision++; }
+            }
+        }
+        fclose(f); return added;
+    }
+    if (hd[0] != 0x31564F43u || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); return 0; }
     if (!un->n) {   // the kernel's compact ROM size, learned from the first child
         un->u = calloc(hd[1], 1); un->inf = calloc(hd[1], 1); un->prov = calloc(hd[1], 1);
         if (!un->u || !un->inf || !un->prov) { fclose(f); return 0; }
@@ -793,7 +809,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             if (t->kind == K_MOVIE) { snprintf(l, sizeof l, "source: %.24s%s", mv[t->movie].emu, mv[t->movie].rom[0] ? " | on its own ROM" : ""); dp_canvas_text(c, tx + 2, ty + th + 23, l, 1, 0xffd0b060u); }
             continue;
         }
-        int hw = tw / 2, hh = th / 2, any = 0;
+        int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th, any = 0;
         for (int j = 0; j < CAMP_QUADRANTS; j++) {
             Task *t = g->q[j]; if (!t) continue;
             any++;

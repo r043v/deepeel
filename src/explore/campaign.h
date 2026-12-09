@@ -30,7 +30,7 @@
 #define CAMP_RANDOM_PASSES     12       /* ... up to this many plays */
 #define CAMP_XPOSE_SECS        10       /* coverage of the other ROM versions moved onto ours this often (seconds) */
 #define CAMP_BOOT_RANDOM_TASKS 4        /* power-on random items (each its own seeds) */
-#define CAMP_QUADRANTS         4        /* live window: children shown per tile, a quarter screen each */
+#define CAMP_QUADRANTS         1        /* live window: children shown per tile (1: one full screen each, no holes; 4: a quarter screen each) */
 
 /* ---- the work stack (stack.c): priority = new bytes expected per CPU second ---- */
 #define CAMP_PRIOR_BYTES       16       /* guess before any measure: this many bytes ... */
