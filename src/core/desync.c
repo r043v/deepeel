@@ -19,7 +19,7 @@ static int write_le(FILE *f, uint32_t value, unsigned size) {
 }
 unsigned dp_dsy_env_interval(void) {
     const char *e = getenv("DEEPEEL_DSY_SNAP");
-    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 30;
+    unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 60;
     return n ? n : 1;
 }
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval) {
@@ -35,8 +35,17 @@ int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned inter
     dp_dsy_close(w);
     return 0;
 }
+// DEEPEEL_DSY_HASH=1 also writes <path>.dsh (a hash per block per frame); =only writes nothing but the hashes (the data stream stays empty)
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned) {
-    return dp_dsy_open_ex(w, path, aligned, dp_dsy_env_interval());
+    if (!dp_dsy_open_ex(w, path, aligned, dp_dsy_env_interval())) return 0;
+    const char *h = getenv("DEEPEEL_DSY_HASH");
+    if (h && *h && *h != '0') {
+        char hp[1100]; snprintf(hp, sizeof hp, "%s.dsh", path);
+        w->hf = fopen(hp, "wb");
+        if (!w->hf || fwrite("DSH1", 1, 4, w->hf) != 4) { dp_dsy_close(w); return 0; }
+        w->hash_only = !strcmp(h, "only");
+    }
+    return 1;
 }
 int dp_dsy_open(DpDsyWriter *w, const char *path) {
     return dp_dsy_open_ex(w, path, 0, 1);
@@ -101,76 +110,27 @@ static unsigned write_mem_le(uint8_t *p, uint32_t v) {
     for (unsigned i = 0; i < 4; i++, v >>= 8) *p++ = (uint8_t)(v & 255);
     return 4;
 }
-static int put_block3(DpDsyWriter *w, const char *name, const uint8_t *d, uint32_t len, int snap) {
-    DpDsyBase *base = w->prev;
-    unsigned at = 0;
-    while (base && at < base->n && strcmp(base->b[at].name, name)) at++;
-    const int diff = !snap && base && at < base->n && base->b[at].len == len;
-    if (!diff) {   // whole block: kind 0, or kind 2 when LZ4 wins
-        if (dsy_compress() && put_packed(w->f, name, len, 0, d, len)) return 1;
-        if (!put_name(w->f, name) || fputc(0, w->f) == EOF || !write_le(w->f, len, 4)) return 0;
-        return !len || fwrite(d, 1, len, w->f) == len;
-    }
-    const uint8_t *o = base->b[at].d;
-    uint32_t runs = 0;
-    for (uint32_t i = next_diff(d, o, 0, len); i < len;) { runs++; i = next_diff(d, o, run_end(d, o, i, len), len); }
-    uint8_t *buf = NULL, *p = NULL;   // runs stream: u32 count + entries; built only when packing is on
-    if (dsy_compress() && runs > 1 && (buf = malloc((size_t)4 + (size_t)runs * 8 + len))) {
-        p = buf + write_mem_le(buf, runs);
-        for (uint32_t i = next_diff(d, o, 0, len); i < len;) {
-            const uint32_t s = i, e = run_end(d, o, s, len);
-            p += write_mem_le(p, s);
-            p += write_mem_le(p, e - s);
-            memcpy(p, d + s, e - s);
-            p += e - s;
-            i = next_diff(d, o, e, len);
-        }
-        if (put_packed(w->f, name, len, 1, buf, (uint32_t)(p - buf))) { free(buf); return 1; }
-    }
-    if (!put_name(w->f, name) || fputc(1, w->f) == EOF || !write_le(w->f, len, 4) || !write_le(w->f, runs, 4)) {
-        free(buf);
-        return 0;
-    }
-    free(buf);
-    for (uint32_t i = next_diff(d, o, 0, len); i < len;) {
-        const uint32_t s = i, e = run_end(d, o, s, len);
-        if (!write_le(w->f, s, 4) || !write_le(w->f, e - s, 4) || fwrite(d + s, 1, e - s, w->f) != e - s) return 0;
-        i = next_diff(d, o, e, len);
-    }
-    return 1;
+// ---- capture pipeline -------------------------------------------------------------------------------------------------------
+// A machine only declares memory (name, pointer, length: DpDomain).  dp_dsy_frame owns everything else, in two steps:
+//   encode  (the producer's thread): per block, compare against the previous record, copy only what changed into a pooled job
+//           buffer and patch the previous image in place; a full record copies the block once for the job and once for the image.
+//           Nothing else is copied, so the emulator's memory is read once and its cost is a memcmp-speed scan.
+//   emit    (the writer thread when async, the same thread otherwise): LZ4, framing and fwrite.
+// Optionally (DEEPEEL_DSY_HASH) a per-frame, per-block 64-bit hash goes to <capture>.dsh: "only" skips the data stream entirely.
+uint64_t dp_dsy_hash(const void *data, size_t len) {
+    const uint8_t *p = data; uint64_t h[4] = { 0x9E3779B97F4A7C15ull, 0xC2B2AE3D27D4EB4Full, 0x165667B19E3779F9ull, 0x27D4EB2F165667C5ull };
+    const uint64_t K = 0xFF51AFD7ED558CCDull;
+    size_t i = 0;
+    for (; i + 32 <= len; i += 32)
+        for (int k = 0; k < 4; k++) { uint64_t v; memcpy(&v, p + i + k * 8, 8); h[k] = (h[k] ^ v) * K; h[k] ^= h[k] >> 29; }
+    for (; i + 8 <= len; i += 8) { uint64_t v; memcpy(&v, p + i, 8); h[0] = (h[0] ^ v) * K; h[0] ^= h[0] >> 29; }
+    uint64_t t = 0; for (unsigned s = 0; i < len; i++, s += 8) t |= (uint64_t)p[i] << s;
+    h[1] = (h[1] ^ t ^ (uint64_t)len) * K;
+    uint64_t r = h[0] ^ (h[1] << 7 | h[1] >> 57) ^ (h[2] << 13 | h[2] >> 51) ^ (h[3] << 29 | h[3] >> 35);
+    r ^= r >> 32; r *= K; return r ^ r >> 29;
 }
-static void remember(DpDsyWriter *w, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
-    if (!w->prev) w->prev = calloc(1, sizeof *w->prev);
-    DpDsyBase *p = w->prev;
-    for (unsigned i = 0; i < p->n; i++) free(p->b[i].d);
-    free(p->b); p->n = 0; p->b = calloc(n ? n : 1, sizeof *p->b);
-    if (!p->b) return;
-    for (unsigned i = 0; i < n; i++) {
-        snprintf(p->b[i].name, sizeof p->b[i].name, "%s", names[i]);
-        p->b[i].len = len[i]; p->b[i].d = malloc(len[i] ? len[i] : 1);
-        if (p->b[i].d) memcpy(p->b[i].d, data[i], len[i]);
-        p->n = i + 1;
-    }
-}
-static int dsy_frame_sync(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
-    if (!w->f || n > UINT16_MAX || !write_le(w->f, frame, 4) || !write_le(w->f, n, 2)) return 0;
-    if (w->interval) {
-        const int snap = w->since % w->interval == 0;
-        for (unsigned i = 0; i < n; i++) if (!put_block3(w, names[i], data[i], len[i], snap)) return 0;
-        w->since++;
-        remember(w, n, names, data, len);
-        return 1;
-    }
-    for (unsigned i = 0; i < n; i++) {
-        size_t nl = strlen(names[i]);
-        if (!nl || nl > UINT8_MAX || fputc((int)nl, w->f) == EOF ||
-            fwrite(names[i], 1, nl, w->f) != nl || !write_le(w->f, len[i], 4) ||
-            (len[i] && fwrite(data[i], 1, len[i], w->f) != len[i])) return 0;
-    }
-    return 1;
-}
-// DEEPEEL_DSY_DOMAINS=a,b,c: only these blocks are written (a producer skipping the costly ones is the machine's business; this
-// keeps the file small and the diff/compress pass short for every platform).  Unset: every block.
+
+// DEEPEEL_DSY_DOMAINS=a,b,c: only these blocks are captured (every platform); unset or empty: every block.
 static int domain_wanted(const char *name) {
     static const char *list; static int init;
     if (!init) { init = 1; list = getenv("DEEPEEL_DSY_DOMAINS"); if (list && !*list) list = NULL; }
@@ -185,12 +145,146 @@ static int domain_wanted(const char *name) {
     return 0;
 }
 
-typedef struct DsyJob { struct DsyJob *next; uint32_t frame; unsigned n; char (*names)[256]; uint8_t **data; uint32_t *len; uint8_t *buf; size_t bytes; } DsyJob;
+enum { K_NONE, K_RAW, K_FULL, K_DIFF };   // NONE: hash only; RAW: the DSY1/DSY2 layout; FULL/DIFF: DSY3 kinds 0/1
+typedef struct { char name[256]; int kind; uint32_t len, runs, plen; uint8_t *buf; size_t cap; uint64_t hash; } DsyOut;
+struct DsyIdx { uint32_t frame; uint64_t off; };
+typedef struct DsyJob { struct DsyJob *next; uint32_t frame; unsigned n, cap; int snap; DsyOut *b; size_t bytes; } DsyJob;
 struct DpDsyAsync {
     pthread_t th; pthread_mutex_t mu; pthread_cond_t cv;
-    DsyJob *head, *tail; size_t queued; int busy, stop, err;
+    DsyJob *head, *tail, *pool; size_t queued; int busy, stop, err;
 };
 #define DSY_ASYNC_MAX_BYTES ((size_t)128 << 20)   // the producer waits when this much is queued: bounded memory, back-pressure on a slow disk
+
+static void job_free(DsyJob *j) { if (!j) return; for (unsigned i = 0; i < j->cap; i++) free(j->b[i].buf); free(j->b); free(j); }
+static DsyJob *job_get(DpDsyWriter *w) {
+    DsyJob *j = NULL;
+    if (w->async) { DpDsyAsync *a = w->async; pthread_mutex_lock(&a->mu); if ((j = a->pool)) a->pool = j->next; pthread_mutex_unlock(&a->mu); }
+    else if ((j = (DsyJob *)w->spare)) w->spare = NULL;
+    if (!j) j = calloc(1, sizeof *j);
+    if (j) j->next = NULL;
+    return j;
+}
+static void job_put(DpDsyWriter *w, DsyJob *j) {   // back to the pool: the buffers keep their capacity for the next frame
+    if (w->async) { DpDsyAsync *a = w->async; j->next = a->pool; a->pool = j; }   // the caller holds a->mu
+    else if (!w->spare) w->spare = (struct DsyJob *)j;
+    else job_free(j);
+}
+static int job_blocks(DsyJob *j, unsigned n) {
+    if (n <= j->cap) return 1;
+    DsyOut *nb = realloc(j->b, (size_t)n * sizeof *nb);
+    if (!nb) return 0;
+    memset(nb + j->cap, 0, (size_t)(n - j->cap) * sizeof *nb);
+    j->b = nb; j->cap = n; return 1;
+}
+static uint8_t *out_buf(DsyOut *o, size_t need) {
+    if (o->cap < need) { uint8_t *nb = realloc(o->buf, need); if (!nb) return NULL; o->buf = nb; o->cap = need; }
+    return o->buf;
+}
+
+// The previous record's image, one buffer per block, matched to this record's blocks by position (then by name).
+// fresh[i] is set when block i has no usable image (new name or new length): it is written whole.
+static int prev_layout(DpDsyWriter *w, unsigned n, const char *const *names, const uint32_t *len, uint8_t *fresh) {
+    if (!w->prev) w->prev = calloc(1, sizeof *w->prev);
+    DpDsyBase *p = w->prev;
+    if (!p) return 0;
+    int same = p->n == n;
+    for (unsigned i = 0; same && i < n; i++) same = p->b[i].len == len[i] && !strcmp(p->b[i].name, names[i]);
+    if (same) { memset(fresh, 0, n); return 1; }
+    typeof(p->b) nb = calloc(n ? n : 1, sizeof *nb);
+    if (!nb) return 0;
+    uint8_t *used = calloc(p->n ? p->n : 1, 1);
+    if (!used) { free(nb); return 0; }
+    for (unsigned i = 0; i < n; i++) {
+        snprintf(nb[i].name, sizeof nb[i].name, "%s", names[i]); nb[i].len = len[i];
+        fresh[i] = 1;
+        for (unsigned k = 0; k < p->n; k++)
+            if (!used[k] && p->b[k].len == len[i] && !strcmp(p->b[k].name, names[i])) { nb[i].d = p->b[k].d; used[k] = 1; fresh[i] = 0; break; }
+        if (!nb[i].d && !(nb[i].d = malloc(len[i] ? len[i] : 1))) { fresh[i] = 1; }
+    }
+    for (unsigned k = 0; k < p->n; k++) if (!used[k]) free(p->b[k].d);
+    free(used); free(p->b); p->b = nb; p->n = n;
+    return 1;
+}
+
+static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
+    if (n > 4096 || !job_blocks(j, n)) return 0;
+    j->frame = frame; j->n = n; j->bytes = 0; j->snap = 0;
+    uint8_t fresh[4096];
+    const int hash_only = w->hash_only, interval = w->interval != 0;
+    if (interval && !hash_only && !prev_layout(w, n, names, len, fresh)) return 0;
+    const int snap = interval && w->since % w->interval == 0;
+    j->snap = snap && !hash_only;
+    for (unsigned i = 0; i < n; i++) {
+        DsyOut *o = &j->b[i];
+        snprintf(o->name, sizeof o->name, "%s", names[i]);
+        o->len = len[i]; o->runs = 0; o->plen = 0;
+        o->hash = w->hf ? dp_dsy_hash(data[i], len[i]) : 0;
+        if (hash_only) { o->kind = K_NONE; continue; }
+        if (!interval || snap || fresh[i]) {
+            o->kind = interval ? K_FULL : K_RAW;
+            uint8_t *b = out_buf(o, len[i] ? len[i] : 1);
+            if (!b) return 0;
+            if (len[i]) memcpy(b, data[i], len[i]);
+            if (interval && len[i]) memcpy(w->prev->b[i].d, data[i], len[i]);
+            o->plen = len[i]; j->bytes += len[i];
+            continue;
+        }
+        // diff: runs of changed bytes against the image (runs closer than 16 bytes are merged); the image is patched as they are taken
+        const uint8_t *d = data[i]; uint8_t *img = w->prev->b[i].d;
+        uint8_t *b = out_buf(o, (size_t)4 + (size_t)len[i] + ((size_t)len[i] / 17 + 1) * 8);
+        if (!b) return 0;
+        uint8_t *q = b + 4; uint32_t runs = 0;
+        for (uint32_t k = next_diff(d, img, 0, len[i]); k < len[i];) {
+            const uint32_t s = k, e = run_end(d, img, s, len[i]);
+            q += write_mem_le(q, s); q += write_mem_le(q, e - s);
+            memcpy(q, d + s, e - s); memcpy(img + s, d + s, e - s);
+            q += e - s; runs++;
+            k = next_diff(d, img, e, len[i]);
+        }
+        write_mem_le(b, runs);
+        o->kind = K_DIFF; o->runs = runs; o->plen = (uint32_t)(q - b); j->bytes += o->plen;
+    }
+    if (interval && !hash_only) w->since++;
+    return 1;
+}
+
+static int dsy_emit(DpDsyWriter *w, const DsyJob *j) {
+    int ok = 1;
+    if (!w->hash_only && w->f) {
+        FILE *f = w->f;
+        if (j->snap) {   // the snapshot table: where the full record starts
+            if (w->nidx == w->cidx) {
+                struct DsyIdx *ni = realloc(w->idx, (w->cidx ? w->cidx * 2 : 256) * sizeof *ni);
+                if (ni) { w->idx = ni; w->cidx = w->cidx ? w->cidx * 2 : 256; }
+            }
+            if (w->nidx < w->cidx) { w->idx[w->nidx].frame = j->frame; w->idx[w->nidx].off = (uint64_t)ftell(f); w->nidx++; }
+        }
+        ok = write_le(f, j->frame, 4) && write_le(f, j->n, 2);
+        for (unsigned i = 0; ok && i < j->n; i++) {
+            const DsyOut *o = &j->b[i];
+            if (o->kind == K_RAW) {
+                size_t nl = strlen(o->name);
+                ok = nl && nl <= UINT8_MAX && fputc((int)nl, f) != EOF && fwrite(o->name, 1, nl, f) == nl && write_le(f, o->len, 4) &&
+                     (!o->len || fwrite(o->buf, 1, o->len, f) == o->len);
+            } else if (o->kind == K_FULL) {   // whole block: kind 0, or kind 2 when LZ4 wins
+                if (dsy_compress() && put_packed(f, o->name, o->len, 0, o->buf, o->len)) continue;
+                ok = put_name(f, o->name) && fputc(0, f) != EOF && write_le(f, o->len, 4) && (!o->len || fwrite(o->buf, 1, o->len, f) == o->len);
+            } else if (o->kind == K_DIFF) {
+                if (dsy_compress() && o->runs > 1 && put_packed(f, o->name, o->len, 1, o->buf, o->plen)) continue;
+                ok = put_name(f, o->name) && fputc(1, f) != EOF && write_le(f, o->len, 4) && write_le(f, o->runs, 4) &&
+                     fwrite(o->buf + 4, 1, o->plen - 4, f) == o->plen - 4;
+            }
+        }
+    }
+    if (w->hf) {   // frame, block count, then per block name + hash
+        ok = ok && write_le(w->hf, j->frame, 4) && write_le(w->hf, j->n, 2);
+        for (unsigned i = 0; ok && i < j->n; i++) {
+            uint64_t h = j->b[i].hash;
+            ok = put_name(w->hf, j->b[i].name) && fwrite(&h, 8, 1, w->hf) == 1;   // little-endian host, as the rest of the format
+        }
+    }
+    return ok;
+}
 
 static void *dsy_writer_main(void *arg) {
     DpDsyWriter *w = arg; DpDsyAsync *a = w->async;
@@ -201,13 +295,11 @@ static void *dsy_writer_main(void *arg) {
         DsyJob *j = a->head; a->head = j->next; if (!a->head) a->tail = NULL;
         a->busy = 1;
         pthread_mutex_unlock(&a->mu);
-        const char *names[j->n ? j->n : 1]; const uint8_t *data[j->n ? j->n : 1];
-        for (unsigned i = 0; i < j->n; i++) { names[i] = j->names[i]; data[i] = j->data[i]; }
-        const int ok = dsy_frame_sync(w, j->frame, j->n, names, data, j->len);
+        const int ok = dsy_emit(w, j) && (!w->live || !w->f || !fflush(w->f));   // a live reader sees each record as soon as it is complete
         pthread_mutex_lock(&a->mu);
         if (!ok) a->err = 1;
         a->queued -= j->bytes; a->busy = 0;
-        free(j->names); free(j->data); free(j->len); free(j->buf); free(j);
+        job_put(w, j);
         pthread_cond_broadcast(&a->cv);
     }
     pthread_mutex_unlock(&a->mu);
@@ -232,48 +324,57 @@ static int dsy_drain(DpDsyWriter *w) {
     pthread_mutex_unlock(&a->mu);
     return ok;
 }
-int dp_dsy_flush(DpDsyWriter *w) { return dsy_drain(w) && w->f && !fflush(w->f); }
-static int dsy_frame_async(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
-    DpDsyAsync *a = w->async;
-    DsyJob *j = calloc(1, sizeof *j);
-    if (!j) return 0;
-    size_t total = 0;
-    for (unsigned i = 0; i < n; i++) total += len[i];
-    j->frame = frame; j->n = n; j->bytes = total;
-    j->names = calloc(n ? n : 1, sizeof *j->names); j->data = calloc(n ? n : 1, sizeof *j->data);
-    j->len = calloc(n ? n : 1, sizeof *j->len); j->buf = malloc(total ? total : 1);
-    if (!j->names || !j->data || !j->len || !j->buf) { free(j->names); free(j->data); free(j->len); free(j->buf); free(j); return 0; }
-    size_t at = 0;
-    for (unsigned i = 0; i < n; i++) {
-        snprintf(j->names[i], sizeof j->names[i], "%s", names[i]);
-        j->len[i] = len[i]; j->data[i] = j->buf + at;
-        if (len[i]) memcpy(j->buf + at, data[i], len[i]);
-        at += len[i];
-    }
-    pthread_mutex_lock(&a->mu);
-    while (a->queued && a->queued + total > DSY_ASYNC_MAX_BYTES) pthread_cond_wait(&a->cv, &a->mu);
-    const int err = a->err;
-    if (a->tail) a->tail->next = j; else a->head = j;
-    a->tail = j; a->queued += total;
-    pthread_cond_broadcast(&a->cv);
-    pthread_mutex_unlock(&a->mu);
-    return !err;
-}
+int dp_dsy_flush(DpDsyWriter *w) { return dsy_drain(w) && (!w->f || !fflush(w->f)) && (!w->hf || !fflush(w->hf)); }
+
 int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
+    if (!w->f || n > UINT16_MAX) return 0;
     const char *kn[n ? n : 1]; const uint8_t *kd[n ? n : 1]; uint32_t kl[n ? n : 1]; unsigned k = 0;
     for (unsigned i = 0; i < n; i++) if (domain_wanted(names[i])) { kn[k] = names[i]; kd[k] = data[i]; kl[k] = len[i]; k++; }
-    return w->async ? dsy_frame_async(w, frame, k, kn, kd, kl) : dsy_frame_sync(w, frame, k, kn, kd, kl);
+    DpDsyAsync *a = w->async;
+    if (a) {   // back-pressure before taking a pooled job
+        pthread_mutex_lock(&a->mu);
+        while (a->queued > DSY_ASYNC_MAX_BYTES) pthread_cond_wait(&a->cv, &a->mu);
+        const int err = a->err;
+        pthread_mutex_unlock(&a->mu);
+        if (err) return 0;
+    }
+    DsyJob *j = job_get(w);
+    if (!j) return 0;
+    if (!dsy_encode(w, j, frame, k, kn, kd, kl)) { if (a) pthread_mutex_lock(&a->mu); job_put(w, j); if (a) pthread_mutex_unlock(&a->mu); return 0; }
+    if (!a) { const int ok = dsy_emit(w, j); job_put(w, j); return ok; }
+    pthread_mutex_lock(&a->mu);
+    if (a->tail) a->tail->next = j; else a->head = j;
+    a->tail = j; a->queued += j->bytes;
+    pthread_cond_broadcast(&a->cv);
+    pthread_mutex_unlock(&a->mu);
+    return 1;
 }
 void dp_dsy_close(DpDsyWriter *w) {
     if (w->async) {
         DpDsyAsync *a = w->async;
         pthread_mutex_lock(&a->mu); a->stop = 1; pthread_cond_broadcast(&a->cv); pthread_mutex_unlock(&a->mu);
         pthread_join(a->th, NULL);
+        for (DsyJob *j = a->pool, *nx; j; j = nx) { nx = j->next; job_free(j); }
         pthread_mutex_destroy(&a->mu); pthread_cond_destroy(&a->cv);
         free(a); w->async = NULL;
     }
+    job_free((DsyJob *)w->spare); w->spare = NULL;
+    if (w->f && w->interval && w->nidx) {   // footer: the snapshot table, then its own offset
+        const uint64_t table = (uint64_t)ftell(w->f);
+        uint8_t t[8];
+        fwrite("DSIX", 1, 4, w->f); write_le(w->f, w->nidx, 4);
+        for (unsigned i = 0; i < w->nidx; i++) {
+            write_le(w->f, w->idx[i].frame, 4);
+            write_le(w->f, (uint32_t)w->idx[i].off, 4); write_le(w->f, (uint32_t)(w->idx[i].off >> 32), 4);
+        }
+        for (int k = 0; k < 8; k++) t[k] = (uint8_t)(table >> (8 * k));
+        fwrite(t, 1, 8, w->f); fwrite("DSIX", 1, 4, w->f);
+    }
+    free(w->idx); w->idx = NULL; w->nidx = w->cidx = 0;
     if (w->f) fclose(w->f);
     w->f = NULL;
+    if (w->hf) fclose(w->hf);
+    w->hf = NULL;
     if (w->prev) { for (unsigned i = 0; i < w->prev->n; i++) free(w->prev->b[i].d); free(w->prev->b); free(w->prev); w->prev = NULL; }
 }
 
@@ -535,6 +636,7 @@ static void explain_sh2(FILE *out, const DpDsyOptions *o, const Blk *a, const Bl
 }
 
 int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, uint32_t *compared) {
+    if (dp_dsy_is_hash(pa) || dp_dsy_is_hash(pb)) return dp_dsh_compare(pa, pb, o, out, compared);
     DsyReader fa = {0}, fb = {0};
     if (!dsy_open(&fa, pa, 0) || !dsy_open(&fb, pb, 0)) {
         dsy_close(&fa); dsy_close(&fb);
@@ -547,6 +649,11 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     fb.in_progress = o->live_b;
     unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
+    if (o->from && (!dsy_goto(&fa, o->from) || !dsy_goto(&fb, o->from))) {
+        fprintf(out, "desync: capture ended before frame %u\n", o->from);
+        dsy_close(&fa); dsy_close(&fb);
+        return -1;
+    }
     if (!skip_to(&fa, o->offset_a, &tmp) || !skip_to(&fb, o->offset_b, &tmp)) {
         fprintf(out, "desync: capture ended before the requested offset\n");
         dsy_close(&fa); dsy_close(&fb);

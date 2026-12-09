@@ -11,6 +11,36 @@ static int rd(DsyReader *r, void *p, size_t n) {
 void dsy_rec_free(DsyRec *rec) { for (unsigned i = 0; i < rec->n; i++) free(rec->b[i].d); free(rec->b); memset(rec, 0, sizeof *rec); }
 const DsyBlk *dsy_find(const DsyRec *rec, const char *name) { for (unsigned i = 0; i < rec->n; i++) if (!strcmp(rec->b[i].name, name)) return &rec->b[i]; return NULL; }
 
+// footer: "DSIX", u32 count, {u32 frame, u64 offset}..., u64 table offset, "DSIX"; the records end where the table starts
+static void load_table(DsyReader *r) {
+    uint8_t t[12];
+    if (r->size < 40 || fseek(r->f, r->size - 12, SEEK_SET) || fread(t, 1, 12, r->f) != 12 || memcmp(t + 8, "DSIX", 4)) goto out;
+    uint64_t at = 0; for (int k = 7; k >= 0; k--) at = at << 8 | t[k];
+    uint8_t h[8];
+    if (at < 14 || at + 8 + 12 > (uint64_t)r->size || fseek(r->f, (long)at, SEEK_SET) || fread(h, 1, 8, r->f) != 8 || memcmp(h, "DSIX", 4)) goto out;
+    unsigned n = h[4] | h[5] << 8 | h[6] << 16 | (uint32_t)h[7] << 24;
+    if ((uint64_t)n * 12 + at + 8 + 12 != (uint64_t)r->size) goto out;
+    r->idx = calloc(n ? n : 1, sizeof *r->idx);
+    if (!r->idx) goto out;
+    for (unsigned i = 0; i < n; i++) {
+        uint8_t e[12];
+        if (fread(e, 1, 12, r->f) != 12) { free(r->idx); r->idx = NULL; goto out; }
+        r->idx[i].frame = e[0] | e[1] << 8 | e[2] << 16 | (uint32_t)e[3] << 24;
+        r->idx[i].off = (uint64_t)(e[4] | e[5] << 8 | e[6] << 16 | (uint32_t)e[7] << 24) | (uint64_t)(e[8] | e[9] << 8 | e[10] << 16 | (uint32_t)e[11] << 24) << 32;
+    }
+    r->nidx = n; r->size = (long)at;   // the sequential reader stops before the table
+out:
+    fseek(r->f, 9, SEEK_SET);   // just after the DSY3 header
+}
+int dsy_seek(DsyReader *r, uint32_t frame) {
+    if (!r->idx || !r->nidx) return 0;
+    unsigned k = 0;
+    while (k + 1 < r->nidx && r->idx[k + 1].frame <= frame) k++;
+    if (fseek(r->f, (long)r->idx[k].off, SEEK_SET)) return 0;
+    dsy_rec_free(&r->base);
+    r->last = 0;
+    return 1;
+}
 int dsy_open(DsyReader *r, const char *path, int version) {
     memset(r, 0, sizeof *r);
     r->f = fopen(path, "rb"); r->path = path;
@@ -28,11 +58,24 @@ int dsy_open(DsyReader *r, const char *path, int version) {
         if (!rd(r, h, 5)) { fprintf(stderr, "%s: truncated DSY3 header\n", path); fclose(r->f); r->f = NULL; return 0; }
         r->aligned = h[0]; r->interval = h[1] | h[2] << 8 | h[3] << 16 | (uint32_t)h[4] << 24;
         if (version && (version == '2') != (r->aligned != 0)) { fprintf(stderr, "%s: expected DSY%c\n", path, version); fclose(r->f); r->f = NULL; return 0; }   // DSY3 stands for DSY1 (free-running) or DSY2 (aligned)
+        load_table(r);
     }
     return 1;
 }
-void dsy_close(DsyReader *r) { if (r->f) fclose(r->f); r->f = NULL; dsy_rec_free(&r->base); }
+void dsy_close(DsyReader *r) { if (r->f) fclose(r->f); r->f = NULL; free(r->idx); r->idx = NULL; r->nidx = 0; dsy_rec_free(&r->base); }
 
+int dsy_goto(DsyReader *r, uint32_t frame) {
+    dsy_seek(r, frame);   // without a table the scan starts where the reader is
+    for (;;) {
+        uint8_t h[6]; const long at = ftell(r->f);
+        if (at + 6 > r->size || fread(h, 1, 6, r->f) != 6) return 0;
+        fseek(r->f, at, SEEK_SET);
+        if ((uint32_t)(h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24) >= frame) return 1;
+        DsyRec rec;
+        if (dsy_next(r, &rec) != 1) return 0;
+        dsy_rec_free(&rec);
+    }
+}
 static int fail(DsyReader *r, DsyRec *rec, const char *what, uint32_t frame, int truncated) {
     dsy_rec_free(rec);
     if (r->in_progress && truncated) return 0;

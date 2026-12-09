@@ -19,12 +19,19 @@ typedef struct {
     const char *const *want; int nwant;   // keep only these blocks (NULL: all); the others are skipped unread
     char magic;            // '1', '2' or '3' (diffs against the previous record, rebuilt by dsy_next) once opened
     uint32_t interval; int aligned;   // DSY3 header
+    struct { uint32_t frame; uint64_t off; } *idx; unsigned nidx;   // the snapshot table of a finished DSY3 capture (NULL: none)
     DsyRec base;           // DSY3: the previous record's wanted blocks
 } DsyReader;
 
 // version: '1', '2', '3', or 0 for any. Prints the reason on stderr and returns 0 on failure.
 int dsy_open(DsyReader *r, const char *path, int version);
 void dsy_close(DsyReader *r);
+// Jump to the last full record at or before `frame` (needs the snapshot table); the next dsy_next returns that record, the diffs follow.
+// 0 when the capture has no table: the caller reads on from where it is.
+int dsy_seek(DsyReader *r, uint32_t frame);
+// Position the reader so the next dsy_next returns the first record whose frame is >= `frame`: a jump through the table when there is
+// one, then the diffs of the records in between are applied (and dropped).  0 when the capture ends first.
+int dsy_goto(DsyReader *r, uint32_t frame);
 // 1 record read, 0 end (or an incomplete tail while in_progress), -1 error (already reported when check_order/ in_progress apply)
 int dsy_next(DsyReader *r, DsyRec *rec);
 void dsy_rec_free(DsyRec *rec);
