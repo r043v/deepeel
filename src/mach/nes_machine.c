@@ -215,7 +215,7 @@ DpMachine *dp_machine_nes(const uint8_t *rom, size_t size, int mapper, char *err
     m->get_regs = nes_get_regs;
     m->pc = nes_pc;
     m->set_pc = nes_set_pc;
-    m->set_input = nes_set_input;
+    m->set_input = nes_set_input; m->port2 = 1;
     m->arm_read = nes_arm_read;
     m->state_hash = nes_state_hash;
     m->frame = nes_frame;

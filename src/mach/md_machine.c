@@ -336,7 +336,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     m->get_regs = md_get_regs;
     m->pc = md_pc;
     m->set_pc = md_set_pc;
-    m->set_input = md_set_input;
+    m->set_input = md_set_input; m->port2 = 1;
     m->state_hash = md_state_hash;
     m->seed_regs = md_seed_regs;   // no 68000 mapper: bank_view stays NULL (sans objet)
     m->cut_sp = md_cut_sp;

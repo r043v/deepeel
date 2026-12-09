@@ -343,6 +343,7 @@ struct DpMachine {
     // pad probes: the buttons the pad has (DP_IN_* of port 1) and the core's --pad-full level (0: the platform catalogue,
     // 1: every subset of input_bits, 2: also the extended buttons in input_bits_ext); set by the core before each probe
     uint32_t input_bits, input_bits_ext; unsigned pad_full;
+    int port2;   // set_input honours a second pad at bit DP_IN_PORT2: one random run in four plays as player 2 (input_bits_ext, e.g. coins, stays on port 1)
     void *impl;                            // backend instance
     // state images
     uint32_t (*state_bytes)(struct DpMachine *);
