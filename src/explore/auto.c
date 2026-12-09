@@ -754,6 +754,16 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         if (!t || !read_live_frame(t->lfr, &lf[k][j])) { free(lf[k][j].px); lf[k][j].px = NULL; continue; }
         if (!*sw) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
     }
+    {   // tiles with nothing to show (no worker there, or no frame published yet) are dropped, the others close ranks
+        size_t out = 0;
+        for (size_t k = 0; k < ns; k++) {
+            int any = 0; for (int j = 0; j < CAMP_QUADRANTS; j++) any |= lf[k][j].px != NULL;
+            if (!any) continue;
+            if (out != k) { tl[out] = tl[k]; for (int j = 0; j < CAMP_QUADRANTS; j++) { lf[out][j] = lf[k][j]; lf[k][j].px = NULL; } }
+            out++;
+        }
+        ns = out;
+    }
     uint32_t w0 = *sw ? *sw : 160, h0 = *sh_ ? *sh_ : 144;
     // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
     // window, then the next one to the right
