@@ -216,6 +216,22 @@ static int rotation_tests(DpSaturnVulkan *v)
     reg(0xc4, 2);
     reg(0xc6, 0x1ff);
     ok &= expect_pixel(v, "RBG0 window hides the layer inside", 1, 0, 0xffff0000);
+
+    // RBG1 alone: the NBG0 slot (NBG0 character and priority registers) with rotation parameter B at table + 0x80.
+    reg(0xd4, 0);
+    reg(0x20, 0x0020);
+    reg(0x2a, 0);
+    reg(0x28, 0x0032);          // NBG0/RBG1: RGB555 bitmap
+    reg(0xfc, 0);
+    reg(0xf8, 0x0001);          // NBG0/RBG1 priority 1
+    vram_long(table + 0x80 + 0x10, 0x10000);
+    vram_long(table + 0x80 + 0x14, 0x10000);
+    vram_long(table + 0x80 + 0x1c, 0x10000);
+    vram_long(table + 0x80 + 0x2c, 0x10000);
+    vram_long(table + 0x80 + 0x4c, 0x10000);
+    vram_long(table + 0x80 + 0x50, 0x10000);
+    ok &= expect_pixel(v, "RBG1 identity: opaque dot", 5, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "RBG1 identity: transparent dot shows the back screen", 20, 0, 0xffff0000);
     return ok;
 }
 

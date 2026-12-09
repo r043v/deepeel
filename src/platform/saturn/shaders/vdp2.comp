@@ -148,6 +148,7 @@ uint gRotLine;
 bool gRotRepeatChar;    // screen-over process 1: outside dots use the OVPNR character
 uint gRotSel;           // rotation parameter in use (0 = A, 1 = B)
 uvec2 gRotPos;
+bool gRbg1;             // drawing RBG1: the NBG0 layer slot with rotation parameter B
 
 // Coefficient fetch.  Returns false when the pixel is transparent.
 bool rotCoefficient(uint sel, uint ka, out int value, out uint lineData)
@@ -329,7 +330,7 @@ bool backgroundPixel(uint n, uvec2 p, out uint color, out uint priority, out boo
 {
     uint control = n < 2u ? reg(0x28u) >> (n * 8u)
                           : reg(0x2au) >> ((n - 2u) * 4u);
-    bool rot = n == 4u;
+    bool rot = n == 4u || (n == 0u && gRbg1);
     uint mode = n < 2u || rot ? min((control >> 4) & (n == 1u ? 3u : 7u), 4u)
                               : (control >> 1) & 1u;
     bool bitmap = (n < 2u || rot) && (control & 2u) != 0u;
@@ -440,7 +441,7 @@ bool backgroundPixel(uint n, uvec2 p, out uint color, out uint priority, out boo
     }
     if (mode < 3u) {
         if (code == 0u && !opaqueZero) return false;
-        uint offset = (rot ? reg(0xe6u) & 7u : (reg(0xe4u) >> (n * 4u)) & 7u) << 8;
+        uint offset = (n == 4u ? reg(0xe6u) & 7u : (reg(0xe4u) >> (n * 4u)) & 7u) << 8;
         uint paletteBase = mode == 0u ? palette << 4 : mode == 1u ? palette << 8 : 0u;
         color = cramColor(offset + paletteBase + code);
         msb = cramMsb(offset + paletteBase + code);
@@ -714,20 +715,27 @@ void main()
     }
     bool rotLineValid = false;
     uint rotLine = 0u;
+    uint rotLineLayer = LAYER_RBG0;
     gRotRepeatChar = false;
     gRotSel = 0u;
-    if ((reg(0x20u) & 0x10u) != 0u && !windowHit(windowControl(LAYER_RBG0), p, true)) {
-        uint rpmd = reg(0xb0u) & 3u;
+    // RBG0 (rotation parameter A or B per RPMD) and RBG1 (always parameter B; it takes the NBG0 slot and uses the
+    // NBG0 character, priority, window and colour registers, as in Ymir).
+    for (uint rb = 0u; rb < 2u; ++rb) {
+    uint rn = rb == 0u ? 4u : 0u;
+    uint rlayer = rb == 0u ? LAYER_RBG0 : LAYER_NBG0;
+    gRbg1 = rb == 1u;
+    if ((reg(0x20u) & (rb == 0u ? 0x10u : 0x20u)) != 0u && !windowHit(windowControl(rlayer), p, true)) {
+        uint rpmd = rb == 0u ? reg(0xb0u) & 3u : 1u;
         uint sel = rpmd == 1u ? 1u : 0u;
         if (rpmd == 3u && windowHit(reg(0xd6u) & 255u, p, false)) sel = 1u;
         ivec2 pos;
         int xp;
         uint lineData;
         bool lineValid;
-        bool ok = rotationCoords(sel, mosaicPos(4u, p), pos, xp, lineValid, lineData);
+        bool ok = rotationCoords(sel, mosaicPos(rn, p), pos, xp, lineValid, lineData);
         if (!ok && rpmd == 2u) {
             sel = 1u;
-            ok = rotationCoords(sel, mosaicPos(4u, p), pos, xp, lineValid, lineData);
+            ok = rotationCoords(sel, mosaicPos(rn, p), pos, xp, lineValid, lineData);
         }
         if (ok) {
             gRotSel = sel;
@@ -743,20 +751,23 @@ void main()
             if (!draw && over == 1u && !bitmap) { draw = true; gRotRepeatChar = true; }
             uint color, priority;
             bool calc;
-            if (draw && backgroundPixel(4u, p, color, priority, calc)) {
-                layers[LAYER_RBG0] = LayerPixel(color, priority, calc);
+            if (draw && backgroundPixel(rn, p, color, priority, calc)) {
+                layers[rlayer] = LayerPixel(color, priority, calc);
                 if (lineValid) {
                     uint table = reg(0xa8u);
                     uint address = (((table & 7u) << 16) | reg(0xaau)) * 2u + ((table & 0x8000u) != 0u ? line * 2u : 0u);
                     rotLineValid = true;
+                    rotLineLayer = rlayer;
                     rotLine = cramColor((((vramWord(address) >> 7) & 15u) << 7) | lineData);
                 }
             }
             gRotRepeatChar = false;
         }
     }
+    }
+    gRbg1 = false;
     for (uint n = 0u; n < 4u; ++n) {
-        if ((reg(0x20u) & (1u << n)) == 0u || windowHit(windowControl(LAYER_NBG0 + n), p, true)) continue;
+        if ((reg(0x20u) & (1u << n)) == 0u || (n == 0u && (reg(0x20u) & 0x20u) != 0u) || windowHit(windowControl(LAYER_NBG0 + n), p, true)) continue;
         uint color, priority;
         bool calc;
         if (backgroundPixel(n, mosaicPos(n, p), color, priority, calc))
@@ -783,7 +794,7 @@ void main()
     }
 
     uint top = stack[0];
-    if (top == LAYER_RBG0 && rotLineValid) lineColor = rotLine;
+    if (top == rotLineLayer && rotLineValid) lineColor = rotLine;
     uint second = stack[1];
     // Layer colours indexed like the layers; back and line screens last.
     uint colors[8];
