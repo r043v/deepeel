@@ -287,7 +287,7 @@ static void observe(DpMachine *m, const DpObservers *o, void *u)
     d->obs = o;
     d->user = u;
     dp_ng_sync_events(d);
-    ng_scanout(d->ng, d->capture || d->watch || (o && o->on_rom));
+    ng_scanout(d->ng, d->picture || d->watch || (o && o->on_rom));
 }
 
 static uint32_t state_bytes(DpMachine *m)
@@ -454,7 +454,7 @@ static void watch(DpMachine *m, int on)
 {
     DpNeoGeo *d = dp_ng(m);
     d->watch = on;
-    ng_scanout(d->ng, d->capture || d->watch || (d->obs && d->obs->on_rom));
+    ng_scanout(d->ng, d->picture || d->watch || (d->obs && d->obs->on_rom));
 }
 static int render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h)
 {

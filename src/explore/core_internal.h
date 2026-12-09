@@ -288,6 +288,7 @@ typedef struct {
     pthread_t th;
 } Worker;
 DpFlightRec *core_flight_open(Worker *w, int ref_cfg);   // core_screen.c
+int core_flight_wanted(const DpCoreConfig *cfg, int ref_cfg);
 int core_ref_configured(void);   // a reference framebuffer feed is attached
 DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_cfg);
 int core_frame_services(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint32_t pad, DpFlightRec *flight, int ref_cfg, uint64_t cov);

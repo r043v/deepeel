@@ -13,7 +13,12 @@
 // Block layout in DSY3: u8 namelen, name, u8 kind (0 full, 1 diff), u32 len, then the bytes (kind 0) or u32 runs and {u32 off, u32 n, bytes}.
 // dsy_next (dsy_reader.h) rebuilds the full blocks, so a consumer never sees the difference.
 typedef struct DpDsyBase DpDsyBase;
-typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; } DpDsyWriter;
+typedef struct DpDsyAsync DpDsyAsync;
+typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; DpDsyAsync *async; } DpDsyWriter;
+// Background writing: dp_dsy_frame copies the blocks and returns; a thread does the diff, the LZ4 pass and the fwrite.  A producer that
+// reads the file while it grows (a live watch) must not use it, or calls dp_dsy_flush.  DEEPEEL_DSY_ASYNC=0 opts out.
+int dp_dsy_async_start(DpDsyWriter *w);
+int dp_dsy_flush(DpDsyWriter *w);   // wait for the queued records, then fflush; 0 when a write failed
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: DSY1/DSY2, a full snapshot every record
 unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 30; 1 = the plain DSY1/DSY2 layout)
 struct DpMachine;

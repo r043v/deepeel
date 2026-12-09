@@ -26,6 +26,7 @@ int dp_flight_global_take_dump(void) { return atomic_exchange(&g_dump_req, 0); }
 enum {
     FR_SCREEN_RING = 16,
     FR_DSY_RING    = 16,
+    FR_DSY_SNAP    = 8,
     FR_STAT_RING   = 256,
     FR_NREF        = 3
 };
@@ -49,6 +50,7 @@ typedef struct {
     uint64_t frame;
     uint8_t *buf;
     size_t   len;
+    int      snap;   // a full record (every block whole); the others are runs against the previous record
 } DsySlot;
 
 typedef struct {
@@ -101,6 +103,7 @@ struct DpFlightRec {
     uint32_t dsy_cap;
     uint32_t dsy_head;
     uint32_t dsy_count;
+    DpDsyWriter dsy_w;   // one incremental writer (DSY3) whose output goes to a memstream per slot
 
     // Rolling candidate screen ring (for exact frame-matched ref comparison)
     ScreenSlot screens[FR_SCREEN_RING];
@@ -250,6 +253,7 @@ void dp_flight_destroy(DpFlightRec *fr) {
     free(fr->snaps);
     free(fr->snap_pool);
     for (unsigned i = 0; i < FR_DSY_RING; i++) free(fr->dsy[i].buf);
+    if (fr->dsy_w.prev) { dp_dsy_close(&fr->dsy_w); }
     for (unsigned i = 0; i < FR_SCREEN_RING; i++) free(fr->screens[i].px);
     free(fr->ref_buf);
     free(fr);
@@ -451,21 +455,26 @@ static int write_state_atomic(const char *path, const uint8_t *data, uint32_t le
     return 1;
 }
 
+// The in-RAM hardware history is incremental (DSY3): a full record every FR_DSY_SNAP frames, runs of changed bytes between them,
+// so the per-frame cost is a diff, not a full dump.  A dump starts at the oldest full record the ring still holds.
 static void capture_dsy_ram(DpFlightRec *fr, DpMachine *m, uint64_t frame) {
     if (!fr->dsy_cap || !dp_dsy_capture || !m || frame > UINT32_MAX) return;
     char *mbuf = NULL;
     size_t mlen = 0;
     FILE *mf = open_memstream(&mbuf, &mlen);
     if (!mf) return;
-    DpDsyWriter w = { .f = mf, .aligned = 1 };
-    int ok = dp_dsy_capture(&w, m, (uint32_t)frame);
-    fclose(mf);
-    if (!ok || !mbuf || !mlen) { free(mbuf); return; }
+    DpDsyWriter *w = &fr->dsy_w;
+    w->f = mf; w->aligned = 1; w->interval = FR_DSY_SNAP;
+    const int snap = w->since % w->interval == 0;
+    int ok = dp_dsy_capture(w, m, (uint32_t)frame);
+    fclose(mf); w->f = NULL;
+    if (!ok || !mbuf || !mlen) { free(mbuf); w->since = 0; return; }   // a failed record: restart from a full one
     DsySlot *sl = &fr->dsy[fr->dsy_head % fr->dsy_cap];
     free(sl->buf);
     sl->frame = frame;
     sl->buf = (uint8_t *)mbuf;
     sl->len = mlen;
+    sl->snap = snap;
     fr->dsy_head++;
     if (fr->dsy_count < fr->dsy_cap) fr->dsy_count++;
 }
@@ -527,9 +536,11 @@ static void dump_bundle(DpFlightRec *fr, DpMachine *m, uint64_t frame,
         snprintf(fn, sizeof fn, "%s/state.dsy", bdir);
         FILE *df = fopen(fn, "wb");
         if (df) {
-            fwrite("DSY2", 1, 4, df);
-            uint32_t start = fr->dsy_head >= fr->dsy_count ? fr->dsy_head - fr->dsy_count : 0;
-            for (uint32_t i = 0; i < fr->dsy_count; i++) {
+            const uint32_t iv = FR_DSY_SNAP;
+            fwrite("DSY3\1", 1, 5, df); fwrite(&iv, 4, 1, df);   // little-endian host, as every writer here
+            uint32_t start = fr->dsy_head >= fr->dsy_count ? fr->dsy_head - fr->dsy_count : 0, i = 0;
+            while (i < fr->dsy_count && !fr->dsy[(start + i) % fr->dsy_cap].snap) i++;   // diffs before the first full record have no base
+            for (; i < fr->dsy_count; i++) {
                 const DsySlot *sl = &fr->dsy[(start + i) % fr->dsy_cap];
                 if (sl->buf && sl->len) fwrite(sl->buf, 1, sl->len, df);
             }
@@ -716,7 +727,9 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
     if (!fr || !m) return 0;
 
     const uint32_t pc_end = m->pc ? m->pc(m) : 0;
-    const uint64_t shash = m->state_hash ? m->state_hash(m) : 0;
+    const int snap_due = fr->snap_cap && m->save && (frame % fr->cfg.ram_snap_every == 0);
+    const int jump_due = fr->cfg.disk_auto && fr->cfg.disk_snap_every && frame > 0 && (frame % fr->cfg.disk_snap_every == 0);
+    const uint64_t shash = (snap_due || jump_due) && m->state_hash ? m->state_hash(m) : 0;   // only the periodic full saves record it
 
     // 1. Store candidate screen in ring for exact frame-aligned ref comparison
     if (px && w > 0 && h > 0) {

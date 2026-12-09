@@ -204,7 +204,7 @@ void dp_neogeo_capture(DpMachine *m, int picture, int raw_events)
     d->capture = 1;
     d->picture = picture;
     d->raw_events = raw_events;
-    ng_scanout(d->ng, 1);
+    ng_scanout(d->ng, picture || d->watch);   // the line-by-line scanout only feeds the image domain (--dsy-no-image skips it)
     dp_ng_sync_events(d);
 }
 

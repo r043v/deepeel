@@ -184,11 +184,11 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Verify state.dsy starts with DSY2 magic
+    // state.dsy is the incremental DSY3 ring (a full record every few frames, runs between)
     snprintf(p, sizeof p, "%s/state.dsy", st1.last_dump_dir);
     FILE *df = fopen(p, "rb");
     char magic[4] = {0};
-    CHECK(df && fread(magic, 1, 4, df) == 4 && memcmp(magic, "DSY2", 4) == 0);
+    CHECK(df && fread(magic, 1, 4, df) == 4 && memcmp(magic, "DSY3", 4) == 0);
     fclose(df);
 
     dp_flight_destroy(fr);

@@ -198,7 +198,7 @@ DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_c
             .movie_path      = cfg->dsy_movie ? cfg->dsy_movie : cfg->tas_name,
             .ram_mb          = mb,
             .ram_snap_every  = cfg->flight_ram_every ? cfg->flight_ram_every
-                             : (ef_ram && *ef_ram ? (uint32_t)strtoul(ef_ram, NULL, 0) : 1u),
+                             : (ef_ram && *ef_ram ? (uint32_t)strtoul(ef_ram, NULL, 0) : 8u),
             .disk_snap_every = cfg->flight_disk_set ? cfg->flight_disk_every
                              : (ef_disk && *ef_disk ? (uint32_t)strtoul(ef_disk, NULL, 0) : 1000u),
             .diverge_pct     = cfg->diverge_pct_set ? cfg->diverge_pct
@@ -214,6 +214,13 @@ DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_c
         if (flight) signal(SIGUSR1, flight_sigusr1);
     }
     return flight;
+}
+
+// The direct frame loop records flight data only when something consumes it (a reference feed, the watch window, an explicit
+// bundle directory): a per-frame machine save and domain dump is otherwise the largest cost of a plain capture.
+int core_flight_wanted(const DpCoreConfig *cfg, int ref_cfg) {
+    const char *d = getenv("DEEPEEL_FLIGHT_DIR");
+    return ref_cfg || cfg->watch_every || cfg->flight_dir || (d && *d);
 }
 
 DpFlightRec *core_flight_open(Worker *w, int ref_cfg) {

@@ -936,3 +936,10 @@ Domaines identiques sauf `image` : l'explorateur retombait sur `ng_render` (fin 
 car ses `m->load` effacent le compteur de lignes de capture ; la capture ligne à ligne du chemin direct est la bonne.
 `desync run --watch` écrit maintenant son verdict (`dp_watch_verdict` : une ligne par `FLIGHT-DUMP`, puis le résumé).
 `DEEPEEL_DSY_DIRECT=0` rétablit l'ancienne boucle.
+
+Coût de capture (2026-12-09, suite) : le flight recorder ne tourne sur le chemin direct que si quelqu'un le lit (référence, watch,
+dossier de vol) ; son ring mémoire est en DSY3 (trame complète toutes les 8, diffs entre) et la sauvegarde machine complète est
+périodique (toutes les 8 trames, `state_hash` du timeline seulement à ces trames). Les DSY s'écrivent dans un thread (`dp_dsy_async_start`,
+file bornée à 128 Mio, commun à toutes les plateformes), `DEEPEEL_DSY_DOMAINS` filtre les blocs, et le scanout ligne à ligne de
+Neo Geo ne tourne que si le domaine `image` est capturé (`--dsy-no-image`). Neo Geo, 1500 trames, observations de l'outil :
+8,3 s (synchrone) → 7,7 s (thread) → 6,1 s (sans image), domaines identiques à l'octet près.

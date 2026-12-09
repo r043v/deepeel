@@ -2,6 +2,7 @@
 #include "desync.h"
 #include "dpmachine.h"
 #include <limits.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -151,7 +152,7 @@ static void remember(DpDsyWriter *w, unsigned n, const char *const *names, const
         p->n = i + 1;
     }
 }
-int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
+static int dsy_frame_sync(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
     if (!w->f || n > UINT16_MAX || !write_le(w->f, frame, 4) || !write_le(w->f, n, 2)) return 0;
     if (w->interval) {
         const int snap = w->since % w->interval == 0;
@@ -168,7 +169,109 @@ int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *
     }
     return 1;
 }
+// DEEPEEL_DSY_DOMAINS=a,b,c: only these blocks are written (a producer skipping the costly ones is the machine's business; this
+// keeps the file small and the diff/compress pass short for every platform).  Unset: every block.
+static int domain_wanted(const char *name) {
+    static const char *list; static int init;
+    if (!init) { init = 1; list = getenv("DEEPEEL_DSY_DOMAINS"); if (list && !*list) list = NULL; }
+    if (!list) return 1;
+    const size_t n = strlen(name);
+    for (const char *p = list; *p;) {
+        const char *e = strchr(p, ','); size_t l = e ? (size_t)(e - p) : strlen(p);
+        if (l == n && !strncmp(p, name, n)) return 1;
+        if (!e) break;
+        p = e + 1;
+    }
+    return 0;
+}
+
+typedef struct DsyJob { struct DsyJob *next; uint32_t frame; unsigned n; char (*names)[256]; uint8_t **data; uint32_t *len; uint8_t *buf; size_t bytes; } DsyJob;
+struct DpDsyAsync {
+    pthread_t th; pthread_mutex_t mu; pthread_cond_t cv;
+    DsyJob *head, *tail; size_t queued; int busy, stop, err;
+};
+#define DSY_ASYNC_MAX_BYTES ((size_t)128 << 20)   // the producer waits when this much is queued: bounded memory, back-pressure on a slow disk
+
+static void *dsy_writer_main(void *arg) {
+    DpDsyWriter *w = arg; DpDsyAsync *a = w->async;
+    pthread_mutex_lock(&a->mu);
+    for (;;) {
+        while (!a->head && !a->stop) pthread_cond_wait(&a->cv, &a->mu);
+        if (!a->head) break;
+        DsyJob *j = a->head; a->head = j->next; if (!a->head) a->tail = NULL;
+        a->busy = 1;
+        pthread_mutex_unlock(&a->mu);
+        const char *names[j->n ? j->n : 1]; const uint8_t *data[j->n ? j->n : 1];
+        for (unsigned i = 0; i < j->n; i++) { names[i] = j->names[i]; data[i] = j->data[i]; }
+        const int ok = dsy_frame_sync(w, j->frame, j->n, names, data, j->len);
+        pthread_mutex_lock(&a->mu);
+        if (!ok) a->err = 1;
+        a->queued -= j->bytes; a->busy = 0;
+        free(j->names); free(j->data); free(j->len); free(j->buf); free(j);
+        pthread_cond_broadcast(&a->cv);
+    }
+    pthread_mutex_unlock(&a->mu);
+    return NULL;
+}
+int dp_dsy_async_start(DpDsyWriter *w) {
+    const char *e = getenv("DEEPEEL_DSY_ASYNC");
+    if ((e && *e == '0') || !w->f || w->async) return 0;
+    DpDsyAsync *a = calloc(1, sizeof *a);
+    if (!a) return 0;
+    pthread_mutex_init(&a->mu, NULL); pthread_cond_init(&a->cv, NULL);
+    w->async = a;
+    if (pthread_create(&a->th, NULL, dsy_writer_main, w)) { w->async = NULL; free(a); return 0; }
+    return 1;
+}
+static int dsy_drain(DpDsyWriter *w) {
+    DpDsyAsync *a = w->async;
+    if (!a) return 1;
+    pthread_mutex_lock(&a->mu);
+    while (a->head || a->busy) pthread_cond_wait(&a->cv, &a->mu);
+    const int ok = !a->err;
+    pthread_mutex_unlock(&a->mu);
+    return ok;
+}
+int dp_dsy_flush(DpDsyWriter *w) { return dsy_drain(w) && w->f && !fflush(w->f); }
+static int dsy_frame_async(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
+    DpDsyAsync *a = w->async;
+    DsyJob *j = calloc(1, sizeof *j);
+    if (!j) return 0;
+    size_t total = 0;
+    for (unsigned i = 0; i < n; i++) total += len[i];
+    j->frame = frame; j->n = n; j->bytes = total;
+    j->names = calloc(n ? n : 1, sizeof *j->names); j->data = calloc(n ? n : 1, sizeof *j->data);
+    j->len = calloc(n ? n : 1, sizeof *j->len); j->buf = malloc(total ? total : 1);
+    if (!j->names || !j->data || !j->len || !j->buf) { free(j->names); free(j->data); free(j->len); free(j->buf); free(j); return 0; }
+    size_t at = 0;
+    for (unsigned i = 0; i < n; i++) {
+        snprintf(j->names[i], sizeof j->names[i], "%s", names[i]);
+        j->len[i] = len[i]; j->data[i] = j->buf + at;
+        if (len[i]) memcpy(j->buf + at, data[i], len[i]);
+        at += len[i];
+    }
+    pthread_mutex_lock(&a->mu);
+    while (a->queued && a->queued + total > DSY_ASYNC_MAX_BYTES) pthread_cond_wait(&a->cv, &a->mu);
+    const int err = a->err;
+    if (a->tail) a->tail->next = j; else a->head = j;
+    a->tail = j; a->queued += total;
+    pthread_cond_broadcast(&a->cv);
+    pthread_mutex_unlock(&a->mu);
+    return !err;
+}
+int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
+    const char *kn[n ? n : 1]; const uint8_t *kd[n ? n : 1]; uint32_t kl[n ? n : 1]; unsigned k = 0;
+    for (unsigned i = 0; i < n; i++) if (domain_wanted(names[i])) { kn[k] = names[i]; kd[k] = data[i]; kl[k] = len[i]; k++; }
+    return w->async ? dsy_frame_async(w, frame, k, kn, kd, kl) : dsy_frame_sync(w, frame, k, kn, kd, kl);
+}
 void dp_dsy_close(DpDsyWriter *w) {
+    if (w->async) {
+        DpDsyAsync *a = w->async;
+        pthread_mutex_lock(&a->mu); a->stop = 1; pthread_cond_broadcast(&a->cv); pthread_mutex_unlock(&a->mu);
+        pthread_join(a->th, NULL);
+        pthread_mutex_destroy(&a->mu); pthread_cond_destroy(&a->cv);
+        free(a); w->async = NULL;
+    }
     if (w->f) fclose(w->f);
     w->f = NULL;
     if (w->prev) { for (unsigned i = 0; i < w->prev->n; i++) free(w->prev->b[i].d); free(w->prev->b); free(w->prev); w->prev = NULL; }

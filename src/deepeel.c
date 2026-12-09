@@ -2866,7 +2866,7 @@ static int dos_capture(DpMachine *m, int argc, char **argv) {
         fprintf(stderr, "deepeel: dos: captured %llu of %u requested steps\n",
                 (unsigned long long)step, last);
     }
-    ok = !fflush(writer.f) && ok && step == last;
+    ok = dp_dsy_flush(&writer) && ok && step == last;
     dp_dsy_close(&writer);
     return ok ? 0 : 1;
 }

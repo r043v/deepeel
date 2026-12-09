@@ -28,6 +28,7 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
         fprintf(stderr, "deepeel: cannot open %s for capture\n", cfg->dsy_path);
         return 0;
     }
+    dp_dsy_async_start(&writer);   // a boot capture is read after it ends: the writing runs beside the emulation
     static const DpObservers capture_observers = {0};
     if (m->observe) m->observe(m, &capture_observers, NULL);
     if (m->set_input) m->set_input(m, 0);
@@ -54,7 +55,7 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
         if (cfg->save_frames) core_save_frame(cfg, m, current);
         frame_steps = 0;
     }
-    int ok = !fflush(writer.f) && completed == cfg->dsy_boot_frames;
+    int ok = dp_dsy_flush(&writer) && completed == cfg->dsy_boot_frames;
     dp_dsy_close(&writer);
     if (!ok) fprintf(stderr, "deepeel: boot capture stopped after %llu of %u frames in %s"
                      " (machine frame %llu, pc %06x)\n",
@@ -92,7 +93,8 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
         m->observe(m, &pc_obs, &pt);
     } else if (m->observe) m->observe(m, NULL, NULL);
     const int ref_cfg = core_ref_configured();
-    DpFlightRec *flight = core_flight_create(cfg, m, ref_cfg);
+    DpFlightRec *flight = core_flight_wanted(cfg, ref_cfg) ? core_flight_create(cfg, m, ref_cfg) : NULL;
+    if (!flight) dp_dsy_async_start(&writer);   // no live reader (watch, reference feed): the writing runs beside the emulation
     uint32_t frame = 0;
     while (frame < last && (!cfg->stop_requested || !*cfg->stop_requested)) {
         const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
@@ -103,7 +105,7 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
             !dp_dsy_capture(&writer, m, frame)) break;
         if (cfg->save_frames) core_save_frame(cfg, m, frame);
         if (core_frame_services(cfg, m, frame, input, flight, ref_cfg, 0)) break;   // the flight recorder asked to stop
-        if (frame == last && fflush(writer.f) == 0) {
+        if (frame == last && dp_dsy_flush(&writer)) {
             dp_dsy_close(&writer);
             if (pt.f) fclose(pt.f);
             return 1;

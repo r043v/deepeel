@@ -19,6 +19,8 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_DSY_BOUNDARY_FORCE` | force la phase de frontière de trame SNES du pilote snes9x (défaut : profil de compatibilité) | `core/desync_run.c` |
 | `DEEPEEL_DSY_DIGEST` | transmis au sous-processus de capture : « 0 » désactive le condensé par trame | `mach/gb_machine.c` |
 | `DEEPEEL_DSY_DIRECT` | `0` rétablit la boucle de l'explorateur pour un rejeu simple ; par défaut un rejeu (`--replay-only`, sans reprise d'état) passe par la boucle directe, sans machinerie de fourches | `explore/core_workers.c` |
+| `DEEPEEL_DSY_ASYNC` | `0` écrit les DSY dans le thread d'émulation ; par défaut un thread écrivain fait le diff, LZ4 et `fwrite` (capture sans lecteur en direct) | `core/desync.c` |
+| `DEEPEEL_DSY_DOMAINS` | liste `a,b,c` : seuls ces blocs sont écrits dans le DSY (toutes plateformes) ; vide = tous | `core/desync.c` |
 | `DEEPEEL_DSY_FRAMES` | nombre de trames de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_FROM` | première trame de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_SNES_BOUNDARY` | phase de frontière de trame SNES (nom du profil, ou entier) | `deepeel.c` |
