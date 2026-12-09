@@ -722,10 +722,21 @@ static void *map_render_main(void *arg) {
     }
     return NULL;
 }
-static uint32_t g_mrg[2] = {64, 64};   // black columns left/right of every live frame (cropped from the tiles)
+enum { GAP = 4 };   // pixels between the tiles
+// A frame in its cell.  The platform's blank side columns are left out of the cell, except on the last lines (the text row
+// of the machine), which are drawn in full into the gap on both sides.
+static void draw_picture(DpCanvas *c, int tx, int ty, int tw, int th, const LiveFrame *f) {
+    const int w = (int)f->w, h = (int)f->h, cr = plat->side_crop;
+    if (cr <= 0 || w <= 2 * cr) { dp_canvas_tile(c, tx, ty, tw, th, f->px, w, h); return; }
+    const int fw = (int)((long)tw * w / (w - 2 * cr)), m = (fw - tw) / 2, keep = (int)(16L * th / h);   // the full picture is wider than the cell by m on each side
+    dp_canvas_tile(c, tx - m, ty, fw, th, f->px, w, h);
+    const int room = GAP / 2; const uint32_t bg = 0xff15151au;   // the gap between two tiles is shared: only half of it is used on each side
+    dp_canvas_rect(c, tx - m, ty, m, th - keep, bg); dp_canvas_rect(c, tx + tw, ty, m, th - keep, bg);
+    if (m > room) { dp_canvas_rect(c, tx - m, ty, m - room, th, 0xff15151au); dp_canvas_rect(c, tx + tw + room, ty, m - room, th, 0xff15151au); }
+}
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
-    enum { INFO = 32, COVINFO = 116, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
+    enum { INFO = 32, COVINFO = 116, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
     typedef struct { Task *film, *q[CAMP_QUADRANTS]; } Tile;
     static LiveFrame lf[TILES][CAMP_QUADRANTS]; static Tile tl[TILES]; size_t ns = 0;
     unsigned active = 0;
@@ -750,16 +761,6 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         Task *t = tl[k].film ? (j ? NULL : tl[k].film) : tl[k].q[j];
         if (!t || !read_live_frame(t->lfr, &lf[k][j])) { free(lf[k][j].px); lf[k][j].px = NULL; continue; }
         if (!*sw) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
-        if (lf[k][j].w == *sw) {   // black side margins common to every frame seen so far (ratchets down only, so the layout stays put)
-            const LiveFrame *q = &lf[k][j];
-            for (uint32_t y = 0; y < q->h; y++) {
-                const uint32_t *r = q->px + (size_t)y * q->w; uint32_t a = 0, b = 0;
-                while (a < q->w && a < g_mrg[0] && !(r[a] & 0xffffffu)) a++;
-                while (b < q->w && b < g_mrg[1] && !(r[q->w - 1 - b] & 0xffffffu)) b++;
-                if (a < g_mrg[0]) g_mrg[0] = a;
-                if (b < g_mrg[1]) g_mrg[1] = b;
-            }
-        }
     }
     {   // tiles with nothing to show (no worker there, or no frame published yet) are dropped, the others close ranks
         size_t out = 0;
@@ -771,6 +772,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         }
         ns = out;
     }
+    const uint32_t crop = (uint32_t)plat->side_crop, g_mrg[2] = {crop, crop};   // columns the platform hides on each side
     uint32_t w0 = *sw ? *sw - g_mrg[0] - g_mrg[1] : 160, h0 = *sh_ ? *sh_ : 144;
     // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
     // window, then the next one to the right
@@ -817,7 +819,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         if (g->film) {   // the movie, or an attract run (no input): a full screen
             Task *t = g->film; int att = !strcmp(t->ph, "attract");
             const char *b = "power-on"; if (t->movie < (int)nm) { b = strrchr(mv[t->movie].path, '/'); b = b ? b + 1 : mv[t->movie].path; }
-            if (f[0].px) dp_canvas_tile_crop(c, tx, ty, tw, th, f[0].px + g_mrg[0], (int)f[0].w, (int)(f[0].w - g_mrg[0] - g_mrg[1]), (int)f[0].h);
+            if (f[0].px) draw_picture(c, tx, ty, tw, th, &f[0]);
             unsigned long long fr = f[0].px ? (unsigned long long)f[0].frame : 0; unsigned fps = f[0].px ? live_fps(t, f[0].frame) : 0;
             snprintf(l, sizeof l, "%.40s", b); dp_canvas_text(c, tx + 2, ty + th + 3, l, 1, 0xffc8c8d0u);
             if (t->kind == K_BOOT) snprintf(l, sizeof l, "attract (no input)  frame %llu  %u fps", fr, fps);
@@ -830,7 +832,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th;
         for (int j = 0; j < CAMP_QUADRANTS; j++) {
             Task *t = g->q[j]; if (!t) continue;
-            if (f[j].px) dp_canvas_tile_crop(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, f[j].px + g_mrg[0], (int)f[j].w, (int)(f[j].w - g_mrg[0] - g_mrg[1]), (int)f[j].h);
+            if (f[j].px) draw_picture(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, &f[j]);
             char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
             const unsigned fps = f[j].px ? live_fps(t, f[j].frame) : 0u;
