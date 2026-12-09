@@ -97,6 +97,20 @@ static void probe(int write, uint32 addr, unsigned width, uint32 value) {
     fwrite(rec, 4, 5, g_out);
 }
 
+// Pad input: YMIR_PAD=FILE holds 2 bytes per frame (little endian), deepeel's Saturn pad mask:
+// 1 Up, 2 Down, 4 Left, 8 Right, 0x10 A, 0x20 B, 0x40 C, 0x80 Start, 0x100 X, 0x200 Y, 0x400 Z, 0x800 L, 0x1000 R.
+static uint16_t g_pad_mask = 0;
+static void pad_report(ymir::peripheral::PeripheralReport &r, void *) {
+    if (r.type != ymir::peripheral::PeripheralType::ControlPad) return;
+    using B = ymir::peripheral::Button;
+    static const struct { uint16_t bit; B button; } map[] = {
+        {1, B::Up}, {2, B::Down}, {4, B::Left}, {8, B::Right}, {0x10, B::A}, {0x20, B::B}, {0x40, B::C},
+        {0x80, B::Start}, {0x100, B::X}, {0x200, B::Y}, {0x400, B::Z}, {0x800, B::L}, {0x1000, B::R} };
+    uint16_t released = static_cast<uint16_t>(B::All);   // 1 = released, 0 = pressed
+    for (const auto &m : map) if (g_pad_mask & m.bit) released &= static_cast<uint16_t>(~static_cast<uint16_t>(m.button));
+    r.report.controlPad.buttons = static_cast<B>(released);
+}
+
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: %s BIOS DISC.mds FRAMES OUT.hw [OUT.dsy]\n", argv[0]); return 2; }
     uint32 handoff_pc = 0;
@@ -123,7 +137,12 @@ int main(int argc, char **argv) {
         saturn.SMPC.LoadPersistentData(settings);
     }
     saturn.Reset(true);
-    saturn.LoadDisc(std::move(disc));   // after the reset: the drive reports the new disc to the BIOS like a closed tray
+    saturn.LoadDisc(std::move(disc));
+    FILE *pad_file = getenv("YMIR_PAD") ? fopen(getenv("YMIR_PAD"), "rb") : nullptr;
+    if (getenv("YMIR_PAD") && !pad_file) { perror(getenv("YMIR_PAD")); return 1; }
+    auto &port = saturn.SMPC.GetPeripheralPort1();
+    port.SetPeripheralReportCallback(ymir::peripheral::CBPeripheralReport{nullptr, pad_report});
+    port.ConnectControlPad();   // after the reset: the drive reports the new disc to the BIOS like a closed tray
     saturn.SMPC.GetRTC().SetDateTime({1993, 12, 31, 5, 23, 59, 59});
     fprintf(stderr, "tray open: %d\n", (int)saturn.IsTrayOpen());
     PcTracer master(0), slave(1);
@@ -184,6 +203,7 @@ int main(int argc, char **argv) {
     };
     for (int i = 0; ok && !reached && i < frames; i++) {
         g_frame = (uint32)i;
+        if (pad_file) { uint8_t b[2] = {0, 0}; g_pad_mask = fread(b, 1, 2, pad_file) == 2 ? (uint16_t)(b[0] | b[1] << 8) : 0; }
         saturn.RunFrame();
         if (out.f && !handoff_pc) ok = capture((uint32)i + 1, 0);
     }

@@ -936,3 +936,11 @@ avec un seul réalignement d'une trame, contre 69 trames comparées sans coût. 
 va au bout sans desynchro. Le saut de 45 trames et l'écart de la table `$46960` disparaissent. C'est une observation de
 l'outil face à Saturnus, pas une mesure de matériel. Le réglage reste en option tant que les autres captures
 (Bomberman, Sonic Jam) n'ont pas été rejouées avec lui.
+
+## Clockwork Knight, Ymir avec manette (2026-12-09)
+
+`tools/ymir_hwtrace` rejoue maintenant une manette : `YMIR_PAD=FICHIER` (2 octets par trame, masque natif deepeel : 1 haut, 2 bas, 4 gauche,
+8 droite, 0x10 A, 0x20 B, 0x40 C, 0x80 Start, 0x100 X, 0x200 Y, 0x400 Z, 0x800 L, 0x1000 R). Conversion d'un BK2 : `bk2pad.py` (colonnes BK2
+`Up Down Left Right Start A B C X Y Z L R`). Capture de 1200 trames du film 4236M faite (BIOS US 1.00a, CUE d'origine) ; m0boy avec le même
+BIOS et `--dsy-pad`. Premier `desync` : divergence dès la trame 1 (cdlog, VDP2) comme pour R-Type Leo : les deux boots BIOS ne sont pas
+cadencés pareil ; la suite passe par le handoff BIOS et la comparaison sur évènements (seek CD fixe de Ymir). Non encore dépouillé.
