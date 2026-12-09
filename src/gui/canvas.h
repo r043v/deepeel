@@ -18,6 +18,7 @@ int dp_canvas_text_w(const char *s, int scale);
 int dp_canvas_fit(int w, int h, int cw, int ch, int *dw, int *dh);
 // draw the screen centred in the cell (cx,cy,cw,ch) with dp_canvas_fit's factor (box average when dividing); returns the factor
 int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int sw, int sh);
+int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int stride, int sw, int sh);
 // ROM coverage as the .map.png: one tile per bank (`bank` bytes), one square per block of bytes coloured by the dominant class, laid out to
 // fit the cell; flags: one byte per compact ROM index. The block (power of two, squares >= 3 px) is returned: a square is not a byte.
 size_t dp_canvas_covmap(DpCanvas *c, int cx, int cy, int cw, int ch, const uint8_t *flags, size_t n, size_t bank,

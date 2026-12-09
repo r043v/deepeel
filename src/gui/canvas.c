@@ -39,7 +39,10 @@ int dp_canvas_fit(int w, int h, int cw, int ch, int *dw, int *dh) {
     int d = 2; while ((w + d - 1) / d > cw || (h + d - 1) / d > ch) d++;
     *dw = (w + d - 1) / d; *dh = (h + d - 1) / d; return -d;
 }
-int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int sw, int sh) {
+int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int sw, int sh) { return dp_canvas_tile_crop(c, cx, cy, cw, ch, src, sw, sw, sh); }
+
+// Same for a window of the picture: src points at its top-left pixel, `stride` is the pixel pitch of the whole picture.
+int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int stride, int sw, int sh) {
     int dw, dh, f = dp_canvas_fit(sw, sh, cw, ch, &dw, &dh);
     if (f >= 1 && sw > 0 && sh > 0) {   // enlarged: fill the cell (aspect kept) with a fractional zoom instead of the whole-number one
         if ((long)cw * sh <= (long)ch * sw) { dw = cw; dh = (int)((long)sh * cw / sw); } else { dh = ch; dw = (int)((long)sw * ch / sh); }
@@ -52,7 +55,7 @@ int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *
         int Y = oy + y; if (Y < 0 || Y >= c->h) continue;
         uint32_t *dst = c->px + (size_t)Y * c->w + ox;
         if (f >= 1) {   // enlargement: nearest source pixel, stepped in 16.16 fixed point (no per-pixel division)
-            const uint32_t *row = src + (size_t)((long)y * sh / dh) * sw;
+            const uint32_t *row = src + (size_t)((long)y * sh / dh) * stride;
             const uint32_t step = (uint32_t)(((uint64_t)sw << 16) / (uint32_t)dw);
             uint32_t sx = step * (uint32_t)x0c;
             for (int x = x0c; x < x1c; x++, sx += step) dst[x] = row[sx >> 16] | 0xff000000u;
@@ -60,7 +63,7 @@ int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *
             int d = -f, yy = y * d;
             for (int x = x0c; x < x1c; x++) {
                 int xx = x * d; unsigned r = 0, g = 0, b = 0, n = 0;
-                for (int j = yy; j < yy + d && j < sh; j++) for (int i = xx; i < xx + d && i < sw; i++) { uint32_t q = src[(size_t)j * sw + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
+                for (int j = yy; j < yy + d && j < sh; j++) for (int i = xx; i < xx + d && i < sw; i++) { uint32_t q = src[(size_t)j * stride + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
                 dst[x] = n ? 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n) : 0xff000000u;
             }
         }
