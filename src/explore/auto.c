@@ -677,6 +677,28 @@ static unsigned live_fps(Task *t, uint64_t frame) {
     else if (now - t->fps_t >= 1.0) { t->fps = (unsigned)((double)(frame - t->fps_frame) / (now - t->fps_t) + 0.5); t->fps_t = now; t->fps_frame = frame; }
     return t->fps;
 }
+// Coverage map renderer: the stats pass and the map pixels (a walk of the whole ROM) run in their own thread, so the
+// window thread only copies the last finished image.  Re-run when the union moved, the size changed, or every 5 s.
+static struct { pthread_mutex_t mu; DpCanvas *done; CovStats cs; size_t block, classified; int have, want_w, want_h, want_map; volatile int stop; } g_map = { .mu = PTHREAD_MUTEX_INITIALIZER };
+static void *map_render_main(void *arg) {
+    const Union *un = arg; uint64_t rev = ~0ull; int lw = 0, lh = 0; time_t last = 0;
+    while (!g_map.stop) {
+        usleep(200000);
+        if (!un->n) continue;
+        pthread_mutex_lock(&g_map.mu); int w = g_map.want_w, h = g_map.want_h, mp = g_map.want_map; pthread_mutex_unlock(&g_map.mu);
+        time_t now = time(NULL); uint64_t r = un->revision;
+        if (r == rev && w == lw && h == lh && now - last < 5) continue;
+        if (now - last < 1 && w == lw && h == lh) continue;
+        CovStats cs = union_stats(un); size_t block = 0; DpCanvas *c = NULL;
+        if (mp > 0 && w > 0 && h > 0 && (c = dp_canvas_new(w, h, 0xff15151au))) block = dp_canvas_covmap(c, 0, 0, mp, mp, un->u, un->n, 0x4000, un->inf, un->prov, un->xpo);
+        pthread_mutex_lock(&g_map.mu);
+        if (c) { dp_canvas_free(g_map.done); g_map.done = c; }
+        g_map.cs = cs; g_map.block = block; g_map.classified = cs.classified; g_map.have = 1;
+        pthread_mutex_unlock(&g_map.mu);
+        rev = r; lw = w; lh = h; last = now;
+    }
+    return NULL;
+}
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
     enum { INFO = 32, COVINFO = 116, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
@@ -721,31 +743,27 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     }
     int cwid = mapw, chei = maph + COVINFO;
     DpCanvas *c = dp_canvas_new(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au); if (!c) return DP_LIVEWIN_UNAVAILABLE;
-    // coverage tile: redrawn once a second at most (it walks the whole ROM), copied from its cache otherwise
+    // coverage tile: the map is rendered by map_render_main; here only its last image is copied and the text drawn
     int cx = GAP, cy = GAP;
-    static DpCanvas *cache; static time_t cache_t;
-    time_t nowt = time(NULL);
-    if (!cache || cache->w != cwid || cache->h != chei || nowt != cache_t) {
-        if (cache && (cache->w != cwid || cache->h != chei)) { dp_canvas_free(cache); cache = NULL; }
-        if (!cache) cache = dp_canvas_new(cwid, chei, 0xff15151au); else dp_canvas_rect(cache, 0, 0, cwid, chei, 0xff15151au);
-        cache_t = nowt;
-        if (cache) {
-            char l[200]; CovStats cs = union_stats(un); double pc = un->n ? 100.0 / (double)un->n : 0.0;
-            size_t block = un->n ? dp_canvas_covmap(cache, 0, 0, maph, maph, un->u, un->n, 0x4000, un->inf, un->prov, un->xpo) : 0;
-            long el = (long)(nowt - t_start);
-            snprintf(l, sizeof l, "%s  %02ld:%02ld:%02ld  known %.1f%%", name, el / 3600, el / 60 % 60, el % 60, cs.known * pc);
-            dp_canvas_text(cache, 2, chei - COVINFO + 3, l, 1, 0xff80e090u);
-            snprintf(l, sizeof l, "code %.1f%%  data %.1f%%  proven static %.1f%%", cs.code * pc, cs.data * pc, cs.proven * pc);
-            dp_canvas_text(cache, 2, chei - COVINFO + 13, l, 1, 0xff96c8ffu);
-            snprintf(l, sizeof l, "suspect: code %.1f%% data %.1f%% padding %.1f%% | 1 square %zu B", cs.scode * pc, cs.sdata * pc, cs.pad * pc, block);
-            dp_canvas_text(cache, 2, chei - COVINFO + 23, l, 1, 0xffd0a050u);
-            snprintf(l, sizeof l, "workers %u/%ld | other versions: code %.1f%% data %.1f%%", active, cap, cs.xcode * pc, cs.xdata * pc);
-            dp_canvas_text(cache, 2, chei - COVINFO + 33, l, 1, 0xffc090e8u);
-            draw_phases(cache, chei - COVINFO + 46, stk);
-        }
-    }
-    if (cache) for (int y = 0; y < chei && cy + y < c->h; y++) memcpy(c->px + (size_t)(cy + y) * c->w + cx, cache->px + (size_t)y * cwid, (size_t)(cx + cwid <= c->w ? cwid : c->w - cx) * 4);
     char l[200];
+    pthread_mutex_lock(&g_map.mu);
+    g_map.want_w = cwid; g_map.want_h = chei; g_map.want_map = maph;
+    if (g_map.done && g_map.done->w == cwid && g_map.done->h == chei)
+        for (int y = 0; y < chei && cy + y < c->h; y++) memcpy(c->px + (size_t)(cy + y) * c->w + cx, g_map.done->px + (size_t)y * cwid, (size_t)(cx + cwid <= c->w ? cwid : c->w - cx) * 4);
+    CovStats cs = g_map.cs; size_t block = g_map.block; int have = g_map.have;
+    pthread_mutex_unlock(&g_map.mu);
+    if (have) {
+        double pc = un->n ? 100.0 / (double)un->n : 0.0; long el = (long)(time(NULL) - t_start); int ty0 = cy + chei - COVINFO;
+        snprintf(l, sizeof l, "%s  %02ld:%02ld:%02ld  known %.1f%%", name, el / 3600, el / 60 % 60, el % 60, cs.known * pc);
+        dp_canvas_text(c, cx + 2, ty0 + 3, l, 1, 0xff80e090u);
+        snprintf(l, sizeof l, "code %.1f%%  data %.1f%%  proven static %.1f%%", cs.code * pc, cs.data * pc, cs.proven * pc);
+        dp_canvas_text(c, cx + 2, ty0 + 13, l, 1, 0xff96c8ffu);
+        snprintf(l, sizeof l, "suspect: code %.1f%% data %.1f%% padding %.1f%% | 1 square %zu B", cs.scode * pc, cs.sdata * pc, cs.pad * pc, block);
+        dp_canvas_text(c, cx + 2, ty0 + 23, l, 1, 0xffd0a050u);
+        snprintf(l, sizeof l, "workers %u/%ld | other versions: code %.1f%% data %.1f%%", active, cap, cs.xcode * pc, cs.xdata * pc);
+        dp_canvas_text(c, cx + 2, ty0 + 33, l, 1, 0xffc090e8u);
+        draw_phases(c, ty0 + 46, stk);
+    }
     // the group tiles
     for (size_t k = 0; k < ns; ) {
         int tx = 2 * GAP + cwid + (int)(k / (size_t)rows) * cw, ty = GAP + (int)(k % (size_t)rows) * chh, tw = (int)w0 * z, th = (int)h0 * z;
@@ -1379,6 +1397,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     int map_dirty = 0;
 
     LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
+    pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
     pthread_t lm_th; int lm_on = pthread_create(&lm_th, NULL, live_merge_main, &lm) == 0;
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
@@ -1674,9 +1693,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         time_t now = time(NULL);
         if (lm.other_new) { other_new = 1; lm.other_new = 0; }
         if (other_new && now - t_xpose >= CAMP_XPOSE_SECS) { transpose(&un, rom, other, mv, nm); other_new = 0; t_xpose = now; }
-        static uint64_t stats_rev = ~0ull; static size_t total_cache;   // the 28 MB stats pass only when the union moved
-        if (un.revision != stats_rev) { stats_rev = un.revision; total_cache = union_stats(&un).classified; }
-        size_t total = total_cache;
+        pthread_mutex_lock(&g_map.mu); size_t total = g_map.classified; pthread_mutex_unlock(&g_map.mu);   // computed off-thread
         if (now - t_log >= CAMP_LOG_SECS) {
             t_log = now;
             size_t films = 0, films_n = 0, rq = 0, reserve_q = 0, idle_q = 0, sq = 0, fq = 0;
@@ -1742,6 +1759,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
         }
     }
+    if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
     if (lm_on) { lm.stop = 1; pthread_join(lm_th, NULL); lm_on = 0; }
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
