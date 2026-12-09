@@ -944,3 +944,6 @@ l'outil face à Saturnus, pas une mesure de matériel. Le réglage reste en opti
 `Up Down Left Right Start A B C X Y Z L R`). Capture de 1200 trames du film 4236M faite (BIOS US 1.00a, CUE d'origine) ; m0boy avec le même
 BIOS et `--dsy-pad`. Premier `desync` : divergence dès la trame 1 (cdlog, VDP2) comme pour R-Type Leo : les deux boots BIOS ne sont pas
 cadencés pareil ; la suite passe par le handoff BIOS et la comparaison sur évènements (seek CD fixe de Ymir). Non encore dépouillé.
+Handoff Clockwork Knight (PC `06004000`) : m0boy à la trame 635, Ymir à la trame 1124 (BIOS US 1.00a, mêmes entrées). L'écart de 489 trames avant le
+jeu est trop grand pour un lockstep ; la WRAM basse (zone BIOS, +0000..) diffère dès la première trame comparée. Cause du retard Ymir non isolée
+(candidat : lecture CD plus lente côté Ymir ou test de disque BIOS différent). À traiter par `desync spins` sur la phase BIOS.

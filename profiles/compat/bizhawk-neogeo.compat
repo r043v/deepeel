@@ -1,13 +1,19 @@
 # MAME-derived 68000 (MAME's m68k_in.lst table): MULU/MULS cost a flat 54 clocks
 # (38 + 16) on the 68000, where the MC68000 takes 38 + 2n (n = ones of the source
-# for MULU, 01/10 pairs of source<<1 for MULS, 38..70 total).  The Neo Geo runtime
-# defaults to the hardware timing; TAS replay asks for the recorder's table.
+# for MULU, 01/10 pairs of source<<1 for MULS, 38..70 total).  DIVU/DIVS likewise:
+# the table fixes them at 140/158 where the MC68000 runs its variable microcode.
+# The Neo Geo runtime defaults to the hardware timing; TAS replay asks for the
+# recorder's table.  NG_MAME_RTC_TP pins MAME's observed uPD4990A time-pulse
+# behaviour after the 4096 Hz select (the BIOS otherwise leaves its palette wait
+# half a second early, which shifts the cartridge hand-off and $106F28 phase).
 platform=neogeo
 emu=BizHawk
-note=MAME 68000 table: fixed 54-clock MULU/MULS instead of the MC68000 38+2n
+note=MAME 68000 table (fixed MULU/MULS, DIVU/DIVS) and uPD4990A TP phase
 NG_MAME_ALU_TIMING=1
+NG_MAME_RTC_TP=1
 
 platform=neogeo
 emu=MAME
-note=MAME 68000 table: fixed 54-clock MULU/MULS instead of the MC68000 38+2n
+note=MAME 68000 table (fixed MULU/MULS, DIVU/DIVS) and uPD4990A TP phase
 NG_MAME_ALU_TIMING=1
+NG_MAME_RTC_TP=1

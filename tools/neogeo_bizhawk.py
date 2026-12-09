@@ -299,8 +299,18 @@ def _capture_run(directory, exe, mono, movie, rom, bios, first, last, frames, ou
     done = work / "done"
     if not done.is_file() or int(done.read_text()) != last:
         raise ValueError(f"EmuHawk capture incomplete ({status})")
-    os.replace(work / "mame-items.txt", items)
-    os.replace(temporary, out)
+    move_any(work / "mame-items.txt", items)
+    move_any(temporary, out)
+
+
+def move_any(source, destination):
+    """Rename within one filesystem, copy across (the capture may land on another mount)."""
+    try:
+        os.replace(source, destination)
+    except OSError as error:
+        if error.errno != 18:   # EXDEV: the work tree and --out are on different mounts
+            raise
+        shutil.move(str(source), str(destination))
 
 
 def main():
