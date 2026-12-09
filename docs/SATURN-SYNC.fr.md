@@ -906,3 +906,11 @@ environ 5000 en `$46960–$47E2x` de la WRAM-H avec A=`$01`, B=`$00` sur des run
 collisions du niveau, que m0boy a déjà écrite au moment de l'échantillon et pas Saturnus). Premier écart causal à
 expliquer : qui écrit cette table et à quelle trame logique (`DEEPEEL_SAT_WATCHW=06046960:80`), puis si la phase de
 la boucle d'écriture ou une vraie divergence de données la sépare de Saturnus.
+
+Écrivain de la table `$46960…` (`DEEPEEL_SAT_WATCHW=06046960:40`, 2800 trames) : à la trame 2757 le SH-2 écrit 64
+octets depuis `$0601B13C` et `$0601B14A`, puis à la trame 2758 63 octets depuis `$06011234` plus un depuis `$0601124E`.
+`$06011234` est la boucle de copie du décompresseur déjà identifiée plus haut (9 cycles chez m0boy contre 52 chez
+Saturnus pour un passage entre deux octets d'un même token). Le premier écart hors tolérance après le chargement CD
+est donc le même défaut de coût que celui de la boucle de décompression : Saturnus avance moins vite dans la table au
+même instant, et les runs `$01`/`$00` sont la partie déjà décompressée côté m0boy. Une correction passe par le modèle
+de coût de cette boucle (accès bus de la copie), pas par la logique du jeu.
