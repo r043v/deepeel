@@ -36,4 +36,5 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max);
 uint64_t dp_ng_state_hash(DpMachine *m);
 uint64_t dp_ng_context_hash(DpMachine *m);
 int dp_ng_dump(DpMachine *m, struct DpDsyWriter *w, uint32_t frame);
+void dp_ng_sync_events(DpNeoGeo *d);
 #endif

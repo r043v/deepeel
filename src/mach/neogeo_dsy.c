@@ -149,14 +149,16 @@ unsigned dp_ng_domains(DpMachine *m, DpDomain *out, unsigned max)
     LE(s->input.coins, 1); LE(s->input.dips, 1); LE(s->input.test, 1);
     END("input", inputs);
     if (d->capture) {
-        BEGIN(event_summary);
-        for (unsigned device = 0; device < 4; ++device)
-            for (unsigned kind = 0; kind < NG_EVENT_COUNT; ++kind) {
-                LE(d->event_count[device][kind], 8);
-                LE(d->event_hash[device][kind], 8);
-            }
-        END("bus_digest", event_summary);
-        if (d->raw_events && d->trace_len) DOMAIN("ng_events", d->trace, d->trace_len);
+        if (d->raw_events) {   /* bus_digest exists only with --dsy-events: no reference produces it */
+            BEGIN(event_summary);
+            for (unsigned device = 0; device < 4; ++device)
+                for (unsigned kind = 0; kind < NG_EVENT_COUNT; ++kind) {
+                    LE(d->event_count[device][kind], 8);
+                    LE(d->event_hash[device][kind], 8);
+                }
+            END("bus_digest", event_summary);
+            if (d->trace_len) DOMAIN("ng_events", d->trace, d->trace_len);
+        }
         if (d->picture) DOMAIN("image", d->pixels, sizeof d->pixels);
     }
 #undef END
@@ -203,6 +205,7 @@ void dp_neogeo_capture(DpMachine *m, int picture, int raw_events)
     d->picture = picture;
     d->raw_events = raw_events;
     ng_scanout(d->ng, 1);
+    dp_ng_sync_events(d);
 }
 
 /* Hash the same explicit byte encodings used on disk. */

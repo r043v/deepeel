@@ -225,10 +225,21 @@ static void bios_exit_capture(DpNeoGeo *d, const NgEvent *e)
     if ((f = fopen(path, "wb"))) { fwrite(b->sram, 1, sizeof b->sram, f); fclose(f); }
 }
 
+static void event(void *user, const NgEvent *e);
+
+/* The core builds no bus event while nothing listens: the callback is installed only for
+ * an explorer observer, --dsy-events or a DP_NG_* debug switch (a plain replay is ~2x faster). */
+void dp_ng_sync_events(DpNeoGeo *d)
+{
+    DBG();
+    const int need = d->obs || d->raw_events || dbg.bios_exit || dbg.ent_or_bios || dbg.debug;
+    ng_observe(d->ng, need ? event : NULL, d);
+}
+
 static void event(void *user, const NgEvent *e)
 {
     DpNeoGeo *d = user;
-    if (d->capture) dp_ng_trace(d, e);
+    if (d->raw_events) dp_ng_trace(d, e);
     bios_exit_capture(d, e);
     const DpObservers *o = d->obs;
     if (!o) return;
@@ -275,6 +286,7 @@ static void observe(DpMachine *m, const DpObservers *o, void *u)
     DpNeoGeo *d = dp_ng(m);
     d->obs = o;
     d->user = u;
+    dp_ng_sync_events(d);
     ng_scanout(d->ng, d->capture || d->watch || (o && o->on_rom));
 }
 
@@ -576,6 +588,6 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .state_hash = dp_ng_state_hash, .ctx_reg_hash = dp_ng_context_hash,
         .domains = dp_ng_domains, .dump_dsy = dp_ng_dump
     };
-    ng_observe(d->ng, event, d);
+    dp_ng_sync_events(d);
     return &d->dp;
 }
