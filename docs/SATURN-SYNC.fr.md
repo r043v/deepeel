@@ -955,3 +955,7 @@ trame 76 à 1200 sur `060402e6` : le boot BIOS réel ne démarre pas le jeu dans
 Essai de calage (handoff Ymir sur `060346d2` trame 483, m0boy handoff 635, `--offset-a` 10 à 14, WRAM basse ignorée) : aucune phase ne tient, WRAM
 (~1200 octets) et `cdlog` divergent dès la première trame comparée. Le journal CD diffère (seek fixe d'Ymir) ; un calage trame à trame de ce jeu
 exige de comparer sur évènements. `desync --search` plantait (libération de trames B non lues dans `drift_search`) : corrigé.
+Boot BIOS réel de m0boy sur Clockwork Knight (sans handoff) : à la trame 100 le journal CD de m0boy est plein de commandes (91 octets différents sur
+4112 contre un journal vide chez Ymir, déjà dans le jeu), le PC reste dans `060402e6` (zone chargée en `06040000`, pas le jeu). Le BIOS de m0boy tourne
+donc encore dans sa séquence de lecture disque / lecteur CD au lieu de lancer le jeu. Piste : comparer la TOC du CUE reconstruit (pistes 2 et 3 audio,
+INDEX 01 à `01689C` et `017628` chez Ymir) à celle que m0boy présente au BIOS ; le handoff HLE masque ce défaut.
