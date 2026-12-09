@@ -288,6 +288,9 @@ typedef struct {
     pthread_t th;
 } Worker;
 DpFlightRec *core_flight_open(Worker *w, int ref_cfg);   // core_screen.c
+int core_ref_configured(void);   // a reference framebuffer feed is attached
+DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_cfg);
+int core_frame_services(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint32_t pad, DpFlightRec *flight, int ref_cfg, uint64_t cov);
 
 static inline int kc_known(const Worker *w, uint64_t key) { return w->keycache[(key * 0x9E3779B97F4A7C15ull) >> 47] == key; }
 static inline void kc_add(Worker *w, uint64_t key) { w->keycache[(key * 0x9E3779B97F4A7C15ull) >> 47] = key; }

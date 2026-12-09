@@ -255,8 +255,10 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             return 0;
         }
         fprintf(stderr, "deepeel: capture source %s\n", source);
-        if (getenv("DEEPEEL_DSY_DIRECT") && m->advance_frame && cfg->replay_only &&
-            !cfg->from_state && !cfg->resume && !cfg->watch_every && !cfg->observe)
+        // A plain movie replay has nothing to explore: one frame loop, no fork machinery (DEEPEEL_DSY_DIRECT=0 restores the explorer's)
+        const char *direct = getenv("DEEPEEL_DSY_DIRECT");
+        if ((!direct || *direct != '0') && m->advance_frame && cfg->replay_only &&
+            !cfg->from_state && !cfg->resume && !cfg->observe)
             return core_dsy_movie(m, cfg);
     }
     if (!m->pc || !m->set_pc) { out->no_pc = 1; return 1; }

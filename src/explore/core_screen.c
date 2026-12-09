@@ -174,9 +174,9 @@ int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
 
 // the TAS main replay's flight recorder: configuration from the kernel config, then DEEPEEL_FLIGHT_* / DEEPEEL_DIVERGE_* variables
 static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump(); }
-DpFlightRec *core_flight_open(Worker *w, int ref_cfg) {
-    const DpCoreConfig *cfg = w->sh->cfg;
-    DpMachine *m = w->m;
+int core_ref_configured(void) { return dp_fb_ref_configured ? dp_fb_ref_configured() : 0; }
+
+DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_cfg) {
     DpFlightRec *flight = NULL;
     const char *ef_dir  = cfg->flight_dir ? cfg->flight_dir : getenv("DEEPEEL_FLIGHT_DIR");
     const char *ef_mb   = getenv("DEEPEEL_FLIGHT_MB");
@@ -211,10 +211,36 @@ DpFlightRec *core_flight_open(Worker *w, int ref_cfg) {
             .disk_auto       = interactive
         };
         flight = dp_flight_create(&fc, m);
-        if (flight) {
-            signal(SIGUSR1, flight_sigusr1);
-            w->cobs.flight = flight;
-        }
+        if (flight) signal(SIGUSR1, flight_sigusr1);
     }
     return flight;
+}
+
+DpFlightRec *core_flight_open(Worker *w, int ref_cfg) {
+    DpFlightRec *flight = core_flight_create(w->sh->cfg, w->m, ref_cfg);
+    if (flight) w->cobs.flight = flight;
+    return flight;
+}
+
+// What every replay does at a movie-frame boundary, whichever loop drives the machine (the explorer's path runner or the direct
+// capture loop): the screen stream, the live watch, the reference gate and the flight recorder.  Returns 1 when the flight
+// recorder asks the replay to stop.
+int core_frame_services(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, uint32_t pad, DpFlightRec *flight, int ref_cfg, uint64_t cov) {
+    uint32_t *fpx = dp_pic_buf(4);
+    int fw = 0, fh = 0, have_px = 0;
+    int want_watch = cfg->watch_every && m->render && dp_watch_frame && (f % cfg->watch_every == 0);
+    int want_flight_scr = flight && m->render && (ref_cfg || want_watch || cfg->flight_dir);
+    static DpScrWriter *scr_out; static int scr_init;   // DEEPEEL_SCREEN_OUT: the screen stream desync run compares with the oracle's
+    if (!scr_init) { scr_init = 1; scr_out = dp_scr_open_env(); }
+    int want_scr = scr_out && m->render && dp_scr_wants(scr_out, f);
+    if ((want_watch || want_flight_scr || want_scr) && m->render(m, fpx, DP_PICTURE_MAX, &fw, &fh) && fw > 0 && fh > 0)
+        have_px = 1;
+    if (want_scr && have_px) dp_scr_put(scr_out, f, fpx, fw, fh);
+    if (want_watch && have_px) {
+        if (m->audio_read && dp_watch_audio) { int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024); if (n) dp_watch_audio(au, n); }
+        dp_watch_frame(fpx, fw, fh, f, (uint32_t)f, (uint32_t)cfg->tas_frames, 0);
+    } else if (!cfg->watch_every && ref_cfg && dp_fb_sync_gate) {
+        dp_fb_sync_gate(f);
+    }
+    return flight && dp_flight_on_frame(flight, m, f, pad, have_px ? fpx : NULL, fw, fh, cov);
 }

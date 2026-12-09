@@ -925,3 +925,14 @@ Limite : 500-1000 fps n'est pas atteint. Le profil restant est plat (rendu `scan
 observateurs ROM `run_path`/`obs_rom` 13 %, `event` 23 %, lecture bus 7 %) ; piste suivante :
 supprimer les observateurs d'exploration et les `atomic` par opcode en rejeu seul, et ne
 rendre l'image que sur les trames capturées.
+
+### Chemin direct par défaut (2026-12-09)
+
+Un rejeu simple (`--replay-only`, sans reprise d'état) passe désormais par `core_dsy_movie` (boucle directe) pour toute
+plateforme qui a `advance_frame` (Neo Geo, SNES, Saturn ; seule Neo Geo est mesurée). Le service par trame (flux d'écran,
+watch, synchro référence, flight recorder) est un seul corps, `core_frame_services`, partagé avec l'explorateur.
+Neo Geo, 1500 trames : 9,2 s contre 23,9 s (observation de l'outil) ; émulateur seul `neogeo_host` : ~260-300 fps.
+Domaines identiques sauf `image` : l'explorateur retombait sur `ng_render` (fin de trame) aux trames 161, 277, 280, 287
+car ses `m->load` effacent le compteur de lignes de capture ; la capture ligne à ligne du chemin direct est la bonne.
+`desync run --watch` écrit maintenant son verdict (`dp_watch_verdict` : une ligne par `FLIGHT-DUMP`, puis le résumé).
+`DEEPEEL_DSY_DIRECT=0` rétablit l'ancienne boucle.

@@ -91,6 +91,8 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
         fprintf(pt.f, "frame\tline\tunit\tcpu_clock\tapu_clock_or_credit\tpc\top\ta\tx\ty\tsp\tout0\tout1\tout2\tout3\tstate\n");
         m->observe(m, &pc_obs, &pt);
     } else if (m->observe) m->observe(m, NULL, NULL);
+    const int ref_cfg = core_ref_configured();
+    DpFlightRec *flight = core_flight_create(cfg, m, ref_cfg);
     uint32_t frame = 0;
     while (frame < last && (!cfg->stop_requested || !*cfg->stop_requested)) {
         const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
@@ -100,6 +102,7 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
         if (frame >= first && (frame == last || (frame - first) % stride == 0) &&
             !dp_dsy_capture(&writer, m, frame)) break;
         if (cfg->save_frames) core_save_frame(cfg, m, frame);
+        if (core_frame_services(cfg, m, frame, input, flight, ref_cfg, 0)) break;   // the flight recorder asked to stop
         if (frame == last && fflush(writer.f) == 0) {
             dp_dsy_close(&writer);
             if (pt.f) fclose(pt.f);

@@ -97,7 +97,7 @@ typedef struct {
     long screen_every;           // --screen-every N: screen stream every N frames (0 off, -1 auto: every frame up to 20000 frames, then every 10th)
     int ng_events;
     char *ng_boot_profile;
-    int watch, third;           // live watch instead of a capture session
+    int watch, third, watch_divergences;           // live watch instead of a capture session
     WatchOpts wo;
 } Args;
 
@@ -941,7 +941,9 @@ static int replay(Args *a, int *status) {
         free(feed);
     }
     if (!save_manifest(a, "movie", md, &inputs, &a->checkpoint, (int)a->sample_every, tracks, nf, dr, nd)) return 0;
-    if (!run_all(dr, nd, a->out)) return 0;
+    int ran = run_all(dr, nd, a->out);
+    if (a->watch) for (int i = 0; i < nd; i++) if (!strcmp(dr[i].name, "m0boy")) { char *lp = du_fmt("%s/%s", a->out, dr[i].log); a->watch_divergences = dp_watch_verdict(lp, stdout); free(lp); }
+    if (!ran) return 0;
     if (a->coverage) {
         for (int i = 0; i < nd; i++) {
             if (strcmp(dr[i].name, "m0boy")) continue;
@@ -1223,6 +1225,6 @@ int dp_desync_run(int argc, char **argv) {
         ok = replay(&a, &status);
         if (ok && a.auto_trace && status && !a.timing_trace) auto_trace(&a);
     }
-    if (!ok) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
-    return status;
+    if (!ok) { fprintf(stderr, "desync run: %s\n", du_err); return a.watch_divergences ? 1 : 2; }
+    return status || a.watch_divergences ? 1 : 0;
 }

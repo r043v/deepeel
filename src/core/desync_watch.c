@@ -66,6 +66,28 @@ int dp_watch_candidate_args(Strv *cmd, const WatchOpts *w) {
     return 0;
 }
 
+// FLIGHT-DUMP lines (src/explore/flightrec.c) are the explorer's screen-divergence verdicts; every watch records them in the
+// candidate's log, so the summary is common to all platforms.
+int dp_watch_verdict(const char *log, FILE *out) {
+    FILE *f = fopen(log, "r"); if (!f) return 0;
+    char line[1024]; int n = 0; unsigned long long first = 0, worst = 0; double worst_pct = -1;
+    while (fgets(line, sizeof line, f)) {
+        char *k = strstr(line, "FLIGHT-DUMP ["); if (!k) continue;
+        unsigned long long fr; double pct;
+        char *fp = strstr(k, "frame="), *dp = strstr(k, "diff=");
+        if (!fp || !dp || sscanf(fp, "frame=%llu", &fr) != 1 || sscanf(dp, "diff=%lf", &pct) != 1) continue;
+        if (!n++) first = fr;
+        if (pct > worst_pct) { worst_pct = pct; worst = fr; }
+        char *end = strstr(k, "-> "); char *sp = end ? strchr(end + 3, ' ') : NULL;
+        fprintf(out, "watch: divergence frame %llu: %.2f%% of the screen differs%s%.*s\n", fr, pct, end ? " (bundle " : "", end ? (int)((sp ? sp : strchr(end, '\n')) - (end + 3)) : 0, end ? end + 3 : "");
+        if (end) fputs("", out);
+    }
+    fclose(f);
+    if (n) fprintf(out, "watch: verdict DESYNC: %d screen divergence(s), first at frame %llu, worst %.2f%% at frame %llu (log %s)\n", n, first, worst_pct, worst, log);
+    else fprintf(out, "watch: verdict: no screen divergence recorded (log %s)\n", log);
+    return n;
+}
+
 static int poll_child(pid_t p, int *rc) {
     int st; pid_t r = waitpid(p, &st, WNOHANG);
     if (r != p) return 0;

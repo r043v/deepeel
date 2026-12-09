@@ -351,27 +351,9 @@ void run_path(Worker *w, Pending *p) {
                     if (f >= dsy_stop) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
                 }
                 if (tas_shift == 0 && cfg->save_frames && core_save_frame(cfg, m, f) && !cfg->dsy_aligned) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }
-                if (tas_shift == 0) {
-                    uint32_t *fpx = dp_pic_buf(4);
-                    int fw = 0, fh = 0, have_px = 0;
-                    int want_watch = cfg->watch_every && m->render && dp_watch_frame && (f % cfg->watch_every == 0);
-                    int want_flight_scr = flight && m->render && (ref_cfg || want_watch || cfg->flight_dir);
-                    static DpScrWriter *scr_out; static int scr_init;   // DEEPEEL_SCREEN_OUT: the screen stream desync run compares with the oracle's
-                    if (!scr_init) { scr_init = 1; scr_out = dp_scr_open_env(); }
-                    int want_scr = scr_out && m->render && dp_scr_wants(scr_out, f);
-                    if ((want_watch || want_flight_scr || want_scr) && m->render(m, fpx, DP_PICTURE_MAX, &fw, &fh) && fw > 0 && fh > 0)
-                        have_px = 1;
-                    if (want_scr && have_px) dp_scr_put(scr_out, f, fpx, fw, fh);
-                    if (want_watch && have_px) {
-                        if (m->audio_read && dp_watch_audio) { int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024); if (n) dp_watch_audio(au, n); }
-                        dp_watch_frame(fpx, fw, fh, f, (uint32_t)f, (uint32_t)cfg->tas_frames, 0);
-                    } else if (!cfg->watch_every && ref_cfg && dp_fb_sync_gate) {
-                        dp_fb_sync_gate(f);
-                    }
-                    if (flight && dp_flight_on_frame(flight, m, f, tas_cur_pad, have_px ? fpx : NULL, fw, fh, sess_cov)) {
-                        __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED);
-                        pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu);
-                    }
+                if (tas_shift == 0 && core_frame_services(cfg, m, f, tas_cur_pad, flight, ref_cfg, sess_cov)) {
+                    __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED);
+                    pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu);
                 }
                 if (tas_shift == 0) {   // DEEPEEL_TAS_HRAM=<file>: HRAM per movie frame, comparable with the old engine's dump
                     static FILE *hf; static int hinit;
