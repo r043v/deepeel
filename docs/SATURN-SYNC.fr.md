@@ -914,3 +914,25 @@ Saturnus pour un passage entre deux octets d'un même token). Le premier écart 
 est donc le même défaut de coût que celui de la boucle de décompression : Saturnus avance moins vite dans la table au
 même instant, et les runs `$01`/`$00` sont la partie déjà décompressée côté m0boy. Une correction passe par le modèle
 de coût de cette boucle (accès bus de la copie), pas par la logique du jeu.
+
+## Coût du bus B (2026-12-09)
+
+m0boy facturait 1 cycle un accès SH-2 au bus B ($05A00000–$05FDFFFF : SCSP, VDP1, VDP2, SCU), alors que Saturnus facture
+2 × 20 cycles par lecture et 2 plus 3 par écriture. Essai optionnel (désactivé par défaut) dans m0boy :
+`DEEPEEL_SAT_BBUS_READ=N` et `DEEPEEL_SAT_BBUS_WRITE=M` ajoutent N et M cycles à l'instruction qui accède à cette plage.
+
+Mesure sur Clockwork Knight 4236M contre la référence Saturnus (`Play Disc FAD $064F`, trame A, comparée à B 3284) :
+
+| Réglage | Trame A du Play | Écart au décalage initial (703) |
+|---|---|---|
+| sans coût | 2552 | 29 trames |
+| lecture 36 / écriture 4 | 2584 | 3 trames |
+| lecture 33 / écriture 4 | 2582 | 1 trame |
+| lecture 39 / écriture 4 | 2586 | 5 trames |
+
+Avec lecture 33 et écriture 4, `desync --offset-a 1643 --offset-b 2346 --domain wram --tolerance 400 --search 20
+--ignore wram:1d00-1fff --ignore wram:36000-37fff` reste apparié jusqu'à A 2829 / B 3530 (1184 trames comparées)
+avec un seul réalignement d'une trame, contre 69 trames comparées sans coût. À tolérance 3000 la capture de 3000 trames
+va au bout sans desynchro. Le saut de 45 trames et l'écart de la table `$46960` disparaissent. C'est une observation de
+l'outil face à Saturnus, pas une mesure de matériel. Le réglage reste en option tant que les autres captures
+(Bomberman, Sonic Jam) n'ont pas été rejouées avec lui.
