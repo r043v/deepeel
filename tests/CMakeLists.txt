@@ -861,6 +861,8 @@ add_executable(test_saturn_native test_saturn_native.c "${M0BOY_DIR}/targets/sat
 target_compile_definitions(test_saturn_native PRIVATE SATURN_NATIVE_HEADER="${CMAKE_CURRENT_SOURCE_DIR}/saturn_native_ops.inc")
 target_link_libraries(test_saturn_native PRIVATE m0boy_saturn_runtime)
 add_test(NAME saturn_native COMMAND test_saturn_native)
+add_executable(bench_sh2 bench_sh2.c "${M0BOY_DIR}/targets/saturn/runtime/sh2.c")
+target_link_libraries(bench_sh2 PRIVATE m0boy_saturn_runtime)
 
 add_executable(test_saturn_slave test_saturn_slave.c)
 target_link_libraries(test_saturn_slave PRIVATE deepeel_lib)
