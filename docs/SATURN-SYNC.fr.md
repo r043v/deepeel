@@ -965,3 +965,7 @@ réel affiche son écran de langue / horloge (`06040000`) et attend une touche :
 INTBACK le montre (OREG0 = `40` chez m0boy, `c0` chez Ymir dont `ymir_hwtrace` charge STE = 1). Avec `--tas FILM` l'horloge initiale du film règle STE
 et le BIOS démarre le jeu (boucle `060346e8` à la trame 647). Les captures `--dsy-pad` sans `--tas` ne règlent pas l'horloge : utiliser `--tas`.
 Reste l'écart de durée du BIOS : la phase `0601120e..0601125c` (logo) finit à la trame 507 chez m0boy contre 343 chez Ymir (≈ 160 trames).
+Logo BIOS (m0boy, `--tas`, trames 100-200) : ≈ 1000 itérations par trame de boucles de division matérielle (`0603a8a4`, `0603a754`, registres DIVU
+`FFFFFF00/04/10/14`) ; la trace d'accès d'Ymir (`region()` de `ymir_hwtrace`) n'inclut pas l'on-chip SH-2, donc pas de comparaison possible. Le DIVU de
+m0boy est instantané (pas de latence de 39 cycles, `sh2.c` `divu_write`) : un écart de cadence du logo vient plutôt du nombre d'itérations (quotient
+dépendant d'une horloge ou d'un compteur FRT) que de la latence. À faire : tracer l'on-chip côté Ymir et comparer les valeurs lues de FRT/DIVU.
