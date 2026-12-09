@@ -980,3 +980,6 @@ cadence des deux côtés (904 itérations par paire de trames) ; m0boy démarre 
 Première divergence à la 6e trame comparée : un bloc de 251 octets à `+5ae02..+5af67` rempli côté m0boy, encore à zéro côté Ymir, donc donnée livrée
 par le CD à un instant différent (seek fixe d'Ymir contre mécanique modélisée de m0boy). Le décalage de 12 trames est celui qui aligne le plus
 longtemps (11 et 13 divergent plus tôt).
+En excluant tour à tour chaque plage divergente (boucle d'exclusion automatique), les écarts suivants restent confinés à `+59a00..+5a700` (état de tâche du jeu : 2 à 15
+octets par trame, trames 8-10) puis grandissent : la dérive vient de l'instant de livraison des secteurs, que seule une cadence CD commune des deux
+côtés peut supprimer. Ce calage n'est donc pas une preuve de fidélité de m0boy ; il borne l'écart au temps de lecture disque.
