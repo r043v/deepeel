@@ -861,3 +861,10 @@ dépasse la tolérance à A 1713 / B 2416 : 415 octets, dont 360 octets contigus
 `$01D6F–$01F4B` de la WRAM-H, premier octet A=00 B=1E. C'est le prochain point à expliquer
 (tampon ou table écrite par une boucle de copie dont le temps diffère). Observation de l'outil,
 pas une mesure de matériel.
+
+Suite du même rejeu. Les 360 octets de `$01D6F–$01F4B` contiennent des mots qui ressemblent à des adresses
+`$060Exxxx` : c'est le contenu d'une pile ou d'une table de retours, donc une phase d'exécution différente
+au moment de l'échantillon, pas une écriture de logique divergente. Masqué avec `--ignore wram:1d00-1fff`,
+l'écart suivant est à A 1793 / B 2496 (1926 octets) : une série de blocs de 13 octets tous les `$40` à
+partir de `$363DD` (A=`$20`, B=`$00`), soit des lignes de 64 octets d'un tampon texte ou tuiles rempli
+par m0boy avant Saturnus. À expliquer : l'ordre de la boucle de remplissage par rapport à la trame.
