@@ -462,6 +462,18 @@ static void prof_save(const char *outdir) {
     for (unsigned w = 0; w < 65536; w++) if (g_prof[w >> 3] & (1u << (w & 7))) { fprintf(f, "%04x\n", w); n++; }
     if (fclose(f) || !n || rename(t, p)) unlink(t);
 }
+// Folds `l` flag bytes `src` into the union at offset `o`; returns the bytes that get their first evidence other than forced execution.
+// Eight bytes at a time: a word with nothing new is skipped.
+static size_t or_flags(Union *un, size_t o, const uint8_t *src, size_t l) {
+    size_t added = 0, i = 0; uint8_t *u = un->u + o;
+    for (; i + 8 <= l; i += 8) {
+        uint64_t bw, uw; memcpy(&bw, src + i, 8); memcpy(&uw, u + i, 8);
+        if (!(bw & ~uw)) continue;
+        for (size_t k = i; k < i + 8; k++) { added += (src[k] & ~DP_CORE_FORCED) && !(u[k] & ~DP_CORE_FORCED); if (src[k] & ~u[k]) { u[k] |= src[k]; un->revision++; } }
+    }
+    for (; i < l; i++) { added += (src[i] & ~DP_CORE_FORCED) && !(u[i] & ~DP_CORE_FORCED); if (src[i] & ~u[i]) { u[i] |= src[i]; un->revision++; } }
+    return added;
+}
 static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
@@ -473,11 +485,7 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
         for (uint32_t k = 0; k < cnt; k++) {
             uint32_t idx; if (fread(&idx, 4, 1, f) != 1 || fread(blk, 1, bs, f) != bs) break;
             size_t o = (size_t)idx * bs; if (o >= un->n) continue;
-            size_t l = un->n - o < bs ? un->n - o : bs;
-            for (size_t i = 0; i < l; i++) {
-                if ((blk[i] & ~DP_CORE_FORCED) && !(un->u[o + i] & ~DP_CORE_FORCED)) added++;
-                if (blk[i] & ~un->u[o + i]) { un->u[o + i] |= blk[i]; un->revision++; }
-            }
+            added += or_flags(un, o, blk, un->n - o < bs ? un->n - o : bs);
         }
         fclose(f); return added;
     }
@@ -491,19 +499,7 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
     if (mcap < un->n) { free(mbuf); mbuf = malloc(un->n); mcap = mbuf ? un->n : 0; }
     uint8_t *b = mbuf; size_t added = 0;
     if (b && fread(b, 1, un->n, f) == un->n) {
-        size_t i = 0;   // gain: bytes that get their first evidence other than forced execution; eight bytes at a time, a word with nothing new is skipped
-        for (; i + 8 <= un->n; i += 8) {
-            uint64_t bw, uw; memcpy(&bw, b + i, 8); memcpy(&uw, un->u + i, 8);
-            if (!(bw & ~uw)) continue;
-            for (size_t k = i; k < i + 8; k++) {
-                if ((b[k] & ~DP_CORE_FORCED) && !(un->u[k] & ~DP_CORE_FORCED)) added++;
-                if (b[k] & ~un->u[k]) { un->u[k] |= b[k]; un->revision++; }
-            }
-        }
-        for (; i < un->n; i++) {
-            if ((b[i] & ~DP_CORE_FORCED) && !(un->u[i] & ~DP_CORE_FORCED)) added++;
-            if (b[i] & ~un->u[i]) { un->u[i] |= b[i]; un->revision++; }
-        }
+        added = or_flags(un, 0, b, un->n);
         // a finished child's coverage.bin appends its suspects: "INF1" (static inference) and "PRV1" (probable-code walks)
         uint32_t sh[2];
         while (fread(sh, 4, 2, f) == 2 && sh[1] == un->n) {
@@ -768,15 +764,16 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
     // window, then the next one to the right
     int aw, ah; const int imposed = dp_livewin_area(&aw, &ah);
-    int z = imposed ? 3 : 2, cw, chh, mapw, maph, rows, cols;
-    for (;; z--) {   // largest zoom at which every column fits the width
-        cw = (int)w0 * z + GAP; chh = (int)h0 * z + INFO + GAP;
+    int ctw = (int)w0 * (imposed ? 3 : 2), cth, cw, chh, mapw, maph, rows, cols;   // tile size: whole zooms first, then 10% steps until everything fits the screen
+    for (;;) {
+        cth = ctw * (int)h0 / (int)w0; cw = ctw + GAP; chh = cth + INFO + GAP;
         rows = (ah - GAP) / chh; if (rows < 1) rows = 1;
         cols = (int)((ns + (size_t)rows - 1) / (size_t)rows); if (cols < 1) cols = 1;
         maph = (imposed ? ah : rows * chh + GAP) - 2 * GAP - COVINFO; if (maph < 64) maph = 64;
         mapw = dp_canvas_covmap_width(un->n, 0x4000, maph, maph);
         if (mapw < TEXTW) mapw = TEXTW;   // the text lines under the map
-        if (z <= 1 || (rows * chh + GAP <= ah && 2 * GAP + mapw + cols * cw <= aw)) break;
+        if (ctw <= 48 || (rows * chh + GAP <= ah && 2 * GAP + mapw + cols * cw <= aw)) break;
+        ctw = ctw > (int)w0 ? ctw - (int)w0 : ctw * 9 / 10;
     }
     int cwid = mapw, chei = maph + COVINFO;
     DpCanvas *c = dp_canvas_new(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au); if (!c) return DP_LIVEWIN_UNAVAILABLE;
@@ -803,7 +800,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     }
     // the group tiles
     for (size_t k = 0; k < ns; ) {
-        int tx = 2 * GAP + cwid + (int)(k / (size_t)rows) * cw, ty = GAP + (int)(k % (size_t)rows) * chh, tw = (int)w0 * z, th = (int)h0 * z;
+        int tx = 2 * GAP + cwid + (int)(k / (size_t)rows) * cw, ty = GAP + (int)(k % (size_t)rows) * chh, tw = ctw, th = cth;
         Tile *g = &tl[k]; LiveFrame *f = lf[k]; k++;
         dp_canvas_rect(c, tx, ty, tw, th + INFO, 0xff0c0c10u);
         if (g->film) {   // the movie, or an attract run (no input): a full screen
