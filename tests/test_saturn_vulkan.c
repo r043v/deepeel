@@ -169,6 +169,14 @@ static int mosaic_tests(DpSaturnVulkan *v)
     ok &= expect_pixel(v, "reduction 1/2: dot 1 samples dot 2", 1, 0, 0xffff0000);
     reg(0x78, 0);
 
+    // Colour gradation: NBG0 is the gradation screen; with a ratio of 0 the result is the second screen, i.e. the
+    // three-tap average of NBG0's dots x-2, x-1 and x (green, blue, red): ((green + blue) / 2 + red) / 2.
+    reg(0xec, 0xa001);          // gradation on, screen 2 (NBG0), NBG0 colour calculation
+    reg(0x108, 0x001f);         // NBG0 ratio register 31 -> blend ratio 0
+    ok &= expect_pixel(v, "gradation: dot 2 is the three-tap average", 2, 0, 0xff7f3f3f);
+    reg(0xec, 0);
+    reg(0x108, 0);
+
     // Vertical cell scroll: the table at 0x1000 holds one long word per 8-dot column; column 0 is scrolled by one line.
     vram_word(16, 0x83e0);      // x = 8, line 0: green
     vram_long(0x1000, 0x00010000);   // column 0: +1.0 line (11.8 fixed point, bits 26-8)

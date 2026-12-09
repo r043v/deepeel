@@ -684,6 +684,30 @@ bool calcAllowed(uint layer, Sprite sp)
     }
 }
 
+// Colour gradation (CCCTL bits 12-15, Ymir Color888GradationMasked): the designated screen is replaced, as the second
+// screen of the calculation, by a three-tap average of its own dots x-2, x-1 and x (floor averages per channel).
+// Not supported for RBG0 / RBG1 as the designated screen (their coordinates cannot be re-evaluated per column here).
+uint gradationDot(uint screen, uvec2 q)
+{
+    if (screen == 0u) {
+        Sprite s = fetchSprite(q);
+        return s.opaque ? s.rgb : 0u;
+    }
+    uint color, priority;
+    bool calc;
+    return backgroundPixel(screen - 2u, mosaicPos(screen - 2u, q), color, priority, calc) ? color : 0u;
+}
+
+ivec3 gradationColor(uint screen, uvec2 p)
+{
+    ivec3 c2 = unpack(gradationDot(screen, p));
+    if (p.x == 0u) return c2;
+    ivec3 c1 = unpack(gradationDot(screen, uvec2(p.x - 1u, p.y)));
+    if (p.x == 1u) return (c1 + c2) >> 1;
+    ivec3 c0 = unpack(gradationDot(screen, uvec2(p.x - 2u, p.y)));
+    return ((c0 + c1 >> 1) + c2) >> 1;
+}
+
 void main()
 {
     uvec2 p = gl_GlobalInvocationID.xy;
@@ -810,11 +834,18 @@ void main()
 
     ivec3 out0 = unpack(colors[top]);
     if (topCalc) {
-        bool lineScreen = top != LAYER_BACK && ((reg(0xe8u) >> lineBit(top)) & 1u) != 0u;
-        ivec3 under = unpack(colors[second]);
         uint ccctl = reg(0xecu);
         bool normalTv = (tvmd & 6u) == 0u;
-        if (normalTv && (ccctl & 0x400u) != 0u) {
+        uint gradScreen = (ccctl >> 12) & 7u;
+        bool gradation = normalTv && (ccctl & 0x8000u) != 0u && ((reg(0x0eu) >> 12) & 3u) == 0u
+                         && gradScreen != 1u && gradScreen < 6u && !(gradScreen == 2u && (reg(0x20u) & 0x20u) != 0u)
+                         && (top == gradScreen || second == gradScreen);
+        // Colour gradation prevents the line colour screen insertion.
+        bool lineScreen = !gradation && top != LAYER_BACK && ((reg(0xe8u) >> lineBit(top)) & 1u) != 0u;
+        ivec3 under = unpack(colors[second]);
+        if (gradation) under = gradationColor(gradScreen, p);
+        if (gradation) {
+        } else if (normalTv && (ccctl & 0x400u) != 0u) {
             // Extended colour calculation: the second screen is itself blended with the third.
             if (calcAllowed(second, sp)) under = (under + unpack(colors[stack[2]])) >> 1;
             if (lineScreen) {
