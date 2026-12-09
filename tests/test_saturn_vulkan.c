@@ -164,6 +164,11 @@ static int mosaic_tests(DpSaturnVulkan *v)
     reg(0x22, 0);
     ok &= expect_pixel(v, "mosaic off again: line 1 is blue", 0, 1, 0xff0000ff);
 
+    // Reduction: increment 2.0 (ZMXIN0) makes screen dot 1 sample bitmap dot 2.
+    reg(0x78, 0x0002);
+    ok &= expect_pixel(v, "reduction 1/2: dot 1 samples dot 2", 1, 0, 0xffff0000);
+    reg(0x78, 0);
+
     // Vertical cell scroll: the table at 0x1000 holds one long word per 8-dot column; column 0 is scrolled by one line.
     vram_word(16, 0x83e0);      // x = 8, line 0: green
     vram_long(0x1000, 0x00010000);   // column 0: +1.0 line (11.8 fixed point, bits 26-8)
