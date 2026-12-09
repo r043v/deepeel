@@ -294,6 +294,16 @@ uint layerPriority(uint n)
 // One background pixel with the attributes the compositor needs: priority after the special
 // priority function (SFPRMD), the colour-calculation flag after SFCCMD, and whether the colour
 // came from a palette.
+// MZCTL (0x22): bits 0-3 NBG0-3 and bit 4 RBG0 enable the mosaic, bits 8-11 / 12-15 hold horizontal / vertical size - 1.
+// The screen position is snapped to the top-left dot of its mosaic cell; windows keep the real position.
+uvec2 mosaicPos(uint bit, uvec2 p)
+{
+    uint mz = reg(0x22u);
+    if ((mz & (1u << bit)) == 0u) return p;
+    uint h = ((mz >> 8) & 15u) + 1u, v = ((mz >> 12) & 15u) + 1u;
+    return uvec2(p.x - p.x % h, p.y - p.y % v);
+}
+
 bool backgroundPixel(uint n, uvec2 p, out uint color, out uint priority, out bool calc)
 {
     uint control = n < 2u ? reg(0x28u) >> (n * 8u)
@@ -693,10 +703,10 @@ void main()
         int xp;
         uint lineData;
         bool lineValid;
-        bool ok = rotationCoords(sel, p, pos, xp, lineValid, lineData);
+        bool ok = rotationCoords(sel, mosaicPos(4u, p), pos, xp, lineValid, lineData);
         if (!ok && rpmd == 2u) {
             sel = 1u;
-            ok = rotationCoords(sel, p, pos, xp, lineValid, lineData);
+            ok = rotationCoords(sel, mosaicPos(4u, p), pos, xp, lineValid, lineData);
         }
         if (ok) {
             gRotSel = sel;
@@ -728,7 +738,7 @@ void main()
         if ((reg(0x20u) & (1u << n)) == 0u || windowHit(windowControl(LAYER_NBG0 + n), p, true)) continue;
         uint color, priority;
         bool calc;
-        if (backgroundPixel(n, p, color, priority, calc))
+        if (backgroundPixel(n, mosaicPos(n, p), color, priority, calc))
             layers[LAYER_NBG0 + n] = LayerPixel(color, priority, calc);
     }
 

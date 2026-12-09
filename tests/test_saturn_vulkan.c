@@ -132,6 +132,34 @@ static int compositor_tests(DpSaturnVulkan *v)
     return ok;
 }
 
+static int mosaic_tests(DpSaturnVulkan *v)
+{
+    int ok = 1;
+    memset(saturn.state.vdp2, 0, sizeof saturn.state.vdp2);
+    memset(saturn.state.vdp2_regs, 0, sizeof saturn.state.vdp2_regs);
+    reg(0x00, 0x8000);
+    reg(0x20, 0x0001);          // NBG0 on
+    reg(0x28, 0x0032);          // NBG0: RGB555 bitmap
+    reg(0xf8, 0x0001);
+    reg(0xac, 0x0003);
+    reg(0xae, 0x8000);
+    vram_word(0x70000, 0x001f); // red back screen
+    vram_word(0, 0x83e0);       // x = 0: green
+    vram_word(2, 0xfc00);       // x = 1: blue
+    vram_word(4, 0x801f);       // x = 2: red
+    vram_word(6, 0xffe0);       // x = 3: cyan-ish, opaque
+    vram_word(512 * 2, 0xfc00); // y = 1, x = 0: blue (the bitmap is 512 dots wide)
+    ok &= expect_pixel(v, "no mosaic: dot 1 is blue", 1, 0, 0xff0000ff);
+    reg(0x22, 0x0301);          // NBG0 mosaic, 4 dots wide, 1 line tall
+    ok &= expect_pixel(v, "mosaic: dot 1 repeats dot 0", 1, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "mosaic: dot 3 repeats dot 0", 3, 0, 0xff00ff00);
+    reg(0x22, 0x1301);          // 4 dots wide, 2 lines tall
+    ok &= expect_pixel(v, "mosaic: line 1 repeats line 0", 0, 1, 0xff00ff00);
+    reg(0x22, 0);
+    ok &= expect_pixel(v, "mosaic off again: line 1 is blue", 0, 1, 0xff0000ff);
+    return ok;
+}
+
 static void vram_long(unsigned address, unsigned value)
 {
     vram_word(address, value >> 16);
@@ -359,6 +387,7 @@ int main(void)
     ok &= compare_vdp1(v, "slanted texture spans with end codes disabled");
     ok &= compositor_tests(v);
     ok &= rotation_tests(v);
+    ok &= mosaic_tests(v);
     dp_saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }
