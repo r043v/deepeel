@@ -7,6 +7,7 @@
 #include <strings.h>
 
 #include "../core/desync.h"
+#include "../core/domain_map.h"
 #include "../core/dpmachine.h"
 #include "ws.h"
 #include "dos_le.h"
@@ -83,6 +84,7 @@ typedef struct {
     char stop_program[128];
     int alternate_loop;
     size_t extender_size;
+    uint16_t dsy_flags;   // the masked flags word the capture records
     uint8_t extender[];
 } Dos;
 
@@ -684,7 +686,7 @@ static int dos_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h
     return 1;
 }
 
-static void dos_close(DpMachine *m) { free(m->impl); free(m); }
+static void dos_close(DpMachine *m) { dp_dm_free(m->dmap); free(m->impl); free(m); }
 static DpMachine *dos_clone(DpMachine *m, unsigned worker) {
     Dos *d = m->impl;
     (void)worker;
@@ -692,17 +694,17 @@ static DpMachine *dos_clone(DpMachine *m, unsigned worker) {
     return dp_machine_dos(d->image, d->size, d->com, d->state.program, d->extender, d->extender_size);
 }
 
-static int dos_dump(DpMachine *m, DpDsyWriter *writer, uint32_t step) {
-    const Ws *cpu = &((Dos *)m->impl)->cpu;
-    const uint16_t words[] = { cpu->reg[0], cpu->reg[1], cpu->reg[2], cpu->reg[3],
-        cpu->reg[4], cpu->reg[5], cpu->reg[6], cpu->reg[7], cpu->ip,
-        cpu->cs, cpu->ds, cpu->es, cpu->ss, cpu->flags & 0x0fd7 };
-    uint8_t regs[sizeof words];
-    for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) put16(regs + 2 * i, words[i]);
-    const char *names[] = { "cpu" };
-    const uint8_t *blocks[] = { regs };
-    const uint32_t sizes[] = { sizeof regs };
-    return dp_dsy_frame(writer, step, 1, names, blocks, sizes);
+static int dos_dm_pre(void *c) { Dos *d = c; d->dsy_flags = d->cpu.flags & 0x0fd7; return 1; }
+// Capture declaration: the CPU registers, packed little-endian by the map.
+static struct DpDomainMap *dos_declare(Dos *d) {
+    DpDomainMap *map = dp_dm_new();
+    if (!map) return NULL;
+    const Ws *c = &d->cpu; DpDm *z = dp_dm_domain(map, "cpu");
+    dp_dm_pre(z, dos_dm_pre, d);
+    dp_dm_strided(z, "reg", c->reg, sizeof c->reg[0], 2, 8, sizeof c->reg[0]);
+    dp_dm_field(z, "ip", &c->ip, sizeof c->ip, 2); dp_dm_field(z, "cs", &c->cs, sizeof c->cs, 2); dp_dm_field(z, "ds", &c->ds, sizeof c->ds, 2);
+    dp_dm_field(z, "es", &c->es, sizeof c->es, 2); dp_dm_field(z, "ss", &c->ss, sizeof c->ss, 2); dp_dm_field(z, "flags", &d->dsy_flags, sizeof d->dsy_flags, 2);
+    return map;
 }
 
 typedef struct { const uint8_t *bytes; uint32_t pc; } DosHleLookahead;
@@ -826,7 +828,7 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
     m->run = hle ? dos_hle_run : dos_run;
     m->invert_condition = hle ? NULL : dos_alternate;
     m->observe = dos_observe;
-    m->dump_dsy = hle ? NULL : dos_dump;
+    if (!hle) m->dmap = dos_declare(d);
     m->clone = dos_clone;
     m->render = dos_render;
     m->close = dos_close;

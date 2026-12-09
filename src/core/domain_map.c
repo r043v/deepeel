@@ -15,13 +15,15 @@ struct DpDm {
     Field *fld; unsigned nfld, cfld;
     uint32_t size;                 // fixed part, bytes
     int be;                        // current declaration byte order
-    const int *when;
+    const int *when, *unless;      // present only while *when != 0 / *unless == 0
     PreFn pre; void *pre_ctx;
     uint8_t *buf; size_t cap;      // assembled form (unused when the domain is one raw run)
     int var;                       // a variable-length run ends the domain
+    int keep_empty;                // a variable-length domain stays present when it is empty (a zero-length block)
 };
 struct DpDomainMap {
     DpDm **dm; unsigned n, c;
+    int aligned;                   // the capture being written is aligned (DSY2/3 "aligned" flag): set by the writer before each gather
     uint64_t epoch; PreFn last_fn; void *last_ctx; uint64_t last_epoch;
     void (*after)(void *); void *after_ctx; int failed;
 };
@@ -47,6 +49,8 @@ DpDm *dp_dm_domain(DpDomainMap *m, const char *name) {
 void dp_dm_order(DpDm *z, int be) { z->be = be != 0; }
 void dp_dm_pre(DpDm *z, int (*fn)(void *), void *ctx) { z->pre = fn; z->pre_ctx = ctx; }
 void dp_dm_when(DpDm *z, const int *flag) { z->when = flag; }
+void dp_dm_unless(DpDm *z, const int *flag) { z->unless = flag; }
+int *dp_dm_aligned(DpDomainMap *m) { return &m->aligned; }
 
 static int add_field(DpDm *z, const char *name, uint32_t len) {
     if (z->nfld == z->cfld) {
@@ -193,14 +197,14 @@ unsigned dp_dm_domains(DpDomainMap *m, DpDomain *out, unsigned max, int (*wanted
     m->epoch++;
     for (unsigned i = 0; i < m->n && n < max; i++) {
         DpDm *z = m->dm[i];
-        if (!z->nrun || (z->when && !*z->when) || (wanted && !wanted(z->name))) continue;
+        if (!z->nrun || (z->when && !*z->when) || (z->unless && *z->unless) || (wanted && !wanted(z->name))) continue;
         if (z->pre && !(z->pre == m->last_fn && z->pre_ctx == m->last_ctx && m->last_epoch == m->epoch)) {
             if (!z->pre(z->pre_ctx)) { m->failed = 1; continue; }
             m->last_fn = z->pre; m->last_ctx = z->pre_ctx; m->last_epoch = m->epoch;
         }
         const uint8_t *d = NULL;
         const unsigned len = gather(z, &d);
-        if ((!d && len) || (z->var && !len)) continue;
+        if ((!d && len) || (z->var && !len && !z->keep_empty)) continue;
         out[n++] = (DpDomain){ z->name, d, len };
     }
     return n;
@@ -243,3 +247,64 @@ const char *dp_dm_names_at(const DpDmNames *t, const char *domain, uint32_t off,
     return NULL;
 }
 void dp_dm_names_free(DpDmNames *t) { if (t) { free(t->e); free(t); } }
+
+void dp_dm_keep_empty(DpDm *z) { z->keep_empty = 1; }
+
+// Adapter for machines that only list their memory areas (`domains`, `events`): every area becomes a view re-read through the machine at capture
+// time, the event rows become one fixed-layout "events" domain.  The machine writes nothing else.
+#define ADOPT_MAX 48
+#define ADOPT_EVENTS 256
+typedef struct { struct DpMachine *m; DpDomain d[ADOPT_MAX]; unsigned n; uint8_t ev[ADOPT_EVENTS * 16]; size_t evlen; } Adopt;
+typedef struct { Adopt *a; unsigned idx; char name[24]; } AdoptSlot;
+static int adopt_pre(void *c) { Adopt *a = c; a->n = a->m->domains(a->m, a->d, ADOPT_MAX); return 1; }
+static const void *adopt_view(void *c, size_t *len) {
+    AdoptSlot *s = c; Adopt *a = s->a;
+    unsigned i = s->idx;
+    if (i >= a->n || strcmp(a->d[i].name, s->name)) { for (i = 0; i < a->n && strcmp(a->d[i].name, s->name); i++) ; if (i >= a->n) { *len = 0; return NULL; } }
+    *len = a->d[i].len;
+    return a->d[i].data;
+}
+static int adopt_events_pre(void *c) {
+    Adopt *a = c; DpEvent ev[ADOPT_EVENTS];
+    const unsigned ne = a->m->events(a->m, ev, ADOPT_EVENTS);
+    for (unsigned i = 0; i < ne; i++) {
+        uint8_t *q = a->ev + i * 16; const uint32_t v[4] = { ev[i].clock, (uint32_t)ev[i].kind | (uint32_t)ev[i].arg << 16, ev[i].pc, ev[i].value };
+        for (unsigned k = 0; k < 4; k++) for (unsigned b = 0; b < 4; b++) q[k * 4 + b] = (uint8_t)(v[k] >> (8 * b));
+    }
+    a->evlen = (size_t)ne * 16;
+    return 1;
+}
+static const void *adopt_events_view(void *c, size_t *len) { Adopt *a = c; *len = a->evlen; return a->ev; }
+
+DpDm *dp_dm_machine_events(DpDomainMap *map, struct DpMachine *m) {
+    if (!m->events) return NULL;
+    Adopt *a = calloc(1, sizeof *a);
+    if (!a) return NULL;
+    a->m = m;
+    DpDm *z = dp_dm_domain(map, "events");
+    dp_dm_pre(z, adopt_events_pre, a);
+    dp_dm_view(z, "events", adopt_events_view, a);
+    dp_dm_keep_empty(z);
+    return z;
+}
+
+DpDomainMap *dp_dm_adopt(struct DpMachine *m) {
+    if (!m || (!m->domains && !m->events)) return NULL;
+    DpDomainMap *map = dp_dm_new();
+    Adopt *a = calloc(1, sizeof *a);
+    AdoptSlot *slots = calloc(ADOPT_MAX, sizeof *slots);
+    if (!map || !a || !slots) { free(a); free(slots); dp_dm_free(map); return NULL; }
+    a->m = m;
+    if (m->domains) {
+        adopt_pre(a);   // the names are learnt once, from the first listing
+        for (unsigned i = 0; i < a->n; i++) {
+            DpDm *z = dp_dm_domain(map, a->d[i].name);
+            slots[i] = (AdoptSlot){ a, i, "" }; snprintf(slots[i].name, sizeof slots[i].name, "%s", a->d[i].name);
+            dp_dm_pre(z, adopt_pre, a);
+            dp_dm_view(z, a->d[i].name, adopt_view, &slots[i]);
+            dp_dm_keep_empty(z);
+        }
+    }
+    dp_dm_machine_events(map, m);
+    return map;   // a and slots live as long as the machine (a capture runs for the whole session)
+}

@@ -1,6 +1,7 @@
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
 #include "../core/desync.h"
+#include "../core/domain_map.h"
 #include "../core/sha256.h"
 #include "saturn_vdp.h"
 #ifdef DP_HAS_SATURN_VULKAN
@@ -52,6 +53,7 @@ typedef struct {
     const DpObservers *observers;
     SaturnCapturePicture *capture_picture;
     int omit_capture_image, fast_playback;
+    struct SatDm *dm;   // capture scratch (see saturn_declare)
     DpSaturnBiosProfile bios_profile;
     const char *handoff_capture;
     void *user;
@@ -628,70 +630,108 @@ static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *
     return saturn_render(&s->runtime, argb, width, height);
 }
 
-static unsigned domains(DpMachine *m, DpDomain *out, unsigned max)
+// Capture declaration.  The logs and the picture are views over buffers the machine refreshes when (and only when) the domain is wanted;
+// the registers, memories and the handoff extras are declared in place.  Order is the historical capture order.
+typedef struct SatDm {
+    DpMachine *m;
+    uint8_t cdlog[4112], irqlog[4112], irqlog68[4112], dmalog[4112];
+    uint8_t image[320 * 224 * 3];   // the renderer's output cropped to 320x224, RGB888, as the oracle's "image"
+    int vdp1_fb, handoff;           // DEEPEEL_SAT_DSY_VDP1_FB / the IP-entry handoff capture
+} SatDm;
+static const void *sat_cdlog(void *c, size_t *len) { SatDm *d = c; saturn_cd_export_log(&((DpSaturn *)d->m->impl)->runtime, d->cdlog); *len = sizeof d->cdlog; return d->cdlog; }
+static const void *sat_irqlog(void *c, size_t *len) { SatDm *d = c; saturn_irqlog_export(&((DpSaturn *)d->m->impl)->runtime, 0, d->irqlog); *len = sizeof d->irqlog; return d->irqlog; }
+static const void *sat_irqlog68(void *c, size_t *len) { SatDm *d = c; saturn_irqlog_export(&((DpSaturn *)d->m->impl)->runtime, 1, d->irqlog68); *len = sizeof d->irqlog68; return d->irqlog68; }   // every CPU: clock, pc, vector, source, cpu, level
+static const void *sat_dmalog(void *c, size_t *len) { SatDm *d = c; saturn_dmalog_export(&((DpSaturn *)d->m->impl)->runtime, d->dmalog); *len = sizeof d->dmalog; return d->dmalog; }   // SCU DMA bursts: desync sees every texture/FMV upload
+static const void *sat_image(void *c, size_t *len)
 {
-    DpSaturn *s = m->impl;
-    const SaturnState *hw = &s->runtime.state;
-    static uint8_t cdlog[4112], irqlog[4112], irqlog68[4112], dmalog[4112];
-    saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, 0, irqlog);
-    saturn_irqlog_export(&((DpSaturn *)m->impl)->runtime, 1, irqlog68);   // interrupts taken by every CPU: clock, pc, vector, source, cpu, level
-    saturn_dmalog_export(&((DpSaturn *)m->impl)->runtime, dmalog);   // SCU DMA bursts: source, destination, count, increment — desync sees every texture/FMV upload
-    saturn_cd_export_log(&((DpSaturn *)m->impl)->runtime, cdlog);   // CD block commands and responses, as the oracle patch exports them
-    static uint8_t sh2[2][0x60];   // master and slave registers, bus order: r0-r15 pc pr sr gbr vbr mach macl
-    for (int k = 0; k < 2; k++) {
-        const SaturnCpu *c = k ? &hw->slave.cpu : &hw->cpu;
-        uint32_t w[24] = { 0 };
-        for (int i = 0; i < 16; i++) w[i] = c->r[i];
-        w[16] = c->pc; w[17] = c->pr; w[18] = c->sr; w[19] = c->gbr; w[20] = c->vbr; w[21] = c->mach; w[22] = c->macl;
-        for (int i = 0; i < 24; i++) for (int b = 0; b < 4; b++) sh2[k][i * 4 + b] = (uint8_t)(w[i] >> (24 - 8 * b));
-    }
-    static uint8_t image[320 * 224 * 3];   // the renderer's output cropped to 320x224, RGB888, as the oracle's "image"
-    enum { IMAGE_DOMAIN = 14 };
+    SatDm *d = c; DpSaturn *s = d->m->impl; uint8_t *image = d->image;
+    *len = sizeof d->image;
     int image_captured = 0;
 #ifdef DP_HAS_SATURN_VULKAN
-    if (!s->omit_capture_image && max > IMAGE_DOMAIN) {
-        select_video(s);
-        if (s->video) {
-            image_captured = dp_saturn_vulkan_capture(s->video, &s->runtime, image);
-            if (!image_captured) close_video_after_error(s);
-        }
+    select_video(s);
+    if (s->video) {
+        image_captured = dp_saturn_vulkan_capture(s->video, &s->runtime, image);
+        if (!image_captured) close_video_after_error(s);
     }
 #endif
-    if (!image_captured && !s->omit_capture_image && max > IMAGE_DOMAIN) {
+    if (!image_captured) {
         static uint32_t scratch[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
         SaturnCapturePicture *picture = s->capture_picture;
         uint32_t *argb = picture ? picture->pixels : scratch;
         unsigned w = 0, h = 0;
-        memset(image, 0, sizeof image);
+        memset(image, 0, sizeof d->image);
         if (render_frame(s, argb, &w, &h) == 0)   // 0 = drawn, -1 = display off (black)
             for (unsigned y = 0; y < 224 && y < h; y++) for (unsigned x = 0; x < 320 && x < w; x++) {
                 const uint32_t p = argb[y * w + x]; uint8_t *o = image + (y * 320 + x) * 3;
                 o[0] = (uint8_t)(p >> 16); o[1] = (uint8_t)(p >> 8); o[2] = (uint8_t)p;
             }
-        if (picture) {
-            picture->width = w;
-            picture->height = h;
-        }
+        if (picture) { picture->width = w; picture->height = h; }
     }
-    const DpDomain d[] = { { "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE }, { "lram", hw->wram, SATURN_WRAM_SIZE },
-                            { "vram", hw->vdp2, sizeof hw->vdp2 }, { "cram", hw->cram, sizeof hw->cram }, { "cdlog", cdlog, sizeof cdlog },
-                            { "sound", (uint8_t *)hw->sound, sizeof hw->sound },
-                            { "vdp2reg", (uint8_t *)hw->vdp2_regs, sizeof hw->vdp2_regs }, { "vdp1", hw->vdp1, sizeof hw->vdp1 }, { "vdp1reg", hw->vdp1_regs, sizeof hw->vdp1_regs },
-                            { "sh2", sh2[0], sizeof sh2[0] }, { "sh2s", sh2[1], sizeof sh2[1] }, { "scu", hw->scu, sizeof hw->scu },
-                            { "smpc", hw->smpc, sizeof hw->smpc }, { "scsp", hw->scsp, sizeof hw->scsp }, { "image", image, sizeof image }, { "irqlog", irqlog, sizeof irqlog }, { "irqlog68", irqlog68, sizeof irqlog68 },
-                            { "dmalog", dmalog, sizeof dmalog } };
-    unsigned n = 0;
-    for (unsigned i = 0; i < sizeof d / sizeof *d && n < max; ++i) {
-        if (s->omit_capture_image && i == IMAGE_DOMAIN) continue;
-        out[n++] = d[i];
-    }
-    if (max - n >= 2 && getenv("DEEPEEL_SAT_DSY_VDP1_FB")) {
-        sync_vdp1(s);
-        const unsigned draw = hw->vdp1_draw_fb;
-        out[n++] = (DpDomain){ "vdp1display", hw->framebuffer[draw ^ 1], sizeof hw->framebuffer[0] };
-        out[n++] = (DpDomain){ "vdp1draw", hw->framebuffer[draw], sizeof hw->framebuffer[0] };
-    }
-    return n;
+    return image;
+}
+static int sat_vdp1_pre(void *c) { SatDm *d = c; sync_vdp1(d->m->impl); return 1; }
+static const void *sat_fb_display(void *c, size_t *len) { SatDm *d = c; const SaturnState *hw = &((DpSaturn *)d->m->impl)->runtime.state; *len = sizeof hw->framebuffer[0]; return hw->framebuffer[hw->vdp1_draw_fb ^ 1]; }
+static const void *sat_fb_draw(void *c, size_t *len) { SatDm *d = c; const SaturnState *hw = &((DpSaturn *)d->m->impl)->runtime.state; *len = sizeof hw->framebuffer[0]; return hw->framebuffer[hw->vdp1_draw_fb]; }
+static int sat_handoff_pre(void *c) { SatDm *d = c; saturn_flush(&((DpSaturn *)d->m->impl)->runtime); sync_vdp1(d->m->impl); return 1; }
+
+static void sat_sh2(DpDomainMap *map, const char *name, const SaturnCpu *c)
+{
+    DpDm *z = dp_dm_domain(map, name);   // bus order: r0-r15 pc pr sr gbr vbr mach macl, big-endian words
+    dp_dm_order(z, 1);
+    dp_dm_strided(z, "r", c->r, sizeof c->r[0], 4, 16, sizeof c->r[0]);
+    dp_dm_field(z, "pc", &c->pc, sizeof c->pc, 4); dp_dm_field(z, "pr", &c->pr, sizeof c->pr, 4); dp_dm_field(z, "sr", &c->sr, sizeof c->sr, 4);
+    dp_dm_field(z, "gbr", &c->gbr, sizeof c->gbr, 4); dp_dm_field(z, "vbr", &c->vbr, sizeof c->vbr, 4);
+    dp_dm_field(z, "mach", &c->mach, sizeof c->mach, 4); dp_dm_field(z, "macl", &c->macl, sizeof c->macl, 4);
+    dp_dm_pad(z, 4);
+}
+
+static void saturn_declare(DpMachine *m)
+{
+    DpSaturn *s = m->impl; SaturnState *hw = &s->runtime.state;
+    DpDomainMap *map = dp_dm_new();
+    SatDm *d = calloc(1, sizeof *d);
+    if (!map || !d) { free(d); dp_dm_free(map); return; }
+    d->m = m;
+    d->vdp1_fb = getenv("DEEPEEL_SAT_DSY_VDP1_FB") != NULL;
+    DpDm *z;
+    dp_dm_bytes(dp_dm_domain(map, "wram"), "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE);
+    dp_dm_bytes(dp_dm_domain(map, "lram"), "lram", hw->wram, SATURN_WRAM_SIZE);
+    dp_dm_bytes(dp_dm_domain(map, "vram"), "vram", hw->vdp2, sizeof hw->vdp2);
+    dp_dm_bytes(dp_dm_domain(map, "cram"), "cram", hw->cram, sizeof hw->cram);
+    dp_dm_view(dp_dm_domain(map, "cdlog"), "log", sat_cdlog, d);
+    dp_dm_bytes(dp_dm_domain(map, "sound"), "sound", hw->sound, sizeof hw->sound);
+    dp_dm_bytes(dp_dm_domain(map, "vdp2reg"), "regs", hw->vdp2_regs, sizeof hw->vdp2_regs);
+    dp_dm_bytes(dp_dm_domain(map, "vdp1"), "vdp1", hw->vdp1, sizeof hw->vdp1);
+    dp_dm_bytes(dp_dm_domain(map, "vdp1reg"), "regs", hw->vdp1_regs, sizeof hw->vdp1_regs);
+    sat_sh2(map, "sh2", &hw->cpu);
+    sat_sh2(map, "sh2s", &hw->slave.cpu);
+    dp_dm_bytes(dp_dm_domain(map, "scu"), "scu", hw->scu, sizeof hw->scu);
+    dp_dm_bytes(dp_dm_domain(map, "smpc"), "smpc", hw->smpc, sizeof hw->smpc);
+    dp_dm_bytes(dp_dm_domain(map, "scsp"), "scsp", hw->scsp, sizeof hw->scsp);
+    z = dp_dm_domain(map, "image"); dp_dm_unless(z, &s->omit_capture_image); dp_dm_view(z, "image", sat_image, d);
+    dp_dm_view(dp_dm_domain(map, "irqlog"), "log", sat_irqlog, d);
+    dp_dm_view(dp_dm_domain(map, "irqlog68"), "log", sat_irqlog68, d);
+    dp_dm_view(dp_dm_domain(map, "dmalog"), "log", sat_dmalog, d);
+    z = dp_dm_machine_events(map, m); if (z) dp_dm_unless(z, &d->handoff);
+    z = dp_dm_domain(map, "vdp1display"); dp_dm_when(z, &d->vdp1_fb); dp_dm_pre(z, sat_vdp1_pre, d); dp_dm_view(z, "fb", sat_fb_display, d);
+    z = dp_dm_domain(map, "vdp1draw"); dp_dm_when(z, &d->vdp1_fb); dp_dm_pre(z, sat_vdp1_pre, d); dp_dm_view(z, "fb", sat_fb_draw, d);
+    // the full state at the IP entry (the handoff capture): present only then
+    z = dp_dm_domain(map, "framebuf"); dp_dm_when(z, &d->handoff); dp_dm_pre(z, sat_handoff_pre, d); dp_dm_bytes(z, "fb", &hw->framebuffer[0][0], sizeof hw->framebuffer);
+    z = dp_dm_domain(map, "backup"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "backup", hw->backup, sizeof hw->backup);
+    z = dp_dm_domain(map, "onchip"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "onchip", hw->onchip, sizeof hw->onchip);
+    z = dp_dm_domain(map, "onchips"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "onchip", hw->slave.onchip, sizeof hw->slave.onchip);
+    z = dp_dm_domain(map, "cdreg"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "cd", hw->cd, sizeof hw->cd);
+    z = dp_dm_domain(map, "smpcrtc"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "rtc", hw->smpc_rtc, sizeof hw->smpc_rtc);
+    z = dp_dm_domain(map, "smpcmem"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "smem", hw->smem, sizeof hw->smem);
+    z = dp_dm_domain(map, "satclock"); dp_dm_when(z, &d->handoff);
+    dp_dm_field(z, "cycles", &hw->cycles, sizeof hw->cycles, 8); dp_dm_field(z, "frame", &hw->frame, sizeof hw->frame, 8);
+    dp_dm_field(z, "slave_cycles", &hw->slave_cycles, sizeof hw->slave_cycles, 8); dp_dm_field(z, "video_phase", &hw->video_phase, sizeof hw->video_phase, 8);
+    dp_dm_field(z, "irq_pending", &hw->irq_pending, sizeof hw->irq_pending, 8); dp_dm_field(z, "smpc_done", &hw->smpc_done, sizeof hw->smpc_done, 8);
+    dp_dm_field(z, "smpc_rtc_next", &hw->smpc_rtc_next, sizeof hw->smpc_rtc_next, 8); dp_dm_field(z, "sprite_end_at", &hw->sprite_end_at, sizeof hw->sprite_end_at, 8);
+    dp_dm_field(z, "ev_n", &hw->ev_n, sizeof hw->ev_n, 8); dp_dm_field(z, "ev_lost", &hw->ev_lost, sizeof hw->ev_lost, 8);
+    z = dp_dm_domain(map, "satstate"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "state", hw, hardware_bytes(s));
+    m->dmap = map;
+    s->dm = d;
 }
 
 void dp_saturn_omit_capture_image(DpMachine *m)
@@ -715,40 +755,18 @@ int dp_saturn_capture_picture(DpMachine *m, DpDsyWriter *writer, uint32_t frame,
 // Save the normal comparison domains and the full runtime state at the IP entry.
 static int capture_handoff(DpSaturn *s)
 {
-    saturn_flush(&s->runtime);
-    sync_vdp1(s);
+    DpMachine *m = &s->machine;
+    SatDm *d = s->dm;
     const int omit_image = s->omit_capture_image;
-    s->omit_capture_image = 1;
-    DpDomain blocks[32];
-    const SaturnState *hw = &s->runtime.state;
-    // Platform-independent values for desync. The full satstate below is native.
-    const uint64_t timing[] = {
-        hw->cycles, hw->frame, hw->slave_cycles, hw->video_phase,
-        hw->irq_pending, hw->smpc_done, hw->smpc_rtc_next, hw->sprite_end_at,
-        hw->ev_n, hw->ev_lost,
-    };
-    uint8_t satclock[sizeof timing];
-    for (unsigned i = 0; i < sizeof timing / sizeof *timing; ++i)
-        for (unsigned byte = 0; byte < 8; ++byte)
-            satclock[i * 8 + byte] = (uint8_t)(timing[i] >> (byte * 8));
-    const DpDomain extra[] = {
-        { "framebuf", &hw->framebuffer[0][0], sizeof hw->framebuffer },
-        { "backup", hw->backup, sizeof hw->backup },
-        { "onchip", hw->onchip, sizeof hw->onchip },
-        { "onchips", hw->slave.onchip, sizeof hw->slave.onchip },
-        { "cdreg", hw->cd, sizeof hw->cd },
-        { "smpcrtc", hw->smpc_rtc, sizeof hw->smpc_rtc },
-        { "smpcmem", hw->smem, sizeof hw->smem },
-        { "satclock", satclock, sizeof satclock },
-        { "satstate", (const uint8_t *)hw, hardware_bytes(s) },
-    };
-    const unsigned extra_count = sizeof extra / sizeof *extra;
-    unsigned n = domains(&s->machine, blocks, 32 - extra_count);
+    s->omit_capture_image = 1;   // the picture is not part of the handoff
+    d->handoff = 1;
+    DpDomain blocks[40];
+    const unsigned n = dp_dm_domains(m->dmap, blocks, 40, NULL);
+    d->handoff = 0;
     s->omit_capture_image = omit_image;
-    for (unsigned i = 0; i < extra_count; ++i) blocks[n++] = extra[i];
-    const char *names[32];
-    const uint8_t *data[32];
-    uint32_t lengths[32];
+    const char *names[40];
+    const uint8_t *data[40];
+    uint32_t lengths[40];
     for (unsigned i = 0; i < n; ++i) {
         names[i] = blocks[i].name;
         data[i] = blocks[i].data;
@@ -762,6 +780,7 @@ static int capture_handoff(DpSaturn *s)
         return 0;
     }
     const int ok = dp_dsy_frame(&writer, 1, n, names, data, lengths);
+    dp_dm_done(m->dmap);
     dp_dsy_close(&writer);
     if (ok)
         fprintf(stderr, "deepeel saturn: handoff PC=%08x frame=%llu clock=%llu saved to %s\n",
@@ -1283,6 +1302,8 @@ static void close_machine(DpMachine *m)
 #endif
     if (getenv("DEEPEEL_SATURN_NATIVE_STATS"))
         fprintf(stderr, "Saturn native SH-2 words=%" PRIu64 "\n", s->runtime.native_steps);
+    dp_dm_free(m->dmap);
+    free(s->dm);
     free(m->impl);
 }
 
@@ -1410,7 +1431,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame, .watch = watch_picture, .render = render_picture,
-        .input_bits = 0x1FFFu, .dump_dsy = NULL, .domains = domains, .events = events, .advance_frame = advance_frame, .set_input = set_input,
+        .input_bits = 0x1FFFu, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
     s->trace_cd = getenv("DP_SATURN_TRACE_CD") != NULL;
@@ -1454,6 +1475,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         for (uint32_t off = 0; off < seg->size; off++)
             source_set(&s->machine, start + off, ORIGINAL | (seg->addr - image->base + off + 1));
     }
+    saturn_declare(&s->machine);
     return &s->machine;
 }
 

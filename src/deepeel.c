@@ -69,6 +69,7 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "core/bizhawk.h"
 #include "core/tasdb.h"
 #include "core/desync.h"
+#include "core/domain_map.h"
 #include "mach/neogeo_machine.h"
 #include "core/sha256.h"
 #include "core/dsy_reader.h"
@@ -2221,6 +2222,9 @@ static void saturn_command_close(DpMachine *m, SaturnImage *image, uint8_t *bios
     saturn_image_close(image);
 }
 
+static const char *dump_domain_name;   // DEEPEEL_DUMP_DOMAIN: the one domain the diagnostic dump keeps
+static int dump_domain_wanted(const char *name) { return !strcmp(name, dump_domain_name); }
+
 static int cmd_saturn(int argc, char **argv)
 {
     if (argc < 4) return usage(), 2;
@@ -2633,9 +2637,10 @@ static int cmd_saturn(int argc, char **argv)
         }
         if (w.f) dp_dsy_close(&w);
         if (pad) fclose(pad);
-        if (getenv("DEEPEEL_DUMP_DOMAIN") && getenv("DEEPEEL_DUMP_FILE") && m->domains) {   // diagnostic: the last state of one domain
-            DpDomain dd[8]; unsigned nd = m->domains(m, dd, 8);
-            for (unsigned i = 0; i < nd; i++) if (!strcmp(dd[i].name, getenv("DEEPEEL_DUMP_DOMAIN"))) {
+        if (getenv("DEEPEEL_DUMP_DOMAIN") && getenv("DEEPEEL_DUMP_FILE") && m->dmap) {   // diagnostic: the last state of one domain
+            dump_domain_name = getenv("DEEPEEL_DUMP_DOMAIN");
+            DpDomain dd[8]; unsigned nd = dp_dm_domains(m->dmap, dd, 8, dump_domain_wanted);
+            for (unsigned i = 0; i < nd; i++) {
                 FILE *df = fopen(getenv("DEEPEEL_DUMP_FILE"), "wb"); if (df) { fwrite(dd[i].data, 1, dd[i].len, df); fclose(df); }
             }
         }

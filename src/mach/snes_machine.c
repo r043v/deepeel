@@ -1,5 +1,6 @@
 #include "../core/dpmachine.h"
 #include "../core/desync.h"
+#include "../core/domain_map.h"
 #include "../core/timing_trace.h"
 #include "../core/dpmovie.h"
 #include "../platform/platform.h"
@@ -433,48 +434,40 @@ static int64_t ram_index(DpMachine *m, uint32_t addr) {
 static uint32_t ram_addr(DpMachine *m, uint32_t index) { (void)m; return 0x7e0000 + index; }
 static const uint8_t *ram_view(DpMachine *m) { (void)m; return machine.wram; }
 
-static int snes_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
-    (void)m;
-    const snes_cpu_t *cpu = &machine.cpu;
-    const uint8_t regs[] = {
-        cpu->pc, cpu->pc >> 8, cpu->k, cpu->s, cpu->s >> 8, cpu->p, cpu->e,
-        cpu->a, cpu->a >> 8, cpu->x, cpu->x >> 8, cpu->y, cpu->y >> 8,
-        cpu->d, cpu->d >> 8, cpu->dbr
-    };
-    const snes_smp_t *smp = &machine.smp;
-    const uint8_t smp_regs[] = {smp->pc, smp->pc >> 8, smp->a, smp->x, smp->y, smp->sp, smp->psw};
-    const char *names[16] = {
-        "wram", "vram", "aram", "oam", "cgram", "scpu_regs", "smp_regs",
-        "ppu_regs", "dsp_regs", "dma_regs", "apu_in", "apu_out"
-    };
-    const uint8_t *data[16] = {
-        machine.wram, machine.vram, smp->ram, machine.oam, machine.cgram, regs, smp_regs,
-        machine.ppu_regs, machine.dsp.regs, &machine.dma[0][0], smp->ports_in, smp->ports_out
-    };
-    uint32_t sizes[16] = {
-        sizeof machine.wram, sizeof machine.vram, sizeof smp->ram, sizeof machine.oam,
-        sizeof machine.cgram, sizeof regs, sizeof smp_regs, sizeof machine.ppu_regs,
-        sizeof machine.dsp.regs, sizeof machine.dma, sizeof smp->ports_in, sizeof smp->ports_out
-    };
-    unsigned n = 12;
-    const uint8_t vcounter[] = {machine.scanline, machine.scanline >> 8};
-    if (movie_boundary) {
-        names[n] = "vcounter"; data[n] = vcounter; sizes[n++] = sizeof vcounter;
-    }
+// Capture declaration (the machine is a singleton): everything lives in place in `machine`, the registers are packed by the map.
+static void snes_declare(DpMachine *m, int boundary) {
+    dp_dm_free(m->dmap);
+    DpDomainMap *map = dp_dm_new();
+    if (!map) { m->dmap = NULL; return; }
+    const snes_cpu_t *c = &machine.cpu; const snes_smp_t *smp = &machine.smp;
+    DpDm *z;
+    dp_dm_bytes(dp_dm_domain(map, "wram"), "wram", machine.wram, sizeof machine.wram);
+    dp_dm_bytes(dp_dm_domain(map, "vram"), "vram", machine.vram, sizeof machine.vram);
+    dp_dm_bytes(dp_dm_domain(map, "aram"), "aram", smp->ram, sizeof smp->ram);
+    dp_dm_bytes(dp_dm_domain(map, "oam"), "oam", machine.oam, sizeof machine.oam);
+    dp_dm_bytes(dp_dm_domain(map, "cgram"), "cgram", machine.cgram, sizeof machine.cgram);
+    z = dp_dm_domain(map, "scpu_regs");
+    dp_dm_field(z, "pc", &c->pc, sizeof c->pc, 2); dp_dm_field(z, "k", &c->k, sizeof c->k, 1); dp_dm_field(z, "s", &c->s, sizeof c->s, 2);
+    dp_dm_field(z, "p", &c->p, sizeof c->p, 1); dp_dm_field(z, "e", &c->e, sizeof c->e, 1); dp_dm_field(z, "a", &c->a, sizeof c->a, 2);
+    dp_dm_field(z, "x", &c->x, sizeof c->x, 2); dp_dm_field(z, "y", &c->y, sizeof c->y, 2); dp_dm_field(z, "d", &c->d, sizeof c->d, 2);
+    dp_dm_field(z, "dbr", &c->dbr, sizeof c->dbr, 1);
+    z = dp_dm_domain(map, "smp_regs");
+    dp_dm_field(z, "pc", &smp->pc, sizeof smp->pc, 2); dp_dm_field(z, "a", &smp->a, 1, 1); dp_dm_field(z, "x", &smp->x, 1, 1);
+    dp_dm_field(z, "y", &smp->y, 1, 1); dp_dm_field(z, "sp", &smp->sp, 1, 1); dp_dm_field(z, "psw", &smp->psw, 1, 1);
+    dp_dm_bytes(dp_dm_domain(map, "ppu_regs"), "ppu_regs", machine.ppu_regs, sizeof machine.ppu_regs);
+    dp_dm_bytes(dp_dm_domain(map, "dsp_regs"), "dsp_regs", machine.dsp.regs, sizeof machine.dsp.regs);
+    dp_dm_bytes(dp_dm_domain(map, "dma_regs"), "dma_regs", &machine.dma[0][0], sizeof machine.dma);
+    dp_dm_bytes(dp_dm_domain(map, "apu_in"), "ports", smp->ports_in, sizeof smp->ports_in);
+    dp_dm_bytes(dp_dm_domain(map, "apu_out"), "ports", smp->ports_out, sizeof smp->ports_out);
+    if (boundary) dp_dm_field(dp_dm_domain(map, "vcounter"), "scanline", &machine.scanline, sizeof machine.scanline, 2);
     /* the cumulative billed S-CPU cycles: the timing drift observable */
-    const uint8_t billed[] = {
-        (uint8_t)snes_billed_total, (uint8_t)(snes_billed_total >> 8),
-        (uint8_t)(snes_billed_total >> 16), (uint8_t)(snes_billed_total >> 24)
-    };
-    names[n] = "billed"; data[n] = billed; sizes[n++] = sizeof billed;
-    if (machine.sram_bytes) {
-        names[n] = "sram"; data[n] = machine.sram; sizes[n++] = machine.sram_bytes;
-    }
+    dp_dm_field(dp_dm_domain(map, "billed"), "cycles", &snes_billed_total, sizeof snes_billed_total, 4);
+    if (machine.sram_bytes) dp_dm_bytes(dp_dm_domain(map, "sram"), "sram", machine.sram, machine.sram_bytes);
     if (machine.sa1_attached) {
-        names[n] = "sa1_iram"; data[n] = machine.sa1.iram; sizes[n++] = sizeof machine.sa1.iram;
-        names[n] = "sa1_bwram"; data[n] = machine.sa1.bwram; sizes[n++] = sizeof machine.sa1.bwram;
+        dp_dm_bytes(dp_dm_domain(map, "sa1_iram"), "iram", machine.sa1.iram, sizeof machine.sa1.iram);
+        dp_dm_bytes(dp_dm_domain(map, "sa1_bwram"), "bwram", machine.sa1.bwram, sizeof machine.sa1.bwram);
     }
-    return dp_dsy_frame(writer, frame, n, names, data, sizes);
+    m->dmap = map;
 }
 
 static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
@@ -496,7 +489,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
-        .dump_dsy = snes_dump_dsy, .history_dump = history_dump, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
+        .history_dump = history_dump, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
     int hi = header_map(rom, size, 0xffc0);
     int lo = header_map(rom, size, 0x7fc0);
@@ -577,5 +570,6 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         size_t n = movie->sram_size < machine.sram_bytes ? movie->sram_size : machine.sram_bytes;
         memcpy(machine.sram, movie->sram, n);
     }
+    snes_declare(&m, (int)movie_boundary);
     return &m;
 }

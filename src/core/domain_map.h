@@ -48,12 +48,20 @@ int dp_dm_pad(DpDm *z, unsigned n);                                             
 void dp_dm_pre(DpDm *z, int (*fn)(void *), void *ctx);                              // called before the domain is read (returns 0: the capture fails); the same (fn, ctx) runs once per capture
 void dp_dm_after(DpDomainMap *map, void (*fn)(void *), void *ctx);                  // called once the frame is recorded (reset per-frame accumulators)
 int dp_dm_failed(const DpDomainMap *map);                                            // a pre hook failed since the last dp_dm_after
+void dp_dm_keep_empty(DpDm *z);                                                     // an empty variable-length domain is still recorded (a zero-length block)
+void dp_dm_unless(DpDm *z, const int *flag);                                        // absent while *flag != 0
+int *dp_dm_aligned(DpDomainMap *map);                                                // 1 while the capture being written is aligned (the writer sets it): lets a machine keep a legacy layout
 void dp_dm_when(DpDm *z, const int *flag);                                          // present only while *flag != 0
 
 // The capture side: the domains present now, assembled where needed.  `wanted` (may be NULL) skips the domains nobody reads.  Data stays
 // valid until the next call.  Returns the count (at most max).
 unsigned dp_dm_domains(DpDomainMap *map, struct DpDomain *out, unsigned max, int (*wanted)(const char *));
 void dp_dm_done(DpDomainMap *map);   // the frame is recorded: runs the after hook
+
+// A machine that only lists its areas (`domains`, `events` of DpMachine) needs no map of its own: this builds one from them.  NULL when it has neither.
+struct DpMachine;
+DpDomainMap *dp_dm_adopt(struct DpMachine *m);
+DpDm *dp_dm_machine_events(DpDomainMap *map, struct DpMachine *m);   // adds the "events" domain (the machine's `events` rows, 16 bytes each); NULL without `events`
 
 // Readable names: the layout as text ("domain<TAB>offset<TAB>length<TAB>field") for a sidecar file, and the lookup over it.
 int dp_dm_describe(const DpDomainMap *map, FILE *out);

@@ -6,6 +6,7 @@
 
 #include "../core/dpmachine.h"
 #include "../core/desync.h"
+#include "../core/domain_map.h"
 #include "m0boy.h"
 #include "../explore/core.h"
 #include "../explore/tas.h"
@@ -195,52 +196,63 @@ static uint32_t dsy_crc32(const uint8_t *p, size_t n) {
     for (size_t i = 0; i < n; i++) c = t[(c ^ p[i]) & 255] ^ (c >> 8);
     return ~c;
 }
-static int gb_dump_dsy(DpMachine *m, DpDsyWriter *writer, uint32_t frame) {
-    const DpGblApi *api = gbw(m)->d->api;
+// Capture declaration: the CPU registers and the active WRAM window are recomposed into a scratch once per capture, everything else is
+// declared in place.  DEEPEEL_DSY_DIGEST=1 swaps the big blocks for CRC-32 fields (long-run scans, tools/gb_sync_check.py --digest).
+typedef struct {
+    const DpGblApi *api;
+    uint8_t flags, regs_pad;
+    const uint8_t *wram_hi;        // the CPU-visible bank of $D000 (the mapper's active WRAM bank)
+    int digest, plain;
+} GbDm;
+static int gb_dm_pre(void *c) {
+    GbDm *g = c; const gbl_cpu_t *cpu = g->api->gbr;
+    g->flags = (cpu->zr == 0 ? 0x80 : 0) | (cpu->nf ? 0x40 : 0) | (cpu->hf ? 0x20 : 0) | (cpu->cf ? 0x10 : 0);
+    g->wram_hi = g->api->rmap[0xD] + 0xD000u;
+    return 1;
+}
+typedef struct { GbDm *g; const uint8_t *(*at)(const DpGblApi *, unsigned); unsigned i; size_t len; } GbCrc;
+static const uint8_t *gb_crc_wram(const DpGblApi *a, unsigned i) { return a->wram + i * 0x1000; }
+static const uint8_t *gb_crc_vram(const DpGblApi *a, unsigned i) { return a->vram + i * 0x2000; }
+static const uint8_t *gb_crc_oam(const DpGblApi *a, unsigned i) { (void)i; return a->oam; }
+static const uint8_t *gb_crc_eram(const DpGblApi *a, unsigned i) { (void)i; return a->eram; }
+static size_t gb_crc_fill(void *c, uint8_t *dst, size_t len) {
+    const GbCrc *k = c; const uint32_t v = dsy_crc32(k->at(k->g->api, k->i), k->len);
+    for (size_t i = 0; i < len && i < 4; i++) dst[i] = (uint8_t)(v >> (8 * i));
+    return len < 4 ? len : 4;
+}
+static struct DpDomainMap *gb_declare(const DpGblApi *api) {
+    DpDomainMap *map = dp_dm_new();
+    GbDm *g = calloc(1, sizeof *g);
+    if (!map || !g) { free(g); dp_dm_free(map); return NULL; }
+    g->api = api;
+    { const char *e = getenv("DEEPEEL_DSY_DIGEST"); g->digest = e && *e && *e != '0'; g->plain = !g->digest; }
     const gbl_cpu_t *cpu = api->gbr;
-    const unsigned variant = (unsigned)api->variant;
-    const uint8_t flags = (cpu->zr == 0 ? 0x80 : 0) | (cpu->nf ? 0x40 : 0) |
-                          (cpu->hf ? 0x20 : 0) | (cpu->cf ? 0x10 : 0);
-    // CPU-visible WRAM uses the mapper's active bank. Export physical banks separately.
-    uint8_t wram[0x2000];
-    memcpy(wram, api->wram, 0x1000);
-    memcpy(wram + 0x1000, api->rmap[0xD] + 0xD000u, 0x1000);
-    const uint8_t regs[] = {
-        cpu->pc, cpu->pc >> 8, cpu->sp, cpu->sp >> 8, cpu->a, flags,
-        cpu->bc, cpu->bc >> 8, cpu->de, cpu->de >> 8, cpu->hl, cpu->hl >> 8
-    };
-    // DEEPEEL_DSY_DIGEST=1: long-run scans keep regs/hram/ie and a CRC-32 of each large block (tools/gb_sync_check.py --digest)
-    static int digest = -1;
-    if (digest < 0) { const char *e = getenv("DEEPEEL_DSY_DIGEST"); digest = e && *e && *e != '0'; }
-    if (digest) {
-        enum { MAXD = 8 + 2 + 1 + 1 };   // 8 WRAM banks, 2 VRAM banks, OAM, SRAM
-        uint32_t crc[MAXD]; char nm[MAXD][16]; const char *dn[3 + MAXD] = {"regs", "hram", "ie"};
-        const uint8_t *dd[3 + MAXD] = {regs, api->hram, api->ie};
-        uint32_t dl[3 + MAXD] = {sizeof regs, 0x7F, 1};
-        unsigned n = 3, k = 0, wb = DP_GBL_COLOR_BUILD ? 8 : 2, vb = DP_GBL_COLOR_BUILD ? 2 : 1;
-        for (unsigned i = 0; i < wb; i++, k++) { crc[k] = dsy_crc32(api->wram + i * 0x1000, 0x1000); snprintf(nm[k], 16, "wram%u_crc", i); }
-        for (unsigned i = 0; i < vb; i++, k++) { crc[k] = dsy_crc32(api->vram + i * 0x2000, 0x2000); snprintf(nm[k], 16, "vram%u_crc", i); }
-        crc[k] = dsy_crc32(api->oam, 0xA0); snprintf(nm[k++], 16, "oam_crc");
-        if (dp_gbl_variant_eram[variant]) { crc[k] = dsy_crc32(api->eram, dp_gbl_variant_eram[variant]); snprintf(nm[k++], 16, "sram_crc"); }
-        for (unsigned i = 0; i < k; i++, n++) { dn[n] = nm[i]; dd[n] = (const uint8_t *)&crc[i]; dl[n] = 4; }
-        return dp_dsy_frame(writer, frame, n, dn, dd, dl);
+    const unsigned variant = (unsigned)api->variant, color = DP_GBL_COLOR_BUILD;
+    const uint32_t eram = dp_gbl_variant_eram[variant];
+    DpDm *z;
+    z = dp_dm_domain(map, "wram"); dp_dm_when(z, &g->plain); dp_dm_pre(z, gb_dm_pre, g);
+    dp_dm_bytes(z, "c000", api->wram, 0x1000); dp_dm_bytes_at(z, "d000", (const void *const *)&g->wram_hi, 0x1000);
+    z = dp_dm_domain(map, "wram_banks"); dp_dm_when(z, &g->plain); dp_dm_bytes(z, "banks", api->wram, color ? 0x8000 : 0x2000);
+    z = dp_dm_domain(map, "vram"); dp_dm_when(z, &g->plain); dp_dm_bytes(z, "vram", api->vram, color ? 0x4000 : 0x2000);
+    z = dp_dm_domain(map, "oam"); dp_dm_when(z, &g->plain); dp_dm_bytes(z, "oam", api->oam, 0xA0);
+    z = dp_dm_domain(map, "hram"); dp_dm_bytes(z, "hram", api->hram, 0x7F);   // kept in digest mode too
+    z = dp_dm_domain(map, "regs"); dp_dm_pre(z, gb_dm_pre, g);
+    dp_dm_field(z, "pc", &cpu->pc, sizeof cpu->pc, 2); dp_dm_field(z, "sp", &cpu->sp, sizeof cpu->sp, 2);
+    dp_dm_field(z, "a", &cpu->a, sizeof cpu->a, 1); dp_dm_field(z, "f", &g->flags, 1, 1);
+    dp_dm_field(z, "bc", &cpu->bc, sizeof cpu->bc, 2); dp_dm_field(z, "de", &cpu->de, sizeof cpu->de, 2); dp_dm_field(z, "hl", &cpu->hl, sizeof cpu->hl, 2);
+    z = dp_dm_domain(map, "io_raw"); dp_dm_when(z, &g->plain); dp_dm_unless(z, dp_dm_aligned(map)); dp_dm_bytes(z, "io", api->io, 0x80);   // the DSY1 layout only
+    z = dp_dm_domain(map, "ie"); dp_dm_bytes(z, "ie", api->ie, 1);
+    if (eram) { z = dp_dm_domain(map, "sram"); dp_dm_when(z, &g->plain); dp_dm_bytes(z, "sram", api->eram, eram); }
+    // digest mode: a CRC-32 of each large block
+    GbCrc *k = calloc(8 + 2 + 2, sizeof *k); unsigned nk = 0;
+    if (k) {
+        char nm[24];
+        for (unsigned i = 0; i < (color ? 8u : 2u); i++, nk++) { k[nk] = (GbCrc){ g, gb_crc_wram, i, 0x1000 }; snprintf(nm, sizeof nm, "wram%u_crc", i); z = dp_dm_domain(map, nm); dp_dm_when(z, &g->digest); dp_dm_fill(z, "crc", 4, gb_crc_fill, &k[nk]); }
+        for (unsigned i = 0; i < (color ? 2u : 1u); i++, nk++) { k[nk] = (GbCrc){ g, gb_crc_vram, i, 0x2000 }; snprintf(nm, sizeof nm, "vram%u_crc", i); z = dp_dm_domain(map, nm); dp_dm_when(z, &g->digest); dp_dm_fill(z, "crc", 4, gb_crc_fill, &k[nk]); }
+        k[nk] = (GbCrc){ g, gb_crc_oam, 0, 0xA0 }; z = dp_dm_domain(map, "oam_crc"); dp_dm_when(z, &g->digest); dp_dm_fill(z, "crc", 4, gb_crc_fill, &k[nk++]);
+        if (eram) { k[nk] = (GbCrc){ g, gb_crc_eram, 0, eram }; z = dp_dm_domain(map, "sram_crc"); dp_dm_when(z, &g->digest); dp_dm_fill(z, "crc", 4, gb_crc_fill, &k[nk++]); }
     }
-    const char *names[] = {"wram", "wram_banks", "vram", "oam", "hram", "regs", "ie", "sram", "io_raw"};
-    const uint8_t *data[] = {wram, api->wram, api->vram, api->oam, api->hram, regs, api->ie, api->eram, api->io};
-    const uint32_t len[] = {
-        sizeof wram, DP_GBL_COLOR_BUILD ? 0x8000 : 0x2000,
-        DP_GBL_COLOR_BUILD ? 0x4000 : 0x2000, 0xA0, 0x7F,
-        sizeof regs, 1, dp_gbl_variant_eram[variant], 0x80
-    };
-    // DSY2 uses the shared GBC schema. DSY1 keeps its historical domain order.
-    if (writer->aligned) return dp_dsy_frame(writer, frame, len[7] ? 8 : 7, names, data, len);
-    const char *legacy_names[] = {names[0], names[1], names[2], names[3], names[4],
-                                  names[5], names[8], names[6], names[7]};
-    const uint8_t *legacy_data[] = {data[0], data[1], data[2], data[3], data[4],
-                                     data[5], data[8], data[6], data[7]};
-    const uint32_t legacy_len[] = {len[0], len[1], len[2], len[3], len[4],
-                                    len[5], len[8], len[6], len[7]};
-    return dp_dsy_frame(writer, frame, len[7] ? 9 : 8, legacy_names, legacy_data, legacy_len);
+    return map;
 }
 
 // compact ROM index bank * 0x4000 + (addr & 0x3FFF); the window bank comes from the mapper state
@@ -656,7 +668,7 @@ static DpMachine *gb_wrap(DpMach *impl) {
     g->machine = m;
     m->name = "gb";
     m->work_ram_base = 0xC000u; m->work_ram_len = 0x2000u;
-    m->dump_dsy = gb_dump_dsy;
+    m->dmap = gb_declare(impl->api);
     m->save_ram_en = 1; m->save_ram_en_addr = 0x0000u; m->save_ram_en_val = 0x0A;
     m->save_ram_base = 0xA000u; m->save_ram_len = 0x2000u;
     m->plat = dp_platform_gb();

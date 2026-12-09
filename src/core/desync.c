@@ -382,6 +382,7 @@ void dp_dsy_close(DpDsyWriter *w) {
 }
 
 int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
+    if (!m->dmap && !m->dump_dsy && (m->domains || m->events)) m->dmap = dp_dm_adopt(m);   // lists only: deepeel builds the map
     if (m->dmap) {   // declared domains: assembled here, the field names written once beside the capture
         if (w->path && !w->named) {
             char np[1100]; snprintf(np, sizeof np, "%s.map", w->path);
@@ -389,6 +390,7 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
             if (nf) { dp_dm_describe(m->dmap, nf); fclose(nf); }
             w->named = 1;
         }
+        *dp_dm_aligned(m->dmap) = w->aligned;
         DpDomain d[64];
         unsigned n = dp_dm_domains(m->dmap, d, 64, domain_wanted);
         const char *names[64]; const uint8_t *data[64]; uint32_t lens[64];
@@ -425,7 +427,8 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
     if (!view) {
         copy = malloc(len);
         if (!copy) return 0;
-        for (uint32_t i = 0; i < len; i++) copy[i] = m->fetch(m, m->work_ram_base + i);
+        if (m->fetch_n) m->fetch_n(m, m->work_ram_base, copy, len);   // one call when the machine can fill a run
+        else for (uint32_t i = 0; i < len; i++) copy[i] = m->fetch(m, m->work_ram_base + i);
         view = copy;
     }
     const char *name = "wram";
