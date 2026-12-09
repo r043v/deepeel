@@ -172,6 +172,11 @@ static int mosaic_tests(DpSaturnVulkan *v)
     reg(0x9e, 0x0800);          // table byte address 0x1000
     ok &= expect_pixel(v, "vertical cell scroll: column 0 shows line 1", 0, 0, 0xff0000ff);
     ok &= expect_pixel(v, "vertical cell scroll: column 1 is unchanged", 8, 0, 0xff00ff00);
+    // The entries follow the scrolled cells (Ymir): with a horizontal scroll of 4, the first entry covers screen dots 0-3
+    // and screen dot 4 (scrolled dot 8) already uses the second entry, which is zero.
+    reg(0x70, 4);
+    ok &= expect_pixel(v, "vertical cell scroll: entries follow the horizontal scroll", 4, 0, 0xff00ff00);
+    reg(0x70, 0);
     reg(0x9a, 0);
     return ok;
 }

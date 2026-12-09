@@ -254,19 +254,26 @@ bool rotationCoords(uint sel, uvec2 p, out ivec2 pos, out int xp, out bool lineV
     return true;
 }
 
+// Vertical cell scroll (SCRCTL bit 0 / 8, table at VCSTA 0x9C/0x9E): one long word per 8-dot cell of the *scrolled*
+// screen, added to the vertical scroll in 11.8 fixed point.  Ymir reads entry k with k = cells crossed since the first
+// pixel of the line, so a horizontal scroll that is not a multiple of 8 moves the entry boundaries with it.  NBG0 and NBG1
+// interleave their entries when both use the table.
+uint verticalCellScroll(uint layer, uint startX256, uint stepX, uint px)
+{
+    uint cell = ((startX256 + px * stepX) >> 11u) - (startX256 >> 11u);
+    uint vcsTable = ((reg(0x9cu) & 7u) << 17u) | ((reg(0x9eu) & 0xfffeu) << 1u);
+    uint both = (reg(0x9au) & 0x0101u) == 0x0101u ? 1u : 0u;
+    return (vramLong(vcsTable + cell * (4u << both) + (layer == 1u ? both * 4u : 0u)) >> 8u) & 0x7ffffu;
+}
+
 uvec2 backgroundPosition(uint layer, bool bitmap, uvec2 p)
 {
     uint control = layer < 2u ? (reg(0x9au) >> (layer * 8u)) & 0x3eu : 0u;
     uvec2 origin = uvec2(scroll(layer, 0u), scroll(layer, 1u));
-    // Vertical cell scroll (SCRCTL bit 0 / 8, table at VCSTA 0x9C/0x9E): one long word per 8-dot screen column, added
-    // to the vertical scroll in 11.8 fixed point.  NBG0 and NBG1 interleave their entries when both use the table.
+    bool vcsOn = layer < 2u && ((reg(0x9au) >> (layer * 8u)) & 1u) != 0u;
     uint vcsY = 0u;
-    if (layer < 2u && ((reg(0x9au) >> (layer * 8u)) & 1u) != 0u) {
-        uint vcsTable = ((reg(0x9cu) & 7u) << 17u) | ((reg(0x9eu) & 0xfffeu) << 1u);
-        uint both = (reg(0x9au) & 0x0101u) == 0x0101u ? 1u : 0u;
-        vcsY = (vramLong(vcsTable + (p.x >> 3u) * (4u << both) + (layer == 1u ? both * 4u : 0u)) >> 8u) & 0x7ffffu;
-    }
     if ((control & 0xeu) == 0u) {
+        if (vcsOn) vcsY = verticalCellScroll(layer, origin.x << 8u, bitmap ? zoomStep(layer, 0u) : 256u, p.x);
         if (vcsY != 0u) {
             uvec2 step = bitmap ? uvec2(zoomStep(layer, 0u), zoomStep(layer, 1u)) : uvec2(256u);
             origin.y = (origin.y << 8u) + (reg(0x76u + layer * 16u) >> 8u) + vcsY;
@@ -283,14 +290,15 @@ uvec2 backgroundPosition(uint layer, bool bitmap, uvec2 p)
     uint entry = table + (p.y >> shift) * uint(bitCount(control & 0xeu)) * 4u;
     uint stepX = zoomStep(layer, 0u);
     uint stepY = zoomStep(layer, 1u);
-    uint row = p.y * stepY + vcsY;
+    uint row = p.y * stepY;
     origin.x = (origin.x << 8u) + (reg(0x72u + layer * 16u) >> 8u);
     if ((control & 2u) != 0u) {
         origin.x += (vramLong(entry) >> 8u) & 0x7ffffu;
         entry += 4u;
     }
+    if (vcsOn) { vcsY = verticalCellScroll(layer, origin.x, stepX, p.x); row += vcsY; }
     if ((control & 4u) != 0u) {
-        row = ((vramLong(entry) >> 8u) & 0x7ffffu) + within * stepY + vcsY;
+        row = ((vramLong(entry) >> 8u) & 0x7ffffu) + within * stepY;
         entry += 4u;
     }
     if ((control & 8u) != 0u && within == 0u) stepX = (vramLong(entry) >> 8u) & 0x7ffu;
