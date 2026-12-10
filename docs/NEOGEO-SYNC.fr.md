@@ -943,3 +943,27 @@ périodique (toutes les 8 trames, `state_hash` du timeline seulement à ces tram
 file bornée à 128 Mio, commun à toutes les plateformes), `DEEPEEL_DSY_DOMAINS` filtre les blocs, et le scanout ligne à ligne de
 Neo Geo ne tourne que si le domaine `image` est capturé (`--dsy-no-image`). Neo Geo, 1500 trames, observations de l'outil :
 8,3 s (synchrone) → 7,7 s (thread) → 6,1 s (sans image), domaines identiques à l'octet près.
+
+## Service Mode du BIOS (sp-s2) : repérage
+
+Désassemblage fait avec Capstone sur l'image BIOS remise en ordre 68000 (le fichier `sp-s2.sp1` est en mots
+inversés ; adresses ci-dessous telles que vues par le CPU, `$C00000` + offset). Observations de l'outil sur
+le BIOS, pas des mesures de matériel.
+
+- **Détection** : la routine d'entrées `SYSTEM_IO` lit `$300081` à `$C1273E` (bit 7 = TEST, actif bas), en
+  calcule le front dans `$BDE/$BDF(a5)` et, si le drapeau `$A81(a5)` est posé, saute à **`$C18F74`**
+  (`$C12762`). Les autres lectures de `$300081` (`$C11EA6`, `$C173A6`, `$C174BC`) sont la configuration
+  carte/pays (bits 6-7) et la lecture du commutateur au démarrage.
+- **Entrée `$C18F74`** : `a5 = $10F300`, SR `$2700`, efface WRAM `$100000-$10FFFF` et VRAM, met en place le
+  fond de menu, construit une liste de 7 entrées (curseur `$9D8(a5)`, bornes `0..6`) puis boucle sur les
+  boutons (`$A97(a5)` bit 4 = sortie vers `$C1927E`).
+- **Sélection** : `$C1927E` empile `$C19072` (retour au menu) et saute par la table de `$C19290` (une
+  entrée longue par ligne du menu, index `$9D8(a5)` * 4). Chaque ligne est un écran : réglages soft DIP de
+  la cartouche (les tables viennent de l'en-tête du programme du jeu, pas du BIOS), contrôle des entrées,
+  etc.
+- **Conséquence pour la couverture** : les replays qui passaient par ce menu lisaient des octets de la ROM de
+  jeu (tables soft DIP, noms d'options) via du code BIOS ; ces lectures sont des données de la cartouche.
+
+Reste à faire : désassembler les 7 écrans (table `$C19290`), identifier les lectures de l'en-tête
+(`$114/$116/$11C`, 16 références `abs.w` au BIOS), porter le menu dans `neogeo_bios_hle.c` sans état gelé,
+puis l'utiliser dans les replays de couverture.
