@@ -147,7 +147,7 @@ static void usage(void) {
             "  deepeel nes explore ROM [options]\n"
             "  deepeel pce explore ROM [options]\n"
             "  deepeel md explore ROM [options]\n"
-            "  deepeel neogeo explore mslug.zip --bios neogeo.zip [options]\n"
+            "  deepeel neogeo explore mslug.zip [--bios neogeo.zip] [options]   (no --bios: HLE BIOS)\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
@@ -1791,15 +1791,6 @@ static int cmd_neogeo(int argc, char **argv)
         return 2;
     }
     if (tas && movie_path[0]) tas = movie_path;
-    char default_bios[4096];
-    if (!bios && !bios_hle) {   /* HLE pur: no BIOS image at all, the C boot reconstructs it */
-        const char *slash = strrchr(cart, '/');
-        size_t prefix = slash ? (size_t)(slash + 1 - cart) : 0;
-        if (prefix + sizeof "neogeo.zip" > sizeof default_bios) return 2;
-        memcpy(default_bios, cart, prefix);
-        memcpy(default_bios + prefix, "neogeo.zip", sizeof "neogeo.zip");
-        bios = default_bios;
-    }
     DpMovie movie = {0};
     DpMachine *m = NULL;
     uint8_t *image = NULL;
@@ -1812,9 +1803,21 @@ static int cmd_neogeo(int argc, char **argv)
             return 2;
         }
     }
+    /* The HLE BIOS is the default: a BIOS image is used only when --bios (or --boot-profile) asks for it.  The
+     * variant follows --bios-key, then the BIOS the movie names, then "euro"; --bios-hle NAME overrides. */
+    const char *key = bios_key ? bios_key : (movie.neogeo_bios[0] ? movie.neogeo_bios : NULL);
+    if (!bios && !bios_hle && !boot_profile) bios_hle = key ? key : "euro";
+    char default_bios[4096];
+    if (!bios && boot_profile) {
+        const char *slash = strrchr(cart, '/');
+        size_t prefix = slash ? (size_t)(slash + 1 - cart) : 0;
+        if (prefix + sizeof "neogeo.zip" > sizeof default_bios) return 2;
+        memcpy(default_bios, cart, prefix);
+        memcpy(default_bios + prefix, "neogeo.zip", sizeof "neogeo.zip");
+        bios = default_bios;
+    }
     NgRoms roms;
-    if (!ng_cart_load(&roms, cart, bios, bios_key ? bios_key : (movie.neogeo_bios[0] ? movie.neogeo_bios : NULL),
-                      bios_entry, err, sizeof err)) {
+    if (!ng_cart_load(&roms, cart, bios, key, bios_entry, err, sizeof err)) {
         fprintf(stderr, "deepeel neogeo: %s\n", err);
         return 2;
     }

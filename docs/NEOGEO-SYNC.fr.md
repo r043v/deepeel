@@ -967,3 +967,31 @@ le BIOS, pas des mesures de matériel.
 Reste à faire : désassembler les 7 écrans (table `$C19290`), identifier les lectures de l'en-tête
 (`$114/$116/$11C`, 16 références `abs.w` au BIOS), porter le menu dans `neogeo_bios_hle.c` sans état gelé,
 puis l'utiliser dans les replays de couverture.
+
+## HLE par défaut : le TAS Metal Slug complet (2026-12-10, 0.551.0)
+
+Sans `--bios`, `deepeel neogeo explore` (et `neogeo_host` de m0boy) démarre sur
+le BIOS HLE ; la variante suit `--bios-key`, puis le BIOS nommé par le film, puis
+`euro`. `--bios FICHIER` reprend le vrai BIOS.
+
+Observation de l'outil sur le film 5776M (35 389 trames), comparé à la capture
+BizHawk 2.9.1 en 59 points : au plus 23 octets de WRAM différents (4 à la fin :
+résidus d'adresses du code BIOS), jusqu'à la dernière trame.
+
+Ce qu'il a fallu reproduire, chaque écart ayant été localisé par `desync` puis par
+la comparaison des cycles d'entrée/sortie du BIOS entre HLE et vrai BIOS :
+
+- sauvegarde des soft-DIP et du bloc de sauvegarde de la cartouche au premier
+  retour du jeu ;
+- Service Mode réduit à ses effets sur la machine (le film règle les options) ;
+- durée de l'animation du BIOS (243 trames) et relancement au même cycle que le
+  vrai BIOS : le travail d'une trame du jeu peut finir à quelques cycles d'un
+  VBlank, et quelques dizaines de cycles d'écart ajoutent une trame de retard
+  (observé à la trame 7453) ;
+- phase des compteurs de temps du BIOS (`$10FE88`, `$10FEE1/2`, `$D0004C`,
+  `$D0005C/5D`, `$D00038`) : leurs retenues changent le coût de `SYSTEM_IO`
+  (rupture observée à la trame 23855).
+
+Limite : les durées et phases ci-dessus sont mesurées sur Metal Slug avec le BIOS
+`euro`. D'autres cartouches démarrent, mais leur rejeu au cycle près n'est pas
+vérifié.

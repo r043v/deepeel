@@ -80,7 +80,11 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
     const uint32_t last = stop ? (uint32_t)strtoul(stop, NULL, 10) : cfg->tas_frames;
     const uint32_t stride = sample ? (uint32_t)strtoul(sample, NULL, 10) : 1;
     if (!first || first > last || last > cfg->tas_frames || !stride ||
-        (m->attach && !m->attach(m)) || m->frame(m) != 0) return 0;
+        (m->attach && !m->attach(m)) || m->frame(m) >= last) {
+        fprintf(stderr, "deepeel: movie capture: bad frame range %u..%u (movie %u, machine at %llu)\n", first, last,
+                cfg->tas_frames, (unsigned long long)(m->frame ? m->frame(m) : 0));
+        return 0;
+    }
     DpDsyWriter writer;
     if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) return 0;
     PcTrace pt = { NULL, 0, first, last };
@@ -95,7 +99,8 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
     const int ref_cfg = core_ref_configured();
     DpFlightRec *flight = core_flight_wanted(cfg, ref_cfg) ? core_flight_create(cfg, m, ref_cfg) : NULL;
     if (!flight) dp_dsy_async_start(&writer);   // no live reader (watch, reference feed): the writing runs beside the emulation
-    uint32_t frame = 0;
+    // an HLE boot leaves the machine at the frame the real BIOS would have reached: the movie continues from there
+    uint32_t frame = (uint32_t)m->frame(m);
     while (frame < last && (!cfg->stop_requested || !*cfg->stop_requested)) {
         const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
         m->set_input(m, input);
