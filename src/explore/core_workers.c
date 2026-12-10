@@ -847,7 +847,7 @@ cleanup:
         out->paths += l->paths; out->forks += l->forks;
         out->cooperative_yields += l->cooperative_yields;
         out->sat_total += l->sat_total; out->sat_path += l->sat_path; out->sat_loop += l->sat_loop;
-        out->dispatch_forks += l->dispatch_forks; out->attract_paths += l->attract_paths; out->play_paths += l->play_paths; out->play_epochs += l->play_epochs; out->session_frames += l->session_frames; out->session_steps += l->session_steps; out->session_stalls += l->session_stalls; out->hot_stops += l->hot_stops;
+        out->dispatch_forks += l->dispatch_forks; out->attract_paths += l->attract_paths; out->play_paths += l->play_paths; out->play_epochs += l->play_epochs; out->session_frames += l->session_frames; out->session_steps += l->session_steps; out->session_stalls += l->session_stalls; out->hot_stops += l->hot_stops; out->ram_mutated += l->ram_mutated;
         out->sat_site += l->sat_site;
         out->pruned_covered += l->pruned_covered; out->copy_bytes += l->copy_bytes;
         out->copy_forced += l->copy_forced; out->forced_ram_cuts += l->forced_ram_cuts;
