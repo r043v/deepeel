@@ -107,6 +107,8 @@ function(dp_md_audio_patch old new)
 endfunction()
 dp_md_audio_patch("at += z80_step(z) * 15u;"
   "dp_md_z80_begin(m, z); { unsigned dp_c = z80_step(z); dp_md_z80_end(m); at += dp_c * 15u; }")
+# The fast loop has no per-instruction hook: leave it when someone observes the Z80.
+dp_md_audio_patch("if (!traced)\n" "if (!traced && !dp_md_z80_observed(m))\n")
 dp_md_audio_patch("if (a < md_rom_size) return md_rom[a];"
   "if (a < md_rom_size) { dp_md_z80_rom_read(m, a); return md_rom[a]; }")
 dp_md_audio_patch("static void sound_store(MdFull *m, uint16_t addr, uint8_t value, uint64_t at) {"
@@ -116,7 +118,7 @@ dp_md_audio_patch("static void sound_store(MdFull *m, uint16_t addr, uint8_t val
 string(REPLACE "    if (m->no_audio) return;\n" "" DP_MD_AUDIO "${DP_MD_AUDIO}")
 string(REPLACE "    if (m->no_z80) return;\n" "" DP_MD_AUDIO "${DP_MD_AUDIO}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c"
-  "#include \"md_full.h\"\nvoid dp_md_z80_begin(MdFull *, z80_t *);\nvoid dp_md_z80_end(MdFull *);\nvoid dp_md_z80_rom_read(MdFull *, uint32_t);\nvoid dp_md_sound_store(MdFull *, uint16_t, uint8_t);\n${DP_MD_AUDIO}")
+  "#include \"md_full.h\"\nvoid dp_md_z80_begin(MdFull *, z80_t *);\nvoid dp_md_z80_end(MdFull *);\nint dp_md_z80_observed(MdFull *);\nvoid dp_md_z80_rom_read(MdFull *, uint32_t);\nvoid dp_md_sound_store(MdFull *, uint16_t, uint8_t);\n${DP_MD_AUDIO}")
 add_library(dp_mdmach_lib STATIC
   ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_cpu.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_bus.c
   ${DP_MD_RUNTIME}/md_full_video.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c

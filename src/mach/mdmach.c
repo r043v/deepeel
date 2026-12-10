@@ -46,6 +46,7 @@ void dp_md_z80_begin(MdFull *m, z80_t *z) {
     if (z->pc >= 0x8000u) rom_pc = (m->z80_bank | (z->pc & 0x7fffu)) & 0xffffffu;
     cur->h.on_z80_step(cur->h.user, z->pc, len, rom_pc);
 }
+int dp_md_z80_observed(MdFull *m) { return cur && cur->m == m && cur->h.on_z80_step; }
 void dp_md_z80_end(MdFull *m) {
     if (cur && cur->m == m && cur->h.on_z80_end) cur->h.on_z80_end(cur->h.user);
 }
