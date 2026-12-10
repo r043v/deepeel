@@ -209,7 +209,7 @@ void run_path(Worker *w, Pending *p) {
     int burst = play && play_k >= 16;   // B3: a pad burst from a session checkpoint: bounded by ckpt_burst_frames, spawns no checkpoints
     int rnd = play && play_k >= 32;     // --random: a seeded random-pad run from the start state: its own frame cap, ends on stagnation
     unsigned rnd_k = play_k;
-    if (rnd && cfg->ram_mutate && m->poke && sh->ramread && keyhash(rnd_k ^ 0x51ed2701u) % cfg->ram_mutate == 0) {
+    if (rnd && cfg->ram_mutate && m->poke && sh->ramread && keyhash(rnd_k ^ (m->frame ? m->frame(m) << 8 : 0) ^ m->pc(m) ^ 0x51ed2701u) % cfg->ram_mutate == 0) {   // a child plays one run: the snapshot's frame and pc tell the runs apart
         // a few RAM cells the program has read (flags, counters, modes) take an extreme value: the branches that test them go the other way
         const uint32_t rn = rsize(m);
         static const uint8_t vals[5] = { 0x00, 0xFF, 0x01, 0x80, 0x7F };
