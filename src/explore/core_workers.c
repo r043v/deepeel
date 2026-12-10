@@ -318,6 +318,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     sh.fedsrc = calloc(ramn, sizeof(uint32_t));
     sh.fedprod = calloc(ramn, sizeof(uint32_t));
     sh.ramread = calloc((size_t)ramn + (ramn >> RAMREAD_BLOCK) + 1, 1);   // the bitmap, then one mark per block: a sparse 8 MiB scan skips unread blocks
+    sh.hot = cfg->hot_visits ? calloc((size_t)1 << SITE_BITS, sizeof *sh.hot) : NULL;
     sh.probectx = calloc(rom_size ? rom_size : 1, 1);
     sh.site_picks = calloc(rom_size + 1, sizeof *sh.site_picks);
     sh.site_gain = calloc(rom_size + 1, sizeof *sh.site_gain);
@@ -846,7 +847,7 @@ cleanup:
         out->paths += l->paths; out->forks += l->forks;
         out->cooperative_yields += l->cooperative_yields;
         out->sat_total += l->sat_total; out->sat_path += l->sat_path; out->sat_loop += l->sat_loop;
-        out->dispatch_forks += l->dispatch_forks; out->attract_paths += l->attract_paths; out->play_paths += l->play_paths; out->play_epochs += l->play_epochs; out->session_frames += l->session_frames; out->session_steps += l->session_steps; out->session_stalls += l->session_stalls;
+        out->dispatch_forks += l->dispatch_forks; out->attract_paths += l->attract_paths; out->play_paths += l->play_paths; out->play_epochs += l->play_epochs; out->session_frames += l->session_frames; out->session_steps += l->session_steps; out->session_stalls += l->session_stalls; out->hot_stops += l->hot_stops;
         out->sat_site += l->sat_site;
         out->pruned_covered += l->pruned_covered; out->copy_bytes += l->copy_bytes;
         out->copy_forced += l->copy_forced; out->forced_ram_cuts += l->forced_ram_cuts;
@@ -933,7 +934,7 @@ cleanup:
     for (size_t i = 0; i < sh.qn; i++) free(sh.q[i].state);
     for (size_t i = 0; i < sh.defn; i++) free(sh.def[i].state);
     free(sh.def);
-    free(sh.probectx); free(sh.exactset); free(sh.probeset); free(sh.cellset); free(sh.q); free(sh.sites.s); free(sh.fed); free(sh.fedsrc); free(sh.fedprod); free(sh.ramread); free(sh.site_picks); free(sh.site_gain); free(ws);
+    free(sh.hot); free(sh.probectx); free(sh.exactset); free(sh.probeset); free(sh.cellset); free(sh.q); free(sh.sites.s); free(sh.fed); free(sh.fedsrc); free(sh.fedprod); free(sh.ramread); free(sh.site_picks); free(sh.site_gain); free(ws);
     return ok;
 }
 

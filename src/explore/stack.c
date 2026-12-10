@@ -114,7 +114,8 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
             if (!state->active && state->misses < CAMP_TARGET_MISSES) {
                 // Access evidence dominates; the learned rate breaks close ties.
                 const double value = t->target_value * (1.0 + p / (1.0 + p)) /
-                    ((1.0 + r->active) * (1.0 + state->misses));
+                    ((1.0 + r->active) * (1.0 + state->misses)) *
+                    (1.0 + 3.0 * state->remaining / CAMP_TARGET_SECTOR);   // a sector mostly unresolved is worth more than a nearly covered one
                 if (!target || value > tp) { target = t; tp = value; }
             }
         }

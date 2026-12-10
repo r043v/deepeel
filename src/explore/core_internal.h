@@ -79,6 +79,7 @@ typedef struct {
     int dsy_failed;
     FILE *pcf; int pc_bus; int pc_state; uint64_t pc_first, pc_last;   // DEEPEEL_DSY_TIMING_TRACE instruction rows (pc_state 0 = not decided, 1 = on, 2 = off)
     const DpMachine *snap_m;   // geometry for the periodic coverage snapshot
+    uint16_t *hot;             // random runs: frames sampled per 64-byte ROM block (saturating, relaxed atomics); a stalled run on a block seen dozens of times is stopped
 } Shared;
 
 typedef struct { uint32_t pc, forced, site, input; uint16_t epoch; } SpoolHead;   // forced bit 0, seed bit 1, vector bit 2; B3 epoch (P5: was not serialized)

@@ -563,6 +563,17 @@ void run_path(Worker *w, Pending *p) {
                         snap_f = f;
                     }
                 }
+                if (rnd && cfg->hot_visits && sh->hot) {   // a stalled run on a place the runs already passed dozens of times is stopped
+                    int64_t hk = m->rom_index(m, m->pc(m));
+                    if (hk >= 0) {
+                        uint16_t *hc = &sh->hot[((uint32_t)hk >> 6) & ((1u << SITE_BITS) - 1)];
+                        unsigned n = __atomic_load_n(hc, __ATOMIC_RELAXED);
+                        if (n < 65535) __atomic_store_n(hc, (uint16_t)(n + 1), __ATOMIC_RELAXED);
+                        if (n >= cfg->hot_visits && f - sess_f0 >= cfg->random_min && f - sess_prog_f >= 30 && random_progress == sess_last_cov) {
+                            RUN_STATS(); loc->session_frames += f - sess_f0; loc->hot_stops++; break;
+                        }
+                    }
+                }
                 if (rnd && cfg->random_stall) {   // a random run ends after random_stall frames without a ROM byte (code or data) new to the process
                     uint64_t cov = random_progress;
                     uint64_t patience = cfg->random_stall;

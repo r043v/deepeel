@@ -163,6 +163,7 @@ typedef struct DpCoreConfig {
     const char *snap_index;    // --snap-index PREFIX: publish recent ROM access ranges for targeted lookup
     unsigned snap_window;     // --snap-window N: score over N emulated frames (0: legacy snapshot filenames)
     unsigned snap_radius;     // --snap-radius N: proximity in physical ROM bytes, in 64-byte blocks
+    unsigned hot_visits;      // --hot-visits N: a random run that sits (no new byte for 30 frames) on a ROM block already sampled N times by the runs of this process stops at once (default 40, 0: off)
     unsigned random_patience; // --random-patience N: extra stagnation allowance for a productive pad run
     unsigned snap_min;        // --snap-min N: a random run writes <snap_dir>/d<found>-<run>-<frame>.state after finding N new ROM bytes, at most one per snap_every frames (0: off)
     unsigned live_frame_ms;   // --live-frame-ms N: minimum wall-clock gap between two screen publications (default 500)
@@ -287,7 +288,7 @@ typedef struct DpCoreResult {
     uint64_t resumed, saved; uint64_t spooled;          // forked states that overflowed the RAM queue onto disk (none is dropped)
     uint64_t spool_left;       // spilled states never run (the exploration ended first)
     unsigned halted;   /* 1: max-time, 2: stall-time, 3: spool error, 4: interruption */
-    uint64_t dispatch_forks, attract_paths, play_paths, play_epochs, session_frames, session_steps, session_stalls;   // generic long sessions run
+    uint64_t dispatch_forks, attract_paths, play_paths, play_epochs, session_frames, session_steps, session_stalls, hot_stops;   // hot_stops: random runs ended on an over-visited place; generic long sessions run
     uint64_t hook_vetoed;      // forced sides refused by DpPlatformHooks.veto_fork
     uint64_t exec_outside, exec_wram_rom;     // instructions executed where rom_index < 0 (RAM/VRAM code)
     uint64_t no_pc;            // 1 when the machine has no pc/set_pc: nothing explored

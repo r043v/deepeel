@@ -22,7 +22,7 @@ void dp_core_config_default(DpCoreConfig *c) {
     c->held_steps = 300000;
     c->tas_ckpt_every = 600; c->tas_ckpt_cap = 32; c->ckpt_burst_frames = 60;
     c->closure_seed_cap = REG_SEED_SITE_CAP;
-    c->random_frames = 0; c->random_stall = 36000;
+    c->random_frames = 0; c->random_stall = 36000; c->hot_visits = 40;
 }
 
 int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
@@ -118,6 +118,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--tas-report") && i + 1 < argc) { c->tas_report = argv[i + 1]; return 2; }
     if (!strcmp(a, "--random") && i + 1 < argc) { c->random_runs = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-frames") && i + 1 < argc) { c->random_frames = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--hot-visits") && i + 1 < argc) { c->hot_visits = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-stall") && i + 1 < argc) { c->random_stall = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--save-frames") && i + 1 < argc) { c->save_frames = argv[i + 1]; return 2; }
     if (!strcmp(a, "--save-dir") && i + 1 < argc) { c->save_dir = argv[i + 1]; return 2; }
