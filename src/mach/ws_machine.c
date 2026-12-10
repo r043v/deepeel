@@ -36,6 +36,26 @@ static const uint8_t *ws_ram_view(DpMachine *m) {
     return ws_of(m) ? d->ws.ram : NULL;
 }
 
+// The DSY domains: work RAM first (the one block references share), then the rest of the state a desync can start in.
+static unsigned ws_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    DpWs *d = ws_of(m);
+    if (!d) return 0;
+    const Ws *c = &d->ws;
+    const DpDomain all[] = {
+        {"wram", c->ram, sizeof c->ram},
+        {"cpu_regs", (const uint8_t *)c->reg, sizeof c->reg},          // ax cx dx bx sp bp si di
+        {"cpu_segs", (const uint8_t *)&c->cs, 6 * sizeof c->cs},       // cs ip ds es ss flags
+        {"irq", &c->irq_base, 3},                                      // base, enable, pending
+        {"display", c->display, sizeof c->display},
+        {"sprites", c->sprites, sizeof c->sprites},
+        {"eeprom", c->internal_nv, sizeof c->internal_nv},
+        {"sram", c->sram, c->sram ? c->sram_size : 0},
+    };
+    unsigned n = 0;
+    for (; n < sizeof all / sizeof *all && n < max; n++) out[n] = all[n];
+    return n;
+}
+
 static uint32_t ws_wrap_state_bytes(DpMachine *m) { (void)m; return (uint32_t)sizeof(Ws); }
 
 static void ws_save(DpMachine *m, uint8_t *buf) { dp_ws_save(ws_of(m), buf); }
@@ -251,6 +271,7 @@ DpMachine *dp_machine_ws(void) {
     m->save_ram_base = 0x10000u; m->save_ram_len = 0x10000u;   // the battery SRAM window
     m->ram_index = ws_ram_index; m->ram_addr = ws_ram_addr; m->ram_size = 0x10000u;
     m->ram_view = ws_ram_view; m->ram_view_len = 0x10000u;
+    m->domains = ws_domains;
     m->input_bits = DP_IN_UP | DP_IN_DOWN | DP_IN_LEFT | DP_IN_RIGHT | DP_IN_B1 | DP_IN_B2 | DP_IN_START;
     m->impl = w;
     m->state_bytes = ws_wrap_state_bytes;

@@ -158,6 +158,19 @@ static int64_t gp32_ram_index(DpMachine *m, uint32_t a) {
 static uint32_t gp32_ram_addr(DpMachine *m, uint32_t i) { (void)m; return RAM_BASE + i; }
 static const uint8_t *gp32_ram_view(DpMachine *m) { return ((Gp32 *)m->impl)->soc->ram; }
 
+// The DSY domains: SDRAM first (the one block references share), then the ARM920T registers.
+static unsigned gp32_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    const S3c2400 *soc = ((Gp32 *)m->impl)->soc;
+    const DpDomain all[] = {
+        {"wram", soc->ram, GP32_RAM_SIZE},
+        {"cpu_regs", (const uint8_t *)soc->cpu.r, sizeof soc->cpu.r},
+        {"cpsr", (const uint8_t *)&soc->cpu.cpsr, sizeof soc->cpu.cpsr},
+    };
+    unsigned n = 0;
+    for (; n < sizeof all / sizeof *all && n < max; n++) out[n] = all[n];
+    return n;
+}
+
 // -- observation --------------------------------------------------------------
 
 static inline void touch(Gp32 *g, uint32_t off) {
@@ -720,6 +733,7 @@ static DpMachine *instance(Gp32Source *src) {
     m->work_ram_base = RAM_BASE; m->work_ram_len = GP32_RAM_SIZE;
     m->ram_index = gp32_ram_index; m->ram_addr = gp32_ram_addr; m->ram_size = GP32_RAM_SIZE;
     m->ram_view = gp32_ram_view; m->ram_view_len = GP32_RAM_SIZE;
+    m->domains = gp32_domains;
     m->input_bits = DP_IN_UP | DP_IN_DOWN | DP_IN_LEFT | DP_IN_RIGHT | DP_IN_B1 | DP_IN_B2 | DP_IN_START | DP_IN_SELECT | DP_IN_C | DP_IN_X;
     m->state_bytes = gp32_state_bytes;
     m->save = gp32_save;
