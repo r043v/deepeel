@@ -193,9 +193,8 @@ static void isa_reg_effect(const uint8_t *b, uint32_t pc, const DpRegState *in, 
     };
     unsigned keep = (op & 0xF000) == 0x6000;   // bra/bsr/bcc/dbcc
     for (size_t i = 0; i < sizeof keeps / sizeof *keeps; i++) if (keeps[i] == op) keep = 1;
-    if ((op & 0xF1C0) == 0xB000 || (op & 0xF1C0) == 0xB0C0 || (op & 0xFF00) == 0x0C00 ||
-        (op & 0xFF00) == 0x0C80 || (op & 0xFF00) == 0x0D00 || (op & 0xFF00) == 0x0D80) keep = 1;   // cmp/cmpa/cmpi family
-    if ((op & 0xF9FF) == 0x4AC0) keep = 1;     // tst (reads only)
+    if ((op & 0xF1C0) == 0xB000 || (op & 0xF1C0) == 0xB0C0 || (op & 0xFF00) == 0x0C00) keep = 1;   // cmp/cmpa/cmpi family
+    if ((op & 0xFF00) == 0x4A00 && (op & 0x00C0) != 0x00C0) keep = 1;     // tst.b/w/l (reads only; 4AC0 is tas)
     if ((op & 0xFFC0) == 0x4EC0) keep = 1;     // jmp: writes no register (lea T(pc),a5 ; jmp helper keeps the table base for the helper)
     unsigned pea = (op & 0xFFF8) == 0x4870 || op == 0x4878 || op == 0x4879;
     if (pea) keep = 1;                         // pea (An)/(xxx).w/(xxx).l: writes no D/A

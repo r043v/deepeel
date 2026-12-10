@@ -409,7 +409,7 @@ int dp_tasdb_movie(const char *spec, char *out, size_t cap, long *game,
     out[0] = 0;
     if (err && errsz) err[0] = 0;
     if (!spec) return 1;
-    if (strchr(spec, '/') || !strcmp(spec + strlen(spec) > 4 ? spec + strlen(spec) - 4 : spec, ".bk2")) {
+    if (strchr(spec, '/') || !strcmp(strlen(spec) > 4 ? spec + strlen(spec) - 4 : spec, ".bk2")) {
         snprintf(out, cap, "%s", spec);
         return 0;
     }

@@ -50,7 +50,7 @@ static unsigned ngp_vector_seeds(DpMachine *m, uint32_t *out, unsigned max) {
         uint32_t pc = (uint32_t)dp_ngp_peek(0x6FB8u + i * 4) |
                       ((uint32_t)dp_ngp_peek(0x6FB9u + i * 4) << 8) |
                       ((uint32_t)dp_ngp_peek(0x6FBAu + i * 4) << 16);
-        if (!pc || (pc & 0xFF0000u) != 0x200000u && (pc & 0xFF0000u) != 0x800000u) continue;
+        if (!pc || ((pc & 0xFF0000u) != 0x200000u && (pc & 0xFF0000u) != 0x800000u)) continue;
         unsigned dup = 0;
         for (unsigned j = 0; j < n; j++) dup |= out[j] == pc;
         if (!dup) out[n++] = pc;

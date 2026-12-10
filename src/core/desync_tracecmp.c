@@ -73,7 +73,7 @@ static int load(const char *path, Tr *t, int collapse, int cycle_deltas) {
                 }
                 t->ticks[t->n - 1] = tick;
             }
-        } else if ((line[0] == 'R' || line[0] == 'W') && line[1] == ' ' || !strncmp(line, "RV", 2)) {
+        } else if (((line[0] == 'R' || line[0] == 'W') && line[1] == ' ') || !strncmp(line, "RV", 2)) {
             while (len && (line[len - 1] == '\n' || line[len - 1] == '\r' || line[len - 1] == ' ')) line[--len] = 0;
             if (t->nacc == t->acccap) { t->acccap = t->acccap ? t->acccap * 2 : 1024; t->acc = realloc(t->acc, t->acccap * sizeof *t->acc); t->accat = realloc(t->accat, t->acccap * sizeof *t->accat); }
             t->acc[t->nacc] = strdup(line); t->accat[t->nacc++] = t->n;
