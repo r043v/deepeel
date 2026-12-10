@@ -13,6 +13,9 @@
 # into the build tree and the patch applied to the copy.
 
 set(SOURCES gbl_core.c gbl_cpu.c gbl_ppu.c gbl_apu.c)
+# the headers the runtime shares with the other consoles (before DP_GBL_SRC
+# is redirected to the patched copy)
+get_filename_component(DP_GBL_COMMON "${DP_GBL_SRC}/../../common/runtime" ABSOLUTE)
 separate_arguments(BASE_FLAGS UNIX_COMMAND "${BASE_FLAGS}")
 # Clang cannot do this script's GCC-style partial link (`-flinker-output=nolto-rel`, a GNU
 # linker option): without LTO the per-file objects are ordinary and objcopy works, so the
@@ -118,7 +121,7 @@ ${cgbdef}#define GBL_ERAM_SIZE ${eram}
     endif()
     execute_process(
       COMMAND ${CMAKE_C_COMPILER} -c -O2 -w -fno-stack-protector
-        -I${DP_GBL_SRC} -I${cfg}
+        -I${DP_GBL_SRC} -I${cfg} -I${DP_GBL_COMMON}
         -DGBL_COVERAGE -DGBL_TRACE -DGBL_VRAM_HOOK=1 -DGBL_ACCESS_BLOCK=1 -DGBL_DEEPEEL_DMA_HOOK=1
         ${hooks}
         ${BASE_FLAGS}
