@@ -1289,8 +1289,8 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
     if (remaining < task->target_remaining) { sector->misses = 0; sector->tried = 0; }
     else sector->misses++;
     sector->remaining = remaining;
-    fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses\n",
-            (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses);
+    fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses (run gained %zu bytes anywhere)\n",
+            (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses, (size_t)task->gain);
 }
 
 // Live merge thread: folds each running child's live flags into the unions off the supervisor/window thread
