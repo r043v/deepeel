@@ -31,6 +31,7 @@ typedef struct {
     int target_only;                // one additional pad seed, eligible only for a ROM target
     size_t target;                  // ROM block + 1, zero means no candidate
     double target_value;
+    uint64_t target_dist;           // distance from the snapshot's nearest recorded access to the target block
     int targeting;                  // selected through the target quota rather than broad exploration
     unsigned target_remaining;     // unresolved bytes in the sector when this run started
 } Task;
@@ -43,7 +44,7 @@ typedef struct { double bytes, secs; unsigned n; } StackStat;
 #define STACK_TECHS 4              /* random pads, movie splices, forks, no input */
 #define STACK_BUCKETS 17           /* order of magnitude of the score */
 #define STACK_REGIONS 512          /* neighbourhoods of a group: CAMP_REGION_FRAMES each */
-typedef struct { unsigned remaining, misses, active; } TargetSector;
+typedef struct { unsigned remaining, misses, active; uint64_t tried; } TargetSector;   // tried: closest access distance (+1) a targeting run started from, 0 none
 typedef struct { double got, expected; unsigned launches, active; } StackRegion;
 
 typedef struct {

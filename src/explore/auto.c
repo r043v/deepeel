@@ -1157,7 +1157,7 @@ static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) 
         targets->weight[block] = (uint16_t)weight;
         if (end % CAMP_TARGET_SECTOR == 0 || end == un->n) {
             TargetSector *sector = &targets->sectors[target_sector(block + 1)];
-            if (sector_remaining < sector->remaining) sector->misses = 0;
+            if (sector_remaining < sector->remaining) { sector->misses = 0; sector->tried = 0; }
             sector->remaining = sector_remaining;
             remaining += sector_remaining;
             sector_remaining = 0;
@@ -1170,18 +1170,20 @@ static void consider_target(const Targets *targets, Task *task, size_t block,
                             uint64_t distance, double evidence) {
     if (!targets->weight[block] || distance > targets->radius) return;
     const TargetSector *sector = &targets->sectors[target_sector(block + 1)];
-    if (sector->active || sector->misses >= CAMP_TARGET_MISSES) return;
+    if (sector->active || (sector->misses >= CAMP_TARGET_MISSES && !(distance * 2 + 1 < sector->tried))) return;
     double value = evidence * (32.0 + targets->weight[block]) /
         ((1.0 + (double)distance / CAMP_TARGET_BLOCK) * (1.0 + sector->misses));
     if (value > task->target_value) {
         task->target = block + 1;
         task->target_value = value;
+        task->target_dist = distance;
     }
 }
 
 static void rank_target(const Targets *targets, const char *index_dir, Task *task) {
     task->target = 0;
     task->target_value = 0;
+    task->target_dist = 0;
     // The writer uses <run>-<snapshot filename>.access in the shared index.
     const char *name = strrchr(task->snap, '/');
     if (!name || name - task->snap < 7 || strncmp(name - 6, "/snaps", 6)) return;
@@ -1267,7 +1269,7 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
     sector->active = 0;
     if (!finished) return;
     unsigned remaining = target_sector_remaining(un, index);
-    if (remaining < task->target_remaining) sector->misses = 0;
+    if (remaining < task->target_remaining) { sector->misses = 0; sector->tried = 0; }
     else sector->misses++;
     sector->remaining = remaining;
     fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses\n",
@@ -1720,6 +1722,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     t->targeting = 1;
                     t->target_remaining = target_sector_remaining(&un, index);
                     targets.sectors[index].active = 1;
+                    if (!targets.sectors[index].tried || t->target_dist + 1 < targets.sectors[index].tried) targets.sectors[index].tried = t->target_dist + 1;
                     fprintf(stderr, "deepeel auto: targeting 0x%zx from %s (%s seed %u%s)\n",
                             (t->target - 1) * CAMP_TARGET_BLOCK, t->snap,
                             t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : t->kind == K_IDLE ? "idle" : "random", t->first,

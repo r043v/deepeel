@@ -111,7 +111,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         if (target_slot && t->target_value > 0) {
             size_t sector = (t->target - 1) / (CAMP_TARGET_SECTOR / CAMP_TARGET_BLOCK);
             const TargetSector *state = &s->target_sectors[sector];
-            if (!state->active && state->misses < CAMP_TARGET_MISSES) {
+            if (!state->active && (state->misses < CAMP_TARGET_MISSES || t->target_dist * 2 + 1 < state->tried)) {   // a sector given up on is retried from a snapshot at least twice as close
                 // Access evidence dominates; the learned rate breaks close ties.
                 const double value = t->target_value * (1.0 + p / (1.0 + p)) /
                     ((1.0 + r->active) * (1.0 + state->misses)) *
@@ -216,7 +216,7 @@ size_t stack_load(Stack *s, const char *path) {
             unsigned remaining = (unsigned)strtoul(v[2], NULL, 10);
             unsigned misses = (unsigned)strtoul(v[3], NULL, 10);
             if (i < s->target_sector_count && remaining <= CAMP_TARGET_SECTOR && misses <= CAMP_TARGET_MISSES)
-                s->target_sectors[i] = (TargetSector){ remaining, misses, 0 };
+                s->target_sectors[i] = (TargetSector){ remaining, misses, 0, 0 };
         }
         else if (!strcmp(v[0], "played") && n == 5) { for (int k = 0; k < 3; k++) s->played[k] = strtoull(v[1 + k], NULL, 10); s->dropped = strtoull(v[4], NULL, 10); }
         else if (!strcmp(v[0], "stat") && n == 7) {
