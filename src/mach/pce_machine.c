@@ -34,6 +34,8 @@ static void pce_ensure(DpMachine *m) {
 }
 
 static uint32_t pce_state_bytes(DpMachine *m) { pce_ensure(m); return (uint32_t)dp_pce_state_size() + 8; }
+// Pinned behaviour (core_irq_fork_pce): S is a byte, so "S < 0x2000" is always true and every RET of a non-CD PCE path is cut. Kept as is; making it a real test changes the IRQ-fork count and needs a validated rule.
+static int pce_cut_sp(DpMachine *m) { pce_ensure(m); return 1; }
 static uint64_t pce_ctx_reg_hash(DpMachine *m) {   // C11: HuC6280 registers and the MPR bank registers (no clocks)
     pce_ensure(m);
     DpPceCpu c = dp_pce_cpu();
@@ -304,7 +306,6 @@ static int pce_cut_pc(DpMachine *m, uint32_t pc) {
     uint8_t page = dp_pce_mpr((pc & 0xFFFF) >> 13);
     return !(page == 0 || (page >= 0x68 && page <= 0x87) || (page >= 0xF8 && page <= 0xFB));
 }   // nonsense cut (audit E2): the MPR0 hardware I/O page never holds code
-static int pce_cut_sp(DpMachine *m) { pce_ensure(m); return dp_pce_cpu().s < 0x2000; }
 // shared DP_DEST_* knowledge: the VDC data ports write graphics memory, the VCE color-data
 // port writes the palette, the PSG (mirrored every $0400 from $0800) is fed music data
 static uint8_t pce_data_dest(DpMachine *m, uint32_t a) {

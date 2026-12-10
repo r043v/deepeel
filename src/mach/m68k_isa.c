@@ -376,7 +376,7 @@ static unsigned insn_len(struct DpMachine *m, uint32_t at) {
 // adda.w Dn,Am) then jmp/jsr (Am) or jmp/jsr (d8,PC|Am,Xn).  Returns 1 when the value reaches an indirect jump/call.
 // *via_idx = 1 when the final jump re-indexes the table itself (the value is an offset from the base).
 static int reaches_jump(struct DpMachine *m, uint32_t at, unsigned dn, int *via_idx, int *d8j, int *abs_via_a) {
-    const uint32_t start = at; unsigned cur = dn; int isa_ = 0; *via_idx = 0; *abs_via_a = -1; *d8j = 0;
+    const uint32_t start = at; unsigned cur = dn; *via_idx = 0; *abs_via_a = -1; *d8j = 0;
     for (int n = 0; n < 4; n++) {
         unsigned op = rd16(m, at); unsigned len = insn_len(m, at);
         if (!len) return 0;
@@ -386,11 +386,11 @@ static int reaches_jump(struct DpMachine *m, uint32_t at, unsigned dn, int *via_
             return 1;
         }
         if ((op & 0xFFF8u) == 0x4ED0u || (op & 0xFFF8u) == 0x4E90u) { *abs_via_a = (int)(op & 7); return 1; }
-        if ((op & 0xF1F8u) == 0x2040u && (op & 7) == cur) isa_ = 1;                    // movea.l Dn,Am
-        else if ((op & 0xFFF8u) == 0x48C0u && (op & 7) == cur) isa_ = 1;               // ext.l Dn
-        else if ((op & 0xF1F8u) == 0xD1C0u && (op & 7) == cur) isa_ = 1;               // adda.l Dn,Am
-        else if ((op & 0xF1F8u) == 0xD0C0u && (op & 7) == cur) isa_ = 1;               // adda.w Dn,Am
-        else if ((op & 0xF1F8u) == 0x41F0u) isa_ = 1;                                  // lea (An,Xn),Am (rebase)
+        if ((op & 0xF1F8u) == 0x2040u && (op & 7) == cur) {}                    // movea.l Dn,Am
+        else if ((op & 0xFFF8u) == 0x48C0u && (op & 7) == cur) {}               // ext.l Dn
+        else if ((op & 0xF1F8u) == 0xD1C0u && (op & 7) == cur) {}               // adda.l Dn,Am
+        else if ((op & 0xF1F8u) == 0xD0C0u && (op & 7) == cur) {}               // adda.w Dn,Am
+        else if ((op & 0xF1F8u) == 0x41F0u) {}                                  // lea (An,Xn),Am (rebase)
         else return 0;
         at += len;
     }

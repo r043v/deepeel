@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; }
 
 /* BK2 Input Log: "|pr|UDLRABCSXYZM|...|" per frame; pad byte as in GMV (bit0 U, 1 D, 2 L,
  * 3 R, 4 B, 5 C, 6 A, 7 Start).  X/Y/Z/Mode are not modelled by the 3-button replay. */

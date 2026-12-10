@@ -506,7 +506,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
      * and the JPN one snes9x also lists (memmap.cpp).  This dump's title
      * sits at 0xFFC0, not the LoROM 0x7FC0 slot snes_header_byte reads, so
      * test the standard header slots directly. */
-    static const char jg_titles[][17] = {"ILLUSION OF GAIA ", "GAIA GENSOUKI 1 "};
+    static const char jg_titles[][18] = {"ILLUSION OF GAIA ", "GAIA GENSOUKI 1 "};
     static const uint32_t jg_slots[] = {0x7fc0, 0xffc0, 0x1ffc0, 0x40ffc0};
     int is_jg = 0;
     for (unsigned s = 0; s < 4 && !is_jg; s++)
