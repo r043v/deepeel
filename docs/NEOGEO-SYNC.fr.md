@@ -995,3 +995,20 @@ la comparaison des cycles d'entrée/sortie du BIOS entre HLE et vrai BIOS :
 Limite : les durées et phases ci-dessus sont mesurées sur Metal Slug avec le BIOS
 `euro`. D'autres cartouches démarrent, mais leur rejeu au cycle près n'est pas
 vérifié.
+
+## Compatibilité du HLE sur un romset complet (2026-12-10, 0.551.1)
+
+Méthode : chaque cartouche tourne 900 et 1800 trames sous HLE puis sous le vrai
+BIOS `euro`, et les images sont comparées (observation de l'outil).
+
+- 152 cartouches affichent une image sous HLE ; aucune ne marche avec le vrai
+  BIOS et échoue avec le HLE.
+- Redémarrage à chaud : plusieurs jeux (Metal Slug 2, Art of Fighting 3, Samurai
+  Shodown IV, Pulstar…) terminent leur initialisation par une temporisation qui
+  laisse le watchdog redémarrer la machine. Le HLE relance alors la cartouche en
+  requête 2, SRAM conservée, comme le vrai BIOS.
+- Chargeur (m0boy) : l'ordre des banques P n'est plus inversé (KOF '96/'97), les
+  puces `ep` ne sont plus écartées (Samurai Shodown III).
+- Hors HLE, non émulé : P chiffrée (garou, kof99/2000/2003, mslug3/5, svc),
+  protections ou graphismes chiffrés (mslugx, kof98, kof2001/2002, samsho5),
+  archives incomplètes ou hors Neo Geo (puzzldpr, powerins, sbp).
