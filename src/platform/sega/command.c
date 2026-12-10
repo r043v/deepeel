@@ -181,6 +181,8 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
         dp_core_write_cov(core_cov_path,s->id,m,&r);
         if(dp_core_write_map(core_map_path,s->id,core_rom_name,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",core_map_path);
         if(dp_core_write_summary(core_summary_path,s->id,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",core_summary_path);
+        if(dp_core_write_romdata(cfg.romdata_out,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",cfg.romdata_out);
+        if(dp_core_write_evidence(cfg.evidence_out,s->id,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",cfg.evidence_out);
         if(core_rtcode_path && core_rtcode_path[0] && r.ra.n) { FILE *rf=fopen(core_rtcode_path,"w"); if(rf) { dp_ramarch_write(&r.ra,rf,s->id); fclose(rf); } }
         if(core_text_path && core_text_path[0]) {   // --text: the same report, written to a file
             FILE *tf=fopen(core_text_path,"w");
@@ -244,7 +246,6 @@ int dp_sega_explore_command(int argc,char **argv) {
         else if(!strcmp(key,"--summary")) summary=value;
         else if(!strcmp(key,"--cov")) cov=value;
         else if(!strcmp(key,"--rtcode")) rtcode=value;   // the kernel's runtime code archive (exec_wram_rom)
-        else if(!strcmp(key,"--evidence") || !strcmp(key,"--romdata")) fprintf(stderr,"deepeel: %s: not produced by the kernel yet (ignored)\n",key);
         else if(!strcmp(key,"--mapper") && (!strcmp(s->id,"sms") || !strcmp(s->id,"gg"))) {
             const char *names[]={"auto","sega","codemasters","korean150"};
             int found=0;
@@ -300,5 +301,5 @@ int dp_sega_explore_command(int argc,char **argv) {
     if(!cok) fprintf(stderr,"invalid machine profile/mapper/ROM size, or allocation failure\n");
     return cok?0:1;
 usage:
-    fprintf(stderr,"deepeel z80 explore <sg|sms|gg|msx> ROM [--mapper NAME (SMS/GG: auto|sega|codemasters|korean150; MSX: auto|plain|ascii8|ascii16|konami|konami-scc)] [--max-total N] [--max-steps N] [--fork-cap N] [--queue-max N] [--jobs N|auto] [--entry BANK:ADDR]... [--seed-banks] [--no-vector-seeds] [--music-index [FILE]] [--tas FILE] [--no-closure] [--no-target-closure] [--no-block-closure] [--closure-nodes N] [--closure-seeds N] [--closure-views N] [--closure-contexts N] [kernel options: --attract-frames, --sessions, --unbounded, --state-dir, --resume, ... see dp_core_parse_option] [--text FILE] [--map FILE] [--cov FILE] [--summary FILE] [--mapwin [SCALE]] (--evidence/--romdata: accepted, not produced yet; --rtcode FILE: the runtime code archive)\n"); return 2;
+    fprintf(stderr,"deepeel z80 explore <sg|sms|gg|msx> ROM [--mapper NAME (SMS/GG: auto|sega|codemasters|korean150; MSX: auto|plain|ascii8|ascii16|konami|konami-scc)] [--max-total N] [--max-steps N] [--fork-cap N] [--queue-max N] [--jobs N|auto] [--entry BANK:ADDR]... [--seed-banks] [--no-vector-seeds] [--music-index [FILE]] [--tas FILE] [--no-closure] [--no-target-closure] [--no-block-closure] [--closure-nodes N] [--closure-seeds N] [--closure-views N] [--closure-contexts N] [kernel options: --attract-frames, --sessions, --unbounded, --state-dir, --resume, ... see dp_core_parse_option] [--text FILE] [--map FILE] [--cov FILE] [--summary FILE] [--evidence FILE] [--romdata FILE] [--rtcode FILE] [--mapwin [SCALE]]\n"); return 2;
 }

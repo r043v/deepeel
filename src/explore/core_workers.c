@@ -294,7 +294,8 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     out->first_seen = calloc(rom_size ? rom_size : 1, sizeof *out->first_seen);
     out->first_actor = calloc(rom_size ? rom_size : 1, 1);
     out->hits = calloc(rom_size ? rom_size : 1, sizeof *out->hits);
-    if (!out->flags || !out->prov || !out->dest || !out->src_flags || !out->first_seen || !out->first_actor || !out->hits) { dp_core_result_free(out); return 0; }
+    out->page_reads = calloc((rom_size >> 8) + 2, sizeof *out->page_reads);
+    if (!out->flags || !out->prov || !out->dest || !out->src_flags || !out->first_seen || !out->first_actor || !out->hits || !out->page_reads) { dp_core_result_free(out); return 0; }
     if (cfg->on_live) cfg->on_live(cfg->on_live_user, out);
     else if (g_live_cb) g_live_cb(g_live_user, out);
 
@@ -337,7 +338,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         DpMachine *wm = i == 0 ? m : (m->clone ? m->clone(m, i) : NULL);
         if (!wm) break;                       // fewer workers than asked: reported
         w->sh = &sh; w->m = wm; w->idx = i;
-        w->loc.refs = out->refs; w->loc.page_win = out->page_win; w->loc.live = out->live; w->loc.reg_slot = out->reg_slot; w->loc.reg_reads = out->reg_reads; w->loc.reg_writes = out->reg_writes; w->loc.reg_vals = out->reg_vals; w->loc.reg_n = out->reg_n; w->loc.reg_plat = out->reg_plat; w->loc.closure_banks = out->closure_banks; w->loc.closure_ret = out->closure_ret; w->loc.live_w = out->live_w; w->loc.flags = out->flags; w->loc.src_flags = out->src_flags; w->loc.hits = out->hits;
+        w->loc.refs = out->refs; w->loc.page_win = out->page_win; w->loc.live = out->live; w->loc.reg_slot = out->reg_slot; w->loc.reg_reads = out->reg_reads; w->loc.reg_writes = out->reg_writes; w->loc.reg_vals = out->reg_vals; w->loc.reg_n = out->reg_n; w->loc.reg_plat = out->reg_plat; w->loc.closure_banks = out->closure_banks; w->loc.closure_ret = out->closure_ret; w->loc.live_w = out->live_w; w->loc.flags = out->flags; w->loc.src_flags = out->src_flags; w->loc.hits = out->hits; w->loc.page_reads = out->page_reads;
         w->loc.dest = out->dest; w->loc.jtent = out->jtent; w->loc.isa_mode = out->isa_mode;
         w->loc.prov = out->prov;
         w->loc.first_seen = out->first_seen; w->loc.first_actor = out->first_actor; w->loc.rom_size = rom_size;

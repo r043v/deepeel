@@ -85,8 +85,8 @@ static const char *argv_opt(int argc, char **argv, const char *name) {
 }
 // kernel (--core) outputs shared by every platform: --cov, --map (PNG or text), --summary, --text
 static void core_outputs(int argc, char **argv, const char *id, const char *rom, const DpMachine *m, const DpCoreResult *r) {
-    if (argv_opt(argc, argv, "--romdata")) fprintf(stderr, "deepeel: --romdata: not produced by the kernel yet (ignored)\n");
-    if (argv_opt(argc, argv, "--evidence")) fprintf(stderr, "deepeel: --evidence: not produced by the kernel yet (ignored)\n");
+    if (dp_core_write_romdata(argv_opt(argc, argv, "--romdata"), r) < 0) fprintf(stderr, "deepeel: cannot write --romdata\n");
+    if (dp_core_write_evidence(argv_opt(argc, argv, "--evidence"), id, r) < 0) fprintf(stderr, "deepeel: cannot write --evidence\n");
     dp_core_write_cov(argv_cov(argc, argv), id, m, r);
     if (argv_opt(argc, argv, "--rtcode") && r->ra.n) { FILE *rf = fopen(argv_opt(argc, argv, "--rtcode"), "w"); if (rf) { dp_ramarch_write(&r->ra, rf, id); fclose(rf); } }
     if (dp_core_write_map(argv_opt(argc, argv, "--map"), id, rom, r) < 0) fprintf(stderr, "deepeel: cannot write --map\n");
@@ -382,7 +382,6 @@ static int cmd_explore(int argc, char **argv) {
         else if (!strcmp(a, "--ram-code") && i + 1 < argc) ++i;   // accepted for compatibility, no longer produced (use --rtcode)
         else if (!strcmp(a, "--summary") && i + 1 < argc) summary = argv[++i];
         else if (!strcmp(a, "--cov") && i + 1 < argc) ++i;   // written by core_outputs
-        else if (!strcmp(a, "--romdata") && i + 1 < argc) ++i;   // accepted for compatibility; core_outputs reports it is unavailable
         else if (!strcmp(a, "--map") && i + 1 < argc) ++i;   // written by core_outputs
         else if (!strcmp(a, "--html") && i + 1 < argc) ++i;   // written by core_outputs
         else if (skip_mapwin(argc, argv, &i)) {}
@@ -2059,8 +2058,6 @@ static int cmd_ngp(int argc, char **argv) {
             else if (!strcmp(argv[i], "--summary") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--cov") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--rtcode") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--romdata") && i + 1 < argc) ++i;   // accepted; core_outputs reports it is not produced yet
-            else if (!strcmp(argv[i], "--evidence") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--mapwin") && i + 1 < argc && argv[i + 1][0] >= '1' && argv[i + 1][0] <= '8') ++i;   // handled in main() (with the optional scale)
             else if (!strcmp(argv[i], "--mapwin")) {}
             else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
@@ -2786,7 +2783,7 @@ static int cmd_gp32(int argc, char **argv) {
             if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, &kdump)) continue;
             if (!strcmp(a, "--max-steps") && more) kcfg.max_path_steps = strtoull(argv[++i], NULL, 0);
             else if ((!strcmp(a, "--text") || !strcmp(a, "--map") || !strcmp(a, "--summary") || !strcmp(a, "--cov") ||
-                      !strcmp(a, "--rtcode") || !strcmp(a, "--romdata") || !strcmp(a, "--evidence")) && more) ++i;   // written by core_outputs
+                      !strcmp(a, "--rtcode")) && more) ++i;   // written by core_outputs
             else if (!skip_mapwin(argc, argv, &i)) { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
         }
     }
@@ -2994,8 +2991,6 @@ static int cmd_ws(int argc, char **argv) {
             else if (!strcmp(argv[i], "--summary") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--cov") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--rtcode") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--romdata") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--evidence") && i + 1 < argc) ++i;
             else if (!strcmp(argv[i], "--mapwin") && i + 1 < argc && argv[i + 1][0] >= '1' && argv[i + 1][0] <= '8') ++i;
             else if (!strcmp(argv[i], "--mapwin")) {}
             else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }

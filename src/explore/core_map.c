@@ -68,6 +68,42 @@ int dp_core_write_map(const char *path, const char *id, const char *rom_name, co
     return ok ? 0 : -1;
 }
 
+// --romdata FILE: ROM data-read profile, one "page count" line per 256-byte page read (m0boy's
+// romdata-*.prof, its --rom-profile input): it weights flash residency/streaming by real reads
+int dp_core_write_romdata(const char *path, const DpCoreResult *r) {
+    if (!path || !path[0]) return 0;
+    FILE *f = fopen(path, "w");
+    if (!f) return -1;
+    for (size_t p = 0; r->page_reads && p < (r->rom_size + 255) >> 8; p++)
+        if (r->page_reads[p]) fprintf(f, "%zx %u\n", p, r->page_reads[p]);
+    return fclose(f) ? -1 : 0;
+}
+
+// --evidence FILE: the map keeps one class per byte; this keeps every proof, as runs of equal bytes
+int dp_core_write_evidence(const char *path, const char *id, const DpCoreResult *r) {
+    if (!path || !path[0]) return 0;
+    if (!r->flags) return -1;
+    FILE *f = fopen(path, "w");
+    if (!f) return -1;
+    fprintf(f, "# deepeel %s evidence v1: start end(inclusive) flags(DP_CORE_*) sources(DP_SRC_*) probable inferred-class\n", id);
+    size_t start = 0;
+    uint32_t flags = 0, src = 0, prov = 0, inf = 0;
+    for (size_t i = 0; i <= r->rom_size; i++) {
+        uint32_t nf = 0, ns = 0, np = 0, ni = 0;
+        if (i < r->rom_size) {
+            nf = r->flags[i];
+            ns = r->src_flags ? r->src_flags[i] & 0xFFFFu : 0;
+            np = r->prov && r->prov[i];
+            ni = r->inferred ? r->inferred[i] : 0;
+        }
+        if (i && i < r->rom_size && nf == flags && ns == src && np == prov && ni == inf) continue;
+        if (i && (flags | src | prov | inf))
+            fprintf(f, "%zx %zx %02x %04x %u %u\n", start, i - 1, flags, src, prov, inf);
+        start = i; flags = nf; src = ns; prov = np; inf = ni;
+    }
+    return fclose(f) ? -1 : 0;
+}
+
 // --summary FILE: compact JSON, same shape as the NES summary
 int dp_core_write_summary(const char *path, const char *id, const DpCoreResult *r) {
     if (!path || !path[0]) return 0;

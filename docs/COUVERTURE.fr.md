@@ -138,6 +138,8 @@ Pour chaque technique, la fiche indique :
 technique écrite une fois dans le noyau est acquise par toutes les plateformes
 qui fournissent les hooks requis.
 
+> Ligne O2 (0.553.0) : `--cov`, `--romdata` et `--evidence` sortent du noyau, donc à l'identique sur toutes les plateformes (test `core_outputs`) ; les formats propres à chaque moteur datent des moteurs retirés.
+
 ### 2.2 Techniques dynamiques (machine instrumentée)
 
 **D1 — Marquage d'exécution.**

@@ -152,6 +152,7 @@ typedef struct DpCoreConfig {
     void (*on_live)(void *user, const struct DpCoreResult *live);
     void *on_live_user;
     unsigned progress_secs;   // >0: a progress line on stderr every N seconds (0 = silent)
+    const char *romdata_out, *evidence_out;   // --romdata / --evidence FILE: written by the command once the exploration ends
     const char *snap_cov;     // path of the periodic coverage snapshot (written to <path>.tmp then renamed); NULL = none
     unsigned snap_secs;       // snapshot period in seconds (default 600; 0 = none)
     // autonomous campaign (src/explore/auto.c): movie stagnation, machine snapshots, restarts from a snapshot, random runs
@@ -207,6 +208,7 @@ typedef struct DpCoreResult {
     uint32_t *src_flags;       // per ROM index: DP_SRC_* (core/coverage.h), OR-ed over every proving source
     uint32_t *hits;            // P13/A9: per ROM index: execution hits of the instruction head byte (the kernel's heat; shared by the workers like flags)
     uint64_t *first_seen;      // per ROM index: global step count when first covered (0: never)
+    uint32_t *page_reads;      // per 256-byte ROM page: data reads of natural paths in this run (--romdata; not saved by --state-dir)
     uint8_t *first_actor;      // P13/A9: actor of the first cover (DP_ACTOR_*, 0 unknown): a session replay discovery carries its play mode
     uint8_t *flags;            // per ROM index: DP_CORE_NATURAL | DP_CORE_FORCED
     uint64_t closure_bank_sims; uint8_t closure_banks, closure_ret; uint64_t closure_rets, closure_ptr_stores;   // C3: mapper writes replayed during a walk; walk-time bank simulation on
@@ -346,6 +348,8 @@ size_t dp_core_transfer_seeds(const uint8_t *rom, size_t rom_size,
 uint8_t *dp_core_map_build(const DpCoreResult *r);
 int dp_core_write_map(const char *path, const char *id, const char *rom_name, const DpCoreResult *r);
 int dp_core_write_summary(const char *path, const char *id, const DpCoreResult *r);
+int dp_core_write_romdata(const char *path, const DpCoreResult *r);                       // "page count" lines (m0boy romdata-*.prof)
+int dp_core_write_evidence(const char *path, const char *id, const DpCoreResult *r);      // every proof of every ROM byte, as runs
 
 #endif
 

@@ -960,7 +960,12 @@ spéculative du fourcheur ne contredit pas la preuve de copie. Côté m0boy,
 `Generator::load_coverage` saute le décodage des lignes flag 8 non exécutées
 : le convertisseur ne compile plus les tuiles/tableaux copiés « au cas où ».
 `--romdata f` écrit le profil de lectures ROM (pages de 256 octets, format
-`romdata-*.prof`) pour peser la résidence flash/streaming.
+`romdata-*.prof`) pour peser la résidence flash/streaming. Depuis 0.553.0 il
+est de nouveau produit, par le noyau, sur toutes les plateformes : il compte
+les lectures de données des chemins naturels de l'exécution courante (pas les
+balayages de somme de contrôle ; les compteurs ne sont pas repris par
+`--resume`). `--evidence f` écrit de même toutes les preuves de chaque octet,
+par plages : `début fin drapeaux sources probable classe-inférée`.
 
 ## Memory map `.map` et `.map.png` (0.5.0)
 
