@@ -42,10 +42,18 @@ static int64_t cview_index(const ClosureView *v, const DpCoreResult *r, uint32_t
 // and the machine the concrete state (DpMachine.get_regs); the walker carries
 // a DpRegState per path.  Caps are per worker, counted, never silent; under
 // --unbounded they are lifted (the seed set grows instead).
-uint64_t reg_hash(const DpRegState *s) {
-    uint64_t h = 0xcbf29ce484222325ull;
-    for (unsigned i = 0; i < DP_REG_N; i++) h = (h ^ s->v[i]) * 0x100000001b3ull;
-    for (unsigned i = 0; i < DP_REG_N; i++) h = (h ^ s->known[i]) * 0x100000001b3ull;
+_Static_assert(DP_REG_N == 24, "reg_hash reads the known bytes as three words");
+uint64_t reg_hash(const DpRegState *s) {   // four independent lanes (the old byte-by-byte chain was 48 dependent multiplications); the hash only keys the seen-set
+    uint64_t k[3], l0 = 0xcbf29ce484222325ull, l1 = 0x9E3779B97F4A7C15ull, l2 = 0xC2B2AE3D27D4EB4Full, l3 = 0x165667B19E3779F9ull;
+    memcpy(k, s->known, sizeof k);   // DP_REG_N (24) known bytes as three words
+    for (unsigned i = 0; i < DP_REG_N; i += 4) {
+        l0 = (l0 ^ s->v[i]) * 0x100000001b3ull;
+        l1 = (l1 ^ s->v[i + 1]) * 0x100000001b3ull;
+        l2 = (l2 ^ s->v[i + 2]) * 0x100000001b3ull;
+        l3 = (l3 ^ s->v[i + 3]) * 0x100000001b3ull;
+    }
+    uint64_t h = l0 ^ (l1 * 0x9E3779B97F4A7C15ull) ^ (l2 * 0xC2B2AE3D27D4EB4Full) ^ (l3 * 0x165667B19E3779F9ull);
+    for (unsigned i = 0; i < 3; i++) { h ^= k[i]; h *= 0x9E3779B97F4A7C15ull; h ^= h >> 29; }
     return h;
 }
 int regwalk_seen(RegWalk *rw, uint64_t key) {   // 1 only when already present
