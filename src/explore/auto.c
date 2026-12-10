@@ -1110,6 +1110,7 @@ typedef struct {
     uint16_t *weight;
     size_t blocks, bytes, cursor, radius, logged;
     unsigned every;
+    unsigned plain_runs, plain_gained;   // finished fork/random runs that were not targeting a hole, and how many of them gained bytes (the control for the targeting runs)
     unsigned idle_runs;   // consecutive targeting runs that gained nothing anywhere: each 8 of them halve the targeting rate (a gain resets it)
 } Targets;
 
@@ -1292,8 +1293,8 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
     else sector->misses++;
     sector->remaining = remaining;
     if (task->gain) targets->idle_runs = 0; else targets->idle_runs++;
-    fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses (run gained %zu bytes anywhere)\n",
-            (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses, (size_t)task->gain);
+    fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses (run gained %zu bytes anywhere; control: %u of %u untargeted runs gained)\n",
+            (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses, (size_t)task->gain, targets->plain_gained, targets->plain_runs);
 }
 
 // Live merge thread: folds each running child's live flags into the unions off the supervisor/window thread
@@ -1484,6 +1485,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             { char pp[1250]; snprintf(pp, sizeof pp, "%s/profile.sh2", t->dir); prof_merge(pp); }
             if (UNION_OF(t) != &un && a) other_new = 1;
             int ok = WIFEXITED(st) && !WEXITSTATUS(st);
+            if (!t->targeting && ok && !t->cut && (t->kind == K_FORK || t->kind == K_RANDOM)) { targets.plain_runs++; targets.plain_gained += t->gain > 0; }
             release_target(&targets, &un, t, ok && !t->cut && !t->over_t);
             if (!ok && !t->over_t && !stopping && !g_stop) { failed++; fprintf(stderr, "deepeel auto: child failed (%s %d), see %s\n", WIFSIGNALED(st) ? "signal" : "exit", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st), t->log); }
             if (is_film(t) && a && !SIBLING(t)) no_gain = 0;
