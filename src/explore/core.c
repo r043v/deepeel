@@ -887,6 +887,25 @@ void run_path(Worker *w, Pending *p) {
         if (!cfg->no_closure && !cur_forced && isa->code_ptr_store) {   // B10: an executed `move.l #routine,<RAM slot>` parks a code address: walk it as an untrusted entry
             uint32_t cp;
             if (isa->code_ptr_store(bytes, &cp) && !(cp & 1u) && m->rom_index(m, cp) >= 0) { closure_walk_untrusted(loc, m, isa, cp, w->regwalk); loc->closure_ptr_stores++; }
+            // secure set_pc: the parked address is a plausible entry (an executed instruction stored it as code, aligned, inside the ROM), so
+            // the state right here is started there once per address as a forced path (counted forced/suspect, never natural; RET taint cut ends it)
+            if (isa->code_ptr_store(bytes, &cp) && !(cp & 1u) && m->rom_index(m, cp) >= 0 && !cfg->no_dispatch_forks && m->set_pc && !LEAN_PATH && !covered(loc, m, cp)) {
+                uint32_t key = (cp * 0x85EBCA6Bu) ^ 0xE47121u;
+                pthread_mutex_lock(&sh->mu);
+                uint32_t *cnt = site_count(&sh->sites, key);
+                int first = *cnt == 0; if (first) (*cnt)++;
+                pthread_mutex_unlock(&sh->mu);
+                uint8_t *cur = first ? malloc(sh->sbytes) : NULL, *alt = cur ? malloc(sh->sbytes) : NULL;
+                if (alt) {
+                    m->save(m, cur); m->set_pc(m, cp); m->save(m, alt); m->load(m, cur);
+                    Pending q = { alt, cp, 1, skey, cur_input, 0, 0, cur_origin, cur_epoch };
+                    pthread_mutex_lock(&sh->mu);
+                    queue_push(sh, m, q); loc->forks++; loc->dispatch_forks++;
+                    pthread_cond_signal(&sh->cv);
+                    pthread_mutex_unlock(&sh->mu);
+                }
+                free(cur);
+            }
         }
         if (!cfg->no_closure && cur_forced && have_flow && (fi.kind == DP_FLOW_COND || fi.kind == DP_FLOW_JUMP || fi.kind == DP_FLOW_CALL)) {   // a forced step ran a real instruction: both sides of its transfer are walked as untrusted entries (the forced state is hypothetical, the A13 data guards apply)
             if (fi.target >= 0) closure_walk_untrusted(loc, m, isa, (uint32_t)fi.target, w->regwalk);

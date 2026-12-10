@@ -314,6 +314,12 @@ uint8_t *dp_map_build(const DpResults *res, DpMapSummary *sum) {
             int c = DP_MAP_UNKNOWN;
             if (fill) c = DP_MAP_INF_PAD;
             else if (before >= 0 && after >= 0 && dp_map_is_code(before) && dp_map_is_code(after) && len <= 3) c = DP_MAP_INF_CODE;
+            else if (before >= 0 && after >= 0 && len <= 16 && dp_map_is_code(before) && dp_map_is_code(after) && i - bs >= 256 && be - j >= 256) {   // a short hole inside a huge code block: suspect code (inference only)
+                size_t a = 0, b = 0;
+                while (a < 256 && dp_map_is_code(m[i - 1 - a])) a++;
+                while (b < 256 && j + b < be && dp_map_is_code(m[j + b])) b++;
+                if (a >= 256 && b >= 256) c = DP_MAP_INF_CODE;
+            }
             else if (before >= 0 && after >= 0 && dp_map_is_data(before) && dp_map_is_data(after) && len <= 1024) c = DP_MAP_INF_DATA;
             // mixed code/data edge: code that ends on an unconditional transfer cannot fall into the run,
             // and a run that stops at known code is the data/padding before that entry

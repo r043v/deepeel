@@ -9,6 +9,18 @@
 #include "../report/report.h"
 #include "core_internal.h"
 
+// a short hole between two long code runs is suspect code
+#define GAP_HOLE_MAX 16
+#define GAP_BLOCK_MIN 256
+// length (capped at GAP_BLOCK_MIN) of the run of code-flagged cells that starts next to `pos` and extends in direction `dir`
+static size_t code_run_len(const uint8_t *flags, size_t n, size_t pos, int dir, uint8_t code) {
+    size_t len = 0;
+    if (dir < 0) { while (len < GAP_BLOCK_MIN && pos > len && (flags[pos - 1 - len] & code)) len++; }
+    else { while (len < GAP_BLOCK_MIN && pos + len < n && (flags[pos + len] & code)) len++; }
+    return len;
+}
+
+
 // progress line: steps, paths, queue, workers busy, ROM bytes seen so far
 void *monitor_main(void *arg) {
     Shared *sh = arg;
@@ -271,6 +283,9 @@ void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg) {
         int lpad = i && r->inferred[i - 1] == DP_MAP_PAD, rpad = j < n && r->inferred[j] == DP_MAP_PAD;
         int ltab = i && r->inferred[i - 1] == DP_MAP_TABLE, rtab = j < n && r->inferred[j] == DP_MAP_TABLE;
         if (len <= 3 && (lf & code) && (rf & code)) c = DP_MAP_INF_CODE;
+        // a short hole in the middle of a huge contiguous code block: its neighbours are code on both sides over a long stretch, so it is
+        // suspect code (an inference, never an observation: nothing is executed, no jump is induced)
+        else if (len <= GAP_HOLE_MAX && (lf & code) && (rf & code) && code_run_len(r->flags, n, i, -1, code) >= GAP_BLOCK_MIN && code_run_len(r->flags, n, j, +1, code) >= GAP_BLOCK_MIN) c = DP_MAP_INF_CODE;
         else if (len <= 1024 && lpad && (j >= n || rpad || !(rf & any))) c = DP_MAP_INF_PAD;
         else if (len <= 1024 && ((lf & any) || (rf & any))) c = DP_MAP_INF_DATA;
         /* The residual shapes of a long campaign (Zelda US: the last unknown
