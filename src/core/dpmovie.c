@@ -25,14 +25,26 @@ uint32_t dp_movie_gb_pad(uint8_t b) {
 
 uint32_t dp_movie_nes_pad(uint8_t b) {   // NES pad: A B Select Start U D L R = bits 0..7
     uint32_t k = 0;
-    if (b & 0x01) k |= DP_IN_B1; if (b & 0x02) k |= DP_IN_B2; if (b & 0x08) k |= DP_IN_START; if (b & 0x04) k |= DP_IN_SELECT;
-    if (b & 0x10) k |= DP_IN_UP; if (b & 0x20) k |= DP_IN_DOWN; if (b & 0x40) k |= DP_IN_LEFT; if (b & 0x80) k |= DP_IN_RIGHT;
+    if (b & 0x01) k |= DP_IN_B1;
+    if (b & 0x02) k |= DP_IN_B2;
+    if (b & 0x08) k |= DP_IN_START;
+    if (b & 0x04) k |= DP_IN_SELECT;
+    if (b & 0x10) k |= DP_IN_UP;
+    if (b & 0x20) k |= DP_IN_DOWN;
+    if (b & 0x40) k |= DP_IN_LEFT;
+    if (b & 0x80) k |= DP_IN_RIGHT;
     return k;
 }
 uint32_t dp_movie_pce_pad(uint8_t b) {   // PCE pad: I II Select Run U R D L
     uint32_t k = 0;
-    if (b & 0x01) k |= DP_IN_B1; if (b & 0x02) k |= DP_IN_B2; if (b & 0x08) k |= DP_IN_START; if (b & 0x04) k |= DP_IN_SELECT;
-    if (b & 0x10) k |= DP_IN_UP; if (b & 0x40) k |= DP_IN_DOWN; if (b & 0x80) k |= DP_IN_LEFT; if (b & 0x20) k |= DP_IN_RIGHT;
+    if (b & 0x01) k |= DP_IN_B1;
+    if (b & 0x02) k |= DP_IN_B2;
+    if (b & 0x08) k |= DP_IN_START;
+    if (b & 0x04) k |= DP_IN_SELECT;
+    if (b & 0x10) k |= DP_IN_UP;
+    if (b & 0x40) k |= DP_IN_DOWN;
+    if (b & 0x80) k |= DP_IN_LEFT;
+    if (b & 0x20) k |= DP_IN_RIGHT;
     return k;
 }
 uint32_t dp_movie_md_pad(uint8_t b) {   // GMV / BK2: 0-3 directions, 16 A, 32 B, 64 C, 128 Start

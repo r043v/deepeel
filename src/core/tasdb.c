@@ -168,7 +168,8 @@ static int scan(const char *sub, int col, const char *val, line_cb cb, void *u) 
         char sys[64]; snprintf(sys, sizeof sys, "%.*s", (int)(l - 4 < 63 ? l - 4 : 63), e->d_name); char line[8192];
         while (fgets(line, sizeof line, f)) { const char *s = line;
             for (int c = 0; c < col && s; c++) { s = strchr(s, '\t'); if (s) s++; }
-            if (!s) continue; size_t fl = strcspn(s, "\t\n");
+            if (!s) continue;
+            size_t fl = strcspn(s, "\t\n");
             if (strlen(val) == fl && !strncasecmp(s, val, fl)) { cb(sys, line, u); hits++; } }
         fclose(f); }
     closedir(dir); return hits;
@@ -318,7 +319,8 @@ static void on_emu_frames_sub(const char *sys, const char *line, void *u) {
 static Match match_rom(uint8_t *d, size_t sz, char md[33], char sh[41]) {
     for (int pass = 0;; pass++) {
         uint8_t m[16], s[20]; dp_md5(d, sz, m); dp_sha1(d, sz, s);
-        for (int i = 0; i < 16; i++) sprintf(md + 2 * i, "%02x", m[i]); for (int i = 0; i < 20; i++) sprintf(sh + 2 * i, "%02x", s[i]);
+        for (int i = 0; i < 16; i++) sprintf(md + 2 * i, "%02x", m[i]);
+        for (int i = 0; i < 20; i++) sprintf(sh + 2 * i, "%02x", s[i]);
         Match mt = { {0}, 0, md, sh }; scan("games", 3, sh, on_game, &mt);
         if (!mt.n) scan("games", 2, md, on_game, &mt);
         if (mt.n || pass || sz < 16 || memcmp(d, "NES\x1a", 4)) return mt;

@@ -87,7 +87,9 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
     return DP_LIVEWIN_SHOWN;
 }
 void dp_livewin_close(void) {
-    if (tex) SDL_DestroyTexture(tex); if (ren) SDL_DestroyRenderer(ren); if (win) SDL_DestroyWindow(win);
+    if (tex) SDL_DestroyTexture(tex);
+    if (ren) SDL_DestroyRenderer(ren);
+    if (win) SDL_DestroyWindow(win);
     tex = NULL; ren = NULL; win = NULL;
     if (decor_dir[0]) { char link[128]; snprintf(link, sizeof link, "%s/libdecor-cairo.so", decor_dir); unlink(link); rmdir(decor_dir); decor_dir[0] = 0; unsetenv("LIBDECOR_PLUGIN_DIR"); }
 }

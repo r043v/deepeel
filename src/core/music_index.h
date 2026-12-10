@@ -43,7 +43,7 @@ typedef struct {
 int dp_midx_load(const char *path, DpMusicIndex *ix, char *err, size_t errsz);
 void dp_midx_free(DpMusicIndex *ix);
 
-/* Ranges over the entry array; return 0 and set *first/*count when found, -1 when absent.
+/* Ranges over the entry array; return 0 and set first and count when found, -1 when absent.
  * by_crc's range indexes the (crc, position) pair array — map through dp_midx_crc_pos. */
 int dp_midx_by_crc(const DpMusicIndex *ix, uint32_t crc, uint32_t *first, uint32_t *count);
 int dp_midx_by_title(const DpMusicIndex *ix, const char *norm, uint32_t *first, uint32_t *count);

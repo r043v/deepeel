@@ -139,7 +139,7 @@ unsigned dp_gbs_verify(const DpGbs *g, const uint8_t *rom, size_t rom_size, doub
         }
         int best = -1;
         for (int i = 0; i < vn; i++) if (best < 0 || vc[i] > vc[best]) best = i;
-        if (best >= 0 && vc[best] >= 3 && vc[best] * 2 > tot) {
+        if (best >= 0 && vc[best] >= 3 && (int)vc[best] * 2 > (int)tot) {
             size_t implied = vd[best];
             *pcs[s].bank = (int)(implied >> 14);
             *pcs[s].addr = (uint16_t)(implied < 0x4000 ? implied : 0x4000 + (implied & 0x3FFF));
