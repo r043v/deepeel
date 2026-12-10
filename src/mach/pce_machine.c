@@ -34,7 +34,7 @@ static void pce_ensure(DpMachine *m) {
 }
 
 static uint32_t pce_state_bytes(DpMachine *m) { pce_ensure(m); return (uint32_t)dp_pce_state_size() + 8; }
-// Pinned behaviour (core_irq_fork_pce): S is a byte, so "S < 0x2000" is always true and every RET of a non-CD PCE path is cut. Kept as is; making it a real test changes the IRQ-fork count and needs a validated rule.
+// Every RET of a non-CD PCE path ends the path (S is a byte, so "S < 0x2000" is always true). Observation on Bonk III, 3 M steps, 1 job: with the cut natural 7347 / forced 7329 ROM bytes (10698 paths); without it natural 6957 / forced 6200 (506 paths, the budget is spent in long runaway returns). Kept on purpose; pinned by core_irq_fork_pce.
 static int pce_cut_sp(DpMachine *m) { pce_ensure(m); return 1; }
 static uint64_t pce_ctx_reg_hash(DpMachine *m) {   // C11: HuC6280 registers and the MPR bank registers (no clocks)
     pce_ensure(m);
