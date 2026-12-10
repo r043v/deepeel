@@ -1187,7 +1187,7 @@ static void consider_target(const Targets *targets, Task *task, size_t block,
                             uint64_t distance, double evidence) {
     if (!targets->weight[block] || distance > targets->radius) return;
     const TargetSector *sector = &targets->sectors[target_sector(block + 1)];
-    if (sector->active || (sector->misses >= CAMP_TARGET_MISSES && !(distance * 2 + 1 < sector->tried))) return;
+    if (sector->active || (sector->misses >= CAMP_TARGET_LIMIT(targets->every) && !(distance * 2 + 1 < sector->tried))) return;
     double value = evidence * (32.0 + targets->weight[block]) /
         ((1.0 + (double)distance / CAMP_TARGET_BLOCK) * (1.0 + sector->misses));
     if (value > task->target_value) {

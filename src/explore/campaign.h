@@ -49,6 +49,8 @@
 #define CAMP_TARGET_EVERY       10      /* refresh the frontier and a batch of candidates */
 #define CAMP_TARGET_BATCH       1024    /* index reads per refresh */
 #define CAMP_TARGET_MISSES      2       /* demote a sector after misses at the same coverage */
+#define CAMP_TARGET_FINAL_EXTRA 2       /* final phase (a target every 2 launches, not backed off): each open sector gets this many more tries */
+#define CAMP_TARGET_LIMIT(every) (CAMP_TARGET_MISSES + ((every) == 2 ? CAMP_TARGET_FINAL_EXTRA : 0))
 #define CAMP_SAVE_SECS         30       /* coverage and stack written to disk this often */
 
 /* ---- fork exploration (both sides of every conditional) ---- */
