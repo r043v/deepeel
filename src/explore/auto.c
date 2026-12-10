@@ -1110,6 +1110,7 @@ typedef struct {
     uint16_t *weight;
     size_t blocks, bytes, cursor, radius, logged;
     unsigned every;
+    unsigned idle_runs;   // consecutive targeting runs that gained nothing anywhere: each 8 of them halve the targeting rate (a gain resets it)
 } Targets;
 
 static unsigned target_byte(const Union *un, size_t i) {
@@ -1172,7 +1173,8 @@ static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) 
             sector_remaining = 0;
         }
     }
-    const unsigned every = !remaining ? 0 : remaining <= content / 5 ? 2 : remaining <= content / 2 ? 4 : 8;
+    unsigned every = !remaining ? 0 : remaining <= content / 5 ? 2 : remaining <= content / 2 ? 4 : 8;
+    for (unsigned k = targets->idle_runs / 8; every && k && every < 64; k--) every *= 2;   // targeting that finds nothing costs cores: back off, never stop
     if (every != targets->every || remaining != targets->logged)
         fprintf(stderr, "deepeel auto: unresolved %zu bytes (provisional code %zu, never inferred %zu, inferred data %zu, forced/padding %zu), a target every %u launches\n",
                 remaining, cause[4], cause[3], cause[2], cause[1], every);
@@ -1289,6 +1291,7 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
     if (remaining < task->target_remaining) { sector->misses = 0; sector->tried = 0; }
     else sector->misses++;
     sector->remaining = remaining;
+    if (task->gain) targets->idle_runs = 0; else targets->idle_runs++;
     fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses (run gained %zu bytes anywhere)\n",
             (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses, (size_t)task->gain);
 }
