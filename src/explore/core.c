@@ -122,9 +122,12 @@ static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, s
         for (size_t i = 0; i < blocks;) {
             if (e->touch[i] <= since) { i++; continue; }
             size_t j = i + 1;
-            while (j < blocks && e->touch[j] > since) j++;
+            uint64_t last = e->touch[i];
+            while (j < blocks && e->touch[j] > since) { if (e->touch[j] > last) last = e->touch[j]; j++; }
             size_t end = j * SNAP_BLOCK_BYTES;
-            fprintf(f, "%zx %zx\n", i * SNAP_BLOCK_BYTES, (end < rom_size ? end : rom_size) - 1);
+            // third field: frames between the interval's latest access and the snapshot (small: the game was just there)
+            fprintf(f, "%zx %zx %llx\n", i * SNAP_BLOCK_BYTES, (end < rom_size ? end : rom_size) - 1,
+                    (unsigned long long)(e->frame > last ? e->frame - last : 0));
             i = j;
         }
         for (size_t i = 0; e->reads && i < blocks; i++) {

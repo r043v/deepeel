@@ -953,10 +953,18 @@ static int read_snapshot_header(FILE *file, char **line, size_t *capacity, unsig
     return (*line)[0] == '/';
 }
 
+// age: frames between the interval's latest access and the snapshot (optional third field, ~0 when the index predates it)
+static int read_snapshot_interval_age(FILE *file, char **line, size_t *capacity,
+                                      unsigned long long *low, unsigned long long *high, unsigned long long *age) {
+    if (getline(line, capacity, file) <= 0) return 0;
+    int n = sscanf(*line, "%llx %llx %llx", low, high, age);
+    if (n < 3) *age = ~0ull;
+    return n >= 2 && *low <= *high;
+}
 static int read_snapshot_interval(FILE *file, char **line, size_t *capacity,
                                   unsigned long long *low, unsigned long long *high) {
-    return getline(line, capacity, file) > 0 &&
-        sscanf(*line, "%llx %llx", low, high) == 2 && *low <= *high;
+    unsigned long long age;
+    return read_snapshot_interval_age(file, line, capacity, low, high, &age);
 }
 
 static void read_target_edges(FILE *f, char **line, size_t *capacity,
@@ -1100,7 +1108,7 @@ invalid:
 typedef struct {
     TargetSector *sectors;
     uint16_t *weight;
-    size_t blocks, bytes, cursor, radius;
+    size_t blocks, bytes, cursor, radius, logged;
     unsigned every;
 } Targets;
 
@@ -1142,7 +1150,7 @@ static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) 
         stack->target_sectors = targets->sectors;
         stack->target_sector_count = sectors;
     }
-    size_t remaining = 0, content = 0;
+    size_t remaining = 0, content = 0, cause[5] = {0};   // cause[w]: unresolved bytes of target weight w (4 provisional/inferred code, 3 never inferred, 2 inferred data, 1 forced or inferred padding)
     unsigned sector_remaining = 0;
     for (size_t block = 0; block < targets->blocks; block++) {
         size_t first = block * CAMP_TARGET_BLOCK, end = first + CAMP_TARGET_BLOCK;
@@ -1151,6 +1159,7 @@ static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) 
         for (size_t i = first; i < end; i++) {
             unsigned value = target_byte(un, i);
             weight += value;
+            cause[value]++;
             sector_remaining += value != 0;
             content += value != 0 || (un->u[i] & ~DP_CORE_FORCED);
         }
@@ -1163,7 +1172,12 @@ static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) 
             sector_remaining = 0;
         }
     }
-    targets->every = !remaining ? 0 : remaining <= content / 5 ? 2 : remaining <= content / 2 ? 4 : 8;
+    const unsigned every = !remaining ? 0 : remaining <= content / 5 ? 2 : remaining <= content / 2 ? 4 : 8;
+    if (every != targets->every || remaining != targets->logged)
+        fprintf(stderr, "deepeel auto: unresolved %zu bytes (provisional code %zu, never inferred %zu, inferred data %zu, forced/padding %zu), a target every %u launches\n",
+                remaining, cause[4], cause[3], cause[2], cause[1], every);
+    targets->logged = remaining;
+    targets->every = every;
 }
 
 static void consider_target(const Targets *targets, Task *task, size_t block,
@@ -1207,7 +1221,10 @@ static void rank_target(const Targets *targets, const char *index_dir, Task *tas
         const size_t limit = targets->bytes;
         const int gb = !strcmp(plat->id, "gb") || !strcmp(plat->id, "gbc");
         size_t previous = limit;
-        while (read_snapshot_interval(f, &line, &capacity, &low, &high) && low < limit) {
+        unsigned long long age;
+        while (read_snapshot_interval_age(f, &line, &capacity, &low, &high, &age) && low < limit) {
+            // an access made just before the snapshot says the game is about to go there: worth up to 2x
+            const double fresh = age == ~0ull ? 1.0 : 1.0 + 1.0 / (1.0 + (double)age / 600.0);
             if (high >= limit) high = limit - 1;
             size_t first = low > targets->radius ? low - targets->radius : 0;
             size_t last = targets->radius < limit - high ? high + targets->radius : limit - 1;
@@ -1217,13 +1234,13 @@ static void rank_target(const Targets *targets, const char *index_dir, Task *tas
                 if (gb && (end_byte / 0x4000 < low / 0x4000 || start_byte / 0x4000 > high / 0x4000))
                     continue;
                 uint64_t distance = interval_distance(start_byte, end_byte, low, high);
-                consider_target(targets, task, block, distance, 1.0);
+                consider_target(targets, task, block, distance, fresh);
                 // Both gap edges were touched in the same snapshot window.
                 if (previous < start_byte && end_byte < low &&
                     low - previous <= 2 * targets->radius &&
                     (!gb || previous / 0x4000 == low / 0x4000)) {
                     uint64_t left = start_byte - previous;
-                    consider_target(targets, task, block, left > distance ? left : distance, 2.0);
+                    consider_target(targets, task, block, left > distance ? left : distance, 2.0 * fresh);
                 }
             }
             previous = high;
