@@ -48,13 +48,15 @@ static uint64_t view_hash(const View *v) {
     for(unsigned i=0;i<64;i++) h=mix(h,(uint32_t)v->base[i]);
     return mix(mix(mix(mix(h,v->mask),v->mapper),v->cart),v->ram);
 }
+static uint64_t mix64(uint64_t h,uint64_t v) { h^=v; h*=0x9E3779B97F4A7C15ull; return h^(h>>29); }
+// the node fields packed into five words: five multiplies instead of thirty (the hash only places a node in the table: results do not depend on it)
 static uint64_t node_hash(Node n) {
-    uint64_t h=14695981039346656037ull;
-    h=mix(mix(mix(h,n.known),n.pc),n.view);
-    h=mix(mix(mix(mix(mix(h,n.sp),n.sp_known),n.c),n.c_known),n.depth);
-    h=mix(mix(mix(h,n.target_known),n.a_known),n.a);
-    for(unsigned i=0;i<5;i++) h=mix(h,n.target[i]);
-    for(unsigned i=0;i<n.depth;i++) h=mix(mix(h,n.returns[i].pc),n.returns[i].cell);
+    uint64_t h=mix64(0x243F6A8885A308D3ull,n.known);
+    h=mix64(h,(uint64_t)n.pc|(uint64_t)n.sp<<16|(uint64_t)n.view<<32|(uint64_t)n.target_known<<48);
+    h=mix64(h,(uint64_t)n.sp_known|(uint64_t)n.c<<8|(uint64_t)n.c_known<<16|(uint64_t)n.depth<<24|(uint64_t)n.a<<32|(uint64_t)n.a_known<<40);
+    h=mix64(h,(uint64_t)n.target[0]|(uint64_t)n.target[1]<<16|(uint64_t)n.target[2]<<32|(uint64_t)n.target[3]<<48);
+    h=mix64(h,n.target[4]);
+    for(unsigned i=0;i<n.depth;i++) h=mix64(h,(uint64_t)n.returns[i].pc|(uint64_t)n.returns[i].cell<<16);
     return h;
 }
 static int same_node(Node a,Node b) {
