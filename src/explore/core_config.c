@@ -119,6 +119,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--random") && i + 1 < argc) { c->random_runs = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-frames") && i + 1 < argc) { c->random_frames = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--ram-mutate") && i + 1 < argc) { c->ram_mutate = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--aim") && i + 1 < argc) { c->aim = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--hot-visits") && i + 1 < argc) { c->hot_visits = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-stall") && i + 1 < argc) { c->random_stall = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--save-frames") && i + 1 < argc) { c->save_frames = argv[i + 1]; return 2; }

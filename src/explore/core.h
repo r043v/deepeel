@@ -164,6 +164,7 @@ typedef struct DpCoreConfig {
     unsigned snap_window;     // --snap-window N: score over N emulated frames (0: legacy snapshot filenames)
     unsigned snap_radius;     // --snap-radius N: proximity in physical ROM bytes, in 64-byte blocks
     unsigned ram_mutate;      // --ram-mutate N: one random run in N starts with a few RAM cells the program has read set to extreme values (00 FF 01 80 7F), to open branches the played states never take (default 8, 0: off; needs DpMachine.poke)
+    uint32_t aim;             // --aim N: ROM index + 1 of the block this run is sent to reach (campaign target); forks whose target lies near it are picked first (0: none)
     unsigned hot_visits;      // --hot-visits N: a random run that sits (no new byte for 30 frames) on a ROM block already sampled N times by the runs of this process stops at once (default 40, 0: off)
     unsigned random_patience; // --random-patience N: extra stagnation allowance for a productive pad run
     unsigned snap_min;        // --snap-min N: a random run writes <snap_dir>/d<found>-<run>-<frame>.state after finding N new ROM bytes, at most one per snap_every frames (0: off)

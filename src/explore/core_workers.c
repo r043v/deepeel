@@ -101,6 +101,11 @@ static void *worker_main(void *arg) {
                 uint32_t st = sh->q[i].site;
                 if (!cfg->no_site_score && st && st <= sh->out->rom_size)
                     sc = (1.0 + sh->site_gain[st - 1]) / (1.0 + sh->site_picks[st - 1]);
+                if (cfg->aim && sh->q[i].tri) {   // the campaign sent this run to a hole: the closer a fork leads to it, the sooner it runs
+                    const uint32_t a = cfg->aim - 1, t = sh->q[i].tri - 1;
+                    const uint32_t d = a > t ? a - t : t - a;
+                    sc = (sc > 0 ? sc : 1.0) * (1.0 + 256.0 / (1.0 + d / 64.0));
+                }
                 if (sc > best) { best = sc; pick = i; }
                 if (cfg->no_site_score) break;
             }

@@ -1647,7 +1647,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             snprintf(sdir, sizeof sdir, "%s/state", t->dir); snprintf(snaps, sizeof snaps, "%s/snaps", t->dir);
             snprintf(t->lfr, sizeof t->lfr, "/dev/shm/deepeel-%d-%s.frame", (int)getpid(), id);
-            char *av[128]; int n = 0;
+            char *av[128]; int n = 0; char aim[24];
 #define A(x) av[n++] = (char *)(x)
             const char *av_rom = SIBLING(t) ? mv[t->movie].rom : rom;
             A(exe); PLAT_CLI(av, n); A(av_rom);
@@ -1696,6 +1696,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 A("--attract-frames"); A(CAMP_STR(CAMP_ATTRACT_MAX)); A("--attract-min"); A(CAMP_STR(CAMP_ATTRACT_MIN)); A("--attract-stall"); A(CAMP_STR(CAMP_ATTRACT_STALL));
             } else {
                 A("--no-start-attract");
+                if (targeted && t->target) { snprintf(aim, sizeof aim, "%zu", (t->target - 1) * CAMP_TARGET_BLOCK + 1); A("--aim"); A(aim); }   // the child knows its hole
                 if (seed_state(UNION_OF(t), sdir, t->kind == K_FORK)) A("--resume");
                 if (is_pads(t)) {
                     snprintf(first_arg, sizeof first_arg, "%u", t->first);
