@@ -29,6 +29,7 @@ int main(void) {
     CHECK(s.state.slave.cpu.r[15] == 0x06080000u);
     CHECK(s.state.cpu.r[1] == 0);                            // the master's context is untouched
     CHECK(s.state.in_slave == 0);
+    saturn_flush(&s);                                        // device time may be owed between steps
     CHECK(s.state.slave_cycles >= s.state.cycles - 8);       // caught up with the master clock
     saturn_ici(&s, 1);                                       // SINIT on the running slave
     CHECK(s.state.slave.onchip[0x11] & 0x80);
