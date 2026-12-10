@@ -218,6 +218,8 @@ void run_path(Worker *w, Pending *p) {
         for (unsigned n = 0, scanned = 0; n < 4 && scanned < rn; scanned++, a = a + 1 < rn ? a + 1 : 0)
             if (__atomic_load_n(&sh->ramread[a], __ATOMIC_RELAXED)) { m->poke(m, raddr(m, a), vals[(h >> (8 * n)) % 5]); n++; h = keyhash(h); a += (uint32_t)(h % 97); if (a >= rn) a -= rn; }
         loc->ram_mutated++;
+        // what this run reaches is a hypothesis: a mutated pointer or jump-table cell can send it into data, so its code is counted forced (suspect), never plain
+        p->forced = 1; p->origin |= DP_SRC_SEEDRAM;
     }
     if (burst) play_k &= 15u;
     if (cur_input == SESSION_ATTRACT || cur_input >= SESSION_PLAY) cur_input = 0;

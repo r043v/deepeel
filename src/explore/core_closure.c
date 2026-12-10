@@ -266,7 +266,7 @@ static void closure_run(DpCoreResult *r, const ClosureView *v, const DpIsa *isa,
         uint64_t rctx = 0;
         if (known && have_regs && isa->code_table && v->m && !cr.n && !thru)
             for (unsigned ri = 0; ri < DP_REG_N; ri++)
-                if ((regs.known[ri] & 0x0F) == 0x0F && v->m->rom_index(v->m, regs.v[ri] & (isa->big_endian ? 0xFFFFFFu : 0xFFFFFFFFu)) >= 0 && (int)ri != isa->sp_slot)
+                if ((regs.known[ri] & 0x0F) == 0x0F && v->m->rom_index(v->m, regs.v[ri] & (isa->big_endian ? 0xFFFFFFu : 0xFFFFFFFFu)) >= 0 && (int)ri != (int)isa->sp_slot)
                     rctx = (rctx ^ ((uint64_t)regs.v[ri] + ri)) * 0x100000001B3ull;
         if (known && r->closure_ret && (cr.n || thru || rctx) && kthru < kthru_cap) {   // each known address is walked through once per walk
             if (!seen) seen = calloc(seen_cap, sizeof *seen);

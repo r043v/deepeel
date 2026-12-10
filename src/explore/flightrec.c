@@ -491,7 +491,7 @@ static const ScreenSlot *find_screen(const DpFlightRec *fr, uint64_t frame) {
 
 static const char *reg_name_of(const DpMachine *m, unsigned reg_slot) {
     if (!m || !m->plat || !m->plat->io_regs || !reg_slot) return "-";
-    if (reg_slot - 1u >= m->plat->io_reg_count) return "-";
+    if (reg_slot - 1u >= (unsigned)m->plat->io_reg_count) return "-";
     return m->plat->io_regs[reg_slot - 1u].name;
 }
 

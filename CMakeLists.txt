@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.544.0 LANGUAGES C)
+project(deepeel VERSION 0.544.2 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-add_compile_options(-Wall -Wextra -Wno-unused-parameter)
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)   # positional Pending/Task literals leave their trailing fields zero on purpose
 
 # Link-time optimisation for the whole tree when the toolchain supports it:
 # every ordinary target, every embedded runtime and the generated m0boy GB

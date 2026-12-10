@@ -123,7 +123,7 @@ uint64_t dp_rss_mb(void) {
     FILE *f = fopen("/proc/self/statm", "r");
     if (!f) return 0;
     unsigned long rss_pages = 0;
-    if (fscanf(f, "%*lu %lu", &rss_pages) != 1) rss_pages = 0;
+    if (fscanf(f, "%*u %lu", &rss_pages) != 1) rss_pages = 0;
     fclose(f);
     return rss_pages * (unsigned long)sysconf(_SC_PAGESIZE) / (1024u * 1024u);
 }
@@ -181,7 +181,7 @@ static double disc_now(void) {
 
 void dp_disc_add(DpResults *res, const char *source, uint64_t credit) {
     if (res->disc_n == res->disc_cap) {
-        if (res->disc_cap >= DP_DISC_CAP_MAX) {
+        if ((unsigned)res->disc_cap >= (unsigned)DP_DISC_CAP_MAX) {
             // log compaction at the absolute cap: keep every other entry (the
             // curve keeps its shape, the time resolution halves); the folded
             // count is reported
