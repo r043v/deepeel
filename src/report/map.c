@@ -56,11 +56,6 @@ int dp_map_cv_decode(const uint8_t *p, size_t len, uint8_t *m, size_t n) {
 // bit3 exec_hits u32, bit4 data_hits u32, bit5 play_exec_hits u32, bit6 play_data_hits u32,
 // bit7 src_flags u32 (every proving source, DP_SRC_*).
 // All-zero sections are omitted; the chunk is zlib-compressed by the PNG writer.
-static int ch_nonzero(const void *p, size_t bytes) {
-    const uint8_t *q = p;
-    for (size_t i = 0; i < bytes; i++) if (q[i]) return 1;
-    return 0;
-}
 static void ch_put(DpBuf *o, uint64_t v, int bytes) {
     for (int i = 0; i < bytes; i++) { uint8_t b = (uint8_t)(v >> (8 * i)); dp_buf_push(o, &b, 1); }
 }

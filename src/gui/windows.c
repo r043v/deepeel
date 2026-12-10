@@ -19,10 +19,6 @@
 #ifdef DP_HAS_GUI
 #include <SDL.h>
 
-static void set_color(SDL_Renderer *ren, uint8_t r, uint8_t g, uint8_t b) {
-    SDL_SetRenderDrawColor(ren, r, g, b, 255);
-}
-
 static void draw_text(SDL_Renderer *ren, int x, int y, const char *s, int scale, SDL_Color c) {
     SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
     while (*s) {
@@ -49,8 +45,6 @@ static SDL_Color gui_color(int id) {
     default: return (SDL_Color){ 230, 210, 120 };
     }
 }
-
-static int text_w(const char *s, int scale) { return (int)strlen(s) * 6 * scale; }
 
 static double watch_now(void) {
     struct timespec ts;

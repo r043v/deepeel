@@ -132,7 +132,6 @@ long dp_bizhawk_write_saturn_masks(const char *movie_path, const char *masks, lo
 }
 
 // ------------------------------------------------------------------------------------------------ DSY writing
-static void put_u32(FILE *f, uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; fwrite(b, 1, 4, f); }
 
 // copies the records of a DSY1/DSY2/DSY3 stream whose frame lies in [from, to] into a plain DSY2 stream
 // (to <= 0: no upper bound).  The drivers write DSY3 (spooled diffs) since the snapshot interval became
@@ -345,9 +344,6 @@ int dp_desync_lr_reference(int argc, char **argv) {
     return ok ? 0 : 1;
 }
 
-static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
-static volatile sig_atomic_t g_stop;
-static void on_sig(int s) { (void)s; g_stop = 1; }
 
 // publishes the core's frames on a reference feed: the shared reader (desync ingest, no DSY) keeps it within two frames of the candidate
 int dp_desync_lr_feed(int argc, char **argv) {
