@@ -210,6 +210,7 @@ static void io_paste(void *data, uint32_t bytes, void *ctx) {
 
 /* DP_NES_EDGE_CYC=k: the frame boundary falls k CPU cycles into line NES_FRAME_EDGE instead of
  * at its start (a recorder captures between two instructions, not between two lines) */
+static int ns_dbg(void) { static int init, on; if (!init) { on = getenv("NS_DBG") != NULL; init = 1; } return on; }   /* read once: asked at every step and write */
 static unsigned edge_cyc(void) { static int init; static unsigned v; if (!init) { const char *e = getenv("DP_NES_EDGE_CYC"); v = e && *e ? (unsigned)atoi(e) : 0u; init = 1; } return v; }
 static unsigned frame_edge(void);
 static M0_TL unsigned ec_line = ~0u, ec_base; static M0_TL int ec_fired;
@@ -221,7 +222,7 @@ static void t_step(void *u, unsigned pc, unsigned op) {
         else if (machine.line == frame_edge() && !ec_fired && machine.cpu.cycles - ec_base >= edge_cyc()) { ec_fired = 1; if (d->h.on_frame) d->h.on_frame(d->h.user); }
     }
     if (d->steps >= d->budget) { nes_trace.stop = 1; return; }
-    if (getenv("NS_DBG") && d->steps < 40) fprintf(stderr, "PC %04x op %02x bank_base %u fixed %u prgbuf6 %02x\n", pc, op, machine.cpu.bank_base, machine.cpu.fixed_base, machine.cpu.prg ? machine.cpu.prg[6] : 0xEE);
+    if (ns_dbg() && d->steps < 40) fprintf(stderr, "PC %04x op %02x bank_base %u fixed %u prgbuf6 %02x\n", pc, op, machine.cpu.bank_base, machine.cpu.fixed_base, machine.cpu.prg ? machine.cpu.prg[6] : 0xEE);
     ++d->steps;
     if (d->h.on_step) d->h.on_step(d->h.user, pc, op);
 }
@@ -233,7 +234,7 @@ static void t_rd(void *u, unsigned a, unsigned v) {
 
 static void t_wr(void *u, unsigned a, unsigned v) {
     DpNesMach *d = u;
-    if (getenv("NS_DBG") && a >= 0x4000u) fprintf(stderr, "WR %04x=%02x\n", a, v);
+    if (ns_dbg() && a >= 0x4000u) fprintf(stderr, "WR %04x=%02x\n", a, v);
     if (d->h.on_write) d->h.on_write(d->h.user, a, v);
     if (d->mapper == 5 && a >= 0x5100u && a < 0x5128u) {
         regs_write(d, &d->rg, a, v);
@@ -401,7 +402,7 @@ int64_t dp_nesmach_seed_pc(DpNesMach *d, uint32_t rom) {
  * takes to reach $4016. The runtime raises the NMI on line 241 and hands back
  * with the line counter already past it. */
 #define NES_FRAME_EDGE_DEFAULT 242u
-static unsigned frame_edge(void) { const char *e = getenv("DP_NES_FRAME_EDGE"); return e && *e ? (unsigned)atoi(e) : NES_FRAME_EDGE_DEFAULT; }   /* recorder frame boundary (profiles/compat) */
+static unsigned frame_edge(void) { static int init; static unsigned v; if (!init) { const char *e = getenv("DP_NES_FRAME_EDGE"); v = e && *e ? (unsigned)atoi(e) : NES_FRAME_EDGE_DEFAULT; init = 1; } return v; }   /* read once: it is asked at every line */   /* recorder frame boundary (profiles/compat) */
 #define NES_FRAME_EDGE frame_edge()
 
 uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
