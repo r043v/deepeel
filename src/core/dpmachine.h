@@ -242,6 +242,21 @@ typedef struct DpRegs {
     uint16_t reg[8];
 } DpRegs;
 
+// A declared domain of option bytes: every address in [lo, hi] takes one of `n` values (n == 0: a nibble, 0..15).
+// A platform lists its domains in a static table and implements DpMachine.option_domain with dp_option_lookup;
+// the kernel then forks every read of such a byte once per value (DP_SRC_OPTION), on every ISA that has a direct RAM load.
+typedef struct DpOptionRange { uint32_t lo, hi; uint8_t n; const uint8_t *vals; } DpOptionRange;
+static inline unsigned dp_option_lookup(const DpOptionRange *t, unsigned nt, uint32_t addr, uint8_t *out, unsigned max) {
+    for (unsigned i = 0; i < nt; i++) {
+        if (addr < t[i].lo || addr > t[i].hi) continue;
+        unsigned n = t[i].n ? t[i].n : 16;
+        if (n > max) n = max;
+        for (unsigned k = 0; k < n; k++) out[k] = t[i].vals ? t[i].vals[k] : (uint8_t)k;
+        return n;
+    }
+    return 0;
+}
+
 // observation hooks (spec §7.2 observe): every executed instruction and every
 // CPU data access, as the engine sees them
 typedef struct DpObservers {
@@ -406,6 +421,10 @@ struct DpMachine {
     // writes one byte through the machine's memory map, unobserved (NULL: unsupported);
     // the entry point of the RAM-seeding techniques (docs/PLAN-MUTUALISATION.fr.md, step 3)
     void (*poke)(struct DpMachine *, uint32_t addr, uint8_t value);
+    // option bytes: the values the byte at `addr` can take when the platform declares a finite domain for it
+    // (Neo Geo BIOS soft-DIP settings, $10FD84..$10FD93).  Fills vals[0..max) and returns the count, 0 when the
+    // address is not an option byte.  The kernel forks a read of it once per value (source DP_SRC_OPTION).
+    unsigned (*option_domain)(struct DpMachine *, uint32_t addr, uint8_t *vals, unsigned max);
     // C3: 1 when a write to `addr` programs the cartridge mapper although the address is not in the ROM window (Sega $FFFC-$FFFF);
     // NULL: only writes into the ROM window count
     int (*mapper_reg)(struct DpMachine *, uint32_t addr);

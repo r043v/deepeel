@@ -29,6 +29,7 @@ void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     fprintf(out, "static edges to targets outside the mapped ROM view %llu (C3)\n", U(r->closure_unresolved));
     fprintf(out, "index replays %llu\n", U(r->index_replays));
     fprintf(out, "rng-byte forks %llu\n", U(r->rng_forks));
+    fprintf(out, "bios-option forks %llu\n", U(r->option_forks));
     fprintf(out, "learned signatures %llu\n", U(r->learned_sigs));
     fprintf(out, "solved forks %llu (tries %llu, promoted from forced %llu)\n", U(r->solved_forks), U(r->solve_tries), U(r->promoted_forced));
     fprintf(out, "tas replay paths %llu\n", U(r->tas_paths));

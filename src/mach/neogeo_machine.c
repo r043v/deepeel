@@ -381,6 +381,14 @@ static void poke(DpMachine *m, uint32_t a, uint8_t value)
     else if (a < NG_DP_PORT) ng_poke(d->ng, a, value);
 }
 
+// BIOS soft-DIP settings ($10FD84..$10FD93, one nibble each, set by the Service Mode / the cartridge title): the
+// BIOS reads them from RAM and branches on every value, so a read forks over 0..F
+static unsigned option_domain(DpMachine *m, uint32_t a, uint8_t *vals, unsigned max)
+{
+    static const DpOptionRange dom[] = { { 0x10fd84, 0x10fd93, 0, NULL } };
+    return dp_option_lookup(dom, 1, bus_address(dp_ng(m), a), vals, max);
+}
+
 static uint8_t data_dest(DpMachine *m, uint32_t a)
 {
     (void)m;
@@ -582,7 +590,7 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .ram_addr = ram_addr, .ram_source = source_get, .ram_source_set = source_set,
         .state_bytes = state_bytes, .save = save, .load = load, .rom_index = rom_index, .fetch = fetch,
         .vector_seeds = sound_cpu ? NULL : vector_seeds, .seed_regs = sound_cpu ? seed_sound : NULL, .run = run, .pc = pc, .set_pc = set_pc, .invert_condition = invert,
-        .data_dest = data_dest, .poke = poke, .arm_read = arm_read, .mapper_reg = mapper_reg, .get_regs = sound_cpu ? sound_regs : get_regs,
+        .data_dest = data_dest, .poke = poke, .option_domain = option_domain, .arm_read = arm_read, .mapper_reg = mapper_reg, .get_regs = sound_cpu ? sound_regs : get_regs,
         .port2 = 1, .input_bits = 0x37f, .input_bits_ext = NG_DP_COIN1 | NG_DP_COIN2 | NG_DP_SERVICE | NG_DP_TEST,
         .play_pads = pads, .n_play_pads = sizeof pads / sizeof *pads, .set_input = input,
         .frame = frame, .advance_frame = advance, .watch = watch, .render = render,

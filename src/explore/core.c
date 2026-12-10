@@ -776,6 +776,35 @@ void run_path(Worker *w, Pending *p) {
                 if (tmp) { m->load(m, tmp); free(tmp); }
             }
         }
+        // option bytes: a read of an address the platform gives a finite domain (BIOS soft-DIP settings) is replayed
+        // once per value, so the code behind each setting is reached as observed code of that setting
+        if (dl_len && m->option_domain && m->poke) {
+            uint8_t dom[16];
+            unsigned nd = m->option_domain(m, dl_addr, dom, 16);
+            if (nd) {
+                pthread_mutex_lock(&sh->mu);
+                int fresh = keyset_insert(&sh->probeset, &sh->probecap, &sh->proben,
+                                          ((uint64_t)dl_addr | ((uint64_t)(m->rom_index(m, pc) + 1) << 24)) | (9ull << 60));   // (site, address)
+                pthread_mutex_unlock(&sh->mu);
+                uint8_t *tmp = fresh ? malloc(sh->sbytes) : NULL;
+                if (tmp) m->save(m, tmp);
+                uint8_t cur = m->fetch(m, dl_addr);
+                for (unsigned k = 0; tmp && k < nd; k++) {
+                    if (dom[k] == cur) continue;
+                    uint8_t *snap = malloc(sh->sbytes);
+                    if (!snap) break;
+                    m->poke(m, dl_addr, dom[k]);
+                    m->save(m, snap);
+                    m->load(m, tmp);
+                    pthread_mutex_lock(&sh->mu);
+                    queue_push(sh, m, (Pending){ snap, pc, 0, 0, cur_input, 0, 0, DP_SRC_OPTION });
+                    pthread_mutex_unlock(&sh->mu);
+                    loc->option_forks++;
+                }
+                if (tmp) { m->load(m, tmp); free(tmp); }
+                if (nd && fresh) ctx_note(sh, (int64_t)m->rom_index(m, pc));
+            }
+        }
         // technique 3 (learned form): z80 `ld a,(nn)` of RAM straight followed by `cp n` is a signature test;
         // queue a state whose byte already holds n so the matching side runs as natural
         uint32_t sg_addr = 0, sg_val = 0; int sg_w = 1;

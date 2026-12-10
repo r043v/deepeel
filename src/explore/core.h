@@ -258,6 +258,7 @@ typedef struct DpCoreResult {
     uint64_t vector_seeds;     // the platform registry's RST/IRQ vector entries queued as forced starts (G1)
     uint64_t novelty_picks;    // pending states chosen ahead of LIFO order because their target was uncovered
     uint64_t index_replays;    // states queued with a RAM index byte set to 0..15 at a ROM-table read
+    uint64_t option_forks;     // states queued with a BIOS option byte set to another value of its declared domain
     uint64_t rng_forks;        // states queued with a volatile RAM byte forced to 00/01/80/FF
     DpRamArch ra;              // distinct (pc, bytes) variants executed outside ROM, with their ROM copy source / approximate producer
     uint64_t promoted_forced;             // A9: forced-only sides proven natural by the resolution

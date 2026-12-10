@@ -55,18 +55,19 @@ enum { // sources (u32), OR-ed
     DP_SRC_SEEDRAM = 1 << 13,     // seed with a RAM/register/bank preparation
     DP_SRC_IRQ = 1 << 14,         // IRQ / jitter alternative
     DP_SRC_BANK = 1 << 15,        // bank fork: another ROM block mapped in at a mapper write (B7)
-    DP_SRC_COUNT = 16
+    DP_SRC_OPTION = 1 << 16,      // BIOS option byte read: one fork per value of the machine's declared domain
+    DP_SRC_COUNT = 17
 };
 // source families for certainty: dynamic-natural / dynamic-forced / static
 #define DP_SRC_DYN_NATURAL (DP_SRC_SESSION | DP_SRC_FORK_NATURAL | DP_SRC_COPY)
-#define DP_SRC_DYN_FABRICATED (DP_SRC_SOLVED | DP_SRC_PROBE | DP_SRC_INDEX | DP_SRC_RNG | DP_SRC_SIG | DP_SRC_SEEDRAM | DP_SRC_IRQ | DP_SRC_BANK)
+#define DP_SRC_DYN_FABRICATED (DP_SRC_SOLVED | DP_SRC_PROBE | DP_SRC_INDEX | DP_SRC_RNG | DP_SRC_SIG | DP_SRC_SEEDRAM | DP_SRC_IRQ | DP_SRC_BANK | DP_SRC_OPTION)
 #define DP_SRC_DYN_FORCED (DP_SRC_FORK_FORCED)
 #define DP_SRC_STATIC_FAMILY (DP_SRC_CLOSURE | DP_SRC_PROVENANCE | DP_SRC_STATIC_SCAN | DP_SRC_SIBLING)
 
 static inline const char *dp_src_name(int bit) {
     static const char *n[DP_SRC_COUNT] = { "session", "fork-natural", "fork-forced",
         "static-closure", "provenance", "static-scan", "copy", "sibling",
-        "solved", "probe", "index-replay", "rng", "signature", "seed-ram", "irq", "bank-fork" };
+        "solved", "probe", "index-replay", "rng", "signature", "seed-ram", "irq", "bank-fork", "bios-option" };
     return bit >= 0 && bit < DP_SRC_COUNT ? n[bit] : "?";
 }
 
