@@ -23,6 +23,16 @@ atteints), `ds` (remplissage de 32 octets identiques ou plus).
 
 - Les nombres de passages sont des observations de l'outil (machine concrète, RAM à zéro), pas des mesures de matériel.
 - « Non atteint » veut dire que l'exploration ne l'a pas vu, pas que c'est inutile.
-- Les étiquettes ne sont posées que pour les cibles résolues dans la même banque ou la banque 0 ; une cible dans une
-  autre banque reste une adresse brute dans l'opérande.
+- Une cible dans la fenêtre commutable est étiquetée dans la banque de l'appelant si elle y porte une instruction,
+  sinon dans chaque banque dont la couverture y a une instruction (le code de la banque fixe ne nomme pas sa cible).
 - Essayé sur GB. NES, PCE, SMS/GG/SG, MD et WS sont branchés, pas encore vérifiés sur une couverture réelle.
+
+## Sans argument de plus
+
+`deepeel dasm ROM` fait tout seul :
+
+1. cherche la couverture : `<nom>.cov`, puis `<nom>.deepeel/*.cov`, puis la carte `*.map.png` (classes d'octets, sans
+   débuts d'instruction ni passages) ; `--cov` accepte aussi un `.png` de carte ;
+2. si rien n'existe, lance la campagne normale complète (`deepeel ROM --live-coverage`, construction du binaire
+   comprise) ; le listing vient en plus ;
+3. écrit un fichier par banque dans `<nom>.dasm/` (`bank_NN.asm`) et `index.asm` ; `-o` donne un listing unique.
