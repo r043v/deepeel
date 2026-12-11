@@ -2,6 +2,16 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.573.1 : corrections Windows signalées par un testeur
+
+Premier retour sur un vrai Windows (0.573.0) : RAM à 0 MiB, « La syntaxe du nom de fichier… est incorrecte », workers en blanc dans la fenêtre live.
+
+- **Mémoire et CPU** : un seul lecteur (`src/core/sysmem.h`) : `/proc/meminfo` sur Linux, `GlobalMemoryStatusEx` sur Windows ; charge CPU par `GetSystemTimes`. Sans cela la campagne restait en « waiting for RAM ».
+- **Commandes** (`tasdb`, `curl`, `7z`) : sous Windows, `dp_popen`/`dp_system` lancent le processus par `CreateProcess` sans passer par `cmd.exe` ; les guillemets simples POSIX ne sont plus utilisés.
+- **Fenêtre live** : les écrans et états des workers étaient écrits dans `/dev/shm`, absent de Windows ; ils vont dans `%TEMP%` (`dp_shm_dir`), et `rename` remplace la destination comme sous POSIX.
+- **Jeu produit** : lien statique sous Windows (la chaîne réduite n'a pas `libgcc_s`), et `main` du runtime GB en `extern "C"` pour `libSDL2main`.
+- Vérifié sous Wine seulement ; le téléchargement de la chaîne et l'affichage de la fenêtre live restent à confirmer sur un vrai Windows. Les fichiers `.frame` sur disque sont un pis-aller : une mémoire partagée nommée est prévue.
+
 ## 0.573.0 : `deepeel.exe` télécharge sa chaîne de compilation
 
 - Sous Windows, sans compilateur C détecté (ni `M0BOY_CC`, ni `toolchain/` à côté de l'exe, ni PATH), le programme

@@ -13,14 +13,15 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "shquote.h"
 #include <zlib.h>
 
 static const char *EXT[] = {".vbm", ".bk2", ".bkm", ".gbm", ".fm2", ".gmv", ".fm3", ".mc2", ".mmv", ".r08", ".lsmv", ".smv", 0};
 
 static unsigned char *fetch(const char *url, size_t *len) {
-    char cmd[1024]; snprintf(cmd, sizeof cmd, "curl -sSL --fail -A deepeel-tasfetch/3 --max-time 120 '%s'", url);
+    char cmd[1400], qu[1100]; snprintf(cmd, sizeof cmd, "curl -sSL --fail -A deepeel-tasfetch/3 --max-time 120 %s", dp_shquote(url, qu, sizeof qu));
     for (int t = 0; t < 6; t++) {
-        FILE *p = popen(cmd, "r"); if (!p) return 0;
+        FILE *p = dp_popen(cmd, "r"); if (!p) return 0;
         size_t cap = 1 << 16, n = 0, r; unsigned char *b = malloc(cap);
         while ((r = fread(b + n, 1, cap - n, p)) > 0) { n += r; if (n == cap) b = realloc(b, cap *= 2); }
         if (pclose(p) == 0 && n) { *len = n; return b; }

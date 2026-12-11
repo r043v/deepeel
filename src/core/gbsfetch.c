@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "shquote.h"
 
 #define URL_MAX 1300   // a joshw listing href with its percent escapes
 
@@ -45,19 +46,11 @@ static size_t ent_decode(const char *in, char *out, size_t cap) {
 }
 
 static unsigned char *fetch(const char *url, size_t *len) {
-    /* the rip names carry apostrophes (…Link's Awakening…): a raw ' inside the
-     * single-quoted shell command closes it — requote the POSIX way (close,
-     * escaped quote, reopen) */
-    char q[4 * URL_MAX + 8];
-    size_t j = 0;
-    for (size_t i = 0; url[i] && j + 4 < sizeof q; i++) {
-        if (url[i] == '\'') { q[j++] = '\''; q[j++] = '\\'; q[j++] = '\''; q[j++] = '\''; }
-        else q[j++] = url[i];
-    }
-    q[j] = 0;
-    char cmd[4 * URL_MAX + 128]; snprintf(cmd, sizeof cmd, "curl -sSL --fail -A deepeel-gbsfetch/1 --max-time 120 '%s'", q);
+    char q[4 * URL_MAX + 8];   // the rip names carry apostrophes (Link's Awakening): quoted for the host shell
+    dp_shquote(url, q, sizeof q);
+    char cmd[4 * URL_MAX + 128]; snprintf(cmd, sizeof cmd, "curl -sSL --fail -A deepeel-gbsfetch/1 --max-time 120 %s", q);
     for (int t = 0; t < 6; t++) {
-        FILE *p = popen(cmd, "r"); if (!p) return 0;
+        FILE *p = dp_popen(cmd, "r"); if (!p) return 0;
         size_t cap = 1 << 16, n = 0, r; unsigned char *b = malloc(cap);
         while ((r = fread(b + n, 1, cap - n, p)) > 0) { n += r; if (n == cap) b = realloc(b, cap *= 2); }
         if (pclose(p) == 0 && n) { *len = n; return b; }
@@ -114,8 +107,9 @@ int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, c
     FILE *f = fopen(arc, "wb");
     if (!f || fwrite(z, 1, n, f) != n) { free(z); snprintf(err, errsz, "cannot write %s", arc); return -1; }
     fclose(f); free(z);
-    char cmd[2200]; snprintf(cmd, sizeof cmd, "7z x -y -o'%s' '%s' '*.gbs'", sub, arc);
-    int rc = system(cmd);
+    char cmd[2400], qo[1100], qa[1100], qs[1100]; snprintf(qs, sizeof qs, "-o%s", sub);
+    snprintf(cmd, sizeof cmd, "7z x -y %s %s %s", dp_shquote(qs, qo, sizeof qo), dp_shquote(arc, qa, sizeof qa), dp_shquote("*.gbs", qs, sizeof qs));
+    int rc = dp_system(cmd);
     if (rc != 0) { snprintf(err, errsz, "7z extraction of %s failed", arc); return -1; }
     unlink(arc);   // the rip stays: the .gbs only
     if (!first_gbs(sub, out_gbs, cap)) { snprintf(err, errsz, "no .gbs file in %s", base); return -1; }

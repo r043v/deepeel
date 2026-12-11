@@ -13,6 +13,7 @@
 #define DP_MTIME_NS(st) ((long long)(st).st_mtim.tv_sec * 1000000000LL + (st).st_mtim.tv_nsec)
 #endif
 #include "../core/zfile.h"
+#include "../core/sysmem.h"
 #include "../core/emuprofile.h"
 #include "auto.h"
 #include "../core/platforms.h"
@@ -120,11 +121,9 @@ static volatile sig_atomic_t g_stop;
 static int g_time_hit;   // the --time limit ended the campaign: it did not reach its end
 static void on_int(int s) { (void)s; g_stop = 1; }
 
-static uint64_t meminfo(const char *key) {
-    FILE *f = fopen("/proc/meminfo", "r"); char l[256]; uint64_t v = 0;
-    while (f && fgets(l, sizeof l, f)) if (!strncmp(l, key, strlen(key))) { v = strtoull(l + strlen(key), NULL, 10) * 1024ull; break; }
-    if (f) fclose(f);
-    return v;
+static uint64_t meminfo(const char *key) {   // key: MemAvailable:, MemTotal:, SwapTotal: or SwapFree:
+    DpSysMem m; dp_sysmem(&m);
+    return !strcmp(key, "MemAvailable:") ? m.avail : !strcmp(key, "MemTotal:") ? m.total : !strcmp(key, "SwapTotal:") ? m.swap_total : m.swap_free;
 }
 static double io_pressure(void) {   // share of the last 10 s with every task stalled on IO (%), 0 where the kernel does not report it
     FILE *f = fopen("/proc/pressure/io", "r"); char l[256]; double v = 0;
@@ -343,11 +342,11 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     for (int attempt = 0; attempt < 2 && !n; attempt++) {
         if (attempt) {
             char c[2400], qe[2300]; snprintf(c, sizeof c, "%s tasdb sync --systems %s >&2", dp_shquote(exe, qe, sizeof qe), plat->systems);
-            if (system(c)) break;
+            if (dp_system(c)) break;
         }
         // the listing is parsed only once the command is over: its lines come out before their downloads are written
         char c[7000], qe[2300], qr[4400]; snprintf(c, sizeof c, "%s tasdb find %s --fetch 2>&1", dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr));
-        FILE *p = tmpfile(), *in = popen(c, "r"); char cp[4096]; size_t got;
+        FILE *p = tmpfile(), *in = dp_popen(c, "r"); char cp[4096]; size_t got;
         while (p && in && (got = fread(cp, 1, sizeof cp, in)) > 0) fwrite(cp, 1, got, p);
         if (in) pclose(in);
         if (p) rewind(p);
@@ -402,8 +401,8 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
             if (n == cap) { cap = cap ? cap * 2 : 16; *out = realloc(*out, cap * sizeof **out); }
             snprintf((*out)[n].path, sizeof (*out)[n].path, "%s", best); snprintf((*out)[n].rom, sizeof (*out)[n].rom, "%s", sibling); (*out)[n].frames = frames; (*out)[n].size = (unsigned long)bsz; (*out)[n].input = input;
             snprintf((*out)[n].emu, sizeof (*out)[n].emu, "unresolved");
-            { char q2[7000]; snprintf(q2, sizeof q2, "%s tasdb emu %s %u --id %s 2>/dev/null", dp_shquote(exe, qe, sizeof qe), dp_shquote(mrom, qr, sizeof qr), frames, id);
-              FILE *e = popen(q2, "r"); char el[256];
+            { char q2[7000]; snprintf(q2, sizeof q2, "%s tasdb emu %s %u --id %s 2>" DP_DEVNULL, dp_shquote(exe, qe, sizeof qe), dp_shquote(mrom, qr, sizeof qr), frames, id);
+              FILE *e = dp_popen(q2, "r"); char el[256];
               while (e && fgets(el, sizeof el, e)) if (!strncmp(el, "emulator=", 9)) { char *k = strstr(el, " kind="); if (k) *k = 0; el[strcspn(el, "\n")] = 0; snprintf((*out)[n].emu, sizeof (*out)[n].emu, "%.47s", el + 9); break; }
               if (e) { while (fgets(el, sizeof el, e)) {} pclose(e); } }
             if (!strcmp((*out)[n].emu, "unresolved")) { fprintf(stderr, "deepeel auto: %s skipped: the TASVideos API does not name its emulator\n", best); continue; }
@@ -444,8 +443,8 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
         mv->frames = frames; mv->size = (unsigned long)sb.st_size; mv->input = input; mv->rom[0] = 0;
         snprintf(mv->emu, sizeof mv->emu, "unresolved");
         char c2[7000], qe[2300], qr[4400];
-        snprintf(c2, sizeof c2, "%s tasdb emu %s %u --id %s 2>/dev/null", dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr), frames, ids[k]);
-        FILE *e = popen(c2, "r"); char el[256];
+        snprintf(c2, sizeof c2, "%s tasdb emu %s %u --id %s 2>" DP_DEVNULL, dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr), frames, ids[k]);
+        FILE *e = dp_popen(c2, "r"); char el[256];
         while (e && fgets(el, sizeof el, e)) if (!strncmp(el, "emulator=", 9)) { char *kk = strstr(el, " kind="); if (kk) *kk = 0; el[strcspn(el, "\n")] = 0; snprintf(mv->emu, sizeof mv->emu, "%.47s", el + 9); break; }
         if (e) { while (fgets(el, sizeof el, e)) {} pclose(e); }
         if (!strcmp(mv->emu, "unresolved")) { fprintf(stderr, "deepeel auto: %s skipped: the TASVideos API does not name its emulator\n", path); continue; }
@@ -1096,7 +1095,7 @@ static int scout_start(Stack *s, Task *tk, const Scout *sc, const char *exe, con
     snprintf(t->dir, sizeof t->dir, "%s", dir);
     snprintf(t->log, sizeof t->log, "%s/log.txt", dir);
     snprintf(t->rep, sizeof t->rep, "%s/%s.partial.cov", outdir, id);   // what the scout reports, kept for the builds
-    snprintf(t->lfr, sizeof t->lfr, "/dev/shm/deepeel-%d-%s.frame", (int)getpid(), id);
+    snprintf(t->lfr, sizeof t->lfr, "%s/deepeel-%d-%s.frame", dp_shm_dir(), (int)getpid(), id);
     memcpy(t->ph, "scout", 6);
     char secs[16], seed[24];
     snprintf(secs, sizeof secs, "%d", CAMP_SCOUT_SECS);
@@ -1594,9 +1593,9 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     play_stop(un);
     g_pl.cur = idx; g_pl.t0 = 0; g_pl.emu = 0;
     g_pl.gen++;
-    snprintf(g_pl.live, sizeof g_pl.live, "/dev/shm/deepeel-%d-p%d.flags", (int)getpid(), g_pl.gen);
-    snprintf(g_pl.lfr, sizeof g_pl.lfr, "/dev/shm/deepeel-%d-play.frame", (int)getpid());
-    snprintf(g_pl.padf, sizeof g_pl.padf, "/dev/shm/deepeel-%d-play.pad", (int)getpid());
+    snprintf(g_pl.live, sizeof g_pl.live, "%s/deepeel-%d-p%d.flags", dp_shm_dir(), (int)getpid(), g_pl.gen);
+    snprintf(g_pl.lfr, sizeof g_pl.lfr, "%s/deepeel-%d-play.frame", dp_shm_dir(), (int)getpid());
+    snprintf(g_pl.padf, sizeof g_pl.padf, "%s/deepeel-%d-play.pad", dp_shm_dir(), (int)getpid());
     snprintf(g_pl.sdir, sizeof g_pl.sdir, "%s/play/state%d", outdir, g_pl.gen);
     snprintf(g_pl.log, sizeof g_pl.log, "%s/play/log%d.txt", outdir, g_pl.gen);
     char pd[1300]; snprintf(pd, sizeof pd, "%s/play", outdir); mkdirs(pd); mkdirs(g_pl.sdir);
@@ -2067,7 +2066,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (access(t->dir, F_OK) && access(other_base, F_OK)) break;
             }
             mkdirs(t->dir);
-            snprintf(t->live, sizeof t->live, "/dev/shm/deepeel-%d-%s.flags", (int)getpid(), id);
+            snprintf(t->live, sizeof t->live, "%s/deepeel-%d-%s.flags", dp_shm_dir(), (int)getpid(), id);
             snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
             snprintf(t->rep, sizeof t->rep, "%s/report.txt", t->dir);
             char sdir[1250], snaps[1250], index_prefix[1300], flight_dir[512], spool_arg[32], queue_arg[32], first_arg[16], min_arg[16];
@@ -2084,7 +2083,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 snprintf(spool_arg, sizeof spool_arg, "%llu", (unsigned long long)(per > CAMP_SPOOL_MIN ? per : CAMP_SPOOL_MIN));
             }
             snprintf(sdir, sizeof sdir, "%s/state", t->dir); snprintf(snaps, sizeof snaps, "%s/snaps", t->dir);
-            snprintf(t->lfr, sizeof t->lfr, "/dev/shm/deepeel-%d-%s.frame", (int)getpid(), id);
+            snprintf(t->lfr, sizeof t->lfr, "%s/deepeel-%d-%s.frame", dp_shm_dir(), (int)getpid(), id);
             char *av[128]; int n = 0; char aim[24];
 #define A(x) av[n++] = (char *)(x)
             const char *av_rom = SIBLING(t) ? mv[t->movie].rom : rom;

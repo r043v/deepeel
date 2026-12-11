@@ -2,6 +2,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <ctype.h>
 #include <stdio.h>
@@ -339,3 +340,77 @@ FILE *fmemopen(void *buf, size_t len, const char *mode) {
     rewind(f); return f;
 }
 #endif
+
+// ---- popen / system without cmd.exe ------------------------------------------------------------------------
+// The command line is what dp_shquote produced: double-quoted words, then optional 2>NUL / 2>&1 / >&2.
+static int cmd_split(char *cmd, int *err_null, int *err_out, int *out_err) {
+    *err_null = *err_out = *out_err = 0;
+    for (;;) {
+        size_t n = strlen(cmd);
+        while (n && cmd[n - 1] == ' ') cmd[--n] = 0;
+        if (n >= 6 && !strcmp(cmd + n - 6, " 2>NUL")) { *err_null = 1; cmd[n - 6] = 0; }
+        else if (n >= 5 && !strcmp(cmd + n - 5, " 2>&1")) { *err_out = 1; cmd[n - 5] = 0; }
+        else if (n >= 4 && !strcmp(cmd + n - 4, " >&2")) { *out_err = 1; cmd[n - 4] = 0; }
+        else return 1;
+    }
+}
+static HANDLE spawn_cmd(const char *line, int piped, HANDLE *rd) {
+    char *cmd = _strdup(line); int err_null, err_out, out_err;
+    cmd_split(cmd, &err_null, &err_out, &out_err);
+    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    HANDLE wr = NULL, nul = INVALID_HANDLE_VALUE, o = GetStdHandle(STD_OUTPUT_HANDLE), e = GetStdHandle(STD_ERROR_HANDLE);
+    if (piped) {
+        if (!CreatePipe(rd, &wr, &sa, 0)) { free(cmd); return NULL; }
+        SetHandleInformation(*rd, HANDLE_FLAG_INHERIT, 0);
+        o = wr;
+    } else if (out_err) o = e;
+    if (err_out) e = o;
+    if (err_null) { nul = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL); e = nul; }
+    STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi;
+    si.dwFlags = STARTF_USESTDHANDLES; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); si.hStdOutput = o; si.hStdError = e;
+    BOOL ok = CreateProcessA(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+    free(cmd);
+    if (wr) CloseHandle(wr);
+    if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+    if (!ok) { if (piped) { CloseHandle(*rd); *rd = NULL; } return NULL; }
+    CloseHandle(pi.hThread);
+    return pi.hProcess;
+}
+static struct { FILE *f; HANDLE h; } g_popen[64];
+static CRITICAL_SECTION g_popen_mu; static INIT_ONCE g_popen_once = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK popen_init(PINIT_ONCE o, PVOID p, PVOID *c) { (void)o; (void)p; (void)c; InitializeCriticalSection(&g_popen_mu); return TRUE; }
+FILE *dp_popen(const char *cmd, const char *mode) {
+    (void)mode;   // read only
+    InitOnceExecuteOnce(&g_popen_once, popen_init, NULL, NULL);
+    HANDLE rd = NULL, h = spawn_cmd(cmd, 1, &rd);
+    if (!h) return NULL;
+    FILE *f = _fdopen(_open_osfhandle((intptr_t)rd, _O_RDONLY | _O_BINARY), "rb");
+    if (!f) { CloseHandle(rd); CloseHandle(h); return NULL; }
+    EnterCriticalSection(&g_popen_mu);
+    for (int i = 0; i < 64; i++) if (!g_popen[i].f) { g_popen[i].f = f; g_popen[i].h = h; h = NULL; break; }
+    LeaveCriticalSection(&g_popen_mu);
+    if (h) CloseHandle(h);   // table full: the exit code is lost
+    return f;
+}
+int dp_pclose(FILE *f) {
+    HANDLE h = NULL;
+    InitOnceExecuteOnce(&g_popen_once, popen_init, NULL, NULL);
+    EnterCriticalSection(&g_popen_mu);
+    for (int i = 0; i < 64; i++) if (g_popen[i].f == f) { h = g_popen[i].h; g_popen[i].f = NULL; break; }
+    LeaveCriticalSection(&g_popen_mu);
+    fclose(f);
+    if (!h) return -1;
+    DWORD code = 1; WaitForSingleObject(h, INFINITE); GetExitCodeProcess(h, &code); CloseHandle(h);
+    return (int)code;
+}
+int dp_system(const char *cmd) {
+    HANDLE h = spawn_cmd(cmd, 0, NULL);
+    if (!h) return -1;
+    DWORD code = 1; WaitForSingleObject(h, INFINITE); GetExitCodeProcess(h, &code); CloseHandle(h);
+    return (int)code;
+}
+
+int dp_rename(const char *from, const char *to) {
+    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) return 0;
+    errno = EACCES; return -1;
+}

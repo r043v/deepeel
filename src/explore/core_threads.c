@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <time.h>
 #include "../core/zfile.h"
+#include "../core/sysmem.h"
 #include "stop.h"
 #include "../report/report.h"
 #include "core_internal.h"
@@ -85,6 +86,13 @@ void *monitor_main(void *arg) {
 // adaptive mode: every second, allowed = cores not used by other processes, lowered when
 // MemAvailable is under 10% of the total or 1 GiB.  Worker 0 always runs.
 int dp_core_read_cpu(unsigned long long *idle, unsigned long long *total) {
+#ifdef _WIN32
+    FILETIME i, k, u;   // kernel time includes the idle time
+    if (!GetSystemTimes(&i, &k, &u)) return 0;
+    const unsigned long long ti = ((unsigned long long)i.dwHighDateTime << 32) | i.dwLowDateTime;
+    *idle = ti; *total = (((unsigned long long)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((unsigned long long)u.dwHighDateTime << 32) | u.dwLowDateTime);
+    return 1;
+#endif
     FILE *f = fopen("/proc/stat", "r");
     if (!f) return 0;
     unsigned long long v[8] = {0};
@@ -97,15 +105,10 @@ int dp_core_read_cpu(unsigned long long *idle, unsigned long long *total) {
     return 1;
 }
 static int read_mem(unsigned long long *avail_kb, unsigned long long *total_kb) {
-    FILE *f = fopen("/proc/meminfo", "r");
-    if (!f) return 0;
-    char line[128]; int got = 0;
-    while (fgets(line, sizeof line, f)) {
-        if (sscanf(line, "MemTotal: %llu", total_kb) == 1) got |= 1;
-        else if (sscanf(line, "MemAvailable: %llu", avail_kb) == 1) got |= 2;
-    }
-    fclose(f);
-    return got == 3;
+    DpSysMem m;
+    if (!dp_sysmem(&m)) return 0;
+    *avail_kb = m.avail >> 10; *total_kb = m.total >> 10;
+    return 1;
 }
 void *controller_main(void *arg) {
     Shared *sh = arg;

@@ -12,6 +12,9 @@
 int __cdecl _commit(int);
 int __cdecl _mkdir(const char *);
 #define fsync _commit
+// POSIX rename replaces an existing destination (the live .frame/.st publication relies on it); the CRT's does not
+int dp_rename(const char *from, const char *to);
+#define rename dp_rename
 // mkdir(path, mode) -> _mkdir(path); the one-argument declaration in mingw's io.h/direct.h is renamed, not broken
 #define DP_MKSEL(a, b, n, ...) n
 #define mkdir(...) DP_MKSEL(__VA_ARGS__, dp_mkdir2, dp_mkdir1)(__VA_ARGS__)

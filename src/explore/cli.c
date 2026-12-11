@@ -1,5 +1,6 @@
 // cli.c: see cli.h.
 #include "cli.h"
+#include "../core/sysmem.h"
 #include "stop.h"
 #include "../gui/fbwatch.h"
 #include <errno.h>
@@ -29,17 +30,8 @@ static const char *const retired[] = {
 unsigned dp_cli_auto_jobs(void) {
     long cpus = sysconf(_SC_NPROCESSORS_ONLN);
     long n = cpus > 2 ? cpus - 2 : 1;
-    FILE *f = fopen("/proc/meminfo", "r");
-    char ln[128];
-    while (f && fgets(ln, sizeof ln, f)) {
-        unsigned long kb;
-        if (sscanf(ln, "MemAvailable: %lu kB", &kb) == 1) {
-            long byram = (long)(kb / (1536ul * 1024ul));
-            if (byram < n) n = byram;
-            break;
-        }
-    }
-    if (f) fclose(f);
+    DpSysMem sm;
+    if (dp_sysmem(&sm)) { long byram = (long)(sm.avail / (1536ull << 10)); if (byram < n) n = byram; }
     if (n < 1) n = 1;
     fprintf(stderr, "deepeel: --jobs auto -> %ld explorers (%ld cores online)\n", n, cpus);
     return (unsigned)n;

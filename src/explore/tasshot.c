@@ -88,8 +88,8 @@ void dp_tasshot_emu(const char *rom, uint32_t frames, const char *movie, char *o
     }
     char exe[1100]; ssize_t el = readlink("/proc/self/exe", exe, sizeof exe - 1); if (el <= 0) return; exe[el] = 0;   // popen's shell would otherwise be "self"
     char qe[2300], qr[4400];
-    snprintf(cmd, sizeof cmd, "%s tasdb emu %s %u%s 2>/dev/null", dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr), frames, idarg);
-    FILE *p = popen(cmd, "r"); if (!p) return;
+    snprintf(cmd, sizeof cmd, "%s tasdb emu %s %u%s 2>" DP_DEVNULL, dp_shquote(exe, qe, sizeof qe), dp_shquote(rom, qr, sizeof qr), frames, idarg);
+    FILE *p = dp_popen(cmd, "r"); if (!p) return;
     char line[1024], source[1024] = "";
     int ambiguous = 0;
     while (fgets(line, sizeof line, p)) {

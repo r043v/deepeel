@@ -1,5 +1,6 @@
 // core_workers.c: worker threads, checkpoint identity and the dp_core_explore driver (split out of core.c).
 #include "../core/zfile.h"
+#include "../core/sysmem.h"
 #include "../core/screencmp.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -202,13 +203,11 @@ static int state_identity(DpMachine *m, const DpCoreConfig *cfg) {
 // RAM the explorer may still take: MemAvailable, lowered to the room left under the cgroup limit
 // (systemd scope MemoryMax, container).  Bytes; 0 when it cannot be read.
 uint64_t dp_mem_budget(void) {
-    uint64_t avail = 0;
-    FILE *f = fopen("/proc/meminfo", "r");
+    DpSysMem sm; dp_sysmem(&sm);
+    uint64_t avail = sm.avail;
     char ln[160];
-    while (f && fgets(ln, sizeof ln, f)) { unsigned long kb; if (sscanf(ln, "MemAvailable: %lu kB", &kb) == 1) { avail = (uint64_t)kb * 1024u; break; } }
-    if (f) fclose(f);
     char cg[256] = "";
-    f = fopen("/proc/self/cgroup", "r");
+    FILE *f = fopen("/proc/self/cgroup", "r");
     while (f && fgets(ln, sizeof ln, f)) if (!strncmp(ln, "0::", 3)) { snprintf(cg, sizeof cg, "%s", ln + 3); cg[strcspn(cg, "\n")] = 0; break; }
     if (f) fclose(f);
     if (cg[0]) {
