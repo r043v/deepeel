@@ -1461,7 +1461,8 @@ typedef struct {
     char live[1100], prev_live[1100], lfr[1100], padf[1100], sdir[1250], log[1300], name[300];
     char **snaps; time_t *mt; size_t ns, cap; time_t listed;
     LiveFrame lf; uint64_t f0; double t0, emu, ui; int ticks;
-    int mute, quick; uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
+    int seen, mute, quick;   // seen: the window has been up since this start (only then does its absence mean the user closed it)
+    uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
 } Player;
 static Player g_pl;
 typedef struct { Task *tk; const Stack *stk; Union *un, *other; const Movie *mv; size_t nm; volatile int stop, other_new; } LiveMerge;
@@ -1523,10 +1524,11 @@ int dp_auto_state(const char *outdir, const char *name) {
 // The machine is a child like the others (a single random run, observed, its discoveries merged into the union), except that
 // its pad is the player window's (--pad-file) and it runs at the real speed. The arrows on each side of the screen restart it
 // from the previous or the next snapshot of the campaign (the first entry is the power-on state).
-typedef struct { char *path; time_t mt; } SnapRef;
+typedef struct { char *path; time_t mt; } SnapRef;   // mt: the game frame of the snapshot (s<frame>-<score>.state), the order the arrows walk
 static int cmp_snapref(const void *a, const void *b) {
     const SnapRef *x = a, *y = b;
-    return (x->mt > y->mt) - (x->mt < y->mt);
+    if (x->mt != y->mt) return x->mt > y->mt ? 1 : -1;
+    return strcmp(x->path, y->path);   // the same frame in several lineages: a fixed order, so next/previous never swap
 }
 // every snapshot file the campaign has made so far, oldest first; entry 0 is the power-on state
 static void play_list(const char *outdir) {
@@ -1536,7 +1538,9 @@ static void play_list(const char *outdir) {
         r = calloc(g.gl_pathc ? g.gl_pathc : 1, sizeof *r);
         for (size_t i = 0; r && i < g.gl_pathc; i++) {
             struct stat st; if (stat(g.gl_pathv[i], &st) || st.st_size <= 0) continue;
-            r[n].path = strdup(g.gl_pathv[i]); r[n].mt = st.st_mtime; n++;
+            r[n].path = strdup(g.gl_pathv[i]);
+            const char *b = strrchr(g.gl_pathv[i], '/'); r[n].mt = b && b[1] == 's' ? (time_t)strtoll(b + 2, NULL, 10) : 0;   // the game frame
+            n++;
         }
         globfree(&g);
     }
@@ -2208,7 +2212,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 }
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
                 { int x, y; if (dp_livewin_click(&x, &y) && x >= g_play_btn_x && x < g_play_btn_x + 26 && y >= g_play_btn_y && y < g_play_btn_y + 16) g_pl.on = 1; }
-                if (g_pl.on && !dp_playwin_open() && g_pl.started) { g_pl.on = 0; play_stop(&un); g_pl.started = 0; }   // the user closed it: its machine stops
+                if (dp_playwin_open()) g_pl.seen = 1;
+                else if (g_pl.on && g_pl.seen) { g_pl.on = 0; play_stop(&un); g_pl.started = 0; g_pl.seen = 0; }   // the user closed it: its machine stops
                 play_tick(exe, rom, outdir, &un);
             }
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && !tk[i].over_t) {
@@ -2259,7 +2264,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             usleep(CAMP_WINDOW_MS * 1000);
             DpLiveWinStatus status = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
             if (status != DP_LIVEWIN_SHOWN) break;
-            if (!dp_playwin_open() && g_pl.started) break;
+            if (dp_playwin_open()) g_pl.seen = 1; else if (g_pl.seen) break;
             { int x, y; (void)dp_livewin_click(&x, &y); }
             if (g_pl.live[0] && time(NULL) != t_log) { t_log = time(NULL); merge_flags(&un, g_pl.live); }
             play_tick(exe, rom, outdir, &un);

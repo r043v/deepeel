@@ -84,10 +84,13 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         forks += t->kind == K_FORK && running_task(t);
         idle += t->kind == K_IDLE && running_task(t);
     }
+    const int forks_allowed = forks_ok;   // what the memory and disk guards of the caller say
     if (forks >= fork_cap) {
         forks_ok = 0;
         other = 0;
         for (size_t i = 0; i < s->nt; i++) if ((is_pads(&s->tk[i]) || (s->tk[i].kind == K_IDLE && idle < CAMP_IDLE_PARALLEL)) && !s->tk[i].target_only && !s->tk[i].pid && !s->tk[i].done) { other = 1; break; }
+        // the share only protects the other techniques: when none of them has anything waiting (the end of a run), the forks take every free worker
+        if (!other) forks_ok = forks_allowed;
     }
     if (film && (films < film_cap || !other)) return film;
     // the floor: one start in CAMP_FLOOR_EVERY goes to the technique served least, on its coarsest untried snapshot

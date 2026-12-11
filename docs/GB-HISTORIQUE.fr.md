@@ -8,6 +8,8 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 - Pied de la fenêtre de jeu : numéro du snapshot `x/y`, trames émulées par seconde réelle (`fps`, `xN` par rapport à 60), cadence de rafraîchissement de la fenêtre (`ui`) ; trois icônes cliquables : charger, sauver (une sauvegarde rapide `play/quick.state`), son coupé/actif (actif par défaut, joué par la machine elle-même).
 - Les flèches pointaient à l'envers et un clic avant le premier snapshot n'avait aucun effet (la liste est relue toutes les 2 s et à la demande) ; la machine de jeu garde la priorité normale (les autres travailleurs sont en priorité d'arrière-plan) et s'arrête sans attente.
 - La fenêtre live ne s'agrandit plus puis ne rétrécit plus : la taille demandée est bornée à la zone utile de l'écran et un écart avec le gestionnaire de fenêtres n'est adopté qu'une fois stable.
+- Les flèches parcourent les snapshots dans l'ordre des trames de jeu (et non de leur date d'écriture) ; la fenêtre de jeu s'ouvre et se ferme sans redémarrages parasites.
+- Fin de run : la part de forks (1/4 des travailleurs) ne protège que les autres techniques ; quand rien d'autre n'attend, les forks prennent tous les travailleurs libres (garde-fous mémoire et disque inchangés).
 
 ## 0.569.0 : fenêtre de jeu dans la campagne
 
