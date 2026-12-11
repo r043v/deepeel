@@ -16,6 +16,9 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
   Les modes expérimentaux de `recompile.py` (`--fast`, `--hybrid`, `--count`, `--hot`, `--compact`) restent des outils de
   développement. Les firmwares matériels (Pokitto, ESPBoy, Odroid, AKA) ne sont pas construits par le recompilateur :
   ils le sont par leur chaîne propre (PlatformIO).
+- Saturn et Neo Geo passent aussi par le pilote direct (Top Hunter : 7,6 s ; Saturn Bomberman : 4,3 s, rendu Vulkan
+  inclus quand les en-têtes Vulkan et `glslangValidator` sont présents — blocs `needs`/`spirv`/`end` du manifeste —,
+  sinon rendu logiciel). Vérifié sans `cmake` ni `ninja` dans le PATH ; binaires lancés (Neo Geo 300 trames, Saturn 2 M pas).
 
 ## 0.571.0 : port Windows, dasm par défaut, tout dans `<jeu>.deepeel/`
 
