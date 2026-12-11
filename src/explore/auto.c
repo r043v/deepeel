@@ -1644,8 +1644,13 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     int arrow = dp_playwin_arrow();
     if (arrow && g_pl.ns <= 1) play_list(outdir);   // a click before the first snapshot exists: look again now
     if (arrow && g_pl.ns > 1) {
-        int idx = g_pl.cur + arrow;
-        if (idx < 0) idx = (int)g_pl.ns - 1; else if ((size_t)idx >= g_pl.ns) idx = 0;
+        // the next (previous) game frame: snapshots of the same frame in other lineages are skipped, they would look like no move at all
+        int idx = g_pl.cur; const time_t here = g_pl.mt[g_pl.cur];
+        for (size_t step = 0; step < g_pl.ns; step++) {
+            idx += arrow;
+            if (idx < 0) idx = (int)g_pl.ns - 1; else if ((size_t)idx >= g_pl.ns) idx = 0;
+            if (g_pl.mt[idx] != here) break;
+        }
         const char *sp = g_pl.snaps[idx], *sb = sp[0] ? strrchr(sp, '/') : NULL; char label[300];
         if (sp[0]) snprintf(label, sizeof label, "snap %d/%zu  %s", idx, g_pl.ns - 1, sb ? sb + 1 : sp); else snprintf(label, sizeof label, "power-on");
         if (sp[0] && play_jump(sp, label)) g_pl.cur = idx;   // the running machine loads it: no process to stop and start
