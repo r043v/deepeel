@@ -25,7 +25,7 @@ V-Blank, SMPC au niveau commande.
 ## BIOS : shunt (HLE)
 
 Sans image BIOS, le démarrage initialise la zone de travail à partir d’un
-relevé du BIOS US v1.00a (`src/platform/saturn/bios_hle.c`). Les appels qui
+relevé du BIOS US v1.00a (`m0boy/targets/saturn/runtime/saturn_bios_hle.c`). Les appels qui
 pointent vers la ROM du BIOS ne disposent que des services émulés par le runtime.
 
 `--bios FICHIER` exécute le vrai BIOS (reset par ses vecteurs) ; c’est l’outil de relevé de l’état post-BIOS, pas le chemin normal (le chemin normal shunte le BIOS).
@@ -1142,16 +1142,17 @@ du mot SH‑2 et sélectionne sa traduction par valeur. Les sauts, les exception
 et les mots séquentiels absents du profil passent par le chemin habituel.
 `saturn_host --interp` force ce chemin pour les comparaisons.
 
-La cible PC produit le lecteur Vulkan avec les traductions générées.
+La cible PC produit le lecteur de m0boy (rendu Vulkan, son, manette) avec les traductions générées. Il ne
+dépend pas des sources de deepeel.
 
 ```sh
 m0recomp --system saturn --target pc --coverage /tmp/jeu.sh2 -o /tmp/jeu-pc jeu.iso
-cmake -G Ninja -S /tmp/jeu-pc -B /tmp/jeu-pc/build -DDEEPEEL_SOURCE_DIR=/chemin/deepeel
+cmake -G Ninja -S /tmp/jeu-pc -B /tmp/jeu-pc/build
 cmake --build /tmp/jeu-pc/build
-/tmp/jeu-pc/build/deepeel/deepeel saturn play jeu.iso
+/tmp/jeu-pc/build/saturn_host jeu.iso
 ```
 
-En mode `play`, un thread exécute les deux SH‑2 et transmet l'audio à SDL.
+En mode `deepeel saturn play`, un thread exécute les deux SH‑2 et transmet l'audio à SDL.
 Le thread principal traite les entrées, la fenêtre et la soumission Vulkan.
 Le moteur conserve l'ordre des accès au bus des deux SH‑2. Régler
 `DEEPEEL_SATURN_SINGLE_THREAD=1` pour faire tourner l'émulation sur le thread
@@ -1171,7 +1172,7 @@ Mesures de l'outil sur Bomberman (60 M d'instructions SH‑2, machine concrète,
   SMPC). Tout accès hors RAM de travail synchronise d'abord. Le chemin exact reste pour l'esclave, `observe` et `probe`.
   Vérifié : même état final (registres, horloge, hash mémoire) que le chemin tick par instruction à 0,7 M, 3 M et 20 M pas.
 - **LTO** : `SATURN_LTO=ON` par défaut (`-flto -fno-semantic-interposition -fno-plt`), appliqué au runtime et, pour la
-  cible PC, au front Vulkan de deepeel.
+  cible PC, au front Vulkan.
 - **PBO** en deux passes : `-DSATURN_PBO=GENERATE`, jouer (le profil va dans `SATURN_PBO_DIR`), puis `-DSATURN_PBO=USE`
   (`-fprofile-use -fprofile-partial-training`, le code jamais exécuté reste optimisé en taille).
 - **Cible PC** : présentation directe Vulkan (`dp_saturn_window_start`), comme l'interpréteur, sans tampon CPU intermédiaire.

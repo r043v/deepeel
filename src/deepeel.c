@@ -2242,7 +2242,7 @@ static int cmd_saturn(int argc, char **argv)
     uint8_t *bios = NULL; size_t bios_size = 0;
     const char *bios_path = NULL, *nvram = NULL, *boot_cache = NULL;
     int bios_handoff = 0;
-    DpSaturnBiosProfile bios_profile = DP_SATURN_BIOS_DEFAULT;
+    SaturnBiosProfile bios_profile = SATURN_BIOS_DEFAULT;
     const char *saturn_tas = NULL, *dsy_pad_path = NULL;
     int dsy_window = live, dsy_no_image = 0, mute = 0, cart_ram = 0;
     for (int i = 4; i < argc; i++) {
@@ -2261,8 +2261,8 @@ static int cmd_saturn(int argc, char **argv)
                 return 2;
             }
             if (!strcmp(opt, "--bios-hle")) {
-                if (!strcmp(argv[i], "jp-1.00")) bios_profile = DP_SATURN_BIOS_JP_100;
-                else if (!strcmp(argv[i], "us-1.00a")) bios_profile = DP_SATURN_BIOS_US_100A;
+                if (!strcmp(argv[i], "jp-1.00")) bios_profile = SATURN_BIOS_JP_100;
+                else if (!strcmp(argv[i], "us-1.00a")) bios_profile = SATURN_BIOS_US_100A;
                 else {
                     fprintf(stderr, "deepeel saturn: unknown HLE revision %s (jp-1.00, us-1.00a)\n", argv[i]);
                     return 2;

@@ -5,10 +5,11 @@
 #include "../core/sha256.h"
 #include "saturn_vdp.h"
 #ifdef DP_HAS_SATURN_VULKAN
-#include "../platform/saturn/vulkan_video.h"
+#include "saturn_vulkan.h"
 #endif
 #include "saturn_devices.h"
 #include "saturn_replay.h"
+#include "saturn_nvram.h"
 #include "../explore/core.h"
 
 #include <inttypes.h>
@@ -33,7 +34,7 @@ typedef struct {
     DpMachine machine;
     Saturn runtime;
 #ifdef DP_HAS_SATURN_VULKAN
-    DpSaturnVulkan *video;
+    SaturnVulkan *video;
     int video_selected, direct_window;
 #endif
 #ifdef DP_HAS_GUI
@@ -54,7 +55,7 @@ typedef struct {
     SaturnCapturePicture *capture_picture;
     int omit_capture_image, fast_playback;
     struct SatDm *dm;   // capture scratch (see saturn_declare)
-    DpSaturnBiosProfile bios_profile;
+    SaturnBiosProfile bios_profile;
     const char *handoff_capture;
     void *user;
     int alternate;
@@ -495,7 +496,7 @@ static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
 {
     DpSaturn *s = user;
     if (!s->video) return 0;
-    if (dp_saturn_vulkan_draw_vdp1(s->video, vram, buffer)) return 1;
+    if (saturn_vulkan_draw_vdp1(s->video, vram, buffer)) return 1;
     s->runtime.draw_vdp1 = NULL;
     fprintf(stderr, "Saturn VDP1: Vulkan draw failed, using software\n");
     return 0;
@@ -503,7 +504,7 @@ static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
 static void saturn_access_vdp1(void *user, unsigned buffer, SaturnVdp1Access access)
 {
     DpSaturn *s = user;
-    if (s->video && !dp_saturn_vulkan_access_vdp1(s->video, buffer,
+    if (s->video && !saturn_vulkan_access_vdp1(s->video, buffer,
                                                s->runtime.state.framebuffer[buffer], access))
         fprintf(stderr, "Saturn VDP1: Vulkan framebuffer readback failed\n");
 }
@@ -524,7 +525,7 @@ int dp_saturn_window_start(DpMachine *m, const char *title)
     const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
     s->video_selected = 1;
     if (backend && !strcmp(backend, "software")) return 0;
-    s->video = dp_saturn_vulkan_create_window(title);
+    s->video = saturn_vulkan_create_window(title);
     if (!s->video) {
         fprintf(stderr, "Saturn video: Vulkan presentation unavailable, using software\n");
         return 0;
@@ -560,7 +561,7 @@ int dp_saturn_window_active(DpMachine *m)
 void dp_saturn_window_title(DpMachine *m, const char *title)
 {
 #ifdef DP_HAS_SATURN_VULKAN
-    dp_saturn_vulkan_window_title(((DpSaturn *)m->impl)->video, title);
+    saturn_vulkan_window_title(((DpSaturn *)m->impl)->video, title);
 #else
     (void)m;
     (void)title;
@@ -570,7 +571,7 @@ void dp_saturn_window_title(DpMachine *m, const char *title)
 int dp_saturn_window_closed(DpMachine *m)
 {
 #ifdef DP_HAS_SATURN_VULKAN
-    return dp_saturn_vulkan_window_closed(((DpSaturn *)m->impl)->video);
+    return saturn_vulkan_window_closed(((DpSaturn *)m->impl)->video);
 #else
     (void)m;
     return 0;
@@ -582,7 +583,7 @@ static void close_video_after_error(DpSaturn *s)
 {
     fprintf(stderr, "Saturn video: Vulkan frame failed, using software\n");
     sync_vdp1(s);
-    dp_saturn_vulkan_close(s->video);
+    saturn_vulkan_close(s->video);
     s->video = NULL;
     s->runtime.draw_vdp1 = NULL;
     s->runtime.access_vdp1 = NULL;
@@ -595,7 +596,7 @@ int dp_saturn_window_present(DpMachine *m)
 #ifdef DP_HAS_SATURN_VULKAN
     DpSaturn *s = m->impl;
     unsigned width, height;
-    if (s->video && dp_saturn_vulkan_render(s->video, &s->runtime, NULL, NULL, &width, &height)) return 1;
+    if (s->video && saturn_vulkan_render(s->video, &s->runtime, NULL, NULL, &width, &height)) return 1;
     if (s->video) close_video_after_error(s);
 #else
     (void)m;
@@ -610,7 +611,7 @@ static void select_video(DpSaturn *s)
         const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
         s->video_selected = 1;
         if (!backend || strcmp(backend, "software")) {
-            s->video = dp_saturn_vulkan_create();
+            s->video = saturn_vulkan_create();
             if (s->video) fprintf(stderr, "Saturn video: Vulkan\n");
             else fprintf(stderr, "Saturn video: Vulkan unavailable, using software\n");
         }
@@ -623,7 +624,7 @@ static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *
 #ifdef DP_HAS_SATURN_VULKAN
     select_video(s);
     if (s->video) {
-        if (dp_saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) return 0;
+        if (saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) return 0;
         close_video_after_error(s);
     }
 #endif
@@ -650,7 +651,7 @@ static const void *sat_image(void *c, size_t *len)
 #ifdef DP_HAS_SATURN_VULKAN
     select_video(s);
     if (s->video) {
-        image_captured = dp_saturn_vulkan_capture(s->video, &s->runtime, image);
+        image_captured = saturn_vulkan_capture(s->video, &s->runtime, image);
         if (!image_captured) close_video_after_error(s);
     }
 #endif
@@ -829,80 +830,15 @@ int dp_saturn_boot_to_ip(DpMachine *m, int (*interrupted)(void))
     return 0;
 }
 
-static const uint8_t nvram_magic[] = { 'D', 'P', 'S', 'A', 'T', 'N', 'V', 1 };
-
-static void saturn_format_backup(Saturn *runtime)
-{
-    static const char tag[] = "BackUpRam Format";
-    for (unsigned i = 0; i < sizeof runtime->state.backup; i += 2) {
-        saturn_poke(runtime, 0x00180000u + i, 0xff);
-        saturn_poke(runtime, 0x00180001u + i, i < 128 ? (uint8_t)tag[(i / 2) % 16] : 0);
-    }
-}
-
 int dp_saturn_nvram_load(DpMachine *m, const char *path)
 {
     DpSaturn *s = m->impl;
-    Saturn *r = &s->runtime;
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        if (errno != ENOENT) return 0;
-        if (!r->bios && !s->bios_profile) saturn_format_backup(r);
-        return 1;
-    }
-    uint8_t magic[sizeof nvram_magic], smem[4], rtc[7], ste, backup[sizeof r->state.backup];
-    int ok = fread(magic, 1, sizeof magic, f) == sizeof magic &&
-             !memcmp(magic, nvram_magic, sizeof magic) &&
-             fread(smem, 1, sizeof smem, f) == sizeof smem &&
-             fread(rtc, 1, sizeof rtc, f) == sizeof rtc &&
-             fread(&ste, 1, 1, f) == 1 && ste <= 1 &&
-             fread(backup, 1, sizeof backup, f) == sizeof backup &&
-             fgetc(f) == EOF && !ferror(f);
-    if (fclose(f)) ok = 0;
-    if (!ok) { errno = EINVAL; return 0; }
-    memcpy(r->state.smem, smem, sizeof smem);
-    memcpy(r->state.smpc_rtc, rtc, sizeof rtc);
-    r->state.smpc_time_set = ste;
-    for (unsigned i = 0; i < sizeof backup; ++i) saturn_poke(r, 0x00180000u + i, backup[i]);
-    return 1;
-}
-
-static int saturn_save_file(const char *path, int (*write_data)(FILE *, const void *),
-                            const void *data)
-{
-    char *temp = malloc(strlen(path) + sizeof ".XXXXXX");
-    if (!temp) return 0;
-    sprintf(temp, "%s.XXXXXX", path);
-    int fd = mkstemp(temp);
-    if (fd < 0) { free(temp); return 0; }
-    FILE *f = fdopen(fd, "wb");
-    int ok = f && write_data(f, data) && fflush(f) == 0 && fsync(fd) == 0;
-    if (f ? fclose(f) : close(fd)) ok = 0;
-    if (ok) ok = rename(temp, path) == 0;
-    if (!ok) {
-        const int error = errno;
-        unlink(temp);
-        errno = error;
-    }
-    free(temp);
-    return ok;
-}
-
-static int write_nvram(FILE *f, const void *data)
-{
-    const SaturnState *hw = data;
-    return fwrite(nvram_magic, 1, sizeof nvram_magic, f) == sizeof nvram_magic &&
-             fwrite(hw->smem, 1, sizeof hw->smem, f) == sizeof hw->smem &&
-             fwrite(hw->smpc_rtc, 1, sizeof hw->smpc_rtc, f) == sizeof hw->smpc_rtc &&
-             fwrite(&hw->smpc_time_set, 1, 1, f) == 1 &&
-             fwrite(hw->backup, 1, sizeof hw->backup, f) == sizeof hw->backup;
+    return saturn_nvram_load(&s->runtime, path, !s->runtime.bios && !s->bios_profile);
 }
 
 int dp_saturn_nvram_save(DpMachine *m, const char *path)
 {
-    DpSaturn *s = m->impl;
-    saturn_flush(&s->runtime);
-    return saturn_save_file(path, write_nvram, &s->runtime.state);
+    return saturn_nvram_save(&((DpSaturn *)m->impl)->runtime, path);
 }
 
 typedef struct {
@@ -1298,7 +1234,7 @@ static void close_machine(DpMachine *m)
                 s->runtime.state.frame, s->framebuffer_reads, s->framebuffer_writes,
                 s->framebuffer_nonzero_writes);
 #ifdef DP_HAS_SATURN_VULKAN
-    dp_saturn_vulkan_close(s->video);
+    saturn_vulkan_close(s->video);
 #endif
     if (getenv("DEEPEEL_SATURN_NATIVE_STATS"))
         fprintf(stderr, "Saturn native SH-2 words=%" PRIu64 "\n", s->runtime.native_steps);
@@ -1339,7 +1275,7 @@ unsigned dp_saturn_hle_skipped_frames(DpMachine *m, const char *emulator, unsign
     const DpSaturn *s = m->impl;
     const SaturnImage *image = s->image;
     const size_t product = image->sector_header + 0x20;
-    if (s->runtime.bios || s->bios_profile == DP_SATURN_BIOS_JP_100 ||
+    if (s->runtime.bios || s->bios_profile == SATURN_BIOS_JP_100 ||
         !image->disc || product + 16 > image->disc_size ||
         memcmp(image->disc + product, "MK-81007  V1.002", 16)) return 0;
 
@@ -1402,7 +1338,7 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
 }
 
 static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
-                                 size_t size, DpSaturnBiosProfile profile)
+                                 size_t size, SaturnBiosProfile profile)
 {
     DpSaturn *s = calloc(1, sizeof *s);
     if (!s) return NULL;
@@ -1410,9 +1346,9 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
     s->runtime.bios_size = size;
     if (!saturn_boot(&s->runtime, image)) { free(s); return NULL; }
     if (profile) {
-        if (!dp_saturn_hle_seed_profile(&s->runtime, image, profile)) { free(s); return NULL; }
+        if (!saturn_hle_seed_profile(&s->runtime, image, profile)) { free(s); return NULL; }
     } else if (!bios) {
-        dp_saturn_hle_seed(&s->runtime, hle_write32);
+        saturn_hle_seed(&s->runtime, hle_write32);
         s->runtime.state.cpu.vbr = SATURN_WRAM_H;
         s->runtime.state.cpu.sr = 0;
     }
@@ -1481,10 +1417,10 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
 
 DpMachine *dp_machine_saturn(const SaturnImage *image)
 {
-    return saturn_machine(image, g_bios, g_bios_size, DP_SATURN_BIOS_DEFAULT);
+    return saturn_machine(image, g_bios, g_bios_size, SATURN_BIOS_DEFAULT);
 }
 
-DpMachine *dp_machine_saturn_hle(const SaturnImage *image, DpSaturnBiosProfile profile)
+DpMachine *dp_machine_saturn_hle(const SaturnImage *image, SaturnBiosProfile profile)
 {
     if (!profile) return NULL;
     return saturn_machine(image, NULL, 0, profile);

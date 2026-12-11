@@ -1,4 +1,4 @@
-#include "../src/platform/saturn/vulkan_video.h"
+#include "saturn_vulkan.h"
 #include "saturn_vdp.h"
 
 #include <stdio.h>
@@ -9,7 +9,7 @@ static Saturn saturn;
 static uint32_t cpu[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
 static uint32_t gpu[SATURN_VDP_MAX_W * SATURN_VDP_MAX_H];
 static uint16_t sprites[512 * 256];
-static uint8_t rgb[DP_SATURN_DSY_IMAGE_BYTES];
+static uint8_t rgb[SATURN_VULKAN_CAPTURE_BYTES];
 
 static void reg(unsigned address, unsigned value)
 {
@@ -31,11 +31,11 @@ static void draw_and_flip(void)
     saturn.state.vdp1_draw_fb ^= 1;
 }
 
-static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
+static int compare(SaturnVulkan *v, const char *name, uint16_t *layer)
 {
     unsigned width, height, gpu_width, gpu_height;
     saturn_render(&saturn, cpu, &width, &height);
-    if (!dp_saturn_vulkan_render(v, &saturn, layer, gpu, &gpu_width, &gpu_height) ||
+    if (!saturn_vulkan_render(v, &saturn, layer, gpu, &gpu_width, &gpu_height) ||
         width != gpu_width || height != gpu_height) {
         fprintf(stderr, "%s: Vulkan render failed or dimensions differ\n", name);
         return 0;
@@ -47,7 +47,7 @@ static int compare(DpSaturnVulkan *v, const char *name, uint16_t *layer)
         return 0;
     }
     memset(rgb, 0xa5, sizeof rgb);
-    if (!dp_saturn_vulkan_capture(v, &saturn, rgb)) {
+    if (!saturn_vulkan_capture(v, &saturn, rgb)) {
         fprintf(stderr, "%s: RGB capture failed\n", name);
         return 0;
     }
@@ -74,10 +74,10 @@ static void vram_word(unsigned address, unsigned value)
 
 // Pins pixels of the compositor stages the software renderer does not implement (windows, colour
 // calculation, line colour screen): the expected values are worked out by hand from the hardware rules.
-static int expect_pixel(DpSaturnVulkan *v, const char *name, unsigned x, unsigned y, uint32_t expected)
+static int expect_pixel(SaturnVulkan *v, const char *name, unsigned x, unsigned y, uint32_t expected)
 {
     unsigned width, height;
-    if (!dp_saturn_vulkan_render(v, &saturn, NULL, gpu, &width, &height)) {
+    if (!saturn_vulkan_render(v, &saturn, NULL, gpu, &width, &height)) {
         fprintf(stderr, "%s: Vulkan render failed\n", name);
         return 0;
     }
@@ -86,7 +86,7 @@ static int expect_pixel(DpSaturnVulkan *v, const char *name, unsigned x, unsigne
     return 0;
 }
 
-static int compositor_tests(DpSaturnVulkan *v)
+static int compositor_tests(SaturnVulkan *v)
 {
     int ok = 1;
     memset(saturn.state.vdp2, 0, sizeof saturn.state.vdp2);
@@ -138,7 +138,7 @@ static void vram_long(unsigned address, unsigned value)
     vram_word(address + 2, value & 0xffff);
 }
 
-static int mosaic_tests(DpSaturnVulkan *v)
+static int mosaic_tests(SaturnVulkan *v)
 {
     int ok = 1;
     memset(saturn.state.vdp2, 0, sizeof saturn.state.vdp2);
@@ -195,7 +195,7 @@ static int mosaic_tests(DpSaturnVulkan *v)
 }
 
 // RBG0 with an identity rotation table: hand-computed, the software renderer has no rotation.
-static int rotation_tests(DpSaturnVulkan *v)
+static int rotation_tests(SaturnVulkan *v)
 {
     int ok = 1;
     memset(saturn.state.vdp2, 0, sizeof saturn.state.vdp2);
@@ -248,14 +248,14 @@ static int rotation_tests(DpSaturnVulkan *v)
     return ok;
 }
 
-static int compare_vdp1(DpSaturnVulkan *v, const char *name)
+static int compare_vdp1(SaturnVulkan *v, const char *name)
 {
     static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
     const unsigned buffer = saturn.state.vdp1_draw_fb ^ 1u;
     const uint8_t *visible = saturn.state.framebuffer[buffer];
-    if (dp_saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer) &&
+    if (saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer) &&
         compare(v, name, NULL) &&
-        dp_saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
+        saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
         !memcmp(framebuffer, visible, sizeof framebuffer)) return 1;
     fprintf(stderr, "%s: VDP1 Vulkan rasterization differs from software\n", name);
     return 0;
@@ -272,8 +272,8 @@ static void fill(uint8_t *bytes, size_t count)
 
 int main(void)
 {
-    DpSaturnVulkan *v = getenv("DP_TEST_SATURN_VULKAN_WINDOW")
-        ? dp_saturn_vulkan_create_window("Saturn Vulkan parity") : dp_saturn_vulkan_create();
+    SaturnVulkan *v = getenv("DP_TEST_SATURN_VULKAN_WINDOW")
+        ? saturn_vulkan_create_window("Saturn Vulkan parity") : saturn_vulkan_create();
     if (!v) {
         fputs("Saturn Vulkan initialization failed\n", stderr);
         return 1;
@@ -432,6 +432,6 @@ int main(void)
     ok &= compositor_tests(v);
     ok &= rotation_tests(v);
     ok &= mosaic_tests(v);
-    dp_saturn_vulkan_close(v);
+    saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }

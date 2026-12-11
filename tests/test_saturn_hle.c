@@ -115,8 +115,8 @@ static int test_profile_hle(void)
         .entry = 0x06002e00, .base = 0x06002d7c, .size = sizeof ip, .bytes = ip,
         .sector_size = sizeof disc, .disc = disc, .disc_size = sizeof disc,
     };
-    CHECK(!dp_machine_saturn_hle(&image, DP_SATURN_BIOS_DEFAULT));
-    const DpSaturnBiosProfile profiles[] = { DP_SATURN_BIOS_JP_100, DP_SATURN_BIOS_US_100A };
+    CHECK(!dp_machine_saturn_hle(&image, SATURN_BIOS_DEFAULT));
+    const SaturnBiosProfile profiles[] = { SATURN_BIOS_JP_100, SATURN_BIOS_US_100A };
     for (unsigned i = 0; i < sizeof profiles / sizeof profiles[0]; ++i) {
         DpMachine *m = dp_machine_saturn_hle(&image, profiles[i]);
         CHECK(m && m->pc(m) == image.entry && m->frame(m) == 0);
@@ -169,7 +169,7 @@ int main(void)
     CHECK(peek32(&s, status + 12) == 29550);
     CHECK(peek32(&s, status + 16) == 510);
     CHECK(peek32(&s, status + 20) == 18);
-    dp_saturn_hle_seed(&s, seed32);
+    saturn_hle_seed(&s, seed32);
     const uint32_t dma_vector = 0x0600012c;
     seed32(&s, dma_vector, 0x06008000);
     s.state.cpu.pc = peek32(&s, 0x06000310);
