@@ -20,6 +20,7 @@ extern int  dp_fb_ref_configured(void) __attribute__((weak));
 extern void dp_fb_sync_gate(uint64_t frame) __attribute__((weak));
 extern void dp_tasshot_capture(uint64_t, const char *, const uint32_t *, int, int) __attribute__((weak));
 extern int dp_tasshot_finish(const char *, const DpTasSummary *) __attribute__((weak));
+extern void dp_play_audio(const int16_t *stereo, unsigned frames, int mute) __attribute__((weak));   // the hands-on player's own sound
 extern void dp_watch_audio(const int16_t *stereo, unsigned frames) __attribute__((weak));   // the sound of the frame about to be published (44.1 kHz stereo)
 
 extern uint32_t dp_pce_trace_clock(void) __attribute__((weak));   // the PCE machine's CPU cycle at the traced instruction (pcemach.c)
@@ -546,9 +547,19 @@ void run_path(Worker *w, Pending *p) {
                 if (cfg->pad_file && rnd && m->set_input) {   // a human plays: the player window's pad, at the speed of the real machine
                     static __thread int pfd = -2; static __thread struct timespec due;
                     if (pfd == -2) { pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due); }
-                    uint32_t pad = 0;
-                    if (pfd >= 0 && pread(pfd, &pad, sizeof pad, 0) != (ssize_t)sizeof pad) pad = 0;
-                    m->set_input(m, pad);
+                    uint32_t w3[3] = { 0, 0, 0 }; static __thread uint32_t last_seq; static __thread int seq_init;   // pad mask, flags (bit 0: mute), save counter
+                    if (pfd >= 0 && pread(pfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) memset(w3, 0, sizeof w3);
+                    m->set_input(m, w3[0]);
+                    if (m->audio_read) {   // always drained (the buffer must not fill); heard unless muted
+                        int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024);
+                        if (n && dp_play_audio) dp_play_audio(au, n, (int)(w3[1] & 1));
+                    }
+                    if (!seq_init) { seq_init = 1; last_seq = w3[2]; }
+                    else if (w3[2] != last_seq) {   // the player asked for a quick save
+                        last_seq = w3[2];
+                        const char *qs = getenv("DEEPEEL_PLAY_SAVE");
+                        if (qs) write_snapshot(m, qs, 0);
+                    }
                     due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
                     if (nowt.tv_sec > due.tv_sec + 1) due = nowt;   // far behind (a pause): do not run to catch up

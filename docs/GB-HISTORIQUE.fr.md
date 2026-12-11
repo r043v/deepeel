@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.570.0 : fenêtre de jeu à la demande, son, sauvegarde rapide
+
+- La fenêtre de jeu ne s'ouvre plus d'office : une icône « play » en haut à droite de la fenêtre live l'ouvre. La fermer arrête sa machine. À la fin de la campagne, deepeel attend la fermeture de cette fenêtre (ses découvertes sont ajoutées à la couverture avant l'enregistrement final).
+- Pied de la fenêtre de jeu : numéro du snapshot `x/y`, trames émulées par seconde réelle (`fps`, `xN` par rapport à 60), cadence de rafraîchissement de la fenêtre (`ui`) ; trois icônes cliquables : charger, sauver (une sauvegarde rapide `play/quick.state`), son coupé/actif (actif par défaut, joué par la machine elle-même).
+- Les flèches pointaient à l'envers et un clic avant le premier snapshot n'avait aucun effet (la liste est relue toutes les 2 s et à la demande) ; la machine de jeu garde la priorité normale (les autres travailleurs sont en priorité d'arrière-plan) et s'arrête sans attente.
+- La fenêtre live ne s'agrandit plus puis ne rétrécit plus : la taille demandée est bornée à la zone utile de l'écran et un écart avec le gestionnaire de fenêtres n'est adopté qu'une fois stable.
+
 ## 0.569.0 : fenêtre de jeu dans la campagne
 
 - La fenêtre live ouvre une seconde fenêtre « deepeel - play » : la machine à sa taille native, jouée au clavier (flèches, Z, X, Entrée, Retour, C/A/S/D/V) ou à la manette USB (croix ou stick gauche, A, B, X, Y, épaules, Start, Back). Les touches ne comptent que fenêtre au premier plan.

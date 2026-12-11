@@ -24,7 +24,7 @@ static int cairo_decor_only(void) {
     }
     return 0;
 }
-static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *tex; static int tw, th, dead, inited, sized;   // sized: the size is the user's
+static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *tex; static int tw, th, dead, inited, sized, ask_w, ask_h; static Uint32 ask_t;   // sized: the size is the user's
 static int video(void) {   // SDL started on first use; 0: no window to be had
     if (dead) return 0;
     if (inited) return 1;
@@ -44,7 +44,9 @@ int dp_livewin_area(int *w, int *h) {
     if (!video()) return 0;
     if (win) {
         int cw, ch; SDL_GetWindowSize(win, &cw, &ch);
-        if (cw != tw || ch != th || (SDL_GetWindowFlags(win) & SDL_WINDOW_MAXIMIZED)) sized = 1;
+        // the window manager may clamp what was asked (decorations, panels): a size differing from the request is the user's only once the
+        // request has settled; otherwise the layout would grow to the request, shrink to the clamp and flash
+        if ((SDL_GetTicks() - ask_t > 1500 && (cw != ask_w || ch != ask_h)) || (SDL_GetWindowFlags(win) & SDL_WINDOW_MAXIMIZED)) sized = 1;
         if (sized) {   // the user's size is adopted once it has stopped changing (a drag does not relayout at every step)
             static int rw, rh, aw, ah; static Uint32 rt;
             if (cw != rw || ch != rh) { rw = cw; rh = ch; rt = SDL_GetTicks(); }
@@ -58,20 +60,22 @@ int dp_livewin_area(int *w, int *h) {
 }
 
 // --- the hands-on player ---------------------------------------------------------------------------------------------
-static SDL_Window *pwin; static SDL_Renderer *pren; static SDL_Texture *ptex; static int ptw, pth, pclick;
-static SDL_GameController *pctl;
+static SDL_Window *pwin; static SDL_Renderer *pren; static SDL_Texture *ptex; static int ptw, pth, pclick, pbtn, mclick, mx, my;
+static SDL_GameController *pctl; static int pshown;   // pshown: the window is up
 static int play_event(const SDL_Event *e) {   // 1: the event belonged to the player window (or its controller)
     if (e->type == SDL_CONTROLLERDEVICEADDED || e->type == SDL_CONTROLLERDEVICEREMOVED) return 0;   // handled when polling
     Uint32 id = pwin ? SDL_GetWindowID(pwin) : 0;
     if (e->type == SDL_WINDOWEVENT && e->window.windowID == id) {
-        if (e->window.event == SDL_WINDOWEVENT_CLOSE) SDL_HideWindow(pwin);
+        if (e->window.event == SDL_WINDOWEVENT_CLOSE) { SDL_HideWindow(pwin); pshown = 0; }
         return 1;
     }
     if (e->type == SDL_KEYDOWN && e->key.windowID == id) return 1;   // Escape/q in the player must not close the campaign
     if (e->type == SDL_MOUSEBUTTONDOWN && e->button.windowID == id) {
         float lx = 0, ly = 0;
         SDL_RenderWindowToLogical(pren, e->button.x, e->button.y, &lx, &ly);
-        if (ly >= 0 && ly < pth) pclick = lx < DP_PLAYWIN_ARROW_W ? -1 : lx >= ptw - DP_PLAYWIN_ARROW_W ? 1 : 0;
+        const int top = pth - 22;   // the footer's first line holds the buttons, the screen holds the arrows
+        if (ly >= top && ly < top + DP_PLAYWIN_BTN_H + 2 && lx >= ptw - 3 * DP_PLAYWIN_BTN_W) pbtn = 1 + (int)(lx - (ptw - 3 * DP_PLAYWIN_BTN_W)) / DP_PLAYWIN_BTN_W;
+        else if (ly >= 0 && ly < top) pclick = lx < DP_PLAYWIN_ARROW_W ? -1 : lx >= ptw - DP_PLAYWIN_ARROW_W ? 1 : 0;
         return 1;
     }
     return 0;
@@ -90,12 +94,30 @@ int dp_playwin_show(const DpCanvas *c, const char *title) {
         SDL_RenderSetLogicalSize(pren, c->w, c->h);
         ptw = c->w; pth = c->h;
     }
-    SDL_ShowWindow(pwin);
+    if (!pshown) { SDL_ShowWindow(pwin); pshown = 1; }
     SDL_UpdateTexture(ptex, NULL, c->px, c->w * 4);
     SDL_RenderClear(pren); SDL_RenderCopy(pren, ptex, NULL, NULL); SDL_RenderPresent(pren);
     return 1;
 }
+int dp_playwin_open(void) { return pwin && pshown; }
+int dp_livewin_click(int *x, int *y) { if (!mclick) return 0; mclick = 0; *x = mx; *y = my; return 1; }
 int dp_playwin_arrow(void) { int a = pclick; pclick = 0; return a; }
+int dp_playwin_button(void) { int b = pbtn; pbtn = 0; return b; }
+// The machine's sound, played by the child that runs it: a queue on the default device; what is too far ahead is dropped (latency).
+void dp_play_audio(const int16_t *st, unsigned frames, int mute) {
+    static SDL_AudioDeviceID dev; static int tried;
+    if (!tried) {
+        tried = 1;
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+            SDL_AudioSpec want = { 0 }; want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024;
+            dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
+            if (dev) SDL_PauseAudioDevice(dev, 0);
+        }
+    }
+    if (!dev || mute || !frames) return;
+    if (SDL_GetQueuedAudioSize(dev) > 44100u / 5 * 4) SDL_ClearQueuedAudio(dev);
+    SDL_QueueAudio(dev, st, frames * 4u);
+}
 uint32_t dp_playwin_pad(void) {
     if (!pwin) return 0;
     uint32_t m = 0;
@@ -129,11 +151,18 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
     if (!win || tw != c->w || th != c->h) {   // a new layout resizes the same window: only the texture is made again
         if (tex) SDL_DestroyTexture(tex);
         if (!win) {
-            win = SDL_CreateWindow(title ? title : "deepeel", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, c->w, c->h, SDL_WINDOW_RESIZABLE);
+            SDL_Rect ub; int ww = c->w, wh = c->h;   // never ask for more than the display can hold
+            if (!SDL_GetDisplayUsableBounds(0, &ub) && ub.w > 320 && ub.h > 320) { if (ww > ub.w) ww = ub.w; if (wh > ub.h) wh = ub.h; }
+            ask_w = ww; ask_h = wh; ask_t = SDL_GetTicks();
+            win = SDL_CreateWindow(title ? title : "deepeel", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, SDL_WINDOW_RESIZABLE);
             ren = win ? SDL_CreateRenderer(win, -1, 0) : NULL;
         } else {
             int cw, ch; SDL_GetWindowSize(win, &cw, &ch);
-            if (cw != c->w || ch != c->h) SDL_SetWindowSize(win, c->w, c->h);
+            if ((cw != c->w || ch != c->h) && !sized) {   // a size the user chose is not overridden
+                SDL_Rect ub; int ww = c->w, wh = c->h;
+                if (!SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(win), &ub) && ub.w > 320 && ub.h > 320) { if (ww > ub.w) ww = ub.w; if (wh > ub.h) wh = ub.h; }
+                if (cw != ww || ch != wh) { SDL_SetWindowSize(win, ww, wh); ask_w = ww; ask_h = wh; ask_t = SDL_GetTicks(); }
+            }
         }
         tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h) : NULL;
         if (!tex) { fprintf(stderr, "deepeel: live window unavailable: %s\n", SDL_GetError()); dead = 1; return DP_LIVEWIN_UNAVAILABLE; }
@@ -143,6 +172,10 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (pwin && play_event(&e)) continue;
+        if (e.type == SDL_MOUSEBUTTONDOWN && win && e.button.windowID == SDL_GetWindowID(win) && e.button.button == SDL_BUTTON_LEFT) {
+            float lx = 0, ly = 0; SDL_RenderWindowToLogical(ren, e.button.x, e.button.y, &lx, &ly);
+            mx = (int)lx; my = (int)ly; mclick = 1;
+        }
         if (e.type == SDL_QUIT ||
             (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE) ||
             (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_q))) {
@@ -170,5 +203,9 @@ void dp_livewin_close(void) {}
 int dp_playwin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return 0; }
 uint32_t dp_playwin_pad(void) { return 0; }
 int dp_playwin_arrow(void) { return 0; }
+int dp_playwin_button(void) { return 0; }
+int dp_livewin_click(int *x, int *y) { (void)x; (void)y; return 0; }
+int dp_playwin_open(void) { return 0; }
+void dp_play_audio(const int16_t *st, unsigned frames, int mute) { (void)st; (void)frames; (void)mute; }
 void dp_playwin_close(void) {}
 #endif

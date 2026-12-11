@@ -19,6 +19,11 @@ void dp_livewin_close(void);
 enum { DP_PLAYWIN_ARROW_W = 24 };   // width of each arrow strip, in canvas pixels
 int dp_playwin_show(const DpCanvas *c, const char *title);   // 0: no window to be had (no display, or SDL missing)
 uint32_t dp_playwin_pad(void);        // the buttons held right now
+enum { DP_PLAYWIN_BTN_W = 18, DP_PLAYWIN_BTN_H = 12 };   // the three buttons on the right of the footer's first line, left to right: load, save, mute
+int dp_playwin_button(void);          // 1 load, 2 save, 3 mute: the one clicked (consumed), 0: none
+void dp_play_audio(const int16_t *stereo, unsigned frames, int mute);   // the machine's sound of one frame, in the child (44.1 kHz stereo)
+int dp_livewin_click(int *x, int *y);   // the last left click in the main window, in canvas pixels (consumed); 0: none
+int dp_playwin_open(void);            // 1: the player window is shown right now (0 once the user closed it)
 int dp_playwin_arrow(void);           // -1: the left arrow was clicked, +1: the right one, 0: none (consumed)
 void dp_playwin_close(void);
 #endif

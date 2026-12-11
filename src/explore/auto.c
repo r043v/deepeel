@@ -200,6 +200,7 @@ static void background_priority(void) {
     if (CAMP_IDLE_IO) syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle class */);
 #endif
 }
+static int g_spawn_fg;   // 1: the next child keeps normal priority (the hands-on player must never be starved)
 static pid_t spawn(const char *exe, char **av, const char *log) {
     if (getenv("DEEPEEL_AUTO_ECHO")) { fprintf(stderr, "deepeel auto: spawn"); for (char **a = av; *a; a++) fprintf(stderr, " [%s]", *a); fputc('\n', stderr); }
     pid_t pid = fork();
@@ -207,7 +208,7 @@ static pid_t spawn(const char *exe, char **av, const char *log) {
         int fd = open(log, 1 | 64 | 512, 0666);   // O_WRONLY|O_CREAT|O_TRUNC
         if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); close(fd); }
         setpgid(0, 0);
-        background_priority();   // the rest of the machine comes first
+        if (!g_spawn_fg) background_priority();   // the rest of the machine comes first
         execv(exe, av);
         _exit(127);
     }
@@ -796,6 +797,7 @@ static void *map_render_main(void *arg) {
     }
     return NULL;
 }
+static int g_play_btn_x = -1, g_play_btn_y = -1, g_play_active;   // g_play_active: the player is wanted   // where the main window's play button was drawn last
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
     enum { COVINFO = 116, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
@@ -912,6 +914,12 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             else snprintf(l, sizeof l, "%s %s %u/%u %uf", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, fps);
             dp_canvas_text(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, l, 1, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
         }
+    }
+    {   // the play button, top right: opens the hands-on player window
+        const int bx = c->w - 30, by = 4;
+        dp_canvas_rect(c, bx, by, 26, 16, g_play_active ? 0xff2c5a2cu : 0xff2c2c36u);
+        for (int i = 0; i < 6; i++) dp_canvas_rect(c, bx + 9 + i, by + 3 + i, 1, 10 - 2 * i, 0xffe0e0e8u);
+        g_play_btn_x = bx; g_play_btn_y = by;
     }
     DpLiveWinStatus status = dp_livewin_show(c, "deepeel - live coverage");
     dp_canvas_free(c);
@@ -1452,7 +1460,8 @@ typedef struct {
     int on, gen, cur, started; pid_t pid; int padfd;
     char live[1100], prev_live[1100], lfr[1100], padf[1100], sdir[1250], log[1300], name[300];
     char **snaps; time_t *mt; size_t ns, cap; time_t listed;
-    LiveFrame lf; uint64_t shown;
+    LiveFrame lf; uint64_t f0; double t0, emu, ui; int ticks;
+    int mute, quick; uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
 } Player;
 static Player g_pl;
 typedef struct { Task *tk; const Stack *stk; Union *un, *other; const Movie *mv; size_t nm; volatile int stop, other_new; } LiveMerge;
@@ -1546,12 +1555,12 @@ static void play_list(const char *outdir) {
     g_pl.listed = time(NULL);
 }
 static void play_stop(Union *un) {
-    if (g_pl.pid > 0) { stop_child(g_pl.pid, 1); g_pl.pid = 0; }
+    if (g_pl.pid > 0) { kill(-g_pl.pid, SIGKILL); waitpid(g_pl.pid, NULL, 0); g_pl.pid = 0; }   // nothing to save: its flags file has the discoveries, at once
     if (un && g_pl.live[0]) { merge_flags(un, g_pl.live); snprintf(g_pl.prev_live, sizeof g_pl.prev_live, "%s", g_pl.live); unlink(g_pl.live); }
 }
 static void play_start(const char *exe, const char *rom, const char *outdir, int idx, Union *un) {
     play_stop(un);
-    g_pl.cur = idx;
+    g_pl.cur = idx; g_pl.t0 = 0; g_pl.emu = 0;
     g_pl.gen++;
     snprintf(g_pl.live, sizeof g_pl.live, "/dev/shm/deepeel-%d-p%d.flags", (int)getpid(), g_pl.gen);
     snprintf(g_pl.lfr, sizeof g_pl.lfr, "/dev/shm/deepeel-%d-play.frame", (int)getpid());
@@ -1560,7 +1569,7 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     snprintf(g_pl.log, sizeof g_pl.log, "%s/play/log%d.txt", outdir, g_pl.gen);
     char pd[1300]; snprintf(pd, sizeof pd, "%s/play", outdir); mkdirs(pd); mkdirs(g_pl.sdir);
     if (g_pl.padfd <= 0) { g_pl.padfd = open(g_pl.padf, O_RDWR | O_CREAT | O_TRUNC, 0666); }
-    uint32_t zero = 0; if (g_pl.padfd > 0) { if (pwrite(g_pl.padfd, &zero, sizeof zero, 0) != (ssize_t)sizeof zero) {} }
+    { uint32_t w3[3] = { 0, (uint32_t)g_pl.mute, g_pl.save_seq }; if (g_pl.padfd > 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
     unlink(g_pl.lfr);
     char *av[64]; int n = 0;
 #define A(x) av[n++] = (char *)(x)
@@ -1571,27 +1580,41 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     A("--observe"); A("--no-closure"); A("--no-tas-ckpt"); A("--no-tas-jitter"); A("--fabricated-forced");
     A("--random"); A("1"); A("--no-infer"); A("--no-spec"); A("--no-start-attract");
     A("--pad-file"); A(g_pl.padf);
-    if (g_pl.snaps[idx][0]) { A("--from-state"); A(g_pl.snaps[idx]); }
+    snprintf(g_pl.quickp, sizeof g_pl.quickp, "%s/play/quick.state", outdir); setenv("DEEPEEL_PLAY_SAVE", g_pl.quickp, 1);
+    if (g_pl.quick) { A("--from-state"); A(g_pl.quickp); }
+    else if (g_pl.snaps[idx][0]) { A("--from-state"); A(g_pl.snaps[idx]); }
     for (int i = 0; i < g_nchild_args; i++) A(g_child_args[i]);
 #undef A
     av[n] = NULL;
-    g_pl.pid = spawn(exe, av, g_pl.log);
+    g_spawn_fg = 1; g_pl.pid = spawn(exe, av, g_pl.log); g_spawn_fg = 0;
     if (g_pl.pid < 0) g_pl.pid = 0;
     const char *b = g_pl.snaps[idx][0] ? strrchr(g_pl.snaps[idx], '/') : NULL;
     if (g_pl.snaps[idx][0]) snprintf(g_pl.name, sizeof g_pl.name, "snap %d/%zu  %s", idx, g_pl.ns - 1, b ? b + 1 : g_pl.snaps[idx]);
     else snprintf(g_pl.name, sizeof g_pl.name, "power-on");
+    g_pl.quick = 0;
 }
 // one tick of the player window: the pad out, the arrows in, the child's last screen on the canvas
 static void play_tick(const char *exe, const char *rom, const char *outdir, Union *un) {
+    g_play_active = g_pl.on;
     if (!g_pl.on) return;
     if (!g_pl.started) {
         play_list(outdir);
         play_start(exe, rom, outdir, 0, un);
         g_pl.started = 1;
-    } else if (time(NULL) - g_pl.listed >= 10) play_list(outdir);
-    uint32_t pad = dp_playwin_pad();
-    if (g_pl.padfd > 0) { if (pwrite(g_pl.padfd, &pad, sizeof pad, 0) != (ssize_t)sizeof pad) {} }
+    } else if (time(NULL) - g_pl.listed >= 2) play_list(outdir);
+    int btn = dp_playwin_button();
+    if (btn == 3) g_pl.mute = !g_pl.mute;
+    if (btn == 2) { g_pl.save_seq++; snprintf(g_pl.msg, sizeof g_pl.msg, "saved"); g_pl.msg_t = time(NULL); }
+    { uint32_t w3[3] = { dp_playwin_pad(), (uint32_t)g_pl.mute, g_pl.save_seq }; if (g_pl.padfd > 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
+    if (btn == 1) {
+        int loaded = 0; struct stat qs;
+        if (stat(g_pl.quickp, &qs) || qs.st_size <= 0) snprintf(g_pl.msg, sizeof g_pl.msg, "no save yet");
+        else { const int keep = g_pl.cur; g_pl.quick = 1; play_start(exe, rom, outdir, keep, un); loaded = 1; snprintf(g_pl.name, sizeof g_pl.name, "quick save"); snprintf(g_pl.msg, sizeof g_pl.msg, "loaded"); }
+        g_pl.msg_t = time(NULL);
+        if (loaded) return;
+    }
     int arrow = dp_playwin_arrow();
+    if (arrow && g_pl.ns <= 1) play_list(outdir);   // a click before the first snapshot exists: look again now
     if (arrow && g_pl.ns > 1) {
         int idx = g_pl.cur + arrow;
         if (idx < 0) idx = (int)g_pl.ns - 1; else if ((size_t)idx >= g_pl.ns) idx = 0;
@@ -1600,17 +1623,39 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     }
     if (g_pl.pid > 0 && waitpid(g_pl.pid, NULL, WNOHANG) == g_pl.pid) g_pl.pid = 0;   // it ended by itself (a crash, a finished run)
     if (!read_live_frame(g_pl.lfr, &g_pl.lf) || !g_pl.lf.px) return;
-    enum { AW = DP_PLAYWIN_ARROW_W, FOOT = 12 };
+    enum { AW = DP_PLAYWIN_ARROW_W, FOOT = 22 };
     DpCanvas *c = dp_canvas_new((int)g_pl.lf.w + 2 * AW, (int)g_pl.lf.h + FOOT, 0xff15151au);
     if (!c) return;
     dp_canvas_tile(c, AW, 0, (int)g_pl.lf.w, (int)g_pl.lf.h, g_pl.lf.px, (int)g_pl.lf.w, (int)g_pl.lf.h);
     const int cy = (int)g_pl.lf.h / 2;
     for (int i = 0; i < 10; i++) {   // the arrows: a triangle on each side, dim when there is nowhere to go
         const uint32_t col = g_pl.ns > 1 ? 0xff96c8ffu : 0xff505058u;
-        dp_canvas_rect(c, 6 + i, cy - (10 - i), 1, 2 * (10 - i) + 1, col);                              // left, pointing left
-        dp_canvas_rect(c, (int)g_pl.lf.w + 2 * AW - 7 - i, cy - (10 - i), 1, 2 * (10 - i) + 1, col);   // right, pointing right
+        dp_canvas_rect(c, 6 + i, cy - i, 1, 2 * i + 1, col);                              // left: the tip is on the left
+        dp_canvas_rect(c, (int)g_pl.lf.w + 2 * AW - 7 - i, cy - i, 1, 2 * i + 1, col);   // right: the tip is on the right
     }
-    char l[400]; snprintf(l, sizeof l, "%s  frame %llu", g_pl.name, (unsigned long long)g_pl.lf.frame);
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    const double now = ts.tv_sec + ts.tv_nsec * 1e-9;
+    g_pl.ticks++;
+    if (now - g_pl.t0 >= 0.5) {   // emulated frames per real second, and how often this window is redrawn
+        if (g_pl.t0 > 0 && g_pl.lf.frame >= g_pl.f0) { g_pl.emu = (double)(g_pl.lf.frame - g_pl.f0) / (now - g_pl.t0); g_pl.ui = g_pl.ticks / (now - g_pl.t0); }
+        g_pl.t0 = now; g_pl.f0 = g_pl.lf.frame; g_pl.ticks = 0;
+    }
+    char l[200], l2[200];
+    snprintf(l, sizeof l, "%s %d/%zu", g_pl.cur > 0 ? "snap" : "power-on", g_pl.cur, g_pl.ns - 1);
+    snprintf(l2, sizeof l2, "f%llu %.1ffps x%.2f ui%.0f", (unsigned long long)g_pl.lf.frame, g_pl.emu, g_pl.emu / 60.0, g_pl.ui);
+    dp_canvas_text(c, 2, (int)g_pl.lf.h + 12, l2, 1, 0xff9fd89fu);
+    {   // the buttons: load (a folder), save (a floppy), mute (a speaker, crossed out when muted)
+        const int bx = c->w - 3 * DP_PLAYWIN_BTN_W, by = (int)g_pl.lf.h + 1; const uint32_t ink = 0xffd8d8e0u, dim = 0xff70707cu;
+        dp_canvas_rect(c, bx + 3, by + 3, 5, 2, ink); dp_canvas_rect(c, bx + 3, by + 5, 12, 6, ink);   // load
+        dp_canvas_rect(c, bx + 5, by + 7, 8, 2, 0xff15151au);
+        dp_canvas_rect(c, bx + DP_PLAYWIN_BTN_W + 3, by + 2, 11, 10, ink); dp_canvas_rect(c, bx + DP_PLAYWIN_BTN_W + 5, by + 2, 6, 4, 0xff15151au);   // save
+        dp_canvas_rect(c, bx + DP_PLAYWIN_BTN_W + 5, by + 8, 7, 4, 0xff15151au);
+        const int sx = bx + 2 * DP_PLAYWIN_BTN_W + 3; const uint32_t sc = g_pl.mute ? dim : ink;   // mute
+        dp_canvas_rect(c, sx, by + 5, 3, 4, sc); dp_canvas_rect(c, sx + 3, by + 3, 2, 8, sc); dp_canvas_rect(c, sx + 5, by + 1, 2, 12, sc);
+        if (g_pl.mute) for (int i = 0; i < 6; i++) { dp_canvas_rect(c, sx + 8 + i, by + 3 + i, 1, 1, 0xffff5050u); dp_canvas_rect(c, sx + 8 + i, by + 8 - i, 1, 1, 0xffff5050u); }
+        else { dp_canvas_rect(c, sx + 9, by + 4, 1, 6, sc); dp_canvas_rect(c, sx + 12, by + 2, 1, 10, sc); }
+    }
+    if (g_pl.msg[0] && time(NULL) - g_pl.msg_t < 3) dp_canvas_text(c, 70, (int)g_pl.lf.h + 2, g_pl.msg, 1, 0xffffd060u);
     dp_canvas_text(c, 2, (int)g_pl.lf.h + 2, l, 1, 0xffc8c8d0u);
     dp_playwin_show(c, "deepeel - play");
     dp_canvas_free(c);
@@ -2162,7 +2207,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     break;
                 }
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
-                g_pl.on = win_on && status == DP_LIVEWIN_SHOWN && !getenv("DEEPEEL_NO_PLAY");
+                { int x, y; if (dp_livewin_click(&x, &y) && x >= g_play_btn_x && x < g_play_btn_x + 26 && y >= g_play_btn_y && y < g_play_btn_y + 16) g_pl.on = 1; }
+                if (g_pl.on && !dp_playwin_open() && g_pl.started) { g_pl.on = 0; play_stop(&un); g_pl.started = 0; }   // the user closed it: its machine stops
                 play_tick(exe, rom, outdir, &un);
             }
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && !tk[i].over_t) {
@@ -2179,7 +2225,6 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
     if (lm_on) { lm.stop = 1; pthread_join(lm_th, NULL); lm_on = 0; }
-    g_pl.on = 0; play_stop(&un);   // the player's last discoveries join the union before it is saved
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].scout && !tk[i].done) eat_partial_file(&un, tk[i].rep);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && !tk[i].scout) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
@@ -2207,6 +2252,21 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (repf) fclose(repf);
     if (snapf) fclose(snapf);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); unlink(tk[i].lfr); unlink(tk[i].live); }   // screens published in /dev/shm
+    // the work is over: the campaign stays while the hands-on window is open (the window of the live view too), its discoveries still counted
+    if (win_on && g_pl.on && !g_stop) {
+        fprintf(stderr, "deepeel auto: everything is done; the play window stays open until it is closed\n");
+        while (g_pl.on && !g_stop && win_on) {
+            usleep(CAMP_WINDOW_MS * 1000);
+            DpLiveWinStatus status = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
+            if (status != DP_LIVEWIN_SHOWN) break;
+            if (!dp_playwin_open() && g_pl.started) break;
+            { int x, y; (void)dp_livewin_click(&x, &y); }
+            if (g_pl.live[0] && time(NULL) != t_log) { t_log = time(NULL); merge_flags(&un, g_pl.live); }
+            play_tick(exe, rom, outdir, &un);
+        }
+    }
+    g_pl.on = 0; play_stop(&un);   // the player's last discoveries join the union
+    if (g_pl.started) { save_union(&un, cb); write_png(&un, png, "auto", name); }
     dp_livewin_close();
     char cl[300]; cov_line(&un, cl, sizeof cl);
     fprintf(stderr, "deepeel auto: finished, ROM %s, observations of the tool; map %s, movies report %s, merged coverage %s\n",
