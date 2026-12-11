@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.553.0 LANGUAGES C)
+project(deepeel VERSION 0.554.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -415,6 +415,7 @@ target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/rom
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
+target_compile_definitions(deepeel PRIVATE DEEPEEL_M0BOY_DIR="${M0BOY_DIR}")
 target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
 target_link_libraries(deepeel PRIVATE deepeel_lib)
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)

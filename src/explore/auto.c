@@ -285,6 +285,8 @@ int dp_auto_child_option(const char *opt) {   // the kernel options every platfo
 }
 static const char *g_forced_movie;
 void dp_auto_force_movie(const char *path) { g_forced_movie = path; }
+static unsigned g_time_limit, g_plateau;   // seconds, 0: none
+void dp_auto_set_limits(unsigned seconds, unsigned plateau_seconds) { g_time_limit = seconds; g_plateau = plateau_seconds; }
 static int movie_frames(const char *path, unsigned *frames, uint64_t *input, char *error, size_t error_n) {
     uint64_t hash = 0xcbf29ce484222325ull;
     DpMovie movie;
@@ -615,19 +617,25 @@ typedef struct {
     char coverage[1300], log[1250];
 } Inference;
 
+// outputs: NULL, or the prefix of the files a recompiler reads (<prefix>.cov, .json, .txt)
 static void start_inference(Inference *job, const char *exe, const char *rom,
-                            const char *dir, Union *un) {
-    char state[1250];
+                            const char *dir, Union *un, const char *outputs) {
+    char state[1250], cov[1300], json[1300], text[1300];
     job->pid = 0;
     snprintf(state, sizeof state, "%s/state", dir);
     snprintf(job->log, sizeof job->log, "%s/log.txt", dir);
     snprintf(job->coverage, sizeof job->coverage, "%s/coverage.bin", state);
     mkdirs(dir);
     if (!seed_state(un, state, 1)) return;
-    char *av[24]; int n = 0; av[n++] = (char *)exe; PLAT_CLI(av, n);
+    char *av[32]; int n = 0; av[n++] = (char *)exe; PLAT_CLI(av, n);
     const char *const args[] = { rom, "--jobs", "1", "--state-dir", state,
         "--no-frontier", "--lean-state", "--resume", "--observe", "--no-start-attract" };
     for (size_t i = 0; i < sizeof args / sizeof *args; i++) av[n++] = (char *)args[i];
+    if (outputs) {
+        snprintf(cov, sizeof cov, "%s.cov", outputs); av[n++] = "--cov"; av[n++] = cov;
+        snprintf(json, sizeof json, "%s.json", outputs); av[n++] = "--summary"; av[n++] = json;
+        snprintf(text, sizeof text, "%s.txt", outputs); av[n++] = "--text"; av[n++] = text;
+    }
     av[n] = NULL;
     job->pid = spawn(exe, av, job->log);
     if (job->pid > 0) fprintf(stderr, "deepeel auto: static inference on merged coverage (%s)\n", dir);
@@ -1448,7 +1456,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     char snap_all[1200]; snprintf(snap_all, sizeof snap_all, "%s/snapshots.tsv", outdir);
     FILE *snapf = fopen(snap_all, "a");
     if (snapf && !ftell(snapf)) fprintf(snapf, "movie\tframe\tpass\tscore\tnew_bytes\ttechnique\tdepth\tcpu_secs\n");
-    int stopping = 0; time_t last_shed = 0, stop_t = 0;
+    int stopping = 0; time_t last_shed = 0, stop_t = 0, grown_t = t_start; uint64_t grown_revision = 0;
 
     Inference inference = {0};
     time_t last_target_scan = 0;
@@ -1591,7 +1599,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 !stack_next(&stk, 1, FORK_CAP, FILM_CAP, 0, 0, NULL);
             if (due || draining) {
                 last_infer = tnow;
-                start_inference(&inference, exe, rom, live_inference, &un);
+                start_inference(&inference, exe, rom, live_inference, &un, NULL);
                 if (inference.pid > 0) {
                     headroom += inference_need;
                     last_observed = un.revision;
@@ -1788,7 +1796,18 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (sp > 0) g_saver = sp; else { save_all(&un, cb, other, mv, nm, outdir); stack_save(&stk, stk_path); }
             t_save = now;
         }   // coverage first: the stack never claims work whose bytes are not on disk
-        // 5. end: told to stop, or nothing running and nothing left to start
+        // 5. end: told to stop, out of time, nothing new for too long, or nothing running and nothing left to start
+        if (!stopping && !g_stop) {
+            const time_t clock_now = time(NULL);
+            if (un.revision != grown_revision) { grown_revision = un.revision; grown_t = clock_now; }
+            if (g_time_limit && clock_now - t_start >= (time_t)g_time_limit) {
+                fprintf(stderr, "deepeel auto: --time %u reached, stopping the campaign\n", g_time_limit);
+                stopping = 1;
+            } else if (g_plateau && clock_now - grown_t >= (time_t)g_plateau) {
+                fprintf(stderr, "deepeel auto: no new coverage for %u s, stopping the campaign\n", g_plateau);
+                stopping = 1;
+            }
+        }
         if (g_stop || stopping) {
             if (!stop_t) { stop_t = now; for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) { kill(-tk[i].pid, SIGCONT); kill(-tk[i].pid, SIGINT); tk[i].paused = 0; } }
             if (!running || now - stop_t > CAMP_STOP_SECS) break;
@@ -1839,7 +1858,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (inference.pid > 0) stop_child(inference.pid, 2);
     inference.pid = 0;
     if (un.n) {
-        start_inference(&inference, exe, rom, final_inference, &un);
+        char outputs[1200]; snprintf(outputs, sizeof outputs, "%s/%s", outdir, name);
+        start_inference(&inference, exe, rom, final_inference, &un, outputs);
         finish_inference(&inference, &un, 1, &reaped_cpu);
     }
     int png_ok = write_png(&un, png, "auto", name);

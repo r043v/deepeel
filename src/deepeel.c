@@ -15,6 +15,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include "../include/deepeel.h"
 #include "core/platforms.h"
 #include "core/compat.h"
 #include "explore/md_ref_feed.h"
@@ -3373,6 +3374,9 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
     }
 }
 
+static DpAfterCampaign g_after_campaign;
+void deepeel_after_campaign(DpAfterCampaign fn) { g_after_campaign = fn; }
+
 int deepeel_main(int argc, char **argv) {   // the library entry point; src/deepeel_cli.c is the executable's main
 #ifdef __GLIBC__
     // machine states are 100+ KiB buffers allocated and freed at every conditional step: keep them in the heap (the default mmap threshold would map and zero fresh pages each time)
@@ -3400,8 +3404,8 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
         if (!match || argv[k + 1][0] == '-' || access(argv[k + 1], R_OK)) continue;
         int only = 1;
         for (int i = k + 2; i < argc && only; i++) {
-            if (!strcmp(argv[i], "--live-coverage")) continue;
-            if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file") || !strcmp(argv[i], "--boot-profile") || !strcmp(argv[i], "--snap-target")) && i + 1 < argc) { i++; continue; }
+            if (!strcmp(argv[i], "--live-coverage") || !strcmp(argv[i], "--no-build")) continue;
+            if ((!strcmp(argv[i], "--time") || !strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file") || !strcmp(argv[i], "--boot-profile") || !strcmp(argv[i], "--snap-target")) && i + 1 < argc) { i++; continue; }
             int co = dp_auto_child_option(argv[i]);
             if (co == 1 || (co == 2 && i + 1 < argc)) { i += co - 1; continue; }
             only = 0;
@@ -3419,7 +3423,8 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
         int live = 0, camp = 1, ndir = 0;
         for (int i = 2; i < argc; i++) {
             if (!strcmp(argv[i], "--live-coverage")) live = 1;
-            else if ((!strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file") || !strcmp(argv[i], "--boot-profile") || !strcmp(argv[i], "--snap-target")) && i + 1 < argc) { i++; live = 1; }
+            else if (!strcmp(argv[i], "--no-build")) continue;
+            else if ((!strcmp(argv[i], "--time") || !strcmp(argv[i], "--out") || !strcmp(argv[i], "--movie-id") || !strcmp(argv[i], "--movie-file") || !strcmp(argv[i], "--boot-profile") || !strcmp(argv[i], "--snap-target")) && i + 1 < argc) { i++; live = 1; }
             else if (dp_auto_child_option(argv[i]) == 1 || (dp_auto_child_option(argv[i]) == 2 && i + 1 < argc)) i += dp_auto_child_option(argv[i]) - 1;
             else if (argv[i][0] != '-' && !ndir++) { }
             else camp = 0;
@@ -3439,8 +3444,12 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             const char *boot_profile = NULL, *target = NULL;
             const char *ids[64];
             size_t nids = 0;
+            unsigned time_limit = 0;
+            int build = g_after_campaign != NULL;
             for (int i = 2; i < argc; i++) {
                 if (!strcmp(argv[i], "--live-coverage")) continue;
+                if (!strcmp(argv[i], "--no-build")) { build = 0; continue; }
+                if (!strcmp(argv[i], "--time") && i + 1 < argc) { time_limit = (unsigned)strtoul(argv[++i], NULL, 10); continue; }
                 if (!strcmp(argv[i], "--snap-target") && i + 1 < argc) { target = argv[++i]; continue; }
                 if (!strcmp(argv[i], "--boot-profile") && i + 1 < argc) { boot_profile = argv[++i]; continue; }
                 if (!strcmp(argv[i], "--movie-file") && i + 1 < argc) { dp_auto_force_movie(argv[++i]); continue; }
@@ -3452,12 +3461,15 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
                     ids[nids++] = argv[++i];
                 else if (argv[i][0] != '-' && !overflow) overflow = argv[i];
                 else {
-                    fprintf(stderr, "usage: deepeel ROM --live-coverage [OVERFLOW_DIR] [--out DIR] [--movie-id NNNM]...\n");
+                    fprintf(stderr, "usage: deepeel ROM [OVERFLOW_DIR] [--out DIR] [--time SECONDS] [--no-build] [--movie-id NNNM]...\n");
                     return 2;
                 }
             }
             if (target) return dp_auto_snapshot_search(outdir, ar_names[sys], target);
-            return dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids, boot_profile);
+            // a campaign that ends in a build cannot wait for exhaustion: 15 minutes without a new byte end it too
+            dp_auto_set_limits(time_limit, build && !time_limit ? 900 : 0);
+            const int rc = dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids, boot_profile);
+            return rc || !build ? rc : g_after_campaign(argv[1], ar_names[sys], outdir, stem);
         }
         return auto_explore(argc, argv, sys);
     }

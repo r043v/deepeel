@@ -37,7 +37,25 @@ int dp_desync_hw(int argc, char **argv);
 int dp_desync_spins(int argc, char **argv);
 int dp_desync_ng_events(int argc, char **argv);
 
+// The end of `deepeel ROM`: m0boy recompiles the game from this coverage, trains the build on the snapshots and packs it.
+static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
+    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp" };
+    size_t i = 0;
+    while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
+    if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
+    const char *m0boy = getenv("DEEPEEL_M0BOY");
+    if (!m0boy) m0boy = DEEPEEL_M0BOY_DIR "/build/bin/m0boy";
+    if (access(m0boy, X_OK)) { fprintf(stderr, "deepeel: %s is not built, no binary (set DEEPEEL_M0BOY or pass --no-build); coverage is in %s/\n", m0boy, outdir); return 1; }
+    char out[1100]; snprintf(out, sizeof out, "%s.m0boy", name);
+    fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);
+    fflush(NULL);
+    execl(m0boy, m0boy, rom, "pc", "--pgo", "--no-deepeel", "--deepeel-dir", outdir, "--out", out, (char *)NULL);
+    perror(m0boy);
+    return 1;
+}
+
 int main(int argc, char **argv) {
+    deepeel_after_campaign(build_recompiled);
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
     if (!strcmp(argv[2], "explain")) return dp_desync_explain(argc - 3, argv + 3);
     if (!strcmp(argv[2], "log")) return dp_desync_log(argc - 3, argv + 3);

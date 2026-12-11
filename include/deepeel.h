@@ -11,6 +11,11 @@
 extern "C" {
 #endif
 int deepeel_main(int argc, char **argv);
+
+/* What runs once a campaign has ended well (the `deepeel` executable builds the
+ * recompiled game there).  Unset, deepeel_main only explores. */
+typedef int (*DpAfterCampaign)(const char *rom, const char *platform, const char *outdir, const char *name);
+void deepeel_after_campaign(DpAfterCampaign fn);
 #ifdef __cplusplus
 }
 #endif
