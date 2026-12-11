@@ -107,6 +107,11 @@ to guide its recompilation — see
 closes with [gm0](https://github.com/r043v/gm0), which replays the firmwares
 and records the sessions that extend the next coverage.
 
+A generated binary run with `M0_COVERAGE=1` writes `<binary>.partial.cov`,
+the instructions it had to interpret. Running `deepeel ROM` again reads those
+files (beside the ROM, in the campaign directory, in `<name>.m0boy/`) into the
+coverage map, and the next build compiles them.
+
 ## Documentation
 
 The coverage standard common to all platforms is

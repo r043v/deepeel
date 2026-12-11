@@ -520,6 +520,56 @@ static pthread_mutex_t g_merge_mu = PTHREAD_MUTEX_INITIALIZER;   // one merge at
 static size_t merge_flags(Union *un, const char *path) {
     pthread_mutex_lock(&g_merge_mu); size_t r = merge_flags_unlocked(un, path); pthread_mutex_unlock(&g_merge_mu); return r;
 }
+// A generated binary reports what it had to interpret (m0boy's m0_partial_cov.h).  The lines are in each platform's
+// recompiler format; beside each, "# rom OFFSET" gives the instruction's place in the ROM, the same index as the
+// union's on every platform.  Those instructions ran: they join it as natural code.  Returns the bytes that were new.
+static size_t eat_partial_file(Union *un, const char *path) {
+    FILE *f = fopen(path, "r"); if (!f) return 0;
+    char line[512]; size_t added = 0;
+    while (fgets(line, sizeof line, f)) {
+        size_t i;
+        if (sscanf(line, "# rom %zx", &i) != 1 || i >= un->n || (un->u[i] & DP_CORE_NATURAL)) continue;
+        un->u[i] |= DP_CORE_NATURAL; un->revision++; added++;
+    }
+    fclose(f);
+    return added;
+}
+// Every *.partial.cov of `dir`.
+static size_t eat_partial_dir(Union *un, const char *dir) {
+    DIR *d = opendir(dir); if (!d) return 0;
+    size_t added = 0;
+    for (struct dirent *e; (e = readdir(d));) {
+        const size_t l = strlen(e->d_name);
+        if (l <= 12 || strcmp(e->d_name + l - 12, ".partial.cov")) continue;
+        char p[1600]; snprintf(p, sizeof p, "%s/%s", dir, e->d_name); added += eat_partial_file(un, p);
+    }
+    closedir(d);
+    return added;
+}
+// Where binaries of this game leave their reports: beside the ROM, in the campaign directory, and in the build
+// directory deepeel hands to m0boy (<name>.m0boy and its releases).
+static size_t eat_partials(Union *un, const char *rom, const char *outdir, const char *name) {
+    char p[1600]; const char *dot = strrchr(rom, '.'), *slash = strrchr(rom, '/');
+    snprintf(p, sizeof p, "%.*s.partial.cov", (int)(dot && (!slash || dot > slash) ? dot - rom : (ptrdiff_t)strlen(rom)), rom);
+    size_t added = eat_partial_file(un, p) + eat_partial_dir(un, outdir);
+    char built[1200]; snprintf(built, sizeof built, "%s.m0boy", name);
+    added += eat_partial_dir(un, built);
+    DIR *d = opendir(built); if (!d) return added;
+    for (struct dirent *e; (e = readdir(d));) {
+        const size_t l = strlen(e->d_name);
+        if (l <= 8 || strcmp(e->d_name + l - 8, "-release")) continue;
+        snprintf(p, sizeof p, "%s/%s", built, e->d_name); added += eat_partial_dir(un, p);
+    }
+    closedir(d);
+    return added;
+}
+static void save_union(const Union *un, const char *path);
+static void take_partials(Union *un, const char *rom, const char *outdir, const char *name, const char *cb) {
+    const size_t reported = un->n ? eat_partials(un, rom, outdir, name) : 0;
+    if (!reported) return;
+    fprintf(stderr, "deepeel auto: %zu instructions first seen by generated binaries (*.partial.cov)\n", reported);
+    save_union(un, cb);
+}
 // Each ROM byte counts once.  Observed while running: code (executed by a natural path), else data (read, copied,
 // decompressed).  Proven without running: code reached by direct transfers from executed code.  Suspect: forced (only
 // executed on a forced or fabricated path), code (probable walk, inferred), data (inferred data, tables), padding
@@ -1424,6 +1474,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         }
         free(image);
     }
+    take_partials(&un, rom, outdir, name, cb);
     Targets targets = { .radius = CAMP_TARGET_RADIUS };
     for (int i = 0; i + 1 < g_nchild_args; i++)
         if (!strcmp(g_child_args[i], "--snap-radius"))
@@ -1854,6 +1905,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     save_all(&un, cb, other, mv, nm, outdir);
     stack_save(&stk, stk_path);
     transpose(&un, rom, other, mv, nm);
+    take_partials(&un, rom, outdir, name, cb);   // a new campaign has no union to receive them before its first run
     save_union(&un, cb);
     if (inference.pid > 0) stop_child(inference.pid, 2);
     inference.pid = 0;
