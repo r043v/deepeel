@@ -144,7 +144,14 @@ static int cmd_scout_build(char **a) {
     return !write_file_atomic(path, result.program, strlen(result.program));
 }
 
+/* m0boy's build driver re-runs this executable as its own worker (Windows has no fork): -1 when this is not one */
+extern int m0recomp_child(int argc, char **argv);
+
 int main(int argc, char **argv) {
+    {
+        const int child = m0recomp_child(argc, argv);
+        if (child >= 0) return child;
+    }
     if (argc == 9 && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2);
     if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
     deepeel_after_campaign(build_recompiled);

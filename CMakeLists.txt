@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.571.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.572.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -173,8 +173,8 @@ void ${p}gbl_platform_vblank(void) { dp_gbl_hook_vblank(${v}, ${i}); }
 void ${p}gbl_platform_safe_point(void) { dp_gbl_hook_safe(${v}, ${i}); }
 /* the ROM lives here; dp_mach_set_rom copies it in (zero-init: .bss, the
  * untouched variants never cost a page) */
-#ifdef _WIN32   /* PE gives a named section file space: a plain zero-initialised array stays .bss */
-const uint8_t ${p}gbl_rom[${rommax}];
+#ifdef _WIN32   /* PE gives a named section, and a const array, file space: a plain zero-initialised array stays .bss */
+uint8_t ${p}gbl_rom[${rommax}];
 #else
 const uint8_t ${p}gbl_rom[${rommax}] __attribute__((section(\".bss.gblrom\")));
 #endif
@@ -389,13 +389,7 @@ target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/includ
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
 target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
-if(WIN32)   # no recompiler in the Windows build (it forks compilers): a stub answers
-  target_sources(deepeel PRIVATE src/compat/m0recomp_stub.c)
-  target_include_directories(deepeel PRIVATE ${M0BOY_DIR}/recompiler/include)
-  target_link_libraries(deepeel PRIVATE deepeel_lib)
-else()
-  target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)
-endif()
+target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)   # the compiler-only build driver, on both systems
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
 target_include_directories(deepeel_libretro PUBLIC src)

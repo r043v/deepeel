@@ -2,6 +2,17 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.572.0 : le recompilateur compile sans CMake ni Ninja, sur Linux et Windows
+
+- `m0boy`/`deepeel` construisent les projets générés avec le seul compilateur C : le manifeste `m0boy.build`
+  (écrit par un écrivain unique, `write_manifest`, pour tous les cœurs : GB, NES, SG/GG/SMS/MSX, PCE, SNES, NGP, Vectrex, MD,
+  Neo Geo, Saturn, m0plus, PICO-8) décrit sources, options, LTO/PGO ; compilation parallèle et incrémentale.
+- Couche processus commune `m0proc` (CreateProcess sous Windows, fork sous Linux) ; le binaire se relance lui-même comme
+  travailleur (`--m0recomp-child`) : plus de `fork` requis.
+- `deepeel.exe` embarque désormais le vrai recompilateur (le stub est retiré). Il faut un compilateur C sur la machine
+  (gcc mingw dans le PATH ou à côté de l'exe) ; GP32 et les firmwares restent construits par CMake (limite technique : ils
+  pilotent une chaîne croisée).
+
 ## 0.571.0 : port Windows, dasm par défaut, tout dans `<jeu>.deepeel/`
 
 - Port Windows (mingw-w64, statique) : couche `src/compat` (inclusion forcée seulement sous WIN32, Linux inchangé), processus de campagne via `CreateProcess`, SIGINT entre processus par évènement nommé.
