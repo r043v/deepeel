@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.564.0 : rejeux de films
+
+- Un film arrêté avant sa fin écrit quand même son rapport (`interrupted=1`) et son image de synthèse : trame atteinte, écrans, dernier octet nouveau. La campagne le rejoue au lancement suivant.
+- Neo Geo : avec un film, le `neogeo.zip` posé à côté de la ROM est utilisé. Le BIOS HLE désynchronise certains jeux (Top Hunter reste à l’écran titre) ; sans `neogeo.zip`, un avertissement le signale.
+- `desync watch` : plus de plafond de pas, et un écart doit durer 60 trames (les émulateurs démarrent à quelques trames d’écart).
+
 ## Live Coverage et recherche de snapshots
 
 - Le replay TAS donne à chaque snapshot un score fondé sur les octets découverts pendant les 300 dernières trames. Les accès proches de zones encore non observées ajoutent un bonus plafonné. `--snap-window` règle la fenêtre en trames et `--snap-radius` règle la proximité en octets, par blocs de 64. Un rayon nul désactive le bonus.

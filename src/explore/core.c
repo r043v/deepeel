@@ -148,6 +148,23 @@ typedef struct {
 
 // Count nearby unresolved blocks once, irrespective of how often the movie
 // polled the same address. Radius is rounded down to whole blocks.
+// The unshifted movie is over, or the run stops before its end: the one-line report and the summary picture.
+static void core_tas_finish(const DpCoreConfig *cfg, Shared *sh, DpMachine *m, uint64_t f, uint64_t stalled_at, uint64_t last_new, uint64_t cov, int interrupted) {
+    if (interrupted)
+        fprintf(stderr, "deepeel: TAS movie interrupted at frame %llu of %llu: last new ROM byte at frame %llu (%llu bytes)\n",
+                (unsigned long long)f, (unsigned long long)cfg->tas_frames, (unsigned long long)last_new, (unsigned long long)cov);
+    if (cfg->tas_report) {
+        FILE *rf = fopen(cfg->tas_report, "w");
+        if (rf) { fprintf(rf, "frames=%llu end=%llu stalled=%d stall_frame=%llu last_new=%llu new_bytes=%llu%s\n", (unsigned long long)cfg->tas_frames, (unsigned long long)f,
+                          stalled_at ? 1 : 0, (unsigned long long)stalled_at, (unsigned long long)last_new, (unsigned long long)cov, interrupted ? " interrupted=1" : ""); fclose(rf); }
+    }
+    if (cfg->tas_summary && dp_tasshot_finish) {
+        core_tas_shot(cfg, m, f, interrupted ? "stop" : "end");
+        DpTasSummary ts = { cfg->tas_name, cfg->tas_emu, cfg->tas_profile, cfg->tas_rom, cfg->tas_frames, f, stalled_at ? 1 : 0, stalled_at, cov, sh->out->flags, sh->out->rom_size };
+        dp_tasshot_finish(cfg->tas_summary, &ts);
+    }
+}
+
 static uint64_t snapshot_frontier(const SnapshotEvidence *e, const DpCoreConfig *cfg,
                                  const DpCoreResult *r, uint64_t since) {
     if (!e->touch || !cfg->snap_radius) return 0;
@@ -476,16 +493,7 @@ void run_path(Worker *w, Pending *p) {
                 if (k >= (int64_t)cfg->tas_frames) {
                     m->set_input(m, 0); tas = 0; w->cobs.snapshot = NULL;
                     tas_ended = 1;
-                    if (tas_shift == 0 && cfg->tas_report) {
-                        FILE *rf = fopen(cfg->tas_report, "w");
-                        if (rf) { fprintf(rf, "frames=%llu end=%llu stalled=%d stall_frame=%llu last_new=%llu new_bytes=%llu\n", (unsigned long long)cfg->tas_frames, (unsigned long long)f,
-                                          tas_stalled_at ? 1 : 0, (unsigned long long)tas_stalled_at, (unsigned long long)tas_last_new, (unsigned long long)sess_cov); fclose(rf); }
-                    }
-                    if (tas_shift == 0 && cfg->tas_summary && dp_tasshot_finish) {
-                        core_tas_shot(cfg, m, f, "end");
-                        DpTasSummary ts = { cfg->tas_name, cfg->tas_emu, cfg->tas_profile, cfg->tas_rom, cfg->tas_frames, f, tas_stalled_at ? 1 : 0, tas_stalled_at, sess_cov, sh->out->flags, sh->out->rom_size };
-                        dp_tasshot_finish(cfg->tas_summary, &ts);
-                    }
+                    if (tas_shift == 0) core_tas_finish(cfg, sh, m, f, tas_stalled_at, tas_last_new, sess_cov, 0);
                     if (tas_shift == 0 && cfg->replay_only && !cfg->observe) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); } if (tas_shift == 0) fprintf(stderr, "deepeel: TAS movie played to its end (%llu frames)\n", (unsigned long long)cfg->tas_frames);
                     // the end state of the unshifted movie keeps running as an attract session (no input; it stops on stagnation: --attract-stall)
                     if (tas_shift == 0 && !cfg->no_sessions && m->frame) {
@@ -1311,6 +1319,9 @@ void run_path(Worker *w, Pending *p) {
         if (fi.kind == DP_FLOW_COND) w->win_on = w->cobs.track = 0;
     }
     w->win_on = w->cobs.track = 0;
+    // A movie stopped before its last frame still reports how far it got: a desync seen on screen is judged there.
+    if (tas && tas_shift == 0 && !tas_ended && __atomic_load_n(&sh->halt, __ATOMIC_RELAXED))
+        core_tas_finish(cfg, sh, m, m->frame(m), tas_stalled_at, tas_stalled_at ? tas_last_new : cfg->tas_stall_frames ? sess_prog_f : 0, sess_cov, 1);
     if (flight) {
         w->cobs.flight = NULL;
         dp_flight_destroy(flight);

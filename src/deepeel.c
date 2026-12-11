@@ -1527,16 +1527,20 @@ static int cmd_neogeo(int argc, char **argv)
     /* The HLE BIOS is the default: a BIOS image is used only when --bios (or --boot-profile) asks for it.  The
      * variant follows --bios-key, then the BIOS the movie names, then "euro"; --bios-hle NAME overrides. */
     const char *key = bios_key ? bios_key : (movie.neogeo_bios[0] ? movie.neogeo_bios : NULL);
-    if (!bios && !bios_hle && !boot_profile) bios_hle = key ? key : "euro";
+    /* A movie was recorded on a real BIOS and the HLE one does not keep every game in step (Top Hunter never
+     * leaves its title screen): a neogeo.zip next to the cartridge is used for it. */
     char default_bios[4096];
-    if (!bios && boot_profile) {
-        const char *slash = strrchr(cart, '/');
-        size_t prefix = slash ? (size_t)(slash + 1 - cart) : 0;
+    const char *slash = strrchr(cart, '/');
+    const size_t prefix = slash ? (size_t)(slash + 1 - cart) : 0;
+    if (!bios && !bios_hle && (tas || boot_profile)) {
         if (prefix + sizeof "neogeo.zip" > sizeof default_bios) return 2;
         memcpy(default_bios, cart, prefix);
         memcpy(default_bios + prefix, "neogeo.zip", sizeof "neogeo.zip");
-        bios = default_bios;
+        if (boot_profile || !access(default_bios, R_OK)) bios = default_bios;
+        if (bios) fprintf(stderr, "deepeel neogeo: real BIOS %s\n", bios);
+        else fprintf(stderr, "deepeel neogeo: WARNING: movie replayed on the HLE BIOS, it may desync: put neogeo.zip next to the ROM or pass --bios\n");
     }
+    if (!bios && !bios_hle && !boot_profile) bios_hle = key ? key : "euro";
     NgRoms roms;
     if (!ng_cart_load(&roms, cart, bios, key, bios_entry, err, sizeof err)) {
         fprintf(stderr, "deepeel neogeo: %s\n", err);

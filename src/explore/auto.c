@@ -1663,14 +1663,14 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 char rl[400] = ""; FILE *rf = fopen(t->rep, "r"); if (rf) { if (!fgets(rl, sizeof rl, rf)) rl[0] = 0; fclose(rf); }
                 size_t L = strlen(rl); if (L && rl[L - 1] == '\n') rl[L - 1] = 0;
                 int stalled = strstr(rl, "stalled=1") != NULL; t->stalled = stalled;
-                const int cut = t->cut && !*rl;   // stopped with the campaign before its end: played again at the next start
-                fprintf(stderr, "deepeel auto: movie %s %s [%s] +%zu bytes\n", mv[t->movie].path, stalled ? "STAGNATION (desynced or incompatible)" : *rl ? "done" : cut ? "interrupted (replayed at the next start)" : "NOT REPLAYED (see its log)", rl, t->gain);
+                const int cut = strstr(rl, "interrupted=1") || (t->cut && !*rl);   // stopped before its end: played again at the next start
+                fprintf(stderr, "deepeel auto: movie %s %s [%s] +%zu bytes\n", mv[t->movie].path, stalled ? "STAGNATION (desynced or incompatible)" : cut ? "interrupted (replayed at the next start)" : *rl ? "done" : "NOT REPLAYED (see its log)", rl, t->gain);
                 if (t->shot[0]) {   // <out>/summaries/<movie>.png: the replay at a glance
                     char sd[1300], dst[1500]; snprintf(sd, sizeof sd, "%s/summaries", outdir); mkdirs(sd);
                     const char *b = strrchr(mv[t->movie].path, '/'); snprintf(dst, sizeof dst, "%s/%s.png", sd, b ? b + 1 : mv[t->movie].path);
                     copy_file(t->shot, dst);
                 }
-                if (repf) { fprintf(repf, "%s\t%s\t%u\t%s\t%s\n", mv[t->movie].path, mv[t->movie].emu, mv[t->movie].frames, stalled ? "stagnation" : !ok ? "failed" : *rl ? "ok" : cut ? "interrupted" : "not replayed", rl); fflush(repf); }
+                if (repf) { fprintf(repf, "%s\t%s\t%u\t%s\t%s\n", mv[t->movie].path, mv[t->movie].emu, mv[t->movie].frames, stalled ? "stagnation" : cut ? "interrupted" : !ok ? "failed" : *rl ? "ok" : "not replayed", rl); fflush(repf); }
             } else {
                 if (t->kind == K_FORK) { forks_done++; no_gain = a ? 0 : no_gain + 1; }
                 if (snapf && t->kind != K_BOOT) { fprintf(snapf, "%s\t%u\t%u\t%zu\t%zu\t%s\t%u\t%.1f\n", gname[t->movie], t->frame, t->pass + 1, t->score, t->gain, t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : t->kind == K_IDLE ? "idle" : "random", t->depth, cpu); fflush(snapf); }

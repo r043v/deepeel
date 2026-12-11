@@ -51,6 +51,7 @@ void *dp_watch_feed_open(const char *path) { return dp_md_ref_feed_open(path, 1)
 int dp_watch_candidate_args(Strv *cmd, const WatchOpts *w) {
     sv_add(cmd, "--watch"); sv_addf(cmd, "%d", 60);   // the window cap; the pace comes from DP_WATCH_FPS
     if (w->mapwin) sv_add(cmd, "--mapwin");
+    sv_add(cmd, "--max-total"); sv_add(cmd, "0");   // a watch lasts as long as the movie: no step wall
     char stamp[32]; time_t t = time(NULL); strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", localtime(&t));
     char *dir = NULL;
     if (w->flight_dir) dir = strdup(w->flight_dir);
@@ -62,6 +63,7 @@ int dp_watch_candidate_args(Strv *cmd, const WatchOpts *w) {
     if (w->flight_mb >= 0) { sv_add(cmd, "--flight-mb"); sv_addf(cmd, "%ld", w->flight_mb); }
     if (w->flight_disk_every >= 0) { sv_add(cmd, "--flight-disk-every"); sv_addf(cmd, "%ld", w->flight_disk_every); }
     if (w->diverge_pct >= 0) { sv_add(cmd, "--diverge-pct"); sv_addf(cmd, "%g", w->diverge_pct); }
+    sv_add(cmd, "--diverge-frames"); sv_add(cmd, "60");   // a second of difference: emulators boot a few frames apart
     if (w->stop_on_diverge) sv_add(cmd, "--stop-on-diverge");
     return 0;
 }
