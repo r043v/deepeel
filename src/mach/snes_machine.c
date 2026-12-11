@@ -470,12 +470,6 @@ static void snes_declare(DpMachine *m, int boundary) {
     m->dmap = map;
 }
 
-static int header_map(const uint8_t *rom, uint32_t size, uint32_t at) {
-    if (at + 0x40 > size) return -1;
-    unsigned map = rom[at + 0x15] & 15;
-    return map <= 3 || map == 5 ? (int)map : -1;
-}
-
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
                            uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
@@ -491,10 +485,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
         .history_dump = history_dump, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
-    int hi = header_map(rom, size, 0xffc0);
-    int lo = header_map(rom, size, 0x7fc0);
-    int map = header_map(rom, size, 0x40ffc0) == 5 ? 2 :
-              (hi == 1 || hi == 5 || (hi >= 0 && lo < 0));
+    const int map = snes_header_map(rom, size);
     const uint32_t sram_bytes = snes_header_sram_size(snes_header_byte(rom, size, map, 0x18));
     snes_init(rom, size, map, sram_bytes,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
