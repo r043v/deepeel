@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.565.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.566.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -363,7 +363,7 @@ if(SDL2_FOUND AND BUILD_GUI)
   add_compile_definitions(DP_HAS_GUI=1)
 endif()
 
-add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/core/tasopen.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
+add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/core/tasopen.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c src/dasm.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
 target_compile_definitions(deepeel_lib PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

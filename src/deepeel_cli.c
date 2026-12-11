@@ -28,6 +28,7 @@ int dp_desync_lr_feed(int argc, char **argv);
 int dp_desync_ingest(int argc, char **argv);
 
 // deepeel desync masks MOVIE OUT [--port N]: one controller (1 = first) as one byte per frame (the bizhawk_dsy / lr_dsy input)
+int dp_dasm_main(int argc, char **argv);
 static int cmd_masks(int argc, char **argv) {
     int port = 0;
     if (argc == 4 && !strcmp(argv[2], "--port")) { port = atoi(argv[3]) - 1; argc = 2; }
@@ -114,7 +115,7 @@ static int cmd_scout_run(char **a) {
 
 // The end of `deepeel ROM`: the game is recompiled from this coverage, the build trained on the snapshots and packed.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
-    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp", "snes", "gp32", "saturn" };
+    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp", "snes", "gp32", "saturn", "neogeo" };
     size_t i = 0;
     while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
     if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
@@ -141,6 +142,7 @@ int main(int argc, char **argv) {
     if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
     deepeel_after_campaign(build_recompiled);
     dp_auto_set_scout(1);
+    if (argc >= 3 && !strcmp(argv[1], "dasm")) return dp_dasm_main(argc - 2, argv + 2);
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
     if (!strcmp(argv[2], "explain")) return dp_desync_explain(argc - 3, argv + 3);
     if (!strcmp(argv[2], "log")) return dp_desync_log(argc - 3, argv + 3);

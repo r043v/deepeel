@@ -5809,3 +5809,16 @@ de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
 - Un BK2 enregistré avec `EqualLengthFrames` avance d'une entrée tous les 70224 cycles de la machine (le double en double vitesse), et non à chaque VBlank. Les deux grilles s'écartent dès que le jeu éteint l'écran.
 - Observé sur Super Mario Land (film 5867S) : avant, désynchronisation vers la trame 9 300 et 7 000 octets de ROM environ vus au rejeu ; après, les mondes 1 à 3 sont traversés jusqu'au 4-3 et 7 613 octets nouveaux. La fin du jeu n'est pas atteinte.
 - L'état sauvegardé d'une Game Boy grandit de 8 octets (position dans la trame du film) : les anciens points de reprise ne se rechargent pas.
+
+## 0.566.0 : `deepeel dasm`, le listing complet de la ROM
+
+Nouvelle commande `deepeel dasm ROM [--cov F] [-o out.asm] [--notes F] [--review F]` : listing de toute la ROM
+dans l'ISA d'origine de la console (SM83, Z80, 6502, HuC6280, 68000, V30MZ), classé octet par octet d'après le
+`.cov` d'une exploration (instruction, données lues, non atteint, remplissage `ds`). Étiquettes `loc_`/`sub_`/
+`vector_` avec références croisées, noms des registres matériels touchés, nombre de passages et provenance
+(exécuté, chemin forcé, flot statique, suspect). Commentaires de relecture humaine : marques `[à relire]`
+automatiques, `--review` écrit la liste de ces lieux dans la syntaxe du fichier `--notes`, que `--notes`
+refusionne par adresse (`BB:AAAA ; texte` au-dessus de la ligne, `BB:AAAA = nom` pour renommer une étiquette) :
+les annotations survivent à une régénération. Essayé sur Super Mario Land (GB) ; NES, PCE, SMS/GG/SG, MD et WS
+sont branchés mais pas encore essayés sur couverture réelle. Les étiquettes ne sont posées que pour les cibles
+résolues dans la même banque ou la banque 0 ; les octets « non atteints » ne sont pas prouvés inutiles.

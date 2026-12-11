@@ -221,7 +221,7 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
     if (!path || !path[0]) return;
     FILE *cf = fopen(path, "w");
     if (!cf) return;
-    fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path,16=suspect) hits\n", id);
+    fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path,16=suspect,32=instruction start) hits\n", id);
     for (size_t i = 0; i < r->rom_size; i++) {
         uint8_t f = r->flags[i];
         unsigned out = forced_cov_flags(r, i);
@@ -235,6 +235,7 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
             else if ((r->prov && r->prov[i]) || (r->inferred && r->inferred[i] == DP_MAP_INF_CODE)) out = 20;
             else continue;
         }
+        if (f & (DP_CORE_START_NATURAL | DP_CORE_START_FORCED)) out |= 32;
         // Hits are recorded on instruction heads; retain one for covered operands
         // and data, for which the kernel does not maintain a visit counter.
         uint32_t hits = r->hits && r->hits[i] ? r->hits[i] : 1;
