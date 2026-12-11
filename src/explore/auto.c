@@ -836,6 +836,15 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         }
         ns = out;
     }
+    {   // the attract and movie tiles come first, in their order; the workers' tiles follow (stable partition)
+        static Tile tt[TILES]; static LiveFrame lt[TILES][CAMP_QUADRANTS]; size_t o = 0;
+        for (int pass = 0; pass < 2; pass++)
+            for (size_t k = 0; k < ns; k++) if ((tl[k].film != NULL) == (pass == 0)) {
+                tt[o] = tl[k]; for (int j = 0; j < CAMP_QUADRANTS; j++) lt[o][j] = lf[k][j];
+                o++;
+            }
+        for (size_t k = 0; k < ns; k++) { tl[k] = tt[k]; for (int j = 0; j < CAMP_QUADRANTS; j++) lf[k][j] = lt[k][j]; }
+    }
     int film_tiles = 0; for (size_t k = 0; k < ns; k++) film_tiles |= tl[k].film != NULL;
     const int INFO = film_tiles ? 32 : 13;   // text under a tile: three lines for a movie tile, one for the others
     uint32_t w0 = *sw ? *sw : 160, h0 = *sh_ ? *sh_ : 144;

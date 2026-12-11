@@ -10,6 +10,7 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 - La fenêtre live ne s'agrandit plus puis ne rétrécit plus : la taille demandée est bornée à la zone utile de l'écran et un écart avec le gestionnaire de fenêtres n'est adopté qu'une fois stable.
 - Les flèches parcourent les snapshots dans l'ordre des trames de jeu (et non de leur date d'écriture) ; la fenêtre de jeu s'ouvre et se ferme sans redémarrages parasites.
 - Fin de run : la part de forks (1/4 des travailleurs) ne protège que les autres techniques ; quand rien d'autre n'attend, les forks prennent tous les travailleurs libres (garde-fous mémoire et disque inchangés).
+- Fenêtre live : les tuiles d'attract et de films TAS viennent en premier, avant celles des travailleurs.
 
 ## 0.569.0 : fenêtre de jeu dans la campagne
 
