@@ -10,8 +10,12 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 - Couche processus commune `m0proc` (CreateProcess sous Windows, fork sous Linux) ; le binaire se relance lui-même comme
   travailleur (`--m0recomp-child`) : plus de `fork` requis.
 - `deepeel.exe` embarque désormais le vrai recompilateur (le stub est retiré). Il faut un compilateur C sur la machine
-  (gcc mingw dans le PATH ou à côté de l'exe) ; GP32 et les firmwares restent construits par CMake (limite technique : ils
-  pilotent une chaîne croisée).
+  (gcc mingw dans le PATH ou à côté de l'exe).
+- GP32 : la recompilation de l'application (`recompile.py`, mode par défaut) est portée en C++ dans `libm0recomp`
+  (`gp32_recompile`, sortie identique octet pour octet) : plus de Python ni de CMake pour construire un projet GP32 `pc`.
+  Les modes expérimentaux de `recompile.py` (`--fast`, `--hybrid`, `--count`, `--hot`, `--compact`) restent des outils de
+  développement. Les firmwares matériels (Pokitto, ESPBoy, Odroid, AKA) ne sont pas construits par le recompilateur :
+  ils le sont par leur chaîne propre (PlatformIO).
 
 ## 0.571.0 : port Windows, dasm par défaut, tout dans `<jeu>.deepeel/`
 
