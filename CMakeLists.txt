@@ -43,10 +43,35 @@ endif()
 # itself.  Added before this tree's warning options.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# The optional movie build compiles a patched private copy of the Saturn runtime; m0boy then leaves it alone.
+option(DP_SATURNUS_TAS_COMPAT "Use experimental Saturnus VRAM timing for TAS replay" OFF)
+if(DP_SATURNUS_TAS_COMPAT)
+  if(TARGET m0boy_saturn_runtime)
+    message(FATAL_ERROR "DP_SATURNUS_TAS_COMPAT requires a deepeel-owned Saturn runtime target")
+  endif()
+  set(dp_saturn_runtime "${M0BOY_DIR}/targets/saturn/runtime")
+  set(dp_saturn_copy "${CMAKE_CURRENT_BINARY_DIR}/saturnus-tas-runtime")
+  set(dp_saturn_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-saturnus-tas-compat.patch")
+  file(GLOB dp_saturn_sources CONFIGURE_DEPENDS
+    "${dp_saturn_runtime}/*.c" "${dp_saturn_runtime}/*.h" "${dp_saturn_runtime}/CMakeLists.txt")
+  foreach(dp_saturn_source IN LISTS dp_saturn_sources)
+    get_filename_component(dp_saturn_name "${dp_saturn_source}" NAME)
+    configure_file("${dp_saturn_source}" "${dp_saturn_copy}/${dp_saturn_name}" COPYONLY)
+  endforeach()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${dp_saturn_patch}")
+  execute_process(COMMAND patch --batch --forward -p1 -i "${dp_saturn_patch}"
+    WORKING_DIRECTORY "${dp_saturn_copy}" RESULT_VARIABLE dp_saturn_patch_result)
+  if(NOT dp_saturn_patch_result EQUAL 0)
+    message(FATAL_ERROR "Saturnus TAS compatibility patch failed for ${dp_saturn_runtime}")
+  endif()
+  set(SATURN_NEIGHBOR_TARGETS "${M0BOY_DIR}/targets")
+  add_subdirectory("${dp_saturn_copy}" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
+endif()
 if(NOT TARGET m0recomp_build)
   set(DEEPEEL_DIR "${PROJECT_SOURCE_DIR}" CACHE PATH "deepeel checkout")
   add_subdirectory("${M0BOY_DIR}" "${CMAKE_BINARY_DIR}/m0boy" EXCLUDE_FROM_ALL)
 endif()
+include("${M0BOY_DIR}/cmake/machines.cmake")   # m0boy_machine(): the consoles, declared by m0boy
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)   # positional Pending/Task literals leave their trailing fields zero on purpose
 # --- the m0boy Mega Drive machine (MdFull, 68000 + bus) ----------------------
 set(DP_MD_RUNTIME "${M0BOY_DIR}/targets/megadrive/runtime")
@@ -126,13 +151,12 @@ string(REPLACE "    if (m->no_audio) return;\n" "" DP_MD_AUDIO "${DP_MD_AUDIO}")
 string(REPLACE "    if (m->no_z80) return;\n" "" DP_MD_AUDIO "${DP_MD_AUDIO}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c"
   "#include \"md_full.h\"\nvoid dp_md_z80_begin(MdFull *, z80_t *);\nvoid dp_md_z80_end(MdFull *);\nint dp_md_z80_observed(MdFull *);\nvoid dp_md_z80_rom_read(MdFull *, uint32_t);\nvoid dp_md_sound_store(MdFull *, uint16_t, uint8_t);\n${DP_MD_AUDIO}")
-add_library(dp_mdmach_lib STATIC
-  ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_cpu.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_bus.c
-  ${DP_MD_RUNTIME}/md_full_video.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c
-  ${DP_MD_RUNTIME}/md_ym2612.c ${DP_MD_Z80}/z80.c
-  src/mach/mdmach.c src/mach/mdrom.c)
-target_compile_definitions(dp_mdmach_lib PRIVATE MD_TRACE MD_THREAD_LOCAL=__thread)
-target_include_directories(dp_mdmach_lib PUBLIC src/mach PRIVATE ${DP_MD_RUNTIME} ${DP_MD_Z80})
+add_library(dp_mdmach_lib STATIC src/mach/mdmach.c src/mach/mdrom.c)
+m0boy_machine(dp_mdmach_lib megadrive TRACE SWAP
+  megadrive/runtime/md_full_cpu.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_cpu.c
+  SWAP megadrive/runtime/md_full_bus.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_bus.c
+  SWAP megadrive/runtime/md_full_audio.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c)
+target_include_directories(dp_mdmach_lib PUBLIC src/mach)
 target_compile_options(dp_mdmach_lib PRIVATE -w)
 
 set(DP_MACHINES "18" CACHE STRING "compiled m0boy machine instances (session workers)")
@@ -433,7 +457,6 @@ add_executable(lr_dsy EXCLUDE_FROM_ALL tools/lr_dsy.c)
 target_link_libraries(lr_dsy PRIVATE deepeel_core)
 
 add_library(deepeel_z80 STATIC
-  ${M0BOY_DIR}/targets/sg1000/runtime/z80.c
   src/cpu/z80/z80.c
   src/cpu/z80/z80_isa.c
   src/mach/sega_machine.c
@@ -441,32 +464,22 @@ add_library(deepeel_z80 STATIC
   src/cpu/z80/provenance.c
   src/cpu/z80/command.c
   src/platform/sega/sega.c)
-target_include_directories(deepeel_z80 PUBLIC
-  ${M0BOY_DIR}/targets/sg1000/runtime src)
-add_library(deepeel_sg STATIC
-  ${M0BOY_DIR}/targets/sg1000/runtime/sg1000.c
-  ${M0BOY_DIR}/targets/sg1000/runtime/sg_audio.c
-  ${M0BOY_DIR}/targets/sg1000/runtime/tms9918.c
-  src/platform/sega/backend_sg.c)
+target_include_directories(deepeel_z80 PUBLIC src)
+m0boy_machine(deepeel_z80 z80 PUBLIC_HEADERS)
+add_library(deepeel_sg STATIC src/platform/sega/backend_sg.c)
+m0boy_machine(deepeel_sg sg1000)
 target_compile_definitions(deepeel_sg PRIVATE
   machine=dp_sg_machine sg_stack_limit=dp_sg_stack_limit
   sg_sync=dp_sg_sync sg_event=dp_sg_event sg_halt=dp_sg_halt
   sg_exec=dp_sg_exec sg_interp_block=dp_sg_interp_block sg_step=dp_sg_step)
-target_include_directories(deepeel_sg PRIVATE ${M0BOY_DIR}/targets/common/runtime)
 target_link_libraries(deepeel_sg PUBLIC deepeel_z80)
 set(DP_GG_VDP_SOURCE ${GEN}/dp_gg_vdp.c)
 add_custom_command(OUTPUT ${DP_GG_VDP_SOURCE}
   COMMAND ${CMAKE_COMMAND} -DINPUT=${M0BOY_DIR}/targets/gamegear/runtime/gg_vdp.c
     -DOUTPUT=${DP_GG_VDP_SOURCE} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_gg_instrument.cmake
   DEPENDS ${M0BOY_DIR}/targets/gamegear/runtime/gg_vdp.c cmake/dp_gg_instrument.cmake VERBATIM)
-add_library(deepeel_gg STATIC
-  ${M0BOY_DIR}/targets/gamegear/runtime/gg.c
-  ${DP_GG_VDP_SOURCE}
-  ${M0BOY_DIR}/targets/gamegear/runtime/gg_psg.c
-  src/platform/sega/backend_gg.c)
-target_include_directories(deepeel_gg PRIVATE
-  ${M0BOY_DIR}/targets/gamegear/runtime ${M0BOY_DIR}/targets/common/runtime)
-target_compile_definitions(deepeel_gg PRIVATE GG_ROM_TRACE=1)
+add_library(deepeel_gg STATIC src/platform/sega/backend_gg.c)
+m0boy_machine(deepeel_gg gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
 target_link_libraries(deepeel_gg PUBLIC deepeel_z80)
 # A separate MSX1 instance: shared Z80 CPU, distinct SG/TMS/AY runtime symbols.
 set(DP_MSX_SOURCE ${GEN}/dp_msx_runtime.c)
@@ -476,16 +489,9 @@ add_custom_command(OUTPUT ${DP_MSX_SOURCE}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_msx_instrument.cmake
   DEPENDS ${M0BOY_DIR}/targets/msx/runtime/msx.c cmake/dp_msx_instrument.cmake
   VERBATIM)
-add_library(deepeel_msx_raw STATIC
-  ${M0BOY_DIR}/targets/sg1000/runtime/sg1000.c
-  ${M0BOY_DIR}/targets/sg1000/runtime/tms9918.c
-  ${DP_MSX_SOURCE}
-  ${M0BOY_DIR}/targets/msx/runtime/msx_ay.c
-  src/platform/msx/backend.c src/platform/msx/registry.c)
-target_compile_definitions(deepeel_msx_raw PRIVATE SG_MSX=1 SG_MSX_RAM=65536)
-target_include_directories(deepeel_msx_raw PRIVATE
-  ${M0BOY_DIR}/targets/sg1000/runtime ${M0BOY_DIR}/targets/common/runtime
-  ${M0BOY_DIR}/targets/msx/runtime ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
+add_library(deepeel_msx_raw STATIC src/platform/msx/backend.c src/platform/msx/registry.c)
+m0boy_machine(deepeel_msx_raw msx SWAP msx/runtime/msx.c ${DP_MSX_SOURCE})
+target_include_directories(deepeel_msx_raw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
 set(DP_MSX_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_msx.a)
 add_custom_command(OUTPUT ${DP_MSX_ARCHIVE}
   BYPRODUCTS ${DP_MSX_ARCHIVE}.syms
@@ -506,15 +512,9 @@ target_link_libraries(deepeel_sega PUBLIC ZLIB::ZLIB)
 # the PC Master System panel: no GG window crop, no filter — gg.h) — the
 # fidelity bench plays the SMS profile on the console's own screen. Same
 # namespacing technique: every global prefixed dp_sms_, backend getter renamed.
-add_library(deepeel_sms_raw STATIC
-  ${M0BOY_DIR}/targets/gamegear/runtime/gg.c
-  ${DP_GG_VDP_SOURCE}
-  ${M0BOY_DIR}/targets/gamegear/runtime/gg_psg.c
-  src/platform/sega/backend_gg.c)
-target_compile_definitions(deepeel_sms_raw PRIVATE GG_ROM_TRACE=1 GG_OUT_WIDTH=256 dp_sega_backend_gg=dp_sega_backend_sms)
-target_include_directories(deepeel_sms_raw PRIVATE
-  ${M0BOY_DIR}/targets/gamegear/runtime ${M0BOY_DIR}/targets/common/runtime
-  ${M0BOY_DIR}/targets/sg1000/runtime)
+add_library(deepeel_sms_raw STATIC src/platform/sega/backend_gg.c)
+m0boy_machine(deepeel_sms_raw gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
+target_compile_definitions(deepeel_sms_raw PRIVATE GG_OUT_WIDTH=256 dp_sega_backend_gg=dp_sega_backend_sms)
 # dp_embed_runtime(NAME RAW ARCHIVE PREFIX PATTERNS [ALL])
 # Prefixes every matching global of the raw runtime object library with objcopy (the MSX/Sega
 # technique) into ARCHIVE, and adds the custom target dp_<NAME>_runtime that produces it.
@@ -544,12 +544,12 @@ target_link_libraries(deepeel_sega PUBLIC deepeel_sms)
 # Thread-local flavour of each Sega-family runtime (kernel workers): the same sources compiled
 # with M0_TL=__thread, so one backend instance serves any number of worker threads, each with its
 # own machine.  The globals are namespaced (dp_<id>t_) so they never meet the plain runtimes.
-function(dp_sega_tls_flavour ID PREFIX PATTERNS)
+function(dp_sega_tls_flavour ID PREFIX PATTERNS ADAPTER)
   set(RAW deepeel_${ID}t_raw)
   set(ARCH ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_${ID}t.a)
-  add_library(${RAW} STATIC ${ARGN})
+  add_library(${RAW} STATIC ${ADAPTER})
+  m0boy_machine(${RAW} ${ARGN})
   target_compile_definitions(${RAW} PRIVATE M0_TL=__thread M0_NO_INPUT_PROBE ${DP_TLS_DEFS_${ID}})
-  target_include_directories(${RAW} PRIVATE ${DP_TLS_INCS_${ID}})
   add_custom_command(OUTPUT ${ARCH}
     BYPRODUCTS ${ARCH}.syms
     COMMAND ${CMAKE_COMMAND} -DNM=${DP_NM} -DOBJCOPY=${DP_OBJCOPY}
@@ -563,73 +563,44 @@ function(dp_sega_tls_flavour ID PREFIX PATTERNS)
   add_dependencies(deepeel_${ID}t dp_${ID}t_runtime)
   target_link_libraries(deepeel_sega PUBLIC deepeel_${ID}t)
 endfunction()
-set(DP_TLS_DEFS_gg GG_ROM_TRACE=1 dp_sega_backend_gg=dp_sega_backend_ggt)
-set(DP_TLS_INCS_gg ${M0BOY_DIR}/targets/gamegear/runtime ${M0BOY_DIR}/targets/common/runtime ${M0BOY_DIR}/targets/sg1000/runtime)
+set(DP_TLS_DEFS_gg dp_sega_backend_gg=dp_sega_backend_ggt)
 dp_sega_tls_flavour(gg dp_ggt_ "machine|sg[A-Za-z0-9_]*|gg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*"
-  ${M0BOY_DIR}/targets/gamegear/runtime/gg.c ${DP_GG_VDP_SOURCE} ${M0BOY_DIR}/targets/gamegear/runtime/gg_psg.c src/platform/sega/backend_gg.c)
+  src/platform/sega/backend_gg.c gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
 # 256-column Master System flavour of the GG runtime for the live watch (the Game Gear flavour box-filters to 160)
-set(DP_TLS_DEFS_sms GG_ROM_TRACE=1 GG_OUT_WIDTH=256 dp_sega_backend_gg=dp_sega_backend_smst)
-set(DP_TLS_INCS_sms ${M0BOY_DIR}/targets/gamegear/runtime ${M0BOY_DIR}/targets/common/runtime ${M0BOY_DIR}/targets/sg1000/runtime)
+set(DP_TLS_DEFS_sms GG_OUT_WIDTH=256 dp_sega_backend_gg=dp_sega_backend_smst)
 dp_sega_tls_flavour(sms dp_smst_ "machine|sg[A-Za-z0-9_]*|gg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*"
-  ${M0BOY_DIR}/targets/gamegear/runtime/gg.c ${DP_GG_VDP_SOURCE} ${M0BOY_DIR}/targets/gamegear/runtime/gg_psg.c src/platform/sega/backend_gg.c)
+  src/platform/sega/backend_gg.c gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
 set(DP_TLS_DEFS_sg dp_sega_backend_sg=dp_sega_backend_sgt)
-set(DP_TLS_INCS_sg ${M0BOY_DIR}/targets/common/runtime ${M0BOY_DIR}/targets/sg1000/runtime)
 dp_sega_tls_flavour(sg dp_sgt_ "machine|sg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*"
-  ${M0BOY_DIR}/targets/sg1000/runtime/sg1000.c ${M0BOY_DIR}/targets/sg1000/runtime/sg_audio.c ${M0BOY_DIR}/targets/sg1000/runtime/tms9918.c src/platform/sega/backend_sg.c)
-set(DP_TLS_DEFS_msx SG_MSX=1 SG_MSX_RAM=65536 dp_msx_backend=dp_msx_backendt)
-set(DP_TLS_INCS_msx ${M0BOY_DIR}/targets/sg1000/runtime ${M0BOY_DIR}/targets/common/runtime ${M0BOY_DIR}/targets/msx/runtime ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
+  src/platform/sega/backend_sg.c sg1000)
+set(DP_TLS_DEFS_msx dp_msx_backend=dp_msx_backendt)
 dp_sega_tls_flavour(msx dp_msxt_ "machine|sg_[A-Za-z0-9_]*|sg1000_[A-Za-z0-9_]*|tms[A-Za-z0-9_]*|msx_[A-Za-z0-9_]*|dp_msx_(info|observe|bios_[a-z_]*|init|close|cpu|read|write|in|out|advance|rom_index|ram_index|state_size|save|load|buttons|return)"
-  ${M0BOY_DIR}/targets/sg1000/runtime/sg1000.c ${M0BOY_DIR}/targets/sg1000/runtime/tms9918.c ${DP_MSX_SOURCE} ${M0BOY_DIR}/targets/msx/runtime/msx_ay.c src/platform/msx/backend.c)
+  src/platform/msx/backend.c msx SWAP msx/runtime/msx.c ${DP_MSX_SOURCE})
+target_include_directories(deepeel_msxt_raw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
 target_link_libraries(deepeel_sega PUBLIC deepeel_sg deepeel_gg deepeel_msx deepeel_sms deepeel_z80 Threads::Threads)
 target_link_libraries(deepeel_lib PUBLIC deepeel_sega)
 # --- the m0boy NES machine (6502 + PPU + APU runtime) ------------------------
 # The runtime's globals (`machine`, nes_*/apu_*/ppu_*) are namespaced with
 # objcopy — the MSX/Sega technique — so they cannot collide with the other
 # embedded runtimes (the GG runtime exports its own `machine`).
-set(DP_NES_RUNTIME "${M0BOY_DIR}/targets/nes/runtime")
-if(NOT EXISTS "${DP_NES_RUNTIME}/nes_trace.h" OR NOT EXISTS "${DP_NES_RUNTIME}/6502.c")
-  message(FATAL_ERROR "M0BOY_DIR must provide targets/nes/runtime with the NES_TRACE hooks")
-endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${DP_NES_RUNTIME}/6502.c" "${DP_NES_RUNTIME}/nes.c")
-file(READ "${DP_NES_RUNTIME}/6502.c" DP_NES_CPU)
-file(READ "${DP_NES_RUNTIME}/nes.c" DP_NES_NES)
-if(NOT DP_NES_CPU MATCHES "if \\(nes_trace\\.stop\\)")
-  message(FATAL_ERROR "m0boy NES core lost the trace stop point; update deepeel's machine bridge")
-endif()
-if(NOT DP_NES_NES MATCHES "nes_frame_rest")
-  message(FATAL_ERROR "m0boy NES frame lost the resumable entry point; update deepeel's machine bridge")
-endif()
 add_library(deepeel_nes_raw STATIC
   src/cpu/m6502/m6502.c
   src/cpu/m6502/m6502_isa.c
   src/mach/nesmach.c
   src/mach/nes_machine.c
   src/platform/nes/registry.c
-  src/platform/nes/tas.c
-  ${DP_NES_RUNTIME}/6502.c
-  ${DP_NES_RUNTIME}/nes.c
-  ${DP_NES_RUNTIME}/apu.c
-  ${DP_NES_RUNTIME}/ppu.c)
-target_compile_definitions(deepeel_nes_raw PRIVATE NES_TRACE NES_PPU_REFERENCE M0_TL=__thread M0_NO_INPUT_PROBE)
-target_include_directories(deepeel_nes_raw PUBLIC src
-  ${DP_NES_RUNTIME} "${M0BOY_DIR}/targets/common/runtime")
+  src/platform/nes/tas.c)
+target_include_directories(deepeel_nes_raw PUBLIC src)
+m0boy_machine(deepeel_nes_raw nes TRACE PUBLIC_HEADERS)
 set(DP_NES_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_nes.a)
 dp_embed_runtime(nes deepeel_nes_raw ${DP_NES_ARCHIVE} dp_nesrt_ "machine|nes_[A-Za-z0-9_]*|apu_[A-Za-z0-9_]*|ppu_[A-Za-z0-9_]*")
 add_library(deepeel_nes STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_nes PROPERTIES IMPORTED_LOCATION ${DP_NES_ARCHIVE})
 add_dependencies(deepeel_nes dp_nes_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_z80 deepeel_nes deepeel_core)
-set(DP_PCE_RUNTIME "${M0BOY_DIR}/targets/pce/runtime")
-add_library(deepeel_pce_runtime STATIC
-  src/mach/pcemach.c
-  ${DP_PCE_RUNTIME}/huc6280.c
-  ${DP_PCE_RUNTIME}/vdc.c
-  ${DP_PCE_RUNTIME}/psg.c)
-target_include_directories(deepeel_pce_runtime PUBLIC src ${DP_PCE_RUNTIME}
-  "${M0BOY_DIR}/targets/common/runtime"
-  PRIVATE include)
-target_compile_definitions(deepeel_pce_runtime PRIVATE PCE_TRACE M0_TL=__thread M0_NO_INPUT_PROBE)
+add_library(deepeel_pce_runtime STATIC src/mach/pcemach.c)
+target_include_directories(deepeel_pce_runtime PUBLIC src PRIVATE include)
+m0boy_machine(deepeel_pce_runtime pce TRACE PUBLIC_HEADERS)
 add_library(deepeel_pce STATIC
   src/platform/pce/hucdec.c
   src/mach/pce_machine.c
@@ -646,27 +617,15 @@ target_link_libraries(deepeel_lib PUBLIC deepeel_pce)
 # thread-local machine global (M0_TL), then the whole archive is prefixed
 # dp_ngp_ so the names cannot meet the other embedded runtimes (the GG one
 # exports its own `machine`, and the sound Z80 shares the SG-1000 core).
-set(DP_NGP_RUNTIME "${M0BOY_DIR}/targets/ngp/runtime")
-if(NOT EXISTS "${DP_NGP_RUNTIME}/ngp.c" OR NOT EXISTS "${DP_NGP_RUNTIME}/ngp_trace.h")
-  message(FATAL_ERROR "M0BOY_DIR must provide targets/ngp/runtime with the NGP_TRACE hooks")
-endif()
 set(DP_NGP_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_ngp.a)
 add_library(deepeel_ngp_raw STATIC
   src/cpu/tlcs900/tlcs900.c
   src/mach/ngp_isa.c
   src/mach/ngp_machine.c
   src/mach/ngpmach.c
-  src/platform/ngp/registry.c
-  ${DP_NGP_RUNTIME}/ngp.c
-  ${DP_NGP_RUNTIME}/ngp_cpu.c
-  ${DP_NGP_RUNTIME}/ngp_gfx.c
-  ${DP_NGP_RUNTIME}/ngp_psg.c
-  ${DP_NGP_RUNTIME}/ngp_z80.c
-  ${DP_NGP_RUNTIME}/ngp_bios.c
-  ${DP_MD_Z80}/z80.c)
-target_compile_definitions(deepeel_ngp_raw PRIVATE NGP_TRACE M0_TL=__thread)
-target_include_directories(deepeel_ngp_raw PUBLIC src
-  ${DP_NGP_RUNTIME} ${DP_MD_Z80} "${M0BOY_DIR}/targets/common/runtime")
+  src/platform/ngp/registry.c)
+target_include_directories(deepeel_ngp_raw PUBLIC src)
+m0boy_machine(deepeel_ngp_raw ngp TRACE PUBLIC_HEADERS)
 target_link_libraries(deepeel_ngp_raw PUBLIC deepeel_core)
 dp_embed_runtime(ngp deepeel_ngp_raw ${DP_NGP_ARCHIVE} dp_ngp_ "machine|ngp_[A-Za-z0-9_]*|z80_[A-Za-z0-9_]*")
 add_library(deepeel_ngp STATIC IMPORTED GLOBAL)
@@ -680,35 +639,17 @@ target_link_libraries(deepeel_lib PUBLIC deepeel_ngp)
 # that the bridge installs per observer.  The archive is prefixed dp_ws_ so
 # the runtime's ws_* symbols cannot meet anything else; the bridge's own
 # dp_ws_* entry points are not matched by the prefix patterns (anchored).
-set(DP_WS_RUNTIME "${M0BOY_DIR}/targets/wonderswan/runtime")
-if(NOT EXISTS "${DP_WS_RUNTIME}/ws.c" OR NOT EXISTS "${DP_WS_RUNTIME}/ws_cpu.c")
-  message(FATAL_ERROR "M0BOY_DIR must provide targets/wonderswan/runtime (ws.c, ws_cpu.c)")
-endif()
-set(DP_DOS_RUNTIME "${M0BOY_DIR}/targets/dos/runtime")
 set(DP_WS_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_ws.a)
 add_library(deepeel_ws_raw STATIC
   src/cpu/v30mz/v30mz.c
   src/mach/dos_machine.c
-  ${DP_DOS_RUNTIME}/dos_le.c
-  ${DP_DOS_RUNTIME}/dos_x86.c
-  ${DP_DOS_RUNTIME}/dos_services.c
-  ${DP_DOS_RUNTIME}/dos_stk.c
-  ${DP_DOS_RUNTIME}/dos_assets.c
   src/mach/ws_isa.c
   src/mach/ws_machine.c
   src/mach/wsmach.c
-  src/platform/ws/registry.c
-  ${DP_WS_RUNTIME}/ws.c
-  ${DP_WS_RUNTIME}/ws_cpu.c
-  ${DP_WS_RUNTIME}/ws_video.c
-  ${DP_WS_RUNTIME}/ws_eeprom.c
-  ${DP_WS_RUNTIME}/ws_uart.c
-  ${DP_WS_RUNTIME}/ws_audio.c
-  ${DP_WS_RUNTIME}/ws_rtc.c
-  ${DP_WS_RUNTIME}/ws_flash.c)
-target_compile_definitions(deepeel_ws_raw PRIVATE WS_ENABLE_BIZHAWK_TIMING=1 WS_ENABLE_COLOR=1)
-target_include_directories(deepeel_ws_raw PUBLIC src
-  ${DP_WS_RUNTIME} ${DP_DOS_RUNTIME} "${M0BOY_DIR}/targets/wonderswan/host")
+  src/platform/ws/registry.c)
+target_include_directories(deepeel_ws_raw PUBLIC src)
+m0boy_machine(deepeel_ws_raw dos PUBLIC_HEADERS)
+m0boy_machine(deepeel_ws_raw wonderswan PUBLIC_HEADERS)
 target_link_libraries(deepeel_ws_raw PUBLIC deepeel_core)
 dp_embed_runtime(ws deepeel_ws_raw ${DP_WS_ARCHIVE} dp_ws_ "ws_[A-Za-z0-9_]*")
 add_library(deepeel_ws STATIC IMPORTED GLOBAL)
@@ -719,26 +660,13 @@ target_link_libraries(deepeel_lib PUBLIC deepeel_ws)
 # --- the m0boy GP32 machine (S3C2400 / ARM920T) ------------------------------
 # The runtime is a plain re-entrant library (every symbol carries its own
 # prefix): compiled as it is, with link time optimisation when available.
-set(DP_GP32_RUNTIME "${M0BOY_DIR}/targets/gp32/runtime")
-if(NOT EXISTS "${DP_GP32_RUNTIME}/s3c2400.c" OR NOT EXISTS "${DP_GP32_RUNTIME}/gp32_host.c")
-  message(FATAL_ERROR "M0BOY_DIR must provide targets/gp32/runtime (s3c2400.c, gp32_host.c)")
-endif()
 add_library(deepeel_gp32 STATIC
   src/mach/arm_isa.c
   src/mach/gp32_machine.c
   src/platform/gp32/pages.c
-  src/platform/gp32/registry.c
-  ${DP_GP32_RUNTIME}/s3c2400_bus.c
-  ${DP_GP32_RUNTIME}/arm920t.c
-  ${DP_GP32_RUNTIME}/s3c2400.c
-  ${DP_GP32_RUNTIME}/gp32_smc.c
-  ${DP_GP32_RUNTIME}/gp32_exec.c
-  ${DP_GP32_RUNTIME}/gp32_hle.c
-  ${DP_GP32_RUNTIME}/gp32_host.c
-  ${DP_GP32_RUNTIME}/gp32_state.c
-  ${DP_GP32_RUNTIME}/gp32_shot.c)
-target_compile_definitions(deepeel_gp32 PRIVATE GP32_SYNC_CARD="${DP_GP32_RUNTIME}/../sync_card.py")
-target_include_directories(deepeel_gp32 PUBLIC src ${DP_GP32_RUNTIME})
+  src/platform/gp32/registry.c)
+target_include_directories(deepeel_gp32 PUBLIC src)
+m0boy_machine(deepeel_gp32 gp32 PUBLIC_HEADERS)
 target_link_libraries(deepeel_gp32 PUBLIC deepeel_core ZLIB::ZLIB m)
 # DP_HAS_LTO is checked at the top of the file; this target follows the tree's
 # global choice (off when embedded, see above).
@@ -757,33 +685,7 @@ endif()
 target_sources(deepeel_lib PRIVATE src/mach/neogeo_machine.c src/mach/neogeo_dsy.c src/mach/neogeo_profile.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 
-# Saturn shares m0boy's runtime. The optional movie build patches a private copy.
-option(DP_SATURNUS_TAS_COMPAT "Use experimental Saturnus VRAM timing for TAS replay" OFF)
-if(DP_SATURNUS_TAS_COMPAT AND TARGET m0boy_saturn_runtime)
-  message(FATAL_ERROR "DP_SATURNUS_TAS_COMPAT requires a deepeel-owned Saturn runtime target")
-endif()
-if(NOT TARGET m0boy_saturn_runtime)
-  set(dp_saturn_runtime "${M0BOY_DIR}/targets/saturn/runtime")
-  if(DP_SATURNUS_TAS_COMPAT)
-    set(dp_saturn_copy "${CMAKE_CURRENT_BINARY_DIR}/saturnus-tas-runtime")
-    set(dp_saturn_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-saturnus-tas-compat.patch")
-    file(GLOB dp_saturn_sources CONFIGURE_DEPENDS
-      "${dp_saturn_runtime}/*.c" "${dp_saturn_runtime}/*.h" "${dp_saturn_runtime}/CMakeLists.txt")
-    foreach(dp_saturn_source IN LISTS dp_saturn_sources)
-      get_filename_component(dp_saturn_name "${dp_saturn_source}" NAME)
-      configure_file("${dp_saturn_source}" "${dp_saturn_copy}/${dp_saturn_name}" COPYONLY)
-    endforeach()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${dp_saturn_patch}")
-    execute_process(COMMAND patch --batch --forward -p1 -i "${dp_saturn_patch}"
-      WORKING_DIRECTORY "${dp_saturn_copy}" RESULT_VARIABLE dp_saturn_patch_result)
-    if(NOT dp_saturn_patch_result EQUAL 0)
-      message(FATAL_ERROR "Saturnus TAS compatibility patch failed for ${dp_saturn_runtime}")
-    endif()
-    set(dp_saturn_runtime "${dp_saturn_copy}")
-    set(SATURN_NEIGHBOR_TARGETS "${M0BOY_DIR}/targets")
-  endif()
-  add_subdirectory("${dp_saturn_runtime}" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
-endif()
+# Saturn shares m0boy's runtime (declared with m0boy's libraries above).
 target_sources(deepeel_lib PRIVATE
   src/mach/saturn_machine.c
   src/mach/sh2_isa.c
@@ -849,15 +751,10 @@ foreach(t IN LISTS dp_targets)
 endforeach()
 
 # SNES uses the common campaign, coverage kernel and live window.
-set(DP_SNES_RUNTIME "${M0BOY_DIR}/targets/snes/runtime")
-if(EXISTS "${DP_SNES_RUNTIME}/snes_sa1.c")
-  add_library(deepeel_snes STATIC src/mach/snes_machine.c
-    "${DP_SNES_RUNTIME}/snes.c" "${DP_SNES_RUNTIME}/snes_cpu.c"
-    "${DP_SNES_RUNTIME}/snes_ppu.c" "${DP_SNES_RUNTIME}/snes_smp.c"
-    "${DP_SNES_RUNTIME}/snes_dsp.c" "${DP_SNES_RUNTIME}/snes_dsp1.c"
-    "${DP_SNES_RUNTIME}/snes_fx.c" "${DP_SNES_RUNTIME}/snes_sa1.c")
-  target_compile_definitions(deepeel_snes PRIVATE SNES_TRACE machine=dp_snes_runtime_machine)
-  target_include_directories(deepeel_snes PRIVATE "${DP_SNES_RUNTIME}" "${M0BOY_DIR}/targets/common/runtime")
+if(EXISTS "${M0BOY_TARGETS_DIR}/snes/runtime/snes_sa1.c")
+  add_library(deepeel_snes STATIC src/mach/snes_machine.c)
+  m0boy_machine(deepeel_snes snes TRACE)
+  target_compile_definitions(deepeel_snes PRIVATE machine=dp_snes_runtime_machine)
   target_compile_definitions(deepeel_lib PRIVATE DP_HAS_SNES)
   target_link_libraries(deepeel_lib PUBLIC deepeel_snes)
 endif()
