@@ -10,6 +10,7 @@
 #include "backend.h"
 #include "../../gui/fbwatch.h"
 #include "tas.h"
+#include "../../core/tasopen.h"
 #include "../msx/msx.h"
 #include "../msx/explore.h"
 #include "../../explore/coverage_defaults.h"
@@ -116,6 +117,22 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
     const DpSegaBackend *b=msx?dp_msx_backend():!strcmp(s->id,"sg")?dp_sega_backend_sg():core_sms_wide?dp_sega_backend_smst():dp_sega_backend_gg();
     int init_arg=msx?o->msx_mapper:!strcmp(s->id,"sms");   // the backend's mode flag: Master System or Game Gear
     if(msx && (size>0x100000 || o->msx_mapper<DP_MSX_AUTO || o->msx_mapper>DP_MSX_KONAMI_SCC)) return 0;
+    // the movie opens before the machine exists: its recorder's settings are read at init
+    static DpSegaTas tas;
+    dp_sega_tas_free(&tas);
+    DpCoreConfig opened=*kcfg;
+    if(o->tas_path && o->tas_path[0]) {
+        char terr[512]="", path[4096];
+        const DpTasRequest rq={ s->id, core_rom_name, rom, size, o->tas_path };
+        if(!dp_tas_resolve(o->tas_path,path,sizeof path,terr,sizeof terr) || !dp_tas_check(&rq,path,opened.tas_any_rom,terr,sizeof terr) ||
+           !dp_sega_tas_load(path,&tas,terr,sizeof terr) || !dp_tas_source(&rq,path,tas.frames,&opened,terr,sizeof terr)) {
+            fprintf(stderr,"deepeel %s: --tas: %s\n",s->id,terr);
+            dp_sega_tas_free(&tas);
+            return 0;
+        }
+        // the release comes from TASVideos, not from the movie header
+        if(opened.tas_emu && !strncmp(opened.tas_emu,"BizHawk ",8)) tas.smshawk_1114=strstr(opened.tas_emu,"1.11.4")!=NULL;
+    }
     if(!b || b->init(rom,size,NULL,init_arg)!=1) return 0;
     DpMachine *m=dp_machine_sega(b); if(!m) return 0;
     m->plat=dp_platform_sega(s);
@@ -131,7 +148,7 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
     core_is_msx=msx;
     core_is_sg=!strcmp(s->id,"sg");
     dp_machine_sega_source(m,rom,size,sega_core_pick);
-    DpCoreConfig cfg=*kcfg; cfg.jobs=o->jobs>1?(unsigned)o->jobs:1; cfg.adaptive=core_jobs_auto;
+    DpCoreConfig cfg=opened; cfg.jobs=o->jobs>1?(unsigned)o->jobs:1; cfg.adaptive=core_jobs_auto;
     if(o->max_total) cfg.max_total=o->max_total;
     if(o->max_steps) cfg.max_path_steps=o->max_steps;
     cfg.fork_site_cap=o->fork_cap; if(cfg.queue_auto) cfg.queue_max=o->queue_max;   // an explicit --queue-max was read by the kernel parser (queue_auto 0): keep it
@@ -160,15 +177,9 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
         cfg.hooks=&core_sega_hooks;
     }
     { DpCoreConfig own=cfg; dp_core_profile(&own,s->id); if(cfg.visits_per_pc<own.visits_per_pc) cfg.visits_per_pc=own.visits_per_pc; }
-    DpSegaTas tas; memset(&tas,0,sizeof tas);
-    if(o->tas_path && o->tas_path[0]) {
-        char terr[256]="";
-        if(dp_sega_tas_load(o->tas_path,&tas,terr,sizeof terr)) {
-            cfg.tas_masks=tas.masks; cfg.tas_frames=tas.frames;
-            cfg.dsy_rom=core_rom_name; cfg.dsy_movie=o->tas_path;
-            dp_machine_sega_tas(m,!strcmp(s->id,"gg")||msx,!strcmp(s->id,"sms") && !cfg.random_movie?dp_sega_tas_smshawk_profile(&tas):0);
-        }
-        else fprintf(out,"tas: %s\n",terr);
+    if(tas.frames) {
+        cfg.tas_masks=tas.masks; cfg.tas_frames=tas.frames;
+        dp_machine_sega_tas(m,!strcmp(s->id,"gg")||msx,!strcmp(s->id,"sms") && !cfg.random_movie?dp_sega_tas_smshawk_profile(&tas):0);
     }
     DpCoreResult r;
     if(cfg.watch_every && !watch_dump) dp_fbwatch_start("deepeel sega watch");

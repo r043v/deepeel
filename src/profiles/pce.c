@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_pce = {
     .id = "pce",
+    .movie_platforms = " PCE PCECD SGX ",
     .cli = { "pce", "explore" },
     .systems = "PCE,SGX",
     .exts = " .pce .pcecd ",

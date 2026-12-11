@@ -503,6 +503,26 @@ int dp_tas_find_cgb_bios(DpTas *t, const char *rom_path, char *out, size_t outsz
     return find_cgb_bios(t, DP_FIRMWARE_DIR, 2, out, outsz);
 }
 
+// The one console left where a BIOS file is mandatory: a Gambatte CGB movie runs through the boot ROM.  An HLE of
+// that boot belongs here: set the post-boot state instead of loading the file, and drop the frames the real boot
+// takes with dp_tas_skip_boot (core/tasopen.h), as the Saturn HLE does.
+int dp_tas_gb_boot(DpTas *t, const char *rom_path, int cgb_cart, int cgb_build, char *err, size_t errsz) {
+    const char *bios = getenv("DEEPEEL_TAS_CGB_BIOS");
+    if (bios && *bios) {
+        if (!cgb_cart || !cgb_build) { snprintf(err, errsz, "CGB BIOS requires a CGB cartridge and a DP_GBL_CGB build"); return 0; }
+        if (!dp_tas_load_cgb_bios(t, bios, err, errsz) || !t->cgb_bios_loaded) return 0;
+        fprintf(stderr, "deepeel: CGB BIOS identity verified (%s)\n", bios);
+    } else if (cgb_build && cgb_cart && dp_tas_needs_cgb_bios(t)) {
+        static char found[4096];
+        if (!dp_tas_find_cgb_bios(t, rom_path, found, sizeof found)) {   // without its boot ROM the movie desyncs by construction
+            snprintf(err, errsz, "the movie needs a CGB boot ROM that was not found (2304 bytes, put it next to the ROM or in ~/.config/deepeel)");
+            return 0;
+        }
+        fprintf(stderr, "deepeel: CGB BIOS identity verified (%s)\n", found);
+    }
+    return 1;
+}
+
 uint8_t dp_tas_reference_pad(uint8_t pad) {
     return (uint8_t)(((pad & 0x40) >> 6) | ((pad & 0x80) >> 6) |
                     ((pad & 0x20) >> 3) | ((pad & 0x10) >> 1) |

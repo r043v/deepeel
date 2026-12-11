@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_ws = {
     .id = "ws",
+    .movie_platforms = " WSWAN WS ",
     .cli = { "ws", "explore" },
     .systems = "WSWAN",
     .exts = " .ws .wsc ",

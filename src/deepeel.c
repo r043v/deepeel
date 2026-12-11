@@ -69,6 +69,7 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "explore/seedset.h"
 #include "core/bizhawk.h"
 #include "core/tasdb.h"
+#include "core/tasopen.h"
 #include "core/desync.h"
 #include "core/domain_map.h"
 #include "mach/neogeo_machine.h"
@@ -711,39 +712,38 @@ static int cmd_explore(int argc, char **argv) {
             DpTas gt; memset(&gt, 0, sizeof gt);
             uint8_t *gmasks = NULL;
             if (scfg.tas_n >= 1) {   // GB pad (a1 b2 select4 start8 right16 left32 up64 down128) -> kernel mask; recorder sync profiles are not applied here
-                char terr[160] = "";
-                if (dp_tas_load(scfg.tas[0], &gt, terr, sizeof terr) && gt.frames) {
+                char terr[512] = "", gpath[4096];
+                // the GB reader compares ROMs itself (dp_tas_rom_match knows more formats): the common check gets the console only
+                const DpTasRequest rq = { "gb", path, NULL, 0, scfg.tas[0] };
+                int ok = dp_tas_resolve(scfg.tas[0], gpath, sizeof gpath, terr, sizeof terr) &&
+                         dp_tas_check(&rq, gpath, 1, terr, sizeof terr) && dp_tas_load(gpath, &gt, terr, sizeof terr);
+                if (ok && !gt.frames) { snprintf(terr, sizeof terr, "%s holds no input", gpath); ok = 0; }
+                if (ok) {
                     char why[256];
                     int match = dp_tas_rom_match(&gt, cart->rom, cart->rom_size, why, sizeof why);
                     if (match == 0 && !scfg.tas_any_rom) {   // another revision desyncs by construction
-                        fprintf(stderr, "deepeel: TAS %s refused: recorded on another ROM (%s); --tas-any-rom forces it\n", gt.source, why);
-                        dp_tas_free(&gt); memset(&gt, 0, sizeof gt);
+                        snprintf(terr, sizeof terr, "TAS %s refused: recorded on another ROM (%s); --tas-any-rom forces it", gt.source, why);
+                        ok = 0;
                     } else if (match == 1) fprintf(stderr, "deepeel: TAS %s: ROM identity verified (%s)\n", gt.source, why);
                 }
-                const char *bios = getenv("DEEPEEL_TAS_CGB_BIOS");
-                if (!(bios && *bios) && DP_GBL_COLOR_BUILD && (cart->rom[0x143] & 0x80) && dp_tas_needs_cgb_bios(&gt)) {
-                    static char found[4096];
-                    if (dp_tas_find_cgb_bios(&gt, path, found, sizeof found))
-                        fprintf(stderr, "deepeel: CGB BIOS identity verified (%s)\n", found);
-                    else {   // without its boot ROM the movie desyncs by construction
-                        fprintf(stderr, "deepeel: --tas: the movie needs a CGB boot ROM that was not found (2304 bytes, put it next to the ROM or in ~/.config/deepeel)\n");
-                        dp_tas_free(&gt); km->close(km);
-                        dp_results_free(&res); dp_cart_free(cart);
-                        return 1;
-                    }
-                } else if (bios && *bios) {
-                    if (!(cart->rom[0x143] & 0x80) ||
-                        !DP_GBL_COLOR_BUILD) {
-                        snprintf(terr, sizeof terr, "CGB BIOS requires a CGB cartridge and a DP_GBL_CGB build");
-                    } else if (dp_tas_load_cgb_bios(&gt, bios, terr, sizeof terr)) {
-                        fprintf(stderr, "deepeel: CGB BIOS identity verified (%s)\n", bios);
-                    }
-                    if (!gt.cgb_bios_loaded) {
-                        fprintf(stderr, "deepeel: --tas: %s\n", terr);
-                        dp_tas_free(&gt); km->close(km);
-                        dp_results_free(&res); dp_cart_free(cart);
-                        return 1;
-                    }
+                if (ok) ok = dp_tas_source(&rq, gpath, gt.timeline_frames, &gkcfg, terr, sizeof terr);
+                if (!ok) {
+                    fprintf(stderr, "deepeel: --tas: %s\n", terr);
+                    dp_tas_free(&gt); km->close(km);
+                    dp_results_free(&res); dp_cart_free(cart);
+                    return 2;
+                }
+                // BizHawk 2.3.2 Gambatte counts its RTC in CPU cycles: the API names the release, the movie gives the divisor offset
+                if (!gkcfg.random_movie && strstr(gkcfg.tas_emu, "2.3.2")) {
+                    char off[16];
+                    snprintf(off, sizeof off, "%d", gt.rtc_div_offset);
+                    setenv("DEEPEEL_TAS_RTCOFF", off, 0);
+                }
+                if (!dp_tas_gb_boot(&gt, path, (cart->rom[0x143] & 0x80) != 0, DP_GBL_COLOR_BUILD, terr, sizeof terr)) {
+                    fprintf(stderr, "deepeel: --tas: %s\n", terr);
+                    dp_tas_free(&gt); km->close(km);
+                    dp_results_free(&res); dp_cart_free(cart);
+                    return 1;
                 }
                 if (gt.frames && (gmasks = malloc(gt.frames))) {
                     for (uint32_t f = 0; f < gt.frames; f++)
@@ -758,16 +758,12 @@ static int cmd_explore(int argc, char **argv) {
                     }
                     gkcfg.tas_masks = gmasks; gkcfg.tas_frames = gt.frames;
                     gkcfg.tas_timeline_frames = gt.timeline_frames;
-                    gkcfg.dsy_rom = path; gkcfg.dsy_movie = scfg.tas[0];
                     // the recorder's sync profile, for a replay only: --random-movie takes the pad masks and leaves the machine alone
                     // (the profile restarts the boot ROM and rewrites RAM, which kills a run started from a saved state)
                     if (!gkcfg.random_movie) dp_machine_gb_set_tas(km, &gt);
-                    if (gkcfg.tas_summary) {   // summary picture identity: movie, ROM, source emulator (TASVideos API), profile applied
-                        static char prof[200], emu[96]; const char *mb = strrchr(scfg.tas[0], '/'), *rb = strrchr(path, '/');
-                        if (!gkcfg.tas_name) gkcfg.tas_name = mb ? mb + 1 : scfg.tas[0];
-                        if (!gkcfg.tas_rom) gkcfg.tas_rom = rb ? rb + 1 : path;
-                        if (!gkcfg.tas_profile) { dp_tas_profile(&gt, prof, sizeof prof); gkcfg.tas_profile = prof; }
-                        if (!gkcfg.tas_emu) { dp_tasshot_emu(path, gt.timeline_frames, scfg.tas[0], emu, sizeof emu); gkcfg.tas_emu = emu; }
+                    if (gkcfg.tas_summary && !gkcfg.tas_profile) {   // the summary picture names the sync profile applied
+                        static char prof[200];
+                        dp_tas_profile(&gt, prof, sizeof prof); gkcfg.tas_profile = prof;
                     }
                 } else fprintf(stderr, "deepeel: --tas: %s\n", terr);
             }
@@ -1241,6 +1237,12 @@ static int cmd_nes(int argc, char **argv) {
     opt.music_seed_count = (unsigned)mn;
     if (use_core) {
         char err[128] = "";
+        DpMovie kmov = {0};
+        if (opt.tas_count > 0) {   // first movie replays in the kernel (m->frame counts the frames)
+            const DpTasRequest rq = { "nes", path, data, size, opt.tas_paths[0] };
+            char terr[512] = "";
+            if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel nes: --tas: %s\n", terr); free(mseeds); free(data); return 2; }
+        }
         DpMachine *km = dp_machine_nes(data, size, mapper, err, sizeof err);
         if (!km) { fprintf(stderr, "deepeel: --core: %s\n", err); free(data); return 1; }
         if (mn) {   // each seed's pc is the window this dump already shows (both
@@ -1260,12 +1262,6 @@ static int cmd_nes(int argc, char **argv) {
         if (opt.queue_max) { kcfg.queue_max = opt.queue_max; kcfg.queue_auto = 0; }
         kcfg.hooks = dp_machine_nes_hooks();
         kcfg.snap_cov = argv_cov(argc, argv);
-        DpMovie kmov; memset(&kmov, 0, sizeof kmov);
-        if (opt.tas_count > 0) {   // first movie replays in the kernel (m->frame counts the frames)
-            char terr[160] = "";
-            if (dp_movie_load("nes", opt.tas_paths[0], &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; kcfg.dsy_rom = path; kcfg.dsy_movie = opt.tas_paths[0]; }
-            else fprintf(stderr, "deepeel: --tas: %s\n", terr);
-        }
         DpCoreResult kr;
         size_t prg = dp_machine_nes_prg_size(km);
         kcfg.rom_image = dp_machine_nes_prg(km); kcfg.rom_image_size = prg;   // B8/C3: the PRG image for the speculative gaps
@@ -1422,11 +1418,15 @@ static int cmd_pce(int argc, char **argv) {
         if (opt.max_steps) kcfg.max_path_steps = opt.max_steps;
         if (opt.fork_cap) kcfg.fork_site_cap = opt.fork_cap;
         if (opt.queue_max) { kcfg.queue_max = opt.queue_max; kcfg.queue_auto = 0; }
-        DpMovie kmov; memset(&kmov, 0, sizeof kmov);
-        if (opt.tas_count > 0) {
-            char terr[160] = "";
-            if (dp_movie_load("pce", opt.tas_paths[0], &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; kcfg.dsy_rom = path; kcfg.dsy_movie = opt.tas_paths[0]; }
-            else fprintf(stderr, "deepeel: --tas: %s\n", terr);
+        DpMovie kmov = {0};
+        if (opt.tas_count > 0) {   // a CD image has no ROM hash to compare
+            const DpTasRequest rq = { "pce", path, cd ? NULL : data, size, opt.tas_paths[0] };
+            char terr[512] = "";
+            if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) {
+                fprintf(stderr, "deepeel pce: --tas: %s\n", terr);
+                km->close(km); seedset_free(&kseeds); dp_music_seeds_kernel_free(&mks); free(mseeds); free(data);
+                return 2;
+            }
         }
         DpCoreResult kr;
         kcfg.watch_every = opt.watch_every;
@@ -1485,26 +1485,16 @@ static int cmd_snes(int argc, char **argv) {
         return 2;
     }
     DpMovie movie = {0};
-    char emu[80], error[256];
+    char error[512];
     if (tas) {
-        if (!dp_movie_load("snes", tas, &movie, error, sizeof error)) {
+        const DpTasRequest rq = { "snes", rom, image, size, tas };
+        if (!dp_tas_open(&rq, &cfg, &movie, error, sizeof error)) {
             fprintf(stderr, "deepeel snes: %s\n", error);
             free(image);
             return 2;
         }
-        dp_tasshot_emu(rom, movie.frames, tas, emu, sizeof emu);
-        if (!*emu) {
-            fprintf(stderr, "deepeel snes: TASVideos could not resolve %s (%u frames)\n", tas, movie.frames);
-            dp_movie_free(&movie);
-            free(image);
-            return 2;
-        }
-        fprintf(stderr, "deepeel snes: replay %s (%u frames, source %s)\n", tas, movie.frames, emu);
-        cfg.tas_masks32 = movie.masks;
-        cfg.tas_frames = movie.frames;
-        cfg.tas_emu = emu;
-        cfg.dsy_rom = rom; cfg.dsy_movie = tas;
     }
+    const char *emu = cfg.tas_emu ? cfg.tas_emu : "";
     cfg.rom_image = image + header;
     cfg.rom_image_size = size - header;
     extern DpMachine *dp_machine_snes(const uint8_t *, uint32_t, const DpMovie *, unsigned, int, unsigned, uint32_t, int, int, int, int);
@@ -1783,23 +1773,18 @@ static int cmd_neogeo(int argc, char **argv)
         else { fprintf(stderr, "deepeel neogeo: unknown or incomplete option %s\n", arg); return 2; }
     }
 
-    char movie_path[4096], movie_err[256];
-    if (tas && dp_tasdb_movie(tas, movie_path, sizeof movie_path, NULL, movie_err, sizeof movie_err)) {
-        fprintf(stderr, "deepeel neogeo: %s\n", movie_err);
-        return 2;
-    }
-    if (tas && movie_path[0]) tas = movie_path;
     DpMovie movie = {0};
     DpMachine *m = NULL;
     uint8_t *image = NULL;
     int status = 2;
-    char err[256], emu[128];
-    if (tas) {
-        /* the movie names the BIOS the MAME core booted (default "euro") */
-        if (!dp_movie_load("neogeo", tas, &movie, err, sizeof err)) {
+    char err[512];
+    if (tas) {   /* an arcade romset has no single ROM hash to compare */
+        const DpTasRequest rq = { "neogeo", cart, NULL, 0, tas };
+        if (!dp_tas_open(&rq, &cfg, &movie, err, sizeof err)) {
             fprintf(stderr, "deepeel neogeo: %s\n", err);
             return 2;
         }
+        tas = cfg.dsy_movie;
     }
     /* The HLE BIOS is the default: a BIOS image is used only when --bios (or --boot-profile) asks for it.  The
      * variant follows --bios-key, then the BIOS the movie names, then "euro"; --bios-hle NAME overrides. */
@@ -1818,24 +1803,6 @@ static int cmd_neogeo(int argc, char **argv)
     if (!ng_cart_load(&roms, cart, bios, key, bios_entry, err, sizeof err)) {
         fprintf(stderr, "deepeel neogeo: %s\n", err);
         return 2;
-    }
-    if (tas) {
-        dp_tasshot_emu(cart, movie.frames, tas, emu, sizeof emu);
-        if (!*emu) {
-            fprintf(stderr, "deepeel neogeo: TASVideos could not resolve %s (%u frames)\n", tas, movie.frames);
-            goto done;
-        }
-        fprintf(stderr, "deepeel neogeo: replay %u frames, source %s\n", movie.frames, emu);
-        /* Recorder quirks (MAME-derived 68000 multiply timing) come from the
-         * compat profile; the runtime itself stays on the MC68000 timing. */
-        int knobs = dp_emu_profile_apply("neogeo", emu, 0);
-        if (knobs)
-            fprintf(stderr, "deepeel neogeo: compat profile applied (%d settings)\n", knobs);
-        cfg.tas_masks32 = movie.masks;
-        cfg.tas_frames = movie.frames;
-        cfg.tas_emu = emu;
-        cfg.dsy_rom = cart;
-        cfg.dsy_movie = tas;
     }
     /* RTC priority: explicit --rtc (incl. "system" for live play), then the
      * clock the TAS pins in its SyncSettings, then the 2010 reference. */
@@ -1949,6 +1916,13 @@ static int cmd_md(int argc, char **argv) {
             if (used) { i += used - 1; continue; }
             if (explore_common_option(&kcfg, argc, argv, &i, &md_kwatch, &md_kdump)) continue;
         }
+        DpMovie kmov = {0};
+        if (!rc && md_core_tas) {   // GMV / BK2 pads -> kernel mask
+            const DpTasRequest rq = { "md", argv[3], c.rom, c.size, md_core_tas };
+            char terr[512] = "";
+            if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel md: --tas: %s\n", terr); rc = 2; }
+            else md_core_tas = kcfg.dsy_movie;
+        }
         DpMdMach *mm = dp_mdmach_open(c.rom, c.size);
         if (mm) dp_mdmach_reset(mm);   // power-on state: the 68000 starts from the vectors (without it the path faults)
         DpMachine *km = mm ? dp_machine_md(mm) : NULL;
@@ -1959,12 +1933,6 @@ static int cmd_md(int argc, char **argv) {
         if (rc) { if (km) km->close(km); }
         else if (!km) { fprintf(stderr, "deepeel: md: cannot open the ROM\n"); rc = 1; }
         else {
-            DpMovie kmov; memset(&kmov, 0, sizeof kmov);
-            if (md_core_tas) {   // GMV / BK2 pads -> kernel mask
-                char terr[160] = "";
-                if (dp_movie_load("md", md_core_tas, &kmov, terr, sizeof terr)) { kcfg.tas_masks32 = kmov.masks; kcfg.tas_frames = kmov.frames; kcfg.dsy_rom = argv[3]; kcfg.dsy_movie = md_core_tas; }
-                else fprintf(stderr, "deepeel: --tas: %s\n", terr);
-            }
             DpCoreResult kr;
             if (md_kwatch) {
                 dp_fbwatch_start("deepeel md watch");
@@ -1989,10 +1957,10 @@ static int cmd_md(int argc, char **argv) {
                 dp_core_report(stdout, "md", &kr); core_outputs(argc, argv, "md", argv[3], km, &kr);
             }
             dp_core_result_free(&kr);
-            dp_movie_free(&kmov);
             km->close(km);
             seedset_free(&kseeds);
         }
+        dp_movie_free(&kmov);
     } else rc = (usage(), 2);
     dp_md_cart_free(&c);
     return rc;
@@ -2040,10 +2008,9 @@ static int cmd_ngp(int argc, char **argv) {
         kcfg.hooks = dp_machine_ngp_hooks();
         kcfg.snap_cov = argv_cov(argc, argv);   // periodic coverage snapshot next to the final one
         uint32_t entry[16]; size_t ne = 0;
-        int kwatch = 0; const char *kdump = NULL; const char *ktas = NULL; int tas_any_rom = 0;
+        int kwatch = 0; const char *kdump = NULL; const char *ktas = NULL;
         for (int i = 4; i < argc && !rc; i++) {
             if (!strcmp(argv[i], "--tas") && i + 1 < argc) { ktas = argv[++i]; continue; }   // a BizHawk .bk2 replayed as the first path
-            if (!strcmp(argv[i], "--tas-any-rom")) { tas_any_rom = 1; continue; }
             if (!strcmp(argv[i], "--entry") && i + 1 < argc) {   // an extra root, a 24-bit cartridge address
                 if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
                 entry[ne++] = (uint32_t)strtoul(argv[++i], NULL, 0); continue;
@@ -2060,69 +2027,28 @@ static int cmd_ngp(int argc, char **argv) {
             else if (!strcmp(argv[i], "--mapwin")) {}
             else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
         }
-        DpMachine *km = rc ? NULL : dp_machine_ngp();
-        if (km) dp_machine_ngp_source(km, data, size);
-        if (ktas && !rc) {   // NGP pad (Up Down Left Right A B Option) -> kernel bits; the Power column is ignored
-            DpBzMovie bz; memset(&bz, 0, sizeof bz);
-            size_t rn = 0; uint8_t *rd = nes_read_file(ktas, &rn);
-            char terr[160] = "";
-            if (!rd || !dp_bz_load(rd, rn, &bz, terr, sizeof terr)) {
-                fprintf(stderr, "deepeel: --tas: %s\n", terr[0] ? terr : "cannot read the movie");
-                free(rd); rc = 1;
-            } else if (strcasecmp(bz.platform, "NGP")) {
-                fprintf(stderr, "deepeel: --tas: movie platform %s, not NGP\n", bz.platform);
-                dp_bz_free(&bz); free(rd); rc = 1;
-            } else {
-                int up = dp_bz_find(&bz, "Up"), dn = dp_bz_find(&bz, "Down"), lf = dp_bz_find(&bz, "Left"),
-                    rt = dp_bz_find(&bz, "Right"), a = dp_bz_find(&bz, "A"), b = dp_bz_find(&bz, "B"),
-                    op = dp_bz_find(&bz, "Option");
-                if (up < 0 || dn < 0 || lf < 0 || rt < 0 || a < 0 || b < 0 || op < 0) {
-                    fprintf(stderr, "deepeel: --tas: movie LogKey lacks an NGP pad column\n");
-                    dp_bz_free(&bz); free(rd); rc = 1;
-                } else {
-                    uint8_t sha[20]; char hex[41];
-                    dp_sha1(raw, (size_t)(data - raw) + size, sha);   // digest of the file as loaded (the header SHA1 covers the whole dump)
-                    for (int i = 0; i < 20; i++) snprintf(hex + i * 2, 3, "%02X", sha[i]);
-                    if (strcasecmp(hex, bz.sha1) && !tas_any_rom) {   // another revision desyncs by construction
-                        fprintf(stderr, "deepeel: TAS %s refused: recorded on another ROM (movie %s, file %s); --tas-any-rom forces it\n", ktas, bz.sha1, hex);
-                        dp_bz_free(&bz); free(rd); rc = 1;
-                    } else {
-                        if (!strcasecmp(hex, bz.sha1)) fprintf(stderr, "deepeel: TAS %s: ROM identity verified (%s)\n", ktas, bz.sha1);
-                        uint32_t *kmasks = malloc((bz.nframes ? bz.nframes : 1) * sizeof *kmasks);
-                        if (!kmasks) rc = 1;
-                        else {
-                            for (uint32_t f = 0; f < bz.nframes; f++) {
-                                uint32_t k = 0;
-                                if (dp_bz_held(&bz, f, up)) k |= DP_IN_UP;
-                                if (dp_bz_held(&bz, f, dn)) k |= DP_IN_DOWN;
-                                if (dp_bz_held(&bz, f, lf)) k |= DP_IN_LEFT;
-                                if (dp_bz_held(&bz, f, rt)) k |= DP_IN_RIGHT;
-                                if (dp_bz_held(&bz, f, a)) k |= DP_IN_B1;
-                                if (dp_bz_held(&bz, f, b)) k |= DP_IN_B2;
-                                if (dp_bz_held(&bz, f, op)) k |= DP_IN_START;   // Option
-                                kmasks[f] = k;
-                            }
-                            kcfg.tas_masks32 = kmasks;
-                            kcfg.tas_frames = bz.nframes;
-                            kcfg.dsy_rom = argv[3]; kcfg.dsy_movie = ktas;
-                        }
-                        if (rc) { dp_bz_free(&bz); free(rd); }
-                        else if (getenv("DEEPEEL_TAS_MASKS")) {   // the movie as lr_dsy masks (U D L R B A Option -), for the BizHawk reference side
-                            FILE *mf = fopen(getenv("DEEPEEL_TAS_MASKS"), "wb");
-                            if (mf) {
-                                for (uint32_t f = 0; f < bz.nframes; f++) {
-                                    uint32_t k = kcfg.tas_masks32[f]; uint8_t r = (uint8_t)(k & 0x0F);
-                                    if (k & DP_IN_B2) r |= 0x10; if (k & DP_IN_B1) r |= 0x20; if (k & DP_IN_START) r |= 0x40;
-                                    fputc(r, mf);
-                                }
-                                fclose(mf);
-                            }
-                            dp_bz_free(&bz); free(rd);
-                        } else { dp_bz_free(&bz); free(rd); }
+        DpMovie kmov = {0};
+        if (ktas && !rc) {
+            // the header SHA1 covers the whole dump, a copier header included
+            const DpTasRequest rq = { "ngp", argv[3], raw, (size_t)(data - raw) + size, ktas };
+            char terr[512] = "";
+            if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel ngp: --tas: %s\n", terr); rc = 2; }
+            else if (getenv("DEEPEEL_TAS_MASKS")) {   // the movie as lr_dsy masks (U D L R B A Option -), for the BizHawk reference side
+                FILE *mf = fopen(getenv("DEEPEEL_TAS_MASKS"), "wb");
+                if (mf) {
+                    for (uint32_t f = 0; f < kmov.frames; f++) {
+                        uint32_t k = kmov.masks[f]; uint8_t r = (uint8_t)(k & 0x0F);
+                        if (k & DP_IN_B2) r |= 0x10;
+                        if (k & DP_IN_B1) r |= 0x20;
+                        if (k & DP_IN_START) r |= 0x40;
+                        fputc(r, mf);
                     }
+                    fclose(mf);
                 }
             }
         }
+        DpMachine *km = rc ? NULL : dp_machine_ngp();
+        if (km) dp_machine_ngp_source(km, data, size);
         // the main thread boots its own machine first: the start state (the
         // header's entry, the reset PC) is saved from it before the workers clone
         if (km && km->attach && !km->attach(km)) { km->close(km); km = NULL; }
@@ -2362,6 +2288,19 @@ static int cmd_saturn(int argc, char **argv)
             return 2;
         }
     }
+    DpMovie saturn_movie = {0};
+    if (saturn_tas) {   // --tas FILE.bkm or FILE.bk2: the pad masks drive the run (DSY capture) and the explorer's replay path
+        // a disc has no single ROM hash to compare
+        const DpTasRequest rq = { "saturn", image.data_path ? image.data_path : argv[3], NULL, 0, saturn_tas };
+        char terr[512];
+        if (!dp_tas_open(&rq, &cfg, &saturn_movie, terr, sizeof terr)) {
+            fprintf(stderr, "deepeel saturn: --tas: %s\n", terr);
+            saturn_command_close(NULL, &image, bios);
+            return 2;
+        }
+        saturn_tas = cfg.dsy_movie;
+        cfg.dsy_rom = argv[3];   // the aligned capture reopens the disc by the name it was given
+    }
     dp_saturn_set_bios(bios, bios_size);
     DpMachine *m = bios_profile ? dp_machine_saturn_hle(&image, bios_profile)
                                    : dp_machine_saturn(&image);
@@ -2372,43 +2311,23 @@ static int cmd_saturn(int argc, char **argv)
         return 1;
     }
     if (sh2_coverage) dp_saturn_cover_sh2(m);
-    DpMovie saturn_movie = {0};
     unsigned skipped = 0;
-    char saturn_source[256];
-    if (saturn_tas) {   // --tas FILE.bkm or FILE.bk2: the pad masks drive the run (DSY capture) and the explorer's replay path
-        char terr[256];
-        if (!dp_movie_load("saturn", saturn_tas, &saturn_movie, terr, sizeof terr)) {
-            fprintf(stderr, "deepeel saturn: --tas: %s\n", terr);
-            saturn_command_close(m, &image, bios);
-            return 2;
-        }
-        dp_tasshot_emu(image.data_path ? image.data_path : argv[3], saturn_movie.frames, saturn_tas, saturn_source, sizeof saturn_source);
-        if (!*saturn_source) {
-            fprintf(stderr, "deepeel saturn: TASVideos could not resolve the source emulator for %s (%u frames)\n",
-                    saturn_tas, saturn_movie.frames);
-            dp_movie_free(&saturn_movie);
-            saturn_command_close(m, &image, bios);
-            return 2;
-        }
-        if ((saturn_movie.saturn_initial_time[0] || !strcmp(saturn_source, "BizHawk 2.4.2")) &&
+    if (saturn_tas) {
+        const char *source = cfg.tas_emu ? cfg.tas_emu : "";
+        if ((saturn_movie.saturn_initial_time[0] || !strcmp(source, "BizHawk 2.4.2")) &&
             !dp_saturn_replay_rtc(m, saturn_movie.saturn_initial_time, saturn_movie.saturn_language)) {
             fprintf(stderr, "deepeel saturn: %s replay requires valid deterministic RTC and language settings\n",
-                    saturn_source);
+                    source);
             dp_movie_free(&saturn_movie);
             saturn_command_close(m, &image, bios);
             return 2;
         }
-        fprintf(stderr, "deepeel saturn: replay %s (%u frames, source %s)\n",
-                saturn_tas, saturn_movie.frames, saturn_source);
-        skipped = dp_saturn_hle_skipped_frames(m, saturn_source, saturn_movie.frames);
+        // the HLE BIOS starts at the game: the movie frames spent in the real BIOS are skipped
+        skipped = dp_saturn_hle_skipped_frames(m, source, saturn_movie.frames);
         if (skipped)
             fprintf(stderr, "deepeel saturn: HLE skipped %u BIOS frames; replay begins at movie frame %u\n",
                     skipped, skipped + 1);
-        cfg.tas_masks32 = saturn_movie.masks + skipped;
-        cfg.tas_frames = saturn_movie.frames - skipped;
-        cfg.tas_emu = saturn_source;
-        cfg.dsy_rom = argv[3];
-        cfg.dsy_movie = saturn_tas;   // the aligned capture resolves the film's emulator through TASVideos
+        dp_tas_skip_boot(&cfg, skipped);
     }
     if (dsy_window && !dp_fbwatch_available()) {
         fprintf(stderr, "deepeel saturn: %s requires the SDL2 viewer\n", live ? "play" : "--dsy-window");
@@ -2968,10 +2887,9 @@ static int cmd_ws(int argc, char **argv) {
         kcfg.hooks = dp_machine_ws_hooks();
         kcfg.snap_cov = argv_cov(argc, argv);
         uint32_t entry[16]; size_t ne = 0;
-        int kwatch = 0; const char *ktas = NULL; int tas_any_rom = 0;
+        int kwatch = 0; const char *ktas = NULL;
         for (int i = 4; i < argc && !rc; i++) {
             if (!strcmp(argv[i], "--tas") && i + 1 < argc) { ktas = argv[++i]; continue; }
-            if (!strcmp(argv[i], "--tas-any-rom")) { tas_any_rom = 1; continue; }
             if (!strcmp(argv[i], "--entry") && i + 1 < argc) {
                 if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
                 entry[ne++] = (uint32_t)strtoul(argv[++i], NULL, 0); continue;
@@ -2988,64 +2906,14 @@ static int cmd_ws(int argc, char **argv) {
             else if (!strcmp(argv[i], "--mapwin")) {}
             else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
         }
+        DpMovie kmov = {0};
+        if (ktas && !rc) {
+            const DpTasRequest rq = { "ws", argv[3], data, size, ktas };
+            char terr[512] = "";
+            if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel ws: --tas: %s\n", terr); rc = 2; }
+        }
         DpMachine *km = rc ? NULL : dp_machine_ws();
         if (km) dp_machine_ws_source(km, data, size);
-        if (ktas && !rc) {   // the BizHawk WonderSwan pad (X1-X4 Y1-Y4 A B Start)
-            DpBzMovie bz; memset(&bz, 0, sizeof bz);
-            size_t rn = 0; uint8_t *rd = nes_read_file(ktas, &rn);
-            char terr[160] = "";
-            if (!rd || !dp_bz_load(rd, rn, &bz, terr, sizeof terr)) {
-                fprintf(stderr, "deepeel: --tas: %s\n", terr[0] ? terr : "cannot read the movie");
-                free(rd); rc = 1;
-            } else if (strcasecmp(bz.platform, "WS") && strcasecmp(bz.platform, "WSWAN")) {
-                fprintf(stderr, "deepeel: --tas: movie platform %s, not WS\n", bz.platform);
-                dp_bz_free(&bz); free(rd); rc = 1;
-            } else {
-                // the standard WonderSwan pad: X1 left, X3 right, Y1 up, Y3 down
-                // (BizHawk names the columns "P1 X1", "P1 Y1", ... on the WSWAN core)
-                #define BZ_WS_KEY(k) (dp_bz_find(&bz, k) >= 0 ? dp_bz_find(&bz, k) : dp_bz_find(&bz, "P1 " k))
-                int up = BZ_WS_KEY("Y1"), dn = BZ_WS_KEY("Y3"),
-                    lf = BZ_WS_KEY("X1"), rt = BZ_WS_KEY("X3"),
-                    a = BZ_WS_KEY("A"), b = BZ_WS_KEY("B"), st = BZ_WS_KEY("Start");
-                if (up < 0) up = dp_bz_find(&bz, "Up");
-                if (dn < 0) dn = dp_bz_find(&bz, "Down");
-                if (lf < 0) lf = dp_bz_find(&bz, "Left");
-                if (rt < 0) rt = dp_bz_find(&bz, "Right");
-                if (up < 0 || dn < 0 || lf < 0 || rt < 0 || a < 0 || b < 0 || st < 0) {
-                    fprintf(stderr, "deepeel: --tas: movie LogKey lacks a WonderSwan pad column\n");
-                    dp_bz_free(&bz); free(rd); rc = 1;
-                } else {
-                    uint8_t sha[20]; char hex[41];
-                    dp_sha1(data, size, sha);
-                    for (int i = 0; i < 20; i++) snprintf(hex + i * 2, 3, "%02X", sha[i]);
-                    if (strcasecmp(hex, bz.sha1) && !tas_any_rom) {
-                        fprintf(stderr, "deepeel: TAS %s refused: recorded on another ROM (movie %s, file %s); --tas-any-rom forces it\n", ktas, bz.sha1, hex);
-                        dp_bz_free(&bz); free(rd); rc = 1;
-                    } else {
-                        if (!strcasecmp(hex, bz.sha1)) fprintf(stderr, "deepeel: TAS %s: ROM identity verified (%s)\n", ktas, bz.sha1);
-                        uint32_t *kmasks = malloc((bz.nframes ? bz.nframes : 1) * sizeof *kmasks);
-                        if (!kmasks) rc = 1;
-                        else {
-                            for (uint32_t f = 0; f < bz.nframes; f++) {
-                                uint32_t k = 0;
-                                if (dp_bz_held(&bz, f, up)) k |= DP_IN_UP;
-                                if (dp_bz_held(&bz, f, dn)) k |= DP_IN_DOWN;
-                                if (dp_bz_held(&bz, f, lf)) k |= DP_IN_LEFT;
-                                if (dp_bz_held(&bz, f, rt)) k |= DP_IN_RIGHT;
-                                if (dp_bz_held(&bz, f, a)) k |= DP_IN_B1;
-                                if (dp_bz_held(&bz, f, b)) k |= DP_IN_B2;
-                                if (dp_bz_held(&bz, f, st)) k |= DP_IN_START;
-                                kmasks[f] = k;
-                            }
-                            kcfg.tas_masks32 = kmasks;
-                            kcfg.tas_frames = bz.nframes;
-                            kcfg.dsy_rom = argv[3]; kcfg.dsy_movie = ktas;
-                        }
-                        dp_bz_free(&bz); free(rd);
-                    }
-                }
-            }
-        }
         if (km && km->attach && !km->attach(km)) { km->close(km); km = NULL; }
         kcfg.rom_image = data; kcfg.rom_image_size = size;
         DpMusicKernelSeeds mks = {0}; DpSeedSet kseeds = {0};

@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_sms = {
     .id = "sms",
+    .movie_platforms = " SMS SG ",
     .cli = { "z80", "explore", "sms" },
     .systems = "SMS",
     .exts = " .sms ",
@@ -21,6 +22,7 @@ const DpPlatInfo dp_info_sms = {
 
 const DpPlatInfo dp_info_gg = {
     .id = "gg",
+    .movie_platforms = " GG SMS ",
     .cli = { "z80", "explore", "gg" },
     .systems = "GG",
     .exts = " .gg ",
@@ -32,6 +34,7 @@ const DpPlatInfo dp_info_gg = {
 
 const DpPlatInfo dp_info_sg = {
     .id = "sg",
+    .movie_platforms = " SG SMS ",
     .cli = { "z80", "explore", "sg" },
     .systems = "SG1000",
     .exts = " .sg .sc ",

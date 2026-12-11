@@ -1900,15 +1900,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             for (int i = 0; i < g_nchild_args; i++) A(g_child_args[i]);
 #undef A
             av[n] = NULL;
-            // BizHawk 2.3.2 Gambatte counts its RTC in CPU cycles: the API names the release, the movie gives the divisor offset
-            unsetenv("DP_MD_GENS"); unsetenv("DP_TAS_PAD_SHIFT");
-            if (t->kind == K_MOVIE) dp_emu_profile_apply(platform, mv[t->movie].emu, 0);   // recorder compatibility profile (src/core/emuprofile.c)
-            unsetenv("DEEPEEL_TAS_RTCOFF");
-            if (t->kind == K_MOVIE && strstr(mv[t->movie].emu, "2.3.2")) {
-                DpTas tas; memset(&tas, 0, sizeof tas); char terr[160], off[16];
-                if (dp_tas_load(mv[t->movie].path, &tas, terr, sizeof terr)) { snprintf(off, sizeof off, "%d", tas.rtc_div_offset); setenv("DEEPEEL_TAS_RTCOFF", off, 1); }
-                dp_tas_free(&tas);
-            }
+            // the child applies the recorder's compatibility settings itself (src/core/tasopen.c): none may leak into it from ours
+            unsetenv("DP_MD_GENS"); unsetenv("DP_TAS_PAD_SHIFT"); unsetenv("DEEPEEL_TAS_RTCOFF");
             t->t0 = tnow; t->slot = is_film(t) ? -1 : free_slot(tk, stk.nt); t->pid = spawn(exe, av, t->log); stack_launched(&stk, t);
             if (t->pid < 0) { t->pid = 0; t->done = 1; }
             else {

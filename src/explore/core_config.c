@@ -115,6 +115,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--tas-summary") && i + 1 < argc) { c->tas_summary = argv[i + 1]; return 2; }
     if (!strcmp(a, "--tas-name") && i + 1 < argc) { c->tas_name = argv[i + 1]; return 2; }
     if (!strcmp(a, "--tas-emu") && i + 1 < argc) { c->tas_emu = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--tas-any-rom")) { c->tas_any_rom = 1; return 1; }   // replay a movie recorded on another ROM
     if (!strcmp(a, "--tas-profile") && i + 1 < argc) { c->tas_profile = argv[i + 1]; return 2; }
     if (!strcmp(a, "--tas-rom") && i + 1 < argc) { c->tas_rom = argv[i + 1]; return 2; }
     if (!strcmp(a, "--tas-report") && i + 1 < argc) { c->tas_report = argv[i + 1]; return 2; }

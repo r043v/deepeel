@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_md = {
     .id = "md",
+    .movie_platforms = " GEN ",
     .cli = { "md", "explore" },
     .systems = "Genesis",
     .exts = " .md .gen .bin .smd ",

@@ -22,6 +22,7 @@ typedef struct DpPlatInfo {
     const char *id;
     const char *cli[3];          // command words after the program name that start an exploration ("z80 explore sms")
     const char *systems;         // TASVideos systems ("GB,GBC"), NULL when the site has none
+    const char *movie_platforms; // "Platform" names a BizHawk movie of this console carries, each surrounded by spaces
     const char *exts;            // campaign ROM extensions, lower case, each surrounded by spaces (" .gb .gbc "); NULL = not a campaign platform
     const char *infer_exts;      // extensions that identify the platform unambiguously (" .sfc .smc "), NULL = none
     const char *bh_core, *bh_wbx, *bh_label, *bh_extra;   // BizHawk reference core / wbx project / tile label / extra options (NULL core = no driver)

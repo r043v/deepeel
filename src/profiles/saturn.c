@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_saturn = {
     .id = "saturn",
+    .movie_platforms = " SAT ",
     .cli = { "saturn", "explore" },
     .systems = "Saturn",
     .exts = " .cue .mds .mdf .ccd ",

@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_msx = {
     .id = "msx",
+    .movie_platforms = " MSX ",
     .cli = { "z80", "explore", "msx" },
     .systems = "MSX",
     .exts = " .rom .mx1 .mx2 ",

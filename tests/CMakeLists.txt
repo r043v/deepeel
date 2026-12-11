@@ -897,3 +897,23 @@ add_test(NAME sh2_isa COMMAND test_sh2_isa)
 add_executable(test_domain_map test_domain_map.c)
 target_link_libraries(test_domain_map PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
 add_test(NAME domain_map COMMAND test_domain_map)
+
+# The one movie opener (src/core/tasopen.c): another console's movie and an emulator nobody can name both stop the run.
+add_test(NAME tas_open_refusals COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; \
+  $B nes explore $D/fix_md_pad.md --core --tas $D/fix_md_movie.bk2 --replay-only > $D/tasopen.log 2>&1; [ $? -ne 0 ] || exit 1; \
+  grep -q 'movie platform GEN, not nes' $D/tasopen.log || { cat $D/tasopen.log; exit 1; }; \
+  DEEPEEL_TAS_EMU= DEEPEEL_TASDB=$D/no-such-tasdb $B md explore $D/fix_md_pad.md --core --tas $D/fix_md_movie.bk2 --tas-any-rom --replay-only > $D/tasopen.log 2>&1; [ $? -eq 2 ] || { cat $D/tasopen.log; exit 1; }; \
+  grep -q 'could not resolve' $D/tasopen.log || { cat $D/tasopen.log; exit 1; }")
+
+# A submission row holds the frame count and the emulator in other columns than a publication row.
+add_test(NAME tasdb_emu_submission COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}/tasdb_fix; \
+  mkdir -p $D/games $D/pubs $D/subs; printf 'not a real rom' > $D/rom.bin; H=$(sha1sum $D/rom.bin | cut -c1-40); \
+  printf '1\\tNES\\tfixture\\n' > $D/systems.tsv; printf '7\\t8\\t-\\t%s\\tU\\t\\tfix\\tFix\\n' $H > $D/games/NES.tsv; : > $D/pubs/NES.tsv; \
+  printf '90\\t0\\t7\\t8\\tNew\\t1234\\t5\\tEmu 1.0\\t2024\\tbk2\\tfix\\ttitle\\n' > $D/subs/NES.tsv; \
+  DEEPEEL_TASDB=$D $B tasdb emu $D/rom.bin 1234 | grep -qx 'emulator=Emu 1.0 kind=submission id=90'")
+
+# Fixture movies are not on TASVideos: every test names their recording emulator itself.
+get_property(dp_all_tests DIRECTORY PROPERTY TESTS)
+foreach(t IN LISTS dp_all_tests)
+  set_property(TEST ${t} APPEND PROPERTY ENVIRONMENT DEEPEEL_TAS_EMU=fixture)
+endforeach()

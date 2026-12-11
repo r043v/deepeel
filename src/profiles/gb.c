@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_gb = {
     .id = "gb",
+    .movie_platforms = " GB GBC SGB GBL ",
     .cli = { "explore" },
     .systems = "GB,GBC",
     .exts = " .gb .gbc .sgb ",
@@ -20,6 +21,7 @@ const DpPlatInfo dp_info_gb = {
 
 const DpPlatInfo dp_info_gbc = {
     .id = "gbc",
+    .movie_platforms = " GB GBC SGB GBL ",
     .cli = { "explore" },
     .infer_exts = " .gbc ",
     .wram_base = 0xC000,

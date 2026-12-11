@@ -3,6 +3,7 @@
 #include "dpjson.h"
 #include "dputil.h"
 #include "zip.h"
+#include "bizhawk.h"
 #include "../explore/tas.h"
 #include "../platform/nes/tas.h"
 #include "../platform/pce/tas.h"
@@ -340,10 +341,60 @@ fail:
     return 0;
 }
 
+// Consoles whose BizHawk movies need nothing but a pad table: the first column name present gives the bit.
+typedef struct { const char *name[3]; uint32_t bit; } PadColumn;
+static const PadColumn ngp_pad[] = {
+    { { "Up", "P1 Up" }, DP_IN_UP }, { { "Down", "P1 Down" }, DP_IN_DOWN },
+    { { "Left", "P1 Left" }, DP_IN_LEFT }, { { "Right", "P1 Right" }, DP_IN_RIGHT },
+    { { "A", "P1 A" }, DP_IN_B1 }, { { "B", "P1 B" }, DP_IN_B2 }, { { "Option", "P1 Option" }, DP_IN_START },
+};
+static const PadColumn ws_pad[] = {   // the standard WonderSwan pad: X1 left, X3 right, Y1 up, Y3 down
+    { { "Y1", "P1 Y1", "Up" }, DP_IN_UP }, { { "Y3", "P1 Y3", "Down" }, DP_IN_DOWN },
+    { { "X1", "P1 X1", "Left" }, DP_IN_LEFT }, { { "X3", "P1 X3", "Right" }, DP_IN_RIGHT },
+    { { "A", "P1 A" }, DP_IN_B1 }, { { "B", "P1 B" }, DP_IN_B2 }, { { "Start", "P1 Start" }, DP_IN_START },
+};
+
+static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path, DpMovie *out, char *err, size_t errsz) {
+    size_t n = 0;
+    uint8_t *d = du_read_file(path, &n);
+    DpBzMovie bz; memset(&bz, 0, sizeof bz);
+    if (!d || !dp_bz_load(d, n, &bz, err, errsz)) {
+        if (!d && err && errsz) snprintf(err, errsz, "cannot read %s", path);
+        free(d);
+        return 0;
+    }
+    int key[16], ok = 1;
+    for (unsigned i = 0; i < npad && ok; i++) {
+        key[i] = -1;
+        for (unsigned k = 0; k < 3 && key[i] < 0 && pad[i].name[k]; k++) key[i] = dp_bz_find(&bz, pad[i].name[k]);
+        if (key[i] < 0) {
+            if (err && errsz) snprintf(err, errsz, "movie LogKey lacks the pad column %s", pad[i].name[0]);
+            ok = 0;
+        }
+    }
+    if (ok && !(out->masks = malloc((bz.nframes ? bz.nframes : 1) * sizeof *out->masks))) {
+        if (err && errsz) snprintf(err, errsz, "cannot allocate movie inputs");
+        ok = 0;
+    }
+    if (ok) {
+        out->frames = bz.nframes;
+        for (uint32_t f = 0; f < bz.nframes; f++) {
+            uint32_t m = 0;
+            for (unsigned i = 0; i < npad; i++) if (dp_bz_held(&bz, f, key[i])) m |= pad[i].bit;
+            out->masks[f] = m;
+        }
+    }
+    dp_bz_free(&bz);
+    free(d);
+    return ok;
+}
+
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz) {
     memset(out, 0, sizeof *out);
     int ok = 0;
     if (!strcmp(plat, "snes")) return dp_movie_snes_load(path, out, err, errsz);
+    if (!strcmp(plat, "ngp")) return pad_movie_load(ngp_pad, sizeof ngp_pad / sizeof *ngp_pad, path, out, err, errsz);
+    if (!strcmp(plat, "ws")) return pad_movie_load(ws_pad, sizeof ws_pad / sizeof *ws_pad, path, out, err, errsz);
     if (!strcmp(plat, "neogeo")) return neogeo_movie_load(path, out, err, errsz);
     if (!strcmp(plat, "saturn")) return saturn_movie_load(path, out, err, errsz);
     if (!strcmp(plat, "gb") || !strcmp(plat, "gbc")) {

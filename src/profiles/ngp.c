@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_ngp = {
     .id = "ngp",
+    .movie_platforms = " NGP NGPC ",
     .cli = { "ngp", "explore" },
     .systems = "NGP",
     .exts = " .ngp .ngc .ngd ",

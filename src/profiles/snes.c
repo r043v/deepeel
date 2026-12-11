@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_snes = {
     .id = "snes",
+    .movie_platforms = " SNES ",
     .cli = { "snes", "explore" },
     .systems = "SNES",
     .exts = " .sfc .smc ",

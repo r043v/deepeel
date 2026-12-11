@@ -285,7 +285,7 @@ static void on_emu_pub(const char *sys, const char *line, void *u) {
 }
 static void on_emu_sub(const char *sys, const char *line, void *u) {
     EmuQ *q = u; char id[32], fr[32], emu[64], gid[32]; (void)sys;
-    col_of(line, 0, id, sizeof id); col_of(line, 2, gid, sizeof gid); col_of(line, 3, fr, sizeof fr); col_of(line, 5, emu, sizeof emu);
+    col_of(line, 0, id, sizeof id); col_of(line, 2, gid, sizeof gid); col_of(line, 5, fr, sizeof fr); col_of(line, 7, emu, sizeof emu);
     if (q->arcade_version) {
         char version[32];
         col_of(line, 3, version, sizeof version);

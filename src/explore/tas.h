@@ -75,6 +75,9 @@ int dp_tas_load(const char *path, DpTas *out, char *err, size_t errsz);
 void dp_tas_free(DpTas *t);
 uint8_t dp_tas_reference_pad(uint8_t pad); // U D L R B A Select Start
 int dp_tas_needs_cgb_bios(const DpTas *t);
+// Everything about how a GB/GBC movie boots: loads the CGB boot ROM it needs ($DEEPEEL_TAS_CGB_BIOS, else found by
+// the movie's SHA-1).  0 with a reason when the replay cannot start.
+int dp_tas_gb_boot(DpTas *t, const char *rom_path, int cgb_cart, int cgb_build, char *err, size_t errsz);
 int dp_tas_find_cgb_bios(DpTas *t, const char *rom_path, char *out, size_t outsz);   // by the movie's SHA-1
 int dp_tas_load_cgb_bios(DpTas *t, const char *path, char *err, size_t errsz);
 

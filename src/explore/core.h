@@ -159,6 +159,7 @@ typedef struct DpCoreConfig {
     // autonomous campaign (src/explore/auto.c): movie stagnation, machine snapshots, restarts from a snapshot, random runs
     const char *from_state;   // --from-state FILE: explore from this saved machine state (DpMachine.save layout, e.g. a movie snapshot) instead of power-on
     const char *resave;       // --resave FILE: write the --from-state machine as a snapshot (a shot where the machine has them) and stop
+    int tas_any_rom;             // --tas-any-rom: replay a movie whose recorded ROM hash differs
     uint32_t tas_stall_frames;   // --tas-stall N: the unshifted movie replay stops after N frames without a ROM byte new to it (a desynced or idle movie); reported in tas_report (0: off)
     unsigned snap_every;      // --snap-every N: the unshifted movie replay writes <snap_dir>/s<frame>.state every N frames (0: off)
     const char *snap_dir;     // --snap-dir D

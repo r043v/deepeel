@@ -251,12 +251,6 @@ static int require_lib_for(const char *emu, const char *lib) {
     return 1;
 }
 
-static long rtc_offset(const char *movie) {
-    size_t n; uint8_t *d = du_zip_member(movie, "SyncSettings.json", &n); if (!d) return 0;
-    JVal *j = dpj_parse((char *)d); free(d);
-    long r = (long)dpj_num(dpj_get(dpj_get(j, "o"), "RTCDivisorOffset"), 0); dpj_free(j); return r;
-}
-
 static int is_native(const char *ref) {
     if (!ref || !du_is_file(ref)) return 0;
     uint8_t m[4]; FILE *f = fopen(ref, "rb"); if (!f) return 0;
@@ -306,6 +300,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     sv_add(&s->command, a->deepeel);
     for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&s->command, pc->cli[i]);
     sv_add(&s->command, a->rom); sv_add(&s->command, "--tas"); sv_add(&s->command, movie);
+    if (emulator && *emulator) { sv_add(&s->command, "--tas-emu"); sv_add(&s->command, emulator); }
     if (streq(a->platform, "neogeo") && a->bios) {
         sv_add(&s->command, "--bios"); sv_add(&s->command, a->bios);
     }
@@ -337,7 +332,6 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     if (a->sample_every != 1) sv_setf(&s->settings, "DEEPEEL_DSY_STRIDE", "%ld", a->sample_every);
     if (a->timing_trace) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings); }
     if (streq(a->platform, "gbc") && a->bios) sv_set(&s->settings, "DEEPEEL_TAS_CGB_BIOS", a->bios);
-    if (streq(a->platform, "gbc") && streq(emulator, "BizHawk 2.3.2")) sv_setf(&s->settings, "DEEPEEL_TAS_RTCOFF", "%ld", rtc_offset(movie));
     { const DpEmuProfile *ep = dp_emu_profile_find(a->platform, emulator);
       for (size_t k = 0; ep && k < ep->n; k++) if (!(stream && ep->knobs[k].replay_only)) sv_set(&s->settings, ep->knobs[k].key, ep->knobs[k].value); }
     const RefBin *rb = refbin(emulator); const char *driver = rb ? rb->driver : "";

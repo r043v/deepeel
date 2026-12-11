@@ -72,6 +72,11 @@ or a closed window (the build then follows), after `--time` seconds, or after
 PC Engine, Mega Drive, SG-1000/GG/SMS/MSX and NGP; snapshot training only for
 GB/GBC and NES so far, the others train on their first minute.
 
+`--tas` takes a movie file or a TASVideos id (`5863M`, `9135S`) on every console.
+A movie of another console or of another ROM is refused (`--tas-any-rom` overrides
+the ROM check), and the run stops when TASVideos cannot name the recording
+emulator (`--tas-emu NAME` states it): its compatibility settings come from there.
+
 ## deepeel desync
 
 A full tool for hunting **divergence** between several emulation sources: it

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.560.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.561.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -362,7 +362,7 @@ if(SDL2_FOUND AND BUILD_GUI)
   add_compile_definitions(DP_HAS_GUI=1)
 endif()
 
-add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
+add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/core/tasopen.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
 target_compile_definitions(deepeel_lib PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -489,6 +489,7 @@ dp_sega_tls_flavour(msx dp_msxt_ "machine|sg_[A-Za-z0-9_]*|sg1000_[A-Za-z0-9_]*|
 target_include_directories(deepeel_msxt_raw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
 target_link_libraries(deepeel_sega PUBLIC deepeel_sg deepeel_gg deepeel_msx deepeel_sms deepeel_z80 Threads::Threads)
 target_link_libraries(deepeel_lib PUBLIC deepeel_sega)
+target_link_libraries(deepeel_sega PUBLIC deepeel_lib)   # the Sega command opens its movie like every console (core/tasopen.c)
 # --- the m0boy NES machine (6502 + PPU + APU runtime) ------------------------
 # The runtime's globals (`machine`, nes_*/apu_*/ppu_*) are namespaced with
 # objcopy — the MSX/Sega technique — so they cannot collide with the other
