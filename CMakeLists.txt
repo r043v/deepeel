@@ -83,7 +83,8 @@ set(DP_MACHINES "18" CACHE STRING "compiled m0boy machine instances (session wor
 # CGB-capable runtime also runs DMG cartridges in DMG mode. A DMG-only
 # build remains available for small machines or separate regression runs.
 set(DP_GBL_CGB 1 CACHE STRING "build the m0boy runtime with Game Boy Color support")
-set(DP_GBL_VARIANTS "0:0;1:0;1:0x800;1:0x2000;1:0x8000;2:0x200;3:0;3:0x800;3:0x2000;3:0x8000;3:0x10000;3:0x20000;5:0;5:0x800;5:0x2000;5:0x8000;5:0x10000;5:0x20000"
+include(${M0BOY_DIR}/cmake/gb_variants.cmake)
+set(DP_GBL_VARIANTS "${M0BOY_GB_SHAPES}"
     CACHE STRING "cartridge shapes compiled into the machine (MBC:ERAM)")
 
 find_program(DP_OBJCOPY objcopy)
@@ -234,7 +235,6 @@ ${g_names_j}};
 
 # ---- build-time: m0boy compiles its runtime per variant and clones the instances;
 # the patch is deepeel's movie-sync knobs (gbl_sync_*: the recording emulators' quirks)
-include("${M0BOY_DIR}/cmake/gb_variants.cmake")
 m0boy_gb_variants(dp_gblmach_lib
   OUT ${GEN}/mach
   VARIANTS ${DP_GBL_VARIANTS}

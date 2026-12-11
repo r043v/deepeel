@@ -3,6 +3,7 @@
  * forwarders observe through dp_gbl_hook_* and then call the real runtime
  * symbol of that instance. */
 #include "m0boy.h"
+#include "gbl_cart.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,24 +11,10 @@
 
 static DpMach *mach_at[DP_GBL_VARIANTS][DP_GBL_MACHINES];
 
-/* cartridge header 0x147 -> MBC, 0x149 -> RAM size, clamped to what the
- * variant table compiles. */
 int dp_mach_pick_variant(const uint8_t *header) {
-    static const struct { uint8_t lo, hi, mbc; } map[] = {
-        {0x00, 0x00, 0}, {0x01, 0x03, 1}, {0x05, 0x06, 2},
-        {0x0F, 0x13, 3}, {0x19, 0x1E, 5},
-        // approximated: banking-compatible stand-ins (see dp_mach_mapper_note)
-        {0x20, 0x20, 5}, {0x22, 0x22, 5}, {0xFC, 0xFC, 5}, {0xFE, 0xFE, 5}, {0xFF, 0xFF, 1},
-    };
-    int mbc = -1;
-    for (unsigned k = 0; k < sizeof map / sizeof map[0]; k++)
-        if (header[0x147] >= map[k].lo && header[0x147] <= map[k].hi) mbc = map[k].mbc;
-    if (mbc < 0) return -1;
-    static const uint32_t ram_of[] = {0, 0x800, 0x2000, 0x8000, 0x20000, 0x10000};
-    uint32_t eram = header[0x149] < 6 ? ram_of[header[0x149]] : 0;
-    if (mbc == 0) eram = 0;
-    if (mbc == 2) eram = 0x200; /* fixed 512x4-bit */
-    if (mbc == 1 && eram > 0x8000) eram = 0x8000; /* MBC1 banks 32 KiB at most */
+    unsigned mbc;
+    uint32_t eram;
+    if (!gbl_cart_shape(header, &mbc, &eram)) return -1;
     for (int v = 0; v < DP_GBL_VARIANTS; v++)
         if (dp_gbl_variant_mbc[v] == mbc && dp_gbl_variant_eram[v] == eram) return v;
     return -1;
@@ -91,18 +78,8 @@ void dp_mach_set_rom(DpMach *m, const uint8_t *rom, uint32_t size) {
     m->cart_rom = rom;
     *m->api->rtc_present = size > 0x147 && (rom[0x147] == 0x0f || rom[0x147] == 0x10);
     m->cgb_bios_mapped = 0;
-    /* the mapper wraps bank numbers at the cartridge's real size */
-    uint32_t banks = 2;
-    while (banks * 0x4000u < size) banks <<= 1;
-    *m->api->rom_banks = banks;
-    /* MBC1M: a 1 MiB cartridge carrying the Nintendo logo in two or more of
-     * its 256 KiB sub-games (banks 0x10, 0x20, 0x30) is wired as a multicart */
-    static const uint8_t logo[4] = {0xCE, 0xED, 0x66, 0x66};
-    int games = 0;
-    if (size == 0x100000)
-        for (int g = 1; g < 4; g++)
-            if (!memcmp(rom + (size_t)g * 0x40000 + 0x104, logo, 4)) games++;
-    *m->api->mbc1m = (uint8_t)(games >= 2);
+    *m->api->rom_banks = gbl_cart_banks(size);
+    *m->api->mbc1m = (uint8_t)gbl_cart_is_mbc1m(rom, size);
 }
 
 void dp_mach_map_cgb_bios(DpMach *m, int mapped) {
