@@ -10,7 +10,6 @@
 
 void dp_mdrom_set(const uint8_t *rom, size_t size);
 uint32_t dp_mdrom_peek32(uint32_t a);
-void dp_md_full_frame(MdFull *m, int native, int resume);
 
 struct DpMdMach {
     MdFull *m;
@@ -21,7 +20,7 @@ struct DpMdMach {
 };
 
 static __thread DpMdMach *cur;   // per thread: parallel workers each run their own machine
-void dp_md_dma_observe(MdFull *m, uint32_t addr) {
+void md_trace_dma(MdFull *m, uint32_t addr) {
     if (cur && cur->m == m && cur->h.on_dma_read &&
         !(m->sram_enable && addr >= 0x200000u && addr < 0x210000u))
         cur->h.on_dma_read(cur->h.user, addr, 2);
@@ -36,7 +35,7 @@ static uint8_t z80_peek(void *u, uint16_t a) {
     }
     return 0xff;
 }
-void dp_md_z80_begin(MdFull *m, z80_t *z) {
+void md_trace_z80_begin(MdFull *m, z80_t *z) {
     if (!cur || cur->m != m || !cur->h.on_z80_step) return;
     z80_t t = *z;   /* decode on a copy with a side-effect-free bus */
     t.user = m; t.read = z80_peek; t.in = z80_peek;
@@ -46,14 +45,14 @@ void dp_md_z80_begin(MdFull *m, z80_t *z) {
     if (z->pc >= 0x8000u) rom_pc = (m->z80_bank | (z->pc & 0x7fffu)) & 0xffffffu;
     cur->h.on_z80_step(cur->h.user, z->pc, len, rom_pc);
 }
-int dp_md_z80_observed(MdFull *m) { return cur && cur->m == m && cur->h.on_z80_step; }
-void dp_md_z80_end(MdFull *m) {
+int md_trace_z80_observed(MdFull *m) { return cur && cur->m == m && cur->h.on_z80_step; }
+void md_trace_z80_end(MdFull *m) {
     if (cur && cur->m == m && cur->h.on_z80_end) cur->h.on_z80_end(cur->h.user);
 }
-void dp_md_z80_rom_read(MdFull *m, uint32_t a) {
+void md_trace_z80_rom_read(MdFull *m, uint32_t a) {
     if (cur && cur->m == m && cur->h.on_z80_rom) cur->h.on_z80_rom(cur->h.user, a);
 }
-void dp_md_sound_store(MdFull *m, uint16_t addr, uint8_t value) {
+void md_trace_sound_store(MdFull *m, uint16_t addr, uint8_t value) {
     if (!cur || cur->m != m || !cur->h.on_sound_store) return;
     int ymreg = -1;
     if (addr >= 0x4000u && addr < 0x6000u && (addr & 1u)) ymreg = m->ym.addr[(addr >> 1) & 1u];
@@ -198,7 +197,7 @@ uint64_t dp_mdmach_run(DpMdMach *d, uint64_t max_steps, int *cut, int *fault) {
     d->budget = max_steps;
     d->m->fault = 0;
     while (!d->m->fault && d->steps < d->budget) {
-        dp_md_full_frame(d->m, 0, d->resume_frame);
+        md_full_frame_from(d->m, 0, d->resume_frame);
         d->resume_frame = 1;
         if (!d->m->fault) d->resume_frame = 0;
         if (!d->m->fault && d->h.on_frame) d->h.on_frame(d->h.user);

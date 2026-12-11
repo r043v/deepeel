@@ -74,88 +74,8 @@ endif()
 include("${M0BOY_DIR}/cmake/machines.cmake")   # m0boy_machine(): the consoles, declared by m0boy
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)   # positional Pending/Task literals leave their trailing fields zero on purpose
 # --- the m0boy Mega Drive machine (MdFull, 68000 + bus) ----------------------
-set(DP_MD_RUNTIME "${M0BOY_DIR}/targets/megadrive/runtime")
-set(DP_MD_Z80 "${M0BOY_DIR}/targets/sg1000/runtime")
-if(NOT EXISTS "${DP_MD_RUNTIME}/md_full_cpu.c" OR NOT EXISTS "${DP_MD_RUNTIME}/md_trace.h")
-  message(FATAL_ERROR "M0BOY_DIR must provide targets/megadrive/runtime with the MD_TRACE hooks")
-endif()
-# Keep the upstream runtime intact; add a resumable frame entry point to a
-# build-tree copy so snapshots taken inside a scanline do not replay events.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DP_MD_RUNTIME}/md_full_cpu.c")
-file(READ "${DP_MD_RUNTIME}/md_full_cpu.c" DP_MD_CPU)
-set(DP_MD_FRAME_HEAD "void md_full_frame(MdFull *m, int native) {\n    for (unsigned line = 0; line < FRAME_LINES && !m->fault; ++line) {")
-set(DP_MD_FRAME_RESUME "void dp_md_full_frame(MdFull *m, int native, int resume) {\n    unsigned first = resume ? m->line : 0;\n    for (unsigned line = first; line < FRAME_LINES && !m->fault; ++line) {")
-string(FIND "${DP_MD_CPU}" "${DP_MD_FRAME_HEAD}" DP_MD_FRAME_POS)
-if(DP_MD_FRAME_POS EQUAL -1)
-  message(FATAL_ERROR "m0boy MD frame implementation changed; update resumable-frame adaptation")
-endif()
-string(REPLACE "${DP_MD_FRAME_HEAD}" "${DP_MD_FRAME_RESUME}" DP_MD_CPU "${DP_MD_CPU}")
-string(FIND "${DP_MD_CPU}" "if (line == 0) m->irq_pending = !m->no_vint0;" DP_MD_VBLANK_POS)
-string(FIND "${DP_MD_CPU}" "    md_frame_wrap(m);" DP_MD_FRAME_END_POS)
-if(DP_MD_VBLANK_POS EQUAL -1 OR DP_MD_FRAME_END_POS EQUAL -1)
-  message(FATAL_ERROR "m0boy MD frame events changed; update resumable-frame adaptation")
-endif()
-# a mid-line resume must not replay the line-start work: the Gens DMA model advances its transfer per line (md_full_gens_dma_line)
-string(FIND "${DP_MD_CPU}" "if (m->gens_dma && m->gdma_rem) {" DP_MD_GDMA_POS)
-if(DP_MD_GDMA_POS EQUAL -1)
-  message(FATAL_ERROR "m0boy Gens DMA line step changed; update resumable-frame adaptation")
-endif()
-string(REPLACE "if (m->gens_dma && m->gdma_rem) {" "if (m->gens_dma && m->gdma_rem && !(resume && line == first)) {" DP_MD_CPU "${DP_MD_CPU}")
-string(REPLACE "if (line == 0) m->irq_pending = !m->no_vint0;" "if (line == 0 && !(resume && line == first)) m->irq_pending = !m->no_vint0;" DP_MD_CPU "${DP_MD_CPU}")
-# a budget cut ends the call inside the line: the end-of-line work (line hook, render, HINT counter)
-# must run once, when the line really finishes, not once per cut
-string(FIND "${DP_MD_CPU}" "run_slice(m, md_line_end(m, line), native);" DP_MD_SLICE_POS)
-if(DP_MD_SLICE_POS EQUAL -1)
-  message(FATAL_ERROR "m0boy MD line loop changed; update the mid-line cut adaptation")
-endif()
-string(REPLACE "run_slice(m, md_line_end(m, line), native);" "run_slice(m, md_line_end(m, line), native);\n        if (m->fault) break;" DP_MD_CPU "${DP_MD_CPU}")
-string(REPLACE "    md_frame_wrap(m);" "    if (m->fault) return;\n    md_frame_wrap(m);" DP_MD_CPU "${DP_MD_CPU}")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_cpu.c" "${DP_MD_CPU}\nvoid md_full_frame(MdFull *m, int native) { dp_md_full_frame(m, native, 0); }\n")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DP_MD_RUNTIME}/md_full_bus.c")
-file(READ "${DP_MD_RUNTIME}/md_full_bus.c" DP_MD_BUS)
-set(DP_MD_DMA_READ "uint16_t v = md_full_read16(m, (source++ << 1) & 0xffffffu);")
-string(FIND "${DP_MD_BUS}" "${DP_MD_DMA_READ}" DP_MD_DMA_POS)
-if(DP_MD_DMA_POS EQUAL -1)
-  message(FATAL_ERROR "m0boy MD DMA implementation changed; update DMA observation hook")
-endif()
-string(REPLACE "${DP_MD_DMA_READ}" "uint32_t dma_addr = (source++ << 1) & 0xffffffu;\n            uint16_t v = md_full_read16(m, dma_addr);\n            if (!m->fault) dp_md_dma_observe(m, dma_addr);" DP_MD_BUS "${DP_MD_BUS}")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_bus.c" "#include \"md_full.h\"\nvoid dp_md_dma_observe(MdFull *, uint32_t);\n${DP_MD_BUS}")
-# Z80 sound CPU observation: hooks around its step, its ROM-window reads and
-# every sound-bus store (generated copy of md_full_audio.c).
-# The generated copy lives in the build directory: bring the headers it includes.
-if(EXISTS "${M0BOY_DIR}/targets/common/runtime/m0_divide.h")
-  configure_file("${M0BOY_DIR}/targets/common/runtime/m0_divide.h"
-    "${CMAKE_CURRENT_BINARY_DIR}/m0_divide.h" COPYONLY)
-endif()
-file(READ "${DP_MD_RUNTIME}/md_full_audio.c" DP_MD_AUDIO)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DP_MD_RUNTIME}/md_full_audio.c")
-function(dp_md_audio_patch old new)
-  string(FIND "${DP_MD_AUDIO}" "${old}" pos)
-  if(pos EQUAL -1)
-    message(FATAL_ERROR "m0boy MD audio changed; update Z80 observation hooks: ${old}")
-  endif()
-  string(REPLACE "${old}" "${new}" patched "${DP_MD_AUDIO}")
-  set(DP_MD_AUDIO "${patched}" PARENT_SCOPE)
-endfunction()
-dp_md_audio_patch("at += z80_step(z) * 15u;"
-  "dp_md_z80_begin(m, z); { unsigned dp_c = z80_step(z); dp_md_z80_end(m); at += dp_c * 15u; }")
-# The fast loop has no per-instruction hook: leave it when someone observes the Z80.
-dp_md_audio_patch("if (!traced)\n" "if (!traced && !dp_md_z80_observed(m))\n")
-dp_md_audio_patch("if (a < md_rom_size) return md_rom[a];"
-  "if (a < md_rom_size) { dp_md_z80_rom_read(m, a); return md_rom[a]; }")
-dp_md_audio_patch("static void sound_store(MdFull *m, uint16_t addr, uint8_t value, uint64_t at) {"
-  "static void sound_store(MdFull *m, uint16_t addr, uint8_t value, uint64_t at) {\n    dp_md_sound_store(m, addr, value);")
-# MdFull::no_audio/no_z80 exist only in MD_PERF builds; drop the bench-only
-# short-circuits from the generated copy when upstream uses them unguarded.
-string(REPLACE "    if (m->no_audio) return;\n" "" DP_MD_AUDIO "${DP_MD_AUDIO}")
-string(REPLACE "    if (m->no_z80) return;\n" "" DP_MD_AUDIO "${DP_MD_AUDIO}")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c"
-  "#include \"md_full.h\"\nvoid dp_md_z80_begin(MdFull *, z80_t *);\nvoid dp_md_z80_end(MdFull *);\nint dp_md_z80_observed(MdFull *);\nvoid dp_md_z80_rom_read(MdFull *, uint32_t);\nvoid dp_md_sound_store(MdFull *, uint16_t, uint8_t);\n${DP_MD_AUDIO}")
 add_library(dp_mdmach_lib STATIC src/mach/mdmach.c src/mach/mdrom.c)
-m0boy_machine(dp_mdmach_lib megadrive TRACE SWAP
-  megadrive/runtime/md_full_cpu.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_cpu.c
-  SWAP megadrive/runtime/md_full_bus.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_bus.c
-  SWAP megadrive/runtime/md_full_audio.c ${CMAKE_CURRENT_BINARY_DIR}/dp_md_full_audio.c)
+m0boy_machine(dp_mdmach_lib megadrive TRACE)
 target_include_directories(dp_mdmach_lib PUBLIC src/mach)
 target_compile_options(dp_mdmach_lib PRIVATE -w)
 
@@ -473,24 +393,12 @@ target_compile_definitions(deepeel_sg PRIVATE
   sg_sync=dp_sg_sync sg_event=dp_sg_event sg_halt=dp_sg_halt
   sg_exec=dp_sg_exec sg_interp_block=dp_sg_interp_block sg_step=dp_sg_step)
 target_link_libraries(deepeel_sg PUBLIC deepeel_z80)
-set(DP_GG_VDP_SOURCE ${GEN}/dp_gg_vdp.c)
-add_custom_command(OUTPUT ${DP_GG_VDP_SOURCE}
-  COMMAND ${CMAKE_COMMAND} -DINPUT=${M0BOY_DIR}/targets/gamegear/runtime/gg_vdp.c
-    -DOUTPUT=${DP_GG_VDP_SOURCE} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_gg_instrument.cmake
-  DEPENDS ${M0BOY_DIR}/targets/gamegear/runtime/gg_vdp.c cmake/dp_gg_instrument.cmake VERBATIM)
 add_library(deepeel_gg STATIC src/platform/sega/backend_gg.c)
-m0boy_machine(deepeel_gg gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
+m0boy_machine(deepeel_gg gamegear TRACE)
 target_link_libraries(deepeel_gg PUBLIC deepeel_z80)
 # A separate MSX1 instance: shared Z80 CPU, distinct SG/TMS/AY runtime symbols.
-set(DP_MSX_SOURCE ${GEN}/dp_msx_runtime.c)
-add_custom_command(OUTPUT ${DP_MSX_SOURCE}
-  COMMAND ${CMAKE_COMMAND}
-    -DINPUT=${M0BOY_DIR}/targets/msx/runtime/msx.c -DOUTPUT=${DP_MSX_SOURCE}
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_msx_instrument.cmake
-  DEPENDS ${M0BOY_DIR}/targets/msx/runtime/msx.c cmake/dp_msx_instrument.cmake
-  VERBATIM)
 add_library(deepeel_msx_raw STATIC src/platform/msx/backend.c src/platform/msx/registry.c)
-m0boy_machine(deepeel_msx_raw msx SWAP msx/runtime/msx.c ${DP_MSX_SOURCE})
+m0boy_machine(deepeel_msx_raw msx TRACE)
 target_include_directories(deepeel_msx_raw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
 set(DP_MSX_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_msx.a)
 add_custom_command(OUTPUT ${DP_MSX_ARCHIVE}
@@ -513,7 +421,7 @@ target_link_libraries(deepeel_sega PUBLIC ZLIB::ZLIB)
 # fidelity bench plays the SMS profile on the console's own screen. Same
 # namespacing technique: every global prefixed dp_sms_, backend getter renamed.
 add_library(deepeel_sms_raw STATIC src/platform/sega/backend_gg.c)
-m0boy_machine(deepeel_sms_raw gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
+m0boy_machine(deepeel_sms_raw gamegear TRACE)
 target_compile_definitions(deepeel_sms_raw PRIVATE GG_OUT_WIDTH=256 dp_sega_backend_gg=dp_sega_backend_sms)
 # dp_embed_runtime(NAME RAW ARCHIVE PREFIX PATTERNS [ALL])
 # Prefixes every matching global of the raw runtime object library with objcopy (the MSX/Sega
@@ -565,17 +473,17 @@ function(dp_sega_tls_flavour ID PREFIX PATTERNS ADAPTER)
 endfunction()
 set(DP_TLS_DEFS_gg dp_sega_backend_gg=dp_sega_backend_ggt)
 dp_sega_tls_flavour(gg dp_ggt_ "machine|sg[A-Za-z0-9_]*|gg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*"
-  src/platform/sega/backend_gg.c gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
+  src/platform/sega/backend_gg.c gamegear TRACE)
 # 256-column Master System flavour of the GG runtime for the live watch (the Game Gear flavour box-filters to 160)
 set(DP_TLS_DEFS_sms GG_OUT_WIDTH=256 dp_sega_backend_gg=dp_sega_backend_smst)
 dp_sega_tls_flavour(sms dp_smst_ "machine|sg[A-Za-z0-9_]*|gg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*"
-  src/platform/sega/backend_gg.c gamegear TRACE SWAP gamegear/runtime/gg_vdp.c ${DP_GG_VDP_SOURCE})
+  src/platform/sega/backend_gg.c gamegear TRACE)
 set(DP_TLS_DEFS_sg dp_sega_backend_sg=dp_sega_backend_sgt)
 dp_sega_tls_flavour(sg dp_sgt_ "machine|sg[A-Za-z0-9_]*|tms[A-Za-z0-9_]*"
   src/platform/sega/backend_sg.c sg1000)
 set(DP_TLS_DEFS_msx dp_msx_backend=dp_msx_backendt)
 dp_sega_tls_flavour(msx dp_msxt_ "machine|sg_[A-Za-z0-9_]*|sg1000_[A-Za-z0-9_]*|tms[A-Za-z0-9_]*|msx_[A-Za-z0-9_]*|dp_msx_(info|observe|bios_[a-z_]*|init|close|cpu|read|write|in|out|advance|rom_index|ram_index|state_size|save|load|buttons|return)"
-  src/platform/msx/backend.c msx SWAP msx/runtime/msx.c ${DP_MSX_SOURCE})
+  src/platform/msx/backend.c msx TRACE)
 target_include_directories(deepeel_msxt_raw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
 target_link_libraries(deepeel_sega PUBLIC deepeel_sg deepeel_gg deepeel_msx deepeel_sms deepeel_z80 Threads::Threads)
 target_link_libraries(deepeel_lib PUBLIC deepeel_sega)
