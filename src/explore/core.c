@@ -263,7 +263,7 @@ void run_path(Worker *w, Pending *p) {
     loc->paths++;
     run_flush(&w->cobs);
     // a path born from a fabricated state (--fabricated-forced) is a forced path: its code, data reads and closures are hypotheses
-    int forced0 = cfg->fabricated_forced && (p->origin & DP_SRC_DYN_FABRICATED) && p->forced < DP_FORCED_SUSPECT ? DP_FORCED_SUSPECT : p->forced;
+    int forced0 = forced_start_level(cfg, p->origin, p->forced);
     obs_forced(&w->cobs, forced0); w->cobs.last_rom = -1; w->cobs.rq_n = 0; w->pcring_n = 0;
     w->win_on = w->cobs.track = 0;
     uint32_t path_id = ++w->path_id, vid = path_id, steps = 0, slice_steps = 0;
@@ -274,6 +274,7 @@ void run_path(Worker *w, Pending *p) {
     unsigned fdepth = p->call_depth;   // calls made since the forced fork
     uint8_t last_imm = 0; unsigned imm_age = 99;   // B9: the previous 8-bit immediate load and its distance in instructions
     unsigned pad_slide = 0;   // consecutive executed steps inside a pure 00/FF run (padding is not code)
+    SuspectWatch suspect = { UINT32_MAX, 0, 0, 0 };
     for (;;) {
         if (cfg->stop_requested && *cfg->stop_requested) {
             __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED);
@@ -433,12 +434,14 @@ void run_path(Worker *w, Pending *p) {
                                 loc->ckpt_bursts++;
                             }
                         }
-                        // A1: B3 generalized beyond the platform registry: the live checkpoints (a game state, not the
-                        // power-on one) seed every entry point the platform queued at boot (cfg->seeds: reset, vectors,
-                        // user entries, music rips).  The reset seed replays boot validation (SRAM checks, mapper init)
-                        // from a live state.  >= 16 of 256 sampled work-RAM bytes must differ from every chosen state, at most 4.
+                        // A1: the live checkpoints (a game state, not the power-on one) seed the entry points again: the
+                        // platform's vectors, reset included (it replays boot validation from a live state), and those the
+                        // run queued at boot (cfg->seeds: user entries, music rips).  >= 16 of 256 sampled work-RAM bytes
+                        // must differ from every chosen state, at most 4.
+                        uint32_t vec[DP_ENTRIES_MAX]; unsigned nvec = 0;
                         int diverse = 0;
-                        if (!cfg->no_vectors && !cfg->no_live_seeds && cfg->seeds && cfg->n_seeds) {
+                        if (!cfg->no_vectors && !cfg->no_live_seeds) nvec = platform_entries(m, 1, vec);
+                        if (!cfg->no_vectors && !cfg->no_live_seeds && (nvec || (cfg->seeds && cfg->n_seeds))) {
                             uint8_t sig[256]; uint32_t rb = m->work_ram_len ? m->work_ram_base : 0xC000u, rl = m->work_ram_len ? m->work_ram_len : 0x2000u;
                             for (unsigned q = 0; q < 256; q++) sig[q] = m->fetch(m, rb + (uint32_t)((uint64_t)q * rl / 256));
                             pthread_mutex_lock(&sh->mu);
@@ -453,15 +456,17 @@ void run_path(Worker *w, Pending *p) {
                             pthread_mutex_unlock(&sh->mu);
                         }
                         if (diverse) {
-                            for (size_t ei = 0; ei < cfg->n_seeds; ei++) {
-                                uint32_t vpc = cfg->seeds[ei];
+                            size_t nown = cfg->seeds ? cfg->n_seeds : 0;
+                            for (size_t ei = 0; ei < nvec + nown; ei++) {
+                                uint32_t vpc = ei < nvec ? vec[ei] : cfg->seeds[ei - nvec];
                                 int pad = 1;
                                 for (unsigned q = 0; q < 8 && pad; q++) { uint8_t bb = m->fetch(m, vpc + q); pad = bb == 0x00 || bb == 0xFF; }
                                 uint8_t *lp = pad ? NULL : malloc(sh->sbytes);
                                 if (!lp) continue;
                                 memcpy(lp, cp, sh->sbytes);
                                 pthread_mutex_lock(&sh->mu);
-                                queue_push(sh, m, (Pending){ lp, vpc, 1, 0, 0, 1, 1, DP_SRC_SESSION });
+                                // a vector is a real entry; a start queued at boot may be a guess
+                                queue_push(sh, m, (Pending){ lp, vpc, ei < nvec ? 1 : DP_FORCED_SUSPECT, 0, 0, 1, 1, DP_SRC_SESSION });
                                 pthread_mutex_unlock(&sh->mu);
                                 loc->live_seeds++;
                             }
@@ -847,6 +852,7 @@ void run_path(Worker *w, Pending *p) {
         int ramp = !tas && len == 1 && !cfg->no_nonsense && rom_ramp(m, pc, bytes[0]);
         int slid = ramp && ramp_last != UINT32_MAX && pc == ramp_last + 1;
         if (ramp) ramp_last = pc;   // kept across the rst $38 handler, whose ret lands on the next byte
+        if (!forced_is_real(cur_forced) && !cfg->no_nonsense && suspect_ends(&suspect, loc, m, pc, bytes, len)) break;
         if (slid) loc->pad_unmarked++;
         else if (!m->observed_fetch || cfg->no_copies) {
             if (w->cobs.snapshot && !cur_forced) {
@@ -856,7 +862,7 @@ void run_path(Worker *w, Pending *p) {
                         snapshot_access(&evidence, (size_t)k, __atomic_load_n(&loc->flags[k], __ATOMIC_RELAXED));
                 }
             }
-            mark(sh, loc, m, pc, (unsigned)len, cur_forced ? DP_CORE_FORCED : DP_CORE_NATURAL, cur_origin, w->path_actor);
+            mark(sh, loc, m, pc, (unsigned)len, cur_forced, cur_origin, w->path_actor);
         }
         if (!cur_forced && isa->imm_ptr && loc->refs) {   // B9: an executed immediate that designates the ROM is a typed reference
             uint32_t imm;
@@ -1093,7 +1099,7 @@ void run_path(Worker *w, Pending *p) {
         if (cond && !stack_cond && w->visits[vi] > 8 && (w->visits[vi] & (w->visits[vi] - 1))) { loc->pruned_covered++; cond = 0; }
         // both sides already covered by natural paths: the fork is pruned below whatever side is taken, so the
         // full-state snapshot is not made (pruned_covered is counted all the same)
-        int pre_skip = cond && !stack_cond && covered(loc, m, pc + (uint32_t)len) && covered(loc, m, (uint32_t)fi.target);   // covered by any path (natural or forced): the post-step test below prunes exactly the same forks, so the 12 MiB snapshot of a delay-loop iteration is never taken
+        int pre_skip = cond && !stack_cond && covered_at(loc, m, pc + (uint32_t)len, forced_deeper(cur_forced)) && covered_at(loc, m, (uint32_t)fi.target, forced_deeper(cur_forced));   // covered by any path (natural or forced): the post-step test below prunes exactly the same forks, so the 12 MiB snapshot of a delay-loop iteration is never taken
         if ((cond || stack_cond) && !pre_skip && cur_forced >= DP_FORCED_LEVELS && !cfg->unbounded) { loc->depth_cut++; cond = 0; stack_cond = 0; }
         if ((cond || stack_cond) && !pre_skip) {
             pre = malloc(sh->sbytes);
@@ -1199,7 +1205,9 @@ void run_path(Worker *w, Pending *p) {
         }
         if (ns_pc) { loc->nonsense_pc++; break; }
         if (ns_ret && m->cut_sp(m)) { loc->nonsense_sp++; break; }
-        if (cur_forced && !cfg->no_nonsense && isa->trap && isa->trap(bytes)) { loc->trap_cuts++; break; }
+        // A forced path ends where no game goes: an instruction the CPU cannot continue from, or a software break.
+        if (cur_forced && !cfg->no_nonsense &&
+            ((have_flow && fi.kind == DP_FLOW_ILLEGAL && !fi.fall) || (isa->trap && isa->trap(bytes)))) { loc->trap_cuts++; break; }
         if (!cfg->no_nonsense && !tas && !attract && !play) {
             // padding slide: an executed instruction inside a pure 00/FF run — the
             // code after the run is often the point of a forced entry, so keep going,
@@ -1231,7 +1239,7 @@ void run_path(Worker *w, Pending *p) {
             if (after != tgt && after != fall) { free(pre); continue; }   // an IRQ intervened
             // pre_skip: no snapshot exists, so nothing can be queued — even if the step moved the mapping since (a CALL
             // pushing onto a mapper register) and the same addresses now look uncovered
-            if (pre_skip || (covered(loc, m, other) && covered(loc, m, after))) {
+            if (pre_skip || (covered_at(loc, m, other, forced_deeper(cur_forced)) && covered_at(loc, m, after, forced_deeper(cur_forced)))) {
                 // A9: an other side covered only by forced paths is still unproven as natural: try to solve it
                 if (w->win_on && w->cobs.nram && !covered_natural(loc, m, other) && solve_cond(w, cfg, pc, other, cur_input)) { loc->promoted_forced++; free(pre); }
                 else { loc->pruned_covered++; free(pre); }

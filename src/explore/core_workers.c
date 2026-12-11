@@ -90,12 +90,13 @@ static void *worker_main(void *arg) {
                 if (sh->q[i].vector && sh->q[i].seed && !covered(&w->loc, w->m, sh->q[i].pc)) { pick = i; session_first = 1; break; }
         if (spool_pick == SIZE_MAX && !session_first && !cfg->no_novelty_order) {
             double best = -1;
+            int best_real = 0;
             for (size_t i = sh->qn; i-- > 0;) {
                 if (sh->q[i].origin != DP_SRC_SESSION) {   // B3: a live checkpoint resumes from covered code by design; its cell's visit count orders it
                     uint32_t tri = sh->q[i].tri;   // P2/A19: the index stored at push, not the worker's current mapping
                     if (tri && tri - 1 < sh->out->rom_size
-                        ? (__atomic_load_n(&sh->out->flags[tri - 1], __ATOMIC_RELAXED) & (DP_CORE_NATURAL | DP_CORE_FORCED))
-                        : covered(&w->loc, w->m, sh->q[i].pc)) continue;
+                        ? covered_index(sh->out, tri - 1, sh->q[i].forced)
+                        : covered_at(&w->loc, w->m, sh->q[i].pc, sh->q[i].forced)) continue;
                 }
                 double sc = 0;   // AFL-like: rare, productive parent sites first; latest wins ties
                 uint32_t st = sh->q[i].site;
@@ -106,8 +107,11 @@ static void *worker_main(void *arg) {
                     const uint32_t d = a > t ? a - t : t - a;
                     sc = (sc > 0 ? sc : 1.0) * (1.0 + 256.0 / (1.0 + d / 64.0));
                 }
-                if (sc > best) { best = sc; pick = i; }
-                if (cfg->no_site_score) break;
+                // Forks still counted as real code go first: newest first would leave them under their own
+                // deeper descendants, and the budget would go to suspect code.
+                const int real = forced_is_real(sh->q[i].forced);
+                if (real > best_real || (real == best_real && sc > best)) { best_real = real; best = sc; pick = i; }
+                if (cfg->no_site_score && best_real) break;
             }
             if (best > 0 && pick != sh->qn - 1) w->loc.site_scored_picks++;
             if (pick != sh->qn - 1) { w->loc.novelty_picks++; w->loc.in_novelty_path = 1; }
@@ -567,13 +571,18 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             fclose(cf);
         }
     }
-    if (cfg->state_dir && cfg->resume && out->jtent) {   // "JPT1" wherever it sits: a supervisor's seed file holds no other section
+    if (cfg->state_dir && cfg->resume) {   // "JPT1", "MOD1", "ONE1" wherever they sit: a supervisor's seed file has few others
         char cp[600]; snprintf(cp, sizeof cp, "%s/coverage.bin", cfg->state_dir);
         FILE *cf = dp_zopen(cp, "rb"); uint32_t hd[2];
         uint8_t *buf = malloc(rom_size ? rom_size : 1);
         if (cf && buf && fread(hd, 4, 2, cf) == 2 && hd[0] == 0x31564F43u && hd[1] == rom_size && !fseek(cf, (long)rom_size, SEEK_CUR))
             while (fread(hd, 4, 2, cf) == 2 && hd[1] == rom_size) {
-                if (hd[0] == 0x3154504Au || (hd[0] == 0x31444F4Du && out->isa_mode)) {
+                if (hd[0] == COV_ONE_TEST) {
+                    if (fread(buf, 1, rom_size, cf) != rom_size) break;
+                    for (size_t i = 0; i < rom_size; i++) if (buf[i]) out->src_flags[i] |= SRC_ONE_TEST;
+                    continue;
+                }
+                if ((hd[0] == 0x3154504Au && out->jtent) || (hd[0] == 0x31444F4Du && out->isa_mode)) {
                     if (fread(buf, 1, rom_size, cf) != rom_size) break;
                     uint8_t *to = hd[0] == 0x3154504Au ? out->jtent : out->isa_mode;
                     for (size_t i = 0; i < rom_size; i++) if (!to[i]) to[i] = buf[i];
@@ -695,20 +704,14 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         // legacy engines' vector seeding, G1, mutualized): a vector cell's
         // handler address is read through the machine; an entry whose bytes are
         // pure padding is skipped, every seed is counted
-        if (m->plat && !cfg->no_vectors) {
-            for (int i = 0; i < m->plat->entry_count; i++) {
-                const DpEntry *e = &m->plat->entries[i];
-                if (e->kind == DP_SEED_RESET) continue;   // the reset flow is the natural path
-                uint32_t vpc = e->addr;
-                if (e->cell) vpc = (uint32_t)(m->fetch(m, e->addr) | (m->fetch(m, (uint32_t)e->addr + 1) << 8));
-                int pad = 1;
-                for (unsigned k = 0; k < 8 && pad; k++) { uint8_t b = m->fetch(m, vpc + k); pad = b == 0x00 || b == 0xFF; }
-                if (pad) continue;   // the legacy rule: a padding vector holds no handler
+        if (!cfg->no_vectors) {
+            uint32_t vp[DP_ENTRIES_MAX]; unsigned nv = platform_entries(m, 0, vp);
+            for (unsigned i = 0; i < nv; i++) {
                 uint8_t *cp = malloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
                 if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, vpc, 1, 0, 0, 1, 1 };
+                sh.q[sh.qn++] = (Pending){ cp, vp[i], 1, 0, 0, 1, 1 };
                 out->vector_seeds++;
             }
         }
@@ -858,7 +861,7 @@ cleanup:
         out->sat_site += l->sat_site;
         out->pruned_covered += l->pruned_covered; out->copy_bytes += l->copy_bytes;
         out->copy_forced += l->copy_forced; out->forced_ram_cuts += l->forced_ram_cuts;
-        out->nonsense_pc += l->nonsense_pc; out->nonsense_sp += l->nonsense_sp; out->pad_cuts += l->pad_cuts; out->trap_cuts += l->trap_cuts; out->depth_cut += l->depth_cut; out->pad_unmarked += l->pad_unmarked;
+        out->nonsense_pc += l->nonsense_pc; out->nonsense_sp += l->nonsense_sp; out->pad_cuts += l->pad_cuts; out->trap_cuts += l->trap_cuts; out->slide_cuts += l->slide_cuts; out->data_cuts += l->data_cuts; out->depth_cut += l->depth_cut; out->pad_unmarked += l->pad_unmarked;
         out->taint_cut_indirect += l->taint_cut_indirect; out->taint_cut_ret += l->taint_cut_ret;
         out->novelty_picks += l->novelty_picks; out->closure_stopped_data += l->closure_stopped_data; out->closure_ptr_stores += l->closure_ptr_stores; out->static_roots += l->static_roots; out->closure_entry_refused += l->closure_entry_refused; out->closure_stack_invalidations += l->closure_stack_invalidations; out->closure_unresolved += l->closure_unresolved; out->closure_stack_dropped += l->closure_stack_dropped; out->site_scored_picks += l->site_scored_picks; out->learned_sigs += l->learned_sigs; out->solved_forks += l->solved_forks; out->promoted_forced += l->promoted_forced; out->solve_tries += l->solve_tries; out->rng_forks += l->rng_forks; out->option_forks += l->option_forks; out->index_replays += l->index_replays; out->compressed_bytes += l->compressed_bytes; out->decompress_runs += l->decompress_runs; out->cells += l->cells; out->closure_roots += l->closure_roots; out->closure_bank_sims += l->closure_bank_sims; out->closure_bytes += l->closure_bytes; out->closure_capped += l->closure_capped; out->closure_stack_dropped += l->closure_stack_dropped; out->pending_dropped += l->pending_dropped; out->deferred += l->deferred; out->state_repeats += l->state_repeats; out->probe_ctx_sat += l->probe_ctx_sat; out->probe_rearms += l->probe_rearms; out->bank_forks += l->bank_forks; out->tas_ckpts += l->tas_ckpts; out->sess_ckpts += l->sess_ckpts; out->ckpt_bursts += l->ckpt_bursts; out->epoch_forks += l->epoch_forks; out->live_seeds += l->live_seeds; out->imm_refs += l->imm_refs; out->held_stops += l->held_stops; out->bank_fork_sat += l->bank_fork_sat; out->closure_jp_tables += l->closure_jp_tables; out->closure_jp_entries += l->closure_jp_entries; out->prov_data_bytes += l->prov_data_bytes; out->event_probes += l->event_probes; out->event_probe_sites += l->event_probe_sites; out->event_probe_arms += l->event_probe_arms; out->irq_forks += l->irq_forks; out->jitter_forks += l->jitter_forks; out->cell_pruned += l->cell_pruned; out->closure_rets += l->closure_rets; out->proj_pruned += l->proj_pruned; out->novelty_new_bytes += l->novelty_new_bytes; out->plain_new_bytes += l->plain_new_bytes; out->hook_vetoed += l->hook_vetoed; out->tas_paths += l->tas_paths;
         out->exec_outside += l->exec_outside; out->exec_wram_rom += l->exec_wram_rom; dp_ramarch_merge(&out->ra, &l->ra);
@@ -915,6 +918,9 @@ cleanup:
             if (out->jtent) { fwrite(jsec, sizeof *jsec, 2, cf); fwrite(out->jtent, 1, rom_size, cf); }
             uint32_t msec[2] = { 0x31444F4Du, (uint32_t)rom_size };   // "MOD1": the instruction set of each instruction head
             if (out->isa_mode && !cfg->lean_state) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
+            uint32_t osec[2] = { COV_ONE_TEST, (uint32_t)rom_size };
+            fwrite(osec, sizeof *osec, 2, cf);
+            for (size_t i = 0; i < rom_size; i++) fputc((out->src_flags[i] & SRC_ONE_TEST) != 0, cf);
             fclose(cf);
         }
     }

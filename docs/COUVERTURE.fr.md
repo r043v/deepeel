@@ -78,9 +78,17 @@ Sommaire :
    - **Au-delà de 3**, plus aucun test n'est forcé, sauf avec `--unbounded`.
    - Un départ qui est lui-même une hypothèse (graine, table de pointeurs, état
      fabriqué) commence au niveau 2.
-   - Un chemin forcé s'arrête sur une interruption logicielle ou un arrêt
-     (`BRK`, `STP`) et après 16 instructions de remplissage `00`/`FF`.
+   - Un chemin forcé s'arrête sur une instruction dont le processeur ne peut
+     pas repartir (opcode indéfini, d'après la description de l'ISA), sur une
+     interruption logicielle ou un arrêt (`BRK`, `STP`) et après 16
+     instructions de remplissage `00`/`FF`.
+   - Ces règles sont dans le noyau et valent pour toutes les consoles.
+     `rom.cov` marque le suspect (drapeau 16) ; la construction applique le
+     plafond au même endroit pour toutes les plateformes.
    Chaque coupe a son compteur dans le rapport (« nonsense cuts »).
+9. **Les règles sont communes, les particularités sont déclarées** : la profondeur, les coupes et la marque
+   suspecte viennent d'un seul module (`core_forced`). Une console ne fournit que ce qui dépend de son matériel
+   (`cut_pc`, `cut_sp`, `DpIsa.trap`) et un profil de réglages dans sa ligne du registre, chaque écart justifié.
 
 ---
 

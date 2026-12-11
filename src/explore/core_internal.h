@@ -8,6 +8,8 @@
 #include "core.h"
 #include "../core/desync.h"
 #include "flightrec.h"
+#include "core_forced.h"
+#define DP_ENTRIES_MAX 64
 
 typedef struct {
     uint8_t *state;
@@ -151,7 +153,7 @@ void speculative_gaps_pages(DpCoreResult *r, const DpIsa *isa, const DpCoreConfi
 void closure_abs_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t ta, RegWalk *rw);
 void closure_jp_table(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg, const DpIsa *isa, uint32_t pc, unsigned pair, const uint32_t *ring, unsigned nring, RegWalk *rw);
 void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const DpCodeTable *t, RegWalk *rw);
-void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, uint8_t how, uint16_t origin, uint8_t actor);
+void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint16_t origin, uint8_t actor);
 int rom_ramp(DpMachine *m, uint32_t pc, uint8_t v);
 
 // service threads and the static inference pass (core_threads.c)
@@ -216,24 +218,16 @@ typedef struct {
     int64_t snapshot_reader;
     DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
 } CopyObs;
-// Instructions of 00/FF filler a forced path may run before it is ended.
-#define DP_FORCED_PAD_STEPS 16u
-// `forced` counts the inversions behind a path: 0 is the game's own flow, 1 the code behind one forced test,
-// taken as real code.  From DP_FORCED_SUSPECT on it may be running data, and past DP_FORCED_LEVELS no further
-// test is forced (except under --unbounded).  A start that is itself a guess begins at DP_FORCED_SUSPECT.
-#define DP_FORCED_SUSPECT 2
-#define DP_FORCED_LEVELS 3
-static inline int forced_deeper(int level) { return level < 255 ? level + 1 : 255; }
-
 // Whether the path being run is forced.  Such a path may be running data: the recompiler's coverage lines found there
 // are marked suspect (m0boy's m0_partial_cov.h holds the same weak flag).
 __attribute__((weak)) __thread int m0_cov_suspect;
-static inline void obs_forced(CopyObs *o, int forced) { o->forced = forced; m0_cov_suspect = forced >= DP_FORCED_SUSPECT; }
+// The code addresses of the platform registry's entry points (RST/IRQ vectors, a vector cell read through the
+// machine), without those that hold only padding.  The reset entry only when asked: at boot it is the natural path.
+unsigned platform_entries(DpMachine *m, int with_reset, uint32_t pcs[DP_ENTRIES_MAX]);
+static inline void obs_forced(CopyObs *o, int forced) { o->forced = forced; m0_cov_suspect = !forced_is_real(forced); }
 
 #define RUN_MIN 16
 #define SWEEP_MIN 4096                 // a sequential read run this long with (almost) no writes is a sweep, not a table read
-#define SRC_SWEEP    (1u << 16)        // src_flags: byte read only by a sweep (never counted as known data)
-#define SRC_RUNFRESH (1u << 17)        // src_flags: DATA freshly set by the current run (undone if the run turns out a sweep)
 // B3: a checkpoint's cell is the code location it was taken at: the per-site pick count (least visited first) orders it
 static inline uint32_t ckpt_site(DpMachine *m, const DpCoreResult *loc) {
     int64_t k = m->rom_index(m, m->pc(m));
@@ -317,7 +311,6 @@ static const uint32_t play_catalog[10] = {0, 0x10, 0x40, 0x20, 0x01, 0x02, 0x04,
 int cond_ahead(Worker *w, const DpIsa *isa, uint32_t pc);
 int win_both_natural(Worker *w, DpCoreResult *loc, DpMachine *m, uint32_t pc);
 int covered_natural(DpCoreResult *r, DpMachine *m, uint32_t pc);
-int covered(DpCoreResult *r, DpMachine *m, uint32_t pc);
 uint32_t *site_count(SiteTab *t, uint32_t pc);
 uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m, uint32_t other);
 uint64_t proj_key(const DpCoreResult *r, DpMachine *m, uint32_t pc, uint32_t other);

@@ -439,7 +439,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     return n;
 }
 
-typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *fill; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *one, *fill; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
 // restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
 // <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
@@ -509,6 +509,7 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
         while (fread(sh, 4, 2, f) == 2 && sh[1] == un->n) {
             uint8_t *dst = sh[0] == 0x31464E49u ? un->inf : sh[0] == 0x31565250u ? un->prov : NULL;
             if (sh[0] == 0x314F5058u) { if (!un->xpo) un->xpo = calloc(un->n, 1); dst = un->xpo; }   // "XPO1": kept across runs
+            if (sh[0] == COV_ONE_TEST) { if (!un->one) un->one = calloc(un->n, 1); dst = un->one; }
             if (sh[0] == 0x3154504Au) { if (!un->jt) un->jt = calloc(un->n, 1); dst = un->jt; }   // "JPT1": the pointer tables seen behind computed jumps
             if (dst) { if (fread(b, 1, un->n, f) != un->n) break; for (size_t i = 0; i < un->n; i++) if (!dst[i]) dst[i] = b[i]; continue; }
             long skip = sh[0] == 0x31524353u || sh[0] == 0x31544948u ? 4l * (long)un->n : (long)un->n;   // SCR1, HIT1 are words
@@ -611,6 +612,8 @@ static void save_union(const Union *un, const char *path) {   // "COV1" flags, t
     if (un->xpo) ok = ok && fwrite(xs, 4, 2, f) == 2 && fwrite(un->xpo, 1, un->n, f) == un->n;
     uint32_t js[2] = { 0x3154504Au, (uint32_t)un->n };   // "JPT1"
     if (un->jt) ok = ok && fwrite(js, 4, 2, f) == 2 && fwrite(un->jt, 1, un->n, f) == un->n;
+    uint32_t os[2] = { COV_ONE_TEST, (uint32_t)un->n };
+    if (un->one) ok = ok && fwrite(os, 4, 2, f) == 2 && fwrite(un->one, 1, un->n, f) == un->n;
     if (fclose(f) || !ok || rename(tmp, path)) unlink(tmp);
 }
 static int seed_state(const Union *un, const char *sdir, int forced) {   // a child resumes from everything observed so far: "new" means new for the whole campaign
@@ -626,6 +629,8 @@ static int seed_state(const Union *un, const char *sdir, int forced) {   // a ch
     free(u);
     uint32_t js[2] = { 0x3154504Au, (uint32_t)un->n };   // "JPT1": the final pass proves the tables' neighbours
     if (un->jt) ok = ok && fwrite(js, 4, 2, cf) == 2 && fwrite(un->jt, 1, un->n, cf) == un->n;
+    uint32_t os[2] = { COV_ONE_TEST, (uint32_t)un->n };
+    if (forced && un->one) ok = ok && fwrite(os, 4, 2, cf) == 2 && fwrite(un->one, 1, un->n, cf) == un->n;
     return fclose(cf) == 0 && ok;
 }
 // what each other version of the ROM showed, moved onto ours by content (recomputed whole: the sources only grow)
@@ -2051,6 +2056,6 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             cl, png, rep_all, cb);
     for (size_t m = 0; m < nm; m++) { free(other[m].u); free(other[m].inf); free(other[m].prov); }
     free(targets.weight);
-    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.fill); free(mv); stack_free(&stk); free(gname); free(gsib);
+    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.one); free(un.fill); free(mv); stack_free(&stk); free(gname); free(gsib);
     return png_ok ? 0 : 1;
 }

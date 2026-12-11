@@ -5777,3 +5777,22 @@ de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
 - La chaleur (4e colonne de `rom.cov`) ne compte plus que le flux du jeu : un chemin forcé n’ajoute aucun passage.
 - Le recompilateur lit les lignes de `rom.cov` par un lecteur unique (`m0boy/deepeel_cov.h`) pour la Game Boy, la Neo Geo Pocket, le profil Sega/MSX et la chaleur des lignes avec contexte.
 
+
+## 0.560.0 : mêmes règles de fourche pour toutes les consoles
+
+- Le balayage de pointeurs, propre à la GB (40 000 départs devinés), est coupé par défaut. Sur Pokémon
+  (observation de l'outil, noyau seul, 3 millions de pas) il laissait 3 895 octets naturels et environ
+  156 000 suspects ; sans lui : 28 135 naturels, 3 667 derrière un test forcé, environ 1 500 suspects.
+  `DEEPEEL_GB_POINTER_SEEDS=N` le rétablit.
+- La file sert d'abord les fourches encore tenues pour du code réel. Une telle fourche n'est plus écartée
+  parce qu'un chemin suspect est déjà passé sur l'octet.
+- Un chemin suspect s'arrête aussi quand il glisse dans des données : 128 instructions sans transfert,
+  8 fois la même instruction, ou un octet que le jeu lit sans jamais l'exécuter.
+- Toutes ces règles sont dans un seul module (`src/explore/core_forced.c`).
+- Les réglages propres à une console sont déclarés dans sa ligne du registre (`src/core/platforms.c`) ;
+  aucune commande ne les pose plus à la main.
+
+- `rom.cov` porte la marque suspecte (drapeau 16) sur toutes les plateformes : un octet vu seulement derrière un test forcé vaut `5`, un octet vu seulement plus profond vaut `15` (hexadécimal).
+- La construction applique `--suspect-max` à `rom.cov` avant de le donner au générateur, quelle que soit la console (la Mega Drive filtre ses départs d’instructions avec la même couverture).
+- Un chemin forcé s’arrête sur un opcode indéfini, pour toutes les ISA (avant : seuls `BRK` et `STP` des 6502 et 65816).
+- Corrigé : le bit « lu par balayage » et la source « option du BIOS » partageaient la même position dans `src_flags`.

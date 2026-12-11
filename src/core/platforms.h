@@ -7,6 +7,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Where a console's exploration differs from the common defaults of dp_core_config_default.  A zero field keeps
+// the default.  How forks are followed and judged is not declared here: it is the same everywhere (core_forced.h).
+enum { DP_X_NO_CLOSURE = 1, DP_X_NO_SPEC = 2, DP_X_NO_INFER = 4, DP_X_CODE_IN_RAM = 8, DP_X_PACK_STATES = 16,
+       DP_X_NO_IRQ_JITTER = 32, DP_X_LEAN_SESSIONS = 64 };
+typedef struct DpExploreProfile {
+    uint32_t visits;       // visits of one pc before its loop is cut
+    uint32_t path_steps;   // longest path
+    uint64_t total;        // step budget
+    unsigned flags;        // DP_X_*
+} DpExploreProfile;
+
 typedef struct DpPlatInfo {
     const char *id;
     const char *cli[3];          // command words after the program name that start an exploration ("z80 explore sms")
@@ -21,6 +32,8 @@ typedef struct DpPlatInfo {
     int own_domains;             // the producers declare their own comparison domains (no shared "wram" block)
     int no_pointer_scan;         // exploration commands get --no-pointer-scan
     const char *profile_opt;     // option that makes an exploration write its recompiler profile (the opcodes it executed); NULL = none. The campaign merges them into <out>/coverage.sh2
+    DpExploreProfile explore;    // this console's departures from the exploration defaults
+    DpExploreProfile disc;       // the same, added when the game comes from a disc
 } DpPlatInfo;
 
 const DpPlatInfo *dp_platform_find(const char *id);       // NULL when unknown

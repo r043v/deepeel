@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core.h"
+#include "core_internal.h"
 #include "../report/report.h"
 
 // DP_MAP_* class of one ROM byte (same precedence as the NES projection)
@@ -112,7 +113,7 @@ int dp_core_write_summary(const char *path, const char *id, const DpCoreResult *
     uint64_t cls[DP_MAP_COUNT] = { 0 };
     for (size_t i = 0; i < r->rom_size; i++) cls[m[i] < DP_MAP_COUNT ? m[i] : 0]++;
     uint64_t swept_only = 0;   // read only by whole-ROM sweeps (checksum): counted unknown, reported apart
-    for (size_t i = 0; i < r->rom_size && r->src_flags; i++) swept_only += m[i] == DP_MAP_UNKNOWN && (r->src_flags[i] & (1u << 16));
+    for (size_t i = 0; i < r->rom_size && r->src_flags; i++) swept_only += m[i] == DP_MAP_UNKNOWN && (r->src_flags[i] & SRC_SWEEP);
     FILE *f = fopen(path, "w");
     if (!f) { free(m); return -1; }
     #define U(x) ((unsigned long long)(x))

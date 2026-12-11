@@ -68,6 +68,8 @@ void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     if (r->nonsense_pc || r->nonsense_sp || r->pad_cuts || r->trap_cuts || r->depth_cut)
         fprintf(out, "nonsense cuts: echo/I-O pc %llu, stack outside RAM %llu, padding slides %llu, forced paths at a break %llu, tests past the forced depth %llu\n",
                 U(r->nonsense_pc), U(r->nonsense_sp), U(r->pad_cuts), U(r->trap_cuts), U(r->depth_cut));
+    if (r->slide_cuts || r->data_cuts)
+        fprintf(out, "suspect paths ended: sliding without a transfer %llu, on a byte the game reads %llu\n", U(r->slide_cuts), U(r->data_cuts));
     if (r->pad_unmarked) fprintf(out, "padding ramps executed but not marked as code: %llu instructions (rst $38 / nop runs)\n", U(r->pad_unmarked));
     fprintf(out, "forced taint cuts: indirect %llu, ret %llu\n", U(r->taint_cut_indirect), U(r->taint_cut_ret));
     if (r->exec_wram_rom) fprintf(out, "RAM-executed instructions traced to ROM copy sources: %llu\n", U(r->exec_wram_rom));
@@ -219,18 +221,18 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
     if (!path || !path[0]) return;
     FILE *cf = fopen(path, "w");
     if (!cf) return;
-    fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path) hits\n", id);
+    fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path,16=suspect) hits\n", id);
     for (size_t i = 0; i < r->rom_size; i++) {
         uint8_t f = r->flags[i];
-        unsigned out = (f & DP_CORE_NATURAL) ? 1 : (f & DP_CORE_FORCED) ? 5 : 0;
+        unsigned out = forced_cov_flags(r, i);
         if ((f & DP_CORE_DATA) && !((f & DP_CORE_COPIED) && (f & DP_CORE_NATURAL))) out |= 8;   // a copied byte later executed is code, not plain data
         if (!out) {
             // The suspected code classes go out as flag 4 (speculative, never heat): the
             // static closure's marks, the untrusted probable-code walks, the inferred-code
             // bytes.  A consumer that compiles them acquires the suspect as code — the
             // speculative-gap disassembly stays out, it is never known at all.
-            if ((f & DP_CORE_STATIC) || (r->prov && r->prov[i]) ||
-                (r->inferred && r->inferred[i] == DP_MAP_INF_CODE)) out = 4;
+            if (f & DP_CORE_STATIC) out = 4;
+            else if ((r->prov && r->prov[i]) || (r->inferred && r->inferred[i] == DP_MAP_INF_CODE)) out = 20;
             else continue;
         }
         // Hits are recorded on instruction heads; retain one for covered operands

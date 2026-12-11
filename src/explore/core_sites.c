@@ -66,11 +66,6 @@ int covered_natural(DpCoreResult *r, DpMachine *m, uint32_t pc) {
     return k >= 0 && (size_t)k < r->rom_size && (__atomic_load_n(&r->flags[k], __ATOMIC_RELAXED) & DP_CORE_NATURAL);
 }
 
-int covered(DpCoreResult *r, DpMachine *m, uint32_t pc) {
-    int64_t k = m->rom_index(m, pc);
-    return k >= 0 && (size_t)k < r->rom_size && (__atomic_load_n(&r->flags[k], __ATOMIC_RELAXED) & (DP_CORE_NATURAL | DP_CORE_FORCED));
-}
-
 // per-site fork counter, open addressing on the pc
 uint32_t *site_count(SiteTab *t, uint32_t pc) {
     if (t->n * 2 >= t->cap) {
@@ -297,3 +292,19 @@ void poke_wide(DpMachine *m, uint32_t addr, int width, uint32_t v) {
     for (int i = 0; i < width; i++) m->poke(m, addr + (uint32_t)i, (uint8_t)(v >> (8 * (width - 1 - i))));
 }
 
+
+static int pc_is_padding(DpMachine *m, uint32_t pc) {
+    for (unsigned k = 0; k < 8; k++) { uint8_t b = m->fetch(m, pc + k); if (b != 0x00 && b != 0xFF) return 0; }
+    return 1;
+}
+unsigned platform_entries(DpMachine *m, int with_reset, uint32_t pcs[DP_ENTRIES_MAX]) {
+    unsigned n = 0;
+    for (int i = 0; m->plat && i < m->plat->entry_count && n < DP_ENTRIES_MAX; i++) {
+        const DpEntry *e = &m->plat->entries[i];
+        if (e->kind == DP_SEED_RESET && !with_reset) continue;
+        uint32_t pc = e->addr;
+        if (e->cell) pc = (uint32_t)(m->fetch(m, e->addr) | (m->fetch(m, (uint32_t)e->addr + 1) << 8));
+        if (!pc_is_padding(m, pc)) pcs[n++] = pc;
+    }
+    return n;
+}

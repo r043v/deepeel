@@ -18,6 +18,7 @@
 
 enum { DP_CORE_NATURAL = 1, DP_CORE_FORCED = 2, DP_CORE_COPIED = 4, DP_CORE_COMPRESSED = 8, DP_CORE_DATA = 16, DP_CORE_STATIC = 32 };   // STATIC: reached by the static closure from a natural direct transfer   // DATA: read as data by a natural path   // COPIED: a ROM byte later written verbatim to RAM
 enum { DP_CORE_START_NATURAL = 64, DP_CORE_START_FORCED = 128 };
+#define COV_ONE_TEST 0x31454E4Fu   // "ONE1" section of coverage.bin: run behind a single forced test, one byte per ROM index
 // DpSeedRegs lives in core/dpmachine.h (the seed_regs contract is on DpMachine)
 
 struct DpCoreResult;
@@ -250,6 +251,8 @@ typedef struct DpCoreResult {
     uint64_t nonsense_sp;      // paths cut on a RET whose stack left the RAM space (machine cut_sp)
     uint64_t pad_cuts;         // paths cut after sliding through a long 00/FF run (padding is not code)
     uint64_t trap_cuts;        // forced paths ended at a software break or a stop
+    uint64_t slide_cuts;       // suspect paths ended after too many instructions without a transfer
+    uint64_t data_cuts;        // suspect paths ended on a byte the game only reads
     uint64_t depth_cut;        // tests left unforced on a path already forced as deep as allowed
     uint64_t pad_unmarked;     // executed 1-byte instructions inside a long 00/FF ROM run left unmarked (a ramp of rst $38 / nop is padding, not code)
     uint64_t workers;          // workers actually started
@@ -356,5 +359,9 @@ int dp_core_write_evidence(const char *path, const char *id, const DpCoreResult 
 #endif
 
 // GB pointer-table entry discovery: seeds {bank, pc} for cfg->seeds / cfg->seed_banks (free both arrays)
+// Apply what the platform `id` declares in its registry row (core/platforms.c): its own exploration, then
+// what a disc game adds.
+void dp_core_profile(DpCoreConfig *c, const char *id);
+void dp_core_profile_disc(DpCoreConfig *c, const char *id);
 size_t dp_core_gb_pointer_seeds(const uint8_t *rom, size_t size, size_t cap, uint32_t **pcs, uint16_t **banks,
                                 uint64_t *refused);

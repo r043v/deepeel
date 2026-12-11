@@ -370,7 +370,7 @@ static int cmd_explore(int argc, char **argv) {
     dp_config_defaults(&cfg);
     struct { const char *tas[8]; int tas_n; int tas_any_rom; } scfg = { {0}, 0, 0 };   // --tas movies (the kernel reads --state-dir/--resume itself)
     uint16_t eb[32];
-    DpCoreConfig gkcfg; dp_core_config_default(&gkcfg); gkcfg.visits_per_pc = 2000000;   // frame waits are long loops   // --core: the generic kernel instead of the GB explorer
+    DpCoreConfig gkcfg; dp_core_config_default(&gkcfg); dp_core_profile(&gkcfg, "gb");
     uint16_t ea[32];
     int entries = 0;
     for (int i = 2; i < argc; i++) {
@@ -698,7 +698,7 @@ static int cmd_explore(int argc, char **argv) {
     dp_mach_set_rom(mach, cart->rom, cart->rom_size);
     {
         gkcfg.max_total = cfg.max_steps_total;
-        gkcfg.max_path_steps = getenv("DEEPEEL_GB_PATH_STEPS") ? strtoull(getenv("DEEPEEL_GB_PATH_STEPS"), NULL, 0) : 1000;   // short paths, many entries: Zelda 39 M steps 4x the natural bytes of 100000-step paths
+        if (getenv("DEEPEEL_GB_PATH_STEPS")) gkcfg.max_path_steps = strtoull(getenv("DEEPEEL_GB_PATH_STEPS"), NULL, 0);
         gkcfg.jobs = cfg.jobs > 1 ? (unsigned)cfg.jobs : 1;
         for (int i = 2; i + 1 < argc; i++) if (!strcmp(argv[i], "--jobs") && !strcmp(argv[i + 1], "auto")) { gkcfg.jobs = (unsigned)auto_jobs(); gkcfg.adaptive = 1; }
         gkcfg.hooks = dp_machine_gb_hooks();
@@ -774,9 +774,9 @@ static int cmd_explore(int argc, char **argv) {
             uint32_t *gseed_pc = NULL; uint16_t *gseed_bk = NULL; DpSeedRegs *gseed_regs = NULL;
             uint64_t gseed_refused = 0;
             size_t gseed_cap = cfg.no_pointer_scan || gkcfg.replay_only ? 0 :
-                (getenv("DEEPEEL_GB_POINTER_SEEDS") ? (size_t)atol(getenv("DEEPEEL_GB_POINTER_SEEDS")) : 40000);
+                (getenv("DEEPEEL_GB_POINTER_SEEDS") ? (size_t)atol(getenv("DEEPEEL_GB_POINTER_SEEDS")) : 0);
             if (gkcfg.unbounded && gseed_cap) gseed_cap = cart->rom_size;
-            if (gseed_cap) {   // pointer-table entry discovery (core_gbseeds.c), to match the GB explorer's speculative seeds
+            if (gseed_cap) {   // blind pointer scan, on request only: its starts are mostly data and they eat the exploration budget
                 gkcfg.n_seeds = dp_core_gb_pointer_seeds(cart->rom, cart->rom_size, gseed_cap, &gseed_pc, &gseed_bk, &gseed_refused);
                 if (gkcfg.n_seeds == SIZE_MAX) {
                     free(gmasks); dp_tas_free(&gt); km->close(km);
@@ -1173,7 +1173,7 @@ static int cmd_nes(int argc, char **argv) {
     int core_flag = 1;   // the kernel is the only NES engine
     int use_core = core_flag; DpCoreConfig kcfg; dp_core_config_default(&kcfg);
     kcfg.no_sessions = 0;   // A26: held-pad sessions spend their own budget (held_steps), so they no longer starve the natural path   // measured on SMB at 2 M steps: sessions halve the natural path's budget (4708 -> 2063 bytes); --pad-sessions N enables them
-    kcfg.visits_per_pc = 50000;   // a frame wait is thousands of iterations (SMB: natural 15 -> 4708 bytes, old engine 4716)
+    dp_core_profile(&kcfg, "nes");
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i];
         if (0) {}
@@ -1304,7 +1304,7 @@ static int cmd_pce(int argc, char **argv) {
     int core_flag = 1;   // the kernel is the only PCE engine
     int cd_trace = 0, cd_coverage = 0, cd_arcade = 0;
     int multitap = 0, use_core = core_flag; DpCoreConfig kcfg; dp_core_config_default(&kcfg);
-    kcfg.visits_per_pc = 50000;   // Raiden at 2 M steps: natural 116 bytes at 64 visits, 2220 at 50000 (frame waits are long loops)
+    dp_core_profile(&kcfg, "pce");
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i];
         if (0) {}
@@ -1403,9 +1403,7 @@ static int cmd_pce(int argc, char **argv) {
         kcfg.rom_image = data + hdr; kcfg.rom_image_size = dp_pce_rom_size();
         kcfg.jobs = (unsigned)pce_jobs;
         if (cd) {
-            kcfg.no_forced_ram_cut = 1; // The synthetic System Card lives outside the disc image.
-            kcfg.no_infer = 1;
-            kcfg.no_closure = 1; // CD provenance is a runtime overlay, not HuCard MPR mirroring.
+            dp_core_profile_disc(&kcfg, "pce");
         }
         uint32_t pepc[16]; for (int e = 0; e < opt.entry_count; e++) pepc[e] = opt.entries[e];
         if (!km) { free(data); return 1; }
@@ -1461,7 +1459,7 @@ static int cmd_snes(int argc, char **argv) {
     DpCliCommon cc = {0};
     dp_core_config_default(&cfg);
     cfg.no_tas_jitter = 1;
-    cfg.visits_per_pc = 2000000;
+    dp_core_profile(&cfg, "snes");
     cfg.snap_cov = argv_cov(argc, argv);
     for (int i = 4; i < argc; i++) {
         const char *a = argv[i];
@@ -1937,10 +1935,9 @@ static int cmd_md(int argc, char **argv) {
         }
     } else if (!strcmp(argv[2], "explore")) {
         DpCoreConfig kcfg; dp_core_config_default(&kcfg);
-        kcfg.max_path_steps = 50000000;   // boot clears RAM/VRAM with millions of dbf iterations before the first interrupt is unmasked
+        dp_core_profile(&kcfg, "md");
         kcfg.hooks = dp_machine_md_hooks();
         kcfg.snap_cov = argv_cov(argc, argv);   // periodic coverage snapshot next to the final one
-        kcfg.visits_per_pc = 2000000;   // the header checksum loop runs ROM-size/2 iterations (Sonic 1: 262144): the old 262144 cap cut it one short; was 262144 at 2 M steps: natural 32 bytes at 64 visits, 126 at 262144 (old engine ~134)
         const char *md_core_tas = NULL, *md_kdump = NULL; int md_kwatch = 0; uint32_t md_entry[16]; size_t md_ne = 0;
         for (int i = 4; i < argc; i++) {
             if (!strcmp(argv[i], "--tas") && i + 1 < argc) { md_core_tas = argv[++i]; continue; }
@@ -2234,7 +2231,7 @@ static int cmd_saturn(int argc, char **argv)
     DpCoreConfig cfg;
     dp_core_config_default(&cfg);
     cfg.hooks = dp_saturn_hooks();
-    cfg.visits_per_pc = 4000000;   // boot delay loops count up to hundreds of thousands of iterations (Sonic Jam: three nested waits before the first CD command)
+    dp_core_profile(&cfg, "saturn");
     cfg.exact_bounded = 1;   // a TVSTAT/HIRQ poll spins on an unchanging state: cut it at the first exact repeat
     cfg.attract_frames = 0;
     int saturn_watch = 0;   // --watch [FPS]: the explorer's replayed sessions (attract, movie, random pads) on screen
@@ -2744,13 +2741,8 @@ static int cmd_gp32(int argc, char **argv) {
     DpCoreConfig kcfg; dp_core_config_default(&kcfg);
     kcfg.hooks = dp_machine_gp32_hooks();
     kcfg.snap_cov = argv_cov(argc, argv);
-    // a frame is about a million instructions here, and ARM's dense encoding makes the speculative disassembly of holes noise
-    kcfg.max_total = 400000000ull; kcfg.max_path_steps = 500000; kcfg.no_spec = 1;
-    kcfg.visits_per_pc = 4000000;   // clearing or decompressing megabytes and waiting for a frame are loops of millions of iterations
-    kcfg.frontier_lz4 = 1;   // a state is mostly zeroed caches and sparse page ids
-    kcfg.no_irq_jitter = 1;  // one delivery point per interrupt: this SoC takes it at once
+    dp_core_profile(&kcfg, "gp32");
     unsigned irq_cap = 512;
-    kcfg.lean_sessions = 1;
     kcfg.random_runs = 24; kcfg.random_min = 1800; kcfg.random_stall = 1800; kcfg.random_hold = 4;
     DpGp32Options o = { .exec_path = argv[3] };
     uint32_t entry[16]; size_t ne = 0;
@@ -2925,7 +2917,7 @@ static int cmd_dos(int argc, char **argv) {
         cfg.hooks = &hooks;
         cfg.rom_image = image;
         cfg.rom_image_size = size;
-        cfg.no_closure = cfg.no_spec = cfg.no_infer = 1;
+        dp_core_profile(&cfg, "dos");
         cfg.snap_cov = argv_cov(argc, argv);
         for (int i = 4; i < argc; ++i) {
             const char *a = argv[i];

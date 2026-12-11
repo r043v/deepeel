@@ -1014,20 +1014,21 @@ void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const D
     if (n) { r->closure_jp_tables++; r->closure_jp_entries += n; r->prov_data_bytes += (uint64_t)n * (t->slots ? 0 : t->stride); }
 }
 
-void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, uint8_t how, uint16_t origin, uint8_t actor) {
-    uint32_t nat_src = (how & DP_CORE_NATURAL) ? (origin ? origin : DP_SRC_FORK_NATURAL) : 0;
-    if (sh->cfg->fabricated_forced && (nat_src & DP_SRC_DYN_FABRICATED)) how = (uint8_t)((how & ~DP_CORE_NATURAL) | DP_CORE_FORCED);   // the source bit stays
+void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint16_t origin, uint8_t actor) {
+    uint32_t nat_src = !forced ? (origin ? origin : DP_SRC_FORK_NATURAL) : 0;
+    uint8_t how = forced ? DP_CORE_FORCED : DP_CORE_NATURAL;
+    if (sh->cfg->fabricated_forced && (nat_src & DP_SRC_DYN_FABRICATED)) how = DP_CORE_FORCED;   // the source bit stays
     for (unsigned i = 0; i < len; i++) {
         int64_t k = m->rom_index(m, pc + i);
         if (k >= 0 && (size_t)k < r->rom_size) {
             if (!i && r->hits && (how & DP_CORE_NATURAL)) __atomic_fetch_add(&r->hits[k], 1, __ATOMIC_RELAXED);   // P13: execution heat of the instruction head, the game's own flow only
             if (!i && r->isa_mode && (how & DP_CORE_NATURAL || !r->isa_mode[k])) __atomic_store_n(&r->isa_mode[k], (uint8_t)((pc & m->isa->mode_mask) ? 2 : 1), __ATOMIC_RELAXED);
             if (m->page_shift && r->page_win && how & DP_CORE_NATURAL) __atomic_store_n(&r->page_win[(size_t)k >> m->page_shift], (uint8_t)(1u + (((pc + i) >> m->page_shift) & 7u)), __ATOMIC_RELAXED);
-            uint32_t srcbit = nat_src ? nat_src : DP_SRC_FORK_FORCED;   // A6: only a natural flow can be fabricated
+            uint32_t srcbit = nat_src ? nat_src : forced_source(forced);   // A6: only a natural flow can be fabricated
             uint8_t bits = how | (i == 0 ? ((how & DP_CORE_NATURAL) ? DP_CORE_START_NATURAL : DP_CORE_START_FORCED) : 0);
             // read first: an atomic read-modify-write on an already covered byte only bounces the cache line
             uint8_t cur = __atomic_load_n(&r->flags[k], __ATOMIC_RELAXED);
-            if ((cur & bits) == bits && (__atomic_load_n(&r->src_flags[k], __ATOMIC_RELAXED) & srcbit)) continue;
+            if ((cur & bits) == bits && (__atomic_load_n(&r->src_flags[k], __ATOMIC_RELAXED) & srcbit) == srcbit) continue;
             uint8_t old = __atomic_fetch_or(&r->flags[k], bits, __ATOMIC_RELAXED);
             if (!(old & (DP_CORE_NATURAL | DP_CORE_FORCED))) {
                 r->first_seen[k] = __atomic_load_n(&sh->steps, __ATOMIC_RELAXED) + 1;

@@ -159,7 +159,7 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
         }
         cfg.hooks=&core_sega_hooks;
     }
-    if(!cfg.visits_per_pc || cfg.visits_per_pc<262144) cfg.visits_per_pc=262144;   // the old engine loop_cap: boot delay loops run 65535 x n iterations
+    { DpCoreConfig own=cfg; dp_core_profile(&own,s->id); if(cfg.visits_per_pc<own.visits_per_pc) cfg.visits_per_pc=own.visits_per_pc; }
     DpSegaTas tas; memset(&tas,0,sizeof tas);
     if(o->tas_path && o->tas_path[0]) {
         char terr[256]="";

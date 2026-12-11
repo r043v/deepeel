@@ -39,7 +39,7 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_FLIGHT_RAM_EVERY` | enregistreur de vol : période (en trames) de capture en RAM | `explore/core.c` |
 | `DEEPEEL_GBS_MATCH` | seuil (0–1, défaut 0,9) de ressemblance pour rattacher un code GB à un morceau GBS | `deepeel.c` |
 | `DEEPEEL_GB_PATH_STEPS` | short paths, many entries: Zelda 39 M steps 4x the natural bytes of 100000-step paths | `deepeel.c` |
-| `DEEPEEL_GB_POINTER_SEEDS` | nombre maximal de graines du balayage de pointeurs GB (défaut 40 000, 0 = aucun) | `deepeel.c` |
+| `DEEPEEL_GB_POINTER_SEEDS` | nombre maximal de graines du balayage de pointeurs GB (défaut 0 : désactivé, ses départs sont surtout des données) | `deepeel.c` |
 | `DEEPEEL_HISTORY_DUMP_MAX` | SNES : nombre maximal d’entrées de l’historique écrites dans le dump | `mach/snes_machine.c` |
 | `DEEPEEL_HISTORY_EVENTS` | SNES : liste des évènements enregistrés dans l’historique | `mach/snes_machine.c` |
 | `DEEPEEL_KDUMP` | débogage : fichier où le noyau écrit une trace de ses pas (m0boy) | `mach/m0boy.c` |
