@@ -233,6 +233,7 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
     free(raw);
     const char *why = "missing Neo Geo BK2 log or sync settings";
     uint32_t *masks = NULL, frames = 0;
+    uint32_t *bits = NULL;   // declared before the first goto: fail frees it
     if (!log || !settings) goto fail;
     JVal *json = dpj_parse((const char *)settings);
     const JVal *sync = dpj_get(json, "o"), *rtc = dpj_get(sync, "RTCSettings");
@@ -272,7 +273,6 @@ static int neogeo_movie_load(const char *path, DpMovie *out, char *err, size_t e
     out->neogeo_rtc_valid = (unsigned)rtc_valid;
     why = "invalid Neo Geo BK2 controller layout";
     size_t nfields = 0;
-    uint32_t *bits = NULL;
     for (size_t pos = 0; pos < len;) {
         const uint8_t *line = log + pos;
         size_t count = 0;
