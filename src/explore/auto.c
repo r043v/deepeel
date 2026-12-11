@@ -394,7 +394,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
               while (e && fgets(el, sizeof el, e)) if (!strncmp(el, "emulator=", 9)) { char *k = strstr(el, " kind="); if (k) *k = 0; el[strcspn(el, "\n")] = 0; snprintf((*out)[n].emu, sizeof (*out)[n].emu, "%.47s", el + 9); break; }
               if (e) { while (fgets(el, sizeof el, e)) {} pclose(e); } }
             if (!strcmp((*out)[n].emu, "unresolved")) { fprintf(stderr, "deepeel auto: %s skipped: the TASVideos API does not name its emulator\n", best); continue; }
-            if (!strncmp((*out)[n].emu, CAMP_SKIP_EMULATOR, strlen(CAMP_SKIP_EMULATOR))) { fprintf(stderr, "deepeel auto: %s skipped: %s movies are disabled for now (desync)\n", best, (*out)[n].emu); continue; }
+            if (!getenv("DEEPEEL_VBA") && !strncmp((*out)[n].emu, CAMP_SKIP_EMULATOR, strlen(CAMP_SKIP_EMULATOR))) { fprintf(stderr, "deepeel auto: %s skipped: %s movies are disabled for now (desync)\n", best, (*out)[n].emu); continue; }
             n++;
         }
         free(line); if (p) fclose(p);
@@ -1547,12 +1547,15 @@ static void play_list(const char *outdir) {
     if (!glob(pat, 0, NULL, &g)) {
         r = calloc(g.gl_pathc ? g.gl_pathc : 1, sizeof *r);
         for (size_t i = 0; r && i < g.gl_pathc; i++) {
-            struct stat st; if (stat(g.gl_pathv[i], &st) || st.st_size <= 0) continue;
             r[n].path = strdup(g.gl_pathv[i]);
             const char *b = strrchr(g.gl_pathv[i], '/'); r[n].mt = b && b[1] == 's' ? (time_t)strtoll(b + 2, NULL, 10) : 0;   // the game frame
             n++;
         }
         globfree(&g);
+    }
+    if (n + 1 == g_pl.ns && n) {   // nothing new since the last look (the common case): keep the list, no sort, no copies
+        for (size_t i = 0; i < n; i++) free(r[i].path);
+        free(r); g_pl.listed = time(NULL); return;
     }
     if (r) qsort(r, n, sizeof *r, cmp_snapref);
     char *cur = g_pl.cur > 0 && (size_t)g_pl.cur < g_pl.ns ? strdup(g_pl.snaps[g_pl.cur]) : NULL;
