@@ -5,7 +5,7 @@
 #define DP_MD_TRACE_H
 #include <stdint.h>
 #include <stdio.h>
-#include "../core/cart_md.h"
+#include "../../core/cart_md.h"
 
 #define DP_MD_MAX_COPIES 256
 #define DP_MD_MAX_BANKEV 256

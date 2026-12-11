@@ -1,11 +1,27 @@
-// registry.c: the WonderSwan/WonderSwan Color hardware registry (spec §3):
+// WonderSwan: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_ws = {
+    .id = "ws",
+    .cli = { "ws", "explore" },
+    .systems = "WSWAN",
+    .exts = " .ws .wsc ",
+    .infer_exts = " .ws .wsc ",
+    .bh_core = "ws",
+    .bh_label = "BizHawk Cygne",
+    .bh_extra = "",
+    .bundled_reference = 1,
+};
+
+// The WonderSwan/WonderSwan Color hardware registry (spec §3):
 // every I/O port surface the machine models, the interrupt sources and the
 // memory map.  The bus is one flat 20-bit linear space (segment << 4 |
 // offset); the I/O is CPU port space (IN/OUT), so port_io is set and find()
 // is not needed — every port is 8-bit and the kernel indexes io_regs by
 // port number.
 #include <string.h>
-#include "../platform.h"
+#include "../platform/platform.h"
 
 // the port map, from m0boy's runtime dispatch (ws.c ws_in/ws_out).  First
 // match wins: the port windows (DMA, audio, EEPROM) come before the

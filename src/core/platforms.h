@@ -1,6 +1,6 @@
 // platforms.h: the one registry of everything the tools know about a platform by name.
-// Adding a console to the campaign, `desync run`, the watch or `desync explain` is one row in platforms.c
-// (plus its machine/ISA and the exploration command it names); no other table repeats these facts.
+// Adding a console to the campaign, `desync run`, the watch or `desync explain` is one file in src/profiles
+// and its name in platforms.c (plus its machine/ISA and the exploration command it names).
 #ifndef DP_PLATFORMS_H
 #define DP_PLATFORMS_H
 
@@ -27,7 +27,8 @@ typedef struct DpPlatInfo {
     const char *bh_core, *bh_wbx, *bh_label, *bh_extra;   // BizHawk reference core / wbx project / tile label / extra options (NULL core = no driver)
     int bh_play;                 // the BizHawk tile plays sessions
     uint32_t wram_base, wram_mirror_base, wram_mirror_size; int has_wram;   // CPU bus address of the first work-RAM byte and its mirror
-    // what `desync run` can do (a new platform gets one row; the checks read these, not the name)
+    // what `desync run` can do (the checks read these, not the name).  timing = the instruction trace (CPU rows)
+    // of both sides; the SNES one also carries bus rows.
     int bundled_reference, timing, batch, resume, boot, compat, apu;
     int own_domains;             // the producers declare their own comparison domains (no shared "wram" block)
     int no_pointer_scan;         // exploration commands get --no-pointer-scan

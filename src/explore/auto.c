@@ -238,7 +238,7 @@ static uint8_t *read_rom(const char *path, size_t *n) {   // a Game Boy ROM file
     return d;
 }
 // How the campaign reaches each platform: its explore command, TASVideos systems and ROM extensions come from the one
-// platform registry (core/platforms.c); everything else (kernel options, coverage file, snapshots, live frames) is common.
+// platform registry (src/profiles); everything else (kernel options, coverage file, snapshots, live frames) is common.
 typedef DpPlatInfo Plat;
 static const Plat *plat;   // the campaign's platform
 #define PLAT_CLI(av, n) for (int c_ = 0; c_ < 3 && plat->cli[c_]; c_++) av[n++] = (char *)plat->cli[c_]

@@ -1,5 +1,27 @@
+// Mega Drive: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_md = {
+    .id = "md",
+    .cli = { "md", "explore" },
+    .systems = "Genesis",
+    .exts = " .md .gen .bin .smd ",
+    .infer_exts = " .gen .md .smd ",
+    .bh_core = "gen",
+    .bh_wbx = "gpgx",
+    .bh_label = "BizHawk Genesis Plus GX",
+    .bh_extra = "--max-total 2000000000",
+    .wram_base = 0xFF0000,
+    .has_wram = 1,
+    .bundled_reference = 1,
+    .timing = 1,
+    // boot clears RAM and VRAM with millions of iterations before the first interrupt; the checksum loop is ROM size / 2
+    .explore = { .visits = 2000000, .path_steps = 50000000 },
+};
+
 #include <string.h>
-#include "md_registry.h"
+#include "../platform/md/md_registry.h"
 
 /* Order matters only for find(): first match wins, narrower ranges first. */
 const DpMdReg dp_md_regs[] = {
@@ -46,7 +68,7 @@ int dp_md_reg_find(uint32_t a) {
     return -1;
 }
 
-#include "../platform.h"
+#include "../platform/platform.h"
 // the kernel's typed register view: same table, memory regions (ROM/SRAM/work RAM) are not registers
 static DpIoReg md_io[sizeof dp_md_regs / sizeof dp_md_regs[0]];
 static int md_io_n;

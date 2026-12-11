@@ -1,9 +1,31 @@
-// registry.c: the NES hardware registry — CPU-space registers, memory
+// NES: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_nes = {
+    .id = "nes",
+    .cli = { "nes", "explore" },
+    .systems = "NES",
+    .exts = " .nes ",
+    .infer_exts = " .nes ",
+    .bh_core = "nes",
+    .bh_label = "BizHawk NesHawk",
+    .bh_extra = "",
+    .bh_play = 1,
+    .wram_mirror_base = 0x800,
+    .wram_mirror_size = 0x800,
+    .has_wram = 1,
+    .bundled_reference = 1,
+    .timing = 1,
+    .explore = X_FRAME_WAIT,
+};
+
+// The NES hardware registry — CPU-space registers, memory
 // regions, interrupt entries.  Like every platform registry this is the
 // classification data the report and the section liveness use; the machine
 // semantics live in nes.c.
-#include "../platform.h"
-#include "explore.h"
+#include "../platform/platform.h"
+#include "../platform/nes/explore.h"
 
 static const DpIoReg nes_io_regs[] = {
     // PPU (mirrored every 8 bytes through $3FFF)

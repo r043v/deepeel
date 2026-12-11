@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """C3 parity: every absolute register address the owner's Saturn memory map names
 (github.com/r043v/sega.saturn.memory.map, saturn.h) must be covered by
-src/platform/saturn/registry.c, and a malformed address in the map is reported as a defect of
+src/profiles/saturn.c, and a malformed address in the map is reported as a defect of
 the map (never silently mapped).  Skipped (77) when the map checkout is absent.
 usage: saturn_memmap_parity.py DEEPEEL MAP_DIR"""
 import os, re, subprocess, sys

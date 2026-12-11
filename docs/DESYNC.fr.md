@@ -1263,9 +1263,11 @@ relancé depuis son état antérieur, est comparé aux états de la référence.
 ## Registre des plateformes
 
 Tout ce que les outils savent d'une plateforme par son nom (commande d'exploration, systèmes TASVideos, extensions de ROM,
-cœur BizHawk, adresse de la RAM de travail et son miroir, capacités de `desync run`) est dans une seule table :
-[`src/core/platforms.c`](../src/core/platforms.c). Ajouter une console au lot, à `desync run`, au watch ou à
-`desync explain` = une ligne ; la machine (`src/mach/*_machine.c`) et l'ISA restent à écrire.
+cœur BizHawk, adresse de la RAM de travail et son miroir, capacités de `desync run`), ses réglages d'exploration
+et sa carte matérielle sont dans un seul fichier par console, sous [`src/profiles/`](../src/profiles/) ;
+[`src/core/platforms.c`](../src/core/platforms.c) n'en tient que la liste. Ajouter une console au lot, à
+`desync run`, au watch ou à `desync explain` = un fichier et son nom dans la liste ; la machine
+(`src/mach/*_machine.c`) et l'ISA restent à écrire.
 
 ## DOS x86 en mode réel
 

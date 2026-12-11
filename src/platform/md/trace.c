@@ -1,8 +1,8 @@
-#include "md_trace.h"
+#include "trace.h"
 #include <stdlib.h>
 #include <string.h>
-#include "../mach/mdmach.h"
-#include "../platform/md/md_registry.h"
+#include "../../mach/mdmach.h"
+#include "md_registry.h"
 
 typedef struct {
     DpMdTrace *t;

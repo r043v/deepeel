@@ -1,8 +1,8 @@
-// core_gbseeds.c: entry discovery for the generic kernel on banked Game Boy ROMs.  Every little-endian ROM word that points
+// seeds.c: entry discovery for the generic kernel on banked Game Boy ROMs.  Every little-endian ROM word that points
 // at plausible code becomes a forced-path seed {bank, address}: the same pointer scan the GB explorer does (seeds.c), so the
 // kernel can reach the code a natural path never branches to.  A word >= $4000 carries no bank evidence; a word flanked by
 // two other $4000-window words is a dispatch-table entry, seeded in every switchable bank; an isolated one in bank 1.
-#include "core.h"
+#include "../../explore/core.h"
 #include <stdlib.h>
 #include <string.h>
 

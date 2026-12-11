@@ -1,6 +1,26 @@
+// Saturn: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_saturn = {
+    .id = "saturn",
+    .cli = { "saturn", "explore" },
+    .systems = "Saturn",
+    .exts = " .cue .mds .mdf .ccd ",
+    .bh_core = "sat",
+    .bh_wbx = "ss",
+    .bh_label = "BizHawk Saturnus",
+    .bh_extra = "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0",
+    .wram_base = 0x6000000,
+    .has_wram = 1,
+    .profile_opt = "--sh2-coverage",
+    // BKM movies came from BizHawk 1.6.1 (Yabause): the Yabause libretro oracle (tools/lr_dsy, LR_SATURN=1) complements it
+    .explore = { .visits = 4000000 },   // boot delay loops count up to hundreds of thousands of iterations
+};
+
 // Register map adapted from r043v/sega.saturn.memory.map (ff901a8).
 // Explicit byte offsets preserve the SMPC odd-lane layout independently of host bitfields.
-#include "saturn_platform.h"
+#include "../platform/saturn/saturn_platform.h"
 
 #define REG(base, offset, width, name, category, rw, impl) \
     { (base) + (offset), (base) + (offset) + (width) - 1, name, category, rw, impl }

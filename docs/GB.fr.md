@@ -223,7 +223,7 @@ inverse les deux paliers pour les mêmes deux graines ; Zelda US : absent de l'i
 journalisé, aucune graine. Mesure de couverture à 20 M pas (la session attract s'épuise à
 ~7 M) : sans scan de pointeurs, les graines de l'index exécutent 113 octets de plus
 (11284 → 11397, zéro perdu) dont 98 dans la zone moteur bank 3 $6600-$6900 — 0 octet sans
-les graines, 98 avec ; avec le scan 40 000 graines par défaut, +1 octet seulement
+les graines, 98 avec ; avec le scan à 40 000 graines (alors actif par défaut, coupé depuis la 0.560.0), +1 octet seulement
 (605 → 606 dans la zone moteur) : le scan spéculatif atteint déjà le moteur, les graines
 de l'index y restent le contrepoint confirmé. `DEEPEEL_MIDX_DEBUG=1` liste chaque entrée
 touchée avec son palier, sa position et sa clé de jeu.
@@ -427,8 +427,8 @@ aucune banque identique à la ROM (meilleure banque : 2 %) — le moteur vit en 
 ROM $66E2) et le rip l'a extrait en bloc contigu avec 176/402 fragments de 16 octets remplacés ;
 le vote de fragments projette init $65E4 → banque 3 $66E2 et play $6662 → banque 3 $6760.
 À 20 M pas, sans graines de pointeurs : naturel 208 dans les deux cas, forcé 737 sans graines
-GBS contre 936 avec (+199 octets du moteur musical). Avec les 40 000 graines de pointeurs par
-défaut, le scan spéculatif atteint déjà ces entrées (48 362 contre 48 361 forcés, écart dans
+GBS contre 936 avec (+199 octets du moteur musical). Avec 40 000 graines de pointeurs (alors actives
+par défaut, coupées depuis la 0.560.0), le scan spéculatif atteint déjà ces entrées (48 362 contre 48 361 forcés, écart dans
 le bruit d'exécution) : les graines GBS sont un contrepoint confirmé au scan, pas un gain
 quand il passe. La fixture verbatim (banque identique, 16 octets patchés) passe par la voie
 banque ; la même fixture déplacée de $F0 avec un autre point de chargement passe par la voie
@@ -487,8 +487,8 @@ Le ciblage du résidu examine toutes les plages plutôt que les 128 premières ;
 une table candidate ne marque ses entrées qu'après validation d'au moins deux
 éléments, et ne traverse pas une frontière physique de banque.
 Le noyau GB prend en compte les entrées explicites `--entry banque:adresse`,
-en complément des graines de pointeurs, comme chemins forcés ;
-`--no-pointer-scan` désactive les graines de pointeurs sans désactiver ces entrées.
+comme chemins forcés. Le balayage de pointeurs est coupé par défaut ; `DEEPEEL_GB_POINTER_SEEDS=N`
+l'active (`--no-pointer-scan` le coupe sans désactiver ces entrées).
 Les graines MBC5 sélectionnent aussi le neuvième bit de banque.
 Le nombre de graines de pointeurs refusées par le plafond est indiqué dans le
 rapport et le JSON (`seed_refused_cap`) ; `--unbounded` lève ce plafond.

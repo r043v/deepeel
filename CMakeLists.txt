@@ -255,11 +255,28 @@ endif()
 # the version the reports and the .map.png metadata carry
 add_compile_definitions(DEEPEEL_VERSION="${PROJECT_VERSION}")
 
+# One file per console under src/profiles: tooling row, exploration settings, hardware map.  No dependency.
+add_library(deepeel_profiles STATIC src/core/platforms.c
+  src/profiles/gb.c
+  src/profiles/snes.c
+  src/profiles/nes.c
+  src/profiles/pce.c
+  src/profiles/md.c
+  src/profiles/ngp.c
+  src/profiles/neogeo.c
+  src/profiles/saturn.c
+  src/profiles/dos.c
+  src/profiles/ws.c
+  src/profiles/gp32.c
+  src/profiles/sega8.c
+  src/profiles/msx.c)
+target_include_directories(deepeel_profiles PUBLIC src PRIVATE
+  ${M0BOY_DIR}/targets/sg1000/runtime ${M0BOY_DIR}/targets/saturn/runtime)   # headers only (z80.h, saturn.h)
+
 add_library(deepeel_core STATIC
   src/core/cart.c
   src/core/cart_md.c
-  src/platform/md/md_registry.c
-  src/explore/md_trace.c
+  src/platform/md/trace.c
   src/cpu/m68k/m68k_disasm.c
   src/platform/md/movie.c
   src/core/snapshot_png.c
@@ -277,7 +294,6 @@ add_library(deepeel_core STATIC
   src/core/domain_map.c
   src/core/desync_hw.c
   src/core/desync_spins.c
-  src/core/platforms.c
   src/core/emuprofile.c
   src/core/desync_trace.c
   src/core/dsy_reader.c
@@ -299,7 +315,6 @@ add_library(deepeel_core STATIC
   src/core/md5.c
   src/core/statefile.c
   src/core/sta.c
-  src/platform/gb/gb_registry.c
   src/cpu/sm83/sm83_disasm.c
   src/cpu/sm83/sm83_isa.c
   src/mach/gb_machine.c
@@ -316,11 +331,11 @@ add_library(deepeel_core STATIC
   src/explore/stack.c
   src/explore/xpose.c
   src/explore/core_map.c
-  src/explore/core_gbseeds.c
+  src/platform/gb/seeds.c
   src/explore/frontier.c
   src/explore/ramarch.c
   src/explore/stop.c
-  src/explore/gambatte_init.c
+  src/platform/gb/gambatte_init.c
   src/explore/tas.c
   src/report/report.c
   src/report/map.c
@@ -336,7 +351,7 @@ add_library(deepeel_core STATIC
 find_package(Threads REQUIRED)
 find_library(LZ4_LIB lz4 REQUIRED) # fast state compression for the exploration spool
 find_package(ZLIB REQUIRED) # PNG maps and snapshots: compressed image and zTXt chunks
-target_link_libraries(deepeel_core PUBLIC Threads::Threads ZLIB::ZLIB ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
+target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
 target_link_libraries(dp_mdmach_lib PUBLIC deepeel_core)   # the V-int diagnostic writer uses the shared DSY writer
 target_compile_definitions(deepeel_core PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_compile_definitions(deepeel_core PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
@@ -369,9 +384,9 @@ add_library(deepeel_z80 STATIC
   src/mach/sega_machine.c
   src/mach/md_machine.c
   src/cpu/z80/provenance.c
-  src/cpu/z80/command.c
-  src/platform/sega/sega.c)
+  src/cpu/z80/command.c)
 target_include_directories(deepeel_z80 PUBLIC src)
+target_link_libraries(deepeel_z80 PUBLIC deepeel_profiles)
 m0boy_machine(deepeel_z80 z80 PUBLIC_HEADERS)
 add_library(deepeel_sg STATIC src/platform/sega/backend_sg.c)
 m0boy_machine(deepeel_sg sg1000)
@@ -384,7 +399,7 @@ add_library(deepeel_gg STATIC src/platform/sega/backend_gg.c)
 m0boy_machine(deepeel_gg gamegear TRACE)
 target_link_libraries(deepeel_gg PUBLIC deepeel_z80)
 # A separate MSX1 instance: shared Z80 CPU, distinct SG/TMS/AY runtime symbols.
-add_library(deepeel_msx_raw STATIC src/platform/msx/backend.c src/platform/msx/registry.c)
+add_library(deepeel_msx_raw STATIC src/platform/msx/backend.c)
 m0boy_machine(deepeel_msx_raw msx TRACE)
 target_include_directories(deepeel_msx_raw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/msx)
 set(DP_MSX_ARCHIVE ${CMAKE_CURRENT_BINARY_DIR}/libdeepeel_msx.a)
@@ -400,7 +415,7 @@ set_target_properties(deepeel_msx PROPERTIES IMPORTED_LOCATION ${DP_MSX_ARCHIVE}
   INTERFACE_LINK_LIBRARIES deepeel_z80)
 add_dependencies(deepeel_msx dp_msx_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_msx)
-add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/platform/sega/registry.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c src/explore/core_config.c src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c)
+add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c src/explore/core_config.c src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c)
 target_link_libraries(deepeel_sega PUBLIC deepeel_core)
 target_link_libraries(deepeel_sega PUBLIC ZLIB::ZLIB)
 # Native 256-wide Master System instance of the GG runtime (GG_OUT_WIDTH=256,
@@ -483,7 +498,6 @@ add_library(deepeel_nes_raw STATIC
   src/cpu/m6502/m6502_isa.c
   src/mach/nesmach.c
   src/mach/nes_machine.c
-  src/platform/nes/registry.c
   src/platform/nes/tas.c)
 target_include_directories(deepeel_nes_raw PUBLIC src)
 m0boy_machine(deepeel_nes_raw nes TRACE PUBLIC_HEADERS)
@@ -493,6 +507,7 @@ add_library(deepeel_nes STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_nes PROPERTIES IMPORTED_LOCATION ${DP_NES_ARCHIVE})
 add_dependencies(deepeel_nes dp_nes_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_z80 deepeel_nes deepeel_core)
+target_link_libraries(deepeel_nes INTERFACE deepeel_profiles)
 add_library(deepeel_pce_runtime STATIC src/mach/pcemach.c)
 target_include_directories(deepeel_pce_runtime PUBLIC src PRIVATE include)
 m0boy_machine(deepeel_pce_runtime pce TRACE PUBLIC_HEADERS)
@@ -508,7 +523,6 @@ add_library(deepeel_pce STATIC
   src/mach/pce_machine.c
   src/mach/huc_isa.c
   src/mach/m68k_isa.c
-  src/platform/pce/registry.c
   src/platform/pce/tas.c)
 target_compile_definitions(deepeel_pce PRIVATE PCE_TRACE M0_TL=__thread M0_NO_INPUT_PROBE)
 target_link_libraries(deepeel_pce PUBLIC deepeel_core deepeel_pce_runtime)
@@ -524,8 +538,7 @@ add_library(deepeel_ngp_raw STATIC
   src/cpu/tlcs900/tlcs900.c
   src/mach/ngp_isa.c
   src/mach/ngp_machine.c
-  src/mach/ngpmach.c
-  src/platform/ngp/registry.c)
+  src/mach/ngpmach.c)
 target_include_directories(deepeel_ngp_raw PUBLIC src)
 m0boy_machine(deepeel_ngp_raw ngp TRACE PUBLIC_HEADERS)
 target_link_libraries(deepeel_ngp_raw PUBLIC deepeel_core)
@@ -533,6 +546,7 @@ dp_embed_runtime(ngp deepeel_ngp_raw ${DP_NGP_ARCHIVE} dp_ngp_ "machine|ngp_[A-Z
 add_library(deepeel_ngp STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_ngp PROPERTIES IMPORTED_LOCATION ${DP_NGP_ARCHIVE})
 add_dependencies(deepeel_ngp dp_ngp_runtime)
+target_link_libraries(deepeel_ngp INTERFACE deepeel_profiles)
 target_link_libraries(deepeel_lib PUBLIC deepeel_ngp)
 
 # --- the m0boy WonderSwan machine (V30MZ + SoC) ------------------------------
@@ -547,8 +561,7 @@ add_library(deepeel_ws_raw STATIC
   src/mach/dos_machine.c
   src/mach/ws_isa.c
   src/mach/ws_machine.c
-  src/mach/wsmach.c
-  src/platform/ws/registry.c)
+  src/mach/wsmach.c)
 target_include_directories(deepeel_ws_raw PUBLIC src)
 m0boy_machine(deepeel_ws_raw dos PUBLIC_HEADERS)
 m0boy_machine(deepeel_ws_raw wonderswan PUBLIC_HEADERS)
@@ -557,6 +570,7 @@ dp_embed_runtime(ws deepeel_ws_raw ${DP_WS_ARCHIVE} dp_ws_ "ws_[A-Za-z0-9_]*")
 add_library(deepeel_ws STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_ws PROPERTIES IMPORTED_LOCATION ${DP_WS_ARCHIVE})
 add_dependencies(deepeel_ws dp_ws_runtime)
+target_link_libraries(deepeel_ws INTERFACE deepeel_profiles)
 target_link_libraries(deepeel_lib PUBLIC deepeel_ws)
 
 # --- the m0boy GP32 machine (S3C2400 / ARM920T) ------------------------------
@@ -565,8 +579,7 @@ target_link_libraries(deepeel_lib PUBLIC deepeel_ws)
 add_library(deepeel_gp32 STATIC
   src/mach/arm_isa.c
   src/mach/gp32_machine.c
-  src/platform/gp32/pages.c
-  src/platform/gp32/registry.c)
+  src/platform/gp32/pages.c)
 target_include_directories(deepeel_gp32 PUBLIC src)
 m0boy_machine(deepeel_gp32 gp32 PUBLIC_HEADERS)
 target_link_libraries(deepeel_gp32 PUBLIC deepeel_core ZLIB::ZLIB m)
@@ -590,8 +603,7 @@ target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 # Saturn shares m0boy's runtime (declared with m0boy's libraries above).
 target_sources(deepeel_lib PRIVATE
   src/mach/saturn_machine.c
-  src/mach/sh2_isa.c
-  src/platform/saturn/registry.c)
+  src/mach/sh2_isa.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_saturn_runtime)
 
 option(BUILD_SATURN_VULKAN "Build the Saturn Vulkan shaders when the Vulkan SDK is available" ON)

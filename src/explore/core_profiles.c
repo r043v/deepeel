@@ -1,4 +1,4 @@
-// core_profiles.c: apply the exploration profile a platform declares in its registry row (core/platforms.c).
+// core_profiles.c: apply the exploration profile a platform declares in its registry row (src/profiles).
 #include "core.h"
 #include "../core/platforms.h"
 

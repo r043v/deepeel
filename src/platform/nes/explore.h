@@ -53,7 +53,7 @@ typedef struct {
 
 DpNesOptions dp_nes_options(void);
 
-// the hardware registry (src/platform/nes/registry.c)
+// the hardware registry (src/profiles/nes.c)
 struct DpPlatform;
 const struct DpPlatform *dp_nes_platform(void);
 void dp_nes_regs(FILE *out);

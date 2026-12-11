@@ -1,5 +1,19 @@
-#include "msx.h"
-#include "explore.h"
+// MSX: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_msx = {
+    .id = "msx",
+    .cli = { "z80", "explore", "msx" },
+    .systems = "MSX",
+    .exts = " .rom .mx1 .mx2 ",
+    .wram_base = 0xC000,
+    .has_wram = 1,
+    .explore = X_Z80,
+};
+
+#include "../platform/msx/msx.h"
+#include "../platform/msx/explore.h"
 void dp_msx_regs(FILE *out) {
     fputs("MSX1 (Z80) hardware registry — metadata, not an execution model\n"
         "Memory: four 16 KiB CPU pages, each selecting a primary slot through $A8 (two bits/page).\n"

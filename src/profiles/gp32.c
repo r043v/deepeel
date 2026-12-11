@@ -1,8 +1,23 @@
-// registry.c: the GP32 (Samsung S3C2400X01) hardware registry: every special
+// GP32: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_gp32 = {
+    .id = "gp32",
+    .cli = { "gp32", "explore" },
+    .exts = " .fxe .gxb .zpk ",
+    .infer_exts = " .gp32 .fxe ",
+    // a frame is about a million instructions; dense ARM encoding makes speculative disassembly noise; the SoC
+    // takes an interrupt at once, so there is one delivery point
+    .explore = { .visits = 4000000, .path_steps = 500000, .total = 400000000ull,
+                 .flags = DP_X_NO_SPEC | DP_X_PACK_STATES | DP_X_NO_IRQ_JITTER | DP_X_LEAN_SESSIONS },
+};
+
+// The GP32 (Samsung S3C2400X01) hardware registry: every special
 // function register the SoC decodes, the 32 interrupt sources and the memory
 // windows.  The 32-bit bus needs find().  First match wins.
-#include "../platform.h"
-#include "gp32_platform.h"
+#include "../platform/platform.h"
+#include "../platform/gp32/gp32_platform.h"
 
 #define R(a, n, c)       { (a), (a) + 3, n, c, 3, DP_IMPL_MODELLED }
 #define RI(a, n, c, i)   { (a), (a) + 3, n, c, 3, (i) | DP_IMPL_MODELLED }

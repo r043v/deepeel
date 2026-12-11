@@ -1,9 +1,41 @@
-// gb_registry.c: the Game Boy register registry, IRQ table, memory regions
+// Game Boy and Game Boy Color: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_gb = {
+    .id = "gb",
+    .cli = { "explore" },
+    .systems = "GB,GBC",
+    .exts = " .gb .gbc .sgb ",
+    .bh_core = "gb",
+    .bh_label = "BizHawk Gambatte",
+    .bh_extra = "",
+    .wram_base = 0xC000,
+    .has_wram = 1,
+    .bundled_reference = 1,
+    .own_domains = 1,
+    .no_pointer_scan = 1,
+    .explore = X_GB,
+};
+
+const DpPlatInfo dp_info_gbc = {
+    .id = "gbc",
+    .cli = { "explore" },
+    .infer_exts = " .gbc ",
+    .wram_base = 0xC000,
+    .has_wram = 1,
+    .bundled_reference = 1,
+    .own_domains = 1,
+    .no_pointer_scan = 1,
+    .explore = X_GB,
+};
+
+// The Game Boy register registry, IRQ table, memory regions
 // and reset entries.  The machine semantics themselves live in the m0boy
 // runtime (src/mach/m0boy.c); this is the classification data the report,
 // the section liveness and the seeding walk use.
-#include "../../core/machine.h"
-#include "../../platform/platform.h"
+#include "../core/machine.h"
+#include "../platform/platform.h"
 
 static const DpIoReg gb_io_regs[] = {
     // cartridge mapper windows (MBC registers)

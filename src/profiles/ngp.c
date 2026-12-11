@@ -1,9 +1,26 @@
-// registry.c: the Neo Geo Pocket / Neo Geo Pocket Color hardware registry
+// Neo Geo Pocket: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_ngp = {
+    .id = "ngp",
+    .cli = { "ngp", "explore" },
+    .systems = "NGP",
+    .exts = " .ngp .ngc .ngd ",
+    .infer_exts = " .ngp .ngc ",
+    .bh_core = "ngp",
+    .bh_wbx = "ngp",
+    .bh_label = "BizHawk NeoPop",
+    .bh_extra = "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0",
+    .bundled_reference = 1,
+};
+
+// The Neo Geo Pocket / Neo Geo Pocket Color hardware registry
 // (spec §3): every register surface the machine models, the interrupt sources
 // and the memory regions.  The 24-bit bus needs find(); there is no 64 KiB
 // slot table.  First match wins: the narrower registers come first.
 #include <string.h>
-#include "../platform.h"
+#include "../platform/platform.h"
 
 // the TLCS-900H internal I/O page (0x000000-0x0000FF) and the K2GE/K1GE
 // (0x008000-0x00BFFF), the sound Z80's control, the cartridge windows

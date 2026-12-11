@@ -359,7 +359,7 @@ int dp_core_write_evidence(const char *path, const char *id, const DpCoreResult 
 #endif
 
 // GB pointer-table entry discovery: seeds {bank, pc} for cfg->seeds / cfg->seed_banks (free both arrays)
-// Apply what the platform `id` declares in its registry row (core/platforms.c): its own exploration, then
+// Apply what the platform `id` declares in its registry row (src/profiles): its own exploration, then
 // what a disc game adds.
 void dp_core_profile(DpCoreConfig *c, const char *id);
 void dp_core_profile_disc(DpCoreConfig *c, const char *id);

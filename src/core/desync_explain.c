@@ -26,7 +26,7 @@ static int slurp(const char *path, Text *t) {
 
 // Domain offset -> CPU bus addresses, per platform.  A row maps `domain` offsets [0, size) to base+offset, and the first
 // `mirror_size` bytes also answer at mirror_base+offset (SNES: WRAM $7E0000-$7FFFFF, its first 8 KiB also at $0000-$1FFF).
-// The rows live in core/platforms.c (or pass --addr).
+// The rows live in src/profiles (or pass --addr).
 static int address_map(const char *platform, const char *domain, uint32_t off, uint32_t *a, int cap) {
     const DpPlatInfo *p = dp_platform_find(platform);
     if (!p || !p->has_wram || strcmp(domain, "wram")) return 0;

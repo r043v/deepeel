@@ -30,7 +30,7 @@
 #include "core/zip.h"   // dp_read_rom_file: the GBS rip may also be read from a zip member
 int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, char *err, size_t errsz);   // core/gbsfetch.c (network, not in the core lib)
 #include "explore/frontier.h"
-#include "explore/md_trace.h"
+#include "platform/md/trace.h"
 #include "core/machine.h"
 #include "core/sta.h"
 #include "mach/m0boy.h"

@@ -12,9 +12,9 @@ pas des mesures de matériel.
 - **Cartouche** (`src/core/cart_md.c`) : détection de l'en-tête `SEGA` à
   `$100`, nom, région, checksum (déclaré et calculé), vecteurs `$0–$FF`.
   Une ROM sans en-tête SEGA retombe sur le chemin Game Boy.
-- **Registre** (`src/platform/md/md_registry.c`) : VDP, Z80, YM2612, pads,
+- **Registre** (`src/profiles/md.c`) : VDP, Z80, YM2612, pads,
   bus Z80, TMSS, SRAM, mapper SSF2, RAM.
-- **Passe linéaire** (`src/explore/md_trace.c`) : exécution depuis le vecteur
+- **Passe linéaire** (`src/platform/md/trace.c`) : exécution depuis le vecteur
   de reset, avec budget de pas. Journalise l'exécution par octet, les
   lectures de données ROM, les accès par registre, les changements de banque
   SSF2 et les copies DMA ROM→VRAM (décodées depuis les registres VDP 19–23).

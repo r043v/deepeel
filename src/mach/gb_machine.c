@@ -10,7 +10,7 @@
 #include "m0boy.h"
 #include "../explore/core.h"
 #include "../explore/tas.h"
-#include "../explore/gambatte_init.h"
+#include "../platform/gb/gambatte_init.h"
 #include <stddef.h>
 
 static void gb_tas_tune(DpMach *mach, const DpTas *tas);

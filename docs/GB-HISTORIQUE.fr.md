@@ -5789,8 +5789,9 @@ de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
 - Un chemin suspect s'arrête aussi quand il glisse dans des données : 128 instructions sans transfert,
   8 fois la même instruction, ou un octet que le jeu lit sans jamais l'exécuter.
 - Toutes ces règles sont dans un seul module (`src/explore/core_forced.c`).
-- Les réglages propres à une console sont déclarés dans sa ligne du registre (`src/core/platforms.c`) ;
-  aucune commande ne les pose plus à la main.
+- Les réglages propres à une console sont déclarés dans son profil, un fichier par console sous
+  `src/profiles/` avec sa carte matérielle ; aucune commande ne les pose plus à la main.
+- Les points de reprise vivants relancent les vecteurs de la plateforme, sur toutes les consoles.
 
 - `rom.cov` porte la marque suspecte (drapeau 16) sur toutes les plateformes : un octet vu seulement derrière un test forcé vaut `5`, un octet vu seulement plus profond vaut `15` (hexadécimal).
 - La construction applique `--suspect-max` à `rom.cov` avant de le donner au générateur, quelle que soit la console (la Mega Drive filtre ses départs d’instructions avec la même couverture).

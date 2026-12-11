@@ -168,7 +168,7 @@ Le jeu reste sur le logo SEGA : la cause n'est pas isolée (comparaison avec la 
 
 ## Registre matériel
 
-`src/platform/saturn/registry.c`, adapté de la memory map de r043v
+`src/profiles/saturn.c`, adapté de la memory map de r043v
 (`github.com/r043v/sega.saturn.memory.map`, révision `ff901a8`). Décalages d'octets explicites, indépendants
 de l'ordre des champs de bits du compilateur (défini par l'implémentation, C11 §6.7.2.1).
 
@@ -180,7 +180,7 @@ de l'ordre des champs de bits du compilateur (défini par l'implémentation, C11
 - Sonic Jam (Rev A) : l'exploration borne sur la saturation de sites (288) après 7 020 pas ; le mode
   `--unbounded` ne termine pas dans un délai raisonnable (états de 12 Mio). Aucun chiffre de couverture n'est
   donc avancé ici.
-- Test de parité memory map ↔ `registry.c` (C3) : à écrire.
+- Test de parité memory map ↔ `src/profiles/saturn.c` (C3) : `saturn_memmap_parity`.
 
 ## Sonde d'événement TVSTAT (2026-12-03)
 

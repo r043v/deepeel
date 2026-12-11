@@ -1,9 +1,32 @@
-// registry.c: the PC Engine hardware registry — the hardware page ($FF,
+// PC Engine: everything deepeel declares about it: the tooling row (platforms.h), where its
+// exploration departs from the common defaults, and its hardware map.
+#include "profile.h"
+
+const DpPlatInfo dp_info_pce = {
+    .id = "pce",
+    .cli = { "pce", "explore" },
+    .systems = "PCE,SGX",
+    .exts = " .pce .pcecd ",
+    .infer_exts = " .pce ",
+    .bh_core = "pce",
+    .bh_wbx = "turbo",
+    .bh_extra = "",
+    .bh_play = 1,
+    .wram_base = 0x2000,
+    .has_wram = 1,
+    .bundled_reference = 1,
+    .timing = 1,
+    .explore = X_FRAME_WAIT,
+    // a CD game's code is loaded into RAM, and the System Card is outside the disc image
+    .disc = { .flags = DP_X_CODE_IN_RAM | DP_X_NO_INFER | DP_X_NO_CLOSURE },
+};
+
+// The PC Engine hardware registry — the hardware page ($FF,
 // mapped at $0000-$1FFF of whatever window holds it), the interrupt
 // vectors, the memory regions.  Register offsets are relative to the
 // hardware page; the machine semantics live in m0boy's pce.c.
-#include "pce.h"
-#include "explore.h"
+#include "../platform/pce/pce.h"
+#include "../platform/pce/explore.h"
 
 static const DpIoReg pce_io_regs[] = {
     { 0x0000, 0x0000, "VDC_AR", "video", 3, DP_IMPL_IRQ | DP_IMPL_EVENT },

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include "../src/core/cart_md.h"
 #include "../src/mach/mdmach.h"
-#include "../src/explore/md_trace.h"
+#include "../src/platform/md/trace.h"
 #include "../src/platform/md/md_registry.h"
 
 static int fails;
