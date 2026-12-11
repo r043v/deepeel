@@ -8,7 +8,7 @@ exe, rom = sys.argv[1:]
 with tempfile.TemporaryDirectory() as tmp:
     base = [exe, "explore", rom, "--no-sessions", "--attract-frames", "0",
             "--no-pointer-scan", "--no-closure", "--bank-fork-cap", "1",
-            "--state-dir", tmp, "--max-steps", "100"]
+            "--state-dir", tmp]
     first = subprocess.run(base + ["--max-total", "1000"], check=True,
                            capture_output=True, text=True, timeout=30)
     assert re.search(r"bank forks: 1 \(site cap hit [1-9]", first.stdout), first.stdout

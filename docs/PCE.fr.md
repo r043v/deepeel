@@ -99,17 +99,11 @@ et [manuel du pilote PSG Hudson](https://github.com/MiSTer-devel/TurboGrafx16_Mi
 
 ## Utilisation
 
-    deepeel pce explore jeu.pce [--tas FILE]... [--play-frames N] [--play-sessions N] [--sessions N]
-        [--max-total N] [--max-steps N] [--queue-max N] [--fork-cap N] [--fork-site-cap N] [--pad-full]
-        [--multitap] [--jobs 2] [--entry ADDR]... [--seed-banks] [--music-index [FILE]]
-        [--text rapport.txt] [--map carte.txt] [--png carte.png] [--summary FILE] [--cov FILE] [--evidence FILE]
-        [--watch] [--unbounded] [--time-limit N] [--core]
+    deepeel pce explore jeu.pce [--entry ADDR]... [--seed-banks] [--music-index [FILE]]
+        [--multitap] [--arcade-card] [--cd-hle-trace] [--cd-hle-coverage] [options communes]
 
-Les options du moteur historique (`--novelty*`, `--pad-fork-cap`, `--irq-fork-cap`,
-`--no-static`, `--no-infer`, `--seed-vectors`, `--ctx-cap`, `--ctx-live`, `--loop-cap`,
-`--bank-dispatch`, `--demo`, `--lot`, `--tree`, `--export-state`, `--second-pass`, `--seed`)
-répondent « option retirée avec le moteur historique » au lieu de ne rien faire ;
-`--play`/`--sessions`/`--attract-frames` restent des alias des options de session du noyau.
+Les options communes sont celles de toutes les consoles (voir `docs/NES.fr.md`). Une option
+inconnue, ou une option du moteur historique (« retired option »), arrête la commande.
 Voir `docs/PLAN-PCE-RETOUR.fr.md` pour l'inventaire du retrait et les tranches de retour.
 
 L'en-tête copieur de 512 octets est retiré s'il est présent. Les images de

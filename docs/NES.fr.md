@@ -100,17 +100,14 @@ termine par un état graine pour la drain de fourches.
 ## Usage
 
 ```
-deepeel nes explore ROM.nes [--core] [--tas FILE]... [--play N] [--sessions N]
-    [--seed N] [--mapper auto|nrom|uxrom] [--max-total N] [--max-steps N]
-    [--max-paths N] [--queue N] [--queue-max N] [--loop-cap N] [--fork-cap N]
-    [--no-irq-fork] [--entry bank:addr]... [--seed-banks] [--seed-vectors N]
-    [--bank-dispatch] [--pad-full] [--no-event-probes] [--no-p1-fork]
-    [--ctx-live] [--defer-tiers N] [--spool FILE] [--resume FILE] [--play-pool]
-    [--summary FILE] [--text FILE] [--map FILE] [--heat FILE] [--evidence FILE]
-    [--cov FILE] [--romdata FILE] [--rtcode FILE]
+deepeel nes explore ROM.nes [--mapper auto|nrom|uxrom] [--entry bank:addr]...
+    [--seed-banks] [--music-index [FILE]] [options communes]
 ```
 
-`--core` exécute le noyau générique à la place de l'explorateur historique.
+Les options communes à toutes les consoles : `--tas`, `--jobs N|auto`, `--max-total`, `--max-steps`,
+`--fork-cap`, `--unbounded`, `--time-limit`, `--watch`, `--text`, `--summary`, `--map`, `--cov`,
+`--rtcode`, `--evidence`, `--romdata`, et les options du noyau (`--state-dir`, `--resume`,
+`--sessions`, `--attract-frames`…). Une option inconnue ou retirée arrête la commande.
 
 ## DuckTales (observations de l'outil, pas des mesures de matériel)
 

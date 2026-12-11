@@ -76,57 +76,13 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "core/sha256.h"
 #include "core/dsy_reader.h"
 #include "core/dputil.h"
-static const char *argv_cov(int argc, char **argv) {
-    for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--cov")) return argv[i + 1];
-    return NULL;
-}
-
 static const char *argv_opt(int argc, char **argv, const char *name) {
     for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], name)) return argv[i + 1];
     return NULL;
 }
-// kernel (--core) outputs shared by every platform: --cov, --map (PNG or text), --summary, --text
-static void core_outputs(int argc, char **argv, const char *id, const char *rom, const DpMachine *m, const DpCoreResult *r) {
-    if (dp_core_write_romdata(argv_opt(argc, argv, "--romdata"), r) < 0) fprintf(stderr, "deepeel: cannot write --romdata\n");
-    if (dp_core_write_evidence(argv_opt(argc, argv, "--evidence"), id, r) < 0) fprintf(stderr, "deepeel: cannot write --evidence\n");
-    dp_core_write_cov(argv_cov(argc, argv), id, m, r);
-    if (argv_opt(argc, argv, "--rtcode") && r->ra.n) { FILE *rf = fopen(argv_opt(argc, argv, "--rtcode"), "w"); if (rf) { dp_ramarch_write(&r->ra, rf, id); fclose(rf); } }
-    if (dp_core_write_map(argv_opt(argc, argv, "--map"), id, rom, r) < 0) fprintf(stderr, "deepeel: cannot write --map\n");
-    if (dp_core_write_summary(argv_opt(argc, argv, "--summary"), id, r) < 0) fprintf(stderr, "deepeel: cannot write --summary\n");
-    const char *t = argv_opt(argc, argv, "--text");
-    if (t) { FILE *f = fopen(t, "w"); if (f) { dp_core_report(f, id, r); fclose(f); } }
-}
-
 static uint8_t *nes_read_file(const char *path, size_t *size);
-// --jobs auto: one explorer per core left free (all but two), bounded by available RAM at ~1.5 GiB
-// per explorer. Decided once at launch (not re-tuned while running); stderr says what was chosen.
-static int auto_jobs(void) {
-    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
-    long n = cpus > 2 ? cpus - 2 : 1;
-    FILE *f = fopen("/proc/meminfo", "r");
-    char ln[128];
-    while (f && fgets(ln, sizeof ln, f)) {
-        unsigned long kb;
-        if (sscanf(ln, "MemAvailable: %lu kB", &kb) == 1) {
-            long byram = (long)(kb / (1536ul * 1024ul));
-            if (byram < n) n = byram;
-            break;
-        }
-    }
-    if (f) fclose(f);
-    if (n < 1) n = 1;
-    fprintf(stderr, "deepeel: --jobs auto -> %ld explorers (%ld cores online)\n", n, cpus);
-    return (int)n;
-}
-
 int dp_lr_command(int argc, char **argv);
 int dp_bh_command(int argc, char **argv);
-// --mapwin [SCALE]: handled once in main() (kernel live map); the per-platform parsers only skip it and its optional scale
-static int skip_mapwin(int argc, char **argv, int *i) {
-    if (strcmp(argv[*i], "--mapwin")) return 0;
-    if (*i + 1 < argc && argv[*i + 1][0] >= '1' && argv[*i + 1][0] <= '8' && !argv[*i + 1][1]) (*i)++;
-    return 1;
-}
 static int cmd_nes(int argc, char **argv);
 static int cmd_pce(int argc, char **argv);
 static int cmd_maprender(int argc, char **argv);
@@ -135,7 +91,7 @@ static int cmd_maprender(int argc, char **argv);
 #include <ctype.h>
 #include <errno.h>
 #include <time.h>
-#include "cli_common.h"
+#include "explore/cli.h"
 #include "core/dpmachine.h"
 #include "core/emuprofile.h"
 
@@ -339,66 +295,40 @@ static void rom_str(char *out, size_t cap, uint32_t rom) {
 
 // Options of the retired GB engine: accepted and ignored (with one stderr line) so existing scripts keep running;
 // the generic kernel has its own budgets (--max-total, --unbounded, --state-dir ...).
-static int retired_option(const char *a, int *i, int argc) {
-    static const char *const valued[] = { "--queue", "--queue-max", "--queue-mem", "--max-paths", "--loop-cap", "--nocredit-cut",
-        "--covered-keep", "--closure-rounds", "--spool-cap-mb", "--frontier-cap-gb", "--seed-cap", "--mem-cap", "--time-limit",
-        "--search-limit", "--fork-site-cap", "--tier", "--yield-min", "--yield-window", "--stagnation", "--epoch", "--frames",
-        "--seed", "--checkpoints", "--stall", "--tas-ckpt", "--tas-ckpt-secs", "--tas-ckpt-max", "--tas-rng-share", "--tas-rng-per",
-        "--tas-rng-frames", "--uniform-hold", "--fork-paths", "--from-png", "--export-playable", "--export-slot", "--inputs",
-        "--input", NULL };
-    static const char *const flags[] = { "--play", "--seed-banks", "--no-context-evict", "--no-irq-fork", "--no-key-fork",
-        "--no-p1-fork", "--no-siblings", "--no-provenance", "--no-covered-prune", "--until-static", "--tas-solo", "--session-cells",
-        "--gui", "--human", "--spool-to-frontier", "--ram-code-forced", "--no-tas-rng", "--tas-ckpt-live", NULL };
-    for (int k = 0; valued[k]; k++)
-        if (!strcmp(a, valued[k]) && *i + 1 < argc) { fprintf(stderr, "deepeel: %s: retired option, ignored\n", a); ++*i; return 1; }
-    for (int k = 0; flags[k]; k++)
-        if (!strcmp(a, flags[k])) { fprintf(stderr, "deepeel: %s: retired option, ignored\n", a); return 1; }
-    return 0;
+static int cmd_md(int argc, char **argv);
+// deepeel explore ROM ... -> deepeel <console> explore ROM ...
+static int explore_alias(int argc, char **argv, const char *console, const char *rom, int (*command)(int, char **)) {
+    char **av = malloc(((size_t)argc + 3) * sizeof *av);
+    if (!av) return 1;
+    int n = 0;
+    av[n++] = argv[0]; av[n++] = (char *)console; av[n++] = "explore"; av[n++] = (char *)rom;
+    for (int i = 2; i < argc; i++) if (argv[i] != rom) av[n++] = argv[i];
+    av[n] = NULL;
+    const int rc = command(n, av);
+    free(av);
+    return rc;
 }
 
 static int cmd_explore(int argc, char **argv) {
-    const char *text = NULL, *path = NULL;
-    const char *summary = NULL;
+    const char *path = NULL;
     const char *gbs_path = NULL, *gbs_name = NULL, *gbs_dir = NULL;
     int gbs_fetch = 0;
     const char *midx_path = NULL;
     int midx_given = 0;
     const char *tas_dirs[64];
     int tas_dirs_n = 0;
-    const char *gb_wdump = NULL;
-    int watch = 0;
-    DpConfig cfg;
-    dp_config_defaults(&cfg);
-    struct { const char *tas[8]; int tas_n; int tas_any_rom; } scfg = { {0}, 0, 0 };   // --tas movies (the kernel reads --state-dir/--resume itself)
+    int no_pointer_scan = 0;
+    DpCli cli = {0};
     uint16_t eb[32];
     DpCoreConfig gkcfg; dp_core_config_default(&gkcfg); dp_core_profile(&gkcfg, "gb");
     uint16_t ea[32];
     int entries = 0;
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
-        if (!strcmp(a, "--core")) { /* accepted, no effect: the kernel is the only engine */ }
-        else if (dp_core_parse_option(&gkcfg, argc, argv, i)) { i += dp_core_parse_option(&gkcfg, argc, argv, i) - 1; }   // kernel options first: --attract-frames etc. mean the kernel's here
-        else if (!strcmp(a, "--json") && i + 1 < argc) ++i;   // written by core_outputs
-        else if (!strcmp(a, "--text") && i + 1 < argc) text = argv[++i];
-        else if (!strcmp(a, "--rtcode") && i + 1 < argc) ++i;   // written by core_outputs (the kernel's runtime code archive)
-        else if (!strcmp(a, "--ram-code") && i + 1 < argc) ++i;   // accepted for compatibility, no longer produced (use --rtcode)
-        else if (!strcmp(a, "--summary") && i + 1 < argc) summary = argv[++i];
-        else if (!strcmp(a, "--cov") && i + 1 < argc) ++i;   // written by core_outputs
-        else if (!strcmp(a, "--map") && i + 1 < argc) ++i;   // written by core_outputs
-        else if (!strcmp(a, "--html") && i + 1 < argc) ++i;   // written by core_outputs
-        else if (skip_mapwin(argc, argv, &i)) {}
-        else if (!strcmp(a, "--watch-dump") && i + 1 < argc) { gb_wdump = argv[++i]; setenv("DP_WATCH_SMOOTH", "0", 0); if (!watch) watch = 30; }
-        else if (!strcmp(a, "--watch")) {
-            watch = 30;
-            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') watch = atoi(argv[++i]);
-            if (watch < 1) watch = 1;
-            if (watch > 60) watch = 60;
-        }
-        else if (!strcmp(a, "--max-steps") && i + 1 < argc) cfg.max_steps_path = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--max-total") && i + 1 < argc) cfg.max_steps_total = strtoull(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--queue-max") && i + 1 < argc) gkcfg.queue_max = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--jobs") && i + 1 < argc) { ++i; cfg.jobs = !strcmp(argv[i], "auto") ? auto_jobs() : atoi(argv[i]); }
-        else if (!strcmp(a, "--no-pointer-scan")) cfg.no_pointer_scan = 1;
+        const int used = dp_cli_option(&cli, &gkcfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (used) continue;
+        if (!strcmp(a, "--no-pointer-scan")) no_pointer_scan = 1;
         else if (!strcmp(a, "--gbs") && i + 1 < argc) gbs_path = argv[++i];
         else if (!strcmp(a, "--gbs-fetch")) {   // optional NAME; when omitted it is derived from the ROM file name
             gbs_fetch = 1;
@@ -416,11 +346,7 @@ static int cmd_explore(int argc, char **argv) {
             }
             entries++;
         }
-        // play sessions
-        else if (!strcmp(a, "--tas") && i + 1 < argc && scfg.tas_n < (int)(sizeof scfg.tas / sizeof *scfg.tas)) scfg.tas[scfg.tas_n++] = argv[++i];
         else if (!strcmp(a, "--tas-dir") && i + 1 < argc && tas_dirs_n < 64) tas_dirs[tas_dirs_n++] = argv[++i];
-        else if (!strcmp(a, "--tas-any-rom")) scfg.tas_any_rom = 1;
-        else if (retired_option(a, &i, argc)) {}
         else if (!path) path = a;
         else { fprintf(stderr, "deepeel: unknown option %s\n", a); return 2; }
     }
@@ -429,64 +355,19 @@ static int cmd_explore(int argc, char **argv) {
         return 2;
     }
     char err[256];
-    {   // Mega Drive ROMs: alias of `deepeel md explore` (forking exploration)
+    {   // other consoles: `deepeel explore` is an alias of their own command, with every option
         DpMdCart mc;
         if (dp_md_cart_load(&mc, path, err, sizeof err) == 0) {
             dp_md_cart_free(&mc);
-            char tot[32];
-            char *av[12] = {"deepeel", "md", "explore", (char *)path};
-            int n = 4;
-            if (scfg.tas_n > 1) {
-                fprintf(stderr, "deepeel: Mega Drive currently accepts one GMV movie\n");
-                return 2;
-            }
-            if (scfg.tas_n == 1) { av[n++] = "--tas"; av[n++] = (char *)scfg.tas[0]; }
-            if (cfg.max_steps_total) {
-                snprintf(tot, sizeof tot, "%llu", (unsigned long long)cfg.max_steps_total);
-                av[n++] = "--max-total";
-                av[n++] = tot;
-            }
-            if (text) {
-                av[n++] = "--text";
-                av[n++] = (char *)text;
-            }
-            return cmd_md(n, av);
+            return explore_alias(argc, argv, "md", path, cmd_md);
         }
-    }
-    {   // HuCard images (.pce): alias of `deepeel pce explore`
-        size_t pl = strlen(path);
-        if (pl > 4 && !strcasecmp(path + pl - 4, ".pce")) {
-            char *av[12] = {"deepeel", "pce", "explore", (char *)path};
-            int n = 4;
-            if (cfg.max_steps_total) {
-                static char tot[32];
-                snprintf(tot, sizeof tot, "%llu", (unsigned long long)cfg.max_steps_total);
-                av[n++] = "--max-total";
-                av[n++] = tot;
-            }
-            if (text) { av[n++] = "--text"; av[n++] = (char *)text; }
-            return cmd_pce(n, av);
-        }
-    }
-    {   // iNES images: alias of `deepeel nes explore` (6502 forking exploration)
+        const size_t pl = strlen(path);
+        if (pl > 4 && !strcasecmp(path + pl - 4, ".pce")) return explore_alias(argc, argv, "pce", path, cmd_pce);
         size_t nsize = 0;
         uint8_t *ndata = nes_read_file(path, &nsize);
-        if (ndata) {
-            int ines = nsize >= 16 && !memcmp(ndata, "NES\x1a", 4);
-            free(ndata);
-            if (ines) {
-                char *av[12] = {"deepeel", "nes", "explore", (char *)path};
-                int n = 4;
-                if (cfg.max_steps_total) {
-                    static char tot[32];
-                    snprintf(tot, sizeof tot, "%llu", (unsigned long long)cfg.max_steps_total);
-                    av[n++] = "--max-total";
-                    av[n++] = tot;
-                }
-                if (text) { av[n++] = "--text"; av[n++] = (char *)text; }
-                return cmd_nes(n, av);
-            }
-        }
+        const int ines = ndata && nsize >= 16 && !memcmp(ndata, "NES\x1a", 4);
+        free(ndata);
+        if (ines) return explore_alias(argc, argv, "nes", path, cmd_nes);
     }
     DpCart *cart = dp_cart_load(path, err, sizeof err);
     if (!cart) {
@@ -676,7 +557,7 @@ static int cmd_explore(int argc, char **argv) {
     const DpPlatform *plat = dp_platform_gb();
     // the discovered movies join the explicit --tas ones (the worker list caps at 8)
     for (int i = 0; i < tas_dirs_n; i++)
-        tas_collect_dir(tas_dirs[i], cart->title, scfg.tas, &scfg.tas_n, (int)(sizeof scfg.tas / sizeof *scfg.tas));
+        tas_collect_dir(tas_dirs[i], cart->title, cli.tas, &cli.tas_n, DP_CLI_TAS_MAX);
     DpResults res;
     dp_results_init(&res, cart, plat);
     // cascading seed budgets (z80 branch): the re-seeding phases share one
@@ -698,10 +579,8 @@ static int cmd_explore(int argc, char **argv) {
     DpMach *mach = dp_mach_open(vi, 0);
     dp_mach_set_rom(mach, cart->rom, cart->rom_size);
     {
-        gkcfg.max_total = cfg.max_steps_total;
         if (getenv("DEEPEEL_GB_PATH_STEPS")) gkcfg.max_path_steps = strtoull(getenv("DEEPEEL_GB_PATH_STEPS"), NULL, 0);
-        gkcfg.jobs = cfg.jobs > 1 ? (unsigned)cfg.jobs : 1;
-        for (int i = 2; i + 1 < argc; i++) if (!strcmp(argv[i], "--jobs") && !strcmp(argv[i + 1], "auto")) { gkcfg.jobs = (unsigned)auto_jobs(); gkcfg.adaptive = 1; }
+        if (!gkcfg.jobs) gkcfg.jobs = 1;
         gkcfg.hooks = dp_machine_gb_hooks();
         gkcfg.rom_image = cart->rom; gkcfg.rom_image_size = cart->rom_size;
         dp_mach_reset(mach);   // power-on state
@@ -711,17 +590,18 @@ static int cmd_explore(int argc, char **argv) {
             dp_machine_gb_source(km, cart->rom, cart->rom_size);
             DpTas gt; memset(&gt, 0, sizeof gt);
             uint8_t *gmasks = NULL;
-            if (scfg.tas_n >= 1) {   // GB pad (a1 b2 select4 start8 right16 left32 up64 down128) -> kernel mask; recorder sync profiles are not applied here
+            const char *tas = dp_cli_movie(&cli);
+            if (tas) {   // GB pad (a1 b2 select4 start8 right16 left32 up64 down128) -> kernel mask; recorder sync profiles are not applied here
                 char terr[512] = "", gpath[4096];
                 // the GB reader compares ROMs itself (dp_tas_rom_match knows more formats): the common check gets the console only
-                const DpTasRequest rq = { "gb", path, NULL, 0, scfg.tas[0] };
-                int ok = dp_tas_resolve(scfg.tas[0], gpath, sizeof gpath, terr, sizeof terr) &&
+                const DpTasRequest rq = { "gb", path, NULL, 0, tas };
+                int ok = dp_tas_resolve(tas, gpath, sizeof gpath, terr, sizeof terr) &&
                          dp_tas_check(&rq, gpath, 1, terr, sizeof terr) && dp_tas_load(gpath, &gt, terr, sizeof terr);
                 if (ok && !gt.frames) { snprintf(terr, sizeof terr, "%s holds no input", gpath); ok = 0; }
                 if (ok) {
                     char why[256];
                     int match = dp_tas_rom_match(&gt, cart->rom, cart->rom_size, why, sizeof why);
-                    if (match == 0 && !scfg.tas_any_rom) {   // another revision desyncs by construction
+                    if (match == 0 && !gkcfg.tas_any_rom) {   // another revision desyncs by construction
                         snprintf(terr, sizeof terr, "TAS %s refused: recorded on another ROM (%s); --tas-any-rom forces it", gt.source, why);
                         ok = 0;
                     } else if (match == 1) fprintf(stderr, "deepeel: TAS %s: ROM identity verified (%s)\n", gt.source, why);
@@ -769,7 +649,7 @@ static int cmd_explore(int argc, char **argv) {
             }
             uint32_t *gseed_pc = NULL; uint16_t *gseed_bk = NULL; DpSeedRegs *gseed_regs = NULL;
             uint64_t gseed_refused = 0;
-            size_t gseed_cap = cfg.no_pointer_scan || gkcfg.replay_only ? 0 :
+            size_t gseed_cap = no_pointer_scan || gkcfg.replay_only ? 0 :
                 (getenv("DEEPEEL_GB_POINTER_SEEDS") ? (size_t)atol(getenv("DEEPEEL_GB_POINTER_SEEDS")) : 0);
             if (gkcfg.unbounded && gseed_cap) gseed_cap = cart->rom_size;
             if (gseed_cap) {   // blind pointer scan, on request only: its starts are mostly data and they eat the exploration budget
@@ -822,20 +702,10 @@ static int cmd_explore(int argc, char **argv) {
             free(gbs_pcs); free(gbs_bks); free(gbs_regs);   // copied into the kernel's seed arrays above
             gbs_pcs = NULL; gbs_bks = NULL; gbs_regs = NULL; gbs_seeds = 0;
             DpCoreResult kr;
-            if (watch) {
-                gkcfg.watch_every = (unsigned)(60 / watch);
-                if (gkcfg.tas_frames) {
-                    const char *base = strrchr(gt.source, '/');
-                    dp_fbwatch_caption(base ? base + 1 : gt.source);
-                }
-                dp_fbwatch_start("deepeel gb watch");
-            }
-            rc = dp_core_explore_cli(km, cart->rom_size, &gkcfg, &kr, summary ? summary : text) ? 0 : 1;
-            if (watch) dp_fbwatch_stop();
-            if (gb_wdump && dp_fb_dump_ppm(gb_wdump)) fprintf(stderr, "deepeel: no frame to dump\n");
+            rc = dp_cli_run(&cli, "gb", km, cart->rom_size, &gkcfg, &kr) ? 0 : 1;
             kr.seed_refused_cap = gseed_refused;
             free(gseed_pc); free(gseed_bk); free(gseed_regs);
-            if (!rc) { dp_core_report(stdout, "gb", &kr); core_outputs(argc, argv, "gb", path, km, &kr); }
+            if (!rc) dp_cli_report(&cli, stdout, "gb", path, km, &gkcfg, &kr);
             dp_core_result_free(&kr);
             free(gmasks); dp_tas_free(&gt);
             km->close(km);
@@ -1157,52 +1027,34 @@ static uint8_t *nes_read_file(const char *path, size_t *size) {
 
 static int cmd_nes(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[2], "explore")) {
-        fprintf(stderr, "deepeel nes explore ROM [--tas FILE]... [--play FRAMES] [--sessions N] [--seed N] [--mapper auto|nrom|uxrom] "
-                        "[--max-total N] [--max-steps N] [--max-paths N] [--queue N] [--queue-max N] [--summary FILE] [--heat FILE] "
-                        "[--loop-cap N] [--fork-cap N] [--no-irq-fork] [--entry bank:addr]... [--seed-banks] [--music-index [FILE]] [--text FILE] [--map FILE] [--evidence FILE] [--cov FILE] [--romdata FILE] [--rtcode FILE]\n");
+        fprintf(stderr, "deepeel nes explore ROM [--mapper auto|nrom|uxrom] [--entry BANK:ADDR]... [--seed-banks] "
+                        "[--music-index [FILE]] [common options]\n");
         return 2;
     }
-    const char *path = NULL, *mapper_name = "auto", *nes_heat = NULL, *midx_file = NULL;
-    DpNesOptions opt = dp_nes_options();   // defer_tiers 0: cuts stay final; --defer-tiers N opts in (sega's CLI defaults to 3, NES measured neutral on DuckTales)
-    opt.demo_frames = DP_DEFAULT_ATTRACT_FRAMES;
-    DpCliCommon cc = { .jobs = 1 };
-    int core_flag = 1;   // the kernel is the only NES engine
-    int use_core = core_flag; DpCoreConfig kcfg; dp_core_config_default(&kcfg);
-    kcfg.no_sessions = 0;   // A26: held-pad sessions spend their own budget (held_steps), so they no longer starve the natural path   // measured on SMB at 2 M steps: sessions halve the natural path's budget (4708 -> 2063 bytes); --pad-sessions N enables them
+    const char *path = NULL, *mapper_name = "auto", *midx_file = NULL;
+    int seed_banks = 0;
+    uint32_t epc[32]; uint16_t ebk[32]; unsigned ne = 0;
+    DpCli cli = {0};
+    DpCoreConfig kcfg; dp_core_config_default(&kcfg);
+    kcfg.jobs = 1;
     dp_core_profile(&kcfg, "nes");
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i];
-        if (0) {}
-        else if (!strcmp(a, "--core")) {}   // accepted: the kernel is the only engine
-        else if (core_flag && dp_core_parse_option(&kcfg, argc, argv, i)) { i += dp_core_parse_option(&kcfg, argc, argv, i) - 1; }   // only with --core: the old engine owns --attract-frames etc.
-        DP_CLI_COMMON(opt, cc)
-        DP_CLI_PLAYED(opt)
-        else if (!strcmp(a, "--heat") && i + 1 < argc) nes_heat = argv[++i];   // --summary/--cov/--romdata come from DP_CLI_COMMON
-        else if (!strcmp(a, "--tas") && i + 1 < argc) {
-            if (opt.tas_count < 8) snprintf(opt.tas_paths[opt.tas_count++], 512, "%s", argv[++i]);
-            else { fprintf(stderr, "deepeel: at most 8 TAS movies\n"); return 2; }
-        }
-        else if (!strcmp(a, "--mapper") && i + 1 < argc) mapper_name = argv[++i];
-        else if (!strcmp(a, "--queue") && i + 1 < argc) opt.queue_cap = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--queue-max") && i + 1 < argc) opt.queue_max = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--spool") && i + 1 < argc) opt.lot_path = argv[++i];
-        else if (!strcmp(a, "--seed-banks")) opt.seed_banks = 1;
+        const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (used) continue;
+        if (!strcmp(a, "--mapper") && i + 1 < argc) mapper_name = argv[++i];
+        else if (!strcmp(a, "--seed-banks")) seed_banks = 1;
         else if (!strcmp(a, "--music-index")) { if (i + 1 < argc && argv[i + 1][0] != '-') midx_file = argv[++i]; else midx_file = ""; }
-        else if (!strcmp(a, "--seed-vectors")) opt.seed_vectors = 1;
-        else if (!strcmp(a, "--no-p1-fork")) opt.no_pad_probe = 1;
-        else if (!strcmp(a, "--no-event-probes")) opt.event_probes = 0;
-        else if (!strcmp(a, "--entry") && i + 1 < argc && opt.entry_count < 32) {
+        else if (!strcmp(a, "--entry") && i + 1 < argc && ne < 32) {
             uint16_t eb, ea;
             if (!parse_entry(argv[++i], &eb, &ea) || eb > 255) { fprintf(stderr, "deepeel: bad --entry '%s' (bank:addr)\n", argv[i]); return 2; }
-            opt.entry_bank[opt.entry_count] = eb; opt.entry_addr[opt.entry_count++] = ea;
+            ebk[ne] = eb; epc[ne++] = ea;
         }
-        else if (skip_mapwin(argc, argv, &i)) {}
         else if (!path) path = a;
         else { fprintf(stderr, "deepeel: unknown option %s\n", a); return 2; }
     }
-    const char *rtcode_path = cc.rtcode; int nes_jobs = cc.jobs, nes_watch = cc.watch; const char *nes_dump = cc.dump;
-    const char *text = cc.text, *map = cc.map, *evidence = cc.evidence;
-    dp_cli_arm_stop(cc.time_limit);
+    if (!path) return usage(), 2;
     int mapper = -1; /* auto: the iNES header's mapper */
     if (!strcmp(mapper_name, "nrom")) mapper = 0;
     else if (!strcmp(mapper_name, "uxrom")) mapper = 2;
@@ -1233,121 +1085,74 @@ static int cmd_nes(int argc, char **argv) {
         if (mn)
             fprintf(stderr, "deepeel: nes: %zu music-rip entry point(s) matched — the explorer seeds them (init carries the song in A on the rip's stack)\n", mn);
     }
-    opt.music_seeds = mseeds;
-    opt.music_seed_count = (unsigned)mn;
-    if (use_core) {
-        char err[128] = "";
-        DpMovie kmov = {0};
-        if (opt.tas_count > 0) {   // first movie replays in the kernel (m->frame counts the frames)
-            const DpTasRequest rq = { "nes", path, data, size, opt.tas_paths[0] };
-            char terr[512] = "";
-            if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel nes: --tas: %s\n", terr); free(mseeds); free(data); return 2; }
-        }
-        DpMachine *km = dp_machine_nes(data, size, mapper, err, sizeof err);
-        if (!km) { fprintf(stderr, "deepeel: --core: %s\n", err); free(data); return 1; }
-        if (mn) {   // each seed's pc is the window this dump already shows (both
-            // 8 KiB halves), else re-banked to the $8000 window through bank_view
-            if (dp_music_seeds_kernel(&mks, mseeds, mn, 0x8000, km)) { km->close(km); free(mseeds); free(data); return 1; }
-            if (mks.n) { kcfg.seeds = mks.pcs; kcfg.n_seeds = mks.n; kcfg.seed_banks = mks.banks; kcfg.seed_regs = mks.regs; }
-            if (mks.skipped) fprintf(stderr, "deepeel: nes: %zu music-rip seed(s) outside every PRG window of this dump (another banking)\n", mks.skipped);
-        }
-        kcfg.jobs = (unsigned)nes_jobs;
-        uint32_t epc[32]; uint16_t ebk[32];
-        for (unsigned e = 0; e < opt.entry_count; e++) { epc[e] = opt.entry_addr[e]; ebk[e] = opt.entry_bank[e]; }
-        DpSeedSet kseeds;
-        if (seedset_build(&kcfg, &mks, epc, ebk, opt.entry_count, (opt.seed_banks && km->bank_view) ? 64 : 0, 0x8000, &kseeds)) { km->close(km); free(mseeds); free(data); return 1; }
-        if (opt.max_total) kcfg.max_total = opt.max_total;
-        if (opt.max_steps) kcfg.max_path_steps = opt.max_steps;
-        if (opt.fork_cap) kcfg.fork_site_cap = opt.fork_cap;
-        if (opt.queue_max) { kcfg.queue_max = opt.queue_max; kcfg.queue_auto = 0; }
-        kcfg.hooks = dp_machine_nes_hooks();
-        kcfg.snap_cov = argv_cov(argc, argv);
-        DpCoreResult kr;
-        size_t prg = dp_machine_nes_prg_size(km);
-        kcfg.rom_image = dp_machine_nes_prg(km); kcfg.rom_image_size = prg;   // B8/C3: the PRG image for the speculative gaps
-        kcfg.watch_every = opt.watch_every;   // --watch: the kernel publishes the replayed movie's screen (DpMachine.render)
-        if (nes_watch) dp_fbwatch_start("deepeel nes watch");
-        int kok = dp_core_explore_cli(km, prg, &kcfg, &kr, argv_opt(argc, argv, "--summary") ? argv_opt(argc, argv, "--summary") : argv_opt(argc, argv, "--text"));
-        if (nes_watch) dp_fbwatch_stop();
-        if (nes_dump && dp_fb_dump_ppm(nes_dump)) fprintf(stderr, "deepeel: no frame to dump\n");
-        if (kok) { dp_core_report(stdout, "nes", &kr); core_outputs(argc, argv, "nes", path, km, &kr); }
-        dp_core_result_free(&kr);
-        dp_movie_free(&kmov);
-        km->close(km); seedset_free(&kseeds);
-        dp_music_seeds_kernel_free(&mks); free(mseeds);
-        free(data);
-        return kok ? 0 : 1;
+    char err[128] = "";
+    DpMovie kmov = {0};
+    const char *tas = dp_cli_movie(&cli);
+    if (tas) {   // the movie replays in the kernel (m->frame counts the frames)
+        const DpTasRequest rq = { "nes", path, data, size, tas };
+        char terr[512] = "";
+        if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel nes: --tas: %s\n", terr); free(mseeds); free(data); return 2; }
     }
-    (void)nes_heat; (void)nes_jobs; (void)text; (void)map; (void)evidence; (void)rtcode_path;
+    DpMachine *km = dp_machine_nes(data, size, mapper, err, sizeof err);
+    if (!km) { fprintf(stderr, "deepeel: --core: %s\n", err); free(data); return 1; }
+    if (mn) {   // each seed's pc is the window this dump already shows (both
+        // 8 KiB halves), else re-banked to the $8000 window through bank_view
+        if (dp_music_seeds_kernel(&mks, mseeds, mn, 0x8000, km)) { km->close(km); free(mseeds); free(data); return 1; }
+        if (mks.n) { kcfg.seeds = mks.pcs; kcfg.n_seeds = mks.n; kcfg.seed_banks = mks.banks; kcfg.seed_regs = mks.regs; }
+        if (mks.skipped) fprintf(stderr, "deepeel: nes: %zu music-rip seed(s) outside every PRG window of this dump (another banking)\n", mks.skipped);
+    }
+    DpSeedSet kseeds;
+    if (seedset_build(&kcfg, &mks, epc, ebk, ne, (seed_banks && km->bank_view) ? 64 : 0, 0x8000, &kseeds)) { km->close(km); free(mseeds); free(data); return 1; }
+    kcfg.hooks = dp_machine_nes_hooks();
+    DpCoreResult kr;
+    size_t prg = dp_machine_nes_prg_size(km);
+    kcfg.rom_image = dp_machine_nes_prg(km); kcfg.rom_image_size = prg;   // B8/C3: the PRG image for the speculative gaps
+    const int kok = dp_cli_run(&cli, "nes", km, prg, &kcfg, &kr);
+    if (kok) dp_cli_report(&cli, stdout, "nes", path, km, &kcfg, &kr);
+    dp_core_result_free(&kr);
+    dp_movie_free(&kmov);
+    km->close(km); seedset_free(&kseeds);
+    dp_music_seeds_kernel_free(&mks); free(mseeds);
     free(data);
-    fprintf(stderr, "deepeel: nes: the kernel is the only engine (the historical explorer is retired)\n");
-    return 2;
+    return kok ? 0 : 1;
 }
 
 // PC Engine branch: the HuC6280 forking explorer over m0boy's machine.
 static int cmd_pce(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[2], "explore")) {
-        fprintf(stderr, "deepeel pce explore ROM [--tas FILE]... [--play-frames N] [--play-sessions N] [--sessions N] "
-                        "[--max-total N] [--max-steps N] [--queue-max N] [--fork-cap N] [--fork-site-cap N] [--pad-full] "
-                        "[--multitap] [--jobs 2] [--entry ADDR]... [--seed-banks] [--music-index [FILE]] "
-                        "[--text FILE] [--map FILE] [--png FILE] [--summary FILE] [--cov FILE] [--evidence FILE] "
-                        "[--watch] [--unbounded] [--time-limit N] [--cd-hle-trace] [--cd-hle-coverage] [--arcade-card] [kernel options --*]\n");
+        fprintf(stderr, "deepeel pce explore ROM [--entry ADDR]... [--seed-banks] [--music-index [FILE]] [--multitap] "
+                        "[--cd-hle-trace] [--cd-hle-coverage] [--arcade-card] [common options]\n");
         return 2;
     }
-    const char *path = NULL, *png = NULL, *midx_file = NULL;
-    DpPceOptions opt = dp_pce_options();
-    DpCliCommon cc = { .jobs = 1 };
-    int core_flag = 1;   // the kernel is the only PCE engine
-    int cd_trace = 0, cd_coverage = 0, cd_arcade = 0;
-    int multitap = 0, use_core = core_flag; DpCoreConfig kcfg; dp_core_config_default(&kcfg);
+    const char *path = NULL, *midx_file = NULL;
+    uint32_t pepc[16]; unsigned ne = 0;
+    int cd_trace = 0, cd_coverage = 0, cd_arcade = 0, multitap = 0, seed_banks = 0;
+    DpCli cli = {0};
+    DpCoreConfig kcfg; dp_core_config_default(&kcfg);
+    kcfg.jobs = 1;
     dp_core_profile(&kcfg, "pce");
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i];
-        if (0) {}
-        else if (!strcmp(a, "--core")) {}   // accepted: the kernel is the only engine
-        else if (core_flag && dp_core_parse_option(&kcfg, argc, argv, i)) { i += dp_core_parse_option(&kcfg, argc, argv, i) - 1; }   // only with --core: the old engine owns --attract-frames etc.
-        // P14/M4: the historical engine's options answer instead of silently doing nothing
-        else if (!strcmp(a, "--novelty") || !strcmp(a, "--novelty-frames") || !strcmp(a, "--novelty-archive") || !strcmp(a, "--novelty-cells")
-              || !strcmp(a, "--pad-fork-cap") || !strcmp(a, "--irq-fork-cap") || !strcmp(a, "--no-static") || !strcmp(a, "--no-infer")
-              || !strcmp(a, "--seed-vectors") || !strcmp(a, "--ctx-cap") || !strcmp(a, "--ctx-live") || !strcmp(a, "--loop-cap")
-              || !strcmp(a, "--bank-dispatch") || !strcmp(a, "--demo") || !strcmp(a, "--lot") || !strcmp(a, "--spool")
-              || !strcmp(a, "--tree") || !strcmp(a, "--export-state") || !strcmp(a, "--second-pass") || !strcmp(a, "--seed")
-              || !strcmp(a, "--no-irq-fork")) {
-            fprintf(stderr, "deepeel: pce: %s: option retirée avec le moteur historique\n", a);
-            return 2;
-        }
-        // legacy aliases of the kernel's session options
-        else if (!strcmp(a, "--play") && i + 1 < argc) kcfg.play_frames = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--sessions") && i + 1 < argc) kcfg.play_sessions = (uint32_t)strtoul(argv[++i], NULL, 0);
-        DP_CLI_COMMON(opt, cc)
-        DP_CLI_PLAYED(opt)
-        else if (!strcmp(a, "--queue-max") && i + 1 < argc) opt.queue_max = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(a, "--seed-banks")) opt.seed_banks = 1;
+        const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (used) continue;
+        if (!strcmp(a, "--seed-banks")) seed_banks = 1;
         else if (!strcmp(a, "--music-index")) { if (i + 1 < argc && argv[i + 1][0] != '-') midx_file = argv[++i]; else midx_file = ""; }
         else if (!strcmp(a, "--entry") && i + 1 < argc) {
-            if (opt.entry_count >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); return 2; }
-            opt.entries[opt.entry_count++] = (uint16_t)strtoul(argv[++i], NULL, 0);
-        }
-        else if (!strcmp(a, "--png") && i + 1 < argc) png = argv[++i];   // --summary/--cov/--romdata come from DP_CLI_COMMON
-        else if (!strcmp(a, "--tas") && i + 1 < argc) {
-            if (opt.tas_count < 8) snprintf(opt.tas_paths[opt.tas_count++], 512, "%s", argv[++i]);
-            else { fprintf(stderr, "deepeel: at most 8 TAS movies\n"); return 2; }
+            if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); return 2; }
+            pepc[ne++] = (uint16_t)strtoul(argv[++i], NULL, 0);
         }
         else if (!strcmp(a, "--arcade-card")) cd_arcade = 1;
         else if (!strcmp(a, "--cd-hle-trace")) cd_trace = 1;
         else if (!strcmp(a, "--cd-hle-coverage")) cd_coverage = 1;
         else if (!strcmp(a, "--multitap")) multitap = 1;
-        else if (skip_mapwin(argc, argv, &i)) {}
         else if (!path) path = a;
         else { fprintf(stderr, "deepeel: unknown option %s\n", a); return 2; }
     }
-    const char *rtcode_path = cc.rtcode; int pce_jobs = cc.jobs, pce_watch = cc.watch; const char *pce_dump = cc.dump;
-    const char *text = cc.text, *map = cc.map, *pce_ev = cc.evidence;
-    dp_cli_arm_stop(cc.time_limit);
-    if (opt.fork_cap > 255) opt.fork_cap = 255; // per-site counters are bytes
-    if (multitap && pce_jobs > 1) { // the scan state is process-global: one instance only
+    if (!path) return usage(), 2;
+    if (multitap && kcfg.jobs > 1) { // the scan state is process-global: one instance only
         fprintf(stderr, "deepeel: --multitap keeps its scan state process-wide; running on one instance\n");
-        pce_jobs = 1;
+        kcfg.jobs = 1;
     }
     dp_pce_multitap(multitap);
     size_t size;
@@ -1377,9 +1182,7 @@ static int cmd_pce(int argc, char **argv) {
         if (mn)
             fprintf(stderr, "deepeel: pce: %zu music-rip entry point(s) matched — the explorer seeds them (init carries the song in A on the rip's stack)\n", mn);
     }
-    opt.music_seeds = mseeds;
-    opt.music_seed_count = (unsigned)mn;
-    if (use_core) {
+    {
         if (!dp_pce_init(data, size)) { fprintf(stderr, "deepeel: --core: not a PCE image\n"); free(data); return 1; }
         if (cd_arcade && !dp_pce_cd_arcade_enable()) {
             fprintf(stderr, "deepeel: cannot allocate Arcade Card RAM\n");
@@ -1397,11 +1200,7 @@ static int cmd_pce(int argc, char **argv) {
         }
         size_t hdr = size % 0x2000 == 512 ? 512 : 0;   // B8: the whole HuCard, pages scanned at their journaled windows
         kcfg.rom_image = data + hdr; kcfg.rom_image_size = dp_pce_rom_size();
-        kcfg.jobs = (unsigned)pce_jobs;
-        if (cd) {
-            dp_core_profile_disc(&kcfg, "pce");
-        }
-        uint32_t pepc[16]; for (int e = 0; e < opt.entry_count; e++) pepc[e] = opt.entries[e];
+        if (cd) dp_core_profile_disc(&kcfg, "pce");
         if (!km) { free(data); return 1; }
         if (mn) {   // each seed's pc is the window this dump's MPR already shows, else re-banked (bank_view)
             if (dp_music_seeds_kernel(&mks, mseeds, mn, 0x4000, km)) { km->close(km); free(mseeds); free(data); return 1; }
@@ -1410,17 +1209,13 @@ static int cmd_pce(int argc, char **argv) {
         DpSeedSet kseeds;
         // P1: --seed-banks was parsed but never passed on; every 16 KiB block of the image is
         // seeded at the $4000-$7FFF window (the one dp_pce_bank16 programs, P16)
-        unsigned pbanks = (opt.seed_banks && km->bank_view) ? (unsigned)((size - hdr) / 0x4000) : 0;
-        if (seedset_build(&kcfg, &mks, pepc, NULL, (size_t)opt.entry_count, pbanks, 0x4000, &kseeds)) { free(data); return 1; }
+        unsigned pbanks = (seed_banks && km->bank_view) ? (unsigned)((size - hdr) / 0x4000) : 0;
+        if (seedset_build(&kcfg, &mks, pepc, NULL, ne, pbanks, 0x4000, &kseeds)) { free(data); return 1; }
         kcfg.hooks = dp_machine_pce_hooks();
-        kcfg.snap_cov = argv_cov(argc, argv);
-        if (opt.max_total) kcfg.max_total = opt.max_total;
-        if (opt.max_steps) kcfg.max_path_steps = opt.max_steps;
-        if (opt.fork_cap) kcfg.fork_site_cap = opt.fork_cap;
-        if (opt.queue_max) { kcfg.queue_max = opt.queue_max; kcfg.queue_auto = 0; }
         DpMovie kmov = {0};
-        if (opt.tas_count > 0) {   // a CD image has no ROM hash to compare
-            const DpTasRequest rq = { "pce", path, cd ? NULL : data, size, opt.tas_paths[0] };
+        const char *tas = dp_cli_movie(&cli);
+        if (tas) {   // a CD image has no ROM hash to compare
+            const DpTasRequest rq = { "pce", path, cd ? NULL : data, size, tas };
             char terr[512] = "";
             if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) {
                 fprintf(stderr, "deepeel pce: --tas: %s\n", terr);
@@ -1429,22 +1224,15 @@ static int cmd_pce(int argc, char **argv) {
             }
         }
         DpCoreResult kr;
-        kcfg.watch_every = opt.watch_every;
-        if (pce_watch) dp_fbwatch_start("deepeel pce watch");
-        int kok = dp_core_explore_cli(km, dp_pce_rom_size(), &kcfg, &kr, argv_opt(argc, argv, "--summary") ? argv_opt(argc, argv, "--summary") : argv_opt(argc, argv, "--text"));
+        const int kok = dp_cli_run(&cli, "pce", km, dp_pce_rom_size(), &kcfg, &kr);
         dp_movie_free(&kmov);
-        if (pce_watch) dp_fbwatch_stop();
-        if (pce_dump && dp_fb_dump_ppm(pce_dump)) fprintf(stderr, "deepeel: no frame to dump\n");
-        if (kok) { dp_core_report(stdout, "pce", &kr); core_outputs(argc, argv, "pce", path, km, &kr); }
+        if (kok) dp_cli_report(&cli, stdout, "pce", path, km, &kcfg, &kr);
         dp_core_result_free(&kr);
         km->close(km); seedset_free(&kseeds);
         dp_music_seeds_kernel_free(&mks); free(mseeds);
         free(data);
         return kok ? 0 : 1;
     }
-    free(data);
-    fprintf(stderr, "deepeel: pce: the kernel is the only engine (the historical explorer is retired)\n");
-    return 2;
 }
 
 static int cmd_snes(int argc, char **argv) {
@@ -1454,28 +1242,22 @@ static int cmd_snes(int argc, char **argv) {
     return 2;
 #else
     if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
-    const char *rom = argv[3], *tas = NULL;
+    const char *rom = argv[3];
+    DpCli cli = {0};
     DpCoreConfig cfg;
-    DpCliCommon cc = {0};
     dp_core_config_default(&cfg);
     cfg.no_tas_jitter = 1;
     dp_core_profile(&cfg, "snes");
-    cfg.snap_cov = argv_cov(argc, argv);
     for (int i = 4; i < argc; i++) {
-        const char *a = argv[i];
-        int used = dp_core_parse_option(&cfg, argc, argv, i);
-        if (used) { i += used - 1; continue; }
-        if (!strcmp(a, "--tas") && i + 1 < argc) tas = argv[++i];
-        else if (!strcmp(a, "--jobs") && i + 1 < argc) ++i; // one singleton per campaign worker
-        else if (!strcmp(a, "--max-total") && i + 1 < argc) cfg.max_total = strtoull(argv[++i], NULL, 0);
-        else if (i + 1 < argc && (!strcmp(a, "--text") || !strcmp(a, "--summary") ||
-                                !strcmp(a, "--map") || !strcmp(a, "--cov"))) ++i;
-        DP_CLI_WATCH(cfg, cc)
-        else if (!skip_mapwin(argc, argv, &i)) {
-            fprintf(stderr, "deepeel snes: unknown option %s\n", a);
+        const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (!used) {
+            fprintf(stderr, "deepeel snes: unknown option %s\n", argv[i]);
             return 2;
         }
     }
+    cfg.jobs = 0; cfg.adaptive = 0;   // the SNES runtime is a singleton: one per campaign worker
+    const char *tas = dp_cli_movie(&cli);
     size_t size;
     uint8_t *image = nes_read_file(rom, &size);
     size_t header = image && size % 32768 == 512 ? 512 : 0;
@@ -1534,21 +1316,8 @@ static int cmd_snes(int argc, char **argv) {
                                         lsnes_v085 ? 0xff : -1,
                                         s9x_poweron, bsnes_v087_poweron, draw_steps);
     DpCoreResult result;
-    const char *hint = argv_opt(argc, argv, "--summary");
-    if (cc.watch) {
-        dp_fbwatch_start("deepeel SNES watch (m0boy)");
-        if (tas) {
-            const char *base = strrchr(tas, '/');
-            dp_fbwatch_caption(base ? base + 1 : tas);
-        }
-    }
-    int ok = dp_core_explore_cli(machine, cfg.rom_image_size, &cfg, &result, hint);
-    if (cc.watch) dp_fbwatch_stop();
-    if (cc.dump && dp_fb_dump_ppm(cc.dump)) fprintf(stderr, "deepeel: no frame to dump\n");
-    if (ok && result.flags) {
-        dp_core_report(stdout, "snes", &result);
-        core_outputs(argc, argv, "snes", rom, machine, &result);
-    }
+    int ok = dp_cli_run(&cli, "snes", machine, cfg.rom_image_size, &cfg, &result);
+    if (ok && result.flags) dp_cli_report(&cli, stdout, "snes", rom, machine, &cfg, &result);
     machine->observe(machine, NULL, NULL);
     dp_core_result_free(&result);
     dp_movie_free(&movie);
@@ -1682,34 +1451,6 @@ static void md_regs_print(void) {
                dp_md_regs[i].category);
 }
 
-// The exploration options every kernel-driven platform command accepts alike (watch window, caps, progress,
-// jobs); returns 1 when argv[*i] was consumed (and advances *i past its value).
-static int explore_common_option(DpCoreConfig *cfg, int argc, char **argv, int *i, int *watch, const char **dump) {
-    const char *o = argv[*i];
-    const int more = *i + 1 < argc;
-    if (!strcmp(o, "--watch-dump") && more) {
-        const char *path = argv[++*i];
-        if (dump) *dump = path;
-        setenv("DP_WATCH_SMOOTH", "0", 0);
-        if (!cfg->watch_every) cfg->watch_every = 2;
-    } else if (!strcmp(o, "--watch")) {   // the kernel's game-screen window (SDL2), 1..60 img/s (default 30)
-        int fps = 30;
-        if (more && argv[*i + 1][0] >= '0' && argv[*i + 1][0] <= '9') fps = atoi(argv[++*i]);
-        if (fps < 1) fps = 1;
-        if (fps > 60) fps = 60;
-        if (watch) *watch = 1;
-        cfg->watch_every = (unsigned)(60 / fps);
-    } else if (!strcmp(o, "--max-total") && more) cfg->max_total = strtoull(argv[++*i], NULL, 0);
-    else if (!strcmp(o, "--fork-cap") && more) cfg->fork_site_cap = (uint32_t)strtoul(argv[++*i], NULL, 0);
-    else if (!strcmp(o, "--progress") && more) cfg->progress_secs = (unsigned)strtoul(argv[++*i], NULL, 0);
-    else if (!strcmp(o, "--cov-every") && more) cfg->snap_secs = (unsigned)strtoul(argv[++*i], NULL, 0);
-    else if (!strcmp(o, "--jobs") && more) {
-        ++*i;
-        if (!strcmp(argv[*i], "auto")) { cfg->jobs = (unsigned)auto_jobs(); cfg->adaptive = 1; }
-        else cfg->jobs = (unsigned)strtoul(argv[*i], NULL, 0);
-    } else return 0;
-    return 1;
-}
 
 static int cmd_neogeo(int argc, char **argv)
 {
@@ -1737,19 +1478,18 @@ static int cmd_neogeo(int argc, char **argv)
     DpCoreConfig cfg;
     dp_core_config_default(&cfg);
     cfg.hooks = dp_neogeo_hooks();
-    cfg.snap_cov = argv_cov(argc, argv);
-    const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *bios_key = NULL, *tas = NULL, *dump = NULL;
+    DpCli cli = {0};
+    const char *cart = argv[3], *bios = NULL, *bios_entry = NULL, *bios_key = NULL;
     const char *boot_profile = NULL, *bios_hle = NULL;
     const char *rtc_arg = NULL;
     uint32_t rtc_epoch = 1262304000u;   /* 2010-01-01 UTC, real Unix seconds */
     int rtc_set = 0;
-    int watch = 0, picture = 1, raw_events = 0, sound_cpu = 0;
+    int picture = 1, raw_events = 0, sound_cpu = 0;
     for (int i = 4; i < argc; ++i) {
         const char *arg = argv[i];
-        if (explore_common_option(&cfg, argc, argv, &i, &watch, &dump) ||
-            skip_mapwin(argc, argv, &i)) continue;
-        int used = dp_core_parse_option(&cfg, argc, argv, i);
-        if (used) { i += used - 1; continue; }
+        const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (used) continue;
         if (!strcmp(arg, "--dsy-no-image")) picture = 0;
         else if (!strcmp(arg, "--dsy-events")) raw_events = 1;
         else if (!strcmp(arg, "--cpu") && i + 1 < argc) {
@@ -1766,10 +1506,7 @@ static int cmd_neogeo(int argc, char **argv)
         else if (!strcmp(arg, "--boot-profile") && i + 1 < argc) boot_profile = argv[++i];
         else if (!strncmp(arg, "--bios-hle=", 11)) bios_hle = arg + 11;
         else if (!strcmp(arg, "--bios-hle") && i + 1 < argc) bios_hle = argv[++i];
-        else if (!strcmp(arg, "--tas") && i + 1 < argc) tas = argv[++i];
         else if (!strcmp(arg, "--rtc") && i + 1 < argc) rtc_arg = argv[++i];
-        else if (i + 1 < argc && (!strcmp(arg, "--cov") || !strcmp(arg, "--map") ||
-                 !strcmp(arg, "--summary") || !strcmp(arg, "--text") || !strcmp(arg, "--rtcode"))) ++i;
         else { fprintf(stderr, "deepeel neogeo: unknown or incomplete option %s\n", arg); return 2; }
     }
 
@@ -1778,6 +1515,7 @@ static int cmd_neogeo(int argc, char **argv)
     uint8_t *image = NULL;
     int status = 2;
     char err[512];
+    const char *tas = dp_cli_movie(&cli);
     if (tas) {   /* an arcade romset has no single ROM hash to compare */
         const DpTasRequest rq = { "neogeo", cart, NULL, 0, tas };
         if (!dp_tas_open(&rq, &cfg, &movie, err, sizeof err)) {
@@ -1858,17 +1596,9 @@ static int cmd_neogeo(int argc, char **argv)
     cfg.rom_image = image;
     cfg.rom_image_size = size;
     if (cfg.dsy_path) dp_neogeo_capture(m, picture, raw_events);
-    if (watch) dp_fbwatch_start("deepeel Neo Geo MVS watch");
     DpCoreResult result;
-    const char *hint = argv_opt(argc, argv, "--summary");
-    if (!hint) hint = argv_cov(argc, argv);
-    int ok = dp_core_explore_cli(m, size, &cfg, &result, hint);
-    if (watch) dp_fbwatch_stop();
-    if (dump && dp_fb_dump_ppm(dump)) fprintf(stderr, "deepeel neogeo: no frame to dump\n");
-    if (ok && result.flags) {
-        dp_core_report(stdout, "neogeo", &result);
-        core_outputs(argc, argv, "neogeo", cart, m, &result);
-    }
+    int ok = dp_cli_run(&cli, "neogeo", m, size, &cfg, &result);
+    if (ok && result.flags) dp_cli_report(&cli, stdout, "neogeo", cart, m, &cfg, &result);
     dp_core_result_free(&result);
     status = ok ? 0 : 1;
 
@@ -1881,7 +1611,6 @@ done:
 }
 
 static int cmd_md(int argc, char **argv) {
-    const char *md_rtcode = NULL;
     if (argc < 4) return usage(), 2;
     char err[256];
     DpMdCart c;
@@ -1904,24 +1633,23 @@ static int cmd_md(int argc, char **argv) {
         DpCoreConfig kcfg; dp_core_config_default(&kcfg);
         dp_core_profile(&kcfg, "md");
         kcfg.hooks = dp_machine_md_hooks();
-        kcfg.snap_cov = argv_cov(argc, argv);   // periodic coverage snapshot next to the final one
-        const char *md_core_tas = NULL, *md_kdump = NULL; int md_kwatch = 0; uint32_t md_entry[16]; size_t md_ne = 0;
-        for (int i = 4; i < argc; i++) {
-            if (!strcmp(argv[i], "--tas") && i + 1 < argc) { md_core_tas = argv[++i]; continue; }
+        DpCli cli = {0};
+        uint32_t md_entry[16]; size_t md_ne = 0;
+        for (int i = 4; i < argc && !rc; i++) {
+            const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+            if (used < 0) rc = 2;
+            if (used) continue;
             if (!strcmp(argv[i], "--entry") && i + 1 < argc) {   // an extra root, a 24-bit address
                 if (md_ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
-                md_entry[md_ne++] = (uint32_t)strtoul(argv[++i], NULL, 0); continue;
-            }
-            int used = dp_core_parse_option(&kcfg, argc, argv, i);
-            if (used) { i += used - 1; continue; }
-            if (explore_common_option(&kcfg, argc, argv, &i, &md_kwatch, &md_kdump)) continue;
+                md_entry[md_ne++] = (uint32_t)strtoul(argv[++i], NULL, 0);
+            } else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
         }
+        const char *md_core_tas = rc ? NULL : dp_cli_movie(&cli);
         DpMovie kmov = {0};
         if (!rc && md_core_tas) {   // GMV / BK2 pads -> kernel mask
             const DpTasRequest rq = { "md", argv[3], c.rom, c.size, md_core_tas };
             char terr[512] = "";
             if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel md: --tas: %s\n", terr); rc = 2; }
-            else md_core_tas = kcfg.dsy_movie;
         }
         DpMdMach *mm = dp_mdmach_open(c.rom, c.size);
         if (mm) dp_mdmach_reset(mm);   // power-on state: the 68000 starts from the vectors (without it the path faults)
@@ -1934,13 +1662,7 @@ static int cmd_md(int argc, char **argv) {
         else if (!km) { fprintf(stderr, "deepeel: md: cannot open the ROM\n"); rc = 1; }
         else {
             DpCoreResult kr;
-            if (md_kwatch) {
-                dp_fbwatch_start("deepeel md watch");
-                if (md_core_tas) { const char *b = strrchr(md_core_tas, '/'); dp_fbwatch_caption(b ? b + 1 : md_core_tas); }   // the window title names the replayed movie
-            }
-            rc = dp_core_explore_cli(km, c.size, &kcfg, &kr, argv_opt(argc, argv, "--summary") ? argv_opt(argc, argv, "--summary") : argv_opt(argc, argv, "--text")) ? 0 : 1;
-            if (md_kwatch) dp_fbwatch_stop();
-            if (md_kdump && dp_fb_dump_ppm(md_kdump)) fprintf(stderr, "deepeel: no frame to dump\n");
+            rc = dp_cli_run(&cli, "md", km, c.size, &kcfg, &kr) ? 0 : 1;
             if (!rc) {
                 // Mega Drive header: overseas title at $150 (48 bytes), else the domestic one at $120; ASCII, spaces squeezed
                 for (int hv = 0; hv < 2 && !kr.rom_title[0]; hv++) {
@@ -1954,7 +1676,7 @@ static int cmd_md(int argc, char **argv) {
                     }
                     kr.rom_title[tl] = 0;
                 }
-                dp_core_report(stdout, "md", &kr); core_outputs(argc, argv, "md", argv[3], km, &kr);
+                dp_cli_report(&cli, stdout, "md", argv[3], km, &kcfg, &kr);
             }
             dp_core_result_free(&kr);
             km->close(km);
@@ -2006,27 +1728,18 @@ static int cmd_ngp(int argc, char **argv) {
     } else if (!strcmp(argv[2], "explore")) {
         DpCoreConfig kcfg; dp_core_config_default(&kcfg);
         kcfg.hooks = dp_machine_ngp_hooks();
-        kcfg.snap_cov = argv_cov(argc, argv);   // periodic coverage snapshot next to the final one
+        DpCli cli = {0};
         uint32_t entry[16]; size_t ne = 0;
-        int kwatch = 0; const char *kdump = NULL; const char *ktas = NULL;
         for (int i = 4; i < argc && !rc; i++) {
-            if (!strcmp(argv[i], "--tas") && i + 1 < argc) { ktas = argv[++i]; continue; }   // a BizHawk .bk2 replayed as the first path
+            const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+            if (used < 0) rc = 2;
+            if (used) continue;
             if (!strcmp(argv[i], "--entry") && i + 1 < argc) {   // an extra root, a 24-bit cartridge address
                 if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
-                entry[ne++] = (uint32_t)strtoul(argv[++i], NULL, 0); continue;
-            }
-            int used = dp_core_parse_option(&kcfg, argc, argv, i);
-            if (used) { i += used - 1; continue; }
-            if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, &kdump)) continue;
-            if (!strcmp(argv[i], "--text") && i + 1 < argc) ++i;   // the outputs: written by core_outputs from argv
-            else if (!strcmp(argv[i], "--map") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--summary") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--cov") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--rtcode") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--mapwin") && i + 1 < argc && argv[i + 1][0] >= '1' && argv[i + 1][0] <= '8') ++i;   // handled in main() (with the optional scale)
-            else if (!strcmp(argv[i], "--mapwin")) {}
-            else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
+                entry[ne++] = (uint32_t)strtoul(argv[++i], NULL, 0);
+            } else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
         }
+        const char *ktas = rc ? NULL : dp_cli_movie(&cli);
         DpMovie kmov = {0};
         if (ktas && !rc) {
             // the header SHA1 covers the whole dump, a copier header included
@@ -2061,10 +1774,7 @@ static int cmd_ngp(int argc, char **argv) {
         }
         if (km) {
             DpCoreResult kr;
-            if (kwatch) dp_fbwatch_start("deepeel ngp watch");
-            rc = dp_core_explore_cli(km, size, &kcfg, &kr, argv_opt(argc, argv, "--summary") ? argv_opt(argc, argv, "--summary") : argv_opt(argc, argv, "--text")) ? 0 : 1;
-            if (kwatch) dp_fbwatch_stop();
-            if (kdump && dp_fb_dump_ppm(kdump)) fprintf(stderr, "deepeel: no frame to dump\n");
+            rc = dp_cli_run(&cli, "ngp", km, size, &kcfg, &kr) ? 0 : 1;
             if (!rc) {
                 // Neo Geo Pocket header: the 12-byte name at 0x24 (printable run; the
                 // Japanese releases carry UTF-16, the run is empty then — the file stem shows)
@@ -2074,7 +1784,7 @@ static int cmd_ngp(int argc, char **argv) {
                     if (ch >= 0x20 && ch < 0x7f) kr.rom_title[tl++] = (char)ch;
                 }
                 kr.rom_title[tl] = 0;
-                dp_core_report(stdout, "ngp", &kr); core_outputs(argc, argv, "ngp", argv[3], km, &kr);
+                dp_cli_report(&cli, stdout, "ngp", argv[3], km, &kcfg, &kr);
             }
             dp_core_result_free(&kr);
             km->close(km);
@@ -2160,13 +1870,13 @@ static int cmd_saturn(int argc, char **argv)
     dp_core_profile(&cfg, "saturn");
     cfg.exact_bounded = 1;   // a TVSTAT/HIRQ poll spins on an unchanging state: cut it at the first exact repeat
     cfg.attract_frames = 0;
-    int saturn_watch = 0;   // --watch [FPS]: the explorer's replayed sessions (attract, movie, random pads) on screen
+    DpCli cli = {0};
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;
     const char *bios_path = NULL, *nvram = NULL, *boot_cache = NULL;
     int bios_handoff = 0;
     SaturnBiosProfile bios_profile = SATURN_BIOS_DEFAULT;
-    const char *saturn_tas = NULL, *dsy_pad_path = NULL;
+    const char *dsy_pad_path = NULL;
     int dsy_window = live, dsy_no_image = 0, mute = 0, cart_ram = 0;
     for (int i = 4; i < argc; i++) {
         const char *opt = argv[i];
@@ -2198,52 +1908,26 @@ static int cmd_saturn(int argc, char **argv)
         }
         if (i + 1 < argc && !strcmp(opt, "--boot-cache")) { boot_cache = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--nvram")) { nvram = argv[++i]; continue; }
-        if (i + 1 < argc && !strcmp(opt, "--jobs")) {
-            const char *value = argv[++i];
-            if (!strcmp(value, "auto")) cfg.jobs = (unsigned)auto_jobs();
-            else if (!saturn_address(value, &cfg.jobs)) {
-                fprintf(stderr, "deepeel saturn: invalid --jobs\n");
-                return 2;
-            }
-            continue;
-        }
-        if (i + 1 < argc && (!strcmp(opt, "--max-total") || !strcmp(opt, "--max-steps"))) {
-            int total = !strcmp(opt, "--max-total");
-            char *end;
-            const char *value = argv[++i];
-            errno = 0;
-            uint64_t budget = strtoull(value, &end, 0);
-            if (errno || end == value || *end || *value == '-' || (!total && budget > UINT32_MAX)) {
-                fprintf(stderr, "deepeel saturn: invalid budget for %s\n", opt);
-                return 2;
-            }
-            if (total) cfg.max_total = budget;
-            else cfg.max_path_steps = (uint32_t)budget;
-            continue;
-        }
-        if (i + 1 < argc && !strcmp(opt, "--tas")) { saturn_tas = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--dsy-pad")) { dsy_pad_path = argv[++i]; continue; }
         if (!strcmp(opt, "--dsy-no-image")) { dsy_no_image = 1; continue; }
         if (!strcmp(opt, "--cart-ram-4m")) { cart_ram = 1; continue; }
         if (live && !strcmp(opt, "--mute")) { mute = 1; continue; }
         if (!strcmp(opt, "--dsy-window")) { dsy_window = 1; continue; }
-        if (!live && !strcmp(opt, "--watch")) {
-            saturn_watch = 30;
-            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') saturn_watch = atoi(argv[++i]);
-            if (saturn_watch < 1) saturn_watch = 1;
-            if (saturn_watch > 60) saturn_watch = 60;
-            continue;
-        }
-        int used = dp_core_parse_option(&cfg, argc, argv, i);
-        if (used) i += used - 1;
-        else if (i + 1 < argc && (!strcmp(opt, "--text") || !strcmp(opt, "--summary") ||
-                 !strcmp(opt, "--map") || !strcmp(opt, "--cov") || !strcmp(opt, "--sh2-coverage") ||
-                 !strcmp(opt, "--dsy-run") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
-        else if (!skip_mapwin(argc, argv, &i)) {
+        const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (used) continue;
+        if (i + 1 < argc && (!strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--dsy-run") ||
+                             !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
+        else {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
             return 2;
         }
     }
+    if (live && cli.watch) {
+        fprintf(stderr, "deepeel saturn: play already shows the game\n");
+        return 2;
+    }
+    const char *saturn_tas = dp_cli_movie(&cli);
     SaturnImage image;
     char error[256];
     const char *sh2_coverage = argv_opt(argc, argv, "--sh2-coverage");
@@ -2594,15 +2278,10 @@ static int cmd_saturn(int argc, char **argv)
     cfg.rom_image = rom;
     cfg.rom_image_size = rom_size;
     DpCoreResult result;
-    const char *hint = argv_opt(argc, argv, "--map");
-    if (!hint) hint = argv[3];
-    if (saturn_watch) { cfg.watch_every = (unsigned)(60 / saturn_watch); dp_fbwatch_start("deepeel saturn watch"); }
-    int ok = dp_core_explore_cli(m, rom_size, &cfg, &result, hint);
-    if (saturn_watch) dp_fbwatch_stop();
+    int ok = dp_cli_run(&cli, "saturn", m, rom_size, &cfg, &result);
     if (ok) {
         dp_saturn_report(m, stdout);
-        dp_core_report(stdout, "saturn", &result);
-        core_outputs(argc, argv, "saturn", argv[3], m, &result);
+        dp_cli_report(&cli, stdout, "saturn", argv[3], m, &cfg, &result);
     }
     if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
     dp_core_result_free(&result);
@@ -2659,16 +2338,19 @@ static int cmd_gp32(int argc, char **argv) {
     if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
     DpCoreConfig kcfg; dp_core_config_default(&kcfg);
     kcfg.hooks = dp_machine_gp32_hooks();
-    kcfg.snap_cov = argv_cov(argc, argv);
+    DpCli cli = {0};
     dp_core_profile(&kcfg, "gp32");
     unsigned irq_cap = 512;
     kcfg.random_runs = 24; kcfg.random_min = 1800; kcfg.random_stall = 1800; kcfg.random_hold = 4;
     DpGp32Options o = { .exec_path = argv[3] };
     uint32_t entry[16]; size_t ne = 0;
-    int rc = 0, kwatch = 0; const char *kdump = NULL, *code = NULL, *image_out = NULL;
+    int rc = 0; const char *code = NULL, *image_out = NULL;
     for (int i = 4; i < argc && !rc; i++) {
         const char *a = argv[i];
         int more = i + 1 < argc;
+        const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+        if (used < 0) rc = 2;
+        if (used) continue;
         if (!strcmp(a, "--bios") && more) o.bios_path = argv[++i];
         else if (!strcmp(a, "--card") && more) o.card_path = argv[++i];
         else if (!strcmp(a, "--card-readonly")) o.card_readonly = 1;
@@ -2689,18 +2371,11 @@ static int cmd_gp32(int argc, char **argv) {
             if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
             uint32_t v = (uint32_t)strtoul(argv[++i], NULL, 0);
             entry[ne++] = (v & 1u) ? (v - 1u) | DP_ARM_THUMB : v;
-        } else {
-            int used = dp_core_parse_option(&kcfg, argc, argv, i);
-            if (used) { i += used - 1; continue; }
-            if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, &kdump)) continue;
-            if (!strcmp(a, "--max-steps") && more) kcfg.max_path_steps = strtoull(argv[++i], NULL, 0);
-            else if ((!strcmp(a, "--text") || !strcmp(a, "--map") || !strcmp(a, "--summary") || !strcmp(a, "--cov") ||
-                      !strcmp(a, "--rtcode")) && more) ++i;   // written by core_outputs
-            else if (!skip_mapwin(argc, argv, &i)) { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
-        }
+        } else { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
     }
+    if (!rc && cli.tas_n) { fprintf(stderr, "deepeel gp32: no movie format exists for the GP32\n"); rc = 2; }
     if (rc) return rc;
-    const char *hint = argv_opt(argc, argv, "--summary") ? argv_opt(argc, argv, "--summary") : argv_opt(argc, argv, "--text");
+    const char *hint = cli.summary ? cli.summary : cli.text;
     // the page store lives beside the frontier, so a state directory is settled before the machine exists
     static char state[1100], cards[1200];
     if (!kcfg.state_dir && (kcfg.unbounded || kcfg.resume || kcfg.campaign)) {
@@ -2732,15 +2407,12 @@ static int cmd_gp32(int argc, char **argv) {
     kcfg.rom_image = image; kcfg.rom_image_size = size;
     if ((km->attach && !km->attach(km)) || seedset_build(&kcfg, &mks, entry, NULL, ne, 0, 0, &kseeds)) { km->close(km); return 1; }
     DpCoreResult kr;
-    if (kwatch) dp_fbwatch_start("deepeel gp32 watch");
-    rc = dp_core_explore_cli(km, size, &kcfg, &kr, hint) ? 0 : 1;
-    if (kwatch) dp_fbwatch_stop();
-    if (kdump && dp_fb_dump_ppm(kdump)) fprintf(stderr, "deepeel: no frame to dump\n");
+    rc = dp_cli_run(&cli, "gp32", km, size, &kcfg, &kr) ? 0 : 1;
     if (!rc) {
         size_t tl = 0;
         for (; base[tl] && base[tl] != '.' && tl + 1 < sizeof kr.rom_title; tl++) kr.rom_title[tl] = base[tl];
         kr.rom_title[tl] = 0;
-        dp_core_report(stdout, "gp32", &kr); core_outputs(argc, argv, "gp32", argv[3], km, &kr);
+        dp_cli_report(&cli, stdout, "gp32", argv[3], km, &kcfg, &kr);
         if (code) gp32_write_code(code, image, size, dp_gp32_bios_offset(km), &kr);
         dp_gp32_report(km, stdout);
         if (kr.reg_reads && kr.reg_writes) dp_gp32_report_refs(km, stdout, kr.reg_reads, kr.reg_writes);
@@ -2837,25 +2509,15 @@ static int cmd_dos(int argc, char **argv) {
         cfg.rom_image = image;
         cfg.rom_image_size = size;
         dp_core_profile(&cfg, "dos");
-        cfg.snap_cov = argv_cov(argc, argv);
-        for (int i = 4; i < argc; ++i) {
-            const char *a = argv[i];
-            int common = !strncmp(a, "--dsy", 5) ? 0 : dp_core_parse_option(&cfg, argc, argv, i);
-            if (common) { i += common - 1; continue; }
-            if (i + 1 == argc) { rc = 2; break; }
-            if (!strncmp(a, "--dsy", 5) ? 0 : explore_common_option(&cfg, argc, argv, &i, NULL, NULL)) continue;
-            if (!strcmp(a, "--max-steps")) cfg.max_path_steps = strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--stall-time")) cfg.stall_secs = strtoul(argv[++i], NULL, 0);
-            else if (!strcmp(a, "--text") || !strcmp(a, "--summary") ||
-                     !strcmp(a, "--map") || !strcmp(a, "--cov")) ++i;
-            else { rc = 2; break; }
-        }
+        DpCli cli = {0};
+        for (int i = 4; i < argc && !rc; ++i)   // state capture has its own subcommand: no --dsy here
+            if (!strncmp(argv[i], "--dsy", 5) || dp_cli_option(&cli, &cfg, argc, argv, &i) <= 0) rc = 2;
+        if (cli.tas_n) rc = 2;
         if (rc) fprintf(stderr, "deepeel: dos: invalid exploration option\n");
         else {
             DpCoreResult result;
-            if (dp_core_explore_cli(m, size, &cfg, &result, argv_opt(argc, argv, "--summary"))) {
-                dp_core_report(stdout, m->name, &result);
-                core_outputs(argc, argv, m->name, argv[3], m, &result);
+            if (dp_cli_run(&cli, m->name, m, size, &cfg, &result)) {
+                dp_cli_report(&cli, stdout, m->name, argv[3], m, &cfg, &result);
                 dp_dos_stop_report(m);
             } else rc = 1;
             dp_core_result_free(&result);
@@ -2885,27 +2547,18 @@ static int cmd_ws(int argc, char **argv) {
     } else if (!strcmp(argv[2], "explore")) {
         DpCoreConfig kcfg; dp_core_config_default(&kcfg);
         kcfg.hooks = dp_machine_ws_hooks();
-        kcfg.snap_cov = argv_cov(argc, argv);
+        DpCli cli = {0};
         uint32_t entry[16]; size_t ne = 0;
-        int kwatch = 0; const char *ktas = NULL;
         for (int i = 4; i < argc && !rc; i++) {
-            if (!strcmp(argv[i], "--tas") && i + 1 < argc) { ktas = argv[++i]; continue; }
+            const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+            if (used < 0) rc = 2;
+            if (used) continue;
             if (!strcmp(argv[i], "--entry") && i + 1 < argc) {
                 if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
-                entry[ne++] = (uint32_t)strtoul(argv[++i], NULL, 0); continue;
-            }
-            int used = dp_core_parse_option(&kcfg, argc, argv, i);
-            if (used) { i += used - 1; continue; }
-            if (explore_common_option(&kcfg, argc, argv, &i, &kwatch, NULL)) continue;
-            if (!strcmp(argv[i], "--text") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--map") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--summary") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--cov") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--rtcode") && i + 1 < argc) ++i;
-            else if (!strcmp(argv[i], "--mapwin") && i + 1 < argc && argv[i + 1][0] >= '1' && argv[i + 1][0] <= '8') ++i;
-            else if (!strcmp(argv[i], "--mapwin")) {}
-            else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
+                entry[ne++] = (uint32_t)strtoul(argv[++i], NULL, 0);
+            } else { fprintf(stderr, "deepeel: unknown option %s\n", argv[i]); rc = 2; }
         }
+        const char *ktas = rc ? NULL : dp_cli_movie(&cli);
         DpMovie kmov = {0};
         if (ktas && !rc) {
             const DpTasRequest rq = { "ws", argv[3], data, size, ktas };
@@ -2924,13 +2577,8 @@ static int cmd_ws(int argc, char **argv) {
         }
         if (km) {
             DpCoreResult kr;
-            if (kwatch) dp_fbwatch_start("deepeel ws watch");
-            rc = dp_core_explore_cli(km, size, &kcfg, &kr, argv_opt(argc, argv, "--summary") ? argv_opt(argc, argv, "--summary") : argv_opt(argc, argv, "--text")) ? 0 : 1;
-            if (kwatch) dp_fbwatch_stop();
-            if (!rc) {
-                dp_core_report(stdout, "ws", &kr);
-                core_outputs(argc, argv, "ws", argv[3], km, &kr);
-            }
+            rc = dp_cli_run(&cli, "ws", km, size, &kcfg, &kr) ? 0 : 1;
+            if (!rc) dp_cli_report(&cli, stdout, "ws", argv[3], km, &kcfg, &kr);
             dp_core_result_free(&kr);
             km->close(km);
             seedset_free(&kseeds);
@@ -3197,7 +2845,7 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
     char probe[1200]; snprintf(probe, sizeof probe, "%s/identity.bin", sdir);
     int gb_replay = sys == AR_GB && ar_has(argc, argv, "--replay-only") && ar_has(argc, argv, "--tas");
     int resume = !gb_replay && access(probe, R_OK) == 0;
-    int jobs = gb_replay ? 1 : auto_jobs(); snprintf(fjobs, sizeof fjobs, "%d", jobs);
+    int jobs = gb_replay ? 1 : dp_cli_auto_jobs(); snprintf(fjobs, sizeof fjobs, "%d", jobs);
     const char *av[640]; int n = 0;
     av[n++] = "deepeel";
     { const char *w[3]; int nw = dp_platform_explore_cmd(sys == AR_GB ? "gb" : names[sys], w);

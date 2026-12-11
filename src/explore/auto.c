@@ -55,6 +55,7 @@
 // measured plus a quarter - never the guess alone, which kept half the cores idle on a small machine.
 typedef struct { size_t peak; unsigned n; } Rss;
 static void rss_learn(Rss *r, size_t *est, size_t peak) {
+    if (!peak) return;   // a child that died before it was ever sampled teaches nothing (an estimate of 0 divides by zero)
     if (peak > CHILD_RSS_CAP) peak = CHILD_RSS_CAP;
     if (peak > r->peak) r->peak = peak;
     if (++r->n >= CAMP_RSS_SAMPLES) *est = r->peak + r->peak / 4;
@@ -276,8 +277,8 @@ static int movie_ext(const char *ext) {   // the recording formats the platform 
 static const char *g_child_args[32]; static int g_nchild_args;
 void dp_auto_add_child_arg(const char *arg) { if (g_nchild_args < 32) g_child_args[g_nchild_args++] = arg; }
 int dp_auto_child_option(const char *opt) {   // the kernel options every platform's campaign accepts and hands to its children (one option set for all)
-    static const char *const flag[] = { "--unbounded", "--no-irq-fork", "--no-pointer-scan", NULL };
-    static const char *const val[] = { "--entry", "--load", "--bios", "--bios-hle", "--card", "--fork-cap", "--loop-cap", "--cpi", "--ntsc", "--snap-window", "--snap-radius", NULL };
+    static const char *const flag[] = { "--unbounded", "--no-pointer-scan", NULL };
+    static const char *const val[] = { "--entry", "--load", "--bios", "--bios-hle", "--card", "--fork-cap", "--cpi", "--ntsc", "--snap-window", "--snap-radius", NULL };
     if (!strncmp(opt, "--bios-hle=", 11)) return 1;
     for (int i = 0; flag[i]; i++) if (!strcmp(opt, flag[i])) return 1;
     for (int i = 0; val[i]; i++) if (!strcmp(opt, val[i])) return 2;

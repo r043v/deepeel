@@ -8,8 +8,6 @@
 enum { DP_SEGA_NATURAL=1, DP_SEGA_FORCED=2, DP_SEGA_DATA=4, DP_SEGA_COPIED=8, DP_SEGA_STATIC=16, DP_SEGA_STATIC_DATA=32 };
 // Options of the Sega 8-bit command; the kernel's own options live in DpCoreConfig (dp_core_parse_option).
 typedef struct {
-    uint64_t max_total;     // 0: the kernel default
-    uint32_t max_steps,fork_cap,queue_max;
     int jobs;
     int seed_vectors;       // seed the reset/RST vectors when no other seed is given
     int seed_banks;         // seed every switchable bank window

@@ -17,13 +17,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../../explore/cli.h"
 #include <inttypes.h>
 #include <errno.h>
 #include <pthread.h>
 #include <unistd.h>
 
 DpSegaOptions dp_sega_options(void) {
-    DpSegaOptions o={.seed_vectors=1,.target_closure=1,.block_closure=1,.msx_mapper=DP_MSX_AUTO,.closure={262144,65536,256,8},.jobs=1};
+    DpSegaOptions o={.seed_vectors=1,.target_closure=1,.block_closure=1,.msx_mapper=DP_MSX_AUTO,.closure={262144,65536,256,8}};
     return o;
 }
 static int number(const char *s,uint64_t *n) {
@@ -108,10 +109,9 @@ static void core_clo_finish(void *user, DpCoreResult *r) {
     tl_clo = NULL;   // the caller thread's cached closure was just freed: a second kernel pass in the same process (--campaign phase 2) would reuse a dangling pointer
 }
 static DpPlatformHooks core_sega_hooks;
-static const char *watch_dump;   /* --watch-dump FILE: the last published frame as a PPM, no window */
 static int core_sms_wide;   /* --watch on the SMS: the 256-column runtime flavour */
 static const void *sega_core_pick(unsigned w) { (void)w; if(core_sms_wide) return dp_sega_backend_smst(); if(core_is_msx) return dp_msx_backendt(); if(core_is_sg) return dp_sega_backend_sgt(); return dp_sega_backend_ggt(); }
-static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,const DpSegaOptions *o,const DpCoreConfig *kcfg,FILE *out) {
+static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,const DpSegaOptions *o,const DpCoreConfig *kcfg,const DpCli *cli,FILE *out) {
     int msx=!strcmp(s->id,"msx");
     core_sms_wide=kcfg->watch_every && !strcmp(s->id,"sms");
     const DpSegaBackend *b=msx?dp_msx_backend():!strcmp(s->id,"sg")?dp_sega_backend_sg():core_sms_wide?dp_sega_backend_smst():dp_sega_backend_gg();
@@ -148,11 +148,7 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
     core_is_msx=msx;
     core_is_sg=!strcmp(s->id,"sg");
     dp_machine_sega_source(m,rom,size,sega_core_pick);
-    DpCoreConfig cfg=opened; cfg.jobs=o->jobs>1?(unsigned)o->jobs:1; cfg.adaptive=core_jobs_auto;
-    if(o->max_total) cfg.max_total=o->max_total;
-    if(o->max_steps) cfg.max_path_steps=o->max_steps;
-    cfg.fork_site_cap=o->fork_cap; if(cfg.queue_auto) cfg.queue_max=o->queue_max;   // an explicit --queue-max was read by the kernel parser (queue_auto 0): keep it
-    if(cfg.unbounded) { cfg.max_total=0; cfg.fork_site_cap=0; }   // coverage first: only exhaustion or SIGINT stops; the path shape stays (A8)
+    DpCoreConfig cfg=opened;
     static const uint32_t vec[]={0x08,0x10,0x18,0x20,0x28,0x30,0x38,0x66};
     // Seeds: the music-rip entry points (--music-index: the $4000 window shows each rip's block, the init call
     // carries the song number in A on the rip's stack), the user's --entry bank:addr and, with --seed-banks, the
@@ -182,24 +178,9 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
         dp_machine_sega_tas(m,!strcmp(s->id,"gg")||msx,!strcmp(s->id,"sms") && !cfg.random_movie?dp_sega_tas_smshawk_profile(&tas):0);
     }
     DpCoreResult r;
-    if(cfg.watch_every && !watch_dump) dp_fbwatch_start("deepeel sega watch");
-    int ok=dp_core_explore_cli(m,size,&cfg,&r,core_summary_path?core_summary_path:core_text_path);
-    if(cfg.watch_every && !watch_dump) dp_fbwatch_stop();
-    if(watch_dump && dp_fb_dump_ppm(watch_dump)) fprintf(stderr,"deepeel: no frame to dump\n");
+    int ok=dp_cli_run(cli,s->id,m,size,&cfg,&r);
     dp_sega_tas_free(&tas);
-    if(ok) {
-        dp_core_report(out,s->id,&r);
-        dp_core_write_cov(core_cov_path,s->id,m,&r);
-        if(dp_core_write_map(core_map_path,s->id,core_rom_name,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",core_map_path);
-        if(dp_core_write_summary(core_summary_path,s->id,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",core_summary_path);
-        if(dp_core_write_romdata(cfg.romdata_out,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",cfg.romdata_out);
-        if(dp_core_write_evidence(cfg.evidence_out,s->id,&r)<0) fprintf(stderr,"deepeel: cannot write %s\n",cfg.evidence_out);
-        if(core_rtcode_path && core_rtcode_path[0] && r.ra.n) { FILE *rf=fopen(core_rtcode_path,"w"); if(rf) { dp_ramarch_write(&r.ra,rf,s->id); fclose(rf); } }
-        if(core_text_path && core_text_path[0]) {   // --text: the same report, written to a file
-            FILE *tf=fopen(core_text_path,"w");
-            if(tf) { dp_core_report(tf,s->id,&r); fclose(tf); }
-        }
-    }
+    if(ok) dp_cli_report(cli,out,s->id,core_rom_name,m,&cfg,&r);
     dp_core_result_free(&r); m->close(m);
     dp_music_seeds_kernel_free(&mks); seedset_free(&kseeds);
     return ok;
@@ -211,17 +192,16 @@ int dp_sega_explore_command(int argc,char **argv) {
     const DpSegaSystem *s=!strcmp(argv[3],"msx")?dp_msx_system():dp_sega_system(argv[3]); if(!s) goto usage;
     DpSegaOptions o=dp_sega_options(); if(!strcmp(s->id,"msx")) o.seed_vectors=0;
     DpCoreConfig kcfg; dp_core_config_default(&kcfg);
-    const char *text=NULL,*map=NULL,*summary=NULL,*cov=NULL,*rtcode=NULL;
+    DpCli cli={0};
     const char *midx_file=NULL; DpMusicSeed *music_seeds=NULL; size_t music_n=0;
-    if(!strcmp(s->id,"sms") || !strcmp(s->id,"gg")) {   // coverage-first defaults: every core, every bank seeded, a deep queue
-        o.fork_cap=DP_DEFAULT_BRANCH_FORK_CAP;
-        long cpus=sysconf(_SC_NPROCESSORS_ONLN); o.jobs=cpus>0?(int)cpus:1;
-        o.seed_banks=1; o.queue_max=65536;
-    }
+    if(!strcmp(s->id,"sms") || !strcmp(s->id,"gg")) {   // coverage-first defaults: every core, every bank seeded
+        long cpus=sysconf(_SC_NPROCESSORS_ONLN); kcfg.jobs=cpus>0?(unsigned)cpus:1;
+        o.seed_banks=1;
+    } else { kcfg.jobs=1; kcfg.fork_site_cap=0; kcfg.queue_max=0; }   // SG-1000 and MSX: no fork cap
     for(int i=5;i<argc;i++) {
-        if(!strcmp(argv[i],"--mapwin")) { if(i+1<argc && argv[i+1][0]>='1' && argv[i+1][0]<='8' && !argv[i+1][1]) i++; continue; }   /* the live map is installed by main() */
-        if(!strcmp(argv[i],"--core")) continue;   // the kernel is the only engine: kept as a no-op for scripts
-        { int kn=dp_core_parse_option(&kcfg,argc,argv,i); if(kn) { i+=kn-1; continue; } }
+        const int used=dp_cli_option(&cli,&kcfg,argc,argv,&i);
+        if(used<0) return 2;
+        if(used) continue;
         if(!strcmp(argv[i],"--no-vector-seeds")) { o.seed_vectors=0; continue; }
         if(!strcmp(argv[i],"--seed-banks")) { o.seed_banks=1; continue; }
         if(!strcmp(argv[i],"--music-index")) {   // optional FILE: the default index is output/music_index/music_index.bin
@@ -234,30 +214,9 @@ int dp_sega_explore_command(int argc,char **argv) {
         }
         if(!strcmp(argv[i],"--no-block-closure")) { o.block_closure=0; continue; }
         if(!strcmp(argv[i],"--no-target-closure")) { o.target_closure=0; continue; }
-        if(!strcmp(argv[i],"--no-closure")) { o.closure.nodes=0; kcfg.no_closure=1; continue; }
-        if(!strcmp(argv[i],"--watch")) {   // the kernel publishes the replayed movie's screen at 1..60 img/s (default 30)
-            int fps=30; if(i+1<argc && argv[i+1][0]>='0' && argv[i+1][0]<='9') fps=atoi(argv[++i]);
-            if(fps<1) fps=1;
-            if(fps>60) fps=60;
-            kcfg.watch_every=(unsigned)(60/fps); continue;
-        }
-        if(!strcmp(argv[i],"--watch-dump")) { if(i+1>=argc) goto usage; watch_dump=argv[++i]; setenv("DP_WATCH_SMOOTH","0",0); if(!kcfg.watch_every) kcfg.watch_every=2; continue; }
-        if(!strcmp(argv[i],"--tas")) { if(i+1>=argc) goto usage; o.tas_path=argv[++i]; continue; }
-        if(!strcmp(argv[i],"--jobs")) {
-            if(i+1>=argc) goto usage;
-            const char *v=argv[++i]; uint64_t n;
-            if(!strcmp(v,"auto")) { core_jobs_auto=1; long cpus=sysconf(_SC_NPROCESSORS_ONLN); n=cpus>0?(uint64_t)cpus:1; }
-            else if(!number(v,&n) || !n || n>65536) goto usage;
-            o.jobs=(int)n; continue;
-        }
         if(i+1>=argc) goto usage;
         const char *key=argv[i++],*value=argv[i];
-        if(!strcmp(key,"--text")) text=value;
-        else if(!strcmp(key,"--map")) map=value;
-        else if(!strcmp(key,"--summary")) summary=value;
-        else if(!strcmp(key,"--cov")) cov=value;
-        else if(!strcmp(key,"--rtcode")) rtcode=value;   // the kernel's runtime code archive (exec_wram_rom)
-        else if(!strcmp(key,"--mapper") && (!strcmp(s->id,"sms") || !strcmp(s->id,"gg"))) {
+        if(!strcmp(key,"--mapper") && (!strcmp(s->id,"sms") || !strcmp(s->id,"gg"))) {
             const char *names[]={"auto","sega","codemasters","korean150"};
             int found=0;
             for(unsigned j=0;j<sizeof(names)/sizeof(*names);j++) if(!strcmp(value,names[j])) { o.sega_mapper=(int)j; found=1; }
@@ -270,22 +229,15 @@ int dp_sega_explore_command(int argc,char **argv) {
             if(!found) goto usage;
         }
         else {
-            uint64_t n; if(!number(value,&n)) goto usage;
-            if(!strcmp(key,"--max-total")) o.max_total=n;
-            else if(!strcmp(key,"--seed-cap") || !strcmp(key,"--closure-nodes") || !strcmp(key,"--closure-seeds") || !strcmp(key,"--closure-views") || !strcmp(key,"--closure-contexts")) {
-                if(n>UINT32_MAX) goto usage;
-                if(!strcmp(key,"--closure-nodes")) o.closure.nodes=(uint32_t)n;
-                else if(!strcmp(key,"--closure-seeds")) o.closure.seeds=(uint32_t)n;
-                else if(!strcmp(key,"--closure-views")) o.closure.views=(uint32_t)n;
-                else if(!strcmp(key,"--closure-contexts")) o.closure.contexts=(uint32_t)n;
-            }
-            else if(n>UINT32_MAX) goto usage;
-            else if(!strcmp(key,"--max-steps")) o.max_steps=(uint32_t)n;
-            else if(!strcmp(key,"--fork-cap") && n<=255) o.fork_cap=(uint32_t)n;
-            else if(!strcmp(key,"--queue-max")) { if(n>65536) goto usage; o.queue_max=(uint32_t)n; }
+            uint64_t n; if(!number(value,&n) || n>UINT32_MAX) goto usage;
+            if(!strcmp(key,"--closure-nodes")) o.closure.nodes=(uint32_t)n;
+            else if(!strcmp(key,"--closure-seeds")) o.closure.seeds=(uint32_t)n;
+            else if(!strcmp(key,"--closure-views")) o.closure.views=(uint32_t)n;
+            else if(!strcmp(key,"--closure-contexts")) o.closure.contexts=(uint32_t)n;
             else goto usage;
         }
     }
+    o.tas_path=dp_cli_movie(&cli);
     FILE *f=fopen(argv[4],"rb"); if(!f) { perror(argv[4]); return 1; }
     if(fseek(f,0,SEEK_END)) { fclose(f); return 1; }
     long end=ftell(f); if(end<=0||end>0x400200||fseek(f,0,SEEK_SET)) { fclose(f); return 2; }
@@ -306,11 +258,11 @@ int dp_sega_explore_command(int argc,char **argv) {
     if(mn==DP_MUSIC_SEEDS_LOAD_ERR && midx_file) { free(image); return 1; }
     if(mn==DP_MUSIC_SEEDS_ALLOC) { free(image); return 1; }
     if(mn>=0) { o.music_seeds=music_seeds; o.music_seed_count=(unsigned)mn; }
-    core_cov_path=cov; core_text_path=text; core_map_path=map; core_summary_path=summary; core_rom_name=argv[4]; core_rtcode_path=rtcode;
-    int cok=sega_core_run(s,image+header,(size_t)end-header,&o,&kcfg,stdout);
+    core_rom_name=argv[4];
+    int cok=sega_core_run(s,image+header,(size_t)end-header,&o,&kcfg,&cli,stdout);
     free(image); free(music_seeds);
     if(!cok) fprintf(stderr,"invalid machine profile/mapper/ROM size, or allocation failure\n");
     return cok?0:1;
 usage:
-    fprintf(stderr,"deepeel z80 explore <sg|sms|gg|msx> ROM [--mapper NAME (SMS/GG: auto|sega|codemasters|korean150; MSX: auto|plain|ascii8|ascii16|konami|konami-scc)] [--max-total N] [--max-steps N] [--fork-cap N] [--queue-max N] [--jobs N|auto] [--entry BANK:ADDR]... [--seed-banks] [--no-vector-seeds] [--music-index [FILE]] [--tas FILE] [--no-closure] [--no-target-closure] [--no-block-closure] [--closure-nodes N] [--closure-seeds N] [--closure-views N] [--closure-contexts N] [kernel options: --attract-frames, --sessions, --unbounded, --state-dir, --resume, ... see dp_core_parse_option] [--text FILE] [--map FILE] [--cov FILE] [--summary FILE] [--evidence FILE] [--romdata FILE] [--rtcode FILE] [--mapwin [SCALE]]\n"); return 2;
+    fprintf(stderr,"deepeel z80 explore <sg|sms|gg|msx> ROM [--mapper NAME (SMS/GG: auto|sega|codemasters|korean150; MSX: auto|plain|ascii8|ascii16|konami|konami-scc)] [--entry BANK:ADDR]... [--seed-banks] [--no-vector-seeds] [--music-index [FILE]] [--no-target-closure] [--no-block-closure] [--closure-nodes N] [--closure-seeds N] [--closure-views N] [--closure-contexts N] [common options]\n"); return 2;
 }
