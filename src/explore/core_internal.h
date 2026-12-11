@@ -220,7 +220,11 @@ typedef struct {
 } CopyObs;
 // Whether the path being run is forced.  Such a path may be running data: the recompiler's coverage lines found there
 // are marked suspect (m0boy's m0_partial_cov.h holds the same weak flag).
+#ifdef _WIN32   // PE: a weak thread-local object does not survive LTO; selectany is its COMDAT equivalent
+__declspec(selectany) __thread int m0_cov_suspect;
+#else
 __attribute__((weak)) __thread int m0_cov_suspect;
+#endif
 // The code addresses of the platform registry's entry points (RST/IRQ vectors, a vector cell read through the
 // machine), without those that hold only padding.  The reset entry only when asked: at boot it is the natural path.
 unsigned platform_entries(DpMachine *m, int with_reset, uint32_t pcs[DP_ENTRIES_MAX]);

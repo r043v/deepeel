@@ -2,6 +2,19 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.573.0 : `deepeel.exe` télécharge sa chaîne de compilation
+
+- Sous Windows, sans compilateur C détecté (ni `M0BOY_CC`, ni `toolchain/` à côté de l'exe, ni PATH), le programme
+  télécharge une fois une chaîne GCC 16.2.0 réduite (WinLibs UCRT, 87 Mo, avec les fichiers de développement SDL2)
+  depuis la release `toolchain-win64`, vérifie son sha256 (`certutil`), l'extrait avec `tar` dans
+  `%LOCALAPPDATA%\m0boy\toolchain-<empreinte>` et la réutilise ensuite. `M0BOY_NO_DOWNLOAD=1` l'interdit ; en cas d'échec le
+  message donne l'URL à poser à la main. Utilise `curl.exe`, `certutil` et `tar` fournis par Windows 10/11.
+- Correctif Windows : les sorties capturées d'un processus fils perdent leurs `\r` (le nom de système lu dans `--info`
+  arrivait avec un retour chariot, d'où « unknown --system »).
+- Vérifié sous Wine : ROM WonderSwan -> `deepeel.exe scout-build` -> `.exe` produit et lancé, avec la chaîne en cache.
+  Le téléchargement lui-même (`curl.exe`, `certutil`) n'a pas pu être exercé sous Wine : à confirmer sur un vrai Windows.
+- Build Windows : LTO, pas de PGO (aucune exécution instrumentée sous Windows ici).
+
 ## WonderSwan recompilé
 
 - `deepeel ROM.ws` construit maintenant le jeu : projet C (runtime V30MZ interprété, ROM embarquée, lecteur SDL2) compilé par le pilote direct, sans CMake ni Ninja. Le code natif V30MZ n'est pas encore émis (l'interpréteur exécute tout) ; la couverture est acceptée mais pas encore exploitée. Essai : ROM de bench, 300 trames, build en 18 s.
