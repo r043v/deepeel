@@ -94,17 +94,6 @@
  /* ---- diagnostics -------------------------------------------------------- */
  extern uint8_t gbl_interp_only;     /* ignore compiled code (reference mode) */
  extern uint32_t gbl_frame;
---- a/gbl_internal.h
-+++ b/gbl_internal.h
-@@ -63,7 +63,7 @@
- void gbl_apu_state_io(gbl_state_fn io, void *ctx, int load);
- 
- int gbl_irq_enter(void);     /* push PC and vector if IME and pending */
--void gbl_halt_wait(void);    /* advance time until an interrupt is pending */
-+void gbl_halt_wait(int fetched_halt); /* advance time until an interrupt is pending */
- extern uint8_t gbl_halt_bug;
- 
- #if GBL_ERAM_SIZE > 0 && !GBL_ERAM_ON_SD
 --- a/gbl_core.c
 +++ b/gbl_core.c
 @@ -1,8 +1,13 @@
@@ -1132,7 +1121,7 @@
          jump = 1;
          break;
      }
-@@ -436,10 +449,11 @@
+@@ -442,10 +455,11 @@
      for (;;) {
          /* EI takes effect after the following instruction. */
          if (!ei_delay && (int32_t)(gbr.cyc - gbr.next_evt) >= 0) {
@@ -1143,9 +1132,9 @@
          ei_delay = 0;
 +        gbl_insn_cyc = gbr.cyc;
          uint16_t pc = gbr.pc;
- #ifdef GBL_COVERAGE
-         if (pc < 0x8000) gbl_coverage_hit(pc < 0x4000 ? 0 : gbr.rom_bank, pc, pc != cov_next);
-@@ -447,6 +461,9 @@
+ #ifdef M0_COV_AVAILABLE
+         if (report && pc < 0x8000) {
+@@ -462,6 +476,9 @@
  #ifdef GBL_TRACE
          gbl_trace_hook(pc);
  #endif
@@ -1155,6 +1144,17 @@
  #ifdef GBL_ROM_TRACE
          extern uint8_t gbl_rom_fetch; /* opcode fetches are not data reads */
          gbl_rom_fetch = 1;
+--- a/gbl_internal.h
++++ b/gbl_internal.h
+@@ -63,7 +63,7 @@
+ void gbl_apu_state_io(gbl_state_fn io, void *ctx, int load);
+ 
+ int gbl_irq_enter(void);     /* push PC and vector if IME and pending */
+-void gbl_halt_wait(void);    /* advance time until an interrupt is pending */
++void gbl_halt_wait(int fetched_halt); /* advance time until an interrupt is pending */
+ extern uint8_t gbl_halt_bug;
+ 
+ #if GBL_ERAM_SIZE > 0 && !GBL_ERAM_ON_SD
 --- a/gbl_ppu.c
 +++ b/gbl_ppu.c
 @@ -1,3 +1,4 @@
@@ -1162,7 +1162,7 @@
  /*
   * gbl PPU: lazy DMG scanline renderer.
   *
-@@ -57,7 +58,11 @@
+@@ -60,7 +61,11 @@
  static inline uint32_t line_len(uint8_t l) { (void)l; return LINE_CYCLES; }
  static inline uint32_t lines_span(uint8_t from, uint32_t to) { return (to - from) * LINE_CYCLES; }
  #endif
@@ -1175,7 +1175,7 @@
  #define FRAME_CYCLES PS(70224u)
  
  uint8_t gbl_skip_render;
-@@ -206,7 +211,9 @@
+@@ -209,7 +214,9 @@
   * three source bits out: no source. */
  static inline __attribute__((always_inline)) void stat_update(void) {
      uint8_t line = (uint8_t)(((P.stat_modes >> mode) & 1u) | P.lyc_line);
@@ -1186,7 +1186,7 @@
      stat_line = line;
  }
  
-@@ -954,6 +961,7 @@
+@@ -957,6 +964,7 @@
  /* KEY1 speed switch: the position inside the current line (or virtual frame)
   * is kept, only its unit changes. */
  int gbl_ppu_in_hblank(void) { return lcd_on && ly < 144 && mode == 0; }
@@ -1194,7 +1194,7 @@
  void gbl_ppu_set_speed(uint8_t d) {
      if (d == gbl_dshift) return;
      uint32_t now = gbr.cyc;
-@@ -964,6 +972,7 @@
+@@ -967,6 +975,7 @@
      next_stage_off = d ? next_stage_off << 1 : next_stage_off >> 1;
      P.m0_start = (uint16_t)(d ? P.m0_start << 1 : P.m0_start >> 1);
      gbl_dshift = d;
@@ -1202,7 +1202,7 @@
      update_due();
      P.evt_dirty = 1;
  }
-@@ -1039,10 +1048,108 @@
+@@ -1042,10 +1051,108 @@
   * calls (register polls, VRAM writes) land between two transitions. */
  uint32_t gbl_ppu_due;
  
@@ -1312,7 +1312,7 @@
  /* LCD off: a virtual frame clock (the assembly version jumps here too). */
  #if GBL_TIMING_ASM
  void gbl_ppu_advance_off(uint32_t now);
-@@ -1050,10 +1157,57 @@
+@@ -1053,10 +1160,57 @@
  static
  #endif
  void gbl_ppu_advance_off(uint32_t now) {
@@ -1371,19 +1371,9 @@
          gbl_frame++;
          gbl_platform_vblank();
      }
-@@ -1061,13 +1215,90 @@
+@@ -1074,12 +1228,80 @@
+     return now - (FRAME_CYCLES - 4u * LINE_CYCLES);
  }
- 
- 
-+/* LCD off: gambatte's frame clock at the disable write (memory.cpp FF40):
-+ * the next blit is cc + 4 lines, then every frame length.  off_start keeps
-+ * the "last frame start <= now" invariant: first off frame at write+4*LINE,
-+ * then +FRAME_CYCLES each (the Crystal TAS desync: a whole-frame anchor
-+ * shifts the frame numbering across every LCD-off period). */
-+static uint32_t lcd_off_anchor(uint32_t now, uint8_t off_ly) {
-+    (void)off_ly;
-+    return now - (FRAME_CYCLES - 4u * LINE_CYCLES);
-+}
  #if !GBL_TIMING_ASM
 +#if GBL_CGB
 +enum { GAM_WINDOW_LATCH = 1, GAM_WINDOW_CHECK_LY = 2, GAM_WINDOW_CHECK_NEXT = 4 };
@@ -1462,7 +1452,7 @@
      /* the SCX%8 discard shows on STAT in 2-dot steps (an odd SCX%8 ends mode
       * 3 like the even value below it), and line 0 runs 2 dots longer; both
       * measured over ~11k lines against SameBoy (which matches Gambatte) */
-@@ -1106,6 +1337,7 @@
+@@ -1123,6 +1345,7 @@
              pen += 6;
          }
      }
@@ -1470,7 +1460,7 @@
      return (uint16_t)(MODE0_START + PS(pen));
  }
  #endif
-@@ -1116,8 +1348,30 @@
+@@ -1133,8 +1356,30 @@
          gbl_ppu_advance_off(now);
          return;
      }
@@ -1501,7 +1491,7 @@
          if (ly < 144) {
              if (stage == 0) {
                  if (off < MODE3_START) break;
-@@ -1144,7 +1398,7 @@
+@@ -1161,7 +1406,7 @@
              /* line 153: LY reads 0 after LY153_ZERO cycles; the LYC
               * comparator sees 0 two cycles later (an LYC=0 match fires here,
               * a line before line 0) */
@@ -1510,7 +1500,7 @@
              ppu_moved = 1;
              P.evt_dirty = 1;
              stage = 1;
-@@ -1154,14 +1408,24 @@
+@@ -1171,14 +1416,24 @@
          /* DMG reference: line 0 starts 4 dots late and is 4 dots shorter
           * (frame length unchanged; mooneye intr_1_2_timing) */
          uint32_t llen = line_len(ly);
@@ -1535,7 +1525,7 @@
  #if GBL_FRAME_SIGNATURE
              sig_frame_start();
  #endif
-@@ -1174,27 +1438,31 @@
+@@ -1191,27 +1446,31 @@
  #endif
              mode = 1;
              IF |= 0x01;
@@ -1573,7 +1563,7 @@
      uint8_t s = STAT;
  #if GBL_CGB
      if (gbl_hdma_pend) return gbr.cyc;
-@@ -1206,8 +1474,8 @@
+@@ -1223,8 +1482,8 @@
      if (ly < 144 && stage == 0 && (s & 0x08)) return line_start + MODE3_START; /* mode 0 offset known at mode 3 */
      if (ly < 144 && stage == 1 && (s & 0x08)) return line_start + P.m0_start;
  #endif
@@ -1584,7 +1574,7 @@
      /* Nothing observable happens inside a batch: the next line start that
       * matters is the batch end, VBlank, the LYC line, or the next frame. */
      uint32_t target = ly < 144 ? ((uint32_t)ly | (GBL_PPU_BATCH - 1u)) + 1u : 154u;
-@@ -1222,6 +1490,21 @@
+@@ -1239,6 +1498,21 @@
      return t;
  }
  
@@ -1606,7 +1596,7 @@
  #ifndef GBL_VBL_DELAY
  /* reference mode: the CPU services a VBlank request 2 dots after the
   * dispatcher would see it (mooneye di_timing-GS: DI wins by one NOP) */
-@@ -1268,6 +1551,7 @@
+@@ -1285,6 +1559,7 @@
  #if GBL_ACCESS_BLOCK
  /* CPU access blocking by mode (GBL_ACCESS_BLOCK): 1 = VRAM, 2 = OAM. */
  int gbl_ppu_blocked(int what) {
@@ -1614,7 +1604,7 @@
      ppu_moved = 0;
      gbl_ppu_sync(gbr.cyc);
      if (ppu_moved) gbl_update_evt();
-@@ -1310,53 +1594,140 @@
+@@ -1327,54 +1602,140 @@
          ppu_moved = 0;
          gbl_ppu_sync(gbr.cyc);
          if (ppu_moved) gbl_update_evt();
@@ -1733,13 +1723,12 @@
          } else if (!(v & 0x80) && lcd_on) {
              if (GBL_PPU_REF) off_cmp = (uint8_t)(ly_visible() == LYC); /* the LY=LYC bit is kept while the LCD is off */
 +            uint32_t dp_off_ly = ly, off_line = line_start;
-+            uint32_t off_ly = ly;
+             uint32_t off_ly = ly;
              lcd_on = 0;
              ly = 0;
              mode = 0;
              stat_line = 0;
--            off_start = gbr.cyc;
-+            off_start = lcd_off_anchor(gbr.cyc, off_ly);
+             off_start = lcd_off_anchor(gbr.cyc, off_ly);
 +            off_silent = 0;
 +#if GBL_CGB
 +            if (CGB_GAMBATTE_CLOCK) gam_cgb.blit = gbr.cyc + 4u * LINE_CYCLES;
@@ -1777,7 +1766,7 @@
      case 0x44: return;
      default: gbl_io[n] = v; break;
      }
-@@ -1370,7 +1741,35 @@
+@@ -1388,7 +1749,35 @@
      }
  }
  
@@ -1813,7 +1802,7 @@
      LCDC = 0x91;
      STAT = 0x00;
      BGP = 0xFC;
-@@ -1385,6 +1784,7 @@
+@@ -1403,6 +1792,7 @@
      stat_line = 0;
      off_start = gbr.cyc;
      update_due();
@@ -1821,7 +1810,7 @@
      stat_refresh();
      P.spr_ly = 0xFF;
      bg_pairs_bgp = -1;
-@@ -1399,6 +1799,20 @@
+@@ -1417,6 +1807,20 @@
   * a load, everything derived from VRAM, OAM and the registers is voided. */
  void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load) {
      io(&gbl_ppu_state, sizeof(gbl_ppu_state), ctx);
@@ -1842,7 +1831,7 @@
      if (!load) return;
      P.evt_dirty = 1;
      P.moved = 1;
-@@ -1419,3 +1833,4 @@
+@@ -1437,3 +1841,4 @@
  #endif
      update_due();
  }

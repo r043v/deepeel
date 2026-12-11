@@ -206,7 +206,6 @@ static const DpGblApi inst_${v}_${i} = {
   math(EXPR v "${v} + 1")
 endforeach()
 
-string(JOIN "," DP_GBL_VARIANTS_COMMA ${DP_GBL_VARIANTS})
 string(JOIN ",\n" g_mbc_j ${g_mbc})
 string(JOIN ",\n" g_eram_j ${g_eram})
 string(JOIN ",\n" g_names_j ${g_names})
@@ -233,31 +232,19 @@ ${g_names_j}};
 }
 ")
 
-# ---- build-time: compile the runtime per variant, clone instances, archive
-set(GBL_ARCH ${GEN}/mach/libgblmach.a)
-add_custom_command(OUTPUT ${GBL_ARCH}
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}/mach
-  COMMAND ${CMAKE_COMMAND}
-    -DDP_GBL_SRC=${DP_GBL_RUNTIME}
-    -DDP_GBL_OUT=${GEN}/mach
-    -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-    -DOBJCOPY=${DP_OBJCOPY} -DNM=${DP_NM} -DAR=${DP_AR}
-    "-DBASE_FLAGS=${CMAKE_C_FLAGS} ${DP_LTO_FLAG}"
-    -DDP_GBL_VARIANTS=${DP_GBL_VARIANTS_COMMA}
-    -DDP_GBL_CGB=${DP_GBL_CGB}
-    -DDP_MACHINES=${DP_MACHINES}
-    -DDP_GBL_PATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-tas-compat.patch
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dp_gbl_build.cmake
-  DEPENDS ${DP_GBL_RUNTIME}/gbl_core.c ${DP_GBL_RUNTIME}/gbl_cpu.c
-          ${DP_GBL_RUNTIME}/gbl_ppu.c ${DP_GBL_RUNTIME}/gbl_apu.c
-          ${DP_GBL_RUNTIME}/gbl.h ${DP_GBL_RUNTIME}/gbl_internal.h
-          ${DP_GBL_RUNTIME}/gbl_options.h
-          cmake/dp_gbl_build.cmake cmake/m0boy-tas-compat.patch cmake/m0boy-lcd-anchor.patch
-  COMMENT "Building the m0boy GB machine (${nv} variants x ${DP_MACHINES} instances)")
-add_custom_target(dp_gblmach DEPENDS ${GBL_ARCH})
-add_library(dp_gblmach_lib STATIC IMPORTED GLOBAL)
-set_target_properties(dp_gblmach_lib PROPERTIES IMPORTED_LOCATION ${GBL_ARCH})
-add_dependencies(dp_gblmach_lib dp_gblmach)
+# ---- build-time: m0boy compiles its runtime per variant and clones the instances;
+# the patch is deepeel's movie-sync knobs (gbl_sync_*: the recording emulators' quirks)
+include("${M0BOY_DIR}/cmake/gb_variants.cmake")
+m0boy_gb_variants(dp_gblmach_lib
+  OUT ${GEN}/mach
+  VARIANTS ${DP_GBL_VARIANTS}
+  INSTANCES ${DP_MACHINES}
+  CGB ${DP_GBL_CGB}
+  FLAGS "${CMAKE_C_FLAGS} ${DP_LTO_FLAG}"
+  DEFINES GBL_COVERAGE GBL_TRACE GBL_VRAM_HOOK=1 GBL_ACCESS_BLOCK=1 GBL_DEEPEEL_DMA_HOOK=1
+  CPU_DEFINES gbl_rd=dp_gbl_rd gbl_wr=dp_gbl_wr
+  HOOK_PREFIX dp_gbl_
+  PATCH ${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-tas-compat.patch)
 
 # --- core library: everything but main(); the gui file follows SDL2 availability
 set(DP_GUI_LIBS "")

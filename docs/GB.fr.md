@@ -1430,7 +1430,7 @@ Campagne `scan_all` bornée (300 s, `--jobs 7`), observations de l'outil :
 DMG vérifiée contre SameBoy et Gambatte). Les réglages de synchronisation de
 film (`gbl_sync_div_skew`, `gbl_sync_vba_off_clock`) ne sont pas du
 matériel : ils vivent dans deepeel, `cmake/m0boy-tas-compat.patch`, appliqué
-à une **copie** du runtime dans l'arbre de build (`cmake/dp_gbl_build.cmake`,
+à une **copie** du runtime dans l'arbre de build (`m0boy/cmake/gb_variants.cmake`,
 `DP_GBL_PATCH`). Si m0boy évolue au point que le patch ne s'applique plus, la
 construction s'arrête en le disant.
 
