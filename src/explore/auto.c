@@ -111,6 +111,7 @@ static void draw_phases(DpCanvas *c, int y, const Stack *s) {
 }
 
 static volatile sig_atomic_t g_stop;
+static int g_time_hit;   // the --time limit ended the campaign: it did not reach its end
 static void on_int(int s) { (void)s; g_stop = 1; }
 
 static uint64_t meminfo(const char *key) {
@@ -1466,6 +1467,34 @@ static void *live_merge_main(void *arg) {
     }
     return NULL;
 }
+// `<outdir>/<name>.state`: which deepeel wrote the coverage and whether the campaign reached its end
+static void write_state(const char *outdir, const char *name, const char *status, size_t rom_size) {
+    char p[1300];
+    snprintf(p, sizeof p, "%s/%s.state", outdir, name);
+    FILE *f = fopen(p, "w");
+    if (!f) return;
+    fprintf(f, "version %s\nstatus %s\nrom_size %zu\n", DEEPEEL_VERSION, status, rom_size);
+    fclose(f);
+}
+
+// What a previous run left in outdir: 1 = finished by this very version (nothing to run), 0 = run the campaign.
+// Same version cut short: the saved stack resumes it. Another version: the stack is set aside, so every film and fork
+// is explored again by the new code, over the coverage already found.
+int dp_auto_state(const char *outdir, const char *name) {
+    char p[1300], line[128], ver[64] = "", st[64] = "";
+    snprintf(p, sizeof p, "%s/%s.state", outdir, name);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    while (fgets(line, sizeof line, f)) { sscanf(line, "version %63s", ver); sscanf(line, "status %63s", st); }
+    fclose(f);
+    if (!strcmp(ver, DEEPEEL_VERSION)) return !strcmp(st, "complete");
+    char from[1300], to[1400];
+    snprintf(from, sizeof from, "%s/stack.tsv", outdir);
+    snprintf(to, sizeof to, "%s/stack.tsv.%s", outdir, ver[0] ? ver : "unknown");
+    if (!rename(from, to)) fprintf(stderr, "deepeel auto: coverage written by deepeel %s, this is %s: exploring again (old stack kept as %s)\n", ver[0] ? ver : "?", DEEPEEL_VERSION, to);
+    return 0;
+}
+
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
     if (boot_profile && (strcmp(platform, "neogeo") || nids != 1 || g_forced_movie || access(boot_profile, R_OK))) {
         fprintf(stderr, "deepeel auto: --boot-profile requires a readable profile and a single Neo Geo --movie-id\n");
@@ -1598,6 +1627,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     unsigned deep = (unsigned)stk.launches;   // snapshots saved by pad runs
     int ram_wait = 0, ram_wait_said = 0;   // ram_wait: this tick left an item queued for lack of RAM (shown in the status line)
     size_t rss_light = CAMP_LIGHT_RSS, rss_heavy = CAMP_HEAVY_RSS, last_total = 0; Rss seen_light = { 0, 0 }, seen_heavy = { 0, 0 }; int no_gain = 0, forks_done = 0, failed = 0;
+    write_state(outdir, name, "running", rom_size);   // a killed run never keeps the previous run's "complete"
     time_t t_start = time(NULL), t_log = 0, t_png = time(NULL), t_save = 0; uint32_t scr_w = 0, scr_h = 0; int win_on = !getenv("DEEPEEL_NO_WINDOW");
     char png[1200]; snprintf(png, sizeof png, "%s/%s.map.png", outdir, name);
     char rep_all[1200]; snprintf(rep_all, sizeof rep_all, "%s/movies.txt", outdir);
@@ -1982,7 +2012,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (films_left || building) grown_t = clock_now;
             if (g_time_limit && clock_now - t_start >= (time_t)g_time_limit) {
                 fprintf(stderr, "deepeel auto: --time %u reached, stopping the campaign\n", g_time_limit);
-                stopping = 1;
+                stopping = 1; g_time_hit = 1;
             } else if (g_plateau && clock_now - grown_t >= (time_t)g_plateau) {
                 fprintf(stderr, "deepeel auto: code coverage level for %u s, stopping the campaign\n", g_plateau);
                 stopping = 1;
@@ -2046,6 +2076,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         finish_inference(&inference, &un, 1, &reaped_cpu);
     }
     int png_ok = write_png(&un, png, "auto", name);
+    // the run's state: a campaign ends complete when it ran out of work (or reached its plateau), not when it was cut
+    write_state(outdir, name, g_stop || g_time_hit ? "interrupted" : "complete", rom_size ? rom_size : un.n);
     if (!png_ok) fprintf(stderr, "deepeel auto: could not write the final coverage PNG to %s\n", png);
     save_union(&un, cb);
     if (repf) fclose(repf);

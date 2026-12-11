@@ -27,12 +27,15 @@ atteints), `ds` (remplissage de 32 octets identiques ou plus).
   sinon dans chaque banque dont la couverture y a une instruction (le code de la banque fixe ne nomme pas sa cible).
 - Essayé sur GB. NES, PCE, SMS/GG/SG, MD et WS sont branchés, pas encore vérifiés sur une couverture réelle.
 
-## Sans argument de plus
+## Un drapeau de la commande normale
 
-`deepeel dasm ROM` fait tout seul :
+`deepeel ROM --dasm` est la campagne normale (exploration, construction) suivie du listing. `deepeel dasm ROM` en est
+l'alias. La campagne écrit `<sortie>/<nom>.state` (version de deepeel, `running`, `interrupted` ou `complete`) :
 
-1. cherche la couverture : `<nom>.cov`, puis `<nom>.deepeel/*.cov`, puis la carte `*.map.png` (classes d'octets, sans
-   débuts d'instruction ni passages) ; `--cov` accepte aussi un `.png` de carte ;
-2. si rien n'existe, lance la campagne normale complète (`deepeel ROM --live-coverage`, construction du binaire
-   comprise) ; le listing vient en plus ;
-3. écrit un fichier par banque dans `<nom>.dasm/` (`bank_NN.asm`) et `index.asm` ; `-o` donne un listing unique.
+- même version, `complete` : rien à explorer, le listing est produit tout de suite ;
+- même version, interrompue ou tuée : la campagne reprend là où la pile enregistrée l'a laissée ;
+- autre version : la pile est mise de côté (`stack.tsv.<version>`) et tout est exploré de nouveau, par-dessus la
+  couverture déjà trouvée.
+
+Le listing va dans `<sortie>/<nom>.dasm/` (`bank_NN.asm`, `index.asm`). Avec `--cov FILE` (un `.cov` ou la carte `.png`),
+`deepeel dasm ROM --cov FILE [-o OUT.asm | --split DIR] [--notes F] [--review F]` ne lance rien.

@@ -343,58 +343,15 @@ static size_t emit_data(Ctx *c, size_t i, uint64_t *n_data, uint64_t *n_unreache
 static int is_png(const char *p) { size_t l = strlen(p); return l > 4 && !strcasecmp(p + l - 4, ".png"); }
 static int exists(const char *p) { struct stat st; return !stat(p, &st) && S_ISREG(st.st_mode); }
 
-// the newest `*SUFFIX` of dir that is a finished result (not a partial, a context or a version)
-static int newest_in(const char *dir, const char *suffix, char *out, size_t n) {
-    DIR *d = opendir(dir);
-    if (!d) return 0;
-    time_t best = 0; int found = 0;
-    for (struct dirent *e = readdir(d); e; e = readdir(d)) {
-        size_t l = strlen(e->d_name), sl = strlen(suffix);
-        if (l <= sl || strcmp(e->d_name + l - sl, suffix) || strstr(e->d_name, ".partial.") || strstr(e->d_name, ".ctx.")) continue;
-        char p[1400]; snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-        struct stat st;
-        if (stat(p, &st) || !S_ISREG(st.st_mode)) continue;
-        if (!found || st.st_mtime > best) { best = st.st_mtime; snprintf(out, n, "%s", p); found = 1; }
-    }
-    closedir(d);
-    return found;
-}
-
-// a finished campaign of this ROM: `<stem>.cov`, `<stem>.deepeel/*.cov`, then the map PNGs (their class vector)
-static int find_coverage(const char *rom, char *out, size_t n) {
-    char stem[1100], dir[1200];
-    const char *dot = strrchr(rom, '.'), *sl = strrchr(rom, '/');
-    snprintf(stem, sizeof stem, "%.*s", (int)(dot && (!sl || dot > sl) ? dot - rom : (ptrdiff_t)strlen(rom)), rom);
-    snprintf(out, n, "%s.cov", stem);
-    if (exists(out)) return 1;
-    const char *base = strrchr(stem, '/'); base = base ? base + 1 : stem;
-    snprintf(dir, sizeof dir, "%s.deepeel", stem);
-    if (newest_in(dir, ".cov", out, n)) return 1;
-    snprintf(dir, sizeof dir, "%s.deepeel", base);       // the campaign writes next to the working directory
-    if (newest_in(dir, ".cov", out, n)) return 1;
-    snprintf(out, n, "%s.map.png", stem);
-    if (exists(out)) return 1;
-    if (newest_in(dir, ".map.png", out, n)) return 1;
-    return 0;
-}
-
-// no coverage yet: the whole normal campaign (live coverage window, build included); the listing comes on top
-static int run_live_campaign(const char *rom) {
+// no coverage given: the dasm is a flag of the normal command, which checks the run on disk (complete, same version),
+// explores what is missing, builds, then writes the listing
+static int run_normal_command(const char *rom) {
     char exe[1024];
     ssize_t l = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    if (l <= 0) return 0;
+    if (l <= 0) return 1;
     exe[l] = 0;
-    fprintf(stderr, "deepeel dasm: no coverage for %s, launching the campaign (live coverage); close it or let it finish\n", rom);
-    fflush(NULL);
-    pid_t pid = fork();
-    if (pid < 0) return 0;
-    if (!pid) {
-        execl(exe, exe, rom, "--live-coverage", (char *)NULL);
-        _exit(127);
-    }
-    int st = 0;
-    waitpid(pid, &st, 0);
-    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    execl(exe, exe, rom, "--live-coverage", "--dasm", (char *)NULL);
+    return 1;
 }
 
 // a map PNG: the class of every byte, as the coverage flags of the listing
@@ -473,15 +430,8 @@ int dp_dasm_main(int argc, char **argv) {
         if (prg && prg <= size) size = prg;
     }
 
-    char covbuf[1100];
-    if (!cov_path) {
-        if (!find_coverage(rom_path, covbuf, sizeof covbuf)) {
-            if (!run_live_campaign(rom_path) || !find_coverage(rom_path, covbuf, sizeof covbuf)) {
-                fprintf(stderr, "deepeel dasm: no coverage found for %s even after the campaign\n", rom_path);
-                return 1;
-            }
-        }
-        cov_path = covbuf;
+    if (!cov_path) {   // `deepeel dasm ROM` is `deepeel ROM --dasm`
+        return run_normal_command(rom_path);   // options (-o, --notes, --review) need an explicit --cov
     }
     Ctx c; memset(&c, 0, sizeof c);
     c.sys = sys; c.isa = sys->isa(); c.plat = sys->plat ? sys->plat() : NULL;

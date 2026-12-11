@@ -5810,6 +5810,10 @@ de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
 - Observé sur Super Mario Land (film 5867S) : avant, désynchronisation vers la trame 9 300 et 7 000 octets de ROM environ vus au rejeu ; après, les mondes 1 à 3 sont traversés jusqu'au 4-3 et 7 613 octets nouveaux. La fin du jeu n'est pas atteinte.
 - L'état sauvegardé d'une Game Boy grandit de 8 octets (position dans la trame du film) : les anciens points de reprise ne se rechargent pas.
 
+## 0.568.0
+
+La campagne écrit `<nom>.state` ; une campagne terminée par la même version n'est pas relancée, une interrompue reprend, une d'une autre version explore de nouveau. `--dasm` est un drapeau de `deepeel ROM`.
+
 ## 0.567.0
 
 `deepeel dasm ROM` lance la campagne complète (couverture live) si aucune couverture n'existe, accepte la carte `.png`, résout les cibles inter-banques et écrit un fichier par banque dans `<nom>.dasm/`.
