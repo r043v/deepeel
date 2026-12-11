@@ -5803,3 +5803,9 @@ de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
 - La construction applique `--suspect-max` à `rom.cov` avant de le donner au générateur, quelle que soit la console (la Mega Drive filtre ses départs d’instructions avec la même couverture).
 - Un chemin forcé s’arrête sur un opcode indéfini, pour toutes les ISA (avant : seuls `BRK` et `STP` des 6502 et 65816).
 - Corrigé : le bit « lu par balayage » et la source « option du BIOS » partageaient la même position dans `src_flags`.
+
+## 0.565.0 : films Gambatte à trames de longueur égale
+
+- Un BK2 enregistré avec `EqualLengthFrames` avance d'une entrée tous les 70224 cycles de la machine (le double en double vitesse), et non à chaque VBlank. Les deux grilles s'écartent dès que le jeu éteint l'écran.
+- Observé sur Super Mario Land (film 5867S) : avant, désynchronisation vers la trame 9 300 et 7 000 octets de ROM environ vus au rejeu ; après, les mondes 1 à 3 sont traversés jusqu'au 4-3 et 7 613 octets nouveaux. La fin du jeu n'est pas atteinte.
+- L'état sauvegardé d'une Game Boy grandit de 8 octets (position dans la trame du film) : les anciens points de reprise ne se rechargent pas.

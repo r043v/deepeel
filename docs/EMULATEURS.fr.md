@@ -1,6 +1,6 @@
 # Émulateurs source des films TAS : liste des révisions suivies
 
-État au 2026-11-25. À mettre à jour à chaque rejeu qui change un statut. Le nom d'émulateur est celui que donne
+État au 2026-12-11. À mettre à jour à chaque rejeu qui change un statut. Le nom d'émulateur est celui que donne
 l'API TASVideos (`deepeel tasdb emu`), jamais l'en-tête du film. Tout ce qui suit est une observation de l'outil,
 pas une comparaison avec l'émulateur d'origine, sauf mention contraire.
 
@@ -12,6 +12,7 @@ une partie seulement) ; **non vérifié** (rejoué ou rejouable, fin non contrô
 
 | Émulateur source | Format | Profil appliqué | Statut | Preuve |
 |---|---|---|---|---|
+| BizHawk 2.2.1 (Gambatte, DMG, `EqualLengthFrames`) | BK2 | une entrée tous les 70224 cycles, DIV skew | **partiel** | Super Mario Land 5867S : mondes 1 à 3 traversés, vies perdues en 4-3, fin non atteinte (2026-12-11) |
 | BizHawk 2.3 / 2.3.0 (Gambatte, CGB) | BK2 | horloge 2.3.x, boot ROM CGB | **pris en charge** | Zelda DX V1.0 : 4017M (100 045 trames) et 4084M (18 698 trames) atteignent la fin du jeu |
 | BizHawk 2.3.2 (Gambatte, CGB) | BK2 | idem + `RTCDivisorOffset` du film | **partiel** | Pokémon Crystal : registres alignés sur Gambatte jusqu'à la trame 9 982 (2026-11-23), fin non atteinte |
 | BizHawk 2.4.1 (Gambatte, CGB) | BK2 | Gambatte, boot ROM CGB | **non vérifié** | 4929M porte sur la version japonaise de Zelda DX : pas encore rejoué ici |

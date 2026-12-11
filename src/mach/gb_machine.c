@@ -32,8 +32,15 @@ typedef struct GbWrap {
     uint8_t first_op;         // opcode of the instruction executed by the current gb_run
     uint32_t *ram_sources;    // CGB physical RAM provenance, part of each snapshot
     uint32_t ram_indices;     // includes physically mapped cartridge RAM
+    // BizHawk Gambatte "equal-length frames": the movie advances one input every 70224 dots of machine time,
+    // wherever vblank is (the two grids part each time the game switches the LCD off)
+    int equal_frames;
+    uint64_t eq_frame;        // movie frames elapsed
+    uint32_t eq_phase;        // half-dots into the current one (a double-speed cycle counts one, a normal cycle two)
+    uint32_t eq_last;         // CPU cycle counter at the last update
 } GbWrap;
 #define GB_CGB_RAM_INDICES 0x1C000u
+#define GB_EQUAL_FRAME (2u * 70224u)
 static GbWrap *gbw(DpMachine *m) { return m->impl; }
 // The PPU renders lines only while the watch is open.
 static void gb_watch(DpMachine *m, int on) {
@@ -77,8 +84,10 @@ static int gb_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h)
     *w = 160; *h = 144; return 1;
 }
 
-// the frame counter rides at the end of the saved state so a restored fork resumes at its own frame
-static uint32_t gb_state_bytes(DpMachine *m) { return dp_mach_state_bytes(gbw(m)->d) + 8 + gbw(m)->ram_indices * sizeof(uint32_t); }
+// the equal-length frame clock, then the frame counter, ride at the end of the saved state so a restored fork
+// resumes at its own frame
+static uint32_t gb_state_bytes(DpMachine *m) { return dp_mach_state_bytes(gbw(m)->d) + 16 + gbw(m)->ram_indices * sizeof(uint32_t); }
+static uint64_t gb_eq_clock(const GbWrap *g) { return g->eq_frame << 18 | g->eq_phase; }   // phase < 2^18
 // B5: an exact-state candidate must include time. Timer, PPU, DMA, serial,
 // RTC and pending-input deadlines are interpreted relative to the CPU clock;
 // equal saved deadlines at different cycles are not equivalent states.
@@ -96,6 +105,8 @@ static uint64_t gb_state_hash(DpMachine *m) {
         h = (h ^ (uint8_t)frame) * 0x100000001b3ull;
         frame >>= 8;
     }
+    if (gbw(m)->equal_frames)
+        for (uint64_t c = gb_eq_clock(gbw(m)), i = 0; i < sizeof c; ++i, c >>= 8) h = (h ^ (uint8_t)c) * 0x100000001b3ull;
     if (gbw(m)->ram_sources) {
         const uint8_t *p = (const uint8_t *)gbw(m)->ram_sources;
         for (size_t i = 0; i < gbw(m)->ram_indices * sizeof(uint32_t); i++) h = (h ^ p[i]) * 0x100000001b3ull;
@@ -108,18 +119,24 @@ static void gb_save(DpMachine *m, uint8_t *buf) {
     dp_mach_save(d, buf);
     uint64_t f = *d->api->frame | ((uint64_t)gbw(m)->last_ei << 63)
                                | ((uint64_t)d->cgb_bios_mapped << 62);
-    memcpy(buf + dp_mach_state_bytes(d), &f, 8);
-    if (gbw(m)->ram_sources) memcpy(buf + dp_mach_state_bytes(d) + 8, gbw(m)->ram_sources, gbw(m)->ram_indices * sizeof(uint32_t));
+    const uint64_t eq = gb_eq_clock(gbw(m));
+    memcpy(buf + dp_mach_state_bytes(d), &eq, 8);
+    memcpy(buf + dp_mach_state_bytes(d) + 8, &f, 8);
+    if (gbw(m)->ram_sources) memcpy(buf + dp_mach_state_bytes(d) + 16, gbw(m)->ram_sources, gbw(m)->ram_indices * sizeof(uint32_t));
 }
 static void gb_load(DpMachine *m, const uint8_t *buf) {
     DpMach *d = gbw(m)->d;
     dp_mach_load(d, buf);
-    uint64_t f; memcpy(&f, buf + dp_mach_state_bytes(d), 8);
+    uint64_t f; memcpy(&f, buf + dp_mach_state_bytes(d) + 8, 8);
     gbw(m)->last_ei = (int)(f >> 63);
     dp_mach_map_cgb_bios(d, (int)((f >> 62) & 1));
     f &= (1ull << 62) - 1;
     *d->api->frame = (typeof(*d->api->frame))f;
-    if (gbw(m)->ram_sources) memcpy(gbw(m)->ram_sources, buf + dp_mach_state_bytes(d) + 8, gbw(m)->ram_indices * sizeof(uint32_t));
+    uint64_t eq; memcpy(&eq, buf + dp_mach_state_bytes(d), 8);
+    gbw(m)->eq_frame = eq >> 18;
+    gbw(m)->eq_phase = (uint32_t)eq & 0x3FFFFu;
+    gbw(m)->eq_last = d->api->gbr->cyc;
+    if (gbw(m)->ram_sources) memcpy(gbw(m)->ram_sources, buf + dp_mach_state_bytes(d) + 16, gbw(m)->ram_indices * sizeof(uint32_t));
 }
 static uint32_t gb_ram_source(DpMachine *m, uint32_t i) {
     return i < gbw(m)->ram_indices ? gbw(m)->ram_sources[i] : 0;
@@ -412,7 +429,24 @@ static uint8_t gb_data_dest(DpMachine *m, uint32_t a) {
     return DP_DEST_NONE;
 }
 static int gb_cut_sp(DpMachine *m) { uint16_t sp = gbw(m)->d->api->gbr->sp; return sp < 0xC000 || sp > 0xFFFE; }
-static uint64_t gb_frame(DpMachine *m) { return *gbw(m)->d->api->frame; }
+static uint64_t gb_frame(DpMachine *m) {
+    GbWrap *g = gbw(m);
+    if (!g->equal_frames) return *g->d->api->frame;
+    const uint32_t now = g->d->api->gbr->cyc;
+    // ram_indices is set for colour cartridges only: KEY1 reads $FF on a DMG
+    const int fast = g->ram_indices && (g->d->api->rd(0xFF4D) & 0x80);
+    g->eq_phase += (now - g->eq_last) << !fast;
+    g->eq_last = now;
+    while (g->eq_phase >= GB_EQUAL_FRAME) { g->eq_phase -= GB_EQUAL_FRAME; g->eq_frame++; }
+    return g->eq_frame;
+}
+// call at power-on, once the movie is known
+static void gb_equal_frames(GbWrap *g, const DpTas *tas) {
+    g->equal_frames = tas->recorder == DP_TAS_REC_BIZHAWK && tas->gambatte && tas->equal_frames;
+    g->eq_frame = 0;
+    g->eq_phase = 0;
+    g->eq_last = g->d->api->gbr->cyc;
+}
 // kernel mask (up down left right button1 button2 start select) -> the engine's set_buttons layout
 // (A=1 B=2 Select=4 Start=8 Right=16 Left=32 Up=64 Down=128, what the movies and the old engine feed)
 static void gb_set_input(DpMachine *m, uint32_t mask) {
@@ -622,6 +656,7 @@ static DpMachine *gb_clone(DpMachine *m, unsigned worker) {
         if (!c) { dp_mach_close(d); return NULL; }
         dp_machine_gb_source(c, o->rom, o->rom_size);
         gbw(c)->tas = o->tas;
+        if (o->tas) gb_equal_frames(gbw(c), o->tas);
         return c;
     }
     return NULL;   // every compiled instance is taken
@@ -710,6 +745,7 @@ static DpMachine *gb_wrap(DpMach *impl) {
 void dp_machine_gb_set_tas(DpMachine *m, const struct DpTas *tas) {
     gbw(m)->tas = tas;
     gb_tas_tune(gbw(m)->d, tas);
+    gb_equal_frames(gbw(m), tas);
 }
 
 // per-recorder machine tuning for the movie loaded in w (sync profiles, frame 0 input)
