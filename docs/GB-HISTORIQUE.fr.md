@@ -11,6 +11,7 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 - Les flèches parcourent les snapshots dans l'ordre des trames de jeu (et non de leur date d'écriture) ; la fenêtre de jeu s'ouvre et se ferme sans redémarrages parasites.
 - Fin de run : la part de forks (1/4 des travailleurs) ne protège que les autres techniques ; quand rien d'autre n'attend, les forks prennent tous les travailleurs libres (garde-fous mémoire et disque inchangés).
 - Fenêtre live : les tuiles d'attract et de films TAS viennent en premier, avant celles des travailleurs.
+- Joueur : changer de snapshot (flèches, bouton charger) ne relance plus de processus : la machine en marche recharge l'état demandé (compteur de chargement dans le fichier de manette, chemin dans `<fichier>.load`) ; sur l'essai, la trame passe de 239 à 3181 sans coupure. Les lancements de processus utilisent `vfork` (pas de copie de la mémoire du superviseur). `DEEPEEL_TICKPROF=MS` journalise les étapes de la boucle de supervision et les dessins live plus lents que MS.
 
 ## 0.569.0 : fenêtre de jeu dans la campagne
 

@@ -107,6 +107,21 @@ static int write_snapshot(DpMachine *m, const char *path, int portable) {
 
 void core_snapshot(DpMachine *m, const char *path) { write_snapshot(m, path, 1); }
 
+// A saved machine state (a state file or a shot) loaded into a running machine: the hands-on player jumps between snapshots with it,
+// no process to start. 1 on success.
+static int load_state_file(DpMachine *m, const char *path) {
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    unsigned char magic[4] = { 0 }; int ok = 0;
+    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "\x89PNG", 4)) ok = m->shot_load && m->shot_load(m, path);
+    else if (m->state_bytes && m->load) {
+        const uint32_t n = m->state_bytes(m); uint8_t *b = malloc(n ? n : 1);
+        if (b && !fseek(f, 0, SEEK_SET) && fread(b, 1, n, f) == n && fgetc(f) == EOF) { m->load(m, b); ok = 1; }
+        free(b);
+    }
+    fclose(f);
+    return ok;
+}
+
 static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, size_t rom_size,
                            const char *state, uint64_t score) {
     if (!cfg->snap_index || !e->touch) return;
@@ -547,18 +562,26 @@ void run_path(Worker *w, Pending *p) {
                 if (cfg->pad_file && rnd && m->set_input) {   // a human plays: the player window's pad, at the speed of the real machine
                     static __thread int pfd = -2; static __thread struct timespec due;
                     if (pfd == -2) { pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due); }
-                    uint32_t w3[3] = { 0, 0, 0 }; static __thread uint32_t last_seq; static __thread int seq_init;   // pad mask, flags (bit 0: mute), save counter
+                    uint32_t w3[4] = { 0, 0, 0, 0 }; static __thread uint32_t last_seq, last_load; static __thread int seq_init;   // pad mask, flags (bit 0: mute), save counter, load counter
                     if (pfd >= 0 && pread(pfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) memset(w3, 0, sizeof w3);
                     m->set_input(m, w3[0]);
                     if (m->audio_read) {   // always drained (the buffer must not fill); heard unless muted
                         int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024);
                         if (n && dp_play_audio) dp_play_audio(au, n, (int)(w3[1] & 1));
                     }
-                    if (!seq_init) { seq_init = 1; last_seq = w3[2]; }
+                    if (!seq_init) { seq_init = 1; last_seq = w3[2]; last_load = w3[3]; }
                     else if (w3[2] != last_seq) {   // the player asked for a quick save
                         last_seq = w3[2];
                         const char *qs = getenv("DEEPEEL_PLAY_SAVE");
                         if (qs) write_snapshot(m, qs, 0);
+                    }
+                    if (seq_init && w3[3] != last_load) {   // the player asked for another snapshot: its path is in <pad file>.load
+                        last_load = w3[3];
+                        char lp[1400], path[1300] = { 0 }; snprintf(lp, sizeof lp, "%s.load", cfg->pad_file);
+                        FILE *lf = fopen(lp, "r");
+                        if (lf) { if (!fgets(path, sizeof path, lf)) path[0] = 0; fclose(lf); }
+                        path[strcspn(path, "\r\n")] = 0;
+                        if (path[0] && !load_state_file(m, path)) fprintf(stderr, "deepeel: cannot load %s\n", path);
                     }
                     due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);

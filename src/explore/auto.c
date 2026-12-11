@@ -203,7 +203,7 @@ static void background_priority(void) {
 static int g_spawn_fg;   // 1: the next child keeps normal priority (the hands-on player must never be starved)
 static pid_t spawn(const char *exe, char **av, const char *log) {
     if (getenv("DEEPEEL_AUTO_ECHO")) { fprintf(stderr, "deepeel auto: spawn"); for (char **a = av; *a; a++) fprintf(stderr, " [%s]", *a); fputc('\n', stderr); }
-    pid_t pid = fork();
+    pid_t pid = vfork();   // no copy of the supervisor's memory (the union is large): the child only prepares its descriptors and execs
     if (pid == 0) {
         int fd = open(log, 1 | 64 | 512, 0666);   // O_WRONLY|O_CREAT|O_TRUNC
         if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); close(fd); }
@@ -797,6 +797,7 @@ static void *map_render_main(void *arg) {
     }
     return NULL;
 }
+static double mono_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e3 + ts.tv_nsec * 1e-6; }
 static int g_play_btn_x = -1, g_play_btn_y = -1, g_play_active;   // g_play_active: the player is wanted   // where the main window's play button was drawn last
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
@@ -1470,7 +1471,7 @@ typedef struct {
     char live[1100], prev_live[1100], lfr[1100], padf[1100], sdir[1250], log[1300], name[300];
     char **snaps; time_t *mt; size_t ns, cap; time_t listed;
     LiveFrame lf; uint64_t f0; double t0, emu, ui; int ticks;
-    int seen, mute, quick;   // seen: the window has been up since this start (only then does its absence mean the user closed it)
+    int seen, mute, quick; uint32_t load_seq;   // seen: the window has been up since this start (only then does its absence mean the user closed it)
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
 } Player;
 static Player g_pl;
@@ -1582,7 +1583,7 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     snprintf(g_pl.log, sizeof g_pl.log, "%s/play/log%d.txt", outdir, g_pl.gen);
     char pd[1300]; snprintf(pd, sizeof pd, "%s/play", outdir); mkdirs(pd); mkdirs(g_pl.sdir);
     if (g_pl.padfd <= 0) { g_pl.padfd = open(g_pl.padf, O_RDWR | O_CREAT | O_TRUNC, 0666); }
-    { uint32_t w3[3] = { 0, (uint32_t)g_pl.mute, g_pl.save_seq }; if (g_pl.padfd > 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
+    { uint32_t w3[4] = { 0, (uint32_t)g_pl.mute, g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd > 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
     unlink(g_pl.lfr);
     char *av[64]; int n = 0;
 #define A(x) av[n++] = (char *)(x)
@@ -1606,6 +1607,19 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     else snprintf(g_pl.name, sizeof g_pl.name, "power-on");
     g_pl.quick = 0;
 }
+// Another snapshot in the running machine: the path goes in <pad file>.load, a counter tells the child; no process is started or stopped.
+// 0 when there is no running player to ask (the caller then starts one).
+static int play_jump(const char *path, const char *label) {
+    if (g_pl.pid <= 0 || g_pl.padfd <= 0) return 0;
+    char lp[1400], tmp[1410]; snprintf(lp, sizeof lp, "%s.load", g_pl.padf); snprintf(tmp, sizeof tmp, "%s.tmp", lp);
+    FILE *f = fopen(tmp, "w"); if (!f) return 0;
+    fprintf(f, "%s\n", path); fclose(f);
+    if (rename(tmp, lp)) return 0;
+    g_pl.load_seq++;
+    g_pl.t0 = 0; g_pl.emu = 0;
+    snprintf(g_pl.name, sizeof g_pl.name, "%s", label);
+    return 1;
+}
 // one tick of the player window: the pad out, the arrows in, the child's last screen on the canvas
 static void play_tick(const char *exe, const char *rom, const char *outdir, Union *un) {
     g_play_active = g_pl.on;
@@ -1618,10 +1632,11 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     int btn = dp_playwin_button();
     if (btn == 3) g_pl.mute = !g_pl.mute;
     if (btn == 2) { g_pl.save_seq++; snprintf(g_pl.msg, sizeof g_pl.msg, "saved"); g_pl.msg_t = time(NULL); }
-    { uint32_t w3[3] = { dp_playwin_pad(), (uint32_t)g_pl.mute, g_pl.save_seq }; if (g_pl.padfd > 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
+    { uint32_t w3[4] = { dp_playwin_pad(), (uint32_t)g_pl.mute, g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd > 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
     if (btn == 1) {
         int loaded = 0; struct stat qs;
         if (stat(g_pl.quickp, &qs) || qs.st_size <= 0) snprintf(g_pl.msg, sizeof g_pl.msg, "no save yet");
+        else if (play_jump(g_pl.quickp, "quick save")) { loaded = 1; snprintf(g_pl.msg, sizeof g_pl.msg, "loaded"); }
         else { const int keep = g_pl.cur; g_pl.quick = 1; play_start(exe, rom, outdir, keep, un); loaded = 1; snprintf(g_pl.name, sizeof g_pl.name, "quick save"); snprintf(g_pl.msg, sizeof g_pl.msg, "loaded"); }
         g_pl.msg_t = time(NULL);
         if (loaded) return;
@@ -1631,7 +1646,10 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     if (arrow && g_pl.ns > 1) {
         int idx = g_pl.cur + arrow;
         if (idx < 0) idx = (int)g_pl.ns - 1; else if ((size_t)idx >= g_pl.ns) idx = 0;
-        play_start(exe, rom, outdir, idx, un);
+        const char *sp = g_pl.snaps[idx], *sb = sp[0] ? strrchr(sp, '/') : NULL; char label[300];
+        if (sp[0]) snprintf(label, sizeof label, "snap %d/%zu  %s", idx, g_pl.ns - 1, sb ? sb + 1 : sp); else snprintf(label, sizeof label, "power-on");
+        if (sp[0] && play_jump(sp, label)) g_pl.cur = idx;   // the running machine loads it: no process to stop and start
+        else play_start(exe, rom, outdir, idx, un);          // power-on (a fresh machine), or no running player
         return;
     }
     if (g_pl.pid > 0 && waitpid(g_pl.pid, NULL, WNOHANG) == g_pl.pid) g_pl.pid = 0;   // it ended by itself (a crash, a finished run)
@@ -1830,6 +1848,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     pthread_t lm_th; int lm_on = pthread_create(&lm_th, NULL, live_merge_main, &lm) == 0;
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
+        const double tick_t0 = mono_ms();
         // 1. reap
         int inferred = finish_inference(&inference, &un, 0, &reaped_cpu);
         map_dirty |= inferred;
@@ -2210,10 +2229,13 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 }
             }
         }
+        if (getenv("DEEPEEL_TICKPROF")) fprintf(stderr, "deepeel auto: supervision step %.0f ms\n", mono_ms() - tick_t0);
         for (int sl = 0; sl < 2000 / CAMP_WINDOW_MS; sl++) {   // fast RSS watch and live window between two supervision ticks (~2 s)
             usleep(CAMP_WINDOW_MS * 1000);
             if (win_on) {
+                const double dl0 = mono_ms();
                 DpLiveWinStatus status = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
+                if (getenv("DEEPEEL_TICKPROF") && mono_ms() - dl0 > atof(getenv("DEEPEEL_TICKPROF"))) fprintf(stderr, "deepeel auto: draw_live %.0f ms\n", mono_ms() - dl0);
                 if (status == DP_LIVEWIN_CLOSED) {
                     stopping = 1;
                     win_on = 0;
