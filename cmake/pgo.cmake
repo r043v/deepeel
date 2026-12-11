@@ -13,6 +13,9 @@ endif()
 if(NOT JOBS)
   set(JOBS 4)
 endif()
+if(NOT MARCH)
+  set(MARCH native)   # a release for other machines: -DMARCH=x86-64-v2
+endif()
 get_filename_component(OUT "${OUT}" ABSOLUTE)
 set(PROF "${OUT}/profile")
 set(B "${OUT}/obj")   # the same path for both stages: the profile files are named after the objects
@@ -22,8 +25,8 @@ file(REMOVE_RECURSE "${PROF}" "${OUT}/train")
 file(MAKE_DIRECTORY "${PROF}" "${OUT}/train")
 
 # response files: the GB core's own build script passes CMAKE_C_FLAGS as one argument
-file(WRITE "${OUT}/gen.rsp" "-march=native -flto=auto -fprofile-update=atomic -fprofile-generate=${PROF}\n")
-file(WRITE "${OUT}/use.rsp" "-march=native -flto=auto -fprofile-use=${PROF} -fprofile-partial-training -Wno-missing-profile -Wno-coverage-mismatch\n")
+file(WRITE "${OUT}/gen.rsp" "-march=${MARCH} -flto=auto -fprofile-update=atomic -fprofile-generate=${PROF}\n")
+file(WRITE "${OUT}/use.rsp" "-march=${MARCH} -flto=auto -fprofile-use=${PROF} -fprofile-partial-training -Wno-missing-profile -Wno-coverage-mismatch\n")
 
 function(run)
   execute_process(COMMAND ${ARGN} RESULT_VARIABLE r OUTPUT_QUIET ERROR_VARIABLE e)
