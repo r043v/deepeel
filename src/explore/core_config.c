@@ -111,6 +111,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--random-patience") && i + 1 < argc) { c->random_patience = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-min") && i + 1 < argc) { c->snap_min = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--live-frame-ms") && i + 1 < argc) { c->live_frame_ms = (unsigned)atoi(argv[i + 1]); return 2; }
+    if (!strcmp(a, "--pad-file") && i + 1 < argc) { c->pad_file = argv[i + 1]; return 2; }
     if (!strcmp(a, "--live-frame") && i + 1 < argc) { c->live_frame = argv[i + 1]; return 2; }
     if (!strcmp(a, "--tas-summary") && i + 1 < argc) { c->tas_summary = argv[i + 1]; return 2; }
     if (!strcmp(a, "--tas-name") && i + 1 < argc) { c->tas_name = argv[i + 1]; return 2; }

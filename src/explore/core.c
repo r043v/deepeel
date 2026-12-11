@@ -1,4 +1,7 @@
 // core.c: generic exploration kernel over DpMachine + DpIsa (see core.h).
+#include <fcntl.h>
+#include <time.h>
+#include <unistd.h>
 #include "../core/screencmp.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -540,6 +543,17 @@ void run_path(Worker *w, Pending *p) {
                         for (unsigned k = 0; k < cfg->freeze[z].len; k++) m->poke(m, cfg->freeze[z].addr + k, cfg->freeze[z].data[k]);
                 if (!burst) core_watch_publish(cfg, m, f, (uint32_t)(f - sess_f0), (uint32_t)sess_limit);   // the live screen also follows the attract/play sessions
                 if ((attract || rnd) && cfg->live_frame) core_live_frame(cfg, m, f);
+                if (cfg->pad_file && rnd && m->set_input) {   // a human plays: the player window's pad, at the speed of the real machine
+                    static __thread int pfd = -2; static __thread struct timespec due;
+                    if (pfd == -2) { pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due); }
+                    uint32_t pad = 0;
+                    if (pfd >= 0 && pread(pfd, &pad, sizeof pad, 0) != (ssize_t)sizeof pad) pad = 0;
+                    m->set_input(m, pad);
+                    due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
+                    struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
+                    if (nowt.tv_sec > due.tv_sec + 1) due = nowt;   // far behind (a pause): do not run to catch up
+                    else clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, NULL);
+                }
                 vid = ++w->path_id;
                 // B3: play sessions drop live states into the same pool as the movie: a checkpoint every tas_ckpt_every
                 // session frames (bounded by tas_ckpt_cap) continues as a free natural path
@@ -591,7 +605,7 @@ void run_path(Worker *w, Pending *p) {
                         snap_f = f;
                     }
                 }
-                if (rnd && cfg->hot_visits && sh->hot) {   // a stalled run on a place the runs already passed dozens of times is stopped
+                if (rnd && cfg->hot_visits && sh->hot && !cfg->pad_file) {   // a stalled run on a place the runs already passed dozens of times is stopped
                     int64_t hk = m->rom_index(m, m->pc(m));
                     if (hk >= 0) {
                         uint16_t *hc = &sh->hot[((uint32_t)hk >> 6) & ((1u << SITE_BITS) - 1)];
@@ -602,7 +616,7 @@ void run_path(Worker *w, Pending *p) {
                         }
                     }
                 }
-                if (rnd && cfg->random_stall) {   // a random run ends after random_stall frames without a ROM byte (code or data) new to the process
+                if (rnd && cfg->random_stall && !cfg->pad_file) {   // a random run ends after random_stall frames without a ROM byte (code or data) new to the process
                     uint64_t cov = random_progress;
                     uint64_t patience = cfg->random_stall;
                     if (cfg->random_patience && cov)
@@ -610,12 +624,12 @@ void run_path(Worker *w, Pending *p) {
                     if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }
                     else if (f - sess_f0 >= cfg->random_min && f - sess_prog_f >= patience) { RUN_STATS(); loc->session_frames += f - sess_f0; loc->session_stalls++; break; }
                 }
-                if ((attract || play) && sess_limit && f - sess_f0 >= sess_limit) {
+                if ((attract || play) && sess_limit && !cfg->pad_file && f - sess_f0 >= sess_limit) {
                     RUN_STATS();
                     loc->session_frames += f - sess_f0;
                     break;
                 }
-                if (play && (sess_limit || rnd)) {   // a random run needs no frame cap to change pads
+                if (play && (sess_limit || rnd) && !cfg->pad_file) {   // a random run needs no frame cap to change pads
                     // Checkpoint bursts use a reproducible pseudo-random pad
                     // sequence, changing every four frames. Ordinary sessions
                     // retain their deterministic nine-epoch schedule.

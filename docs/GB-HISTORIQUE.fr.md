@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.569.0 : fenêtre de jeu dans la campagne
+
+- La fenêtre live ouvre une seconde fenêtre « deepeel - play » : la machine à sa taille native, jouée au clavier (flèches, Z, X, Entrée, Retour, C/A/S/D/V) ou à la manette USB (croix ou stick gauche, A, B, X, Y, épaules, Start, Back). Les touches ne comptent que fenêtre au premier plan.
+- Une flèche de chaque côté : un clic charge le snapshot suivant (droite) ou précédent (gauche) de la campagne ; l'entrée 0 est la mise sous tension. La liste se rafraîchit toutes les 10 s.
+- Ce que le joueur découvre est fusionné dans l'union comme celui des autres travailleurs (les tuiles montent de même).
+- Noyau : option `--pad-file FICHIER` (masque `DP_IN_*` lu à chaque trame, cadence temps réel, aucune fin sur stagnation). Désactivable avec `DEEPEEL_NO_PLAY=1`. Sauvegarde manuelle non encore branchée : les snapshots de la campagne servent de points de chargement.
+- Observation : sous pilote vidéo factice, le joueur tient ~60 trames/s (599 trames en 10 s sur Mario Land) ; l'essai visuel et la manette réels restent à faire sur un affichage.
+
 ## 0.564.0 : rejeux de films
 
 - Un film arrêté avant sa fin écrit quand même son rapport (`interrupted=1`) et son image de synthèse : trame atteinte, écrans, dernier octet nouveau. La campagne le rejoue au lancement suivant.

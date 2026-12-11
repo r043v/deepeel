@@ -13,7 +13,7 @@ atteints), `ds` (remplissage de 32 octets identiques ou plus).
 ## Commentaires pour la relecture humaine
 
 - Automatiques : nombre de passages et provenance de chaque instruction, nom du registre matériel touché (lu ou écrit),
-  références croisées sur chaque étiquette, et `[à relire]` pour le code suspect, atteint par le flot statique
+  références croisées sur chaque étiquette, et `[review]` pour le code suspect, atteint par le flot statique
   seulement, ou dont la longueur diverge entre le désassembleur et le flot.
 - `--review FILE` écrit ces lieux à relire dans la syntaxe des notes.
 - `--notes FILE` : une ligne par note, `BB:AAAA ; texte` (commentaire `;; ` au-dessus de la ligne) ou

@@ -18,6 +18,7 @@
 #include "../core/sha1.h"
 #include "../core/shquote.h"
 #include <dirent.h>
+#include <glob.h>
 #include <strings.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -1447,6 +1448,13 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
 
 // Live merge thread: folds each running child's live flags into the unions off the supervisor/window thread
 // (decompression and the 28 MB ORs no longer stall the blit).  A file is read again only when its mtime moved.
+typedef struct {
+    int on, gen, cur, started; pid_t pid; int padfd;
+    char live[1100], prev_live[1100], lfr[1100], padf[1100], sdir[1250], log[1300], name[300];
+    char **snaps; time_t *mt; size_t ns, cap; time_t listed;
+    LiveFrame lf; uint64_t shown;
+} Player;
+static Player g_pl;
 typedef struct { Task *tk; const Stack *stk; Union *un, *other; const Movie *mv; size_t nm; volatile int stop, other_new; } LiveMerge;
 static void *live_merge_main(void *arg) {
     LiveMerge *m = arg;
@@ -1462,6 +1470,13 @@ static void *live_merge_main(void *arg) {
             t->live_stamp = st; t->gain += a;
             if (a && sib) m->other_new = 1;
             usleep(40000);   // one worker at a time, spaced out: no burst of 28 MB reads
+        }
+        if (g_pl.on && g_pl.live[0]) {   // the player's discoveries count like any worker's
+            struct stat ls;
+            if (!stat(g_pl.live, &ls)) {
+                static long long stamp; long long st = (long long)ls.st_mtim.tv_sec * 1000000000LL + ls.st_mtim.tv_nsec;
+                if (st != stamp) { stamp = st; merge_flags(m->un, g_pl.live); }
+            }
         }
         for (int k = 0; k < 5 && !m->stop; k++) usleep(100000);
     }
@@ -1493,6 +1508,112 @@ int dp_auto_state(const char *outdir, const char *name) {
     snprintf(to, sizeof to, "%s/stack.tsv.%s", outdir, ver[0] ? ver : "unknown");
     if (!rename(from, to)) fprintf(stderr, "deepeel auto: coverage written by deepeel %s, this is %s: exploring again (old stack kept as %s)\n", ver[0] ? ver : "?", DEEPEEL_VERSION, to);
     return 0;
+}
+
+// ---- the hands-on player: a second window, one machine the user plays with the keyboard or a USB pad ----
+// The machine is a child like the others (a single random run, observed, its discoveries merged into the union), except that
+// its pad is the player window's (--pad-file) and it runs at the real speed. The arrows on each side of the screen restart it
+// from the previous or the next snapshot of the campaign (the first entry is the power-on state).
+typedef struct { char *path; time_t mt; } SnapRef;
+static int cmp_snapref(const void *a, const void *b) {
+    const SnapRef *x = a, *y = b;
+    return (x->mt > y->mt) - (x->mt < y->mt);
+}
+// every snapshot file the campaign has made so far, oldest first; entry 0 is the power-on state
+static void play_list(const char *outdir) {
+    char pat[1300]; snprintf(pat, sizeof pat, "%s/data/*/snaps/*.state", outdir);
+    glob_t g; SnapRef *r = NULL; size_t n = 0;
+    if (!glob(pat, 0, NULL, &g)) {
+        r = calloc(g.gl_pathc ? g.gl_pathc : 1, sizeof *r);
+        for (size_t i = 0; r && i < g.gl_pathc; i++) {
+            struct stat st; if (stat(g.gl_pathv[i], &st) || st.st_size <= 0) continue;
+            r[n].path = strdup(g.gl_pathv[i]); r[n].mt = st.st_mtime; n++;
+        }
+        globfree(&g);
+    }
+    if (r) qsort(r, n, sizeof *r, cmp_snapref);
+    char *cur = g_pl.cur > 0 && (size_t)g_pl.cur < g_pl.ns ? strdup(g_pl.snaps[g_pl.cur]) : NULL;
+    for (size_t i = 1; i < g_pl.ns; i++) free(g_pl.snaps[i]);
+    if (g_pl.cap < n + 1) { g_pl.cap = n + 64; g_pl.snaps = realloc(g_pl.snaps, g_pl.cap * sizeof *g_pl.snaps); g_pl.mt = realloc(g_pl.mt, g_pl.cap * sizeof *g_pl.mt); }
+    if (!g_pl.ns) { g_pl.snaps[0] = strdup(""); g_pl.mt[0] = 0; }
+    g_pl.ns = n + 1;
+    for (size_t i = 0; i < n; i++) { g_pl.snaps[i + 1] = r[i].path; g_pl.mt[i + 1] = r[i].mt; }
+    if (cur) {   // the list grew behind the running snapshot: keep the index pointing at it
+        for (size_t i = 1; i < g_pl.ns; i++) if (!strcmp(g_pl.snaps[i], cur)) g_pl.cur = (int)i;
+        free(cur);
+    }
+    free(r);
+    g_pl.listed = time(NULL);
+}
+static void play_stop(Union *un) {
+    if (g_pl.pid > 0) { stop_child(g_pl.pid, 1); g_pl.pid = 0; }
+    if (un && g_pl.live[0]) { merge_flags(un, g_pl.live); snprintf(g_pl.prev_live, sizeof g_pl.prev_live, "%s", g_pl.live); unlink(g_pl.live); }
+}
+static void play_start(const char *exe, const char *rom, const char *outdir, int idx, Union *un) {
+    play_stop(un);
+    g_pl.cur = idx;
+    g_pl.gen++;
+    snprintf(g_pl.live, sizeof g_pl.live, "/dev/shm/deepeel-%d-p%d.flags", (int)getpid(), g_pl.gen);
+    snprintf(g_pl.lfr, sizeof g_pl.lfr, "/dev/shm/deepeel-%d-play.frame", (int)getpid());
+    snprintf(g_pl.padf, sizeof g_pl.padf, "/dev/shm/deepeel-%d-play.pad", (int)getpid());
+    snprintf(g_pl.sdir, sizeof g_pl.sdir, "%s/play/state%d", outdir, g_pl.gen);
+    snprintf(g_pl.log, sizeof g_pl.log, "%s/play/log%d.txt", outdir, g_pl.gen);
+    char pd[1300]; snprintf(pd, sizeof pd, "%s/play", outdir); mkdirs(pd); mkdirs(g_pl.sdir);
+    if (g_pl.padfd <= 0) { g_pl.padfd = open(g_pl.padf, O_RDWR | O_CREAT | O_TRUNC, 0666); }
+    uint32_t zero = 0; if (g_pl.padfd > 0) { if (pwrite(g_pl.padfd, &zero, sizeof zero, 0) != (ssize_t)sizeof zero) {} }
+    unlink(g_pl.lfr);
+    char *av[64]; int n = 0;
+#define A(x) av[n++] = (char *)(x)
+    A(exe); PLAT_CLI(av, n); A(rom);
+    A("--jobs"); A("1"); A("--max-total"); A(HUGE_STEPS); A("--queue-max"); A("64");
+    A("--state-dir"); A(g_pl.sdir); A("--lean-state"); A("--no-frontier"); A("--spool-max"); A("268435456");
+    A("--live-flags"); A(g_pl.live); A("--live-frame"); A(g_pl.lfr); A("--live-frame-ms"); A("16");
+    A("--observe"); A("--no-closure"); A("--no-tas-ckpt"); A("--no-tas-jitter"); A("--fabricated-forced");
+    A("--random"); A("1"); A("--no-infer"); A("--no-spec"); A("--no-start-attract");
+    A("--pad-file"); A(g_pl.padf);
+    if (g_pl.snaps[idx][0]) { A("--from-state"); A(g_pl.snaps[idx]); }
+    for (int i = 0; i < g_nchild_args; i++) A(g_child_args[i]);
+#undef A
+    av[n] = NULL;
+    g_pl.pid = spawn(exe, av, g_pl.log);
+    if (g_pl.pid < 0) g_pl.pid = 0;
+    const char *b = g_pl.snaps[idx][0] ? strrchr(g_pl.snaps[idx], '/') : NULL;
+    if (g_pl.snaps[idx][0]) snprintf(g_pl.name, sizeof g_pl.name, "snap %d/%zu  %s", idx, g_pl.ns - 1, b ? b + 1 : g_pl.snaps[idx]);
+    else snprintf(g_pl.name, sizeof g_pl.name, "power-on");
+}
+// one tick of the player window: the pad out, the arrows in, the child's last screen on the canvas
+static void play_tick(const char *exe, const char *rom, const char *outdir, Union *un) {
+    if (!g_pl.on) return;
+    if (!g_pl.started) {
+        play_list(outdir);
+        play_start(exe, rom, outdir, 0, un);
+        g_pl.started = 1;
+    } else if (time(NULL) - g_pl.listed >= 10) play_list(outdir);
+    uint32_t pad = dp_playwin_pad();
+    if (g_pl.padfd > 0) { if (pwrite(g_pl.padfd, &pad, sizeof pad, 0) != (ssize_t)sizeof pad) {} }
+    int arrow = dp_playwin_arrow();
+    if (arrow && g_pl.ns > 1) {
+        int idx = g_pl.cur + arrow;
+        if (idx < 0) idx = (int)g_pl.ns - 1; else if ((size_t)idx >= g_pl.ns) idx = 0;
+        play_start(exe, rom, outdir, idx, un);
+        return;
+    }
+    if (g_pl.pid > 0 && waitpid(g_pl.pid, NULL, WNOHANG) == g_pl.pid) g_pl.pid = 0;   // it ended by itself (a crash, a finished run)
+    if (!read_live_frame(g_pl.lfr, &g_pl.lf) || !g_pl.lf.px) return;
+    enum { AW = DP_PLAYWIN_ARROW_W, FOOT = 12 };
+    DpCanvas *c = dp_canvas_new((int)g_pl.lf.w + 2 * AW, (int)g_pl.lf.h + FOOT, 0xff15151au);
+    if (!c) return;
+    dp_canvas_tile(c, AW, 0, (int)g_pl.lf.w, (int)g_pl.lf.h, g_pl.lf.px, (int)g_pl.lf.w, (int)g_pl.lf.h);
+    const int cy = (int)g_pl.lf.h / 2;
+    for (int i = 0; i < 10; i++) {   // the arrows: a triangle on each side, dim when there is nowhere to go
+        const uint32_t col = g_pl.ns > 1 ? 0xff96c8ffu : 0xff505058u;
+        dp_canvas_rect(c, 6 + i, cy - (10 - i), 1, 2 * (10 - i) + 1, col);                              // left, pointing left
+        dp_canvas_rect(c, (int)g_pl.lf.w + 2 * AW - 7 - i, cy - (10 - i), 1, 2 * (10 - i) + 1, col);   // right, pointing right
+    }
+    char l[400]; snprintf(l, sizeof l, "%s  frame %llu", g_pl.name, (unsigned long long)g_pl.lf.frame);
+    dp_canvas_text(c, 2, (int)g_pl.lf.h + 2, l, 1, 0xffc8c8d0u);
+    dp_playwin_show(c, "deepeel - play");
+    dp_canvas_free(c);
 }
 
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
@@ -2041,6 +2162,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     break;
                 }
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
+                g_pl.on = win_on && status == DP_LIVEWIN_SHOWN && !getenv("DEEPEEL_NO_PLAY");
+                play_tick(exe, rom, outdir, &un);
             }
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && !tk[i].over_t) {
                 size_t rss = proc_rss(tk[i].pid); if (rss > tk[i].rss_peak) tk[i].rss_peak = rss;
@@ -2056,6 +2179,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
     if (lm_on) { lm.stop = 1; pthread_join(lm_th, NULL); lm_on = 0; }
+    g_pl.on = 0; play_stop(&un);   // the player's last discoveries join the union before it is saved
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].scout && !tk[i].done) eat_partial_file(&un, tk[i].rep);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && !tk[i].scout) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
