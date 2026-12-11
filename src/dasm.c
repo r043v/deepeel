@@ -7,7 +7,7 @@
 //   - db           : data the game read, or bytes nothing reached ("non atteint")
 //   - ds           : long padding runs
 // Comments for the human reviewer: automatic ones (provenance, hardware
-// register names, cross references, "[à relire]" marks) and a notes file
+// register names, cross references, "[review]" marks) and a notes file
 // (`--notes`) whose comments and label names are merged by address, so the
 // annotations survive a regeneration.  `--review` writes the list of the
 // places a human should look at, in the notes syntax (a ready-made template).
@@ -242,7 +242,7 @@ static void label_name(const Ctx *c, size_t i, char *out, size_t n) {
 }
 
 static void review(Ctx *c, size_t i, const char *why) {
-    if (c->review) fprintf(c->review, "%02x:%04x ; [à relire] %s\n", bank_of(c, i), c->cpu[i], why);
+    if (c->review) fprintf(c->review, "%02x:%04x ; [review] %s\n", bank_of(c, i), c->cpu[i], why);
 }
 
 static void emit_notes(Ctx *c, size_t i) {
@@ -258,9 +258,9 @@ static void emit_instruction(Ctx *c, size_t i, uint64_t *n_insn, uint64_t *n_rev
     int len = c->len[i];
     char tag[200]; tag[0] = 0;
     const char *why = NULL;
-    if (f & 16) why = "code suspect (marche probable, non prouvée)";
-    else if ((f & 4) && !(f & 1)) why = "atteint par le flot statique seulement, jamais exécuté";
-    else if (dl && dl != len) why = "longueur du désassembleur et du flot divergentes";
+    if (f & 16) why = "suspect code (probable walk, not proven)";
+    else if ((f & 4) && !(f & 1)) why = "reached by static flow only, never executed";
+    else if (dl && dl != len) why = "disassembler and flow lengths differ";
     if (c->lab[i]) {
         char nm[96]; label_name(c, i, nm, sizeof nm);
         fprintf(c->out, "\n");
@@ -272,7 +272,7 @@ static void emit_instruction(Ctx *c, size_t i, uint64_t *n_insn, uint64_t *n_rev
         fprintf(c->out, "\n");
     } else emit_notes(c, i);
     // proven provenance and the hardware register touched
-    if (f & 1) snprintf(tag, sizeof tag, "exécuté ×%u%s", c->hits[i], (f & 4) ? " (chemin forcé)" : "");
+    if (f & 1) snprintf(tag, sizeof tag, "executed x%u%s", c->hits[i], (f & 4) ? " (forced path)" : "");
     else if (f & 16) snprintf(tag, sizeof tag, "suspect");
     else snprintf(tag, sizeof tag, "statique");
     DpMemOp mo; memset(&mo, 0, sizeof mo);
@@ -281,11 +281,11 @@ static void emit_instruction(Ctx *c, size_t i, uint64_t *n_insn, uint64_t *n_rev
         const DpIoReg *r = reg_at(c, mo.addr);
         if (r) {
             size_t l = strlen(tag);
-            snprintf(tag + l, sizeof tag - l, " ; registre %s (%s)%s", r->name, r->category,
-                     mo.access == DP_MA_WRITE ? " écrit" : mo.access == DP_MA_READ ? " lu" : "");
+            snprintf(tag + l, sizeof tag - l, " ; register %s (%s)%s", r->name, r->category,
+                     mo.access == DP_MA_WRITE ? " written" : mo.access == DP_MA_READ ? " read" : "");
         }
     }
-    if (why) { size_t l = strlen(tag); snprintf(tag + l, sizeof tag - l, " ; [à relire] %s", why); review(c, i, why); (*n_review)++; }
+    if (why) { size_t l = strlen(tag); snprintf(tag + l, sizeof tag - l, " ; [review] %s", why); review(c, i, why); (*n_review)++; }
     char hex[48]; hex[0] = 0;
     for (int b = 0; b < len; b++) snprintf(hex + b * 3, sizeof hex - (size_t)b * 3, "%02x ", c->rom[i + (size_t)b]);
     fprintf(c->out, "    %02x:%04x  %-18s %-28s ; %s\n", bank_of(c, i), c->cpu[i], hex, dl ? text : "(?)", tag);
@@ -310,9 +310,9 @@ static size_t emit_data(Ctx *c, size_t i, uint64_t *n_data, uint64_t *n_unreache
     if (j == i) j = i + 1;
     emit_notes(c, i);
     if (c->sys->id[0] == 'g' && c->sys->id[1] == 'b' && i >= 0x100 && i < 0x150)
-        fprintf(c->out, "; en-tête de la cartouche (logo, titre, type de mapper, tailles, sommes de contrôle)\n");
+        fprintf(c->out, "; cartridge header (logo, title, mapper type, sizes, checksums)\n");
     fprintf(c->out, "; %02x:%04x  %zu octet%s %s\n", bank_of(c, i), c->cpu[i], j - i, j - i > 1 ? "s" : "",
-            is_data ? "de données lues par le jeu" : "non atteints (ni exécutés ni lus)");
+            is_data ? "read by the game" : "unreached (neither executed nor read)");
     for (size_t p = i; p < j;) {
         size_t run = 1;
         while (p + run < j && c->rom[p + run] == c->rom[p]) run++;
@@ -519,8 +519,8 @@ int dp_dasm_main(int argc, char **argv) {
     c.out = out_path && !split_dir ? fopen(out_path, "w") : stdout;
     if (!c.out) { fprintf(stderr, "deepeel dasm: cannot write %s\n", out_path); return 1; }
     if (review_path && !(c.review = fopen(review_path, "w"))) { fprintf(stderr, "deepeel dasm: cannot write %s\n", review_path); return 1; }
-    if (c.review) fprintf(c.review, "# deepeel dasm --review : lieux à relire, syntaxe du fichier --notes\n"
-                                    "# `BB:AAAA ; texte` = commentaire au-dessus de la ligne, `BB:AAAA = nom` = nom d'étiquette\n");
+    if (c.review) fprintf(c.review, "# deepeel dasm --review : places to review, in the --notes file syntax\n"
+                                    "# `BB:AAAA ; text` = comment above the line, `BB:AAAA = name` = label name\n");
 
     pass_structure(&c);
 
@@ -532,21 +532,21 @@ int dp_dasm_main(int argc, char **argv) {
         if (!c.out) { fprintf(stderr, "deepeel dasm: cannot write %s\n", ip); return 1; }
     }
     fprintf(c.out,
-        "; deepeel dasm — %s — %s (ISA %s), %zu octets\n"
-        "; Listing de lecture : rien n'est assemblé ni exécuté. Chaque octet de la ROM apparaît une fois.\n"
-        "; Classement d'après la couverture %s (%llu lignes) : instruction = code prouvé (exécuté, ou atteint par le flot statique),\n"
-        ";   db = données lues par le jeu ou octets que rien n'a atteints, ds = remplissage.\n"
-        "; Les nombres de passages sont des observations de l'outil (machine concrète, RAM à zéro), pas des mesures de matériel.\n"
-        "; Les octets « non atteints » ne sont pas prouvés inutiles : l'exploration ne les a pas vus.\n"
-        "; Les commentaires `;; ` viennent du fichier de notes ; `[à relire]` marque ce qu'un humain doit confirmer.\n"
-        "; Adresses affichées : banque:adresse CPU ; les étiquettes ne sont posées que pour les cibles résolues dans la même banque ou la banque 0.\n",
+        "; deepeel dasm — %s — %s (ISA %s), %zu bytes\n"
+        "; Reading listing: nothing is assembled or executed. Every ROM byte appears once.\n"
+        "; Classified from coverage %s (%llu lines): instruction = proven code (executed, or reached by static flow),\n"
+        ";   db = data read by the game or bytes nothing reached, ds = fill.\n"
+        "; Hit counts are observations of the tool (concrete machine, zeroed RAM), not hardware measurements.\n"
+        "; \"Unreached\" bytes are not proven useless: the exploration did not see them.\n"
+        "; `;; ` comments come from the notes file; `[review]` marks what a human must confirm.\n"
+        "; Addresses shown as bank:CPU address.\n",
         rom_path, sys->id, c.isa->name, size, cov_path, (unsigned long long)lines);
 
 
     uint64_t n_insn = 0, n_review = 0, n_data = 0, n_unreached = 0;
     size_t i = 0, unit = sys->linear ? 0x10000 : 0x4000;
     FILE *index = NULL;
-    if (split_dir) { index = c.out; fprintf(index, ";\n; un fichier par %s :\n", sys->linear ? "tranche de 64 Kio" : "banque de 16 Kio"); }
+    if (split_dir) { index = c.out; fprintf(index, ";\n; one file per %s:\n", sys->linear ? "64 KiB slice" : "16 KiB bank"); }
     size_t cur_unit = (size_t)-1;
     while (i < size) {
         if (split_dir && i / unit != cur_unit) {
@@ -555,7 +555,7 @@ int dp_dasm_main(int argc, char **argv) {
             char bp[1300]; snprintf(bp, sizeof bp, "%s/bank_%02zx.asm", split_dir, cur_unit);
             c.out = fopen(bp, "w");
             if (!c.out) { fprintf(stderr, "deepeel dasm: cannot write %s\n", bp); return 1; }
-            fprintf(c.out, "; deepeel dasm — %s — %s %02zx (octets %zx-%zx de la ROM)\n", rom_path, sys->linear ? "tranche" : "banque", cur_unit, cur_unit * unit, cur_unit * unit + unit - 1);
+            fprintf(c.out, "; deepeel dasm — %s — %s %02zx (ROM bytes %zx-%zx)\n", rom_path, sys->linear ? "slice" : "bank", cur_unit, cur_unit * unit, cur_unit * unit + unit - 1);
             fprintf(index, ";   bank_%02zx.asm\n", cur_unit);
         }
         if (c.len[i]) { emit_instruction(&c, i, &n_insn, &n_review); i += c.len[i]; continue; }
@@ -564,7 +564,7 @@ int dp_dasm_main(int argc, char **argv) {
         i = emit_data(&c, i, &n_data, &n_unreached);
     }
     if (split_dir) { fclose(c.out); c.out = index; }
-    fprintf(c.out, "\n; fin : %llu instructions, %llu octets de données lues, %llu octets non atteints, %llu lieux à relire\n",
+    fprintf(c.out, "\n; end: %llu instructions, %llu data bytes read, %llu unreached bytes, %llu places to review\n",
             (unsigned long long)n_insn, (unsigned long long)n_data, (unsigned long long)n_unreached, (unsigned long long)n_review);
     if (out_path || split_dir) fclose(c.out);
     if (c.review) fclose(c.review);
