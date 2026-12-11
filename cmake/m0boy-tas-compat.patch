@@ -1027,10 +1027,13 @@
      core_invalidate();
  
      map_pages();
-@@ -2628,6 +3122,35 @@
-     io(&gbl_ie, sizeof(gbl_ie), ctx);
-     io(&mbc, sizeof(mbc), ctx);
-     io(&gbl_timer_state, sizeof(gbl_timer_state), ctx);
+@@ -2686,10 +3180,46 @@
+     (void)load;
+ }
+ 
++/* Timing compatibility state, after everything the unpatched runtime saves:
++ * its state is a prefix of this one, so a PC build loads these snapshots. */
++static void compat_state_io(gbl_state_fn io, void *ctx, int load) {
 +#if defined(GBL_DEEPEEL_DMA_HOOK)
 +    io(&serial_bits, sizeof(serial_bits), ctx);
 +    io(&gbl_deepeel_serial_received, sizeof(gbl_deepeel_serial_received), ctx);
@@ -1060,9 +1063,17 @@
 +    io(&dma_psrc, sizeof(dma_psrc), ctx);
 +    io(&dma_pat, sizeof(dma_pat), ctx);
 +#endif
-     io(&buttons, sizeof(buttons), ctx);
-     io(&gbl_frame, sizeof(gbl_frame), ctx);
- #if GBL_RTC && GBL_MBC == 3 && !defined(ESP8266)
++    gbl_ppu_compat_state_io(io, ctx, load);
++}
++
+ void gbl_state_io(gbl_state_fn io, void *ctx, int load) {
+     state_mem(io, ctx, load);
+     gbl_ppu_state_io(io, ctx, load);
+     gbl_apu_state_io(io, ctx, load);
++    compat_state_io(io, ctx, load);
+     if (!load) return;
+     map_pages();
+ #if GBL_LOOKUP_CACHE
 --- a/gbl_cpu.c
 +++ b/gbl_cpu.c
 @@ -294,7 +294,11 @@
@@ -1146,7 +1157,11 @@
          gbl_rom_fetch = 1;
 --- a/gbl_internal.h
 +++ b/gbl_internal.h
-@@ -63,7 +63,7 @@
+@@ -60,10 +60,11 @@
+ 
+ /* Save states: each module streams its state through io (gbl_state_io). */
+ void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load);
++void gbl_ppu_compat_state_io(gbl_state_fn io, void *ctx, int load);
  void gbl_apu_state_io(gbl_state_fn io, void *ctx, int load);
  
  int gbl_irq_enter(void);     /* push PC and vector if IME and pending */
@@ -1810,10 +1825,12 @@
      stat_refresh();
      P.spr_ly = 0xFF;
      bg_pairs_bgp = -1;
-@@ -1417,6 +1807,20 @@
+@@ -1415,6 +1805,24 @@
+ 
+ /* Save states (gbl_state_io of gbl_core.c): the line state machine; after
   * a load, everything derived from VRAM, OAM and the registers is voided. */
- void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load) {
-     io(&gbl_ppu_state, sizeof(gbl_ppu_state), ctx);
++void gbl_ppu_compat_state_io(gbl_state_fn io, void *ctx, int load) {
++    (void)load;
 +#if GBL_CGB
 +    io(&gam_cgb, sizeof(gam_cgb), ctx);
 +#endif
@@ -1828,10 +1845,12 @@
 +    io(&gam_stage, sizeof(gam_stage), ctx);
 +    io(&gam_a, sizeof(gam_a), ctx);
 +    io(&q153, sizeof(q153), ctx);
++}
++
+ void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load) {
+     io(&gbl_ppu_state, sizeof(gbl_ppu_state), ctx);
      if (!load) return;
-     P.evt_dirty = 1;
-     P.moved = 1;
-@@ -1437,3 +1841,4 @@
+@@ -1437,3 +1845,4 @@
  #endif
      update_due();
  }
