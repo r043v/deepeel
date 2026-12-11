@@ -1,6 +1,10 @@
 #include "deepeel.h"
 #include "core/dputil.h"
 #include "core/dpmasks.h"
+#include "explore/auto.h"
+#include <errno.h>
+#include <stdint.h>
+#include <sys/wait.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,14 +41,88 @@ int dp_desync_hw(int argc, char **argv);
 int dp_desync_spins(int argc, char **argv);
 int dp_desync_ng_events(int argc, char **argv);
 
+static const char *m0boy_path(void) {
+    const char *m0boy = getenv("DEEPEEL_M0BOY");
+    return m0boy ? m0boy : DEEPEEL_M0BOY_DIR "/build/bin/m0boy";
+}
+
+static int read_all(int fd, void *data, size_t n) {
+    for (uint8_t *p = data; n;) {
+        const ssize_t got = read(fd, p, n);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) return 0;
+        p += got; n -= (size_t)got;
+    }
+    return 1;
+}
+
+static int write_file_atomic(const char *path, const void *data, size_t n) {
+    char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    return du_write_file(tmp, data, n) && !rename(tmp, path);
+}
+
+// deepeel scout-run BINARY STATES SNAPDIR SCREEN REPORT SECONDS SEED: the campaign's side of a native scout (a game
+// m0boy built).  Its pipe carries records of u32 tag, u32 length, bytes (m0boy's m0_partial_cov.h): the code it had to
+// interpret goes to REPORT, its screen to SCREEN for the live window, the states it reached to SNAPDIR.
+static int cmd_scout_run(char **a) {
+    const char *snaps = a[2], *screen = a[3], *report = a[4];
+    char *binary = realpath(a[0], NULL), *states = realpath(a[1], NULL);   // the game runs from inside SNAPDIR
+    if (!binary || !states) { perror(binary ? a[1] : a[0]); free(binary); free(states); return 1; }
+    int fd[2];
+    if (pipe(fd)) { perror("pipe"); return 1; }
+    const pid_t pid = fork();
+    if (pid < 0) { perror("fork"); return 1; }
+    if (!pid) {
+        close(fd[0]);
+        char n[16]; snprintf(n, sizeof n, "%d", fd[1]);
+        setenv("M0_SCOUT_FD", n, 1); setenv("M0_TRAIN_STATES", states, 1);
+        setenv("M0_SCOUT_SECS", a[5], 1); setenv("M0_TRAIN_SEED", a[6], 1);
+        setenv("M0_TURBO", "1", 1); setenv("SDL_VIDEODRIVER", "dummy", 1); setenv("SDL_AUDIODRIVER", "dummy", 1);
+        if (chdir(snaps)) _exit(126);   // whatever the game writes stays in the campaign
+        execl(binary, binary, (char *)NULL);
+        perror(binary);
+        _exit(127);
+    }
+    close(fd[1]);
+    FILE *out = fopen(report, "a");
+    uint8_t *data = NULL;
+    size_t room = 0;
+    unsigned found = 0, saved = 0, records = 0;
+    uint32_t head[2];
+    while (out && read_all(fd[0], head, sizeof head) && head[1] < (64u << 20)) {
+        if (head[1] > room) {
+            uint8_t *grown = realloc(data, head[1]);
+            if (!grown) break;
+            data = grown; room = head[1];
+        }
+        if (!read_all(fd[0], data, head[1])) break;
+        records++;
+        if (head[0] == 'H' || head[0] == 'C') {
+            fwrite(data, 1, head[1], out); fflush(out);
+            found += head[0] == 'C';
+        } else if (head[0] == 'F') write_file_atomic(screen, data, head[1]);
+        else if (head[0] == 'S' && saved < 64) {
+            char path[1200]; snprintf(path, sizeof path, "%s/d%u-%u-%u.state", snaps, found, saved, saved);
+            saved += write_file_atomic(path, data, head[1]);
+        }
+    }
+    if (out) fclose(out);
+    free(data);
+    close(fd[0]);
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    fprintf(stderr, "scout: %u instructions, %u states\n", found, saved);
+    free(binary); free(states);
+    return !records ? 1 : WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+
 // The end of `deepeel ROM`: m0boy recompiles the game from this coverage, trains the build on the snapshots and packs it.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
     static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp" };
     size_t i = 0;
     while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
     if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
-    const char *m0boy = getenv("DEEPEEL_M0BOY");
-    if (!m0boy) m0boy = DEEPEEL_M0BOY_DIR "/build/bin/m0boy";
+    const char *m0boy = m0boy_path();
     if (access(m0boy, X_OK)) { fprintf(stderr, "deepeel: %s is not built, no binary (set DEEPEEL_M0BOY or pass --no-build); coverage is in %s/\n", m0boy, outdir); return 1; }
     char out[1100]; snprintf(out, sizeof out, "%s.m0boy", name);
     fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);
@@ -55,7 +133,9 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
 }
 
 int main(int argc, char **argv) {
+    if (argc == 9 && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2);
     deepeel_after_campaign(build_recompiled);
+    if (!access(m0boy_path(), X_OK)) dp_auto_set_scout(m0boy_path());
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
     if (!strcmp(argv[2], "explain")) return dp_desync_explain(argc - 3, argv + 3);
     if (!strcmp(argv[2], "log")) return dp_desync_log(argc - 3, argv + 3);

@@ -112,6 +112,13 @@ the instructions it had to interpret. Running `deepeel ROM` again reads those
 files (beside the ROM, in the campaign directory, in `<name>.m0boy/`) into the
 coverage map, and the next build compiles them.
 
+**Native scout** (GB, GBC, NES). When the code coverage of a `deepeel ROM`
+campaign levels off (movies finished), the game is recompiled from what was
+found and half of the workers play that binary from the campaign's snapshots.
+It streams what it still has to interpret, its screen (a tile like the others)
+and its machine states back through a pipe; the instrumented workers resume
+from those states.
+
 ## Documentation
 
 The coverage standard common to all platforms is

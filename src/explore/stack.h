@@ -34,6 +34,7 @@ typedef struct {
     uint64_t target_dist;           // distance from the snapshot's nearest recorded access to the target block
     int targeting;                  // selected through the target quota rather than broad exploration
     unsigned target_remaining;     // unresolved bytes in the sector when this run started
+    int scout;                     // not an exploration: the native build of the game, playing for the campaign
 } Task;
 enum { K_MOVIE = 1, K_FORK = 2, K_BOOT = 3, K_RANDOM = 4, K_SPLICE = 5, K_IDLE = 6, K_KINDS = 7 };
 static inline int is_film(const Task *t) { return t->kind == K_MOVIE || t->kind == K_BOOT; }

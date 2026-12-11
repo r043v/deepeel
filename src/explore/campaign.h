@@ -83,6 +83,11 @@
 #define CAMP_HEAVY_RSS         (600ull << 20)   /* same, fork exploration */
 #define CAMP_STOP_SECS         30       /* a stop waits this long for the children, then kills them */
 
+/* Native scout: the game recompiled during the campaign, playing from its snapshots. */
+#define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
+#define CAMP_SCOUT_SECS       300       /* one scout run */
+#define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
+
 /* ---- queues and disk ---- */
 #define CAMP_QUEUE_EXPLORE     1500
 #define CAMP_QUEUE_BYTES       (384ull << 20)   /* RAM held by an exploration's queued states: the count follows the state size (GB CGB: 680 KiB) */

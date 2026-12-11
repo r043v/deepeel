@@ -187,7 +187,7 @@ int stack_save(const Stack *s, const char *path) {
     for (size_t i = 0; i < s->nt; i++) {
         const Task *t = &s->tk[i];
         const int done = t->done && !t->cut;
-        if (done && !is_film(t)) continue;   // played items are in the coverage and the statistics
+        if (t->scout || (done && !is_film(t))) continue;   // played items are in the coverage and the statistics; scouts are rebuilt
         fprintf(f, "task\t%d\t%d\t%u\t%u\t%u\t%zu\t%u\t%u\t%d\t%s\t%s\t%d\n", t->kind, done, t->frame, t->pass, t->first, t->score, t->depth, t->key, t->shrink, s->name[t->movie], t->snap, t->target_only);
     }
     if (fflush(f) || ferror(f)) { fclose(f); remove(tmp); return 0; }
