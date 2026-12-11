@@ -1,6 +1,9 @@
 // The generic watch of `deepeel desync run --watch`: reference producers publish into the shared framebuffer feed
 // (src/explore/md_ref_feed.h) that the m0boy window shows next to its own screen.  No script, no Python.
 #define _GNU_SOURCE
+#ifdef _WIN32
+#include "compat/proc.h"
+#endif
 #include "desync_watch.h"
 #include "platforms.h"
 #include "dppng.h"

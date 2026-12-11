@@ -66,7 +66,7 @@ deepeel dis rom.gb 2:4000 12
 `deepeel game.gb` runs a campaign (TAS movies when TASVideos has them, attract
 mode, random pad runs restarted from snapshots) into `<name>.deepeel/`, then
 recompiles the game with the m0boy recompiler linked into it, trains the build
-on those snapshots (PGO) and writes `<name>.m0boy/`. The campaign ends at exhaustion, on Ctrl-C
+on those snapshots (PGO) and writes `<name>.deepeel/build/`. The campaign ends at exhaustion, on Ctrl-C
 or a closed window (the build then follows), after `--time` seconds, or after
 15 minutes without a new ROM byte. The automatic build exists for GB/GBC, NES,
 PC Engine, Mega Drive, SG-1000/GG/SMS/MSX and NGP; snapshot training only for
@@ -113,7 +113,7 @@ and records the sessions that extend the next coverage.
 
 A generated binary run with `M0_COVERAGE=1` writes `<binary>.partial.cov`,
 the instructions it had to interpret. Running `deepeel ROM` again reads those
-files (beside the ROM, in the campaign directory, in `<name>.m0boy/`) into the
+files (beside the ROM, in the campaign directory, in `<name>.deepeel/build/`) into the
 coverage map, and the next build compiles them.
 
 **Native scout** (GB, GBC, NES). When the code coverage of a `deepeel ROM`

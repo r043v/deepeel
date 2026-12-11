@@ -1,0 +1,341 @@
+// Windows only (see posix_win.h): the POSIX calls the sources use, over the Win32 API.
+#ifdef _WIN32
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <stdio.h>
+
+void *memmem(const void *h, size_t hl, const void *n, size_t nl) {
+    if (!nl) return (void *)h;
+    for (const unsigned char *p = h; hl >= nl; p++, hl--)
+        if (*p == *(const unsigned char *)n && !memcmp(p, n, nl)) return (void *)p;
+    return NULL;
+}
+char *strcasestr(const char *h, const char *n) {
+    const size_t nl = strlen(n);
+    for (; *h; h++) if (!_strnicmp(h, n, nl)) return (char *)h;
+    return nl ? NULL : (char *)h;
+}
+char *strndup(const char *s, size_t n) {
+    size_t l = 0; while (l < n && s[l]) l++;
+    char *r = malloc(l + 1);
+    if (r) { memcpy(r, s, l); r[l] = 0; }
+    return r;
+}
+long long getline(char **line, size_t *cap, FILE *f) {
+    size_t n = 0; int c;
+    if (!*line || !*cap) { *cap = 256; *line = malloc(*cap); if (!*line) return -1; }
+    while ((c = fgetc(f)) != EOF) {
+        if (n + 2 > *cap) { char *g = realloc(*line, *cap * 2); if (!g) return -1; *line = g; *cap *= 2; }
+        (*line)[n++] = (char)c;
+        if (c == '\n') break;
+    }
+    if (!n) return -1;
+    (*line)[n] = 0;
+    return (long long)n;
+}
+int setenv(const char *name, const char *value, int overwrite) {
+    if (!overwrite && getenv(name)) return 0;
+    return _putenv_s(name, value);
+}
+int unsetenv(const char *name) { return _putenv_s(name, ""); }
+long sysconf(int name) {
+    SYSTEM_INFO si; GetSystemInfo(&si);
+    return name == 84 ? (long)si.dwNumberOfProcessors : (long)si.dwPageSize;
+}
+int symlink(const char *target, const char *path) { (void)target; (void)path; return -1; }
+long long readlink(const char *path, char *buf, size_t n) { (void)path; (void)buf; (void)n; return -1; }
+unsigned alarm(unsigned seconds) { (void)seconds; return 0; }
+#endif
+
+#ifdef _WIN32
+#include <io.h>
+#include <sys/mman.h>
+// Mappings are remembered by address: UnmapViewOfFile for a file view, VirtualFree for anonymous memory.
+static struct { void *p; int file; } g_map[4096]; static int g_nmap; static CRITICAL_SECTION g_mu; static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK mm_init(PINIT_ONCE o, PVOID p, PVOID *c) { (void)o; (void)p; (void)c; InitializeCriticalSection(&g_mu); return TRUE; }
+static DWORD prot_page(int prot) { return (prot & PROT_WRITE) ? PAGE_READWRITE : (prot & PROT_READ) ? PAGE_READONLY : PAGE_NOACCESS; }
+void *mmap(void *addr, size_t len, int prot, int flags, int fd, long long off) {
+    (void)addr;
+    InitOnceExecuteOnce(&g_once, mm_init, NULL, NULL);
+    void *p = NULL; int file = 0;
+    if ((flags & MAP_ANONYMOUS) || fd < 0) {
+        p = VirtualAlloc(NULL, len, MEM_RESERVE | MEM_COMMIT, prot_page(prot));
+    } else {
+        HANDLE h = (HANDLE)_get_osfhandle(fd);
+        const int rw = (prot & PROT_WRITE) && (flags & MAP_SHARED);
+        HANDLE m = CreateFileMappingA(h, NULL, rw ? PAGE_READWRITE : PAGE_WRITECOPY, 0, 0, NULL);
+        if (!m) return MAP_FAILED;
+        const DWORD acc = rw ? FILE_MAP_WRITE : (prot & PROT_WRITE) ? FILE_MAP_COPY : FILE_MAP_READ;
+        p = MapViewOfFile(m, acc, (DWORD)((unsigned long long)off >> 32), (DWORD)off, len);
+        CloseHandle(m);
+        file = 1;
+    }
+    if (!p) return MAP_FAILED;
+    EnterCriticalSection(&g_mu);
+    if (g_nmap < (int)(sizeof g_map / sizeof g_map[0])) { g_map[g_nmap].p = p; g_map[g_nmap++].file = file; }
+    LeaveCriticalSection(&g_mu);
+    return p;
+}
+int munmap(void *addr, size_t len) {
+    (void)len;
+    InitOnceExecuteOnce(&g_once, mm_init, NULL, NULL);
+    int file = -1;
+    EnterCriticalSection(&g_mu);
+    for (int i = 0; i < g_nmap; i++) if (g_map[i].p == addr) { file = g_map[i].file; g_map[i] = g_map[--g_nmap]; break; }
+    LeaveCriticalSection(&g_mu);
+    if (file < 0) return -1;
+    return (file ? UnmapViewOfFile(addr) : VirtualFree(addr, 0, MEM_RELEASE)) ? 0 : -1;
+}
+int mprotect(void *addr, size_t len, int prot) { DWORD old; return VirtualProtect(addr, len, prot_page(prot), &old) ? 0 : -1; }
+int madvise(void *addr, size_t len, int advice) { (void)addr; (void)len; (void)advice; return 0; }
+int msync(void *addr, size_t len, int flags) { (void)flags; return FlushViewOfFile(addr, len) ? 0 : -1; }
+
+#include <io.h>
+#include <fcntl.h>
+#undef fclose
+long long pread(int fd, void *buf, size_t n, long long off) {
+    OVERLAPPED ov = {0}; DWORD got = 0;
+    ov.Offset = (DWORD)off; ov.OffsetHigh = (DWORD)((unsigned long long)off >> 32);
+    if (!ReadFile((HANDLE)_get_osfhandle(fd), buf, (DWORD)n, &got, &ov) && GetLastError() != ERROR_HANDLE_EOF) return -1;
+    return got;
+}
+long long pwrite(int fd, const void *buf, size_t n, long long off) {
+    OVERLAPPED ov = {0}; DWORD put = 0;
+    ov.Offset = (DWORD)off; ov.OffsetHigh = (DWORD)((unsigned long long)off >> 32);
+    if (!WriteFile((HANDLE)_get_osfhandle(fd), buf, (DWORD)n, &put, &ov)) return -1;
+    return put;
+}
+char *realpath(const char *path, char *out) {
+    char *r = _fullpath(out, path, out ? 4096 : 0);
+    if (!out) r = _fullpath(NULL, path, 0);
+    return r;
+}
+int posix_fallocate(int fd, long long off, long long len) { return _chsize_s(fd, off + len) ? -1 : 0; }
+// SIGINT between processes: a named event per process; each process runs a thread (started at load) that raises SIGINT when it fires.
+// SIGSTOP/SIGCONT suspend and resume every thread (ntdll); anything else ends the process.
+typedef LONG (NTAPI *NtProc)(HANDLE);
+static DWORD WINAPI int_watch(LPVOID ev) { for (;;) { WaitForSingleObject((HANDLE)ev, INFINITE); raise(SIGINT); Sleep(50); } return 0; }
+__attribute__((constructor)) static void dp_int_init(void) {
+    char name[64]; snprintf(name, sizeof name, "Local\\deepeel_int_%lu", GetCurrentProcessId());
+    HANDLE ev = CreateEventA(NULL, FALSE, FALSE, name);
+    if (ev) CreateThread(NULL, 0, int_watch, ev, 0, NULL);
+}
+int dp_kill(int pid, int sig) {
+    const DWORD id = (DWORD)(pid < 0 ? -pid : pid);
+    if (id == GetCurrentProcessId()) return sig ? raise(sig) : 0;
+    if (sig == 0) { HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, id); if (!h) return -1; const int alive = WaitForSingleObject(h, 0) == WAIT_TIMEOUT; CloseHandle(h); return alive ? 0 : -1; }
+    if (sig == SIGINT) {
+        char name[64]; snprintf(name, sizeof name, "Local\\deepeel_int_%lu", id);
+        HANDLE ev = OpenEventA(EVENT_MODIFY_STATE, FALSE, name);
+        if (!ev) return -1;
+        const BOOL ok = SetEvent(ev); CloseHandle(ev); return ok ? 0 : -1;
+    }
+    if (sig == 18 || sig == 19) {
+        static NtProc fn[2]; if (!fn[0]) { HMODULE nt = GetModuleHandleA("ntdll.dll"); fn[0] = (NtProc)GetProcAddress(nt, "NtResumeProcess"); fn[1] = (NtProc)GetProcAddress(nt, "NtSuspendProcess"); }
+        HANDLE h = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, id); if (!h || !fn[sig == 19]) return -1;
+        const LONG r = fn[sig == 19](h); CloseHandle(h); return r >= 0 ? 0 : -1;
+    }
+    HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, id);
+    if (!h) return -1;
+    const BOOL ok = TerminateProcess(h, 1); CloseHandle(h); return ok ? 0 : -1;
+}
+static struct { FILE *f; char **buf; size_t *size; } g_ms[16];
+FILE *open_memstream(char **buf, size_t *size) {
+    FILE *f = tmpfile(); if (!f) return NULL;
+    *buf = NULL; *size = 0;
+    for (int i = 0; i < 16; i++) if (!g_ms[i].f) { g_ms[i].f = f; g_ms[i].buf = buf; g_ms[i].size = size; return f; }
+    fclose(f); return NULL;
+}
+int dp_fclose(FILE *f) {
+    for (int i = 0; i < 16; i++) if (g_ms[i].f == f) {
+        fflush(f); long n = ftell(f); rewind(f);
+        char *b = malloc((size_t)n + 1);
+        if (b) { size_t g = fread(b, 1, (size_t)n, f); b[g] = 0; *g_ms[i].buf = b; *g_ms[i].size = g; }
+        g_ms[i].f = NULL;
+        break;
+    }
+    return fclose(f);
+}
+#endif
+
+#ifdef _WIN32
+#include <glob.h>
+#include <sys/wait.h>
+int glob(const char *pat, int flags, int (*err)(const char *, int), glob_t *g) {
+    (void)flags; (void)err;
+    g->gl_pathc = 0; g->gl_pathv = NULL; g->gl_offs = 0;
+    char dir[MAX_PATH]; snprintf(dir, sizeof dir, "%s", pat);
+    char *sl = strrchr(dir, '/'); char *bs = strrchr(dir, '\\'); if (bs > sl) sl = bs;
+    const size_t dl = sl ? (size_t)(sl - dir) + 1 : 0;
+    // a wildcard in an inner component (dir/*/snaps/*.state): expand recursively one level at a time
+    char *star = strpbrk(dir, "*?");
+    if (star && sl && star < sl) {
+        char head[MAX_PATH]; size_t hl = (size_t)(star - dir);
+        while (hl && dir[hl - 1] != '/' && dir[hl - 1] != '\\') hl--;
+        char comp[MAX_PATH]; const char *ce = strpbrk(star, "/\\");
+        snprintf(comp, sizeof comp, "%.*s%.*s", (int)hl, dir, (int)(ce - dir - (long)hl), dir + hl);
+        char rest[MAX_PATH]; snprintf(rest, sizeof rest, "%s", ce);
+        WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(comp, &fd);
+        if (h == INVALID_HANDLE_VALUE) return GLOB_NOMATCH;
+        size_t cap = 0;
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+            char sub[MAX_PATH * 2]; snprintf(sub, sizeof sub, "%.*s%s%s", (int)hl, dir, fd.cFileName, rest);
+            glob_t gs;
+            if (glob(sub, 0, NULL, &gs)) continue;
+            if (g->gl_pathc + gs.gl_pathc > cap) { cap = (g->gl_pathc + gs.gl_pathc) * 2; g->gl_pathv = realloc(g->gl_pathv, cap * sizeof *g->gl_pathv); }
+            for (size_t i = 0; i < gs.gl_pathc; i++) g->gl_pathv[g->gl_pathc++] = _strdup(gs.gl_pathv[i]);
+            globfree(&gs);
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+        return g->gl_pathc ? 0 : GLOB_NOMATCH;
+    }
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return GLOB_NOMATCH;
+    size_t cap = 0;
+    do {
+        if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+        if (g->gl_pathc == cap) { cap = cap ? cap * 2 : 64; g->gl_pathv = realloc(g->gl_pathv, cap * sizeof *g->gl_pathv); }
+        char full[MAX_PATH * 2]; snprintf(full, sizeof full, "%.*s%s", (int)dl, dir, fd.cFileName);
+        g->gl_pathv[g->gl_pathc++] = _strdup(full);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return g->gl_pathc ? 0 : GLOB_NOMATCH;
+}
+void globfree(glob_t *g) { for (size_t i = 0; i < g->gl_pathc; i++) free(g->gl_pathv[i]); free(g->gl_pathv); g->gl_pathv = NULL; g->gl_pathc = 0; }
+int poll(struct pollfd *fds, unsigned long n, int timeout) { (void)fds; (void)n; Sleep(timeout > 0 ? (DWORD)timeout : 0); return 0; }
+// waitpid over a table of process handles registered by dp_spawn (pid -> handle)
+extern HANDLE dp_proc_handle(int pid);
+extern void dp_proc_forget(int pid);
+pid_t waitpid(pid_t pid, int *status, int options) {
+    HANDLE h = dp_proc_handle(pid < 0 ? -pid : pid);
+    if (!h) return -1;
+    DWORD r = WaitForSingleObject(h, (options & WNOHANG) ? 0 : INFINITE);
+    if (r == WAIT_TIMEOUT) return 0;
+    DWORD code = 0; GetExitCodeProcess(h, &code);
+    if (status) *status = (int)(code & 0xff) << 8;
+    dp_proc_forget(pid < 0 ? -pid : pid);
+    return pid;
+}
+
+// ---- spawning ----------------------------------------------------------------------------------------------
+#include <sys/resource.h>
+static struct { int pid; HANDLE h; } g_proc[1024]; static int g_nproc; static CRITICAL_SECTION g_pmu; static INIT_ONCE g_ponce = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK p_init(PINIT_ONCE o, PVOID p, PVOID *c) { (void)o; (void)p; (void)c; InitializeCriticalSection(&g_pmu); return TRUE; }
+HANDLE dp_proc_handle(int pid) {
+    InitOnceExecuteOnce(&g_ponce, p_init, NULL, NULL);
+    HANDLE h = NULL; EnterCriticalSection(&g_pmu);
+    for (int i = 0; i < g_nproc; i++) if (g_proc[i].pid == pid) { h = g_proc[i].h; break; }
+    LeaveCriticalSection(&g_pmu); return h;
+}
+void dp_proc_forget(int pid) {
+    InitOnceExecuteOnce(&g_ponce, p_init, NULL, NULL);
+    EnterCriticalSection(&g_pmu);
+    for (int i = 0; i < g_nproc; i++) if (g_proc[i].pid == pid) { CloseHandle(g_proc[i].h); g_proc[i] = g_proc[--g_nproc]; break; }
+    LeaveCriticalSection(&g_pmu);
+}
+static void quote_arg(char **dst, size_t *cap, size_t *len, const char *a) {
+    const size_t need = strlen(a) * 2 + 4;
+    if (*len + need >= *cap) { *cap = (*cap + need) * 2; *dst = realloc(*dst, *cap); }
+    char *o = *dst + *len; *o++ = '"';
+    for (size_t bs = 0; *a; a++) {
+        if (*a == '\\') bs++;
+        else if (*a == '"') { while (bs--) *o++ = '\\'; bs = 0; *o++ = '\\'; *o++ = '"'; continue; }
+        else bs = 0;
+        if (*a == '\\') { *o++ = '\\'; continue; }
+        *o++ = *a;
+        bs = 0;
+    }
+    // trailing backslashes before the closing quote must be doubled
+    size_t t = 0; while (o[-1 - (long)t] == '\\') t++;
+    for (size_t i = 0; i < t; i++) *o++ = '\\';
+    *o++ = '"'; *o++ = ' '; *len = (size_t)(o - *dst);
+}
+int dp_spawn(char *const *argv, char *const *envp, const char *cwd, const char *log, int *capfd, int background) {
+    InitOnceExecuteOnce(&g_ponce, p_init, NULL, NULL);
+    char *cmd = NULL; size_t cap = 0, len = 0;
+    for (char *const *a = argv; *a; a++) quote_arg(&cmd, &cap, &len, *a);
+    cmd[len ? len - 1 : 0] = 0;
+    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi;
+    HANDLE out = INVALID_HANDLE_VALUE, rd = NULL;
+    if (log) out = CreateFileA(log, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    else if (capfd) { if (!CreatePipe(&rd, &out, &sa, 0)) { free(cmd); return -1; } SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0); }
+    if (out != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = out; si.hStdError = out; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); }
+    char *env = NULL;
+    if (envp) {   // a double-NUL block, sorted as Windows wants it is not required in practice
+        size_t n = 1; for (char *const *e = envp; *e; e++) n += strlen(*e) + 1;
+        env = malloc(n); char *o = env; for (char *const *e = envp; *e; e++) { size_t l = strlen(*e) + 1; memcpy(o, *e, l); o += l; } *o = 0;
+    }
+    const DWORD flags = (background ? BELOW_NORMAL_PRIORITY_CLASS | IDLE_PRIORITY_CLASS * 0 : 0) | CREATE_NEW_PROCESS_GROUP;
+    const BOOL ok = CreateProcessA(NULL, cmd, NULL, NULL, TRUE, flags, env, cwd, &si, &pi);
+    free(cmd); free(env);
+    if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+    if (!ok) { if (rd) CloseHandle(rd); return -1; }
+    if (background) SetPriorityClass(pi.hProcess, IDLE_PRIORITY_CLASS);
+    CloseHandle(pi.hThread);
+    if (capfd) *capfd = rd ? _open_osfhandle((intptr_t)rd, _O_RDONLY | _O_BINARY) : -1;
+    EnterCriticalSection(&g_pmu);
+    if (g_nproc < 1024) { g_proc[g_nproc].pid = (int)pi.dwProcessId; g_proc[g_nproc++].h = pi.hProcess; } else CloseHandle(pi.hProcess);
+    LeaveCriticalSection(&g_pmu);
+    return (int)pi.dwProcessId;
+}
+int getrusage(int who, struct rusage *r) {
+    (void)who; FILETIME c, e, k, u;
+    memset(r, 0, sizeof *r);
+    if (!GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) return -1;
+    const unsigned long long ut = ((unsigned long long)u.dwHighDateTime << 32 | u.dwLowDateTime) / 10, kt = ((unsigned long long)k.dwHighDateTime << 32 | k.dwLowDateTime) / 10;
+    r->ru_utime.tv_sec = (long)(ut / 1000000); r->ru_utime.tv_usec = (long)(ut % 1000000);
+    r->ru_stime.tv_sec = (long)(kt / 1000000); r->ru_stime.tv_usec = (long)(kt % 1000000);
+    return 0;
+}
+pid_t wait4(pid_t pid, int *status, int options, struct rusage *ru) {
+    HANDLE h = dp_proc_handle(pid);
+    if (ru) memset(ru, 0, sizeof *ru);
+    if (!h) return -1;
+    if (WaitForSingleObject(h, (options & WNOHANG) ? 0 : INFINITE) == WAIT_TIMEOUT) return 0;
+    FILETIME c, e, k, u; DWORD code = 0;
+    if (ru && GetProcessTimes(h, &c, &e, &k, &u)) {
+        const unsigned long long ut = ((unsigned long long)u.dwHighDateTime << 32 | u.dwLowDateTime) / 10, kt = ((unsigned long long)k.dwHighDateTime << 32 | k.dwLowDateTime) / 10;
+        ru->ru_utime.tv_sec = (long)(ut / 1000000); ru->ru_utime.tv_usec = (long)(ut % 1000000);
+        ru->ru_stime.tv_sec = (long)(kt / 1000000); ru->ru_stime.tv_usec = (long)(kt % 1000000);
+    }
+    GetExitCodeProcess(h, &code);
+    if (status) *status = (int)(code & 0xff) << 8;
+    dp_proc_forget(pid); return pid;
+}
+int vasprintf(char **out, const char *fmt, va_list ap) {
+    va_list c; va_copy(c, ap); const int n = vsnprintf(NULL, 0, fmt, c); va_end(c);
+    if (n < 0 || !(*out = malloc((size_t)n + 1))) return -1;
+    return vsnprintf(*out, (size_t)n + 1, fmt, ap);
+}
+int asprintf(char **out, const char *fmt, ...) { va_list ap; va_start(ap, fmt); const int n = vasprintf(out, fmt, ap); va_end(ap); return n; }
+
+#include <sys/statvfs.h>
+#include <sys/file.h>
+int statvfs(const char *path, struct statvfs *s) {
+    ULARGE_INTEGER avail, total, fre;
+    if (!GetDiskFreeSpaceExA(path, &avail, &total, &fre)) return -1;
+    s->f_frsize = s->f_bsize = 1; s->f_bavail = avail.QuadPart; s->f_bfree = fre.QuadPart; s->f_blocks = total.QuadPart;
+    return 0;
+}
+int flock(int fd, int op) {
+    HANDLE h = (HANDLE)_get_osfhandle(fd); OVERLAPPED ov = {0};
+    if (op & LOCK_UN) return UnlockFileEx(h, 0, MAXDWORD, MAXDWORD, &ov) ? 0 : -1;
+    const DWORD fl = ((op & LOCK_EX) ? LOCKFILE_EXCLUSIVE_LOCK : 0) | ((op & LOCK_NB) ? LOCKFILE_FAIL_IMMEDIATELY : 0);
+    return LockFileEx(h, fl, 0, MAXDWORD, MAXDWORD, &ov) ? 0 : -1;
+}
+double dp_proc_cpu_seconds(int pid) {
+    HANDLE h = dp_proc_handle(pid); FILETIME c, e, k, u;
+    if (!h || !GetProcessTimes(h, &c, &e, &k, &u)) return 0;
+    return (double)(((unsigned long long)u.dwHighDateTime << 32 | u.dwLowDateTime) + ((unsigned long long)k.dwHighDateTime << 32 | k.dwLowDateTime)) * 1e-7;
+}
+// read-only memory stream: the bytes go through a temporary file
+FILE *fmemopen(void *buf, size_t len, const char *mode) {
+    (void)mode; FILE *f = tmpfile(); if (!f) return NULL;
+    if (len && fwrite(buf, 1, len, f) != len) { fclose(f); return NULL; }
+    rewind(f); return f;
+}
+#endif

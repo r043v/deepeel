@@ -1,4 +1,7 @@
 // The reader side of the generic reference-frame pipe (refpipe.h).
+#ifdef _WIN32
+#include "compat/proc.h"
+#endif
 #include "refpipe.h"
 #include "dputil.h"
 #include "desync.h"

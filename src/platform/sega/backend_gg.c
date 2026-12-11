@@ -55,11 +55,11 @@ static unsigned tas_instruction(const z80_decoded_t *d, unsigned cycles) {
 }
 static int cartridge_enabled(void) { return !GG_IS_SMS || !(memory_control&0x40); }
 static int memory_port(uint16_t p) { return GG_IS_SMS?(p&0xc1)==0:(p&255)==0x3e; }
-static uint8_t read(uint16_t a) {
+static uint8_t gg_bus_read(uint16_t a) {
     if(a>=0xc000) return memory_control&0x10?0xff:machine.ram[a&0x1fff];
     return cartridge_enabled()?gg_read(a):0xff;
 }
-static void write(uint16_t a,uint8_t v) {
+static void gg_bus_write(uint16_t a,uint8_t v) {
     static int wr_trace=-1;
     if(wr_trace<0) wr_trace=getenv("GG_WR_TRACE")?1:0;
     if(wr_trace&&a>=0xc0c0&&a<=0xc0d0)
@@ -72,8 +72,8 @@ static void write(uint16_t a,uint8_t v) {
             (a>=0xfffc && !GG_CODEMASTERS))) gg_mapper_write(a,v);
     } else if(cartridge_enabled()) gg_write(a,v);
 }
-static uint8_t read_bus(void *u,uint16_t a) { (void)u; return read(a); }
-static void write_bus(void *u,uint16_t a,uint8_t v) { (void)u; write(a,v); }
+static uint8_t read_bus(void *u,uint16_t a) { (void)u; return gg_bus_read(a); }
+static void write_bus(void *u,uint16_t a,uint8_t v) { (void)u; gg_bus_write(a,v); }
 static void out(uint16_t p,uint8_t v);
 static void output_bus(void *u,uint16_t p,uint8_t v) { (void)u; out(p,v); }
 static uint8_t in(uint16_t p);
@@ -213,11 +213,11 @@ static int seed_window(uint16_t addr, unsigned bank) {
         if(addr>=0x8000) return 0;
         // Mode $00 keeps ROM enabled and shows 8 KiB page 2*bank+(s&1) at slot
         // s: the requested 16 KiB bank lands in both halves of its window.
-        write(0xfffc,0x00); write(0xfff3,(uint8_t)bank); return 1;
+        gg_bus_write(0xfffc,0x00); gg_bus_write(0xfff3,(uint8_t)bank); return 1;
     }
-    if(GG_CODEMASTERS) { write((uint16_t)(addr&0xc000),(uint8_t)bank); return 1; }
+    if(GG_CODEMASTERS) { gg_bus_write((uint16_t)(addr&0xc000),(uint8_t)bank); return 1; }
     if(addr<0x400) return 0; // fixed bank 0
-    write((uint16_t)(0xfffd+(addr>>14)),(uint8_t)bank); return 1;
+    gg_bus_write((uint16_t)(0xfffd+(addr>>14)),(uint8_t)bank); return 1;
 }
 static uint64_t screen_key(void) {
     if(!machine.sms) return dp_sega_name_key(machine.vram,(machine.vdp[2]&14u)<<10,1792,2,machine.vdp[8],machine.vdp[9]);
@@ -235,6 +235,6 @@ static const char *domain(unsigned i,const uint8_t **data,uint32_t *len) {
     }
 }
 const DpSegaBackend *dp_sega_backend_gg(void) {
-    static const DpSegaBackend ops={init,cpu,read,write,in,out,advance,rom_index,sizeof(State),save,load,ram_index,vdp_target,input,set_input,mapper,vdp_command,irq_sources,DP_SEGA_RAM_TAGS,8192,0xc1,0x80,0x81,NULL,NULL,control_state,select_mapper,seed_geometry,seed_window,NULL,NULL,NULL,screen_key,ram_view,watch,tas_compat,service,frame_count,tas_instruction,watch_view,domain};
+    static const DpSegaBackend ops={init,cpu,gg_bus_read,gg_bus_write,in,out,advance,rom_index,sizeof(State),save,load,ram_index,vdp_target,input,set_input,mapper,vdp_command,irq_sources,DP_SEGA_RAM_TAGS,8192,0xc1,0x80,0x81,NULL,NULL,control_state,select_mapper,seed_geometry,seed_window,NULL,NULL,NULL,screen_key,ram_view,watch,tas_compat,service,frame_count,tas_instruction,watch_view,domain};
     return &ops;
 }

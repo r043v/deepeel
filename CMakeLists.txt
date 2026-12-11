@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.570.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.571.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -25,9 +25,21 @@ if(DP_HAS_LTO AND DP_LTO)
   endif()
 endif()
 
+if(WIN32)   # the mingw build: POSIX shims, on the include path of this build alone (the Linux build is untouched)
+  set(DEEPEEL_WIN_PREFIX "" CACHE PATH "prefix holding the cross-built lz4 and libarchive (include/, lib/)")
+  include_directories(BEFORE ${PROJECT_SOURCE_DIR}/src/compat ${DEEPEEL_WIN_PREFIX}/include)
+  add_compile_options($<$<COMPILE_LANGUAGE:C>:-include${PROJECT_SOURCE_DIR}/src/compat/posix_win.h>)
+endif()
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(SDL2 QUIET sdl2)
+endif()
+if(WIN32)   # mingw: the cross SDL2, statically (its headers and libraries, not the host's); a console program, SDL's main stays out of the way
+  set(SDL2_FOUND TRUE)
+  set(SDL2_INCLUDE_DIRS /usr/x86_64-w64-mingw32/include/SDL2)
+  set(SDL2_LIBRARIES /usr/x86_64-w64-mingw32/lib/libSDL2.a -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lcfgmgr32 -lrpcrt4 -lws2_32)
+  add_compile_definitions(SDL_MAIN_HANDLED)
+  add_link_options(-static)   # no DLL next to the exe: libgcc, winpthread and the rest are inside
 endif()
 option(BUILD_GUI "Build the SDL2 live viewer" ON)
 
@@ -161,7 +173,11 @@ void ${p}gbl_platform_vblank(void) { dp_gbl_hook_vblank(${v}, ${i}); }
 void ${p}gbl_platform_safe_point(void) { dp_gbl_hook_safe(${v}, ${i}); }
 /* the ROM lives here; dp_mach_set_rom copies it in (zero-init: .bss, the
  * untouched variants never cost a page) */
+#ifdef _WIN32   /* PE gives a named section file space: a plain zero-initialised array stays .bss */
+const uint8_t ${p}gbl_rom[${rommax}];
+#else
 const uint8_t ${p}gbl_rom[${rommax}] __attribute__((section(\".bss.gblrom\")));
+#endif
 const gbl_bank_table ${p}gbl_tables[2] = {{0, 0, 0, 0}, {0, 0, 0, 0}};
 const uint16_t ${p}gbl_table_count = 2;
 extern void ${p}gbl_reset(void);
@@ -299,7 +315,7 @@ add_library(deepeel_core STATIC
   src/core/dsy_reader.c
   src/core/desync_watch.c
   src/core/desync_src.c
-  src/core/refpipe.c
+  $<IF:$<BOOL:${WIN32}>,src/compat/refpipe_win.c,src/core/refpipe.c>
   src/core/zfile.c
   src/core/dppng.c
   src/core/dpmasks.c
@@ -352,6 +368,9 @@ add_library(deepeel_core STATIC
 find_package(Threads REQUIRED)
 find_library(LZ4_LIB lz4 REQUIRED) # fast state compression for the exploration spool
 find_package(ZLIB REQUIRED) # PNG maps and snapshots: compressed image and zTXt chunks
+if(WIN32)
+  target_sources(deepeel_core PRIVATE src/compat/posix_win.c)
+endif()
 target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
 target_link_libraries(dp_mdmach_lib PUBLIC deepeel_core)   # the V-int diagnostic writer uses the shared DSY writer
 target_compile_definitions(deepeel_core PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
@@ -370,7 +389,13 @@ target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/includ
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
 target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
-target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)
+if(WIN32)   # no recompiler in the Windows build (it forks compilers): a stub answers
+  target_sources(deepeel PRIVATE src/compat/m0recomp_stub.c)
+  target_include_directories(deepeel PRIVATE ${M0BOY_DIR}/recompiler/include)
+  target_link_libraries(deepeel PRIVATE deepeel_lib)
+else()
+  target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)
+endif()
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
 target_include_directories(deepeel_libretro PUBLIC src)

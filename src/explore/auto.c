@@ -7,6 +7,11 @@
 // again in the same directory resumes its stack.  CPU workers, RAM and swap, disk and overflow are managed here, with no script.
 // Individual runs have their own stagnation limits. The campaign keeps serving pending regions.
 #define _GNU_SOURCE
+#ifdef _WIN32
+#include "compat/proc.h"
+#else
+#define DP_MTIME_NS(st) ((long long)(st).st_mtim.tv_sec * 1000000000LL + (st).st_mtim.tv_nsec)
+#endif
 #include "../core/zfile.h"
 #include "../core/emuprofile.h"
 #include "auto.h"
@@ -147,6 +152,14 @@ static size_t proc_rss(pid_t pid) {
     if (f) { if (fscanf(f, "%lu %lu", &a, &b) != 2) b = 0; fclose(f); }
     return (size_t)b * (size_t)sysconf(_SC_PAGESIZE);
 }
+#ifdef _WIN32
+static double dp_cpu_seconds(pid_t pid) { return dp_proc_cpu_seconds(pid); }
+#else
+static double dp_cpu_seconds(pid_t pid) {   // CPU time a child process has used so far
+    clockid_t id; struct timespec used;
+    return !clock_getcpuclockid(pid, &id) && !clock_gettime(id, &used) ? (double)used.tv_sec + (double)used.tv_nsec * 1e-9 : 0;
+}
+#endif
 typedef struct {
     unsigned long long idle, total;
     double ours;
@@ -159,15 +172,9 @@ static long cpu_capacity(CpuSample *last, const Stack *s, double reaped_cpu,
     if (!dp_core_read_cpu(&now.idle, &now.total)) return max_workers;
     for (size_t i = 0; i < s->nt; i++) {
         const Task *t = &s->tk[i];
-        clockid_t id;
-        struct timespec used;
-        if (running_task(t) && !clock_getcpuclockid(t->pid, &id) && !clock_gettime(id, &used))
-            now.ours += used.tv_sec + used.tv_nsec * 1e-9;
+        now.ours += running_task(t) ? dp_cpu_seconds(t->pid) : 0;
     }
-    clockid_t id;
-    struct timespec used;
-    if (inference > 0 && !clock_getcpuclockid(inference, &id) && !clock_gettime(id, &used))
-        now.ours += used.tv_sec + used.tv_nsec * 1e-9;
+    if (inference > 0) now.ours += dp_cpu_seconds(inference);
     long want = max_workers;
     if (last->total && now.total > last->total && now.idle >= last->idle) {
         double elapsed = (double)(now.total - last->total) / sysconf(_SC_CLK_TCK);
@@ -193,16 +200,21 @@ static void copy_file(const char *from, const char *to) {
 }
 // A child only takes what nothing else wants: lowest nice and, on Linux, the idle CPU and disk classes (threads inherit them)
 static void background_priority(void) {
+#ifndef _WIN32
     setpriority(PRIO_PROCESS, 0, CAMP_NICE);
 #ifdef __linux__
     struct sched_param sp = { 0 };
     if (CAMP_IDLE_CPU) sched_setscheduler(0, 5 /* SCHED_IDLE */, &sp);
     if (CAMP_IDLE_IO) syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle class */);
 #endif
+#endif
 }
 static int g_spawn_fg;   // 1: the next child keeps normal priority (the hands-on player must never be starved)
 static pid_t spawn(const char *exe, char **av, const char *log) {
     if (getenv("DEEPEEL_AUTO_ECHO")) { fprintf(stderr, "deepeel auto: spawn"); for (char **a = av; *a; a++) fprintf(stderr, " [%s]", *a); fputc('\n', stderr); }
+#ifdef _WIN32
+    (void)exe; return dp_spawn(av, NULL, NULL, log, NULL, !g_spawn_fg);
+#else
     pid_t pid = vfork();   // no copy of the supervisor's memory (the union is large): the child only prepares its descriptors and execs
     if (pid == 0) {
         int fd = open(log, 1 | 64 | 512, 0666);   // O_WRONLY|O_CREAT|O_TRUNC
@@ -213,6 +225,7 @@ static pid_t spawn(const char *exe, char **av, const char *log) {
         _exit(127);
     }
     return pid;
+#endif
 }
 static void mkdirs(const char *path) {
     char t[1100]; snprintf(t, sizeof t, "%s", path);
@@ -555,13 +568,15 @@ static size_t eat_partial_dir(Union *un, const char *dir) {
     return added;
 }
 // Where binaries of this game leave their reports: beside the ROM, in the campaign directory, and in the build
-// directory deepeel hands to m0boy (<name>.m0boy and its releases).
+// directory deepeel hands to m0boy (<outdir>/build and its releases).
 static size_t eat_partials(Union *un, const char *rom, const char *outdir, const char *name) {
     char p[1600]; const char *dot = strrchr(rom, '.'), *slash = strrchr(rom, '/');
     snprintf(p, sizeof p, "%.*s.partial.cov", (int)(dot && (!slash || dot > slash) ? dot - rom : (ptrdiff_t)strlen(rom)), rom);
     size_t added = eat_partial_file(un, p) + eat_partial_dir(un, outdir);
-    char built[1200]; snprintf(built, sizeof built, "%s.m0boy", name);
+    char built[1200]; snprintf(built, sizeof built, "%s/build", outdir);
     added += eat_partial_dir(un, built);
+    char old[1200]; snprintf(old, sizeof old, "%s.m0boy", name);   // builds of earlier versions
+    added += eat_partial_dir(un, old);
     DIR *d = opendir(built); if (!d) return added;
     for (struct dirent *e; (e = readdir(d));) {
         const size_t l = strlen(e->d_name);
@@ -1483,7 +1498,7 @@ static void *live_merge_main(void *arg) {
             Task *t = &m->tk[i];
             if (!running_task(t)) continue;
             struct stat ls; if (stat(t->live, &ls)) continue;
-            long long st = (long long)ls.st_mtim.tv_sec * 1000000000LL + ls.st_mtim.tv_nsec;
+            long long st = DP_MTIME_NS(ls);
             if (st == t->live_stamp) continue;
             int sib = (size_t)t->movie < m->nm && m->mv[t->movie].rom[0];
             size_t a = merge_flags(sib ? &m->other[t->movie] : m->un, t->live);
@@ -1494,7 +1509,7 @@ static void *live_merge_main(void *arg) {
         if (g_pl.on && g_pl.live[0]) {   // the player's discoveries count like any worker's
             struct stat ls;
             if (!stat(g_pl.live, &ls)) {
-                static long long stamp; long long st = (long long)ls.st_mtim.tv_sec * 1000000000LL + ls.st_mtim.tv_nsec;
+                static long long stamp; long long st = DP_MTIME_NS(ls);
                 if (st != stamp) { stamp = st; merge_flags(m->un, g_pl.live); }
             }
         }
@@ -1713,9 +1728,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     long wthreads = !strcmp(platform, "saturn") ? 2 : 1;   // host threads one worker of this platform occupies: it counts that many cores of the cap
     long cores = cap;
 #ifdef __linux__
+#ifndef _WIN32
     cpu_set_t affinity;
     if (!sched_getaffinity(0, sizeof affinity, &affinity) && CPU_COUNT(&affinity) < cores)
         cores = CPU_COUNT(&affinity);
+#endif
 #endif
     cap = cores / wthreads > 0 ? cores / wthreads : 1;
     CpuSample cpu_sample = {0};
@@ -2193,7 +2210,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         saver_wait(0);
         if (now - t_save >= CAMP_SAVE_SECS && !g_saver) {
             if (plat->profile_opt) { char fd_[1250]; snprintf(fd_, sizeof fd_, "%s/found", outdir); prof_merge_dir(fd_); }
-            fflush(NULL); pid_t sp = fork();
+            fflush(NULL);
+#ifdef _WIN32
+            pid_t sp = -1;   // no fork: the save runs here
+#else
+            pid_t sp = fork();
+#endif
             if (sp == 0) { save_all(&un, cb, other, mv, nm, outdir); stack_save(&stk, stk_path); _exit(0); }
             if (sp > 0) g_saver = sp; else { save_all(&un, cb, other, mv, nm, outdir); stack_save(&stk, stk_path); }
             t_save = now;

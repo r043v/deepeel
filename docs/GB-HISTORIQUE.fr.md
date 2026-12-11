@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.571.0 : port Windows, dasm par défaut, tout dans `<jeu>.deepeel/`
+
+- Port Windows (mingw-w64, statique) : couche `src/compat` (inclusion forcée seulement sous WIN32, Linux inchangé), processus de campagne via `CreateProcess`, SIGINT entre processus par évènement nommé.
+- `deepeel ROM` produit le listing de base (`<jeu>.deepeel/<jeu>.dasm/`) ; `--no-dasm` le désactive.
+- Le build recompilé (binaires, archives release/source) va dans `<jeu>.deepeel/build/` au lieu de `<jeu>.m0boy/` ; les anciens dossiers restent lus pour les rapports partiels.
+
 ## 0.570.0 : fenêtre de jeu à la demande, son, sauvegarde rapide
 
 - La fenêtre de jeu ne s'ouvre plus d'office : une icône « play » en haut à droite de la fenêtre live l'ouvre. La fermer arrête sa machine. À la fin de la campagne, deepeel attend la fermeture de cette fenêtre (ses découvertes sont ajoutées à la couverture avant l'enregistrement final).

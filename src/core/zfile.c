@@ -16,6 +16,7 @@ typedef struct { uint8_t *buf; size_t len, cap, pos; int write; char *path; } Z;
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
+#ifndef _WIN32
 static ssize_t zread(void *c, char *b, size_t n) {
     Z *z = c; if (z->pos >= z->len) return 0;
     if (n > z->len - z->pos) n = z->len - z->pos;
@@ -65,16 +66,21 @@ static int zclose(void *c) {
     free(z->buf); free(z->path); free(z); return rc;
 }
 static const cookie_io_functions_t ZIO = { zread, zwrite, zseek, zclose };
+#endif
 
 FILE *dp_zopen(const char *path, const char *mode) {
     const int w = mode[0] == 'w';
-    if (!w && mode[0] != 'r') return fopen(path, mode);   // append, update: plain
+#ifdef _WIN32
+    if (w || mode[0] != 'r') return fopen(path, mode);
+#else
+    if (!w && mode[0] != 'r') return fopen(path, mode);
+#endif   // append, update: plain
     Z *z = calloc(1, sizeof *z); if (!z) return NULL;
     z->write = w; z->path = strdup(path);
     if (!w) {
         FILE *f = fopen(path, "rb"); if (!f) { free(z->path); free(z); return NULL; }
         struct stat st; uint8_t *raw = NULL; size_t n = 0;
-        if (!fstat(f->_fileno, &st) && st.st_size > 0) { raw = malloc((size_t)st.st_size); n = raw ? fread(raw, 1, (size_t)st.st_size, f) : 0; }
+        if (!fstat(fileno(f), &st) && st.st_size > 0) { raw = malloc((size_t)st.st_size); n = raw ? fread(raw, 1, (size_t)st.st_size, f) : 0; }
         fclose(f);
         if (!raw && st.st_size > 0) { free(z->path); free(z); return NULL; }
         if (n >= 4 && !memcmp(raw, "DPZ1", 4)) {
@@ -93,7 +99,15 @@ FILE *dp_zopen(const char *path, const char *mode) {
             if (!ok) { free(z->buf); free(z->path); free(z); return NULL; }
         } else { z->buf = raw; z->len = z->cap = n; }
     }
+#ifdef _WIN32
+    // no fopencookie: the decompressed bytes go through a temporary file; writing is uncompressed
+    FILE *f = NULL;
+    if (!w) { f = tmpfile(); if (f && z->len && fwrite(z->buf, 1, z->len, f) != z->len) { fclose(f); f = NULL; } if (f) rewind(f); }
+    free(z->buf); free(z->path); free(z);
+    return f;
+#else
     FILE *f = fopencookie(z, w ? "w+" : "r", ZIO);
     if (!f) { free(z->buf); free(z->path); free(z); }
     return f;
+#endif
 }

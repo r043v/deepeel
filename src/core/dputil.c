@@ -1,4 +1,7 @@
 #define _GNU_SOURCE
+#ifdef _WIN32
+#include "compat/proc.h"
+#endif
 #include "dputil.h"
 #include "zip.h"
 #include <dirent.h>
@@ -135,6 +138,29 @@ const char *du_env_get(const Strv *env, const char *key) {
     return NULL;
 }
 
+#ifdef _WIN32
+pid_t du_spawn(const Proc *p, int *capfd) {
+    int ne = 0; while (environ[ne]) ne++;
+    char **envp = calloc((size_t)(ne + p->env.n + 1), sizeof *envp); int n = 0;
+    for (int i = 0; i < ne; i++) {
+        const char *e = environ[i];
+        if (p->strip_dp && (!strncmp(e, "DEEPEEL_TAS_", 12) || !strncmp(e, "DEEPEEL_DSY_", 12))) continue;
+        if (p->drop && !strncmp(e, p->drop, strlen(p->drop)) && e[strlen(p->drop)] == '=') continue;
+        int overridden = 0;
+        for (int k = 0; k < p->env.n && !overridden; k++) {
+            const char *eq = strchr(p->env.v[k], '=');
+            overridden = eq && !strncmp(e, p->env.v[k], (size_t)(eq - p->env.v[k])) && e[eq - p->env.v[k]] == '=';
+        }
+        if (!overridden) envp[n++] = (char *)e;
+    }
+    for (int k = 0; k < p->env.n; k++) envp[n++] = p->env.v[k];
+    envp[n] = NULL;
+    const int pid = dp_spawn(p->argv.v, envp, p->cwd, p->log, p->log ? NULL : capfd, 0);
+    free(envp);
+    if (pid < 0) snprintf(du_err, sizeof du_err, "cannot run %s", p->argv.v[0]);
+    return pid;
+}
+#else
 pid_t du_spawn(const Proc *p, int *capfd) {
     int pipefd[2] = { -1, -1 };
     if (capfd && pipe(pipefd)) { snprintf(du_err, sizeof du_err, "pipe: %s", strerror(errno)); return -1; }
@@ -174,6 +200,7 @@ pid_t du_spawn(const Proc *p, int *capfd) {
     fprintf(stderr, "cannot run %s: %s\n", p->argv.v[0], strerror(errno));
     _exit(127);
 }
+#endif
 int du_wait(pid_t pid, double timeout) {
     int st = 0;
     if (timeout <= 0) { while (waitpid(pid, &st, 0) < 0 && errno == EINTR); }

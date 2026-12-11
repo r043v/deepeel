@@ -1,3 +1,6 @@
+#ifdef _WIN32
+#include "compat/proc.h"
+#endif
 #include <signal.h>
 // windows.c: the SDL2 windows of the explorer: the framebuffer watch (--watch) and the
 // live ROM map (--mapwin). Both read published/live data only and never drive exploration.

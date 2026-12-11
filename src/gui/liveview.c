@@ -30,8 +30,12 @@ static int newest_in(const char *path, struct stat *best, char *out, size_t cap)
     }
     size_t l = strlen(path);
     if (!S_ISREG(sb.st_mode) || l < 6 || strcmp(path + l - 6, ".frame")) return 0;
+#ifdef _WIN32
+    if (sb.st_mtime > best->st_mtime) {
+#else
     if (sb.st_mtim.tv_sec > best->st_mtim.tv_sec ||
         (sb.st_mtim.tv_sec == best->st_mtim.tv_sec && sb.st_mtim.tv_nsec > best->st_mtim.tv_nsec)) {
+#endif
         *best = sb;
         snprintf(out, cap, "%s", path);
         return 1;
@@ -40,7 +44,12 @@ static int newest_in(const char *path, struct stat *best, char *out, size_t cap)
 }
 
 static int newest_frame(char *out, size_t cap, char **files, int nfiles) {
-    struct stat best = { .st_mtim.tv_sec = -1 };
+    struct stat best; memset(&best, 0, sizeof best);
+#ifdef _WIN32
+    best.st_mtime = -1;
+#else
+    best.st_mtim.tv_sec = -1;
+#endif
     int found = 0;
     for (int i = 0; i < nfiles; ++i) if (newest_in(files[i], &best, out, cap)) found = 1;
     return found;

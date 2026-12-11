@@ -1,3 +1,6 @@
+#ifdef _WIN32
+#include "compat/proc.h"
+#endif
 #include "deepeel.h"
 #include "core/dputil.h"
 #include "core/dpmasks.h"
@@ -62,6 +65,9 @@ static int write_file_atomic(const char *path, const void *data, size_t n) {
 // m0boy built).  Its pipe carries records of u32 tag, u32 length, bytes (m0boy's m0_partial_cov.h): the code it had to
 // interpret goes to REPORT, its screen to SCREEN for the live window, the states it reached to SNAPDIR.
 static int cmd_scout_run(char **a) {
+#ifdef _WIN32
+    (void)a; fprintf(stderr, "deepeel: native scouts need the m0boy build toolchain, not available on Windows\n"); return 1;
+#else
     const char *snaps = a[2], *screen = a[3], *report = a[4];
     char *binary = realpath(a[0], NULL), *states = realpath(a[1], NULL);   // the game runs from inside SNAPDIR
     if (!binary || !states) { perror(binary ? a[1] : a[0]); free(binary); free(states); return 1; }
@@ -111,6 +117,7 @@ static int cmd_scout_run(char **a) {
     fprintf(stderr, "scout: %u instructions, %u states\n", found, saved);
     free(binary); free(states);
     return !records ? 1 : WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+#endif
 }
 
 // The end of `deepeel ROM`: the game is recompiled from this coverage, the build trained on the snapshots and packed.
@@ -119,7 +126,7 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
     size_t i = 0;
     while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
     if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
-    char out[1100]; snprintf(out, sizeof out, "%s.m0boy", name);
+    char out[1100]; snprintf(out, sizeof out, "%s/build", outdir);   // everything the run produces stays in <game>.deepeel/
     fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);
     fflush(NULL);
     unsetenv("M0_COVERAGE");   // the campaign is over: the training runs of the build report nothing

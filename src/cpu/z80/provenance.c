@@ -18,7 +18,7 @@ static void kill_pair(DpZ80Provenance *p,unsigned pair,unsigned index) {
     p->reg[high(pair,index,0)]=p->reg[low(pair,index,0)]=0;
 }
 static void swap(DpZ80Origin *a,DpZ80Origin *b) { DpZ80Origin t=*a; *a=*b; *b=t; }
-static void write(DpZ80Provenance *p,uint16_t a,DpZ80Origin origin) {
+static void prov_write(DpZ80Provenance *p,uint16_t a,DpZ80Origin origin) {
     if(p->write_count<2) {
         p->writes[p->write_count].address=a;
         p->writes[p->write_count++].origin=origin;
@@ -26,8 +26,8 @@ static void write(DpZ80Provenance *p,uint16_t a,DpZ80Origin origin) {
 }
 static void store_pair(DpZ80Provenance *p,unsigned pair,unsigned index,int stack,uint16_t a,int push) {
     DpZ80Origin h=p->reg[high(pair,index,stack)],l=p->reg[low(pair,index,stack)];
-    if(push) { write(p,(uint16_t)(a-1),h); write(p,(uint16_t)(a-2),l); }
-    else { write(p,a,l); write(p,(uint16_t)(a+1),h); }
+    if(push) { prov_write(p,(uint16_t)(a-1),h); prov_write(p,(uint16_t)(a-2),l); }
+    else { prov_write(p,a,l); prov_write(p,(uint16_t)(a+1),h); }
 }
 static void load_pair(DpZ80Provenance *p,unsigned pair,unsigned index,int stack,
                       uint16_t a,DpZ80OriginRead read,void *user) {
@@ -63,7 +63,7 @@ void dp_z80_provenance_begin(DpZ80Provenance *t,const z80_t *c,
     if(d->group==1) {
         if(x==0 || x==1) t->reg[DP_Z80_TAG_F]=0;
         if(x!=1) {
-            if(index || z==6) write(t,address,0);
+            if(index || z==6) prov_write(t,address,0);
             else t->reg[slot(z,0,1)]=0;
             if(index && z!=6) t->reg[slot(z,0,1)]=0;
         }
@@ -89,16 +89,16 @@ void dp_z80_provenance_begin(DpZ80Provenance *t,const z80_t *c,
                 t->reg[DP_Z80_TAG_A]=y==2?t->reg[DP_Z80_TAG_I]:0;
                 t->reg[DP_Z80_TAG_F]=0;
             } else if(y==4 || y==5) {
-                write(t,c->hl,0); t->reg[DP_Z80_TAG_A]=t->reg[DP_Z80_TAG_F]=0;
+                prov_write(t,c->hl,0); t->reg[DP_Z80_TAG_A]=t->reg[DP_Z80_TAG_F]=0;
             }
             break;
         }
         else if(x==2 && y>=4 && z<=3) {
             if(z==0) {
-                write(t,c->de,read(u,c->hl)); kill_pair(t,1,0); kill_pair(t,0,0);
+                prov_write(t,c->de,read(u,c->hl)); kill_pair(t,1,0); kill_pair(t,0,0);
             } else if(z==1) kill_pair(t,0,0);
             else {
-                if(z==2) write(t,c->hl,0);
+                if(z==2) prov_write(t,c->hl,0);
                 else t->output=read(u,c->hl);
                 t->reg[DP_Z80_TAG_B]=0;
             }
@@ -122,15 +122,15 @@ void dp_z80_provenance_begin(DpZ80Provenance *t,const z80_t *c,
         if(p==2) {
             if(q) load_pair(t,2,index,0,a,read,u); else store_pair(t,2,index,0,a,0);
         } else if(q) t->reg[DP_Z80_TAG_A]=read(u,a);
-        else write(t,a,t->reg[DP_Z80_TAG_A]);
+        else prov_write(t,a,t->reg[DP_Z80_TAG_A]);
         break;
     }
     case 3: kill_pair(t,p,index); break;
     case 4: case 5:
-        if(y==6) write(t,address,0); else t->reg[slot(y,index,0)]=0;
+        if(y==6) prov_write(t,address,0); else t->reg[slot(y,index,0)]=0;
         t->reg[DP_Z80_TAG_F]=0; break;
     case 6:
-        if(y==6) write(t,address,read(u,immediate));
+        if(y==6) prov_write(t,address,read(u,immediate));
         else t->reg[slot(y,index,0)]=read(u,immediate);
         break;
     case 7:
@@ -141,7 +141,7 @@ void dp_z80_provenance_begin(DpZ80Provenance *t,const z80_t *c,
         if(op!=0x76) {
             int plain=y==6 || z==6;
             DpZ80Origin origin=z==6?read(u,address):t->reg[slot(z,index,plain)];
-            if(y==6) write(t,address,origin); else t->reg[slot(y,index,plain)]=origin;
+            if(y==6) prov_write(t,address,origin); else t->reg[slot(y,index,plain)]=origin;
         }
     } else if(x==2) {
         if(y!=7) t->reg[DP_Z80_TAG_A]=0;
@@ -175,19 +175,19 @@ void dp_z80_provenance_begin(DpZ80Provenance *t,const z80_t *c,
         break;
     case 4:
         if(dp_z80_condition((int)y,c)) {
-            write(t,(uint16_t)(c->sp-1),0); write(t,(uint16_t)(c->sp-2),0);
+            prov_write(t,(uint16_t)(c->sp-1),0); prov_write(t,(uint16_t)(c->sp-2),0);
             dp_z80_provenance_stack_changed(t);
         }
         break;
     case 5:
         if(!q) store_pair(t,p,index,1,c->sp,1);
-        else { write(t,(uint16_t)(c->sp-1),0); write(t,(uint16_t)(c->sp-2),0); }
+        else { prov_write(t,(uint16_t)(c->sp-1),0); prov_write(t,(uint16_t)(c->sp-2),0); }
         dp_z80_provenance_stack_changed(t); break;
     case 6:
         if(y!=7) t->reg[DP_Z80_TAG_A]=0;
         t->reg[DP_Z80_TAG_F]=0; break;
     case 7:
-        write(t,(uint16_t)(c->sp-1),0); write(t,(uint16_t)(c->sp-2),0);
+        prov_write(t,(uint16_t)(c->sp-1),0); prov_write(t,(uint16_t)(c->sp-2),0);
         dp_z80_provenance_stack_changed(t); break;
     }
 }
