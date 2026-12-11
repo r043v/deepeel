@@ -72,7 +72,7 @@ static int play_event(const SDL_Event *e) {   // 1: the event belonged to the pl
     if (e->type == SDL_KEYDOWN && e->key.windowID == id) return 1;   // Escape/q in the player must not close the campaign
     if (e->type == SDL_MOUSEBUTTONDOWN && e->button.windowID == id) {
         float lx = 0, ly = 0;
-        SDL_RenderWindowToLogical(pren, e->button.x, e->button.y, &lx, &ly);
+        lx = (float)e->button.x; ly = (float)e->button.y;   // SDL already maps mouse events to the logical size (letterbox included)
         const int top = pth - 22;   // the footer's first line holds the buttons, the screen holds the arrows
         if (ly >= top && ly < top + DP_PLAYWIN_BTN_H + 2 && lx >= ptw - 3 * DP_PLAYWIN_BTN_W) pbtn = 1 + (int)(lx - (ptw - 3 * DP_PLAYWIN_BTN_W)) / DP_PLAYWIN_BTN_W;
         else if (ly >= 0 && ly < top) pclick = lx < DP_PLAYWIN_ARROW_W ? -1 : lx >= ptw - DP_PLAYWIN_ARROW_W ? 1 : 0;
@@ -173,7 +173,7 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
     while (SDL_PollEvent(&e)) {
         if (pwin && play_event(&e)) continue;
         if (e.type == SDL_MOUSEBUTTONDOWN && win && e.button.windowID == SDL_GetWindowID(win) && e.button.button == SDL_BUTTON_LEFT) {
-            float lx = 0, ly = 0; SDL_RenderWindowToLogical(ren, e.button.x, e.button.y, &lx, &ly);
+            float lx = 0, ly = 0; lx = (float)e.button.x; ly = (float)e.button.y;
             mx = (int)lx; my = (int)ly; mclick = 1;
         }
         if (e.type == SDL_QUIT ||
