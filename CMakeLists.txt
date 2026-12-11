@@ -509,6 +509,13 @@ target_link_libraries(deepeel_lib PUBLIC deepeel_z80 deepeel_nes deepeel_core)
 add_library(deepeel_pce_runtime STATIC src/mach/pcemach.c)
 target_include_directories(deepeel_pce_runtime PUBLIC src PRIVATE include)
 m0boy_machine(deepeel_pce_runtime pce TRACE PUBLIC_HEADERS)
+# m0boy's PC Engine CD player runs on the CD machine above, until that machine moves to m0boy
+if(SDL2_FOUND)
+  add_executable(pce_cd_pc ${M0BOY_DIR}/targets/pce/platform/pce_cd_pc.c
+    ${M0BOY_DIR}/targets/consoles/pc/pc_frontend.c)
+  target_include_directories(pce_cd_pc PRIVATE ${M0BOY_DIR}/targets/consoles/pc ${SDL2_INCLUDE_DIRS})
+  target_link_libraries(pce_cd_pc PRIVATE deepeel_pce_runtime ${SDL2_LIBRARIES})
+endif()
 add_library(deepeel_pce STATIC
   src/platform/pce/hucdec.c
   src/mach/pce_machine.c
