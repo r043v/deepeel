@@ -2,6 +2,10 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## WonderSwan recompilé
+
+- `deepeel ROM.ws` construit maintenant le jeu : projet C (runtime V30MZ interprété, ROM embarquée, lecteur SDL2) compilé par le pilote direct, sans CMake ni Ninja. Le code natif V30MZ n'est pas encore émis (l'interpréteur exécute tout) ; la couverture est acceptée mais pas encore exploitée. Essai : ROM de bench, 300 trames, build en 18 s.
+
 ## 0.572.0 : le recompilateur compile sans CMake ni Ninja, sur Linux et Windows
 
 - `m0boy`/`deepeel` construisent les projets générés avec le seul compilateur C : le manifeste `m0boy.build`

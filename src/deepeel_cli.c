@@ -122,7 +122,7 @@ static int cmd_scout_run(char **a) {
 
 // The end of `deepeel ROM`: the game is recompiled from this coverage, the build trained on the snapshots and packed.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
-    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp", "snes", "gp32", "saturn", "neogeo" };
+    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp", "ws", "snes", "gp32", "saturn", "neogeo" };
     size_t i = 0;
     while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
     if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
