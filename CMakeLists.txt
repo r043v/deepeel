@@ -56,4 +56,5 @@ if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()
 
-install(TARGETS desync lr_dsy RUNTIME DESTINATION bin)
+install(TARGETS desync lr_dsy libdesync RUNTIME DESTINATION bin ARCHIVE DESTINATION lib)
+install(FILES src/core/desync.h src/core/dsy_reader.h src/core/domain_map.h DESTINATION include/desync)
