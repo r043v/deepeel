@@ -1,0 +1,55 @@
+--- a/snes/cpu/timing/timing.cpp
++++ b/snes/cpu/timing/timing.cpp
+@@ -3,6 +3,9 @@
+ #include "irq.cpp"
+ #include "joypad.cpp"
+ 
++FILE* dp_trace_fp = 0;
++unsigned dp_trace_frame = 0;
++
+ unsigned CPU::dma_counter() {
+   return (status.dma_counter + hcounter()) & 7;
+ }
+@@ -33,6 +36,7 @@
+ 
+   if(status.dram_refreshed == false && hcounter() >= status.dram_refresh_position) {
+     status.dram_refreshed = true;
++    if(dp_trace_fp) fprintf(dp_trace_fp, "R %u %u %u\n", dp_trace_frame, vcounter(), hcounter());
+     add_clocks(40);
+   }
+ }
+@@ -59,6 +63,7 @@
+   //DRAM refresh occurs once every scanline
+   if(cpu_version == 2) status.dram_refresh_position = 530 + 8 - dma_counter();
+   status.dram_refreshed = false;
++  if(dp_trace_fp) fprintf(dp_trace_fp, "L %u %u %u %u %u\n", dp_trace_frame, vcounter(), status.dma_counter, status.line_clocks, status.dram_refresh_position);
+ 
+   //HDMA triggers once every visible scanline
+   if(vcounter() <= (ppu.overscan() == false ? 224 : 239)) {
+--- a/snes/cpu/memory/memory.cpp
++++ b/snes/cpu/memory/memory.cpp
+@@ -1,5 +1,8 @@
+ #ifdef CPU_CPP
+ 
++//deepeel: cycle-level bus observer (null unless a harness installs it)
++void (*dp_bus_hook)(unsigned addr, unsigned data, bool write) = 0;
++
+ uint8 CPU::port_read(uint2 port) const { return status.port[port]; }
+ void CPU::port_write(uint2 port, uint8 data) { status.port[port] = data; }
+ 
+@@ -15,6 +18,7 @@
+   dma_edge();
+   add_clocks(status.clock_count - 4);
+   regs.mdr = bus.read(addr, exec);
++  if(dp_bus_hook) dp_bus_hook(addr, regs.mdr, false);
+   add_clocks(4);
+   alu_edge();
+   return regs.mdr;
+@@ -26,6 +30,7 @@
+   dma_edge();
+   add_clocks(status.clock_count);
+   bus.write(addr, regs.mdr = data);
++  if(dp_bus_hook) dp_bus_hook(addr, data, true);
+ }
+ 
+ unsigned CPU::speed(unsigned addr) const {
