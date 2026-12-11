@@ -12,7 +12,7 @@
 typedef struct {
     uint8_t *state;
     uint32_t pc;       // where the forced path resumes
-    int forced;
+    int forced;        // forced tests behind this path (see DP_FORCED_SUSPECT)
     uint32_t site;     // fork site rom index + 1 (0: none), for the per-site novelty score
     uint32_t input;    // held pad mask + 1 (0: none); inherited by every fork of the path
     uint8_t seed;      // a configured seed: dropped at pick time when its start is already covered
@@ -82,7 +82,7 @@ typedef struct {
     uint16_t *hot;             // random runs: frames sampled per 64-byte ROM block (saturating, relaxed atomics); a stalled run on a block seen dozens of times is stopped
 } Shared;
 
-typedef struct { uint32_t pc, forced, site, input; uint16_t epoch; } SpoolHead;   // forced bit 0, seed bit 1, vector bit 2; B3 epoch (P5: was not serialized)
+typedef struct { uint32_t pc, forced, site, input; uint16_t epoch; } SpoolHead;   // the `forced` word is packed by spool_flags; B3 epoch (P5: was not serialized)
 #define DEF_TOTAL_MAX 8192u   // deferred states kept in all (RAM + disk): a saturated site re-deferring forever must not fill the disk; the rest is counted in pending_dropped
 #define DEF_RAM_MAX 1024u   // deferred states kept in RAM; the rest go to the deferred spool (never silent, never lost)
 #define DEF_RAM_BYTES (192ull << 20)   // and never more than this: a Colour machine state is 664 KiB, 1024 of them overflow a 1 GiB child
@@ -197,7 +197,7 @@ typedef struct {
     int64_t rq_idx[8]; uint8_t rq_val[8]; unsigned rq_n;   // A2: pending ROM reads, paired in order with the writes they feed (move.w/.l = 2/4 reads then 2/4 writes)
     uint8_t *fed;         // 64 KiB bitmap: CPU addresses written by a natural verbatim ROM copy
     uint16_t origin;
-    int forced;           // the current path is a forced fork: speculative state
+    int forced;           // inversions behind the current path (0: none): speculative state otherwise
     int mapper_w;         // B7: the instruction just run wrote into the ROM address window (a mapper register)
     int age;              // instructions since that read; a stale read is not a copy
     // technique 6: a sequential ROM read stream and the RAM writes it feeds
@@ -216,6 +216,19 @@ typedef struct {
     int64_t snapshot_reader;
     DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
 } CopyObs;
+// Instructions of 00/FF filler a forced path may run before it is ended.
+#define DP_FORCED_PAD_STEPS 16u
+// `forced` counts the inversions behind a path: 0 is the game's own flow, 1 the code behind one forced test,
+// taken as real code.  From DP_FORCED_SUSPECT on it may be running data, and past DP_FORCED_LEVELS no further
+// test is forced (except under --unbounded).  A start that is itself a guess begins at DP_FORCED_SUSPECT.
+#define DP_FORCED_SUSPECT 2
+#define DP_FORCED_LEVELS 3
+static inline int forced_deeper(int level) { return level < 255 ? level + 1 : 255; }
+
+// Whether the path being run is forced.  Such a path may be running data: the recompiler's coverage lines found there
+// are marked suspect (m0boy's m0_partial_cov.h holds the same weak flag).
+__attribute__((weak)) __thread int m0_cov_suspect;
+static inline void obs_forced(CopyObs *o, int forced) { o->forced = forced; m0_cov_suspect = forced >= DP_FORCED_SUSPECT; }
 
 #define RUN_MIN 16
 #define SWEEP_MIN 4096                 // a sequential read run this long with (almost) no writes is a sweep, not a table read

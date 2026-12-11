@@ -154,7 +154,7 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
         source = o->forced ? DP_SRC_FORK_FORCED : o->origin ? o->origin : DP_SRC_FORK_NATURAL;
         if (access == DP_ROM_OPCODE) {
             bits |= o->forced ? DP_CORE_START_FORCED : DP_CORE_START_NATURAL;
-            if (o->r->hits) __atomic_fetch_add(&o->r->hits[index], 1, __ATOMIC_RELAXED);
+            if (o->r->hits && !o->forced) __atomic_fetch_add(&o->r->hits[index], 1, __ATOMIC_RELAXED);   // heat: the game's own flow only
         }
     } else {
         if (o->forced) {

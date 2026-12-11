@@ -226,6 +226,9 @@ typedef struct DpIsa {
     // (HuC6280 `tam #mask`); *sel receives the selector value.  The closure's bank simulation
     // (closure_banks) queues the continuation under the re-mapped windows
     int (*acc_map_write)(const uint8_t *bytes, uint32_t *sel);
+    // 1 when the instruction is a software break or a stop: a forced path that reaches one has left the code
+    // (every opcode of a 6502 or a 65816 does something, so nothing else ends it).  NULL: no such instruction.
+    int (*trap)(const uint8_t *bytes);
 } DpIsa;
 
 const DpIsa *dp_isa_sm83(void);

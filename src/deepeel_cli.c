@@ -114,19 +114,21 @@ static int cmd_scout_run(char **a) {
 
 // The end of `deepeel ROM`: the game is recompiled from this coverage, the build trained on the snapshots and packed.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
-    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp" };
+    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp", "snes" };
     size_t i = 0;
     while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
     if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
     char out[1100]; snprintf(out, sizeof out, "%s.m0boy", name);
     fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);
     fflush(NULL);
+    unsetenv("M0_COVERAGE");   // the campaign is over: the training runs of the build report nothing
     const M0BuildRequest request = { .rom = rom, .coverage_dir = outdir, .out = out, .pgo = 1 };
     return m0recomp_build(&request, NULL);
 }
 
 // deepeel scout-build ROM COVERAGE_DIR OUT: the quick build of a native scout; OUT/program names the binary.
 static int cmd_scout_build(char **a) {
+    unsetenv("M0_COVERAGE");
     const M0BuildRequest request = { .rom = a[0], .coverage_dir = a[1], .out = a[2] };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;

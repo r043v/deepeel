@@ -414,8 +414,14 @@ static int flow(const uint8_t *b, uint32_t addr, DpFlowInfo *out) {
         out->cond = op >> 5;
         out->target = (addr & 0xff0000) | (uint16_t)(addr + 2 + (int8_t)b[1]);
     }
+    if (op == 0x40 || op == 0x60 || op == 0x6b) out->kind = DP_FLOW_RET;   // RTI, RTS, RTL
     return 1;
 }
+
+static int trap(const uint8_t *b) { return b[0] == 0x00 || b[0] == 0xdb; }   // BRK, STP (COP is a call games use)
+// nonsense cuts: the I/O window of the system banks never holds code, and the stack lives in the low work RAM
+static int cut_pc(DpMachine *m, uint32_t pc) { (void)m; return !(pc & 0x400000) && (pc & 0xffff) >= 0x2000 && (pc & 0xffff) < 0x6000; }
+static int cut_sp(DpMachine *m) { (void)m; return machine.cpu.s >= 0x2000; }
 
 static int invert(DpMachine *m, int cond) {
     (void)m;
@@ -475,7 +481,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
                            uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
                            int bsnes_v087_poweron, int draw_steps) {
     render_steps = draw_steps;
-    static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow};
+    static const DpIsa isa = {.name = "65c816", .ptr_width = 3, .length = length, .flow = flow, .trap = trap};
     static DpMachine m = {
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
         .rom_index = rom_index, .fetch = fetch, .fetch_n = fetch_n, .run = step,
@@ -483,7 +489,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
-        .history_dump = history_dump, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
+        .history_dump = history_dump, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
     const int map = snes_header_map(rom, size);
     const uint32_t sram_bytes = snes_header_sram_size(snes_header_byte(rom, size, map, 0x18));

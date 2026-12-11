@@ -70,6 +70,17 @@ Sommaire :
    l'**offset physique dans le fichier ROM**. Seule la *présentation* des cartes
    découpe en tuiles de banque. L'exécution hors ROM est comptée
    (`exec_outside`) et ne marque pas la ROM.
+8. **Un chemin forcé a une profondeur** : le nombre de tests inversés qui l'y ont
+   mené.
+   - **Niveau 1** (derrière un seul test forcé) : tenu pour du vrai code.
+   - **Niveaux 2 et 3** : suspect. Le recompilateur n'en garde qu'une part
+     bornée (`m0boy --suspect-max`, 10 % du code prouvé par défaut).
+   - **Au-delà de 3**, plus aucun test n'est forcé, sauf avec `--unbounded`.
+   - Un départ qui est lui-même une hypothèse (graine, table de pointeurs, état
+     fabriqué) commence au niveau 2.
+   - Un chemin forcé s'arrête sur une interruption logicielle ou un arrêt
+     (`BRK`, `STP`) et après 16 instructions de remplissage `00`/`FF`.
+   Chaque coupe a son compteur dans le rapport (« nonsense cuts »).
 
 ---
 

@@ -5765,3 +5765,15 @@ jamais trouvé. Observation de l'outil (FFMQ, 30 s, RAM à zéro) : 5 500 octets
 natifs, 284 338 « jamais trouvés », 124 236 bourrage inféré.
 Limite : la cause « boucle d'attente » ou « largeur de registre » d'un outil
 de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
+
+## 0.559.0 : profondeur des chemins forcés
+
+- Le code atteint derrière un seul test forcé est tenu pour réel ; aux niveaux 2 et 3 il est marqué suspect ; aucun test n’est forcé au-delà (sauf `--unbounded`).
+- Un chemin forcé s’arrête sur `BRK` ou `STP`. La coupe sur remplissage `00`/`FF` vaut désormais pour les instructions de plusieurs octets.
+- La Super Nintendo reçoit les coupes que les autres machines avaient déjà (exécution dans les entrées-sorties, pile hors de la RAM basse).
+- Observation de l’outil (Illusion of Gaia, 60 s) : le code vu seulement comme suspect passe de 34 243 instructions à 494, pour 14 724 prouvées (14 211 avant).
+- La couverture rapportée au recompilateur (`<jeu>.ctx.cov`) porte la marque suspecte.
+- La Neo Geo reçoit elle aussi ces coupes pour le 68000 (exécution hors ROM, RAM et BIOS ; pile hors de la RAM de travail).
+- La chaleur (4e colonne de `rom.cov`) ne compte plus que le flux du jeu : un chemin forcé n’ajoute aucun passage.
+- Le recompilateur lit les lignes de `rom.cov` par un lecteur unique (`m0boy/deepeel_cov.h`) pour la Game Boy, la Neo Geo Pocket, le profil Sega/MSX et la chaleur des lignes avec contexte.
+

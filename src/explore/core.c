@@ -219,7 +219,7 @@ void run_path(Worker *w, Pending *p) {
             if (__atomic_load_n(&sh->ramread[a], __ATOMIC_RELAXED)) { m->poke(m, raddr(m, a), vals[(h >> (8 * n)) % 5]); n++; h = keyhash(h); a += (uint32_t)(h % 97); if (a >= rn) a -= rn; }
         loc->ram_mutated++;
         // what this run reaches is a hypothesis: a mutated pointer or jump-table cell can send it into data, so its code is counted forced (suspect), never plain
-        p->forced = 1; p->origin |= DP_SRC_SEEDRAM;
+        p->forced = DP_FORCED_SUSPECT; p->origin |= DP_SRC_SEEDRAM;
     }
     if (burst) play_k &= 15u;
     if (cur_input == SESSION_ATTRACT || cur_input >= SESSION_PLAY) cur_input = 0;
@@ -263,8 +263,8 @@ void run_path(Worker *w, Pending *p) {
     loc->paths++;
     run_flush(&w->cobs);
     // a path born from a fabricated state (--fabricated-forced) is a forced path: its code, data reads and closures are hypotheses
-    int forced0 = p->forced || (cfg->fabricated_forced && (p->origin & DP_SRC_DYN_FABRICATED));
-    w->cobs.forced = forced0; w->cobs.last_rom = -1; w->cobs.rq_n = 0; w->pcring_n = 0;
+    int forced0 = cfg->fabricated_forced && (p->origin & DP_SRC_DYN_FABRICATED) && p->forced < DP_FORCED_SUSPECT ? DP_FORCED_SUSPECT : p->forced;
+    obs_forced(&w->cobs, forced0); w->cobs.last_rom = -1; w->cobs.rq_n = 0; w->pcring_n = 0;
     w->win_on = w->cobs.track = 0;
     uint32_t path_id = ++w->path_id, vid = path_id, steps = 0, slice_steps = 0;
     uint32_t ramp_last = UINT32_MAX;   // pc of the last ramp byte this path executed (rom_ramp)
@@ -1094,6 +1094,7 @@ void run_path(Worker *w, Pending *p) {
         // both sides already covered by natural paths: the fork is pruned below whatever side is taken, so the
         // full-state snapshot is not made (pruned_covered is counted all the same)
         int pre_skip = cond && !stack_cond && covered(loc, m, pc + (uint32_t)len) && covered(loc, m, (uint32_t)fi.target);   // covered by any path (natural or forced): the post-step test below prunes exactly the same forks, so the 12 MiB snapshot of a delay-loop iteration is never taken
+        if ((cond || stack_cond) && !pre_skip && cur_forced >= DP_FORCED_LEVELS && !cfg->unbounded) { loc->depth_cut++; cond = 0; stack_cond = 0; }
         if ((cond || stack_cond) && !pre_skip) {
             pre = malloc(sh->sbytes);
             if (pre) m->save(m, pre);
@@ -1111,7 +1112,7 @@ void run_path(Worker *w, Pending *p) {
                 m->save(m, post);
                 m->load(m, pre);
                 CopyObs saved = w->cobs;
-                w->cobs.forced = 1;
+                obs_forced(&w->cobs, forced_deeper(cur_forced));
                 if (m->invert_condition(m, fi.cond) && m->run(m)) {
                     uint32_t other = m->pc(m);
                     if (other != actual && !(covered(loc, m, other) && covered(loc, m, actual)) &&
@@ -1119,7 +1120,7 @@ void run_path(Worker *w, Pending *p) {
                         uint8_t *alt = malloc(sh->sbytes);
                         if (alt) {
                             m->save(m, alt);
-                            Pending q = { alt, other, 1, skey, cur_input, 0, 0, cur_origin, cur_epoch };
+                            Pending q = { alt, other, forced_deeper(cur_forced), skey, cur_input, 0, 0, cur_origin, cur_epoch };
                             q.call_depth = cur_forced ? fdepth : 0;
                             if (other != pc + (uint32_t)len) {
                                 if (fi.call) q.call_depth++;
@@ -1198,21 +1199,23 @@ void run_path(Worker *w, Pending *p) {
         }
         if (ns_pc) { loc->nonsense_pc++; break; }
         if (ns_ret && m->cut_sp(m)) { loc->nonsense_sp++; break; }
+        if (cur_forced && !cfg->no_nonsense && isa->trap && isa->trap(bytes)) { loc->trap_cuts++; break; }
         if (!cfg->no_nonsense && !tas && !attract && !play) {
             // padding slide: an executed instruction inside a pure 00/FF run — the
             // code after the run is often the point of a forced entry, so keep going,
             // but garbage loops stay bounded (the 32-byte window keeps short real
-            // NOP loops alive)
-            if ((bytes[0] == 0x00 || bytes[0] == 0xFF) && len == 1) {
-                int inpad = 1;
-                for (int i = -16; i <= 16 && inpad; i++) {
-                    if (!i) continue;
-                    uint8_t b = m->fetch(m, pc + (uint32_t)i);
-                    inpad = b == 0x00 || b == 0xFF;
-                }
-                if (inpad) { if (++pad_slide > 4096) { loc->pad_cuts++; break; } }
-                else pad_slide = 0;
-            } else pad_slide = 0;
+            // NOP loops alive).  Whatever the instruction's length: 00 and FF are
+            // one byte on a Z80, two or four on a 65816.  A forced path gets a
+            // short allowance that handler instructions in between do not refill.
+            int inpad = bytes[0] == 0x00 || bytes[0] == 0xFF;
+            for (int i = 1; i < len && inpad; i++) inpad = m->fetch(m, pc + (uint32_t)i) == bytes[0];
+            for (int i = -16; i <= 16 && inpad; i++) {
+                if (!i) continue;
+                uint8_t b = m->fetch(m, pc + (uint32_t)i);
+                inpad = b == 0x00 || b == 0xFF;
+            }
+            if (inpad) { if (++pad_slide > (cur_forced ? DP_FORCED_PAD_STEPS : 4096u)) { loc->pad_cuts++; break; } }
+            else if (!cur_forced) pad_slide = 0;
         }
         steps++; slice_steps++;
         if (held) {   // A26: a held-pad session path (and its forks) spends its own budget, never the shared one
@@ -1246,7 +1249,7 @@ void run_path(Worker *w, Pending *p) {
                     m->save(m, live);
                     m->load(m, pre);
                     CopyObs saved = w->cobs;
-                    w->cobs.forced = 1;
+                    obs_forced(&w->cobs, forced_deeper(cur_forced));
                     int replayed = m->invert_condition(m, fi.cond) && m->run(m) && m->pc(m) == other;
                     if (replayed) m->save(m, pre);
                     w->cobs = saved;
@@ -1280,13 +1283,13 @@ void run_path(Worker *w, Pending *p) {
                     if (!cur_epoch) {
                         w->capped[site_slot(m, pc, w->site_n, NULL)] = skey;   // the fast path above skips the site from now on
                         pthread_mutex_unlock(&sh->mu);   // defer_state takes the lock itself
-                        defer_state(sh, m, loc, (Pending){ pre, other, 1, (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch });
+                        defer_state(sh, m, loc, (Pending){ pre, other, forced_deeper(cur_forced), (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch });
                         pre = NULL;   // P7: the capped fork joins the deferred frontier (the defer owns the snapshot; it is kept for --resume, never re-run here)
                         pthread_mutex_lock(&sh->mu);
                     }
                 }
                 else {
-                    queue_push(sh, m, (Pending){ pre, other, 1, (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch });
+                    queue_push(sh, m, (Pending){ pre, other, forced_deeper(cur_forced), (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch });
                     (*cnt)++;
                     if (cur_epoch && cfg->fork_site_cap && *site_count(&sh->sites, sk_ >= 0 ? (uint32_t)sk_ + 1u : (pc | 0x80000000u)) >= cfg->fork_site_cap) loc->epoch_forks++;   // B3: a fork the cap would have refused outside any epoch
                     loc->forks++;

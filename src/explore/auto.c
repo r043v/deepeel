@@ -1488,6 +1488,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     snprintf(final_inference, sizeof final_inference, "%s/final", local);
     mkdirs(index_dir);
     if (overflow) mkdirs(overflow);
+    {   // The recompiler's own coverage lines, with the CPU context its generator needs (NES bank, PCE MPR, SNES
+        // flags and direct page): m0boy's instrumented runtimes append them as they run (m0_partial_cov.h), in every
+        // child of this campaign; the build merges the file.
+        char dir[PATH_MAX], ctx[PATH_MAX + 300];
+        if (!getenv("M0_COVERAGE") && realpath(outdir, dir)) {
+            snprintf(ctx, sizeof ctx, "%s/%s.ctx.cov", dir, name);
+            setenv("M0_COVERAGE", ctx, 1);
+        }
+    }
     if (plat->profile_opt) { char pp[1300]; snprintf(pp, sizeof pp, "%s/coverage.sh2", outdir); prof_merge(pp); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_dir(pp); }
     fprintf(stderr, "deepeel auto: %s | %ld cpu (%ld per worker) -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
             name, ncpu, wthreads, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),

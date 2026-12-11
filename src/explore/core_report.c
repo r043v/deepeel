@@ -65,9 +65,9 @@ void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     if (r->seed_regs_absent) fprintf(out, "register seeds unsupported by the machine: %llu (not seeded)\n", U(r->seed_regs_absent));
     if (r->seed_banks_absent) fprintf(out, "bank seeds the machine cannot show: %llu (not seeded)\n", U(r->seed_banks_absent));
     fprintf(out, "forced RAM cuts %llu\n", U(r->forced_ram_cuts));
-    if (r->nonsense_pc || r->nonsense_sp || r->pad_cuts)
-        fprintf(out, "nonsense cuts: echo/I-O pc %llu, stack outside RAM %llu, padding slides %llu\n",
-                U(r->nonsense_pc), U(r->nonsense_sp), U(r->pad_cuts));
+    if (r->nonsense_pc || r->nonsense_sp || r->pad_cuts || r->trap_cuts || r->depth_cut)
+        fprintf(out, "nonsense cuts: echo/I-O pc %llu, stack outside RAM %llu, padding slides %llu, forced paths at a break %llu, tests past the forced depth %llu\n",
+                U(r->nonsense_pc), U(r->nonsense_sp), U(r->pad_cuts), U(r->trap_cuts), U(r->depth_cut));
     if (r->pad_unmarked) fprintf(out, "padding ramps executed but not marked as code: %llu instructions (rst $38 / nop runs)\n", U(r->pad_unmarked));
     fprintf(out, "forced taint cuts: indirect %llu, ret %llu\n", U(r->taint_cut_indirect), U(r->taint_cut_ret));
     if (r->exec_wram_rom) fprintf(out, "RAM-executed instructions traced to ROM copy sources: %llu\n", U(r->exec_wram_rom));

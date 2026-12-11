@@ -8,6 +8,13 @@
 #include <lz4.h>
 #include "core_internal.h"
 
+// SpoolHead.forced: forced bit 0, seed bit 1, vector bit 2, origin 3-7, call depth 8-23, forced level 24-31
+static uint32_t spool_flags(const Pending *p) {
+    return (uint32_t)!!p->forced | ((uint32_t)!!p->seed << 1) | ((uint32_t)!!p->vector << 2) | (org_enc(p->origin) << 3)
+         | ((p->call_depth < 0xFFFFu ? p->call_depth : 0xFFFFu) << 8) | ((uint32_t)p->forced << 24);
+}
+static int spool_level(uint32_t flags) { return flags & 1 ? (flags >> 24 ? (int)(flags >> 24) : 1) : 0; }
+
 // Queue overflow goes to disk, never away: a record is {pc, forced, site, input} + the saved state.
 // All called with sh->mu held.  If the disk is unusable the state stays in RAM beyond queue_max.
 void ram_push(Shared *sh, DpMachine *m, Pending p) {
@@ -67,7 +74,7 @@ int queue_push(Shared *sh, DpMachine *m, Pending p) {
         int cb_ = LZ4_compressBound((int)sh->sbytes);
         uint8_t *rec = malloc(sizeof(SpoolHead) + 4 + (size_t)cb_);
         if (rec) {
-            SpoolHead h = { p.pc, (uint32_t)!!p.forced | ((uint32_t)!!p.seed << 1) | ((uint32_t)!!p.vector << 2) | (org_enc(p.origin) << 3) | (p.call_depth << 8), p.site, p.input, p.epoch };
+            SpoolHead h = { p.pc, spool_flags(&p), p.site, p.input, p.epoch };
             memcpy(rec, &h, sizeof h);
             uint8_t *pl = rec + sizeof h + 4;
             uint32_t clen = 0;
@@ -110,7 +117,7 @@ static int def_spill(Shared *sh, Pending p) {
     int cb = LZ4_compressBound((int)sh->sbytes);
     uint8_t *rec = malloc(sizeof(SpoolHead) + 4 + (size_t)cb);
     if (!rec) return 0;
-    SpoolHead h = { p.pc, (uint32_t)!!p.forced | ((uint32_t)!!p.seed << 1) | ((uint32_t)!!p.vector << 2) | (org_enc(p.origin) << 3) | (p.call_depth << 8), p.site, p.input, p.epoch };
+    SpoolHead h = { p.pc, spool_flags(&p), p.site, p.input, p.epoch };
     memcpy(rec, &h, sizeof h);
     uint8_t *pl = rec + sizeof h + 4;
     uint32_t clen = 0;
@@ -180,7 +187,7 @@ int spool_refill(Shared *sh, size_t limit) {
         SpoolHead h; uint8_t *st = NULL;
         if (!spool_read(sh, sh->spool_head, &h, &st)) { ok = 0; break; }
         sh->spool_head++; sh->spool_n--;
-        ram_push(sh, NULL, (Pending){ st, h.pc, (int)(h.forced & 1), h.site, h.input, (uint8_t)((h.forced >> 1) & 1), (uint8_t)((h.forced >> 2) & 1), org_dec((h.forced >> 3) & 31), h.epoch, 0, h.forced >> 8 });
+        ram_push(sh, NULL, (Pending){ st, h.pc, spool_level(h.forced), h.site, h.input, (uint8_t)((h.forced >> 1) & 1), (uint8_t)((h.forced >> 2) & 1), org_dec((h.forced >> 3) & 31), h.epoch, 0, (h.forced >> 8) & 0xFFFFu });
     }
     if (!sh->spool_n) { sh->spool_head = 0; sh->spool_end = 0; if (ftruncate(sh->spool_fd, 0) != 0) { /* later appends overwrite it */ } }
     if (!ok) fprintf(stderr, "deepeel: cannot read complete kernel spool; exploration stopped\n");
@@ -233,7 +240,7 @@ int frontier_load(Shared *sh, const char *path, DpCoreResult *out) {
             fclose(f);
             return 0;
         }
-        queue_push(sh, NULL, (Pending){ state, h.pc, (int)(h.forced & 1), h.site, h.input, (uint8_t)((h.forced >> 1) & 1), (uint8_t)((h.forced >> 2) & 1), org_dec((h.forced >> 3) & 31), h.epoch, 0, h.forced >> 8 });
+        queue_push(sh, NULL, (Pending){ state, h.pc, spool_level(h.forced), h.site, h.input, (uint8_t)((h.forced >> 1) & 1), (uint8_t)((h.forced >> 2) & 1), org_dec((h.forced >> 3) & 31), h.epoch, 0, (h.forced >> 8) & 0xFFFFu });
         out->resumed++;
     }
     free(buffer);
@@ -284,11 +291,11 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
     uint32_t hd[3] = { compressed ? 0x32524644u : 0x31524644u, (uint32_t)sh->sbytes, (uint32_t)count };
     int ok = (!compressed || buffer) && fwrite(hd, sizeof *hd, 3, f) == 3;
     for (size_t i = 0; ok && i < sh->qn; i++) {
-        SpoolHead h = { sh->q[i].pc, (uint32_t)!!sh->q[i].forced | ((uint32_t)!!sh->q[i].seed << 1) | ((uint32_t)!!sh->q[i].vector << 2) | (org_enc(sh->q[i].origin) << 3) | (sh->q[i].call_depth << 8), sh->q[i].site, sh->q[i].input, sh->q[i].epoch };
+        SpoolHead h = { sh->q[i].pc, spool_flags(&sh->q[i]), sh->q[i].site, sh->q[i].input, sh->q[i].epoch };
         ok = frontier_write_record(f, &h, sh->q[i].state, sh->sbytes, buffer, capacity);
     }
     for (size_t i = 0; ok && i < sh->defn; i++) {
-        SpoolHead h = { sh->def[i].pc, (uint32_t)!!sh->def[i].forced | ((uint32_t)!!sh->def[i].seed << 1) | ((uint32_t)!!sh->def[i].vector << 2) | (org_enc(sh->def[i].origin) << 3) | (sh->def[i].call_depth << 8), sh->def[i].site, sh->def[i].input, sh->def[i].epoch };
+        SpoolHead h = { sh->def[i].pc, spool_flags(&sh->def[i]), sh->def[i].site, sh->def[i].input, sh->def[i].epoch };
         ok = frontier_write_record(f, &h, sh->def[i].state, sh->sbytes, buffer, capacity);
     }
     for (uint64_t off = 0, i = 0; ok && i < sh->def_spilled; i++) {   // the deferred spool, record by record

@@ -213,7 +213,7 @@ unsigned solve_cond(Worker *w, const DpCoreConfig *cfg, uint32_t condpc, uint32_
     if (!cur || !snap) { free(cur); free(snap); return 0; }
     m->save(m, cur);
     int saved_forced = w->cobs.forced, saved_track = w->cobs.track;
-    w->cobs.forced = 1; w->cobs.track = 0;
+    obs_forced(&w->cobs, forced_deeper(saved_forced)); w->cobs.track = 0;
     for (unsigned a = 0; a < w->cobs.nram; a++) {
         uint32_t addr = w->cobs.ram[a];
         pthread_mutex_lock(&sh->mu);
@@ -253,7 +253,7 @@ unsigned solve_cond(Worker *w, const DpCoreConfig *cfg, uint32_t condpc, uint32_
         }
     }
 out:
-    w->cobs.forced = saved_forced; w->cobs.track = saved_track;
+    obs_forced(&w->cobs, saved_forced); w->cobs.track = saved_track;
     m->load(m, cur);
     free(cur); free(snap);
     (void)cfg;

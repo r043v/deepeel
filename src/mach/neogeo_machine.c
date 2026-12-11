@@ -361,6 +361,16 @@ static void set_pc(DpMachine *m, uint32_t a)
     else ng_set_pc(d->ng, a);
 }
 
+// A forced path that left the code: the 68000 runs from the program ROMs, work RAM or the BIOS, and keeps its
+// stack in work RAM.  The sound Z80 gets none: its whole address space can hold code or stack.
+static int cut_pc(DpMachine *m, uint32_t a) { (void)m; return (a >= 0x300000 && a < 0xc00000) || a >= 0xd00000; }
+static int cut_sp(DpMachine *m)
+{
+    NgMainState c;
+    ng_main_state(dp_ng(m)->ng, &c);
+    return c.a[7] < 0x100000 || c.a[7] > 0x200000;
+}
+
 static int invert(DpMachine *m, int condition)
 {
     DpNeoGeo *d = dp_ng(m);
@@ -596,6 +606,7 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .frame = frame, .advance_frame = advance, .watch = watch, .render = render,
         .observe = observe, .observed_fetch = 1, .clone = clone, .close = close_machine,
         .state_hash = dp_ng_state_hash, .ctx_reg_hash = dp_ng_context_hash,
+        .cut_pc = sound_cpu ? NULL : cut_pc, .cut_sp = sound_cpu ? NULL : cut_sp,
         .domains = NULL
     };
     dp_ng_declare(d);

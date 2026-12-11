@@ -1020,7 +1020,7 @@ void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, 
     for (unsigned i = 0; i < len; i++) {
         int64_t k = m->rom_index(m, pc + i);
         if (k >= 0 && (size_t)k < r->rom_size) {
-            if (!i && r->hits) __atomic_fetch_add(&r->hits[k], 1, __ATOMIC_RELAXED);   // P13: execution heat of the instruction head
+            if (!i && r->hits && (how & DP_CORE_NATURAL)) __atomic_fetch_add(&r->hits[k], 1, __ATOMIC_RELAXED);   // P13: execution heat of the instruction head, the game's own flow only
             if (!i && r->isa_mode && (how & DP_CORE_NATURAL || !r->isa_mode[k])) __atomic_store_n(&r->isa_mode[k], (uint8_t)((pc & m->isa->mode_mask) ? 2 : 1), __ATOMIC_RELAXED);
             if (m->page_shift && r->page_win && how & DP_CORE_NATURAL) __atomic_store_n(&r->page_win[(size_t)k >> m->page_shift], (uint8_t)(1u + (((pc + i) >> m->page_shift) & 7u)), __ATOMIC_RELAXED);
             uint32_t srcbit = nat_src ? nat_src : DP_SRC_FORK_FORCED;   // A6: only a natural flow can be fabricated
