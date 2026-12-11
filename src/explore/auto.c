@@ -287,8 +287,8 @@ static const char *g_forced_movie;
 void dp_auto_force_movie(const char *path) { g_forced_movie = path; }
 static unsigned g_time_limit, g_plateau;   // seconds, 0: none
 void dp_auto_set_limits(unsigned seconds, unsigned plateau_seconds) { g_time_limit = seconds; g_plateau = plateau_seconds; }
-static const char *g_scout_builder;
-void dp_auto_set_scout(const char *builder) { g_scout_builder = builder; }
+static int g_scout;
+void dp_auto_set_scout(int enabled) { g_scout = enabled; }
 static int movie_frames(const char *path, unsigned *frames, uint64_t *input, char *error, size_t error_n) {
     uint64_t hash = 0xcbf29ce484222325ull;
     DpMovie movie;
@@ -992,12 +992,12 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 typedef struct { int state; pid_t build; char bin[1500]; } Scout;   // state: 0 not yet, 1 building, 2 ready, -1 none
 static int scout_platform(const char *platform) { return !strcmp(platform, "gb") || !strcmp(platform, "gbc") || !strcmp(platform, "nes"); }
 
-static void scout_build(Scout *sc, const char *rom, const char *outdir) {
+static void scout_build(Scout *sc, const char *exe, const char *rom, const char *outdir) {
     char out[1200], log[1200];
     snprintf(out, sizeof out, "%s/scout", outdir);
     snprintf(log, sizeof log, "%s/scout.log", outdir);
-    char *av[] = { (char *)g_scout_builder, (char *)rom, (char *)"pc", (char *)"--no-deepeel", (char *)"--deepeel-dir", (char *)outdir, (char *)"--out", out, NULL };
-    sc->build = spawn(g_scout_builder, av, log);
+    char *av[] = { (char *)exe, (char *)"scout-build", (char *)rom, (char *)outdir, out, NULL };
+    sc->build = spawn(exe, av, log);
     sc->state = sc->build > 0 ? 1 : -1;
     if (sc->state == 1) fprintf(stderr, "deepeel auto: coverage levels off: building a native scout (%s)\n", log);
 }
@@ -1006,26 +1006,12 @@ static void scout_poll(Scout *sc, const char *outdir) {
     int st;
     if (sc->state != 1 || waitpid(sc->build, &st, WNOHANG) != sc->build) return;
     sc->state = -1;
-    char dir[1200]; snprintf(dir, sizeof dir, "%s/scout", outdir);
-    DIR *d = WIFEXITED(st) && !WEXITSTATUS(st) ? opendir(dir) : NULL;
-    for (struct dirent *e; d && sc->state < 0 && (e = readdir(d));) {
-        const size_t l = strlen(e->d_name);
-        if (l <= 8 || strcmp(e->d_name + l - 8, "-release")) continue;
-        char rel[1300]; snprintf(rel, sizeof rel, "%s/%s", dir, e->d_name);
-        DIR *r = opendir(rel);
-        for (struct dirent *f; r && (f = readdir(r));) {
-            char path[1500]; struct stat sb;
-            snprintf(path, sizeof path, "%s/%s", rel, f->d_name);
-            if (!stat(path, &sb) && S_ISREG(sb.st_mode) && !access(path, X_OK)) {
-                char *absolute = realpath(path, NULL);
-                if (absolute && strlen(absolute) < sizeof sc->bin) { strcpy(sc->bin, absolute); sc->state = 2; }
-                free(absolute);
-                break;
-            }
-        }
-        if (r) closedir(r);
+    char path[1200]; snprintf(path, sizeof path, "%s/scout/program", outdir);
+    FILE *f = WIFEXITED(st) && !WEXITSTATUS(st) ? fopen(path, "r") : NULL;
+    if (f) {
+        if (fgets(sc->bin, sizeof sc->bin, f) && !access(sc->bin, X_OK)) sc->state = 2;
+        fclose(f);
     }
-    if (d) closedir(d);
     fprintf(stderr, sc->state == 2 ? "deepeel auto: native scout ready\n" : "deepeel auto: no native scout (see %s/scout.log)\n", outdir);
 }
 
@@ -1609,7 +1595,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     int map_dirty = 0;
 
     LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
-    Scout scout = { .state = g_scout_builder && scout_platform(platform) ? 0 : -1 };
+    Scout scout = { .state = g_scout && scout_platform(platform) ? 0 : -1 };
     pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
     pthread_t lm_th; int lm_on = pthread_create(&lm_th, NULL, live_merge_main, &lm) == 0;
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
@@ -1974,7 +1960,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const unsigned scout_after = after ? (unsigned)atoi(after) : g_plateau && g_plateau / 3 < CAMP_SCOUT_AFTER ? g_plateau / 3 : CAMP_SCOUT_AFTER;
             if (!scout.state && !films_left && clock_now - grown_t >= (time_t)scout_after) {
                 saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
-                scout_build(&scout, rom, outdir);
+                scout_build(&scout, exe, rom, outdir);
             }
             const int building = scout.state == 1;
             scout_poll(&scout, outdir);

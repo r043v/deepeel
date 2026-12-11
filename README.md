@@ -65,13 +65,12 @@ deepeel dis rom.gb 2:4000 12
 
 `deepeel game.gb` runs a campaign (TAS movies when TASVideos has them, attract
 mode, random pad runs restarted from snapshots) into `<name>.deepeel/`, then
-calls m0boy, which recompiles the game, trains the build on those snapshots
-(PGO) and writes `<name>.m0boy/`. The campaign ends at exhaustion, on Ctrl-C
+recompiles the game with the m0boy recompiler linked into it, trains the build
+on those snapshots (PGO) and writes `<name>.m0boy/`. The campaign ends at exhaustion, on Ctrl-C
 or a closed window (the build then follows), after `--time` seconds, or after
 15 minutes without a new ROM byte. The automatic build exists for GB/GBC, NES,
 PC Engine, Mega Drive, SG-1000/GG/SMS/MSX and NGP; snapshot training only for
 GB/GBC and NES so far, the others train on their first minute.
-`DEEPEEL_M0BOY` names another m0boy executable.
 
 ## deepeel desync
 

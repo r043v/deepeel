@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.556.0 LANGUAGES C)
+project(deepeel VERSION 0.557.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -7,8 +7,6 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
-
-add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)   # positional Pending/Task literals leave their trailing fields zero on purpose
 
 # Link-time optimisation for the whole tree when the toolchain supports it:
 # every ordinary target, every embedded runtime and the generated m0boy GB
@@ -41,6 +39,15 @@ if(NOT EXISTS "${DP_GBL_RUNTIME}/gbl_core.c")
   message(FATAL_ERROR "M0BOY_DIR (${M0BOY_DIR}) must contain targets/meta/runtime/gbl_core.c: \
 deepeel embeds m0boy's Game Boy machine instead of its own")
 endif()
+# m0boy's libraries: the recompiler is linked in, so `deepeel ROM` builds the game
+# itself.  Added before this tree's warning options.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT TARGET m0recomp_build)
+  set(DEEPEEL_DIR "${PROJECT_SOURCE_DIR}" CACHE PATH "deepeel checkout")
+  add_subdirectory("${M0BOY_DIR}" "${CMAKE_BINARY_DIR}/m0boy" EXCLUDE_FROM_ALL)
+endif()
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)   # positional Pending/Task literals leave their trailing fields zero on purpose
 # --- the m0boy Mega Drive machine (MdFull, 68000 + bus) ----------------------
 set(DP_MD_RUNTIME "${M0BOY_DIR}/targets/megadrive/runtime")
 set(DP_MD_Z80 "${M0BOY_DIR}/targets/sg1000/runtime")
@@ -415,9 +422,8 @@ target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/rom
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
-target_compile_definitions(deepeel PRIVATE DEEPEEL_M0BOY_DIR="${M0BOY_DIR}")
 target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
-target_link_libraries(deepeel PRIVATE deepeel_lib)
+target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
 target_include_directories(deepeel_libretro PUBLIC src)

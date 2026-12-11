@@ -3468,7 +3468,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             if (target) return dp_auto_snapshot_search(outdir, ar_names[sys], target);
             // a campaign that ends in a build cannot wait for exhaustion: 15 minutes without a new byte end it too
             dp_auto_set_limits(time_limit, build && !time_limit ? 900 : 0);
-            if (!build) dp_auto_set_scout(NULL);
+            if (!build) dp_auto_set_scout(0);
             const int rc = dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids, boot_profile);
             return rc || !build ? rc : g_after_campaign(argv[1], ar_names[sys], outdir, stem);
         }
