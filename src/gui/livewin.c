@@ -55,7 +55,9 @@ int dp_livewin_area(int *w, int *h) {
         }
     }
     SDL_Rect r;
-    if (!SDL_GetDisplayUsableBounds(win ? SDL_GetWindowDisplayIndex(win) : 0, &r) && r.w > 320 && r.h > 320) { *w = r.w - 20; *h = r.h - BARS; }
+    // the window is asked once for the room the desktop has and the layout always fills it: the window never follows the content (tile count),
+    // which made it grow and shrink as the layout changed
+    if (!SDL_GetDisplayUsableBounds(win ? SDL_GetWindowDisplayIndex(win) : 0, &r) && r.w > 320 && r.h > 320) { *w = r.w - 20; *h = r.h - BARS; return 1; }
     return 0;
 }
 
@@ -161,7 +163,7 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             if ((cw != c->w || ch != c->h) && !sized) {   // a size the user chose is not overridden
                 SDL_Rect ub; int ww = c->w, wh = c->h;
                 if (!SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(win), &ub) && ub.w > 320 && ub.h > 320) { if (ww > ub.w) ww = ub.w; if (wh > ub.h) wh = ub.h; }
-                if (cw != ww || ch != wh) { SDL_SetWindowSize(win, ww, wh); ask_w = ww; ask_h = wh; ask_t = SDL_GetTicks(); }
+                if (ww != ask_w || wh != ask_h) { SDL_SetWindowSize(win, ww, wh); ask_w = ww; ask_h = wh; ask_t = SDL_GetTicks(); }   // asked once per new request: a window manager clamping it is not asked again every frame
             }
         }
         tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h) : NULL;
