@@ -3,6 +3,7 @@
 // compared.  The reference drivers are the internal subcommands `desync snes-reference` and
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
+#include "landmarks.h"
 #include "dsy_reader.h"
 #include "../explore/tas.h"
 #include "emuprofile.h"
@@ -632,7 +633,7 @@ static JVal *run_inspect(const char *deepeel, const char *out, const Strv *opts,
     for (int i = 0; i < domains->n && nd < 64; i++) doms[nd++] = domains->v[i];
     for (int i = 0; i < opts->n; i++) if (streq(opts->v[i], "--sampled")) sampled = 1;
     char *txt = NULL; size_t len = 0; FILE *mem = open_memstream(&txt, &len);
-    *rc = mem ? dp_dsy_inspect_ex(2, paths, mem, 1, nd, doms, sampled, g_ign, g_nign, INSPECT_SUSTAIN, platform) : 2;
+    *rc = mem ? dp_dsy_inspect_ex(2, paths, mem, 1, nd, doms, sampled, g_ign, g_nign, INSPECT_SUSTAIN, dp_landmarks(platform)) : 2;
     if (mem) fclose(mem);
     free(p1); free(p2);
     JVal *j = dpj_parse(txt ? txt : ""); free(txt);

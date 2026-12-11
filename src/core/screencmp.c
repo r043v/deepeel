@@ -14,12 +14,6 @@ struct DpScrWriter {
     ScrJob *head, *tail; size_t queued, max; int stop, busy;
 };
 
-size_t dp_queue_limit_bytes(void) {
-    const char *e = getenv("DEEPEEL_QUEUE_MB");
-    long mb = e ? atol(e) : 1024;
-    return (size_t)(mb > 0 ? mb : 1024) << 20;
-}
-
 static void *scr_main(void *arg) {
     DpScrWriter *w = arg;
     pthread_mutex_lock(&w->mu);

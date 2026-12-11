@@ -4,6 +4,7 @@
 #include "core/dputil.h"
 #include "core/dpmasks.h"
 #include "platform/pce/pce.h"
+#include "core/landmarks.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,7 +140,7 @@ static int cmd_desync(int argc, char **argv) {
             fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--sustain N] [--platform NAME] [--ignore DOMAIN:LO-HI]... [--domain NAME]... baseline.dsy candidate.dsy...\n");
             return 2;
         }
-        return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
+        return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, dp_landmarks(platform));
     }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32];

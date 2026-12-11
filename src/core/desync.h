@@ -25,10 +25,11 @@ int dp_dsy_flush(DpDsyWriter *w);   // wait for the queued records, then fflush;
 int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned interval);   // interval <= 1: a full record every frame (DSY3 still)
 unsigned dp_dsy_env_interval(void);   // DEEPEEL_DSY_SNAP: a full snapshot every N records (default 240: the snapshot table makes a jump cost the same at any spacing; 1 = a full record every frame, still DSY3)
 struct DpMachine;
+struct DpDsyNote;
 int dp_dsy_open_capture(DpDsyWriter *w, const char *path, int aligned);
 int dp_dsy_capture(DpDsyWriter *w, struct DpMachine *m, uint32_t frame);
 int dp_dsy_inspect(int count, char **paths, FILE *out, int json,
-                   int domain_count, char **domains, int sampled, const char *platform);
+                   int domain_count, char **domains, int sampled, const struct DpDsyNote *note);
 int dp_dsy_open(DpDsyWriter *w, const char *path);
 int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len);
 void dp_dsy_close(DpDsyWriter *w);
@@ -36,6 +37,11 @@ void dp_dsy_close(DpDsyWriter *w);
 int dp_dsy_is_hash(const char *path);   // a "DSH1" per-frame hash file
 
 typedef struct DpDsyIgnore { char block[24]; uint32_t lo, hi; } DpDsyIgnore;   // byte range left out of the comparison
+// what to say about the block named `block`, when both sides carry it with `len` bytes
+typedef struct DpDsyNote {
+    const char *block; uint32_t len;
+    void (*describe)(const uint8_t *a, const uint8_t *b, char *out, size_t cap);
+} DpDsyNote;
 typedef struct DpDsyOptions {
     unsigned window;            // frames of full state kept on both sides (default 32)
     uint32_t from;              // start at this frame (a jump through the snapshot table, then the diffs); offsets apply after
@@ -53,9 +59,9 @@ typedef struct DpDsyOptions {
                                 // the DESYNC report fires on the first frame above the tolerance
 } DpDsyOptions;
 // inspect with a mask (`ignore`, the same ranges as the DSY1 comparator) and a persistence verdict over `sustain` frames (0: none).
-// `platform` (e.g. "neogeo") enables the platform's landmark decoding in the divergence report; NULL or "" keeps it raw.
+// `note` decodes known fields of one block in the divergence report (the caller knows the machine); NULL keeps it raw.
 int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_count, char **domains, int sampled,
-                      const DpDsyIgnore *ignore, unsigned nignore, int sustain, const char *platform);
+                      const DpDsyIgnore *ignore, unsigned nignore, int sustain, const struct DpDsyNote *note);
 // returns 0 identical (frames compared in *compared), 1 diverged (report printed to `out`), -1 error
 int dp_dsh_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared);   // hash-level comparison (either side .dsh or DSY)
 int dp_dsy_compare(const char *path_a, const char *path_b, DpDsyOptions *o, FILE *out, uint32_t *compared);   // o->offset_b is updated when --search re-aligns

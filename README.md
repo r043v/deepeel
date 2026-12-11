@@ -36,6 +36,15 @@ reference). The emulation side and the TASVideos metadata come from
 Full documentation (French): [docs/DESYNC.fr.md](docs/DESYNC.fr.md),
 [docs/EMULATEURS.fr.md](docs/EMULATEURS.fr.md).
 
+## libdesync
+
+The capture format and the comparison are a library with no knowledge of any
+platform: a capture is a stream of frames, each a set of named blocks of bytes.
+Link `libdesync`, write blocks with `dp_dsy_frame`, compare with
+`dp_dsy_compare` (`desync.h`). Anything specific to a machine, such as naming
+known memory fields in a report (`DpDsyNote`), is passed in by the caller; the
+emulator recipes and movie formats live in the command-line tool.
+
 ## License
 
 MIT.
