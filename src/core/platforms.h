@@ -34,6 +34,7 @@ typedef struct DpPlatInfo {
     int own_domains;             // the producers declare their own comparison domains (no shared "wram" block)
     int no_pointer_scan;         // exploration commands get --no-pointer-scan
     const char *profile_opt;     // option that makes an exploration write its recompiler profile (the opcodes it executed); NULL = none. The campaign merges them into <out>/coverage.sh2
+    const char *map_opt, *map_ext;   // option and extension of a code map of its own the recompiler reads, written by the campaign's final pass; NULL = none
     DpExploreProfile explore;    // this console's departures from the exploration defaults
     DpExploreProfile disc;       // the same, added when the game comes from a disc
 } DpPlatInfo;

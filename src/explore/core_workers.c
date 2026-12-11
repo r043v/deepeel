@@ -917,7 +917,7 @@ cleanup:
             uint32_t jsec[2] = { 0x3154504Au, (uint32_t)rom_size };   // "JPT1"
             if (out->jtent) { fwrite(jsec, sizeof *jsec, 2, cf); fwrite(out->jtent, 1, rom_size, cf); }
             uint32_t msec[2] = { 0x31444F4Du, (uint32_t)rom_size };   // "MOD1": the instruction set of each instruction head
-            if (out->isa_mode && !cfg->lean_state) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
+            if (out->isa_mode) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
             uint32_t osec[2] = { COV_ONE_TEST, (uint32_t)rom_size };
             fwrite(osec, sizeof *osec, 2, cf);
             for (size_t i = 0; i < rom_size; i++) fputc((out->src_flags[i] & SRC_ONE_TEST) != 0, cf);
