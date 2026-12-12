@@ -2614,11 +2614,12 @@ static int bz_open(const char *path, DpBzMovie *m) {
 static int cmd_desync(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[2], "sectors")) {
         unsigned first, last; char extra;
-        if (argc != 7 || sscanf(argv[5], "%u%c", &first, &extra) != 1 ||
+        if ((argc != 7 && !(argc == 9 && !strcmp(argv[7], "--domain") && *argv[8])) ||
+            sscanf(argv[5], "%u%c", &first, &extra) != 1 ||
             sscanf(argv[6], "%u%c", &last, &extra) != 1 || first > last) {
-            fprintf(stderr, "usage: deepeel desync sectors CAPTURE.dsy TRACK.bin FIRST LAST\n"); return 2;
+            fprintf(stderr, "usage: deepeel desync sectors CAPTURE.dsy TRACK.bin FIRST LAST [--domain NAME]\n"); return 2;
         }
-        return dp_dsy_sectors(argv[3], argv[4], first, last, stdout);
+        return dp_dsy_sectors(argv[3], argv[4], first, last, argc == 9 ? argv[8] : "wram", stdout);
     }
     if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: rewrite any DSY in the standard layout
         const char *in = NULL, *out = NULL; unsigned snap = dp_dsy_env_interval(); int aligned = -1;

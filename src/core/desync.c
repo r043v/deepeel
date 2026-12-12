@@ -1148,7 +1148,7 @@ static uint32_t sector_hash(const uint8_t *p) {
     return h;
 }
 
-int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32_t last, FILE *out) {
+int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32_t last, const char *domain, FILE *out) {
     enum { buckets = 65536, raw = 2352 };
     FILE *track = fopen(path, "rb");
     if (!track) { perror(path); return 2; }
@@ -1183,7 +1183,6 @@ int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32
     }
     DsyReader reader;
     if (!dsy_open(&reader, capture, 0)) goto done;
-    const char *domain = "wram";
     reader.want = &domain; reader.nwant = 1; reader.allow_empty = 1;
     uint32_t power = 1;
     for (unsigned i = 0; i < 2048; i++) power *= 16777619u;
@@ -1191,7 +1190,7 @@ int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32
     while (dsy_next(&reader, &cur) == 1) {
         const Blk *m = dsy_find(&cur, domain), *old = dsy_find(&prev, domain);
         if (cur.frame >= first && cur.frame <= last) {
-            if (!m || m->len < 2048) { fprintf(stderr, "missing or short wram\n"); break; }
+            if (!m || m->len < 2048) { fprintf(stderr, "missing or short %s\n", domain); break; }
             uint32_t h = sector_hash(m->d);
             for (uint32_t j = 0; j <= m->len - 2048; j++) {
                 const uint8_t *p = m->d + j;
@@ -1200,9 +1199,9 @@ int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32
                     if (s[k].hash != h || memcmp(p, s[k].data, 2048)) continue;
                     if (old && old->len == m->len && !memcmp(old->d + j, p, 2048)) break;
                     if (s[k].xa)
-                        fprintf(out, "f%u wram+%05x BIN=%u XA file=%u channel=%u\n",
-                                cur.frame, j, k - 1, s[k].file, s[k].channel);
-                    else fprintf(out, "f%u wram+%05x LBA=%u FAD=%u\n", cur.frame, j, k - 1, k + 149);
+                        fprintf(out, "f%u %s+%05x BIN=%u XA file=%u channel=%u\n",
+                                cur.frame, domain, j, k - 1, s[k].file, s[k].channel);
+                    else fprintf(out, "f%u %s+%05x LBA=%u FAD=%u\n", cur.frame, domain, j, k - 1, k + 149);
                 }
             }
         }

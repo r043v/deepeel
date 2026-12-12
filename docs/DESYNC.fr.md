@@ -62,6 +62,12 @@ compris celles des outils Lua/C#/Python des émulateurs de référence) dans cet
   Le FAD de sa réponse est celui du lecteur et peut différer du FAD du secteur dans le tampon.
   `--frame-alignment` affiche les trames de début et de fin de la séquence commune et la plage de décalage entre ses événements.
   Dans le contexte de la divergence, il indique aussi les intervalles en trames entre deux événements consécutifs lorsque les captures diffèrent sur cet intervalle.
+- `deepeel desync sectors CAPTURE.dsy PISTE.bin DÉBUT FIN [--domain NOM]`
+  recherche les nouveaux secteurs complets de 2 048 octets dans le domaine
+  choisi, bornes incluses. Par défaut, il examine `wram`. Sur Saturn,
+  `--domain lram` examine la WRAM basse. Pour les secteurs XA MODE2/2352
+  Form 1, l’indice BIN inclut le préintervalle du fichier. Plusieurs secteurs
+  de contenu identique peuvent correspondre au même emplacement.
 - **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy3 TRAME SORTIE.ppm
   [--width W --height H]` extrait une trame ; `TRAME` peut être une plage `DEBUT-FIN[:PAS]` et `SORTIE` un motif contenant un `%u`
   (`deepeel desync image a.dsy3 700-4500:2 'dir/%u.ppm'`, 1150 trames en 2 s). Les deux exécutions ne sont pas à la même trame

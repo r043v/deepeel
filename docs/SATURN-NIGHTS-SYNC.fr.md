@@ -11,6 +11,70 @@ avant INDEX 01. Le film utilise le pad 3D en port 1 et le pad numérique en port
 Le tag BizHawk 2.2.1 transmet X, Y, Left Shoulder, Right Shoulder dans cet ordre
 à waterbox/ss/input/3dpad.cpp. Conserver cette particularité dans le lecteur BK2.
 
+## Reprise après comparaison de la WRAM basse
+
+**Synchronisation non établie.** La référence locale 2.2.1 hors Waterbox
+atteint 2 300 trames. Les dates ci-dessous commencent à 1, comme dans
+DSY. Le BK2 reste inchangé. Le témoin modifie uniquement le flux de
+manette extrait en supprimant Start à la trame 706.
+
+| Événement | Référence avec film | Témoin sans Start à 706 | deepeel avec film |
+| --- | ---: | ---: | ---: |
+| Première lecture au FAD 0x0B16 | 644 | 644 | 630 |
+| Lecture suivante | 679, 0x0253 | 679, 0x0253 | 1312, 0x12C7 |
+| Première commande de lecture au FAD 0x4DDF | 706 | 706 | 1466 |
+| BIN 225 à lram+00000 | absent de 705 à 753 | 709 | 1475 |
+| BIN 227 à lram+DE000 | absent de 705 à 753 | 710 | 1476 |
+
+Avec Start, le jeu envoie `1080 4DDF FF80 0113` à 708 puis une pause
+à 710. Le rappel disque touche BIN 225 à 710, le lecteur relit le FAD
+0x4DDF dès 711 et le jeu demande 0x1D8F à 752. Le rappel sert aussi
+au sous-canal Q. Seule la recherche en mémoire confirme la présence
+des 2 048 octets en fin de trame. Aucun passage du SH-2 maître au point
+de contrôle Cinepak 060C7484 (PC interne 060C7488) sur les 2 300 trames.
+Sans cet appui, les deux premiers passages surviennent à 714 et 717,
+avec R13 égal à 002007D0 puis 00204364.
+
+Depuis `output/nights`, les scripts locaux vérifient la publication via
+tasdb avant chaque rejeu. Les sources instrumentées et captures restent
+hors dépôt.
+
+```sh
+dp=../../build-nolto/deepeel
+bash compile-xa.sh && bash runxa.sh 2300 && bash witness.sh 850
+grep -E '^(cmd|data|decode)' xa-ref.log | head -15
+grep '^decode' witness.log | head -2
+"$dp" desync sectors xa-ref.dsy *02*.bin 705 753 --domain lram
+"$dp" desync sectors witness.dsy *02*.bin 705 720 --domain lram
+"$dp" desync sectors routed-long.dsy *02*.bin 1465 1481 --domain lram
+"$dp" desync log routed-long.dsy routed-long.dsy --saturn-cd --only-op 10 --list 16
+```
+
+### Points de contrôle avant la lecture de 0x0253
+
+Sur la référence locale, après vérification de 3810M par tasdb, le script
+local `bash check.sh 680` produit `check.log`. Le relevé du SH-2 maître
+avant instruction utilise le PC interne moins 4, masqué à 27 bits.
+Les adresses de retour sont celles identifiées dans la voie HLE plus bas.
+
+| Trame DSY | PC | R0 | SP |
+| ---: | --- | --- | --- |
+| 669 | 06004BDE | 25FE00A0 | 06001F5C |
+| 669 | 060056E0 après SetDate | 00F0C6C0 | 06001F9C |
+| 670 | 0600572C après Write | 00000000 | 06001F9C |
+| 673 | 06004BDE | 25FE00A0 | 06001F5C |
+| 673 | 060056E0 après SetDate | 00F0C6C0 | 06001F9C |
+
+La référence passe donc aussi par 06004BDE. À la trame 650 de deepeel,
+SP vaut 06001FBC, soit 0x60 de plus que lors des deux passages relevés.
+Le PC seul ne permet pas de reconnaître le même appel. Prochaine étape,
+relever les adresses de retour sur la pile et les deux retours BUP côté
+deepeel avec BIOS, en commençant avant la trame 650.
+
+Dans `routed-long.log`, le PC échantillonné
+à 650, 706, 986 et 1298 reste dans 06004BDE–06004BE2 avant la relecture
+de 0x12C7. Le motif de cette attente reste à établir.
+
 ## Reprise après routage XA
 
 **Le rejeu atteint les 1 700 trames demandées. Synchronisation non établie.**

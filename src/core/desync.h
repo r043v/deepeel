@@ -58,7 +58,7 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
                       const DpDsyIgnore *ignore, unsigned nignore, int sustain, const char *platform);
 // returns 0 identical (frames compared in *compared), 1 diverged (report printed to `out`), -1 error
 int dp_dsh_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *out, uint32_t *compared);   // hash-level comparison (either side .dsh or DSY)
-int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32_t last, FILE *out);
+int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32_t last, const char *domain, FILE *out);
 void dp_dsy_sh2_stop(FILE *out, uint32_t pc, uint32_t pr, uint32_t r4);
 int dp_dsy_compare(const char *path_a, const char *path_b, DpDsyOptions *o, FILE *out, uint32_t *compared);   // o->offset_b is updated when --search re-aligns
 int dp_platform_explore_cmd(const char *name, const char *out[3]);   // shared by desync run and the auto campaign
