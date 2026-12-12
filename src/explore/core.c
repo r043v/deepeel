@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "core_internal.h"
+#include "index_probe.h"
 #include "flightrec.h"
 #include "padding.h"
 #include "stop.h"
@@ -122,8 +123,9 @@ static int load_state_file(DpMachine *m, const char *path) {
     return ok;
 }
 
-static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, size_t rom_size,
+static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, const DpCoreResult *loc,
                            const char *state, uint64_t score) {
+    size_t rom_size = loc->rom_size;
     if (!cfg->snap_index || !e->touch) return;
     char path[1500], tmp[1510];
     const char *name = strrchr(state, '/');
@@ -154,6 +156,25 @@ static void snapshot_index(const DpCoreConfig *cfg, const SnapshotEvidence *e, s
             if (read->frame > since)
                 fprintf(f, "R %zx %zx %x\n", read->index, read->reader, read->address);
         }
+        // H records are replay hints only. Recheck DATA after sweep retraction.
+        for (size_t i = 0; e->tables && i < TABLE_SLOTS; i++) {
+            const TableReads *r = &e->tables[i];
+            if (!r->bits || r->first < since) continue;
+            for (unsigned d = 1; d <= 15; d++) {
+                uint64_t gaps = table_gaps(r->bits, d);
+                while (gaps) {
+                    size_t k = r->base + __builtin_ctzll(gaps);
+                    gaps &= gaps - 1;
+                    if (__atomic_load_n(&loc->flags[k], __ATOMIC_RELAXED) & SNAP_OBSERVED) continue;
+                    unsigned j = 1;
+                    for (; j <= 2; j++)
+                        if (!(__atomic_load_n(&loc->flags[k-j*d], __ATOMIC_RELAXED) &
+                              __atomic_load_n(&loc->flags[k+j*d], __ATOMIC_RELAXED) & DP_CORE_DATA)) break;
+                    if (j == 3) fprintf(f, "H %zx %zx %u suspect\n", k, r->reader, d);
+                }
+            }
+        }
+        if (e->lab) index_publish(f, e->lab, loc, since);
         ok = ok && !ferror(f);
         if (fclose(f) == 0 && ok && rename(tmp, path) == 0) return;
         unlink(tmp);
@@ -213,6 +234,54 @@ static uint64_t snapshot_frontier(const SnapshotEvidence *e, const DpCoreConfig 
     return (uint64_t)(256.0 * nearby / (64.0 + nearby));
 }
 
+// Group recent accesses by 1 KiB pages so animation and small timing
+// differences do not turn every frame into a different neighbourhood.
+static unsigned snapshot_signature(const SnapshotEvidence *e, size_t bytes, uint64_t since) {
+    if (!e->touch) return 0;
+    const size_t blocks = (bytes + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES;
+    const size_t stride = 1024 / SNAP_BLOCK_BYTES;
+    unsigned hash = 0;
+    for (size_t i = 0; i < blocks; i += stride) {
+        for (size_t j = i; j < blocks && j < i + stride; j++) {
+            if (e->touch[j] <= since) continue;
+            hash ^= (unsigned)keyhash(i + 1);
+            break;
+        }
+    }
+    return hash;
+}
+
+typedef struct {
+    uint64_t frame, discoveries;
+    unsigned signature, sampled_gap;
+} PadSnapshot;
+
+static void sample_pad_state(DpMachine *m, const DpCoreConfig *cfg, const DpCoreResult *loc,
+                             const SnapshotEvidence *e, PadSnapshot *last, uint64_t progress, unsigned run) {
+    uint64_t score = progress - last->discoveries;
+    uint64_t since = e->frame > cfg->snap_window ? e->frame - cfg->snap_window : 0;
+    int gap = score < cfg->snap_min;
+    // One extra probe after a quiet stretch. A dry replay cannot recursively
+    // generate more dry checkpoints, even when its input changes the scene.
+    if (gap) {
+        if (!cfg->snap_diverse || last->sampled_gap || (!progress && cfg->from_state) ||
+            e->frame - last->frame < 2ull * cfg->snap_every) return;
+        last->sampled_gap = 1;
+    }
+    unsigned signature = cfg->snap_diverse ? snapshot_signature(e, loc->rom_size, since) : 0;
+    if (gap && (!signature || signature == last->signature || !snapshot_frontier(e, cfg, loc, since))) return;
+    char path[1400], suffix[16] = "";
+    if (signature) snprintf(suffix, sizeof suffix, "-%x", signature);
+    int n = snprintf(path, sizeof path, "%s/d%llu-%u-%llu%s.state", cfg->snap_dir,
+                     (unsigned long long)score, run, (unsigned long long)e->frame, suffix);
+    if (n >= 0 && n < (int)sizeof path && write_snapshot(m, path, !cfg->random_patience)) {
+        snapshot_index(cfg, e, loc, path, score);
+        last->discoveries = progress;
+        last->signature = signature;
+    }
+    last->frame = e->frame;
+}
+
 void run_path(Worker *w, Pending *p) {
     Shared *sh = w->sh;
     const DpCoreConfig *cfg = sh->cfg;
@@ -266,7 +335,7 @@ void run_path(Worker *w, Pending *p) {
     uint64_t sess_cov = 0, sess_prog_f = sess_f0;
     // --random statistics of this run: new code and data bytes, and the frame of the last of each
     uint64_t run_c0 = loc->plain_new_bytes + loc->novelty_new_bytes, run_d0 = w->cobs.data_new, run_c = run_c0, run_d = run_d0, run_cf = sess_f0, run_df = sess_f0;
-    uint64_t snap_found = 0, snap_f = sess_f0;   // --snap-min: what was found up to the last snapshot of this run
+    PadSnapshot pad_snap = { .frame = sess_f0 };
 #define RUN_STATS() do { if (rnd) fprintf(stderr, "random run %u: frames %llu code %llu last %llu data %llu last %llu\n", play_k, (unsigned long long)(m->frame(m) - sess_f0), \
         (unsigned long long)(run_c - run_c0), (unsigned long long)(run_cf - sess_f0), (unsigned long long)(run_d - run_d0), (unsigned long long)(run_df - sess_f0)); } while (0)
     const int count_session = (attract && cfg->attract_stall) ||
@@ -281,6 +350,17 @@ void run_path(Worker *w, Pending *p) {
         evidence.touch = calloc((loc->rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES, sizeof *evidence.touch);
     if (evidence.touch && cfg->snap_index)
         evidence.reads = calloc((loc->rom_size + SNAP_BLOCK_BYTES - 1) / SNAP_BLOCK_BYTES, sizeof *evidence.reads);
+    if (evidence.reads && cfg->snap_window) {
+        evidence.window = cfg->snap_window;
+        evidence.tables = calloc(TABLE_SLOTS, sizeof *evidence.tables);
+    }
+    if (rnd && cfg->snap_diverse && cfg->observe && evidence.reads && !cfg->no_index_replay &&
+        !cfg->pad_file && !cfg->freeze_n && !p->forced && cfg->jobs <= 1 && m->clone && m->close &&
+        !(p->origin & DP_SRC_DYN_FABRICATED) && !cfg->no_copies && m->work_ram_len &&
+        m->observe && m->poke && m->save && m->load && m->fetch && sh->sbytes) {
+        evidence.lab = calloc(1, sizeof *evidence.lab);
+        if (!evidence.lab) fprintf(stderr, "deepeel: index domains disabled (out of memory)\n");
+    }
     w->cobs.snapshot_reader = -1;
     if ((scored_movie && (!recent || !evidence.seen || !evidence.touch)) ||
         (rnd && cfg->random_patience && !evidence.seen))
@@ -305,7 +385,8 @@ void run_path(Worker *w, Pending *p) {
     uint32_t path_id = ++w->path_id, vid = path_id, steps = 0, slice_steps = 0;
     uint32_t ramp_last = UINT32_MAX;   // pc of the last ramp byte this path executed (rom_ramp)
     int cur_forced = forced0;
-    uint16_t cur_origin = p->origin, cur_epoch = p->epoch;
+    uint32_t cur_origin = p->origin;
+    uint16_t cur_epoch = p->epoch;
     w->cobs.origin = cur_origin ? cur_origin : (tas || play || attract) ? DP_SRC_SESSION : 0;
     unsigned fdepth = p->call_depth;   // calls made since the forced fork
     uint8_t last_imm = 0; unsigned imm_age = 99;   // B9: the previous 8-bit immediate load and its distance in instructions
@@ -430,7 +511,7 @@ void run_path(Worker *w, Pending *p) {
                                      (unsigned long long)f, (unsigned long long)score);
                     } else n = snprintf(sfn, sizeof sfn, "%s/s%llu.state", cfg->snap_dir, (unsigned long long)f);
                     if (n >= 0 && n < (int)sizeof sfn && write_snapshot(m, sfn, !scored_movie))
-                        snapshot_index(cfg, &evidence, loc->rom_size, sfn, score);
+                        snapshot_index(cfg, &evidence, loc, sfn, score);
                 }
                 if (tas_shift == 0 && cfg->live_frame) core_live_frame(cfg, m, f);
                 if (tas_shift == 0 && cfg->tas_summary && cfg->tas_frames && shot_next < 8 && k >= (int64_t)((uint64_t)shot_next * cfg->tas_frames / 8)) { core_tas_shot(cfg, m, f, "key"); shot_next++; }
@@ -627,17 +708,8 @@ void run_path(Worker *w, Pending *p) {
                     if (w->cobs.data_new != run_d) { run_d = w->cobs.data_new; run_df = f; }
                     // a run that goes somewhere new is a new starting point: runs started there go deeper
                     random_progress = evidence.seen ? evidence.discoveries : run_c - run_c0 + run_d - run_d0;
-                    if (cfg->snap_min && cfg->snap_dir && cfg->snap_every && random_progress - snap_found >= cfg->snap_min && f - snap_f >= cfg->snap_every) {
-                        char sfn[1400];
-                        uint64_t score = random_progress - snap_found;
-                        int n = snprintf(sfn, sizeof sfn, "%s/d%llu-%u-%llu.state", cfg->snap_dir,
-                                         (unsigned long long)score, play_k, (unsigned long long)f);
-                        if (n >= 0 && n < (int)sizeof sfn && write_snapshot(m, sfn, !cfg->random_patience)) {
-                            snapshot_index(cfg, &evidence, loc->rom_size, sfn, score);
-                            snap_found = random_progress;
-                        }
-                        snap_f = f;
-                    }
+                    if (!cur_forced && !(cur_origin & DP_SRC_DYN_FABRICATED) && cfg->snap_min && cfg->snap_dir && cfg->snap_every && f - pad_snap.frame >= cfg->snap_every)
+                        sample_pad_state(m, cfg, loc, &evidence, &pad_snap, random_progress, play_k);
                 }
                 if (rnd && cfg->hot_visits && sh->hot && !cfg->pad_file) {   // a stalled run on a place the runs already passed dozens of times is stopped
                     int64_t hk = m->rom_index(m, m->pc(m));
@@ -679,7 +751,7 @@ void run_path(Worker *w, Pending *p) {
                     }
                     else if (ep != sess_epoch && !(rnd && ep < sess_hold)) {
                         sess_epoch = ep;
-                        if (rnd && cfg->random_hold) {   // now and then a long press (4 to 32 epochs): walking, charging, a held button
+                        if (rnd && cfg->random_hold && !cfg->random_walk) {   // now and then a long press (4 to 32 epochs): walking, charging, a held button
                             uint64_t h = keyhash(sess_f0 ^ ((uint64_t)rnd_k << 32) ^ ep ^ 0x9e3779b9u);
                             sess_hold = h % cfg->random_hold ? 0 : ep + 4u + (unsigned)((h >> 32) % 29u);
                         }
@@ -689,9 +761,24 @@ void run_path(Worker *w, Pending *p) {
                         uint32_t pm = pads[pick];
                         if (rnd) { uint64_t h = keyhash(sess_f0 ^ ((uint64_t)rnd_k << 32) ^ ep ^ 0x5bd1e995u); if (h & 1) pm |= pads[(h >> 8) % PLAY_PADS(m)]; if (!(h & 6)) pm = 0;   // chords and idle frames
                             const uint32_t ri = (rnd_k - 32u - cfg->random_first) & 0x3Fu;
+                            if (cfg->random_walk) {
+                                // Keep moving for 192 frames, varying jump timing independently.
+                                const unsigned phase = ep % 24u;
+                                const unsigned leg = ep / 24u;
+                                const uint64_t route = keyhash(sess_f0 ^ ((uint64_t)rnd_k << 32) ^ leg);
+                                static const unsigned dirs[] = { DP_IN_RIGHT, DP_IN_RIGHT, DP_IN_LEFT, DP_IN_UP, DP_IN_DOWN };
+                                pm = leg == 0 ? DP_IN_RIGHT : dirs[route % 5];
+                                if ((phase + (route >> 8)) % 6 < 3) pm |= DP_IN_B1;
+                                if (route & 32) pm |= DP_IN_B2;
+                                if (phase == 0 && leg < 4) pm = DP_IN_START;
+                                if (phase == 1) pm = 0;
+                                if (phase == 2) pm = DP_IN_B1;
+                            }
                             if (ri < cfg->random_no_start) pm &= ~0x40u;               // 0x40: Start
                             if (ri < cfg->random_no_select) pm &= ~0x80u;              // 0x80: Select
                             if (m->port2 && (ri & 3u) == 3u) pm = (pm & m->input_bits_ext) | ((pm & ~m->input_bits_ext) << DP_IN_PORT2); }   // every fourth run of a snapshot plays as player 2
+                        if (rnd && cfg->index_pad && ep < 1u + rnd_k % 4u) pm = cfg->index_pad;
+                        if (evidence.lab) evidence.lab->pad = pm;
                         m->set_input(m, pm);
                         loc->play_epochs++;
                     }
@@ -1165,6 +1252,12 @@ void run_path(Worker *w, Pending *p) {
         if (tas && !tas_shift && sh->pc_state != 2) pc_trace_row(sh, m, pc);
         if (w->cobs.snapshot && w->cobs.snapshot->reads)
             w->cobs.snapshot_reader = m->rom_index(m, pc);
+        if (evidence.lab) {
+            IndexLab *lab = evidence.lab;
+            if (lab->active && ++lab->age > INDEX_WINDOW) lab->active = 0;
+            if (!cur_forced && w->cobs.snapshot_reader >= 0)
+                index_probe(w, lab, (size_t)w->cobs.snapshot_reader, evidence.frame, cfg->unbounded);
+        }
         if (!m->run(m)) { free(pre); break; }
         if (!cur_forced && have_flow && fi.kind == DP_FLOW_INDIRECT && loc->jtent) jt_note(&w->cobs, m);
         if (stack_cond) {
@@ -1378,6 +1471,16 @@ void run_path(Worker *w, Pending *p) {
     w->cobs.snapshot = NULL;
     free(evidence.seen);
     free(evidence.touch);
+    if (evidence.lab) {
+        IndexLab *lab = evidence.lab;
+        fprintf(stderr, "index domains: sites %u trials %u rejected %u hints %u collisions %u saturated %u\n",
+                lab->used, lab->trials, lab->rejected, lab->count, lab->collisions, lab->saturated);
+        index_stop(lab->runner);
+        free(lab->state);
+        if (lab->unavailable) fprintf(stderr, "deepeel: independent index machine unavailable\n");
+        free(lab);
+    }
+    free(evidence.tables);
     free(evidence.reads);
     free(recent);
     free(sess_seen);

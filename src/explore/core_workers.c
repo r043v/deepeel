@@ -149,18 +149,6 @@ static void (*g_live_cb)(void *, const struct DpCoreResult *);
 static void *g_live_user;
 void dp_core_live_default(void (*cb)(void *, const struct DpCoreResult *), void *user) { g_live_cb = cb; g_live_user = user; }
 
-// One appended "magic size entries" section of the coverage file: NULL when
-// absent or short.  The tail reads strictly in write order — one miss ends it,
-// later sections cannot align anymore.
-static void *cov_tail_section(FILE *cf, uint32_t magic, size_t n, size_t esz, int *aligned) {
-    if (!*aligned) return NULL;
-    uint32_t hd[2];
-    if (fread(hd, 1, sizeof hd, cf) != sizeof hd || hd[0] != magic || hd[1] != n) { *aligned = 0; return NULL; }
-    void *p = malloc(n ? n * esz : 1);
-    if (!p || fread(p, esz, n, cf) != n) { free(p); *aligned = 0; return NULL; }
-    return p;
-}
-
 // Bind future resumes to the ROM and backend that produced the checkpoint.
 // Legacy checkpoints without this file remain readable, with a warning.
 static int state_identity(DpMachine *m, const DpCoreConfig *cfg) {
@@ -535,31 +523,50 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                     size_t n = 0;
                     for (size_t i = 0; i < rom_size; i++) { if (buf[i] & ~out->flags[i]) n++; out->flags[i] |= buf[i]; }
                     fprintf(stderr, "deepeel: resumed coverage map (%zu bytes added)\n", n);
-                    // Older coverage files end after the byte map.  A tagged,
-                    // complete extension preserves method attribution on resume.
-                    uint32_t ext[2];
-                    size_t ext_bytes = fread(ext, 1, sizeof ext, cf);
-                    if (ext_bytes == sizeof ext && ext[0] == 0x31524353u && ext[1] == rom_size) {
-                        uint32_t *src = malloc((rom_size ? rom_size : 1) * sizeof *src);
-                        if (src && fread(src, sizeof *src, rom_size, cf) == rom_size) {
-                            for (size_t i = 0; i < rom_size; i++) out->src_flags[i] |= src[i];
+                    // Full checkpoints and compact campaign seeds share the same
+                    // tagged sections. Read each once, even on compressed streams.
+                    size_t got;
+                    while ((got = fread(hd, 1, sizeof hd, cf)) != 0) {
+                        if (got != sizeof hd || hd[1] != rom_size) {
+                            fprintf(stderr, "deepeel: invalid coverage section header\n");
+                            break;
+                        }
+                        const uint32_t tag = hd[0];
+                        const int words = tag == 0x31524353u || tag == 0x31544948u;
+                        size_t width = words ? sizeof(uint32_t) : 1;
+                        int retain = tag == 0x31544948u || tag == 0x31464E49u ||
+                                     tag == 0x31565250u || tag == 0x31545344u;
+                        void *data = words || retain ? calloc(rom_size, width) : buf;
+                        if (!data || fread(data, width, rom_size, cf) != rom_size) {
+                            if (data != buf) free(data);
+                            fprintf(stderr, "deepeel: incomplete coverage section %08x\n", tag);
+                            break;
+                        }
+                        switch (tag) {
+                        case 0x31524353u: // SCR1
+                            for (size_t i = 0; i < rom_size; i++) out->src_flags[i] |= ((uint32_t *)data)[i];
+                            free(data);
                             fprintf(stderr, "deepeel: resumed coverage sources\n");
-                        } else fprintf(stderr, "deepeel: incomplete coverage sources; attribution not restored\n");
-                        free(src);
-                    } else if (ext_bytes || ferror(cf)) fprintf(stderr, "deepeel: invalid coverage source extension; attribution not restored\n");
-                    // P13/A9: the first-cover actors, an appended section (absent in older files)
-                    uint32_t act[2] = {0, 0};
-                    if (fread(act, 1, sizeof act, cf) == sizeof act && act[0] == 0x31524F41u && act[1] == rom_size
-                        && fread(out->first_actor, 1, rom_size, cf) == rom_size)
-                        fprintf(stderr, "deepeel: resumed first-cover actors\n");
-                    // the classification products, appended the same way: the
-                    // execution hits (the heat), the inferred classes, the
-                    // probable-code walks, the typed data destinations
-                    int aligned = act[0] == 0x31524F41u;   // the tail follows the actor section
-                    sv_hits = cov_tail_section(cf, 0x31544948u, rom_size, sizeof *out->hits, &aligned);
-                    sv_inf = cov_tail_section(cf, 0x31464E49u, rom_size, 1, &aligned);
-                    sv_prov = cov_tail_section(cf, 0x31565250u, rom_size, 1, &aligned);
-                    sv_dest = cov_tail_section(cf, 0x31545344u, rom_size, 1, &aligned);
+                            break;
+                        case 0x31524F41u:
+                            memcpy(out->first_actor, buf, rom_size);
+                            fprintf(stderr, "deepeel: resumed first-cover actors\n");
+                            break;
+                        case 0x31544948u: free(sv_hits); sv_hits = data; break;
+                        case 0x31464E49u: free(sv_inf); sv_inf = data; break;
+                        case 0x31565250u: free(sv_prov); sv_prov = data; break;
+                        case 0x31545344u: free(sv_dest); sv_dest = data; break;
+                        case COV_ONE_TEST:
+                            for (size_t i = 0; i < rom_size; i++) if (buf[i]) out->src_flags[i] |= SRC_ONE_TEST;
+                            break;
+                        case 0x3154504Au: // JPT1
+                        case 0x31444F4Du: { // MOD1
+                            uint8_t *to = tag == 0x3154504Au ? out->jtent : out->isa_mode;
+                            if (to) for (size_t i = 0; i < rom_size; i++) if (!to[i]) to[i] = buf[i];
+                            break;
+                        }
+                        }
+                    }
                     if (sv_hits) fprintf(stderr, "deepeel: resumed execution hits (the heat)\n");
                     if (sv_inf) fprintf(stderr, "deepeel: resumed inferred classes\n");
                     if (sv_prov) fprintf(stderr, "deepeel: resumed probable-code marks\n");
@@ -569,27 +576,6 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             }
             fclose(cf);
         }
-    }
-    if (cfg->state_dir && cfg->resume) {   // "JPT1", "MOD1", "ONE1" wherever they sit: a supervisor's seed file has few others
-        char cp[600]; snprintf(cp, sizeof cp, "%s/coverage.bin", cfg->state_dir);
-        FILE *cf = dp_zopen(cp, "rb"); uint32_t hd[2];
-        uint8_t *buf = malloc(rom_size ? rom_size : 1);
-        if (cf && buf && fread(hd, 4, 2, cf) == 2 && hd[0] == 0x31564F43u && hd[1] == rom_size && !fseek(cf, (long)rom_size, SEEK_CUR))
-            while (fread(hd, 4, 2, cf) == 2 && hd[1] == rom_size) {
-                if (hd[0] == COV_ONE_TEST) {
-                    if (fread(buf, 1, rom_size, cf) != rom_size) break;
-                    for (size_t i = 0; i < rom_size; i++) if (buf[i]) out->src_flags[i] |= SRC_ONE_TEST;
-                    continue;
-                }
-                if ((hd[0] == 0x3154504Au && out->jtent) || (hd[0] == 0x31444F4Du && out->isa_mode)) {
-                    if (fread(buf, 1, rom_size, cf) != rom_size) break;
-                    uint8_t *to = hd[0] == 0x3154504Au ? out->jtent : out->isa_mode;
-                    for (size_t i = 0; i < rom_size; i++) if (!to[i]) to[i] = buf[i];
-                    continue;
-                }
-                if (fseek(cf, (long)((hd[0] == 0x31524353u || hd[0] == 0x31544948u ? 4u : 1u) * rom_size), SEEK_CUR)) break;
-            }
-        free(buf); if (cf) fclose(cf);
     }
     if (cfg->state_dir && cfg->resume) {   // cells already archived by previous runs are not archived again
         char kp[600]; snprintf(kp, sizeof kp, "%s/cells.bin", cfg->state_dir);

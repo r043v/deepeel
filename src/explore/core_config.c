@@ -96,6 +96,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
         c->freeze_n++; return 2;
     }
     if (!strcmp(a, "--fabricated-forced")) { c->fabricated_forced = 1; return 1; }
+    if (!strcmp(a, "--random-walk")) { c->random_walk = 1; return 1; }
     if (!strcmp(a, "--random-hold") && i + 1 < argc) { c->random_hold = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-movie") && i + 1 < argc) { c->random_movie = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-first") && i + 1 < argc) { c->random_first = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
@@ -107,9 +108,11 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--snap-dir") && i + 1 < argc) { c->snap_dir = argv[i + 1]; return 2; }
     if (!strcmp(a, "--snap-index") && i + 1 < argc) { c->snap_index = argv[i + 1]; return 2; }
     if (!strcmp(a, "--snap-window") && i + 1 < argc) { c->snap_window = (unsigned)strtoul(argv[i + 1], NULL, 0); if (c->snap_window > 36000) c->snap_window = 36000; return 2; }
+    if (!strcmp(a, "--snap-diverse")) { c->snap_diverse = 1; return 1; }
     if (!strcmp(a, "--snap-radius") && i + 1 < argc) { c->snap_radius = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-patience") && i + 1 < argc) { c->random_patience = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-min") && i + 1 < argc) { c->snap_min = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--live-buffer") && i + 1 < argc) { c->live_token = argv[i + 1]; return 2; }
     if (!strcmp(a, "--live-frame-ms") && i + 1 < argc) { c->live_frame_ms = (unsigned)atoi(argv[i + 1]); return 2; }
     if (!strcmp(a, "--pad-file") && i + 1 < argc) { c->pad_file = argv[i + 1]; return 2; }
     if (!strcmp(a, "--live-frame") && i + 1 < argc) { c->live_frame = argv[i + 1]; return 2; }
@@ -123,6 +126,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--random") && i + 1 < argc) { c->random_runs = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-frames") && i + 1 < argc) { c->random_frames = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--ram-mutate") && i + 1 < argc) { c->ram_mutate = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--index-pad") && i + 1 < argc) { c->index_pad = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--aim") && i + 1 < argc) { c->aim = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--hot-visits") && i + 1 < argc) { c->hot_visits = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-stall") && i + 1 < argc) { c->random_stall = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }

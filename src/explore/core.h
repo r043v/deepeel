@@ -165,12 +165,16 @@ typedef struct DpCoreConfig {
     const char *snap_dir;     // --snap-dir D
     const char *snap_index;    // --snap-index PREFIX: publish recent ROM access ranges for targeted lookup
     unsigned snap_window;     // --snap-window N: score over N emulated frames (0: legacy snapshot filenames)
+    unsigned snap_diverse;    // sample distinct access patterns during autonomous play
     unsigned snap_radius;     // --snap-radius N: proximity in physical ROM bytes, in 64-byte blocks
     unsigned ram_mutate;      // --ram-mutate N: one random run in N starts with a few RAM cells the program has read set to extreme values (00 FF 01 80 7F), to open branches the played states never take (default 8, 0: off; needs DpMachine.poke)
+    uint32_t index_pad;       // initial natural input suggested by an observed index transition
     uint32_t aim;             // --aim N: ROM index + 1 of the block this run is sent to reach (campaign target); forks whose target lies near it are picked first (0: none)
     unsigned hot_visits;      // --hot-visits N: a random run that sits (no new byte for 30 frames) on a ROM block already sampled N times by the runs of this process stops at once (default 40, 0: off)
+    unsigned random_walk; // sustained direction with action pulses
     unsigned random_patience; // --random-patience N: extra stagnation allowance for a productive pad run
     unsigned snap_min;        // --snap-min N: a random run writes <snap_dir>/d<found>-<run>-<frame>.state after finding N new ROM bytes, at most one per snap_every frames (0: off)
+    char *live_token; // inherited frame mapping
     unsigned live_frame_ms;   // --live-frame-ms N: minimum wall-clock gap between two screen publications (default 500)
     const char *pad_file;     // --pad-file FILE: a hands-on session: the pad mask (uint32, DP_IN_* bits) the supervisor's player window writes there is read every frame; the run is paced to the machine's real speed and never ends on stagnation
     const char *live_frame;   // --live-frame FILE: the unshifted movie replay writes its screen there (w,h,frame,total + ARGB) about twice a second, for the supervisor's live window

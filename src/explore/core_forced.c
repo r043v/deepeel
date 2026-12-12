@@ -2,7 +2,7 @@
 #include "core_forced.h"
 #include <string.h>
 
-int forced_start_level(const DpCoreConfig *cfg, uint16_t origin, int level) {
+int forced_start_level(const DpCoreConfig *cfg, uint32_t origin, int level) {
     return cfg->fabricated_forced && (origin & DP_SRC_DYN_FABRICATED) && forced_is_real(level) ? DP_FORCED_SUSPECT : level;
 }
 

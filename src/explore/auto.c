@@ -47,6 +47,7 @@
 #endif
 
 #include "campaign.h"
+#include "live_buffer.h"
 #include "../core/tasdb.h"
 #include "stack.h"
 #include "padding.h"
@@ -318,6 +319,7 @@ static int movie_frames(const char *path, unsigned *frames, uint64_t *input, cha
 
 static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const char *const *ids, size_t nids) {
     size_t n = 0, cap = 0; *out = NULL;
+    if (!nids && !g_forced_movie && getenv("DEEPEEL_NO_TAS")) return 0;
     if (g_forced_movie) {
         char terr[160];
         unsigned frames;
@@ -775,12 +777,48 @@ static int write_png(const Union *un, const char *png, const char *id, const cha
 // ---- live window: one tile per view (coverage, then one per running movie replay), composed on a canvas ----
 // A tile has a fixed size: the source machine's screen (learned from the first frame a child publishes) at zoom 2 (or 1 when the
 // window would not fit the display) plus an info strip; the coverage tile spans 2x2 cells.
-typedef struct { uint32_t w, h, total; uint64_t frame; uint32_t *px; } LiveFrame;
+typedef struct { uint32_t w, h, total; uint64_t frame; DpLiveBuffer *source; uint32_t *px; } LiveFrame;
 static int read_live_frame(const char *path, LiveFrame *lf) {
+    lf->source = NULL;
     FILE *f = fopen(path, "rb"); uint32_t hd[2]; if (!f) return 0;
     int ok = fread(hd, 4, 2, f) == 2 && hd[0] && hd[1] && hd[0] <= 512 && hd[1] <= 512 && fread(&lf->frame, 8, 1, f) == 1 && fread(&lf->total, 4, 1, f) == 1;
-    if (ok) { lf->w = hd[0]; lf->h = hd[1]; free(lf->px); lf->px = malloc((size_t)hd[0] * hd[1] * 4); ok = lf->px && fread(lf->px, 4, (size_t)hd[0] * hd[1], f) == (size_t)hd[0] * hd[1]; }
+    if (ok) {
+        size_t count = (size_t)hd[0] * hd[1];
+        if (!lf->px || count != (size_t)lf->w * lf->h) {
+            free(lf->px);
+            lf->px = malloc(count * sizeof *lf->px);
+        }
+        lf->w = hd[0]; lf->h = hd[1];
+        ok = lf->px && fread(lf->px, sizeof *lf->px, count, f) == count;
+
+    }
     fclose(f); return ok;
+}
+static void close_screen(Task *t) {
+    live_unmap(t->screen, t->screen_owner);
+    t->screen = NULL;
+    t->screen_owner = 0;
+}
+static int read_tile(Task *t, LiveFrame *lf) {
+    DpLiveBuffer *b = t->screen;
+    if (!b) return read_live_frame(t->lfr, lf);
+    if (!live_claim(b)) return lf->source == b && lf->px;
+    if (!b->ready) {
+        live_release(b);
+        return read_live_frame(t->lfr, lf);
+    }
+    if (!lf->px || lf->w != b->w || lf->h != b->h) {
+        free(lf->px);
+        lf->px = malloc((size_t)b->w * b->h * sizeof *lf->px);
+    }
+    if (lf->px) {
+        lf->source = b;
+        lf->w = b->w; lf->h = b->h;
+        lf->frame = b->frame; lf->total = b->total;
+        memcpy(lf->px, b->pixels, (size_t)b->w * b->h * sizeof *lf->px);
+    }
+    live_release(b);
+    return lf->px != NULL;
 }
 // emulated frames per second of a child, from the frame counter it publishes, averaged over one second
 static unsigned live_fps(Task *t, uint64_t frame) {
@@ -838,7 +876,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     }
     for (size_t k = 0; k < ns; k++) for (int j = 0; j < CAMP_QUADRANTS; j++) {
         Task *t = tl[k].film ? (j ? NULL : tl[k].film) : tl[k].q[j];
-        if (!t || !read_live_frame(t->lfr, &lf[k][j])) { free(lf[k][j].px); lf[k][j].px = NULL; continue; }
+        if (!t || !read_tile(t, &lf[k][j])) { free(lf[k][j].px); lf[k][j].px = NULL; continue; }
         if (!*sw) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
     }
     {   // tiles with nothing to show (no worker there, or no frame published yet) are dropped, the others close ranks
@@ -1025,10 +1063,22 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
     struct dirent *de;
     while ((de = readdir(d))) {
         unsigned found, run, fr; int end = 0;
-        if (sscanf(de->d_name, "d%u-%u-%u.state%n", &found, &run, &fr, &end) != 3 || !end || de->d_name[end]) continue;
+        unsigned signature = 0;
+        if (sscanf(de->d_name, "d%u-%u-%u-%x.state%n", &found, &run, &fr, &signature, &end) != 4 || !end) {
+            signature = 0;
+            if (sscanf(de->d_name, "d%u-%u-%u.state%n", &found, &run, &fr, &end) != 3 || !end) continue;
+        }
+        if (de->d_name[end]) continue;
         char p[1100]; if ((size_t)snprintf(p, sizeof p, "%s/%s", sd, de->d_name) >= sizeof p) continue;
-        if (!stack_add_snapshot(s, t->movie, p, fr, bitrev((*count)++), found, t->depth + 1, splice, forks))
+        unsigned key = bitrev((*count)++);
+        if (signature) key |= (1 + signature % (STACK_REGIONS - 1)) << 16;
+        size_t start = s->nt;
+        if (!stack_add_snapshot(s, t->movie, p, fr, key, found, t->depth + 1, splice, forks)) {
             s->dropped += 1u + !!splice + !!forks;
+        } else if (signature) {
+            // Different snapshots at the same frame used to get identical inputs.
+            s->tk[start].first = ((signature >> 12) ^ fr ^ run) % 48;
+        }
     }
     closedir(d);
 }
@@ -1155,6 +1205,7 @@ static void read_target_edges(FILE *f, char **line, size_t *capacity,
     do {
         unsigned long long offset, reader;
         unsigned address;
+        if (**line == 'H' || **line == 'I' || **line == 'J') break;
         if (sscanf(*line, "R %llx %llx %x", &offset, &reader, &address) != 3) continue;
         if (offset < first && (!gb || offset / 0x4000 == first / 0x4000) &&
             (!before->seen || offset > before->offset))
@@ -1287,6 +1338,7 @@ invalid:
 }
 
 typedef struct {
+    const Union *coverage;
     TargetSector *sectors;
     uint16_t *weight;
     size_t blocks, bytes, cursor, radius, logged;
@@ -1318,6 +1370,7 @@ static size_t target_sector(size_t target) {
 
 static void refresh_target_map(Targets *targets, const Union *un, Stack *stack) {
     if (!un->n || !stack->targets_enabled) return;
+    targets->coverage = un;
     if (!targets->blocks) {
         size_t blocks = (un->n - 1) / CAMP_TARGET_BLOCK + 1;
         size_t sectors = (un->n - 1) / CAMP_TARGET_SECTOR + 1;
@@ -1379,6 +1432,8 @@ static void consider_target(const Targets *targets, Task *task, size_t block,
 }
 
 static void rank_target(const Targets *targets, const char *index_dir, Task *task) {
+    task->index_pad = 0;
+    task->table_aim = 0;
     task->target = 0;
     task->target_value = 0;
     task->target_dist = 0;
@@ -1437,6 +1492,28 @@ static void rank_target(const Targets *targets, const char *index_dir, Task *tas
             if (same_reader(&before, &after) && start_byte - before.offset <= targets->radius &&
                 after.offset - end_byte <= targets->radius)
                 task->target_value *= 1.5;
+            // Small holes otherwise lose to mostly empty blocks. Keep the
+            // existing quota, sector eviction and failed-attempt backoff.
+            while (line && (*line == 'H' || *line == 'I' || *line == 'J')) {
+                unsigned long long k, reader, load;
+                unsigned stride, addr, cell, lo, hi, value, follow, pad = 0;
+                int branch = *line == 'J', domain = branch || *line == 'I';
+                int valid = domain ?
+                    sscanf(line + 1, " %llx %llx %llx %x %x %u %u %u %u %x",
+                           &k, &reader, &load, &addr, &cell, &lo, &hi, &value, &follow, &pad) == 10 &&
+                        load < limit && lo < value && value < hi && hi <= 255 && follow < (branch ? 128u : 32u) :
+                    sscanf(line, "H %llx %llx %u", &k, &reader, &stride) == 3;
+                if (valid && k < limit && reader < limit && target_byte(targets->coverage, k)) {
+                    double old = task->target_value;
+                    consider_target(targets, task, k / CAMP_TARGET_BLOCK, 0,
+                                    branch ? 20.0 : domain ? (follow ? 18.0 : 24.0) : 16.0);
+                    if (task->target_value > old) {
+                        task->table_aim = k + 1;
+                        task->index_pad = pad;
+                    }
+                }
+                if (getline(&line, &capacity, f) <= 0) break;
+            }
         }
     }
     free(line);
@@ -1459,8 +1536,13 @@ static void validate_targets(const Targets *targets, Stack *stack) {
     for (size_t i = 0; i < stack->nt; i++) {
         Task *t = &stack->tk[i];
         if (!t->target_value || !t->target || t->pid || t->done) continue;
-        if (!targets->weight[t->target - 1]) t->target_value = 0;
+        if (!targets->weight[t->target - 1] ||
+            (t->table_aim && !target_byte(targets->coverage, t->table_aim - 1))) t->target_value = 0;
     }
+}
+
+static size_t task_target_offset(const Task *task) {
+    return task->table_aim ? task->table_aim - 1 : (task->target - 1) * CAMP_TARGET_BLOCK;
 }
 
 static void release_target(Targets *targets, const Union *un, const Task *task, int finished) {
@@ -1475,7 +1557,7 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
     sector->remaining = remaining;
     if (task->gain) targets->idle_runs = 0; else targets->idle_runs++;
     fprintf(stderr, "deepeel auto: target 0x%zx: %u -> %u unresolved bytes in sector, %u misses (run gained %zu bytes anywhere; control: %u of %u untargeted runs gained)\n",
-            (task->target - 1) * CAMP_TARGET_BLOCK, task->target_remaining, remaining, sector->misses, (size_t)task->gain, targets->plain_gained, targets->plain_runs);
+            task_target_offset(task), task->target_remaining, remaining, sector->misses, (size_t)task->gain, targets->plain_gained, targets->plain_runs);
 }
 
 // Live merge thread: folds each running child's live flags into the unions off the supervisor/window thread
@@ -1489,10 +1571,13 @@ typedef struct {
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
 } Player;
 static Player g_pl;
-typedef struct { Task *tk; const Stack *stk; Union *un, *other; const Movie *mv; size_t nm; volatile int stop, other_new; } LiveMerge;
+typedef struct { Task *tk; const Stack *stk; Union *un, *other; const Movie *mv; size_t nm; _Atomic int stop; int other_new; pthread_mutex_t tasks; } LiveMerge;
 static void *live_merge_main(void *arg) {
     LiveMerge *m = arg;
     while (!m->stop) {
+        // A task can move during compaction. Keep its identity stable until
+        // the delta has been credited, including the last delta before reap.
+        pthread_mutex_lock(&m->tasks);
         for (size_t i = 0; i < m->stk->nt && !m->stop; i++) {
             Task *t = &m->tk[i];
             if (!running_task(t)) continue;
@@ -1503,7 +1588,9 @@ static void *live_merge_main(void *arg) {
             size_t a = merge_flags(sib ? &m->other[t->movie] : m->un, t->live);
             t->live_stamp = st; t->gain += a;
             if (a && sib) m->other_new = 1;
-            usleep(40000);   // one worker at a time, spaced out: no burst of 28 MB reads
+            pthread_mutex_unlock(&m->tasks);
+            if (ls.st_size > 1024 * 1024) usleep(40000);
+            pthread_mutex_lock(&m->tasks);
         }
         if (g_pl.on && g_pl.live[0]) {   // the player's discoveries count like any worker's
             struct stat ls;
@@ -1512,7 +1599,8 @@ static void *live_merge_main(void *arg) {
                 if (st != stamp) { stamp = st; merge_flags(m->un, g_pl.live); }
             }
         }
-        for (int k = 0; k < 5 && !m->stop; k++) usleep(100000);
+        pthread_mutex_unlock(&m->tasks);
+        for (int k = 0; k < 3 && !m->stop; k++) usleep(100000);
     }
     return NULL;
 }
@@ -1869,6 +1957,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
     Scout scout = { .state = g_scout && scout_platform(platform) ? 0 : -1 };
     pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
+    pthread_mutex_init(&lm.tasks, NULL);
+    pthread_mutex_lock(&lm.tasks);
     pthread_t lm_th; int lm_on = pthread_create(&lm_th, NULL, live_merge_main, &lm) == 0;
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
@@ -1885,6 +1975,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             size_t rss = proc_rss(t->pid); if (rss > t->rss_peak) t->rss_peak = rss;
             int st; struct rusage ru; pid_t w = ngone < 256 ? wait4(t->pid, &st, WNOHANG, &ru) : 0;
             if (w != t->pid) { running++; paused += t->paused; run_kind[t->kind]++; continue; }
+            close_screen(t);
             t->done = 1; t->paused = 0; read_phase(t);
             if (t->scout) {
                 reaped_cpu += child_cpu(&ru);
@@ -1910,7 +2001,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (!t->targeting && ok && !t->cut && (t->kind == K_FORK || t->kind == K_RANDOM)) { targets.plain_runs++; targets.plain_gained += t->gain > 0; }
             release_target(&targets, &un, t, ok && !t->cut && !t->over_t);
             if (!ok && !t->over_t && !stopping && !g_stop) { failed++; fprintf(stderr, "deepeel auto: child failed (%s %d), see %s\n", WIFSIGNALED(st) ? "signal" : "exit", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st), t->log); }
-            if (is_film(t) && a && !SIBLING(t)) no_gain = 0;
+            if (is_film(t) && t->gain && !SIBLING(t)) no_gain = 0;
             if (t->kind == K_MOVIE) {
                 char rl[400] = ""; FILE *rf = fopen(t->rep, "r"); if (rf) { if (!fgets(rl, sizeof rl, rf)) rl[0] = 0; fclose(rf); }
                 size_t L = strlen(rl); if (L && rl[L - 1] == '\n') rl[L - 1] = 0;
@@ -1924,7 +2015,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 }
                 if (repf) { fprintf(repf, "%s\t%s\t%u\t%s\t%s\n", mv[t->movie].path, mv[t->movie].emu, mv[t->movie].frames, stalled ? "stagnation" : cut ? "interrupted" : !ok ? "failed" : *rl ? "ok" : "not replayed", rl); fflush(repf); }
             } else {
-                if (t->kind == K_FORK) { forks_done++; no_gain = a ? 0 : no_gain + 1; }
+                if (t->kind == K_FORK) { forks_done++; no_gain = t->gain ? 0 : no_gain + 1; }
                 if (snapf && t->kind != K_BOOT) { fprintf(snapf, "%s\t%u\t%u\t%zu\t%zu\t%s\t%u\t%.1f\n", gname[t->movie], t->frame, t->pass + 1, t->score, t->gain, t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : t->kind == K_IDLE ? "idle" : "random", t->depth, cpu); fflush(snapf); }
                 if (!t->cut && (ok || t->kind == K_FORK)) stack_result(&stk, t, cpu, CAMP_BOOT_RANDOM_TASKS);
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);   // also of a run cut short: its bytes are known now
@@ -1972,9 +2063,23 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         } else if (paused && (io < CAMP_IO_RESUME || run_kind[K_FORK] == paused)) {
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].paused) { kill(-tk[i].pid, SIGCONT); tk[i].paused = 0; paused--; break; }
         }
-        if ((avail < reserve / 2 || swap_grew) && running > 1) {   // memory pressure: kill the newest child (re-run later), never swap
+        if ((avail < reserve / 2 || swap_grew) && running > 1) {   // memory pressure: reclaim one slot, re-run later
             size_t v = (size_t)-1;
-            for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && (v == (size_t)-1 || tk[i].t0 > tk[v].t0 || (tk[i].kind == K_FORK && tk[v].kind != K_FORK))) v = i;
+            // Preserve movies and productive runs. Within a class prefer
+            // reclaiming the largest resident set, then the most recent start.
+            int victim_rank = -1;
+            for (size_t i = 0; i < stk.nt; i++) {
+                Task *candidate = &tk[i];
+                if (!running_task(candidate)) continue;
+                int rank = !is_film(candidate) * 8 + !candidate->gain * 4 +
+                           candidate->paused * 2 + (candidate->kind == K_FORK);
+                if (rank > victim_rank || (rank == victim_rank &&
+                    (candidate->rss_peak > tk[v].rss_peak ||
+                     (candidate->rss_peak == tk[v].rss_peak && candidate->t0 > tk[v].t0)))) {
+                    v = i;
+                    victim_rank = rank;
+                }
+            }
             if (v != (size_t)-1) {
                 Task *t = &tk[v];
                 fprintf(stderr, "deepeel auto: RAM %llu MiB available%s: %s %s killed, re-queued\n", (unsigned long long)(avail >> 20), swap_grew ? ", swap growing" : "", t->kind == K_MOVIE ? mv[t->movie].path : "exploration", t->snap);
@@ -1982,6 +2087,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 struct rusage usage;
                 pid_t killed;
                 do { killed = wait4(t->pid, NULL, 0, &usage); } while (killed < 0 && errno == EINTR);
+                close_screen(t);
                 if (killed > 0) reaped_cpu += child_cpu(&usage);
                 t->done = 1;
                 if (t->scout) { t->gain += eat_partial_file(&un, t->rep); unlink(t->lfr); }
@@ -2084,14 +2190,20 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             snprintf(sdir, sizeof sdir, "%s/state", t->dir); snprintf(snaps, sizeof snaps, "%s/snaps", t->dir);
             snprintf(t->lfr, sizeof t->lfr, "%s/deepeel-%d-%s.frame", dp_shm_dir(), (int)getpid(), id);
-            char *av[128]; int n = 0; char aim[24];
+            char *av[128]; int n = 0; char aim[24], index_pad[24];
 #define A(x) av[n++] = (char *)(x)
             const char *av_rom = SIBLING(t) ? mv[t->movie].rom : rom;
             A(exe); PLAT_CLI(av, n); A(av_rom);
             A("--jobs"); A("1"); A("--max-total"); A(HUGE_STEPS); A("--queue-max"); A(queue_arg);   // RAM share of one child: the rest spills to its disk spool
             A("--state-dir"); A(sdir); A("--lean-state"); A("--no-frontier");
             char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.sh2", t->dir); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
-            A("--live-flags"); A(t->live); A("--live-frame"); A(t->lfr); A("--live-frame-ms"); A(CAMP_STR(CAMP_LIVE_FRAME_MS));
+            A("--live-flags"); A(t->live);
+            char token[64];
+            if (win_on) {
+                A("--live-frame"); A(t->lfr); A("--live-frame-ms"); A(CAMP_STR(CAMP_LIVE_FRAME_MS));
+                t->screen = live_map(token, 1, &t->screen_owner);
+                if (t->screen) { A("--live-buffer"); A(token); }
+            }
 
             if (t->kind != K_FORK) { A("--observe"); A("--no-closure"); A("--no-tas-ckpt"); A("--no-tas-jitter"); }   // observation: no fork, no spool; what runs is recorded
             A("--fabricated-forced");   // a bank or event fork runs a state the game never reached: not an observation
@@ -2134,20 +2246,32 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 A("--attract-frames"); A(CAMP_STR(CAMP_ATTRACT_MAX)); A("--attract-min"); A(CAMP_STR(CAMP_ATTRACT_MIN)); A("--attract-stall"); A(CAMP_STR(CAMP_ATTRACT_STALL));
             } else {
                 A("--no-start-attract");
-                if (targeted && t->target) { snprintf(aim, sizeof aim, "%zu", (t->target - 1) * CAMP_TARGET_BLOCK + 1); A("--aim"); A(aim); }   // the child knows its hole
+                if (targeted && t->target) { snprintf(aim, sizeof aim, "%zu", task_target_offset(t) + 1); A("--aim"); A(aim); }   // the child knows its hole
+                if (targeted && t->index_pad && t->kind == K_RANDOM) {
+                    snprintf(index_pad, sizeof index_pad, "%u", t->index_pad);
+                    A("--index-pad"); A(index_pad);
+                }
                 if (seed_state(UNION_OF(t), sdir, t->kind == K_FORK)) A("--resume");
                 if (is_pads(t)) {
                     snprintf(first_arg, sizeof first_arg, "%u", t->first);
+                    A("--ram-mutate"); A("0");
                     A("--random"); A("1"); A("--random-first"); A(first_arg);
                     if (t->kind == K_SPLICE) {   // every run plays segments of the group's movie
                         A("--tas"); A(mv[(size_t)t->movie < nm ? (size_t)t->movie : splice_from].path); A("--random-movie"); A("1");
                     } else {
                         unsigned seed_class = t->snap[0] ? t->first % 4 : (t->first + t->pass) % 4;
-                        if (seed_class < CAMP_RANDOM_NO_START) { A("--random-no-start"); A("1"); }
+                        if (!nm && (seed_class == 2 || seed_class == 0)) { A("--random-walk"); }
+                        if (seed_class < CAMP_RANDOM_NO_START || (!nm && t->snap[0] && seed_class == 2)) { A("--random-no-start"); A("1"); }
                         if (seed_class < CAMP_RANDOM_NO_SELECT) { A("--random-no-select"); A("1"); }
                     }
                     mkdirs(snaps); A("--snap-every"); A(CAMP_STR(CAMP_SNAP_EVERY)); A("--snap-dir"); A(snaps); A("--snap-min"); A(CAMP_STR(CAMP_DEEP_MIN));
-                    snprintf(min_arg, sizeof min_arg, "%u", CAMP_RANDOM_MIN);
+                    // A frame interrupt revisiting the same code every frame is
+                    // not evidence of a stuck game. Use the actual gain timer.
+                    if (!nm) {
+                        A("--hot-visits"); A("0");
+                        A("--snap-diverse"); A("--snap-radius"); A("128");
+                    }
+                    snprintf(min_arg, sizeof min_arg, "%u", !nm ? (t->snap[0] ? 1800u : 3600u) : CAMP_RANDOM_MIN);
                     A("--random-min"); A(min_arg); A("--random-stall"); A(CAMP_STR(CAMP_RANDOM_STALL));
                     A("--random-hold"); A(CAMP_STR(CAMP_RANDOM_HOLD));
                     A("--random-frames"); A(CAMP_STR(CAMP_RANDOM_MAX));
@@ -2163,7 +2287,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             // the child applies the recorder's compatibility settings itself (src/core/tasopen.c): none may leak into it from ours
             unsetenv("DP_MD_GENS"); unsetenv("DP_TAS_PAD_SHIFT"); unsetenv("DEEPEEL_TAS_RTCOFF");
             t->t0 = tnow; t->slot = is_film(t) ? -1 : free_slot(tk, stk.nt); t->pid = spawn(exe, av, t->log); stack_launched(&stk, t);
-            if (t->pid < 0) { t->pid = 0; t->done = 1; }
+#ifdef __linux__
+            if (t->screen) { close((int)t->screen_owner); t->screen_owner = 0; }
+#endif
+            if (t->pid < 0) { close_screen(t); t->pid = 0; t->done = 1; }
             else {
                 running++; run_kind[t->kind]++; headroom += need;
                 if (targeted) {
@@ -2173,7 +2300,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     targets.sectors[index].active = 1;
                     if (!targets.sectors[index].tried || t->target_dist + 1 < targets.sectors[index].tried) targets.sectors[index].tried = t->target_dist + 1;
                     fprintf(stderr, "deepeel auto: targeting 0x%zx from %s (%s seed %u%s)\n",
-                            (t->target - 1) * CAMP_TARGET_BLOCK, t->snap,
+                            task_target_offset(t), t->snap,
                             t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "splice" : t->kind == K_IDLE ? "idle" : "random", t->first,
                             t->target_only ? ", reserve" : "");
                 }
@@ -2259,6 +2386,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
         }
         if (getenv("DEEPEEL_TICKPROF")) fprintf(stderr, "deepeel auto: supervision step %.0f ms\n", mono_ms() - tick_t0);
+        pthread_mutex_unlock(&lm.tasks);
         for (int sl = 0; sl < 2000 / CAMP_WINDOW_MS; sl++) {   // fast RSS watch and live window between two supervision ticks (~2 s)
             usleep(CAMP_WINDOW_MS * 1000);
             if (win_on) {
@@ -2276,20 +2404,40 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 else if (g_pl.on && g_pl.seen) { g_pl.on = 0; play_stop(&un); g_pl.started = 0; g_pl.seen = 0; }   // the user closed it: its machine stops
                 play_tick(exe, rom, outdir, &un);
             }
+            int exited = 0;
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && !tk[i].over_t) {
+                // Leave status and CPU accounting for wait4. Batch near-simultaneous exits.
+                if (sl % 3 == 2 && !exited) {
+#ifdef _WIN32
+                    exited = dp_kill(tk[i].pid, 0) < 0;
+#else
+                    siginfo_t info = {0};
+                    exited = !waitid(P_PID, tk[i].pid, &info, WEXITED | WNOHANG | WNOWAIT) && info.si_pid;
+#endif
+                }
                 size_t rss = proc_rss(tk[i].pid); if (rss > tk[i].rss_peak) tk[i].rss_peak = rss;
                 if (rss > CHILD_RSS_CAP) {
                     tk[i].over_t = time(NULL); kill(-tk[i].pid, SIGKILL); 
                     int again = tk[i].kind == K_FORK && tk[i].shrink < CAMP_RSS_RETRIES;
-                    if (again) stack_requeue(&stk, &tk[i], tk[i].shrink + 1);
+                    if (again) {
+                        pthread_mutex_lock(&lm.tasks);
+                        stack_requeue(&stk, &tk[i], tk[i].shrink + 1);
+                        pthread_mutex_unlock(&lm.tasks);
+                    }
                     fprintf(stderr, "deepeel auto: child over %llu MiB (%zu MiB), killed, coverage so far kept, %s: %s\n", (unsigned long long)(CHILD_RSS_CAP >> 20), rss >> 20, again ? "re-queued with half the queue" : "not re-queued", tk[i].kind == K_MOVIE ? mv[tk[i].movie].path : tk[i].snap);
                 }
             }
+            if (exited || (g_stop && !stopping)) break;
         }
+        pthread_mutex_lock(&lm.tasks);
     }
+    lm.stop = 1;
+    pthread_mutex_unlock(&lm.tasks);
+    if (lm_on) pthread_join(lm_th, NULL);
+    pthread_mutex_destroy(&lm.tasks);
+    for (size_t i = 0; i < stk.nt; i++) close_screen(&tk[i]);
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
-    if (lm_on) { lm.stop = 1; pthread_join(lm_th, NULL); lm_on = 0; }
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].scout && !tk[i].done) eat_partial_file(&un, tk[i].rep);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && !tk[i].scout) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }

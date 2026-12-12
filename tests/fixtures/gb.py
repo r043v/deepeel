@@ -5,6 +5,15 @@ import sys
 from .common import *  # noqa: F401,F403
 
 def build(out):
+    # Alternate 20 and 24. Only a synthetic index can reach entries 21..23.
+    g = rom()
+    w(g, 0x100, 0xc3, 0x50, 0x01)
+    w(g, 0x150, *bytes.fromhex("3e 14 ea 00 c0 fa 00 c0 5f 16 00 21 00 40 19 7e "
+                               "fe 03 ca 80 01 fa 00 c0 ee 0c ea 00 c0 c3 55 01"))
+    w(g, 0x180, 0xc3, 0x65, 0x01)  # Only entry 22 takes this branch.
+    w(g, 0x4014, 1, 2, 3, 4, 5)
+    save(out, "fix_index_domain", g)
+
     # Conditional stack transfers: the alternative CALL must push its real
     # return address, and the alternative RET must pop it from the stack.
     for name, sequence in (

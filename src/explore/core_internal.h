@@ -19,7 +19,7 @@ typedef struct {
     uint32_t input;    // held pad mask + 1 (0: none); inherited by every fork of the path
     uint8_t seed;      // a configured seed: dropped at pick time when its start is already covered
     uint8_t vector;    // a registry vector entry: real machine state, no forced inversion (the taint RET cut does not apply)
-    uint16_t origin;   // A6: DP_SRC_* bit of a fabricated or session start, inherited by every fork (0: the game's own flow)
+    uint32_t origin;   // A6: DP_SRC_* bit of a fabricated or session start, inherited by every fork (0: the game's own flow)
     uint16_t epoch;    // B3: checkpoint epoch (0: none) the path descends from; the per-site fork cap restarts in each epoch
     uint32_t tri;      // P2/A19: target rom index + 1, resolved under the pushing mapping (0: unknown — pick falls back to covered())
     uint32_t call_depth; // calls already made since this forced path began
@@ -30,8 +30,8 @@ typedef struct {
     uint32_t count;
 } Site;
 
-static inline unsigned org_enc(uint16_t o) { unsigned i = 0; while (o) { i++; o >>= 1; } return i; }   // bit index + 1, 0: none
-static inline uint16_t org_dec(unsigned i) { return i ? (uint16_t)(1u << (i - 1)) : 0; }
+static inline unsigned org_enc(uint32_t o) { unsigned i = 0; while (o) { i++; o >>= 1; } return i; }   // bit index + 1, 0: none
+static inline uint32_t org_dec(unsigned i) { return i && i <= 32 ? 1u << (i - 1) : 0; }
 
 typedef struct { Site *s; size_t cap, n; } SiteTab;
 
@@ -153,7 +153,7 @@ void speculative_gaps_pages(DpCoreResult *r, const DpIsa *isa, const DpCoreConfi
 void closure_abs_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t ta, RegWalk *rw);
 void closure_jp_table(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg, const DpIsa *isa, uint32_t pc, unsigned pair, const uint32_t *ring, unsigned nring, RegWalk *rw);
 void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const DpCodeTable *t, RegWalk *rw);
-void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint16_t origin, uint8_t actor);
+void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint32_t origin, uint8_t actor);
 int rom_ramp(DpMachine *m, uint32_t pc, uint8_t v);
 
 // service threads and the static inference pass (core_threads.c)
@@ -163,6 +163,8 @@ void *limits_main(void *arg);
 void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg);
 
 
+#include "table_gap.h"
+#include "index_domain.h"
 #define SNAP_BLOCK_BYTES 64u
 #define SNAP_OBSERVED (DP_CORE_NATURAL | DP_CORE_DATA | DP_CORE_COPIED | DP_CORE_COMPRESSED)
 
@@ -174,6 +176,9 @@ typedef struct {
 
 typedef struct {
     uint8_t *seen;
+    IndexLab *lab;
+    TableReads *tables;
+    uint64_t window;
     SnapshotRead *reads;        // most recent CPU data read per compact ROM block
     uint64_t *touch;             // last frame plus one per compact ROM block
     uint64_t frame, discoveries;
@@ -198,7 +203,7 @@ typedef struct {
     uint8_t last_val;     // its value
     int64_t rq_idx[8]; uint8_t rq_val[8]; unsigned rq_n;   // A2: pending ROM reads, paired in order with the writes they feed (move.w/.l = 2/4 reads then 2/4 writes)
     uint8_t *fed;         // 64 KiB bitmap: CPU addresses written by a natural verbatim ROM copy
-    uint16_t origin;
+    uint32_t origin;
     int forced;           // inversions behind the current path (0: none): speculative state otherwise
     int mapper_w;         // B7: the instruction just run wrote into the ROM address window (a mapper register)
     int age;              // instructions since that read; a stale read is not a copy

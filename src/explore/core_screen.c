@@ -10,6 +10,7 @@
 #include "../core/sha1.h"
 #include "../report/report.h"
 #include "core_internal.h"
+#include "live_buffer.h"
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));
 extern int  dp_fb_ref_configured(void) __attribute__((weak));
 extern void dp_fb_sync_gate(uint64_t frame) __attribute__((weak));
@@ -51,6 +52,23 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     last = now;
     uint32_t *px = dp_pic_buf(2); int w = 0, h = 0;
     if (!m->render || !m->render(m, px, DP_PICTURE_MAX, &w, &h) || w < 1 || h < 1) return;
+    if (cfg->live_token && w <= 512 && h <= 512) {
+        static DpLiveBuffer *screen;
+        static int attempted;
+        if (!attempted) {
+            screen = live_map(cfg->live_token, 0, NULL);
+            attempted = 1;
+        }
+        if (screen) {
+            if (!live_claim(screen)) return;
+            memcpy(screen->pixels, px, (size_t)w * h * sizeof *px);
+            screen->w = w; screen->h = h; screen->frame = f;
+            screen->total = cfg->tas_frames;
+            screen->ready = 1;
+            live_release(screen);
+            return;
+        }
+    }
     char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", cfg->live_frame);
     FILE *o = fopen(tmp, "wb"); if (!o) return;
     uint32_t hd[2] = { (uint32_t)w, (uint32_t)h }, tot = cfg->tas_frames; uint64_t fr = f;

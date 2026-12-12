@@ -106,6 +106,7 @@ add_test(NAME msx_bios_equivalence COMMAND ${CMAKE_COMMAND}
 set_tests_properties(msx_bios_equivalence PROPERTIES TIMEOUT 30)
 
 set(FIXTURES
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
   ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sgb.gb
@@ -351,13 +352,13 @@ add_test(NAME mapwin_cli COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/mapwin_cli.sh $<
 add_test(NAME campaign_fixtures COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/campaign_fixtures.py ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/campaign.md --smoke)
 set_tests_properties(campaign_fixtures PROPERTIES TIMEOUT 1800)
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)
-add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 1 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
+add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
 set_tests_properties(nes_cov PROPERTIES FIXTURES_REQUIRED fixtures)
-add_test(NAME pce_cov COMMAND sh -c "$<TARGET_FILE:deepeel> pce explore ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_branch.pce --attract-frames 0 --max-total 20000 --max-steps 100 --cov ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov >/dev/null 2>&1 && grep -Eq '^00 0000 1 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov")
+add_test(NAME pce_cov COMMAND sh -c "$<TARGET_FILE:deepeel> pce explore ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_branch.pce --attract-frames 0 --max-total 20000 --max-steps 100 --cov ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov")
 set_tests_properties(pce_cov PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME pce_summary COMMAND sh -c "B=$<TARGET_FILE:deepeel>; F=${CMAKE_CURRENT_BINARY_DIR}/fix_pce_slide.pce; $B pce explore $F --attract-frames 0 --max-total 20000 --max-steps 200 --summary ${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json >/dev/null 2>&1; grep -q '\"platform\":\"pce\"' ${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json && grep -q '\"known_pct\":[0-9]' ${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json && python3 -c \"import json; json.load(open('${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json'))\"")
 set_tests_properties(pce_summary PROPERTIES FIXTURES_REQUIRED fixtures)
-add_test(NAME ngp_cov COMMAND sh -c "$<TARGET_FILE:deepeel> ngp explore ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp --max-total 20000 --cov ${CMAKE_CURRENT_BINARY_DIR}/ngp.cov >/dev/null 2>&1 && grep -Eq '^00 0030 1 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/ngp.cov && grep -Eq '^00 0038 1 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/ngp.cov")
+add_test(NAME ngp_cov COMMAND sh -c "$<TARGET_FILE:deepeel> ngp explore ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp --max-total 20000 --cov ${CMAKE_CURRENT_BINARY_DIR}/ngp.cov >/dev/null 2>&1 && grep -Eq '^00 0030 21 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/ngp.cov && grep -Eq '^00 0038 21 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/ngp.cov")
 set_tests_properties(ngp_cov PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
 add_test(NAME ngp_summary COMMAND sh -c "B=$<TARGET_FILE:deepeel>; F=${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp; $B ngp explore $F --max-total 20000 --summary ${CMAKE_CURRENT_BINARY_DIR}/ngp_sum.json >/dev/null 2>&1; grep -q '\"platform\":\"ngp\"' ${CMAKE_CURRENT_BINARY_DIR}/ngp_sum.json && grep -q '\"known_pct\":[0-9]' ${CMAKE_CURRENT_BINARY_DIR}/ngp_sum.json && python3 -c \"import json; json.load(open('${CMAKE_CURRENT_BINARY_DIR}/ngp_sum.json'))\"")
 set_tests_properties(ngp_summary PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
@@ -373,7 +374,7 @@ add_test(NAME pce_watch_dump COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_
 set_tests_properties(pce_watch_dump PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
 add_test(NAME gb_jp_table_de COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; $B explore $D/fix_jptable_de.gb --cov $D/jtd.cov --text $D/jtd.txt >/dev/null 2>&1; grep -Eq 'S4 operand tables of executed JP HL: [1-9][0-9]* tables, [1-9][0-9]* entries' $D/jtd.txt && grep -Eq '^00 0190 [1-9]' $D/jtd.cov && grep -Eq '^00 01a0 [1-9]' $D/jtd.cov")
 set_tests_properties(gb_jp_table_de PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
-add_test(NAME wram_exec_trace COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; $B explore $D/fix_wramexec.gb --cov $D/we2.cov --text $D/we2.txt >/dev/null 2>&1; grep -q '^01 4000 [1357]' $D/we2.cov && grep -q 'traced to ROM copy sources' $D/we2.txt && ! grep -q '(0 traced' $D/we2.txt")
+add_test(NAME wram_exec_trace COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; $B explore $D/fix_wramexec.gb --cov $D/we2.cov --text $D/we2.txt >/dev/null 2>&1; grep -q '^01 4000 21 ' $D/we2.cov && grep -q 'traced to ROM copy sources' $D/we2.txt && ! grep -q '(0 traced' $D/we2.txt")
 set_tests_properties(wram_exec_trace PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
 add_test(NAME rtcode_archive COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; $B explore $D/fix_wramexec.gb --rtcode $D/we.rt --text $D/we3.txt >/dev/null 2>&1; grep -Eq '^runtime code archive: [1-9][0-9]* distinct.*, [1-9][0-9]* rewrote an earlier' $D/we3.txt && grep -q '^# deepeel rtcode v1' $D/we.rt && grep -Eq '^c[0-9a-f]{3} [0-9a-f]+ [0-9]+ -?[0-9]+ -?[0-9]+$' $D/we.rt")
 set_tests_properties(rtcode_archive PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
@@ -562,7 +563,7 @@ add_test(NAME core_campaign_z80 COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMA
 set_tests_properties(core_campaign_z80 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 add_test(NAME core_campaign_epoch COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; rm -rf $D/camp_ep.state; $B explore $D/fix_epoch.gb --fork-site-cap 1 --tas-ckpt-every 20 --attract-frames 0 --play-frames 60 --max-total 1000000 --no-ckpt-bursts --campaign --max-time 9 --state-dir $D/camp_ep.state --text $D/camp_ep.txt >$D/camp_ep.out 2>$D/camp_ep.err & P=$!; sleep 14; kill -INT $P 2>/dev/null; wait $P; grep -q 'campaign phase 1 (bounded)' $D/camp_ep.err && grep -qE 'thanks to a checkpoint epoch [1-9]' $D/camp_ep.err")   # P5: the epoch crosses the frontier save/resume (phase 2 keeps forking through epochs until SIGINT)   # P5/P7: the epoch and the capped forks cross the frontier save/resume (deferred > 0)
 set_tests_properties(core_campaign_epoch PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 300)
-add_test(NAME z80_cov_geom COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; $B z80 explore sms $D/fix_z80_branch.sms --attract-frames 0 --max-total 200000 --cov $D/z80g.cov >/dev/null 2>&1; grep -q '^00 0000 [159]' $D/z80g.cov && ! grep -Eq '^00 [4-9a-f]' $D/z80g.cov && ! grep -Eq '^0[1-9a-f] [0-3]' $D/z80g.cov && grep -q '^01 4' $D/z80g.cov")   # P10: bank 0 stays at $0000, a switchable bank maps at its window base $4000
+add_test(NAME z80_cov_geom COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; $B z80 explore sms $D/fix_z80_branch.sms --attract-frames 0 --max-total 200000 --cov $D/z80g.cov >/dev/null 2>&1; grep -q '^00 0000 21 ' $D/z80g.cov && ! grep -Eq '^00 [4-9a-f]' $D/z80g.cov && ! grep -Eq '^0[1-9a-f] [0-3]' $D/z80g.cov && grep -q '^01 4' $D/z80g.cov")   # P10: bank 0 stays at $0000, a switchable bank maps at its window base $4000
 set_tests_properties(z80_cov_geom PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME core_closure_ixtable_z80 COMMAND sh -c "f=${CMAKE_CURRENT_BINARY_DIR}/fix_z80_ixtable.sms; a='--core --jobs 1 --attract-frames 0 --no-sessions'; $<TARGET_FILE:deepeel> z80 explore sms $f $a | grep -q 'S4 operand tables of executed JP HL: 1 tables, [3-9] entries'")
 set_tests_properties(core_closure_ixtable_z80 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
@@ -760,8 +761,8 @@ add_test(NAME mapwin_kernel COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/mapwin_kernel
 set_tests_properties(mapwin_kernel PROPERTIES TIMEOUT 300)
 
 # Stage 1: the kernel's generic --watch (DpMachine.render) publishes the replayed movie's screen; --watch-dump writes the last frame
-add_test(NAME watch_kernel COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; rm -f $D/wk.ppm; SDL_VIDEODRIVER=dummy $B md explore $D/fix_md_pad.md --core --attract-frames 0 --tas $D/fix_md_movie.bk2 --tas-any-rom --max-total 100000 --watch 60 --watch-dump $D/wk.ppm >/dev/null 2>&1; head -c 2 $D/wk.ppm | grep -q P6")
-add_test(NAME watch_kernel_gb COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; rm -f $D/wkg.ppm; SDL_VIDEODRIVER=dummy $B explore $D/fix_gb_ref.gb --core --tas $D/ls.log --tas-any-rom --attract-frames 0 --max-total 100000 --watch 60 --watch-dump $D/wkg.ppm >/dev/null 2>&1; head -c 2 $D/wkg.ppm | grep -q P6")
+add_test(NAME watch_kernel COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; rm -f $D/wk.ppm; SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy $B md explore $D/fix_md_pad.md --core --attract-frames 0 --tas $D/fix_md_movie.bk2 --tas-any-rom --max-total 100000 --watch 60 --watch-dump $D/wk.ppm >/dev/null 2>&1; head -c 2 $D/wk.ppm | grep -q P6")
+add_test(NAME watch_kernel_gb COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; rm -f $D/wkg.ppm; SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy $B explore $D/fix_gb_ref.gb --core --tas $D/ls.log --tas-any-rom --attract-frames 0 --max-total 100000 --watch 60 --watch-dump $D/wkg.ppm >/dev/null 2>&1; head -c 2 $D/wkg.ppm | grep -q P6")
 
 add_test(NAME kernel_fixtures COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/kernel_fixtures.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(kernel_fixtures PROPERTIES FIXTURES_REQUIRED fixtures)
@@ -917,3 +918,11 @@ get_property(dp_all_tests DIRECTORY PROPERTY TESTS)
 foreach(t IN LISTS dp_all_tests)
   set_property(TEST ${t} APPEND PROPERTY ENVIRONMENT DEEPEEL_TAS_EMU=fixture)
 endforeach()
+
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_live_buffer test_live_buffer.c)
+  add_test(NAME live_buffer COMMAND test_live_buffer)
+endif()
+
+add_test(NAME core_index_domain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/index_domain.py
+    $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb)

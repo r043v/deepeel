@@ -1,5 +1,6 @@
 #include "../src/explore/campaign.h"
 #include "../src/explore/stack.h"
+#include "../src/explore/table_gap.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -9,6 +10,25 @@
 } while (0)
 
 int main(void) {
+    TableReads cache[TABLE_SLOTS] = {0};
+    for (unsigned d = 1; d <= 15; d++) {
+        uint64_t bits = 0;
+        for (int i = -2; i <= 2; i++)
+            if (i) bits |= UINT64_C(1) << (32 + i * (int)d);
+        CHECK(table_gaps(bits, d) == (UINT64_C(1) << 32));
+        CHECK(!table_gaps(bits & (bits - 1), d));
+        CHECK(!table_gaps(bits | (UINT64_C(1) << 32), d));
+    }
+    // Same physical block, two readers, then an alias and a window expiry.
+    for (unsigned i = 0; i < 5; i++)
+        table_note(cache, i, i == 2 ? 1 : 0, 0x4000 + i, 0, 300);
+    CHECK(table_gaps(cache[0].bits, 1) == 4);
+    table_note(cache, 5, 0, 5, 1, 300);
+    CHECK(cache[0].bits == 32);
+    table_note(cache, 6, 0, 6, 301, 300);
+    CHECK(cache[0].bits == 64);
+    table_note(cache, 64 * TABLE_SLOTS, 0, 0, 302, 300);
+    CHECK(cache[0].bits == 1);
     const char *names[] = { "power-on" };
     const uint8_t sibling[] = { 0 };
     Stack stack;
@@ -83,6 +103,33 @@ int main(void) {
     CHECK(stack_next(&stack, 0, 0, 1, 0, 1, &targeted) == idle && !targeted);
     stack_launched(&stack, idle);
     CHECK(stack.picked[3] == 1 && stack.picked[0] == 0);
+    stack_free(&stack);
+    CHECK(stack_init(&stack, 32, 1, names, sibling));
+    Task *boot = stack_add(&stack, K_RANDOM, 0);
+    CHECK(boot);
+    for (unsigned pass = 0; pass < CAMP_RANDOM_PASSES; pass++) {
+        CHECK(stack.nt == pass + 1);
+        boot = &stack.tk[pass];
+        CHECK(boot->first == pass * CAMP_BOOT_RANDOM_TASKS);
+        boot->done = 1;
+        stack_result(&stack, boot, 1.0, CAMP_BOOT_RANDOM_TASKS);
+    }
+    CHECK(stack.nt == CAMP_RANDOM_PASSES);
+    stack_free(&stack);
+    // Distinct scenes at the same frame should not compete as neighbours.
+    // The same scene at another frame shares its running-worker penalty.
+    CHECK(stack_init(&stack, 32, 1, names, sibling));
+    CHECK(stack_add_snapshot(&stack, 0, "a", 300, 7u << 16, 512, 1, 0, 0));
+    CHECK(stack_add_snapshot(&stack, 0, "b", 9000, 7u << 16, 4096, 1, 0, 0));
+    CHECK(stack_add_snapshot(&stack, 0, "c", 300, 8u << 16, 32, 1, 0, 0));
+    stack.tk[0].pid = 1;
+    stack_launched(&stack, &stack.tk[0]);
+    CHECK(stack_next(&stack, 1, 1, 1, 0, 1, &targeted) == &stack.tk[2]);
+    CHECK(stack.region[7].active == 1 && stack.region[8].active == 0);
+    stack.tk[0].gain = CAMP_RANDOM_AGAIN;
+    stack_result(&stack, &stack.tk[0], 1, CAMP_BOOT_RANDOM_TASKS);
+    CHECK(stack.nt == 4 && stack.tk[3].key == stack.tk[0].key);
+    CHECK(stack.region[7].got == CAMP_RANDOM_AGAIN);
     stack_free(&stack);
     return 0;
 }

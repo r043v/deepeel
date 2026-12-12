@@ -27,7 +27,7 @@ static inline int forced_deeper(int level) { return level < 255 ? level + 1 : 25
 // What a byte run at this level gets in src_flags.
 static inline uint32_t forced_source(int level) { return DP_SRC_FORK_FORCED | (forced_is_real(level) ? SRC_ONE_TEST : 0); }
 // The level a queued path starts at: a state the explorer made up (--fabricated-forced) is a guess.
-int forced_start_level(const DpCoreConfig *cfg, uint16_t origin, int level);
+int forced_start_level(const DpCoreConfig *cfg, uint32_t origin, int level);
 
 // What a suspect path has just run, to see it sliding through data.  Zero it (next = UINT32_MAX) at the path start.
 typedef struct { uint32_t next, word; unsigned straight, repeat; } SuspectWatch;

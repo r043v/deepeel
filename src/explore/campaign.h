@@ -17,7 +17,7 @@
 #define CAMP_MOVIE_STALL       43200    /* movie frames without a new ROM byte = stagnation (12 min of game time: a game may walk known parts for long) */
 
 /* ---- pad-driven play from each snapshot and from power-on: random pads, and splices of the movie ---- */
-#define CAMP_PROBE_RUNS        2        /* independent seeds before requiring a measured gain */
+#define CAMP_PROBE_RUNS        4        /* independent seeds before requiring a measured gain */
 #define CAMP_RANDOM_NO_START   2        /* random pads: of which this many (the first ones) never press Start */
 #define CAMP_RANDOM_NO_SELECT  1        /* ... and among those, this many never press Select either */
 #define CAMP_DEEP_MIN          32       /* a run that found this many new bytes saves a snapshot (one per CAMP_SNAP_EVERY frames at most), queued like any other */

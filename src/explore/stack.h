@@ -15,8 +15,10 @@ typedef struct {
     unsigned frame, first;         // snapshot frame; random and splice: seed rank of the first run
     int slot, paused, collected;   // display slot while running; K_FORK: stopped under IO pressure; films: snapshots all queued
     char snap[1100];               // the snapshot file (empty: power-on)
-    unsigned key;                  // coarse-to-fine rank
+    unsigned key;                  // low 16: coarse rank, high 16: optional autonomous access region
     pid_t pid; time_t t0; size_t rss_peak;
+    struct DpLiveBuffer *screen;
+    intptr_t screen_owner;
     char dir[1100], live[1150], log[1150], rep[1150], shot[1150], lfr[1150];
     int shrink;                    // times it was killed over the RSS cap and re-queued with half the queue
     uint64_t fps_frame; double fps_t; unsigned fps;   // live window: emulated frames per second of this child
@@ -30,6 +32,8 @@ typedef struct {
     unsigned depth;                // snapshots between this one and a movie or power-on (0: taken from a film)
     int target_only;                // one additional pad seed, eligible only for a ROM target
     size_t target;                  // ROM block + 1, zero means no candidate
+    uint32_t index_pad;             // natural pad associated with a movement towards the index
+    size_t table_aim;               // exact missing entry + 1, transient
     double target_value;
     uint64_t target_dist;           // distance from the snapshot's nearest recorded access to the target block
     int targeting;                  // selected through the target quota rather than broad exploration

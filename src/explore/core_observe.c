@@ -45,6 +45,19 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
     }
     int64_t k = o->m->rom_index(o->m, addr);
     int64_t ri = k < 0 && o->ramread ? ridx(o->m, addr) : -1;
+    if (o->snapshot && o->snapshot->lab && !o->forced) {
+        IndexLab *lab = o->snapshot->lab;
+        if (o->snapshot_reader < 0 || o->run_sweep) lab->active = 0;
+        else if (k < 0) {
+            lab->active = 0;
+            if (addr - o->m->work_ram_base < o->m->work_ram_len) {
+                int64_t cell = ridx(o->m, addr);
+                if (cell >= 0 && cell <= UINT32_MAX)
+                    index_source(lab, (size_t)o->snapshot_reader, addr, (uint32_t)cell, v);
+            }
+        } else if ((size_t)k < o->r->rom_size)
+            index_consumer(lab, (size_t)o->snapshot_reader, (size_t)k, o->snapshot->frame);
+    }
     if (ri >= 0 && !o->forced && !o->ramread[ri]) {   // P6: forced paths must not join the semantic cell (same rule as the live bitmap below)
         __atomic_store_n(&o->ramread[ri], 1, __ATOMIC_RELAXED);
         __atomic_store_n(&o->ramread[rsize(o->m) + ((uint32_t)ri >> RAMREAD_BLOCK)], 1, __ATOMIC_RELAXED);
@@ -65,6 +78,8 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
         if (o->snapshot && !o->forced && !o->run_sweep) {
             SnapshotEvidence *snap = o->snapshot;
             snapshot_access(snap, (size_t)k, __atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED));
+            if (snap->tables && o->snapshot_reader >= 0)
+                table_note(snap->tables, (size_t)k, (size_t)o->snapshot_reader, addr, snap->frame, snap->window);
             if (snap->reads && o->snapshot_reader >= 0)
                 snap->reads[(size_t)k / SNAP_BLOCK_BYTES] = (SnapshotRead){
                     snap->frame + 1, (size_t)k, (size_t)o->snapshot_reader, addr

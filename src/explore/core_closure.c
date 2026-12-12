@@ -1014,7 +1014,7 @@ void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const D
     if (n) { r->closure_jp_tables++; r->closure_jp_entries += n; r->prov_data_bytes += (uint64_t)n * (t->slots ? 0 : t->stride); }
 }
 
-void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint16_t origin, uint8_t actor) {
+void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint32_t origin, uint8_t actor) {
     uint32_t nat_src = !forced ? (origin ? origin : DP_SRC_FORK_NATURAL) : 0;
     uint8_t how = forced ? DP_CORE_FORCED : DP_CORE_NATURAL;
     if (sh->cfg->fabricated_forced && (nat_src & DP_SRC_DYN_FABRICATED)) how = DP_CORE_FORCED;   // the source bit stays

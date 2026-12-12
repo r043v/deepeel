@@ -2,6 +2,7 @@
 // both sides of a conditional are covered, the forced side is flagged, caps
 // are reported.
 #include "../src/explore/core.h"
+#include "../src/explore/core_forced.h"
 #include "../src/platform/sega/backend.h"
 #include "test_util.h"
 #include <stdio.h>
@@ -39,6 +40,9 @@ static void truncate_spool(void *u, DpMachine *m, uint32_t pc) {
 static const void *pick_gg(unsigned w) { return dp_sega_backend_ggt(); }
 
 int main(int argc, char **argv) {
+    DpCoreConfig strict = { .fabricated_forced = 1 };
+    CHECK(forced_start_level(&strict, DP_SRC_OPTION, 0) == DP_FORCED_SUSPECT);
+    CHECK(forced_start_level(&strict, DP_SRC_SESSION, 0) == 0);
     CHECK(argc > 1);
     char path[512];
     snprintf(path, sizeof path, "%s/fix_z80_branch.sms", argv[1]);

@@ -2,6 +2,108 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Pistes suspectes dans le noyau commun
+
+Les lignes `H` (trou de table), `I` (lecture du clone) et `J` (changement
+de chemin du clone) se terminent par `suspect`. Les anciens index sans
+marqueur restent des hypothèses. Le superviseur peut cibler une relecture
+manette sur ces adresses. Seule l’observation naturelle fait foi pour la
+couverture. Un changement de chemin peut notamment venir du minutage.
+
+Avec `--fabricated-forced`, le noyau conserve aussi le caractère suspect
+des états créés par modification d’une option BIOS. Leur bit d’origine
+était perdu lors de la mise en file. Pour réévaluer les anciennes mesures
+concernées, il faut repartir d’une sortie neuve.
+
+## Domaines d’index en campagne sans TAS
+
+Les workers de jeu autonome apprennent les valeurs de variables de RAM de
+travail lues peu avant un accès ROM. Ils essaient les valeurs manquantes
+entre les bornes rencontrées sur une machine indépendante. Le jeu principal
+continue depuis son propre état. Les essais servent uniquement à proposer
+des cibles de relecture et des entrées de manette. Les nouvelles lignes
+`I` des fichiers `.access` ne changent pas le format de la couverture.
+
+La campagne automatique désactive les mutations aléatoires de RAM au
+démarrage des sessions manette. En mode `explore`, `--no-index-replay`
+désactive aussi les sondes d’index. Voir [le plan de suivi](PLAN-INDEX.fr.md)
+pour les conditions, les limites et la méthode de validation.
+
+## Relecture des entrées de table manquantes
+
+Dans les index de snapshots, une ligne `H offset lecteur pas suspect` propose une
+cible de relecture. Les deux premiers champs sont des index ROM hexadécimaux.
+Une même instruction doit avoir lu les deux positions de chaque côté, au
+même pas de 1 à 15 octets, dans le même bloc de 64 octets et avec la
+même correspondance entre adresse CPU et ROM. Le cache conserve au plus
+1 024 couples bloc–lecteur par session. Une collision peut faire perdre
+une piste. Les anciens index restent utilisables.
+
+Le superviseur privilégie ces snapshots dans le quota de relectures ciblées.
+La manette reste le moyen de faire varier les indices du jeu. Aucune valeur
+de RAM n’est injectée par cette technique. Une cible ne modifie ni les types
+ni la couverture. Une entrée peut être réservée ou inaccessible même si
+les deux entrées voisines sont lues.
+
+## Campagnes autonomes et affichage des workers
+
+Pour lancer une campagne sans rechercher de film, utiliser un répertoire
+de sortie neuf. Une reprise conserve les observations déjà enregistrées.
+
+```sh
+DEEPEEL_NO_TAS=1 build/deepeel jeu.gb --out output/jeu-autonome --no-build
+```
+
+Sous PowerShell, définir `$env:DEEPEEL_NO_TAS = "1"` avant de lancer
+`deepeel.exe`. Retirer la variable pour réactiver la recherche automatique.
+Un film demandé explicitement reste prioritaire et doit être résolu par TASVideos.
+
+- Sans film, les essais de manette durent au moins 3 600 trames au démarrage
+  et 1 800 depuis une sauvegarde, sauf interruption ou autre limite du noyau.
+  Une graine sur deux maintient une direction et alterne les boutons d’action.
+  Les autres conservent les combinaisons aléatoires. Le retour fréquent au
+  même endroit ne suffit plus à interrompre ces essais. Le délai sans gain
+  passe de 480 à 1 800 trames selon les découvertes, avec un plafond de
+  10 800 trames par essai.
+- Chaque série depuis le démarrage peut aller jusqu’à douze essais. Une
+  sauvegarde reçoit quatre essais ordinaires avant que les gains décident
+  des reprises suivantes. Les régions inédites restent prioritaires.
+  En cas de pression mémoire, le superviseur protège les films et favorise
+  le maintien des workers qui ont enrichi la couverture.
+- Le superviseur vérifie les fins de processus toutes les trois périodes
+  d’affichage (environ 99 ms hors traitement). Les workers du noyau publient
+  la dernière image dans un tampon partagé par processus sous Linux et
+  Windows. Si le tampon est occupé, le producteur saute une image. Le fichier
+  reste utilisable en secours, pour les scouts et pour la fenêtre de jeu.
+  `DEEPEEL_NO_WINDOW=1` désactive la publication des images des workers du noyau.
+- Le superviseur attribue les gains en direct avant de réorganiser la file.
+  La reprise lit en une passe les sections de couverture disponibles, y compris
+  les cartes compactes transmises aux nouveaux workers.
+
+### Sélection des sauvegardes sans TAS
+
+Sans film, deux parties peuvent atteindre des endroits différents à la même
+trame. Pour chaque sauvegarde issue du jeu autonome, le noyau calcule une
+empreinte des pages de 1 Kio de ROM consultées pendant les 300 dernières
+trames. Le superviseur répartit ces empreintes dans 511 groupes. Il privilégie
+les groupes encore inexplorés et réduit la priorité des groupes qui occupent
+déjà des workers. Les gains et le temps CPU des reprises alimentent le
+classement. Deux états qui partagent un groupe restent tous deux disponibles,
+y compris en cas de collision. Les anciennes sauvegardes et les films
+conservent le regroupement par trame.
+
+La première graine dépend de l’empreinte, de la trame et de l’essai parent.
+Sur quatre essais successifs depuis une sauvegarde, trois évitent Start pour
+limiter les pauses involontaires. Au démarrage, deux essais sur quatre
+peuvent toujours appuyer sur Start.
+
+Après 600 trames sans sauvegarde, le noyau peut prendre un point de reprise
+supplémentaire sous le seuil habituel de 32 octets découverts. Il faut une
+empreinte différente de la précédente et une zone encore inconnue près des
+accès récents. Le noyau tente cette sonde une fois par essai. Une reprise
+sans aucune découverte ne peut pas engendrer une nouvelle sonde. Ces
+sauvegardes ne comptent pas comme des gains de couverture.
+
 ## 0.573.1 : corrections Windows signalées par un testeur
 
 Premier retour sur un vrai Windows (0.573.0) : RAM à 0 MiB, « La syntaxe du nom de fichier… est incorrecte », workers en blanc dans la fenêtre live.

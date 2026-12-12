@@ -8,7 +8,12 @@
 
 static int tech_of(int kind) { return kind == K_RANDOM ? 0 : kind == K_SPLICE ? 1 : kind == K_IDLE ? 3 : 2; }
 static unsigned bucket(size_t score) { unsigned b = 0; while (score && b < STACK_BUCKETS - 1) { score >>= 1; b++; } return b; }
-static unsigned region_of(unsigned frame) { unsigned r = frame / CAMP_REGION_FRAMES; return r < STACK_REGIONS ? r : STACK_REGIONS - 1; }
+static unsigned region_of(const Task *t) {
+    unsigned access = t->key >> 16;
+    if (t->depth && access && access < STACK_REGIONS) return access;
+    unsigned r = t->frame / CAMP_REGION_FRAMES;
+    return r < STACK_REGIONS ? r : STACK_REGIONS - 1;
+}
 
 int stack_init(Stack *s, size_t max, size_t ng, const char *const *name, const uint8_t *sibling) {
     memset(s, 0, sizeof *s);
@@ -60,7 +65,7 @@ static double bucket_rate(const Stack *s, const Task *t) {
     return (st->bytes + CAMP_PRIOR_WEIGHT * bytes) / (st->secs + CAMP_PRIOR_WEIGHT * secs);
 }
 static double priority(const Stack *s, const Task *t) {
-    const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)];
+    const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
     double f = (r->got + CAMP_REGION_PRIOR) / (r->expected + CAMP_REGION_PRIOR);
     if (f < 0.25) f = 0.25;
     if (f > 4.0) f = 4.0;
@@ -78,7 +83,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         if (is_film(t) && waiting && !film) film = t;
         if (!is_film(t) && !t->target_only && waiting && (t->kind != K_FORK || forks_ok)) other = 1;
         if (!is_film(t) && running_task(t))
-            s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)].active++;
+            s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)].active++;
         targeting += t->targeting && running_task(t);
         films += is_film(t) && running_task(t);
         forks += t->kind == K_FORK && running_task(t);
@@ -108,8 +113,11 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         Task *t = &s->tk[i];
         if (is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok) ||
             (t->kind == K_IDLE && idle >= CAMP_IDLE_PARALLEL)) continue;
-        const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)];
-        const unsigned tier = t->pass ? 2 : r->launches ? 1 : 0;
+        const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
+        // A productive continuation competes with new snapshots in already
+        // sampled regions. Keep untouched regions first and dry retries last.
+        const unsigned tier = !t->pass && !r->launches ? 0 :
+            t->pass && t->score < CAMP_RANDOM_AGAIN ? 2 : 1;
         const double p = priority(s, t);
         if (target_slot && t->target_value > 0) {
             size_t sector = (t->target - 1) / (CAMP_TARGET_SECTOR / CAMP_TARGET_BLOCK);
@@ -124,7 +132,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         }
         if (t->target_only || (floor >= 0 && tech_of(t->kind) != floor)) continue;
         if (!best || tier < best_tier ||
-            (tier == best_tier && (p > bp || (p == bp && t->key < best->key)))) {
+            (tier == best_tier && (p > bp || (p == bp && (t->key & 0xffffu) < (best->key & 0xffffu))))) {
             best = t;
             best_tier = tier;
             bp = p;
@@ -140,7 +148,7 @@ void stack_launched(Stack *s, const Task *t) {
     if (is_film(t)) return;
     s->launches++;
     s->picked[tech_of(t->kind)]++;
-    s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)].launches++;
+    s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)].launches++;
 }
 void stack_requeue(Stack *s, const Task *o, int shrink) {
     Task *r = stack_add(s, o->kind, o->movie); if (!r) return;
@@ -149,14 +157,14 @@ void stack_requeue(Stack *s, const Task *o, int shrink) {
 void stack_result(Stack *s, Task *t, double cpu_secs, size_t boot_tasks) {
     if (is_film(t)) return;
     if (cpu_secs < 0.1) cpu_secs = 0.1;
-    StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t->frame)];
+    StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
     r->expected += bucket_rate(s, t) * cpu_secs; r->got += (double)t->gain;
     StackStat *st = &s->stat[tech_of(t->kind)][t->pass != 0][bucket(t->score)];
     st->bytes += (double)t->gain; st->secs += cpu_secs; st->n++;
     // a snapshot that still gives is played again, other seeds (a fork exploration is deterministic: once is enough)
     if (!is_pads(t) || t->target_only) return;
     const int ordinary = t->pass + 1 < CAMP_RANDOM_PASSES &&
-        (t->pass + 1 < CAMP_PROBE_RUNS || t->gain >= CAMP_RANDOM_AGAIN);
+        (t->pass + 1 < (t->snap[0] ? CAMP_PROBE_RUNS : CAMP_RANDOM_PASSES) || t->gain >= CAMP_RANDOM_AGAIN);
     const int reserve = s->targets_enabled && !ordinary && t->kind == K_RANDOM && t->snap[0] && !s->sibling[t->movie] &&
         s->nt < s->max / 2;
     if (!ordinary && !reserve) return;
