@@ -31,6 +31,17 @@ def main(exe):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         ref, cand = d / "ref.dsy", d / "cand.dsy"
+        # Terminal SH-2 snapshot after a call through a null register.
+        ram = bytearray(1 << 20)
+        ram[16:20] = bytes.fromhex("430b04ee")
+        cpu = bytearray(96)
+        struct.pack_into(">II", cpu, 64, 2, 0x06000014)
+        ref.write_bytes(b"DSY1" + rec(1, ("sh2", bytes(96)), ("wram", ram)))
+        for target in (0, 4):
+            struct.pack_into(">I", cpu, 12, target)
+            cand.write_bytes(b"DSY1" + rec(1, ("sh2", cpu), ("wram", ram)))
+            r = run(exe, str(ref), str(cand))
+            assert r.returncode == 1 and ("JSR @R3 at 06000010" in r.stdout) == (target == 0), r.stdout
         cap(ref, 1, 20)
         cap(cand, 101, 20, tweak=19)
         r = run(exe, "align", str(ref), str(cand), "--domain", "wram")

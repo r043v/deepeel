@@ -657,6 +657,16 @@ static void sh2_diagnose(FILE *out, const Rec *r, char side)
     const Blk *cpu = find(r, "sh2"), *ram = find(r, "wram");
     if (!cpu || cpu->len != 96 || !ram || ram->len != 0x100000) return;
     const uint32_t pc = sh2_word(cpu->d + 64);
+    // A failed fetch can leave PC at the target or one word beyond it.
+    const uint32_t pr = sh2_word(cpu->d + 68);
+    const uint32_t call = pr - 4u - 0x06000000u;
+    if ((pc == 0 || pc == 2) && !(pr & 1) && call <= ram->len - 4) {
+        const uint8_t *op = ram->d + call;
+        unsigned reg = op[0] & 15;
+        if ((op[0] >> 4) == 4 && op[1] == 0x0b && !sh2_word(cpu->d + reg * 4))
+            fprintf(out, "  %c frame %u SH-2 possible null call pc=%08x pr=%08x JSR @R%u at %08x R%u=00000000 delay=%02x%02x\n",
+                    side, r->frame, pc, pr, reg, pr - 4u, reg, op[2], op[3]);
+    }
     // A stopped HLE Write leaves its BupDir on the caller's stack in high RAM.
     if (pc == 0x0007d708u) {
         const uint32_t dir = sh2_word(cpu->d + 20) - 0x06000000u;
