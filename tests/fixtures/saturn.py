@@ -67,6 +67,20 @@ def build_saturn(out):
         raw.extend(disc[i:i + sector])
         raw.extend(bytes(288))
     write("fix_saturn_raw.bin", raw)
+    # One stored pregap sector, then an XA Form 1 sector with distinct payload boundaries.
+    xa = bytearray(2 * 2352)
+    xa[2352 + 15:2352 + 24] = bytes([2] + [1, 0, 8, 0] * 2)
+    xa[2352 + 24:2352 + 24 + 2048] = bytes(range(256)) * 8
+    write("fix_saturn_xa.bin", xa)
+    write("fix_saturn_joined.bin", raw + xa)
+    for split in (True, False):
+        name = "raw" if split else "joined"
+        cue = f'FILE "fix_saturn_{name}.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+        if split:
+            cue += 'FILE "fix_saturn_xa.bin" BINARY\n'
+        start = 0 if split else len(raw) // 2352
+        cue += f"  TRACK 02 MODE2/2352\n    INDEX 00 00:00:{start:02}\n    INDEX 01 00:00:{start+1:02}\n"
+        write(f"fix_saturn_{name}.cue", cue.encode())
 
 
 def build_saturn_cd(out):

@@ -875,7 +875,7 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     struct {
         unsigned entry, sector, header;
         int interp_only;
-        char bios[65], disc[65], toc[65], initial[65], build[65];
+        char bios[65], disc[65], mode2[65], toc[65], initial[65], build[65];
     } identity;
     memset(&identity, 0, sizeof identity);
     identity.entry = s->image->entry;
@@ -885,7 +885,10 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     dp_sha256_hex(r->bios, r->bios_size, identity.bios);
     dp_sha256_hex(r->disc, r->disc_size, identity.disc);
     if (interrupted && interrupted()) { free(cache); return 0; }
-    dp_sha256_hex((const uint8_t *)&s->image->toc, sizeof s->image->toc, identity.toc);
+    SaturnToc toc = s->image->toc;
+    if (toc.mode2_bin) dp_sha256_hex(toc.mode2_bin, toc.mode2_size, identity.mode2);
+    toc.mode2_bin = NULL;
+    dp_sha256_hex((const uint8_t *)&toc, sizeof toc, identity.toc);
     dp_sha256_hex((const uint8_t *)&r->state, hardware_bytes(s), identity.initial);
     dp_sha256_hex((const uint8_t *)build_id, strlen(build_id), identity.build);
     char key[65];

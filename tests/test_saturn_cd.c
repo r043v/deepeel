@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "saturn.h"
+#include "saturn_image.h"
 #include "saturn_devices.h"
 
 static int fails;
@@ -34,7 +35,7 @@ static void poke32(Saturn *s, uint32_t address, uint32_t value)
     for (unsigned i = 0; i < 4; i++) saturn_poke(s, address + i, value >> (24 - 8 * i));
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     static Saturn s;
     saturn_reset(&s, 0x06004000u, 0x06100000u);
@@ -193,6 +194,33 @@ int main(void)
     saturn_cd_advance(&s, s.state.cdb.auth_seek_cycles);
     command(&s, 0xe100, 0, 0, 0);
     CHECK(cr(&s, 0) == 0x0100 && cr(&s, 1) == 4);
+
+    for (int i = 1; i < argc; i++) {
+        SaturnImage image;
+        char error[512];
+        if (!saturn_image_open(&image, argv[i], 0, 0, error, sizeof error)) {
+            fprintf(stderr, "%s\n", error);
+            return 1;
+        }
+        memset(&s, 0, sizeof s);
+        CHECK(saturn_boot(&s, &image));
+        const uint32_t fad = image.toc.track[1] & 0xffffffu;
+        CHECK(fad == 175 && image.toc.lead_out == 176);
+        command(&s, 0x1080, fad, 0x0080, 1);
+        saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+        CHECK(s.state.cdb.buf_count == 1);
+        command(&s, 0x6100, 0, 0, 1);
+        for (unsigned j = 0; j < 2048; j++) {
+            uint32_t offset;
+            const uint8_t value = saturn_cd_data_byte(&s, &offset);
+            if (value != (uint8_t)j || offset != (fad - 150) * 2048 + j) {
+                fprintf(stderr, "bad XA payload at byte %u in %s\n", j, argv[i]);
+                fails++;
+                break;
+            }
+        }
+        saturn_image_close(&image);
+    }
 
     printf(fails ? "saturn_cd: FAIL\n" : "saturn_cd: ok\n");
     return fails != 0;

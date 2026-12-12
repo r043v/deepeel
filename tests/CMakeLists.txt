@@ -271,6 +271,10 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_xa.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_joined.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.cue
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_joined.cue
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso
   ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe
 )
@@ -896,6 +900,10 @@ add_test(NAME saturn_hle COMMAND test_saturn_hle)
 add_executable(test_saturn_cd test_saturn_cd.c)
 target_link_libraries(test_saturn_cd PRIVATE deepeel_lib)
 add_test(NAME saturn_cd COMMAND test_saturn_cd)
+if(UNIX)
+  add_test(NAME saturn_mode2 COMMAND test_saturn_cd fix_saturn_raw.cue fix_saturn_joined.cue)
+  set_tests_properties(saturn_mode2 PROPERTIES FIXTURES_REQUIRED fixtures)
+endif()
 add_executable(test_saturn_vdp test_saturn_vdp.c)
 target_link_libraries(test_saturn_vdp PRIVATE deepeel_lib)
 add_test(NAME saturn_vdp COMMAND test_saturn_vdp)
