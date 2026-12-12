@@ -372,6 +372,23 @@ Le DSY2 rapproche les mêmes trames du film. Le relevé lsnes vient de
 du cycle matériel entre ces repères reste à établir, notamment pour
 interpréter les registres et les resets intra-trame.
 
+### Reproduction 4540M (120 trames, lsnes rr2‑β23)
+
+```sh
+deepeel desync run --platform snes --rom gaia.sfc \
+  --movie build/tasdb/movies/211/4540M/smashmaniac-illusionofgaia-saveglitch.lsmv \
+  --movie-id 4540M --reference lsnes-bsnes.exe --compat lsnes-v085 \
+  --frames 120 --out output/gaia-4540M-repro
+```
+Le rejeu aligné donne : `scpu_regs` diverge à la trame 4 (PC `$…BC` vs `$…C1`),
+puis les domaines vidéo restent identiques (`vram=0`, `oam=0`, `cgram=0`).
+En WRAM, les premiers écarts sont des compteurs de phase : `$F1A` vaut
+`58/5A/5D/5F/62` aux deux côtés mais diffère d'une unité sur les trames
+impaires, et `$1E6/$1E1/$1F2` alternent de la même manière. Le premier « run
+persistant » de `timeline --persistent` (f97+24) est ce compteur, pas un état
+de jeu. Aucun domaine mémoire ne garde d'écart stable sur les 120 trames avec
+la règle d'état TAS ; le PC de frontière reste le seul écart brut.
+
 ### État machine de LeHulk avec BizHawk
 
 Le superviseur accepte également l'`EmuHawk.exe` du

@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.584.0 : capture SNES 4540M alignée reproduite
+
+- `desync run` sur 4540M avec lsnes rr2-β23 et `--compat lsnes-v085` reproduit
+  une capture alignée de 120 trames. Premier écart : PC S-CPU à la trame 4
+  (`$…BC` vs `$…C1`). VRAM/OAM/CGRAM identiques ; les écarts WRAM sont des
+  compteurs de phase (`$F1A`, `$1E6/$1E1/$1F2`), pas un état de jeu persistant.
+
 ## 0.583.0 : Metal Slug $10D4B2/B3 est une transitoire de tri
 
 - `$10D4B2/B3` (f736) est écrit par le tri de table `$05B298 move.l d1,0(a0,d7.w)`
