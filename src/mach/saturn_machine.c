@@ -63,6 +63,8 @@ typedef struct {
     void *user;
     int alternate;
     int trace_cd, trace_after_cd;
+    uint32_t trace_pc[8];
+    unsigned trace_count;
     int probe_framebuffer;
     uint32_t watch_address, watch_length;
     uint64_t watch_from;
@@ -795,6 +797,12 @@ static int capture_handoff(DpSaturn *s)
     return ok;
 }
 
+void dp_saturn_format_backup(DpMachine *m)
+{
+    DpSaturn *s = m->impl;
+    saturn_format_backup(&s->runtime);
+}
+
 void dp_saturn_prepare_playback(DpMachine *m)
 {
     DpSaturn *s = m->impl;
@@ -955,6 +963,23 @@ static unsigned capture_line(void)
     return (unsigned)line;
 }
 
+// First visit per playback frame, before execution. Limit reads to high work RAM.
+static void trace_checkpoint(DpSaturn *s, unsigned *pending)
+{
+    const SaturnCpu *c = &s->runtime.state.cpu;
+    for (unsigned i = 0; i < s->trace_count; ++i) {
+        if (!(*pending & (1u << i)) || c->pc != s->trace_pc[i]) continue;
+        *pending &= ~(1u << i);
+        fprintf(stderr, "checkpoint frame=%" PRIu64 " pc=%08x pr=%08x r0=%08x sp=%08x stack",
+                s->runtime.state.frame + 1, c->pc, c->pr, c->r[0], c->r[15]);
+        uint32_t off = saturn_physical(c->r[15]) - SATURN_WRAM_H;
+        const uint8_t *ram = s->runtime.state.wram + SATURN_WRAM_SIZE;
+        for (unsigned n = 0; n < 32 && off <= SATURN_WRAM_SIZE - 4; ++n, off += 4)
+            fprintf(stderr, " %02x%02x%02x%02x", ram[off], ram[off + 1], ram[off + 2], ram[off + 3]);
+        fputc('\n', stderr);
+    }
+}
+
 static int step_playback_frame(DpSaturn *s)
 {
     Saturn *runtime = &s->runtime;
@@ -964,7 +989,9 @@ static int step_playback_frame(DpSaturn *s)
     const uint32_t capture_phase = capture_line() * 1716u;
     uint32_t phase = runtime->state.video_phase;
     int crossed = 0;
+    unsigned pending = (1u << s->trace_count) - 1;
     do {
+        if (pending) trace_checkpoint(s, &pending);
         const uint32_t pc = runtime->state.cpu.pc;
         if (!fast) {
             if (s->handoff_capture && saturn_physical(pc) == s->image->entry &&
@@ -1396,6 +1423,19 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .input_bits = 0x1FFFu, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
+    const char *pcs = getenv("DEEPEEL_SAT_CHECKPOINTS");
+    while (pcs) {
+        char *end;
+        unsigned long addr = strtoul(pcs, &end, 16);
+        if (end == pcs || addr > UINT32_MAX || (*end && *end != ',') ||
+            s->trace_count == sizeof s->trace_pc / sizeof *s->trace_pc) {
+            fprintf(stderr, "DEEPEEL_SAT_CHECKPOINTS expects 1 to 8 hexadecimal PCs, tracing disabled\n");
+            s->trace_count = 0;
+            break;
+        }
+        s->trace_pc[s->trace_count++] = (uint32_t)addr;
+        pcs = *end ? end + 1 : NULL;
+    }
     s->trace_cd = getenv("DP_SATURN_TRACE_CD") != NULL;
     s->trace_after_cd = getenv("DP_SATURN_TRACE_AFTER_CD") != NULL;
     s->runtime.interp_only = getenv("DEEPEEL_SATURN_INTERP") != NULL;

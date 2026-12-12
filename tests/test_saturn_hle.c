@@ -55,6 +55,13 @@ static int test_handoff_and_nvram(void)
     dp_saturn_set_bios(bios, sizeof bios);
     DpMachine *m = dp_machine_saturn(&image);
     CHECK(m && dp_saturn_nvram_load(m, first));
+    CHECK(m->fetch(m, 0x00180001) != 'B');
+    dp_saturn_format_backup(m);
+    for (unsigned i = 0; i < 64; ++i) {
+        CHECK(m->fetch(m, 0x00180000 + 2 * i) == 0xff);
+        CHECK(m->fetch(m, 0x00180001 + 2 * i) == "BackUpRam Format"[i % 16]);
+    }
+    CHECK(m->fetch(m, 0x00180081) == 0);
     CHECK(dp_saturn_replay_rtc(m, "2010-01-01T00:00:00", 5));
     m->poke(m, 0x00180101, 0x6a);
     char cache[] = "/tmp/deepeel-saturn-boot.XXXXXX";

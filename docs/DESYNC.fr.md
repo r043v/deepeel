@@ -68,6 +68,14 @@ compris celles des outils Lua/C#/Python des émulateurs de référence) dans cet
   `--domain lram` examine la WRAM basse. Pour les secteurs XA MODE2/2352
   Form 1, l’indice BIN inclut le préintervalle du fichier. Plusieurs secteurs
   de contenu identique peuvent correspondre au même emplacement.
+- Sur Saturn, `DEEPEEL_SAT_CHECKPOINTS=06004BDE,060056E0,0600572C`
+  indique de un à huit PC hexadécimaux du SH-2 maître. Pendant le rejeu,
+  le premier passage par adresse et par appel à l’avancement d’une trame
+  écrit sur stderr le compteur de trames de la machine augmenté de 1,
+  PC, PR, R0, SP et jusqu’à 32 mots de 32 bits à partir de SP en WRAM
+  haute, avant exécution. Les mots de pile peuvent contenir des données.
+  Une instruction en créneau de retard exécutée dans le pas de la branche
+  ne déclenche pas de relevé distinct.
 - **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy3 TRAME SORTIE.ppm
   [--width W --height H]` extrait une trame ; `TRAME` peut être une plage `DEBUT-FIN[:PAS]` et `SORTIE` un motif contenant un `%u`
   (`deepeel desync image a.dsy3 700-4500:2 'dir/%u.ppm'`, 1150 trames en 2 s). Les deux exécutions ne sont pas à la même trame

@@ -842,6 +842,8 @@ add_test(NAME saturn_iso_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_
 set_tests_properties(saturn_iso_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
 # CD block: the program issues Initialize / Play Disc / Get Sector Data / End Data Transfer, copies a disc sector to WRAM
 # through the data port and runs it; the executed bytes are traced to their sector (disc window of the ROM space).
+add_test(NAME saturn_checkpoints COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_checkpoints.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso)
+set_tests_properties(saturn_checkpoints PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
 add_test(NAME saturn_cd_commands COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000)
 set_tests_properties(saturn_cd_commands PROPERTIES PASS_REGULAR_EXPRESSION "CD block: disc present, 4 commands, 0 unhandled" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_cd_exec_from_disc COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000)

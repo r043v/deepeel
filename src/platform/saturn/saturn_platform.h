@@ -15,6 +15,7 @@ unsigned dp_saturn_hle_skipped_frames(DpMachine *m, const char *emulator, unsign
 DpMachine *dp_machine_saturn_hle(const SaturnImage *image, SaturnBiosProfile profile);
 DpMachine *dp_machine_saturn(const SaturnImage *image);
 // Enter playback mode for a machine dedicated to the CLI capture or window.
+void dp_saturn_format_backup(DpMachine *m);
 void dp_saturn_prepare_playback(DpMachine *m);
 int dp_saturn_handoff_pending(DpMachine *m);
 int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build_id,

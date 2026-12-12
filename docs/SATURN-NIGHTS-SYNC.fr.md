@@ -11,7 +11,47 @@ avant INDEX 01. Le film utilise le pad 3D en port 1 et le pad numérique en port
 Le tag BizHawk 2.2.1 transmet X, Y, Left Shoulder, Right Shoulder dans cet ordre
 à waterbox/ss/input/3dpad.cpp. Conserver cette particularité dans le lecteur BK2.
 
-## Reprise après comparaison de la WRAM basse
+## Reprise après initialisation de la sauvegarde interne
+
+**Le détour par l’état 3 est corrigé. La synchronisation reste à établir.**
+Le profil de rejeu TAS BizHawk 2.2.1 initialise la sauvegarde interne
+en mémoire vive avant le démarrage, sans toucher à un fichier de sauvegarde.
+Avec le BIOS US 1.00a et le BK2 intact, le rejeu atteint les 820 trames
+demandées. À 650, `BUP_Stat` renvoie 0, puis 0604CBEE reçoit 0 et
+0604CCD8 reçoit 3. Les retours de SetDate à 650 et 652 valent 00F0C6C0.
+Write renvoie 0 à 651. Le jeu sélectionne l’état 0x10 à 655.
+
+| Commande de lecture | Référence locale 2.2.1 | deepeel corrigé |
+| --- | ---: | ---: |
+| 0x0B16 | 644 | 630 |
+| 0x0253 | 679 | 655 |
+| 0x12BB après 0x0253 | 693 | 671 |
+| 0x4DDF, 315 secteurs | 706 | 688 |
+| 0x4DDF, 275 secteurs | 708 | 707 |
+| 0x1D8F | 752 | 748 |
+| 0x02EA | 801 | 788 |
+| 0x0263 | 818 | 807 |
+
+Depuis `output/nights`, avec la résolution TASVideos de `run.sh` :
+
+```sh
+dp=../../build-nolto/deepeel
+DEEPEEL_SAT_CHECKPOINTS=060041ee,060059ea,0604cbee,0604ccd8,060056e0,0600572c,0604cc2a,060c7484 \
+  bash run.sh --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --dsy-run formatted.dsy --dsy-frames 820 --dsy-no-image >formatted.log 2>&1
+"$dp" desync log formatted.dsy formatted.dsy --saturn-cd --only-op 10 --list 16
+"$dp" desync sectors formatted.dsy *02*.bin 688 708 --domain lram
+grep '^checkpoint' formatted.log | head -12
+```
+
+BIN 225 et 227 apparaissent à 697 et 698. Le décodeur Cinepak passe
+par 060C7484 à 702 et 704, avant Start à 706. Prochaine vérification,
+séparer le temps de lecture de 0x0B16 du temps des appels BUP. Entre
+la commande et le premier retour de SetDate, on compte 20 trames
+contre 25 dans la référence. Du premier SetDate à 0x0253, on en compte
+5 contre 10. Garder les entrées aux trames originales.
+
+## Comparaison de la WRAM basse avant correction de la sauvegarde
 
 **Synchronisation non établie.** La référence locale 2.2.1 hors Waterbox
 atteint 2 300 trames. Les dates ci-dessous commencent à 1, comme dans
@@ -65,15 +105,31 @@ Les adresses de retour sont celles identifiées dans la voie HLE plus bas.
 | 673 | 06004BDE | 25FE00A0 | 06001F5C |
 | 673 | 060056E0 après SetDate | 00F0C6C0 | 06001F9C |
 
-La référence passe donc aussi par 06004BDE. À la trame 650 de deepeel,
-SP vaut 06001FBC, soit 0x60 de plus que lors des deux passages relevés.
-Le PC seul ne permet pas de reconnaître le même appel. Prochaine étape,
-relever les adresses de retour sur la pile et les deux retours BUP côté
-deepeel avec BIOS, en commençant avant la trame 650.
+### Origine du détour par l’état 3
 
-Dans `routed-long.log`, le PC échantillonné
-à 650, 706, 986 et 1298 reste dans 06004BDE–06004BE2 avant la relecture
-de 0x12C7. Le motif de cette attente reste à établir.
+Le relevé avant correction (`bupcheck.log`, BIOS US 1.00a) montre à la
+trame 650 un retour 2 de `BUP_Stat` sur la mémoire interne. À 06005A3A,
+PR vaut 060059EA et R0 vaut encore 2 (`BUP_UNFORMAT`). Le jeu renvoie
+alors 1 à 0604CBEE. Le branchement à 0604CBF4 laisse de côté 0604CC1C
+et le contrôle des sauvegardes à 0604CC40. Aucun passage à 060056E0
+ou 0600572C sur les 1 320 trames du relevé `hits.log`.
+
+L’attente à 06004BDE est commune à plusieurs appels. La routine
+06004BAE empile R0, PR puis treize registres. Le mot à SP + 0x38
+donne le retour de l’appelant. Dans `stack.ram` à 650, on lit 0604511C
+à 06001FF4 (SP = 06001FBC). La table à 06004214 associe l’état 3
+à 0604510E. Dans la référence à 669 et 673, le retour est 06005608
+à 06001F94 (SP = 06001F5C). À 679 le répartiteur 060041EE appelle
+06050674 pour l’état 0x10.
+
+Dans le tag 2.2.1, `waterbox/ss/ss.cpp` remplit les 64 premiers octets
+utiles de la mémoire interne avec quatre répétitions de
+`BackUpRam Format`. La cartouche est une variable distincte. À 668,
+avec sélection automatique (`status.log`), les mots à 060CB048 et
+060CB04A valent 3 et 3. Sans cartouche (`none.log`, `Init(1,0,1,1)`),
+ils valent 3 et 0. Dans les deux cas, le jeu passe à 0604CCD8 puis
+demande 0x0253 à 679. Les scripts locaux `stack.sh 680`, `mode.sh 680`,
+`status.sh 680` et `none.sh 760` vérifient 3810M avant le rejeu.
 
 ## Reprise après routage XA
 

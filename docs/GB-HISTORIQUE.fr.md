@@ -4,6 +4,10 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Saturn — diagnostic du rejeu de NiGHTS
 
+- Le rejeu TAS Saturn identifié par TASVideos comme BizHawk 2.2.1 démarre avec la mémoire de sauvegarde interne formatée en mémoire vive, comme le cœur de cette version.
+
+- `DEEPEEL_SAT_CHECKPOINTS` relève les registres et la pile du SH-2 maître au premier passage de chaque trame de rejeu sur les PC choisis.
+
 - Le bloc CD de m0boy sépare les fichiers XA selon les filtres du jeu.
   NiGHTS dépasse l’arrêt à la trame 1479. `desync log --saturn-cd`
   décode les plages, les conditions et les connexions des filtres.
