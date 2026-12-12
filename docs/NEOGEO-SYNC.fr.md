@@ -1012,3 +1012,23 @@ BIOS `euro`, et les images sont comparées (observation de l'outil).
 - Hors HLE, non émulé : P chiffrée (garou, kof99/2000/2003, mslug3/5, svc),
   protections ou graphismes chiffrés (mslugx, kof98, kof2001/2002, samsho5),
   archives incomplètes ou hors Neo Geo (puzzldpr, powerins, sbp).
+
+## Fenêtre 5400-6000 du film Metal Slug (2026-12-12)
+
+Rejeu courant (`deepeel neogeo explore mslug.zip --tas … --replay-only
+--dsy … --max-total 0`), BIOS réel à côté de la ROM et profil de compatibilité
+BizHawk appliqué (2 réglages), contre une capture BizHawk 2.9.1 de la fenêtre
+(domaines image, wram, palette, main_pc).
+
+**Aucune divergence soutenue** : 19 trames diffèrent isolément de 1 à 30 pixels
+(5426, 5462, 5464, 5468, 5484, 5670, 5701, 5738, 5741, 5750, 5760, 5773, 5780,
+5808, 5814, 5820, 5850, 5865, 5987), jamais deux de suite. Ce sont des phases de
+registre de balayage, pas une divergence matérielle : elles ne sont pas
+poursuivies au pixel près. Le grand écart observé après 5744 avec le binaire du
+9 décembre (changement d'écran complet) n'apparaît plus avec le build courant.
+
+Classement des correctifs : fidélité matérielle dans **m0boy** (MULU/MULS et
+DIVU/DIVS variables par défaut, registre-hold du uPD4990A qui ne réarme pas la
+TP) ; les approximations de l'émulateur d'enregistrement restent dans
+`profiles/compat/bizhawk-neogeo.compat` (`NG_MAME_ALU_TIMING=1`,
+`NG_MAME_RTC_TP=1`). Le rejeu complet 35 389 trames tourne avec ce profil.
