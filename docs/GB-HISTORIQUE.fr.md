@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.574.2 : chaleur des enfants légers, lien LTO avec apostrophe
+
+- Les enfants de campagne (`--lean-state`) écrivent `HIT1` : la carte de
+  chaleur du PNG de couverture reçoit enfin des données.
+- m0boy : un répertoire de build dont le chemin contient `'` (« Bonk's ») est
+  atteint par un lien symbolique, car `lto-wrapper` casse sur ce caractère.
+
 ## 0.574.1 : vitesse dans le titre, couverture partielle robuste
 
 - Les fenêtres des jeux recompilés affichent `fps` et facteur de vitesse réel

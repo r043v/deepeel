@@ -889,10 +889,10 @@ cleanup:
                 // the classification products of THIS run, appended the same way: the execution hits (the heat), the inferred classes,
                 // the probable-code walks, the typed data destinations: a later resume re-exports the same map without re-exploring
                 if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
-                uint32_t hs[2] = { 0x31544948u, (uint32_t)rom_size };   // "HIT1"
-                fwrite(hs, sizeof *hs, 2, cf); fwrite(out->hits, sizeof *out->hits, rom_size, cf);
             } else if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
             // a campaign child (--lean-state) is merged then deleted: its supervisor reads only these sections
+            uint32_t hs[2] = { 0x31544948u, (uint32_t)rom_size };   // "HIT1": the heat, also for a lean child (the campaign map is drawn from them)
+            fwrite(hs, sizeof *hs, 2, cf); fwrite(out->hits, sizeof *out->hits, rom_size, cf);
             uint32_t isec[2] = { 0x31464E49u, (uint32_t)rom_size };   // "INF1"
             fwrite(isec, sizeof *isec, 2, cf); fwrite(out->inferred, 1, rom_size, cf);
             uint32_t psec[2] = { 0x31565250u, (uint32_t)rom_size };   // "PRV1"
