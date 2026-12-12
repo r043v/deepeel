@@ -458,7 +458,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     return n;
 }
 
-typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill; uint32_t *hit; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill; uint32_t *hit, *dhit; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
 // restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
 // <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
@@ -532,12 +532,13 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
             if (sh[0] == 0x3154504Au) { if (!un->jt) un->jt = calloc(un->n, 1); dst = un->jt; }   // "JPT1": the pointer tables seen behind computed jumps
             if (sh[0] == 0x31444F4Du) { if (!un->mode) un->mode = calloc(un->n, 1); dst = un->mode; }   // "MOD1": ARM or Thumb, per instruction head
             if (dst) { if (fread(b, 1, un->n, f) != un->n) break; for (size_t i = 0; i < un->n; i++) if (!dst[i]) dst[i] = b[i]; continue; }
-            if (sh[0] == 0x31544948u) {   // "HIT1": execution hits per ROM index, the heat of the map; the maximum of the children wins
+            if (sh[0] == 0x31544948u || sh[0] == 0x31544448u) {   // "HIT1" / "HDT1": execution hits per ROM index, the heat of the map; the maximum of the children wins
                 uint32_t *hb = malloc(un->n * sizeof *hb);
                 if (!hb) break;
                 if (fread(hb, sizeof *hb, un->n, f) != un->n) { free(hb); break; }
-                if (!un->hit) un->hit = calloc(un->n, sizeof *un->hit);
-                if (un->hit) for (size_t i = 0; i < un->n; i++) if (hb[i] > un->hit[i]) un->hit[i] = hb[i];
+                uint32_t **heat = sh[0] == 0x31544948u ? &un->hit : &un->dhit;
+                if (!*heat) *heat = calloc(un->n, sizeof **heat);
+                if (*heat) for (size_t i = 0; i < un->n; i++) if (hb[i] > (*heat)[i]) (*heat)[i] = hb[i];
                 free(hb); continue;
             }
             long skip = sh[0] == 0x31524353u ? 4l * (long)un->n : (long)un->n;   // SCR1, HIT1 are words
@@ -646,6 +647,8 @@ static void save_union(const Union *un, const char *path) {   // "COV1" flags, t
     if (un->mode) ok = ok && fwrite(ms, 4, 2, f) == 2 && fwrite(un->mode, 1, un->n, f) == un->n;
     uint32_t hs[2] = { 0x31544948u, (uint32_t)un->n };   // "HIT1"
     if (un->hit) ok = ok && fwrite(hs, 4, 2, f) == 2 && fwrite(un->hit, sizeof *un->hit, un->n, f) == un->n;
+    uint32_t dh[2] = { 0x31544448u, (uint32_t)un->n };   // "HDT1": the data heat
+    if (un->dhit) ok = ok && fwrite(dh, 4, 2, f) == 2 && fwrite(un->dhit, sizeof *un->dhit, un->n, f) == un->n;
     uint32_t os[2] = { COV_ONE_TEST, (uint32_t)un->n };
     if (un->one) ok = ok && fwrite(os, 4, 2, f) == 2 && fwrite(un->one, 1, un->n, f) == un->n;
     if (fclose(f) || !ok || rename(tmp, path)) unlink(tmp);
@@ -775,7 +778,7 @@ static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
 static int write_png(const Union *un, const char *png, const char *id, const char *name) {
     if (!un->n) return 0;
     DpCoreResult r; memset(&r, 0, sizeof r);
-    r.rom_size = un->n; r.flags = un->u; r.inferred = un->inf; r.prov = un->prov; r.hits = un->hit;   // the heat: without it the PNG carried no heat map   // transposed bytes stay out of the map file: it shows this ROM's own evidence
+    r.rom_size = un->n; r.flags = un->u; r.inferred = un->inf; r.prov = un->prov; r.hits = un->hit; r.data_hits = un->dhit;   // the heat: without it the PNG carried no heat map   // transposed bytes stay out of the map file: it shows this ROM's own evidence
     snprintf(r.rom_title, sizeof r.rom_title, "%s", name);
     char tmp[1300];
     if (snprintf(tmp, sizeof tmp, "%s.tmp.png", png) >= (int)sizeof tmp) return 0;
@@ -2536,6 +2539,6 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             cl, png, rep_all, cb);
     for (size_t m = 0; m < nm; m++) { free(other[m].u); free(other[m].inf); free(other[m].prov); }
     free(targets.weight);
-    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.hit); free(un.one); free(un.fill); free(mv); stack_free(&stk); free(gname); free(gsib);
+    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.hit); free(un.dhit); free(un.one); free(un.fill); free(mv); stack_free(&stk); free(gname); free(gsib);
     return png_ok ? 0 : 1;
 }

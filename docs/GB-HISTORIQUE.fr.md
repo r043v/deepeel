@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.574.3 : chaleur des lectures de données
+
+- Le noyau compte les lectures de données naturelles par octet de ROM
+  (`data_hits`), écrites par les enfants en section `HDT1`, fusionnées au
+  maximum par le superviseur et passées au PNG de couverture (`dpCh` bit 6) :
+  la carte de chaleur ne montre plus seulement le code exécuté.
+
 ## 0.574.2 : chaleur des enfants légers, lien LTO avec apostrophe
 
 - Les enfants de campagne (`--lean-state`) écrivent `HIT1` : la carte de

@@ -215,6 +215,7 @@ typedef struct DpCoreResult {
     uint32_t *src_flags;       // per ROM index: DP_SRC_* (core/coverage.h), OR-ed over every proving source
     uint32_t *hits;            // P13/A9: per ROM index: execution hits of the instruction head byte (the kernel's heat; shared by the workers like flags)
     uint64_t *first_seen;      // per ROM index: global step count when first covered (0: never)
+    uint32_t *data_hits;       // per ROM index: natural data reads (the data heat of the map; shared by the workers like hits)
     uint32_t *page_reads;      // per 256-byte ROM page: data reads of natural paths in this run (--romdata; not saved by --state-dir)
     uint8_t *first_actor;      // P13/A9: actor of the first cover (DP_ACTOR_*, 0 unknown): a session replay discovery carries its play mode
     uint8_t *flags;            // per ROM index: DP_CORE_NATURAL | DP_CORE_FORCED

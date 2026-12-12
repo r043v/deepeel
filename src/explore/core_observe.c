@@ -86,6 +86,7 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
                 };
         }
         if (!o->forced && !o->run_sweep && o->r->page_reads) __atomic_fetch_add(&o->r->page_reads[(size_t)k >> 8], 1, __ATOMIC_RELAXED);
+        if (!o->forced && !o->run_sweep && o->r->data_hits) __atomic_fetch_add(&o->r->data_hits[(size_t)k], 1, __ATOMIC_RELAXED);
         if (!o->forced && o->run_sweep) __atomic_fetch_or(&o->r->src_flags[k], SRC_SWEEP, __ATOMIC_RELAXED);   // inside a sweep: neither data nor a closure stopper
         else if (!o->forced && !(__atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED) & DP_CORE_DATA)) {
             __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA, __ATOMIC_RELAXED);
@@ -178,6 +179,7 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
         }
         bits = DP_CORE_DATA;
         if (o->r->page_reads) __atomic_fetch_add(&o->r->page_reads[index >> 8], 1, __ATOMIC_RELAXED);
+        if (o->r->data_hits) __atomic_fetch_add(&o->r->data_hits[index], 1, __ATOMIC_RELAXED);
         source = o->origin ? o->origin : DP_SRC_FORK_NATURAL;
         if (access == DP_ROM_VRAM) {
             bits |= DP_CORE_COPIED;

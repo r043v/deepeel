@@ -72,7 +72,7 @@ void dp_core_result_free(DpCoreResult *r) {
     free(r->prov);
     free(r->jtent); free(r->isa_mode); free(r->dest); free(r->spec); free(r->refs); free(r->page_win); free(r->inferred); free(r->live);
     free(r->src_flags); free(r->reg_slot); free(r->reg_reads); free(r->reg_writes); free(r->reg_vals);
-    free(r->first_seen); free(r->first_actor); free(r->hits); free(r->page_reads);
+    free(r->first_seen); free(r->first_actor); free(r->hits); free(r->data_hits); free(r->page_reads);
     memset(r, 0, sizeof *r);
 }
 

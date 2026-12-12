@@ -285,8 +285,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     out->first_seen = calloc(rom_size ? rom_size : 1, sizeof *out->first_seen);
     out->first_actor = calloc(rom_size ? rom_size : 1, 1);
     out->hits = calloc(rom_size ? rom_size : 1, sizeof *out->hits);
+    out->data_hits = calloc(rom_size ? rom_size : 1, sizeof *out->data_hits);
     out->page_reads = calloc((rom_size >> 8) + 2, sizeof *out->page_reads);
-    if (!out->flags || !out->prov || !out->dest || !out->src_flags || !out->first_seen || !out->first_actor || !out->hits || !out->page_reads) { dp_core_result_free(out); return 0; }
+    if (!out->flags || !out->prov || !out->dest || !out->src_flags || !out->first_seen || !out->first_actor || !out->hits || !out->data_hits || !out->page_reads) { dp_core_result_free(out); return 0; }
     if (cfg->on_live) cfg->on_live(cfg->on_live_user, out);
     else if (g_live_cb) g_live_cb(g_live_user, out);
 
@@ -532,7 +533,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                             break;
                         }
                         const uint32_t tag = hd[0];
-                        const int words = tag == 0x31524353u || tag == 0x31544948u;
+                        const int words = tag == 0x31524353u || tag == 0x31544948u || tag == 0x31544448u;
                         size_t width = words ? sizeof(uint32_t) : 1;
                         int retain = tag == 0x31544948u || tag == 0x31464E49u ||
                                      tag == 0x31565250u || tag == 0x31545344u;
@@ -893,6 +894,8 @@ cleanup:
             // a campaign child (--lean-state) is merged then deleted: its supervisor reads only these sections
             uint32_t hs[2] = { 0x31544948u, (uint32_t)rom_size };   // "HIT1": the heat, also for a lean child (the campaign map is drawn from them)
             fwrite(hs, sizeof *hs, 2, cf); fwrite(out->hits, sizeof *out->hits, rom_size, cf);
+            uint32_t ds[2] = { 0x31544448u, (uint32_t)rom_size };   // "HDT1": the data heat, natural reads per ROM byte
+            fwrite(ds, sizeof *ds, 2, cf); fwrite(out->data_hits, sizeof *out->data_hits, rom_size, cf);
             uint32_t isec[2] = { 0x31464E49u, (uint32_t)rom_size };   // "INF1"
             fwrite(isec, sizeof *isec, 2, cf); fwrite(out->inferred, 1, rom_size, cf);
             uint32_t psec[2] = { 0x31565250u, (uint32_t)rom_size };   // "PRV1"
