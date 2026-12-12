@@ -2612,6 +2612,14 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // whenever a compared frame differs by more than a few thousand bytes, each adoption being reported
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
+    if (argc >= 3 && !strcmp(argv[2], "sectors")) {
+        unsigned first, last; char extra;
+        if (argc != 7 || sscanf(argv[5], "%u%c", &first, &extra) != 1 ||
+            sscanf(argv[6], "%u%c", &last, &extra) != 1 || first > last) {
+            fprintf(stderr, "usage: deepeel desync sectors CAPTURE.dsy TRACK.bin FIRST LAST\n"); return 2;
+        }
+        return dp_dsy_sectors(argv[3], argv[4], first, last, stdout);
+    }
     if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: rewrite any DSY in the standard layout
         const char *in = NULL, *out = NULL; unsigned snap = dp_dsy_env_interval(); int aligned = -1;
         for (int i = 3; i < argc; i++) {

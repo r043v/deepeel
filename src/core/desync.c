@@ -1113,3 +1113,69 @@ int dp_dsy_inspect_ex(int count, char **paths, FILE *out, int json, int domain_c
     if (json) fputs("\n]\n", out);
     return code;
 }
+
+// Rolling hash over every byte alignment. Confirm matches against the full payload.
+static uint32_t sector_hash(const uint8_t *p) {
+    uint32_t h = 0;
+    for (unsigned i = 0; i < 2048; i++) h = h * 16777619u + p[i];
+    return h;
+}
+
+int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32_t last, FILE *out) {
+    enum { buckets = 65536, raw = 2352 };
+    FILE *track = fopen(path, "rb");
+    if (!track) { perror(path); return 2; }
+    long size = fseek(track, 0, SEEK_END) ? -1 : ftell(track);
+    rewind(track);
+    if (size <= 0 || size % raw || size > 1024L * 1024 * 1024) {
+        fprintf(stderr, "expected a raw MODE1/2352 track up to 1 GiB\n");
+        fclose(track); return 2;
+    }
+    unsigned count = size / raw;
+    typedef struct { uint32_t hash, next; uint8_t data[2048]; } Sector;
+    Sector *s = calloc(count + 1, sizeof *s);
+    unsigned *head = calloc(buckets, sizeof *head);
+    int rc = 2;
+    if (!s || !head) goto done;
+    for (unsigned i = 1; i <= count; i++) {
+        uint8_t buf[raw];
+        if (fread(buf, 1, raw, track) != raw || buf[15] != 1) {
+            fprintf(stderr, "invalid MODE1 sector at LBA %u\n", i - 1); goto done;
+        }
+        memcpy(s[i].data, buf + 16, 2048);
+        if (!memcmp(s[i].data, s[0].data, 2048)) continue;
+        s[i].hash = sector_hash(s[i].data);
+        unsigned b = s[i].hash % buckets;
+        s[i].next = head[b]; head[b] = i;
+    }
+    DsyReader reader;
+    if (!dsy_open(&reader, capture, 0)) goto done;
+    const char *domain = "wram";
+    reader.want = &domain; reader.nwant = 1; reader.allow_empty = 1;
+    uint32_t power = 1;
+    for (unsigned i = 0; i < 2048; i++) power *= 16777619u;
+    Rec prev = {0}, cur = {0};
+    while (dsy_next(&reader, &cur) == 1) {
+        const Blk *m = dsy_find(&cur, domain), *old = dsy_find(&prev, domain);
+        if (cur.frame >= first && cur.frame <= last) {
+            if (!m || m->len < 2048) { fprintf(stderr, "missing or short wram\n"); break; }
+            uint32_t h = sector_hash(m->d);
+            for (uint32_t j = 0; j <= m->len - 2048; j++) {
+                const uint8_t *p = m->d + j;
+                if (j) h = h * 16777619u + p[2047] - power * p[-1];
+                for (unsigned k = head[h % buckets]; k; k = s[k].next) {
+                    if (s[k].hash != h || memcmp(p, s[k].data, 2048)) continue;
+                    if (old && old->len == m->len && !memcmp(old->d + j, p, 2048)) break;
+                    fprintf(out, "f%u wram+%05x LBA=%u FAD=%u\n", cur.frame, j, k - 1, k + 149);
+                }
+            }
+        }
+        if (cur.frame >= last) { if (cur.frame == last) rc = 0; break; }
+        rec_free(&prev); prev = cur; cur = (Rec){0};
+    }
+    if (rc) fprintf(stderr, "cannot complete sector scan through frame %u\n", last);
+    rec_free(&prev); rec_free(&cur); dsy_close(&reader);
+done:
+    free(head); free(s); fclose(track);
+    return rc;
+}

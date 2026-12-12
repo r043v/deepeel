@@ -819,6 +819,7 @@ add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURC
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME desync_run_opts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_run_opts.py $<TARGET_FILE:deepeel>)
 add_test(NAME desync_align COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_align.py $<TARGET_FILE:deepeel>)
+add_test(NAME desync_sectors COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_sectors.py $<TARGET_FILE:deepeel>)
 add_test(NAME desync_tracecmp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_tracecmp.py $<TARGET_FILE:deepeel>)
 
 add_executable(test_flightrec test_flightrec.c)

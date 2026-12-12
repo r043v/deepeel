@@ -4,6 +4,9 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Saturn — diagnostic du rejeu de NiGHTS
 
+- `desync sectors CAPTURE.dsy PISTE.bin DÉBUT FIN` repère les nouveaux
+  secteurs MODE1/2352 visibles en WRAM. Voir [NiGHTS](SATURN-NIGHTS-SYNC.fr.md).
+
 - Sur des captures contenant `sh2` et `wram`, `desync` reconnaît la boucle
   d’attente de CHCR0 ou CHCR1 après huit comparaisons identiques ou à la
   première divergence. Il indique le PC, le canal et le registre à examiner.
