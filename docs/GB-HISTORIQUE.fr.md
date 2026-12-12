@@ -2,6 +2,15 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.583.0 : Metal Slug $10D4B2/B3 est une transitoire de tri
+
+- `$10D4B2/B3` (f736) est écrit par le tri de table `$05B298 move.l d1,0(a0,d7.w)`
+  (`A0=$10D4A4`, `D7=$0E`). La valeur `01 14` / `00 24` à f736 redevient
+  `01 20` des deux côtés à f735 et f737, puis `01 74` à f738 : c'est une
+  transitoire d'un enregistrement, pas une divergence persistante.
+- Avec la règle d'état TAS (pile BIOS et compteur de boucle `$106EE0` exclus),
+  les trames 730–739 de Metal Slug ne gardent aucun écart durable.
+
 ## 0.582.0 : $106EE1 de Metal Slug est un compteur de boucle de phase
 
 - `DP_NG_WATCHW=106EE1` localise `$101FE2 addq.w #1,$106EE0` : l'octet est incrémenté

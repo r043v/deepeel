@@ -275,7 +275,13 @@ capture événementielle DSY1 `ours-ev2.dsy` f569-640) :
   comparaison à la trame 730 donne `A f730 / B f730: wram=0` :
   `deepeel desync ref-730.dsy ours.dsy --domain wram --offset-b 729
   --ignore wram:f274-f2ff` donne `A f730 / B f730: wram=0`. Les callbacks
-  `$10F29D-$10F2C9` et `$106EE1`. Ce dernier est aussi une valeur de phase :
+  `$10F29D-$10F2C9` et `$106EE1`. Le couple `$10D4B2/B3` de la trame 736 est
+  une **transitoire d'un seul enregistrement** de la table triée en `$10D4A4`
+  (écrivain `$05B298 move.l d1,0(a0,d7.w)`, `A0=$10D4A4`, `D7=$0E`) :
+  `01 14` contre `00 24` à f736, puis `01 20` des deux côtés à f735 et f737,
+  `01 74` à f738. Aucun écart ne persiste ; ce n'est pas une divergence de jeu
+  à corriger mais une valeur de table prise à un autre instant du tri.
+  `$106EE1` est aussi une valeur de phase :
   `DP_NG_WATCHW=106EE1` pointe le code `$101FE2 addq.w #1,$106EE0`, une boucle
   d'attente qui incrémente à chaque instruction ; l'octet haut dépend du nombre
   d'itérations avant la frontière. En l'excluant (`wram:6ee0-6ee1`), la trame
