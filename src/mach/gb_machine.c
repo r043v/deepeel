@@ -760,7 +760,10 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
         memcpy(mach->api->hram, dp_gambatte_cgb_hram, 0x7F);
     }
     if (tas->cgb_bios_loaded) dp_mach_start_cgb_bios(mach, tas->cgb_bios, legacy_cgb_clock ? 8u : 0u);
-    if (vblank_clock) *mach->api->sync_vba_off_clock = legacy_cgb_clock ? 4 : 3;
+    if (vblank_clock) {
+        const char *oc = getenv("DEEPEEL_TAS_OFFCLOCK");
+        *mach->api->sync_vba_off_clock = oc && *oc ? (uint8_t)atoi(oc) : legacy_cgb_clock ? 4 : 3;
+    }
     // BizHawk 2.3.2 Gambatte: RTC counted in CPU cycles, divisor 0x400000 + movie offset. The emulator
     // identity comes from the TASVideos API (tools/tasmeta.py exports DEEPEEL_TAS_RTCOFF), never the header.
     if (legacy_cgb_clock && getenv("DEEPEEL_TAS_RTCOFF"))

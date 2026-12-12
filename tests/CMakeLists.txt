@@ -35,6 +35,11 @@ add_executable(test_platforms test_platforms.c)
 target_link_libraries(test_platforms PRIVATE deepeel_core)
 add_test(NAME platforms_registry COMMAND test_platforms)
 
+add_executable(test_emuprofile test_emuprofile.c)
+target_link_libraries(test_emuprofile PRIVATE deepeel_core)
+target_compile_definitions(test_emuprofile PRIVATE DP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME emuprofile COMMAND test_emuprofile)
+
 
 
 

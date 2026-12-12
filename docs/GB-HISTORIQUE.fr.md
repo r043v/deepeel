@@ -2,6 +2,17 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.579.0 : horloge LCD-off Gambatte, VRAM du TAS LADX complète
+
+- `profiles/compat/gambatte.compat` fixe `DEEPEEL_TAS_OFFCLOCK=3` pour le libgambatte courant :
+  une trame LCD éteinte dure 3 vblanks, pas 4 comme dans le cœur 2.3.2. Cela corrige la fenêtre
+  VRAM 194-210 et la valeur WRAM `$C22F` du TAS LADX.
+- Comparaison détaillée complète (230 990 trames) : VRAM, OAM, SRAM, HRAM et IE sont identiques
+  sur toutes les trames (à la frontière près) ; il reste des valeurs transitoires de pile à
+  `$DFFD` (29 trames d'un octet) et des PC de frontière, sans divergence persistante.
+- Test `emuprofile` : les profils de compatibilité sont chargés depuis le dépôt et Gambatte
+  sélectionne bien l'horloge 3.
+
 ## 0.578.0 : comparaison à la frontière de trame
 
 - `desync phase` accepte, octet par octet, une valeur qui est celle de la trame précédente ou

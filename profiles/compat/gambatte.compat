@@ -1,0 +1,9 @@
+platform=gb
+emu=Gambatte
+note=current libgambatte (BizHawk 2.9) frame clock: LCD-off frames last 3 vblanks, not the 2.3.2 core's 4
+DEEPEEL_TAS_OFFCLOCK=3
+
+platform=gbc
+emu=Gambatte
+note=current libgambatte (BizHawk 2.9) frame clock: LCD-off frames last 3 vblanks, not the 2.3.2 core's 4
+DEEPEEL_TAS_OFFCLOCK=3

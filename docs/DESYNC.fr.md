@@ -820,8 +820,10 @@ applique ce décalage puis compare le run commun trame par trame.
 qui vaut, sur l'autre flux, la trame précédente ou suivante : une écriture à cheval sur la frontière
 de trame n'est pas une divergence. Le rapport sépare ces passes de frontière des écarts persistants.
 Sur le TAS LADX complet (230 990 trames détaillées), les passes de frontière expliquent la trame 5
-et l'essentiel des écarts de registres ; les écarts VRAM 194-210 et WRAM $C22F restent persistants
-et relèvent du calendrier CPU/interruptions du cœur m0boy, hors de la couche de comparaison.
+et l'essentiel des écarts de registres. Le profil `profiles/compat/gambatte.compat` fixe l'horloge
+LCD-off du libgambatte courant à 3 (au lieu de 4 pour le cœur 2.3.2) : VRAM, OAM, SRAM, HRAM et IE
+deviennent identiques sur les 230 990 trames, et la fenêtre WRAM `$C22F` disparaît. Restent des
+valeurs transitoires de pile à `$DFFD` (29 trames d'un octet) et des PC à la frontière de trame.
 
 `deepeel desync timeline REF.dsy CAND.dsy --domain NAME --persistent` classe les écarts en
 transitoires (rejoints plus loin) et persistants (encore présents à la dernière trame commune) :
