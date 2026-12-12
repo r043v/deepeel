@@ -34,6 +34,8 @@ void dp_saturn_window_title(DpMachine *m, const char *title);
 int dp_saturn_window_present(DpMachine *m);
 
 void dp_saturn_omit_capture_image(DpMachine *m);
+// Render one frame for a targeted snapshot (no DSY writer): 0 drawn, -1 display off.
+int dp_saturn_snapshot(DpMachine *m, unsigned *width, unsigned *height, uint32_t *argb);
 int dp_saturn_capture_picture(DpMachine *m, struct DpDsyWriter *writer, uint32_t frame,
                               uint32_t argb[DP_PICTURE_MAX], int *width, int *height);
 const struct DpPlatformHooks *dp_saturn_hooks(void);

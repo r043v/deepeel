@@ -2159,6 +2159,41 @@ static int cmd_saturn(int argc, char **argv)
             int closed = 0;
             ok = live ? dp_saturn_live_frame(m, &closed) : m->advance_frame(m, 0);
             if (closed) { saturn_capture_interrupted = 1; break; }
+            {   // DEEPEEL_SAT_SNAPSHOT=f1,f2,...: render only those frames, no DSY writer
+                const char *list = getenv("DEEPEEL_SAT_SNAPSHOT");
+                if (ok && list) {
+                    int hit = 0;
+                    const char *q = list;
+                    while (*q) {
+                        char *end;
+                        const unsigned long v = strtoul(q, &end, 10);
+                        if (end == q) break;
+                        if (v == f) { hit = 1; break; }
+                        q = *end == ',' ? end + 1 : end;
+                        if (!*q) break;
+                    }
+                    if (hit) {
+                        static uint32_t snap[DP_PICTURE_MAX];
+                        unsigned sw = 0, sh = 0;
+                        if (dp_saturn_snapshot(m, &sw, &sh, snap) == 0) {
+                            const char *dir = getenv("DEEPEEL_SAT_SNAPSHOT_DIR");
+                            char path[600];
+                            snprintf(path, sizeof path, "%s/snap%04u.ppm", dir ? dir : ".", f);
+                            FILE *so = fopen(path, "wb");
+                            if (so) {
+                                fprintf(so, "P6\n%u %u\n255\n", sw, sh);
+                                for (unsigned yy = 0; yy < sh; yy++)
+                                    for (unsigned xx = 0; xx < sw; xx++) {
+                                        const uint32_t c = snap[yy * sw + xx];
+                                        const uint8_t rgb[3] = { (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c };
+                                        fwrite(rgb, 1, 3, so);
+                                    }
+                                fclose(so);
+                            }
+                        }
+                    }
+                }
+            }
             struct timespec emulated;
             if (timing) clock_gettime(CLOCK_MONOTONIC, &emulated);
             if (ok && dsy_out)

@@ -520,3 +520,10 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   applicable dans ../sega.saturn.memory.map (SH2.md, smpc.h, BIOS.md et
   bitfields associés). Aucun report encore effectué. Garder les particularités
   BizHawk séparées du matériel. Tout diagnostic manuel doit enrichir desync.
+- Séquence d'ouverture observée avec la manette enregistrée (pads 700-1151,
+  puis neutre), sans capture DSY complète (`DEEPEEL_SAT_SNAPSHOT`) : logo
+  Sonic Team vers la trame 2200, ville de la vidéo vers 2540-3100, lune et
+  tour vers 3200, personnage vers 3300, écran titre « NiGHTS into Dreams »
+  vers 3400, jeu vers 3600. La vidéo ne reboucle donc pas dans ce rejeu ;
+  un retour à la ville vient de l'attract ou d'une entrée Start maintenue.
+  Les captures ciblées sont dans output/nights/snaps.

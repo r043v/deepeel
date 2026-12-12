@@ -745,6 +745,11 @@ void dp_saturn_omit_capture_image(DpMachine *m)
     ((DpSaturn *)m->impl)->omit_capture_image = 1;
 }
 
+int dp_saturn_snapshot(DpMachine *m, unsigned *width, unsigned *height, uint32_t *argb)
+{
+    return render_frame((DpSaturn *)m->impl, argb, width, height);
+}
+
 int dp_saturn_capture_picture(DpMachine *m, DpDsyWriter *writer, uint32_t frame,
                               uint32_t argb[DP_PICTURE_MAX], int *width, int *height)
 {

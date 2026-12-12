@@ -1122,6 +1122,11 @@ de la construction. Avec le SDK Vulkan et `glslangValidator`, le test
 `saturn_vulkan` compare le rendu des deux VDP au logiciel et vérifie aussi
 des pixels du framebuffer brut du VDP1.
 
+`DEEPEEL_SAT_SNAPSHOT=2800,3400,3600` rend et écrit seulement ces trames
+(`snap2800.ppm`, … dans `DEEPEEL_SAT_SNAPSHOT_DIR`), sans écrivain DSY : utile
+pour suivre une séquence longue sans payer la capture complète. Le rendu choisi
+est celui du backend vidéo courant (Vulkan ou `DEEPEEL_SATURN_VIDEO=software`).
+
 `DEEPEEL_SAT_DSY_VDP1_FB=1` ajoute deux domaines à la capture Saturn.
 `vdp1display` contient les octets du tampon affiché par le VDP2 et
 `vdp1draw` ceux du tampon de dessin. Les noms suivent le rôle des
