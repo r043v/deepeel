@@ -753,6 +753,12 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
     int gambatte = tas->recorder == DP_TAS_REC_BIZHAWK && tas->gambatte;
     int vblank_clock = gambatte && !tas->equal_frames && !getenv("DEEPEEL_TAS_NOMODE3");
     int legacy_cgb_clock = vblank_clock && tas->bizhawk_23 && tas->is_cgb && tas->cgb_bios_loaded;
+    // Gambatte initialises CGB WRAM/HRAM with a fixed power-on dump before the boot ROM runs.  The BIOS does
+    // not clear every byte it does not use, so a zeroed machine diverges as soon as a program reads one.
+    if (gambatte && tas->is_cgb && !getenv("DEEPEEL_TAS_NOINIT")) {
+        memcpy(mach->api->wram, dp_gambatte_cgb_wram, 0x8000);
+        memcpy(mach->api->hram, dp_gambatte_cgb_hram, 0x7F);
+    }
     if (tas->cgb_bios_loaded) dp_mach_start_cgb_bios(mach, tas->cgb_bios, legacy_cgb_clock ? 8u : 0u);
     if (vblank_clock) *mach->api->sync_vba_off_clock = legacy_cgb_clock ? 4 : 3;
     // BizHawk 2.3.2 Gambatte: RTC counted in CPU cycles, divisor 0x400000 + movie offset. The emulator
@@ -792,7 +798,7 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
     }
     // BizHawk's Gambatte starts from a fixed power-on RAM dump, not zeros
     if (tas->recorder == DP_TAS_REC_BIZHAWK && tas->gambatte &&
-        !tas->cgb_bios_loaded && !getenv("DEEPEEL_TAS_NOINIT")) {
+        !tas->is_cgb && !tas->cgb_bios_loaded && !getenv("DEEPEEL_TAS_NOINIT")) {
         memcpy(mach->api->wram, dp_gambatte_wram, 0x2000);
         memcpy(mach->api->hram, dp_gambatte_hram, 0x7F);
     }

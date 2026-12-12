@@ -22,12 +22,22 @@ for rom in "$@"; do
         continue
     fi
     release=$(find "$out/build" -maxdepth 1 -name '*-pc-release.tar.gz' -print -quit 2>/dev/null)
-    if [ -z "$release" ]; then
+    reldir=$(find "$out/build" -maxdepth 1 -type d -name '*-pc-release' -print -quit 2>/dev/null)
+    if [ -z "$release" ] && [ -z "$reldir" ]; then
         echo "no native release for $name" >&2
         tail -20 "$out.log" >&2
         fail=1
         continue
     fi
-    echo "native binary: $(basename "$release")"
+    if [ -n "$release" ]; then echo "native binary: $(basename "$release")"; fi
+    # The DOS release is a native host plus its program: run it, the same way a player would.
+    if [ -n "$reldir" ] && [ -x "$reldir/dos_native_host" ]; then
+        if ! "$reldir/run.sh" --steps 100 >/dev/null 2>&1; then
+            echo "DOS native host failed on $name" >&2
+            fail=1
+            continue
+        fi
+        echo "native host: $(basename "$reldir") (program stopped)"
+    fi
 done
 exit $fail

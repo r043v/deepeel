@@ -2,6 +2,19 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.576.0 : chaîne native DOS, état CGB de Gambatte, capture `--tas-emu`
+
+- DOS entre dans la chaîne ROM → binaire natif : `deepeel PROGRAM.EXE` publie
+  `dos_native_host`, un hôte natif qui embarque la même machine DOS que
+  l'explorateur (MZ/COM temps réel, LE/DPMI plat) et le programme, avec
+  `run.sh`. Testé de bout en bout sur la fixture DOS (`steps=6 stopped=1`).
+- Un TAS CGB enregistré sous Gambatte démarre avec le dump de RAM de
+  puissance de Gambatte (`setInitialCgbWram`), pas avec une RAM à zéro. Sur
+  le brouillon LADX, la première divergence passe de 2 769 octets à la trame 1
+  à « identical over 500 frame(s) » (WRAM de référence Gambatte).
+- La capture DSY2 honore `--tas-emu` : un film absent de TASVideos (brouillon,
+  enregistrement privé) peut être capturé sans nouvelle interrogation de l'API.
+
 ## 0.574.3 : chaleur des lectures de données
 
 - Le noyau compte les lectures de données naturelles par octet de ROM

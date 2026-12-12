@@ -5,6 +5,7 @@
 #include "core/dputil.h"
 #include "core/dpmasks.h"
 #include "core/platforms.h"
+#include "core/shquote.h"
 #include "explore/auto.h"
 #include "m0boy/build.h"
 #include <errno.h>
@@ -124,10 +125,60 @@ static int cmd_scout_run(char **a) {
 #endif
 }
 
+// DOS has no x86 recompiler yet: its native chain is a host that embeds the same DOS machine the explorer runs.
+// The host and the program are packed together, so the release directory is a runnable native application.
+static const char *dos_host_path(void) {
+    const char *env = getenv("DEEPEEL_DOS_HOST");
+    if (env && *env) return env;
+#ifdef DP_DOS_HOST_PATH
+    if (access(DP_DOS_HOST_PATH, R_OK) == 0) return DP_DOS_HOST_PATH;
+#endif
+    static char beside[1200];
+    char *self = du_self_exe();
+    if (!self) return NULL;
+    char *slash = strrchr(self, '/');
+    if (slash) *slash = 0;
+    snprintf(beside, sizeof beside, "%s/dos_native_host", self);
+    free(self);
+    return access(beside, R_OK) == 0 ? beside : NULL;
+}
+
+static int build_dos_host(const char *rom, const char *name, const char *outdir) {
+    const char *host = dos_host_path();
+    if (!host) { fprintf(stderr, "deepeel: the DOS native host is missing (set DEEPEEL_DOS_HOST)\n"); return 1; }
+    size_t hn = 0, rn = 0;
+    uint8_t *hb = du_read_file(host, &hn), *rb = du_read_file(rom, &rn);
+    if (!hb || !rb) { fprintf(stderr, "deepeel: cannot read %s\n", hb ? rom : host); free(hb); free(rb); return 1; }
+    char out[1100], rel[1200], file[1400], script[1600], q[1300];
+    snprintf(out, sizeof out, "%s/build", outdir);
+    snprintf(rel, sizeof rel, "%s/%s-pc-release", out, name);
+    if (!du_mkdir_p(rel)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+    snprintf(file, sizeof file, "%s/dos_native_host", rel);
+    if (!du_write_file(file, hb, hn) || chmod(file, 0755)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+    const char *base = strrchr(rom, '/'); base = base ? base + 1 : rom;
+    snprintf(file, sizeof file, "%s/%s", rel, base);
+    if (!du_write_file(file, rb, rn)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+    snprintf(script, sizeof script,
+             "#!/bin/sh\ncd \"$(dirname \"$0\")\" && exec ./dos_native_host %s \"$@\"\n",
+             dp_shquote(base, q, sizeof q));
+    snprintf(file, sizeof file, "%s/run.sh", rel);
+    if (!du_write_file(file, script, strlen(script)) || chmod(file, 0755)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+    snprintf(file, sizeof file, "%s/README.txt", rel);
+    snprintf(script, sizeof script,
+             "%s - DOS native host built by deepeel\n\nRun: ./run.sh [--steps N | --frames N]\n"
+             "The host embeds deepeel's DOS machine (MZ/COM real mode, flat LE/DPMI); the program runs interpreted\n"
+             "because m0boy has no x86 recompiler yet. Counts are observations of this tool.\n", name);
+    if (!du_write_file(file, script, strlen(script))) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+    fprintf(stderr, "deepeel: DOS native host and program packed into %s/\n", rel);
+    free(hb); free(rb);
+    return 0;
+}
+
 // The end of `deepeel ROM`: the game is recompiled from this coverage, the build trained on the snapshots and packed.
 // Which consoles have a native chain, and the m0boy system name each one is built as, is one field of the platform
-// registry (src/profiles): this function knows no platform.
+// registry (src/profiles): this function knows no platform but the DOS host exception.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
+    if (!strcmp(platform, "dos")) return build_dos_host(rom, name, outdir);
     const DpPlatInfo *info = dp_platform_find(platform);
     if (!info || !info->native_system) {
         fprintf(stderr, "deepeel: no native recompiler for %s; coverage is in %s/\n", platform, outdir);

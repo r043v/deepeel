@@ -357,7 +357,8 @@ add_test(NAME campaign_fixtures COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_
 set_tests_properties(campaign_fixtures PROPERTIES TIMEOUT 1800)
 if(NOT WIN32)   # the native chain runs m0boy's host toolchain
   add_test(NAME native_chain COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/native_chain.sh $<TARGET_FILE:deepeel> 2
-           ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp)
+           ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp
+           ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
   set_tests_properties(native_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900 RUN_SERIAL TRUE)
 endif()
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)

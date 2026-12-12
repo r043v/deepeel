@@ -68,9 +68,12 @@ mode, random pad runs restarted from snapshots) into `<name>.deepeel/`, then
 recompiles the game with the m0boy recompiler linked into it, trains the build
 on those snapshots (PGO) and writes `<name>.deepeel/build/`. The campaign ends at exhaustion, on Ctrl-C
 or a closed window (the build then follows), after `--time` seconds, or after
-15 minutes without a new ROM byte. The automatic build covers every campaign platform except DOS (which has a
-runtime but no x86 recompiler); the system a console is built as is one field of
-the platform registry (`src/profiles/`), not a list in the command. Snapshot
+15 minutes without a new ROM byte. The automatic build covers every campaign platform. GB/GBC, NES, PC Engine,
+Mega Drive, SG-1000/GG/SMS/MSX, NGP, WS, SNES, GP32, Saturn and Neo Geo are
+recompiled by m0boy; DOS ships `dos_native_host`, a native program embedding the
+same DOS machine as the explorer (MZ/COM real mode, flat LE/DPMI), because m0boy
+has no x86 recompiler yet. The system a console is built as is one field of the
+platform registry (`src/profiles/`), not a list in the command. Snapshot
 training exists for GB/GBC and NES so far, the others train on their first
 minute.
 

@@ -5,6 +5,8 @@
 #include "../src/core/dpmachine.h"
 #include "../src/explore/core.h"
 #include "../src/mach/m0boy.h"
+#include "../src/explore/tas.h"
+#include "../src/platform/gb/gambatte_init.h"
 #include "test_util.h"
 
 static unsigned copies, bytes, last_channel;
@@ -17,6 +19,30 @@ static void copied(void *u, uint32_t src, uint32_t len, unsigned channel) {
 }
 
 #if TEST_CGB
+// Gambatte's CGB power-on dump, not zeros: a TAS whose BIOS/program reads an unwritten byte only replays
+// when the initial WRAM and HRAM are the recorder's (LADX draft 1: first divergence at frame 1, 2769 bytes).
+static void check_gambatte_cgb_power_on(void) {
+    uint8_t rom[0x8000] = { [0x143] = 0x80 };
+    DpMach *raw = dp_mach_open(dp_mach_pick_variant(rom), 0);
+    CHECK_MSG(raw, "CGB power-on instance opens");
+    if (!raw) return;
+    dp_mach_set_rom(raw, rom, sizeof rom);
+    dp_mach_reset(raw);
+    DpMachine *m = dp_machine_gb(raw);
+    CHECK_MSG(m, "CGB power-on wrapper opens");
+    if (!m) { dp_mach_close(raw); return; }
+    memset(raw->api->wram, 0xA5, 0x8000);
+    memset(raw->api->hram, 0xA5, 0x7F);
+    DpTas tas = {0};
+    tas.recorder = DP_TAS_REC_BIZHAWK;
+    tas.gambatte = 1;
+    tas.is_cgb = 1;
+    dp_machine_gb_set_tas(m, &tas);
+    CHECK_MSG(!memcmp(raw->api->wram, dp_gambatte_cgb_wram, 0x8000), "Gambatte CGB WRAM powers up from its dump");
+    CHECK_MSG(!memcmp(raw->api->hram, dp_gambatte_cgb_hram, 0x7F), "Gambatte CGB HRAM powers up from its dump");
+    m->close(m);
+}
+
 static void check_gambatte_halted_frame(void) {
     uint8_t *rom = calloc(1, 0x8000);
     CHECK_MSG(rom, "HALT ROM allocated");
@@ -866,6 +892,7 @@ int main(void) {
     check_mbc3_rtc(1, 0);
     check_timer_counter_wrap();
 #if TEST_CGB
+    check_gambatte_cgb_power_on();
     check_gambatte_timer_stop();
     check_mapper_bank_seeds(1, 0x01, 128);
     check_mapper_bank_seeds(1, 0x05, 16);

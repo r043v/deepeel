@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.575.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.576.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -353,6 +353,7 @@ add_library(deepeel_core STATIC
   src/explore/ramarch.c
   src/explore/stop.c
   src/platform/gb/gambatte_init.c
+  src/platform/gb/gambatte_cgb_init.c
   src/explore/tas.c
   src/report/report.c
   src/report/map.c
@@ -389,6 +390,11 @@ target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/includ
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
 target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
+# DOS has no recompiler: its native chain ships a host that embeds the same DOS machine as the explorer.
+add_executable(dos_native_host tools/dos_native_host.c)
+target_link_libraries(dos_native_host PRIVATE deepeel_ws deepeel_core m)
+target_compile_definitions(deepeel PRIVATE DP_DOS_HOST_PATH="$<TARGET_FILE:dos_native_host>")
+add_dependencies(deepeel dos_native_host)
 target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)   # the compiler-only build driver, on both systems
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
 add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)

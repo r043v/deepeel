@@ -244,7 +244,10 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             return 0;
         }
         uint32_t timeline = cfg->tas_timeline_frames ? cfg->tas_timeline_frames : cfg->tas_frames;
-        dp_tasshot_emu(cfg->dsy_rom, timeline, cfg->dsy_movie, source, sizeof source);
+        // --tas-emu names the recording emulator when TASVideos has no record of the movie (a draft, a private
+        // recording).  The opener already accepted it; the capture path must not ask the API again.
+        if (cfg->tas_emu && *cfg->tas_emu) snprintf(source, sizeof source, "%s", cfg->tas_emu);
+        else dp_tasshot_emu(cfg->dsy_rom, timeline, cfg->dsy_movie, source, sizeof source);
         if (!*source) {
             fprintf(stderr, "deepeel: TASVideos could not resolve %s (%u frames)\n",
                     cfg->dsy_movie, timeline);
