@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.581.0 : écrivain de $10F275 identifié (pile du BIOS)
+
+- `DP_NG_WATCHW=ADDR` trace les écritures 68k de la Neo Geo avec le PC et les
+  registres. Sur Metal Slug, `$10F275` est écrit par le `movem.l` du VBlank BIOS
+  (`$C1165C`, `A7=$10F278`) : c'est un registre sauvegardé sur la pile, pas un
+  compteur de jeu. Avec la règle d'état TAS (pile exclue), la trame 730 compare
+  `wram=0` entre la référence et le candidat.
+
 ## 0.580.0 : critère d'état TAS officiel, LADX zéro écart persistant
 
 - `desync phase --ignore-range DOMAIN:LO:HI` rend explicite la règle d'état TAS : la page de pile

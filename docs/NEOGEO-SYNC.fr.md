@@ -267,8 +267,14 @@ capture événementielle DSY1 `ours-ev2.dsy` f569-640) :
   désormais consommé (le stall du journal ci-dessus est dépassé) ;
 - **images 306/317 échantillons identiques de f569 à f1200** (avant :
   82-89 % de pixels divergents à f600-840) ;
-- divergence résiduelle, jeu uniquement : `$10F275` (réf `0x18` vs nous
-  `0x14`, constant dès f574 — compteur par trame, 24 vs 20), callbacks
+- divergence résiduelle : `$10F275` (réf `0x18` vs nous `0x14`) **n'est pas un
+  compteur de jeu**. `DP_NG_WATCHW=10F275` montre l'écrivain : le gestionnaire
+  VBlank du BIOS à `$C1165C`, `movem.l d0-d7/a0-a4,-(a7)`, avec `A7=$10F278`.
+  L'octet est donc un registre sauvegardé sur la pile du BIOS, décalé par la
+  phase exacte de l'interruption. Avec la règle d'état TAS (pile exclue), la
+  comparaison à la trame 730 donne `A f730 / B f730: wram=0` :
+  `deepeel desync ref-730.dsy ours.dsy --domain wram --offset-b 729
+  --ignore wram:f274-f2c8`. Les callbacks
   `$10F29D-$10F2C9` et `$106EE1` (valeurs tournantes, instantanés internes),
   SRAM `$D00020-22` (rotation du jeu) ; PC légèrement différent (`0x13690`
   vs `0x13644` à f600, même routine) ;

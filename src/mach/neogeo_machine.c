@@ -163,7 +163,7 @@ static void report_rom(DpNeoGeo *d, NgDomain domain, uint32_t offset, unsigned a
 
 /* Debug switches read once: these run on every bus event / CPU step, and getenv()
  * is a linear scan of the environment (it was ~30% of a replay). */
-static struct { int init; const char *bios_exit; int entrylog, ent_or_bios, biosog, debug; } dbg;
+static struct { int init; const char *bios_exit; int entrylog, ent_or_bios, biosog, debug; long watchw; } dbg;
 static void dbg_init(void)
 {
     dbg.bios_exit = getenv("DP_NG_BIOS_EXIT");
@@ -171,6 +171,7 @@ static void dbg_init(void)
     dbg.biosog = getenv("DP_NG_BIOSLOG") != NULL;
     dbg.ent_or_bios = dbg.entrylog || dbg.biosog;
     dbg.debug = getenv("DP_NG_DEBUG") != NULL;
+    { const char *w = getenv("DP_NG_WATCHW"); dbg.watchw = w && *w ? strtol(w, NULL, 16) : -1; }
     dbg.init = 1;
 }
 #define DBG() (dbg.init ? (void)0 : dbg_init())
@@ -271,6 +272,17 @@ static void event(void *user, const NgEvent *e)
         return;
     }
     uint32_t a = e->address;
+    if (dbg.watchw >= 0 && e->kind == NG_WRITE && e->device == NG_MAIN) {
+        const uint32_t w = (uint32_t)dbg.watchw;
+        for (unsigned k = 0; k < e->size; k++)
+            if ((a + k) == w || ((a + k) & 0xffffffu) == w || ((a + k) & 0xffffu) == (w & 0xffffu)) {
+                NgMainState st; ng_main_state(d->ng, &st);
+                const unsigned sh = (e->size - k - 1) * 8;
+                fprintf(stderr, "NGWATCHW f=%llu a=%06x+%u v=%02x pc=%06x d0=%08x d1=%08x a0=%08x a1=%08x\n",
+                        (unsigned long long)ng_state(d->ng)->frame, a, k, (unsigned)((e->value >> sh) & 0xff), st.pc,
+                        st.d[0], st.d[1], st.a[0], st.a[1]);
+            }
+    }
     if (e->device == NG_SOUND) {
         if (e->domain == NG_ZPORT) a = NG_DP_PORT + (a & 0xff);
         else if (!d->sound_cpu) a += NG_DP_Z80;
