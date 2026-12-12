@@ -100,8 +100,15 @@ Film `muggmasterjunv1-supermarioland2.vbm` (2 482 trames, VBA-RR V8), ROM
   (`$D4D5`, puis `$896C`), la phase se résorbe à la trame 4.
 - **Trame 79** : première divergence réelle, sur des variables de travail en
   HRAM : `$FF80/$FF81 = 08/00`, `$FF9B = 19/01`, avec `A/C = 08/00` dans
-  `regs`. La trame 79 est aussi celle où le film presse Start, mais décaler
-  l'entrée d'une trame ne change pas la divergence.
+  `regs`. C'est aussi la trame où le film presse Start. En retirant cette
+  pression du film, la divergence se déplace à la pression Start suivante
+  (trame 132) avec exactement les mêmes valeurs : elle est déclenchée par
+  Start, pas par la trame.
+- VBA-RR écrit `$00` en `$FF80/$FF81` à chaque trame par le petit helper
+  `$2000` (`xor c ; and c ; ldh ($ff81),a ; ld a,c ; ldh ($ff80),a`) : la
+  valeur `C` y vaut `00` côté VBA et `08` côté m0boy à la trame 79. Le
+  contrôleur lit bien Start dans les masques, mais le calcul de `C` en amont
+  (probablement le gestionnaire d'interruption joypad) reste à instruire.
 - **Trame 80** : la SRAM diverge (`$24E = 0C/05`, `$2D0 = 08/00`,
   `$8F7 = 08/00`), puis la valeur se propage.
 - **Trame 293** : la WRAM diverge durablement (bloc de 787 octets à `$C000`,

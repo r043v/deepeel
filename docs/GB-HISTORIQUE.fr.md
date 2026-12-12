@@ -4,6 +4,13 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Saturn — diagnostic du rejeu de NiGHTS
 
+- `desync` signale la source possible d’un appel nul SH-2 par chargement
+  indexé. `desync sectors` identifie aussi les secteurs XA Form 1 par
+  indice dans le BIN, numéro de fichier et canal.
+
+- Le lecteur Saturn lit les secteurs XA Form 1 de la piste 2. `desync`
+  repère les appels SH-2 potentiellement nuls et `timeline` tolère les
+  journaux vides hors des domaines demandés.
 - `desync sectors CAPTURE.dsy PISTE.bin DÉBUT FIN` repère les nouveaux
   secteurs MODE1/2352 visibles en WRAM. Voir [NiGHTS](SATURN-NIGHTS-SYNC.fr.md).
 
@@ -27,7 +34,9 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
   les domaines.
 - Première divergence réelle DMG identifiée : trame 79, variables HRAM
   `$FF80/$FF81 = 08/00` et `$FF9B = 19/01`, puis SRAM trame 80 et WRAM trame
-  293. La synchronisation CGB (Link's Awakening DX 3102S) diverge dès la
+  293. Elle suit les pressions de Start (supprimer celle de la trame 79 la
+  déplace à la suivante, trame 132, à l'identique) et le helper `$2000` y
+  écrit `C` (`00` chez VBA, `08` chez m0boy). La synchronisation CGB (Link's Awakening DX 3102S) diverge dès la
   trame 1 (WRAM et `A = 8F/90`). Contexte et reproduction dans
   [GB-VBARR.fr.md](GB-VBARR.fr.md).
 

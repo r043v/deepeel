@@ -857,8 +857,10 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
         fprintf(stderr, "deepeel: TAS %s: VBA 1.7.2 sync profile (input at vblank, no LCD-off frame, "
                         "ten-line enable)\n", tas->source);
     } else if (tas->recorder == DP_TAS_REC_VBA) {
+        const char *oc = getenv("DEEPEEL_TAS_OFFCLOCK"), *it = getenv("DEEPEEL_TAS_IRQTRIM");
         *mach->api->sync_div_skew = 4;
-        *mach->api->sync_vba_off_clock = 1;
+        *mach->api->sync_vba_off_clock = oc && *oc ? (uint8_t)atoi(oc) : 1;
+        *mach->api->sync_irq_trim = it && *it ? (int16_t)atoi(it) : 0;
         fprintf(stderr, "deepeel: TAS %s: VBA sync profile (DIV read +4 cycles, VBA LCD-off frame clock)\n",
                 tas->source);
     }
