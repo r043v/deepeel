@@ -15,6 +15,13 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
   contre 0x0A chez deepeel. La ligne `rd begin` de m0boy reporte le PC et
   le PR de l’appelant (`0c884e9`).
 
+- VDP2, logo « Sonic Team » : le défilement vertical par cellule
+  (SCRCTL bit 0, table VCSTA) manquait au rendu logiciel et le shader
+  Vulkan l'écrasait dès que le défilement Y de la table de lignes était
+  actif. Les deux l'appliquent maintenant après le Y de ligne ; la
+  capture Vulkan est identique à la référence 2.2.1 (0 pixel différent
+  sur la zone 320×224).
+
 - VDP2, défilement par ligne : le zoom lu dans la table LSTA reste en
   vigueur sur tout le groupe `1 << LSS`, comme `CurXCoordInc` de la
   référence 2.2.1. Le rendu logiciel (`saturn_vdp.c`) et le shader Vulkan

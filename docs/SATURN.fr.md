@@ -360,6 +360,10 @@ registres (miroir de la doc Sega), sans reprise de code d'un autre émulateur.
   l'entrée reste en vigueur sur ces lignes (il n'est pas remplacé par ZMXIN sur les lignes intérieures). Référence :
   `vdp2_render.cpp`, `CurXScrollIF`, `CurYScrollIF` et `CurXCoordInc` persistent jusqu'au groupe suivant. La variante
   entrelacée (`LSS` avec `CurLSA += champs << 1`) reste reportée.
+- Défilement vertical par cellule (SCRCTL bit 0, table VCSTA `$9C`/`$9E`) sur NBG0/NBG1 : un long mot par cellule de
+  8 points, ajouté au Y de la ligne en 11.8. Le rendu logiciel et le shader Vulkan lisent la même entrée pour une
+  cellule ; le logo « Sonic Team » (bitmap RGB888 avec table de lignes et VCS) est alors identique à la référence
+  2.2.1 au pixel près (capture Vulkan 320×224 comparée à la trame 1100, décalage vertical de 8 lignes de bord).
 - VDP1 : liste de commandes (sprite normal, mis à l'échelle, distordu, polygone, polyligne, ligne, clipping système et
   utilisateur, coordonnées locales, saut/appel/retour), mesh, retournements, modes de couleur 0-5 ; sprite compose avec
   les NBG selon SPCTL (types 0-7, RGB) et PRISA-PRISD.
