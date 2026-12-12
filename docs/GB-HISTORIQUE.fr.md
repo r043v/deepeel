@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.582.0 : $106EE1 de Metal Slug est un compteur de boucle de phase
+
+- `DP_NG_WATCHW=106EE1` localise `$101FE2 addq.w #1,$106EE0` : l'octet est incrémenté
+  à chaque itération d'une boucle d'attente, donc sa valeur à la frontière dépend de
+  la phase CPU. Avec la pile BIOS et ce couple exclus, les trames 730 et 731 de Metal
+  Slug comparent `wram=0`. La trame 736 ouvre une nouvelle divergence `$10D4B2/B3`.
+
 ## 0.581.0 : écrivain de $10F275 identifié (pile du BIOS)
 
 - `DP_NG_WATCHW=ADDR` trace les écritures 68k de la Neo Geo avec le PC et les

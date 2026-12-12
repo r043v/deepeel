@@ -274,8 +274,14 @@ capture événementielle DSY1 `ours-ev2.dsy` f569-640) :
   phase exacte de l'interruption. Avec la règle d'état TAS (pile exclue), la
   comparaison à la trame 730 donne `A f730 / B f730: wram=0` :
   `deepeel desync ref-730.dsy ours.dsy --domain wram --offset-b 729
-  --ignore wram:f274-f2c8`. Les callbacks
-  `$10F29D-$10F2C9` et `$106EE1` (valeurs tournantes, instantanés internes),
+  --ignore wram:f274-f2ff` donne `A f730 / B f730: wram=0`. Les callbacks
+  `$10F29D-$10F2C9` et `$106EE1`. Ce dernier est aussi une valeur de phase :
+  `DP_NG_WATCHW=106EE1` pointe le code `$101FE2 addq.w #1,$106EE0`, une boucle
+  d'attente qui incrémente à chaque instruction ; l'octet haut dépend du nombre
+  d'itérations avant la frontière. En l'excluant (`wram:6ee0-6ee1`), la trame
+  731 concorde aussi ; la trame 736 laisse apparaître `$10D4B2/B3` (01/00 et
+  14/24), prochaine divergence de jeu à instruire, hors pile/coupe-temps.
+  Les autres callbacks
   SRAM `$D00020-22` (rotation du jeu) ; PC légèrement différent (`0x13690`
   vs `0x13644` à f600, même routine) ;
 - image : bandeau haut divergent f583-632 (texte d'intro mission, 3-25
