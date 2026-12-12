@@ -195,6 +195,54 @@ int main(int argc, char **argv)
     command(&s, 0xe100, 0, 0, 0);
     CHECK(cr(&s, 0) == 0x0100 && cr(&s, 1) == 4);
 
+    // Two XA files share a physical stream. Route misses from selector 0
+    // to selector 1, with an independent FAD range on each selector.
+    static uint8_t xa[5][2352];
+    SaturnToc xa_toc = {0};
+    xa_toc.count = 2;
+    xa_toc.track[1] = 0x410000a0u;
+    xa_toc.lead_out = 165;
+    xa_toc.mode2_bin = xa[0];
+    xa_toc.mode2_size = sizeof xa;
+    for (unsigned i = 0; i < 5; i++) {
+        xa[i][15] = 2;
+        xa[i][16] = 1 + (i & 1);
+        xa[i][18] = 8;
+        memcpy(xa[i] + 20, xa[i] + 16, 4);
+        memset(xa[i] + 24, 0x50 + i, 2048);
+    }
+    s.disc_toc = &xa_toc;
+    command(&s, 0x0400, 0, 0, 0);
+    for (unsigned i = 0; i < 2; i++) {
+        command(&s, 0x4441, 0, i << 8, 0);
+        command(&s, 0x42ff, 0xffff, (i << 8) | (i + 1), 0xffff);
+        command(&s, 0x4000, 160 + i, i << 8, 4 - i);
+        command(&s, 0x4603, i ? 0x01ff : 0x0001, i << 8, 0);
+    }
+    command(&s, 0x3000, 0, 0, 0);
+    command(&s, 0x1080, 160, 0x0080, 5);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+    for (unsigned i = 0; i < 4; i++) saturn_cd_advance(&s, 180523);
+    CHECK(s.state.cdb.buf_count == 4 && !s.state.cdb.pend_count);
+    for (unsigned i = 0; i < 2; i++) {
+        command(&s, 0x5100, 0, i << 8, 0);
+        CHECK(cr(&s, 3) == 2);
+        command(&s, 0x5400, 1, i << 8, 0);
+        CHECK(cr(&s, 1) == 162 + i && cr(&s, 2) == (i + 1) * 256 && cr(&s, 3) == 0x0800);
+    }
+    command(&s, 0x6300, 0, 0, 0xffff);
+    for (unsigned j = 0; j < 4096; j++) {
+        uint32_t offset;
+        CHECK(saturn_cd_data_byte(&s, &offset) == 0x50 + 2 * (j / 2048));
+    }
+    command(&s, 0x0600, 0, 0, 0);
+    CHECK(s.state.cdb.buf_count == 2);
+    command(&s, 0x6200, 0, 0x0100, 1);
+    command(&s, 0x5400, 0, 0x0100, 0);
+    CHECK(cr(&s, 1) == 163);
+    command(&s, 0x4800, 0, 0x0100, 0);
+    CHECK(!s.state.cdb.buf_count);
+
     for (int i = 1; i < argc; i++) {
         SaturnImage image;
         char error[512];

@@ -4,6 +4,10 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Saturn — diagnostic du rejeu de NiGHTS
 
+- Le bloc CD de m0boy sépare les fichiers XA selon les filtres du jeu.
+  NiGHTS dépasse l’arrêt à la trame 1479. `desync log --saturn-cd`
+  décode les plages, les conditions et les connexions des filtres.
+
 - `desync` signale la source possible d’un appel nul SH-2 par chargement
   indexé. `desync sectors` identifie aussi les secteurs XA Form 1 par
   indice dans le BIN, numéro de fichier et canal.

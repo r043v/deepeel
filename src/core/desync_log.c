@@ -80,6 +80,24 @@ static void show_cd(const uint8_t *event) {
         else if (start & 0x800000) printf(" | Seek Disc FAD=0x%06x", start & 0x7fffff);
         else printf(" | Seek Disc target-code=0x%06x", start);
         break;
+    case 0x30:
+        printf(" | Set CD Device Connection filter=%u", selector);
+        break;
+    case 0x40:
+        printf(" | Set Filter Range filter=%u FAD=0x%06x sectors=%u", selector, start, end);
+        break;
+    case 0x42:
+        printf(" | Set Filter Subheader filter=%u file=%u channel=%u submode=0x%02x mask=0x%02x coding=0x%02x mask=0x%02x",
+               selector, cr3 & 255, cr1 & 255, cr4 >> 8, cr2 >> 8, cr4 & 255, cr2 & 255);
+        break;
+    case 0x44:
+        printf(" | Set Filter Mode filter=%u mode=0x%02x", selector, cr1 & 255);
+        break;
+    case 0x46:
+        printf(" | Set Filter Connection filter=%u", selector);
+        if (cr1 & 1) printf(" match-partition=%u", cr2 >> 8);
+        if (cr1 & 2) printf(" miss-filter=%u", cr2 & 255);
+        break;
     case 0x48:
         printf(" | Reset Selector flags=0x%02x selector=%u", cr1 & 0xff, selector);
         break;

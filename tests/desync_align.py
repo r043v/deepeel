@@ -33,8 +33,10 @@ def main(exe):
         ref, cand = d / "ref.dsy", d / "cand.dsy"
         # Terminal SH-2 snapshot after a call through a null register.
         ram = bytearray(1 << 20)
+        ram[2:16] = bytes.fromhex("e04403eee05407eee05006eee048")
         ram[16:20] = bytes.fromhex("430b04ee")
         cpu = bytearray(96)
+        struct.pack_into(">I", cpu, 56, 0x06000100)
         struct.pack_into(">II", cpu, 64, 2, 0x06000014)
         ref.write_bytes(b"DSY1" + rec(1, ("sh2", bytes(96)), ("wram", ram)))
         for target in (0, 4):
@@ -42,6 +44,23 @@ def main(exe):
             cand.write_bytes(b"DSY1" + rec(1, ("sh2", cpu), ("wram", ram)))
             r = run(exe, str(ref), str(cand))
             assert r.returncode == 1 and ("JSR @R3 at 06000010" in r.stdout) == (target == 0), r.stdout
+            assert ("via R14 slot=06000144" in r.stdout) == (target == 0), r.stdout
+        track = d / "xa.bin"
+        sector = bytearray(2352)
+        sector[15:24] = bytes.fromhex("020203080002030800")
+        sector[24:2072] = bytes(range(256)) * 8
+        track.write_bytes(sector)
+        ref.write_bytes(b"DSY1" + rec(1, ("wram", sector[24:2072])))
+        r = run(exe, "sectors", str(ref), str(track), "1", "1")
+        assert r.returncode == 0 and "BIN=0 XA file=2 channel=3" in r.stdout, r
+        commands = [(0x4441, 0, 0x100, 0), (0x42ff, 0xffff, 0x102, 0xffff),
+                    (0x4000, 0x4de1, 0x100, 273), (0x4603, 1, 0, 0), (0x3000, 0, 0, 0)]
+        log = struct.pack("<I12x", len(commands)) + b"".join(struct.pack("<4H8x", *cmd) for cmd in commands)
+        ref.write_bytes(b"DSY1" + rec(1, ("cdlog", log)))
+        r = run(exe, "log", str(ref), str(ref), "--saturn-cd", "--list", "5")
+        assert r.returncode == 0 and all(label in r.stdout for label in (
+            "filter=1 mode=0x41", "filter=1 file=2", "FAD=0x004de1 sectors=273",
+            "match-partition=0 miss-filter=1", "Device Connection filter=0")), r
         cap(ref, 1, 20)
         cap(cand, 101, 20, tweak=19)
         r = run(exe, "align", str(ref), str(cand), "--domain", "wram")

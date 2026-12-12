@@ -11,7 +11,56 @@ avant INDEX 01. Le film utilise le pad 3D en port 1 et le pad numérique en port
 Le tag BizHawk 2.2.1 transmet X, Y, Left Shoulder, Right Shoulder dans cet ordre
 à waterbox/ss/input/3dpad.cpp. Conserver cette particularité dans le lecteur BK2.
 
-## État après correction de la piste 2
+## Reprise après routage XA
+
+**Le rejeu atteint les 1 700 trames demandées. Synchronisation non établie.**
+Le BIOS US 1.00a, le CUE complet et le BK2 sans décalage sont conservés.
+La correction de m0boy (`62e66a2`) se trouve dans `../m0boy/targets/saturn/runtime/saturn.h`
+et `saturn_cd.c`. Recompiler deepeel et ses tests ensemble car la taille de
+`SaturnCd` change. Les champs sont reportés dans
+`../sega.saturn.memory.map/cdblock.h` (`3e2ecb4`).
+
+À f1465 (DSY 1466), NiGHTS configure le mode 0x41 sur deux filtres.
+Le filtre 0 accepte le fichier XA 1 sur 315 secteurs depuis 0x4DDF.
+Le filtre 1 accepte le fichier 2 sur 273 secteurs depuis 0x4DE1.
+La commande `4603 0001 0000 0000` relie la sortie négative du premier
+au second. Les partitions 0 et 1 partagent 200 blocs. Les commandes de
+comptage, de calcul de taille, de consultation, de transfert et de
+suppression utilisent maintenant la partition indiquée dans CR3.
+Le test `saturn_cd` entrelace deux fichiers et vérifie aussi le rejet
+hors plage et la suppression indépendante. Le transfert reste limité
+à 2 048 octets par secteur.
+
+Depuis `output/nights`, avec la base locale TASVideos à jour, les commandes
+suivantes reproduisent la capture et le diagnostic.
+
+```sh
+export DEEPEEL_TASDB=$PWD/../../build/tasdb
+dp=../../build-nolto/deepeel
+"$dp" tasdb emu *cue 69997 --id 3810M | grep 'BizHawk 2.2.1 kind=publication id=3810' || exit 1
+DEEPEEL_SAT_PC=1 SATURN_CD_TRACE2=1 "$dp" saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
+  --dsy-run routed-long.dsy --dsy-frames 1700 --dsy-no-image 2>routed-long.log
+"$dp" desync log routed-long.dsy routed-long.dsy --saturn-cd \
+  --only-op 40 --only-op 42 --only-op 44 --only-op 46 --only-op 30 \
+  --from-a 1465 --from-b 1465 --list 16
+"$dp" desync routed-long.dsy xa.dsy --domain wram --from 1465 --show 1
+"$dp" desync routed-long.dsy ref.dsy --domain wram --from 1700 --show 1
+```
+
+Les deux captures locales `firstxa-long.dsy` et `routed-long.dsy` sont
+identiques octet pour octet sur les 1 700 trames.
+
+Par rapport à l’ancienne capture `xa.dsy`, la WRAM haute diverge à
+f1476 dans la fenêtre commençant à f1465. Le lecteur termine les 315
+secteurs à f1600, FAD suivant 0x4F1A. À f1700, le PC vaut 060BF894 et
+270 253 octets de WRAM haute diffèrent de `ref.dsy`. Prochaine vérification,
+dater les premières lectures XA et les premiers décodages dans la référence
+locale 2.2.1. La seule comparaison de la WRAM haute ne donne pas les dates
+de livraison en WRAM basse. Ne pas en déduire un décalage du film.
+
+## Historique après correction de la piste 2, avant routage XA
 
 **Synchronisation non établie.** Avec le BIOS US 1.00a, le CUE complet et
 le film sans décalage, le jeu lit maintenant la seconde piste. Le SH-2
@@ -51,13 +100,36 @@ Le SH-2 s’arrête sur instruction illégale à PC 00000002, PR 060C7142.
 Avec les domaines `sh2` et `wram`, `desync` signale un appel nul possible
 à 060C713E (`JSR @R3`, R3 nul, instruction de délai 04EE).
 
-Prochaine vérification, tracer la boucle à 060C71B0 et l’origine de R14
-avant l’appel. À l’arrêt, R14 vaut 060C9F70. Le code teste le mot long
-à R14+0x40 puis charge R3 depuis R14+0x44. Le premier vaut 72740000
-(fin de la chaîne `cpkd_sys_start`) et le second zéro. Ces mêmes octets
-existent dans la référence à la trame 1479. Il reste à établir pourquoi
-le jeu les interprète comme un descripteur et si la référence emprunte
-ce chemin. Aucun appel n’a été neutralisé.
+### Origine de l’appel nul à la trame 1479
+
+La trace locale du SH-2 à 060C7484 donne deux lectures du nombre de
+bandes Cinepak à R13+8. Pour R13 = 002007D0, R0 vaut 2. Pour R13 =
+00204364, R0 vaut 0. Le code range ce nombre à SP+36 puis le transmet
+dans R4 par l’appel à 060C7716. À 060C7198, R10 prend R4−1. La boucle
+à 060C71B0 parcourt 060C9DF0 + indice × 128 jusqu’à égalité avec R10.
+Avec zéro bande, R10 vaut FFFFFFFF. À l’indice 3, le jeu atteint
+060C9F70. Le mot à +0x40 vaut 72740000 (fin de `cpkd_sys_start`).
+`desync` retrouve le chargement à 060C712E du pointeur nul à 060C9FB4.
+Aucun appel neutralisé.
+
+La capture locale `low.dsy` contient la WRAM basse au deuxième passage
+à 060C7484, enregistrée comme domaine `wram` dans une capture séparée.
+Depuis `output/nights`, le binaire de diagnostic local permet de vérifier
+les correspondances exactes de 2 048 octets.
+
+```sh
+./diag desync sectors low.dsy *02*.bin 1479 1479
+```
+
+Les indices BIN sont relatifs au fichier, préintervalle compris.
+Les secteurs 227 et 230 du fichier XA 2 apparaissent aux offsets 0x1000
+et 0x2000 du tampon vidéo. En concaténant seulement les données des
+secteurs XA 1 (octets 24 à 2071 des 315 secteurs depuis l’indice 225),
+on obtient à 0x4364 `0100030c014000b800020000`, soit deux bandes.
+La RAM observée contient des zéros à cet endroit.
+
+Avant la correction, les commandes de filtre levaient ESEL sans
+configurer le routage et tous les secteurs rejoignaient la même file.
 
 ### Essai de délai CD avant la correction de la piste 2
 

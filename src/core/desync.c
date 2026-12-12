@@ -663,9 +663,26 @@ static void sh2_diagnose(FILE *out, const Rec *r, char side)
     if ((pc == 0 || pc == 2) && !(pr & 1) && call <= ram->len - 4) {
         const uint8_t *op = ram->d + call;
         unsigned reg = op[0] & 15;
-        if ((op[0] >> 4) == 4 && op[1] == 0x0b && !sh2_word(cpu->d + reg * 4))
+        if ((op[0] >> 4) == 4 && op[1] == 0x0b && !sh2_word(cpu->d + reg * 4)) {
             fprintf(out, "  %c frame %u SH-2 possible null call pc=%08x pr=%08x JSR @R%u at %08x R%u=00000000 delay=%02x%02x\n",
                     side, r->frame, pc, pr, reg, pr - 4u, reg, op[2], op[3]);
+            // MOV #disp,R0 / MOV.L @(R0,Rm),Rn pairs ending in a delay-slot load.
+            unsigned base = op[3] >> 4;
+            if (reg && base && base != reg && op[2] < 16 && op[2] != base &&
+                (op[3] & 15) == 14 && call >= 6 && op[-2] == 0xe0) {
+                for (unsigned back = 6; back <= 18 && back <= call; back += 4) {
+                    const uint8_t *load = op - back;
+                    if (load[0] != 0xe0 || load[2] >= 16 || load[2] == base || load[3] != op[3]) break;
+                    if (load[2] != reg) continue;
+                    uint32_t addr = sh2_word(cpu->d + base * 4) + (uint32_t)(int8_t)load[1];
+                    uint32_t off = addr - 0x06000000u;
+                    if (!(off & 3) && off >= 4 && off <= ram->len - 4)
+                        fprintf(out, "    possible R%u source at %08x via R%u slot=%08x value=%08x preceding=%08x\n",
+                                reg, pr - back - 2, base, addr, sh2_word(ram->d + off), sh2_word(ram->d + off - 4));
+                    break;
+                }
+            }
+        }
     }
     // A stopped HLE Write leaves its BupDir on the caller's stack in high RAM.
     if (pc == 0x0007d708u) {
@@ -1138,21 +1155,27 @@ int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32
     long size = fseek(track, 0, SEEK_END) ? -1 : ftell(track);
     rewind(track);
     if (size <= 0 || size % raw || size > 1024L * 1024 * 1024) {
-        fprintf(stderr, "expected a raw MODE1/2352 track up to 1 GiB\n");
+        fprintf(stderr, "expected a raw MODE1 or MODE2/2352 track up to 1 GiB\n");
         fclose(track); return 2;
     }
     unsigned count = size / raw;
-    typedef struct { uint32_t hash, next; uint8_t data[2048]; } Sector;
+    typedef struct { uint32_t hash, next; uint8_t xa, file, channel, data[2048]; } Sector;
     Sector *s = calloc(count + 1, sizeof *s);
     unsigned *head = calloc(buckets, sizeof *head);
     int rc = 2;
     if (!s || !head) goto done;
     for (unsigned i = 1; i <= count; i++) {
         uint8_t buf[raw];
-        if (fread(buf, 1, raw, track) != raw || buf[15] != 1) {
-            fprintf(stderr, "invalid MODE1 sector at LBA %u\n", i - 1); goto done;
+        if (fread(buf, 1, raw, track) != raw || (buf[15] != 1 && buf[15] != 2)) {
+            fprintf(stderr, "invalid raw sector at index %u\n", i - 1); goto done;
         }
-        memcpy(s[i].data, buf + 16, 2048);
+        if (buf[15] == 2) {
+            if ((buf[18] & 32) || memcmp(buf + 16, buf + 20, 4)) continue;
+            s[i].xa = 1;
+            s[i].file = buf[16];
+            s[i].channel = buf[17];
+        }
+        memcpy(s[i].data, buf + (s[i].xa ? 24 : 16), 2048);
         if (!memcmp(s[i].data, s[0].data, 2048)) continue;
         s[i].hash = sector_hash(s[i].data);
         unsigned b = s[i].hash % buckets;
@@ -1176,7 +1199,10 @@ int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32
                 for (unsigned k = head[h % buckets]; k; k = s[k].next) {
                     if (s[k].hash != h || memcmp(p, s[k].data, 2048)) continue;
                     if (old && old->len == m->len && !memcmp(old->d + j, p, 2048)) break;
-                    fprintf(out, "f%u wram+%05x LBA=%u FAD=%u\n", cur.frame, j, k - 1, k + 149);
+                    if (s[k].xa)
+                        fprintf(out, "f%u wram+%05x BIN=%u XA file=%u channel=%u\n",
+                                cur.frame, j, k - 1, s[k].file, s[k].channel);
+                    else fprintf(out, "f%u wram+%05x LBA=%u FAD=%u\n", cur.frame, j, k - 1, k + 149);
                 }
             }
         }
