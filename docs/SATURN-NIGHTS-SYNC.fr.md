@@ -11,7 +11,66 @@ avant INDEX 01. Le film utilise le pad 3D en port 1 et le pad numérique en port
 Le tag BizHawk 2.2.1 transmet X, Y, Left Shoulder, Right Shoulder dans cet ordre
 à waterbox/ss/input/3dpad.cpp. Conserver cette particularité dans le lecteur BK2.
 
-## Reprise du 12 décembre 2026
+## État après correction de la piste 2
+
+**Synchronisation non établie.** Avec le BIOS US 1.00a, le CUE complet et
+le film sans décalage, le jeu lit maintenant la seconde piste. Le SH-2
+s’arrête après 1 478 trames terminées. La trame DSY 1479 contient l’état
+terminal. L’ancienne capture `real2000.dsy` dépassait cet arrêt parce que
+le lecteur ne livrait aucun secteur de la seconde piste.
+
+Depuis `output/nights`, après compilation de deepeel avec m0boy `dfd54ba`
+ou ultérieur, reproduire avec les commandes suivantes.
+
+```sh
+export DEEPEEL_TASDB=$PWD/../../build/tasdb
+dp=../../build-nolto/deepeel
+"$dp" tasdb emu *cue 69997 --id 3810M
+DEEPEEL_SAT_PC=1 SATURN_CD_TRACE2=1 "$dp" saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
+  --dsy-run xa.dsy --dsy-frames 1700 --dsy-no-image 2>xa.log
+"$dp" desync xa.dsy xa.dsy --from 1478 --offset-b 1 --show 1
+```
+
+La piste 1 contient 19 560 secteurs. Avec les 225 secteurs précédant
+INDEX 01 de la piste 2, son premier secteur utile commence au FAD
+19 935 (0x4DDF). Le lecteur omettait la longueur du premier BIN dans
+les adresses des pistes suivantes et limitait les lectures à ce BIN.
+Le transfert MODE2 XA Form 1 prend désormais 2 048 octets à partir de
+l’octet 24. Le premier secteur commence par `FILM`. Le test
+`saturn_mode2` vérifie les adresses et chaque octet pour un BIN commun
+et deux BIN distincts. Le cache de démarrage tient compte du second BIN.
+La lecture des fichiers séparés utilise mmap sous Unix. La prise en
+charge des transferts Form 2 de 2 324 octets reste à faire.
+
+À f1465, m0boy lance la lecture de 315 secteurs au FAD 0x4DDF.
+À f1478, il en reste 306. Les deux rejeux locaux `mode2-long.dsy` et
+`xa.dsy` donnent une WRAM identique sur les 1 479 états enregistrés.
+Le SH-2 s’arrête sur instruction illégale à PC 00000002, PR 060C7142.
+Avec les domaines `sh2` et `wram`, `desync` signale un appel nul possible
+à 060C713E (`JSR @R3`, R3 nul, instruction de délai 04EE).
+
+Prochaine vérification, tracer la boucle à 060C71B0 et l’origine de R14
+avant l’appel. À l’arrêt, R14 vaut 060C9F70. Le code teste le mot long
+à R14+0x40 puis charge R3 depuis R14+0x44. Le premier vaut 72740000
+(fin de la chaîne `cpkd_sys_start`) et le second zéro. Ces mêmes octets
+existent dans la référence à la trame 1479. Il reste à établir pourquoi
+le jeu les interprète comme un descripteur et si la référence emprunte
+ce chemin. Aucun appel n’a été neutralisé.
+
+### Essai de délai CD avant la correction de la piste 2
+
+Une variante locale `seekplay-long.dsy` remplace le délai initial des flux
+par 256 000 unités, quatre périodes de secteur (positionnement et mise en
+tampon) et un terme de distance inspiré de BizHawk 2.2.1. Le LBA 4657
+apparaît à f526 contre f527 dans la référence et f542 auparavant. Le LBA
+16 arrive quatre trames trop tôt. À f1700, il reste 236 700 octets
+différents contre 236 708 auparavant. Ce réglage expérimental n’a pas
+été retenu. `desync timeline` accepte désormais les journaux vides
+non sélectionnés lors de la comparaison de la WRAM.
+
+## Historique du 12 décembre 2026 avant correction de la piste 2
 
 **Privilégier le BIOS US 1.00a pour comparer avec la référence.** La capture
 `real2000.dsy` atteint 2 000 trames sans arrêt. La synchronisation du film
@@ -86,7 +145,7 @@ demandes de sous-canal. Côté m0boy, `cd550.log` montre les flux FAD
 puis 0x12c7 (171 secteurs) dès f534. Le compteur interne du lecteur et
 la capture en fin de trame ont des points de mesure différents.
 
-Prochaine expérience, isoler le délai de positionnement de BizHawk 2.2.1.
+Hypothèse initiale, isoler le délai de positionnement de BizHawk 2.2.1.
 Dans le tag local, `waterbox/ss/cdb.cpp` initialise le compteur à 256 000
 puis ajoute deux périodes de secteur et un terme de distance dans
 `DRIVEPHASE_SEEK_START`. Le modèle courant de `saturn_cd.c` utilise
