@@ -12,10 +12,11 @@ def rec(frame, *blocks):
     return bytes(out)
 
 
-def cap(path, start, frames, tweak=None):
+def cap(path, start, frames, tweak=None, shift=0):
     out = bytearray(b"DSY2")
     for i in range(frames):
-        payload = bytes([(i * 7) & 255]) * 32 + bytes([i, i + 1, i + 2])
+        j = i - shift
+        payload = bytes([(j * 7) & 255]) * 32 + bytes([j & 255, (j + 1) & 255, (j + 2) & 255])
         if tweak is not None and i == tweak:
             payload = payload[:-1] + b"\xee"
         out += rec(start + i, ("wram", payload))
@@ -56,6 +57,15 @@ def main(exe):
         cap(last, 1, 20, tweak=19)
         r = run(exe, "timeline", str(ref), str(last), "--domain", "wram", "--persistent")
         assert r.returncode == 1 and "DIVERGED" in r.stdout, (r.stdout, r.stderr)
+        # phase: the same write one frame earlier or later is a frame-boundary shift, not a divergence
+        early, late = d / "early.dsy", d / "late.dsy"
+        cap(early, 1, 20, shift=1)
+        r = run(exe, "phase", str(ref), str(early), "--domain", "wram")
+        assert r.returncode == 0 and "identical over 20 frame(s) up to the frame boundary" in r.stdout, (r.stdout, r.stderr)
+        assert "boundary-phase write" in r.stdout, r.stdout
+        cap(late, 1, 20, shift=2)
+        r = run(exe, "phase", str(ref), str(late), "--domain", "wram")
+        assert r.returncode == 1 and "persistent frame(s)" in r.stdout, (r.stdout, r.stderr)
 
 
 main(sys.argv[1])

@@ -349,6 +349,118 @@ int dp_desync_align(int argc, char **argv) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------------------------- phase
+// Two emulators stop a movie frame at different points of the same instruction stream: a write that one
+// has already issued is still pending in the other.  A block that differs at frame N is therefore not a
+// divergence when it equals that block at frame N-1 or N+1 on the other side.  What remains is a real state
+// difference; `phase` counts both, so a full run can be declared identical up to the frame boundary.
+typedef struct { DsyReader r; DsyRec f; int got, end; } PhaseStream;
+static int phase_open(PhaseStream *s, const char *path, const char *const *want, int nwant) {
+    memset(s, 0, sizeof *s);
+    if (!dsy_open(&s->r, path, 0)) return 0;
+    s->r.want = want; s->r.nwant = nwant; s->r.check_order = 1; s->r.in_progress = 1;
+    return 1;
+}
+static int phase_next(PhaseStream *s) {
+    if (s->f.b) { dsy_rec_free(&s->f); memset(&s->f, 0, sizeof s->f); }
+    if (s->end) return 0;
+    int r = dsy_next(&s->r, &s->f);
+    if (r == 1) { s->got = 1; return 1; }
+    s->end = 1; s->got = 0;
+    return r < 0 ? -1 : 0;
+}
+static void phase_close(PhaseStream *s) { if (s->f.b) dsy_rec_free(&s->f); dsy_close(&s->r); }
+static int phase_block_eq(const DsyRec *x, const DsyRec *y, const char *name) {
+    const DsyBlk *a = dsy_find(x, name), *b = dsy_find(y, name);
+    return a && b && a->len == b->len && !memcmp(a->d, b->d, a->len);
+}
+
+int dp_desync_phase(int argc, char **argv) {
+    const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0;
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--domain") && i + 1 < argc && nd < 32) domains[nd++] = argv[++i];
+        else if (argv[i][0] != '-' && !pa) pa = argv[i];
+        else if (argv[i][0] != '-' && !pb) pb = argv[i];
+        else { fprintf(stderr, "desync phase: unknown option %s\n", argv[i]); return 2; }
+    }
+    if (!pa || !pb) { fprintf(stderr, "usage: deepeel desync phase REF.dsy CAND.dsy [--domain NAME]...\n"); return 2; }
+    PhaseStream A, B; memset(&A, 0, sizeof A); memset(&B, 0, sizeof B);
+    const char *const *want = nd ? domains : NULL;
+    if (!phase_open(&A, pa, want, nd) || !phase_open(&B, pb, want, nd)) { phase_close(&A); phase_close(&B); return 2; }
+    if (phase_next(&A) < 1 || phase_next(&B) < 1) { phase_close(&A); phase_close(&B); fprintf(stderr, "desync phase: a capture is empty\n"); return 2; }
+    DsyRec a_cur = A.f, a_next = {0}, b_cur = B.f, b_next = {0};  // ownership moves below
+    memset(&A.f, 0, sizeof A.f); memset(&B.f, 0, sizeof B.f);
+    if (phase_next(&A) < 0 || phase_next(&B) < 0) { dsy_rec_free(&a_cur); dsy_rec_free(&b_cur); phase_close(&A); phase_close(&B); return 2; }
+    a_next = A.f; b_next = B.f; memset(&A.f, 0, sizeof A.f); memset(&B.f, 0, sizeof B.f);
+    DsyRec a_prev = {0}, b_prev = {0};
+    long compared = 0, phase_frames = 0, hard_frames = 0, hard_blocks = 0;
+    int first_hard = 0; char first_name[DSY_NAME_MAX] = ""; uint32_t first_frame = 0;
+    while (a_cur.frame && b_cur.frame) {
+        if (a_cur.frame != b_cur.frame) { fprintf(stderr, "desync phase: frame numbering differs (%u/%u)\n", a_cur.frame, b_cur.frame); break; }
+        compared++;
+        int phased = 0, hard = 0;
+        for (unsigned k = 0; k < a_cur.n && k <= b_cur.n; k++) {
+            const DsyBlk *x = &a_cur.b[k];
+            const DsyBlk *y = dsy_find(&b_cur, x->name);
+            if (!y) continue;
+            if (x->len == y->len && !memcmp(x->d, y->d, x->len)) continue;
+            const size_t n = x->len < y->len ? x->len : y->len;
+            const int crc = strlen(x->name) > 4 && !strcmp(x->name + strlen(x->name) - 4, "_crc");
+            if (crc) {
+                // A whole-bank CRC only says that bank moved; the neighbour frame decides whether it is the same move.
+                const int ahead = (a_prev.b && phase_block_eq(&a_prev, &b_cur, x->name)) ||
+                                  (b_prev.b && phase_block_eq(&a_cur, &b_prev, x->name));
+                const int behind = (a_next.frame && phase_block_eq(&a_next, &b_cur, x->name)) ||
+                                   (b_next.frame && phase_block_eq(&a_cur, &b_next, x->name));
+                if (ahead || behind) phased = 1;
+                else {
+                    hard = 1; hard_blocks++;
+                    if (!first_hard) { first_hard = 1; first_frame = a_cur.frame; snprintf(first_name, sizeof first_name, "%s", x->name); }
+                }
+                continue;
+            }
+            const DsyBlk *ap = a_prev.b ? dsy_find(&a_prev, x->name) : NULL; const DsyBlk *an = a_next.frame ? dsy_find(&a_next, x->name) : NULL;
+            const DsyBlk *bp = b_prev.b ? dsy_find(&b_prev, x->name) : NULL; const DsyBlk *bn = b_next.frame ? dsy_find(&b_next, x->name) : NULL;
+            int block_phased = 0, block_hard = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (x->d[i] == y->d[i]) continue;
+                // Byte-level: the same byte written one frame earlier or later on the other core.
+                const int ok = (ap && ap->len == x->len && y->d[i] == ap->d[i]) ||
+                               (an && an->len == x->len && y->d[i] == an->d[i]) ||
+                               (bp && bp->len == y->len && x->d[i] == bp->d[i]) ||
+                               (bn && bn->len == y->len && x->d[i] == bn->d[i]);
+                if (ok) block_phased = 1; else block_hard = 1;
+            }
+            if (block_phased) phased = 1;
+            if (block_hard) {
+                hard = 1; hard_blocks++;
+                if (!first_hard) { first_hard = 1; first_frame = a_cur.frame; snprintf(first_name, sizeof first_name, "%s", x->name); }
+            }
+        }
+        phase_frames += phased;
+        hard_frames += hard;
+        // advance one frame: prev <- cur, cur <- next, next <- read
+        if (a_prev.b) dsy_rec_free(&a_prev);
+        if (b_prev.b) dsy_rec_free(&b_prev);
+        a_prev = a_cur; b_prev = b_cur;
+        a_cur = a_next; b_cur = b_next;
+        memset(&a_next, 0, sizeof a_next); memset(&b_next, 0, sizeof b_next);
+        int ra = phase_next(&A), rb = phase_next(&B);
+        if (ra < 0 || rb < 0) { if (a_cur.b) dsy_rec_free(&a_cur); if (b_cur.b) dsy_rec_free(&b_cur); phase_close(&A); phase_close(&B); return 2; }
+        if (ra > 0) { a_next = A.f; memset(&A.f, 0, sizeof A.f); }
+        if (rb > 0) { b_next = B.f; memset(&B.f, 0, sizeof B.f); }
+    }
+    if (a_prev.b) dsy_rec_free(&a_prev);
+    if (b_prev.b) dsy_rec_free(&b_prev);
+    if (a_cur.b) dsy_rec_free(&a_cur); if (b_cur.b) dsy_rec_free(&b_cur);
+    if (a_next.b) dsy_rec_free(&a_next); if (b_next.b) dsy_rec_free(&b_next);
+    phase_close(&A); phase_close(&B);
+    printf("%ld compared, %ld frame(s) with a boundary-phase write, %ld persistent frame(s)\n", compared, phase_frames, hard_frames);
+    if (first_hard) printf("first persistent difference: frame %u block %s\n", first_frame, first_name);
+    else printf("identical over %ld frame(s) up to the frame boundary\n", compared);
+    return first_hard ? 1 : 0;
+}
+
 int dp_desync_timeline(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0, persistent = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0, extract = -1;
     const char *align_domain = NULL; long max_shift = 0;

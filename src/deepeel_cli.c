@@ -21,6 +21,7 @@ int dp_desync_explain(int argc, char **argv);
 int dp_desync_first(int argc, char **argv);
 int dp_desync_timeline(int argc, char **argv);
 int dp_desync_align(int argc, char **argv);
+int dp_desync_phase(int argc, char **argv);
 int dp_desync_timing(int argc, char **argv);
 int dp_desync_tracecmp(int argc, char **argv);
 int dp_desync_run(int argc, char **argv);
@@ -225,6 +226,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "first")) return dp_desync_first(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
     if (!strcmp(argv[2], "align")) return dp_desync_align(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "phase")) return dp_desync_phase(argc - 3, argv + 3);
     if (!strcmp(argv[2], "trace-cmp")) return dp_desync_tracecmp(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
     if (!strcmp(argv[2], "events")) return dp_desync_ng_events(argc - 3, argv + 3);

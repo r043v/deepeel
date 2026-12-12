@@ -816,6 +816,13 @@ signature, et le décalage le plus voté gagne. Une égalité est refusée (donn
 stationnaires) plutôt que devinée. `deepeel desync timeline REF.dsy CAND.dsy --domain wram --align wram`
 applique ce décalage puis compare le run commun trame par trame.
 
+`deepeel desync phase REF.dsy CAND.dsy --domain NAME` compare bloc par bloc en acceptant un octet
+qui vaut, sur l'autre flux, la trame précédente ou suivante : une écriture à cheval sur la frontière
+de trame n'est pas une divergence. Le rapport sépare ces passes de frontière des écarts persistants.
+Sur le TAS LADX complet (230 990 trames détaillées), les passes de frontière expliquent la trame 5
+et l'essentiel des écarts de registres ; les écarts VRAM 194-210 et WRAM $C22F restent persistants
+et relèvent du calendrier CPU/interruptions du cœur m0boy, hors de la couche de comparaison.
+
 `deepeel desync timeline REF.dsy CAND.dsy --domain NAME --persistent` classe les écarts en
 transitoires (rejoints plus loin) et persistants (encore présents à la dernière trame commune) :
 un écart qui se résorbe n'est pas une désynchronisation de l'état final. Sur le TAS LADX complet

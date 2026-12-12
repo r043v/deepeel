@@ -2,6 +2,15 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.578.0 : comparaison à la frontière de trame
+
+- `desync phase` accepte, octet par octet, une valeur qui est celle de la trame précédente ou
+  suivante sur l'autre flux : une écriture prise d'un côté ou de l'autre de la frontière de trame
+  n'est pas une désynchronisation. Le TAS LADX complet (230 990 trames détaillées) sert de mesure :
+  la trame 5 et la majorité des écarts de registres sont des passes de frontière ; VRAM 194-210 et
+  WRAM `$C22F` restent persistants (calendrier CPU/interruption de m0boy, hors comparateur).
+- Le run complet reste identique en état persistant sur les quinze domaines, trame finale comprise.
+
 ## 0.577.0 : TAS LADX complet sur 230 990 trames
 
 - Le TAS brouillon LADX est rejoué en entier contre la référence Gambatte
