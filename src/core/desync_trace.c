@@ -226,8 +226,132 @@ static int cap_open(Cap *c, const char *path, const char **want, int nwant, int 
 }
 static const Dom *dom_find(const Frame *f, const char *n) { return dsy_find(f, n); }
 
+// ---------------------------------------------------------------------------------------------- auto alignment
+// Captures recorded from different starting points (a reference that begins at movie frame 4400, a candidate that
+// begins at its own frame 1) share no frame number even when they are the same run.  The shift is found on the
+// content of one stable domain: every sampled candidate frame must meet an equal reference frame at the same shift.
+typedef struct { uint32_t frame; uint64_t hash; } AlignFrame;
+static int align_cmp_long(const void *x, const void *y) { const long a = *(const long *)x, b = *(const long *)y; return a < b ? -1 : a > b; }
+
+static uint64_t align_hash(const uint8_t *d, uint32_t n) {
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i = 0; i < n; i++) { h ^= d[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+static int align_collect(const char *path, const char *domain, AlignFrame **out, size_t *n) {
+    DsyReader r;
+    if (!dsy_open(&r, path, 0)) return 0;
+    const char *want[1] = { domain };
+    r.want = want; r.nwant = 1; r.check_order = 1; r.quiet = 1;
+    AlignFrame *v = NULL; size_t k = 0, cap = 0;
+    DsyRec rec = {0};
+    int st;
+    while ((st = dsy_next(&r, &rec)) == 1) {
+        const DsyBlk *b = dsy_find(&rec, domain);
+        if (!b) { fprintf(stderr, "desync align: %s: no %s at frame %u\n", path, domain, rec.frame); dsy_rec_free(&rec); free(v); dsy_close(&r); return 0; }
+        if (k == cap) { cap = cap ? cap * 2 : 256; v = realloc(v, cap * sizeof *v); if (!v) { dsy_rec_free(&rec); dsy_close(&r); return 0; } }
+        v[k].frame = rec.frame; v[k].hash = align_hash(b->d, b->len); k++;
+        dsy_rec_free(&rec);
+    }
+    dsy_close(&r);
+    if (st < 0 || !k) { free(v); return 0; }
+    *out = v; *n = k;
+    return 1;
+}
+
+// Finds the shift S with candidate frame f pairing reference frame f+S on `domain`.  Three consecutive frame
+// hashes name the position: a single frame repeats too often (idle menus, a static picture), three in a row do
+// not.  Every candidate triple votes for the reference frame that carries the same three hashes; the shift with
+// the most votes wins, and an equal runner-up is refused (the content cannot name the origin).
+static uint64_t align_triple(uint64_t x, uint64_t y, uint64_t z) {
+    uint64_t h = x * 0x9e3779b97f4a7c15ull;
+    h ^= y + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    h ^= z + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    return h ? h : 1;
+}
+static int align_streams(const char *pa, const char *pb, const char *domain, long max_shift,
+                         long *out_shift, long *matched, long *overlap) {
+    AlignFrame *a = NULL, *b = NULL; size_t na = 0, nb = 0;
+    if (!align_collect(pa, domain, &a, &na) || !align_collect(pb, domain, &b, &nb)) { free(a); free(b); return 0; }
+    if (na < 3 || nb < 3) { free(a); free(b); fprintf(stderr, "desync align: captures too short for a three-frame signature\n"); return 0; }
+    // open-addressed {(triple hash) -> first reference frame}; first occurrence is enough for a vote
+    size_t cap = 1; while (cap < na * 2) cap <<= 1;
+    uint64_t *key = calloc(cap, sizeof *key);
+    uint32_t *at = calloc(cap, sizeof *at);
+    if (!key || !at) { free(a); free(b); free(key); free(at); return 0; }
+    for (size_t j = 0; j + 2 < na; j++) {
+        const uint64_t h = align_triple(a[j].hash, a[j + 1].hash, a[j + 2].hash);
+        size_t k = (size_t)h & (cap - 1);
+        while (key[k] && key[k] != h) k = (k + 1) & (cap - 1);
+        if (!key[k]) { key[k] = h; at[k] = (uint32_t)j; }
+    }
+    long *votes = malloc((nb - 2) * sizeof *votes); size_t nv = 0;
+    for (size_t i = 0; i + 2 < nb; i++) {
+        const uint64_t h = align_triple(b[i].hash, b[i + 1].hash, b[i + 2].hash);
+        size_t k = (size_t)h & (cap - 1);
+        while (key[k] && key[k] != h) k = (k + 1) & (cap - 1);
+        if (!key[k]) continue;
+        const long s = (long)a[at[k]].frame - (long)b[i].frame;
+        if (max_shift > 0 && labs(s) > max_shift) continue;
+        votes[nv++] = s;
+    }
+    free(key); free(at);
+    if (!nv) { free(a); free(b); free(votes); fprintf(stderr, "desync align: no three-frame signature is shared on %s\n", domain); return 0; }
+    qsort(votes, nv, sizeof *votes, align_cmp_long);
+    size_t best_at = 0, best_n = 0, second_n = 0; long best = votes[0];
+    for (size_t i = 0; i < nv; ) {
+        size_t j = i + 1; while (j < nv && votes[j] == votes[i]) j++;
+        const size_t n = j - i;
+        if (n > best_n) { second_n = best_n; best_n = n; best = votes[i]; best_at = i; }
+        else if (n > second_n) second_n = n;
+        i = j;
+    }
+    (void)best_at;
+    if (best_n == second_n) {
+        free(a); free(b); free(votes);
+        fprintf(stderr, "desync align: several shifts explain %zu signatures each on %s (periodic data)\n", best_n, domain);
+        return 0;
+    }
+    // matched/overlap: sampled frames of the winning shift, as the standalone report promises
+    const size_t step = nb > 512 ? nb / 512 : 1;
+    long match = 0, seen = 0;
+    for (size_t i = 0; i < nb; i += step) {
+        const int64_t target = (int64_t)b[i].frame + best;
+        if (target < (int64_t)a[0].frame || target > (int64_t)a[na - 1].frame) continue;
+        size_t l = 0, h = na;
+        while (l < h) { size_t m = l + (h - l) / 2; if (a[m].frame < (uint32_t)target) l = m + 1; else h = m; }
+        if (l >= na || a[l].frame != (uint32_t)target) continue;
+        seen++; match += a[l].hash == b[i].hash;
+    }
+    free(a); free(b); free(votes);
+    *out_shift = best; *matched = match; *overlap = seen;
+    return 1;
+}
+
+int dp_desync_align(int argc, char **argv) {
+    const char *pa = NULL, *pb = NULL, *domain = NULL; long max_shift = 0;
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--domain") && i + 1 < argc) domain = argv[++i];
+        else if (!strcmp(argv[i], "--max-shift") && i + 1 < argc) max_shift = atol(argv[++i]);
+        else if (argv[i][0] != '-' && !pa) pa = argv[i];
+        else if (argv[i][0] != '-' && !pb) pb = argv[i];
+        else { fprintf(stderr, "desync align: unknown option %s\n", argv[i]); return 2; }
+    }
+    if (!pa || !pb || !domain || max_shift < 0) {
+        fprintf(stderr, "usage: deepeel desync align REF.dsy CAND.dsy --domain NAME [--max-shift N]\n");
+        return 2;
+    }
+    long shift, matched, overlap;
+    if (!align_streams(pa, pb, domain, max_shift, &shift, &matched, &overlap)) return 2;
+    printf("shift %ld: candidate frame f pairs reference frame f%+ld (%ld/%ld sampled frames equal on %s)\n",
+           shift, shift, matched, overlap, domain);
+    return 0;
+}
+
 int dp_desync_timeline(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0, extract = -1;
+    const char *align_domain = NULL; long max_shift = 0;
     uint32_t selected_frame = 0;
     struct { char name[32]; uint32_t lo, hi; } ranges[32]; int nr = 0;
     for (int i = 0; i < argc; i++) {
@@ -248,6 +372,8 @@ int dp_desync_timeline(int argc, char **argv) {
             selected_frame = (uint32_t)frame;
         }
         else if (!strcmp(argv[i], "--extract") && i + 1 < argc) extract = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--align") && i + 1 < argc) align_domain = argv[++i];
+        else if (!strcmp(argv[i], "--max-shift") && i + 1 < argc) max_shift = atol(argv[++i]);
         else if (!strcmp(argv[i], "--range") && i + 1 < argc && nr < 32) {
             char *s = argv[++i], *c1 = strchr(s, ':'), *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
             if (!c2) { fprintf(stderr, "desync timeline: --range DOMAIN:START:STOP\n"); return 2; }
@@ -257,7 +383,13 @@ int dp_desync_timeline(int argc, char **argv) {
         else if (argv[i][0] != '-' && !pb) pb = argv[i];
         else { fprintf(stderr, "desync timeline: unknown option %s\n", argv[i]); return 2; }
     }
-    if (!pa || !pb || !nd || offsets < 0) { fprintf(stderr, "usage: deepeel desync timeline REF.dsy CAND.dsy --domain NAME... [--offsets N] [--range D:START:STOP] [--in-progress] [--sustain N] [--min-diffs M] [--shift S] [--frame N] [--extract OFFSET]\n"); return 2; }
+    if (!pa || !pb || !nd || offsets < 0 || max_shift < 0) { fprintf(stderr, "usage: deepeel desync timeline REF.dsy CAND.dsy --domain NAME... [--align DOMAIN] [--max-shift N] [--offsets N] [--range D:START:STOP] [--in-progress] [--sustain N] [--min-diffs M] [--shift S] [--frame N] [--extract OFFSET]\n"); return 2; }
+    if (align_domain) {   // a common origin found on the content, instead of the record offsets two sessions started from
+        long matched = 0, overlap = 0;
+        if (selected_frame) { fprintf(stderr, "desync timeline: --align and --frame are exclusive\n"); return 2; }
+        if (!align_streams(pa, pb, align_domain, max_shift, &shift, &matched, &overlap)) return 2;
+        fprintf(stderr, "timeline: aligned on %s: shift %ld, %ld/%ld sampled frames equal\n", align_domain, shift, matched, overlap);
+    }
     if (selected_frame && (shift > (long)selected_frame ||
                            shift < (int64_t)selected_frame - UINT32_MAX)) {
         fprintf(stderr, "desync timeline: candidate frame outside the capture frame range\n");
@@ -266,7 +398,7 @@ int dp_desync_timeline(int argc, char **argv) {
     const uint32_t candidate_frame = selected_frame - (uint32_t)shift;
     Cap ca, cb;
     // A selected pair can be compared even when neither capture is movie-aligned.
-    const int version = selected_frame ? 0 : '2';
+    const int version = selected_frame || align_domain ? 0 : '2';
     if (!cap_open(&ca, pa, domains, nd, in_progress, version) ||
         !cap_open(&cb, pb, domains, nd, in_progress, version)) return 2;
     ca.allow_empty = cb.allow_empty = selected_frame != 0;

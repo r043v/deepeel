@@ -21,6 +21,10 @@ PLATFORMS = [  # name, glob, command builder
     ("Game Gear", "fix_*.gg", lambda rom, t, m: [exe, "z80", "explore", "gg", rom, "--text", t, "--map", m]),
     ("SG-1000", "fix_*.sg", lambda rom, t, m: [exe, "z80", "explore", "sg", rom, "--text", t, "--map", m]),
     ("MSX", "fix_*.msx", lambda rom, t, m: [exe, "z80", "explore", "msx", rom, "--text", t, "--map", m]),
+    ("Neo Geo Pocket", "fix_ngp_*.ngp", lambda rom, t, m: [exe, "ngp", "explore", rom, "--text", t, "--map", m]),
+    ("GP32", "fix_gp32_*.gxb", lambda rom, t, m: [exe, "gp32", "explore", rom, "--text", t, "--map", m, "--code", m + ".code"]),
+    ("Saturn", "fix_saturn*.iso", lambda rom, t, m: [exe, "saturn", "explore", rom, "--text", t, "--map", m]),
+    ("DOS", "fix_dos.exe", lambda rom, t, m: [exe, "dos", "explore", rom, "--text", t, "--map", m]),
 ]
 
 def parse(text, mapfile):

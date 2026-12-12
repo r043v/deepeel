@@ -1,0 +1,53 @@
+# Auto-alignment of captures whose recording origins differ: the shift is found on the content of one
+# domain, then `timeline --align` compares the common run frame by frame.  Synthetic captures only.
+import struct, subprocess, sys, tempfile
+from pathlib import Path
+
+
+def rec(frame, *blocks):
+    out = bytearray(struct.pack("<IH", frame, len(blocks)))
+    for name, data in blocks:
+        n = name.encode()
+        out += bytes([len(n)]) + n + struct.pack("<I", len(data)) + data
+    return bytes(out)
+
+
+def cap(path, start, frames, tweak=None):
+    out = bytearray(b"DSY2")
+    for i in range(frames):
+        payload = bytes([(i * 7) & 255]) * 32 + bytes([i, i + 1, i + 2])
+        if tweak is not None and i == tweak:
+            payload = payload[:-1] + b"\xee"
+        out += rec(start + i, ("wram", payload))
+    path.write_bytes(out)
+
+
+def run(exe, *args):
+    return subprocess.run([exe, "desync", *args], text=True, capture_output=True)
+
+
+def main(exe):
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        ref, cand = d / "ref.dsy", d / "cand.dsy"
+        cap(ref, 1, 20)
+        cap(cand, 101, 20, tweak=19)
+        r = run(exe, "align", str(ref), str(cand), "--domain", "wram")
+        assert r.returncode == 0 and "shift -100" in r.stdout and "19/20" in r.stdout, (r.stdout, r.stderr)
+        r = run(exe, "timeline", str(ref), str(cand), "--domain", "wram", "--align", "wram", "--sustain", "2")
+        assert r.returncode == 1, (r.stdout, r.stderr)
+        assert "aligned on wram: shift -100" in r.stderr, r.stderr
+        assert "f20 wram: 1 bytes" in r.stdout, r.stdout
+        assert "frames with differences by domain: wram=1" in r.stdout, r.stdout
+        # a shift outside the searched range is not silently accepted
+        r = run(exe, "align", str(ref), str(cand), "--domain", "wram", "--max-shift", "50")
+        assert r.returncode != 0 and "signature" in r.stderr, (r.stdout, r.stderr)
+        # an idle domain (every frame equal) cannot name a shift
+        idle_a, idle_b = d / "a.dsy", d / "b.dsy"
+        cap(idle_a, 1, 10)
+        cap(idle_b, 1, 10)
+        r = run(exe, "align", str(idle_a), str(idle_b), "--domain", "wram")
+        assert r.returncode == 0 and "shift 0" in r.stdout, (r.stdout, r.stderr)
+
+
+main(sys.argv[1])

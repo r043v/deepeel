@@ -2785,7 +2785,11 @@ static ArSystem ar_detect(const char *path) {
     char ext[8] = ""; if (dot && (!slash || dot > slash) && strlen(dot) < sizeof ext) for (size_t i = 0; dot[i]; i++) ext[i] = (char)tolower((unsigned char)dot[i]);
     if (!strcmp(ext, ".zip")) return ng_cart_verify(path) ? AR_NEOGEO : AR_NONE;
     if (n >= 4 && !memcmp(h, "NES\x1a", 4)) return AR_NES;
-    if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc")) return AR_SNES;
+    if (!strcmp(ext, ".sfc") || !strcmp(ext, ".smc") || !strcmp(ext, ".swc")) return AR_SNES;
+    // A Saturn disc's header sits at offset 16 of its first sector: a plain .iso/.bin/.mdf names the console by its
+    // bytes, never by an ambiguous extension (a Mega Drive .bin keeps its own header path below).
+    if (n >= 32 && !memcmp(h + 16, "SEGA SEGASATURN ", 16) &&
+        (!strcmp(ext, ".iso") || !strcmp(ext, ".bin") || !strcmp(ext, ".mdf"))) return AR_SATURN;
     if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
     if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
     if (!strcmp(ext, ".nes")) return AR_NES;

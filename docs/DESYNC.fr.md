@@ -806,6 +806,16 @@ Résultat vérifié en DSY2 sur *Illusion of Gaia (USA)* / 859M :
   f18000..f21735 et f21841..f22500 (`max_wram = 72` octets transitoires de
   pile pendant l'upload f21750, `a_noecho = 1` = uniquement `$00F3` DSP).
 
+### Alignement automatique de deux captures
+
+Deux captures d'un même film n'ont pas forcément la même origine de numérotation (une référence qui
+commence à la trame 4400, un candidat qui part de sa propre trame 1). `deepeel desync align REF.dsy
+CAND.dsy --domain wram` cherche le décalage sur le contenu : trois empreintes de trame consécutives
+forment une signature, chaque trame candidate vote pour la trame de référence qui porte la même
+signature, et le décalage le plus voté gagne. Une égalité est refusée (données périodiques ou
+stationnaires) plutôt que devinée. `deepeel desync timeline REF.dsy CAND.dsy --domain wram --align wram`
+applique ce décalage puis compare le run commun trame par trame.
+
 ## Enregistreur de vol générique et détecteur de divergence écran (`flightrec`)
 
 `src/explore/flightrec.h` / `flightrec.c` équipe désormais le noyau générique

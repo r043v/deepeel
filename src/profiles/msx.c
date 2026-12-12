@@ -8,6 +8,7 @@ const DpPlatInfo dp_info_msx = {
     .cli = { "z80", "explore", "msx" },
     .systems = "MSX",
     .exts = " .rom .mx1 .mx2 ",
+    .native_system = "msx",
     .wram_base = 0xC000,
     .has_wram = 1,
     .explore = X_Z80,

@@ -68,9 +68,11 @@ mode, random pad runs restarted from snapshots) into `<name>.deepeel/`, then
 recompiles the game with the m0boy recompiler linked into it, trains the build
 on those snapshots (PGO) and writes `<name>.deepeel/build/`. The campaign ends at exhaustion, on Ctrl-C
 or a closed window (the build then follows), after `--time` seconds, or after
-15 minutes without a new ROM byte. The automatic build exists for GB/GBC, NES,
-PC Engine, Mega Drive, SG-1000/GG/SMS/MSX and NGP; snapshot training only for
-GB/GBC and NES so far, the others train on their first minute.
+15 minutes without a new ROM byte. The automatic build covers every campaign platform except DOS (which has a
+runtime but no x86 recompiler); the system a console is built as is one field of
+the platform registry (`src/profiles/`), not a list in the command. Snapshot
+training exists for GB/GBC and NES so far, the others train on their first
+minute.
 
 `--tas` takes a movie file or a TASVideos id (`5863M`, `9135S`) on every console.
 A movie of another console or of another ROM is refused (`--tas-any-rom` overrides
@@ -95,6 +97,8 @@ declares its domains). `deepeel desync pack` rewrites any capture (DSY1/DSY2,
 including the Lua/C#/Python dumps of reference emulators) into this layout;
 `desync log` compares ordered event journals (CD commands, IRQs) and
 `desync image` extracts RGB888 video frames to align two runs frame by frame.
+`desync align REF CAND --domain wram` finds the frame shift between two captures whose recording
+origins differ (three-frame signatures), and `desync timeline --align wram` compares the aligned run.
 When syncing a TAS, the **compatibility patches** (`profiles/compat/`,
 `tools/` emulator patches) between m0boy and the source emulator of the TAS
 movie are applied: the replay has to accept the movie the way its emulator

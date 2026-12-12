@@ -9,6 +9,7 @@ const DpPlatInfo dp_info_ngp = {
     .systems = "NGP",
     .exts = " .ngp .ngc .ngd ",
     .infer_exts = " .ngp .ngc ",
+    .native_system = "ngp",
     .bh_core = "ngp",
     .bh_wbx = "ngp",
     .bh_label = "BizHawk NeoPop",

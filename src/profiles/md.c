@@ -9,6 +9,7 @@ const DpPlatInfo dp_info_md = {
     .systems = "Genesis",
     .exts = " .md .gen .bin .smd ",
     .infer_exts = " .gen .md .smd ",
+    .native_system = "megadrive",
     .bh_core = "gen",
     .bh_wbx = "gpgx",
     .bh_label = "BizHawk Genesis Plus GX",

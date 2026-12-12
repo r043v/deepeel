@@ -6,7 +6,8 @@ const DpPlatInfo dp_info_gp32 = {
     .id = "gp32",
     .cli = { "gp32", "explore" },
     .exts = " .fxe .gxb .zpk ",
-    .infer_exts = " .gp32 .fxe ",
+    .infer_exts = " .gp32 .fxe .gxb .zpk ",
+    .native_system = "gp32",
     .map_opt = "--code", .map_ext = ".code",
     // a frame is about a million instructions; dense ARM encoding makes speculative disassembly noise; the SoC
     // takes an interrupt at once, so there is one delivery point

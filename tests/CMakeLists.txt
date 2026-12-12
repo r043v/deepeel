@@ -31,6 +31,10 @@ add_executable(test_registry test_registry.c)
 target_link_libraries(test_registry PRIVATE deepeel_sega)
 add_test(NAME registry COMMAND test_registry)
 
+add_executable(test_platforms test_platforms.c)
+target_link_libraries(test_platforms PRIVATE deepeel_core)
+add_test(NAME platforms_registry COMMAND test_platforms)
+
 
 
 
@@ -351,6 +355,11 @@ add_test(NAME lr_play_cli COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/lr_play_cli.sh 
 add_test(NAME mapwin_cli COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/mapwin_cli.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_bankdata.gb)
 add_test(NAME campaign_fixtures COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/campaign_fixtures.py ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/campaign.md --smoke)
 set_tests_properties(campaign_fixtures PROPERTIES TIMEOUT 1800)
+if(NOT WIN32)   # the native chain runs m0boy's host toolchain
+  add_test(NAME native_chain COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/native_chain.sh $<TARGET_FILE:deepeel> 2
+           ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp)
+  set_tests_properties(native_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900 RUN_SERIAL TRUE)
+endif()
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)
 add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
 set_tests_properties(nes_cov PROPERTIES FIXTURES_REQUIRED fixtures)
@@ -800,6 +809,7 @@ set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME desync_run_opts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_run_opts.py $<TARGET_FILE:deepeel>)
+add_test(NAME desync_align COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_align.py $<TARGET_FILE:deepeel>)
 add_test(NAME desync_tracecmp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_tracecmp.py $<TARGET_FILE:deepeel>)
 
 add_executable(test_flightrec test_flightrec.c)

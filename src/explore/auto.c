@@ -1837,6 +1837,13 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     }
     plat = dp_platform_find(platform);
     if (!plat || !plat->exts) { fprintf(stderr, "deepeel auto: no campaign for platform %s\n", platform); return 2; }
+    // The coverage union is indexed by ROM bytes.  Its size is the program image's, known before any child runs for
+    // every platform whose file is the image.  Neo Geo coverage indexes the assembled cartridge (a zip holds several
+    // ROMs) and a Saturn disc is a container the image walk owns: those discover their size from the children.
+    if (!rom_size && strcmp(platform, "neogeo") && strcmp(platform, "saturn")) {
+        struct stat sb;
+        if (!stat(rom, &sb) && S_ISREG(sb.st_mode) && sb.st_size > 0) rom_size = (size_t)sb.st_size;
+    }
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     long cap = ncpu > CAMP_SPARE_CPUS ? ncpu - CAMP_SPARE_CPUS : 1;   // one worker per core, all at the lowest priority

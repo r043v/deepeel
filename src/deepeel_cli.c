@@ -4,6 +4,7 @@
 #include "deepeel.h"
 #include "core/dputil.h"
 #include "core/dpmasks.h"
+#include "core/platforms.h"
 #include "explore/auto.h"
 #include "m0boy/build.h"
 #include <errno.h>
@@ -18,6 +19,7 @@
 int dp_desync_explain(int argc, char **argv);
 int dp_desync_first(int argc, char **argv);
 int dp_desync_timeline(int argc, char **argv);
+int dp_desync_align(int argc, char **argv);
 int dp_desync_timing(int argc, char **argv);
 int dp_desync_tracecmp(int argc, char **argv);
 int dp_desync_run(int argc, char **argv);
@@ -123,16 +125,21 @@ static int cmd_scout_run(char **a) {
 }
 
 // The end of `deepeel ROM`: the game is recompiled from this coverage, the build trained on the snapshots and packed.
+// Which consoles have a native chain, and the m0boy system name each one is built as, is one field of the platform
+// registry (src/profiles): this function knows no platform.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
-    static const char *const known[] = { "gb", "gbc", "nes", "pce", "md", "sg", "gg", "sms", "msx", "ngp", "ws", "snes", "gp32", "saturn", "neogeo" };
-    size_t i = 0;
-    while (i < sizeof known / sizeof *known && strcmp(platform, known[i])) i++;
-    if (i == sizeof known / sizeof *known) { fprintf(stderr, "deepeel: no automatic build for %s yet; coverage is in %s/\n", platform, outdir); return 0; }
+    const DpPlatInfo *info = dp_platform_find(platform);
+    if (!info || !info->native_system) {
+        fprintf(stderr, "deepeel: no native recompiler for %s; coverage is in %s/\n", platform, outdir);
+        return 0;
+    }
     char out[1100]; snprintf(out, sizeof out, "%s/build", outdir);   // everything the run produces stays in <game>.deepeel/
     fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);
     fflush(NULL);
     unsetenv("M0_COVERAGE");   // the campaign is over: the training runs of the build report nothing
-    const M0BuildRequest request = { .coverage_only = 1, .rom = rom, .coverage_dir = outdir, .out = out, .pgo = 1 };
+    const M0BuildRequest request = { .rom = rom, .system = info->native_system, .coverage_dir = outdir, .out = out,
+                                     .pgo = 1, .coverage_only = 1 };
+    (void)name;
     return m0recomp_build(&request, NULL);
 }
 
@@ -166,6 +173,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "spins")) return dp_desync_spins(argc - 3, argv + 3);
     if (!strcmp(argv[2], "first")) return dp_desync_first(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "align")) return dp_desync_align(argc - 3, argv + 3);
     if (!strcmp(argv[2], "trace-cmp")) return dp_desync_tracecmp(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
     if (!strcmp(argv[2], "events")) return dp_desync_ng_events(argc - 3, argv + 3);

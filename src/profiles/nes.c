@@ -9,6 +9,7 @@ const DpPlatInfo dp_info_nes = {
     .systems = "NES",
     .exts = " .nes ",
     .infer_exts = " .nes ",
+    .native_system = "nes",
     .bh_core = "nes",
     .bh_label = "BizHawk NesHawk",
     .bh_extra = "",
