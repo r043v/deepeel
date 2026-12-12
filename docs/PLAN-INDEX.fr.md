@@ -156,3 +156,12 @@ sondes. Toutes les lignes de piste portent le suffixe `suspect`.
 Les ensembles peuvent se recouper. Le plafond de 512 essais est toujours
 atteint sur Mystic Quest. La prochaine mesure doit porter sur les gains
 naturels après relecture en campagne, à budget comparable.
+
+### Scouts natifs et stagnation
+
+Sur Super Mario Land 2, 18 rapports de scouts identiques malgré des
+palettes différentes. Deux essais isolés de trois secondes avec la même
+graine et 120 puis 1 800 trames entre états ont aussi produit les mêmes
+16 adresses. Une palette différente ne prouve aucune progression. Le
+superviseur mesure le gain à la fusion du rapport et cesse les relances
+au premier passage sans nouveau code. Voir GB-HISTORIQUE.fr.md.

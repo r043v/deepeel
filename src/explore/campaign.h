@@ -71,6 +71,7 @@
 #define CAMP_POST_ATTRACT_STALL 7200   /* 2 min without progress during the ending */
 
 /* ---- machine load ---- */
+#define CAMP_LAYOUT_HOLD_SECS  30       /* the live window keeps its column count this long before it shrinks */
 #define CAMP_SPARE_CPUS        0        /* cores left without a worker: none, every child runs at the lowest priority */
 #define CAMP_RAM_RESERVE_DIV   4        /* memory left to the machine: 1/4 of the RAM ... */
 #define CAMP_RAM_RESERVE_MIN   (3072ull << 20)   /* ... and this much at least; under half of it the newest child is killed and re-queued */
@@ -85,7 +86,7 @@
 
 /* Native scout: the game recompiled during the campaign, playing from its snapshots. */
 #define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
-#define CAMP_SCOUT_SECS       300       /* one scout run */
+#define CAMP_SCOUT_SECS        60       /* one scout run */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
 
 /* ---- queues and disk ---- */

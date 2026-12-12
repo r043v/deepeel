@@ -31,7 +31,7 @@ void stack_compact(Stack *s) {
     size_t n = 0;
     for (size_t i = 0; i < s->nt; i++) {
         const Task *t = &s->tk[i];
-        if (t->done && !t->cut && !is_film(t)) { s->played[tech_of(t->kind)]++; continue; }
+        if (t->done && !t->cut && !is_film(t)) { if (t->kind != K_SCOUT) s->played[tech_of(t->kind)]++; continue; }
         if (n != i) s->tk[n] = *t;
         n++;
     }
@@ -79,6 +79,8 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
     for (size_t i = 0; i < s->ng * STACK_REGIONS; i++) s->region[i].active = 0;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
+        if (t->kind == K_SCOUT) continue;
+        if (t->kind == K_IDLE && !t->snap[0]) { t->done = 1; continue; }
         const int waiting = !t->pid && !t->done;
         if (is_film(t) && waiting && !film) film = t;
         if (!is_film(t) && !t->target_only && waiting && (t->kind != K_FORK || forks_ok)) other = 1;
@@ -102,7 +104,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
     int floor = -1;
     if (s->launches % CAMP_FLOOR_EVERY == CAMP_FLOOR_EVERY - 1) {
         int have[STACK_TECHS] = { 0 };
-        for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (!is_film(t) && !t->target_only && !t->pid && !t->done &&
+        for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (t->kind != K_SCOUT && !is_film(t) && !t->target_only && !t->pid && !t->done &&
                 (t->kind != K_IDLE || idle < CAMP_IDLE_PARALLEL)) have[tech_of(t->kind)] = 1; }
         for (int k = 0; k < STACK_TECHS; k++) if (have[k] && (k != 2 || forks_ok) && (floor < 0 || s->picked[k] < s->picked[floor])) floor = k;
     }
@@ -111,7 +113,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
     const int target_slot = target_every && targeting < target_cap;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
-        if (is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok) ||
+        if (t->kind == K_SCOUT || is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok) ||
             (t->kind == K_IDLE && idle >= CAMP_IDLE_PARALLEL)) continue;
         const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
         // A productive continuation competes with new snapshots in already
@@ -198,7 +200,7 @@ int stack_save(const Stack *s, const char *path) {
     for (size_t i = 0; i < s->nt; i++) {
         const Task *t = &s->tk[i];
         const int done = t->done && !t->cut;
-        if (t->scout || (done && !is_film(t))) continue;   // played items are in the coverage and the statistics; scouts are rebuilt
+        if (t->kind == K_SCOUT || (done && !is_film(t))) continue;   // played items are in the coverage and the statistics; scouts are rebuilt
         fprintf(f, "task\t%d\t%d\t%u\t%u\t%u\t%zu\t%u\t%u\t%d\t%s\t%s\t%d\n", t->kind, done, t->frame, t->pass, t->first, t->score, t->depth, t->key, t->shrink, s->name[t->movie], t->snap, t->target_only);
     }
     if (fflush(f) || ferror(f)) { fclose(f); remove(tmp); return 0; }
@@ -237,7 +239,7 @@ size_t stack_load(Stack *s, const char *path) {
         else if (!strcmp(v[0], "region") && (n == 5 || n == 6)) { const int g = group_of(s, v[4]), i = atoi(v[1]); if (g >= 0 && i >= 0 && i < STACK_REGIONS) s->region[(size_t)g * STACK_REGIONS + i] = (StackRegion){ atof(v[2]), atof(v[3]), n == 6 ? (unsigned)strtoul(v[5], NULL, 10) : 0, 0 }; }
         else if (!strcmp(v[0], "task") && (n == 12 || n == 13)) {
             const int kind = atoi(v[1]), g = group_of(s, v[10]); struct stat sb;
-            if (kind <= 0 || kind >= K_KINDS || g < 0 || (v[11][0] && stat(v[11], &sb))) { lost++; continue; }
+            if (kind <= 0 || kind >= K_SCOUT || (kind == K_IDLE && !v[11][0]) || g < 0 || (v[11][0] && stat(v[11], &sb))) { lost++; continue; }
             Task *t = stack_add(s, kind, g); if (!t) { lost++; continue; }
             t->done = atoi(v[2]); t->frame = (unsigned)strtoul(v[3], NULL, 10); t->pass = (unsigned)strtoul(v[4], NULL, 10); t->first = (unsigned)strtoul(v[5], NULL, 10);
             t->score = (size_t)strtoull(v[6], NULL, 10); t->depth = (unsigned)strtoul(v[7], NULL, 10); t->key = (unsigned)strtoul(v[8], NULL, 10); t->shrink = atoi(v[9]);

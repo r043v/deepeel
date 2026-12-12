@@ -79,6 +79,8 @@ static int cmd_scout_run(char **a) {
         close(fd[0]);
         char n[16]; snprintf(n, sizeof n, "%d", fd[1]);
         setenv("M0_SCOUT_FD", n, 1); setenv("M0_TRAIN_STATES", states, 1);
+        // Give the game time to leave menus between snapshot restores.
+        setenv("M0_TRAIN_FRAMES", "1800", 0);
         setenv("M0_SCOUT_SECS", a[5], 1); setenv("M0_TRAIN_SEED", a[6], 1);
         setenv("M0_TURBO", "1", 1); setenv("SDL_VIDEODRIVER", "dummy", 1); setenv("SDL_AUDIODRIVER", "dummy", 1);
         if (chdir(snaps)) _exit(126);   // whatever the game writes stays in the campaign
@@ -130,14 +132,14 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
     fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);
     fflush(NULL);
     unsetenv("M0_COVERAGE");   // the campaign is over: the training runs of the build report nothing
-    const M0BuildRequest request = { .rom = rom, .coverage_dir = outdir, .out = out, .pgo = 1 };
+    const M0BuildRequest request = { .coverage_only = 1, .rom = rom, .coverage_dir = outdir, .out = out, .pgo = 1 };
     return m0recomp_build(&request, NULL);
 }
 
 // deepeel scout-build ROM COVERAGE_DIR OUT: the quick build of a native scout; OUT/program names the binary.
 static int cmd_scout_build(char **a) {
     unsetenv("M0_COVERAGE");
-    const M0BuildRequest request = { .rom = a[0], .coverage_dir = a[1], .out = a[2] };
+    const M0BuildRequest request = { .coverage_only = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
     char path[1200]; snprintf(path, sizeof path, "%s/program", a[2]);

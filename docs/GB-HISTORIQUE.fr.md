@@ -2,6 +2,33 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Plus d'analyse statique dans m0boy, fenêtre stable, carte de chaleur
+
+- m0boy ne fait plus aucune analyse statique : GB, NES et PCE compilent
+  uniquement la couverture de deepeel (un `.cov` absent arrête la construction).
+  `--meta-static` et tous les `--*-sweep` sont refusés par `m0recomp` ; la
+  marche d'accessibilité NES/PCE est coupée en permanence.
+- Fenêtre live : le nombre de colonnes de tuiles suit un compte retenu (il
+  monte tout de suite, ne descend qu'après 30 s à un niveau plus bas), donc
+  plus de va-et-vient 3 ↔ 4 colonnes quand un worker n'a pas de trame un instant.
+- Le PNG de couverture de la campagne porte enfin la carte de chaleur : l'union
+  fusionne la section `HIT1` des enfants (maximum) et l'écrit dans le PNG.
+
+## Fin des relances de scouts sans gain
+
+L’attract assure l’attente depuis le démarrage. Une tâche `idle` exige
+un snapshot, y compris à la reprise. Les anciennes tuiles `idle boot`
+désignaient les scouts natifs, qui jouent à la manette depuis une liste
+d’états. Leur tuile affiche désormais `scout`, le temps écoulé et la cadence.
+Ils ne consomment plus le quota d’attente et ont leur propre compteur.
+
+La campagne autorise un scout à la fois pendant 60 secondes. Après
+65 secondes, le superviseur arrête le groupe si le jeu ne rend plus
+la main. Une passe sans nouveau code, interrompue ou en échec met fin aux
+passes natives pour cette campagne. Les autres techniques continuent.
+Le jeu natif dispose par défaut de 1 800 trames entre restaurations
+(`M0_TRAIN_FRAMES` permet de changer ce réglage).
+
 ## Pistes suspectes dans le noyau commun
 
 Les lignes `H` (trou de table), `I` (lecture du clone) et `J` (changement
