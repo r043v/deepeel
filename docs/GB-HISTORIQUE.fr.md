@@ -2,6 +2,32 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — diagnostic du rejeu de NiGHTS
+
+- Sur des captures contenant `sh2` et `wram`, `desync` reconnaît la boucle
+  d’attente de CHCR0 ou CHCR1 après huit comparaisons identiques ou à la
+  première divergence. Il indique le PC, le canal et le registre à examiner.
+- En cas d’arrêt dans la table BUP simulée, la capture Saturn indique
+  l’entrée, le PC, PR et R4. Pour un CUE avec identifiant TASVideos explicite,
+  `tasdb emu` cherche aussi sur les autres fichiers du disque si la première
+  piste ne donne aucun résultat. Voir le [suivi de NiGHTS](SATURN-NIGHTS-SYNC.fr.md).
+
+## 0.586.0 : oracle VBA-RR sans SDL, motifs d'allumage V8
+
+- Nouveau patch [vba_rr_dsy.patch](../tools/vba_rr_dsy.patch) et script
+  [vba_rr_build.sh](../tools/vba_rr_build.sh) : VBA-RR est construit sans SDL et
+  capture un DSY2 par trame à partir des masques de `desync masks`. Le binaire
+  est reproductible sur un clone propre (DSY2 identique octet pour octet).
+- Le profil VBA V8 de m0boy complète les conventions d'allumage mesurées :
+  OAM `$FF` et SRAM `$FF` (WRAM `$FF`/`$0F` et HRAM `$FF` existaient déjà).
+  Sur Super Mario Land 2 (film 2651M), la trame 1 devient identique sur tous
+  les domaines.
+- Première divergence réelle DMG identifiée : trame 79, variables HRAM
+  `$FF80/$FF81 = 08/00` et `$FF9B = 19/01`, puis SRAM trame 80 et WRAM trame
+  293. La synchronisation CGB (Link's Awakening DX 3102S) diverge dès la
+  trame 1 (WRAM et `A = 8F/90`). Contexte et reproduction dans
+  [GB-VBARR.fr.md](GB-VBARR.fr.md).
+
 ## 0.585.0 : limite DOS consignée, test natif DOS bout en bout
 
 - `docs/DOS.fr.md` consigne la seule exception de la chaîne ROM → binaire :

@@ -788,7 +788,7 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
     // BizHawk (Gambatte) powers a cartridge up with blank battery RAM
     // filled with $FF: games that read their save slot (Mario Land 2)
     // branch on it, so a zeroed RAM replays another game
-    if ((tas->recorder == DP_TAS_REC_BIZHAWK || (tas->recorder == DP_TAS_REC_VBA && tas->recorder_rev == 0 && !getenv("DEEPEEL_TAS_NOINIT"))) && mach->api->eram)
+    if ((tas->recorder == DP_TAS_REC_BIZHAWK || (tas->recorder == DP_TAS_REC_VBA && !getenv("DEEPEEL_TAS_NOINIT"))) && mach->api->eram)
         memset(mach->api->eram, 0xFF, dp_gbl_variant_eram[mach->api->variant]);
     // VBA-rr's V8 core (VBM minor version 1) powers WRAM up with a fixed
     // pattern ($FF x8 / $0F x8, blocks of $800 alternating), HRAM with $FF
@@ -798,6 +798,7 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
         for (int i = 0; i < 0x2000; i++)
             mach->api->wram[i] = (((i >> 3) ^ (i >> 11)) & 1) ? 0x0F : 0xFF;
         memset(mach->api->hram, 0xFF, 0x7F);
+        memset(mach->api->oam, 0xFF, 0xA0);   // V8 powers OAM with $FF (measured on the headless harness)
     }
     // BizHawk's Gambatte starts from a fixed power-on RAM dump, not zeros
     if (tas->recorder == DP_TAS_REC_BIZHAWK && tas->gambatte &&
