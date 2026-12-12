@@ -40,10 +40,59 @@ répertoire du film. Le vieux script `run.sh` force encore la source.
 | 600 | 8 356 |
 | 1 700 | 236 708 |
 
-Ces écarts fluctuent dès le démarrage. À examiner ensuite, les transferts
-CD autour des trames 500–501, en comparant plusieurs trames voisines et
-les secteurs effectivement lus. Le faible écart à 500 ne valide aucun
-décalage constant. La référence expérimentale ne contient que la WRAM haute.
+### Transferts CD aux trames 490 à 550
+
+Depuis `output/nights`, avec les variables ci-dessus, comparer les fins de
+trame sans décalage. La plage est inclusive.
+
+```sh
+for f in real2000 ref; do
+  "$dp" desync sectors "$f.dsy" *01*.bin 490 550
+done
+SATURN_CD_TRACE2=1 "$dp" saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
+  --dsy-run cd550.dsy --dsy-frames 550 --dsy-no-image 2>cd550.log
+```
+
+`desync sectors` cherche à chaque position de `wram` les 2 048 octets
+utiles d’un secteur MODE1/2352 de la première piste (1 Gio maximum).
+Il ignore les secteurs entièrement nuls et les contenus déjà présents au
+même endroit à la trame précédente. Les LBA sont relatifs au début du
+fichier, avec FAD = LBA + 150. Plusieurs secteurs peuvent correspondre.
+
+| LBA | Décalage WRAM | Référence | deepeel | Retard en trames |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 0x66618 | 497 | 497 | 0 |
+| 24 | 0x66618 | 503 | 507 | 4 |
+| 4657 | 0x02000 | 527 | 542 | 15 |
+| 4658 | 0x02800 | 527 | 542 | 15 |
+
+Une correspondance ne prouve pas une lecture. Par exemple, le LBA 18350
+contient 2 047 zéros et correspond à la WRAM à +0xff012 en trame 511
+de la référence, sans lecture de ce secteur dans la fenêtre. Un tampon
+réécrit plusieurs fois pendant une trame masque aussi des lectures.
+
+Sur les 61 trames de 490 à 550, `desync --domain wram` retrouve à l’identique
+la WRAM de chaque capture initiale dans son propre rejeu instrumenté
+(`real2000.dsy` contre `cd550.dsy`, `ref.dsy` contre `trace.dsy`).
+
+Dans la référence locale, `trace.cpp` journalise le numéro de trame avant
+`FrameAdvance` et le LBA de chaque appel du lecteur dans `SetCDCallbacks`.
+Le journal `trace.log` montre les requêtes des LBA 20 à 24 aux trames
+500 à 502, puis 4645 à 4656 entre 506 et 511. Ces appels incluent les
+demandes de sous-canal. Côté m0boy, `cd550.log` montre les flux FAD
+0xaa (5 secteurs) de f498 à f506, 0x12bb (12 secteurs) de f508 à f520,
+puis 0x12c7 (171 secteurs) dès f534. Le compteur interne du lecteur et
+la capture en fin de trame ont des points de mesure différents.
+
+Prochaine expérience, isoler le délai de positionnement de BizHawk 2.2.1.
+Dans le tag local, `waterbox/ss/cdb.cpp` initialise le compteur à 256 000
+puis ajoute deux périodes de secteur et un terme de distance dans
+`DRIVEPHASE_SEEK_START`. Le modèle courant de `saturn_cd.c` utilise
+treize périodes dans `seek_time`. Comparer aussi les phases suivantes
+et le démarrage BIOS avant de modifier le profil de rejeu. Aucun décalage
+global du film ne rend compte des trois retards observés.
 
 ### Voie HLE sans BIOS
 
