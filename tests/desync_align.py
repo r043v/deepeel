@@ -19,7 +19,7 @@ def cap(path, start, frames, tweak=None, shift=0):
         payload = bytes([(j * 7) & 255]) * 32 + bytes([j & 255, (j + 1) & 255, (j + 2) & 255])
         if tweak is not None and i == tweak:
             payload = payload[:-1] + b"\xee"
-        out += rec(start + i, ("wram", payload))
+        out += rec(start + i, ("wram", payload), ("events", b""))
     path.write_bytes(out)
 
 

@@ -100,9 +100,10 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
         if (!nl || (r->strict ? nl >= 24 || strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != nl : nl >= DSY_NAME_MAX))
             return fail(r, rec, "invalid domain", frame, 0);
         if (r->strict) for (unsigned j = 0; j < rec->n; j++) if (!strcmp(name, rec->b[j].name)) return fail(r, rec, "duplicate domain", frame, 0);
-        if (r->strict ? len > (256u << 20) : (!len && !r->allow_empty)) return fail(r, rec, "invalid domain", frame, 0);
         int wanted = !r->want;
         for (int i = 0; !wanted && i < r->nwant; i++) wanted = !strcmp(r->want[i], name);
+        // Empty event logs are valid alongside a requested memory domain.
+        if (r->strict ? len > (256u << 20) : (wanted && !len && !r->allow_empty)) return fail(r, rec, "invalid domain", frame, 0);
         uint8_t *z = NULL;   // kind 2: decompressed stream [inner kind byte][inner payload]
         uint32_t zlen = 0;   // its size (inner payload + the kind byte)
         if (kind == 2) {
