@@ -8,6 +8,13 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 - `DEEPEEL_SAT_CHECKPOINTS` relève les registres et la pile du SH-2 maître au premier passage de chaque trame de rejeu sur les PC choisis.
 
+- NiGHTS 3810M, séparation lecture CD et appels BUP sur 820 trames :
+  l’écart de la commande 0x0B16 se situe après le dernier secteur. Le jeu
+  sonde 0606837C à chaque trame et lit les réponses 0x51 à 0x53 avant la
+  commande suivante ; 0x51 rend 0x2C à la trame 592 dans la référence
+  contre 0x0A chez deepeel. La ligne `rd begin` de m0boy reporte le PC et
+  le PR de l’appelant (`0c884e9`).
+
 - Le bloc CD de m0boy sépare les fichiers XA selon les filtres du jeu.
   NiGHTS dépasse l’arrêt à la trame 1479. `desync log --saturn-cd`
   décode les plages, les conditions et les connexions des filtres.

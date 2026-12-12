@@ -50,6 +50,124 @@ séparer le temps de lecture de 0x0B16 du temps des appels BUP. Entre
 la commande et le premier retour de SetDate, on compte 20 trames
 contre 25 dans la référence. Du premier SetDate à 0x0253, on en compte
 5 contre 10. Garder les entrées aux trames originales.
+La séparation de ces deux temps est faite dans la section suivante.
+
+## Séparation du temps de lecture et des appels BUP
+
+**La lecture de 0x0B16 n’explique pas le retard. L’écart se situe
+après la livraison du dernier secteur, dans le rythme des rapports
+du lecteur que le jeu interroge à chaque trame.** La référence
+locale 2.2.1 est recompilée avec `check-ss.cpp` pour suivre le PC
+0606837C, point d’entrée unique de toutes les commandes CD du jeu.
+Ce PC est visité à chaque trame, pas seulement lors d’une commande :
+le jeu sonde le lecteur en continu. Le relevé des LBA vient du
+harness `trace.cpp` (ligne `READ trame lba`), celui des appels BUP
+de `check-ss.cpp`.
+
+| Événement | Référence locale 2.2.1 | deepeel corrigé |
+| --- | ---: | ---: |
+| Commande 0x1372 | 619 | 610 |
+| Dernier secteur de 0x1372 | 631, LBA 4852 | 626 |
+| Commande 0x0B16 | 644 | 629 |
+| Premier secteur de 0x0B16 | 647, LBA 2688 | non journalisé |
+| Dernier secteur de 0x0B16 | 653, LBA 2703 | 642 |
+| BUP_Stat 060059EA puis SetDate | 669 | 650 |
+| BUP_Write 0600572C | 670 | 651 |
+| Second SetDate | 673 | 652 |
+| Commande 0x0253 | 679 | 654 |
+
+Les deux captures portent sur 820 trames. Dans la référence, la
+commande 0x0B16 coûte 9 trames jusqu’au dernier secteur, puis 16
+trames jusqu’à BUP_Stat. Chez deepeel, la lecture dure 13 trames
+(dont 3 286 744 cycles de recherche, environ 7,3 trames, et 16
+secteurs), puis 8 trames jusqu’à BUP_Stat. La lecture est donc plus
+lente côté deepeel, mais le jeu rappelle BUP deux fois plus tôt
+après le dernier secteur. Les appels BUP eux-mêmes tiennent dans
+une trame dans les deux cas ; seul l’écart entre le premier SetDate
+et le second vaut 4 trames dans la référence contre 2 chez deepeel.
+
+L’écart vient d’avant. La commande de lecture 0x12C7 porte sur 171
+secteurs (0x12C7 à 0x1371 ; CR3/CR4 portent le bit 23, donc la fin
+est calculée depuis le début : 0x12C7 + 0xAB = 0x1372). La référence
+l’exécute à 524 et livre
+les LBA 4657 à 4827 de 527 à 594. deepeel l’exécute à 534 et la
+termine à 609. `seek_time` facture treize périodes de secteur même
+quand l’ancienne position vaut déjà 0x12C7 ; `StartSeek` de
+BizHawk 2.2.1 en facture deux, plus un terme de distance
+`abs(delta) * secteur / 600000`. La recherche à distance nulle
+coûte donc environ 6,5 trames de trop et décale le début du flux.
+
+Entre la fin du flux 0x1372 et la commande 0x0B16, la référence
+attend 13 trames (631 à 644), deepeel 3 (626 à 629). Le jeu ne
+compte pas un délai fixe : il interroge 0606837C à chaque trame et
+lit les réponses 0x51, 0x52 et 0x53 avant d’émettre la commande
+suivante. C’est ce rythme de tampon et de rapports qu’il faut
+comparer, pas la durée des appels BUP.
+
+La réponse 0x51 confirme ce point. Elle rend le nombre de secteurs
+de la partition. Dans la référence, il vaut 0x2C à la trame 592,
+puis perd quatre unités par palier jusqu’à zéro à 618. Chez deepeel,
+il vaut 0x0A à 593 et atteint zéro dès 603. Le jeu attend donc que
+ce compteur retombe à zéro
+avant d’émettre 0x1372 ; le tampon de deepeel est vidé bien plus tôt
+que celui de la référence.
+
+Un essai local `seek2` remplace les treize périodes de recherche par
+les deux de BizHawk 2.2.1 et le terme de distance exact. 0x12C7
+commence alors à 519 contre 524 et finit à 590 contre 594, mais
+0x1372 part à 590 contre 619 et 0x0B16 à 605 contre 644. Le tampon
+est déjà vide : 0x51 rend zéro à 590. Cet essai n’est pas retenu.
+La recherche n’est donc pas le levier ; c’est l’occupation du tampon
+et le rythme de retrait qui règlent l’attente.
+
+Depuis `output/nights`, reconstruire les deux relevés de référence
+puis rejouer deepeel avec la trace CD et les points de contrôle.
+
+```sh
+g++ -pie -Wl,-Ttext-segment=0x36d00000000 -std=gnu++11 -O2 \
+  -iquote ref/waterbox/ss -Iref/waterbox/emulibc -DLSB_FIRST \
+  -include cstdio -include cstdarg -include cmath -include cstdint \
+  -include cstring check-ss.cpp xa-ref.cpp \
+  $(find ref/waterbox/ss/obj -name '*.o' ! -name bizhawk.o ! -name ss.o) \
+  -o check221
+g++ -pie -Wl,-Ttext-segment=0x36d00000000 -std=gnu++11 -O2 \
+  -iquote ref/waterbox/ss -Iref/waterbox/emulibc -DLSB_FIRST \
+  -include cstdio -include cstdarg -include cmath -include cstdint \
+  -include cstring trace.cpp \
+  $(find ref/waterbox/ss/obj -name '*.o' ! -name bizhawk.o) \
+  -o sat221trace
+./check221 ../../../m0boy/roms/saturn/*BIOS*US*bin check820.dsy *Track*.bin \
+  <ref820.pad >check820.out 2>check820.log
+./sat221trace ../../../m0boy/roms/saturn/*BIOS*US*bin ref820.dsy *Track*.bin \
+  <ref820.pad >ref820.out 2>ref820.log
+grep '^check' check820.log
+grep '^READ' ref820.log
+```
+
+Le fichier `ref820.pad` contient 820 lignes, produites comme dans
+`check.sh` à partir de `Input Log.txt` du BK2. Côté deepeel, la
+ligne `rd begin` porte maintenant le PC et le PR de l’appelant
+(m0boy `0c884e9`).
+
+```sh
+export DEEPEEL_TASDB=$PWD/../../build/tasdb
+dp=../../build-nolto/deepeel
+SATURN_CD_TRACE2=1 DEEPEEL_SAT_CHECKPOINTS=060041ee,060059ea,0604cbee,0604ccd8,060056e0,0600572c,0604cc2a,060c7484 \
+  "$dp" saturn explore *cue --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
+  --dsy-run trace820.dsy --dsy-frames 820 --dsy-no-image \
+  >trace820.out 2>trace820.log
+grep '^rd ' trace820.log
+grep '^checkpoint' trace820.log
+```
+
+Prochaine vérification, dater l’arrivée de chaque secteur dans le
+tampon et chaque retrait 0x62 des deux côtés entre 520 et 620. La
+réponse 0x51 de la référence doit être reproduite à partir de ces
+deux événements ; il faut savoir si deepeel retire trop tôt ou
+remplit trop lentement. `SATURN_CD_LOG` et la trace 0x51 instrumentée
+de `xa-cdb.cpp` donnent déjà les deux suites. Ne pas déduire un
+décalage du film de ces écarts.
 
 ## Comparaison de la WRAM basse avant correction de la sauvegarde
 
