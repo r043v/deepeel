@@ -345,15 +345,64 @@ static void on_tophuntr_version(const char *sys, const char *line, void *u)
     q->arcade_version = NULL;
 }
 
-static int cmd_emu(const char *rom, long frames, const char *mid) {
+static int scan_emu_file(const char *path, EmuQ *q) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return 0; }
+    long size = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+    rewind(f);
+    uint8_t *data = size >= 0 ? malloc((size_t)size + 1) : NULL;
+    int ok = data && fread(data, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    if (!ok) { free(data); return 0; }
+    char md[33], sh[41];
+    Match mt = match_rom(data, (size_t)size, md, sh);
+    free(data);
+    for (int i = 0; i < mt.n; ++i) {
+        char g[32];
+        snprintf(g, sizeof g, "%ld", mt.gids[i]);
+        scan("pubs", 1, g, on_emu_pub, q);
+        scan("subs", 2, g, on_emu_sub, q);
+    }
+    return 1;
+}
+
+// Only try alternate tracks for an explicit TASVideos ID. Audio can be shared by several games.
+static void cue_emu(const char *cue, EmuQ *q) {
+    FILE *f = fopen(cue, "r");
+    if (!f) return;
+    const char *slash = strrchr(cue, '/');
+    int prefix = slash ? (int)(slash + 1 - cue) : 0;
+    char line[4096], path[4096];
+    long offsets[99];
+    unsigned count = 0;
+    while (count < 99) {
+        long pos = ftell(f);
+        if (!fgets(line, sizeof line, f)) break;
+        if (!strncmp(line + strspn(line, " \t"), "FILE \"", 6)) offsets[count++] = pos;
+    }
+    while (count > 1 && !q->n) {
+        if (fseek(f, offsets[--count], SEEK_SET) || !fgets(line, sizeof line, f)) break;
+        char *name = strchr(line, '"');
+        if (!name) break;
+        char *end = strrchr(++name, '"');
+        if (!end) break;
+        *end = 0;
+        if (snprintf(path, sizeof path, "%.*s%s", *name == '/' ? 0 : prefix, cue, name) >= (int)sizeof path) break;
+        if (!scan_emu_file(path, q)) break;
+    }
+    fclose(f);
+}
+
+static int cmd_emu(const char *rom, long frames, const char *mid, const char *cue) {
     char sysf[PATH_MAX + 64]; snprintf(sysf, sizeof sysf, "%s/systems.tsv", root);
     if (access(sysf, R_OK)) { fprintf(stderr, "tasdb: no database in %s (run `deepeel tasdb sync` first)\n", root); return 3; }
-    FILE *f = fopen(rom, "rb"); if (!f) { perror(rom); return 2; }
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    uint8_t *d = malloc((size_t)sz + 1); if (fread(d, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(d); return 2; } fclose(f);
-    char md[33], sh[41]; Match mt = match_rom(d, (size_t)sz, md, sh); free(d);
     EmuQ q = { .frames = frames, .id = mid };
-    for (int i = 0; i < mt.n; i++) { char g[32]; snprintf(g, sizeof g, "%ld", mt.gids[i]); scan("pubs", 1, g, on_emu_pub, &q); scan("subs", 2, g, on_emu_sub, &q); }
+    if (!scan_emu_file(rom, &q)) return 2;
+    if (!q.n && cue && mid && *mid) {
+        q.frames = -1;  // Require the exact publication/submission on alternate tracks.
+        cue_emu(cue, &q);
+        q.frames = frames;
+    }
     if (!q.n && ng_tophuntr_verify(rom))
         scan("games", 6, "tophuntr.zip (NGM-046)", on_tophuntr_version, &q);
     if (!q.n && ng_cart_verify(rom)) {   /* generic MVS chip set, container differs */
@@ -463,7 +512,7 @@ int dp_tasdb_command(int argc, char **argv) {
             }
             rom = image.data_path;
         }
-        int status = !strcmp(argv[2], "emu") ? cmd_emu(rom, atol(pos2), mid) : cmd_find(rom, fetch);
+        int status = !strcmp(argv[2], "emu") ? cmd_emu(rom, atol(pos2), mid, image.data_path ? pos : NULL) : cmd_find(rom, fetch);
         saturn_image_close(&image);
         return status;
     }

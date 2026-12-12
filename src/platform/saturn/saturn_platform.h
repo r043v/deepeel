@@ -8,6 +8,8 @@ const DpPlatform *dp_saturn_platform(void);
 const DpIsa *dp_isa_sh2(void);
 // the BIOS image every machine created afterwards boots from (kept by the caller); NULL: the HLE stand-in
 void dp_saturn_set_bios(const uint8_t *bios, size_t size);
+struct DpSaturnPad;
+void dp_saturn_bind_pads(DpMachine *m, const struct DpSaturnPad *pads, unsigned count);
 int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned language);
 unsigned dp_saturn_hle_skipped_frames(DpMachine *m, const char *emulator, unsigned movie_frames);
 DpMachine *dp_machine_saturn_hle(const SaturnImage *image, SaturnBiosProfile profile);

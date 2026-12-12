@@ -633,6 +633,58 @@ static void explain_satclock(FILE *out, const DpDsyOptions *o, const Blk *a, con
     }
 }
 
+void dp_dsy_sh2_stop(FILE *out, uint32_t pc, uint32_t pr, uint32_t r4)
+{
+    static const char *const names[] = {
+        "library", "SelPart", "Format", "Stat", "Write", "Read", "Delete", "Dir",
+        "Verify", "GetDate", "SetDate", "internal"
+    };
+    uint32_t offset = pc - 0x0007d700u;
+    if (offset && !(offset & 1) && offset / 2 < sizeof names / sizeof *names)
+        fprintf(out, "desync: unhandled Saturn HLE BUP[%u] %s pc=%08x pr=%08x r4=%08x\n",
+                offset / 2, names[offset / 2], pc, pr, r4);
+}
+
+static uint32_t sh2_word(const uint8_t *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+// Recognize MOV.L @(disp,Rn),R0 / AND #3,R0 / CMP/EQ #1,R0 / BT back.
+// The frame sample can land anywhere in the four-instruction loop.
+static void sh2_diagnose(FILE *out, const Rec *r, char side)
+{
+    const Blk *cpu = find(r, "sh2"), *ram = find(r, "wram");
+    if (!cpu || cpu->len != 96 || !ram || ram->len != 0x100000) return;
+    const uint32_t pc = sh2_word(cpu->d + 64);
+    // A stopped HLE Write leaves its BupDir on the caller's stack in high RAM.
+    if (pc == 0x0007d708u) {
+        const uint32_t dir = sh2_word(cpu->d + 20) - 0x06000000u;
+        if (dir <= ram->len - 32) {
+            const uint8_t *d = ram->d + dir;
+            char name[12];
+            for (unsigned i = 0; i < 11; ++i)
+                name[i] = d[i] >= 32 && d[i] < 127 ? (char)d[i] : d[i] ? '?' : 0;
+            name[11] = 0;
+            fprintf(out, "  %c frame %u possible HLE BUP[4] Write name=%s bytes=%u data=%08x mode=%u pr=%08x\n",
+                    side, r->frame, name, sh2_word(d + 28), sh2_word(cpu->d + 24),
+                    sh2_word(cpu->d + 28), sh2_word(cpu->d + 68));
+        }
+        return;
+    }
+    for (unsigned back = 0; back <= 6; back += 2) {
+        uint32_t at = pc - 0x06000000u - back;
+        if (at > ram->len - 8) continue;
+        const uint8_t *op = ram->d + at;
+        if (*op != 0x50 || memcmp(op + 2, "\xc9\x03\x88\x01\x89\xfb", 6)) continue;
+        uint32_t addr = sh2_word(cpu->d + 4 * (op[1] >> 4)) + 4 * (op[1] & 15);
+        if (addr != 0xffffff8cu && addr != 0xffffff9cu) continue;
+        fprintf(out, "  %c frame %u SH-2 pc=%08x polling CHCR%u (%08x) while DE=1 TE=0; check DMAOR.DME and channel enable order\n",
+                side, r->frame, pc, (addr >> 4) & 1, addr);
+        return;
+    }
+}
+
 static void explain_sh2(FILE *out, const DpDsyOptions *o, const Blk *a, const Blk *b)
 {
     static const char *const regs[] = {
@@ -702,6 +754,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
             }
         }
     }
+    unsigned identical_run = 0;
     for (;; n++) {
         Rec *a = &ra[n % W], *b = &rb[n % W];
         rec_free(a); rec_free(b);
@@ -764,12 +817,21 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
             uint32_t first = 0;
             if (y && block_diffs(o, &a->b[i], y, &first)) bad++;
         }
-        if (!bad) continue;
+        if (!bad) {
+            if (++identical_run == 8) {
+                sh2_diagnose(out, a, 'A');
+                sh2_diagnose(out, b, 'B');
+            }
+            continue;
+        }
+        identical_run = 0;
         if (o->tolerance && total <= o->tolerance) {   // transient: walked past, summarised at the end
             if (!tolerated++) t_first = n;
             if (total > t_max) t_max = total;
             continue;
         }
+        sh2_diagnose(out, a, 'A');
+        sh2_diagnose(out, b, 'B');
         rc = 1;
         fprintf(out, "DESYNC at compared frame %u (A frame %u, B frame %u)\n", n, a->frame, b->frame);
         for (unsigned i = 0; i < a->n; i++) {

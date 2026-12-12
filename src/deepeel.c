@@ -1980,7 +1980,7 @@ static int cmd_saturn(int argc, char **argv)
     DpMovie saturn_movie = {0};
     if (saturn_tas) {   // --tas FILE.bkm or FILE.bk2: the pad masks drive the run (DSY capture) and the explorer's replay path
         // a disc has no single ROM hash to compare
-        const DpTasRequest rq = { "saturn", image.data_path ? image.data_path : argv[3], NULL, 0, saturn_tas };
+        const DpTasRequest rq = { "saturn", argv[3], NULL, 0, saturn_tas };
         char terr[512];
         if (!dp_tas_open(&rq, &cfg, &saturn_movie, terr, sizeof terr)) {
             fprintf(stderr, "deepeel saturn: --tas: %s\n", terr);
@@ -2002,6 +2002,7 @@ static int cmd_saturn(int argc, char **argv)
     if (sh2_coverage) dp_saturn_cover_sh2(m);
     unsigned skipped = 0;
     if (saturn_tas) {
+        dp_saturn_bind_pads(m, saturn_movie.saturn_pads, saturn_movie.frames);
         const char *source = cfg.tas_emu ? cfg.tas_emu : "";
         if ((saturn_movie.saturn_initial_time[0] || !strcmp(source, "BizHawk 2.4.2")) &&
             !dp_saturn_replay_rtc(m, saturn_movie.saturn_initial_time, saturn_movie.saturn_language)) {

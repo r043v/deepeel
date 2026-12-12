@@ -66,7 +66,7 @@ static int convert(const uint8_t *src, uint32_t n, uint32_t (*fn)(uint8_t), DpMo
 }
 
 // The Saturn core pad layout is shared, but BKM places X/Y/Z before A/B/C.
-static int saturn_parse_input(FILE *f, int bk2, int port2, DpMovie *out, char *err, size_t errsz) {
+static int saturn_parse_input(FILE *f, int bk2, int port2, int analog, DpMovie *out, char *err, size_t errsz) {
     static const unsigned bits[2][13] = {
         { 0, 1, 2, 3, 7, 8, 9, 10, 4, 5, 6, 11, 12 },
         { 0, 1, 2, 3, 7, 4, 5, 6, 8, 9, 10, 11, 12 }
@@ -74,32 +74,56 @@ static int saturn_parse_input(FILE *f, int bk2, int port2, DpMovie *out, char *e
     static const char log_key[] = "LogKey:#Power|Reset|Previous Disk|Next Disk|"
         "#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 A|P1 B|P1 C|P1 X|P1 Y|P1 Z|P1 L|P1 R|"
         "#P2 Up|P2 Down|P2 Left|P2 Right|P2 Start|P2 A|P2 B|P2 C|P2 X|P2 Y|P2 Z|P2 L|P2 R|";
+    static const char analog_key[] = "LogKey:#Power|Reset|Previous Disk|Next Disk|"
+        "#P1 Stick Horizontal|P1 Stick Vertical|P1 Left Shoulder|P1 Right Shoulder|"
+        "P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 A|P1 B|P1 C|P1 X|P1 Y|P1 Z|"
+        "#P2 Up|P2 Down|P2 Left|P2 Right|P2 Start|P2 A|P2 B|P2 C|P2 X|P2 Y|P2 Z|P2 L|P2 R|";
+    DpSaturnPad *pads = NULL;
+    unsigned shoulders = 0;
     const unsigned command_count = bk2 ? 4 : 1;
     const unsigned pad_start = command_count + 2;
-    const unsigned end = pad_start + 27;
+    const unsigned buttons = analog ? 11 : 13;
     const char *why = "out of memory";
     uint32_t cap = 4096, n = 0;
     uint32_t *m = malloc(cap * sizeof *m);
     int has_key = !bk2;
-    char line[256];
+    char line[512];
+    if (analog && !(pads = malloc(cap * sizeof *pads))) goto fail;
     if (!m) goto fail;
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (bk2 && !strncmp(line, "LogKey:", 7)) {
             why = "unsupported Saturn BK2 controller layout";
-            if (strcmp(line, log_key)) goto fail;
+            if (strcmp(line, analog ? analog_key : log_key)) goto fail;
             has_key = 1;
         }
         if (line[0] != '|') continue;
         why = "invalid Saturn input layout";
-        if (!has_key || strlen(line) != end + 1 || line[pad_start - 1] != '|' ||
-            line[pad_start + 13] != '|' || line[end] != '|') goto fail;
+        if (!has_key || strlen(line) < pad_start || line[pad_start - 1] != '|') goto fail;
+        char *keys = line + pad_start;
+        DpSaturnPad pad = {0};
+        if (analog) {
+            for (unsigned i = 0; i < 4; i++) {
+                keys += strspn(keys, " ");
+                size_t len = strspn(keys, "0123456789");
+                if (!len || len > 3 || keys[len] != ',' || atoi(keys) > 255) goto fail;
+                pad.axes[i] = (uint8_t)atoi(keys);
+                keys += len + 1;
+            }
+            // Saturnus 2.2.1 passes BK2 shoulder bytes in log order to the R,L wire slots.
+            for (unsigned i = 0; i < 2; i++) {
+                unsigned bit = 1u << (12 - i);
+                if (pad.axes[2 + i] >= 0x8e) shoulders |= bit;
+                if (pad.axes[2 + i] <= 0x55) shoulders &= ~bit;
+            }
+        }
+        if (strlen(keys) != buttons + 15 || keys[buttons] != '|' || keys[buttons + 14] != '|') goto fail;
         why = "unsupported Saturn system command";
         if (strspn(line + 1, ". ") != command_count) goto fail;
         uint32_t mask = 0;
         for (unsigned p = 0; p < 2; p++)
-            for (unsigned i = 0; i < 13; i++) {
-                const char c = line[pad_start + p * 14 + i];
+            for (unsigned i = 0; i < (p ? 13 : buttons); i++) {
+                const char c = keys[p * (buttons + 1) + i];
                 if (c != '.' && c != ' ') mask |= 1u << (bits[bk2][i] + p * 16);
             }
         why = "input uses a disconnected Saturn controller";
@@ -110,14 +134,26 @@ static int saturn_parse_input(FILE *f, int bk2, int port2, DpMovie *out, char *e
             uint32_t *grown = realloc(m, (size_t)cap * 2 * sizeof *m);
             if (!grown) goto fail;
             m = grown;
+            if (analog) {
+                if (cap > UINT32_MAX / 2 / sizeof *pads) goto fail;
+                DpSaturnPad *next = realloc(pads, (size_t)cap * 2 * sizeof *pads);
+                if (!next) goto fail;
+                pads = next;
+            }
             cap *= 2;
+        }
+        if (analog) {
+            pad.buttons = mask | shoulders | (port2 ? UINT32_C(0x80000000) : 0);
+            pads[n] = pad;
+            mask = 0x40000000u | n;
         }
         m[n++] = mask;
         if (!bk2 && (mask >> 16)) port2 = 1;
     }
     why = "cannot read Saturn movie inputs";
     if (ferror(f) || !n) goto fail;
-    if (port2)
+    out->saturn_pads = pads;
+    if (port2 && !analog)
         for (uint32_t i = 0; i < n; i++) m[i] |= UINT32_C(0x80000000);
     out->masks = m;
     out->frames = n;
@@ -125,6 +161,7 @@ static int saturn_parse_input(FILE *f, int bk2, int port2, DpMovie *out, char *e
 
 fail:
     if (err && errsz) snprintf(err, errsz, "%s at frame %u", why, n + 1);
+    free(pads);
     free(m);
     return 0;
 }
@@ -137,7 +174,7 @@ static int saturn_movie_load(const char *path, DpMovie *out, char *err, size_t e
         return 0;
     }
     const int bk2 = dp_zip_is(raw, size);
-    int port2 = 0, ok = 0;
+    int port2 = 0, analog = 0, ok = 0;
     uint8_t *input = raw;
     if (bk2) {
         size_t settings_size;
@@ -147,7 +184,8 @@ static int saturn_movie_load(const char *path, DpMovie *out, char *err, size_t e
         const double p2 = dpj_num(dpj_get(sync, "Port2"), -1);
         const JVal *tap1 = dpj_get(sync, "Port1Multitap");
         const JVal *tap2 = dpj_get(sync, "Port2Multitap");
-        const int valid = dpj_num(dpj_get(sync, "Port1"), -1) == 1 && (p2 == 0 || p2 == 1) &&
+        analog = dpj_num(dpj_get(sync, "Port1"), -1) == 2;
+        const int valid = (analog || dpj_num(dpj_get(sync, "Port1"), -1) == 1) && (p2 == 0 || p2 == 1) &&
             dpj_is(tap1, J_BOOL) && !tap1->boolean && dpj_is(tap2, J_BOOL) && !tap2->boolean;
         const char *initial_time = dpj_str(dpj_get(sync, "InitialTime"), "");
         const JVal *realtime = dpj_get(sync, "UseRealTime");
@@ -171,7 +209,7 @@ static int saturn_movie_load(const char *path, DpMovie *out, char *err, size_t e
     }
     FILE *f = input && size ? fmemopen(input, size, "rb") : NULL;
     if (f) {
-        ok = saturn_parse_input(f, bk2, port2, out, err, errsz);
+        ok = saturn_parse_input(f, bk2, port2, analog, out, err, errsz);
         fclose(f);
     } else if (err && errsz) snprintf(err, errsz, "cannot open Saturn input log");
     free(input);
@@ -424,4 +462,4 @@ int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, s
     return ok;
 }
 
-void dp_movie_free(DpMovie *m) { free(m->masks); free(m->sram); memset(m, 0, sizeof *m); }
+void dp_movie_free(DpMovie *m) { free(m->masks); free(m->saturn_pads); free(m->sram); memset(m, 0, sizeof *m); }

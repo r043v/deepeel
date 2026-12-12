@@ -35,6 +35,13 @@ int main(void)
     CHECK(o[8] == 0xf1 && o[12] == 0xff && o[14] == 0xff,
           "idle port 2 remains connected");
     saturn_devices_tick(s, 300);
+    s->state.pad3d_enabled = 1;
+    for (unsigned i = 0; i < 4; i++) s->state.pad3d_axes[i] = 50 * i;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(o[2] == 0x16 && o[8] == 0 && o[10] == 50 && o[12] == 100 && o[14] == 150,
+          "3D pad returns X Y R L");
+    CHECK(o[16] == 0xf1 && o[18] == 2, "digital pad follows analog report");
+    saturn_devices_tick(s, 300);
     s->state.irq_pending &= ~(1u << 7);
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x1a);
     saturn_devices_tick(s, 300);

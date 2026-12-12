@@ -1,5 +1,6 @@
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
+#include "../core/dpmovie.h"
 #include "../core/desync.h"
 #include "../core/domain_map.h"
 #include "../core/sha256.h"
@@ -51,6 +52,8 @@ typedef struct {
     uint64_t source_hash;
     uint32_t source[RAM_SIZE];
     const SaturnImage *image;
+    const DpSaturnPad *pads;
+    unsigned pad_count;
     const DpObservers *observers;
     SaturnCapturePicture *capture_picture;
     int omit_capture_image, fast_playback;
@@ -989,7 +992,12 @@ static int advance_frame(DpMachine *m, int draw)
 {
     (void)draw;
     DpSaturn *s = m->impl;
-    if (!step_playback_frame(s)) return 0;
+    if (!step_playback_frame(s)) {
+        const SaturnCpu *cpu = &s->runtime.state.cpu;
+        if (!s->runtime.bios && !s->bios_profile)
+            dp_dsy_sh2_stop(stderr, cpu->pc, cpu->pr, cpu->r[4]);
+        return 0;
+    }
     {   // DEEPEEL_SAT_WRAMDUMP=FILE with DEEPEEL_SAT_WRAMDUMP_FRAME=N: raw work RAM (LWRAM then HWRAM) and slave pc at frame N (diagnostic)
         const char *wf = getenv("DEEPEEL_SAT_WRAMDUMP");
         if (wf && getenv("DEEPEEL_SAT_WRAMDUMP_FRAME") && frame(m) == (uint64_t)atol(getenv("DEEPEEL_SAT_WRAMDUMP_FRAME"))) {
@@ -1015,9 +1023,23 @@ static unsigned events(DpMachine *m, DpEvent *out, unsigned max)
     return n;
 }
 
+void dp_saturn_bind_pads(DpMachine *m, const DpSaturnPad *pads, unsigned count)
+{
+    DpSaturn *s = m->impl;
+    s->pads = pads;
+    s->pad_count = count;
+}
+
 static void set_input(DpMachine *m, uint32_t mask)
 {
     DpSaturn *s = m->impl;
+    if (s->pads) {
+        const unsigned index = mask - 0x40000000u;
+        s->runtime.state.pad3d_enabled = 1;
+        const uint8_t neutral[] = {128, 128, 0, 0};
+        memcpy(s->runtime.state.pad3d_axes, index < s->pad_count ? s->pads[index].axes : neutral, 4);
+        if (index < s->pad_count) mask = s->pads[index].buttons;
+    }
     s->runtime.state.pad[0] = (uint16_t)mask;
     s->runtime.state.pad[1] = (uint16_t)(mask >> 16);
 }
@@ -1252,6 +1274,7 @@ static DpMachine *clone_machine(DpMachine *m, unsigned worker)
         : dp_machine_saturn(root->image);
     if (copy) {
         DpSaturn *s = copy->impl;
+        dp_saturn_bind_pads(copy, root->pads, root->pad_count);
         s->coverage_words = root->coverage_words;
         s->runtime.observe_opcode = root->runtime.observe_opcode;
         s->shared_stops = root->shared_stops;

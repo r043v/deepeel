@@ -5,12 +5,14 @@
 /* C6/E12: one movie type for the kernel. Every platform loader (NES FM2/BK2, PCE, Mega Drive
  * GMV/BK2) yields per-frame pad bytes in its own layout; dp_movie_load converts them once to
  * the kernel's DpInput masks (core/dpmachine.h) so the explorer sees a single representation. */
+typedef struct DpSaturnPad { uint32_t buttons; uint8_t axes[4]; } DpSaturnPad;
 typedef struct {
     uint32_t *masks;
     uint32_t frames;
     uint32_t timeline_frames; // when the recorded length differs from replay
     uint8_t *sram;
     size_t sram_size;
+    struct DpSaturnPad *saturn_pads;
     char saturn_initial_time[20];
     unsigned saturn_language;
     /* Neo Geo: the RTC the movie pins (BK2 SyncSettings "RTCSettings.

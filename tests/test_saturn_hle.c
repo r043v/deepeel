@@ -152,6 +152,16 @@ int main(void)
 
     const uint32_t format = peek32(&s, work + 8), stat = peek32(&s, work + 12);
     const uint32_t status = 0x06016100;
+    const uint32_t set_date = peek32(&s, work + 40);
+    static const uint8_t leap_day[] = {0, 2, 29, 23, 59};
+    for (unsigned i = 0; i < sizeof leap_day; ++i)
+        saturn_poke(&s, status + i, leap_day[i]);
+    CHECK(call(&s, set_date, status, 0, 0));
+    CHECK(s.state.cpu.r[0] == 60 * 1440 - 1);
+    saturn_poke(&s, status + 1, 3);
+    saturn_poke(&s, status + 2, 1);
+    CHECK(call(&s, set_date, status, 0, 0));
+    CHECK(s.state.cpu.r[0] == 61 * 1440 - 1);
     saturn_poke(&s, status, 0x55);
     CHECK(call(&s, stat, 0, 1536, status));
     CHECK(s.state.cpu.r[0] == 2);

@@ -1,0 +1,104 @@
+# NiGHTS into Dreams… — 3810M
+
+TASVideos (base locale, jeu 2080, soumission 6115S) indique BizHawk 2.2.1,
+69 997 trames. La piste 21 du disque USA RE correspond au SHA‑1
+056a0ccff111b16c3c3ff92f2962b36367813d4c. Fichiers locaux sous
+`output/nights/`. Le BK2 reste intact.
+
+Premier watch sans entrées sur la piste 1 seule, écran noir signalé.
+Le CUE original contient une piste 2 MODE2/2352 avec 225 secteurs
+avant INDEX 01. Le film utilise le pad 3D en port 1 et le pad numérique en port 2.
+Le tag BizHawk 2.2.1 transmet X, Y, Left Shoulder, Right Shoulder dans cet ordre
+à waterbox/ss/input/3dpad.cpp. Conserver cette particularité dans le lecteur BK2.
+
+## Reprise du 12 décembre 2026
+
+**Privilégier le BIOS US 1.00a pour comparer avec la référence.** La capture
+`real2000.dsy` atteint 2 000 trames sans arrêt. La synchronisation du film
+reste à établir. Depuis `output/nights`, sans forcer l’émulateur ni décaler
+le film, reproduire avec les commandes suivantes.
+
+```sh
+export DEEPEEL_TASDB=$PWD/../../build/tasdb
+dp=../../build-nolto/deepeel
+"$dp" tasdb emu *cue 69997 --id 3810M
+"$dp" saturn explore *cue --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
+  --dsy-run real2000.dsy --dsy-frames 2000 --dsy-no-image
+"$dp" desync real2000.dsy ref.dsy --from 500 --domain wram
+```
+
+Le CUE suffit désormais pour résoudre 3810M via la piste 21. Le repli
+sur les autres fichiers requiert un identifiant explicite, ici déduit du
+répertoire du film. Le vieux script `run.sh` force encore la source.
+
+| Trame commune | Octets différents en WRAM haute sur 1 Mio |
+| ---: | ---: |
+| 461 | 92 |
+| 500 | 19 |
+| 501 | 3 085 |
+| 600 | 8 356 |
+| 1 700 | 236 708 |
+
+Ces écarts fluctuent dès le démarrage. À examiner ensuite, les transferts
+CD autour des trames 500–501, en comparant plusieurs trames voisines et
+les secteurs effectivement lus. Le faible écart à 500 ne valide aucun
+décalage constant. La référence expérimentale ne contient que la WRAM haute.
+
+### Voie HLE sans BIOS
+
+Les tests `saturn_dmac`, `saturn_pad` et `saturn_hle` passent, y compris le
+29 février et le 1er mars 1980. La capture `film.dsy` franchit `SetDate`
+puis s’arrête pendant la même trame dans `BUP_Write`. La trame DSY 1425
+est l’état terminal après 1 424 trames terminées. PC = 0007D708,
+PR = 0600572C, R4 = 0, R5 = 06001FA8, R6 = 002FF100, R7 = 0.
+Le descripteur indique `NIGHTS___01`, 1 856 octets. Il reste à gérer
+l’écriture et la relecture cohérente de la sauvegarde.
+
+```sh
+"$dp" desync film.dsy film.dsy --from 1424 --offset-b 1 --show 1
+```
+
+Le diagnostic CHCR1 a été reproduit sur les 570 comparaisons de `base.dsy`.
+Journal de version et reports dans SH2.md, BIOS.md et smpc.h effectués.
+L’ordre physique des gâchettes reste à vérifier.
+
+## Historique avant la reprise
+
+Aucune synchronisation complète établie. Modifications locales non commitées.
+Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
+
+- m0boy, saturn_image.c accepte la piste 2 MODE2 dans la TOC. Seule la
+  première piste fournit des données. saturn.h et saturn_devices.c exposent
+  INTBACK 0x16, X Y R L puis le pad numérique. Le lecteur de deepeel
+  transporte les axes par une table indexée par trame. Vérifier les
+  gâchettes et les documents Sega locaux avant de généraliser.
+- Le premier blocage est une attente de CHCR1 à 0602B538. NiGHTS arme
+  le canal avant DMAOR.DME. Dans m0boy/sh2.c, une écriture longue de
+  DMAOR avec DME relance l'examen des deux canaux. Le jeu dépasse
+  maintenant ce point. Depuis output/nights, reproduire le diagnostic
+  sur la capture initiale avec
+  `../../build-nolto/deepeel desync base.dsy base.dsy --from 30 --offset-b 1`.
+  La nouvelle détection retrouve le PC et FFFFFF9C sur les 570 trames
+  identiques. Ajouter la note de version au journal GB.
+- Le deuxième watch, CUE et film sans décalage, s'arrête à 1424,
+  PC 0007D714, PR 060056E0 (watch.log). Entrée 10 de la table BUP,
+  BUP_SetDate, ajoutée dans m0boy/sh2.c **après** la compilation des
+  trois tests verts saturn_dmac, saturn_pad, saturn_hle. À tester et
+  recompiler. Ajouter le cas calendrier à tests/test_saturn_hle.c et
+  le diagnostic des entrées HLE BUP non traitées à desync sur état terminal.
+  À 06004BDE, le drapeau 060FFC03 est réveillé à chaque trame (w.log).
+- Depuis output/nights, `bash run.sh --dsy-run film.dsy --dsy-frames 2000 --dsy-no-image`.
+  Le script résout la publication via tasdb emu sur la piste 21. La
+  résolution automatique sur la piste 1 échoue. Intégrer le repli CUE.
+- Référence expérimentale sous output/nights, scripts compile-ref.sh et
+  runref.sh, ref.cpp, sources locales du tag 2.2.1 recompilées sous Linux
+  hors Waterbox, BIOS US 1.00a, sous-canal Q synthétisé. ref.dsy contient
+  1700 trames de WRAM haute. scan.py repère le chargement du code aux
+  trames 242, 372 et 374. À l'offset 460, desync trouve 2483 octets
+  différents entre dma.dsy trame 1 et ref.dsy trame 461. Le décalage
+  BIOS et la fidélité de la référence restent à vérifier.
+- Consigne permanente du propriétaire, reporter aussi chaque correctif
+  applicable dans ../sega.saturn.memory.map (SH2.md, smpc.h, BIOS.md et
+  bitfields associés). Aucun report encore effectué. Garder les particularités
+  BizHawk séparées du matériel. Tout diagnostic manuel doit enrichir desync.
