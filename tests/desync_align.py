@@ -48,6 +48,14 @@ def main(exe):
         cap(idle_b, 1, 10)
         r = run(exe, "align", str(idle_a), str(idle_b), "--domain", "wram")
         assert r.returncode == 0 and "shift 0" in r.stdout, (r.stdout, r.stderr)
+        # --persistent: a difference that heals is transient; one that lasts to the last frame is a divergence
+        heal, last = d / "heal.dsy", d / "last.dsy"
+        cap(heal, 1, 20, tweak=5)
+        r = run(exe, "timeline", str(ref), str(heal), "--domain", "wram", "--persistent")
+        assert r.returncode == 0 and "identical (1 transient run(s))" in r.stdout, (r.stdout, r.stderr)
+        cap(last, 1, 20, tweak=19)
+        r = run(exe, "timeline", str(ref), str(last), "--domain", "wram", "--persistent")
+        assert r.returncode == 1 and "DIVERGED" in r.stdout, (r.stdout, r.stderr)
 
 
 main(sys.argv[1])

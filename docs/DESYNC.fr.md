@@ -816,6 +816,13 @@ signature, et le décalage le plus voté gagne. Une égalité est refusée (donn
 stationnaires) plutôt que devinée. `deepeel desync timeline REF.dsy CAND.dsy --domain wram --align wram`
 applique ce décalage puis compare le run commun trame par trame.
 
+`deepeel desync timeline REF.dsy CAND.dsy --domain NAME --persistent` classe les écarts en
+transitoires (rejoints plus loin) et persistants (encore présents à la dernière trame commune) :
+un écart qui se résorbe n'est pas une désynchronisation de l'état final. Sur le TAS LADX complet
+contre Gambatte (230 990 trames, CRC de chaque banque WRAM/VRAM, OAM, SRAM, HRAM, IE, registres),
+aucun domaine ne garde d'écart : la divergence de jeu documentée à la trame 220130 a disparu avec
+l'état de puissance CGB, et les écarts restants sont des passes transitoires d'un octet.
+
 ## Enregistreur de vol générique et détecteur de divergence écran (`flightrec`)
 
 `src/explore/flightrec.h` / `flightrec.c` équipe désormais le noyau générique

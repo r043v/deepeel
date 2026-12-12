@@ -350,7 +350,7 @@ int dp_desync_align(int argc, char **argv) {
 }
 
 int dp_desync_timeline(int argc, char **argv) {
-    const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0, extract = -1;
+    const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0, persistent = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0, extract = -1;
     const char *align_domain = NULL; long max_shift = 0;
     uint32_t selected_frame = 0;
     struct { char name[32]; uint32_t lo, hi; } ranges[32]; int nr = 0;
@@ -358,6 +358,7 @@ int dp_desync_timeline(int argc, char **argv) {
         if (!strcmp(argv[i], "--domain") && i + 1 < argc && nd < 32) domains[nd++] = argv[++i];
         else if (!strcmp(argv[i], "--offsets") && i + 1 < argc) offsets = atol(argv[++i]);
         else if (!strcmp(argv[i], "--in-progress")) in_progress = 1;
+        else if (!strcmp(argv[i], "--persistent")) persistent = 1;
         else if (!strcmp(argv[i], "--sustain") && i + 1 < argc) sustain = atol(argv[++i]);
         else if (!strcmp(argv[i], "--min-diffs") && i + 1 < argc) min_diffs = atol(argv[++i]);
         else if (!strcmp(argv[i], "--shift") && i + 1 < argc) shift = atol(argv[++i]);
@@ -383,7 +384,7 @@ int dp_desync_timeline(int argc, char **argv) {
         else if (argv[i][0] != '-' && !pb) pb = argv[i];
         else { fprintf(stderr, "desync timeline: unknown option %s\n", argv[i]); return 2; }
     }
-    if (!pa || !pb || !nd || offsets < 0 || max_shift < 0) { fprintf(stderr, "usage: deepeel desync timeline REF.dsy CAND.dsy --domain NAME... [--align DOMAIN] [--max-shift N] [--offsets N] [--range D:START:STOP] [--in-progress] [--sustain N] [--min-diffs M] [--shift S] [--frame N] [--extract OFFSET]\n"); return 2; }
+    if (!pa || !pb || !nd || offsets < 0 || max_shift < 0) { fprintf(stderr, "usage: deepeel desync timeline REF.dsy CAND.dsy --domain NAME... [--align DOMAIN] [--max-shift N] [--offsets N] [--range D:START:STOP] [--in-progress] [--persistent] [--sustain N] [--min-diffs M] [--shift S] [--frame N] [--extract OFFSET]\n"); return 2; }
     if (align_domain) {   // a common origin found on the content, instead of the record offsets two sessions started from
         long matched = 0, overlap = 0;
         if (selected_frame) { fprintf(stderr, "desync timeline: --align and --frame are exclusive\n"); return 2; }
@@ -409,12 +410,12 @@ int dp_desync_timeline(int argc, char **argv) {
         while (rb > 0 && b.frame < candidate_frame) { frame_free(&b); rb = cap_next(&cb, &b); }
     }
     if (rb > 0) b.frame += (uint32_t)shift;   // --shift S: candidate frame f pairs with reference frame f+S
-    long compared = 0, skipped = 0, mism[32] = {0};
+    long compared = 0, skipped = 0, last_compared = 0, mism[32] = {0};
     long streak = 0, first_bad = -1, first_sust = -1, nruns = 0, runcap = 0; struct { long start, len; } *runs = NULL;
     while (ra > 0 && rb > 0) {
         if (selected_frame && (a.frame != selected_frame || b.frame != selected_frame)) break;
         if (a.frame == b.frame) {
-            compared++;
+            compared++; last_compared = (long)a.frame;
             long ftot = 0;
             if (extract >= 0) {
                 const Dom *l = dom_find(&a, domains[0]), *r = dom_find(&b, domains[0]);
@@ -484,6 +485,15 @@ int dp_desync_timeline(int argc, char **argv) {
             printf("%s f%ld+%ld", t ? "," : "", runs[t].start, runs[t].len);
         }
         printf("\n");
+    }
+    if (persistent) {
+        int stuck = 0;
+        for (long t = 0; t < nruns; t++)
+            if (runs[t].start + runs[t].len - 1 == last_compared) { stuck = 1; printf("persistent difference at f%ld+%ld\n", runs[t].start, runs[t].len); }
+        printf("persistent state over %ld compared frame(s): %s (%ld transient run(s))\n",
+               compared, stuck ? "DIVERGED" : "identical", nruns);
+        free(runs);
+        return stuck;
     }
     free(runs);
     return any;

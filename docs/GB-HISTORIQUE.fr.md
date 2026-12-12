@@ -2,6 +2,17 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.577.0 : TAS LADX complet sur 230 990 trames
+
+- Le TAS brouillon LADX est rejoué en entier contre la référence Gambatte
+  (230 990 trames, CRC de chaque banque WRAM/VRAM, OAM, SRAM, HRAM, IE,
+  registres). L'état persistant est identique sur tous les domaines : la
+  divergence de jeu documentée à la trame 220130 a disparu avec l'état de
+  puissance CGB. Les écarts restants sont transitoires (au plus 20 trames,
+  un octet) et la trame finale est identique partout.
+- `desync timeline --persistent` distingue ces passes transitoires d'un écart
+  durable ; une fixture vérifie les deux cas.
+
 ## 0.576.0 : chaîne native DOS, état CGB de Gambatte, capture `--tas-emu`
 
 - DOS entre dans la chaîne ROM → binaire natif : `deepeel PROGRAM.EXE` publie
