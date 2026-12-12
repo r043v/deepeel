@@ -1032,3 +1032,6 @@ DIVU/DIVS variables par défaut, registre-hold du uPD4990A qui ne réarme pas la
 TP) ; les approximations de l'émulateur d'enregistrement restent dans
 `profiles/compat/bizhawk-neogeo.compat` (`NG_MAME_ALU_TIMING=1`,
 `NG_MAME_RTC_TP=1`). Le rejeu complet 35 389 trames tourne avec ce profil.
+
+Rejeu complet du 2026-12-12 avec ce même build : **35 389 / 35 389 trames**
+capturées (première 1, dernière 35389), sans arrêt ni saut de trame.
