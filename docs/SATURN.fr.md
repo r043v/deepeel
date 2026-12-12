@@ -355,10 +355,16 @@ registres (miroir de la doc Sega), sans reprise de code d'un autre émulateur.
 - VDP2 : écran de fond (BKTA, par ligne si bit 15), NBG0-NBG3 en cellules (noms de motif 1 et 2 mots, caractères 1×1 et
   2×2, retournements, plans/pages, défilement entier et fractionnaire) et en bitmap, couleurs 16/256/2048/RGB555/RGB888,
   modes de CRAM (RAMCTL), décalage de CRAM (CRAOFA), priorités (PRINA/PRINB), transparence.
+- Défilement par ligne (SCRCTL et table LSTA) sur NBG0/NBG1 : champs X, Y et zoom lus dans l'ordre, un groupe de
+  `1 << LSS` lignes par entrée. Le X et le Y de l'entrée s'appliquent à toutes les lignes du groupe ; le zoom de
+  l'entrée reste en vigueur sur ces lignes (il n'est pas remplacé par ZMXIN sur les lignes intérieures). Référence :
+  `vdp2_render.cpp`, `CurXScrollIF`, `CurYScrollIF` et `CurXCoordInc` persistent jusqu'au groupe suivant. La variante
+  entrelacée (`LSS` avec `CurLSA += champs << 1`) reste reportée.
 - VDP1 : liste de commandes (sprite normal, mis à l'échelle, distordu, polygone, polyligne, ligne, clipping système et
   utilisateur, coordonnées locales, saut/appel/retour), mesh, retournements, modes de couleur 0-5 ; sprite compose avec
   les NBG selon SPCTL (types 0-7, RGB) et PRISA-PRISD.
-- Reporté : RBG0/RBG1, zoom, défilement par ligne/cellule, fenêtres, calcul de couleur, ombres, mosaïque, entrelacé,
+- Reporté : RBG0/RBG1, zoom RBG, défilement par cellule, fenêtres,
+  calcul de couleur, ombres, mosaïque, entrelacé,
   modes 640/704 (dessinés à demi-largeur), tampon VDP1 8 bpp, codes de fin de texture.
 - Le VDP1 décode séparément le format de texture et le calcul de couleur dans CMDPMOD. Les quadrilatères RGB
   appliquent le Gouraud simple via CMDGRDA, utilisé par l’animation du BIOS US. Les modes combinés et le Gouraud

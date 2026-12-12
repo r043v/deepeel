@@ -15,6 +15,11 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
   contre 0x0A chez deepeel. La ligne `rd begin` de m0boy reporte le PC et
   le PR de l’appelant (`0c884e9`).
 
+- VDP2, défilement par ligne : le zoom lu dans la table LSTA reste en
+  vigueur sur tout le groupe `1 << LSS`, comme `CurXCoordInc` de la
+  référence 2.2.1. Le rendu logiciel (`saturn_vdp.c`) et le shader Vulkan
+  appliquent la même règle ; le test `saturn_vdp` reste vert.
+
 - Le bloc CD de m0boy sépare les fichiers XA selon les filtres du jeu.
   NiGHTS dépasse l’arrêt à la trame 1479. `desync log --saturn-cd`
   décode les plages, les conditions et les connexions des filtres.
