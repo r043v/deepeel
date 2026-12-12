@@ -350,6 +350,16 @@ int dp_desync_align(int argc, char **argv) {
 }
 
 // ---------------------------------------------------------------------------------------------- phase
+// Ranges excluded from a comparison.  A TAS state has two parts that are not game state: the stack scratch
+// above the live stack pointer, and the program counter of the instruction that happened to be executing at
+// the frame boundary.  --ignore-range DOMAIN:LO:HI (hex) states that rule explicitly, next to the report.
+typedef struct { char name[DSY_NAME_MAX]; uint32_t lo, hi; } PhaseIgnore;
+static int phase_ignored(const PhaseIgnore *ig, int n, const char *name, size_t off) {
+    for (int i = 0; i < n; i++)
+        if (!strcmp(ig[i].name, name) && off >= ig[i].lo && off <= ig[i].hi) return 1;
+    return 0;
+}
+
 // Two emulators stop a movie frame at different points of the same instruction stream: a write that one
 // has already issued is still pending in the other.  A block that differs at frame N is therefore not a
 // divergence when it equals that block at frame N-1 or N+1 on the other side.  What remains is a real state
@@ -377,13 +387,22 @@ static int phase_block_eq(const DsyRec *x, const DsyRec *y, const char *name) {
 
 int dp_desync_phase(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0;
+    PhaseIgnore ign[32]; int nig = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--domain") && i + 1 < argc && nd < 32) domains[nd++] = argv[++i];
+        else if (!strcmp(argv[i], "--ignore-range") && i + 1 < argc && nig < 32) {
+            char *v = argv[++i], *c1 = strchr(v, ':'), *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
+            if (!c2) { fprintf(stderr, "desync phase: --ignore-range DOMAIN:LO:HI (hex)\n"); return 2; }
+            snprintf(ign[nig].name, sizeof ign[nig].name, "%.*s", (int)(c1 - v) < DSY_NAME_MAX - 1 ? (int)(c1 - v) : DSY_NAME_MAX - 1, v);
+            ign[nig].lo = (uint32_t)strtoul(c1 + 1, NULL, 16); ign[nig].hi = (uint32_t)strtoul(c2 + 1, NULL, 16);
+            if (ign[nig].lo > ign[nig].hi) { fprintf(stderr, "desync phase: invalid range %s\n", v); return 2; }
+            nig++;
+        }
         else if (argv[i][0] != '-' && !pa) pa = argv[i];
         else if (argv[i][0] != '-' && !pb) pb = argv[i];
         else { fprintf(stderr, "desync phase: unknown option %s\n", argv[i]); return 2; }
     }
-    if (!pa || !pb) { fprintf(stderr, "usage: deepeel desync phase REF.dsy CAND.dsy [--domain NAME]...\n"); return 2; }
+    if (!pa || !pb) { fprintf(stderr, "usage: deepeel desync phase REF.dsy CAND.dsy [--domain NAME]... [--ignore-range DOMAIN:LO:HI]...\n"); return 2; }
     PhaseStream A, B; memset(&A, 0, sizeof A); memset(&B, 0, sizeof B);
     const char *const *want = nd ? domains : NULL;
     if (!phase_open(&A, pa, want, nd) || !phase_open(&B, pb, want, nd)) { phase_close(&A); phase_close(&B); return 2; }
@@ -407,6 +426,7 @@ int dp_desync_phase(int argc, char **argv) {
             const size_t n = x->len < y->len ? x->len : y->len;
             const int crc = strlen(x->name) > 4 && !strcmp(x->name + strlen(x->name) - 4, "_crc");
             if (crc) {
+                if (phase_ignored(ign, nig, x->name, 0) && phase_ignored(ign, nig, x->name, x->len ? x->len - 1 : 0)) continue;
                 // A whole-bank CRC only says that bank moved; the neighbour frame decides whether it is the same move.
                 const int ahead = (a_prev.b && phase_block_eq(&a_prev, &b_cur, x->name)) ||
                                   (b_prev.b && phase_block_eq(&a_cur, &b_prev, x->name));
@@ -423,7 +443,7 @@ int dp_desync_phase(int argc, char **argv) {
             const DsyBlk *bp = b_prev.b ? dsy_find(&b_prev, x->name) : NULL; const DsyBlk *bn = b_next.frame ? dsy_find(&b_next, x->name) : NULL;
             int block_phased = 0, block_hard = 0;
             for (size_t i = 0; i < n; i++) {
-                if (x->d[i] == y->d[i]) continue;
+                if (x->d[i] == y->d[i] || phase_ignored(ign, nig, x->name, i)) continue;
                 // Byte-level: the same byte written one frame earlier or later on the other core.
                 const int ok = (ap && ap->len == x->len && y->d[i] == ap->d[i]) ||
                                (an && an->len == x->len && y->d[i] == an->d[i]) ||

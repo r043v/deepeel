@@ -66,6 +66,20 @@ def main(exe):
         cap(late, 1, 20, shift=2)
         r = run(exe, "phase", str(ref), str(late), "--domain", "wram")
         assert r.returncode == 1 and "persistent frame(s)" in r.stdout, (r.stdout, r.stderr)
+        # official TAS state rule: stack scratch and the CPU register file at the frame boundary are not state
+        def cap_regs(path, tweak):
+            out = bytearray(b"DSY2")
+            for i in range(20):
+                regs = bytearray(12); regs[0] = i; regs[1] = 0xfc
+                if i >= 9 and tweak: regs[4] = 0x42
+                out += rec(1 + i, ("regs", bytes(regs)), ("wram", bytes([i]) * 32))
+            path.write_bytes(out)
+        ra, rb = d / "ra.dsy", d / "rb.dsy"
+        cap_regs(ra, False); cap_regs(rb, True)
+        r = run(exe, "phase", str(ra), str(rb), "--domain", "regs")
+        assert r.returncode == 1, (r.stdout, r.stderr)
+        r = run(exe, "phase", str(ra), str(rb), "--domain", "regs", "--ignore-range", "regs:0:b")
+        assert r.returncode == 0 and "identical over 20 frame(s)" in r.stdout, (r.stdout, r.stderr)
 
 
 main(sys.argv[1])

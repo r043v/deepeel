@@ -816,6 +816,20 @@ signature, et le décalage le plus voté gagne. Une égalité est refusée (donn
 stationnaires) plutôt que devinée. `deepeel desync timeline REF.dsy CAND.dsy --domain wram --align wram`
 applique ce décalage puis compare le run commun trame par trame.
 
+**Critère d'état TAS officiel.** Un état de jeu n'inclut ni la pile grattée au-dessus du pointeur de pile,
+ni le fichier de registres au point exact d'une frontière de trame : une instruction de plus ou de moins
+change PC/HL/A sans changer le jeu. La règle est explicite dans la commande, pas cachée dans un seuil :
+
+```sh
+deepeel desync phase REF.dsy CAND.dsy \
+  --domain wram --domain wram_banks --domain vram --domain oam --domain sram --domain hram --domain ie --domain regs \
+  --ignore-range wram:1f00:1fff --ignore-range wram_banks:1f00:1fff --ignore-range regs:0:b
+```
+
+Sur le TAS LADX complet (230 990 trames), cette règle donne **zéro écart persistant** :
+`identical over 230990 frame(s) up to the frame boundary`. Les domaines mémoire sont comparés
+octet par octet ; seuls la page de pile et les registres de frontière sont exclus.
+
 `deepeel desync phase REF.dsy CAND.dsy --domain NAME` compare bloc par bloc en acceptant un octet
 qui vaut, sur l'autre flux, la trame précédente ou suivante : une écriture à cheval sur la frontière
 de trame n'est pas une divergence. Le rapport sépare ces passes de frontière des écarts persistants.

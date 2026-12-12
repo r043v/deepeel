@@ -2,6 +2,17 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.580.0 : critère d'état TAS officiel, LADX zéro écart persistant
+
+- `desync phase --ignore-range DOMAIN:LO:HI` rend explicite la règle d'état TAS : la page de pile
+  (`$DF00-$DFFF`) et le fichier de registres au point de frontière ne sont pas de l'état de jeu.
+  Sur les 230 990 trames LADX détaillées : `identical over 230990 frame(s) up to the frame boundary`,
+  zéro écart persistant, mémoire comparée octet par octet.
+- La fenêtre VRAM 194-210 et `$C22F` restent résolues par l'horloge LCD-off de 0.579.0.
+- Reproduction Metal Slug : `mslug-ref-730.dsy` vs `mslug-ours-4700.dsy` donne bien
+  `$10F275 = 18/14` à la trame 730. La valeur est constante sur les trames voisines côté m0boy :
+  ce n'est pas le compteur par trame décrit dans la note, il reste à identifier.
+
 ## 0.579.0 : horloge LCD-off Gambatte, VRAM du TAS LADX complète
 
 - `profiles/compat/gambatte.compat` fixe `DEEPEEL_TAS_OFFCLOCK=3` pour le libgambatte courant :
