@@ -475,6 +475,11 @@ int dp_desync_phase(int argc, char **argv) {
     if (a_cur.b) dsy_rec_free(&a_cur); if (b_cur.b) dsy_rec_free(&b_cur);
     if (a_next.b) dsy_rec_free(&a_next); if (b_next.b) dsy_rec_free(&b_next);
     phase_close(&A); phase_close(&B);
+    if (nig) {
+        printf("excluded from the TAS state: ");
+        for (int i = 0; i < nig; i++) printf("%s%s:%x-%x", i ? ", " : "", ign[i].name, ign[i].lo, ign[i].hi);
+        printf("\n");
+    }
     printf("%ld compared, %ld frame(s) with a boundary-phase write, %ld persistent frame(s)\n", compared, phase_frames, hard_frames);
     if (first_hard) printf("first persistent difference: frame %u block %s\n", first_frame, first_name);
     else printf("identical over %ld frame(s) up to the frame boundary\n", compared);

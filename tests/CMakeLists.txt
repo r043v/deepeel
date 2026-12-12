@@ -365,6 +365,9 @@ if(NOT WIN32)   # the native chain runs m0boy's host toolchain
            ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp
            ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
   set_tests_properties(native_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900 RUN_SERIAL TRUE)
+  add_test(NAME dos_native_chain COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/dos_native_chain.sh $<TARGET_FILE:deepeel>
+           ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
+  set_tests_properties(dos_native_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
 endif()
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)
 add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")

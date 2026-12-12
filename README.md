@@ -134,9 +134,11 @@ from those states.
 
 The coverage standard common to all platforms is
 [docs/COUVERTURE.fr.md](docs/COUVERTURE.fr.md); each platform has its page
-under `docs/` (`GB.fr.md`, `SATURN.fr.md`…), the record of techniques tried
-is [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md), the campaign comparison
-[docs/COMPARATIF.fr.md](docs/COMPARATIF.fr.md).
+under `docs/` (`GB.fr.md`, `SATURN.fr.md`, `DOS.fr.md`…), the record of
+techniques tried is [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md), the
+campaign comparison [docs/COMPARATIF.fr.md](docs/COMPARATIF.fr.md).
+`docs/DOS.fr.md` states the one accepted limit: DOS has no x86 recompiler, so
+its native publication is an interpreter host, not a recompiled binary.
 
 ## Layout
 
