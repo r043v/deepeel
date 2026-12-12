@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## 0.574.1 : vitesse dans le titre, couverture partielle robuste
+
+- Les fenêtres des jeux recompilés affichent `fps` et facteur de vitesse réel
+  (`x20` : vingt fois la console d'origine) dans leur titre, via `pc_frontend`
+  (PCE, SNES, MD, NGP, WS, Vectrex, Neo Geo, famille meta).
+- Les `.partial.cov` s'écrivent en un seul `write()` par enregistrement, et la
+  fusion écarte un enregistrement tronqué (`Error: stoul` sur Raiden).
+
 ## Plus d'analyse statique dans m0boy, fenêtre stable, carte de chaleur
 
 - m0boy ne fait plus aucune analyse statique : GB, NES et PCE compilent
