@@ -8,6 +8,25 @@ int main(void)
     static const uint8_t blank[0x20000] = {0};
     NgRom stub = {blank, sizeof blank};
     NgRoms roms = {.p = stub, .bios = stub, .m = stub};
+    /* Exercise SYSTEM_RETURN through the parked menu. Seeding the repeat
+     * counters directly in the timing test below bypasses this hand-off. */
+    static const struct { const char *variant; unsigned repeat; } cases[] = {
+        {"us-v2", 5}, {"euro", 6}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        NgMachine *menu = ng_create(&roms);
+        CHECK(menu && ng_bios_hle_enable(menu, ng_bios_variant(cases[i].variant)));
+        ng_bios_hle_wait_start(menu, 1);
+        NgState *state = ng_state(menu);
+        CHECK(ng_bios_hle_step(menu, 0xc00444, 0));
+        state->frame += 242;
+        CHECK(!ng_bios_hle_step(menu, 0xc1ff00, 0));
+        ++state->frame;
+        CHECK(ng_bios_hle_step(menu, 0xc1ff00, 0));
+        CHECK(state->wram[0xFD99] == cases[i].repeat);
+        CHECK(state->wram[0xFD9F] == cases[i].repeat);
+        ng_destroy(menu);
+    }
     NgMachine *m = ng_create(&roms);
     CHECK(m && ng_bios_hle_enable(m, ng_bios_variant("us-v2")));
     NgState *s = ng_state(m);
@@ -45,6 +64,58 @@ int main(void)
     CHECK(s->wram[0xFDB4] == 2 && s->input.starts == 0);
     CHECK(ng_bios_hle_step(m, 0xc11752, 0));
     CHECK(s->wram[0xFD81] == 3 && balance[1] == 7 && s->sram[0x25] == 1);
+    /* US v2 checks both remainders even without a new coin. */
+    s->input_vblank.starts = 0;
+    s->wram[0xFDAF] = 2;
+    s->wram[0xFDBA] = 1;
+    s->wram[0xFDBB] = 2;
+    s->sram[0x3A] = 2;
+    s->sram[0x3B] = 3;
+    s->sram[0x3E] = 3;
+    s->sram[0x3F] = 2;
+    s->sram[0x24] = 5;
+    s->sram[0x25] = 4;
+    balance[0] = 0x95;
+    balance[1] = 0x09;
+    CHECK(ng_bios_hle_step(m, 0xc0044a, 0));
+    CHECK(s->sram[0x24] == 1 && s->sram[0x25] == 1);
+    CHECK(balance[0] == 0x99 && balance[1] == 0x11);
+    ng_destroy(m);
+    /* US v2 SYSTEM_IO with P2 active and held, both slots below threshold.
+     * P2 repeats on the first call, P1 on the second, neither on the third. */
+    m = ng_create(&roms);
+    CHECK(m && ng_bios_hle_enable(m, ng_bios_variant("us-v2")));
+    s = ng_state(m);
+    s->input_vblank.dips = 0xff;
+    s->input_vblank.p2 = 8;
+    s->wram[0xFD80] = 0x82;
+    s->wram[0xFD81] = 3;
+    s->wram[0xFD82] = 0x80;
+    s->wram[0xFD99] = 1;
+    s->wram[0xFD9C] = 8;
+    s->wram[0xFDAF] = 2;
+    s->wram[0xFDB7] = s->wram[0xFDBB] = 1;
+    s->sram[0x3A] = 1;
+    s->sram[0x4C] = s->sram[0x5D] = 10;
+    static const unsigned expected[] = {4018, 4000, 3988, 3970};
+    NgMainState cpu;
+    ng_main_state(m, &cpu);
+    for (unsigned i = 0; i < 4; ++i) {
+        uint32_t before = cpu.cycles;
+        CHECK(ng_bios_hle_step(m, 0xc0044a, 0));
+        ng_main_state(m, &cpu);
+        CHECK(cpu.cycles - before == expected[i]);
+    }
+    /* A held coin crosses both the frame hook and SYSTEM_IO. */
+    s->sram[0x3B] = 1;
+    s->sram[0x34] = 0;
+    s->input.coins = s->input_vblank.coins = 1;
+    for (unsigned i = 0; i < 3; ++i) {
+        ++s->frame;
+        ng_bios_hle_frame(m);
+        CHECK(ng_bios_hle_step(m, 0xc0044a, 0));
+        CHECK(s->sram[0x34] == 1);
+    }
     ng_destroy(m);
     return 0;
 }

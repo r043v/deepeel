@@ -1,5 +1,13 @@
 # Synchronisation Neo Geo et état de Top Hunter
 
+**État du rejeu sans profil avec m0boy `df3a0f8`.** Sur Top Hunter,
+le HLE US v2 franchit la trame 12 068 sans perdre une trame de jeu
+par rapport au BIOS US v2 exécuté dans m0boy. La comparaison s’arrête
+à 12 100 sur 43 666. Voir les [résultats détaillés](#top-hunter--la-divergence-à-12-068-disparaît)
+pour les écarts résiduels et les contrôles à poursuivre.
+
+## Rejeu initial avec profil
+
 Le TAS Top Hunter NGM-046 [9785S](https://tasvideos.org/9785S) compte
 43 666 trames. La base TASVideos identifie BizHawk 2.9.1 comme émulateur de
 référence. Le pilote de deepeel capture l’état de son cœur MAME 0.252 en DSY3.
@@ -1504,3 +1512,132 @@ le BIOS US v2 sur ces cinq appels, y compris les conditions de retour.
 Les écarts varient selon la trame. Éviter une compensation constante
 et vérifier les mêmes intervalles en euro avant de modifier le coût
 d’un chemin partagé.
+
+#### Décomposition de SYSTEM_IO sur US v2 et témoin euro
+
+Les traces 68000 du BIOS US v2 et la sortie HLE de `NG_HLE_OPS=1`
+avec `NG_HLE_TRACE=1` permettent de retrouver les 140 cycles communs
+aux cinq appels de Top Hunter. Pour rattacher une instruction à sa
+durée dans cette série, soustraire son repère `NG_EXEC` de celui du
+PC suivant. Par exemple, de $C0044A à $C1167A, le saut prend 12 cycles.
+
+| Chemin observé dans m0boy | Variation du coût HLE en cycles |
+|---|---:|
+| Initialisation des deux passages, $C1275C–$C12786 | +8 |
+| Vérification des deux compteurs même sans impulsion, $C1289C–$C128AA | +54 par joueur |
+| $C12BFA, BNE court non pris quand $10FDBB vaut 1 | −2 |
+| $C12C0C, comparaison du mot $000108 à 2 puis BNE pris | +26 |
+
+Le HLE US v2 parcourt les états $10FDBA/B et les soldes BCD
+$D00034/35. Les deux passages repartent du tarif $D0003A.
+Un état égal à 2 sélectionne $D0003E. La boucle retire le seuil
+tant que le reliquat suffit, avec saturation du solde à $99.
+Par prudence, un seuil nul laisse le reliquat intact. Le menu
+conserve son propre comptage des pièces. En jeu, SYSTEM_IO traite
+seul les impulsions sur cette variante. Le cas où $000108 vaut 2
+et appelle $C12C24 reste à porter.
+
+Les 30 cycles variables viennent du compteur de répétition de P1
+à $10FD99. Après 12 065 il vaut 1 avec BIOS et 2 dans l’ancienne
+capture HLE. Le passage par $C18722–$C18734 remplace le CLR de
+$C18736 à 12 067 avec BIOS et à 12 068 en HLE. Le test
+`neogeo_credits` initialise les compteurs dans la phase du BIOS
+et vérifie les quatre durées de 12 066 à 12 069, les reliquats,
+la saturation et une pièce maintenue trois trames.
+
+**Metal Slug euro.** Sur 12 065–12 069, mesurer du même $C0044A
+au retour $000946. Avant modification, BIOS et HLE donnent tous deux
+3 824, 3 806, 3 854, 3 836 et 3 824 cycles. Le BIOS prend le BEQ
+en $C12BFE pour P1 et saute le test de P2. Il passe directement
+à $C12C18 après le compteur, sans comparaison du mot $000108.
+
+#### Arrêt et reprise — régression à 2 438
+
+**Travail expérimental non validé.** La version avec les nouveaux
+chemins de SYSTEM_IO et les compteurs de répétition encore initialisés
+à 6 régresse sur Top Hunter. Sur 561–3 960, les entrées concordent,
+mais la WRAM sous $103000 diverge dès 2 438, la VRAM en continu dès
+2 439 et la palette en continu dès 3 393. À 3 960, 1 721 octets
+diffèrent sous $103000 et 6 734 en VRAM. La correction de 12 068
+reste donc à démontrer.
+
+Dans la référence US v2, $10FD99 et $10FD9F passent de 8 à 5 entre
+556 et 559. Le HLE les initialisait à 6 à 559. Le dernier changement
+local dans `hle_menu_launch` les initialise à 5 pour US v2.
+Les tests ciblés `neogeo_credits` et `neogeo_tables` passent.
+Les rejeux avec cette dernière modification et la suite CTest ont été
+interrompus. Reprendre par une comparaison depuis le reset jusqu’à
+3 960 puis isoler les accès à $10008E et les appels SYSTEM_IO autour
+de 2 438 avant de poursuivre jusqu’à 12 068. Revalider aussi le
+témoin euro après modification.
+
+#### Reprise — passage du menu et frontière de trame à 2 438
+
+Les deux films sont résolus par `tasdb emu` (BizHawk 2.9.1,
+publications 6651 et 5776). Sur Top Hunter sans profil, le HLE
+retrouve les deux compteurs à 5 à la trame 559, puis à 4, 3, 2, 1
+et 0 jusqu’à 564 comme le BIOS. Le test `neogeo_credits` passe
+désormais par SYSTEM_RETURN et la boucle du menu synthétique pour
+vérifier les deux compteurs à la relance (5 en US v2, 6 en euro).
+
+En reprenant les commandes Top Hunter depuis le reset avec
+`DEEPEEL_DSY_FROM=2435 DEEPEEL_DSY_FRAMES=2441` et `--dsy-events`,
+extraire les repères de chaque capture ainsi :
+
+```bash
+build/deepeel desync events "$capture" --exec --device main \
+    --address 0xc0044a --address 0xe8e --address 0x407e
+build/deepeel desync events "$capture" --writes --device main --address 0x10008e
+```
+
+Les sept durées de SYSTEM_IO concordent dans m0boy (3 968, 3 988,
+3 998, 3 988, 3 968, 3 986 et 3 970 cycles). À 2 438, le HLE
+a déjà 6 cycles de retard à $C0044A. Après le retour d’interruption,
+le BIOS reprend à $000CDC et le HLE à $000CE0. Le HLE exécute
+donc un branchement de plus avant la lecture à $000CDC.
+
+| Repère | BIOS US v2 | HLE |
+|---|---:|---:|
+| $000E8E | 494 097 718 | 494 097 724 |
+| $000CDC après interruption | 494 097 890 | 494 097 906 |
+| $00407E | 494 290 884 | 494 290 900 |
+| Écriture de zéro à $10008E | 494 290 956 | 494 290 972 |
+
+Cette dernière écriture termine 2 438 avec le BIOS et passe à
+2 439 en HLE, avant l’incrément du compteur au cycle 494 296 654.
+L’écart sous $103000 se limite à 2 438 sur les 3 400 trames de
+561 à 3 960. Les entrées et les palettes concordent partout, la
+VRAM diffère cinq fois, la dernière à 3 403. À 3 960, il reste
+80 octets différents en WRAM complète, 26 en SRAM et 3 en ZRAM.
+
+#### Top Hunter — la divergence à 12 068 disparaît
+
+Nouveau rejeu HLE depuis le reset, sans NGB2, arrêté à 12 100 et
+comparé à la capture BIOS US v2 complète. Sur les 11 540 trames
+de 561 à 12 100, les entrées et les deux palettes concordent.
+La VRAM diffère sur 11 trames (première à 606, dernière à 11 364).
+Sous $103000, seul l’écart à 2 438 subsiste. Sous $10F000, on
+compte 16 trames différentes, la dernière à 11 843. Le PC principal
+diffère sur 6 911 trames. À 12 100, les écarts restants portent sur
+121 octets de WRAM, 27 de SRAM et 5 de ZRAM.
+
+Une seconde capture avec événements sur 12 065–12 069 confirme les
+cinq durées de la colonne BIOS US v2 ci-dessus en HLE. À 12 068,
+les deux exécutions entrent à $C0044A au cycle 2 446 595 488 et
+laissent $10008E à 1. À 12 069, elles atteignent $00407E aux cycles
+2 446 792 732 (BIOS) et 2 446 792 742 (HLE). Dans les deux cas,
+l’interruption porte le compteur à 2 avant sa remise à zéro, aux
+cycles 2 446 802 654 et 2 446 802 664 respectivement.
+
+**Témoin Metal Slug euro.** Rejeu HLE depuis le reset avec événements
+sur 12 065–12 069. Les cinq cycles d’entrée et les cinq durées
+jusqu’à $000946 concordent avec la référence euro. Entrées, PC
+principal, palettes, VRAM et WRAM sous $10F000 concordent sur ces
+cinq trames. CTest donne 240 réussites et un test ignoré
+(`lr_gambatte_parity`).
+
+**Suite.** Reprendre les commandes des deux films complets avec le
+HLE actuel et les références BIOS existantes. Vérifier Top Hunter
+au-delà de 12 100 jusqu’à 43 666 et Metal Slug hors de la fenêtre
+contrôlée jusqu’à 35 389. La disparition du décalage à 12 068 ne
+suffit pas à conclure à la synchronisation du film entier.
