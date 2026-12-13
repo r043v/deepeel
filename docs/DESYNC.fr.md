@@ -18,6 +18,12 @@ la RMSE des composantes RGB sur 255, puis la recalcule sans fonds
 (`no_bg`, octet bas de BGON à zéro) et sans sprites (`no_vdp1`, tampon
 visible vidé). `bg_pixels` et `vdp1_pixels` comptent les pixels RGB que
 chaque retrait modifie. Les effets de composition restent actifs.
+Pour isoler le fondu, `no_bg_offset` donne la RMSE après désactivation
+des décalages de couleur des plans (bits 0 à 4 de CLOFEN).
+`offset_pixels` compte les pixels modifiés par cette opération seule.
+Les sprites et la couleur de fond conservent leurs décalages. La sortie
+indique les octets bas de CLOFEN et CLOFSL et les mots rouges COAR et
+COBR des banques A et B, en hexadécimal.
 La référence est un PPM binaire P6 à 255 sans commentaire. `--crop-y N`
 retire N lignes en haut et en bas de la référence. Les dimensions doivent
 ensuite correspondre exactement. Le moteur de composition est indiqué

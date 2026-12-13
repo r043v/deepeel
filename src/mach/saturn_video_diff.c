@@ -105,6 +105,12 @@ static int measure(Video *v, const DsyRec *rec, double *score)
     SaturnState *s = &v->machine.state;
     uint8_t *r = s->vdp2_regs;
     unsigned bg = r[0x21];
+    unsigned offsets = r[0x111];
+    r[0x111] &= ~0x1f; // Disable color offsets on NBG0-3 and RBG0 only.
+    if (!render(v, v->layer)) return 0;
+    double no_offset = rmse(v, v->layer);
+    unsigned offset_pixels = changed(v);
+    r[0x111] = offsets;
     r[0x21] = 0;
     if (!render(v, v->layer)) return 0;
     double no_bg = rmse(v, v->layer);
@@ -113,9 +119,11 @@ static int measure(Video *v, const DsyRec *rec, double *score)
     memset(s->framebuffer[0], 0, sizeof s->framebuffer[0]);
     if (!render(v, v->layer)) return 0;
     printf("frame=%u rmse=%.4f no_bg=%.4f no_vdp1=%.4f bg_pixels=%u vdp1_pixels=%u "
-           "BGON=%02x%02x CCCTL=%02x%02x COAR=%02x%02x\n",
+           "BGON=%02x%02x CCCTL=%02x%02x COAR=%02x%02x "
+           "CLOFEN=%02x CLOFSL=%02x COBR=%02x%02x no_bg_offset=%.4f offset_pixels=%u\n",
            rec->frame, *score, no_bg, rmse(v, v->layer), bg_pixels, changed(v),
-           r[32], bg, r[236], r[237], r[276], r[277]);
+           r[32], bg, r[236], r[237], r[276], r[277],
+           offsets, r[0x113], r[0x11a], r[0x11b], no_offset, offset_pixels);
     return 1;
 }
 

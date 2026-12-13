@@ -52,6 +52,14 @@ def saturn_video(executable, root):
     assert "dx=-349 dy=217 aligned_intersection=1 iou=1.000000" in run(11, 11)
     capture.write_bytes(b"DSY2" + record(11, *blocks))
     assert "vdp1display" in run(11, 11, False)
+    # Opaque black NBG0 becomes red with offset B, except under the sprite.
+    for address, value in [(0x20, 0x101), (0xf8, 1), (0x110, 1), (0x112, 1), (0x11a, 64)]:
+        struct.pack_into(">H", regs, address, value)
+    capture.write_bytes(b"DSY2" + record(11, *blocks, ("vdp1display", fb)))
+    rgb.reverse()
+    ref.write_bytes(header + rgb)
+    result = run(11, 11)
+    assert "CLOFEN=01 CLOFSL=01 COBR=0040 no_bg_offset=0.0000 offset_pixels=78847" in result, result
     ref.write_bytes(header)
     assert "P6" in run(11, 11, False)
 

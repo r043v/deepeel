@@ -7,6 +7,23 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## NiGHTS — disparition du fond à 1619
+
+Depuis `output/nights`, avec la capture et la variable `dp` décrites plus bas :
+
+```sh
+"$dp" desync saturn-video visual3810.dsy 1617 1700 ../refk/ref01650.ppm --crop-y 8
+```
+
+Avec Vulkan, retirer les plans modifie 13 013 pixels à 1617, puis 1 157
+à 1618 et zéro de 1619 à 1700. Neutraliser seulement leurs décalages de
+couleur modifie encore 1 156 pixels à 1619, puis zéro de 1620 à 1700.
+À 1650, la RMSE reste à 20,8327 dans les trois cas. Les nuages visibles
+autour de Claris dans la référence ne réapparaissent donc pas en annulant
+le décalage A (CLOFEN=7f, CLOFSL=00, COAR=fff8). Vérifier la palette
+au passage de 1618 à 1620. Le test synthétique de `desync_inspect`
+isole un plan opaque décalé par la banque B sous un pixel de sprite.
+
 ## Reprise prioritaire du 13 décembre 2026 — VDP1 et 240p Test Suite
 
 **Barres de couleur rétablies à la trame 486** (m0boy `892c530`).

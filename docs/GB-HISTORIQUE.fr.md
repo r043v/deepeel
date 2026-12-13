@@ -4,6 +4,9 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Saturn — comparaison vidéo hors ligne
 
+`desync saturn-video` mesure aussi l’effet du décalage de couleur des
+plans VDP2 avec `no_bg_offset` et `offset_pixels`.
+
 `desync saturn-video` recompose le tampon publié sur toute la largeur,
 mesure l’écart RGB avec et sans chaque groupe de couches, et peut recaler
 les silhouettes sur une référence PPM. Voir [le guide](DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence).
