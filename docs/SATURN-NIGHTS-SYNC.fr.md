@@ -184,11 +184,15 @@ Le pilote Ymir `tools/ymir_hwtrace` accepte désormais `YMIR_VDP2LOG=1`
 avec `YMIR_CRAM_FROM`/`YMIR_CRAM_TO`, pour comparer les contenus pendant une
 transition. Voir [SATURN.fr.md](SATURN.fr.md).
 
-**Suite.** Le verrou NiGHTS redevient la parité/ordre du tick de tâches, pas
-la sauvegarde ni le pad : viser le gestionnaire `0604936c` lisant `0x0080`
-(B) et un builder sur une trame distincte, puis rejouer sans `PADLATCH`. Le
-décalage d'une trame aux bords de la fenêtre CYC (482/493, 527/538) reste à
-dater : écrire `CYC` puis composer.
+**Suite.** Le verrou NiGHTS est en amont de la file de tâches : le callback
+de préparation `0604a4b8` n'est référencé par aucune donnée WRAM et n'est
+visé par aucun `bsr` du code chargé, donc il n'est pas enregistré dans l'état
+où le jeu ouvre l'écran journal. Comparer maintenant les dumps de la
+référence (`ref.pad`, trames 1290–1310) et de deepeel à la même trame pour
+localiser la première écriture divergente qui empêche l'ouverture « fondu »
+(la référence est noire à 1300 et affiche Dreams à 1310–1400, deepeel montre
+« Select Diary »). Le décalage d'une trame aux bords de la fenêtre CYC
+(482/493, 527/538) reste à dater : écrire `CYC` puis composer.
 
 ### État de reprise — 13 décembre 2026 (soir)
 
