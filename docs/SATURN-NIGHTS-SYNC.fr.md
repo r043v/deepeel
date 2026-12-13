@@ -177,15 +177,37 @@ puis aucune la suivante (relevé des deux `bsr` + `pctrace`).
 | 1297 | `0` puis `1` (A **et** B) |
 | 1299, 1301, 1303, 1305 | `0` puis `1` (A **et** B) |
 
-Le motif `0 puis 1` dans une même trame est exactement ce que produit le
-code ci-dessus quand il est exécuté d'un bout à l'autre ; la référence, elle,
-n'exécute qu'une des deux entrées par trame. Le sélecteur est en amont :
-`06045134` fait `[GBR+109] += 1`, borne à 4 (`cmp/gt`, remise à 0) et
-`0604511c` boucle sur `[GBR+111]` tant qu'il est non nul avant d'atteindre
-ce compteur. Relever `060ffc6d` (compteur 0..4) et `060ffc6f` (drapeau
-d'attente) des deux côtés est la mesure qui manque : la référence doit
-incrémenter le compteur une fois par trame, deepeel deux fois une trame sur
-deux.
+**Mesure simultanée (même rejeu) des deux compteurs.** `REF_GBRWATCH` élargi
+à `060ffc00..060ffc80` et `REF_PCHIT` sur les deux entrées, plus
+`DEEPEEL_SAT_WATCHW=060ffc6d:4` côté deepeel :
+
+| Trame | Référence : `4a`/`64`/`c6`, écritures `6d`,`6e` | Deepeel : idem |
+|---:|---|---|
+| 1299 | 2/1/3 ; `6d=0`, `6e=0` puis `6e=1` | 1/1/2 ; `6d=1`, `6e=0` puis `6e=1` |
+| 1300 | 0/1/1 ; **aucune** écriture `6d`/`6e` | 0/0/0 ; aucune |
+| 1301 | 1/0/1 ; `6d=1`, `6e=0` puis `6e=1` | 1/1/2 ; `6d=2`, `6e=0` puis `6e=1` |
+| 1302 | 0/1/1 ; aucune | 0/0/0 ; aucune |
+| 1303 | 1/0/1 ; `6d=2`, `6e=0` puis `6e=1` | 1/1/2 ; `6d=3`, `6e=0` puis `6e=1` |
+
+Corrections que ce relevé apporte :
+
+- La référence fait **un appel au dispatcher par trame** après le
+  rattrapage de 1299 (entrée `4a` une trame, `64` la suivante) ; deepeel fait
+  **deux appels une trame, zéro la suivante**. Même moyenne, répartition
+  différente — c'est le décalage d'une trame du journal.
+- Sur les trames « `64` seul » de la référence, **aucune écriture de `6d` ni
+  `6e`** : l'entrée B est atteinte par un **chemin direct** qui saute le bloc
+  `06045134..0604515e` désassemblé plus haut. Le pompage complet (compteur
+  `6d`, `6e=0`, A, `6e=1`, B) n'a donc lieu qu'une trame sur deux, des deux
+  côtés ; `060ffc6d` s'incrémente une fois par deux trames chez les deux
+  (référence 1299/1301/1303, deepeel 1297/1299/1301/1303). Le compteur `6d`
+  n'est donc pas le tick.
+- `060ffc6f` est remis à zéro chaque trame par le BIOS (`0600493a` côté
+  référence, `06004936` côté deepeel, décalage de 4 octets).
+
+Le correctif visé reste : **un appel au dispatcher par trame**, réparti comme
+la référence (entrée A une trame, entrée B la suivante) au lieu de deux
+appels groupés.
 
 **Le défaut du journal se déduit du tick.** Le nœud de préparation est mis
 en file à 1299 (`ctx+2=ff`) ; le runner ne le traite qu'à **1301** chez
