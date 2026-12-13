@@ -101,14 +101,14 @@ static int compositor_tests(SaturnVulkan *v)
     reg(0xae, 0x8000);
     vram_word(0x70000, 0x001f); // red
     for (unsigned x = 0; x < 16; ++x) vram_word(x * 2, 0x83e0);   // opaque green, first bitmap row
-    ok &= expect_pixel(v, "opaque layer over the back screen", 5, 0, 0xff00ff00);
-    ok &= expect_pixel(v, "transparent dot shows the back screen", 20, 0, 0xffff0000);
+    ok &= expect_pixel(v, "opaque layer over the back screen", 5, 0, 0xff00f800);
+    ok &= expect_pixel(v, "transparent dot shows the back screen", 20, 0, 0xfff80000);
 
     reg(0xec, 0x0001);          // NBG0 takes part in colour calculation
     reg(0x108, 0x0010);         // ratio register 16 -> top screen weight 15/32
-    ok &= expect_pixel(v, "ratio blend with the back screen", 5, 0, 0xff877700);
+    ok &= expect_pixel(v, "ratio blend with the back screen", 5, 0, 0xff837400);
     reg(0xec, 0x0101);          // additive
-    ok &= expect_pixel(v, "additive blend", 5, 0, 0xffffff00);
+    ok &= expect_pixel(v, "additive blend", 5, 0, 0xfff8f800);
 
     reg(0xec, 0x0001);
     reg(0xe8, 0x0001);          // NBG0 inserts the line colour screen below itself
@@ -116,7 +116,7 @@ static int compositor_tests(SaturnVulkan *v)
     reg(0xaa, 0x0000);
     vram_word(0x60000, 5);
     saturn.state.cram[10] = 0x7c; // CRAM word 5 = blue
-    ok &= expect_pixel(v, "line colour screen replaces the second screen", 5, 0, 0xff007787);
+    ok &= expect_pixel(v, "line colour screen replaces the second screen", 5, 0, 0xff007483);
 
     reg(0xe8, 0);
     reg(0xec, 0);
@@ -125,10 +125,10 @@ static int compositor_tests(SaturnVulkan *v)
     reg(0xc2, 0);
     reg(0xc4, 2);               // pixels 0..1: the end X is inclusive and its bit 0 is ignored at normal resolution
     reg(0xc6, 0x1ff);
-    ok &= expect_pixel(v, "window hides the layer inside", 1, 0, 0xffff0000);
-    ok &= expect_pixel(v, "layer visible outside the window", 2, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "window hides the layer inside", 1, 0, 0xfff80000);
+    ok &= expect_pixel(v, "layer visible outside the window", 2, 0, 0xff00f800);
     reg(0xd0, 0x0003);          // area bit set: the layer is hidden outside instead
-    ok &= expect_pixel(v, "inverted window shows the layer inside", 1, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "inverted window shows the layer inside", 1, 0, 0xff00f800);
     return ok;
 }
 
@@ -155,25 +155,25 @@ static int mosaic_tests(SaturnVulkan *v)
     vram_word(4, 0x801f);       // x = 2: red
     vram_word(6, 0xffe0);       // x = 3: cyan-ish, opaque
     vram_word(512 * 2, 0xfc00); // y = 1, x = 0: blue (the bitmap is 512 dots wide)
-    ok &= expect_pixel(v, "no mosaic: dot 1 is blue", 1, 0, 0xff0000ff);
+    ok &= expect_pixel(v, "no mosaic: dot 1 is blue", 1, 0, 0xff0000f8);
     reg(0x22, 0x0301);          // NBG0 mosaic, 4 dots wide, 1 line tall
-    ok &= expect_pixel(v, "mosaic: dot 1 repeats dot 0", 1, 0, 0xff00ff00);
-    ok &= expect_pixel(v, "mosaic: dot 3 repeats dot 0", 3, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "mosaic: dot 1 repeats dot 0", 1, 0, 0xff00f800);
+    ok &= expect_pixel(v, "mosaic: dot 3 repeats dot 0", 3, 0, 0xff00f800);
     reg(0x22, 0x1301);          // 4 dots wide, 2 lines tall
-    ok &= expect_pixel(v, "mosaic: line 1 repeats line 0", 0, 1, 0xff00ff00);
+    ok &= expect_pixel(v, "mosaic: line 1 repeats line 0", 0, 1, 0xff00f800);
     reg(0x22, 0);
-    ok &= expect_pixel(v, "mosaic off again: line 1 is blue", 0, 1, 0xff0000ff);
+    ok &= expect_pixel(v, "mosaic off again: line 1 is blue", 0, 1, 0xff0000f8);
 
     // Reduction: increment 2.0 (ZMXIN0) makes screen dot 1 sample bitmap dot 2.
     reg(0x78, 0x0002);
-    ok &= expect_pixel(v, "reduction 1/2: dot 1 samples dot 2", 1, 0, 0xffff0000);
+    ok &= expect_pixel(v, "reduction 1/2: dot 1 samples dot 2", 1, 0, 0xfff80000);
     reg(0x78, 0);
 
     // Colour gradation: NBG0 is the gradation screen; with a ratio of 0 the result is the second screen, i.e. the
     // three-tap average of NBG0's dots x-2, x-1 and x (green, blue, red): ((green + blue) / 2 + red) / 2.
     reg(0xec, 0xa001);          // gradation on, screen 2 (NBG0), NBG0 colour calculation
     reg(0x108, 0x001f);         // NBG0 ratio register 31 -> blend ratio 0
-    ok &= expect_pixel(v, "gradation: dot 2 is the three-tap average", 2, 0, 0xff7f3f3f);
+    ok &= expect_pixel(v, "gradation: dot 2 is the three-tap average", 2, 0, 0xff7c3e3e);
     reg(0xec, 0);
     reg(0x108, 0);
 
@@ -183,12 +183,12 @@ static int mosaic_tests(SaturnVulkan *v)
     reg(0x9a, 0x0001);          // NBG0 vertical cell scroll
     reg(0x9c, 0x0000);
     reg(0x9e, 0x0800);          // table byte address 0x1000
-    ok &= expect_pixel(v, "vertical cell scroll: column 0 shows line 1", 0, 0, 0xff0000ff);
-    ok &= expect_pixel(v, "vertical cell scroll: column 1 is unchanged", 8, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "vertical cell scroll: column 0 shows line 1", 0, 0, 0xff0000f8);
+    ok &= expect_pixel(v, "vertical cell scroll: column 1 is unchanged", 8, 0, 0xff00f800);
     // The entries follow the scrolled cells (Ymir): with a horizontal scroll of 4, the first entry covers screen dots 0-3
     // and screen dot 4 (scrolled dot 8) already uses the second entry, which is zero.
     reg(0x70, 4);
-    ok &= expect_pixel(v, "vertical cell scroll: entries follow the horizontal scroll", 4, 0, 0xff00ff00);
+    ok &= expect_pixel(v, "vertical cell scroll: entries follow the horizontal scroll", 4, 0, 0xff00f800);
     reg(0x70, 0);
     reg(0x9a, 0);
     return ok;
@@ -218,17 +218,17 @@ static int rotation_tests(SaturnVulkan *v)
     vram_long(table + 0x4c, 0x10000);   // kx = 1.0 (8.16)
     vram_long(table + 0x50, 0x10000);   // ky = 1.0
     for (unsigned x = 0; x < 16; ++x) vram_word(x * 2, 0x83e0);   // opaque green, first bitmap row
-    ok &= expect_pixel(v, "RBG0 identity: opaque dot", 5, 0, 0xff00ff00);
-    ok &= expect_pixel(v, "RBG0 identity: transparent dot shows the back screen", 20, 0, 0xffff0000);
+    ok &= expect_pixel(v, "RBG0 identity: opaque dot", 5, 0, 0xff00f800);
+    ok &= expect_pixel(v, "RBG0 identity: transparent dot shows the back screen", 20, 0, 0xfff80000);
     vram_long(table + 0x00, 4 << 16);   // Xst = 4.0: screen x samples bitmap x + 4
-    ok &= expect_pixel(v, "RBG0 shifted start: last opaque dot", 11, 0, 0xff00ff00);
-    ok &= expect_pixel(v, "RBG0 shifted start: first transparent dot", 12, 0, 0xffff0000);
+    ok &= expect_pixel(v, "RBG0 shifted start: last opaque dot", 11, 0, 0xff00f800);
+    ok &= expect_pixel(v, "RBG0 shifted start: first transparent dot", 12, 0, 0xfff80000);
     reg(0xd4, 0x0002);          // RBG0 window 0 enabled, area bit 0
     reg(0xc0, 0);
     reg(0xc2, 0);
     reg(0xc4, 2);
     reg(0xc6, 0x1ff);
-    ok &= expect_pixel(v, "RBG0 window hides the layer inside", 1, 0, 0xffff0000);
+    ok &= expect_pixel(v, "RBG0 window hides the layer inside", 1, 0, 0xfff80000);
 
     // RBG1 alone: the NBG0 slot (NBG0 character and priority registers) with rotation parameter B at table + 0x80.
     reg(0xd4, 0);
@@ -243,8 +243,8 @@ static int rotation_tests(SaturnVulkan *v)
     vram_long(table + 0x80 + 0x2c, 0x10000);
     vram_long(table + 0x80 + 0x4c, 0x10000);
     vram_long(table + 0x80 + 0x50, 0x10000);
-    ok &= expect_pixel(v, "RBG1 identity: opaque dot", 5, 0, 0xff00ff00);
-    ok &= expect_pixel(v, "RBG1 identity: transparent dot shows the back screen", 20, 0, 0xffff0000);
+    ok &= expect_pixel(v, "RBG1 identity: opaque dot", 5, 0, 0xff00f800);
+    ok &= expect_pixel(v, "RBG1 identity: transparent dot shows the back screen", 20, 0, 0xfff80000);
     return ok;
 }
 

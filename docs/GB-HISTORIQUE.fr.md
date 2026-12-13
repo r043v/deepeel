@@ -4,6 +4,10 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 
 ## Saturn — comparaison vidéo hors ligne
 
+Le rendu CPU et Vulkan de m0boy aligne les composantes RGB555 sur les
+bits 7 à 3. `desync saturn-video` expose `rgb_low3` et `ref_low3` pour
+repérer les écarts de quantification.
+
 `desync saturn-video` mesure aussi l’effet du décalage de couleur des
 plans VDP2 avec `no_bg_offset` et `offset_pixels`. L’option `--cram-frame`
 permet de recomposer une scène avec la palette d’une trame antérieure.

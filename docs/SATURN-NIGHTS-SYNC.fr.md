@@ -7,6 +7,52 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## Reprise — précision RGB555 corrigée dans m0boy fcdbd85
+
+Le CPU et Vulkan placent les cinq bits de chaque composante en bits 7 à 3
+avant composition. La valeur maximale brute est 248. Le moteur de référence
+fait ce décalage dans `rgb15_to_rgb24` de
+`output/nights/ref/waterbox/ss/vdp2_render.cpp`. La palette RGB888 et les
+décalages restent capables de donner 255. Mesures Vulkan sur la même capture
+DSY, sans changer l’exécution ni la palette :
+
+| Candidat / référence | RMSE avant | RMSE après | rgb_low3 / ref_low3 |
+|---|---:|---:|---:|
+| 1395 / 1400 | 5,1478 | 4,5593 | 2 744 / 2 744 |
+| 1600 / 1600 | 6,7421 | 6,5089 | 0 / 0 |
+| 1650 / 1650 | 20,8327 | 20,7269 | 0 / 0 |
+| 1666 / 1700 | 14,9535 | 14,7930 | 0 / 0 |
+| 1700 / 1700 | 58,3273 | 57,0655 | 0 / 0 |
+
+Depuis `output/nights`, une fois la capture produite :
+
+```sh
+for pair in 1395:1400 1600:1600 1650:1650 1666:1700 1700:1700; do
+  f=${pair%:*}
+  ../../build-nolto/deepeel desync saturn-video visual3810.dsy "$f" "$f" \
+    "../refk/ref0${pair#*:}.ppm" --crop-y 8
+done
+```
+
+Les deux compteurs portent sur les composantes dont les trois bits faibles
+ne sont pas tous nuls. Leur égalité ne garantit pas les mêmes pixels.
+À 1650 avec `--cram-frame 1614`, la RMSE devient 18,3627. Le fondu reste
+à examiner. Les tableaux suivants conservent les anciennes mesures.
+
+### 240p — deux intensités de Color Bars with Gray Scale
+
+Dans le générateur des mires plus bas, pour `bars`, porter la longueur à
+556 trames et ajouter `events.extend([(480, 16), (525, 16)])` avant la
+boucle d’écriture. Capturer 470,510,555 avec `--dsy-frames 556`,
+`DEEPEEL_SAT_DSY_VDP1_FB=1` et un fichier DSY à la place de /dev/null.
+Les deux appuis sur A font passer le maximum de 191 à 255 puis 191.
+Le minimum reste à 19. Les PPM 470 et 555 sont identiques. Pour chaque
+trame, `deepeel desync saturn-video modes.dsy 510 510 snap0510.ppm`
+(adapter le numéro) donne une RMSE nulle en recomposant après correction
+les captures d’avant correction. Cette mire utilise la CRAM RGB888.
+Ce contrôle de non-régression ne valide ni tous les modes de la suite
+ni la conformité à une console. Il manque une référence indépendante.
+
 ## Reprise NiGHTS — les nuages réapparaissent avec la CRAM de 1614
 
 À 1650, la VRAM et les registres du candidat permettent encore de rendre

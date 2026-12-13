@@ -31,7 +31,7 @@ def saturn_video(executable, root):
     capture.write_bytes(data + record(11, *blocks, ("vdp1display", fb)))
     ref = root / "ref.ppm"
     rgb = bytearray(352 * 226 * 3)
-    rgb[3 * (352 * 4 + 350)] = 255
+    rgb[3 * (352 * 4 + 350)] = 248
     header = b"P6\n352 226\n255\n"
     ref.write_bytes(header + rgb)
 
@@ -44,6 +44,14 @@ def saturn_video(executable, root):
     result = run(10, 11)
     assert "best_frame=11 rmse=0.0000 measured=2" in result, result
     assert "bg_pixels=0 vdp1_pixels=1" in result, result
+    assert "rgb_low3=0 ref_low3=0" in result, result
+    rgb[3 * (352 * 4 + 350)] = 255
+    rgb[0] = 1  # Cropped border must not contribute.
+    ref.write_bytes(header + rgb)
+    assert "rgb_low3=0 ref_low3=1" in run(11, 11)
+    rgb[0] = 0
+    rgb[3 * (352 * 4 + 350)] = 248
+    ref.write_bytes(header + rgb)
     assert "candidate_box=350,3-350,3" in result, result
     assert "intersection=0 dx=0 dy=0 aligned_intersection=0 iou=0.000000" in run(10, 10)
     assert "no frames" in run(12, 12, False)

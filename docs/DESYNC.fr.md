@@ -25,6 +25,11 @@ Les sprites et la couleur de fond conservent leurs décalages. La sortie
 indique les octets bas de CLOFEN et CLOFSL et les mots rouges COAR et
 COBR des banques A et B, en hexadécimal.
 
+`rgb_low3` et `ref_low3` comptent les composantes RGB non multiples
+de huit dans le rendu complet et la référence recadrée. Une couleur
+RGB555 brute donne zéro. Une palette RGB888, un mélange ou un décalage
+peuvent légitimement produire des valeurs intermédiaires.
+
 Pour tester un fondu de palette, `--cram-frame N` remplace toute la CRAM
 de chaque trame comparée par celle de la trame N de la même capture.
 N doit exister et précéder ou égaler la première trame demandée.

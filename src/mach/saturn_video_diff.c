@@ -17,7 +17,7 @@ typedef struct {
 #endif
     uint32_t full[PIXELS], layer[PIXELS], best[PIXELS];
     uint8_t ref[3 * PIXELS];
-    unsigned w, h;
+    unsigned w, h, ref_low_bits;
     uint8_t palette[sizeof(((SaturnState *)0)->cram)];
     int fixed_palette;
 } Video;
@@ -78,6 +78,9 @@ static int reference(Video *v, const char *path, unsigned crop)
         if (ok && crop) memmove(v->ref, v->ref + crop * stride, v->h * stride);
     }
     fclose(f);
+    if (ok)
+        for (unsigned i = 0; i < 3 * v->w * v->h; i++)
+            v->ref_low_bits += (v->ref[i] & 7) != 0;
     if (!ok) fprintf(stderr, "expected P6 RGB888 reference with valid dimensions and crop\n");
     return ok;
 }
@@ -105,6 +108,10 @@ static int measure(Video *v, const DsyRec *rec, double *score)
 {
     if (!load_record(v, rec) || !render(v, v->full)) return 0;
     *score = rmse(v, v->full);
+    unsigned low_bits = 0;
+    for (unsigned i = 0; i < v->w * v->h; i++)
+        for (unsigned shift = 0; shift < 24; shift += 8)
+            low_bits += ((v->full[i] >> shift) & 7) != 0;
     SaturnState *s = &v->machine.state;
     uint8_t *r = s->vdp2_regs;
     unsigned bg = r[0x21];
@@ -123,10 +130,10 @@ static int measure(Video *v, const DsyRec *rec, double *score)
     if (!render(v, v->layer)) return 0;
     printf("frame=%u rmse=%.4f no_bg=%.4f no_vdp1=%.4f bg_pixels=%u vdp1_pixels=%u "
            "BGON=%02x%02x CCCTL=%02x%02x COAR=%02x%02x "
-           "CLOFEN=%02x CLOFSL=%02x COBR=%02x%02x no_bg_offset=%.4f offset_pixels=%u\n",
+           "CLOFEN=%02x CLOFSL=%02x COBR=%02x%02x no_bg_offset=%.4f offset_pixels=%u rgb_low3=%u ref_low3=%u\n",
            rec->frame, *score, no_bg, rmse(v, v->layer), bg_pixels, changed(v),
            r[32], bg, r[236], r[237], r[276], r[277],
-           offsets, r[0x113], r[0x11a], r[0x11b], no_offset, offset_pixels);
+           offsets, r[0x113], r[0x11a], r[0x11b], no_offset, offset_pixels, low_bits, v->ref_low_bits);
     return 1;
 }
 

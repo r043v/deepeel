@@ -35,7 +35,7 @@ static void test_two_word_palette(Saturn *s, uint32_t *pixels)
     w16(s->state.cram, 0x101 * 2, 0x001f);
     w16(s->state.cram, 0x301 * 2, 0x7c00);
     saturn_render(s, pixels, &width, &height);
-    CHECK(pixels[0] == 0xffff0000u, "NBG2 256-color palette uses bits 6:4, got %08x", pixels[0]);
+    CHECK(pixels[0] == 0xfff80000u, "NBG2 256-color palette uses bits 6:4, got %08x", pixels[0]);
 }
 
 static void test_sprite_end_codes(Saturn *s, uint32_t *pixels)
@@ -54,14 +54,14 @@ static void test_sprite_end_codes(Saturn *s, uint32_t *pixels)
 
     exchange(s);
     saturn_render(s, pixels, &width, &height);
-    CHECK(pixels[0] == 0xffff0000u && pixels[1] == 0xff000000u &&
-          pixels[2] == 0xffff0000u && pixels[4] == 0xff000000u,
+    CHECK(pixels[0] == 0xfff80000u && pixels[1] == 0xff000000u &&
+          pixels[2] == 0xfff80000u && pixels[4] == 0xff000000u,
           "VDP1 skips end code pixels and ends the span on the second code");
 
     w16(s->state.vdp1, 0x04, 0x0080);
     exchange(s);
     saturn_render(s, pixels, &width, &height);
-    CHECK(pixels[1] == 0xffffffffu && pixels[4] == 0xffff0000u,
+    CHECK(pixels[1] == 0xfff8f8f8u && pixels[4] == 0xfff80000u,
           "VDP1 ECD treats the same texture codes as colors");
 }
 
@@ -129,7 +129,7 @@ int main(void)
     w16(s->state.vdp2, 0x10, 0x001f);                  // back screen word at VRAM $10: pure red
     w16(r, 0xac, 0); w16(r, 0xae, 8);                  // BKTA = $10 / 2
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xffff0000u && px[w * h - 1] == 0xffff0000u, "back screen red, got %08x", px[0]);
+    CHECK(px[0] == 0xfff80000u && px[w * h - 1] == 0xfff80000u, "back screen red, got %08x", px[0]);
 
     // NBG0: 16-colour cells, 1-word pattern names, 1x1 characters, plane A at VRAM $0.
     w16(r, 0x20, 0x0001); w16(r, 0x28, 0x0000); w16(r, 0x30, 0x8000);
@@ -143,22 +143,22 @@ int main(void)
     w16(s->state.vdp2, 2, 0x1001);                     // cell (1,0): character 1, palette 1
     w16(s->state.vdp2, 4, 0x0401);                     // cell (2,0): character 1, horizontal flip
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xff00ff00u, "NBG0 dot (0,0) green, got %08x", px[0]);
-    CHECK(px[1] == 0xffff0000u, "transparent dot shows the back screen, got %08x", px[1]);
-    CHECK(px[8] == 0xff0000ffu, "palette 1 gives blue, got %08x", px[8]);
-    CHECK(px[16 + 7] == 0xff00ff00u && px[16] == 0xffff0000u, "horizontal flip moves the dot to x=7");
+    CHECK(px[0] == 0xff00f800u, "NBG0 dot (0,0) green, got %08x", px[0]);
+    CHECK(px[1] == 0xfff80000u, "transparent dot shows the back screen, got %08x", px[1]);
+    CHECK(px[8] == 0xff0000f8u, "palette 1 gives blue, got %08x", px[8]);
+    CHECK(px[16 + 7] == 0xff00f800u && px[16] == 0xfff80000u, "horizontal flip moves the dot to x=7");
 
     w16(r, 0x110, 0x0021);                             // Enable offsets on NBG0 and the back screen.
     w16(r, 0x112, 0x0020);                             // Back screen uses bank B.
     w16(r, 0x114, 0x0020); w16(r, 0x116, 0x01c0);     // A: R +32, G -64.
     w16(r, 0x11a, 0x0100); w16(r, 0x11e, 0x00ff);     // B: R -256, B +255.
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xff20bf00u && px[1] == 0xff0000ffu, "independent signed color offsets for NBG0 and back screen");
+    CHECK(px[0] == 0xff20b800u && px[1] == 0xff0000ffu, "independent signed color offsets for NBG0 and back screen");
     w16(r, 0x110, 0);
 
     w16(r, 0x70, 8);                                   // SCXIN0 = 8: the layer scrolls left by one cell
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xff0000ffu, "scroll by 8 shows cell 1, got %08x", px[0]);
+    CHECK(px[0] == 0xff0000f8u, "scroll by 8 shows cell 1, got %08x", px[0]);
     w16(r, 0x70, 0);
 
     w16(r, 0x9a, 0x0016);                              // X and Y entries for each pair of output rows.
@@ -167,7 +167,7 @@ int main(void)
     w16(s->state.vdp2, 0x10004, 7);
     s->state.vdp2[0x20 + 7 * 4] = 0x10;
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xff0000ffu && px[w] == 0xffff0000u && px[2 * w] == 0xff00ff00u,
+    CHECK(px[0] == 0xff0000f8u && px[w] == 0xfff80000u && px[2 * w] == 0xff00f800u,
           "line scroll selects its own X and Y, reused for two rows");
     w16(r, 0x9a, 0);
     s->state.vdp2[0x20 + 7 * 4] = 0;
@@ -175,10 +175,10 @@ int main(void)
     w16(r, 0x10, 0x4567);                              // No NBG0 pattern-name reads from bank A.
     w16(r, 0x12, 0xffff);
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xffff0000u, "disabled pattern-name reads leave the back screen visible");
+    CHECK(px[0] == 0xfff80000u, "disabled pattern-name reads leave the back screen visible");
     w16(r, 0x12, 0xfff0);                              // NBG0 pattern name in the last slot.
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xff00ff00u, "pattern names are visible with a matching access slot");
+    CHECK(px[0] == 0xff00f800u, "pattern names are visible with a matching access slot");
     w16(r, 0x10, 0);
     w16(r, 0x12, 0);
 
@@ -194,12 +194,12 @@ int main(void)
     w16(r, 0xf0, 0x0002);
     exchange(s);
     saturn_render(s, px, &w, &h);
-    CHECK(px[2] == 0xffffffffu - 0 && px[9] == 0xffffffffu, "sprite pixel (2..9,0) white, got %08x %08x", px[2], px[9]);
-    CHECK(px[0] == 0xff00ff00u, "sprite does not touch (0,0)");
+    CHECK(px[2] == 0xfff8f8f8u - 0 && px[9] == 0xfff8f8f8u, "sprite pixel (2..9,0) white, got %08x %08x", px[2], px[9]);
+    CHECK(px[0] == 0xff00f800u, "sprite does not touch (0,0)");
     w16(r, 0xf0, 0x0004);                              // sprite priority 4 beats NBG0 at (2..)
     saturn_render(s, px, &w, &h);
-    CHECK(px[2] == 0xffffffffu, "sprite above NBG0");
-    CHECK(px[0] == 0xff00ff00u && px[8] != 0xff00ff00u, "layers around the sprite are intact");
+    CHECK(px[2] == 0xfff8f8f8u, "sprite above NBG0");
+    CHECK(px[0] == 0xff00f800u && px[8] != 0xff00f800u, "layers around the sprite are intact");
 
     // RGB sprite with Gouraud shading: red rises across the span, blue stays neutral.
     w16(s->state.vdp1, 0x04, 0x002c);
@@ -212,16 +212,16 @@ int main(void)
     exchange(s);
     saturn_render(s, px, &w, &h);
     // Mednafen samples the 16-level ramp at the centres of eight bins (1, 3, ..., 15).
-    CHECK(px[2] == 0xff0800ffu && px[9] == 0xff7b00ffu,
+    CHECK(px[2] == 0xff0800f8u && px[9] == 0xff7800f8u,
           "Gouraud red offsets preserve blue, got %08x %08x", px[2], px[9]);
-    CHECK(px[5] == 0xff3900ffu, "Gouraud red interpolates across the sprite, got %08x", px[5]);
+    CHECK(px[5] == 0xff3800f8u, "Gouraud red interpolates across the sprite, got %08x", px[5]);
 
     // Constant shade: clamp red low and blue high, leave green unchanged.
     for (unsigned i = 0; i < 8; i++) w16(s->state.vdp1, 0x100 + i * 2, 0xe208);
     for (unsigned i = 0; i < 4; i++) w16(s->state.vdp1, 0x200 + i * 2, 0x7e00);
     exchange(s);
     saturn_render(s, px, &w, &h);
-    CHECK(px[2] == 0xff0084ffu, "Gouraud clamps each channel independently, got %08x", px[2]);
+    CHECK(px[2] == 0xff0080f8u, "Gouraud clamps each channel independently, got %08x", px[2]);
 
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_poke(s, 0x25f00802u, 0x7c);
@@ -240,7 +240,13 @@ int main(void)
     s->state.vdp2[0] = 0x10;
     w16(s->state.cram, 513 * 2, 0x7c00);
     saturn_render(s, px, &w, &h);
-    CHECK(px[0] == 0xff0000ffu, "bitmap bank 2, dot 1 uses CRAM 513, got %08x", px[0]);
+    CHECK(px[0] == 0xff0000f8u, "bitmap bank 2, dot 1 uses CRAM 513, got %08x", px[0]);
+    // RGB888 CRAM retains the low bits that RGB555 leaves clear.
+    w16(s->state.vdp2_regs, 0x0e, 0x2000);
+    w16(s->state.cram, 513 * 4, 0x0013);
+    w16(s->state.cram, 513 * 4 + 2, 0xbfff);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xffffbf13u, "RGB888 palette preserves low bits, got %08x", px[0]);
     test_sprite_end_codes(s, px);
     test_manual_framebuffer_change(s);
     test_draw_abort(s);
