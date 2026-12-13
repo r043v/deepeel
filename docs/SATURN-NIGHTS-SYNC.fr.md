@@ -16,9 +16,56 @@ la mire dans la suite et comparer le même état à une référence. Les
 commandes ci-dessous reproduisent la sélection et la capture sans TAS.
 
 Pour NiGHTS, le TAS 3810M atteint Dreams sans poke avec PADLATCH dès 1300.
-Comparer la référence 1400 à la capture 1395 avant de toucher aux couleurs
-du fondu. Pour l’introduction, isoler les couches VDP1 et VDP2 à 1692 et
-1700. Le décalage temporel seul ne suffit pas à retrouver la référence.
+**Prochaine étape pour l’introduction** : comparer la pose de Claris et
+les commandes VDP1 publiées à 1692 avec la référence 1700. Chercher la
+même pose sur une plage plus large, puis comparer les sommets, les
+coordonnées locales et l’ordre de dessin. Les fonds VDP2 n’expliquent
+pas l’écart sur ces captures. Voir les mesures ci-dessous.
+
+### Isolation des couches de NiGHTS après correction de la carte
+
+Rejeu sans poke, BIOS US, `CD_SPEED=2`, `PADLATCH=1` dès 1300,
+m0boy `4ee7d81`. Depuis la racine, avec le cache TASVideos local :
+
+```sh
+export DEEPEEL_TASDB=$PWD/build/tasdb
+export DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/ngtest/newlayers
+mkdir -p "$DEEPEEL_SAT_SNAPSHOT_DIR"
+cd output/nights
+dp=../../build-nolto/deepeel
+"$dp" tasdb emu *cue 69997 --id 3810M | grep 'BizHawk 2.2.1 kind=publication id=3810' || exit 1
+DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
+DEEPEEL_SAT_SNAPSHOT=1395,1692,1700 "$dp" saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 1701
+```
+
+La commande produit les images complètes. Pour isoler les couches,
+une sonde temporaire dans `dp_saturn_snapshot` a sauvegardé les trois
+`runtime.state` avant `render_frame`. Dans `/tmp/nglayers/` si disponible,
+`l.c` relit ces états (`l <frames`) et `an.py` compare les images depuis
+la racine. Le rendu Vulkan complet est identique octet pour octet aux
+trois captures. RMSE RGB sur 352 × 224, référence recadrée aux lignes
+8 à 231. Pour masquer les fonds, mettre à zéro l’octet bas de BGON
+(initialement 0005). Pour masquer VDP1, rétablir BGON et vider les
+deux tampons de sprites sans redessiner.
+
+| Trame | Référence | Complet | Sans fonds | Sans VDP1 | Pixels modifiés en retirant VDP1 |
+|---:|---:|---:|---:|---:|---:|
+| 1395 | 1400 | 5,15 | 11,68 | 50,39 | 19 973 |
+| 1692 | 1700 | 44,34 | 44,34 | 39,69 | 6 928 |
+| 1700 | 1700 | 58,33 | 58,33 | 39,69 | 10 763 |
+
+À 1395, COAR vaut `ffb8` (−72). À 1692 et 1700, COAR vaut `fff8`
+(−8), les fonds seuls sont noirs et leur retrait ne change aucun pixel.
+Cela laisse ouverte la question de la composition des sprites par VDP2.
+La référence 1700 contient 6 841 pixels non noirs dans le rectangle
+inclusif (218,56)–(312,204), contre (205,55)–(349,178) à 1692.
+Sur les masques non noirs, la corrélation sans rebouclage donne au mieux
+3 774 pixels communs après translation de (−6,+37) à 1692, contre
+3 424 sans translation. Le rapport intersection/union maximal reste
+de 37,8 %. Un simple déplacement de l’image ne suffit donc pas.
 
 Le moteur est dans `../m0boy/targets/saturn/runtime/`. Conserver les
 sources, tests et notes entre sessions. Faire un commit par avancée
@@ -149,8 +196,7 @@ Pour la référence 1400, le minimum sur 1388–1410 tombe à **5,15 à
 1395**. Le fondu explique donc une grande partie de l’écart apparent
 sur Dreams. Pour la référence 1700, le meilleur résultat observé reste
 **44,34 à 1692 et 1693** (1688–1711 sauf 1701). Ne pas appliquer un
-décalage constant au film. Comparer les couches séparément à 1692 et
-1700. Les captures temporaires sont dans `/tmp/ngtest/{prototype,mapped,phase240}`.
+décalage constant au film. Voir l’isolation des couches en tête de page. Les captures temporaires sont dans `/tmp/ngtest/{prototype,mapped,phase240}`.
 La définition de VDP1REG est corrigée dans la carte voisine (`2111d42`).
 
 - **Parité VDP1 CPU/Vulkan sur les tests** (m0boy `4ee7d81`).
