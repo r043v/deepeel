@@ -728,3 +728,34 @@ DP_REF_FRAMES=1400 DP_REF_BUPDUMP=1000 ./imgrefbup \
 Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
 (mot/octet de la sauvegarde) et le cas DMA SCU vers `25F80000` ; la suite
 `ctest -R '^saturn'` est verte (18/18).
+- **La liste des journaux est bloquée par l'octet d'état d'un slot.** L'écran
+  « Select Diary » construit sa liste à `06049530` à partir de
+  l'enregistrement de slot en RAM basse (`002FF628`, 80 octets par entrée) ;
+  l'octet `+14` de cette entrée est un drapeau « en attente ». Les deux côtés
+  l'écrivent à 1 au démarrage (`PC 0604A90E`, trame 649 chez deepeel / 668 chez
+  la référence) puis après le scan du BUP (`PC 0607D686`, 1176 / 1296).
+  La référence le remet à 0 à la trame 1300 par le callback de préparation de
+  l'écran (`0604A4B8`, effacement à `0604A52A`), deux trames après l'appui A
+  de la trame 1298 ; son constructeur `06049190` écrit alors « NIGHTS  » et
+  le compte 1 à la trame 1301. Deepeel n'exécute jamais
+  `0604A4B8` / `0604A52A` / `06049190` : l'appui A de 1298 arrive avant que
+  l'écran n'écoute, la liste reste vide et le jeu ouvre la saisie de nom
+  « NEW GAME ».
+- **Preuve que ce drapeau est le seul verrou** : en forçant l'octet
+  `002FF636` à 0 à la trame 1290 (nouveau diagnostic
+  `DEEPEEL_SAT_POKE=002ff636:0:1290`), l'écran affiche la liste avec
+  « NIGHTS » surligné (capture `snaps21/snap1400.png`), puis « Dreams » avec
+  Claris (`snaps21/snap1700.png`), puis l'intro en vol
+  (`snaps22/snap2200.png`, `snap2400.png`). Sans le poke, l'écran reste sur
+  « NEW GAME ».
+- **Décalage restant à instruire** : le callback de préparation n'est pas
+  appelé au bon moment. Avec les trois appuis du menu décalés de +2 trames
+  seulement, les callbacks `0604A4B8`/`0604A52A`/`06049190` s'exécutent (à la
+  trame interne 1308) : l'écran n'écoute donc que quelques trames trop tard.
+  La référence prépare la liste *avant* le fondu d'entrée, deepeel après.
+  Prochaine étape : comparer l'ouverture de l'écran (fondu, file
+  d'événements `0600D1FC`) et la lecture du pad trame par trame autour de
+  1290-1310 pour trouver ces quelques trames.
+- **Rendu** : à la trame 2400, le personnage de l'intro présente un motif en
+  damier (texture VDP1) — la fidélité pixel reste à corriger une fois la
+  synchronisation acquise.

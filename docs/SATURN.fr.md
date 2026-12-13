@@ -1216,3 +1216,8 @@ interne (fonction, `r4..r7`, pile) et les premiers octets comparés par
 `BUP_Stat`. `DEEPEEL_SAT_BUPTRACE=1` journalise chaque accès du bus à la
 sauvegarde interne `$00180000..$0018FFFF` (lecture/écriture, largeur, trame,
 PC). Les deux servent à expliquer pourquoi un jeu ne retrouve pas ses fichiers.
+
+`DEEPEEL_SAT_POKE=ADRESSE_HEX:OCTET_HEX:TRAME` écrit un octet sur le bus à la
+trame donnée (une fois), pour vérifier l'effet d'une variable du jeu sans
+recompiler : par exemple `DEEPEEL_SAT_POKE=002ff636:0:1290` lève le drapeau
+qui masque la liste des journaux de NiGHTS.
