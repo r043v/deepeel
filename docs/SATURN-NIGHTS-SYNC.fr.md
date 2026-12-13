@@ -217,12 +217,42 @@ Côté deepeel (même pad, `CD_SPEED=2`, `PADLATCH_FROM=1300`) :
   6 secteurs) ; la séquence des lectures est la même, décalée. Le flux du jeu
   demande ce module ~300 trames après la référence.
 
-Le verrou n'est donc ni la file de tâches ni le pad : c'est la **date de
-chargement de la surcharge `060C0000`** (lecture FAD `0x245`), qui décale
-l'enqueue de la tâche d'entrée puis prepare. Prochaine mesure : dater la
-demande de `0x245` et la réponse `0x51`/`0x62` des deux côtés entre 1000 et
-1360, et vérifier si le retard vient du rythme du tampon CD (déjà décrit
-plus haut) ou de l'ordonnanceur d'écran qui émet la lecture.
+**Comparaison des commandes CD.** Les deux logs (`DP_REF_CDLOG` côté
+référence, `SATURN_CD_LOG` côté deepeel) donnent la séquence des `1080`
+(Play, CR2 = FAD, CR4 = secteurs) :
+
+| Référence | FAD | Deepeel | Retard |
+|---:|---:|---:|---:|
+| 231 | `150` | 402 | +171 |
+| 494 | `166` | 660 | +166 |
+| 498 | `170` | 669 | +171 |
+| 504 | `4795` | 680 | +176 |
+| 524 | `4807` | 704 | +180 |
+| 619 | `4978` | 770 | +151 |
+| 644 | `2838` | 791 | +147 |
+| 679 | `595` | 820 | +141 |
+| 693 | `4795` | 836 | +143 |
+| 706 | `19935` | 851 | +145 |
+| 708 | `4ddf` (CR3 `ff80`, 275 s.) | **absent** | — |
+| 752 | `7567` | 1027 | +275 |
+| 801 | `746` | 1065 | +264 |
+| 818 | `611` | 1086 | +268 |
+| 875 | `2862` | 1138 | +263 |
+| 1036 | `581` (`0x245`) | 1350 | +314 |
+
+La séquence des fichiers est la même, décalée, et le retard fait un saut de
+~130 trames juste après la trame 708 : la référence émet **deux** Play sur
+`0x4ddf` (315 secteurs avec CR3 `0080`, puis 275 avec CR3 `ff80`), deepeel
+n'émet que le premier (trame 851). La lecture `0x51` renvoie `0000` des
+deux côtés à ce moment ; le second Play est donc une commande distincte
+(CR3 `ff80`, partie `ff`) que le jeu n'émet pas dans deepeel.
+
+Le verrou est donc la **date de chargement de la surcharge `060C0000`**
+(lecture FAD `0x245`), décomposée en ~170 trames de décalage initial
+(démarrage/menus) **plus** ~130 trames dues au second Play `0x4ddf ff80`
+manquant, puis un écart qui se stabilise vers +265 avant `0x245`. Prochaine
+mesure : pourquoi le jeu saute le second Play (réponse de statut du filtre,
+HIRQ ou tampon) et corriger le modèle CD en conséquence.
 
 **Suite.** Aligner le chargement de `060C0000` (rythme du tampon CD vs
 émission de la lecture par l'écran), puis rejouer sans `PADLATCH`. Le
