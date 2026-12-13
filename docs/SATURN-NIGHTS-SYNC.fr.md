@@ -1087,3 +1087,21 @@ décalage d'une trame de la chaîne prepare → builder → gestionnaire.
   Deepeel exécute ses ticks de tâches sur les trames **paires**, la
   référence sur les **impaires** ; c'est le seul écart qui reste avant
   l'entrée en jeu.
+
+## Entrée en jeu sans poke (PADLATCH)
+
+Avec `DEEPEEL_SAT_PADLATCH=1` **sans `_FROM`** (donc dès la trame 0), le TAS
+non modifié entre en jeu sans aucun poke :
+
+- trame 1302 : le gestionnaire lit B et `0604952c` reste à 1 ;
+- trame 1304 : le confirmateur `06049488` lit le A maintenu une trame
+  (relâchement différé) et écrit `ctx[6] = 1` (`pc=060494c4`) ;
+- trame 1400 : écran **Dreams** (Claris, NIGHTS), identique à la référence ;
+- trame 1700 : introduction du niveau avec Claris ;
+- trame 2500 : carton **Splash Garden**, puis le niveau.
+
+C'est vrai en `CD_SPEED=2` comme en vitesse CD par défaut (avec un écran de
+décalage dans ce dernier cas). La latence pad n'est plus nécessaire.
+
+Reste la fidélité de l'image : le rendu VDP1 est délavé et tramé (damier),
+c'est le prochain chantier.

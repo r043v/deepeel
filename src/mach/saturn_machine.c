@@ -1458,7 +1458,10 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
                 s->padlatch_frame = f; s->padlatch_first = 0;
             }
             const uint32_t v = (uint32_t)value & 0xffffu;
-            if (!s->padlatch_first) { s->padlatch_first = 1; s->padlatch_keep = v; }
+            const uint32_t prev = ((uint32_t)saturn_peek(&s->runtime, 0x06047f1eu) << 8) | saturn_peek(&s->runtime, 0x06047f1fu);
+            if (v == 0 && prev != 0) {   // hold a release for one frame: the confirm task runs after this write
+                s->padlatch_pending = 0; s->padlatch_pub = f + 1; s->padlatch_keep = prev; s->padlatch_undo = 1; s->padlatch_first = 1;
+            } else if (!s->padlatch_first) { s->padlatch_first = 1; s->padlatch_keep = v; }
             else { s->padlatch_pending = 1; s->padlatch_value = v; s->padlatch_pub = f + 1; s->padlatch_undo = 1; }   // the store happens after this probe
         }
     }
