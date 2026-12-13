@@ -103,11 +103,23 @@ Sans DMAC minuté elle rend la main à la trame 910 (init d'affichage) ;
 avec, elle continue bien plus tard. Le facteur exact reste à dater : c'est
 la sortie de cette boucle qu'il faut comparer, pas le compteur `0x51`.
 
-Prochaine étape : relever, dans les deux constructions, le PC et le registre
-qui suivent la sortie de `06068368` (sondes `DEEPEEL_SAT_WATCHPC=6068368`,
-`REF_PCHIT` sur `06068368`) autour des trames 905–915, puis réappliquer le
-DMAC minuté (9 cycles par unité, `TE` à la fin, `DE` conservé) et refaire ce
-relevé 900–923. Ne pas garder le transfert instantané comme état final.
+**Sortie de la boucle d'attente mesurée.** `DEEPEEL_SAT_WATCHPC=6068394`
+(`rts` de la routine `06068368`) donne, trames 905 à 915, **`r12 = 0` pour
+les 2 983 retours** des deux constructions : la boucle sort en **succès**,
+jamais par expiration, et `pr = 06068326` partout. Ce n'est donc pas une
+attente bloquée. Le « pic » `0606837c` (≈1 400 tours/trame contre 130)
+compte les **itérations internes** du poll HIRQ (≈5 par appel, le temps que
+le bloc CD publie le drapeau), pas des appels en échec ; la construction à
+DMAC minuté appelle simplement le pilote CD cinq à dix fois plus souvent
+par trame, parce que le jeu est dans une **autre phase** — les lectures CD
+ont été décalées dès 642/673. Le candidat DRDY (`0606f492`) n'apparaît plus
+dans cette fenêtre.
+
+Prochaine étape : dater la phase atteinte de part et d'autre (lire la valeur
+de `0x060ffc0c` et le compteur de tâches aux trames 840–915 dans les deux
+constructions), puis réappliquer le DMAC minuté (9 cycles par unité, `TE` à
+la fin, `DE` conservé) et refaire le relevé 900–923. Ne pas garder le
+transfert instantané comme état final.
 
 #### Reste : la chaîne du journal a une trame de retard
 
