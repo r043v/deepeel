@@ -821,3 +821,22 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
   référence (instrumenter l'appareil d'entrée Saturnus), puis aligner à la
   fois l'application du masque et le décodage ; rejouer ensuite le TAS intact
   et vérifier l'écriture de `06049530`.
+- **Combinaison qui franchit le menu (avec le poke de diagnostic)** :
+  `DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1000` (l'appui A est vu à la
+  trame 1298 comme chez la référence), `DEEPEEL_SAT_CD_SPEED=2` (scan BUP à
+  1294-1295 et callbacks à 1301, comme la référence) et
+  `DEEPEEL_SAT_POKE=002ff636:0:1300` (le drapeau du slot est levé au moment
+  de l'init de l'écran). Résultat : « Dreams » avec Claris à la trame 1400
+  (`snaps combo/snap1400.png`), puis l'intro en vol (1500) et Claris debout
+  (1650), comme la référence.
+- **Sans le poke, le même cadrage de pad et de CD ne suffit pas** : les
+  callbacks `0604A4B8`/`06049190` s'exécutent bien à 1301, mais l'appui A de
+  1298 est consommé par le menu avant la préparation et ouvre « NEW GAME ».
+  L'ordre lecture-pad / préparation dans la trame reste donc le verrou.
+- **Comparaison pixel** : `compare -metric RMSE` entre `combo/snap1400.png`
+  et la référence 1400 recadrée (offset vertical 8, 352x224) donne 0.168 ;
+  côte à côte (`cmp_dreams.png`), la composition est identique mais le
+  personnage de deepeel présente un **damier VDP1** sur la peau et les
+  vêtements, absent de la référence. Le même damier apparaît à la trame 2400.
+  C'est le défaut de fidélité à corriger (probablement dithering/trame de
+  couleur VDP1).
