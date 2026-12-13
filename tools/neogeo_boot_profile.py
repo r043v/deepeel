@@ -50,7 +50,7 @@ def lz4_decompress(src, uncompressed_size):
     return bytes(out)
 
 
-def capture_frame(path, wanted):
+def capture_frames(path, *, aligned=True):
     with path.open("rb") as stream:
         def read(size):
             data = stream.read(size)
@@ -61,11 +61,15 @@ def capture_frame(path, wanted):
         def unpack(fmt):
             return struct.unpack("<" + fmt, read(struct.calcsize("<" + fmt)))
 
-        if read(5) != b"DSY3\x01" or unpack("I")[0] < 2:
-            raise ValueError("expected an aligned DSY3 capture")
+        if read(5) != b"DSY3" + bytes([aligned]) or unpack("I")[0] < 2:
+            raise ValueError("unexpected DSY3 header or alignment")
         base = {}
         while stream.peek(1):
-            frame, count = unpack("IH")
+            header = read(4)
+            if header == b"DSIX":  # Snapshot index at the end of a closed capture.
+                break
+            frame, = struct.unpack("<I", header)
+            count, = unpack("H")
             blocks = {}
             for _ in range(count):
                 length, = unpack("B")
@@ -101,11 +105,16 @@ def capture_frame(path, wanted):
                 else:
                     raise ValueError(f"invalid DSY3 block in {name}")
                 blocks[name] = data
-            if frame == wanted:
-                return blocks
-            if frame > wanted:
-                break
+            yield frame, blocks
             base = blocks
+
+
+def capture_frame(path, wanted):
+    for frame, blocks in capture_frames(path):
+        if frame == wanted:
+            return blocks
+        if frame > wanted:
+            break
     raise ValueError(f"frame {wanted} is missing")
 
 

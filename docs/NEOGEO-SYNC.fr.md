@@ -1375,3 +1375,132 @@ US v2. Examiner en priorité le démarrage jusqu’à 2 164, puis les écritures
 persistantes en SRAM. Conserver la plage 2 165–35 389 comme contrôle de
 non-régression des quatre domaines. La suite CTest donne 239 réussites,
 aucun échec et un test ignoré (`lr_gambatte_parity`).
+
+### Top Hunter US v2 — contrôle au-delà de 2 800
+
+La base TASVideos associe les 43 666 trames de `tophuntr.zip` à 6651M /
+9785S (BizHawk 2.9.1). Rejeu de la publication depuis le reset dans
+m0boy, deux réglages de compatibilité, RTC 1262304000, sans profil.
+Le comparateur lit les deltas depuis le début de chaque DSY3 et exige
+chaque numéro de trame de la fenêtre, bornes incluses. La colonne
+`different since` indique le début de la dernière série ininterrompue
+d’écarts si la dernière trame diffère.
+
+```bash
+cart="$HOME/Téléchargements/tophuntr.zip"
+film=build/tasdb/movies/757/6651M/mcbobx-tophunterroddyandcathy-1player.bk2
+build/deepeel tasdb emu "$cart" 43666 || exit 1
+out=$(mktemp -d)
+echo "$out"
+for mode in real hle; do
+    bios=(--bios-hle us-v2)
+    if [[ $mode == real ]]; then
+        bios=(--bios "$HOME/Téléchargements/neogeo.zip" --bios-key us-v2)
+    fi
+    DEEPEEL_DSY_FRAMES=43666 build/deepeel neogeo explore "$cart" \
+        --tas "$film" --replay-only "${bios[@]}" --dsy "$out/$mode.dsy" \
+        --dsy-no-image --max-total 0 || exit 1
+done
+python3 tools/neogeo_compare.py "$out/real.dsy" "$out/hle.dsy" 561 43666
+```
+
+#### Borne du nettoyage vidéo
+
+Dans m0boy `e5b1ade`, le HLE conserve au mot VRAM $4F60 la valeur
+$4F60 du test mémoire. Le BIOS US v2 y écrit zéro aux trames 280 et
+556, en laissant $FFFF au mot précédent et $4F61 au suivant. C’est
+l’écart permanent aux offsets DSY $9EC0–$9EC1 du début de Top Hunter.
+Même observation en euro avec Metal Slug à 280 et 565, puis le jeu
+réécrit ce mot à 571. Dans `neogeo_bios_hle.c`, `boot_vram` efface
+désormais les mots pairs jusqu’à $4F60 inclus. Le test sans ROM
+`neogeo_tables` vérifie les trois mots après `ng_bios_hle_boot`.
+
+#### Divergence de trajectoire à 3 828
+
+Après le seul correctif VRAM, les écarts de VRAM restent ponctuels
+jusqu’à 3 733. Les trames 3 734–3 827 sont identiques dans ce domaine.
+Pour isoler la bifurcation, reprendre les deux commandes avec
+`DEEPEEL_DSY_FROM=3825 DEEPEEL_DSY_FRAMES=3829` et `--dsy-events`.
+Dans `ng_events`, les lectures précèdent le `NG_EXEC` de leur instruction.
+
+- À 3 828, le 68000 lit à $003E2C l’octet $C030FA, soit $3A avec
+  le BIOS US v2 et zéro en HLE. Après le retour, le jeu compare D7
+  ($0030) à D0 en $052360. Le branchement signé en $052362 mène
+  à $0523A8 avec le BIOS. Le HLE passe par $052364 vers $052458.
+- À 3 886 apparaissent les premiers écarts sous $103000, en $1007A4
+  et $1029A6. Les deux palettes actives divergent à 3 922 (14 octets).
+  À 3 960, la VRAM diffère de 1 447 octets après correction du mot
+  $4F60.
+
+La table $C03000–$C03FFF contient les distances arrondies à l’entier
+le plus proche pour deux coordonnées de 0 à 63. L’index est
+`64*y + x`, donc $FA correspond à (58, 3). Les 4 096 valeurs calculées
+concordent avec `sp1-u2`, `sp-s2.sp1`, `sp-e.sp1` et `sp-j2.sp1`.
+Le HLE génère la table en arithmétique entière. Pour chaque ligne,
+il augmente la distance r tant que `r*(r+1) < x*x + y*y`.
+Le test `neogeo_tables` contrôle $C030FA et le CRC32 $6CCF872C
+dans l’ordre des octets du 68000.
+
+#### Résultat après les deux corrections
+
+Les deux rejeux vont jusqu’à 43 666. Sur les **43 106 trames de 561
+à 43 666 incluses**, les entrées concordent. Les écarts suivants sont
+mesurés entre le BIOS US v2 et le HLE dans m0boy, sans image ni PCM.
+La dernière colonne donne le début de la série qui se prolonge sans
+interruption jusqu’à la fin.
+
+| Domaine | Trames différentes | Premier écart | Écart continu depuis |
+|---|---:|---:|---:|
+| Palette (active ou complète) | 30 294 | 8 089 | 14 948 |
+| VRAM | 31 688 | 577 | 12 069 |
+| PC du 68000 | 22 417 | 562 | — |
+| WRAM $100000–$102FFF | 31 601 | 8 704 | 12 068 |
+| WRAM $100000–$10EFFF | 31 697 | 609 | 12 068 |
+| WRAM complète, SRAM et ZRAM (chacune) | 43 106 | 561 | 561 |
+
+À 3 960, la VRAM et la WRAM sous $10F000 concordent désormais.
+Jusqu’à 12 000, les deux octets de palette différents à 8 089 et
+les écarts de WRAM sous $103000 à 8 704 et 11 365 disparaissent
+dès la trame suivante.
+
+**Top Hunter reste désynchronisé.** À 12 068, seul $10008E diffère
+sous $10F000 ($01 avec BIOS, $00 en HLE). Le PC vaut $00407E avec
+BIOS et $000CD0 en HLE, juste avant la boucle $000CDC–$000CE0
+qui teste cet octet. À 12 069, 481 octets de VRAM diffèrent.
+De 12 069 à 12 073, la VRAM et les 12 premiers Kio de WRAM avec
+BIOS à la trame F correspondent exactement au HLE à F−1. À 12 200,
+ce décalage laisse déjà 583 octets différents en VRAM. Décaler le
+film ne résout donc pas le problème.
+
+**Témoin Metal Slug euro.** Nouveau rejeu HLE jusqu’à 35 389,
+comparé à la référence BIOS précédente de 570 à la fin. Les quatre
+comptages et derniers écarts du tableau Metal Slug sont inchangés.
+À la fin, il reste quatre octets de WRAM et 23 de SRAM différents.
+CTest donne 239 réussites et un test ignoré (`lr_gambatte_parity`).
+
+#### Reprise — durée de SYSTEM_IO et VBlank à 12 068
+
+Avec `--dsy-events`, `DEEPEEL_DSY_FROM=12065` et
+`DEEPEEL_DSY_FRAMES=12069`, mesurer dans `ng_events` la différence
+de cycles entre les événements 68000 `NG_EXEC` à $C0044A et $000E8E
+(appel depuis $000E88). Ce sont des repères de fin d’instruction.
+
+| Trame | BIOS US v2 | HLE | Avance du HLE sur cet intervalle |
+|---|---:|---:|---:|
+| 12 065 | 3 970 | 3 830 | 140 |
+| 12 066 | 4 018 | 3 878 | 140 |
+| 12 067 | 4 000 | 3 830 | 170 |
+| 12 068 | 3 988 | 3 878 | 110 |
+| 12 069 | 3 970 | 3 830 | 140 |
+
+À 12 068, le HLE efface $10008E au cycle 2 446 792 700,
+16 cycles avant le dernier événement 68000 de la trame. Avec le BIOS,
+le jeu atteint $00407E au début de 12 069. L’interruption incrémente
+alors $10008E de 1 à 2 avant sa remise à zéro, contre 0 à 1 en HLE.
+Cela explique la mise à jour supplémentaire du jeu en HLE.
+
+Comparer les chemins de `bios_system_io` aux blocs exécutés dans
+le BIOS US v2 sur ces cinq appels, y compris les conditions de retour.
+Les écarts varient selon la trame. Éviter une compensation constante
+et vérifier les mêmes intervalles en euro avant de modifier le coût
+d’un chemin partagé.
