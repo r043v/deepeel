@@ -918,3 +918,22 @@ jeu.
   `06047ecc`, minuteur `06047ef8`) : elle tourne deux fois chez deepeel.
   C'est elle qui, en voyant A au lieu de B à la trame 1302, vide la liste
   des journaux.
+- **Le décodage d'entrée est décalé d'une trame, pas dupliqué.** Journal des
+  écritures de la variable pad `0x06047f1e` :
+
+  | trame | référence (`06047ed2`) | deepeel (`06047ece`) |
+  |---|---|---|
+  | 1298 | — | `40` (A) |
+  | 1299 | `00`, `40`, `40` (A) | — |
+  | 1300 | `00` | `00` |
+  | 1301 | `00` | — |
+  | 1302 | `80` (B) | — (B vu ensuite) |
+
+  La référence décode le A une trame après son arrivée SMPC ; deepeel le
+  décode dans la trame même. Le `00` de 1300 existe des deux côtés.
+  `DP_TAS_PAD_SHIFT=+1` décale le A à 1300 (une trame trop tard) sans
+  corriger la suite : ce n'est donc pas un simple décalage du flux d'entrée.
+- Prochaine étape : aligner la latence de lecture INTBACK (le jeu lit la
+  réponse à la trame suivante chez la référence) plutôt que le flux
+  d'entrée, puis vérifier que le gestionnaire `06049384` ne vide plus
+  `0604952c`, que `06049530` reste écrit et que Dreams apparaît sans poke.
