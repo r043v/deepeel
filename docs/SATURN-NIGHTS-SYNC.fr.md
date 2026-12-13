@@ -807,3 +807,17 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
 - Prochaine étape : instrumenter côté référence l'INTBACK (même journal) pour
   connaître sa trame de capture, puis suivre le code de décodage autour de
   `060062FE` → écriture de `GBR+$55` pour trouver la trame en trop.
+- **Côté référence, l'INTBACK est émis à chaque trame** (`PC 06006302`,
+  instruction qui suit l'écriture de commande ; journal
+  `REF_SMPCLOG` du harness reconstruit). Deepeel émet la même commande
+  (`PC 060062FE`). En revanche l'INTBACK de deepeel capture le masque A à la
+  trame 1297 alors que le pad décodé du jeu n'apparaît qu'à 1299 : le masque
+  est donc appliqué une trame trop tôt *et* le chemin de décodage ajoute une
+  trame. La référence, elle, décode le A à 1298.
+- Autour de la transition (1295-1297), la référence émet aussi `0x1a`
+  (RESDISA) puis `0x19` (RESENAB) sur le SMPC, absents du journal deepeel sur
+  cette fenêtre : à vérifier avant de conclure sur l'ordre exact.
+- Prochaine étape : comparer la valeur de pad *capturée* par l'INTBACK de la
+  référence (instrumenter l'appareil d'entrée Saturnus), puis aligner à la
+  fois l'application du masque et le décodage ; rejouer ensuite le TAS intact
+  et vérifier l'écriture de `06049530`.
