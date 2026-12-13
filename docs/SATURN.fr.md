@@ -1127,6 +1127,16 @@ des pixels du framebuffer brut du VDP1.
 pour suivre une séquence longue sans payer la capture complète. Le rendu choisi
 est celui du backend vidéo courant (Vulkan ou `DEEPEEL_SATURN_VIDEO=software`).
 
+`DEEPEEL_SAT_RAMDUMP=ADDR:HEXLEN:FRAME[:PATH]` écrit une plage du bus physique
+tel que le voit le jeu à une trame donnée (par exemple le code SH-2 chargé en
+WRAM haute), sans capture DSY. Combiné à `DEEPEEL_SAT_WATCHW`, il sert à lire la
+fonction qui a fait un accès matériel repéré.
+
+`DEEPEEL_SAT_TVMD=1` journalise chaque changement du bit d'affichage (TVMD
+bit 15) avec la trame, et `DEEPEEL_SAT_PCSAMPLE=1` échantillonne le PC des deux
+SH-2 à chaque fin de trame : de quoi distinguer une image noire normale d'un
+jeu qui tourne sans rallumer l'affichage.
+
 `DEEPEEL_SAT_DSY_VDP1_FB=1` ajoute deux domaines à la capture Saturn.
 `vdp1display` contient les octets du tampon affiché par le VDP2 et
 `vdp1draw` ceux du tampon de dessin. Les noms suivent le rôle des

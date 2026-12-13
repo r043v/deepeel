@@ -522,8 +522,74 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   BizHawk séparées du matériel. Tout diagnostic manuel doit enrichir desync.
 - Séquence d'ouverture observée avec la manette enregistrée (pads 700-1151,
   puis neutre), sans capture DSY complète (`DEEPEEL_SAT_SNAPSHOT`) : logo
-  Sonic Team vers la trame 2200, ville de la vidéo vers 2540-3100, lune et
-  tour vers 3200, personnage vers 3300, écran titre « NiGHTS into Dreams »
-  vers 3400, jeu vers 3600. La vidéo ne reboucle donc pas dans ce rejeu ;
-  un retour à la ville vient de l'attract ou d'une entrée Start maintenue.
-  Les captures ciblées sont dans output/nights/snaps.
+  Sonic Team vers la trame 2200, puis **plusieurs vidéos d'affilée** — ville
+  de Claris vers 2540-3100, NiGHTS sur fond blanc vers 5000, rue vers 7000,
+  herbe vers 8000, Claris vers 9000, carton « Director » vers 10000,
+  concert vers 11000. Ce qui avait été lu comme « écran titre » vers 3400
+  était en réalité l'enchaînement des vidéos ; le vrai écran titre n'est
+  toujours pas atteint.
+- `DEEPEEL_SAT_TVMD=1` donne la chronologie d'affichage : coupure de 5411 à
+  6638, puis **extinction à la trame 12448 qui ne se rétablit pas** jusqu'à
+  la trame 13000 (écran noir, musique audible). `DEEPEEL_SAT_PCSAMPLE=1`
+  montre les deux SH-2 toujours dans le code du jeu (PC maître 0606xxxx).
+- Le journal CD (`SATURN_CD_LOG=1`) exclut un blocage de lecture : après
+  12448, le flux continue (0x51 statut, 0x52/0x53 lecture de secteur,
+  0x61/0x06/0x62 données) et les FAD avancent jusqu'à 12854. Le jeu décode
+  donc encore un film alors que l'affichage est coupé : la panne est dans
+  la remise en route de l'affichage (ou dans le mode vidéo du film suivant),
+  pas dans le CD.
+- La comparaison avec l'émulateur de référence (cœur Mednafen du harnais
+  `imgref12k`, même BIOS et même flux de manette) a été faite : la référence
+  coupe aussi l'affichage pendant 531 trames (10846→11377) puis **rallume et
+  affiche l'écran titre** ; deepeel reste noir jusqu'à la trame 15000. Le
+  blocage est donc propre à deepeel.
+- Les journaux CD des deux côtés sont identiques pendant toute la séquence
+  (même partitions 0x30/0x42/0x44/0x46/0x48, mêmes Play FAD 0x12c7 puis
+  0x1372, 0x190, 0xab0, 0xc46, 0x2fd, 0x30b, 0x330, 0x335, 0x362a, 0x36e8,
+  mêmes lectures 0x61/0x06/0x62). Le Pause final tombe à la trame 12854
+  côté deepeel (11344 côté référence, décalage 1510) ; la référence rallume
+  33 trames plus tard, deepeel jamais. Le CD n'est donc pas la cause du
+  blocage, et la séquence d'ouverture est la même.
+- Prochaine étape : comparer la WRAM des deux captures avec `desync`
+  (`ref11k.dsy` trames 10700-11500, WRAM haute+basse ; `dep13k.dsy` trames
+  1-13100) pour localiser la première trame divergente et le domaine fautif,
+  puis lire la fonction fautive avec `DEEPEEL_SAT_RAMDUMP`/`DEEPEEL_SAT_WATCHW`.
+  `mednafen -qtrecord` plante sur ce jeu (assertion `std::vector`), d'où le
+  harnais `imgrefdsy` qui écrit un DSY3 des mêmes domaines que deepeel.
+- Les captures ciblées sont dans output/nights/snaps (320x224) et
+  output/nights/snaps2 (séquence longue, 5000 à 14900).
+- **Rejeu du TAS (BK2 3810M) contre le cœur Mednafen 2.2.1.** Avec les
+  entrées réelles du film (`tasmeta`/`check.sh` : 21 lignes de gaps de la
+  piste 2 puis les axes et le masque du pad 3D), la référence atteint
+  l'écran titre vers la trame 1000, la sélection de rêve vers 1400 et le jeu
+  vers 1700 (captures dans output/refk). deepeel reste noir de la trame 739
+  (Start) à 7000 : le TAS n'entre pas dans le jeu.
+- Ce n'est pas un blocage du CD : le jeu cesse simplement d'appeler son
+  pilote (PC 0606837C) après la trame 899, alors que la référence continue
+  ses lectures 0x06/0x61/0x62 jusqu'au-delà de 1100. Les deux côtés
+  atteignent ensuite la même attente BIOS par trame en `06004BDE`
+  (sémaphore `060FFC03`, `GBR=060FFC00`), mais la référence y entre à la
+  trame 923 **avec** l'affichage rallumé (BIOS `06004732`, valeur TVMD
+  `8103`) après le chemin `06044EC8`/`06045100`, alors que deepeel y entre
+  à la trame 904 sans jamais rallumer. La divergence est donc dans la
+  branche de chargement de l'écran titre, pas dans le BIOS ni dans le CD.
+- **Alignement des trames** : sur les 6 premières trames les deux WRAM sont
+  identiques octet pour octet ; la table de vecteurs `06000000` est écrite
+  par le BIOS une trame plus tôt dans deepeel. `DEEPEEL_SAT_CAPTURE_LINE=200`
+  (et non 254) fait coïncider les trames 1 à 6 ; au-delà l'écart de phase de
+  démarrage reste. La séquence de commandes CD est la même mais avance de
+  quelques trames (0x12bb : +4, 0x12c7 : +10, 0x1372 : −9, 0x0b16 : −15,
+  0x0253 : −25, 0x4ddf : −19, 0x0b2e : −7), cohérent avec le rythme du
+  tampon (0x51) décrit plus haut.
+- **Mémoire de sauvegarde** : BizHawk 2.2.1 remplit la sauvegarde interne au
+  démarrage avec quatre répétitions de « BackUpRam Format » sur 0xFF
+  (`ss.cpp`) ; m0boy formate désormais la sauvegarde interne de la même
+  façon au power-on (`saturn_format_backup` dans `saturn_reset`). Cela ne
+  suffit pas à rétablir l'écran titre mais aligne l'état de départ sur la
+  référence.
+- Outils ajoutés pour cette comparaison : `DEEPEEL_SAT_WATCHPC` affiche
+  maintenant aussi r14/r15/GBR ; `DEEPEEL_SAT_RAMDUMP=ADDR:HEXLEN:FRAME:PATH`
+  écrit une plage du bus à une trame ; le harnais de référence (`imgrefpc`,
+  sources locales) échantillonne PC/PR du SH-2 maître à chaque trame
+  (`DP_REF_PCSAMPLE`). Les captures `ref11k.dsy`, `deptas950.dsy` et
+  `dep200.dsy` restent hors dépôt.
