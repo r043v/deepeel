@@ -7,6 +7,29 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## Reprise 240p — parcours automatisé du menu Saturn
+
+Depuis memscan, avec l’ISO de janvier 2024 (SHA-256
+`a68203d399e8a1e84e1865bdc6158f6dc2bd952ab64d3048f963a3de9fb99139`) :
+
+```sh
+python3 tools/saturn_240p.py ../m0boy/roms/saturn/240p/240pSuite.iso /tmp/check240 --jobs 6
+```
+
+Le parcours initial en HLE Vulkan atteint les 30 écrans. On compte 11
+mires de couleur, 3 de géométrie, 11 parcours vidéo (Scroll exige une
+validation supplémentaire pour chaque axe), 2 tests matériels, la
+configuration, les crédits et l’aide. Ce binaire ne propose pas de menu
+audio sur l’écran principal. Chaque dossier contient le pad natif, le
+journal et les captures 540, 599 et 600. Pour isoler une entrée, ajouter
+`--case checker`, par exemple. Le contrôle de format attend 320 × 240,
+sauf l’aide en 352 × 240. Les sous-modes accessibles une fois dans une
+mire ne sont pas tous couverts par cette visite.
+
+Entre 599 et 600, les 76 800 pixels du damier s’inversent, le défilement
+horizontal modifie 37 998 pixels et le vertical 41 622. À vérifier contre
+une référence indépendante avant de conclure sur les animations.
+
 ## Reprise — précision RGB555 corrigée dans m0boy fcdbd85
 
 Le CPU et Vulkan placent les cinq bits de chaque composante en bits 7 à 3
