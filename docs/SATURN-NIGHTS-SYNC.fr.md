@@ -116,6 +116,35 @@ réglable par `DEEPEEL_SAT_PCHIT_FROM`/`_TO` (idem pour `PCHIT`).
 - Le journal finit par exister (`06049530 = « AAAABBBB »`) parce que le jeu
   passe par NEW GAME et la saisie de nom, puis Dreams vers 2300 ; ce n'est
   pas la liste NIGHTS de la référence.
+- **Rien ne pointe vers `0604a4b8`** dans les 2 Mio de WRAM à la trame 1300
+  (recherche du mot big-endian dans LWRAM et HWRAM : seul `0604a4b4` le
+  contient, et ce sont deux instructions `0604 a4b8`, pas une donnée). Aucun
+  `bsr` du code chargé ne vise non plus `0604a4b8`, `06049190`, `0604936c`
+  ni `06049488`. Le callback de préparation n'est donc pas seulement « mal
+  appelé » : il n'est pas enregistré dans l'état courant.
+- `0604a4a8..0604a4b8` est lu par le code `06039xxx` aux trames 66–310
+  (valeurs encore nulles), plus jamais après : la table du menu d'avant
+  l'écran n'est pas réutilisée par l'écran journal.
+- **Ce n'est pas une régression des commits de timing récents** : avec m0boy
+  reconstruit à `ec8d30b` (avant les interlocks SH-2 `d68fac5`), la chaîne
+  prepare/builder/gestionnaire/confirmateur reste à zéro exécution entre 1290
+  et 1340, avec `PADLATCH` dès 0 comme depuis 1300, et `INPUTONCE=1` ne la
+  déclenche pas davantage. Les deux SH-2 sont couverts par le compteur fetch.
+- Le déclencheur manquant est donc en amont, dans l'ouverture de l'écran
+  journal (chargement/registration de son script), pas dans la file de tâches
+  ni dans un commit récent.
+
+**Harnais de référence.** `imgref12k` lit d'abord un entier de « gap » par
+piste (21 pour ce disque), puis cinq entiers par trame. Un pad sans ces 21
+valeurs fait démarrer le BIOS sur le lecteur CD (image 330×240 « TRACKS 21 »).
+La forme correcte est donc `21 gaps + 5×N`; elle redonne bien du 352×240.
+En revanche les fichiers de pad conservés (`refpad13k.pad`, `runpad13k.pad`)
+ne reproduisent pas l'alignement d'origine : à la trame 1400 ils montrent
+l'écran titre (RMSE 0,197 contre `refk/ref01400.ppm`). **Ne pas écraser
+`output/refk/ref*.ppm`** avec un essai de harnais : la vérité de référence
+n'est pas régénérable depuis les fichiers restants. `ref01400.ppm` a été
+restauré depuis `ref01400.png` et vérifié (RMSE 48,05 sur Dreams 2400,
+identique aux mesures antérieures).
 
 **Reproduire** (depuis `output/nights`, base TASVideos locale) :
 
