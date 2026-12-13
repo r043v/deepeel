@@ -860,3 +860,48 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
 - Prochaine étape : trouver qui vide le tampon d'appui (la variable modifiée
   à 1298-1299, cf. `GBR+$36/$37` et `$3A`, qui diffèrent) et le conditionner à
   l'initialisation de l'écran.
+
+## 2026-12-13 : le verrou n'est pas la sauvegarde mais la livraison du pad
+
+Mesures faites en comparant le harness de référence (Mednafen/BizHawk 2.2.1,
+`imgref*`) et deepeel au même numéro de trame.
+
+- **La sauvegarde est identique.** Le contenu de la BUP interne
+  (`0x00180000`, 32 Kio) à la trame 1301 ne diffère que d'**un octet**
+  (`0x8d7`, horodatage), à vitesse CD 1 comme 2. L'entrée de répertoire
+  `NIGHTS___01 / Score data` est octet pour octet la même. La BUP n'explique
+  donc pas le refus du journal.
+- **La vitesse CD par défaut est la bonne.** En vitesse 1, la mémoire basse
+  (`0x00200000`, 1 Mio) est **identique** à la référence à la trame 1297, et
+  seule la case `002ff636` diffère à 1301 (le prepare n'a pas encore tourné).
+  `DEEPEEL_SAT_CD_SPEED=2` introduit 24 156 octets d'écart (tampon CD) : ce
+  n'est pas un alignement, c'est une accélération.
+- **L'état du jeu est identique à la trame 1299.** Le contexte écran est en
+  `0x060cb000` (pointeur chargé par les routines, pas GBR) : `r12[3]`,
+  `r12[5]` (=3), `r12[13]`, `r12[15]`. Les deux exécutions concordent
+  exactement à 1299, y compris le mot pad du menu en `0x06047f1e`.
+- **La divergence est le pad livré deux fois.** Référence : A (`0x40`) tenu
+  sur la seule trame 1299, relâché à 1300. Deepeel (vitesse 2) : impulsion
+  A à 1298 (relâchée dans la trame), puis **A de nouveau tenu à 1300**. Le
+  gestionnaire du journal (`0604936a` lit `0x06047f1e`, `tst #0x90`,
+  `tst #0x60`) voit donc A au lieu de B à la trame 1302 : il emprunte le
+  chemin `06049384` qui remet à zéro le drapeau de liste `0604952c`
+  (compteur de journaux à 1 → 0). La référence voit B (`0x80`) et saute ce
+  chemin ; son compteur reste à 1 et la liste survit.
+- **Ordre des tâches.** Le builder `06049190` écrit le nom et met le
+  drapeau `0604952c` à 1 ; dans deepeel il tourne à 1302 *avant* le
+  gestionnaire qui le vide, dans la référence à 1301 *après* le
+  gestionnaire de la trame. La file de tâches (`0x060d2820`, têtes
+  `0x060fffa0-…b8`, runner `0600d1fc`/`0600d206`) est donc ordonnée
+  différemment, conséquence du double pad.
+- **Détail annexe.** Compteur `GBR+3` (`06004984`) et `GBR+$0f` : la
+  référence décompte `0xfd → 0` à 1297-1299 puis repart ; deepeel le
+  remet à zéro chaque trame. L'écran de la référence reste noir (affichage
+  actif) de 1000 à 1390 alors que deepeel affiche « Select Diary » : le
+  fondu/écran diffère aussi.
+
+**Prochaine étape** : la lecture du bloc SMPC ne consomme pas les données
+périphériques. Modéliser la consommation (le jeu relit OREG et reçoit la
+même valeur une trame plus tard) pour que le A ne soit vu qu'une trame,
+puis rejouer le TAS intact et vérifier `06049530`/`06049384` et l'entrée en
+jeu.
