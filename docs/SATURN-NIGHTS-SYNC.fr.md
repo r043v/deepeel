@@ -56,6 +56,17 @@ bords de fenêtre (482, 493, 527, 538), décalage d'une trame entre l'écriture
 octet pour octet à Ymir. La campagne des 30 parcours est inchangée (0 PPM
 modifié sur 5430) et le balayage des résolutions reste 15/15 exact.
 
+Même contrôle sur les autres sous-modes d'intensité avec les deux appuis A :
+`white` 2 écarts, `ire` 3 (bords), `gray` 12 (trames 487–498 et 527–528).
+Pour `gray`, la mire est un plan caractère : deepeel lit encore son nom et
+affiche le fond alors que Ymir compose du noir. Modéliser aussi l'absence de
+créneau PN (nom lu à zéro) a été essayé puis **retiré** : il corrige une
+partie de `gray` (12 → 5 bords) mais noircit trois quadrants de `sprite`
+(181/181 vers 0/181), parce que l'adressage des plans A–D de deepeel est plus
+grossier que les permissions par banque de Ymir. Reprendre l'adressage
+`MPABN`/`MPCDN` (`CalcPageBaseAddress`, masque `0x7f/0x3f`, page de 8 ou
+16 Kio) avant de réintroduire la permission PN.
+
 **NiGHTS : la synchronisation documentée n'est plus reproduite par le cœur
 actuel.** Avec la commande historique (`CD_SPEED=2`, `PADLATCH=1`,
 `PADLATCH_FROM=1300`, BIOS US, TAS 3810M intact) :
