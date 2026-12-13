@@ -35,13 +35,13 @@ Aucun décalage ne doit être appliqué au moteur ou aux entrées.
 
 | Ordre | État actuel | Travail à reprendre |
 |---|---|---|
-| 1. config | 14 916 contre 13 901 | Lignes actives corrigées, traiter les dépendances SH-2 |
+| 1. config | 13 980 contre 13 901 | Dater l’entrée dans la première boucle et détailler les IRQ |
 | 2. info | 0 pixel différent à BIOS et zone égaux | Rejouer le test dédié après chaque évolution du démarrage |
 | 3. checker | δ −1, 180 inversions sur 180 | Dater le premier front VBlank et la première inversion, phase ambiguë |
 | 4. gridscroll | 30 changements contre 60 | Distinguer mise à jour des registres de défilement et présentation VDP2 |
 | 5. lag | δ +2 | Dater le premier incrément du compteur |
 | 6. timing | δ +2 | Dater le début du mouvement |
-| 7. scroll | δ +3 | Tracer chargement et premier déplacement horizontal |
+| 7. scroll | δ +1 | Tracer chargement et premier déplacement horizontal |
 | 8. vertical | δ +1 | Même contrôle pour l’axe vertical |
 | 9. credits | δ +1 | Dater la fin de la pause et le premier déplacement |
 
@@ -51,10 +51,11 @@ trames. Pour les six animations avec δ, les 181 PPM correspondent à ce
 
 ### Première action technique
 
-Modéliser les dépendances lecture/utilisation SH-2, y compris les
-instructions retardées et les changements de processeur. Vérifier les
-deux chemins natif et interprété. Contrôler ensuite les durées des IRQ
-et la cadence de trame avant d’attribuer un éventuel résidu.
+Dater le début du VBlank qui précède la première lecture de TVSTAT
+dans chaque moteur, puis remonter au dernier point commun avant 060052DA.
+Comparer les cycles d’entrée, de corps et de retour des trois IRQ.
+Contrôler la cadence de trame avant d’attribuer les sept tours résiduels
+de la seconde boucle.
 Après chaque correction générique, reconstruire deepeel, vérifier
 les tests Saturn, les 30 parcours et les séries continues. Aucun poke,
 réglage propre au disque ou compensation de phase.
@@ -65,6 +66,45 @@ Le pilote accepte des remplacements de masque `--press TRAME DURÉE MASQUE`
 répétables. Le contrôle par série doit également vérifier le mode atteint
 et les dimensions attendues pour chaque sous-mode. Cette campagne reste
 à faire. Continuer les commits signés dans chaque dépôt concerné.
+
+### Dépendances SH-2 — m0boy `d68fac5`
+
+Chaque SH-2 conserve le registre général chargé jusqu’à l’instruction
+suivante. La lecture immédiate coûte un cycle supplémentaire. Le test
+`saturn_native` vérifie les deux chemins, le chargement dans le créneau
+de branchement et l’écrasement sans lecture. `saturn_slave` intercale
+un NOP de l’esclave entre le chargement et l’addition du maître.
+
+Mesure sur `config` après correction, avec les mêmes entrées et le HLE.
+
+| PC | Tours | Première lecture | Lecture de sortie | Écart en tours avec Ymir |
+|---|---:|---:|---:|---:|
+| 060052DA | 1 117 | 60 890 859 | 60 926 724 | +72 |
+| 060052E2 | 12 863 | 60 926 748 | 61 338 563 | +7 |
+
+Sur 13 980 intervalles, 13 975 durent **32 cycles** comme dans Ymir.
+Le premier tour de chaque boucle dure 33 cycles contre 34. Les trois
+autres intervalles contiennent les IRQ 1 à 060052DC (152 cycles), 7 à
+060052E4 (99) et 0 à 060052E4 (163), contre 172, 112 et 174 dans Ymir.
+Les PC d’interruption diffèrent pour les deux premières. L’intervalle
+entre lectures de sortie vaut 411 839 cycles contre 411 640. La première
+boucle dure 35 865 cycles contre 33 582. L’écart de 2 283 cycles dépasse
+largement celui des durées d’IRQ. Les origines des horloges diffèrent.
+
+Validation avec `--deepeel build/deepeel` et les références inchangées
+de `$HOME/measure240`. Les 19 tests Saturn et les trois tests de séries
+passent. Les 30 parcours de `$HOME/dep240new` donnent 5 430 images aux
+dimensions attendues sur 540..720. Seuls `config` et `scroll` changent
+aux trois points de comparaison 540, 599 et 600 par rapport à
+`/tmp/new240`. Le PPM de `config` à 600 est identique avec et sans sonde.
+Sur les sept animations, seul le décalage diagnostique de `scroll`
+change (+3 → +1). Les 181 images divergent toujours à phase nulle.
+Pour `gridscroll`, 157 images divergent avec 30 changements contre 60.
+
+Avec le BIOS US, le transfert passe de 638 à **649** trames neutres.
+Le contrôle `saturn_240p_info.py` vérifie ce nouveau point de transfert
+et l’égalité exacte aux trames absolues 1649 et 1650 (1000 et 1001
+après transfert), sans déplacer les entrées ni changer le SHA-256 attendu.
 
 ### Correction VDP2 — résolution verticale (m0boy `ec8d30b`)
 
@@ -202,9 +242,9 @@ passent. Après reconstruction de deepeel, les 30 parcours ont été rejoués.
 Le BIOS US 1.00a est identique des deux côtés. Le démarrage brut
 `--bios` sans NVRAM reste dans le choix de langue, alors que le pilote
 Ymir initialise les réglages. `--bios-handoff` initialise les réglages
-et consomme les 638 premières trames neutres. Le test vérifie ce nombre,
-puis donne au moteur le reste du même pad absolu. Les images 1011 et
-1012 après transfert sont les trames absolues 1649 et 1650. Zéro pixel
+et consommait alors 638 trames neutres (649 depuis d68fac5). Le test vérifie ce nombre,
+puis donne au moteur le reste du même pad absolu. Les images 1000 et
+1001 après transfert sont les trames absolues 1649 et 1650. Zéro pixel
 différent sur les deux, empreinte SHA-256 du PPM vérifiée. Le HLE
 historique garde naturellement son propre CRC.
 

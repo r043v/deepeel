@@ -131,5 +131,34 @@ int main(void)
         fputs("FRC low byte did not retain the value latched by the high byte read\n", stderr);
         return EXIT_FAILURE;
     }
+    // A full TVSTAT polling lap, then loads in a branch slot and before an overwrite.
+    static const uint8_t dependencies[] = {
+        0x85, 0x22, // mov.w @(4,r2),r0
+        0xc8, 0x08, // tst #8,r0
+        0x89, 0xff, // bt to next instruction (taken during active display)
+        0x51, 0xfa, // mov.l @(40,r15),r1
+        0x71, 0x01, // add #1,r1
+        0x1f, 0x1a, // mov.l r1,@(40,r15)
+        0xa0, 0x00, 0x00, 0x09, // bra; nop
+        0xa0, 0x00, 0x51, 0xfa, // bra; mov.l @(40,r15),r1
+        0x71, 0x01, 0x51, 0xfa, 0xe1, 0x01, 0x71, 0x01,
+    };
+    static const unsigned elapsed[] = {20, 22, 25, 26, 28, 29, 32, 35, 37, 38, 39, 40};
+    saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0x8000);
+    if (!saturn_load(&native, SATURN_WRAM_H, dependencies, sizeof dependencies))
+        return EXIT_FAILURE;
+    native.state.cpu.r[2] = 0x20000000u | SATURN_VDP2_REGS;
+    interp = native;
+    interp.interp_only = 1;
+    const uint64_t hits = native.native_steps;
+    for (unsigned i = 0; i < sizeof elapsed / sizeof *elapsed; i++) {
+        if (!compare_step(&native, &interp, 1) ||
+            native.state.cycles + native.owed != elapsed[i] ||
+            interp.state.cycles + interp.owed != elapsed[i]) {
+            fprintf(stderr, "load interlock timing at step %u\n", i);
+            return EXIT_FAILURE;
+        }
+    }
+    if (native.native_steps - hits != 10) return EXIT_FAILURE;
     return EXIT_SUCCESS;
 }

@@ -46,6 +46,18 @@ int main(void) {
     poke32(&s, 0x06000250u, 0x06005000u);
     saturn_ici(&s, 1);
     CHECK(s.state.slave_wait == 0 && s.state.slave.cpu.pc == 0x06005000u);
+    // A slave instruction between a master load and its use must not drain the master pipeline.
+    saturn_reset(&s, 0x06004000u, 0x06008000u);
+    const uint8_t load_add[] = {0x51, 0xfa, 0x71, 0x01};
+    CHECK(saturn_load(&s, 0x06004000u, load_add, sizeof load_add));
+    CHECK(saturn_load(&s, 0x06005000u, nops, sizeof nops));
+    poke32(&s, 0x06000250u, 0x06005000u);
+    poke32(&s, 0x060002acu, 0x06080000u);
+    saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x02);
+    CHECK(saturn_step(&s));
+    CHECK(s.state.slave.cpu.pc == 0x06005002u);
+    CHECK(saturn_step(&s));
+    CHECK(s.state.cycles + s.owed == 3 && s.state.slave_cycles == 3);
     printf(fails ? "saturn_slave: FAIL\n" : "saturn_slave: ok\n");
     return fails != 0;
 }

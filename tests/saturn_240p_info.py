@@ -27,8 +27,8 @@ def main():
                         "1651", os.devnull], cwd=work, check=True,
                        env=dict(os.environ, YMIR_AREA="4", YMIR_PAD=str(pad),
                                 YMIR_PPM_FROM="1649"))
-        # This BIOS handoff consumes the first 638 neutral frames.
-        handoff = 638
+        # This BIOS handoff consumes the first 649 neutral frames.
+        handoff = 649
         pad.write_bytes(timeline[2*handoff:])
         frames = (1649, 1650)
         snapshots = ",".join(str(f - handoff) for f in frames)
