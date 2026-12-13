@@ -68,6 +68,9 @@ typedef struct {
     int probe_framebuffer;
     uint32_t watch_address, watch_length;
     uint64_t watch_from;
+    unsigned long long padlatch_frame, padlatch_pub;
+    uint32_t padlatch_keep, padlatch_value;
+    int padlatch_first, padlatch_pending, padlatch_undo;
     uint64_t framebuffer_reads, framebuffer_writes, framebuffer_nonzero_writes;
     int tvstat_armed, tvstat_seen;   // event probe: did the next instruction read TVSTAT?
     _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
@@ -301,6 +304,14 @@ static int run(DpMachine *m)
                 for (int k = 0; k < 60; k++) { unsigned bi = 0; for (unsigned i = 1; i < (1u << 16); i++) if (hb[i] > hb[bi]) bi = i; fprintf(stderr, "hist %08x %u\n", 0x06000000u | (bi << 4), hb[bi]); hb[bi] = 0; }
                 memset(hb, 0, sizeof hb);
             }
+        }
+    }
+    {   // DEEPEEL_SAT_PADLATCH: the second write to the pad word is undone before the next instruction and
+        // published at the next frame, so the first (previous walk) value stays visible for this frame.
+        if (s->padlatch_undo) { saturn_poke(&s->runtime, 0x06047f1eu, (s->padlatch_keep >> 8) & 0xffu); saturn_poke(&s->runtime, 0x06047f1fu, s->padlatch_keep & 0xffu); s->padlatch_undo = 0; }
+        if (s->padlatch_pending && (unsigned long long)s->runtime.state.frame >= s->padlatch_pub) {
+            saturn_poke(&s->runtime, 0x06047f1eu, (s->padlatch_value >> 8) & 0xffu); saturn_poke(&s->runtime, 0x06047f1fu, s->padlatch_value & 0xffu);
+            s->padlatch_pending = 0; s->padlatch_frame = (unsigned long long)s->runtime.state.frame; s->padlatch_first = 0;
         }
     }
     {   // DEEPEEL_SAT_INPUTONCE=1: compatibility option, run the input decoder once per frame.  The game's
@@ -853,7 +864,7 @@ void dp_saturn_prepare_playback(DpMachine *m)
     s->runtime.copy = NULL;
     s->handoff_capture = getenv("DEEPEEL_SAT_HANDOFF");
     s->fast_playback = !getenv("DP_SATURN_TRACE") && !getenv("DEEPEEL_SAT_WATCHPC") &&
-                       !getenv("DEEPEEL_SAT_HIST") && !getenv("DEEPEEL_SAT_PCHIT") && !getenv("DEEPEEL_SAT_INPUTONCE");
+                       !getenv("DEEPEEL_SAT_HIST") && !getenv("DEEPEEL_SAT_PCHIT") && !getenv("DEEPEEL_SAT_INPUTONCE") && !getenv("DEEPEEL_SAT_PADLATCH");
 }
 
 int dp_saturn_handoff_pending(DpMachine *m)
@@ -1431,6 +1442,26 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
                     slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value,
                     (unsigned long long)s->runtime.state.cycles);
     }
+    {   // DEEPEEL_SAT_PADLATCH=1: the first write to the decoded pad word in a frame is visible at once,
+        // the second (the double list walk) is deferred to the next frame.  The reference sees the pad one
+        // frame late; this reproduces that ordering without changing the pad source.
+        static int latch = -2; if (latch == -2) latch = getenv("DEEPEEL_SAT_PADLATCH") ? 1 : 0;
+        static long latch_from = -1; if (latch_from < 0) latch_from = getenv("DEEPEEL_SAT_PADLATCH_FROM") ? atol(getenv("DEEPEEL_SAT_PADLATCH_FROM")) : 0;
+        if (latch && (long)s->runtime.state.frame >= latch_from && write && (addr & 0x1fffffffu) == 0x06047f1eu) {
+            const unsigned long long f = (unsigned long long)s->runtime.state.frame;
+            if (s->padlatch_frame != f) {
+                if (s->padlatch_pending && f >= s->padlatch_pub) {
+                    saturn_poke(&s->runtime, 0x06047f1eu, (s->padlatch_value >> 8) & 0xffu);
+                    saturn_poke(&s->runtime, 0x06047f1fu, s->padlatch_value & 0xffu);
+                    s->padlatch_pending = 0;
+                }
+                s->padlatch_frame = f; s->padlatch_first = 0;
+            }
+            const uint32_t v = (uint32_t)value & 0xffffu;
+            if (!s->padlatch_first) { s->padlatch_first = 1; s->padlatch_keep = v; }
+            else { s->padlatch_pending = 1; s->padlatch_value = v; s->padlatch_pub = f + 1; s->padlatch_undo = 1; }   // the store happens after this probe
+        }
+    }
     const uint32_t physical = addr & 0x1fffffffu;
     if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&
         physical + width > s->watch_address &&
@@ -1529,7 +1560,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
             }
         }
     }
-    if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHSND"))
+    if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHSND") || getenv("DEEPEEL_SAT_PADLATCH"))
         s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {
         const SaturnSegment *seg = &image->segments[i];

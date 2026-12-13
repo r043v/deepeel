@@ -1065,3 +1065,25 @@ décalage d'une trame de la chaîne prepare → builder → gestionnaire.
   positifs dévient la séquence. `DEEPEEL_SAT_WATCHR=ADDR:LEN` permet de
   lire la valeur réellement vue par le gestionnaire (`0604936c` lit bien
   `0x0040` à la trame 1302 sans l'option).
+
+## La liste de journaux rejoint la référence (option PADLATCH)
+
+- **`DEEPEEL_SAT_PADLATCH=1` + `DEEPEEL_SAT_PADLATCH_FROM=1300`** : la
+  première écriture du mot pad `0x06047f1e` dans une trame est visible
+  immédiatement, la seconde (le double parcours de liste) est annulée juste
+  après le store et republiée à la trame suivante. Résultat mesuré :
+  - le gestionnaire `0604936c` lit **`0x0080` (B)** à la trame 1302
+    (`rwatch ... -> 00000080`), comme la référence ;
+  - le builder écrit `0604952c = 1` à 1302 et **aucun effacement** ne suit
+    jusqu'à 1450 ;
+  - à la trame 1450 : `0604952c = 01` et `06049530 = "NIGHTS  "`, soit
+    exactement l'état de la référence.
+- **Barrière restante : la parité du tick de tâches.** Le gestionnaire
+  enqueue le confirmateur `06049488` à la trame 1302 ; deepeel l'exécute à
+  la trame **1304** et il lit `0x0000` (le relâchement du pad), alors que la
+  référence l'exécute à la trame **1303** et lit `A` (décodé à 1303) — c'est
+  ce confirmateur qui met `ctx[6] = 1` et déclenche le fondu/chargement
+  (vérifié : forcer `ctx+6=1` à 1310 fait apparaître « Dreams » à 1400).
+  Deepeel exécute ses ticks de tâches sur les trames **paires**, la
+  référence sur les **impaires** ; c'est le seul écart qui reste avant
+  l'entrée en jeu.
