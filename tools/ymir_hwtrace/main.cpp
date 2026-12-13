@@ -147,6 +147,40 @@ int main(int argc, char **argv) {
     port.ConnectControlPad();   // after the reset: the drive reports the new disc to the BIOS like a closed tray
     saturn.SMPC.GetRTC().SetDateTime({1993, 12, 31, 5, 23, 59, 59});
     fprintf(stderr, "tray open: %d\n", (int)saturn.IsTrayOpen());
+    // Video-only runs skip the expensive bus trace.
+    if (const char *first = getenv("YMIR_PPM_FROM")) {
+        const int start = atoi(first), frames = atoi(argv[3]);
+        if (start < 0 || start >= frames || argc != 5 || handoff_pc) return 2;
+        struct Capture {
+            int first;
+            bool failed;
+            std::vector<uint8> rgb;
+        };
+        static Capture capture{start, false, {}};
+        saturn.VDP.SetSoftwareRenderCallback({nullptr, [](uint32 *fb, uint32 w, uint32 h, void *) {
+            if (g_frame < (uint32)capture.first || capture.failed) return;
+            char path[40];
+            snprintf(path, sizeof(path), "ym%04u.ppm", g_frame);
+            FILE *file = fopen(path, "wb");
+            if (!file) { perror(path); capture.failed = true; return; }
+            capture.rgb.resize(3 * w * h);
+            for (size_t i = 0; i < w * h; ++i) {
+                for (unsigned c = 0; c < 3; ++c)
+                    capture.rgb[3*i+c] = (uint8)(fb[i] >> (8*c));
+            }
+            capture.failed = fprintf(file, "P6\n%u %u\n255\n", w, h) < 0 ||
+                fwrite(capture.rgb.data(), 1, capture.rgb.size(), file) != capture.rgb.size();
+            if (fclose(file)) capture.failed = true;
+        }});
+        for (int i = 0; i < frames && !capture.failed; ++i) {
+            g_frame = (uint32)i;
+            uint8 b[2];
+            g_pad_mask = pad_file && fread(b, 1, 2, pad_file) == 2 ? b[0] | b[1] << 8 : 0;
+            saturn.RunFrame();
+        }
+        if (pad_file) fclose(pad_file);
+        return capture.failed ? 1 : 0;
+    }
     if (const char *c = getenv("YMIR_COUNT_PC")) g_count_pc = (uint32)strtoul(c, nullptr, 16);
     PcTracer master(0), slave(1);
     saturn.masterSH2.UseTracer(&master);

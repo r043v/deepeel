@@ -27,8 +27,62 @@ sauf l’aide en 352 × 240. Les sous-modes accessibles une fois dans une
 mire ne sont pas tous couverts par cette visite.
 
 Entre 599 et 600, les 76 800 pixels du damier s’inversent, le défilement
-horizontal modifie 37 998 pixels et le vertical 41 622. À vérifier contre
-une référence indépendante avant de conclure sur les animations.
+horizontal modifie 37 998 pixels et le vertical 41 622.
+
+### Point d’arrêt — reprendre les écarts un menu à la fois
+
+Le rejeu des **30 parcours** avec m0boy `fcdbd85` a reproduit les 30
+captures finales du premier passage. La comparaison indépendante utilise
+le rendu logiciel de Ymir `a15cba9`, avec le BIOS US 1.00a local et le CUE
+MODE1/2048 de la même ISO. Le pilote conserve la région par défaut de
+Ymir. Son écran System Information affiche Japon malgré le fichier BIOS US.
+Le HLE de deepeel affiche Amérique du Nord. Ce sont des observations des
+deux émulateurs.
+
+Après la génération de `/tmp/check240` ci-dessus, depuis memscan :
+
+```sh
+bash tools/ymir_hwtrace/build.sh
+python3 -B tools/saturn_240p_compare.py /tmp/check240 \
+  ../m0boy/roms/saturn/*BIOS*US*bin ../m0boy/roms/saturn/240p/240pSuite.cue \
+  --jobs 8
+```
+
+Le script de construction utilise les chemins locaux de Ymir avec le
+correctif de sonde de bus. `YMIR_PPM_FROM` active la capture vidéo seule
+dans un répertoire temporaire. Le comparateur préfixe le même pad de
+1 050 trames neutres pour laisser démarrer le BIOS. Ce choix fixe le
+repère du test. La colonne `changed_pixels_600` compare 600 à 1650 sans
+recalage. La colonne `offset_pair` cherche le plus petit décalage absolu
+δ entre −20 et +20 tel que **les deux PPM entiers** 599 et 600 soient
+identiques à 1649 + δ et 1650 + δ. En cas d’égalité, le décalage négatif
+vient en premier. `NA` signifie qu’aucune paire ne correspond dans cette
+fenêtre. Sur un motif périodique, plusieurs phases peuvent convenir.
+
+**21 paires identiques au repère fixé**. Les 14 mires de couleur et de
+géométrie sont dans ce groupe (`pluge color ebu smpte bars bleed gray
+white ire sharp conv mono grid over`), ainsi que `shadow sprite stripes
+backlit diagonal pad help`. Une paire identique ne garantit ni le bon
+fonctionnement des commandes, ni l’animation sur une durée plus longue,
+ni les autres modes de résolution ou d’intensité.
+
+| Entrée à reprendre | Pixels différents à 600 | δ pour la paire | Premier contrôle |
+|---|---:|---:|---|
+| `config` | 88 | NA | Identifier le nombre sous NTSC, zone x=44..73, y=145..151 |
+| `info` | 568 | NA | Séparer le CRC du BIOS et le code de zone SMPC |
+| `checker` | 76 800 | −1 | Dater la première inversion du damier |
+| `gridscroll` | 14 400 | −3 | Comparer la position initiale et le pas de la grille |
+| `lag` | 5 433 | +2 | Repérer le démarrage du compteur |
+| `timing` | 134 | +2 | Suivre le déplacement avant le premier appui |
+| `scroll` | 56 099 | +14 | Dater la première image après le choix horizontal |
+| `vertical` | 46 863 | +12 | Même mesure après le choix vertical |
+| `credits` | 1 776 | +5 | Dater le début du défilement du texte |
+
+**Prochaine reprise proposée**. Ajouter `--case config` aux deux commandes
+Python, identifier la source du nombre sous NTSC puis traiter `info` à région égale.
+Pour les sept autres, mesurer séparément l’entrée dans le test et la
+cadence avant de changer le moteur. Aucun décalage du tableau n’est
+appliqué à l’émulation. Les images et fichiers pad restent hors Git.
 
 ## Reprise — précision RGB555 corrigée dans m0boy fcdbd85
 
