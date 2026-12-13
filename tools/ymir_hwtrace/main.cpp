@@ -140,6 +140,12 @@ int main(int argc, char **argv) {
     }
     saturn.Reset(true);
     saturn.LoadDisc(std::move(disc));
+    if (const char *area = getenv("YMIR_AREA")) {
+        char *end = nullptr;
+        const long value = strtol(area, &end, 0);
+        if (end == area || *end || value < 1 || value > 15) return 2;
+        saturn.SMPC.SetAreaCode(static_cast<uint8>(value));
+    }
     FILE *pad_file = getenv("YMIR_PAD") ? fopen(getenv("YMIR_PAD"), "rb") : nullptr;
     if (getenv("YMIR_PAD") && !pad_file) { perror(getenv("YMIR_PAD")); return 1; }
     auto &port = saturn.SMPC.GetPeripheralPort1();

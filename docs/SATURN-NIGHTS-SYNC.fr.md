@@ -48,6 +48,23 @@ passent. Après reconstruction de deepeel, les 30 parcours ont été rejoués.
   divergent. Les quatre autres animations gardent les résultats du
   tableau ci-dessous, y compris la dérive de **gridscroll**.
 
+**info résolu à configuration égale**. Le pilote accepte désormais
+`YMIR_AREA=4` (Amérique du Nord) sans changer sa région par défaut.
+Le BIOS US 1.00a est identique des deux côtés. Le démarrage brut
+`--bios` sans NVRAM reste dans le choix de langue, alors que le pilote
+Ymir initialise les réglages. `--bios-handoff` initialise les réglages
+et consomme les 638 premières trames neutres. Le test vérifie ce nombre,
+puis donne au moteur le reste du même pad absolu. Les images 1011 et
+1012 après transfert sont les trames absolues 1649 et 1650. Zéro pixel
+différent sur les deux, empreinte SHA-256 du PPM vérifiée. Le HLE
+historique garde naturellement son propre CRC.
+
+```sh
+bash tools/ymir_hwtrace/build.sh
+R=../m0boy/roms/saturn
+python3 -B tests/saturn_240p_info.py "$R"/240p/240pSuite.{iso,cue} "$R"/*BIOS*US*bin
+```
+
 Ne pas reprendre NiGHTS. Les sous-modes ne sont pas validés.
 
 ### Mesures continues sur la référence m0boy fcdbd85
