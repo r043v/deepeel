@@ -956,3 +956,10 @@ endif()
 
 add_test(NAME core_index_domain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/index_domain.py
     $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb)
+
+add_executable(test_neogeo_credits test_neogeo_credits.c)
+target_link_libraries(test_neogeo_credits PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
+add_test(NAME neogeo_credits COMMAND test_neogeo_credits)
+add_executable(test_neogeo_tables test_neogeo_tables.c)
+target_link_libraries(test_neogeo_tables PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
+add_test(NAME neogeo_tables COMMAND test_neogeo_tables)

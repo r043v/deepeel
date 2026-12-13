@@ -1053,3 +1053,325 @@ TP) ; les approximations de l'émulateur d'enregistrement restent dans
 
 Rejeu complet du 2026-12-12 avec ce même build : **35 389 / 35 389 trames**
 capturées (première 1, dernière 35389), sans arrêt ni saut de trame.
+
+## Reprise du diagnostic HLE — Top Hunter (2026-12-13)
+
+Arrêt demandé après le diagnostic. Aucun changement de code dans deepeel ou
+m0boy pendant cette passe. Les écarts ci-dessous sont des observations de
+deepeel avec deux BIOS dans le même runtime m0boy. La référence de cette
+comparaison est le BIOS réel US v2, sans profil de démarrage. Il faudra encore
+comparer à BizHawk. Le profil NGB2 à la trame 560 contourne précisément la
+phase à corriger.
+
+### Reproduire
+
+Depuis memscan, la base TASVideos locale a résolu le film de 43 666 trames
+en BizHawk 2.9.1 (6651M / 9785S). Le rejeu a appliqué les deux réglages de
+`profiles/compat/bizhawk-neogeo.compat` et l’époque RTC 1262304000. Les
+archives et captures restent hors versionnement.
+
+```sh
+cart=output/neogeo/tophuntr.zip
+film=output/neogeo/9785S/mcbobx-tophuntr-1player.bk2
+build/deepeel tasdb emu "$cart" 43666
+build/deepeel neogeo explore "$cart" --tas "$film" --replay-only \
+  --bios "$HOME/Téléchargements/neogeo.zip" --bios-key us-v2 \
+  --dsy /tmp/ng-real.dsy --dsy-no-image --max-total 0
+build/deepeel neogeo explore "$cart" --tas "$film" --replay-only \
+  --bios-hle us-v2 --dsy /tmp/ng-hle.dsy --dsy-no-image --max-total 0
+```
+
+Pour la fenêtre initiale, les deux captures ont été interrompues après
+24 secondes. Les fichiers temporaires `/tmp/ng-{real,hle}.dsy` sont partiels.
+Leur en-tête commence par `DSY3 00` et leurs premières trames diffèrent.
+Comparer par numéro de trame. Le lecteur de `tools/neogeo_boot_profile.py`
+exige `DSY3 01` pour fabriquer un profil. Pour le diagnostic seul, une copie
+temporaire du lecteur acceptant le marqueur 00 a permis de lire les blocs
+complets (`python /tmp/ngcheck.py real hle` si les fichiers existent encore).
+Conserver la validation du convertisseur de profils. Pour une capture complète,
+laisser les commandes finir. Retirer `--dsy-no-image` pour comparer les images.
+
+### Premier blocage localisé
+
+Le film entre en mode service, modifie les soft-DIP, insère une pièce dans
+le monnayeur 2 à la trame 556 puis appuie sur Start 2 à la trame 570.
+Les réglages en WRAM de $10FD84 à $10FD93 concordent à 560. Le crédit P2 est
+présent des deux côtés. Valeurs hexadécimales, sauf les numéros de trame.
+
+| Trame | BIOS | $10FD80–81 | $10FDAE–AF | $10FEE1 | $D00034–35 | $10FDB4 |
+|---|---|---|---|---|---|---|
+| 560 | réel | 02 02 | 02 01 | 09 | 00 01 | 00 |
+| 560 | HLE | 02 02 | 03 01 | 0A | 00 01 | 00 |
+| 569 | réel | 82 02 | 02 01 | 00 | 00 01 | 00 |
+| 569 | HLE | 82 02 | 03 01 | 01 | 00 01 | 00 |
+| 570 | réel | 82 03 | 02 02 | 01 | 00 00 | 02 |
+| 570 | HLE | 82 02 | 03 01 | 00 | 00 01 | 00 |
+
+À 570, les deux machines voient bien $10FDAC–AD = 04 04. Le HLE perd
+l’appui pendant la dernière trame d’inhibition. À 720 il est encore en
+requête 2 avec le crédit intact. Le BIOS réel est en requête 3. La trace
+`NG_HLE_TRACE=1` situe le passage HLE à $C11286 à la trame 558.
+Le diagnostic ne démontre pas encore que corriger le délai suffit.
+
+### Plan de reprise, dans l’ordre
+
+1. Dans `../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c`, comparer
+   `hle_menu_launch` au chemin US v2 $C11260–$C112CE. Le BIOS charge 10
+   dans $10FEE1, le HLE y met 11. Vérifier la phase des VBlank et du premier
+   SYSTEM_IO avant de modifier cette valeur. Le BIOS garde D0 à 2 si
+   $D00043 est non nul, même en présence de crédits. Le HLE choisit 3 dès
+   qu’un compteur est non nul. Contrôler aussi les effacements à $10FDB6.
+   Préserver le chemin euro de Metal Slug. Éviter les conditions sur le jeu
+   ou le numéro de trame.
+2. Porter la gestion des crédits séparés dans `bios_system_io`. À $C1177A
+   le BIOS US v2 filtre chaque bit Start par son compteur $D00034 ou $D00035
+   lorsque le paiement est actif. Le chemin partagé actuel annule Start 2
+   si $10FDAF vaut 1. Vérifier la sélection par configuration du cabinet.
+   Suivre le rappel cartouche $128 jusqu’au retour $C11752. Le chemin INT1
+   simule encore seulement son coût. Le retour HLE efface les deux soldes
+   et les reliquats. Le BIOS US v2 débite en BCD les joueurs concernés
+   ($C12900). Porter aussi CREDIT_CHECK et CREDIT_DOWN séparés ($C117B6,
+   $C117F6, $C12988). Tester les deux joueurs, le maintien d’une pièce,
+   le tarif par monnayeur, le jeu gratuit et les retenues BCD. Examiner le
+   cumul possible entre `hle_coin_tick` et le traitement de SYSTEM_IO.
+3. Rendre les reprises déterministes. Dans `neogeo.c`, `ng_save/ng_load`
+   sauvegardent la carte et les CPU mais omettent les champs mutables de
+   `NgBiosHle` (menu, curseurs, échéances, crédits, rappel et pile).
+   Isoler un état sans pointeurs, le restaurer à chaque fork et tester deux
+   branches rejouées dans les deux ordres. Vérifier le format des sauvegardes
+   de deepeel et les deux écrivains NGB3 (`neogeo_host.c` et
+   `src/mach/neogeo_machine.c`) avant de changer la taille de `NgSnapshot`.
+4. Compléter les services encore vides. READ_CALENDAR US v2 ($C12CF6)
+   publie année, mois BCD, jour, jour de semaine, heure, minute, seconde
+   en $10FDD2–D8. Partir de `ng_rtc_calendar`, vérifier SETUP_CALENDAR
+   ($C12D70), les effets série et les cycles. Inventorier ensuite les
+   `TRACE_UNPORTED` effectivement atteints, dont carte mémoire et MESS_OUT.
+5. Ajouter des tests synthétiques sans ROM distribuée. Refaire la fenêtre
+   556–720, puis comparer image, WRAM, VRAM, palettes et PC à BizHawk sur
+   tout Top Hunter sans NGB2. Garder le rejeu avec profil comme témoin.
+   Revalider Metal Slug 5776M sur 35 389 trames après résolution TASVideos,
+   en particulier 5400–6000, 7453 et 23855. Comparer ensuite le PCM au
+   même point de départ. Relancer la campagne de compatibilité et
+   `ctest --test-dir build --output-on-failure`. Distinguer les écarts
+   ponctuels des divergences durables et consigner le premier écart de
+   chaque domaine. Aucun de ces contrôles finaux n’a été fait dans cette passe.
+
+## Relance et crédits séparés — suite du 2026-12-13
+
+Le point 1 et une partie du point 2 ont été repris dans
+`../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c`. La sélection des
+crédits séparés suit la table de configuration du BIOS (`cfg_us` pour
+`us` et `us-v2`). La région seule ne suffit pas, par exemple `us-e`
+emploie la table euro. Seul US v2 a servi de référence ici.
+
+À 559 puis 560, le compteur long $10FE88 du BIOS réel passe de 4 à 5
+et $10FEE1 de 10 à 9. Avant correction le HLE passait de 3 à 4 et de
+11 à 10. Les deux chemins font donc un pas de SYSTEM_IO dans cet
+intervalle. La relance à crédits séparés initialise les deux compteurs
+à 4 et 10. Le test de $D00043 précède celui des soldes. Le code de
+transition déjà exécuté à $C11286 efface $10FDB6–BD puis publie D0 à
+$C112B2. Le HLE laisse ces écritures à ce code.
+
+Le chemin direct de SYSTEM_IO filtre les deux bits Start séparément,
+puis débite les bits acceptés dans $10FDB4 au retour de la cartouche.
+CREDIT_CHECK compare chaque demande $10FDB0–B1 au solde correspondant.
+CREDIT_DOWN soustrait ces montants en BCD avec un plancher à zéro.
+Le jeu gratuit désactive le contrôle des soldes et le débit.
+Le test sans ROM `neogeo_credits` couvre les deux services, la retenue
+décimale, le solde insuffisant, le jeu gratuit et les deux Start simultanés
+avec un seul solde P2. Il simule le retour du rappel à $C11752.
+
+La gestion reste partielle. Vérifier les statistiques en SRAM et le coût
+des services, le rappel depuis INT1, les impulsions maintenues et les
+tarifs des deux monnayeurs avant de clore le point 2.
+
+### Top Hunter sans profil après correction
+
+La base TASVideos locale confirme de nouveau 6651M / 9785S, BizHawk
+2.9.1, 43 666 trames. Même commande HLE que ci-dessus, sortie temporaire
+`/tmp/ng-new.dsy`, comparaison à la capture US v2 `/tmp/ng-real.dsy`
+par numéro de trame, sans image. Les valeurs suivantes décrivent le
+runtime m0boy.
+
+- À 569, $10FEE1 vaut 0. À 570, les deux machines donnent $10FD80–81 =
+  82 03, $10FDAE–AF = 02 02, $10FDB4 = 02, $10FEE1 = 01, $D00034–35 =
+  00 00 et PC = $000CDC. Le HLE reste en requête 3 de 570 à 720 inclus.
+- De 561 à 590, les premiers $F000 octets de WRAM concordent. Les zones
+  hautes divergent encore (70 octets à 570). En VRAM les écarts tombent
+  à deux octets à 561 (offsets $9EC0–C1 à 570), passent à six à 577–578
+  puis reviennent à deux.
+- À 591, premier écart de cette fenêtre sous $10F000, notamment $1003BD
+  (28 côté BIOS réel, 00 côté HLE). La VRAM diverge durablement avec
+  721 octets différents à 591 et 1 170 de 618 à 720. Décaler le HLE
+  d’une trame dans chaque sens à 591 donne 2 869 et 2 837 écarts.
+  Les palettes concordent de 556 à 720 sauf à 594 (10 octets).
+
+Prochaine comparaison ciblée sur 590–591 : tracer les écritures à
+$1003BD et leurs sources, relever les entrées et les registres 68000
+avant la transition. Le démarrage de P2 est débloqué. La synchronisation
+complète, le contrôle BizHawk, le PCM et la non-régression Metal Slug
+restent à établir.
+
+Après reconstruction, `ctest --test-dir build --output-on-failure -j6`
+donne 238 réussites, aucun échec et un test ignoré (`lr_gambatte_parity`).
+
+### Verdict du rejeu visuel — 2026-12-13
+
+**Top Hunter reste désynchronisé.** L’utilisateur a constaté une
+désynchronisation manifeste en regardant le TAS 9785S dans deepeel
+avec le BIOS HLE US v2 corrigé, sans profil de démarrage. Le rejeu a
+été arrêté à sa demande.
+
+La correction permet à P2 de démarrer à 570. La comparaison à 591
+porte sur deux exécutions dans m0boy. La première trame de divergence
+par rapport à BizHawk reste inconnue.
+
+### Top Hunter — table de sinus du BIOS, 2026-12-13
+
+L’utilisateur confirme que le film se synchronisait avec le BIOS réel,
+comme Metal Slug. Pour isoler la différence, reprendre les deux commandes
+US v2 ci-dessus avec `DEEPEEL_DSY_FROM=589` et `--dsy-events`. La base
+TASVideos confirme 9785S / 6651M, BizHawk 2.9.1, 43 666 trames.
+
+À 591, la cartouche charge $C04000 dans A0 à $079286. À $07934E,
+elle lit le mot $C04080. Le BIOS réel fournit 1 et le HLE fournissait
+0. La valeur 1 déclenche le SWAP à $079358 qui reconstitue 65536.
+Le même calcul de coordonnées utilise la table à $07932A. L’écriture
+du mot $0028 à $1003BC explique le premier écart observé à $1003BD.
+
+Le HLE de m0boy génère désormais les 256 mots de $C04000–$C041FF
+par rotation en virgule fixe. La cartouche gère le signe. Chaque
+demi-tour reprend les mêmes amplitudes, avec le maximum codé 1 et
+deux valeurs particulières aux indices 94 et 110. Le test sans ROM
+`neogeo_tables` relit les mots sur le bus 68000 et contrôle le CRC32
+des 512 octets dans l’ordre du bus ($97591B31, BIOS US v2).
+
+Avec la seule table de sinus, les deux machines écrivent $28 à
+$1003BD à 591. À 591, 720, 1 000, 1 500 et 1 800 il reste deux octets
+d’écart en VRAM. À 1 837 les temporisations des objets divergent
+($1020E0 = 11 contre 28, $1029E0 = 4 contre 28 en décimal). À 2 000,
+1 513 octets de VRAM diffèrent.
+
+### Top Hunter — tirages pseudo-aléatoires
+
+La routine à $002474 utilise l’octet bas du compteur $108C32 comme
+indice dans la permutation de $C04200 à $C042FF, ajoute sous condition
+le mot $108C9A puis incrémente le compteur. Le HLE renvoyait toujours
+zéro lors de la lecture à $002482. La permutation est identique dans
+`sp1-u2`, `sp-s2.sp1`, `sp-e.sp1` et `sp-j2.sp1`. Le HLE expose les
+256 valeurs fixes et laisse la cartouche gérer son propre compteur.
+Le test `neogeo_tables` vérifie également cette plage (CRC32 $05774A7F).
+
+### Reprise prioritaire — comparer toute l’interface BIOS depuis le TAS
+
+Partir du rejeu **avec BIOS réel** comme référence dans m0boy. Lancer
+9785S deux fois depuis le reset avec les commandes US v2 ci-dessus,
+mêmes entrées, RTC, réglages et état initial de SRAM, sans profil.
+Résoudre d’abord le film avec `build/deepeel tasdb emu "$cart" 43666`.
+Conserver la référence même après le premier écart du HLE. Elle fournit
+l’inventaire des accès utilisés plus tard dans le film.
+
+1. **Lectures directes.** Journaliser côté 68000 les lectures de données
+   dans le domaine BIOS, y compris les vecteurs remappés. Relever trame,
+   cycle, PC de l’instruction, adresse CPU, offset physique, taille et
+   valeur. Distinguer les lectures de la cartouche des lectures internes
+   du BIOS et des fetchs d’instructions. Agréger par site et offset avec
+   nombre, première et dernière occurrence. Comparer les valeurs servies
+   par le HLE dès le premier passage. Les tables $C04000 et $C04200
+   montrent pourquoi tracer les seuls appels ne suffit pas.
+2. **Entrées et sorties.** À chaque passage cartouche → BIOS, IRQ comprise,
+   relever PC, adresse de retour, D0–D7, A0–A7, SR, pile, banques, état
+   des IRQ et cycle carte. Empiler les appels imbriqués et les rappels
+   BIOS → cartouche (dont $128). Comparer au retour les registres,
+   les modifications de WRAM/SRAM, les accès aux ports, les effets vidéo
+   et audio, les acquittements et le temps écoulé jusqu’au RTS, RTE ou
+   saut de transfert. Inclure les services HLE interceptés en C, dont
+   les écritures directes peuvent échapper au journal du bus. Comparer
+   aussi les instantanés mémoire aux frontières de chaque service.
+3. **Comparaison.** Aligner par appelant, service, profondeur et occurrence.
+   Distinguer une entrée déjà différente, une sortie incorrecte et un
+   décalage temporel. Un VBlank franchi pendant un appel peut changer
+   la trame de lecture du pad. Conserver le premier écart avec son contexte
+   et contrôler la prochaine transition commune. Après divergence de
+   chemin, deux événements de même rang peuvent être sans rapport.
+4. **Implémentation.** Pour une fenêtre courte, utiliser `--dsy-events`
+   et `DEEPEEL_DSY_FROM` (domaine `ng_events`, lignes de 28 octets dans
+   `src/mach/neogeo_dsy.c`). Pour tout le film, filtrer en amont et
+   conserver un tampon circulaire autour du premier écart. Associer le PC
+   dès le début de l’instruction dans `neogeo.c`, car NG_EXEC est émis
+   en fin d’instruction. Instrumenter aussi `ng_bios_hle_step` dans
+   `../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c`. Ce comparateur
+   reste à construire.
+5. Corriger le premier écart causal dans le service ou la table commune,
+   ajouter un test sans ROM et rejouer depuis le reset. Ne pas injecter
+   les sorties enregistrées dans le HLE. Vérifier ensuite Metal Slug euro,
+   puis les images et le PCM face à BizHawk. La parité sur un TAS couvre
+   les chemins qu’il emprunte. Les autres variantes et les erreurs
+   communes aux deux exécutions m0boy demandent des contrôles distincts.
+
+### Dernier contrôle avant reprise
+
+Après les deux corrections, comparaison par numéro de trame de
+`/tmp/threal.dsy` et `/tmp/thcheck.dsy` (fichiers temporaires, sans image).
+**De 561 à 2 800 inclus**, aucune différence de palette ni de WRAM
+sur $100000–$102FFF. À 1 837 et 2 000, seuls deux octets de VRAM
+diffèrent. Sur toute la fenêtre, 31 trames présentent des écarts de
+VRAM en dehors de $9EC0–$9EC1, la dernière à 2 063. À 2 800, il reste
+89 octets différents sur l’ensemble de la WRAM. Pour la reprise,
+caractériser les écarts dès 561, puis prolonger au-delà de 2 800.
+Les tests `neogeo_tables` et `neogeo_credits` passent. La synchronisation
+des 43 666 trames, le PCM et la non-régression Metal Slug restent à vérifier.
+
+### Metal Slug — comparaison BIOS euro et HLE après correction des tables
+
+Référence m0boy `e5b1ade`. La base locale TASVideos résout 5776M /
+8813S, BizHawk 2.9.1, 35 389 trames. Les deux rejeux appliquent les deux
+réglages de compatibilité et le même RTC (1262304000). Aucun profil de
+démarrage. Pour reproduire depuis le dépôt deepeel, avec Bash :
+
+```bash
+cart="$HOME/Téléchargements/mslug.zip"
+film=build/tasdb/movies/753/5776M/mamuuuut-metalslug.bk2
+build/deepeel tasdb emu "$cart" 35389 || exit 1
+out=$(mktemp -d)
+echo "$out"
+for mode in real hle; do
+    bios=(--bios-hle euro)
+    if [[ $mode == real ]]; then
+        bios=(--bios "$HOME/Téléchargements/neogeo.zip" --bios-key euro)
+    fi
+    DEEPEEL_DSY_FRAMES=35389 build/deepeel neogeo explore "$cart" \
+        --tas "$film" --replay-only "${bios[@]}" --dsy "$out/$mode.dsy" \
+        --dsy-no-image --max-total 0
+done
+```
+
+Comparer les domaines DSY par numéro de trame à partir de 570.
+À 570, 2 434 octets de VRAM diffèrent, puis un à 578 et aucun à
+600, 720 et 1 200. À 720, la WRAM diffère de quatre octets, tous à
+partir de $10F000. À 1 200, elle diffère de 24 octets, dont un sous
+$10F000. L’égalité de la VRAM ne garantit donc pas celle de la machine.
+
+**Résultat sur les 34 820 trames de 570 à 35 389 incluses** dans m0boy,
+après appariement par numéro de trame :
+
+| Domaine | Trames différentes | Dernier écart |
+|---|---:|---:|
+| Palette | 0 | aucun |
+| VRAM | 33 | 1 932 |
+| PC du 68000 | 1 580 | 2 163 |
+| WRAM $100000–$10EFFF | 620 | 2 164 |
+
+Ces quatre domaines concordent donc de 2 165 à la fin, notamment sur
+5 400–6 000, à 7 453 et à 23 855. La WRAM complète et la SRAM diffèrent
+à chaque trame comparée. À 6 000, $10FEE4 vaut $0A avec BIOS et $26 en
+HLE, et $10FF01–03 vaut C1 7E F0 contre 00 00 00. Il reste 4 octets
+différents en WRAM et 23 en SRAM à 35 389. Ces captures ne contiennent
+ni image ni PCM et ne constituent pas une nouvelle comparaison à BizHawk.
+
+Pour la reprise, appliquer le comparateur d’accès BIOS décrit plus haut
+**aux deux films**, en gardant Metal Slug euro comme témoin de Top Hunter
+US v2. Examiner en priorité le démarrage jusqu’à 2 164, puis les écritures
+persistantes en SRAM. Conserver la plage 2 165–35 389 comme contrôle de
+non-régression des quatre domaines. La suite CTest donne 239 réussites,
+aucun échec et un test ignoré (`lr_gambatte_parity`).
