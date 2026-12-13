@@ -205,7 +205,27 @@ Corrections que ce relevé apporte :
 - `060ffc6f` est remis à zéro chaque trame par le BIOS (`0600493a` côté
   référence, `06004936` côté deepeel, décalage de 4 octets).
 
-Deux lectures restent possibles et la prochaine mesure doit les départager :
+**Mesure décisive : le runner de liste tourne chaque trame chez la référence.**
+`REF_PCHIT=0600d20e` (PC-4) donne 18 à 19 exécutions de `0600d20a` par trame
+dès 1300 (53 au rattrapage de 1299) ; côté deepeel (sans offset) il tourne
+34 à 36 fois une trame sur deux. Le décalage d'une trame du journal vient
+donc de là : un nœud mis en file après le dernier passage du runner attend
+la trame suivante impaire.
+
+**Phase du pompage mesurée.** Sonde `DEEPEEL_SAT_WATCHPC` enrichie de
+`phase` et `clock` : chez deepeel la boucle `06045134` démarre à
+`phase ≈ 391 690`, juste après le VBlank (384 384) ; chez la référence,
+l'effacement de `060ffc6f` (`0600493a`) et le pompage se situent à
+`t ≈ 428 000–434 000`, donc en fin de trame. Essai avec
+`DEEPEEL_SAT_VBLANK_OFFSET=42000` : le pompage passe à `phase ≈ 433 740`
+(comme la référence) et le runner tourne alors **chaque trame** (16 à 20
+exécutions), mais la chaîne se décale à 1302/1304 et la saisie de nom reste
+à 1400 : l'offset global déplace aussi les attentes CD/BIOS/SMPC de 42 000
+cycles. La phase seule ne suffit donc pas ; il faut déplacer le seul
+déclencheur du pompage (l'effacement du drapeau `GBR+6f` à `06004936`) sans
+toucher aux attentes des périphériques.
+
+Deux lectures restent possibles pour l'alternance des entrées :
 soit une entrée directe en B (le jeu saute A), soit **le même couple A+B
 coupé par la frontière de trame** (A en fin de trame N, B au début de N+1),
 ce qui étiquetterait les deux appels dans deux trames différentes. Dans le
