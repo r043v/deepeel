@@ -775,3 +775,21 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
   la liste ne soit construite — même avec le drapeau levé par le poke et/ou
   `CD_SPEED=2`. Le prochain point est donc l'ordre lecture-pad /
   initialisation d'écran autour de 1295-1305, pas la sauvegarde.
+- **Le pad arrive une trame trop tard, et c'est décisif.** Le bit A du pad
+  décodé par le jeu (`GBR+$55/$57`, copies `0FEF5F/0FEF77/0FEF9B`) apparaît à
+  la trame 1298 chez la référence, 1299 chez deepeel. Test croisé sur la
+  référence : déplacer l'appui A de 1298 à 1299 fait basculer le résultat de
+  « Dreams » vers la saisie de nom, exactement comme deepeel ; le déplacer à
+  1304 donne aussi la saisie de nom. L'appui doit donc être vu à la trame
+  1298, ni avant ni après.
+- **La RAM basse à 1298 est identique octet pour octet** entre la référence
+  et deepeel avec le cadencement CD par défaut (`low01298.bin` vs dépôt
+  `deeplow1298d.bin`, 0 différence) : l'état du jeu est le même, seul le
+  moment où le pad est lu diffère. C'est donc le latch du pad à la frontière
+  de trame qu'il faut corriger, sans décaler le film.
+- **`CD_SPEED=2` aligne le scan BUP** (1294-1295 contre 1295-1297 chez la
+  référence) et les callbacks (1301/1300) mais **éloigne l'état** : à 1298 la
+  RAM basse diffère alors de 24 156 octets (tas de travail), contre 0 avec le
+  cadencement par défaut. Les deux leviers ne doivent pas être combinés tels
+  quels : d'abord corriger le latch du pad, puis vérifier si le cadencement CD
+  par défaut suffit.
