@@ -35,9 +35,9 @@ def saturn_video(executable, root):
     header = b"P6\n352 226\n255\n"
     ref.write_bytes(header + rgb)
 
-    def run(first, last, success=True):
+    def run(first, last, success=True, extra=()):
         p = subprocess.run([executable, "desync", "saturn-video", capture, str(first), str(last),
-                            ref, "--crop-y", "1", "--align"], capture_output=True, text=True)
+                            ref, "--crop-y", "1", "--align", *extra], capture_output=True, text=True)
         assert (p.returncode == 0) == success, (p.stdout, p.stderr)
         return p.stdout if success else p.stderr
 
@@ -60,6 +60,15 @@ def saturn_video(executable, root):
     ref.write_bytes(header + rgb)
     result = run(11, 11)
     assert "CLOFEN=01 CLOFSL=01 COBR=0040 no_bg_offset=0.0000 offset_pixels=78847" in result, result
+    # Freeze only CRAM. The donor has no sprite, the target has a red one.
+    struct.pack_into(">H", regs, 0x110, 0)
+    donor = record(8, ("cram", b"\x00\x1f" + bytes(4094)))
+    capture.write_bytes(b"DSY2" + donor + record(11, *blocks, ("vdp1display", fb)))
+    assert "rmse=0.0000" in run(11, 11)
+    fixed = run(11, 11, extra=("--cram-frame", "8"))
+    assert "cram_frame=8" in fixed and "bg_pixels=78847" in fixed, fixed
+    assert "invalid cram" in run(11, 11, False, ("--cram-frame", "9"))
+    assert "usage" in run(11, 11, False, ("--cram-frame", "12"))
     ref.write_bytes(header)
     assert "P6" in run(11, 11, False)
 

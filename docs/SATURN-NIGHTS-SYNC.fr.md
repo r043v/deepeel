@@ -7,6 +7,42 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## Reprise NiGHTS — les nuages réapparaissent avec la CRAM de 1614
+
+À 1650, la VRAM et les registres du candidat permettent encore de rendre
+les nuages. Remplacer uniquement la CRAM lors de la recomposition suffit
+à les retrouver. Depuis `output/nights`, après la capture décrite plus bas :
+
+```sh
+dp=../../build-nolto/deepeel
+for n in 1600 $(seq 1610 1619); do
+  "$dp" desync saturn-video visual3810.dsy 1650 1650 ../refk/ref01650.ppm --crop-y 8 --cram-frame "$n"
+done
+"$dp" desync saturn-video visual3810.dsy 1650 1650 ../refk/ref01650.ppm --crop-y 8 --cram-frame 1614 --align
+```
+
+| CRAM | Pixels modifiés en retirant les plans | RMSE RGB |
+|---:|---:|---:|
+| 1600 | 35 327 | 28,8723 |
+| 1613 | 27 911 | 19,0141 |
+| 1614 | 26 280 | 18,4995 |
+| 1615 | 24 316 | 18,6910 |
+| 1619 ou 1650 | 0 | 20,8327 |
+
+Avec la meilleure palette testée (1614), Vulkan donne 31 969 pixels non
+noirs contre 31 979 en référence. L’intersection passe de 29 165 à 30 967
+en descendant le candidat de trois lignes (IoU 93,89 %). Sans les plans,
+la RMSE revient à 20,8327. Ce test remplace aussi les couleurs des sprites
+indexés. Il ne prouve ni une avance globale de 36 trames ni un défaut du
+moteur VDP2.
+
+**Suite** — relever la CRAM de référence entre 1600 et 1700 pour comparer
+le début et la durée du fondu avec ceux du candidat. Si les palettes
+coïncident à 1650, contrôler la composition. Sinon, remonter aux écritures
+CRAM et à leur cadence. Conserver 1666 comme témoin de pose pour 1700.
+Validation après reconstruction de deepeel, 26 tests réussis sur 26 avec
+`ctest --test-dir build-nolto -R "desync|saturn" --output-on-failure`.
+
 ## NiGHTS — disparition du fond à 1619
 
 Depuis `output/nights`, avec la capture et la variable `dp` décrites plus bas :
@@ -20,8 +56,7 @@ Avec Vulkan, retirer les plans modifie 13 013 pixels à 1617, puis 1 157
 couleur modifie encore 1 156 pixels à 1619, puis zéro de 1620 à 1700.
 À 1650, la RMSE reste à 20,8327 dans les trois cas. Les nuages visibles
 autour de Claris dans la référence ne réapparaissent donc pas en annulant
-le décalage A (CLOFEN=7f, CLOFSL=00, COAR=fff8). Vérifier la palette
-au passage de 1618 à 1620. Le test synthétique de `desync_inspect`
+le décalage A (CLOFEN=7f, CLOFSL=00, COAR=fff8). Le test de palette ci-dessus prolonge ce constat. Le test synthétique de `desync_inspect`
 isole un plan opaque décalé par la banque B sous un pixel de sprite.
 
 ## Reprise prioritaire du 13 décembre 2026 — VDP1 et 240p Test Suite

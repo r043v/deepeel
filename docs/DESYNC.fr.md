@@ -24,6 +24,14 @@ des décalages de couleur des plans (bits 0 à 4 de CLOFEN).
 Les sprites et la couleur de fond conservent leurs décalages. La sortie
 indique les octets bas de CLOFEN et CLOFSL et les mots rouges COAR et
 COBR des banques A et B, en hexadécimal.
+
+Pour tester un fondu de palette, `--cram-frame N` remplace toute la CRAM
+de chaque trame comparée par celle de la trame N de la même capture.
+N doit exister et précéder ou égaler la première trame demandée.
+Les registres, la VRAM et le tampon VDP1 restent ceux de chaque trame.
+Toutes les mesures portent alors sur la recomposition avec cette palette,
+y compris pour les sprites indexés. Le fichier DSY reste intact.
+
 La référence est un PPM binaire P6 à 255 sans commentaire. `--crop-y N`
 retire N lignes en haut et en bas de la référence. Les dimensions doivent
 ensuite correspondre exactement. Le moteur de composition est indiqué

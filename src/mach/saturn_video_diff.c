@@ -18,6 +18,8 @@ typedef struct {
     uint32_t full[PIXELS], layer[PIXELS], best[PIXELS];
     uint8_t ref[3 * PIXELS];
     unsigned w, h;
+    uint8_t palette[sizeof(((SaturnState *)0)->cram)];
+    int fixed_palette;
 } Video;
 
 static int load_record(Video *v, const DsyRec *rec)
@@ -39,6 +41,7 @@ static int load_record(Video *v, const DsyRec *rec)
         }
         memcpy(blocks[i].dst, b->d, b->len);
     }
+    if (v->fixed_palette) memcpy(s->cram, v->palette, sizeof v->palette);
     return 1;
 }
 
@@ -189,13 +192,21 @@ static int number(const char *s, unsigned *n)
 
 int dp_saturn_video_diff(int argc, char **argv)
 {
-    unsigned first, last, crop = 0;
-    int align = argc > 3 && !strcmp(argv[argc-1], "--align");
-    if (align) argc--;
-    if ((argc != 7 && argc != 9) || !number(argv[4], &first) || !number(argv[5], &last) ||
-        first > last || (argc == 9 && (strcmp(argv[7], "--crop-y") || !number(argv[8], &crop) ||
-                                       crop >= SATURN_VDP_MAX_H / 2))) {
-        fprintf(stderr, "usage: deepeel desync saturn-video CAPTURE.dsy FIRST LAST REF.ppm [--crop-y N] [--align]\n");
+    unsigned first, last, crop = 0, donor = 0;
+    int align = 0, freeze = 0;
+    for (int i = 7; i < argc; i++) {
+        if (!strcmp(argv[i], "--align")) align = 1;
+        else if (!strcmp(argv[i], "--crop-y") && i + 1 < argc && number(argv[i+1], &crop)) i++;
+        else if (!strcmp(argv[i], "--cram-frame") && i + 1 < argc && number(argv[i+1], &donor)) {
+            freeze = 1;
+            i++;
+        } else goto usage;
+    }
+    if (argc < 7 || !number(argv[4], &first) || !number(argv[5], &last) ||
+        first > last || donor > first || crop >= SATURN_VDP_MAX_H / 2) {
+usage:
+        fprintf(stderr, "usage: deepeel desync saturn-video CAPTURE.dsy FIRST LAST REF.ppm "
+                        "[--crop-y N] [--align] [--cram-frame N<=FIRST]\n");
         return 2;
     }
     Video *v = calloc(1, sizeof *v);
@@ -211,13 +222,25 @@ int dp_saturn_video_diff(int argc, char **argv)
     reader.want = names;
     reader.nwant = 4;
     reader.allow_empty = reader.check_order = 1;
-    dsy_seek(&reader, first);
+    dsy_seek(&reader, freeze ? donor : first);
     double best = 256;
     unsigned frame = 0, count = 0;
     DsyRec rec;
     int rc;
     while ((rc = dsy_next(&reader, &rec)) > 0) {
         unsigned n = rec.frame;
+        if (freeze && !v->fixed_palette && n >= donor) {
+            const DsyBlk *block = dsy_find(&rec, "cram");
+            if (n != donor || !block || block->len != sizeof v->palette) {
+                fprintf(stderr, "missing or invalid cram at frame %u\n", donor);
+                dsy_rec_free(&rec);
+                rc = -1;
+                break;
+            }
+            memcpy(v->palette, block->d, sizeof v->palette);
+            v->fixed_palette = 1;
+            printf("cram_frame=%u\n", donor);
+        }
         if (n >= first && n <= last) {
             double score;
             if (!measure(v, &rec, &score)) { dsy_rec_free(&rec); rc = -1; break; }
