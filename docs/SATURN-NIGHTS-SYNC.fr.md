@@ -64,16 +64,19 @@ constructeur :
 
 Le compteur de ticks `060ffc0c` (GBR+0x0c, incrémenté par `060451c2`) vaut
 `0x78` chez la référence et `0x84` chez deepeel à la trame 1300 (`0x82`
-contre `0x8e` à 1310) : **12 ticks d'avance déjà acquis à 1300**. Il est nul
-des deux côtés à 900 et vaut 88 contre 79 à 1000 : l'écart naît donc entre
-900 et 1000. Le processeur de tâches s'exécute 2 fois une trame et 0 la
-suivante (comptage `DEEPEEL_SAT_PCHIT_FETCH`, désormais séparé maître/esclave) ;
-la référence rattrape aussi des ticks, mais à d'autres trames (le 1299 voit
-`0075 0076 0077`).
+contre `0x8e` à 1310). Le relevé des écritures de `060ffc0c` (`REF_GBRWATCH`
+côté référence, `DEEPEEL_SAT_WATCHW=060ffc0c:4` côté deepeel) situe l'écart :
+le processeur de tâches ne tourne pas avant la trame **913 chez deepeel** et
+avant la trame **923 chez la référence**. Ensuite les deux cadences sont
+identiques (deux ticks une trame, zéro la suivante) : les 10 ticks d'avance
+sont donc acquis d'un bloc au démarrage du menu, pas progressivement. Cela
+recoupe le décalage de démarrage déjà mesuré sur les commandes CD (0x0b16 :
+référence 644, deepeel 630).
 
-Prochaine mesure : relever `060ffc0c` trame par trame de 900 à 1000 des deux
-côtés pour dater les ticks en trop, puis comparer le balayage BUP
-`0607d686` (référence 1296, deepeel 1294). Ne pas ajouter de décalage au film.
+Prochaine mesure : comparer l'arrivée du ou des secteurs CD qui libèrent le
+démarrage du menu entre 900 et 925 (`SATURN_CD_TRACE2`, `rd end` côté
+deepeel) et le rythme de la réponse `0x51`, déjà décrit plus bas. Ne pas
+ajouter de décalage au film.
 
 #### Sondes ajoutées
 

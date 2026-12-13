@@ -6262,7 +6262,7 @@ résolues dans la même banque ou la banque 0 ; les octets « non atteints » ne
 
 ## Saturn — NiGHTS (2026-12-13, nuit)
 
-Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard (compteur de ticks 12 d'avance dès la trame 1300). Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
+Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard ; le processeur de tâches démarre à la trame 913 contre 923 dans la référence (10 ticks d'avance acquis d'un bloc). Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
 
 ## Saturn — NiGHTS (2026-12-13)
 
