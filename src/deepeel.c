@@ -2133,13 +2133,18 @@ static int cmd_saturn(int argc, char **argv)
         unsigned timed_frames = 0;
         const char *pad_shift_env = getenv("DP_TAS_PAD_SHIFT");
         const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
+        const char *pad_shift_from_env = getenv("DP_TAS_PAD_SHIFT_FROM");
+        const long pad_shift_from = pad_shift_from_env ? atol(pad_shift_from_env) : 0;
         for (unsigned f = 1; f && ok && !saturn_capture_interrupted && f <= frames; f++)
         {
             if (dsy_window && !direct && dp_stop) break;
             if (compare_watch) dp_fb_sync_gate((uint64_t)f + film_offset);
             if (compare_watch && dp_stop) break;
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
-            const int64_t movie_frame = (int64_t)f - 1 - pad_shift;
+            const int64_t movie_frame = (int64_t)f - 1 - ((long)f >= pad_shift_from ? pad_shift : 0);
+            if (getenv("DP_LOOPLOG") && f >= 1294 && f <= 1302)
+                fprintf(stderr, "loop f=%u state=%llu mask=%08x\n", f, (unsigned long long)m->frame(m),
+                        movie_frame >= 0 && movie_frame < (int64_t)cfg.tas_frames ? cfg.tas_masks32[movie_frame] : 0u);
             const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
             if (live && !movie_active) dp_saturn_live_input(m);
             if (movie_active)
