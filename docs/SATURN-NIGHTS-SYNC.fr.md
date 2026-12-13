@@ -625,8 +625,11 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   chargé en WRAM reste identique.
 - **L'esclave n'est pas bloqué** : les deux côtés tournent dans la même boucle
   d'ordonnanceur esclave (`06005F9E..06005FA6`) et la même attente VBlank
-  (`06004BDE`) ; la référence dispatche en plus des tâches (`PR=06005FDC`).
-  `DEEPEEL_SAT_PCSAMPLE` donne maintenant PR/GBR du maître et le PC esclave.
+  (`06004BDE`) ; deepeel dispatche lui aussi une tâche par trame
+  (`PR=06005FDC` dès la trame 904, comme la référence). Le sémaphore
+  `060FFC03` est bien alimenté : `MINIT` (`21000000`) est écrit deux fois par
+  trame par le maître (`PC 0601F08E`). `DEEPEEL_SAT_PCSAMPLE` donne maintenant
+  PR/GBR du maître et PC/PR de l'esclave.
 - **L'initialisation de mode est bien exécutée par deepeel, mais pas son
   téléversement** : `DEEPEEL_SAT_DMALOG=1` montre qu'à la trame 900 deepeel
   exécute la même routine `06044E00` que la référence (912-921) : DMA canal 0
@@ -638,3 +641,13 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   trame 923. Le prochain point à instruire est donc la seconde copie DMA
   (`0602B56E`, vue aux trames 489 et 628 mais pas à 900), ou l'appel qui la
   déclenche.
+- **L'ombre des registres VDP2 est correcte, son envoi manque** : le jeu
+  entretient une table de 288 octets en WRAM à `060FFCE0` (premier mot =
+  TVMD) ; la routine `06044E00` y copie la table du mode courant puis force
+  le bit d'affichage. À la trame 910 deepeel a bien `8103` à `060FFCE0`
+  (affichage demandé, mode 704 points) alors que la référence a encore
+  `0101`. Mais aucun octet n'atteint le bloc de registres VDP2
+  (`05F80000`/`25F80000`, surveillé par `DEEPEEL_SAT_WATCHW` de 899 à 960) :
+  l'envoi de l'ombre vers les registres est l'étape manquante. C'est le DMA
+  vu aux trames 489 et 628 (`060FFCE0` → `25F80000`, 0x90 unités,
+  `PC 0602B56E`), absent après 900.
