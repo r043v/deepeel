@@ -7,6 +7,150 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## Reprise prioritaire du 13 décembre 2026 — VDP1 et 240p Test Suite
+
+**Commencer ici.** Le TAS 3810M entre en jeu sans poke avec PADLATCH.
+Le chantier actuel est la fidélité vidéo. Ne pas reprendre le débogage
+du nom du journal avant d'avoir isolé le problème VDP1. Les changements
+du moteur sont directement dans `../m0boy/targets/saturn/runtime/`.
+Les sources locales, les tests et les notes sont à conserver entre sessions.
+
+### 1. Cas minimal reproductible sans TAS
+
+La version Saturn est dans `../m0boy/roms/saturn/240p/`. Ouvrir directement
+**240pSuite.iso**. Le lecteur CUE rejette son descripteur MODE1/2048.
+Depuis la racine de memscan, sans BIOS ni pad, démarrage HLE testé :
+
+```sh
+mkdir -p /tmp/saturn-240p
+DEEPEEL_SAT_SNAPSHOT=60,120,240,300,360,480 \
+DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/saturn-240p \
+build-nolto/deepeel saturn explore ../m0boy/roms/saturn/240p/240pSuite.iso \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 481
+```
+
+**Menu rétabli à la trame 300**, sans redessin forcé. Le panneau gris
+affiche les six entrées. Avant correction, seul un redessin hors ligne de
+la liste VDP1 révélait le texte.
+
+- Une sonde temporaire dans `saturn_poke`, avant le filtrage des
+  registres, a relevé les écritures de la suite à `25d00002` (FBCR = 3)
+  et `25d00004` (PTMR = 2). La trace MMIO après correction situe PTMR = 2
+  à la trame 2 puis FBCR = 0 à la trame 3. Clockwork Knight US (3S),
+  en HLE sans pad sur 601 trames, écrit également à `25d00000` et
+  programme FBCR = PTMR = 2 à la trame 166. Ce contrôle porte sur les
+  accès au bus, pas sur la synchronisation du film 4236M.
+- Dans m0boy, les registres commencent à `05d00000`. Les deux moitiés de
+  `05c80000..05cfffff` donnent accès au même tampon de dessin de 256 Kio.
+  FCM (bit 1) sélectionne le mode manuel et FCT (bit 0) demande
+  l’échange. Voir `output/nights/ref/waterbox/ss/vdp1.cpp` et
+  `vdp1_common.h`. Le profil, les sondes deepeel et la définition
+  `VDP1REG` de `../sega.saturn.memory.map/vdp1.h` suivent cette carte.
+  Le test `saturn_vdp` couvre le miroir, l’alias P1 et le maintien du
+  tampon avec FBCR = 2.
+
+### Mires vérifiées en HLE
+
+Pour reproduire les trois parcours depuis la racine, générer les entrées
+dans le répertoire temporaire puis relancer la suite pour chaque mire.
+Chaque appui dure cinq trames. Le masque est un mot little-endian par trame.
+
+```sh
+mkdir -p /tmp/saturn-240p
+python3 - <<'PY'
+from pathlib import Path
+out = Path('/tmp/saturn-240p')
+for name, count in [('bars', 4), ('gray', 6), ('checker', 7)]:
+    video = name == 'checker'
+    events = [(255, 2), (275, 16)] if video else [(255, 16), (310, 16)]
+    start = 330 if video else 355
+    events.extend((start + 14*i, 2) for i in range(count))
+    events.append((start + 14*count, 16))
+    pad = bytearray(2*515)
+    for frame, mask in events:
+        pad[2*frame:2*(frame+5)] = mask.to_bytes(2, 'little') * 5
+    (out / (name + '.pad')).write_bytes(pad)
+PY
+for name in bars gray checker; do
+  dir=/tmp/saturn-240p/$name
+  mkdir -p "$dir"
+  DEEPEEL_SAT_SNAPSHOT=410,427,438,486,503,504,514 DEEPEEL_SAT_SNAPSHOT_DIR="$dir" \
+    build-nolto/deepeel saturn explore ../m0boy/roms/saturn/240p/240pSuite.iso \
+    --dsy-run /dev/null --dsy-no-image --dsy-pad "$dir.pad" --dsy-frames 515
+done
+```
+
+- **Gray Ramp**, sélection à 438, capture à 514. Les deux rampes ont des
+  sens opposés. La ligne 60 contient 32 gris de 19 à 248 sur 255.
+- **Checkerboard**, sélection à 427. Les 76 800 pixels alternent entre
+  19 et 255, horizontalement et verticalement. Tous changent de valeur
+  entre 503 et 504.
+- **Color Bars with Gray Scale**, sélection à 410. À 486, seulement
+  trois couleurs sur 320 × 240 (68 112 pixels noirs, 4 368 bleus
+  `#1080ff`, 4 320 blancs). **Prochaine vérification** : suivre les
+  écritures de palette et les couches VDP2 de cette mire. Ces valeurs
+  décrivent les captures de deepeel, sans validation sur console.
+
+### 2. NiGHTS — distinguer le correctif validé du travail en cours
+
+- **Validé avant le prototype** : rétablissement du biais −16, 148 tests
+  passés. Les RMSE du tableau plus bas concernent cette version uniquement.
+  La carte voisine contient la correction de la table (commit local
+  `3bdb032`). Ne pas réappliquer le retrait du biais de `e29d3cb`.
+- **Interpolation CPU** dans `saturn_vdp.c` (m0boy `74e4aa9`) :
+  arêtes et travées entières, interpolation Gouraud en deux étapes,
+  échantillonnage centré en réduction, pixel voisin lors d'une transition
+  diagonale. Voir `EdgeStepper`, `GourauderTheTerrible`, `VileTex` et
+  `DrawLine<true,...>` dans la référence locale. Dans le test, une rampe
+  rouge de 16 valeurs réduite à 8 pixels prend 1, 3, …, 15.
+  Les 18 tests Saturn passent après reconstruction dans build-nolto.
+  L’exécution globale de CTest a reçu SIGTERM après 18 tests sur 241.
+- **Rejeu 3810M** avec BIOS US, vitesse CD 2, PADLATCH dès 1300,
+  métadonnées résolues par tasdb. Dreams et l’introduction sont toujours
+  atteints sans poke. RMSE RGB sur 352 × 224, référence recadrée aux
+  lignes 8 à 231 incluses.
+
+| Version de m0boy | 1400 | 1700 |
+|---|---:|---:|
+| Biais corrigé seul (captures antérieures) | 24,18 | 44,12 |
+| Interpolation entière, ancienne carte | 23,14 | 44,44 |
+| Interpolation entière et carte corrigée (`fadaebc`) | 31,98 | 58,33 |
+
+La comparaison à trame fixe se dégrade après correction de la carte.
+Pour la référence 1400, le minimum sur 1388–1410 tombe à **5,15 à
+1395**. Le fondu explique donc une grande partie de l’écart apparent
+sur Dreams. Pour la référence 1700, le meilleur résultat observé reste
+**44,34 à 1692 et 1693** (1688–1711 sauf 1701). Ne pas appliquer un
+décalage constant au film. Comparer les couches séparément à 1692 et
+1700. Les captures temporaires sont dans `/tmp/ngtest/{prototype,mapped,phase240}`.
+La définition de VDP1REG est corrigée dans la carte voisine (`2111d42`).
+
+- Le shader `../m0boy/targets/saturn/video/shaders/vdp1.comp` garde
+  l'ancienne interpolation flottante. Aligner les deux chemins, ajouter
+  des tests de diagonales dans les deux sens et vérifier la parité avec
+  `tests/test_saturn_vulkan.c`. La cible n'est pas générée dans build-nolto
+  car `tests/CMakeLists.txt` teste `deepeel_saturn_vulkan` alors que la
+  cible liée est `m0boy_saturn_vulkan`. Le rejeu sans fenêtre dessine
+  VDP1 sur CPU même si le journal annonce « Saturn video: Vulkan ».
+- À 1400, `CLOFEN=007f`, `CLOFSL=0000`, `COAR/G/B=ffd8` (−40),
+  `CCCTL=0141`. Comparer la phase du fondu avec la référence sur plusieurs
+  trames. Le titre et la planète sont aussi trop clairs. Ne pas ajuster
+  la luminosité à la main.
+
+### 3. Fichiers temporaires de cette session
+
+Sous `/tmp/ngtest/` si encore présents : `run` (depuis la racine,
+`bash /tmp/ngtest/run essai`), `before/` et `after/` (biais), `metrics.py`,
+`suite/`, `probe.c`, `rend`. `capture.bin` contient trois copies brutes
+de `SaturnState` (8 484 808 octets chacune, NiGHTS 1400 puis 1700,
+240p 300). `rend` compose les buffers existants, `rend redo` redessine
+d'abord la liste et échange les buffers. Les deux écrivent `cpu0.ppm`
+à `cpu2.ppm`. Recompiler le harnais après changement du moteur et ne pas
+relire ces états si la structure a changé. La sonde temporaire de
+`dp_saturn_snapshot` a été retirée. Pour régénérer les données, capturer
+`runtime.state` juste avant `render_frame` uniquement aux trois trames
+indiquées. Ne pas versionner ces états ni les images de jeu.
+
 ## Où sont les docs Sega officielles
 
 `/run/media/m/Windows/deepeel-data/sega-docs/`
@@ -63,9 +207,8 @@ Chaîne causale vérifiée :
 C'est la même chose que forcer `DEEPEEL_SAT_POKE=060cb006:1:1310`, mais
 sans poke.
 
-La fidélité de l'image reste **incomplète** : couleurs globalement bonnes
-depuis le correctif Gouraud, mais tramage/damier VDP1 et RMSE non nuls
-(voir plus bas).
+Le rendu CPU de m0boy a retrouvé le biais Gouraud de la référence.
+Le diagnostic antérieur sur la luminosité de Claris est invalidé.
 
 ## Pourquoi le pad était le verrou (mécanisme)
 
@@ -93,10 +236,15 @@ depuis le correctif Gouraud, mais tramage/damier VDP1 et RMSE non nuls
   cela pour « piste 1 → fin du disque » (98 117 secteurs dans le tampon).
   Corrigé par `play_track_fad()` dans `m0boy/…/saturn_cd.c`.
 - **Gouraud VDP1** : la table `CMDGRDA` de NiGHTS (lue à `grda*8`, trame
-  1390) contient p.ex. `1cc6 5a0f 1063 1cc6`. Mednafen/BizHawk ajoute le
-  shade au texel avec saturation, **sans biais −16** (`gouraud_lut`).
-  L'ancien `−16` assombrissait Claris (marron au lieu d'orange). Corrigé
-  dans `saturn_vdp.c` (`v1_gouraud`).
+  1390) contient par exemple `1cc6 5a0f 1063 1cc6`. Dans la référence
+  locale `output/nights/ref/waterbox/ss/`, `vdp1_common.h` additionne
+  les composantes du pixel et de la nuance pour indexer `gouraud_lut`.
+  **La soustraction de 16 est dans la table**, initialisée dans
+  `vdp1.cpp:109`. Chaque canal vaut donc `clamp(pixel + nuance - 16, 0, 31)`.
+  La nuance neutre est `0x4210`. La suppression du biais dans `e29d3cb`
+  faisait échouer les deux contrôles Gouraud de `test_saturn_vdp`.
+  Le calcul de `v1_gouraud` dans m0boy suit de nouveau celui du shader
+  `vdp1.comp`. Le test couvre aussi les deux saturations simultanées.
 - **Diagnostics ajoutés** : `DEEPEEL_SAT_WATCHR=ADDR:LEN` (lectures),
   `DEEPEEL_SAT_PADLATCH[=_FROM]`, `DEEPEEL_SAT_INPUTONCE`,
   `DEEPEEL_SAT_VBLANK_OFFSET`, `DEEPEEL_SAT_VDP1CMD`, ainsi que
@@ -104,11 +252,24 @@ depuis le correctif Gouraud, mais tramage/damier VDP1 et RMSE non nuls
 
 ## État de la fidélité de l'image (prochain chantier)
 
-- Comparaison Dreams trame 1400 (deepeel vs `output/refk/ref01400.ppm`) :
-  RMSE ≈ 49‑66 selon le run ; trame 1700 ≈ 83‑88 (scènes décalées).
-- Claris était rendue avec un damier ; après le correctif Gouraud elle est
-  orange et lumineuse, mais un **tramage régulier** subsiste, et les fonds
-  VDP2 restent à vérifier.
+Deux rejeux du TAS 3810M sans poke avec la commande ci-dessous
+(captures limitées à 1400 et 1700, arrêt à 1701). Le VDP1 tourne sur CPU,
+Vulkan compose l’image. La référence `output/refk/ref0NNNN.ppm` mesure
+352 × 240. On garde les lignes 8 à 231 incluses pour comparer les 352 × 224
+pixels. RMSE sur toutes les composantes RVB, échelle 0 à 255.
+
+| Zone | Sans biais | Biais −16 rétabli |
+| --- | ---: | ---: |
+| Dreams, trame 1400 | 36,27 | 24,18 |
+| Claris, trame 1400 (x=248..311, y=48..195 après recadrage) | 87,74 | 41,49 |
+| Intro, trame 1700 | 52,10 | 44,12 |
+
+Le biais explique une partie de la surexposition. Le tramage reste visible
+sur Claris. Le titre et la planète sont aussi plus lumineux que dans la
+référence. Vérifier la phase du fondu et les registres de décalage couleur
+VDP2 avant d’attribuer tout l’écart au VDP1. À 1700, le décalage de scène
+limite l’interprétation du score.
+
 - Aucune commande VDP1 avec `pmod & 0x100` (mesh) n'est émise par le jeu
   dans les trames observées : le damier ne vient donc **pas** du bit mesh.
   Pistes : interpolation/échantillonnage des texels, taille de sprite
@@ -116,7 +277,7 @@ depuis le correctif Gouraud, mais tramage/damier VDP1 et RMSE non nuls
 - Le rendu de référence (`imgref12k.cpp`) et la capture sont sous
   `output/nights/` ; les dumps `refk/ref0NNNN.ppm` servent de vérité.
 
-## Plan actuel (ordre)
+## Plan général après le diagnostic 240p
 
 1. **Fidélité VDP1/VDP2** : reproduire le rendu de `ref01400` (Dreams) puis
    `ref01700` (intro). Isoler le damier (crop Claris), comparer texel par
@@ -702,7 +863,7 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   applicable dans ../sega.saturn.memory.map (SH2.md, smpc.h, BIOS.md et
   bitfields associés). **Report commencé** : `c14ec59` (local seulement)
   documente le codage Play piste/index (cdblock.h), la durée INTBACK
-  (smpc.h) et l'observation Gouraud sans biais −16 (vdp1.h). Garder les
+  (smpc.h) et l'ancienne interprétation Gouraud (rectifiée depuis dans vdp1.h, commit local 3bdb032). Garder les
   particularités BizHawk séparées du matériel. Tout diagnostic manuel doit
   enrichir desync.
 - Séquence d'ouverture observée avec la manette enregistrée (pads 700-1151,
