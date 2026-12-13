@@ -264,6 +264,36 @@ nœud `0604a4b8` (écriture du pointeur de file), trames 1299–1302, des deux
 côtés. Objectif : savoir pourquoi le nœud inséré à 1299/1300 n'est pas vu
 au passage suivant du runner. Ne pas ajouter de décalage au film.
 
+#### Chaîne des listes : le nœud de préparation et sa fonction
+
+Relevé `DEEPEEL_SAT_WATCHW`/`WATCHR` (base) et traversée des nœuds depuis le
+dump `060d0000:2000` :
+
+- descripteur de liste à `060fffb0` : tête en `+0`, queue en `+4` ;
+- nœud de préparation **`060d1b60`**, en queue de la liste dont la tête est
+  `060d0000` à la trame 1299 ;
+- chaîne observée aux trames 1297–1298 :
+  `060d1d40`(`0601e7c8`) → `060d1c80`(`06033142`) → `060d1c20`(`06047e5c`)
+  → `060d1bc0`(`0604baac`) → **`060d1b60`**, dont la fonction en `+12` vaut
+  d'abord `06048624` ;
+- le nœud est **lié à la trame 1296** (`0600d0ec` : `060fffb4 ← 060d1b60`) ;
+- sa fonction est **remplacée à la trame 1299** : `060d1b6c ← 0604a47a`
+  (`060487c8`, PR `06048652`) puis `060d1b6c ← 0604a4b8` (`0604a49e`,
+  PR `0604a498`) ; c'est donc la **registration du script de l'écran** qui
+  arrive à 1299, pas la mise en file ;
+- la trame 1301 réécrit `060d1b6c` avec `06049140` puis `06049204` (le nœud
+  sert de script à étapes : préparation, puis constructeur).
+
+Le nœud attend donc uniquement le **prochain passage du runner** après la
+registration de 1299 : à 1301 chez deepeel (runner une trame sur deux), à
+1300 chez la référence (runner chaque trame). C'est bien la cadence du
+runner qui décale la chaîne d'une trame ; l'essai de phase seul la déplaçait
+aussi en décalant la registration (`ctx+2=ff` à 1300 au lieu de 1299).
+
+Prochaine étape : rendre le runner cadencé à une trame **sans** déplacer la
+registration de 1299 (ni les attentes CD/BIOS/SMPC), puis vérifier
+prepare 1300 / builder 1301 / gestionnaire 1302 lisant `0080`.
+
 #### Sondes ajoutées
 
 - `DEEPEEL_SAT_SMPCDBG=1` : chaque commande et chaque fin de commande SMPC
