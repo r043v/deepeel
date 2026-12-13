@@ -113,6 +113,11 @@ done
   composantes 19 ou 191). Le test `saturn_vdp` fixe le cas banque 2,
   indice 1 → entrée 513. Ces observations ne valident pas la mire sur
   console ni la synchronisation du film 3810M.
+- **Rejeu complet après reconstruction** dans `build-nolto` avec Vulkan.
+  La capture à 486 est identique aux deux rendus isolés de VDP2. Gray
+  Ramp conserve 32 gris de 19 à 248 sur la ligne 60 à 514. Checkerboard
+  alterne sur les deux axes et inverse ses 76 800 pixels entre 503 et
+  504. Les 18 tests de `ctest --test-dir build-nolto -R saturn` passent.
 
 ### 2. NiGHTS — distinguer le correctif validé du travail en cours
 
