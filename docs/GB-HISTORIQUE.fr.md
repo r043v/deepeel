@@ -6262,7 +6262,7 @@ résolues dans la même banque ou la banque 0 ; les octets « non atteints » ne
 
 ## Saturn — NiGHTS (2026-12-13, nuit)
 
-Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard ; le processeur de tâches démarre à la trame 913 contre 923 dans la référence (10 ticks d'avance acquis d'un bloc). Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
+Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard ; le démarrage du menu est daté : la référence passe six trames dans l'attente du DMA embarqué à `06044ec0` (9 cycles par unité, 2,36 M cycles pour le remplissage VRAM de la trame 910), absente de notre cœur, et son processeur de tâches démarre à la trame 923 contre 913. Un prototype de DMAC minuté rapproche les lectures CD mais bloque le drainage XA (`0x51`), il est retiré. Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
 
 ## Saturn — NiGHTS (2026-12-13)
 

@@ -51,6 +51,54 @@ frontière de trame.
 - Balayage `bars` (14 appuis R espacés de 65 trames, `--series 530 1440
   --step 65`) : **15/15 états identiques octet pour octet** à Ymir.
 
+#### Reste : le démarrage du menu et l'attente DMAC de 06044ec0
+
+Sonde ajoutée au harnais de référence (`ss.cpp`/`sh7095.inc`, non versionnés) :
+`REF_PCHIT=PC[,PC...]` (`PC - 4`, comme la doc), `REF_PCHIT_FROM/_TO`,
+`REF_PCHIT_TRACE=1`, et `REF_HIST=FROM:TO` qui imprime les huit seaux de
+16 octets les plus exécutés de chaque trame. Ils donnent la même vue que
+`DEEPEEL_SAT_PCHIT`/`PCHIT_FETCH`.
+
+Relevé des deux côtés, BIOS US, film intact :
+
+| Événement | Référence | Deepeel |
+|---|---:|---:|
+| dernier accès au pilote CD `0606837c` | 910 | 909 |
+| init d'affichage `06044ec8` | 918 | 910 |
+| premier tick du processeur de tâches `060451c2` | 923 | 913 |
+| attente BIOS `06004bde` | 923 | 914 |
+
+La référence passe six trames (912 à 917) dans la boucle
+`06044ec0..c6` : `mov.l @(12,r1),r0 ; and #3,r0 ; cmp/eq #1,r0 ; bt`,
+avec `r1 = FFFFFF80`, donc `CHCR0` (`FFFFFF8C`). Elle boucle **tant que**
+`(CHCR0 & 3) == 1`, c'est-à-dire tant que le DMA embarqué du SH-2 est en
+cours (DE=1, TE=0). Le relevé `DEEPEEL_SAT_DMALOG` donne la trame 910 :
+`ch0 sar=06044f74 dar=25e00000 tcr=040000 chcr=4601`, soit 262 144 unités
+de 2 octets (remplissage VRAM). `waterbox/ss/sh7095.inc` facture six cycles
+au read et trois au write (`SH2DMAHax`), donc 9 cycles par unité :
+**2 359 296 cycles, environ 5,2 trames**. Notre cœur déplace le bloc d'un
+coup : `CHCR` n'est jamais vu en cours, la boucle est sautée et l'init
+d'affichage part huit trames trop tôt.
+
+**Prototype essayé puis retiré.** Un DMAC minuté a été écrit dans
+`sh2.c` (`dmac_begin`/`dmac_done_at`, `TE` posé à l'échéance, `DE` conservé,
+sondage à la lecture de `CHCR` et depuis `saturn_devices_tick`) avec
+`tests/test_saturn_dmac.c` mis à jour (CHCR en cours, copie refusée avant
+la 36ᵉ cycle, puis TE et IRQ). Les 19 tests Saturn passent. Sur 3810M, les
+lectures CD se rapprochent de la référence (`0xb16` 637→642 contre 647 ;
+`0x0253` 668→673 contre 682 ; `0x4ddf` 702→707 contre 710), mais la suite
+se bloque : le jeu interroge `0x51` en boucle (`0606837c`, ≈1 400 lectures
+par trame au lieu de 130) et attend que la partition XA se vide, ce que
+notre modèle ne fait qu'en réponse aux suppressions du jeu. Le titre
+n'arrive plus qu'à ~1 250 au lieu de 1 000. Le prototype n'est donc pas
+conservé tant que le drainage du tampon XA n'est pas modélisé.
+
+Prochaine étape : dater qui vide la partition pendant l'attente `0x51`
+(chez la référence, le compteur passe de `0x2C` à zéro entre 592 et 618),
+puis réappliquer le DMAC minuté (9 cycles par unité, `TE` à la fin, `DE`
+conservé) et refaire ce relevé 900–923. Ne pas garder le transfert
+instantané comme état final.
+
 #### Reste : la chaîne du journal a une trame de retard
 
 Avec le même bios et le même film, les écritures `ctx` (`060cb000`) suivent
@@ -87,6 +135,10 @@ ajouter de décalage au film.
 - `DEEPEEL_SAT_IRQTRACE=1` : chaque interruption acceptée (trame, CPU,
   source, vecteur, niveau, PC, phase).
 - `DEEPEEL_SAT_PCHIT_FETCH` accepte 8 PC et imprime `maître/esclave` par PC.
+- Côté référence, `REF_PCHIT`, `REF_PCHIT_FROM/_TO`, `REF_PCHIT_TRACE` et
+  `REF_HIST` (harnais local `ss.cpp`/`sh7095.inc`). Les sondes `REF_PADR`,
+  `REF_PADWATCH`, `REF_CTXW`, `REF_GBRWATCH`, `REF_LISTPC` et `REF_BRK`
+  fonctionnent depuis que `ss.o` est recompilé avec `-DLSB_FIRST`.
 
 #### Reconstruction du harnais de référence
 
