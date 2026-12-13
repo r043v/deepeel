@@ -918,10 +918,11 @@ add_test(NAME saturn_pad COMMAND test_saturn_pad)
 add_executable(saturn_bios_probe ${CMAKE_CURRENT_SOURCE_DIR}/../tools/saturn_bios_probe.c)
 target_link_libraries(saturn_bios_probe PRIVATE deepeel_lib)
 
-if(TARGET deepeel_saturn_vulkan)
+if(TARGET m0boy_saturn_vulkan)
   add_executable(test_saturn_vulkan test_saturn_vulkan.c)
-  target_link_libraries(test_saturn_vulkan PRIVATE deepeel_saturn_vulkan)
+  target_link_libraries(test_saturn_vulkan PRIVATE m0boy_saturn_vulkan)
   add_test(NAME saturn_vulkan COMMAND test_saturn_vulkan)
+  set_tests_properties(saturn_vulkan PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 add_executable(test_sh2_isa test_sh2_isa.c)

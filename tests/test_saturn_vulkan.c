@@ -276,7 +276,7 @@ int main(void)
         ? saturn_vulkan_create_window("Saturn Vulkan parity") : saturn_vulkan_create();
     if (!v) {
         fputs("Saturn Vulkan initialization failed\n", stderr);
-        return 1;
+        return 77;
     }
 
     // End the VDP1 list immediately except for the explicit sprite test.
@@ -429,6 +429,28 @@ int main(void)
     command_word(0x40 + 4, 0x5a4);
     draw_and_flip();
     ok &= compare_vdp1(v, "slanted texture spans with end codes disabled");
+    // Collapse both edges to a single diagonal span, then reverse it.
+    // The first step also covers (11,10) or (49,48), respectively.
+    for (unsigned reverse = 0; reverse < 2; ++reverse) {
+        memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
+        command_word(0, 4);
+        command_word(4, 0);
+        command_word(6, 0x801f);
+        command_word(32, 0x8000);
+        for (unsigned i = 0; i < 4; ++i) {
+            unsigned coord = ((i == 1 || i == 2) != reverse) ? 49 : 10;
+            command_word(12 + i * 4, coord);
+            command_word(14 + i * 4, coord);
+        }
+        draw_and_flip();
+        const uint8_t *fb = saturn.state.framebuffer[saturn.state.vdp1_draw_fb ^ 1u];
+        unsigned offset = 2 * (reverse ? 48 * 512 + 49 : 10 * 512 + 11);
+        if (fb[offset] != 0x80 || fb[offset + 1] != 0x1f) {
+            fprintf(stderr, "Missing diagonal neighbour (reverse=%u)\n", reverse);
+            ok = 0;
+        }
+        ok &= compare_vdp1(v, reverse ? "ascending diagonal" : "descending diagonal");
+    }
     ok &= compositor_tests(v);
     ok &= rotation_tests(v);
     ok &= mosaic_tests(v);

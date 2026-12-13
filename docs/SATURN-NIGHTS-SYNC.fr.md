@@ -153,13 +153,17 @@ décalage constant au film. Comparer les couches séparément à 1692 et
 1700. Les captures temporaires sont dans `/tmp/ngtest/{prototype,mapped,phase240}`.
 La définition de VDP1REG est corrigée dans la carte voisine (`2111d42`).
 
-- Le shader `../m0boy/targets/saturn/video/shaders/vdp1.comp` garde
-  l'ancienne interpolation flottante. Aligner les deux chemins, ajouter
-  des tests de diagonales dans les deux sens et vérifier la parité avec
-  `tests/test_saturn_vulkan.c`. La cible n'est pas générée dans build-nolto
-  car `tests/CMakeLists.txt` teste `deepeel_saturn_vulkan` alors que la
-  cible liée est `m0boy_saturn_vulkan`. Le rejeu sans fenêtre dessine
-  VDP1 sur CPU même si le journal annonce « Saturn video: Vulkan ».
+- **Parité VDP1 CPU/Vulkan sur les tests** (m0boy `4ee7d81`).
+  Le test réactivé en liant `m0boy_saturn_vulkan` échouait dès (8,8)
+  sur le quadrilatère texturé avec maillage et découpage (CPU `ff104218`,
+  Vulkan `ffcead6b`). Le shader suit désormais les arêtes, les travées,
+  les coordonnées de texture et les dégradés entiers du CPU. Le test
+  vérifie aussi le voisin des diagonales parcourues dans les deux sens
+  et compare les tampons entiers. Les 19 tests Saturn passent, Vulkan
+  compris (`ctest --test-dir build-nolto -R saturn --output-on-failure`).
+  Si Vulkan ne démarre pas, le test est ignoré (code 77). Le rejeu sans
+  fenêtre dessine toujours VDP1 sur CPU. Ce correctif ne résout donc
+  pas à lui seul l’écart de l’introduction.
 - À 1400, `CLOFEN=007f`, `CLOFSL=0000`, `COAR/G/B=ffd8` (−40),
   `CCCTL=0141`. Comparer la phase du fondu avec la référence sur plusieurs
   trames. Le titre et la planète sont aussi trop clairs. Ne pas ajuster
