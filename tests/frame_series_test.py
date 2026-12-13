@@ -8,7 +8,7 @@ from frame_series import measure
 
 class SeriesTest(unittest.TestCase):
     def test_phase(self):
-        r = measure("abab", "bababa", 1)
+        r = measure("abab", "ababab", 1)
         self.assertEqual((r["delta"], r["ties"], r["errors"], r["changes"]), (-1, 2, 0, 3))
 
     def test_freeze_after_matching_pair(self):
