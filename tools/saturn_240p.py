@@ -60,13 +60,17 @@ def main():
     parser.add_argument("--size", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"),
                         help="require this resolution on every captured frame")
     parser.add_argument("--series", nargs=2, type=int, metavar=("FIRST", "LAST"))
+    parser.add_argument("--step", type=int, default=1,
+                        help="sample every N frames in --series")
     parser.add_argument("--press", action="append", nargs=3, type=int,
                         metavar=("FRAME", "DURATION", "MASK"), default=[])
     args = parser.parse_args()
     first, last = args.series or (540, 600)
     if first < 0 or first >= last:
         parser.error("invalid capture interval")
-    numbers = range(first, last + 1) if args.series else (540, 599, 600)
+    if args.step < 1 or (args.step != 1 and not args.series):
+        parser.error("--step requires a series and a positive interval")
+    numbers = range(first, last + 1, args.step) if args.series else (540, 599, 600)
     for start, duration, mask in args.press:
         if start < 0 or duration < 1 or start + duration > last + 1 or not 0 <= mask <= 8191:
             parser.error("invalid pad override")

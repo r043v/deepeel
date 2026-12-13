@@ -19,7 +19,7 @@ int main(void)
     CHECK(s->state.smpc[0x61] & 0x80, "PDE set, SR=%02x", s->state.smpc[0x61]);
     CHECK(o[0] == 0xf1 && o[2] == 0x02, "port 1 header %02x %02x", o[0], o[2]);
     CHECK(o[4] == (uint8_t)~(0x80 | 0x08 | 0x04), "data1 %02x", o[4]);   // Right, Start, A pressed
-    CHECK(o[6] == (uint8_t)~(0x80 | 0x10), "data2 %02x", o[6]);          // X, R pressed
+    CHECK(o[6] == (uint8_t)~(0x80 | 0x40), "data2 %02x", o[6]);          // X, R pressed
     CHECK(o[8] == 0xf0, "port 2 empty %02x", o[8]);
     CHECK(!(s->state.irq_pending & (1u << 7)), "INTBACK has not interrupted while SF is busy");
     saturn_devices_tick(s, 300);
@@ -35,6 +35,13 @@ int main(void)
     CHECK(o[8] == 0xf1 && o[12] == 0xff && o[14] == 0xff,
           "idle port 2 remains connected");
     saturn_devices_tick(s, 300);
+    const uint8_t second[] = {0xbf, 0xdf, 0xef, 0xf7, 0x7f};  // X Y Z L R
+    for (unsigned i = 0; i < sizeof second; ++i) {
+        s->state.pad[0] = 0x100u << i;
+        saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+        CHECK(o[4] == 0xff && o[6] == second[i], "button %u data2 %02x", i, o[6]);
+        saturn_devices_tick(s, 300);
+    }
     s->state.pad3d_enabled = 1;
     for (unsigned i = 0; i < 4; i++) s->state.pad3d_axes[i] = 50 * i;
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);

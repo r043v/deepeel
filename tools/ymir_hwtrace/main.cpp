@@ -156,15 +156,20 @@ int main(int argc, char **argv) {
     // Video-only runs skip the expensive bus trace.
     if (const char *first = getenv("YMIR_PPM_FROM")) {
         const int start = atoi(first), frames = atoi(argv[3]);
+        const char *stride = getenv("YMIR_PPM_STEP");
+        const int step = stride ? atoi(stride) : 1;
+        if (step < 1) return 2;
         if (start < 0 || start >= frames || argc != 5 || handoff_pc) return 2;
         struct Capture {
             int first;
+            int step;
             bool failed;
             std::vector<uint8> rgb;
         };
-        static Capture capture{start, false, {}};
+        static Capture capture{start, step, false, {}};
         saturn.VDP.SetSoftwareRenderCallback({nullptr, [](uint32 *fb, uint32 w, uint32 h, void *) {
             if (g_frame < (uint32)capture.first || capture.failed) return;
+            if ((g_frame - capture.first) % capture.step) return;
             char path[40];
             snprintf(path, sizeof(path), "ym%04u.ppm", g_frame);
             FILE *file = fopen(path, "wb");

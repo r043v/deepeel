@@ -7,6 +7,67 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## 240p — commandes du pad et résolutions, 13 décembre 2026
+
+**Correction générique dans m0boy `4226544`.** Le second octet de données
+INTBACK du SMPC présentait les boutons dans l’ordre X Y Z R L au lieu de
+R X Y Z L (bits 7 à 3, actifs à zéro). La suite recevait donc Z lors
+d’un appui sur R et changeait de résolution avec X. Les masques de rejeu
+restent identiques. Le test `saturn_pad` vérifie chaque bouton isolément
+et le cas combiné X + R.
+
+### Reproduire le balayage
+
+Recompiler deepeel et le pilote Ymir (`tools/ymir_hwtrace/build.sh`, en
+adaptant les chemins locaux). Les deux pilotes acceptent `--step` pour
+échantillonner une série. Avec `--check`, le comparateur échoue si un
+PPM diffère à l’origine historique fixe 1050, dimensions comprises.
+Sans `--step`, la capture continue garde ses marges de 20 trames.
+
+```bash
+R=$(realpath ../m0boy/roms/saturn)
+D=$(mktemp -d "$HOME/240p-modes.XXXXXX")
+options=(--series 530 1440 --step 65 --case bars)
+press=()
+for ((i=0; i<14; ++i)); do
+  press+=(--press "$((540+65*i))" 5 "$((i<12 ? 4096 : 2048))")
+done
+python3 -B tools/saturn_240p.py "$R/240p/240pSuite.iso" "$D" \
+  --deepeel build/deepeel "${options[@]}" "${press[@]}"
+python3 -B tools/saturn_240p_compare.py "$D" "$R"/*BIOS*US*bin \
+  "$R/240p/240pSuite.cue" "${options[@]}" --check
+```
+
+Sur `bars`, les 15 PPM sont identiques à Ymir. La capture initiale
+est en 320×240. Les douze appuis sur R donnent successivement 352×240,
+640×224, 704×224, 640×240, 704×240, 320×448, 352×448, 320×480, 352×480,
+640×448, 704×448 et 640×480. Les deux appuis sur L ramènent la mire
+en 704×448 puis 640×448. Les captures ont lieu 55 trames après chaque
+appui. Elles contrôlent les paliers, sans couvrir les transitions.
+
+### Bilan des 30 parcours
+
+Retirer `--case bars` pour tout rejouer. Sur les 450 captures HLE,
+**450 dimensions conformes et 323 PPM identiques** à Ymir sans recalage.
+Les 21 parcours qui changent de résolution suivent la séquence de
+`bars`. Les neuf autres restent en 320×240, sauf `help` en 352×240.
+
+| Parcours | PPM identiques par parcours |
+|---|---:|
+| 20 parcours sans écart | 15/15 |
+| credits | 11/15 |
+| shadow, gridscroll | 6/15 |
+| checker, config, info, lag, scroll, timing, vertical | 0/15 |
+
+Pour `shadow` et `gridscroll`, les écarts commencent à 920, au passage
+en 320×448. À cette trame, en numérotant depuis zéro, 16 lignes paires
+diffèrent sur `shadow` et 168 lignes impaires sur `gridscroll`. Examiner
+la composition des champs entrelacés. Le contrôle séparé de `info` à
+BIOS US et zone identiques passe à 1649 et 1650. Les 19 tests Saturn
+et les trois tests de séries passent. La phase des animations, le
+compteur de `config` et les interactions autres que ce balayage restent
+à vérifier séparément.
+
 ## Reprise 240p — DMA VDP2 et trois références, 13 décembre 2026
 
 **Grille corrigée dans m0boy `f86b061`.** Sur les neuf écarts initiaux,

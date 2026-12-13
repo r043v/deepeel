@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — manette et mires 240p
+
+Le SMPC restitue correctement R, X, Y et Z. Le balayage des résolutions
+avec R et L est décrit dans le [journal Saturn](SATURN-NIGHTS-SYNC.fr.md).
+
 ## Saturn — comparaison vidéo hors ligne
 
 Le rendu CPU et Vulkan de m0boy aligne les composantes RGB555 sur les
