@@ -944,3 +944,22 @@ jeu.
   la trame 1400 reste la saisie de nom. Le décalage du décodage n'est donc
   pas suffisant : c'est l'**ordre builder / gestionnaire** dans la file de
   tâches qu'il faut corriger.
+- **Le poke isole la branche fautive (nouvelle mesure).** Avec
+  `DEEPEEL_SAT_CD_SPEED=2` **sans décalage de pad**, forcer
+  `002ff636=0` à la trame 1298 **ou** 1300 fait apparaître « Dreams » à la
+  trame 1400 (`pk1300/snap1400.png`, `pk1298/snap1400.png`), sans builder
+  ni gestionnaire. Un poke à 1295 ou 1302 (hors de la fenêtre de décision)
+  laisse le builder `06049190` et le gestionnaire `06049384` tourner à 1303
+  et l'écran reste la saisie de nom.
+- **Lecture du prepare `0604a4b8`** : drapeau `r2[14]` nul →
+  `r12[6]=1` et enqueue à `0604a502`, retour ; drapeau non nul →
+  `r2[14]=0`, `r12[13]=1`, `r12[5]=3`, `r12[6]=0` puis enqueue du builder
+  `06049140` à `0604a538`. La référence prend la branche « non nul » et
+  arrive quand même à Dreams ; deepeel prend la même branche mais le
+  gestionnaire `06049384` vide la liste ensuite. Le poke emprunte la
+  branche « nul », d'où Dreams.
+- **Cadence des tâches** : une seule IRQ SMPC (source 7) et une seule IRQ
+  VBlank par trame chez deepeel, alors que la référence pulse
+  `SCU_INT_SMPC` à chaque octet/nibble du transfert INTBACK. La tâche
+  d'entrée de deepeel tourne une trame sur deux à cet endroit, la référence
+  à chaque trame ; c'est cohérent avec la scène déjà quittée côté référence.
