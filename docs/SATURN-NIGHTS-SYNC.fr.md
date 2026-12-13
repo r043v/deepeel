@@ -247,12 +247,29 @@ n'émet que le premier (trame 851). La lecture `0x51` renvoie `0000` des
 deux côtés à ce moment ; le second Play est donc une commande distincte
 (CR3 `ff80`, partie `ff`) que le jeu n'émet pas dans deepeel.
 
+**Réponses CD comparées** (`REF_CDRR` côté référence, journal des lectures
+de `CDB_Read` ; côté deepeel `rwatch` sur `25890008:20` et `SATURN_CD_LOG`) :
+
+| Commande | Référence (CR1..CR4) | Deepeel avant | Deepeel après |
+|---|---|---|---|
+| `3000` (Get Status) | `0180 4101 0100 12c7` | `0180 4101 0100 12c7` | identique |
+| `1080 4ddf 0080 013b` (Play) | `0400 4102 0100 4ddf` | `0480 4101 0100 4ddf` | `0400 4102 0100 4ddf` |
+
+Le bit 7 de CR1 (drapeau piste de données) et CR2 (ADR 2 pour un Play
+audio) différaient ; m0boy `b20c7cd` aligne la réponse de Play sur la
+référence. HIRQ et les réponses `3000` étaient déjà identiques.
+
+Le second Play n'est toutefois toujours pas émis : la surveillance des
+écritures `05890020:8` pendant 848–862 montre que le jeu n'écrit jamais
+CR3 `ff80` ni CR4 `0113` (il enchaîne sur `6100`/`6200`). Ce n'est donc pas
+la réponse de statut du Play qui le déclenche. Piste suivante : l'état du
+filtre/transfert (`4603`, `0x61/0x62`) ou la file de chargement du jeu qui
+précède l'écriture de la commande.
+
 Le verrou est donc la **date de chargement de la surcharge `060C0000`**
 (lecture FAD `0x245`), décomposée en ~170 trames de décalage initial
 (démarrage/menus) **plus** ~130 trames dues au second Play `0x4ddf ff80`
-manquant, puis un écart qui se stabilise vers +265 avant `0x245`. Prochaine
-mesure : pourquoi le jeu saute le second Play (réponse de statut du filtre,
-HIRQ ou tampon) et corriger le modèle CD en conséquence.
+manquant, puis un écart qui se stabilise vers +265 avant `0x245`.
 
 **Suite.** Aligner le chargement de `060C0000` (rythme du tampon CD vs
 émission de la lecture par l'écran), puis rejouer sans `PADLATCH`. Le
