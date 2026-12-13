@@ -2142,9 +2142,6 @@ static int cmd_saturn(int argc, char **argv)
             if (compare_watch && dp_stop) break;
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
             const int64_t movie_frame = (int64_t)f - 1 - ((long)f >= pad_shift_from ? pad_shift : 0);
-            if (getenv("DP_LOOPLOG") && f >= 1294 && f <= 1302)
-                fprintf(stderr, "loop f=%u state=%llu mask=%08x\n", f, (unsigned long long)m->frame(m),
-                        movie_frame >= 0 && movie_frame < (int64_t)cfg.tas_frames ? cfg.tas_masks32[movie_frame] : 0u);
             const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
             if (live && !movie_active) dp_saturn_live_input(m);
             if (movie_active)
