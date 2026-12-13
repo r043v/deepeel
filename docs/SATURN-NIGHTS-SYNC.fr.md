@@ -611,3 +611,30 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   d'état. Les captures DSY `dep200.dsy`/`reftas1.dsy` ne servaient plus de
   base fiable (base de spool et alignement différents) : de nouvelles
   captures non compressées `dep900u.dsy`/`ref900.dsy` font foi.
+- **Le harnais de référence DSY n'est pas fiable** : une capture `imgrefdsy`
+  relue par le lecteur DSY3 donne 718 Ko d'écart avec le dump direct de la même
+  trame côté harnais ; les diffs écrits par ce harnais ne se reconstruisent
+  pas. Les comparaisons d'état passent désormais par des dumps directs
+  (`DP_REF_WRAMDUMP=f1,f2,...` côté harnais, DSY ou `DEEPEEL_SAT_RAMDUMP` côté
+  deepeel), jamais par un `.dsy` de référence.
+- **Suivi trame par trame** (deepeel en `DEEPEEL_SAT_CAPTURE_LINE=200`,
+  dumps directs de référence) : trames 20 identiques ; 91 octets à 400 ; 66 à
+  500 ; divergence qui s'installe ensuite dans les tampons 0x7F000-0xB9FFF
+  (72 Ko constants dès 740) et dans la zone de travail BIOS 0x1000-0x1FFF
+  (pointeurs 0x060FEFxx que deepeel écrit, zéro côté référence). Le code SH-2
+  chargé en WRAM reste identique.
+- **L'esclave n'est pas bloqué** : les deux côtés tournent dans la même boucle
+  d'ordonnanceur esclave (`06005F9E..06005FA6`) et la même attente VBlank
+  (`06004BDE`) ; la référence dispatche en plus des tâches (`PR=06005FDC`).
+  `DEEPEEL_SAT_PCSAMPLE` donne maintenant PR/GBR du maître et le PC esclave.
+- **L'initialisation de mode est bien exécutée par deepeel, mais pas son
+  téléversement** : `DEEPEEL_SAT_DMALOG=1` montre qu'à la trame 900 deepeel
+  exécute la même routine `06044E00` que la référence (912-921) : DMA canal 0
+  de remplissage de la VRAM VDP2 (`06044F74` → `25E00000`, source fixe,
+  `TCR=0x40000`), puis DMA canal 1 de la table de 288 octets vers `060FFCE0`.
+  En revanche aucun accès n'atteint le bloc de registres VDP2
+  (`05F80000`, surveillé par `DEEPEEL_SAT_WATCHW`) : la table n'est pas
+  téléversée et TVMD reste éteint, alors que la référence arrive à `8103` à la
+  trame 923. Le prochain point à instruire est donc la seconde copie DMA
+  (`0602B56E`, vue aux trames 489 et 628 mais pas à 900), ou l'appel qui la
+  déclenche.

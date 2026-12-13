@@ -1133,9 +1133,18 @@ WRAM haute), sans capture DSY. Combiné à `DEEPEEL_SAT_WATCHW`, il sert à lire
 fonction qui a fait un accès matériel repéré.
 
 `DEEPEEL_SAT_TVMD=1` journalise chaque changement du bit d'affichage (TVMD
-bit 15) avec la trame, et `DEEPEEL_SAT_PCSAMPLE=1` échantillonne le PC des deux
-SH-2 à chaque fin de trame : de quoi distinguer une image noire normale d'un
-jeu qui tourne sans rallumer l'affichage.
+bit 15) avec la trame, et `DEEPEEL_SAT_PCSAMPLE=1` échantillonne, à chaque fin
+de trame, le PC/PR/GBR du maître (ou du contexte esclave courant) et le PC de
+l'autre SH-2 : de quoi distinguer une image noire normale d'un jeu qui tourne
+sans rallumer l'affichage.
+
+`DEEPEEL_SAT_FORCE_DISPLAY=FRAME` force le bit d'affichage de TVMD à une trame
+donnée, sans toucher au reste de l'état : il montre ce que le jeu afficherait
+si l'écran était rallumé, et distingue « le jeu n'a pas fini son image » d'un
+simple appel d'activation manquant. `DEEPEEL_SAT_DMALOG=1` journalise chaque
+transfert DMA SH-2 démarré (canal, SAR/DAR/TCR/CHCR, trame, PC appelant) : les
+jeux Saturn chargent leurs tables de registres VDP2 et leur VRAM par DMA, donc
+une étape absente s'y voit.
 
 `DEEPEEL_SAT_DSY_VDP1_FB=1` ajoute deux domaines à la capture Saturn.
 `vdp1display` contient les octets du tampon affiché par le VDP2 et
