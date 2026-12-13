@@ -276,11 +276,12 @@ static int run(DpMachine *m)
     if (watchpc >= 0 && before == (uint32_t)watchpc) { const uint32_t *r = s->runtime.state.cpu.r; fprintf(stderr, "watch pc=%08x frame=%llu r0..r7=%08x %08x %08x %08x %08x %08x %08x %08x r8..r13=%08x %08x %08x %08x %08x %08x r14=%08x r15=%08x pr=%08x gbr=%08x\n", before, (unsigned long long)s->runtime.state.frame, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], (unsigned)s->runtime.state.cpu.pr, (unsigned)s->runtime.state.cpu.gbr); }
     {   // DEEPEEL_SAT_PCHIT=ADDR[,ADDR...]: per-frame hit counts of the listed PCs (diagnostic);
         // DEEPEEL_SAT_PCHIT_FROM/_TO select the printed frame window (default 1280..1320)
-        static uint32_t hit_pc[4]; static unsigned hit_n; static int hit_init = -1;
+        static uint32_t hit_pc[4]; static unsigned hit_n; static int hit_init = -1, hit_trace;
         static unsigned long long hit_count[4], hit_frame = ~0ull;
         static unsigned long long hit_from = 1280, hit_to = 1320;
         if (hit_init < 0) {
             hit_init = 0;
+            hit_trace = getenv("DEEPEEL_SAT_PCHIT_TRACE") != NULL;
             const char *spec = getenv("DEEPEEL_SAT_PCHIT");
             if (spec) { const char *p = spec; while (*p && hit_n < 4) { char *e; hit_pc[hit_n++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
             if (getenv("DEEPEEL_SAT_PCHIT_FROM")) hit_from = strtoull(getenv("DEEPEEL_SAT_PCHIT_FROM"), NULL, 10);
@@ -297,7 +298,13 @@ static int run(DpMachine *m)
                 hit_frame = f;
                 memset(hit_count, 0, sizeof hit_count);
             }
-            for (unsigned i = 0; i < hit_n; i++) if (before == hit_pc[i]) hit_count[i]++;
+            for (unsigned i = 0; i < hit_n; i++) if (before == hit_pc[i]) {
+                hit_count[i]++;
+                if (hit_trace && f >= hit_from && f <= hit_to)
+                    fprintf(stderr, "pctrace frame=%llu pc=%08x pr=%08x clock=%llu\n",
+                            f, (unsigned)before, (unsigned)s->runtime.state.cpu.pr,
+                            (unsigned long long)s->runtime.state.cycles);
+            }
         }
     }
     {   // DEEPEEL_SAT_HIST=F: from frame F, count the master PCs (16-byte buckets); the top ones are printed every 100 frames (diagnostic)
@@ -1607,7 +1614,8 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
             }
         }
     }
-    if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHSND") || getenv("DEEPEEL_SAT_PADLATCH"))
+    if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHR") ||
+        getenv("DEEPEEL_SAT_WATCHSND") || getenv("DEEPEEL_SAT_PADLATCH"))
         s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {
         const SaturnSegment *seg = &image->segments[i];

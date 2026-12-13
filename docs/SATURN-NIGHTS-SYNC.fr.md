@@ -7,6 +7,463 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+### Reprise — attente SF autour de BUP_Read (m0boy 477a85d)
+
+**3810M reste désynchronisé au choix du journal.** Publication vérifiée
+par `tasdb emu *.cue 69997 --id 3810M` (BizHawk 2.2.1). Les traces
+ci-dessous décrivent les émulateurs. Les trames du tableau commencent à
+**1** dans les trois colonnes. Rejeu sans PADLATCH ni décalage, CD normal.
+
+| Événement | BizHawk | BIOS US | HLE us-1.00a |
+|---|---:|---:|---:|
+| Installation de 06047e5c par 06048000 | 1294 | 1294 | 1294 |
+| Entrée de 06005834 | 1294 | 1294 | 1294 |
+| SF libre avant RESDISA, 0600584c | 1295 | 1295 | 1295 |
+| Retour de BUP_Read, 06005872 | 1296 | 1295 | 1295 |
+| SF libre avant RESENAB, 0600587e | 1296 | 1295 | 1295 |
+| Premier appel de 06047e5c | 1299 | 1296 | 1295 |
+
+Le nœud varie selon l'allocation. Utiliser `DEEPEEL_SAT_WATCHVAL=6047e5c`
+et `REF_WATCHVAL=6047e5c` avec **ref.pad** (21 gaps en tête). La référence
+écrit à 060d18cc, les deux rejeux à 060d1c2c. Écarter la copie initiale à
+06048064. Pour les deux attentes, reprendre la commande de rejeu avec
+`DEEPEEL_SAT_PCHIT=6005834,600584c,6005872,600587e`,
+`DEEPEEL_SAT_PCHIT_TRACE=1` et `DEEPEEL_SAT_WATCHW=10001f:1`.
+
+Dans la référence, INTBACK part à 433669 à la trame 1294, puis le jeu
+attend SF (20100063) de 448069 à 388277 de la trame suivante. Après
+BUP_Read, il attend encore de 34089 à 388273 à 1296. Avec BIOS dans
+deepeel, les deux attentes durent 69 217 et 55 cycles. Comparer ensuite
+la fin du balayage optimisé avec la frontière vidéo. Dans le cœur local,
+MidSync ne fait rien et Emulate appelle UpdateSMPCInput en début de trame.
+Réserver directement 5 000 horloges avant VBlank décale 1d8f à 1026
+avec BIOS (base 0). L'essai combinant les lignes de 427/455 points et la
+conversion des durées SMPC et CD donne 0040 à 1301 avec BIOS et zéro à
+1435 avec HLE. Aucun de ces réglages expérimentaux ne reste activé.
+
+Le tableau précède le dernier ajustement de BUP_Read. La boucle du BIOS
+US à 0607d674 prend 30 cycles du modèle par octet et 78 supplémentaires
+à chaque changement de bloc (31 puis 209 transitions sur les deux fichiers).
+Le HLE ajoute 22 cycles aux huit du bus et avance les périphériques par
+échéance. L'appel reste atomique côté CPU. Les commandes RESENAB et RESDISA
+appliquent leur effet après 92 horloges SMPC. BUP_SetDate accepte le
+32 décembre produit par GetDate. Sur 101 376 combinaisons (256 années,
+12 mois, jours 0 à 32), R0 correspond au BIOS US. Les 19 tests Saturn
+passent. Refaire le rejeu après le changement de coût de BUP_Read.
+
+### Reprise — ordre des deux appels et calendrier du HLE
+
+**3810M reste désynchronisé au choix du journal.** Publication vérifiée
+par `tasdb emu *.cue 69997 --id 3810M` (BizHawk 2.2.1). Sur 1 701 trames
+à vitesse CD par défaut et entrées inchangées, les deux HLE (direct et
+`us-1.00a`) ont la même image à 1302, différente du BIOS US. Les trois
+images coïncident à 1400 et 1700, sur la saisie de nom. Le profil HLE lit
+0040 à 1301 au cycle 587 589 646. Même en réactivant séparément PADLATCH,
+la première lecture de `0604936c` donne 0040 avec BIOS à 1302 et en HLE
+direct à 1303. Le succès indiqué en fin de journal est historique.
+
+#### Ordre d'exécution dans la référence
+
+Harnais `imgref12k.cpp` avec `ref.pad` (21 gaps puis les entrées),
+`REF_PADWATCH=1 DP_REF_FRAMES=1306`. Dans `SH7095::Step`, relever
+`PC - 4`, `PR` et `timestamp` à l'entrée. Le compteur de la référence
+repart à chaque trame et les trames commencent à **1**. Le tableau
+donne les horodatages locaux dans l'ordre d'exécution.
+
+| Trame | Événements dans BizHawk |
+|---|---|
+| 1299 | Trois passages de 06047e5c, aux temps 299053, 334129 et 458297 |
+| 1301 | SMPC 06006746 à 424516, tâches 060451c2 à 456198, décodeur 06047e5c à 457213 (0000) |
+| 1302 | Tâches à 8500, décodeur à 20115 (0080), gestionnaire 0604936c à 24119, SMPC à 424688 |
+| 1303 | SMPC à 424516, tâches à 456926, décodeur à 457941 (0040), confirmation 06049488 à 461904 |
+
+Les deux passages entourent la frontière de trame de la référence.
+Aucune nouvelle lecture SMPC ne les sépare. Supprimer un appel ou
+retarder artificiellement le mot du pad ne reproduit pas ce mécanisme.
+
+Pour ordonner les passages du SH-2 maître de deepeel, ajouter ces
+variables à la commande de rejeu sur 1 401 trames. La trace donne le PC
+avant le pas, PR et le compteur global de cycles (trames en base 0).
+
+```sh
+export DEEPEEL_SAT_PCHIT=60451c2,6047e5c,604936c,6006746
+export DEEPEEL_SAT_PCHIT_FROM=1295 DEEPEEL_SAT_PCHIT_TO=1305
+export DEEPEEL_SAT_PCHIT_TRACE=1
+```
+
+Avec BIOS, les deux appels du décodeur à 1300 (587106841 et 587150346)
+sont bien entre les lectures SMPC de Start et de A, comme dans la
+référence après conversion de base. Mais **le gestionnaire manque lors
+du second appel**. Il ne passe qu'à 1302, deux fois, après la lecture
+SMPC du relâchement. En HLE direct les deux appels arrivent à 1301
+(587558150 et 587586079), après la lecture de A. Le gestionnaire suit
+le second à 587589591. Les captures à 1400 restent identiques avec
+et sans la sonde. L'écart commence avant Start. En base 1, à 1296–1299,
+le nombre de passages du décodeur est 0/0/0/3 dans la référence,
+2/2/0/2 avec BIOS et 2/0/2/0 en HLE. Remonter à l'activation du nœud
+060d28e0 et à la préparation de la liste avant 1295.
+
+**Essai isolé écarté.** En appliquant les longueurs de ligne du
+`HTimings` de la référence (427 ou 455 points de quatre cycles selon
+TVMD), avec adaptation des délais SMPC mais cadence CD inchangée,
+les deux voies passent 1d8f à 745 et 0245 à 1034. La première lecture
+de 0604936c n'arrive qu'à 1436 et donne zéro. Pour un nouvel essai,
+convertir aussi les délais du lecteur CD selon l'horloge sélectionnée.
+
+#### Sauvegarde HLE
+
+L'entrée 9 de la table BUP (`BUP_GetDate`) décode les minutes depuis
+1980 en six octets et renvoie l'année sur huit bits dans R0. Comparaison
+locale avec la routine SH-2 de la bibliothèque du BIOS US chargée dans
+la RAM haute de NiGHTS (pointeur à 06000354, entrée à +36, code à
+0607de70 dans cette capture). Sur 12 000 valeurs, les six octets et R0
+coïncident. Le test `saturn_hle` conserve huit cas, dont le 32 décembre
+au jour 366 et le même jour de semaine aux jours 43889 et 43890.
+C'est le comportement observé du BIOS US. La trace `DEEPEEL_SAT_BUPLOG=1`
+du profil américain jusqu'à 1700 contient les fonctions 3, 4, 5, 7 et
+10. L'entrée 9 n'intervient donc pas dans ce blocage.
+
+### Reprise — INTBACK, BIOS US et deux démarrages HLE
+
+**3810M reste désynchronisé au choix du journal.** NiGHTS USA RE, 69 997
+trames, BizHawk 2.2.1, publication vérifiée avec la base locale TASVideos.
+Rejeu des 1 701 premières trames sans décaler le film, modifier la vitesse
+du CD ni activer PADLATCH. Les numéros ci-dessous commencent à zéro.
+Ce sont des observations des émulateurs.
+
+Dans m0boy, `saturn_devices.c` mémorise la demande INTBACK, attend la
+sortie de VBlank pour le balayage et publie le rapport à l'échéance de
+chaque phase. CONTINUE garde le rapport d'état lisible pendant le balayage.
+Les modes des ports proviennent d'IREG1. Un port désactivé ne fournit
+aucun octet. D'après la séquence JR_EAT de `ref/waterbox/ss/smpc.cpp`,
+une manette numérique et un port vide prennent 1 430 horloges SMPC
+(9 681 cycles du modèle). Le test `saturn_pad` couvre aussi une commande
+en dernière ligne de VBlank. L'échantillonnage reste groupé en fin
+de balayage. Pour le pad 3D, le modèle compte les 14 lectures de
+demi-octet (identifiant et six octets), puis les 16 demi-octets de
+sortie. Il suppose TL prêt à chaque lecture. Avec une manette numérique
+au second port, cela donne 2 466 horloges SMPC, soit 16 694 cycles.
+
+| Démarrage | Play 4ddf | Play 1d8f | Play 0245 | Lecture de 0604936c |
+|---|---|---|---|---|
+| BIOS US | 702 et 706 | 747 | 1035 | A à 1302, puis zéro à 1302 |
+| HLE direct | 209 | 747 | 1035 | A à 1301, puis zéro à 1303 |
+| HLE us-1.00a | 209 | 747 | 1035 | A à 1301, puis zéro à 1303 |
+
+Start reste lu par `06010bee` à 136 (f7, cycle 61 378 413). Les captures
+des trois modes sont désormais identiques octet pour octet à 1300,
+1400 (saisie « A ») et 1700 (« AA »). Auparavant le HLE direct affichait
+NEW GAME puis « NIGHTS ». La référence affiche Dreams à 1400. Les trois
+modes écrivent 1 à `0604952c` à 1301 puis l'effacent seize cycles après
+la lecture de 0040 (A) au lieu de 0080 (Start). Avec BIOS, cette lecture arrive au cycle
+588 013 243. Avec les deux HLE, elle arrive au cycle 587 589 646.
+
+**Correction de vocabulaire pour tout l'historique.** À 1300, la ligne
+d'entrée du film porte S (Start), puis A à 1301. Le SMPC donne f7
+puis fb, respectivement les bits actifs bas 3 et 2. Le mot 0080
+du jeu désigne ici Start, appelé « B » par erreur dans les anciennes
+notes. Pour comparer le SMPC au décodeur, utiliser
+`DEEPEEL_SAT_WATCHR=20100025:1 DEEPEEL_SAT_WATCHW=6047f1e:2`.
+
+Pour reproduire, reprendre la commande de la section Start sur 1 701
+trames avec `DEEPEEL_SAT_WATCHR=6047f1e:2 DEEPEEL_SAT_WATCHW=604952c:1`,
+`DEEPEEL_SAT_SNAPSHOT=1300,1400,1700` et un `DEEPEEL_SAT_SNAPSHOT_DIR`
+par essai. Retirer `--bios` et son argument pour le HLE direct ou les
+remplacer par `--bios-hle us-1.00a` pour le profil américain.
+
+À 1300, 1301 et 1302, `06006746` lit f7, fb, ff aux cycles
+587 085 082, 587 536 390 et 587 987 699 avec BIOS. En HLE direct,
+seule la deuxième lecture diffère d'un cycle (+1). En revanche,
+`06047ece` écrit 0000 puis 0080 à 1300 et 0040 puis 0000 à 1302
+avec BIOS. En HLE direct, il écrit 0080 puis 0040 à 1301, à 27 874
+cycles d'intervalle. La prochaine sonde doit comparer les deux appels
+du décodeur avec la mise en file des tâches de `060451c2` dans la
+référence. L'écart entre les démarrages apparaît après la lecture SMPC.
+
+**Essai écarté avant prise en compte du coût série 3D.** Le jeu écrit 08 dans IREG1 au démarrage. En réservant
+la durée du dernier balayage plus 5 000 horloges SMPC avant VBlank
+(approximation de JRS.OptWaitUntilTime), le BIOS ne joue 4ddf qu'à 707
+puis 1d8f à 1026 et 0245 à 1350. Les deux HLE passent à 214, 746 et 1034.
+Avant de réintroduire cette attente, comparer le moment de la mise à jour
+des entrées par MidSync avec la limite de trame de deepeel.
+
+### Avant le balayage des ports — Start reconnu sans décaler le film
+
+NiGHTS USA RE, 3810M, BizHawk 2.2.1 (TASVideos). Avec le BIOS US et
+les entrées d'origine, **Start est maintenant consommé**. Aucun décalage
+du film, PADLATCH, changement de vitesse CD ou traitement propre au jeu.
+Les chiffres ci-dessous décrivent les émulateurs.
+
+Le problème de Start venait de l'ordre des accès. Dans la référence,
+sonder `060408e5` dans `SH7095::MemReadRT` et les écritures dans
+`BusRW`. La sonde de bus seule manque les lectures en cache.
+La référence écrit f7 à 136. À 137, le PC observé `06010bf2`
+(instruction `06010bee`) lit l'octet **avant** le remplacement par ff.
+Avec les 300 cycles initiaux de deepeel, l'interruption SMPC écrasait
+cet octet 168 cycles avant la lecture.
+
+Dans `../m0boy/targets/saturn/runtime/saturn_devices.c`, l'échéance
+d'INTBACK utilise les durées de `smpc.cpp` de Saturnus à 4 MHz.
+La demande d'état prend 952 horloges SMPC et le balayage des ports au
+minimum 120 + 2 × 380, soit respectivement 6 445 et 5 958 cycles du
+modèle courant. CONTINUE programme sa propre échéance. Le test
+`saturn_pad` vérifie SF et les interruptions des deux phases.
+C'est une approximation. Les registres OREG sont encore remplis dès la
+commande. L'attente de fin de VBlank et les échanges série spécifiques
+à chaque manette restent à modéliser.
+
+Reprendre la commande de la section Start avec les deux sondes
+`DEEPEEL_SAT_WATCHW=60408e5:1 DEEPEEL_SAT_WATCHR=60408e5:1` sur 145
+trames. À 135, `0601051e` écrit f7. À 136, `06010bee` lit f7 au cycle
+61 378 410 et `06010500` écrit ff au cycle 61 384 073.
+
+| Commande | BizHawk (base 1) | BIOS US (base 0) | Écart BIOS après conversion |
+|---|---:|---:|---:|
+| Premier 7500 | 225 | 224 | 0 |
+| Play 0096 | 231 | 234 | +4 |
+| Premier Play 4ddf | 706 | 702 | −3 |
+| Second Play 4ddf | 708 | 707 | 0 |
+| Play 1d8f | 752 | 748 | −3 |
+| Play 0245 | 1036 | 1036 | +1 |
+
+**3810M reste désynchronisé à la sélection du journal.** Captures
+`DEEPEEL_SAT_SNAPSHOT=1300,1400,1700` sur 1 701 trames avec
+`DEEPEEL_SAT_SNAPSHOT_DIR` distinct pour chaque essai. Le BIOS US
+affiche le fondu de Select Diary, puis la saisie « A », puis « AA ».
+La référence est déjà sur Dreams à 1400. Le HLE affiche NEW GAME à
+1400 et la saisie « NIGHTS » à 1700. En démarrage direct, les Play
+4ddf (une fois), 1d8f et 0245 restent à 209, 747 et 1035.
+Les dumps de sauvegarde à 1400 restent identiques entre BIOS et HLE.
+
+Avec `DEEPEEL_SAT_WATCHR=6047f1e:2 DEEPEEL_SAT_WATCHW=604952c:1`
+sur 1 320 trames avec BIOS US, la trame 1302 reproduit le défaut de la
+liste. Au cycle 588 013 043, `06049196` écrit 1 à `0604952c`.
+Au cycle 588 040 954, `0604936c` lit 0040 (A) au lieu de 0080 (B).
+Seize cycles plus tard, `06049384` remet la liste à zéro. Comparer
+maintenant l'ordre des deux passages du décodeur avec l'interruption
+SMPC et la fin de VBlank, sans activer PADLATCH.
+
+### Avant correction INTBACK — phase du BIOS et coût des accès à la sauvegarde
+
+**3810M reste désynchronisé.** NiGHTS USA RE, 69 997 trames, publication
+BizHawk 2.2.1 vérifiée par `tasdb emu *.cue 69997 --id 3810M`. Essais
+sur 1 401 trames sans décalage, PADLATCH ni changement de vitesse.
+Ces chiffres comparent des émulateurs. Ils ne mesurent pas la console.
+
+#### Le compteur change de phase pendant le démarrage
+
+Dans le harnais BizHawk 2.2.1, tracer les écritures à `0604089e` dans
+`BusRW` de `ss.cpp` (RAM haute, avant l'accès, `IsWrite`). Les PC de la
+sonde de référence sont en avance de 4 octets sur les instructions
+correspondantes. Dans deepeel, reprendre la commande de la section Start
+sur 145 trames avec `DEEPEEL_SAT_WATCHW=604089e:2`.
+
+| Écriture (PC deepeel) | Référence, base 1 | deepeel, base 0 |
+|---|---|---|
+| Initialisation 060107a0 | 68 | 57 |
+| Premier incrément 0601032a | 68 | 58 |
+| Remise à zéro 060102d2 | 78 après 10 | 66 après 8 |
+| Zéros de 060109c8 | 78, 80, 105, 107 | 66, 68, 90, 92 |
+| Zéros périodiques de 0601034e autour de Start | 135, 137 | 134, 136 |
+
+Le détail décisif est le retour en `060109c8` après la boucle de calcul.
+Dans la référence, à 105, le compteur vient de passer à **1**. Le retour
+l'efface, ce qui décale le prochain zéro périodique de 106 à 107.
+Dans deepeel, à 90, le compteur vient déjà de retomber à **0**. La phase
+ne change pas. À l'instant de Start (136 du film, 135 dans deepeel),
+le compteur vaut 1 dans les deux cas. Il faut donc aussi comparer le moment
+où la réponse INTBACK devient visible au consommateur dans la référence.
+
+Les sondes `DP_REF_PCSAMPLE=1` et `DEEPEEL_SAT_PCSAMPLE=1` retrouvent
+la boucle autour de `060136c4..0601371e` respectivement à 82–103
+(avec un passage en `060132aa` à 86) et 71–90. Avec
+`DEEPEEL_SAT_WATCHPC=60136d0`, le premier MOV.B lit la ROM BIOS
+(R1 = 00024036, R0 = 10) et la destination R2 vaut 06080000.
+Dans la référence, entre 82 et 104, la branche BIOS de BusRW compte
+entre 40 001 et 50 000 lectures de 16 bits dans [24000,40000[.
+La première est à 2403e, cohérente avec le remplissage par ligne de
+16 octets de SH7095. À huit cycles par transfert, ce sous-ensemble
+représente moins d'une trame. Prochaine mesure, distinguer les défauts de
+cache des attentes d'exécution dans cette boucle avant de changer le coût
+des lectures ROM.
+
+#### RAM de sauvegarde interne
+
+Dans `../m0boy/targets/saturn/runtime/sh2.c`, chaque transfert de RAM
+de sauvegarde coûte désormais huit cycles de bus selon Saturnus
+(`ss.cpp`, BusRW, Backup RAM). Un mot de 32 bits demande deux transferts.
+Le HLE débite ces cycles au retour du service BUP. Le formatage passe
+de 1 à 262 145 cycles. Le service reste atomique et ne simule pas les
+instructions internes du BIOS. Le test HLE vérifie aussi les accès SH-2
+de 16 et 32 bits et l'absence de coût résiduel après formatage.
+
+| Play | BIOS avant → après | HLE avant → après |
+|---|---|---|
+| 4ddf | 869 → 870, puis 987 → 987 | 209 → 209, une fois |
+| 1d8f | 1027 → 1027 | 747 → 747 |
+| 0245 | 1351 → 1351 | 1035 → 1035 |
+
+Premier 7500 du BIOS toujours à 392. Les quatre dumps de 65 536 octets
+à 1400 sont identiques avec `cmp`. Pour reproduire, utiliser la commande
+de la section Start avec `DEEPEEL_SAT_RAMDUMP=180000:10000:1400:CHEMIN`,
+puis sans `--bios` ni son argument avec un autre chemin. Les 19 tests
+de `ctest --test-dir build-nolto -R saturn --output-on-failure` passent.
+
+### Reprise — consommation de Start par le BIOS US et langue BUP
+
+**3810M reste désynchronisé.** Essais sur NiGHTS USA RE, publication
+BizHawk 2.2.1 résolue par TASVideos. Les compteurs ci-dessous sont ceux
+de deepeel, base zéro. Aucune mesure sur console.
+
+Avec les entrées d'origine, le BIOS recopie bien Start depuis OREG2.
+C'est la lecture suivante qui le manque. Pour reproduire, reprendre la
+commande de la section Start avec 145 trames et les deux sondes
+`DEEPEEL_SAT_WATCHW=60408e5:1 DEEPEEL_SAT_WATCHR=60408e5:1`. Refaire
+avec `DEEPEEL_SAT_WATCHW=604089e:2` pour voir le compteur du BIOS.
+
+| Trame | Compteur à 0604089e | Écriture à 060408e5 par 0601051e | Lecture par 06010bee |
+|---|---|---|---|
+| 134 | 2 puis 0 | ff | ff |
+| 135 | 1 | f7 (Start) | aucune |
+| 136 | 2 puis 0 | ff | ff |
+
+La boucle en `06010d22` attend que le compteur soit nul. Le BIOS
+l'incrémente en `0601032a` et le remet à zéro en `0601034e`. Avec le
+témoin +1, `06010bee` lit f7 à 136 et la commande 7500 arrive à 224
+au lieu de 392. Aucun décalage ajouté au moteur. Prochaine comparaison
+avec la référence, relever l'initialisation du compteur en `060107a0`
+(57), sa remise à zéro en `060102d2` (66) et la première lecture en
+`06010bee` (66). Vérifier la phase avant de changer le timing SMPC.
+
+**Correction HLE dans m0boy.** Le diagnostic précédent confondait le
+terminateur du commentaire (+22) et la langue (+23). Avec
+`DEEPEEL_SAT_WATCHR=6001fa8:20`, le BIOS lit zéro à `06001fbf` en
+`0607cc84` à 829 et 832. Pour le second fichier, `0607cc86` écrit cet
+octet à `2018119f`. La lecture du répertoire restitue la langue à +23
+et termine le commentaire à +22. Le test HLE vérifie les deux champs
+avec une langue non nulle et un tampon de sortie prérempli à +22.
+
+Après correction, le HLE lit zéro à la même adresse à 173 et 174
+(sonde `DEEPEEL_SAT_WATCHR=6001fbf:1`). Les dumps de 65 536 octets
+à 1400 sont identiques avec et sans BIOS, y compris les 32 768 octets
+utiles. Pour vérifier, reprendre les deux commandes ci-dessous avec
+`DEEPEEL_SAT_RAMDUMP=180000:10000:1400:CHEMIN` et comparer les fichiers
+avec `cmp`. Sur 1 401 trames sans décalage, le HLE relit les deux
+fichiers. Les Play restent à 209 (4ddf, une seule fois), 747 (1d8f)
+et 1035 (0245). La correction de sauvegarde ne résout donc pas la synchro.
+
+### Avant correction — sauvegardes internes de NiGHTS
+
+**3810M reste désynchronisé.** Essais sur 1 401 trames avec les entrées
+d'origine, sans décalage, PADLATCH ni modification de vitesse. Publication
+résolue par TASVideos avec `tasdb emu *.cue 69997 --id 3810M` (BizHawk
+2.2.1). Les valeurs suivantes décrivent les émulateurs.
+
+- Avec BIOS US, premier 7500 à 392, Play 0096 à 402, les deux Play 4ddf
+  à 869 et 987, 1d8f à 1027 et 0245 à 1351. La piste Start reste ouverte.
+- Sans BIOS, l'arrêt sur `0007d708` à 173 est levé. Le HLE crée les deux
+  fichiers puis les relit (deux appels BUP_Read). Play 4ddf à 209, pas de
+  second Play 4ddf, 1d8f à 747 et 0245 à 1035. À 1400, **Select Diary**
+  avec NEW GAME sélectionné, contre Dreams pour la référence. Le démarrage
+  direct saute l'animation BIOS et change l'origine temporelle du jeu.
+- Dans `../m0boy/targets/saturn/runtime/sh2.c`, les services BUP du
+  périphérique interne passent par les octets impairs du bus. Le répertoire,
+  l'espace libre, la lecture, la vérification, la suppression et l'écriture
+  utilisent les mêmes chaînes de blocs. Les tests de `test_saturn_hle.c`
+  couvrent notamment une table sur deux blocs, une chaîne cyclique,
+  l'échec d'une réécriture et une allocation fragmentée.
+- Comparaison de la RAM de sauvegarde après création des deux fichiers,
+  HLE à 300 et BIOS US à 1400. Sur 32 768 octets utiles, seul `0018119f`
+  diffère (langue de NIGHTS___02, A-life, bloc 35). HLE = 1, BIOS = 0.
+  Le HLE lit bien 1 dans le descripteur à `06001fbe` à 174, après 0 à
+  173 pour NIGHTS___01. Comparer la préparation du second descripteur dans
+  les deux démarrages avant de modifier le codage de la langue.
+
+Pour reproduire, reprendre la commande de la section suivante avec
+`DEEPEEL_SAT_RAMDUMP=180000:10000:1400:/tmp/bios.bup`. Retirer `--bios`
+et son argument pour le HLE, activer `DEEPEEL_SAT_BUPLOG=1` et employer
+`DEEPEEL_SAT_RAMDUMP=180000:10000:300:/tmp/hle.bup`. La commande
+`cmp -l /tmp/bios.bup /tmp/hle.bup` indique la position 4512 (base 1).
+
+### Reprise prioritaire — Start au démarrage et réponse du bloc CD
+
+**3810M reste désynchronisé avec ses entrées d'origine.** Le premier
+écart décisif observé précède le chargement XA. Le BIOS reçoit Start à la
+trame 136 du film, mais poursuit son animation. À vitesse normale, le
+second Play existe bien, à 987, après le Start de 986. À vitesse doublée,
+il manque. Chercher en priorité la phase de traitement du pad par le BIOS.
+
+Traces du BIOS US et de la publication BizHawk 2.2.1 résolue par TASVideos.
+Les numéros ci-dessous sont ceux des journaux bruts. Le compteur interne
+de deepeel commence à 0, celui du harnais de référence à 1. Les colonnes
++1 sont des témoins avec `DP_TAS_PAD_SHIFT=1`, sans modification du BK2.
+Aucun essai n'utilise `PADLATCH`. Ce sont des observations d'émulateurs.
+
+| Commande | Réf. | Normal | Normal +1 | Vitesse ×2 | ×2 +1 |
+|---|---:|---:|---:|---:|---:|
+| Premier 7500 | 225 | 392 | 224 | 392 | 224 |
+| Play 0096 | 231 | 402 | 234 | 402 | 234 |
+| Play 4ddf 0080 013b | 706 | 869 | 701 | 851 | 683 |
+| Play 4ddf ff80 0113 | 708 | 987 | 708 | absent | 708 |
+| Play 1d8f | 752 | 1027 | 749 | 1027 | 748 |
+| Play 0245 | 1036 | 1351 | 1037 | 1350 | 1037 |
+
+**Contrôle visuel du témoin +1 à vitesse normale.** Malgré le chargement
+de 0245 à 1037, la capture à 1300 montre encore le fondu de Select Diary.
+À 1400, la saisie du nom affiche « A » alors que la référence affiche
+Dreams avec Claris. Le rapprochement des dates CD ne suffit donc pas à
+valider le rejeu. Captures obtenues avec `DEEPEEL_SAT_SNAPSHOT=1300,1400`
+et `DEEPEEL_SAT_SNAPSHOT_DIR` pointant sur un répertoire existant.
+
+**Expériences de contrôle.** Dans le harnais de référence, neutraliser
+uniquement Start à 136 supprime le premier 7500 jusqu'à 410 inclus.
+Neutraliser uniquement Start à 706 conserve le premier Play à 706 et
+supprime le second jusqu'à 770 inclus. Dans deepeel à vitesse ×2, décaler
+les entrées de +146 à partir de 700 conserve le premier Play à 851 et
+donne le second à 852, puis 1d8f à 893. La commande dépend donc de la
+fenêtre de saisie. Aucun décalage n'a été activé par défaut.
+
+Le BIOS lit OREG2 à `060104f4` chaque trame autour de Start. Sur le film
+intact, `20100025` vaut `ff / f7 / ff` aux compteurs 134 / 135 / 136.
+Dans le balayage −2, −1, 0, +1, +2, le premier 7500 tombe respectivement
+à 392, 222, 392, 224, 392. Prochaine mesure utile, suivre le bit 3 actif
+bas après `060104f4` jusqu'au consommateur du BIOS et comparer sa cadence
+à la référence. Vérifier aussi les changements d'horloge SMPC au démarrage.
+
+**Rectification du relevé CD ci-dessous.** Dans `cdb.cpp`, `MakeReport`
+met CONTROL/ADR dans l'octet haut de CR2 et le numéro de piste dans
+l'octet bas. La piste 2 est MODE2. La trace `REF_CDRR=1` prise dès
+l'écriture du premier Play montre, dans l'ordre suivant, les quatre mots
+que le pilote lit en `060683ba..060683c8`.
+
+| Étape | Référence et deepeel corrigé |
+|---|---|
+| Réponse au Play, position précédente | `0080 4101 0100 12c7` |
+| Commande 5100 suivante | `0000 0000 0000 0000` |
+| Get Status, cible occupée | `0000 4102 0100 4ddf` |
+| Get Status en recherche | `0400 4102 0100 4ddf` |
+
+Le bloc CD de m0boy déduit la piste de la TOC et distingue BUSY de SEEK
+dans le délai de recherche existant. Un Play avec le bit 7 du mode actif
+peut changer la fin d'un flux en cours sans relancer la recherche ni
+perdre la fraction de secteur écoulée. Les tests couvrent les pistes de
+données et audio, ainsi que le changement de fin pendant la recherche et
+pendant la lecture. Les 19 tests Saturn passent dans `build-nolto`.
+
+Pour reproduire depuis `output/nights`, ajouter `DP_TAS_PAD_SHIFT=1`
+pour le témoin, ou `DEEPEEL_SAT_CD_SPEED=2` pour la vitesse doublée.
+La sonde de lecture s'active désormais seule.
+
+```sh
+export DEEPEEL_TASDB=$PWD/../../build/tasdb
+SATURN_CD_LOG=1 DEEPEEL_SAT_WATCHR=20100025:1 \
+  ../../build-nolto/deepeel saturn explore *.cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 1401 2>start-cd.log
+grep -E '^cd#.* 1080 |^rwatch frame=13[456] ' start-cd.log
+```
+
 ### État de reprise — 14 décembre 2026 (nuit)
 
 **Vérifié sur le cœur à jour** (`build-nolto`, m0boy `4226544`), sans

@@ -145,10 +145,81 @@ static int test_profile_hle(void)
     return 0;
 }
 
+static int test_files(Saturn *s, uint32_t table)
+{
+    const uint32_t desc = 0x06017000, data = 0x002ff100, dir = desc + 64;
+    const uint32_t stat = peek32(s, table + 12), save = peek32(s, table + 16);
+    const uint32_t load = peek32(s, table + 20), remove_file = peek32(s, table + 24);
+    const uint32_t list = peek32(s, table + 28), verify = peek32(s, table + 32);
+    const uint32_t first = 0x00180101;
+    for (unsigned i = 0; i < 32; i++) saturn_poke(s, desc + i, 0);
+    for (unsigned i = 0; i < 11; i++) saturn_poke(s, desc + i, "TESTFILE001"[i]);
+    saturn_poke(s, desc + 23, 3);
+    seed32(s, desc + 28, 1856);
+    for (unsigned i = 0; i < 1856; i++) saturn_poke(s, data + i, (uint8_t)(i + 1));
+    s->state.cpu.r[7] = 0;
+    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(saturn_peek(s, first) == 0x80 && saturn_peek(s, first + 30) == 3);
+    // 33 blocks. The table continues after the second block's reserved bytes.
+    CHECK(saturn_peek(s, first + 126) == 17 && saturn_peek(s, first + 138) == 18);
+    CHECK(saturn_peek(s, first + 202) == 34 && saturn_peek(s, first + 208) == 1);
+    CHECK(call(s, stat, 0, 1856, dir) && peek32(s, dir + 16) == 477);
+    s->state.cpu.r[7] = dir;
+    saturn_poke(s, dir + 22, 0xff);  // Directory lookup must terminate the comment.
+    CHECK(call(s, list, 0, desc, 1) && s->state.cpu.r[0] == 1);
+    for (unsigned i = 0; i < 32; i++) CHECK(saturn_peek(s, dir + i) == saturn_peek(s, desc + i));
+    CHECK(saturn_peek(s, dir + 33) == 33);
+    CHECK(call(s, save, 0, desc, data) && s->state.cpu.r[0] == 6);
+    s->state.cpu.r[7] = 0;
+    seed32(s, desc + 28, 0xffffffff);
+    CHECK(call(s, save, 0, desc, data) && s->state.cpu.r[0] == 4);
+    saturn_poke(s, data, 0);
+    CHECK(call(s, verify, 0, desc, data) && s->state.cpu.r[0] == 7);
+    const uint64_t before_load = s->state.cycles;
+    CHECK(call(s, load, 0, desc, data) && !s->state.cpu.r[0]);
+    const uint64_t after_load = s->state.cycles;
+    CHECK(call(s, verify, 0, desc, data) && !s->state.cpu.r[0]);
+    // The successful verify performs the same backup bus reads. The
+    // payload starts 36 bytes into block 2 and crosses 31 boundaries.
+    CHECK(after_load - before_load == s->state.cycles - after_load + 22 * 1856 + 78 * 31);
+    for (unsigned i = 0; i < 1856; i++) CHECK(saturn_peek(s, data + i) == (uint8_t)(i + 1));
+    saturn_poke(s, first + 70, 2); // Cycle back to the first block.
+    CHECK(call(s, load, 0, desc, data) && s->state.cpu.r[0] == 8);
+    saturn_poke(s, first + 70, 3);
+    CHECK(call(s, remove_file, 0, desc, 0) && !s->state.cpu.r[0]);
+    CHECK(call(s, load, 0, desc, data) && s->state.cpu.r[0] == 5);
+    CHECK(call(s, stat, 0, 1856, dir) && peek32(s, dir + 16) == 510);
+
+    // Keep block 3 occupied while growing the first file across the gap.
+    seed32(s, desc + 28, 28);
+    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    saturn_poke(s, desc + 10, '2');
+    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    saturn_poke(s, desc + 10, '1');
+    seed32(s, desc + 28, 29);
+    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(saturn_peek(s, first + 70) == 4);
+    CHECK(call(s, verify, 0, desc, data) && !s->state.cpu.r[0]);
+    saturn_poke(s, desc + 10, '2');
+    CHECK(call(s, verify, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, stat, 0, 28, dir) && peek32(s, dir + 16) == 507);
+    return 0;
+}
+
 int main(void)
 {
     static Saturn s;
     const uint32_t library = 0x06010000, work = 0x06014000, config = 0x06016002;
+    saturn_reset(&s, 0x06008000, 0x06100000);
+    // MOV.L R0,@R1 then MOV.W @R1,R2 through the uncached backup window.
+    seed32(&s, 0x06008000, 0x21026211);
+    s.state.cpu.r[0] = 0x12345678;
+    s.state.cpu.r[1] = 0x20180000;
+    const uint64_t start = s.state.cycles;
+    CHECK(saturn_step(&s) && s.state.cycles - start == 17);
+    CHECK(saturn_peek(&s, 0x00180003) == 0x78);
+    CHECK(saturn_step(&s) && s.state.cycles - start == 26);
+    CHECK(s.state.cpu.r[2] == 0xffffff34);
     saturn_reset(&s, 0x06008000, 0x06100000);
     CHECK(call(&s, 0x0007d600, library, work, config));
     CHECK(peek32(&s, 0x06000354) == work);
@@ -169,12 +240,47 @@ int main(void)
     saturn_poke(&s, status + 2, 1);
     CHECK(call(&s, set_date, status, 0, 0));
     CHECK(s.state.cpu.r[0] == 61 * 1440 - 1);
+    const uint32_t get_date = peek32(&s, work + 36);
+    // US 1.00a BUP library, including the leap-year boundary and weekday adjustment.
+    static const struct { uint32_t minutes; uint8_t fields[6]; } dates[] = {
+        {0, {0, 1, 1, 0, 0, 2}},
+        {60 * 1440 - 1, {0, 2, 29, 23, 59, 5}},
+        {366 * 1440, {0, 12, 32, 0, 0, 4}},
+        {367 * 1440, {1, 1, 2, 0, 0, 5}},
+        {1461 * 1440, {4, 1, 1, 0, 0, 0}},
+        {43889 * 1440, {120, 2, 29, 0, 0, 1}},
+        {43890 * 1440, {120, 3, 1, 0, 0, 1}},
+        {UINT32_MAX, {229, 12, 16, 4, 15, 1}},
+    };
+    saturn_poke(&s, status + 6, 0xa5);
+    for (unsigned i = 0; i < sizeof dates / sizeof dates[0]; i++) {
+        CHECK(call(&s, get_date, dates[i].minutes, status, 0));
+        CHECK(s.state.cpu.r[0] == dates[i].fields[0]);
+        for (unsigned j = 0; j < 6; j++)
+            CHECK(saturn_peek(&s, status + j) == dates[i].fields[j]);
+        CHECK(saturn_peek(&s, status + 6) == 0xa5);
+    }
+    // SetDate accepts the overflow day returned by GetDate at the first year boundary.
+    CHECK(call(&s, get_date, 366 * 1440, status, 0));
+    CHECK(call(&s, set_date, status, 0, 0));
+    CHECK(s.state.cpu.r[0] == 366 * 1440);
+    saturn_poke(&s, status + 1, 1);
+    saturn_poke(&s, status + 2, 0);
+    CHECK(call(&s, set_date, status, 0, 0));
+    CHECK(s.state.cpu.r[0] == 0u - 1440u);
+    saturn_poke(&s, status + 3, 255);
+    saturn_poke(&s, status + 4, 255);
+    CHECK(call(&s, set_date, status, 0, 0));
+    CHECK(s.state.cpu.r[0] == 14115);
     saturn_poke(&s, status, 0x55);
     saturn_poke(&s, 0x00180001, 0);   // break the signature: an unformatted memory is reported as such
     CHECK(call(&s, stat, 0, 1536, status));
     CHECK(s.state.cpu.r[0] == 2);
     CHECK(saturn_peek(&s, status) == 0x55);
+    const uint64_t before_format = s.state.cycles;
     CHECK(call(&s, format, 0, 0, 0));
+    CHECK(s.state.cycles - before_format == 1 + 8 * 32768);
+    CHECK(s.extra_cycles == 0);
     CHECK(s.state.cpu.r[0] == 0);
     CHECK(saturn_peek(&s, 0x20180001) == 'B');
     CHECK(saturn_peek(&s, 0x20180021) == 'B');
@@ -187,6 +293,7 @@ int main(void)
     CHECK(peek32(&s, status + 12) == 29550);
     CHECK(peek32(&s, status + 16) == 510);
     CHECK(peek32(&s, status + 20) == 18);
+    CHECK(!test_files(&s, work));
     saturn_hle_seed(&s, seed32);
     const uint32_t dma_vector = 0x0600012c;
     seed32(&s, dma_vector, 0x06008000);

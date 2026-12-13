@@ -2,6 +2,27 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — attentes SMPC et lecture des sauvegardes
+
+Avec m0boy 477a85d, RESENAB et RESDISA prennent effet à la fin de la
+commande. Le HLE compte la copie de BUP_Read et accepte les dates
+débordantes de BUP_SetDate. Le [journal de NiGHTS](SATURN-NIGHTS-SYNC.fr.md)
+localise l'écart de synchronisation autour des attentes du registre SF.
+
+## Saturn — calendrier de sauvegarde et trace des tâches
+
+Le HLE implémente BUP_GetDate. La sonde `DEEPEEL_SAT_PCHIT_TRACE=1`
+ajoute l'ordre des passages, PR et les cycles aux compteurs PCHIT.
+La [comparaison avec BizHawk](SATURN-NIGHTS-SYNC.fr.md) situe la
+divergence des tâches avant Start au choix du journal de NiGHTS.
+
+## Saturn — balayage des ports SMPC
+
+INTBACK publie ses réponses à la fin de chaque phase et attend la sortie
+de VBlank pour lire les manettes. Les essais [NiGHTS avec BIOS et HLE](SATURN-NIGHTS-SYNC.fr.md)
+retrouvent les mêmes images aux trois points de comparaison. La sélection
+du journal reste désynchronisée.
+
 ## Saturn — manette et mires 240p
 
 Le SMPC restitue correctement R, X, Y et Z. Le balayage des résolutions

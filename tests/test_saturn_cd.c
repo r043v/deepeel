@@ -71,6 +71,7 @@ int main(int argc, char **argv)
     CHECK((cr(&s, 2) >> 8) == 24);
 
     command(&s, 0x1080, 0x0000 + 160, 0x0080, 3);             // Play Disc: frame address 160, 3 frames
+    CHECK(cr(&s, 0) == 0x0080 && cr(&s, 1) == 0x4101 && cr(&s, 3) == 150);
     const unsigned seek = s.state.cdb.seek_cycles;
     CHECK(seek > 1);
     saturn_cd_advance(&s, seek - 1);
@@ -168,6 +169,19 @@ int main(int argc, char **argv)
     command(&s, 0x5400, 0, 0, 0);
     CHECK(cr(&s, 1) == 170);
 
+    // Change the end during a seek and again after the first sector.
+    saturn_cd_reset(&s);
+    command(&s, 0x1080, 160, 0x0080, 8);
+    command(&s, 0x1080, 160, 0xff80, 6);
+    CHECK(s.state.cdb.seek_cycles && s.state.cdb.seek_cycles < seek);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+    saturn_cd_advance(&s, 90000);
+    command(&s, 0x1080, 160, 0xff80, 3);
+    CHECK(!s.state.cdb.seek_cycles && s.state.cdb.pace_acc >= 90000);
+    CHECK(s.state.cdb.pend_fad == 161 && s.state.cdb.pend_count == 2);
+    saturn_cd_advance(&s, 3 * 180523u);
+    CHECK(s.state.cdb.buf_count == 3 && s.state.cdb.fad == 163);
+
     static const SaturnToc toc = { .track = { 0x41000096, 0x010000d6, 0x010000e2 },
                                    .count = 3, .lead_out = 0x104 };
     s.disc_toc = &toc;
@@ -177,6 +191,14 @@ int main(int argc, char **argv)
     command(&s, 0x0200, 0, 0, 0);
     CHECK(s.state.cdb.inline_buf[4] == 1 && s.state.cdb.inline_buf[7] == 0xd6);
     CHECK(s.state.cdb.inline_buf[400] == 1 && s.state.cdb.inline_buf[401] == 3);
+
+    command(&s, 0x1080, 226, 0x0080, 1);
+    CHECK(cr(&s, 1) == 0x4101);
+    command(&s, 0, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0 && cr(&s, 1) == 0x0103 && cr(&s, 3) == 226);
+    saturn_cd_advance(&s, 614040u);
+    command(&s, 0, 0, 0, 0);
+    CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x0103);
 
     memcpy(disc, "SEGA SEGASATURN ", 16);
     saturn_cd_reset(&s);
@@ -255,6 +277,12 @@ int main(int argc, char **argv)
         const uint32_t fad = image.toc.track[1] & 0xffffffu;
         CHECK(fad == 175 && image.toc.lead_out == 176);
         command(&s, 0x1080, fad, 0x0080, 1);
+        CHECK(cr(&s, 0) == 0x0080 && cr(&s, 1) == 0x4101);
+        command(&s, 0, 0, 0, 0);
+        CHECK(cr(&s, 0) == 0 && cr(&s, 1) == 0x4102 && cr(&s, 3) == fad);
+        saturn_cd_advance(&s, 614040u);
+        command(&s, 0, 0, 0, 0);
+        CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x4102);
         saturn_cd_advance(&s, s.state.cdb.seek_cycles);
         CHECK(s.state.cdb.buf_count == 1);
         command(&s, 0x6100, 0, 0, 1);
