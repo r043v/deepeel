@@ -142,9 +142,9 @@ Get Status (00), Get Hardware Info (01), Get TOC (02), Get Session Info (03), In
 Play Disc (10), connexion/filtres (30, 40-46, sans effet : une seule partition), Reset Selector (48), Get Buffer
 Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calculate Actual Size (52), Get Actual Size (53),
 Get Sector Info (54), Get Sector Data (61), Delete (62), Get then Delete (63). En mode adresse de trame, la fin de
-Play Disc est le début plus un nombre de trames. Pendant le déplacement du pickup, Get Status rend le statut
-**SEEK** (`$0400`), comme `STATUS_SEEK` de Saturnus ; le jeu NiGHTS lit ce statut juste après Play et c'est ce
-qui synchronise sa séquence. BUSY (`$0000`) reste réservé au traitement de la commande et à la pause de fin de flux. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
+Play Disc est le début plus un nombre de trames. Comme `StartSeek` de Saturnus, un Play commence par le statut
+**BUSY** (`$0000`) pendant le démarrage du pickup, puis passe à **SEEK** (`$0400`) pendant le déplacement, puis
+PLAY (`$0300`). La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
 End Data Transfer et Delete Sector Data lèvent EHST. Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
 explore` (« CD block: … »), jamais acceptée en silence. Les commandes de fichiers 70 à 75 utilisent les répertoires ISO 9660.
 Les filtres réels, MPEG et le contenu du sous-code restent à modéliser.

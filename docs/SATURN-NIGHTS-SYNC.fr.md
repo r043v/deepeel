@@ -53,12 +53,42 @@ la boucle d'attente de résultats CD (`0606f264`, qui appelle `060683b2` et
 compare `CR1`/`CR2` sur 100 tours) et enchaîne `52`/`53`, sans jamais écrire
 `CR3=ff80`. L'écran d'affichage n'est donc initialisé qu'à la trame **1195**
 (`06044ec8`) au lieu de 918, et le tick de tâches démarre à 1199 au lieu de
-923. Le premier écran titre arrive vers 1250. Ce n'est plus un décalage CD
-global : c'est la décision du module XA/filtre qui manque. Piste suivante :
-comparer l'état du module (`*06070c9c = 06066284`, champ `+304` lu par
-`0606e586`) et le tampon XA entre les deux moteurs aux trames 706–710 ; le
-pointeur de module coïncide, la structure est décalée d'une trame
-(`0001` chez la référence à 708 contre `0101` à 707 chez deepeel).
+923. Le premier écran titre arrive vers 1250.
+
+Mesures de la reprise (sondes sans effet sur le timing pour `CDRR`) :
+
+- La porte logique du module est en `0606e572` : `0606f046(0x0400)` teste
+  **HIRQ.SCDQ**. Si le drapeau est là, `0606e57c` appelle `060681d6(0xfbff)`
+  qui l'efface, puis lit le callback du module en `+304` (nul des deux côtés)
+  et entre dans la boucle des 8 emplacements. **Forcer SCDQ au Play ne
+  déclenche pas le second Play** : ce n'est donc pas la seule condition.
+- L'état du module (`*06070c9c = 06066284`) porte un tableau d'emplacements :
+  `+0` et `+1` passent à 1 par `0606dcc6` (allocation) et reviennent à 0 par
+  `0606dd54` (libération). Référence : alloués à 706, **libérés à 708 et
+  710**. Deepeel : alloués à 707, **jamais libérés jusqu'à 715**. La
+  libération (`0606dcde`) n'a lieu que si `0606e0f4` rend 1, c'est-à-dire si
+  l'indice de commande active `+0x33c` **n'est pas** l'emplacement testé.
+  Deepeel reste donc bloqué avec une commande active sur l'emplacement 0.
+- Le champ `+304` lu par `0606e586` est nul des deux côtés ; ce n'est pas lui
+  qui décide. L'index actif `+0x33c` et le drapeau `+0x338` sont écrits par
+  `0606e0d0`/`0606e0d6`/`0606eb0e`/`0606eb9e` ; la séquence de la référence
+  (pose/effacement à 706, 708 et 710) est identique en forme à celle de
+  deepeel (704, 707), mais la nôtre ne se referme pas.
+- `CR1` relu par le jeu (`DEEPEEL_SAT_CDRR`, même format que `REF_CDRR`) :
+  référence 708 `0400 0000`, 710 `0400 0000 2000` ; deepeel 708
+  `0000 2000 0000`, 709 `0000 0400`. Notre `Play` part une trame plus tard
+  (707 contre 706), donc le passage SEEK arrive à 709 au lieu de 708.
+- Le compteur de partition `0x51` se vide plus vite chez deepeel
+  (`0x0b` à 601 contre `0x1f` chez la référence), ce qui décale les commandes
+  intermédiaires : `0253` 673 contre 679, `12bb` 690 contre 693, puis `4ddf`
+  707 contre 706. Aligner le remplissage/retrait du tampon (et donc la trame
+  du premier `4ddf`) est la piste la plus directe pour que le statut SEEK
+  tombe à la trame 708, quand le jeu émet le second Play.
+
+Le statut CD suit de nouveau `StartSeek` : **BUSY** au démarrage du pickup,
+puis **SEEK** pendant le déplacement (le modèle précédent rendait SEEK tout
+de suite). `tests/test_saturn_cd` et `saturn_mode2` attendent `0x0000` juste
+après le Play.
 
 **Contrôles.** `ctest --test-dir build-nolto -R saturn` : **19/19**.
 `tests/saturn_240p_info.py` : transfert exact, « info: exact match at frames
@@ -361,6 +391,8 @@ prepare 1300 / builder 1301 / gestionnaire 1302 lisant `0080`.
 
 - `DEEPEEL_SAT_SMPCDBG=1` : chaque commande et chaque fin de commande SMPC
   avec trame, phase vidéo, horloge et pad échantillonné.
+- `DEEPEEL_SAT_CDRR=1` : chaque lecture d'un registre du bloc CD
+  (`cdrr f=… o=… v=… pc=…`), même format que `REF_CDRR` côté référence.
 - `DEEPEEL_SAT_IRQTRACE=1` : chaque interruption acceptée (trame, CPU,
   source, vecteur, niveau, PC, phase).
 - `DEEPEEL_SAT_PCHIT_FETCH` accepte 8 PC et imprime `maître/esclave` par PC.
