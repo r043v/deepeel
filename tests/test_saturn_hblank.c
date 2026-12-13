@@ -28,6 +28,24 @@ int main(void)
     if (hc0 != 24 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hcnt %u / hblank early\n", hc0); fail = 1; }
     saturn_devices_tick(s, 1500);                         // late in the line: HBLANK set
     if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hblank late\n"); fail = 1; }
+    // VRES controls both blanking edges. Double density still counts fields.
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        const unsigned lines = mode ? 240 : 224;
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        saturn_poke(s, SATURN_VDP2_REGS + 1, mode == 2 ? 0xd0 : mode << 4);
+        for (unsigned line = 1; line <= 263; ++line) {
+            s->state.irq_pending = 0;
+            saturn_devices_tick(s, 1716);
+            const unsigned flags = s->state.irq_pending & 5u;
+            const unsigned blank = !!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 8);
+            if (flags != ((line <= lines ? 4u : 0u) | (line == lines)) ||
+                blank != (line >= lines && line < 263)) {
+                printf("FAIL mode %u line %u IRQ %u blank %u\n", mode, line, flags, blank);
+                fail = 1;
+                break;
+            }
+        }
+    }
     // SCU timers: T0C = 5 -> source 3 once per frame on line 5; T1MD = 1 -> source 4 every line
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_poke(s, SATURN_SCU + 0x93, 5);                 // T0C = 5 (big-endian word at +$90)

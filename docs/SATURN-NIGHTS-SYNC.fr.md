@@ -7,7 +7,7 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
-## Point de reprise prioritaire — arrêt demandé le 13 décembre 2026
+## Point de reprise prioritaire — 13 décembre 2026
 
 **Reprendre à `config`. NiGHTS reste suspendu.** Le chantier 240p est
 inachevé. Les bilans par paires 21/7/2 plus bas sont historiques.
@@ -15,7 +15,7 @@ Sur les neuf écarts, seul `info` est expliqué et validé à configuration
 égale. Les six égalités après recalage restent des diagnostics de phase.
 Aucun décalage ne doit être appliqué au moteur ou aux entrées.
 
-### État vérifié à l’arrêt
+### État avant la correction VDP2
 
 - **m0boy** `9f99ab3` (base `fcdbd85`) modifie
   `targets/saturn/runtime/sh2.c`. **memscan** `8e2db7c8`, `010aa170`,
@@ -35,7 +35,7 @@ Aucun décalage ne doit être appliqué au moteur ou aux entrées.
 
 | Ordre | État actuel | Travail à reprendre |
 |---|---|---|
-| 1. config | 14 916 contre 13 901 | Mesurer les cycles des deux boucles, les dépendances et les interruptions |
+| 1. config | 14 916 contre 13 901 | Lignes actives corrigées, traiter les dépendances SH-2 |
 | 2. info | 0 pixel différent à BIOS et zone égaux | Rejouer le test dédié après chaque évolution du démarrage |
 | 3. checker | δ −1, 180 inversions sur 180 | Dater le premier front VBlank et la première inversion, phase ambiguë |
 | 4. gridscroll | 30 changements contre 60 | Distinguer mise à jour des registres de défilement et présentation VDP2 |
@@ -51,13 +51,11 @@ trames. Pour les six animations avec δ, les 181 PPM correspondent à ce
 
 ### Première action technique
 
-Comparer les cycles par tour aux PC 060052DA et 060052E2 avant de
-modifier la temporisation. Consigner séparément les lectures de TVSTAT,
-les deux changements du bit 3, les interruptions et le nombre de tours.
-Examiner `SH2::WritebackCycles` dans le code local de Ymir et le chemin
-interpréteur, natif et accéléré des boucles de m0boy. La dépendance
-lecture/utilisation est une piste, pas encore une cause démontrée du
-résidu. Après chaque correction générique, reconstruire deepeel, vérifier
+Modéliser les dépendances lecture/utilisation SH-2, y compris les
+instructions retardées et les changements de processeur. Vérifier les
+deux chemins natif et interprété. Contrôler ensuite les durées des IRQ
+et la cadence de trame avant d’attribuer un éventuel résidu.
+Après chaque correction générique, reconstruire deepeel, vérifier
 les tests Saturn, les 30 parcours et les séries continues. Aucun poke,
 réglage propre au disque ou compensation de phase.
 
@@ -67,6 +65,96 @@ Le pilote accepte des remplacements de masque `--press TRAME DURÉE MASQUE`
 répétables. Le contrôle par série doit également vérifier le mode atteint
 et les dimensions attendues pour chaque sous-mode. Cette campagne reste
 à faire. Continuer les commits signés dans chaque dépôt concerné.
+
+### Correction VDP2 — résolution verticale (m0boy `ec8d30b`)
+
+Le front VBlank, la borne HBlank et le calcul du prochain VBlank par le
+SMPC suivent désormais VRES dans TVMD. Le test `saturn_hblank` vérifie
+les IRQ et le bit 3 à chaque ligne sur un champ de 224 lignes, de 240
+lignes et de 240 lignes en double densité. Les changements de mode en
+cours de champ et le mode 256 lignes restent à vérifier.
+
+Mesure après correction sur `config` avec le même pad :
+
+| PC | Tours | Première lecture | Lecture de sortie | Bit 3 |
+|---|---:|---:|---:|---|
+| 060052DA | 1 195 | 60 890 757 | 60 926 715 | 1 → 0 |
+| 060052E2 | 13 721 | 60 926 738 | 61 338 555 | 0 → 1 |
+
+La durée entre les deux lectures de sortie passe de 384 390 à
+411 840 cycles (Ymir 411 640). Le transfert de 915 tours entre les
+boucles laisse le total inchangé à 14 916. Les trois intervalles avec
+IRQ restent à 138, 96 et 151 cycles et le tour ordinaire à 30 cycles.
+Les sondes temporaires ont été retirées. Aucun décalage n’a été appliqué.
+
+Validation après reconstruction : 19/19 tests Saturn, 3/3 tests de
+séries et `saturn_240p_info.py` verts. Les 30 parcours ont été rejoués
+avec `--series 540 720`. Dimensions vérifiées sur les 5 430 PPM, aucune
+différence aux trames 540, 599 et 600 par rapport à `/tmp/new240`.
+Les six décalages du tableau restent identiques. Pour `gridscroll`,
+157 images divergent sur 181 et les changements restent à 30 contre 60.
+
+### Mesure de config avant correction VDP2 — boucles SH-2
+
+Sur l’ISO indiquée ci-dessous, les deux boucles lisent TVSTAT par
+`MOV.W @(4,R2),R0` puis testent son bit 3. La dernière lecture de
+chaque boucle quitte le test sans incrément. Il faut donc retrancher
+deux au total des lectures pour retrouver le compteur affiché.
+
+Pour reproduire la mesure, tracer le maître avant instruction, avec PC,
+opcode et cycle (`*m_currCount + m_cyclesExecuted` dans le rappel
+`ExecuteInstruction` de Ymir, `state.cycles + owed` à `execute:` dans
+m0boy). Relever la valeur du bus à 25F80004 ou R0 avant TST, ainsi que
+les interruptions acceptées. Comparer les écarts entre lectures au
+même PC. Les compteurs absolus ont des origines différentes (BIOS et HLE).
+
+Dans Ymir, avec le pad absolu de config et la région par défaut, deux
+rejeux donnent les mêmes mesures. Le premier tour de chaque boucle dure
+34 cycles, dont 22 pour la lecture. Un tour ordinaire dure **32 cycles**.
+
+| Instruction | Cycles Ymir | PC première / seconde boucle (préfixe 0600) |
+|---|---:|---|
+| MOV.W TVSTAT | 20 | 52DA / 52E2 |
+| TST #8,R0 | 2 | 52DC / 52E4 |
+| BF pris ou BT/S pris avec MOV #0,R0 | 3 | 52DE / 52E6 |
+| MOV.L @(40,R15),R1 | 1 | 53D6 / 53E0 |
+| ADD #1,R1 | 2 | 53D8 / 53E2 |
+| MOV.L R1,@(40,R15) | 1 | 53DA / 53E4 |
+| BRA avec NOP | 3 | 53DC / 53E6 |
+
+Les trois intervalles atypiques hors premier tour coïncident avec les
+interruptions Ymir. Après la lecture 1 045, vecteur 41 à 060053D8
+(172 cycles entre lectures). Dans la seconde boucle, après les lectures
+26 et 12 856, vecteurs 47 à 060053E4 et 40 à 060052E4 (112 et 174 cycles).
+Les durées incluent le reste du tour.
+
+| Moteur et PC | Tours | Lectures | Première lecture | Lecture de sortie | Bit 3 |
+|---|---:|---:|---:|---:|---|
+| Ymir 52DA | 1 045 | 1 046 | 504 420 840 | 504 454 422 | 1 → 0 |
+| Ymir 52E2 | 12 856 | 12 857 | 504 454 446 | 504 866 062 | 0 → 1 |
+| m0boy 52DA | 2 110 | 2 111 | 60 863 303 | 60 926 711 | 1 → 0 |
+| m0boy 52E2 | 12 806 | 12 807 | 60 926 734 | 61 311 101 | 0 → 1 |
+
+Dans m0boy, le tour ordinaire dure **30 cycles** dans les deux boucles.
+Les seules exceptions suivent les IRQ 1 à 060052DC (tour 2 110, 138 cycles),
+7 à 060052E2 et 0 à 060052E4 (seconde boucle, tours 8 et 12 806,
+96 et 151 cycles). Le PPM de la trame 600 instrumentée est identique à
+celui de la campagne initiale après 9f99ab3.
+
+Les deux cycles manquants par tour correspondent aux dépendances MOV.W
+→ TST et MOV.L → ADD. Dans `sh2.c`, le chemin natif appelle la même
+fonction `sequential` que l’interpréteur. Le calcul commun part d’un
+cycle pour ces opérations, sans pénalité de dépendance. Le raccourci
+`wait_loop` ne couvre pas ces corps déportés (limite de six instructions).
+
+**Autre cause indépendante à traiter.** Entre les deux lectures de
+sortie, il s’écoule 384 390 cycles dans m0boy et 411 640 dans Ymir.
+Dans `saturn_devices.c`, le front VBlank de m0boy est fixé à
+224 × 1 716 = 384 384 cycles alors que `saturn_vdp.c` rend 240 lignes.
+Cela explique la durée active trop courte. Les 63 408 et 33 582 cycles
+de la première boucle mesurent seulement la portion de VBlank restante
+à l’entrée du test. Le compteur total masque une compensation partielle
+entre les deux boucles (+1 065 et −50 tours).
 
 ## Reprise 240p — parcours automatisé du menu Saturn
 
