@@ -179,9 +179,13 @@ puis aucune la suivante (relevé des deux `bsr` + `pctrace`).
 
 Le motif `0 puis 1` dans une même trame est exactement ce que produit le
 code ci-dessus quand il est exécuté d'un bout à l'autre ; la référence, elle,
-n'exécute qu'une des deux entrées par trame. Le sélecteur de mode est donc
-en amont de `06045144` (un autre chemin saute l'entrée A) ; c'est lui qu'il
-faut relever des deux côtés.
+n'exécute qu'une des deux entrées par trame. Le sélecteur est en amont :
+`06045134` fait `[GBR+109] += 1`, borne à 4 (`cmp/gt`, remise à 0) et
+`0604511c` boucle sur `[GBR+111]` tant qu'il est non nul avant d'atteindre
+ce compteur. Relever `060ffc6d` (compteur 0..4) et `060ffc6f` (drapeau
+d'attente) des deux côtés est la mesure qui manque : la référence doit
+incrémenter le compteur une fois par trame, deepeel deux fois une trame sur
+deux.
 
 **Le défaut du journal se déduit du tick.** Le nœud de préparation est mis
 en file à 1299 (`ctx+2=ff`) ; le runner ne le traite qu'à **1301** chez
