@@ -303,6 +303,21 @@ static int run(DpMachine *m)
             }
         }
     }
+    {   // DEEPEEL_SAT_INPUTONCE=1: compatibility option, run the input decoder once per frame.  The game's
+        // task lists walk the same decoder node twice in one frame (a double list walk); the second run reads
+        // the pad value latched after the frame edge and overwrites the first, so the diary handler sees A
+        // instead of B.  The reference runs the node once.  Skipped at the function entry, before any effect.
+        static int input_once = -2; if (input_once == -2) input_once = getenv("DEEPEEL_SAT_INPUTONCE") ? 1 : 0;
+        if (input_once && !s->runtime.state.in_slave && before == 0x06047e5cu) {
+            static unsigned long long last_cycles;
+            static int have_last;
+            const unsigned long long now = (unsigned long long)s->runtime.state.cycles;
+            // The game's double list walk calls the decoder twice within ~30k clocks; a real next-frame call is
+            // a full frame (~450k) later.  Skip only the duplicate, never a legitimate per-frame call.
+            if (have_last && now - last_cycles < 100000ull) { s->runtime.state.cpu.pc = s->runtime.state.cpu.pr; return 1; }
+            last_cycles = now; have_last = 1;
+        }
+    }
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
     s->alternate = 0;
     record_progress(s, previous);
@@ -838,7 +853,7 @@ void dp_saturn_prepare_playback(DpMachine *m)
     s->runtime.copy = NULL;
     s->handoff_capture = getenv("DEEPEEL_SAT_HANDOFF");
     s->fast_playback = !getenv("DP_SATURN_TRACE") && !getenv("DEEPEEL_SAT_WATCHPC") &&
-                       !getenv("DEEPEEL_SAT_HIST") && !getenv("DEEPEEL_SAT_PCHIT");
+                       !getenv("DEEPEEL_SAT_HIST") && !getenv("DEEPEEL_SAT_PCHIT") && !getenv("DEEPEEL_SAT_INPUTONCE");
 }
 
 int dp_saturn_handoff_pending(DpMachine *m)
@@ -1405,6 +1420,16 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
             fprintf(stderr, "wval frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x\n",
                     (unsigned long long)s->runtime.state.frame, slave, pc,
                     slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value);
+    }
+    {   // DEEPEEL_SAT_WATCHR=HEX_ADDR[:HEX_LEN]: log reads of a physical range (diagnostic)
+        static int64_t ra = -2, rl = 16; static int rinit = -1;
+        if (rinit < 0) { rinit = 0; const char *e = getenv("DEEPEEL_SAT_WATCHR");
+            if (e) { ra = (int64_t)strtoul(e, NULL, 16); const char *c = strchr(e, ':'); if (c) rl = strtol(c + 1, NULL, 16); } }
+        if (ra >= 0 && !write && (uint64_t)addr >= (uint64_t)ra && (uint64_t)addr < (uint64_t)ra + (uint64_t)rl)
+            fprintf(stderr, "rwatch frame=%llu cpu=%d pc=%08x pr=%08x R%u %08x -> %08x clock=%llu\n",
+                    (unsigned long long)s->runtime.state.frame, slave, pc,
+                    slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value,
+                    (unsigned long long)s->runtime.state.cycles);
     }
     const uint32_t physical = addr & 0x1fffffffu;
     if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&

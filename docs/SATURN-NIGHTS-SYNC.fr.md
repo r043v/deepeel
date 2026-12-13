@@ -1036,3 +1036,32 @@ consécutives (comme la référence) et faire lire au gestionnaire le B décodé
 à la trame du film 1301. Les pistes mesurées : la cadence des appels du
 décodeur `06047e5c` (deux appels groupés une trame sur deux) et le
 décalage d'une trame de la chaîne prepare → builder → gestionnaire.
+
+## Le double parcours de liste (trames 1296-2142)
+
+- **Racine confirmée du doublon.** Le décodeur `06047e5c` est appelé **deux
+  fois depuis le même nœud** (`r1=060d28f0`, nœud `0x060d28e0`) à chaque
+  tick logique, à ~26 000 cycles d'écart ; le processeur de tâches
+  `060451c2..e2` est lui-même invoqué deux fois par trame (2 × 5 listes).
+  Le premier appel lit la réponse SMPC de la trame précédente (B à 1302),
+  le second la réponse fraîche (A). Le gestionnaire `06049384` tourne après
+  le second et vide `0604952c`.
+- **Option de compatibilité `DEEPEEL_SAT_INPUTONCE=1`** (désactivée par
+  défaut, désactive la lecture rapide) : elle saute l'appel décodeur
+  dupliqué lorsque deux appels sont à moins de 100 000 cycles. Résultat
+  mesuré : le builder écrit `0604952c=1` à la trame 1304 et le gestionnaire
+  ne le remet à 0 qu'à la trame **2142** (au lieu de la même trame) ; le nom
+  reste « NIGHTS » sans `A` parasite.
+- **Il reste une barrière.** Même avec la liste valide, la saisie de nom ne
+  se confirme pas : l'appel « frais » qui porte le A de la trame 1432 est
+  celui que l'option saute, et le tick logique de deepeel tombe sur les
+  trames paires alors que le tick utile de la référence est impair (A
+  décodé à 1299, B à 1302). C'est la **parité du tick 30 Hz** qu'il faut
+  aligner, pas le flux d'entrée : les décalages `DP_TAS_PAD_SHIFT`
+  (±1, ±2) et les latences `DEEPEEL_SAT_PADLAG` (1-2) déplacent le
+  gestionnaire avec le pad et ne changent pas la valeur lue.
+- `DEEPEEL_SAT_VBLANK_OFFSET` (±5k à ±225k cycles) ne change pas la parité
+  du tick (les décodages restent sur les trames paires) ; les offsets
+  positifs dévient la séquence. `DEEPEEL_SAT_WATCHR=ADDR:LEN` permet de
+  lire la valeur réellement vue par le gestionnaire (`0604936c` lit bien
+  `0x0040` à la trame 1302 sans l'option).
