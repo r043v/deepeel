@@ -205,9 +205,16 @@ Corrections que ce relevé apporte :
 - `060ffc6f` est remis à zéro chaque trame par le BIOS (`0600493a` côté
   référence, `06004936` côté deepeel, décalage de 4 octets).
 
-Le correctif visé reste : **un appel au dispatcher par trame**, réparti comme
-la référence (entrée A une trame, entrée B la suivante) au lieu de deux
-appels groupés.
+Deux lectures restent possibles et la prochaine mesure doit les départager :
+soit une entrée directe en B (le jeu saute A), soit **le même couple A+B
+coupé par la frontière de trame** (A en fin de trame N, B au début de N+1),
+ce qui étiquetterait les deux appels dans deux trames différentes. Dans le
+second cas, seul l'**écart de phase du pompage** par rapport à la frontière
+sépare les deux moteurs, et c'est lui qu'il faut dater (phase de la boucle
+`06045134` à chaque appel, des deux côtés).
+
+Le correctif visé reste dans tous les cas : **un appel au dispatcher par
+trame**, réparti comme la référence au lieu de deux appels groupés.
 
 **Le défaut du journal se déduit du tick.** Le nœud de préparation est mis
 en file à 1299 (`ctx+2=ff`) ; le runner ne le traite qu'à **1301** chez
