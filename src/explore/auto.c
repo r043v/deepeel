@@ -738,6 +738,22 @@ static void start_inference(Inference *job, const char *exe, const char *rom,
     if (job->pid > 0) fprintf(stderr, "deepeel auto: static inference on merged coverage (%s)\n", dir);
 }
 
+// Lean snapshots can contain HIT1 and HDT1 before INF1. Older snapshots omit them.
+static int inference_header(FILE *f, size_t count) {
+    uint32_t hd[2];
+    while (fread(hd, sizeof *hd, 2, f) == 2 && hd[1] == count) {
+        if (hd[0] == 0x31464e49u) return 1;
+        if (hd[0] != 0x31544948u && hd[0] != 0x31544448u) return 0;
+        size_t bytes = count * sizeof(uint32_t);
+        while (bytes) {
+            long step = bytes > (1u << 30) ? (1l << 30) : (long)bytes;
+            if (fseek(f, step, SEEK_CUR)) return 0;
+            bytes -= step;
+        }
+    }
+    return 0;
+}
+
 static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
     if (job->pid <= 0) return 0;
     int status;
@@ -759,7 +775,7 @@ static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
     int valid = f && flags && inf && prov &&
         fread(hd, sizeof *hd, 2, f) == 2 && hd[0] == 0x31564f43u && hd[1] == un->n &&
         fread(flags, 1, un->n, f) == un->n &&
-        fread(hd, sizeof *hd, 2, f) == 2 && hd[0] == 0x31464e49u && hd[1] == un->n &&
+        inference_header(f, un->n) &&
         fread(inf, 1, un->n, f) == un->n &&
         fread(hd, sizeof *hd, 2, f) == 2 && hd[0] == 0x31565250u && hd[1] == un->n &&
         fread(prov, 1, un->n, f) == un->n;

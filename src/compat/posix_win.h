@@ -9,7 +9,7 @@
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/stat.h>
-int __cdecl _commit(int);
+_CRTIMP int __cdecl _commit(int);
 int __cdecl _mkdir(const char *);
 #define fsync _commit
 // POSIX rename replaces an existing destination (the live .frame/.st publication relies on it); the CRT's does not
@@ -54,9 +54,10 @@ long long getline(char **line, size_t *cap, FILE *f);
 int setenv(const char *name, const char *value, int overwrite);
 int unsetenv(const char *name);
 long sysconf(int name);
-int symlink(const char *target, const char *path);
 long long readlink(const char *path, char *buf, size_t n);
-unsigned alarm(unsigned seconds);
+void *dp_timer_start(unsigned seconds, volatile sig_atomic_t *stop);
+void dp_timer_stop(void *timer);
+char *dp_which(const char *name);
 // sigaction/sigemptyset over signal(): the campaign only installs a plain handler for SIGINT
 struct sigaction { void (*sa_handler)(int); int sa_flags; int sa_mask; };
 static inline int sigemptyset(int *m) { *m = 0; return 0; }

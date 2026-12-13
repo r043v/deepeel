@@ -7,6 +7,7 @@
 #ifdef DP_HAS_GUI
 #include <SDL.h>
 #include <unistd.h>
+#ifndef _WIN32
 static char decor_dir[64];
 // a private plugin directory holding only libdecor-cairo (LIBDECOR_PLUGIN_DIR); 1 when it is in place
 static int cairo_decor_only(void) {
@@ -24,16 +25,21 @@ static int cairo_decor_only(void) {
     }
     return 0;
 }
+#endif
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *tex; static int tw, th, dead, inited, sized, ask_w, ask_h; static Uint32 ask_t;   // sized: the size is the user's
 static int video(void) {   // SDL started on first use; 0: no window to be had
     if (dead) return 0;
     if (inited) return 1;
     inited = 1;
+#ifdef _WIN32
+    SDL_SetMainReady();
+#else
     const char *d = getenv("DISPLAY"), *w = getenv("WAYLAND_DISPLAY");
     if ((!d || !*d) && (!w || !*w)) { dead = 1; return 0; }
     // same minimal decoration as the --watch window: libdecor with its cairo plugin only. Its GTK plugin (picked when SDL runs
     // on the main thread) pulls libglycin, which segfaults. Without that plugin: X11, where the window manager draws the frame.
     if (w && *w && !cairo_decor_only()) { if (d && *d) SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11"); SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "0"); }
+#endif
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");   // the supervisor owns SIGINT/SIGTERM
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0 && (SDL_SetHint(SDL_HINT_VIDEODRIVER, ""), SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0)) { fprintf(stderr, "deepeel: live window unavailable: %s\n", SDL_GetError()); dead = 1; return 0; }
     return 1;
@@ -196,7 +202,9 @@ void dp_livewin_close(void) {
     if (ren) SDL_DestroyRenderer(ren);
     if (win) SDL_DestroyWindow(win);
     tex = NULL; ren = NULL; win = NULL;
+#ifndef _WIN32
     if (decor_dir[0]) { char link[128]; snprintf(link, sizeof link, "%s/libdecor-cairo.so", decor_dir); unlink(link); rmdir(decor_dir); decor_dir[0] = 0; unsetenv("LIBDECOR_PLUGIN_DIR"); }
+#endif
 }
 #else
 DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return DP_LIVEWIN_UNAVAILABLE; }

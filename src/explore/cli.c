@@ -114,11 +114,19 @@ const char *dp_cli_movie(const DpCli *x) {
     return x->tas[0];
 }
 
+#ifndef _WIN32
 static void on_time_limit(int sig) { (void)sig; dp_stop = 1; }
+#endif
 
 int dp_cli_run(const DpCli *x, const char *id, DpMachine *m, size_t rom_size, DpCoreConfig *c, DpCoreResult *r) {
+    dp_stop = 0;
     if (!c->snap_cov) c->snap_cov = x->cov;   // periodic coverage snapshot next to the final one
+#ifdef _WIN32
+    void *timer = x->time_limit ? dp_timer_start(x->time_limit, &dp_stop) : NULL;
+    if (x->time_limit && !timer) { fprintf(stderr, "deepeel: cannot start time limit timer\n"); return 0; }
+#else
     if (x->time_limit) { signal(SIGALRM, on_time_limit); alarm(x->time_limit); }
+#endif
     if (x->watch) {
         char title[64];
         snprintf(title, sizeof title, "deepeel %s watch", id);
@@ -129,6 +137,11 @@ int dp_cli_run(const DpCli *x, const char *id, DpMachine *m, size_t rom_size, Dp
         dp_fbwatch_start(title);
     }
     const int ok = dp_core_explore_cli(m, rom_size, c, r, x->summary ? x->summary : x->text ? x->text : x->cov);
+#ifdef _WIN32
+    dp_timer_stop(timer);
+#else
+    if (x->time_limit) alarm(0);
+#endif
     if (x->watch) dp_fbwatch_stop();
     if (x->watch_dump && dp_fb_dump_ppm(x->watch_dump)) fprintf(stderr, "deepeel: no frame to dump\n");
     return ok;

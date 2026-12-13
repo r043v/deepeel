@@ -75,6 +75,9 @@ char *du_self_exe(void) {
     buf[n] = 0; return strdup(buf);
 }
 char *du_which(const char *name) {
+#ifdef _WIN32
+    return dp_which(name);
+#else
     if (strchr(name, '/')) return access(name, X_OK) ? NULL : du_resolve(name);
     const char *p = getenv("PATH"); if (!p) return NULL;
     char *dup = strdup(p), *save = NULL, *r = NULL;
@@ -83,6 +86,7 @@ char *du_which(const char *name) {
         if (!access(t, X_OK) && du_is_file(t)) r = strdup(t);
     }
     free(dup); return r;
+#endif
 }
 int du_is_dir(const char *p) { struct stat s; return !stat(p, &s) && S_ISDIR(s.st_mode); }
 int du_is_file(const char *p) { struct stat s; return !stat(p, &s) && S_ISREG(s.st_mode); }

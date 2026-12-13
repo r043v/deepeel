@@ -2081,7 +2081,9 @@ static int cmd_saturn(int argc, char **argv)
                     perror(boot_cache);
                     ready = 0;
                 } else {
-                    const char *id = dp_sha256_file_hex("/proc/self/exe", build_id) ? build_id : NULL;
+                    char *exe = du_self_exe();
+                    const char *id = exe && dp_sha256_file_hex(exe, build_id) ? build_id : NULL;
+                    free(exe);
                     if (!id) fprintf(stderr, "deepeel saturn: executable fingerprint unavailable, bypassing boot cache\n");
                     ready = dp_saturn_boot_cached(m, boot_cache, id, saturn_capture_cancelled, &hit);
                     if (ready) fprintf(stderr, "deepeel saturn: boot cache %s\n", hit ? "hit" : "miss");

@@ -1,6 +1,8 @@
 // Windows only (see posix_win.h): the POSIX calls the sources use, over the Win32 API.
 #ifdef _WIN32
 #include <windows.h>
+#include <poll.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <string.h>
@@ -45,9 +47,42 @@ long sysconf(int name) {
     SYSTEM_INFO si; GetSystemInfo(&si);
     return name == 84 ? (long)si.dwNumberOfProcessors : (long)si.dwPageSize;
 }
-int symlink(const char *target, const char *path) { (void)target; (void)path; return -1; }
-long long readlink(const char *path, char *buf, size_t n) { (void)path; (void)buf; (void)n; return -1; }
-unsigned alarm(unsigned seconds) { (void)seconds; return 0; }
+static char *slashes(char *s) {
+    if (s) for (char *p = s; *p; ++p) if (*p == '\\') *p = '/';
+    return s;
+}
+
+long long readlink(const char *path, char *buf, size_t n) {
+    if (strcmp(path, "/proc/self/exe")) { errno = EINVAL; return -1; }
+    DWORD len = GetModuleFileNameA(NULL, buf, (DWORD)n);
+    if (!len || len >= n) { errno = len ? ENAMETOOLONG : ENOENT; return -1; }
+    slashes(buf);
+    return len;
+}
+
+char *dp_which(const char *name) {
+    const char *path = getenv("PATH");
+    char buf[PATH_MAX];
+    if (!path || !*path) return NULL;
+    DWORD len = SearchPathA(path, name, ".exe", sizeof buf, buf, NULL);
+    return len && len < sizeof buf ? strdup(slashes(buf)) : NULL;
+}
+
+// MinGW's CRT has no SIGALRM. Wait for any running callback before returning to the caller.
+static VOID CALLBACK stop_timer(void *context, BOOLEAN fired) {
+    (void)fired;
+    *(volatile sig_atomic_t *)context = 1;
+}
+void *dp_timer_start(unsigned seconds, volatile sig_atomic_t *stop) {
+    HANDLE timer;
+    if (seconds > (INFINITE - 1) / 1000 ||
+        !CreateTimerQueueTimer(&timer, NULL, stop_timer, (void *)stop, seconds * 1000, 0, WT_EXECUTEONLYONCE))
+        return NULL;
+    return timer;
+}
+void dp_timer_stop(void *timer) {
+    if (timer) DeleteTimerQueueTimer(NULL, timer, INVALID_HANDLE_VALUE);
+}
 #endif
 
 #ifdef _WIN32
@@ -109,9 +144,7 @@ long long pwrite(int fd, const void *buf, size_t n, long long off) {
     return put;
 }
 char *realpath(const char *path, char *out) {
-    char *r = _fullpath(out, path, out ? 4096 : 0);
-    if (!out) r = _fullpath(NULL, path, 0);
-    return r;
+    return slashes(_fullpath(out, path, out ? PATH_MAX : 0));
 }
 int posix_fallocate(int fd, long long off, long long len) { return _chsize_s(fd, off + len) ? -1 : 0; }
 // SIGINT between processes: a named event per process; each process runs a thread (started at load) that raises SIGINT when it fires.
@@ -173,7 +206,7 @@ int glob(const char *pat, int flags, int (*err)(const char *, int), glob_t *g) {
     // a wildcard in an inner component (dir/*/snaps/*.state): expand recursively one level at a time
     char *star = strpbrk(dir, "*?");
     if (star && sl && star < sl) {
-        char head[MAX_PATH]; size_t hl = (size_t)(star - dir);
+        size_t hl = (size_t)(star - dir);
         while (hl && dir[hl - 1] != '/' && dir[hl - 1] != '\\') hl--;
         char comp[MAX_PATH]; const char *ce = strpbrk(star, "/\\");
         snprintf(comp, sizeof comp, "%.*s%.*s", (int)hl, dir, (int)(ce - dir - (long)hl), dir + hl);
@@ -206,7 +239,38 @@ int glob(const char *pat, int flags, int (*err)(const char *, int), glob_t *g) {
     return g->gl_pathc ? 0 : GLOB_NOMATCH;
 }
 void globfree(glob_t *g) { for (size_t i = 0; i < g->gl_pathc; i++) free(g->gl_pathv[i]); free(g->gl_pathv); g->gl_pathv = NULL; g->gl_pathc = 0; }
-int poll(struct pollfd *fds, unsigned long n, int timeout) { (void)fds; (void)n; Sleep(timeout > 0 ? (DWORD)timeout : 0); return 0; }
+int dp_named_reader(const char *name) {
+    HANDLE h = CreateNamedPipeA(name, PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        1, 0, 1 << 20, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) { errno = EIO; return -1; }
+    int fd = _open_osfhandle((intptr_t)h, _O_RDONLY | _O_BINARY);
+    if (fd < 0) CloseHandle(h);
+    return fd;
+}
+
+// The reference reader polls byte pipes only. An unconnected server is still waiting for its first writer.
+int poll(struct pollfd *fds, unsigned long n, int timeout) {
+    ULONGLONG start = GetTickCount64();
+    for (;;) {
+        int ready = 0;
+        for (unsigned long i = 0; i < n; ++i) {
+            fds[i].revents = 0;
+            if (fds[i].fd < 0) continue;
+            DWORD bytes;
+            if (PeekNamedPipe((HANDLE)_get_osfhandle(fds[i].fd), NULL, 0, NULL, &bytes, NULL)) {
+                if (bytes) fds[i].revents = fds[i].events & POLLIN;
+            } else {
+                DWORD err = GetLastError();
+                if (err == ERROR_BROKEN_PIPE || err == ERROR_PIPE_NOT_CONNECTED) fds[i].revents = POLLHUP;
+                else if (err != ERROR_PIPE_LISTENING && err != ERROR_BAD_PIPE) { errno = EIO; return -1; }
+            }
+            if (fds[i].revents) ++ready;
+        }
+        if (ready || (timeout >= 0 && GetTickCount64() - start >= (DWORD)timeout)) return ready;
+        Sleep(1);
+    }
+}
 // waitpid over a table of process handles registered by dp_spawn (pid -> handle)
 extern HANDLE dp_proc_handle(int pid);
 extern void dp_proc_forget(int pid);
@@ -254,7 +318,7 @@ static void quote_arg(char **dst, size_t *cap, size_t *len, const char *a) {
     for (size_t i = 0; i < t; i++) *o++ = '\\';
     *o++ = '"'; *o++ = ' '; *len = (size_t)(o - *dst);
 }
-int dp_spawn(char *const *argv, char *const *envp, const char *cwd, const char *log, int *capfd, int background) {
+static int spawn_process(char *const *argv, char *const *envp, const char *cwd, const char *log, int *capfd, int background, int merge_err) {
     InitOnceExecuteOnce(&g_ponce, p_init, NULL, NULL);
     char *cmd = NULL; size_t cap = 0, len = 0;
     for (char *const *a = argv; *a; a++) quote_arg(&cmd, &cap, &len, *a);
@@ -264,7 +328,7 @@ int dp_spawn(char *const *argv, char *const *envp, const char *cwd, const char *
     HANDLE out = INVALID_HANDLE_VALUE, rd = NULL;
     if (log) out = CreateFileA(log, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     else if (capfd) { if (!CreatePipe(&rd, &out, &sa, 0)) { free(cmd); return -1; } SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0); }
-    if (out != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = out; si.hStdError = out; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); }
+    if (out != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = out; si.hStdError = merge_err ? out : GetStdHandle(STD_ERROR_HANDLE); si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); }
     char *env = NULL;
     if (envp) {   // a double-NUL block, sorted as Windows wants it is not required in practice
         size_t n = 1; for (char *const *e = envp; *e; e++) n += strlen(*e) + 1;
@@ -282,6 +346,12 @@ int dp_spawn(char *const *argv, char *const *envp, const char *cwd, const char *
     if (g_nproc < 1024) { g_proc[g_nproc].pid = (int)pi.dwProcessId; g_proc[g_nproc++].h = pi.hProcess; } else CloseHandle(pi.hProcess);
     LeaveCriticalSection(&g_pmu);
     return (int)pi.dwProcessId;
+}
+int dp_spawn(char *const *argv, char *const *envp, const char *cwd, const char *log, int *capfd, int background) {
+    return spawn_process(argv, envp, cwd, log, capfd, background, 1);
+}
+int dp_spawn_scout(char *const *argv, const char *cwd, int *capfd) {
+    return spawn_process(argv, NULL, cwd, NULL, capfd, 0, 0);
 }
 int getrusage(int who, struct rusage *r) {
     (void)who; FILETIME c, e, k, u;

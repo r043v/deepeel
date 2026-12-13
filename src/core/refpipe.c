@@ -86,11 +86,22 @@ int dp_desync_ingest(int argc, char **argv) {
         else { fprintf(stderr, "ingest: unexpected %s\n", argv[i]); return 2; }
     }
     if (!pipe_path || !out) { fprintf(stderr, "usage: deepeel desync ingest PIPE OUT.dsy [--first N] [--last N] [--feed FEED] [--aligned] [--screen-as NAME] [--timeout S] [-- PRODUCER ARGS...]\n"); return 2; }
+#ifdef _WIN32
+    char endpoint[128];
+    if (strncmp(pipe_path, "\\\\.\\pipe\\", 9)) {
+        if (cmd < 0) { fprintf(stderr, "ingest: expected a Windows named pipe or -- PRODUCER\n"); return 2; }
+        snprintf(endpoint, sizeof endpoint, "\\\\.\\pipe\\deepeel-%lu", (unsigned long)getpid());
+        pipe_path = endpoint;
+    }
+    Pipe p = { dp_named_reader(pipe_path), timeout, 0, 0 };
+    if (p.fd < 0) { perror("ingest: named pipe"); return 2; }
+#else
     unlink(pipe_path);
     if (mkfifo(pipe_path, 0600)) { perror("ingest: mkfifo"); return 2; }
     Pipe p = { open(pipe_path, O_RDONLY | O_NONBLOCK), timeout, 0, 0 };   // opened before the producer: its open of the write end succeeds at once
     if (p.fd < 0) { perror("ingest: open"); return 2; }
     fcntl(p.fd, F_SETPIPE_SZ, 1 << 20);   // best effort: a whole frame fits
+#endif
     DpMdRefFeed *feed = feed_path ? dp_md_ref_feed_open(feed_path, 0) : NULL;
     if (feed_path && !feed) { fprintf(stderr, "ingest: cannot open the feed %s\n", feed_path); return 2; }
     DpScrWriter *scr = dp_scr_open_env();
@@ -101,9 +112,13 @@ int dp_desync_ingest(int argc, char **argv) {
     if (cmd >= 0 && cmd < argc) {
         setenv("DEEPEEL_REF_PIPE", pipe_path, 1);
         if (feed || scr) setenv("DEEPEEL_REF_SCREEN", "1", 1);
+#ifdef _WIN32
+        pid_t pid = dp_spawn(argv + cmd, NULL, NULL, NULL, NULL, 0);
+#else
         pid_t pid = fork();
         if (pid == 0) { setpgid(0, 0); execvp(argv[cmd], argv + cmd); perror(argv[cmd]); _exit(127); }
-        if (pid < 0) { perror("ingest: fork"); return 2; }
+#endif
+        if (pid < 0) { perror("ingest: spawn"); close(p.fd); return 2; }
         p.producer = g_child = pid;
         signal(SIGTERM, on_term); signal(SIGINT, on_term);
     }
@@ -172,7 +187,10 @@ done:
     // a complete stream is the success criterion: an emulator that kills itself at shutdown (BizHawk, 137) is not a failure
     if (!rc && p.producer && wait_producer(&p, &prc) && prc) fprintf(stderr, "ingest: stream complete; the producer then exited %d\n", prc);
     else if (rc && p.producer > 0 && !p.exited) { waitpid(p.producer, NULL, 0); }
-    free(buf); free(px); free(tile); close(p.fd); unlink(pipe_path);
+    free(buf); free(px); free(tile); close(p.fd);
+#ifndef _WIN32
+    unlink(pipe_path);
+#endif
     return rc;
 }
 
@@ -188,9 +206,15 @@ int dp_refout_wants_screen(void) { const char *e = getenv("DEEPEEL_REF_SCREEN");
 DpRefOut *dp_refout_open(void) {
     const char *path = getenv("DEEPEEL_REF_PIPE");
     if (!path || !*path) return NULL;
+#ifdef _WIN32
+    int fd = open(path, O_WRONLY | O_BINARY);
+#else
     int fd = open(path, O_WRONLY);
+#endif
     if (fd < 0) { perror("refpipe: open"); return NULL; }
+#ifndef _WIN32
     signal(SIGPIPE, SIG_IGN);   // a reader that left is a write error, not a signal death
+#endif
     DpRefOut *o = calloc(1, sizeof *o);
     if (!o || !write_all(fd, "DRP1", 4)) { free(o); close(fd); return NULL; }
     o->fd = fd; return o;

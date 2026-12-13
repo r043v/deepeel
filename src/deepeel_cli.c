@@ -69,30 +69,38 @@ static int write_file_atomic(const char *path, const void *data, size_t n) {
 // m0boy built).  Its pipe carries records of u32 tag, u32 length, bytes (m0boy's m0_partial_cov.h): the code it had to
 // interpret goes to REPORT, its screen to SCREEN for the live window, the states it reached to SNAPDIR.
 static int cmd_scout_run(char **a) {
-#ifdef _WIN32
-    (void)a; fprintf(stderr, "deepeel: native scouts need the m0boy build toolchain, not available on Windows\n"); return 1;
-#else
     const char *snaps = a[2], *screen = a[3], *report = a[4];
     char *binary = realpath(a[0], NULL), *states = realpath(a[1], NULL);   // the game runs from inside SNAPDIR
     if (!binary || !states) { perror(binary ? a[1] : a[0]); free(binary); free(states); return 1; }
     int fd[2];
+#ifdef _WIN32
+    // The Windows worker receives a binary stdout pipe; stderr remains a diagnostic stream.
+    const char *n = "1";
+#else
     if (pipe(fd)) { perror("pipe"); return 1; }
     const pid_t pid = fork();
     if (pid < 0) { perror("fork"); return 1; }
     if (!pid) {
         close(fd[0]);
         char n[16]; snprintf(n, sizeof n, "%d", fd[1]);
+#endif
         setenv("M0_SCOUT_FD", n, 1); setenv("M0_TRAIN_STATES", states, 1);
         // Give the game time to leave menus between snapshot restores.
         setenv("M0_TRAIN_FRAMES", "1800", 0);
         setenv("M0_SCOUT_SECS", a[5], 1); setenv("M0_TRAIN_SEED", a[6], 1);
         setenv("M0_TURBO", "1", 1); setenv("SDL_VIDEODRIVER", "dummy", 1); setenv("SDL_AUDIODRIVER", "dummy", 1);
+#ifdef _WIN32
+    char *av[] = { binary, NULL };
+    const pid_t pid = dp_spawn_scout(av, snaps, fd);
+    if (pid < 0 || fd[0] < 0) { fprintf(stderr, "scout: cannot start %s\n", binary); return 1; }
+#else
         if (chdir(snaps)) _exit(126);   // whatever the game writes stays in the campaign
         execl(binary, binary, (char *)NULL);
         perror(binary);
         _exit(127);
     }
     close(fd[1]);
+#endif
     FILE *out = fopen(report, "a");
     uint8_t *data = NULL;
     size_t room = 0;
@@ -123,7 +131,6 @@ static int cmd_scout_run(char **a) {
     fprintf(stderr, "scout: %u instructions, %u states\n", found, saved);
     free(binary); free(states);
     return !records ? 1 : WIFEXITED(st) ? WEXITSTATUS(st) : 1;
-#endif
 }
 
 // DOS has no x86 recompiler yet: its native chain is a host that embeds the same DOS machine the explorer runs.
@@ -139,7 +146,11 @@ static const char *dos_host_path(void) {
     if (!self) return NULL;
     char *slash = strrchr(self, '/');
     if (slash) *slash = 0;
+#ifdef _WIN32
+    snprintf(beside, sizeof beside, "%s/dos_native_host.exe", self);
+#else
     snprintf(beside, sizeof beside, "%s/dos_native_host", self);
+#endif
     free(self);
     return access(beside, R_OK) == 0 ? beside : NULL;
 }
@@ -154,21 +165,39 @@ static int build_dos_host(const char *rom, const char *name, const char *outdir)
     snprintf(out, sizeof out, "%s/build", outdir);
     snprintf(rel, sizeof rel, "%s/%s-pc-release", out, name);
     if (!du_mkdir_p(rel)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+#ifdef _WIN32
+    const char *launcher = "run.cmd";
+    snprintf(file, sizeof file, "%s/dos_native_host.exe", rel);
+#else
+    const char *launcher = "./run.sh";
     snprintf(file, sizeof file, "%s/dos_native_host", rel);
+#endif
     if (!du_write_file(file, hb, hn) || chmod(file, 0755)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
     const char *base = strrchr(rom, '/'); base = base ? base + 1 : rom;
     snprintf(file, sizeof file, "%s/%s", rel, base);
     if (!du_write_file(file, rb, rn)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
+#ifdef _WIN32
+    size_t j = 0;
+    for (const char *c = base; *c; ++c) {
+        if (j + 2 >= sizeof q) { free(hb); free(rb); return 1; }
+        if (*c == '%') q[j++] = '%';
+        q[j++] = *c;
+    }
+    q[j] = 0;
+    snprintf(script, sizeof script, "@echo off\r\nsetlocal DisableDelayedExpansion\r\ncd /d \"%%~dp0\" || exit /b 1\r\ndos_native_host.exe \"%s\" %%*\r\n", q);
+    snprintf(file, sizeof file, "%s/run.cmd", rel);
+#else
     snprintf(script, sizeof script,
              "#!/bin/sh\ncd \"$(dirname \"$0\")\" && exec ./dos_native_host %s \"$@\"\n",
              dp_shquote(base, q, sizeof q));
     snprintf(file, sizeof file, "%s/run.sh", rel);
+#endif
     if (!du_write_file(file, script, strlen(script)) || chmod(file, 0755)) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
     snprintf(file, sizeof file, "%s/README.txt", rel);
     snprintf(script, sizeof script,
-             "%s - DOS native host built by deepeel\n\nRun: ./run.sh [--steps N | --frames N]\n"
+             "%s - DOS native host built by deepeel\n\nRun: %s [--steps N | --frames N]\n"
              "The host embeds deepeel's DOS machine (MZ/COM real mode, flat LE/DPMI); the program runs interpreted\n"
-             "because m0boy has no x86 recompiler yet. Counts are observations of this tool.\n", name);
+             "because m0boy has no x86 recompiler yet. Counts are observations of this tool.\n", name, launcher);
     if (!du_write_file(file, script, strlen(script))) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
     fprintf(stderr, "deepeel: DOS native host and program packed into %s/\n", rel);
     free(hb); free(rb);
@@ -213,6 +242,14 @@ int main(int argc, char **argv) {
         const int child = m0recomp_child(argc, argv);
         if (child >= 0) return child;
     }
+#ifdef _WIN32
+    // The parsers share POSIX path splitting. Leave the recompiler worker's argv untouched.
+    for (int i = 0; i < argc; ++i) {
+        if (!strcmp(argv[i], "--")) break;
+        if (!strncmp(argv[i], "\\\\.\\", 4) || !strncmp(argv[i], "\\\\?\\", 4)) continue;
+        for (char *p = argv[i]; *p; ++p) if (*p == '\\') *p = '/';
+    }
+#endif
     if (argc == 9 && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2);
     if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
     deepeel_after_campaign(build_recompiled);

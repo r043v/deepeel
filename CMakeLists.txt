@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.587.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.588.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -27,19 +27,27 @@ endif()
 
 if(WIN32)   # the mingw build: POSIX shims, on the include path of this build alone (the Linux build is untouched)
   set(DEEPEEL_WIN_PREFIX "" CACHE PATH "prefix holding the cross-built lz4 and libarchive (include/, lib/)")
-  include_directories(BEFORE ${PROJECT_SOURCE_DIR}/src/compat ${DEEPEEL_WIN_PREFIX}/include)
+  if(DEEPEEL_WIN_PREFIX)
+    list(PREPEND CMAKE_FIND_ROOT_PATH "${DEEPEEL_WIN_PREFIX}")
+    list(PREPEND CMAKE_PREFIX_PATH "${DEEPEEL_WIN_PREFIX}")
+  endif()
+  include_directories(BEFORE ${PROJECT_SOURCE_DIR}/src/compat)
+  set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+  add_compile_definitions(LIBARCHIVE_STATIC)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-include${PROJECT_SOURCE_DIR}/src/compat/posix_win.h>)
-endif()
-find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
-  pkg_check_modules(SDL2 QUIET sdl2)
 endif()
 if(WIN32)   # mingw: the cross SDL2, statically (its headers and libraries, not the host's); a console program, SDL's main stays out of the way
   set(SDL2_FOUND TRUE)
-  set(SDL2_INCLUDE_DIRS /usr/x86_64-w64-mingw32/include/SDL2)
-  set(SDL2_LIBRARIES /usr/x86_64-w64-mingw32/lib/libSDL2.a -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lcfgmgr32 -lrpcrt4 -lws2_32)
+  find_path(SDL2_INCLUDE_DIRS SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+  find_library(DP_SDL2_STATIC NAMES libSDL2.a REQUIRED)
+  set(SDL2_LIBRARIES ${DP_SDL2_STATIC} -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lcfgmgr32 -lrpcrt4 -lws2_32)
   add_compile_definitions(SDL_MAIN_HANDLED)
   add_link_options(-static)   # no DLL next to the exe: libgcc, winpthread and the rest are inside
+else()
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(SDL2 QUIET sdl2)
+  endif()
 endif()
 option(BUILD_GUI "Build the SDL2 live viewer" ON)
 
@@ -99,9 +107,9 @@ include(${M0BOY_DIR}/cmake/gb_variants.cmake)
 set(DP_GBL_VARIANTS "${M0BOY_GB_SHAPES}"
     CACHE STRING "cartridge shapes compiled into the machine (MBC:ERAM)")
 
-find_program(DP_OBJCOPY objcopy)
-find_program(DP_NM nm)
-find_program(DP_AR ar)
+set(DP_OBJCOPY "${CMAKE_OBJCOPY}")
+set(DP_NM "${CMAKE_NM}")
+set(DP_AR "${CMAKE_AR}")
 if(NOT DP_OBJCOPY OR NOT DP_NM OR NOT DP_AR)
   message(FATAL_ERROR "binutils (objcopy, nm, ar) are required to build the machine instances")
 endif()
@@ -286,6 +294,7 @@ add_library(deepeel_profiles STATIC src/core/platforms.c
   src/profiles/gp32.c
   src/profiles/sega8.c
   src/profiles/msx.c)
+target_link_libraries(deepeel_profiles PRIVATE m0boy_saturn_runtime)  # saturn_physical
 target_include_directories(deepeel_profiles PUBLIC src PRIVATE
   ${M0BOY_DIR}/targets/sg1000/runtime ${M0BOY_DIR}/targets/saturn/runtime)   # headers only (z80.h, saturn.h)
 
@@ -315,7 +324,7 @@ add_library(deepeel_core STATIC
   src/core/dsy_reader.c
   src/core/desync_watch.c
   src/core/desync_src.c
-  $<IF:$<BOOL:${WIN32}>,src/compat/refpipe_win.c,src/core/refpipe.c>
+  src/core/refpipe.c
   src/core/zfile.c
   src/core/dppng.c
   src/core/dpmasks.c
@@ -367,7 +376,9 @@ add_library(deepeel_core STATIC
   src/gui/windows.c
 )
 find_package(Threads REQUIRED)
-find_library(LZ4_LIB lz4 REQUIRED) # fast state compression for the exploration spool
+find_library(LZ4_LIB lz4 REQUIRED)
+find_path(DP_LZ4_INCLUDE lz4.h REQUIRED)
+target_include_directories(deepeel_core PUBLIC "${DP_LZ4_INCLUDE}") # fast state compression for the exploration spool
 find_package(ZLIB REQUIRED) # PNG maps and snapshots: compressed image and zTXt chunks
 if(WIN32)
   target_sources(deepeel_core PRIVATE src/compat/posix_win.c)
@@ -375,7 +386,6 @@ endif()
 target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
 target_link_libraries(dp_mdmach_lib PUBLIC deepeel_core)   # the V-int diagnostic writer uses the shared DSY writer
 target_compile_definitions(deepeel_core PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
-target_compile_definitions(deepeel_core PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_core PUBLIC
   src include ${GEN} ${DP_GBL_RUNTIME} ${SDL2_INCLUDE_DIRS})
 if(SDL2_FOUND AND BUILD_GUI)
@@ -385,15 +395,22 @@ endif()
 
 add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/core/tasopen.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c src/dasm.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
 target_compile_definitions(deepeel_lib PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
-target_compile_definitions(deepeel_lib PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms")
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
 add_executable(deepeel src/deepeel_cli.c)
-target_compile_definitions(deepeel_core PRIVATE DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
 # DOS has no recompiler: its native chain ships a host that embeds the same DOS machine as the explorer.
 add_executable(dos_native_host tools/dos_native_host.c)
 target_link_libraries(dos_native_host PRIVATE deepeel_ws deepeel_core m)
-target_compile_definitions(deepeel PRIVATE DP_DOS_HOST_PATH="$<TARGET_FILE:dos_native_host>")
+if(WIN32)
+  enable_language(RC)
+  foreach(host deepeel dos_native_host)
+    target_sources(${host} PRIVATE src/compat/deepeel.rc)
+    set_property(SOURCE src/compat/deepeel.rc PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/compat/deepeel.manifest")
+  endforeach()
+else()
+  target_compile_definitions(deepeel_core PRIVATE DP_FIRMWARE_DIR="${M0BOY_DIR}/roms" DP_DESYNC_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/tools")
+  target_compile_definitions(deepeel PRIVATE DP_DOS_HOST_PATH="$<TARGET_FILE:dos_native_host>")
+endif()
 add_dependencies(deepeel dos_native_host)
 target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)   # the compiler-only build driver, on both systems
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)

@@ -1,6 +1,8 @@
 # deepeel
 
 *English version: [README.md](README.md).*
+[Installation et compilation sous Windows](docs/WINDOWS.fr.md)
+
 
 ![deepeel](deepeel.live.coverage.png)
 

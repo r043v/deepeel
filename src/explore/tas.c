@@ -500,7 +500,19 @@ int dp_tas_find_cgb_bios(DpTas *t, const char *rom_path, char *out, size_t outsz
         snprintf(dir, sizeof dir, "%s/.local/share/deepeel", home);
         if (find_cgb_bios(t, dir, 2, out, outsz)) return 1;
     }
+#ifdef _WIN32
+    char exe[4096];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) return 0;
+    exe[n] = 0;
+    char *exe_slash = strrchr(exe, '/');
+    if (!exe_slash) return 0;
+    *exe_slash = 0;
+    snprintf(dir, sizeof dir, "%s/roms", exe);
+    return find_cgb_bios(t, dir, 2, out, outsz);
+#else
     return find_cgb_bios(t, DP_FIRMWARE_DIR, 2, out, outsz);
+#endif
 }
 
 // The one console left where a BIOS file is mandatory: a Gambatte CGB movie runs through the boot ROM.  An HLE of

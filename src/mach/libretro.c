@@ -44,6 +44,9 @@ typedef void (*poll_cb)(void);
 typedef int16_t (*input_cb)(unsigned, unsigned, unsigned, unsigned);
 
 struct DpLibretro {
+#ifdef _WIN32
+    char temp_path[MAX_PATH];
+#endif
     void *h;
     char name[64];
     unsigned long long frames;
@@ -148,20 +151,37 @@ static void seterr(char *err, size_t n, const char *fmt, const char *a) {
 DpLibretro *dp_lr_open_copy(const char *core_path, char *err, size_t errn) {
     FILE *in = fopen(core_path, "rb");
     if (!in) { seterr(err, errn, "libretro: cannot read %s", core_path); return NULL; }
+#ifdef _WIN32
+    char dir[MAX_PATH], tmp[MAX_PATH];
+    DWORD len = GetTempPathA(sizeof dir, dir);
+    if (!len || len >= sizeof dir || !GetTempFileNameA(dir, "dpc", 0, tmp)) {
+        fclose(in); seterr(err, errn, "libretro: %s", "cannot create a temporary copy"); return NULL;
+    }
+    FILE *out = fopen(tmp, "wb");
+#else
     char tmp[] = "/tmp/dpcore_XXXXXX";
     int fd = mkstemp(tmp);
     if (fd < 0) { fclose(in); seterr(err, errn, "libretro: %s", "cannot create a temporary copy"); return NULL; }
     FILE *out = fdopen(fd, "wb");
+    if (!out) close(fd);
+#endif
     char buf[65536];
     size_t n;
     int ok = out != NULL;
     while (ok && (n = fread(buf, 1, sizeof buf, in)) > 0)
         if (fwrite(buf, 1, n, out) != n) ok = 0;
+    if (ferror(in)) ok = 0;
     fclose(in);
-    if (out) fclose(out);
+    if (out && fclose(out)) ok = 0;
     DpLibretro *lr = ok ? dp_lr_open(tmp, err, errn) : NULL;
     if (!ok) seterr(err, errn, "libretro: %s", "copy failed");
-    unlink(tmp); // the mapping stays valid after dlopen
+#ifdef _WIN32
+    // Windows keeps a loaded DLL locked until FreeLibrary.
+    if (lr) strcpy(lr->temp_path, tmp);
+    else unlink(tmp);
+#else
+    unlink(tmp);
+#endif
     return lr;
 }
 
@@ -250,6 +270,9 @@ void dp_lr_close(DpLibretro *lr) {
         lr->r_deinit();
         dlclose(lr->h);
     }
+#ifdef _WIN32
+    if (*lr->temp_path) unlink(lr->temp_path);
+#endif
     free(lr->rom);
     free(lr);
 }

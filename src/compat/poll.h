@@ -1,4 +1,4 @@
-// Windows only: poll() over WaitForMultipleObjects/select is not needed by the campaign; refpipe (desync reference pipes) stays Linux.
+// Windows byte-pipe polling for the reference reader.
 #ifndef DP_COMPAT_POLL_H
 #define DP_COMPAT_POLL_H
 #define POLLIN 1

@@ -942,8 +942,7 @@ cleanup:
     return ok;
 }
 
-static volatile sig_atomic_t core_cli_interrupted;
-static void core_cli_sigint(int sig) { (void)sig; core_cli_interrupted = 1; }
+static void core_cli_sigint(int sig) { (void)sig; dp_stop = 1; }
 
 int dp_core_explore_cli(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg,
                         DpCoreResult *out, const char *output_hint) {
@@ -969,12 +968,11 @@ int dp_core_explore_cli(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg,
     struct sigaction act = {0}, old;
     act.sa_handler = core_cli_sigint;
     sigemptyset(&act.sa_mask);
-    core_cli_interrupted = 0;
     if (sigaction(SIGINT, &act, &old) != 0) { perror("deepeel: cannot install SIGINT handler"); return 0; }
-    local.stop_requested = &core_cli_interrupted;
+    local.stop_requested = &dp_stop;
     if (local.campaign && !local.max_secs && !local.max_total) local.max_secs = 120;   // the phase-1 bound defaults to two minutes, halt 1
     int ok = dp_core_explore(m, rom_size, &local, out);
-    if (ok && local.campaign && out->saved && !core_cli_interrupted) {
+    if (ok && local.campaign && out->saved && !dp_stop) {
         // Phase 2 of the validated recipe (Zelda: -31% unknown, +3 024 naturals, +14 348 copy bytes): the
         // same state dir, --resume --unbounded, to SIGINT or exhaustion.  The coverage arrays come back
         // OR-ed from the state dir, so phase 2's report already reads the whole campaign.

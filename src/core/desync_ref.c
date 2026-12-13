@@ -22,7 +22,18 @@ static char *lua_quote(const char *s) {
     JBuf b = {0}; jb_str(&b, s); return b.p;
 }
 static char *slurp_tool(const char *name) {
-    char *p = du_fmt("%s/%s", DP_DESYNC_TOOLS, name); size_t n; uint8_t *d = du_read_file(p, &n);
+    char *exe = du_self_exe();
+    if (!exe) return NULL;
+    char *dir = du_dirname(exe);
+    char *p = du_fmt("%s/tools/%s", dir, name);
+    free(dir); free(exe);
+#ifdef DP_DESYNC_TOOLS
+    if (access(p, R_OK)) {
+        free(p);
+        p = du_fmt("%s/%s", DP_DESYNC_TOOLS, name);
+    }
+#endif
+    size_t n; uint8_t *d = du_read_file(p, &n);
     if (!d) fprintf(stderr, "%s\n", du_err);
     free(p); return (char *)d;
 }
