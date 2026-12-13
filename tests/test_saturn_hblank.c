@@ -39,6 +39,20 @@ int main(void)
         if (s->state.irq_pending & (1u << 4)) { t1n++; s->state.irq_pending &= ~(1u << 4); }
     }
     if (t0n != 1 || t1n != 263) { printf("FAIL timers t0=%u t1=%u (want 1, 263)\n", t0n, t1n); fail = 1; }
+    // MOV.W @R1,R0 followed by BRA and its NOP slot.
+    static const uint8_t poll[] = {0x60, 0x11, 0xaf, 0xfd, 0x00, 0x09};
+    for (unsigned through = 0; through < 2; ++through) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        saturn_load(s, 0x06004000u, poll, sizeof poll);
+        s->state.cpu.r[1] = (through << 29) | (SATURN_VDP2_REGS + 4);
+        const unsigned read_cycles = through ? 20 : 1;
+        if (!saturn_step(s) || s->state.cycles + s->owed != read_cycles ||
+            !saturn_step(s) || s->state.cycles + s->owed != read_cycles + 3 ||
+            s->state.cpu.pc != 0x06004000u) {
+            printf("FAIL VDP2 polling cycles (through=%u)\n", through);
+            fail = 1;
+        }
+    }
     free(s);
     puts(fail ? "saturn hblank: FAIL" : "saturn hblank: ok");
     return fail;

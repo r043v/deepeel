@@ -29,6 +29,27 @@ mire ne sont pas tous couverts par cette visite.
 Entre 599 et 600, les 76 800 pixels du damier s’inversent, le défilement
 horizontal modifie 37 998 pixels et le vertical 41 622.
 
+### Reprise après m0boy 9f99ab3
+
+Le moteur compte désormais 20 cycles pour les lectures VDP2 hors cache
+dans la fenêtre 25E00000..25FBFFFF et trois pour un branchement
+inconditionnel avec son instruction retardée. Le test `saturn_hblank`
+contrôle les deux alias de lecture et le coût de BRA avec NOP.
+Les 19 tests de `ctest --test-dir build-nolto -R '^saturn_' --output-on-failure`
+passent. Après reconstruction de deepeel, les 30 parcours ont été rejoués.
+26 paires 599–600 sont inchangées. Sur les quatre autres :
+
+- **config** passe à 14 916 tours pour 13 901 dans Ymir. Écart résiduel
+  de 1 015. Prochaine mesure : tracer les dépendances lecture/utilisation
+  du SH-2. Ymir facture notamment un cycle à TST immédiat après MOV.W
+  vers R0 et à ADD après MOV.L vers R1 (SH2::WritebackCycles).
+- **scroll**, **vertical**, **credits** correspondent désormais sur
+  540..720 à δ=+3,+1,+1. À δ=0, respectivement 181, 181 et 46 images
+  divergent. Les quatre autres animations gardent les résultats du
+  tableau ci-dessous, y compris la dérive de **gridscroll**.
+
+Ne pas reprendre NiGHTS. Les sous-modes ne sont pas validés.
+
 ### Mesures continues sur la référence m0boy fcdbd85
 
 Les résultats ci-dessous précisent le bilan par paires conservé plus bas.
