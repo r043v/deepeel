@@ -16,11 +16,35 @@ la mire dans la suite et comparer le même état à une référence. Les
 commandes ci-dessous reproduisent la sélection et la capture sans TAS.
 
 Pour NiGHTS, le TAS 3810M atteint Dreams sans poke avec PADLATCH dès 1300.
-**Prochaine étape pour l’introduction** : comparer la pose de Claris et
-les commandes VDP1 publiées à 1692 avec la référence 1700. Chercher la
-même pose sur une plage plus large, puis comparer les sommets, les
-coordonnées locales et l’ordre de dessin. Les fonds VDP2 n’expliquent
-pas l’écart sur ces captures. Voir les mesures ci-dessous.
+**Règle de reprise** — Toute divergence découverte par analyse manuelle
+doit aussi pouvoir être détectée ou mesurée par `desync`. Ajouter la
+mesure manquante, un test synthétique et la commande de reproduction.
+Conserver les captures et les images de jeu hors Git.
+
+### Mesurer les couches directement dans desync
+
+Depuis la racine, pour produire la capture avec le tampon VDP1 publié :
+
+```sh
+export DEEPEEL_TASDB=$PWD/build/tasdb
+cd output/nights
+dp=../../build-nolto/deepeel
+"$dp" tasdb emu *cue 69997 --id 3810M | grep 'BizHawk 2.2.1 kind=publication id=3810' || exit 1
+DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
+DEEPEEL_SAT_DSY_VDP1_FB=1 "$dp" saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run visual3810.dsy --dsy-no-image --dsy-frames 1721
+"$dp" desync saturn-video visual3810.dsy 1388 1410 ../refk/ref01400.ppm --crop-y 8
+"$dp" desync saturn-video visual3810.dsy 1692 1692 ../refk/ref01700.ppm --crop-y 8 --align
+"$dp" desync saturn-video visual3810.dsy 1650 1720 ../refk/ref01700.ppm --crop-y 8 --align
+```
+
+[La commande](DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence)
+reproduit avec Vulkan les trois lignes du tableau ci-dessous sans sonde,
+ainsi que la translation (−6,+37) et le recouvrement de 37,76 % à 1692.
+Le test `desync_inspect` vérifie notamment un sprite en colonne 350,
+la sélection de trame, le recadrage et la translation sans rebouclage.
 
 ### Isolation des couches de NiGHTS après correction de la carte
 

@@ -19,9 +19,47 @@ def record(frame, *blocks):
     return encoded
 
 
+def saturn_video(executable, root):
+    regs = bytearray(512)
+    for address, value in [(0, 0x8001), (0xe0, 0x20), (0xf0, 7)]:
+        struct.pack_into(">H", regs, address, value)
+    fb = bytearray(0x40000)
+    blocks = [("vdp2reg", regs), ("cram", bytes(4096)), ("vram", bytes(0x80000))]
+    capture = root / "video.dsy"
+    data = b"DSY2" + record(10, *blocks, ("vdp1display", fb))
+    struct.pack_into(">H", fb, 2 * (512 * 3 + 350), 0x801f)
+    capture.write_bytes(data + record(11, *blocks, ("vdp1display", fb)))
+    ref = root / "ref.ppm"
+    rgb = bytearray(352 * 226 * 3)
+    rgb[3 * (352 * 4 + 350)] = 255
+    header = b"P6\n352 226\n255\n"
+    ref.write_bytes(header + rgb)
+
+    def run(first, last, success=True):
+        p = subprocess.run([executable, "desync", "saturn-video", capture, str(first), str(last),
+                            ref, "--crop-y", "1", "--align"], capture_output=True, text=True)
+        assert (p.returncode == 0) == success, (p.stdout, p.stderr)
+        return p.stdout if success else p.stderr
+
+    result = run(10, 11)
+    assert "best_frame=11 rmse=0.0000 measured=2" in result, result
+    assert "bg_pixels=0 vdp1_pixels=1" in result, result
+    assert "candidate_box=350,3-350,3" in result, result
+    assert "intersection=0 dx=0 dy=0 aligned_intersection=0 iou=0.000000" in run(10, 10)
+    assert "no frames" in run(12, 12, False)
+    rgb.reverse()
+    ref.write_bytes(header + rgb)
+    assert "dx=-349 dy=217 aligned_intersection=1 iou=1.000000" in run(11, 11)
+    capture.write_bytes(b"DSY2" + record(11, *blocks))
+    assert "vdp1display" in run(11, 11, False)
+    ref.write_bytes(header)
+    assert "P6" in run(11, 11, False)
+
+
 def main(executable, fixtures_directory):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        saturn_video(executable, root)
         first = record(1, ("wram", b"abc"))
         second = record(2, ("wram", b"def"))
         fixtures = {

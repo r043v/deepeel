@@ -1,6 +1,37 @@
 # Comparaison d’état et synchronisation des TAS
 
 
+## Comparer les couches Saturn à une image de référence
+
+Pendant le rejeu, définir `DEEPEEL_SAT_DSY_VDP1_FB=1` et enregistrer avec
+`--dsy-run capture.dsy`. On peut préciser `--dsy-no-image`. La commande
+relit `vdp1display`, `vdp2reg`, `vram` et `cram` pour recomposer toute la
+largeur vidéo, y compris les colonnes au-delà de 319. Elle utilise le
+tampon publié, sans exécuter la liste de commandes suivante.
+
+```sh
+deepeel desync saturn-video capture.dsy 1688 1711 ref01700.ppm --crop-y 8 --align
+```
+
+Les bornes sont inclusives. Pour chaque trame présente, la commande mesure
+la RMSE des composantes RGB sur 255, puis la recalcule sans fonds
+(`no_bg`, octet bas de BGON à zéro) et sans sprites (`no_vdp1`, tampon
+visible vidé). `bg_pixels` et `vdp1_pixels` comptent les pixels RGB que
+chaque retrait modifie. Les effets de composition restent actifs.
+La référence est un PPM binaire P6 à 255 sans commentaire. `--crop-y N`
+retire N lignes en haut et en bas de la référence. Les dimensions doivent
+ensuite correspondre exactement. Le moteur de composition est indiqué
+au démarrage (Vulkan si disponible, sinon CPU).
+
+`best_frame` est la première trame de RMSE minimale avant translation.
+`--align` compare ensuite les masques de pixels non noirs de cette trame
+et de la référence. Les rectangles sont inclusifs, depuis (0,0) en haut
+à gauche. `dx` et `dy` déplacent le candidat vers la référence sans
+rebouclage. `iou` est le rapport intersection/union maximal (1 pour deux
+masques vides). Cette recherche exacte parcourt toutes les paires de
+pixels non noirs. La réserver aux silhouettes sur fond noir.
+La commande réussit si les mesures aboutissent, même en cas d’écart.
+
 ## Format DSY standard (DSY3)
 
 Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/core/desync.c`) et un lecteur (`dsy_next`,

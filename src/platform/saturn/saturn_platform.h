@@ -5,6 +5,7 @@
 #include "saturn_bios_hle.h"
 
 const DpPlatform *dp_saturn_platform(void);
+int dp_saturn_video_diff(int argc, char **argv);
 const DpIsa *dp_isa_sh2(void);
 // the BIOS image every machine created afterwards boots from (kept by the caller); NULL: the HLE stand-in
 void dp_saturn_set_bios(const uint8_t *bios, size_t size);

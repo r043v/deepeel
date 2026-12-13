@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — comparaison vidéo hors ligne
+
+`desync saturn-video` recompose le tampon publié sur toute la largeur,
+mesure l’écart RGB avec et sans chaque groupe de couches, et peut recaler
+les silhouettes sur une référence PPM. Voir [le guide](DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence).
+
 ## Saturn — palettes bitmap VDP2
 
 Les bitmaps 4 bits utilisent des banques de 256 entrées sur CPU et Vulkan

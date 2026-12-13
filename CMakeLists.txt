@@ -647,6 +647,7 @@ target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 # Saturn shares m0boy's runtime (declared with m0boy's libraries above).
 target_sources(deepeel_lib PRIVATE
   src/mach/saturn_machine.c
+  src/mach/saturn_video_diff.c
   src/mach/sh2_isa.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_saturn_runtime)
 
