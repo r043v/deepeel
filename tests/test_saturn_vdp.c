@@ -69,8 +69,17 @@ static void test_manual_framebuffer_change(Saturn *s)
 {
     const unsigned frame_cycles = 263u * 1716u;
     saturn_reset(s, 0x06004000u, 0x06008000u);
-    saturn_mmio_write(s, 0x05c80002u, 2, 0, 3);
-    saturn_mmio_write(s, 0x05c80004u, 2, 0, 2);
+    const unsigned draw = s->state.vdp1_draw_fb;
+    saturn_poke(s, 0x25c80003u, 0x55);
+    CHECK(saturn_peek(s, 0x05cc0003u) == 0x55 && s->state.framebuffer[draw][3] == 0x55,
+          "VDP1 mirrors the draw buffer across both halves of the CPU window");
+    CHECK(saturn_peek(s, 0x25d00003u) == 2 && !s->state.framebuffer[draw ^ 1][3],
+          "framebuffer writes leave FBCR and the displayed buffer alone");
+    saturn_mmio_write(s, 0x25d00002u, 2, 2, 2);
+    saturn_devices_tick(s, frame_cycles);
+    CHECK(s->state.vdp1_draw_fb == draw, "FCM without FCT holds the displayed buffer");
+    saturn_mmio_write(s, 0x25d00002u, 2, 2, 3);
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 2);
     s->state.vdp1_regs[0x11] = 2;
 
     saturn_devices_tick(s, frame_cycles);
@@ -82,7 +91,7 @@ static void test_manual_framebuffer_change(Saturn *s)
     CHECK(s->state.vdp1_regs[0x11] == 3, "draw end sets CEF and preserves BEF");
     CHECK(s->state.sprite_end_at == 0, "manual swap happens only once");
 
-    saturn_mmio_write(s, 0x05c80002u, 2, 3, 3);
+    saturn_mmio_write(s, 0x05d00002u, 2, 3, 3);
     saturn_devices_tick(s, frame_cycles);
     CHECK(s->state.sprite_end_at != 0, "rewriting the same FBCR rearms a manual swap");
 }
@@ -91,15 +100,15 @@ static void test_draw_abort(Saturn *s)
 {
     const unsigned frame_cycles = 263u * 1716u;
     saturn_reset(s, 0x06004000u, 0x06008000u);
-    saturn_mmio_write(s, 0x05c80002u, 2, 2, 0);   // leave manual change mode: the test exercises the automatic exchange
-    saturn_mmio_write(s, 0x05c80004u, 2, 0, 1);
-    saturn_mmio_write(s, 0x05c8000cu, 2, 0, 0);
+    saturn_mmio_write(s, 0x05d00002u, 2, 2, 0);   // leave manual change mode: the test exercises the automatic exchange
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
+    saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
     saturn_devices_tick(s, 8000);
     CHECK(!(s->state.vdp1_regs[0x11] & 2), "ENDR suppresses draw completion");
     CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "ENDR suppresses Draw End interrupt");
 
     saturn_devices_tick(s, frame_cycles - 8001);
-    saturn_mmio_write(s, 0x05c80004u, 2, 0, 1);
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
     saturn_devices_tick(s, 1);
     CHECK(s->state.sprite_end_at == 0, "framebuffer swap aborts an unfinished draw");
     saturn_devices_tick(s, 8000);

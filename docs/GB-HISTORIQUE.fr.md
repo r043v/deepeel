@@ -6213,3 +6213,9 @@ refusionne par adresse (`BB:AAAA ; texte` au-dessus de la ligne, `BB:AAAA = nom`
 les annotations survivent à une régénération. Essayé sur Super Mario Land (GB) ; NES, PCE, SMS/GG/SG, MD et WS
 sont branchés mais pas encore essayés sur couverture réelle. Les étiquettes ne sont posées que pour les cibles
 résolues dans la même banque ou la banque 0 ; les octets « non atteints » ne sont pas prouvés inutiles.
+
+## Saturn — NiGHTS (2026-12-13)
+
+Le rendu CPU VDP1 de m0boy rétablit la nuance Gouraud neutre `0x4210`. Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
+
+Les registres VDP1 passent à `0x05d00000` dans le profil et les traces. La fenêtre `0x05c80000..0x05cfffff` expose deux fois le tampon de dessin. La 240p Test Suite affiche son menu sans redessin forcé.
