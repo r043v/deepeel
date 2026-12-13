@@ -937,3 +937,10 @@ jeu.
   réponse à la trame suivante chez la référence) plutôt que le flux
   d'entrée, puis vérifier que le gestionnaire `06049384` ne vide plus
   `0604952c`, que `06049530` reste écrit et que Dreams apparaît sans poke.
+- **Latence SMPC d'une trame : test négatif.** Retarder d'une trame la
+  réponse périphérique (le jeu lit alors le pad de la trame précédente)
+  place le prepare à 1301 et le builder à 1303, mais le gestionnaire
+  `06049384` tourne encore après le builder et vide la liste ; l'écran de
+  la trame 1400 reste la saisie de nom. Le décalage du décodage n'est donc
+  pas suffisant : c'est l'**ordre builder / gestionnaire** dans la file de
+  tâches qu'il faut corriger.
