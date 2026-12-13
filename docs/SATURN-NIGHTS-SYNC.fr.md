@@ -145,6 +145,44 @@ sont donc acquis d'un bloc au démarrage du menu, pas progressivement. Cela
 recoupe le décalage de démarrage déjà mesuré sur les commandes CD (0x0b16 :
 référence 644, deepeel 630).
 
+**Les deux « sites d'appel » sont deux entrées du même pompage.** Le
+désassemblage du code à la trame 1301 (dump `06000000:100000`) donne :
+
+```
+06045140  c06d  mov.b r0,@(109,gbr)     ; GBR = 060ffc00
+06045142  e000  mov #0,r0
+06045144  c06e  mov.b r0,@(110,gbr)     ; [GBR+6e] = 0
+06045146  b019  bsr 0604517c            ; tick A (toujours)
+0604514a  ...   deux jsr intermédiaires
+06045156  c46e  mov.b @(110,gbr),r0
+06045158  2008  tst r0,r0
+0604515a  8b03  bf 06045164
+0604515c  e001  mov #1,r0
+0604515e  c06e  mov.b r0,@(110,gbr)     ; [GBR+6e] = 1
+06045160  b00c  bsr 0604517c            ; tick B (conditionnel)
+```
+
+`0604517c` appelle le processeur `060451c2`. C'est donc un **pompage à deux
+entrées** sélectionnées par l'octet `GBR+0x6e` (`060ffc6e`) ; la référence
+n'en exécute qu'une par trame (`REF_PCHIT` : `0604514a=1` une trame,
+`06045164=1` la suivante), deepeel exécute **les deux dans la même trame**
+puis aucune la suivante (relevé des deux `bsr` + `pctrace`).
+
+Écritures de `060ffc6e` chez deepeel (`DEEPEEL_SAT_WATCHW=060ffc6e:1`) :
+
+| Trame | écritures |
+|---:|---|
+| 1294 | `0` (entrée A, pompage seul) |
+| 1296 | `1` seulement (aucune entrée A) |
+| 1297 | `0` puis `1` (A **et** B) |
+| 1299, 1301, 1303, 1305 | `0` puis `1` (A **et** B) |
+
+Le motif `0 puis 1` dans une même trame est exactement ce que produit le
+code ci-dessus quand il est exécuté d'un bout à l'autre ; la référence, elle,
+n'exécute qu'une des deux entrées par trame. Le sélecteur de mode est donc
+en amont de `06045144` (un autre chemin saute l'entrée A) ; c'est lui qu'il
+faut relever des deux côtés.
+
 **Le défaut du journal se déduit du tick.** Le nœud de préparation est mis
 en file à 1299 (`ctx+2=ff`) ; le runner ne le traite qu'à **1301** chez
 deepeel, alors que la référence le traite à **1300** (un tick par trame).
@@ -157,10 +195,11 @@ est appelé deux fois certaines trames et zéro la suivante ; ses deux points
 d'appel (`jsr` en `06045146` et `06045160`, PR relevés) restent à dater,
 côté deepeel comme côté référence.
 
-Prochaine mesure : comparer l'arrivée du ou des secteurs CD qui libèrent le
-démarrage du menu entre 900 et 925 (`SATURN_CD_TRACE2`, `rd end` côté
-deepeel) et le rythme de la réponse `0x51`, déjà décrit plus bas. Ne pas
-ajouter de décalage au film.
+Prochaine mesure : relever les écritures et lectures de `GBR+0x6e`
+(`REF_GBRWATCH` élargi à `060ffc00..060ffc80`, `DEEPEEL_SAT_WATCHW=060ffc6e:1`)
+trames 1294–1306 des deux côtés, puis les appels effectifs à `0604517c`.
+Ne pas ajouter de décalage au film : le pompage doit tourner une fois par
+trame comme dans la référence.
 
 #### Sondes ajoutées
 
