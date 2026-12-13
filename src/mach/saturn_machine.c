@@ -1381,8 +1381,9 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
     if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&
         physical + width > s->watch_address &&
         physical < (uint64_t)s->watch_address + s->watch_length)
-        fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x W%u %08x <- %08x clock=%llu\n",
-                (unsigned long long)s->runtime.state.frame, slave, pc, width, addr, value,
+        fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x clock=%llu\n",
+                (unsigned long long)s->runtime.state.frame, slave, pc,
+                slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value,
                 (unsigned long long)s->runtime.state.cycles);
     static int sr = -1; if (sr < 0) sr = getenv("DEEPEEL_SAT_WATCHSND") != NULL;   // log the distinct (pc, address) reads of sound RAM / SCSP after frame 950
     if (sr && !write && !slave && s->runtime.state.frame >= 950 && (addr & 0x1fe00000u) == 0x05a00000u) {
