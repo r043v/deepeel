@@ -145,6 +145,18 @@ sont donc acquis d'un bloc au démarrage du menu, pas progressivement. Cela
 recoupe le décalage de démarrage déjà mesuré sur les commandes CD (0x0b16 :
 référence 644, deepeel 630).
 
+**Le défaut du journal se déduit du tick.** Le nœud de préparation est mis
+en file à 1299 (`ctx+2=ff`) ; le runner ne le traite qu'à **1301** chez
+deepeel, alors que la référence le traite à **1300** (un tick par trame).
+Le champ `06047f1e` conserve ensuite `0080` (Start) pendant toute la trame
+1302, où aucun décodeur ne tourne : un gestionnaire exécuté à 1302 verrait
+Start et sélectionnerait « NIGHTS ». Chez deepeel il tourne à 1303 et lit
+le `0040` que le décodeur vient d'écrire. **Aligner le tick de tâches sur
+un par trame suffirait à ce point du journal.** Le processeur `060451c2`
+est appelé deux fois certaines trames et zéro la suivante ; ses deux points
+d'appel (`jsr` en `06045146` et `06045160`, PR relevés) restent à dater,
+côté deepeel comme côté référence.
+
 Prochaine mesure : comparer l'arrivée du ou des secteurs CD qui libèrent le
 démarrage du menu entre 900 et 925 (`SATURN_CD_TRACE2`, `rd end` côté
 deepeel) et le rythme de la réponse `0x51`, déjà décrit plus bas. Ne pas
