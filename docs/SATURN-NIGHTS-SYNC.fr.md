@@ -7,6 +7,67 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+## Point de reprise prioritaire — arrêt demandé le 13 décembre 2026
+
+**Reprendre à `config`. NiGHTS reste suspendu.** Le chantier 240p est
+inachevé. Les bilans par paires 21/7/2 plus bas sont historiques.
+Sur les neuf écarts, seul `info` est expliqué et validé à configuration
+égale. Les six égalités après recalage restent des diagnostics de phase.
+Aucun décalage ne doit être appliqué au moteur ou aux entrées.
+
+### État vérifié à l’arrêt
+
+- **m0boy** `9f99ab3` (base `fcdbd85`) modifie
+  `targets/saturn/runtime/sh2.c`. **memscan** `8e2db7c8`, `010aa170`,
+  `848391ab` ajoutent les séries, le test SH-2 et le contrôle de région
+  Ymir. **desync** `e5adb63` puis `e75b300` ajoutent
+  `tools/frame_series.py` et corrigent sa fixture périodique.
+- 30 parcours rejoués, 19/19 tests Saturn, 3/3 tests de séries et test
+  local `tests/saturn_240p_info.py` verts. Les références Ymir des séries
+  utilisent la région par défaut, sauf le contrôle séparé de `info`.
+- Les fichiers de mesure sont locaux et régénérables. `/tmp/new240`
+  contient les 30 parcours après correction, `$HOME/newseries240`
+  les sept animations après modification du moteur (390..720) et
+  `$HOME/measure240` les neuf séries initiales avec leurs références
+  Ymir (trames absolues 1320..1790). Les commandes des sections
+  suivantes permettent de repartir sans ces fichiers. Ne pas écraser
+  les références initiales en réutilisant le même dossier de sortie.
+
+| Ordre | État actuel | Travail à reprendre |
+|---|---|---|
+| 1. config | 14 916 contre 13 901 | Mesurer les cycles des deux boucles, les dépendances et les interruptions |
+| 2. info | 0 pixel différent à BIOS et zone égaux | Rejouer le test dédié après chaque évolution du démarrage |
+| 3. checker | δ −1, 180 inversions sur 180 | Dater le premier front VBlank et la première inversion, phase ambiguë |
+| 4. gridscroll | 30 changements contre 60 | Distinguer mise à jour des registres de défilement et présentation VDP2 |
+| 5. lag | δ +2 | Dater le premier incrément du compteur |
+| 6. timing | δ +2 | Dater le début du mouvement |
+| 7. scroll | δ +3 | Tracer chargement et premier déplacement horizontal |
+| 8. vertical | δ +1 | Même contrôle pour l’axe vertical |
+| 9. credits | δ +1 | Dater la fin de la pause et le premier déplacement |
+
+Les δ portent sur 540..720 inclus, après le préambule BIOS de 1 050
+trames. Pour les six animations avec δ, les 181 PPM correspondent à ce
+δ constant. La grille ne correspond à aucune phase sur la durée.
+
+### Première action technique
+
+Comparer les cycles par tour aux PC 060052DA et 060052E2 avant de
+modifier la temporisation. Consigner séparément les lectures de TVSTAT,
+les deux changements du bit 3, les interruptions et le nombre de tours.
+Examiner `SH2::WritebackCycles` dans le code local de Ymir et le chemin
+interpréteur, natif et accéléré des boucles de m0boy. La dépendance
+lecture/utilisation est une piste, pas encore une cause démontrée du
+résidu. Après chaque correction générique, reconstruire deepeel, vérifier
+les tests Saturn, les 30 parcours et les séries continues. Aucun poke,
+réglage propre au disque ou compensation de phase.
+
+Après les neuf écarts, inventorier et vérifier les commandes de chaque
+mire, résolutions, intensités, interactions et animations prolongées.
+Le pilote accepte des remplacements de masque `--press TRAME DURÉE MASQUE`
+répétables. Le contrôle par série doit également vérifier le mode atteint
+et les dimensions attendues pour chaque sous-mode. Cette campagne reste
+à faire. Continuer les commits signés dans chaque dépôt concerné.
+
 ## Reprise 240p — parcours automatisé du menu Saturn
 
 Depuis memscan, avec l’ISO de janvier 2024 (SHA-256
