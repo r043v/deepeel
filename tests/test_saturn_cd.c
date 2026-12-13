@@ -197,14 +197,21 @@ int main(int argc, char **argv)
     command(&s, 0, 0, 0, 0);
     // StartSeek reports BUSY while the pickup starts, then SEEK during the travel.
     CHECK(cr(&s, 0) == 0x0000 && cr(&s, 1) == 0x0103 && cr(&s, 3) == 226);
-    saturn_cd_advance(&s, 614040u);
+    saturn_cd_advance(&s, s.state.cdb.pace_acc + 1);
     command(&s, 0, 0, 0, 0);
     CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x0103);
 
-    // Long seek: Saturnus charges abs(delta) * (44100 * 256) / 300000 / 2 clocks of travel (18.8 clocks per
-    // sector), so 15000 sectors take about 3.6 frames, not one sector period per sector (that was ~9 frames).
+    // Long seek, hardware model: the Sega Overview Manual gives a 500 ms average access for a 1/3-stroke
+    // seek (90000 sectors), so 15000 sectors take about five frames.
+    command(&s, 0x1080, 226 + 15000, 0x0080, 1);
+    CHECK(s.state.cdb.seek_cycles > 4u * 451308u && s.state.cdb.seek_cycles < 6u * 451308u);
+    // Movie replay selects the BizHawk Saturnus clock instead: abs(delta) * (44100 * 256) / 300000 / 2
+    // clocks of travel (18.8 clocks per sector), about 3.6 frames for the same distance.
+    saturn_cd_set_reference_seek(&s, 1);
+    command(&s, 0x1080, 226, 0x0080, 1);
     command(&s, 0x1080, 226 + 15000, 0x0080, 1);
     CHECK(s.state.cdb.seek_cycles > 3u * 451308u && s.state.cdb.seek_cycles < 4u * 451308u);
+    saturn_cd_set_reference_seek(&s, 0);
 
     memcpy(disc, "SEGA SEGASATURN ", 16);
     saturn_cd_reset(&s);
@@ -286,7 +293,7 @@ int main(int argc, char **argv)
         CHECK(cr(&s, 0) == 0x0080 && cr(&s, 1) == 0x4101);
         command(&s, 0, 0, 0, 0);
         CHECK(cr(&s, 0) == 0x0000 && cr(&s, 1) == 0x4102 && cr(&s, 3) == fad);
-        saturn_cd_advance(&s, 614040u);
+        saturn_cd_advance(&s, s.state.cdb.pace_acc + 1);
         command(&s, 0, 0, 0, 0);
         CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x4102);
         saturn_cd_advance(&s, s.state.cdb.seek_cycles);

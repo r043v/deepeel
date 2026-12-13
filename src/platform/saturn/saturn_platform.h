@@ -12,6 +12,9 @@ void dp_saturn_set_bios(const uint8_t *bios, size_t size);
 struct DpSaturnPad;
 void dp_saturn_bind_pads(DpMachine *m, const struct DpSaturnPad *pads, unsigned count);
 int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned language);
+/* Select the drive timing of the movie's authoring emulator (BizHawk Saturnus cdb.cpp) instead of the
+ * Sega stroke model.  A movie was timed against that clock, so replay follows it. */
+void dp_saturn_replay_saturnus_seek(DpMachine *m);
 unsigned dp_saturn_hle_skipped_frames(DpMachine *m, const char *emulator, unsigned movie_frames);
 DpMachine *dp_machine_saturn_hle(const SaturnImage *image, SaturnBiosProfile profile);
 DpMachine *dp_machine_saturn(const SaturnImage *image);

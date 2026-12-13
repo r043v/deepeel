@@ -134,7 +134,7 @@ def build_saturn_cd(out):
     lit(1, 0x06008000)
     w(0x410b)                                      # JSR @R1
     w(0x0009)
-    w(0x001b)                                      # SLEEP
+    w(0xaffc)                                      # BRA to itself: keep running (the drive timing must not decide the test)
 
     # assemble: the pool follows the code, 4-byte aligned
     size = len(prog) * 2

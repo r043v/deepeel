@@ -2003,6 +2003,9 @@ static int cmd_saturn(int argc, char **argv)
     unsigned skipped = 0;
     if (saturn_tas) {
         dp_saturn_bind_pads(m, saturn_movie.saturn_pads, saturn_movie.frames);
+        // A Saturn movie is timed on BizHawk's Saturnus, so its CD drive clock is part of the movie, not of
+        // the hardware model.  Replay selects it; normal play keeps the Sega stroke timing.
+        dp_saturn_replay_saturnus_seek(m);
         const char *source = cfg.tas_emu ? cfg.tas_emu : "";
         // Waterbox 2.2.1 seeds the first 64 backup bytes before boot.
         if (!strcmp(source, "BizHawk 2.2.1")) dp_saturn_format_backup(m);

@@ -1456,6 +1456,12 @@ int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned langua
     return saturn_replay_saturnus_rtc(&s->runtime, initial_time, language);
 }
 
+void dp_saturn_replay_saturnus_seek(DpMachine *m)
+{
+    DpSaturn *s = m->impl;
+    saturn_cd_set_reference_seek(&s->runtime, 1);
+}
+
 
 // DP_SATURN_HWTRACE=file: every CPU/DMA access to a hardware register as 20-byte little-endian records {frame, pc, addr, value, info},
 // info = write | width << 8 | cpu << 16 (the same layout the patched Yabause oracle writes with YB_HWTRACE): see src/core/desync_hw.c.

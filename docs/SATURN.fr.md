@@ -142,12 +142,14 @@ Get Status (00), Get Hardware Info (01), Get TOC (02), Get Session Info (03), In
 Play Disc (10), connexion/filtres (30, 40-46, sans effet : une seule partition), Reset Selector (48), Get Buffer
 Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calculate Actual Size (52), Get Actual Size (53),
 Get Sector Info (54), Get Sector Data (61), Delete (62), Get then Delete (63). En mode adresse de trame, la fin de
-Play Disc est le début plus un nombre de trames. Comme `StartSeek` de Saturnus, un Play commence par le statut
+Play Disc est le début plus un nombre de trames. Un Play commence par le statut
 **BUSY** (`$0000`) pendant le démarrage du pickup, puis passe à **SEEK** (`$0400`) pendant le déplacement, puis
-PLAY (`$0300`). La durée du déplacement suit `cdb.cpp` : `256000` horloges de démarrage, puis
-`2 * (44100 * 256) / 150` de stabilisation et `abs(delta) * (44100 * 256) / 300000 / 2` de course (≈18,8 horloges
-par secteur, converties en cycles SH-2 par le rapport d'une trame). Un seek de 15 000 secteurs dure ainsi ~3,7 trames,
-et non une période de secteur par secteur. La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
+PLAY (`$0300`). Par défaut la durée suit le modèle matériel des specs Sega : temps d'accès moyen de 1/3 de course
+(90 000 secteurs) **≤ 500 ms à double vitesse** (Overview Manual §3.6), course linéaire plafonnée à cette borne,
+plancher d'une trame pour un déplacement nul. Un seek de 15 000 secteurs dure ainsi ~5 trames. Le mode
+`DEEPEEL_SAT_CD_SEEK=saturnus` (sélectionné automatiquement au replay d'un film) reprend l'horloge de `cdb.cpp`
+(`256000 + 2 * (44100 * 256) / 150 + abs(delta) * (44100 * 256) / 300000 / 2`), qui n'est pas une mesure du drive
+mais la chronologie contre laquelle le TAS a été enregistré. La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
 End Data Transfer et Delete Sector Data lèvent EHST. Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
 explore` (« CD block: … »), jamais acceptée en silence. Les commandes de fichiers 70 à 75 utilisent les répertoires ISO 9660.
 Les filtres réels, MPEG et le contenu du sous-code restent à modéliser.

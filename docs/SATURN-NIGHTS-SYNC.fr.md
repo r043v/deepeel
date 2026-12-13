@@ -7,12 +7,26 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
-### Reprise — le temps de seek de Saturnus débloque le second Play (14 déc.)
+### Reprise — seek : modèle matériel dans m0boy, horloge Saturnus en compatibilité TAS (14 déc.)
 
-La panne du second `Play` n'était pas dans la logique du module CD mais dans
-le **temps de déplacement du pickup**. `seek_time()` facturait
-`13 * secteur` de stabilisation et **26 à 28 horloges par secteur** de course.
-`cdb.cpp` de Saturnus (présent dans l'arbre de référence, `ss/cdb.cpp`) fait :
+Deux choses distinctes étaient mélangées dans le même correctif. La règle de
+rangement est désormais explicite : **une vraie correction matérielle remonte
+dans m0boy ; ce qui ne sert qu'à reproduire le film remonte dans un patch de
+compatibilité pour le TAS** (côté deepeel, au moment du replay).
+
+**Modèle matériel (m0boy, par défaut).** Les specs Sega donnent, pour un seek
+de 1/3 de course (15:00:00 → 35:00:00, soit 20 min = 90 000 secteurs à
+75 secteurs/s), un temps d'accès moyen **≤ 500 ms à double vitesse** (Sega
+Saturn Overview Manual §3.6, tableau 3.10 ; le Developer's Manual donne
+400 ms). `seek_time()` modélise donc la course du pickup comme linéaire sur
+cette course, plafonnée à 500 ms, avec un plancher d'une trame pour un
+déplacement nul (resynchronisation du servo). C'est une **borne documentée**,
+pas une courbe mesurée : un seek de 15 000 secteurs vaut ~5 trames.
+
+**Horloge Saturnus (patch de compatibilité TAS).** Le film 3810M a été
+enregistré sur BizHawk/Saturnus ; sa chronologie CD est donc celle de
+`cdb.cpp`, pas celle du matériel. `saturn_cd_set_reference_seek()` sélectionne
+à la lecture du film :
 
 ```
 256000                      // StartSeek
@@ -20,16 +34,15 @@ le **temps de déplacement du pickup**. `seek_time()` facturait
 + abs(delta) * (44100 * 256) / 300000 / 2   // course, ~18,8 horloges/secteur
 ```
 
-soit, pour le premier `4ddf` (FAD `12c7 → 4ddf`, 15 128 secteurs),
-**~1,66 M cycles (3,7 trames)** au lieu des **4,08 M (9 trames)** précédents.
-Le déplacement durait donc 5 trames de trop ; le jeu restait dans sa boucle
-d'attente de `SEEK` (`CR1=0400`) et n'arrivait jamais à la commande suivante.
+soit **~1,66 M cycles (3,7 trames)** pour le premier `4ddf` (`12c7 → 4ddf`,
+15 128 secteurs), au lieu des ~5 trames du modèle matériel. Sans ce mode, le
+jeu restait dans sa boucle d'attente de `SEEK` (`CR1=0400`) et n'atteignait
+pas la commande suivante : c'est bien un accord avec l'émulateur de
+référence, pas une mesure de drive. `DEEPEEL_SAT_CD_SEEK=hardware|saturnus`
+force l'un ou l'autre pour un essai.
 
-Correctifs (`saturn_cd.c`) : `seek_time()` reprend la formule et l'ordre des
-opérations de `cdb.cpp` ; `tests/test_saturn_cd` épingle qu'un seek de 15 000
-secteurs tombe entre 3 et 4 trames (l'ancien modèle en donnait ~9).
-
-**Conséquence mesurée (film 3810M intact, BIOS US, sans PADLATCH) :**
+**Conséquence mesurée (film 3810M intact, BIOS US, sans PADLATCH, mode
+Saturnus) :**
 
 - Le **second Play `4ddf ff80 0113` est émis**, à la trame **707**
   (référence : 708, deux trames après le premier Play). C'était le verrou
