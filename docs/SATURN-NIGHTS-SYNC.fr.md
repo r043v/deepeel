@@ -216,14 +216,24 @@ la trame suivante impaire.
 `phase` et `clock` : chez deepeel la boucle `06045134` démarre à
 `phase ≈ 391 690`, juste après le VBlank (384 384) ; chez la référence,
 l'effacement de `060ffc6f` (`0600493a`) et le pompage se situent à
-`t ≈ 428 000–434 000`, donc en fin de trame. Essai avec
-`DEEPEEL_SAT_VBLANK_OFFSET=42000` : le pompage passe à `phase ≈ 433 740`
-(comme la référence) et le runner tourne alors **chaque trame** (16 à 20
-exécutions), mais la chaîne se décale à 1302/1304 et la saisie de nom reste
-à 1400 : l'offset global déplace aussi les attentes CD/BIOS/SMPC de 42 000
-cycles. La phase seule ne suffit donc pas ; il faut déplacer le seul
-déclencheur du pompage (l'effacement du drapeau `GBR+6f` à `06004936`) sans
-toucher aux attentes des périphériques.
+`t ≈ 428 000–434 000`, donc en fin de trame. **Essai « déclencheur seul » concluant à un échec.** `DEEPEEL_SAT_VBLANK_OFFSET`
+ne déplace que le front VBlank IRQ (le balayage INTBACK et les échéances CD
+utilisent `active_lines * LINE_CYCLES` sans cet offset). Avec `=42000`, les
+phases mesurées rejoignent exactement la référence :
+
+| Sonde | Sans offset | Offset 42000 | Référence |
+|---|---:|---:|---:|
+| effacement `GBR+6f`, `06004936` | ~385 500 | **427 480 – 427 648** | ~427 600 |
+| pompage `06045134` | 391 690 | **433 729 – 433 830** | ~433 900 |
+
+Le runner `0600d20a` tourne alors **chaque trame** (16 à 20 exécutions,
+comme la référence), mais la chaîne ne se corrige pas : préparation et
+constructeur à **1302**, gestionnaire à **1304**, toujours la saisie de nom
+à la trame 1400. Le nœud est mis en file à 1300 (`ctx+2=ff`) et n'est
+pourtant traité que deux trames plus tard, alors que le runner passe toutes
+les trames. **La phase du déclencheur n'est donc pas la cause** ; c'est
+l'ordre mise en file / balayage de la liste qu'il faut regarder (quelle
+liste le runner parcourt à chaque appel, et à quel moment le nœud y entre).
 
 Deux lectures restent possibles pour l'alternance des entrées :
 soit une entrée directe en B (le jeu saute A), soit **le même couple A+B
@@ -248,11 +258,11 @@ est appelé deux fois certaines trames et zéro la suivante ; ses deux points
 d'appel (`jsr` en `06045146` et `06045160`, PR relevés) restent à dater,
 côté deepeel comme côté référence.
 
-Prochaine mesure : relever les écritures et lectures de `GBR+0x6e`
-(`REF_GBRWATCH` élargi à `060ffc00..060ffc80`, `DEEPEEL_SAT_WATCHW=060ffc6e:1`)
-trames 1294–1306 des deux côtés, puis les appels effectifs à `0604517c`.
-Ne pas ajouter de décalage au film : le pompage doit tourner une fois par
-trame comme dans la référence.
+Prochaine mesure : relever, pour chaque appel du runner, la tête de liste
+lue (`0600d20a`, listes à `060d28xx`/`060d18xx`) et dater l'insertion du
+nœud `0604a4b8` (écriture du pointeur de file), trames 1299–1302, des deux
+côtés. Objectif : savoir pourquoi le nœud inséré à 1299/1300 n'est pas vu
+au passage suivant du runner. Ne pas ajouter de décalage au film.
 
 #### Sondes ajoutées
 
