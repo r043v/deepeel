@@ -55,16 +55,25 @@ int main(void)
     // The VDP2 register file is a legal DMA destination: a game uploads a whole register table there from work RAM
     // (NiGHTS does this every frame from 060FFCE0 to 25F80000; rejecting it left TVMD off and the screen black).
     saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, 224 * 1716 + 100);
+    uint8_t beam[8];
+    memcpy(beam, s->state.vdp2_regs + 4, sizeof beam);
     p32(s, 0x06007000u, 0x81030102);
+    p32(s, 0x06007004u, 0x00008000);  // TVSTAT and writable VRSIZE
+    p32(s, 0x06007008u, 0xffffffff);  // HCNT and VCNT
+    p32(s, 0x0600700cu, 0x00001000);  // continue through RAMCTL
     p32(s, 0x25fe0000u, 0x06007000u);
     p32(s, 0x25fe0004u, 0x25f80000u);
-    p32(s, 0x25fe0008u, 4);
+    p32(s, 0x25fe0008u, 16);
     p32(s, 0x25fe000cu, 0x101);
     p32(s, 0x25fe0010u, 0x101);
     p32(s, 0x25fe0014u, 7);
     saturn_mmio_write(s, 0x25fe0010u, 4, 0, 0x101);   // the write of D0EN starts the transfer
     if (saturn_peek(s, 0x05f80000u) != 0x81 || saturn_peek(s, 0x05f80001u) != 0x03 ||
-        saturn_peek(s, 0x05f80002u) != 0x01 || saturn_peek(s, 0x05f80003u) != 0x02 || s->state.dma_unsupported) {
+        saturn_peek(s, 0x05f80002u) != 0x01 || saturn_peek(s, 0x05f80003u) != 0x02 ||
+        !(beam[1] & 8) || memcmp(beam, s->state.vdp2_regs + 4, 2) ||
+        memcmp(beam + 4, s->state.vdp2_regs + 8, 4) ||
+        s->state.vdp2_regs[6] != 0x80 || s->state.vdp2_regs[14] != 0x10 || s->state.dma_unsupported) {
         puts("scu dma to the VDP2 register file: FAIL");
         fail = 1;
     } else {

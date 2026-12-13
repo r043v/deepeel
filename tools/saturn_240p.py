@@ -2,9 +2,25 @@
 """Replay the January 2024 Saturn 240p Test Suite in NTSC HLE mode."""
 import argparse
 import os
+import struct
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+BIOS_FRAMES = 1050
+
+
+def reference_pad(data):
+    """Same input timeline for LR_MASK16 and BIZHAWK_SAT_MASK16."""
+    # Up Down Left Right A B C Start X Y Z L R
+    ids = (4, 5, 6, 7, 0, 8, 11, 3, 1, 9, 10, 12, 13)
+    result = bytearray(2 * BIOS_FRAMES)
+    for (mask,) in struct.iter_unpack("<H", data):
+        if mask >> len(ids):
+            raise ValueError("invalid Saturn mask")
+        value = sum(1 << button for i, button in enumerate(ids) if mask & (1 << i))
+        result.extend(struct.pack("<H", value))
+    return result
 
 
 def routes():
@@ -39,6 +55,10 @@ def main():
     parser.add_argument("--deepeel", default="build-nolto/deepeel")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--case", choices=routes(), action="append")
+    parser.add_argument("--reference-pad", action="store_true",
+                        help="also write the BIOS-prefixed libretro/Saturnus input as pad.lr16")
+    parser.add_argument("--size", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"),
+                        help="require this resolution on every captured frame")
     parser.add_argument("--series", nargs=2, type=int, metavar=("FIRST", "LAST"))
     parser.add_argument("--press", action="append", nargs=3, type=int,
                         metavar=("FRAME", "DURATION", "MASK"), default=[])
@@ -60,6 +80,8 @@ def main():
         for start, duration, mask in args.press:
             data[2*start:2*(start+duration)] = mask.to_bytes(2, "little") * duration
         pad.write_bytes(data[:2*(last+1)])
+        if args.reference_pad:
+            (directory / "pad.lr16").write_bytes(reference_pad(pad.read_bytes()))
         frames = [directory / f"snap{f:04}.ppm" for f in numbers]
         for image in frames:
             image.unlink(missing_ok=True)
@@ -75,8 +97,9 @@ def main():
                 if stream.readline().strip() != b"P6":
                     raise ValueError(image)
                 width, height = map(int, stream.readline().split())
-                if not args.series and (width, height) != (352 if name == "help" else 320, 240):
-                    raise ValueError(image)
+                expected = args.size or ((352 if name == "help" else 320, 240) if not args.series else None)
+                if expected and (width, height) != tuple(expected):
+                    raise ValueError(f"{image}: {width}x{height}, expected {expected[0]}x{expected[1]}")
                 if stream.readline().strip() != b"255" or len(stream.read()) != width*height*3:
                     raise ValueError(image)
         print(name, flush=True)

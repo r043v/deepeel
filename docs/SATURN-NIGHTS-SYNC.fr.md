@@ -7,13 +7,110 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
-## Point de reprise prioritaire — 13 décembre 2026
+## Reprise 240p — DMA VDP2 et trois références, 13 décembre 2026
 
-**Reprendre à `config`. NiGHTS reste suspendu.** Le chantier 240p est
-inachevé. Les bilans par paires 21/7/2 plus bas sont historiques.
-Sur les neuf écarts, seul `info` est expliqué et validé à configuration
-égale. Les six égalités après recalage restent des diagnostics de phase.
-Aucun décalage ne doit être appliqué au moteur ou aux entrées.
+**Grille corrigée dans m0boy `f86b061`.** Sur les neuf écarts initiaux,
+`gridscroll` rejoint Ymir et `info` passe avec le BIOS et la zone identiques.
+Restent le compteur de `config`, la phase de six animations et le contrôle
+des sous-modes. NiGHTS reste suspendu.
+
+### Pourquoi la grille avançait à demi-vitesse
+
+Sur les trames 406 à 409, le maître programme le canal 2 de la SCU
+(source 26080940, destination 25F80000, longueur 120 en hexadécimal)
+à 406 et 408 dans deepeel, à chaque trame dans Ymir après le préambule.
+La copie de la table effaçait le bit 3 de TVSTAT. La boucle en 060125D0
+lisait alors 0 pendant tout le reste du VBlank et attendait le suivant.
+Le bus ignore maintenant les écritures sur TVSTAT, HCNT et VCNT. Le VDP2
+met à jour ces registres en interne. Le test `saturn_scu_dma` vérifie
+qu'un transfert en plein VBlank préserve les trois mots et écrit bien
+VRSIZE et RAMCTL de part et d'autre des compteurs.
+
+Sur 540..720, **181/181 PPM identiques** à Ymir pour `gridscroll`,
+60 changements de chaque côté, sans décalage. Pour `lag` et `timing`,
+δ passe de +2 à +1. Les six animations hors grille coïncident toutes
+sur 181 images à δ +1, avec plusieurs solutions pour `checker`.
+Seuls ces trois parcours ont changé sur les 5 430 images par rapport à
+`$HOME/dep240new`. Les 19 tests Saturn, les trois tests de séries et
+le contrôle BIOS US de `info` passent.
+
+**Convention historique** : δ compare snap(f) à ym(1050 + f + δ).
+Le pilote deepeel numérote les captures après avance à partir de 1,
+Ymir nomme le rappel vidéo à partir de 0. À nombre égal d'appels
+après préambule, l'indice Ymir vaut 1050 + f − 1. Les points de capture
+dans le champ diffèrent aussi. Aucun recalage appliqué aux entrées ni au
+moteur. Dater séparément l'écriture et la présentation avant de conclure.
+
+### Yabause et Saturnus
+
+Même CUE MODE1/2048, même fichier BIOS US, même chronologie du pad.
+Les valeurs suivantes caractérisent ces émulateurs et leurs réglages.
+
+| Moteur | Tours 060052DA | Tours 060052E2 | Compteur affiché |
+|---|---:|---:|---:|
+| Yabause libretro 8926b0c | 3 080 | 37 076 | 40 156 |
+| Saturnus BizHawk | — | — | 8 394 |
+| Ymir | 1 045 | 12 856 | 13 901 |
+| deepeel HLE | 1 117 | 12 863 | 13 980 |
+
+Dans Yabause, compter les lectures de 25F80004 à chaque PC dans
+`YB_HWTRACE` et retirer la lecture de sortie de chaque boucle (trames
+1148 et 1149). Le résultat concorde avec l'image. Pour Saturnus,
+lecture du bloc `image` DSY 1650 uniquement. Les hooks `irqlog` et
+`vdp2reg` sont présents mais ne comptent pas chaque lecture de TVSTAT.
+Le compteur ne donne donc pas de cible matérielle commune.
+
+Sur la grille, les blocs `image` Yabause et Saturnus montrent le premier
+déplacement à 1454, puis un tous les trois enregistrements jusqu'à 1649.
+Chez Saturnus, SCXIN0 (+70 hex) passe de 8 à 7 à 1453, puis à 6 à 1456.
+L'image suit un enregistrement plus tard. Le bloc `vdp2reg` de Yabause
+reste à zéro à cet offset malgré le mouvement.
+
+Contrôle complémentaire Saturnus sur les enregistrements DSY 1615..1651.
+Comparaison des cinq bits hauts de chaque composante, lignes 0..223,
+x=5..314 de Saturnus contre x=0..309 de deepeel (bord gauche noir).
+Pour DSY(f), les images concordent avec snap(f − 1050 + k) aux k suivants
+dans la recherche ±25 : grille −1 modulo 24, damier tout k pair,
+lag et timing −2, scroll −19, vertical −16, crédits −11. Ce contrôle
+partiel ne valide ni les bords ni la phase absolue.
+
+Reproduction depuis memscan, avec le cœur libretro compilé après
+application de `tools/yabause_dsy.patch` et le pilote Saturnus instrumenté
+décrit dans [SATURN.fr.md](SATURN.fr.md). Choisir un dossier de travail
+neuf hors dépôt et un chemin absolu pour la bibliothèque Yabause.
+
+```sh
+R=$(realpath ../m0boy/roms/saturn)
+D=$(mktemp -d "$HOME/refs240.XXXXXX")
+B=$PWD/tools/bizhawk_dsy/bin/Release/net48
+BIOS=$(echo "$R"/*BIOS*US*bin)
+EXE=$PWD/build/lr_dsy
+ln -s "$BIOS" "$D/saturn_bios.bin"
+python3 -B tools/saturn_240p.py "$R/240p/240pSuite.iso" "$D" --deepeel build/deepeel \
+  --case config --case gridscroll --reference-pad --size 320 240
+for n in config gridscroll; do
+  p=$D/$n/pad.lr16
+  (cd "$D" && DP_LR_PAD_DEVICE=1 LR_SATURN=1 LR_MASK16=1 YB_HWTRACE="$n.hw" \
+    "$EXE" "$YABAUSE_SO" "$R/240p/240pSuite.cue" "$p" "$n.yb" 1651)
+  MONO_PATH="$B/dll" LD_LIBRARY_PATH="$B/dll" BIZHAWK_SAT_BIOS="$BIOS" \
+    BIZHAWK_SAT_MASK16=1 build/deepeel desync ingest "$D/$n.pipe" "$D/$n.out" -- \
+    mono "$B/bizhawk_dsy.exe" sat "$R/240p/240pSuite.cue" "$p" "$D/$n.dsy" 1651
+done
+```
+
+Sans `DP_LR_PAD_DEVICE=1`, Yabause reste au menu. Le fichier `pad.lr16`
+contient le préambule de 1 050 trames et les bits libretro. Le fichier
+`pad` natif reste inchangé.
+
+### Sous-mode bars
+
+Avec `--case bars --series 470 555 --press 480 5 16 --press 525 5 16`,
+les paliers 191 → 255 → 191 correspondent à Ymir à 470, 510 et 555.
+Les transitions divergent sur 482..493 et 527..538 (24 images sur 86).
+Ymir affiche du noir sur 483..493 et 528..538. Contrôler TVMD.DISP et
+le moment de composition pendant la réinitialisation de la mire.
+
+## Historique avant la protection des registres VDP2
 
 ### État avant la correction VDP2
 
