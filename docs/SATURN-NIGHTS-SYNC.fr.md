@@ -759,3 +759,19 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
 - **Rendu** : à la trame 2400, le personnage de l'intro présente un motif en
   damier (texture VDP1) — la fidélité pixel reste à corriger une fois la
   synchronisation acquise.
+- **La transition du menu est cadencée par le CD.** La première image non
+  noire de l'écran « Select Diary » arrive à la trame 1301 chez la référence,
+  1306 chez deepeel avec la vitesse de lecture par défaut
+  (`DEEPEEL_SAT_CD_SPEED=1`, drive réel). Avec `DEEPEEL_SAT_CD_SPEED=2` (le
+  débit en rafales de Saturnus) elle arrive à 1300, le callback de préparation
+  `0604A4B8` s'exécute à la trame 1301 (référence 1300) et le constructeur
+  `06049190` à 1303 (référence 1301) : le cadencement CD est bien le levier
+  des quelques trames manquantes.
+- **Mais l'appui A doit précéder l'initialisation de l'écran.** Chez la
+  référence, déplacer l'appui A de la trame 1298 à 1304 fait basculer le
+  résultat de « Dreams » vers la saisie de nom : le jeu mémorise l'appui et le
+  consomme à l'initialisation de l'écran. Deepeel consomme l'appui
+  immédiatement, dans un menu déjà actif, donc « NEW GAME » s'ouvre avant que
+  la liste ne soit construite — même avec le drapeau levé par le poke et/ou
+  `CD_SPEED=2`. Le prochain point est donc l'ordre lecture-pad /
+  initialisation d'écran autour de 1295-1305, pas la sauvegarde.
