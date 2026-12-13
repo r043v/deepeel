@@ -1210,3 +1210,9 @@ Mesures de l'outil sur Bomberman (60 M d'instructions SH‑2, machine concrète,
 - **PBO** en deux passes : `-DSATURN_PBO=GENERATE`, jouer (le profil va dans `SATURN_PBO_DIR`), puis `-DSATURN_PBO=USE`
   (`-fprofile-use -fprofile-partial-training`, le code jamais exécuté reste optimisé en taille).
 - **Cible PC** : présentation directe Vulkan (`dp_saturn_window_start`), comme l'interpréteur, sans tampon CPU intermédiaire.
+
+`DEEPEEL_SAT_BUPLOG=1` journalise chaque appel rendu par l'HLE de sauvegarde
+interne (fonction, `r4..r7`, pile) et les premiers octets comparés par
+`BUP_Stat`. `DEEPEEL_SAT_BUPTRACE=1` journalise chaque accès du bus à la
+sauvegarde interne `$00180000..$0018FFFF` (lecture/écriture, largeur, trame,
+PC). Les deux servent à expliquer pourquoi un jeu ne retrouve pas ses fichiers.

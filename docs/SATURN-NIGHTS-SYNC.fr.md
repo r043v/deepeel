@@ -676,3 +676,55 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   « Dreams »), donc sur l'état de sauvegarde ou la trame des appuis ; viser
   l'entrée en jeu (référence vers 1700) puis comparer l'image pixel à pixel
   avec `output/refk/tasref1700.png`.
+- **La sauvegarde interne (BUP) se lit et s'écrit un octet par mot.** La
+  mémoire de sauvegarde du Saturn n'expose qu'un octet de données par mot de
+  16 bits : il répond sur l'adresse impaire, l'adresse paire lit `$FF`, une
+  écriture d'octet sur adresse paire est ignorée et une écriture de mot ne
+  garde que son octet bas (Saturnus, `ss.cpp`, branche `Backup RAM`). m0boy la
+  modélisait comme un tableau linéaire de 64 Kio : le pilote BUP du jeu
+  (bibliothèque recopiée en RAM à `0607C000`, table `06000354`) écrivait bien
+  le journal, mais le format et la relecture échouaient, et la sauvegarde
+  restait vierge. `read_bus`/`write_bus` appliquent désormais la sémantique
+  matérielle (`targets/saturn/runtime/sh2.c`).
+- **Preuve** : au lieu de rester au motif de formatage initial, la sauvegarde
+  de deepeel contient après la trame 1000 les deux fichiers du jeu. En
+  convertissant les adresses impaires en octets (vue « slot » du Saturnus), le
+  contenu est identique à `output/refk/bup01000.bin` **à un octet près**
+  (`0x8D7`, un horodatage), avec `NIGHTS___01` / « Score data » et
+  `NIGHTS___02` / « A-life » aux mêmes blocs. Même constat à 1200 (1 octet
+  d'écart) et à 1400 (3 octets). Avant le correctif, aucun octet n'était
+  écrit : le journal manquait complètement.
+- **Écart restant : le jeu n'affiche toujours pas le journal.** À la trame
+  1400 deepeel dessine « Select Diary » avec cinq emplacements « NEW GAME »,
+  alors que la référence affiche « Dreams » avec le journal NIGHTS. Ce n'est
+  plus un problème de contenu de sauvegarde : à la trame 1180 les WRAM des
+  deux côtés sont quasi identiques (8 octets d'écart dans `06048000..06052000`,
+  des pointeurs transitoires) et la sauvegarde est la même. C'est l'étape de
+  liste du jeu qui diverge : la référence construit l'entrée « NIGHTS  » à
+  `06049530` entre les trames 1300 et 1400, tandis que deepeel n'accède plus du
+  tout au BUP après la trame 1176 (relevé `DEEPEEL_SAT_BUPTRACE`) et ne
+  construit pas cette entrée.
+- **Prochaine étape** : instrumenter les appelants du constructeur de liste
+  autour de `06049530` (`060491C8`, `06049524`) avec
+  `DEEPEEL_SAT_CHECKPOINTS`, comparer leur exécution entre 1300 et 1400 avec
+  la référence, et trouver le drapeau ou l'index qui masque le journal.
+- **Commandes de reprise** (depuis `output/nights`) :
+
+```sh
+# deepeel : capture + sauvegarde à une trame
+DEEPEEL_TASDB=/home/m/dev/memscan/build/tasdb \
+DEEPEEL_SAT_SNAPSHOT=1400 DEEPEEL_SAT_SNAPSHOT_DIR=$PWD/snaps13 \
+DEEPEEL_SAT_RAMDUMP=00180000:10000:1000:final_bup1000.bin \
+  ../../build-nolto/deepeel saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 1400
+
+# référence : image + sauvegarde à une trame (imgrefbup, Backup Ram)
+DP_REF_FRAMES=1400 DP_REF_BUPDUMP=1000 ./imgrefbup \
+  ../../../m0boy/roms/saturn/*BIOS*US*bin /dev/null *Track*.bin < tas1704.pad
+```
+
+Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
+(mot/octet de la sauvegarde) et le cas DMA SCU vers `25F80000` ; la suite
+`ctest -R '^saturn'` est verte (18/18).

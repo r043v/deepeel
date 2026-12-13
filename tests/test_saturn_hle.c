@@ -55,7 +55,7 @@ static int test_handoff_and_nvram(void)
     dp_saturn_set_bios(bios, sizeof bios);
     DpMachine *m = dp_machine_saturn(&image);
     CHECK(m && dp_saturn_nvram_load(m, first));
-    CHECK(m->fetch(m, 0x00180001) != 'B');
+    CHECK(m->fetch(m, 0x00180001) == 'B');   // power-on format seed, the missing NVRAM file adds nothing
     dp_saturn_format_backup(m);
     for (unsigned i = 0; i < 64; ++i) {
         CHECK(m->fetch(m, 0x00180000 + 2 * i) == 0xff);
@@ -130,7 +130,7 @@ static int test_profile_hle(void)
         CHECK(m->fetch(m, 0x06000208) == (i ? '0' : 'D'));
         CHECK(m->fetch(m, 0x06000220) == (i ? 0x5b : 0x17));
         CHECK(m->fetch(m, 0x00000804) == 0);
-        CHECK(m->fetch(m, 0x00180001) == 0);
+        CHECK(m->fetch(m, 0x00180001) == 'B');   // the power-on format seed
         CHECK(m->fetch(m, 0x06002d7c) == (i ? 0 : 6));
         CHECK(m->fetch(m, 0x06002d80) == (i ? 0x62 : 0));
         DpMachine *worker = m->clone(m, 0);
@@ -170,6 +170,7 @@ int main(void)
     CHECK(call(&s, set_date, status, 0, 0));
     CHECK(s.state.cpu.r[0] == 61 * 1440 - 1);
     saturn_poke(&s, status, 0x55);
+    saturn_poke(&s, 0x00180001, 0);   // break the signature: an unformatted memory is reported as such
     CHECK(call(&s, stat, 0, 1536, status));
     CHECK(s.state.cpu.r[0] == 2);
     CHECK(saturn_peek(&s, status) == 0x55);
