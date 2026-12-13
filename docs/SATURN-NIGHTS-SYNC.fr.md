@@ -29,7 +29,70 @@ mire ne sont pas tous couverts par cette visite.
 Entre 599 et 600, les 76 800 pixels du damier s’inversent, le défilement
 horizontal modifie 37 998 pixels et le vertical 41 622.
 
-### Point d’arrêt — reprendre les écarts un menu à la fois
+### Mesures continues sur la référence m0boy fcdbd85
+
+Les résultats ci-dessous précisent le bilan par paires conservé plus bas.
+Les PPM sont comparés en entier (SHA-256), sans modifier les entrées ni
+le temps émulé. Exemple pour une entrée, depuis memscan avec des dépôts
+frères et le pilote Ymir déjà construit :
+
+```sh
+R=../m0boy/roms/saturn
+D=$HOME/measure240
+c=gridscroll
+python3 -B tools/saturn_240p.py "$R/240p/240pSuite.iso" "$D" --case "$c" --series 290 720
+python3 -B tools/saturn_240p_compare.py "$D" "$R"/*BIOS*US*bin "$R/240p/240pSuite.cue" --case "$c" --series 290 720
+python3 -B ../desync/tools/frame_series.py "$D/$c/snap{:04}.ppm" "$D/$c/ym{:04}.ppm" 540 720 1050 20
+python3 -B ../desync/tests/frame_series_test.py
+```
+
+Le mode série conserve les références avec une marge de 20 trames.
+Le décalage diagnostique est constant sur les 181 trames. Les changements
+comptent les transitions entre images consécutives sur les 180 intervalles.
+Les dates Ymir ci-dessous soustraient le préambule de 1 050 trames.
+
+| Parcours | Images différentes sans recalage | δ | Différentes après recalage | Changements m0boy / Ymir |
+|---|---:|---:|---:|---:|
+| config | 181 | — | 181 | 0 / 0 |
+| info | 181 | — | 181 | 0 / 0 |
+| checker | 181 | −1 | 0 | 180 / 180 |
+| gridscroll | 157 | 0 | 157 | 30 / 60 |
+| lag | 181 | +2 | 0 | 180 / 180 |
+| timing | 178 | +2 | 0 | 180 / 180 |
+| scroll | 181 | +14 | 0 | 180 / 180 |
+| vertical | 181 | +12 | 0 | 180 / 180 |
+| credits | 181 | +5 | 0 | 45 / 45 |
+
+- **config**. Le littéral à 06005518 vaut 25F80000. Les boucles SH-2
+  à 060052DA et 060052E2 lisent TVSTAT à +4, testent le bit 3 et
+  incrémentent le même compteur en pile (+40), pendant puis hors VBlank.
+  À 06005BDE ce compteur passe dans R6 pour le format `(%d)`.
+  Valeurs affichées 44 789 et 13 901. L’expérience
+  `DEEPEEL_SAT_BBUS_READ=19` seule ramène m0boy à 15 442.
+  Ymir facture 20 cycles à la lecture hors cache (sys/saturn.cpp,
+  SH2::AccessCycles). La valeur dépend aussi du coût des instructions
+  et des interruptions. Ce nombre ne mesure pas directement une fréquence.
+- **info**. À 600, 357 pixels sur la ligne CRC (y=48..54), 211 sur
+  la zone SMPC (y=68..75), aucun ailleurs. Le HLE ne contient pas le
+  BIOS US que lit le programme dans Ymir. La zone 4 du HLE et la zone 1
+  de Ymir sont indépendantes de la révision du BIOS. Il reste à comparer
+  avec BIOS et région identiques.
+- **checker**. Changements à 430 et 429 après la transition du menu.
+  Les 20 phases impaires sont équivalentes sur la fenêtre stable.
+- **gridscroll**. Avec A à 394 pendant cinq trames, la grille change à
+  405 puis tous les six pas contre 403 puis tous les trois. La paire
+  à −3 était une coïncidence. 90 transitions divergent à δ=0.
+  Pour varier la durée de validation, ajouter au premier script
+  `--press 394 5 0 --press 394 N 16`. À N=1,2,3,7,10 la période reste
+  6 contre 3 sur 410..450. La durée de maintien ne suffit pas à l’expliquer.
+- **lag, timing, scroll, vertical, credits**. Au δ indiqué, les séries
+  continues identiques jusqu’à 720 commencent respectivement à 359, 372,
+  449, 463 et 325. Sur les crédits, le premier changement après la pause
+  est à 368 contre 373, puis un toutes les quatre trames. Ces mesures
+  isolent les divergences au démarrage sur cet intervalle. Elles ne
+  déterminent pas encore quel événement interne les provoque.
+
+### Historique — comparaison initiale par paires
 
 Le rejeu des **30 parcours** avec m0boy `fcdbd85` a reproduit les 30
 captures finales du premier passage. La comparaison indépendante utilise
