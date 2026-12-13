@@ -134,17 +134,37 @@ réglable par `DEEPEEL_SAT_PCHIT_FROM`/`_TO` (idem pour `PCHIT`).
   journal (chargement/registration de son script), pas dans la file de tâches
   ni dans un commit récent.
 
-**Harnais de référence.** `imgref12k` lit d'abord un entier de « gap » par
-piste (21 pour ce disque), puis cinq entiers par trame. Un pad sans ces 21
-valeurs fait démarrer le BIOS sur le lecteur CD (image 330×240 « TRACKS 21 »).
-La forme correcte est donc `21 gaps + 5×N`; elle redonne bien du 352×240.
-En revanche les fichiers de pad conservés (`refpad13k.pad`, `runpad13k.pad`)
-ne reproduisent pas l'alignement d'origine : à la trame 1400 ils montrent
-l'écran titre (RMSE 0,197 contre `refk/ref01400.ppm`). **Ne pas écraser
-`output/refk/ref*.ppm`** avec un essai de harnais : la vérité de référence
-n'est pas régénérable depuis les fichiers restants. `ref01400.ppm` a été
-restauré depuis `ref01400.png` et vérifié (RMSE 48,05 sur Dreams 2400,
-identique aux mesures antérieures).
+**Harnais de référence — invocation retrouvée.** `imgref12k` lit d'abord un
+entier de « gap » par piste (21 pour ce disque), puis cinq entiers par trame.
+Un pad sans ces 21 valeurs fait démarrer le BIOS sur le lecteur CD (image
+330×240 « TRACKS 21 »). Le fichier correct est **`output/nights/ref.pad`**
+(21 gaps + 1700 trames = 8521 valeurs) :
+
+```sh
+cd output/nights
+g++ -pie -Wl,-Ttext-segment=0x36d00000000 -std=gnu++11 -O2 \
+  -iquote ref/waterbox/ss -Iref/waterbox/emulibc -DLSB_FIRST \
+  -include cstdio -include cstdarg -include cmath -include cstdint -include cstring \
+  imgref12k.cpp $(find ref/waterbox/ss/obj -name '*.o' ! -name bizhawk.o) -o imgref12k_new
+DP_REF_FRAMES=1700 DP_REF_WRAMDUMP=1270,1300,1310 DP_REF_WRAMDUMP_PATH=/tmp/rd/r \
+  ./imgref12k_new ../../../m0boy/roms/saturn/*BIOS*US*bin *.cue *Track*.bin \
+  < ref.pad >/dev/null 2>ref.log
+```
+
+Avec `ref.pad`, la trame 1400 est **identique octet pour octet** à
+`refk/ref01400.ppm` (RMSE 0), et la reconstruction de `imgref12k.cpp` ajoute
+`DP_REF_WRAMDUMP` (absente de l'ancien binaire). Les pads `refpad13k.pad` et
+`runpad13k.pad` sont, eux, mal alignés (écran titre à 1400). `ref01400.ppm`
+avait été écrasé par un essai et a été restauré depuis `ref01400.png` ;
+il est vérifié par l'invocation ci-dessus.
+
+**Chronologie de la référence autour de 1300** (dumps `ref.pad`) : images
+noires jusqu'à 1300, nuages du rêve à 1310, Dreams complet à 1400. La RAM
+basse contient au même moment `002ff636 = ff` et `06049530 = « AAAABBBB »`
+puis `« INHGST  »` à 1305 (tampon de saisie), donc le harnais traverse aussi
+une phase de nom ; la différence avec deepeel reste l'écran visible à 1300
+(noir chez la référence, « Select Diary » chez deepeel) et le moment du
+fondu, pas seulement la valeur du pad.
 
 **Reproduire** (depuis `output/nights`, base TASVideos locale) :
 
