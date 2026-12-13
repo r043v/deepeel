@@ -202,9 +202,17 @@ int main(void)
     w16(s->state.vdp1, 0x206, 0x4210);
     exchange(s);
     saturn_render(s, px, &w, &h);
-    CHECK(px[2] == 0xff0000ffu && px[9] == 0xff7b00ffu,
+    // Mednafen samples the 16-level ramp at the centres of eight bins (1, 3, ..., 15).
+    CHECK(px[2] == 0xff0800ffu && px[9] == 0xff7b00ffu,
           "Gouraud red offsets preserve blue, got %08x %08x", px[2], px[9]);
-    CHECK(px[5] == 0xff3100ffu, "Gouraud red interpolates across the sprite, got %08x", px[5]);
+    CHECK(px[5] == 0xff3900ffu, "Gouraud red interpolates across the sprite, got %08x", px[5]);
+
+    // Constant shade: clamp red low and blue high, leave green unchanged.
+    for (unsigned i = 0; i < 8; i++) w16(s->state.vdp1, 0x100 + i * 2, 0xe208);
+    for (unsigned i = 0; i < 4; i++) w16(s->state.vdp1, 0x200 + i * 2, 0x7e00);
+    exchange(s);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[2] == 0xff0084ffu, "Gouraud clamps each channel independently, got %08x", px[2]);
 
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_poke(s, 0x25f00802u, 0x7c);
