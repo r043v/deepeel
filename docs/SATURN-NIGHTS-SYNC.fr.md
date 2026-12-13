@@ -905,3 +905,16 @@ périphériques. Modéliser la consommation (le jeu relit OREG et reçoit la
 même valeur une trame plus tard) pour que le A ne soit vu qu'une trame,
 puis rejouer le TAS intact et vérifier `06049530`/`06049384` et l'entrée en
 jeu.
+- **Le flux SMPC est propre.** Lecture instrumentée des registres de sortie du
+  SMPC (`0x20100021`-`0x2010002f`) côté deepeel : le pad 0 est bien un
+  *3D Control Pad* (ID `0x16`, axes `80 80 00 00`), le pad 1 un digital
+  (`0x02`). Les données par trame sont des impulsions d'une seule trame —
+  `ff` jusqu'à 1297, `fb` (A) à 1298, `ff` à 1299-1300, `f7` (B) à 1301,
+  `fb` (A) à 1302 — donc le double A vu par le jeu (variable `0x06047f1e`
+  à 1298 puis 1300) vient du **décodage interne** (routine `06047e**` et
+  son minuteur de répétition), pas de la livraison SMPC. La référence ne
+  décode qu'une fois.
+- La piste suivante est donc la tâche de décodage d'entrée (appelants de
+  `06047ecc`, minuteur `06047ef8`) : elle tourne deux fois chez deepeel.
+  C'est elle qui, en voyant A au lieu de B à la trame 1302, vide la liste
+  des journaux.
