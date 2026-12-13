@@ -840,3 +840,10 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
   vêtements, absent de la référence. Le même damier apparaît à la trame 2400.
   C'est le défaut de fidélité à corriger (probablement dithering/trame de
   couleur VDP1).
+- **Zoom sur Claris (Dreams, trame 1400)** : `output/nights/combo/snap1400.png`
+  contre la référence recadrée, agrandi 4x. Deepeel rend la peau jaune vif et
+  la robe orange avec un damier fin, la référence une peau brun sombre et une
+  robe rouge sombre, lisses. Le damier alterne deux entrées de palette
+  voisines : cela ressemble à un calcul de couleur/Gouraud VDP1 (ou au
+  dithering 4x4) mal appliqué, pas à un décalage de texture. Le même écart de
+  luminosité et le même damier se retrouvent à la trame 2400.
