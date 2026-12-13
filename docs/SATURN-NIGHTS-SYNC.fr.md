@@ -57,15 +57,19 @@ octet pour octet à Ymir. La campagne des 30 parcours est inchangée (0 PPM
 modifié sur 5430) et le balayage des résolutions reste 15/15 exact.
 
 Même contrôle sur les autres sous-modes d'intensité avec les deux appuis A :
-`white` 2 écarts, `ire` 3 (bords), `gray` 12 (trames 487–498 et 527–528).
-Pour `gray`, la mire est un plan caractère : deepeel lit encore son nom et
-affiche le fond alors que Ymir compose du noir. Modéliser aussi l'absence de
-créneau PN (nom lu à zéro) a été essayé puis **retiré** : il corrige une
-partie de `gray` (12 → 5 bords) mais noircit trois quadrants de `sprite`
-(181/181 vers 0/181), parce que l'adressage des plans A–D de deepeel est plus
-grossier que les permissions par banque de Ymir. Reprendre l'adressage
-`MPABN`/`MPCDN` (`CalcPageBaseAddress`, masque `0x7f/0x3f`, page de 8 ou
-16 Kio) avant de réintroduire la permission PN.
+`white` 2 écarts, `ire` 3 (bords), `gray` **5** (bords), et `sprite` reste
+0/181. Pour `gray`, la mire est un plan caractère : sans créneau CP, Ymir
+ignore toutes les permissions du plan, donc le nom **et** les données se
+lisent à zéro (et `BGON` bit 8 rend l'indice 0 opaque). Deepeel ne lisait à
+zéro que les données. La règle est désormais : si le plan n'a pas assez de
+créneaux CP, le nom aussi vaut zéro ; s'il en a assez, le filtre par banque
+d'adresse garde le comportement historique (un nom inaccessible masque la
+cellule). Une permission PN appliquée *par adresse* avait été essayée avant
+et noircissait trois quadrants de `sprite` : l'adressage des plans A–D
+(`MPABN`/`MPCDN`, masque `0x7f/0x3f`, pages de 8/16 Kio) reste plus grossier
+que `CalcPageBaseAddress` de Ymir et devra être repris pour aller plus loin,
+mais il n'est plus nécessaire pour `gray`. Les écarts restants des
+sous-modes sont tous des bords de fenêtre d'une trame.
 
 **NiGHTS : la synchronisation documentée n'est plus reproduite par le cœur
 actuel.** Avec la commande historique (`CD_SPEED=2`, `PADLATCH=1`,

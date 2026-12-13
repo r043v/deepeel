@@ -179,6 +179,14 @@ int main(void)
     w16(r, 0x12, 0xfff0);                              // NBG0 pattern name in the last slot.
     saturn_render(s, px, &w, &h);
     CHECK(px[0] == 0xff00f800u, "pattern names are visible with a matching access slot");
+    // No CP slot at all: Ymir skips the plane's permissions, so the name and cell data read zeroes. With the
+    // transparent pen disabled that is opaque black even though the name table holds a valid cell.
+    w16(r, 0x10, 0xeeee);
+    w16(r, 0x12, 0xffff);
+    w16(r, 0x20, 0x0101);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff000000u, "no CP slot makes the name read zeroes and the pen opaque, got %08x", px[0]);
+    w16(r, 0x20, 0x0001);
     w16(r, 0x10, 0);
     w16(r, 0x12, 0);
 

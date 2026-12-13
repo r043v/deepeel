@@ -341,6 +341,16 @@ int main(void)
     reg(0x18, 0x0123);
     reg(0x1a, 0xfeee);
     ok &= compare(v, "pattern-name VRAM bank selection", NULL);
+    // No CP slot at all: the name reads zeroes, so the cell vanishes (transparent pen enabled here).
+    reg(0x10, 0xeeee);
+    reg(0x12, 0xffff);
+    reg(0x18, 0xeeee);
+    reg(0x1a, 0xffff);
+    ok &= compare(v, "cell layer with no CP slot reads zeroes", NULL);
+    reg(0x10, 0);
+    reg(0x12, 0);
+    reg(0x18, 0);
+    reg(0x1a, 0);
     reg(0x9a, 0);
     reg(0x10, 0);
     reg(0x12, 0);
