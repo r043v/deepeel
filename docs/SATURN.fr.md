@@ -144,7 +144,10 @@ Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calcula
 Get Sector Info (54), Get Sector Data (61), Delete (62), Get then Delete (63). En mode adresse de trame, la fin de
 Play Disc est le début plus un nombre de trames. Comme `StartSeek` de Saturnus, un Play commence par le statut
 **BUSY** (`$0000`) pendant le démarrage du pickup, puis passe à **SEEK** (`$0400`) pendant le déplacement, puis
-PLAY (`$0300`). La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
+PLAY (`$0300`). La durée du déplacement suit `cdb.cpp` : `256000` horloges de démarrage, puis
+`2 * (44100 * 256) / 150` de stabilisation et `abs(delta) * (44100 * 256) / 300000 / 2` de course (≈18,8 horloges
+par secteur, converties en cycles SH-2 par le rapport d'une trame). Un seek de 15 000 secteurs dure ainsi ~3,7 trames,
+et non une période de secteur par secteur. La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
 End Data Transfer et Delete Sector Data lèvent EHST. Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
 explore` (« CD block: … »), jamais acceptée en silence. Les commandes de fichiers 70 à 75 utilisent les répertoires ISO 9660.
 Les filtres réels, MPEG et le contenu du sous-code restent à modéliser.

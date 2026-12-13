@@ -2,10 +2,72 @@
 
 ---
 
-# CONTEXTE COMPLET POUR REPRISE (consolidé le 2026-12-13)
+# CONTEXTE COMPLET POUR REPRISE (consolidé le 2026-12-14)
 
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
+
+### Reprise — le temps de seek de Saturnus débloque le second Play (14 déc.)
+
+La panne du second `Play` n'était pas dans la logique du module CD mais dans
+le **temps de déplacement du pickup**. `seek_time()` facturait
+`13 * secteur` de stabilisation et **26 à 28 horloges par secteur** de course.
+`cdb.cpp` de Saturnus (présent dans l'arbre de référence, `ss/cdb.cpp`) fait :
+
+```
+256000                      // StartSeek
++ 2 * (44100 * 256) / 150   // SEEK_START, stabilisation
++ abs(delta) * (44100 * 256) / 300000 / 2   // course, ~18,8 horloges/secteur
+```
+
+soit, pour le premier `4ddf` (FAD `12c7 → 4ddf`, 15 128 secteurs),
+**~1,66 M cycles (3,7 trames)** au lieu des **4,08 M (9 trames)** précédents.
+Le déplacement durait donc 5 trames de trop ; le jeu restait dans sa boucle
+d'attente de `SEEK` (`CR1=0400`) et n'arrivait jamais à la commande suivante.
+
+Correctifs (`saturn_cd.c`) : `seek_time()` reprend la formule et l'ordre des
+opérations de `cdb.cpp` ; `tests/test_saturn_cd` épingle qu'un seek de 15 000
+secteurs tombe entre 3 et 4 trames (l'ancien modèle en donnait ~9).
+
+**Conséquence mesurée (film 3810M intact, BIOS US, sans PADLATCH) :**
+
+- Le **second Play `4ddf ff80 0113` est émis**, à la trame **707**
+  (référence : 708, deux trames après le premier Play). C'était le verrou
+  décrit dans les reprises précédentes ; il a disparu sans forcer aucun
+  drapeau.
+- Le premier `4ddf` part à 671 (référence 706), la séquence CD complète est
+  désormais en avance et non plus en retard.
+
+| Play (FAD, secteurs) | Référence | Deepeel |
+|---|---:|---:|
+| `0096` (16) | 231 | 230 |
+| `00a6` (1) | 494 | 492 |
+| `00aa` (5) | 498 | 497 |
+| `12bb` (12) | 504 | 503 |
+| `12c7` (171) | 524 | 524 |
+| `1372` (25) | 619 | 597 |
+| `0b16` (16) | 644 | 621 |
+| `0253` (16) | 679 | 647 |
+| `12bb` (12) | 693 | 659 |
+| `4ddf` (315) | 706 | 671 |
+| `4ddf ff80` (repeat) | 708 | 707 |
+| `1d8f` (78) | 752 | 747 |
+
+- **Initialisation d'affichage : trame 895** (référence 918) au lieu de
+  **1195**. Tick de tâches (`060d2880`) : **888** (référence 912) au lieu de
+  1199. L'écart passe de **+277 trames** à **−23 trames**.
+- HIRQ/CR1 : plus de blocage dans `SEEK` ; le jeu enchaîne le second Play puis
+  `Pause` (`11ff`) comme la référence.
+
+**Reste : 23 trames d'avance.** Elles se créent presque toutes entre `12c7`
+et `1372` : la référence met **95 trames** à consommer 171 secteurs, deepeel
+**73** (2,34 secteurs/trame contre 1,8). Le débit du bloc CD est correct
+(150 secteurs/s), mais le jeu consomme le flux plus vite chez deepeel : la
+piste est le coût du transfert par le port de données / la boucle BIOS, pas
+le seek. Le second Play, lui, est à sa place (707 contre 708) et l'ordre
+tick → init d'affichage est conservé (6–7 trames d'écart selon les deux).
+
+**Contrôles.** `ctest --test-dir build-nolto -R saturn` : **19/19**.
 
 ### Reprise — DMAC minuté et statut SEEK : la séquence CD rejoint la référence (13 déc., nuit)
 

@@ -201,6 +201,11 @@ int main(int argc, char **argv)
     command(&s, 0, 0, 0, 0);
     CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x0103);
 
+    // Long seek: Saturnus charges abs(delta) * (44100 * 256) / 300000 / 2 clocks of travel (18.8 clocks per
+    // sector), so 15000 sectors take about 3.6 frames, not one sector period per sector (that was ~9 frames).
+    command(&s, 0x1080, 226 + 15000, 0x0080, 1);
+    CHECK(s.state.cdb.seek_cycles > 3u * 451308u && s.state.cdb.seek_cycles < 4u * 451308u);
+
     memcpy(disc, "SEGA SEGASATURN ", 16);
     saturn_cd_reset(&s);
     command(&s, 0xe100, 0, 0, 0);
