@@ -593,3 +593,21 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   sources locales) échantillonne PC/PR du SH-2 maître à chaque trame
   (`DP_REF_PCSAMPLE`). Les captures `ref11k.dsy`, `deptas950.dsy` et
   `dep200.dsy` restent hors dépôt.
+- **Pause CD normale** : entre 910 et 1036 la référence n'émet plus aucune
+  commande CD (la dernière est `0x48` part 2 à 910, la suivante `0x44` à
+  1036 avec les lectures d'écran titre). L'arrêt des commandes CD observé
+  dans deepeel (dernière `0x48` à 899) n'est donc pas la cause : le jeu
+  muet sur le CD pendant ~126 trames est le comportement attendu.
+- **Affichage forcé** : `DEEPEEL_SAT_FORCE_DISPLAY=905` (nouveau diagnostic,
+  TVMD bit 15 forcé à une trame) laisse l'écran noir jusqu'à 1200. À 1200
+  les registres VDP2 montrent TVMD `8101` (affichage actif par le forçage),
+  BGON `0101` (un plan activé) et des commandes VDP1 de sprite autour de
+  (280,120), mais PRINA/PRINB restent à zéro : rien n'est composé. Ce n'est
+  donc pas seulement l'appel d'activation d'affichage qui manque, l'image
+  n'est pas prête.
+- **État mémoire** : une comparaison directe de HWRAM à la trame 850 (les
+  deux côtés, dump hors DSY) montre le code identique et ~82 Ko de données
+  différentes, concentrées dans les tampons (0x80000+) et quelques zones
+  d'état. Les captures DSY `dep200.dsy`/`reftas1.dsy` ne servaient plus de
+  base fiable (base de spool et alignement différents) : de nouvelles
+  captures non compressées `dep900u.dsy`/`ref900.dsy` font foi.
