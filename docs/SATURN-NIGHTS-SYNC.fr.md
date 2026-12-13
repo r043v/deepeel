@@ -651,3 +651,28 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   l'envoi de l'ombre vers les registres est l'étape manquante. C'est le DMA
   vu aux trames 489 et 628 (`060FFCE0` → `25F80000`, 0x90 unités,
   `PC 0602B56E`), absent après 900.
+- **Cause trouvée : le DMA SCU vers le fichier de registres VDP2 était
+  refusé.** Le gestionnaire de fin de trame (entrée `0600461A`, appelée par
+  l'interruption, sauvegarde de registres complète) finit par recopier
+  l'ombre `060FFCE0` vers `25F80000` avec le DMA canal 0 du SCU
+  (`D0R/D0W/D0C/D0EN` à `05FE0000..`), puis met TVMD à `8103` par ce biais.
+  `dma_destination()` dans m0boy autorisait la WRAM, la RAM son, le VDP1, la
+  VRAM VDP2 et la CRAM, mais pas le bloc de registres `05F80000` : le
+  transfert partait en « unsupported » (IRQ DMA illégale, `dma_unsupported`),
+  d'où l'absence totale d'écriture vers `05F80000` et l'écran noir.
+- **Correctif et preuve** : `range_contains(addr, width, SATURN_VDP2_REGS,
+  0x200)` ajouté aux destinations du DMA. Le journal TVMD montre désormais
+  `disp 0->1 (frame 904)` puis l'écran titre : captures à 960 et 1000 en
+  704x224 avec le logo NiGHTS, « PRESS START BUTTON » et le copyright,
+  identiques en contenu à `output/refk/tasref1000.png` (la référence y arrive
+  vers 1000). Le jeu entre ensuite dans les menus : « Select Diary » avec
+  LOAD/NEW GAME à 1400, saisie de nom (« NIGHTS ») à 1600, alors que la
+  référence est déjà sur l'écran « Dreams » à 1400.
+- Test de non-régression ajouté : `tests/test_saturn_scu_dma.c` vérifie qu'un
+  DMA direct vers `25F80000` écrit bien TVMD (`8103`) dans le fichier de
+  registres VDP2 et ne compte pas comme « unsupported ».
+- Prochaine étape : l'écart restant se joue dans les menus (le TAS passe par
+  la création d'un journal alors que la référence arrive directement à
+  « Dreams »), donc sur l'état de sauvegarde ou la trame des appuis ; viser
+  l'entrée en jeu (référence vers 1700) puis comparer l'image pixel à pixel
+  avec `output/refk/tasref1700.png`.
