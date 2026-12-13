@@ -23,7 +23,9 @@ au VBlank suivant. La correction capture donc l'échantillon dans
 `JR_WAIT(!vb)` reste conditionnel : une commande lancée en affichage actif
 balaie tout de suite, une commande lancée en VBlank attend la fin du VBlank.
 Le test `saturn_pad` garde ses durées ; il vérifie en plus qu'un appui posé
-après la commande ne change pas le rapport en cours.
+après la commande ne change pas le rapport en cours. `SaturnState` gagne
+sept octets (`intback_latch`), donc les captures d'état antérieures ne se
+rechargent pas.
 
 #### Mesure (BIOS US, film 3810M intact, sans PADLATCH)
 
