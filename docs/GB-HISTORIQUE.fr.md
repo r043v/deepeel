@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — palettes bitmap VDP2
+
+Les bitmaps 4 bits utilisent des banques de 256 entrées sur CPU et Vulkan
+(m0boy `892c530`). La mire Color Bars de la 240p Test Suite retrouve ses
+sept couleurs à la trame 486. Voir [le diagnostic](SATURN-NIGHTS-SYNC.fr.md).
+
 ## Saturn — diagnostic du rejeu de NiGHTS
 
 - Le rejeu TAS Saturn identifié par TASVideos comme BizHawk 2.2.1 démarre avec la mémoire de sauvegarde interne formatée en mémoire vive, comme le cœur de cette version.

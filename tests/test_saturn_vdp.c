@@ -231,6 +231,16 @@ int main(void)
     CHECK(saturn_peek(s, 0x05f00802u) == 0x7c, "mode 1 preserves the other CRAM bank");
 
     test_two_word_palette(s, px);
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    w16(s->state.vdp2_regs, 0, 0x8000);
+    w16(s->state.vdp2_regs, 0x20, 1);
+    w16(s->state.vdp2_regs, 0x28, 2);  // NBG0, 4-bit bitmap.
+    w16(s->state.vdp2_regs, 0x2c, 2);
+    w16(s->state.vdp2_regs, 0xf8, 1);
+    s->state.vdp2[0] = 0x10;
+    w16(s->state.cram, 513 * 2, 0x7c00);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff0000ffu, "bitmap bank 2, dot 1 uses CRAM 513, got %08x", px[0]);
     test_sprite_end_codes(s, px);
     test_manual_framebuffer_change(s);
     test_draw_abort(s);

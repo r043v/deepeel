@@ -9,9 +9,10 @@ journal. Tout le reste du fichier est l'historique détaillé.
 
 ## Reprise prioritaire du 13 décembre 2026 — VDP1 et 240p Test Suite
 
-**Commencer par la mire Color Bars with Gray Scale à la trame 486.**
-Le menu de la 240p Test Suite fonctionne en HLE. Gray Ramp et Checkerboard
-s’affichent, mais la mire de barres ne donne que trois couleurs. Les
+**Barres de couleur rétablies à la trame 486** (m0boy `892c530`).
+La mire affiche sept couleurs, avec deux bandes de sens opposés sur
+fond gris. Avant de conclure sur l’échelle de gris, vérifier les modes de
+la mire dans la suite et comparer le même état à une référence. Les
 commandes ci-dessous reproduisent la sélection et la capture sans TAS.
 
 Pour NiGHTS, le TAS 3810M atteint Dreams sans poke avec PADLATCH dès 1300.
@@ -93,11 +94,25 @@ done
 - **Checkerboard**, sélection à 427. Les 76 800 pixels alternent entre
   19 et 255, horizontalement et verticalement. Tous changent de valeur
   entre 503 et 504.
-- **Color Bars with Gray Scale**, sélection à 410. À 486, seulement
-  trois couleurs sur 320 × 240 (68 112 pixels noirs, 4 368 bleus
-  `#1080ff`, 4 320 blancs). **Prochaine vérification** : suivre les
-  écritures de palette et les couches VDP2 de cette mire. Ces valeurs
-  décrivent les captures de deepeel, sans validation sur console.
+- **Color Bars with Gray Scale**, sélection à 410. Avant correction,
+  68 112 pixels noirs, 4 368 bleus `#1080ff` et 4 320 blancs à 486.
+  Pour suivre les écritures, préfixer la commande de rejeu de `bars`
+  avec `DEEPEEL_SAT_WATCHW=05f00000:1000 DEEPEEL_SAT_WATCH_FROM=410`.
+  À 413, le SH-2 écrit 28 octets à `25f00804..25f0081f`, soit les
+  entrées CRAM 513 à 519 en mode 2 (`RAMCTL=2301`).
+- À 486, `BGON=0103`, `CHCTLA=100e`, `BMPNA=0002`. NBG0 utilise un
+  bitmap 4 bits de largeur 1024. Les 160 premiers octets de chacune
+  des 240 lignes visibles (pas de 512 octets) ne contiennent que les
+  indices 1 à 7. La base de palette vaut 2 × 256 = 512. L’ancien
+  calcul 2 × 16 = 32 lisait des couleurs du menu. Voir `BMPalNo` puis
+  `pcco` dans `output/nights/ref/waterbox/ss/vdp2_render.cpp`.
+- **Contrôle après correction** sur un même extrait des registres VDP2,
+  de la CRAM et de la VRAM à 486, sans VDP1. Les rendus directs CPU
+  et Vulkan sont identiques octet pour octet. Sur 320 × 240, on compte
+  50 448 pixels gris `#bfbfbf` et 26 352 pixels colorés (six teintes,
+  composantes 19 ou 191). Le test `saturn_vdp` fixe le cas banque 2,
+  indice 1 → entrée 513. Ces observations ne valident pas la mire sur
+  console ni la synchronisation du film 3810M.
 
 ### 2. NiGHTS — distinguer le correctif validé du travail en cours
 
