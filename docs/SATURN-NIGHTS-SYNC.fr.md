@@ -87,17 +87,27 @@ sondage à la lecture de `CHCR` et depuis `saturn_devices_tick`) avec
 la 36ᵉ cycle, puis TE et IRQ). Les 19 tests Saturn passent. Sur 3810M, les
 lectures CD se rapprochent de la référence (`0xb16` 637→642 contre 647 ;
 `0x0253` 668→673 contre 682 ; `0x4ddf` 702→707 contre 710), mais la suite
-se bloque : le jeu interroge `0x51` en boucle (`0606837c`, ≈1 400 lectures
-par trame au lieu de 130) et attend que la partition XA se vide, ce que
-notre modèle ne fait qu'en réponse aux suppressions du jeu. Le titre
-n'arrive plus qu'à ~1 250 au lieu de 1 000. Le prototype n'est donc pas
-conservé tant que le drainage du tampon XA n'est pas modélisé.
+se bloque : le titre n'arrive plus qu'à ~1 250 au lieu de 1 000.
 
-Prochaine étape : dater qui vide la partition pendant l'attente `0x51`
-(chez la référence, le compteur passe de `0x2C` à zéro entre 592 et 618),
-puis réappliquer le DMAC minuté (9 cycles par unité, `TE` à la fin, `DE`
-conservé) et refaire ce relevé 900–923. Ne pas garder le transfert
-instantané comme état final.
+**Le blocage n'est pas un drainage de partition.** Le relevé `SATURN_CD_LOG`
+des deux constructions montre que `0x51` (Get Sector Number) rend déjà
+`CR4 = 0000` de la trame 843 à 911 : la partition est vide, il n'y a rien à
+vider. La dernière vraie commande avant l'attente est `0x62` (Delete
+Sector) à la trame 842, réponse `CR4 = 4f1a`. Ensuite le jeu ne fait que
+`0x51` et `0x00` (Get Status) via `0606837c` ; les réponses Get Status sont
+identiques dans les deux constructions (`0180`, disque en pause) jusqu'à
+909. C'est la boucle d'attente `06068368` (`mov.w @r11,r6` sur HIRQ,
+`tst` avec r4) qui dure : masque `CMOK` (1) puis `ESEL` (0x40), avec
+`r12 = 0x200` (EFLS), `r11 = 0x400` (SCDQ) et HIRQ constant `0x0bd5`.
+Sans DMAC minuté elle rend la main à la trame 910 (init d'affichage) ;
+avec, elle continue bien plus tard. Le facteur exact reste à dater : c'est
+la sortie de cette boucle qu'il faut comparer, pas le compteur `0x51`.
+
+Prochaine étape : relever, dans les deux constructions, le PC et le registre
+qui suivent la sortie de `06068368` (sondes `DEEPEEL_SAT_WATCHPC=6068368`,
+`REF_PCHIT` sur `06068368`) autour des trames 905–915, puis réappliquer le
+DMAC minuté (9 cycles par unité, `TE` à la fin, `DE` conservé) et refaire ce
+relevé 900–923. Ne pas garder le transfert instantané comme état final.
 
 #### Reste : la chaîne du journal a une trame de retard
 
