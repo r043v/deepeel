@@ -963,3 +963,76 @@ jeu.
   `SCU_INT_SMPC` à chaque octet/nibble du transfert INTBACK. La tâche
   d'entrée de deepeel tourne une trame sur deux à cet endroit, la référence
   à chaque trame ; c'est cohérent avec la scène déjà quittée côté référence.
+
+## Correction du cadre de mesure (trames 1290-1700)
+
+Deux points de la section précédente étaient trompeurs et sont corrigés par
+les mesures ci-dessous.
+
+- **La vitesse CD par défaut mène bien à l'écran « Select Diary ».** Sans
+  `DEEPEEL_SAT_CD_SPEED` et sans poke, la trame 1400 montre *Select Diary /
+  LOAD* puis, vers 1460, la saisie de nom pré-remplie « NIGHTS ». C'est donc
+  la **liste de journaux vide** qui bloque, pas l'absence d'écran. Avec
+  `CD_SPEED=2`, les mêmes écrans arrivent ~20 trames plus tôt (Select Diary
+  vers 1300) ; c'est cette configuration qui se rapproche de la référence.
+- **Le nom est écrit.** À la trame 1360 comme à 1400, `06049530` contient
+  `4e 49 47 48 54 53 20 20` (« NIGHTS  ») dans **les deux** implémentations.
+  Seul l'octet de liste `0604952c` diffère : `00` chez deepeel, `01` chez la
+  référence. La liste est construite puis invalidée.
+
+### Pourquoi la liste est invalidée
+
+Le gestionnaire `0604936a` teste le mot pad `0x06047f1e` :
+
+```
+604936e  tst #0x90,r0      ; B (0x80) ou Start (0x10) -> saut, on garde la liste
+6049370  bf  0x60493dc
+6049372  tst #0x60,r0      ; A (0x40) ou C (0x20) sans 0x90 -> on vide
+6049374  bt  0x604940a
+...
+6049384  mov.b r0,@r2      ; 0604952c = 0
+```
+
+`DEEPEEL_SAT_WATCHPC=0604936e` montre que deepeel lit **`r0=0x40` (A)** à la
+trame 1302-1303, d'où l'invalidation ; la référence lit `0x80` (B) à la
+trame 1302. Journal du décodeur `06047ece` à la trame 1302 (clocks
+588009026 puis 588035447) : il écrit d'abord `0x80` (B, trame film 1301)
+puis immédiatement `0x40` (A, trame film 1302), la frontière de trame
+tombant entre les deux. Le gestionnaire tourne après la seconde écriture.
+
+La référence, elle, décode B et exécute le gestionnaire dans la **même**
+trame (1302), puis décode A seulement à la trame 1303. Deepeel décale donc
+d'une trame le couple (décodage B, gestionnaire) et exécute builder et
+gestionnaire dans la même trame, là où la référence les sépare (builder
+1301, gestionnaire 1302).
+
+### Corrigé dans le runtime : décodage Play (CDDA) du bloc CD
+
+`0606837c` émet à la trame 1173 une commande `Play` `1000 1100 0f00 1100`.
+Les paramètres sans bit 23 sont un **numéro de piste/index**, pas une FAD :
+`play()` les interprétait comme « piste 1 jusqu'à la fin du disque », soit
+98 117 secteurs remplissant le tampon de données. `play_track_fad()` résout
+désormais la piste dans la TOC (comme Mednafen `StartSeek`) et la fin sur
+la piste suivante. Le test de régression Saturn reste vert ; l'écran bloqué
+ne change pas, donc ce n'était pas le verrou, mais c'était une lecture
+fausse.
+
+### Outils de diagnostic ajoutés
+
+- `DEEPEEL_SAT_PCHIT=ADDR[,ADDR]` : nombre d'exécutions par trame de
+  plusieurs PC (même en lecture rapide).
+- `DEEPEEL_SAT_WATCHVAL=HEX` : journalise les écritures d'une valeur donnée.
+- `DEEPEEL_SAT_PADLAG=N` / `DEEPEEL_SAT_PADLAG_FROM=F` : latence SMPC de N
+  trames (0 par défaut, inactif) pour reproduire la latence de la référence.
+- Côté référence : `REF_PADR`, `REF_MODER`, `REF_BRK`, `REF_TICKW`,
+  `REF_CDR` (lectures du pad, du mode 3D, points d'arrêt, écritures de
+  compteurs, secteurs CD lus).
+
+### Prochaine cible
+
+Le verrou restant est l'**ordonnancement de la file de tâches** : faire
+tourner le builder `06049190` et le gestionnaire `06049384` sur deux trames
+consécutives (comme la référence) et faire lire au gestionnaire le B décodé
+à la trame du film 1301. Les pistes mesurées : la cadence des appels du
+décodeur `06047e5c` (deux appels groupés une trame sur deux) et le
+décalage d'une trame de la chaîne prepare → builder → gestionnaire.
