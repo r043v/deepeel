@@ -74,10 +74,25 @@ Mesures de la reprise (sondes sans effet sur le timing pour `CDRR`) :
   `0606e0d0`/`0606e0d6`/`0606eb0e`/`0606eb9e` ; la séquence de la référence
   (pose/effacement à 706, 708 et 710) est identique en forme à celle de
   deepeel (704, 707), mais la nôtre ne se referme pas.
+- **La requête du Play n'est jamais détruite.** L'objet `06066e18` contient
+  la commande exacte (`45 … 4ddf … 013b`). Son mot d'état `+0` passe à 1 au
+  Play par `0606bc08` (appelant `pr=06068f3a`) : trame 706 chez la référence,
+  707 chez deepeel. La référence le remet à 0 par le chemin de libération
+  `0606af44 → 0606c218 → 0606bc0e` à la trame **708** ; deepeel ne le détruit
+  **jamais** (dernière destruction à 704, pour la requête précédente). C'est
+  le verrou exact : tant que la requête Play reste « envoyée », son
+  emplacement reste alloué et le flux suivant (second Play) ne démarre pas.
+  Le test de `0606e572` (`HIRQ & 0x0400`) est en amont de cette libération
+  mais n'en est pas la cause unique.
 - `CR1` relu par le jeu (`DEEPEEL_SAT_CDRR`, même format que `REF_CDRR`) :
   référence 708 `0400 0000`, 710 `0400 0000 2000` ; deepeel 708
   `0000 2000 0000`, 709 `0000 0400`. Notre `Play` part une trame plus tard
   (707 contre 706), donc le passage SEEK arrive à 709 au lieu de 708.
+- HIRQ relu à la trame 708 : la référence rend **continûment `0x0fc1`**,
+  deepeel alterne `0x0bc0`/`0x0bc1` ; seul le bit `SCDQ` (`0x0400`) diffère.
+  Un essai de réarmement de SCDQ à chaque effacement (rapport Q toutes les
+  42 480 horloges) fait réapparaître des lectures `0x0fc0`/`0x0fc1` mais **ne
+  déclenche pas** le second Play : essai retiré, ce n'est pas le seul verrou.
 - Le compteur de partition `0x51` se vide plus vite chez deepeel
   (`0x0b` à 601 contre `0x1f` chez la référence), ce qui décale les commandes
   intermédiaires : `0253` 673 contre 679, `12bb` 690 contre 693, puis `4ddf`
