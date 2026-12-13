@@ -9,11 +9,19 @@ journal. Tout le reste du fichier est l'historique détaillé.
 
 ## Reprise prioritaire du 13 décembre 2026 — VDP1 et 240p Test Suite
 
-**Commencer ici.** Le TAS 3810M entre en jeu sans poke avec PADLATCH.
-Le chantier actuel est la fidélité vidéo. Ne pas reprendre le débogage
-du nom du journal avant d'avoir isolé le problème VDP1. Les changements
-du moteur sont directement dans `../m0boy/targets/saturn/runtime/`.
-Les sources locales, les tests et les notes sont à conserver entre sessions.
+**Commencer par la mire Color Bars with Gray Scale à la trame 486.**
+Le menu de la 240p Test Suite fonctionne en HLE. Gray Ramp et Checkerboard
+s’affichent, mais la mire de barres ne donne que trois couleurs. Les
+commandes ci-dessous reproduisent la sélection et la capture sans TAS.
+
+Pour NiGHTS, le TAS 3810M atteint Dreams sans poke avec PADLATCH dès 1300.
+Comparer la référence 1400 à la capture 1395 avant de toucher aux couleurs
+du fondu. Pour l’introduction, isoler les couches VDP1 et VDP2 à 1692 et
+1700. Le décalage temporel seul ne suffit pas à retrouver la référence.
+
+Le moteur est dans `../m0boy/targets/saturn/runtime/`. Conserver les
+sources, tests et notes entre sessions. Faire un commit par avancée
+probante. Les mesures ci-dessous sont celles de l’émulateur.
 
 ### 1. Cas minimal reproductible sans TAS
 
@@ -297,13 +305,14 @@ limite l’interprétation du score.
 
 ```sh
 # build + tests
-ninja -C /home/m/dev/memscan/build-nolto deepeel
-ctest --test-dir /home/m/dev/memscan/build-nolto -R 'saturn|core|coverage'
+cmake --build /home/m/dev/memscan/build-nolto -j8
+ctest --test-dir /home/m/dev/memscan/build-nolto -R saturn --output-on-failure
 
 # rejeu qui entre en jeu sans poke (depuis output/nights)
+mkdir -p /tmp/opencode/run
 DEEPEEL_TASDB=/home/m/dev/memscan/build/tasdb \
 DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
-DEEPEEL_SAT_SNAPSHOT=1400,1700,2000,2500 \
+DEEPEEL_SAT_SNAPSHOT=1395,1400,1692,1700,2000,2500 \
 DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/opencode/run \
 /home/m/dev/memscan/build-nolto/deepeel saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
@@ -317,15 +326,21 @@ sources `output/nights/imgref12k.cpp` + `ref/waterbox/ss/*` ; entrée
 `REF_TICKW`, `REF_CDR`, `REF_LISTPC`, `REF_DISP` sont dans
 `output/nights/ref/waterbox/ss/ss.cpp` (non versionné).
 
-## Commits / dépôts
+## Commits de reprise
 
-- `memscan` (poussé) : `24cc6b4a` (maintien du relâchement pad),
-  `eec0d09f` (PADLATCH), `2ebba06e` (INPUTONCE + watch lecture),
-  `2c2b8d37` (PCHIT/WATCHVAL).
-- `m0boy` (poussé) : `e29d3cb` (Gouraud sans −16), `1b6efb2` (offset
-  VBlank), `88a5770` (décodage Play + diagnostics).
-- `sega.saturn.memory.map` : `c14ec59`, **local seulement**, documente le
-  Play piste/index, la durée INTBACK et l'observation Gouraud.
+| Dépôt et branche | Commits à conserver ensemble |
+|---|---|
+| `deepeel` (`memscan`), `master` | `df0c2032` teste Gouraud, `b16f6c62` aligne profil, sondes et tests du bus, `31aabb61` consigne les mires et les mesures de phase. |
+| `m0boy`, `main` | `74e4aa9` rétablit le biais −16 et l’interpolation entière, `fadaebc` corrige la fenêtre VDP1 et les échanges FBCR. |
+| `sega.saturn.memory.map`, `master` | `3bdb032` corrige la lecture de la table Gouraud, `2111d42` replace VDP1REG à `05d00000`. |
+
+Pour reproduire les essais, reconstruire deepeel **et les tests** avec
+la version de m0boy indiquée. Les 18 tests Saturn ont réussi. La suite
+globale interrompue reste à relancer.
+
+Repères antérieurs pour le pad et le CD dans deepeel (`24cc6b4a`,
+`eec0d09f`, `2ebba06e`, `2c2b8d37`) et m0boy (`1b6efb2`, `88a5770`).
+La correction Gouraud remplace le comportement de `e29d3cb`.
 
 ## Pièges connus
 
@@ -338,8 +353,6 @@ sources `output/nights/imgref12k.cpp` + `ref/waterbox/ss/*` ; entrée
 - `saturn_nvram.c` est modifié en permanence dans m0boy (préexistant, sans
   rapport) ; ne pas le commiter avec le reste.
 - Ne jamais commiter de ROM ; `output/` est ignoré.
-- Les tests « Not Run » du ctest complet sont des binaires absents de
-  `build-nolto` (préexistant).
 
 ---
 
