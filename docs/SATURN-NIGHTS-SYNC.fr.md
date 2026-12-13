@@ -1,5 +1,187 @@
 # NiGHTS into Dreams… — 3810M
 
+---
+
+# CONTEXTE COMPLET POUR REPRISE (consolidé le 2026-12-13)
+
+Cette section est le point d'entrée : elle remplace la lecture linéaire du
+journal. Tout le reste du fichier est l'historique détaillé.
+
+## Où sont les docs Sega officielles
+
+`/run/media/m/Windows/deepeel-data/sega-docs/`
+
+- `docs.html` : l'index des manuels (titres + liens `files/ST-….pdf`).
+- `sh7604.pdf` / `sh7604.txt` : manuel SH7604 (SH‑2) présent en local.
+- **Les PDF listés par `docs.html` ne sont pas copiés** : seul l'index et le
+  SH7604 sont présents. Les titres utiles de l'index :
+  - `ST-013-R3` + `ST-013-SP1` : VDP1 User's Manual (+ supplement)
+  - `ST-058-R2` : VDP2 User's Manual
+  - `ST-169-R1` : SMPC User's Manual
+  - `ST-097-R5` : SCU User's Manual
+  - `ST-040-R4` : Disc Format Standards Specification
+  - `ST-077-R2` : SCSP User's Manual
+  - `ST-202-R1` : Dual CPU User's Guide
+- Ne pas chercher ces PDF ailleurs sur la machine (recherche faite). Pour
+  vérifier une sémantique de registre non encore certaine, demander au
+  propriétaire de copier le PDF voulu dans `sega-docs/files/`.
+
+La memory map du propriétaire est `/home/m/dev/sega.saturn.memory.map`
+(bitfields C et notes d'observation). **Règle permanente :** reporter tout
+correctif applicable dans ces en-têtes, en gardant les particularités
+BizHawk séparées du matériel. Ce dépôt se commit **localement seulement**
+(jamais de push sans demande du propriétaire).
+
+## Objectif
+
+Synchroniser le TAS 3810M de NiGHTS into Dreams (US RE), enregistré sous
+BizHawk 2.2.1 (69 997 trames, pad 3D port 1, pad digital port 2) jusqu'à
+l'entrée en jeu **sans aucun poke**, puis obtenir un écran de jeu fidèle
+(rendu VDP1/VDP2).
+
+## État au 2026-12-13
+
+**L'entrée en jeu sans poke est acquise** avec l'option
+`DEEPEEL_SAT_PADLATCH=1` :
+
+- `DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1` : Dreams à 1400, intro
+  Claris à 1700, carton « Splash Garden » à 2500 puis le niveau.
+- Avec `DEEPEEL_SAT_PADLATCH_FROM=1300`, le nom du journal reste
+  « NIGHTS » (sans `FROM`, le maintien du relâchement tape `AAAAAAAA`).
+- En vitesse CD par défaut, le même run entre aussi en jeu, avec environ un
+  écran de décalage (Dreams 1700, Splash Garden 2500).
+
+Chaîne causale vérifiée :
+
+1. trame 1302 : le builder `06049190` écrit `06049530="NIGHTS"` et
+   `0604952c=1` ; le gestionnaire `0604936a` lit `0x06047f1e` = **B
+   (0x0080)** et prend la branche qui enqueue le confirmateur `06049488`.
+2. trame 1304 : le confirmateur lit le pad (le relâchement est maintenu une
+   trame) et écrit `ctx[6]=1` (`pc=060494c4`, `ctx=060cb000`).
+3. `ctx[6]=1` déclenche le fondu/chargement : Dreams à 1400.
+
+C'est la même chose que forcer `DEEPEEL_SAT_POKE=060cb006:1:1310`, mais
+sans poke.
+
+La fidélité de l'image reste **incomplète** : couleurs globalement bonnes
+depuis le correctif Gouraud, mais tramage/damier VDP1 et RMSE non nuls
+(voir plus bas).
+
+## Pourquoi le pad était le verrou (mécanisme)
+
+- Le décodeur d'entrée `06047e5c` est appelé **deux fois par tick logique**
+  depuis le **même nœud** de liste `0x060d28e0` (`r1=060d28f0`), à ~26 000
+  cycles d'écart. Le premier appel lit la réponse SMPC de la trame
+  précédente (B à 1302), le second la réponse fraîche (A à 1302). Le
+  gestionnaire tourne après le second : il voyait A et vidait la liste.
+- Le processeur de tâches (`060451c2..e2`, 5 listes) est invoqué deux fois
+  par trame paire et zéro fois par trame impaire ; la référence exécute le
+  confirmateur à la trame **1303**, deepeel à **1304**. C'est une différence
+  de **parité du tick de tâches**.
+- `DEEPEEL_SAT_PADLATCH` : la première écriture de `0x06047f1e` dans une
+  trame reste visible ; la seconde est annulée après le store et republiée
+  à la trame suivante ; un **relâchement** (écriture 0) est également
+  maintenu une trame. Implémentation dans `src/mach/saturn_machine.c`
+  (`padlatch_*`), avec annulation au début de `run()` : elle exige le
+  pas-à-pas (`fast_playback` désactivé quand l'option est posée).
+
+## Autres corrections de la session
+
+- **CD `Play` (0x10)** : CR1 bas + CR2 = début, CR3 bas + CR4 = fin ; bit 23
+  = FAD, sinon **piste (bits 8‑15) / index (0‑7)**. NiGHTS envoie
+  `1000 1100 0F00 1100` = lecture de la **piste 17**. L'ancien code prenait
+  cela pour « piste 1 → fin du disque » (98 117 secteurs dans le tampon).
+  Corrigé par `play_track_fad()` dans `m0boy/…/saturn_cd.c`.
+- **Gouraud VDP1** : la table `CMDGRDA` de NiGHTS (lue à `grda*8`, trame
+  1390) contient p.ex. `1cc6 5a0f 1063 1cc6`. Mednafen/BizHawk ajoute le
+  shade au texel avec saturation, **sans biais −16** (`gouraud_lut`).
+  L'ancien `−16` assombrissait Claris (marron au lieu d'orange). Corrigé
+  dans `saturn_vdp.c` (`v1_gouraud`).
+- **Diagnostics ajoutés** : `DEEPEEL_SAT_WATCHR=ADDR:LEN` (lectures),
+  `DEEPEEL_SAT_PADLATCH[=_FROM]`, `DEEPEEL_SAT_INPUTONCE`,
+  `DEEPEEL_SAT_VBLANK_OFFSET`, `DEEPEEL_SAT_VDP1CMD`, ainsi que
+  `PCHIT`, `WATCHVAL`, `PADLAG[=_FROM]` (m0boy).
+
+## État de la fidélité de l'image (prochain chantier)
+
+- Comparaison Dreams trame 1400 (deepeel vs `output/refk/ref01400.ppm`) :
+  RMSE ≈ 49‑66 selon le run ; trame 1700 ≈ 83‑88 (scènes décalées).
+- Claris était rendue avec un damier ; après le correctif Gouraud elle est
+  orange et lumineuse, mais un **tramage régulier** subsiste, et les fonds
+  VDP2 restent à vérifier.
+- Aucune commande VDP1 avec `pmod & 0x100` (mesh) n'est émise par le jeu
+  dans les trames observées : le damier ne vient donc **pas** du bit mesh.
+  Pistes : interpolation/échantillonnage des texels, taille de sprite
+  (scaling), dithering VDP1 (FBCR/CCCTL), mélange VDP2, ou CLUT.
+- Le rendu de référence (`imgref12k.cpp`) et la capture sont sous
+  `output/nights/` ; les dumps `refk/ref0NNNN.ppm` servent de vérité.
+
+## Plan actuel (ordre)
+
+1. **Fidélité VDP1/VDP2** : reproduire le rendu de `ref01400` (Dreams) puis
+   `ref01700` (intro). Isoler le damier (crop Claris), comparer texel par
+   texel, vérifier la dither/mesh, le scaling, la CLUT et le mélange VDP2.
+2. **Rendre PADLATCH inutile ou par défaut** : soit l'intégrer proprement
+   (ordre des tâches / parité du tick) sans variable d'environnement, soit
+   le documenter comme option de compatibilité. Le nom `AAAAAAAA` avec
+   `FROM=0` doit être compris (le maintien du relâchement tape des A) ;
+   `FROM=1300` est un contournement, pas une solution.
+3. **Comparer le gameplay** au-delà de 1700 : le flux `tas1704.pad` s'arrête
+   vers 1704 lignes, donc le harnais de référence s'arrête ; il faut
+   l'étendre (extraire plus de trames du BK2) pour comparer 2000/2500.
+4. Reporter chaque correctif final dans `sega.saturn.memory.map`
+   (commit local).
+
+## Commandes utiles
+
+```sh
+# build + tests
+ninja -C /home/m/dev/memscan/build-nolto deepeel
+ctest --test-dir /home/m/dev/memscan/build-nolto -R 'saturn|core|coverage'
+
+# rejeu qui entre en jeu sans poke (depuis output/nights)
+DEEPEEL_TASDB=/home/m/dev/memscan/build/tasdb \
+DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
+DEEPEEL_SAT_SNAPSHOT=1400,1700,2000,2500 \
+DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/opencode/run \
+/home/m/dev/memscan/build-nolto/deepeel saturn explore *cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 2501
+```
+
+Harnais de référence : binaire déjà construit `/tmp/opencode/imgref_cd` ;
+sources `output/nights/imgref12k.cpp` + `ref/waterbox/ss/*` ; entrée
+`tas1704.pad`. Les hooks `REF_CTXW`, `REF_PADR`, `REF_MODER`, `REF_BRK`,
+`REF_TICKW`, `REF_CDR`, `REF_LISTPC`, `REF_DISP` sont dans
+`output/nights/ref/waterbox/ss/ss.cpp` (non versionné).
+
+## Commits / dépôts
+
+- `memscan` (poussé) : `24cc6b4a` (maintien du relâchement pad),
+  `eec0d09f` (PADLATCH), `2ebba06e` (INPUTONCE + watch lecture),
+  `2c2b8d37` (PCHIT/WATCHVAL).
+- `m0boy` (poussé) : `e29d3cb` (Gouraud sans −16), `1b6efb2` (offset
+  VBlank), `88a5770` (décodage Play + diagnostics).
+- `sega.saturn.memory.map` : `c14ec59`, **local seulement**, documente le
+  Play piste/index, la durée INTBACK et l'observation Gouraud.
+
+## Pièges connus
+
+- `DEEPEEL_SAT_CD_SPEED` change la chronologie des écrans ; ne pas comparer
+  deux runs de vitesses différentes.
+- PADLATCH depuis la trame 0 décale la séquence et tape `AAAAAAAA` ;
+  `FROM=1300` garde « NIGHTS » mais reste un contournement.
+- Forcer une durée INTBACK réaliste dans le SMPC fait dévier le boot
+  NiGHTS (retour à l'écran titre) : deepeel garde ~300 cycles par défaut.
+- `saturn_nvram.c` est modifié en permanence dans m0boy (préexistant, sans
+  rapport) ; ne pas le commiter avec le reste.
+- Ne jamais commiter de ROM ; `output/` est ignoré.
+- Les tests « Not Run » du ctest complet sont des binaires absents de
+  `build-nolto` (préexistant).
+
+---
+
 TASVideos (base locale, jeu 2080, soumission 6115S) indique BizHawk 2.2.1,
 69 997 trames. La piste 21 du disque USA RE correspond au SHA‑1
 056a0ccff111b16c3c3ff92f2962b36367813d4c. Fichiers locaux sous
@@ -518,8 +700,11 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   BIOS et la fidélité de la référence restent à vérifier.
 - Consigne permanente du propriétaire, reporter aussi chaque correctif
   applicable dans ../sega.saturn.memory.map (SH2.md, smpc.h, BIOS.md et
-  bitfields associés). Aucun report encore effectué. Garder les particularités
-  BizHawk séparées du matériel. Tout diagnostic manuel doit enrichir desync.
+  bitfields associés). **Report commencé** : `c14ec59` (local seulement)
+  documente le codage Play piste/index (cdblock.h), la durée INTBACK
+  (smpc.h) et l'observation Gouraud sans biais −16 (vdp1.h). Garder les
+  particularités BizHawk séparées du matériel. Tout diagnostic manuel doit
+  enrichir desync.
 - Séquence d'ouverture observée avec la manette enregistrée (pads 700-1151,
   puis neutre), sans capture DSY complète (`DEEPEEL_SAT_SNAPSHOT`) : logo
   Sonic Team vers la trame 2200, puis **plusieurs vidéos d'affilée** — ville
