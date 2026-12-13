@@ -270,6 +270,28 @@ static int run(DpMachine *m)
     if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
     static int64_t watchpc = -2; if (watchpc == -2) watchpc = getenv("DEEPEEL_SAT_WATCHPC") ? (int64_t)strtoul(getenv("DEEPEEL_SAT_WATCHPC"), NULL, 16) : -1;
     if (watchpc >= 0 && before == (uint32_t)watchpc) { const uint32_t *r = s->runtime.state.cpu.r; fprintf(stderr, "watch pc=%08x frame=%llu r0..r7=%08x %08x %08x %08x %08x %08x %08x %08x r8..r13=%08x %08x %08x %08x %08x %08x r14=%08x r15=%08x pr=%08x gbr=%08x\n", before, (unsigned long long)s->runtime.state.frame, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], (unsigned)s->runtime.state.cpu.pr, (unsigned)s->runtime.state.cpu.gbr); }
+    {   // DEEPEEL_SAT_PCHIT=ADDR[,ADDR...]: per-frame hit counts of the listed PCs (diagnostic)
+        static uint32_t hit_pc[4]; static unsigned hit_n; static int hit_init = -1;
+        static unsigned long long hit_count[4], hit_frame = ~0ull;
+        if (hit_init < 0) {
+            hit_init = 0;
+            const char *spec = getenv("DEEPEEL_SAT_PCHIT");
+            if (spec) { const char *p = spec; while (*p && hit_n < 4) { char *e; hit_pc[hit_n++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
+        }
+        if (hit_n) {
+            const unsigned long long f = (unsigned long long)s->runtime.state.frame;
+            if (f != hit_frame) {
+                if (hit_frame >= 1280ull && hit_frame <= 1320ull) {
+                    fprintf(stderr, "pchit frame=%llu", hit_frame);
+                    for (unsigned i = 0; i < hit_n; i++) fprintf(stderr, " %08x=%llu", hit_pc[i], hit_count[i]);
+                    fputc('\n', stderr);
+                }
+                hit_frame = f;
+                memset(hit_count, 0, sizeof hit_count);
+            }
+            for (unsigned i = 0; i < hit_n; i++) if (before == hit_pc[i]) hit_count[i]++;
+        }
+    }
     {   // DEEPEEL_SAT_HIST=F: from frame F, count the master PCs (16-byte buckets); the top ones are printed every 100 frames (diagnostic)
         static long hf = -2; static uint32_t hb[1 << 16]; static uint64_t hn;
         if (hf == -2) hf = getenv("DEEPEEL_SAT_HIST") ? atol(getenv("DEEPEEL_SAT_HIST")) : -1;
@@ -816,7 +838,7 @@ void dp_saturn_prepare_playback(DpMachine *m)
     s->runtime.copy = NULL;
     s->handoff_capture = getenv("DEEPEEL_SAT_HANDOFF");
     s->fast_playback = !getenv("DP_SATURN_TRACE") && !getenv("DEEPEEL_SAT_WATCHPC") &&
-                       !getenv("DEEPEEL_SAT_HIST");
+                       !getenv("DEEPEEL_SAT_HIST") && !getenv("DEEPEEL_SAT_PCHIT");
 }
 
 int dp_saturn_handoff_pending(DpMachine *m)
@@ -1376,6 +1398,13 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         } else {
             ++s->framebuffer_reads;
         }
+    }
+    {   // DEEPEEL_SAT_WATCHVAL=HEX: log writes of a given value (diagnostic)
+        static int64_t wv = -2; if (wv == -2) wv = getenv("DEEPEEL_SAT_WATCHVAL") ? (int64_t)strtoul(getenv("DEEPEEL_SAT_WATCHVAL"), NULL, 16) : -1;
+        if (wv >= 0 && write && (uint32_t)value == (uint32_t)wv)
+            fprintf(stderr, "wval frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x\n",
+                    (unsigned long long)s->runtime.state.frame, slave, pc,
+                    slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value);
     }
     const uint32_t physical = addr & 0x1fffffffu;
     if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&
