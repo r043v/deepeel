@@ -142,7 +142,9 @@ Get Status (00), Get Hardware Info (01), Get TOC (02), Get Session Info (03), In
 Play Disc (10), connexion/filtres (30, 40-46, sans effet : une seule partition), Reset Selector (48), Get Buffer
 Size (50 : blocs libres, total, 24 sélecteurs), Get Sector Number (51), Calculate Actual Size (52), Get Actual Size (53),
 Get Sector Info (54), Get Sector Data (61), Delete (62), Get then Delete (63). En mode adresse de trame, la fin de
-Play Disc est le début plus un nombre de trames. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
+Play Disc est le début plus un nombre de trames. Pendant le déplacement du pickup, Get Status rend le statut
+**SEEK** (`$0400`), comme `STATUS_SEEK` de Saturnus ; le jeu NiGHTS lit ce statut juste après Play et c'est ce
+qui synchronise sa séquence. BUSY (`$0000`) reste réservé au traitement de la commande et à la pause de fin de flux. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
 End Data Transfer et Delete Sector Data lèvent EHST. Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
 explore` (« CD block: … »), jamais acceptée en silence. Les commandes de fichiers 70 à 75 utilisent les répertoires ISO 9660.
 Les filtres réels, MPEG et le contenu du sous-code restent à modéliser.
@@ -300,9 +302,16 @@ Modèle d'après le manuel SH7604, sans journal de référence : test `saturn_wd
 
 Canaux 0 et 1 (`$FFFFFF80`/`$FFFFFF90` : SAR, DAR, TCR 24 bits, CHCR ; `DMAOR` en `$FFFFFFB0`). Un bloc part à
 l'écriture de `CHCR` avec `DE=1` et `DMAOR.DME=1` (requête automatique) : unités de 1, 2, 4 ou 16 octets (`TS`),
-source et destination fixes, incrémentées ou décrémentées (`SM`/`DM`). Le bloc entier est déplacé d'un coup ;
-`TE` est posé à la fin, `IE` demande l'interruption du canal (niveau `IPRA` 11–8, vecteur `VCRDMA0/1`). Non modélisé :
-requêtes externes, `DMAOR.NMIF/AE`, priorité entre canaux, durée des cycles de bus. Test `saturn_dmac`.
+source et destination fixes, incrémentées ou décrémentées (`SM`/`DM`). Le transfert est **minuté** (`cycle-steal`,
+comme Saturnus) : une unité avance par `coût(source) + coût(destination)` cycles de bus, facturés par accès de
+16 bits — 6 cycles pour lire la WRAM haute, 3 pour l'y écrire, 7 pour la WRAM basse, 8 pour le BIOS et la
+sauvegarde, 10/6 pour lire/écrire la VDP1, 10/5 pour la VDP2, 13 pour la SCSP, 8/4 pour les registres SCU.
+`saturn_dmac_advance` est appelé par `saturn_devices_tick` ; `TCR`, `SAR` et `DAR` suivent dans les registres,
+`CHCR` reste `DE=1 TE=0` pendant le transfert, puis `TE` est posé et `IE` demande l'interruption du canal
+(niveau `IPRA` 11–8, vecteur `VCRDMA0/1`). Le jeu NiGHTS attend réellement la fin d'un remplissage VRAM de
+262 144 mots (`0604ca00 → 25e00000`, 11 cycles par mot, ~6,4 trames), ce qu'un transfert instantané sautait.
+Non modélisé : requêtes externes, `DMAOR.NMIF/AE`, priorité entre canaux. Test `saturn_dmac` (coût unitaire,
+copie partielle, `TE`, IRQ).
 
 ## Erreur d'adresse CPU sur accès de données non alignés (2026-12-05)
 

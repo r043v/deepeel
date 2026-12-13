@@ -7,6 +7,63 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+### Reprise — DMAC minuté et statut SEEK : la séquence CD rejoint la référence (13 déc., nuit)
+
+Le prototype de DMAC minuté retiré plus bas est **réappliqué**, avec le prix
+de bus de Saturnus par accès (`ss.cpp`/`scu.inc` : 6 cycles pour lire la WRAM
+haute, 3 pour l'y écrire, 5 pour écrire la VDP2, 7 pour la WRAM basse, 8 pour
+le BIOS/la sauvegarde, 13 pour la SCSP). Un transfert avance d'une unité par
+`coût(source) + coût(destination)` cycles de bus, piloté par
+`saturn_dmac_advance` depuis `saturn_devices_tick` : le CPU continue, `CHCR`
+reste `DE=1 TE=0` jusqu'à la dernière unité, `TCR`, `SAR` et `DAR` suivent,
+puis `TE` est posé et `IE` demande l'interruption. Le bloc de 262 144 mots
+`0604ca00 → 25e00000` (`CHCR=4601`) coûte donc 11 cycles par mot, soit
+**2 883 584 cycles (~6,4 trames)**. `tests/test_saturn_dmac` vérifie le coût
+unitaire, la copie partielle avant 18 cycles, puis `TE` et l'IRQ.
+
+Second correctif, CD : un `Play` qui cherche rend le statut **SEEK** (0x04)
+pendant le déplacement, comme `STATUS_SEEK` de Saturnus, et non BUSY. Le jeu
+lit ce statut immédiatement après la commande ; `tests/test_saturn_cd` et
+`saturn_mode2` attendent désormais `0x0400`.
+
+**Mesure (BIOS US, film 3810M intact, sans PADLATCH ni changement de vitesse).**
+Séquence des `1080` (`SATURN_CD_LOG` côté deepeel, `DP_REF_CDLOG` côté
+référence `imgref12k_new` avec `ref.pad`) :
+
+| Play (FAD, secteurs) | Référence | Deepeel | Écart |
+|---|---:|---:|---:|
+| `0096` (16) | 231 | 234 | +3 |
+| `00a6` (1) | 494 | 492 | −2 |
+| `00aa` (5) | 498 | 501 | +3 |
+| `12bb` (12) | 504 | 512 | +8 |
+| `12c7` (171) | 524 | 538 | +14 |
+| `1372` (25) | 619 | 616 | −3 |
+| `0b16` (16) | 644 | 643 | −1 |
+| `0253` (16) | 679 | 673 | −6 |
+| `12bb` (12) | 693 | 690 | −3 |
+| `4ddf` (315) | 706 | 707 | +1 |
+
+Le décalage de ~150 trames des lectures CD a disparu. Les réponses de statut
+au premier `4ddf` sont identiques (`CR1=0400`, `CR2=4102`, `CR3=0100`,
+`CR4=4ddf`).
+
+**Reste : le second Play `4ddf ff80 0113` n'est toujours pas émis.** La
+référence l'envoie deux trames après le premier ; deepeel reste ensuite dans
+la boucle d'attente de résultats CD (`0606f264`, qui appelle `060683b2` et
+compare `CR1`/`CR2` sur 100 tours) et enchaîne `52`/`53`, sans jamais écrire
+`CR3=ff80`. L'écran d'affichage n'est donc initialisé qu'à la trame **1195**
+(`06044ec8`) au lieu de 918, et le tick de tâches démarre à 1199 au lieu de
+923. Le premier écran titre arrive vers 1250. Ce n'est plus un décalage CD
+global : c'est la décision du module XA/filtre qui manque. Piste suivante :
+comparer l'état du module (`*06070c9c = 06066284`, champ `+304` lu par
+`0606e586`) et le tampon XA entre les deux moteurs aux trames 706–710 ; le
+pointeur de module coïncide, la structure est décalée d'une trame
+(`0001` chez la référence à 708 contre `0101` à 707 chez deepeel).
+
+**Contrôles.** `ctest --test-dir build-nolto -R saturn` : **19/19**.
+`tests/saturn_240p_info.py` : transfert exact, « info: exact match at frames
+1649 and 1650 » (le DMAC minuté ne dégrade pas le démarrage 240p).
+
 ### Reprise — le SMPC échantillonne les ports à la commande (13 déc., nuit)
 
 **3810M reste désynchronisé au choix du journal**, mais le pad décodé tombe
@@ -120,6 +177,12 @@ de `0x060ffc0c` et le compteur de tâches aux trames 840–915 dans les deux
 constructions), puis réappliquer le DMAC minuté (9 cycles par unité, `TE` à
 la fin, `DE` conservé) et refaire le relevé 900–923. Ne pas garder le
 transfert instantané comme état final.
+
+**Fait depuis** (voir la reprise en tête de fichier) : le DMAC minuté est
+réappliqué avec le coût réel par région (11 cycles par mot pour
+`0604ca00 → 25e00000`, et non 9), et le statut CD `SEEK` est corrigé. La
+séquence CD rejoint la référence à ±14 trames ; le second Play `4ddf ff80`
+reste absent et décale l'initialisation d'affichage à 1195.
 
 #### Reste : la chaîne du journal a une trame de retard
 

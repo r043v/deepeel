@@ -195,7 +195,8 @@ int main(int argc, char **argv)
     command(&s, 0x1080, 226, 0x0080, 1);
     CHECK(cr(&s, 1) == 0x4101);
     command(&s, 0, 0, 0, 0);
-    CHECK(cr(&s, 0) == 0 && cr(&s, 1) == 0x0103 && cr(&s, 3) == 226);
+    // The drive reports SEEK while the pickup travels (Saturnus STATUS_SEEK), not BUSY.
+    CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x0103 && cr(&s, 3) == 226);
     saturn_cd_advance(&s, 614040u);
     command(&s, 0, 0, 0, 0);
     CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x0103);
@@ -279,7 +280,7 @@ int main(int argc, char **argv)
         command(&s, 0x1080, fad, 0x0080, 1);
         CHECK(cr(&s, 0) == 0x0080 && cr(&s, 1) == 0x4101);
         command(&s, 0, 0, 0, 0);
-        CHECK(cr(&s, 0) == 0 && cr(&s, 1) == 0x4102 && cr(&s, 3) == fad);
+        CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x4102 && cr(&s, 3) == fad);
         saturn_cd_advance(&s, 614040u);
         command(&s, 0, 0, 0, 0);
         CHECK(cr(&s, 0) == 0x0400 && cr(&s, 1) == 0x4102);

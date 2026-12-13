@@ -1,4 +1,6 @@
-// SH-2 on-chip DMAC: auto-request longword block copy between two work-RAM areas, TE flag, interrupt request.
+// SH-2 on-chip DMAC: auto-request block copy between two work-RAM areas, TE flag, interrupt request.
+// The transfer is timed: it moves one unit per bus-cycle cost of its source and destination regions
+// (six cycles to read the high work RAM, three to write it), so CHCR reads DE=1 TE=0 until the end.
 #include "saturn.h"
 #include "saturn_devices.h"
 #include <stdio.h>
@@ -22,12 +24,30 @@ int main(void)
     s->state.cpu.r[4] = 4;                                     // TCR: 4 longwords
     s->state.cpu.r[5] = (2u << 10) | (1u << 12) | (1u << 14) | 1u | 4u;
     for (int i = 0; i < 4; i++) saturn_step(s);
+    // The last store started the channel: DE is set, TE is not, nothing has moved yet.
+    if (!(saturn_peek(s, 0xffffff9fu - 0x10u) & 1) || (saturn_peek(s, 0xffffff9fu - 0x10u) & 2)) {
+        puts("FAIL CHCR not busy"); fail = 1;
+    }
+    saturn_flush(s);   // instruction time the CPU still owed the devices
+    if (saturn_peek(s, 0x06020003u) != 0) { puts("FAIL copied before any bus cycle"); fail = 1; }
+    // High work RAM read (6) + high work RAM write (3) per 16-bit access, two accesses per longword: 18 cycles.
+    if (s->state.dmac[0].cost != 18) { printf("FAIL unit cost %u\n", s->state.dmac[0].cost); fail = 1; }
+    saturn_devices_tick(s, 17 - s->state.dmac[0].acc);
+    if (saturn_peek(s, 0x06020003u) != 0) { puts("FAIL copied before 18 cycles"); fail = 1; }
+    saturn_devices_tick(s, 1);
+    {   // first longword only
+        uint32_t v = 0; for (unsigned b = 0; b < 4; b++) v = v << 8 | saturn_peek(s, 0x06020000u + b);
+        if (v != 0x11111111u) { printf("FAIL first word = %08x\n", v); fail = 1; }
+        if (saturn_peek(s, 0x06020007u) != 0) { puts("FAIL second word moved early"); fail = 1; }
+    }
+    saturn_devices_tick(s, 18 * 3);
     for (unsigned i = 0; i < 4; i++) {
         uint32_t v = 0; for (unsigned b = 0; b < 4; b++) v = v << 8 | saturn_peek(s, 0x06020000u + 4 * i + b);
         if (v != 0x11111111u * (i + 1)) { printf("FAIL word %u = %08x\n", i, v); fail = 1; }
     }
-    if (!(saturn_peek(s, 0xffffff9fu - 0x10u) & 2)) { printf("FAIL TE\n"); fail = 1; }
-    if (!(s->state.irq_pending & (1u << SATURN_IRQ_DMAC0))) { printf("FAIL irq\n"); fail = 1; }
+    if (!(saturn_peek(s, 0xffffff9fu - 0x10u) & 2)) { puts("FAIL TE"); fail = 1; }
+    if (!(s->state.irq_pending & (1u << SATURN_IRQ_DMAC0))) { puts("FAIL irq"); fail = 1; }
+
     // Arm channel 1 first, then write DMAOR via MOV.L R6,@(32,R1).
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_load(s, 0x06004000u, img, sizeof img);
@@ -41,7 +61,10 @@ int main(void)
     s->state.cpu.r[6] = 9;
     for (int i = 0; i < 4; i++) saturn_step(s);
     if (saturn_peek(s, 0xffffff9fu) & 2) { puts("FAIL premature TE"); fail = 1; }
-    saturn_step(s);
+    saturn_step(s);   // DMAOR.DME turns the already armed channel on
+    saturn_flush(s);
+    if (saturn_peek(s, 0x06020003u) != 0) { puts("FAIL copy before the DMA clock"); fail = 1; }
+    saturn_devices_tick(s, 18);
     if (!(saturn_peek(s, 0xffffff9fu) & 2) || saturn_peek(s, 0x06020003u) != 0x78) {
         puts("FAIL DMAOR activation"); fail = 1;
     }
