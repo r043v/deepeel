@@ -46,6 +46,47 @@ ainsi que la translation (−6,+37) et le recouvrement de 37,76 % à 1692.
 Le test `desync_inspect` vérifie notamment un sprite en colonne 350,
 la sélection de trame, le recadrage et la translation sans rebouclage.
 
+### Résultat de la recherche élargie avec desync (883770ba)
+
+**Reprendre à 1650 et 1666, puis comparer à 1700.** La pose la plus
+proche de la référence 1700 apparaît à 1666 et 1667. À 1666, 6 550
+pixels non noirs sont communs (6 707 côté candidat, 6 841 côté référence),
+soit **93,60 %** d’intersection sur union sans translation. La RMSE
+passe de 58,33 à 14,95. Ce résultat identifie une pose proche, sans
+prouver une avance de 34 trames du film. Une animation peut se répéter.
+
+Balayage de 76 trames par référence (−60 à +15), depuis `output/nights`
+avec les variables de la commande précédente :
+
+```sh
+for f in 1400 1420 1440 1460 1500 1550 1600 1650 1700; do
+  "$dp" desync saturn-video visual3810.dsy "$((f-60))" "$((f+15))" \
+    "../refk/ref0$f.ppm" --crop-y 8
+done
+"$dp" desync saturn-video visual3810.dsy 1650 1650 ../refk/ref01650.ppm --crop-y 8 --align
+```
+
+| Référence | Meilleures trames | RMSE minimale | RMSE à trame égale |
+|---:|---:|---:|---:|
+| 1400 | 1395 | 5,15 | 31,98 |
+| 1420 | 1415 | 6,55 | 10,43 |
+| 1440 | 1440 | 9,64 | 9,64 |
+| 1460 | 1458 | 8,09 | 9,50 |
+| 1500 | 1502–1503 | 19,97 | 20,75 |
+| 1550 | 1552–1553 | 10,67 | 24,21 |
+| 1600 | 1600 | 6,74 | 6,74 |
+| 1650 | 1650–1651 | 20,83 | 20,83 |
+| 1700 | 1666–1667 | 14,95 | 58,33 |
+
+À 1650, la référence contient **31 979** pixels non noirs, contre
+**5 689** dans le candidat. Il y en a 5 616 en commun sans déplacement.
+Le retrait des fonds ne modifie aucun pixel du candidat. Identifier
+l’origine des zones manquantes avant d’attribuer cet écart à VDP1 ou VDP2.
+Il faudrait notamment comparer la transition entre les références 1650
+et 1700 avec des captures plus rapprochées. Le contrôle
+`ctest --test-dir build-nolto -R 'desync|saturn' --output-on-failure`
+passe les 26 tests.
+
 ### Isolation des couches de NiGHTS après correction de la carte
 
 Rejeu sans poke, BIOS US, `CD_SPEED=2`, `PADLATCH=1` dès 1300,
