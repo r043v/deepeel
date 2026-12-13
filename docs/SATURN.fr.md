@@ -415,6 +415,15 @@ capture HWRAM, LWRAM, VRAM VDP2 et CRAM par des lectures sans effet de bord.
 Son horloge virtuelle part du 31 décembre 1993 à 23 h 59 min 59 s, comme
 celle du runtime après un démarrage à froid.
 
+Diagnostics vidéo du pilote (mode capture d'images, sans trace matérielle) :
+`YMIR_VDP2LOG=1` imprime par trame `tvmd`, `bgon`, `chctla` et `bmpna` lus
+au bus (`05f80000`/`05f80020`/`05f80028`/`05f80030`) ; `YMIR_CRAM_DUMP` et
+`YMIR_VRAM_DUMP` écrivent les 4 Kio de CRAM et les 512 Kio de VRAM dans
+`PREFIX%s%04u.bin` sur la plage `YMIR_CRAM_FROM`..`YMIR_CRAM_TO` (trames
+absolues). Ces trois variables servent à distinguer un écart de registres,
+de palette ou de contenu pendant une transition ; les fichiers restent hors
+Git.
+
 BizHawk Saturnus (Mednafen `ss`, cœur waterbox) exporte les mêmes domaines
 que Yabause et Ymir : `cdlog` (registres HIRQ/CR et anneau des commandes CD),
 `irqlog` (anneau des exceptions d'interruption du SH-2 maître : PC, vecteur,
@@ -1001,6 +1010,21 @@ l'adressage, le pas et les boucles des voix déjà suivis par le core m0boy
 Les enveloppes, la FM, le DSP et les pistes CD audio restent à émuler.
 L'option `--mute` coupe la sortie audio. Le mode `explore` conserve ses
 entrées reproductibles et fonctionne sans périphérique.
+
+`DEEPEEL_SAT_RECORD=fichier` en mode jeu écrit le masque natif de chaque
+trame (deux octets little-endian) dans `fichier`. Le fichier se rejoue
+trame par trame sans périphérique :
+
+```sh
+DEEPEEL_SAT_RECORD=/tmp/session.pad deepeel saturn play disque.cue --bios-hle us-1.00a
+deepeel saturn explore disque.cue --dsy-pad /tmp/session.pad --dsy-run /dev/null \
+  --dsy-no-image --dsy-frames 1200 --nvram ~/.local/state/deepeel/saturn.nvram
+```
+
+Le rejeu repart du même état de sauvegarde que la session ; copier le fichier
+NVRAM avant celle-ci si la configuration doit rester identique. Le mode jeu
+n'a pas de sauvegarde d'état en mémoire : la reproductibilité passe par ce
+fichier de pad et par la sauvegarde interne de la suite.
 
 ## Rendu sur PC
 

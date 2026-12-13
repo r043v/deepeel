@@ -7,6 +7,138 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+### État de reprise — 14 décembre 2026 (nuit)
+
+**Vérifié sur le cœur à jour** (`build-nolto`, m0boy `4226544`), sans
+modification du noyau :
+
+- `ctest --test-dir build-nolto -R saturn` : **19/19**.
+- Balayage des résolutions : `bars` avec quatorze appuis R espacés de 65
+  trames (`--series 530 1440 --step 65`), puis `saturn_240p_compare.py
+  --check` : **15/15 états identiques octet pour octet** à Ymir, dimensions
+  comprises (320×240, 352×240, 640×224, 704×224, 640×240, 704×240, 320×448,
+  352×448, 320×480, 352×480, 640×448, 704×448, 640×480, puis deux retours L).
+- Campagne des 30 parcours, `--series 540 720`, origine fixe : **4116/5430
+  PPM identiques**. 28 parcours atteignent 181/181 à leur phase constante
+  (`checker` à −19 modulo sa période, `lag`, `scroll`, `timing`, `vertical`
+  et `credits` à +1) ; `config` et `info` diffèrent par le texte/la zone.
+  `gridscroll` et `shadow` sont exacts à δ=0. Nouveau relevé : `ire` diverge
+  sur **une seule trame (604)**, où Ymir montre une image transitoire alors
+  que deepeel a déjà l'image stable de 605 ; l'écart disparaît ensuite.
+
+**Fenêtre de transition de `bars` (sous-mode intensité).** Les 24 écarts sur
+86 trames (482–493 et 527–538) se reproduisent. En comparant l'état complet
+aux trames concernées : `TVMD=8010`, `BGON=0103`, `CHCTLA=100e`, `BMPNA=0000`
+et les domaines `vram`/`cram` sont **identiques** entre deepeel et Ymir. Seules
+les tables de cycle `CYCA0L..CYCB1U` changent (de `44ff/ffff…` à `eeee/ffff…`
+de 483 à 492, retour à 493). Ymir compose du noir sur 483–493 ; deepeel
+continue d'afficher la mire. Piste essayée puis **retirée** : considérer un
+plan sans créneau « Character Pattern » comme transparent (modèle CYC) fait
+bien disparaître la mire, mais affiche la couleur de fond (0,224,88) et non
+le noir de Ymir, et sur une trame de moins. Le rendu Vulkan et le rendu
+logiciel donnent le même résultat, donc ce n'est pas le backend. Le noir de
+Ymir reste à expliquer dans sa composition (`vdp2_renderer_sw.cpp`,
+`TVMD.DISP`/`displayEnabledLatch`/couleur de fond) : les registres observés
+au bus ne contiennent aucun passage à `DISP=0`.
+
+**NiGHTS : la synchronisation documentée n'est plus reproduite par le cœur
+actuel.** Avec la commande historique (`CD_SPEED=2`, `PADLATCH=1`,
+`PADLATCH_FROM=1300`, BIOS US, TAS 3810M intact) :
+
+| Événement | Documenté (13 déc.) | Mesuré (14 déc.) |
+|---|---:|---:|
+| Écran titre | ~1000 | encore affiché à 1250 |
+| Select Diary | ~1300 | 1300, puis 1700–2100 |
+| Fondu vers Dreams | — | 2196–2226 (noir), 2260–2292 (retour) |
+| Dreams (Claris) | 1400 | 2300–2400 |
+| Intro en vol | 1700 | 2500–2700 |
+
+Le nom du journal n'est plus « NIGHTS » : `06049530` contient `AAAABBBB` et
+le drapeau `0604952c` vaut 0 aux trames 1302, 1400 et 1700. Le menu part donc
+en saisie de nom, d'où le détour d'environ 900 trames avant Dreams. Sans
+`PADLATCH_FROM`, même résultat (`AAAAAAAA`). La correction d'ordre du pad
+SMPC (`4226544`) **n'est pas la cause** : reconstruire avec l'ancien ordre
+`X Y Z R L` donne exactement les mêmes captures (titre 1250, Dreams 2300,
+Select Diary 1700). L'écart vient donc du décalage de la chaîne
+prepare → builder → gestionnaire sous le cœur plus fidèle (interlocks SH-2
+`d68fac5`, statut VDP2 `f86b061`), déjà décrit comme parité du tick de
+tâches. `PADLATCH` reste un contournement calé sur l'ancienne chronologie,
+pas une solution.
+
+**Reproduire** (depuis `output/nights`, base TASVideos locale) :
+
+```sh
+export DEEPEEL_TASDB=$PWD/../../build/tasdb
+dp=../../build-nolto/deepeel
+DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
+DEEPEEL_SAT_SNAPSHOT=1250,1300,1700,2300,2400,2700 \
+DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/ng "$dp" saturn explore *.cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 2701
+```
+
+Le pilote Ymir `tools/ymir_hwtrace` accepte désormais `YMIR_VDP2LOG=1`
+(`tvmd/bgon/chctla/bmpna` par trame) et `YMIR_CRAM_DUMP`/`YMIR_VRAM_DUMP`
+avec `YMIR_CRAM_FROM`/`YMIR_CRAM_TO`, pour comparer les contenus pendant une
+transition. Voir [SATURN.fr.md](SATURN.fr.md).
+
+**Suite.** Le verrou NiGHTS redevient la parité/ordre du tick de tâches, pas
+la sauvegarde ni le pad : viser le gestionnaire `0604936c` lisant `0x0080`
+(B) et un builder sur une trame distincte, puis rejouer sans `PADLATCH`. Pour
+la fidélité 240p, expliquer le noir de Ymir dans la fenêtre CYC (latch
+`displayEnabledLatch` ou couleur de fond lue par le rendu logiciel) avant de
+toucher au moteur.
+
+### État de reprise — 13 décembre 2026 (soir)
+
+**Vérifié.** Les 14 mires (`pluge color ebu smpte bars bleed gray white ire
+sharp conv mono grid over`) sont identiques octet pour octet à Ymir aux 15
+états du balayage R/L (320×240 initial, douze appuis R, deux L). Contrôle
+stable : `bars` en 320×480 (huit appuis) et 640×448 (dix appuis) identique aux
+trames 1499 et 1500. Sur les 30 parcours à 320×240, 23 sont identiques
+181/181 ; `credits`, `lag`, `scroll`, `timing`, `vertical` le sont après un
+décalage constant de +1, `checker` après phase, `config` et `info` diffèrent
+par la région/le texte. Yabause Qt rend correctement les mires statiques (top
+5 bits) et se trompe sur le drop shadow (`shadow`).
+
+**Divergence retenue.** Des appuis R espacés de 30 trames font perdre un appui
+à la suite dans deepeel (relevé : 6e appui non pris, 704×240 conservé à la
+trame 745 contre 320×448 chez Ymir depuis 692). Le rendu du mode atteint reste
+exact. Espacer les appuis de 65 trames pour reproduire un balayage. Voir la
+section « Contrôle en fenêtres » plus bas.
+
+**Artefacts locaux (hors dépôt).**
+
+- `/home/m/refall` : 30 parcours, `snap*` deepeel et `ym*` Ymir, 540..720.
+- `/home/m/refmodes` : 14 mires × 15 états, deepeel et Ymir.
+- `/home/m/yaall` : 30 parcours Yabause (images 320×224, 540..720).
+- `/home/m/refstable65_8`, `refstable65_10` : modes stables 320×480 et 640×448.
+- `/home/m/live3.pad`, `/home/m/live4.pad` : sessions manette enregistrées
+  (`DEEPEEL_SAT_RECORD`), non rejouées intégralement.
+- Yabause Qt construit : `/home/m/yabause-qt-build/src/qt/yabause` ;
+  mapping port 1 dans `~/.config/yabause/qt/yabause.ini`.
+- Ymir GUI construit : `/home/m/ymir-build/apps/ymir-sdl3/ymir-sdl3`
+  (0.4.2, SDL3, Vulkan désactivé). Dépendances locales utilisées pour la
+  construction : `miniz`, `cereal`, `cxxopts`, `date`, `tomlplusplus`,
+  `rtmidi`, `semver` sous `/home/m`, configs dans `/home/m/*-cmake` et
+  `-DCMAKE_CXX_FLAGS=-I/home/m/semver/include -I/home/m/miniz-inc`.
+  Lancer `ymir-sdl3 <cue>` puis choisir le BIOS US et la région dans
+  l'interface ; le noyau headless de comparaison reste `build/ymir_hwtrace`.
+- PDF officiels Sega : `/run/media/m/Windows/deepeel-data/sega-docs/files/`
+  (118 fichiers téléchargés depuis `https://antime.kapsi.fi/sega/`).
+
+**Modification locale non commitée.** `src/mach/saturn_machine.c` ajoute
+`DEEPEEL_SAT_RECORD=fichier` au mode jeu : un masque natif de deux octets par
+trame, rejouable avec `saturn explore --dsy-pad`. Documenté dans
+`docs/SATURN.fr.md`. Les 19 tests Saturn passent avec cette modification
+(elle ne touche que l'écriture du pad en mode fenêtre).
+
+**Suite.** Lancer Ymir GUI et refaire le tour ; comparer `shadow` (Yabause est
+fautif) et les résolutions avec des appuis espacés. Si un écart de rendu
+subsiste sur un mode stable, capturer les deux côtés et corriger dans
+`../m0boy/targets/saturn/runtime`.
+
 ## 240p — commandes du pad et résolutions, 13 décembre 2026
 
 **Correction générique dans m0boy `4226544`.** Le second octet de données
@@ -67,6 +199,34 @@ BIOS US et zone identiques passe à 1649 et 1650. Les 19 tests Saturn
 et les trois tests de séries passent. La phase des animations, le
 compteur de `config` et les interactions autres que ce balayage restent
 à vérifier séparément.
+
+### Contrôle en fenêtres du 13 décembre 2026 — ombres et résolutions
+
+Comparaison des mêmes entrées dans les fenêtres deepeel, Ymir et Yabause Qt
+(`yabause` construit depuis le dépôt local, BIOS US, port 1 mappé sur la
+8BitDo). Toutes les images citées sont des captures, pas des mesures matérielles.
+
+- **Drop shadow** : les 181 images de `shadow` restent identiques octet pour
+  octet à Ymir. Yabause Qt ne rend pas correctement cette mire ; l'écart
+  observé vient de Yabause, pas du noyau.
+- **Résolutions** : avec des appuis R espacés de 65 trames, les 14 mires
+  restent exactes à Ymir dans les 15 états (320×240 initial, douze appuis R,
+  deux L). Contrôle stable supplémentaire : `bars` à 320×480 (huit appuis) et
+  640×448 (dix appuis) est identique à Ymir aux trames 1499 et 1500.
+- **Appuis rapprochés** : avec 30 trames entre deux R, la suite ignore parfois
+  le sixième appui dans deepeel. Au relevé, deepeel reste en 704×240 à la
+  trame 745 alors que Ymir est en 320×448 depuis 692 ; le mode suivant arrive
+  avec l'appui d'après. L'image du mode atteint reste exacte. C'est une
+  sensibilité de l'entrée ou du debounce de la suite, pas un écart de rendu :
+  espacer les appuis d'au moins 65 trames pour reproduire un balayage.
+- **480i same fields** : TVMD vaut 8090 (LSMD=10, single-density interlace).
+  ST-058-R2, §TVMD : ce mode montre les mêmes images dans les deux champs et
+  la résolution verticale de l'image est celle du non-entrelacé. Deepeel rend
+  donc 240 lignes ; Ymir en capture 480 en dupliquant les champs. Les deux
+  images coïncident après moyenne des paires de lignes (MAE 0,06).
+
+Les PDF officiels Sega sont maintenant dans
+`/run/media/m/Windows/deepeel-data/sega-docs/files/` (118 fichiers).
 
 ## Reprise 240p — DMA VDP2 et trois références, 13 décembre 2026
 

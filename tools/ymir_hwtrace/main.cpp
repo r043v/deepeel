@@ -183,11 +183,46 @@ int main(int argc, char **argv) {
                 fwrite(capture.rgb.data(), 1, capture.rgb.size(), file) != capture.rgb.size();
             if (fclose(file)) capture.failed = true;
         }});
+        const bool vdp2log = getenv("YMIR_VDP2LOG") != nullptr;   // per-frame TVMD/BGON/CHCTLA words, big-endian words at 05f80000
         for (int i = 0; i < frames && !capture.failed; ++i) {
             g_frame = (uint32)i;
             uint8 b[2];
             g_pad_mask = pad_file && fread(b, 1, 2, pad_file) == 2 ? b[0] | b[1] << 8 : 0;
             saturn.RunFrame();
+            if (vdp2log) {
+                const auto word = [&](uint32 addr) {
+                    return (uint32)saturn.mainBus.Peek<uint8>(addr) << 8 | saturn.mainBus.Peek<uint8>(addr + 1);
+                };
+                fprintf(stderr, "vdp2 frame=%u tvmd=%04x bgon=%04x chctla=%04x bmpna=%04x\n",
+                        (unsigned)(i + 1), (unsigned)word(0x05f80000u), (unsigned)word(0x05f80020u),
+                        (unsigned)word(0x05f80028u), (unsigned)word(0x05f80030u));
+            }
+            if (const char *dump = getenv("YMIR_CRAM_DUMP")) {
+                const char *from = getenv("YMIR_CRAM_FROM"), *to = getenv("YMIR_CRAM_TO");
+                const int lo = from ? atoi(from) : 0, hi = to ? atoi(to) : 0x7fffffff;
+                if (i + 1 >= lo && i + 1 <= hi) {
+                    char path[4096];
+                    snprintf(path, sizeof path, "%s%04u.bin", dump, (unsigned)(i + 1));
+                    FILE *cram = fopen(path, "wb");
+                    if (cram) {
+                        for (uint32 off = 0; off < 0x1000u; ++off) fputc((int)saturn.mainBus.Peek<uint8>(0x05f00000u + off), cram);
+                        fclose(cram);
+                    }
+                }
+            }
+            if (const char *dump = getenv("YMIR_VRAM_DUMP")) {
+                const char *from = getenv("YMIR_CRAM_FROM"), *to = getenv("YMIR_CRAM_TO");
+                const int lo = from ? atoi(from) : 0, hi = to ? atoi(to) : 0x7fffffff;
+                if (i + 1 >= lo && i + 1 <= hi) {
+                    char path[4096];
+                    snprintf(path, sizeof path, "%s%04u.bin", dump, (unsigned)(i + 1));
+                    FILE *vram = fopen(path, "wb");
+                    if (vram) {
+                        for (uint32 off = 0; off < 0x80000u; ++off) fputc((int)saturn.mainBus.Peek<uint8>(0x05e00000u + off), vram);
+                        fclose(vram);
+                    }
+                }
+            }
         }
         if (pad_file) fclose(pad_file);
         return capture.failed ? 1 : 0;

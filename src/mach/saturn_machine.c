@@ -16,6 +16,7 @@
 #include <inttypes.h>
 #include <errno.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #ifdef DP_HAS_GUI
@@ -1235,6 +1236,17 @@ void dp_saturn_live_start(DpMachine *m, int sound)
 void dp_saturn_live_input(DpMachine *m)
 {
 #ifdef DP_HAS_GUI
+    static FILE *record;
+    static int record_init;
+    if (!record_init) {
+        record_init = 1;
+        const char *path = getenv("DEEPEEL_SAT_RECORD");
+        if (path && *path) {
+            record = fopen(path, "wb");
+            if (record) setvbuf(record, NULL, _IONBF, 0);
+            else perror(path);
+        }
+    }
     DpSaturn *s = m->impl;
     uint32_t mask = atomic_load(&s->keys);
     if (s->controller_init) {
@@ -1269,6 +1281,10 @@ void dp_saturn_live_input(DpMachine *m)
         }
     }
     m->set_input(m, mask);
+    if (record) {
+        const uint8_t bytes[2] = { (uint8_t)mask, (uint8_t)(mask >> 8) };
+        fwrite(bytes, 1, sizeof bytes, record);
+    }
 #else
     (void)m;
 #endif
