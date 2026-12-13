@@ -793,3 +793,17 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
   cadencement par défaut. Les deux leviers ne doivent pas être combinés tels
   quels : d'abord corriger le latch du pad, puis vérifier si le cadencement CD
   par défaut suffit.
+- **Le pipeline d'entrée SMPC ajoute une trame.** Le jeu interroge le pad par
+  INTBACK (`cmd=0x10`, `PC 060062FE`) une fois par trame. Journalisation
+  (`DEEPEEL_SAT_SMPCLOG`, m0boy) : à la trame console 1297 l'INTBACK capture
+  déjà le masque A (`DP_IN_B1 = 0x10`, appui du film 1298) ; le bit décodé par
+  le jeu (`GBR+$55`) n'apparaît qu'à la trame 1299. Chez la référence, ce bit
+  décodé apparaît à 1298. Il y a donc un cran de plus entre la capture INTBACK
+  et l'écriture du pad décodé.
+- **Le délai d'occupation SMPC n'est pas la cause** : le faire varier
+  (300, 100, 10, 0 cycles) ne déplace pas le bit décodé de 1299.
+  L'écart est dans le chemin de décodage du jeu entre l'INTBACK et
+  `GBR+$55`, pas dans l'index du film ni dans la fin de commande SMPC.
+- Prochaine étape : instrumenter côté référence l'INTBACK (même journal) pour
+  connaître sa trame de capture, puis suivre le code de décodage autour de
+  `060062FE` → écriture de `GBR+$55` pour trouver la trame en trop.
