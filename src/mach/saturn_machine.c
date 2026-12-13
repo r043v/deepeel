@@ -274,18 +274,22 @@ static int run(DpMachine *m)
     if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
     static int64_t watchpc = -2; if (watchpc == -2) watchpc = getenv("DEEPEEL_SAT_WATCHPC") ? (int64_t)strtoul(getenv("DEEPEEL_SAT_WATCHPC"), NULL, 16) : -1;
     if (watchpc >= 0 && before == (uint32_t)watchpc) { const uint32_t *r = s->runtime.state.cpu.r; fprintf(stderr, "watch pc=%08x frame=%llu r0..r7=%08x %08x %08x %08x %08x %08x %08x %08x r8..r13=%08x %08x %08x %08x %08x %08x r14=%08x r15=%08x pr=%08x gbr=%08x\n", before, (unsigned long long)s->runtime.state.frame, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], (unsigned)s->runtime.state.cpu.pr, (unsigned)s->runtime.state.cpu.gbr); }
-    {   // DEEPEEL_SAT_PCHIT=ADDR[,ADDR...]: per-frame hit counts of the listed PCs (diagnostic)
+    {   // DEEPEEL_SAT_PCHIT=ADDR[,ADDR...]: per-frame hit counts of the listed PCs (diagnostic);
+        // DEEPEEL_SAT_PCHIT_FROM/_TO select the printed frame window (default 1280..1320)
         static uint32_t hit_pc[4]; static unsigned hit_n; static int hit_init = -1;
         static unsigned long long hit_count[4], hit_frame = ~0ull;
+        static unsigned long long hit_from = 1280, hit_to = 1320;
         if (hit_init < 0) {
             hit_init = 0;
             const char *spec = getenv("DEEPEEL_SAT_PCHIT");
             if (spec) { const char *p = spec; while (*p && hit_n < 4) { char *e; hit_pc[hit_n++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
+            if (getenv("DEEPEEL_SAT_PCHIT_FROM")) hit_from = strtoull(getenv("DEEPEEL_SAT_PCHIT_FROM"), NULL, 10);
+            if (getenv("DEEPEEL_SAT_PCHIT_TO")) hit_to = strtoull(getenv("DEEPEEL_SAT_PCHIT_TO"), NULL, 10);
         }
         if (hit_n) {
             const unsigned long long f = (unsigned long long)s->runtime.state.frame;
             if (f != hit_frame) {
-                if (hit_frame >= 1280ull && hit_frame <= 1320ull) {
+                if (hit_frame >= hit_from && hit_frame <= hit_to) {
                     fprintf(stderr, "pchit frame=%llu", hit_frame);
                     for (unsigned i = 0; i < hit_n; i++) fprintf(stderr, " %08x=%llu", hit_pc[i], hit_count[i]);
                     fputc('\n', stderr);
@@ -423,6 +427,32 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     DpSaturn *s = context;
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
+    if (access == SATURN_FETCH && (addr & 1) == 0) {
+        // DEEPEEL_SAT_PCHIT_FETCH=ADDR[,ADDR...]: per-frame execution counts from instruction fetches, so both
+        // SH-2s are seen (the DEEPEEL_SAT_PCHIT probe only sees the master). Window _FROM/_TO as for PCHIT.
+        static uint32_t fpc[4]; static unsigned fn; static int finit = -1;
+        static unsigned long long fc[4], ff = ~0ull, ffrom = 1280, fto = 1320;
+        if (finit < 0) {
+            finit = 0;
+            const char *spec = getenv("DEEPEEL_SAT_PCHIT_FETCH");
+            if (spec) { const char *p = spec; while (*p && fn < 4) { char *e; fpc[fn++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
+            if (getenv("DEEPEEL_SAT_PCHIT_FROM")) ffrom = strtoull(getenv("DEEPEEL_SAT_PCHIT_FROM"), NULL, 10);
+            if (getenv("DEEPEEL_SAT_PCHIT_TO")) fto = strtoull(getenv("DEEPEEL_SAT_PCHIT_TO"), NULL, 10);
+        }
+        if (fn) {
+            const unsigned long long f = (unsigned long long)s->runtime.state.frame;
+            if (f != ff) {
+                if (ff >= ffrom && ff <= fto) {
+                    fprintf(stderr, "pcfetch frame=%llu", ff);
+                    for (unsigned i = 0; i < fn; i++) fprintf(stderr, " %08x=%llu", fpc[i], fc[i]);
+                    fputc('\n', stderr);
+                }
+                ff = f;
+                memset(fc, 0, sizeof fc);
+            }
+            for (unsigned i = 0; i < fn; i++) if (addr == fpc[i]) fc[i]++;
+        }
+    }
     if (!o && access == SATURN_FETCH) return;
 
     if (s->trace_after_cd && access == SATURN_WRITE && value == 0x70 && saturn_physical(addr) == 0x05890018u)
@@ -859,7 +889,7 @@ void dp_saturn_prepare_playback(DpMachine *m)
 {
     DpSaturn *s = m->impl;
     // This machine is consumed by playback, where no exploration provenance is exported.
-    if (!s->trace_cd && !s->trace_after_cd) s->runtime.observe = NULL;
+    if (!s->trace_cd && !s->trace_after_cd && !getenv("DEEPEEL_SAT_PCHIT_FETCH")) s->runtime.observe = NULL;
     s->runtime.copy = NULL;
     s->handoff_capture = getenv("DEEPEEL_SAT_HANDOFF");
     s->fast_playback = !getenv("DP_SATURN_TRACE") && !getenv("DEEPEEL_SAT_WATCHPC") &&

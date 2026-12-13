@@ -415,6 +415,11 @@ capture HWRAM, LWRAM, VRAM VDP2 et CRAM par des lectures sans effet de bord.
 Son horloge virtuelle part du 31 décembre 1993 à 23 h 59 min 59 s, comme
 celle du runtime après un démarrage à froid.
 
+`DEEPEEL_SAT_PCHIT=PC[,PC…]` compte les exécutions par trame du SH-2
+maître ; `DEEPEEL_SAT_PCHIT_FETCH` fait de même depuis les fetches
+d'instruction et voit donc les deux CPU. `DEEPEEL_SAT_PCHIT_FROM`/`_TO`
+bornent la fenêtre imprimée (défaut 1280..1320).
+
 Diagnostics vidéo du pilote (mode capture d'images, sans trace matérielle) :
 `YMIR_VDP2LOG=1` imprime par trame `tvmd`, `bgon`, `chctla` et `bmpna` lus
 au bus (`05f80000`/`05f80020`/`05f80028`/`05f80030`) ; `YMIR_CRAM_DUMP` et

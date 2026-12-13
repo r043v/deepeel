@@ -95,6 +95,28 @@ prepare → builder → gestionnaire sous le cœur plus fidèle (interlocks SH-2
 tâches. `PADLATCH` reste un contournement calé sur l'ancienne chronologie,
 pas une solution.
 
+**Mesures de la chaîne de tâches (14 déc., cœur actuel).** Nouveau
+diagnostic `DEEPEEL_SAT_PCHIT_FETCH=PC[,…]` : il compte les exécutions depuis
+les *fetches* d'instruction (`observed(SATURN_FETCH)`), donc il voit les deux
+SH-2, contrairement à `DEEPEEL_SAT_PCHIT` qui ne voit que le maître. Fenêtre
+réglable par `DEEPEEL_SAT_PCHIT_FROM`/`_TO` (idem pour `PCHIT`).
+
+- Avec `CD_SPEED=2` et `PADLATCH_FROM=1300`, sur 1300..1800 :
+  `0604a4b8` (prepare), `06049190` (builder), `0604936c` (gestionnaire) et
+  `06049488` (confirmateur) ont **zéro exécution**, sur les deux CPU. Le
+  journal n'est donc pas seulement « vidé » : toute la chaîne de la liste
+  n'est jamais entrée.
+- Le drapeau de liste `0604952c` n'est écrit qu'aux trames 3, 64, 523 et 540
+  (toujours 0). Le mot pad décodé `06047f1e` n'est écrit qu'aux trames
+  276–310 puis 523 et 540 : `PADLATCH` agit sur une variable que le menu
+  courant n'écrit plus après 1300, d'où son inefficacité.
+- `060451c2` (processeur de tâches) s'exécute **2 fois par trame paire et 0
+  fois par trame impaire** (comptage fetch, les deux CPU) : la parité du tick
+  de tâches est toujours celle décrite plus bas.
+- Le journal finit par exister (`06049530 = « AAAABBBB »`) parce que le jeu
+  passe par NEW GAME et la saisie de nom, puis Dreams vers 2300 ; ce n'est
+  pas la liste NIGHTS de la référence.
+
 **Reproduire** (depuis `output/nights`, base TASVideos locale) :
 
 ```sh
