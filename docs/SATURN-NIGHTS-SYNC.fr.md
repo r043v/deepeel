@@ -26,20 +26,35 @@ modification du noyau :
   sur **une seule trame (604)**, où Ymir montre une image transitoire alors
   que deepeel a déjà l'image stable de 605 ; l'écart disparaît ensuite.
 
-**Fenêtre de transition de `bars` (sous-mode intensité).** Les 24 écarts sur
-86 trames (482–493 et 527–538) se reproduisent. En comparant l'état complet
-aux trames concernées : `TVMD=8010`, `BGON=0103`, `CHCTLA=100e`, `BMPNA=0000`
-et les domaines `vram`/`cram` sont **identiques** entre deepeel et Ymir. Seules
-les tables de cycle `CYCA0L..CYCB1U` changent (de `44ff/ffff…` à `eeee/ffff…`
-de 483 à 492, retour à 493). Ymir compose du noir sur 483–493 ; deepeel
-continue d'afficher la mire. Piste essayée puis **retirée** : considérer un
-plan sans créneau « Character Pattern » comme transparent (modèle CYC) fait
-bien disparaître la mire, mais affiche la couleur de fond (0,224,88) et non
-le noir de Ymir, et sur une trame de moins. Le rendu Vulkan et le rendu
-logiciel donnent le même résultat, donc ce n'est pas le backend. Le noir de
-Ymir reste à expliquer dans sa composition (`vdp2_renderer_sw.cpp`,
-`TVMD.DISP`/`displayEnabledLatch`/couleur de fond) : les registres observés
-au bus ne contiennent aucun passage à `DISP=0`.
+**Fenêtre de transition de `bars` (sous-mode intensité) — corrigée.** Les
+24 écarts sur 86 trames (482–493 et 527–538) se reproduisaient. En comparant
+l'état complet aux trames concernées : `TVMD=8010`, `BGON=0103`,
+`CHCTLA=100e`, `BMPNA=0000` et les domaines `vram`/`cram` sont **identiques**
+entre deepeel et Ymir. Seules les tables de cycle `CYCA0L..CYCB1U` changent
+(de `44ff/ffff…` à `eeee/ffff…` de 483 à 492, retour à 493). Ymir compose du
+noir sur 483–493 ; deepeel affichait la mire.
+
+Cause : ces tables sont les motifs d'accès VRAM (`CYC`). Un plan normal ne
+lit ses données bitmap/cellules que si le motif lui réserve assez de créneaux
+« Character Pattern » ; sinon les lectures rendent zéro. Avec
+`BGON=0103`, le stylo transparent de NBG0 est désactivé (bit 8), donc
+l'indice 0 donne `CRAM[512]=0000`, soit du noir. Ymir applique
+`bgParams.charPatAccess` (`vdp_state.hpp`, `CalcAccessPatterns`) ; deepeel
+ignorait `CYC` hors mode caractère.
+
+Le moteur compte maintenant les créneaux CP par banque (nombre requis selon
+le format couleur : 1 pour 16c, 2 pour 256c, 4 pour 2048c/RGB555, 8 pour
+RGB888 ; tables absentes = mode historique). Sans assez de créneaux, la
+lecture de données vaut zéro au lieu d'être sautée. Côté Vulkan, le shader
+`vdp2.comp` applique la même règle (`characterPatternAccessible`) et les
+tests `saturn_vdp`/`saturn_vulkan` fixent le cas : aucune créneau → noir
+opaque, deux créneaux → mire restaurée, tables à zéro → chemin historique.
+
+Résultat mesuré : **4 écarts sur 86 trames** au lieu de 24, uniquement aux
+bords de fenêtre (482, 493, 527, 538), décalage d'une trame entre l'écriture
+`CYC` de la suite et la composition. Les 483–492 et 528–537 sont identiques
+octet pour octet à Ymir. La campagne des 30 parcours est inchangée (0 PPM
+modifié sur 5430) et le balayage des résolutions reste 15/15 exact.
 
 **NiGHTS : la synchronisation documentée n'est plus reproduite par le cœur
 actuel.** Avec la commande historique (`CD_SPEED=2`, `PADLATCH=1`,
@@ -85,10 +100,9 @@ transition. Voir [SATURN.fr.md](SATURN.fr.md).
 
 **Suite.** Le verrou NiGHTS redevient la parité/ordre du tick de tâches, pas
 la sauvegarde ni le pad : viser le gestionnaire `0604936c` lisant `0x0080`
-(B) et un builder sur une trame distincte, puis rejouer sans `PADLATCH`. Pour
-la fidélité 240p, expliquer le noir de Ymir dans la fenêtre CYC (latch
-`displayEnabledLatch` ou couleur de fond lue par le rendu logiciel) avant de
-toucher au moteur.
+(B) et un builder sur une trame distincte, puis rejouer sans `PADLATCH`. Le
+décalage d'une trame aux bords de la fenêtre CYC (482/493, 527/538) reste à
+dater : écrire `CYC` puis composer.
 
 ### État de reprise — 13 décembre 2026 (soir)
 

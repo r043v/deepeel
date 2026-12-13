@@ -103,6 +103,16 @@ static int compositor_tests(SaturnVulkan *v)
     for (unsigned x = 0; x < 16; ++x) vram_word(x * 2, 0x83e0);   // opaque green, first bitmap row
     ok &= expect_pixel(v, "opaque layer over the back screen", 5, 0, 0xff00f800);
     ok &= expect_pixel(v, "transparent dot shows the back screen", 20, 0, 0xfff80000);
+    // VRAM cycle patterns feed the character-pattern (CP) reads. An RGB555 bitmap needs four CP slots; with none the
+    // data reads zeroes and, with the transparent pen disabled (BGON bit 8), that is opaque black. Enough slots
+    // restores the bitmap.
+    for (unsigned bank = 0; bank < 4; ++bank) { reg(0x10 + bank * 4, 0xeeee); reg(0x12 + bank * 4, 0xffff); }
+    reg(0x20, 0x0101);
+    ok &= expect_pixel(v, "no CP slot reads zeroes as opaque black", 5, 0, 0xff000000);
+    for (unsigned bank = 0; bank < 4; ++bank) { reg(0x10 + bank * 4, 0x4444); reg(0x12 + bank * 4, 0x4444); }
+    ok &= expect_pixel(v, "enough CP slots restore the bitmap", 5, 0, 0xff00f800);
+    memset(saturn.state.vdp2_regs + 0x10, 0, 16);
+    reg(0x20, 0x0001);
 
     reg(0xec, 0x0001);          // NBG0 takes part in colour calculation
     reg(0x108, 0x0010);         // ratio register 16 -> top screen weight 15/32

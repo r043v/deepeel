@@ -241,6 +241,17 @@ int main(void)
     w16(s->state.cram, 513 * 2, 0x7c00);
     saturn_render(s, px, &w, &h);
     CHECK(px[0] == 0xff0000f8u, "bitmap bank 2, dot 1 uses CRAM 513, got %08x", px[0]);
+    // VRAM cycle patterns feed the character-pattern (CP) reads: with every slot taken by the CPU the 4-bit bitmap
+    // reads zeroes, and with the transparent pen disabled (BGON bit 8) that is opaque black. Two CP slots are enough.
+    for (unsigned bank = 0; bank < 4; ++bank) { w16(s->state.vdp2_regs, 0x10 + bank * 4, 0xeeee); w16(s->state.vdp2_regs, 0x12 + bank * 4, 0xffff); }
+    w16(s->state.vdp2_regs, 0x20, 0x101);
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff000000u, "no CP slot reads zeroes and disables the transparent pen, got %08x", px[0]);
+    for (unsigned bank = 0; bank < 4; ++bank) { w16(s->state.vdp2_regs, 0x10 + bank * 4, 0x44ff); w16(s->state.vdp2_regs, 0x12 + bank * 4, 0xffff); }
+    saturn_render(s, px, &w, &h);
+    CHECK(px[0] == 0xff0000f8u, "one CP slot per bank restores the bitmap read, got %08x", px[0]);
+    memset(s->state.vdp2_regs + 0x10, 0, 16);   // back to the legacy register-only case
+    w16(s->state.vdp2_regs, 0x20, 1);
     // RGB888 CRAM retains the low bits that RGB555 leaves clear.
     w16(s->state.vdp2_regs, 0x0e, 0x2000);
     w16(s->state.cram, 513 * 4, 0x0013);
