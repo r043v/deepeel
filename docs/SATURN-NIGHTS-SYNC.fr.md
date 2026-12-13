@@ -184,15 +184,49 @@ Le pilote Ymir `tools/ymir_hwtrace` accepte désormais `YMIR_VDP2LOG=1`
 avec `YMIR_CRAM_FROM`/`YMIR_CRAM_TO`, pour comparer les contenus pendant une
 transition. Voir [SATURN.fr.md](SATURN.fr.md).
 
-**Suite.** Le verrou NiGHTS est en amont de la file de tâches : le callback
-de préparation `0604a4b8` n'est référencé par aucune donnée WRAM et n'est
-visé par aucun `bsr` du code chargé, donc il n'est pas enregistré dans l'état
-où le jeu ouvre l'écran journal. Comparer maintenant les dumps de la
-référence (`ref.pad`, trames 1290–1310) et de deepeel à la même trame pour
-localiser la première écriture divergente qui empêche l'ouverture « fondu »
-(la référence est noire à 1300 et affiche Dreams à 1310–1400, deepeel montre
-« Select Diary »). Le décalage d'une trame aux bords de la fenêtre CYC
-(482/493, 527/538) reste à dater : écrire `CYC` puis composer.
+### Chaîne de la référence et surcharge 060C0000 (14 déc., soir)
+
+Sonde ajoutée au harnais local (`output/nights/ref/waterbox/ss/ss.cpp` et
+`imgref12k.cpp`, non versionnés ; `ss.o` recompilé avec
+`-iquote . -I../emulibc -include defs.h`, sinon `<endian.h>` système est
+masqué) : `REF_WATCHVAL=valeur`, `REF_WATCHW=ADRESSE:LONGUEUR`, en plus de
+`REF_CTXW`/`REF_BRK`. `REF_CTXW`, `REF_BRK`, `REF_LISTPC` et `REF_TICKW`
+manquaient dans l'ancien `ss.o`.
+
+Mesures avec `ref.pad` (l'invocation correcte) :
+
+| Trame | Événement |
+|---:|---|
+| 1041 | dernière écriture du module en `060C0000` (copie du CD) |
+| 1192 | `060C01D2` enqueue la tâche d'entrée `06047F68` (`060D192C`) |
+| 1294 | la tâche d'entrée écrit `ctx` : `06047F72` → `060CB00F=1`, `060CB003=0` ; `0604AA3E` → `060CB006/4/7=0` |
+| 1297/1299 | `ctx+2=ff`, puis nœud `0604A4B8` à `060D180C` (tête `060FFFB4`) |
+| 1300 | le runner de liste `0600D20A` appelle prepare `0604A4B8` (PR `0600D20A`), efface le drapeau du slot |
+
+Côté deepeel (même pad, `CD_SPEED=2`, `PADLATCH_FROM=1300`) :
+
+- `0600D20A` tourne (4 fois par trame paire) mais `06047F68`/`06047F72`
+  n'exécutent **jamais** ; `060C01C8`/`060C01D2` non plus.
+- Le module en `060C0000` est **écrit pour la dernière fois à la trame 1358**
+  (PC `06006F66`) contre **1041** chez la référence, soit ~317 trames de
+  retard. Le contenu écrit est identique (`060C0000` en `dep1360` ==
+  `ref1192` sur les premiers octets), donc c'est le même module, chargé trop
+  tard.
+- La lecture CD qui l'alimente commence à la trame 1350 (FAD `0x245`,
+  6 secteurs) ; la séquence des lectures est la même, décalée. Le flux du jeu
+  demande ce module ~300 trames après la référence.
+
+Le verrou n'est donc ni la file de tâches ni le pad : c'est la **date de
+chargement de la surcharge `060C0000`** (lecture FAD `0x245`), qui décale
+l'enqueue de la tâche d'entrée puis prepare. Prochaine mesure : dater la
+demande de `0x245` et la réponse `0x51`/`0x62` des deux côtés entre 1000 et
+1360, et vérifier si le retard vient du rythme du tampon CD (déjà décrit
+plus haut) ou de l'ordonnanceur d'écran qui émet la lecture.
+
+**Suite.** Aligner le chargement de `060C0000` (rythme du tampon CD vs
+émission de la lecture par l'écran), puis rejouer sans `PADLATCH`. Le
+décalage d'une trame aux bords de la fenêtre CYC (482/493, 527/538) reste à
+dater : écrire `CYC` puis composer.
 
 ### État de reprise — 13 décembre 2026 (soir)
 
