@@ -205,8 +205,9 @@ Mesures avec `ref.pad` (l'invocation correcte) :
 
 Côté deepeel (même pad, `CD_SPEED=2`, `PADLATCH_FROM=1300`) :
 
-- `0600D20A` tourne (4 fois par trame paire) mais `06047F68`/`06047F72`
-  n'exécutent **jamais** ; `060C01C8`/`060C01D2` non plus.
+- `0600D20A` tourne, mais uniquement sur les trames paires (0 sur les
+  impaires) ; `06047F68`/`06047F72` n'exécutent **jamais**, `060C01C8`/
+  `060C01D2` non plus.
 - Le module en `060C0000` est **écrit pour la dernière fois à la trame 1358**
   (PC `06006F66`) contre **1041** chez la référence, soit ~317 trames de
   retard. Le contenu écrit est identique (`060C0000` en `dep1360` ==
