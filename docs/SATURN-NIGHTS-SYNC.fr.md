@@ -7,6 +7,101 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+### Reprise — le SMPC échantillonne les ports à la commande (13 déc., nuit)
+
+**3810M reste désynchronisé au choix du journal**, mais le pad décodé tombe
+maintenant sur les mêmes trames que la référence.
+
+#### Correctif
+
+`saturn_devices.c` lisait `pad[]`/`pad3d_axes` au moment de **publier** le
+rapport, à la fin du balayage. `smpc.cpp` de Saturnus appelle `InputCallback`
+quand la commande INTBACK **s'exécute** (`InputLagged`), puis balaie les ports
+au VBlank suivant. La correction capture donc l'échantillon dans
+`smpc_command` (`state.intback_latch[]`, `intback_latch3d`,
+`intback_latch_axes`) et `smpc_peripherals` publie cet échantillon. Le délai
+`JR_WAIT(!vb)` reste conditionnel : une commande lancée en affichage actif
+balaie tout de suite, une commande lancée en VBlank attend la fin du VBlank.
+Le test `saturn_pad` garde ses durées ; il vérifie en plus qu'un appui posé
+après la commande ne change pas le rapport en cours.
+
+#### Mesure (BIOS US, film 3810M intact, sans PADLATCH)
+
+Écritures de `06047f1e` par `06047ece` (décodage du jeu), relevées avec
+`DEEPEEL_SAT_WATCHW=6047f1e:2` ; côté référence, sonde `REF_PADWATCH=1` dans
+`BusRW` (`ss.cpp`). Tramés des deux côtés.
+
+| Écriture | Référence | Avant | Après |
+|---|---:|---:|---:|
+| `0040` (A) | 1299 | 1298 | 1299 |
+| `0080` (Start) | 1302 | 1300 | 1301 |
+| `0040` (A) | 1303 | 1302 | 1303 |
+
+L'appui A suit donc la référence ; Start reste une trame tôt. La note
+antérieure « le pad arrive une trame trop tard » venait de l'échantillonnage
+à la publication, qui décalait le rapport quand le balayage franchissait la
+frontière de trame.
+
+#### Contrôles
+
+- `ctest --test-dir build-nolto -R saturn` : **19/19**.
+- `tests/saturn_240p_info.py` : égalité exacte aux trames 1649 et 1650.
+- Balayage `bars` (14 appuis R espacés de 65 trames, `--series 530 1440
+  --step 65`) : **15/15 états identiques octet pour octet** à Ymir.
+
+#### Reste : la chaîne du journal a une trame de retard
+
+Avec le même bios et le même film, les écritures `ctx` (`060cb000`) suivent
+la même séquence que la référence, décalée d'une trame à partir du
+constructeur :
+
+| Événement | Référence | Deepeel |
+|---|---:|---:|
+| `ctx+0c=0x20`, constructeur `06049190` | 1301 | 1302 |
+| `ctx+0c=0x41`, gestionnaire `0604936c` | 1302 | 1303 |
+| `ctx+6=1`, confirmateur `06049488` | 1303 | absent à 1303 |
+| préparation `0604a4b8` (`ctx+0d=1`) | 1300 | 1301 |
+
+Le compteur de ticks `060ffc0c` (GBR+0x0c, incrémenté par `060451c2`) vaut
+`0x78` chez la référence et `0x84` chez deepeel à la trame 1300 (`0x82`
+contre `0x8e` à 1310) : **12 ticks d'avance déjà acquis à 1300**. Il est nul
+des deux côtés à 900 et vaut 88 contre 79 à 1000 : l'écart naît donc entre
+900 et 1000. Le processeur de tâches s'exécute 2 fois une trame et 0 la
+suivante (comptage `DEEPEEL_SAT_PCHIT_FETCH`, désormais séparé maître/esclave) ;
+la référence rattrape aussi des ticks, mais à d'autres trames (le 1299 voit
+`0075 0076 0077`).
+
+Prochaine mesure : relever `060ffc0c` trame par trame de 900 à 1000 des deux
+côtés pour dater les ticks en trop, puis comparer le balayage BUP
+`0607d686` (référence 1296, deepeel 1294). Ne pas ajouter de décalage au film.
+
+#### Sondes ajoutées
+
+- `DEEPEEL_SAT_SMPCDBG=1` : chaque commande et chaque fin de commande SMPC
+  avec trame, phase vidéo, horloge et pad échantillonné.
+- `DEEPEEL_SAT_IRQTRACE=1` : chaque interruption acceptée (trame, CPU,
+  source, vecteur, niveau, PC, phase).
+- `DEEPEEL_SAT_PCHIT_FETCH` accepte 8 PC et imprime `maître/esclave` par PC.
+
+#### Reconstruction du harnais de référence
+
+La commande historique omet `-DLSB_FIRST` : sans lui, `ss.o` répond en
+gros-boutiste sur une machine little-endian, `GetMemoryAreas` rend des zones
+nulles et le BIOS reste sur le lecteur CD (image 330×240). Recompiler
+`ss.o` ainsi, puis relier `imgref12k` :
+
+```sh
+cd output/nights/ref/waterbox/ss
+g++ -c -O2 -DLSB_FIRST -std=gnu++11 -iquote . -I../emulibc -include defs.h \
+  ss.cpp -o obj/ss.o
+cd ../../..
+g++ -pie -Wl,-Ttext-segment=0x36d00000000 -std=gnu++11 -O2 \
+  -iquote ref/waterbox/ss -Iref/waterbox/emulibc -DLSB_FIRST \
+  -include cstdio -include cstdarg -include cmath -include cstdint -include cstring \
+  imgref12k.cpp $(find ref/waterbox/ss/obj -name '*.o' ! -name bizhawk.o) \
+  -o imgref12k_new
+```
+
 ### Reprise — attente SF autour de BUP_Read (m0boy 477a85d)
 
 **3810M reste désynchronisé au choix du journal.** Publication vérifiée

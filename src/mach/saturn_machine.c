@@ -437,12 +437,12 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     if (access == SATURN_FETCH && (addr & 1) == 0) {
         // DEEPEEL_SAT_PCHIT_FETCH=ADDR[,ADDR...]: per-frame execution counts from instruction fetches, so both
         // SH-2s are seen (the DEEPEEL_SAT_PCHIT probe only sees the master). Window _FROM/_TO as for PCHIT.
-        static uint32_t fpc[4]; static unsigned fn; static int finit = -1;
-        static unsigned long long fc[4], ff = ~0ull, ffrom = 1280, fto = 1320;
+        static uint32_t fpc[8]; static unsigned fn; static int finit = -1;
+        static unsigned long long fc[8], fm[8], fs[8], ff = ~0ull, ffrom = 1280, fto = 1320;
         if (finit < 0) {
             finit = 0;
             const char *spec = getenv("DEEPEEL_SAT_PCHIT_FETCH");
-            if (spec) { const char *p = spec; while (*p && fn < 4) { char *e; fpc[fn++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
+            if (spec) { const char *p = spec; while (*p && fn < 8) { char *e; fpc[fn++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
             if (getenv("DEEPEEL_SAT_PCHIT_FROM")) ffrom = strtoull(getenv("DEEPEEL_SAT_PCHIT_FROM"), NULL, 10);
             if (getenv("DEEPEEL_SAT_PCHIT_TO")) fto = strtoull(getenv("DEEPEEL_SAT_PCHIT_TO"), NULL, 10);
         }
@@ -451,13 +451,16 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
             if (f != ff) {
                 if (ff >= ffrom && ff <= fto) {
                     fprintf(stderr, "pcfetch frame=%llu", ff);
-                    for (unsigned i = 0; i < fn; i++) fprintf(stderr, " %08x=%llu", fpc[i], fc[i]);
+                    for (unsigned i = 0; i < fn; i++) fprintf(stderr, " %08x=%llu/%llu", fpc[i], fm[i], fs[i]);
                     fputc('\n', stderr);
                 }
                 ff = f;
-                memset(fc, 0, sizeof fc);
+                memset(fc, 0, sizeof fc); memset(fm, 0, sizeof fm); memset(fs, 0, sizeof fs);
             }
-            for (unsigned i = 0; i < fn; i++) if (addr == fpc[i]) fc[i]++;
+            for (unsigned i = 0; i < fn; i++) if (addr == fpc[i]) {
+                fc[i]++;
+                if (s->runtime.state.in_slave) fs[i]++; else fm[i]++;
+            }
         }
     }
     if (!o && access == SATURN_FETCH) return;
@@ -1161,6 +1164,8 @@ static void set_input(DpMachine *m, uint32_t mask)
     }
     s->runtime.state.pad[0] = (uint16_t)mask;
     s->runtime.state.pad[1] = (uint16_t)(mask >> 16);
+    { static int d = -1; if (d < 0) d = getenv("DEEPEEL_SAT_SMPCDBG") != NULL;
+      if (d) fprintf(stderr, "input frame=%llu pad=%04x\n", (unsigned long long)s->runtime.state.frame, (unsigned)mask); }
 }
 
 #ifdef DP_HAS_GUI
