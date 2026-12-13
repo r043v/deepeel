@@ -262,9 +262,17 @@ référence. HIRQ et les réponses `3000` étaient déjà identiques.
 Le second Play n'est toutefois toujours pas émis : la surveillance des
 écritures `05890020:8` pendant 848–862 montre que le jeu n'écrit jamais
 CR3 `ff80` ni CR4 `0113` (il enchaîne sur `6100`/`6200`). Ce n'est donc pas
-la réponse de statut du Play qui le déclenche. Piste suivante : l'état du
-filtre/transfert (`4603`, `0x61/0x62`) ou la file de chargement du jeu qui
-précède l'écriture de la commande.
+la réponse de statut du Play qui le déclenche.
+
+Côté référence, le `ff80` est écrit par le pilote CD en `060683AE` ; les
+écritures de masque HIRQ qui précèdent immédiatement viennent de `0606EB9C`,
+`0606E586` et `0606DF88` (module XA/filtre). En deepeel ces trois PC
+s'exécutent bien aux trames 851–865 (`DEEPEEL_SAT_PCHIT_FETCH` :
+`0606EB9C` 2, `0606E586` 1, `0606DF88` 1 à la trame 851), donc le module
+tourne : le verrou est l'état interne qui décide la commande, pas l'absence
+du module. Piste suivante : comparer l'état du filtre/transfert
+(`4603`, `0x61/0x62`, tampon) à l'entrée de `0606E586` entre les deux
+moteurs.
 
 Le verrou est donc la **date de chargement de la surcharge `060C0000`**
 (lecture FAD `0x245`), décomposée en ~170 trames de décalage initial
