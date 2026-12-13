@@ -847,3 +847,16 @@ Les tests Saturn couvrent le correctif : `tests/test_saturn_bup.c`
   voisines : cela ressemble à un calcul de couleur/Gouraud VDP1 (ou au
   dithering 4x4) mal appliqué, pas à un décalage de texture. Le même écart de
   luminosité et le même damier se retrouvent à la trame 2400.
+- **L'ordre préparation / consommation de l'appui est inversé.** Avec
+  `CD_SPEED=8` (écran dessiné plus tôt), le callback de préparation
+  `0604A4B8` s'exécute à la trame 1300, comme la référence, mais le choix
+  « NEW GAME » est déjà fait vers 1295-1298 : forcer le drapeau à 1295 donne
+  « Dreams », à 1300 non. La sélection de deepeel consomme donc l'appui A
+  *avant* la préparation, alors que la référence la consomme après (son
+  drapeau n'est levé qu'à 1300 et le choix se fait à 1301). Aucune vitesse CD
+  ne rétablit cet ordre : la préparation et le choix sont tous deux liés à
+  l'ouverture de l'écran, mais le tampon d'entrée est vidé avant la
+  préparation chez deepeel.
+- Prochaine étape : trouver qui vide le tampon d'appui (la variable modifiée
+  à 1298-1299, cf. `GBR+$36/$37` et `$3A`, qui diffèrent) et le conditionner à
+  l'initialisation de l'écran.
