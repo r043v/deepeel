@@ -1309,13 +1309,15 @@ Le bus SH-2 et le cache SH7604 sont maintenant modélisés par défaut dans `sh2
 - cache unifié par CPU : 4 voies × 64 ensembles × lignes de 16 octets (4 Kio), tags seulement — la work RAM
   reste la source des données ; remplacement LRU à six bits identique à `sh7095.inc` ; un remplissage de ligne coûte
   7 cycles, un hit de données rien, un fetch manqué paie ses 7 cycles immédiatement comme
-  `timestamp = SH7095_mem_timestamp` ;
+  `timestamp = SH7095_mem_timestamp` ; les accès B-bus facturés occupent la même horloge (`bus_occupy`) ;
 - activation par `CCR.CE` (`$FFFFFE92` bit 0) ; une demande de purge (bit 4) vide les tags et s'auto-efface ;
 - une écriture CPU met à jour sa propre ligne et invalide la ligne correspondante dans le cache de l'autre CPU ;
   les écritures DMA SCU et DMAC invalident les deux caches.
 
 `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien accès libre pour les fixtures ciblées. Le test `saturn_bus` couvre
 les coûts hit/miss, l'écriture traversante sérialisée et le remplissage après invalidation DMA. Sur le rejeu
-NiGHTS 3810M, le tick utile tombe à la **trame 908** comme la référence (contre 902 avant), la rafale de copie
-aux trames 907-908 (référence 910-912) et les chargements passent de 678/692 à 686/700 (référence 692/706).
+NiGHTS 3810M, le tick utile passe de la trame 902 à la **trame 908** ; la référence (`REF_TICKW`, mesure corrigée)
+est à la **trame 912**. La rafale de copie est aux trames 907-908 contre 910-912, et les chargements passent de
+678/692 à 686/700 (référence 692/706). L'ordre relatif est identique (copie avant tick), l'écart restant est un
+avance de quatre trames.
 Observations de l'outil sur le film, pas des mesures matérielles.

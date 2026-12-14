@@ -3988,10 +3988,10 @@ confirme la piste :
 | 0 (défaut) | 902 | 901-902 | 641 / 678 / 692 / 739 |
 | 45 | 906 | 906 | 648 / 685 / 700 / 739 |
 | 50 | 914 | 913-914 | 654 / **692** / **706** / 741 |
-| référence | 908 | 910-912 | 644 / 692 / 706 / 742 |
+| référence (mesure corrigée) | 912 | 910-912 | 644 / 692 / 706 / 742 |
 
 À K = 50, la séquence de chargement tombe exactement sur la référence (extinction 692, rallumage 706) mais la
-fin du rejeu passe 6 trames après ; à K = 45 l'inverse. La réponse est discontinue parce que la contention réelle
+fin du rejeu passe 2 trames après le tick 912 ; à K = 45 elle passe 6 trames avant. La réponse est discontinue parce que la contention réelle
 dépend des accès mémoire effectifs et du cache, pas du nombre d'instructions. Un coût global par accès WRAM
 (`DEEPEEL_SAT_WRAM_READ/_WRITE`) a aussi été essayé : 1/1 cycle décale déjà les chargements de 25 trames et 2/1
 bloque le démarrage, ce qui confirme qu'il faut modéliser le cache de données, pas facturer chaque accès.
@@ -4007,12 +4007,34 @@ Le modèle de bus/cache décrit dans `SATURN.fr.md` est actif par défaut. Sur l
 
 | mesure | avant (accès libres) | bus + cache | référence |
 |---|---|---|---|
-| tick utile | 902 | **908** | 908 |
+| tick utile | 902 | **908** | **912** |
 | rafale de copie | 901-902 | 907-908 | 910-912 |
 | affichage on/off/on | 641 / 678 / 692 | 647 / 686 / 700 | 644 / 692 / 706 |
 | fin de séquence | 912 | 919 | 923 |
 
-Le tick et sa trame sont désormais exacts, et la séquence de chargement se rapproche de six trames. Les comptes
-d'instructions de la rafale restent exacts (259 / 3200 / 14112) ; elle se produit encore deux trames avant la
-référence, ce qui reste à expliquer (ordre relatif copie/tick, cache d'instructions du thread esclave). La fin de
-la fenêtre est à quatre trames.
+Le tick gagne six trames (902 → 908) mais la référence mesure **912** : deepeel conserve une avance de quatre
+trames. Les comptes d'instructions de la rafale restent exacts (259 / 3200 / 14112). La fin de fenêtre est à
+quatre trames (919 contre 923).
+
+## Thread de copie : ordre relatif et avance résiduelle (2026-12-14)
+
+Sonde `DEEPEEL_SAT_PCHIT_FETCH` (fetch des deux SH-2) sur `0601ef40`, `0600d4d0`, `0601ef44`, et
+`REF_PCHIT`/`REF_PCHIT_TRACE` côté Saturnus, fenêtre 905-915 :
+
+- **maître uniquement** : toutes les exécutions sont sur le SH-2 maître (`cpu=0`), l'esclave est à zéro ;
+- deepeel : copie aux trames 907-908, de `clock=419 782 188` à `420 230 581`, puis tick à `420 258 115` ;
+- référence : copie aux trames 910-912, tick à la trame **912** (`REF_TICKW`, `t=106103`) ;
+- l'ordre relatif est donc le même des deux côtés : la copie précède le tick dans la même trame. Il n'y a pas
+  d'inversion à corriger, seulement une avance globale.
+
+La livraison CD situe l'origine de cette avance : l'écart passe de +1 trame à la lecture `b16` (deepeel 648,
+référence 647) à -7/-8 trames à la lecture `253` (deepeel 675, référence 682-683). Entre ces deux lectures, le
+jeu traite les données sans nouvelle livraison CD ; deepeel dépense environ **3,8 M de cycles maîtres en moins**
+sur cette séquence. Les compteurs B-bus (`DEEPEEL_SAT_BBUSDBG`, `REF_BBUS`) montrent pourtant les mêmes volumes :
+~25 000 écritures SCSP aux trames 637-640 des deux côtés, 6400 écritures VDP2 16 bits à 644-646, 2-4 écritures
+VDP1 par trame. Les coûts B-bus connus ne suffisent donc pas ; l'écart restant est dans le travail CPU lui-même
+(coûts d'instruction/pipeline ou contention non encore attribuée) et non dans le CD ou les DMA.
+
+Le coût des accès B-bus facturés occupe maintenant la même horloge de bus que la work RAM ; les écritures
+VDP1/SCSP par défaut ont été essayées et rejetées : elles ralentissent le rejeu de plus de 150 trames, preuve
+que le volume d'accès CPU diffère encore du modèle ou que le coût doit être posté, pas ajouté à l'instruction.

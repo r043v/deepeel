@@ -6293,6 +6293,6 @@ aux trames 493-494 et durées de trame identiques. Voir `SATURN.fr.md` et `SATUR
 
 Le runtime modélise désormais le bus SH-2 partagé et le cache SH7604 (4 voies, 4 Kio, lignes de 16 octets) :
 lecture work RAM non cachée à 7 cycles, écriture à 4, remplissage par ligne, `MA_until` par CPU, invalidation
-croisée sur les écritures CPU/DMA. Sur le TAS NiGHTS 3810M, le tick utile tombe à la trame 908 comme la
-référence (902 avant). `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
+croisée sur les écritures CPU/DMA. Sur le TAS NiGHTS 3810M, le tick utile passe de la trame 902 à 908 ; la référence mesure 912, soit une avance
+résiduelle de quatre trames. `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
 Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.

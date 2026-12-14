@@ -439,8 +439,10 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
         // SH-2s are seen (the DEEPEEL_SAT_PCHIT probe only sees the master). Window _FROM/_TO as for PCHIT.
         static uint32_t fpc[8]; static unsigned fn; static int finit = -1;
         static unsigned long long fc[8], fm[8], fs[8], ff = ~0ull, ffrom = 1280, fto = 1320;
+        static int ftrace;
         if (finit < 0) {
             finit = 0;
+            ftrace = getenv("DEEPEEL_SAT_PCHIT_FETCH_TRACE") != NULL;
             const char *spec = getenv("DEEPEEL_SAT_PCHIT_FETCH");
             if (spec) { const char *p = spec; while (*p && fn < 8) { char *e; fpc[fn++] = (uint32_t)strtoul(p, &e, 16); if (*e != ',') break; p = e + 1; } }
             if (getenv("DEEPEEL_SAT_PCHIT_FROM")) ffrom = strtoull(getenv("DEEPEEL_SAT_PCHIT_FROM"), NULL, 10);
@@ -460,6 +462,10 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
             for (unsigned i = 0; i < fn; i++) if (addr == fpc[i]) {
                 fc[i]++;
                 if (s->runtime.state.in_slave) fs[i]++; else fm[i]++;
+                if (ftrace && f >= ffrom && f <= fto)
+                    fprintf(stderr, "pcfetchtrace frame=%llu pc=%08x cpu=%u clock=%llu pr=%08x\n",
+                            f, addr, s->runtime.state.in_slave ? 1u : 0u,
+                            (unsigned long long)s->runtime.state.cycles, (unsigned)s->runtime.state.cpu.pr);
             }
         }
     }
