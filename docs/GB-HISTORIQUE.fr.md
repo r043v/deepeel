@@ -6303,3 +6303,11 @@ indépendant, il faut l'automate SMPC complet. La sonde d'IRQ montre que la tâc
 VBlank (src=0) 2 514 cycles après la phase 407 680, pas par l'IRQ SMPC ; l'écart de phase avec la référence
 (433 752 contre 416 289) est dans le travail du gestionnaire VBlank avant la tâche. `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
 Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.
+
+### Suite complète verte : fixtures SH-2 et bus/cache
+
+`test_sh2_decode` et `test_sh2_divu` attendaient encore le modèle d'accès libres (1 cycle par nop, branche
+3/1) alors que le bus/cache SH-2 est actif par défaut : la boucle de 800 nops facturait 8 cycles pièce (FRC
+800 au lieu de ~100) et les branches échouaient. Comme `test_saturn_hblank`, ces fixtures ciblées désactivent
+désormais `DEEPEEL_SAT_BUS_CACHE` ; la suite complète passe à **248/248** (un test de parité externe reste
+ignoré comme avant). Aucun changement runtime, marqueurs de rejeu inchangés (tick 909, copie 908-909).

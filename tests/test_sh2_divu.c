@@ -20,6 +20,7 @@ static int run(uint32_t dividend, uint32_t divisor, uint32_t *q, uint32_t *r, ui
 
 int main(void)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     uint32_t q, r, c; int fail = 0;
     run(100, 7, &q, &r, &c);
     if (q != 14 || r != 2 || (c & 1)) { printf("FAIL 100/7: q=%u r=%u dvcr=%x\n", q, r, c); fail = 1; }

@@ -7,6 +7,7 @@
 
 int main(void)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     int valid = 0, fail = 0;
     for (int op = 0; op < 65536; op++)
         if (saturn_decode((uint16_t)op).kind != SATURN_INVALID) valid++;
