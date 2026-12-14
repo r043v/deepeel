@@ -6376,3 +6376,20 @@ sélectionne au **compilation** le profil qui remplace les coûts par opération
 `DP_SATURNUS_TAS_COMPAT=ON` reste un alias de `saturnus`. Le profil est transmis
 par `SAT_COMPAT_PROFILE` à la cible runtime ; aucun choix à l'exécution.
 Marqueur par défaut inchangé (tick 897, `clock=415161143`).
+
+### SH-2 : timing de toutes les instructions vérifié (2026-12-14)
+
+Le timing par instruction est clos pour le SH-2 : `TRAPA` passe à **5 états +
+3 accès** (Ymir), `RTE` est aligné sur Ymir (2 + slot + 2 accès) et la
+convention `MAC.W/L` (1 état + 2 accès) est fixée. `saturn_sh2_extra_cycles()`
+et `saturn_sh2_branch_states()` exposent la décision, et
+`tests/test_sh2_timing.c` la vérifie pour les **quatre profils**
+(`SAT_COMPAT_PROFILE=0` matériel, `1` Saturnus, `2` Ymir, `3` Yabause) ; les
+quatre builds compilent et passent. Le patch de compatibilité Saturnus a été
+régénéré sur le `sh2.c` courant (il s'appliquait au mauvais endroit après les
+modifications). Marqueur par défaut inchangé (tick 897, `clock=415161143`).
+
+Nouveau document `docs/cpu/SATURN-CHIPS.md` : inventaire et timing du 68000 son,
+du SCSP, du SCU DSP (**non modélisé**), du VDP1 (16 250 cycles fixes), du VDP2
+(1 708/1 820 cycles/ligne, VBlank 424 060/14 560), du SMPC, du bloc CD et du
+DMA, avec les oracles disponibles et l'ordre de travail.

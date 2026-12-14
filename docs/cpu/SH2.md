@@ -135,7 +135,7 @@ bus (voir la table suivante). Les opérations absentes du tableau (pseudo-opcode
 | `SUB_REG_REG` | `SUB R%u,R%u` | `3008` / `F00F` ×256 | 1 + bus | 1 | 1 | 1 |
 | `SWAP_B_REG_REG` | `SWAP.B R%u,R%u` | `6008` / `F00F` ×256 | 1 + bus | 1 | 1 | 1 |
 | `SWAP_W_REG_REG` | `SWAP.W R%u,R%u` | `6009` / `F00F` ×256 | 1 + bus | 1 | 1 | 1 |
-| `TRAPA` | `TRAPA #%u` | `C300` / `FF00` ×256 | 1 + bus | 5 + 3 accès | 8 | 1 + 3 bus |
+| `TRAPA` | `TRAPA #%u` | `C300` / `FF00` ×256 | 1 + bus | 5 + 3 accès | 8 | 5 + 3 bus |
 | `TST_B_IMM_IDXGBRINDIR` | `TST.B #%u,@(R0,GBR)` | `CC00` / `FF00` ×256 | 1 + bus | 1 | 1 | 1 |
 | `TST_IMM_REG0` | `TST #%u,R0` | `C800` / `FF00` ×256 | 1 + bus | 1 | 1 | 1 |
 | `TST_REG_REG` | `TST R%u,R%u` | `2008` / `F00F` ×256 | 1 + bus | 1 | 1 | 1 |
@@ -177,7 +177,7 @@ bus (voir la table suivante). Les opérations absentes du tableau (pseudo-opcode
 | `CLRT` | `CLRT` | `0008` / `FFFF` ×1 | 1 + bus | 1 | 1 | 1 |
 | `DIV0U` | `DIV0U` | `0019` / `FFFF` ×1 | 1 + bus | 1 | 1 | 1 |
 | `NOP` | `NOP` | `0009` / `FFFF` ×1 | 1 + bus | 1 | 1 | 1 |
-| `RTE` | `RTE` | `002B` / `FFFF` ×1 | 1 + bus | 2 + 2 accès | 4 | 2 + slot + bus |
+| `RTE` | `RTE` | `002B` / `FFFF` ×1 | 1 + bus | 2 + 2 accès | 4 | 3 (2 + slot) + 2 bus |
 | `RTS` | `RTS` | `000B` / `FFFF` ×1 | 1 + bus | 2 (+ slot) | 2 | 3 (2 + slot) |
 | `SETT` | `SETT` | `0018` / `FFFF` ×1 | 1 + bus | 1 | 1 | 1 |
 | `SLEEP` | `SLEEP` | `001B` / `FFFF` ×1 | 1 + bus | 3 | 3 | attente jusqu'à l'événement |
@@ -226,24 +226,28 @@ profil 0 sauf demande explicite.
 | `DMULS.L`/`DMULU.L` | 2 | 2 |
 | `MAC.W`/`MAC.L` | 3 (Yabause) ou 1 + 2 accès (Ymir) | 1 + 2 accès |
 | `TAS.B` | 4 (Yabause), 4 + accès (Ymir) | 4 + accès |
-| `TRAPA` | 8 (Yabause), 5 + 3 accès (Ymir) | 1 + 3 accès (empilements + lecture du vecteur) |
-| `RTE` | 4 (Yabause), 2 + 2 accès (Ymir) | 2 + slot + accès |
+| `TRAPA` | 8 (Yabause), 5 + 3 accès (Ymir) | **5 + 3 accès** (empilements + lecture du vecteur) |
+| `RTE` | 4 (Yabause), 2 + 2 accès (Ymir) | **3 + 2 accès** (2 + slot + accès, aligné sur Ymir) |
 | `SLEEP` | 3 | attente jusqu'à l'événement (NMI, IRQ, horloge SMPC) |
 | lecture d'un registre on-chip | 1 + attente | +9 |
 | interruption | 5 états + vecteur | `saturn_ici`/`saturn_irq` |
 | erreur d'adresse | vecteur 9 | oui (`bus_misaligned`) |
 
-Les écarts restants connus, à trancher avec les trois oracles :
+Arbitrages retenus (et vérifiés par `tests/test_sh2_timing.c`) :
 
-1. `TRAPA` : notre base (1) est plus basse que Ymir (5) ; le total dépend des
-   accès. À mesurer sur une instruction réelle, pas sur le total d'une boucle.
-2. `MUL.L` : 3 (Ymir) contre 2 (Yabause) ; le manuel donne une plage 2-4.
-   Choisir 3 est cohérent avec Ymir, à documenter comme tel.
-3. `RTE` : Yabause facture 4 sans accès, Ymir 2 + 2 accès ; notre total
-   (2 + slot + accès) donne 3 + accès, un état de moins que Ymir si le slot
-   n'est pas compté par l'oracle.
-4. `MAC.W/L` : Yabause 3 (accès non facturés) ; Ymir et Saturnus facturent les
-   accès. Unifier la convention avant de conclure.
+1. `TRAPA` : base **5 états** (Ymir) plus les trois accès ; Yabause facture 8
+   tout compris et ne facture pas les accès, ce que le profil 3 reproduit par
+   un surcoût de 7.
+2. `MUL.L` : **3 états** (Ymir ; le manuel donne 2-4) ; le profil Yabause
+   applique 2 et le profil Saturnus 1 + bus.
+3. `RTE` : **2 états + slot + 2 accès** ; Ymir facture 2 + 2 accès et exécute
+   le slot comme une instruction séparée, donc le total est identique.
+4. `MAC.W/L` : **1 état + 2 accès** (Ymir et Saturnus) ; Yabause facture 3 sans
+   accès, écart de convention assumé (son profil facture 3 états et les accès
+   du core, il n'est donc pas identique au bus près).
+
+`tests/test_sh2_timing.c` vérifie ces valeurs pour les quatre profils
+(`SAT_COMPAT_PROFILE=0..3`) et le pas réel de `MUL.L` par rapport à `NOP`.
 
 ## Ce que le core doit produire pour les outils
 
@@ -274,6 +278,12 @@ recompilation SH-2 :
   version « native » change le timing du film ;
 - le désassembleur SH-2 doit produire les mêmes `valeur / masque` que
   `deepeel`, pour que les deux outils nomment les mêmes mots.
+
+## Suite : les autres CPU et puces
+
+`docs/cpu/SATURN-CHIPS.md` applique la même méthode au 68000 son, au SCSP, au
+SCU DSP (aujourd'hui **non modélisé**), au VDP1/VDP2, au SMPC, au bloc CD et au
+DMA, avec l'inventaire des oracles et l'ordre de travail.
 
 ## Règle générale : un vieux patch peut être un bidouillage partiel
 
