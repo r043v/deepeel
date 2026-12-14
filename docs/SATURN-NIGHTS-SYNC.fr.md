@@ -4185,3 +4185,28 @@ décaler la tâche.
 
 Mise à jour des fixtures `saturn_hblank` (VBlank à la ligne 233/241) et `saturn_scu_dma` (attente dans le
 VBlank corrigé).
+
+### Séquence de commandes du chargeur et seconde remise à zéro du son
+
+Après l'alignement du VBlank, la séquence SMPC du chargeur a été comparée commande par commande
+(`DEEPEEL_SAT_SMPCDBG` contre `REF_SMPCLOG`), sous le modèle par défaut et avec SF allongé jusqu'à la phase
+388 268.
+
+Événements SNDON/SNDOFF (`0x06`/`0x07`), trame :
+
+| | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| référence | 50/53 | 484/487 | 503/511 | 524/638 | 700/703 | **752/801** |
+| deepeel défaut | 46/48 | 483/486 | 504/514 | 526/640 | 694/696 | **748/798** |
+| deepeel SF allongé | 46/48 | 483/486 | 504/514 | 526/640 | 701/704 | **absent jusqu'à 1000** |
+
+Le modèle par défaut suit exactement la séquence de la référence, avec 4 à 6 trames d'avance (le même retard
+que le tick). Allonger SF aligne la **première** remise à zéro (700/703 contre 701/704) mais fait **disparaître
+la seconde** (752/801) : le chargeur reste ensuite sur un INTBACK par trame jusqu'à la trame 1000, sans jamais
+repasser par la tâche qui coupe/rallume le son.
+
+C'est l'explication des quatre échecs précédents : allonger SF corrige le premier verrou mais affame la tâche
+de la seconde phase, qui a besoin de SF libre à un instant précis. La prochaine correction doit donc porter sur
+cette tâche (pourquoi elle attend SF et à quel moment elle est programmée), pas sur la durée de SF globale.
+
+État par défaut vérifié après ces essais : tick **907** (`clock=419801239`), copie **906-907**.
