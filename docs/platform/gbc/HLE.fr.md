@@ -311,10 +311,9 @@ CGB), de la variante et des entrées : il doit être **calculé**.
    `~/dev/m0boy/roms/{gb,cgb}` identiques au boot AGB réel en mode CGB
    **et** en mode DMG (`--hle agb --dmg-mode`), `state` compris (§État du
    HLE AGB) ; **DMG sans animation** (`--hle dmg-noanim`) : les 17
-   identiques ; **CGB sans animation** (`--hle cgb-noanim`) : **identique**
-   sur toutes les cartouches CGB (le sondage LY de `$007d` restitué — voir
-   §Variantes sans animation), les cartouches DMG refusées (branche non
-   mesurée).
+   identiques ; **CGB sans animation** (`--hle cgb-noanim`) : **identique
+   sur 287 cartouches**, les deux branches de `$0143` (CGB **et** DMG — le
+   sondage LY de `$007d` restitué, voir §Variantes sans animation).
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
    **Ampleur mesurée (14/12 nuit)** : le boot CGB complet sur Crystal fait
    **1 143 516 instructions, 13 046 680 cycles, 186 trames, ~541 000 accès
@@ -469,6 +468,19 @@ Les images « sans animation » de BizHawk sont les mêmes programmes que les
   les seize tours de la boucle `inc a` de `$0083`, les 26 nops jusqu'au
   `ld a,$f3` de `$00A2`, puis la boucle d'événements en attente jusqu'à la
   passation.
+  **La branche DMG aussi** : la routine de `$0200` fait son propre calcul
+  (`xor $3f ; and $c4 ; bit 7,a`) et saute à `$0210` sur cartouche DMG —
+  les palettes d'attributs par `$FF6A/$FF6B` (seize octets, vingt cycles
+  chacun), la palette BG par `$FF68/$FF69` (huit octets), puis `$FF4C=$04`,
+  et retrouve **le même sondage d'enroulement et la même passation**, douze
+  cycles plus tard (71 200 ; l'horodatage `q153` y vaut 26 — la lecture
+  gagnante tombe à 70 304, la maille de 32 cycles du sondage n'y coupe pas
+  pareil). Le bloc de décision mesure 40 cycles de la lecture du drapeau au
+  premier `ld a,$80` (quatre de plus que la table des opcodes, mesuré à
+  l'oracle). La valeur du verrou `KEY0` est celle de l'arithmétique de la
+  routine, pas `flag & $c0` : l'en-tête dégénéré `$FF` d'une cartouche
+  tricheuse l'a montré. **Identique sur 287 cartouches** : 285 DMG par la
+  nouvelle branche, les CGB par le chemin existant (MBC0/1/2/3/3+RTC/5).
 
 Outil : le variant `GBL_BOOT_DMG_NOANIM`/`GBL_BOOT_CGB_NOANIM` est reconnu
 par `--hle dmg-noanim` / `--hle cgb-noanim` (numérotation de `DpGbBoot` :
