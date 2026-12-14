@@ -97,7 +97,7 @@ typedef struct {
     long screen_every;           // --screen-every N: screen stream every N frames (0 off, -1 auto: every frame up to 20000 frames, then every 10th)
     int ng_events;
     char *ng_boot_profile;
-    int watch, third, watch_divergences;           // live watch instead of a capture session
+    int watch, third, watch_divergences, reference_only;   // live watch instead of a capture session
     WatchOpts wo;
 } Args;
 
@@ -1053,7 +1053,7 @@ static int run_watch(Args *a) {
         for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, pc->cli[i]);
         sv_add(&prefix, a->rom);
         if (a->bios && (streq(a->platform, "saturn") || streq(a->platform, "neogeo"))) { sv_add(&prefix, "--bios"); sv_add(&prefix, a->bios); }
-        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL };
+        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference_only, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL };
         int rc = dp_watch_bizhawk(&b, &w);
         if (rc < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
         return rc;
@@ -1147,6 +1147,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--trace-drift-min") && i + 1 < argc) a.trace_drift_min = atol(argv[++i]);
         else if (!strcmp(o, "--flight-mb")) { a.flight_mb = atol(VAL); a.wo.flight_mb = a.flight_mb; }
         else if (!strcmp(o, "--watch")) a.watch = 1;
+        else if (!strcmp(o, "--reference-only")) { a.watch = 1; a.reference_only = 1; }
         else if (!strcmp(o, "--dsy-events")) a.ng_events = 1;
         else if (!strcmp(o, "--third")) a.third = 1;
         else if (!strcmp(o, "--fps")) a.wo.fps = atof(VAL);

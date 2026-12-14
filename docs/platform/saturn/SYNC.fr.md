@@ -5717,3 +5717,25 @@ longtemps (11 et 13 divergent plus tôt).
 En excluant tour à tour chaque plage divergente (boucle d'exclusion automatique), les écarts suivants restent confinés à `+59a00..+5a700` (état de tâche du jeu : 2 à 15
 octets par trame, trames 8-10) puis grandissent : la dérive vient de l'instant de livraison des secteurs, que seule une cadence CD commune des deux
 côtés peut supprimer. Ce calage n'est donc pas une preuve de fidélité de m0boy ; il borne l'écart au temps de lecture disque.
+## Watch Saturnus : points de départ du film et cœur d'origine (0.593.7)
+
+Le film BK2 fixe son état de départ dans `SyncSettings.json` : `InitialTime`
+(`2010-01-01T00:00:00`), `UseRealTime=false`, `Language=5`, `Region=1`,
+`RegionAutodetect=true`, `ExpansionCart=-1` (auto), `Port1=2` (3D Pad) et
+`Port2=1`. Le producteur de référence du watch Saturnus les ignorait
+(`SyncSettings = new()`) : il démarrait donc avec l'horloge de l'hôte et un pad
+digital, et le fichier de masques d'un film analogique était relu comme un
+bitfield de boutons. `dp_bizhawk_write_saturn_masks` écrit maintenant un en-tête
+`SAT1` (mode, langue, validité et secondes RTC) suivi, pour un 3D Pad, de six
+octets par trame : boutons, X, Y, L, R. `bizhawk_dsy` applique la RTC par
+`StoreSaveRam` (le core Nyma n'expose plus `SetRtc`), règle
+`ss.smpc.autortc=0`, `ss.region_default=na`, `PortDevices[0]=3dpad`, mappe le
+D-pad et les boutons du 3D Pad, pousse les axes `P1 Analog *` et `P1 L/R`, et
+force le mode analogique.
+
+Attention : le watch utilise le wrapper Saturnus de BizHawk 2.11, pas le cœur
+2.2.1 qui a enregistré le film. Pour une comparaison stricte, la référence reste
+le harness `sat221` (même TOC, `Init(1,-1,1,1)`, `SetupInput({2,1})`,
+`SetRtc(1262304000,5)`), dont les hashes WRAM aux trames 600 à 900 sont
+identiques d'une exécution à l'autre. Le mode `--reference-only` du watch
+affiche une tuile de référence seule, sans candidat m0boy.

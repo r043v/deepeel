@@ -10,6 +10,7 @@
 #include "dpmasks.h"
 #include "desync_src.h"
 #include "../explore/md_ref_feed.h"
+#include "../gui/fbwatch.h"
 #include <errno.h>
 #include <stdarg.h>
 #include <signal.h>
@@ -208,6 +209,24 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         bh1 = du_spawn(&r, NULL);
     } else bh1 = spawn_bh(bh, hawk, core, b->rom, masks, dsy1, n, feed, log1);
     if (bh1 < 0) return -1;
+    if (b->reference_only) {   // no candidate: the reference tile alone, paced by the feed leader
+        setenv("DEEPEEL_REF_FEED", feed, 1);
+        if (refname) setenv("DEEPEEL_REF_NAME", refname, 1);
+        if (!getenv("DP_WATCH_FPS")) setenv("DP_WATCH_FPS", "60", 0);
+        if (dp_fbwatch_start("deepeel saturn watch") != 0) { dp_watch_reap(bh1, -1); FAIL("no SDL2 viewer for the reference"); }
+        dp_fbwatch_caption(du_basename(b->movie));
+        trap_signals();
+        for (uint64_t fr = 1; fr <= (uint64_t)n && !g_stop; fr++) {
+            dp_fbwatch_progress((uint32_t)fr, (uint32_t)n, 0);
+            dp_fb_sync_gate(fr);
+        }
+        dp_fbwatch_progress((uint32_t)n, (uint32_t)n, 1);
+        int rr = 0;
+        while (!g_stop && !poll_child(bh1, &rr)) usleep(100000);
+        while (!g_stop) usleep(100000);   // keep the last image until the window is closed
+        dp_watch_reap(bh1, -1);
+        return g_stop ? 130 : 0;
+    }
     if (b->third && other) {
         if (!dp_md_ref_feed_open(feed2, 1)) FAIL("cannot create %s", feed2);
         char *log2 = du_fmt("%s/watch_%s.log2", tmp, b->system), *dsy2 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, other);

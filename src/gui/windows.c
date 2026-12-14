@@ -151,25 +151,29 @@ static void *fb_main(void *arg) {
         SDL_RenderClear(ren);
         {   // two tiles side by side, each letterboxed to its image aspect (the
             // GB watch layout), with two caption lines under the image
-            int ncell = 1 + ref, cols = ncell > 2 ? 2 : ncell, rows = (ncell + cols - 1) / cols;   // two tiles per row
-            if (tex && tw > 0 && th > 0 && sized_key != ncell * 100000 + tw * 10 + th % 10) {   // fit the window to the tiles (2x), once per layout
-                sized_key = ncell * 100000 + tw * 10 + th % 10;
+            int slot[4] = { -1, -1, -1, -1 }, ns = 0;   // our core (once it has an image), then every active reference
+            if (tex && tw > 0 && th > 0) slot[ns++] = -1;
+            for (int k = 0; k < 3; k++) if (ract[k]) slot[ns++] = k;
+            int ncell = ns > 0 ? ns : 1, cols = ncell > 2 ? 2 : ncell, rows = (ncell + cols - 1) / cols;   // two tiles per row
+            int fitw = 0, fith = 0;   // the largest tile decides the window size (a reference-only watch has no candidate tile)
+            for (int t = 0; t < ncell; t++) { int k = slot[t], iw = k < 0 ? tw : rw[k], ih = k < 0 ? th : rh[k];
+                if (iw > fitw) fitw = iw; if (ih > fith) fith = ih; }
+            if (fitw > 0 && fith > 0 && sized_key != ncell * 100000 + fitw * 10 + fith % 10) {   // fit the window to the tiles (2x), once per layout
+                sized_key = ncell * 100000 + fitw * 10 + fith % 10;
                 SDL_Rect ub; int mag = 2, winw, winh;   // windowed, never larger than 90% of the usable desktop
                 if (SDL_GetDisplayUsableBounds(0, &ub) != 0) { ub.w = 1280; ub.h = 800; }
-                for (; mag > 1; mag--) if (cols * tw * mag <= ub.w * 9 / 10 && rows * (th * mag + FB_CAP) + FB_INFO <= ub.h * 9 / 10) break;
-                winw = cols * tw * mag; winh = rows * (th * mag + FB_CAP) + FB_INFO;
+                for (; mag > 1; mag--) if (cols * fitw * mag <= ub.w * 9 / 10 && rows * (fith * mag + FB_CAP) + FB_INFO <= ub.h * 9 / 10) break;
+                winw = cols * fitw * mag; winh = rows * (fith * mag + FB_CAP) + FB_INFO;
                 SDL_SetWindowFullscreen(win, 0);
                 SDL_RestoreWindow(win);
                 SDL_SetWindowSize(win, winw, winh);
             }
             int cw = W / cols, rowh = (H - FB_INFO) / rows, ch = rowh - FB_CAP > 0 ? rowh - FB_CAP : 1;
-            int slot[4] = { -1, -1, -1, -1 }, ns = 1;   // tile 0: our core, then every active reference
-            for (int k = 0; k < 3; k++) if (ract[k]) slot[ns++] = k;
             // one scale for every tile (the smallest that fits them all): equal pixels are drawn equally big, so a
             // tile taller or wider than another shows a real difference of the image, not of the fitting
             double sc_all = 1e9; int sizes_key = 0;
             for (int t = 0; t < ncell; t++) {
-                int k = slot[t], iw = t == 0 ? (tex ? tw : 0) : (k >= 0 ? rw[k] : 0), ih = t == 0 ? (tex ? th : 0) : (k >= 0 ? rh[k] : 0);
+                int k = slot[t], iw = k < 0 ? tw : rw[k], ih = k < 0 ? th : rh[k];
                 if (iw <= 0 || ih <= 0) continue;
                 double s1 = (double)cw / iw < (double)ch / ih ? (double)cw / iw : (double)ch / ih;
                 if (s1 < sc_all) sc_all = s1;
@@ -181,15 +185,13 @@ static void *fb_main(void *arg) {
                 fputc('\n', stderr); } }
             for (int t = 0; t < ncell; t++) {
                 int ox = (t % cols) * cw, oy = (t / cols) * rowh;
-                int iw = 0, ih = 0, k = slot[t];
-                if (t == 0) { if (tex && th > 0) { iw = tw; ih = th; } }
-                else if (rh[k] > 0) { iw = rw[k]; ih = rh[k]; }
-                if (!iw || !ih) continue;
+                int k = slot[t], iw = k < 0 ? tw : rw[k], ih = k < 0 ? th : rh[k];
+                if (!iw || !ih || iw <= 0 || ih <= 0) continue;
                 double sc = sc_all;
                 int dw = (int)(iw * sc), dh = (int)(ih * sc);
                 SDL_Rect dst = { ox + (cw - dw) / 2, oy + (ch - dh) / 2, dw, dh };
                 {   // one path for every tile, ours included: a texture built from the tile's pixel buffer
-                    const uint32_t *src = t == 0 ? px : rx[k];
+                    const uint32_t *src = k < 0 ? px : rx[k];
                     static SDL_Texture *tt[4]; static int ttw[4], tth[4];   // one texture per tile, rebuilt only when its size changes
                     if (tt[t] && (ttw[t] != iw || tth[t] != ih)) { SDL_DestroyTexture(tt[t]); tt[t] = NULL; }
                     if (!tt[t]) { tt[t] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, iw, ih); ttw[t] = iw; tth[t] = ih; }
@@ -210,11 +212,14 @@ static void *fb_main(void *arg) {
             if (strcmp(wt, last_title)) { SDL_SetWindowTitle(win, wt); snprintf(last_title, sizeof last_title, "%s", wt); }
             if (own && *own) snprintf(c1, sizeof c1, "%s", own);
             else snprintf(c1, sizeof c1, "deepeel-%s " DEEPEEL_VERSION, plat);
-            draw_text(ren, 6, ch + 2, c1, 1, gui_color(DP_C_TITLE));   // tile 0 sits at the origin
             char l2[96]; snprintf(l2, sizeof l2, "frame %llu  %.0f f/s", (unsigned long long)f_cur, s_main);   // the rate actually shown (lockstep: the pace of the slowest core), not the unpaced speed
-            draw_text(ren, 6, ch + 16, l2, 1, gui_color(done ? DP_C_DIM : DP_C_TEXT));
-            for (int t = 1; t < ncell; t++) {
+            for (int t = 0; t < ncell; t++) {
                 int k = slot[t], ox = (t % cols) * cw, oy = (t / cols) * rowh;
+                if (k < 0) {   // our core's caption
+                    draw_text(ren, 6, ch + 2, c1, 1, gui_color(DP_C_TITLE));
+                    draw_text(ren, 6, ch + 16, l2, 1, gui_color(done ? DP_C_DIM : DP_C_TEXT));
+                    continue;
+                }
                 char r2[128];
                 static double rr_t[3], rr_v[3], rr_f[3]; double rn = watch_now();   // measured advance of this reference per wall second
                 if (rn - rr_t[k] >= 1.0) { if (rr_t[k] > 0 && rvf[k] >= rr_f[k]) rr_v[k] = (rvf[k] - rr_f[k]) / (rn - rr_t[k]); rr_t[k] = rn; rr_f[k] = rvf[k]; }

@@ -101,30 +101,58 @@ int dp_bizhawk_write_masks(const char *movie, const char *path, long n) {
     return ok;
 }
 
+// The Saturn watch masks carry the movie's start points next to the inputs: the reference core
+// must boot from the same RTC and language as the film (SyncSettings InitialTime/UseRealTime/
+// Language), and a 3D-pad movie needs its two analog axes, not only a button bitfield.  Header:
+//   "SAT1", mode (0 = digital pad, 1 = 3D pad), language, flags, u32le RTC seconds
+// Digital: 2 bytes per frame (the libretro-like bitfield below).  3D pad: 6 bytes per frame,
+// button bitfield (0FFFh, the kernel's DpSaturnPad layout), X, Y, L shoulder, R shoulder.
 long dp_bizhawk_write_saturn_masks(const char *movie_path, const char *masks, long limit)
 {
     DpMovie movie;
     if (!dp_movie_load("saturn", movie_path, &movie, du_err, sizeof du_err)) return -1;
     const long n = limit > 0 && limit < movie.frames ? limit : movie.frames;
+    const int analog = movie.saturn_pads != NULL;
+    uint32_t rtc = 0;
+    const int have_rtc = movie.saturn_initial_time[0] && dp_rtc_parse(movie.saturn_initial_time, &rtc);
     char *p2 = du_fmt("%s.p2", masks);
-    FILE *pads[2] = { fopen(masks, "wb"), NULL };
-    if (movie.masks[0] >> 31) pads[1] = fopen(p2, "wb");
-    else unlink(p2);
-    int ok = pads[0] && (!(movie.masks[0] >> 31) || pads[1]);
-    for (int port = 0; port < 2; ++port) {
-        if (!pads[port]) continue;
-        for (long f = 0; f < n; ++f) {
-            static const unsigned retro_bits[] = {4, 5, 6, 7, 0, 8, 11, 3, 1, 9, 10, 12, 13};
-            unsigned native = movie.masks[f] >> (16 * port), pad = 0;
-            for (unsigned bit = 0; bit < sizeof retro_bits / sizeof *retro_bits; ++bit)
-                pad |= ((native >> bit) & 1u) << retro_bits[bit];
-            if (fputc(pad & 255, pads[port]) == EOF || fputc(pad >> 8, pads[port]) == EOF) {
-                ok = 0;
-                break;
+    FILE *f = fopen(masks, "wb");
+    FILE *p2f = NULL;
+    unlink(p2);
+    int ok = f != NULL;
+    if (ok) {
+        unsigned char hdr[12] = { 'S', 'A', 'T', '1' };
+        hdr[4] = (unsigned char)(analog ? 1 : 0);
+        hdr[5] = (unsigned char)(analog ? movie.saturn_language : 0);
+        hdr[6] = (unsigned char)(have_rtc ? 1 : 0);
+        hdr[8] = (unsigned char)rtc; hdr[9] = (unsigned char)(rtc >> 8);
+        hdr[10] = (unsigned char)(rtc >> 16); hdr[11] = (unsigned char)(rtc >> 24);
+        ok = fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr;
+    }
+    if (ok && !analog && (movie.masks[0] >> 31)) p2f = fopen(p2, "wb");
+    if (ok && !analog) {   // the second digital pad, when the movie drives it
+        ok = !(movie.masks[0] >> 31) || p2f != NULL;
+        for (int port = 0; ok && port < 2; ++port) {
+            FILE *out = port ? p2f : f;
+            if (!out) continue;
+            for (long fr = 0; fr < n; ++fr) {
+                static const unsigned retro_bits[] = {4, 5, 6, 7, 0, 8, 11, 3, 1, 9, 10, 12, 13};
+                unsigned native = movie.masks[fr] >> (16 * port), pad = 0;
+                for (unsigned bit = 0; bit < sizeof retro_bits / sizeof *retro_bits; ++bit)
+                    pad |= ((native >> bit) & 1u) << retro_bits[bit];
+                if (fputc(pad & 255, out) == EOF || fputc(pad >> 8, out) == EOF) { ok = 0; break; }
             }
         }
-        if (fclose(pads[port])) ok = 0;
+    } else if (ok) {   // 3D pad: the SIGMA movie's analog axes drive NiGHTS, a button-only mask desyncs it
+        for (long fr = 0; fr < n && ok; ++fr) {
+            const DpSaturnPad *pad = &movie.saturn_pads[fr];
+            unsigned char rec[6] = { (unsigned char)(pad->buttons & 0xFF), (unsigned char)((pad->buttons >> 8) & 0x0F),
+                                     pad->axes[0], pad->axes[1], pad->axes[2], pad->axes[3] };
+            ok = fwrite(rec, 1, sizeof rec, f) == sizeof rec;
+        }
     }
+    if (f && fclose(f)) ok = 0;
+    if (p2f && fclose(p2f)) ok = 0;
     free(p2);
     dp_movie_free(&movie);
     if (!ok) { snprintf(du_err, sizeof du_err, "cannot write %s", masks); return -1; }
