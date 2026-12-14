@@ -4490,3 +4490,25 @@ trames), ce qui confirme que la fenêtre par trame capture un décalage de progr
 Conclusion : l'avance résiduelle vient d'un **temps perdu par la référence ailleurs** (attente non modélisée),
 pas d'un coût d'instruction deepeel trop faible. Le surcoût de 4 cycles/itération du décodeur est un bug de
 fidélité à corriger séparément, une fois la source de l'avance identifiée.
+
+### L'attente manquante : la scrutation CD `06068378` (≈4× plus courte ici)
+
+Trace de la boucle de scrutation CD (`06068378`, lecture de `Results[2]`), trames 801-803 :
+
+| | hits | par trame | période médiane |
+|---|---|---|---|
+| deepeel | 2 088 | 694-704 | **29** cycles |
+| référence | 8 145 | 2 597-2 776 | **28** cycles |
+
+Le coût par itération est correct (29 contre 28, soit +1 comme le décodeur). La différence est le **nombre
+d'itérations** : la référence scrute ~4× plus, soit ~76 k cycles/trame contre ~20 k, environ **56 k
+cycles/trame d'attente en plus** dans cette boucle. C'est la première boucle où deepeel est globalement plus
+rapide, et elle est dans le bon sens pour expliquer l'avance.
+
+La condition attendue (masque dans `r3`, valeur `Results[2]/Results[3]` à `0x25890008`) est donc satisfaite
+trop tôt chez deepeel : la commande CD concernée publie son résultat avant la référence. Les mesures
+précédentes de phase de `Results[2]` regardaient la première transition par trame ; c'est la **durée avant
+satisfaction** qui diffère.
+
+C'est la piste chaude pour les 3 trames : aligner la latence de publication du résultat de la commande CD
+scrutée (et non la cadence des secteurs ni `Results[2]` en général, déjà mesurés).
