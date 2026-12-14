@@ -4148,3 +4148,40 @@ boucle de délai). L'écart de ~23 500 cycles est dans le travail du gestionnair
 la durée de SF. C'est ce décalage de tâche qui change l'instant où les wrappers interrogent SF, et donc le nombre
 de trames perdues ; il reste à modéliser l'ordre des tâches du gestionnaire VBlank (ou le coût maître qui le
 retarde), pas la latence SMPC.
+
+### Phase de l'IRQ VBlank : fin de la bordure basse (corrigé)
+
+Sonde `REF_IRQTRACE` ajoutée localement à Saturnus : elle journalise chaque entrée d'interruption maître
+(vecteur, timestamp, PC interrompu) et le front VBIN (`SCU_SetHBVB`). Sur le rejeu 3810M :
+
+```
+refvb   f=664 t=424071 sr=0100 pc=06047e2c
+refirq  f=664 vec=64 t=424069 pc=06047e24      <- VBlank-IN accepté 2 cycles après le front
+refsmpc f=664 cmd=10 phase=434120
+```
+
+Le front VBlank n'est donc **pas** à la fin de l'affichage actif (224 lignes = 407 680 cycles) mais à la
+**fin de la bordure basse + 1 ligne** : en 320 points (ligne 1708) `233 * 1708 = 397 964`, en 352 points
+(ligne 1820) `233 * 1820 = 424 060`, ce qui correspond aux `VTimings` de Saturnus (bordure basse finissant
+ligne 232, modes 224/256 lignes ; 240 pour les modes 240 lignes). Deepeel levait l'IRQ VBlank à 407 680,
+soit **9 lignes trop tôt**.
+
+Correction dans `saturn_devices.c` : `vblank_line()` (233 pour VRES 0/2, 241 pour VRES 1/3) est utilisée pour
+le front VBIN, le bit VB de TVSTAT, le tick CD et l'attente VBlank de l'INTBACK. Vérification sur le rejeu :
+
+```
+pcfetchtrace frame=664 pc=0600629c clock=303735006
+pcirq back=0 src=0 vec=64 lvl=15 clock=303732492 dt=2514 phase=426574
+```
+
+- IRQ VBlank deepeel : phase **424 060** (référence 424 056/424 069) ;
+- entrée de la tâche SMPC : phase 426 574 (2 514 cycles après l'IRQ), au lieu de 410 194 ;
+- INTBACK écrit à la phase **432 669** (référence 433 752), au lieu de 416 289.
+
+L'écart de phase de ~23 500 cycles demandé est donc expliqué et corrigé. Les marqueurs de sync ne bougent
+pas encore (tick 907, copie 906-907) : la durée de SF par INTBACK reste ~0,17 trame contre ~0,90 dans la
+référence. Mais l'instant d'émission est maintenant le bon, ce qui rend l'allongement de SF testable sans
+décaler la tâche.
+
+Mise à jour des fixtures `saturn_hblank` (VBlank à la ligne 233/241) et `saturn_scu_dma` (attente dans le
+VBlank corrigé).

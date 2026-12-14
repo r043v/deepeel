@@ -34,6 +34,7 @@ int main(void)
     // VRES controls both blanking edges. Double density still counts fields.
     for (unsigned mode = 0; mode < 3; ++mode) {
         const unsigned lines = mode ? 240 : 224;
+        const unsigned vblank = mode ? 241 : 233;   // VBlank-IN at the end of the bottom border + 1 line
         saturn_reset(s, 0x06004000u, 0x06008000u);
         saturn_poke(s, SATURN_VDP2_REGS + 1, mode == 2 ? 0xd0 : mode << 4);
         for (unsigned line = 1; line <= 263; ++line) {
@@ -41,8 +42,8 @@ int main(void)
             saturn_devices_tick(s, saturn_line_cycles(s));
             const unsigned flags = s->state.irq_pending & 5u;
             const unsigned blank = !!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 8);
-            if (flags != ((line <= lines ? 4u : 0u) | (line == lines)) ||
-                blank != (line >= lines && line < 263)) {
+            if (flags != ((line <= lines ? 4u : 0u) | (line == vblank)) ||
+                blank != (line >= vblank && line < 263)) {
                 printf("FAIL mode %u line %u IRQ %u blank %u\n", mode, line, flags, blank);
                 fail = 1;
                 break;
