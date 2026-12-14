@@ -48,7 +48,7 @@ Saturnus) :**
   (référence : 708, deux trames après le premier Play). C'était le verrou
   décrit dans les reprises précédentes ; il a disparu sans forcer aucun
   drapeau.
-- Le premier `4ddf` part à 671 (référence 706), la séquence CD complète est
+- Le premier `4ddf` part à 674 (référence 706), la séquence CD complète est
   désormais en avance et non plus en retard.
 
 | Play (FAD, secteurs) | Référence | Deepeel |
@@ -58,27 +58,30 @@ Saturnus) :**
 | `00aa` (5) | 498 | 497 |
 | `12bb` (12) | 504 | 503 |
 | `12c7` (171) | 524 | 524 |
-| `1372` (25) | 619 | 597 |
-| `0b16` (16) | 644 | 621 |
-| `0253` (16) | 679 | 647 |
-| `12bb` (12) | 693 | 659 |
-| `4ddf` (315) | 706 | 671 |
+| `1372` (25) | 619 | 598 |
+| `0b16` (16) | 644 | 622 |
+| `0253` (16) | 679 | 649 |
+| `12bb` (12) | 693 | 661 |
+| `4ddf` (315) | 706 | 674 |
 | `4ddf ff80` (repeat) | 708 | 707 |
 | `1d8f` (78) | 752 | 747 |
 
-- **Initialisation d'affichage : trame 895** (référence 918) au lieu de
-  **1195**. Tick de tâches (`060d2880`) : **888** (référence 912) au lieu de
-  1199. L'écart passe de **+277 trames** à **−23 trames**.
+- **Initialisation d'affichage : trame 896** (référence 918) au lieu de
+  **1195**. Tick de tâches (`060d2880`) : **890** (référence 912) au lieu de
+  1199. L'écart passe de **+277 trames** à **−22 trames**.
 - HIRQ/CR1 : plus de blocage dans `SEEK` ; le jeu enchaîne le second Play puis
   `Pause` (`11ff`) comme la référence.
 
-**Reste : 23 trames d'avance.** Elles se créent presque toutes entre `12c7`
+**Reste : 22 trames d'avance.** Elles se créent presque toutes entre `12c7`
 et `1372` : la référence met **95 trames** à consommer 171 secteurs, deepeel
-**73** (2,34 secteurs/trame contre 1,8). Le débit du bloc CD est correct
-(150 secteurs/s), mais le jeu consomme le flux plus vite chez deepeel : la
-piste est le coût du transfert par le port de données / la boucle BIOS, pas
-le seek. Le second Play, lui, est à sa place (707 contre 708) et l'ordre
-tick → init d'affichage est conservé (6–7 trames d'écart selon les deux).
+**74** (2,3 secteurs/trame contre 1,8). Le débit du bloc CD est correct
+(150 secteurs/s), mais le jeu consomme le flux plus vite chez deepeel. Le
+transfert par le port de données a reçu son prix A-bus CS2 (8 cycles par accès
+16 bits, une lecture CPU comptant deux accès), ce qui a rapproché la séquence
+d'une trame mais ne suffit pas : la piste restante est la **cadence CPU/BIOS**
+du traitement par secteur (accès WRAM et bus), pas le seek ni le port CD. Le
+second Play, lui, est à sa place (707 contre 708) et l'ordre tick → init
+d'affichage est conservé (6 trames d'écart chez deepeel, 6 chez la référence).
 
 **Contrôles.** `ctest --test-dir build-nolto -R saturn` : **19/19**.
 
