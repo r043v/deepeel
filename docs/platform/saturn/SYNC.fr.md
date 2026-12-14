@@ -5799,3 +5799,43 @@ DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100 DEEPEEL_SAT_NO_DSY=1 \
 Le watch transmet `DP_TAS_PAD_SHIFT`/`_FROM` au candidat. Le correctif de fond
 reste dans m0boy : faire traiter la rafale de nœuds du cascadeur de tâches dans
 la même passe, plutôt qu'un nœud par trame.
+
+#### NiGHTS 3810M : décalage d'une trame des états internes (15 déc.)
+
+En plus de la compensation pad (section du 14 déc.), la campagne d'instrumentation
+a localisé un décalage d'une trame dans les machines à états du jeu :
+
+- copie du module `060C0000` par le loader `06006f66` : trame **1040** chez
+  m0boy contre **1041** chez Saturnus 2.2.1 ;
+- contexte de fichier `06067290` (champ destination `0x060c0000`) installé
+  trame 1037 chez m0boy contre 1036 chez Saturnus (m0boy en retard d'une trame) ;
+- exécution du module journal (code `06045xxx` identique) : trame **1298** chez
+  m0boy contre **1299** chez Saturnus ;
+- pompeur son `06004bae` appelé deux fois trame 1298 chez m0boy (bloqué sur
+  `gbr+3` jusqu'à l'acquittement `06004980` vers la phase 433 k), jamais appelé
+  trame 1295-1300 chez Saturnus ;
+- nœud 4 de la cascade journal (`0604a4b8`) créé trame 1300 chez m0boy contre
+  1299 chez Saturnus ; le gestionnaire lit alors `A` au lieu de `Start` et efface
+  la liste (`0604952c`).
+
+Ce qui a été éliminé par la mesure :
+
+- profils SH-2 Saturnus (`DP_SAT_COMPAT=saturnus`) et Ymir ;
+- phases VBlank IN (`DEEPEEL_SAT_VBLANK_OFFSET` ±1/±2 lignes) et VBlank OUT
+  (lignes 7/9/10) ;
+- `DEEPEEL_SAT_INTBACK_NOWAIT`, `DEEPEEL_SAT_INTBACK_DELAY` 100 k/200 k/300 k ;
+- horloge son `DEEPEEL_SAT_SND_RATIO_PCT` 98/102/105/110 % ;
+- pacing des secteurs CD 80→140 % (`CD_SECTOR_CYCLES`) et délai de seek
+  `DEEPEEL_SAT_CD_EXTRA_DELAY` jusqu'à 478 660 cycles ;
+- variables d'état `gbr+34` (`060ffc22`), `gbr+110`, `gbr+116` (`060ffc74`),
+  file `060ffc74/76`, état du loader `0606719c` ;
+- sources et phases d'interruption SCU (`src=1` 14 560, `src=20` ~37 900,
+  `src=0` 424 060, `src=11` ~432 600), tables de handlers identiques ;
+- maintien du pad deux trames (`DP_TAS_PAD_HOLD`), qui ne débloque que le titre.
+
+Le copy du module ne bouge ni avec le pacing CD ni avec un délai de seek d'une
+trame : il est piloté par la machine à états du jeu, pas par l'arrivée des
+secteurs. Aucun correctif par défaut n'est donc encore identifié ; la synchro
+1600 reste obtenue par `DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100`, et un
+correctif de fond demande une comparaison d'exécution SH-2 instruction par
+instruction des deux noyaux.
