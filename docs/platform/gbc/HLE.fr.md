@@ -303,9 +303,12 @@ CGB), de la variante et des entrées : il doit être **calculé**.
    deepeel `dp_gb_boot_hle` (`src/mach/m0boy.c`, champ `boot_hle` de
    `DpGblApi`). L'appel au reset sans boot ROM (exploration, rejeu) n'est
    pas branché : seul `gb-boot` l'utilise.
-3. **DMG Rev 1 / MGB** : **en cours** — programme écrit, horodatage calé sur
-   la table de cycles, non identique (§État du HLE DMG).
-4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB).
+3. ~~**DMG Rev 1 / MGB**~~ **fait (14/12)** — toutes les cartouches DMG de
+   `~/dev/m0boy/roms/gb` identiques sur tous les domaines, `state` compris
+   (§État du HLE DMG).
+4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB) : **AGB écrite**
+   (§État du HLE AGB), reste 9 octets d'horodatages internes ; les deux
+   « sans animation » ne sont pas commencés.
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
 7. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
    dès qu'une image est disponible ; en attendant la variante est
@@ -385,18 +388,40 @@ chaque domaine en brut (`<fiche>.<domaine>`) ; `DEEPEEL_GBBOOT_NOWATCH=1`
 enlève les crochets de lecture/écriture du côté réel (la trace
 d'instructions reste).
 
-### Ce qui diverge encore (DMG)
+### Résolu (14/12 au soir) : `state` identique, `regs` à `wram` compris
 
-10 octets de `state` (l'état sérialisé de la runtime, des champs internes du
-PPU) : trois horodatages de cycle qui sont ceux de scrutations de `LY` en fin
-de défilement (`$0166E4E0` = cycle 23 426 080 côté réel là où le HLE a
-`$0166F320`, et l'inverse pour un autre champ ; un booléen et un compteur
-dépendants). Les scrutations sautées par `poll()` font maintenant leur
-lecture de registre (le dispositif l'échantillonne), sans changer ces
-octets. Piste : un champ du PPU qui n'est rafraîchi que par l'exécution
-complète de l'instruction (pas par l'accès), par exemple un retard de `LY`
-ou un état de ligne. À reprendre avec `DEEPEEL_GBBOOT_DUMP` et le champ
-repéré dans `gbl_ppu_state_t`.
+La divergence de 10 octets est levée ; `deepeel desync gb-boot` rend 0 sur
+toutes les cartouches DMG disponibles. Trois causes, toutes générales (elles
+serviront au CGB) :
+
+1. **Le gel après le dernier accès.** Après la dernière scrutation
+   `LY=$90`, les instructions restantes du vrai boot (contrôle du logo,
+   somme de contrôle, écriture `$FF50`) ne réveillent aucun dispositif :
+   le prochain événement prévu est au-delà de la passation, la vue du PPU
+   et du timer reste où la dernière lecture l'a laissée (ligne 144,
+   `moved=0`). Le HLE, lui, resynchronisait le bus à chaque accès. D'où
+   `b.frozen` : à partir de la fin de la dernière attente de la dernière
+   étape, les effets de bus ne passent plus par `at()`/`gbl_sync()` ; la
+   passation ne synchronise pas, elle pose `gbr.cyc` et `gbl_insn_cyc`.
+2. **La vue du timer à la passation.** La dernière sync complète de la
+   machine réelle est le basculement `LY=144` (le début de ligne emporte la
+   housekeeping de trame, le timer avec lui) : `tima_sync` = le
+   `line_start` de cette ligne. Le HLE le pose à la passation
+   (`handoff_timer_view`). Ce n'est pas une triche : c'est la sémantique du
+   flip, et la valeur suit toute variation de la chronologie.
+3. **`gbl_insn_cyc` à chaque instruction simulée.** Les détails de
+   synchronisation de la runtime s'ancrent sur le début de l'instruction
+   qui écrit (l'ancre d'allumage LCD `on_at` façon VBA, le retard de `LY`
+   des lectures `FF44`…) ; le HLE pose `gbl_insn_cyc` = début de son pas à
+   chaque `st`/`ld`/`cart`/`push`/`pop` et lecture de scrutation. C'est ce
+   qui alignait aussi les sauts de `poll()` (le saut repose sur
+   `gbl_ppu_stable_until`, la prochaine transition de *mode* : sans
+   `gbl_insn_cyc`, la lecture se comporte comme celle d'une autre
+   instruction et sort une ligne trop tôt).
+
+Détail de coût relevé au passage : `ld (hl),a` = 8, `ld (nn),a` = 16 (accès
+au dernier M-cycle, soit `début+12`), `ldh (c),a` = 12, `pop` = 12 (les deux
+octets lus en même temps, `début+12`), `push` = 16, `ld a,(rp)` = 8.
 
 ## Questions ouvertes
 
@@ -442,3 +467,51 @@ Attention : `../m0boy/CMakeLists.txt` et `targets/{neogeo,saturn}` sont
 modifiés (non commités) par une autre session au moment de ce relevé ;
 `src/core/desync_run.c` et `desync_watch.*` aussi dans deepeel (toujours
 vrai le 14/12 après-midi : `gb-boot` ne passe pas par ces fichiers).
+
+## État du HLE AGB (14/12 au soir) — observations de l'outil
+
+`boot_agb` est écrit (m0boy `gbl_boot_hle.c`, variante `GBL_BOOT_AGB`,
+`--hle agb`) : le boot AGB n'efface pas la VRAM, il attend la ligne 144 de
+la trame 0, lit le drapeau CGB de la cartouche (`$0143`) pour choisir son
+mode (CGB : `KEY0=$C0` ; DMG : les palettes de compatibilité de l'AGB,
+`KEY0=$04`), attend l'enroulement en trame 1 (`LY=0`), puis `NR25/NR12=$F3`,
+`$FF70=0`, `$FF50=$11`. Chronologie calée sur les traces `--log` de Crystal
+(mode CGB) et Super Mario Land (mode DMG) : passation à 71 188 / 71 200
+cycles, trame 1, `A=11 F=Z BC=$0100 DE=$0008 HL=$007C`.
+
+Deux points d'entrée relevés :
+
+- les quatre premiers octets HRAM (`$FFFA-$FFFD` = `39 01 2E 00`) sont
+  écrits par des `ld (nn),a` (accès `début+12`) ;
+- **les pokes de mise sous tension d'une image de 2 304 octets** : côté
+  réel, `dp_mach_start_cgb_bios` écrit `DIV=0`, `LCDC=0` (l'écran démarre
+  éteint, la première ligne est allongée par l'allumage à 512) et force
+  `IF=0`. Le HLE les reproduit à l'entrée pour CGB0/CGB1/AGB (le boot DMG
+  de 256 octets n'en a pas : l'écran est allumée dès la mise sous tension).
+
+Résultat (`--hle agb`, Crystal en mode CGB) : `regs`, `clock`, `io`, `ie`,
+`vram`, `oam`, `hram`, `wram` **identiques**, cycle de passation exact
+(71 188). Il reste **9 octets de `state`**, trois horodatages internes :
+
+- `state+49654` (4 octets) et `state+82414` (4 octets) : la machine réelle
+  les pose au cycle d'écriture de `$FF50` (71 184 = l'accès de l'écriture) ;
+  le HLE les laisse à leur valeur du dernier basculement (`line_start+2`,
+  71 120). Hypothèse à creuser : ces champs sont posés par le chemin
+  d'écriture du CPU (interpréteur, ancré `gbl_insn_cyc`) et non par
+  `gbl_wr` seul — à identifier nommément dans l'état CGB (layout 90 978
+  octets, à re-sonder avec la sonde de layout de `build/gen/mach/cfg0`).
+- `state+82420` (1 octet) : drapeau, `fc` contre `fe`.
+
+En mode DMG (cartouche sans drapeau CGB), le même programme passe la
+passation à +8 cycles près (71 208 contre 71 200) avec les mêmes 9 octets :
+la branche DMG (16 écritures de palettes) a un écart d'une instruction de 8
+cycles à traquer dans la chronologie des palettes.
+
+Le coûts de la table (`gbl_cycles.h`) à retenir pour ce boot : `ld (nn),a`
+16 (accès `début+12`), `ldh (n),a` 12 (accès `début+8`), `ld (hl),a` 8,
+`ldh (c),a` 12 (accès `début+8`), `pop` 12 (les deux octets à `début+12`),
+`push` 16 (à `début+16`), `jr nz` non pris 8 / pris 12 — le `jr` de
+l'itération gagnante d'une boucle d'attente **n'est pas pris** : `poll()`
+renvoie le début de l'itération, il faut consommer `ldh`+`cp`+`jr` (28
+cycles) avant la suite, la lecture du `ldh` étant celle que `poll()` vient
+de faire.
