@@ -1310,6 +1310,10 @@ Le bus SH-2 et le cache SH7604 sont maintenant modélisés par défaut dans `sh2
   reste la source des données ; remplacement LRU à six bits identique à `sh7095.inc` ; un remplissage de ligne coûte
   7 cycles, un hit de données rien, un fetch manqué paie ses 7 cycles immédiatement comme
   `timestamp = SH7095_mem_timestamp` ; les accès B-bus facturés occupent la même horloge (`bus_occupy`) ;
+  les registres on-chip `$FFFFFE00-$FFFFFEFF` paient leur coût (`OnChipRegRead` : 11-12 cycles pour `$FE00-$FE1F`,
+  soit +9 chez nous car la base d'instruction en porte déjà deux ; 3 pour `$FE60-$FE9F`/`$FEE0-$FEFF`, 1 ailleurs,
+  +1 pour `$FFFFFF00-$FFFFFFFF`) — une boucle d'attente FRT de l'esclave tourne ainsi 29 916 fois par trame contre
+  29 780 dans Saturnus ;
 - activation par `CCR.CE` (`$FFFFFE92` bit 0) ; une demande de purge (bit 4) vide les tags et s'auto-efface ;
 - une écriture CPU met à jour sa propre ligne et invalide la ligne correspondante dans le cache de l'autre CPU ;
   les écritures DMA SCU et DMAC invalident les deux caches.

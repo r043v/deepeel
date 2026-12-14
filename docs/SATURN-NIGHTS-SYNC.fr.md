@@ -4038,3 +4038,53 @@ VDP1 par trame. Les coûts B-bus connus ne suffisent donc pas ; l'écart restant
 Le coût des accès B-bus facturés occupe maintenant la même horloge de bus que la work RAM ; les écritures
 VDP1/SCSP par défaut ont été essayées et rejetées : elles ralentissent le rejeu de plus de 150 trames, preuve
 que le volume d'accès CPU diffère encore du modèle ou que le coût doit être posté, pas ajouté à l'instruction.
+
+## Coût des registres on-chip et SMPC (2026-12-14)
+
+### Registres on-chip SH7604
+
+`read_bus` facture désormais les registres on-chip comme Saturnus (`OnChipRegRead`) : `$FE00-$FE1F` (FRT/WDT,
+registres que les pilotes pollent en boucle) coûtent 11-12 cycles, `$FE60-$FE9F`/`$FEE0-$FEFF` 3, les autres 1,
+et `$FFFFFF00-$FFFFFFFF` un de plus. La base d'instruction deepeel portant déjà environ deux cycles, le delta
+calibré pour `$FE00-$FE1F` est **9**.
+
+Preuve directe : la boucle d'attente du SH-2 esclave sur `FTCSR` (`06005f9e`-`06005fa4`) est un compteur de
+temps pur. Elle tourne **29 916 fois par trame** avec ce coût contre **29 780** dans Saturnus (16,0 cycles par
+itération, écart 0,5 %) ; sans le coût on-chip elle en faisait 68 380. C'est le premier poste de temps CPU
+vérifié à moins d'un pour cent de l'oracle.
+
+Effet sur la séquence 3810M : le tick passe de la trame 908 à **907** (référence 912), la rafale de copie de
+907-908 à **906-907** (référence 910-912). L'écart n'est donc pas une erreur de débit mais une phase : le rejeu
+est déjà désynchronisé et ce coût change légèrement la cadence relative des deux CPU.
+
+### INTBACK : SF reste occupé ~0,90 trame dans la référence
+
+Sondes `REF_SMPCLOG`/`REF_SFLOG` (instrumentation locale hors dépôt) et `DEEPEEL_SAT_SMPCDBG` :
+
+- la séquence de commandes est la même : un INTBACK (`0x10`, PC `06006302`) par trame, encadré aux trames
+  666-673 par des paires RESDISA/RESENAB (`0x19`/`0x1a`) ;
+- **référence** : INTBACK écrit phase 433 752, SF relâché trame suivante phase 388 268, soit **432 831 cycles
+  (~0,90 trame)** ; la fin tombe juste après l'entrée en VBlank (phase 382 592) plus le rapport de statut ;
+- **deepeel** : INTBACK écrit phase 416 260, SF relâché trame suivante phase 17 639, soit **80 039 cycles
+  (~0,17 trame)**.
+
+C'est l'origine des 7-8 trames gagnées entre les lectures `b16` et `253` : à chaque INTBACK le maître deepeel
+attend ~0,73 trame de moins. Les histogrammes PC le montrent : aux trames 666-673 la référence passe 100 000 à
+242 000 instructions par trame dans les sémaphores SMPC (`060055e0`, `06005770`, `060059a0`, `06005ac0`,
+`06005d10`), alors que deepeel exécute déjà les tris (`0607d2e0`, `0607dcc0`) et rejoint l'attente VDP2.
+
+Une première correction (exécuter l'INTBACK à la **prochaine entrée VBlank**, puis publier le rapport après
+92+952 horloges, ce qui reproduit 432 900 cycles) a été essayée et **rejetée** : le rejeu se bloque en régime
+permanent (`m=299 211` instructions maîtres par trame, plus de tick à 907). Le pilote enchaîne les commandes
+CONTINUE en s'attendant à un rapport publié dans la même fenêtre VBlank ; décaler la publication casse sa machine
+d'états. Il faut modéliser l'automate SMPC (rapport publié à la fin du scan, pas au dispatche) plutôt que
+retarder la fin de SF.
+
+Le tableau récapitulatif du bus/cache devient :
+
+| mesure | avant (accès libres) | bus + cache | bus + cache + on-chip | référence |
+|---|---|---|---|---|
+| tick utile | 902 | 908 | **907** | 912 |
+| rafale de copie | 901-902 | 907-908 | **906-907** | 910-912 |
+
+Les comptes d'instructions de la rafale restent exacts ; l'écart restant est le temps SMPC ci-dessus.
