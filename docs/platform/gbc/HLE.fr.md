@@ -307,12 +307,12 @@ CGB), de la variante et des entrées : il doit être **calculé**.
    `~/dev/m0boy/roms/gb` identiques sur tous les domaines, `state` compris
    (§État du HLE DMG).
 4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB) : **fait
-   (14/12 nuit)**, à un octet près — **AGB** : les 17 cartouches de
+   (14/12)** — **AGB** : les 17 cartouches de
    `~/dev/m0boy/roms/{gb,cgb}` identiques au boot AGB réel en mode CGB
    **et** en mode DMG (`--hle agb --dmg-mode`), `state` compris (§État du
    HLE AGB) ; **DMG sans animation** (`--hle dmg-noanim`) : les 17
-   identiques ; **CGB sans animation** (`--hle cgb-noanim`) : toutes les
-   cartouches CGB à **un octet** de l'identique (l'horodatage `q153`, voir
+   identiques ; **CGB sans animation** (`--hle cgb-noanim`) : **identique**
+   sur toutes les cartouches CGB (le sondage LY de `$007d` restitué — voir
    §Variantes sans animation), les cartouches DMG refusées (branche non
    mesurée).
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
@@ -458,16 +458,17 @@ Les images « sans animation » de BizHawk sont les mêmes programmes que les
 - **CGB sans animation** (`cgb-noanim`, 2 304 octets) : le programme du mode
   CGB de l'AGB (mêmes cycles : drapeau lu à 66 244, `KEY0` 66 296, pop
   66 316, fin du son 70 804/70 824, `$FF70` 71 068, `$FF50` 71 184,
-  passation 71 188) avec les deux attentes remplacées par des boucles de
-  temporisation **sans aucun accès bus** (elles s'effondrent en deux
-  instructions uniques qui couvrent les mêmes fenêtres). `BC=$0000` à la
-  passation (l'AGB laisse `$0100`). À **un octet** de l'identique sur toutes
-  les cartouches CGB : `q153` (`state+…-4`, l'horodatage LY=153 de
-  `gbl_ppu.c`) vaut 14 côté réel, 0 côté HLE — le vrai interpréteur traverse
-  la ligne 152 sur un événement dispatché à `ligne152+470` que la file
-  d'événements du HLE ne programme pas (ses événements de zone vide s'arrêtent
-  à l'enroulement) ; restituer ce point de dispatch demande de modéliser la
-  file d'événements de l'interpréteur, pas seulement les écritures du boot.
+  passation 71 188). `BC=$0000` à la passation (l'AGB laisse `$0100`).
+  **Identique sur toutes les cartouches** (MBC0/3/3+RTC/5). La clé : la
+  seconde attente n'est pas une temporisation mais un sondage — `$007d`
+  lit `$FF44` (LY) toutes les 32 cycles jusqu'à lire `$00`, et la lecture
+  gagnante (70 292) est un accès device qui sync le PPU exactement au
+  crossing de la ligne 152, là où l'horodatage LY=153 (`q153`, `state+…-4`)
+  est pris — un simple rejeu de temporisation le laissait 444 cycles trop
+  tard (`q153` 0 au lieu de 14, l'octet qui manquait). Après le sondage :
+  les seize tours de la boucle `inc a` de `$0083`, les 26 nops jusqu'au
+  `ld a,$f3` de `$00A2`, puis la boucle d'événements en attente jusqu'à la
+  passation.
 
 Outil : le variant `GBL_BOOT_DMG_NOANIM`/`GBL_BOOT_CGB_NOANIM` est reconnu
 par `--hle dmg-noanim` / `--hle cgb-noanim` (numérotation de `DpGbBoot` :
