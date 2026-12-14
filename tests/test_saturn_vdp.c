@@ -11,6 +11,25 @@ static int fail;
 
 static void w16(uint8_t *p, unsigned o, unsigned v) { p[o] = v >> 8; p[o + 1] = v; }
 
+// The VDP1 walk advances in 263-cycle slices (the reference's VDP1 event), so a time jump feeds it in pieces.
+static void tick(Saturn *s, uint64_t cycles)
+{
+    while (cycles) {
+        unsigned c = cycles > 263u ? 263u : (unsigned)cycles;
+        saturn_devices_tick(s, c);
+        cycles -= c;
+    }
+}
+
+// Advances exactly to the first horizontal sync after VBlank OUT, where the buffers exchange and the
+// automatic VDP1 drawing starts (nine lines into the frame).
+static void tick_to_exchange(Saturn *s)
+{
+    const unsigned target = 9u * saturn_line_cycles(s);
+    const unsigned phase = s->state.video_phase;
+    tick(s, phase < target ? target - phase : saturn_frame_cycles(s) - phase + target);
+}
+
 // Publishes the current command list drawing the way a VBlank exchange does: the VDP1 rasterises into its draw-side
 // framebuffer, then the two buffers swap and the drawing becomes visible.
 static void exchange(Saturn *s)
@@ -87,6 +106,7 @@ static void test_manual_framebuffer_change(Saturn *s)
 {
     const unsigned frame_cycles = saturn_frame_cycles(s);
     saturn_reset(s, 0x06004000u, 0x06008000u);
+    tick(s, 1000);                                // settle at a known phase before the exchange edge
     const unsigned draw = s->state.vdp1_draw_fb;
     saturn_poke(s, 0x25c80003u, 0x55);
     CHECK(saturn_peek(s, 0x05cc0003u) == 0x55 && s->state.framebuffer[draw][3] == 0x55,
@@ -94,24 +114,27 @@ static void test_manual_framebuffer_change(Saturn *s)
     CHECK(saturn_peek(s, 0x25d00003u) == 2 && !s->state.framebuffer[draw ^ 1][3],
           "framebuffer writes leave FBCR and the displayed buffer alone");
     saturn_mmio_write(s, 0x25d00002u, 2, 2, 2);
-    saturn_devices_tick(s, frame_cycles);
+    tick_to_exchange(s);
     CHECK(s->state.vdp1_draw_fb == draw, "FCM without FCT holds the displayed buffer");
     saturn_mmio_write(s, 0x25d00002u, 2, 2, 3);
     saturn_mmio_write(s, 0x05d00004u, 2, 0, 2);
     s->state.vdp1_regs[0x11] = 2;
+    // A 120x15 sprite costs ~2 000 cycles: the exchange starts the walk but still leaves it running.
+    w16(s->state.vdp1, 0x0a, 0x0f0f);
+    w16(s->state.vdp1, 0x20, 0x8000);
 
-    saturn_devices_tick(s, frame_cycles);
+    tick_to_exchange(s);
     CHECK(s->state.vdp1_regs[3] == 3, "manual swap preserves FBCR");
     CHECK(s->state.vdp1_regs[0x11] == 1, "swap moves CEF to BEF");
-    CHECK(s->state.sprite_end_at != 0, "swap starts automatic drawing");
+    CHECK(s->state.vdp1_drawing, "swap starts automatic drawing");
 
-    saturn_devices_tick(s, frame_cycles);
+    tick(s, 40000);
     CHECK(s->state.vdp1_regs[0x11] == 3, "draw end sets CEF and preserves BEF");
-    CHECK(s->state.sprite_end_at == 0, "manual swap happens only once");
+    CHECK(!s->state.vdp1_drawing, "the command list ends once");
 
     saturn_mmio_write(s, 0x05d00002u, 2, 3, 3);
-    saturn_devices_tick(s, frame_cycles);
-    CHECK(s->state.sprite_end_at != 0, "rewriting the same FBCR rearms a manual swap");
+    tick_to_exchange(s);
+    CHECK(s->state.vdp1_drawing, "rewriting the same FBCR rearms a manual swap");
 }
 
 static void test_draw_abort(Saturn *s)
@@ -121,16 +144,17 @@ static void test_draw_abort(Saturn *s)
     saturn_mmio_write(s, 0x05d00002u, 2, 2, 0);   // leave manual change mode: the test exercises the automatic exchange
     saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
     saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
-    saturn_devices_tick(s, 8000);
+    tick(s, 8000);
     CHECK(!(s->state.vdp1_regs[0x11] & 2), "ENDR suppresses draw completion");
     CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "ENDR suppresses Draw End interrupt");
 
-    saturn_devices_tick(s, frame_cycles - 8001);
+    w16(s->state.vdp1, 0, 0x8000);            // a list that would finish at once
     saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
-    saturn_devices_tick(s, 1);
-    CHECK(s->state.sprite_end_at == 0, "framebuffer swap aborts an unfinished draw");
-    saturn_devices_tick(s, 8000);
-    CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "aborted draw never interrupts");
+    CHECK(s->state.vdp1_drawing, "a manual start begins a walk");
+    saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
+    tick(s, 16);
+    CHECK(!s->state.vdp1_drawing, "ENDR aborts the walk");
+    CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "an aborted walk never interrupts");
 }
 
 int main(void)

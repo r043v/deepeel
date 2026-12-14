@@ -364,8 +364,9 @@ static uint64_t state_hash(DpMachine *m)
     const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
     const uint64_t smpc_timing = ((hw->smpc_done ? hw->smpc_done - hw->cycles : 0) << 1) |
                                  hw->master_nmi_pending | ((uint64_t)hw->smpc_dot352 << 63);
-    const uint64_t sprite_cycles = hw->sprite_end_at ? hw->sprite_end_at - hw->cycles : 0;
-    const uint64_t sprite_timing = (sprite_cycles << 1) | hw->vdp1_manual_pending;
+    const uint64_t sprite_timing = (uint64_t)hw->vdp1_drawing | ((uint64_t)(uint32_t)hw->vdp1_credit << 8) |
+                                   ((uint64_t)(hw->vdp1_cur & 0x7ffffu) << 40) ^ ((uint64_t)(hw->vdp1_ret & 0x7ffffu) << 20) ^
+                                   ((uint64_t)hw->vdp1_manual_pending << 63);
     uint64_t rtc = hw->smpc_time_set;
     for (unsigned i = 0; i < sizeof hw->smpc_rtc; i++) rtc = (rtc << 8) | hw->smpc_rtc[i];
     return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
@@ -846,7 +847,10 @@ static void saturn_declare(DpMachine *m)
     dp_dm_field(z, "cycles", &hw->cycles, sizeof hw->cycles, 8); dp_dm_field(z, "frame", &hw->frame, sizeof hw->frame, 8);
     dp_dm_field(z, "slave_cycles", &hw->slave_cycles, sizeof hw->slave_cycles, 8); dp_dm_field(z, "video_phase", &hw->video_phase, sizeof hw->video_phase, 8);
     dp_dm_field(z, "irq_pending", &hw->irq_pending, sizeof hw->irq_pending, 8); dp_dm_field(z, "smpc_done", &hw->smpc_done, sizeof hw->smpc_done, 8);
-    dp_dm_field(z, "smpc_rtc_next", &hw->smpc_rtc_next, sizeof hw->smpc_rtc_next, 8); dp_dm_field(z, "sprite_end_at", &hw->sprite_end_at, sizeof hw->sprite_end_at, 8);
+    dp_dm_field(z, "smpc_rtc_next", &hw->smpc_rtc_next, sizeof hw->smpc_rtc_next, 8);
+    dp_dm_field(z, "vdp1_drawing", &hw->vdp1_drawing, sizeof hw->vdp1_drawing, 8); dp_dm_field(z, "vdp1_gpu", &hw->vdp1_gpu, sizeof hw->vdp1_gpu, 8);
+    dp_dm_field(z, "vdp1_credit", &hw->vdp1_credit, sizeof hw->vdp1_credit, 8); dp_dm_field(z, "vdp1_cur", &hw->vdp1_cur, sizeof hw->vdp1_cur, 8);
+    dp_dm_field(z, "vdp1_ret", &hw->vdp1_ret, sizeof hw->vdp1_ret, 8);
     dp_dm_field(z, "ev_n", &hw->ev_n, sizeof hw->ev_n, 8); dp_dm_field(z, "ev_lost", &hw->ev_lost, sizeof hw->ev_lost, 8);
     z = dp_dm_domain(map, "satstate"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "state", hw, hardware_bytes(s));
     m->dmap = map;

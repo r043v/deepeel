@@ -14,7 +14,7 @@ du matériel.
 | **68000 son** (MC68EC000, 11,2896 MHz) | cœur Mega Drive (`md_full_cpu.c`) en bus externe | table du manuel MC68000 par opcode, budget converti par `420/394` millièmes | manuel (Saturnus et Yabause ne sont pas des références de cycles) | **fait** (`test_saturn_m68k_timing`) |
 | **SCSP** (32 slots, 44,1 kHz) | registres, slots, timers A/B/C, interruptions | un échantillon toutes les **256** périodes 68k | Saturnus `scsp`, Ymir, Yabause | partiel : DSP interne SCSP non modélisé |
 | **SCU DSP** (DSP 32 bits) | interpréteur complet : 256 mots, 4 banques, AC/P 48 bits, DMA | **1 instruction / 2 cycles maître**, branchement à slot | Saturnus `scu.inc`/`scu_dsp_*.cpp`, Yabause `scu.c` | **fait** (`test_saturn_scu_dsp`) |
-| **VDP1** | dessin atomique, fin de dessin différée | **16 250** cycles (mesuré) pour IRQ Draw End | Saturnus `vdp1.cpp` (16 cycles/fetch + pixels), Ymir, Yabause | partiel : durée fixe, pas par commande |
+| **VDP1** | parcours de liste au fil des cycles, échange à la ligne 9 | 16 cycles par fetch + coût par commande (12/ligne + 1/pixel, ±MSB, gouraud/CLUT) | Saturnus `vdp1.cpp`/`vdp1_common.h`, Ymir, Yabause | **fait** (coûts par commande exacts sur le rejeu) |
 | **VDP2** | lignes issues de `TVMD.HRESO` | 1 708/1 820 cycles par ligne ; VBlank IN **424 060**, OUT **14 560** | Saturnus `vdp2.cpp`, Ymir, Yabause | aligné sur les IRQ mesurées |
 | **SMPC** | commandes, INTBACK, SF, RTC | 92 cycles (RESENAB/RESDISA), 300 sinon, INTBACK `120 + 2×380` + ports | Saturnus `smpc.cpp` | partiel : automate complet non modélisé |
 | **CD block** | commandes CR1..CR4, tampon 200 blocs, HIRQ | **64** cycles de dispatch, **190 909** cycles/secteur | Saturnus `cdb.cpp`, Ymir, Yabause | cadence et seeks fidèles ; chargeur en avance (voir `SYNC.fr.md`) |
@@ -94,18 +94,36 @@ ici. Le DSP interne du SCSP (réverbération) est distinct et toujours absent.
 
 ### VDP1
 
-- le dessin est atomique ; l'IRQ Draw End est différée de **16 250** cycles
-  (phase mesurée de la référence) ;
-- Saturnus calcule la durée depuis la liste de commandes (16 cycles par fetch
-  de commande + écriture pixel) ;
-- **essai d'estimation (2026-12-14)** : un compteur 16/fetch + 12/ligne +
-  pixels a été instrumenté puis retiré. Sur le rejeu, au moment du `PTMR` le
-  rendu instantané ne voit qu'un `END` (coût 16) alors que la référence met
-  ~16 250 cycles à terminer ; la liste n'est vraisemblablement écrite
-  qu'après le départ du tracé (DMA/écritures pendant le dessin). Une durée par
-  commande exige donc de **parcourir la liste au fil des cycles** (fetch
-  paresseux, la VRAM changeant entre-temps), pas seulement d'estimer le coût
-  d'un instantané.
+Le VDP1 **parcourt sa liste au fil des cycles**, comme Saturnus :
+
+- à `PTMR` (bit 0) ou à l'échange de buffers (bit 1), le tracé démarre :
+  `CurCommandAddr = 0`, retour invalide, crédit de **263** cycles ;
+- chaque commande coûte **16 cycles de fetch**, puis le coût de son rastériseur :
+  `12` par ligne (`4` si `PCD`), `1` par pixel pas-à-pas, `+5` si le mode lit le
+  mot de destination (`MSBOn`, 8bpp/demi-transparence), `+4` pour la table
+  gouraud et `+16` pour le chargement de CLUT. Les commandes de clip et de
+  coordonnée locale coûtent 0 (hors fetch) ;
+- le crédit est plafonné à 263 par avancée (comme `CycleCounter` de l'oracle),
+  et `saturn_next_event` planifie une avancée toutes les 263 cycles ;
+- `END` termine la liste et lève le Draw End (EDSR.CEF + SCU source 20) ; une
+  commande invalide (`cmd ≥ 0xC`) arrête la liste **sans** interruption ;
+  `ENDR` l'abandonne sans interruption.
+
+Sur le rejeu NiGHTS, les coûts par commande reproduisent exactement l'oracle :
+`15 580` et `3 648` pour les deux sprites, `0` pour les commandes de clip.
+
+**Échange de buffers.** Saturnus applique son bloc `vbcdpending` sur le premier
+front horizontal après la chute de `vb_status`, pas au saut de trame : l'échange
+et le démarrage automatique tombent à **t ≈ 16 285** dans une trame 352 points,
+une ligne après le VBlank OUT (14 560). Deepeel échange désormais à
+`9 × ligne` (16 380) ; l'IRQ `src=20` sort donc à la phase **16 381-16 384**,
+contre 16 225-16 297 pour la référence (~90 cycles d'écart, soit 0,02 % d'une
+trame).
+
+L'ancienne constante de 16 250 cycles masquait ce mécanisme : elle ajoutait un
+délai au saut de trame au lieu de laisser la liste (vide à cet instant sur le
+rejeu) se terminer à l'échange. Mesurer un instantané ne suffisait pas — la
+VRAM change pendant le tracé, d'où le parcours paresseux.
 
 ### VDP2
 
@@ -140,17 +158,14 @@ ici. Le DSP interne du SCSP (réverbération) est distinct et toujours absent.
 
 ## Plan « pareil que le SH-2 », par ordre de valeur
 
-1. **VDP1** : durée par commande (16 cycles/fetch + pixels) au lieu de la
-   constante 16 250. L'estimation d'un instantané ne suffit pas (voir
-   ci-dessus) : il faut avancer la liste au fil des cycles comme Saturnus.
-2. **SCSP** : DSP interne (effets) et vérification des slots/timers
+1. **SCSP** : DSP interne (effets) et vérification des slots/timers
    échantillon par échantillon.
-3. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut
+2. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut
    une fois mesuré.
-4. **DMA/DMAC** : priorités et vol de cycle.
-5. **SCU DSP** : comparer les résultats (`MD`, `MCIPD`) avec Saturnus sur un
+3. **DMA/DMAC** : priorités et vol de cycle.
+4. **SCU DSP** : comparer les résultats (`MD`, `MCIPD`) avec Saturnus sur un
    programme réel, et vérifier le débit du DMA pendant l'exécution.
-6. **68000 son** : si un rejeu montre un besoin mesuré, ajouter un profil valué
+5. **68000 son** : si un rejeu montre un besoin mesuré, ajouter un profil valué
    qui imite le modèle de Saturnus (0 cycle de base, 2/4 par accès) ; le
    modèle matériel par défaut reste la table du manuel.
 

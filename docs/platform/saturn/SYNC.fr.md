@@ -4320,14 +4320,21 @@ Comparaison `DEEPEEL_SAT_IRQTRACE` / `REF_IRQTRACE` sur les trames 664-670 (maî
 |---|---|---|---|
 | `src=0` VBlank IN (vec 64) | 407 680 | **424 060** | 424 054-424 069 |
 | `src=1` VBlank OUT (vec 65) | 0 | **14 560** | 14 525-14 569 |
-| `src=20` sprite end (vec 77) | 8 000 | **16 250** | 16 225-16 297 |
+| `src=20` sprite end (vec 77) | 8 000 | **16 381-16 384** | 16 225-16 297 |
 | `src=75` (vec 75) | 432 806 | 432 803 | 433 827-434 289 |
 
 Deux corrections :
 - le **VBlank OUT** est levé à la fin de la bordure haute (ligne 8, phase ~14 560) au lieu du saut de trame
   (phase 0), comme `SCU_SetHBVB(!Out_VB)` de Saturnus ;
-- la **fin de dessin VDP1** est facturée 16 250 cycles (phase mesurée de la référence) au lieu de 8 000. Le
-  modèle reste atomique ; Saturnus calcule la durée depuis la liste de commandes (16 cycles par fetch + pixels).
+- la **fin de dessin VDP1** suit désormais un **parcours de liste au fil des cycles** (16 cycles par fetch +
+  coût par commande : 12/ligne, 1/pixel), et l'**échange de buffers** a lieu au premier front horizontal après le
+  VBlank OUT (ligne 9, phase 16 380), comme `vbcdpending` dans `vdp1.cpp`. L'IRQ `src=20` sort donc à
+  16 381-16 384 (~90 cycles après la référence 16 225-16 297).
+
+  L'ancienne constante de 16 250 cycles ajoutée au saut de trame était un **effet de bord** : sur le rejeu, la
+  liste est vide (un `END`) au moment du `PTMR`, et la référence levait déjà le Draw End à l'échange ; les
+  16 225 cycles mesurés étaient l'**acceptation** de l'IRQ après le gestionnaire de bordure, pas la durée du
+  tracé. Les coûts par commande reproduisent l'oracle au cycle près (`15 580` et `3 648`).
 
 Le rejeu 3810M ne bouge toujours pas :
 
@@ -4655,7 +4662,7 @@ lues (ou l'état qui conditionne la boucle) pour expliquer pourquoi le jeu émet
 
 Causes **mesurées puis écartées ou alignées** : durée SF (libération 388 268), cadence CD (190 909
 cycles/secteur), latence CMOK (64/150/420 cycles), `Results[2]`, VBlank IN (424 060) / OUT (14 560), sprite
-end (16 250), service SMPC, `HIRQ.CMOK`. La suite complète est verte (248/248).
+end (parcours de liste, 16 380), service SMPC, `HIRQ.CMOK`. La suite complète est verte (248/248).
 
 Pistes restantes, par ordre de priorité :
 

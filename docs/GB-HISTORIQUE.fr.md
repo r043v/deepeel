@@ -6450,3 +6450,24 @@ le rendu instantané ne voit qu'un `END` (coût 16) alors que la référence met
 ~16 250 cycles. La liste est donc écrite après le départ du tracé, et une durée
 par commande exige un parcours de la liste au fil des cycles (fetch paresseux),
 pas une estimation sur un instantané. La constante 16 250 reste en place.
+
+### VDP1 : parcours de liste au fil des cycles (2026-12-14)
+
+Le VDP1 ne dessine plus la liste d'un bloc avec un Draw End différé de
+16 250 cycles. Il **parcourt la liste au fil des cycles**, comme Saturnus :
+16 cycles par fetch de commande, puis le coût du rastériseur (12 par ligne,
+1 par pixel pas-à-pas, +5 si le mode lit le mot de destination, +4 gouraud,
++16 CLUT). Le crédit est plafonné à 263 cycles par avancée, `END` lève le Draw
+End (EDSR.CEF + SCU source 20), une commande invalide arrête la liste sans
+interruption et `ENDR` l'abandonne. Sur le rejeu NiGHTS, les coûts par commande
+reproduisent exactement l'oracle (15 580 et 3 648 pour les deux sprites).
+
+L'échange de buffers et le démarrage automatique suivent le premier front
+horizontal après le VBlank OUT (Saturnus `vbcdpending`), soit `9 × ligne`
+(16 380) au lieu du saut de trame. L'IRQ `src=20` sort donc à la phase
+16 381-16 384, contre 16 225-16 297 pour la référence ; l'ancienne constante de
+16 250 cycles était un effet de bord qui compensait ce départ trop tôt. Les
+mesures l'avaient déjà signalé : au `PTMR` la liste du rejeu ne contient qu'un
+`END`, alors que la référence « met 16 250 cycles » — en réalité le Draw End est
+levé tout de suite et l'interruption n'est acceptée qu'après le gestionnaire de
+bordure. Le marqueur NiGHTS ne bouge pas (tick 897, `clock=415161143`).

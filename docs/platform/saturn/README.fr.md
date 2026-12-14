@@ -39,7 +39,7 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 | **68000 son** | 11,2896 MHz, table du manuel MC68000 par opcode, budget 420/394 | `test_saturn_m68k_timing` |
 | SCSP | 32 slots, timers, IRQ, échantillon / 256 | partiel : DSP interne absent |
 | **SCU DSP** | interpréteur complet (256 mots, AC/P 48 bits, DMA, branchement à slot), 1 instruction / 2 cycles | `test_saturn_scu_dsp`, [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) |
-| VDP1 | dessin atomique, Draw End à 16 250 cycles | durée fixe, pas par commande |
+| **VDP1** | parcours de liste au fil des cycles, échange à la ligne 9 (`9 × ligne`) | coûts par commande exacts (fetch 16, 12/ligne, 1/pixel), Draw End à 16 381-16 384 |
 | VDP2 | 1 708/1 820 cycles/ligne, VBlank 424 060 / 14 560 | aligné sur les IRQ mesurées |
 | SMPC | commandes, INTBACK, SF (388 268), RTC | automate complet non modélisé |
 | CD block | dispatch 64 cycles, secteur 190 909, seeks | chargeur en avance (voir SYNC) |

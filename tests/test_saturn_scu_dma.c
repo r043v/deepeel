@@ -36,7 +36,8 @@ int main(void)
     p32(s, 0x25fe000cu, 0x102);
     p32(s, 0x25fe0010u, 0x100);
     p32(s, 0x25fe0014u, 6);
-    s->state.sprite_end_at = 1;
+    s->state.vdp1[0] = 0x80; s->state.vdp1[1] = 0x00;   // an END command: the walk completes at once
+    s->state.vdp1_drawing = 1;
     saturn_devices_tick(s, 1);
     if (saturn_peek(s, 0x06006000u) != 0x12 || saturn_peek(s, 0x06006003u) != 0x78) {
         puts("scu dma on sprite end: FAIL");
