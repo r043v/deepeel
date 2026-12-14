@@ -3998,5 +3998,21 @@ bloque le démarrage, ce qui confirme qu'il faut modéliser le cache de données
 
 Conclusion : le prochain chantier de fidélité est un **bus SH-2 partagé avec horodatage global et cache de
 données**, comme `BusRW` de Saturnus (`ss.cpp` : +7 cycles pour une lecture WRAM non cachée, +4 pour une
-écriture). Les réglages ci-dessus restent des diagnostics hors défaut ; le comportement par défaut du rejeu est
-inchangé (tick 902, copie 901-902).
+écriture). Il est implémenté dans la section suivante.
+
+## Bus partagé et cache : résultat par défaut (2026-12-14)
+
+Le modèle de bus/cache décrit dans `SATURN.fr.md` est actif par défaut. Sur le rejeu 3810M instrumenté
+(`DEEPEEL_SAT_WATCHW=060d2880:4`, `DEEPEEL_SAT_PCHIT=0601ef40,0600d4d0,0601ef44`) :
+
+| mesure | avant (accès libres) | bus + cache | référence |
+|---|---|---|---|
+| tick utile | 902 | **908** | 908 |
+| rafale de copie | 901-902 | 907-908 | 910-912 |
+| affichage on/off/on | 641 / 678 / 692 | 647 / 686 / 700 | 644 / 692 / 706 |
+| fin de séquence | 912 | 919 | 923 |
+
+Le tick et sa trame sont désormais exacts, et la séquence de chargement se rapproche de six trames. Les comptes
+d'instructions de la rafale restent exacts (259 / 3200 / 14112) ; elle se produit encore deux trames avant la
+référence, ce qui reste à expliquer (ordre relatif copie/tick, cache d'instructions du thread esclave). La fin de
+la fenêtre est à quatre trames.

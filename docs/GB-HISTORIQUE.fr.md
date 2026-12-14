@@ -6288,3 +6288,11 @@ La longueur de ligne du VDP2 suit `TVMD.HRESO` : 1708 cycles (427 points) en 320
 640/704, soit 449 204 ou 478 660 cycles par trame de 263 lignes. La valeur fixe précédente (451 308) était 5,7 %
 trop courte en 640/704. Validation croisée avec la référence Saturnus sur le TAS NiGHTS 3810M : bascule de mode
 aux trames 493-494 et durées de trame identiques. Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.
+
+## Saturn — bus SH-2 partagé et cache (2026-12-14)
+
+Le runtime modélise désormais le bus SH-2 partagé et le cache SH7604 (4 voies, 4 Kio, lignes de 16 octets) :
+lecture work RAM non cachée à 7 cycles, écriture à 4, remplissage par ligne, `MA_until` par CPU, invalidation
+croisée sur les écritures CPU/DMA. Sur le TAS NiGHTS 3810M, le tick utile tombe à la trame 908 comme la
+référence (902 avant). `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
+Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.

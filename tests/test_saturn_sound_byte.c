@@ -5,6 +5,7 @@
 
 int main(int argc, char **argv)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     if (argc != 2) return 1;
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;

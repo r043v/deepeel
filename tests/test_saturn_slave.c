@@ -1,6 +1,7 @@
 // Slave SH-2: SSHON starts it through the HLE-BIOS pointer at $06000250, it runs
 // concurrently with the master on its own context, MINIT reaches the master, SSHOFF stops it.
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "saturn.h"
 #include "saturn_devices.h"
@@ -11,6 +12,7 @@ static int fails;
 static void poke32(Saturn *s, uint32_t a, uint32_t v) { for (int i = 0; i < 4; i++) saturn_poke(s, a + i, (uint8_t)(v >> (24 - 8 * i))); }
 
 int main(void) {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     static Saturn s;
     saturn_reset(&s, 0x06004000u, 0x06100000u);
     const uint8_t nops[] = {0x00, 0x09, 0x00, 0x09, 0x00, 0x09, 0x00, 0x09, 0x00, 0x09, 0x00, 0x09};

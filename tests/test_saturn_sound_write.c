@@ -34,5 +34,6 @@ static int check(int posted, int flush)
 
 int main(void)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     return check(0, 0) || check(1, 0) || check(1, 1);
 }

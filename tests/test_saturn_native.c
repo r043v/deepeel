@@ -14,6 +14,7 @@ static int compare_step(Saturn *native, Saturn *interp, int expected)
 
 int main(void)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     static Saturn native, interp;
     const uint32_t cart_alias = 0x20000000u + SATURN_CART_RAM_BASE;
     saturn_reset(&native, cart_alias, SATURN_WRAM_H + 0xfffc);

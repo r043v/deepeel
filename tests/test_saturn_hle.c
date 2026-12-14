@@ -208,6 +208,7 @@ static int test_files(Saturn *s, uint32_t table)
 
 int main(void)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     static Saturn s;
     const uint32_t library = 0x06010000, work = 0x06014000, config = 0x06016002;
     saturn_reset(&s, 0x06008000, 0x06100000);

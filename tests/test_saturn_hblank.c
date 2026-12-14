@@ -7,6 +7,7 @@
 
 int main(void)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     int fail = 0;
     Saturn *s = calloc(1, sizeof *s);
     static uint8_t nops[8192];

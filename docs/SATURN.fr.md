@@ -1297,8 +1297,25 @@ source, destination, octets et PC de chaque DMA SCU), `DEEPEEL_SAT_SCUDBG=1` (ch
 trame). Le rejeu NiGHTS 3810M montre un esclave à 239 330 instructions par trame après `SSHON`, sans coût de bus
 pour le maître : voir `SATURN-NIGHTS-SYNC.fr.md`.
 
-Deux réglages expérimentaux, à zéro par défaut donc sans effet sur le comportement normal, servent à qualifier ce
-coût : `DEEPEEL_SAT_BUS_CONTENTION=K` ajoute K/100 cycle maître par instruction esclave exécutée pendant que le
-maître attend, et `DEEPEEL_SAT_WRAM_READ`/`_WRITE` facturent des cycles par accès données à la work RAM. Aucun des
-deux n'est retenu comme modèle : la réponse dépend du cache et des accès réels, et un bus partagé horodaté reste
-à écrire.
+## Bus SH-2 partagé et cache (2026-12-14)
+
+Le bus SH-2 et le cache SH7604 sont maintenant modélisés par défaut dans `sh2.c`, sur le modèle de Saturnus
+(`ss.cpp` `BusRW`, `sh7095.inc` `MemReadRT`/`MemWriteRT`) :
+
+- horloge de bus globale `bus_until` : une lecture work RAM non cachée occupe 7 cycles, une écriture 4 cycles
+  arrondis à la frontière de quatre ; le maître et l'esclave se sérialisent donc sur le même bus ;
+- échéance `ma_until` par CPU : une lecture de données ne bloque pas l'instruction courante, mais le prochain
+  fetch attend la fin du transfert (même si sa ligne est en cache) ;
+- cache unifié par CPU : 4 voies × 64 ensembles × lignes de 16 octets (4 Kio), tags seulement — la work RAM
+  reste la source des données ; remplacement round-robin (approximation du LRU) ; un remplissage de ligne coûte
+  7 cycles, un hit de données rien, un fetch manqué paie ses 7 cycles immédiatement comme
+  `timestamp = SH7095_mem_timestamp` ;
+- activation par `CCR.CE` (`$FFFFFE92` bit 0) ; une demande de purge (bit 4) vide les tags et s'auto-efface ;
+- une écriture CPU met à jour sa propre ligne et invalide la ligne correspondante dans le cache de l'autre CPU ;
+  les écritures DMA SCU et DMAC invalident les deux caches.
+
+`DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien accès libre pour les fixtures ciblées. Le test `saturn_bus` couvre
+les coûts hit/miss, l'écriture traversante sérialisée et le remplissage après invalidation DMA. Sur le rejeu
+NiGHTS 3810M, le tick utile tombe à la **trame 908** comme la référence (contre 902 avant), la rafale de copie
+aux trames 907-908 (référence 910-912) et les chargements passent de 678/692 à 686/700 (référence 692/706).
+Observations de l'outil sur le film, pas des mesures matérielles.

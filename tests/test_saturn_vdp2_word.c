@@ -28,6 +28,7 @@ static int check(int enabled, int posted, uint32_t addr, unsigned width)
 
 int main(int argc, char **argv)
 {
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);   // focused fixture: the shared-bus test covers that model
     if (argc != 2) return 1;
     int enabled = atoi(argv[1]);
     for (unsigned i = 0; i < 3; ++i)
