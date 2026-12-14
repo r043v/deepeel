@@ -466,6 +466,13 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
                     fprintf(stderr, "pcfetchtrace frame=%llu pc=%08x cpu=%u clock=%llu pr=%08x\n",
                             f, addr, s->runtime.state.in_slave ? 1u : 0u,
                             (unsigned long long)s->runtime.state.cycles, (unsigned)s->runtime.state.cpu.pr);
+                    if (addr == 0x0606837eu) {   // CD Results poll: show the awaited mask and the word read
+                        const Saturn *hw = &s->runtime;
+                        const unsigned v = (unsigned)saturn_peek(hw, 0x05890008u) << 8 | saturn_peek(hw, 0x05890009u);
+                        fprintf(stderr, "polldbg f=%llu phase=%u r3=%08x v=%04x\n",
+                                (unsigned long long)f, s->runtime.state.video_phase,
+                                (unsigned)s->runtime.state.cpu.r[3], v);
+                    }
                     if (addr == 0x0600629cu) {   // which interrupt brought us into the SMPC task: show the last three master entries
                         const SaturnState *hw = &s->runtime.state;
                         const unsigned total = hw->irqlog_total[0];
