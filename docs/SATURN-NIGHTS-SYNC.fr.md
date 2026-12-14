@@ -4448,3 +4448,23 @@ Une tentative de dump **non tronqué** par PC (`DEEPEEL_SAT_HISTDUMP`/`REF_HISTD
 le vidage est déclenché par le premier CPU qui change de trame et ne capte donc qu'une partie des deux flux
 (le dump de référence ne contenait que l'esclave). Il faut un accumulateur par CPU pour obtenir une
 comparaison exacte ; c'est l'outil à construire avant de pouvoir corriger l'ordonnancement restant.
+
+### Histogrammes exacts par CPU (800-908 / 801-909)
+
+Accumulateurs **par CPU** ajoutés (`DEEPEEL_SAT_HISTDUMP` côté deepeel, `REF_HISTDUMP` côté référence locale) :
+deux tableaux 64 K séparés, accumulés chaque trame et vidés indépendamment du changement de trame (l'ancien
+dump ne captait qu'un flux car les statiques du template `Step` sont propres à chaque CPU).
+
+Fenêtres alignées sur l'événement SND (deepeel 800-908, référence 801-909), total maître :
+
+- deepeel **29 591 138** instructions ;
+- référence **32 858 200** (−3 267 062).
+
+Le déficit est concentré dans le décodeur `06007xxx` : `06007230` +786 k, `06007210` +657 k, `06007080`
++594 k, `060070b0` +574 k, `06007070` +560 k. Or le **sommet de boucle** `06007200/220` est quasi identique
+(3,09 M contre 3,04 M) : ce n'est pas un coût par itération, c'est un **nombre d'itérations différent**, donc
+un décalage de progression dans la fenêtre. Aligner sur 109 trames ne suffit pas : il faut aligner sur une
+frontière de **progression** (même bloc décompressé, même lecture CD), ce que les fenêtres par trame ne font
+pas.
+
+L'outil est maintenant en place ; la comparaison exacte exige des bornes de progression, pas de trame.
