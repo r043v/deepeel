@@ -4704,5 +4704,5 @@ n'est qu'à 1 trame d'écart (707 contre 708).
 Conclusion : **aucun correctif de « lecture CD » n'est à appliquer au modèle matériel** — cadence, seeks et
 routage des secteurs sont fidèles. Le temps gagné est dans le travail CPU du chargeur entre les commandes (le
 même écart que les 5 699 scrutations de plus côté référence). Un réglage non matériel qui alignerait cette
-chronologie irait dans la couche de compatibilité TAS (`DP_SATURNUS_TAS_COMPAT` +
+chronologie irait dans la couche de compatibilité TAS (`DP_SAT_COMPAT=saturnus|ymir|yabause` +
 `dp_saturn_replay_saturnus_seek`), jamais dans le défaut matériel.

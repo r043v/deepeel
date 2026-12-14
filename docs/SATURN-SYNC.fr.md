@@ -314,14 +314,17 @@ vérifie 3 cycles pris, 2 cycles sans branchement, avec le même
 résultat pour le slot natif et interprété.
 [Manuel Hitachi SH‑1/SH‑2, tableau 5.7](https://bitsavers.trailing-edge.com/components/hitachi/superH/1995_SH1_SH2_Programming_Manual_3rd_Edition.pdf#page=40)
 
-Le patch Saturnus est une option de construction Deepeel désactivée
-par défaut. Ajouter `-DDP_SATURNUS_TAS_COMPAT=ON` à la commande CMake
-habituelle. CMake applique `cmake/m0boy-saturnus-tas-compat.patch`
-sur une copie du runtime dans le répertoire de build. Les incréments
-compatibilité sont 28/6 cycles en lecture/écriture VRAM VDP1 et
-40/2 en VDP2, pour les accès CPU. Les six cycles VDP1 en écriture
-approchent le coût combiné observé dans le rejeu, dont une partie
-dépend du tampon d'écriture dans Saturnus.
+La compatibilité de relecture est une **option de construction valuée**,
+désactivée par défaut : `-DDP_SAT_COMPAT=none|saturnus|ymir|yabause`
+(`DP_SATURNUS_TAS_COMPAT=ON` reste accepté comme alias de `saturnus`).
+Le défaut `none` garde les timings matériels du core SH-2 (table
+instruction par instruction de `docs/cpu/SH2.md`). Chaque valeur sélectionne
+les coûts par opération de l'émulateur qui a enregistré le film ; `saturnus`
+applique en plus `cmake/m0boy-saturnus-tas-compat.patch` sur une copie du
+runtime dans le répertoire de build. Les incréments Saturnus sont 28/6 cycles
+en lecture/écriture VRAM VDP1 et 40/2 en VDP2, pour les accès CPU. Les six
+cycles VDP1 en écriture approchent le coût combiné observé dans le rejeu,
+dont une partie dépend du tampon d'écriture dans Saturnus.
 
 | Variante | Pause | TVMD | Durée |
 | --- | ---: | ---: | ---: |

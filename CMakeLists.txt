@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.593.1 LANGUAGES C CXX)
+project(deepeel VERSION 0.593.2 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -63,29 +63,47 @@ endif()
 # itself.  Added before this tree's warning options.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# The optional movie build compiles a patched private copy of the Saturn runtime; m0boy then leaves it alone.
-option(DP_SATURNUS_TAS_COMPAT "Use experimental Saturnus VRAM timing for TAS replay" OFF)
-if(DP_SATURNUS_TAS_COMPAT)
+# Movie compatibility: the default keeps the hardware timings in m0boy (the real SH-2
+# pipeline costs, the shared bus and the cache).  A movie was timed against one emulator,
+# so a build may select that emulator's timing instead: the SH-2 per-operation cycles and,
+# for Saturnus, its VRAM bus patch.  This is a compile-time choice, never the default.
+set(DP_SAT_COMPAT "none" CACHE STRING "Saturn movie-compatibility timing: none, saturnus, ymir, yabause")
+set_property(CACHE DP_SAT_COMPAT PROPERTY STRINGS none saturnus ymir yabause)
+if(DP_SATURNUS_TAS_COMPAT AND DP_SAT_COMPAT STREQUAL "none")
+  set(DP_SAT_COMPAT "saturnus")   # the old boolean option keeps its meaning
+endif()
+if(NOT DP_SAT_COMPAT STREQUAL "none")
+  if(NOT DP_SAT_COMPAT MATCHES "^(saturnus|ymir|yabause)$")
+    message(FATAL_ERROR "DP_SAT_COMPAT must be none, saturnus, ymir or yabause (got '${DP_SAT_COMPAT}')")
+  endif()
   if(TARGET m0boy_saturn_runtime)
-    message(FATAL_ERROR "DP_SATURNUS_TAS_COMPAT requires a deepeel-owned Saturn runtime target")
+    message(FATAL_ERROR "DP_SAT_COMPAT requires a deepeel-owned Saturn runtime target")
   endif()
-  set(dp_saturn_runtime "${M0BOY_DIR}/targets/saturn/runtime")
-  set(dp_saturn_copy "${CMAKE_CURRENT_BINARY_DIR}/saturnus-tas-runtime")
-  set(dp_saturn_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-saturnus-tas-compat.patch")
-  file(GLOB dp_saturn_sources CONFIGURE_DEPENDS
-    "${dp_saturn_runtime}/*.c" "${dp_saturn_runtime}/*.h" "${dp_saturn_runtime}/CMakeLists.txt")
-  foreach(dp_saturn_source IN LISTS dp_saturn_sources)
-    get_filename_component(dp_saturn_name "${dp_saturn_source}" NAME)
-    configure_file("${dp_saturn_source}" "${dp_saturn_copy}/${dp_saturn_name}" COPYONLY)
-  endforeach()
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${dp_saturn_patch}")
-  execute_process(COMMAND patch --batch --forward -p1 -i "${dp_saturn_patch}"
-    WORKING_DIRECTORY "${dp_saturn_copy}" RESULT_VARIABLE dp_saturn_patch_result)
-  if(NOT dp_saturn_patch_result EQUAL 0)
-    message(FATAL_ERROR "Saturnus TAS compatibility patch failed for ${dp_saturn_runtime}")
+  if(DP_SAT_COMPAT STREQUAL "saturnus")
+    # Saturnus also needs its VRAM bus latencies, carried by the patch on a private copy.
+    set(dp_saturn_runtime "${M0BOY_DIR}/targets/saturn/runtime")
+    set(dp_saturn_copy "${CMAKE_CURRENT_BINARY_DIR}/saturnus-tas-runtime")
+    set(dp_saturn_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-saturnus-tas-compat.patch")
+    file(GLOB dp_saturn_sources CONFIGURE_DEPENDS
+      "${dp_saturn_runtime}/*.c" "${dp_saturn_runtime}/*.h" "${dp_saturn_runtime}/CMakeLists.txt")
+    foreach(dp_saturn_source IN LISTS dp_saturn_sources)
+      get_filename_component(dp_saturn_name "${dp_saturn_source}" NAME)
+      configure_file("${dp_saturn_source}" "${dp_saturn_copy}/${dp_saturn_name}" COPYONLY)
+    endforeach()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${dp_saturn_patch}")
+    execute_process(COMMAND patch --batch --forward -p1 -i "${dp_saturn_patch}"
+      WORKING_DIRECTORY "${dp_saturn_copy}" RESULT_VARIABLE dp_saturn_patch_result)
+    if(NOT dp_saturn_patch_result EQUAL 0)
+      message(FATAL_ERROR "Saturnus TAS compatibility patch failed for ${dp_saturn_runtime}")
+    endif()
+    set(SATURN_NEIGHBOR_TARGETS "${M0BOY_DIR}/targets")
+    set(SAT_COMPAT_PROFILE 1)
+    add_subdirectory("${dp_saturn_copy}" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
+  elseif(DP_SAT_COMPAT STREQUAL "ymir")
+    set(SAT_COMPAT_PROFILE 2)   # Ymir's per-operation costs; no source patch
+  else()
+    set(SAT_COMPAT_PROFILE 3)   # Yabause's per-operation costs; no source patch
   endif()
-  set(SATURN_NEIGHBOR_TARGETS "${M0BOY_DIR}/targets")
-  add_subdirectory("${dp_saturn_copy}" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-saturn")
 endif()
 if(NOT TARGET m0recomp_build)
   set(DEEPEEL_DIR "${PROJECT_SOURCE_DIR}" CACHE PATH "deepeel checkout")

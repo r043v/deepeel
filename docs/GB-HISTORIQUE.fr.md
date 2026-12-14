@@ -6363,3 +6363,16 @@ bidouillage partiel du même problème ou un effet de bord, à réexaminer avec
 les oracles. Constat immédiat : le tick documenté à 909 ne se reproduit plus
 (897, `clock=415161143` contre `420666399`) : un patch intermédiaire a déplacé
 la chronologie sans revalidation, il est désormais traité comme suspect.
+
+### SH-2 : profils de compatibilité valués (2026-12-14)
+
+Les timings SH-2 réels restent dans m0boy (`SAT_COMPAT_PROFILE=0`, défaut :
+coûts du tableau `docs/cpu/SH2.md`, bus partagé et cache). La compatibilité de
+relecture n'est plus un drapeau Saturnus : `-DDP_SAT_COMPAT=none|saturnus|ymir|yabause`
+sélectionne au **compilation** le profil qui remplace les coûts par opération —
+`1` Saturnus (1 état + bus, plus le patch VRAM 28/40 et 6/2), `2` Ymir
+(`MUL.L` 3, `DMULS/DMULU` 2, `TAS.B` 4 + accès, branches 3/2), `3` Yabause
+(`MUL.L` 2, `TAS.B` 4, `TRAPA` 8, `RTE` 4, branches 4/2).
+`DP_SATURNUS_TAS_COMPAT=ON` reste un alias de `saturnus`. Le profil est transmis
+par `SAT_COMPAT_PROFILE` à la cible runtime ; aucun choix à l'exécution.
+Marqueur par défaut inchangé (tick 897, `clock=415161143`).

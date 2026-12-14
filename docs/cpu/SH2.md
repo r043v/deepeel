@@ -196,8 +196,25 @@ bus (voir la table suivante). Les opérations absentes du tableau (pseudo-opcode
 
 En mode matériel (défaut), le bus est partagé entre les deux SH-2 et le cache
 est actif ; `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures
-ciblées. Les surcoûts VRAM ci-dessus ne s'appliquent **que** si
-`DP_SATURNUS_TAS_COMPAT` est compilé, jamais par défaut.
+ciblées.
+
+### Couche de compatibilité de relecture (valuée, jamais par défaut)
+
+Le core garde **les timings SH-2 réels** ; la compatibilité est un choix de
+construction qui remplace les coûts par opération par ceux de l'émulateur qui a
+enregistré le film :
+
+| `-DDP_SAT_COMPAT=` | profil compilé | effet |
+|---|---|---|
+| `none` (défaut) | `SAT_COMPAT_PROFILE=0` | timings matériels du tableau ci-dessus |
+| `saturnus` | `1` | 1 état par instruction + bus ; patch VRAM 28/40 et 6/2 |
+| `ymir` | `2` | `MUL.L` 3, `DMULS/DMULU` 2, `TAS.B` 4 + accès, branches 3/2 |
+| `yabause` | `3` | `MUL.L` 2, `DMULS/DMULU` 2, `TAS.B` 4, `TRAPA` 8, `RTE` 4, branches 4/2 |
+
+`DP_SATURNUS_TAS_COMPAT=ON` reste accepté comme alias de `saturnus`. Le profil
+est passé au runtime par `SAT_COMPAT_PROFILE` (définition de compilation) et
+n'est jamais choisi à l'exécution. `m0recomp` et les builds autonomes restent en
+profil 0 sauf demande explicite.
 
 ## Variations à modéliser (et état)
 
