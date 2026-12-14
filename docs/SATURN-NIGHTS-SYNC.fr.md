@@ -4559,3 +4559,25 @@ Conclusion : aucune tâche manquante à corriger dans la fenêtre ; l'avance ré
 (chargement/CD) et se propage jusqu'à la copie. Les leviers périphériques étant tous neutralisés, la suite
 demande un alignement de progression plus fin (même secteur livré au même instant) ou l'acceptation que
 l'écart de 2-3 trames est la somme de micro-différences de phase non attribuables isolément.
+
+### Alignement sur la progression CD : la copie est en aval, pas la cause
+
+Mesures `SECDELIV` + `PCHIT 0601ef40` + commandes CD, fin de chargement :
+
+| | dernier fad livré (b63) | début de copie | délai livraison→copie |
+|---|---|---|---|
+| deepeel | trame **897**, clock 415 221 983 | trame **908**, clock 420 198 951 | **10,4 trames** |
+| référence | trame **899**, t=431 313 | trame **910**, t=324 456 | **10,8 trames** |
+
+Le délai livraison→copie est quasi identique (0,4 trame d'écart) : la rafale de copie n'est pas déclenchée
+plus tôt, elle hérite du décalage de livraison (2 trames).
+
+La séquence de commandes CD (`0x51/0x52/0x53/0x61/0x62`, même PC `0606839e`/`060683a2`) le confirme : à la
+trame 880, deepeel émet déjà `0x6100` (phase 74 440) et `0x6200` (phase 129 767) alors que la référence émet
+`0x6200` en tout début de trame 880 puis `0x6100` seulement trame 882. **Deepeel a donc ~2 trames d'avance sur
+le cycle de lecture CD dès la trame 880**, alors que l'écart n'était que d'une trame au marqueur SND 800/801.
+
+L'avance est donc **cumulative** : ~1 trame gagnée entre 801 et 880, puis conservée jusqu'à la copie/tick. Ce
+n'est ni une commande CD isolée, ni une tâche sautée, ni un temps périphérique mesurable : c'est la somme de
+micro-différences de phase du cycle de chargement. L'attribuer demande une trace instruction par instruction
+sur toute la séquence, pas une comparaison par fenêtre.
