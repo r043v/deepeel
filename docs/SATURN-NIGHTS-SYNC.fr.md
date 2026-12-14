@@ -4124,3 +4124,27 @@ la tâche appelée côté deepeel n'est pas celle que Saturnus exécute à cet i
 
 Le port SF lui-même est couvert par `saturn_pad` : une écriture de `$20100063` met SF à 1 (« SF port write
 asserts busy »), ce qui fige le comportement matériel indépendamment des essais de latence.
+
+### Source d'interruption de la tâche SMPC (`0600629c`)
+
+Sonde ajoutée à `DEEPEEL_SAT_PCHIT_FETCH_TRACE` : pour `0600629c`, elle imprime les trois dernières entrées
+maîtres du journal d'IRQ (source, vecteur, niveau, horloge, PC interrompu, delta, phase). Résultat, trames 664-665 :
+
+```
+pcfetchtrace frame=664 pc=0600629c clock=303718626 pr=0600497c
+pcirq back=0 src=0 vec=64 lvl=15 clock=303716112 ipc=06007204 dt=2514 phase=410194
+pcirq back=1 src=20 vec=77 lvl=2 clock=303316436 ipc=060070a6 dt=402190
+pcirq back=2 src=1 vec=65 lvl=14 clock=303308435 ipc=0600721a dt=410191
+pcfetchtrace frame=665 pc=0600629c clock=304197286 pr=0600497c
+pcirq back=0 src=0 vec=64 lvl=15 clock=304194774 ipc=06047e24 dt=2512 phase=410194
+```
+
+La tâche est donc appelée **2 514 cycles après l'IRQ VBlank** (`src=0`, vecteur 64, niveau 15, phase 407 680),
+pas par l'IRQ SMPC (`src=7`) ni par le sprite end (`src=20`). L'IRQ `src=11` observée à la phase 416 426 arrive
+après l'entrée de la tâche et ne la dispatche pas.
+
+Comparaison : la référence écrit l'INTBACK à la phase **433 752**, deepeel vers **416 289** (entrée 410 194 +
+boucle de délai). L'écart de ~23 500 cycles est dans le travail du gestionnaire VBlank avant la tâche, pas dans
+la durée de SF. C'est ce décalage de tâche qui change l'instant où les wrappers interrogent SF, et donc le nombre
+de trames perdues ; il reste à modéliser l'ordre des tâches du gestionnaire VBlank (ou le coût maître qui le
+retarde), pas la latence SMPC.

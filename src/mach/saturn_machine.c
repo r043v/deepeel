@@ -462,10 +462,23 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
             for (unsigned i = 0; i < fn; i++) if (addr == fpc[i]) {
                 fc[i]++;
                 if (s->runtime.state.in_slave) fs[i]++; else fm[i]++;
-                if (ftrace && f >= ffrom && f <= fto)
+                if (ftrace && f >= ffrom && f <= fto) {
                     fprintf(stderr, "pcfetchtrace frame=%llu pc=%08x cpu=%u clock=%llu pr=%08x\n",
                             f, addr, s->runtime.state.in_slave ? 1u : 0u,
                             (unsigned long long)s->runtime.state.cycles, (unsigned)s->runtime.state.cpu.pr);
+                    if (addr == 0x0600629cu) {   // which interrupt brought us into the SMPC task: show the last three master entries
+                        const SaturnState *hw = &s->runtime.state;
+                        const unsigned total = hw->irqlog_total[0];
+                        for (unsigned k = 0; k < 3 && k < total; k++) {
+                            const uint8_t *e = hw->irqlog[0][(total - 1 - k) & 255u];
+                            const uint32_t clk = (uint32_t)e[0] | (uint32_t)e[1] << 8 | (uint32_t)e[2] << 16 | (uint32_t)e[3] << 24;
+                            const uint32_t ipc = (uint32_t)e[4] | (uint32_t)e[5] << 8 | (uint32_t)e[6] << 16 | (uint32_t)e[7] << 24;
+                            fprintf(stderr, "pcirq back=%u src=%u vec=%u lvl=%u clock=%u ipc=%08x dt=%lld phase=%u\n",
+                                    k, e[10], e[8], e[12], clk, ipc,
+                                    (long long)((uint64_t)s->runtime.state.cycles - clk), s->runtime.state.video_phase);
+                        }
+                    }
+                }
             }
         }
     }
