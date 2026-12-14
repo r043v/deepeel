@@ -4581,3 +4581,30 @@ L'avance est donc **cumulative** : ~1 trame gagnée entre 801 et 880, puis conse
 n'est ni une commande CD isolée, ni une tâche sautée, ni un temps périphérique mesurable : c'est la somme de
 micro-différences de phase du cycle de chargement. L'attribuer demande une trace instruction par instruction
 sur toute la séquence, pas une comparaison par fenêtre.
+
+### Appariement des commandes CD par argument : phases alignées (médiane 75 cycles)
+
+Outil `tools/saturn_cdcmd_diff.py` : reconstruit les commandes CD depuis les quatre écritures CR1..CR4
+(`DEEPEEL_SAT_CDCMD` / `REF_CDLOG`), les apparie par le **quadruplet d'arguments** (opcode, CR2, CR3, CR4)
+avec la référence la plus proche dans une fenêtre de ±3 trames, puis compare les instants absolus
+(`frame*478660 + phase`).
+
+Résultat sur la fenêtre de chargement :
+
+```
+deepeel commands: 15351   reference commands: 21050
+matched by (op,CR2,CR3,CR4) within 3 frames: 15299   unmatched deepeel: 52
+delta (deepeel - reference) median 75 cycles, min -1184563, max 1429947
+  op 0x00: n=9554 median=88
+  op 0x51: n=4448 median=80
+  op 0x61: n=218 median=-5229
+  op 0x62: n=218 median=-7450
+```
+
+Les commandes CD sont donc émises **au même instant à ~75 cycles près** (les extrêmes sont des doublons
+d'arguments apparus à plusieurs endroits du replay, pas un décalage). La conclusion précédente « cycle de
+commandes CD ~2 trames en avance à la trame 880 » venait de l'appariement par index, qui mélangeait des
+sélecteurs différents : elle est **infirmée**.
+
+La boucle de commandes CD n'est donc pas la source de l'avance cumulative ; le temps perdu/ gagné est dans le
+travail non-CD entre les commandes, et non dans l'émission ou la livraison CD.
