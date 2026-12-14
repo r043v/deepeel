@@ -4512,3 +4512,27 @@ satisfaction** qui diffère.
 
 C'est la piste chaude pour les 3 trames : aligner la latence de publication du résultat de la commande CD
 scrutée (et non la cadence des secteurs ni `Results[2]` en général, déjà mesurés).
+
+### Le poll CD attend `HIRQ.CMOK` (r3=1), et sa latence n'est pas le levier
+
+Sonde `polldbg` (masque `r3` au poll `0606837e`) + `DEEPEEL_SAT_CDCMD` / `REF_CDLOG` :
+
+- `r3 = 00000001` des deux côtés : le jeu attend **CMOK** (commande CD terminée) dans `HIRQ` ;
+- ~**156 commandes CD par trame** dans cette phase (comptage des écritures CR4) ; chaque commande est
+  suivie d'une scrutation CMOK ;
+- deepeel acquitte CMOK après `COMMAND_CYCLES = 64` cycles ; la référence facture les horloges CDB de la
+  commande (60-300 unités selon l'opcode).
+
+Essais de latence, tous sans déplacer le marqueur :
+
+| `COMMAND_CYCLES` | tick | remarque |
+|---|---|---|
+| 64 (défaut) | **909** | référence 912 |
+| 150 | 909 | inchangé |
+| 420 | 909 | inchangé |
+| 3 800 | > 1100 | charge bloquée (> 450 trames de retard) |
+
+La différence de scrutation (~2 000 polls/trame, ~56 k cycles) ne se traduit donc pas en retard de jeu dans
+cette plage : elle est vraisemblablement un **symptôme du décalage de progression** (la référence scrute plus
+longtemps parce qu'elle est à un autre point de la séquence), pas la cause. Le défaut reste à 64 cycles ; la
+sonde `DEEPEEL_SAT_CDCMD` est conservée pour la suite.
