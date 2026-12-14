@@ -4343,3 +4343,30 @@ ne décale donc pas seulement le chargeur, elle change son chemin d'exécution.
 Bilan : le temps périphérique mesurable est aligné (SF, CD, VBlank, sprite end, SMPC) ; l'avance restante de
 5-6 trames est dans l'**ordonnancement des tâches du chargeur** entre 640 et 694, pas dans un coût matériel
 isolé.
+
+### Fenêtre SF par défaut : tick 907 → 909, copie 908-909
+
+La libération de SF mesurée dans Saturnus (phase **388 268**) est maintenant appliquée par défaut aux INTBACK :
+le rapport est publié à l'échéance normale (le jeu reçoit ses données à temps), mais SF reste occupé jusqu'à la
+phase mesurée. Une nouvelle commande annule l'échéance précédente, comme le ferait le jeu qui attend SF libre
+avant d'écrire.
+
+Effet sur la séquence du chargeur, désormais alignée sur la référence :
+
+| SNDON/SNDOFF | référence | deepeel |
+|---|---|---|
+| paire 4 | 700/703 | **700/703** |
+| paire 5 | 752/801 | **750/800** |
+
+Marqueurs du rejeu 3810M :
+
+| | avant | après | référence |
+|---|---|---|---|
+| tick utile | 907 | **909** | 912 |
+| rafale de copie | 906-907 | **908-909** | 910-912 |
+
+`clock=420666399` au tick 909. Les paires `0x19/0x1a` ne sont plus compressées. L'écart restant est de 3 trames
+au tick et 2-3 à la copie, acquis après la trame 800 (la partie chargement est alignée).
+
+Fixtures : `saturn_pad` attend maintenant que SF reste occupé jusqu'à la phase de libération mesurée, puis se
+libère ; 25/25.

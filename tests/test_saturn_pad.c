@@ -22,8 +22,10 @@ int main(void)
     CHECK(s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)), "scan still busy");
     CHECK(o[0] == 0, "no early port report");
     saturn_devices_tick(s, 1);
-    CHECK(s->state.smpc[0x63] == 0 && (s->state.irq_pending & (1u << 7)),
-          "INTBACK completion clears SF and requests the SMPC IRQ");
+    CHECK((s->state.irq_pending & (1u << 7)) && s->state.smpc[0x63] && s->state.smpc_sf_until,
+          "INTBACK completion requests the SMPC IRQ and holds SF until the release phase");
+    saturn_devices_tick(s, s->state.smpc_sf_until - s->state.cycles);
+    CHECK(s->state.smpc[0x63] == 0, "SF released at the measured phase");
     saturn_mmio_write(s, base + 0x63, 1, 0, 1);           // SF port: the software holds the SMPC busy
     CHECK(s->state.smpc[0x63] == 1, "SF port write asserts busy");
     s->state.smpc[0x63] = 0;
