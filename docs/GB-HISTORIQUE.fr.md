@@ -6329,3 +6329,14 @@ comportementale de la boucle de chargement, pas une latence. Piste suivante : in
 partitions/longueurs lues et la condition de boucle. Le surcoût du décodeur (`06007200`, 92 cycles/itération
 ici contre 88) est un vrai bug de fidélité mais rend deepeel plus lent : à corriger après, sinon l'avance
 augmente. Détail et classement dans `SATURN-NIGHTS-SYNC.fr.md`.
+
+### Livraison CD : cadence identique, ordonnancement divergent (2026-12-14)
+
+Comparaison des sondes de livraison de secteurs (`REF_SECDELIV` contre `DEEPEEL_SAT_SECDELIV`) sur la fenêtre
+de chargement : 809 secteurs ici contre 785 dans la référence, mêmes gaps (0-1 trame), tous les FAD de la
+référence livrés ici (767 communs) plus 30 secteurs (`0x4ddf-0x4dfc`, trames 695-707) qu'elle ne livre jamais.
+Les mêmes plages arrivent 14-16 trames plus tôt ici (`0x253-0x262` à 668 contre 682). Le `Seek` vers `0x4ddf`
+n'est pourtant émis qu'aux trames 705-708 des deux côtés, et les deux côtés comptent 8 `Play` et 15 `Seek` :
+la vitesse de livraison est fidèle, c'est l'ordonnancement seek/play (position du drive, validation d'index,
+arrêt du flux) qui diverge, d'où les 5 699 commandes de scrutation de plus côté référence. Piste suivante dans
+`SATURN-NIGHTS-SYNC.fr.md`.
