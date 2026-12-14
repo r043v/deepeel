@@ -6113,3 +6113,53 @@ et VDP2 6 cycles pour un store (état de l'instruction compris).
 
 État : `ctest --test-dir build-nolto -R saturn` 24/24, transferts CD
 `0100` à 39 et `7500` à 224 comme avant.
+
+#### Diagnostic de la divergence à 708 : le Start de la trame 706 est manqué
+
+**Cause localisée par les sondes, pas un état CD.** La tâche qui émet le
+Play répété (`1080 4ddf ff80 0113`) est déclenchée par l'appui Start du film
+à la **trame 706** : l'`INTBACK` de Saturnus échantillonne le pad pendant
+cette trame (`f=706 phase=286664`), puis le BIOS écrit le rapport
+`0x0080` dans `060ffc54`/`060ffc56` à `f=706 t=428703`. Le bit 7 de
+`GBR+0x57` (`060ffc57`) passe alors à 1 ; la routine de service CD
+`060b98c0` emprunte `060b98e8` (`mov.w r0,@060d9092` avec `r0=0xff80`),
+appelle le polling de requête `06068e18` → `06068c38` → attente CSCT
+`0606aae4`, puis libère la requête Play (`0606af44 → 0606c218 → 0606bc0e`)
+à la trame 708.
+
+Chez m0boy, le Start est appliqué à la **trame 705** (`input frame=705
+pad=80000080`) et déjà relâché en 706 : aucun `INTBACK` n'a lieu pendant
+cette fenêtre (le dernier `cmd=10` datait de la trame 677 ; le suivant
+tombe à `frame=707 phase=77713`, avec `pad=0000`). Le rapport BIOS écrit à
+`frame=707 phase≈429k` vaut donc 0, `060ffc57` reste à 0, `060b98c0`
+prend la branche `060b98f8` (attente) et ne libère jamais la requête Play.
+m0boy reste alors sur `5100`/`0000` puis passe à `5200`/`5300`/`6100`/
+`0600`/`6200` ; la séquence `1080 4ddf ff80` et le nœud journal ne sont
+jamais atteints.
+
+**Vérification par décalage temporaire (diagnostic seulement).**
+`DP_TAS_PAD_SHIFT=2 DP_TAS_PAD_SHIFT_FROM=700` décale seulement les entrées
+autour de 706 : le Play répété `1080 4ddf ff80 0113` est alors bien émis à
+la trame 709 (référence : 708), sans autre changement. Le décalage global
+`DP_TAS_PAD_SHIFT=±1` n'est pas une correction : il déplace aussi les
+Start de 136/986 et tout le calendrier du jeu.
+
+**Écart de temps amont.** Entre le deuxième Play `12bb` et le Play `4ddf`,
+m0boy met ~612 000 cycles de plus que Saturnus (~1,28 trame) ;
+l'écart se concentre après la dernière lecture de secteur (`6200` :
+~3,82 M cycles jusqu'à `4ddf` chez m0boy contre ~3,01 M chez Saturnus,
+soit ~6,3 trames contre ~8). Les traces `PCHIT_FETCH`/`REF_PCHIT` montrent
+que les deux moteurs n'exécutent pas les mêmes volumes dans les boucles
+`06050a30`/`06050880`/`060c1680`/`060c16c0` pendant cette fenêtre (par
+exemple m0boy 18 410 passages à `06050a30` à la trame 702, Saturnus 16 091
+à `06050880` + 8 465 à `06050a30` sur la même trame ; les compteurs par
+entrée de boucle ne sont pas directement comparables sans aligner le PC
+exact de boucle). C'est cette perte de ~1,3 trame qui fait rater le Start
+d'une trame : elle reste la divergence à instruire (modèle de coût
+d'instructions/bus ou ordonnancement des tâches), le Start manqué n'en
+étant que la conséquence visible à 708.
+
+Pendant cette campagne, `saturn_cd.c` a reçu temporairement `cpu=%u` dans
+la ligne `SATURN_CD_LOG` pour vérifier que les commandes viennent du
+maître ; ce champ n'est pas nécessaire au diagnostic ci-dessus et a été
+retiré pour laisser l'arbre m0boy propre hors modifications utilisateur.
