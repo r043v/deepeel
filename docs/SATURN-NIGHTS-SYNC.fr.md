@@ -4370,3 +4370,32 @@ au tick et 2-3 à la copie, acquis après la trame 800 (la partie chargement est
 
 Fixtures : `saturn_pad` attend maintenant que SF reste occupé jusqu'à la phase de libération mesurée, puis se
 libère ; 25/25.
+
+### Après la trame 800 : où passent les 3 trames restantes
+
+Comparaison 800-932 (défaut, tick 909) :
+
+- **SNDON/SNDOFF** : deepeel 800, référence 801 — la séquence du chargeur est alignée à une trame près ;
+- **instructions maîtres 800-909** : deepeel **29,84 M** contre **33,06 M** (-3,22 M). L'écart croît
+  régulièrement : la référence exécute plus d'instructions, principalement dans les attentes matérielles ;
+- aux trames 801-804, deepeel fait ~167-182 k instructions/trame contre ~258 k pour la référence. Les deux
+  exécutent les mêmes boucles (`06068370` VDP2, `0606fd90`, `0606e600`), mais la référence y passe ~3x plus
+  d'itérations.
+
+La boucle chaude `06068370` lit un mot à **`0x25890008`**, soit `Results[2]/Results[3]` du bloc CD (pas CR1) :
+elle attend que `Results[2]` passe à `0x01`. Comptage des lectures de ce mot par trame (poll PC `0606837x`) :
+
+| trame | deepeel | référence |
+|---|---|---|
+| 801 | 533 | 688 |
+| 802 | 549 | 721 |
+| 803 | 533 | 718 |
+| 804 | 507 | 672 |
+
+Soit ~25 % d'attente en plus côté référence, insuffisant pour expliquer 3 trames. La sonde `DEEPEEL_SAT_CDRR`
+journalise maintenant la phase de chaque lecture CD (`phase=`), ce qui permettra de comparer l'instant exact de
+publication de `Results[2]` avec `REF_CDRR` (`t=`).
+
+Conclusion de l'étape : le chargement est aligné, le tick a gagné 2 trames (909), et les 3 trames restantes ne
+sont attribuables ni au SMPC, ni au CD (pacing et Results), ni aux IRQ VDP. Elles sont dans le volume
+d'attentes CPU de la boucle de chargement/gameplay après 800.
