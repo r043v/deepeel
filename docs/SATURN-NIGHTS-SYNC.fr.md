@@ -4608,3 +4608,24 @@ sélecteurs différents : elle est **infirmée**.
 
 La boucle de commandes CD n'est donc pas la source de l'avance cumulative ; le temps perdu/ gagné est dans le
 travail non-CD entre les commandes, et non dans l'émission ou la livraison CD.
+
+### Populations de commandes CD : la référence en émet 5 700 de plus
+
+`tools/saturn_cdcmd_diff.py` rapporte maintenant les populations par opcode, pas seulement les instants :
+
+| opcode | deepeel | référence | écart |
+|---|---|---|---|
+| `0x00` Get Status | 9 555 | 13 323 | **−3 768** |
+| `0x51` Get Then Delete | 4 449 | 6 361 | **−1 912** |
+| `0x61`/`0x62` | 224 | 229 | −5 |
+| total | 15 351 | 21 050 | **−5 699** |
+
+Le tampon CD est identique des deux côtés (200 blocs) et les sélecteurs de `0x51` sont les mêmes (3 quadruplets
+uniques) : la différence n'est donc ni une taille de tampon ni un argument différent, c'est le **nombre de
+lectures/scrutations** effectuées par la boucle du jeu. À ~700 cycles par commande (dispatch + attente CMOK),
+1 912 lectures de plus représentent ≈ 1,3 M cycles, soit **~2,8 trames** — l'ordre de grandeur de l'écart
+restant.
+
+C'est une divergence **comportementale** de la boucle de chargement (la référence consomme plus de secteurs et
+scrute plus souvent), pas une latence matérielle isolée. Le travail restant est de comparer les cibles/partitions
+lues (ou l'état qui conditionne la boucle) pour expliquer pourquoi le jeu émet moins de commandes chez deepeel.

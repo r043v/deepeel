@@ -73,6 +73,14 @@ def main():
     for op in sorted(byop):
         v = byop[op]
         print(f"  op 0x{op:02x}: n={len(v)} median={statistics.median(v):.0f} min={min(v)} max={max(v)}")
+    # Command populations: a large count difference is a behavioural divergence, not timing.
+    import collections
+    dc = collections.Counter(k[0] >> 8 for _, k in d)
+    rc = collections.Counter(k[0] >> 8 for _, k in r)
+    print("opcode populations (deepeel - reference):")
+    for op in sorted(set(dc) | set(rc)):
+        if dc[op] != rc[op]:
+            print(f"  op 0x{op:02x}: deepeel {dc[op]:6d}  reference {rc[op]:6d}  diff {dc[op]-rc[op]:+d}")
     return 0
 
 if __name__ == '__main__':
