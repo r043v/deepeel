@@ -96,6 +96,17 @@ mais de façon non monotone (11 casse le boot) : ce ne serait pas un modèle,
 seulement un ajustement. Ce qui reste à faire est donc de comprendre cette
 divergence CPU/ordonnanceur, pas de régler un curseur.
 
+**Sondes instruction par instruction (ajoutées, travail en pause).**
+`REF_INSTR` (référence) et `DEEPEEL_SAT_INSTR=TRAME:PC_MIN:PC_MAX` (deepeel)
+journalisent `pc0 pc1 d=<cycles>` pour chaque instruction d'une plage. Premier
+relevé sur la trame 530, boucle `0600704c`–`060070b2` : les opcodes coûtent
+**1 à 3 cycles** pièce dans le delta mesuré, et l'écart de **13 cycles par
+tour** n'apparaît pas dans ces deltas. Il est donc dans les temps d'attente
+mémoire (`extra_cycles`) et leur vidage (`owed`)/l'ordonnancement, pas dans le
+tableau d'opcodes. La prochaine reprise doit instrumenter ce vidage, puis
+décider si la correction est matérielle (m0boy) ou une compensation de replay
+(couche TAS).
+
 **Reste : ~16 trames d'avance**, créées pendant `12c7`, à traiter côté CPU
 (boucle `060070xx`, accès WRAM haute/SCSP) et non côté seek ni drive. Le
 second Play reste à sa place (707 contre 708).
