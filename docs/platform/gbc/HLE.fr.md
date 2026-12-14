@@ -316,6 +316,16 @@ CGB), de la variante et des entrées : il doit être **calculé**.
    §Variantes sans animation), les cartouches DMG refusées (branche non
    mesurée).
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
+   **Ampleur mesurée (14/12 nuit)** : le boot CGB complet sur Crystal fait
+   **1 143 516 instructions, 13 046 680 cycles, 186 trames, ~541 000 accès
+   bus** (l'écriture du logo en VRAM attribute map + fondu des palettes
+   LCD + échantillonnage du clavier) — deux ordres de grandeur au-dessus des
+   quatre variantes en une trame ; l'entrée seule (mode CGB : `$FF70=2`,
+   `BGP=$FC`, pointeur HRAM, canaux audio avec forme d'onde `FF30-3F`) est
+   déjà relevée dans `--log`. À attaquer par phases : (a) l'entrée, (b) la
+   boucle d'écriture du logo (des `ldh (c),a` en rafale à cadence fixe),
+   (c) le fondu (écritures `FF68/FF69` par trame), (d) le clavier
+   (`FF00` rangée par rangée), (e) la branche DMG.
 7. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
    dès qu'une image est disponible ; en attendant la variante est
    reconnue par empreinte et refuse proprelement.
