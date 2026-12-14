@@ -48,7 +48,7 @@ Saturnus) :**
   (référence : 708, deux trames après le premier Play). C'était le verrou
   décrit dans les reprises précédentes ; il a disparu sans forcer aucun
   drapeau.
-- Le premier `4ddf` part à 674 (référence 706), la séquence CD complète est
+- Le premier `4ddf` part à 682 (référence 706), la séquence CD complète est
   désormais en avance et non plus en retard.
 
 | Play (FAD, secteurs) | Référence | Deepeel |
@@ -58,30 +58,47 @@ Saturnus) :**
 | `00aa` (5) | 498 | 497 |
 | `12bb` (12) | 504 | 503 |
 | `12c7` (171) | 524 | 524 |
-| `1372` (25) | 619 | 598 |
-| `0b16` (16) | 644 | 622 |
-| `0253` (16) | 679 | 649 |
-| `12bb` (12) | 693 | 661 |
-| `4ddf` (315) | 706 | 674 |
+| `1372` (25) | 619 | 606 |
+| `0b16` (16) | 644 | 630 |
+| `0253` (16) | 679 | 657 |
+| `12bb` (12) | 693 | 669 |
+| `4ddf` (315) | 706 | 682 |
 | `4ddf ff80` (repeat) | 708 | 707 |
 | `1d8f` (78) | 752 | 747 |
 
-- **Initialisation d'affichage : trame 896** (référence 918) au lieu de
-  **1195**. Tick de tâches (`060d2880`) : **890** (référence 912) au lieu de
-  1199. L'écart passe de **+277 trames** à **−22 trames**.
+- **Initialisation d'affichage : trame 902** (référence 918) au lieu de
+  **1195**. Tick de tâches (`060d2880`) : **895** (référence 912) au lieu de
+  1199. L'écart passe de **+277 trames** à **−16 trames**.
 - HIRQ/CR1 : plus de blocage dans `SEEK` ; le jeu enchaîne le second Play puis
   `Pause` (`11ff`) comme la référence.
 
-**Reste : 22 trames d'avance.** Elles se créent presque toutes entre `12c7`
-et `1372` : la référence met **95 trames** à consommer 171 secteurs, deepeel
-**74** (2,3 secteurs/trame contre 1,8). Le débit du bloc CD est correct
-(150 secteurs/s), mais le jeu consomme le flux plus vite chez deepeel. Le
-transfert par le port de données a reçu son prix A-bus CS2 (8 cycles par accès
-16 bits, une lecture CPU comptant deux accès), ce qui a rapproché la séquence
-d'une trame mais ne suffit pas : la piste restante est la **cadence CPU/BIOS**
-du traitement par secteur (accès WRAM et bus), pas le seek ni le port CD. Le
-second Play, lui, est à sa place (707 contre 708) et l'ordre tick → init
-d'affichage est conservé (6 trames d'écart chez deepeel, 6 chez la référence).
+**Instrumentation du flux `12c7` (14 déc.).** Le drive n'est pas le goulet :
+côté référence, les 171 secteurs sont livrés de la trame **527 à 595**
+(**2,48 secteurs/trame**, soit 150 secteurs/s), exactement le débit de
+deepeel. Le jeu, lui, met **95 trames** (524→619) contre **82** chez deepeel
+(524→606) : c'est bien le **temps CPU par secteur** qui diffère.
+
+La boucle chaude de cette phase est `06007052`–`060070b6` (PC référence ;
+`0600704c` chez deepeel, qui pointe l'instruction courante et non la
+suivante) : elle traite une petite structure en WRAM haute (`060671a4`,
+`060671b8`, `060671bd`) et lit un registre SCSP (`05a0e666`) à chaque tour.
+Mesure `REF_LOOPTS` / `DEEPEEL_SAT_LOOPTS` : **64 cycles par tour** chez la
+référence, **51** chez deepeel.
+
+Correctif matériel (m0boy `be52b0a`) : la lecture SCSP paie ses **24 cycles**
+d'attente A/B-bus, comme les autres cibles lentes. Effet mesuré : init
+d'affichage 896 → **902**, tick 890 → **895**, `1372` 598 → **606**. Le prix
+d'**écriture** SCSP (19 cycles chez Saturnus) n'est pas appliqué : sur ce
+driver sonore il fait basculer la séquence de boot de 230 à 403 trames, ce qui
+montre un écart de modèle plus profond que la seule attente de bus. Les valeurs
+intermédiaires (7, 9, 10) rapprochent encore (`1372` 613–616, init 910–914)
+mais de façon non monotone (11 casse le boot) : ce ne serait pas un modèle,
+seulement un ajustement. Ce qui reste à faire est donc de comprendre cette
+divergence CPU/ordonnanceur, pas de régler un curseur.
+
+**Reste : ~16 trames d'avance**, créées pendant `12c7`, à traiter côté CPU
+(boucle `060070xx`, accès WRAM haute/SCSP) et non côté seek ni drive. Le
+second Play reste à sa place (707 contre 708).
 
 **Contrôles.** `ctest --test-dir build-nolto -R saturn` : **19/19**.
 
