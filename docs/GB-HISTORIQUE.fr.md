@@ -6341,3 +6341,25 @@ Ce qui diverge est l'**instant d'émission des commandes par le jeu** : écart n
 conséquence (Play arrivé 18 trames tôt, interrompu par le seek suivant). Conclusion : pas de correctif
 « lecture CD » à mettre dans le modèle matériel ; le temps est gagné dans le travail CPU du chargeur entre
 les commandes. Un réglage non matériel irait dans la couche de compatibilité TAS, jamais dans le défaut.
+
+### SH-2 : tableau de timing instruction par instruction (2026-12-14)
+
+`docs/cpu/SH2.md` compile pour les 125 opérations du SH7604 la forme
+désassemblée, l'encodage exact (`valeur / masque`, dérivé du tableau de
+décodage de Saturnus), et les cycles CPU de notre core face à **trois
+oracles** : Saturnus (1 état + bus), Ymir (coût par opération + `AccessCycles`)
+et Yabause (`sh->cycles += N` par opcode). L'ensemble valide est vérifié :
+53 752 opcodes sur 65 536, 11 784 invalides, identiques au décodeur de
+référence.
+
+Le core facture maintenant `MUL.L` 3 états (Ymir ; Yabause 2), `DMULS.L`/
+`DMULU.L` 2, `TAS.B` 4 (+ bus), et les branches conditionnelles différées
+3/2 états (slot inclus) au lieu de 2/1. Sur la sonde de tick 3810M, l'horloge
+passe de 415 147 267 à 415 161 143 cycles à trame égale.
+
+Règle ajoutée à `AGENTS.md` et au document : **un patch ancien est
+possiblement faux** — un correctif de fidélité réel peut n'être qu'un
+bidouillage partiel du même problème ou un effet de bord, à réexaminer avec
+les oracles. Constat immédiat : le tick documenté à 909 ne se reproduit plus
+(897, `clock=415161143` contre `420666399`) : un patch intermédiaire a déplacé
+la chronologie sans revalidation, il est désormais traité comme suspect.

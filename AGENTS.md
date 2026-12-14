@@ -36,6 +36,12 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   (`exec_wram_rom`) : le code copié puis exécuté en WRAM est du code de la ROM.
 - Un changement visible dans les rapports ou la fenêtre incrémente la version
   dans `CMakeLists.txt` (projet) ou est noté dans `docs/GB-HISTORIQUE.fr.md`.
+- **Un patch ancien est possiblement faux.** Patcher un problème de fidélité
+  réel implique qu'un ancien patch n'était peut-être qu'un bidouillage partiel
+  du même problème, ou un effet de bord : avant de conserver, d'empiler ou de
+  généraliser un correctif, le réexaminer avec les oracles (Saturnus, Ymir,
+  Yabause, la doc matérielle) et vérifier qu'il reproduit encore ses mesures.
+  Table de référence : `docs/cpu/SH2.md`.
 - Les nombres produits sur ROMs réelles sont des observations de l'outil
   (machine concrète, RAM à zéro, registres événementiels statiques) — pas des
   mesures de matériel. Ne pas les présenter comme telles.
