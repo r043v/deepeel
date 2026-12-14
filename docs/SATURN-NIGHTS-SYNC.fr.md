@@ -4326,3 +4326,20 @@ pcfetch frame=907 0601ef40=22  0600d4d0=384  0601ef44=1884
 
 Tick **907**, copie **906-907**. Les phases d'IRQ VDP1/VDP2 ne sont donc pas la cause de l'avance : elles sont
 maintenant alignées à quelques dizaines de cycles près.
+
+### Travail CPU/jeu : l'avance naît entre les trames 640 et 694
+
+Comparaison `DEEPEEL_SAT_ICOUNT` / `REF_ICOUNT` sur 655-710 : deepeel exécute **12,90 M** instructions maîtres
+contre **15,14 M** pour la référence, soit **-2,24 M**. L'écart se creuse pendant la séquence du chargeur :
+la paire SNDON/SNDOFF 524/638 est identique des deux côtés, puis la suivante tombe à 694/696 chez deepeel
+contre 700/703 dans la référence — **6 trames d'avance acquises entre 640 et 694**.
+
+Les séquences de commandes sont les mêmes (paires `0x19/0x1a` + INTBACK), mais deepeel les compresse : la
+première partie du chargeur tient en ~54 trames au lieu de ~60. Avec SF allongé, cette première partie
+s'aligne exactement (701/704 contre 700/703) mais la suite ne revient jamais : la remise à zéro de la trame 752
+n'apparaît pas, même en limitant l'extension SF aux trames < 720 (aucun tick utile avant 932). L'extension SF
+ne décale donc pas seulement le chargeur, elle change son chemin d'exécution.
+
+Bilan : le temps périphérique mesurable est aligné (SF, CD, VBlank, sprite end, SMPC) ; l'avance restante de
+5-6 trames est dans l'**ordonnancement des tâches du chargeur** entre 640 et 694, pas dans un coût matériel
+isolé.
