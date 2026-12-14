@@ -4468,3 +4468,25 @@ frontière de **progression** (même bloc décompressé, même lecture CD), ce q
 pas.
 
 L'outil est maintenant en place ; la comparaison exacte exige des bornes de progression, pas de trame.
+
+### Une itération du décodeur : 92 cycles chez deepeel, 88 dans la référence
+
+Trace de `06007200` (entrée de la boucle de décompression) avec l'horloge, trames 800-803, et distribution des
+deltas entre deux entrées consécutives :
+
+| | hits | médiane | mode | second mode |
+|---|---|---|---|---|
+| deepeel | 3 094 | **92** | 92 (1 922×) | 231 (77×) |
+| référence | 3 370 | **88** | 88 (2 003×) | 217 (105×) |
+
+Deepeel paie donc **4 cycles de plus par itération** (et +14 sur le second mode). C'est une divergence
+d'instruction réelle, mais elle va dans le **mauvais sens** pour l'avance : à données égales, deepeel devrait
+être plus lent. Corriger ce surcoût rendrait deepeel encore plus en avance : ce n'est pas la cause des 3 trames,
+et il faudra le corriger *après* avoir trouvé la source de l'avance (sinon on l'aggrave).
+
+La référence compense par davantage de travail dans la fenêtre (3 370 entrées contre 3 094 sur les mêmes
+trames), ce qui confirme que la fenêtre par trame capture un décalage de progression, pas un coût.
+
+Conclusion : l'avance résiduelle vient d'un **temps perdu par la référence ailleurs** (attente non modélisée),
+pas d'un coût d'instruction deepeel trop faible. Le surcoût de 4 cycles/itération du décodeur est un bug de
+fidélité à corriger séparément, une fois la source de l'avance identifiée.
