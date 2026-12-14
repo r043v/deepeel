@@ -1,5 +1,9 @@
 # Plateforme Game Boy
 
+L'état actuel de la plateforme, sa référence matérielle et le chantier du boot
+ROM simulé (HLE) sont tenus dans [`platform/gbc/`](platform/gbc/README.fr.md) :
+ce fichier reste l'étude générale et l'historique.
+
 L'outil de désynchronisation propose un profil SNES BizHawk 2.5.2
 Libsnes avec RAM initiale aléatoire et repère VBlank à la ligne 225.
 Voir [le rejeu SNES](DESYNC.fr.md#pilote-externe-et-rejeu-snes).

@@ -1,0 +1,294 @@
+# GB/GBC — boot ROM simulé en haut niveau (HLE)
+
+Document de travail et de reprise. Objectif, oracles, ce que les boot ROM
+font vraiment (relevé), conception retenue, plan, questions ouvertes.
+Tout ce qui suit est **observation de l'outil** sauf mention contraire.
+
+## Objectif
+
+Remplacer les boot ROM par du code natif pour que **plus aucun fichier boot
+ROM ne soit nécessaire**, dans deepeel et dans les cibles de m0boy.
+
+Cahier des charges (propriétaire, 14/12) :
+
+1. toutes les variantes : DMG Rev 0/1, MGB, CGB Rev 0/1, AGB, chacun en
+   mode CGB et en mode DMG ;
+2. variante détectée automatiquement d'après la ROM ou le TAS ;
+3. **aucun état gelé** : ce n'est pas un dump de fin de boot rejoué
+   (c'est ce que font `neogeo_bios_boot.h` et `saturn_hle_seed`), c'est le
+   **programme** du boot ROM, réécrit ;
+4. **tout** ce que fait le boot ROM est fonctionnel : état de passation,
+   cas d'échec (somme de contrôle, logo), pauses et trames consommées,
+   lecture du clavier pendant le boot (choix de palette), mémoire laissée ;
+5. un maximum est **shunté vers le natif** : le boot ne compte plus des
+   millions d'instructions interprétées, il pose son résultat et avance
+   l'horloge au cycle exact.
+
+Contrat de fidélité : à la première instruction de la cartouche, la machine
+HLE est **identique octet pour octet** à la machine qui a exécuté le vrai
+boot ROM (registres, VRAM, OAM, HRAM, WRAM, E/S, palette, état interne de
+l'APU, compteur de cycles, numéro de trame).
+
+## Oracles (développement seulement — jamais dans le dépôt)
+
+| fichier | variante |
+|---|---|
+| `~/dev/m0boy/roms/gb/[BIOS] Nintendo Game Boy Boot ROM (World) (Rev 1).gb` | DMG Rev 1 |
+| `~/dev/m0boy/roms/cgb/[BIOS] Nintendo Game Boy Color Boot ROM (World) (Rev 1).gbc` | CGB Rev 1 |
+| `~/dev/BizHawk/src/BizHawk.Emulation.Cores/Resources/{dmg,cgb,agb}_boot.rom.zst` (`zstd -d`) | DMG sans animation, CGB sans animation, AGB |
+| `…/Resources/sameboy_{dmg,cgb,agb}_boot.rom.zst` | boot ROM libres de SameBoy |
+
+Cartouches : `~/dev/m0boy/roms/gb`, `~/dev/m0boy/roms/cgb`. Sources
+indépendantes pour trancher : Pandocs (*Boot ROM state*, *CGB boot ROM
+palettes*), le désassemblage public du boot ROM CGB, SameBoy, Gambatte,
+VBA-rr (`docs/GB-VBARR.fr.md`).
+
+## Protocole d'oracle (à reconstruire comme `deepeel desync gb-boot`)
+
+Principe du traceur temporaire (C, hors dépôt) : ouvrir la machine
+(`dp_mach_open`, `dp_mach_set_rom`, `dp_mach_reset`), lancer le boot ROM
+(`dp_mach_start_cgb_bios` pour la CGB ; pour la DMG, copier les 256 octets
+dans la page basse de la ROM, registres à zéro, `Z=1`, et rendre la page
+basse à la cartouche dès que pc atteint `$0100`), attacher les crochets
+`dp_mach_attach` et consigner :
+
+- chaque écriture CPU : `cycle, pc, adresse, valeur` ;
+- chaque lecture dans `$0000-$0FFF`, `$8000-$FFFF` ;
+- la première exécution avec `pc = $0100` : registres, cycle, trame, nombre
+  d'instructions, puis coupe (`DP_CUT_QUIT`) ;
+- l'ensemble des `pc` exécutés (pour ne lister que le code réellement
+  parcouru) ;
+- les images finales : VRAM (banque 0 et 1), OAM, HRAM, E/S, IE, WRAM.
+
+Le listing du code exécuté se fait avec le désassembleur SM83 de deepeel
+(`dp_isa_sm83()->disasm` et `length`), restreint aux `pc` consignés.
+
+Douze traces prises le 14/12 (DMG Rev 1 ×2 cartouches, DMG BizHawk ×2,
+CGB Rev 1 mode CGB ×2, CGB Rev 1 mode DMG ×1, CGB BizHawk ×2, AGB ×2) :
+résultats dans [MATERIEL.fr.md](MATERIEL.fr.md) §État à la passation.
+
+## Ce que font les boot ROM (relevé)
+
+### DMG Rev 1 (256 octets, tout le programme)
+
+Séquence, du désassemblage exécuté :
+
+1. `SP=$FFFE`, `A=0` (`F=$10`), BC=DE=HL=0 ; VRAM `$9FFF→$8000` à zéro
+   (écrit via l'écho `$9FFF`…, 5 285 écritures, cycles 32→229 380).
+2. Audio : `NR52=$80`, `NR11=$80`, `NR12=$F3`, `NR25=$F3`, `NR24=$77` ;
+   `BGP=$FC`.
+3. Logo : pour chacun des 48 octets de `$0104-$0133`, deux rangées de tuile
+   sont écrites en `$8010+4n` et `$8010+4n+2` (plan bas, plan haut nul).
+   La transformation passe par `rl c`/`rla` enroulés (`$0095-$00A7`) :
+   **un octet sur quatre donne zéro, l'ordre des nibbles n'est pas
+   l'ordre naïf** (tuile 0 = `F0 F0 FC FC FC FC 00 00` pour `CE ED 66 66`).
+   À recopier de l'algorithme, pas à deviner : question ouverte n° 1.
+4. Tuile « ® » : 8 octets **internes au boot ROM** (`$00D8-$00DF`, dans le
+   désassemblage `ce 66 66 cc 0b 03 73 00…` sont les données logo) écrits
+   en plan haut `$8010+…` — en fait `$8190-$819E`. Ces octets sont une
+   donnée du boot ROM, pas de la cartouche : le HLE les porte
+   (8 octets de glyphe, même statut que le logo déjà présent dans
+   l'en-tête).
+5. Carte : tuiles `$19` en `$9910`, puis `$18`…`$01` en `$990F→$9901`,
+   `$00` en `$9900` ; `SCY=$64`, `LCDC=$91`.
+6. Défilement : `SCY` passe de `$64` à `$00` en 100 pas, puis revient en
+   32 pas de `$20` → 132 pas au total. **Pas de longueur 140 7xx ou
+   210 4xx cycles (2 ou 3 trames)**. Les deux notes du « ding » sont
+   écrites au milieu (`NR13/NR14 = $83/$87` puis `$C1/$87`).
+   Attente : scrutation de `LY` (`$FF44`) jusqu'à `$90`, boucles `E=2`,
+   `C=$0C`. 724 864 lectures de `LY` au total.
+7. Contrôle : logo de l'en-tête comparé à la copie du boot ROM
+   (`$00E0-$00EF`), somme de contrôle `$134-$14C` ; à la passation
+   `A=01, F=Z, BC=$0013, DE=$00D8, HL=$014D` ; `$FF50=$01`.
+
+Questions ouvertes sur le DMG :
+
+1. algorithme exact des rangées de tuile (point 3) ;
+2. **chronologie des 132 pas** : la boucle `C=$0C` (12 tours à 40 cycles =
+   480 cycles) ne tient pas dans une ligne de `LY=$90` (456 cycles), et
+   pourtant un pas dure 2 à 3 trames pour `E=2` itérations. Le modèle de
+   coût à écrire doit reproduire l'alternance 2/3 trames observée ;
+3. les deux phases (100 pas, puis 32) ont-elles le même pas ?
+
+### DMG sans animation (BizHawk `dmg_boot.bin`)
+
+Même initialisation (VRAM, audio, `BGP`), `LCDC=$91` très tôt, attente
+`LY=$98` puis `LY=$00`, `A=0…$10`, pas de défilement, pas de ding ;
+passation en 1 trame à 70 704 cycles.
+
+### CGB Rev 1 (2304 octets), mode CGB — chronologie relevée (Crystal)
+
+| cycles | phase |
+|---|---|
+| 44–624 | `SVBK=$02`, `BGP=$FC`, audio (idem DMG) + WAVE `00 FF`×4 |
+| 704–608 112 | VRAM banque 1 `$8000-$9FFF` à zéro (20 480 écritures) |
+| 344 852–348 668 | OAM `$FE00-$FE9F` à zéro |
+| 348 716–377 676 | logo `$0104-$0133` comparé à la copie du boot ROM, résultat en HRAM `$FF80-$FFAF` |
+| 378 316–378 652 | tuile « ® » : 4 rangées en plan haut `$8190-$819E` |
+| 639 068–608 112… | zone de travail WRAM `$D800-$DB7F` remplie (attributs BG, palettes) |
+| 641 052–… | palettes : `BCPS=$80`, 6 848 écrits `BCPD` ; `OCPS=$80` |
+| 698 840 | `VBK=1`, `LCDC=$91` : écran allumé |
+| 698 976–~12 915 000 | **attente longue** : 486 135 scrutations de `IF` (`$FF0F`), palettes (`BCPS/BCPD`) réécrites 107 fois : le fondu ; stack du logo animé ( `$FFF2-$FFFD`) |
+| ~10 244 924 | seconde lecture du logo ; contrôle de l'image (`$D840+`) |
+| ~10 258 000… | animation du logo (pile `$0334-$0353`) ; lectures d'en-tête `$0134-$014D` |
+| 12 985 000 | checksum d'en-tête (`$0134-$014D`) |
+| 12 987 820–13 053 888 | lectures clavier (`P1` = `$30/$20/$10`) pour le choix de palette ; passe en mode DMG éventuel ; `$FF70=$00` ; `$FF50=$11` |
+
+Le découpage fin de la zone 698 976–12 915 000 reste à faire (question
+ouverte n° 4). À la passation : `A=11, F=$00, BC=$0000, DE=$FF56,
+HL=$000D`.
+
+### CGB Rev 1, mode DMG (cartouche DMG)
+
+Même boot que le mode CGB jusqu'à la phase de palette ; la passe du boot
+en mode DMG lit la palette en VRAM banque 1 (`$98B2`, 1 395 lectures),
+attributs et palette construits depuis l'en-tête (hash du titre
+`$0134-$0143`) ; passation avec `BC=$4600`, `DE=$0008`, `HL=$007C`.
+
+### AGB (mode GB de la GBA)
+
+Boot court : `BC=$0100` (mode CGB), `BC=$0000` (mode DMG), `DE=$0008`,
+`HL=$007C`, pas de son, 1 trame.
+
+### Lectures du clavier pendant le boot CGB
+
+Trois lectures de `P1` (`$30`, `$20`, `$10`) sont faites en fin de boot
+CGB Rev 1. Elles décident du choix de palette (combinaisons de boutons
+pour les jeux DMG) et du mode « palettes d'objets » (haut ou A tenu).
+Le HLE doit échantillonner le film **à ces cycles-là**.
+
+### Cas d'échec
+
+Somme de contrôle fausse : boucle `jr nz,$00EC` éternelle (CGB Rev 1).
+Le HLE doit se comporter de même (jamais de passation) et le signaler.
+
+## Conception retenue
+
+### Forme
+
+Un module C pur, dans deepeel, lié à la machine par l'API `DpMach`
+(`api->wr`, `api->vram`, `api->wram`, `api->io`, `api->hram`, registres
+`gbl_cpu_t`) : `src/platform/gb/gb_boot_hle.[ch]`. Rien dans les firmwares
+m0boy (pas de coût flash sur META/Pokitto) tant que le portage n'est pas
+fait ; voir §Architecture.
+
+```c
+typedef enum { DP_GB_BOOT_DMG0, DP_GB_BOOT_DMG1, DP_GB_BOOT_MGB,
+               DP_GB_BOOT_CGB0, DP_GB_BOOT_CGB1, DP_GB_BOOT_AGB,
+               DP_GB_BOOT_COUNT } DpGbBoot;
+/* identification : SHA-1 d'une image (BK2, fichier), en-tête de ROM */
+int  dp_gb_boot_from_sha1(const uint8_t sha1[20]);
+int  dp_gb_boot_from_header(const uint8_t *rom, size_t size);
+/* le programme du boot ROM, exécuté nativement jusqu'à la passation
+   (ou au verrouillage) ; 0 = passation, 1 = verrouillé, <0 = impossible */
+int  dp_gb_boot_hle(DpMach *m, int variant, const uint8_t *rom, size_t size,
+                    const DpGbBootInput *in, DpGbBootInfo *out);
+```
+
+### Principes
+
+1. **Un script natif à horodatage.** Le boot est une suite d'actions
+   (écrire un registre, remplir une zone, poser des tuiles, jouer une
+   note, échantillonner le clavier) portant chacune un **cycle**. Le HLE
+   exécute les actions dans l'ordre en posant `cpu->cyc` à l'horodatage
+   avant chaque effet, pour que les organes à base de temps (APU, timer,
+   PPU) avancent comme dans le vrai boot.
+2. **Les horodatages se calculent**, ils ne se tabulent pas : coût fixe
+   par instruction pour les boucles de copie, formules pour les attentes
+   (première scrutation qui voit `LY=valeur` ou `IF & bit`), le tout
+   calé sur les traces. Les cas où une formule dépend de la ROM (durée du
+   boot CGB) sont couverts par un balayage de toutes les cartouches.
+3. **Les données viennent de la cartouche** (logo de l'en-tête, titre,
+   somme de contrôle, drapeau CGB) ou sont des **petites constantes du
+   boot ROM** (le glyphe « ® », 8 octets ; les tables de palette intégrée
+   et d'attributs, qui sont des données de Nintendo **contenues dans le
+   boot ROM** : question ouverte n° 5 sur leur statut).
+4. **Échecs fonctionnels** : logo ou somme invalide → même verrouillage
+   que la console, signalé, jamais de passation silencieuse.
+5. **Rendu et trames** : le boot consomme ses trames (335 en DMG, 186 en
+   CGB) pour que le film reste aligné (les entrées des trames de boot
+   sont lues aux mêmes cycles). L'animation (défilement, fondu) peut être
+   produite nativement à la demande (écran de la trame N calculé depuis
+   la chronologie) sans émuler une seule instruction : c'est le
+   « shunt vers le natif ».
+
+### Pourquoi pas un état figé
+
+Les HLE existants (`neogeo_bios_boot.h`, `saturn_hle_seed`) figent l'état
+de fin de boot : ils ne suivent pas une ROM, un modèle ou un bouton
+pressé. Ici, l'état dépend de la cartouche (logo, titre, sommes, drapeau
+CGB), de la variante et des entrées : il doit être **calculé**.
+
+## Plan
+
+1. **Outil** `deepeel desync gb-boot ROM... --bios F [--variant V]` :
+   exécute le vrai boot ROM jusqu'à la passation, puis le HLE sur une
+   machine neuve, écrit deux enregistrements DSY (domaines : `regs`,
+   `clock`, `vram0`, `vram1`, `oam`, `hram`, `io`, `ie`, `wram`, et l'état
+   sérialisé complet), et appelle `dp_dsy_compare` : premier domaine et
+   premier octet divergents. C'est l'outil qui rend chaque étape du HLE
+   vérifiable sans trace manuelle, et le moyen pour `desync` de « trouver
+   seul » ce qui a été inversé à la main. Fichier neuf
+   (`src/core/desync_gbboot.c`), deux lignes dans `cmd_desync`.
+2. **DMG Rev 1 / MGB** : phases 1-7, horodatage calé (questions 1-3).
+3. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB).
+4. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
+5. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
+   dès qu'une image est disponible ; en attendant la variante est
+   reconnue par empreinte et refuse proprelement.
+6. **Détection** : `dp_tas` (SHA-1 `GBC_Firmware_World` du BK2, drapeau
+   `GBACGB`) ; sans film, d'après l'en-tête (`$143`) : DMG-only → DMG,
+   compatible CGB → CGB, et un choix explicite `--bios-hle VARIANTE`.
+7. **Branchement** : `gb_tas_tune` (`src/mach/gb_machine.c`) appelle le
+   HLE au lieu de `dp_mach_start_cgb_bios` ; la recherche de fichier
+   (`dp_tas_find_cgb_bios`) devient inutile ; l'exploration et le rejeu
+   démarrent à la passation ; `--bios` garde le vrai boot ROM comme
+   référence (différentiel).
+8. **Balayage** : toutes les cartouches de `~/dev/m0boy/roms/{gb,cgb}` ×
+   variantes disponibles, zéro divergence ; test `ctest` (`test_gb_boot_hle`)
+   qui s'inactive quand les oracles sont absents.
+9. **Portage architecture** (§ ci-dessous), version, historique, mise à
+   jour de ces fichiers.
+
+## Questions ouvertes
+
+1. Algorithme exact des rangées de tuile du logo (DMG `$0095-$00A7`) :
+   recopier les `rl`/`rla` fidèlement, vérifier par l'image VRAM finale.
+2. Chronologie des 132 pas du défilement DMG : modèle de coût à trouver
+   (alternance 2/3 trames observée, inexpliquée par la lecture seule).
+3. Découpage exact de l'attente CGB (698 976 → ~12 915 000) : 486 135
+   scrutations de `IF`, 107 réécritures de palettes ; quelles boucles
+   attendent quoi, et d'où vient l'écart de 328 cycles entre deux ROM.
+4. Cartouches à sommes ou logo invalides : quel état laisse le boot CGB
+   avant de verrouiller ? (relever).
+5. Statut des **tables de données du boot ROM CGB** (palette intégrée
+   par hash de titre, attributs BG) : données de Nintendo, à ne pas
+   recopier telles quelles. Option : les **recalculer** depuis ce que le
+   boot ROM fait (hash du titre → index) et ne porter que le résultat
+   fonctionnel, ou documenter la limite. À trancher avec le propriétaire.
+6. DMG Rev 0 et CGB Rev 0 : aucun oracle disponible sur la machine.
+7. Correspondance exacte du nom `GBC_Firmware_World` (BizHawk) avec une
+   des images ci-dessus (la table de fermetures de BizHawk n'a pas été
+   trouvée sur cette machine).
+8. Le HLE doit-il aussi tourner **dans les firmwares m0boy** (META,
+   Pokitto, PC) pour que les jeux recompilés démarrent sans boot ROM ?
+
+## Architecture : ce qui n'est pas mainline en GB/GBC
+
+Mainline (Saturn, Neo Geo, GP32, MSX, NES…) : la machine vit dans
+m0boy `targets/<console>/runtime/`, son pont dans deepeel
+`src/mach/<console>_machine.c`, son profil dans `src/profiles/<console>.c`,
+ses réglages de compatibilité **dans l'arbre** (`SAT_COMPAT_PROFILE`), le
+HLE de BIOS dans la runtime m0boy (`neogeo_bios_hle.c`, `gp32_hle.c`).
+
+| écart GB/GBC | état actuel | portage |
+|---|---|---|
+| réglages de synchronisation | patch de construction `cmake/m0boy-tas-compat.patch` (73 hunks) appliqué à une **copie** du runtime | porter les hunks dans l'arbre m0boy, retirer `PATCH` |
+| boot ROM CGB | échange de pages `memcpy` dans `dp_mach_map_cgb_bios` (`src/mach/m0boy.c`), image portée par `DpTas` | HLE `gb_boot_hle.c` ; le vrai boot ROM seulement comme référence |
+| recherche du boot ROM | `dp_tas_find_cgb_bios` fouille `DP_FIRMWARE_DIR` | supprimée avec le HLE |
+| commande | `deepeel ROM` générique, pas de `deepeel gb …` | à évaluer (les autres consoles ont `deepeel <console> play/explore`) |
+| runtime | `targets/meta/runtime/gbl_*` (nommée d'après la META, partagée avec Pokitto) | inchangé : c'est la maison historique et partagée de la machine GB |
+
+Attention : `../m0boy/CMakeLists.txt` et `targets/{neogeo,saturn}` sont
+modifiés (non commités) par une autre session au moment de ce relevé ;
+`src/core/desync_run.c` et `desync_watch.*` aussi dans deepeel.
