@@ -306,11 +306,15 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 3. ~~**DMG Rev 1 / MGB**~~ **fait (14/12)** — toutes les cartouches DMG de
    `~/dev/m0boy/roms/gb` identiques sur tous les domaines, `state` compris
    (§État du HLE DMG).
-4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB) : **AGB fait
-   (14/12 au soir)** — les 17 cartouches de `~/dev/m0boy/roms/{gb,cgb}` sont
-   identiques au boot AGB réel en mode CGB **et** en mode DMG
-   (`--hle agb --dmg-mode`), `state` compris (§État du HLE AGB) ; les deux
-   « sans animation » ne sont pas commencés.
+4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB) : **fait
+   (14/12 nuit)**, à un octet près — **AGB** : les 17 cartouches de
+   `~/dev/m0boy/roms/{gb,cgb}` identiques au boot AGB réel en mode CGB
+   **et** en mode DMG (`--hle agb --dmg-mode`), `state` compris (§État du
+   HLE AGB) ; **DMG sans animation** (`--hle dmg-noanim`) : les 17
+   identiques ; **CGB sans animation** (`--hle cgb-noanim`) : toutes les
+   cartouches CGB à **un octet** de l'identique (l'horodatage `q153`, voir
+   §Variantes sans animation), les cartouches DMG refusées (branche non
+   mesurée).
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
 7. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
    dès qu'une image est disponible ; en attendant la variante est
@@ -424,6 +428,40 @@ serviront au CGB) :
 Détail de coût relevé au passage : `ld (hl),a` = 8, `ld (nn),a` = 16 (accès
 au dernier M-cycle, soit `début+12`), `ldh (c),a` = 12, `pop` = 12 (les deux
 octets lus en même temps, `début+12`), `push` = 16, `ld a,(rp)` = 8.
+
+## Variantes sans animation (14/12 nuit) — observations de l'outil
+
+Les images « sans animation » de BizHawk sont les mêmes programmes que les
+ Nintendo, amputés des attentes :
+
+- **DMG sans animation** (`dmg-noanim`, 256 octets) : plus de logo dessiné,
+  de défilement ni de vérification — course directe de `LCDC=$91` (écrit à
+  512, comme l'entrée de l'AGB) à une attente `$0075` de la ligne `$98`
+  (gagnant 69 324), puis `$007B` de l'enroulement en trame 1 (gagnant
+  69 800), puis la fin du son (`$FF25/$FF12=$F3` à 70 324/70 344) et
+  `$FF50=$01` (70 700) ; passation 70 704, `A=$01`, drapeaux ZHC, `BC=$0013
+  DE=$00D8 HL=$014D`. Les registres de la passation sont ce que le programme
+  raccourci laisse : la vérification sautée n'écrit rien sur le bus.
+  **Identique sur les 17 cartouches** (la boucle d'événements en attente
+  dispatche au cycle propre de l'événement — ici la passation réelle
+  dispatche à l'événement même, sans les deux points de l'AGB).
+- **CGB sans animation** (`cgb-noanim`, 2 304 octets) : le programme du mode
+  CGB de l'AGB (mêmes cycles : drapeau lu à 66 244, `KEY0` 66 296, pop
+  66 316, fin du son 70 804/70 824, `$FF70` 71 068, `$FF50` 71 184,
+  passation 71 188) avec les deux attentes remplacées par des boucles de
+  temporisation **sans aucun accès bus** (elles s'effondrent en deux
+  instructions uniques qui couvrent les mêmes fenêtres). `BC=$0000` à la
+  passation (l'AGB laisse `$0100`). À **un octet** de l'identique sur toutes
+  les cartouches CGB : `q153` (`state+…-4`, l'horodatage LY=153 de
+  `gbl_ppu.c`) vaut 14 côté réel, 0 côté HLE — le vrai interpréteur traverse
+  la ligne 152 sur un événement dispatché à `ligne152+470` que la file
+  d'événements du HLE ne programme pas (ses événements de zone vide s'arrêtent
+  à l'enroulement) ; restituer ce point de dispatch demande de modéliser la
+  file d'événements de l'interpréteur, pas seulement les écritures du boot.
+
+Outil : le variant `GBL_BOOT_DMG_NOANIM`/`GBL_BOOT_CGB_NOANIM` est reconnu
+par `--hle dmg-noanim` / `--hle cgb-noanim` (numérotation de `DpGbBoot` :
+6 et 7 ; sameboy 8-10 reconnus et refusés proprement).
 
 ## Questions ouvertes
 
