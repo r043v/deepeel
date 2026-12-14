@@ -7,6 +7,105 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+### Reprise — écriture différée en RAM son (14 déc.)
+
+**État de reprise.** Utiliser [m0boy `1efe7e3`](https://github.com/r043v/m0boy/commit/1efe7e3)
+ou une révision ultérieure et reconstruire deepeel. La structure
+`SaturnState` contient désormais l'échéance de l'écriture. Repartir du
+BIOS pour comparer les deux modes. Avec `DEEPEEL_SAT_SOUND_WRITE=1`,
+le tick arrive à 900 au lieu de 895, encore **12 trames avant Saturnus**.
+La synchronisation du film entier reste à vérifier.
+
+**Origine des 13 cycles identifiée.** Sur la trame 530 du film 3810M,
+en découpant les traces `instr` entre deux passages à `pc0=06007050`
+chez Saturnus et `pc0=0600704c` chez deepeel, le tour dominant coûte
+64 cycles (3 424 occurrences) et 51 cycles (4 621 occurrences).
+Le PC de la référence est ici en avance de **4 octets**. Deepeel regroupe
+les instructions de branchement et leurs instructions de délai.
+Le calcul `cycles + owed` inclut déjà les cycles en attente.
+
+Dans la référence, relever `CPU[0].timestamp`, `SH7095_mem_timestamp`
+et `CPU[0].R[2]` avant `Step` dans `ss.cpp` donne ce tour :
+
+| PC de la sonde Saturnus | CPU | Bus | Opération |
+|---|---:|---:|---|
+| `06007074` | 5341 | 5341 | `mov.b r3,@r2` à `25a0bce0` (RAM son) |
+| `06007076` | 5342 | 5361 | Le CPU continue pendant l'écriture |
+| `0600707e` | 5347 | 5361 | Écriture WRAM dans le délai de `bt/s` |
+| `06007080` | 5348 | 5364 | `bra` prend 15 cycles |
+| `06007084` | 5363 | 5364 | Instruction de délai du `bra` |
+
+La valeur `05a0e666` observée précédemment appartient à la RAM son,
+et l'accès décisif du tour mesuré est **une écriture**. Dans Saturnus,
+`scu.inc` facture 19 cycles au bus pour cette écriture. `MemWriteRT`
+reporte la fin de l'écriture précédente dans `MA_until` et `FetchIF`
+synchronise le CPU. Ajouter directement 19 cycles au CPU supprime le
+recouvrement et perturbe le BIOS.
+
+**Essai facultatif** avec `DEEPEEL_SAT_SOUND_WRITE=1` au rejeu TAS.
+Le SH-2 maître mémorise dans l'état de la machine la fin prévue de
+l'écriture en RAM son. Au prochain store, il attend seulement le temps
+restant, en tenant compte de la position de l'instruction de délai.
+C'est une approximation de Saturnus, limitée au maître hors DMAC,
+sans simulation complète de la file du bus ni des caches. Le chemin par
+défaut reste inchangé.
+
+Sur 3810M avec BIOS US et seek Saturnus, le tour dominant de la trame
+530 dure **64 cycles** (3 114 occurrences avec l'option). Le second
+chemin fréquent dure **74 cycles** contre **78** dans la référence.
+Les attentes sont imputées à l'instruction groupée `06007078` dans
+deepeel, un pas plus tôt que dans Saturnus.
+
+| Play | Par défaut | Écriture différée | Saturnus |
+|---|---:|---:|---:|
+| `0096` | 230 | 230 | 231 |
+| `12c7` | 524 | 524 | 524 |
+| `1372` | 606 | 612 | 619 |
+| `0b16` | 630 | 637 | 644 |
+| `0253` | 657 | 663 | 679 |
+| `12bb` | 669 | 675 | 693 |
+| `4ddf` | 682 | 690 | 706 |
+| `4ddf ff80` | 707 | 707 | 708 |
+| `1d8f` | 747 | 747 | 752 |
+| `02ea` | 788 | 792 | — |
+| `0263` | 804 | 809 | — |
+| `0b2e` | 861 | 865 | — |
+
+À sondes identiques, l'écriture de `060d28e0` à `060d2880` par
+`0600d0b0` (PR `06044e7e`) passe de 895 à **900** (référence 912).
+La remontée de TVMD.DISP passe de 906 à **911**. Ce dernier repère
+est celui de la sonde `TVMD`, à distinguer du début d'initialisation
+à 902 cité plus bas. L'avance au tick reste de **12 trames**.
+
+Reproduction depuis `output/nights`, avec `mode=0` pour le témoin :
+
+```sh
+mode=1
+DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_SAT_SOUND_WRITE=$mode \
+  SATURN_CD_LOG=1 DEEPEEL_SAT_TVMD=1 DEEPEEL_SAT_WATCHW=060d2880:4 \
+  ../../build-nolto/deepeel saturn explore *.cue \
+  --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
+  --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
+  --dsy-run /dev/null --dsy-no-image --dsy-frames 932 2>sound-$mode.log
+grep -E '^cd#.* 1080 |^wwatch |^tvmd ' sound-$mode.log
+```
+
+Pour isoler la boucle, remplacer les deux sondes TVMD et WATCHW par
+`DEEPEEL_SAT_INSTR=530:0600704c:060070b6`. Le test
+`saturn_sound_write` vérifie le coût avec et sans vidage entre les pas.
+Contrôle dans `build-nolto` : **20 tests Saturn sur 20 réussis**.
+
+**Chemin long** — Après correction du décalage de PC et regroupement
+des instructions de délai, les 4 cycles manquants se répartissent entre
+`06007078..06007080` (16 contre 17) et `0600709e..060070ac` (11 contre
+14). Dans cette seconde plage, Saturnus passe 3 cycles à chacun des PC
+de sonde `060070a4`, `060070a8` et `060070ac`. Vérifier les dépendances
+mémoire de ces trois pas et la sérialisation des écritures WRAM.
+
+**Suite** — Comparer les intervalles entre `1d8f`
+et `0b2e` côté Saturnus. Le second `4ddf` et `1d8f` restent aux mêmes
+trames dans les deux essais, le gain au tick se construit après.
+
 ### Reprise — seek : modèle matériel dans m0boy, horloge Saturnus en compatibilité TAS (14 déc.)
 
 Deux choses distinctes étaient mélangées dans le même correctif. La règle de

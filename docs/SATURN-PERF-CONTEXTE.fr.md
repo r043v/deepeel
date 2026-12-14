@@ -4,6 +4,14 @@ Fichier de travail : état, essais, succès/échecs, plan. Mis à jour au fil de
 la session du 2026-12-08. Les nombres sont des observations de l'outil sur
 cette machine (Radeon Rembrandt, 16 threads), pas des mesures de matériel.
 
+## Rejeu de NiGHTS (14 décembre 2026)
+
+Pour les comparaisons de performances, conserver la même valeur de
+`DEEPEEL_SAT_SOUND_WRITE` dans les deux essais. Cette option de rejeu,
+désactivée par défaut, modifie le temps émulé du SH-2 maître.
+Le [journal de synchronisation de NiGHTS](SATURN-NIGHTS-SYNC.fr.md)
+détaille les mesures sur le film 3810M et la procédure de reproduction.
+
 ## Objectif
 
 Le noyau Saturn (m0boy via `src/mach/saturn_machine.c`) reste trop lent,

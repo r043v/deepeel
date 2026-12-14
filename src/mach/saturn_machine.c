@@ -1460,6 +1460,8 @@ void dp_saturn_replay_saturnus_seek(DpMachine *m)
 {
     DpSaturn *s = m->impl;
     saturn_cd_set_reference_seek(&s->runtime, 1);
+    const char *posted = getenv("DEEPEEL_SAT_SOUND_WRITE");
+    s->runtime.reference_sound_write = posted && !strcmp(posted, "1");
 }
 
 
