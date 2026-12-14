@@ -6471,3 +6471,22 @@ mesures l'avaient déjà signalé : au `PTMR` la liste du rejeu ne contient qu'u
 `END`, alors que la référence « met 16 250 cycles » — en réalité le Draw End est
 levé tout de suite et l'interruption n'est acceptée qu'après le gestionnaire de
 bordure. Le marqueur NiGHTS ne bouge pas (tick 897, `clock=415161143`).
+
+### GB/GBC : `deepeel desync gb-boot` (2026-12-14)
+
+Le comparateur de boot du chantier HLE GBC
+([`docs/platform/gbc/HLE.fr.md`](platform/gbc/HLE.fr.md)). Il exécute un
+vrai boot ROM jusqu'à la passation dans la machine m0boy, puis un second
+boot sur une machine neuve — le HLE quand un build le lie, sinon une seconde
+image — et compare l'état domaine par domaine (`regs`, `clock`, `io`, `ie`,
+`vram0/1`, `oam`, `hram`, `wram`, état sérialisé complet) : premier domaine
+et premier octet divergents. Options `--dmg-mode`, `--gba-cgb`,
+`--buttons`, `--log` (trace du relevé), `--max-frames` (un boot verrouillé
+est comparé à la trame de budget).
+
+Observations de l'outil : DMG Rev 1 et CGB Rev 1 contre eux-mêmes sont
+identiques, y compris l'état sérialisé ; la passation reproduit le relevé
+(DMG trame 335, CGB trame 186). Le patch Gambatte 2.3 (`--gba-cgb`) passe
+bien à `BC=$0100` mais **ne raccourcit pas le boot** dans notre machine
+(186 trames) : l'interprétation « saute l'animation » est à revoir.
+

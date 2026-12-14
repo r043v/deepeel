@@ -2656,6 +2656,7 @@ static int bz_open(const char *path, DpBzMovie *m) {
 // whenever a compared frame differs by more than a few thousand bytes, each adoption being reported
 // compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
 static int cmd_desync(int argc, char **argv) {
+    if (argc >= 3 && !strcmp(argv[2], "gb-boot")) return dp_desync_gbboot(argc, argv);
     if (argc >= 3 && !strcmp(argv[2], "saturn-video")) return dp_saturn_video_diff(argc, argv);
     if (argc >= 3 && !strcmp(argv[2], "sectors")) {
         unsigned first, last; char extra;

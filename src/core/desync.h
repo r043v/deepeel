@@ -61,5 +61,7 @@ int dp_dsh_compare(const char *pa, const char *pb, const DpDsyOptions *o, FILE *
 int dp_dsy_sectors(const char *capture, const char *path, uint32_t first, uint32_t last, const char *domain, FILE *out);
 void dp_dsy_sh2_stop(FILE *out, uint32_t pc, uint32_t pr, uint32_t r4);
 int dp_dsy_compare(const char *path_a, const char *path_b, DpDsyOptions *o, FILE *out, uint32_t *compared);   // o->offset_b is updated when --search re-aligns
+// gb-boot: a real boot ROM against the boot ROM HLE at the hand-off (src/core/desync_gbboot.c); 0 identical, 1 diverged, 2 error
+int dp_desync_gbboot(int argc, char **argv);
 int dp_platform_explore_cmd(const char *name, const char *out[3]);   // shared by desync run and the auto campaign
 #endif

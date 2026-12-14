@@ -44,9 +44,47 @@ indépendantes pour trancher : Pandocs (*Boot ROM state*, *CGB boot ROM
 palettes*), le désassemblage public du boot ROM CGB, SameBoy, Gambatte,
 VBA-rr (`docs/GB-VBARR.fr.md`).
 
-## Protocole d'oracle (à reconstruire comme `deepeel desync gb-boot`)
+## Protocole d'oracle (`deepeel desync gb-boot`)
 
-Principe du traceur temporaire (C, hors dépôt) : ouvrir la machine
+Le comparateur est en place (14/12, `src/core/desync_gbboot.c`) :
+
+```
+deepeel desync gb-boot ROM... [--bios F] [--bios-b F | --hle [VARIANTE]]
+                              [--dmg-mode] [--gba-cgb] [--buttons LISTE]
+                              [--max-frames N] [--out DIR] [--log F]
+```
+
+- côté A : une image de boot ROM (`--bios` ; par défaut la Rev 1 Nintendo du
+  modèle de la cartouche, cherchée dans `~/dev/m0boy/roms/{gb,cgb}`) ;
+- côté B : le HLE quand un build le lie (`--hle`, variante déduite de
+  l'en-tête sinon), sinon `--bios-b` ;
+- la variante d'une image est identifiée par son SHA-1 (`dmg1`, `cgb1`,
+  `dmg-noanim`, `cgb-noanim`, `agb`, `sameboy-*`) ;
+- à la passation (première instruction à `$0100`) : un enregistrement DSY
+  par côté, domaines `regs`, `clock`, `io`, `ie`, `vram0`, `vram1`, `oam`,
+  `hram`, `wram` et `state` (l'état sérialisé complet, qui rattrape ce que
+  les domaines nommés oublient) ; `dp_dsy_compare` nomme le premier domaine
+  et le premier octet divergents ; sortie dans `output/gb-boot/<cartouche>/`
+  (`boot.dsy`, `hle.dsy` ou `boot-b.dsy`, et leur `.map`) ;
+- `--log F` : la trace du côté A dans le format du traceur temporaire
+  (`W cycle pc adresse valeur`, `R …` pour `$0000-$0FFF` et `$8000-$FFFF`,
+  ligne `HANDOFF`) ;
+- `--dmg-mode` force `$143=$00` (boot CGB sur une cartouche DMG) ;
+  `--gba-cgb` applique les 13 octets du patch Gambatte 2.3 ; `--buttons`
+  les boutons tenus pendant le boot ;
+- un boot qui se verrouille n'atteint jamais `$0100` : les deux côtés sont
+  alors comparés à la trame du budget (`--max-frames`). Le HLE doit
+  verrouiller **dans le même état**, pas seulement refuser la passation.
+- code de sortie : 0 identique, 1 divergé, 2 erreur. Test `ctest -R gb_boot`
+  (chemin d'échec sur une fixture sans en-tête de boot ; ignoré sans oracle).
+
+Vérifié le 14/12 : DMG Rev 1 contre elle-même et CGB Rev 1 contre elle-même
+sont identiques sur tous les domaines, y compris `state`. Les chiffres du
+relevé sont reproduits (DMG : `A=01 F=30 BC=0013 DE=00D8 HL=014D`, cycle
+23 524 740, trame 335 ; CGB : `A=11 F=00 BC=0000 DE=FF56 HL=000D`, cycle
+13 053 560, trame 186).
+
+Principe du traceur temporaire (C, hors dépôt), repris tel quel : ouvrir la machine
 (`dp_mach_open`, `dp_mach_set_rom`, `dp_mach_reset`), lancer le boot ROM
 (`dp_mach_start_cgb_bios` pour la CGB ; pour la DMG, copier les 256 octets
 dans la page basse de la ROM, registres à zéro, `Z=1`, et rendre la page
@@ -67,6 +105,18 @@ Le listing du code exécuté se fait avec le désassembleur SM83 de deepeel
 Douze traces prises le 14/12 (DMG Rev 1 ×2 cartouches, DMG BizHawk ×2,
 CGB Rev 1 mode CGB ×2, CGB Rev 1 mode DMG ×1, CGB BizHawk ×2, AGB ×2) :
 résultats dans [MATERIEL.fr.md](MATERIEL.fr.md) §État à la passation.
+
+Observations ajoutées par le comparateur (observations de l'outil) :
+
+- CGB BizHawk sans animation (`cgb-noanim`, 2 304 octets) passe la main en
+  1 trame à 71 188 cycles avec `DE=$0008 HL=$007C` — les valeurs notées
+  « AGB » au relevé, et non celles du boot CGB complet ;
+- **le patch Gambatte 2.3 (`--gba-cgb`, 13 octets à `$00F3`) ne saute pas
+  l'animation dans notre machine** : le boot dure toujours 186 trames et
+  1 145 768 instructions. Il change la passation en `BC=$0100`, `F=$80`,
+  +4 cycles, et un octet de HRAM (`$FFFC`). L'affirmation de
+  [SYNC.fr.md](SYNC.fr.md) (« le boot saute l'animation, comme l'AGB ») est
+  donc à revoir : soit le delta est incomplet, soit il agit ailleurs.
 
 ## Ce que font les boot ROM (relevé)
 
@@ -242,15 +292,9 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 
 ## Plan
 
-1. **Outil** `deepeel desync gb-boot ROM... --bios F [--variant V]` :
-   exécute le vrai boot ROM jusqu'à la passation, puis le HLE sur une
-   machine neuve, écrit deux enregistrements DSY (domaines : `regs`,
-   `clock`, `vram0`, `vram1`, `oam`, `hram`, `io`, `ie`, `wram`, et l'état
-   sérialisé complet), et appelle `dp_dsy_compare` : premier domaine et
-   premier octet divergents. C'est l'outil qui rend chaque étape du HLE
-   vérifiable sans trace manuelle, et le moyen pour `desync` de « trouver
-   seul » ce qui a été inversé à la main. Fichier neuf
-   (`src/core/desync_gbboot.c`), deux lignes dans `cmd_desync`.
+1. ~~**Outil** `deepeel desync gb-boot`~~ **fait** (voir §Protocole d'oracle).
+   Le HLE s'y branche par le symbole faible `dp_gb_boot_hle(DpMach *, int
+   variante)` : 0 = passation, 1 = verrouillé, < 0 = impossible.
 2. **Squelette dans la runtime** : `gbl_boot_hle.[ch]` compilé dans la
    runtime GB (`targets/meta/runtime`, `CMakeLists` de m0boy), appelé par
    la machine au reset quand aucune image n'est fournie ; pont deepeel
@@ -258,21 +302,21 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 3. **DMG Rev 1 / MGB** : phases 1-7, horodatage calé (questions 1-3).
 4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB).
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
-6. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
+7. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
    dès qu'une image est disponible ; en attendant la variante est
    reconnue par empreinte et refuse proprelement.
-6. **Détection** : `dp_tas` (SHA-1 `GBC_Firmware_World` du BK2, drapeau
+8. **Détection** : `dp_tas` (SHA-1 `GBC_Firmware_World` du BK2, drapeau
    `GBACGB`) ; sans film, d'après l'en-tête (`$143`) : DMG-only → DMG,
    compatible CGB → CGB, et un choix explicite `--bios-hle VARIANTE`.
-8. **Branchement** : `gb_tas_tune` (`src/mach/gb_machine.c`) appelle le
+9. **Branchement** : `gb_tas_tune` (`src/mach/gb_machine.c`) appelle le
    HLE au lieu de `dp_mach_start_cgb_bios` ; la recherche de fichier
    (`dp_tas_find_cgb_bios`) devient inutile ; l'exploration et le rejeu
    démarrent à la passation ; `--bios` garde le vrai boot ROM comme
    référence (différentiel).
-9. **Balayage** : toutes les cartouches de `~/dev/m0boy/roms/{gb,cgb}` ×
+10. **Balayage** : toutes les cartouches de `~/dev/m0boy/roms/{gb,cgb}` ×
    variantes disponibles, zéro divergence ; test `ctest` (`test_gb_boot_hle`)
    qui s'inactive quand les oracles sont absents.
-10. **Portage architecture** (§ ci-dessous), version, historique, mise à
+11. **Portage architecture** (§ ci-dessous), version, historique, mise à
    jour de ces fichiers.
 
 ## Questions ouvertes
@@ -317,4 +361,5 @@ HLE de BIOS dans la runtime m0boy (`neogeo_bios_hle.c`, `gp32_hle.c`).
 
 Attention : `../m0boy/CMakeLists.txt` et `targets/{neogeo,saturn}` sont
 modifiés (non commités) par une autre session au moment de ce relevé ;
-`src/core/desync_run.c` et `desync_watch.*` aussi dans deepeel.
+`src/core/desync_run.c` et `desync_watch.*` aussi dans deepeel (toujours
+vrai le 14/12 après-midi : `gb-boot` ne passe pas par ces fichiers).

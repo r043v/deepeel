@@ -54,9 +54,14 @@ l'entrée de la trame k est lue à la k-ième vblank. Corrigé dans
 - **Gambatte 2.3, mode compatibilité GBA** (`GBACGB: true` dans le BK2) :
   13 octets du boot ROM sont patchés en mémoire après vérification du
   SHA-1 (`tas.c`, delta à partir de `$00F3`) : l'appel à la routine
-  d'animation (`call $05D0`) est neutralisé. Le boot saute l'animation,
-  comme l'AGB — d'où `BC=$0100/$0000` relevé sur les variantes en 1 trame.
-  Le HLE doit porter cette variation comme un mode à part entière.
+  d'animation (`call $05D0`) est neutralisé. **À revoir** : dans notre
+  machine (`deepeel desync gb-boot --gba-cgb`, observation de l'outil), le
+  boot patché dure toujours 186 trames — il ne saute pas l'animation. Il
+  passe la main avec `BC=$0100`, `F=$80`, +4 cycles et un octet de HRAM
+  (`$FFFC`) de différent. Les `BC=$0100/$0000` notés « AGB » viennent en
+  fait des images sans animation (BizHawk `cgb_boot.bin` : 1 trame,
+  `DE=$0008 HL=$007C`). Le HLE doit porter cette variation comme un mode à
+  part entière, une fois son effet réel établi.
 - **Horloge et `DIV` en 2.3.2** : RTC compté en cycles CPU, diviseur
   `0x400000` + offset du film (`DEEPEEL_TAS_RTCOFF`, fourni par l'API
   TASVideos via `tools/tasmeta.py`) ; le cœur 2.3 démarre son compteur à 8.
@@ -69,8 +74,10 @@ l'entrée de la trame k est lue à la k-ième vblank. Corrigé dans
 - `deepeel desync inspect DIR`, `--sustain N` (divergence soutenue).
 - `--watch` : deux écrans côte à côte, la référence cadencée par m0boy.
 - `tools/gb_sync_check.py`, `tools/vba_rr_dsy.patch` (deuxième référence).
-- **À venir** : `deepeel desync gb-boot ROM --bios F` — vrai boot ROM
-  contre HLE, premier octet divergent à la passation.
+- `deepeel desync gb-boot ROM [--bios F] [--bios-b F]` — vrai boot ROM
+  contre boot ROM réel ou HLE, premier octet divergent à la passation (ou
+  à la trame de budget si les deux se verrouillent) ;
+  [HLE.fr.md](HLE.fr.md) §Protocole d'oracle.
 
 ## Observations (campagne `scan_all` bornée, Super Mario Land et autres)
 
