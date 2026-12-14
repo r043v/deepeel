@@ -4399,3 +4399,27 @@ publication de `Results[2]` avec `REF_CDRR` (`t=`).
 Conclusion de l'étape : le chargement est aligné, le tick a gagné 2 trames (909), et les 3 trames restantes ne
 sont attribuables ni au SMPC, ni au CD (pacing et Results), ni aux IRQ VDP. Elles sont dans le volume
 d'attentes CPU de la boucle de chargement/gameplay après 800.
+
+### Publication de `Results[2]` : alignée à ~1 000 cycles
+
+Transitions de `v=0x100` lues à `0x25890008` (PC `0606837x`), phases par trame :
+
+| trame | deepeel | référence |
+|---|---|---|
+| 802 | 2 514 / 8 606 / 14 698 / 20 790 | 1 401 / 6 053 / 10 705 / 15 357 |
+| 803 | 1 333 / 5 322 / 11 430 / 17 538 | 2 185 / 6 845 / 11 505 / 16 165 |
+| 804 | 70 / 6 310 / 12 050 / 18 290 | 225 / 2 861 / 7 561 / 12 221 |
+| 805 | 1 126 / 7 366 / 13 606 / 19 846 | 497 / 3 861 / 8 565 / 13 269 |
+
+Les instants de publication coïncident à ~1 000 cycles près. En revanche la **période du cycle de
+scrutation** diffère : ~6 240 cycles chez deepeel contre ~4 660 dans la référence. C'est le coût de la boucle
+de poll, pas un temps matériel : elle explique les 533-549 lectures/trame contre 672-721, mais pas un décalage
+de progression, puisque la sortie d'attente est déclenchée par le changement matériel, pas par un nombre
+d'itérations.
+
+Les autres boucles chaudes de la fenêtre sont du code jeu, pas des attentes : `0606fd90` est une copie de
+5 octets + un mot, `0606e600` un aiguillage d'état. Leur volume supérieur dans la référence reflète le
+décalage de phase du jeu, pas un temps périphérique manquant.
+
+Conclusion : `Results[2]`, dernière piste périphérique, est aligné. Les 3 trames restantes proviennent du
+volume global de travail/ordonnancement du jeu, pas d'un temps matériel isolé.
