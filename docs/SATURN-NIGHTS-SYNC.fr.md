@@ -3951,3 +3951,52 @@ comptent donc désormais les mêmes cycles par trame ; l'écart restant (environ
 640) vient d'une autre échéance de démarrage, pas de la longueur de ligne. Les événements d'affichage
 correspondants sont 912/923 (allumage), 518/494 (extinction), 641/644, 678/692, 692/706 et 739/742 : c'est cette
 séquence de chargements qu'il reste à aligner.
+
+## Secteurs CD et bus SH-2 : origine de l'écart de chargement (2026-12-14)
+
+Après la correction de cadence, l'écart restant a été instrumenté des deux côtés avec la livraison de chaque
+secteur (`REF_SECDELIV` côté référence, `DEEPEEL_SAT_SECDELIV=1` côté runtime). Sur 932 trames, la séquence de
+FAD est identique à deux exceptions près : la référence livre `a6` et `aa`-`ae` aux trames 228 et 245, le runtime
+aux trames 495 et 499 ; le runtime livre 31 secteurs `4ddf`-`4dfd` aux trames 695-707, alors que la référence
+n'émet la commande `1080 4ddf 013b` qu'à la trame 706 (livraison après 932). Le reste est le même flux, avec un
+décalage qui passe de 2 à 15 trames.
+
+Comparaison en cycles maîtres absolus aux mêmes commandes de lecture :
+
+| lecture | référence | deepeel | écart |
+|---|---|---|---|
+| `0b16` (16 secteurs) | trame 644, 293 972 733 | trame 640, 292 254 513 | 1,7 M |
+| `0253` (16 secteurs) | trame 679, 310 700 569 | trame 666, 304 337 567 | 6,4 M |
+| `12bb` (12 secteurs) | trame 693, 317 030 491 | trame 678, 310 072 841 | 7,0 M |
+
+Entre `0b16` et `0253`, le runtime exécute donc la même séquence avec environ **4,6 M de cycles maîtres en
+moins**. Les pistes matérielles ont été testées :
+
+- **DMA SCU** : deux transferts par trame à partir de la trame 640 (4096 octets vers VDP1 VRAM, 288 octets vers
+  les registres VDP2), soit moins de 0,1 M de cycles sur la fenêtre ; ce n'est pas la cause.
+- **Draw End VDP1** : faire varier le délai fixe de 8 000 à 100 000 cycles (`DEEPEEL_SAT_VDP1_CYCLES`, essai non
+  conservé) ne déplace aucune des lectures ; le jeu n'attend pas Draw End dans cette fenêtre.
+- **SCU DSP** : 49 démarrages entre les trames 76 et 207, aucun entre 640 et 700 ; hors sujet ici.
+- **SH-2 esclave** : `SSHON` à la trame 492, puis **239 330 instructions par trame** jusqu'à la fin du rejeu. La
+  référence fait tourner le même CPU en parallèle ; le runtime ne facture pas au maître le temps de bus partagé.
+
+Un essai de contention scalaire (`DEEPEEL_SAT_BUS_CONTENTION=K`, K/100 cycle maître par instruction esclave)
+confirme la piste :
+
+| K | tick utile | rafale de copie | affichage 644/692/706/742 |
+|---|---|---|---|
+| 0 (défaut) | 902 | 901-902 | 641 / 678 / 692 / 739 |
+| 45 | 906 | 906 | 648 / 685 / 700 / 739 |
+| 50 | 914 | 913-914 | 654 / **692** / **706** / 741 |
+| référence | 908 | 910-912 | 644 / 692 / 706 / 742 |
+
+À K = 50, la séquence de chargement tombe exactement sur la référence (extinction 692, rallumage 706) mais la
+fin du rejeu passe 6 trames après ; à K = 45 l'inverse. La réponse est discontinue parce que la contention réelle
+dépend des accès mémoire effectifs et du cache, pas du nombre d'instructions. Un coût global par accès WRAM
+(`DEEPEEL_SAT_WRAM_READ/_WRITE`) a aussi été essayé : 1/1 cycle décale déjà les chargements de 25 trames et 2/1
+bloque le démarrage, ce qui confirme qu'il faut modéliser le cache de données, pas facturer chaque accès.
+
+Conclusion : le prochain chantier de fidélité est un **bus SH-2 partagé avec horodatage global et cache de
+données**, comme `BusRW` de Saturnus (`ss.cpp` : +7 cycles pour une lecture WRAM non cachée, +4 pour une
+écriture). Les réglages ci-dessus restent des diagnostics hors défaut ; le comportement par défaut du rejeu est
+inchangé (tick 902, copie 901-902).

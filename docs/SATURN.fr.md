@@ -1287,3 +1287,18 @@ cadence qui s'accumulait sur toute la phase 640 du film.
 Tests : `saturn_hblank` vérifie la ligne de 1820 cycles, HCNT à 330 points et HBLANK après 352 points en 640 ;
 `saturn_vdp`, `saturn_pad`, `saturn_scu_dma` et `saturn_cd` dérivent leurs durées des nouvelles fonctions au lieu
 des constantes `1716`/`451308`. Ce sont des observations de l'outil sur le film, pas des mesures matérielles.
+
+## Sondes CD, DMA, DSP et esclave SH-2 (2026-12-14)
+
+Pour localiser les écarts de chronologie d'un film, le runtime expose quatre journaux hors défaut :
+`DEEPEEL_SAT_SECDELIV=1` (chaque secteur livré au tampon hôte, trame et FAD), `DEEPEEL_SAT_DMADBG=1` (canal,
+source, destination, octets et PC de chaque DMA SCU), `DEEPEEL_SAT_SCUDBG=1` (chaque démarrage du DSP SCU) et
+`DEEPEEL_SAT_SLAVEDBG=1` (entrée choisie à l'allumage de l'esclave, puis nombre d'instructions esclave par
+trame). Le rejeu NiGHTS 3810M montre un esclave à 239 330 instructions par trame après `SSHON`, sans coût de bus
+pour le maître : voir `SATURN-NIGHTS-SYNC.fr.md`.
+
+Deux réglages expérimentaux, à zéro par défaut donc sans effet sur le comportement normal, servent à qualifier ce
+coût : `DEEPEEL_SAT_BUS_CONTENTION=K` ajoute K/100 cycle maître par instruction esclave exécutée pendant que le
+maître attend, et `DEEPEEL_SAT_WRAM_READ`/`_WRITE` facturent des cycles par accès données à la work RAM. Aucun des
+deux n'est retenu comme modèle : la réponse dépend du cache et des accès réels, et un bus partagé horodaté reste
+à écrire.
