@@ -2,6 +2,21 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## GB/GBC — le boot ROM DMG Rev 1 en natif, identique au vrai (14 décembre 2026, 0.594.0)
+
+Le HLE du boot ROM DMG (`gbl_boot_hle.c`, runtime m0boy) est réécrit
+instruction par instruction : coût de la table `gbl_cycles.h`, chaque accès
+bus joué à son cycle sur le bus de la machine. `deepeel desync gb-boot ROM.gb`
+le compare au vrai boot : registres, horloge, E/S, IE, VRAM, OAM, HRAM et
+WRAM identiques (cycle 23 524 216, trame 335) sur les cartouches de test ;
+10 octets de l'état sérialisé interne restent différents. La trace du HLE
+(`GBL_BOOT_HLE_TRACE`) est identique à la trace d'instructions du vrai boot.
+Fait établi en chemin : l'écran est allumé (`LCDC=$91`) pendant tout le boot
+DMG et les écritures VRAM en mode 3 sont bloquées, des deux côtés.
+Détail et méthode dans [platform/gbc/HLE.fr.md](platform/gbc/HLE.fr.md).
+`gb-boot` gagne `DEEPEEL_GBBOOT_DUMP` (domaines en brut) et
+`DEEPEEL_GBBOOT_NOWATCH`. CGB, AGB, MGB, DMG Rev 0 : non faites.
+
 ## Saturn — fenêtre 4:3 et listes VDP1 (14 décembre 2026)
 
 Avec m0boy `a4ba97f`, la fenêtre conserve le format 4:3 lors du passage

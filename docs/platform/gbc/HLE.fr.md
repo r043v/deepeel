@@ -66,6 +66,9 @@ deepeel desync gb-boot ROM... [--bios F] [--bios-b F | --hle [VARIANTE]]
   les domaines nommés oublient) ; `dp_dsy_compare` nomme le premier domaine
   et le premier octet divergents ; sortie dans `output/gb-boot/<cartouche>/`
   (`boot.dsy`, `hle.dsy` ou `boot-b.dsy`, et leur `.map`) ;
+- `GBL_BOOT_HLE_TRACE=F` : la trace du HLE, `<cycle> <pc>` par instruction,
+  à comparer à `DEEPEEL_TAS_INSTR=F` (même format, colonnes en plus) ;
+  `DEEPEEL_GBBOOT_DUMP=DIR` : chaque domaine en brut à côté de l'enregistrement ;
 - `--log F` : la trace du côté A dans le format du traceur temporaire
   (`W cycle pc adresse valeur`, `R …` pour `$0000-$0FFF` et `$8000-$FFFF`,
   ligne `HANDOFF`) ;
@@ -321,65 +324,86 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 11. **Portage architecture** (§ ci-dessous), version, historique, mise à
    jour de ces fichiers.
 
-## État du HLE DMG (14/12, soir) — observations de l'outil
+## État du HLE DMG (14/12, fin de journée) — observations de l'outil
 
 Le programme du boot DMG Rev 1 est écrit nativement (`gbl_boot_hle.c`,
-`boot_dmg`) : vidage VRAM, audio, tuiles du logo, tuile « ® », carte,
-défilement et notes, contrôle du logo, somme de contrôle, passation. Chaque
-effet est joué à son cycle (coûts pris dans la table `gbl_cycles.h` de la
-runtime), les organes avancent par `gbl_sync()` ; les attentes sautent des
-lignes de scrutations avec `gbl_ppu_stable_until()` (quelques scrutations par
-attente au lieu de 724 864).
+`boot_dmg`), **instruction par instruction** : chaque instruction du vrai
+programme est un pas de coût pris dans la table `gbl_cycles.h`, et chacun de
+ses accès bus est joué au cycle où le CPU le fait, **sur le bus de la machine**
+(`gbl_wr` / `gbl_rd`). Rien n'est écrit directement dans la VRAM : une
+écriture tombe en VRAM sauf si le PPU la bloque, comme pour le vrai boot.
+
+Résultat (`deepeel desync gb-boot ROM.gb`, DMG Rev 1 contre `hle-dmg1`, six
+cartouches DMG de `~/dev/m0boy/roms`) : **identique** sur `regs`, `clock`,
+`io`, `ie`, `vram0`, `vram1`, `oam`, `hram`, `wram` (mêmes registres, même
+cycle 23 524 216, même trame 335). Il reste **10 octets dans `state`** (voir
+plus bas). La trace du HLE (`GBL_BOOT_HLE_TRACE=<fichier>`, une ligne
+`cycle pc` par instruction) est **identique ligne à ligne** à la trace
+d'instructions du vrai boot (`DEEPEEL_TAS_INSTR`) sur les 2 213 110
+instructions du boot.
 
 Ce que le travail a établi (remplace les questions ouvertes 1 et 2) :
 
-- **Chronologie du défilement** : un pas attend la ligne `$90` **deux fois**
-  (E=2), chaque attente étant 12 itérations (C) : la première scrutation
-  attend la ligne, les 11 autres tombent dedans (la ligne dure 456 cycles,
-  une itération 44). Donc 2 trames par pas, 132 pas = 264 trames + le
-  préambule = 335. Les deux phases (100 pas, 32 pas) ont le même pas.
-- **Algorithme des rangées** (`$0095-$00A7`) : la retenue **entre** dans la
+- **Modèle d'accès de la machine** (mesuré sur la trace d'instructions
+  alignée sur le `--log`) : une instruction à un seul accès (`ld (rp),a`,
+  `ldh a,(n)`, `ld (nn),a`, `cp (hl)`, `add a,(hl)`…) accède à
+  `début + coût − 4` (son dernier M-cycle) ; `push`, `pop`, `call`, `ret`
+  accèdent à `début + coût`, tous leurs octets à la fois, l'octet haut d'un
+  `push` le premier. L'ancienne note « la lecture voit le registre 4 cycles
+  avant la fin » ne valait que pour le premier cas. Coûts de la table :
+  `ld (ff00+c),a` 12, `call` 24, `push` 16, `pop` 12, `ret` 16.
+- **L'écran est allumé pendant tout le boot DMG** : `LCDC=$91` à la mise
+  sous tension, le boot ROM ne l'écrit qu'en `$005D`. Les écritures VRAM en
+  mode 3 sont bloquées (`GBL_ACCESS_BLOCK`), pour le vrai boot comme pour le
+  HLE : c'est pour ça que le vidage VRAM et les rangées de tuiles laissent
+  des trous **au même endroit** des deux côtés. Les « écritures perdues »
+  de la note du 14/12 soir n'étaient pas une perte : elles étaient bloquées
+  par le mode 3. Le HLE doit donc écrire **au cycle exact**, par le bus.
+- **Algorithme des rangées** (`$0095-$00A7`) : la retenue entre dans la
   routine (premier `rl c`), sort à la fin, passe d'un appel à l'autre ; elle
-  vient du `cp $34` (1 sauf pour le dernier octet de logo), et vaut 0 pour le
-  premier octet (`xor a`). C sort décalé et sert d'entrée au second appel.
-  Quatre rangées par octet, plan bas, à `$8010+8n+{0,2,4,6}`.
-- **Lecture de `LY`** : la lecture de `ldh a,($ff44)` qui démarre au cycle t
-  voit la ligne à t+8 (sur 1 449 728 scrutations relevées : réussites de
-  F=65 656 à 66 108 dans la trame de 70 224 cycles).
-- **La table de cycles de m0boy était celle de VBA**, pas celle du SM83 :
-  `inc/dec rp` à 8 cycles (4) et `ld (ff00+c),a` / `ld a,(ff00+c)` à 8 (12),
-  10 entrées. Corrigé dans m0boy (`gbl_cycles.h`, VERSION 0.10.76) ; les
-  anciennes valeurs sont le réglage de rejeu `gbl_sync_vba_cycles` du patch
-  TAS ([SYNC.fr.md](SYNC.fr.md)), activé par `gb_tas_tune` pour tout film
-  (comportement de rejeu inchangé, suite `ctest` identique à la base ; à
-  resserrer par enregistreur avec `desync`). Conséquence sur les nombres :
-  avec la table matérielle, la passation DMG de Super Mario Land est au
-  cycle **23 524 216** (et non 23 524 740), 2 213 111 instructions. Les
-  autres chiffres du relevé pris avec l'ancienne table sont à reprendre.
-- Le comparateur affichait `F` avec Z inversé (`F=30` pour la passation DMG,
-  en réalité `F=B0`, Z comme l'attend Pandocs) et mélangeait les bits de
-  manette : corrigé.
+  vient du `cp $34` (1 sauf pour le dernier octet) et vaut 0 pour le premier
+  octet (`xor a`). BC est poussé avant la première paire et dépilé avant la
+  seconde : **C revient à sa valeur d'entrée** pour le second `rl c`, et
+  l'état de BC doit suivre à chaque tour (le `push` suivant pousse le C
+  courant). Les rangées vont à `HL` et `HL+2` (`ld (hl+),a ; inc hl` deux
+  fois), quatre par octet à `$8010+8n`.
+- **Chronologie du défilement** : un pas attend la ligne `$90` **deux fois**
+  (E=2), chaque attente étant 12 scrutations (C, rechargé à chaque passage
+  de E) ; la première scrutation attend la ligne, les autres tombent dedans.
+  132 pas, 335 trames au total. Les deux phases (100 pas, 32 pas) ont le
+  même pas ; H compte les pas **sur les deux phases** (les notes sont à
+  H=$62 et H=$64, dans la première).
+- **Somme de contrôle** : `A = $19 + Σ($0134-$014C) + ($014D)`, le `ld a,b`
+  du premier tour compte ; les drapeaux de la passation sont ceux du dernier
+  `add a,(hl)` (Z, N, H, C calculés). Un écart de logo verrouille en `$00E9`
+  (`jr` sur lui-même), une somme fausse en `$00FA`. Le HLE verrouille au
+  même endroit, même registres, et tourne sur place jusqu'à la trame de
+  budget (`GblBootInput.lock_frame`, passé par `dp_gb_boot_hle`).
 
-Ce qui diverge encore (`deepeel desync gb-boot ROM.gb --out DIR`, DMG Rev 1
-contre `hle-dmg1`) : le HLE se **verrouille** à la trame 333 (contrôle du
-logo ou somme : à instrumenter), 64 octets de VRAM dans les tuiles du logo,
-4 octets de pile en HRAM (`$FFFA-$FFFD`), IE et l'horloge. OAM et WRAM sont
-identiques. Pistes : les rangées du second appel (`$0096`) et la chronologie
-fine de la boucle du logo restent à confronter à la trace par instruction
-(`DEEPEEL_TAS_INSTR=<fichier>`).
+Outils ajoutés à `gb-boot` pour ce travail : `DEEPEEL_GBBOOT_DUMP=DIR` écrit
+chaque domaine en brut (`<fiche>.<domaine>`) ; `DEEPEEL_GBBOOT_NOWATCH=1`
+enlève les crochets de lecture/écriture du côté réel (la trace
+d'instructions reste).
 
-Point d'attention hors HLE : dans les boucles serrées, la trace `--log` du
-comparateur ne consigne pas toutes les écritures (5 285 sur 8 192 pour le
-vidage VRAM, aucune des écritures de tuiles) — cause non établie, alors que
-`on_write` est censé voir chaque accès du CPU.
+### Ce qui diverge encore (DMG)
+
+10 octets de `state` (l'état sérialisé de la runtime, des champs internes du
+PPU) : trois horodatages de cycle qui sont ceux de scrutations de `LY` en fin
+de défilement (`$0166E4E0` = cycle 23 426 080 côté réel là où le HLE a
+`$0166F320`, et l'inverse pour un autre champ ; un booléen et un compteur
+dépendants). Les scrutations sautées par `poll()` font maintenant leur
+lecture de registre (le dispositif l'échantillonne), sans changer ces
+octets. Piste : un champ du PPU qui n'est rafraîchi que par l'exécution
+complète de l'instruction (pas par l'accès), par exemple un retard de `LY`
+ou un état de ligne. À reprendre avec `DEEPEEL_GBBOOT_DUMP` et le champ
+repéré dans `gbl_ppu_state_t`.
 
 ## Questions ouvertes
 
-1. ~~Algorithme exact des rangées de tuile du logo~~ **établi** (§État du
-   HLE DMG) ; les rangées du HLE ne sont pourtant pas encore identiques
-   aux réelles.
-2. ~~Chronologie des 132 pas du défilement DMG~~ **établie** : 2 trames par
-   pas (§État du HLE DMG).
+1. ~~Algorithme exact des rangées de tuile du logo~~ **établi et reproduit**
+   (VRAM identique, §État du HLE DMG).
+2. ~~Chronologie des 132 pas du défilement DMG~~ **établie** (§État du HLE
+   DMG) ; reproduite à l'instruction près.
 3. Découpage exact de l'attente CGB (698 976 → ~12 915 000) : 486 135
    scrutations de `IF`, 107 réécritures de palettes ; quelles boucles
    attendent quoi, et d'où vient l'écart de 328 cycles entre deux ROM.

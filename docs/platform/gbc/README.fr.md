@@ -32,7 +32,7 @@ deepeel regs gb
 | boot ROM CGB au rejeu | **exige le fichier de 2 304 octets** (SHA-1 vérifié contre `GBC_Firmware_World` du BK2) | `src/explore/tas.c` |
 | **comparateur boot réel / HLE** | `deepeel desync gb-boot` : passation et verrouillage comparés domaine par domaine | `src/core/desync_gbboot.c` |
 | boot ROM DMG | jamais exécutée : le rejeu démarre à `$0100` (trames de boot retirées du film) | |
-| **HLE du boot ROM** | squelette dans la runtime m0boy (`gbl_boot_hle.[ch]`) lié à `gb-boot` ; DMG Rev 1 écrit, **non identique** au boot réel ; MGB, DMG Rev 0, CGB, AGB à faire | [HLE.fr.md](HLE.fr.md) §État du HLE DMG |
+| **HLE du boot ROM** | `gbl_boot_hle.[ch]` dans la runtime m0boy, lié à `gb-boot` ; **DMG Rev 1 identique au boot réel sur tous les domaines nommés** (10 octets de `state` restent) ; MGB, DMG Rev 0, CGB, AGB à faire | [HLE.fr.md](HLE.fr.md) §État du HLE DMG |
 | table de cycles GB | **matérielle** depuis m0boy 0.10.76 (les 10 écarts de la table VBA sont le réglage de rejeu `gbl_sync_vba_cycles`) | [SYNC.fr.md](SYNC.fr.md) |
 | HLE des autres plateformes | Saturn, Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`, `saturn_hle_seed`) | contraire à l'objectif demandé ici |
 | docs `docs/GB.fr.md` | historique daté, en partie périmé (voir « fraîcheur ») | |
@@ -65,7 +65,7 @@ Demande du propriétaire (14/12) :
 | écrire le plan et les faits (ce répertoire) | fait |
 | `deepeel desync gb-boot` (comparateur boot réel / HLE) | **fait (14/12)** |
 | squelette du HLE dans la runtime + pont deepeel | fait (14/12) |
-| HLE natif : DMG Rev 1 | **en cours** : écrit, diverge encore ([HLE.fr.md](HLE.fr.md) §État du HLE DMG) |
+| HLE natif : DMG Rev 1 | **fait à 10 octets de `state` près** ; trace d'instructions identique sur tout le boot ([HLE.fr.md](HLE.fr.md) §État du HLE DMG) |
 | HLE natif : MGB / DMG Rev 0 | à faire |
 | HLE natif : CGB rev 0 et rev 1, mode CGB et mode DMG | à faire |
 | HLE natif : AGB (mode GB de la Game Boy Advance) | à faire |

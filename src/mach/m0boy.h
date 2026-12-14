@@ -97,7 +97,7 @@ void dp_mach_map_cgb_bios(DpMach *m, int mapped);
 /* The boot ROM HLE of the runtime on a machine at power-on (cartridge loaded):
  * variant is a GblBootVariant.  0 = hand-off reached, 1 = locked, < 0 = the
  * variant is not run by this build. */
-int dp_gb_boot_hle(DpMach *m, int variant);
+int dp_gb_boot_hle(DpMach *m, int variant, uint32_t lock_frame);
 static inline int dp_mach_in_cgb_bios(const DpMach *m, uint32_t address) {
     return m->cgb_bios_mapped && (address < 0x100u || (address >= 0x200u && address < 0x900u));
 }

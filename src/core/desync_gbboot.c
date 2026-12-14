@@ -135,10 +135,11 @@ static int boot_run(DpMach *m, const uint8_t *rom, const Side *s, BootRun *r) {
     const uint8_t *image = s->image.data;
     int cgb = s->image.size > 0x100;
     if (s->hle) {
-        int rc = dp_gb_boot_hle(m, s->image.variant);
+        // a lock spins to the frame budget inside the HLE: the machine is compared where the real one spins
+        int rc = dp_gb_boot_hle(m, s->image.variant, s->max_frames);
         if (rc < 0) return -1;
-        if (rc > 0) { r->locked = 1; r->how = "the HLE reports a lock"; }
-        else g.done = 1;
+        g.done = 1;
+        if (rc > 0) { r->locked = 1; r->how = "logo or checksum failure"; }
     } else if (cgb) {
         dp_mach_start_cgb_bios(m, image, 0);
     } else {
@@ -148,7 +149,7 @@ static int boot_run(DpMach *m, const uint8_t *rom, const Side *s, BootRun *r) {
         gbl_cpu_t *cpu = api->gbr;
         cpu->pc = cpu->sp = cpu->bc = cpu->de = cpu->hl = 0; cpu->a = cpu->nf = cpu->hf = cpu->cf = 0; cpu->zr = 1;
     }
-    dp_mach_attach(m, NULL, boot_on_step, boot_on_read, boot_on_write, boot_on_vblank);
+    dp_mach_attach(m, NULL, boot_on_step, getenv("DEEPEEL_GBBOOT_NOWATCH") ? NULL : boot_on_read, getenv("DEEPEEL_GBBOOT_NOWATCH") ? NULL : boot_on_write, boot_on_vblank);
     uint64_t last = 0; unsigned idle = 0;
     while (!g.done) {
         int cut = dp_mach_run(m);
@@ -206,6 +207,19 @@ static int boot_record(DpMach *m, const char *path) {
         unsigned n = dp_dm_domains(map, d, 16, NULL);
         const char *names[16]; const uint8_t *data[16]; uint32_t lens[16];
         for (unsigned i = 0; i < n; i++) { names[i] = d[i].name; data[i] = d[i].data; lens[i] = d[i].len; }
+        // DEEPEEL_GBBOOT_DUMP=DIR: every domain as a raw file under DIR/<record stem>.<domain> (development:
+        // to look at a difference by hand)
+        const char *dump = getenv("DEEPEEL_GBBOOT_DUMP");
+        if (dump) {
+            char stem[600]; snprintf(stem, sizeof stem, "%s", path);
+            char *dot = strrchr(stem, '.'); if (dot) *dot = 0;
+            const char *base = strrchr(stem, '/'); base = base ? base + 1 : stem;
+            for (unsigned i = 0; i < n; i++) {
+                char p[1200]; snprintf(p, sizeof p, "%s/%s.%s", dump, base, names[i]);
+                FILE *f = fopen(p, "wb");
+                if (f) { fwrite(data[i], 1, lens[i], f); fclose(f); }
+            }
+        }
         ok = !dp_dm_failed(map) && dp_dsy_frame(&w, (uint32_t)*a->frame, n, names, data, lens);
         dp_dm_done(map);
         dp_dsy_close(&w);

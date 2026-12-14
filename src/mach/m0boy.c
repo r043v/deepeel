@@ -106,10 +106,12 @@ void dp_mach_start_cgb_bios(DpMach *m, const uint8_t *bios, uint32_t initial_cyc
 /* The boot ROM HLE of the instance (gbl_boot_hle.h), on a machine at power-on
  * with its cartridge loaded: 0 = hand-off reached, 1 = locked, < 0 = the variant
  * is not run by this build.  Same variant numbering as GblBootVariant. */
-int dp_gb_boot_hle(DpMach *m, int variant) {
+int dp_gb_boot_hle(DpMach *m, int variant, uint32_t lock_frame) {
     if (variant < 0 || variant >= GBL_BOOT_COUNT || !m->api->boot_hle) return -1;
     m->booting = 1;
-    int rc = m->api->boot_hle(variant, NULL, NULL);
+    GblBootInput in; memset(&in, 0, sizeof in);
+    in.lock_frame = lock_frame;
+    int rc = m->api->boot_hle(variant, &in, NULL);
     m->booting = 0;
     m->last_instrs = *m->api->interp_instrs;
     if (rc < 0) return rc;
