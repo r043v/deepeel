@@ -5974,3 +5974,69 @@ DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100 DEEPEEL_SAT_NO_DSY=1 \
   des deux noyaux sur cette fenêtre.
 - Arbre propre (seul `saturn_nvram.c`, changement Windows préexistant) ;
   `ctest --test-dir build-nolto -R saturn` : 27/27.
+
+#### NiGHTS 3810M : divergences matérielles au niveau du TAS (recherche, 15 déc.)
+
+Consigne retenue : chercher les vraies divergences matérielles qui déplacent le
+TAS, pas régler octet par octet ; le cycle à cycle viendra plus tard.
+
+**Séquence CD : même programme, cadence en avance.** Les 20 commandes `1080`
+(Play) du film jusqu'à 1600 sont **identiques, dans le même ordre**, des deux
+côtés ; seule leur trame d'émission diffère :
+
+| Play (FAD) | Saturnus | m0boy | écart |
+|---|---|---|---|
+| `0096` | 231 | 230 | −1 |
+| `00a6` | 494 | 493 | −1 |
+| `00aa` | 498 | 498 | 0 |
+| `12bb` | 504 | 504 | 0 |
+| `12c7` | 524 | 526 | +2 |
+| `1372` | 619 | 609 | −10 |
+| `0b16` | 644 | 633 | −11 |
+| `0253` | 679 | 663 | −16 |
+| `4ddf` | 706 | 688 | −18 |
+| `0b2e` (titre) | 875 | 862 | −13 |
+| `0245` | 1036 | 1037 | +1 |
+
+L'avance se construit d'environ **une trame par Play** à partir de `1372` :
+le programme du jeu avance plus vite, ce n'est pas une commande CD différente.
+
+**Boucle de copie : écart CPU/B-bus mesuré.** La tâche journal `06047f68` copie
+en 32 bits de la Work RAM basse vers la **VRAM VDP1** (`r2 = 25C65000` à la
+trame 1297) par `06047e00`/`06047e20`. Comptage des itérations :
+
+| trame | Saturnus (`e00`/`e20`) | m0boy (`e02`/`e24`) |
+|---|---|---|
+| 1297 | 3 047 | 8 402 |
+| 1298 | 11 531 + 5 811 | 6 174 + 10 170 |
+| 1299 | 4 359 (fin) | 0 (déjà fini) |
+
+Le **total est le même** (≈24 750 itérations) : m0boy finit une trame plus tôt.
+Coût mesuré par itération (fetch de la boucle) : Saturnus **11 cycles**, avec un
+événement à ~70 cycles toutes les 4 itérations, soit ≈**25,7 en moyenne** ;
+m0boy **7 cycles**, avec 14 toutes les 4 itérations, soit ≈**8,75**. Facteur ≈3.
+
+Cause matérielle identifiée : une écriture CPU 32 bits vers la VRAM VDP1 coûte
+**11 cycles** chez Saturnus (`scu.inc` `SCU_FromSH2_BusRW_DB` →
+`BBusRW_DB`, `SH32=false` pour la première moitié 16 bits, `SH32=true` pour la
+seconde donc gratuite), **5** vers la VDP2, **19 puis 13** vers la SCSP.
+m0boy ne facture **rien** pour les écritures B-bus (`bbus_write_cost()`
+valait 0 par défaut). C'est une vraie divergence matérielle, pas un réglage.
+
+**Pourquoi on ne l'active pas encore.** En ajoutant ces coûts
+(`DEEPEEL_SAT_VDP1_WRITE=11`, `DEEPEEL_SAT_VDP2_WRITE=5`, SCSP 0 ou 19+13) le
+rejeu **retarde de ~180 trames** : Play `1372` à la trame 800/806 contre 619,
+écran noir à 1400. La facturation plate `bus_occupy` ne reproduit donc pas la
+sémantique de Saturnus (écriture **postée**, `write_finish_timestamp` /
+`MA_until`, découpage 32→2×16 bits, recouvrement avec le pipeline). Les volumes
+d'accès, eux, concordent (ex. rafale VDP1 de la trame 67-68 : 43 248 écritures
+8 bits des deux côtés). Il faut modéliser ce mécanisme fidèlement — travail
+cycle à cycle à ouvrir plus tard, comme convenu.
+
+**Divergence de démarrage.** Le BIOS/CD est ~5 trames en avance chez m0boy
+(commandes `0100` à 39 vs 44, rafales VDP2/VDP1 aux mêmes volumes mais 5-6
+trames plus tôt), puis l'écart se réduit à 1 trame à la commande `7500`
+(224 vs 225). C'est une piste distincte de la boucle de copie.
+
+État : patch expérimental B-bus retiré, arbre propre (seul
+`saturn_nvram.c`, changement Windows préexistant), `ctest -R saturn` 27/27.
