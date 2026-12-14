@@ -4298,3 +4298,31 @@ pcfetch frame=907 0601ef40=22  0600d4d0=384  0601ef44=1880
 Tick **907**, copie **906-907** ; seule l'horloge du tick recule de ~88 000 cycles. Deepeel était même
 légèrement *plus lent* que la référence en livraison (152 trames contre 150 pour fad 0x96→0x18f), donc la
 cadence CD n'est pas la cause de l'avance de 5 trames.
+
+### Phases des IRQ VDP1/VDP2 : alignées
+
+Comparaison `DEEPEEL_SAT_IRQTRACE` / `REF_IRQTRACE` sur les trames 664-670 (maître) :
+
+| source | avant | après | référence |
+|---|---|---|---|
+| `src=0` VBlank IN (vec 64) | 407 680 | **424 060** | 424 054-424 069 |
+| `src=1` VBlank OUT (vec 65) | 0 | **14 560** | 14 525-14 569 |
+| `src=20` sprite end (vec 77) | 8 000 | **16 250** | 16 225-16 297 |
+| `src=75` (vec 75) | 432 806 | 432 803 | 433 827-434 289 |
+
+Deux corrections :
+- le **VBlank OUT** est levé à la fin de la bordure haute (ligne 8, phase ~14 560) au lieu du saut de trame
+  (phase 0), comme `SCU_SetHBVB(!Out_VB)` de Saturnus ;
+- la **fin de dessin VDP1** est facturée 16 250 cycles (phase mesurée de la référence) au lieu de 8 000. Le
+  modèle reste atomique ; Saturnus calcule la durée depuis la liste de commandes (16 cycles par fetch + pixels).
+
+Le rejeu 3810M ne bouge toujours pas :
+
+```
+wwatch frame=907 ... W4 060d2880 <- 060d28e0 clock=419712835
+pcfetch frame=906 0601ef40=237 0600d4d0=2816 0601ef44=12228
+pcfetch frame=907 0601ef40=22  0600d4d0=384  0601ef44=1884
+```
+
+Tick **907**, copie **906-907**. Les phases d'IRQ VDP1/VDP2 ne sont donc pas la cause de l'avance : elles sont
+maintenant alignées à quelques dizaines de cycles près.
