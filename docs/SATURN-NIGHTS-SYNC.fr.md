@@ -4536,3 +4536,26 @@ La différence de scrutation (~2 000 polls/trame, ~56 k cycles) ne se traduit do
 cette plage : elle est vraisemblablement un **symptôme du décalage de progression** (la référence scrute plus
 longtemps parce qu'elle est à un autre point de la séquence), pas la cause. Le défaut reste à 64 cycles ; la
 sonde `DEEPEEL_SAT_CDCMD` est conservée pour la suite.
+
+### Chronologie de tâches 790-912 : pas de tâche sautée, la rafale de copie arrive 2 trames tôt
+
+Échantillonnage du PC maître en fin de trame (`DEEPEEL_SAT_PCSAMPLE`) et au début de chaque trame côté
+référence (`REF_PCFRAME`), trames 790-912. Les deux séquences parcourent les mêmes routines
+(`06007xxx` décodeur, `0606c9e0`/`0606fd90`/`0606e600` copies et aiguillages, `060683xx` poll CD) ; aucune
+tâche n'est absente d'un côté.
+
+La seule divergence nette est la **rafale de copie** :
+
+| | copie (PCHIT) | PC de fin de trame |
+|---|---|---|
+| deepeel | 908-909 | 909 : `0600d514`, 910 : `06044ec0` |
+| référence | 910-912 | 909 : `060071d0`, 911 : `0601edc4` |
+
+La copie lit les données CD et démarre 2 trames plus tôt ici. La chronologie de livraison mesurée
+précédemment montre le même décalage cumulé (delta 0 à fad 0xb5, -8 à fad 0x12c6) : la rafale est en avance
+parce que le jeu l'est déjà, pas parce qu'une tâche est sautée.
+
+Conclusion : aucune tâche manquante à corriger dans la fenêtre ; l'avance résiduelle est en amont
+(chargement/CD) et se propage jusqu'à la copie. Les leviers périphériques étant tous neutralisés, la suite
+demande un alignement de progression plus fin (même secteur livré au même instant) ou l'acceptation que
+l'écart de 2-3 trames est la somme de micro-différences de phase non attribuables isolément.
