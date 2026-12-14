@@ -4423,3 +4423,28 @@ décalage de phase du jeu, pas un temps périphérique manquant.
 
 Conclusion : `Results[2]`, dernière piste périphérique, est aligné. Les 3 trames restantes proviennent du
 volume global de travail/ordonnancement du jeu, pas d'un temps matériel isolé.
+
+### Volume de travail 800-910 : pas de boucle dominante
+
+Somme des huit PC les plus chauds par trame (histogrammes tronqués, donc indicatifs) sur 800-910 :
+
+| PC | deepeel | référence | écart |
+|---|---|---|---|
+| 06007210 | 1 715 462 | 2 366 643 | +651 181 |
+| 06007070 | 1 834 269 | 2 233 133 | +398 864 |
+| 06007080 | 682 120 | 990 213 | +308 093 |
+| 06006c9e0 | 432 118 | 566 743 | +134 625 |
+| 06068370 (poll CD) | 35 868 | 161 012 | +125 144 |
+| 06068380 | 24 260 | 143 521 | +119 261 |
+| 0606fd80 | 0 | 36 425 | +36 425 |
+| 0606e5a0 | 0 | 33 195 | +33 195 |
+
+L'excédent de la référence est **réparti** sur le décodeur/copieur `06007xxx`, la copie `06006c9e0`/`0606fd80`
+et la scrutation CD `06068370/380` ; aucune boucle n'explique à elle seule les 3 trames. Les PC `06007200/220`
+sont quasi identiques (3,07 M contre 3,06 M), donc le nombre d'itérations du décodeur est le même : c'est le
+temps par itération/attente qui diffère légèrement, accumulé sur ~110 trames.
+
+Une tentative de dump **non tronqué** par PC (`DEEPEEL_SAT_HISTDUMP`/`REF_HISTDUMP`) a été faite puis retirée :
+le vidage est déclenché par le premier CPU qui change de trame et ne capte donc qu'une partie des deux flux
+(le dump de référence ne contenait que l'esclave). Il faut un accumulateur par CPU pour obtenir une
+comparaison exacte ; c'est l'outil à construire avant de pouvoir corriger l'ordonnancement restant.
