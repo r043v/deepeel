@@ -72,7 +72,7 @@ static void vram_word(unsigned address, unsigned value)
     saturn.state.vdp2[address + 1] = value;
 }
 
-// Pins pixels of the compositor stages the software renderer does not implement (windows, colour
+// Pins individual pixels in compositor stages (windows, colour
 // calculation, line colour screen): the expected values are worked out by hand from the hardware rules.
 static int expect_pixel(SaturnVulkan *v, const char *name, unsigned x, unsigned y, uint32_t expected)
 {
@@ -119,6 +119,7 @@ static int compositor_tests(SaturnVulkan *v)
     ok &= expect_pixel(v, "ratio blend with the back screen", 5, 0, 0xff837400);
     reg(0xec, 0x0101);          // additive
     ok &= expect_pixel(v, "additive blend", 5, 0, 0xfff8f800);
+    ok &= compare(v, "additive background", NULL);
 
     reg(0xec, 0x0001);
     reg(0xe8, 0x0001);          // NBG0 inserts the line colour screen below itself
@@ -139,6 +140,20 @@ static int compositor_tests(SaturnVulkan *v)
     ok &= expect_pixel(v, "layer visible outside the window", 2, 0, 0xff00f800);
     reg(0xd0, 0x0003);          // area bit set: the layer is hidden outside instead
     ok &= expect_pixel(v, "inverted window shows the layer inside", 1, 0, 0xff00f800);
+    ok &= compare(v, "inverted window", NULL);
+    // Two inverted line windows combined with AND keep the union of their spans.
+    reg(0xd0, 0x008f);
+    reg(0xd8, 0x8000);
+    reg(0xda, 0x1000);
+    reg(0xdc, 0x8000);
+    reg(0xde, 0x1400);
+    vram_word(0x2000, 0xfffe);
+    vram_word(0x2002, 2);
+    vram_word(0x2800, 8);
+    vram_word(0x2802, 10);
+    ok &= expect_pixel(v, "line window gap", 2, 0, 0xfff80000);
+    ok &= expect_pixel(v, "second line window", 4, 0, 0xff00f800);
+    ok &= compare(v, "two line windows", NULL);
     return ok;
 }
 
@@ -204,7 +219,7 @@ static int mosaic_tests(SaturnVulkan *v)
     return ok;
 }
 
-// RBG0 with an identity rotation table: hand-computed, the software renderer has no rotation.
+// RBG0 starts with an identity rotation table.
 static int rotation_tests(SaturnVulkan *v)
 {
     int ok = 1;
@@ -239,6 +254,7 @@ static int rotation_tests(SaturnVulkan *v)
     reg(0xc4, 2);
     reg(0xc6, 0x1ff);
     ok &= expect_pixel(v, "RBG0 window hides the layer inside", 1, 0, 0xfff80000);
+    ok &= compare(v, "RBG0 translation and window", NULL);
 
     // RBG1 alone: the NBG0 slot (NBG0 character and priority registers) with rotation parameter B at table + 0x80.
     reg(0xd4, 0);
@@ -386,6 +402,38 @@ int main(void)
         fprintf(stderr, "VDP1 raw framebuffer differs at %u\n", i);
         ok = 0;
         break;
+    }
+
+    // CALL retains the first return address. Ignore low link bits and
+    // sign-extend the 11-bit local origin and 13-bit drawing coordinates.
+    memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+    command_word(0, 0x6000);
+    command_word(2, 0x58 / 8);
+    command_word(0x26, 0x801f);
+    command_word(0x2c, 0x2003);
+    command_word(0x30, 0x2003);
+    command_word(0x40, 0x200a);
+    command_word(0x42, 0x88 / 8);
+    command_word(0x4c, 0x07ff);
+    command_word(0x60, 0x8000);
+    command_word(0x80, 0x7000);
+    // Stop after the line via a jump to an invalid drawing opcode.
+    command_word(0x20, 0x1006);
+    command_word(0x22, 0xa0 / 8);
+    command_word(0xa0, 0x000c);
+    command_word(0xc0, 6);
+    command_word(0xc6, 0xffff);
+    command_word(0xcc, 1);
+    command_word(0xd0, 1);
+    command_word(0xe0, 0x8000);
+    draw_and_flip();
+    ok &= compare_vdp1(v, "aligned nested calls and coordinate widths");
+    {
+        const uint8_t *fb = saturn.state.framebuffer[saturn.state.vdp1_draw_fb ^ 1u];
+        if (fb[0] || fb[1] || fb[4] != 0x80 || fb[5] != 0x1f) {
+            fprintf(stderr, "VDP1 command decoding failed\n");
+            ok = 0;
+        }
     }
 
     memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);

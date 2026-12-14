@@ -7,6 +7,216 @@
 Cette section est le point d'entrée : elle remplace la lecture linéaire du
 journal. Tout le reste du fichier est l'historique détaillé.
 
+### NiGHTS en jeu — listes VDP1 et hachures (14 décembre 2026)
+
+**Correctif m0boy `a4ba97f`.** Reconstruire `saturn_host` et deepeel.
+La fenêtre reste en 4:3 quand le titre passe en 704 × 224. Les dimensions
+des captures restent inchangées. Le blocage survient plus tard en 352 × 224.
+
+La session manuelle US avec BIOS US est indépendante du TAS 3810M. Le
+premier lancement passait `DEEPEEL_SAT_SOUND_WRITE=1`, mais l’hôte
+ignorait cette option. Il la lit désormais. Pour reproduire la chronologie
+de cette session, laisser cette variable absente. La commande de lancement
+depuis `output/nights` est la suivante.
+
+```sh
+env -u DEEPEEL_SAT_SOUND_WRITE ../../../m0boy/build/bin/saturn_host \
+  *.cue --bios ../../../m0boy/roms/saturn/*BIOS*US*bin --window
+```
+
+**Blocage.** Le pilote AMD a signalé un dépassement de délai pour les deux
+processus. Dans la seconde session, perte du contexte Vulkan après 11275,
+puis repli logiciel. Après 11279, une alarme de quatre secondes a arrêté
+le débogueur dans `v1_quad`. Le compteur du dessin atteint alors 11280.
+
+À 11276, le transfert SCU de `060e2000` vers `05c06000` sur `0x6382`
+octets écrit la fin de liste à `05c0c360`. À 11278 le SH-2 maître, PC
+`0600cffe`, y écrit de nouveau. La commande à `0xc380` vise alors
+`0x6410`. L’ancien parcours revient au même couple adresse et retour
+après 2 104 commandes. L’alignement sur 32 octets de Saturnus ramène la
+cible à `0x6400` et le parcours à 315 commandes. Une autre liste revient
+à zéro à 11177 même après alignement. Les deux moteurs détectent désormais
+les cycles et respectent l’unique adresse de retour. La raison de la
+croissance du transfert de 32 octets toutes les six trames reste à établir.
+
+**Hachures.** Le rendu logiciel laissait le fond NBG3 recouvrir la scène.
+Les fenêtres par ligne de WCTLB (`0x8f00`) le découpent. Pour retrouver
+le paysage, il faut aussi composer le fond en rotation RBG0 et appliquer
+l’addition des couleurs de NBG1 (`CCCTL=0x0502`).
+
+**Vérifications locales.** Dans `output/nights/trace-913919/`, le fichier
+`pads` contient la trame, le PC maître et le masque des boutons déjà
+appliqués au début de la trame. Le rejeu CPU a retrouvé les 11 280 PC.
+Après les derniers changements, le rejeu depuis l’état 10800 a donné les
+résultats suivants avec Vulkan logiciel (lavapipe).
+
+- Les 17 listes isolées ont produit des tampons VDP1 identiques octet par
+  octet sur CPU et Vulkan. Le dessin CPU à 11280 a pris 0,91 ms sur cette
+  machine. Ces temps concernent le dessin isolé.
+- La seconde liste cyclique (états 11123 à 11185) dessine maintenant en
+  6,3 à 10,3 ms au lieu d’environ deux secondes, sans plus atteindre le
+  plafond de 8 192 commandes. Ses six états rendent des tampons identiques
+  octet par octet entre CPU et Vulkan (`result2`).
+- De 10800 à 11279 inclus, les 480 images composées à partir des mêmes
+  tampons de sprites sont identiques pixel par pixel (`watch`). Ce contrôle
+  ne compare pas les images à une Saturn réelle. Il ne valide ni le pilote
+  AMD après correction ni la disparition de tout clignotement dans le jeu.
+
+Les tests synthétiques `saturn_vdp` et `saturn_vulkan` couvrent
+l’alignement des liens, les coordonnées, les appels imbriqués, les
+fenêtres, la rotation et l’addition des couleurs, sans données du jeu.
+
+### Reprise — effacement de la VRAM du VDP2 (14 déc.)
+
+**Tick à 908 contre 912 dans Saturnus.** Reprendre la commande BIOS US
+de la section « écriture différée en RAM son » avec `mode=1` et ajouter
+`DEEPEEL_SAT_SOUND_BYTE=1 DEEPEEL_SAT_VDP2_WORD=1`. Reconstruire avec
+le `sh2.c` local de m0boy. L’option VDP2 est inactive par défaut et
+dépend de `DEEPEEL_SAT_SOUND_WRITE=1`. Ne pas cumuler avec un coût
+global `DEEPEEL_SAT_BBUS_WRITE`.
+
+**Film intact, sans PADLATCH, échec au journal confirmé à 1700.**
+Avec le binaire reconstruit dans `build-nolto`, `WATCHW=0604952c:4`
+(préfixe `DEEPEEL_SAT_`) montre la création de la liste à 1305 par
+`06049196`, puis son effacement à 1432 par `06049384`. Au second
+rejeu avec `DEEPEEL_SAT_WATCHR=06047f1e:2`, le gestionnaire `0604936c`
+lit deux fois zéro à 1306. À 1432 il lit zéro puis `0040` (A), à
+`clock=646710983`, seize cycles avant l’effacement. Les captures montrent
+« NIGHTS » à 1400 puis « A » à 1450 et 1700 sur « Select Diary ».
+Comparer en priorité le déclenchement de la création de liste à 1305
+avec l’appui B de 1302. Les 24 tests Saturn passent, dont les deux
+modes de `saturn_vdp2_word`.
+
+| Repère | Son seul (deux options) | Son et VDP2 | Saturnus |
+|---|---:|---:|---:|
+| Second Play `4ddf` | 707 | 707 | 708 |
+| Effacement `060b9b42` | 739–741 | 739–742 | 742–745 |
+| Décompte `0600dbb4` | 741–748 | 742–749 | 745–752 |
+| Play `1d8f` | 748 | 749 | 752 |
+| `02ea` | 799 | 801 | 801 |
+| `0263` | 816 | 818 | 818 |
+| `0b2e` | 872 | 874 | 875 |
+| Tick, PR `06044e7e` | 907 | 908 | 912 |
+
+**Décomposition sans l’option VDP2.** Après le second `4ddf`, la commande
+`11ff` arrive à 708 contre 710. La sortie `060b9ce2` est prise 33 fois
+sur 32 trames de chaque côté (708–739 contre 711–742). La première trame
+compte deux sorties. Cette phase conserve les trois trames d’avance.
+La boucle suivante écrit quatre mots nuls par tour à partir de
+`25e00000`, avec un pas de huit octets et 65 536 tours, soit 512 Kio.
+La dernière boucle décrémente R7 de `000c3500` à zéro, soit 800 000
+tours de chaque côté. Elle dure sept trames d’écart entre début et fin.
+
+**Coût isolé.** Le maximum de passages par trame à `060b9b42` vaut
+56 413 contre 23 933. Le premier correspond à huit cycles par tour
+chez deepeel, le second à vingt chez Saturnus. Dans `scu.inc`, une
+écriture de 16 bits au VDP2 occupe le bus cinq cycles. L’essai partage
+l’échéance des écritures son avec les stores de 16 bits du maître en
+VRAM VDP2, hors DMAC. Le maximum descend à 22 566 (vingt cycles par
+tour). Les deux émulateurs n’ont pas le même budget de cycles par trame.
+L’écart entre les horloges du tick avec et sans l’option est de
+788 767 cycles deepeel, dont 786 432 attendus pour l’effacement seul.
+
+**Fin du chargement sans l’option VDP2.** À partir de 740, les quatre
+séries de trames actives à `0600704c` totalisent respectivement 96 069,
+12 707, 206 530 et 36 608 passages dans les deux émulateurs. La dernière
+série dure 31 trames des deux côtés (876–906 contre 880–910).
+Après `0b2e`, les 54 secteurs sont lus en 17 commandes. Le quatrième
+secteur arrive à +4 des deux côtés, le huitième à +6 contre +7, le
+dernier à +33 contre +34. La commande `4800` suit à +34 contre +35.
+Le tick arrive encore une trame plus tard contre deux chez Saturnus.
+
+**Reproduction des comptages.** Utiliser les sondes PCHIT des deux
+émulateurs décrites plus bas, avec la fenêtre 705–915 et les quatre PC
+`060b9ce2,060b9b42,0600dbb4,0600704c`. Depuis la racine, lancer
+`python3 tools/saturn_cd_intervals.py --pc 060b9b42 dp.log ref.log`.
+Les lignes de même trame des deux SH-2 de la référence sont additionnées.
+Chaque ligne de sortie donne la première et la dernière trame incluses,
+le total et le maximum par trame. Les séries sont coupées aux trames
+sans passage. Pour isoler le dernier chargement, commencer à 740.
+
+**Avec l’option VDP2**, la dernière série de 36 608 passages tient
+sur 30 trames (878–907), contre 31 (880–910). Le dernier secteur
+arrive à +32 contre +34 et `4800` à +33 contre +35. Les deux routines
+suivantes ont aussi les mêmes nombres de passages, répartis autrement.
+
+| PC | deepeel 907, 908 | Saturnus 910, 911, 912 | Total |
+|---|---:|---:|---:|
+| `0601ef40` | 33, 226 | 75, 163, 21 | 259 |
+| `0600d4d0` | 512, 2 688 | 768, 2 164, 268 | 3 200 |
+
+**Suite.** Comparer le temps entre deux entrées à `0600d4d0` et le
+coût du corps de copie `0601ef44..0601ef4e` sur les trames 908 et 911.
+Le seul nombre de trames actives ne mesure pas ce coût, car la première
+et la dernière trame sont partielles. En amont, comparer l’attente dans
+`0606ab00` entre le second `4ddf` et `11ff` (Saturnus 708–710).
+
+### Reprise — lectures d’un octet sur le bus B (14 déc.)
+
+**Dernier résultat.** Avec les deux options `DEEPEEL_SAT_SOUND_WRITE=1`
+et `DEEPEEL_SAT_SOUND_BYTE=1`, le tick arrive à **907**, encore **5 trames
+avant Saturnus**. Reconstruire avec la modification locale de
+`targets/saturn/runtime/sh2.c` dans m0boy, puis ajouter
+`DEEPEEL_SAT_SOUND_BYTE=1` à la commande de la section suivante avec
+`mode=1`. Laisser `DEEPEEL_SAT_BBUS_READ` absent, car il a priorité.
+**Le film intact échoue au choix du journal.** Rejeu jusqu’à 1700 sans
+PADLATCH, avec `DEEPEEL_SAT_WATCHW=0604952c:4` à la place de la sonde
+du tick. À 1302, `06049196` écrit 1. À **1303**, `06049384` remet le
+compteur à zéro. La saisie contient « A » à 1400 puis « AA » à 1450 et
+1700, au lieu de passer à Dreams puis à l’introduction du niveau.
+
+Le décalage temporel est antérieur à cet échec. Sur les 932 premières
+trames, les 15 commandes Play `1080` ont les mêmes paramètres dans le
+même ordre, mais une seule tombe à la même trame. Écart absolu moyen
+de 3,2 trames, maximum de 10. Le premier Play arrive à 230 contre 231.
+Ces comparaisons portent sur Saturnus, sans mesure sur console.
+
+| Repère | Écritures seules | Écritures et lectures d’un octet | Saturnus |
+|---|---:|---:|---:|
+| Premier Play `4ddf` | 690 | 698 | 706 |
+| `4ddf ff80` | 707 | 707 | 708 |
+| `1d8f` | 747 | 748 | 752 |
+| `02ea` | 792 | 799 | 801 |
+| `0263` | 809 | 816 | 818 |
+| `0b2e` | 865 | 872 | 875 |
+| Écriture `060d2880`, PR `06044e7e` | 900 | 907 | 912 |
+
+**Identification du chemin.** Tracer la trame entière avec
+`DEEPEEL_SAT_INSTR=755:00000000:ffffffff` (écritures seules). Côté harnais
+Saturnus, étendre la sonde `REF_INSTR` à toute la trame 798. Découper
+entre deux `pc0=0600704c` et entre deux `pc0=06007050` respectivement.
+Les 195 PC du tour de 388 cycles (155 cas) se retrouvent dans le même
+ordre parmi les 210 PC du tour de 462 cycles (54 cas), après retrait de
+4 au PC de sonde de la référence. Les 15 pas supplémentaires sont liés
+aux branchements groupés. Le chemin de 414 cycles passe par `06007110`
+au lieu de rejoindre directement `060071ea` après le branchement.
+
+Le tour de 388 cycles lit trois fois un octet (`6310`, `mov.b @r1,r3`
+à `06007208`). Deepeel facture 3 × 25 cycles. Dans la référence, les
+attentes apparaissent à `pc0=06007210` et coûtent 51, 49 et 49 cycles.
+Dans `scu.inc`, la lecture du bus B déclenche deux accès de 16 bits,
+chacun à 24 cycles pour le SCSP. L’option ajoute 24 cycles par lecture
+d’un octet en RAM son et dans les registres SCSP. Le tour passe ainsi à
+460 cycles (55 cas à la trame 770), à deux cycles de la référence.
+Les sorties longues sont également concernées. Par exemple, le tour
+de 3 400 cycles à la trame 755 contient 31 lectures de 25 cycles.
+
+**Limite de l’essai.** Appliquer 48 cycles à toutes les largeurs en RAM
+son décale le premier Play `0096` de 230 à 401 dès le BIOS. L’option
+garde donc le coût antérieur des lectures de 16 et 32 bits. Elle est
+désactivée par défaut. Les tests `saturn_sound_byte_0` et
+`saturn_sound_byte_1` couvrent les trois largeurs.
+
+Le binaire reconstruit dans `build-nolto` reproduit le tick à 907
+(`clock=409374890`) sans sonde INSTR. Les 22 tests Saturn passent.
+
+**Suite.** Mesurer les attentes entre le second `4ddf` et `1d8f`
+(41 trames contre 44), puis de `0b2e` au tick (35 contre 37).
+Sur le premier intervalle, la commande `11ff` arrive à +1 chez deepeel
+et à +2 chez Saturnus. Aucune commande `6100` ne suit avant `1d8f`.
+L’intervalle `1d8f → 02ea` dure désormais deux trames de trop (51 contre
+49), ce qui compense une partie de l’avance.
+
 ### Reprise — écriture différée en RAM son (14 déc.)
 
 **État de reprise.** Utiliser [m0boy `1efe7e3`](https://github.com/r043v/m0boy/commit/1efe7e3)
@@ -67,9 +277,9 @@ deepeel, un pas plus tôt que dans Saturnus.
 | `4ddf` | 682 | 690 | 706 |
 | `4ddf ff80` | 707 | 707 | 708 |
 | `1d8f` | 747 | 747 | 752 |
-| `02ea` | 788 | 792 | — |
-| `0263` | 804 | 809 | — |
-| `0b2e` | 861 | 865 | — |
+| `02ea` | 788 | 792 | 801 |
+| `0263` | 804 | 809 | 818 |
+| `0b2e` | 861 | 865 | 875 |
 
 À sondes identiques, l'écriture de `060d28e0` à `060d2880` par
 `0600d0b0` (PR `06044e7e`) passe de 895 à **900** (référence 912).
@@ -102,9 +312,72 @@ des instructions de délai, les 4 cycles manquants se répartissent entre
 de sonde `060070a4`, `060070a8` et `060070ac`. Vérifier les dépendances
 mémoire de ces trois pas et la sérialisation des écritures WRAM.
 
-**Suite** — Comparer les intervalles entre `1d8f`
-et `0b2e` côté Saturnus. Le second `4ddf` et `1d8f` restent aux mêmes
-trames dans les deux essais, le gain au tick se construit après.
+### Reprise — localisation des 12 trames (14 déc.)
+
+Le rejeu Saturnus jusqu’à 932 avec BIOS US et `ref.pad` (21 gaps en
+tête) confirme le tick à 912. Avec `DEEPEEL_SAT_SOUND_WRITE=1`, deepeel
+a déjà 5 trames d’avance à `1d8f`. Voici les durées entre commandes
+`1080`, puis jusqu’à l’écriture du tick. Les deux dernières colonnes
+indiquent les trames de la première et de la dernière commande `6100`
+relativement au Play, avec l’option puis chez Saturnus.
+
+| Intervalle | Défaut | Option | Saturnus | Lectures option | Lectures Saturnus |
+|---|---:|---:|---:|---:|---:|
+| `1d8f → 02ea` | 41 | 45 | 49 | +3…44 | +3…47 |
+| `02ea → 0263` | 16 | 17 | 17 | +3…15 | +3…15 |
+| `0263 → 0b2e` | 57 | 56 | 57 | +2…56 | +3…56 |
+| `0b2e → tick` | 34 | 35 | 37 | +3…33 | +3…34 |
+
+L’avance passe donc de 5 à 9, 9, 10 puis 12 trames. Sur `1d8f`, les
+deux traces demandent les mêmes 78 secteurs en 23 lectures. La sixième
+lecture arrive à +9 dans les deux cas, la septième à +12 contre +13
+et la huitième à +17 contre +19. Sur `0263`, les 135 secteurs sont
+répartis en 69 lectures contre 66. Comparer les cumuls de secteurs
+avant d’apparier les commandes par rang.
+
+La boucle de la trame 530 reste active. En comptant les trames entières
+du Play `1d8f` inclus au tick exclu, on trouve **351 914 passages de
+chaque côté**. Les frontières de trame découpent les lots différemment
+(95 497 contre 96 069 avant `02ea`). Chez Saturnus, entre 752 et 800
+inclus, les deux écarts les plus fréquents entre passages dans une
+même trame sont 64 cycles (67 398 fois) et 78 (6 635 fois).
+Les seuls quatre cycles du chemin long sur ces 6 635 tours représentent
+26 540 cycles, bien moins qu’une trame. Leur correction seule ne
+suffirait donc pas à expliquer les quatre trames de cet intervalle.
+
+**Reproduction.** Ajouter à la commande deepeel ci-dessus
+`DEEPEEL_SAT_PCHIT=0600704c DEEPEEL_SAT_PCHIT_FROM=740 DEEPEEL_SAT_PCHIT_TO=915`.
+Côté harnais local Saturnus, utiliser `DP_REF_FRAMES=932 DP_REF_CDLOG=1
+REF_WATCHW=060d2880:4` avec `ref.pad`, puis compter les passages au PC
+de sonde `06007052` avec la sonde expérimentale `REF_LOOPTS=1`.
+Depuis la racine, `python3 tools/saturn_cd_intervals.py --reads
+output/nights/sound-1.log output/nights/ref.log` affiche les durées
+jusqu’au Play suivant et, pour chaque trame relative, les tailles des
+lectures. Le dernier intervalle se termine au tick, à relever séparément
+avec WATCHW (PR `06044e7e`).
+
+Avec `DEEPEEL_SAT_PCHIT_TRACE=1`, comparer les différences de `clock`
+entre passages successifs **dans une même trame** (747…791), et de
+`t` côté Saturnus (752…800). Les deux Play restent à 747 et 792.
+
+| Cycles entre passages | Nombre deepeel | Nombre Saturnus | Cycles cumulés deepeel | Cycles cumulés Saturnus |
+|---|---:|---:|---:|---:|
+| < 100 | 83 419 | 83 732 | 5 443 516 | 5 538 082 |
+| 100…599 | 7 892 | 7 788 | 3 102 329 | 3 538 879 |
+| 600…1 999 | 3 366 | 3 515 | 3 175 564 | 3 646 140 |
+| ≥ 2 000 | 779 | 989 | 5 900 761 | 7 543 615 |
+
+Les intervalles de 100 à 599 cycles durent en moyenne 393 cycles
+contre 454. Deepeel en compte 6 801 sous 400 cycles, Saturnus aucun
+dans la plage 100…399. Les intervalles peuvent inclure des sorties de
+boucle. Les passages à cheval sur deux trames et les temps avant le
+premier ou après le dernier passage sont exclus. On ne peut donc pas
+additionner les écarts de ce tableau pour déduire le retard total.
+
+**Suite.** Comparer les instructions entre deux passages espacés de
+388 cycles chez deepeel (1 854 cas) et les chemins de 414 ou 462 cycles
+chez Saturnus. Vérifier la suite de PC avant d’apparier les chemins,
+puis examiner les sorties de boucle au-delà de 2 000 cycles.
 
 ### Reprise — seek : modèle matériel dans m0boy, horloge Saturnus en compatibilité TAS (14 déc.)
 

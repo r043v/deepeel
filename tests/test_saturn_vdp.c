@@ -19,6 +19,24 @@ static void exchange(Saturn *s)
     s->state.vdp1_draw_fb ^= 1;
 }
 
+static void test_command_link(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    uint8_t *m = s->state.vdp1;
+    // SKIP + ASSIGN. A link ending in 0x10 must reach the start of the command.
+    w16(m, 0, 0x5000);
+    w16(m, 2, 0x50 / 8);
+    w16(m, 0x40, 6);
+    w16(m, 0x46, 0x83e0);
+    w16(m, 0x4c, 0x1fff); // -1, clipped
+    w16(m, 0x50, 0x8001); // +1, not an END command
+    w16(m, 0x60, 0x8000);
+    exchange(s);
+    const uint8_t *fb = s->state.framebuffer[s->state.vdp1_draw_fb ^ 1u];
+    CHECK(fb[0] == 0x83 && fb[1] == 0xe0 && fb[2] == 0x83 && fb[3] == 0xe0 && !fb[4] && !fb[5],
+          "VDP1 aligns the link and clips a signed 13-bit line to x=0..1");
+}
+
 static void test_two_word_palette(Saturn *s, uint32_t *pixels)
 {
     unsigned width, height;
@@ -269,6 +287,7 @@ int main(void)
     test_sprite_end_codes(s, px);
     test_manual_framebuffer_change(s);
     test_draw_abort(s);
+    test_command_link(s);
     free(px); free(s);
     puts(fail ? "saturn vdp: FAIL" : "saturn vdp: ok");
     return fail;

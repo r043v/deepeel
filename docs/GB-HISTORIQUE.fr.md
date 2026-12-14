@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — fenêtre 4:3 et listes VDP1 (14 décembre 2026)
+
+Avec m0boy `a4ba97f`, la fenêtre conserve le format 4:3 lors du passage
+en haute résolution. Le rendu logiciel découpe les fonds par ligne et
+compose le décor en rotation de NiGHTS. Les moteurs CPU et Vulkan
+interrompent les listes de dessin cycliques. Voir le
+[diagnostic en jeu](SATURN-NIGHTS-SYNC.fr.md) et ses limites.
+
 ## Saturn — attentes SMPC et lecture des sauvegardes
 
 Avec m0boy 477a85d, RESENAB et RESDISA prennent effet à la fin de la
