@@ -64,11 +64,6 @@ static int boot_from_hex(const char *hex) {
     return -1;
 }
 
-// The HLE under test: the program of the boot ROM, run natively on a machine that was just reset
-// (ROM loaded, buttons set).  0 = hand-off reached, 1 = locked (logo or checksum failure), < 0 =
-// impossible (variant unknown here).  Weak: no build links it yet.
-extern int dp_gb_boot_hle(DpMach *m, int variant) __attribute__((weak));
-
 typedef struct {
     uint8_t *data; size_t size;
     int variant;        // < 0: unidentified image
@@ -103,7 +98,7 @@ static void boot_on_step(DpMach *m, uint16_t pc, uint8_t op, int entry) {
     g.done = 1;
     if (g_log)
         fprintf(g_log, "HANDOFF pc=%04x a=%02x f=%02x bc=%04x de=%04x hl=%04x sp=%04x cyc=%" PRIu32 " frame=%u steps=%" PRIu64 "\n", pc, c->a,
-                (c->zr ? 0x80 : 0) | (c->nf ? 0x40 : 0) | (c->hf ? 0x20 : 0) | (c->cf ? 0x10 : 0), c->bc, c->de, c->hl, c->sp,
+                (c->zr ? 0 : 0x80) | (c->nf ? 0x40 : 0) | (c->hf ? 0x20 : 0) | (c->cf ? 0x10 : 0), c->bc, c->de, c->hl, c->sp,
                 c->cyc, (unsigned)*m->api->frame, g.steps);
     dp_mach_cut(m, DP_CUT_QUIT);
 }
@@ -232,7 +227,7 @@ static void print_run(const char *side, const Side *s, const BootRun *r) {
         return;
     }
     printf("%s %-14s hand-off: A=%02X F=%02X BC=%04X DE=%04X HL=%04X SP=%04X IME=%d cyc=%" PRIu32 " frame=%" PRIu32 " (%" PRIu64 " instructions)\n",
-           side, s->label, c->a, (c->zr ? 0x80 : 0) | (c->nf ? 0x40 : 0) | (c->hf ? 0x20 : 0) | (c->cf ? 0x10 : 0),
+           side, s->label, c->a, (c->zr ? 0 : 0x80) | (c->nf ? 0x40 : 0) | (c->hf ? 0x20 : 0) | (c->cf ? 0x10 : 0),
            c->bc, c->de, c->hl, c->sp, c->ime, c->cyc, r->frame, r->steps);
 }
 
@@ -269,8 +264,8 @@ static char *boot_default(int cgb_cart) {
 
 static uint8_t boot_buttons(const char *list) {
     static const struct { const char *name; uint8_t bit; } B[] = {
-        { "right", 0x01 }, { "left", 0x02 }, { "up", 0x04 }, { "down", 0x08 },
-        { "a", 0x10 }, { "b", 0x20 }, { "select", 0x40 }, { "start", 0x80 },
+        { "a", 0x01 }, { "b", 0x02 }, { "select", 0x04 }, { "start", 0x08 },
+        { "right", 0x10 }, { "left", 0x20 }, { "up", 0x40 }, { "down", 0x80 },
     };
     uint8_t mask = 0;
     char buf[128];
@@ -318,13 +313,8 @@ int dp_desync_gbboot(int argc, char **argv) {
         else if (nroms < 64) roms[nroms++] = a;
     }
     if (!nroms) { fputs(USAGE, stderr); return 2; }
-    if (!bios_b && (hle || !dp_gb_boot_hle)) {
-        if (!dp_gb_boot_hle) {
-            fputs("gb-boot: no HLE is linked in this build; --bios-b IMAGE compares two boot ROM images\n", stderr);
-            return 2;
-        }
-        hle = 1;
-    }
+    // without a second image the side B is the HLE of the cartridge's model's boot ROM
+    if (!bios_b && !hle) hle = 1;
 
     // the two sides run one after the other on the same cartridge copy, which --dmg-mode edits once
     int failed = 0, diverged = 0;

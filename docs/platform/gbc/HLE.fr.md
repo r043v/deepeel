@@ -295,11 +295,13 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 1. ~~**Outil** `deepeel desync gb-boot`~~ **fait** (voir §Protocole d'oracle).
    Le HLE s'y branche par le symbole faible `dp_gb_boot_hle(DpMach *, int
    variante)` : 0 = passation, 1 = verrouillé, < 0 = impossible.
-2. **Squelette dans la runtime** : `gbl_boot_hle.[ch]` compilé dans la
-   runtime GB (`targets/meta/runtime`, `CMakeLists` de m0boy), appelé par
-   la machine au reset quand aucune image n'est fournie ; pont deepeel
-   dans `gb_machine.c`.
-3. **DMG Rev 1 / MGB** : phases 1-7, horodatage calé (questions 1-3).
+2. ~~**Squelette dans la runtime**~~ **fait (14/12)** : `gbl_boot_hle.[ch]`
+   compilé par instance avec la runtime (`cmake/gb_variants*.cmake`), pont
+   deepeel `dp_gb_boot_hle` (`src/mach/m0boy.c`, champ `boot_hle` de
+   `DpGblApi`). L'appel au reset sans boot ROM (exploration, rejeu) n'est
+   pas branché : seul `gb-boot` l'utilise.
+3. **DMG Rev 1 / MGB** : **en cours** — programme écrit, horodatage calé sur
+   la table de cycles, non identique (§État du HLE DMG).
 4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB).
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
 7. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
@@ -319,12 +321,65 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 11. **Portage architecture** (§ ci-dessous), version, historique, mise à
    jour de ces fichiers.
 
+## État du HLE DMG (14/12, soir) — observations de l'outil
+
+Le programme du boot DMG Rev 1 est écrit nativement (`gbl_boot_hle.c`,
+`boot_dmg`) : vidage VRAM, audio, tuiles du logo, tuile « ® », carte,
+défilement et notes, contrôle du logo, somme de contrôle, passation. Chaque
+effet est joué à son cycle (coûts pris dans la table `gbl_cycles.h` de la
+runtime), les organes avancent par `gbl_sync()` ; les attentes sautent des
+lignes de scrutations avec `gbl_ppu_stable_until()` (quelques scrutations par
+attente au lieu de 724 864).
+
+Ce que le travail a établi (remplace les questions ouvertes 1 et 2) :
+
+- **Chronologie du défilement** : un pas attend la ligne `$90` **deux fois**
+  (E=2), chaque attente étant 12 itérations (C) : la première scrutation
+  attend la ligne, les 11 autres tombent dedans (la ligne dure 456 cycles,
+  une itération 44). Donc 2 trames par pas, 132 pas = 264 trames + le
+  préambule = 335. Les deux phases (100 pas, 32 pas) ont le même pas.
+- **Algorithme des rangées** (`$0095-$00A7`) : la retenue **entre** dans la
+  routine (premier `rl c`), sort à la fin, passe d'un appel à l'autre ; elle
+  vient du `cp $34` (1 sauf pour le dernier octet de logo), et vaut 0 pour le
+  premier octet (`xor a`). C sort décalé et sert d'entrée au second appel.
+  Quatre rangées par octet, plan bas, à `$8010+8n+{0,2,4,6}`.
+- **Lecture de `LY`** : la lecture de `ldh a,($ff44)` qui démarre au cycle t
+  voit la ligne à t+8 (sur 1 449 728 scrutations relevées : réussites de
+  F=65 656 à 66 108 dans la trame de 70 224 cycles).
+- **La table de cycles de m0boy était celle de VBA**, pas celle du SM83 :
+  `inc/dec rp` à 8 cycles (4) et `ld (ff00+c),a` / `ld a,(ff00+c)` à 8 (12),
+  10 entrées. Corrigé dans m0boy (`gbl_cycles.h`, VERSION 0.10.76) ; les
+  anciennes valeurs sont le réglage de rejeu `gbl_sync_vba_cycles` du patch
+  TAS ([SYNC.fr.md](SYNC.fr.md)), activé par `gb_tas_tune` pour tout film
+  (comportement de rejeu inchangé, suite `ctest` identique à la base ; à
+  resserrer par enregistreur avec `desync`). Conséquence sur les nombres :
+  avec la table matérielle, la passation DMG de Super Mario Land est au
+  cycle **23 524 216** (et non 23 524 740), 2 213 111 instructions. Les
+  autres chiffres du relevé pris avec l'ancienne table sont à reprendre.
+- Le comparateur affichait `F` avec Z inversé (`F=30` pour la passation DMG,
+  en réalité `F=B0`, Z comme l'attend Pandocs) et mélangeait les bits de
+  manette : corrigé.
+
+Ce qui diverge encore (`deepeel desync gb-boot ROM.gb --out DIR`, DMG Rev 1
+contre `hle-dmg1`) : le HLE se **verrouille** à la trame 333 (contrôle du
+logo ou somme : à instrumenter), 64 octets de VRAM dans les tuiles du logo,
+4 octets de pile en HRAM (`$FFFA-$FFFD`), IE et l'horloge. OAM et WRAM sont
+identiques. Pistes : les rangées du second appel (`$0096`) et la chronologie
+fine de la boucle du logo restent à confronter à la trace par instruction
+(`DEEPEEL_TAS_INSTR=<fichier>`).
+
+Point d'attention hors HLE : dans les boucles serrées, la trace `--log` du
+comparateur ne consigne pas toutes les écritures (5 285 sur 8 192 pour le
+vidage VRAM, aucune des écritures de tuiles) — cause non établie, alors que
+`on_write` est censé voir chaque accès du CPU.
+
 ## Questions ouvertes
 
-1. Algorithme exact des rangées de tuile du logo (DMG `$0095-$00A7`) :
-   recopier les `rl`/`rla` fidèlement, vérifier par l'image VRAM finale.
-2. Chronologie des 132 pas du défilement DMG : modèle de coût à trouver
-   (alternance 2/3 trames observée, inexpliquée par la lecture seule).
+1. ~~Algorithme exact des rangées de tuile du logo~~ **établi** (§État du
+   HLE DMG) ; les rangées du HLE ne sont pourtant pas encore identiques
+   aux réelles.
+2. ~~Chronologie des 132 pas du défilement DMG~~ **établie** : 2 trames par
+   pas (§État du HLE DMG).
 3. Découpage exact de l'attente CGB (698 976 → ~12 915 000) : 486 135
    scrutations de `IF`, 107 réécritures de palettes ; quelles boucles
    attendent quoi, et d'où vient l'écart de 328 cycles entre deux ROM.

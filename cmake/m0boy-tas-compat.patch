@@ -1855,3 +1855,58 @@
      update_due();
  }
 +
+--- a/gbl.h
++++ b/gbl.h
+@@ -40,6 +40,14 @@
+ 
+ extern gbl_cpu_t gbr;
+ 
++/* ---- movie sync compatibility ---------------------------------------------
++ * gbl_sync_vba_cycles: the instruction costs of VisualBoyAdvance's GB core
++ * instead of the hardware's, for the movies recorded on it: INC/DEC rp 8
++ * cycles instead of 4, LD ($FF00+C),A and LD A,($FF00+C) 8 instead of 12.  Set the flag, then call gbl_sync_cycles_apply (gbl_cpu.c: the cycle
++ * table lives there).  Configuration, not machine state. */
++extern uint8_t gbl_sync_vba_cycles;
++void gbl_sync_cycles_apply(void);
++
+ #if defined(__has_include)
+ #if __has_include("gbl_config.h")
+ #include "gbl_config.h" /* GBL_CGB decides the RAM sizes below */
+--- a/gbl_cpu.c
++++ b/gbl_cpu.c
+@@ -146,6 +146,15 @@
+ #include "gbl_cycles.h"
+ #define cyc_main gbl_cyc_main
+ 
++/* gbl.h: VisualBoyAdvance's instruction costs (gbl_sync_vba_cycles) */
++uint8_t gbl_sync_vba_cycles;
++void gbl_sync_cycles_apply(void) {
++    static const uint8_t op[10] = { 0x03, 0x13, 0x23, 0x33, 0x0B, 0x1B, 0x2B, 0x3B, 0xE2, 0xF2 };
++    static const uint8_t hw[10] = {   4,    4,    4,    4,    4,    4,    4,    4,   12,   12 };
++    static const uint8_t vba[10] = {  8,    8,    8,    8,    8,    8,    8,    8,    8,    8 };
++    for (unsigned i = 0; i < 10; i++) gbl_cyc_main[op[i]] = gbl_sync_vba_cycles ? vba[i] : hw[i];
++}
++
+ static uint8_t *const regp[8] = {&gbr.b, &gbr.c, &gbr.d, &gbr.e, &gbr.h, &gbr.l, 0, &gbr.a};
+ 
+ static inline uint8_t get_r(uint32_t i) { return i == 6 ? gbl_rd(gbr.hl) : *regp[i]; }
+--- a/gbl_cycles.h
++++ b/gbl_cycles.h
+@@ -9,7 +9,8 @@
+  * cycle-dependent write.  GBL_CYCLES_EXTERN: included as a declaration only. */
+ #include <stdint.h>
+ #ifndef GBL_CYCLES_EXTERN
+-const uint8_t gbl_cyc_main[256] = {
++/* gbl.h: a recording emulator's cycle table instead (gbl_sync_cycles_apply), so writable */
++uint8_t gbl_cyc_main[256] = {
+      4,12, 8, 4, 4, 4, 8, 4,20, 8, 8, 4, 4, 4, 8, 4,
+      4,12, 8, 4, 4, 4, 8, 4,12, 8, 8, 4, 4, 4, 8, 4,
+      8,12, 8, 4, 4, 4, 8, 4, 8, 8, 8, 4, 4, 4, 8, 4,
+@@ -53,6 +54,6 @@
+ };
+ #else /* GBL_CYCLES_EXTERN: the table as a declaration, for a module that only
+  * reads it (gbl_boot_hle.c) */
+-extern const uint8_t gbl_cyc_main[256];
++extern uint8_t gbl_cyc_main[256];
+ #endif
+ #endif

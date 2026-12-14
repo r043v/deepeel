@@ -67,6 +67,7 @@ struct DpMach {
     int cut;
     int in_vblank;     /* inside the vblank hook: the CPU may be mid-instruction (a STAT/LY read synced the PPU) */
     int cut_pending;   /* SEGEND asked there; taken at the next instruction boundary */
+    int booting;       /* the boot ROM HLE is running: frames pass without an instruction (no halt watchdog) */
 };
 
 /* Variant pick from a cartridge header (0x147 mapper, 0x149 RAM size);
@@ -93,6 +94,10 @@ void dp_mach_set_rom(DpMach *m, const uint8_t *rom, uint32_t size);
 void dp_mach_reset(DpMach *m);
 void dp_mach_start_cgb_bios(DpMach *m, const uint8_t *bios, uint32_t initial_cycles);
 void dp_mach_map_cgb_bios(DpMach *m, int mapped);
+/* The boot ROM HLE of the runtime on a machine at power-on (cartridge loaded):
+ * variant is a GblBootVariant.  0 = hand-off reached, 1 = locked, < 0 = the
+ * variant is not run by this build. */
+int dp_gb_boot_hle(DpMach *m, int variant);
 static inline int dp_mach_in_cgb_bios(const DpMach *m, uint32_t address) {
     return m->cgb_bios_mapped && (address < 0x100u || (address >= 0x200u && address < 0x900u));
 }

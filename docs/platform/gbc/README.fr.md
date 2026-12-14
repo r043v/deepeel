@@ -32,7 +32,8 @@ deepeel regs gb
 | boot ROM CGB au rejeu | **exige le fichier de 2 304 octets** (SHA-1 vérifié contre `GBC_Firmware_World` du BK2) | `src/explore/tas.c` |
 | **comparateur boot réel / HLE** | `deepeel desync gb-boot` : passation et verrouillage comparés domaine par domaine | `src/core/desync_gbboot.c` |
 | boot ROM DMG | jamais exécutée : le rejeu démarre à `$0100` (trames de boot retirées du film) | |
-| **HLE du boot ROM** | **non implémenté** — conception et plan écrits ; il vivra dans la runtime m0boy (deepeel **et** firmwares) | [HLE.fr.md](HLE.fr.md) |
+| **HLE du boot ROM** | squelette dans la runtime m0boy (`gbl_boot_hle.[ch]`) lié à `gb-boot` ; DMG Rev 1 écrit, **non identique** au boot réel ; MGB, DMG Rev 0, CGB, AGB à faire | [HLE.fr.md](HLE.fr.md) §État du HLE DMG |
+| table de cycles GB | **matérielle** depuis m0boy 0.10.76 (les 10 écarts de la table VBA sont le réglage de rejeu `gbl_sync_vba_cycles`) | [SYNC.fr.md](SYNC.fr.md) |
 | HLE des autres plateformes | Saturn, Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`, `saturn_hle_seed`) | contraire à l'objectif demandé ici |
 | docs `docs/GB.fr.md` | historique daté, en partie périmé (voir « fraîcheur ») | |
 
@@ -62,8 +63,10 @@ Demande du propriétaire (14/12) :
 | relever les boot ROM réels (traces dans la machine m0boy) | fait, 12 traces, voir [HLE.fr.md](HLE.fr.md) §Oracles |
 | vérifier les relevés contre une source indépendante | fait : les registres de passation sont ceux de Pandocs, à l'octet près |
 | écrire le plan et les faits (ce répertoire) | fait |
-| `deepeel desync gb-boot` (comparateur boot réel / HLE) | **fait (14/12)** : boot réel contre boot réel (auto-comparaison identique DMG et CGB) ; côté HLE prêt, aucune implémentation liée |
-| HLE natif : DMG / MGB | à faire |
+| `deepeel desync gb-boot` (comparateur boot réel / HLE) | **fait (14/12)** |
+| squelette du HLE dans la runtime + pont deepeel | fait (14/12) |
+| HLE natif : DMG Rev 1 | **en cours** : écrit, diverge encore ([HLE.fr.md](HLE.fr.md) §État du HLE DMG) |
+| HLE natif : MGB / DMG Rev 0 | à faire |
 | HLE natif : CGB rev 0 et rev 1, mode CGB et mode DMG | à faire |
 | HLE natif : AGB (mode GB de la Game Boy Advance) | à faire |
 | détection automatique (en-tête ROM, BK2) | à faire |
@@ -99,6 +102,8 @@ déterminisme d'un boot contre lui-même.
    `bank << 16`.
 4. **Un patch ancien est possiblement faux** : le réexaminer avec les
    oracles (SameBoy, Gambatte, VBA-rr, doc matérielle) avant de l'empiler.
+   La fidélité matérielle remonte dans m0boy ; ce qui est propre à
+   l'émulateur qui a enregistré un film va dans `cmake/m0boy-tas-compat.patch`.
 5. **Le noyau d'exploration est le seul moteur** ; ses contrats sont épinglés
    par `test_core`, `test_coverage`, les fixtures.
 6. **Langue** : code et identifiants en anglais, commentaires en anglais,

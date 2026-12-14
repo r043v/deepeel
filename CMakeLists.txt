@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.593.10 LANGUAGES C CXX)
+project(deepeel VERSION 0.593.11 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -219,9 +219,11 @@ extern uint8_t ${p}gbl_ie, ${p}gbl_wram[0x2000], ${p}gbl_vram[0x2000], ${p}gbl_o
 extern uint8_t ${p}gbl_joyp, ${p}gbl_interp_only, ${p}gbl_skip_render;
 extern uint8_t ${p}gbl_sync_div_skew, ${p}gbl_sync_vba_off_clock;
 extern uint32_t ${p}gbl_sync_pad_delay, ${p}gbl_sync_rtc_div;
+extern uint8_t ${p}gbl_sync_vba_cycles;
 extern uint16_t ${p}gbl_sync_div_extra;
 extern uint16_t ${p}gbl_sync_ppu_phase;
 extern void ${p}gbl_ppu_phase_apply(void);
+extern void ${p}gbl_sync_cycles_apply(void);
 extern uint8_t ${p}gbl_sync_echo_old; extern int16_t ${p}gbl_sync_ly_lag; extern int16_t ${p}gbl_sync_irq_trim; extern int16_t ${p}gbl_sync_halt_snd;
 extern void ${p}gbl_echo_apply(void);
 extern uint8_t ${p}gbl_eram[];
@@ -243,6 +245,7 @@ static const DpGblApi inst_${v}_${i} = {
     &${p}gbl_sync_echo_old, ${p}gbl_echo_apply, &${p}gbl_sync_ly_lag, &${p}gbl_sync_irq_trim, &${p}gbl_sync_halt_snd,
     ${p}gbl_deepeel_eram_index, &${p}gbl_deepeel_rtc_present, &${p}gbl_deepeel_serial_received,
     ${p}gbl_apu_set_rate, ${p}gbl_apu_render, &${p}gbl_sync_rtc_div,
+    &${p}gbl_sync_vba_cycles, ${p}gbl_sync_cycles_apply,
 };
 ")
     string(APPEND g_rows "[${v}][${i}] = &inst_${v}_${i},

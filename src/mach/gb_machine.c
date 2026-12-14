@@ -753,6 +753,13 @@ static void gb_tas_tune(DpMach *mach, const DpTas *tas) {
     int gambatte = tas->recorder == DP_TAS_REC_BIZHAWK && tas->gambatte;
     int vblank_clock = gambatte && !tas->equal_frames && !getenv("DEEPEEL_TAS_NOMODE3");
     int legacy_cgb_clock = vblank_clock && tas->bizhawk_23 && tas->is_cgb && tas->cgb_bios_loaded;
+    // the machine's cycle table is the hardware's (m0boy); a movie replays on the instruction costs it
+    // was recorded with: VBA's (INC/DEC rp, RRA, LD (C)), until a sync check narrows this per recorder
+    // (DEEPEEL_TAS_HWTIMING=1 keeps the hardware's)
+    if (!getenv("DEEPEEL_TAS_HWTIMING")) {
+        *mach->api->sync_vba_cycles = 1;
+        mach->api->sync_cycles_apply();
+    }
     // Gambatte initialises CGB WRAM/HRAM with a fixed power-on dump before the boot ROM runs.  The BIOS does
     // not clear every byte it does not use, so a zeroed machine diverges as soon as a program reads one.
     if (gambatte && tas->is_cgb && !getenv("DEEPEEL_TAS_NOINIT")) {

@@ -103,6 +103,20 @@ void dp_mach_start_cgb_bios(DpMach *m, const uint8_t *bios, uint32_t initial_cyc
     m->api->io[0x0f] = 0;
 }
 
+/* The boot ROM HLE of the instance (gbl_boot_hle.h), on a machine at power-on
+ * with its cartridge loaded: 0 = hand-off reached, 1 = locked, < 0 = the variant
+ * is not run by this build.  Same variant numbering as GblBootVariant. */
+int dp_gb_boot_hle(DpMach *m, int variant) {
+    if (variant < 0 || variant >= GBL_BOOT_COUNT || !m->api->boot_hle) return -1;
+    m->booting = 1;
+    int rc = m->api->boot_hle(variant, NULL, NULL);
+    m->booting = 0;
+    m->last_instrs = *m->api->interp_instrs;
+    if (rc < 0) return rc;
+    m->cgb_bios_mapped = 0;
+    return rc;
+}
+
 void dp_mach_reset(DpMach *m) {
     m->last_instrs = 0;
     m->stalls = 0;
@@ -281,7 +295,7 @@ void dp_gbl_hook_vblank(int v, int i) {
     if (!m) return;
     if (dp_dbg_trace && dp_dbg_trace_f) fprintf(dp_dbg_trace_f, "VBLANK pc=%04x cyc=%u\n", m->api->gbr->pc, (unsigned)m->api->gbr->cyc);
     uint32_t instrs = *m->api->interp_instrs;
-    if (instrs == m->last_instrs) {
+    if (instrs == m->last_instrs && !m->booting) {
         /* a frame without a single interpreted instruction: halted with
          * nothing left that can wake it */
         if (++m->stalls >= 8) {

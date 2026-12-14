@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "gbl.h" /* m0boy runtime public API (gbl_cpu_t, sizes) */
+#include "gbl_boot_hle.h" /* the boot ROM HLE of the runtime (GblBootVariant) */
 #include "dp_gbl_counts.h"
 
 #ifdef __cplusplus
@@ -24,6 +25,9 @@ typedef struct DpGblApi {
     void (*reset)(void);
     void (*run)(void); /* never returns: hooks longjmp out */
     void (*set_buttons)(uint8_t pressed);
+    /* the boot ROM rewritten as native code (m0boy gbl_boot_hle.h): 0 = hand-off
+     * reached, 1 = locked, < 0 = variant not run by this instance */
+    int (*boot_hle)(int variant, const GblBootInput *in, GblBootInfo *out);
     uint32_t (*state_bytes)(void);
     void (*state_io)(void (*io)(void *data, uint32_t bytes, void *ctx), void *ctx, int load);
     gbl_cpu_t *gbr;
@@ -69,6 +73,10 @@ typedef struct DpGblApi {
     void (*apu_render)(uint8_t *samples, unsigned count);
     /* Gambatte 2.3.2 cycle RTC (gbl.h): divisor in CPU cycles, 0 = frame-based RTC */
     uint32_t *sync_rtc_div;
+    /* VBA's instruction costs instead of the hardware's (gbl.h): set the flag,
+     * then call sync_cycles_apply */
+    uint8_t *sync_vba_cycles;
+    void (*sync_cycles_apply)(void);
 } DpGblApi;
 
 /* the ROM bank behind a pc/address of the fixed-or-switchable windows */

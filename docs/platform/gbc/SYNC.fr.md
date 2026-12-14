@@ -18,6 +18,7 @@ enregistré le film vivent dans deepeel : `gbl_sync_*`, injectés par
 |---|---|
 | `gbl_sync_div_skew` | cycles ajoutés à l'horloge quand `DIV` est lu (VBA-rr facture les cycles d'une instruction avant de l'exécuter) |
 | `gbl_sync_vba_off_clock` | horloge de trame autour de l'extinction/rallumage du LCD : 1 = VBA-rr v24 (V8), 2 = VBA 1.7.2 (V7), 3 = BizHawk/Gambatte (`VBlankDrivenFrames`), 4 = BizHawk 2.3 (CGB Gambatte) |
+| `gbl_sync_vba_cycles` | table de cycles de VBA à la place de celle du SM83 (`inc/dec rp` 8 cycles au lieu de 4, `ld (ff00+c),a` et `ld a,(ff00+c)` 8 au lieu de 12) ; posé puis appliqué par `gbl_sync_cycles_apply()` ; activé pour tout film par `gb_tas_tune` (`DEEPEEL_TAS_HWTIMING=1` garde la table matérielle) ; **à resserrer** par enregistreur |
 | `gbl_sync_ly_lag` | `LY` lu en début d'instruction + N cycles (V7) |
 | `gbl_sync_irq_trim` | ticks non comptés à la distribution d'IRQ (V7) |
 | `gbl_sync_halt_snd` | réveil d'un HALT sur la grille son de 96 cycles (V7) |
