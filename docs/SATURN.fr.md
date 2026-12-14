@@ -1307,7 +1307,7 @@ Le bus SH-2 et le cache SH7604 sont maintenant modélisés par défaut dans `sh2
 - échéance `ma_until` par CPU : une lecture de données ne bloque pas l'instruction courante, mais le prochain
   fetch attend la fin du transfert (même si sa ligne est en cache) ;
 - cache unifié par CPU : 4 voies × 64 ensembles × lignes de 16 octets (4 Kio), tags seulement — la work RAM
-  reste la source des données ; remplacement round-robin (approximation du LRU) ; un remplissage de ligne coûte
+  reste la source des données ; remplacement LRU à six bits identique à `sh7095.inc` ; un remplissage de ligne coûte
   7 cycles, un hit de données rien, un fetch manqué paie ses 7 cycles immédiatement comme
   `timestamp = SH7095_mem_timestamp` ;
 - activation par `CCR.CE` (`$FFFFFE92` bit 0) ; une demande de purge (bit 4) vide les tags et s'auto-efface ;
