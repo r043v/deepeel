@@ -263,6 +263,13 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     if (bh2 > 0) { sv_addf(&c.env, "DEEPEEL_REF2_FEED=%s", feed2); sv_addf(&c.env, "DEEPEEL_REF2_NAME=%s", refname2); }
     sv_addf(&c.env, "DEEPEEL_PCE_REF_CORE=%s", core);
     sv_addf(&c.env, "DEEPEEL_WATCH_FRAMES=%ld", n);
+    {   // replay alignment passes through to the candidate (e.g. a core whose input
+        // publication lands one frame after the reference on a given screen)
+        const char *shift = getenv("DP_TAS_PAD_SHIFT");
+        const char *from = getenv("DP_TAS_PAD_SHIFT_FROM");
+        if (shift && *shift) sv_addf(&c.env, "DP_TAS_PAD_SHIFT=%s", shift);
+        if (from && *from) sv_addf(&c.env, "DP_TAS_PAD_SHIFT_FROM=%s", from);
+    }
     double fps = w->fps >= 0 ? w->fps : getenv("DP_WATCH_FPS") ? atof(getenv("DP_WATCH_FPS")) : 60;
     sv_addf(&c.env, "DP_WATCH_FPS=%g", fps);
     pid_t cand = du_spawn(&c, NULL);

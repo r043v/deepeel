@@ -5752,3 +5752,50 @@ de sélectionner Dreams. La conversion correcte est
 `{0,1,2,3,6,4,5,7,10,9,8}` (bit noyau → bit fil Saturnus 2.2.1) ; avec elle, la
 tuile Saturnus affiche Dreams à 1400 puis l'introduction, et la référence
 rejoue le film comme l'enregistreur.
+
+#### NiGHTS 3810M : avance d'une trame du pad sur l'écran journal (14 déc.)
+
+**État mesuré.** Avec le layout BK2 corrigé (`A B C` aux bits 4-6, cf. 0.593.9),
+Saturnus 2.2.1 (producteur `satref`) affiche le titre à 980, puis Dreams à 1400
+et l'intro de Claris à 1500. m0boy affiche le même titre à 980, mais reste sur
+« Select Diary / LOAD » et y tape « A »/« AA » jusqu'à 2200 au moins.
+
+**Cause locale.** La chaîne du journal s'exécute bien des deux côtés, mais avec
+une trame de retard côté m0boy et le gestionnaire `0604936c` tourne alors que
+le mot de pad `06047f1e` vaut déjà `0040` (A) au lieu de `0080` (Start) : il
+efface la liste (`06049384` écrit 0 dans `0604952c`) et la boucle se répète à
+chaque trame. Les commandes CD (Play `0x96` à 230 vs 231, `0x4ddf ff80` à 707
+vs 708, `0x245` à 1037 vs 1036) et la RAM de sauvegarde (mêmes entrées
+« NIGHTS », 3 octets d'écart à 1400) sont alignées : ni le CD ni le BUP.
+
+**Relevé.** Les écritures du runner dans `06047f1e` sont identiques en valeur et
+en trame (`A` à 1299, `0` à 1300-1301, `Start` à 1302, `A` à 1303). La
+construction de la liste, elle, est groupée sur 1299 chez la référence
+(`060485b4`, `06048624`, `0604a47a`, `0604a4b8` via `0604a498`) alors que m0boy
+l'étale sur 1298/1299/1300 et que son gestionnaire tourne dès 1303 sans
+s'arrêter. C'est le cascadeur de tâches qui traite un nœud par passe au lieu
+d'une rafale.
+
+**Compensation vérifiée.** Avancer le pad d'une trame à partir de la phase
+journal (`DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100`) fait lire `Start`
+au gestionnaire et restaure la référence : Dreams à 1400, Claris à 1500,
+identique à Saturnus jusqu'à 1600 (comparaison des captures 1400/1450/1500/
+1550/1600). Avant 1100 aucun bouton n'est décalé, donc le Start du titre (986)
+reste à sa trame. `DEEPEEL_SAT_PADLATCH=1` atteint aussi Dreams mais avec
+~50 trames de retard : il ne sert que de diagnostic.
+
+**Commande watch bornée** (auto-fermeture à 1600) :
+
+```sh
+cd output/nights
+DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100 DEEPEEL_SAT_NO_DSY=1 \
+  ../../build-nolto/deepeel desync watch --platform saturn \
+  --rom "Nights into Dreams... (USA) (with 3D Control Pad) (RE).cue" \
+  --movie ../../build/tasdb/movies/2080/3810M/nye-nightsintrodreams-alllevels.bk2 \
+  --bios ../../m0boy/roms/saturn/"Sega Saturn BIOS v1.00a (1995)(Sega)(US)(M6).bin" \
+  --reference-producer ./satref --frames 1600
+```
+
+Le watch transmet `DP_TAS_PAD_SHIFT`/`_FROM` au candidat. Le correctif de fond
+reste dans m0boy : faire traiter la rafale de nœuds du cascadeur de tâches dans
+la même passe, plutôt qu'un nœud par trame.
