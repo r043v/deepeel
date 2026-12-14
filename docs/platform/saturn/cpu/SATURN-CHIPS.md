@@ -11,7 +11,7 @@ du matériel.
 | puce | modèle actuel | timing | oracles | état |
 |---|---|---|---|---|
 | **SH-2 ×2** (28,63636 MHz) | interpréteur + cache + bus partagé | table instruction par instruction, 4 profils | les trois | **fait** (`docs/platform/saturn/cpu/SH2.md`, `test_sh2_timing`) |
-| **68000 son** (MC68EC000, 11,2896 MHz) | cœur Mega Drive (`md_full_cpu.c`) en bus externe | budget converti par `420/394` millièmes par cycle maître | les trois (cœurs 68k) | partiel : pas de table par opcode face aux oracles |
+| **68000 son** (MC68EC000, 11,2896 MHz) | cœur Mega Drive (`md_full_cpu.c`) en bus externe | table du manuel MC68000 par opcode, budget converti par `420/394` millièmes | manuel (Saturnus et Yabause ne sont pas des références de cycles) | **fait** (`test_saturn_m68k_timing`) |
 | **SCSP** (32 slots, 44,1 kHz) | registres, slots, timers A/B/C, interruptions | un échantillon toutes les **256** périodes 68k | Saturnus `scsp`, Ymir, Yabause | partiel : DSP interne SCSP non modélisé |
 | **SCU DSP** (DSP 32 bits) | interpréteur complet : 256 mots, 4 banques, AC/P 48 bits, DMA | **1 instruction / 2 cycles maître**, branchement à slot | Saturnus `scu.inc`/`scu_dsp_*.cpp`, Yabause `scu.c` | **fait** (`test_saturn_scu_dsp`) |
 | **VDP1** | dessin atomique, fin de dessin différée | **16 250** cycles (mesuré) pour IRQ Draw End | Saturnus `vdp1.cpp` (16 cycles/fetch + pixels), Ymir, Yabause | partiel : durée fixe, pas par commande |
@@ -32,6 +32,29 @@ du matériel.
 - les timers A/B/C comptent ces échantillons à travers leur prescaler
   `2^TACTL`, puis lèvent `SCIPD`/`MCIPD` (sources 6-8) ;
 - l'interruption 5 est l'autre CPU.
+
+**Timing par opcode.** Le cœur est celui de Mega Drive (`md_full_cpu.c`), qui
+facture à chaque instruction la table du **manuel MC68000** (section 8,
+`md_m68k_time.h`) : coût de base + temps de calcul d'adresse effective, puis ce
+qui dépend des données (branche prise ou non, `DBcc`, `Scc`, décalage par
+registre, nombre de registres de `MOVEM`, bits de `MULU/MULS`, étapes de
+`DIVU/DIVS`). `tests/test_saturn_m68k_timing` épingle les valeurs de référence
+(`NOP` 4, `MOVEQ` 4, `MOVE.W Dn,Dn` 4, `ADDI.W #imm,Dn` 8, `BRA` 10, `BSR`
+18, `RTS` 16, `JSR (An)` 16, `JSR abs.l` 20, `TRAP` 34, `MULU` 38 + données).
+
+Les trois oracles ne donnent pas la même convention :
+
+| oracle | modèle |
+|---|---|
+| **nous** | table du manuel (fetch et EA compris), défaut matériel |
+| **Saturnus** | 0 cycle de base, 2 par accès 16 bits et 4 par accès 32 bits ; son `m68k.cpp` porte le TODO « Fix instruction timings (currently execute too fast) » et un `NOP` y coûte 0 |
+| **Yabause** | C68K ne compte pas les cycles pour le 68000 son (le cœur Musashi embarqué a des `USE_CYCLES` par opcode mais n'est pas celui qui cadence la Saturn) |
+
+Le choix par défaut reste donc la table matérielle : suivre Saturnus
+reviendrait à adopter un modèle que l'oracle lui-même déclare faux. Aucun
+profil de compatibilité 68k n'est ajouté tant que la synchronisation ne montre
+pas un besoin mesuré ; le budget d'horloge global (conversion 420/394) et
+l'échantillon SCSP toutes les 256 périodes, eux, sont exacts.
 
 ### SCSP
 
@@ -110,17 +133,18 @@ ici. Le DSP interne du SCSP (réverbération) est distinct et toujours absent.
 
 ## Plan « pareil que le SH-2 », par ordre de valeur
 
-1. **68000 son** : extraire la table de cycles par opcode du cœur Mega Drive et
-   la comparer à Ymir/Yabause ; le budget global est déjà aligné, pas le détail.
-2. **VDP1** : durée par commande (16 cycles/fetch + pixels) au lieu de la
+1. **VDP1** : durée par commande (16 cycles/fetch + pixels) au lieu de la
    constante 16 250, validée sur la liste de commandes du rejeu.
-3. **SCSP** : DSP interne (effets) et vérification des slots/timers
+2. **SCSP** : DSP interne (effets) et vérification des slots/timers
    échantillon par échantillon.
-4. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut
+3. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut
    une fois mesuré.
-5. **DMA/DMAC** : priorités et vol de cycle.
-6. **SCU DSP** : comparer les résultats (`MD`, `MCIPD`) avec Saturnus sur un
+4. **DMA/DMAC** : priorités et vol de cycle.
+5. **SCU DSP** : comparer les résultats (`MD`, `MCIPD`) avec Saturnus sur un
    programme réel, et vérifier le débit du DMA pendant l'exécution.
+6. **68000 son** : si un rejeu montre un besoin mesuré, ajouter un profil valué
+   qui imite le modèle de Saturnus (0 cycle de base, 2/4 par accès) ; le
+   modèle matériel par défaut reste la table du manuel.
 
 Chaque étape suit la règle générale : un ancien patch (constante 16 250,
 seuil SF, cadence CD) peut n'être qu'un bidouillage partiel du même problème ;

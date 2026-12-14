@@ -36,14 +36,15 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 | exécution SH-2 (maître + esclave) | interpréteur, deux sides, IRQ/FRT/DMAC | `MATERIEL.fr.md` (historique) |
 | **timing SH-2** | **table complète, 4 profils** | [cpu/SH2.md](cpu/SH2.md), `test_sh2_timing` |
 | bus partagé + cache SH7604 | actif par défaut | WRAM 7/4, ligne 7, on-chip +9 |
-| 68000 son + SCSP | 11,2896 MHz, slots, timers, IRQ | partiel : DSP SCSP absent |
+| **68000 son** | 11,2896 MHz, table du manuel MC68000 par opcode, budget 420/394 | `test_saturn_m68k_timing` |
+| SCSP | 32 slots, timers, IRQ, échantillon / 256 | partiel : DSP interne absent |
 | **SCU DSP** | interpréteur complet (256 mots, AC/P 48 bits, DMA, branchement à slot), 1 instruction / 2 cycles | `test_saturn_scu_dsp`, [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) |
 | VDP1 | dessin atomique, Draw End à 16 250 cycles | durée fixe, pas par commande |
 | VDP2 | 1 708/1 820 cycles/ligne, VBlank 424 060 / 14 560 | aligné sur les IRQ mesurées |
 | SMPC | commandes, INTBACK, SF (388 268), RTC | automate complet non modélisé |
 | CD block | dispatch 64 cycles, secteur 190 909, seeks | chargeur en avance (voir SYNC) |
 | DMA / DMAC | coût par unité | priorités et vol de cycle absents |
-| tests Saturn + SH-2 | **30/30** | `ctest --test-dir build-nolto -R 'saturn\|sh2'` |
+| tests Saturn + SH-2 | **31/31** | `ctest --test-dir build-nolto -R 'saturn\|sh2'` |
 
 ### Synchronisation (résumé)
 

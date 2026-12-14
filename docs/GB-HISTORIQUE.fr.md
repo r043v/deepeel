@@ -6426,3 +6426,18 @@ termine par `END` au PC 33 ; le marqueur reste **tick 897, `clock=415161143`**
 (observation de l'outil). Reste à comparer les résultats du programme avec
 Saturnus sur une scène qui l'exploite, et à traiter séparément le DSP interne du
 SCSP (réverbération).
+
+### 68000 son : timing par opcode documenté (2026-12-14)
+
+Le timing du 68000 son est désormais documenté et épinglé. Le cœur Mega Drive
+facture la table du **manuel MC68000** (section 8) : coût de base et calcul
+d'adresse effective, puis ce qui dépend des données (branche, `DBcc`, `Scc`,
+décalages, `MOVEM`, `MULU/MULS`, `DIVU/DIVS`). `tests/test_saturn_m68k_timing`
+vérifie les valeurs de référence (`NOP` 4, `MOVEQ` 4, `BRA` 10, `BSR` 18,
+`RTS` 16, `JSR (An)` 16, `JSR abs.l` 20, `TRAP` 34, `MULU` 38 + données…).
+
+La comparaison avec les oracles est consignée : Saturnus ne facture aucun coût
+de base (0 par instruction, 2/4 cycles par accès) et son `m68k.cpp` porte le
+TODO « Fix instruction timings (currently execute too fast) » ; le C68K de
+Yabause ne cadence pas le 68000 son. Le défaut reste donc la table matérielle ;
+aucun profil de compatibilité 68k n'est ajouté sans besoin mesuré.
