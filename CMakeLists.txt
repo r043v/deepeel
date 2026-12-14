@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.593.8 LANGUAGES C CXX)
+project(deepeel VERSION 0.593.9 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -208,6 +208,7 @@ const uint8_t ${p}gbl_rom[${rommax}] __attribute__((section(\".bss.gblrom\")));
 const gbl_bank_table ${p}gbl_tables[2] = {{0, 0, 0, 0}, {0, 0, 0, 0}};
 const uint16_t ${p}gbl_table_count = 2;
 extern void ${p}gbl_reset(void);
+extern int ${p}gbl_boot_hle(int variant, const GblBootInput *in, GblBootInfo *out);
 extern void ${p}gbl_run(void);
 extern void ${p}gbl_set_buttons(uint8_t pressed);
 extern uint32_t ${p}gbl_state_bytes(void);
@@ -233,7 +234,7 @@ extern uint8_t ${p}gbl_mbc1m;
 extern void ${p}gbl_apu_set_rate(uint32_t hz);
 extern void ${p}gbl_apu_render(uint8_t *samples, unsigned count);
 static const DpGblApi inst_${v}_${i} = {
-    ${v}, ${p}gbl_reset, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_state_bytes, ${p}gbl_state_io,
+    ${v}, ${p}gbl_reset, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_boot_hle, ${p}gbl_state_bytes, ${p}gbl_state_io,
     &${p}gbr, ${p}gbl_io, &${p}gbl_ie, ${p}gbl_wram, ${p}gbl_vram, ${p}gbl_oam, ${p}gbl_hram,
     &${p}gbl_joyp, ${eram_ref}, (const uint8_t *const *)&${p}gbl_rmap, &${p}gbl_frame,
     &${p}gbl_interp_instrs, &${p}gbl_interp_only, &${p}gbl_skip_render,

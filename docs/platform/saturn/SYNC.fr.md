@@ -5739,3 +5739,16 @@ le harness `sat221` (même TOC, `Init(1,-1,1,1)`, `SetupInput({2,1})`,
 `SetRtc(1262304000,5)`), dont les hashes WRAM aux trames 600 à 900 sont
 identiques d'une exécution à l'autre. Le mode `--reference-only` du watch
 affiche une tuile de référence seule, sans candidat m0boy.
+
+#### Layout des boutons BK2 : A/B/C en 4-6, pas X/Y/Z (14 déc., 0.593.9)
+
+`DpSaturnPad.buttons` suit le layout partagé des films BK2 (`bits[1]` dans
+`saturn_parse_input`) : `Up Down Left Right Start A B C X Y Z` aux bits
+0,1,2,3,7,4,5,6,8,9,10. Le producteur du watch les convertissait comme
+`s´ils étaient dans l'ordre non-BK2` (`X Y Z` aux bits 4-6) : A partait sur X,
+B sur A, C sur B. Les appuis A des trames 1298, 1302 et 1432 n'arrivaient donc
+jamais, et la référence restait bloquée sur la saisie du nom du journal au lieu
+de sélectionner Dreams. La conversion correcte est
+`{0,1,2,3,6,4,5,7,10,9,8}` (bit noyau → bit fil Saturnus 2.2.1) ; avec elle, la
+tuile Saturnus affiche Dreams à 1400 puis l'introduction, et la référence
+rejoue le film comme l'enregistreur.

@@ -268,11 +268,11 @@ internal sealed class SatDisc : IDiscAsset
 			if (names2 != null) Console.Error.WriteLine("pad 2: " + string.Join(", ", names2.Where(n => n != null)));
 			Console.Error.WriteLine("buttons: " + string.Join(", ", names.Select((n, i) => (labels[i] ?? "-") + "=" + (n ?? "-"))));
 			var controller = new SimpleController(def);
-			// 3D-pad movies: the kernel's DpSaturnPad button layout (Up, Down, Left, Right, X, Y, Z,
-			// Start, A, B, C) drives the P1 D-Pad and face buttons; the stick and shoulders are axes
-			// in Saturnus, not buttons.  The movie's pad is analog (mask header mode 1).
+			// 3D-pad movies: the kernel's DpSaturnPad buttons follow the shared BK2 layout
+			// (Up, Down, Left, Right, Start, A, B, C, X, Y, Z), not the non-BK2 one that
+			// places X/Y/Z first; the stick and shoulders are axes in Saturnus, not buttons.
 			string Sat3d(string n) => def.BoolButtons.FirstOrDefault(b => b == "P1 " + n);
-			var names3d = new[] { "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "X", "Y", "Z", "Start", "A", "B", "C" }.Select(Sat3d).ToArray();
+			var names3d = new[] { "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "Start", "A", "B", "C", "X", "Y", "Z" }.Select(Sat3d).ToArray();
 			string satAxH = def.Axes.Keys.FirstOrDefault(k => k == "P1 Analog Left / Right");
 			string satAxV = def.Axes.Keys.FirstOrDefault(k => k == "P1 Analog Up / Down");
 			string satAxL = def.Axes.Keys.FirstOrDefault(k => k == "P1 L");
