@@ -37,13 +37,13 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 | **timing SH-2** | **table complète, 4 profils** | [cpu/SH2.md](cpu/SH2.md), `test_sh2_timing` |
 | bus partagé + cache SH7604 | actif par défaut | WRAM 7/4, ligne 7, on-chip +9 |
 | 68000 son + SCSP | 11,2896 MHz, slots, timers, IRQ | partiel : DSP SCSP absent |
-| **SCU DSP** | **non modélisé** | priorité 1 de [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) |
+| **SCU DSP** | interpréteur complet (256 mots, AC/P 48 bits, DMA, branchement à slot), 1 instruction / 2 cycles | `test_saturn_scu_dsp`, [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) |
 | VDP1 | dessin atomique, Draw End à 16 250 cycles | durée fixe, pas par commande |
 | VDP2 | 1 708/1 820 cycles/ligne, VBlank 424 060 / 14 560 | aligné sur les IRQ mesurées |
 | SMPC | commandes, INTBACK, SF (388 268), RTC | automate complet non modélisé |
 | CD block | dispatch 64 cycles, secteur 190 909, seeks | chargeur en avance (voir SYNC) |
 | DMA / DMAC | coût par unité | priorités et vol de cycle absents |
-| tests Saturn + SH-2 | **29/29** | `ctest --test-dir build-nolto -R 'saturn\|sh2'` |
+| tests Saturn + SH-2 | **30/30** | `ctest --test-dir build-nolto -R 'saturn\|sh2'` |
 
 ### Synchronisation (résumé)
 
@@ -57,6 +57,8 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 - Le drive CD est fidèle (mêmes 15 `Seek`, même cadence) ; ce sont les
   commandes du jeu qui partent 10-18 trames plus tôt. Détail et mesures :
   [SYNC.fr.md](SYNC.fr.md).
+- Le SCU DSP exécute désormais le programme que le jeu démarre à la trame 206
+  (fin par `END` au PC 33) ; le marqueur de rejeu reste identique.
 
 ### Profils de compatibilité de relecture (valués)
 

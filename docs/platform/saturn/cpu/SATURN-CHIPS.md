@@ -13,7 +13,7 @@ du matériel.
 | **SH-2 ×2** (28,63636 MHz) | interpréteur + cache + bus partagé | table instruction par instruction, 4 profils | les trois | **fait** (`docs/platform/saturn/cpu/SH2.md`, `test_sh2_timing`) |
 | **68000 son** (MC68EC000, 11,2896 MHz) | cœur Mega Drive (`md_full_cpu.c`) en bus externe | budget converti par `420/394` millièmes par cycle maître | les trois (cœurs 68k) | partiel : pas de table par opcode face aux oracles |
 | **SCSP** (32 slots, 44,1 kHz) | registres, slots, timers A/B/C, interruptions | un échantillon toutes les **256** périodes 68k | Saturnus `scsp`, Ymir, Yabause | partiel : DSP interne SCSP non modélisé |
-| **SCU DSP** (DSP 32 bits) | **non modélisé** : un programme lancé se termine aussitôt | aucun | Saturnus `scu.inc`, Ymir `scu_dsp.cpp`, Yabause | **absent** |
+| **SCU DSP** (DSP 32 bits) | interpréteur complet : 256 mots, 4 banques, AC/P 48 bits, DMA | **1 instruction / 2 cycles maître**, branchement à slot | Saturnus `scu.inc`/`scu_dsp_*.cpp`, Yabause `scu.c` | **fait** (`test_saturn_scu_dsp`) |
 | **VDP1** | dessin atomique, fin de dessin différée | **16 250** cycles (mesuré) pour IRQ Draw End | Saturnus `vdp1.cpp` (16 cycles/fetch + pixels), Ymir, Yabause | partiel : durée fixe, pas par commande |
 | **VDP2** | lignes issues de `TVMD.HRESO` | 1 708/1 820 cycles par ligne ; VBlank IN **424 060**, OUT **14 560** | Saturnus `vdp2.cpp`, Ymir, Yabause | aligné sur les IRQ mesurées |
 | **SMPC** | commandes, INTBACK, SF, RTC | 92 cycles (RESENAB/RESDISA), 300 sinon, INTBACK `120 + 2×380` + ports | Saturnus `smpc.cpp` | partiel : automate complet non modélisé |
@@ -38,16 +38,36 @@ du matériel.
 - 32 slots, pas de pitch `1024 + (SA & 3)<<8 | SA_low`, décalé par
   l'octave ; bouclage par LSA/LEA ;
 - un échantillon par 256 cycles, donc 44 100 Hz à 11,2896 MHz ;
-- DSP interne (réverbération/effets) absent : à traiter avec le SCU DSP.
+- DSP interne (réverbération/effets) absent : distinct du SCU DSP, à traiter à part.
 
 ### SCU DSP
 
-- **absent** : `$180080` bit 16 démarre puis termine immédiatement le
-  programme (`saturn_devices.c`, « the DSP is not modelled ») ;
-- les trois oracles en ont un interpréteur : Saturnus (`scu.inc`, DSP 32 bits),
-  Ymir (`scu_dsp.cpp`), Yabause (`scu.c`/`scudsp.c`) ;
-- travail : table instruction par instruction (opcode, cycles, drapeaux,
-  transfert DMA), puis exécution réelle et comparaison des `MCIPD`.
+Modèle porté de Saturnus (`scu.inc`, `scu_dsp_gen/mvi/dma/jmp/misc.cpp`), dans
+`saturn_scudsp.c` ; le jeu NiGHTS démarre un programme à la trame 206 et le
+termine par `END` au PC 33, sans modifier le marqueur de rejeu.
+
+- **horloge** : une instruction tous les **2 cycles maître** (14,3 MHz), le
+  compteur est plafonné à 64 cycles comme `DSP_UpdateTimingGran` ;
+- **programme** : 256 mots de 32 bits ; ports `$180084` (programme) `$180088`
+  (adresse données) `$18008C` (données), accessibles seulement à l'arrêt ;
+- **état** : AC et P sur 48 bits, RX/RY, RAO/WAO, quatre compteurs circulaires
+  de 6 bits, Z/S/C/V collants, END ; `$180080` lit PC + drapeaux + EX et efface
+  V/END et l'interruption DSP ;
+- **ALU** : AND, OR, XOR, ADD, SUB, AD2 (48 bits), SR, RR, SL, RL, RL8 ; les
+  bus X/Y/D1 chargent/écrivent les banques, P = RX×RY ;
+- **contrôle** : `MVI` (immédiat 25 bits, ou 19 bits + condition), `JMP`
+  conditionnel, `LPS`/`BTM` (le corps est exécuté `LOP+1` fois), `END`/`ENDI` ;
+  **tout branchement a un slot de retard** (l'instruction préchargée s'exécute
+  avant la cible), comme dans Saturnus ;
+- **DMA** : source/destination RAM de données ou bus externe (A/B/travail),
+  pas de 2/4/… selon `add_mode`, `hold`, `format` (compteur lu dans la banque),
+  synchronisation avec le timer 0 par `t0_until` comme l'oracle ;
+- **interruption** : `ENDI` lève la source SCU 5 (`MCIPD`), une lecture de
+  `$180080` la retire.
+
+Reste à comparer, programme en main, les valeurs de `MD`/`MCIPD` avec Saturnus
+sur une scène qui utilise le DSP ; Ymir n'a pas d'interpréteur SCU DSP consulté
+ici. Le DSP interne du SCSP (réverbération) est distinct et toujours absent.
 
 ### VDP1
 
@@ -90,18 +110,17 @@ du matériel.
 
 ## Plan « pareil que le SH-2 », par ordre de valeur
 
-1. **SCU DSP** : l'absence est le trou le plus visible (effets, calculs). Porter
-   la table depuis les trois oracles, l'exécuter et comparer `MCIPD`/`MD` sur
-   une scène qui l'utilise.
-2. **68000 son** : extraire la table de cycles par opcode du cœur Mega Drive et
+1. **68000 son** : extraire la table de cycles par opcode du cœur Mega Drive et
    la comparer à Ymir/Yabause ; le budget global est déjà aligné, pas le détail.
-3. **VDP1** : durée par commande (16 cycles/fetch + pixels) au lieu de la
+2. **VDP1** : durée par commande (16 cycles/fetch + pixels) au lieu de la
    constante 16 250, validée sur la liste de commandes du rejeu.
-4. **SCSP** : DSP interne (effets) et vérification des slots/timers
+3. **SCSP** : DSP interne (effets) et vérification des slots/timers
    échantillon par échantillon.
-5. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut
+4. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut
    une fois mesuré.
-6. **DMA/DMAC** : priorités et vol de cycle.
+5. **DMA/DMAC** : priorités et vol de cycle.
+6. **SCU DSP** : comparer les résultats (`MD`, `MCIPD`) avec Saturnus sur un
+   programme réel, et vérifier le débit du DMA pendant l'exécution.
 
 Chaque étape suit la règle générale : un ancien patch (constante 16 250,
 seuil SF, cadence CD) peut n'être qu'un bidouillage partiel du même problème ;

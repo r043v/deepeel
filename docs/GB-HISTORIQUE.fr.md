@@ -6404,3 +6404,25 @@ Clockwork Knight/Bomberman), `PERF-CONTEXTE.fr.md` le journal de performance, et
 `cpu/SH2.md` + `cpu/SATURN-CHIPS.md` le timing des processeurs et des puces.
 Les anciens `docs/SATURN*.md` et `docs/cpu/*.md` sont supprimés ; les liens
 internes et `AGENTS.md` pointent vers les nouveaux chemins.
+
+### SCU DSP : interpréteur complet (2026-12-14)
+
+Le DSP 32 bits du SCU n'est plus un trou : `saturn_scudsp.c` exécute les
+programmes au rythme d'**une instruction tous les deux cycles maître** (14,3
+MHz), avec les 256 mots de RAM programme, les quatre banques de 64 mots, AC et
+P sur 48 bits, les bus X/Y/D1, les instructions `MVI`/`JMP`/`LPS`/`BTM`/
+`END`/`ENDI`, le **slot de retard** de tout branchement et les transferts DMA
+vers les bus A/B/travail (pas, `hold`, `format`, synchronisation timer 0 comme
+Saturnus). Les ports `$180080` (contrôle et statut, effacement de V/END et de
+l'interruption DSP), `$180084`, `$180088` et `$18008C` sont branchés sur le bus
+SH-2. `ENDI` lève la source SCU 5.
+
+`tests/test_saturn_scu_dsp` vérifie l'ALU par le bus D1, `MVI`, le branchement
+conditionnel à slot de retard, le port de données et une rafale DMA vers la
+work RAM. La suite Saturn + SH-2 passe **30/30**.
+
+Sur le rejeu NiGHTS 3810M, le jeu démarre un programme DSP à la trame 206 qui se
+termine par `END` au PC 33 ; le marqueur reste **tick 897, `clock=415161143`**
+(observation de l'outil). Reste à comparer les résultats du programme avec
+Saturnus sur une scène qui l'exploite, et à traiter séparément le DSP interne du
+SCSP (réverbération).
