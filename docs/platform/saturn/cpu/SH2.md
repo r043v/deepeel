@@ -281,7 +281,7 @@ recompilation SH-2 :
 
 ## Suite : les autres CPU et puces
 
-`docs/cpu/SATURN-CHIPS.md` applique la même méthode au 68000 son, au SCSP, au
+`docs/platform/saturn/cpu/SATURN-CHIPS.md` applique la même méthode au 68000 son, au SCSP, au
 SCU DSP (aujourd'hui **non modélisé**), au VDP1/VDP2, au SMPC, au bloc CD et au
 DMA, avec l'inventaire des oracles et l'ordre de travail.
 

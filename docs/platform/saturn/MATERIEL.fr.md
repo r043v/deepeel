@@ -3,7 +3,7 @@
 État au 2026-12-03. Les nombres ci-dessous sont des **observations de l'outil** (machine concrète, RAM à zéro),
 pas des mesures de matériel.
 
-Le [journal de synchronisation Saturn](SATURN-SYNC.fr.md) suit le rejeu de
+Le [journal de synchronisation Saturn](SYNC.fr.md) suit le rejeu de
 Clockwork Knight, les captures de référence et les vérifications en cours.
 
 ## Commande
@@ -1295,7 +1295,7 @@ Pour localiser les écarts de chronologie d'un film, le runtime expose quatre jo
 source, destination, octets et PC de chaque DMA SCU), `DEEPEEL_SAT_SCUDBG=1` (chaque démarrage du DSP SCU) et
 `DEEPEEL_SAT_SLAVEDBG=1` (entrée choisie à l'allumage de l'esclave, puis nombre d'instructions esclave par
 trame). Le rejeu NiGHTS 3810M montre un esclave à 239 330 instructions par trame après `SSHON`, sans coût de bus
-pour le maître : voir `SATURN-NIGHTS-SYNC.fr.md`.
+pour le maître : voir `SYNC.fr.md`.
 
 ## Bus SH-2 partagé et cache (2026-12-14)
 

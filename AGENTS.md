@@ -41,7 +41,7 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   du même problème, ou un effet de bord : avant de conserver, d'empiler ou de
   généraliser un correctif, le réexaminer avec les oracles (Saturnus, Ymir,
   Yabause, la doc matérielle) et vérifier qu'il reproduit encore ses mesures.
-  Table de référence : `docs/cpu/SH2.md`.
+  Table de référence : `docs/platform/saturn/cpu/SH2.md`.
 - Les nombres produits sur ROMs réelles sont des observations de l'outil
   (machine concrète, RAM à zéro, registres événementiels statiques) — pas des
   mesures de matériel. Ne pas les présenter comme telles.

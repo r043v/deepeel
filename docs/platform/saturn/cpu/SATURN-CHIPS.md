@@ -1,6 +1,6 @@
 # Saturn — inventaire et timing des autres CPU et puces
 
-Suite de `docs/cpu/SH2.md`, avec la même méthode : conserver le modèle matériel
+Suite de `docs/platform/saturn/cpu/SH2.md`, avec la même méthode : conserver le modèle matériel
 par défaut, croiser trois oracles (Saturnus/BizHawk, Ymir, Yabause) et ne
 sélectionner un profil de compatibilité que par un choix de construction valué.
 Les nombres sur ROM réelle restent des observations de l'outil, pas des mesures
@@ -10,14 +10,14 @@ du matériel.
 
 | puce | modèle actuel | timing | oracles | état |
 |---|---|---|---|---|
-| **SH-2 ×2** (28,63636 MHz) | interpréteur + cache + bus partagé | table instruction par instruction, 4 profils | les trois | **fait** (`docs/cpu/SH2.md`, `test_sh2_timing`) |
+| **SH-2 ×2** (28,63636 MHz) | interpréteur + cache + bus partagé | table instruction par instruction, 4 profils | les trois | **fait** (`docs/platform/saturn/cpu/SH2.md`, `test_sh2_timing`) |
 | **68000 son** (MC68EC000, 11,2896 MHz) | cœur Mega Drive (`md_full_cpu.c`) en bus externe | budget converti par `420/394` millièmes par cycle maître | les trois (cœurs 68k) | partiel : pas de table par opcode face aux oracles |
 | **SCSP** (32 slots, 44,1 kHz) | registres, slots, timers A/B/C, interruptions | un échantillon toutes les **256** périodes 68k | Saturnus `scsp`, Ymir, Yabause | partiel : DSP interne SCSP non modélisé |
 | **SCU DSP** (DSP 32 bits) | **non modélisé** : un programme lancé se termine aussitôt | aucun | Saturnus `scu.inc`, Ymir `scu_dsp.cpp`, Yabause | **absent** |
 | **VDP1** | dessin atomique, fin de dessin différée | **16 250** cycles (mesuré) pour IRQ Draw End | Saturnus `vdp1.cpp` (16 cycles/fetch + pixels), Ymir, Yabause | partiel : durée fixe, pas par commande |
 | **VDP2** | lignes issues de `TVMD.HRESO` | 1 708/1 820 cycles par ligne ; VBlank IN **424 060**, OUT **14 560** | Saturnus `vdp2.cpp`, Ymir, Yabause | aligné sur les IRQ mesurées |
 | **SMPC** | commandes, INTBACK, SF, RTC | 92 cycles (RESENAB/RESDISA), 300 sinon, INTBACK `120 + 2×380` + ports | Saturnus `smpc.cpp` | partiel : automate complet non modélisé |
-| **CD block** | commandes CR1..CR4, tampon 200 blocs, HIRQ | **64** cycles de dispatch, **190 909** cycles/secteur | Saturnus `cdb.cpp`, Ymir, Yabause | cadence et seeks fidèles ; chargeur en avance (voir `SATURN-NIGHTS-SYNC.fr.md`) |
+| **CD block** | commandes CR1..CR4, tampon 200 blocs, HIRQ | **64** cycles de dispatch, **190 909** cycles/secteur | Saturnus `cdb.cpp`, Ymir, Yabause | cadence et seeks fidèles ; chargeur en avance (voir `SYNC.fr.md`) |
 | **SCU DMA / DMAC SH-2** | transferts minutés par unité | `dma_access_cost()` (source + destination) | les trois | partiel : priorités et vol de cycle non modélisés |
 | **Bus / cache** | bus partagé, cache 4 voies 4 Kio | WRAM 7/4, ligne 7, on-chip +9 | Saturnus `ss.cpp`, Ymir | fait pour le SH-2 |
 

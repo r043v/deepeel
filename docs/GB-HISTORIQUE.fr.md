@@ -8,33 +8,33 @@ Avec m0boy `a4ba97f`, la fenêtre conserve le format 4:3 lors du passage
 en haute résolution. Le rendu logiciel découpe les fonds par ligne et
 compose le décor en rotation de NiGHTS. Les moteurs CPU et Vulkan
 interrompent les listes de dessin cycliques. Voir le
-[diagnostic en jeu](SATURN-NIGHTS-SYNC.fr.md) et ses limites.
+[diagnostic en jeu](platform/saturn/SYNC.fr.md) et ses limites.
 
 ## Saturn — attentes SMPC et lecture des sauvegardes
 
 Avec m0boy 477a85d, RESENAB et RESDISA prennent effet à la fin de la
 commande. Le HLE compte la copie de BUP_Read et accepte les dates
-débordantes de BUP_SetDate. Le [journal de NiGHTS](SATURN-NIGHTS-SYNC.fr.md)
+débordantes de BUP_SetDate. Le [journal de NiGHTS](platform/saturn/SYNC.fr.md)
 localise l'écart de synchronisation autour des attentes du registre SF.
 
 ## Saturn — calendrier de sauvegarde et trace des tâches
 
 Le HLE implémente BUP_GetDate. La sonde `DEEPEEL_SAT_PCHIT_TRACE=1`
 ajoute l'ordre des passages, PR et les cycles aux compteurs PCHIT.
-La [comparaison avec BizHawk](SATURN-NIGHTS-SYNC.fr.md) situe la
+La [comparaison avec BizHawk](platform/saturn/SYNC.fr.md) situe la
 divergence des tâches avant Start au choix du journal de NiGHTS.
 
 ## Saturn — balayage des ports SMPC
 
 INTBACK publie ses réponses à la fin de chaque phase et attend la sortie
-de VBlank pour lire les manettes. Les essais [NiGHTS avec BIOS et HLE](SATURN-NIGHTS-SYNC.fr.md)
+de VBlank pour lire les manettes. Les essais [NiGHTS avec BIOS et HLE](platform/saturn/SYNC.fr.md)
 retrouvent les mêmes images aux trois points de comparaison. La sélection
 du journal reste désynchronisée.
 
 ## Saturn — manette et mires 240p
 
 Le SMPC restitue correctement R, X, Y et Z. Le balayage des résolutions
-avec R et L est décrit dans le [journal Saturn](SATURN-NIGHTS-SYNC.fr.md).
+avec R et L est décrit dans le [journal Saturn](platform/saturn/SYNC.fr.md).
 
 ## Saturn — comparaison vidéo hors ligne
 
@@ -54,7 +54,7 @@ les silhouettes sur une référence PPM. Voir [le guide](DESYNC.fr.md#comparer-l
 
 Les bitmaps 4 bits utilisent des banques de 256 entrées sur CPU et Vulkan
 (m0boy `892c530`). La mire Color Bars de la 240p Test Suite retrouve ses
-sept couleurs à la trame 486. Voir [le diagnostic](SATURN-NIGHTS-SYNC.fr.md).
+sept couleurs à la trame 486. Voir [le diagnostic](platform/saturn/SYNC.fr.md).
 
 ## Saturn — diagnostic du rejeu de NiGHTS
 
@@ -93,7 +93,7 @@ sept couleurs à la trame 486. Voir [le diagnostic](SATURN-NIGHTS-SYNC.fr.md).
   repère les appels SH-2 potentiellement nuls et `timeline` tolère les
   journaux vides hors des domaines demandés.
 - `desync sectors CAPTURE.dsy PISTE.bin DÉBUT FIN` repère les nouveaux
-  secteurs MODE1/2352 visibles en WRAM. Voir [NiGHTS](SATURN-NIGHTS-SYNC.fr.md).
+  secteurs MODE1/2352 visibles en WRAM. Voir [NiGHTS](platform/saturn/SYNC.fr.md).
 
 - Sur des captures contenant `sh2` et `wram`, `desync` reconnaît la boucle
   d’attente de CHCR0 ou CHCR1 après huit comparaisons identiques ou à la
@@ -101,7 +101,7 @@ sept couleurs à la trame 486. Voir [le diagnostic](SATURN-NIGHTS-SYNC.fr.md).
 - En cas d’arrêt dans la table BUP simulée, la capture Saturn indique
   l’entrée, le PC, PR et R4. Pour un CUE avec identifiant TASVideos explicite,
   `tasdb emu` cherche aussi sur les autres fichiers du disque si la première
-  piste ne donne aucun résultat. Voir le [suivi de NiGHTS](SATURN-NIGHTS-SYNC.fr.md).
+  piste ne donne aucun résultat. Voir le [suivi de NiGHTS](platform/saturn/SYNC.fr.md).
 
 ## 0.586.0 : oracle VBA-RR sans SDL, motifs d'allumage V8
 
@@ -6270,15 +6270,15 @@ résolues dans la même banque ou la banque 0 ; les octets « non atteints » ne
 
 ## Saturn — DMAC minuté et séquence CD de NiGHTS (2026-12-13, nuit)
 
-Le DMAC embarqué des SH-2 est minuté : une unité par `coût(source) + coût(destination)` cycles de bus (6 pour lire la WRAM haute, 3 pour l'y écrire, 5 pour écrire la VDP2), avancée par le tick des périphériques, `TE` à la fin et `IE` pour l'interruption. Le remplissage VRAM de 262 144 mots de NiGHTS (`0604ca00 → 25e00000`) dure ainsi ~6,4 trames et la boucle BIOS `06044ec0` voit bien `CHCR` occupé. Un `Play` rend BUSY pendant le démarrage du pickup puis SEEK (`$0400`) pendant le déplacement. Le seek par défaut suit désormais les specs Sega (Overview Manual §3.6 : accès moyen de 1/3 de course ≤ 500 ms à double vitesse, course linéaire plafonnée, plancher d'une trame), et non plus `cdb.cpp`. L'horloge de Saturnus (`256000 + 2 périodes + abs(delta) * (44100*256)/300000/2`) n'est conservée que comme **patch de compatibilité pour le replay du film**, sélectionné par `saturn_cd_set_reference_seek()` : elle n'a pas de justification matérielle, elle reproduit l'émulateur sur lequel le TAS a été enregistré. Les vraies corrections matérielles remontent dans m0boy, le reste dans la couche de compatibilité TAS de deepeel. Avec ce mode, le second Play `4ddf ff80 0113` est émis (trame 707, référence 708), l'initialisation d'affichage passe de la trame 1195 à **902** (référence 918) et le tick de tâches de 1199 à **895** (référence 912) — l'outil est passé de +277 à −16 trames. Les accès CPU à l'A-bus CS2 (registres et FIFO du bloc CD) paient désormais leurs temps d'attente (8 cycles par accès 16 bits, une lecture CPU comptant deux accès), ce qui rapproche la séquence d'une trame. Reste cet écart d'avance de 16 trames, créé pendant la consommation du flux de 171 secteurs `12c7` (82 trames contre 95) : le drive livre bien 2,48 secteurs/trame dans les deux cas, la boucle chaude `060070xx` coûte 64 cycles/tour chez la référence contre 51 chez deepeel, et la lecture SCSP à 24 cycles a déjà rapproché la séquence de six trames. L'écriture SCSP (19 cycles) fait diverger le boot et n'est pas appliquée. 19/19 tests Saturn, `saturn_240p_info.py` exact. Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
+Le DMAC embarqué des SH-2 est minuté : une unité par `coût(source) + coût(destination)` cycles de bus (6 pour lire la WRAM haute, 3 pour l'y écrire, 5 pour écrire la VDP2), avancée par le tick des périphériques, `TE` à la fin et `IE` pour l'interruption. Le remplissage VRAM de 262 144 mots de NiGHTS (`0604ca00 → 25e00000`) dure ainsi ~6,4 trames et la boucle BIOS `06044ec0` voit bien `CHCR` occupé. Un `Play` rend BUSY pendant le démarrage du pickup puis SEEK (`$0400`) pendant le déplacement. Le seek par défaut suit désormais les specs Sega (Overview Manual §3.6 : accès moyen de 1/3 de course ≤ 500 ms à double vitesse, course linéaire plafonnée, plancher d'une trame), et non plus `cdb.cpp`. L'horloge de Saturnus (`256000 + 2 périodes + abs(delta) * (44100*256)/300000/2`) n'est conservée que comme **patch de compatibilité pour le replay du film**, sélectionné par `saturn_cd_set_reference_seek()` : elle n'a pas de justification matérielle, elle reproduit l'émulateur sur lequel le TAS a été enregistré. Les vraies corrections matérielles remontent dans m0boy, le reste dans la couche de compatibilité TAS de deepeel. Avec ce mode, le second Play `4ddf ff80 0113` est émis (trame 707, référence 708), l'initialisation d'affichage passe de la trame 1195 à **902** (référence 918) et le tick de tâches de 1199 à **895** (référence 912) — l'outil est passé de +277 à −16 trames. Les accès CPU à l'A-bus CS2 (registres et FIFO du bloc CD) paient désormais leurs temps d'attente (8 cycles par accès 16 bits, une lecture CPU comptant deux accès), ce qui rapproche la séquence d'une trame. Reste cet écart d'avance de 16 trames, créé pendant la consommation du flux de 171 secteurs `12c7` (82 trames contre 95) : le drive livre bien 2,48 secteurs/trame dans les deux cas, la boucle chaude `060070xx` coûte 64 cycles/tour chez la référence contre 51 chez deepeel, et la lecture SCSP à 24 cycles a déjà rapproché la séquence de six trames. L'écriture SCSP (19 cycles) fait diverger le boot et n'est pas appliquée. 19/19 tests Saturn, `saturn_240p_info.py` exact. Voir les [mesures sur le TAS 3810M](platform/saturn/SYNC.fr.md).
 
 ## Saturn — NiGHTS (2026-12-13, nuit)
 
-Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard, cause identifiée : le nœud de préparation `060d1b60` (queue de la liste `060fffb0`) est lié à la trame 1296 mais sa fonction n'est remplacée par `0604a4b8` (registration du script d'écran) qu'à la trame 1299 ; il attend ensuite le prochain passage du runner `0600d20a`, qui tourne chaque trame dans la référence mais une trame sur deux dans deepeel (prepare 1301 au lieu de 1300). Le démarrage du menu est daté (référence 923 contre 913) et l'attente DMAC embarqué à `06044ec0` (9 cycles par unité) reste à modéliser ; un prototype de DMAC minuté rapproche les lectures CD mais place le jeu dans une autre phase et retarde le titre, il est retiré. Les boucles HIRQ `06068368` sortent toujours en succès et le compteur `0x51` est déjà à zéro : ni drainage de partition ni attente bloquée. Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
+Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard, cause identifiée : le nœud de préparation `060d1b60` (queue de la liste `060fffb0`) est lié à la trame 1296 mais sa fonction n'est remplacée par `0604a4b8` (registration du script d'écran) qu'à la trame 1299 ; il attend ensuite le prochain passage du runner `0600d20a`, qui tourne chaque trame dans la référence mais une trame sur deux dans deepeel (prepare 1301 au lieu de 1300). Le démarrage du menu est daté (référence 923 contre 913) et l'attente DMAC embarqué à `06044ec0` (9 cycles par unité) reste à modéliser ; un prototype de DMAC minuté rapproche les lectures CD mais place le jeu dans une autre phase et retarde le titre, il est retiré. Les boucles HIRQ `06068368` sortent toujours en succès et le compteur `0x51` est déjà à zéro : ni drainage de partition ni attente bloquée. Voir les [mesures sur le TAS 3810M](platform/saturn/SYNC.fr.md).
 
 ## Saturn — NiGHTS (2026-12-13)
 
-Le rendu CPU VDP1 de m0boy rétablit la nuance Gouraud neutre `0x4210`. Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
+Le rendu CPU VDP1 de m0boy rétablit la nuance Gouraud neutre `0x4210`. Voir les [mesures sur le TAS 3810M](platform/saturn/SYNC.fr.md).
 
 Les registres VDP1 passent à `0x05d00000` dans le profil et les traces. La fenêtre `0x05c80000..0x05cfffff` expose deux fois le tampon de dessin. La 240p Test Suite affiche son menu sans redessin forcé.
 
@@ -6287,7 +6287,7 @@ Les registres VDP1 passent à `0x05d00000` dans le profil et les traces. La fen�
 La longueur de ligne du VDP2 suit `TVMD.HRESO` : 1708 cycles (427 points) en 320/352, 1820 (455 points) en
 640/704, soit 449 204 ou 478 660 cycles par trame de 263 lignes. La valeur fixe précédente (451 308) était 5,7 %
 trop courte en 640/704. Validation croisée avec la référence Saturnus sur le TAS NiGHTS 3810M : bascule de mode
-aux trames 493-494 et durées de trame identiques. Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.
+aux trames 493-494 et durées de trame identiques. Voir `platform/saturn/MATERIEL.fr.md` et `platform/saturn/SYNC.fr.md`.
 
 ## Saturn — bus SH-2 partagé et cache (2026-12-14)
 
@@ -6303,7 +6303,7 @@ les paires SNDON/SNDOFF 700/703 et 750/800 ; les autres modèles bloquent ou dé
 montre que la tâche SMPC `0600629c` est appelée par l'IRQ VBlank (src=0), et le front VBlank a été corrigé à
 **424 060** (INTBACK écrit à 432 669 contre 433 752 dans la référence). `DEEPEEL_SAT_BUS_CACHE=0` restaure
 l'ancien modèle pour les fixtures ciblées.
-Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.
+Voir `platform/saturn/MATERIEL.fr.md` et `platform/saturn/SYNC.fr.md`.
 
 ### Suite complète verte : fixtures SH-2 et bus/cache
 
@@ -6328,7 +6328,7 @@ cycles par commande cela vaut ≈ **2,8 trames**, l'ordre de l'écart restant : 
 comportementale de la boucle de chargement, pas une latence. Piste suivante : instrumenter les
 partitions/longueurs lues et la condition de boucle. Le surcoût du décodeur (`06007200`, 92 cycles/itération
 ici contre 88) est un vrai bug de fidélité mais rend deepeel plus lent : à corriger après, sinon l'avance
-augmente. Détail et classement dans `SATURN-NIGHTS-SYNC.fr.md`.
+augmente. Détail et classement dans `platform/saturn/SYNC.fr.md`.
 
 ### Livraison CD : le drive est fidèle, le jeu prend 10-18 trames (2026-12-14)
 
@@ -6344,7 +6344,7 @@ les commandes. Un réglage non matériel irait dans la couche de compatibilité 
 
 ### SH-2 : tableau de timing instruction par instruction (2026-12-14)
 
-`docs/cpu/SH2.md` compile pour les 125 opérations du SH7604 la forme
+`docs/platform/saturn/cpu/SH2.md` compile pour les 125 opérations du SH7604 la forme
 désassemblée, l'encodage exact (`valeur / masque`, dérivé du tableau de
 décodage de Saturnus), et les cycles CPU de notre core face à **trois
 oracles** : Saturnus (1 état + bus), Ymir (coût par opération + `AccessCycles`)
@@ -6367,7 +6367,7 @@ la chronologie sans revalidation, il est désormais traité comme suspect.
 ### SH-2 : profils de compatibilité valués (2026-12-14)
 
 Les timings SH-2 réels restent dans m0boy (`SAT_COMPAT_PROFILE=0`, défaut :
-coûts du tableau `docs/cpu/SH2.md`, bus partagé et cache). La compatibilité de
+coûts du tableau `docs/platform/saturn/cpu/SH2.md`, bus partagé et cache). La compatibilité de
 relecture n'est plus un drapeau Saturnus : `-DDP_SAT_COMPAT=none|saturnus|ymir|yabause`
 sélectionne au **compilation** le profil qui remplace les coûts par opération —
 `1` Saturnus (1 état + bus, plus le patch VRAM 28/40 et 6/2), `2` Ymir
@@ -6389,7 +6389,18 @@ quatre builds compilent et passent. Le patch de compatibilité Saturnus a été
 régénéré sur le `sh2.c` courant (il s'appliquait au mauvais endroit après les
 modifications). Marqueur par défaut inchangé (tick 897, `clock=415161143`).
 
-Nouveau document `docs/cpu/SATURN-CHIPS.md` : inventaire et timing du 68000 son,
+Nouveau document `docs/platform/saturn/cpu/SATURN-CHIPS.md` : inventaire et timing du 68000 son,
 du SCSP, du SCU DSP (**non modélisé**), du VDP1 (16 250 cycles fixes), du VDP2
 (1 708/1 820 cycles/ligne, VBlank 424 060/14 560), du SMPC, du bloc CD et du
 DMA, avec les oracles disponibles et l'ordre de travail.
+
+### Documentation Saturn réorganisée sous `docs/platform/saturn/` (2026-12-14)
+
+La doc Saturn quitte la racine de `docs/` : `docs/platform/saturn/README.fr.md`
+est le point d'entrée (état actuel de tout, commandes, profils de compatibilité,
+règles générales, index), `MATERIEL.fr.md` la référence matérielle,
+`SYNC.fr.md` le journal des recherches de synchronisation (NiGHTS 3810M puis
+Clockwork Knight/Bomberman), `PERF-CONTEXTE.fr.md` le journal de performance, et
+`cpu/SH2.md` + `cpu/SATURN-CHIPS.md` le timing des processeurs et des puces.
+Les anciens `docs/SATURN*.md` et `docs/cpu/*.md` sont supprimés ; les liens
+internes et `AGENTS.md` pointent vers les nouveaux chemins.

@@ -109,7 +109,7 @@ enregistre les sessions qui étendent la couverture suivante.
 
 La norme de couverture commune à toutes les plateformes est
 [docs/COUVERTURE.fr.md](docs/COUVERTURE.fr.md) ; chaque plateforme a sa page
-dans `docs/` (`GB.fr.md`, `SATURN.fr.md`…), le bilan des techniques essayées
+dans `docs/` (`GB.fr.md`, `platform/saturn/MATERIEL.fr.md`…), le bilan des techniques essayées
 est [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md), le comparatif des campagnes
 [docs/COMPARATIF.fr.md](docs/COMPARATIF.fr.md).
 

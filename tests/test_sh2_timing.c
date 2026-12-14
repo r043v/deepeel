@@ -1,5 +1,5 @@
 // SH-2 per-instruction timing: the profile's per-operation costs and branch
-// states, checked against docs/cpu/SH2.md.  The default build is the hardware
+// states, checked against docs/platform/saturn/cpu/SH2.md.  The default build is the hardware
 // profile (SAT_COMPAT_PROFILE=0); the same table drives the three compatibility
 // profiles selected at build time.
 #include "saturn.h"

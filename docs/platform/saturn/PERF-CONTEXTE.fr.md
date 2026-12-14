@@ -9,7 +9,7 @@ cette machine (Radeon Rembrandt, 16 threads), pas des mesures de matériel.
 Pour les comparaisons de performances, conserver la même valeur de
 `DEEPEEL_SAT_SOUND_WRITE` dans les deux essais. Cette option de rejeu,
 désactivée par défaut, modifie le temps émulé du SH-2 maître.
-Le [journal de synchronisation de NiGHTS](SATURN-NIGHTS-SYNC.fr.md)
+Le [journal de synchronisation de NiGHTS](SYNC.fr.md)
 détaille les mesures sur le film 3810M et la procédure de reproduction.
 
 ## Objectif
@@ -70,7 +70,7 @@ comportement, puis gagner du temps CPU.
 2. `perf record` sur cette tranche, trouver le point chaud.
 3. Optimiser sans changer le comportement : vérifier avec une capture DSY3
    avant/après (`desync` ou comparaison de domaines) — identique octet pour octet.
-4. Noter ici succès/échecs, puis une ligne dans `docs/SATURN.fr.md`.
+4. Noter ici succès/échecs, puis une ligne dans `docs/platform/saturn/MATERIEL.fr.md`.
 
 ## Succès
 
