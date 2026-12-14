@@ -6330,13 +6330,14 @@ partitions/longueurs lues et la condition de boucle. Le surcoût du décodeur (`
 ici contre 88) est un vrai bug de fidélité mais rend deepeel plus lent : à corriger après, sinon l'avance
 augmente. Détail et classement dans `SATURN-NIGHTS-SYNC.fr.md`.
 
-### Livraison CD : cadence identique, ordonnancement divergent (2026-12-14)
+### Livraison CD : le drive est fidèle, le jeu prend 10-18 trames (2026-12-14)
 
-Comparaison des sondes de livraison de secteurs (`REF_SECDELIV` contre `DEEPEEL_SAT_SECDELIV`) sur la fenêtre
-de chargement : 809 secteurs ici contre 785 dans la référence, mêmes gaps (0-1 trame), tous les FAD de la
-référence livrés ici (767 communs) plus 30 secteurs (`0x4ddf-0x4dfc`, trames 695-707) qu'elle ne livre jamais.
-Les mêmes plages arrivent 14-16 trames plus tôt ici (`0x253-0x262` à 668 contre 682). Le `Seek` vers `0x4ddf`
-n'est pourtant émis qu'aux trames 705-708 des deux côtés, et les deux côtés comptent 8 `Play` et 15 `Seek` :
-la vitesse de livraison est fidèle, c'est l'ordonnancement seek/play (position du drive, validation d'index,
-arrêt du flux) qui diverge, d'où les 5 699 commandes de scrutation de plus côté référence. Piste suivante dans
-`SATURN-NIGHTS-SYNC.fr.md`.
+Mesure refaite dans le même run de chaque émulateur (trames 0-950), la comparaison précédente venant de
+journaux de runs différents : 818 secteurs livrés ici contre 785, 767 FAD communs, 39 FAD livrés ici seulement
+(`0x4ddf-0x4e05`). Les 15 `Seek` portent les mêmes FAD et le secteur visé arrive 3-4 trames après le seek des
+deux côtés (ex. `12bb` : 676→680 ici, 693→696 dans la référence), donc le drive et le routage sont fidèles.
+Ce qui diverge est l'**instant d'émission des commandes par le jeu** : écart nul jusqu'à la trame 526, puis
+−10 à −18 trames sur les seeks de 609 à 862 (`4ddf` : 688 contre 706). Les 39 secteurs en trop sont une
+conséquence (Play arrivé 18 trames tôt, interrompu par le seek suivant). Conclusion : pas de correctif
+« lecture CD » à mettre dans le modèle matériel ; le temps est gagné dans le travail CPU du chargeur entre
+les commandes. Un réglage non matériel irait dans la couche de compatibilité TAS, jamais dans le défaut.

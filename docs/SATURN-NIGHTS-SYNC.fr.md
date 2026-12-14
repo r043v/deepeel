@@ -4646,14 +4646,13 @@ end (16 250), service SMPC, `HIRQ.CMOK`. La suite complète est verte (248/248).
 
 Pistes restantes, par ordre de priorité :
 
-1. **Ordonnancement des secteurs CD** (la plus prometteuse) : la cadence de livraison est identique (gaps de
-   0-1 trame, 785 secteurs côté référence contre 809 ici), mais deepeel livre 30 secteurs (`FAD 0x4ddf-0x4dfc`,
-   trames 695-707) que la référence ne livre **jamais**, et les mêmes plages arrivent 14-16 trames plus tôt
-   (`0x253-0x262` : 668 contre 682 ; `0x12bb-0x12c6` : 680 contre 696). Le `Seek 0x4ddf` des deux côtés n'est
-   émis qu'aux trames 705-708. Comparer le `fad`/`pend_count` du drive au moment de chaque Play et la
-   validation d'index de la référence (`SeekIndexPhase`) : la piste est l'ordonnancement seek/play, pas la
-   vitesse. `tools/saturn_cdcmd_diff.py` quantifie les populations (5 699 commandes de plus côté référence, à
-   ~700 cycles ≈ 2,8 trames) et les instants (médiane 75 cycles).
+1. **Travail CPU du chargeur entre les commandes CD** (la piste réelle) : le drive est fidèle (mêmes 15
+   `Seek` avec les mêmes FAD, secteur livré 3-4 trames après le seek des deux côtés), mais le jeu émet les
+   commandes 10-18 trames plus tôt ici à partir de la trame 609. Les 39 secteurs `0x4ddf`-`0x4e05` livrés en
+   plus ne sont qu'une conséquence (Play arrivé 18 trames tôt, interrompu plus tard par le Seek suivant).
+   Le temps est gagné dans le code du chargeur entre deux commandes, là où la référence exécute 5 699
+   commandes de scrutation de plus. Instrumenter les intervalles entre commandes appariées (même PC/chemin
+   des deux côtés), pas le drive ni le seek.
 2. **Coût du décodeur** : une itération de `06007200` coûte 92 cycles ici contre 88 dans la référence (+4). Vrai
    bug de fidélité, mais il rend deepeel *plus lent* : le corriger aggraverait l'avance, donc à traiter après
    la piste 1, avec la même méthode (distribution des deltas par PC de la boucle).
@@ -4663,26 +4662,47 @@ Pistes restantes, par ordre de priorité :
 Note : les nombres sur ROM réelle restent des observations de l'outil (RAM à zéro, registres événementiels
 statiques), pas des mesures du matériel.
 
-### Livraison des secteurs : même cadence, ordonnancement différent
+### Livraison CD : le drive suit fidèlement, le jeu prend 10-18 trames d'avance
 
-Comparaison des sondes `SECDELIV` (référence) et `DEEPEEL_SAT_SECDELIV` :
+Mesure refaite **dans le même run de chaque émulateur** (trames 0-950 : `REF_CDLOG`/`REF_SECDELIV` contre
+`DEEPEEL_SAT_CDCMD`/`DEEPEEL_SAT_SECDELIV`), après constat que la comparaison précédente venait de journaux
+de runs différents :
 
 | | deepeel | référence |
 |---|---|---|
-| secteurs livrés | 809 | 785 |
-| trames couvertes | 232-893 | 228-899 |
-| gaps de livraison | 0 trame ×476, 1 ×317 | 0 ×464, 1 ×304 |
-| FAD distincts | 797 | 767 (tous communs) |
+| secteurs livrés | 818 | 785 |
+| FAD distincts | 806 | 767 (tous communs) |
+| FAD livrés ici seulement | 39 (`0x4ddf`-`0x4e05`) | 0 |
+| `Play` (0x06) | 302 | 255 |
+| `Seek` (0x10) | 15 | 15 (mêmes FAD, mêmes arguments) |
 
-La cadence est donc **identique** ; l'écart est dans *quels* secteurs et *quand* :
+Les 15 `Seek` portent **exactement les mêmes FAD des deux côtés**, et leur durée est fidèle : le secteur visé
+arrive 3-4 trames après le `Seek` dans les deux émulateurs (ex. `12bb` : seek dp f=676 → première livraison
+f=680 ; seek ref f=693 → f=696). Le modèle seek/délivrance n'est donc pas en cause.
 
-- mêmes plages livrées 14-16 trames plus tôt ici (`0x253-0x262` : 668 contre 682 ; `0x12bb-0x12c6` : 680
-  contre 696) ;
-- 30 secteurs livrés ici (`0x4ddf-0x4dfc`, trames 695-707) que la référence ne livre jamais, alors que le
-  `Seek` vers `0x4ddf` n'est émis qu'aux trames 705-708 des deux côtés (`1080/4ddf/0080/013b`).
+Ce qui diverge, c'est **l'instant où le jeu émet les commandes** :
 
-Autrement dit le drive deepeel joue des secteurs avant/ailleurs que la référence : l'ordonnancement
-seek/play (position au moment du Play, validation d'index, arrêt du flux) diverge, ce qui change les
-populations de `Get Status`/`0x51` (la référence scrute plus longtemps) et l'instant de fin de chargement.
-Même nombre de `Play` (8) et de `Seek` (15) des deux côtés : ce n'est pas une commande manquante, c'est
-l'état du drive entre les commandes.
+| Seek (FAD) | deepeel | référence | écart |
+|---|---:|---:|---:|
+| `0096` | 230 | 231 | −0,6 |
+| `12c7` | 526 | 524 | +1,9 |
+| `1372` | 609 | 619 | −9,9 |
+| `0b16` | 633 | 644 | −11,7 |
+| `0253` | 663 | 679 | −16,0 |
+| `12bb` | 676 | 693 | −16,6 |
+| `4ddf` | 688 | 706 | −18,0 |
+| `1d8f` | 747 | 752 | −4,5 |
+| `02ea` | 789 | 801 | −11,8 |
+| `0263` | 806 | 818 | −12,1 |
+| `0b2e` | 862 | 875 | −13,0 |
+
+L'écart naît entre 526 et 663, se stabilise autour de 12-18 trames, et **le drive ne fait que suivre** : les
+39 secteurs `0x4ddf`-`0x4e05` sont joués parce que le `Play` du jeu arrive 18 trames plus tôt et court jusqu'au
+`Seek` suivant ; côté référence le même `Play` est interrompu presque aussitôt. Le `Play`/`Seek` `4ddf ff80`
+n'est qu'à 1 trame d'écart (707 contre 708).
+
+Conclusion : **aucun correctif de « lecture CD » n'est à appliquer au modèle matériel** — cadence, seeks et
+routage des secteurs sont fidèles. Le temps gagné est dans le travail CPU du chargeur entre les commandes (le
+même écart que les 5 699 scrutations de plus côté référence). Un réglage non matériel qui alignerait cette
+chronologie irait dans la couche de compatibilité TAS (`DP_SATURNUS_TAS_COMPAT` +
+`dp_saturn_replay_saturnus_seek`), jamais dans le défaut matériel.
