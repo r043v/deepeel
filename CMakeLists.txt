@@ -70,7 +70,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(DP_SAT_COMPAT "none" CACHE STRING "Saturn movie-compatibility timing: none, saturnus, ymir, yabause")
 set_property(CACHE DP_SAT_COMPAT PROPERTY STRINGS none saturnus ymir yabause)
 if(DP_SATURNUS_TAS_COMPAT AND DP_SAT_COMPAT STREQUAL "none")
-  set(DP_SAT_COMPAT "saturnus")   # the old boolean option keeps its meaning
+  # the old boolean option keeps its meaning, and the cache says which profile is built
+  set(DP_SAT_COMPAT "saturnus" CACHE STRING "Saturn movie-compatibility timing: none, saturnus, ymir, yabause" FORCE)
 endif()
 if(NOT DP_SAT_COMPAT STREQUAL "none")
   if(NOT DP_SAT_COMPAT MATCHES "^(saturnus|ymir|yabause)$")
