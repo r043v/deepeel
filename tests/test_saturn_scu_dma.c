@@ -55,7 +55,7 @@ int main(void)
     // The VDP2 register file is a legal DMA destination: a game uploads a whole register table there from work RAM
     // (NiGHTS does this every frame from 060FFCE0 to 25F80000; rejecting it left TVMD off and the screen black).
     saturn_reset(s, 0x06004000u, 0x06008000u);
-    saturn_devices_tick(s, 224 * 1716 + 100);
+    saturn_devices_tick(s, 224 * saturn_line_cycles(s) + 100);
     uint8_t beam[8];
     memcpy(beam, s->state.vdp2_regs + 4, sizeof beam);
     p32(s, 0x06007000u, 0x81030102);

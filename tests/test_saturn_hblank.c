@@ -1,4 +1,5 @@
 // VDP2 line timing: HBlank-in (SCU source 2) once per visible line, VCNT follows the line counter.
+// The line length follows TVMD.HRESO: 427 dots (1708 cycles) in 320/352 mode, 455 dots (1820) in 640/704.
 #include "saturn.h"
 #include "saturn_devices.h"
 #include <stdio.h>
@@ -13,19 +14,20 @@ int main(void)
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_load(s, 0x06004000u, nops, sizeof nops);
     unsigned hblank = 0;
-    for (int line = 0; line < 263; line++) {          // one scanline (1716 cycles) per tick
-        saturn_devices_tick(s, 1716);
+    const unsigned line_cycles = saturn_line_cycles(s);
+    for (int line = 0; line < 263; line++) {          // one scanline per tick
+        saturn_devices_tick(s, line_cycles);
         if (s->state.irq_pending & (1u << 2)) { hblank++; s->state.irq_pending &= ~(1u << 2); }
     }
     if (hblank != 224) { printf("FAIL hblank count %u (want 224)\n", hblank); fail = 1; }
     if (s->state.frame != 1) { printf("FAIL frame %u (want 1)\n", (unsigned)s->state.frame); fail = 1; }
-    saturn_devices_tick(s, 3 * 1716);
+    saturn_devices_tick(s, 3 * line_cycles);
     const unsigned vcnt = (saturn_peek(s, SATURN_VDP2_REGS + 0x0a) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 0x0b);
     if (vcnt != 3) { printf("FAIL vcnt %u (want 3)\n", vcnt); fail = 1; }
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_devices_tick(s, 100);                          // early in line 0: visible dots, HBLANK clear
     const unsigned hc0 = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
-    if (hc0 != 24 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hcnt %u / hblank early\n", hc0); fail = 1; }
+    if (hc0 != 25 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hcnt %u / hblank early\n", hc0); fail = 1; }
     saturn_devices_tick(s, 1500);                         // late in the line: HBLANK set
     if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hblank late\n"); fail = 1; }
     // VRES controls both blanking edges. Double density still counts fields.
@@ -35,7 +37,7 @@ int main(void)
         saturn_poke(s, SATURN_VDP2_REGS + 1, mode == 2 ? 0xd0 : mode << 4);
         for (unsigned line = 1; line <= 263; ++line) {
             s->state.irq_pending = 0;
-            saturn_devices_tick(s, 1716);
+            saturn_devices_tick(s, saturn_line_cycles(s));
             const unsigned flags = s->state.irq_pending & 5u;
             const unsigned blank = !!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 8);
             if (flags != ((line <= lines ? 4u : 0u) | (line == lines)) ||
@@ -46,13 +48,27 @@ int main(void)
             }
         }
     }
+    // HRESO widens the line to 455 dots (1820 cycles) and the visible area to 352 dots: HBLANK starts
+    // later than in 320-dot mode, and HCNT counts the wider line.
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_poke(s, SATURN_VDP2_REGS + 1, 1);
+    if (saturn_line_cycles(s) != 1820 || saturn_frame_cycles(s) != 478660) {
+        printf("FAIL hres line %u frame %u\n", saturn_line_cycles(s), saturn_frame_cycles(s)); fail = 1;
+    }
+    saturn_devices_tick(s, 330 * 4);
+    const unsigned hc640 = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
+    if (hc640 != 330 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) {
+        printf("FAIL hres hcnt %u / hblank at 330 dots\n", hc640); fail = 1;
+    }
+    saturn_devices_tick(s, 30 * 4);                       // dot 360: past the 352 visible dots
+    if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hres hblank late\n"); fail = 1; }
     // SCU timers: T0C = 5 -> source 3 once per frame on line 5; T1MD = 1 -> source 4 every line
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_poke(s, SATURN_SCU + 0x93, 5);                 // T0C = 5 (big-endian word at +$90)
     saturn_poke(s, SATURN_SCU + 0x9b, 1);                 // T1MD bit 0
     unsigned t0n = 0, t1n = 0;
     for (int line = 0; line < 263; line++) {
-        saturn_devices_tick(s, 1716);
+        saturn_devices_tick(s, saturn_line_cycles(s));
         if (s->state.irq_pending & (1u << 3)) { t0n++; s->state.irq_pending &= ~(1u << 3); }
         if (s->state.irq_pending & (1u << 4)) { t1n++; s->state.irq_pending &= ~(1u << 4); }
     }

@@ -3939,3 +3939,15 @@ décalage dans ce dernier cas). La latence pad n'est plus nécessaire.
 
 Reste la fidélité de l'image : le rendu VDP1 est délavé et tramé (damier),
 c'est le prochain chantier.
+
+## Cadence 640/704 après la correction (2026-12-14)
+
+La cadence vidéo suit maintenant `TVMD.HRESO` (voir `SATURN.fr.md`, « Cadence vidéo dynamique »). Sur le rejeu
+3810M, la référence et `deepeel` basculent tous deux en 455 points par ligne autour des trames 493-494, avec une
+trame de 478 660 cycles. Avec `DEEPEEL_SAT_WATCHW=060d2880:4` et
+`DEEPEEL_SAT_PCHIT=0601ef40,0600d4d0,0601ef44`, le tick utile tombe à la trame **902** côté `deepeel` contre
+**908** côté référence, et la rafale de copie occupe les trames **901-902** contre **910-912**. Les deux modèles
+comptent donc désormais les mêmes cycles par trame ; l'écart restant (environ six trames à l'entrée de la phase
+640) vient d'une autre échéance de démarrage, pas de la longueur de ligne. Les événements d'affichage
+correspondants sont 912/923 (allumage), 518/494 (extinction), 641/644, 678/692, 692/706 et 739/742 : c'est cette
+séquence de chargements qu'il reste à aligner.

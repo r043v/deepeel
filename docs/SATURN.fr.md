@@ -1264,3 +1264,26 @@ PC). Les deux servent à expliquer pourquoi un jeu ne retrouve pas ses fichiers.
 trame donnée (une fois), pour vérifier l'effet d'une variable du jeu sans
 recompiler : par exemple `DEEPEEL_SAT_POKE=002ff636:0:1290` lève le drapeau
 qui masque la liste des journaux de NiGHTS.
+
+## Cadence vidéo dynamique (2026-12-14)
+
+Le runtime utilisait une seule longueur de ligne, `1716` cycles, et donc une trame de `263 × 1716 = 451 308`
+cycles quel que soit le mode d'affichage. Le compteur H du VDP2 est pourtant divisé en points de quatre cycles :
+**427 points** par ligne en mode 320/352 points et **455 points** en mode 640/704 (`HTimings` de la référence
+Saturnus, `vdp2.cpp`), sur **263 lignes**. Une trame vaut donc `427 × 4 × 263 = 449 204` cycles en 320/352 et
+`455 × 4 × 263 = 478 660` en 640/704.
+
+`saturn_line_cycles()` et `saturn_frame_cycles()` (`saturn_devices.c`) lisent désormais `TVMD.HRESO` bit 0 à chaque
+échéance. Tous les usages de l'ancienne constante suivent : bords HBlank/VBlank/actif et fin de trame, VCNT et HCNT
+(`HCNT = position / 4`, HBLANK après 320 ou 352 points visibles), seconde RTC, conversion des 4 MHz du SMPC,
+livraison des secteurs CD (`trame × 2/5 / vitesse`), bornes de seek et d'arrêt mémoire du SH-2.
+
+Validation sur le TAS NiGHTS 3810M (rejeu `deepeel` et harnais de référence Saturnus/BizHawk 2.2.1, mêmes entrées) :
+la référence passe `HRESO` de 0 à 1 à la trame **494** et sa durée de trame mesurée passe de `449 204` à `478 660`
+cycles ; `deepeel` fait la même bascule à la trame **493** avec les mêmes durées. L'ancienne valeur était donc
+0,47 % trop longue en 320/352 et **5,7 % trop courte** en 640/704 (`478 660 − 451 308 = 27 352`), un écart de
+cadence qui s'accumulait sur toute la phase 640 du film.
+
+Tests : `saturn_hblank` vérifie la ligne de 1820 cycles, HCNT à 330 points et HBLANK après 352 points en 640 ;
+`saturn_vdp`, `saturn_pad`, `saturn_scu_dma` et `saturn_cd` dérivent leurs durées des nouvelles fonctions au lieu
+des constantes `1716`/`451308`. Ce sont des observations de l'outil sur le film, pas des mesures matérielles.

@@ -17,8 +17,8 @@ int main(void)
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);          // COMREG: INTBACK
     const uint8_t *o = &s->state.smpc[0x21];
     CHECK(!(s->state.irq_pending & (1u << 7)), "INTBACK has not interrupted while SF is busy");
-    CHECK(s->state.smpc_done - s->state.cycles == 9681, "two-port scan duration");
-    saturn_devices_tick(s, 9680);
+    CHECK(s->state.smpc_done - s->state.cycles == 9636, "two-port scan duration");
+    saturn_devices_tick(s, 9635);
     CHECK(s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)), "scan still busy");
     CHECK(o[0] == 0, "no early port report");
     saturn_devices_tick(s, 1);
@@ -49,15 +49,15 @@ int main(void)
     s->state.pad3d_enabled = 1;
     for (unsigned i = 0; i < 4; i++) s->state.pad3d_axes[i] = 50 * i;
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
-    CHECK(s->state.smpc_done - s->state.cycles == 16694, "3D and digital port duration");
+    CHECK(s->state.smpc_done - s->state.cycles == 16617, "3D and digital port duration");
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(o[2] == 0x16 && o[8] == 0 && o[10] == 50 && o[12] == 100 && o[14] == 150,
           "3D pad returns X Y R L");
     CHECK(o[16] == 0xf1 && o[18] == 2, "digital pad follows analog report");
     s->state.irq_pending &= ~(1u << 7);
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x1a);
-    CHECK(s->state.smpc_done - s->state.cycles == 623, "RESDISA dispatch duration");
-    saturn_devices_tick(s, 623);
+    CHECK(s->state.smpc_done - s->state.cycles == 620, "RESDISA dispatch duration");
+    saturn_devices_tick(s, 620);
     CHECK(s->state.smpc[0x63] == 0 && !(s->state.irq_pending & (1u << 7)),
           "RESDISA completes without requesting the SMPC IRQ");
     s->state.smpc[0x01] = 0x01; s->state.smpc[0x03] = 0x00;
@@ -65,7 +65,7 @@ int main(void)
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(o[0] == 0x40, "cold INTBACK reports RESD, with STE clear, got %02x", o[0]);
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x19);          // RESENAB
-    saturn_devices_tick(s, 622);
+    saturn_devices_tick(s, 619);
     CHECK(s->state.smpc[0x63] && s->state.smpc_reset_disabled, "RESENAB still pending");
     saturn_devices_tick(s, 1);
     CHECK(!s->state.smpc[0x63] && !s->state.smpc_reset_disabled, "RESENAB completion");
@@ -73,7 +73,7 @@ int main(void)
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(o[0] == 0x00, "RESENAB clears RESD, got %02x", o[0]);
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x1a);          // RESDISA
-    saturn_devices_tick(s, 622);
+    saturn_devices_tick(s, 619);
     CHECK(s->state.smpc[0x63] && !s->state.smpc_reset_disabled, "RESDISA still pending");
     saturn_devices_tick(s, 1);
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
@@ -97,8 +97,8 @@ int main(void)
     s->state.irq_pending &= ~(1u << 7);
     s->state.smpc[0x03] = 8;  // Status followed by a peripheral scan.
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
-    CHECK(s->state.smpc_done - s->state.cycles == 6445, "status duration");
-    saturn_devices_tick(s, 6445);
+    CHECK(s->state.smpc_done - s->state.cycles == 6415, "status duration");
+    saturn_devices_tick(s, 6415);
     CHECK(s->state.intback_next && (s->state.irq_pending & (1u << 7)), "status IRQ");
     s->state.irq_pending &= ~(1u << 7);
     saturn_mmio_write(s, base + 1, 1, 1, 0x80);
@@ -107,15 +107,15 @@ int main(void)
     CHECK(o[0] == 0xc0, "CONTINUE keeps the status until the scan completes");
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(!s->state.smpc[0x63] && (s->state.irq_pending & (1u << 7)), "peripheral IRQ");
-    s->state.video_phase = 262u * 1716u;
+    s->state.video_phase = 262u * saturn_line_cycles(s);
     s->state.smpc[1] = 0;
     s->state.smpc[3] = 0x28;  // Skip port 1, scan port 2.
     s->state.pad[1] = 0x8020;
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
     s->state.smpc[3] = 8;     // Changing IREG1 must not change the running scan.
-    CHECK(s->state.smpc_done - s->state.cycles == 1716u + 8828u,
+    CHECK(s->state.smpc_done - s->state.cycles == saturn_line_cycles(s) + 8787u,
           "one blank line plus one enabled digital port");
-    saturn_devices_tick(s, 1716);
+    saturn_devices_tick(s, saturn_line_cycles(s));
     CHECK(s->state.smpc[0x63] && o[2] == 0x16, "VBlank ends before scanning");
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(o[2] == 2 && o[4] == 0xfe && s->state.smpc[0x61] == 0xc2,

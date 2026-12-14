@@ -1078,7 +1078,7 @@ static int step_playback_frame(DpSaturn *s)
     const int fast = s->fast_playback && !s->handoff_capture;
     uint64_t last_frame = runtime->state.frame;
     const uint32_t previous = runtime->state.dma_unsupported;
-    const uint32_t capture_phase = capture_line() * 1716u;
+    const uint32_t capture_phase = capture_line() * saturn_line_cycles(runtime);
     uint32_t phase = runtime->state.video_phase;
     int crossed = 0;
     unsigned pending = (1u << s->trace_count) - 1;

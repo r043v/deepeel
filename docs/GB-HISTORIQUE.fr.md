@@ -6281,3 +6281,10 @@ Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à 
 Le rendu CPU VDP1 de m0boy rétablit la nuance Gouraud neutre `0x4210`. Voir les [mesures sur le TAS 3810M](SATURN-NIGHTS-SYNC.fr.md).
 
 Les registres VDP1 passent à `0x05d00000` dans le profil et les traces. La fenêtre `0x05c80000..0x05cfffff` expose deux fois le tampon de dessin. La 240p Test Suite affiche son menu sans redessin forcé.
+
+## Saturn — cadence vidéo 640/704 (2026-12-14)
+
+La longueur de ligne du VDP2 suit `TVMD.HRESO` : 1708 cycles (427 points) en 320/352, 1820 (455 points) en
+640/704, soit 449 204 ou 478 660 cycles par trame de 263 lignes. La valeur fixe précédente (451 308) était 5,7 %
+trop courte en 640/704. Validation croisée avec la référence Saturnus sur le TAS NiGHTS 3810M : bascule de mode
+aux trames 493-494 et durées de trame identiques. Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.

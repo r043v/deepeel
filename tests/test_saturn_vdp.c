@@ -85,7 +85,7 @@ static void test_sprite_end_codes(Saturn *s, uint32_t *pixels)
 
 static void test_manual_framebuffer_change(Saturn *s)
 {
-    const unsigned frame_cycles = 263u * 1716u;
+    const unsigned frame_cycles = saturn_frame_cycles(s);
     saturn_reset(s, 0x06004000u, 0x06008000u);
     const unsigned draw = s->state.vdp1_draw_fb;
     saturn_poke(s, 0x25c80003u, 0x55);
@@ -116,7 +116,7 @@ static void test_manual_framebuffer_change(Saturn *s)
 
 static void test_draw_abort(Saturn *s)
 {
-    const unsigned frame_cycles = 263u * 1716u;
+    const unsigned frame_cycles = saturn_frame_cycles(s);
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_mmio_write(s, 0x05d00002u, 2, 2, 0);   // leave manual change mode: the test exercises the automatic exchange
     saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
