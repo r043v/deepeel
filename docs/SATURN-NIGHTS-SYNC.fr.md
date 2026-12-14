@@ -4241,3 +4241,33 @@ INTBACK écrite phase 433 752 n'est exécutée qu'au prochain accès SMPC du jeu
 la phase 388 268 (et non à 17 700 comme ici). Modéliser ce service **sur accès SMPC** plutôt que sur un
 échéancier par instruction est la prochaine correction à essayer ; elle alignerait la fenêtre SF sans ajouter
 1 trame par trame.
+
+### Service SMPC sur accès/événement (`DEEPEEL_SAT_SMPCEVENT`)
+
+Implémentation : `saturn_smpc_service()` publie la commande due, et n'est appelée qu'à un **accès SMPC**
+(lecture/écriture) ou au **front VBlank** quand le mode événement est actif, au lieu de l'échéancier par
+instruction. C'est le modèle de `SMPC_Update` de Saturnus.
+
+Effet mesuré sur la fenêtre SF (trames 664-670) :
+
+| modèle | SF relâché | durée busy |
+|---|---|---|
+| défaut | phase 17 700 (trame suivante) | ~0,13 trame |
+| événement | phase **424 059** (front VBlank suivant) | ~0,98 trame |
+| référence | phase **388 268** | ~0,90 trame |
+
+La durée de SF est donc enfin du bon ordre (~1 trame). Mais le rejeu 3810M ne bouge pas :
+
+```
+wwatch frame=907 ... W4 060d2880 <- 060d28e0 clock=419801239
+pcfetch frame=906 0601ef40=183 0600d4d0=2048 0601ef44=9058
+pcfetch frame=907 0601ef40=76  0600d4d0=1152 0601ef44=5054
+```
+
+Tick **907**, copie **906-907**, identiques au défaut. Conclusion nette : **la divergence de durée SF n'est pas
+la cause de l'avance de 5 trames** — la rendre fidèle ne déplace aucun marqueur. La différence restante est
+ailleurs (cadence CD, ordre des tâches du chargeur ou coût maître), et l'écart de phase de la fin de commande
+(424 059 contre 388 268) montre que l'accès SMPC qui la déclenche dans le jeu n'est pas encore au bon moment.
+
+Le mode reste opt-in (`DEEPEEL_SAT_SMPCEVENT=1`) pour ne pas changer le comportement par défaut sans gain
+démontré.
