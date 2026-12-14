@@ -6296,6 +6296,8 @@ lecture work RAM non cachée à 7 cycles, écriture à 4, remplissage par ligne,
 croisée sur les écritures CPU/DMA. Sur le TAS NiGHTS 3810M, le tick utile passe de la trame 902 à 908 avec le bus/cache, puis à 907 quand les
 registres on-chip SH7604 paient leur coût (boucle FRT de l'esclave : 29 916 itérations/trame contre 29 780 dans
 Saturnus). La référence mesure 912. L'écart restant est le temps SMPC : SF reste occupé ~0,90 trame par INTBACK
-dans la référence contre ~0,17 chez deepeel ; une correction naïve (INTBACK dispatche à la VBlank suivante)
-désynchronise le rejeu et est documentée comme piste à reprendre avec un automate complet. `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
+dans la référence contre ~0,17 chez deepeel. Le port SF accepte désormais l'écriture (elle affirme BUSY, comme
+Saturnus), mais trois modèles d'allongement de SF (dispatch à la VBlank suivante, maintien jusqu'à la phase
+388 268, latence fixe de 80 000 cycles) bloquent ou déphasent le rejeu : la durée de SF n'est pas un levier
+indépendant, il faut l'automate SMPC complet. `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
 Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.

@@ -4088,3 +4088,30 @@ Le tableau récapitulatif du bus/cache devient :
 | rafale de copie | 901-902 | 907-908 | **906-907** | 910-912 |
 
 Les comptes d'instructions de la rafale restent exacts ; l'écart restant est le temps SMPC ci-dessus.
+
+### Écriture du port SF et essais d'allongement de SF (2026-12-14)
+
+Le port SF `$20100063` accepte maintenant l'écriture : elle affirme BUSY, comme `SMPC_Write` de Saturnus
+(`case 0x31: SF = true`). C'est le verrou utilisé par le chargeur NiGHTS à `060062bc`-`060062c6` : attendre SF
+clair, réécrire SF, puis écrire INTBACK dans COMREG. Deepeel ignorait cette écriture, donc le verrou retombait
+dès la fin de la commande.
+
+Trois modèles d'allongement de SF ont été essayés et **rejetés** sur le rejeu 3810M, chacun avec sa preuve :
+
+1. **INTBACK dispatché à la VBlank suivante** (rapport après 92+952 horloges, SF relâché vers la phase 415 000) :
+   le rejeu se bloque. `DEEPEEL_SAT_ICOUNT` montre `m=299 211` instructions maîtres par trame en régime
+   permanent, `DEEPEEL_SAT_SECDELIV` s'arrête à `fad=b25` trame 657, et le tick utile n'apparaît plus.
+2. **Rapport inchangé mais SF maintenu jusqu'à la phase 388 268** (la mesure Saturnus) : le gestionnaire
+   `060062a0` est appelé avant la fin de SF, tourne dans sa boucle d'attente et affame le chargeur ; le tick
+   n'apparaît toujours pas à la trame 1100, alors que les livraisons CD vont jusqu'à `fad=4f19` trame 835 (le
+   jeu avance, mais avec ~1 trame perdue par trame).
+3. **Latence INTBACK fixe de 80 000 cycles** : le tick utile se déplace à la trame 830, pas vers 912 ; la phase
+   de la séquence change au lieu de ralentir uniformément.
+
+Conclusion : la durée de SF n'est pas un levier indépendant. Le maître atteint le verrou `060062a0` à un instant
+qui dépend de son propre temps d'instruction et de l'ordre des tâches ; allonger SF ne fait que faire tourner ce
+verrou et affamer le chargeur. La correction restante demande l'automate d'événements SMPC complet (file de
+commandes, rapport publié à la fin du scan, IRQ par octet périphérique) ou le coût d'instruction/pipeline du
+maître, pas un délai sur SF.
+
+État inchangé sur les marqueurs : tick **907**, copie **906-907**, référence 912 / 910-912.
