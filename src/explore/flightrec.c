@@ -829,6 +829,8 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
 
             const int is_div = fr->cfg.diverge_pct > 0.0 && pct >= fr->cfg.diverge_pct;
             if (dp_fb_set_diff) dp_fb_set_diff(k, rvf, pct, is_div);
+            { static int dl = -1; if (dl < 0) dl = getenv("DEEPEEL_DIVERGE_LOG") != NULL;
+              if (dl) fprintf(stderr, "screendiff ref=%u ours=%llu pct=%.3f\n", rvf, (unsigned long long)frame, pct); }
 
             if (is_div) {
                 fr->ref_consec_div[k]++;
