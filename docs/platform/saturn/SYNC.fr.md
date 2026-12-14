@@ -5839,3 +5839,59 @@ secteurs. Aucun correctif par défaut n'est donc encore identifié ; la synchro
 1600 reste obtenue par `DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100`, et un
 correctif de fond demande une comparaison d'exécution SH-2 instruction par
 instruction des deux noyaux.
+
+#### Synthèse de la campagne NiGHTS 3810M (15 déc.)
+
+Ce qui est acquis, vérifié par la mesure :
+
+- **Boutons BK2** : `DpSaturnPad.buttons` suit le layout partagé
+  `Up Down Left Right Start A B C X Y Z` (A=bit 4, B=5, C=6, X/Y/Z=8/9/10).
+  L'ancienne conversion mettait A sur X ; les appuis A de 1298/1302/1432
+  n'arrivaient jamais. Correction `{0,1,2,3,6,4,5,7,10,9,8}` dans `satref` et
+  `bizhawk_dsy` : Saturnus 2.2.1 passe le diary, Dreams à 1400, Claris à 1500.
+- **Watch borné** : `--frames N` ferme la fenêtre seul quand la plage est finie
+  (plus d'attente d'Échap), et le watch transmet `DP_TAS_PAD_SHIFT`/`_FROM` au
+  candidat.
+- **Sauvegarde, CD, pad** : contenu BUP quasi identique (3 octets, entrée
+  « NIGHTS » des deux côtés) ; séquence des Play CD alignée (`0x96` 230/231,
+  `0x4ddf ff80` 707/708, `0x245` 1037/1036) ; le pad est bien reçu
+  (`pad=0010` à 1431).
+
+Ce qui a été éliminé comme cause du blocage « Select Diary » (mesures) :
+
+- profils SH-2 Saturnus (`DP_SAT_COMPAT=saturnus`) et Ymir ;
+- phases VBlank IN (`DEEPEEL_SAT_VBLANK_OFFSET` ±1/±2 lignes) et VBlank OUT
+  (lignes 7/9/10) ;
+- `DEEPEEL_SAT_INTBACK_NOWAIT`, `DEEPEEL_SAT_INTBACK_DELAY` 100-300 k ;
+- horloge son `DEEPEEL_SAT_SND_RATIO_PCT` 98-110 % ;
+- pacing CD 80-140 %, délai de seek, `DEEPEEL_SAT_CD_EXTRA_DELAY` ;
+- maintien du pad deux trames (`DP_TAS_PAD_HOLD`) ;
+- variables d'état `gbr+34/74/76/110/116`, contexte fichier `06067290` ;
+- SMPC/SF des commandes `0x19/0x1A` : commande et libération **identiques**
+  (phase 388 28x → 388 94x, ~660 cycles) ;
+- sources/phases d'interruption SCU et tables de handlers : identiques.
+
+Ce qui a été **exonéré** : la copie du module journal. Premier octet à
+1040/1041, mais **dernière écriture identique trame 1043** des deux côtés
+(16 387 octets, même quota par passage).
+
+Point restant, localisé : la tâche `06047f68` (entrée du journal) démarre à la
+**même trame 1294** des deux côtés, mais pousse le nœud à **1298** chez m0boy
+contre **1299** chez Saturnus. En trame 1298, Saturnus passe 86 % du temps
+dans les boucles de copie `06047e00/e20`, m0boy seulement ~29 % et fait autre
+chose. La piste non encore exploitée : Saturnus facture ~16 cycles par accès
+Work RAM (`ExtBusCounter * 16` dans `ss.cpp`), m0boy n'en facture aucun — les
+boucles de copie étant en Work RAM, cela expliquerait le facteur ~3 observé.
+Un coût Work RAM réglable côté m0boy est le prochain test à faire.
+
+Rejeu de synthèse (synchro vérifiée 1400→1600) :
+
+```sh
+cd output/nights
+DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100 DEEPEEL_SAT_NO_DSY=1 \
+  ../../build-nolto/deepeel desync watch --platform saturn \
+  --rom "Nights into Dreams... (USA) (with 3D Control Pad) (RE).cue" \
+  --movie ../../build/tasdb/movies/2080/3810M/nye-nightsintrodreams-alllevels.bk2 \
+  --bios ../../m0boy/roms/saturn/"Sega Saturn BIOS v1.00a (1995)(Sega)(US)(M6).bin" \
+  --reference-producer ./satref --frames 1600
+```
