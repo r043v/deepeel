@@ -589,6 +589,7 @@ BIZHAWK_SAT_BIOS=BIOS.bin deepeel desync watch --platform saturn --rom DISQUE.cu
 ```
 
 Options : `--fps N` (0 = sans limite ; défaut `DP_WATCH_FPS` ou 60), `--frames N`,
+`--reference-producer COMMANDE` (producteur natif à la place de BizHawk),
 `--mapwin` (carte de couverture ROM en direct), `--flight-dir`, `--flight-mb`,
 `--flight-disk-every`, `--diverge-pct`, `--stop-on-diverge` (enregistreur de vol
 et analyseur de divergence, voir plus bas).
@@ -596,7 +597,22 @@ et analyseur de divergence, voir plus bas).
 Pour Saturn, les deux manettes du BK2 alimentent le cœur Saturnus. Le BIOS
 fourni par `BIZHAWK_SAT_BIOS` sert à la référence. Le HLE m0boy publie ses
 images avec les numéros du film, en ajoutant le nombre de trames de démarrage
-qu'il signale pour ce disque et ce film.
+qu'il signale pour ce disque et ce film. Le watch par défaut utilise le wrapper
+Saturnus de BizHawk 2.11 ; pour rejouer avec le cœur 2.2.1 qui a enregistré le
+film, passer `--reference-producer COMMANDE` : le producteur reçoit
+`DEEPEEL_REF_FEED`, `DEEPEEL_SAT_MASKS` (en-tête SAT1 et entrées du film),
+`DEEPEEL_SAT_ROM` (le .cue), `DEEPEEL_SAT_FRAMES`, `DEEPEEL_SAT_DSY` et
+`BIZHAWK_SAT_BIOS`, publie les images dans le flux et écrit un DSY3 au format
+`ref.dsy` (Work Ram inversée par mot, comparable par `deepeel desync`).
+
+```sh
+# Saturnus 2.2.1 (harnais sat221) comme producteur du watch, sans DSY géant
+DEEPEEL_SAT_NO_DSY=1 BIZHAWK_SAT_BIOS=BIOS.bin \
+deepeel desync watch --platform saturn --rom DISQUE.cue --movie FILM.bk2 \
+  --reference-producer ./satref
+# puis comparer la capture du producteur avec m0boy
+deepeel desync m0.dsy output/watch/watch_saturn.satref.dsy --domain wram --from 400 --window 1
+```
 
 - **SNES** : identification du film par la base TASVideos locale, vérification
   du binaire de référence et du SHA-256 de la ROM (mêmes contrôles que `run`).

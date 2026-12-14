@@ -172,7 +172,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     if (!sy && b->lr_core) sy = &LR;
     if (!sy) FAIL("no BizHawk reference core for %s (md pce nes sms ngp; --reference CORE.so for a libretro core)", b->system);
     char *bh = NULL, *hawk = NULL;
-    if (!b->lr_core && !dp_bizhawk_prepare(sy->wbx, &bh, &hawk)) return -1;
+    if (!b->lr_core && !b->reference_cmd && !dp_bizhawk_prepare(sy->wbx, &bh, &hawk)) return -1;
     const char *td = getenv("TMPDIR"); if (!td) td = "output/watch"; char *tmp = du_resolve(td); du_mkdir_p(tmp);
     char *masks = du_fmt("%s/watch_%s.masks", tmp, b->system), *feed = du_fmt("%s/watch_%s.feed", tmp, b->system), *feed2 = du_fmt("%s/watch_%s.feed2", tmp, b->system);
     const int saturn = !strcmp(b->system, "saturn");
@@ -189,6 +189,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         n = b->frames > 0 && b->frames < (long)nm ? b->frames : (long)nm;
     }
     const char *core = sy->core; char *refname = sy->name ? strdup(sy->name) : NULL, *refname2 = NULL; const char *other = NULL;
+    if (b->reference_cmd) { const char *nm = getenv("DEEPEEL_SAT_REF_NAME"); free(refname); refname = strdup(nm && *nm ? nm : "Saturnus 2.2.1"); core = "satref"; }
     if (!strcmp(b->system, "pce")) {   // the core that recorded the movie: PCEHawk (BizHawk <= 2.4) or TurboNyma (Mednafen)
         const char *pc = getenv("PCE_REF_CORE");
         core = pc ? pc : dp_movie_core_is_pcehawk(b->movie) ? "pcehawk" : "pce";
@@ -201,7 +202,18 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     DpMdRefFeed *f1 = dp_md_ref_feed_open(feed, 1); if (!f1) FAIL("cannot create %s", feed);
     char *log1 = du_fmt("%s/watch_%s.log", tmp, b->system), *dsy1 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
     pid_t bh1, bh2 = -1;
-    if (b->lr_core) {   // any libretro core: the executable's own lr-feed producer
+    if (b->reference_cmd) {   // a native producer (e.g. Saturnus 2.2.1): it publishes the feed and may write the DSY3 itself
+        Proc r = {0};
+        sv_add(&r.argv, "/bin/sh"); sv_add(&r.argv, "-c"); sv_add(&r.argv, b->reference_cmd);
+        sv_addf(&r.env, "DEEPEEL_REF_FEED=%s", feed);
+        sv_addf(&r.env, "DEEPEEL_SAT_MASKS=%s", masks);
+        sv_addf(&r.env, "DEEPEEL_SAT_ROM=%s", b->rom);
+        sv_addf(&r.env, "DEEPEEL_SAT_FRAMES=%ld", n);
+        sv_addf(&r.env, "DEEPEEL_SAT_DSY=%s", getenv("DEEPEEL_SAT_NO_DSY") ? "/dev/null" : dsy1);
+        if (b->bios) sv_addf(&r.env, "BIZHAWK_SAT_BIOS=%s", b->bios);
+        r.log = log1;
+        bh1 = du_spawn(&r, NULL);
+    } else if (b->lr_core) {   // any libretro core: the executable's own lr-feed producer
         Proc r = {0}; char *self2 = du_self_exe();
         sv_add(&r.argv, self2 ? self2 : "deepeel"); sv_add(&r.argv, "desync"); sv_add(&r.argv, "lr-feed");
         sv_add(&r.argv, b->lr_core); sv_add(&r.argv, b->rom); sv_add(&r.argv, b->movie); sv_add(&r.argv, feed);

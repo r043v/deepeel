@@ -79,7 +79,7 @@ typedef struct {
     const char *platform;
     int boot;
     Longs images;
-    char *movie_id, *rom, *movie, *bios, *out, *source_driver;
+    char *movie_id, *rom, *movie, *bios, *out, *source_driver, *reference_cmd;
     Strv reference, source_movie;
     long frames, from_frame;
     Strv domain;
@@ -1053,7 +1053,7 @@ static int run_watch(Args *a) {
         for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, pc->cli[i]);
         sv_add(&prefix, a->rom);
         if (a->bios && (streq(a->platform, "saturn") || streq(a->platform, "neogeo"))) { sv_add(&prefix, "--bios"); sv_add(&prefix, a->bios); }
-        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference_only, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL };
+        WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference_only, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL, a->reference_cmd, a->bios };
         int rc = dp_watch_bizhawk(&b, &w);
         if (rc < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
         return rc;
@@ -1124,6 +1124,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--out")) a.out = du_resolve(VAL);
         else if (!strcmp(o, "--source-driver")) a.source_driver = du_resolve(VAL);
         else if (!strcmp(o, "--reference")) { char *r = du_resolve(VAL); sv_add(&a.reference, r); free(r); }
+        else if (!strcmp(o, "--reference-producer")) a.reference_cmd = strdup(VAL);
         else if (!strcmp(o, "--source-movie")) { char *r = du_resolve(VAL); sv_add(&a.source_movie, r); free(r); }
         else if (!strcmp(o, "--frames")) a.frames = atol(VAL);
         else if (!strcmp(o, "--from-frame")) a.from_frame = atol(VAL);

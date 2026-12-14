@@ -29,6 +29,6 @@ int dp_watch_verdict(const char *log, FILE *out);
 void dp_watch_reap(pid_t reference, pid_t candidate);
 // BizHawk reference tile(s) for the non-SNES systems (md pce nes sms ngp): the movie's input masks drive bizhawk_dsy under mono
 // while m0boy replays the same movie; the tiles advance in lockstep.  `prefix` is the candidate command up to and including the ROM.
-typedef struct { const char *system, *rom, *movie; const Strv *prefix; long frames; int third, reference_only; const char *lr_core; } WatchBizhawk;   // lr_core: a libretro core (.so) replaces BizHawk as the reference
+typedef struct { const char *system, *rom, *movie; const Strv *prefix; long frames; int third, reference_only; const char *lr_core, *reference_cmd, *bios; } WatchBizhawk;   // lr_core: a libretro core (.so) replaces BizHawk as the reference
 int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w);
 #endif
