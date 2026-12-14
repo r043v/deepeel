@@ -301,7 +301,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&s->command, pc->cli[i]);
     sv_add(&s->command, a->rom); sv_add(&s->command, "--tas"); sv_add(&s->command, movie);
     if (emulator && *emulator) { sv_add(&s->command, "--tas-emu"); sv_add(&s->command, emulator); }
-    if (streq(a->platform, "neogeo") && a->bios) {
+    if ((streq(a->platform, "neogeo") || streq(a->platform, "saturn")) && a->bios) {
         sv_add(&s->command, "--bios"); sv_add(&s->command, a->bios);
     }
     if (a->ng_boot_profile) {
@@ -1052,6 +1052,7 @@ static int run_watch(Args *a) {
         sv_add(&prefix, a->deepeel);
         for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, pc->cli[i]);
         sv_add(&prefix, a->rom);
+        if (a->bios && (streq(a->platform, "saturn") || streq(a->platform, "neogeo"))) { sv_add(&prefix, "--bios"); sv_add(&prefix, a->bios); }
         WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL };
         int rc = dp_watch_bizhawk(&b, &w);
         if (rc < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }
