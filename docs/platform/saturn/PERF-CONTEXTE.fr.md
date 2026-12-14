@@ -6,9 +6,11 @@ cette machine (Radeon Rembrandt, 16 threads), pas des mesures de matériel.
 
 ## Rejeu de NiGHTS (14 décembre 2026)
 
-Pour les comparaisons de performances, conserver la même valeur de
-`DEEPEEL_SAT_SOUND_WRITE` dans les deux essais. Cette option de rejeu,
-désactivée par défaut, modifie le temps émulé du SH-2 maître.
+Les écritures B-bus paient désormais leur temps de bus dans le modèle
+matériel (`saturn_devices_tick`, coûts SCSP/VDP1/VDP2), derrière le define
+`SAT_BBUS_WRITE_TICKS` ; il est actif dans le profil matériel et coupé dans le
+profil de compatibilité Saturnus. Les comparaisons de performances doivent
+donc préciser le profil et ce define.
 Le [journal de synchronisation de NiGHTS](SYNC.fr.md)
 détaille les mesures sur le film 3810M et la procédure de reproduction.
 

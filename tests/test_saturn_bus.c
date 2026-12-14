@@ -47,6 +47,14 @@ int main(void)
     // Two write-through stores: the second waits for the first store's four bus clocks.
     const unsigned writes = block_cycles(&s, 0x06004004u, 0x06007000u, 3);
     CHECK(writes == 6, "three writes block %u (want 6)", writes);
+    // A B-bus store pays the bus time of its target: SCSP 19 (a 32-bit store is 19 + 13),
+    // VDP1 11, VDP2 5, plus the instruction state.
+    const unsigned scsp = block_cycles(&s, 0x06004004u, 0x25a0e666u, 1);
+    CHECK(scsp == 20, "SCSP byte write %u (want 20)", scsp);
+    const unsigned vdp1 = block_cycles(&s, 0x06004004u, 0x25c00000u, 1);
+    CHECK(vdp1 == 12, "VDP1 word write %u (want 12)", vdp1);
+    const unsigned vdp2 = block_cycles(&s, 0x06004004u, 0x25e00000u, 1);
+    CHECK(vdp2 == 6, "VDP2 word write %u (want 6)", vdp2);
     // An invalidation from a DMA write makes the next read miss again.
     saturn_cache_invalidate(&s, 0x06007000u, 2);
     saturn_flush(&s);   // no posted write left over: isolate the invalidation

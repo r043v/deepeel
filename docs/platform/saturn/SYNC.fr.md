@@ -6040,3 +6040,76 @@ trames plus tôt), puis l'écart se réduit à 1 trame à la commande `7500`
 
 État : patch expérimental B-bus retiré, arbre propre (seul
 `saturn_nvram.c`, changement Windows préexistant), `ctest -R saturn` 27/27.
+
+#### Timings B-bus : vérification documentaire et placement (15 déc.)
+
+**Ce que dit la documentation officielle Sega.**
+
+- [SCU Final Specs, ST-210-110194, précaution 32](https://antime.kapsi.fi/sega/files/ST-210-110194.pdf#page=13) :
+  une lecture CPU de 8 ou 16 bits sur l'A-bus ou le B-bus déclenche une
+  transaction externe de 32 bits ; une écriture conserve sa largeur. Les
+  lectures d'octets consécutifs prennent donc plus de temps que les écritures.
+- [VDP1 User's Manual, p. 19](https://antime.kapsi.fi/sega/files/ST-013-R3-061694.pdf#page=19) :
+  les accès VRAM du contrôleur système et du VDP1 sont arbitrés, et un accès
+  CPU « peut attendre plus de dix cycles » selon le moment.
+- [VDP2 User's Manual, § 3.3, p. 35](https://antime.kapsi.fi/sega/files/ST-058-R2-060194.pdf#page=35) :
+  pendant l'affichage, un accès VRAM du CPU attend le créneau du motif de
+  cycles ; une lecture suspend le CPU jusqu'à sa disponibilité, et une
+  écriture utilise le tampon d'écriture.
+- [SCU User's Manual, figures 3.6 à 3.8](https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf) :
+  le SCU transfère en 32 bits, mais le B-bus ne va au processeur que par
+  unités de 16 bits ; une écriture de 32 bits est donc deux temps de 16 bits.
+- [Technical Bulletin #10, précaution 12](https://antime.kapsi.fi/sega/files/Sattechs.pdf) :
+  les écritures CPU continues sur l'A-bus/B-bus ont priorité sur le SCU-DMA
+  et sont mises en file pendant un DMA : il existe bien un tampon d'écriture
+  postée.
+
+La documentation établit donc le **mécanisme** (éclatement 32 → 2×16 bits,
+lectures externes de 32 bits, écriture postée et attente d'arbitrage) et
+l'**ordre de grandeur** (VDP1 : plus de dix cycles). Elle ne donne aucune
+table de latences fixes 11 / 5 / 19+13 : ces nombres sont ceux de
+`scu.inc::BBusRW_DB` de Saturnus, pas des constantes Sega.
+
+**Placement.** Le mécanisme est matériel et reste dans m0boy
+(`sh2.c`, `SAT_BBUS_WRITE_TICKS`, actif dans le profil matériel) : une
+écriture B-bus avance l'horloge de bus du coût de sa cible (SCSP 19, ou
+19 + 13 pour 32 bits ; VDP1 11 ; VDP2 5) via `saturn_devices_tick`. Le
+profil de compatibilité Saturnus (`SAT_COMPAT_PROFILE=1`) garde son patch
+calibré : y appliquer les coûts pleins fait basculer un démarrage du BIOS
+(premier Play à 399 au lieu de 230), ce qui reste une divergence
+CPU/ordonnanceur à instruire séparément.
+
+**Mesure sur 3810M, profil matériel, sans décalage de pad.** Les Play
+retrouvent la chronologie de Saturnus jusqu'au premier `4ddf` :
+
+| Play | Saturnus | m0boy (tick B-bus) |
+|---|---:|---:|
+| `0096` | 231 | 230 |
+| `00a6` | 494 | 494 |
+| `00aa` | 498 | 499 |
+| `12bb` | 504 | 506 |
+| `12c7` | 524 | 528 |
+| `1372` | 619 | 622 |
+| `0b16` | 644 | 647 |
+| `0253` | 679 | 678 |
+| `12bb` (2e) | 693 | 692 |
+| `4ddf` | 706 | 707 |
+
+**Divergence résiduelle identifiée.** À la trame 708, Saturnus émet
+`1080 4ddf ff80` (Play répété) puis `11ff` (Pause) à 710. m0boy émet à la
+place `5100`/`0000` (sondages) puis commence `61xx`/`06xx`/`62xx` (lecture
+de secteur) à 710 : la tâche qui déclenche le Play répété ne part pas. Ce
+n'est plus un coût d'écriture : les commandes CD et leur ordre sont
+identiques jusqu'à `4ddf`. La boucle de copie du journal
+(`06047e00`/`06047e20`) n'est donc pas atteinte à 1297 et la synchro du
+film reste ouverte.
+
+**Ancien patch retiré.** L'approximation `reference_sound_write` /
+`sound_write_until` (`1efe7e3`, `a026deb`) ne modélisait que l'écriture
+SCSP derrière `DEEPEEL_SAT_SOUND_WRITE` ; elle est supprimée au profit du
+coût B-bus général. Les tests `saturn_sound_write` et `saturn_vdp2_word`
+disparaissent avec elle. `saturn_bus` épingle maintenant SCSP 20, VDP1 12
+et VDP2 6 cycles pour un store (état de l'instruction compris).
+
+État : `ctest --test-dir build-nolto -R saturn` 24/24, transferts CD
+`0100` à 39 et `7500` à 224 comme avant.
