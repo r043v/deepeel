@@ -24,6 +24,9 @@ int main(void)
     saturn_devices_tick(s, 1);
     CHECK(s->state.smpc[0x63] == 0 && (s->state.irq_pending & (1u << 7)),
           "INTBACK completion clears SF and requests the SMPC IRQ");
+    saturn_mmio_write(s, base + 0x63, 1, 0, 1);           // SF port: the software holds the SMPC busy
+    CHECK(s->state.smpc[0x63] == 1, "SF port write asserts busy");
+    s->state.smpc[0x63] = 0;
     CHECK(s->state.smpc[0x61] & 0x80, "PDE set, SR=%02x", s->state.smpc[0x61]);
     CHECK(o[0] == 0xf1 && o[2] == 0x02, "port 1 header %02x %02x", o[0], o[2]);
     CHECK(o[4] == (uint8_t)~(0x80 | 0x08 | 0x04), "data1 %02x", o[4]);   // Right, Start, A pressed

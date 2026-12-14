@@ -4115,3 +4115,12 @@ commandes, rapport publié à la fin du scan, IRQ par octet périphérique) ou l
 maître, pas un délai sur SF.
 
 État inchangé sur les marqueurs : tick **907**, copie **906-907**, référence 912 / 910-912.
+
+Un quatrième modèle a été essayé après coup : **SF relâché à la phase 388 268 (mesure Saturnus) mais rapport et
+IRQ SMPC publiés à la VBlank** (`active`), pour que la tâche `060062a0` soit appelée après la libération de SF.
+Résultat : le rejeu ne bloque plus en régime fixe (`m` varie de 168 k à 305 k) mais il est très en retard — aucun
+tick utile à la trame 1100. Toutes les variantes qui allongent SF font donc payer ~1 trame par trame au maître :
+la tâche appelée côté deepeel n'est pas celle que Saturnus exécute à cet instant.
+
+Le port SF lui-même est couvert par `saturn_pad` : une écriture de `$20100063` met SF à 1 (« SF port write
+asserts busy »), ce qui fige le comportement matériel indépendamment des essais de latence.
