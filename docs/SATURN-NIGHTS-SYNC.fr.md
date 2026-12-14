@@ -4629,3 +4629,32 @@ restant.
 C'est une divergence **comportementale** de la boucle de chargement (la référence consomme plus de secteurs et
 scrute plus souvent), pas une latence matérielle isolée. Le travail restant est de comparer les cibles/partitions
 lues (ou l'état qui conditionne la boucle) pour expliquer pourquoi le jeu émet moins de commandes chez deepeel.
+
+## État actuel et prochaines pistes
+
+État vérifié du rejeu 3810M (modèle par défaut) :
+
+| mesure | deepeel | référence |
+|---|---|---|
+| tick utile | **909** | 912 |
+| rafale de copie | **908-909** | 910-912 |
+| paires SNDON/SNDOFF | 700/703, 750/800 | 700/703, 752/801 |
+
+Causes **mesurées puis écartées ou alignées** : durée SF (libération 388 268), cadence CD (190 909
+cycles/secteur), latence CMOK (64/150/420 cycles), `Results[2]`, VBlank IN (424 060) / OUT (14 560), sprite
+end (16 250), service SMPC, `HIRQ.CMOK`. La suite complète est verte (248/248).
+
+Pistes restantes, par ordre de priorité :
+
+1. **Boucle de chargement CD** (la plus prometteuse, ~2,8 trames) : la référence émet 3 768 `Get Status`
+   (`0x00`) et 1 912 lectures `0x51` de plus, à tampon (200 blocs) et sélecteurs identiques. Instrumenter les
+   partitions/longueurs lues et la condition de boucle pour expliquer pourquoi deepeel émet moins de commandes.
+   `tools/saturn_cdcmd_diff.py` quantifie déjà populations et instants (médiane 75 cycles).
+2. **Coût du décodeur** : une itération de `06007200` coûte 92 cycles ici contre 88 dans la référence (+4). Vrai
+   bug de fidélité, mais il rend deepeel *plus lent* : le corriger aggraverait l'avance, donc à traiter après
+   la piste 1, avec la même méthode (distribution des deltas par PC de la boucle).
+3. **Trace instruction par instruction** bornée par la progression (même fad livré, même bloc décompressé) si
+   1 et 2 ne suffisent pas ; l'appariement par trame est trompeur (décalage de phase).
+
+Note : les nombres sur ROM réelle restent des observations de l'outil (RAM à zéro, registres événementiels
+statiques), pas des mesures du matériel.
