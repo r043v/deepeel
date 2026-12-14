@@ -4213,3 +4213,31 @@ INTBACK qui tient SF ~1 trame décale la suite d'autant. C'est l'explication des
 globale n'est pas le bon levier tant que l'ordre des tâches du chargeur n'est pas aligné.
 
 État par défaut vérifié après ces essais : tick **907** (`clock=419801239`), copie **906-907**.
+
+### Phase de copie `060c2318` et arithmétique du retard SF
+
+Sonde `DEEPEEL_SAT_PCHIT_FETCH_TRACE` sur `060c2320`/`060c7000` (modèle SF allongé, trames 748-752) :
+
+```
+pcfetchtrace frame=748 pc=060c2320 cpu=0 clock=343516072 pr=060c2404
+pcfetchtrace frame=748 pc=060c2320 cpu=0 clock=343516140 pr=060c2408
+...
+```
+
+Les appels viennent de `bsr 0x60c2318` répétés en séquence non déroulée depuis `060c23b0` à `060c2420`
+(`bsr; add #1,r7`), et `060c7000` est la boucle de copie par blocs de 16 octets (`mov.l r1,@r11; add #4,r11;
+... add #16,r4/r12/r13/r11`). Ce sont bien des routines de décompression/copie du chargeur, pas une tâche
+SMPC.
+
+Le décalage s'explique arithmétiquement : chaque INTBACK qui tient SF jusqu'à la phase 388 268 retarde d'une
+trame toute tâche qui interroge SF pendant la fenêtre. Le SNDOFF par défaut part trame 748 (phase 223 373,
+`pc=060044ae`) ; sous SF allongé il n'apparaît plus jusqu'à la trame 1000, soit **> 252 trames de retard
+accumulées sur ~250 trames de charge**, c'est-à-dire ~1 trame perdue par trame. Ce n'est donc pas une tâche
+perdue ni un bug de copie : c'est la conséquence directe de tenir SF pendant presque toute la trame alors que
+l'ordonnanceur du jeu, lui, n'est pas modifié.
+
+Piste mécanistique : dans Saturnus, `SMPC_Update` n'est appelé qu'aux accès/événements SMPC ; la commande
+INTBACK écrite phase 433 752 n'est exécutée qu'au prochain accès SMPC du jeu, ce qui explique un SF relâché à
+la phase 388 268 (et non à 17 700 comme ici). Modéliser ce service **sur accès SMPC** plutôt que sur un
+échéancier par instruction est la prochaine correction à essayer ; elle alignerait la fenêtre SF sans ajouter
+1 trame par trame.
