@@ -4271,3 +4271,30 @@ ailleurs (cadence CD, ordre des tâches du chargeur ou coût maître), et l'éca
 
 Le mode reste opt-in (`DEEPEEL_SAT_SMPCEVENT=1`) pour ne pas changer le comportement par défaut sans gain
 démontré.
+
+### Cadence CD en cycles : corrigée, sans effet sur la sync
+
+Les sondes `SECDELIV` journalisent maintenant l'horloge exacte (`clock=` côté deepeel, `t=` côté Saturnus).
+Sur les livraisons consécutives (Δfad = 1) d'une lecture continue, trames 232-384 :
+
+| | intervalles | médiane |
+|---|---|---|
+| deepeel | 179 680 constants, puis 191 4xx | 191 428 |
+| référence | 179 161 / 208 616 alternés | **190 908** |
+
+La médiane de la référence vaut exactement `28 636 360 / 150 = 190 909` cycles par secteur (double vitesse) :
+Saturnus cadence le lecteur sur l'horloge CD (`DriveCounter += (44100*256)/150`). Deepeel dérivait l'intervalle
+de la trame vidéo (`478 660 * 2/5 = 191 464`), soit **+0,29 % par secteur**. `sector_cycles()` utilise
+désormais la constante CD `190 909`, et les fixtures `saturn_cd`/`saturn_mode2` ont été mises à jour.
+
+Le rejeu 3810M ne bouge pas de trame :
+
+```
+wwatch frame=907 ... W4 060d2880 <- 060d28e0 clock=419712791
+pcfetch frame=906 0601ef40=237 0600d4d0=2816 0601ef44=12232
+pcfetch frame=907 0601ef40=22  0600d4d0=384  0601ef44=1880
+```
+
+Tick **907**, copie **906-907** ; seule l'horloge du tick recule de ~88 000 cycles. Deepeel était même
+légèrement *plus lent* que la référence en livraison (152 trames contre 150 pour fad 0x96→0x18f), donc la
+cadence CD n'est pas la cause de l'avance de 5 trames.

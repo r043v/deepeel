@@ -79,7 +79,7 @@ int main(int argc, char **argv)
     saturn_cd_advance(&s, 1);
     CHECK(s.state.cdb.buf_count == 1);
     CHECK(s.state.cdb.pace_acc == 0);
-    const unsigned sector_cycles = saturn_frame_cycles(&s) * 2u / 5u;   // one sector at double speed
+    const unsigned sector_cycles = 190909u;   // one sector at double speed on the CD clock (28,636,360/150)
     saturn_cd_advance(&s, sector_cycles - 1u);
     CHECK(s.state.cdb.buf_count == 1);
     saturn_cd_advance(&s, 1);
@@ -258,7 +258,7 @@ int main(int argc, char **argv)
     command(&s, 0x3000, 0, 0, 0);
     command(&s, 0x1080, 160, 0x0080, 5);
     saturn_cd_advance(&s, s.state.cdb.seek_cycles);
-    for (unsigned i = 0; i < 4; i++) saturn_cd_advance(&s, 180523);
+    for (unsigned i = 0; i < 4; i++) saturn_cd_advance(&s, 190909);
     CHECK(s.state.cdb.buf_count == 4 && !s.state.cdb.pend_count);
     for (unsigned i = 0; i < 2; i++) {
         command(&s, 0x5100, 0, i << 8, 0);
