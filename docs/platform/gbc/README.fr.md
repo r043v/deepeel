@@ -30,7 +30,7 @@ deepeel regs gb
 | CGB (VBK, SVBK, HDMA, palettes, KEY1) | émulés (`DP_GBL_CGB=1`, défaut) | |
 | boot ROM CGB au rejeu | **exige le fichier de 2 304 octets** (SHA-1 vérifié contre `GBC_Firmware_World` du BK2) | `src/explore/tas.c` |
 | boot ROM DMG | jamais exécutée : le rejeu démarre à `$0100` (trames de boot retirées du film) | |
-| **HLE du boot ROM** | **non implémenté** — conception et plan écrits | [HLE.fr.md](HLE.fr.md) |
+| **HLE du boot ROM** | **non implémenté** — conception et plan écrits ; il vivra dans la runtime m0boy (deepeel **et** firmwares) | [HLE.fr.md](HLE.fr.md) |
 | HLE des autres plateformes | Saturn, Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`, `saturn_hle_seed`) | contraire à l'objectif demandé ici |
 | docs `docs/GB.fr.md` | historique daté, en partie périmé (voir « fraîcheur ») | |
 
@@ -60,6 +60,7 @@ Demande du propriétaire (14/12) :
 | relever les boot ROM réels (traces dans la machine m0boy) | fait, 12 traces, voir [HLE.fr.md](HLE.fr.md) §Oracles |
 | vérifier les relevés contre une source indépendante | fait : les registres de passation sont ceux de Pandocs, à l'octet près |
 | écrire le plan et les faits (ce répertoire) | fait |
+| squelette `gbl_boot_hle` dans la runtime m0boy | à faire |
 | HLE natif : DMG / MGB | à faire |
 | HLE natif : CGB rev 0 et rev 1, mode CGB et mode DMG | à faire |
 | HLE natif : AGB (mode GB de la Game Boy Advance) | à faire |
@@ -67,6 +68,10 @@ Demande du propriétaire (14/12) :
 | `deepeel desync gb-boot` (comparateur boot réel / HLE) | à faire |
 | branchement TAS, exploration, CLI ; boot ROM plus nécessaire | à faire |
 | portage vers l'architecture mainline | à faire (inventaire dans [HLE.fr.md](HLE.fr.md) §Architecture) |
+
+Décisions du propriétaire (14/12) : le HLE tourne aussi dans les firmwares
+m0boy ; les tables de palette se **recalculent**, sinon restent en dur
+**par plateforme** — chaque plateforme décide de son HLE.
 
 Les outils de tracage utilisés pour le relevé étaient temporaires (hors
 dépôt, `/tmp`). Le protocole pour les reconstruire est dans

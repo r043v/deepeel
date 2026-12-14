@@ -7,7 +7,8 @@ Tout ce qui suit est **observation de l'outil** sauf mention contraire.
 ## Objectif
 
 Remplacer les boot ROM par du code natif pour que **plus aucun fichier boot
-ROM ne soit nécessaire**, dans deepeel et dans les cibles de m0boy.
+ROM ne soit nécessaire**, dans deepeel **et dans les cibles de m0boy**
+(firmwares META, Pokitto, PC : un jeu recompilé démarre sans boot ROM).
 
 Cahier des charges (propriétaire, 14/12) :
 
@@ -166,11 +167,25 @@ Le HLE doit se comporter de même (jamais de passation) et le signaler.
 
 ### Forme
 
-Un module C pur, dans deepeel, lié à la machine par l'API `DpMach`
-(`api->wr`, `api->vram`, `api->wram`, `api->io`, `api->hram`, registres
-`gbl_cpu_t`) : `src/platform/gb/gb_boot_hle.[ch]`. Rien dans les firmwares
-m0boy (pas de coût flash sur META/Pokitto) tant que le portage n'est pas
-fait ; voir §Architecture.
+Le HLE est **un module de la runtime m0boy**, comme ceux des autres
+consoles (`neogeo_bios_hle.c`, `gp32_hle.c`) : il agit sur la machine GB
+par son API (`gbl_wr`, VRAM, WRAM, E/S, HRAM, `gbl_cpu_t`), donc sert à la
+fois deepeel et les firmwares. deepeel l'appelle depuis
+`src/mach/gb_machine.c` par l'API `DpMach`. Décision du propriétaire
+(14/12) : oui, le HLE tourne aussi dans les firmwares.
+
+```c
+/* m0boy: targets/meta/runtime/gbl_boot_hle.[ch] */
+typedef enum { GB_BOOT_DMG0, GB_BOOT_DMG1, GB_BOOT_MGB,
+               GB_BOOT_CGB0, GB_BOOT_CGB1, GB_BOOT_AGB,
+               GB_BOOT_COUNT } GbBoot;
+/* identification : SHA-1 d'une image (BK2, fichier), en-tête de ROM */
+int gb_boot_from_sha1(const uint8_t sha1[20]);
+int gb_boot_from_header(const uint8_t *rom, size_t size);
+/* le programme du boot ROM, exécuté nativement jusqu'à la passation
+   (ou au verrouillage) ; 0 = passation, 1 = verrouillé, < 0 = impossible */
+int gb_boot_hle(GbBoot variant, const uint8_t *rom, size_t size,
+                const GbBootInput *in, GbBootInfo *out);
 
 ```c
 typedef enum { DP_GB_BOOT_DMG0, DP_GB_BOOT_DMG1, DP_GB_BOOT_MGB,
@@ -199,10 +214,16 @@ int  dp_gb_boot_hle(DpMach *m, int variant, const uint8_t *rom, size_t size,
    calé sur les traces. Les cas où une formule dépend de la ROM (durée du
    boot CGB) sont couverts par un balayage de toutes les cartouches.
 3. **Les données viennent de la cartouche** (logo de l'en-tête, titre,
-   somme de contrôle, drapeau CGB) ou sont des **petites constantes du
-   boot ROM** (le glyphe « ® », 8 octets ; les tables de palette intégrée
-   et d'attributs, qui sont des données de Nintendo **contenues dans le
-   boot ROM** : question ouverte n° 5 sur leur statut).
+   somme de contrôle, drapeau CGB) ou sont de **petites constantes
+   recalculées** (le glyphe « ® », 8 octets). Les **tables de palette
+   intégrée et d'attributs** ne sont pas recopiées du boot ROM : elles se
+   **recalculent** depuis ce que le boot fait (hash du titre → index), ou,
+   quand le recalcul n'aboutit pas, restent **en dur par plateforme**.
+   Décision du propriétaire (14/12) : oui au recalcul ; à défaut tables en
+   dur suivant la plateforme, **chaque plateforme décide de son HLE**. Le
+   partage se fait par une option de compilation de la runtime
+   (`GBL_BOOT_HLE_RECALC` / table par cible), jamais par une table
+   unique imposée.
 4. **Échecs fonctionnels** : logo ou somme invalide → même verrouillage
    que la console, signalé, jamais de passation silencieuse.
 5. **Rendu et trames** : le boot consomme ses trames (335 en DMG, 186 en
@@ -230,24 +251,28 @@ CGB), de la variante et des entrées : il doit être **calculé**.
    vérifiable sans trace manuelle, et le moyen pour `desync` de « trouver
    seul » ce qui a été inversé à la main. Fichier neuf
    (`src/core/desync_gbboot.c`), deux lignes dans `cmd_desync`.
-2. **DMG Rev 1 / MGB** : phases 1-7, horodatage calé (questions 1-3).
-3. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB).
-4. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
-5. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
+2. **Squelette dans la runtime** : `gbl_boot_hle.[ch]` compilé dans la
+   runtime GB (`targets/meta/runtime`, `CMakeLists` de m0boy), appelé par
+   la machine au reset quand aucune image n'est fournie ; pont deepeel
+   dans `gb_machine.c`.
+3. **DMG Rev 1 / MGB** : phases 1-7, horodatage calé (questions 1-3).
+4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB).
+5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
+6. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
    dès qu'une image est disponible ; en attendant la variante est
    reconnue par empreinte et refuse proprelement.
 6. **Détection** : `dp_tas` (SHA-1 `GBC_Firmware_World` du BK2, drapeau
    `GBACGB`) ; sans film, d'après l'en-tête (`$143`) : DMG-only → DMG,
    compatible CGB → CGB, et un choix explicite `--bios-hle VARIANTE`.
-7. **Branchement** : `gb_tas_tune` (`src/mach/gb_machine.c`) appelle le
+8. **Branchement** : `gb_tas_tune` (`src/mach/gb_machine.c`) appelle le
    HLE au lieu de `dp_mach_start_cgb_bios` ; la recherche de fichier
    (`dp_tas_find_cgb_bios`) devient inutile ; l'exploration et le rejeu
    démarrent à la passation ; `--bios` garde le vrai boot ROM comme
    référence (différentiel).
-8. **Balayage** : toutes les cartouches de `~/dev/m0boy/roms/{gb,cgb}` ×
+9. **Balayage** : toutes les cartouches de `~/dev/m0boy/roms/{gb,cgb}` ×
    variantes disponibles, zéro divergence ; test `ctest` (`test_gb_boot_hle`)
    qui s'inactive quand les oracles sont absents.
-9. **Portage architecture** (§ ci-dessous), version, historique, mise à
+10. **Portage architecture** (§ ci-dessous), version, historique, mise à
    jour de ces fichiers.
 
 ## Questions ouvertes
@@ -261,17 +286,17 @@ CGB), de la variante et des entrées : il doit être **calculé**.
    attendent quoi, et d'où vient l'écart de 328 cycles entre deux ROM.
 4. Cartouches à sommes ou logo invalides : quel état laisse le boot CGB
    avant de verrouiller ? (relever).
-5. Statut des **tables de données du boot ROM CGB** (palette intégrée
-   par hash de titre, attributs BG) : données de Nintendo, à ne pas
-   recopier telles quelles. Option : les **recalculer** depuis ce que le
-   boot ROM fait (hash du titre → index) et ne porter que le résultat
-   fonctionnel, ou documenter la limite. À trancher avec le propriétaire.
+5. Tables de données du boot ROM CGB : **décidé** (recalcul, sinon table
+   en dur par plateforme). Reste à savoir si le recalcul couvre toutes les
+   entrées ; le balayage des cartouches le dira.
 6. DMG Rev 0 et CGB Rev 0 : aucun oracle disponible sur la machine.
 7. Correspondance exacte du nom `GBC_Firmware_World` (BizHawk) avec une
    des images ci-dessus (la table de fermetures de BizHawk n'a pas été
    trouvée sur cette machine).
-8. Le HLE doit-il aussi tourner **dans les firmwares m0boy** (META,
-   Pokitto, PC) pour que les jeux recompilés démarrent sans boot ROM ?
+8. ~~Le HLE doit-il aussi tourner dans les firmwares m0boy ?~~ **Oui**
+   (décision du 14/12). Conséquence à chiffrer : coût flash et RAM du
+   module sur SAMD21 et LPC11U68 (`m0bench`), version de firmware à
+   incrémenter (`targets/meta/VERSION`, `targets/consoles/pokitto/VERSION`).
 
 ## Architecture : ce qui n'est pas mainline en GB/GBC
 
@@ -284,7 +309,8 @@ HLE de BIOS dans la runtime m0boy (`neogeo_bios_hle.c`, `gp32_hle.c`).
 | écart GB/GBC | état actuel | portage |
 |---|---|---|
 | réglages de synchronisation | patch de construction `cmake/m0boy-tas-compat.patch` (73 hunks) appliqué à une **copie** du runtime | porter les hunks dans l'arbre m0boy, retirer `PATCH` |
-| boot ROM CGB | échange de pages `memcpy` dans `dp_mach_map_cgb_bios` (`src/mach/m0boy.c`), image portée par `DpTas` | HLE `gb_boot_hle.c` ; le vrai boot ROM seulement comme référence |
+| boot ROM CGB | échange de pages `memcpy` dans `dp_mach_map_cgb_bios` (`src/mach/m0boy.c`), image portée par `DpTas` ; aucun HLE dans la runtime | HLE `gbl_boot_hle.c` **dans la runtime m0boy** (comme Neo Geo et GP32) ; le vrai boot ROM seulement comme référence |
+| HLE de boot | seul DOS le porte côté deepeel (`dp_machine_dos_hle`) ; Saturn/Neo Geo figent un état | GB/GBC : programme natif dans la runtime, pas d'état figé |
 | recherche du boot ROM | `dp_tas_find_cgb_bios` fouille `DP_FIRMWARE_DIR` | supprimée avec le HLE |
 | commande | `deepeel ROM` générique, pas de `deepeel gb …` | à évaluer (les autres consoles ont `deepeel <console> play/explore`) |
 | runtime | `targets/meta/runtime/gbl_*` (nommée d'après la META, partagée avec Pokitto) | inchangé : c'est la maison historique et partagée de la machine GB |
