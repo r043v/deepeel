@@ -6295,13 +6295,14 @@ Le runtime modélise désormais le bus SH-2 partagé et le cache SH7604 (4 voies
 lecture work RAM non cachée à 7 cycles, écriture à 4, remplissage par ligne, `MA_until` par CPU, invalidation
 croisée sur les écritures CPU/DMA. Sur le TAS NiGHTS 3810M, le tick utile passe de la trame 902 à 908 avec le bus/cache, puis à 907 quand les
 registres on-chip SH7604 paient leur coût (boucle FRT de l'esclave : 29 916 itérations/trame contre 29 780 dans
-Saturnus). La référence mesure 912. L'écart restant est le temps SMPC : SF reste occupé ~0,90 trame par INTBACK
-dans la référence contre ~0,17 chez deepeel. Le port SF accepte désormais l'écriture (elle affirme BUSY, comme
-Saturnus), mais quatre modèles d'allongement de SF (dispatch à la VBlank suivante, maintien jusqu'à la phase
-388 268, latence fixe de 80 000 cycles, SF à 388 268 avec rapport à la VBlank) bloquent ou déphasent le rejeu : la durée de SF n'est pas un levier
-indépendant, il faut l'automate SMPC complet. La sonde d'IRQ montre que la tâche SMPC `0600629c` est appelée par l'IRQ
-VBlank (src=0) 2 514 cycles après la phase 407 680, pas par l'IRQ SMPC ; l'écart de phase avec la référence
-(433 752 contre 416 289) est dans le travail du gestionnaire VBlank avant la tâche. `DEEPEEL_SAT_BUS_CACHE=0` restaure l'ancien modèle pour les fixtures ciblées.
+Saturnus). La référence mesure 912. Le port SF accepte désormais l'écriture (elle affirme BUSY, comme Saturnus),
+et quatre modèles d'allongement de SF (dispatch à la VBlank suivante, maintien jusqu'à la phase 388 268, latence
+fixe de 80 000 cycles, SF à 388 268 avec rapport à la VBlank) ont été essayés : la libération par défaut à la
+phase mesurée **388 268** a gagné deux trames (tick 907 -> 909, rafale de copie 906-907 -> 908-909) et aligné
+les paires SNDON/SNDOFF 700/703 et 750/800 ; les autres modèles bloquent ou déphasent le rejeu. La sonde d'IRQ
+montre que la tâche SMPC `0600629c` est appelée par l'IRQ VBlank (src=0), et le front VBlank a été corrigé à
+**424 060** (INTBACK écrit à 432 669 contre 433 752 dans la référence). `DEEPEEL_SAT_BUS_CACHE=0` restaure
+l'ancien modèle pour les fixtures ciblées.
 Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.
 
 ### Suite complète verte : fixtures SH-2 et bus/cache
@@ -6311,3 +6312,20 @@ Voir `SATURN.fr.md` et `SATURN-NIGHTS-SYNC.fr.md`.
 800 au lieu de ~100) et les branches échouaient. Comme `test_saturn_hblank`, ces fixtures ciblées désactivent
 désormais `DEEPEEL_SAT_BUS_CACHE` ; la suite complète passe à **248/248** (un test de parité externe reste
 ignoré comme avant). Aucun changement runtime, marqueurs de rejeu inchangés (tick 909, copie 908-909).
+
+### Commandes CD : appariement par arguments (2026-12-14)
+
+Nouvel outil `tools/saturn_cdcmd_diff.py` : il reconstruit les commandes CD depuis les quatre écritures
+CR1..CR4 (`DEEPEEL_SAT_CDCMD`, `REF_CDLOG`), les apparie par le **quadruplet d'arguments** avec la référence
+la plus proche dans ±3 trames, puis compare les instants absolus. Sur la fenêtre de chargement, 15 299 des
+15 351 commandes s'apparient avec une médiane de **75 cycles** (op `0x00` : 88, `0x51` : 80) : la conclusion
+antérieure « cycle de commandes CD ~2 trames en avance à la trame 880 » venait d'un appariement par index
+mélangeant des sélecteurs différents, elle est **infirmée**.
+
+Les populations, en revanche, diffèrent : la référence émet **3 768 Get Status (`0x00`) et 1 912 lectures
+`0x51` de plus** (15 351 contre 21 050 au total), à tampon identique (200 blocs) et mêmes sélecteurs. À ~700
+cycles par commande cela vaut ≈ **2,8 trames**, l'ordre de l'écart restant : c'est une divergence
+comportementale de la boucle de chargement, pas une latence. Piste suivante : instrumenter les
+partitions/longueurs lues et la condition de boucle. Le surcoût du décodeur (`06007200`, 92 cycles/itération
+ici contre 88) est un vrai bug de fidélité mais rend deepeel plus lent : à corriger après, sinon l'avance
+augmente. Détail et classement dans `SATURN-NIGHTS-SYNC.fr.md`.
