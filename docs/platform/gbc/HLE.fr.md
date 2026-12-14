@@ -306,8 +306,10 @@ CGB), de la variante et des entrées : il doit être **calculé**.
 3. ~~**DMG Rev 1 / MGB**~~ **fait (14/12)** — toutes les cartouches DMG de
    `~/dev/m0boy/roms/gb` identiques sur tous les domaines, `state` compris
    (§État du HLE DMG).
-4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB) : **AGB écrite**
-   (§État du HLE AGB), reste 9 octets d'horodatages internes ; les deux
+4. **Variantes en 1 trame** (DMG BizHawk, CGB BizHawk, AGB) : **AGB fait
+   (14/12 au soir)** — les 17 cartouches de `~/dev/m0boy/roms/{gb,cgb}` sont
+   identiques au boot AGB réel en mode CGB **et** en mode DMG
+   (`--hle agb --dmg-mode`), `state` compris (§État du HLE AGB) ; les deux
    « sans animation » ne sont pas commencés.
 5. **CGB Rev 1** mode CGB puis mode DMG ; fondu, palette, clavier.
 7. **CGB Rev 0 / DMG Rev 0** : sans oracle sur cette machine — relever
@@ -473,7 +475,8 @@ vrai le 14/12 après-midi : `gb-boot` ne passe pas par ces fichiers).
 `boot_agb` est écrit (m0boy `gbl_boot_hle.c`, variante `GBL_BOOT_AGB`,
 `--hle agb`) : le boot AGB n'efface pas la VRAM, il attend la ligne 144 de
 la trame 0, lit le drapeau CGB de la cartouche (`$0143`) pour choisir son
-mode (CGB : `KEY0=$C0` ; DMG : les palettes de compatibilité de l'AGB,
+mode (CGB : `KEY0` = les deux bits hauts de `$0143` ; DMG : les palettes
+de compatibilité de l'AGB,
 `KEY0=$04`), attend l'enroulement en trame 1 (`LY=0`), puis `NR25/NR12=$F3`,
 `$FF70=0`, `$FF50=$11`. Chronologie calée sur les traces `--log` de Crystal
 (mode CGB) et Super Mario Land (mode DMG) : passation à 71 188 / 71 200
@@ -489,23 +492,37 @@ Deux points d'entrée relevés :
   `IF=0`. Le HLE les reproduit à l'entrée pour CGB0/CGB1/AGB (le boot DMG
   de 256 octets n'en a pas : l'écran est allumée dès la mise sous tension).
 
-Résultat (`--hle agb`, Crystal en mode CGB) : `regs`, `clock`, `io`, `ie`,
-`vram`, `oam`, `hram`, `wram` **identiques**, cycle de passation exact
-(71 188). Il reste **9 octets de `state`**, trois horodatages internes :
+Résultat (14/12 au soir) : **identique sur tout le balayage** — les 17
+cartouches de `~/dev/m0boy/roms/{gb,cgb}` × {mode CGB, mode DMG
+(`--hle agb --dmg-mode`)} rendent « identical over 1 frame(s) », état
+sérialisé compris (le mode DMG passe à 71 200 cycles comme le réel, le
+mode CGB à 71 188) ; DMG Rev 1 et `ctest gb_boot` inchangés. Les trois
+divergences restantes du soir ont toutes été levées dans la passation :
 
-- `state+49654` (4 octets) et `state+82414` (4 octets) : la machine réelle
-  les pose au cycle d'écriture de `$FF50` (71 184 = l'accès de l'écriture) ;
-  le HLE les laisse à leur valeur du dernier basculement (`line_start+2`,
-  71 120). Hypothèse à creuser : ces champs sont posés par le chemin
-  d'écriture du CPU (interpréteur, ancré `gbl_insn_cyc`) et non par
-  `gbl_wr` seul — à identifier nommément dans l'état CGB (layout 90 978
-  octets, à re-sonder avec la sonde de layout de `build/gen/mach/cfg0`).
-- `state+82420` (1 octet) : drapeau, `fc` contre `fe`.
+1. **`KEY0` n'est pas une constante** : le boot écrit dans `$FF4C` les
+   **deux bits hauts de `$0143`** — Crystal ($C0) reçoit `$C0`, une
+   cartouche compatible CGB au bit 6 nul (Link's Awakening DX, `$80`)
+   reçoit `$80`. Le HLE écrivait `$C0` fixe : 1 octet d'`io` divergent.
+2. **Les derniers syncs complets du boot sont les événements en attente,
+   pas les écritures** (watchpoints gdb sur `rtc.cycle_anchor`, adresse
+   repérée par valeurs, trace de `rtc_sync` : le chemin d'écriture de
+   l'interpréteur réel ne fait **jamais** `gbl_sync` sur ces écritures).
+   Après la boucle d'attente gagnante, les événements de périphérique
+   restants (le retournement de ligne 0→1 de la trame 1, entre autres)
+   sont dispatched par l'interpréteur **au cycle propre de l'événement**
+   (première frontière d'instruction, deux points après) — c'est le
+   dernier sync complet du boot (ancrage RTC = ce cycle, 70 736). Le HLE
+   dispatche maintenant chaque événement tombant avant la passation
+   (`at(gbr.next_evt + 2)` en boucle) puis gèle la queue — ce qui pose
+   aussi `tima_sync`, l'état de ligne PPU et l'ancrage RTC (`cycle_anchor`
+   = 70 736, `subsecond` = 2×, l'écart de 256 résiduel n'était qu'une
+   erreur de lecture d'adresse : le champ visé était `days`).
+3. **La chronologie de la branche DMG** : la région `$0213` fait **36**
+   cycles et la région `$025b` **192** (et non 64/172) ; relevés côte à
+   côte `--log` côté réel / `GBL_BOOT_HLE_TRACE` côté HLE, l'écart de +8
+   se décomposait en +28 (région `$0213`) et −20 (région `$025b`).
 
-En mode DMG (cartouche sans drapeau CGB), le même programme passe la
-passation à +8 cycles près (71 208 contre 71 200) avec les mêmes 9 octets :
-la branche DMG (16 écritures de palettes) a un écart d'une instruction de 8
-cycles à traquer dans la chronologie des palettes.
+Outil : `--log` trace maintenant aussi le côté B (HLE) du `desync gb-boot`.
 
 Le coûts de la table (`gbl_cycles.h`) à retenir pour ce boot : `ld (nn),a`
 16 (accès `début+12`), `ldh (n),a` 12 (accès `début+8`), `ld (hl),a` 8,

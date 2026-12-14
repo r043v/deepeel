@@ -387,6 +387,7 @@ int dp_desync_gbboot(int argc, char **argv) {
         }
         if (ok) {
             m = boot_open(rom, rom_size, buttons);
+            if (log) g_log = fopen(log, "a");
             if (!m || boot_run(m, rom, &B, &rb)) { fprintf(stderr, "gb-boot: side B failed\n"); failed = 1; }
             else {
                 print_run("B", &B, &rb);
@@ -399,6 +400,7 @@ int dp_desync_gbboot(int argc, char **argv) {
                     if (rc < 0) failed = 1; else if (rc) diverged = 1;
                 }
             }
+            if (g_log) { fclose(g_log); g_log = NULL; }
             if (m) dp_mach_close(m);
         }
         if (!failed) printf("records: %s, %s\n", pa, pb);
