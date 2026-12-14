@@ -4201,12 +4201,15 @@ Après l'alignement du VBlank, la séquence SMPC du chargeur a été comparée c
 | deepeel SF allongé | 46/48 | 483/486 | 504/514 | 526/640 | 701/704 | **absent jusqu'à 1000** |
 
 Le modèle par défaut suit exactement la séquence de la référence, avec 4 à 6 trames d'avance (le même retard
-que le tick). Allonger SF aligne la **première** remise à zéro (700/703 contre 701/704) mais fait **disparaître
-la seconde** (752/801) : le chargeur reste ensuite sur un INTBACK par trame jusqu'à la trame 1000, sans jamais
-repasser par la tâche qui coupe/rallume le son.
+que le tick). Allonger SF aligne la **première** remise à zéro (700/703 contre 701/704) mais **retarde la seconde au-delà de
+la fenêtre du TAS** : plus aucun SNDON/SNDOFF jusqu'à la trame 1000. Ce n'est pas une perte mais un décalage de
+phase : aux trames 748-752 le modèle allongé exécute les boucles `060c2320`-`060c2360`/`060c7000` (copie vers la
+WRAM haute) alors que le modèle par défaut est déjà à `0600dbb0` puis écrit SNDOFF.
 
-C'est l'explication des quatre échecs précédents : allonger SF corrige le premier verrou mais affame la tâche
-de la seconde phase, qui a besoin de SF libre à un instant précis. La prochaine correction doit donc porter sur
-cette tâche (pourquoi elle attend SF et à quel moment elle est programmée), pas sur la durée de SF globale.
+Le SNDOFF de la seconde phase part de `060044ae` (wrapper `0600449a` : attendre SF clair, réécrire SF, écrire
+`0x07`, attendre SF clair), à la phase 223 373 trame 748 dans le modèle par défaut. Sous SF allongé, ce wrapper
+n'est pas encore atteint aux trames 748-752 : le chargeur est en retard d'une phase de copie, et chaque commande
+INTBACK qui tient SF ~1 trame décale la suite d'autant. C'est l'explication des quatre échecs : la durée de SF
+globale n'est pas le bon levier tant que l'ordre des tâches du chargeur n'est pas aligné.
 
 État par défaut vérifié après ces essais : tick **907** (`clock=419801239`), copie **906-907**.
