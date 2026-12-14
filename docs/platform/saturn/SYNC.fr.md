@@ -5879,10 +5879,71 @@ Point restant, localisé : la tâche `06047f68` (entrée du journal) démarre à
 **même trame 1294** des deux côtés, mais pousse le nœud à **1298** chez m0boy
 contre **1299** chez Saturnus. En trame 1298, Saturnus passe 86 % du temps
 dans les boucles de copie `06047e00/e20`, m0boy seulement ~29 % et fait autre
-chose. La piste non encore exploitée : Saturnus facture ~16 cycles par accès
-Work RAM (`ExtBusCounter * 16` dans `ss.cpp`), m0boy n'en facture aucun — les
-boucles de copie étant en Work RAM, cela expliquerait le facteur ~3 observé.
-Un coût Work RAM réglable côté m0boy est le prochain test à faire.
+chose.
+
+La piste « coût Work RAM » a été **testée et écartée** : un coût réglable
+(`DEEPEEL_SAT_WRAM_COST`) ajouté sur les accès lecture/écriture WRAM à 8 puis
+16 cycles supprime toute entrée de `06047f68` sur 1280-1340 et produit des
+écrans noirs à 1400/1500. Et `docs/platform/saturn/cpu/SH2.md` établit que
+notre cœur facture **déjà** les bons cycles de bus Saturnus (7 en lecture WRAM,
+4 en écriture) ; le `ExtBusCounter * 16` de `ss.cpp` est la comptabilité de
+contention inter-CPU, pas un tarif par accès. Patch retiré.
+
+#### Fade du titre : présent, mais son fade-in part ~16 trames tôt
+
+Le fade est le **color offset VDP2** (COAR/COAG/COAB,
+`vdp2_regs[0x115/0x117/0x119]`, +8 toutes les 2 trames). Luminance moyenne des
+tuiles, Saturnus vs m0boy :
+
+| trame | Saturnus | m0boy |
+|---|---|---|
+| 912 | 0,00 | 0,36 (début) |
+| 928 | 0,33 (début) | 5,86 |
+| 944 | 5,47 | 15,94 |
+| 976 | 32,02 | 58,34 (saturé) |
+| 988 | 54,45 (pic) | 58,18 |
+| 992 → 1008 | 45,3 → 9,5 | 48,5 → 10,2 |
+
+Le **fade-out est synchronisé** (déclenché par le Start du film à 985) ; seul
+le **fade-in** démarre 16 trames tôt, sature 16 trames tôt, puis tient le
+maximum jusqu'au même fade-out. Ce n'est pas un rendu manquant : c'est
+l'entrée de l'écran titre qui est en avance.
+
+Cause amont : la lecture CD des données du titre arrive en avance.
+
+| Play (FAD) | Saturnus | m0boy | écart |
+|---|---|---|---|
+| `12c7 0080` | 524 | 526 | +2 |
+| `1372 0080` | 619 | 609 | −10 |
+| `0b16 0080` | 644 | 633 | −11 |
+| `0253 0080` | 679 | 663 | −16 |
+| `4ddf 0080` | 706 | 688 | −18 |
+| `4ddf ff80` | 708 | 707 | −1 |
+| `1d8f 0080` | 752 | 747 | −5 |
+| `02ea 0080` | 801 | 789 | −12 |
+| `0263 0080` | 818 | 806 | −12 |
+| `0b2e 0080` (titre) | 875 | 862 | −13 |
+| `0245 0080` | 1036 | 1037 | +1 |
+| `0c2f 0080` | 1044 | 1043 | −1 |
+
+Le décrochage démarre au Play `1372` (premier après la grosse lecture `12c7`),
+ce qui désigne le **rythme des secteurs** comme levier. Balayage de
+`DEEPEEL_SAT_CD_SECTOR_PCT` (pacing secteur expérimental) :
+
+| % | `1372` | `0b2e` |
+|---|---|---|
+| 100 | 609 | 862 |
+| 95 | 612 | 866 |
+| 90 | 614 | 868 |
+| 85 | 618 | 873 |
+| 83 | ~618 | ~874 |
+| 82 | ~618 | ~874 |
+| 81 | ~618 | ~874 (flux instable) |
+| 80 | ~618 | flux cassé |
+
+La courbe sature vers 83-81 % sans atteindre les cibles 619/875, à la limite de
+stabilité du flux ; le levier déplace bien les trames mais ne suffit pas à lui
+seul. Patch expérimental retiré, aucun réglage CD n'est promu par défaut.
 
 Rejeu de synthèse (synchro vérifiée 1400→1600) :
 
@@ -5895,3 +5956,21 @@ DP_TAS_PAD_SHIFT=-1 DP_TAS_PAD_SHIFT_FROM=1100 DEEPEEL_SAT_NO_DSY=1 \
   --bios ../../m0boy/roms/saturn/"Sega Saturn BIOS v1.00a (1995)(Sega)(US)(M6).bin" \
   --reference-producer ./satref --frames 1600
 ```
+
+#### État final de la campagne
+
+- Synchro 1600 trames **obtenue avec compensation** `DP_TAS_PAD_SHIFT=-1
+  DP_TAS_PAD_SHIFT_FROM=1100` : tuiles identiques 1400/1450/1500/1550/1600,
+  feed `vframe 1600 total 1600 done 1`, fenêtre fermée seule.
+- Synchro **sans** compensation : non obtenue. Le nœud journal est poussé à
+  1298 au lieu de 1299 et le gestionnaire lit A au lieu de Start.
+- Causes écartées par la mesure : Work RAM, sauvegarde, CD (pacing 80-140 %,
+  seek, délai), pad, profils SH-2, VBlank IN/OUT, INTBACK, horloge son,
+  SMPC/SF, copie du module journal, contexte fichier, sources IRQ SCU.
+- Reste : une divergence de phase intra-trame de l'ordonnanceur principal sur
+  la tâche `06047f68` (fenêtre 1294-1299), visible aussi en amont sur le
+  fade-in du titre via la lecture CD `0b2e` (−13 trames). Un correctif par
+  défaut demande une comparaison d'exécution SH-2 instruction par instruction
+  des deux noyaux sur cette fenêtre.
+- Arbre propre (seul `saturn_nvram.c`, changement Windows préexistant) ;
+  `ctest --test-dir build-nolto -R saturn` : 27/27.
