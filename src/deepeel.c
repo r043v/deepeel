@@ -2008,7 +2008,7 @@ static int cmd_saturn(int argc, char **argv)
         dp_saturn_replay_saturnus_seek(m);
         const char *source = cfg.tas_emu ? cfg.tas_emu : "";
         // Waterbox 2.2.1 seeds the first 64 backup bytes before boot.
-        if (!strcmp(source, "BizHawk 2.2.1")) dp_saturn_format_backup(m);
+        if (!strcmp(source, "BizHawk 2.2.1") && !getenv("DEEPEEL_SAT_NO_FORMAT_BACKUP")) dp_saturn_format_backup(m);
         if ((saturn_movie.saturn_initial_time[0] || !strcmp(source, "BizHawk 2.4.2")) &&
             !dp_saturn_replay_rtc(m, saturn_movie.saturn_initial_time, saturn_movie.saturn_language)) {
             fprintf(stderr, "deepeel saturn: %s replay requires valid deterministic RTC and language settings\n",

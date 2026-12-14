@@ -234,8 +234,8 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         }
         dp_fbwatch_progress((uint32_t)n, (uint32_t)n, 1);
         int rr = 0;
-        while (!g_stop && !poll_child(bh1, &rr)) usleep(100000);
-        while (!g_stop) usleep(100000);   // keep the last image until the window is closed
+        while (!g_stop && !poll_child(bh1, &rr)) usleep(50000);
+        dp_fbwatch_stop();   // bounded watch: close the window when the range ends
         dp_watch_reap(bh1, -1);
         return g_stop ? 130 : 0;
     }
@@ -272,13 +272,15 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     uint32_t last_leader = f1->leader; time_t last_move = time(NULL);
     while (!poll_child(cand, &rc)) {
         if (g_stop) { rc = 130; break; }
+        if (b->frames > 0 && (long)f1->leader >= n) break;   // bounded range done: do not wait for the core's own window
         if (f1->leader != last_leader) { last_leader = f1->leader; last_move = time(NULL); }
         else if ((long)f1->leader < n && time(NULL) - last_move > 10) { rc = 0; break; }   // the runtime stopped: the candidate stays alive but frozen
         usleep(100000);
     }
     if (!g_stop && bh1 > 0) {   // the candidate finished or stopped: the watch window already shows the reference tiles, let its film run out
         kill(cand, SIGTERM); waitpid(cand, NULL, 0);
-        fprintf(stderr, "watch: candidate stopped at frame %u (status %d); the reference keeps playing — Esc in the watch window stops\n", last_leader, rc);
+        if (b->frames > 0) fprintf(stderr, "watch: range of %ld frame(s) done; closing the window\n", n);
+        else fprintf(stderr, "watch: candidate stopped at frame %u (status %d); the reference keeps playing — Esc in the watch window stops\n", last_leader, rc);
         int rr = 0;
         while (!poll_child(bh1, &rr)) { if (g_stop) break; usleep(100000); }
         if (!g_stop && bh2 > 0) { while (!poll_child(bh2, &rr)) { if (g_stop) break; usleep(100000); } }
