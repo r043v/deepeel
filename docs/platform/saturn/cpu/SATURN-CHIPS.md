@@ -97,8 +97,15 @@ ici. Le DSP interne du SCSP (réverbération) est distinct et toujours absent.
 - le dessin est atomique ; l'IRQ Draw End est différée de **16 250** cycles
   (phase mesurée de la référence) ;
 - Saturnus calcule la durée depuis la liste de commandes (16 cycles par fetch
-  de commande + écriture pixel) ; c'est la prochaine cible pour une durée par
-  commande plutôt qu'une constante.
+  de commande + écriture pixel) ;
+- **essai d'estimation (2026-12-14)** : un compteur 16/fetch + 12/ligne +
+  pixels a été instrumenté puis retiré. Sur le rejeu, au moment du `PTMR` le
+  rendu instantané ne voit qu'un `END` (coût 16) alors que la référence met
+  ~16 250 cycles à terminer ; la liste n'est vraisemblablement écrite
+  qu'après le départ du tracé (DMA/écritures pendant le dessin). Une durée par
+  commande exige donc de **parcourir la liste au fil des cycles** (fetch
+  paresseux, la VRAM changeant entre-temps), pas seulement d'estimer le coût
+  d'un instantané.
 
 ### VDP2
 
@@ -134,7 +141,8 @@ ici. Le DSP interne du SCSP (réverbération) est distinct et toujours absent.
 ## Plan « pareil que le SH-2 », par ordre de valeur
 
 1. **VDP1** : durée par commande (16 cycles/fetch + pixels) au lieu de la
-   constante 16 250, validée sur la liste de commandes du rejeu.
+   constante 16 250. L'estimation d'un instantané ne suffit pas (voir
+   ci-dessus) : il faut avancer la liste au fil des cycles comme Saturnus.
 2. **SCSP** : DSP interne (effets) et vérification des slots/timers
    échantillon par échantillon.
 3. **SMPC** : automate complet (STAT, RESET, horloges) et service par défaut

@@ -6441,3 +6441,12 @@ de base (0 par instruction, 2/4 cycles par accès) et son `m68k.cpp` porte le
 TODO « Fix instruction timings (currently execute too fast) » ; le C68K de
 Yabause ne cadence pas le 68000 son. Le défaut reste donc la table matérielle ;
 aucun profil de compatibilité 68k n'est ajouté sans besoin mesuré.
+
+### VDP1 : l'estimation d'un instantané ne suffit pas (2026-12-14)
+
+Un compteur de durée par commande (16 cycles par fetch + 12 par ligne + pixels,
+comme `vdp1_sprite.cpp`) a été instrumenté puis retiré : au moment du `PTMR`,
+le rendu instantané ne voit qu'un `END` (coût 16) alors que la référence met
+~16 250 cycles. La liste est donc écrite après le départ du tracé, et une durée
+par commande exige un parcours de la liste au fil des cycles (fetch paresseux),
+pas une estimation sur un instantané. La constante 16 250 reste en place.
