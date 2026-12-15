@@ -6443,3 +6443,67 @@ le même sous-échantillonnage que `satref` (facteur 2 au-delà de
 Le rendu du fade lui-même était vérifié par captures : fondu d'entrée encore
 ~10 trames en avance chez deepeel (trame 914 contre 926 chez Saturnus, hérité
 de l'avance du chargeur), fondu de sortie aligné à partir de 992.
+
+#### 16 décembre 2026 — avance résiduelle vers 1900 : boucle de décompression et fade blanc
+
+**Symptôme mesuré.** Le fondu blanc d'entrée en jeu est en avance chez deepeel :
+offset couleur positif à 1959 chez deepeel contre 1992 chez Saturnus 2.2.1,
+image blanche à 1970 contre 2000, puis descente du fondu décalée. Le début de
+la séquence `Spring Valley` (fonction d'init `0602e6f2`) est pourtant aligné à
+la trame **1496** des deux côtés.
+
+**Ce qui déclenche le fade (trace Saturnus + deepeel).**
+- `0602e6f2` (trame 1496) appelle `060111d0`, puis ne revient à `0602ea5a`
+  qu'à la trame **1992** chez Saturnus contre **1958** chez deepeel : ce gros
+  chargeur/décompresseur prend 34 trames de moins ici.
+- Au retour à `0602ea5a`, la branche vers `0602eb4c` installe le callback de
+  fondu `0602edde` dans le nœud de tâche `060d2e2c` (`pc=0602ebee/ebf0`,
+  valeur `0602edde`). Le nœud est installé à la trame **1992** en référence
+  contre **1958** chez deepeel.
+- `0602edde` ajoute **+16 par trame** à l'offset couleur dans la table miroir
+  `060ffdf4/f6/f8` (GBR+500/502/504) et écrit aussi directement
+  `$25F80114/$116/$118`. Saturnus passe ainsi de 16 (1992) à 255 (2007) ;
+  deepeel commence à 16 dès 1959.
+- Côté deepeel, la table VDP2 entière (`060ffce0`, 288 octets) est réinjectée
+  chaque trame par un **DMA SCU** `060ffce0 → 05f80000` (PC `0600472e`) ; les
+  écritures couleur passent donc par le DMA et n'apparaissent pas dans
+  `DEEPEEL_SAT_WATCHW`. Côté Saturnus, `REF_FADEWATCH` montre les mêmes
+  écritures de table (PC `0602edf6/f8/fa`) et les accès directs aux registres.
+
+**Cause de l'avance : le coût de la boucle `060071fc..06007230` reste faux.**
+Compte par trame à 1700 : Saturnus 27 478 itérations, deepeel 31 144 (+13 %).
+Trace instruction par instruction des deux côtés (à la trame 1700, même
+branche) :
+- référence : période **36 cycles constants** par itération ;
+- deepeel : 32/33 cycles (32 dans 1 533 tours, 33 dans 740, quelques 29/34
+  selon les chemins de branche et les lignes de cache).
+
+Quatre lectures par tour coûtent **1 cycle de moins** chacune chez deepeel :
+- `06007200` et `06007220` : `MOV.L @(disp,PC),Rn` (littéraux haute WRAM) —
+  référence 2 cycles, deepeel 1 ;
+- `0600720c` et `0600722c` : `MOV.L @Rm,Rn` (lecture haute WRAM en cache,
+  `r5=060671a0`, `r4=060671bc`) — référence 3 cycles, deepeel 2 (3 quand la
+  ligne manque).
+Les autres instructions et les créneaux de branchement sont alignés (le
+regroupement branche+slot de deepeel redonne les mêmes totaux).
+
+**Pourquoi il manque 1 cycle par lecture.** Dans `sh7095.inc` de Saturnus,
+`BEGIN_OP` exécute `DoIDIF()` avant le corps : `FetchIF` fait `timestamp++`
+puis le corps lit à `timestamp` déjà avancé, et `MemReadRT` pose
+`MA_until = max(MA_until, timestamp + 1)` — soit `timestamp_instruction + 2`
+depuis le début de l'instruction. Notre `cache_read` en hit pose
+`MA_until = cpu_now + 1` ; l'attente est de plus escamotée quand la parité
+`FetchIF` (`PC & 2`) tombe sur l'instruction suivante. D'où le cycle manquant
+sur les quatre lectures, cumulé sur ~500 trames de décompression → 34 trames
+d'avance sur le fade blanc.
+
+**Essai et limites.** Passer le hit de cache à `cpu_now + 2` globalement a été
+testé puis retiré : le rejeu ne dépasse plus le début de scène (plus aucune
+trace de boucle à la trame 1700 ; même comportement que l'essai antérieur qui
+cassait le diary). Le correctif ne peut donc pas être un +1 global sur les
+hits de cache : il faut reproduire l'ordre complet fetch/body de Saturnus
+(`DoIDIF` avant le corps, `timestamp` avancé, `MA_until` en conséquence) ou
+cibler la sémantique exacte des lectures haute WRAM en cache sans perturber
+les boucles d'attente du boot. État de l'arbre restauré avant ce retrait ;
+le seul correctif conservé du jour est celui du watch `fbwatch.c` (commit
+`2256e6a1`).
