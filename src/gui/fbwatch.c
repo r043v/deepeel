@@ -169,7 +169,22 @@ void dp_fb_sync_gate(uint64_t frame) {
 }
 
 void dp_fb_publish(const uint32_t *argb, int w, int h, uint64_t frame) {
-    if (w <= 0 || h <= 0 || w > DP_FB_MAX_W || h > DP_FB_MAX_H) return;
+    if (w <= 0 || h <= 0) return;
+    // Hi-res Saturn modes (704x240/480) exceed both the tile buffer and the
+    // reference feed limits; halve them the same way the reference producers
+    // do instead of dropping every frame (which froze the tile on the last
+    // lo-res frame while the replay kept running).
+    uint32_t scaled[DP_MDRF_MAX_W * DP_MDRF_MAX_H];
+    if (w > DP_MDRF_MAX_W || h > DP_MDRF_MAX_H) {
+        const int sx = w > DP_MDRF_MAX_W ? 2 : 1, sy = h > DP_MDRF_MAX_H ? 2 : 1;
+        const int ow = w / sx, oh = h / sy;
+        if (ow <= 0 || oh <= 0 || ow > DP_MDRF_MAX_W || oh > DP_MDRF_MAX_H) return;
+        for (int y = 0; y < oh; y++)
+            for (int x = 0; x < ow; x++)
+                scaled[(size_t)y * (size_t)ow + (size_t)x] = argb[(size_t)y * (size_t)sy * (size_t)w + (size_t)x * (size_t)sx];
+        argb = scaled; w = ow; h = oh;
+    }
+    if (w > DP_FB_MAX_W || h > DP_FB_MAX_H) return;
     pthread_mutex_lock(&mu);
     memcpy(buf, argb, (size_t)w * h * sizeof *buf);
     bw = w; bh = h; bframe = frame;

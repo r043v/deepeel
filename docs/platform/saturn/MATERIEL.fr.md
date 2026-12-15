@@ -147,9 +147,19 @@ Play Disc est le début plus un nombre de trames. Un Play commence par le statut
 PLAY (`$0300`). Par défaut la durée suit le modèle matériel des specs Sega : temps d'accès moyen de 1/3 de course
 (90 000 secteurs) **≤ 500 ms à double vitesse** (Overview Manual §3.6), course linéaire plafonnée à cette borne,
 plancher d'une trame pour un déplacement nul. Un seek de 15 000 secteurs dure ainsi ~5 trames. Le mode
-`DEEPEEL_SAT_CD_SEEK=saturnus` (sélectionné automatiquement au replay d'un film) reprend l'horloge de `cdb.cpp`
-(`256000 + 2 * (44100 * 256) / 150 + abs(delta) * (44100 * 256) / 300000 / 2`), qui n'est pas une mesure du drive
-mais la chronologie contre laquelle le TAS a été enregistré. Les accès CPU à l'A-bus CS2 (registres et FIFO du bloc CD) paient leurs temps d'attente : 8 cycles par accès 16 bits, une lecture CPU étant fetchée comme un accès 32 bits (deux accès, 16 cycles). Les lectures SCSP (registres et RAM sonore) paient 24 cycles, leur coût A/B-bus ; l'écriture SCSP reste à zéro pour l'instant, faute d'un modèle qui ne fasse pas diverger le driver sonore du film. La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
+`DEEPEEL_SAT_CD_SEEK=saturnus` (sélectionné automatiquement au replay d'un film) reprend l'horloge réellement
+exécutée par `cdb.cpp` de Saturnus 2.2.1, qui n'est pas une mesure du drive mais la chronologie contre laquelle le
+TAS a été enregistré : `256000` horloges de `StartSeek`, `2` temps de secteur dans `SEEK_START`, puis encore `2`
+temps de secteur (passage `SEEK` → `PLAY` et première lecture `PLAY`) avant la livraison du premier secteur. Le
+terme de course `abs(delta) * (44100 * 256) / 300000 / 2` y est évalué en 32 bits non signé (le produit déborde
+au-delà de ~190 secteurs et le binaire divise la valeur repliée) : le modèle de replay reproduit ce repli pour
+retrouver les dates de livraison de la référence (voir `SYNC.fr.md`, reprise du 14 décembre).
+
+À la fin d'un flux, le bloc reste **PLAY** tant que la fin n'est pas détectée au rapport périodique court
+(`17712` horloges CD, ~44 927 cycles SH-2 après le dernier secteur livré), puis passe **BUSY** pendant deux
+rapports périodiques (`187065` horloges CD chacun, ~474 495 cycles SH-2) avant de publier **PAUSE** et `PEND`
+(plus `EFLS` pour une lecture de fichier). Ce détail change la branche du jeu qui interroge `Get Status` juste
+après la lecture du dernier secteur. Les accès CPU à l'A-bus CS2 (registres et FIFO du bloc CD) paient leurs temps d'attente : 8 cycles par accès 16 bits, une lecture CPU étant fetchée comme un accès 32 bits (deux accès, 16 cycles). Les lectures SCSP (registres et RAM sonore) paient 24 cycles, leur coût A/B-bus ; l'écriture SCSP reste à zéro pour l'instant, faute d'un modèle qui ne fasse pas diverger le driver sonore du film. La sonde `DEEPEEL_SAT_CDRR=1` journalise chaque lecture de registre au format de `REF_CDRR`. Les commandes 61 et 63 lèvent DRDY et publient DTREQ.
 End Data Transfer et Delete Sector Data lèvent EHST. Test : `test_saturn_cd`. Toute autre commande est comptée (`unhandled`, dernier code gardé) et rapportée par `deepeel saturn
 explore` (« CD block: … »), jamais acceptée en silence. Les commandes de fichiers 70 à 75 utilisent les répertoires ISO 9660.
 Les filtres réels, MPEG et le contenu du sous-code restent à modéliser.
@@ -1324,4 +1334,34 @@ NiGHTS 3810M, le tick utile passe de la trame 902 à la **trame 908** ; la réf�
 est à la **trame 912**. La rafale de copie est aux trames 907-908 contre 910-912, et les chargements passent de
 678/692 à 686/700 (référence 692/706). L'ordre relatif est identique (copie avant tick), l'écart restant est un
 avance de quatre trames.
+
+**Écart connu (14 déc.).** Le modèle ne distingue pas encore la WRAM basse de la WRAM haute. Dans `ss.cpp`
+(`BusRW`), la WRAM basse coûte **7 cycles par transfert de 16 bits** (un accès 32 bits est découpé en deux, soit
+14 cycles) en lecture comme en écriture ; la WRAM haute coûte 7 en lecture et 4 arrondis en écriture. De plus
+`MemWriteRT`/`write_finish_timestamp` font que l'écriture occupe le bus et bloque le fetch suivant via `MA_until`,
+alors que le modèle actuel d'écriture ne facture que l'attente d'arbitrage et ne met pas `MA_until` à jour. La
+boucle `$0604AA10` (écriture longue en LWRAM à `$002FC000`, 3 136 tours) coûte ainsi 14 cycles/tour dans la
+référence contre 6 chez nous, et le travail entre deux commandes SMPC observé aux trames 668/670 passe de
+79 833 à 29 657 cycles. Le détail et l'effet sur la synchro sont dans `SYNC.fr.md`.
 Observations de l'outil sur le film, pas des mesures matérielles.
+
+## Cache SH7604 en accès direct (15 décembre 2026)
+
+Le cache SH7604 (4 voies × 64 sets × 16 octets) est adressable directement par
+les fenêtres du SH-2 : `$60000000` (région 3) pour les tags/LRU, `$80000000`
+et `$C0000000` (régions 4 et 6) pour les données, `$40000000` et `$A0000000`
+(régions 2 et 5) pour la purge associative. Les accès directs ne passent pas
+par le bus externe ; le bit de validité des tags est dans le bit 31 de
+`Tag` (1 = invalide) et l'adresse de tag est `A & (0x7FFFF << 10)`. Une
+écriture de tag utilise `A & 4` pour la validité et `V >> 4` pour le LRU. Sur
+petit-boutiste, l'index dans `Data[4][16]` subit
+`((idx & ~(sizeof(T)-1)) ^ (4-sizeof(T)))`, ce qui revient à stocker les
+octets dans l'ordre grand-boutiste du bus.
+
+NiGHTS utilise `$C0000000` comme mémoire de travail sur l'esclave
+(`$0600F2F0`, pile `$C00007E8`) ; sans ces fenêtres le compteur de boucle
+devient négatif, l'esclave ne rend jamais la main et le maître attend le FRT
+`ICF`/`SINIT` jusqu'au timeout. Modèle m0boy : `SaturnCacheSet.data[4][16]`,
+remplissage/lecture/écriture traversante des lignes, accès directs et purge
+dans `sh2.c` ; les tags gardent l'adresse avec le bit 0 comme validité.
+

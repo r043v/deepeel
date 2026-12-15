@@ -6163,3 +6163,283 @@ Pendant cette campagne, `saturn_cd.c` a reçu temporairement `cpu=%u` dans
 la ligne `SATURN_CD_LOG` pour vérifier que les commandes viennent du
 maître ; ce champ n'est pas nécessaire au diagnostic ci-dessus et a été
 retiré pour laisser l'arbre m0boy propre hors modifications utilisateur.
+
+
+#### Reprise — fin de lecture CD et modèle de seek Saturnus (14 déc.)
+
+**Statut de fin de flux (m0boy, arbre de travail).** Le wait de ~933 000 cycles
+(~2 trames) observé après le dernier `6200` du Play `12bb` venait du statut CD,
+pas du jeu : m0boy passait le bloc en `BUSY` dès la livraison du dernier secteur,
+alors que le jeu lit `Get Status` ~25 000 cycles après cette livraison et voit
+`PLAY` (`$0380`) chez Saturnus. Le jeu enchaîne alors `5100` puis `4800` ; chez
+m0boy il voyait `BUSY` (`$0080`) et bouclait sur `0000` jusqu'à `PEND`.
+
+Le modèle de fin de flux reprend maintenant les paliers de `cdb.cpp` :
+- le statut reste `PLAY` après le dernier secteur livré ;
+- la fin est détectée au rapport périodique court `17712` horloges CD, soit
+  **44 927 cycles SH-2** (`CD_CLOCK_TO_SH2(17712)`), ce qui passe le statut à
+  `BUSY` ;
+- `PEND`/`PAUSE` (et `EFLS` pour une lecture de fichier) arrivent deux rapports
+  périodiques plus tard, **2 × 474 495 cycles SH-2** (`187065` horloges CD
+  chacun).
+
+`champ end_detect_cycles` ajouté à `SaturnCd` (`saturn.h`), compte à rebours
+traité par `saturn_cd_deadline`, `saturn_cd_advance` et `cd_advance_events`,
+annulé par les commandes qui remplacent le flux (`04`, `11`, `12`, `play`,
+`stream_begin`). Effet mesuré sur `12bb` : dernier `6200` → `4800` en ~8 000
+cycles contre 6 640 chez Saturnus (au lieu de ~940 000), et `5000`/`4800`
+n'existent plus en double.
+
+**Seek Saturnus : deux termes manquants et le repli 32 bits du binaire
+(m0boy, arbre de travail).** En comparant les dates de livraison du premier
+secteur (`DEEPEEL_SAT_SECDELIV` / `REF_SECDELIV`) on trouvait 291 298 à
+382 044 cycles d'avance chez m0boy, même avec le profil « seek Saturnus » :
+
+| Play | écart du 1er secteur (réf. − m0boy) | cause |
+|---|---:|---|
+| `12c7` (delta 0) | +382 044 | deux temps de secteur manquants |
+| `1372` (delta 0) | +382 044 | idem |
+| `0b16` (delta 2166) | +291 298 | idem + terme de course |
+| `0253` (delta 2259) | +291 283 | idem |
+
+La chronologie réelle de `cdb.cpp` ajoute **4 temps de secteur** au total
+(`SEEK_START` en met 2, le passage `SEEK` → `PLAY` puis la première lecture
+`PLAY` en ajoutent 2 avant la livraison) là où m0boy n'en comptait que 2. Le
+terme de course, lui, est calculé par Saturnus en 32 bits : pour un delta de
+2166 le produit `abs(delta) * (44100 * 256)` déborde et le binaire divise la
+valeur repliée comme un non signé (terme 4 964 horloges au lieu de 40 755), alors que m0boy
+faisait le calcul en 64 bits. Le profil de replay calcule désormais
+`(uint32_t)distance * 44100 * 256 / 300000 / 2` et
+`256000 + 4 * temps_secteur + course`. Les dates de livraison tombent à ~220
+cycles de la référence (arrondi d'horloge et latence de commande), et les
+intervalles entre Plays se resserrent :
+
+| Intervalle | Référence | m0boy après correctif | Écart |
+|---|---:|---:|---:|
+| `00aa` → `12bb` | 6,39 tr. | 6,55 tr. | +0,17 |
+| `12bb` → `12c7` | 19,90 | 20,72 | +0,82 |
+| `12c7` → `1372` | 94,89 | 94,86 | −0,03 |
+| `1372` → `0b16` | 25,69 | 25,68 | −0,02 |
+| `0b16` → `0253` | 34,95 | 32,14 | **−2,81** |
+| `0253` → `12bb` | 13,22 | 13,89 | +0,67 |
+| `12bb` → `4ddf` | 13,72 | 13,47 | −0,25 |
+
+Les premiers Plays tombent désormais aux trames 506/527/622/647/679 contre
+504/524/619/644/679 chez Saturnus (l'étiquette de trame dépend de la phase de
+début), et le premier `4ddf` à 707 contre 706.
+
+#### Divergence restante identifiée : le coût des accès LWRAM
+
+Le seul gros écart d'intervalle restant est `0b16` → `0253` (**−2,81 trames**,
+~1,35 M cycles). La trace instruction par instruction de la trame 668 chez
+Saturnus et 670 chez m0boy (même état : commande SMPC `0x19`, puis `0x1a`)
+montre que le travail entre les deux commandes dure **79 833 cycles** chez
+Saturnus contre **29 657** chez m0boy. Les boucles en cause écrivent ou lisent
+la **WRAM basse** (`$002FC000`, `$002FF100`, `$002FF880`…) :
+
+| Boucle | Tours | Coût/tour Saturnus | Coût/tour m0boy | Écart total |
+|---|---:|---:|---:|---:|
+| `$0604AA10` (store long LWRAM) | 3 136 | 14 cycles | 6 cycles | ~25 100 |
+| `$0604A8F4` (store long LWRAM) | 430 | ~13 | ~6 | ~3 000 |
+| `$0604A9B2` (copie LWRAM) | 430 | ~24 | ~6 | ~7 800 |
+
+Dans `ss.cpp` (`BusRW`), la WRAM basse paie **7 cycles par transfert 16 bits**
+(14 cycles pour un accès 32 bits découpé en deux) en lecture comme en écriture,
+et `MemWriteRT`/`write_finish_timestamp` font que l'écriture occupe le bus et
+retarde le fetch suivant (`MA_until`). Le modèle actuel de m0boy facture toutes
+les work RAM comme la WRAM haute (lecture 7 sur miss de cache, écriture 4
+arrondie) et ne pose pas `MA_until` sur écriture : une écriture longue LWRAM ne
+ralentit presque pas la boucle. S'y ajoutent des écarts mineurs sur les écritures
+SMPC (`mov.b` vers `$20100063`/`$2010001f` : +7/+6 cycles chez m0boy contre
++0/+1 chez Saturnus).
+
+Conséquence exacte sur la trame 670 : le travail après `0x19` finit à
+`phase=417 944` chez m0boy, avant l'`INTBACK` de `phase≈433 000` qui remet SF
+occupé ; chez Saturnus il dépasse ce point et la commande `0x1a` attend la
+libération de SF à la trame suivante (`f=669 phase=388 278`). m0boy fusionne
+ainsi deux attentes d'une trame (ref. `f=668→669` et `f=669→671`, chez lui
+`f=670`), d'où les ~2 trames d'avance. Le Start de la trame 706 reste manqué
+dans l'état actuel : le rejeu à 715 émet bien le premier `1080 4ddf 0080 013b`
+à la trame 707, mais pas encore `1080 4ddf ff80 0113`.
+
+Prochaine correction : aligner `BusRW` de m0boy sur ces coûts par région (LWRAM
+7/14 et attente de fetch sur écriture, HWRAM 7 lecture / 4 arrondi écriture),
+puis rejouer la fenêtre 640–710 pour vérifier `0b16→0253` et le Start de 706.
+
+État : `ctest --test-dir build-nolto -R saturn` 24/24 avec les deux
+correctifs CD dans l'arbre de travail m0boy ; les modifications ne sont pas
+encore commitées côté m0boy ni côté deepeel (documentation seule ici).
+
+#### 15 décembre 2026 — accès direct au cache SH7604, cause du ralentissement et du sol absent
+
+Le frame counter était bon (le rejeu tient ~22,5 ms/trame en moyenne, 12 ms au
+titre et ~30 ms en jeu ; aucun blit VDP1/VDP2 au-delà de 100 ms dans les logs
+`abnormal blit`), mais l'état du jeu décrochait après la trame ~2026. Les
+mesures VDP2/VDP1 ne montraient ni blocage ni temps infini : VDP1 termine
+chaque trame (~289 000 cycles, 243 commandes), VDP2 compose en 2–6 ms. Le sol
+manquant n'est pas RBG0 : au même état la référence a exactement les mêmes
+registres VDP2 (`bgon=031f`, `prina=1,2,7,7`, `prinr=1`, `wctl` NBG3 `8f`) et
+RBG0 (priorité 1) est couvert par NBG1 (priorité 2) des deux côtés ; le sol et
+les plateformes sont des commandes VDP1 (distordues/scaled, sous-liste à
+`$60xx`–`$67xx`) que le jeu n'émet plus quand son esclave est bloqué.
+
+**Cause.** Le SH7604 expose les tableaux du cache en accès direct : région 3
+(`$60000000`) adresse/tags, régions 4/6 (`$80000000`/`$C0000000`) données,
+régions 2/5 (`$40000000`/`$A0000000`) purge associative. m0boy ne modélisait
+que les tags pour le timing et renvoyait 0 pour ces fenêtres. À la trame 2027,
+l'esclave NiGHTS appelle `$0600F2F0` avec `r14=$C0000000` et utilise le
+tableau de données du cache comme mémoire de travail (pile `r15=$C00007E8`,
+matrices/listes). Les lectures tombaient à zéro : le compteur de boucle `r13`
+de `$0600F3A2` devenait négatif et la boucle ne se terminait plus. Le maître
+attendait alors la capture FRT `ICF` (`$0601F170`, timeout 100 000 tours)
+déclenchée par `SINIT` de l'esclave, consommait presque toute la trame en
+attente, et le jeu avançait ~5× moins vite (WRAM 2700 ≈ référence 2100–2150 ;
+score bloqué à 0, plateformes VDP1 absentes). `REF_HIST`/`DEEPEEL_SAT_HISTF`
+et les blocs `sh2s` du DSY ont permis de voir l'esclave passer de
+`$06005F9E` à `$0600F3A2` avec `r13` négatif à la trame 2027.
+
+**Correctif (m0boy `sh2.c`, `saturn.h`).** Le cache contient désormais les
+données réelles `data[4][16]` par set/way ; les lectures/écritures CPU
+remplissent la ligne sur miss, lisent les hits dans le tableau de données,
+mettent à jour la ligne sur écriture traversante, et les fenêtres directes
+3/4/6 et la purge 2/5 sont implémentées avec la sémantique de `sh7095.inc`
+(bit de validité, LRU, adressage par `CCR`). Après correctif, l'esclave ne
+reste plus dans `$0600F3A2`, les captures 2079–2700 suivent la référence et le
+sol réapparaît. Tests : `test_sh2_isa`, `test_saturn_slave`, `test_saturn_hle`
+et `test_saturn_bus` (écarts B-bus attendus inchangés).
+
+**Diagnostics ajoutés.** En debug : `DEEPEEL_SAT_VDPDBG=1|2` (résumés et
+commandes VDP1/VDP2), `DEEPEEL_SAT_FRAMEDBG=1` (`frametime f=... phase=advance|render us=...`),
+`DEEPEEL_SAT_VDP_SLOW_US` (seuil d'alerte `abnormal blit`, 100 000 µs par défaut),
+`DEEPEEL_SAT_VDP2_LAYERDBG=<trame>` (priorités, fenêtres, paramètres de
+rotation et comptage des couches RBG/NBG/sprite). Le callback générique
+`SaturnProcEvent` remonte les stall/blits anormaux à `deepeel` sans code
+Saturn spécifique dans desync.
+
+
+#### 15 décembre 2026 — coût des lectures B-bus et état de synchro
+
+**Correction matérielle (m0boy `sh2.c`, `saturn.h`).** L'oracle `scu.inc`
+(`SCU_FromSH2_BusRW_DB` → `BBusRW_DB`) effectue **deux cycles 16 bits** pour
+toute lecture CPU du bus B, quelle que soit la largeur demandée : SCSP
+`2 × 24 = 48`, VDP1 `2 × 14 = 28`, VDP2 `2 × 20 = 40`. m0boy sous-facturait
+les lectures d'octets SCSP à 24 cycles et les lectures VDP2 à 19, sans coût
+VDP1 ; la boucle de décompression qui lit le flux compressé octet par octet
+dans la RAM son (`$25a…`) avançait donc trop vite (écart de 10 trames sur la
+fin du flux avant `0x138a`). Les coûts sont désormais les valeurs Saturnus
+pour les trois régions, toutes largeurs confondues, surcharge
+`DEEPEEL_SAT_BBUS_READ` conservée pour les diagnostics. Les écritures B-bus
+utilisent la même sémantique d'écriture postée que `write_finish_timestamp` /
+`MA_until` (`write_finish[2]` dans `SaturnState`).
+
+**Mesure après correction (profil matériel, sans décalage de pad).** Le flux
+de chargement reste calé sur les secteurs Saturnus jusqu'à `0x12c6`, puis le
+traitement final est environ **3 trames plus tardif** que Saturnus : le
+compteur de la tâche timeline `$060d35b8` repasse à 100 à la trame 1638 au
+lieu de 1635, et les tables CRAM basculent vers 1649–1650 au lieu de
+1645–1647. La boucle de copie `$06007200` a un coût moyen de ~87,6 cycles
+contre ~84,7 chez Saturnus (trace CPU des deux côtés, même chemin de
+branchement). La synchronisation complète jusqu'à 5000 trames n'est **pas**
+encore obtenue : les captures 2300/2500 montrent un décalage de jeu (saut et
+affichage décalés) malgré la correction du ralentissement et du sol. Piste
+restante : les ~3 cycles/tour d'écart de la boucle de décompression
+(ordonnancement des créneaux de branchement à retard / accès bus pendant le
+slot, à trancher avec la trace instruction par instruction des deux cœurs).
+
+#### 15 décembre 2026 — horloge de bus Saturnus : timestamps, parité FetchIF et limites
+
+Comparaison directe des traces instruction par instruction (`REF_MYTRACE` sur
+Saturnus, `DEEPEEL_SAT_STEPTRACE` sur m0boy) sur la boucle de décompression
+`060071fc..06007230` à la trame 528 :
+
+- Saturnus sépare `timestamp` CPU, `SH7095_mem_timestamp` (horloge de bus
+  partagée) et `MA_until` par CPU. Une lecture externe avance
+  `mem_timestamp` puis pose `MA_until = mem_timestamp + 1`; une écriture postée
+  ne pose `MA_until` que sur la fin de l'écriture **précédente**
+  (`write_finish_timestamp + 1`) et n'immobilise pas le CPU elle-même.
+- `FetchIF` (sans cache d'instruction) n'applique l'attente `MA_until` que
+  lorsque le bit 1 du compteur de programme est nul; aux autres adresses,
+  l'attente reste en suspens pour l'instruction suivante.
+- L'accès mémoire s'exécute après le `timestamp++` de base de l'instruction :
+  `mem_timestamp = max(mem_timestamp, timestamp_corps)`, avec
+  `timestamp_corps = timestamp_instruction + 1` (ou + attente appliquée).
+  Les expériences `bus_occupy`/`bus_write_charge` avec ce `+1` et la parité
+  `FetchIF` ramènent la boucle de décompression à **88 cycles constants**
+  (référence : 88) et alignent les événements `060ffc03` (descente à 0xff à la
+  trame 644) ainsi que les captures 1000/1400/1600 sur la référence.
+- En revanche, ce modèle déplace encore l'ordonnancement des tâches après la
+  trame 1600 : la référence entre dans le niveau avant 2000 alors que le
+  candidat matériel est déjà en jeu dès ~1960 et diverge à 2000/2300/2500.
+  Le compteur `060ffc03` (boucle de pompe `0600497c`) montre que les écritures
+  de reset de phase tombent encore sur des trames différentes (écart de 1 à
+  7 trames selon les phases).
+- Les interlocks de chargement SH-2 du profil matériel (`load_interlock`)
+  ajoutent des états absents de Saturnus; les retirer globalement casse
+  `test_saturn_native` et déplace le démarrage BIU/CD (premier Play à 428/1477
+  selon les variantes). Les essais n'ont donc pas été conservés dans l'arbre :
+  `sh2.c` est revenu à l'état de départ de la séance (cache direct, coût des
+  lectures B-bus à 48/28/40, `write_finish`), qui reste le seul état vérifié
+  sans régression fonctionnelle jusqu'à la trame 1600.
+
+**État vérifié.** Captures 1000/1400/1600 identiques à la référence Saturnus
+2.2.1 propre (`sat_refclean`, source de référence non patchée) pour l'état de
+départ; la synchro complète jusqu'à 5000 trames **n'est pas obtenue**. La
+divergence restante se situe dans l'ordonnancement des tâches de chargement
+entre 1600 et 2000, avant les entrées manuelles suivantes. Aucun commit ni push
+n'a été effectué ; `test_saturn_bus` et `test_saturn_native` échouent déjà sur
+l'état de départ (fixtures de timing obsolètes après les changements de bus).
+
+#### 15 décembre 2026 — fades VDP2 et transition de jeu (fin de séance)
+
+**Le « freeze » du titre et la transition trop rapide sont des fondus VDP2.**
+Les fondus vers le noir (titre) et vers le blanc (entrée en jeu) passent par les
+registres d'offset couleur VDP2 `$25F80110` (activation `0x7f`) et
+`$25F80114/$116/$118` (9 bits signés, pas de 4/trame en entrée et 8/trame en
+sortie chez Saturnus). Notre rendu `apply_color_offset()` est conforme ; l'écart
+vient du moment où le jeu déclenche/avance ces écritures : le fondu d'entrée du
+titre démarre ~12 trames trop tôt chez m0boy (offset `-248` dès la trame 914
+contre `-255` jusqu'à 924 puis `-248` à 926 chez Saturnus). Pendant la fenêtre
+où la référence est encore noire puis fond, l'image m0boy paraît donc figée.
+
+**Correctifs conservés (m0boy `sh2.c`).**
+- horodatage des accès mémoire dans les instructions de délai : la part
+  « branche » des états est chargée avant l'exécution du slot, pour que les
+  accès mémoire du slot voient le `timestamp` de Saturnus ;
+- pour les écritures Work RAM (haute et basse), `MA_until` est porté à
+  `timestamp_corps + 1` (`bus_write_wram_topic`), comme `MemWriteRT` ;
+- le profil garde le modèle d'horloge Saturnus issu de la séance (lectures
+  B-bus 48/28/40, parité `FetchIF`, écritures postées `write_finish`/`MA_until`)
+  et ne facture pas les `load_interlock` (absents de Saturnus).
+
+**Mesure après ces correctifs (rejeu 3810M, sans décalage de pad).**
+- le diary passe (1500 = intro Claris, 1600 identique à la référence) ;
+- le fondu du titre se rapproche : luminance 930 `4,3` contre `1,1` chez
+  Saturnus (avant : `6,4`), 950 `17,6` contre `11,4`, 990 `69,8` contre `69,9` ;
+- l'écran blanc de transition vers le jeu n'apparaît plus à la trame 1960
+  (luminance `38,8` contre `19,4` chez Saturnus, au lieu de `242` avant) ;
+- la boucle de copie rapide `060071fc..06007230` passe de 29 à **33 cycles**
+  (référence 36) ; il reste ~3 cycles/tour, dus pour partie à `MA_until` sur
+  cache-hit (`timestamp + 1`). L'ajout global de cette attente sur les lectures
+  Work RAM casse la navigation du diary (titre noir dès 1000) : il faudra le
+  combiner avec la sémantique complète de `FetchIF`/branches avant de le garder.
+
+**État.** La synchro complète jusqu'à 5000 trames n'est toujours **pas**
+obtenue ; la divergence résiduelle se situe dans la cadence des boucles de
+décompression/copie (33 contre 36 cycles) et décale les fondus et l'entrée en
+jeu. `test_saturn_bus` et `test_saturn_native` échouent sur l'état de travail
+(attentes de timing obsolètes/interlock désactivé pour le profil de rejeu).
+Aucun commit/push n'est effectué dans cette séance.
+
+**Correctif watch — gel de l'image pendant le fade (16 déc.).** Le gel observé
+vers la trame 915 n'était pas dans le rendu VDP2 ni dans le rejeu : à la
+trame 916 la résolution passe en 704 points de large, or `dp_fb_publish`
+(`src/gui/fbwatch.c`) refusait toute image au-delà de `DP_FB_MAX_W` (512) et la
+laissait tomber silencieusement. La tuile deepeel restait donc figée sur la
+dernière image 352×224 (noire, avant le fade) tandis que le rejeu et le
+compteur de la fenêtre restaient à ~915 ; la référence, elle, redimensionne
+les images haute résolution dans son flux. `dp_fb_publish` applique désormais
+le même sous-échantillonnage que `satref` (facteur 2 au-delà de
+`DP_MDRF_MAX_W`/`_H`), ce qui restaure les images du fade côté deepeel.
+Le rendu du fade lui-même était vérifié par captures : fondu d'entrée encore
+~10 trames en avance chez deepeel (trame 914 contre 926 chez Saturnus, hérité
+de l'avance du chargeur), fondu de sortie aligné à partir de 992.
