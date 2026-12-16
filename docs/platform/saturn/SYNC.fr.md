@@ -6634,3 +6634,24 @@ avant 8800 (le boss n'est pas touché). Divergence ouverte.
 `ctest` : dix tests échouent (`native_chain`, `saturn_sound_byte_0/1`,
 `saturn_hblank`, `saturn_native`, `saturn_slave`, `saturn_bus`, `saturn_cd`,
 `saturn_mode2`, `sh2_timing`), à l'identique avec et sans ce correctif.
+
+## 16 décembre 2026 — SF d'un INTBACK de statut et temps du 68000 son (0.596.4)
+
+Correctifs dans m0boy (fidélité réelle, donc hors patch de compatibilité).
+
+- **SMPC** : SF restait levé jusqu'à une phase vidéo fixe pour *tout* INTBACK. Le
+  BIOS, au démarrage, émet un INTBACK de statut (`IREG0=01`) et attend SF : deux
+  trames étaient perdues. Comme dans Saturnus (`smpc.cpp`), seul le relevé des
+  manettes avec optimisation temporelle (`IREG1` bit 1 à 0) retarde SF.
+- **68000 son** : le dépassement d'une tranche est reporté sur la suivante ; une
+  lecture en RAM son coûte 2 cycles de plus (6 cycles en lecture, 4 en écriture,
+  Saturnus) ; le décodeur de boucles d'attente ne facture plus ses propres
+  lectures.
+
+Observé sur NiGHTS (outil, pas matériel) : l'appui sur Start de la trame 706 est
+pris en compte et le compteur de jeu du candidat suit la référence jusqu'à la
+trame 8514 (écart de 0 ou 2 selon le point de capture). À la trame 8515 la
+référence perd une trame de jeu et pas le candidat ; le boss n'est alors pas
+touché et le niveau 2 n'est pas atteint. Divergence ouverte.
+
+`ctest` : les mêmes dix échecs qu'en 0.596.3, aucun nouveau.
