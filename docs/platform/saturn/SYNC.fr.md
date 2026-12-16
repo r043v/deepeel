@@ -6672,3 +6672,19 @@ jeu le fait à la trame 708 (`1080 4ddf ff80 0113`).
 - La divergence ouverte reste celle de 0.596.4. Pour la voir, comparer les
   *incréments* du compteur `060FFC0C` trame par trame : le jeu avance de 2 toutes
   les 2 trames, et un écart de compteur de 2 masque une trame perdue.
+
+### Reprise du même jour : ce que l'essai `Play` corrige et ne corrige pas
+
+Mesures sur 1 600 trames, essai appliqué puis retiré.
+
+- Débuts de lecture CD : à une trame près jusqu'à la trame 1192 (sans
+  l'essai, le candidat a jusqu'à deux trames d'avance dès la trame 752).
+  Le `Play` répété de la trame 708 explique une des deux trames.
+- Compteur de jeu `060ffc0c` : identique de 922 à 973 (sans l'essai, une
+  trame d'avance une fois sur deux).
+- Restent : des écarts d'une ou deux trames aux attentes de 1044 et 1196,
+  puis la référence s'arrête de 1363 à 1375 et le candidat non (+5 sur le
+  compteur à partir de 1376). La cause de cet arrêt n'est pas identifiée.
+
+La correction reste hors du cœur tant que ce second écart n'est pas compris :
+seule, elle donne un film complet moins bon.
