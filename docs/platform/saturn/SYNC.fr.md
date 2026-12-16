@@ -6796,5 +6796,7 @@ Mesures sur les traces d'instructions (observations de l'outil) :
   dès le début de la trame, dans la boucle `06007000-06007300` qui traite les données lues : le nombre
   d'itérations diffère (`06007240` : 609 passages contre 507 ; `060071fc` : 4 612 contre 4 138).
 
-Piste suivante : vérifier que les données traitées à la trame 1721 sont les mêmes des deux côtés (WRAM
-avant la trame), puis l'entrée de cette boucle.
+Comparaison de WRAM haute avec la référence (`deepeel desync`) : la zone `060991cd-06099f0f`
+(2 986 octets) diffère à la seule trame 1720 et redevient identique à la trame 1721. Une copie n'est donc
+pas au même point à la fin de la trame 1720. Piste suivante : identifier qui écrit cette zone (SCU DMA ou
+CPU) à la trame 1720 et dater son début et sa fin des deux côtés.
