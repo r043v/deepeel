@@ -190,6 +190,22 @@ int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     return f >= last;
 }
 
+// Generic processing-stall report: the core's `processing` callback flags a unit that crossed a frame
+// boundary or was restarted/invalidated; report it without inspecting any platform-specific hardware.
+static void proc_event_report(void *user, const DpProcEvent *ev)
+{
+    (void)user;
+    if (!ev->stall) return;
+    if (ev->phase == DP_PROC_BUSY && ev->frame != ev->start_frame + 1) return;
+    static const char *const phases[] = { "?", "start", "busy", "done", "invalid", "restart" };
+    const char *ph = ev->phase < sizeof phases / sizeof phases[0] ? phases[ev->phase] : "?";
+    fprintf(stderr, "deepeel: processing stall [%s] phase=%s frame=%llu start=%llu cmd=%03x commands=%llu cost=%llu pixels=%llu host_us=%.1f span_us=%.1f\n",
+            ev->unit ? ev->unit : "?", ph, (unsigned long long)ev->frame,
+            (unsigned long long)ev->start_frame, ev->command,
+            (unsigned long long)ev->commands, (unsigned long long)ev->cost,
+            (unsigned long long)ev->pixels, ev->host_us, ev->span_us);
+}
+
 // the TAS main replay's flight recorder: configuration from the kernel config, then DEEPEEL_FLIGHT_* / DEEPEEL_DIVERGE_* variables
 static void flight_sigusr1(int sig) { (void)sig; dp_flight_global_request_dump(); }
 int core_ref_configured(void) { return dp_fb_ref_configured ? dp_fb_ref_configured() : 0; }
@@ -231,6 +247,7 @@ DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_c
         flight = dp_flight_create(&fc, m);
         if (flight) signal(SIGUSR1, flight_sigusr1);
     }
+    if (m->processing) m->processing(m, proc_event_report, flight);
     return flight;
 }
 

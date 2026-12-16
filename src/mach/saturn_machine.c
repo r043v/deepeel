@@ -18,6 +18,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef DP_HAS_GUI
 #include <SDL.h>
@@ -56,6 +57,8 @@ typedef struct {
     const DpSaturnPad *pads;
     unsigned pad_count;
     const DpObservers *observers;
+    void (*processing_cb)(void *user, const DpProcEvent *);
+    void *processing_user;
     SaturnCapturePicture *capture_picture;
     int omit_capture_image, fast_playback;
     struct SatDm *dm;   // capture scratch (see saturn_declare)
@@ -81,6 +84,21 @@ typedef struct {
     _Atomic uint32_t coverage_storage[2048];
     _Atomic uint32_t *coverage_words;
 } DpSaturn;
+
+static uint64_t host_mono_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static int frame_debug(void)
+{
+    static int on = -1;
+    if (on < 0) on = getenv("DEEPEEL_SAT_FRAMEDBG") != NULL ||
+                   (getenv("DEEPEEL_SAT_VDPDBG") && atoi(getenv("DEEPEEL_SAT_VDPDBG")) > 0);
+    return on;
+}
 
 static int64_t ram_index(DpMachine *m, uint32_t addr)
 {
@@ -740,14 +758,28 @@ static void select_video(DpSaturn *s)
 
 static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *height)
 {
+    const int timed = frame_debug();
+    const uint64_t start = timed ? host_mono_ns() : 0;
+    int ok;
 #ifdef DP_HAS_SATURN_VULKAN
     select_video(s);
     if (s->video) {
-        if (saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) return 0;
+        if (saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) {
+            ok = 0;
+            goto out;
+        }
         close_video_after_error(s);
     }
 #endif
-    return saturn_render(&s->runtime, argb, width, height);
+    ok = saturn_render(&s->runtime, argb, width, height);
+#ifdef DP_HAS_SATURN_VULKAN
+out:
+#endif
+    if (timed)
+        fprintf(stderr, "frametime f=%llu phase=render us=%.1f\n",
+                (unsigned long long)s->runtime.state.frame,
+                (double)(host_mono_ns() - start) / 1000.0);
+    return ok;
 }
 
 // Capture declaration.  The logs and the picture are views over buffers the machine refreshes when (and only when) the domain is wanted;
@@ -1144,18 +1176,32 @@ static int advance_frame(DpMachine *m, int draw)
 {
     (void)draw;
     DpSaturn *s = m->impl;
+    const int timed = frame_debug();
+    const uint64_t start = timed ? host_mono_ns() : 0;
     if (!step_playback_frame(s)) {
         const SaturnCpu *cpu = &s->runtime.state.cpu;
         if (!s->runtime.bios && !s->bios_profile)
             dp_dsy_sh2_stop(stderr, cpu->pc, cpu->pr, cpu->r[4]);
         return 0;
     }
+    if (timed)
+        fprintf(stderr, "frametime f=%llu phase=advance us=%.1f\n",
+                (unsigned long long)frame(m), (double)(host_mono_ns() - start) / 1000.0);
     {   // DEEPEEL_SAT_WRAMDUMP=FILE with DEEPEEL_SAT_WRAMDUMP_FRAME=N: raw work RAM (LWRAM then HWRAM) and slave pc at frame N (diagnostic)
         const char *wf = getenv("DEEPEEL_SAT_WRAMDUMP");
         if (wf && getenv("DEEPEEL_SAT_WRAMDUMP_FRAME") && frame(m) == (uint64_t)atol(getenv("DEEPEEL_SAT_WRAMDUMP_FRAME"))) {
             const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
             FILE *o = fopen(wf, "wb"); if (o) { fwrite(hw->wram, 1, sizeof hw->wram, o); fclose(o); }
             fprintf(stderr, "dump f%llu master pc=%08x pr=%08x slave pc=%08x pr=%08x stop=%d/%d\n", (unsigned long long)frame(m), (unsigned)hw->cpu.pc, (unsigned)hw->cpu.pr, (unsigned)hw->slave.cpu.pc, (unsigned)hw->slave.cpu.pr, (int)hw->cpu.stop, (int)hw->slave.cpu.stop);
+            if (getenv("DEEPEEL_SAT_CACHEDUMP")) {
+                FILE *cf = fopen(getenv("DEEPEEL_SAT_CACHEDUMP"), "wb");
+                if (cf) {
+                    fwrite(&hw->cache[0], 1, sizeof hw->cache[0], cf);
+                    fwrite(&hw->cache[1], 1, sizeof hw->cache[1], cf);
+                    fwrite(hw->onchip + 0x92, 1, 1, cf); fwrite(hw->slave.onchip + 0x92, 1, 1, cf);
+                    fclose(cf);
+                }
+            }
         }
     }
     static int pc_trace = -1;   // DEEPEEL_SAT_PC=N: the master SH-2 PC at the end of every N-th frame (diagnostic)
@@ -1415,6 +1461,79 @@ static void observe(DpMachine *m, const DpObservers *obs, void *user)
     s->user = user;
 }
 
+static void saturn_proc_event(void *context, const SaturnProcEvent *ev)
+{
+    DpSaturn *s = context;
+    static int dbg = -1;
+    if (dbg < 0) dbg = getenv("DEEPEEL_SAT_VDPDBG") ? atoi(getenv("DEEPEEL_SAT_VDPDBG")) : 0;
+    if (dbg && ev->unit == SATURN_PROC_VDP1) {
+        if (ev->phase == SATURN_PROC_START) {
+            if (dbg >= 2)
+                fprintf(stderr, "vdp1 start f=%llu phase=%u cyc=%llu fb=%u\n",
+                        (unsigned long long)ev->frame, (unsigned)s->runtime.state.video_phase,
+                        (unsigned long long)s->runtime.state.cycles, (unsigned)s->runtime.state.vdp1_draw_fb);
+        } else if (ev->phase == SATURN_PROC_BUSY)
+            fprintf(stderr, "vdp1 busy f=%llu start=%llu cur=%03x credit=%d cmds=%llu cost=%llu drawn=%llu span_us=%.1f cpu_us=%.1f\n",
+                    (unsigned long long)ev->frame, (unsigned long long)ev->start_frame,
+                    (unsigned)ev->command, (int)s->runtime.state.vdp1_credit,
+                    (unsigned long long)ev->commands, (unsigned long long)ev->cost,
+                    (unsigned long long)ev->pixels, ev->span_us, ev->host_us);
+        else if (ev->phase == SATURN_PROC_RESTART)
+            fprintf(stderr, "vdp1 restart f=%llu prev_start=%llu cmds=%llu cost=%llu drawn=%llu last=%03x span_us=%.1f cpu_us=%.1f\n",
+                    (unsigned long long)ev->frame, (unsigned long long)ev->start_frame,
+                    (unsigned long long)ev->commands, (unsigned long long)ev->cost,
+                    (unsigned long long)ev->pixels, ev->command, ev->span_us, ev->host_us);
+        else if (ev->phase == SATURN_PROC_INVALID)
+            fprintf(stderr, "vdp1 invalid f=%llu start=%llu cmds=%llu cost=%llu drawn=%llu last=%03x span_us=%.1f cpu_us=%.1f\n",
+                    (unsigned long long)ev->frame, (unsigned long long)ev->start_frame,
+                    (unsigned long long)ev->commands, (unsigned long long)ev->cost,
+                    (unsigned long long)ev->pixels, ev->command, ev->span_us, ev->host_us);
+        else if (ev->phase == SATURN_PROC_DONE)
+            fprintf(stderr, "vdp1 end f=%llu start=%llu cmds=%llu cost=%llu drawn=%llu last=%03x span_us=%.1f cpu_us=%.1f\n",
+                    (unsigned long long)ev->frame, (unsigned long long)ev->start_frame,
+                    (unsigned long long)ev->commands, (unsigned long long)ev->cost,
+                    (unsigned long long)ev->pixels, ev->command, ev->span_us, ev->host_us);
+    }
+    if (dbg && ev->stall && !(ev->phase == SATURN_PROC_BUSY && ev->frame != ev->start_frame + 1)) {
+        fprintf(stderr, "%s abnormal blit f=%llu phase=%s us=%.1f span_us=%.1f commands=%llu cost=%llu pixels=%llu cmd=%03x\n",
+                ev->unit == SATURN_PROC_VDP1 ? "vdp1" : "vdp2", (unsigned long long)ev->frame,
+                ev->phase == SATURN_PROC_BUSY ? "busy" : ev->phase == SATURN_PROC_RESTART ? "restart" :
+                ev->phase == SATURN_PROC_INVALID ? "invalid" : ev->phase == SATURN_PROC_DONE ? "done" : "start",
+                ev->host_us, ev->span_us, (unsigned long long)ev->commands,
+                (unsigned long long)ev->cost, (unsigned long long)ev->pixels, ev->command);
+    }
+    if (dbg && ev->unit == SATURN_PROC_VDP2) {
+        const uint8_t *r = s->runtime.state.vdp2_regs;
+#define SAT_R16(o) ((unsigned)(r[(o)] << 8 | r[(o) + 1]))
+        fprintf(stderr, "vdp2 f=%llu mode=%ux%u us=%.1f tvm=%04x bgon=%04x chctla=%04x chctlb=%04x pnc=%04x,%04x,%04x,%04x plsz=%04x prina=%04x prinb=%04x prinr=%04x ccctl=%04x wctl=%04x,%04x,%04x,%04x,%04x rpmd=%04x\n",
+                (unsigned long long)ev->frame, (unsigned)(ev->command >> 16),
+                (unsigned)(ev->command & 0xffff), ev->span_us,
+                SAT_R16(0x00), SAT_R16(0x20), SAT_R16(0x28), SAT_R16(0x2a),
+                SAT_R16(0x30), SAT_R16(0x32), SAT_R16(0x34), SAT_R16(0x36), SAT_R16(0x3a),
+                SAT_R16(0xf8), SAT_R16(0xfa), SAT_R16(0xfc), SAT_R16(0xec),
+                SAT_R16(0xd0), SAT_R16(0xd2), SAT_R16(0xd4), SAT_R16(0xd6), SAT_R16(0xd8), SAT_R16(0xb0));
+#undef SAT_R16
+    }
+    if (s->processing_cb) {
+        const DpProcEvent out = {
+            .unit = ev->unit == SATURN_PROC_VDP1 ? "vdp1" : "vdp2",
+            .phase = (uint8_t)ev->phase, .stall = ev->stall, .command = ev->command,
+            .frame = ev->frame, .start_frame = ev->start_frame, .commands = ev->commands,
+            .cost = ev->cost, .pixels = ev->pixels, .host_us = ev->host_us, .span_us = ev->span_us,
+        };
+        s->processing_cb(s->processing_user, &out);
+    }
+}
+
+static void processing(DpMachine *m, void (*fn)(void *user, const DpProcEvent *), void *user)
+{
+    DpSaturn *s = m->impl;
+    s->processing_cb = fn;
+    s->processing_user = user;
+    s->runtime.processing = fn ? saturn_proc_event : NULL;
+    s->runtime.processing_user = fn ? s : NULL;
+}
+
 static void close_machine(DpMachine *m)
 {
     DpSaturn *s = m->impl;
@@ -1605,7 +1724,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .state_bytes = bytes, .save = save, .load = load, .rom_index = rom_index,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
-        .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .frame = frame, .watch = watch_picture, .render = render_picture,
+        .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,
         .input_bits = 0x1FFFu, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };

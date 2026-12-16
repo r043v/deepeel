@@ -322,6 +322,19 @@ struct DpDsyWriter;
 enum { DP_EV_IRQ = 1, DP_EV_DMA, DP_EV_BANK, DP_EV_REG };
 typedef struct DpEvent { uint32_t clock; uint16_t kind, arg; uint32_t pc, value; } DpEvent;
 typedef struct DpDomain { const char *name; const uint8_t *data; uint32_t len; } DpDomain;
+// Optional processing report: a machine unit (VDP command chain, blitter, DSP...) announces progress
+// and host time so generic layers (desync, watch, flight recorder) can flag stalls without knowing the
+// hardware.  `unit` is platform-defined; `stall` is set by the core when processing crossed a frame
+// boundary or an unfinished/invalid job was restarted.
+enum { DP_PROC_START = 1, DP_PROC_BUSY, DP_PROC_DONE, DP_PROC_INVALID, DP_PROC_RESTART };
+typedef struct DpProcEvent {
+    const char *unit;
+    uint8_t phase, stall;
+    uint32_t command;
+    uint64_t frame, start_frame;
+    uint64_t commands, cost, pixels;
+    double host_us, span_us;
+} DpProcEvent;
 
 struct DpMachine {
     const char *name;                      // "gb", "sms", "nes", ...
@@ -464,6 +477,8 @@ struct DpMachine {
     /* optional: takes the stereo 44.1 kHz int16 frames produced since the last call (at most max_frames); returns the frame count (watch sound) */
     unsigned (*audio_read)(struct DpMachine *, int16_t *stereo, unsigned max_frames);
     void (*observe)(struct DpMachine *, const DpObservers *, void *user);
+    // Optional processing-report sink declared by the core; NULL when the machine has no such unit.
+    void (*processing)(struct DpMachine *, void (*fn)(void *user, const DpProcEvent *), void *user);
     int observed_fetch; // coverage comes from bus fetches, including coprocessors
     int (*ctx_components)(struct DpMachine *, const DpCtxComp **out);   // count
     // C11: hash of the DP_CC_REG components (CPU registers, mapper state; no clocks, no RAM).  With the RAM pages a section reads
