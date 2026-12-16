@@ -6739,3 +6739,43 @@ La source précise des avances reste à trouver (copies des données CD, accès 
 bus A/B et contention DMA sont les pistes non mesurées). Pour les horodatages,
 comparer les intervalles entre commandes CD, pas des sommes par région : les
 paires à délai groupées de la trace m0boy faussent les découpages fins.
+
+## 16 décembre 2026 — arrêt du bus par DMA et temps des DMA du SCU DSP (0.597.0)
+
+Deux coûts manquaient dans m0boy. Ils sont mesurés contre Saturnus et appliqués
+directement au runtime.
+
+- **DMA SCU depuis ou vers la WRAM haute** : les deux SH-2 sont arrêtés pendant
+  le transfert (`bus_halt`), au coût par mot du bus visé. Un DMA de 368 644
+  octets arrête 184 322 cycles (référence : environ 184 345).
+- **DMA du SCU DSP** : chaque accès aux bus A et B occupe le DSP (13 cycles par
+  mot vers la RAM son). Le BIOS attend le DSP (`PPAF` bit 16) environ 472 000
+  cycles dans la référence, 14 000 auparavant dans m0boy.
+- **`SF` d'un `INTBACK` optimisé en temps** : une commande émise après le balayage
+  et avant le VBlank-IN suivant n'attend plus une trame entière.
+
+Résultat sur le film NiGHTS (octet d'état `060ffc00`, référence disponible
+jusqu'à 10997) :
+
+| État | Référence | 0.597.0 |
+|---|---:|---:|
+| `00`, fin du deuxième chargement | 1496 | 1497 |
+| `01` | 2011 | 2011 |
+| `00`, troisième chargement | 8208 | 8209 |
+| `01` | 8513 | 8515 |
+| `0d` | 9784 | absent |
+| `02` | 10163 | 10163 |
+| `03` | 10340 | 10342 |
+| `00` | 10834 | absent |
+
+Le chargement de la trame 8207 dure 308 trames des deux côtés (306 avant) et la
+rupture à 8513 a disparu. Restent `0d` et le dernier `00` : le candidat garde un
+décalage d'une à deux trames (chargements démarrés à 1037, 1496 et 8208), donc
+les entrées d'une seule trame du film ne tombent pas au même point de la boucle
+de jeu. La signification des états n'est pas établie : l'arrivée au niveau 2
+n'est pas vérifiée.
+
+Les essais `Play` pendant recherche et `INTBACK` optimisé en temps, refaits sur
+cette base, restent écartés : seuls, ils font diverger le film vers 3706 ;
+ensemble, les chargements de 923 et 1036 deviennent exacts, mais celui de 1495
+dure 516 trames au lieu de 518 et le troisième chargement n'arrive pas.
