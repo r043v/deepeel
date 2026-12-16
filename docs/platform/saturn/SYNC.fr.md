@@ -6790,13 +6790,18 @@ sont établis. **Ne pas comparer des intervalles à partir de ces journaux** ; u
 
 Mesures sur les traces d'instructions (observations de l'outil) :
 
-- point de code `0606c010`, trames 1036 à 1720 : les deux côtés restent à environ ±2 000 cycles ;
 - trames 1540 à 1549, 183 points de passage : écart final inférieur à 140 cycles ;
-- trame 1721 : le candidat atteint le code hors flux environ 90 000 cycles avant la référence. L'écart naît
-  dès le début de la trame, dans la boucle `06007000-06007300` qui traite les données lues : le nombre
-  d'itérations diffère (`06007240` : 609 passages contre 507 ; `060071fc` : 4 612 contre 4 138).
+- appels isolés de `06006f62` (hors rafale) : le candidat est en avance de 46 000 à 51 000 cycles aux
+  trames 1642 à 1650, d'environ 83 000 à la trame 1709, puis les rafales des trames 1715 à 1719 commencent
+  avec 88 000 cycles d'avance. L'écart n'est donc pas né en 1721 ;
+- trames 1715 à 1719 : les deux côtés traitent le même lot (331 et 332 appels), réparti différemment entre
+  les trames ;
+- la zone `060991cd-06099f0f` (2 986 octets, écrite par le CPU en `06007074`) diffère à la seule trame 1720 :
+  c'est la même avance vue dans la WRAM.
 
-Comparaison de WRAM haute avec la référence (`deepeel desync`) : la zone `060991cd-06099f0f`
-(2 986 octets) diffère à la seule trame 1720 et redevient identique à la trame 1721. Une copie n'est donc
-pas au même point à la fin de la trame 1720. Piste suivante : identifier qui écrit cette zone (SCU DMA ou
-CPU) à la trame 1720 et dater son début et sa fin des deux côtés.
+**Piège de mesure :** apparier chaque passage au passage le plus proche borne l'écart à la moitié de leur
+espacement. Sur un code qui repasse tous les 4 600 cycles, un « écart de ±2 000 cycles » ne prouve rien ;
+apparier par rang, à partir d'un évènement isolé.
+
+Piste suivante : comparer par rang les appels isolés depuis un point où les deux côtés coïncident (avant la
+trame 1642), et chercher la première attente dont la sortie diffère.
