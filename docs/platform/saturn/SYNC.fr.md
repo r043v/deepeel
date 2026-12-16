@@ -6688,3 +6688,28 @@ Mesures sur 1 600 trames, essai appliqué puis retiré.
 
 La correction reste hors du cœur tant que ce second écart n'est pas compris :
 seule, elle donne un film complet moins bon.
+
+## 16 décembre 2026 — lecture `INTBACK` optimisée en temps : essai non retenu
+
+Cause établie d'un retard d'une trame sur chaque appui. Avec la lecture
+optimisée (`IREG1` bit 1 à 0, celle de NiGHTS), Saturnus balaie les ports tard
+dans la trame (relâche de SF à la phase 388 268) et publie alors le rapport et
+l'interruption ; le cœur publie au mauvais moment. L'essai échantillonne et
+publie à cette phase : sur 1 500 trames, les appuis vus par le jeu
+(`060ffc4c`) tombent aux mêmes trames que la référence, sauf un relâchement ;
+jusqu'à 8300 ils concordent à deux trames près.
+
+Comparaison de la suite des états du jeu (octet `060ffc00`), qui est le bon
+critère : le compteur `060ffc0c` seul reste proche alors que le jeu a déjà
+pris un autre chemin.
+
+| Variante | États concordants avec la référence |
+|---|---|
+| 0.596.4 (commitée) | jusqu'à 8513 ; l'état 13 attendu à 9784 manque |
+| `INTBACK` seul | jusqu'à 1496 (candidat à 3706) |
+| `INTBACK` + `Play` | jusqu'à 2011 ; le changement attendu à 8208 manque |
+
+Aucune variante n'est donc meilleure sur le film entier : **non retenue**. Le
+patch combiné est dans `output/nights/intback-play-trial.patch` (hors dépôt).
+Ce qui reste à expliquer est la phase de la boucle de jeu à 30 images/s
+(premiers écarts de compteur à la trame 974), liée au temps CPU et CD.
