@@ -6779,3 +6779,12 @@ Les essais `Play` pendant recherche et `INTBACK` optimisé en temps, refaits sur
 cette base, restent écartés : seuls, ils font diverger le film vers 3706 ;
 ensemble, les chargements de 923 et 1036 deviennent exacts, mais celui de 1495
 dure 516 trames au lieu de 518 et le troisième chargement n'arrive pas.
+
+### Chargement de 1495 : où part l'avance
+
+Temps entre `Play` successifs (journaux CD des deux côtés, trames 1496 à 1959) :
+les segments diffèrent de moins de 52 000 cycles, sauf 1715→1721 (−170 000, le
+candidat émet en plus un `11 FFFFFF`) et 1826→1959 (−152 000). Le cumul est
+d'environ −270 000 cycles, soit un demi-trame : la reprise de la boucle à
+30 images/s le transforme en trames entières. Aucune cause unique n'est visible
+à ce niveau ; il faut une comparaison instruction par instruction.
