@@ -6782,18 +6782,19 @@ dure 516 trames au lieu de 518 et le troisième chargement n'arrive pas.
 
 ### Chargement de 1495 : où part l'avance
 
-Temps entre `Play` successifs (journaux CD des deux côtés, trames 1496 à 1959) :
-les segments diffèrent de moins de 52 000 cycles, sauf 1715→1721 (−170 000, le
-candidat émet en plus un `11 FFFFFF`) et 1826→1959 (−152 000). Le cumul est
-d'environ −270 000 cycles, soit un demi-trame : la reprise de la boucle à
-30 images/s le transforme en trames entières. Aucune cause unique n'est visible
-à ce niveau ; il faut une comparaison instruction par instruction.
+**Correction (16 décembre) :** la première analyse de cette section, fondée sur les journaux CD, était
+fausse. La date `t=` des lignes `cdw` de la référence dérive d'environ 0,1 % par rapport à la trace
+d'instructions : ni l'avance cumulée de 270 000 cycles ni un code de chargement « 0,11 % plus rapide » ne
+sont établis. **Ne pas comparer des intervalles à partir de ces journaux** ; utiliser `REF_INSTR` /
+`DEEPEEL_SAT_INSTR` filtrés sur un même point de code.
 
-**Le lecteur CD est hors de cause** (mesure de l'outil, trames 1507 à 1612, 170 secteurs) : la période
-d'un secteur est la même des deux côtés (190 909 cycles), et les 46 lots de secteurs tombent sur les mêmes
-trames. Pourtant le candidat parcourt l'intervalle en 49,997 M cycles contre 50,052 M (−0,11 %) : la boucle
-de chargement est limitée par le code du jeu, pas par le disque. Autres intervalles mesurés : −0,04 %
-(1103-1191), −0,11 % (1660-1683), +0,18 % (1725-1811). Une agrégation des cycles par instruction sur les
-trames 1540 à 1549 ne fait ressortir aucune instruction mal chronométrée : les boucles d'attente absorbent
-l'écart. Trouver ce 0,1 % demande une comparaison bornée par des points de passage du code de chargement
-(même entrée, même sortie, cycles entre les deux), pas des totaux par trame.
+Mesures sur les traces d'instructions (observations de l'outil) :
+
+- point de code `0606c010`, trames 1036 à 1720 : les deux côtés restent à environ ±2 000 cycles ;
+- trames 1540 à 1549, 183 points de passage : écart final inférieur à 140 cycles ;
+- trame 1721 : le candidat atteint le code hors flux environ 90 000 cycles avant la référence. L'écart naît
+  dès le début de la trame, dans la boucle `06007000-06007300` qui traite les données lues : le nombre
+  d'itérations diffère (`06007240` : 609 passages contre 507 ; `060071fc` : 4 612 contre 4 138).
+
+Piste suivante : vérifier que les données traitées à la trame 1721 sont les mêmes des deux côtés (WRAM
+avant la trame), puis l'entrée de cette boucle.
