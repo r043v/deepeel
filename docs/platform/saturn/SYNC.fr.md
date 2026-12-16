@@ -6803,5 +6803,16 @@ Mesures sur les traces d'instructions (observations de l'outil) :
 espacement. Sur un code qui repasse tous les 4 600 cycles, un « écart de ±2 000 cycles » ne prouve rien ;
 apparier par rang, à partir d'un évènement isolé.
 
-Piste suivante : comparer par rang les appels isolés depuis un point où les deux côtés coïncident (avant la
-trame 1642), et chercher la première attente dont la sortie diffère.
+**Comparaison par rang (mesures de l'outil).** Le début de rafale de `06006f62` montre une avance qui croît
+régulièrement : 6 000 cycles à la trame 1504, 68 000 à la trame 1634 (environ 500 par trame), remise à zéro
+quand le jeu se resynchronise. Sur les trames 1554 à 1558 :
+
+- à travail égal (k-ième itération de `06007110`, 504 itérations des deux côtés), les deux côtés restent à
+  moins de 800 cycles sur 500 000, sans accumulation ;
+- l'intervalle entre deux rafales diffère de 1 870 cycles : environ 1 000 pendant une interruption de la
+  boucle, 864 dans la fin d'intervalle, où la référence paie un VBlank (818 cycles) dans la temporisation
+  `0606c9e0` que le candidat a déjà terminée. Ce second terme est un effet de l'avance, pas sa cause ;
+- durée de trame, phase du VBlank et coût par interruption : identiques à quelques dizaines de cycles.
+
+La cause de la dérive n'est pas attribuée. Piste suivante : le même découpage sur les ~1 000 cycles de
+l'interruption de la boucle, puis sur une dizaine d'intervalles pour voir si le terme se répète.
