@@ -633,7 +633,7 @@ static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
 {
     DpSaturn *s = user;
     if (!s->video) return 0;
-    if (saturn_vulkan_draw_vdp1(s->video, vram, buffer)) return 1;
+    if (saturn_vulkan_draw_vdp1(s->video, vram, buffer, s->runtime.state.vdp1_regs[3] & 0x10)) return 1;
     s->runtime.draw_vdp1 = NULL;
     fprintf(stderr, "Saturn VDP1: Vulkan draw failed, using software\n");
     return 0;

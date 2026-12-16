@@ -6610,3 +6610,10 @@ propageait ensuite de copie arrière en copie arrière.
 
 Méthode : `desync --domain vdp1` pour dater l'écart, `DEEPEEL_SAT_WATCHW` sur
 l'octet de sortie puis sur les variables du décompresseur. Test : `saturn_cache`.
+
+### VDP1 : High Speed Shrink (0.596.2)
+
+m0boy ignorait PMOD bit 12. Il est maintenant rendu par le CPU et par
+`vdp1.comp` (manuel VDP1, `DrawLine` de Saturnus). À la trame 2181, les deux
+rendus sont identiques. Reste ouvert : hors HSS, les end codes des texels sautés
+par la réduction ne sont pas comptés (Saturnus les lit tous).

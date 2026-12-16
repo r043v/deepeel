@@ -279,7 +279,7 @@ static int compare_vdp1(SaturnVulkan *v, const char *name)
     static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
     const unsigned buffer = saturn.state.vdp1_draw_fb ^ 1u;
     const uint8_t *visible = saturn.state.framebuffer[buffer];
-    if (saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer) &&
+    if (saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, saturn.state.vdp1_regs[3] & 0x10) &&
         compare(v, name, NULL) &&
         saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
         !memcmp(framebuffer, visible, sizeof framebuffer)) return 1;
@@ -497,6 +497,17 @@ int main(void)
     command_word(0x40 + 4, 0x5a4);
     draw_and_flip();
     ok &= compare_vdp1(v, "slanted texture spans with end codes disabled");
+    // High speed shrink: rows shorter than the 16-dot texture read the even or the odd columns (FBCR EOS).
+    static const unsigned small[] = { 2, 1, 9, 2, 8, 12, 2, 11 };
+    command_word(0x40 + 4, 0x15a4);
+    for (unsigned i = 0; i < 8; ++i) command_word(0x40 + 12 + i * 2, small[i]);
+    for (unsigned eos = 0; eos < 2; ++eos) {
+        saturn.state.vdp1_regs[3] = eos ? 0x10 : 0;
+        memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
+        draw_and_flip();
+        ok &= compare_vdp1(v, eos ? "high speed shrink, odd columns" : "high speed shrink, even columns");
+    }
+    saturn.state.vdp1_regs[3] = 0;
     // Collapse both edges to a single diagonal span, then reverse it.
     // The first step also covers (11,10) or (49,48), respectively.
     for (unsigned reverse = 0; reverse < 2; ++reverse) {
