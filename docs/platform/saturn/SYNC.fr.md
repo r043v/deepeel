@@ -6617,3 +6617,20 @@ m0boy ignorait PMOD bit 12. Il est maintenant rendu par le CPU et par
 `vdp1.comp` (manuel VDP1, `DrawLine` de Saturnus). À la trame 2181, les deux
 rendus sont identiques. Reste ouvert : hors HSS, les end codes des texels sautés
 par la réduction ne sont pas comptés (Saturnus les lit tous).
+
+## 16 décembre 2026 — le résultat dépendait du découpage des ticks (0.596.3)
+
+Une sonde de diagnostic (`DEEPEEL_SAT_WATCHW`, etc.) coupe les chemins rapides ;
+le comportement émulé changeait alors, et les conclusions tirées des sondes
+étaient faussées. Trois échéances manquaient au calcul du lot
+(`cycles_to_event`) : le DMAC SH-2, le DSP SCU et la marche VDP1 (IRQ de fin de
+tracé livrée 24 cycles trop tard à la trame 513). La marche VDP1 est désormais
+un événement (`max(263, -crédit)` cycles après la précédente, comme Saturnus).
+
+Vérifié sur NiGHTS : work RAM identique avec et sans sonde sur 11 500 trames.
+Le candidat suit la référence jusqu'à la trame 8600 au moins (boss) ; il diverge
+avant 8800 (le boss n'est pas touché). Divergence ouverte.
+
+`ctest` : dix tests échouent (`native_chain`, `saturn_sound_byte_0/1`,
+`saturn_hblank`, `saturn_native`, `saturn_slave`, `saturn_bus`, `saturn_cd`,
+`saturn_mode2`, `sh2_timing`), à l'identique avec et sans ce correctif.
