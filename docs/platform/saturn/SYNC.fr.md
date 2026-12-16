@@ -6594,3 +6594,19 @@ Comparaison Saturnus / m0boy sur les trames 1 à 1500, six domaines :
 Non comparés : registres SH-2, VDP1/VDP2 et SCU, que `satref` n'envoie pas.
 Le candidat ne déclare que des évènements IRQ (pas de DMA ni de banque).
 
+### Herbe du sol : ligne de cache périmée (0.596.1)
+
+Tirets crème sur l'herbe à la trame 2181, identiques en rendu logiciel et Vulkan.
+La cause est en amont du VDP1 : à la trame 1962 du film, le décompresseur
+(`$06007000`, sortie directe en VRAM VDP1) relit `05c68b3f` et obtient `e0`,
+ancien contenu de l'adresse, au lieu du `dd` qu'il venait d'y écrire. m0boy ne
+mettait à jour la ligne de cache du SH-2 que pour les écritures en work RAM ; le
+SH7604 le fait pour toute écriture à travers une adresse cachée. L'erreur se
+propageait ensuite de copie arrière en copie arrière.
+
+| VRAM VDP1 `0x60000–0x7cf00`, trame 2000, contre Saturnus | avant | après |
+|---|---:|---:|
+| octets différents | 1894 | 0 |
+
+Méthode : `desync --domain vdp1` pour dater l'écart, `DEEPEEL_SAT_WATCHW` sur
+l'octet de sortie puis sur les variables du décompresseur. Test : `saturn_cache`.

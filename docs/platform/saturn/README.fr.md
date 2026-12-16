@@ -44,7 +44,7 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 | SMPC | commandes, INTBACK, SF (388 268), RTC | automate complet non modélisé |
 | CD block | dispatch 84 horloges CDB + avance du bus, HIRQ secondaires différés, CD-DA à 75 secteurs/s, fin de lecture | modèle repris de Saturnus (`cdb.cpp`), actif aussi dans le profil matériel |
 | DMA / DMAC | coût par unité | priorités et vol de cycle absents |
-| tests Saturn + SH-2 | **19/28, 9 échecs** (16/12) | `ctest --test-dir build-nolto -R 'saturn\|sh2'` ; liste dans [SYNC.fr.md](SYNC.fr.md) |
+| tests Saturn + SH-2 | **20/29, 9 échecs** (16/12) | `ctest --test-dir build-nolto -R 'saturn\|sh2'` ; liste dans [SYNC.fr.md](SYNC.fr.md) |
 
 ### Synchronisation (résumé)
 

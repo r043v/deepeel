@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — herbe de NiGHTS : le cache SH-2 suit les écritures hors work RAM (16 décembre 2026, 0.596.1)
+
+- NiGHTS décompresse ses textures directement en VRAM VDP1 et relit sa propre sortie par la fenêtre cachée `05cxxxxx`. m0boy ne mettait la ligne de cache à jour que pour la work RAM : les copies arrière relisaient d'anciens octets (tirets crème sur l'herbe).
+- Correctif dans m0boy (`runtime/sh2.c`), test `saturn_cache`. À la trame 2000, la VRAM `0x60000–0x7cf00` passe de 1894 octets différents de Saturnus à 0.
+
 ## Desync — la référence du watch passe par le tube commun (16 décembre 2026, 0.596.0)
 
 - `desync watch --reference-producer` lance le producteur sous `desync ingest` : capture DSY3 compressée et incrémentale, sans code DSY dans le harnais.
