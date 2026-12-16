@@ -6507,3 +6507,90 @@ cibler la sémantique exacte des lectures haute WRAM en cache sans perturber
 les boucles d'attente du boot. État de l'arbre restauré avant ce retrait ;
 le seul correctif conservé du jour est celui du watch `fbwatch.c` (commit
 `2256e6a1`).
+
+## 16 décembre 2026 — refonte du cœur (DeepSeek) : relecture
+
+Commits m0boy du 16/12 : `fa33d58` (SH7604 : données de cache et fenêtres
+directes, `MA_until` lecture/écriture, verrous d'interruption SCU, ordre
+DLYIDIF), `58dd880` (CD : horloge CDB, HIRQ différés, cadence CD-DA, fin de
+lecture), `7240db5` (VDP1 mélange et coût, rapports de traitement, échange
+conditionné au VBlank), `d8cb10e` (écriture atomique des sauvegardes sous
+Windows). Côté deepeel : `2e832ffb` (rapport générique de blocage VDP).
+
+Résultat annoncé par la session : NiGHTS 3810M synchrone jusque vers la trame
+8000. Dernier watch de cette session : « candidate stopped at frame 7852
+(status 0) ».
+
+### Vérifié le 16/12 (build `build-nolto`, `DP_SAT_COMPAT=none`)
+
+La compilation passe. `ctest -R 'saturn|sh2'` : **9 échecs sur 28**.
+
+| test | symptôme |
+|---|---|
+| `saturn_sound_byte_0`, `_1` | 49 cycles, 25 attendus |
+| `saturn_hblank` | cycles de scrutation VDP2 |
+| `saturn_native` | « load interlock timing at step 0 » |
+| `saturn_slave` | `test_saturn_slave.c:62`, `cycles == 3` |
+| `saturn_bus` | coûts de lecture, ligne, écriture, SCSP, VDP1/VDP2 |
+| `saturn_cd`, `saturn_mode2` | HIRQ `$0080` et état du drive (`test_saturn_cd.c:116,119,153`) |
+| `sh2_timing` | profil 0 : `MUL.L`, `DMULS/DMULU`, `MAC` |
+
+Une partie peut venir d'un changement voulu (HIRQ différés), mais ni le code
+ni les tests n'ont été réconciliés ; aucun build antérieur n'a été rejoué pour
+dater chaque échec.
+
+### Réserves sur le code
+
+1. **Le profil matériel suit Saturnus** dans `sh2.c` : suppression des cycles
+   supplémentaires de `MUL.L` / `DMULS` / `DMULU`, `MAC` et `RMW GBR` de
+   Saturnus, interlock de chargement non facturé (tous profils), fetch hors
+   modèle de cache, parité `FetchIF`, pipeline multiplicateur `mm_until`.
+   Côté CD, horloge CDB et HIRQ différés sont aussi repris de Saturnus sans
+   garde (le seek de référence, lui, reste sur demande). Ces comportements
+   sont à mettre sous profil ou à justifier par la documentation matérielle.
+2. **Patch `saturnus` cassé** : le second bloc de
+   `cmake/m0boy-saturnus-tas-compat.patch` est rejeté.
+3. **Diagnostics dans le chemin chaud** : `getenv`
+   (`DEEPEEL_SAT_CACHEDIRECTDBG`) à chaque accès au tableau de données du
+   cache, que NiGHTS utilise comme RAM de travail ; `DEEPEEL_SAT_SNDTRACE`
+   avec trame et adresses en dur.
+4. **Format d'état** : `SaturnState` a grossi (données de cache,
+   `write_finish`, `mm_until`, verrous SCU, champs CD) ; la compatibilité des
+   save states et DSY existants n'a pas été vérifiée.
+5. **Disque** : un watch sans `DEEPEEL_SAT_NO_DSY=1` écrit un DSY de référence
+   de plusieurs Go (7,5 Go le 16/12).
+
+### Watch sur le film intégral
+
+Depuis `output/nights` :
+
+```sh
+env SDL_AUDIODRIVER=dummy TMPDIR=/run/media/m/Windows/deepeel-data/nights-watch \
+  DEEPEEL_TASDB=$PWD/../../build/tasdb ../../build-nolto/deepeel desync run \
+  --watch --platform saturn --rom "$PWD/IMAGE.cue" \
+  --movie ../../build/tasdb/movies/2080/3810M/nye-nightsintrodreams-alllevels.bk2 \
+  --bios BIOS.bin --reference-producer "$PWD/satref"
+```
+
+### Capture de référence par le tube commun (0.596.0)
+
+Le point « Disque » ci-dessus est caduc : le watch lance le producteur sous
+`desync ingest`, qui écrit un DSY3 compressé et incrémental. `satref` se compile
+avec `output/nights/compile-satref.sh`. La capture brute de 7,5 Go du watch
+précédent, repaquetée par `desync pack`, occupe 100 Mo (trames 1 à 7854 ; le
+dernier enregistrement, interrompu, est perdu).
+
+Comparaison Saturnus / m0boy sur les trames 1 à 1500, six domaines :
+
+- trame 1 : `wram`, `lram`, `vram`, `cram` et `sound` identiques ; `vdp1` diffère
+  par le motif de mise sous tension de Saturnus (le candidat met la VRAM à zéro) ;
+- premier écart hors ce motif : `wram` trame 44 (80 octets), puis `sound` 52,
+  `vram` 68, `cram` 70, `vdp1` 73, `lram` 623 ;
+- trame 1500 : `lram`, `vram`, `cram` identiques ; `wram` 4435 octets, `sound`
+  33004, `vdp1` 45403, motif de mise sous tension compris. Des plages de `vdp1`
+  autour de `0xC000` diffèrent hors de ce motif : à examiner pour les défauts
+  de textures du sol.
+
+Non comparés : registres SH-2, VDP1/VDP2 et SCU, que `satref` n'envoie pas.
+Le candidat ne déclare que des évènements IRQ (pas de DMA ni de banque).
+

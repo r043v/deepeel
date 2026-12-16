@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Desync — la référence du watch passe par le tube commun (16 décembre 2026, 0.596.0)
+
+- `desync watch --reference-producer` lance le producteur sous `desync ingest` : capture DSY3 compressée et incrémentale, sans code DSY dans le harnais.
+- Le côté producteur du tube est isolé dans `src/core/refout.c`, compilable seul par un harnais externe.
+- L'arrêt du watch laisse jusqu'à 5 s à la référence pour fermer sa capture.
+
 ## GB/GBC — le boot ROM DMG Rev 1 en natif, identique au vrai (14 décembre 2026, 0.594.0)
 
 Le HLE du boot ROM DMG (`gbl_boot_hle.c`, runtime m0boy) est réécrit

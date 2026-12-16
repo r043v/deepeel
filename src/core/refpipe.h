@@ -18,6 +18,9 @@
 //              (reads the feed's leader before it advances) sends it; without it the reader waits for the leader before it publishes.
 #pragma once
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 int dp_desync_ingest(int argc, char **argv);
 
 // Producer side, for in-process cores (libretro, m0boy references...): the pipe path is in DEEPEEL_REF_PIPE, set by the supervisor.
@@ -32,3 +35,6 @@ int dp_refout_wants_screen(void);
 // Runs `self desync SUB ARGS...` under `desync ingest` when it is not already: the shared reader writes the DSY3 (OUT, "-" = none),
 // the .scr and the watch feed.  Returns -1 when this process already is the producer (carry on), else the supervisor's exit code.
 int dp_refout_supervise(const char *sub, int argc, char **argv, const char *out, long first, long last, const char *feed, int aligned);
+#ifdef __cplusplus
+}
+#endif

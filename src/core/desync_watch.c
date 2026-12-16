@@ -104,7 +104,12 @@ static int poll_child(pid_t p, int *rc) {
 void dp_watch_reap(pid_t reference, pid_t candidate) {
     if (reference > 0) { killpg(reference, SIGTERM); kill(reference, SIGTERM); }
     if (candidate > 0) kill(candidate, SIGTERM);
-    if (reference > 0) { usleep(200000); killpg(reference, SIGKILL); waitpid(reference, NULL, 0); }
+    if (reference > 0) {   // up to 5 s to leave (a capture writer flushes its table), then the hard kill
+        int gone = 0;
+        for (int i = 0; i < 100 && !(gone = waitpid(reference, NULL, WNOHANG) != 0); i++) usleep(50000);
+        killpg(reference, SIGKILL);
+        if (!gone) waitpid(reference, NULL, 0);
+    }
     if (candidate > 0) waitpid(candidate, NULL, 0);
 }
 
@@ -202,14 +207,18 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     DpMdRefFeed *f1 = dp_md_ref_feed_open(feed, 1); if (!f1) FAIL("cannot create %s", feed);
     char *log1 = du_fmt("%s/watch_%s.log", tmp, b->system), *dsy1 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
     pid_t bh1, bh2 = -1;
-    if (b->reference_cmd) {   // a native producer (e.g. Saturnus 2.2.1): it publishes the feed and may write the DSY3 itself
-        Proc r = {0};
-        sv_add(&r.argv, "/bin/sh"); sv_add(&r.argv, "-c"); sv_add(&r.argv, b->reference_cmd);
+    if (b->reference_cmd) {   // a native producer: it publishes the feed; `desync ingest` writes its DSY3 (refpipe.h)
+        Proc r = {0}; char *self2 = du_self_exe();
+        const char *run = getenv("XDG_RUNTIME_DIR");   // the pipe needs a POSIX file system, TMPDIR may not be one
+        char *pipe = du_fmt("%s/deepeel-ref-%ld.pipe", run && *run ? run : "/tmp", (long)getpid());
+        sv_add(&r.argv, self2 ? self2 : "deepeel"); sv_add(&r.argv, "desync"); sv_add(&r.argv, "ingest");
+        sv_add(&r.argv, pipe); sv_add(&r.argv, getenv("DEEPEEL_SAT_NO_DSY") ? "-" : dsy1);
+        sv_add(&r.argv, "--aligned"); sv_add(&r.argv, "--timeout"); sv_add(&r.argv, "86400");   // a paused window stalls the producer
+        sv_add(&r.argv, "--"); sv_add(&r.argv, "/bin/sh"); sv_add(&r.argv, "-c"); sv_add(&r.argv, b->reference_cmd);
         sv_addf(&r.env, "DEEPEEL_REF_FEED=%s", feed);
         sv_addf(&r.env, "DEEPEEL_SAT_MASKS=%s", masks);
         sv_addf(&r.env, "DEEPEEL_SAT_ROM=%s", b->rom);
         sv_addf(&r.env, "DEEPEEL_SAT_FRAMES=%ld", n);
-        sv_addf(&r.env, "DEEPEEL_SAT_DSY=%s", getenv("DEEPEEL_SAT_NO_DSY") ? "/dev/null" : dsy1);
         if (b->bios) sv_addf(&r.env, "BIZHAWK_SAT_BIOS=%s", b->bios);
         r.log = log1;
         bh1 = du_spawn(&r, NULL);

@@ -601,17 +601,24 @@ qu'il signale pour ce disque et ce film. Le watch par défaut utilise le wrapper
 Saturnus de BizHawk 2.11 ; pour rejouer avec le cœur 2.2.1 qui a enregistré le
 film, passer `--reference-producer COMMANDE` : le producteur reçoit
 `DEEPEEL_REF_FEED`, `DEEPEEL_SAT_MASKS` (en-tête SAT1 et entrées du film),
-`DEEPEEL_SAT_ROM` (le .cue), `DEEPEEL_SAT_FRAMES`, `DEEPEEL_SAT_DSY` et
-`BIZHAWK_SAT_BIOS`, publie les images dans le flux et écrit un DSY3 au format
-`ref.dsy` (Work Ram inversée par mot, comparable par `deepeel desync`).
+`DEEPEEL_SAT_ROM` (le .cue), `DEEPEEL_SAT_FRAMES` et `BIZHAWK_SAT_BIOS`, et
+publie les images dans le flux. Le watch le lance sous `deepeel desync ingest`
+(`src/core/refpipe.h`) : le producteur envoie ses zones mémoire dans le tube
+`DEEPEEL_REF_PIPE` (il lui suffit de compiler `src/core/refout.c`), et
+l'écrivain commun produit `watch_saturn.satref.dsy` en DSY3 compressé et
+incrémental. `satref` envoie `wram`, `lram`, `vram`, `cram`, `vdp1` et `sound`,
+sous les noms et dans l'ordre des octets de la machine m0boy.
 
 ```sh
-# Saturnus 2.2.1 (harnais sat221) comme producteur du watch, sans DSY géant
-DEEPEEL_SAT_NO_DSY=1 BIZHAWK_SAT_BIOS=BIOS.bin \
+# Saturnus 2.2.1 (harnais sat221) comme producteur du watch ; TMPDIR fixe
+# l'emplacement de la capture. DEEPEEL_SAT_NO_DSY=1 la désactive.
+TMPDIR=/chemin/captures BIZHAWK_SAT_BIOS=BIOS.bin \
 deepeel desync watch --platform saturn --rom DISQUE.cue --movie FILM.bk2 \
   --reference-producer ./satref
-# puis comparer la capture du producteur avec m0boy
-deepeel desync m0.dsy output/watch/watch_saturn.satref.dsy --domain wram --from 400 --window 1
+# puis capturer m0boy sur les mêmes domaines et comparer
+DEEPEEL_DSY_DOMAINS=wram,lram,vram,cram,vdp1,sound deepeel saturn explore DISQUE.cue \
+  --bios BIOS.bin --tas FILM.bk2 --dsy-run m0.dsy --dsy-no-image --dsy-frames 1500
+deepeel desync /chemin/captures/watch_saturn.satref.dsy m0.dsy --baseline
 ```
 
 - **SNES** : identification du film par la base TASVideos locale, vérification

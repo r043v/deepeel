@@ -29,37 +29,40 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 
 `--watch` n'ouvre pas de fenêtre en mode `explore` : utiliser `--dsy-window`.
 
-## État actuel (14 décembre 2026)
+## État actuel (16 décembre 2026)
 
 | domaine | état | preuve / détail |
 |---|---|---|
 | exécution SH-2 (maître + esclave) | interpréteur, deux sides, IRQ/FRT/DMAC | `MATERIEL.fr.md` (historique) |
 | **timing SH-2** | **table complète, 4 profils** | [cpu/SH2.md](cpu/SH2.md), `test_sh2_timing` |
-| bus partagé + cache SH7604 | actif par défaut | WRAM 7/4, ligne 7, on-chip +9 |
+| bus partagé + cache SH7604 | actif par défaut | WRAM 7/4, ligne 7, on-chip +9 ; données de cache réelles et fenêtres directes (`$60000000`, `$80000000`, `$C0000000`) |
 | **68000 son** | 11,2896 MHz, table du manuel MC68000 par opcode, budget 420/394 | `test_saturn_m68k_timing` |
 | SCSP | 32 slots, timers, IRQ, échantillon / 256 | partiel : DSP interne absent |
 | **SCU DSP** | interpréteur complet (256 mots, AC/P 48 bits, DMA, branchement à slot), 1 instruction / 2 cycles | `test_saturn_scu_dsp`, [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) |
-| **VDP1** | parcours de liste au fil des cycles, échange à la ligne 9 (`9 × ligne`) | coûts par commande exacts (fetch 16, 12/ligne, 1/pixel), Draw End à 16 381-16 384 |
+| **VDP1** | parcours au fil des cycles, échange à la ligne 9 après un VBlank-in, mélange half-background / half-foreground | coûts par commande exacts (fetch 16, 12/ligne, 1/pixel), Draw End à 16 381-16 384 |
 | VDP2 | 1 708/1 820 cycles/ligne, VBlank 424 060 / 14 560 | aligné sur les IRQ mesurées |
 | SMPC | commandes, INTBACK, SF (388 268), RTC | automate complet non modélisé |
-| CD block | dispatch 64 cycles, secteur 190 909, seeks | chargeur en avance (voir SYNC) |
+| CD block | dispatch 84 horloges CDB + avance du bus, HIRQ secondaires différés, CD-DA à 75 secteurs/s, fin de lecture | modèle repris de Saturnus (`cdb.cpp`), actif aussi dans le profil matériel |
 | DMA / DMAC | coût par unité | priorités et vol de cycle absents |
-| tests Saturn + SH-2 | **31/31** | `ctest --test-dir build-nolto -R 'saturn\|sh2'` |
+| tests Saturn + SH-2 | **19/28, 9 échecs** (16/12) | `ctest --test-dir build-nolto -R 'saturn\|sh2'` ; liste dans [SYNC.fr.md](SYNC.fr.md) |
 
 ### Synchronisation (résumé)
 
-- Dernier marqueur **documenté** : tick **909**, copie **908-909** pour la
-  référence **912 / 910-912** (TAS NiGHTS 3810M).
-- **Constat du 14/12** : ce tick ne se reproduit plus sur l'arbre courant — la
-  sonde `DEEPEEL_SAT_WATCHW=060d2880:4` donne **897**
-  (`clock=415161143` contre `420666399` documenté). Un patch intermédiaire a
-  déplacé la chronologie sans revalidation : il est traité comme suspect (voir
-  la règle « un patch ancien est possiblement faux »).
-- Le drive CD est fidèle (mêmes 15 `Seek`, même cadence) ; ce sont les
-  commandes du jeu qui partent 10-18 trames plus tôt. Détail et mesures :
+- Film NiGHTS 3810M : synchronisation annoncée jusque vers la trame 8000
+  (watch de référence Saturnus 2.2.1). Le dernier watch de la session DeepSeek
+  s'arrête sur « candidate stopped at frame 7852 » : le candidat n'a plus
+  avancé pendant plus de 10 s ; rien n'est établi au-delà.
+- Les constats antérieurs (ticks 897/909, fondu en avance de 34 trames) datent
+  d'avant les commits du 16/12 ; détail et historique :
   [SYNC.fr.md](SYNC.fr.md).
-- Le SCU DSP exécute désormais le programme que le jeu démarre à la trame 206
-  (fin par `END` au PC 33) ; le marqueur de rejeu reste identique.
+
+### Écarts ouverts (16/12)
+
+- Le profil `none` contient des timings calés sur Saturnus (voir la section
+  du 16/12 de [SYNC.fr.md](SYNC.fr.md)) : il n'est plus un profil purement
+  matériel.
+- `-DDP_SAT_COMPAT=saturnus` ne se configure plus :
+  `cmake/m0boy-saturnus-tas-compat.patch` ne s'applique plus sur `sh2.c`.
 
 ### Profils de compatibilité de relecture (valués)
 
