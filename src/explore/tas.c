@@ -337,6 +337,10 @@ static int tas_load_zip(uint8_t *d, size_t n, DpTas *out, char *err, size_t errs
         free(hdr);
     }
     out->recorder = DP_TAS_REC_BIZHAWK;
+    if (out->anchored) {   /* the Core.bin savestate (zstd) the inputs apply to */
+        out->state = dp_zip_read(d, n, "core.bin", &out->state_n, NULL);
+        if (!out->state) out->anchored = 0;
+    }
     size_t sn = 0;
     uint8_t *sync = dp_zip_read(d, n, "syncsettings", &sn, NULL);
     if (sync) {
@@ -545,6 +549,7 @@ uint8_t dp_tas_reference_pad(uint8_t pad) {
 void dp_tas_free(DpTas *t) {
     if (!t) return;
     free(t->masks);
+    free(t->state);
     memset(t, 0, sizeof *t);
 }
 

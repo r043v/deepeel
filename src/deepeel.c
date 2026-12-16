@@ -27,6 +27,7 @@
 #include "core/music_index.h"
 #include "core/music_index_seeds.h"
 #include <zlib.h>   // crc32: the .verified sidecar records the dump CRC the index is keyed by
+#include <zstd.h>   // the Core.bin savestate of savestate-anchored bk2 movies
 #include "core/zip.h"   // dp_read_rom_file: the GBS rip may also be read from a zip member
 int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, char *err, size_t errsz);   // core/gbsfetch.c (network, not in the core lib)
 #include "explore/frontier.h"
@@ -625,6 +626,31 @@ static int cmd_explore(int argc, char **argv) {
                     dp_tas_free(&gt); km->close(km);
                     dp_results_free(&res); dp_cart_free(cart);
                     return 1;
+                }
+                if (gt.anchored && gt.state) {   // savestate-anchored bk2: frame 0 applies to the Core.bin state, not power-on
+                    size_t un = (size_t)ZSTD_getFrameContentSize(gt.state, gt.state_n);
+                    if (un == ZSTD_CONTENTSIZE_ERROR) un = 0;
+                    if (un == ZSTD_CONTENTSIZE_UNKNOWN || un > 1u << 26) un = 1u << 26;   // streaming frames do not announce their size
+                    uint8_t *unb = malloc(un);
+                    size_t got = unb ? ZSTD_decompress(unb, un, gt.state, gt.state_n) : 0;
+                    int32_t len = got > 4 ? 0 : -1;
+                    if (len == 0) memcpy(&len, unb, 4);
+                    if (!len || len <= 0 || (uint32_t)len + 4u > got) {
+                        fprintf(stderr, "deepeel: --tas: %s: the Core.bin savestate did not decompress\n", gt.source);
+                        free(unb); dp_tas_free(&gt); km->close(km);
+                        dp_results_free(&res); dp_cart_free(cart);
+                        return 1;
+                    }
+                    int rc = dp_gbl_bizstate(mach, unb + 4, (uint32_t)len);
+                    fprintf(stderr, "deepeel: bizstate len=%d rc=%d\n", (int)len, rc);
+                    free(unb);
+                    if (rc) {
+                        fprintf(stderr, "deepeel: --tas: %s: the recording core's savestate layout is not loadable (gbl_bizstate_load refused, rc %d)\n", gt.source);
+                        dp_tas_free(&gt); km->close(km);
+                        dp_results_free(&res); dp_cart_free(cart);
+                        return 1;
+                    }
+                    fprintf(stderr, "deepeel: TAS %s: anchored on the movie savestate (%u bytes)\n", gt.source, (unsigned)len);
                 }
                 if (gt.frames && (gmasks = malloc(gt.frames))) {
                     for (uint32_t f = 0; f < gt.frames; f++)

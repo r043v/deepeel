@@ -93,6 +93,9 @@ void dp_mach_attach(DpMach *m, void *owner,
 void dp_mach_set_rom(DpMach *m, const uint8_t *rom, uint32_t size);
 void dp_mach_reset(DpMach *m);
 void dp_mach_start_cgb_bios(DpMach *m, const uint8_t *bios, uint32_t initial_cycles);
+/* Load a savestate-anchored movie's gambatte newstate (Core.bin, unzstd, int32 len
+ * stripped): 0 = the state is in, nonzero = refusal. */
+int dp_gbl_bizstate(DpMach *m, const uint8_t *st, uint32_t n);
 void dp_mach_map_cgb_bios(DpMach *m, int mapped);
 /* The boot ROM HLE of the runtime on a machine at power-on (cartridge loaded):
  * variant is a GblBootVariant.  0 = hand-off reached, 1 = locked, < 0 = the

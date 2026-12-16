@@ -20,6 +20,9 @@ typedef struct DpTas {
     uint32_t timeline_frames; // recorded length before boot trimming or VBM compatibility frame
     int anchored;     // 1 = the movie starts from a savestate (replay from
                       // power-on is best-effort, not frame-exact)
+    uint8_t *state;   // Core.bin bytes (zstd) of a savestate-anchored bk2:
+                      // the gambatte newstate the movie's frame 0 applies to
+    size_t state_n;
     char source[512]; // file path
     // the ROM the movie was made on, when the format records it: BizHawk
     // writes the SHA-1 (Header.txt), VBA the cartridge header checksum

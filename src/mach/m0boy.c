@@ -333,3 +333,13 @@ void dp_gbl_hook_safe(int v, int i) {
     if (m && *m->api->sync_vba_off_clock == 4)
         dp_mach_cut(m, DP_CUT_FRAME);
 }
+
+/* Savestate-anchored BK2 movies: load the gambatte newstate the movie's frame
+ * 0 applies to (gbl.h gbl_bizstate_load), on a machine at power-on with its
+ * cartridge loaded.  0 on success, nonzero on a clean refusal. */
+int dp_gbl_bizstate(DpMach *m, const uint8_t *st, uint32_t n) {
+    if (!m->api->bizstate_load) return -1;
+    int rc = (int)m->api->bizstate_load(st, n);
+    if (!rc) { m->last_instrs = *m->api->interp_instrs; m->cgb_bios_mapped = 0; }
+    return rc;
+}

@@ -44,6 +44,7 @@ int dp_bk2_open(const uint8_t *d, size_t n, DpBk2 *out, char *err, size_t errsz)
         out->log = dp_zip_read(d, n, NULL, &an, name);
         out->log_n = out->log ? an : 0;
     }
+    out->state = dp_zip_read(d, n, "core.bin", &out->state_n, NULL);   /* savestate-anchored movies */
     if (!out->log) {
         free(out->header); out->header = NULL;
         snprintf(err, errsz, "bk2: no Input Log.txt inside");
@@ -54,6 +55,6 @@ int dp_bk2_open(const uint8_t *d, size_t n, DpBk2 *out, char *err, size_t errsz)
 
 void dp_bk2_free(DpBk2 *b) {
     if (!b) return;
-    free(b->header); free(b->log);
+    free(b->header); free(b->log); free(b->state);
     memset(b, 0, sizeof *b);
 }

@@ -13,6 +13,7 @@
 typedef struct {
     uint8_t *header; size_t header_n;  /* Header.txt bytes, may be NULL; caller frees via dp_bk2_free */
     uint8_t *log; size_t log_n;        /* Input Log bytes (grammar is per platform) */
+    uint8_t *state; size_t state_n;    /* Core.bin bytes (zstd), savestate-anchored movies; caller frees */
     int has_sha1; uint8_t sha1[20];    /* Header line "SHA1 <40 hex>" */
     int has_md5; uint8_t md5[16];      /* Header line "MD5 <32 hex>" (MD movies) */
     int anchored;                      /* Header: StartsFromSavestate true */

@@ -77,6 +77,10 @@ typedef struct DpGblApi {
      * then call sync_cycles_apply */
     uint8_t *sync_vba_cycles;
     void (*sync_cycles_apply)(void);
+    /* savestate-anchored BK2 movies (gbl.h): load the gambatte newstate the
+     * movie's frame 0 applies to, after reset with ROM and BIOS in place;
+     * 0 on success, nonzero on a clean refusal */
+    uint32_t (*bizstate_load)(const uint8_t *st, uint32_t n);
 } DpGblApi;
 
 /* the ROM bank behind a pc/address of the fixed-or-switchable windows */

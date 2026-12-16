@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.594.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.595.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -235,6 +235,7 @@ extern uint32_t ${p}gbl_rom_banks;
 extern uint8_t ${p}gbl_mbc1m;
 extern void ${p}gbl_apu_set_rate(uint32_t hz);
 extern void ${p}gbl_apu_render(uint8_t *samples, unsigned count);
+extern uint32_t ${p}gbl_bizstate_load(const uint8_t *st, uint32_t n);
 static const DpGblApi inst_${v}_${i} = {
     ${v}, ${p}gbl_reset, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_boot_hle, ${p}gbl_state_bytes, ${p}gbl_state_io,
     &${p}gbr, ${p}gbl_io, &${p}gbl_ie, ${p}gbl_wram, ${p}gbl_vram, ${p}gbl_oam, ${p}gbl_hram,
@@ -246,6 +247,7 @@ static const DpGblApi inst_${v}_${i} = {
     ${p}gbl_deepeel_eram_index, &${p}gbl_deepeel_rtc_present, &${p}gbl_deepeel_serial_received,
     ${p}gbl_apu_set_rate, ${p}gbl_apu_render, &${p}gbl_sync_rtc_div,
     &${p}gbl_sync_vba_cycles, ${p}gbl_sync_cycles_apply,
+    ${p}gbl_bizstate_load,
 };
 ")
     string(APPEND g_rows "[${v}][${i}] = &inst_${v}_${i},
@@ -403,11 +405,14 @@ find_package(Threads REQUIRED)
 find_library(LZ4_LIB lz4 REQUIRED)
 find_path(DP_LZ4_INCLUDE lz4.h REQUIRED)
 target_include_directories(deepeel_core PUBLIC "${DP_LZ4_INCLUDE}") # fast state compression for the exploration spool
+find_library(ZSTD_LIB zstd REQUIRED) # BizHawk bk2 savestate (Core.bin) of anchored movies
+find_path(DP_ZSTD_INCLUDE zstd.h REQUIRED)
+target_include_directories(deepeel_core PUBLIC "${DP_ZSTD_INCLUDE}")
 find_package(ZLIB REQUIRED) # PNG maps and snapshots: compressed image and zTXt chunks
 if(WIN32)
   target_sources(deepeel_core PRIVATE src/compat/posix_win.c)
 endif()
-target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
+target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${ZSTD_LIB} ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
 target_link_libraries(dp_mdmach_lib PUBLIC deepeel_core)   # the V-int diagnostic writer uses the shared DSY writer
 target_compile_definitions(deepeel_core PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_include_directories(deepeel_core PUBLIC

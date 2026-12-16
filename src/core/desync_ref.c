@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
+#include <zstd.h>
 
 static int fail(const char *who, const char *msg) { fprintf(stderr, "%s: %s\n", who, msg); return 2; }
 static char *lua_quote(const char *s) {
@@ -241,7 +242,7 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
     for (int i = 0; i < nck; i++) if (ck[i] < 1 || (frames_max > 0 && ck[i] > frames_max)) return fail("gambatte-reference", "checkpoints require a state directory and valid movie frames");
     if (ts < 1 || ts > te) return fail("gambatte-reference", "invalid instruction trace frame range");
     char msg[256] = ""; void *lib = NULL, *core = NULL; uint8_t *rom = NULL, *bios = NULL, *masks = NULL; size_t rn = 0, bn = 0, nmask = 0;
-    DpDsyWriter out; int out_open = 0; int rc = 1; JVal *sync = NULL; uint8_t *hdr = NULL, *log = NULL;
+    DpDsyWriter out; int out_open = 0; int rc = 1; JVal *sync = NULL; uint8_t *hdr = NULL, *log = NULL; size_t cstn = 0;
     void *(*create)(void); void (*destroy)(void *);
     rom = du_read_file(pos[1], &rn); bios = du_read_file(pos[2], &bn);
     if (!rom || !bios) { snprintf(msg, sizeof msg, "%s", du_err); goto bad; }
@@ -264,8 +265,19 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
     const JVal *eq = dpj_get(so, "EqualLengthFrames"), *rt = dpj_get(so, "RealTimeRTC");
     int gba = dpj_get(so, "GBACGB") && dpj_get(so, "GBACGB")->boolean, mc = dpj_get(so, "MulticartCompat") && dpj_get(so, "MulticartCompat")->boolean;
     long idiv = (long)dpj_num(dpj_get(so, "InitialDiv"), 0), rtc0 = (long)dpj_num(dpj_get(so, "RTCInitialTime"), 0);
-    int starts_bad = 0; for (int i = 0; i < 3; i++) starts_bad |= !strcasecmp(starts[i], "true");
-    if (strcmp(core_name, "Gambatte") || strcmp(cgb, "1") || !eq || eq->t != J_BOOL || eq->boolean || (!(b23 || b232) && (gba || mc || idiv || rtc0)) || (rt && rt->boolean) || starts_bad) { snprintf(msg, sizeof msg, "expected a power-on CGB Gambatte movie with VBlank-driven frames"); goto bad; }
+    /* A savestate-anchored movie (StartsFromSavestate true) carries its start
+     * state in the Core.bin member: zstd(int32 len, gambatte newstate, the
+     * wrapper's frame bookkeeping).  The replay begins there, not at the boot
+     * ROM, so the power-on rules (IsCGBMode, no Power events) do not apply to
+     * it; the BIOS still has to match, it stays part of the sync settings. */
+    int anchored = !strcasecmp(starts[0], "true");
+    uint8_t *cst = anchored ? du_zip_member(pos[3], "Core.bin", &cstn) : NULL;
+    if (anchored && !cst) { snprintf(msg, sizeof msg, "savestate-anchored movie without a Core.bin state"); goto bad; }
+    if (anchored && (b23 || b232)) { snprintf(msg, sizeof msg, "savestate-anchored movies need the newstate ABI (no --bizhawk-23*)"); goto bad; }
+    int starts_bad = 0; for (int i = 1; i < 3; i++) starts_bad |= !strcasecmp(starts[i], "true");
+    if (strcmp(core_name, "Gambatte") || (!anchored && (strcmp(cgb, "1") || !eq || eq->t != J_BOOL || eq->boolean)) ||
+        (anchored && eq && (eq->t != J_BOOL || eq->boolean)) ||
+        (!(b23 || b232) && (gba || mc || idiv || rtc0)) || (rt && rt->boolean) || starts_bad) { snprintf(msg, sizeof msg, "expected a power-on CGB Gambatte movie with VBlank-driven frames"); goto bad; }
     // input log
     masks = malloc(ln + 1); int found = 0;
     static const int bits[8] = { 64, 128, 32, 16, 8, 4, 2, 1 };
@@ -313,11 +325,34 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
           int (*lbb)(void *, const void *, unsigned), (*ldb)(void *, const void *, unsigned, unsigned);
           NEED("loadbiosbuf", lbb); NEED("loadbuf", ldb); NEED("setinputgetter", setin); NEED("runfor", runn);
           if (lbb(core, bios, (unsigned)bn)) { snprintf(msg, sizeof msg, "Gambatte rejected the BIOS"); goto bad; }
-          if (ldb(core, rom, (unsigned)rn, 17)) { snprintf(msg, sizeof msg, "Gambatte rejected the ROM"); goto bad; }
+          /* BizHawk's ConsoleMode: 1=GB (no CGB_MODE), 2=GBC, 3=GBA; the ROM
+           * load only shapes cart init, the savestate then sets the hardware */
+          unsigned cmode = (unsigned)dpj_num(dpj_get(so, "ConsoleMode"), 0);
+          unsigned flags = (anchored ? (cmode >= 2u ? 17u : 16u) : 17u) | (gba ? 2u : 0u) | (mc ? 4u : 0u);
+          if (ldb(core, rom, (unsigned)rn, flags)) { snprintf(msg, sizeof msg, "Gambatte rejected the ROM"); goto bad; }
           ((void (*)(void *, unsigned (*)(void *), void *))setin)(core, in_new, NULL);
       }
       (void)load; (void)loadbios; }
     g_old_abi = b23 || b232;
+    if (anchored) {
+        /* the gambatte newstate, then: bool IsLagFrame, i32 LagCount, i32 Frame,
+         * u32 frameOverflow, u64 cycleCount, bool IsCgb, bool IsSgb (LE) — the
+         * bookkeeping stays in the wrapper, the core state is all we need */
+        int (*nsl)(void *, const void *, int); int (*nl)(void *);
+        NEED("newstateload", nsl); NEED("newstatelen", nl);
+        size_t un = (size_t)ZSTD_getFrameContentSize(cst, cstn);
+        if (un == ZSTD_CONTENTSIZE_ERROR) { snprintf(msg, sizeof msg, "invalid Core.bin zstd frame"); goto bad; }
+        if (un == ZSTD_CONTENTSIZE_UNKNOWN || un > 1u << 26) un = 1u << 26;   // streaming frames do not announce their size
+        uint8_t *unb = malloc(un);
+        size_t got = ZSTD_decompress(unb, un, cst, cstn);
+        if (ZSTD_isError(got)) { snprintf(msg, sizeof msg, "Core.bin failed to decompress (%s)", ZSTD_getErrorName(got)); free(unb); goto bad; }
+        un = got;
+        int32_t len; memcpy(&len, unb, 4);
+        if (len <= 0 || (uint32_t)len + 4u > un || (uint32_t)len + 4u + 20u > un) { snprintf(msg, sizeof msg, "Core.bin state size out of bounds"); free(unb); goto bad; }
+        if (nl(core) != len) { snprintf(msg, sizeof msg, "the Core.bin state does not fit this cart load (state %d bytes, core wants %d) — the load flags or the library revision differ from the recording BizHawk", len, nl(core)); free(unb); goto bad; }
+        if (!nsl(core, unb + 4, len)) { snprintf(msg, sizeof msg, "Gambatte rejected the movie savestate"); free(unb); goto bad; }
+        free(unb);
+    }
     int (*area)(void *, int, void **, int *); uint8_t (*cpuread)(void *, uint16_t); void (*getregs)(void *, int *);
     NEED("getmemoryarea", area); NEED("cpuread", cpuread); NEED("getregs", getregs);
     int (*st_len)(void *) = NULL, (*st_save)(void *, void *, int) = NULL, (*st_load)(void *, const void *, int) = NULL;
