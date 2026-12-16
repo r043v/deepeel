@@ -6713,3 +6713,29 @@ Aucune variante n'est donc meilleure sur le film entier : **non retenue**. Le
 patch combiné est dans `output/nights/intback-play-trial.patch` (hors dépôt).
 Ce qui reste à expliquer est la phase de la boucle de jeu à 30 images/s
 (premiers écarts de compteur à la trame 974), liée au temps CPU et CD.
+
+## NiGHTS 8514 : l'écart vient de la fin des chargements (2026-12-16)
+
+Mesures sur la version committée (0.596.4), contre Saturnus. La boucle principale
+change l'octet `060ffc6d` (compteur modulo 5) à chaque tour : sa période donne la
+durée de chaque tour en trames.
+
+- Jusqu'à 8514, les durées sont identiques sauf au démarrage et à trois
+  chargements. De 2011 à 8208, tous les tours durent 2 trames des deux côtés.
+- Chargements (début, durée) : référence 1036/258, 1495/518, 8207/308 ; candidat
+  1037/258, 1496/516, 8208/306. Les deux derniers finissent donc **une trame trop
+  tôt** (2012 au lieu de 2013, 8514 au lieu de 8515). Le jeu tourne ensuite en
+  opposition de phase avec la référence, puis diverge au passage au boss.
+- Le lecteur CD n'est pas en cause : sur les 14 `Play` entre les trames 1000 et
+  2000, l'instant du premier et du dernier secteur après la commande concorde à
+  environ 220 cycles près (`DEEPEEL_SAT_SECDELIV=1`, `REF_SECDELIV=1`).
+- L'avance est prise par les commandes émises après la fin d'un `Play` : environ
+  2 trames gagnées entre 1496 et 1960. Elle vient du temps côté SH-2.
+- La boucle de décompression `060071fc`–`06007230` est exacte : mêmes
+  histogrammes de cycles par tour des deux côtés (36 en régime courant, mêmes
+  défauts de cache). Sur la fenêtre 1139–1146, aucune dérive nette.
+
+La source précise des avances reste à trouver (copies des données CD, accès au
+bus A/B et contention DMA sont les pistes non mesurées). Pour les horodatages,
+comparer les intervalles entre commandes CD, pas des sommes par région : les
+paires à délai groupées de la trace m0boy faussent les découpages fins.
