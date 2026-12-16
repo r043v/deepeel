@@ -6788,3 +6788,12 @@ candidat émet en plus un `11 FFFFFF`) et 1826→1959 (−152 000). Le cumul est
 d'environ −270 000 cycles, soit un demi-trame : la reprise de la boucle à
 30 images/s le transforme en trames entières. Aucune cause unique n'est visible
 à ce niveau ; il faut une comparaison instruction par instruction.
+
+**Le lecteur CD est hors de cause** (mesure de l'outil, trames 1507 à 1612, 170 secteurs) : la période
+d'un secteur est la même des deux côtés (190 909 cycles), et les 46 lots de secteurs tombent sur les mêmes
+trames. Pourtant le candidat parcourt l'intervalle en 49,997 M cycles contre 50,052 M (−0,11 %) : la boucle
+de chargement est limitée par le code du jeu, pas par le disque. Autres intervalles mesurés : −0,04 %
+(1103-1191), −0,11 % (1660-1683), +0,18 % (1725-1811). Une agrégation des cycles par instruction sur les
+trames 1540 à 1549 ne fait ressortir aucune instruction mal chronométrée : les boucles d'attente absorbent
+l'écart. Trouver ce 0,1 % demande une comparaison bornée par des points de passage du code de chargement
+(même entrée, même sortie, cycles entre les deux), pas des totaux par trame.
