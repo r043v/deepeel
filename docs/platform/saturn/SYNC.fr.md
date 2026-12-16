@@ -6655,3 +6655,20 @@ référence perd une trame de jeu et pas le candidat ; le boss n'est alors pas
 touché et le niveau 2 n'est pas atteint. Divergence ouverte.
 
 `ctest` : les mêmes dix échecs qu'en 0.596.3, aucun nouveau.
+
+## 16 décembre 2026 — `Play` pendant une recherche : essai non retenu
+
+Saturnus relance le délai de démarrage quand un `Play` au bit 7 (tête non
+déplacée) arrive pendant une recherche ; m0boy garde la recherche en cours. Le
+jeu le fait à la trame 708 (`1080 4ddf ff80 0113`).
+
+- Appliquer la règle de Saturnus rapproche la WRAM des trames 712 à 920 (retard
+  de phase de 2 ou 3 trames ramené à 1 ou 0), mais le film complet se dégrade :
+  +5 trames vers 1500, puis partie différente à 7500 (compteur figé vers 8250),
+  contre une divergence à 8514 sans elle. **Non retenue** ; à reprendre quand
+  l'attente du jeu entre 1192 et 1299 (piste audio) sera expliquée.
+- Traiter aussi la pause `11 FFFFFF` émise pendant la recherche bloque le
+  chargement de la trame 1036. Non retenue.
+- La divergence ouverte reste celle de 0.596.4. Pour la voir, comparer les
+  *incréments* du compteur `060FFC0C` trame par trame : le jeu avance de 2 toutes
+  les 2 trames, et un écart de compteur de 2 masque une trame perdue.
