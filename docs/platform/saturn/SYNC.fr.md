@@ -6835,3 +6835,29 @@ après chaque retrait (observations de l'outil).
 Restent hors de cet audit : la cadence et le seek du CD, et les coûts SH-2 du
 profil matériel repris de Saturnus sans documentation matérielle (voir les
 réserves du 16/12). Les 9 tests Saturn/SH-2 en échec le 16/12 le sont toujours.
+
+## 17 décembre 2026 — fin de lecture CD et lecture de la manette au scan (0.599.0)
+
+Méthode : comparaison de la suite des commandes CD (trame d'émission) entre Saturnus et le noyau, puis, au premier
+écart, des lectures de registres CD et des traces d'instructions.
+
+Premier écart : au boot, entre `Abort File` (`7500`) et `Init CD` (`0401`), la référence met 0,6 trame et le noyau
+2 trames. Causes, corrigées dans m0boy (`saturn_cd.c`) :
+
+- `Abort File` annule une fin de lecture pas encore publiée (Saturnus : `PlayEndIRQType` remis à zéro, plage de
+  lecture derrière la tête) : le lecteur passe en PAUSE au secteur suivant, sans `PEND` ni les deux rapports « BUSY ».
+- Le passage en PAUSE d'une fin de lecture a lieu dans un rapport périodique (bit `0x20` du CR1), qui relance la
+  période. Le BIOS attend ce bit.
+
+Ces deux corrections avancent le boot et révèlent que la lecture de la manette à l'émission de la commande
+(`a97e05c`) compensait ce retard : le film décrochait au menu. Elle est remplacée par le comportement de Saturnus
+(`saturn_devices.c`) : en lecture « time-optimised », ports lus au scan, en fin de trame, et rapport, IRQ et SF
+publiés à cet instant.
+
+Observations de l'outil sur 11000 trames, sans aucun décalage artificiel des entrées (référence entre parenthèses) :
+`00@1496` (1496), `01@2010` (2011), `00@8208` (8208), `01@8514` (8513), `02@10162` (10163), `03@10341` (10340).
+Restent : le chargement de la trame 1495 (516 trames contre 518) et `00@10834`, non atteint.
+
+Audit perf du code relu : `cd_advance_events` décompte une dizaine d'échéances une à une ; une échéance absolue
+unique la remplacerait (à faire avec les autres périphériques). La sonde `DEEPEEL_SAT_CDRR` coûte un test par
+lecture de registre CD.

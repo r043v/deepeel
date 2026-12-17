@@ -3,6 +3,7 @@
 #include "saturn_devices.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int fail;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); fail = 1; } } while (0)
@@ -13,7 +14,19 @@ int main(void)
     saturn_reset(s, 0x06004000u, 0x06008000u);
     s->state.pad[0] = 0x08 | 0x10 | 0x80 | 0x100 | 0x1000;   // Right, A, Start, X, R
     const uint32_t base = 0x20000000u | SATURN_SMPC;
-    s->state.smpc[0x01] = 0x00; s->state.smpc[0x03] = 0x08;
+    s->state.smpc[0x01] = 0x00; s->state.smpc[0x03] = 0x08;   // IREG1 bit 1 clear: time-optimised read
+    s->state.pad[0] = 0;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    CHECK(s->state.smpc_sf_until && s->state.smpc_done == s->state.smpc_sf_until, "optimised read waits for the frame end");
+    s->state.pad[0] = 0x08 | 0x10 | 0x80 | 0x100 | 0x1000;   // pressed after the command, before the scan
+    saturn_devices_tick(s, s->state.smpc_done - s->state.cycles - 1);
+    CHECK(s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)) && s->state.smpc[0x25] == 0, "no report before the scan");
+    saturn_devices_tick(s, 1);
+    CHECK((s->state.irq_pending & (1u << 7)) && !s->state.smpc[0x63], "report, IRQ and SF release together");
+    CHECK(s->state.smpc[0x25] == (uint8_t)~(0x80 | 0x08 | 0x04), "the scan reads the pad of its own time");
+    s->state.irq_pending &= ~(1u << 7);
+    memset(&s->state.smpc[0x21], 0, 16);
+    s->state.smpc[0x03] = 0x0a;                               // plain read: scans at once
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);          // COMREG: INTBACK
     const uint8_t *o = &s->state.smpc[0x21];
     CHECK(!(s->state.irq_pending & (1u << 7)), "INTBACK has not interrupted while SF is busy");
@@ -22,10 +35,7 @@ int main(void)
     CHECK(s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)), "scan still busy");
     CHECK(o[0] == 0, "no early port report");
     saturn_devices_tick(s, 1);
-    CHECK((s->state.irq_pending & (1u << 7)) && s->state.smpc[0x63] && s->state.smpc_sf_until,
-          "INTBACK completion requests the SMPC IRQ and holds SF until the release phase");
-    saturn_devices_tick(s, s->state.smpc_sf_until - s->state.cycles);
-    CHECK(s->state.smpc[0x63] == 0, "SF released at the measured phase");
+    CHECK((s->state.irq_pending & (1u << 7)) && !s->state.smpc[0x63], "plain read completes at its scan duration");
     saturn_mmio_write(s, base + 0x63, 1, 0, 1);           // SF port: the software holds the SMPC busy
     CHECK(s->state.smpc[0x63] == 1, "SF port write asserts busy");
     s->state.smpc[0x63] = 0;
@@ -114,7 +124,7 @@ int main(void)
     CHECK(!s->state.smpc[0x63] && (s->state.irq_pending & (1u << 7)), "peripheral IRQ");
     s->state.video_phase = 262u * saturn_line_cycles(s);
     s->state.smpc[1] = 0;
-    s->state.smpc[3] = 0x28;  // Skip port 1, scan port 2.
+    s->state.smpc[3] = 0x2a;  // Skip port 1, scan port 2.
     s->state.pad[1] = 0x8020;
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
     s->state.smpc[3] = 8;     // Changing IREG1 must not change the running scan.
