@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.597.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.598.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -81,7 +81,7 @@ if(NOT DP_SAT_COMPAT STREQUAL "none")
     message(FATAL_ERROR "DP_SAT_COMPAT requires a deepeel-owned Saturn runtime target")
   endif()
   if(DP_SAT_COMPAT STREQUAL "saturnus")
-    # Saturnus also needs its VRAM bus latencies, carried by the patch on a private copy.
+    # Saturnus also needs its VRAM write latencies, carried by the patch on a private copy.
     set(dp_saturn_runtime "${M0BOY_DIR}/targets/saturn/runtime")
     set(dp_saturn_copy "${CMAKE_CURRENT_BINARY_DIR}/saturnus-tas-runtime")
     set(dp_saturn_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/m0boy-saturnus-tas-compat.patch")

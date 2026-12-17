@@ -6816,3 +6816,22 @@ quand le jeu se resynchronise. Sur les trames 1554 à 1558 :
 
 La cause de la dérive n'est pas attribuée. Piste suivante : le même découpage sur les ~1 000 cycles de
 l'interruption de la boucle, puis sur une dizaine d'intervalles pour voir si le terme se répète.
+
+## 17 décembre 2026 — audit des anciens correctifs Saturn (0.598.0)
+
+Vérification : séquence d'états NiGHTS identique sur 11 000 trames avant et
+après chaque retrait (observations de l'outil).
+
+| Ancien correctif | Verdict | Suite |
+|---|---|---|
+| `PADLATCH`, `INPUTONCE` (deepeel, adresses de NiGHTS en dur) | contournement | retiré |
+| `PADLAG` (m0boy) | contournement | retiré |
+| `SMPCEVENT`, `VBLANK_OFFSET`, `CD_SPEED`, surcharge `BBUS_*` | essais morts | retirés |
+| constante `388268` de libération de `SF` | calibrage valable en 224 lignes NTSC 352 points seulement | remplacée par « VBlank-IN moins 5000 cycles SMPC » |
+| manette verrouillée à la commande `INTBACK` (`a97e05c`) | **compensatoire** : Saturnus lit les ports pendant le balayage | conservée ; son retrait seul fait manquer le menu (`00` à 3706) |
+| patch `saturnus` (`DP_SAT_COMPAT=saturnus`) | **périmé** : calé sur l'ancien cœur | réparé pour compiler, mais démarrage en retard de 173 trames ; à ne pas utiliser |
+| HBlank sur les seules lignes visibles (`SATURN_HBLANK_EVERY_LINE=0`) | à vérifier : Saturnus la lève sur toutes les lignes | inchangé |
+
+Restent hors de cet audit : la cadence et le seek du CD, et les coûts SH-2 du
+profil matériel repris de Saturnus sans documentation matérielle (voir les
+réserves du 16/12). Les 9 tests Saturn/SH-2 en échec le 16/12 le sont toujours.

@@ -1,21 +1,6 @@
---- a/sh2.c
-+++ b/sh2.c
-@@ -513,6 +513,14 @@
-     if (!s->in_dmac) { const unsigned oc = onchip_read_cost(addr); if (oc) s->extra_cycles += oc; }
-     if (saturn_smpc_event() && saturn_physical(addr) - 0x00100000u < 0x80u) saturn_smpc_service(s);
-     bus_sync(s, addr);
-+    // Saturnus models two 16-bit bus beats for every SH-2 VRAM read.
-+    if (!s->in_dmac) {
-+        const uint32_t vram = saturn_physical(addr);
-+        if (vram - SATURN_VDP1 < 0x80000)
-+            saturn_devices_tick(s, 28);
-+        else if (vram - SATURN_VDP2 < 0x80000)
-+            saturn_devices_tick(s, 40);
-+    }
-     const int port = saturn_cd_is_data_port(addr);   // reads pop the CD transfer FIFO and are seen at the disc offset
-     for (unsigned i = 0; i < width; i++) {
-         uint32_t disc = UINT32_MAX;
-@@ -739,6 +747,13 @@
+--- a/sh2.c	2026-12-17 22:01:39.045363345 +0100
++++ b/sh2.c	2026-12-17 22:01:39.059628782 +0100
+@@ -985,6 +985,13 @@
      }
      bus_sync(s, addr);
      const uint32_t physical = saturn_physical(addr);
@@ -26,6 +11,6 @@
 +        else if (physical - SATURN_VDP2 < 0x80000)
 +            saturn_devices_tick(s, 2);
 +    }
-     // A-bus CS2 writes: one 8-cycle 16-bit access, or two for a longword.
-     if (!s->in_dmac && physical - 0x05800000u < 0x00100000u)
-         s->extra_cycles += width == 4 ? 16 : 8;
+     // A-bus CS2 writes: one 8-cycle 16-bit access, or two for a longword.  Like every SH-2 write,
+     // MemWriteRT raises MA_until to timestamp + 1 and waits for the previous write completion; the
+     // bus time then goes to SH7095_mem_timestamp/write_finish for the next write and CD timestamp.
