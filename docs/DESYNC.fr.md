@@ -1468,3 +1468,11 @@ affiche le menu principal. Le profil deepeel conserve une fenêtre de 1 Mio pour
 borner la taille des états. La capture DSY2 documentée ci-dessus concerne le
 profil DOS réel. Le jeu d’instructions x86 et les périphériques PC restent
 partiels.
+
+## Différences persistantes (`--persist`)
+
+`deepeel desync A.dsy B.dsy --persist N` ne retient que les octets qui restent
+différents sur N trames comparées de suite : les tampons de flux et les copies
+prises à mi-chemin sont traversés. Avec `--until TRAME`, la comparaison va
+jusqu'à cette trame puis liste les différences encore vivantes, classées par la
+trame où elles sont apparues (les plus anciennes d'abord).

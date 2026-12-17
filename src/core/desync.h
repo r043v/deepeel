@@ -49,6 +49,9 @@ typedef struct DpDsyOptions {
     const char *ring_dir;       // when set, the window's frames of both sides are written there at the divergence
     unsigned search;            // --search N: B can drift by up to N frames (boot of a different length): re-align at the first frame and
                                 // whenever a compared frame differs by more than a few thousand bytes, reporting each offset change
+    uint32_t until;             // --until FRAME (with --persist): run to that A frame, then list the live differences by the frame they appeared
+    unsigned persist;           // --persist N: report only bytes that stay different over N consecutive compared frames, so
+                                // streaming buffers and copies caught halfway are walked past
     unsigned tolerance;         // --tolerance N: frames differing by at most N bytes are walked past (transients) and summarised;
                                 // the DESYNC report fires on the first frame above the tolerance
 } DpDsyOptions;

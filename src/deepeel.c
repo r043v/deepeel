@@ -2785,7 +2785,7 @@ static int cmd_desync(int argc, char **argv) {
         }
         return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
     }
-    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32];
     memset(&o, 0, sizeof o);
     for (int i = 4; i < argc; i++) {
@@ -2794,6 +2794,8 @@ static int cmd_desync(int argc, char **argv) {
         else if (!strcmp(argv[i], "--offset-a") && i + 1 < argc) o.offset_a = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--offset-b") && i + 1 < argc) o.offset_b = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--search") && i + 1 < argc) o.search = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--persist") && i + 1 < argc) o.persist = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--until") && i + 1 < argc) o.until = (uint32_t)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--tolerance") && i + 1 < argc) o.tolerance = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--show") && i + 1 < argc) o.show = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--ring") && i + 1 < argc) o.ring_dir = argv[++i];

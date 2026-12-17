@@ -436,23 +436,82 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
 
 #define rec_free dsy_rec_free
 #define find dsy_find
-// --baseline: per block, the bytes that differed at the first compared frame
-static struct { char name[24]; uint8_t *m; uint32_t len; } g_base[8];
-static int g_nbase;
-static void baseline_free(void) { for (int i = 0; i < g_nbase; i++) free(g_base[i].m); g_nbase = 0; }
+// Per-block state of the two filters: `mask` hides a byte (--baseline: it differed at the first compared frame;
+// --persist: it did not last), `run` counts the consecutive frames a byte has been different.
+static struct Track { char name[24]; uint8_t *mask; uint16_t *run; uint32_t len; } g_trk[16];
+static int g_ntrk;
+static void track_free(void) { for (int i = 0; i < g_ntrk; i++) { free(g_trk[i].mask); free(g_trk[i].run); } g_ntrk = 0; }
+static struct Track *track_find(const char *name) {
+    for (int k = 0; k < g_ntrk; k++) if (!strcmp(g_trk[k].name, name)) return &g_trk[k];
+    return NULL;
+}
+static struct Track *track_get(const Blk *a, const Blk *b) {
+    struct Track *t = track_find(a->name);
+    if (t || g_ntrk >= 16) return t;
+    t = &g_trk[g_ntrk];
+    t->len = a->len < b->len ? a->len : b->len;
+    t->mask = calloc(t->len ? t->len : 1, 1);
+    t->run = NULL;
+    if (!t->mask) return NULL;
+    snprintf(t->name, sizeof t->name, "%s", a->name);
+    g_ntrk++;
+    return t;
+}
 static void baseline_take(const Blk *a, const Blk *b) {
-    if (g_nbase >= 8) return;
-    const uint32_t m = a->len < b->len ? a->len : b->len;
-    uint8_t *mask = calloc(m ? m : 1, 1);
-    if (!mask) return;
-    for (uint32_t i = 0; i < m; i++) mask[i] = a->d[i] != b->d[i];
-    snprintf(g_base[g_nbase].name, sizeof g_base[0].name, "%s", a->name);
-    g_base[g_nbase].m = mask; g_base[g_nbase].len = m; g_nbase++;
+    struct Track *t = track_get(a, b);
+    if (t) for (uint32_t i = 0; i < t->len; i++) t->mask[i] = a->d[i] != b->d[i];
 }
 static int ignored(const DpDsyOptions *o, const char *blk, uint32_t i) {
-    for (int k = 0; k < g_nbase; k++) if (!strcmp(g_base[k].name, blk) && i < g_base[k].len && g_base[k].m[i]) return 1;
+    const struct Track *t = track_find(blk);
+    if (t && i < t->len && t->mask[i]) return 1;
     for (unsigned k = 0; k < o->nignore; k++) if (!strcmp(o->ignore[k].block, blk) && i >= o->ignore[k].lo && i <= o->ignore[k].hi) return 1;
     return 0;
+}
+// Count this frame; returns how many bytes of the block have now differed `o->persist` frames in a row.
+// Equal 64-byte chunks only reset their counters: most of a megabyte block is equal on most frames.
+static uint32_t persist_step(const DpDsyOptions *o, const Blk *a, const Blk *b) {
+    struct Track *t = track_get(a, b);
+    if (!t || (!t->run && !(t->run = calloc(t->len ? t->len : 1, sizeof *t->run)))) return 0;
+    uint32_t held = 0;
+    for (uint32_t lo = 0; lo < t->len; lo += 64) {
+        const uint32_t n = t->len - lo < 64 ? t->len - lo : 64;
+        if (!memcmp(a->d + lo, b->d + lo, n)) { memset(t->run + lo, 0, n * sizeof *t->run); continue; }
+        for (uint32_t i = lo; i < lo + n; i++) {
+            if (a->d[i] == b->d[i] || ignored(o, a->name, i)) t->run[i] = 0;
+            else { if (t->run[i] < UINT16_MAX) ++t->run[i]; held += t->run[i] >= o->persist; }
+        }
+    }
+    return held;
+}
+// Once a byte persisted, hide every other differing byte so the report lists the persistent ones only.
+static void persist_mask(const DpDsyOptions *o) {
+    for (int k = 0; k < g_ntrk; k++)
+        if (g_trk[k].run) for (uint32_t i = 0; i < g_trk[k].len; i++) if (g_trk[k].run[i] < o->persist) g_trk[k].mask[i] = 1;
+}
+// --persist N --until F: when did each difference that is still alive at F appear? Oldest first, neighbours of equal age merged.
+typedef struct { uint32_t since, at; int trk; } Onset;
+static int onset_cmp(const void *pa, const void *pb) {
+    const Onset *a = pa, *b = pb;
+    if (a->since != b->since) return a->since < b->since ? -1 : 1;
+    if (a->trk != b->trk) return a->trk - b->trk;
+    return a->at < b->at ? -1 : a->at > b->at;
+}
+static void persist_onsets(FILE *out, const DpDsyOptions *o, uint32_t frame, uint32_t held, unsigned show) {
+    Onset *v = malloc((held ? held : 1) * sizeof *v);
+    if (!v) return;
+    uint32_t n = 0;
+    for (int k = 0; k < g_ntrk; k++)
+        for (uint32_t i = 0; g_trk[k].run && i < g_trk[k].len; i++)
+            if (n < held && g_trk[k].run[i] >= o->persist) v[n++] = (Onset){ frame - g_trk[k].run[i] + 1, i, k };
+    qsort(v, n, sizeof *v, onset_cmp);
+    fprintf(out, "persist: %u byte(s) differing at A frame %u for %u frames or more, oldest first\n", n, frame, o->persist);
+    for (uint32_t i = 0, shown = 0; i < n && shown < show; shown++) {
+        uint32_t j = i + 1;
+        while (j < n && v[j].since == v[i].since && v[j].trk == v[i].trk && v[j].at - v[j - 1].at <= 16) j++;
+        fprintf(out, "  since f%u  %-10s +%05x..+%05x  %u byte(s)\n", v[i].since, g_trk[v[i].trk].name, v[i].at, v[j - 1].at, j - i);
+        i = j;
+    }
+    free(v);
 }
 static uint32_t block_diffs(const DpDsyOptions *o, const Blk *a, const Blk *b, uint32_t *first) {
     uint32_t n = 0, m = a->len < b->len ? a->len : b->len;
@@ -844,6 +903,20 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
             uint32_t first = 0;
             if (y && block_diffs(o, &a->b[i], y, &first)) bad++;
         }
+        if (o->persist) {
+            uint32_t held = 0;
+            for (unsigned i = 0; i < a->n; i++) { const Blk *y = find(b, a->b[i].name); if (y) held += persist_step(o, &a->b[i], y); }
+            if (o->until) {
+                if (a->frame < o->until) continue;
+                persist_onsets(out, o, a->frame, held, show);
+                total = held; rc = held != 0;
+                break;
+            }
+            if (!held) continue;
+            persist_mask(o);
+            fprintf(out, "persist: %u byte(s) have differed for %u frames, since A frame %u\n", held, o->persist, a->frame - o->persist + 1);
+            total = held;
+        }
         if (!bad) {
             if (++identical_run == 8) {
                 sh2_diagnose(out, a, 'A');
@@ -919,7 +992,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     }
     if (!rc && tolerated) fprintf(out, "tolerated %u frame(s) within %u byte(s), first at compared frame %u\n", tolerated, t_max, t_first);
     if (!rc) fprintf(out, "identical over %u frame(s)\n", n);
-    baseline_free();
+    track_free();
     if (compared) *compared = n;
     for (unsigned i = 0; i < W; i++) { rec_free(&ra[i]); rec_free(&rb[i]); }
     free(ra); free(rb); dsy_close(&fa); dsy_close(&fb); dp_dm_names_free(names);
