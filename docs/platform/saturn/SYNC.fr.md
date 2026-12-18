@@ -7121,3 +7121,25 @@ Saturnus montre une bande blanche de 32 px au bord droit pendant une trame, m0bo
 a une trame de décalage de phase sur ce disque, comme la boucle d'attente CD du BIOS de Rally (344 contre 348
 cycles). Une seule cause probable (durée d'une attente CD du BIOS), non prouvée ; à vérifier en comparant le
 numéro de trame de ces deux évènements dans les deux traces avec la commande CD en cours.
+
+## NiGHTS 361/495 : timing CD du boot, essais écartés (2026-12-18)
+
+Comparaison de la séquence de commandes CD du BIOS (`cdw of=6` de Saturnus contre `DEEPEEL_SAT_CDCMD=1`),
+trames alignées (étiquette Saturnus − 1) : les 20 premières commandes tombent dans les mêmes trames ; la
+21ᵉ (`5100`, Get Status après le Play 0x10 de 16 secteurs) arrive une trame plus tard côté m0boy (PEND d'une
+trame de retard), ce qui est la cause commune de 361 (logo) et 495 (bande blanche).
+
+Essais, tous **écartés** faute de gain mesurable ou à cause d'une régression :
+
+- Authenticate (`0xE0`) : −1 secteur en mode référence aligne la commande `e100`, mais ne change pas la
+  commande 21 ; modifie le md5 du banc (c6e315f2…) sans gain visible sur le watch → non conservé.
+- Secteur lecteur à 179 160 cycles (horloge de points 320, div 65 : valeur observée dans le journal
+  `secdeliv` de Saturnus) au lieu de 190 909 : les secteurs et la commande Play coïncident (premier secteur
+  à 1 % près) mais le watch régresse massivement (755-1019, 1383-1598 > 5 %) : le reste du modèle
+  (periodique, fin de lecture) est calé sur 190 909 ; à refaire en bloc.
+- Rechargement du compteur périodique (187 065 horloges) à chaque StartSeek, comme `cdb.cpp:1567` : sans
+  effet sur la séquence.
+
+Piège de mesure : le `t=` de Saturnus et la `phase=` de m0boy n'ont pas la même origine d'une trame à
+l'autre (écart constant ~94-138 k cycles dans la trame 228-229) ; seules les trames et les intervalles à
+l'intérieur d'une même trame sont comparables.
