@@ -7337,3 +7337,9 @@ tous les cas **151** (17 trames > 1 %, 4 > 5 %) ; `dly_special` seul 395 ; branc
 vraisemblable qu'un réglage. NiGHTS 2200 trames : 361 (99,91 %) et 495 (9,09 %) inchangés, mais l'événement de 75 %
 passe de la trame 2136 à 2093 et la somme de 576,7 à 749,3 (36 trames > 5 % contre 23). Non retenu par défaut
 (NiGHTS prioritaire) ; à reprendre en cherchant ce que NiGHTS calibrait sur l'ancienne attente double.
+
+**Rally trame 784 (9,37 %) : fondu du logo SEGA Sports en avance (2026-12-18).** Images du dump
+(`rally-watch/f5/flight/diverge-f784/screens`) : même dessin, boîte englobante des pixels écartés x 45-307, y 90-167
+(le logo), m0boy plus lumineux que Saturnus. C'est la progression du fondu qui diffère (environ une trame d'avance
+côté m0boy), pas un défaut de rendu : même famille que NiGHTS 361 (avance de phase). Les variantes d'attente de
+`lds.l` ne changent pas ce 9,37 %, ce qui place sa source en amont (décompte de trames du BIOS/jeu).
