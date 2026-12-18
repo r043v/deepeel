@@ -7055,3 +7055,15 @@ l'interpréteur lui-même : un gain d'un autre ordre demande la recompilation pa
 (gcc, entraînement 2500 trames du film NiGHTS). Banc NiGHTS 3000 trames : 28,3 s (build-nolto) → 21,0 s, soit −26 %,
 empreinte DSY identique (md5 3a93a614…). C'est le plus gros gain mesuré du core à ce jour ; la sortie va sur le
 disque Windows (`/home` est presque plein). Les chiffres sont une observation de cette machine.
+
+## Rally : pics d'une trame sur le ciel (2026-12-18, pistes éliminées)
+
+Les écarts 1332 (10 %), 1378, 1386, 1396, 1398 sont des pics d'**une seule trame** (voisines à 0-1 %) : le ciel
+entier est décalé d'environ 10 px d'un coup, puis revient. Éliminé par mesure :
+- registres de défilement NBG : constants (`0x70-0x97` réécrits chaque trame avec la même valeur) ;
+- table de paramètres de rotation RBG0 (`0x7ff00`, `BGON=0x14`, `RPTA`) : réécrite chaque trame mais avec les mêmes
+  valeurs ; un latch ligne par ligne comme `FetchRotParams` de Saturnus (copie de la table à la ligne 0 + ligne de
+  coupure, shader) ne change aucune trame de Rally (essai retiré) ;
+- rendu logiciel et rendu Vulkan donnent exactement les mêmes écarts : ce n'est pas le shader ;
+- attention : dans les journaux de diagnostic, `vdp2_regs[8..9]` est **HCNT** ; VCNT est `[10..11]`.
+Reste : contenu VRAM écrit par DMA (non journalisé) pendant la trame, ou course liste VDP1 / CPU.
