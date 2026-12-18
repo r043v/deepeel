@@ -7056,14 +7056,20 @@ l'interpréteur lui-même : un gain d'un autre ordre demande la recompilation pa
 empreinte DSY identique (md5 3a93a614…). C'est le plus gros gain mesuré du core à ce jour ; la sortie va sur le
 disque Windows (`/home` est presque plein). Les chiffres sont une observation de cette machine.
 
-## Rally : pics d'une trame sur le ciel (2026-12-18, pistes éliminées)
+## Rally : pics d'une trame sur le ciel — cause trouvée (2026-12-18)
 
-Les écarts 1332 (10 %), 1378, 1386, 1396, 1398 sont des pics d'**une seule trame** (voisines à 0-1 %) : le ciel
-entier est décalé d'environ 10 px d'un coup, puis revient. Éliminé par mesure :
-- registres de défilement NBG : constants (`0x70-0x97` réécrits chaque trame avec la même valeur) ;
-- table de paramètres de rotation RBG0 (`0x7ff00`, `BGON=0x14`, `RPTA`) : réécrite chaque trame mais avec les mêmes
-  valeurs ; un latch ligne par ligne comme `FetchRotParams` de Saturnus (copie de la table à la ligne 0 + ligne de
-  coupure, shader) ne change aucune trame de Rally (essai retiré) ;
-- rendu logiciel et rendu Vulkan donnent exactement les mêmes écarts : ce n'est pas le shader ;
-- attention : dans les journaux de diagnostic, `vdp2_regs[8..9]` est **HCNT** ; VCNT est `[10..11]`.
-Reste : contenu VRAM écrit par DMA (non journalisé) pendant la trame, ou course liste VDP1 / CPU.
+Cause : Saturnus présente l'image **à l'entrée en VBlank**, alors que notre capture lit l'état **après la fin de
+trame**. Or les jeux écrivent dans le VBlank pour la trame suivante (ici l'octet `Mx` de la table de rotation RBG0,
+`0x7ff45`, écrit à vcnt 273, juste après le VBlank-in) : notre image montrait ces écritures une trame trop tôt, d'où le
+décalage d'environ 10 px du ciel pendant une seule trame. Éliminé avant de trouver : registres de défilement (constants),
+latch ligne par ligne de la table (aucun effet), rendu logiciel vs Vulkan (mêmes écarts). Attention : dans les journaux
+de diagnostic `vdp2_regs[8..9]` est HCNT, VCNT est `[10..11]`.
+
+Correctif générique (m0boy `saturn.h` `view`, `saturn_display_begin/end`, rendu Vulkan) : au VBlank-in, instantané des
+registres VDP2 et ouverture d'un journal d'annulation des écritures VRAM/CRAM (64 Ki entrées, invalidé si débordé) ;
+au rendu, les écritures de VBlank sont annulées sur place puis rétablies. `DEEPEEL_SAT_NOVIEW=1` rétablit l'ancien
+comportement (comparaison).
+
+Mesures : Rally 1400 trames (seuil 5 %) : moyenne 0,226 → 0,077 %, 1332/1378/1386/1396/1398 disparus, 22 trames
+meilleures, 0 pire (reste 581 8,3 %, 784 9,4 %, 1203 5,4 %). NiGHTS 2500 trames, seuil 2 % : 7 → 3 dumps (reste 361
+écran noir, 495, 2054). L'empreinte DSY du banc (domaine wram) est inchangée.
