@@ -7147,3 +7147,23 @@ Essais, tous **écartés** faute de gain mesurable ou à cause d'une régression
 Piège de mesure : le `t=` de Saturnus et la `phase=` de m0boy n'ont pas la même origine d'une trame à
 l'autre (écart constant ~94-138 k cycles dans la trame 228-229) ; seules les trames et les intervalles à
 l'intérieur d'une même trame sont comparables.
+
+## NiGHTS 361/495 : séquence de commandes CD du boot, essai non retenu (2026-12-18)
+
+Comparaison commande par commande (`DEEPEEL_SAT_CDCMD=1` contre le journal `REF_CDLOG` de Saturnus) :
+
+- Après l'authentification à trois secteurs, les commandes 0 à 19 coïncident ; la 20 (`5100`) arrive une trame trop tard.
+- Les compteurs du lecteur sont en cycles SH-2 : au changement d'horloge SMPC (320 → 352) ils doivent être
+  rééchelonnés de 61/65 (comme les compteurs en cycles CD de Saturnus). Sans cela, passer l'horloge secteur à
+  179160 cycles (320) régresse massivement.
+- Fin de lecture (cdb.cpp) : après le dernier secteur, le lecteur continue à tourner ; chaque tick remet le compteur
+  périodique à 17712, et le 3e rapport périodique qui voit la fin atteinte lève PEND, soit
+  `3 ticks + 17712` horloges CD. Avec ce modèle, les commandes 20 à 23 coïncident.
+- Après `Init CD`, Saturnus conserve l'enregistrement racine lu par l'authentification : avec `root_cached` conservé,
+  les commandes 0 à 31 coïncident (restent les 32-34, une trame d'écart).
+- Résultat : 361 et 495 restent > 5 % (pas de changement), et le modèle de fin à 3 ticks fait régresser la trame
+  1509 (75 %), alors que l'ancien modèle (2 rapports) régresse 755. Les deux modèles « tiennent » donc sur des
+  plages différentes : un second écart de timing en jeu se compense avec l'ancien modèle. Le balayage 2/3/4 ticks en
+  jeu n'y change rien.
+- Décision : aucun de ces changements n'est commité (le gain de fidélité du boot dégrade la synchro en jeu). Le patch
+  complet est conservé dans `output/nights/cd_boot_timing_wip.patch` (ignoré du dépôt) pour reprise.
