@@ -7131,12 +7131,16 @@ trame de retard), ce qui est la cause commune de 361 (logo) et 495 (bande blanch
 
 Essais, tous **écartés** faute de gain mesurable ou à cause d'une régression :
 
-- Authenticate (`0xE0`) : −1 secteur en mode référence aligne la commande `e100`, mais ne change pas la
-  commande 21 ; modifie le md5 du banc (c6e315f2…) sans gain visible sur le watch → non conservé.
+- Authenticate (`0xE0`) : −1 secteur en mode référence (trois horloges secteur, comme `cdb.cpp` : 256000 +
+  SEEK_START 2 + 1 de PLAY) aligne la commande `e100`. **Conservé** (m0boy, commité) : watch 1600 trames
+  sans régression, mais la commande 21 reste une trame en retard. Le md5 du banc passe de c6e315f2… à
+  90d3de86… (nouvelle référence).
 - Secteur lecteur à 179 160 cycles (horloge de points 320, div 65 : valeur observée dans le journal
   `secdeliv` de Saturnus) au lieu de 190 909 : les secteurs et la commande Play coïncident (premier secteur
-  à 1 % près) mais le watch régresse massivement (755-1019, 1383-1598 > 5 %) : le reste du modèle
-  (periodique, fin de lecture) est calé sur 190 909 ; à refaire en bloc.
+  à 1 % près) mais le watch régresse massivement (755-1019, 1383-1598 > 5 %) : cause : les
+  compteurs du CD sont en cycles SH-2, alors que Saturnus les tient en horloges CD (conversion à chaque
+  changement d'horloge de points, 320 au BIOS → 352 en jeu) ; un changement d'horloge en cours de décompte
+  n'est pas rééchelonné. Le correctif propre est de tenir les compteurs du CD en horloges CD.
 - Rechargement du compteur périodique (187 065 horloges) à chaque StartSeek, comme `cdb.cpp:1567` : sans
   effet sur la séquence.
 
