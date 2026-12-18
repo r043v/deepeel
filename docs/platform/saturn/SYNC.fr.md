@@ -7547,11 +7547,19 @@ SCDQ à chaque tick de secteur de la tête qui tourne (~179k cycles en 320 point
 pause) est désactivé par défaut. Sonde ajoutée : `DEEPEEL_SAT_PERLOG=1` (jumelle de
 `REF_PERLOG` : `refper report f= t= rr=`).
 
-**Test du modèle SPIN (2026-12-19).** Activé, il donne **1329 trames >5 % sur 3000**
-(contre 232 sans) : divergence dès 755 (15,8 %), 46 % à 1000. Les rapports ont la bonne
-période mais une phase décalée de ~17,2k cycles dès le démarrage du BIOS (`SPIN_START_DELAY`
-mesuré avant la correction de CKCHG et de l'horloge CD), puis le premier Play (~706) tombe
-sur une autre phase de secteur. À refaire : dériver la phase du secteur depuis l'horloge
-CD depuis le reset (comme `DriveCounter` de Saturnus) au lieu de la constante, puis
-réexaminer les réglages CD calés sans rotation (seek, auth, délai de Play), qui compensent
-probablement son absence. Ne pas activer SPIN par défaut avant d'obtenir < 232.
+**Test du modèle SPIN (2026-12-19) et correction.** Le premier essai donnait 1329 trames >5 % sur
+3000 : la phase du premier tick de secteur était décalée de ~17,2k cycles. `SPIN_START_DELAY`
+(11158547 cycles) avait été mesurée avant les corrections de CKCHG et d'horloge CD. Elle est
+maintenant exprimée en coups d'horloge CD (`SPIN_START_CLOCKS` = 4680381, soit 11141330 cycles
+à 320 points) donc elle suit l'horloge points. Résultat :
+
+| Watch NiGHTS | trames >5 % | écart moyen après 2145 |
+|---|---|---|
+| sans rotation (CKCHG + horloge CD) | 232 / 3000 ; 995 / 9000 | 2,5-5 % |
+| rotation, phase corrigée | **1 / 3000 ; 42 / 9000** | **0,065 %** |
+
+La rotation est un comportement matériel de Saturnus (tick de secteur tant que la tête tourne,
+trois rapports SCDQ par trame) : elle est active par défaut (`DEEPEEL_SAT_SPIN=0` la coupe). Le
+périodique lent d'une par trame compensait à tort l'absence de rotation, ce qui produisait la
+trame d'avance logique persistante. Il reste, sur 9000 trames : 495, 8531 et 8541-8611 (boss,
+2,4 % dès 8523).
