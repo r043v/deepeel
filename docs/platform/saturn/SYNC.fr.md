@@ -7270,8 +7270,17 @@ secondes d'écart, `deepeel saturn play` sur Sega Rally (attract, rastériseur V
 +1,64 s de temps gfx sur ~6 s de mur, soit **~27 % de l'engin gfx** (REMBRANDT/RADV) ; moyenne depuis le démarrage
 ~13 %. Observation de l'outil, pas une mesure de matériel Saturn.
 
-**Dérive du BIOS : cause plus précise.** Dans la copie octet `0x4c50..0x4c6e` les écritures WRAM haute concordent
-des deux côtés (bus 32/36/40/44/48) mais le CPU de m0boy cale 2 cycles de plus sur la seconde écriture (`MA_until =
-wft + 1` plus tard que `timestamp + 1`) : l'horloge CPU et la phase de bus (`(x+4)&~3`) sont décalées d'un cycle à
-l'entrée de la boucle. Un écart de 1 cycle qui paraît « ±1 » suffit donc, modulo 4 ; chercher le premier écart de phase,
-pas d'écart cumulé.
+**Dérive du BIOS : la thèse « phase de bus » est réfutée (2026-12-18).** Balayer la phase de la grille de bus
+(`DEEPEEL_SAT_BUSPH` 0..3, ou `(cycles - video_phase) & 3`) ne change aucune durée d'itération (84/264 contre 84/260 ;
+grande itération 970 contre 966) : la grille est déjà alignée à l'entrée de la boucle (`K = cycles - video_phase` est
+multiple de 4) et un décalage de grille ne fait que renommer le temps, `bus_until` s'enchaînant depuis les fins
+précédentes. À retenir pour comparer : (1) la trace de m0boy affiche maintenant `t`, `bu`, `ma` en échelle de trame
+(`video_phase + owed + extra_cycles` ; bus et MA moins `cycles - video_phase`), la même que `t`/`mem`/`ma` de la sonde
+Saturnus ; (2) la sonde imprime après chaque pas, `pc0` est l'adresse de **fetch** (instruction exécutée = `pc0 - 4`),
+donc apparier la ligne m0boy `P` à la ligne Saturnus `P + 4` ; (3) l'étiquette de trame Saturnus = trame m0boy + 1.
+Localisation : la dérive naît d'un écart de 1 cycle par passage à `lds.l @R15+,PR` (`0x3bc0`) : m0boy 2 cycles (attente
+`MA_until` post-corps de `dly_special`, parité `pc & 2 == 0`), Saturnus 1 (la ligne Saturnus a `ma = t + 1`, pas d'attente).
+Ce décalage de 1 cycle est ensuite amplifié par la grille `(x+4)&~3` sur les trois écritures de pile `0x3b6e..0x3b74` (6 cycles
+contre 3). Essai : supprimer l'attente post-corps pour `lds.l/ldc.l` (`4n26/4n27`) corrige exactement les périodes
+(344/344, 475/475) mais **dégrade Rally** (somme des écarts 398 → 784, 38 trames > 5 % contre 3) : la règle doit dépendre
+d'autre chose (état de ligne de cache, parité du pc suivant, ou ordre du remplissage de ligne), à isoler ; non gardé.
