@@ -7284,3 +7284,11 @@ Ce décalage de 1 cycle est ensuite amplifié par la grille `(x+4)&~3` sur les t
 contre 3). Essai : supprimer l'attente post-corps pour `lds.l/ldc.l` (`4n26/4n27`) corrige exactement les périodes
 (344/344, 475/475) mais **dégrade Rally** (somme des écarts 398 → 784, 38 trames > 5 % contre 3) : la règle doit dépendre
 d'autre chose (état de ligne de cache, parité du pc suivant, ou ordre du remplissage de ligne), à isoler ; non gardé.
+
+Deux variantes plus fines ont aussi été essayées et rejetées (Rally 2000 trames, somme des écarts d'écran, base 398,
+>5 % : 3) : (a) garder l'attente de fetch préalable des `lds.l`/`ldc.l` mais supprimer l'attente post-corps (752, 36
+trames > 5 %) ; (b) n'attendre qu'après une branche prise, d'où viennent les deux cas `0x4b80`/`0x1c9c` où Saturnus
+coûte 2 (810, 37). Observation : dans Saturnus, 25 `lds.l @Rm+,PR` de la trame 490 coûtent 1 (20 cas) ou 2 (5 cas,
+`ma = t+1` dans les deux) alors que m0boy coûte 2 sur tous les pc alignés ; l'attente dépend donc d'un état qu'on ne
+modélise pas encore (probablement l'ordre du remplissage de ligne / de l'`MA_until` hérité de l'instruction
+précédente). Le comportement actuel reste le meilleur ajustement mesuré sur Rally.
