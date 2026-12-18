@@ -7111,3 +7111,13 @@ comparaison doit se faire sur des cumuls entre jalons, pas par instruction ; (3)
 cycles) les deux côtés ne prennent pas les mêmes branches (`0x3b80` : `0x3b82` contre `0x3b9c`), ce qui indique une
 différence d'état (donnée lue) et pas seulement de coût. Prochaine étape : comparer les valeurs lues par la boucle
 (registres CD et RAM) à la première divergence de branche, pas les coûts.
+
+### NiGHTS 361 et 495 avec le vrai BIOS (watch 600 trames)
+
+Watch `--frames 600 --diverge-pct 5` avec `--bios` (vrai BIOS des deux côtés) : seuls 361 (99,9 %, `off=-1`) et
+495 (9,1 %, `off=0`) dépassent 5 %. À 361 Saturnus affiche le logo « SEGA SATURN » et m0boy un écran noir ; à 495
+Saturnus montre une bande blanche de 32 px au bord droit pendant une trame, m0boy un écran noir. Ce sont deux
+évènements d'une seule trame du BIOS, absents de l'autre côté à la même trame : la séquence de démarrage du BIOS
+a une trame de décalage de phase sur ce disque, comme la boucle d'attente CD du BIOS de Rally (344 contre 348
+cycles). Une seule cause probable (durée d'une attente CD du BIOS), non prouvée ; à vérifier en comparant le
+numéro de trame de ces deux évènements dans les deux traces avec la commande CD en cours.
