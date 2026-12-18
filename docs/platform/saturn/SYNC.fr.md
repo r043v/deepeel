@@ -6937,6 +6937,19 @@ l'attract Rally ne prouvait rien. Branché maintenant sur le même `dp_flight_on
 candidat N ↔ référence N-1. Validé sur Rally (2000 trames, seuil 1 %) : il remonte des écarts réels (trames ≈ 244, 782,
 1059-1075 fondu du logo SEGA SPORTS à phase décalée, 1202, 1284, 1406, 1496, 1762), à analyser un par un.
 
+### Écarts remontés par le détecteur sur l'attract Rally (0-2000)
+
+- **Fondus du logo SEGA SPORTS (trames 782, 1059-1073 impaires)** : jusqu'à 100 % de pixels différents (fond gris contre
+  noir), alors que l'image se rejoint à la trame suivante. Sonde `DEEPEEL_SAT_V2W=0x114:0x11f` (m0boy, écritures des
+  registres de décalage de couleur VDP2 avec la position du faisceau) : le jeu écrit COAR/COAG/COAB aux lignes 7-17 de
+  l'affichage (`v2w f=1061 reg=115 val=40 vcnt=7`). m0boy applique les registres à toute la trame (rendu en fin de trame) ;
+  Saturnus ne montre l'écriture qu'à la trame suivante ; le matériel l'applique ligne par ligne (haut de trame ancien,
+  reste nouveau). deepeel est donc plus proche du matériel que Saturnus sur ce point ; non corrigé (ce serait un latch
+  par trame propre à Saturnus, à placer dans le patch de compatibilité si la synchro bit à bit des fondus devient utile).
+- **Trames < 300 (ex. 244)** : l'image de référence est en 330 px de large (transition de résolution) contre 320 chez
+  nous ; le comparateur rééchantillonne, d'où des arêtes différentes : artefact de comparaison, pas de rasterisation.
+- À examiner : 1202, 1284, 1406, 1496, 1762 (5-17 %).
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
