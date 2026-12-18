@@ -6896,3 +6896,20 @@ Observations de l'outil (RAM à zéro, pas des mesures de matériel) ; les corre
 ### Trame 706, suite : le chemin diverge au retour de `0x0606a4b4`
 
 Avec `DEEPEEL_SAT_SPIN=1`, les registres CD lus par le jeu (HIRQ, CR1-CR4) sont identiques à Saturnus (± 40 cycles) jusqu'au 10ᵉ `5100`, puis le jeu de Saturnus envoie `3000` (`0x0606f518`, drapeau `obj+0x304` posé par `0x0606dee6` qui teste `obj+0x38 == r5`, `obj = *0x06070c9c`) alors que m0boy renvoie `5100`. Le chemin d'exécution est le même jusqu'à `0x0606a4b4` (retour d'une fonction d'état), puis Saturnus poursuit en `0x0607008e` (gestionnaire de flux CD, `0x0606cc46`, `0x0606c3f8`) et m0boy en `0x060bf894` (code `0x060b…/0x060c…` du jeu) : même fonction, appelant différent. La divergence ne vient donc pas du lecteur mais de l'ordonnancement des tâches du jeu (quelle tâche tourne au moment du VBlank), à comparer par la pile (`r15`/PR) à l'entrée de `0x0606a4a4`.
+
+
+## Sega Rally Championship (Europe) : démarrage
+
+- **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
+- **Premier démarrage du BIOS** : sans NVRAM, le BIOS affiche « Set Language / Set Clock ». Saturnus règle l'horloge et la
+  langue (RTC de l'en-tête des masques) et lance le jeu directement. Côté deepeel, `DEEPEEL_SAT_RTC="AAAA-MM-JJThh:mm:ss[,LANGUE]"`
+  fait pareil pour une capture sans film (`--dsy-boot`), et `DEEPEEL_BOOT_PAD="PREM-DER:MASQUEHEX,…"` injecte un script de
+  manette (masque Saturn brut) pendant cette capture.
+- **Code région SMPC** : il vient maintenant de l'en-tête du disque (premier symbole de zone à +0x40 : J=1, T=2, U=4, B=5,
+  K=6, A=0xA, E=0xC, L=0xD), `DEEPEEL_SAT_AREA` (hexa) le force. Avant : 4 en dur, donc « Game disc unsuitable for this
+  system » pour un disque européen.
+- **Seek (CD `0x11`)** : la cible (FAD, ou piste/index) devient la position du capteur. Avant, le FAD restait à l'ancienne
+  valeur ; le BIOS, qui fait un Seek vers la piste 2 juste avant de lancer le jeu, voyait un état faux et se réinitialisait
+  (`0400`, retour au menu CD). Avec le correctif Rally arrive au logo SEGA Sports puis à l'écran titre (trame ~1500).
+  Empreinte NiGHTS (1500 trames) inchangée par ce correctif.
+- Reste : bugs graphiques de l'écran titre / attract (polygones du décor), comparaison à Saturnus.

@@ -5,6 +5,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+// DEEPEEL_BOOT_PAD="FIRST-LAST:MASK,..." (MASK hex DP_IN_* bits): a scripted pad for a boot capture, which has no movie (the BIOS first-boot screens)
+static uint32_t boot_pad(uint64_t frame)
+{
+    const char *p = getenv("DEEPEEL_BOOT_PAD");
+    uint32_t mask = 0;
+    while (p && *p) {
+        char *e;
+        const uint64_t a = strtoull(p, &e, 10);
+        uint64_t b = a;
+        if (*e == '-') b = strtoull(e + 1, &e, 10);
+        if (*e != ':') break;
+        const uint32_t m = (uint32_t)strtoul(e + 1, &e, 16);
+        if (frame >= a && frame <= b) mask |= m;
+        if (*e != ',') break;
+        p = e + 1;
+    }
+    return mask;
+}
+
 int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     if (!m || !m->frame || !m->run || (m->attach && !m->attach(m))) {
         fprintf(stderr, "deepeel: boot capture requires a machine with frame and execution hooks\n");
@@ -42,6 +61,7 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
         out->steps++;
         frame_steps++;
         uint64_t current = m->frame(m) - start;
+        if (m->set_input) m->set_input(m, boot_pad(current + 1));
         if (current == completed) continue;
         if (current != completed + 1) {
             fprintf(stderr, "deepeel: boot capture frame jump %llu -> %llu at step %llu (max_total %llu)\n",

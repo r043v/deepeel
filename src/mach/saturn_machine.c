@@ -1642,6 +1642,16 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         s->runtime.state.cpu.vbr = SATURN_WRAM_H;
         s->runtime.state.cpu.sr = 0;
     }
+    {   // DEEPEEL_SAT_RTC="YYYY-MM-DDThh:mm:ss[,LANGUAGE]": a movie-less run starts with the clock and language set, as a TAS does
+        // (Saturnus' standalone harness does too), so the BIOS skips its first-boot Set Language / Set Clock screens
+        const char *rtc = getenv("DEEPEEL_SAT_RTC");
+        if (rtc && strlen(rtc) >= 19) {
+            char when[20];
+            memcpy(when, rtc, 19); when[19] = 0;
+            if (!saturn_replay_saturnus_rtc(&s->runtime, when, rtc[19] == ',' ? (unsigned)atoi(rtc + 20) : 0))
+                fprintf(stderr, "deepeel saturn: DEEPEEL_SAT_RTC ignored (YYYY-MM-DDThh:mm:ss[,language])\n");
+        }
+    }
     s->bios_profile = profile;
     s->image = image;
     s->shared_stops = s->stops;
