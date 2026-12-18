@@ -6924,6 +6924,10 @@ Après la correction des arêtes, les 1570 pixels d'écart de la trame 1890 (can
 
 Sondes d'instructions des deux côtés (`DEEPEEL_SAT_INSTR=8220:06007200:06007230`, `REF_INSTR*`, journal de la référence dans `watch_saturn.log` du TMPDIR) : la boucle de copie rapide domine le maître (histogramme `DEEPEEL_SAT_HISTF` : `06007200/220` ~33 000 tours-instructions par tranche) et sa période est **88 cycles dans les deux** (référence 5 152 tours sur 88, candidat 3 956 sur 88), avec le même coût par instruction (`0600720c` 8, `06007210` 49 ; `06007200` 2 ; etc.). Les anciens écarts de 1 cycle par lecture (trame 1700) sont donc résolus par la refonte du 16/12. La dérive de ~1 % des intervalles de commandes CD vers 8216-8290 vient d'ailleurs : prochaines pistes, le chemin des interruptions entre les boucles (`0601f090`, `0601f140`…, maître et esclave) et les DMA SCU/VDP1 de cette phase.
 
+### Rally attract depuis le CHD (2026-12-18)
+
+`desync run --watch` sur le CUE décodé depuis le `.chd` (cache `M0BOY_CD_CACHE`), 3200 trames, `--diverge-pct 2`, avec le correctif des arêtes VDP1 : aucune divergence d'écran supérieure à 2 % n'est signalée et aucun enregistrement du flightrec n'est produit. Réserve : le détecteur de divergence d'écran n'a jamais été validé sur un écart connu en mode attract ; il reste à le tester sur une régression volontaire avant de s'en servir comme preuve.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
