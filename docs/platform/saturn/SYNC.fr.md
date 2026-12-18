@@ -7073,3 +7073,12 @@ comportement (comparaison).
 Mesures : Rally 1400 trames (seuil 5 %) : moyenne 0,226 → 0,077 %, 1332/1378/1386/1396/1398 disparus, 22 trames
 meilleures, 0 pire (reste 581 8,3 %, 784 9,4 %, 1203 5,4 %). NiGHTS 2500 trames, seuil 2 % : 7 → 3 dumps (reste 361
 écran noir, 495, 2054). L'empreinte DSY du banc (domaine wram) est inchangée.
+
+### Rally 781-784 (fondu du logo SEGA SPORTS), état après la vue VBlank-in
+
+`COAR/COAG/COAB` (`0x114-0x119`) sont réécrits toutes les 2 trames à vcnt 288, pc `0x06022ea4/ed0/efc` (valeurs
+`0xff31, 61, 91, c1, f1`, soit −207, −159, −111…) ; l'arithmétique du décalage de couleur est identique à Saturnus
+(`vdp2_render.cpp` 2606 : somme signée 9 bits + saturation). Écart croissant 781 2,9 % → 784 9,4 % : le fondu de la
+référence retarde d'une trame, c'est donc l'instant de l'écriture du jeu (temps CPU), pas le rendu. La trame de
+Saturnus se termine à `VTimings[TOP_BLANKING]-1` (`vdp2.cpp` IncVCounter) et ses lignes sont rendues à leur heure.
+À explorer : comparer le journal d'écritures VDP2 de la référence (non fourni par `satref`) à celui de m0boy.
