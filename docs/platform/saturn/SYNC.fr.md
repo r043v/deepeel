@@ -7343,3 +7343,8 @@ passe de la trame 2136 à 2093 et la somme de 576,7 à 749,3 (36 trames > 5 % co
 (le logo), m0boy plus lumineux que Saturnus. C'est la progression du fondu qui diffère (environ une trame d'avance
 côté m0boy), pas un défaut de rendu : même famille que NiGHTS 361 (avance de phase). Les variantes d'attente de
 `lds.l` ne changent pas ce 9,37 %, ce qui place sa source en amont (décompte de trames du BIOS/jeu).
+
+**Rally trame 1202 (5,22 %) : particules de poussière (2026-12-18).** Même voiture, même décor ; seuls les sprites de
+poussière diffèrent (boîte x 4-191, y 109-219, 4705 pixels), c'est-à-dire un système de particules dont les
+positions dépendent d'une valeur aléatoire (graine ou compteur libre lu pendant l'animation). Même famille que 784
+et NiGHTS 361 : la phase de cycle en amont, pas le rendu VDP1.
