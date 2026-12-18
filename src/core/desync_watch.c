@@ -67,7 +67,7 @@ int dp_watch_candidate_args(Strv *cmd, const WatchOpts *w) {
     if (w->flight_mb >= 0) { sv_add(cmd, "--flight-mb"); sv_addf(cmd, "%ld", w->flight_mb); }
     if (w->flight_disk_every >= 0) { sv_add(cmd, "--flight-disk-every"); sv_addf(cmd, "%ld", w->flight_disk_every); }
     if (w->diverge_pct >= 0) { sv_add(cmd, "--diverge-pct"); sv_addf(cmd, "%g", w->diverge_pct); }
-    sv_add(cmd, "--diverge-frames"); sv_add(cmd, "60");   // a second of difference: emulators boot a few frames apart
+    { const char *df = getenv("DEEPEEL_WATCH_DIVERGE_FRAMES"); sv_add(cmd, "--diverge-frames"); sv_add(cmd, df && *df ? df : "60"); }   // a second of difference: emulators boot a few frames apart
     if (w->stop_on_diverge) sv_add(cmd, "--stop-on-diverge");
     return 0;
 }

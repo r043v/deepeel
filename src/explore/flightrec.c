@@ -875,7 +875,13 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
                 best_diff_px = dpx; best_tot_px = tpx; best_rvf = rvf;
             }
 
-            const int is_div = fr->cfg.diverge_pct > 0.0 && pct >= fr->cfg.diverge_pct;
+            // DEEPEEL_DUMP_AT="f1,f2,...": dump the bundle (ours / reference / diff pictures) at these reference frames
+            // whatever their difference, to look at a small visual defect that stays under --diverge-pct.
+            static const char *dump_at = (const char *)1;
+            if (dump_at == (const char *)1) dump_at = getenv("DEEPEEL_DUMP_AT");
+            int forced = 0;
+            if (dump_at && *dump_at) for (const char *q = dump_at; *q; ) { char *e; unsigned long v = strtoul(q, &e, 10); if (e == q) break; if (v == rvf) forced = 1; q = *e ? e + 1 : e; }
+            const int is_div = forced || (fr->cfg.diverge_pct > 0.0 && pct >= fr->cfg.diverge_pct);
             if (dp_fb_set_diff) dp_fb_set_diff(k, rvf, pct, is_div);
             { static int dl = -1; if (dl < 0) dl = getenv("DEEPEEL_DIVERGE_LOG") != NULL;
               if (dl) fprintf(stderr, "screendiff ref=%u ours=%llu pct=%.3f off=%d\n", rvf, (unsigned long long)frame, pct, fr->ref_off[k]); }
@@ -883,7 +889,7 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
             if (is_div) {
                 fr->ref_consec_div[k]++;
                 fr->ref_consec_ok[k] = 0;
-                if (!fr->ref_latched[k] && fr->ref_consec_div[k] >= fr->cfg.diverge_frames) {
+                if (!fr->ref_latched[k] && (forced || fr->ref_consec_div[k] >= fr->cfg.diverge_frames)) {
                     fr->ref_latched[k] = 1;
                     fr->diverges++;
                     fr->last_diverge_frame = rvf;
@@ -904,6 +910,8 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
                 }
             } else {
                 fr->ref_consec_div[k] = 0;
+                // DEEPEEL_DIVERGE_RELATCH=1: every episode dumps (a long watch otherwise stays latched after a first big one).
+                { static int rl = -1; if (rl < 0) rl = getenv("DEEPEEL_DIVERGE_RELATCH") != NULL; if (rl) fr->ref_latched[k] = 0; }
                 if (fr->ref_latched[k] && pct < fr->cfg.diverge_pct * 0.4) {
                     if (++fr->ref_consec_ok[k] >= 30u) {
                         fr->ref_latched[k] = 0;

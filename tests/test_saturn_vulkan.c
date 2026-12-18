@@ -274,17 +274,47 @@ static int rotation_tests(SaturnVulkan *v)
     return ok;
 }
 
-static int compare_vdp1(SaturnVulkan *v, const char *name)
+static int compare_vdp1_layer(SaturnVulkan *v, const char *name, int composed)
 {
     static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
     const unsigned buffer = saturn.state.vdp1_draw_fb ^ 1u;
     const uint8_t *visible = saturn.state.framebuffer[buffer];
-    if (saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, saturn.state.vdp1_regs[3] & 0x10) &&
-        compare(v, name, NULL) &&
-        saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
-        !memcmp(framebuffer, visible, sizeof framebuffer)) return 1;
+    int ok = saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, saturn.state.vdp1_regs[3] & 0x10);
+    ok = ok && (!composed || compare(v, name, NULL));
+    // Read the GPU framebuffer back even after a composed mismatch, so the dump below is current.
+    if (saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
+        !memcmp(framebuffer, visible, sizeof framebuffer) && ok) return 1;
     fprintf(stderr, "%s: VDP1 Vulkan rasterization differs from software\n", name);
+    if (getenv("VDP1_PPM")) {
+        for (int w = 0; w < 2; ++w) {
+            char path[128];
+            snprintf(path, sizeof path, "%s_%s.ppm", getenv("VDP1_PPM"), w ? "gpu" : "cpu");
+            FILE *f = fopen(path, "wb");
+            if (!f) continue;
+            const uint8_t *src = w ? framebuffer : visible;
+            fprintf(f, "P6\n512 256\n255\n");
+            for (unsigned i = 0; i < 512 * 256; ++i) {
+                unsigned c = src[i * 2] << 8 | src[i * 2 + 1];
+                fputc(((c >> 0) & 31) << 3, f); fputc(((c >> 5) & 31) << 3, f); fputc(((c >> 10) & 31) << 3, f);
+            }
+            fclose(f);
+        }
+    }
+    if (getenv("VDP1_DIFF_DUMP")) {
+        unsigned shown = 0;
+        for (unsigned i = 0; i < sizeof framebuffer / 2 && shown < (getenv("VDP1_SHOWN") ? (unsigned)atoi(getenv("VDP1_SHOWN")) : 12u); ++i)
+            if (memcmp(framebuffer + i * 2, visible + i * 2, 2)) {
+                fprintf(stderr, "  (%u,%u) cpu %02x%02x gpu %02x%02x\n", i % 512, i / 512, visible[i * 2], visible[i * 2 + 1],
+                        framebuffer[i * 2], framebuffer[i * 2 + 1]);
+                ++shown;
+            }
+    }
     return 0;
+}
+
+static int compare_vdp1(SaturnVulkan *v, const char *name)
+{
+    return compare_vdp1_layer(v, name, 1);
 }
 
 static void fill(uint8_t *bytes, size_t count)
@@ -294,6 +324,47 @@ static void fill(uint8_t *bytes, size_t count)
         rng = rng * 1664525u + 1013904223u;
         bytes[i] = rng >> 24;
     }
+}
+
+// Random polygons and textured distorted sprites (any orientation, flips, Gouraud): the GPU Bresenham walkers must
+// reproduce the CPU rasterizer pixel for pixel.
+static int quad_fuzz(SaturnVulkan *v)
+{
+    int ok = 1;
+    uint32_t rng = 12345;
+#define RND(n) (rng = rng * 1664525u + 1013904223u, (rng >> 8) % (n))
+    for (unsigned t = 0; t < (getenv("VDP1_FUZZ") ? (unsigned)atoi(getenv("VDP1_FUZZ")) : 120u); ++t) {
+        memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+        fill(saturn.state.vdp1 + 0x1000, 0x2000);
+        unsigned op = 2 + RND(3); if (getenv("VDP1_OP")) op = (unsigned)atoi(getenv("VDP1_OP"));                       // distorted sprite, polygon (3), polyline-free
+        const unsigned gouraud = RND(3) == 0, textured = op != 4 && RND(2);
+        command_word(0, op | (RND(4) << 4));                  // flips
+        command_word(4, gouraud ? 4 : 0);
+        command_word(6, 0x0f00 | RND(0xff));
+        command_word(8, 0x200);                               // source $1000, 4 bits per pixel
+        command_word(10, 0x0108);
+        command_word(0x1c, 0x20);                             // Gouraud table at $100
+        for (unsigned i = 0; i < 4; ++i) command_word(0x100 + i * 2, getenv("VDP1_ONLY") ? (((1u << i) & (unsigned)atoi(getenv("VDP1_ONLY"))) ? (0x8000 | 0x1f | (4u << 5) | (28u << 10)) : (0x8000 | 16 | (16 << 5) | (16 << 10))) : getenv("VDP1_FLATG") ? (0x8000 | (unsigned)atoi(getenv("VDP1_FLATG"))) : 0x8000 | RND(0x7fff));
+        for (unsigned i = 0; i < 4; ++i) {
+            command_word(12 + i * 4, 20 + RND(200));
+            command_word(14 + i * 4, 10 + RND(200));
+        }
+        (void)textured;
+        if (getenv("VDP1_DIFF_DUMP")) {
+            fprintf(stderr, "case %u ctrl %04x:", t, (unsigned)(saturn.state.vdp1[0] << 8 | saturn.state.vdp1[1]));
+            for (unsigned i = 0; i < 4; ++i) fprintf(stderr, " (%u,%u)", saturn.state.vdp1[12 + i * 4 + 1], saturn.state.vdp1[14 + i * 4 + 1]);
+            for (unsigned i = 0; i < 4; ++i) fprintf(stderr, " g%u=%04x", i, (unsigned)(saturn.state.vdp1[0x100 + i * 2] << 8 | saturn.state.vdp1[0x101 + i * 2]));
+            fprintf(stderr, "\n");
+        }
+        command_word(0x20, 0x8000);
+        if (getenv("VDP1_CASE") && (unsigned)atoi(getenv("VDP1_CASE")) != t) continue;
+        draw_and_flip();
+        char name[64];
+        snprintf(name, sizeof name, "random quad %u op%u g%u t%u", t, op, gouraud, textured);
+        ok &= compare_vdp1_layer(v, name, 0);   // the rasterized framebuffer, not the compositor
+    }
+#undef RND
+    return ok;
 }
 
 int main(void)
@@ -523,13 +594,15 @@ int main(void)
         }
         draw_and_flip();
         const uint8_t *fb = saturn.state.framebuffer[saturn.state.vdp1_draw_fb ^ 1u];
-        unsigned offset = 2 * (reverse ? 48 * 512 + 49 : 10 * 512 + 11);
+        // Saturnus DrawLine AA: the squeezed pixel is (new x, old y) in both diagonal directions
+        unsigned offset = 2 * (reverse ? 49 * 512 + 48 : 10 * 512 + 11);
         if (fb[offset] != 0x80 || fb[offset + 1] != 0x1f) {
             fprintf(stderr, "Missing diagonal neighbour (reverse=%u)\n", reverse);
             ok = 0;
         }
         ok &= compare_vdp1(v, reverse ? "ascending diagonal" : "descending diagonal");
     }
+    ok &= quad_fuzz(v);
     ok &= compositor_tests(v);
     ok &= rotation_tests(v);
     ok &= mosaic_tests(v);

@@ -7094,6 +7094,27 @@ Saturnus se termine à `VTimings[TOP_BLANKING]-1` (`vdp2.cpp` IncVCounter) et se
 - **Rendu VDP1 sur GPU (PC)** : déjà en place pour la fenêtre (`saturn_window.c` `draw_vdp1` → `saturn_vulkan_draw_vdp1`,
   `vdp1_gpu` ne parcourt que pour le temps) ; VDP2 passe par `vdp2.comp`.
 
+## Rally : ombre sous la voiture et traits sur l'herbe (2026-12-18)
+
+Observation (outil) : dans la fenêtre, l'ombre de la voiture (trames ~1800, ~2300) montrait des traits blancs fins le
+long de ses bords, l'herbe (~2700) des traits verticaux ; les dumps `desync` (rendu CPU) n'avaient aucun écart de cette
+forme. Cause : le rastériseur CPU de m0boy parcourt les polygones avec les marcheurs de Saturnus (`EdgeStepper` pour les
+côtés, `DrawLine` avec le pixel anti-trou, commit m0boy `aa7c6b1`), mais `vdp1.comp` (chemin GPU de la fenêtre)
+interpolait encore avec l'ancien arrondi entier : 69 polygones aléatoires sur 120 différaient du CPU.
+
+Correctif (m0boy `9c8e2ce`) : formes fermées des deux marcheurs dans le shader (un thread = une ligne d'écran, la
+position d'un pixel se calcule depuis son indice), vérifiées exhaustivement contre les marcheurs CPU (4 millions de cas)
+et par une simulation C de l'ordre exact des pixels tracés par ligne (20 000 polygones, ordre identique). Le test
+`test_saturn_vulkan` compare désormais 120 polygones/sprites déformés aléatoires (plats, Gouraud, texturés, retournés)
+au framebuffer CPU : `VDP1_FUZZ=3000` en passe 3000 sans écart ; ses attentes périmées (voisin diagonal inversé :
+(48,49) selon `DrawLine` AA) sont corrigées. Variables de diagnostic du test : `VDP1_DIFF_DUMP`, `VDP1_PPM`,
+`VDP1_CASE`, `VDP1_OP`, `VDP1_FUZZ`. Non vérifié à l'écran faute de fenêtre dans la session : à confirmer sur les trames
+1800/2300/2700.
+
+Outils de watch ajoutés : `DEEPEEL_DUMP_AT="f1,f2"` force un dump (écrans ours/ref/diff) aux trames de référence
+indiquées, même sous le seuil `--diverge-pct` ; `DEEPEEL_DIVERGE_RELATCH=1` redéclenche un dump par épisode ;
+`DEEPEEL_WATCH_DIVERGE_FRAMES` règle le nombre de trames consécutives exigé (60 par défaut).
+
 ## Rally : dérive d'une trame de la boucle de jeu (en cours)
 
 Observation (outil, pas matériel) : le jeu attend `0x06002d84` ≠ 1 (boucle `0x060023f0`, handler V-Blank-in qui l'écrit en `0x06002302`/`0x060023ea`). Côté ours le handler passe aux trames 484-489, puis aucun passage aux trames 490-492 (le jeu est dans le BIOS, appel de lecture CD), reprise en 493. Côté Saturnus (étiquette décalée de +1) le handler est atteint aux trames 491 et 492 (une seule instruction tracée), reprise en 493-494. La durée de l'appel BIOS (HLE côté ours) diffère donc d'environ une trame : c'est la source probable de la dérive qui produit les écarts 581/784. Piste suivante : tracer l'appel BIOS en `0x002f04`/`0x003c12` des deux côtés et comparer le temps d'attente CD (HIRQ). Le journal d'annulation de la vue VBlank couvre désormais aussi les écritures mot/long (`note_write`, m0boy 376d0cc).
