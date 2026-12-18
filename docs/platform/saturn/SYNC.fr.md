@@ -7048,3 +7048,10 @@ déclenché seulement par le bit de purge, et la comparaison validité+tag se fa
 (build-nolto) : 29,4 s → 28,3 s, empreinte DSY identique (md5 3a93a614…). Profil 2000 trames : `step_inner` 47,8 %,
 `saturn_step_branch` 8,3 %, `sequential` 8,0 %, `cache_read` 7,2 % (8,9 % avant), `fetch` 7,0 %. Le reste est
 l'interpréteur lui-même : un gain d'un autre ordre demande la recompilation par blocs (non commencée).
+
+## PGO + LTO (2026-12-18)
+
+`cmake -DROM=<cue> -DSATURN_TAS=<bk2> "-DCONFIGURE=-DDP_SAT_COMPAT=none;-DM0BOY_PREFER_CLANG=OFF" -DOUT=<dir> -P cmake/pgo.cmake`
+(gcc, entraînement 2500 trames du film NiGHTS). Banc NiGHTS 3000 trames : 28,3 s (build-nolto) → 21,0 s, soit −26 %,
+empreinte DSY identique (md5 3a93a614…). C'est le plus gros gain mesuré du core à ce jour ; la sortie va sur le
+disque Windows (`/home` est presque plein). Les chiffres sont une observation de cette machine.
