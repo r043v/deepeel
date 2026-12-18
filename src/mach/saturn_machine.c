@@ -325,8 +325,21 @@ static int run(DpMachine *m)
     {   // DEEPEEL_SAT_HIST=F: from frame F, count the master PCs (16-byte buckets); the top ones are printed every 100 frames (diagnostic)
         static long hf = -2; static uint32_t hb[1 << 16]; static uint64_t hn;
         if (hf == -2) hf = getenv("DEEPEEL_SAT_HIST") ? atol(getenv("DEEPEEL_SAT_HIST")) : -1;
-        if (hf >= 0 && (long)s->runtime.state.frame >= hf && before >= 0x06000000u && before < 0x06100000u) {
+        if (hf >= 0 && (long)s->runtime.state.frame >= hf && ((before >= 0x06000000u && before < 0x06100000u) || (getenv("DEEPEEL_SAT_HIST_ROM") && before < 0x00080000u))) {
             hb[(before >> 4) & 0xffff]++;
+            {   // DEEPEEL_SAT_HIST_EACH=1: print the eight hottest buckets of every frame instead of every 20M instructions (same output shape as the reference's REF_HIST)
+                static int each = -1; static uint64_t ef = ~0ull; static uint32_t eb[1 << 16];
+                if (each < 0) each = getenv("DEEPEEL_SAT_HIST_EACH") != NULL;
+                if (each) {
+                    if (ef != s->runtime.state.frame) {
+                        if (ef != ~0ull) { fprintf(stderr, "hist frame=%llu", (unsigned long long)ef);
+                            for (int k = 0; k < 8; k++) { unsigned bi = 0; for (unsigned i = 1; i < (1u << 16); i++) if (eb[i] > eb[bi]) bi = i; fprintf(stderr, " %08x:%u", 0x06000000u | (bi << 4), eb[bi]); eb[bi] = 0; }
+                            fputc('\n', stderr); }
+                        memset(eb, 0, sizeof eb); ef = s->runtime.state.frame;
+                    }
+                    eb[(before >> 4) & 0xffff]++;   // the BIOS ROM (DEEPEEL_SAT_HIST_ROM) shares the table: its buckets print as 0x06000000 | offset too
+                }
+            }
             if (++hn % 20000000u == 0) {
                 for (int k = 0; k < 60; k++) { unsigned bi = 0; for (unsigned i = 1; i < (1u << 16); i++) if (hb[i] > hb[bi]) bi = i; fprintf(stderr, "hist %08x %u\n", 0x06000000u | (bi << 4), hb[bi]); hb[bi] = 0; }
                 memset(hb, 0, sizeof hb);
