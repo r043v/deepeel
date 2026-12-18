@@ -7348,3 +7348,25 @@ côté m0boy), pas un défaut de rendu : même famille que NiGHTS 361 (avance de
 poussière diffèrent (boîte x 4-191, y 109-219, 4705 pixels), c'est-à-dire un système de particules dont les
 positions dépendent d'une valeur aléatoire (graine ou compteur libre lu pendant l'animation). Même famille que 784
 et NiGHTS 361 : la phase de cycle en amont, pas le rendu VDP1.
+
+## NiGHTS 361 : l'avance de phase vient d'une attente du 68k son (18 décembre 2026)
+
+Chaîne de causes remontée à la trace instruction par instruction (trames 353-355, bornes d'adresse `ffffffff`
+indispensables : le maître exécute en `0x06011254` / `0x06012fdc`, hors des bornes `ffffff` des essais précédents) :
+
+- la boucle de remplissage `0x2ac-0x2b8` (trame 357) a la même période et le même nombre d'itérations des deux côtés ;
+  l'avance de 1121 cycles existe déjà à l'entrée de la trame 355 ;
+- elle vient d'une **attente du SH-2 sur sound RAM `0x25a00700`** (`0x06012fdc-0x06012fee` : décompte de 100 itérations de
+  5 cycles, puis lecture lente `mov.b @r5` de 49 cycles, période externe 553 cycles, identique des deux côtés) ;
+  deepeel voit la réponse du 68k son au **5e sondage** (t=16398), la référence au **7e** (t=17520) : 2 périodes × 553 ≈ 1106
+  + 16 de phase = les 1121 cycles ;
+- donc la boucle SH-2, les temps d'accès et le décompte sont exacts ; c'est le **temps de réponse du pilote son 68k** qui
+  diffère (deepeel répond plus tôt). Pistes non encore testées : timing des instructions du cœur 68k de `md_full` contre
+  `M68K` de Saturnus (`mul`/`div`, `move`), tranche de 64 cycles de `saturn_snd_tick` contre `SOUND_Update` à chaque accès
+  SH-2 à la sound RAM, retard de visibilité d'une écriture SH-2 en sound RAM.
+
+Correctif trouvé en chemin, validé : **SNDON/SNDOFF prennent effet après le dispatch SMPC de 92 horloges** (Saturnus
+`smpc.cpp`, `SMPC_EAT_CLOCKS(92)` puis `TurnSoundCPUOn`), alors que deepeel démarrait le 68k à l'écriture de la commande.
+Appliqué dans `saturn_smpc_service` (m0boy `saturn_devices.c`), délai de complétion = 92 horloges SMPC comme RESENAB/RESDISA.
+NiGHTS 2200 trames : somme 576,7 → 448,0 ; trames > 5 % : 23 → 2 (361 et 495 restent). Rally 2000 trames : somme 397,8 →
+440,2, > 5 % : 3 → 5 (les dumps restent 784 et 1202) — régression légère assumée, la règle est celle de Saturnus.
