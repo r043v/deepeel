@@ -7173,7 +7173,12 @@ référence ces instructions coûtent 1 cycle chacune sauf `4bec`/`4c0c` (2), et
 +6 (aux `4bfc` et `4c08`) ; côté m0boy `4bf0` et `4c04` coûtent 2 et `ma` monte à chaque lecture de pile
 (+5, +3, +3 de `4c04` à `4c08`). Soupçon : la lecture de pile en cache (`cache_read` hit : `ma = max(ma, now+2)`)
 est facturée au CPU par la lecture suivante, alors que Saturnus ne relève `MA_until` que pour le premier accès
-d'une ligne. À vérifier dans `sh7095.inc` (`MemReadRT`, chemin cache-hit) avant de toucher `cache_read`.
+d'une ligne. **Correction** : ce soupçon est à écarter. Le `pc0` de la sonde de référence est l'adresse en cours de
+**fetch** (IF), l'opcode exécuté est deux instructions derrière : décaler les lignes de la référence de deux instructions
+avant de comparer (les sauts de `MA_until` de la référence à `4bf2`, `4bfc`, `4c08` sont ceux des opcodes `4bee`, `4bf8`,
+`4c04`, et correspondent aux sauts de m0boy à `4bee`, `4bf8`, `4c04`). Après ce décalage les coûts de `4bf0` (2) et
+`4c04` coûte comparable des deux côtés ; l'écart de +4 cycles se situe donc **après** `4c06` : retour `rts` de `4c08`
+(créneau de délai `mov.l @R15+,R14`) puis le code appelant jusqu'à `4b76` ; à comparer avec le même décalage.
 
 ### NiGHTS 361 et 495 avec le vrai BIOS (watch 600 trames)
 
