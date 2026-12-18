@@ -119,6 +119,8 @@ struct DpFlightRec {
     uint32_t *ref_buf;
     uint32_t  ref_last_vframe[FR_NREF];
     uint32_t  ref_consec_div[FR_NREF];
+    int       ref_off[FR_NREF];        // candidate-frame offset (-1/0/+1) that best matches the reference screen
+    int       ref_off_shown[FR_NREF];
     uint32_t  ref_consec_ok[FR_NREF];
     int       ref_latched[FR_NREF];
 
@@ -335,7 +337,27 @@ double dp_flight_compare_screens(const uint32_t *a, int aw, int ah,
     const uint32_t tot = (uint32_t)cw * (uint32_t)ch;
     uint32_t diff = 0;
     uint64_t abs_sum = 0;
-    if (aw == bw && ah == bh) {
+    // Sizes that differ by a border (an oracle that pads the visible area, e.g. 352x240 around a 352x224 picture) are
+    // compared on their centred common region; only genuinely different geometries (2x hi-res) are resampled.
+    const int crop_ok = aw * 5 <= bw * 6 && bw * 5 <= aw * 6 && ah * 5 <= bh * 6 && bh * 5 <= ah * 6;
+    if (crop_ok && !(aw == bw && ah == bh)) {
+        const int ax0 = (aw - cw) / 2, ay0 = (ah - ch) / 2, bx0 = (bw - cw) / 2, by0 = (bh - ch) / 2;
+        for (int y = 0; y < ch; y++) {
+            const uint32_t *ra = a + (size_t)(ay0 + y) * aw + ax0;
+            const uint32_t *rb = b + (size_t)(by0 + y) * bw + bx0;
+            for (int x = 0; x < cw; x++) {
+                uint32_t pa = ra[x], pb = rb[x];
+                if (pa == pb) continue;
+                int dr = (int)((pa >> 16) & 0xFFu) - (int)((pb >> 16) & 0xFFu); if (dr < 0) dr = -dr;
+                int dg = (int)((pa >>  8) & 0xFFu) - (int)((pb >>  8) & 0xFFu); if (dg < 0) dg = -dg;
+                int db = (int)( pa        & 0xFFu) - (int)( pb        & 0xFFu); if (db < 0) db = -db;
+                abs_sum += (uint64_t)(dr + dg + db);
+                int mx = dr > dg ? dr : dg;
+                if (db > mx) mx = db;
+                if (mx > (int)tol) diff++;
+            }
+        }
+    } else if (aw == bw && ah == bh) {
         for (uint32_t i = 0; i < tot; i++) {
             uint32_t pa = a[i], pb = b[i];
             if (pa == pb) continue;
@@ -826,6 +848,26 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
             double pct = dp_flight_compare_screens(cs->px, cs->w, cs->h,
                                                    fr->ref_buf, rw, rh,
                                                    fr->cfg.diverge_tol, &dpx, &tpx, &mae);
+            // The two cores may pair their frames one apart and that offset can change during a movie (a load that
+            // ends a frame earlier): when the aligned screens differ, score the neighbouring candidate frames too and
+            // keep the best match; the offset in force is reported separately, not as a picture divergence.
+            if (fr->cfg.diverge_pct > 0.0 && pct >= fr->cfg.diverge_pct) {
+                for (int d = -1; d <= 1; d += 2) {
+                    const ScreenSlot *ns = find_screen(fr, (uint32_t)((int64_t)rvf + d));
+                    if (!ns) continue;
+                    uint32_t d2 = 0, t2 = 0; double m2 = 0.0;
+                    double p2 = dp_flight_compare_screens(ns->px, ns->w, ns->h, fr->ref_buf, rw, rh,
+                                                          fr->cfg.diverge_tol, &d2, &t2, &m2);
+                    if (p2 < pct) { pct = p2; dpx = d2; tpx = t2; mae = m2; cs = ns; fr->ref_off[k] = d; }
+                }
+                if (fr->ref_off[k] != fr->ref_off_shown[k] && pct < fr->cfg.diverge_pct) {
+                    fr->ref_off_shown[k] = fr->ref_off[k];
+                    fprintf(stderr, "deepeel: frame pairing with the reference shifted by %d at reference frame %u (the screens match one frame %s)\n",
+                            fr->ref_off[k], rvf, fr->ref_off[k] < 0 ? "earlier" : "later");
+                }
+            } else {
+                fr->ref_off[k] = 0;
+            }
             fr->last_diff_pct = pct;
             if (pct > fr->max_diff_pct) fr->max_diff_pct = pct;
             if (pct > best_diff) {
@@ -836,7 +878,7 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
             const int is_div = fr->cfg.diverge_pct > 0.0 && pct >= fr->cfg.diverge_pct;
             if (dp_fb_set_diff) dp_fb_set_diff(k, rvf, pct, is_div);
             { static int dl = -1; if (dl < 0) dl = getenv("DEEPEEL_DIVERGE_LOG") != NULL;
-              if (dl) fprintf(stderr, "screendiff ref=%u ours=%llu pct=%.3f\n", rvf, (unsigned long long)frame, pct); }
+              if (dl) fprintf(stderr, "screendiff ref=%u ours=%llu pct=%.3f off=%d\n", rvf, (unsigned long long)frame, pct, fr->ref_off[k]); }
 
             if (is_div) {
                 fr->ref_consec_div[k]++;

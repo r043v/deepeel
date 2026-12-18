@@ -6950,6 +6950,23 @@ candidat N ↔ référence N-1. Validé sur Rally (2000 trames, seuil 1 %) : il 
   nous ; le comparateur rééchantillonne, d'où des arêtes différentes : artefact de comparaison, pas de rasterisation.
 - À examiner : 1202, 1284, 1406, 1496, 1762 (5-17 %).
 
+### Comparateur d'écrans : recadrage et appariement (2026-12-18)
+
+- Tailles différentes : la référence Saturnus est entourée d'une bordure (352×240 autour de 352×224, 330×256 autour de
+  320×224) ; le comparateur rééchantillonnait, d'où 60-90 % d'écarts fantômes sur NiGHTS. Il compare maintenant la zone
+  commune centrée (`dp_flight_compare_screens`), le rééchantillonnage ne servant plus qu'aux géométries vraiment
+  différentes (haute résolution ×2). Avec ce recadrage, le décalage vertical optimal mesuré est exactement 8 lignes.
+- Appariement : le décalage candidat/référence n'est pas constant (NiGHTS : N↔N-1 avant 1500, N↔N ensuite). Quand
+  l'appariement courant dépasse le seuil, le détecteur essaie les trames voisines (±1), garde la meilleure et signale
+  `frame pairing with the reference shifted by …` ; seul l'écart d'image résiduel est une divergence.
+- NiGHTS, 6500 trames, seuil 3 % : 7 écarts seulement (361 logo BIOS non rejoué par le HLE, 495 9 %, 1013 18,6 %, 1569,
+  2036, 2290, 4759), le reste du film sous 3 %.
+- Coût VDP1 des lignes (m0boy `saturn_vdp.c`, d'après Saturnus `vdp1_common.h` `DrawLine`) : une ligne pré-clippée coûte
+  4 cycles (et s'arrête là), 12 sinon (8 avec PCD, qui saute le pré-clip), plus un cycle par pixel parcouru ; la ligne
+  s'arrête au premier pixel hors cadre après en avoir dessiné un. L'ancien modèle facturait 12 + tous les pixels même
+  hors écran (PCD : 4, à l'envers). Effet sur Rally : la voiture manquante à la trame 1284 (liste VDP1 qui débordait de
+  deux trames) est corrigée ; total d'écart d'écran 0-2000 : 2377 → 2353.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
