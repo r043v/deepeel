@@ -1596,7 +1596,7 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         if (wv >= 0 && write && (uint32_t)value == (uint32_t)wv)
             fprintf(stderr, "wval frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x\n",
                     (unsigned long long)s->runtime.state.frame, slave, pc,
-                    slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value);
+                    s->runtime.state.cpu.pr, width, addr, value);
     }
     {   // DEEPEEL_SAT_WATCHR=HEX_ADDR[:HEX_LEN]: log reads of a physical range (diagnostic)
         static int64_t ra = -2, rl = 16; static int rinit = -1;
@@ -1605,17 +1605,26 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         if (ra >= 0 && !write && (uint64_t)addr >= (uint64_t)ra && (uint64_t)addr < (uint64_t)ra + (uint64_t)rl)
             fprintf(stderr, "rwatch frame=%llu cpu=%d pc=%08x pr=%08x R%u %08x -> %08x clock=%llu\n",
                     (unsigned long long)s->runtime.state.frame, slave, pc,
-                    slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value,
+                    s->runtime.state.cpu.pr, width, addr, value,
                     (unsigned long long)s->runtime.state.cycles);
     }
     const uint32_t physical = addr & 0x1fffffffu;
     if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&
         physical + width > s->watch_address &&
         physical < (uint64_t)s->watch_address + s->watch_length)
-        fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x clock=%llu\n",
+        fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x clock=%llu gbr=%08x r14=%08x\n",
                 (unsigned long long)s->runtime.state.frame, slave, pc,
-                slave ? s->runtime.state.slave.cpu.pr : s->runtime.state.cpu.pr, width, addr, value,
-                (unsigned long long)s->runtime.state.cycles);
+                s->runtime.state.cpu.pr, width, addr, value,
+                (unsigned long long)s->runtime.state.cycles,
+                s->runtime.state.cpu.gbr,
+                s->runtime.state.cpu.r[14]);
+    if (s->watch_length && write && getenv("DEEPEEL_SAT_WATCHSTACK") && s->runtime.state.frame >= s->watch_from &&
+        physical + width > s->watch_address && physical < (uint64_t)s->watch_address + s->watch_length) {
+        const uint32_t sp = s->runtime.state.cpu.r[15];
+        fprintf(stderr, "  stack sp=%08x:", sp);
+        for (unsigned k = 0; k < 10; k++) { const uint32_t a = sp + 4 * k; fprintf(stderr, " %02x%02x%02x%02x", saturn_peek(&s->runtime, a), saturn_peek(&s->runtime, a + 1), saturn_peek(&s->runtime, a + 2), saturn_peek(&s->runtime, a + 3)); }
+        fputc('\n', stderr);
+    }
     static int sr = -1; if (sr < 0) sr = getenv("DEEPEEL_SAT_WATCHSND") != NULL;   // log the distinct (pc, address) reads of sound RAM / SCSP after frame 950
     if (sr && !write && !slave && s->runtime.state.frame >= 950 && (addr & 0x1fe00000u) == 0x05a00000u) {
         static uint32_t seen[4096][2]; static unsigned ns; int hit = 0;

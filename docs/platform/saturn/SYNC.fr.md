@@ -6912,4 +6912,17 @@ Avec `DEEPEEL_SAT_SPIN=1`, les registres CD lus par le jeu (HIRQ, CR1-CR4) sont 
   valeur ; le BIOS, qui fait un Seek vers la piste 2 juste avant de lancer le jeu, voyait un état faux et se réinitialisait
   (`0400`, retour au menu CD). Avec le correctif Rally arrive au logo SEGA Sports puis à l'écran titre (trame ~1500).
   Empreinte NiGHTS (1500 trames) inchangée par ce correctif.
-- Reste : bugs graphiques de l'écran titre / attract (polygones du décor), comparaison à Saturnus.
+- **BCR1.MASTER en lecture seule (cause des polygones déchirés)** : le BIOS écrit BCR1 sur les deux CPU ; l'écriture brute
+  effaçait le bit 15 (MASTER) de l'esclave, qui se croyait alors maître. Rally choisit son contexte par CPU d'après ce bit
+  (`mov.w @($FFFFFFE2),r0 ; cmp/pl`) : maître `$060D14A0`, esclave `$060D1CA0`. Les deux CPU partageaient donc le contexte
+  `$060D1400` (matrice en `$060D1620` écrasée en alternance) → profondeur nulle, ~10 divisions par zéro par trame, décor
+  en éclats. Le bit est maintenant conservé par CPU (`sh2.c`, écriture `$FFFFFFE0-E3`). Écran titre : décor, route et
+  voiture comme Saturnus (comparé aux PPM de référence). Empreinte NiGHTS (1500 trames) inchangée.
+- **Autres correctifs de fidélité** (m0boy 99ada8d) : DIVU (débordement 32/32 et 64/32, miroir `$20-3F`), saturation de
+  MAC.L/MAC.W (suivant Mednafen), lecture bus de TAS.B. Ils n'étaient pas la cause du décor mais restent justes.
+  `test_sh2_timing` échoue déjà avant ces changements (DMULU.L/MAC.L/MAC.W : cycles en plus), à traiter à part.
+- **Pièges d'outillage** : la sonde `wwatch` imprimait les registres du mauvais CPU quand l'esclave tournait (le contexte
+  courant est toujours `state.cpu`, `state.slave` contient l'autre) : ce qui avait fait croire à une pile partagée.
+  Nouveaux : `DEEPEEL_SAT_WATCHSTACK=1`, `DEEPEEL_SAT_DIVDBG=1`, `SATREF_RAMDIR/RAMFROM/RAMTO/RAMSTEP` (dumps bruts des
+  domaines côté Saturnus). Audit perf : un test de drapeau statique en plus dans `read_bus`, négligeable.
+- Reste : le candidat est ~400 trames plus lent que Saturnus pour atteindre la 3D (timing CD), bugs éventuels de l'attract.
