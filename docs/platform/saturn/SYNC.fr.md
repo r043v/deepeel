@@ -6912,6 +6912,10 @@ Journaux `refcd.log` (Saturnus) et `candcd.log` (candidat, trame +1 pour l'appar
 
 Dérive CD 8216-8290 : les intervalles entre commandes `5200` sont proches (candidat 0,5 à 1 % plus court, p. ex. 1 134 336 contre 1 124 180), donc la cadence secteur (190 909 cycles) n'est pas en cause ; c'est le coût SH-2 du code de chargement qui est légèrement trop faible.
 
+### Disques CHD natifs (2026-12-18)
+
+`deepeel saturn explore disque.chd` lit directement un CHD CD-ROM : m0boy embarque libchdr (BSD-3, avec lzma/miniz/zstd, `targets/saturn/runtime/libchdr`) ; `saturn_chd.c` décode une fois le CHD en BIN par piste + CUE dans un cache (`$M0BOY_CD_CACHE`, sinon `$XDG_CACHE_HOME/m0boy/cd`, sinon `~/.cache/m0boy/cd`), marqué par taille+date du CHD, puis ouvre ce CUE comme n'importe quel dump. Vérifié sur Sega Rally (Europe) : capture de la trame 2364 octet pour octet identique à celle du chemin `chd2cue` + CUE. L'outil `tools/chd2cue.c` reste utile en dehors de deepeel.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
