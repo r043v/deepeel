@@ -7322,5 +7322,7 @@ suite (`lds.l`, `bra`, `rts`) prennent 10 cycles des deux côtés ; les écarts 
 l. 2273), l'attente `MA_until` se fait **au début de la lecture de l'instruction suivante** (`if(timestamp <
 MA_until - ((PC&2)<<28)) timestamp = MA_until`), pour tout type d'instruction ; m0boy la fait avant l'opcode
 (`bus_fetch_wait`, sauf instructions `dly_special`, branches et multiplications) ou après le corps pour les
-`dly_special`. Piste non testée : remplacer l'attente après le corps par l'attente au début du pas suivant
-(attribution au pas suivant, même total de cycles sauf sur un changement de PC/IRQ entre les deux).
+`dly_special`. Correction : cette piste est la variante (1) déjà mesurée (pas d'attente après le corps pour `lds.l`/`ldc.l`,
+l'attente du pas suivant restant par `bus_fetch_wait`) : périodes de boucle exactes, Rally 783,7 au lieu de 397,8.
+Le reste à expliquer est donc ce que les trames Rally perdent sans cette attente (pas suivant `dly_special`, branche
+ou multiplication, qui sautent `bus_fetch_wait`) ; la règle réelle est à chercher de ce côté.
