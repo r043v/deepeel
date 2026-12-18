@@ -7428,3 +7428,7 @@ fondu d'entrée du niveau est plus blanc chez deepeel (trame 8521 appariée à 8
 d'environ deux trames sur le fondu du niveau boss alors que le compteur `060FFC0C` est en avance de 2 depuis la trame 100.
 `DEEPEEL_DUMP_AT` n'écrit que le premier dump tant que le seuil `--diverge-pct` n'est pas franchi (verrou) : utiliser
 `DEEPEEL_DIVERGE_RELATCH=1` avec un seuil bas.
+
+### NiGHTS 8226-8245 : histogrammes de PC complets, deepeel contre Saturnus (2026-12-18)
+
+`DEEPEEL_SAT_HISTDUMP` et `REF_HISTDUMP` (fenêtre 8226:8245, 20 trames) : le même code domine des deux côtés (boucle de copie `06007040`–`060070b0`, attente esclave `06005f90/fa0`). Totaux d'instructions par seau de 16 octets, observations de l'outil : maître 4 834 952 (référence) contre 4 509 363 (deepeel), −6,7 % ; esclave 2 786 008 contre 2 237 511 (boucle d'attente, dépend du phasage). Plus gros écarts maître : `06007070` −146 k, `06007080` −138 k, `060070b0` −138 k, `060070a0` +112 k, `06007040` +126 k (absent de la référence). Le code exécuté est donc le même mais ses répartitions par seau diffèrent : le phasage de la boucle de copie (début/fin de tranche de trame) n'est pas le même, sans qu'un coût d'instruction précis soit isolé. Les trames de la fenêtre ne sont pas appariées à l'identique (décalage de 1 trame), donc ces totaux ne prouvent pas un débit différent. Piste suivante : fenêtrer sur un nombre de tours de boucle plutôt que sur des trames.
