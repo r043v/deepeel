@@ -7156,6 +7156,17 @@ consécutive à la même zone), pas de l'opcode. Piste : le modèle de tampon d'
 (`extra_cycles`, `owed`) ; trouver l'adresse de `R4`/`R5` (RAM haute ou basse) et comparer avec `SH7095_mem_timestamp`
 de Saturnus. Non corrigé.
 
+**Trace fine de la copie `0x4c50..0x4c6e` (R4 = `$06001f98`, R5 = `$060003a8` puis `$06001fb0`).** `DEEPEEL_SAT_INSTR`
+affiche maintenant `r4 r5 bu ma` (bus_until, MA_until) ; côté référence, la sonde `REF_INSTR` de `ss.cpp` imprime
+`r4 r5 mem ma` (`SH7095_mem_timestamp`, `MA_until`) : pour l'avoir, recompiler `ss.cpp` avec les options de
+`compile-satref.sh` (`-iquote ref/waterbox/ss -Iref/waterbox/emulibc -DLSB_FIRST -include cstdio …`) et relier un
+`satref_probe` (le binaire `satref` n'est pas touché). Coûts par instruction, passage 2 (même ligne de cache en lecture,
+écriture dans la ligne voisine) : référence 4c54:1 4c58:2 4c5c:2 4c60:2 4c64:2 ; m0boy 4c54:2 4c58:3 4c5c:3 4c60:3
+4c64:3. À l'entrée de la boucle `MA_until` de m0boy est déjà 12 cycles devant le bus (`bu`=…153, `ma`=…165) alors que la
+référence est à +0/−1 (`mem` 471814, `ma` 471813) : l'écart ne naît pas dans la boucle mais dans le **reliquat de
+`MA_until` laissé par l'instruction précédente** (la lecture/attente `0x4be4…0x4c0c` côté m0boy). Prochaine étape :
+tracer `ma` aux deux côtés sur `0x4be4..0x4c0c`.
+
 ### NiGHTS 361 et 495 avec le vrai BIOS (watch 600 trames)
 
 Watch `--frames 600 --diverge-pct 5` avec `--bios` (vrai BIOS des deux côtés) : seuls 361 (99,9 %, `off=-1`) et
