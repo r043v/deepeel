@@ -7167,6 +7167,14 @@ référence est à +0/−1 (`mem` 471814, `ma` 471813) : l'écart ne naît pas d
 `MA_until` laissé par l'instruction précédente** (la lecture/attente `0x4be4…0x4c0c` côté m0boy). Prochaine étape :
 tracer `ma` aux deux côtés sur `0x4be4..0x4c0c`.
 
+**Séquence `0x4be4..0x4c0c` (trace des deux côtés, trame ref 490 / m0boy 489).** Opcodes : `4bee` `mov.l @(1,R15),R0`, `4bf0`
+`and #0x0f,R0`, `4bf8` `mov.w @(pc,…),R3` (ROM), `4c04` `lds.l @R15+,PR`, `4c06` `mov.l @R15+,R13`, `4c08` `rts`. Côté
+référence ces instructions coûtent 1 cycle chacune sauf `4bec`/`4c0c` (2), et `MA_until` ne bouge qu'en deux sauts de
++6 (aux `4bfc` et `4c08`) ; côté m0boy `4bf0` et `4c04` coûtent 2 et `ma` monte à chaque lecture de pile
+(+5, +3, +3 de `4c04` à `4c08`). Soupçon : la lecture de pile en cache (`cache_read` hit : `ma = max(ma, now+2)`)
+est facturée au CPU par la lecture suivante, alors que Saturnus ne relève `MA_until` que pour le premier accès
+d'une ligne. À vérifier dans `sh7095.inc` (`MemReadRT`, chemin cache-hit) avant de toucher `cache_read`.
+
 ### NiGHTS 361 et 495 avec le vrai BIOS (watch 600 trames)
 
 Watch `--frames 600 --diverge-pct 5` avec `--bios` (vrai BIOS des deux côtés) : seuls 361 (99,9 %, `off=-1`) et
