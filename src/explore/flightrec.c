@@ -849,10 +849,11 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
                                                    fr->ref_buf, rw, rh,
                                                    fr->cfg.diverge_tol, &dpx, &tpx, &mae);
             // The two cores may pair their frames one apart and that offset can change during a movie (a load that
-            // ends a frame earlier): when the aligned screens differ, score the neighbouring candidate frames too and
-            // keep the best match; the offset in force is reported separately, not as a picture divergence.
-            if (fr->cfg.diverge_pct > 0.0 && pct >= fr->cfg.diverge_pct) {
-                for (int d = -1; d <= 1; d += 2) {
+            // ends a frame earlier): when the aligned screens differ, score the neighbouring candidate frames too (up to three frames either way: a fast scene such as a boss
+            // shows a few frames of lead as a large picture difference) and keep the best match; the offset in force is reported separately, not as a picture divergence.
+            if (fr->cfg.diverge_pct > 0.0 && pct > 0.05) {   // any visible difference: a game running at half rate shows the one-frame phase as a few percent
+                for (int d = -3; d <= 3; d++) {
+                    if (d == 0) continue;
                     const ScreenSlot *ns = find_screen(fr, (uint32_t)((int64_t)rvf + d));
                     if (!ns) continue;
                     uint32_t d2 = 0, t2 = 0; double m2 = 0.0;
@@ -860,7 +861,7 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
                                                           fr->cfg.diverge_tol, &d2, &t2, &m2);
                     if (p2 < pct) { pct = p2; dpx = d2; tpx = t2; mae = m2; cs = ns; fr->ref_off[k] = d; }
                 }
-                if (fr->ref_off[k] != fr->ref_off_shown[k] && pct < fr->cfg.diverge_pct) {
+                if (fr->ref_off[k] != fr->ref_off_shown[k] && pct < fr->cfg.diverge_pct && (fr->ref_off[k] == 0 || fr->ref_off_shown[k] == 0 || abs(fr->ref_off[k] - fr->ref_off_shown[k]) > 1)) {
                     fr->ref_off_shown[k] = fr->ref_off[k];
                     fprintf(stderr, "deepeel: frame pairing with the reference shifted by %d at reference frame %u (the screens match one frame %s)\n",
                             fr->ref_off[k], rvf, fr->ref_off[k] < 0 ? "earlier" : "later");

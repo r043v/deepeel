@@ -7416,3 +7416,15 @@ constamment**, depuis la trame 100 jusqu'à 8500 (0/2 à 100–900, 4f/51 à 100
 trame 100, voir la divergence de démarrage BIOS/CD) et reste stable. Le nombre d'octets WRAM différents hors BIOS
 croît lentement (1 249 à 2000, 10 620 à 4000, 15 633 à 6000, ~20 000 à 8300) sans marche à 8523 : le bruit de phase
 masque la divergence du boss, qui n'est visible qu'à l'écran.
+
+### Appariement d'écrans : meilleur décalage ±3 dès un écart visible (18 décembre 2026)
+
+`flightrec.c` ne cherchait un meilleur appariement (±1) qu'au-dessus du seuil de divergence. Un jeu qui met l'image à
+jour une trame sur deux montre alors la phase d'une trame comme 2–3 % d'écart « constant ». Le watch essaie désormais
+les décalages −3..+3 dès que l'écart dépasse 0,05 %. Mesure NiGHTS (observation de l'outil, n13) : 500–1500 exact à
+0,00 %, 8400/8464 à 0,04/0,01 % (dumps forcés), mais l'écart moyen 2–3 % de 2500 à 7500 reste (ce n'est donc pas qu'un
+décalage), et le boss reste divergent : 2,4 % à 8523, 9,6 % à 8543, 25 % à 8561, 52,5 % à 8605, 61 % à 8669. À 8523 le
+fondu d'entrée du niveau est plus blanc chez deepeel (trame 8521 appariée à 8523, décalage −2) : deepeel est en retard
+d'environ deux trames sur le fondu du niveau boss alors que le compteur `060FFC0C` est en avance de 2 depuis la trame 100.
+`DEEPEEL_DUMP_AT` n'écrit que le premier dump tant que le seuil `--diverge-pct` n'est pas franchi (verrou) : utiliser
+`DEEPEEL_DIVERGE_RELATCH=1` avec un seuil bas.
