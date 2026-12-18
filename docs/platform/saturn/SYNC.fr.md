@@ -7483,3 +7483,15 @@ Remontée depuis la trame 515 : la routine `0607c0xx` lit l'octet d'identificati
 La copie des OREG SMPC (`06064f9f`) donnait le code région : 1 chez nous, 4 côté Saturnus. NiGHTS porte `JTUE` dans l'en-tête ; m0boy prenait le premier symbole (J), Saturnus applique la préférence U, J, K, E, B, T, A, L (`DetectRegion`, `ss.cpp`). Corrigé dans `saturn_devices.c` (m0boy) : code 4 pour `JTUE`.
 
 État mesuré (watch 9000 trames, sans cartouche) : 1019 trames > 5 %, premiers écarts 495 (9,09 %) et 2145 (27,7 %), puis 2184-2375 ; le boss diverge toujours à 8523 (2,4 % → 49,8 % à 8615). Run avec cartouche backup en cours. Le disque Windows a saturé pendant un run (watch sans sortie) : les dossiers de travail `rally-watch/n23-n43` ont été supprimés, les références `n5…n22` conservées.
+
+### NiGHTS : l'avance de ~2 trames naît à la reprise du jeu après l'attente 385-492 (2026-12-18)
+
+Mesures (outil, cartouche backup, profil Saturnus) :
+
+- **WRAM identique** (DSY, zones non filtrées) de 390 à 492 ; première différence à la trame de la rafale de commandes CD. Aucune lecture de registre CD pendant l'attente : le réveil du jeu n'est pas piloté par le CD (boucle d'attente serrée en `060023f0`, ~63 000 itérations par trame).
+- **Rafale de commandes CD** (`75xx`, `0400`, `6000`, … `1080`) : la séquence est la même des deux côtés, mais ours l'émet à la fin de la trame 492 (étiquette ours), Saturnus au début de la trame 494. Étiquettes décalées de 1 par convention ; en temps intra-trame l'avance réelle à la reprise est d'environ 0,2 trame (~100 k cycles), amplifiée à 1 trame ensuite par la synchro VBlank : le mot de drapeaux `06070c68` reçoit le bit `0x04` à la trame 495 (ours) contre 497 (référence).
+- **TVMD** : même séquence des deux côtés (affichage 105, coupure 361-363, passage `HRESO` 0→1 avec affichage coupé en 493 ours / 494 réf., coupure 516 / 517) ; l'ordre relatif rafale CD / écriture TVMD est inversé (ours : rafale puis TVMD, réf. : TVMD puis rafale).
+- Saturnus applique `HRes`/`VRes` immédiatement à l'écriture de TVMD (`vdp2.cpp`, après `Update`), sans remise à zéro particulière ; pas de reset de résolution à copier.
+- Pistes éliminées : la cartouche backup (1015 trames > 5 % contre 1019), les entrées du film (aucun changement entre 136 et 492), le code région (corrigé, 208 → 4 trames > 5 % sur 3000).
+
+À faire : identifier ce qui termine la boucle `060023f0` (drapeau posé par une interruption) et comparer son instant avec Saturnus.
