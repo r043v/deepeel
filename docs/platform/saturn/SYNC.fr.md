@@ -7475,3 +7475,11 @@ Le correctif Initialize (tête conservée, statut CR1 haut = 0) n'a pas supprim�
 - **Initialize** : ne remet plus le répertoire racine à zéro dans le profil Saturnus.
 
 Résultat (watch 3000 trames) : 7200/7400 aux trames 247/247 (réf 247/247) ; trames > 5 % : 1345 → 208 ; les écarts 756-790 disparaissent, restent 495 (9,09 %) et 2145+ (27 %, puis 7-8 % pendant ~50 trames).
+
+### NiGHTS : code région SMPC et cartouche backup du profil Saturnus (2026-12-18)
+
+Remontée depuis la trame 515 : la routine `0607c0xx` lit l'octet d'identification de la cartouche en `0x24ffffff` ; Saturnus branche par défaut une cartouche de sauvegarde (ID `0x21`), m0boy un emplacement vide (`0xff`). Avec `DEEPEEL_SAT_CART=backup`, l'état WRAM à 515 ne diffère plus que de 2 octets.
+
+La copie des OREG SMPC (`06064f9f`) donnait le code région : 1 chez nous, 4 côté Saturnus. NiGHTS porte `JTUE` dans l'en-tête ; m0boy prenait le premier symbole (J), Saturnus applique la préférence U, J, K, E, B, T, A, L (`DetectRegion`, `ss.cpp`). Corrigé dans `saturn_devices.c` (m0boy) : code 4 pour `JTUE`.
+
+État mesuré (watch 9000 trames, sans cartouche) : 1019 trames > 5 %, premiers écarts 495 (9,09 %) et 2145 (27,7 %), puis 2184-2375 ; le boss diverge toujours à 8523 (2,4 % → 49,8 % à 8615). Run avec cartouche backup en cours. Le disque Windows a saturé pendant un run (watch sans sortie) : les dossiers de travail `rally-watch/n23-n43` ont été supprimés, les références `n5…n22` conservées.
