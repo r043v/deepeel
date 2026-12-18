@@ -7304,3 +7304,14 @@ entre à `t=13900` contre `13981` pour Saturnus, soit **81 cycles d'avance** à 
 de la dérive de ±4 de la boucle d'attente CD). L'écart d'écran de la trame vient donc de la phase de sortie de la
 boucle par rapport au VBlank, pas d'un affichage faux : la cause reste la dérive de la boucle BIOS (voir plus haut).
 Note de trace : à la trame 700 de NiGHTS la sonde et la trace m0boy n'impriment rien en `watch` ; la trame 361 fonctionne.
+
+**NiGHTS trames 400-500 : le même écart sur `lds.l`, mais pas seulement (2026-12-18).** Trace par instruction des deux
+côtés (`DEEPEEL_SAT_INSTR=400:0:ffffff:500`, `REF_INSTR_FRAME=401`, `REF_INSTR_END=501`, `--frames 505`) : la
+sortie ne vient qu'avec une plage de trames (une trame isolée après la 361 reste vide). Le `lds.l @R15+,PR` de
+`0x1cfc` (fonction `0x1cf4`-`0x1d08` du BIOS) coûte 2 chez nous contre 1 dans la référence, 82 fois sur 82 : le
+même écart que Rally à `0x3bc0`. La même fonction montre +1 sur `mov.l @(disp,PC)` (3 contre 2), `jsr`+créneau (4
+contre 3) et `rts` (3 contre 2), ce qui indique que l'écart n'est peut-être pas propre au `lds.l` ; l'appariement
+par adresse est toutefois faussé sur les branches avec créneau de délai. Limite de la mesure : sans
+`DEEPEEL_SAT_NOCHAIN=1` les pas chaînés ne sont pas tracés côté m0boy (100 lignes par trame contre ~2000 pour la
+référence), donc la comparaison d'une fonction complète demande ce réglage. Autres écarts relevés : `bf/s` à
+`0x2b4` (3 contre 2, 1215 fois sur 1216) et à `0x4f0` (3 contre 9, la référence y attend le bus).
