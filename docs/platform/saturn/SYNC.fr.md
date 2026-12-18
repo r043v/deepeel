@@ -6906,6 +6906,12 @@ Journaux `refcd.log` (Saturnus) et `candcd.log` (candidat, trame +1 pour l'appar
 - la **dérive de temps** entre les deux croît presque linéairement : +15 600 cycles à la première commande (8216), +50 000 vers 8240, +110 000 vers 8284 — le candidat émet ses commandes de plus en plus tôt dans la trame (~1 400 cycles par cycle de commande 5200…6200) ;
 - ce n'est donc pas un ordre de commandes qui diffère mais un **débit** : le chargement du candidat avance plus vite que celui de Saturnus (cohérent avec « les chargements finissent 2 trames trop tôt » et avec l'horloge de secteur `PeriodicIdleCounter`/`DriveCounter` à 44100·256/150 de Saturnus). Piste suivante : comparer la durée entre deux `6200` successifs et les périodes de secteur (`refper sector`, `REF_PERLOG`) côté Saturnus avec le candidat, pour isoler la constante qui manque ~1 400 cycles par cycle de lecture.
 
+### Profil du cœur Saturn et première optimisation (2026-12-18)
+
+`perf` sur NiGHTS, 2000 trames : `step_inner` 46,7 %, `saturn_step_branch` 9,3 %, `cache_read` 8,5 %, `sequential` 7,4 %, `fetch` 6,7 %, `read_bus` 3,8 %, `advance_frame` 2,8 %. L'interpréteur SH-2 domine : le vrai gain restant est la recompilation par blocs. Audit rapide de `fetch` (m0boy sh2.c) : chemin rapide WRAM sans observateur (une lecture 16 bits, pas d'appel `observed`) ; banc 3000 trames 29,9 → 29,4 s, empreinte WRAM inchangée (`3a93a614…`).
+
+Dérive CD 8216-8290 : les intervalles entre commandes `5200` sont proches (candidat 0,5 à 1 % plus court, p. ex. 1 134 336 contre 1 124 180), donc la cadence secteur (190 909 cycles) n'est pas en cause ; c'est le coût SH-2 du code de chargement qui est légèrement trop faible.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
