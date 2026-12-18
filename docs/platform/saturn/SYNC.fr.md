@@ -7326,3 +7326,14 @@ MA_until - ((PC&2)<<28)) timestamp = MA_until`), pour tout type d'instruction ; 
 l'attente du pas suivant restant par `bus_fetch_wait`) : périodes de boucle exactes, Rally 783,7 au lieu de 397,8.
 Le reste à expliquer est donc ce que les trames Rally perdent sans cette attente (pas suivant `dly_special`, branche
 ou multiplication, qui sautent `bus_fetch_wait`) ; la règle réelle est à chercher de ce côté.
+
+**Variante (f) : l'attente après le corps n'est gardée que si le pas suivant saute `bus_fetch_wait` (2026-12-18).**
+Principe : l'attente `MA_until` du pas suivant se fait exactement une fois, par `bus_fetch_wait` du pas suivant, ou
+après le corps de `lds.l`/`ldc.l` si le pas suivant la saute (instruction `dly_special`, branche inconditionnelle à
+créneau, `DLYIDIF`). Implémentation : au `complete:` des `dly_special`, lire l'opcode à `next` (`saturn_peek`) et ne
+garder `extra_cycles += mu - t` que dans ces trois cas. Rally 2000 trames (référence : somme 397,8, 3 trames > 5 %) :
+tous les cas **151** (17 trames > 1 %, 4 > 5 %) ; `dly_special` seul 395 ; branche/multiplication seules 846,5 ;
+`dly_special`+branche 422 ; `dly_special`+multiplication 378. Seule la règle complète tient, ce qui la rend plus
+vraisemblable qu'un réglage. NiGHTS 2200 trames : 361 (99,91 %) et 495 (9,09 %) inchangés, mais l'événement de 75 %
+passe de la trame 2136 à 2093 et la somme de 576,7 à 749,3 (36 trames > 5 % contre 23). Non retenu par défaut
+(NiGHTS prioritaire) ; à reprendre en cherchant ce que NiGHTS calibrait sur l'ancienne attente double.
