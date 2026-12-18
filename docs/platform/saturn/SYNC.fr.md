@@ -7315,3 +7315,12 @@ par adresse est toutefois faussé sur les branches avec créneau de délai. Limi
 `DEEPEEL_SAT_NOCHAIN=1` les pas chaînés ne sont pas tracés côté m0boy (100 lignes par trame contre ~2000 pour la
 référence), donc la comparaison d'une fonction complète demande ce réglage. Autres écarts relevés : `bf/s` à
 `0x2b4` (3 contre 2, 1215 fois sur 1216) et à `0x4f0` (3 contre 9, la référence y attend le bus).
+
+**Trace complète de `0x1cf4` (NiGHTS trame 420, `DEEPEEL_SAT_NOCHAIN=1`, 2026-12-18).** Le retour du `jsr` et la
+suite (`lds.l`, `bra`, `rts`) prennent 10 cycles des deux côtés ; les écarts se limitent à deux +1 de m0boy : le
+`mov.l @(disp,PC)` d'entrée (3 contre 2) et le `lds.l @R15+,PR` (2 contre 1). Dans Saturnus (`sh7095.inc`
+l. 2273), l'attente `MA_until` se fait **au début de la lecture de l'instruction suivante** (`if(timestamp <
+MA_until - ((PC&2)<<28)) timestamp = MA_until`), pour tout type d'instruction ; m0boy la fait avant l'opcode
+(`bus_fetch_wait`, sauf instructions `dly_special`, branches et multiplications) ou après le corps pour les
+`dly_special`. Piste non testée : remplacer l'attente après le corps par l'attente au début du pas suivant
+(attribution au pas suivant, même total de cycles sauf sur un changement de PC/IRQ entre les deux).
