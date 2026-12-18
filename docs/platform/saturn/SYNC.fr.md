@@ -7093,3 +7093,7 @@ Saturnus se termine à `VTimings[TOP_BLANKING]-1` (`vdp2.cpp` IncVCounter) et se
 - **NiGHTS 361** : logo animé du vrai BIOS côté référence, BIOS HLE chez nous (décision documentée, pas un bug de rendu).
 - **Rendu VDP1 sur GPU (PC)** : déjà en place pour la fenêtre (`saturn_window.c` `draw_vdp1` → `saturn_vulkan_draw_vdp1`,
   `vdp1_gpu` ne parcourt que pour le temps) ; VDP2 passe par `vdp2.comp`.
+
+## Rally : dérive d'une trame de la boucle de jeu (en cours)
+
+Observation (outil, pas matériel) : le jeu attend `0x06002d84` ≠ 1 (boucle `0x060023f0`, handler V-Blank-in qui l'écrit en `0x06002302`/`0x060023ea`). Côté ours le handler passe aux trames 484-489, puis aucun passage aux trames 490-492 (le jeu est dans le BIOS, appel de lecture CD), reprise en 493. Côté Saturnus (étiquette décalée de +1) le handler est atteint aux trames 491 et 492 (une seule instruction tracée), reprise en 493-494. La durée de l'appel BIOS (HLE côté ours) diffère donc d'environ une trame : c'est la source probable de la dérive qui produit les écarts 581/784. Piste suivante : tracer l'appel BIOS en `0x002f04`/`0x003c12` des deux côtés et comparer le temps d'attente CD (HIRQ). Le journal d'annulation de la vue VBlank couvre désormais aussi les écritures mot/long (`note_write`, m0boy 376d0cc).
