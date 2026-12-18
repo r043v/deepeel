@@ -6993,6 +6993,19 @@ des micro-réglages. Banc `tools/saturn_bench.sh`, 3000 trames : 29,4 s en `buil
 build LTO (profil de compat Saturnus, empreinte différente : pas comparable à l'identique). PGO : `M0BOY_PGO=generate`
 puis `use` dans un arbre dédié, non fait.
 
+### Registres VDP2 par ligne : essai négatif sur Rally (2026-12-18)
+
+Les écarts de ciel à 1332, 1486 et 1098 viennent d'écritures de défilement NBG (`$70-$9F`) faites aux lignes 25-35 de
+l'image, une trame sur deux. Essai : journal des écritures de registres pendant l'affichage (ligne, registre, ancienne
+valeur) et relecture par ligne, dans le shader Vulkan (le rendu que le watch compare ; `saturn_render` n'est que le
+repli logiciel) et dans le rendu logiciel, avec un délai de latch réglable. Comparaison trame par trame sur les trames
+communes (les écarts par trame sont reproductibles, seul l'ensemble des trames notées varie d'un lancement à l'autre) :
+délai 0 : 9 trames pires / 2 meilleures ; 30 : 4 / 2 ; 60 : 7 / 2 ; très grand (registres de la trame précédente) :
+aucun effet. Aucun réglage n'améliore la référence : le décalage ne vient pas d'un simple latch par ligne côté
+Saturnus. Essai retiré (pas de code mort) ; piste suivante : l'ordre exact entre l'écriture de défilement et le
+moment où Saturnus lit les registres de la ligne (lecture avancée du VDP2), à mesurer sur les sources de
+`vdp2_render.cpp` avant tout nouveau code.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
