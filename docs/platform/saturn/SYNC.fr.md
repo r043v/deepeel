@@ -7397,3 +7397,14 @@ Trace instruction par instruction de la trame 330/331 (m0boy vs Saturnus) : la b
 - **Rapport SH-2 → 68k.** Saturnus (`smpc.cpp`) convertit avec `11289600 × diviseur / 1746818182`, soit 0,420092 (diviseur 65) et 0,394240 (diviseur 61). m0boy utilisait 0,420 et 0,394 : un écart de 0,02 % à 0,06 % qui s'accumule en milliers de cycles 68k sur les 105 premières trames. Le budget du 68k passe en `int64`, au millionième de cycle. Sega Rally 2000 trames : somme des écarts 423,2 → 402,3, trames > 1 % : 154 ; NiGHTS : 361 (99,91 %) et 495 (9,09 %) inchangées au pixel près.
 - **Timers SCSP, essai écarté.** Saturnus clocke les timers sur un compteur global d'échantillons (bit `ctl-1` de N, front montant) et applique le rechargement au prochain front, sans redémarrer le prédiviseur à l'écriture. Implémenté tel quel, le déphasage T0/T1 des premières trames tombe à ±1 échantillon, mais Sega Rally se dégrade (somme 423 → 493) et NiGHTS ne bouge pas. Non conservé : le décalage de phase global N dépend du temps de boot, que le BIOS HLE ne reproduit pas. Diff dans le journal de session, à reprendre avec un compteur N ancré sur SNDON.
 - **Mesure à la trame 105 de NiGHTS.** Le SH-2 écrit la première commande 1026 cycles après un hit du timer B chez Saturnus, 8328 chez m0boy ; la latence d'acquittement en découle (5874 contre 1858).
+
+### NiGHTS : où le jeu prend de l'avance avant 8800 (18 décembre 2026)
+
+Watch 8611 trames, seuil 3 % (observations de l'outil). Écarts > 5 % : 361, 495, 2532 (5,2 %), 4431 (8 %), 4759, 6586,
+7743, 7919 (7,6 %), 8531 (5,9 %) ; ils sont isolés (fondus, barres) et ne s'accumulent pas. L'écart d'écran reste sous
+3 % jusqu'à 8523, puis **croît régulièrement** (9,6 % à 8543, 25 % à 8561, 52 % à 8605) : c'est la vraie divergence du
+jeu, 240 trames après le chargement du niveau 2 (cadence CD divergente à 8287). L'appariement oscille 0/-1 une trame sur
+deux (le jeu avance par pas de 2 trames) donc il ne mesure pas une dérive : pas de dérive régulière visible entre 1500
+et 8160, l'écart de phase se produit aux chargements (1495–1700, puis 8162–8380 où l'appariement bascule à chaque
+trame). Pas de dérive d'une trame tous les 4 000. Piste : l'avance se crée pendant le chargement du niveau 2.
+Essai SNDON retardé (7854 cycles) : 361 se résout, 495 reste ; non retenu.
