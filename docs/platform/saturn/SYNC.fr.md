@@ -7082,3 +7082,14 @@ meilleures, 0 pire (reste 581 8,3 %, 784 9,4 %, 1203 5,4 %). NiGHTS 2500 trames,
 référence retarde d'une trame, c'est donc l'instant de l'écriture du jeu (temps CPU), pas le rendu. La trame de
 Saturnus se termine à `VTimings[TOP_BLANKING]-1` (`vdp2.cpp` IncVCounter) et ses lignes sont rendues à leur heure.
 À explorer : comparer le journal d'écritures VDP2 de la référence (non fourni par `satref`) à celui de m0boy.
+
+### Écarts restants Rally / NiGHTS : tous des transitions de temps de jeu (2026-12-18)
+
+- **Rally 581** : le jeu écrit `TVMD` `0x0020` (affichage coupé) à vcnt 312 (dernière ligne PAL) de la trame 580 puis
+  `0x0001` à la trame 583 ; la référence montre encore le logo en 581 (largeur 330), nous un écran noir : l'écriture
+  tombe à ±1 ligne de la frontière de trame de Saturnus (`TOP_BLANKING-1`). Temps CPU du jeu, pas rendu.
+- **Rally 1203** : particules de poussière à positions différentes (état jeu/aléa), rendu identique par ailleurs.
+- **Rally 784** : voir ci-dessus (fondu décalé d'une trame).
+- **NiGHTS 361** : logo animé du vrai BIOS côté référence, BIOS HLE chez nous (décision documentée, pas un bug de rendu).
+- **Rendu VDP1 sur GPU (PC)** : déjà en place pour la fenêtre (`saturn_window.c` `draw_vdp1` → `saturn_vulkan_draw_vdp1`,
+  `vdp1_gpu` ne parcourt que pour le temps) ; VDP2 passe par `vdp2.comp`.
