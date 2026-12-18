@@ -6916,6 +6916,10 @@ Dérive CD 8216-8290 : les intervalles entre commandes `5200` sont proches (cand
 
 `deepeel saturn explore disque.chd` lit directement un CHD CD-ROM : m0boy embarque libchdr (BSD-3, avec lzma/miniz/zstd, `targets/saturn/runtime/libchdr`) ; `saturn_chd.c` décode une fois le CHD en BIN par piste + CUE dans un cache (`$M0BOY_CD_CACHE`, sinon `$XDG_CACHE_HOME/m0boy/cd`, sinon `~/.cache/m0boy/cd`), marqué par taille+date du CHD, puis ouvre ce CUE comme n'importe quel dump. Vérifié sur Sega Rally (Europe) : capture de la trame 2364 octet pour octet identique à celle du chemin `chd2cue` + CUE. L'outil `tools/chd2cue.c` reste utile en dehors de deepeel.
 
+### Rally trame 1890 : le reste est la poussière (2026-12-18)
+
+Après la correction des arêtes, les 1570 pixels d'écart de la trame 1890 (candidat) contre 1889 (Saturnus) se concentrent dans la zone x 200-330, y 110-200 : le nuage de poussière derrière la voiture. Les sprites y sont les mêmes mais leurs positions diffèrent d'un motif à l'autre (état pseudo-aléatoire ou phase de l'animation du jeu), pas de bord ni de texture mal dessinés. C'est une différence d'état de jeu, pas un défaut de rastérisation VDP1.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
