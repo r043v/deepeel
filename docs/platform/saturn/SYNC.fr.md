@@ -6967,6 +6967,14 @@ candidat N ↔ référence N-1. Validé sur Rally (2000 trames, seuil 1 %) : il 
   hors écran (PCD : 4, à l'envers). Effet sur Rally : la voiture manquante à la trame 1284 (liste VDP1 qui débordait de
   deux trames) est corrigée ; total d'écart d'écran 0-2000 : 2377 → 2353.
 
+### NiGHTS : détecteur sur 9800 trames (2026-12-18)
+
+Seuil 3 %, film intégral `nye-nightsintrodreams-alllevels` : 9 écarts seulement (361 logo BIOS, 495, 1013 fondu du
+titre, 1569, 2034, 2376, 4754, 7858 6,6 %, 8525 7,8 % MAE 1,46). Aucun écart d'image soutenu après 4754 : le chargement
+du niveau 2 (divergence de cadence CD à 8287 dans le journal) et le boss (~8800) ne produisent pas de divergence
+d'écran. 7858 et 8525 sont des décalages d'une trame d'un fondu blanc (fin de boss) et d'une barre de score, pas une
+désynchronisation du jeu. Les chiffres sont des observations de l'outil.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
