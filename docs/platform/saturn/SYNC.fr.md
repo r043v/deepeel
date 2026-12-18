@@ -7101,3 +7101,13 @@ Observation (outil, pas matériel) : le jeu attend `0x06002d84` ≠ 1 (boucle `0
 ### Rally : DRDY de la commande 0x73 différé (fidélité CD)
 
 Le journal `REF_CDRR` de Saturnus, comparé lecture par lecture à `DEEPEEL_SAT_CDRR`, montre que `Get File Info` (0x73) publie ses résultats puis attend 128 horloges du bloc CD avant de lever `DRDY` (`cdb.cpp`, `CMD_EAT_CLOCKS(128)`). m0boy levait `DRDY` en même temps que `CMOK` : le BIOS prenait une autre branche d'attente. Corrigé avec `delayed_hirq(s, 128, HIRQ_DRDY)`. Effet (observations de l'outil) : la première divergence de lecture CD recule de la ligne 35 à la ligne 1204 de la trame 490 ; l'écart 581 (8,26 %) disparaît, 1203 devient 1202 (5,2 %), NiGHTS inchangé (même md5 de banc). Nouveau : 790-791 (19,7 %, off=-1), une transition décalée d'une trame. Reste : une dérive régulière de ~4 cycles par itération de la boucle d'attente BIOS (`0x3b70..0x4c6e`) côté m0boy, qui cumule ~560 cycles et fait arriver le rapport d'état périodique après la lecture de `CR3/CR4` ; elle n'est pas encore expliquée (le `t=` de la trace d'instructions m0boy est par lot, pas par instruction).
+
+### Rally : comparaison par instruction de la boucle BIOS (non conclusive)
+
+Traces `REF_INSTR` (Saturnus) et `DEEPEEL_SAT_INSTR` (m0boy) de la boucle `0x42ec..0x4300` / `0x3b70..0x4c6e`, trame 490.
+Constats : (1) Saturnus journalise les créneaux de délai à part, m0boy les fusionne avec leur branchement ; (2) le coût
+d'une lecture CD est imputé à l'instruction suivante côté Saturnus, à l'instruction elle-même côté m0boy, donc la
+comparaison doit se faire sur des cumuls entre jalons, pas par instruction ; (3) sur la grande itération (260 contre 264
+cycles) les deux côtés ne prennent pas les mêmes branches (`0x3b80` : `0x3b82` contre `0x3b9c`), ce qui indique une
+différence d'état (donnée lue) et pas seulement de coût. Prochaine étape : comparer les valeurs lues par la boucle
+(registres CD et RAM) à la première divergence de branche, pas les coûts.
