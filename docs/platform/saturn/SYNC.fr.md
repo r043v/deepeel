@@ -7408,3 +7408,11 @@ deux (le jeu avance par pas de 2 trames) donc il ne mesure pas une dérive : pas
 et 8160, l'écart de phase se produit aux chargements (1495–1700, puis 8162–8380 où l'appariement bascule à chaque
 trame). Pas de dérive d'une trame tous les 4 000. Piste : l'avance se crée pendant le chargement du niveau 2.
 Essai SNDON retardé (7854 cycles) : 361 se résout, 495 reste ; non retenu.
+
+Mesure du compteur de jeu `060FFC0C` (octet bas `+FFC0F` du bloc `wram`), DSY wram+sound de deepeel sur 8600 trames contre
+la capture Saturnus du watch, lu à 23 trames de 100 à 8500 (observation de l'outil) : deepeel est **en avance de 2
+constamment**, depuis la trame 100 jusqu'à 8500 (0/2 à 100–900, 4f/51 à 1000, 2c/2e à 2000, 8e/90 à 8500 ; un 3 isolé à
+5000). Ce n'est donc ni une dérive ni un saut vers 8000 : l'avance de deux incréments est posée au démarrage (avant la
+trame 100, voir la divergence de démarrage BIOS/CD) et reste stable. Le nombre d'octets WRAM différents hors BIOS
+croît lentement (1 249 à 2000, 10 620 à 4000, 15 633 à 6000, ~20 000 à 8300) sans marche à 8523 : le bruit de phase
+masque la divergence du boss, qui n'est visible qu'à l'écran.
