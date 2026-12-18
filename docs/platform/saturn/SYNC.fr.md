@@ -7296,3 +7296,11 @@ précédente). Le comportement actuel reste le meilleur ajustement mesuré sur R
 Variante (c) : n'attendre après `lds.l`/`ldc.l` que si `MA_until > t + 1` (ignorer la seule montée plancher d'un hit) : somme 549, 45 trames > 5 % — rejetée aussi. Quatre essais, tous pires que la base : le défaut de modèle n'est pas dans la valeur de l'attente post-corps.
 
 Variante (e) : `lds.l`/`ldc.l` n'attendent que `bus_until` (pas `MA_until`) après le corps. Périodes de la boucle BIOS exactes (344/344, 475/475) et Rally inchangé (somme 402 contre 398, 3 trames > 5 %), **mais NiGHTS 2200 trames se désynchronise** (somme d'écarts 576 → 41527, 820 trames > 5 % contre 23 ; de nouvelles divergences dès la trame 756) : l'attente sur `MA_until` des `lds.l` est calibrée par NiGHTS. Le défaut est donc ailleurs ; l'écart à Saturnus en `0x3bc0` doit venir de l'état `MA_until` hérité, pas de la règle post-corps. Rejetée.
+
+**NiGHTS trame 361 (écart d'écran 99,91 %) : mesure d'instructions (2026-12-18).** Trace des deux côtés
+(`desync run --watch --movie …bk2 --reference-producer satref_err.sh`, `DEEPEEL_SAT_INSTR=360:0:ffffff:360`,
+`REF_INSTR_FRAME=361`) : la trame ne contient qu'une boucle d'attente BIOS (`pc 0x2b0`, période 5 cycles) ; m0boy y
+entre à `t=13900` contre `13981` pour Saturnus, soit **81 cycles d'avance** à l'ouverture de la trame (≈ 20 itérations
+de la dérive de ±4 de la boucle d'attente CD). L'écart d'écran de la trame vient donc de la phase de sortie de la
+boucle par rapport au VBlank, pas d'un affichage faux : la cause reste la dérive de la boucle BIOS (voir plus haut).
+Note de trace : à la trame 700 de NiGHTS la sonde et la trace m0boy n'impriment rien en `watch` ; la trame 361 fonctionne.
