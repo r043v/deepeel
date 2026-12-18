@@ -6975,6 +6975,14 @@ du niveau 2 (divergence de cadence CD à 8287 dans le journal) et le boss (~8800
 d'écran. 7858 et 8525 sont des décalages d'une trame d'un fondu blanc (fin de boss) et d'une barre de score, pas une
 désynchronisation du jeu. Les chiffres sont des observations de l'outil.
 
+### NiGHTS : film intégral rejoué (2026-12-18)
+
+`nye-nightsintrodreams-alllevels` (69 997 trames, BizHawk 2.2.1) rejoué en entier en watch contre Saturnus, seuil
+5 % : 18 trames isolées au-dessus (361, 495, 998, 1569, 2034, 2290, 4759, 7906, 8525, 10406, 21037, 21505, 30509,
+39304, 39785, 48622, 49103, 59662), toutes des fondus, transitions de résolution ou décalages d'une trame ; aucune
+divergence soutenue jusqu'à la dernière trame. Le décalage d'appariement candidat/référence passe de -1 à 0 vers 140
+et à +1 vers 21304. Observation de l'outil sur cette machine, pas une mesure de matériel.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
