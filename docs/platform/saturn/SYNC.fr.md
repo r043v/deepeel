@@ -7294,3 +7294,5 @@ modélise pas encore (probablement l'ordre du remplissage de ligne / de l'`MA_un
 précédente). Le comportement actuel reste le meilleur ajustement mesuré sur Rally.
 
 Variante (c) : n'attendre après `lds.l`/`ldc.l` que si `MA_until > t + 1` (ignorer la seule montée plancher d'un hit) : somme 549, 45 trames > 5 % — rejetée aussi. Quatre essais, tous pires que la base : le défaut de modèle n'est pas dans la valeur de l'attente post-corps.
+
+Variante (e) : `lds.l`/`ldc.l` n'attendent que `bus_until` (pas `MA_until`) après le corps. Périodes de la boucle BIOS exactes (344/344, 475/475) et Rally inchangé (somme 402 contre 398, 3 trames > 5 %), **mais NiGHTS 2200 trames se désynchronise** (somme d'écarts 576 → 41527, 820 trames > 5 % contre 23 ; de nouvelles divergences dès la trame 756) : l'attente sur `MA_until` des `lds.l` est calibrée par NiGHTS. Le défaut est donc ailleurs ; l'écart à Saturnus en `0x3bc0` doit venir de l'état `MA_until` hérité, pas de la règle post-corps. Rejetée.
