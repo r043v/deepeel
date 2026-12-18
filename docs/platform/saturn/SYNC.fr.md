@@ -6983,6 +6983,16 @@ désynchronisation du jeu. Les chiffres sont des observations de l'outil.
 divergence soutenue jusqu'à la dernière trame. Le décalage d'appariement candidat/référence passe de -1 à 0 vers 140
 et à +1 vers 21304. Observation de l'outil sur cette machine, pas une mesure de matériel.
 
+### Profil du core Saturn (2026-12-18)
+
+`perf record` sur NiGHTS, 2500 trames (`build-nolto`, compat none) : `step_inner` 46,6 %, `saturn_step_branch` 9,4 %,
+`cache_read` 8,9 %, `sequential` 7,2 %, `fetch` 6,6 %, `read_bus` 3,9 % ; tout le reste sous 2,3 %. L'interpréteur
+SH-2 pèse environ 80 % ; le chemin chaud (fetch WRAM direct, cache à 4 voies) est déjà mis à plat, un gain
+significatif demande la recompilation par blocs (traduction des blocs de base avec cache d'instructions décodées), pas
+des micro-réglages. Banc `tools/saturn_bench.sh`, 3000 trames : 29,4 s en `build-nolto` (≈100 trames/s), 27,3 s avec le
+build LTO (profil de compat Saturnus, empreinte différente : pas comparable à l'identique). PGO : `M0BOY_PGO=generate`
+puis `use` dans un arbre dédié, non fait.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
