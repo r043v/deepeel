@@ -6920,6 +6920,10 @@ Dérive CD 8216-8290 : les intervalles entre commandes `5200` sont proches (cand
 
 Après la correction des arêtes, les 1570 pixels d'écart de la trame 1890 (candidat) contre 1889 (Saturnus) se concentrent dans la zone x 200-330, y 110-200 : le nuage de poussière derrière la voiture. Les sprites y sont les mêmes mais leurs positions diffèrent d'un motif à l'autre (état pseudo-aléatoire ou phase de l'animation du jeu), pas de bord ni de texture mal dessinés. C'est une différence d'état de jeu, pas un défaut de rastérisation VDP1.
 
+### NiGHTS 8220 : la boucle `06007200` n'est plus en cause (2026-12-18)
+
+Sondes d'instructions des deux côtés (`DEEPEEL_SAT_INSTR=8220:06007200:06007230`, `REF_INSTR*`, journal de la référence dans `watch_saturn.log` du TMPDIR) : la boucle de copie rapide domine le maître (histogramme `DEEPEEL_SAT_HISTF` : `06007200/220` ~33 000 tours-instructions par tranche) et sa période est **88 cycles dans les deux** (référence 5 152 tours sur 88, candidat 3 956 sur 88), avec le même coût par instruction (`0600720c` 8, `06007210` 49 ; `06007200` 2 ; etc.). Les anciens écarts de 1 cycle par lecture (trame 1700) sont donc résolus par la refonte du 16/12. La dérive de ~1 % des intervalles de commandes CD vers 8216-8290 vient d'ailleurs : prochaines pistes, le chemin des interruptions entre les boucles (`0601f090`, `0601f140`…, maître et esclave) et les DMA SCU/VDP1 de cette phase.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
