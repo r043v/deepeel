@@ -7292,3 +7292,5 @@ coûte 2 (810, 37). Observation : dans Saturnus, 25 `lds.l @Rm+,PR` de la trame 
 `ma = t+1` dans les deux) alors que m0boy coûte 2 sur tous les pc alignés ; l'attente dépend donc d'un état qu'on ne
 modélise pas encore (probablement l'ordre du remplissage de ligne / de l'`MA_until` hérité de l'instruction
 précédente). Le comportement actuel reste le meilleur ajustement mesuré sur Rally.
+
+Variante (c) : n'attendre après `lds.l`/`ldc.l` que si `MA_until > t + 1` (ignorer la seule montée plancher d'un hit) : somme 549, 45 trames > 5 % — rejetée aussi. Quatre essais, tous pires que la base : le défaut de modèle n'est pas dans la valeur de l'attente post-corps.
