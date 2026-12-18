@@ -7384,3 +7384,9 @@ Essai « échantillons à date exacte » (18 décembre 2026) : traiter chaque é
 ## 68k son : RTS et JSR, boucle principale à 632 cycles (18 décembre 2026)
 
 Trace instruction par instruction de la trame 330/331 (m0boy vs Saturnus) : la boucle principale du pilote son (section 0x1094 + boucle de sondage 0x11d6–0x11fe) durait 640 cycles contre 632 pour Saturnus. Écarts : RTS 22 contre 18 cycles et JSR (d16,PC) 22 contre 20 (Saturnus ne lit qu'un mot de préfetch à la cible, le mot suivant est lu par le fetch de l'instruction suivante). Corrigé dans `md_full_cpu.c` (sous `MD_EXT_BUS` avec attentes de lecture) : la boucle fait désormais 632 cycles exactement. Effet mesuré : NiGHTS 700 trames inchangé (361 et 495 restent), Rally 2000 trames 398,9 → 423,2 de somme (phase chaotique, 784 et 1202 inchangés). Le 361 n'est donc pas résolu par la période de la boucle ; reste la latence IRQ→écriture et la phase du minuteur A.
+
+### Mesures complémentaires (18 décembre 2026, suite)
+
+- Avec la boucle à 632 cycles, le mélange des périodes du minuteur A côté m0boy devient 10 % / 49 % / 37 % (89 / 90 / 91 échantillons) contre 8 / 55 / 35 % pour Saturnus ; le nombre cumulé de coups de minuteur par trame est identique à celui de Saturnus de la trame 100 à la 357 (écart constant de 156, dû au début du journal).
+- Granularité des tranches du 68k son ramenée de 64 à 8 cycles : 361 (99,91 %) et 495 (9,09 %) identiques au pixel près → la phase de découpage SH-2/68k n'est pas la cause.
+- La latence commande→acquittement (1,3 à 6,3 k cycles) est celle de la fin du handler du minuteur A (8 × 672 cycles de la boucle 0x2dac/0x2e14/0x11cc, identique des deux côtés) ; elle dépend donc de la phase du coup de minuteur par rapport à l'écriture SH-2 (écarts de ±2 k cycles entre m0boy et Saturnus selon la trame), pas de la longueur du handler. Reste à expliquer cette phase : elle accumule l'historique des quantifications 89/90/91 depuis le boot.
