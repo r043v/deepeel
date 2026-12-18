@@ -7167,3 +7167,16 @@ Comparaison commande par commande (`DEEPEEL_SAT_CDCMD=1` contre le journal `REF_
   jeu n'y change rien.
 - Décision : aucun de ces changements n'est commité (le gain de fidélité du boot dégrade la synchro en jeu). Le patch
   complet est conservé dans `output/nights/cd_boot_timing_wip.patch` (ignoré du dépôt) pour reprise.
+
+### Séquence des commandes CD jusqu'à la trame 1560 (2026-12-18)
+
+Journal Saturnus `REF_CDLOG=1` jusqu'à 1560 contre `DEEPEEL_SAT_CDCMD=1` (étiquettes Saturnus −1) :
+
+- Décalage de trame (nous − Saturnus) : 0 jusqu'à la commande 19, puis +2/+3/+6 sur la lecture du répertoire
+  (commandes 20-24), qui se résorbe à 0 à la commande 26 (trame 370), puis ±1 trame en alternance (le jitter d'une
+  boucle de sondage).
+- Première différence d'**opcode** : commande 419 (trame ~494, au voisinage de l'écart d'écran 495). Entre deux
+  `5100` (état), Saturnus émet `0000, 0000` là où nous émettons un `5100` supplémentaire : le logiciel sonde une fois
+  de plus chez nous, donc un drapeau de statut CD change de valeur à un instant différent de quelques milliers de cycles.
+- Piste suivante : tracer quel bit de HIRQ/CR le sondage de la commande 419 consomme (écart de ~3000 cycles entre
+  les deux `5100` consécutifs chez nous, contre 1212 chez Saturnus).
