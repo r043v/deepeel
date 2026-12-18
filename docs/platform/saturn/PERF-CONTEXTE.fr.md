@@ -97,6 +97,12 @@ comportement, puis gagner du temps CPU.
   `saturn_irq_ready` 5,5 %, `advance_frame` 4,7 %. La scène à 0,7× n'est pas
   dans les 9 000 premières trames de film.
 
+- Profil NiGHTS 800 trames (18 décembre 2026, build sans LTO) : `step_inner` 46,7 %, `saturn_step_branch` 8,9 %, `sequential` 8,2 %,
+  `cache_read` 7,0 %, `fetch` 5,8 %, `read_bus` 4,1 %. `perf annotate` de `step_inner` : environ 30 % de sa durée sur trois
+  instructions qui suivent un chargement (prologue : état et table de décodage ; branchement de retour de `fetch`), aucune
+  boucle interne isolable. Bench 1500 trames : 14,65 s (~100 trames/s). Le gain restant passe par la recompilation par blocs
+  (décodage une fois par bloc, état en registres), pas par une micro-optimisation locale.
+
 ## GPU par défaut (2026-12-08)
 
 - Fenêtre Vulkan : le rasterizer VDP1 (`vdp1.comp`) est actif par défaut ;
