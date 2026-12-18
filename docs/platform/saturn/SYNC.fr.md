@@ -7261,3 +7261,17 @@ Essais (patch `output/nights/cd_boot_timing_wip2.patch`, non commité) : rapport
 seulement → la première différence d'opcode passe de la commande 419 à 993 (trame 495), la plage 361/495 d'écran
 reste ; rapports par tick aussi pendant la recherche → pire (393) ; `DEEPEEL_SAT_SPIN=1` → pire (792). Il faut un
 vrai modèle de la phase PLAY (tick de secteur avant livraison, phase 2/3) plutôt que des compteurs séparés.
+
+### Mesure de l'usage GPU du processus (2026-12-18)
+
+`gpu_busy_percent` mesure tout l'iGPU (bureau compris). La mesure par processus vient de `fdinfo` DRM d'amdgpu :
+`grep drm-engine-gfx /proc/<pid>/fdinfo/*` (compteur cumulé en ns de temps d'engin graphique). Deux relevés à quelques
+secondes d'écart, `deepeel saturn play` sur Sega Rally (attract, rastériseur VDP1 Vulkan actif, sortie directe) :
++1,64 s de temps gfx sur ~6 s de mur, soit **~27 % de l'engin gfx** (REMBRANDT/RADV) ; moyenne depuis le démarrage
+~13 %. Observation de l'outil, pas une mesure de matériel Saturn.
+
+**Dérive du BIOS : cause plus précise.** Dans la copie octet `0x4c50..0x4c6e` les écritures WRAM haute concordent
+des deux côtés (bus 32/36/40/44/48) mais le CPU de m0boy cale 2 cycles de plus sur la seconde écriture (`MA_until =
+wft + 1` plus tard que `timestamp + 1`) : l'horloge CPU et la phase de bus (`(x+4)&~3`) sont décalées d'un cycle à
+l'entrée de la boucle. Un écart de 1 cycle qui paraît « ±1 » suffit donc, modulo 4 ; chercher le premier écart de phase,
+pas d'écart cumulé.
