@@ -7370,3 +7370,9 @@ Correctif trouvé en chemin, validé : **SNDON/SNDOFF prennent effet après le d
 Appliqué dans `saturn_smpc_service` (m0boy `saturn_devices.c`), délai de complétion = 92 horloges SMPC comme RESENAB/RESDISA.
 NiGHTS 2200 trames : somme 576,7 → 448,0 ; trames > 5 % : 23 → 2 (361 et 495 restent). Rally 2000 trames : somme 397,8 →
 440,2, > 5 % : 3 → 5 (les dumps restent 784 et 1202) — régression légère assumée, la règle est celle de Saturnus.
+
+### 68k son : états d'attente des mots de préfetch jetés (18 décembre 2026)
+
+Trace Saturnus (`REF_SNDR`, journal des lectures/fetchs du 68k à l'horodatage 68k) contre m0boy sur la boucle de scrutation du pilote son (0x11da–0x11fe, 8 itérations lisant 0x700+n·0x10) : une itération coûte **58** cycles dans Saturnus, **54** chez nous. Cause : une branche prise sans mot d'extension (Bcc.b/BRA/BSR.b), RTS/RTE/RTR, JMP/JSR `(An)` et l'entrée d'interruption lisent un mot de préfetch qu'ils jettent aussitôt (comptes de lectures du manuel 68000) ; le cœur ne lisait que les mots réellement consommés, donc 2 cycles d'attente (RAM son : lecture 4+2) manquaient par flux. Correction dans `md_full_cpu.c` (`MD_BRANCH_FLUSH_WAIT`, nul hors `MD_EXT_BUS`).
+
+Mesures (observations de l'outil) : NiGHTS 2200 trames, somme des écarts 448,0 → 367,4, 2 trames > 5 % (361 : 99,9 %, 495 : 9,1 %) inchangées ; Rally 2000 trames 440,2 → 398,9, > 5 % : 5 → 3. Les périodes du timer A se répartissent maintenant comme Saturnus en 90 ou 91 échantillons (23040 / 23296 cycles) au lieu de 89 (22790). La trame 361 n'est pas encore résolue : reste à comparer la phase de la boucle de scrutation par rapport au timer sur plusieurs périodes.
