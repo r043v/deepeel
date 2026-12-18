@@ -6884,3 +6884,11 @@ Observations de l'outil (RAM à zéro, pas des mesures de matériel) ; les corre
   de scrutation `5100` environ 62k ticks après la commande (sans rapport périodique entre-temps) ; la suite dérive
   (`02@1021` au lieu de `02@745`). La condition de sortie de cette boucle est à identifier avant d'activer le modèle.
 - Le journal `SATURN_CD_LOG` affiche maintenant statut, FAD, secteurs restants, recherche et horloge au repos.
+- Piste du `Play` de la trame ~706 (relevé de la référence, `REF_INSTR`, `REF_IRQTRACE`) : après `1080`, Saturnus
+  exécute 10 itérations de la boucle principale du jeu (34 commandes `5100` de statut, tous les statuts renvoient
+  BUSY/FAD cible) et envoie `3000` ~62k ticks plus tard ; un VBlank-IN tombe 31k ticks après `Play`, la sortie
+  ~31k ticks après ce VBlank, **sans rapport périodique entre-temps** (le suivant est une trame plus tard). m0boy
+  (sans le modèle) sort ~57k cycles après son VBlank, 85k cycles après `Play` ; avec le modèle, aucune sortie avant
+  la fin de la recherche. Le prochain relevé utile est la valeur testée par la boucle (mémoire du jeu autour de
+  `06070c68`/`06070ca4`, fonction `0606fcee` = envoi de commande + attente CMOK) comparée entre les deux côtés.
+
