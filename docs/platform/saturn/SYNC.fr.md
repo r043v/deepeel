@@ -6928,6 +6928,15 @@ Sondes d'instructions des deux côtés (`DEEPEEL_SAT_INSTR=8220:06007200:0600723
 
 `desync run --watch` sur le CUE décodé depuis le `.chd` (cache `M0BOY_CD_CACHE`), 3200 trames, `--diverge-pct 2`, avec le correctif des arêtes VDP1 : aucune divergence d'écran supérieure à 2 % n'est signalée et aucun enregistrement du flightrec n'est produit. Réserve : le détecteur de divergence d'écran n'a jamais été validé sur un écart connu en mode attract ; il reste à le tester sur une régression volontaire avant de s'en servir comme preuve.
 
+## Détecteur d'écart d'écran en watch Saturn
+
+Constat (2026-12-18) : la boucle `--dsy-window` de `deepeel saturn` n'appelait pas l'enregistreur de vol, donc un
+watch Saturn n'a jamais comparé les écrans ni écrit de bundle `FLIGHT-DUMP` — l'absence de rapport « > 2 % » sur
+l'attract Rally ne prouvait rien. Branché maintenant sur le même `dp_flight_on_frame` que les autres plateformes
+(seuil `--diverge-pct`/`DEEPEEL_DIVERGE_PCT`, défaut 5 %, bundles dans `DEEPEEL_FLIGHT_DIR`), avec l'appariement
+candidat N ↔ référence N-1. Validé sur Rally (2000 trames, seuil 1 %) : il remonte des écarts réels (trames ≈ 244, 782,
+1059-1075 fondu du logo SEGA SPORTS à phase décalée, 1202, 1284, 1406, 1496, 1762), à analyser un par un.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.

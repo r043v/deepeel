@@ -804,6 +804,8 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
     uint32_t best_diff_px = 0, best_tot_px = 0, best_rvf = 0;
     int stop_now = 0;
 
+    { static int dl3 = -1, shown; if (dl3 < 0) dl3 = getenv("DEEPEEL_DIVERGE_LOG") != NULL;
+      if (dl3 && shown++ < 3) fprintf(stderr, "screendiff: step 5 reached (active=%d read=%d buf=%d)\n", dp_fb_ref_active != NULL, dp_fb_ref_read != NULL, fr->ref_buf != NULL); }
     if (dp_fb_ref_active && dp_fb_ref_read && fr->ref_buf) {
         for (int k = 0; k < FR_NREF; k++) {
             if (!dp_fb_ref_active(k)) continue;
@@ -812,7 +814,11 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
             if (!dp_fb_ref_read(k, fr->ref_buf, &rw, &rh, &rvf, &rtot, &rdone)) continue;
             if (rvf == 0 || rvf == fr->ref_last_vframe[k]) continue;
             const ScreenSlot *cs = find_screen(fr, rvf);
-            if (!cs) continue; // wait until matching frame is in ring
+            if (!cs) {   // wait until matching frame is in ring
+                static int dl2 = -1, shown; if (dl2 < 0) dl2 = getenv("DEEPEEL_DIVERGE_LOG") != NULL;
+                if (dl2 && shown++ < 20) fprintf(stderr, "screendiff: no candidate frame for ref vframe %u (ours %llu)\n", rvf, (unsigned long long)frame);
+                continue;
+            }
             fr->ref_last_vframe[k] = rvf;
 
             uint32_t dpx = 0, tpx = 0;

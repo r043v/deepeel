@@ -19,6 +19,7 @@
 #include "core/platforms.h"
 #include "core/compat.h"
 #include "explore/md_ref_feed.h"
+#include "explore/core_internal.h"   // the flight recorder: the screen-divergence verdict of a reference watch
 #include "core/md5.h"
 #include "core/sha1.h"
 #include "core/cart.h"
@@ -2083,6 +2084,9 @@ static int cmd_saturn(int argc, char **argv)
             }
             frames -= film_offset;
         }
+        // a watch against a reference screen feed: the shared flight recorder scores every frame against the oracle's
+        // (>= DEEPEEL_DIVERGE_PCT % of pixels apart, default 5) and dumps a bundle, as every other platform's replay does
+        DpFlightRec *flight = compare_watch ? core_flight_create(&cfg, m, 1) : NULL;
         struct sigaction old;
         int direct = 0;
         const int handle_interrupt = dsy_window || bios_handoff || nvram;
@@ -2248,6 +2252,9 @@ static int cmd_saturn(int argc, char **argv)
                     if (!pw || !ph) m->render(m, px, DP_PICTURE_MAX, &pw, &ph);
                     if (pw > 0 && ph > 0) dp_fb_publish(px, pw, ph, (uint64_t)f + film_offset);
                 }
+                if (flight && pw > 0 && ph > 0 &&
+                    dp_flight_on_frame(flight, m, (uint64_t)f + film_offset - 1, 0, px, pw, ph, 0))   // candidate N pairs with reference N-1
+                    saturn_capture_interrupted = 1;   // --stop-on-diverge
             }
             struct timespec completed;
             if (ok && (timing || dsy_window)) clock_gettime(CLOCK_MONOTONIC, &completed);
