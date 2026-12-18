@@ -7530,3 +7530,28 @@ trop tôt (HIRQ 0bc5 à la trame 496 phase 63777, réf. 72432). Avec la mise à 
 est le manuel Sega) et le profil SH-2 compilé (`SAT_COMPAT_PROFILE`). Les tunings précédents
 du CD ont pu compenser l'avance de CKCHG : à re-vérifier si un écart CD réapparaît.
 Hors audit encore : `fa33d58` (cache/bus, DLYIDIF), `58dd880` (HIRQ différé).
+
+### NiGHTS : la rotation du lecteur manque pendant l'attente (2026-12-19)
+
+**Constat (watch 9000 trames après CKCHG + horloge CD).** Trames >5 % : 995 sur 9000.
+L'écart d'image est de 0,00 % jusqu'à ~2140, puis reste à 2,5-5 % en permanence (avec des
+pics à 10-20 %) : une trame d'avance logique persistante. Boss : 8523 2,4 %, 8531 5,9 %,
+inchangé. L'état WRAM diverge très peu dès 1000 (30 octets, flag `06070c93` : ref 0, ours 1),
+1078 octets à 1500, 162 à 2000, puis le bloc `06002000-060031e7` (~4,5 Ko, chargement) diffère
+entre 2010 et 2011 et tout se décale.
+
+**Cause candidate.** Pendant l'attente (BIOS 486-500), Saturnus émet un rapport périodique
+SCDQ à chaque tick de secteur de la tête qui tourne (~179k cycles en 320 points, ~191k en
+352, soit 3 par trame). m0boy n'en émet qu'un par trame (période idle 187065 coups d'horloge CD
+≈ 474k cycles) : le modèle `DEEPEEL_SAT_SPIN=1` (tick de secteur tant que la tête est en
+pause) est désactivé par défaut. Sonde ajoutée : `DEEPEEL_SAT_PERLOG=1` (jumelle de
+`REF_PERLOG` : `refper report f= t= rr=`).
+
+**Test du modèle SPIN (2026-12-19).** Activé, il donne **1329 trames >5 % sur 3000**
+(contre 232 sans) : divergence dès 755 (15,8 %), 46 % à 1000. Les rapports ont la bonne
+période mais une phase décalée de ~17,2k cycles dès le démarrage du BIOS (`SPIN_START_DELAY`
+mesuré avant la correction de CKCHG et de l'horloge CD), puis le premier Play (~706) tombe
+sur une autre phase de secteur. À refaire : dériver la phase du secteur depuis l'horloge
+CD depuis le reset (comme `DriveCounter` de Saturnus) au lieu de la constante, puis
+réexaminer les réglages CD calés sans rotation (seek, auth, délai de Play), qui compensent
+probablement son absence. Ne pas activer SPIN par défaut avant d'obtenir < 232.
