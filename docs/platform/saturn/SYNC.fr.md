@@ -6892,3 +6892,7 @@ Observations de l'outil (RAM à zéro, pas des mesures de matériel) ; les corre
   la fin de la recherche. Le prochain relevé utile est la valeur testée par la boucle (mémoire du jeu autour de
   `06070c68`/`06070ca4`, fonction `0606fcee` = envoi de commande + attente CMOK) comparée entre les deux côtés.
 
+
+### Trame 706, suite : le chemin diverge au retour de `0x0606a4b4`
+
+Avec `DEEPEEL_SAT_SPIN=1`, les registres CD lus par le jeu (HIRQ, CR1-CR4) sont identiques à Saturnus (± 40 cycles) jusqu'au 10ᵉ `5100`, puis le jeu de Saturnus envoie `3000` (`0x0606f518`, drapeau `obj+0x304` posé par `0x0606dee6` qui teste `obj+0x38 == r5`, `obj = *0x06070c9c`) alors que m0boy renvoie `5100`. Le chemin d'exécution est le même jusqu'à `0x0606a4b4` (retour d'une fonction d'état), puis Saturnus poursuit en `0x0607008e` (gestionnaire de flux CD, `0x0606cc46`, `0x0606c3f8`) et m0boy en `0x060bf894` (code `0x060b…/0x060c…` du jeu) : même fonction, appelant différent. La divergence ne vient donc pas du lecteur mais de l'ordonnancement des tâches du jeu (quelle tâche tourne au moment du VBlank), à comparer par la pile (`r15`/PR) à l'entrée de `0x0606a4a4`.
