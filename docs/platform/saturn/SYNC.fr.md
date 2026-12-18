@@ -7147,6 +7147,15 @@ grand tour 260 côté référence contre 240 côté m0boy dans cette comptabilit
 imputé à l'instruction suivante côté Saturnus) : la comptabilité n'est donc pas comparable telle quelle ; la
 comparaison utile reste les horodatages absolus aux mêmes jalons.
 
+**Localisation de la dérive (cumuls aux jalons, grande itération de `0x42ee`, ref 490 / m0boy 489).** Les cumuls
+concordent à ±1 jusqu'à `0x4c06` ; l'écart de +4 cycles (m0boy plus lent) apparaît au passage de la copie d'octets
+`0x4c52..0x4c6e` (`mov.b @(n,R4),R0` / `mov.b R0,@(n,R5)`, puis `mov.l @(4,R4),R3`), exécutée deux fois : côté référence
+les trois lectures coûtent 2, 3, 3 cycles au premier passage puis 2, 2, 2 au second ; côté m0boy 3, 3, 3 aux deux
+passages. Le surcoût de lecture dépend donc de l'état du bus (lecture suivant des écritures du même passage ou lecture
+consécutive à la même zone), pas de l'opcode. Piste : le modèle de tampon d'écriture / d'accès séquentiel RAM de m0boy
+(`extra_cycles`, `owed`) ; trouver l'adresse de `R4`/`R5` (RAM haute ou basse) et comparer avec `SH7095_mem_timestamp`
+de Saturnus. Non corrigé.
+
 ### NiGHTS 361 et 495 avec le vrai BIOS (watch 600 trames)
 
 Watch `--frames 600 --diverge-pct 5` avec `--bios` (vrai BIOS des deux côtés) : seuls 361 (99,9 %, `off=-1`) et
