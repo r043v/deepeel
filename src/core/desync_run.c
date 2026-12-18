@@ -1036,10 +1036,11 @@ int dp_desync_inspect_session(const char *deepeel, const char *dir) {
 // producer (lsnes under wine+Xvfb, or the Snes9x harness) and its screenshots are published on the shared feed; the other
 // platforms use a BizHawk core driven by the movie's input masks.
 static int run_watch(Args *a) {
-    if (!a->movie) return usage_error("--watch needs --movie");
-    char *id = movie_id_of(a->movie); WatchOpts w = a->wo; w.tag = a->movie_id ? a->movie_id : id ? id : du_basename(a->movie);
+    const int attract = !a->movie && streq(a->platform, "saturn") && a->frames > 0 && getenv("DEEPEEL_SAT_MASKS");   // movie-less Saturn attract watch
+    if (!a->movie && !attract) return usage_error("--watch needs --movie (Saturn without a movie: --frames N and DEEPEEL_SAT_MASKS=the masks file)");
+    char *id = a->movie ? movie_id_of(a->movie) : NULL; WatchOpts w = a->wo; w.tag = a->movie_id ? a->movie_id : id ? id : a->movie ? du_basename(a->movie) : "attract";
     if (!streq(a->platform, "snes")) {
-        if (du_has_suffix(a->movie, ".vbm") || du_has_suffix(a->movie, ".vmv")) {
+        if (a->movie && (du_has_suffix(a->movie, ".vbm") || du_has_suffix(a->movie, ".vmv"))) {
             if (a->movie_id && id && strcmp(a->movie_id, id))
                 return usage_error("--movie-id contradicts the TAS database directory");
             long frames = timeline_frames(a->platform, a->movie);

@@ -168,7 +168,7 @@ static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const 
 }
 
 int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
-    if (!b->lr_core && (du_has_suffix(b->movie, ".vbm") || du_has_suffix(b->movie, ".vmv")))
+    if (!b->lr_core && b->movie && (du_has_suffix(b->movie, ".vbm") || du_has_suffix(b->movie, ".vmv")))
         FAIL("VBM watch requires an explicit --reference CORE.so; BizHawk is not the VBM recorder");
     const DpPlatInfo *pf = dp_platform_find(b->system);
     BhSys own = { "", "", NULL, "", "", 0 }; const BhSys *sy = NULL;
@@ -182,7 +182,11 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     char *masks = du_fmt("%s/watch_%s.masks", tmp, b->system), *feed = du_fmt("%s/watch_%s.feed", tmp, b->system), *feed2 = du_fmt("%s/watch_%s.feed2", tmp, b->system);
     const int saturn = !strcmp(b->system, "saturn");
     long n;
-    if (saturn) {
+    if (saturn && !b->movie) {   // attract: no movie, the masks file (RTC header, neutral input) comes from the caller
+        const char *mk = getenv("DEEPEEL_SAT_MASKS");
+        if (!mk || b->frames <= 0) FAIL("a movie-less Saturn watch needs DEEPEEL_SAT_MASKS and --frames");
+        free(masks); masks = strdup(mk); n = b->frames;
+    } else if (saturn) {
         n = dp_bizhawk_write_saturn_masks(b->movie, masks, b->frames);
         if (n < 0) return -1;
     } else {
@@ -255,7 +259,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     }
     Proc c = {0};
     for (int i = 0; i < b->prefix->n; i++) sv_add(&c.argv, b->prefix->v[i]);
-    sv_add(&c.argv, "--tas"); sv_add(&c.argv, b->movie);
+    if (b->movie) { sv_add(&c.argv, "--tas"); sv_add(&c.argv, b->movie); }
     if (!strcmp(b->system, "gb") || !strcmp(b->system, "gbc")) {
         sv_add(&c.argv, "--replay-only");
         sv_add(&c.argv, "--jobs");
