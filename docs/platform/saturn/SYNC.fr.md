@@ -7465,3 +7465,13 @@ Remontée depuis l'écart d'écran de la trame 495 (9 %) : première écriture W
 Cause : la lecture de 219 secteurs finit à FAD `0x190` (trame 384). À la trame 385 le jeu envoie `Initialize CD` (`0x0401`, reset logiciel). Saturnus (`SWReset`) ne touche que tampons, filtres et état de lecture : la tête reste à `0x190` en PAUSE et le Play suivant (trame 494) cherche de `0x190` vers `0xa6` (`refseek … CurSector=000190`, delta −234). m0boy ramenait la tête à 150 à chaque Initialize (Ymir fait de même, avec un `TODO`) : le Play de la trame 494 ne cherchait donc pas la même distance. Le matériel n'est pas tranché entre les deux oracles : le comportement Saturnus est borné au profil de référence (`seek_is_reference`), le défaut reste « tête à 150 ».
 
 Mesure : après correctif le FAD reste `0x190` de 384 à 493 puis `0xa6` à 493 (réf : seek début 494). Les écarts d'écran 495 / 2145+ / 8523 sont à re-mesurer (watch `n28`).
+
+### NiGHTS 756-2000 : cadence secteur, authentification et répertoire racine du profil Saturnus (2026-12-18)
+
+Le correctif Initialize (tête conservée, statut CR1 haut = 0) n'a pas supprimé l'écart 495 (9,09 %) mais a mis en évidence une dérive de la chronologie CD : `Change Dir` (0x70) puis `Read Dir` (0x72) et `Read File` (0x74) arrivaient 5 à 6 trames trop tard (7200 à la trame 249 contre 247). Trois causes, toutes dans m0boy (`saturn_cd.c`) :
+
+- **Cadence secteur** : `CD_SECTOR_CYCLES` valait 190 909 cycles (28,636 MHz, mode 352). NiGHTS est en 320 points (26,87 MHz) : 75 264 horloges CD = 179 161 cycles, valeur mesurée côté référence (`refper sector`, intervalle 179 161). Le pas, le rapport court (17 712 horloges) et le sondage de fin se calculent maintenant par `cd_clocks`.
+- **Authentification** : la lecture du descripteur de volume (FAD 150+16) laisse la tête à `0xa6` et le répertoire racine valide (`RootDirInfoValid`, remis à zéro seulement par l'authentification ou l'éjection). Le profil Saturnus ne relit donc pas le volume au premier `Change Dir` (un seek de moins : −1,3 M de cycles).
+- **Initialize** : ne remet plus le répertoire racine à zéro dans le profil Saturnus.
+
+Résultat (watch 3000 trames) : 7200/7400 aux trames 247/247 (réf 247/247) ; trames > 5 % : 1345 → 208 ; les écarts 756-790 disparaissent, restent 495 (9,09 %) et 2145+ (27 %, puis 7-8 % pendant ~50 trames).
