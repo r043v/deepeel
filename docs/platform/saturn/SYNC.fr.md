@@ -6861,3 +6861,26 @@ Restent : le chargement de la trame 1495 (516 trames contre 518) et `00@10834`, 
 Audit perf du code relu : `cd_advance_events` décompte une dizaine d'échéances une à une ; une échéance absolue
 unique la remplacerait (à faire avec les autres périphériques). La sonde `DEEPEEL_SAT_CDRR` coûte un test par
 lecture de registre CD.
+
+## 18 décembre 2026 — SF d'INTBACK, verrou SCU de Saturnus, cartouche de sauvegarde, horloge secteur au repos
+
+Observations de l'outil (RAM à zéro, pas des mesures de matériel) ; les correctifs de fidélité sont dans m0boy.
+
+- **SMPC** : le SF d'un INTBACK reste occupé jusqu'à CONTINUE/BREAK ou l'entrée en VBlank (`saturn_devices.c`).
+- **SCU** : Saturnus recalcule un *verrou* de source (`RecalcMasterIntOut`), alors que le matériel et Ymir n'ont qu'un
+  bit d'état. Le verrou est reproduit derrière `SAT_SCU_LATCH` ; la référence de fidélité reste le matériel.
+- **Cartouche de sauvegarde 4 Mbit** (`DEEPEEL_SAT_CART=backup`) : la cartouche par défaut de Saturnus est une
+  extension de sauvegarde (octet d'identification `0x21` en `0x04FFFFFF`, octets impairs = 512 Kio de RAM, en-tête
+  « BackUpRam Format »). Sans cartouche, le bus A renvoie `0xFF` (fente vide, matériel). Avec elle, le jeu prend le
+  même chemin que la référence (`06062d18`=1, `06062d1c`=0x400 à la trame 513) mais la séquence d'états ne change
+  pas : ce n'est pas l'origine de l'avance de ~1 trame au démarrage.
+- **Horloge secteur au repos** : le lecteur de Saturnus reste en phase PLAY après une pause (il relit le même
+  secteur) ; chaque top de secteur (75264 horloges CD) relance le rapport périodique court (17712 horloges). Le
+  rapport périodique n'est donc pas un simple 187065 plat. Sonde de référence : `REF_PERLOG=1`
+  (`refper sector` / `refper report`, patch local de `cdb.cpp`). Le modèle est dans m0boy, **désactivé par défaut**
+  (`DEEPEEL_SAT_SPIN=1`) : il ramène la chronologie des commandes du BIOS à la trame 224 à ~1 % de la référence
+  (`0200` à 186,7k cycles pour ~189k attendus) et les états `03@667 10@680 11@707` à une trame de la référence,
+  mais le premier `Play` de NiGHTS (trame ~706) attend alors la fin de la recherche, là où Saturnus quitte sa boucle
+  de scrutation `5100` environ 62k ticks après la commande (sans rapport périodique entre-temps) ; la suite dérive
+  (`02@1021` au lieu de `02@745`). La condition de sortie de cette boucle est à identifier avant d'activer le modèle.
+- Le journal `SATURN_CD_LOG` affiche maintenant statut, FAD, secteurs restants, recherche et horloge au repos.
