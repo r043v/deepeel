@@ -7495,3 +7495,38 @@ Mesures (outil, cartouche backup, profil Saturnus) :
 - Pistes éliminées : la cartouche backup (1015 trames > 5 % contre 1019), les entrées du film (aucun changement entre 136 et 492), le code région (corrigé, 208 → 4 trames > 5 % sur 3000).
 
 À faire : identifier ce qui termine la boucle `060023f0` (drapeau posé par une interruption) et comparer son instant avec Saturnus.
+
+### NiGHTS : CKCHG fidèle (délai, resets) et horloge du bloc CD (2026-12-19)
+
+**Cause de l'avance de ~0,2 trame après l'attente 385-492.** La commande SMPC CKCHG352
+(BIOS réel, trame 490) attend trois fronts VBlank-in puis applique le diviseur d'horloge
+et envoie le NMI au maître au `SMPC_StartFrame` suivant (Saturnus `smpc.cpp`). m0boy
+livrait le NMI au troisième VBlank-in (`next_vblank + 2 * trame`), soit ~70-90k cycles trop
+tôt ; MSHON (`cmd=00`) tombait donc à la trame 492 au lieu de 493 (réf. 494). Le délai est
+désormais « premier début de trame après le troisième VBlank-in » (émise en zone active :
+`+2` trames, en VBlank : `+3`). MSHON : ours trame 493 phase 11, réf. 494 phase 51.
+Ce n'est pas une rustine NiGHTS : c'est le comportement de la commande (hypothèse de
+l'utilisateur sur le changement de résolution confirmée).
+
+**Resets de CKCHG (fidélité matériel).** Saturnus remet à zéro SOUND, VDP1, VDP2 et SCU
+(`SOUND_Reset, VDP1::Reset, VDP2::Reset, SCU_Reset`) à l'émission de la commande. m0boy
+remet maintenant TVMD, RAMCTL, BGON à 0, vide les interruptions en attente et IMS=$BFFF.
+Effet mesuré neutre sur le nombre de trames >5 % ; conservé car c'est le comportement
+documenté du matériel et de Saturnus.
+
+**Horloge du bloc CD.** Le bloc CD a sa propre horloge (11,2896 MHz) : à CKCHG les délais
+restants (secteur, seek, rapports, HIRQ différé…) sont un temps fixe. m0boy les stockait en
+cycles SH-2 sans les remettre à l'échelle quand l'horloge passe de 320 à 352 points
+(`saturn_cd_clock_changed`, facteur 65/61) ; le premier CSCT du jeu arrivait ~8,7k cycles
+trop tôt (HIRQ 0bc5 à la trame 496 phase 63777, réf. 72432). Avec la mise à l'échelle :
+**trames >5 % sur 3000 : 1359 → 232** (zone 755-2000 propre ; restent 495, 2150,
+2187-2375, 2383-2432…). Piste suivante : ces zones, puis le boss (8523).
+
+**Audit des commits DeepSeek (m0boy, 50 commits du 12 au 16 déc.).** Les constantes
+« mesurées sur NiGHTS » ont été cherchées dans le code actuel : la phase SF 388268
+(`acced11`) est remplacée par le modèle INTBACK (`77fb3a5`), `SPRITE_DRAW_CYCLES`
+16250 (`2659320`) par la marche de liste VDP1 (`15a2800`) ; il reste `SPIN_START_DELAY`
+(opt-in `DEEPEEL_SAT_SPIN`), le modèle de seek « référence » (réservé aux films, le défaut
+est le manuel Sega) et le profil SH-2 compilé (`SAT_COMPAT_PROFILE`). Les tunings précédents
+du CD ont pu compenser l'avance de CKCHG : à re-vérifier si un écart CD réapparaît.
+Hors audit encore : `fa33d58` (cache/bus, DLYIDIF), `58dd880` (HIRQ différé).
