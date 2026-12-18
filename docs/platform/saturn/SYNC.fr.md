@@ -6898,6 +6898,14 @@ Observations de l'outil (RAM à zéro, pas des mesures de matériel) ; les corre
 Avec `DEEPEEL_SAT_SPIN=1`, les registres CD lus par le jeu (HIRQ, CR1-CR4) sont identiques à Saturnus (± 40 cycles) jusqu'au 10ᵉ `5100`, puis le jeu de Saturnus envoie `3000` (`0x0606f518`, drapeau `obj+0x304` posé par `0x0606dee6` qui teste `obj+0x38 == r5`, `obj = *0x06070c9c`) alors que m0boy renvoie `5100`. Le chemin d'exécution est le même jusqu'à `0x0606a4b4` (retour d'une fonction d'état), puis Saturnus poursuit en `0x0607008e` (gestionnaire de flux CD, `0x0606cc46`, `0x0606c3f8`) et m0boy en `0x060bf894` (code `0x060b…/0x060c…` du jeu) : même fonction, appelant différent. La divergence ne vient donc pas du lecteur mais de l'ordonnancement des tâches du jeu (quelle tâche tourne au moment du VBlank), à comparer par la pile (`r15`/PR) à l'entrée de `0x0606a4a4`.
 
 
+### NiGHTS 8216-8290 : journaux de commandes CD comparés (2026-12-18)
+
+Journaux `refcd.log` (Saturnus) et `candcd.log` (candidat, trame +1 pour l'appariement), commandes hors sondage `51xx`/`0000`, de la trame 8200 à 8700 :
+
+- la **suite des commandes est identique** (4401, 4200, 4603, 4800, 5000, 3000, 1080, puis cycles 5200/5300/6100/0600/6200) jusqu'au 153e élément ; la première divergence de suite est à la trame 8287 (référence `5000`, candidat `5200`) ;
+- la **dérive de temps** entre les deux croît presque linéairement : +15 600 cycles à la première commande (8216), +50 000 vers 8240, +110 000 vers 8284 — le candidat émet ses commandes de plus en plus tôt dans la trame (~1 400 cycles par cycle de commande 5200…6200) ;
+- ce n'est donc pas un ordre de commandes qui diffère mais un **débit** : le chargement du candidat avance plus vite que celui de Saturnus (cohérent avec « les chargements finissent 2 trames trop tôt » et avec l'horloge de secteur `PeriodicIdleCounter`/`DriveCounter` à 44100·256/150 de Saturnus). Piste suivante : comparer la durée entre deux `6200` successifs et les périodes de secteur (`refper sector`, `REF_PERLOG`) côté Saturnus avec le candidat, pour isoler la constante qui manque ~1 400 cycles par cycle de lecture.
+
 ## Sega Rally Championship (Europe) : démarrage
 
 - **Format** : le disque est un CHD ; deepeel ne lit pas (encore) le CHD, il faut le convertir en BIN/CUE.
