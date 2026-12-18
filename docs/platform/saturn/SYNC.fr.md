@@ -7133,6 +7133,20 @@ cycles) les deux côtés ne prennent pas les mêmes branches (`0x3b80` : `0x3b82
 différence d'état (donnée lue) et pas seulement de coût. Prochaine étape : comparer les valeurs lues par la boucle
 (registres CD et RAM) à la première divergence de branche, pas les coûts.
 
+### Recette : tracer une boucle du BIOS des deux côtés (2026-12-18)
+
+La sonde `REF_INSTR` de `satref` fonctionne (elle n'est pas dans le bloc `DebugMode`) : `REF_INSTR=1 REF_INSTR_FRAME=F
+REF_INSTR_END=F2 REF_INSTR_LO=hex REF_INSTR_HI=hex` écrit `instr f= pc0= pc1= d= t=` sur le **stderr du producteur**, que le
+watch ne relaie pas : lancer `--reference-producer` sur un script `exec satref "$@" 2>ref.err`. Les numéros de trame de
+`satref` sont ceux de m0boy **+1** (m0boy `DEEPEEL_SAT_INSTR=F:LO:HI:FIN` ; comparer ref 490 à m0boy 489). Les deux
+traces doivent se comparer sur les jalons, pas ligne à ligne : m0boy fusionne le créneau de délai avec son branchement et
+`t=` est la phase vidéo, pas un horodatage.
+
+Mesure (trame ref 490, boucle `0x42ee`, durée entre deux passages) : le petit tour coûte 84 cycles des deux côtés ; le
+grand tour 260 côté référence contre 240 côté m0boy dans cette comptabilité (`d` somme, sans le coût des lectures CD
+imputé à l'instruction suivante côté Saturnus) : la comptabilité n'est donc pas comparable telle quelle ; la
+comparaison utile reste les horodatages absolus aux mêmes jalons.
+
 ### NiGHTS 361 et 495 avec le vrai BIOS (watch 600 trames)
 
 Watch `--frames 600 --diverge-pct 5` avec `--bios` (vrai BIOS des deux côtés) : seuls 361 (99,9 %, `off=-1`) et
