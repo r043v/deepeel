@@ -7180,3 +7180,16 @@ Journal Saturnus `REF_CDLOG=1` jusqu'à 1560 contre `DEEPEEL_SAT_CDCMD=1` (étiq
   de plus chez nous, donc un drapeau de statut CD change de valeur à un instant différent de quelques milliers de cycles.
 - Piste suivante : tracer quel bit de HIRQ/CR le sondage de la commande 419 consomme (écart de ~3000 cycles entre
   les deux `5100` consécutifs chez nous, contre 1212 chez Saturnus).
+
+### Rapports périodiques de Saturnus pendant le PLAY (2026-12-18)
+
+`REF_PERLOG=1` : dans la phase 1 (PLAY) de Saturnus, un rapport SCDQ part **à chaque tick de secteur**
+(intervalle 179160 cycles à 320, 190904 à 352, soit 17712 horloges CD après chaque tick), y compris les ticks
+qui ne livrent pas encore de secteur (trames 489-493 de NiGHTS) ; ensuite phase 2 (rapport de fin, PEND) puis
+phase 3 (période idle de 187065 horloges CD). Nous n'émettons qu'un rapport idle par trame dans ce créneau, donc
+un SCDQ manque au sondage logiciel du BIOS (le `5100` supplémentaire de la commande 419).
+
+Essais (patch `output/nights/cd_boot_timing_wip2.patch`, non commité) : rapports par tick après la fin de lecture
+seulement → la première différence d'opcode passe de la commande 419 à 993 (trame 495), la plage 361/495 d'écran
+reste ; rapports par tick aussi pendant la recherche → pire (393) ; `DEEPEEL_SAT_SPIN=1` → pire (792). Il faut un
+vrai modèle de la phase PLAY (tick de secteur avant livraison, phase 2/3) plutôt que des compteurs séparés.
