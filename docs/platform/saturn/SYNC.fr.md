@@ -7934,3 +7934,8 @@ Ce qui est établi entre 8215 et 8482 :
 Non résolu : la cause de la dérive de ≈ 1,5 k cycles par trame dans les boucles d'attente du jeu. Le diff des traces
 au cycle ne se cale pas (phases différentes de la boucle). Piste suivante : traces au cycle ancrées sur un même
 évènement CD (Play) des deux côtés, comparer région par région.
+
+Essai `build-satcompat` (profil `DP_SAT_COMPAT=saturnus`), watch NiGHTS contre Saturnus : bundles de divergence dès les
+trames 141, 932 et 1381 (170 658 octets différents à 129-131). Ce profil est donc **pire** que `none` pour ce film ;
+l'hypothèse « le patch de compatibilité ne s'applique pas en watch solo » est écartée comme cause du boss (observation
+de l'outil).
