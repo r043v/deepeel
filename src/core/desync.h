@@ -12,9 +12,16 @@
 // between them a block is a list of changed byte runs against the previous record.  Header after the magic: u8 aligned, u32 interval.
 // Block layout in DSY3: u8 namelen, name, u8 kind (0 full, 1 diff), u32 len, then the bytes (kind 0) or u32 runs and {u32 off, u32 n, bytes}.
 // dsy_next (dsy_reader.h) rebuilds the full blocks, so a consumer never sees the difference.
+// "DSY4" (DEEPEEL_DSY_FORMAT=4; docs/DESYNC.fr.md "DSY4"): the DSY3 snapshot/diff scheme with, per block, the 64-bit hash of the whole block in the stream
+// (a first divergence between two captures is found from the block headers alone: dsy_next_hdr), 256-byte page deltas instead of byte runs, zstd
+// instead of LZ4, an "unchanged" kind with no payload, a record tick, a self-describing header (platform line + domain map with tags) and a
+// snapshot index that is rebuilt by a header scan when the footer is missing (killed run).  Header after the magic: u8 aligned, u32 interval,
+// u32 meta length, meta text.  Record: u32 frame, u16 blocks, u8 flags (bit0 key), u64 tick.  Block: u8 namelen, name, u8 kind (0 full, 1 pages,
+// 2 same), u8 codec (0 raw, 1 zstd), u32 len, u64 hash, then for kinds 0/1: u32 payload size, [u32 packed size], bytes.
 typedef struct DpDsyBase DpDsyBase;
 typedef struct DpDsyAsync DpDsyAsync;
-typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; DpDsyAsync *async; struct DsyJob *spare; FILE *hf; int hash_only, live; struct DsyIdx *idx; unsigned nidx, cidx; char *path; int named; } DpDsyWriter;
+typedef struct DpDsyWriter { FILE *f; int aligned; unsigned interval, since; DpDsyBase *prev; DpDsyAsync *async; struct DsyJob *spare; FILE *hf; int hash_only, live; struct DsyIdx *idx; unsigned nidx, cidx; char *path; int named;
+    int v4, hdr_done, zlevel; void *zctx; char *meta; uint32_t metalen; uint64_t tick; } DpDsyWriter;   // v4: DEEPEEL_DSY_FORMAT=4 (below); tick: stamped on the next records (0 = frame boundary)
 uint64_t dp_dsy_hash(const void *data, size_t len);   // the per-block hash of the .dsh stream (and of the DSY blocks a comparison hashes on the fly)
 // A DSY3 capture ends with a snapshot table (footer "DSIX": count, {u32 frame, u64 offset} per full record, u64 table offset, "DSIX"):
 // a reader jumps to the last full record at or before the frame it wants and replays the diffs from there (dsy_seek, dsy_reader.h).

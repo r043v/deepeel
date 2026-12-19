@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <lz4.h>
+#include <zstd.h>
 
 #include "dsy_reader.h"
 #include "screencmp.h"
@@ -30,6 +31,11 @@ int dp_dsy_open_ex(DpDsyWriter *w, const char *path, int aligned, unsigned inter
     w->aligned = aligned; w->interval = interval ? interval : 1;   // DSY3 only: interval 1 records every block in full
     w->f = fopen(path, "wb");
     if (!w->f) return 0;
+    { const char *fm = getenv("DEEPEEL_DSY_FORMAT"); w->v4 = !(fm && *fm == '3'); }   // DSY4 by default; DEEPEEL_DSY_FORMAT=3 writes the older layout
+    if (w->v4) {   // the header waits for the first record: the producer sets the meta text (platform, domain map) before it
+        const char *zl = getenv("DEEPEEL_DSY_ZSTD"); w->zlevel = zl && *zl ? atoi(zl) : 3;
+        return 1;
+    }
     if (fwrite("DSY3", 1, 4, w->f) == 4 && fputc(aligned != 0, w->f) != EOF) {
         uint32_t i = w->interval;
         if (write_le(w->f, i, 4)) return 1;
@@ -54,7 +60,7 @@ int dp_dsy_open(DpDsyWriter *w, const char *path) {
     return dp_dsy_open_ex(w, path, 0, 1);
 }
 
-struct DpDsyBase { unsigned n; struct { char name[256]; uint32_t len; uint8_t *d; } *b; };
+struct DpDsyBase { unsigned n; struct { char name[256]; uint32_t len; uint8_t *d; uint64_t h; } *b; };   // h: DSY4, the hash of the image
 
 static int put_name(FILE *f, const char *name) {
     size_t nl = strlen(name);
@@ -145,10 +151,10 @@ static int domain_wanted_at(const char *name, uint32_t frame) {
 }
 static int domain_wanted(const char *name) { return domain_wanted_at(name, g_cap_frame); }
 
-enum { K_NONE, K_FULL, K_DIFF };   // NONE: hash only; FULL/DIFF: DSY3 kinds 0/1
+enum { K_NONE, K_FULL, K_DIFF, K_PAGES, K_SAME };   // NONE: hash only; FULL/DIFF: DSY3 kinds 0/1; PAGES/SAME: DSY4 kinds 1/2
 typedef struct { char name[256]; int kind; uint32_t len, runs, plen; uint8_t *buf; size_t cap; uint64_t hash; } DsyOut;
 struct DsyIdx { uint32_t frame; uint64_t off; };
-typedef struct DsyJob { struct DsyJob *next; uint32_t frame; unsigned n, cap; int snap; DsyOut *b; size_t bytes; } DsyJob;
+typedef struct DsyJob { struct DsyJob *next; uint32_t frame; uint64_t tick; unsigned n, cap; int snap; DsyOut *b; size_t bytes; } DsyJob;
 struct DpDsyAsync {
     pthread_t th; pthread_mutex_t mu; pthread_cond_t cv;
     DsyJob *head, *tail, *pool; size_t queued; int busy, stop, err;
@@ -199,7 +205,7 @@ static int prev_layout(DpDsyWriter *w, unsigned n, const char *const *names, con
         snprintf(nb[i].name, sizeof nb[i].name, "%s", names[i]); nb[i].len = len[i];
         fresh[i] = 1;
         for (unsigned k = 0; k < p->n; k++)
-            if (!used[k] && p->b[k].len == len[i] && !strcmp(p->b[k].name, names[i])) { nb[i].d = p->b[k].d; used[k] = 1; fresh[i] = 0; break; }
+            if (!used[k] && p->b[k].len == len[i] && !strcmp(p->b[k].name, names[i])) { nb[i].d = p->b[k].d; nb[i].h = p->b[k].h; used[k] = 1; fresh[i] = 0; break; }
         if (!nb[i].d && !(nb[i].d = malloc(len[i] ? len[i] : 1))) { fresh[i] = 1; }
     }
     for (unsigned k = 0; k < p->n; k++) if (!used[k]) free(p->b[k].d);
@@ -209,7 +215,7 @@ static int prev_layout(DpDsyWriter *w, unsigned n, const char *const *names, con
 
 static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
     if (n > 4096 || !job_blocks(j, n)) return 0;
-    j->frame = frame; j->n = n; j->bytes = 0; j->snap = 0;
+    j->frame = frame; j->tick = w->tick; j->n = n; j->bytes = 0; j->snap = 0;
     uint8_t fresh[4096];
     const int hash_only = w->hash_only;
     if (!hash_only && !prev_layout(w, n, names, len, fresh)) return 0;
@@ -221,6 +227,34 @@ static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, con
         o->len = len[i]; o->runs = 0; o->plen = 0;
         o->hash = w->hf ? dp_dsy_hash(data[i], len[i]) : 0;
         if (hash_only) { o->kind = K_NONE; continue; }
+        if (w->v4) {   // DSY4: pages of 256 bytes against the image; the hash of the whole block rides in the stream
+            DpDsyBase *pv = w->prev;
+            if (snap || fresh[i]) {
+                o->kind = K_FULL;
+                uint8_t *b = out_buf(o, len[i] ? len[i] : 1);
+                if (!b) return 0;
+                if (len[i]) { memcpy(b, data[i], len[i]); memcpy(pv->b[i].d, data[i], len[i]); }
+                o->plen = len[i]; j->bytes += len[i];
+                o->hash = pv->b[i].h = dp_dsy_hash(data[i], len[i]);
+                continue;
+            }
+            const uint8_t *d = data[i]; uint8_t *img = pv->b[i].d;
+            const uint32_t np = (len[i] + 255) / 256, bm = (np + 7) / 8;
+            uint8_t *b = out_buf(o, (size_t)bm + len[i] + 1);
+            if (!b) return 0;
+            memset(b, 0, bm);
+            uint8_t *q = b + bm; unsigned changed = 0;
+            for (uint32_t k = next_diff(d, img, 0, len[i]); k < len[i]; k = next_diff(d, img, (k | 255) + 1, len[i])) {
+                const uint32_t p = k >> 8, off = p << 8, n = len[i] - off < 256 ? len[i] - off : 256;
+                b[p >> 3] |= (uint8_t)(1u << (p & 7));
+                for (uint32_t x = 0; x < n; x++) q[x] = d[off + x] ^ img[off + x];   // XOR against the image: a counter or a pointer moves a few bits, the page is mostly zeros
+                memcpy(img + off, d + off, n); q += n; changed++;
+            }
+            if (!changed) { o->kind = K_SAME; o->plen = 0; o->hash = pv->b[i].h; continue; }
+            o->kind = K_PAGES; o->plen = (uint32_t)(q - b); j->bytes += o->plen;
+            o->hash = pv->b[i].h = dp_dsy_hash(d, len[i]);
+            continue;
+        }
         if (snap || fresh[i]) {
             o->kind = K_FULL;
             uint8_t *b = out_buf(o, len[i] ? len[i] : 1);
@@ -249,10 +283,39 @@ static int dsy_encode(DpDsyWriter *w, DsyJob *j, uint32_t frame, unsigned n, con
     return 1;
 }
 
+static int v4_header(DpDsyWriter *w) {
+    if (w->hdr_done || !w->f) return 1;
+    w->hdr_done = 1;
+    return fwrite("DSY4", 1, 4, w->f) == 4 && fputc(w->aligned != 0, w->f) != EOF && write_le(w->f, w->interval, 4) && write_le(w->f, w->metalen, 4) &&
+           (!w->metalen || fwrite(w->meta, 1, w->metalen, w->f) == w->metalen);
+}
+// DSY4 block: header, then the payload as zstd when that is strictly smaller (a full 2 MiB WRAM keyframe or a page delta alike)
+static int emit4_block(DpDsyWriter *w, const DsyOut *o) {
+    FILE *f = w->f;
+    const int kind = o->kind == K_FULL ? 0 : o->kind == K_PAGES ? 1 : 2;
+    uint8_t *z = NULL; uint32_t clen = 0;
+    if (kind != 2 && dsy_compress() && o->plen > 64) {
+        const size_t bound = ZSTD_compressBound(o->plen);
+        if (!w->zctx) w->zctx = ZSTD_createCCtx();
+        z = malloc(bound);
+        if (z && w->zctx) { const size_t c = ZSTD_compressCCtx(w->zctx, z, bound, o->buf, o->plen, w->zlevel ? w->zlevel : 3); if (!ZSTD_isError(c) && c < o->plen) clen = (uint32_t)c; }
+    }
+    int ok = put_name(f, o->name) && fputc(kind, f) != EOF && fputc(clen ? 1 : 0, f) != EOF && write_le(f, o->len, 4) &&
+             write_le(f, (uint32_t)o->hash, 4) && write_le(f, (uint32_t)(o->hash >> 32), 4);
+    if (ok && kind != 2) {
+        ok = write_le(f, o->plen, 4) && (!clen || write_le(f, clen, 4));
+        if (ok && clen) ok = fwrite(z, 1, clen, f) == clen;
+        else if (ok && o->plen) ok = fwrite(o->buf, 1, o->plen, f) == o->plen;
+    }
+    free(z);
+    return ok;
+}
+
 static int dsy_emit(DpDsyWriter *w, const DsyJob *j) {
     int ok = 1;
     if (!w->hash_only && w->f) {
         FILE *f = w->f;
+        if (w->v4 && !v4_header(w)) return 0;
         if (j->snap) {   // the snapshot table: where the full record starts
             if (w->nidx == w->cidx) {
                 struct DsyIdx *ni = realloc(w->idx, (w->cidx ? w->cidx * 2 : 256) * sizeof *ni);
@@ -261,8 +324,10 @@ static int dsy_emit(DpDsyWriter *w, const DsyJob *j) {
             if (w->nidx < w->cidx) { w->idx[w->nidx].frame = j->frame; w->idx[w->nidx].off = (uint64_t)ftell(f); w->nidx++; }
         }
         ok = write_le(f, j->frame, 4) && write_le(f, j->n, 2);
+        if (ok && w->v4) ok = fputc(j->snap ? 1 : 0, f) != EOF && write_le(f, (uint32_t)j->tick, 4) && write_le(f, (uint32_t)(j->tick >> 32), 4);
         for (unsigned i = 0; ok && i < j->n; i++) {
             const DsyOut *o = &j->b[i];
+            if (w->v4) { ok = emit4_block(w, o); continue; }
             if (o->kind == K_FULL) {   // whole block: kind 0, or kind 2 when LZ4 wins
                 if (dsy_compress() && put_packed(f, o->name, o->len, 0, o->buf, o->len)) continue;
                 ok = put_name(f, o->name) && fputc(0, f) != EOF && write_le(f, o->len, 4) && (!o->len || fwrite(o->buf, 1, o->len, f) == o->len);
@@ -356,6 +421,9 @@ void dp_dsy_close(DpDsyWriter *w) {
         free(a); w->async = NULL;
     }
     job_free((DsyJob *)w->spare); w->spare = NULL;
+    if (w->v4 && !w->hash_only) v4_header(w);   // a capture without a record is still a valid, self-describing file
+    if (w->zctx) { ZSTD_freeCCtx(w->zctx); w->zctx = NULL; }
+    free(w->meta); w->meta = NULL;
     if (w->f && w->interval && w->nidx) {   // footer: the snapshot table, then its own offset
         const uint64_t table = (uint64_t)ftell(w->f);
         uint8_t t[8];
@@ -378,6 +446,10 @@ void dp_dsy_close(DpDsyWriter *w) {
 
 int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
     if (!m->dmap && !m->dump_dsy && (m->domains || m->events)) m->dmap = dp_dm_adopt(m);   // lists only: deepeel builds the map
+    if (m->dmap && w->v4 && !w->hdr_done && !w->meta) {   // DSY4: the header carries the producer and the domain map (names, classes, levels)
+        char *mb = NULL; size_t ms = 0; FILE *mf = open_memstream(&mb, &ms);
+        if (mf) { fputs("producer=deepeel\n", mf); dp_dm_describe(m->dmap, mf); fclose(mf); w->meta = mb; w->metalen = (uint32_t)ms; }
+    }
     if (m->dmap) {   // declared domains: assembled here, the field names written once beside the capture
         if (w->path && !w->named) {
             char np[1100]; snprintf(np, sizeof np, "%s.map", w->path);

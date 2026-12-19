@@ -530,6 +530,8 @@ static int run_all(Driver *dr, int n, const char *out) {
         if (db && !du_env_get(&p.env, "DEEPEEL_TASDB")) { char *ab = du_resolve(db); sv_set(&p.env, "DEEPEEL_TASDB", ab); free(ab); }
         const char *snap = getenv("DEEPEEL_DSY_SNAP");   // the snapshot interval of the streams the drivers write
         if (snap && !du_env_get(&p.env, "DEEPEEL_DSY_SNAP")) sv_set(&p.env, "DEEPEEL_DSY_SNAP", snap);
+        static const char *const wfmt[] = { "DEEPEEL_DSY_FORMAT", "DEEPEEL_DSY_ZSTD" };   // the capture format and its codec level follow too
+        for (unsigned k = 0; k < 2; k++) { const char *v = getenv(wfmt[k]); if (v && !du_env_get(&p.env, wfmt[k])) sv_set(&p.env, wfmt[k], v); }
         p.cwd = du_fmt("%s/%s", out, dr[i].workdir); p.log = du_fmt("%s/%s", out, dr[i].log);
         pid[i] = du_spawn(&p, NULL); rc[i] = pid[i] < 0 ? -1 : 0;
     }

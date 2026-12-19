@@ -1581,3 +1581,32 @@ une liste d'exclusions seules part de tout. Les types d'événements par défaut
 Hors ligne, les étiquettes voyagent avec la capture (lignes `#tag` du `.map`) : `desync A.dsy B.dsy --select ".video"` compare les
 domaines vidéo sans les nommer (un domaine sélectionné mais absent de la capture est ignoré). Les en-têtes des journaux
 d'événements portent `class=` et `level=` pour que `evdiff` filtre de la même façon.
+
+## DSY4 (2026-12-19)
+
+DSY4 est le format écrit par défaut (`DEEPEEL_DSY_FORMAT=3` revient à DSY3 ; les deux se lisent partout, `desync pack` convertit).
+Les consommateurs voient les mêmes blocs reconstruits : DSY4 est un raffinement de DSY3 (instantanés réguliers + différences).
+
+| Faiblesse de DSY3 | Réponse DSY4 |
+|---|---|
+| Trouver où deux captures divergent oblige à tout décoder | **Hash 64 bits de chaque bloc dans le flux** ; `desync hashdiff A B` ne lit que les en-têtes de blocs et donne, par domaine, les plages de trames qui diffèrent (puis `desync A B --from F` zoome) |
+| Index de saut seulement dans le pied de page : une capture tuée n'est pas navigable | Chaque enregistrement porte un drapeau « instantané » ; l'index est **reconstruit par balayage des en-têtes** (`dsy_rebuild_index`) quand le pied de page manque |
+| Corruption silencieuse | `desync info FILE --verify` décode tout et compare chaque bloc à son hash |
+| Différences en plages d'octets (8 octets d'en-tête par plage) + LZ4 | **Pages de 256 octets** (bitmap + pages XOR contre l'image) + **zstd** (`DEEPEEL_DSY_ZSTD`, défaut 3) ; bloc **inchangé** = en-tête seul |
+| Capture non auto-descriptive (`.map` à part) | En-tête : `producer=` + carte des domaines avec classes/niveaux (`#tag`), lu dans `DsyReader.meta` ; le `.map` reste écrit |
+| Granularité trame uniquement | **tick** par enregistrement (`DpDsyWriter.tick`, 0 = frontière de trame), prêt pour les captures intra-trame |
+
+Disposition : `DSY4`, u8 aligné, u32 intervalle, u32 longueur du méta, méta ; enregistrement : u32 trame, u16 blocs, u8 drapeaux (bit 0 =
+instantané), u64 tick ; bloc : u8 longueur du nom, nom, u8 type (0 complet, 1 pages, 2 inchangé), u8 codec (0 brut, 1 zstd), u32 longueur,
+u64 hash, puis pour 0/1 : u32 taille de charge, [u32 taille compressée], octets.
+
+`desync info` : format, méta, trames, instantanés, et par domaine octets stockés / logiques, part inchangée, part en pages.
+
+**Mesure (505 trames Saturnus, intervalle 240)** : DSY3 5,50 Mo, DSY4 5,12 Mo (zstd 3), 4,91 Mo (zstd 15). Le gain de taille est modeste : la
+WRAM et la RAM son changent réellement (90 % des trames modifient des pages de WRAM). Le XOR avant zstd gagne 0,6 %. Un flux zstd continu par
+domaine gagnerait encore 25-35 % (WRAM 2,45 → 1,78 Mo) mais interdit de sauter un domaine non demandé sans le décoder : non retenu. Les
+vrais leviers de place sont la sélection (`--capture`, classes, niveaux, plages) ; celui de la recherche est `hashdiff`.
+
+**Limites connues / suite** : les registres sont des blobs d'octets sans adresse absolue, sans bits nommés ni sémantique d'accès (volatil,
+W1C) ; la memory map Saturn (`~/dev/sega.saturn.memory.map`) est une déclaration plus riche — piste : générer la table de domaines depuis
+elle (adresse, largeur, bits, accès, niveau par champ), afficher `vdp2reg.TVMR.DISP` dans les diffs et les événements `regw`.
