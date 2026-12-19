@@ -8149,3 +8149,9 @@ Mesure sur les traces `ct8510` (étiquettes décalées de 1 : notre 8509 = Satur
   explique que Saturnus bascule vers 3 trames là où nous restons à 2. Les queues d'attente de Saturnus (accès bus B ou VDP1/VDP2 retardés
   par la contention) sont la piste : comparer la distribution des arrêts de `0600d004`/`0600cff4` (zone de listes `060ca000`) avec la
   contention VDP1 modélisée dans m0boy.
+
+Répartition de l'écart de 1 030 cycles par région de 256 octets (même pas 8509/8510) : une fois les boucles à cheval sur deux
+régions regroupées (`0600cf00..d100` : 36 348 contre 36 427 ; `0601f600..f700` : 14 467 contre 14 371), il ne reste aucune zone
+dominante. L'écart se répartit en dizaines de petits blocs exécutés une fois (gestionnaires d'IRQ, appels
+`06007c00`, `06006000`, `06019400`, de 150 à 180 cycles chacun). Il n'y a donc pas de cause locale unique à corriger par cette voie :
+la piste est un modèle de contention de bus générique (accès bus B et DMA concurrents) à comparer à Saturnus accès par accès.
