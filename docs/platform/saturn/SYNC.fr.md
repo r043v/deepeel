@@ -7680,5 +7680,8 @@ appariées (`7500`, `e100`, `7300`, `6300`) sont à −15,6k cycles constants. O
   tenait jusque-là), annulé. Conclusion : corriger le PEND seul est inutile tant que l'avance d'horloge n'est pas
   supprimée à sa source (longueur de trame 156 cycles/trame plus courte et saut d'une trame vers 493-520).
 
-Prochaine étape : mesurer la longueur de chaque trame de Saturnus (trames à 264 lignes ? interlace ? overshoot) avec
-`ref_abs_base` aux frontières de trame, puis comparer à la nôtre.
+Sonde `REF_FRLOG` (locale) : `end_ts` de fin de trame de Saturnus. Ce n'est pas une longueur de trame régulière : 449 202-449 206
+(la trame se termine à la ligne 254) pour la plupart, 478 660 pour d'autres ; les découpages diffèrent des nôtres (478 660
+fixes), seule la somme est comparable. Reste à établir pourquoi la somme de Saturnus dépasse la nôtre de ≈ 156 cycles/trame
+(restes d'`end_ts` non reportés ? trames plus longues lors des changements de mode ?) avant de conclure que c'est une
+différence matérielle et non un artefact de la sonde.
