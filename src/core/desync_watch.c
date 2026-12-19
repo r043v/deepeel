@@ -9,8 +9,10 @@
 #include "dppng.h"
 #include "dpmasks.h"
 #include "desync_src.h"
+#include "dsy_reader.h"
 #include "../explore/md_ref_feed.h"
 #include "../gui/fbwatch.h"
+#include <dirent.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <signal.h>
@@ -74,6 +76,54 @@ int dp_watch_candidate_args(Strv *cmd, const WatchOpts *w) {
 
 // FLIGHT-DUMP lines (src/explore/flightrec.c) are the explorer's screen-divergence verdicts; every watch records them in the
 // candidate's log, so the summary is common to all platforms.
+static char g_ref_dsy[1024];   // the reference's DSY3 of the running watch (set by dp_watch_bizhawk): the autopsy compares against it
+
+static void shq(FILE *f, const char *s) { fputc('\'', f); for (; *s; s++) { if (*s == '\'') fputs("'\\''", f); else fputc(*s, f); } fputc('\'', f); }
+
+// The automatic autopsy of a screen divergence: the flight bundle holds the candidate's last frames in full (every domain, DSY);
+// they are compared domain by domain with the reference's DSY3 over the same frames, and the persistent differences (the ones that
+// survive the next frames, not the capture-phase noise) are reported with their first bytes.  The text goes to <bundle>/autopsy.txt
+// and `out`.  DEEPEEL_AUTOPSY_LAG shifts the reference's frame label (candidate N pairs with reference N - lag), DEEPEEL_AUTOPSY_ARGS adds
+// comparator options (e.g. "--ignore wram:1c00-2900").  A cycle-level follow-up is printed: the replay from the bundle's snapshot with the
+// write probe on the first differing address.
+static void autopsy(const char *bundle, FILE *out) {
+    if (!g_ref_dsy[0] || access(g_ref_dsy, R_OK)) return;
+    char *st = du_fmt("%s/state.dsy", bundle), *rep = du_fmt("%s/autopsy.txt", bundle);
+    if (access(st, R_OK)) { free(st); free(rep); return; }
+    // the first candidate frame of the bundle gives the reference record to start from (the reference writes one record per frame, frame 1 first)
+    DsyReader r = {0}; r.quiet = 1; DsyRec rec = {0}; long first = -1;
+    if (dsy_open(&r, st, 0)) { if (dsy_next(&r, &rec) == 1) first = rec.frame; dsy_rec_free(&rec); dsy_close(&r); }
+    if (first < 1) { free(st); free(rep); return; }
+    const char *lg = getenv("DEEPEEL_AUTOPSY_LAG"), *ex = getenv("DEEPEEL_AUTOPSY_ARGS");
+    long skip = first - 1 - (lg ? atol(lg) : 0); if (skip < 0) skip = 0;
+    char *self = du_self_exe(); FILE *cmd = NULL; char *cl = NULL; size_t cn = 0;
+    cmd = open_memstream(&cl, &cn);
+    shq(cmd, self ? self : "deepeel"); fprintf(cmd, " desync "); shq(cmd, st); fputc(' ', cmd); shq(cmd, g_ref_dsy);
+    fprintf(cmd, " --offset-b %ld --persist 3 --ranges --show 4 %s 2>&1", skip, ex ? ex : ""); fclose(cmd);
+    FILE *o = fopen(rep, "w"), *p = popen(cl, "r");
+    char line[512];
+    fprintf(out, "watch: autopsy of %s (candidate frames from %ld, reference record offset %ld)\n", bundle, first, skip);
+    if (o) fprintf(o, "autopsy: candidate %s vs reference %s, reference offset %ld\n", st, g_ref_dsy, skip);
+    while (p && fgets(line, sizeof line, p)) {
+        if (strstr(line, "only in A")) continue;   // the candidate captures every domain, the reference only its own: not a difference
+        fputs("  | ", out); fputs(line, out); if (o) fputs(line, o); }
+    if (p) pclose(p);
+    const char *hint = "replay with the cycle-stamped write probe on the first differing address: DEEPEEL_SAT_WATCHW=<phys addr>:<len> (candidate) and REF_WATCHW=<same> (Saturnus) from the bundle's snapshots/";
+    fprintf(out, "  | %s\n", hint); if (o) { fprintf(o, "%s\n", hint); fclose(o); }
+    free(cl); free(self); free(st); free(rep);
+}
+
+// the watches whose candidate logs to the terminal: the first divergence bundle of the flight directory (diverge-f<N>, smallest N)
+static void autopsy_first_bundle(const char *flight_dir, FILE *out) {
+    if (!flight_dir || !*flight_dir) return;
+    DIR *d = opendir(flight_dir); if (!d) return;
+    long best = -1; struct dirent *e;
+    while ((e = readdir(d))) { long n; if (sscanf(e->d_name, "diverge-f%ld", &n) == 1 && (best < 0 || n < best)) best = n; }
+    closedir(d);
+    if (best < 0) { fprintf(out, "watch: no divergence bundle in %s\n", flight_dir); return; }
+    char *b = du_fmt("%s/diverge-f%ld", flight_dir, best); autopsy(b, out); free(b);
+}
+
 int dp_watch_verdict(const char *log, FILE *out) {
     FILE *f = fopen(log, "r"); if (!f) return 0;
     char line[1024]; int n = 0; unsigned long long first = 0, worst = 0; double worst_pct = -1;
@@ -86,7 +136,7 @@ int dp_watch_verdict(const char *log, FILE *out) {
         if (pct > worst_pct) { worst_pct = pct; worst = fr; }
         char *end = strstr(k, "-> "); char *sp = end ? strchr(end + 3, ' ') : NULL;
         fprintf(out, "watch: divergence frame %llu: %.2f%% of the screen differs%s%.*s\n", fr, pct, end ? " (bundle " : "", end ? (int)((sp ? sp : strchr(end, '\n')) - (end + 3)) : 0, end ? end + 3 : "");
-        if (end) fputs("", out);
+        if (n == 1 && end) { char bd[1024]; const char *e2 = end + 3; size_t l = strcspn(e2, " \n"); if (l < sizeof bd) { memcpy(bd, e2, l); bd[l] = 0; autopsy(bd, out); } }
     }
     fclose(f);
     if (n) fprintf(out, "watch: verdict DESYNC: %d screen divergence(s), first at frame %llu, worst %.2f%% at frame %llu (log %s)\n", n, first, worst_pct, worst, log);
@@ -210,6 +260,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     }
     DpMdRefFeed *f1 = dp_md_ref_feed_open(feed, 1); if (!f1) FAIL("cannot create %s", feed);
     char *log1 = du_fmt("%s/watch_%s.log", tmp, b->system), *dsy1 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
+    snprintf(g_ref_dsy, sizeof g_ref_dsy, "%s", dsy1);
     pid_t bh1, bh2 = -1;
     if (b->reference_cmd) {   // a native producer: it publishes the feed; `desync ingest` writes its DSY3 (refpipe.h)
         Proc r = {0}; char *self2 = du_self_exe();
@@ -269,6 +320,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         sv_add(&c.argv, "--dsy-window");
         sv_add(&c.argv, "--dsy-frames");
         sv_addf(&c.argv, "%ld", n);
+        if (w->diverge_pct >= 0) { sv_add(&c.argv, "--diverge-pct"); sv_addf(&c.argv, "%g", w->diverge_pct); }   // honoured on Saturn too
     } else if (dp_watch_candidate_args(&c.argv, w) < 0) return -1;
     { char *e = du_fmt("%s", sy->extra); for (char *t = strtok(e, " "); t; t = strtok(NULL, " ")) sv_add(&c.argv, t); free(e); }
     sv_addf(&c.env, "DEEPEEL_REF_FEED=%s", feed);
@@ -304,9 +356,10 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         int rr = 0;
         while (!poll_child(bh1, &rr)) { if (g_stop) break; usleep(100000); }
         if (!g_stop && bh2 > 0) { while (!poll_child(bh2, &rr)) { if (g_stop) break; usleep(100000); } }
-        if (!g_stop) { dp_watch_reap(-1, -1); return rc; }
+        if (!g_stop) { dp_watch_reap(-1, -1); autopsy_first_bundle(w->flight_dir ? w->flight_dir : getenv("DEEPEEL_FLIGHT_DIR"), stdout); return rc; }
     }
     dp_watch_reap(bh1, g_stop ? cand : -1);
     if (bh2 > 0) dp_watch_reap(bh2, -1);
+    if (!g_stop) autopsy_first_bundle(w->flight_dir ? w->flight_dir : getenv("DEEPEEL_FLIGHT_DIR"), stdout);
     return rc;
 }

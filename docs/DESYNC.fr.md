@@ -970,6 +970,21 @@ l'état de puissance CGB, et les écarts restants sont des passes transitoires d
 
 
 
+### Autopsie automatique d'une divergence d'écran (`watch`)
+
+Quand le watch remonte une divergence d'écran, le dump de l'enregistreur de vol contient déjà les 16 dernières
+trames du candidat **en entier** (`state.dsy`, tous les domaines), un snapshot d'état par trame et le journal
+d'évènements. Le verdict du watch lance maintenant, pour la première divergence, la comparaison de ce
+`state.dsy` avec le DSY3 de la référence sur les mêmes trames (`--persist 3 --ranges` : seuls les écarts qui
+survivent aux trames suivantes, pas le bruit de phase de capture). Le rapport est affiché et écrit dans
+`<bundle>/autopsy.txt`, avec la marche à suivre pour descendre au cycle : rejouer depuis `snapshots/` avec
+`DEEPEEL_SAT_WATCHW` (candidat) et `REF_WATCHW` (référence) sur la première adresse qui diffère.
+
+- `DEEPEEL_AUTOPSY_LAG=N` : la trame N du candidat est appariée à la trame N−lag de la référence.
+- `DEEPEEL_AUTOPSY_ARGS="--ignore wram:1c00-2900"` : options du comparateur (masques de bruit connu).
+- Pour capturer la console entière sur une plage : `desync run … --capture "*@8500-8620"`.
+- Limite : la granularité d'un DSY est la trame ; le cycle passe par les sondes cyclées ci-dessus.
+
 ### Chronologie des instructions et des accès MMIO
 
 `deepeel desync run --timing-trace` ajoute un fichier `*.timing.tsv` par
