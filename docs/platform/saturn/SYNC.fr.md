@@ -7939,3 +7939,16 @@ Essai `build-satcompat` (profil `DP_SAT_COMPAT=saturnus`), watch NiGHTS contre S
 trames 141, 932 et 1381 (170 658 octets différents à 129-131). Ce profil est donc **pire** que `none` pour ce film ;
 l'hypothèse « le patch de compatibilité ne s'applique pas en watch solo » est écartée comme cause du boss (observation
 de l'outil).
+
+### Premières différences de WRAM avant l'écart d'écran (rejeu depuis f8000, 2026-12-19)
+
+Méthode : rejeu m0boy depuis `flight/jump/f8000.state` jusqu'à 8502 (`--replay-only --dsy-window --dsy-no-image`), puis
+`deepeel desync ours.dsy watch_saturn.satref.dsy --domain wram --from 8001 --window 1 --ignore wram:1c00-2900 --persist 6
+--until 8500`. Observations de l'outil :
+- 59 plages persistent dès le début de la fenêtre (8001) : petits octets (1 à 6) sur une table à pas 0x20 vers
+  `0x060dec79..0x060ded3b`, `0x060de479..` ; déjà présentes avant 8000, donc sans lien avec l'entrée du boss ;
+- nouvelles plages dans la même famille (octets impairs d'objets de 0x20 octets, valeurs sans rapport : `ad`/`1b`,
+  `2d`/`1c`) à 8081, 8085, 8101, 8103, puis des dizaines par trame à partir de 8137 : la divergence des objets
+  (probablement un tirage pseudo-aléatoire ou un état d'animation) précède de plus de 400 trames l'écart d'écran de 8494 ;
+- le registre sur lequel s'appuie ce tirage n'est pas identifié. Piste : journal `memw` sur `0x060de479` des deux côtés
+  (règle `--dump-on-event` en écriture), remonter le pc écrivain, puis la source (horloge FRT/WDT lue par le jeu ?).
