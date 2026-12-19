@@ -7612,3 +7612,32 @@ Observations du watch 8620 trames (Vulkan, BIOS réel). Le boss n'est pas encore
 - Outils : `DEEPEEL_SAT_PERLOG`/`REF_PERLOG`, `SATURN_CD_SECTORS`, `SATURN_CD_TRACE2`, `DEEPEEL_SAT_CDCMD`/`REF_CDLOG` (le journal de référence est écrasé à chaque run : le copier). Les phases (`phase` chez nous, `t` chez Saturnus) ne sont pas dans la même échelle : comparer des écarts, pas des valeurs absolues.
 
 Limites : alignement approximatif des deux journaux, journal de référence lacunaire entre 5500 et 8000 sur un run précédent.
+
+## NiGHTS boss : fin de lecture CD, ce qui est mesuré et ce qui est écarté (2026-12-19)
+
+Observations de l'outil (pas des mesures matérielles), trames 8330-8350, sondes `refper sector/pend` (maintenant
+avec `free=`/`held=`) et `cdcmd`/`cdw` ; les étiquettes de trame du côté Saturnus sont décalées de +1 pour `cdw` et
+les sondes de secteur, et **la longueur des trames diffère entre les deux côtés** : une comparaison par
+`trame * 478700 + phase` n'est pas fiable (elle donnait un faux décalage constant de 187,6k cycles).
+
+- **Mesure relative à la commande Play (`1080`)** : le flux de secteurs de m0boy et celui de Saturnus coïncident
+  (secteur 0x221 livré 1 619 000 cycles après le Play des deux côtés, 0x226 à 2 573 500) ; le temps de seek de
+  référence (256000 + 4 secteurs + course) est donc exact, pipeline de lecture compris. Les rafales de
+  configuration (`4800`, `4401`, `4200`, `4603`…) suivantes concordent à 5-7k cycles près, toujours relativement
+  au Play.
+- **Saturnus tient le secteur de fin** : à chaque tick de secteur il relit le même secteur (0x226 sur 7 ticks,
+  0x640 sur 8) tant que le jeu n'a pas émis son seek. PEND tombe 235,9k cycles après le tick qui livre le dernier
+  secteur (17712 + 75264 horloges CD). Le modèle de m0boy (17712 + 2×187065 horloges) place PEND ~758k cycles
+  après la livraison, soit ~520k plus tard.
+- **Écart de comportement du jeu après PEND** : Saturnus voit un `5000` isolé 0,66 M cycles après PEND puis la
+  rafale de configuration ; m0boy émet un `11ff` (seek-pause) puis la rafale, et Saturnus n'émet son `11ff` que
+  30 trames plus tard. Cause non établie : les deux ont la même suite de commandes ensuite, au timing relatif près.
+- **Essais écartés** (régression nette, revenus au modèle d'origine) :
+  1. PEND à 2 périodes de secteur après la dernière livraison : 240 trames >1 % avant 5487, 42-46 % à 997-999.
+  2. PEND à 1 période (valeur de Saturnus) : 3000 trames correctes mais 440 trames >1 % sur 8620 (15,6 % à 3226),
+     boss toujours ~50 %.
+  3. PEND à 1 période + première livraison retardée d'un tick après le seek : régression dès la trame 755 (>15 %).
+  Le modèle d'origine (DeepSeek, `58dd880`) tient donc les 8k premières trames pour des raisons qui ne sont pas
+  « PEND trop long compense un flux en avance » (le flux est exact) : le retard de PEND masque autre chose
+  (statut lu par le jeu pendant la fenêtre BUSY/PAUSE ?). À examiner avec la valeur de statut lue (CR1 haut) autour
+  de PEND, côté jeu : même fonction (`pc=060683a2 pr=0606831e`) qui écrit `5000` chez Saturnus et `11ff` chez nous.
