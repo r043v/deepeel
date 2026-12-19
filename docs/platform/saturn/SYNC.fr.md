@@ -8257,3 +8257,14 @@ Journal `memw` de `060ffc00:16` (`ev22`, nous 8495-8516, Saturnus 8495-8516, ét
 C'est la confirmation, par un journal d'évènements apparié sur une séquence de valeurs (donc sans ambiguïté d'étiquette),
 que nous bouclons une fois de plus que Saturnus dans le décompte `r7` (voir plus haut : r7 vaut une unité de plus chez nous aux
 mêmes instants réels, de nous 8497 / Saturnus 8498 au moins). Reste à trouver où ce décompte est chargé.
+
+### Premier écart de flot dû à une donnée : fonction `06007bd8..06007c28` (2026-12-19)
+
+Traces au cycle `ct8490` (nous 8490-8496, Saturnus 8491-8497), alignées sur le premier `0603058c` (nous) / `06030590` (Saturnus) de
+la trame, les branches pris sont identiques pendant 21 sauts, puis divergent à `06007c20` (nous, vers `06007c26`) contre
+`06007c60` (Saturnus, vers `06007cc0`) : un test sur des valeurs de registres différentes, pas un défaut d'horloge.
+À ce point, r1 et r12-r15 sont égaux ; r2 `800000` contre `4000`, r3 `0` contre `8000`, r5 `0` contre `ff818200`, r6 `d2a000`
+contre `ddf000`, r7 `800000` contre `ffec7200` (valeurs de type virgule fixe : coordonnées/vecteur). La fonction est donc déjà
+alimentée par des données différentes à nous 8491 / Saturnus 8492, soit deux trames avant le gestionnaire lourd de 8513.
+Prochaine étape : journaliser (`memw`) l'écriture des variables lues par cette fonction (adresses à tirer du bloc `06007bd8`).
+Le décompte `r7` du gestionnaire n'est donc probablement qu'une conséquence d'une donnée de jeu différente plus en amont.
