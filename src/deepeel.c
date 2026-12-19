@@ -2172,6 +2172,7 @@ static int cmd_saturn(int argc, char **argv)
         const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
         const char *pad_shift_from_env = getenv("DP_TAS_PAD_SHIFT_FROM");
         const long pad_shift_from = pad_shift_from_env ? atol(pad_shift_from_env) : 0;
+        uint32_t frame_pad = 0;   // the pad this frame ran with, for the flight recorder (--dump-on-input)
         for (unsigned f = 1; f && ok && !saturn_capture_interrupted && f <= frames; f++)
         {
             if (dsy_window && !direct && dp_stop) break;
@@ -2180,9 +2181,9 @@ static int cmd_saturn(int argc, char **argv)
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
             const int64_t movie_frame = (int64_t)f - 1 - ((long)f >= pad_shift_from ? pad_shift : 0);
             const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
-            if ((live || live_pad) && !movie_active) dp_saturn_live_input(m);   // live_pad: a played watch, the pad is also fed to the reference
+            if ((live || live_pad) && !movie_active) frame_pad = dp_saturn_live_input(m);   // live_pad: a played watch, the pad is also fed to the reference
             if (movie_active)
-                m->set_input(m, movie_frame >= 0 && movie_frame < cfg.tas_frames
+                m->set_input(m, frame_pad = movie_frame >= 0 && movie_frame < cfg.tas_frames
                             ? cfg.tas_masks32[movie_frame] : 0);
             if (pad) {
                 uint8_t bytes[2] = { 0 };
@@ -2257,7 +2258,7 @@ static int cmd_saturn(int argc, char **argv)
                     if (pw > 0 && ph > 0) dp_fb_publish(px, pw, ph, (uint64_t)f + film_offset);
                 }
                 if (flight && pw > 0 && ph > 0 &&
-                    dp_flight_on_frame(flight, m, (uint64_t)f + film_offset - 1, 0, px, pw, ph, 0))   // candidate N pairs with reference N-1
+                    dp_flight_on_frame(flight, m, (uint64_t)f + film_offset - 1, dp_saturn_input_buttons(m, frame_pad), px, pw, ph, 0))   // candidate N pairs with reference N-1
                     saturn_capture_interrupted = 1;   // --stop-on-diverge
             }
             struct timespec completed;

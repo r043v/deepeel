@@ -139,6 +139,7 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--diverge-pct") && i + 1 < argc) { c->diverge_pct = atof(argv[i + 1]); c->diverge_pct_set = 1; return 2; }
     if (!strcmp(a, "--diverge-tol") && i + 1 < argc) { unsigned long v = strtoul(argv[i + 1], NULL, 0); c->diverge_tol = (uint8_t)(v > 255 ? 255 : v); return 2; }
     if (!strcmp(a, "--diverge-frames") && i + 1 < argc) { c->diverge_frames = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
+    if (!strcmp(a, "--dump-on-input") && i + 1 < argc) { c->dump_on_input = (uint32_t)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--stop-on-diverge")) { c->stop_on_diverge = 1; return 1; }
     if (!strcmp(a, "--dsy-boot") && i + 2 < argc) {
         char *end;

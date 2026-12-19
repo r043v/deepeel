@@ -1215,6 +1215,15 @@ void dp_saturn_bind_pads(DpMachine *m, const DpSaturnPad *pads, unsigned count)
     s->pad_count = count;
 }
 
+// The button bits a set_input mask stands for: a film's 0x40000000+N is an index into the recorded pad table.
+uint32_t dp_saturn_input_buttons(DpMachine *m, uint32_t mask)
+{
+    const DpSaturn *s = m->impl;
+    if (!s->pads) return mask;
+    const unsigned index = mask - 0x40000000u;
+    return index < s->pad_count ? s->pads[index].buttons : 0;
+}
+
 static void set_input(DpMachine *m, uint32_t mask)
 {
     DpSaturn *s = m->impl;
@@ -1338,7 +1347,7 @@ void dp_saturn_live_start(DpMachine *m, int sound)
 #endif
 }
 
-void dp_saturn_live_input(DpMachine *m)
+uint32_t dp_saturn_live_input(DpMachine *m)
 {
 #ifdef DP_HAS_GUI
     static FILE *record;
@@ -1406,8 +1415,10 @@ void dp_saturn_live_input(DpMachine *m)
         const uint8_t bytes[2] = { (uint8_t)mask, (uint8_t)(mask >> 8) };
         fwrite(bytes, 1, sizeof bytes, record);
     }
+    return mask;
 #else
     (void)m;
+    return 0;
 #endif
 }
 

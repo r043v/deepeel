@@ -592,7 +592,9 @@ Options : `--fps N` (0 = sans limite ; défaut `DP_WATCH_FPS` ou 60), `--frames 
 `--reference-producer COMMANDE` (producteur natif à la place de BizHawk),
 `--mapwin` (carte de couverture ROM en direct), `--flight-dir`, `--flight-mb`,
 `--flight-disk-every`, `--diverge-pct`, `--stop-on-diverge` (enregistreur de vol
-et analyseur de divergence, voir plus bas).
+et analyseur de divergence, voir plus bas), `--dump-on-input MASQUE` (dump complet
+à chaque appui d'un bit de manette du masque, p. ex. `0x80` pour Start sur Saturn :
+lit ce que fait le jeu autour d'un appui, film ou manette en direct).
 
 Pour Saturn, les deux manettes du BK2 alimentent le cœur Saturnus. Le BIOS
 fourni par `BIZHAWK_SAT_BIOS` sert à la référence. Le HLE m0boy publie ses

@@ -43,6 +43,7 @@ typedef struct DpFlightConfig {
     uint32_t    diverge_frames; // consecutive differing compared frames required (default 1)
     int         stop_on_diverge; // 1: signal stop after dumping the divergence bundle
     int         disk_auto;    // 1: allow periodic jump checkpoints even when dir was defaulted
+    uint32_t    dump_on_input; // pad bits whose press (rising edge) triggers a full dump of that frame (0 = off)
 } DpFlightConfig;
 
 typedef struct DpFlightRec DpFlightRec;

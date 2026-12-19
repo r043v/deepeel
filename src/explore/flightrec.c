@@ -78,6 +78,7 @@ struct DpFlightRec {
     uint64_t last_jump_frame;
 
     uint32_t state_bytes;
+    uint32_t prev_input;   // pad of the previous frame, for the --dump-on-input edge
     uint32_t cur_frame;
     uint32_t cur_seq;
     uint32_t cur_pc_start;
@@ -966,6 +967,16 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
         .val   = 0
     };
     push_ev(fr, fev);
+
+    // 6b. A watched pad bit went down: dump the machine at this frame (what the game does around a key press, e.g. Start on a logo)
+    if (fr->cfg.dump_on_input) {
+        const uint32_t pressed = input_mask & ~fr->prev_input & fr->cfg.dump_on_input;
+        fr->prev_input = input_mask;
+        if (pressed && !fr->manual_dump) {
+            fr->manual_dump = 1;
+            snprintf(fr->manual_reason, sizeof fr->manual_reason, "input-press-%x", (unsigned)pressed);
+        }
+    }
 
     // 7. Manual dump trigger (watch 'D' hotkey, SIGUSR1, or API call)
     if (fr->manual_dump || dp_flight_global_take_dump()) {

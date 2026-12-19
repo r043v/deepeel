@@ -207,6 +207,7 @@ typedef struct DpCoreConfig {
     double   diverge_pct;         // --diverge-pct P: screen pixel diff % trigger (default 5.0)
     int      diverge_pct_set;
     uint8_t  diverge_tol;         // --diverge-tol T: per-channel RGB tolerance (default 16)
+    uint32_t dump_on_input;       // --dump-on-input MASK: pad bits whose press triggers a flight dump (hex)
     uint32_t diverge_frames;      // --diverge-frames N: consecutive differing frames required (default 1)
     int      stop_on_diverge;     // --stop-on-diverge: halt replay after dumping divergence bundle
 } DpCoreConfig;

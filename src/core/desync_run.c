@@ -1183,6 +1183,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--flight-dir")) a.wo.flight_dir = VAL;
         else if (!strcmp(o, "--flight-disk-every")) a.wo.flight_disk_every = atol(VAL);
         else if (!strcmp(o, "--diverge-pct")) a.wo.diverge_pct = atof(VAL);
+        else if (!strcmp(o, "--dump-on-input")) setenv("DEEPEEL_DUMP_ON_INPUT", VAL, 1);
         else if (!strcmp(o, "--stop-on-diverge")) a.wo.stop_on_diverge = 1;
         else if (!strcmp(o, "--timing-watch-only")) a.timing_watch_only = 1;
         else if (!strcmp(o, "--apu-trace")) a.apu_trace = 1;

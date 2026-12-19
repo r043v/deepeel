@@ -29,7 +29,8 @@ int dp_saturn_nvram_load(DpMachine *m, const char *path);
 int dp_saturn_nvram_save(DpMachine *m, const char *path);
 void dp_saturn_live_start(DpMachine *m, int sound);
 int dp_saturn_live_frame(DpMachine *m, int *closed);
-void dp_saturn_live_input(DpMachine *m);
+uint32_t dp_saturn_input_buttons(DpMachine *m, uint32_t mask);   // button bits of a set_input mask (resolves a film's pad-table index)
+uint32_t dp_saturn_live_input(DpMachine *m);   // samples the played pad, feeds the machine, returns the mask
 void dp_saturn_live_stop(DpMachine *m);
 int dp_saturn_window_start(DpMachine *m, const char *title);
 int dp_saturn_window_active(DpMachine *m);

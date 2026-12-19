@@ -217,6 +217,7 @@ DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_c
     const char *ef_ram  = getenv("DEEPEEL_FLIGHT_RAM_EVERY");
     const char *ef_disk = getenv("DEEPEEL_FLIGHT_DISK_EVERY");
     const char *ef_pct  = getenv("DEEPEEL_DIVERGE_PCT");
+    const char *ef_inp  = getenv("DEEPEEL_DUMP_ON_INPUT");
     const char *ef_tol  = getenv("DEEPEEL_DIVERGE_TOL");
     const char *ef_fr   = getenv("DEEPEEL_DIVERGE_FRAMES");
     const char *ef_stop = getenv("DEEPEEL_STOP_ON_DIVERGE");
@@ -242,6 +243,7 @@ DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_c
             .diverge_frames  = cfg->diverge_frames ? cfg->diverge_frames
                              : (ef_fr && *ef_fr ? (uint32_t)strtoul(ef_fr, NULL, 0) : 1u),
             .stop_on_diverge = cfg->stop_on_diverge || (ef_stop && *ef_stop && *ef_stop != '0'),
+            .dump_on_input   = cfg->dump_on_input ? cfg->dump_on_input : (ef_inp && *ef_inp ? (uint32_t)strtoul(ef_inp, NULL, 0) : 0u),
             .disk_auto       = interactive
         };
         flight = dp_flight_create(&fc, m);
