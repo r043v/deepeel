@@ -8171,3 +8171,9 @@ Conséquences, qui corrigent les deux sections précédentes du 2026-12-19 :
 - L'appariement des traces au cycle (notre 8509 = Saturnus 8510) était correct, donc la mesure de cycles par pas (0,7 %, dispersée)
   reste valable.
 - Le watch ne décalait pas les images de la même façon : à confirmer en recalant l'étiquette de Saturnus avant toute lecture de journal.
+
+Essai négatif : journal `memw` de `060fcc40:40` (zone pointée par r12/r13 pendant la boucle d'attente `06004bde`), trames 8508-8516 : aucune
+écriture des deux côtés. L'indicateur sondé par la boucle n'est pas dans cette zone ; son adresse n'est pas lisible dans les états
+de vol (code de recouvrement). Prochaine étape : trace au cycle avec adresses de lecture (ou journal `memr`, à déclarer dans
+`evlog_saturn.h`) sur la boucle `06004bde..be2` pour obtenir l'adresse et la valeur du drapeau qui libère le pas de 8513 chez nous
+et pas chez Saturnus. Le watch de comparaison VDP1 n'a rien révélé : les écritures `05d0xxxx` (TVMR/FBCR/PTMR) ont la même cadence des deux côtés.
