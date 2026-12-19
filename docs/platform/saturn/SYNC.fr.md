@@ -8035,3 +8035,19 @@ Observations de l'outil, NiGHTS, film `nye-nightsintrodreams-alllevels.bk2`.
   report des pc de la sonde Saturnus, pas du code différent.
 - Piste : la valeur de base (écart `0xf3d3`) est une position ou un compteur accumulé ; identifier sa source (lecture au pc `060c4564`)
   demande le code du recouvrement chargé à 704, absent des états de vol (un seul état toutes les 1000 trames).
+
+### Les valeurs divergentes de `+c8f94` viennent du FRC du SH-2 (2026-12-19)
+
+Traces au cycle des trames 703-705 (nous) et 705-707 (Saturnus, étiquetage de trames décalé de 2 dans les traces ; les DSY, eux,
+sont étiquetés à l'identique et leur WRAM ne diffère que de 2 octets à 704).
+
+- Le code qui écrit `060c8f94` (recouvrement transitoire à `060c4500`-`060c4570`) lit le registre FRC du SH-2 (`fffffe12`/`fffffe13`) :
+  nous lisons `0x02b3`, Saturnus `0xf686` (écart `0x0c2d` ticks). Le jeu s'en sert comme position ou graine aléatoire, d'où les valeurs
+  différentes aux mêmes adresses ensuite (`+c9068`, puis 1721, 1978…).
+- Le journal d'évènements de Saturnus ne rapporte pas les lectures des registres internes du SH-2 : le FRC n'est visible que dans la
+  trace au cycle (champ `r=`).
+- Lecture : le FRC dépend de l'instant absolu depuis sa remise à zéro. Les deux machines n'ont pas le même instant absolu à la même
+  trame logique (écart d'horloge déjà mesuré, 15 675 ticks de base à 495, 23 293 à 8300). Si le jeu tire ses nombres aléatoires du FRC,
+  tout l'écart de comportement (dont le boss) en découle.
+- À vérifier : l'instant exact de la remise à zéro du FRC et le moment de lecture, côté nous et côté Saturnus, sur une lecture
+  logiquement identique (première lecture après la même interruption V-blank).
