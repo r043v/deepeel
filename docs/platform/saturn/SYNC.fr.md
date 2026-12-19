@@ -7909,6 +7909,28 @@ Journaux `REF_CDRR` (lectures de registres CD côté Saturnus) et `DEEPEEL_SAT_W
 
 Piste suivante : identifier l'écrivain de `ctx+0x304 = 1` qui s'exécute à +62 k côté Saturnus (journal `memw` sur `0x06070c9c`→ctx+0x304 des deux côtés), puis la condition. `SEEKTICK`/`SPINADJ` restent des diagnostics non commités.
 
-## 2026-12-19 — Watch 8700 trames : le boss est synchrone, décision sur le seek
+## 2026-12-19 — Watch 8700 trames (CORRIGÉ : le combat n'était pas couvert), décision sur le seek
 
 Watch NiGHTS 8700 trames contre Saturnus (modèle de seek commité, sans knob) : **aucun écart ≥ 5 %**, boss (8523+) compris, aucun bundle de divergence ; la règle `--dump-on-event "regw@25f80000-25f80001"` (changements de résolution) n'a rien déclenché. Les knobs `DEEPEEL_SAT_SEEKTICK` / `SPINADJ` (diagnostics jamais commités) sont retirés de m0boy : avec le tick fidèle au code de Saturnus, la divergence revenait à 756. Règle : un comportement de seek fidèle au matériel va dans m0boy, un comportement propre à Saturnus dans `cmake/m0boy-saturnus-tas-compat.patch` ; ici le modèle actuel reste.
+
+### Correction et état réel du boss (2026-12-19, watch 10 500 trames)
+
+Le titre ci-dessus était faux : le run de 8700 trames s'arrêtait avant le combat. Le watch de 10 500 trames contre
+Saturnus (`build-nolto`, profil de compatibilité `none`) donne : première divergence réelle à la trame 8494 (4,6 %),
+2-4,8 % jusqu'à 8529, 5,84 % à 8531, puis 87,8 % à 10420 (l'issue du combat diverge) ; transitoire de 26 % à 1007.
+Observations de l'outil, pas du matériel.
+
+Ce qui est établi entre 8215 et 8482 :
+- le modèle de seek est identique des deux côtés (bases de `seek_start` égales : 152 290 / 156 396 / 155 460 cycles) ;
+  le délai Play → premier secteur stocké l'est aussi (1 428 111 contre 1 428 144) ;
+- le total de cycles d'une trame d'attente est le même (478 662 contre 478 659) ; seule l'attribution des attentes bus
+  change d'un pc à l'autre ;
+- la ligne de commandes CD émises par le jeu dérive (≈ −1,3 à −1,7 k cycles par trame depuis 8216, −164 k au Play de
+  8333), puis les flux divergent : m0boy émet `11ff` + un `4800` supplémentaire vers 8340, Saturnus seulement vers 8370 ;
+- la fin de lecture : PEND chez nous à 3 977 327 437, chez Saturnus à 3 976 969 519 (358 k plus tard), alors que BUSY
+  tombe 164 k plus tôt chez nous. Les essais de rapprocher ce modèle ont déjà été rejetés (voir plus haut) : ils
+  cassent des trames antérieures, donc le modèle actuel masque une dérive de temps CPU antérieure.
+
+Non résolu : la cause de la dérive de ≈ 1,5 k cycles par trame dans les boucles d'attente du jeu. Le diff des traces
+au cycle ne se cale pas (phases différentes de la boucle). Piste suivante : traces au cycle ancrées sur un même
+évènement CD (Play) des deux côtés, comparer région par région.
