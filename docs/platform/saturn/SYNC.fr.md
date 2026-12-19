@@ -7786,3 +7786,20 @@ Conséquence : la comparaison trame à trame est inadaptée ; il faut comparer l
 boucle et tâches `0x606c1xx`/`0x606b3xx` sur 20 trames) pour savoir si le travail total diverge, et repérer la première
 trame où l'ordre des tâches change. Non réalisé ; aucune correction de fidélité n'en découle encore.
 
+### Cumul de la boucle CD sur 40 trames et trame 497 de Saturnus (2026-12-19)
+
+Observations de l'outil (écritures de `0x060662c4` par trame, journaux de commandes CD, échantillonnage de PC) :
+- Le **cumul** des itérations de la boucle de scrutation CD n'a pas de dérive : l'écart (nôtre − Saturnus) oscille et
+  revient à ≈ 0 (−3, −4 aux trames 511, 528, 533) ; le travail total est le même, seule sa répartition entre trames change.
+- Les **séquences de commandes CD** (7500, 0400, 6000, 0600 … 1080 puis 5100/5200/5300/6100/0600/6200 …) sont
+  identiques et à ≈ 30 cycles près de l'une à l'autre dans un même groupe ; le groupe suivant démarre ≈ 3 k cycles
+  plus tard chez nous (la dérive déjà notée), jamais d'ordre différent.
+- À partir de la trame 497 de Saturnus (496 chez nous), nous passons **une trame en avance** : Saturnus n'y fait que 77
+  itérations de scrutation (contre 325), et exécute dès t ≈ 48 k une chaîne de tâches variées (`0x606b6xx`, `0x606c0xx`,
+  `0x606cfxx`, `0x606d2xx`) que nous n'exécutons pas à cette trame (nous restons dans une boucle périodique à 7 PC
+  de `0x606e654` à `0x606f23c`). Chez nous cette chaîne a eu lieu à la trame précédente. Le jeu déclenche donc cette
+  tâche (probablement le traitement d'un secteur ou d'un module chargé) **une trame plus tôt chez nous** ; la même
+  trame d'avance est celle du boss, à échelle réduite.
+- Prochaine étape : identifier l'évènement qui déclenche cette chaîne (lecture de flag CD/SCU dans les PC
+  `0x606b6xx`, `0x606c0xx`) et comparer l'instant (cycle absolu) où il passe à 1 des deux côtés.
+
