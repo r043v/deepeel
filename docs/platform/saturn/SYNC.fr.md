@@ -8062,3 +8062,17 @@ Essai négatif (2026-12-19) : préréglage du FRC maître à `0xf3d3` (variable 
 `0xf686`, comme Saturnus, et l'instant de l'évènement ne change pas. Rejeu de 8 600 trames : écarts persistants avec Saturnus inchangés
 (5 754 octets à 8000 contre 5 752 ; premiers écarts toujours à 705 `+c8f94`, `+c9068`). Le FRC n'est donc pas la cause des écarts : la
 phase du FRC suit celle du jeu et ne la crée pas. Aucun patch conservé.
+
+### Avant 8494 : ce qui diffère dans la WRAM (2026-12-19)
+
+Rejeu frais (8 600 trames) contre Saturnus, étiquettes de trames identiques :
+- à 703, 2 octets seulement diffèrent (`+ffeda`). À 705, 1 439 octets (le côté nous est un pas d'avance sur des indicateurs de
+  `+66284..+66e3f`), à 706 il n'en reste que 11 : l'avance est transitoire.
+- depuis 8000, un tampon de 3 Ko (`+dc043..+ddedb`) diffère en permanence (13 000 octets à 8470), ainsi que quelques octets isolés
+  (`+66f6f`, `+66fc7`, `+70c93`, `+c8f94`, `+c9068`) ; ils ne croissent pas.
+- les nouvelles zones apparaissent entre 8487 et 8490 : `+00ff6` (8488), `+2ff34` (8489), puis `+0c638..+0cdd9`, `+21a88`, `+289a5`,
+  `+d1a06` (8490). `+00ff6` est la pile (écrite à `06000ff4`, valeurs identiques des deux côtés) ; le journal `memw` de Saturnus
+  attribue ces écritures au CPU 0 avec des pc variés (`0600cb62`…), le nôtre au CPU 1 avec deux pc fixes (`0601fe98`, `0602000a`).
+  Les valeurs écrites sont les mêmes ; l'attribution du CPU et du pc par la sonde Saturnus est à vérifier (pile de l'esclave ?).
+- À faire : le premier écart de logique de jeu est dans `+0c638..+0c707` / `+0cd56..+0cdd9` à 8489-8490 ; journal `memw` de ces zones
+  des deux côtés pour identifier l'écrivain.
