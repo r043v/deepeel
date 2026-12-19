@@ -8268,3 +8268,12 @@ contre `ddf000`, r7 `800000` contre `ffec7200` (valeurs de type virgule fixe : c
 alimentée par des données différentes à nous 8491 / Saturnus 8492, soit deux trames avant le gestionnaire lourd de 8513.
 Prochaine étape : journaliser (`memw`) l'écriture des variables lues par cette fonction (adresses à tirer du bloc `06007bd8`).
 Le décompte `r7` du gestionnaire n'est donc probablement qu'une conséquence d'une donnée de jeu différente plus en amont.
+
+### Diff WRAM avant le boss (hors `1c00-2900` pile et `dc000-ec000` tampons), DSY aux mêmes étiquettes (2026-12-19)
+
+- 8300 : 33 octets ; 8450 : 30 ; 8485 : 11 ; 8488 : 1384 (tampons `ca240..cabfc`, `ec801..`) ; 8491 : 725 dont des données de jeu
+  (`0c638..0c727`, `0cd56..0cdd9`, `21a88`, `289a5`, `d1a06..d1a8d`, `f0c02`, `ffca0..ffcd1`).
+- Écarts persistants et stables depuis 1500 au moins, à classer (probables artefacts d'initialisation, sans effet connu) :
+  `+c8f94/+c9068` (A=15 B=fb), `+66f6f/+66fc7` (indicateurs d'objets 0/1 contre 0/4), `+70c93`.
+- L'octet `+00ff6` alterne `41`/`55` avec une phase opposée entre les deux côtés (nous 8488 = `55`, 8491 = `41` ; Saturnus l'inverse) :
+  c'est le seul indicateur de parité de trame trouvé dans ce diff ; sa cause (variable à `06000ff6`) reste à tracer par `memw`.
