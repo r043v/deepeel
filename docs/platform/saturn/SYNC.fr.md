@@ -8277,3 +8277,10 @@ Le décompte `r7` du gestionnaire n'est donc probablement qu'une conséquence d'
   `+c8f94/+c9068` (A=15 B=fb), `+66f6f/+66fc7` (indicateurs d'objets 0/1 contre 0/4), `+70c93`.
 - L'octet `+00ff6` alterne `41`/`55` avec une phase opposée entre les deux côtés (nous 8488 = `55`, 8491 = `41` ; Saturnus l'inverse) :
   c'est le seul indicateur de parité de trame trouvé dans ce diff ; sa cause (variable à `06000ff6`) reste à tracer par `memw`.
+
+### Octet `06000ff6` : pile, piste fermée (2026-12-19)
+
+Journal `memw` de `06000ff6:2` (`ev23`, 8440-8495) : toutes les écritures sont des empilements 4 octets à `06000ff4`, par de
+nombreux pc différents des deux côtés (nous 8441 : `0601fe98`/`0602000a` ; Saturnus 8440 : une trentaine de pc). C'est un cadre de
+pile, pas un indicateur de parité : la différence observée vient de l'instant du cliché dans la pile, pas d'une variable de jeu.
+À ajouter à la liste des zones à ignorer dans le diff WRAM : `0ff4..0fff` (pile d'interruption).
