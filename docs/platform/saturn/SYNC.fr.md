@@ -8325,3 +8325,10 @@ ordre par adresse sont identiques ; les seules différences sont des écritures 
 8481/8482 et 8488/8489 ; quelques doublons de `060ffc28/2e/36/37` en plus ou en moins), c'est-à-dire que la frontière de trame tombe
 à un autre endroit du même travail. Aucune donnée de ce bloc ne diverge avant la valeur `da58`/`e0a4` de `0600c64c` à 8489/8490.
 Piste suivante : journaliser les entrées du calcul de `06030400..06030490` (objets lus via `060fe4b0`) sur 8486-8490.
+
+### Bloc `060fe400..060fe48f` : tampon de travail, non comparable adresse par adresse (2026-12-19)
+
+Journal `memw` de `060fe400:400` (8440-8489, étiquette normalisée) : les séquences par adresse diffèrent dès 8441 (215 écritures contre
+205 sur `060fe400`, valeurs d'objets différentes dès l'indice 5-7). C'est un tampon de copie locale d'objets : l'ordre dans lequel
+les objets y passent diffère entre les deux côtés, donc la comparaison par adresse ne désigne pas la première donnée fausse.
+Piste fermée ; à comparer par objet (clé = pointeur d'objet écrit en `060fe400`) plutôt que par adresse.
