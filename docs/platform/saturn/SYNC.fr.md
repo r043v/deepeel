@@ -8155,3 +8155,19 @@ régions regroupées (`0600cf00..d100` : 36 348 contre 36 427 ; `0601f600..f700`
 dominante. L'écart se répartit en dizaines de petits blocs exécutés une fois (gestionnaires d'IRQ, appels
 `06007c00`, `06006000`, `06019400`, de 150 à 180 cycles chacun). Il n'y a donc pas de cause locale unique à corriger par cette voie :
 la piste est un modèle de contention de bus générique (accès bus B et DMA concurrents) à comparer à Saturnus accès par accès.
+
+### Rectificatif : étiquettes de trame de Saturnus décalées de +1 vers 8510 (2026-12-19)
+
+Journal `regw` des deux côtés (`ev18`) : la même écriture SCU/VDP1 (DMA `060dc000`, `05d00002`/`05d00004` de début de dessin) tombe à
+l'étiquette **8510 chez nous et 8511 chez Saturnus**, à 23 000 ticks près (la dérive d'horloge absolue connue). Les étiquettes de
+Saturnus sont donc en avance de +1 par rapport aux nôtres autour de 8510 (comme les +2 observés dans les 700).
+
+Conséquences, qui corrigent les deux sections précédentes du 2026-12-19 :
+- « Le DMA `060dc000` part une trame plus tôt chez Saturnus » est **faux** : c'est le même événement, vu avec une étiquette décalée.
+- Avec l'étiquette de Saturnus moins 1, les écrivains `0600c69a..` donnent : Saturnus 596 à 8507/8509/8511 puis 27 à 8514, 1580 à 8515 ;
+  nous 596 à 8509/8511/8513 puis 27 à 8514, 1580 à 8515. Les deux côtés se rejoignent à 8514, mais **nous exécutons un pas
+  de logique de 596 écritures de plus (à 8513)** : Saturnus fait un seul pas de trois trames (8511 → 8514) là où nous en faisons
+  deux (8511, 8513). C'est l'« avance d'un pas » connue, et elle se produit exactement là.
+- L'appariement des traces au cycle (notre 8509 = Saturnus 8510) était correct, donc la mesure de cycles par pas (0,7 %, dispersée)
+  reste valable.
+- Le watch ne décalait pas les images de la même façon : à confirmer en recalant l'étiquette de Saturnus avant toute lecture de journal.
