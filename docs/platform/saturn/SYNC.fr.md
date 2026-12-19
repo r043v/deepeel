@@ -8019,3 +8019,19 @@ instructions / 946 cycles chez nous contre 408 / 959 chez Saturnus. À ce pc les
 mêmes adresses de code pour des étapes différentes de la séquence de commandes CD (lecture de CR au lieu d'effacement de HIRQ),
 et le premier accès coûte 11 cycles chez Saturnus contre 1 chez nous. À creuser : la séquence de lecture/écriture des
 registres CD (HIRQ, CR1-4) et le coût d'un accès A-bus/CS2 (11 cycles mesurés côté Saturnus pour l'écriture HIRQ).
+
+## Première différence mémoire persistante à 705 et DSY périmé (2026-12-19)
+
+Observations de l'outil, NiGHTS, film `nye-nightsintrodreams-alllevels.bk2`.
+
+- Le DSY `cap10k.dsy` utilisé jusqu'ici était périmé : un rejeu frais (`--replay-only`, 8 600 trames, `--dsy-window`) ne reproduit
+  pas ses écarts à 515 (`+62d19`, `+cb041`). Ces écarts ne sont pas une divergence avec Saturnus.
+- Sur le rejeu frais, le déterminisme est établi sur les trames 495-531 : couverture, fenêtre, sondes d'évènements, chaînage et attentes
+  accélérées donnent le même état. Seule la zone ignorée `wram:1c00-2900` varie avec le journal d'évènements.
+- Premières différences persistantes (`desync --persist 200 --until 8000`) : depuis 705 `+c8f94..95` et `+c9068..69`, puis 1721, 1978.
+- Journal `memw` (nous : trame 704-705, Saturnus : 706, décalage de 2 trames) : même séquence d'écritures (zéro à 689/691, puis zéro, puis
+  valeurs croissantes), même pas (+0x55), mais valeurs différentes : nous `0x2b3, 0x308, 0x740`, Saturnus `0xf686, 0xf6db, 0xfb0d`.
+  Le pas suivant diffère de peu (`0x438` contre `0x432`). Les pc des écrivains diffèrent de 4 (`0600722a`/`0600722e`), convention de
+  report des pc de la sonde Saturnus, pas du code différent.
+- Piste : la valeur de base (écart `0xf3d3`) est une position ou un compteur accumulé ; identifier sa source (lecture au pc `060c4564`)
+  demande le code du recouvrement chargé à 704, absent des états de vol (un seul état toutes les 1000 trames).
