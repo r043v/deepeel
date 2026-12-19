@@ -8108,3 +8108,7 @@ Watch avec `DEEPEEL_EVLOG_KINDS=irq,dma` (côté nôtre) et `REF_EVLOG_KINDS=irq
   de 8512-8515, il ne s'agit pas d'un décalage constant.
 - Conséquence : la cause est à chercher dans ce qui décide de lancer le DMA `060dc000` (pc `06004dae`), c'est-à-dire l'état attendu par
   cette routine (fin de dessin VDP1 ou fin de DMA précédent), et non dans les écritures de la boucle ca3a.
+
+Lecture du code du DMA `060dc000` : les états de vol aux trames 704 et 8000 (`DEEPEEL_FLIGHT_DISK_EVERY`) ne contiennent pas ce code
+à `06004d60..06004e10` (données). Le code est un recouvrement transitoire, copié puis exécuté, comme l'écrivain FRC. Pour le lire il
+faut un état pris pendant son exécution (trame 8511-8512) ou le tracer au cycle avec `DEEPEEL_SAT_CYCLETRACE` sur 8510:8513.
