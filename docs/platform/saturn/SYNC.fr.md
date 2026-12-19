@@ -8361,3 +8361,22 @@ Journal `dma` complet (trames 300 à 8490, pairage avec décalage d'étiquette +
 
 Piste suivante : mesurer, à la trame 1377, le nombre d'instructions exécutées par le thread principal entre le début de trame
 et le V-Blank des deux côtés (trace de cycle courte) pour situer où la phase glisse.
+
+## Cause du boss : coût VDP1 des lignes partiellement hors clip (2026-12-19)
+
+Trace de cycle de la trame 1376 (nous) contre 1377 (Saturnus) : le V-Blank arrive au même tick (écart 1), mais l'interruption
+de fin de dessin VDP1 (`0x4d`) arrive 408 ticks plus tôt chez Saturnus (73 391 contre 73 799 ticks après le début de trame).
+Le coût de dessin d'une même liste diffère donc, ce qui décale la phase du thread principal (répartition des listes
+`060dc000`/`060e2000`, voir la section précédente).
+
+Comparaison commande par commande (`DEEPEEL_SAT_VDPDBG=2` contre `REF_V1CMD`) : 4 commandes sur 274 ont un coût différent
+(sprites et polygones coupés par le bord de l'écran, 48 contre 36, 555 contre 315, 175 contre 130). Cause : notre
+estimation comptait tous les pixels parcourus d'une ligne, alors que Saturnus (`DrawLine`, `drawn_ac`) arrête la ligne au premier pixel
+hors clip après qu'elle a dessiné, pré-clippe avec le rectangle utilisateur quand seul celui-ci est actif, et parcourt
+depuis l'autre extrémité une ligne horizontale qui commence hors clip (`swapped`).
+
+Correctif m0boy `9b83fad` (fidélité matérielle, pas de patch de compatibilité) : `v1_quad` suit exactement ces trois règles. Coût
+de la trame 1376 : 67 379 des deux côtés (67 685 avant).
+
+Watch de 10 600 trames : aucun écart d'écran ≥ 90 % de 8 494 à 9 793 (combat entier, `diff_pct` 0,000 sur 9 538–9 793).
+Premier écart : 9 794, 99,5 % : Saturnus passe en fondu blanc (fin du boss), pas nous. À analyser.
