@@ -1515,3 +1515,42 @@ d'une trame sont simplement omis ; l'enregistrement suivant les réécrit entier
 granularité d'un DSY3 est la trame ; à l'intérieur d'une trame, on utilise les journaux d'évènements horodatés en
 cycles (`cdlog`, `hwtrace_diff`, sondes d'écriture) des deux côtés.
 
+
+## Journal d'événements estampillé et `desync evdiff` (2026-12-19)
+
+Le journal d'événements est le fil commun de deux cœurs qui n'exécutent pas les mêmes instructions aux mêmes instants : au lieu
+de comparer l'état (domaines) ou chaque instruction (`cyclediff`), il compare **ce que fait la machine** — interruption prise,
+exception, DMA lancé, commande CD, écriture ou lecture d'un registre matériel, écriture dans une zone choisie — avec le tick
+exact depuis le démarrage, le CPU et le **PC de l'instruction** pour chaque événement.
+
+**Déclaration générique** (comme les domaines) : une plateforme déclare ses types d'événements dans un tableau
+`DpEvKind {nom, sens de a, sens de b, sens de v, lourd}` (`src/core/evlog.h`, Saturn : `src/core/evlog_saturn.h`, partagé
+tel quel entre deepeel et le harnais de référence). L'écriture (`src/core/evlog.c`, en C pur, sans dépendance) imprime l'en-tête
+`#kind nom a=… b=… v=…` puis une ligne par événement :
+`ev f=<trame> t=<tick> x=<cpu> k=<type> pc=<pc> a=<a> b=<b> v=<v>`. Une autre plateforme ajoute sa table et ses points
+d'émission, `evdiff` n'a rien à savoir d'elle.
+
+Activation, du côté deepeel (`DEEPEEL_`) comme du côté référence (`REF_`) :
+
+| Variable | Rôle |
+|---|---|
+| `…EVLOG=chemin` | active le journal (`-` = stderr, FIFO possible) |
+| `…EVLOG_FRAMES=DE:A` | trames journalisées (incluses) |
+| `…EVLOG_KINDS=a,b` | types journalisés (défaut : tous sauf les types « lourds » `regr`, `memw`) |
+| `…EVLOG_MEM=ADDR:LONG,…` | zones mémoire dont les écritures sont journalisées (`memw`) |
+
+Types Saturn : `irq` (vecteur ; pc = instruction interrompue), `exc` (TRAPA/exception), `dma` (SCU : source, destination, compte),
+`cdcmd` (CR1CR2, CR3CR4), `regw`/`regr` (adresse, largeur, valeur : SMPC, SCU, CD, SCSP, VDP, on-chip), `memw`. Côté
+Saturnus (`satref`), seuls le maître et les accès du bus externe sont émis (pas de CPU esclave) : comparer avec `--cpu 0`.
+L'horloge de deepeel est `cycles` depuis le démarrage, celle de Saturnus `ref_abs_base + timestamp` ; si les bases diffèrent,
+`--tshift` les recale.
+
+```
+deepeel desync evdiff ours.ev ref.ev [--cpu 0] [--tol TICKS] [--tshift T] [--lag N] [--kinds irq,dma,…]
+                      [--from TRAME] [--no-pc] [--context K] [--dsy ours.dsy:ref.dsy]
+```
+
+`evdiff` apparie les événements dans l'ordre et rapporte : la première différence de **contenu** (type, CPU, pc ou arguments),
+avec les K événements identiques qui la précèdent ; la première différence de **temps** au-delà de `--tol` ; les comptes ; puis,
+avec `--dsy`, lance la comparaison complète des domaines à la trame trouvée. Pour la suite, rejouer la fenêtre avec un
+`…EVLOG_FRAMES` étroit, `regr`/`memw` activés, puis `cyclediff` sur ce point de départ commun.

@@ -1,3 +1,4 @@
+#include "../core/evlog_saturn.h"
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
 #include "../core/dpmovie.h"
@@ -1583,15 +1584,18 @@ void dp_saturn_replay_saturnus_seek(DpMachine *m)
 // DP_SATURN_HWTRACE=file: every CPU/DMA access to a hardware register as 20-byte little-endian records {frame, pc, addr, value, info},
 // info = write | width << 8 | cpu << 16 (the same layout the patched Yabause oracle writes with YB_HWTRACE): see src/core/desync_hw.c.
 static FILE *g_hwtrace;
-static int hw_region(uint32_t a)
+static DpEvLog *g_ev;   // DEEPEEL_EVLOG: cycle-stamped event log (src/core/evlog.c), shared declaration with the Saturnus harness
+static void ev_sink(void *user, unsigned kind, unsigned cpu, uint32_t pc, uint32_t a, uint32_t b, uint32_t v)
 {
-    if (a >= 0xfffffe00u) return 1;
-    if ((a >> 29) != 0 && (a >> 29) != 1 && (a >> 29) != 5) return 0;
-    a &= 0x1fffffffu;
-    return (a >= 0x00100000u && a < 0x00180000u) || (a >= 0x01000000u && a < 0x02000000u) || (a >= 0x05800000u && a < 0x05900000u) ||
-           (a >= 0x05b00000u && a < 0x05c00000u) || (a >= 0x05d00000u && a < 0x05d00020u) || (a >= 0x05f80000u && a < 0x05fc0000u) ||
-           (a >= 0x05fe0000u && a < 0x05ff0000u);
+    DpSaturn *s = user;
+    static const unsigned map[] = { SEV_IRQ, SEV_DMA, SEV_CDCMD, SEV_EXC };   // SAT_EV_* -> declaration
+    if (kind >= 4u) return;
+    const unsigned k = map[kind];
+    if (!dp_evlog_wants(g_ev, k, s->runtime.state.frame)) return;
+    if (k == SEV_IRQ) { b = 0; v = 0; } else if (k == SEV_EXC) { b = 0; v = 0; } else if (k == SEV_CDCMD) v = 0;
+    dp_evlog_emit(g_ev, s->runtime.state.frame, s->runtime.state.cycles, cpu, k, pc & 0x1fffffffu, a, b, v);
 }
+static int hw_region(uint32_t a) { return sev_hw_region(a); }
 static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint32_t value, uint32_t pc, int slave)
 {
     DpSaturn *s = user;
@@ -1620,6 +1624,12 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
                     (unsigned long long)s->runtime.state.frame, slave, pc,
                     s->runtime.state.cpu.pr, width, addr, value,
                     (unsigned long long)s->runtime.state.cycles);
+    }
+    if (g_ev) {
+        const uint64_t fr = s->runtime.state.frame;
+        const int hw = hw_region(addr);
+        const unsigned k = hw ? (write ? SEV_REGW : SEV_REGR) : (write && dp_evlog_mem_hit(g_ev, addr & 0x1fffffffu, width) ? SEV_MEMW : SEV_COUNT);
+        if (k != SEV_COUNT && dp_evlog_wants(g_ev, k, fr)) dp_evlog_emit(g_ev, fr, s->runtime.state.cycles, (unsigned)slave, k, pc & 0x1fffffffu, addr >= 0xfffffe00u ? addr : addr & 0x1fffffffu, width, value);
     }
     const uint32_t physical = addr & 0x1fffffffu;
     if (s->watch_length && write && s->runtime.state.frame >= s->watch_from &&
@@ -1711,6 +1721,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
     s->runtime.observe = bus_access;
     s->runtime.copy = bus_copy;
     s->runtime.user = s;
+    if (!g_ev && (g_ev = dp_evlog_open("DEEPEEL_", "saturn", g_evlog_saturn, SEV_COUNT))) { s->runtime.ev = ev_sink; s->runtime.ev_user = s; }
     if (!g_hwtrace && getenv("DP_SATURN_HWTRACE")) g_hwtrace = fopen(getenv("DP_SATURN_HWTRACE"), "wb");
     s->probe_framebuffer = getenv("DEEPEEL_SATURN_FB_PROBE") != NULL;
     const char *watch = getenv("DEEPEEL_SAT_WATCHW");
@@ -1738,7 +1749,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
             }
         }
     }
-    if (s->probe_framebuffer || g_hwtrace || s->watch_length || getenv("DEEPEEL_SAT_WATCHR") ||
+    if (s->probe_framebuffer || g_hwtrace || g_ev || s->watch_length || getenv("DEEPEEL_SAT_WATCHR") ||
         getenv("DEEPEEL_SAT_WATCHSND"))
         s->runtime.probe = hw_probe;
     for (unsigned i = 0; i < image->count; i++) {

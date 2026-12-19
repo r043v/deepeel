@@ -22,6 +22,7 @@ int dp_desync_first(int argc, char **argv);
 int dp_desync_timeline(int argc, char **argv);
 int dp_desync_align(int argc, char **argv);
 int dp_desync_cyclediff(int argc, char **argv);
+int dp_desync_evdiff(int argc, char **argv);
 int dp_desync_phase(int argc, char **argv);
 int dp_desync_timing(int argc, char **argv);
 int dp_desync_tracecmp(int argc, char **argv);
@@ -264,6 +265,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "spins")) return dp_desync_spins(argc - 3, argv + 3);
     if (!strcmp(argv[2], "first")) return dp_desync_first(argc - 3, argv + 3);
     if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "evdiff")) return dp_desync_evdiff(argc - 3, argv + 3);
     if (!strcmp(argv[2], "cyclediff")) return dp_desync_cyclediff(argc - 3, argv + 3);
     if (!strcmp(argv[2], "align")) return dp_desync_align(argc - 3, argv + 3);
     if (!strcmp(argv[2], "phase")) return dp_desync_phase(argc - 3, argv + 3);
