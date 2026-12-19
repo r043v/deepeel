@@ -7696,3 +7696,33 @@ trames faisaient 449 204. Correctif (fidélité matérielle, dans m0boy, `DEEPEE
 le reset de Saturnus a lieu à l'exécution de la commande après son délai de dispatch, le nôtre à l'écriture de COMREG).
 Watch 8620 trames : 67 trames > 1 % au total (aucune entre 3300 et 4900 hors 1-1,5 %) ; le boss reste à 2,4 % à 8523 puis
 ≈ 50 % à 8600-8615 : la cause du boss n'est donc pas (seulement) celle-ci.
+
+## Fin de lecture CD : modèle de ticks Saturnus, essais rejetés (2026-12-19)
+
+Sondes ajoutées (twin ours/référence) : `cdrr` avec `cy=`/`abs=`, `refper busy`, `refper sector … seekend`, `ourseek`
+(`DEEPEEL_SAT_PERLOG`) ; `refseek` côté référence. Le correctif `Abort File` (EFLS levé par le passage du thread CD,
+≈ 860 cycles après la commande) est committé dans m0boy.
+
+**Modèle Drive_Run de Saturnus.** Chaque tick PLAY livre le secteur retenu (CSCT), lit le suivant et arme le compteur
+périodique à 17 712 horloges CD (le rechargement 187 065 n'est jamais atteint tant que le lecteur tique). Le secteur de fin
+est lu mais pas livré ; chaque rapport périodique incrémente le compteur de fin : BUSY dès le rapport 1, PEND + PAUSE au
+rapport 3. PEND tombe donc à 17 712 horloges + 2 ticks après la dernière livraison (+426,7k cycles, données) — chez nous
+le modèle courant donne le même PEND à ±16k près (l'écart est l'origine d'horloge, voir plus bas) pour les lectures
+courtes de NiGHTS (6 secteurs, 223,6M ; 12 secteurs, 230,1M).
+
+**Essais, rejetés (A/B sur 1560 trames, tout l'ancien = propre).**
+- `end_pause = 17 712 + 2 ticks` (au lieu de 2 × 187 065) : écran cassé dès la trame 1508 (75 %).
+- Rapport périodique BUSY émis dans le même bloc que la détection de fin (ordre Saturnus : fin puis MakeReport) : cassé
+  dès 755 (16 %).
+Les deux sont plus proches de Saturnus en relatif mais cassent le déroulement du jeu : le jeu boucle sur le statut
+périodique et la décision (« rapport reçu pendant une commande en cours → perdu ») dépend de la phase au cycle près.
+Mesure : les réveils de la boucle 5200/5300/6100/0600/6200 du jeu (lecture a6..af, 225-226M) sont espacés de 242,8k chez
+Saturnus et 245,5k chez nous (−0,7k par itération des deux côtés) : nous dérivons de ≈ 2,7k par itération, cumulés
+14k sur 4 itérations, ce qui fait tomber le rapport de 226,10M pendant un groupe de commandes (rapport perdu, statut
+0080 au lieu de 2080, le jeu enchaîne 4800 avant le PEND). Le jeu attend sur une boucle d'attente non CD : l'écart de
+2,7k/itération est un écart de temps CPU/bus dans cette boucle, pas du modèle CD ; à trouver avant de retenter le modèle
+de fin ci-dessus.
+
+**Origine d'horloge.** Écart constant ours−réf = +15,7k cycles dès 166M (commande 7300 : 166 594 525 réf, 166 610 202
+nous) ; les périodes de polling 5100 sont identiques (4392 / 4396). Ce décalage n'est donc pas du jeu mais de l'origine
+`abs` de la sonde : à retrancher pour comparer des dates absolues.
