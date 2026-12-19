@@ -7759,3 +7759,19 @@ durées en cycles par région de code ancrée sur un PC (p. ex. entrée/sortie d
   jeu (`0x06066284` et suivantes) : la divergence persistante la plus précoce est donc dans la lecture des
   rapports CD, pas dans le calcul. Piste : repérer qui écrit ces octets (journal d'écritures des deux côtés)
   et comparer à l'instant du rapport périodique et de son contenu à la trame 495.
+
+### Sonde d'écriture sur l'état CD du jeu, trames 493-499 (2026-12-19)
+
+Sondes `DEEPEEL_SAT_WATCHW=60662c0:10` (nôtre) et `REF_WATCHW=60662c0:10` (Saturnus), même run de 500 trames.
+Observations de l'outil :
+- Les séquences d'écritures du rapport CD (`0x060662c4`, `c8-cc`, `c0`) sont **identiques** des deux côtés
+  (mêmes PC, mêmes valeurs, même ordre) : le jeu ne reçoit pas un rapport différent. L'écart d'octets de la trame 495
+  est donc une **phase de boucle** au moment de la capture, pas une donnée fausse.
+- Écritures dans la plage par trame : Saturnus 1308 de façon stable (trames 495, 496, 499, 500) ; nous 1303, 1301,
+  1285, 1308, 1303 (trames 494-498). La boucle de scrutation du module CD fait donc jusqu'à 23 itérations
+  (≈ 365 cycles chacune, ≈ 8 000 cycles) de moins par trame chez nous, en moyenne ≈ 2 800 cycles : c'est la même
+  dérive que la boucle d'attente de calcul (≈ 2,7 k cycles) trouvée avant.
+- Conclusion : un travail de ≈ 2-8 k cycles par trame, irrégulier, existe chez nous et pas chez Saturnus
+  (gestionnaire d'IRQ, tick CD ou DMA SCU facturé en plus). Prochaine mesure : compter les cycles passés
+  hors de cette boucle (PC hors `0x0606e5xx-0x0606fdxx`) par trame des deux côtés pour isoler le gestionnaire concerné.
+
