@@ -1,0 +1,20 @@
+# union (in vdp2.h)  register  offset in VDP2REG  access      (offsets: Sega VDP2 manual; the header's unions carry the bits)
+vdp2_tvmd        TVMD    0x00
+vdp2_exten       EXTEN   0x02
+vdp2_tvstat      TVSTAT  0x04  vol
+vdp2_vrsize      VRSIZE  0x06
+vdp2_hcnt        HCNT    0x08  vol
+vdp2_vcnt        VCNT    0x0a  vol
+vdp2_zmctl       ZMCTL   0x98
+vdp2_scrctl      SCRCTL  0x9a
+vdp2_ktctl       KTCTL   0xb4
+vdp2_wctl        WCTLA   0xd0
+vdp2_wctl        WCTLB   0xd2
+vdp2_wctl        WCTLC   0xd4
+vdp2_wctl        WCTLD   0xd6
+vdp2_spctl       SPCTL   0xe0
+vdp2_sdctl       SDCTL   0xe2
+vdp2_lnclen      LNCLEN  0xe8
+vdp2_screen_mode2 SFPRMD 0xea
+vdp2_ccctl       CCCTL   0xec
+vdp2_screen_mode2 SFCCMD 0xee

@@ -24,6 +24,7 @@
 typedef struct DpDomainMap DpDomainMap;
 typedef struct DpDm DpDm;
 struct DpDomain;
+struct DpTypes;
 
 DpDomainMap *dp_dm_new(void);
 void dp_dm_free(DpDomainMap *map);
@@ -66,10 +67,17 @@ struct DpMachine;
 DpDomainMap *dp_dm_adopt(struct DpMachine *m);
 DpDm *dp_dm_machine_events(DpDomainMap *map, struct DpMachine *m);   // adds the "events" domain (the machine's `events` rows, 16 bytes each); NULL without `events`
 
+// Typed contents (typemap.h): the text of the declarations (#base/#type/#f/#at lines) of what the bytes of the domains are.  Kept by the map,
+// written by dp_dm_describe (the `.map` sidecar and the DSY4 header) and read back by the comparators.  Returns the declarations kept.
+int dp_dm_types(DpDomainMap *map, const char *text);
+const struct DpTypes *dp_dm_types_of(const DpDomainMap *map);
+
 // Readable names: the layout as text ("domain<TAB>offset<TAB>length<TAB>field") for a sidecar file, and the lookup over it.
 int dp_dm_describe(const DpDomainMap *map, FILE *out);
 typedef struct DpDmNames DpDmNames;
 DpDmNames *dp_dm_names_load(const char *path);                                      // NULL when there is no sidecar
+DpDmNames *dp_dm_names_parse(const char *text);                                    // the same, from the text (a DSY4 header's meta)
+const struct DpTypes *dp_dm_names_types(const DpDmNames *n);                       // the typed contents the sidecar declared (NULL: none)
 const char *dp_dm_names_at(const DpDmNames *n, const char *domain, uint32_t offset, uint32_t *field_off);   // the field holding the byte, or NULL
 void dp_dm_names_free(DpDmNames *n);
 #endif

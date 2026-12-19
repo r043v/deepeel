@@ -1,6 +1,7 @@
 // domain_map.c: gather plan for declared machine state (see domain_map.h).
 #include "domain_map.h"
 #include "select.h"
+#include "typemap.h"
 #include "dpmachine.h"
 #include <stdlib.h>
 #include <string.h>
@@ -28,14 +29,17 @@ struct DpDomainMap {
     int aligned;                   // the capture being written is aligned (DSY2/3 "aligned" flag): set by the writer before each gather
     uint64_t epoch; PreFn last_fn; void *last_ctx; uint64_t last_epoch;
     void (*after)(void *); void *after_ctx; int failed;
+    DpTypes *types;                // typed contents (dp_dm_types)
 };
 
 DpDomainMap *dp_dm_new(void) { return calloc(1, sizeof(DpDomainMap)); }
 void dp_dm_free(DpDomainMap *m) {
     if (!m) return;
     for (unsigned i = 0; i < m->n; i++) { free(m->dm[i]->run); free(m->dm[i]->fld); free(m->dm[i]->buf); free(m->dm[i]); }
-    free(m->dm); free(m);
+    free(m->dm); dp_types_free(m->types); free(m);
 }
+int dp_dm_types(DpDomainMap *m, const char *text) { if (!m->types) m->types = dp_types_new(); return m->types ? dp_types_text(m->types, text) : 0; }
+const DpTypes *dp_dm_types_of(const DpDomainMap *m) { return m->types; }
 DpDm *dp_dm_domain(DpDomainMap *m, const char *name) {
     for (unsigned i = 0; i < m->n; i++) if (!strcmp(m->dm[i]->name, name)) return m->dm[i];
     if (m->n == m->c) {
@@ -224,33 +228,45 @@ int dp_dm_describe(const DpDomainMap *m, FILE *out) {
             const Field *f = &m->dm[i]->fld[k];
             if (fprintf(out, "%s\t%u\t%u\t%s\n", m->dm[i]->name, f->off, f->len, f->name) < 0) return 0;
         }
-    return 1;
+    return dp_types_emit(m->types, out);
 }
 
-struct DpDmNames { unsigned n; struct { char dom[24]; uint32_t off, len; char name[32]; } *e; };
+struct DpDmNames { DpTypes *ty; unsigned n; struct { char dom[24]; uint32_t off, len; char name[32]; } *e; };
+static void names_line(DpDmNames *t, unsigned *cap, const char *line) {
+    char dom[24], name[32]; unsigned off, len;
+    if (line[0] == '#') { if (!t->ty) t->ty = dp_types_new(); if (t->ty) dp_types_line(t->ty, line); return; }
+    if (sscanf(line, "%23[^\t]\t%u\t%u\t%31[^\n]", dom, &off, &len, name) != 4) return;
+    if (t->n == *cap) { void *e = realloc(t->e, (*cap = *cap ? *cap * 2 : 128) * sizeof *t->e); if (!e) return; t->e = e; }
+    memcpy(t->e[t->n].dom, dom, sizeof dom); t->e[t->n].off = off; t->e[t->n].len = len; memcpy(t->e[t->n].name, name, sizeof name);
+    t->n++;
+}
+static DpDmNames *names_done(DpDmNames *t) { if (t && !t->n && !dp_types_count(t->ty)) { dp_dm_names_free(t); return NULL; } return t; }
 DpDmNames *dp_dm_names_load(const char *path) {
     FILE *f = fopen(path, "r");
     if (!f) return NULL;
     DpDmNames *t = calloc(1, sizeof *t);
     unsigned cap = 0; char line[256];
-    while (t && fgets(line, sizeof line, f)) {
-        char dom[24], name[32]; unsigned off, len;
-        if (sscanf(line, "%23[^\t]\t%u\t%u\t%31[^\n]", dom, &off, &len, name) != 4) continue;
-        if (t->n == cap) { void *e = realloc(t->e, (cap = cap ? cap * 2 : 128) * sizeof *t->e); if (!e) break; t->e = e; }
-        memcpy(t->e[t->n].dom, dom, sizeof dom); t->e[t->n].off = off; t->e[t->n].len = len; memcpy(t->e[t->n].name, name, sizeof name);
-        t->n++;
-    }
+    while (t && fgets(line, sizeof line, f)) names_line(t, &cap, line);
     fclose(f);
-    if (t && !t->n) { dp_dm_names_free(t); return NULL; }
-    return t;
+    return names_done(t);
 }
+DpDmNames *dp_dm_names_parse(const char *text) {
+    DpDmNames *t = calloc(1, sizeof *t); unsigned cap = 0; char line[256];
+    while (t && text && *text) {
+        size_t l = strcspn(text, "\n"); if (l >= sizeof line) l = sizeof line - 1;
+        memcpy(line, text, l); line[l] = 0; names_line(t, &cap, line);
+        text += strcspn(text, "\n"); if (*text) text++;
+    }
+    return names_done(t);
+}
+const DpTypes *dp_dm_names_types(const DpDmNames *t) { return t ? t->ty : NULL; }
 const char *dp_dm_names_at(const DpDmNames *t, const char *domain, uint32_t off, uint32_t *field_off) {
     if (!t) return NULL;
     for (unsigned i = 0; i < t->n; i++)
         if (!strcmp(t->e[i].dom, domain) && off >= t->e[i].off && off < t->e[i].off + t->e[i].len) { if (field_off) *field_off = t->e[i].off; return t->e[i].name; }
     return NULL;
 }
-void dp_dm_names_free(DpDmNames *t) { if (t) { free(t->e); free(t); } }
+void dp_dm_names_free(DpDmNames *t) { if (t) { dp_types_free(t->ty); free(t->e); free(t); } }
 
 void dp_dm_keep_empty(DpDm *z) { z->keep_empty = 1; }
 void dp_dm_tags(DpDomainMap *m, const DpDmTag *t, unsigned n) {

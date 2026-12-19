@@ -1,3 +1,4 @@
+#include "../core/regs_saturn.h"
 #include "../core/evlog_saturn.h"
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
@@ -830,6 +831,7 @@ static void saturn_declare(DpMachine *m)
     d->m = m;
     d->vdp1_fb = getenv("DEEPEEL_SAT_DSY_VDP1_FB") != NULL;
     DpDm *z;
+    dp_dm_types(map, g_sat_regs_txt);   // registers with their named bits, from the memory-map headers (tools/memmap2regs.py)
     dp_dm_bytes(dp_dm_domain(map, "wram"), "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE);
     dp_dm_bytes(dp_dm_domain(map, "lram"), "lram", hw->wram, SATURN_WRAM_SIZE);
     dp_dm_bytes(dp_dm_domain(map, "vram"), "vram", hw->vdp2, sizeof hw->vdp2);

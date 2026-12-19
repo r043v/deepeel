@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <unistd.h>
 #include "select.h"
+#include "typemap.h"
 
 typedef struct { unsigned long long f, t; unsigned x; char k[16]; uint32_t pc, a, b, v; int ok; } Ev;
 static struct { char name[16], classes[64]; int level; } g_kind[32]; static unsigned g_nkind;
@@ -23,17 +24,27 @@ static int kind_wanted(const char *rules, const char *name, unsigned long long f
     for (unsigned i = 0; i < g_nkind; i++) if (!strcmp(g_kind[i].name, name)) return dp_sel_match(rules, name, g_kind[i].classes, g_kind[i].level, frame);
     return dp_sel_match(rules, name, NULL, DP_LV_INFO, frame);
 }
+static DpTypes *g_types;   // what the bus addresses are: from the log's platform, or declared in the log itself
+static void header_line(const char *line) {
+    if (!g_types) g_types = dp_types_new();
+    char plat[16] = "";
+    if (!strncmp(line, "#evlog", 6) && g_types) { const char *p = strstr(line, "platform="); if (p && sscanf(p + 9, "%15s", plat) == 1) { const char *t = dp_platform_types(plat); if (t) dp_types_text(g_types, t); } }
+    else if (g_types) dp_types_line(g_types, line);
+}
 static int rd(FILE *f, Ev *e) {
     char line[256];
     while (fgets(line, sizeof line, f)) {
-        if (!strncmp(line, "#kind ", 6)) kind_decl(line);
+        if (!strncmp(line, "#kind ", 6)) kind_decl(line); else if (line[0] == '#') header_line(line);
         if (line[0] != 'e' || line[1] != 'v') continue;
         unsigned pc, a, b, v;
         if (sscanf(line, "ev f=%llu t=%llu x=%u k=%15s pc=%x a=%x b=%x v=%x", &e->f, &e->t, &e->x, e->k, &pc, &a, &b, &v) == 8) { e->pc = pc; e->a = a; e->b = b; e->v = v; e->ok = 1; return 1; }
     }
     e->ok = 0; return 0;
 }
-static void show(const char *tag, const Ev *e) { printf("  %s f=%llu t=%llu cpu=%u %-6s pc=%08x a=%08x b=%08x v=%08x\n", tag, e->f, e->t, e->x, e->k, e->pc, e->a, e->b, e->v); }
+static void show(const char *tag, const Ev *e) {
+    char nm[48]; const char *acc = NULL, *r = (!strncmp(e->k, "reg", 3)) ? dp_types_addr(g_types, e->a, nm, sizeof nm, &acc) : NULL;
+    printf("  %s f=%llu t=%llu cpu=%u %-6s pc=%08x a=%08x b=%08x v=%08x%s%s%s\n", tag, e->f, e->t, e->x, e->k, e->pc, e->a, e->b, e->v, r ? "  [" : "", r ? r : "", r ? "]" : "");
+}
 
 int dp_desync_evdiff(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL, *kinds = NULL, *dsy = NULL; long long tol = 0, lag = 0, tshift = 0; long long pctol = 0; int align = 0, lagset = 0, tshiftset = 0, nopc = 0, ctx = 3, cpu = -1; long long skipf = 0;

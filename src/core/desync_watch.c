@@ -110,6 +110,13 @@ static void autopsy(const char *bundle, FILE *out) {
     if (p) pclose(p);
     const char *hint = "replay with the cycle-stamped write probe on the first differing address: DEEPEEL_SAT_WATCHW=<phys addr>:<len> (candidate) and REF_WATCHW=<same> (Saturnus) from the bundle's snapshots/";
     fprintf(out, "  | %s\n", hint); if (o) { fprintf(o, "%s\n", hint); fclose(o); }
+    // the machine states the flight recorder kept for this divergence: a replay starts from the earliest one, not from frame 0
+    char *sd = du_fmt("%s/snapshots", bundle); DIR *dd = opendir(sd); long lo = -1, hi = -1, n = 0, at = 0;
+    const char *bn = strrchr(bundle, '/'); if (sscanf(bn ? bn + 1 : bundle, "diverge-f%ld", &at) != 1) at = 0;
+    for (struct dirent *e; dd && (e = readdir(dd));) { long f; if (sscanf(e->d_name, "f%ld.state", &f) == 1) { n++; if (lo < 0 || f < lo) lo = f; if (f > hi) hi = f; } }
+    if (dd) closedir(dd);
+    if (n) fprintf(out, "  | reload: %ld machine state(s) f%ld..f%ld in %s (earliest %ld frame(s) before the divergence at f%ld): deepeel ... --from-state %s/f%ld.state\n", n, lo, hi, sd, at - lo, at, sd, lo);
+    free(sd);
     free(cl); free(self); free(st); free(rep);
 }
 

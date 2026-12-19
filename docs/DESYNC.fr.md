@@ -1610,3 +1610,32 @@ vrais leviers de place sont la sélection (`--capture`, classes, niveaux, plages
 **Limites connues / suite** : les registres sont des blobs d'octets sans adresse absolue, sans bits nommés ni sémantique d'accès (volatil,
 W1C) ; la memory map Saturn (`~/dev/sega.saturn.memory.map`) est une déclaration plus riche — piste : générer la table de domaines depuis
 elle (adresse, largeur, bits, accès, niveau par champ), afficher `vdp2reg.TVMR.DISP` dans les diffs et les événements `regw`.
+
+## Contenus typés des domaines (2026-12-19)
+
+Un domaine reste des octets ; on peut maintenant dire **ce que sont** ces octets, sans jamais déclarer le domaine entier comme une union C
+(les octets non typés restent anonymes : pas de champs « junk » pour sauter l'inutile). `src/core/typemap.h` : quatre sortes de lignes de texte,
+les mêmes dans le `.map`, dans l'en-tête DSY4 (la capture se décrit elle-même) et dans l'en-tête d'un journal d'événements :
+
+| ligne | sens |
+|---|---|
+| `#base DOM ADRESSE` | adresse de bus du premier octet du domaine |
+| `#type NOM TAILLE` | un enregistrement (structure ou registre), mots en ordre bus (grand-boutiste) |
+| `#f CHAMP OCTET TAILLE_MOT BIT LARGEUR [niveau]` | champ de bits d'un mot de l'enregistrement ; niveau `trace..error` |
+| `#at DOM OFFSET NOM TYPE N PAS ACCÈS` | N enregistrements du type, espacés de PAS octets (0 : jointifs) ; accès `cfg`, `vol` (volatil), `w1c`, `ro` |
+
+Effets : `desync A B` affiche `(TVMD.HRESO 0->1, DISP 0->1)` au lieu de `(regs+14)` ; un tableau répété s'affiche `CMD[12].CMDSRCA` ; un registre
+volatil porte `[volatile]` (bruit probable) ; `desync evdiff` ajoute `[vdp2reg.TVMD]` aux événements `regw`/`regr` (table de la plateforme lue
+dans `#evlog ... platform=`, ou lignes déclarées dans le journal). Une machine passe son texte à `dp_dm_types(map, texte)`.
+
+Génération depuis la memory map : `tools/memmap2regs.py HEADER.h tools/regs/saturn-vdp2.map --domain vdp2reg --base 0x25f80000 --extra
+tools/regs/saturn-extra.txt --c g_sat_regs_txt > src/core/regs_saturn.h`. Le script lit les unions bitfield (`union ... { r16 reg; struct { u16 f : n; ... }; }`,
+champs depuis le bit 0) ; le fichier `.map` dit quelle union est quel registre à quel offset ; les unions non résolues sont signalées, jamais devinées.
+SCU/SMPC/VDP1 sont tenus à la main (`saturn-extra.txt`, offsets des manuels Sega et du runtime m0boy). `src/core/platform_types.c` donne la table d'une
+plateforme à partir de son nom. Limite : `explain_vdp2` (noms de registres codés en dur) n'est pas encore branché sur cette table.
+
+## États machine à la divergence
+
+Le flight recorder garde un anneau d'états machine complets en RAM (un par trame, borné par `--flight-mb`) et un état disque tous les
+`--flight-disk-every` trames (1000 par défaut) ; à la première divergence d'écran le paquet `diverge-f<N>/snapshots/f<M>.state` contient tout l'anneau.
+L'autopsie affiche maintenant la ligne `reload:` (plage des états, écart avant la divergence, commande `--from-state`) : le rejeu part de la trame M, pas de 0.

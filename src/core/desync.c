@@ -2,6 +2,7 @@
 #include "desync.h"
 #include "select.h"
 #include "domain_map.h"
+#include "typemap.h"
 #include "dpmachine.h"
 #include <limits.h>
 #include <pthread.h>
@@ -863,8 +864,10 @@ static void explain_sh2(FILE *out, const DpDsyOptions *o, const Blk *a, const Bl
 }
 
 // "  (m68k_regs.pc+1)": the declared field holding a differing byte, from the capture's .map sidecar (domain_map.h)
-static const char *field_label(const DpDmNames *nm, const char *block, uint32_t off, char *buf, size_t cap) {
+static const char *field_label(const DpDmNames *nm, const char *block, uint32_t off, const uint8_t *a, const uint8_t *b, uint32_t len, char *buf, size_t cap) {
     uint32_t fo = 0;
+    char t[80];
+    if (dp_types_label(dp_dm_names_types(nm), block, off, a, b, len, t, sizeof t)) { snprintf(buf, cap, "  (%s)", t); return buf; }   // typed contents: "TVMD.DISP 0->1"
     const char *f = dp_dm_names_at(nm, block, off, &fo);
     if (!f) return "";
     if (off > fo) snprintf(buf, cap, "  (%s+%u)", f, off - fo); else snprintf(buf, cap, "  (%s)", f);
@@ -885,6 +888,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     fb.in_progress = o->live_b;
     char mp[1100], lbl[96]; snprintf(mp, sizeof mp, "%s.map", pa);
     DpDmNames *names = dp_dm_names_load(mp);
+    if (!names && fa.meta) names = dp_dm_names_parse(fa.meta);   // a DSY4 capture describes itself
     unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
     if (o->from && (!dsy_goto(&fa, o->from) || !dsy_goto(&fb, o->from))) {
@@ -1013,7 +1017,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
             }
             uint32_t first = 0, d = block_diffs(o, &a->b[i], y, &first);
             if (!d) continue;
-            fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x%s\n", a->b[i].name, d, a->b[i].len, y->len, first, field_label(names, a->b[i].name, first, lbl, sizeof lbl));
+            fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x%s\n", a->b[i].name, d, a->b[i].len, y->len, first, field_label(names, a->b[i].name, first, a->b[i].d, y->d, a->b[i].len < y->len ? a->b[i].len : y->len, lbl, sizeof lbl));
             unsigned shown = 0;
             if (o->ranges && !strcmp(a->b[i].name, "image")) {   // the picture: differing pixels per scanline (320 px of 3 bytes)
                 const uint32_t m = a->b[i].len < y->len ? a->b[i].len : y->len;
@@ -1032,12 +1036,12 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
                     if (a->b[i].d[k] == y->d[k] || ignored(o, a->b[i].name, k)) { k++; continue; }
                     uint32_t lo = k, hi = k, cnt = 0;
                     for (uint32_t j = k; j < m && j <= hi + 16; j++) if (a->b[i].d[j] != y->d[j] && !ignored(o, a->b[i].name, j)) { hi = j; cnt++; }
-                    fprintf(out, "    +%05x..+%05x  %u byte(s)  first A=%02x B=%02x\n", lo, hi, cnt, a->b[i].d[lo], y->d[lo]);
+                    fprintf(out, "    +%05x..+%05x  %u byte(s)  first A=%02x B=%02x%s\n", lo, hi, cnt, a->b[i].d[lo], y->d[lo], field_label(names, a->b[i].name, lo, a->b[i].d, y->d, m, lbl, sizeof lbl));
                     shown++; k = hi + 1;
                 }
             } else
             for (uint32_t k = 0; k < a->b[i].len && k < y->len && shown < show; k++)
-                if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x%s\n", k, a->b[i].d[k], y->d[k], field_label(names, a->b[i].name, k, lbl, sizeof lbl)); shown++; }
+                if (a->b[i].d[k] != y->d[k] && !ignored(o, a->b[i].name, k)) { fprintf(out, "    +%04x  A=%02x  B=%02x%s\n", k, a->b[i].d[k], y->d[k], field_label(names, a->b[i].name, k, a->b[i].d, y->d, a->b[i].len < y->len ? a->b[i].len : y->len, lbl, sizeof lbl)); shown++; }
             if (!strcmp(a->b[i].name, "events")) explain_events(out, &a->b[i], y);
             if (!strcmp(a->b[i].name, "satclock")) explain_satclock(out, o, &a->b[i], y);
             if (!strcmp(a->b[i].name, "vdp2reg")) explain_vdp2(out, o, &a->b[i], y);

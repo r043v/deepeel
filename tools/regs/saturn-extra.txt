@@ -1,0 +1,80 @@
+# hand-kept typed contents of the other Saturn register windows (SCU, SMPC, VDP1); offsets from the Sega manuals, as in the m0boy runtime
+#base	scu	0x25fe0000
+#base	smpc	0x20100000
+#base	vdp1reg	0x25d00000
+#type	scu32	4
+#type	scu_int	4
+#f	VBLANK_IN	0	4	0	1	notice
+#f	VBLANK_OUT	0	4	1	1	notice
+#f	HBLANK_IN	0	4	2	1	notice
+#f	TIMER0	0	4	3	1	notice
+#f	TIMER1	0	4	4	1	notice
+#f	DSP_END	0	4	5	1	info
+#f	SOUND_REQ	0	4	6	1	notice
+#f	SMPC	0	4	7	1	notice
+#f	PAD	0	4	8	1	info
+#f	DMA2_END	0	4	9	1	notice
+#f	DMA1_END	0	4	10	1	notice
+#f	DMA0_END	0	4	11	1	notice
+#f	DMA_ILLEGAL	0	4	12	1	warn
+#f	SPRITE_END	0	4	13	1	notice
+#f	EXT	0	4	16	16	info
+#at	scu	0x00	D0R	scu32	1	0	cfg
+#at	scu	0x04	D0W	scu32	1	0	cfg
+#at	scu	0x08	D0C	scu32	1	0	cfg
+#at	scu	0x0c	D0AD	scu32	1	0	cfg
+#at	scu	0x10	D0EN	scu32	1	0	cfg
+#at	scu	0x14	D0MD	scu32	1	0	cfg
+#at	scu	0x20	D1R	scu32	1	0	cfg
+#at	scu	0x24	D1W	scu32	1	0	cfg
+#at	scu	0x28	D1C	scu32	1	0	cfg
+#at	scu	0x2c	D1AD	scu32	1	0	cfg
+#at	scu	0x30	D1EN	scu32	1	0	cfg
+#at	scu	0x34	D1MD	scu32	1	0	cfg
+#at	scu	0x40	D2R	scu32	1	0	cfg
+#at	scu	0x44	D2W	scu32	1	0	cfg
+#at	scu	0x48	D2C	scu32	1	0	cfg
+#at	scu	0x4c	D2AD	scu32	1	0	cfg
+#at	scu	0x50	D2EN	scu32	1	0	cfg
+#at	scu	0x54	D2MD	scu32	1	0	cfg
+#at	scu	0x60	DSTP	scu32	1	0	cfg
+#at	scu	0x70	DSTA	scu32	1	0	vol
+#at	scu	0x80	PPAF	scu32	1	0	cfg
+#at	scu	0x90	T0C	scu32	1	0	cfg
+#at	scu	0x94	T1S	scu32	1	0	cfg
+#at	scu	0x98	T1MD	scu32	1	0	cfg
+#at	scu	0xa0	IMS	scu_int	1	0	cfg
+#at	scu	0xa4	IST	scu_int	1	0	vol
+#at	scu	0xa8	AIACK	scu32	1	0	cfg
+#at	scu	0xb0	ASR0	scu32	1	0	cfg
+#at	scu	0xb4	ASR1	scu32	1	0	cfg
+#at	scu	0xb8	AREF	scu32	1	0	cfg
+#at	scu	0xc4	RSEL	scu32	1	0	cfg
+#at	scu	0xc8	VER	scu32	1	0	ro
+#type	smpc_byte	1
+#at	smpc	0x01	IREG	smpc_byte	7	2	cfg
+#at	smpc	0x1f	COMREG	smpc_byte	1	0	cfg
+#at	smpc	0x21	OREG	smpc_byte	32	2	vol
+#at	smpc	0x61	SR	smpc_byte	1	0	vol
+#at	smpc	0x63	SF	smpc_byte	1	0	vol
+#at	smpc	0x75	PDR1	smpc_byte	1	0	vol
+#at	smpc	0x77	PDR2	smpc_byte	1	0	vol
+#at	smpc	0x79	DDR1	smpc_byte	1	0	cfg
+#at	smpc	0x7b	DDR2	smpc_byte	1	0	cfg
+#at	smpc	0x7d	IOSEL	smpc_byte	1	0	cfg
+#at	smpc	0x7f	EXLE	smpc_byte	1	0	cfg
+#type	vdp1_reg	2
+#type	vdp1_edsr	2
+#f	BEF	0	2	0	1	info
+#f	CEF	0	2	1	1	info
+#at	vdp1reg	0x00	TVMR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x02	FBCR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x04	PTMR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x06	EWDR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x08	EWLR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x0a	EWRR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x0c	ENDR	vdp1_reg	1	0	cfg
+#at	vdp1reg	0x10	EDSR	vdp1_edsr	1	0	vol
+#at	vdp1reg	0x12	LOPR	vdp1_reg	1	0	vol
+#at	vdp1reg	0x14	COPR	vdp1_reg	1	0	vol
+#at	vdp1reg	0x16	MODR	vdp1_reg	1	0	ro
