@@ -3,6 +3,7 @@
 #include "compat/proc.h"
 #endif
 #include "refpipe.h"
+#include "typemap.h"
 #include "dputil.h"
 #include "desync.h"
 #include "screencmp.h"
@@ -72,12 +73,13 @@ static int wait_producer(Pipe *p, int *code) {   // 1 when it ended with `code`
 }
 
 int dp_desync_ingest(int argc, char **argv) {
-    const char *pipe_path = NULL, *out = NULL, *feed_path = NULL, *screen_as = NULL; long first = 1, last = 0; double timeout = 300; int aligned = 0, cmd = -1;
+    const char *pipe_path = NULL, *out = NULL, *feed_path = NULL, *screen_as = NULL, *platform = NULL; long first = 1, last = 0; double timeout = 300; int aligned = 0, cmd = -1;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--")) { cmd = i + 1; break; }
         if (!strcmp(argv[i], "--first") && i + 1 < argc) first = atol(argv[++i]);
         else if (!strcmp(argv[i], "--last") && i + 1 < argc) last = atol(argv[++i]);
         else if (!strcmp(argv[i], "--feed") && i + 1 < argc) feed_path = argv[++i];
+        else if (!strcmp(argv[i], "--platform") && i + 1 < argc) platform = argv[++i];
         else if (!strcmp(argv[i], "--screen-as") && i + 1 < argc) screen_as = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) timeout = atof(argv[++i]);
         else if (!strcmp(argv[i], "--aligned")) aligned = 1;
@@ -85,7 +87,7 @@ int dp_desync_ingest(int argc, char **argv) {
         else if (!out) out = argv[i];
         else { fprintf(stderr, "ingest: unexpected %s\n", argv[i]); return 2; }
     }
-    if (!pipe_path || !out) { fprintf(stderr, "usage: deepeel desync ingest PIPE OUT.dsy [--first N] [--last N] [--feed FEED] [--aligned] [--screen-as NAME] [--timeout S] [-- PRODUCER ARGS...]\n"); return 2; }
+    if (!pipe_path || !out) { fprintf(stderr, "usage: deepeel desync ingest PIPE OUT.dsy [--first N] [--last N] [--feed FEED] [--aligned] [--screen-as NAME] [--platform NAME] [--timeout S] [-- PRODUCER ARGS...]\n"); return 2; }
 #ifdef _WIN32
     char endpoint[128];
     if (strncmp(pipe_path, "\\\\.\\pipe\\", 9)) {
@@ -107,6 +109,10 @@ int dp_desync_ingest(int argc, char **argv) {
     DpScrWriter *scr = dp_scr_open_env();
     const int nodsy = !strcmp(out, "-");   // feed/screen only: no DSY record
     DpDsyWriter w = {0}; if (!nodsy && !dp_dsy_open_ex(&w, out, aligned, dp_dsy_env_interval())) { fprintf(stderr, "ingest: cannot create %s\n", out); return 2; }
+    if (!nodsy && platform && w.v4) {   // a self-describing header: the producer and the platform's typed register layout (typemap.h), as a deepeel capture carries
+        char *mb = NULL; size_t ms = 0; FILE *mf = open_memstream(&mb, &ms);
+        if (mf) { fprintf(mf, "producer=reference\nplatform=%s\n", platform); const char *t = dp_platform_types(platform); if (t) fputs(t, mf); fclose(mf); w.meta = mb; w.metalen = (uint32_t)ms; }
+    }
     if (!nodsy) dp_dsy_async_start(&w);
     int prc = -1;
     if (cmd >= 0 && cmd < argc) {

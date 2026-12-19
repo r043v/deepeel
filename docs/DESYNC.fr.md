@@ -1639,3 +1639,13 @@ plateforme à partir de son nom. Limite : `explain_vdp2` (noms de registres cod�
 Le flight recorder garde un anneau d'états machine complets en RAM (un par trame, borné par `--flight-mb`) et un état disque tous les
 `--flight-disk-every` trames (1000 par défaut) ; à la première divergence d'écran le paquet `diverge-f<N>/snapshots/f<M>.state` contient tout l'anneau.
 L'autopsie affiche maintenant la ligne `reload:` (plage des états, écart avant la divergence, commande `--from-state`) : le rejeu part de la trame M, pas de 0.
+
+## Niveaux de capture, bloc `image` et hook Saturnus (2026-12-19)
+
+- Les registres et CPU Saturn (`vdp2reg`, `vdp1reg`, `scu`, `cdreg`, `sh2`, `sh2s`) sont au niveau **debug** : une session `desync run` Saturn sans `--capture`
+  ne capture que le tier général (`#notice` : wram, lram, vram, cram, vdp1). Un dump de divergence (bundle du flight recorder) garde tous les domaines.
+- Le bloc `image` (215 Ko par trame, 60 % d'une capture NiGHTS) double l'enregistrement d'écran `.scr` : il n'est écrit que si une règle `--capture` le nomme ou `*`.
+- `desync ingest --platform NOM` écrit dans l'en-tête DSY4 la plateforme et la table de types (le watch la passe) ; `desync hashdiff --domain a,b` accepte les listes.
+- L'oracle Saturnus local (`output/nights/satref.cpp`, non suivi) émet maintenant `vdp2reg` (accesseur `ref_vdp2_rawregs` dans `vdp2.cpp`, registres tels
+  qu'écrits en dernier ; TVSTAT/HCNT/VCNT y sont figés : les ignorer avec `--ignore vdp2reg:4-b`). SCU, SMPC et VDP1reg restent à brancher.
+- Première mesure : NiGHTS, trame 491, Saturnus a `TVMD.DISP=1` et `BGON` bit 0 une trame avant nous (l'affichage s'allume une trame plus tôt) : origine du pic de 495.

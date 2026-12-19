@@ -326,6 +326,12 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame);
     sv_set(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
     if (a->capture) sv_set(&s->settings, "DEEPEEL_DSY_DOMAINS", a->capture);
+    // The default capture of a Saturn session is the general tier (#notice: the memories); the registers, CPUs, logs and the picture are
+    // the debug tier a divergence dumps in full (the flight bundle's state.dsy holds every domain) or a --capture rule asks for.
+    const int sat = streq(a->platform, "saturn");
+    if (sat && !a->capture && !a->watch) sv_set(&s->settings, "DEEPEEL_DSY_DOMAINS", "#notice");
+    // The picture block ("image", 215 KB a frame, 60 % of a NiGHTS capture) duplicates the .scr screen record: only a rule naming it (or *) captures it.
+    if (sat && !(a->capture && (strstr(a->capture, "image") || strchr(a->capture, '*')))) sv_add(&s->command, "--dsy-no-image");
     screen_env(a, stream, &s->settings);
     if (a->state_every && !a->save_states.n) sv_set(&s->settings, "DEEPEEL_HISTORY_DUMP_MAX", "50000");
     if (caps(a->platform)->apu && stream && a->apu_trace) { char *t = du_with_suffix(stream, ".apu"); sv_set(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }

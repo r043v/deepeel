@@ -275,7 +275,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         char *pipe = du_fmt("%s/deepeel-ref-%ld.pipe", run && *run ? run : "/tmp", (long)getpid());
         sv_add(&r.argv, self2 ? self2 : "deepeel"); sv_add(&r.argv, "desync"); sv_add(&r.argv, "ingest");
         sv_add(&r.argv, pipe); sv_add(&r.argv, getenv("DEEPEEL_SAT_NO_DSY") ? "-" : dsy1);
-        sv_add(&r.argv, "--aligned"); sv_add(&r.argv, "--timeout"); sv_add(&r.argv, "86400");   // a paused window stalls the producer
+        sv_add(&r.argv, "--aligned"); sv_add(&r.argv, "--platform"); sv_add(&r.argv, b->system); sv_add(&r.argv, "--timeout"); sv_add(&r.argv, "86400");   // a paused window stalls the producer
         sv_add(&r.argv, "--"); sv_add(&r.argv, "/bin/sh"); sv_add(&r.argv, "-c"); sv_add(&r.argv, b->reference_cmd);
         sv_addf(&r.env, "DEEPEEL_REF_FEED=%s", feed);
         sv_addf(&r.env, "DEEPEEL_SAT_MASKS=%s", masks);

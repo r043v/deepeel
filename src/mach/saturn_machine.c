@@ -811,10 +811,10 @@ static void sat_sh2(DpDomainMap *map, const char *name, const SaturnCpu *c)
 static const DpDmTag g_sat_tags[] = {
     { "wram", "mem,cpu", DP_LV_WARN },     { "lram", "mem,cpu", DP_LV_WARN },
     { "vram", "video,mem", DP_LV_NOTICE }, { "cram", "video", DP_LV_NOTICE },   { "vdp1", "video,mem", DP_LV_NOTICE },
-    { "vdp2reg", "video,reg", DP_LV_NOTICE }, { "vdp1reg", "video,reg", DP_LV_NOTICE },
-    { "scu", "irq,dma,reg", DP_LV_NOTICE }, { "cdreg", "cd,reg", DP_LV_NOTICE }, { "cdlog", "cd,log", DP_LV_NOTICE },
+    { "vdp2reg", "video,reg", DP_LV_DEBUG }, { "vdp1reg", "video,reg", DP_LV_DEBUG },
+    { "scu", "irq,dma,reg", DP_LV_DEBUG }, { "cdreg", "cd,reg", DP_LV_DEBUG }, { "cdlog", "cd,log", DP_LV_NOTICE },
     { "irqlog", "irq,log", DP_LV_NOTICE }, { "dmalog", "dma,log", DP_LV_NOTICE },
-    { "sh2", "cpu", DP_LV_NOTICE }, { "sh2s", "cpu", DP_LV_INFO },
+    { "sh2", "cpu", DP_LV_DEBUG }, { "sh2s", "cpu", DP_LV_DEBUG },
     { "sound", "sound,mem", DP_LV_INFO }, { "scsp", "sound,reg", DP_LV_INFO }, { "irqlog68", "sound,irq,log", DP_LV_INFO },
     { "smpc", "io,reg", DP_LV_INFO }, { "onchip", "cpu,reg", DP_LV_INFO }, { "onchips", "cpu,reg", DP_LV_INFO },
     { "smpcrtc", "io,time", DP_LV_DEBUG }, { "smpcmem", "io", DP_LV_DEBUG }, { "backup", "io,mem", DP_LV_DEBUG }, { "satclock", "time,cpu", DP_LV_DEBUG },

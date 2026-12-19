@@ -57,7 +57,7 @@ typedef struct { char name[DSY_NAME_MAX]; int differing; uint32_t since, last; u
 int dp_desync_hashdiff(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL; const char *only[16]; int nonly = 0; unsigned maxlines = 60;
     for (int i = 0; i < argc; i++) {
-        if (!strcmp(argv[i], "--domain") && i + 1 < argc && nonly < 16) only[nonly++] = argv[++i];
+        if (!strcmp(argv[i], "--domain") && i + 1 < argc) { for (char *t = strtok(argv[++i], ","); t && nonly < 16; t = strtok(NULL, ",")) only[nonly++] = t; }   // NAME or NAME,NAME
         else if (!strcmp(argv[i], "--lines") && i + 1 < argc) maxlines = (unsigned)atoi(argv[++i]);
         else if (!pa) pa = argv[i]; else if (!pb) pb = argv[i];
     }
