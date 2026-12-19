@@ -8177,3 +8177,21 @@ Essai négatif : journal `memw` de `060fcc40:40` (zone pointée par r12/r13 pend
 de vol (code de recouvrement). Prochaine étape : trace au cycle avec adresses de lecture (ou journal `memr`, à déclarer dans
 `evlog_saturn.h`) sur la boucle `06004bde..be2` pour obtenir l'adresse et la valeur du drapeau qui libère le pas de 8513 chez nous
 et pas chez Saturnus. Le watch de comparaison VDP1 n'a rien révélé : les écritures `05d0xxxx` (TVMR/FBCR/PTMR) ont la même cadence des deux côtés.
+
+### Le pas supplémentaire de 8513 : décision prise sur un compteur r7 (2026-12-19)
+
+Traces au cycle `ct8513` (nôtre 8512:8514, Saturnus 8513:8515, étiquette de Saturnus = la nôtre + 1) :
+
+- Au premier branchement de la trame 8513 (nôtre), le vecteur d'IRQ SCU mène à `06004e60` (gestionnaire « lourd », 10 195 branchements
+  dont la boucle écrivain `0600ca3a`) alors que Saturnus, à la trame équivalente (8514), mène à `06004afa` (gestionnaire léger, 1 091
+  branchements). Saturnus ne ré-exécute ce gestionnaire lourd qu'une trame plus tard (8515 = notre 8514).
+- Dans le gestionnaire lourd de la trame précédente (nôtre 8512, Saturnus 8513), la décision se prend à `0602ec24..ec28` (nôtre) /
+  `0602ec26..ec2e` (Saturnus) : une routine décrémente `r7` (`dt r7`) et, selon le test, revient au gestionnaire lourd (`6004bae`,
+  nous) ou continue vers `0600e4f8` (Saturnus). Nous arrivons avec **r7 = 2 et Saturnus avec r7 = 1** : la décrémentation fait 1 chez
+  nous (T=0, le pas relance) et 0 chez Saturnus (T=1, le pas se termine).
+- r7 est un registre callee-saved du contexte principal, restauré depuis la pile à `06004e54` : il vaut déjà 5 chez nous contre 4
+  chez Saturnus dans la boucle d'attente de la trame 8509/8510. L'écart de 1 est donc porté par l'état du jeu depuis au moins
+  quatre trames : c'est un compteur de trames / de pas dont la valeur initiale ou la dernière réinitialisation diffère d'une unité.
+- Hypothèse la plus probable : r7 est chargé avec le nombre de VBlanks écoulés pendant le pas précédent (mesure de la durée du pas) ;
+  un pas qui dépasse la période d'une trame chez Saturnus (0,7 % de cycles en plus) donne une valeur plus grande et décale la suite d'une
+  trame. À vérifier en suivant r7 (valeur chargée, adresse source) sur la trace de la trame 8506-8509 des deux côtés.
