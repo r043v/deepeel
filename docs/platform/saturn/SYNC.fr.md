@@ -7855,3 +7855,10 @@ copions 0x100 octets (8 commandes) de moins dans le premier bloc, de 8306 à 830
 égales sur les 95 premières paires : le jeu fait le même travail, l'état de jeu qui répartit les objets entre les deux listes diffère (transitoirement). Les octets de pile
 `wram+0x1db0…` qui diffèrent à 8520 sont des adresses de retour (0x061d…) : de la phase, pas de la donnée. Suite : trouver la variable de répartition (relire les
 écritures dans `060dc000`/`060e2000` au pc `06004dae`) et la date de sa première différence (avant 8300).
+
+## 2026-12-19 — NiGHTS 8369 : journal memw de la copie CD
+
+Journal `memw` (lram `0x0029f800..0x0029fe00`, trames 8360-8372) : la copie est faite par le CPU (boucle d'octets, `pc=0600722a`), pas par un DMA ; sa cadence est identique
+des deux côtés (1408 écritures, ~36 ticks chacune). La différence est le moment de départ : chez nous, la séquence CD `0x52/0x53/0x61/0x06/0x62` démarre avant le VBlank-IN
+et un VBlank coupe la copie (172 k ticks d'interruption) ; chez Saturnus elle démarre après le VBlank-OUT et la fin de dessin VDP1 et la copie passe d'un bloc (80 882 ticks).
+Le secteur CD est donc prêt plus tôt chez nous (hypothèse à prouver : comparer l'instant de disponibilité du secteur, `cdb.cpp` `DriveCounter` contre `saturn_cd.c` `pace_acc`).

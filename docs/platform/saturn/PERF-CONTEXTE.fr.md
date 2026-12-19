@@ -171,3 +171,9 @@ dominant est l'interprétation SH-2 (`step_inner` 15,1 %, `bus_access` 9,3 %, `s
 évitées par `line_of`). **Piste (non faite, à valider par un A/B après le run, jamais pendant)** : calculer ces trois registres à la lecture du VDP2 à partir de
 `cycles + owed` au lieu de les entretenir à chaque vidage ; ils sont déjà marqués volatils dans le typemap. Autres pistes : regrouper `saturn_snd_tick` (68k) sur
 l'échéance du prochain évènement, éviter `hw_probe` quand aucune sonde n'est armée.
+
+## Essai : garde sur HCNT/VCNT/TVSTAT (2026-12-19, annulé)
+
+Banc : `deepeel saturn explore … --replay-only --dsy2` sur 2500 trames NiGHTS (observation de l'outil), référence 91 s deux fois, DSY `394b9234bfcffa69`.
+Avec une garde qui saute la réécriture des trois registres tant que le point (4 cycles) et la ligne ne changent pas : DSY identique, mais 100 s puis 94 s,
+donc aucun gain mesurable (le coût de `saturn_devices_tick` n'est pas là). Code retiré. Reste à tenter : regrouper les ticks jusqu'au prochain évènement dû.
