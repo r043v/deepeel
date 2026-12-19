@@ -160,3 +160,14 @@ Mesure A/B (1500 trames, `desync run` sans référence, deux passes chacune) : 5
 56,6 s et 56,8 s, soit environ 1,5 %. Le DSY3 `m0boy.dsy` est identique octet pour octet
 (`b0f9202d9e5a8fe5` en tête de SHA-1) : aucun effet sur la synchro. Le gain reste modeste ; le coût
 dominant est l'interprétation SH-2 (`step_inner` 15,1 %, `bus_access` 9,3 %, `sequential` 5,9 %).
+
+## Profil du watch en cours (2026-12-19, `perf record -p` du processus d'exploration, 20 s, observation de l'outil)
+
+`step_inner` 19,5 %, `saturn_devices_tick` 12,9 %, `sequential` 7,1 %, `slave_catch_up_run` 4,9 %, `read_bus` 4,2 %, **`hw_probe` 2,7 %**,
+`cache_read` 2,6 %, `cd_advance_events` 2,6 %, `saturn_cd_advance` 2,5 %, `fetch` 2,5 %, `saturn_snd_tick` 1,7 %, libc (`memcpy`/`memcmp`) ≈ 7 %,
+`saturn_poke_state` 1,7 %, LZ4 2,3 %, `dsy_encode` 1,7 %. Les 7 % de libc, `hw_probe` et `saturn_poke_state` sont du surcoût du watch/de l'observation, pas du SH-2.
+
+`saturn_devices_tick` est plat (aucune ligne au-dessus de 6 %) ; à chaque vidage il réécrit HCNT, VCNT et TVSTAT (`vdp2reg_set` ×5, `saturn_is_pal`, divisions
+évitées par `line_of`). **Piste (non faite, à valider par un A/B après le run, jamais pendant)** : calculer ces trois registres à la lecture du VDP2 à partir de
+`cycles + owed` au lieu de les entretenir à chaque vidage ; ils sont déjà marqués volatils dans le typemap. Autres pistes : regrouper `saturn_snd_tick` (68k) sur
+l'échéance du prochain évènement, éviter `hw_probe` quand aucune sonde n'est armée.
