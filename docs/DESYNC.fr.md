@@ -4,7 +4,7 @@
 ## Comparer les couches Saturn à une image de référence
 
 Pendant le rejeu, définir `DEEPEEL_SAT_DSY_VDP1_FB=1` et enregistrer avec
-`--dsy-run capture.dsy`. On peut préciser `--dsy-no-image`. La commande
+`--dsy capture.dsy`. On peut préciser `--dsy-no-image`. La commande
 relit `vdp1display`, `vdp2reg`, `vram` et `cram` pour recomposer toute la
 largeur vidéo, y compris les colonnes au-delà de 319. Elle utilise le
 tampon publié, sans exécuter la liste de commandes suivante.
@@ -51,7 +51,7 @@ masques vides). Cette recherche exacte parcourt toutes les paires de
 pixels non noirs. La réserver aux silhouettes sur fond noir.
 La commande réussit si les mesures aboutissent, même en cas d’écart.
 
-## Format DSY standard (DSY3)
+## Format DSY standard (DSY4)
 
 Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/core/desync.c`) et un lecteur (`dsy_next`,
 `src/core/dsy_reader.c`) ; tous les cœurs écrivent par `dp_dsy_capture`, qui lit les crochets génériques de
@@ -64,15 +64,15 @@ Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/core/desync.
 
 Une nouvelle plateforme n'a qu'à déclarer ses `domains` (et `events`) : aucun code DSY à écrire.
 
-Disposition : `DSY3`, un octet « aligné » (captures sur le bord d'instruction, ex-DSY2), un entier `interval`.
-Tous les `interval` enregistrements (`DEEPEEL_DSY_SNAP`, défaut 240), chaque bloc est écrit complet ; entre deux,
-un bloc est la liste des plages d'octets modifiées depuis l'enregistrement précédent. `DEEPEEL_DSY_SNAP=1` écrit
-un enregistrement complet à chaque trame (toujours `DSY3`). Plus aucun écrivain ne produit `DSY1`/`DSY2` : le lecteur
-ne les accepte que comme format d'import (captures externes anciennes), à convertir avec `desync pack`. Le lecteur reconstruit toujours les blocs complets : comparateurs et
-inspecteurs ne voient pas la différence. Mesure : 20 trames Saturn, 52,5 Mo → 7,9 Mo (`--snap 8`).
+DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés) ; sa disposition est dans `docs/DSY4.fr.md`. Un octet « aligné » distingue
+la capture sur les trames du film (`--dsy FILE`) de la capture libre (`--dsy-free FILE`) ; tous les `interval` enregistrements
+(`DEEPEEL_DSY_SNAP`, défaut 240) chaque bloc est complet, entre deux ce sont des pages XOR de 256 octets ; `DEEPEEL_DSY_SNAP=1` écrit
+un enregistrement complet à chaque trame. Le lecteur reconstruit toujours les blocs complets : comparateurs et inspecteurs ne voient
+pas la différence.
 
-`deepeel desync pack ENTRÉE SORTIE [--snap N] [--aligned]` réécrit n'importe quelle capture (DSY1, DSY2, DSY3, y
-compris celles des outils Lua/C#/Python des émulateurs de référence) dans cette disposition.
+`deepeel desync pack ENTRÉE SORTIE [--snap N] [--aligned]` re-découpe une capture DSY4 (autre intervalle d'instantané).
+Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un flux **DRP1** (`refpipe.h`, `tools/drp_out.h`) ;
+`deepeel desync ingest FLUX OUT.dsy --aligned` le convertit (le FLUX peut être un tube ou un fichier ordinaire).
 
 ## Journaux ordonnés, `--ranges` et `--baseline`
 
@@ -126,9 +126,9 @@ compris celles des outils Lua/C#/Python des émulateurs de référence) dans cet
   haute, avant exécution. Les mots de pile peuvent contenir des données.
   Une instruction en créneau de retard exécutée dans le pas de la branche
   ne déclenche pas de relevé distinct.
-- **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy3 TRAME SORTIE.ppm
+- **Domaine vidéo `image`** : un bloc RGB888 (Saturn : 320x224) par trame. `deepeel desync image A.dsy TRAME SORTIE.ppm
   [--width W --height H]` extrait une trame ; `TRAME` peut être une plage `DEBUT-FIN[:PAS]` et `SORTIE` un motif contenant un `%u`
-  (`deepeel desync image a.dsy3 700-4500:2 'dir/%u.ppm'`, 1150 trames en 2 s). Les deux exécutions ne sont pas à la même trame
+  (`deepeel desync image a.dsy 700-4500:2 'dir/%u.ppm'`, 1150 trames en 2 s). Les deux exécutions ne sont pas à la même trame
   (le BIOS HLE saute le démarrage) : on extrait une plage de chaque côté et on apparie chaque trame à la plus proche de
   l'autre capture pour mesurer le décalage local et sa dérive.
 
@@ -237,7 +237,7 @@ pilotes, les formats de capture et les critères de sortie de chaque jalon.
 
 ## Premiers flux synchronisés
 
-Le moteur de rejeu commun écrit les captures avec `--dsy2 FILE`. Le repère
+Le moteur de rejeu commun écrit les captures avec `--dsy FILE`. Le repère
 est le nombre de trames terminées du film, numérotées à partir de 1. La
 capture intervient avant l'application des entrées de la trame suivante.
 Les commandes de plateforme qui passent par `DpMachine` et chargent un
@@ -250,12 +250,12 @@ et, selon la cartouche, la SRAM, l'I-RAM et la BW-RAM du SA-1.
 Pour brancher un nouveau cœur ou vérifier son déterminisme sans film,
 `--dsy-boot N FILE` capture N trames avec les commandes au neutre. Cette
 commande utilise les primitives de trame et d'exécution de `DpMachine`
-et le même export de domaines. En mode TAS, `--dsy2` vérifie que
+et le même export de domaines. En mode TAS, `--dsy` vérifie que
 `tasdb` peut identifier l'émulateur source avant le rejeu.
 
 ```sh
 DEEPEEL_DSY_FRAMES=180 deepeel snes explore jeu.sfc --tas film.lsmv \
-  --replay-only --dsy2 candidat.dsy
+  --replay-only --dsy candidat.dsy
 deepeel desync inspect --json temoin.dsy candidat.dsy autre.dsy
 deepeel nes explore jeu.nes --dsy-boot 10 boot.dsy
 ```
@@ -275,7 +275,7 @@ deepeel desync run --boot --platform snes --rom jeu.sfc \
 ```
 
 `DEEPEEL_DSY_FROM` et `DEEPEEL_DSY_FRAMES` bornent la fenêtre de capture.
-Un flux externe en `DSY1`/`DSY2` (import seulement) se convertit avec `desync pack`.
+Un flux externe DRP1 (hook, patch d'émulateur) se convertit avec `desync ingest`.
 Pour produire un flux externe, le pilote doit capturer au même bord
 de trame, avec les mêmes noms, tailles et dispositions de domaines.
 `inspect` compare chaque candidat au premier flux et s'arrête à son
@@ -284,7 +284,7 @@ suite de repères consécutifs. Le code de sortie est 0 si les domaines
 capturés concordent, 1 si des octets diffèrent, 2 si la comparaison est
 incomplète ou invalide. Avec `--json`, les numéros de flux sont les indices
 d'arguments à partir de zéro, et le repère 0 indique une capture absente.
-Les anciens fichiers DSY1/DSY2 restent lisibles (import) via `deepeel desync A.dsy B.dsy`.
+Seules les captures DSY4 sont lues : `deepeel desync A.dsy B.dsy`.
 
 Les options existantes `--save-frames` et `--save-dir` permettent de
 capturer les états natifs m0boy au même point du rejeu. Le calage
@@ -617,7 +617,7 @@ deepeel desync watch --platform saturn --rom DISQUE.cue --movie FILM.bk2 \
   --reference-producer ./satref
 # puis capturer m0boy sur les mêmes domaines et comparer
 DEEPEEL_DSY_DOMAINS=wram,lram,vram,cram,vdp1,sound deepeel saturn explore DISQUE.cue \
-  --bios BIOS.bin --tas FILM.bk2 --dsy-run m0.dsy --dsy-no-image --dsy-frames 1500
+  --bios BIOS.bin --tas FILM.bk2 --dsy m0.dsy --dsy-no-image --dsy-frames 1500
 deepeel desync /chemin/captures/watch_saturn.satref.dsy m0.dsy --baseline
 ```
 
@@ -713,7 +713,7 @@ d'instruction — et quelques octets internes du SPC700 en ARAM
 (`$01`, `$43`, `$51`, `$F2`/`$F3`, `$FD`/`$FE`), qui grandissent quand la
 musique démarre vers la trame 58.
 
-L'outil `output/port-trace/dsydiff.py` compare deux flux DSY2 et liste
+`deepeel desync A.dsy B.dsy` (ou `hashdiff`) compare deux captures DSY4 et liste
 chaque trame divergente avec le décompte et le premier décalage par
 domaine. Les sorties de référence sont dans `output/desync-859m-62/`.
 
@@ -1584,8 +1584,8 @@ d'événements portent `class=` et `level=` pour que `evdiff` filtre de la même
 
 ## DSY4 (2026-12-19) — référence complète : `docs/DSY4.fr.md`
 
-DSY4 est le format écrit par défaut (`DEEPEEL_DSY_FORMAT=3` revient à DSY3 ; les deux se lisent partout, `desync pack` convertit).
-Les consommateurs voient les mêmes blocs reconstruits : DSY4 est un raffinement de DSY3 (instantanés réguliers + différences).
+DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés du lecteur, de l'écrivain et des outils ; `desync pack` re-découpe une capture DSY4 : `--snap N --aligned`).
+Options de capture unifiées : `--dsy FILE` (aligné sur les trames du film ; sur `saturn explore`, capture machine, ancien `--dsy-run`), `--dsy-free FILE` (frontière libre, ancien `--dsy` nu), `--dsy-boot FRAMES FILE`. `--dsy2` et `--dsy-run` n'existent plus.
 
 | Faiblesse de DSY3 | Réponse DSY4 |
 |---|---|

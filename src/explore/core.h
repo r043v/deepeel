@@ -135,7 +135,7 @@ typedef struct DpCoreConfig {
     const char *dsy_path;       /* Unshifted TAS replay frame stream. */
     const char *dsy_rom, *dsy_movie;  // TASVideos lookup inputs, owned by the command.
     uint32_t dsy_boot_frames;  // --dsy-boot: neutral-input capture.
-    int dsy_aligned;           /* --dsy2: completed movie frame boundary, before the next input. */
+    int dsy_aligned;           /* --dsy (0: --dsy-free): completed movie frame boundary, before the next input. */
     int no_tas_jitter;          /* 1: replay the movie unshifted only (no +-1..3 frame shifts) */
     int no_irq_jitter;          /* technique 9: only the 1-instruction IRQ delay, no 2..3 */       // 1: ignore DpPlatformHooks.event_probe (technique 2)
     int no_decompress;         // 1: do not look for decompressors (technique 6)

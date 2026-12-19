@@ -28,7 +28,7 @@ comportement, puis gagner du temps CPU.
 - Film : `build-saturn/tasdb/movies/2052/4236M/ezgames69v3-clockworkknight.bk2`
   (50 667 trames, BizHawk 2.4.2, 460 trames BIOS sautées en HLE)
 - Commande de base (sans son) :
-  `SDL_AUDIODRIVER=dummy DEEPEEL_SATURN_TIMING=1 DEEPEEL_NO_PACE=1 build/deepeel saturn explore CUE --tas BK2 --dsy-run OUT.dsy3 --dsy-frames N --dsy-no-image`
+  `SDL_AUDIODRIVER=dummy DEEPEEL_SATURN_TIMING=1 DEEPEEL_NO_PACE=1 build/deepeel saturn explore CUE --tas BK2 --dsy OUT.dsy3 --dsy-frames N --dsy-no-image`
 
 ## Journal
 
@@ -55,7 +55,7 @@ comportement, puis gagner du temps CPU.
 
 - Mesure 3 : vrai BIOS US 1.00a (`--bios`) au lieu du HLE, trames 0-3000 :
   10,2 ms d'émulation + 1,2 ms de sortie, même vitesse que le HLE.
-- Retour utilisateur : mes lancements (`explore --dsy-run`, boucle de rejeu
+- Retour utilisateur : mes lancements (`explore --dsy`, boucle de rejeu
   CLI) atteignent 1,9× là où leur lancement donne 0,7×. Les mesures ci-dessus
   ne reflètent donc PAS le chemin lent. À mesurer : `saturn play`
   (`dp_saturn_live_frame`, thread d'émulation + présentation), avec le film.
@@ -174,6 +174,6 @@ l'échéance du prochain évènement, éviter `hw_probe` quand aucune sonde n'es
 
 ## Essai : garde sur HCNT/VCNT/TVSTAT (2026-12-19, annulé)
 
-Banc : `deepeel saturn explore … --replay-only --dsy2` sur 2500 trames NiGHTS (observation de l'outil), référence 91 s deux fois, DSY `394b9234bfcffa69`.
+Banc : `deepeel saturn explore … --replay-only --dsy` sur 2500 trames NiGHTS (observation de l'outil), référence 91 s deux fois, DSY `394b9234bfcffa69`.
 Avec une garde qui saute la réécriture des trois registres tant que le point (4 cycles) et la ligne ne changent pas : DSY identique, mais 100 s puis 94 s,
 donc aucun gain mesurable (le coût de `saturn_devices_tick` n'est pas là). Code retiré. Reste à tenter : regrouper les ticks jusqu'au prochain évènement dû.

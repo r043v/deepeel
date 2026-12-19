@@ -1,6 +1,6 @@
 // deepeel desync first | timeline | timing: comparators of the traces and captures a desync session records.
 //   first    first divergence between two timing traces, down to the bus cycle
-//   timeline DSY2 differences across the shared movie frames of two captures
+//   timeline DSY4 differences across the shared movie frames of two captures
 //   timing   event timing differences between two timing traces
 #include <ctype.h>
 #include <math.h>
@@ -219,8 +219,8 @@ static int cap_next(Cap *c, Frame *fr) {
     if (r == 1 && fr->n != (unsigned)c->nwant) { fprintf(stderr, "%s: a requested domain is missing at frame %u\n", c->path, fr->frame); frame_free(fr); return -1; }
     return r;
 }
-static int cap_open(Cap *c, const char *path, const char **want, int nwant, int in_progress, int version) {
-    if (!dsy_open(c, path, version)) return 0;
+static int cap_open(Cap *c, const char *path, const char **want, int nwant, int in_progress, int aligned_only) {
+    if (!dsy_open(c, path, aligned_only)) return 0;
     c->want = want; c->nwant = nwant; c->in_progress = in_progress; c->check_order = 1;
     return 1;
 }
@@ -536,10 +536,9 @@ int dp_desync_timeline(int argc, char **argv) {
     const uint32_t candidate_frame = selected_frame - (uint32_t)shift;
     Cap ca, cb;
     // A selected pair can be compared even when neither capture is movie-aligned.
-    const int version = selected_frame || align_domain ? 0 : '2';
+    const int version = selected_frame || align_domain ? 0 : 1;   // aligned captures only unless a frame or domain alignment is asked
     if (!cap_open(&ca, pa, domains, nd, in_progress, version) ||
         !cap_open(&cb, pb, domains, nd, in_progress, version)) return 2;
-    ca.allow_empty = cb.allow_empty = selected_frame != 0;
     Frame a = {0}, b = {0};
     int ra = cap_next(&ca, &a), rb = cap_next(&cb, &b);
     if (selected_frame) {

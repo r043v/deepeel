@@ -93,7 +93,7 @@ def main():
                    DEEPEEL_SAT_SNAPSHOT_DIR=str(directory))
         with (directory / "log").open("w") as log:
             subprocess.run([args.deepeel, "saturn", "explore", args.iso,
-                            "--dsy-run", os.devnull, "--dsy-no-image",
+                            "--dsy", os.devnull, "--dsy-no-image",
                             "--dsy-pad", pad, "--dsy-frames", str(last + 1)],
                            env=env, stdout=log, stderr=log, check=True)
         for image in frames:

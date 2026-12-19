@@ -1,7 +1,10 @@
 # DSY4 — format de capture de desync
 
-DSY4 est le format écrit par défaut par `deepeel desync` (et par l'ingestion d'un oracle externe, `desync ingest`). Il remplace DSY3
-(`DEEPEEL_DSY_FORMAT=3` le rétablit ; les deux se lisent partout, `deepeel desync pack` convertit). Une capture est une suite
+DSY4 est **le seul format** de capture de `deepeel` (écriture et lecture) : DSY1, DSY2 et DSY3 sont retirés. Il couvre tout ce que
+les anciens faisaient : capture alignée sur les trames du film (`--dsy FILE`) ou libre (`--dsy-free FILE`), intervalle d'instantané
+(y compris 1 = chaque trame complète), domaines choisis, index, diffs, capture intra-trame. Les producteurs externes qui ne peuvent pas
+lier l'écrivain (hooks Lua, patchs d'émulateurs, petits outils) écrivent un flux **DRP1** (`src/core/refpipe.h`, `tools/drp_out.h`) dans
+un tube ou un fichier ordinaire ; `deepeel desync ingest FLUX OUT.dsy --aligned` en fait la capture DSY4. Lecture Python : `tools/dsy4read.py`. Une capture est une suite
 d'**enregistrements** (un par trame, ou par tick pour une capture intra-trame), chacun portant des **blocs** (un par domaine capturé :
 `wram`, `vram`, `vdp2reg`, `sh2`…). Les domaines, leurs classes et leurs niveaux sont déclarés une seule fois par plateforme
 (`docs/DOMAINES.fr.md`, `docs/DESYNC.fr.md`).

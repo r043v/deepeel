@@ -1,4 +1,5 @@
 import struct
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import dsy4
 import subprocess
 import sys
 import tempfile
@@ -43,7 +44,7 @@ def main(exe):
             out = bytearray(b"DSY2")
             for fr, m in enumerate(vals, 1):
                 out += struct.pack("<IH", fr, 1) + bytes([4]) + b"wram" + struct.pack("<I", len(m)) + m
-            path.write_bytes(out)
+            path.write_bytes(dsy4.wrap(bytes(out)))
         z = bytes(16)
         cap(d / "x.dsy", [z] * 8); cap(d / "y.dsy", [z] * 2 + [bytes([1]) + z[1:]] * 4 + [z] * 2)
         r = run(exe, "timeline", str(d / "x.dsy"), str(d / "y.dsy"), "--domain", "wram", "--sustain", "3")

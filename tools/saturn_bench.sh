@@ -8,6 +8,6 @@ tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/satbench.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 start=$(date +%s.%N)
 SDL_AUDIODRIVER=dummy DEEPEEL_DSY_DOMAINS=wram "$bin" saturn explore "$cue" --bios "$bios" ${tas:+--tas "$tas"} \
-    --dsy-run "$tmp/b.dsy" --dsy-frames "$frames" >/dev/null 2>"$tmp/log" || { tail -5 "$tmp/log" >&2; exit 1; }
+    --dsy "$tmp/b.dsy" --dsy-frames "$frames" >/dev/null 2>"$tmp/log" || { tail -5 "$tmp/log" >&2; exit 1; }
 end=$(date +%s.%N)
 echo "$frames frames, $(awk "BEGIN{printf \"%.2f\", $end-$start}") s, md5 $(md5sum < "$tmp/b.dsy" | cut -d' ' -f1)"

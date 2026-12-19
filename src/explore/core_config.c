@@ -149,10 +149,10 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
         c->dsy_path = argv[i + 2];
         return 3;
     }
-    if ((!strcmp(a, "--dsy") || !strcmp(a, "--dsy2")) && i + 1 < argc) {
+    if ((!strcmp(a, "--dsy") || !strcmp(a, "--dsy-free")) && i + 1 < argc) {   // DSY4 capture: --dsy at completed movie frame boundaries, --dsy-free free-running
         c->dsy_path = argv[i + 1];
         c->dsy_boot_frames = 0;
-        c->dsy_aligned = !strcmp(a, "--dsy2");
+        c->dsy_aligned = !strcmp(a, "--dsy");
         return 2;
     }
     if (!strcmp(a, "--no-tas-jitter")) { c->no_tas_jitter = 1; return 1; }

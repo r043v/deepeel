@@ -2,7 +2,6 @@
 #include "dsy_reader.h"
 #include <stdlib.h>
 #include <string.h>
-#include <lz4.h>
 #include <zstd.h>
 
 uint64_t dp_dsy_hash(const void *data, size_t len);   // desync.c: the writer's per-block hash (DSY4 verification)
@@ -38,7 +37,7 @@ out:
     fseek(r->f, r->data_off ? r->data_off : 9, SEEK_SET);   // just after the header
 }
 int dsy_seek(DsyReader *r, uint32_t frame) {
-    if ((!r->idx || !r->nidx) && r->v4 && !r->in_progress && !r->idx_tried) dsy_rebuild_index(r);
+    if ((!r->idx || !r->nidx) && !r->in_progress && !r->idx_tried) dsy_rebuild_index(r);
     if (!r->idx || !r->nidx) return 0;
     unsigned k = 0;
     while (k + 1 < r->nidx && r->idx[k + 1].frame <= frame) k++;
@@ -47,35 +46,21 @@ int dsy_seek(DsyReader *r, uint32_t frame) {
     r->last = 0;
     return 1;
 }
-int dsy_open(DsyReader *r, const char *path, int version) {
+int dsy_open(DsyReader *r, const char *path, int aligned_only) {
     memset(r, 0, sizeof *r);
     r->f = fopen(path, "rb"); r->path = path;
     if (!r->f) { perror(path); return 0; }
     fseek(r->f, 0, SEEK_END); r->size = ftell(r->f); fseek(r->f, 0, SEEK_SET);
-    char m[4];
-    if (!rd(r, m, 4) || memcmp(m, "DSY", 3) || (m[3] < '1' || m[3] > '4') || (version && m[3] != '3' && m[3] != '4' && m[3] != version)) {
-        if (version) fprintf(stderr, "%s: expected DSY%c\n", path, version);
-        else fprintf(stderr, "%s: expected DSY capture\n", path);
-        fclose(r->f); r->f = NULL; return 0;
-    }
-    r->magic = m[3] == '4' ? '3' : m[3]; r->v4 = m[3] == '4';   // DSY4 is a DSY3 refinement for every consumer: same rebuilt blocks
-    if (r->v4) {
-        uint8_t h[9];
-        if (!rd(r, h, 9)) { fprintf(stderr, "%s: truncated DSY4 header\n", path); fclose(r->f); r->f = NULL; return 0; }
-        r->aligned = h[0]; r->interval = le32(h + 1); r->metalen = le32(h + 5);
-        if (r->metalen > (16u << 20) || ftell(r->f) + (long)r->metalen > r->size) { fprintf(stderr, "%s: bad DSY4 header\n", path); fclose(r->f); r->f = NULL; return 0; }
-        r->meta = calloc(1, (size_t)r->metalen + 1);
-        if (!r->meta || (r->metalen && !rd(r, r->meta, r->metalen))) { free(r->meta); r->meta = NULL; fclose(r->f); r->f = NULL; return 0; }
-        r->data_off = ftell(r->f);
-        if (version && (version == '2') != (r->aligned != 0)) { fprintf(stderr, "%s: expected DSY%c\n", path, version); free(r->meta); r->meta = NULL; fclose(r->f); r->f = NULL; return 0; }
-        load_table(r);
-    } else if (m[3] == '3') {
-        uint8_t h[5];
-        if (!rd(r, h, 5)) { fprintf(stderr, "%s: truncated DSY3 header\n", path); fclose(r->f); r->f = NULL; return 0; }
-        r->aligned = h[0]; r->interval = h[1] | h[2] << 8 | h[3] << 16 | (uint32_t)h[4] << 24;
-        if (version && (version == '2') != (r->aligned != 0)) { fprintf(stderr, "%s: expected DSY%c\n", path, version); fclose(r->f); r->f = NULL; return 0; }   // DSY3 stands for DSY1 (free-running) or DSY2 (aligned)
-        load_table(r);
-    }
+    char m[4]; uint8_t h[9];
+    if (!rd(r, m, 4) || memcmp(m, "DSY4", 4)) { fprintf(stderr, "%s: expected a DSY4 capture (the DSY1/2/3 formats are no longer supported)\n", path); fclose(r->f); r->f = NULL; return 0; }
+    if (!rd(r, h, 9)) { fprintf(stderr, "%s: truncated DSY4 header\n", path); fclose(r->f); r->f = NULL; return 0; }
+    r->aligned = h[0]; r->interval = le32(h + 1); r->metalen = le32(h + 5);
+    if (r->metalen > (16u << 20) || ftell(r->f) + (long)r->metalen > r->size) { fprintf(stderr, "%s: bad DSY4 header\n", path); fclose(r->f); r->f = NULL; return 0; }
+    r->meta = calloc(1, (size_t)r->metalen + 1);
+    if (!r->meta || (r->metalen && !rd(r, r->meta, r->metalen))) { free(r->meta); r->meta = NULL; fclose(r->f); r->f = NULL; return 0; }
+    r->data_off = ftell(r->f);
+    if (aligned_only && !r->aligned) { fprintf(stderr, "%s: expected an aligned capture (completed movie frame boundaries)\n", path); free(r->meta); r->meta = NULL; fclose(r->f); r->f = NULL; return 0; }
+    load_table(r);
     return 1;
 }
 void dsy_close(DsyReader *r) { if (r->f) fclose(r->f); r->f = NULL; free(r->meta); r->meta = NULL; free(r->idx); r->idx = NULL; r->nidx = 0; dsy_rec_free(&r->base); }
@@ -115,6 +100,7 @@ static int blk4(DsyReader *r, DsyRec *rec, uint8_t *patched, uint32_t frame) {
         plen = le32(pb); clen = codec ? le32(pb + 4) : plen;
         if (plen > (256u << 20) || clen > (256u << 20) || (kind == 0 && plen != len)) return fail(r, rec, "invalid domain", frame, 0);
     }
+    for (unsigned j = 0; j < rec->n; j++) if (!strcmp(name, rec->b[j].name)) return fail(r, rec, "duplicate domain", frame, 0);
     int wanted = !r->want;
     for (int i = 0; !wanted && i < r->nwant; i++) wanted = !strcmp(r->want[i], name);
     if (!wanted) {
@@ -166,94 +152,15 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
     uint8_t h[6];
     if (!rd(r, h, 6)) return fail(r, rec, "truncated capture", 0, 1);
     uint32_t frame = h[0] | h[1] << 8 | h[2] << 16 | (uint32_t)h[3] << 24; unsigned nb = h[4] | h[5] << 8;
-    if (r->v4) { uint8_t x[9]; if (!rd(r, x, 9)) return fail(r, rec, "truncated capture", 0, 1); rec->key = x[0] & 1; rec->tick = le64(x + 1); }
+    { uint8_t x[9]; if (!rd(r, x, 9)) return fail(r, rec, "truncated capture", 0, 1); rec->key = x[0] & 1; rec->tick = le64(x + 1); }
     if (r->check_order && frame <= r->last && r->last) { fprintf(stderr, "%s: out-of-order frame %u\n", r->path, frame); return -1; }
     rec->frame = frame; rec->b = calloc(nb ? nb : 1, sizeof *rec->b);
     uint8_t patched[UINT16_MAX + 1] = {0};   // record blocks whose base block was already updated in place
     if (!rec->b) return fail(r, rec, "out of memory", frame, 0);
     for (unsigned k = 0; k < nb; k++) {
-        if (r->v4) { const int e = blk4(r, rec, patched, frame); if (e != 1) return e; continue; }
-        uint8_t nl, lb[4], kind = 0; char name[256];
-        if (!rd(r, &nl, 1) || !rd(r, name, nl) || (r->magic == '3' && !rd(r, &kind, 1)) || !rd(r, lb, 4)) return fail(r, rec, "truncated capture", 0, 1);
-        name[nl] = 0; uint32_t len = lb[0] | lb[1] << 8 | lb[2] << 16 | (uint32_t)lb[3] << 24;
-        if (!nl || (r->strict ? nl >= 24 || strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != nl : nl >= DSY_NAME_MAX))
-            return fail(r, rec, "invalid domain", frame, 0);
-        if (r->strict) for (unsigned j = 0; j < rec->n; j++) if (!strcmp(name, rec->b[j].name)) return fail(r, rec, "duplicate domain", frame, 0);
-        int wanted = !r->want;
-        for (int i = 0; !wanted && i < r->nwant; i++) wanted = !strcmp(r->want[i], name);
-        // Empty event logs are valid alongside a requested memory domain.
-        if (r->strict ? len > (256u << 20) : (wanted && !len && !r->allow_empty)) return fail(r, rec, "invalid domain", frame, 0);
-        uint8_t *z = NULL;   // kind 2: decompressed stream [inner kind byte][inner payload]
-        uint32_t zlen = 0;   // its size (inner payload + the kind byte)
-        if (kind == 2) {
-            uint8_t cb[8];
-            if (!rd(r, cb, 8)) return fail(r, rec, "truncated capture", 0, 1);
-            const uint32_t clen = cb[0] | cb[1] << 8 | cb[2] << 16 | (uint32_t)cb[3] << 24;
-            const uint32_t plen = cb[4] | cb[5] << 8 | cb[6] << 16 | (uint32_t)cb[7] << 24;
-            if (!clen || clen > (256u << 20) || plen > (256u << 20)) return fail(r, rec, "invalid domain", frame, 0);
-            uint8_t *cz = malloc(clen);
-            z = malloc((size_t)plen + 1);
-            if (!cz || !z) { free(cz); free(z); return fail(r, rec, "out of memory", frame, 0); }
-            if (!rd(r, cz, clen) || LZ4_decompress_safe((const char *)cz, (char *)z, (int)clen, (int)plen + 1) != (int)plen + 1) {
-                free(cz); free(z); return fail(r, rec, "truncated domain", frame, 1);
-            }
-            zlen = plen + 1;
-            free(cz);
-        }
-        const int inner = kind == 2 ? z[0] : kind;
-        if (inner == 1) {   // DSY3 diff: runs of changed bytes over the previous record's block
-            const DsyBlk *old = wanted ? dsy_find(&r->base, name) : NULL;
-            if (wanted && (!old || old->len != len)) { free(z); return fail(r, rec, "diff without a base block", frame, 0); }
-            DsyBlk *b = NULL;
-            if (wanted) {
-                b = &rec->b[rec->n++];
-                memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1);
-                if (!b->d) { free(z); return fail(r, rec, "out of memory", frame, 0); }
-                patched[rec->n - 1] = 1;   // the runs land in the base block (its buffer is kept); the record takes one copy at the end
-            }
-            if (kind == 1) {   // runs straight from the file
-                uint8_t nb4[4];
-                if (!rd(r, nb4, 4)) { free(z); return fail(r, rec, "truncated capture", 0, 1); }
-                const uint32_t runs = nb4[0] | nb4[1] << 8 | nb4[2] << 16 | (uint32_t)nb4[3] << 24;
-                for (uint32_t k2 = 0; k2 < runs; k2++) {
-                    uint8_t rh[8];
-                    if (!rd(r, rh, 8)) { free(z); return fail(r, rec, "truncated capture", 0, 1); }
-                    uint32_t off = rh[0] | rh[1] << 8 | rh[2] << 16 | (uint32_t)rh[3] << 24, n = rh[4] | rh[5] << 8 | rh[6] << 16 | (uint32_t)rh[7] << 24;
-                    if ((uint64_t)off + n > len) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
-                    if (ftell(r->f) + (long)n > r->size) { free(z); return fail(r, rec, "truncated diff run", frame, 1); }
-                    if (b) { if (fread(old->d + off, 1, n, r->f) != n) { free(z); return fail(r, rec, "truncated domain", frame, 1); } }
-                    else fseek(r->f, (long)n, SEEK_CUR);
-                }
-            } else {   // packed runs (kind 2): u32 count + entries inside the LZ4 stream
-                const uint8_t *s = z + 1;
-                const uint8_t *end = z + zlen;
-                if (zlen < 5) { free(z); return fail(r, rec, "invalid domain", frame, 0); }
-                const uint32_t runs = s[0] | s[1] << 8 | s[2] << 16 | (uint32_t)s[3] << 24;
-                s += 4;
-                for (uint32_t k2 = 0; k2 < runs; k2++) {
-                    if (s + 8 > end) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
-                    const uint32_t off = s[0] | s[1] << 8 | s[2] << 16 | (uint32_t)s[3] << 24, n = s[4] | s[5] << 8 | s[6] << 16 | (uint32_t)s[7] << 24;
-                    s += 8;
-                    if ((uint64_t)off + n > len || s + n > end) { free(z); return fail(r, rec, "bad diff run", frame, 0); }
-                    if (b) memcpy(old->d + off, s, n);
-                    s += n;
-                }
-            }
-            free(z);
-            if (b) memcpy(b->d, old->d, len);
-            continue;
-        }
-        const uint8_t *payload = kind == 2 ? z + 1 : NULL;
-        if (!payload && ftell(r->f) + (long)len > r->size) return fail(r, rec, "truncated domain", frame, 1);
-        if (payload && zlen - 1 < len) return fail(r, rec, "invalid domain", frame, 0);
-        if (!wanted) { if (!payload) fseek(r->f, (long)len, SEEK_CUR); free(z); continue; }
-        DsyBlk *b = &rec->b[rec->n++]; memcpy(b->name, name, (size_t)nl + 1); b->len = len; b->d = malloc(len ? len : 1);
-        if (!b->d) { free(z); return fail(r, rec, "out of memory", frame, 0); }
-        if (payload) memcpy(b->d, payload, len);
-        else if (len && fread(b->d, 1, len, r->f) != len) { free(z); return fail(r, rec, "truncated domain", frame, 1); }
-        free(z);
+        const int e = blk4(r, rec, patched, frame); if (e != 1) return e;
     }
-    if (r->magic == '3') {   // the next record's diffs apply to this one: keep the base blocks, refresh the ones not patched in place
+    {   // the next record's diffs apply to this one: keep the base blocks, refresh the ones not patched in place
         DsyBlk *nbk = calloc(rec->n ? rec->n : 1, sizeof *nbk);
         if (nbk) {
             for (unsigned i = 0; i < rec->n; i++) {
@@ -272,7 +179,6 @@ int dsy_next(DsyReader *r, DsyRec *rec) {
 
 int dsy_next_hdr(DsyReader *r, DsyHdr *h) {
     memset(h, 0, sizeof *h);
-    if (!r->v4) return -1;
     if (ftell(r->f) >= r->size) return 0;
     uint8_t x[15]; const long rec_at = ftell(r->f);
     if (!rd(r, x, 15)) return r->in_progress ? 0 : -1;
@@ -294,7 +200,7 @@ int dsy_next_hdr(DsyReader *r, DsyHdr *h) {
 }
 int dsy_rebuild_index(DsyReader *r) {
     r->idx_tried = 1;
-    if (!r->v4 || r->idx) return r->idx != NULL;
+    if (r->idx) return r->idx != NULL;
     const long keep = ftell(r->f);
     unsigned cap = 256, n = 0;
     typeof(r->idx) ix = malloc(cap * sizeof *ix);

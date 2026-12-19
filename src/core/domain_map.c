@@ -26,7 +26,7 @@ struct DpDm {
 };
 struct DpDomainMap {
     DpDm **dm; unsigned n, c;
-    int aligned;                   // the capture being written is aligned (DSY2/3 "aligned" flag): set by the writer before each gather
+    int aligned;                   // the capture being written is aligned (DSY4 "aligned" flag): set by the writer before each gather
     uint64_t epoch; PreFn last_fn; void *last_ctx; uint64_t last_epoch;
     void (*after)(void *); void *after_ctx; int failed;
     DpTypes *types;                // typed contents (dp_dm_types)

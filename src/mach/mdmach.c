@@ -131,7 +131,7 @@ void dp_mdmach_close(DpMdMach *d) {
 
 void dp_mdmach_set_hooks(DpMdMach *d, const DpMdHooks *h) { d->h = *h; }
 
-/* DP_MD_DSY_VINT=<file>: diagnostic DSY3 writer sampling work RAM at the V-int vector like the Gens exec hook
+/* DP_MD_DSY_VINT=<file>: diagnostic DSY4 writer sampling work RAM at the V-int vector like the Gens exec hook
  * (the reference side of `deepeel desync`); one sample per V-int, numbered from 0. */
 static DpDsyWriter vint_w; static int vint_dsy;
 static void vint_sample(void *u, const struct MdFull *m) {

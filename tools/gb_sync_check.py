@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Frame-by-frame full-state check of the m0boy GB/GBC core against libgambatte.
 
-Produces (or reuses) two DSY1 streams for the same BK2 movie:
+Produces (or reuses) two DSY4 captures for the same BK2 movie:
   native    deepeel explore --replay-only --dsy      (the m0boy core under test)
   reference deepeel desync gambatte-reference       (libgambatte of the movie's BizHawk)
 and compares every shared block of every frame (regs, wram, wram_banks, vram,
@@ -29,6 +29,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tasmeta
+import dsy4read
 
 HERE = Path(__file__).resolve().parent
 NOISY = ('wram_banks', 'vram', 'oam', 'hram')
@@ -36,22 +37,10 @@ REGS = ("pc", "sp", "a", "f", "bc", "de", "hl")
 
 
 def frames(path, limit=None):
-    with open(path, "rb") as f:
-        if f.read(4) != b"DSY1":
-            raise ValueError(f"{path}: not a DSY1 file")
-        n = 0
-        while True:
-            head = f.read(6)
-            if len(head) < 6 or (limit is not None and n >= limit):
-                return
-            number, count = struct.unpack("<IH", head)
-            blocks = {}
-            for _ in range(count):
-                name = f.read(f.read(1)[0]).decode()
-                size = struct.unpack("<I", f.read(4))[0]
-                blocks[name] = f.read(size)
-            n += 1
-            yield number, blocks
+    for n, item in enumerate(dsy4read.frames(path, False)):   # a free-running capture (`--dsy-free`)
+        if limit is not None and n >= limit:
+            return
+        yield item
 
 
 def describe(name, index, vram_bank_size=0x2000):
@@ -173,7 +162,7 @@ def main():
         if "2.3.2" in emu:   # cycle RTC with the movie's divisor offset
             env["DEEPEEL_TAS_RTCOFF"] = str(rtc_offset(args.movie))
         cmd = [str(args.deepeel), "explore", str(args.rom), "--tas", str(args.movie), "--replay-only", "--jobs", "1",
-               "--no-event-probes", "--no-pointer-scan", "--no-closure", "--max-total", "0", "--dsy", str(native)]
+               "--no-event-probes", "--no-pointer-scan", "--no-closure", "--max-total", "0", "--dsy-free", str(native)]
         print("native   :", " ".join(cmd), file=sys.stderr)
         subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if refproc.wait():

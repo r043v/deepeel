@@ -478,7 +478,7 @@ void run_path(Worker *w, Pending *p) {
                     if (!dsy_from_init) { dsy_from_init = 1; const char *e = getenv("DEEPEEL_DSY_FROM"); if (e && *e) dsy_from = strtoull(e, NULL, 10); }
                     if (f >= dsy_from) core_dsy_frame(sh, m, f);
                 }
-                if (tas_shift == 0 && cfg->dsy_path && f > 0) {   // DEEPEEL_DSY_FRAMES=N: the DSY1 reference stops after frame N
+                if (tas_shift == 0 && cfg->dsy_path && f > 0) {   // DEEPEEL_DSY_FRAMES=N: the reference capture stops after frame N
                     static uint64_t dsy_stop = ~0ull; static int dsy_stop_init;
                     if (!dsy_stop_init) { dsy_stop_init = 1; const char *e = getenv("DEEPEEL_DSY_FRAMES"); if (e && *e) dsy_stop = strtoull(e, NULL, 10); }
                     if (f >= dsy_stop) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); }

@@ -932,7 +932,7 @@ matériel.
 ## Débit de rejeu et de capture (2026-12-09)
 
 Constat : Metal Slug 5776M tournait à ~9 fps en `desync run --watch` ; m0boy seul ~33 fps.
-Mesures de l'outil (RAM à zéro, pas du matériel), 1500 trames `--replay-only --dsy2`, domaines
+Mesures de l'outil (RAM à zéro, pas du matériel), 1500 trames `--replay-only --dsy`, domaines
 `wram sram zram vram palette_live image main_pc` identiques avant/après chaque changement :
 
 - **Référence BizHawk** : les dumps WRAM/SRAM/palette passaient par des tables d'octets Lua

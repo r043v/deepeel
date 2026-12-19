@@ -2,7 +2,7 @@
 //   desync bizhawk-reference SYSTEM ROM MOVIE OUT.dsy [--frames N] [--from-frame N] [--core NAME]   (md nes pce sms ngp, mono)
 //   desync lr-reference CORE.so ROM MOVIE OUT.dsy [--frames N] [--from-frame N]                     (any libretro core)
 //   desync lr-feed CORE.so ROM MOVIE FEED [--frames N]                                               (screen tile for the watch)
-// The two first write the per-frame DSY2 stream `desync run` compares with m0boy's; the third publishes frames on a
+// The two first write the per-frame DSY4 stream `desync run` compares with m0boy's; the third publishes frames on a
 // reference feed (src/explore/md_ref_feed.h), paced by the candidate's leader counter.
 #ifndef DP_DESYNC_SRC_H
 #define DP_DESYNC_SRC_H

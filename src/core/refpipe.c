@@ -98,18 +98,19 @@ int dp_desync_ingest(int argc, char **argv) {
     Pipe p = { dp_named_reader(pipe_path), timeout, 0, 0 };
     if (p.fd < 0) { perror("ingest: named pipe"); return 2; }
 #else
-    unlink(pipe_path);
-    if (mkfifo(pipe_path, 0600)) { perror("ingest: mkfifo"); return 2; }
-    Pipe p = { open(pipe_path, O_RDONLY | O_NONBLOCK), timeout, 0, 0 };   // opened before the producer: its open of the write end succeeds at once
+    struct stat pst;
+    const int is_file = cmd < 0 && !stat(pipe_path, &pst) && S_ISREG(pst.st_mode);   // a DRP1 stream recorded in a plain file (a Lua hook, a small tool): imported as is
+    if (!is_file) { unlink(pipe_path); if (mkfifo(pipe_path, 0600)) { perror("ingest: mkfifo"); return 2; } }
+    Pipe p = { open(pipe_path, is_file ? O_RDONLY : O_RDONLY | O_NONBLOCK), timeout, 0, 0 };   // a pipe is opened before the producer: its open of the write end succeeds at once
     if (p.fd < 0) { perror("ingest: open"); return 2; }
-    fcntl(p.fd, F_SETPIPE_SZ, 1 << 20);   // best effort: a whole frame fits
+    if (!is_file) fcntl(p.fd, F_SETPIPE_SZ, 1 << 20);   // best effort: a whole frame fits
 #endif
     DpMdRefFeed *feed = feed_path ? dp_md_ref_feed_open(feed_path, 0) : NULL;
     if (feed_path && !feed) { fprintf(stderr, "ingest: cannot open the feed %s\n", feed_path); return 2; }
     DpScrWriter *scr = dp_scr_open_env();
     const int nodsy = !strcmp(out, "-");   // feed/screen only: no DSY record
     DpDsyWriter w = {0}; if (!nodsy && !dp_dsy_open_ex(&w, out, aligned, dp_dsy_env_interval())) { fprintf(stderr, "ingest: cannot create %s\n", out); return 2; }
-    if (!nodsy && platform && w.v4) {   // a self-describing header: the producer and the platform's typed register layout (typemap.h), as a deepeel capture carries
+    if (!nodsy && platform) {   // a self-describing header: the producer and the platform's typed register layout (typemap.h), as a deepeel capture carries
         char *mb = NULL; size_t ms = 0; FILE *mf = open_memstream(&mb, &ms);
         if (mf) { fprintf(mf, "producer=reference\nplatform=%s\n", platform); const char *t = dp_platform_types(platform); if (t) fputs(t, mf); fclose(mf); w.meta = mb; w.metalen = (uint32_t)ms; }
     }

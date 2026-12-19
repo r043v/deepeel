@@ -4,6 +4,7 @@
  * describe Sonic 1 World Rev 00, not a platform-wide ABI. The cores expose
  * different frame boundaries, so differences are observations, not proofs
  * of the first divergent instruction. No reference implementation is copied. */
+#include "drp_out.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,13 +48,12 @@ static void dp_trace_end(void *u, MdFull *m, uint32_t pc, uint32_t npc) { (void)
 static uint8_t dsy_snap_ram[0x10000]; static uint32_t dsy_snap_regs[17];
 static void dsy_line_hook(void *u, const MdFull *m) {
     if (getenv("DP_MD_DSY_VINT")) {   /* event sampling: the record is written when the V-int vector is entered, as Gens' exec hook does */
-        static FILE *vf; static uint32_t vn; if (!vf) { vf = fopen(getenv("DP_MD_DUT_DSY"), "wb"); if (vf) fwrite("DSY1", 1, 4, vf); }
-        if (vf) { uint32_t len = 0x10000, rl = 68, regs[17]; uint16_t nb = 2; uint8_t n4 = 4;
+        static FILE *vf; static uint32_t vn; if (!vf) { vf = fopen(getenv("DP_MD_DUT_DSY"), "wb"); if (vf) drp_head(vf); }
+        if (vf) { uint32_t regs[17];
             for (int i = 0; i < 8; i++) { regs[i] = m->d[i]; regs[8 + i] = m->a[i]; } regs[16] = m->pc;
-            fwrite(&vn, 4, 1, vf); fwrite(&nb, 2, 1, vf);
             { static FILE *kf; if (!kf) { char kp[512]; snprintf(kp, sizeof kp, "%s.k", getenv("DP_MD_DUT_DSY")); kf = fopen(kp, "w"); } if (kf) { fprintf(kf, "%u\n", (unsigned)m->frames + 1u); fflush(kf); } }   /* the emulated frame (1-based, like Gens' loop counter) of each sample */
-            fwrite(&n4, 1, 1, vf); fwrite("wram", 1, 4, vf); fwrite(&len, 4, 1, vf); fwrite(m->ram, 1, 0x10000, vf);
-            fwrite(&n4, 1, 1, vf); fwrite("regs", 1, 4, vf); fwrite(&rl, 4, 1, vf); fwrite(regs, 4, 17, vf); fflush(vf); ++vn; }
+            { const char *nm[2] = { "wram", "regs" }; const void *dt[2] = { m->ram, regs }; const uint32_t ln[2] = { 0x10000, 68 }; drp_frame(vf, vn, 2, nm, dt, ln); }
+            fflush(vf); ++vn; }
         return;
     }   /* the end of a Gens frame: 38 lines after its V-int line start less 128 cycles */
     (void)u;
@@ -142,17 +142,15 @@ int main(int argc, char **argv) {
             static FILE *df; if (!df) df = fopen(getenv("DP_MD_DUT_DUMP"), "wb");
             if (df) fwrite(dut->ram, 1, 0x10000, df);
         }
-        if (getenv("DP_MD_DUT_DSY") && !getenv("DP_MD_DSY_VINT")) {   /* replay-only DSY1 producer for `deepeel desync`: m0boy "wram" (64 KiB) + "regs" (D0-7, A0-7, PC as u32 LE) per frame */
-            static FILE *sf; if (!sf) { sf = fopen(getenv("DP_MD_DUT_DSY"), "wb"); if (sf) fwrite("DSY1", 1, 4, sf); }
+        if (getenv("DP_MD_DUT_DSY") && !getenv("DP_MD_DSY_VINT")) {   /* replay-only DRP1 producer for `deepeel desync`: m0boy "wram" (64 KiB) + "regs" (D0-7, A0-7, PC as u32 LE) per frame */
+            static FILE *sf; if (!sf) { sf = fopen(getenv("DP_MD_DUT_DSY"), "wb"); if (sf) drp_head(sf); }
             if (sf) {
-                uint32_t fn = frame, len = 0x10000, rl = 68, regs[17]; uint16_t nb = 2; uint8_t n4 = 4;
+                uint32_t fn = frame, regs[17];
                 const uint8_t *ramp = dut->ram;
                 for (int i = 0; i < 8; i++) { regs[i] = dut->d[i]; regs[8 + i] = dut->a[i]; } regs[16] = dut->pc;
                 if (getenv("DP_MD_DSY_PHASE")) {   /* sample where Gens does: the end of its frame, 38 lines after the V-int, not before the next V-int */
                     memcpy(regs, dsy_snap_regs, sizeof regs); ramp = dsy_snap_ram; }
-                fwrite(&fn, 4, 1, sf); fwrite(&nb, 2, 1, sf);
-                fwrite(&n4, 1, 1, sf); fwrite("wram", 1, 4, sf); fwrite(&len, 4, 1, sf); fwrite(ramp, 1, 0x10000, sf);
-                fwrite(&n4, 1, 1, sf); fwrite("regs", 1, 4, sf); fwrite(&rl, 4, 1, sf); fwrite(regs, 4, 17, sf);
+                { const char *nm[2] = { "wram", "regs" }; const void *dt[2] = { ramp, regs }; const uint32_t ln[2] = { 0x10000, 68 }; drp_frame(sf, fn, 2, nm, dt, ln); }
             }
         }
         if (getenv("DP_MD_GENS_DUMP")) {   /* Gens-rr work RAM dump (tools/gens_dump.lua): 64 KiB per frame, DP_MD_GENS_SKIP frames of offset */

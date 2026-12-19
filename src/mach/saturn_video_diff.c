@@ -228,7 +228,7 @@ usage:
     const char *const names[] = {"vdp1display", "vdp2reg", "vram", "cram"};
     reader.want = names;
     reader.nwant = 4;
-    reader.allow_empty = reader.check_order = 1;
+    reader.check_order = 1;
     dsy_seek(&reader, freeze ? donor : first);
     double best = 256;
     unsigned frame = 0, count = 0;

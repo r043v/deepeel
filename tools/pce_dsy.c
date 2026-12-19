@@ -3,6 +3,7 @@
 //   cc -O2 -std=gnu99 -DM0_NO_INPUT_PROBE -DM0_TL= -I$M0/targets/pce/runtime -I$M0/targets/common/runtime \
 //      tools/pce_dsy.c $M0/targets/pce/runtime/{pce,huc6280,vdc,psg}.c -lm -o build/pce_dsy
 //   pce_dsy ROM.pce masks.bin out.dsy [N]    masks: 1 byte/frame, bits up,down,left,right,b(II),a(I),select,start(run)
+#include "drp_out.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +30,7 @@ int main(int argc, char **argv) {
     uint8_t *mk = malloc(1 << 22); size_t nm = fread(mk, 1, 1 << 22, mf); fclose(mf);
     size_t n = argc > 4 ? (size_t)atol(argv[4]) : nm; if (n > nm) n = nm;
     FILE *o = fopen(argv[3], "wb"); if (!o) { perror(argv[3]); return 2; }
-    fwrite("DSY1", 1, 4, o);
+    drp_head(o);
     pce_init(rom, rb);
     { extern unsigned pce_irq_delay, pce_timer_extra, pce_timer_phase; pce_irq_delay = 44; pce_timer_extra = 0; pce_timer_phase = 2; }   /* the TurboNyma profile, as dp_pce_reference(0) */
     if (getenv("PCE_SATOFF")) pce_sat_offset = atoi(getenv("PCE_SATOFF"));
@@ -57,9 +58,7 @@ int main(int argc, char **argv) {
         { extern int pce_trace; int a = getenv("PCE_TRACE") ? atoi(getenv("PCE_TRACE")) : 0; pce_trace = a && (int)i + 1 >= a && (int)i + 1 <= a + (getenv("PCE_TRACE_N") ? atoi(getenv("PCE_TRACE_N")) : 1) - 1; if (pce_trace) fprintf(stderr, "FRAME %zu\n", i + 1); }
         pce_frame();
         if (getenv("PCE_SP")) fprintf(stderr, "SP %zu %02x\n", i + 1, machine.cpu.s);
-        uint32_t fn = (uint32_t)(i + 1), len = 0x2000; uint16_t nb = 1; uint8_t nl = 4;
-        fwrite(&fn, 4, 1, o); fwrite(&nb, 2, 1, o); fwrite(&nl, 1, 1, o); fwrite("wram", 1, 4, o);
-        fwrite(&len, 4, 1, o); { extern uint8_t pce_cut_wram[]; extern int pce_cut_valid; fwrite(pce_cut_valid ? pce_cut_wram : machine.wram, 1, 0x2000, o); }
+        { extern uint8_t pce_cut_wram[]; extern int pce_cut_valid; drp_frame1(o, (uint32_t)(i + 1), "wram", pce_cut_valid ? pce_cut_wram : machine.wram, 0x2000); }
     }
     if (getenv("PCE_STATS")) { extern unsigned pce_stat_waits; fprintf(stderr, "vdc waits: %u\n", pce_stat_waits); }
     fclose(o);

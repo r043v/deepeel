@@ -76,12 +76,12 @@ int dp_watch_candidate_args(Strv *cmd, const WatchOpts *w) {
 
 // FLIGHT-DUMP lines (src/explore/flightrec.c) are the explorer's screen-divergence verdicts; every watch records them in the
 // candidate's log, so the summary is common to all platforms.
-static char g_ref_dsy[1024];   // the reference's DSY3 of the running watch (set by dp_watch_bizhawk): the autopsy compares against it
+static char g_ref_dsy[1024];   // the reference's DSY4 of the running watch (set by dp_watch_bizhawk): the autopsy compares against it
 
 static void shq(FILE *f, const char *s) { fputc('\'', f); for (; *s; s++) { if (*s == '\'') fputs("'\\''", f); else fputc(*s, f); } fputc('\'', f); }
 
 // The automatic autopsy of a screen divergence: the flight bundle holds the candidate's last frames in full (every domain, DSY);
-// they are compared domain by domain with the reference's DSY3 over the same frames, and the persistent differences (the ones that
+// they are compared domain by domain with the reference's DSY4 over the same frames, and the persistent differences (the ones that
 // survive the next frames, not the capture-phase noise) are reported with their first bytes.  The text goes to <bundle>/autopsy.txt
 // and `out`.  DEEPEEL_AUTOPSY_LAG shifts the reference's frame label (candidate N pairs with reference N - lag), DEEPEEL_AUTOPSY_ARGS adds
 // comparator options (e.g. "--ignore wram:1c00-2900").  A cycle-level follow-up is printed: the replay from the bundle's snapshot with the
@@ -269,7 +269,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     char *log1 = du_fmt("%s/watch_%s.log", tmp, b->system), *dsy1 = du_fmt("%s/watch_%s.%s.dsy", tmp, b->system, core);
     snprintf(g_ref_dsy, sizeof g_ref_dsy, "%s", dsy1);
     pid_t bh1, bh2 = -1;
-    if (b->reference_cmd) {   // a native producer: it publishes the feed; `desync ingest` writes its DSY3 (refpipe.h)
+    if (b->reference_cmd) {   // a native producer: it publishes the feed; `desync ingest` writes its DSY4 (refpipe.h)
         Proc r = {0}; char *self2 = du_self_exe();
         const char *run = getenv("XDG_RUNTIME_DIR");   // the pipe needs a POSIX file system, TMPDIR may not be one
         char *pipe = du_fmt("%s/deepeel-ref-%ld.pipe", run && *run ? run : "/tmp", (long)getpid());

@@ -1,6 +1,7 @@
 # Auto-alignment of captures whose recording origins differ: the shift is found on the content of one
 # domain, then `timeline --align` compares the common run frame by frame.  Synthetic captures only.
 import struct, subprocess, sys, tempfile
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import dsy4
 from pathlib import Path
 
 
@@ -20,7 +21,7 @@ def cap(path, start, frames, tweak=None, shift=0):
         if tweak is not None and i == tweak:
             payload = payload[:-1] + b"\xee"
         out += rec(start + i, ("wram", payload), ("events", b""))
-    path.write_bytes(out)
+    path.write_bytes(dsy4.wrap(bytes(out)))
 
 
 def run(exe, *args):
@@ -38,10 +39,10 @@ def main(exe):
         cpu = bytearray(96)
         struct.pack_into(">I", cpu, 56, 0x06000100)
         struct.pack_into(">II", cpu, 64, 2, 0x06000014)
-        ref.write_bytes(b"DSY1" + rec(1, ("sh2", bytes(96)), ("wram", ram)))
+        ref.write_bytes(dsy4.wrap(b"DSY1" + rec(1, ("sh2", bytes(96)), ("wram", ram))))
         for target in (0, 4):
             struct.pack_into(">I", cpu, 12, target)
-            cand.write_bytes(b"DSY1" + rec(1, ("sh2", cpu), ("wram", ram)))
+            cand.write_bytes(dsy4.wrap(b"DSY1" + rec(1, ("sh2", cpu), ("wram", ram))))
             r = run(exe, str(ref), str(cand))
             assert r.returncode == 1 and ("JSR @R3 at 06000010" in r.stdout) == (target == 0), r.stdout
             assert ("via R14 slot=06000144" in r.stdout) == (target == 0), r.stdout
@@ -50,13 +51,13 @@ def main(exe):
         sector[15:24] = bytes.fromhex("020203080002030800")
         sector[24:2072] = bytes(range(256)) * 8
         track.write_bytes(sector)
-        ref.write_bytes(b"DSY1" + rec(1, ("wram", sector[24:2072])))
+        ref.write_bytes(dsy4.wrap(b"DSY1" + rec(1, ("wram", sector[24:2072]))))
         r = run(exe, "sectors", str(ref), str(track), "1", "1")
         assert r.returncode == 0 and "BIN=0 XA file=2 channel=3" in r.stdout, r
         commands = [(0x4441, 0, 0x100, 0), (0x42ff, 0xffff, 0x102, 0xffff),
                     (0x4000, 0x4de1, 0x100, 273), (0x4603, 1, 0, 0), (0x3000, 0, 0, 0)]
         log = struct.pack("<I12x", len(commands)) + b"".join(struct.pack("<4H8x", *cmd) for cmd in commands)
-        ref.write_bytes(b"DSY1" + rec(1, ("cdlog", log)))
+        ref.write_bytes(dsy4.wrap(b"DSY1" + rec(1, ("cdlog", log))))
         r = run(exe, "log", str(ref), str(ref), "--saturn-cd", "--list", "5")
         assert r.returncode == 0 and all(label in r.stdout for label in (
             "filter=1 mode=0x41", "filter=1 file=2", "FAD=0x004de1 sectors=273",
@@ -103,7 +104,7 @@ def main(exe):
                 regs = bytearray(12); regs[0] = i; regs[1] = 0xfc
                 if i >= 9 and tweak: regs[4] = 0x42
                 out += rec(1 + i, ("regs", bytes(regs)), ("wram", bytes([i]) * 32))
-            path.write_bytes(out)
+            path.write_bytes(dsy4.wrap(bytes(out)))
         ra, rb = d / "ra.dsy", d / "rb.dsy"
         cap_regs(ra, False); cap_regs(rb, True)
         r = run(exe, "phase", str(ra), str(rb), "--domain", "regs")

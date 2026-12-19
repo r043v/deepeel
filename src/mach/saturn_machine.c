@@ -597,7 +597,7 @@ static uint64_t frame(DpMachine *m)
     return ((DpSaturn *)m->impl)->runtime.state.frame;
 }
 
-// DSY1 blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
+// blocks the oracles (Yabause libretro, BizHawk Saturnus) also write: HWRAM, LWRAM, VDP2 VRAM and colour RAM.
 #ifdef DP_HAS_SATURN_VULKAN
 static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
 {

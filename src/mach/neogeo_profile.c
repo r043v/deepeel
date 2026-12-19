@@ -1,4 +1,4 @@
-// neogeo_profile.c: convert one MAME-reference DSY3 frame (the BizHawk/MAME feed's
+// neogeo_profile.c: convert one MAME-reference DSY4 frame (the BizHawk/MAME feed's
 // BIOS-to-cartridge handoff) into an m0boy boot profile (NGB2). This used to live in
 // tools/neogeo_boot_profile.py; it is part of the sync main line, so it belongs here.
 #include "neogeo_machine.h"
@@ -81,8 +81,8 @@ int dp_neogeo_ref_profile(const char *capture, uint32_t frame, const char *items
     p.items = items_load(items_path, &p.n);
     if (!p.items || !p.n) { snprintf(err, cap, "cannot read the item schema %s", items_path); items_free(p.items, p.n); return 0; }
     DsyReader r;
-    if (!dsy_open(&r, capture, 0) || r.magic != '3' || !r.aligned) {
-        snprintf(err, cap, "%s: expected an aligned DSY3 capture", capture);
+    if (!dsy_open(&r, capture, 1)) {
+        snprintf(err, cap, "%s: expected an aligned DSY4 capture", capture);
         dsy_close(&r); items_free(p.items, p.n); return 0;
     }
     DsyRec rec = {0};

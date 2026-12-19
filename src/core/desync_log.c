@@ -17,7 +17,7 @@ static int load(const char *path, const char *domain, unsigned header, unsigned 
                 int live, uint32_t first_frame, unsigned filter_byte, const uint8_t excluded_op[256], Seq *q) {
     DsyReader r = {0}; const char *want[1] = { domain };
     if (!dsy_open(&r, path, 0)) return 0;   // dsy_open clears the reader: the options come after it
-    r.want = want; r.nwant = 1; r.allow_empty = 1; r.in_progress = live; r.check_order = 1;
+    r.want = want; r.nwant = 1; r.in_progress = live; r.check_order = 1;
     DsyRec rec; uint32_t prev = 0; int seen = 0, status;
     while ((status = dsy_next(&r, &rec)) == 1) {
         const DsyBlk *b = dsy_find(&rec, domain);

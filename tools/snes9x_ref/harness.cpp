@@ -1,7 +1,7 @@
 /*
    deepeel desync capture harness for the snes9x 1.43 (rr fork) core.
 
-   Replays an SMV movie headless and writes a DSY2 state stream matching the
+   Replays an SMV movie headless and writes a DRP1 state stream (refpipe.h; `deepeel desync ingest` makes the DSY4) matching the
    m0boy SNES machine adapter domain order (see src/mach/snes_machine.c).
    Native 32-bit Linux build: the i386 ASM CPU core (required for movie sync,
    see Makefile.mingw) is 32-bit x86 assembly; no window, no Lua, no sound
@@ -162,6 +162,8 @@ static void write_domain_be16(const char* name, const uint16_t* data, uint32 cou
 static void dump_frame(uint32 frame)
 {
     le(dsy, frame, 4);
+    const long size_at = ftell(dsy);   // DRP1 record: the byte size of what follows is patched in once the blocks are written
+    le(dsy, 0, 4);
     le(dsy, 9, 2); // wram, vram, aram, oam, cgram, scpu_regs, vcounter, billed (+sram)
     write_domain("wram", Memory.RAM, 0x20000);
     write_domain("vram", Memory.VRAM, 0x10000);
@@ -193,6 +195,8 @@ static void dump_frame(uint32 frame)
     uint32_t cyc = (uint32)g_bill;
     uint8_t bl[4] = {(uint8)cyc, (uint8)(cyc >> 8), (uint8)(cyc >> 16), (uint8)(cyc >> 24)};
     write_domain("billed", bl, 4);
+    const long end_at = ftell(dsy);
+    fseek(dsy, size_at, SEEK_SET); le(dsy, (uint32)(end_at - size_at - 4), 4); fseek(dsy, end_at, SEEK_SET);
     last_written = frame;
 }
 
@@ -750,7 +754,7 @@ int main (int argc, char** argv)
     dsy = fopen(dsy_path, "wb");
     if (!dsy)
         fail("cannot write capture file");
-    fwrite("DSY2", 1, 4, dsy);
+    fwrite("DRP1", 1, 4, dsy);
 
     S9xMovieFrameHook = movie_frame_hook;
     // Watch mode (--frames-dir) replays the whole film; dumps stop at g_last.

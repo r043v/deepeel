@@ -190,7 +190,7 @@ index 0000000..f9019a3
 +//
 +// This is a reference-side driver: it replays a raw Game Boy button stream
 +// (one byte per frame, the same mask layout as systemSetJoypad) against the
-+// VBA-RR core and writes a DSY2 stream with the domains the deepeel GB
++// VBA-RR core and writes a DRP1 stream with the domains the deepeel GB
 +// machine exports (regs, ie, wram, wram_banks, vram, oam, hram, sram).
 +//
 +// It exists so a TAS replay can be compared frame by frame against m0boy.
@@ -243,11 +243,11 @@ index 0000000..f9019a3
 +	if (limit > 0 && nmask > limit) nmask = limit;
 +	if (from < 0) from = 0;
 +
-+	if (!wr(out, "DSY2", 4)) { free(masks); fclose(out); return 1; }
++	if (!wr(out, "DRP1", 4)) { free(masks); fclose(out); return 1; }
 +	const int color = gbCgbMode != 0;
 +	// The deepeel GB machine is built in its color configuration: it always
 +	// exports the eight WRAM banks and the two VRAM banks, even for a DMG ROM
-+	// (the unused banks are zero).  Match those sizes so a DSY2 comparison is
++	// (the unused banks are zero).  Match those sizes so a capture comparison is
 +	// block-for-block; the DMG-only bytes stay zero on both sides.
 +	const uint32_t wram_bank_size = 0x8000u;
 +	const uint32_t vram_size = 0x4000u;
@@ -295,7 +295,7 @@ index 0000000..f9019a3
 +		};
 +		int nblk = 7 + (gbRamSize > 0 ? 1 : 0);
 +		hdr[4] = (uint8_t)nblk; hdr[5] = 0;
-+		uint32_t ok = wr(out, hdr, 6);
++		uint32_t bsz = 2 + (5 + 4) + 12 + (5 + 2) + 1 + (5 + 4) + 0x2000 + (5 + 10) + wram_bank_size + (5 + 4) + vram_size + (5 + 3) + 0xA0 + (5 + 4) + 0x7F + (gbRamSize > 0 ? (5 + 4) + (uint32_t)gbRamSize : 0); uint8_t szb[4] = { (uint8_t)bsz, (uint8_t)(bsz >> 8), (uint8_t)(bsz >> 16), (uint8_t)(bsz >> 24) }; uint32_t ok = wr(out, hdr, 4) && wr(out, szb, 4) && wr(out, hdr + 4, 2);
 +		ok = ok && block(out, "regs", regs, 12);
 +		ok = ok && block(out, "ie", &ie, 1);
 +		ok = ok && block(out, "wram", wram, 0x2000);

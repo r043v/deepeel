@@ -91,7 +91,7 @@ le même profil de démarrage et les mêmes entrées manette.
 
 ```sh
 DEEPEEL_SAT_HANDOFF=natif.dsy3 deepeel saturn explore disque.cue \
-  --bios-handoff bios.bin --dsy-run jeu.dsy3 --dsy-frames 1 --dsy-no-image
+  --bios-handoff bios.bin --dsy jeu.dsy3 --dsy-frames 1 --dsy-no-image
 YMIR_HANDOFF_PC=06002e00 build/ymir_hwtrace bios.bin disque.mds 1000 /dev/null ymir.dsy3
 deepeel desync natif.dsy3 ymir.dsy3 --ranges --show 4
 ```
@@ -430,7 +430,7 @@ désormais les octets du dernier mot partiel. Le HLE atteint ensuite
 1 384 commandes CD sans DMA rejetée lors de l’essai sur 100 trames.
 
 Le démarrage sans entrées se compare dans `deepeel desync` avec le BIOS US
-v1.00a. `deepeel saturn explore IMAGE --bios BIOS --dsy-run natif.dsy
+v1.00a. `deepeel saturn explore IMAGE --bios BIOS --dsy natif.dsy
 --dsy-frames 650` produit la capture native. La cible CMake `lr_dsy` écrit
 directement le DSY3 de Yabause avec `LR_SATURN=1`, la piste 1 en BIN/CUE et des
 masques nuls. Le pilote `tools/ymir_hwtrace` accepte un fichier DSY en
@@ -557,7 +557,7 @@ restent incomplets. Le HLE applique l’état de sortie de `SYS_CHGSYSCK`
 et configure le SCU via `SYS_INITSCU`.
 
 Pour comparer le passage de main au programme, lancer `saturn explore`
-avec `--dsy-run` et définir `DEEPEEL_SAT_HANDOFF` sur le chemin d’un
+avec `--dsy` et définir `DEEPEEL_SAT_HANDOFF` sur le chemin d’un
 second fichier DSY. Utiliser un chemin différent pour chaque exécution.
 Ce fichier contient une capture alignée à l’entrée de l’IP, avant
 l’exécution de sa première instruction. Le bloc `satstate` conserve
@@ -1046,7 +1046,7 @@ trame par trame sans périphérique :
 
 ```sh
 DEEPEEL_SAT_RECORD=/tmp/session.pad deepeel saturn play disque.cue --bios-hle us-1.00a
-deepeel saturn explore disque.cue --dsy-pad /tmp/session.pad --dsy-run /dev/null \
+deepeel saturn explore disque.cue --dsy-pad /tmp/session.pad --dsy /dev/null \
   --dsy-no-image --dsy-frames 1200 --nvram ~/.local/state/deepeel/saturn.nvram
 ```
 
@@ -1102,7 +1102,7 @@ en RGB888 sur GPU. Seuls les 215 040 octets de ce domaine sont relus.
 l’affichage direct, le CPU peut avancer l’émulation de la trame suivante
 pendant que le GPU dessine.
 
-Associer `--dsy-no-image` à `--dsy-run` pour enregistrer les autres domaines
+Associer `--dsy-no-image` à `--dsy` pour enregistrer les autres domaines
 DSY sans relire les pixels, y compris avec la fenêtre Vulkan ouverte. Le
 backend garde la couche VDP1 et l’image composée en mémoire GPU et réutilise
 chacune tant que ses entrées restent identiques. Les compteurs de balayage

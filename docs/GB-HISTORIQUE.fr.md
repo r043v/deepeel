@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## DSY4 seul format de capture ; options de capture unifiées (19 décembre 2026, 0.600.0)
+
+- DSY1, DSY2 et DSY3 sont retirés (lecteur, écrivain, `desync pack`, tests, outils). `DEEPEEL_DSY_FORMAT` n'existe plus ; `DEEPEEL_DSY_COMPRESS=0` désactive zstd.
+- Options : `--dsy FILE` (aligné sur les trames du film ; sur `saturn explore` c'est la capture machine, ancien `--dsy-run`), `--dsy-free FILE` (frontière libre, ancien `--dsy` nu), `--dsy-boot FRAMES FILE`. `--dsy2` et `--dsy-run` sont supprimés.
+- Aucune fonction perdue : alignée/libre, intervalle d'instantané (1 compris), domaines, index, diffs, capture intra-trame restent gérés par DSY4. Le lecteur refuse maintenant un nom de domaine dupliqué dans un enregistrement.
+- Les producteurs externes (hooks Lua, patch VBA-RR, harnais snes9x, `nes_dsy`, `pce_dsy`, `md_ref_live`…) écrivent un flux DRP1 (`tools/drp_out.h`), que `desync ingest FICHIER OUT.dsy --aligned` convertit. Lecture Python : `tools/dsy4read.py` ; `dsydiff.py` et `dsy1_cmp.py` retirés (`desync A B`, `hashdiff` les remplacent).
+
 ## Saturn — VDP1 High Speed Shrink (16 décembre 2026, 0.596.2)
 
 - PMOD bit 12 : une rangée plus courte que sa texture ne lit que les colonnes paires ou impaires (FBCR EOS), sans arrêt sur end code (m0boy, CPU et shader Vulkan). `test_saturn_vulkan` compare les deux parités.

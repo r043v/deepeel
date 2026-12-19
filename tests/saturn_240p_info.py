@@ -33,7 +33,7 @@ def main():
         frames = (1649, 1650)
         snapshots = ",".join(str(f - handoff) for f in frames)
         result = subprocess.run([args.deepeel, "saturn", "explore", args.iso,
-                                 "--bios-handoff", args.bios, "--dsy-run", os.devnull,
+                                 "--bios-handoff", args.bios, "--dsy", os.devnull,
                                  "--dsy-no-image", "--dsy-pad", pad, "--dsy-frames",
                                  str(len(timeline)//2 - handoff)], check=True,
                                 stderr=subprocess.PIPE, text=True,

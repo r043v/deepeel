@@ -1,6 +1,7 @@
 """Only newly visible, complete nonzero MODE1 and XA Form 1 payloads should be reported."""
 import pathlib
 import struct
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import dsy4
 import subprocess
 import sys
 import tempfile
@@ -11,12 +12,12 @@ with tempfile.TemporaryDirectory() as tmp:
     payload = bytes(range(256)) * 8
     track.write_bytes(b"".join(bytes(15) + b"\x01" + data + bytes(288)
                                for data in (bytes(2048), payload)))
-    with capture.open("wb") as stream:
-        stream.write(b"DSY1")
-        for frame, data in enumerate((payload, payload, payload[:-1] + b"X", payload)):
-            ram = bytes(2048) + b"X" + data
-            stream.write(struct.pack("<IHB4sI", frame, 2, 4, b"wram", len(ram)) + ram)
-            stream.write(struct.pack("<B4sI", 4, b"lram", len(data)) + data)
+    plain = bytearray(b"DSY1")
+    for frame, data in enumerate((payload, payload, payload[:-1] + b"X", payload)):
+        ram = bytes(2048) + b"X" + data
+        plain += struct.pack("<IHB4sI", frame, 2, 4, b"wram", len(ram)) + ram
+        plain += struct.pack("<B4sI", 4, b"lram", len(data)) + data
+    capture.write_bytes(dsy4.wrap(bytes(plain)))
     cmd = [sys.argv[1], "desync", "sectors", capture, track, "1"]
     assert subprocess.check_output(cmd + ["3"]) == b"f3 wram+00801 LBA=1 FAD=151\n"
     assert subprocess.run(cmd + ["4"]).returncode == 2

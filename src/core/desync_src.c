@@ -68,7 +68,7 @@ int dp_bizhawk_prepare(const char *wbx, char **bh_out, char **hawk_out) {
 
 pid_t dp_bizhawk_spawn(const char *bh, const char *hawk, const char *core, const char *rom, const char *masks, const char *out, long n, const Strv *extra_env, const char *log) {
     // `deepeel desync ingest` supervises the producer: the frames come back through the generic pipe (src/core/refpipe.h) and it
-    // writes the DSY3, the .scr and the Watch tile; the pid returned is the supervisor's, it exits once `out` is complete.
+    // writes the DSY4, the .scr and the Watch tile; the pid returned is the supervisor's, it exits once `out` is complete.
     Proc p = {0}; char *self = du_self_exe(), *pipe = du_fmt("%s.pipe", out), *feed = NULL;
     for (int i = 0; extra_env && i < extra_env->n; i++) if (!strncmp(extra_env->v[i], "BIZHAWK_FEED=", 13)) feed = (char *)extra_env->v[i] + 13;
     sv_add(&p.argv, self ? self : "deepeel"); sv_add(&p.argv, "desync"); sv_add(&p.argv, "ingest"); sv_add(&p.argv, pipe); sv_add(&p.argv, out);
@@ -161,14 +161,12 @@ long dp_bizhawk_write_saturn_masks(const char *movie_path, const char *masks, lo
 
 // ------------------------------------------------------------------------------------------------ DSY writing
 
-// copies the records of a DSY1/DSY2/DSY3 stream whose frame lies in [from, to] into a plain DSY2 stream
-// (to <= 0: no upper bound).  The drivers write DSY3 (spooled diffs) since the snapshot interval became
-// the default, so the conversion goes through the shared reader (dsy_reader.h), which rebuilds every record.
+// copies the records of a DSY4 capture whose frame lies in [from, to] into a fresh aligned DSY4 (to <= 0: no upper bound).
+// The conversion goes through the shared reader (dsy_reader.h), which rebuilds every record.
 // shift: oracle capture index = deepeel frame + shift (a deepeel frame before the first capture repeats the first, the power-on state)
 static uint32_t g_wram_cap;   // Game Boy (DMG): GBHawk exposes the 32 KiB CGB bank set, deepeel compares the 8 KiB DMG WRAM
-static int dsy_to_dsy2(const char *in, const char *out, long from, long to, long shift) {
-    DsyReader r; if (!dsy_open(&r, in, 0)) FAILF("cannot open %s", in);
-    r.allow_empty = 1;
+static int dsy_window(const char *in, const char *out, long from, long to, long shift) {
+    DsyReader r; if (!dsy_open(&r, in, 1)) FAILF("cannot open %s", in);
     DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, 1, 1)) { dsy_close(&r); FAILF("cannot create %s", out); }
     long written = 0; int first = 1, rc;
     DsyRec rec;
@@ -249,7 +247,7 @@ int dp_desync_bizhawk_reference(int argc, char **argv) {
     if (pid < 0) return usage("bizhawk-reference", "cannot start mono");
     rc = du_wait(pid, 0);
     if (rc) { fprintf(stderr, "bizhawk-reference: bizhawk_dsy exited %d\n", rc); return 1; }
-    if (!dsy_to_dsy2(raw, out, a.from, n, shift)) return usage("bizhawk-reference", du_err);
+    if (!dsy_window(raw, out, a.from, n, shift)) return usage("bizhawk-reference", du_err);
     { char *p2 = du_fmt("%s.p2", masks); unlink(p2); free(p2); }
     unlink(raw); unlink(masks);
     return 0;
@@ -285,7 +283,11 @@ int dp_desync_fceux_reference(int argc, char **argv) {
     char *flog = du_fmt("%s.fceux.log", out); p.log = flog; p.timeout = 3600;
     rc = du_run(&p, NULL); (void)rc; free(flog);
     if (!du_is_file(raw)) return usage("fceux-reference", "FCEUX produced no capture (is the Lua script reachable?)");
-    if (!dsy_to_dsy2(raw, out, a.from, n, 0)) return usage("fceux-reference", du_err);
+    {   // the Lua hook wrote a DRP1 stream into a plain file: the generic ingest turns it into the aligned DSY4 window
+        char f1[32], f2[32]; snprintf(f1, sizeof f1, "%ld", a.from); snprintf(f2, sizeof f2, "%ld", n);
+        char *ia[] = { raw, (char *)out, "--first", f1, "--last", f2, "--aligned" };
+        if (dp_desync_ingest(7, ia)) return usage("fceux-reference", "cannot import the FCEUX stream");
+    }
     unlink(raw); free(raw); free(def);
     return 0;
 }
@@ -340,7 +342,7 @@ int dp_desync_lr_reference(int argc, char **argv) {
     long n = a.frames > 0 && a.frames < (long)nm ? a.frames : (long)nm;
     uint8_t *pm[4]; size_t pn[4]; lr_ports(&a, mk, nm, pm, pn);
     if (pn[0] > (size_t)n) n = a.frames > 0 && a.frames < (long)pn[0] ? a.frames : (long)pn[0];
-    // the frames go through the generic pipe: the shared reader writes the DSY3 and the .scr
+    // the frames go through the generic pipe: the shared reader writes the DSY4 and the .scr
     if ((rc = dp_refout_supervise("lr-reference", argc, argv, a.pos[3], a.from, n, NULL, 1)) >= 0) { free(mk); return rc; }
     DpLibretro *lr = lr_start("lr-reference", a.pos[0], a.pos[1], &rc);
     if (!lr) { free(mk); return rc; }

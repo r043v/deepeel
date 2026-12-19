@@ -1,4 +1,4 @@
-// deepeel desync spins A.dsy3 B.dsy3 [--min N] [--block NAME]: finds the frames each side spends spinning in one small piece of code (a
+// deepeel desync spins A.dsy B.dsy [--min N] [--block NAME]: finds the frames each side spends spinning in one small piece of code (a
 // busy-wait or delay loop: the master PC stays inside a 64-byte window for at least N frames, default 4) and pairs the spins of the two
 // captures by code address.  A spin that lasts a different number of frames on each side is a timing disagreement that no state diff points at
 // (the registers are equal at both ends, only the clock differs): the report gives both lengths, the first frame after the spin, and the
@@ -16,7 +16,7 @@ static int collect(const char *path, const char *block, unsigned off, unsigned m
 {
     DsyReader r = {0}; const char *want[1] = { block };
     if (!dsy_open(&r, path, 0)) return 0;
-    r.allow_empty = 1; r.want = want; r.nwant = 1;
+    r.want = want; r.nwant = 1;
     DsyRec rec = {0}; Spin cur = {0}; int open = 0; uint32_t prev = 0;
     for (;;) {
         const int st = dsy_next(&r, &rec);
@@ -45,7 +45,7 @@ static int collect(const char *path, const char *block, unsigned off, unsigned m
 int dp_desync_spins(int argc, char **argv)
 {
     const char *block = "sh2"; unsigned min = 4, off = 64;
-    if (argc < 2) { fprintf(stderr, "usage: deepeel desync spins A.dsy3 B.dsy3 [--min N] [--block NAME] [--pc-offset N]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: deepeel desync spins A.dsy B.dsy [--min N] [--block NAME] [--pc-offset N]\n"); return 2; }
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--min") && i + 1 < argc) min = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--block") && i + 1 < argc) block = argv[++i];

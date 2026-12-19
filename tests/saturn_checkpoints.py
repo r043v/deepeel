@@ -7,7 +7,7 @@ import tempfile
 
 with tempfile.TemporaryDirectory() as tmp:
     capture = pathlib.Path(tmp) / "poll.dsy"
-    cmd = [sys.argv[1], "saturn", "explore", sys.argv[2], "--dsy-run", capture,
+    cmd = [sys.argv[1], "saturn", "explore", sys.argv[2], "--dsy", capture,
            "--dsy-frames", "2", "--dsy-no-image"]
     env = dict(os.environ, DEEPEEL_SAT_CHECKPOINTS="06004000,06004030")
     env.pop("DEEPEEL_SAT_DRIVE_FAST", None)

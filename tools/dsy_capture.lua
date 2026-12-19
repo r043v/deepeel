@@ -1,4 +1,4 @@
--- DSY2 writer shared by Lua-based reference emulators.
+-- DRP1 writer (refpipe.h wire format) shared by Lua-based reference emulators.
 local unpack_values = table.unpack or unpack
 
 local function le(value, count)
@@ -11,7 +11,9 @@ local function le(value, count)
 end
 
 local function write_frame(output, frame, domains)
-    assert(output:write(le(frame, 4), le(#domains, 2)))
+    local size = 2
+    for _, domain in ipairs(domains) do size = size + 1 + #domain[1] + 4 + domain[2] end
+    assert(output:write(le(frame, 4), le(size, 4), le(#domains, 2)))
     for _, domain in ipairs(domains) do
         local name, size, read = unpack_values(domain)
         assert(output:write(le(#name, 1), name, le(size, 4)))

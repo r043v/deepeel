@@ -309,7 +309,7 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_SAT_SOUND_WRITE=$mode \
   ../../build-nolto/deepeel saturn explore *.cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 932 2>sound-$mode.log
+  --dsy /dev/null --dsy-no-image --dsy-frames 932 2>sound-$mode.log
 grep -E '^cd#.* 1080 |^wwatch |^tvmd ' sound-$mode.log
 ```
 
@@ -1379,7 +1379,7 @@ SATURN_CD_LOG=1 DEEPEEL_SAT_WATCHR=20100025:1 \
   ../../build-nolto/deepeel saturn explore *.cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 1401 2>start-cd.log
+  --dsy /dev/null --dsy-no-image --dsy-frames 1401 2>start-cd.log
 grep -E '^cd#.* 1080 |^rwatch frame=13[456] ' start-cd.log
 ```
 
@@ -1552,7 +1552,7 @@ DEEPEEL_SAT_SNAPSHOT=1250,1300,1700,2300,2400,2700 \
 DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/ng "$dp" saturn explore *.cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 2701
+  --dsy /dev/null --dsy-no-image --dsy-frames 2701
 ```
 
 Le pilote Ymir `tools/ymir_hwtrace` accepte désormais `YMIR_VDP2LOG=1`
@@ -2387,7 +2387,7 @@ DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
 DEEPEEL_SAT_DSY_VDP1_FB=1 "$dp" saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run visual3810.dsy --dsy-no-image --dsy-frames 1721
+  --dsy visual3810.dsy --dsy-no-image --dsy-frames 1721
 "$dp" desync saturn-video visual3810.dsy 1388 1410 ../refk/ref01400.ppm --crop-y 8
 "$dp" desync saturn-video visual3810.dsy 1692 1692 ../refk/ref01700.ppm --crop-y 8 --align
 "$dp" desync saturn-video visual3810.dsy 1650 1720 ../refk/ref01700.ppm --crop-y 8 --align
@@ -2456,7 +2456,7 @@ DEEPEEL_SAT_CD_SPEED=2 DEEPEEL_SAT_PADLATCH=1 DEEPEEL_SAT_PADLATCH_FROM=1300 \
 DEEPEEL_SAT_SNAPSHOT=1395,1692,1700 "$dp" saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 1701
+  --dsy /dev/null --dsy-no-image --dsy-frames 1701
 ```
 
 La commande produit les images complètes. Pour isoler les couches,
@@ -2500,7 +2500,7 @@ mkdir -p /tmp/saturn-240p
 DEEPEEL_SAT_SNAPSHOT=60,120,240,300,360,480 \
 DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/saturn-240p \
 build-nolto/deepeel saturn explore ../m0boy/roms/saturn/240p/240pSuite.iso \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 481
+  --dsy /dev/null --dsy-no-image --dsy-frames 481
 ```
 
 **Menu rétabli à la trame 300**, sans redessin forcé. Le panneau gris
@@ -2550,7 +2550,7 @@ for name in bars gray checker; do
   mkdir -p "$dir"
   DEEPEEL_SAT_SNAPSHOT=410,427,438,486,503,504,514 DEEPEEL_SAT_SNAPSHOT_DIR="$dir" \
     build-nolto/deepeel saturn explore ../m0boy/roms/saturn/240p/240pSuite.iso \
-    --dsy-run /dev/null --dsy-no-image --dsy-pad "$dir.pad" --dsy-frames 515
+    --dsy /dev/null --dsy-no-image --dsy-pad "$dir.pad" --dsy-frames 515
 done
 ```
 
@@ -2805,7 +2805,7 @@ DEEPEEL_SAT_SNAPSHOT_DIR=/tmp/opencode/run \
 /home/m/dev/memscan/build-nolto/deepeel saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 2501
+  --dsy /dev/null --dsy-no-image --dsy-frames 2501
 ```
 
 Harnais de référence : binaire déjà construit `/tmp/opencode/imgref_cd` ;
@@ -2882,7 +2882,7 @@ Depuis `output/nights`, avec la résolution TASVideos de `run.sh` :
 dp=../../build-nolto/deepeel
 DEEPEEL_SAT_CHECKPOINTS=060041ee,060059ea,0604cbee,0604ccd8,060056e0,0600572c,0604cc2a,060c7484 \
   bash run.sh --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
-  --dsy-run formatted.dsy --dsy-frames 820 --dsy-no-image >formatted.log 2>&1
+  --dsy formatted.dsy --dsy-frames 820 --dsy-no-image >formatted.log 2>&1
 "$dp" desync log formatted.dsy formatted.dsy --saturn-cd --only-op 10 --list 16
 "$dp" desync sectors formatted.dsy *02*.bin 688 708 --domain lram
 grep '^checkpoint' formatted.log | head -12
@@ -2999,7 +2999,7 @@ dp=../../build-nolto/deepeel
 SATURN_CD_TRACE2=1 DEEPEEL_SAT_CHECKPOINTS=060041ee,060059ea,0604cbee,0604ccd8,060056e0,0600572c,0604cc2a,060c7484 \
   "$dp" saturn explore *cue --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
-  --dsy-run trace820.dsy --dsy-frames 820 --dsy-no-image \
+  --dsy trace820.dsy --dsy-frames 820 --dsy-no-image \
   >trace820.out 2>trace820.log
 grep '^rd ' trace820.log
 grep '^checkpoint' trace820.log
@@ -3123,7 +3123,7 @@ dp=../../build-nolto/deepeel
 DEEPEEL_SAT_PC=1 SATURN_CD_TRACE2=1 "$dp" saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
-  --dsy-run routed-long.dsy --dsy-frames 1700 --dsy-no-image 2>routed-long.log
+  --dsy routed-long.dsy --dsy-frames 1700 --dsy-no-image 2>routed-long.log
 "$dp" desync log routed-long.dsy routed-long.dsy --saturn-cd \
   --only-op 40 --only-op 42 --only-op 44 --only-op 46 --only-op 30 \
   --from-a 1465 --from-b 1465 --list 16
@@ -3160,7 +3160,7 @@ dp=../../build-nolto/deepeel
 DEEPEEL_SAT_PC=1 SATURN_CD_TRACE2=1 "$dp" saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
-  --dsy-run xa.dsy --dsy-frames 1700 --dsy-no-image 2>xa.log
+  --dsy xa.dsy --dsy-frames 1700 --dsy-no-image 2>xa.log
 "$dp" desync xa.dsy xa.dsy --from 1478 --offset-b 1 --show 1
 ```
 
@@ -3237,7 +3237,7 @@ dp=../../build-nolto/deepeel
 "$dp" tasdb emu *cue 69997 --id 3810M
 "$dp" saturn explore *cue --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
-  --dsy-run real2000.dsy --dsy-frames 2000 --dsy-no-image
+  --dsy real2000.dsy --dsy-frames 2000 --dsy-no-image
 "$dp" desync real2000.dsy ref.dsy --from 500 --domain wram
 ```
 
@@ -3265,7 +3265,7 @@ done
 SATURN_CD_TRACE2=1 "$dp" saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*bk2 \
-  --dsy-run cd550.dsy --dsy-frames 550 --dsy-no-image 2>cd550.log
+  --dsy cd550.dsy --dsy-frames 550 --dsy-no-image 2>cd550.log
 ```
 
 `desync sectors` cherche à chaque position de `wram` les 2 048 octets
@@ -3350,7 +3350,7 @@ Ne pas embarquer les modifications concurrentes GB/VBA ni saturn_nvram.c.
   recompiler. Ajouter le cas calendrier à tests/test_saturn_hle.c et
   le diagnostic des entrées HLE BUP non traitées à desync sur état terminal.
   À 06004BDE, le drapeau 060FFC03 est réveillé à chaque trame (w.log).
-- Depuis output/nights, `bash run.sh --dsy-run film.dsy --dsy-frames 2000 --dsy-no-image`.
+- Depuis output/nights, `bash run.sh --dsy film.dsy --dsy-frames 2000 --dsy-no-image`.
   Le script résout la publication via tasdb emu sur la piste 21. La
   résolution automatique sur la piste 1 échoue. Intégrer le repli CUE.
 - Référence expérimentale sous output/nights, scripts compile-ref.sh et
@@ -3565,7 +3565,7 @@ DEEPEEL_SAT_RAMDUMP=00180000:10000:1000:final_bup1000.bin \
   ../../build-nolto/deepeel saturn explore *cue \
   --bios ../../../m0boy/roms/saturn/*BIOS*US*bin \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-no-image --dsy-frames 1400
+  --dsy /dev/null --dsy-no-image --dsy-frames 1400
 
 # référence : image + sauvegarde à une trame (imgrefbup, Backup Ram)
 DP_REF_FRAMES=1400 DP_REF_BUPDUMP=1000 ./imgrefbup \
@@ -4768,7 +4768,7 @@ repères de comparaison dans ce journal.
   contient d'autres valeurs invalides au moment de l'arrêt.
 - Pour rejouer la sonde, définir `DEEPEEL_TASDB=$PWD/build/tasdb`,
   `DEEPEEL_SAT_CD_SPEED=4` et `DEEPEEL_SAT_WATCHW=002fa528:4`, puis
-  lancer `build-lto/deepeel saturn explore CUE --tas BK2 --dsy-run
+  lancer `build-lto/deepeel saturn explore CUE --tas BK2 --dsy
   output/ck-sync/watch.dsy3 --dsy-frames 2000 --dsy-no-image`.
   La vitesse ×4 sert à raccourcir l'essai. Le passage en jeu devra
   être vérifié à vitesse normale.

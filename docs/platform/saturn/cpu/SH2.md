@@ -317,7 +317,7 @@ DEEPEEL_SAT_WATCHW=060d2880:4 ../../build-nolto/deepeel saturn explore \
   "Nights into Dreams... (USA) (with 3D Control Pad) (RE).cue" \
   --bios "../../../m0boy/roms/saturn/Sega Saturn BIOS v1.00a (1995)(Sega)(US)(M6).bin" \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-frames 950 --dsy-no-image
+  --dsy /dev/null --dsy-frames 950 --dsy-no-image
 ```
 
 Les nombres sur ROM réelle restent des **observations de l'outil** (machine

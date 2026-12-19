@@ -235,7 +235,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         const char *shift = getenv("DP_TAS_PAD_SHIFT");
         if (!m->frame || !m->set_input || !(cfg->tas_masks || cfg->tas_masks32) ||
             !cfg->tas_frames || (shift && atoi(shift))) {
-            fprintf(stderr, "deepeel: --dsy2 requires an unshifted TAS replay with frame and input hooks\n");
+            fprintf(stderr, "deepeel: --dsy requires an unshifted TAS replay with frame and input hooks\n");
             return 0;
         }
         char source[128];

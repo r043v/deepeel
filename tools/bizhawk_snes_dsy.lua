@@ -28,7 +28,7 @@ local function setup()
     end
     assert(#domains >= 5, "Libsnes memory mappings unavailable")
     output = assert(io.open(capture_path, "wb"))
-    assert(output:write("DSY2"))
+    assert(output:write("DRP1"))
 end
 
 local function capture(frame)

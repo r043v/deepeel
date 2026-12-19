@@ -1,8 +1,9 @@
 // deepeel desync snes-reference | gambatte-reference: the reference-side capture drivers of a desync session
-// (replaces tools/snes_reference_dsy.py and tools/gambatte_dsy.py).  Both write a DSY2 stream the way the
+// (replaces tools/snes_reference_dsy.py and tools/gambatte_dsy.py).  Both write a DSY4 stream the way the
 // m0boy side does, so `desync inspect` can compare them.
 #define _GNU_SOURCE
 #include "desync.h"
+#include "refpipe.h"
 #include "dpjson.h"
 #include "dputil.h"
 #include "sha1.h"
@@ -42,6 +43,13 @@ static int run_cmd(Proc *p) { int rc = du_run(p, NULL); sv_free(&p->argv); retur
 
 // ---------------------------------------------------------------------------------------------- snes-reference
 #define MAXCK 256
+// The native harnesses and the Lua hooks write a DRP1 stream (refpipe.h) into a plain file: the generic ingest makes the aligned DSY4 stream.
+static int drp_to_stream(const char *drp, const char *stream) {
+    char *ia[] = { (char *)drp, (char *)stream, "--aligned" };
+    if (dp_desync_ingest(3, ia)) return 0;
+    unlink(drp); return 1;
+}
+
 static int native_lsnes(const char *binary, const char *rom, const char *movie, const char *stream, long from, long frames, int nck) {
     char cwd[4096]; if (!getcwd(cwd, sizeof cwd)) return fail("lsnes native capture", "getcwd");
     if (nck) return fail("lsnes native capture", "the native harness has no savestate support; drop --checkpoint");
@@ -74,7 +82,7 @@ static int native_lsnes(const char *binary, const char *rom, const char *movie, 
     }
     int rc = run_cmd(&p);
     if (rc) { char m[64]; snprintf(m, sizeof m, "harness exited %d", rc); return fail("lsnes native capture", m); }
-    if (!du_move(cap, stream)) return fail("lsnes native capture", du_err);
+    if (!drp_to_stream(cap, stream)) return fail("lsnes native capture", "cannot import the capture");
     return 0;
 }
 
@@ -149,7 +157,7 @@ int dp_desync_snes_reference(int argc, char **argv) {
             if (du_size(s) <= 0) { char m[96]; snprintf(m, sizeof m, "invalid native state at completed frame %ld", ck[i]); return fail(who, m); }
             if (!du_move(s, d)) return fail(who, du_err);
         }
-        if (!du_move(capture, stream)) return fail(who, du_err);
+        if (!drp_to_stream(capture, stream)) return fail(who, "cannot import the capture");
         return 0;
     }
 
@@ -189,7 +197,7 @@ int dp_desync_snes_reference(int argc, char **argv) {
         if (!state_valid(s, lsnes, ck[i], why, sizeof why)) return fail(who, why);
         if (!du_move(s, d)) return fail(who, du_err);
     }
-    if (!du_move(capture, stream)) return fail(who, du_err);
+    if (!drp_to_stream(capture, stream)) return fail(who, "cannot import the capture");
     if (trace) {
         char *t = lsnes ? du_fmt("%s/%s", cwd, du_basename(trace)) : strdup(trace);
         if (!check_timing_file(t, !watch_only)) return fail(who, "missing reference timing trace data");
@@ -209,7 +217,7 @@ static void trace_cb(unsigned *r) {
     fprintf(g_trace, "%ld %04x %02x %02x %02x%02x %02x%02x %02x%02x %04x %u\n", when, r[1], r[3], r[8], r[4], r[5], r[6], r[7], r[9], r[10], r[2], r[11]);
 }
 
-// One frame's blocks, collected then handed to the shared DSY3 writer (the writer owns layout, diffs, index and hashes).
+// One frame's blocks, collected then handed to the shared DSY4 writer (the writer owns layout, diffs, index and hashes).
 typedef struct { const char *n[48]; const uint8_t *d[48]; uint32_t l[48]; char nm[16][40]; uint32_t crc[16]; unsigned k, kc; } RefFrame;
 static void fr_blk(RefFrame *f, const char *name, const void *d, size_t n) { if (f->k < 48) { f->n[f->k] = name; f->d[f->k] = d; f->l[f->k] = (uint32_t)n; f->k++; } }
 static void fr_crc(RefFrame *f, const char *base, int i, const uint8_t *d, size_t n) {
@@ -225,7 +233,7 @@ int dp_desync_gambatte_reference(int argc, char **argv) {
     long ck[MAXCK]; int nck = 0; const char *state_dir = NULL, *instr = NULL;
     for (int i = 0; i < argc; i++) {
         const char *o = argv[i];
-        if (!strcmp(o, "--dsy2")) ; else if (!strcmp(o, "--bizhawk-23")) b23 = 1; else if (!strcmp(o, "--bizhawk-232")) b232 = 1; else if (!strcmp(o, "--digest")) digest = 1;
+        if (!strcmp(o, "--dsy")) ; else if (!strcmp(o, "--bizhawk-23")) b23 = 1; else if (!strcmp(o, "--bizhawk-232")) b232 = 1; else if (!strcmp(o, "--digest")) digest = 1;
         else if (o[0] == '-' && o[1] == '-') {
             if (i + 1 >= argc) return fail("gambatte-reference", "missing option value");
             const char *v = argv[++i];

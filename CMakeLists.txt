@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.599.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.600.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -733,7 +733,7 @@ if(EXISTS "${M0BOY_TARGETS_DIR}/snes/runtime/snes_sa1.c")
   target_link_libraries(deepeel_lib PUBLIC deepeel_snes)
 endif()
 
-# DSY1 producers for the m0boy NES and PCE runtimes (the candidate side of `deepeel desync`), built straight from the
+# Capture producers for the m0boy NES and PCE runtimes (the candidate side of `deepeel desync`), built straight from the
 # m0boy sources; the bridge-level ones (pce_bridge_dsy) need the full platform library and stay manual.
 foreach(dsy_target nes pce)
   set(dsy_runtime "${M0BOY_DIR}/targets/${dsy_target}/runtime")

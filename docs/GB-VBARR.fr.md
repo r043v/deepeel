@@ -58,7 +58,7 @@ build/vba_dsy rom.gb /tmp/film.masks /tmp/vba.dsy 2483
 # 3. m0boy sur le même film
 deepeel explore rom.gb --tas film.vbm --replay-only --jobs 1 \
   --no-event-probes --no-pointer-scan --no-closure --max-total 0 \
-  --dsy2 /tmp/m0boy.dsy
+  --dsy /tmp/m0boy.dsy
 
 # 4. comparaison
 deepeel desync /tmp/m0boy.dsy /tmp/vba.dsy --show 6

@@ -1949,8 +1949,7 @@ static int cmd_saturn(int argc, char **argv)
         const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
         if (used < 0) return 2;
         if (used) continue;
-        if (i + 1 < argc && (!strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--dsy-run") ||
-                             !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
+        if (i + 1 < argc && (!strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
         else {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
             return 2;
@@ -1964,7 +1963,10 @@ static int cmd_saturn(int argc, char **argv)
     SaturnImage image;
     char error[256];
     const char *sh2_coverage = argv_opt(argc, argv, "--sh2-coverage");
-    const char *dsy_out = argv_opt(argc, argv, "--dsy-run");
+    // `--dsy FILE` on the Saturn command is the machine-level capture (the same DSY4 as every platform, written by the machine loop, not the
+    // explorer): it takes the TAS pad masks itself, so the explorer-side alignment knobs stay off.
+    const char *dsy_out = cfg.dsy_path; const int dsy_out_aligned = dsy_out && cfg.dsy_aligned;
+    cfg.dsy_path = NULL; cfg.dsy_aligned = 0;
     if (boot_cache && !bios_handoff) {
         fprintf(stderr, "deepeel saturn: --boot-cache requires --bios-handoff FILE\n");
         return 2;
@@ -1978,11 +1980,11 @@ static int cmd_saturn(int argc, char **argv)
         return 2;
     }
     if (dsy_no_image && !dsy_out) {
-        fprintf(stderr, "deepeel saturn: --dsy-no-image requires --dsy-run\n");
+        fprintf(stderr, "deepeel saturn: --dsy-no-image requires --dsy\n");
         return 2;
     }
     if (dsy_pad_path && (!dsy_out || saturn_tas)) {
-        fprintf(stderr, "deepeel saturn: --dsy-pad requires --dsy-run and no --tas\n");
+        fprintf(stderr, "deepeel saturn: --dsy-pad requires --dsy and no --tas\n");
         return 2;
     }
     if (!saturn_image_open(&image, argv[3], load_addr, entry, error, sizeof error)) {
@@ -2138,7 +2140,7 @@ static int cmd_saturn(int argc, char **argv)
         if (dsy_window) {
             direct = !compare_watch && dp_saturn_window_start(m, "deepeel Saturn Vulkan");
             if (live) dp_saturn_live_start(m, !mute);
-            if (!direct && dp_fbwatch_start(live ? "deepeel Saturn" : "deepeel Saturn DSY3") != 0) {
+            if (!direct && dp_fbwatch_start(live ? "deepeel Saturn" : "deepeel Saturn DSY4") != 0) {
                 if (live) dp_saturn_live_stop(m);
                 sigaction(SIGINT, &old, NULL);
                 if (nvram_fd >= 0) close(nvram_fd);
@@ -2151,7 +2153,7 @@ static int cmd_saturn(int argc, char **argv)
             dp_fbwatch_progress(film_offset, frames + film_offset, 0);
         }
         DpDsyWriter w = {0};
-        int ok = !dsy_out || dp_dsy_open_ex(&w, dsy_out, 0, dp_dsy_env_interval());
+        int ok = !dsy_out || dp_dsy_open_ex(&w, dsy_out, dsy_out_aligned, dp_dsy_env_interval());
         FILE *pad = dsy_pad_path ? fopen(dsy_pad_path, "rb") : NULL;
         if (dsy_pad_path && !pad) { perror(dsy_pad_path); ok = 0; }
         static uint32_t px[DP_PICTURE_MAX];
@@ -2701,7 +2703,7 @@ static int cmd_desync(int argc, char **argv) {
         }
         return dp_dsy_sectors(argv[3], argv[4], first, last, argc == 9 ? argv[8] : "wram", stdout);
     }
-    if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: rewrite any DSY in the standard layout
+    if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: re-chunk a DSY4 (snapshot interval, alignment)
         const char *in = NULL, *out = NULL; unsigned snap = dp_dsy_env_interval(); int aligned = -1;
         for (int i = 3; i < argc; i++) {
             if (!strcmp(argv[i], "--snap") && i + 1 < argc) snap = (unsigned)strtoul(argv[++i], NULL, 10);
@@ -2711,8 +2713,7 @@ static int cmd_desync(int argc, char **argv) {
         }
         if (!in || !out) { fprintf(stderr, "usage: deepeel desync pack IN OUT [--snap N] [--aligned]\n"); return 2; }
         DsyReader r; if (!dsy_open(&r, in, 0)) return 1;
-        r.allow_empty = 1;
-        if (aligned < 0) aligned = r.magic == '2' || (r.magic == '3' && r.aligned);
+        if (aligned < 0) aligned = r.aligned;
         DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, aligned, snap)) { dsy_close(&r); fprintf(stderr, "deepeel desync pack: cannot create %s\n", out); return 1; }
         DsyRec rec; unsigned long n = 0; int rc;
         while ((rc = dsy_next(&r, &rec)) > 0) {
@@ -2724,7 +2725,7 @@ static int cmd_desync(int argc, char **argv) {
         if (rc < 0) { fprintf(stderr, "deepeel desync pack: %s is damaged\n", in); return 1; }
         printf("packed %lu records -> %s (snapshot every %u)\n", n, out, snap); return 0;
     }
-    if (argc >= 6 && !strcmp(argv[2], "image")) {   // desync image A.dsy3 FRAME OUT.ppm [--width W --height H]: one frame's "image" block as PPM
+    if (argc >= 6 && !strcmp(argv[2], "image")) {   // desync image A.dsy FRAME OUT.ppm [--width W --height H]: one frame's "image" block as PPM
         // FRAME may be a range FIRST-LAST[:STEP]; OUT.ppm then holds a %u that receives the frame number
         char *dash = strchr(argv[4], '-');
         const uint32_t want = (uint32_t)strtoul(argv[4], NULL, 10);
@@ -2734,7 +2735,6 @@ static int cmd_desync(int argc, char **argv) {
         unsigned w = 320, h = 224;
         for (int i = 6; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--width")) w = (unsigned)atoi(argv[i + 1]); else if (!strcmp(argv[i], "--height")) h = (unsigned)atoi(argv[i + 1]); }
         DsyReader r; if (!dsy_open(&r, argv[3], 0)) return 1;
-        r.allow_empty = 1;
         DsyRec rec; int rc, found = 0;
         const int ranged = dash != NULL;
         while ((ranged || !found) && (rc = dsy_next(&r, &rec)) > 0) {

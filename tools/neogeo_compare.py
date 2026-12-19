@@ -1,4 +1,4 @@
-"""Compare two m0boy Neo Geo DSY3 captures on an inclusive frame interval."""
+"""Compare two m0boy Neo Geo DSY4 captures on an inclusive frame interval."""
 
 import argparse
 from dataclasses import astuple, dataclass

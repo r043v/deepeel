@@ -1,5 +1,5 @@
 // deepeel desync run | inspect: isolated replays of a TAS movie (or a neutral boot) on m0boy and on a reference
-// emulator, recorded as DSY2 captures in a session directory (manifest.json, report.json, report.txt), then
+// emulator, recorded as DSY4 captures in a session directory (manifest.json, report.json, report.txt), then
 // compared.  The reference drivers are the internal subcommands `desync snes-reference` and
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
@@ -310,7 +310,8 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     }
     { const char *L_[] = { "--replay-only", "--jobs", "1", "--no-event-probes", "--no-closure", "--max-total", "2000000000" }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
     if (stream && a->ng_events) sv_add(&s->command, "--dsy-events");
-    if (stream) { sv_add(&s->command, "--dsy2"); sv_add(&s->command, stream); if (a->flight_mb >= 0) { sv_add(&s->command, "--flight-mb"); sv_addf(&s->command, "%ld", a->flight_mb); } }
+    if (stream && streq(a->platform, "saturn")) { sv_add(&s->command, "--dsy-frames"); sv_addf(&s->command, "%ld", a->frames); }   // the Saturn machine capture runs a fixed frame count
+    if (stream) { sv_add(&s->command, "--dsy"); sv_add(&s->command, stream); if (a->flight_mb >= 0) { sv_add(&s->command, "--flight-mb"); sv_addf(&s->command, "%ld", a->flight_mb); } }
     if (caps(a->platform)->no_pointer_scan) sv_add(&s->command, "--no-pointer-scan");
     Longs saved = {0}; for (int i = 0; i < a->checkpoint.n; i++) lg_add(&saved, a->checkpoint.v[i]);
     for (int i = 0; i < a->save_states.n; i++) lg_add(&saved, a->save_states.v[i]);
@@ -372,7 +373,7 @@ static int gambatte(const Args *a, const char *stream, const char *emulator, con
     { const char *L_[] = { a->deepeel, "desync", "gambatte-reference", reference, a->rom, a->bios, movie, stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
     sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
     sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
-    sv_add(&s->command, "--dsy2"); sv_add(&s->command, abi);
+    sv_add(&s->command, "--dsy"); sv_add(&s->command, abi);
     if (a->checkpoint.n) {
         char *d = du_with_suffix(stream, ".states"); sv_add(&s->command, "--state-dir"); sv_add(&s->command, d); free(d);
         for (int i = 0; i < a->checkpoint.n; i++) { sv_add(&s->command, "--checkpoint"); sv_addf(&s->command, "%ld", a->checkpoint.v[i]); }
@@ -536,7 +537,7 @@ static int run_all(Driver *dr, int n, const char *out) {
         if (db && !du_env_get(&p.env, "DEEPEEL_TASDB")) { char *ab = du_resolve(db); sv_set(&p.env, "DEEPEEL_TASDB", ab); free(ab); }
         const char *snap = getenv("DEEPEEL_DSY_SNAP");   // the snapshot interval of the streams the drivers write
         if (snap && !du_env_get(&p.env, "DEEPEEL_DSY_SNAP")) sv_set(&p.env, "DEEPEEL_DSY_SNAP", snap);
-        static const char *const wfmt[] = { "DEEPEEL_DSY_FORMAT", "DEEPEEL_DSY_ZSTD" };   // the capture format and its codec level follow too
+        static const char *const wfmt[] = { "DEEPEEL_DSY_COMPRESS", "DEEPEEL_DSY_ZSTD" };   // the codec switch and its level follow too
         for (unsigned k = 0; k < 2; k++) { const char *v = getenv(wfmt[k]); if (v && !du_env_get(&p.env, wfmt[k])) sv_set(&p.env, wfmt[k], v); }
         p.cwd = du_fmt("%s/%s", out, dr[i].workdir); p.log = du_fmt("%s/%s", out, dr[i].log);
         pid[i] = du_spawn(&p, NULL); rc[i] = pid[i] < 0 ? -1 : 0;
@@ -554,8 +555,8 @@ static int run_all(Driver *dr, int n, const char *out) {
 static int validate_stream(const char *path, long first, long last, long stride) {
     const char *name = du_basename(path);
     DsyReader r;
-    if (!dsy_open(&r, path, '2')) FAIL("%s: expected an aligned DSY capture", name);   // DSY2, or DSY3 written aligned
-    r.strict = 1; r.quiet = 1; r.check_order = 0;
+    if (!dsy_open(&r, path, 1)) FAIL("%s: expected an aligned DSY capture", name);   // DSY4 written aligned
+    r.quiet = 1; r.check_order = 0;
     for (long expected = first;; expected += stride) {
         if (expected >= last) expected = last;
         DsyRec rec;
@@ -767,7 +768,7 @@ static int save_manifest(const Args *a, const char *initial, JVal metadata, cons
 // ------------------------------------------------------------------------------------------------ boot
 static int run_boot(Args *a, int *status) {
     int dos = streq(a->platform, "dos");
-    const char *emulator = dos ? "DOS external DSY2 driver" : "Snes9x 1.43 rr";
+    const char *emulator = dos ? "DOS external DSY4 driver" : "Snes9x 1.43 rr";
     Strv domains = {0};
     if (a->domain.n) for (int i = 0; i < a->domain.n; i++) sv_add(&domains, a->domain.v[i]);
     else if (dos) sv_add(&domains, "cpu");
@@ -1196,7 +1197,7 @@ int dp_desync_run(int argc, char **argv) {
         int want_source = !a.core.n; for (int i = 0; i < a.core.n; i++) want_source |= !strcmp(a.core.v[i], "source");
         int dos = streq(a.platform, "dos");
         if (a.reference.n != want_source)
-            return usage_error(dos ? "--boot needs a DOS DSY2 driver as --reference when capturing the source"
+            return usage_error(dos ? "--boot needs a DOS DSY4 driver as --reference when capturing the source"
                                    : "--boot needs one instrumented Snes9x --reference when capturing the source");
         if (dos && (a.compat || a.images.n)) return usage_error("DOS boot capture supports CPU instruction checkpoints");
         if (a.compat && strcmp(a.compat, "snes9x") && strcmp(a.compat, "native")) return usage_error("--boot supports --compat snes9x (default) or native");

@@ -98,12 +98,13 @@ struct DpFlightRec {
     uint32_t snap_count;
     uint8_t *snap_pool;
 
-    // Rolling in-RAM DSY2 hardware-domain ring
+    // Rolling in-RAM DSY4 hardware-domain ring
     DsySlot  dsy[FR_DSY_RING];
     uint32_t dsy_cap;
     uint32_t dsy_head;
     uint32_t dsy_count;
-    DpDsyWriter dsy_w;   // one incremental writer (DSY3) whose output goes to a memstream per slot
+    DpDsyWriter dsy_w;   // one incremental writer (DSY4) whose output goes to a memstream per slot
+    uint8_t *dsy_hdr; size_t dsy_hlen;   // the capture header (magic, meta, domain map) the writer emitted with the first record: kept apart, a dump starts with it
 
     // Rolling candidate screen ring (for exact frame-matched ref comparison)
     ScreenSlot screens[FR_SCREEN_RING];
@@ -196,7 +197,7 @@ DpFlightRec *dp_flight_create(const DpFlightConfig *cfg, DpMachine *m) {
     // Budget partition:
     // - ~50% opcode + hardware event ring (power-of-two entries)
     // - ~40% rolling full machine-state snapshots in RAM
-    // - ~10% DSY2 + screen rings (fixed small cap bounded by remaining budget)
+    // - ~10% DSY4 + screen rings (fixed small cap bounded by remaining budget)
     uint64_t ev_budget = total_bytes / 2u;
     if (ev_budget < 256u * 1024u) ev_budget = 256u * 1024u;
     uint32_t ev_want = (uint32_t)(ev_budget / sizeof(DpFlightEvent));
@@ -210,7 +211,7 @@ DpFlightRec *dp_flight_create(const DpFlightConfig *cfg, DpMachine *m) {
     uint64_t used = (uint64_t)fr->ev_cap * sizeof(DpFlightEvent);
     uint64_t rem = total_bytes > used ? total_bytes - used : 0;
 
-    // Reserve up to ~8 MiB for DSY2 + screen rings if budget allows.
+    // Reserve up to ~8 MiB for DSY4 + screen rings if budget allows.
     uint64_t aux_reserve = rem > 16ull * 1024 * 1024 ? 8ull * 1024 * 1024 : rem / 4u;
     uint64_t snap_budget = rem > aux_reserve ? rem - aux_reserve : 0;
 
@@ -238,7 +239,7 @@ DpFlightRec *dp_flight_create(const DpFlightConfig *cfg, DpMachine *m) {
 
     fprintf(stderr,
             "deepeel: flight recorder active (%u MiB quota: %u events [%.1f MiB], "
-            "%u RAM snapshots [%.1f MiB, every %u f], %u DSY2 frames, disk jump every %u f, diverge >= %.1f%%)\n",
+            "%u RAM snapshots [%.1f MiB, every %u f], %u DSY4 frames, disk jump every %u f, diverge >= %.1f%%)\n",
             fr->cfg.ram_mb,
             fr->ev_cap, (double)((uint64_t)fr->ev_cap * sizeof(DpFlightEvent)) / (1024.0 * 1024.0),
             fr->snap_cap, (double)((uint64_t)fr->snap_cap * fr->state_bytes) / (1024.0 * 1024.0),
@@ -255,6 +256,7 @@ void dp_flight_destroy(DpFlightRec *fr) {
     free(fr->snaps);
     free(fr->snap_pool);
     for (unsigned i = 0; i < FR_DSY_RING; i++) free(fr->dsy[i].buf);
+    free(fr->dsy_hdr);
     if (fr->dsy_w.prev) { dp_dsy_close(&fr->dsy_w); }
     for (unsigned i = 0; i < FR_SCREEN_RING; i++) free(fr->screens[i].px);
     free(fr->ref_buf);
@@ -477,7 +479,7 @@ static int write_state_atomic(const char *path, const uint8_t *data, uint32_t le
     return 1;
 }
 
-// The in-RAM hardware history is incremental (DSY3): a full record every FR_DSY_SNAP frames, runs of changed bytes between them,
+// The in-RAM hardware history is incremental (DSY4): a full record every FR_DSY_SNAP frames, page deltas between them,
 // so the per-frame cost is a diff, not a full dump.  A dump starts at the oldest full record the ring still holds.
 static void capture_dsy_ram(DpFlightRec *fr, DpMachine *m, uint64_t frame) {
     if (!fr->dsy_cap || !dp_dsy_capture || !m || frame > UINT32_MAX) return;
@@ -490,6 +492,11 @@ static void capture_dsy_ram(DpFlightRec *fr, DpMachine *m, uint64_t frame) {
     const int snap = w->since % w->interval == 0;
     int ok = dp_dsy_capture(w, m, (uint32_t)frame);
     fclose(mf); w->f = NULL;
+    if (ok && !fr->dsy_hdr && w->hdr_done && mbuf && mlen >= 13 + (size_t)w->metalen) {   // the first record carries the header: peel it off the slot
+        const size_t hl = 13 + (size_t)w->metalen;
+        fr->dsy_hdr = malloc(hl);
+        if (fr->dsy_hdr) { memcpy(fr->dsy_hdr, mbuf, hl); fr->dsy_hlen = hl; memmove(mbuf, mbuf + hl, mlen - hl); mlen -= hl; }
+    }
     if (!ok || !mbuf || !mlen) { free(mbuf); w->since = 0; return; }   // a failed record: restart from a full one
     DsySlot *sl = &fr->dsy[fr->dsy_head % fr->dsy_cap];
     free(sl->buf);
@@ -553,13 +560,12 @@ static void dump_bundle(DpFlightRec *fr, DpMachine *m, uint64_t frame,
         m->history_dump(m, fn);
     }
 
-    // 2. Save DSY2 hardware-domain history stream (DSY2 magic + per-frame payloads)
+    // 2. Save DSY4 hardware-domain history stream (header, then the ring's records)
     if (fr->dsy_count) {
         snprintf(fn, sizeof fn, "%s/state.dsy", bdir);
         FILE *df = fopen(fn, "wb");
         if (df) {
-            const uint32_t iv = FR_DSY_SNAP;
-            fwrite("DSY3\1", 1, 5, df); fwrite(&iv, 4, 1, df);   // little-endian host, as every writer here
+            if (fr->dsy_hdr) fwrite(fr->dsy_hdr, 1, fr->dsy_hlen, df);   // a DSY4 capture: no footer, the reader rebuilds the snapshot index by a scan
             uint32_t start = fr->dsy_head >= fr->dsy_count ? fr->dsy_head - fr->dsy_count : 0, i = 0;
             while (i < fr->dsy_count && !fr->dsy[(start + i) % fr->dsy_cap].snap) i++;   // diffs before the first full record have no base
             for (; i < fr->dsy_count; i++) {
@@ -691,7 +697,7 @@ static void dump_bundle(DpFlightRec *fr, DpMachine *m, uint64_t frame,
                 (unsigned long long)ev_count, ev_first_frame, ev_last_frame, fr->ev_cap);
         fprintf(sf, "ram_snapshots_saved: %u (earliest f%llu)\n",
                 sn, (unsigned long long)earliest_snap_frame);
-        fprintf(sf, "dsy2_frames_saved: %u\n", fr->dsy_count);
+        fprintf(sf, "dsy_frames_saved: %u\n", fr->dsy_count);
         fprintf(sf, "last_disk_jump: %s (f%llu)\n",
                 fr->last_jump_path[0] ? fr->last_jump_path : "-", (unsigned long long)fr->last_jump_frame);
         if (jump_state && jump_state[0]) {
@@ -723,7 +729,7 @@ static void dump_bundle(DpFlightRec *fr, DpMachine *m, uint64_t frame,
                 "  \"events_last_frame\": %u,\n"
                 "  \"ram_snapshots_saved\": %u,\n"
                 "  \"earliest_ram_snapshot_frame\": %llu,\n"
-                "  \"dsy2_frames_saved\": %u,\n"
+                "  \"dsy_frames_saved\": %u,\n"
                 "  \"last_disk_jump_frame\": %llu,\n"
                 "  \"bundle_dir\": \"%s\"\n"
                 "}\n",
@@ -738,7 +744,7 @@ static void dump_bundle(DpFlightRec *fr, DpMachine *m, uint64_t frame,
 
     fprintf(stderr,
             "deepeel: FLIGHT-DUMP [%s] frame=%llu ref=%s@%u diff=%.2f%% (%u/%u px, MAE %.2f) -> %s "
-            "(%llu events f%u..%u, %u states, %u DSY2)\n",
+            "(%llu events f%u..%u, %u states, %u DSY4)\n",
             reason, (unsigned long long)frame, ref_name ? ref_name : "-", ref_vframe,
             diff_pct, diff_px, tot_px, mae, bdir,
             (unsigned long long)ev_count, ev_first_frame, ev_last_frame, sn, fr->dsy_count);
@@ -782,7 +788,7 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
         if (fr->snap_count < fr->snap_cap) fr->snap_count++;
     }
 
-    // 3. Capture in-RAM DSY2 full hardware state (WRAM/VRAM/ARAM/OAM/CGRAM/regs/DMA/etc.)
+    // 3. Capture in-RAM DSY4 full hardware state (WRAM/VRAM/ARAM/OAM/CGRAM/regs/DMA/etc.)
     if (frame > 0) capture_dsy_ram(fr, m, frame);
 
     // 4. Periodic disk jump checkpoint (directly loadable with --from-state)

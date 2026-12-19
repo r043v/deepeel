@@ -24,7 +24,7 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 ../../build-nolto/deepeel saturn explore "IMAGE.cue" \
   --bios "../../../m0boy/roms/saturn/BIOS.bin" \
   --tas ../../build/tasdb/movies/2080/3810M/*.bk2 \
-  --dsy-run /dev/null --dsy-window --dsy-frames 69997
+  --dsy /dev/null --dsy-window --dsy-frames 69997
 ```
 
 `--watch` n'ouvre pas de fenêtre en mode `explore` : utiliser `--dsy-window`.

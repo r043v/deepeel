@@ -1,6 +1,6 @@
 // desync_hash.c: first-pass comparison on per-frame, per-domain hashes ("DSH1" files written by DEEPEEL_DSY_HASH, or DSY captures hashed on
 // the fly).  It answers "where": the first frame and domain that differ, per domain, at a hash's cost; the full state of the window around it
-// is then captured or read on demand (--from jumps through the DSY3 snapshot table).
+// is then captured or read on demand (--from jumps through the DSY4 snapshot table).
 #include "desync.h"
 #include "dsy_reader.h"
 #include <stdlib.h>
@@ -21,7 +21,6 @@ static int hs_open(HSrc *s, const char *path, const char *const *want, int nwant
     if (f && fread(m, 1, 4, f) == 4 && !memcmp(m, "DSH1", 4)) { s->f = f; s->hash = 1; return 1; }
     if (f) fclose(f);
     if (!dsy_open(&s->d, path, 0)) return 0;
-    s->d.allow_empty = 1;
     return 1;   // every block is read: a hash needs them all, the filter applies to what is compared
 }
 static void hs_close(HSrc *s) { if (s->f) fclose(s->f); else dsy_close(&s->d); }

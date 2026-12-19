@@ -257,7 +257,7 @@ static struct DpDomainMap *gb_declare(const DpGblApi *api) {
     dp_dm_field(z, "pc", &cpu->pc, sizeof cpu->pc, 2); dp_dm_field(z, "sp", &cpu->sp, sizeof cpu->sp, 2);
     dp_dm_field(z, "a", &cpu->a, sizeof cpu->a, 1); dp_dm_field(z, "f", &g->flags, 1, 1);
     dp_dm_field(z, "bc", &cpu->bc, sizeof cpu->bc, 2); dp_dm_field(z, "de", &cpu->de, sizeof cpu->de, 2); dp_dm_field(z, "hl", &cpu->hl, sizeof cpu->hl, 2);
-    z = dp_dm_domain(map, "io_raw"); dp_dm_when(z, &g->plain); dp_dm_unless(z, dp_dm_aligned(map)); dp_dm_bytes(z, "io", api->io, 0x80);   // the DSY1 layout only
+    z = dp_dm_domain(map, "io_raw"); dp_dm_when(z, &g->plain); dp_dm_unless(z, dp_dm_aligned(map)); dp_dm_bytes(z, "io", api->io, 0x80);   // the plain (unaligned) layout only
     z = dp_dm_domain(map, "ie"); dp_dm_bytes(z, "ie", api->ie, 1);
     if (eram) { z = dp_dm_domain(map, "sram"); dp_dm_when(z, &g->plain); dp_dm_bytes(z, "sram", api->eram, eram); }
     // digest mode: a CRC-32 of each large block

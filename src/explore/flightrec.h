@@ -1,7 +1,7 @@
 // flightrec.h: platform-generic flight recorder and live divergence detector.
 // Keeps a RAM-quota-bounded ring of opcode-by-opcode execution & hardware
 // events (CPU steps, MMIO/port I/O, DMA/HDMA transfers), a rolling ring of
-// full machine-state snapshots and DSY2 hardware dumps, periodic jumpable
+// full machine-state snapshots and DSY4 hardware dumps, periodic jumpable
 // disk checkpoints (--from-state compatible), and a frame-aligned dual-screen
 // analyzer against any live reference feed (DpMdRefFeed / DEEPEEL_REF_FEED).
 // Works identically with or without the SDL2 --watch window on every DpMachine.

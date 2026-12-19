@@ -6,6 +6,7 @@
  * copied.  The three-button replay is the only pad modelled (as in the
  * explorer); the two cores run at their own pace, the watch window shows
  * each tile's speed separately. */
+#include "drp_out.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,9 +103,9 @@ int main(int argc, char **argv) {
     ClownMDEmu_SetCartridge(ref, words, (cc_u32f)(n / 2)); ClownMDEmu_HardReset(ref, 1, 0);
 
     g_movie = &movie;
-    /* MD_REF_DSY=file: per-frame "wram" (64 KiB big-endian) in DSY1 (src/core/desync.h), for `deepeel desync` */
+    /* MD_REF_DSY=file: per-frame "wram" (64 KiB big-endian) as a DRP1 stream (tools/drp_out.h), for `deepeel desync` */
     FILE *dsy = getenv("MD_REF_DSY") ? fopen(getenv("MD_REF_DSY"), "wb") : NULL;
-    if (dsy) fwrite("DSY1", 1, 4, dsy);
+    if (dsy) drp_head(dsy);
     static uint32_t packed[DP_MDRF_MAX_W * DP_MDRF_MAX_H];
     struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
     double waited = 0, last_move = 0; uint32_t last_leader = 0;
@@ -126,9 +127,7 @@ int main(int argc, char **argv) {
         if (dsy) {
             static uint8_t sw[0x10000];
             for (unsigned i = 0; i < 0x8000; i++) { sw[2*i] = (uint8_t)(ref->state.m68k.ram[i] >> 8); sw[2*i+1] = (uint8_t)ref->state.m68k.ram[i]; }
-            uint32_t fn = g_frame + 1, len = 0x10000; uint16_t nb = 1; uint8_t nl = 4;
-            fwrite(&fn, 4, 1, dsy); fwrite(&nb, 2, 1, dsy); fwrite(&nl, 1, 1, dsy); fwrite("wram", 1, 4, dsy);
-            fwrite(&len, 4, 1, dsy); fwrite(sw, 1, len, dsy);
+            drp_frame1(dsy, g_frame + 1, "wram", sw, 0x10000);
         }
         if (scr_w && scr_h) {
             for (int y = 0; y < scr_h; y++)   /* the row stride differs from the screen width */

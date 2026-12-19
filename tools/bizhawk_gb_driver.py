@@ -75,8 +75,9 @@ def main():
     print("oracle core %s (movie says %s), shift %+d, %d frames" % (core, man["metadata"]["emulator"], sh, frames), file=sys.stderr)
     subprocess.run(["mono", EXE, core, rom, masks, raw, str(frames)], check=True, env=env, stdout=sys.stderr)
     cap = read_dsy(raw)
-    with open(os.path.join(outdir, stream), "wb") as f:
-        f.write(b"DSY2")
+    drp = os.path.join(outdir, stream) + ".drp"   # DRP1 stream (refpipe.h): `deepeel desync ingest` turns it into the DSY4 stream
+    with open(drp, "wb") as f:
+        f.write(b"DRP1")
         for fr in range(first, last + 1):
             src = cap.get(fr + sh) or (cap.get(min(cap)) if fr + sh < min(cap) else None)   # before the first capture: power-on frame
             if src is None:
@@ -84,10 +85,12 @@ def main():
             keep = [(n, b[:WRAM] if n == "wram" and man["platform"] == "gb" else b) for n, b in src if n in wanted]
             if {n for n, _ in keep} != wanted:
                 sys.exit("oracle lacks a requested domain (%s)" % ",".join(sorted(wanted)))
-            f.write(struct.pack("<IH", fr, len(keep)))
+            f.write(struct.pack("<IIH", fr, 2 + sum(1 + len(n.encode()) + 4 + len(b) for n, b in keep), len(keep)))
             for n, b in keep:
                 f.write(bytes([len(n)]) + n.encode() + struct.pack("<I", len(b)) + b)
 
+    subprocess.run([deepeel, "desync", "ingest", drp, os.path.join(outdir, stream), "--aligned"], check=True, stdout=sys.stderr)
+    os.unlink(drp)
 
 if __name__ == "__main__":
     main()

@@ -3,6 +3,7 @@
 //   cc -O2 -std=gnu99 -DM0_NO_INPUT_PROBE -DM0_TL= -I$M0/targets/nes/runtime -I$M0/targets/common/runtime \
 //      tools/nes_dsy.c $M0/targets/nes/runtime/{nes,6502,apu,ppu}.c -lm -o build/nes_dsy
 //   nes_dsy ROM.nes masks.bin out.dsy [N]    masks: 1 byte/frame, bits up,down,left,right,b,a,select,start
+#include "drp_out.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,7 @@ int main(int argc, char **argv) {
     uint8_t *mk = malloc(1 << 22); size_t nm = fread(mk, 1, 1 << 22, mf); fclose(mf);
     size_t n = argc > 4 ? (size_t)atol(argv[4]) : nm; if (n > nm) n = nm;
     FILE *o = fopen(argv[3], "wb"); if (!o) { perror(argv[3]); return 2; }
-    fwrite("DSY1", 1, 4, o);
+    drp_head(o);
     nes_init(prg, pb, chr, cb, hd[6] & 1);
     machine.ppu.panel = on_panel; machine.ppu.panel_out = panel;
     nes_ppu_set_rows(&machine.ppu, 128);
@@ -35,9 +36,7 @@ int main(int argc, char **argv) {
         if (m & 1) k |= 16; if (m & 2) k |= 32; if (m & 4) k |= 64; if (m & 8) k |= 128;
         machine.input = (uint8_t)k;
         nes_frame();
-        uint32_t fn = (uint32_t)(i + 1), len = 0x800; uint16_t nb = 1; uint8_t nl = 4;
-        fwrite(&fn, 4, 1, o); fwrite(&nb, 2, 1, o); fwrite(&nl, 1, 1, o); fwrite("wram", 1, 4, o);
-        fwrite(&len, 4, 1, o); fwrite(machine.ram, 1, 0x800, o);
+        drp_frame1(o, (uint32_t)(i + 1), "wram", machine.ram, 0x800);
     }
     fclose(o);
     return 0;

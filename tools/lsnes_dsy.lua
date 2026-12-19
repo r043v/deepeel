@@ -63,7 +63,7 @@ local function on_movie_frame()
     assert(frame == next_frame, "unexpected lsnes movie frame " .. frame)
     if not output then
         output = assert(io.open(capture_path, "wb"))
-        assert(output:write("DSY2"))
+        assert(output:write("DRP1"))
     end
     if should_capture(frame) then capture(frame) end
     next_frame = next_frame + 1

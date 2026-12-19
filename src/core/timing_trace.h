@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-// A single replay owns the stream. Frame numbers are the DSY2 boundary
+// A single replay owns the stream. Frame numbers are the DSY4 boundary
 // reached during this video frame. Clocks are signed offsets from scanline start.
 typedef struct {
     FILE *file;

@@ -31,9 +31,9 @@ with tempfile.TemporaryDirectory() as work:
     assert manifest["tracks"][0]["anchor"] == "dos-instruction-end"
     stream = (session / "m0boy.dsy").read_bytes()
     sys.path.insert(0, str(pathlib.Path(__file__).parent))
-    import dsy3
+    import dsy4
     checkpoints = {}
-    for step, blocks in dsy3.read(stream):
+    for step, blocks in dsy4.read(stream):
         assert [n for n, _ in blocks] == ["cpu"], blocks
         assert len(blocks[0][1]) == 28
         checkpoints[step] = struct.unpack("<14H", blocks[0][1])

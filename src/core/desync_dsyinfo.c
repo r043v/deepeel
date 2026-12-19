@@ -11,9 +11,7 @@
 typedef struct { char name[DSY_NAME_MAX]; uint64_t stored, logical; uint32_t recs, same, changed; } Dom;
 
 static int open4(DsyReader *r, const char *path) {
-    if (!dsy_open(r, path, 0)) return 0;
-    if (!r->v4) { fprintf(stderr, "%s: DSY%c: the header tools need a DSY4 capture (DEEPEEL_DSY_FORMAT=4, or `deepeel desync pack IN OUT` with it set)\n", path, r->magic); dsy_close(r); return 0; }
-    return 1;
+    return dsy_open(r, path, 0);
 }
 int dp_desync_info(int argc, char **argv) {
     const char *path = NULL; int verify = 0;
