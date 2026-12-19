@@ -8006,3 +8006,16 @@ registres de données différents au pc de départ n'indiquent donc pas, à eux 
 nombre d'instructions (200 789 contre 192 212 pour la même durée) reste à expliquer, et il peut venir de la même
 différence de phase. Pour conclure il faut comparer les traces **au même point logique** (début d'une itération de la
 boucle principale du jeu), pas à la coupure de trame.
+
+### Traces au cycle : la trace m0boy est exacte, le flot diffère à la commande CD (2026-12-19)
+
+Vérification : relancer la trace m0boy avec `DEEPEEL_SAT_NOCHAIN=1` et les boucles d'attente accélérées désactivées donne un
+fichier **identique à l'octet** (39 335 826 octets) : `step_branch_diag` journalise chaque instruction, le chaînage et
+l'accélération des attentes ne retirent rien de la trace. Les « instructions manquantes » constatées plus haut sont donc de
+vraies différences de chemin, pas un défaut d'émission.
+Entre les deux écritures successives du registre de commande CD (pc `0x0606831e`, 11 occurrences de chaque côté) : 381
+instructions / 946 cycles chez nous contre 408 / 959 chez Saturnus. À ce pc les registres de l'opérande diffèrent
+(`r1`=0x2589001c, `r3`=0x25890020 chez nous ; `r1`=0x25890008, `r3`=0xfffe chez Saturnus) : les deux jeux traversent les
+mêmes adresses de code pour des étapes différentes de la séquence de commandes CD (lecture de CR au lieu d'effacement de HIRQ),
+et le premier accès coûte 11 cycles chez Saturnus contre 1 chez nous. À creuser : la séquence de lecture/écriture des
+registres CD (HIRQ, CR1-4) et le coût d'un accès A-bus/CS2 (11 cycles mesurés côté Saturnus pour l'écriture HIRQ).
