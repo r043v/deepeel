@@ -7658,3 +7658,27 @@ livrés chez nous là où Saturnus n'en a livré qu'un, et sa routine `5100…62
 plus tôt. Piège de mesure : `t` (Saturnus, `SH7095_mem_timestamp`) et `video_phase` (nous) ne sont pas la même
 horloge ; seuls les écarts relatifs à un évènement commun (Play, vblank) sont exploitables. Reste à établir pourquoi
 le Play part ~187k plus tôt chez nous (attente du jeu avant 8330 : 5100 en 1:1 mais avec ce décalage constant).
+
+## Horloge absolue commune, premières mesures (2026-12-19)
+
+Instruments : `cy=` (maître `state.cycles`) sur les sondes `cdcmd`, `refper sector` et `refper pend` de m0boy ;
+`abs=` (somme des `end_ts` de trame rebasés + `SH7095_mem_timestamp`) sur `cdw`, `refper sector` et `refper pend` de
+Saturnus (instrumentation locale, hors dépôt). Les deux horloges ont la même origine : au début du film, les commandes CD
+appariées (`7500`, `e100`, `7300`, `6300`) sont à −15,6k cycles constants. Observations de l'outil, pas du matériel.
+
+- **Longueur de trame** : nous 478 660 (263 × 1820) ; Saturnus ≈ 478 816 en moyenne sur les trames 494-1979
+  (≈ +156 cycles par trame, +0,03 %). Cause non établie (trames de 264 lignes ponctuelles, ou débordement par
+  instruction). Écart cumulé sur 1500 trames : ≈ 250k cycles, soit plus d'une période de secteur.
+- **Premier écart de commande CD en temps absolu** : après `0401` (trame 384, +26k) la commande suivante (`7500`,
+  trame 493 chez nous, 494 chez Saturnus) arrive à +281k ; à 235M cycles (début des rafales 4800/4401) l'écart est
+  ≈ +742k, soit une trame de plus : l'avance naît avant la trame 500, donc bien avant le boss (le « 495 » connu).
+- **Boss (trame 8332-8339)** : Play `1080` chez nous 3 973 700 256, Saturnus 3 974 160 118 (nous 460k plus tôt) ; PEND
+  chez nous 3 977 031 953, Saturnus 3 976 969 519 (62k d'écart). En temps absolu, notre PEND tardif (modèle
+  17712 + 2 × 187065 horloges CD) **compense** l'avance de 460k de la commande Play : le modèle de fin de lecture n'est
+  pas « faux » isolément, il masque l'avance accumulée depuis ~trame 500.
+- **Essai écarté** (EXP2 : PEND = 17712 + 1 période) : 27,7 % dès la trame 2145 sur 3300 trames (la référence 0-0,7 %
+  tenait jusque-là), annulé. Conclusion : corriger le PEND seul est inutile tant que l'avance d'horloge n'est pas
+  supprimée à sa source (longueur de trame 156 cycles/trame plus courte et saut d'une trame vers 493-520).
+
+Prochaine étape : mesurer la longueur de chaque trame de Saturnus (trames à 264 lignes ? interlace ? overshoot) avec
+`ref_abs_base` aux frontières de trame, puis comparer à la nôtre.
