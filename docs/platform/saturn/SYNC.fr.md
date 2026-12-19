@@ -7599,3 +7599,16 @@ base 0 : écrire `0x100:0x11f`.
 
 Le non-déterminisme du rendu Vulkan (une trame >5 % autour de 1000, 998 à 1016 selon le run) précède ces changements ;
 le rendu logiciel est reproductible (trame 141 à 14 %).
+
+## NiGHTS boss : où le chargement CD diverge (2026-12-19, en cours)
+
+Observations du watch 8620 trames (Vulkan, BIOS réel). Le boss n'est pas encore synchrone : 3-9 % à 8525-8540, ~51 % à 8611.
+
+- Le niveau 1 reste à 0,00 % jusqu'à ~8480 ; le fondu d'entrée du boss (8493-8509) et le boss (≥ 8523) divergent.
+- **Flux de secteurs** (`REF_PERLOG=1` ↔ `SATURN_CD_SECTORS=1`) : fin de lecture 0x1826 à 8283 chez nous, saut vers le chargement du boss (fad 0x220) à 8336 chez Saturnus, 8335-8337 chez nous. Les secteurs concordent à ±3k cycles jusqu'à 0x62b (trame 8350). Ensuite Saturnus garde un secteur un tick de plus (pré-tampon plein : `refper sector` répété au même fad), puis reste huit ticks sur 0x640 ; à 0x643 nous avons 294k cycles de retard, constants jusqu'à 8417.
+- **Commandes CD du jeu** (`REF_CDLOG=1` ↔ `DEEPEEL_SAT_CDCMD=1`, filtrer par trame, ce journal est très volumineux) : la suite de commandes de configuration (0x48, 0x44, 0x42, 0x46, 0x50, 0x30, 0x10) se retrouve des deux côtés avec les mêmes valeurs, mais chez Saturnus elle arrive environ un tick de rapport (~190-220k cycles) plus tard que chez nous (8333 vs 8332, 8341 vs 8340, 8363 vs 8362, 8367 vs 8365). Le jeu réagit donc plus tard à l'évènement CD côté Saturnus ; piste : `REPORT_SECTOR_DELAY` (le rapport périodique qui suit un secteur) ou l'instant de levée de CSCT/SCDQ. Non vérifiée.
+- Écritures HIRQ=0xFBFF (acquittement SCDQ) : 69 chez Saturnus contre 66 chez nous sur 8300-8399.
+- Le watch apparie les trames avec un décalage de ±3 (`frame pairing … shifted`) : 8213 (−3) et 8525 (−1) autour du boss.
+- Outils : `DEEPEEL_SAT_PERLOG`/`REF_PERLOG`, `SATURN_CD_SECTORS`, `SATURN_CD_TRACE2`, `DEEPEEL_SAT_CDCMD`/`REF_CDLOG` (le journal de référence est écrasé à chaque run : le copier). Les phases (`phase` chez nous, `t` chez Saturnus) ne sont pas dans la même échelle : comparer des écarts, pas des valeurs absolues.
+
+Limites : alignement approximatif des deux journaux, journal de référence lacunaire entre 5500 et 8000 sur un run précédent.
