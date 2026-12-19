@@ -7563,3 +7563,14 @@ trois rapports SCDQ par trame) : elle est active par défaut (`DEEPEEL_SAT_SPIN=
 périodique lent d'une par trame compensait à tort l'absence de rotation, ce qui produisait la
 trame d'avance logique persistante. Il reste, sur 9000 trames : 495, 8531 et 8541-8611 (boss,
 2,4 % dès 8523).
+
+## NiGHTS : entrée du boss, un fondu écrit une trame trop tard (2026-12-19)
+
+Après la rotation de lecteur (voir plus haut), 42 trames sur 9000 dépassent 5 % : 495 (fondu du titre) et 8531, 8541-8611 (le boss). Le niveau 1 (495..8480) est à 0,00 % d'écart.
+
+- Sonde ref `REF_V2REG=1` (dans `ref/waterbox/ss/vdp2.cpp`, `RegsWrite`) : `refv2 f= A= v= t=`, toutes les écritures 16 bits des registres VDP2. Côté ours : `DEEPEEL_SAT_V2W=LO:HI` (octets). Le comparateur apparie `(registre, valeur)` dans l'ordre et mesure le décalage en cycles.
+- Le fondu d'entrée du boss (COSL 0x112, COAR/COAG/COAB 0x114/0x116/0x118 de 0x10 à 0xff) est écrit **une trame plus tard** chez nous : la première écriture arrive ≈ 146 k cycles après celle de la ref, donc après le VBlank suivant.
+- Le décalage entre ours et ref est nul (< 20 k cycles) de la trame 2011 à 8481 sur toutes les écritures des registres 0x00-0x30, puis **+150 889 cycles** à l'écriture BGON de la trame 8482. La commande CD `0x48` de la trame 8481 est déjà émise 150 k cycles plus tard chez nous (phase 468 777 contre 318 304) : le retard naît donc avant, pendant l'attente CD qui précède le chargement du boss.
+- Le cadencement des rapports périodiques (SCDQ ≈ 2,5 par trame, période ≈ 190,9 k cycles) est identique des deux côtés ; seule la phase diffère.
+
+Ces nombres sont des observations de l'outil, pas des mesures de matériel. Piste en cours : comparer les commandes CD non périodiques (`REF_CDLOG` ↔ `DEEPEEL_SAT_CDCMD`) entre 8215 et 8481 pour trouver la première dont l'écart bascule à +150 k.

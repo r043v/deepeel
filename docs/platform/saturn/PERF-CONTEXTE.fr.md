@@ -119,3 +119,18 @@ comportement, puis gagner du temps CPU.
   tranche maître/esclave n'apporte rien (8,4 ms/trame, sortie identique).
   Prochaine étape : deux contextes SH-2 sans échange d'état, puis un thread
   par SH-2 quand la cible a au moins 2 cores.
+
+## Audit perf Saturn pendant le watch NiGHTS (2026-12-19)
+
+Profil `perf --call-graph dwarf` du processus `desync run --watch` (thread principal, observation de l'outil) :
+
+| Part | Coût |
+|---|---|
+| SH-2 : `step_inner` 28,6 %, `sequential` 9,4 %, `slave_catch_up` 6,7 %, `cache_read` 4,1 %, `fetch` 3,5 %, `saturn_step_branch` 2,9 %, bus 5 % | ≈ 62 % |
+| Vidéo CPU : `v1_quad` 2,8 % (VDP1), readback Vulkan (`memcpy` libc) ≈ 10 % | ≈ 13 % |
+| Surcoût du watch : LZ4 3,1 %, `dsy_encode` 2,5 %, comparaison d'écrans 1,6 % | ≈ 7 % |
+| Périphériques : `saturn_devices_tick` 3,2 %, SCU DSP 0,7 %, 68k 0,7 %, CD 0,4 % | ≈ 5 % |
+
+- Vulkan est déjà le rendu par défaut (`Saturn video: Vulkan`) ; le VDP2 est sur le GPU. `malloc`/`free` : 0,04 %, pas un coût.
+- Faits (m0boy `bcd3935`) : table de drapeaux par opcode (`op_flags`, 64 Ko) dans `step_body` au lieu de deux décodages (table de 786 Ko) et d'une chaîne de masques ; `getenv` mis en cache dans le chemin du bus (1,4-1,9 % avant) ; dénominateurs constants dans `cd_clocks` ; mémoire hôte `HOST_CACHED` préférée pour le readback Vulkan. Sync inchangée (3000 trames : 1 trame > 5 %, la 495).
+- Reste : `swap_side` (copie du contexte SH-2 à chaque rattrapage de l'esclave) ; la recompilation par blocs reste le seul levier de fond sur les 62 % du SH-2.
