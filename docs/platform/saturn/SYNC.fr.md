@@ -7745,6 +7745,17 @@ durées en cycles par région de code ancrée sur un PC (p. ex. entrée/sortie d
   échoue ici, `bizhawk_dsy exited 1`) et `--reference-producer` n'est pris en compte que par le watch,
   qui compare les écrans. Il n'existe donc pas aujourd'hui de comparaison de domaines (registres,
   horloges) entre m0boy et Saturnus ; les sondes `ourfr`/`refper`/`INSTR`/`PCSPAN`/`ICOUNT` en tiennent lieu.
-- Piste suivante possible sans état commun : faire écrire par la référence un flux de domaines au format
-  DSY3 (registres des deux SH-2, horloge absolue, compteurs SCU/CD) à chaque trame, pour que
-  `deepeel desync A.dsy B.dsy` localise le premier champ qui diverge dans la zone synchronisée 495-1500.
+- **Correction (même jour) : le DSY3 de Saturnus existe déjà.** Le mode `--watch` avec
+  `--reference-producer` écrit `$TMPDIR/watch_saturn.satref.dsy` (domaines wram, lram, vram, cram,
+  vdp1, sound, via `desync ingest`). Notre DSY3 vient d'un `desync run --out` sans watch
+  (`m0boy.dsy`, la partie BizHawk échoue sans importance). Les deux se comparent directement :
+  `deepeel desync m0boy.dsy watch_saturn.satref.dsy --domain wram --from 400 --ignore wram:1c00-2900`.
+  Les numéros de trame des deux DSY3 sont déjà alignés (un décalage de +2 en ajoute 1 200 octets d'écart).
+- **Première divergence de la RAM de travail haute (observation de l'outil, 900 trames)** : hors pile et zone
+  de travail (`+1c00-2900`), les 400 premières trames sont identiques ; à la trame 495 (changement de
+  scène), 7 octets diffèrent à `0x060662c1-0x060662cf` (notre côté `02 ff ff`, Saturnus `41 01 01 … a6`,
+  qui ressemble à un rapport Q de sous-code : contrôle `41`, piste 1, index 1), puis 1 octet à
+  `0x06066593` à la trame 496 (notre côté `01`, Saturnus `00`). Ces adresses sont l'état du module CD du
+  jeu (`0x06066284` et suivantes) : la divergence persistante la plus précoce est donc dans la lecture des
+  rapports CD, pas dans le calcul. Piste : repérer qui écrit ces octets (journal d'écritures des deux côtés)
+  et comparer à l'instant du rapport périodique et de son contenu à la trame 495.
