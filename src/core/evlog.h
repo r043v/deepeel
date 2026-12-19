@@ -22,5 +22,7 @@ int dp_evlog_wants(const DpEvLog *l, unsigned k, uint64_t frame);
 // 1 when [addr, addr+width) overlaps a watched memory range
 int dp_evlog_mem_hit(const DpEvLog *l, uint32_t addr, unsigned width);
 void dp_evlog_emit(DpEvLog *l, uint64_t frame, uint64_t tick, unsigned cpu, unsigned k, uint32_t pc, uint32_t a, uint32_t b, uint32_t v);
+// the hook an EVLOG_DUMP rule calls with a reason (deepeel: a flight dump of the frame)
+void dp_evlog_set_trigger(void (*fn)(const char *why));
 void dp_evlog_close(DpEvLog *l);
 #endif

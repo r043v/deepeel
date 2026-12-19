@@ -93,6 +93,7 @@ void dp_flight_stats(const DpFlightRec *fr, DpFlightStats *out);
 
 // Global manual-dump flag (set by watch window hotkey 'D' or SIGUSR1).
 void dp_flight_global_request_dump(void);
+void dp_flight_global_request_dump_why(const char *why);   // same, with the reason recorded in the bundle
 int  dp_flight_global_take_dump(void);
 
 #endif

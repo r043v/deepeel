@@ -594,7 +594,25 @@ Options : `--fps N` (0 = sans limite ; défaut `DP_WATCH_FPS` ou 60), `--frames 
 `--flight-disk-every`, `--diverge-pct`, `--stop-on-diverge` (enregistreur de vol
 et analyseur de divergence, voir plus bas), `--dump-on-input MASQUE` (dump complet
 à chaque appui d'un bit de manette du masque, p. ex. `0x80` pour Start sur Saturn :
-lit ce que fait le jeu autour d'un appui, film ou manette en direct).
+lit ce que fait le jeu autour d'un appui, film ou manette en direct ; transmis au candidat par
+`DEEPEEL_DUMP_ON_INPUT`, raison `input-press-MASQUE`), `--dump-on-event RÈGLES`.
+
+Déclencheurs de dump (le candidat enregistre un bundle complet dès qu'une condition est vraie) :
+
+| Condition | Option | Raison dans `summary.json` |
+|---|---|---|
+| écart d'image au-delà d'un seuil | `--diverge-pct P` | `diverge` |
+| appui d'un bit de manette | `--dump-on-input MASQUE` | `input-press-MASQUE` |
+| événement du journal (Saturn : `irq`, `exc`, `dma`, `cdcmd`, `regw`, `regr`, `memw`) | `--dump-on-event RÈGLES` (`DEEPEEL_EVLOG_DUMP`) | `event-KIND-fTRAME-pcPC-aA` |
+| à la demande | touche `D` du watch, SIGUSR1 | `manual-hotkey` |
+
+Règles d'événement, séparées par des virgules : `KIND` (tout événement de ce genre), `KIND@LO-HI` (mot `a` :
+adresse, vecteur ou source, dans une plage hexadécimale), `KIND=V` (mot `v` égal à V). Exemples : `dma`
+(démarrage d'un DMA SCU), `regw@25f00000-25f0ffff` (écriture dans les registres VDP1), `regr@fffffe80-fffffe80`,
+`cdcmd`. Une écriture mémoire se déclare par `memw` avec `DEEPEEL_EVLOG_MEM=ADDR:LONG` ; les lectures de RAM
+ordinaire ne sont pas journalisées (trop coûteuses), seules les lectures de registres le sont (`regr`) : c'est la
+limite actuelle. `DEEPEEL_EVLOG_DUMP_MAX` borne le nombre de dumps déclenchés (défaut 3), `DEEPEEL_EVLOG_FRAMES`
+les trames surveillées. Les règles fonctionnent sans journal : `DEEPEEL_EVLOG` n'est pas nécessaire.
 
 Pour Saturn, les deux manettes du BK2 alimentent le cœur Saturnus. Le BIOS
 fourni par `BIZHAWK_SAT_BIOS` sert à la référence. Le HLE m0boy publie ses
@@ -1540,6 +1558,7 @@ Activation, du côté deepeel (`DEEPEEL_`) comme du côté référence (`REF_`) 
 | `…EVLOG_FRAMES=DE:A` | trames journalisées (incluses) |
 | `…EVLOG_KINDS=a,b` | types journalisés (défaut : tous sauf les types « lourds » `regr`, `memw`) |
 | `…EVLOG_MEM=ADDR:LONG,…` | zones mémoire dont les écritures sont journalisées (`memw`) |
+| `…EVLOG_DUMP=RÈGLES` | événements qui déclenchent un dump complet (`KIND`, `KIND@LO-HI`, `KIND=V`) ; `…EVLOG_DUMP_MAX` : nombre maximal (défaut 3) |
 
 Types Saturn : `irq` (vecteur ; pc = instruction interrompue), `exc` (TRAPA/exception), `dma` (SCU : source, destination, compte),
 `cdcmd` (CR1CR2, CR3CR4), `regw`/`regr` (adresse, largeur, valeur : SMPC, SCU, CD, SCSP, VDP, on-chip), `memw`. Côté

@@ -20,7 +20,9 @@ extern void dp_fb_set_diff(int i, uint32_t vframe, double diff_pct, int diverged
 extern int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) __attribute__((weak));
 
 static atomic_int g_dump_req;
+static char g_dump_why[96] = "manual-hotkey";
 void dp_flight_global_request_dump(void) { atomic_store(&g_dump_req, 1); }
+void dp_flight_global_request_dump_why(const char *why) { snprintf(g_dump_why, sizeof g_dump_why, "%s", why && *why ? why : "manual-hotkey"); atomic_store(&g_dump_req, 1); }
 int dp_flight_global_take_dump(void) { return atomic_exchange(&g_dump_req, 0); }
 
 enum {
@@ -980,7 +982,7 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
 
     // 7. Manual dump trigger (watch 'D' hotkey, SIGUSR1, or API call)
     if (fr->manual_dump || dp_flight_global_take_dump()) {
-        const char *why = fr->manual_dump ? fr->manual_reason : "manual-hotkey";
+        const char *why = fr->manual_dump ? fr->manual_reason : g_dump_why;
         fr->manual_dump = 0;
         const ScreenSlot *cs = find_screen(fr, frame);
         dump_bundle(fr, m, frame, why, -1, "-", (uint32_t)frame,

@@ -6,6 +6,7 @@
 #include <string.h>
 #include "../core/screencmp.h"
 #include "flightrec.h"
+#include "../core/evlog.h"
 #include "tasshot.h"
 #include "../core/sha1.h"
 #include "../report/report.h"
@@ -247,7 +248,7 @@ DpFlightRec *core_flight_create(const DpCoreConfig *cfg, DpMachine *m, int ref_c
             .disk_auto       = interactive
         };
         flight = dp_flight_create(&fc, m);
-        if (flight) signal(SIGUSR1, flight_sigusr1);
+        if (flight) { signal(SIGUSR1, flight_sigusr1); dp_evlog_set_trigger(dp_flight_global_request_dump_why); }
     }
     if (m->processing) m->processing(m, proc_event_report, flight);
     return flight;
