@@ -7831,3 +7831,17 @@ Observations de l'outil (écritures de `0x060662c4` par trame, journaux de comma
 - Conclusion provisoire : le pic de 495 relève de la **phase de capture/numérotation** (cf. entrée du 2026-12-1x ci-dessus), pas d'un compte de
   VBlank différent ; une première lecture inverse (tshift de mauvais signe) a été corrigée dans `docs/DESYNC.fr.md`. Reste à expliquer les 7 000 ticks
   d'écart de l'écriture `TVMD` dans le code, puis à refaire la même mesure sur 8300-8535 (journal en cours).
+
+### 2026-12-19 — journaux d'IRQ 8300-8535 : première divergence de séquence à la trame 8514
+
+`irq,dma,cdcmd` des deux côtés (numéros de trame de Saturnus = les nôtres +1, alignement par événement). De 8300 à 8513 : **mêmes vecteurs dans le même
+ordre**, VBlank-IN décalée de 23 293 ticks constants (15 675 à la trame 480 : la phase a glissé de 7,6 k ticks en 8 000 trames). Premier écart de
+séquence, trame ~8514 :
+
+| | Saturnus | nous |
+|---|---|---|
+| après VBlank-OUT (0x41) | 0x4d (fin de tracé VDP1) 26 k ticks plus tard | 0x4d 144 k ticks plus tard |
+| juste après la VBlank-IN suivante | 2 DMA vers `05c00000`/`05c06000` (liste de commandes VDP1, 0x582 et 0xbe2) puis 0x4b (fin DMA niveau 0) | ces DMA arrivent une trame plus tard, après cinq petits DMA de 0x20 vers `05c11d00…` |
+
+Le jeu n'exécute donc pas le même chemin : **le délai entre le lancement du tracé VDP1 et son IRQ de fin (0x4d) diffère** (26 k contre 144 k ticks après la
+VBlank-OUT). Cause à confirmer par un journal `regw` (PTMR, écriture des commandes) sur 8508-8516 : durée de tracé selon le contenu, ou instant de départ.
