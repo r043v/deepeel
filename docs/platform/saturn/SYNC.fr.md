@@ -7952,3 +7952,10 @@ Méthode : rejeu m0boy depuis `flight/jump/f8000.state` jusqu'à 8502 (`--replay
   (probablement un tirage pseudo-aléatoire ou un état d'animation) précède de plus de 400 trames l'écart d'écran de 8494 ;
 - le registre sur lequel s'appuie ce tirage n'est pas identifié. Piste : journal `memw` sur `0x060de479` des deux côtés
   (règle `--dump-on-event` en écriture), remonter le pc écrivain, puis la source (horloge FRT/WDT lue par le jeu ?).
+
+Rectificatif (même jour) : journal `memw` côté m0boy (`DEEPEEL_EVLOG_MEM=0x060dec00:0x200`, 4878 trames lues depuis le
+démarrage : `--from-state` ne limite pas la fenêtre du journal en rejeu). L'objet `0x060dec78` n'est écrit qu'aux trames
+3894 et 4878 (pc `0601fb32`, `0601fbf0`) : la différence de WRAM persistante vue dès 8001 vient donc d'écritures très
+antérieures, sur des objets non affichés (l'écran restait à 0 % jusqu'à 8494). Ce n'est **pas** une cause établie du
+boss ; l'hypothèse « tirage pseudo-aléatoire divergent avant 8081 » reste non prouvée. La première trame où une
+différence de WRAM devient visible reste 8494.
