@@ -1582,7 +1582,7 @@ Hors ligne, les étiquettes voyagent avec la capture (lignes `#tag` du `.map`) :
 domaines vidéo sans les nommer (un domaine sélectionné mais absent de la capture est ignoré). Les en-têtes des journaux
 d'événements portent `class=` et `level=` pour que `evdiff` filtre de la même façon.
 
-## DSY4 (2026-12-19)
+## DSY4 (2026-12-19) — référence complète : `docs/DSY4.fr.md`
 
 DSY4 est le format écrit par défaut (`DEEPEEL_DSY_FORMAT=3` revient à DSY3 ; les deux se lisent partout, `desync pack` convertit).
 Les consommateurs voient les mêmes blocs reconstruits : DSY4 est un raffinement de DSY3 (instantanés réguliers + différences).
@@ -1654,8 +1654,10 @@ L'autopsie affiche maintenant la ligne `reload:` (plage des états, écart avant
 
 `DEEPEEL_EVLOG=… DEEPEEL_EVLOG_FRAMES=480:495` et `REF_EVLOG=… REF_EVLOG_FRAMES=480:495` dans un même `desync run --watch`, puis
 `desync evdiff ours.ev ref.ev --cpu 0 --no-pc --kinds "irq,dma,cdcmd" --tshift 464888 --tol 3000` (l'horloge Saturnus est décalée de 464 888 ticks à 480).
-Résultat : les périodes de trame sont identiques (449 20x ticks des deux côtés) mais **le jeu atteint le même code une VBlank-IN plus tôt chez nous**
-(Saturnus voit trois VBlank-IN 0x40 avant le déverrouillage `IMS=ffffffff` de `pc=060007d8`, nous deux). La VBlank-OUT 0x41 est donc livrée une trame
-plus tôt, et `TVMD.DISP` s'allume une trame plus tôt (écriture à 493 chez nous, 494 chez Saturnus). La cause est antérieure à 480 : un compte de VBlank
-attendu par la boucle `pc=060023f0` (même motif que les décalages d'appariement du watch à 108, 145, 359, 366, 490). Suite : journaliser 100-480 pour
-dater la première VBlank-IN en trop, avec `regr`/`memw` sur le compteur de la boucle.
+Résultat (corrigé : une première lecture, avec un `--tshift` de signe inverse, concluait à tort « une VBlank-IN plus tôt chez nous ») : sur 20-480 les
+séquences d'IRQ du maître sont **identiques** (847 IRQ appariées, mêmes vecteurs, mêmes pc de boucle) avec un décalage d'horloge **constant** de 15 675 ticks
+(≈ 8 lignes) ; la phase de la frontière de trame par rapport à la VBlank-IN est la même (384 300 ticks). Les étiquettes de trame du journal de Saturnus
+sont décalées d'une unité (`f` de Saturnus = `f`+1 chez nous au même instant) : le bon `--tshift` est +15 675 et l'appariement se fait par événement, jamais
+par numéro de trame. L'écriture `TVMD=8101` tombe dans la même trame (relative) des deux côtés (10 020 ticks après le début de trame chez nous, 17 047 chez
+Saturnus) : ce pic de 495 n'est pas un compte de VBlank différent ; les numéros de trame des DSY de Saturnus (appariement du watch) ne sont pas ceux
+de ses événements. À éclaircir : le décalage de 7 000 ticks dans le code qui écrit `TVMD` et la numérotation des trames du DSY de référence.

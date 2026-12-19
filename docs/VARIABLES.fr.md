@@ -23,6 +23,9 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_DSY_HASH` | chemin d'un flux `.dsh` (« DSH1 ») : un hash 64 bits par trame et par domaine, écrit à côté de la capture ; `deepeel desync A.dsh B.dsy` compare au niveau hash (première trame/domaine qui diffère) | `core/desync.c`, `core/desync_hash.c` |
 | `DEEPEEL_DSY_SNAP` | un enregistrement complet toutes les N trames (défaut 240) ; une table « DSIX » en fin de fichier permet `deepeel desync … --from TRAME` (saut au snap précédent puis rejeu des diffs) | `core/desync.c`, `core/dsy_reader.c` |
 | `DEEPEEL_DSY_DOMAINS` | règles `NOM`, `NOM@DE-A`, `*@DE-A` (`*` = tous les blocs, bornes de trames incluses, l'une ou l'autre omissible) : seuls les blocs ainsi retenus sont écrits dans le DSY, par trame (toutes plateformes) ; vide = tous. `desync run --capture RÈGLES` la transmet au côté m0boy | `core/desync.c`, `core/desync_run.c` |
+| `DEEPEEL_DSY_FORMAT` | `3` écrit l'ancien format DSY3 ; par défaut DSY4 (voir `docs/DSY4.fr.md`) | `core/desync.c` |
+| `DEEPEEL_DSY_ZSTD` | niveau zstd des pages DSY4 (défaut 3) | `core/desync.c` |
+| `DEEPEEL_EVLOG` / `REF_EVLOG` | chemin du journal d'événements estampillé (deepeel / oracle) ; `…_FRAMES=DE:A`, `…_KINDS=sélecteur`, `…_MEM=ADDR:LONG,…` (voir `docs/DESYNC.fr.md`) | `core/evlog.c` |
 | `DEEPEEL_DSY_FRAMES` | nombre de trames de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_FROM` | première trame de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_SNES_BOUNDARY` | phase de frontière de trame SNES (nom du profil, ou entier) | `deepeel.c` |
