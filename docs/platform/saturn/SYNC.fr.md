@@ -8112,3 +8112,21 @@ Watch avec `DEEPEEL_EVLOG_KINDS=irq,dma` (côté nôtre) et `REF_EVLOG_KINDS=irq
 Lecture du code du DMA `060dc000` : les états de vol aux trames 704 et 8000 (`DEEPEEL_FLIGHT_DISK_EVERY`) ne contiennent pas ce code
 à `06004d60..06004e10` (données). Le code est un recouvrement transitoire, copié puis exécuté, comme l'écrivain FRC. Pour le lire il
 faut un état pris pendant son exécution (trame 8511-8512) ou le tracer au cycle avec `DEEPEEL_SAT_CYCLETRACE` sur 8510:8513.
+
+### Trace au cycle 8510-8513 : même code, même déclencheur, cadence de pas différente (2026-12-19)
+
+Traces `ct` des deux côtés (`ct8510/our.ct`, `ref.ct`, 184 Mo chacune) :
+
+- Le flux d'instructions menant au DMA `060dc000` est identique des deux côtés (pcs décalés de 4 chez Saturnus) : boucle d'attente
+  de 3 instructions `06004bde..be2` (sondage d'un indicateur), puis `06000840..` → `06004ce8` → `060069b4` → `060681ce` → `0600d1f8` → `06004d34..d9c`.
+  Le déclencheur est le même : la boucle sort après l'IRQ SCU 0x40 (début de VBlank), le DMA part 300 ticks plus tard. L'écart à
+  8511/8512 n'est donc pas un chemin de code différent, mais une trame de pas de logique en plus d'un côté.
+- IRQ 0x4d (fin de dessin VDP1) : Saturnus à 8512, 8514, 8516 (retard après VBlank-out : +147k, +26k, +26k ticks) ; nous à 8511, 8513,
+  8515, 8517 (+148k, +144k, +26k, +51k). Les durées de dessin varient avec le contenu de la liste, qui dépend déjà de l'état décalé :
+  c'est un effet, pas une cause.
+- Cadence des écrivains `0600c69a..` : Saturnus 8508/8510/8512 puis 8515 (un pas de trois trames : le jeu a manqué un VBlank), nous
+  8509/8511/8513 puis 8514 (pas de une trame). L'avance de deux trames vient donc de **pas de logique plus longs chez Saturnus à
+  certains endroits** (lag du jeu : le travail d'une trame dépasse la période), pas de l'horloge ni d'un déclencheur d'IRQ.
+- Piste restante : ce qui rallonge le pas chez Saturnus entre 8512 et 8515 (durée SH-2 de la boucle de construction de liste
+  `0600ca04..`, effets de cache/bus, ou attente de fin de dessin VDP1 plus longue). À mesurer : cycles SH-2 par pas de logique des
+  deux côtés sur 8480-8520, pour voir si Saturnus consomme systématiquement plus de cycles par pas.
