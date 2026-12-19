@@ -8344,3 +8344,20 @@ Saturnus `10000000`. La table `0602b2e0..0602b33f` (écrite à 373) est identiqu
 d'ailleurs (champ d'objet ou autre). Le premier écart est donc une lecture de donnée, pas une écriture de table.
 Suite : identifier l'instruction de `060191a2` (désassemblage) et la source de la valeur lue ; puis, si la source est un registre
 matériel ou un état de périphérique, comparer au code de Saturnus.
+
+## Répartition des listes VDP1 : première divergence à 1377, pas au boss (2026-12-19)
+
+Journal `dma` complet (trames 300 à 8490, pairage avec décalage d'étiquette +1) :
+
+- Les DMA `060ca000`/`060ffce0`/`06034bxx` sont identiques de bout en bout.
+- Les deux listes de commandes VDP1 (`060dc000` → `05c00000`, `060e2000` → `05c06000`) ont toujours la même somme d'octets
+  des deux côtés, mais **la répartition diffère** pour la première fois à la trame 1377 (nous 5090/3586, Saturnus
+  5058/3618, soit une commande de 32 octets), puis sur 2071 trames jusqu'à 8478.
+- Le temps de DMA est le même par octet (571 ticks pour 1090 octets chez nous, 674 pour 1282 chez Saturnus, ≈0,525 tick/octet) :
+  les cycles du DMA et de la boucle d'attente `25fe007c` ne sont pas en cause.
+- La longueur de la liste 1 est `[060ffc60] - [060fff2c] + 2` (code `06004db4..06004dd4`) : le constructeur de commandes
+  du thread principal est coupé à l'instant où le V-Blank déclenche le DMA. Aucune écriture sur `060fff2c` en 1373-1377, donc
+  l'écart est la **phase du thread principal par rapport à l'interruption**, d'une commande, pas une variable de jeu.
+
+Piste suivante : mesurer, à la trame 1377, le nombre d'instructions exécutées par le thread principal entre le début de trame
+et le V-Blank des deux côtés (trace de cycle courte) pour situer où la phase glisse.
