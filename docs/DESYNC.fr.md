@@ -1649,3 +1649,13 @@ L'autopsie affiche maintenant la ligne `reload:` (plage des états, écart avant
 - L'oracle Saturnus local (`output/nights/satref.cpp`, non suivi) émet maintenant `vdp2reg` (accesseur `ref_vdp2_rawregs` dans `vdp2.cpp`, registres tels
   qu'écrits en dernier ; TVSTAT/HCNT/VCNT y sont figés : les ignorer avec `--ignore vdp2reg:4-b`). SCU, SMPC et VDP1reg restent à brancher.
 - Première mesure : NiGHTS, trame 491, Saturnus a `TVMD.DISP=1` et `BGON` bit 0 une trame avant nous (l'affichage s'allume une trame plus tôt) : origine du pic de 495.
+
+### Cas mesuré : NiGHTS trames 480-495 (journaux d'événements des deux côtés, 2026-12-19)
+
+`DEEPEEL_EVLOG=… DEEPEEL_EVLOG_FRAMES=480:495` et `REF_EVLOG=… REF_EVLOG_FRAMES=480:495` dans un même `desync run --watch`, puis
+`desync evdiff ours.ev ref.ev --cpu 0 --no-pc --kinds "irq,dma,cdcmd" --tshift 464888 --tol 3000` (l'horloge Saturnus est décalée de 464 888 ticks à 480).
+Résultat : les périodes de trame sont identiques (449 20x ticks des deux côtés) mais **le jeu atteint le même code une VBlank-IN plus tôt chez nous**
+(Saturnus voit trois VBlank-IN 0x40 avant le déverrouillage `IMS=ffffffff` de `pc=060007d8`, nous deux). La VBlank-OUT 0x41 est donc livrée une trame
+plus tôt, et `TVMD.DISP` s'allume une trame plus tôt (écriture à 493 chez nous, 494 chez Saturnus). La cause est antérieure à 480 : un compte de VBlank
+attendu par la boucle `pc=060023f0` (même motif que les décalages d'appariement du watch à 108, 145, 359, 366, 490). Suite : journaliser 100-480 pour
+dater la première VBlank-IN en trop, avec `regr`/`memw` sur le compteur de la boucle.
