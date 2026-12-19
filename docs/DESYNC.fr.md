@@ -985,6 +985,17 @@ survivent aux trames suivantes, pas le bruit de phase de capture). Le rapport es
 - Pour capturer la console entière sur une plage : `desync run … --capture "*@8500-8620"`.
 - Limite : la granularité d'un DSY est la trame ; le cycle passe par les sondes cyclées ci-dessus.
 
+### Trace d'instructions au cycle et `desync cyclediff` (Saturn)
+
+`DEEPEEL_SAT_CYCLETRACE=DE:A` (m0boy) et `REF_CYCLETRACE=DE:A` (Saturnus) écrivent une ligne `ct` par instruction du
+maître sur ces trames, au même format des deux côtés : trame, pc avant/après, cycles dépensés, r0-r15, sr, pr, gbr,
+vbr, mac avant l'instruction. `…_OUT=chemin` envoie la trace dans un fichier ou une FIFO.
+`deepeel desync cyclediff A B` les compare en flux et donne la première divergence : flot de contrôle, registre
+(l'instruction précédente ou une IRQ l'a modifié) ou temps (même instruction, autre coût). Limite constatée : les deux
+cœurs ne démarrent pas au même point (m0boy à `0x20000200` après le BIOS, Saturnus au vecteur de reset) et les trames
+ne commencent pas à la même instruction ; la comparaison instruction par instruction demande donc un point de
+départ commun. Le journal d'évènements (tick exact, périphériques, IRQ) sert à le trouver.
+
 ### Chronologie des instructions et des accès MMIO
 
 `deepeel desync run --timing-trace` ajoute un fichier `*.timing.tsv` par
