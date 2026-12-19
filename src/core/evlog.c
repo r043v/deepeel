@@ -1,4 +1,5 @@
 #include "evlog.h"
+#include "select.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,15 +20,12 @@ DpEvLog *dp_evlog_open(const char *prefix, const char *platform, const DpEvKind 
     if (l->f != stderr) setvbuf(l->f, NULL, _IOFBF, 1 << 20);
     l->n = n; l->kinds = kinds; l->from = 0; l->to = ~0ull;
     const char *e = env2(prefix, "EVLOG_FRAMES"); if (e) { unsigned long long a, b; if (sscanf(e, "%llu:%llu", &a, &b) == 2) { l->from = a; l->to = b; } }
-    e = env2(prefix, "EVLOG_KINDS");
-    if (e && *e) {
-        char *copy = strdup(e); for (char *t = strtok(copy, ","); t; t = strtok(NULL, ",")) for (unsigned k = 0; k < n; k++) if (!strcmp(t, kinds[k].name)) l->mask |= 1u << k;
-        free(copy);
-    } else for (unsigned k = 0; k < n; k++) if (!kinds[k].heavy) l->mask |= 1u << k;
+    e = env2(prefix, "EVLOG_KINDS"); if (!e || !*e) e = "#debug";
+    for (unsigned k = 0; k < n; k++) if (dp_sel_match(e, kinds[k].name, kinds[k].classes, kinds[k].level, 0)) l->mask |= 1u << k;
     e = env2(prefix, "EVLOG_MEM");
     if (e) { const char *p = e; while (*p && l->nmem < EV_MAXMEM) { char *q; unsigned long a = strtoul(p, &q, 16), len = *q == ':' ? strtoul(q + 1, &q, 16) : 1; l->mem[l->nmem].lo = (uint32_t)a; l->mem[l->nmem++].hi = (uint32_t)(a + (len ? len : 1)); if (*q != ',') break; p = q + 1; } }
     fprintf(l->f, "#evlog v1 platform=%s\n", platform ? platform : "-");
-    for (unsigned k = 0; k < n; k++) fprintf(l->f, "#kind %s a=%s b=%s v=%s\n", kinds[k].name, kinds[k].a ? kinds[k].a : "-", kinds[k].b ? kinds[k].b : "-", kinds[k].v ? kinds[k].v : "-");
+    for (unsigned k = 0; k < n; k++) fprintf(l->f, "#kind %s a=%s b=%s v=%s class=%s level=%s\n", kinds[k].name, kinds[k].a ? kinds[k].a : "-", kinds[k].b ? kinds[k].b : "-", kinds[k].v ? kinds[k].v : "-", kinds[k].classes && *kinds[k].classes ? kinds[k].classes : "-", dp_sel_level_name(kinds[k].level));
     return l;
 }
 

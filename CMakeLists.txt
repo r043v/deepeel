@@ -349,6 +349,7 @@ add_library(deepeel_core STATIC
   src/core/desync_cycle.c
   src/core/desync_evdiff.c
   src/core/evlog.c
+  src/core/select.c
   src/core/dsy_reader.c
   src/core/desync_watch.c
   src/core/desync_src.c

@@ -1,5 +1,6 @@
 // domain_map.c: gather plan for declared machine state (see domain_map.h).
 #include "domain_map.h"
+#include "select.h"
 #include "dpmachine.h"
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,7 @@ struct DpDm {
     PreFn pre; void *pre_ctx;
     uint8_t *buf; size_t cap;      // assembled form (unused when the domain is one raw run)
     int var;                       // a variable-length run ends the domain
+    char classes[64]; int level, tagged;   // selector tags (dp_dm_tag)
     int keep_empty;                // a variable-length domain stays present when it is empty (a zero-length block)
 };
 struct DpDomainMap {
@@ -216,6 +218,8 @@ void dp_dm_done(DpDomainMap *m) { if (m->after) m->after(m->after_ctx); m->faile
 
 int dp_dm_describe(const DpDomainMap *m, FILE *out) {
     for (unsigned i = 0; i < m->n; i++)
+        if (m->dm[i]->tagged && fprintf(out, "#tag\t%s\t%s\t%s\n", m->dm[i]->name, m->dm[i]->classes, dp_sel_level_name(m->dm[i]->level)) < 0) return 0;
+    for (unsigned i = 0; i < m->n; i++)
         for (unsigned k = 0; k < m->dm[i]->nfld; k++) {
             const Field *f = &m->dm[i]->fld[k];
             if (fprintf(out, "%s\t%u\t%u\t%s\n", m->dm[i]->name, f->off, f->len, f->name) < 0) return 0;
@@ -249,6 +253,13 @@ const char *dp_dm_names_at(const DpDmNames *t, const char *domain, uint32_t off,
 void dp_dm_names_free(DpDmNames *t) { if (t) { free(t->e); free(t); } }
 
 void dp_dm_keep_empty(DpDm *z) { z->keep_empty = 1; }
+void dp_dm_tags(DpDomainMap *m, const DpDmTag *t, unsigned n) {
+    for (unsigned k = 0; k < n; k++) for (unsigned i = 0; i < m->n; i++) if (!strcmp(m->dm[i]->name, t[k].domain)) dp_dm_tag(m->dm[i], t[k].classes, t[k].level);
+}
+void dp_dm_tag(DpDm *z, const char *classes, int level) {
+    snprintf(z->classes, sizeof z->classes, "%s", classes ? classes : ""); z->level = level; z->tagged = 1;
+    dp_sel_tag(z->name, z->classes, level);
+}
 
 // Adapter for machines that only list their memory areas (`domains`, `events`): every area becomes a view re-read through the machine at capture
 // time, the event rows become one fixed-layout "events" domain.  The machine writes nothing else.

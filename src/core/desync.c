@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "desync.h"
+#include "select.h"
 #include "domain_map.h"
 #include "dpmachine.h"
 #include <limits.h>
@@ -133,30 +134,14 @@ uint64_t dp_dsy_hash(const void *data, size_t len) {
 }
 
 // DEEPEEL_DSY_DOMAINS=rule,rule,...: which blocks are captured (every platform); unset or empty: every block, every frame.
-// A rule is NAME, NAME@FROM-TO or *@FROM-TO ('*' = every block; FROM-TO are inclusive frame numbers, either may be left out:
+// A rule is NAME, .class, #level, * or -exclusion, each with an optional @FROM-TO (see select.h; NAME@FROM-TO and *@FROM-TO as before) ('*' = every block; FROM-TO are inclusive frame numbers, either may be left out:
 // @8500-, @-100).  A block is captured on a frame when any rule names it and its range, if any, holds that frame.
 // "wram,vram,*@8500-8620" captures wram and vram always, and the whole console for frames 8500 to 8620 only.
 static uint32_t g_cap_frame;   // the frame being captured, for the machine-declared domain callback
 static int domain_wanted_at(const char *name, uint32_t frame) {
     static const char *list; static int init;
     if (!init) { init = 1; list = getenv("DEEPEEL_DSY_DOMAINS"); if (list && !*list) list = NULL; }
-    if (!list) return 1;
-    const size_t n = strlen(name);
-    for (const char *p = list; *p;) {
-        const char *e = strchr(p, ','); size_t l = e ? (size_t)(e - p) : strlen(p);
-        const char *at = memchr(p, '@', l); size_t nl = at ? (size_t)(at - p) : l;
-        if ((nl == 1 && *p == '*') || (nl == n && !strncmp(p, name, n))) {
-            if (!at) return 1;
-            const char *r = at + 1, *rend = p + l, *dash = memchr(r, '-', (size_t)(rend - r));
-            unsigned long lo = 0, hi = UINT32_MAX;
-            if (dash) { if (dash > r) lo = strtoul(r, NULL, 10); if (dash + 1 < rend) hi = strtoul(dash + 1, NULL, 10); }
-            else if (r < rend) lo = hi = strtoul(r, NULL, 10);
-            if (frame >= lo && frame <= hi) return 1;
-        }
-        if (!e) break;
-        p = e + 1;
-    }
-    return 0;
+    return dp_sel_domain(list, name, frame);   // select.h: NAME, .class, #level, *, -exclusion, @FROM-TO
 }
 static int domain_wanted(const char *name) { return domain_wanted_at(name, g_cap_frame); }
 
@@ -863,7 +848,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
         if (sa < 0 || sb < 0) { rc = -1; break; }
         if (!sa || !sb) break;
         for (int i = 0; i < o->domain_count; i++) {
-            if (find(a, o->domains[i]) && find(b, o->domains[i])) continue;
+            if ((find(a, o->domains[i]) && find(b, o->domains[i])) || o->soft_domains) continue;
             fprintf(out, "desync: domain %s missing from A frame %u or B frame %u\n",
                     o->domains[i], a->frame, b->frame);
             rc = -1;

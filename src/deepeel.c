@@ -73,6 +73,7 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "core/tasdb.h"
 #include "core/tasopen.h"
 #include "core/desync.h"
+#include "core/select.h"
 #include "core/domain_map.h"
 #include "mach/neogeo_machine.h"
 #include "core/sha256.h"
@@ -2793,7 +2794,7 @@ static int cmd_desync(int argc, char **argv) {
         return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
     }
     if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
-    DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32];
+    DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32]; const char *select_rules = NULL;
     memset(&o, 0, sizeof o);
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--window") && i + 1 < argc) o.window = (unsigned)atoi(argv[++i]);
@@ -2810,6 +2811,7 @@ static int cmd_desync(int argc, char **argv) {
         else if (!strcmp(argv[i], "--live-b")) o.live_b = 1;
         else if (!strcmp(argv[i], "--domain") && i + 1 < argc && o.domain_count < 32)
             selected[o.domain_count++] = argv[++i];
+        else if (!strcmp(argv[i], "--select") && i + 1 < argc) select_rules = argv[++i];   // select.h rules, expanded below with A's .map tags
         else if (!strcmp(argv[i], "--baseline")) o.baseline = 1;
         else if (!strcmp(argv[i], "--ignore") && i + 1 < argc && o.nignore < 32) {
             char *a = argv[++i], *c = strchr(a, ':');
@@ -2820,6 +2822,13 @@ static int cmd_desync(int argc, char **argv) {
             g->hi = *c == '-' ? (uint32_t)strtoul(c + 1, NULL, 16) : g->lo;
             o.nignore++;
         } else { fprintf(stderr, "desync: unknown option %s\n", argv[i]); return 2; }
+    }
+    if (select_rules) {   // classes and levels travel with the capture: <A>.map carries the "#tag" lines
+        char mp[1100]; snprintf(mp, sizeof mp, "%s.map", argv[2]);
+        if (!dp_sel_tags_load(mp)) { fprintf(stderr, "desync: --select needs the .map sidecar of %s (tags missing)\n", argv[2]); return 2; }
+        unsigned k = dp_sel_names(select_rules, selected + o.domain_count, 32u - (unsigned)o.domain_count);
+        if (!k) { fprintf(stderr, "desync: --select %s matches no domain\n", select_rules); return 2; }
+        o.domain_count += (int)k; o.soft_domains = 1;
     }
     o.ignore = ign;
     o.domains = o.domain_count ? selected : NULL;

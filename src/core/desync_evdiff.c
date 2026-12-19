@@ -6,11 +6,27 @@
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
+#include "select.h"
 
 typedef struct { unsigned long long f, t; unsigned x; char k[16]; uint32_t pc, a, b, v; int ok; } Ev;
+static struct { char name[16], classes[64]; int level; } g_kind[32]; static unsigned g_nkind;
+static void kind_decl(const char *line) {   // "#kind NAME a=.. b=.. v=.. class=c1,c2 level=notice"
+    char name[16] = ""; sscanf(line, "#kind %15s", name);
+    const char *c = strstr(line, " class="), *l = strstr(line, " level=");
+    unsigned i = 0; while (i < g_nkind && strcmp(g_kind[i].name, name)) i++;
+    if (i == g_nkind) { if (g_nkind == 32) return; g_nkind++; }
+    snprintf(g_kind[i].name, sizeof g_kind[i].name, "%s", name); g_kind[i].classes[0] = 0; g_kind[i].level = DP_LV_INFO;
+    if (c) { sscanf(c + 7, "%63[^ \n]", g_kind[i].classes); if (!strcmp(g_kind[i].classes, "-")) g_kind[i].classes[0] = 0; }
+    if (l) { char lv[16] = ""; sscanf(l + 7, "%15s", lv); g_kind[i].level = dp_sel_level(lv, DP_LV_INFO); }
+}
+static int kind_wanted(const char *rules, const char *name, unsigned long long frame) {
+    for (unsigned i = 0; i < g_nkind; i++) if (!strcmp(g_kind[i].name, name)) return dp_sel_match(rules, name, g_kind[i].classes, g_kind[i].level, frame);
+    return dp_sel_match(rules, name, NULL, DP_LV_INFO, frame);
+}
 static int rd(FILE *f, Ev *e) {
     char line[256];
     while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "#kind ", 6)) kind_decl(line);
         if (line[0] != 'e' || line[1] != 'v') continue;
         unsigned pc, a, b, v;
         if (sscanf(line, "ev f=%llu t=%llu x=%u k=%15s pc=%x a=%x b=%x v=%x", &e->f, &e->t, &e->x, e->k, &pc, &a, &b, &v) == 8) { e->pc = pc; e->a = a; e->b = b; e->v = v; e->ok = 1; return 1; }
@@ -35,13 +51,13 @@ int dp_desync_evdiff(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dsy") && i + 1 < argc) dsy = argv[++i];
         else if (!pa) pa = argv[i]; else if (!pb) pb = argv[i];
     }
-    if (!pa || !pb) { fprintf(stderr, "usage: deepeel desync evdiff A.ev B.ev [--tol TICKS] [--lag N] [--tshift T] [--kinds a,b] [--from FRAME] [--cpu N] [--align] [--pc-tol BYTES] [--no-pc] [--context K] [--dsy A.dsy:B.dsy]\n"); return 2; }
+    if (!pa || !pb) { fprintf(stderr, "usage: deepeel desync evdiff A.ev B.ev [--tol TICKS] [--lag N] [--tshift T] [--kinds RULES (names, .class, #level, -exclusion)] [--from FRAME] [--cpu N] [--align] [--pc-tol BYTES] [--no-pc] [--context K] [--dsy A.dsy:B.dsy]\n"); return 2; }
     FILE *fa = fopen(pa, "r"), *fb = fopen(pb, "r");
     if (!fa || !fb) { perror("evdiff"); return 2; }
     // Load both streams (kind/cpu filtered).  Two cores never start at the same event, so --align first finds the earliest
     // pair of equal events (kind, cpu, args; pc too unless --no-pc) and takes their tick difference as the clock offset.
     Ev *A = NULL, *B = NULL; size_t na = 0, nb = 0, ca_ = 0, cb_ = 0; Ev e;
-#define WANT(e) ((!kinds || strstr(kinds, (e).k)) && (cpu < 0 || (int)(e).x == cpu) && (long long)(e).f >= skipf)
+#define WANT(e) (kind_wanted(kinds, (e).k, (e).f) && (cpu < 0 || (int)(e).x == cpu) && (long long)(e).f >= skipf)
     while (rd(fa, &e)) if (WANT(e)) { if (na == ca_) A = realloc(A, (ca_ = ca_ ? ca_ * 2 : 4096) * sizeof *A); A[na++] = e; }
     while (rd(fb, &e)) if (WANT(e)) { if (nb == cb_) B = realloc(B, (cb_ = cb_ ? cb_ * 2 : 4096) * sizeof *B); B[nb++] = e; }
 #define EQ(P, Q) (!strcmp((P).k, (Q).k) && (P).x == (Q).x && (P).a == (Q).a && (P).b == (Q).b && (P).v == (Q).v && (nopc || (long long)(P).pc - (long long)(Q).pc <= pctol && (long long)(Q).pc - (long long)(P).pc <= pctol))

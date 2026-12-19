@@ -7,12 +7,12 @@
 //
 //   <PREFIX>EVLOG=path           log file or FIFO ("-" = stderr); unset = off.  PREFIX is DEEPEEL_ for deepeel cores, REF_ for harnesses
 //   <PREFIX>EVLOG_FRAMES=FROM:TO frames logged (inclusive; default all)
-//   <PREFIX>EVLOG_KINDS=a,b,c    kinds logged (default: every declared kind not marked "heavy")
+//   <PREFIX>EVLOG_KINDS=RULES    kinds logged, with the shared selector of select.h (NAME, .class, #level, -exclusion); default #debug (everything but "trace" kinds)
 //   <PREFIX>EVLOG_MEM=ADDR:LEN[,ADDR:LEN]   hex ranges: writes into them are logged as the "mem.w" kind when the platform declares it
 #include <stdint.h>
 #include <stddef.h>
 
-typedef struct { const char *name; const char *a, *b, *v; int heavy; } DpEvKind;   // labels NULL = unused word; heavy kinds are off unless named in _KINDS
+typedef struct { const char *name; const char *a, *b, *v; const char *classes; int level; } DpEvKind;   // labels NULL = unused word; classes "cd,irq"; level DP_LV_* (select.h)
 
 typedef struct DpEvLog DpEvLog;
 // NULL when the log is off.  `platform` and the declared kinds go to the header.

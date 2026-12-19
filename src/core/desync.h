@@ -43,6 +43,7 @@ typedef struct DpDsyOptions {
     unsigned show;              // differing bytes listed per block (default 32)
     const DpDsyIgnore *ignore; unsigned nignore;
     const char **domains; int domain_count;
+    int soft_domains;           // a selected domain absent from a capture is skipped, not an error (--select classes/levels)
     int live_b;                 // compare only complete records of the growing reference
     int ranges;                 // list the differing bytes as merged ranges (gap <= 16) instead of one per line
     int baseline;               // bytes that already differ at the first compared frame are ignored: the first NEW divergence (HLE vs real boot)

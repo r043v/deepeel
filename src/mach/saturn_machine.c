@@ -806,6 +806,21 @@ static void sat_sh2(DpDomainMap *map, const char *name, const SaturnCpu *c)
     dp_dm_pad(z, 4);
 }
 
+// Selector tags of the Saturn domains (select.h): `--capture .video`, `#notice`, `-.sound` ...  Level = how much a difference there tells.
+static const DpDmTag g_sat_tags[] = {
+    { "wram", "mem,cpu", DP_LV_WARN },     { "lram", "mem,cpu", DP_LV_WARN },
+    { "vram", "video,mem", DP_LV_NOTICE }, { "cram", "video", DP_LV_NOTICE },   { "vdp1", "video,mem", DP_LV_NOTICE },
+    { "vdp2reg", "video,reg", DP_LV_NOTICE }, { "vdp1reg", "video,reg", DP_LV_NOTICE },
+    { "scu", "irq,dma,reg", DP_LV_NOTICE }, { "cdreg", "cd,reg", DP_LV_NOTICE }, { "cdlog", "cd,log", DP_LV_NOTICE },
+    { "irqlog", "irq,log", DP_LV_NOTICE }, { "dmalog", "dma,log", DP_LV_NOTICE },
+    { "sh2", "cpu", DP_LV_NOTICE }, { "sh2s", "cpu", DP_LV_INFO },
+    { "sound", "sound,mem", DP_LV_INFO }, { "scsp", "sound,reg", DP_LV_INFO }, { "irqlog68", "sound,irq,log", DP_LV_INFO },
+    { "smpc", "io,reg", DP_LV_INFO }, { "onchip", "cpu,reg", DP_LV_INFO }, { "onchips", "cpu,reg", DP_LV_INFO },
+    { "smpcrtc", "io,time", DP_LV_DEBUG }, { "smpcmem", "io", DP_LV_DEBUG }, { "backup", "io,mem", DP_LV_DEBUG }, { "satclock", "time,cpu", DP_LV_DEBUG },
+    { "framebuf", "video", DP_LV_DEBUG }, { "vdp1display", "video", DP_LV_DEBUG }, { "vdp1draw", "video", DP_LV_DEBUG },
+    { "image", "cd,mem", DP_LV_TRACE }, { "satstate", "cpu,mem", DP_LV_TRACE },
+};
+
 static void saturn_declare(DpMachine *m)
 {
     DpSaturn *s = m->impl; SaturnState *hw = &s->runtime.state;
@@ -854,6 +869,7 @@ static void saturn_declare(DpMachine *m)
     dp_dm_field(z, "vdp1_ret", &hw->vdp1_ret, sizeof hw->vdp1_ret, 8);
     dp_dm_field(z, "ev_n", &hw->ev_n, sizeof hw->ev_n, 8); dp_dm_field(z, "ev_lost", &hw->ev_lost, sizeof hw->ev_lost, 8);
     z = dp_dm_domain(map, "satstate"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "state", hw, hardware_bytes(s));
+    dp_dm_tags(map, g_sat_tags, (unsigned)(sizeof g_sat_tags / sizeof *g_sat_tags));
     m->dmap = map;
     s->dm = d;
 }

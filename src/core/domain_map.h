@@ -48,6 +48,9 @@ int dp_dm_pad(DpDm *z, unsigned n);                                             
 void dp_dm_pre(DpDm *z, int (*fn)(void *), void *ctx);                              // called before the domain is read (returns 0: the capture fails); the same (fn, ctx) runs once per capture
 void dp_dm_after(DpDomainMap *map, void (*fn)(void *), void *ctx);                  // called once the frame is recorded (reset per-frame accumulators)
 int dp_dm_failed(const DpDomainMap *map);                                            // a pre hook failed since the last dp_dm_after
+void dp_dm_tag(DpDm *z, const char *classes, int level);                           // classes ("cd,irq") and relevance level (DP_LV_*, select.h) used by the selector: `--capture .cd`, `#notice`
+typedef struct { const char *domain, *classes; int level; } DpDmTag;
+void dp_dm_tags(DpDomainMap *map, const DpDmTag *tags, unsigned n);                 // tag a declared platform's domains from one table (names not declared are skipped)
 void dp_dm_keep_empty(DpDm *z);                                                     // an empty variable-length domain is still recorded (a zero-length block)
 void dp_dm_unless(DpDm *z, const int *flag);                                        // absent while *flag != 0
 int *dp_dm_aligned(DpDomainMap *map);                                                // 1 while the capture being written is aligned (the writer sets it): lets a machine keep a legacy layout

@@ -1554,3 +1554,30 @@ deepeel desync evdiff ours.ev ref.ev [--cpu 0] [--tol TICKS] [--tshift T] [--lag
 avec les K événements identiques qui la précèdent ; la première différence de **temps** au-delà de `--tol` ; les comptes ; puis,
 avec `--dsy`, lance la comparaison complète des domaines à la trame trouvée. Pour la suite, rejouer la fenêtre avec un
 `…EVLOG_FRAMES` étroit, `regr`/`memw` activés, puis `cyclediff` sur ce point de départ commun.
+
+### Sélecteur commun : classes et niveaux de pertinence (2026-12-19)
+
+Domaines capturés, types d'événements journalisés et domaines comparés hors ligne partagent **un seul sélecteur**
+(`src/core/select.h`) et **une seule déclaration par plateforme** : chaque domaine (table `DpDmTag` / `dp_dm_tag`) et chaque
+type d'événement (`DpEvKind`) porte des **classes** (`cd`, `video`, `irq`, `dma`, `sound`, `cpu`, `mem`, `io`, `reg`, `log`,
+`time`) et un **niveau de pertinence**, comme la sévérité d'un logueur : `trace` < `debug` < `info` < `notice` < `warn` < `error`
+(plus il est haut, plus une différence à cet endroit dit quelque chose). Saturn : `wram`/`lram` = `warn`, `vram`/`cram`/`vdp1`/
+registres vidéo/`scu`/`cdreg`/journaux = `notice`, `sound`/`smpc`/`onchip` = `info`, `framebuf`/`satclock`/`backup` = `debug`,
+`image`/`satstate` = `trace`.
+
+| Terme | Sélectionne |
+|---|---|
+| `NOM` | cet élément |
+| `.classe` | tous les éléments de cette classe (`.video`, `.cd`) |
+| `#niveau` | tous les éléments de ce niveau **ou plus** (`#notice`, `#info` ; chiffres 0-5 acceptés) |
+| `*` | tout |
+| `-TERME` | exclut ce que TERME sélectionne (appliqué après les inclusions) |
+| `TERME@DE-A` | n'agit que pour ces trames (`@8500-`, `@-100`, `@8523`) |
+
+Exemples : `--capture "#notice,-.sound"` (tout ce qui compte sauf le son), `--capture "wram,.video@8500-8620"`,
+`DEEPEEL_EVLOG_KINDS=".irq,.cd,regr"`, `desync evdiff A B --kinds "#notice,-.cd"`. Une liste vide ou absente sélectionne tout ;
+une liste d'exclusions seules part de tout. Les types d'événements par défaut : `#debug` (tout sauf les `trace` : `regr`, `memw`).
+
+Hors ligne, les étiquettes voyagent avec la capture (lignes `#tag` du `.map`) : `desync A.dsy B.dsy --select ".video"` compare les
+domaines vidéo sans les nommer (un domaine sélectionné mais absent de la capture est ignoré). Les en-têtes des journaux
+d'événements portent `class=` et `level=` pour que `evdiff` filtre de la même façon.
