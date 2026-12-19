@@ -7803,3 +7803,20 @@ Observations de l'outil (écritures de `0x060662c4` par trame, journaux de comma
 - Prochaine étape : identifier l'évènement qui déclenche cette chaîne (lecture de flag CD/SCU dans les PC
   `0x606b6xx`, `0x606c0xx`) et comparer l'instant (cycle absolu) où il passe à 1 des deux côtés.
 
+### Comparaison wram trame par trame, démarrage (2026-12-19)
+
+`deepeel desync m0boy.dsy watch_saturn.satref.dsy --domain wram --ignore wram:1c00-2900 --ignore wram:662c0-662d0`
+(498 trames, observations de l'outil) :
+- Trame 44 : 2 octets à `0x060003a4-5` (`0be0` chez nous, `0fe1` chez Saturnus), le bit `0x0400` de HIRQ (SCDQ) vu
+  ou non par le BIOS à l'instant de la capture.
+- Trame 46 : 2247 octets à `0x06010002-0x060117a4` nuls chez nous, remplis chez Saturnus. Les écritures de ces
+  données sont pourtant **identiques en motif et en espacement** des deux côtés (premières écritures non nulles
+  `0x06010002 <- a0`, `0x06010006 <- 10`, `0x0601000a <- 14`, `0x0601000b <- e2` à +152 et +368 cycles dans les deux
+  journaux, mêmes PC `0x1fe4/0x1fe8`). Chez nous elles tombent à la phase 76 k de la trame 46 (début de trame à
+  20 663 398 cycles, trame de 449 190 cycles) ; chez Saturnus à t = 324 820. Les deux numérotations de trame ne
+  coupent donc pas au même instant vidéo, et une capture de trame à trame compare des états pris à des phases
+  différentes : l'écart de la trame 46 est de la phase de capture, pas de la donnée.
+- Conséquence pour la méthode : la comparaison de DSY3 par trame n'est probante que si les deux producteurs capturent à
+  la même phase vidéo ; sinon seuls les écarts qui persistent plus de quelques trames comptent (`--persist N`).
+  Prochaine étape : utiliser `--persist` pour trouver le premier écart persistant de wram.
+
