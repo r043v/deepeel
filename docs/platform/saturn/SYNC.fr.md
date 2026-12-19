@@ -8235,3 +8235,15 @@ Conséquence : l'appariement « à étiquette égale » du rectificatif 2 compar
 `r7` est celle d'avant (nous N contre Saturnus N+1) : **r7 vaut une unité de plus chez nous** (nous 8504 : `a,9` contre Saturnus
 8505 : `9,8`). C'est le compte à rebours qui décide la durée de l'épisode du gestionnaire lourd ; il faut en trouver la
 recharge (trames 8497-8503), pas le décalage d'horloge.
+
+### Mesure croisée : étiquettes de traces au cycle et d'évènements (2026-12-19)
+
+- Traces au cycle (`ct8497`, nous 8497-8503, Saturnus 8498-8504) : le compte à rebours `r7` vaut les mêmes valeurs aux mêmes
+  étiquettes de trace (nous 8498 : `10,f` ; Saturnus 8498 : `10,f`), et décroît d'une unité par demi-trame des deux côtés.
+- Évènements VDP1 PTMR (`ev21`, 0-8510) : l'étiquette d'évènement de Saturnus vaut la nôtre +1 de la trame 923 à 8510, sans saut.
+- Les deux faits ne se concilient que si les étiquettes de trace de Saturnus et d'évènement de Saturnus diffèrent d'une unité :
+  les étiquettes de trace au cycle de Saturnus ne sont pas celles de son journal d'évènements. **Il faut donc apparier traces et
+  évènements par le tick absolu, pas par numéro de trame** ; les rectificatifs 1 à 3 ci-dessus sont chacun valables dans une
+  convention différente. Le diff WRAM stable à `+1db0..+1fdf` (pile d'interruption, à ignorer) n'est pas la cause.
+- Statut : cause de l'épisode lourd supplémentaire non identifiée ; prochaine étape = `regr` sur la variable lue à `06004e94`
+  (adresse à obtenir de la trace : valeur de r0 chargée avant `06004e96`) avec appariement par tick absolu.
