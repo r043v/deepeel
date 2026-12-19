@@ -7984,3 +7984,17 @@ façon régulière. Le code du jeu consomme donc plus de cycles par trame chez S
 d'accès ou d'attente par classe d'accès : VDP1/VDP2, SCU, cache), sans cause isolée à ce stade. Piste suivante : comparer le
 nombre de cycles par trame consommé entre deux évènements fixes du jeu (deux écritures `5100` consécutives de rafales
 distinctes) en ventilant par classe d'accès, avec la trace au cycle ancrée sur la rafale de 8321.
+
+### Traces au cycle d'une trame entière ancrées (nous 8321, Saturnus 8323) (2026-12-19)
+
+Les deux traces d'une trame complète (478 660 contre 478 654 cycles : la trame dure le même temps) montrent que le
+**nombre d'instructions diffère** : 200 789 chez nous, 192 212 chez Saturnus, soit 8 577 instructions de plus à durée égale.
+Au point de départ commun (boucle `0x0600720e-0x06007228`, mêmes `r4`, `r5`, `r15`, `pr`), les registres de données
+diffèrent déjà : `r0`=0 / `r3`=0xffffffdb / `r7`=0x240 chez nous, `r0`=0xa / `r3`=0xfffffffd / `r7`=0x1a chez Saturnus ;
+le bit T (sr=101 contre 100) fait prendre un `bf` à Saturnus et pas à nous (`0x0600721a` : 0x0600721e contre 0x0600721c).
+Conclusion de la mesure : la dérive de phase des rafales CD n'est pas un coût d'accès ni un écart de temps du cœur ; le jeu
+exécute **un travail différent** (valeurs de boucle différentes) dès le début de la trame 8321. Cela relativise mon
+verdict précédent (« écarts de la table d'objets sans effet ») : les différences de données persistantes de la table
+d'objets WRAM (depuis f3894/f4878) sont à ré-examiner comme cause du travail différent à 8321.
+Prochaine étape : remonter dans la trace de Saturnus (150 instructions avant le pc de départ) l'origine de `r7`/`r0`
+(adresse lue) et comparer cette adresse dans les DSY WRAM des deux côtés à 8320.
