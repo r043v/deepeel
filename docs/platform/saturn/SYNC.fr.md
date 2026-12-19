@@ -7972,3 +7972,15 @@ la **phase du Play dans la trame** (le jeu ne scrute le CD qu'alignée sur la tr
 de période de secteur, 191 k cycles, change le nombre de secteurs vus au premier balayage). À faire : mesurer la phase du
 Play dans la trame (ligne et cycle de la ligne) des deux côtés pour chaque Play entre 8216 et 8333, en remontant à la
 première lecture où elle diffère.
+
+### Phase des rafales de commandes CD dans la trame, 8321-8331 (2026-12-19)
+
+Mesure sur les journaux `cdcmd` (nous) et `cdw` (Saturnus) déjà capturés, rafales de commandes `5100…` appariées par leur
+écart interne (61 604 contre 61 750 cycles à 8321/8323 ; 32 252 contre 32 358 à 8330/8331 : le contenu et le rythme interne
+des rafales concordent). Le déphasage de la rafale dans la trame passe de 295 869 à 291 049 cycles entre 8321 et 8330, soit
+environ −535 cycles par trame, avec un numéro de trame décalé de +2 puis +1 côté Saturnus. C'est une mesure relative à la
+trame, donc indépendante de l'horloge absolue : le jeu de Saturnus atteint ses commandes CD plus tard dans la trame, de
+façon régulière. Le code du jeu consomme donc plus de cycles par trame chez Saturnus avant d'émettre ses commandes (coût
+d'accès ou d'attente par classe d'accès : VDP1/VDP2, SCU, cache), sans cause isolée à ce stade. Piste suivante : comparer le
+nombre de cycles par trame consommé entre deux évènements fixes du jeu (deux écritures `5100` consécutives de rafales
+distinctes) en ventilant par classe d'accès, avec la trace au cycle ancrée sur la rafale de 8321.
