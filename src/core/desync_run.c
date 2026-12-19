@@ -83,6 +83,7 @@ typedef struct {
     Strv reference, source_movie;
     long frames, from_frame;
     Strv domain;
+    const char *capture;   // --capture RULES: which m0boy blocks are written, per frame range (DEEPEEL_DSY_DOMAINS)
     int batch, coverage;
     long state_every, resume_from, flight_mb;   // flight_mb < 0: the explorer default (history recorder on)
     int no_auto_trace;
@@ -324,6 +325,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     sv_setf(&s->settings, "DEEPEEL_DSY_FRAMES", "%ld", a->frames);
     sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame);
     sv_set(&s->settings, "DEEPEEL_DSY_DIGEST", "0");
+    if (a->capture) sv_set(&s->settings, "DEEPEEL_DSY_DOMAINS", a->capture);
     screen_env(a, stream, &s->settings);
     if (a->state_every && !a->save_states.n) sv_set(&s->settings, "DEEPEEL_HISTORY_DUMP_MAX", "50000");
     if (caps(a->platform)->apu && stream && a->apu_trace) { char *t = du_with_suffix(stream, ".apu"); sv_set(&s->settings, "DEEPEEL_SNES_APU_TRACE", t); free(t); }
@@ -1130,6 +1132,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--frames")) a.frames = atol(VAL);
         else if (!strcmp(o, "--from-frame")) a.from_frame = atol(VAL);
         else if (!strcmp(o, "--domain")) sv_add(&a.domain, VAL);
+        else if (!strcmp(o, "--capture")) a.capture = VAL;
         else if (!strcmp(o, "--ignore")) { if (!add_ignore(VAL)) return usage_error("--ignore expects DOMAIN:LO-HI"); }
         else if (!strcmp(o, "--batch")) a.batch = 1;
         else if (!strcmp(o, "--coverage")) a.coverage = 1;

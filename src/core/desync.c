@@ -132,20 +132,33 @@ uint64_t dp_dsy_hash(const void *data, size_t len) {
     r ^= r >> 32; r *= K; return r ^ r >> 29;
 }
 
-// DEEPEEL_DSY_DOMAINS=a,b,c: only these blocks are captured (every platform); unset or empty: every block.
-static int domain_wanted(const char *name) {
+// DEEPEEL_DSY_DOMAINS=rule,rule,...: which blocks are captured (every platform); unset or empty: every block, every frame.
+// A rule is NAME, NAME@FROM-TO or *@FROM-TO ('*' = every block; FROM-TO are inclusive frame numbers, either may be left out:
+// @8500-, @-100).  A block is captured on a frame when any rule names it and its range, if any, holds that frame.
+// "wram,vram,*@8500-8620" captures wram and vram always, and the whole console for frames 8500 to 8620 only.
+static uint32_t g_cap_frame;   // the frame being captured, for the machine-declared domain callback
+static int domain_wanted_at(const char *name, uint32_t frame) {
     static const char *list; static int init;
     if (!init) { init = 1; list = getenv("DEEPEEL_DSY_DOMAINS"); if (list && !*list) list = NULL; }
     if (!list) return 1;
     const size_t n = strlen(name);
     for (const char *p = list; *p;) {
         const char *e = strchr(p, ','); size_t l = e ? (size_t)(e - p) : strlen(p);
-        if (l == n && !strncmp(p, name, n)) return 1;
+        const char *at = memchr(p, '@', l); size_t nl = at ? (size_t)(at - p) : l;
+        if ((nl == 1 && *p == '*') || (nl == n && !strncmp(p, name, n))) {
+            if (!at) return 1;
+            const char *r = at + 1, *rend = p + l, *dash = memchr(r, '-', (size_t)(rend - r));
+            unsigned long lo = 0, hi = UINT32_MAX;
+            if (dash) { if (dash > r) lo = strtoul(r, NULL, 10); if (dash + 1 < rend) hi = strtoul(dash + 1, NULL, 10); }
+            else if (r < rend) lo = hi = strtoul(r, NULL, 10);
+            if (frame >= lo && frame <= hi) return 1;
+        }
         if (!e) break;
         p = e + 1;
     }
     return 0;
 }
+static int domain_wanted(const char *name) { return domain_wanted_at(name, g_cap_frame); }
 
 enum { K_NONE, K_FULL, K_DIFF };   // NONE: hash only; FULL/DIFF: DSY3 kinds 0/1
 typedef struct { char name[256]; int kind; uint32_t len, runs, plen; uint8_t *buf; size_t cap; uint64_t hash; } DsyOut;
@@ -328,7 +341,7 @@ int dp_dsy_flush(DpDsyWriter *w) { return dsy_drain(w) && (!w->f || !fflush(w->f
 int dp_dsy_frame(DpDsyWriter *w, uint32_t frame, unsigned n, const char *const *names, const uint8_t *const *data, const uint32_t *len) {
     if (!w->f || n > UINT16_MAX) return 0;
     const char *kn[n ? n : 1]; const uint8_t *kd[n ? n : 1]; uint32_t kl[n ? n : 1]; unsigned k = 0;
-    for (unsigned i = 0; i < n; i++) if (domain_wanted(names[i])) { kn[k] = names[i]; kd[k] = data[i]; kl[k] = len[i]; k++; }
+    for (unsigned i = 0; i < n; i++) if (domain_wanted_at(names[i], frame)) { kn[k] = names[i]; kd[k] = data[i]; kl[k] = len[i]; k++; }
     DpDsyAsync *a = w->async;
     if (a) {   // back-pressure before taking a pooled job
         pthread_mutex_lock(&a->mu);
@@ -389,6 +402,7 @@ int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) {
         }
         *dp_dm_aligned(m->dmap) = w->aligned;
         DpDomain d[64];
+        g_cap_frame = frame;
         unsigned n = dp_dm_domains(m->dmap, d, 64, domain_wanted);
         const char *names[64]; const uint8_t *data[64]; uint32_t lens[64];
         for (unsigned i = 0; i < n; i++) { names[i] = d[i].name; data[i] = d[i].data; lens[i] = d[i].len; }

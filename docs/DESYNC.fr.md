@@ -1476,3 +1476,16 @@ différents sur N trames comparées de suite : les tampons de flux et les copies
 prises à mi-chemin sont traversés. Avec `--until TRAME`, la comparaison va
 jusqu'à cette trame puis liste les différences encore vivantes, classées par la
 trame où elles sont apparues (les plus anciennes d'abord).
+
+## Capturer certains domaines seulement, par plage de trames (2026-12-19)
+
+`deepeel desync run … --capture RÈGLES` (ou `DEEPEEL_DSY_DOMAINS=RÈGLES` pour les autres commandes de capture)
+choisit les blocs écrits dans le DSY3, trame par trame. Une règle est `NOM`, `NOM@DE-A` ou `*@DE-A` (`*` : tous les
+blocs ; `DE`/`A` inclus et omissibles : `@8500-`, `@-100`, `@42`). Un bloc est écrit à une trame si une règle le désigne et
+que sa plage, s'il y en a une, contient la trame. Exemple : `--capture "wram,vram,*@8500-8620"` écrit wram et vram
+partout, et toute la console seulement pour les trames 8500 à 8620 (la plage du boss de NiGHTS). Les blocs absents
+d'une trame sont simplement omis ; l'enregistrement suivant les réécrit entiers (le format de différences l'impose).
+`desync A.dsy B.dsy --domain NOM` compare déjà un domaine seul. Il n'y a pas de comparaison au cycle : la
+granularité d'un DSY3 est la trame ; à l'intérieur d'une trame, on utilise les journaux d'évènements horodatés en
+cycles (`cdlog`, `hwtrace_diff`, sondes d'écriture) des deux côtés.
+

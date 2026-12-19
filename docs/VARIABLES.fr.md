@@ -22,7 +22,7 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_DSY_ASYNC` | `0` écrit les DSY dans le thread d'émulation ; par défaut un thread écrivain fait le diff, LZ4 et `fwrite` (capture sans lecteur en direct) | `core/desync.c` |
 | `DEEPEEL_DSY_HASH` | chemin d'un flux `.dsh` (« DSH1 ») : un hash 64 bits par trame et par domaine, écrit à côté de la capture ; `deepeel desync A.dsh B.dsy` compare au niveau hash (première trame/domaine qui diffère) | `core/desync.c`, `core/desync_hash.c` |
 | `DEEPEEL_DSY_SNAP` | un enregistrement complet toutes les N trames (défaut 240) ; une table « DSIX » en fin de fichier permet `deepeel desync … --from TRAME` (saut au snap précédent puis rejeu des diffs) | `core/desync.c`, `core/dsy_reader.c` |
-| `DEEPEEL_DSY_DOMAINS` | liste `a,b,c` : seuls ces blocs sont écrits dans le DSY (toutes plateformes) ; vide = tous | `core/desync.c` |
+| `DEEPEEL_DSY_DOMAINS` | règles `NOM`, `NOM@DE-A`, `*@DE-A` (`*` = tous les blocs, bornes de trames incluses, l'une ou l'autre omissible) : seuls les blocs ainsi retenus sont écrits dans le DSY, par trame (toutes plateformes) ; vide = tous. `desync run --capture RÈGLES` la transmet au côté m0boy | `core/desync.c`, `core/desync_run.c` |
 | `DEEPEEL_DSY_FRAMES` | nombre de trames de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_FROM` | première trame de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_SNES_BOUNDARY` | phase de frontière de trame SNES (nom du profil, ou entier) | `deepeel.c` |
