@@ -7845,3 +7845,13 @@ séquence, trame ~8514 :
 
 Le jeu n'exécute donc pas le même chemin : **le délai entre le lancement du tracé VDP1 et son IRQ de fin (0x4d) diffère** (26 k contre 144 k ticks après la
 VBlank-OUT). Cause à confirmer par un journal `regw` (PTMR, écriture des commandes) sur 8508-8516 : durée de tracé selon le contenu, ou instant de départ.
+
+### 2026-12-19 — correction : ce n'est pas la durée de tracé VDP1, c'est l'état du jeu
+
+Le journal `regw` 8508-8516 (appariement correct : trame nôtre N = trame Saturnus N−1) montre un tracé VDP1 **de même durée des deux côtés** (PTMR=2 → IRQ 0x4d :
+144 347 ticks chez nous, 147 146 chez Saturnus ; le « 26 k » ci-dessus venait d'un mauvais appariement). Ce qui diffère est le **découpage de la liste de commandes**
+copiée par DMA vers `05c00000` : deux DMA depuis `060dc000` et `060e2000`, dont la somme est identique (0x1824, 0x1164…) mais dont la répartition change : à 8300-8304 nous
+copions 0x100 octets (8 commandes) de moins dans le premier bloc, de 8306 à 8309 les deux côtés coïncident, à 8512 l'écart est de 0x20 (une commande). Les sommes sont
+égales sur les 95 premières paires : le jeu fait le même travail, l'état de jeu qui répartit les objets entre les deux listes diffère (transitoirement). Les octets de pile
+`wram+0x1db0…` qui diffèrent à 8520 sont des adresses de retour (0x061d…) : de la phase, pas de la donnée. Suite : trouver la variable de répartition (relire les
+écritures dans `060dc000`/`060e2000` au pc `06004dae`) et la date de sa première différence (avant 8300).
