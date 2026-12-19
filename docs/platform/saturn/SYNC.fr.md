@@ -8307,3 +8307,13 @@ eux-mêmes alimentés par `r6` issu de `060303f6..06030660` (nous `4a83000`, Sat
 Lecture : à la frontière de trame, les deux processeurs ne sont plus dans le même code (préfixe de ~5 000 instructions différent) :
 c'est le décalage d'horloge cumulé déjà mesuré (15 675 ticks à 480, 23 293 à 8300) qui change la phase de la trame, et donc l'état
 de la boucle préalable quand le calcul des coordonnées démarre. Le correctif reste à trouver côté horloge, pas côté donnée.
+
+### Décalage d'horloge : constant, l'hypothèse de dérive est réfutée (2026-12-19)
+
+Journal `irq` des deux côtés (0-8495), ticks du premier IRQ de vecteur `40` de chaque trame (nous *f*, Saturnus *f*+1) :
+décalage −15 677 ticks à 100, −23 300 dès 1100 (saut unique de −7 615 entre 300 et 1100), puis **constant à ±10 ticks de 1100 à
+8300** (−23 288..−23 299), −23 273 à 8300 et −23 319..−23 275 entre 8480 et 8490. Il n'y a donc aucune dérive d'horloge entre 1100 et
+le boss : la lecture « le décalage cumulé change la phase de la trame » de la section précédente est fausse. Le décalage absolu est
+constant (différence de démarrage), seule la gigue de quelques dizaines de ticks existe, et elle s'accroît à 8300 (±20) puis 8480 (−46).
+Reste à expliquer pourquoi le préfixe de code à la frontière de trame diffère à 8489 (état de jeu, pas horloge) ; le saut de
+−7 615 ticks entre 300 et 1100 est à localiser aussi.
