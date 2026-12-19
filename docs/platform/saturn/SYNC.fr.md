@@ -8051,3 +8051,9 @@ sont étiquetés à l'identique et leur WRAM ne diffère que de 2 octets à 704)
   tout l'écart de comportement (dont le boss) en découle.
 - À vérifier : l'instant exact de la remise à zéro du FRC et le moment de lecture, côté nous et côté Saturnus, sur une lecture
   logiquement identique (première lecture après la même interruption V-blank).
+
+Précision sur le FRC (calcul sur les lectures, à confirmer par une trace des écritures de FRC) : avec le diviseur /8 du modèle
+(`frt_tick`, `saturn_devices.c`), `0x02b3` correspond à environ 5 400 cycles depuis la dernière remise à zéro côté nous, et `0xf686`
+à environ 505 000 cycles côté Saturnus, soit plus d'une trame (478 660 cycles). Ce n'est donc pas une erreur de modèle du compteur :
+le jeu lit le FRC à un moment logique différent de sa remise à zéro (une trame de plus chez Saturnus), c'est le même décalage de phase
+logique que les autres écarts, vu à travers le FRC.
