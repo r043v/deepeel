@@ -7685,3 +7685,14 @@ Sonde `REF_FRLOG` (locale) : `end_ts` de fin de trame de Saturnus. Ce n'est pas 
 fixes), seule la somme est comparable. Reste à établir pourquoi la somme de Saturnus dépasse la nôtre de ≈ 156 cycles/trame
 (restes d'`end_ts` non reportés ? trames plus longues lors des changements de mode ?) avant de conclure que c'est une
 différence matérielle et non un artefact de la sonde.
+
+## Trame longue du changement 320 → 352 points (2026-12-19)
+
+Cause de l'avance d'une trame vers 491-495 : la commande SMPC `CKCHG352/320` appelle `VDP2::Reset` chez Saturnus, qui remet
+`VCounter` à 0 (la phase horizontale continue). La trame en cours est donc allongée des lignes déjà écoulées : sonde
+`REF_FRLOG` = 737 855 cycles (≈ 405 lignes) au lieu de 449 204. m0boy ne remettait pas la phase verticale : toutes ses
+trames faisaient 449 204. Correctif (fidélité matérielle, dans m0boy, `DEEPEEL_SAT_NOVRESET=1` pour comparer) :
+`video_phase %= line_cycles` à l'exécution de la commande. Trame longue chez nous : 744 688 (reste +6,8k, ≈ 3,7 lignes :
+le reset de Saturnus a lieu à l'exécution de la commande après son délai de dispatch, le nôtre à l'écriture de COMREG).
+Watch 8620 trames : 67 trames > 1 % au total (aucune entre 3300 et 4900 hors 1-1,5 %) ; le boss reste à 2,4 % à 8523 puis
+≈ 50 % à 8600-8615 : la cause du boss n'est donc pas (seulement) celle-ci.
