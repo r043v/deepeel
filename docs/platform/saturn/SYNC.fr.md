@@ -8284,3 +8284,26 @@ Journal `memw` de `06000ff6:2` (`ev23`, 8440-8495) : toutes les écritures sont 
 nombreux pc différents des deux côtés (nous 8441 : `0601fe98`/`0602000a` ; Saturnus 8440 : une trentaine de pc). C'est un cadre de
 pile, pas un indicateur de parité : la différence observée vient de l'instant du cliché dans la pile, pas d'une variable de jeu.
 À ajouter à la liste des zones à ignorer dans le diff WRAM : `0ff4..0fff` (pile d'interruption).
+
+### Première écriture de donnée de jeu divergente : 8489 / 8490 (2026-12-19)
+
+Rectificatif sur l'appariement : l'étiquette de Saturnus vaut celle de m0boy plus 1 (rectificatif 3). Mes comparaisons précédentes
+de `memw` et de traces au cycle sur `0600c638..c727` et sur `06021a56` mettaient en face les trames de même étiquette, donc deux
+trames différentes ; leurs « écarts » (compteur `06021a56` à 67 contre 65, valeur `54fb` contre `7737`) sont des artefacts
+d'appariement. Le compteur de trame `06021a56` est identique des deux côtés (même valeur à étiquette +1, écritures `42,43,44…`).
+
+Appariement correct (nous *f* contre Saturnus *f*+1, journal `memw` de `0600c638:240`, 882 écritures par trame paire) :
+- identiques pour 8479/8480, 8481/8482, 8483/8484, 8485/8486, 8487/8488 ;
+- **première différence : 8489/8490**, 15ᵉ écriture, `0600c64c` : nous `0000da58` (pc `0600cac0`) contre Saturnus `0000e0a4`
+  (pc `0600cac4`).
+
+Remontée dans les traces au cycle (nous 8489, Saturnus 8490) : la valeur vient de `r3 = 8000/4000` calculés dans `06007bd8..06007c28`,
+eux-mêmes alimentés par `r6` issu de `060303f6..06030660` (nous `4a83000`, Saturnus `00d2a000`, déjà relevés à 8491/8492). Le `r0` de
+`0603048a` vaut `04db0000` chez nous, `01000000` chez Saturnus. À l'entrée de cette fonction les registres sauvegardés diffèrent
+(`r11/r13/r14` : `15/15/1d` contre `0/4/3`) : ils viennent de deux boucles préalables différentes (nous `0602c272..c28e`, appelant
+`060c42fc` ; Saturnus `0601eebe`/`0600d4f0`, appelant `0601eeb6`). Au-delà de ce préfixe, les chemins de code des deux traces coïncident
+(comparaison de séquences de pages : 127 écarts mineurs sur ~14 000 pages).
+
+Lecture : à la frontière de trame, les deux processeurs ne sont plus dans le même code (préfixe de ~5 000 instructions différent) :
+c'est le décalage d'horloge cumulé déjà mesuré (15 675 ticks à 480, 23 293 à 8300) qui change la phase de la trame, et donc l'état
+de la boucle préalable quand le calcul des coordonnées démarre. Le correctif reste à trouver côté horloge, pas côté donnée.
