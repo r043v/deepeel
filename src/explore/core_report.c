@@ -9,6 +9,7 @@
 
 void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     size_t nat = 0, forced = 0, copied = 0;
+    if (!r->flags) { fprintf(out, "deepeel %s: no per-byte coverage flags (replay-only capture)\n", label); return; }
     for (size_t i = 0; i < r->rom_size; i++) {
         if (r->flags[i] & DP_CORE_NATURAL) nat++;
         if (r->flags[i] & DP_CORE_FORCED) forced++;
@@ -219,6 +220,7 @@ size_t dp_core_transfer_seeds(const uint8_t *rom, size_t rom_size,
 
 void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, const DpCoreResult *r) {
     if (!path || !path[0]) return;
+    if (!r->flags) return;
     FILE *cf = fopen(path, "w");
     if (!cf) return;
     fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path,16=suspect,32=instruction start) hits\n", id);

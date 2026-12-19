@@ -134,3 +134,15 @@ Profil `perf --call-graph dwarf` du processus `desync run --watch` (thread princ
 - Vulkan est déjà le rendu par défaut (`Saturn video: Vulkan`) ; le VDP2 est sur le GPU. `malloc`/`free` : 0,04 %, pas un coût.
 - Faits (m0boy `bcd3935`) : table de drapeaux par opcode (`op_flags`, 64 Ko) dans `step_body` au lieu de deux décodages (table de 786 Ko) et d'une chaîne de masques ; `getenv` mis en cache dans le chemin du bus (1,4-1,9 % avant) ; dénominateurs constants dans `cd_clocks` ; mémoire hôte `HOST_CACHED` préférée pour le readback Vulkan. Sync inchangée (3000 trames : 1 trame > 5 %, la 495).
 - Reste : `swap_side` (copie du contexte SH-2 à chaque rattrapage de l'esclave) ; la recompilation par blocs reste le seul levier de fond sur les 62 % du SH-2.
+
+## Profil perf 2026-12-19 (2500 trames NiGHTS, sans watch, Vulkan)
+
+`perf record` : `step_inner` 15 %, `saturn_devices_tick` 14 %, `bus_access` 9,6 %, `sequential` 5,8 %, `read_bus` 4 %,
+`cd_advance_events` 3,4 %, `fetch` 3,4 %, `saturn_cd_advance` 3 %, `write_bus` 2,9 %, `slave_catch_up_run` 2,8 %.
+`saturn_devices_tick` divisait par la durée de ligne quatre fois par appel : un cache de ligne (`line_of`, hors
+sauvegarde, reconstruit par division après un chargement d'état ou un changement de mode) les remplace
+(14,6 % → 13,7 %, 110 s → 107 s). Le coût restant est réparti : le tick est appelé après chaque instruction et
+avance FRT, WDT, SCU DSP, DMAC, CD à chaque fois. Piste suivante : regrouper les ticks jusqu'au prochain évènement
+dû (changement de timing, donc à valider par le watch). `slave_catch_up`/`swap_side` (m0boy `0436d7f`) : sortie
+anticipée en ligne et échange des contextes CPU sur place.
+`dp_core_report` plantait en fin d'un `desync run` sans drapeaux de couverture (`flags` NULL) : garde ajoutée.
