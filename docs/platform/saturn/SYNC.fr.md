@@ -8195,3 +8195,20 @@ Traces au cycle `ct8513` (nôtre 8512:8514, Saturnus 8513:8515, étiquette de Sa
 - Hypothèse la plus probable : r7 est chargé avec le nombre de VBlanks écoulés pendant le pas précédent (mesure de la durée du pas) ;
   un pas qui dépasse la période d'une trame chez Saturnus (0,7 % de cycles en plus) donne une valeur plus grande et décale la suite d'une
   trame. À vérifier en suivant r7 (valeur chargée, adresse source) sur la trace de la trame 8506-8509 des deux côtés.
+
+### Rectificatif 2 : appariement par étiquette égale, les sections « r7 » et « cycles par pas » ci-dessus sont à ne pas utiliser (2026-12-19)
+
+J'avais capturé Saturnus sur `N+1` pour nous sur `N` en supposant un décalage d'étiquette de +1. Les traces `ct8503` montrent que
+`r7` (compteur décrémenté une fois par trame) a les mêmes valeurs **à étiquette égale** (8504-8507 : `a,9,8,7,6` des deux côtés ; 8512 :
+`2,1` ; 8513 : `1`), donc le décalage de +1 n'existe pas dans les traces au cycle ; la valeur 5 contre 4 et la différence r7=2 contre
+r7=1 étaient des artefacts de mon décalage de capture. Les sections « Cycles par pas de logique, trames 8509/8510 »
+(0,7 %, mesure à refaire à étiquette égale) et « Le pas supplémentaire de 8513 : décision prise sur un compteur r7 » sont donc invalides.
+
+Résultat valide, à étiquette égale (trames 8512-8514, `ct8513`) :
+- Gestionnaires identiques : lourd `06004e60` aux trames 8512 et 8513 des deux côtés, léger `06004afa` à 8514 des deux côtés.
+- La boucle écrivain `0600ca3a` (48 itérations) s'exécute à **8512 chez Saturnus** et à **8513 chez nous** (puis 9 itérations à 8514
+  chez nous) : le même travail arrive environ une trame plus tard chez nous, à l'intérieur d'un gestionnaire qui démarre au même moment.
+- Au début de la trame 8512 nous sommes à une autre étape de l'écriture de registres VDP1 (r2 = `25d00002` chez nous, `25d00004` chez
+  Saturnus) : les bornes de trame ne tombent pas au même point du gestionnaire, ce qui est cohérent avec la dérive d'horloge absolue.
+- Les écritures `memw`/`regw` du journal d'évènements (qui portent un tick absolu) restent la seule méthode fiable d'appariement.
+  À faire : apparier les événements par `t` absolu moins la dérive, pas par numéro de trame.
