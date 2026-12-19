@@ -7726,3 +7726,10 @@ de fin ci-dessus.
 **Origine d'horloge.** Écart constant ours−réf = +15,7k cycles dès 166M (commande 7300 : 166 594 525 réf, 166 610 202
 nous) ; les périodes de polling 5100 sont identiques (4392 / 4396). Ce décalage n'est donc pas du jeu mais de l'origine
 `abs` de la sonde : à retrancher pour comparer des dates absolues.
+
+**Comptage d'instructions (sondes `REF_ICOUNT` / `DEEPEEL_SAT_ICOUNT`, 2026-12-19).** Avant la trame 481 le maître exécute le
+même nombre de pas par trame (256 875 contre 256 880 ± 5) : le chemin d'exécution du jeu est identique. Après 493
+(jeu en cours de niveau) Saturnus compte ≈ 253k pas maître + 119,7k esclave, nous ≈ 229k + 89,7k : la granularité d'un « pas »
+diffère (attentes bus/cache comptées à part chez Saturnus), la comparaison par pas n'est pas exploitable ; les traces
+instruction par instruction ne se calent pas non plus (pas de séquence commune de 40 PC). La suite doit comparer des
+durées en cycles par région de code ancrée sur un PC (p. ex. entrée/sortie de `0x06050850`), pas des comptes de pas.
