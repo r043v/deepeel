@@ -146,3 +146,17 @@ avance FRT, WDT, SCU DSP, DMAC, CD à chaque fois. Piste suivante : regrouper le
 dû (changement de timing, donc à valider par le watch). `slave_catch_up`/`swap_side` (m0boy `0436d7f`) : sortie
 anticipée en ligne et échange des contextes CPU sur place.
 `dp_core_report` plantait en fin d'un `desync run` sans drapeaux de couverture (`flags` NULL) : garde ajoutée.
+
+## Chemin rapide CD pendant le flux de secteurs (2026-12-19)
+
+Profil `perf` de 800 trames NiGHTS (observation de l'outil) : `saturn_devices_tick` 14,6 %,
+`cd_advance_events` 3,6 %, `saturn_cd_advance` 3,2 %. Un compteur temporaire sur 74,7 M de ticks a
+montré que presque tous (74 735 111) quittaient le chemin rapide parce que `pend_count != 0` : NiGHTS
+lit en continu. Or, sans recherche en cours, un tick de flux se réduit à `pace_acc += cycles` tant que
+l'accumulateur n'atteint pas la période d'un secteur. `saturn_cd_advance` traite maintenant ce cas sans
+appeler `cd_advance_events` (hors mode `DEEPEEL_SAT_DRIVE_FAST`).
+
+Mesure A/B (1500 trames, `desync run` sans référence, deux passes chacune) : 55,8 s contre
+56,6 s et 56,8 s, soit environ 1,5 %. Le DSY3 `m0boy.dsy` est identique octet pour octet
+(`b0f9202d9e5a8fe5` en tête de SHA-1) : aucun effet sur la synchro. Le gain reste modeste ; le coût
+dominant est l'interprétation SH-2 (`step_inner` 15,1 %, `bus_access` 9,3 %, `sequential` 5,9 %).
