@@ -7998,3 +7998,11 @@ verdict précédent (« écarts de la table d'objets sans effet ») : les diffé
 d'objets WRAM (depuis f3894/f4878) sont à ré-examiner comme cause du travail différent à 8321.
 Prochaine étape : remonter dans la trace de Saturnus (150 instructions avant le pc de départ) l'origine de `r7`/`r0`
 (adresse lue) et comparer cette adresse dans les DSY WRAM des deux côtés à 8320.
+
+**Rectificatif (même jour).** La conclusion « travail différent » ci-dessus est trop forte. Dans la trace de Saturnus, `r7`
+est un compteur de boucle décroissant (0x1e puis 0x1d … 0x1a sur les 150 premières instructions) : les deux traces
+commencent à des **itérations différentes** d'une même boucle parce que la coupure de trame tombe à un point différent. Les
+registres de données différents au pc de départ n'indiquent donc pas, à eux seuls, un état de jeu différent ; seul le
+nombre d'instructions (200 789 contre 192 212 pour la même durée) reste à expliquer, et il peut venir de la même
+différence de phase. Pour conclure il faut comparer les traces **au même point logique** (début d'une itération de la
+boucle principale du jeu), pas à la coupure de trame.
