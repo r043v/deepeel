@@ -8380,3 +8380,26 @@ de la trame 1376 : 67 379 des deux côtés (67 685 avant).
 
 Watch de 10 600 trames : aucun écart d'écran ≥ 90 % de 8 494 à 9 793 (combat entier, `diff_pct` 0,000 sur 9 538–9 793).
 Premier écart : 9 794, 99,5 % : Saturnus passe en fondu blanc (fin du boss), pas nous. À analyser.
+
+## Boss : l'état caché diffère dès le premier coup, la fin du combat n'a pas lieu (2026-12-20)
+
+Observations de l'outil, sur le film intégral (Saturnus = trame d'index +1).
+
+**Chaîne de fin de niveau côté Saturnus** (adresses HWRAM) :
+- trame 8784 : la tâche du boss (`060c0334`, objet `060d1440`) appelle la routine de défaite `060c0f84`.
+  Elle crée l'objet de chronologie `060d2640` (tâche `0601bc58`, compteur 0x5a) et fait passer le boss à `060c0934`.
+- trame 8991 : le compteur de la chronologie atteint 0x78, le gestionnaire `0601bee0` positionne le bit 0 de `060ffe55`.
+- trame 8992 : l'objet `060d4da0` change de tâche (`0601c350`), la rampe de fondu s'écrit en VDP2 `25f80074` à partir de 9786 ; fondu blanc vers 9794.
+- Chez nous la création de l'objet de chronologie n'a jamais lieu : l'écart de 9794 (99,7 %) est la conséquence, pas la cause.
+
+**Compteur de coups du boss** : l'octet `060d145e` (écrit par `060c0438`).
+- Mis à zéro à 8489 des deux côtés.
+- Notre première écriture : 4 à la trame 8605, puis 3 (8650), 2 (8706), 1 (8766). Il n'atteint jamais 0.
+- Saturnus : 2 à 8607, 1 à 8690, 0 à 8752. Il atteint 0, puis la boucle `060c0e16` met les 21 segments (`060d1458` : 0x14 → 0) à zéro à 8784.
+- Les valeurs écrites à `060d1450`, `060d1454`, `060d145c..f` à l'initialisation (8514/8515) sont identiques ; l'écart apparaît à la première écriture du compteur, avant tout coup visible.
+- Les coups arrivent donc à des instants différents (8605/8650/8706/8766 contre 8607/8690/8752) et la valeur écrite n'est pas la même : le boss lit une grandeur (position ou distance du joueur) qui diffère.
+
+**Diff complet de la RAM à 8489** (`desync A B --domain wram --offset-b 8489 --ranges`) : 15 378 octets diffèrent, dont `0600c638..707`, `0600cd56..dd9`, `06001db0..1fef`, objets `060d1a06..1a8d` et la liste VDP1 `060dc063..`.
+Ce diff est pris à la première trame comparée : il situe les zones à instruire, il ne désigne pas encore la première cause.
+
+**Méthode** : un run par champ coûte 10 minutes, ce qui est trop. À faire : un seul run avec DSY4 de notre côté sur toute la plage 8300–8620 (pas seulement 16 trames), puis `desync` donne la première trame et la première plage qui divergent.
