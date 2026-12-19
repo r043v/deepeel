@@ -8247,3 +8247,13 @@ recharge (trames 8497-8503), pas le décalage d'horloge.
   convention différente. Le diff WRAM stable à `+1db0..+1fdf` (pile d'interruption, à ignorer) n'est pas la cause.
 - Statut : cause de l'épisode lourd supplémentaire non identifiée ; prochaine étape = `regr` sur la variable lue à `06004e94`
   (adresse à obtenir de la trace : valeur de r0 chargée avant `06004e96`) avec appariement par tick absolu.
+
+### Première différence d'évènement, appariée par la séquence de `060ffc00` (2026-12-19)
+
+Journal `memw` de `060ffc00:16` (`ev22`, nous 8495-8516, Saturnus 8495-8516, étiquettes Saturnus = nôtres +1) : les deux séquences
+(adresse, valeur) sont identiques pendant 117 écritures, de nous 8495 / Saturnus 8496 jusqu'à nous 8512 / Saturnus 8513 inclus. Puis :
+- Saturnus, tick 4 060 531 675 : le code `0600ecae` écrit `060ffc00 = 1` (chemin pris quand le décompte `dt r7` arrive à zéro) ;
+- nous, tick 4 060 643 368 : `06004f64` écrit `060ffc0c = 00001c9b` (début du pas lourd de 596 écritures), le chemin de Saturnus n'est pas pris.
+C'est la confirmation, par un journal d'évènements apparié sur une séquence de valeurs (donc sans ambiguïté d'étiquette),
+que nous bouclons une fois de plus que Saturnus dans le décompte `r7` (voir plus haut : r7 vaut une unité de plus chez nous aux
+mêmes instants réels, de nous 8497 / Saturnus 8498 au moins). Reste à trouver où ce décompte est chargé.
