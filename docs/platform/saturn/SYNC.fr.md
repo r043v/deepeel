@@ -8223,3 +8223,15 @@ r0 = 1 et saute en `06004ed8..06004f24`, puis revient au répartiteur sans lance
 La cause est une valeur lue dans un registre VDP1 (`25d00002` FBCR / `25d00004` PTMR) ou le test qui l'exploite : la lecture
 n'est pas journalisée côté Saturnus (pas de `regr` VDP1), il faut l'ajouter au journal (à faire côté `satref` et m0boy) pour
 comparer la valeur et le tick exact. Non résolu : aucun correctif.
+
+### Rectificatif 3 : l'étiquette de trame de Saturnus vaut bien +1 depuis le démarrage, le rectificatif 2 est faux (2026-12-19)
+
+Journal des écritures VDP1 PTMR (`05d00004`) sur toute la plage 0–8510 (`ev21`, 4131 écritures des deux côtés) : le décalage
+d'étiquette (Saturnus − nous) vaut **+1 de la trame 923 à la trame 8510 sans aucun saut** (des sauts transitoires avant 923 :
+−129, +2, −11, −230). Les étiquettes d'évènements ET de traces au cycle de Saturnus sont donc égales aux nôtres +1 en
+permanence : la cadence A/B (FBCR seul / FBCR+PTMR) est identique avec ce décalage, et le « pas lourd supplémentaire » à
+l'étiquette 8513 chez nous (contre le gestionnaire léger chez Saturnus) est une vraie différence.
+Conséquence : l'appariement « à étiquette égale » du rectificatif 2 comparait deux instants distincts ; la comparaison valide de
+`r7` est celle d'avant (nous N contre Saturnus N+1) : **r7 vaut une unité de plus chez nous** (nous 8504 : `a,9` contre Saturnus
+8505 : `9,8`). C'est le compte à rebours qui décide la durée de l'épisode du gestionnaire lourd ; il faut en trouver la
+recharge (trames 8497-8503), pas le décalage d'horloge.
