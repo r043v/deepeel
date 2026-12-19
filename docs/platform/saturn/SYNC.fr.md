@@ -8076,3 +8076,20 @@ Rejeu frais (8 600 trames) contre Saturnus, étiquettes de trames identiques :
   Les valeurs écrites sont les mêmes ; l'attribution du CPU et du pc par la sonde Saturnus est à vérifier (pile de l'esclave ?).
 - À faire : le premier écart de logique de jeu est dans `+0c638..+0c707` / `+0cd56..+0cdd9` à 8489-8490 ; journal `memw` de ces zones
   des deux côtés pour identifier l'écrivain.
+
+### Mesure sans les tampons de travail : l'avance se creuse à partir de 8512 (2026-12-19)
+
+Même rejeu frais contre Saturnus, `--ignore wram:1c00-2900 --ignore wram:dc000-ec000` (les tampons `dc000-ec000`, environ 8 Ko, diffèrent
+en permanence depuis 8000 et masquent le reste). Octets différents à la même étiquette de trame :
+
+| trame | 8485 | 8487 | 8489 | 8491 | 8493 | 8495 | 8500 | 8510 | 8512 | 8514 | 8520 | 8530 | 8550 | 8590 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| octets | 11 | 11 | 266 | 725 | 802 | 359 | 262 | 19 | 194 | 551 | 790 | 1 166 | 1 658 | 2 885 |
+
+- Jusqu'à 8487 : 11 octets (indicateurs isolés). Entre 8488 et 8510 l'écart monte puis revient à 19 : une avance d'un pas de logique
+  (jeu à 30 Hz, écriture toutes les 2 trames) qui se résorbe. À partir de 8512 elle ne se résorbe plus et croît jusqu'à 2 885 octets à 8590.
+- Journal `memw` de `0600c638..` (trames 8486-8492) : nous écrivons à 8487, 8489, 8491, Saturnus à 8486, 8488, 8490 ; la suite de valeurs
+  de `0600c684` est la même (`ea4`, `3be`, `0`, `3be`) mais décalée d'un pas : nous sommes en avance d'un pas de logique à cet endroit.
+- Premières valeurs réellement différentes après la résorption : `+0c69a..+0c727` (A=a7, B=b3) à 8514, `+0cd62..+0cd93` (A=27, B=1e),
+  `+0cda5` (A=46, B=26). Ce sont des valeurs de jeu (positions ?), pas des indicateurs : candidates pour la cause du boss.
+- L'écart d'écran de 4,6 % à 8494 correspond à l'avance transitoire (8489-8500), pas à la divergence de contenu qui commence vers 8512.
