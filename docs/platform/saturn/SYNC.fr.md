@@ -7650,3 +7650,11 @@ routine à des secteurs différents (un tick d'écart, 0x223 chez Saturnus). C'e
 observé avant PEND ; à relier au `free=` du tampon (199 → 198 à 0x225 chez Saturnus, à 0x226 chez nous) : le
 secteur qui sert de seuil au jeu n'est pas le même. Piste suivante : lire le nombre de secteurs signalé par la
 commande `51xx` côté jeu (CR2-CR4 de la réponse) à chaque tick des deux côtés.
+
+Lectures HIRQ du jeu (`cdrr`, trames 8335-8338) : le bit CSCT est vu pour la première fois à 8335.184 chez nous et
+à 8335.207 chez Saturnus (22,8k cycles d'écart seulement), alors que notre premier secteur est livré ~187k cycles plus
+tôt (à la fin du seek) : le jeu, qui ne scrute qu'après une attente alignée sur la trame, voit donc **deux** secteurs
+livrés chez nous là où Saturnus n'en a livré qu'un, et sa routine `5100…6200` (une par secteur vu) s'épuise un tick
+plus tôt. Piège de mesure : `t` (Saturnus, `SH7095_mem_timestamp`) et `video_phase` (nous) ne sont pas la même
+horloge ; seuls les écarts relatifs à un évènement commun (Play, vblank) sont exploitables. Reste à établir pourquoi
+le Play part ~187k plus tôt chez nous (attente du jeu avant 8330 : 5100 en 1:1 mais avec ce décalage constant).
