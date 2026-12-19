@@ -7882,3 +7882,17 @@ le tick que si la cause est un état de la lecture (secteur déjà dans le pré-
 de comparaison reçoit le clavier ou la manette, et chaque trame jouée est ajoutée à un fichier de masques SAT1 partagé (`$TMPDIR/watch_saturn.live.masks`, `DEEPEEL_SAT_LIVE_MASKS`) ;
 le producteur Saturnus suit ce fichier (`SATREF_LIVE`) et n'avance que lorsque la trame jouée est écrite. Limites : axes analogiques neutres, gâchettes en tout ou rien,
 RTC et langue par défaut ; non essayé avec une vraie manette (aucune dans cet environnement).
+
+## 2026-12-19 — NiGHTS 757 : le Play « pm=0xFF » de Saturnus que notre côté n'émet pas
+
+Avec le tick de position faithful après seek (`DEEPEEL_SAT_SEEKTICK=1`, diagnostic m0boy non commité), la première divergence passe de 8336 à 756/757. Journaux `cdcmd` des deux côtés (trames de référence 706-710, nôtres +3) :
+
+| trame réf. | commande | argument |
+|---|---|---|
+| 706 | `10 804ddf` | `pm=00`, fin = start+0x13b |
+| 708 | `10 804ddf` | `pm=FF` (garde le secteur en attente), fin = start+0x113 |
+| 710 | `11 ffffff` | Pause |
+
+Notre côté n'émet que le premier Play (trame 709) ; ni le second Play ni la Pause n'apparaissent jusqu'à la trame 712. Côté Saturnus, après le seek, le lecteur reste « tenu » sur le FAD 4ddf (`SecPreBuf_In` vrai, rien n'est livré, free=200) de 711 à 752 : le journal `refper endmet` montre à chaque période `end=800000 start=804ddf` (condition de fin remplie car le FAD courant est sous la borne de début), donc le secteur pré-tamponné est jeté et relu à chaque tick. Notre modèle livre 4ddf au seek puis enchaîne 4de0, 4de1… (≈94 secteurs d'avance à 750).
+
+Lecture : la cause n'est pas le seek lui-même mais la décision du jeu d'émettre le second Play (`pm=FF`) selon l'état CD (HIRQ/statut) vu entre 706 et 708. Piste suivante : journaliser les lectures `regr` HIRQ/CR côté Saturnus (le hook `regr` du producteur ne produit rien pour l'instant) et comparer l'état vu par le jeu avant ce second Play. Les paliers `SEEKTICK`/`SPINADJ` restent des diagnostics non commités.
