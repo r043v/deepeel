@@ -8332,3 +8332,15 @@ Journal `memw` de `060fe400:400` (8440-8489, étiquette normalisée) : les séqu
 205 sur `060fe400`, valeurs d'objets différentes dès l'indice 5-7). C'est un tampon de copie locale d'objets : l'ordre dans lequel
 les objets y passent diffère entre les deux côtés, donc la comparaison par adresse ne désigne pas la première donnée fausse.
 Piste fermée ; à comparer par objet (clé = pointeur d'objet écrit en `060fe400`) plutôt que par adresse.
+
+### Objet `060d1a50` : identique de 8300 à 8488, premier écart d'écriture à 8489 (2026-12-19)
+
+Journal `memw` de `060d1a50:100` (8300-8492, nous *f* contre Saturnus *f*+1) : les 192 écritures de chaque champ sont identiques
+partout, sauf à 8489 : `060d1a68` (nous 0 / Saturnus `0000b9bf`), `060d1a80` (`10000000` / `11f9f800`), `060d1a88` (`10000000` /
+`124e3800`), toutes écrites par la fonction `06018e9c..06018ea8` (pc nos `06018ea2`, Saturnus `06018ea6`). Cette fonction reçoit ses
+arguments de `06019318..06019350`, où nos registres `r3/r4/r13` valent 0 alors que ceux de Saturnus valent `372`/`060d1a6f`/`ffffb9bf`
+(`r14` : `fffffe00` / `4e`). Le chemin `060191a2` (nous) / `060191a6` (Saturnus) charge `r3` après `r3=0602b2f8` : nous lisons `0`,
+Saturnus `10000000`. La table `0602b2e0..0602b33f` (écrite à 373) est identique et immuable des deux côtés, donc la valeur lue vient
+d'ailleurs (champ d'objet ou autre). Le premier écart est donc une lecture de donnée, pas une écriture de table.
+Suite : identifier l'instruction de `060191a2` (désassemblage) et la source de la valeur lue ; puis, si la source est un registre
+matériel ou un état de périphérique, comparer au code de Saturnus.
