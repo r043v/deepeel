@@ -7641,3 +7641,12 @@ les sondes de secteur, et **la longueur des trames diffère entre les deux côt�
   « PEND trop long compense un flux en avance » (le flux est exact) : le retard de PEND masque autre chose
   (statut lu par le jeu pendant la fenêtre BUSY/PAUSE ?). À examiner avec la valeur de statut lue (CR1 haut) autour
   de PEND, côté jeu : même fonction (`pc=060683a2 pr=0606831e`) qui écrit `5000` chez Saturnus et `11ff` chez nous.
+
+Complément (même jour) : la séquence de commandes du jeu `5100,5200,5300,6100,0600,6200` (une routine par secteur
+livré pendant le chargement) se rejoue chez Saturnus aux ticks 8335.209, 8335.400, 8336.112, 8336.303, puis plus
+rien jusqu'à 8339.340 (le `5000` isolé) ; m0boy la joue à 8335.187, 8335.213, 8335.404, 8336.117, puis seulement
+à 8338.457. Le jeu réagit donc au nombre de secteurs livrés / au contenu du tampon, et les deux côtés arrêtent la
+routine à des secteurs différents (un tick d'écart, 0x223 chez Saturnus). C'est le premier écart de comportement du jeu
+observé avant PEND ; à relier au `free=` du tampon (199 → 198 à 0x225 chez Saturnus, à 0x226 chez nous) : le
+secteur qui sert de seuil au jeu n'est pas le même. Piste suivante : lire le nombre de secteurs signalé par la
+commande `51xx` côté jeu (CR2-CR4 de la réponse) à chaque tick des deux côtés.
