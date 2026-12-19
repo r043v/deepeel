@@ -7574,3 +7574,28 @@ Après la rotation de lecteur (voir plus haut), 42 trames sur 9000 dépassent 5 
 - Le cadencement des rapports périodiques (SCDQ ≈ 2,5 par trame, période ≈ 190,9 k cycles) est identique des deux côtés ; seule la phase diffère.
 
 Ces nombres sont des observations de l'outil, pas des mesures de matériel. Piste en cours : comparer les commandes CD non périodiques (`REF_CDLOG` ↔ `DEEPEEL_SAT_CDCMD`) entre 8215 et 8481 pour trouver la première dont l'écart bascule à +150 k.
+
+## NiGHTS : le pic de la trame 495 était l'effacement VDP1 (2026-12-19)
+
+Le titre passe de 320 à 352 points à la trame 493 (TVMD `0x8101` écrit la même trame des deux côtés). À 495 Saturnus
+affichait une bande blanche de 32 colonnes à droite (5,0 %), nous du noir. Les registres VDP2 étaient identiques ; la
+sonde `REF_FBLINE` (ligne de framebuffer VDP1 lue par le rendu) montre `0xFFFF` aux colonnes ≥ 320 des deux buffers
+chez Saturnus, depuis la mise sous tension.
+
+Deux écarts de fidélité, corrigés dans m0boy (`4da504e`) :
+
+- **Effacement** : nous remplissions les 256 Ko entiers avec EWDR à chaque échange (VBE) et remettions le buffer de
+  dessin à zéro à chaque `StartDrawing`. Saturnus (`vdp1.cpp`) n'efface que la fenêtre EWLR/EWRR (X en unités de
+  8 points, au moins 8 mots par ligne), verrouillée à l'échange précédent, sur le buffer affiché une fois lu
+  (mode 1 cycle, ou manuel avec FCT=0), ou à la fin du VBlank avec TVMR.VBE. Les mots hors fenêtre gardent leur contenu.
+  Aucun effacement au démarrage du dessin.
+- **État initial** : VRAM VDP1 en motif `0x8000` (1 mot sur 16) / `0x5555` / `0xAAAA`, deux framebuffers à `0xFFFF`.
+  C'est le choix de Mednafen/Saturnus, non mesuré sur matériel ; il est dans m0boy car la bande blanche en dépend.
+
+Résultat (watch 3000 trames, Vulkan) : 495 passe de 5,0 % à 0,000 % ; rien d'autre ne bouge au-delà de ~1 % (2735-2739
+à 1,2 %, 1006 flottant). Sondes : `DEEPEEL_SAT_V1ERASE=1` et `REF_V1ERASE=1` (paramètres d'effacement à chaque
+échange), `REF_FBLINE=N` (ligne 100 du framebuffer lu par Saturnus à partir de la trame N), `DEEPEEL_SAT_V2W` prend une
+base 0 : écrire `0x100:0x11f`.
+
+Le non-déterminisme du rendu Vulkan (une trame >5 % autour de 1000, 998 à 1016 selon le run) précède ces changements ;
+le rendu logiciel est reproductible (trame 141 à 14 %).
