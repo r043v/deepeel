@@ -29,3 +29,17 @@ Chaque étape : capture DSY4 des 1500 premières trames de NiGHTS identique (has
 puis bench avant/après (0,3× aujourd'hui, cible > 0,6×). Commutateur d'urgence : `DEEPEEL_SAT_NOBLOCKS=1`.
 
 État : conception écrite ; B0 non commencée (le watch jusqu'au boss tourne, pas de reconstruction pendant ce temps).
+
+## Projet NiGHTS recompilé depuis la couverture de 10 050 trames (2026-12-19)
+
+Observations de l'outil :
+- couverture : `deepeel saturn explore CUE --bios B --tas film.bk2 --replay-only --dsy cap.dsy --dsy-no-image --dsy-window
+  --dsy-frames 10050 --sh2-coverage nights10k.sh2` (10 050 trames capturées, environ 4,5 min, fichier de 53 Ko) ;
+- `m0recomp --system saturn --target desktop --coverage nights10k.sh2 -o gen10k n.cue` : 9 096 mots SH-2 natifs ;
+- le projet généré ne configurait pas : le générateur ne copiait ni `saturn_chd.{h,c}` ni `libchdr` (correctif m0boy
+  `305fe3d`) ; il compile maintenant sans erreur (`saturn_host`) ;
+- validation : `saturn_host n.cue --bios B --mute --steps 600000000` en natif et en `--interp` donne un état machine
+  (`SATURN_STATE_DUMP`) **identique octet pour octet** ; durées 36 s contre 38 s (gain nul : la recompilation actuelle ne
+  couvre que des mots isolés, pas des blocs, voir B0-B4).
+- limites : l'hôte n'a pas de rejeu de film, donc la validation porte sur le démarrage (60 M et 600 M pas), pas sur les
+  10 000 trames du TAS ; il reste à brancher le rejeu `.bk2` dans l'hôte pour comparer les DSY4 trame par trame.
