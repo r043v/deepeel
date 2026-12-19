@@ -2167,6 +2167,7 @@ static int cmd_saturn(int argc, char **argv)
         char speed[64] = "";
         uint64_t emulation_ns = 0, output_ns = 0;
         unsigned timed_frames = 0;
+        const int live_pad = getenv("DEEPEEL_SAT_LIVE_MASKS") != NULL;
         const char *pad_shift_env = getenv("DP_TAS_PAD_SHIFT");
         const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
         const char *pad_shift_from_env = getenv("DP_TAS_PAD_SHIFT_FROM");
@@ -2179,7 +2180,7 @@ static int cmd_saturn(int argc, char **argv)
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
             const int64_t movie_frame = (int64_t)f - 1 - ((long)f >= pad_shift_from ? pad_shift : 0);
             const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
-            if (live && !movie_active) dp_saturn_live_input(m);
+            if ((live || live_pad) && !movie_active) dp_saturn_live_input(m);   // live_pad: a played watch, the pad is also fed to the reference
             if (movie_active)
                 m->set_input(m, movie_frame >= 0 && movie_frame < cfg.tas_frames
                             ? cfg.tas_masks32[movie_frame] : 0);

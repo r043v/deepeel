@@ -1386,6 +1386,22 @@ void dp_saturn_live_input(DpMachine *m)
         }
     }
     m->set_input(m, mask);
+    {   // DEEPEEL_SAT_LIVE_MASKS=FILE: the played input, appended frame by frame as 3D-pad records (the SAT1 layout of the watch masks,
+        // header written by `desync run --watch --live-pad`): the reference producer tails the file, so both cores get the same pad
+        static FILE *live_masks;
+        static int live_init;
+        if (!live_init) {
+            live_init = 1;
+            const char *path = getenv("DEEPEEL_SAT_LIVE_MASKS");
+            if (path && *path && !(live_masks = fopen(path, "ab"))) perror(path);
+        }
+        if (live_masks) {
+            const uint8_t rec[6] = { (uint8_t)mask, (uint8_t)((mask >> 8) & 7), 128, 128,
+                                     (uint8_t)((mask >> 11) & 1 ? 255 : 0), (uint8_t)((mask >> 12) & 1 ? 255 : 0) };
+            fwrite(rec, 1, sizeof rec, live_masks);
+            fflush(live_masks);
+        }
+    }
     if (record) {
         const uint8_t bytes[2] = { (uint8_t)mask, (uint8_t)(mask >> 8) };
         fwrite(bytes, 1, sizeof bytes, record);

@@ -98,7 +98,7 @@ typedef struct {
     long screen_every;           // --screen-every N: screen stream every N frames (0 off, -1 auto: every frame up to 20000 frames, then every 10th)
     int ng_events;
     char *ng_boot_profile;
-    int watch, third, watch_divergences, reference_only;   // live watch instead of a capture session
+    int watch, third, watch_divergences, reference_only, live_pad;   // live watch instead of a capture session
     WatchOpts wo;
 } Args;
 
@@ -1047,6 +1047,19 @@ int dp_desync_inspect_session(const char *deepeel, const char *dir) {
 // producer (lsnes under wine+Xvfb, or the Snes9x harness) and its screenshots are published on the shared feed; the other
 // platforms use a BizHawk core driven by the movie's input masks.
 static int run_watch(Args *a) {
+    if (a->live_pad) {   // a played watch: the candidate appends its pad to a shared SAT1 masks file, the reference producer tails it
+        if (!a->movie && streq(a->platform, "saturn")) {
+            const char *td = getenv("TMPDIR"); if (!td) td = "output/watch";
+            char *tmp = du_resolve(td); du_mkdir_p(tmp);
+            char *mk = du_fmt("%s/watch_saturn.live.masks", tmp);
+            FILE *f = fopen(mk, "wb");
+            if (!f) return usage_error("--live-pad: cannot create the live masks file");
+            const unsigned char hdr[12] = { 'S', 'A', 'T', '1', 1, 0, 0, 0, 0, 0, 0, 0 };   // 3D pad, English, no RTC override
+            fwrite(hdr, 1, sizeof hdr, f); fclose(f);
+            setenv("DEEPEEL_SAT_MASKS", mk, 1); setenv("DEEPEEL_SAT_LIVE_MASKS", mk, 1); setenv("SATREF_LIVE", "1", 1);
+            if (a->frames <= 0) a->frames = 216000;   // one hour; close the window to stop
+        } else return usage_error("--live-pad is for a Saturn watch without --movie");
+    }
     const int attract = !a->movie && streq(a->platform, "saturn") && a->frames > 0 && getenv("DEEPEEL_SAT_MASKS");   // movie-less Saturn attract watch
     if (!a->movie && !attract) return usage_error("--watch needs --movie (Saturn without a movie: --frames N and DEEPEEL_SAT_MASKS=the masks file)");
     char *id = a->movie ? movie_id_of(a->movie) : NULL; WatchOpts w = a->wo; w.tag = a->movie_id ? a->movie_id : id ? id : a->movie ? du_basename(a->movie) : "attract";
@@ -1062,7 +1075,7 @@ static int run_watch(Args *a) {
         }
         const PlatCmd *pc = platform(a->platform); Strv prefix = {0};
         sv_add(&prefix, a->deepeel);
-        for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, pc->cli[i]);
+        for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, a->live_pad && i == 1 ? "play" : pc->cli[i]);   // --live-pad: the candidate's played mode
         sv_add(&prefix, a->rom);
         if (a->bios && (streq(a->platform, "saturn") || streq(a->platform, "neogeo"))) { sv_add(&prefix, "--bios"); sv_add(&prefix, a->bios); }
         WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference_only, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL, a->reference_cmd, a->bios };
@@ -1162,6 +1175,7 @@ int dp_desync_run(int argc, char **argv) {
         else if (!strcmp(o, "--flight-mb")) { a.flight_mb = atol(VAL); a.wo.flight_mb = a.flight_mb; }
         else if (!strcmp(o, "--watch")) a.watch = 1;
         else if (!strcmp(o, "--reference-only")) { a.watch = 1; a.reference_only = 1; }
+        else if (!strcmp(o, "--live-pad")) { a.watch = 1; a.live_pad = 1; }   // Saturn: you play on the candidate window, the reference gets the same pad
         else if (!strcmp(o, "--dsy-events")) a.ng_events = 1;
         else if (!strcmp(o, "--third")) a.third = 1;
         else if (!strcmp(o, "--fps")) a.wo.fps = atof(VAL);

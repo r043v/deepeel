@@ -7862,3 +7862,23 @@ Journal `memw` (lram `0x0029f800..0x0029fe00`, trames 8360-8372) : la copie est 
 des deux côtés (1408 écritures, ~36 ticks chacune). La différence est le moment de départ : chez nous, la séquence CD `0x52/0x53/0x61/0x06/0x62` démarre avant le VBlank-IN
 et un VBlank coupe la copie (172 k ticks d'interruption) ; chez Saturnus elle démarre après le VBlank-OUT et la fin de dessin VDP1 et la copie passe d'un bloc (80 882 ticks).
 Le secteur CD est donc prêt plus tôt chez nous (hypothèse à prouver : comparer l'instant de disponibilité du secteur, `cdb.cpp` `DriveCounter` contre `saturn_cd.c` `pace_acc`).
+
+## 2026-12-19 — NiGHTS 8336 : instant de livraison des secteurs, tick de position après seek (écarté)
+
+Journaux `REF_PERLOG` ↔ `DEEPEEL_SAT_PERLOG` d'un même watch (8420 trames, sans divergence jusqu'à 8420 au seuil 50 %). Après le seek vers le chargement du boss
+(fad 0x220), Saturnus émet le secteur cible **deux fois** : un tick sans prise de tampon (`free=200`), puis le tick suivant (`free=199`) qui le stocke, 191 k cycles plus
+tard. Chez nous la livraison se fait à la fin du seek : le premier secteur stocké est en avance de ~165 k cycles (~0,35 trame, ~90 lignes) sur tous les seeks de 8335 à
+8358, écart constant ensuite (171 k à 0x635). Le saut vers 0x625/0x626 et vers 0x62b/0x62c montre le même motif.
+
+Essai : ne pas livrer à la fin du seek (`stream_fill` supprimé, le tick suivant livre). Résultat : la livraison suit le motif de la référence (premier tick à `free=200`),
+mais le jeu diverge dès la trame 756 (12,95 %) puis 1421 (54 %) : les seeks plus anciens (chargements des 1500 premières trames, à 0 % avant) sont calibrés avec la
+livraison immédiate (`seek_time` ± `sector_cycles`, `saturn_cd.c` ~l.865). Le tick est donc **écarté** (revert dans m0boy, rien conservé). Piste suivante : retrouver pourquoi
+ces seeks anciens sont justes avec la livraison immédiate (durée de seek mesurée en `refper` pour chaque PLAY, comparer seek par seek à `cdb.cpp` `DriveCounter`) et n'appliquer
+le tick que si la cause est un état de la lecture (secteur déjà dans le pré-tampon), pas un décalage global.
+
+## 2026-12-19 — Mode manette en direct pour le watch (`--live-pad`)
+
+`deepeel desync run --watch --platform saturn --rom X.cue --bios B [--frames N] --live-pad --reference-producer ./satref` : le candidat tourne en mode joué (`saturn play`), la fenêtre
+de comparaison reçoit le clavier ou la manette, et chaque trame jouée est ajoutée à un fichier de masques SAT1 partagé (`$TMPDIR/watch_saturn.live.masks`, `DEEPEEL_SAT_LIVE_MASKS`) ;
+le producteur Saturnus suit ce fichier (`SATREF_LIVE`) et n'avance que lorsque la trame jouée est écrite. Limites : axes analogiques neutres, gâchettes en tout ou rien,
+RTC et langue par défaut ; non essayé avec une vraie manette (aucune dans cet environnement).
