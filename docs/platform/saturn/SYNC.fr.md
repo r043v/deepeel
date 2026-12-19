@@ -8130,3 +8130,22 @@ Traces `ct` des deux côtés (`ct8510/our.ct`, `ref.ct`, 184 Mo chacune) :
 - Piste restante : ce qui rallonge le pas chez Saturnus entre 8512 et 8515 (durée SH-2 de la boucle de construction de liste
   `0600ca04..`, effets de cache/bus, ou attente de fin de dessin VDP1 plus longue). À mesurer : cycles SH-2 par pas de logique des
   deux côtés sur 8480-8520, pour voir si Saturnus consomme systématiquement plus de cycles par pas.
+
+### Cycles par pas de logique, trames 8509/8510 (nôtre/Saturnus) (2026-12-19)
+
+Mesure sur les traces `ct8510` (étiquettes décalées de 1 : notre 8509 = Saturnus 8510). Hors boucle d'attente `06004bde..be2` :
+
+| | instructions tracées | cycles consommés |
+|---|---|---|
+| nous | 80 446 | 145 994 |
+| Saturnus | 86 791 | 147 024 |
+
+- Le nombre d'instructions diffère car Saturnus journalise une ligne de plus par itération de boucle (5 pcs contre 4 pour `0601f096..9c`)
+  mais les cycles par itération sont identiques (16 cycles par itération de `0601f09c`/`0600cff4` des deux côtés, répartition 4/12 et
+  3/11 décalée d'une ligne). Ce n'est pas une différence de timing.
+- L'écart réel est de 1 030 cycles (0,7 %) par pas, réparti : 2 000 itérations à 12,05 contre 12,09 cycles, 1 040 itérations à
+  15,92 contre 16,07. Saturnus a des queues d'attente un peu plus longues (arrêts de 7, 15, 19, 20, 24, 27 cycles, absents chez nous).
+- Le pas de logique est proche de la période de trame (un VBlank manqué suffit à ajouter une trame) : un écart de 0,7 % par pas
+  explique que Saturnus bascule vers 3 trames là où nous restons à 2. Les queues d'attente de Saturnus (accès bus B ou VDP1/VDP2 retardés
+  par la contention) sont la piste : comparer la distribution des arrêts de `0600d004`/`0600cff4` (zone de listes `060ca000`) avec la
+  contention VDP1 modélisée dans m0boy.
