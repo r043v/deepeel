@@ -177,3 +177,11 @@ l'échéance du prochain évènement, éviter `hw_probe` quand aucune sonde n'es
 Banc : `deepeel saturn explore … --replay-only --dsy` sur 2500 trames NiGHTS (observation de l'outil), référence 91 s deux fois, DSY `394b9234bfcffa69`.
 Avec une garde qui saute la réécriture des trois registres tant que le point (4 cycles) et la ligne ne changent pas : DSY identique, mais 100 s puis 94 s,
 donc aucun gain mesurable (le coût de `saturn_devices_tick` n'est pas là). Code retiré. Reste à tenter : regrouper les ticks jusqu'au prochain évènement dû.
+
+## Profil perf du rejeu NiGHTS, 3 000 trames (2026-12-19)
+
+`perf record -F 499 -g` sur `deepeel saturn explore … --replay-only --dsy-frames 3000` (build-nolto, compat none) :
+`step_inner` 32,5 %, `sequential` 10,5 %, `slave_catch_up_run` 6,8 %, `saturn_devices_tick` 5,4 %, `cache_read` 4,3 %,
+`fetch` 4,3 %, `saturn_step` 3,6 %, `read_bus` 3,5 %, `write_bus` 2,9 %, `v1_quad` 2,1 %, `dsy_encode` 1,8 %. L'annotation de
+`sequential` est plate (aucune instruction au-dessus de 4,5 %) : c'est le décodage par `switch` d'un interpréteur, sans point
+chaud trivial. Un gain mesurable passe par la traduction en blocs (B0-B4 de `RECOMPILATION.fr.md`), pas par une retouche locale.
