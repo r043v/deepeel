@@ -7733,3 +7733,18 @@ même nombre de pas par trame (256 875 contre 256 880 ± 5) : le chemin d'exécu
 diffère (attentes bus/cache comptées à part chez Saturnus), la comparaison par pas n'est pas exploitable ; les traces
 instruction par instruction ne se calent pas non plus (pas de séquence commune de 40 PC). La suite doit comparer des
 durées en cycles par région de code ancrée sur un PC (p. ex. entrée/sortie de `0x06050850`), pas des comptes de pas.
+
+### Comparaison d'états : ce que l'oracle permet et ne permet pas (2026-12-19)
+
+- **Saturnus n'a pas de sérialisation d'état** dans la variante waterbox locale : `ss.cpp` met
+  `StateAction` à `NULL` et ne contient aucune déclaration `SFORMAT`. On ne peut ni la sauvegarder
+  ni la charger champ par champ ; un état commun avec m0boy demande d'extraire à la main chaque
+  variable (deux SH-2 et leur cache, SCU, SMPC, VDP1/VDP2, bloc CD, SCSP, 68k, ordonnanceur et
+  horodatages) puis d'écrire le chemin inverse côté m0boy.
+- **`desync run` ne produit pas de DSY3 Saturnus** : sans `--watch`, la « source » est BizHawk (qui
+  échoue ici, `bizhawk_dsy exited 1`) et `--reference-producer` n'est pris en compte que par le watch,
+  qui compare les écrans. Il n'existe donc pas aujourd'hui de comparaison de domaines (registres,
+  horloges) entre m0boy et Saturnus ; les sondes `ourfr`/`refper`/`INSTR`/`PCSPAN`/`ICOUNT` en tiennent lieu.
+- Piste suivante possible sans état commun : faire écrire par la référence un flux de domaines au format
+  DSY3 (registres des deux SH-2, horloge absolue, compteurs SCU/CD) à chaque trame, pour que
+  `deepeel desync A.dsy B.dsy` localise le premier champ qui diverge dans la zone synchronisée 495-1500.
