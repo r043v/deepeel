@@ -8057,3 +8057,8 @@ Précision sur le FRC (calcul sur les lectures, à confirmer par une trace des �
 à environ 505 000 cycles côté Saturnus, soit plus d'une trame (478 660 cycles). Ce n'est donc pas une erreur de modèle du compteur :
 le jeu lit le FRC à un moment logique différent de sa remise à zéro (une trame de plus chez Saturnus), c'est le même décalage de phase
 logique que les autres écarts, vu à travers le FRC.
+
+Essai négatif (2026-12-19) : préréglage du FRC maître à `0xf3d3` (variable d'essai, retirée ensuite) → la lecture à 704 donne exactement
+`0xf686`, comme Saturnus, et l'instant de l'évènement ne change pas. Rejeu de 8 600 trames : écarts persistants avec Saturnus inchangés
+(5 754 octets à 8000 contre 5 752 ; premiers écarts toujours à 705 `+c8f94`, `+c9068`). Le FRC n'est donc pas la cause des écarts : la
+phase du FRC suit celle du jeu et ne la crée pas. Aucun patch conservé.
