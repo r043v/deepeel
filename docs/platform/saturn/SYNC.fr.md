@@ -8212,3 +8212,14 @@ Résultat valide, à étiquette égale (trames 8512-8514, `ct8513`) :
   Saturnus) : les bornes de trame ne tombent pas au même point du gestionnaire, ce qui est cohérent avec la dérive d'horloge absolue.
 - Les écritures `memw`/`regw` du journal d'évènements (qui portent un tick absolu) restent la seule méthode fiable d'appariement.
   À faire : apparier les événements par `t` absolu moins la dérive, pas par numéro de trame.
+
+### Première divergence de chemin à étiquette égale : lecture de registre VDP1 dans le gestionnaire lourd (2026-12-19)
+
+Trame 8513, gestionnaire lourd `06004e60` (même entrée des deux côtés, mêmes r0-r7 jusqu'à `06004e8a`) : la première
+différence de flot est vers `06004e94..06004e9c`. Après une première lecture de `25d00002` (r0 = 1 des deux côtés), nous
+obtenons r0 = 0 à `06004e96` et poursuivons (lecture de `25d00004`, puis le pas de logique lourd `601f068`) ; Saturnus garde
+r0 = 1 et saute en `06004ed8..06004f24`, puis revient au répartiteur sans lancer le pas lourd. Le pas lourd (48 itérations de
+`0600ca3a`) s'exécute donc à 8512 chez Saturnus et à 8513 chez nous.
+La cause est une valeur lue dans un registre VDP1 (`25d00002` FBCR / `25d00004` PTMR) ou le test qui l'exploite : la lecture
+n'est pas journalisée côté Saturnus (pas de `regr` VDP1), il faut l'ajouter au journal (à faire côté `satref` et m0boy) pour
+comparer la valeur et le tick exact. Non résolu : aucun correctif.
