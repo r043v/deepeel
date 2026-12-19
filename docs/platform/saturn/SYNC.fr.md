@@ -7959,3 +7959,16 @@ démarrage : `--from-state` ne limite pas la fenêtre du journal en rejeu). L'ob
 antérieures, sur des objets non affichés (l'écran restait à 0 % jusqu'à 8494). Ce n'est **pas** une cause établie du
 boss ; l'hypothèse « tirage pseudo-aléatoire divergent avant 8081 » reste non prouvée. La première trame où une
 différence de WRAM devient visible reste 8494.
+
+### Lecture critique des « dérives d'horloge absolue » (2026-12-19)
+
+L'horloge absolue de Saturnus est la somme des `end_ts` de trame rebasés. Si le dépassement de la dernière instruction de
+chaque trame n'est pas reporté sur la suivante, cette somme excède le temps réel d'environ le dépassement moyen par trame
+(≈ 156 cycles mesurés sur 494-1979). L'« avance de 460 k cycles » du Play et la dérive de −1,3 k cycles par trame des
+commandes du jeu entre 8216 et 8333 peuvent donc en partie être un artefact de cette horloge, pas un écart de
+comportement. Seules les mesures **relatives à un évènement commun** (Play, VBlank) font foi : relativement au Play, le
+flux de secteurs, les rafales de commandes et le temps de seek concordent (voir plus haut). Ce qui diverge réellement est
+la **phase du Play dans la trame** (le jeu ne scrute le CD qu'alignée sur la trame : un décalage de phase d'une fraction
+de période de secteur, 191 k cycles, change le nombre de secteurs vus au premier balayage). À faire : mesurer la phase du
+Play dans la trame (ligne et cycle de la ligne) des deux côtés pour chaque Play entre 8216 et 8333, en remontant à la
+première lecture où elle diffère.
