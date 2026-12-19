@@ -7775,3 +7775,14 @@ Observations de l'outil :
   (gestionnaire d'IRQ, tick CD ou DMA SCU facturé en plus). Prochaine mesure : compter les cycles passés
   hors de cette boucle (PC hors `0x0606e5xx-0x0606fdxx`) par trame des deux côtés pour isoler le gestionnaire concerné.
 
+**Correctif de la mesure précédente (même jour).** Échantillonnage du PC maître toutes les 200 cycles sur une trame
+entière (`DEEPEEL_SAT_PCSPAN=495:0:500000:200` côté nôtre, `REF_PCSPAN=496:0:500000:200` côté Saturnus ; 2364 contre
+2366 échantillons) : le temps total est le même, mais la répartition par tranche de 256 octets de PC diffère par
+paquets de ≈ 27 échantillons (≈ 5 400 cycles) : nous exécutons dans cette trame des routines (`0x606c1xx`,
+`0x606b3xx`, `0x606e5xx`) que Saturnus n'exécute pas, et inversement (`0x606b6xx`, `0x606ce`/`ea`/`fc`). Ce n'est donc **pas** un
+surcoût par instruction mais un **ordonnancement différent des tâches du jeu d'une trame à l'autre** : le travail
+est le même sur plusieurs trames, mais décalé. Les 2-8 k cycles « perdus » de la boucle de scrutation sont ces tâches.
+Conséquence : la comparaison trame à trame est inadaptée ; il faut comparer le **cumul sur N trames** (itérations de la
+boucle et tâches `0x606c1xx`/`0x606b3xx` sur 20 trames) pour savoir si le travail total diverge, et repérer la première
+trame où l'ordre des tâches change. Non réalisé ; aucune correction de fidélité n'en découle encore.
+
