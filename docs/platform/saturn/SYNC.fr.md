@@ -7820,3 +7820,14 @@ Observations de l'outil (écritures de `0x060662c4` par trame, journaux de comma
   la même phase vidéo ; sinon seuls les écarts qui persistent plus de quelques trames comptent (`--persist N`).
   Prochaine étape : utiliser `--persist` pour trouver le premier écart persistant de wram.
 
+
+## 2026-12-19 — registres VDP2 de Saturnus et journaux d'événements 20-480
+
+- L'oracle Saturnus émet `vdp2reg` (accesseur `ref_vdp2_rawregs`). Hors champs volatils (`--ignore vdp2reg:4-b`), les registres VDP2 de
+  nos deux captures sont **identiques de la trame 1 à 490** ; la première différence est `TVMD.DISP` 0→1 à la trame 491 (Saturnus l'a une trame avant).
+- Journaux `irq,dma,cdcmd` des deux côtés sur 20-480 : 847 IRQ du maître appariées, mêmes vecteurs et mêmes pc, décalage d'horloge **constant** de
+  15 675 ticks, même phase de frontière de trame par rapport à la VBlank-IN. Les machines sont donc en phase ; les numéros de trame du journal de
+  Saturnus sont décalés d'une unité. L'écriture `TVMD=8101` tombe dans la même trame des deux côtés (10 020 contre 17 047 ticks après le début de trame).
+- Conclusion provisoire : le pic de 495 relève de la **phase de capture/numérotation** (cf. entrée du 2026-12-1x ci-dessus), pas d'un compte de
+  VBlank différent ; une première lecture inverse (tshift de mauvais signe) a été corrigée dans `docs/DESYNC.fr.md`. Reste à expliquer les 7 000 ticks
+  d'écart de l'écriture `TVMD` dans le code, puis à refaire la même mesure sur 8300-8535 (journal en cours).
