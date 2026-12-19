@@ -8317,3 +8317,11 @@ le boss : la lecture « le décalage cumulé change la phase de la trame » de l
 constant (différence de démarrage), seule la gigue de quelques dizaines de ticks existe, et elle s'accroît à 8300 (±20) puis 8480 (−46).
 Reste à expliquer pourquoi le préfixe de code à la frontière de trame diffère à 8489 (état de jeu, pas horloge) ; le saut de
 −7 615 ticks entre 300 et 1100 est à localiser aussi.
+
+### Bloc `060ffc20..060ffc4f` : pas de divergence de valeur avant 8489 (2026-12-19)
+
+Journal `memw` de `060ffc20:48` (8470-8492), séquences de valeurs par adresse, nous *f* contre Saturnus *f*+1 : les valeurs et leur
+ordre par adresse sont identiques ; les seules différences sont des écritures qui passent d'une trame à la suivante (`060ffc2f` :
+8481/8482 et 8488/8489 ; quelques doublons de `060ffc28/2e/36/37` en plus ou en moins), c'est-à-dire que la frontière de trame tombe
+à un autre endroit du même travail. Aucune donnée de ce bloc ne diverge avant la valeur `da58`/`e0a4` de `0600c64c` à 8489/8490.
+Piste suivante : journaliser les entrées du calcul de `06030400..06030490` (objets lus via `060fe4b0`) sur 8486-8490.
