@@ -8093,3 +8093,18 @@ en permanence depuis 8000 et masquent le reste). Octets différents à la même 
 - Premières valeurs réellement différentes après la résorption : `+0c69a..+0c727` (A=a7, B=b3) à 8514, `+0cd62..+0cd93` (A=27, B=1e),
   `+0cda5` (A=46, B=26). Ce sont des valeurs de jeu (positions ?), pas des indicateurs : candidates pour la cause du boss.
 - L'écart d'écran de 4,6 % à 8494 correspond à l'avance transitoire (8489-8500), pas à la divergence de contenu qui commence vers 8512.
+
+### Journaux irq/dma 8508-8518 : le jeu de Saturnus est en avance d'une trame (2026-12-19)
+
+Watch avec `DEEPEEL_EVLOG_KINDS=irq,dma` (côté nôtre) et `REF_EVLOG_KINDS=irq,dma` (Saturnus), trames 8508-8518.
+
+- Les deux côtés exécutent la même séquence de transferts, mais Saturnus la lance une trame plus tôt dans l'étiquette de trame : DMA
+  `060dc000 → 05c00000` et `060e2000 → 05c06000` (pc `06004dae`/`06004df8` chez nous, `06004db2`/`06004dfc` chez Saturnus, soit le
+  même code décalé de 4 octets de convention) à la trame 8511 pour Saturnus et 8512 pour nous.
+- Le transfert de liste VDP1 `060ca000 → 05f00000` (pc `0600d496`) est vu chez Saturnus aux trames 8514, 8515 et 8516 ; il n'apparaît
+  pas dans la fenêtre 8511-8514 chez nous.
+- Les écritures de la boucle `0600ca3a..` suivent le même décalage : nous à 8513/8514/8515, Saturnus à 8512/8515/8516. La rafale de 27
+  écritures arrive à 8514 chez nous, 8515 chez Saturnus : le décalage de pas de logique se déplace donc d'une trame à l'autre autour
+  de 8512-8515, il ne s'agit pas d'un décalage constant.
+- Conséquence : la cause est à chercher dans ce qui décide de lancer le DMA `060dc000` (pc `06004dae`), c'est-à-dire l'état attendu par
+  cette routine (fin de dessin VDP1 ou fin de DMA précédent), et non dans les écritures de la boucle ca3a.
