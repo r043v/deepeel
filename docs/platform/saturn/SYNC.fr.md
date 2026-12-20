@@ -8418,3 +8418,15 @@ Observation de l'outil : le dump est pris à l'écart de 50,5 % (trame 981), tou
 
 Conséquence : l'écart de 981 est un décalage de phase de l'ordre d'une à deux trames autour du fondu, et il se résorbe seul ensuite.
 Pour le boss, la même capture (`--capture "*@8480-8620"` avec `--diverge-pct` à 2) doit être prise au premier écart soutenu (≈ 8495, 2,9 %), pas au 8500 forcé.
+
+## Captures complètes avant le boss (trames 8330–8495) (2026-12-20)
+
+Commande : `desync run --watch … --capture "*@8300-8460"` avec `DEEPEEL_DUMP_AT=8330,8360,8390,8420,8450` et `DEEPEEL_DIVERGE_RELATCH=1` (sans le relatch, seul le premier dump forcé est écrit).
+Observations de l'outil :
+
+- **Appariement** : la capture de notre côté a 16 trames ; pour comparer la trame A à la trame Saturnus A+1, `--offset-b` = première trame de notre capture − 1 (8440 pour le dump 8450). Un mauvais décalage donne des dizaines de milliers d'octets d'écart qui n'ont aucun sens.
+- **Zone bruyante** : `06001db0..06001fff` et `06002000..` (pile et tampons de l'ordonnanceur) diffèrent à toutes les trames, y compris à 8330 : à ignorer avec `--ignore wram:0x1d00-0x2000` pour lire le reste.
+- **Écart constant, déjà présent à 8330** (même valeur d'une trame à l'autre) : `0600c8f94/c9068` (0x15 contre 0xfb), `06066f6f` (0 contre 1), `06066fc7`, `06070c93`, `0602ff34`, `060289a5`. Ces octets diffèrent donc bien avant le boss ; ce sont les premiers candidats pour la cause (état de jeu lu plus tard par le boss).
+- À 8450 il reste environ 12 600 octets de WRAM qui diffèrent après appariement ; la liste VDP1 `060dc2xx..` et les tampons `0602xxxx` en font l'essentiel (valeurs de phase).
+
+Prochaine étape : remonter ces octets constants (`06066f6f` en premier) à leur première écriture avec `DEEPEEL_EVLOG_KINDS=memw` sur ces adresses, sur 7000–8330 des deux côtés.
