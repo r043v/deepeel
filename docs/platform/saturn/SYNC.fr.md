@@ -8466,3 +8466,21 @@ Observation de l'outil :
 - Il y a donc un terme variable chez Saturnus que nous n'avons pas : latence de démarrage du dessin après le VBlank-out, effacement du tampon (VDP1 erase/swap), ou attentes de lecture VRAM/cache de texture.
 
 À faire : lire dans `vdp1.cpp` de Saturnus ce qui est ajouté au compteur entre le VBlank-out et la première commande (effacement, `CycleCounter` initial), et le comparer à `v1_start` de m0boy.
+
+## VDP1 : le walk reçoit exactement l'attente planifiée (m0boy 1b95795), le boss ne bouge pas (2026-12-20)
+
+Journal de chaque mise à jour VDP1 (`DEEPEEL_SAT_V1UPD=1` contre `REF_V1UPD`, Saturnus recompilé avec la trace) : le gestionnaire d'évènement de Saturnus reçoit
+exactement l'attente prévue (`cyc` = 263 ou `-crédit`), jamais le dépassement du CPU. Chez nous, `vdp1_event` passait au walk les ticks cumulés (272, 320…) :
+un crédit tombant à 1..8 au lieu de 0 faisait lire une commande plus tôt (`cc=-311` chez nous, `0` chez Saturnus à la deuxième mise à jour).
+Corrigé : le walk reçoit l'attente exacte, le reste est reporté. Les séquences `(cyc, crédit)` sont maintenant identiques à Saturnus sur 1713 et 1715
+(105 mises à jour des deux côtés).
+
+Observation de l'outil : la durée totale d'une liste est égale (45 313 contre 45 418 cycles, le surplus venant du premier appel), donc le coût VDP1 n'est pas la cause
+du retard de 3 364 ticks entre 0x41 et 0x4d : ce délai est celui de la prise de l'interruption par le CPU (0x41 et 0x4d sont prises l'une après l'autre au même `pc` chez Saturnus,
+fin d'une section masquée), donc le travail du CPU entre deux interruptions, pas le VDP1.
+
+Watch de 10 600 trames avec ce correctif (arrêté à ≈ 8 570) : même profil qu'avant, `diff` ≥ 5 % à 990 (58 %), puis dès 8 530 (5,6 %), 26 % à 8 562 : le boss reste désynchronisé.
+Les 1717 `06066fc4` : drapeau écrit à 2 chez nous à `t = 807 799 862`, chez Saturnus à `807 777 138` (écart −22 724, l'horloge de Saturnus étant en avance d'environ 22 900) : le
+passage est maintenant aligné à ≈ 180 ticks près.
+
+À faire : la cause est dans le travail du CPU principal (masque d'interruption), pas dans le VDP1 : comparer la durée de la section masquée précédant la prise de 0x41/0x4d.
