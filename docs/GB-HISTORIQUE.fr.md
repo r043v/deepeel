@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — un contexte par SH-2, états sauvés étiquetés (20 décembre 2026)
+
+- deepeel se construit contre les deux dispositions du runtime m0boy : l'ancienne (un contexte échangé entre les deux SH-2) et la nouvelle « un contexte par SH-2 » (`SATURN_HAS_SH2_CORES`, m0boy `18c715e`). La même suite Saturn/SH-2 passe dans les deux cas (17 sur 29). La capture brute de l'état machine (domaine DSY `satstate`) est écrite dans la disposition d'échange du runtime, celle que tous les lecteurs connaissent.
+- Un état sauvé (instantanés, spool et forks du noyau) commence par une étiquette nommant sa disposition, et le cache de démarrage porte son numéro. Un état écrit dans l'autre disposition est refusé avec un message au lieu d'être lu comme un autre rangement des mêmes octets : les états sauvés avant cette version sont à régénérer.
+
 ## Saturn — couverture matérielle (20 décembre 2026)
 
 Les copies DMA restent observées en visionnage léger. La SCU distingue palette et RAM son. Les descripteurs indirects et lectures DMA du DSP contribuent avec le runtime m0boy correspondant.

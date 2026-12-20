@@ -116,6 +116,12 @@ temps est dans la mécanique du pas (chaîne, pas simple, rattrapage de l'esclav
     NiGHTS). Le binaire final se lance à côté du disque, seul.
 11. **Fils d'exécution** : après tout le reste, optionnels, sans effet sur l'état émulé
     (présentation) ou en mode séparé documenté (esclave verrouillé par ligne).
+12. **Format de dump figé** (13h50) : `SATURN_STATE_DUMP` écrivait la `SaturnState` brute
+    (`saturn_host.c`), donc la moindre changement de disposition cassait la comparaison aux
+    références. Le lecteur écrit désormais `SaturnStateDump`, la disposition de `8abee05`
+    (8 497 928 octets), recopiée champ par champ. Les références `v3-base/ref` restent valables
+    tant que le comportement matériel ne change pas, et le critère 6 cesse de dépendre de la
+    disposition interne. deepeel compile contre les deux dispositions (`SATURN_HAS_SH2_CORES`).
 
 ## 3. Paquets de travail
 
@@ -139,8 +145,11 @@ après P2 (conflits attendus dans `saturn.h`, `main.cpp`, `saturn_host.c`, `CMak
 ### P0 — Harnais et références (fait)
 
 - `v3-base/ref` : six identités (`ref/summary.txt`). `dsy-base/nochain-1500.dsy` capté.
-- Reste, quand les régions existeront : `dsy-base/chain-1500.dsy` (sans
-  `DEEPEEL_SAT_NOCHAIN`), à comparer à `nochain-1500.dsy`.
+- 13h55 : `dsy-base/chain-1500.dsy` (chemin chaîné par défaut de deepeel, `build-sh2` à
+  `8abee05`) est **identique** à `nochain-1500.dsy` : 283 970 286 227 contre 283 970 520 445
+  instructions hôte, DSY égaux octet pour octet. Le chemin chaîné ne change ni l'état ni le
+  coût : il appelle le même pas. Référence des régions (P4) : 1 500 trames dans `dsy-base/`,
+  10 000 trames dans `aot10/ref.dsy`.
 - Preuve : `v3-base/ref/summary.txt`, `cmp` des DSY, compteurs `perf`.
 
 ### P1 — Contexte dédié par SH-2
@@ -164,13 +173,20 @@ Refactorisation sans changement de comportement.
 - memscan : `src/mach/saturn_machine.c` (35 usages de `runtime.state.cpu`, `state.slave`,
   `state.onchip`, `in_slave`), la sauvegarde brute de `SaturnState` (lignes 128-162) et les
   caches de démarrage : **bump de la version de cache**, sinon un ancien cache serait relu
-  avec la nouvelle disposition.
-- Preuves : `check.sh v3-base/build/saturn_host v3-base/ref` → 12 « ok » ;
-  `ctest -R "saturn|sh2"` de m0boy avant/après (même ensemble de réussites, neuf échecs de
-  `saturn_bus` connus) ; `ctest --test-dir build-sh2 -R "core|coverage|saturn|sh2"` ;
-  DSY 1 500 trames identique à `nochain-1500.dsy` ; instructions hôte des 300 M pas avant/
-  après (gain attendu : fin des échanges de contexte).
-- Commit sur `saturn-sh2-cores`, push.
+  avec la nouvelle disposition. Le code compile contre l'ancienne et la nouvelle disposition
+  (`SATURN_HAS_SH2_CORES`), car `build-nolto` pointe encore sur l'arbre principal.
+- Format de dump figé (décision 12) : `SaturnStateDump` + `saturn_state_dump()` dans le
+  runtime ; sans lui, les douze références ne seraient plus comparables.
+- Preuves, rejouées par le superviseur (`reprise/verify-p1.sh`, hors Git ; journaux
+  `reprise/p1/verify.log` et `verify-old.log`) : `check.sh` → 12 « ok » ; `ctest -R "saturn|sh2"`
+  de deepeel contre le worktree : même ensemble de réussites qu'avant (17 sur 29, les 12 échecs
+  connus de la base) ; le même code deepeel, construit entièrement contre un runtime `8abee05`
+  pristine (ancienne disposition, 579 cibles) : même liste de tests, même ensemble de réussites ;
+  DSY 1 500 trames identique à la référence par le chemin chaîné et par l'interprété ;
+  instructions hôte du rejeu (`perf stat -e instructions:u`) : 273 981 220 590 contre
+  283 970 286 227 (−3,5 %).
+- Fait : m0boy `18c715e` sur `saturn-sh2-cores` (poussé) ; memscan `ec76e97c` sur `master`
+  (`src/mach/saturn_layout.h`, `saturn_machine.c`, dix-sept tests, `saturn_bios_probe`).
 
 ### P2 — Collecte de sites SH-2
 
@@ -209,6 +225,27 @@ fusionnés + mots. Sortie : `runtime/saturn_regions.inc`, inclus par `sh2.c` sou
   JSR, RTS, RTE, TRAPA).
 - Les instructions hors régions restent couvertes par la spécialisation par mot puis par
   l'interpréteur.
+- **Chiffrage du 20 décembre, 14h05** (profil `aot10/n.sites` du 11:07, TAS 3810M, découpé en
+  blocs d'adresses consécutives coupés après un transfert de contrôle et son slot ;
+  observations de l'outil) :
+
+  | | maître | esclave |
+  |---|---|---|
+  | fetchs | 2 650 521 988 | 1 701 956 421 |
+  | PC distincts / avec plusieurs mots | 76 613 / 2 669 | 2 402 / 0 |
+  | part en WRAM haute | 99,2 % | 100 % |
+  | fetchs en slot | 3,68 % | 13,81 % |
+  | fetchs dans des blocs de ≥ 3 / ≥ 5 / ≥ 9 instructions | 93,6 % / 54,2 % / 42,1 % | 81,4 % / 76,4 % / 68,2 % |
+  | part des 100 / 1 000 mots les plus fréquents | 59,7 % / 94,4 % | 71,6 % / 100 % |
+
+  Mots dominants : maître `4011` (DT R0) 10,5 %, `89fc` (BT) 10,2 %, `c403` 10,0 % ; esclave
+  `6020`, `2018`, `8dfc`, `7401` 10,5 % chacun (une boucle d'attente de quatre instructions,
+  42 % des fetchs). `c403` est `MOV.B @(3,GBR),R0` (14h12 : relu dans le décodeur, la mention
+  « opcode réservé » était fausse) : une lecture relative au GBR dans une boucle de
+  scrutation, un seul PC pour 264 M coups, donc hors du palier A. **Méfiance** : 2 669 PC du
+  maître portent plusieurs mots : ce profil ne garantit pas le mot réellement exécuté. Le
+  générateur ne retient donc qu'un mot décodé par `saturn_decode`, un seul mot par PC, et la
+  collecte de P2 (mot du fetch) prime sur ce profil.
 - Preuves : test CTest m0boy (fixture synthétique : boucle en WRAM, reprise au milieu, mot
   réécrit, échéance, cache) ; le code généré se compile ; couverture annoncée vs atteinte.
 
@@ -235,8 +272,21 @@ refaire toutes les preuves de son rapport (dumps 60 M / 200 M / 600 M natif = in
 
 ### P6 — GPU : intégration
 
-Appliquer `gpu-max.patch`, refaire ses preuves (état identique Vulkan ouvert/fermé,
-captures vs logiciel), mesurer le temps de présentation. Commit, push.
+Le GPU a commité `d421943` puis `05e725c` sur `saturn-gpu-max` (base `8abee05`, non poussé) :
+mémoire hôte cachée sur iGPU, effacement VDP1 rejoué sur le GPU, slot GPU initialisé du
+framebuffer, géométrie de compose issue de l'instantané VBlank-in ; puis l'effacement
+automatique seul sur `SATURN_VDP1_ERASE` (`WRITE` reprend le sens « le tableau CPU prend la
+main ») et un vrai bug de shader trouvé par le nouveau test (mot de remplissage écrit sans
+l'échange d'octets). L'adaptation de deepeel est commitée dans `/home/m/dev/memscan-wt/gpu`
+(`96c22d78`, base `a654854f`) : appel à cinq arguments, trois cas de régression ;
+`test_saturn_vulkan` y passe entièrement. Preuves revérifiées par le superviseur : `fix-B` ==
+`fix-C`, `fix-A` n'en diffère que par `vdp1_gpu`, et `fix-A`/`fix-B` sont identiques aux
+exécutions du superviseur avec `d421943` (les chemins corrigés ne sont pas atteints par NiGHTS
+en 1 500 trames).
+
+Reste : rebaser les deux branches sur P1 (`18c715e` et `ec76e97c`), écrire `SATURN_STATE_DUMP`
+de la fenêtre via `saturn_state_dump()` (format figé), refaire les preuves (12 états, trois
+chemins vidéo, captures contre le rendu logiciel, suite deepeel), commit, push.
 
 ### P7 — Lecteur final
 
@@ -345,5 +395,68 @@ Deux benchmarks ne se chevauchent jamais. Les dumps d'état font 8,5 Mo chacun.
 - 13h35 : worktree `sh2` créé ; 13h38 : références `v3-base` (six identités) ; 13h43 :
   deepeel `build-sh2` construit, `nochain-1500.dsy` identique à l'ancienne référence.
 - 13h45 : plan écrit et poussé (memscan `master`). Rien de commité dans m0boy : P1 commence.
-- À la reprise : lire d'abord l'état des deux sous-agents (patchs et rapports attendus dans
-  `reprise/`), puis lancer P1.
+- 13h50 : reprise. Les deux sous-agents (68000, GPU) tournent encore, aucun patch livré.
+  Constat : le dump d'état était la structure brute → décision 12 (format de dump figé).
+  P1 lancé (`glm54`, worktree `sh2`) ; sa base de tests et ses mesures sont relevées avant
+  toute modification ; ses preuves vont dans `reprise/p1/`. Capture `chain-1500.dsy` lancée
+  en parallèle (chemin chaîné de `build-sh2` à `8abee05`, à comparer à `nochain-1500.dsy`).
+- 13h56 : le plafond d'usage du plan (`GLM-5.4`) est atteint avec trois agents en parallèle.
+  Le 68000 s'arrête en plein émetteur (5 fichiers modifiés, 4 nouveaux, dans son worktree),
+  le GPU sur son audit, P1 n'avait rien écrit. Sauvegarde locale : `reprise/wip/`.
+  13h58 : plafond réinitialisé par le propriétaire, les trois agents reprennent.
+  Constat : les tests Saturn et SH-2 sont ceux de deepeel (28 dans `build-sh2`, motif
+  `saturn|sh2`), le build d'un worktree m0boy n'en déclare aucun (`BUILD_TESTS` à OFF).
+- 14h04 : P1 relevé sa base de tests (`reprise/p1/ctest-before.log`). À 14h12, le 68000 et le
+  GPU ont avancé dans leurs worktrees (127 et 253 lignes ajoutées), P1 n'a encore rien écrit.
+  Correction : `c403` est `MOV.B @(3,GBR),R0`, non un opcode réservé. Brief du paquet « régions
+  palier A » (P3 et P4 maître ensemble, un seul agent) rédigé hors Git
+  (`output/nights/aot10/reprise/brief-regions.md`), à lancer dès que P1 est commité. Chemin
+  chaud relu pour le rédiger : `step_body` chaîné (fetch, `bus_fetch_wait`, interlock,
+  spécialisation par mot, puis `owed`/`deadline`), arrêts de `chain()`, rattrapage de l'esclave
+  après chaque pas du maître.
+- 14h33 : P1 passe ses 12 états de référence (BIOS et HLE, natif et interprété, 60 M, 200 M,
+  600 M) ; le dump figé est vérifié identique à `8abee05` champ par champ (232 champs,
+  8 497 928 octets). Correction : la base de tests Saturn et SH-2 de deepeel compte 12 échecs
+  sur 29 (`saturn_bus`, `saturn_native`, `saturn_vulkan`, `saturn_cd` et consorts), pas neuf.
+- 14h45 : brief du paquet P8 rédigé hors Git (`reprise/brief-provenance.md`). Constats : le 68000
+  et le SCSP lisent la RAM son hors bus observé (`bus_read`, `mix_pcm` — seulement s'il y a une
+  sortie audio), le rendu Vulkan ne lit rien en C, les DMA SCU depuis le tampon CD portent déjà
+  une origine disque (`SATURN_DISC_WINDOW`). Décision : une marque « lu depuis la dernière
+  écriture » par octet de RAM son, VRAM VDP2 et CRAM, tenue par le runtime, sans coût sans
+  observateur ; passe VDP2 logicielle une fois par trame. Lancement après P1 et le 68000.
+- 14h58 : le GPU livre `d421943` sur `saturn-gpu-max` (base `8abee05`, non poussé) : mémoire
+  hôte cachée sur iGPU, effacement VDP1 rejoué sur le GPU, slot GPU initialisé du framebuffer,
+  géométrie de compose issue de l'instantané VBlank-in. Preuve reproduite par le superviseur :
+  deux exécutions fenêtrées de 1 500 trames (Vulkan complet, rendu logiciel) redonnent les
+  dumps de l'agent octet pour octet ; les trois chemins vidéo ne diffèrent que par `vdp1_gpu`
+  (un octet), contre 207 488 octets avant.
+- 15h05 : relecture du GPU. Défaut latent : le crochet `SATURN_VDP1_WRITE` sert aussi aux
+  écritures du bus dans le framebuffer et aux listes refusées par le GPU ; le nouveau traitant
+  les prenait toutes pour l'effacement automatique et gardait le slot GPU autoritaire. NiGHTS
+  ne l'atteint pas en 1 500 trames (663 crochets, 657 effacements rejoués). Correctif demandé :
+  un accès `SATURN_VDP1_ERASE` distinct, `WRITE` reprend le sens « le tableau CPU prend la
+  main », plus l'adaptation de deepeel (signature à cinq arguments, test) dans un worktree
+  memscan séparé (`/home/m/dev/memscan-wt/gpu`). P1 : capture DSY de 1 500 trames identique à
+  la référence (`DEEPEEL_SAT_NOCHAIN=1`) d'après son journal ; `core_unbounded` est sensible à
+  la charge de la machine (cinq reprises seules : trois succès, deux échecs à charge 10).
+- 15h13 : le plafond d'usage est atteint une seconde fois (fenêtre de cinq heures, réinitialisé à
+  19h37) : les trois agents sont coupés. Sauvegarde de tout travail en cours dans
+  `reprise/wip/1500-quota/` (patchs du 68000, de P1 et du GPU). À 19h53, sur « continue » : P1
+  repris en main par le superviseur ; le 68000 et le GPU relancés à 19h58 avec consigne
+  d'économie de quota.
+- 19h55–20h03 : rejeu indépendant de P1 : 12 « ok », même ensemble de réussites deepeel (17 sur
+  29), DSY 1 500 trames identiques aux références (chaîné et interprété), 273 981 220 590
+  instructions hôte contre 283 970 286 227 (−3,5 %). Le contrôle « ancienne disposition » du
+  script était faux (il ne construisait que `deepeel` : exécutables de test et fixtures absents,
+  28 échecs artefacts) ; corrigé, tout se construit contre un runtime `8abee05` pristine et la
+  suite donne le même ensemble (20h11).
+- 20h03 : le GPU livre `05e725c` et l'adaptation deepeel (`96c22d78`) : `test_saturn_vulkan`
+  entièrement vert dans son worktree ; dumps `reprise/gpu/dumps/fix-A/B/C.bin` revérifiés par le
+  superviseur (B == C, A = B + `vdp1_gpu`, identiques à ses exécutions avec `d421943`).
+- 20h07 : P1 commité dans m0boy (`18c715e` sur `saturn-sh2-cores`, poussé) ; 20h11 : côté
+  deepeel (`ec76e97c` sur `master`). Les régions palier A sont lancées (`glm54`, branche
+  `saturn-regions` depuis `18c715e`, worktree `sh2`).
+- 20h10 : DeepSeek par OpenCode : la mécanique marche (session neuve depuis un répertoire donné,
+  flux d'événements JSON, `--auto`), mais les cinq routes vers ses modèles répondent « Insufficient
+  Balance » (HTTP 402). Rien ne lui est confié tant que le compte n'est pas rechargé ; les briefs
+  restent prêts (`reprise/brief-provenance.md`, puis P2 et l'intégration P6).
