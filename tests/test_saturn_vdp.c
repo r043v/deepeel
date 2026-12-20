@@ -1,5 +1,6 @@
 // Saturn VDP renderer: back screen, an NBG0 cell layer (flips, scroll, palette), priorities, a VDP1 sprite.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include "saturn_vdp.h"
 #include <stdio.h>
@@ -146,7 +147,7 @@ static void test_draw_abort(Saturn *s)
     saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
     tick(s, 8000);
     CHECK(!(s->state.vdp1_regs[0x11] & 2), "ENDR suppresses draw completion");
-    CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "ENDR suppresses Draw End interrupt");
+    CHECK(!(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << SATURN_IRQ_SPRITE)), "ENDR suppresses Draw End interrupt");
 
     w16(s->state.vdp1, 0, 0x8000);            // a list that would finish at once
     saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
@@ -154,7 +155,7 @@ static void test_draw_abort(Saturn *s)
     saturn_mmio_write(s, 0x05d0000cu, 2, 0, 0);
     tick(s, 16);
     CHECK(!s->state.vdp1_drawing, "ENDR aborts the walk");
-    CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "an aborted walk never interrupts");
+    CHECK(!(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << SATURN_IRQ_SPRITE)), "an aborted walk never interrupts");
 }
 
 #ifdef SATURN_HAS_DEVICE_READ

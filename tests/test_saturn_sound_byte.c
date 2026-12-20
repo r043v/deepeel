@@ -1,5 +1,6 @@
 // Saturnus compatibility: only byte loads pay for the second 16-bit transfer.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -13,7 +14,7 @@ int main(int argc, char **argv)
     static const uint8_t code[] = {0x63,0x10, 0x63,0x11, 0x63,0x12};
     saturn_reset(s, 0x06004000, 0x06008000);
     saturn_load(s, 0x06004000, code, sizeof code);
-    s->state.cpu.r[1] = 0x25a00000;
+    DP_SAT_CPU_M(&s->state).r[1] = 0x25a00000;
     int fail = 0;
     for (unsigned i = 0; i < 3; ++i) {
         uint64_t start = s->state.cycles + s->owed;

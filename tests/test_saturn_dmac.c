@@ -2,6 +2,7 @@
 // The transfer is timed: it moves one unit per bus-cycle cost of its source and destination regions
 // (six cycles to read the high work RAM, three to write it), so CHCR reads DE=1 TE=0 until the end.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,9 +21,9 @@ int main(void)
     saturn_load(s, 0x06004000u, img, sizeof img);
     for (unsigned i = 0; i < 4; i++) put32(s, 0x06010000u + 4 * i, 0x11111111u * (i + 1));
     put32(s, 0xffffffb0u, 1);                                  // DMAOR.DME
-    s->state.cpu.r[1] = 0xffffff80u; s->state.cpu.r[2] = 0x06010000u; s->state.cpu.r[3] = 0x06020000u;
-    s->state.cpu.r[4] = 4;                                     // TCR: 4 longwords
-    s->state.cpu.r[5] = (2u << 10) | (1u << 12) | (1u << 14) | 1u | 4u;
+    DP_SAT_CPU_M(&s->state).r[1] = 0xffffff80u; DP_SAT_CPU_M(&s->state).r[2] = 0x06010000u; DP_SAT_CPU_M(&s->state).r[3] = 0x06020000u;
+    DP_SAT_CPU_M(&s->state).r[4] = 4;                                     // TCR: 4 longwords
+    DP_SAT_CPU_M(&s->state).r[5] = (2u << 10) | (1u << 12) | (1u << 14) | 1u | 4u;
     for (int i = 0; i < 4; i++) saturn_step(s);
     // The last store started the channel: DE is set, TE is not, nothing has moved yet.
     if (!(saturn_peek(s, 0xffffff9fu - 0x10u) & 1) || (saturn_peek(s, 0xffffff9fu - 0x10u) & 2)) {
@@ -46,19 +47,19 @@ int main(void)
         if (v != 0x11111111u * (i + 1)) { printf("FAIL word %u = %08x\n", i, v); fail = 1; }
     }
     if (!(saturn_peek(s, 0xffffff9fu - 0x10u) & 2)) { puts("FAIL TE"); fail = 1; }
-    if (!(s->state.irq_pending & (1u << SATURN_IRQ_DMAC0))) { puts("FAIL irq"); fail = 1; }
+    if (!(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << SATURN_IRQ_DMAC0))) { puts("FAIL irq"); fail = 1; }
 
     // Arm channel 1 first, then write DMAOR via MOV.L R6,@(32,R1).
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_load(s, 0x06004000u, img, sizeof img);
     put32(s, 0x06010000u, 0x12345678);
     put32(s, 0xffffffb0u, 0);
-    s->state.cpu.r[1] = 0xffffff90u;
-    s->state.cpu.r[2] = 0x06010000u;
-    s->state.cpu.r[3] = 0x06020000u;
-    s->state.cpu.r[4] = 1;
-    s->state.cpu.r[5] = 0x5801;
-    s->state.cpu.r[6] = 9;
+    DP_SAT_CPU_M(&s->state).r[1] = 0xffffff90u;
+    DP_SAT_CPU_M(&s->state).r[2] = 0x06010000u;
+    DP_SAT_CPU_M(&s->state).r[3] = 0x06020000u;
+    DP_SAT_CPU_M(&s->state).r[4] = 1;
+    DP_SAT_CPU_M(&s->state).r[5] = 0x5801;
+    DP_SAT_CPU_M(&s->state).r[6] = 9;
     for (int i = 0; i < 4; i++) saturn_step(s);
     if (saturn_peek(s, 0xffffff9fu) & 2) { puts("FAIL premature TE"); fail = 1; }
     saturn_step(s);   // DMAOR.DME turns the already armed channel on

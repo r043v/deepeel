@@ -2,6 +2,7 @@
 // (53 752 of the 65 536 encodings, computed from the manual's bit patterns), and every branch
 // with a delay slot must report it.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -29,10 +30,10 @@ int main(void)
             saturn_reset(s, pc, 0x06008000);
             saturn_poke(s, pc, bt ? 0x89 : 0x8b);
             saturn_poke(s, pc + 1, 0x02);
-            s->state.cpu.sr &= ~1u;
+            DP_SAT_CPU_M(&s->state).sr &= ~1u;
             const int taken = bt == alternate;
             if (!saturn_step_branch(s, alternate) || s->state.cycles != (taken ? 3u : 1u) ||
-                s->state.cpu.pc != pc + (taken ? 8u : 2u)) {
+                DP_SAT_CPU_M(&s->state).pc != pc + (taken ? 8u : 2u)) {
                 printf("FAIL: branch path or timing for BT=%u alternate=%u\n", bt, alternate);
                 fail = 1;
             }

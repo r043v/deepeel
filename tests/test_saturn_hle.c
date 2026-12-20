@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include "saturn_replay.h"
 #include "../src/platform/saturn/saturn_platform.h"
@@ -19,7 +20,7 @@ static uint32_t peek32(const Saturn *s, uint32_t address)
 
 static int call(Saturn *s, uint32_t pc, uint32_t arg1, uint32_t arg2, uint32_t arg3)
 {
-    SaturnCpu *cpu = &s->state.cpu;
+    SaturnCpu *cpu = &DP_SAT_CPU_M(&s->state);
     cpu->pc = pc;
     cpu->pr = 0x06008000;
     cpu->r[4] = arg1;
@@ -157,51 +158,51 @@ static int test_files(Saturn *s, uint32_t table)
     saturn_poke(s, desc + 23, 3);
     seed32(s, desc + 28, 1856);
     for (unsigned i = 0; i < 1856; i++) saturn_poke(s, data + i, (uint8_t)(i + 1));
-    s->state.cpu.r[7] = 0;
-    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    DP_SAT_CPU_M(&s->state).r[7] = 0;
+    CHECK(call(s, save, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     CHECK(saturn_peek(s, first) == 0x80 && saturn_peek(s, first + 30) == 3);
     // 33 blocks. The table continues after the second block's reserved bytes.
     CHECK(saturn_peek(s, first + 126) == 17 && saturn_peek(s, first + 138) == 18);
     CHECK(saturn_peek(s, first + 202) == 34 && saturn_peek(s, first + 208) == 1);
     CHECK(call(s, stat, 0, 1856, dir) && peek32(s, dir + 16) == 477);
-    s->state.cpu.r[7] = dir;
+    DP_SAT_CPU_M(&s->state).r[7] = dir;
     saturn_poke(s, dir + 22, 0xff);  // Directory lookup must terminate the comment.
-    CHECK(call(s, list, 0, desc, 1) && s->state.cpu.r[0] == 1);
+    CHECK(call(s, list, 0, desc, 1) && DP_SAT_CPU_M(&s->state).r[0] == 1);
     for (unsigned i = 0; i < 32; i++) CHECK(saturn_peek(s, dir + i) == saturn_peek(s, desc + i));
     CHECK(saturn_peek(s, dir + 33) == 33);
-    CHECK(call(s, save, 0, desc, data) && s->state.cpu.r[0] == 6);
-    s->state.cpu.r[7] = 0;
+    CHECK(call(s, save, 0, desc, data) && DP_SAT_CPU_M(&s->state).r[0] == 6);
+    DP_SAT_CPU_M(&s->state).r[7] = 0;
     seed32(s, desc + 28, 0xffffffff);
-    CHECK(call(s, save, 0, desc, data) && s->state.cpu.r[0] == 4);
+    CHECK(call(s, save, 0, desc, data) && DP_SAT_CPU_M(&s->state).r[0] == 4);
     saturn_poke(s, data, 0);
-    CHECK(call(s, verify, 0, desc, data) && s->state.cpu.r[0] == 7);
+    CHECK(call(s, verify, 0, desc, data) && DP_SAT_CPU_M(&s->state).r[0] == 7);
     const uint64_t before_load = s->state.cycles;
-    CHECK(call(s, load, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, load, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     const uint64_t after_load = s->state.cycles;
-    CHECK(call(s, verify, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, verify, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     // The successful verify performs the same backup bus reads. The
     // payload starts 36 bytes into block 2 and crosses 31 boundaries.
     CHECK(after_load - before_load == s->state.cycles - after_load + 22 * 1856 + 78 * 31);
     for (unsigned i = 0; i < 1856; i++) CHECK(saturn_peek(s, data + i) == (uint8_t)(i + 1));
     saturn_poke(s, first + 70, 2); // Cycle back to the first block.
-    CHECK(call(s, load, 0, desc, data) && s->state.cpu.r[0] == 8);
+    CHECK(call(s, load, 0, desc, data) && DP_SAT_CPU_M(&s->state).r[0] == 8);
     saturn_poke(s, first + 70, 3);
-    CHECK(call(s, remove_file, 0, desc, 0) && !s->state.cpu.r[0]);
-    CHECK(call(s, load, 0, desc, data) && s->state.cpu.r[0] == 5);
+    CHECK(call(s, remove_file, 0, desc, 0) && !DP_SAT_CPU_M(&s->state).r[0]);
+    CHECK(call(s, load, 0, desc, data) && DP_SAT_CPU_M(&s->state).r[0] == 5);
     CHECK(call(s, stat, 0, 1856, dir) && peek32(s, dir + 16) == 510);
 
     // Keep block 3 occupied while growing the first file across the gap.
     seed32(s, desc + 28, 28);
-    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, save, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     saturn_poke(s, desc + 10, '2');
-    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, save, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     saturn_poke(s, desc + 10, '1');
     seed32(s, desc + 28, 29);
-    CHECK(call(s, save, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, save, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     CHECK(saturn_peek(s, first + 70) == 4);
-    CHECK(call(s, verify, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, verify, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     saturn_poke(s, desc + 10, '2');
-    CHECK(call(s, verify, 0, desc, data) && !s->state.cpu.r[0]);
+    CHECK(call(s, verify, 0, desc, data) && !DP_SAT_CPU_M(&s->state).r[0]);
     CHECK(call(s, stat, 0, 28, dir) && peek32(s, dir + 16) == 507);
     return 0;
 }
@@ -214,13 +215,13 @@ int main(void)
     saturn_reset(&s, 0x06008000, 0x06100000);
     // MOV.L R0,@R1 then MOV.W @R1,R2 through the uncached backup window.
     seed32(&s, 0x06008000, 0x21026211);
-    s.state.cpu.r[0] = 0x12345678;
-    s.state.cpu.r[1] = 0x20180000;
+    DP_SAT_CPU_M(&s.state).r[0] = 0x12345678;
+    DP_SAT_CPU_M(&s.state).r[1] = 0x20180000;
     const uint64_t start = s.state.cycles;
     CHECK(saturn_step(&s) && s.state.cycles - start == 17);
     CHECK(saturn_peek(&s, 0x00180003) == 0x78);
     CHECK(saturn_step(&s) && s.state.cycles - start == 26);
-    CHECK(s.state.cpu.r[2] == 0xffffff34);
+    CHECK(DP_SAT_CPU_M(&s.state).r[2] == 0xffffff34);
     saturn_reset(&s, 0x06008000, 0x06100000);
     CHECK(call(&s, 0x0007d600, library, work, config));
     CHECK(peek32(&s, 0x06000354) == work);
@@ -236,11 +237,11 @@ int main(void)
     for (unsigned i = 0; i < sizeof leap_day; ++i)
         saturn_poke(&s, status + i, leap_day[i]);
     CHECK(call(&s, set_date, status, 0, 0));
-    CHECK(s.state.cpu.r[0] == 60 * 1440 - 1);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 60 * 1440 - 1);
     saturn_poke(&s, status + 1, 3);
     saturn_poke(&s, status + 2, 1);
     CHECK(call(&s, set_date, status, 0, 0));
-    CHECK(s.state.cpu.r[0] == 61 * 1440 - 1);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 61 * 1440 - 1);
     const uint32_t get_date = peek32(&s, work + 36);
     // US 1.00a BUP library, including the leap-year boundary and weekday adjustment.
     static const struct { uint32_t minutes; uint8_t fields[6]; } dates[] = {
@@ -256,7 +257,7 @@ int main(void)
     saturn_poke(&s, status + 6, 0xa5);
     for (unsigned i = 0; i < sizeof dates / sizeof dates[0]; i++) {
         CHECK(call(&s, get_date, dates[i].minutes, status, 0));
-        CHECK(s.state.cpu.r[0] == dates[i].fields[0]);
+        CHECK(DP_SAT_CPU_M(&s.state).r[0] == dates[i].fields[0]);
         for (unsigned j = 0; j < 6; j++)
             CHECK(saturn_peek(&s, status + j) == dates[i].fields[j]);
         CHECK(saturn_peek(&s, status + 6) == 0xa5);
@@ -264,30 +265,30 @@ int main(void)
     // SetDate accepts the overflow day returned by GetDate at the first year boundary.
     CHECK(call(&s, get_date, 366 * 1440, status, 0));
     CHECK(call(&s, set_date, status, 0, 0));
-    CHECK(s.state.cpu.r[0] == 366 * 1440);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 366 * 1440);
     saturn_poke(&s, status + 1, 1);
     saturn_poke(&s, status + 2, 0);
     CHECK(call(&s, set_date, status, 0, 0));
-    CHECK(s.state.cpu.r[0] == 0u - 1440u);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 0u - 1440u);
     saturn_poke(&s, status + 3, 255);
     saturn_poke(&s, status + 4, 255);
     CHECK(call(&s, set_date, status, 0, 0));
-    CHECK(s.state.cpu.r[0] == 14115);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 14115);
     saturn_poke(&s, status, 0x55);
     saturn_poke(&s, 0x00180001, 0);   // break the signature: an unformatted memory is reported as such
     CHECK(call(&s, stat, 0, 1536, status));
-    CHECK(s.state.cpu.r[0] == 2);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 2);
     CHECK(saturn_peek(&s, status) == 0x55);
     const uint64_t before_format = s.state.cycles;
     CHECK(call(&s, format, 0, 0, 0));
     CHECK(s.state.cycles - before_format == 1 + 8 * 32768);
     CHECK(s.extra_cycles == 0);
-    CHECK(s.state.cpu.r[0] == 0);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 0);
     CHECK(saturn_peek(&s, 0x20180001) == 'B');
     CHECK(saturn_peek(&s, 0x20180021) == 'B');
     CHECK(saturn_peek(&s, 0x20180081) == 0);
     CHECK(call(&s, stat, 0, 1536, status));
-    CHECK(s.state.cpu.r[0] == 0);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 0);
     CHECK(peek32(&s, status) == 32768);
     CHECK(peek32(&s, status + 4) == 512);
     CHECK(peek32(&s, status + 8) == 64);
@@ -298,13 +299,13 @@ int main(void)
     saturn_hle_seed(&s, seed32);
     const uint32_t dma_vector = 0x0600012c;
     seed32(&s, dma_vector, 0x06008000);
-    s.state.cpu.pc = peek32(&s, 0x06000310);
-    s.state.cpu.pr = 0x06008000;
-    s.state.cpu.r[4] = 0x4b;
-    s.state.cpu.r[5] = 0;
-    for (unsigned i = 0; i < 8 && s.state.cpu.pc != s.state.cpu.pr; i++)
+    DP_SAT_CPU_M(&s.state).pc = peek32(&s, 0x06000310);
+    DP_SAT_CPU_M(&s.state).pr = 0x06008000;
+    DP_SAT_CPU_M(&s.state).r[4] = 0x4b;
+    DP_SAT_CPU_M(&s.state).r[5] = 0;
+    for (unsigned i = 0; i < 8 && DP_SAT_CPU_M(&s.state).pc != DP_SAT_CPU_M(&s.state).pr; i++)
         CHECK(saturn_step(&s));
-    CHECK(s.state.cpu.pc == s.state.cpu.pr);
+    CHECK(DP_SAT_CPU_M(&s.state).pc == DP_SAT_CPU_M(&s.state).pr);
     CHECK(peek32(&s, dma_vector) == 0x0600087c);
 
     CHECK(call(&s, peek32(&s, 0x06000328), 1, 0, 0));
@@ -316,12 +317,12 @@ int main(void)
 
     // SYS_INITSCU tail-calls the installed interrupt-mask service.
     seed32(&s, SATURN_SCU + 0x20, 0xffffffffu);
-    s.state.cpu.pc = peek32(&s, 0x0600032c);
-    s.state.cpu.pr = 0x06008000;
-    for (unsigned i = 0; i < 32 && s.state.cpu.pc != s.state.cpu.pr; i++)
+    DP_SAT_CPU_M(&s.state).pc = peek32(&s, 0x0600032c);
+    DP_SAT_CPU_M(&s.state).pr = 0x06008000;
+    for (unsigned i = 0; i < 32 && DP_SAT_CPU_M(&s.state).pc != DP_SAT_CPU_M(&s.state).pr; i++)
         CHECK(saturn_step(&s));
-    CHECK(s.state.cpu.pc == s.state.cpu.pr);
-    CHECK(s.state.cpu.vbr == 0x06000000);
+    CHECK(DP_SAT_CPU_M(&s.state).pc == DP_SAT_CPU_M(&s.state).pr);
+    CHECK(DP_SAT_CPU_M(&s.state).vbr == 0x06000000);
     CHECK(peek32(&s, SATURN_SCU + 0x20) == 0);
     CHECK(peek32(&s, SATURN_SCU + 0x34) == 7);
     CHECK(peek32(&s, SATURN_SCU + 0xb0) == 0x1ff01ff0u);
@@ -340,12 +341,12 @@ int main(void)
     saturn_reset(&s, sleep_pc, stack);
     saturn_poke(&s, sleep_pc, 0x00);
     saturn_poke(&s, sleep_pc + 1, 0x1b);    // SLEEP
-    seed32(&s, s.state.cpu.vbr + 11 * 4, handler);
+    seed32(&s, DP_SAT_CPU_M(&s.state).vbr + 11 * 4, handler);
     saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, SATURN_SMPC_CKCHG352);
-    CHECK(saturn_step(&s) && s.state.cpu.stop == SATURN_SLEEP);
-    for (unsigned i = 0; i < 2048 && s.state.cpu.pc != handler; ++i)
+    CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).stop == SATURN_SLEEP);
+    for (unsigned i = 0; i < 2048 && DP_SAT_CPU_M(&s.state).pc != handler; ++i)
         CHECK(saturn_step(&s));
-    CHECK(s.state.cpu.pc == handler && s.state.cpu.stop == SATURN_RUNNING);
+    CHECK(DP_SAT_CPU_M(&s.state).pc == handler && DP_SAT_CPU_M(&s.state).stop == SATURN_RUNNING);
     CHECK(!s.state.smpc_done && !s.state.master_nmi_pending);
     CHECK(peek32(&s, stack - 8) == sleep_pc + 2);
     CHECK(peek32(&s, stack - 4) == 0xf0);

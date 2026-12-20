@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 
 static int fails;
@@ -22,24 +23,24 @@ int main(void) {
     poke32(&s, 0x06000250u, 0x06005000u);
     poke32(&s, 0x060002acu, 0x06080000u);
     for (int i = 0; i < 4; i++) saturn_step(&s);
-    CHECK(s.state.slave.cpu.r[1] == 0);                      // off: nothing runs
+    CHECK(DP_SAT_CPU_S(&s.state).r[1] == 0);                      // off: nothing runs
     saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x02);   // SSHON
     CHECK(s.state.slave_on == 1 && s.state.slave_wait == 0);
-    s.state.cpu.pc = 0x06004000u;
+    DP_SAT_CPU_M(&s.state).pc = 0x06004000u;
     for (int i = 0; i < 8; i++) saturn_step(&s);
-    CHECK(s.state.slave.cpu.r[1] == 7);                      // the slave ran concurrently
-    CHECK(s.state.slave.cpu.r[15] == 0x06080000u);
-    CHECK(s.state.cpu.r[1] == 0);                            // the master's context is untouched
+    CHECK(DP_SAT_CPU_S(&s.state).r[1] == 7);                      // the slave ran concurrently
+    CHECK(DP_SAT_CPU_S(&s.state).r[15] == 0x06080000u);
+    CHECK(DP_SAT_CPU_M(&s.state).r[1] == 0);                            // the master's context is untouched
     CHECK(s.state.in_slave == 0);
     saturn_flush(&s);                                        // device time may be owed between steps
     CHECK(s.state.slave_cycles >= s.state.cycles - 8);       // caught up with the master clock
     saturn_ici(&s, 1);                                       // SINIT on the running slave
-    CHECK(s.state.slave.onchip[0x11] & 0x80);
+    CHECK(DP_SAT_ONCHIP_S(&s.state)[0x11] & 0x80);
     saturn_ici(&s, 0);                                       // MINIT reaches the master's FRT
-    CHECK(s.state.onchip[0x11] & 0x80);
+    CHECK(DP_SAT_ONCHIP_M(&s.state)[0x11] & 0x80);
     saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x03);   // SSHOFF
     const uint64_t c = s.state.slave_cycles;
-    s.state.cpu.pc = 0x06004000u;
+    DP_SAT_CPU_M(&s.state).pc = 0x06004000u;
     for (int i = 0; i < 4; i++) saturn_step(&s);
     CHECK(s.state.slave_cycles == c);
     poke32(&s, 0x06000250u, 0x06000646u);
@@ -47,7 +48,7 @@ int main(void) {
     CHECK(s.state.slave_wait == 1);
     poke32(&s, 0x06000250u, 0x06005000u);
     saturn_ici(&s, 1);
-    CHECK(s.state.slave_wait == 0 && s.state.slave.cpu.pc == 0x06005000u);
+    CHECK(s.state.slave_wait == 0 && DP_SAT_CPU_S(&s.state).pc == 0x06005000u);
     // A slave instruction between a master load and its use must not drain the master pipeline.
     saturn_reset(&s, 0x06004000u, 0x06008000u);
     const uint8_t load_add[] = {0x51, 0xfa, 0x71, 0x01};
@@ -57,7 +58,7 @@ int main(void) {
     poke32(&s, 0x060002acu, 0x06080000u);
     saturn_mmio_write(&s, SATURN_SMPC + 0x1f, 1, 0, 0x02);
     CHECK(saturn_step(&s));
-    CHECK(s.state.slave.cpu.pc == 0x06005002u);
+    CHECK(DP_SAT_CPU_S(&s.state).pc == 0x06005002u);
     CHECK(saturn_step(&s));
     CHECK(s.state.cycles + s.owed == 3 && s.state.slave_cycles == 3);
     printf(fails ? "saturn_slave: FAIL\n" : "saturn_slave: ok\n");

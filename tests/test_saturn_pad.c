@@ -1,5 +1,6 @@
 // Saturn SMPC: INTBACK with peripheral-data acquisition returns the port-1 digital pad, active low.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,22 +21,22 @@ int main(void)
     CHECK(s->state.smpc_sf_until && s->state.smpc_done == s->state.smpc_sf_until, "optimised read waits for the frame end");
     s->state.pad[0] = 0x08 | 0x10 | 0x80 | 0x100 | 0x1000;   // pressed after the command, before the scan
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles - 1);
-    CHECK(s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)) && s->state.smpc[0x25] == 0, "no report before the scan");
+    CHECK(s->state.smpc[0x63] && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)) && s->state.smpc[0x25] == 0, "no report before the scan");
     saturn_devices_tick(s, 1);
-    CHECK((s->state.irq_pending & (1u << 7)) && !s->state.smpc[0x63], "report, IRQ and SF release together");
+    CHECK((DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)) && !s->state.smpc[0x63], "report, IRQ and SF release together");
     CHECK(s->state.smpc[0x25] == (uint8_t)~(0x80 | 0x08 | 0x04), "the scan reads the pad of its own time");
-    s->state.irq_pending &= ~(1u << 7);
+    DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 7);
     memset(&s->state.smpc[0x21], 0, 16);
     s->state.smpc[0x03] = 0x0a;                               // plain read: scans at once
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);          // COMREG: INTBACK
     const uint8_t *o = &s->state.smpc[0x21];
-    CHECK(!(s->state.irq_pending & (1u << 7)), "INTBACK has not interrupted while SF is busy");
+    CHECK(!(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)), "INTBACK has not interrupted while SF is busy");
     CHECK(s->state.smpc_done - s->state.cycles == 9636, "two-port scan duration");
     saturn_devices_tick(s, 9635);
-    CHECK(s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)), "scan still busy");
+    CHECK(s->state.smpc[0x63] && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)), "scan still busy");
     CHECK(o[0] == 0, "no early port report");
     saturn_devices_tick(s, 1);
-    CHECK((s->state.irq_pending & (1u << 7)) && !s->state.smpc[0x63], "plain read completes at its scan duration");
+    CHECK((DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)) && !s->state.smpc[0x63], "plain read completes at its scan duration");
     saturn_mmio_write(s, base + 0x63, 1, 0, 1);           // SF port: the software holds the SMPC busy
     CHECK(s->state.smpc[0x63] == 1, "SF port write asserts busy");
     s->state.smpc[0x63] = 0;
@@ -69,11 +70,11 @@ int main(void)
     CHECK(o[2] == 0x16 && o[8] == 0 && o[10] == 50 && o[12] == 100 && o[14] == 150,
           "3D pad returns X Y R L");
     CHECK(o[16] == 0xf1 && o[18] == 2, "digital pad follows analog report");
-    s->state.irq_pending &= ~(1u << 7);
+    DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 7);
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x1a);
     CHECK(s->state.smpc_done - s->state.cycles == 620, "RESDISA dispatch duration");
     saturn_devices_tick(s, 620);
-    CHECK(s->state.smpc[0x63] == 0 && !(s->state.irq_pending & (1u << 7)),
+    CHECK(s->state.smpc[0x63] == 0 && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)),
           "RESDISA completes without requesting the SMPC IRQ");
     s->state.smpc[0x01] = 0x01; s->state.smpc[0x03] = 0x00;
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
@@ -109,19 +110,19 @@ int main(void)
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(o[6] == 0x42 && o[8] == 0x29 && o[10] == 0 && o[12] == 0 && o[14] == 0,
           "RTC rolls into leap day and advances the weekday");
-    s->state.irq_pending &= ~(1u << 7);
+    DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 7);
     s->state.smpc[0x03] = 8;  // Status followed by a peripheral scan.
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
     CHECK(s->state.smpc_done - s->state.cycles == 6415, "status duration");
     saturn_devices_tick(s, 6415);
-    CHECK(s->state.intback_next && (s->state.irq_pending & (1u << 7)), "status IRQ");
-    s->state.irq_pending &= ~(1u << 7);
+    CHECK(s->state.intback_next && (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)), "status IRQ");
+    DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 7);
     saturn_mmio_write(s, base + 1, 1, 1, 0x80);
-    CHECK(!s->state.intback_next && s->state.smpc[0x63] && !(s->state.irq_pending & (1u << 7)),
+    CHECK(!s->state.intback_next && s->state.smpc[0x63] && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)),
           "CONTINUE starts a separate scan");
     CHECK(o[0] == 0xc0, "CONTINUE keeps the status until the scan completes");
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
-    CHECK(!s->state.smpc[0x63] && (s->state.irq_pending & (1u << 7)), "peripheral IRQ");
+    CHECK(!s->state.smpc[0x63] && (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)), "peripheral IRQ");
     s->state.video_phase = 262u * saturn_line_cycles(s);
     s->state.smpc[1] = 0;
     s->state.smpc[3] = 0x2a;  // Skip port 1, scan port 2.

@@ -13,6 +13,7 @@
 #include "saturn_devices.h"
 #include "saturn_replay.h"
 #include "saturn_nvram.h"
+#include "saturn_layout.h"
 #include "../explore/core.h"
 
 #include <inttypes.h>
@@ -128,10 +129,15 @@ static size_t hardware_bytes(const DpSaturn *s)
     return s->runtime.cart_ram_enabled ? sizeof(SaturnState) : offsetof(SaturnState, cart_ram);
 }
 
+// A saved state (the snapshots, the kernel's spool and forks) is the Saturn state raw, a memcpy of SaturnState: its
+// layout is not its own to know, so every saved state starts with a tag naming the layout that wrote it.  A state of
+// another layout is refused with a message instead of being read as another arrangement of the same bytes.
+static const uint8_t state_tag[16] = { 'D', 'P', 'S', 'A', 'T', 'S', 'T', 0, 0, 0, 0, 0, 0, 0, 0, '0' + DP_SAT_LAYOUT };
+
 static uint32_t bytes(DpMachine *m)
 {
     const DpSaturn *s = m->impl;
-    return hardware_bytes(s) + sizeof s->source_hash + sizeof s->source;
+    return sizeof state_tag + hardware_bytes(s) + sizeof s->source_hash + sizeof s->source;
 }
 
 static void sync_vdp1(DpSaturn *s)
@@ -146,9 +152,10 @@ static void save(DpMachine *m, uint8_t *out)
     DpSaturn *s = m->impl;
     sync_vdp1(s);
     const size_t hw = hardware_bytes(s);
-    memcpy(out, &s->runtime.state, hw);
-    memcpy(out + hw, &s->source_hash, sizeof s->source_hash);
-    memcpy(out + hw + sizeof s->source_hash, s->source, sizeof s->source);
+    memcpy(out, state_tag, sizeof state_tag);
+    memcpy(out + sizeof state_tag, &s->runtime.state, hw);
+    memcpy(out + sizeof state_tag + hw, &s->source_hash, sizeof s->source_hash);
+    memcpy(out + sizeof state_tag + hw + sizeof s->source_hash, s->source, sizeof s->source);
 }
 
 static void load(DpMachine *m, const uint8_t *in)
@@ -158,10 +165,17 @@ static void load(DpMachine *m, const uint8_t *in)
         s->runtime.access_vdp1(s, 0, SATURN_VDP1_OVERWRITE);
         s->runtime.access_vdp1(s, 1, SATURN_VDP1_OVERWRITE);
     }
+    if (memcmp(in, state_tag, sizeof state_tag)) {
+        fprintf(stderr, "deepeel saturn: not loading a state saved by another layout of the Saturn state (tag)");
+        for (unsigned i = 0; i < sizeof state_tag; i++) fprintf(stderr, " %02x", in[i]);
+        fprintf(stderr, "; this build reads layout %d)\n", DP_SAT_LAYOUT);
+        return;   // the machine keeps its state
+    }
     const size_t hw = hardware_bytes(s);
-    memcpy(&s->runtime.state, in, hw);
-    memcpy(&s->source_hash, in + hw, sizeof s->source_hash);
-    memcpy(s->source, in + hw + sizeof s->source_hash, sizeof s->source);
+    memcpy(&s->runtime.state, in + sizeof state_tag, hw);
+    DP_SAT_RESYNC(&s->runtime);   // the pointer to the executing SH-2 is not part of the state
+    memcpy(&s->source_hash, in + sizeof state_tag + hw, sizeof s->source_hash);
+    memcpy(s->source, in + sizeof state_tag + hw + sizeof s->source_hash, sizeof s->source);
     s->alternate = 0;
 }
 
@@ -242,12 +256,12 @@ static void poke(DpMachine *m, uint32_t addr, uint8_t value)
 
 static uint32_t pc(DpMachine *m)
 {
-    return ((DpSaturn *)m->impl)->runtime.state.cpu.pc;
+    return DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state).pc;
 }
 
 static void set_pc(DpMachine *m, uint32_t addr)
 {
-    SaturnCpu *cpu = &((DpSaturn *)m->impl)->runtime.state.cpu;
+    SaturnCpu *cpu = &DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state);
     cpu->pc = addr;
     cpu->stop = SATURN_RUNNING;
 }
@@ -274,7 +288,7 @@ static void record_progress(DpSaturn *s, uint32_t previous)
 
 static void record_stop(DpSaturn *s, uint32_t before)
 {
-    const SaturnCpu *cpu = &s->runtime.state.cpu;
+    const SaturnCpu *cpu = &DP_SAT_CPU_M(&s->runtime.state);
     if (getenv("DEEPEEL_SAT_PC"))
         fprintf(stderr, "stop %d r2=%08x sp=%08x pc=%08x fault_pc=%08x prev=%08x pr=%08x\n",
                 (int)cpu->stop, (unsigned)cpu->r[2], (unsigned)cpu->r[15],
@@ -290,13 +304,13 @@ static int run(DpMachine *m)
 {
     DpSaturn *s = m->impl;
     const uint32_t previous = s->runtime.state.dma_unsupported;
-    const uint32_t before = s->runtime.state.cpu.pc;
+    const uint32_t before = DP_SAT_CPU_M(&s->runtime.state).pc;
     if (!s->game_entry_frame && saturn_physical(before) == s->image->entry)
         s->game_entry_frame = s->runtime.state.frame + 1;
     static int tr = -1; if (tr < 0) tr = getenv("DP_SATURN_TRACE") != NULL;
-    if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
+    if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), DP_SAT_CPU_M(&s->runtime.state).r[0], DP_SAT_CPU_M(&s->runtime.state).r[1], DP_SAT_CPU_M(&s->runtime.state).pr, DP_SAT_CPU_M(&s->runtime.state).sr, DP_SAT_IRQ_PENDING_M(&s->runtime.state), DP_SAT_CPU_M(&s->runtime.state).r[3], DP_SAT_CPU_M(&s->runtime.state).r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), DP_SAT_CPU_M(&s->runtime.state).r[2], DP_SAT_CPU_M(&s->runtime.state).r[4], DP_SAT_CPU_M(&s->runtime.state).r[5], DP_SAT_CPU_M(&s->runtime.state).r[12]);
     static int64_t watchpc = -2; if (watchpc == -2) watchpc = getenv("DEEPEEL_SAT_WATCHPC") ? (int64_t)strtoul(getenv("DEEPEEL_SAT_WATCHPC"), NULL, 16) : -1;
-    if (watchpc >= 0 && before == (uint32_t)watchpc) { const uint32_t *r = s->runtime.state.cpu.r; fprintf(stderr, "watch pc=%08x frame=%llu r0..r7=%08x %08x %08x %08x %08x %08x %08x %08x r8..r13=%08x %08x %08x %08x %08x %08x r14=%08x r15=%08x pr=%08x gbr=%08x phase=%u clock=%llu\n", before, (unsigned long long)s->runtime.state.frame, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], (unsigned)s->runtime.state.cpu.pr, (unsigned)s->runtime.state.cpu.gbr, s->runtime.state.video_phase, (unsigned long long)s->runtime.state.cycles); }
+    if (watchpc >= 0 && before == (uint32_t)watchpc) { const uint32_t *r = DP_SAT_CPU_M(&s->runtime.state).r; fprintf(stderr, "watch pc=%08x frame=%llu r0..r7=%08x %08x %08x %08x %08x %08x %08x %08x r8..r13=%08x %08x %08x %08x %08x %08x r14=%08x r15=%08x pr=%08x gbr=%08x phase=%u clock=%llu\n", before, (unsigned long long)s->runtime.state.frame, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], (unsigned)DP_SAT_CPU_M(&s->runtime.state).pr, (unsigned)DP_SAT_CPU_M(&s->runtime.state).gbr, s->runtime.state.video_phase, (unsigned long long)s->runtime.state.cycles); }
     {   // DEEPEEL_SAT_PCHIT=ADDR[,ADDR...]: per-frame hit counts of the listed PCs (diagnostic);
         // DEEPEEL_SAT_PCHIT_FROM/_TO select the printed frame window (default 1280..1320)
         static uint32_t hit_pc[4]; static unsigned hit_n; static int hit_init = -1, hit_trace;
@@ -325,7 +339,7 @@ static int run(DpMachine *m)
                 hit_count[i]++;
                 if (hit_trace && f >= hit_from && f <= hit_to)
                     fprintf(stderr, "pctrace frame=%llu pc=%08x pr=%08x clock=%llu\n",
-                            f, (unsigned)before, (unsigned)s->runtime.state.cpu.pr,
+                            f, (unsigned)before, (unsigned)DP_SAT_CPU_M(&s->runtime.state).pr,
                             (unsigned long long)s->runtime.state.cycles);
             }
         }
@@ -363,7 +377,7 @@ static int run(DpMachine *m)
 
 static uint64_t ctx_hash(DpMachine *m)
 {
-    const SaturnCpu *c = &((DpSaturn *)m->impl)->runtime.state.cpu;
+    const SaturnCpu *c = &DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state);
     uint64_t h = 1469598103934665603ull;
     for (unsigned i = 0; i < 16; i++) h = (h ^ c->r[i]) * 1099511628211ull;
     return h ^ mix((uint64_t)c->sr << 32 | c->pr) ^
@@ -374,7 +388,7 @@ static uint64_t state_hash(DpMachine *m)
 {
     DpSaturn *s = m->impl;
     const SaturnState *hw = &s->runtime.state;
-    const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)hw->irq_pending << 8 | hw->irq_hold;
+    const uint64_t timing = (uint64_t)hw->video_phase << 32 | (uint32_t)DP_SAT_IRQ_PENDING_M(hw) << 8 | DP_SAT_IRQ_HOLD_M(hw);
     const uint64_t smpc_timing = ((hw->smpc_done ? hw->smpc_done - hw->cycles : 0) << 1) |
                                  hw->master_nmi_pending | ((uint64_t)hw->smpc_dot352 << 63);
     const uint64_t sprite_timing = (uint64_t)hw->vdp1_drawing | ((uint64_t)(uint32_t)hw->vdp1_credit << 8) |
@@ -388,7 +402,7 @@ static uint64_t state_hash(DpMachine *m)
 
 static int get_regs(DpMachine *m, DpRegState *out)
 {
-    const SaturnCpu *c = &((DpSaturn *)m->impl)->runtime.state.cpu;
+    const SaturnCpu *c = &DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state);
     dp_regstate_clear(out);
     for (unsigned i = 0; i < 16; i++) {
         out->v[i] = c->r[i];
@@ -422,7 +436,7 @@ static struct Sh2Site *site_lookup(DpSaturn *s, uint64_t key)
 
 static void record_site(DpSaturn *s, uint16_t opcode)
 {
-    const SaturnCpu *c = &s->runtime.state.cpu;
+    const SaturnCpu *c = &DP_SAT_CPU_CUR(&s->runtime);
     // fetch sets fault_pc before observation. The branch PC commits after its slot.
     uint64_t key = ((uint64_t)s->runtime.state.in_slave << 49) |
         ((uint64_t)(c->fault_pc != c->pc) << 48) | ((uint64_t)c->fault_pc << 16) | opcode;
@@ -569,7 +583,7 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
                 if (ftrace && f >= ffrom && f <= fto) {
                     fprintf(stderr, "pcfetchtrace frame=%llu pc=%08x cpu=%u clock=%llu pr=%08x\n",
                             f, addr, s->runtime.state.in_slave ? 1u : 0u,
-                            (unsigned long long)s->runtime.state.cycles, (unsigned)s->runtime.state.cpu.pr);
+                            (unsigned long long)s->runtime.state.cycles, (unsigned)DP_SAT_CPU_CUR(&s->runtime).pr);
                 }
             }
         }
@@ -582,7 +596,7 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
         const uint32_t physical = saturn_physical(addr);
         if ((physical >> 16) == 0x0589)
             fprintf(stderr, "C %c %08x %02x pc=%08x\n",
-                    access == SATURN_WRITE ? 'W' : 'R', physical, value, s->runtime.state.cpu.pc);
+                    access == SATURN_WRITE ? 'W' : 'R', physical, value, DP_SAT_CPU_CUR(&s->runtime).pc);
     }
     if (s->tvstat_armed && access == SATURN_READ && (saturn_physical(addr) & ~1u) == SATURN_VDP2_REGS + 4) s->tvstat_seen = 1;
     if (access == SATURN_WRITE) {
@@ -654,9 +668,9 @@ static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, ui
 {
     DpSaturn *s = m->impl;
     if (!(irq_ready(user, m) & (UINT64_C(1) << source))) return 0;
-    s->runtime.state.irq_hold = delay;
+    DP_SAT_IRQ_HOLD_M(&s->runtime.state) = delay;
     save(m, snapshot);
-    s->runtime.state.irq_hold = 0;
+    DP_SAT_IRQ_HOLD_M(&s->runtime.state) = 0;
     return 1;
 }
 
@@ -902,6 +916,10 @@ static int sat_vdp1_pre(void *c) { SatDm *d = c; sync_vdp1(d->m->impl); return 1
 static const void *sat_fb_display(void *c, size_t *len) { SatDm *d = c; const SaturnState *hw = &((DpSaturn *)d->m->impl)->runtime.state; *len = sizeof hw->framebuffer[0]; return hw->framebuffer[hw->vdp1_draw_fb ^ 1]; }
 static const void *sat_fb_draw(void *c, size_t *len) { SatDm *d = c; const SaturnState *hw = &((DpSaturn *)d->m->impl)->runtime.state; *len = sizeof hw->framebuffer[0]; return hw->framebuffer[hw->vdp1_draw_fb]; }
 static int sat_handoff_pre(void *c) { SatDm *d = c; saturn_flush(&((DpSaturn *)d->m->impl)->runtime); sync_vdp1(d->m->impl); return 1; }
+// The raw state of the handoff capture is written in the exchange layout: a DSY reader of the domain "satstate" finds
+// the same bytes whoever arranges the live state.  Static: only a handoff fills it.
+static DpSatStateDump handoff_state;
+static int sat_handoff_state_pre(void *c) { SatDm *d = c; DP_SAT_STATE_DUMP(&((DpSaturn *)d->m->impl)->runtime, &handoff_state); return 1; }
 
 static void sat_sh2(DpDomainMap *map, const char *name, const SaturnCpu *c)
 {
@@ -948,8 +966,8 @@ static void saturn_declare(DpMachine *m)
     dp_dm_bytes(dp_dm_domain(map, "vdp2reg"), "regs", hw->vdp2_regs, sizeof hw->vdp2_regs);
     dp_dm_bytes(dp_dm_domain(map, "vdp1"), "vdp1", hw->vdp1, sizeof hw->vdp1);
     dp_dm_bytes(dp_dm_domain(map, "vdp1reg"), "regs", hw->vdp1_regs, sizeof hw->vdp1_regs);
-    sat_sh2(map, "sh2", &hw->cpu);
-    sat_sh2(map, "sh2s", &hw->slave.cpu);
+    sat_sh2(map, "sh2", &DP_SAT_CPU_M(hw));
+    sat_sh2(map, "sh2s", &DP_SAT_CPU_S(hw));
     dp_dm_bytes(dp_dm_domain(map, "scu"), "scu", hw->scu, sizeof hw->scu);
     dp_dm_bytes(dp_dm_domain(map, "smpc"), "smpc", hw->smpc, sizeof hw->smpc);
     dp_dm_bytes(dp_dm_domain(map, "scsp"), "scsp", hw->scsp, sizeof hw->scsp);
@@ -963,21 +981,22 @@ static void saturn_declare(DpMachine *m)
     // the full state at the IP entry (the handoff capture): present only then
     z = dp_dm_domain(map, "framebuf"); dp_dm_when(z, &d->handoff); dp_dm_pre(z, sat_handoff_pre, d); dp_dm_bytes(z, "fb", &hw->framebuffer[0][0], sizeof hw->framebuffer);
     z = dp_dm_domain(map, "backup"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "backup", hw->backup, sizeof hw->backup);
-    z = dp_dm_domain(map, "onchip"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "onchip", hw->onchip, sizeof hw->onchip);
-    z = dp_dm_domain(map, "onchips"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "onchip", hw->slave.onchip, sizeof hw->slave.onchip);
+    z = dp_dm_domain(map, "onchip"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "onchip", DP_SAT_ONCHIP_M(hw), sizeof DP_SAT_ONCHIP_M(hw));
+    z = dp_dm_domain(map, "onchips"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "onchip", DP_SAT_ONCHIP_S(hw), sizeof DP_SAT_ONCHIP_S(hw));
     z = dp_dm_domain(map, "cdreg"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "cd", hw->cd, sizeof hw->cd);
     z = dp_dm_domain(map, "smpcrtc"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "rtc", hw->smpc_rtc, sizeof hw->smpc_rtc);
     z = dp_dm_domain(map, "smpcmem"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "smem", hw->smem, sizeof hw->smem);
     z = dp_dm_domain(map, "satclock"); dp_dm_when(z, &d->handoff);
     dp_dm_field(z, "cycles", &hw->cycles, sizeof hw->cycles, 8); dp_dm_field(z, "frame", &hw->frame, sizeof hw->frame, 8);
     dp_dm_field(z, "slave_cycles", &hw->slave_cycles, sizeof hw->slave_cycles, 8); dp_dm_field(z, "video_phase", &hw->video_phase, sizeof hw->video_phase, 8);
-    dp_dm_field(z, "irq_pending", &hw->irq_pending, sizeof hw->irq_pending, 8); dp_dm_field(z, "smpc_done", &hw->smpc_done, sizeof hw->smpc_done, 8);
+    dp_dm_field(z, "irq_pending", &DP_SAT_IRQ_PENDING_M(hw), sizeof DP_SAT_IRQ_PENDING_M(hw), 8); dp_dm_field(z, "smpc_done", &hw->smpc_done, sizeof hw->smpc_done, 8);
     dp_dm_field(z, "smpc_rtc_next", &hw->smpc_rtc_next, sizeof hw->smpc_rtc_next, 8);
     dp_dm_field(z, "vdp1_drawing", &hw->vdp1_drawing, sizeof hw->vdp1_drawing, 8); dp_dm_field(z, "vdp1_gpu", &hw->vdp1_gpu, sizeof hw->vdp1_gpu, 8);
     dp_dm_field(z, "vdp1_credit", &hw->vdp1_credit, sizeof hw->vdp1_credit, 8); dp_dm_field(z, "vdp1_cur", &hw->vdp1_cur, sizeof hw->vdp1_cur, 8);
     dp_dm_field(z, "vdp1_ret", &hw->vdp1_ret, sizeof hw->vdp1_ret, 8);
     dp_dm_field(z, "ev_n", &hw->ev_n, sizeof hw->ev_n, 8); dp_dm_field(z, "ev_lost", &hw->ev_lost, sizeof hw->ev_lost, 8);
-    z = dp_dm_domain(map, "satstate"); dp_dm_when(z, &d->handoff); dp_dm_bytes(z, "state", hw, hardware_bytes(s));
+    z = dp_dm_domain(map, "satstate"); dp_dm_when(z, &d->handoff); dp_dm_pre(z, sat_handoff_state_pre, d);
+    dp_dm_bytes(z, "state", &handoff_state, s->runtime.cart_ram_enabled ? sizeof handoff_state : offsetof(DpSatStateDump, cart_ram));
     dp_dm_tags(map, g_sat_tags, (unsigned)(sizeof g_sat_tags / sizeof *g_sat_tags));
     m->dmap = map;
     s->dm = d;
@@ -1038,7 +1057,7 @@ static int capture_handoff(DpSaturn *s)
     dp_dsy_close(&writer);
     if (ok)
         fprintf(stderr, "deepeel saturn: handoff PC=%08x frame=%llu clock=%llu saved to %s\n",
-                s->runtime.state.cpu.pc, (unsigned long long)s->runtime.state.frame,
+                DP_SAT_CPU_M(&s->runtime.state).pc, (unsigned long long)s->runtime.state.frame,
                 (unsigned long long)s->runtime.state.cycles, path);
     else
         fprintf(stderr, "deepeel saturn: could not write handoff to %s\n", path);
@@ -1086,7 +1105,7 @@ int dp_saturn_boot_to_ip(DpMachine *m, int (*interrupted)(void))
     // to the caller, including when a capture was requested at that boundary.
     for (uint64_t steps = 0; steps < UINT64_C(1800000000) && runtime->state.frame < 1800; ++steps) {
         if (interrupted && interrupted()) return 0;
-        if (saturn_physical(runtime->state.cpu.pc) == s->image->entry) {
+        if (saturn_physical(DP_SAT_CPU_M(&runtime->state).pc) == s->image->entry) {
             saturn_flush(runtime);
             return 1;
         }
@@ -1116,7 +1135,7 @@ typedef struct {
     } payload;
 } SaturnBootCache;
 
-static const uint8_t boot_cache_magic[] = { 'D', 'P', 'S', 'A', 'T', 'B', 'C', 3 };
+static const uint8_t boot_cache_magic[] = { 'D', 'P', 'S', 'A', 'T', 'B', 'C', DP_SAT_BOOT_CACHE_VERSION };
 
 static int write_boot_cache(FILE *f, const void *data)
 {
@@ -1176,8 +1195,9 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
             dp_sha256_hex((const uint8_t *)&cache->payload, sizeof cache->payload, checksum);
             if (!memcmp(cache->checksum, checksum, sizeof checksum) &&
                 !cache->payload.state.in_slave &&
-                saturn_physical(cache->payload.state.cpu.pc) == s->image->entry) {
+                saturn_physical(DP_SAT_CPU_M(&cache->payload.state).pc) == s->image->entry) {
                 memcpy(&r->state, &cache->payload.state, sizeof r->state);
+                DP_SAT_RESYNC(r);   // the pointer to the executing SH-2 is not part of the state
                 s->source_hash = cache->payload.source_hash;
                 memcpy(s->source, cache->payload.source, sizeof s->source);
                 r->owed = 0;
@@ -1228,7 +1248,7 @@ static unsigned capture_line(void)
 // First visit per playback frame, before execution. Limit reads to high work RAM.
 static void trace_checkpoint(DpSaturn *s, unsigned *pending)
 {
-    const SaturnCpu *c = &s->runtime.state.cpu;
+    const SaturnCpu *c = &DP_SAT_CPU_M(&s->runtime.state);
     for (unsigned i = 0; i < s->trace_count; ++i) {
         if (!(*pending & (1u << i)) || c->pc != s->trace_pc[i]) continue;
         *pending &= ~(1u << i);
@@ -1254,7 +1274,7 @@ static int step_playback_frame(DpSaturn *s)
     unsigned pending = (1u << s->trace_count) - 1;
     do {
         if (pending) trace_checkpoint(s, &pending);
-        const uint32_t pc = runtime->state.cpu.pc;
+        const uint32_t pc = DP_SAT_CPU_M(&runtime->state).pc;
         if (!s->game_entry_frame && saturn_physical(pc) == s->image->entry) s->game_entry_frame = runtime->state.frame + 1;
         if (!fast) {
             if (s->handoff_capture && saturn_physical(pc) == s->image->entry &&
@@ -1297,7 +1317,7 @@ static int advance_frame(DpMachine *m, int draw)
     const int timed = frame_debug();
     const uint64_t start = timed ? host_mono_ns() : 0;
     if (!step_playback_frame(s)) {
-        const SaturnCpu *cpu = &s->runtime.state.cpu;
+        const SaturnCpu *cpu = &DP_SAT_CPU_M(&s->runtime.state);
         if (!s->runtime.bios && !s->bios_profile)
             dp_dsy_sh2_stop(stderr, cpu->pc, cpu->pr, cpu->r[4]);
         return 0;
@@ -1310,13 +1330,13 @@ static int advance_frame(DpMachine *m, int draw)
         if (wf && getenv("DEEPEEL_SAT_WRAMDUMP_FRAME") && frame(m) == (uint64_t)atol(getenv("DEEPEEL_SAT_WRAMDUMP_FRAME"))) {
             const SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
             FILE *o = fopen(wf, "wb"); if (o) { fwrite(hw->wram, 1, sizeof hw->wram, o); fclose(o); }
-            fprintf(stderr, "dump f%llu master pc=%08x pr=%08x slave pc=%08x pr=%08x stop=%d/%d\n", (unsigned long long)frame(m), (unsigned)hw->cpu.pc, (unsigned)hw->cpu.pr, (unsigned)hw->slave.cpu.pc, (unsigned)hw->slave.cpu.pr, (int)hw->cpu.stop, (int)hw->slave.cpu.stop);
+            fprintf(stderr, "dump f%llu master pc=%08x pr=%08x slave pc=%08x pr=%08x stop=%d/%d\n", (unsigned long long)frame(m), (unsigned)DP_SAT_CPU_M(hw).pc, (unsigned)DP_SAT_CPU_M(hw).pr, (unsigned)DP_SAT_CPU_S(hw).pc, (unsigned)DP_SAT_CPU_S(hw).pr, (int)DP_SAT_CPU_M(hw).stop, (int)DP_SAT_CPU_S(hw).stop);
             if (getenv("DEEPEEL_SAT_CACHEDUMP")) {
                 FILE *cf = fopen(getenv("DEEPEEL_SAT_CACHEDUMP"), "wb");
                 if (cf) {
-                    fwrite(&hw->cache[0], 1, sizeof hw->cache[0], cf);
-                    fwrite(&hw->cache[1], 1, sizeof hw->cache[1], cf);
-                    fwrite(hw->onchip + 0x92, 1, 1, cf); fwrite(hw->slave.onchip + 0x92, 1, 1, cf);
+                    fwrite(&DP_SAT_CACHE_M(hw), 1, sizeof DP_SAT_CACHE_M(hw), cf);
+                    fwrite(&DP_SAT_CACHE_S(hw), 1, sizeof DP_SAT_CACHE_S(hw), cf);
+                    fwrite(DP_SAT_ONCHIP_M(hw) + 0x92, 1, 1, cf); fwrite(DP_SAT_ONCHIP_S(hw) + 0x92, 1, 1, cf);
                     fclose(cf);
                 }
             }
@@ -1325,7 +1345,7 @@ static int advance_frame(DpMachine *m, int draw)
     static int pc_trace = -1;   // DEEPEEL_SAT_PC=N: the master SH-2 PC at the end of every N-th frame (diagnostic)
     if (pc_trace < 0) pc_trace = getenv("DEEPEEL_SAT_PC") ? atoi(getenv("DEEPEEL_SAT_PC")) : 0;
     if (pc_trace > 0 && frame(m) % (unsigned)pc_trace == 0)
-        { const SaturnCpu *c = &((DpSaturn *)m->impl)->runtime.state.cpu; { const SaturnCd *cb = &((DpSaturn *)m->impl)->runtime.state.cdb; fprintf(stderr, "cd hirq=%04x st=%02x buf=%u pend=%u pendfad=%x fad=%x ", cb->hirq, cb->status, (unsigned)cb->buf_count, (unsigned)cb->pend_count, (unsigned)cb->pend_fad, (unsigned)cb->fad); } fprintf(stderr, "frame %llu pc=%08x r4=%08x r5=%08x r14=%08x sp=%08x\n", (unsigned long long)frame(m), (unsigned)c->pc, (unsigned)c->r[4], (unsigned)c->r[5], (unsigned)c->r[14], (unsigned)c->r[15]); }
+        { const SaturnCpu *c = &DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state); { const SaturnCd *cb = &((DpSaturn *)m->impl)->runtime.state.cdb; fprintf(stderr, "cd hirq=%04x st=%02x buf=%u pend=%u pendfad=%x fad=%x ", cb->hirq, cb->status, (unsigned)cb->buf_count, (unsigned)cb->pend_count, (unsigned)cb->pend_fad, (unsigned)cb->fad); } fprintf(stderr, "frame %llu pc=%08x r4=%08x r5=%08x r14=%08x sp=%08x\n", (unsigned long long)frame(m), (unsigned)c->pc, (unsigned)c->r[4], (unsigned)c->r[5], (unsigned)c->r[14], (unsigned)c->r[15]); }
     return 1;
 }
 
@@ -1795,7 +1815,7 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         if (wv >= 0 && write && (uint32_t)value == (uint32_t)wv)
             fprintf(stderr, "wval frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x\n",
                     (unsigned long long)s->runtime.state.frame, slave, pc,
-                    s->runtime.state.cpu.pr, width, addr, value);
+                    DP_SAT_CPU_CUR(&s->runtime).pr, width, addr, value);
     }
     {   // DEEPEEL_SAT_WATCHR=HEX_ADDR[:HEX_LEN]: log reads of a physical range (diagnostic)
         static int64_t ra = -2, rl = 16; static int rinit = -1;
@@ -1804,7 +1824,7 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         if (ra >= 0 && !write && (uint64_t)addr >= (uint64_t)ra && (uint64_t)addr < (uint64_t)ra + (uint64_t)rl)
             fprintf(stderr, "rwatch frame=%llu cpu=%d pc=%08x pr=%08x R%u %08x -> %08x clock=%llu\n",
                     (unsigned long long)s->runtime.state.frame, slave, pc,
-                    s->runtime.state.cpu.pr, width, addr, value,
+                    DP_SAT_CPU_CUR(&s->runtime).pr, width, addr, value,
                     (unsigned long long)s->runtime.state.cycles);
     }
     if (g_ev) {
@@ -1819,13 +1839,13 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
         physical < (uint64_t)s->watch_address + s->watch_length)
         fprintf(stderr, "wwatch frame=%llu cpu=%d pc=%08x pr=%08x W%u %08x <- %08x clock=%llu gbr=%08x r14=%08x\n",
                 (unsigned long long)s->runtime.state.frame, slave, pc,
-                s->runtime.state.cpu.pr, width, addr, value,
+                DP_SAT_CPU_CUR(&s->runtime).pr, width, addr, value,
                 (unsigned long long)s->runtime.state.cycles,
-                s->runtime.state.cpu.gbr,
-                s->runtime.state.cpu.r[14]);
+                DP_SAT_CPU_CUR(&s->runtime).gbr,
+                DP_SAT_CPU_CUR(&s->runtime).r[14]);
     if (s->watch_length && write && getenv("DEEPEEL_SAT_WATCHSTACK") && s->runtime.state.frame >= s->watch_from &&
         physical + width > s->watch_address && physical < (uint64_t)s->watch_address + s->watch_length) {
-        const uint32_t sp = s->runtime.state.cpu.r[15];
+        const uint32_t sp = DP_SAT_CPU_CUR(&s->runtime).r[15];
         fprintf(stderr, "  stack sp=%08x:", sp);
         for (unsigned k = 0; k < 10; k++) { const uint32_t a = sp + 4 * k; fprintf(stderr, " %02x%02x%02x%02x", saturn_peek(&s->runtime, a), saturn_peek(&s->runtime, a + 1), saturn_peek(&s->runtime, a + 2), saturn_peek(&s->runtime, a + 3)); }
         fputc('\n', stderr);
@@ -1853,8 +1873,8 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         if (!saturn_hle_seed_profile(&s->runtime, image, profile)) { free(s); return NULL; }
     } else if (!bios) {
         saturn_hle_seed(&s->runtime, hle_write32);
-        s->runtime.state.cpu.vbr = SATURN_WRAM_H;
-        s->runtime.state.cpu.sr = 0;
+        DP_SAT_CPU_M(&s->runtime.state).vbr = SATURN_WRAM_H;
+        DP_SAT_CPU_M(&s->runtime.state).sr = 0;
     }
     {   // DEEPEEL_SAT_RTC="YYYY-MM-DDThh:mm:ss[,LANGUAGE]": a movie-less run starts with the clock and language set, as a TAS does
         // (Saturnus' standalone harness does too), so the BIOS skips its first-boot Set Language / Set Clock screens

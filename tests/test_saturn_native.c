@@ -1,4 +1,5 @@
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +32,7 @@ int main(void)
         saturn_peek(&native, SATURN_CART_RAM_BASE + SATURN_CART_RAM_SIZE - 1) != 0x5a ||
         saturn_peek(&native, cart_alias + SATURN_CART_RAM_SIZE) != 0xff ||
         saturn_peek(&native, 0x24ffffff) != 0x5c ||
-        !saturn_step(&native) || native.state.cpu.r[1] != 1) {
+        !saturn_step(&native) || DP_SAT_CPU_M(&native.state).r[1] != 1) {
         fputs("4 MiB cartridge bus mapping diverged\n", stderr);
         return EXIT_FAILURE;
     }
@@ -49,32 +50,33 @@ int main(void)
     };
     saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
     if (!saturn_load(&native, SATURN_WRAM_H, program, sizeof program)) return EXIT_FAILURE;
-    native.state.cpu.r[0] = SATURN_WRAM_H + 1;
+    DP_SAT_CPU_M(&native.state).r[0] = SATURN_WRAM_H + 1;
     interp = native;
+    DP_SAT_RESYNC(&interp);   // a copy of the machine keeps the pointer into the original's SH-2 contexts
     interp.interp_only = 1;
 
     if (!compare_step(&native, &interp, 1) || !compare_step(&native, &interp, 1) ||
-        native.native_steps != 2 || native.state.cpu.r[1] != 2) {
+        native.native_steps != 2 || DP_SAT_CPU_M(&native.state).r[1] != 2) {
         fputs("native execution or branch delay diverged\n", stderr);
         return EXIT_FAILURE;
     }
     saturn_poke(&native, SATURN_WRAM_H + 6, 0xe3);
     saturn_poke(&interp, SATURN_WRAM_H + 6, 0xe3);
-    if (!compare_step(&native, &interp, 1) || native.native_steps != 2 || native.state.cpu.r[3] != 9) {
+    if (!compare_step(&native, &interp, 1) || native.native_steps != 2 || DP_SAT_CPU_M(&native.state).r[3] != 9) {
         fputs("the rewritten opcode did not fall back\n", stderr);
         return EXIT_FAILURE;
     }
     // the misaligned mov.l performs its access at the aligned address and arms an address error (vector 9)
     if (!compare_step(&native, &interp, 1) || native.native_steps != 3 || interp.native_steps ||
-        native.state.cpu.r[2] != 0xe101a000 || native.state.cpu.addr_err_pending != 1 ||
-        native.state.cpu.addr_err_pc != SATURN_WRAM_H + 8 || native.state.cpu.stop != SATURN_RUNNING) {
+        DP_SAT_CPU_M(&native.state).r[2] != 0xe101a000 || DP_SAT_CPU_M(&native.state).addr_err_pending != 1 ||
+        DP_SAT_CPU_M(&native.state).addr_err_pc != SATURN_WRAM_H + 8 || DP_SAT_CPU_M(&native.state).stop != SATURN_RUNNING) {
         fputs("native misaligned access diverged\n", stderr);
         return EXIT_FAILURE;
     }
     // the address error is taken at the instruction boundary: SR and the faulting PC are stacked, PC comes from VBR + $24
-    const uint32_t sp = native.state.cpu.r[15];
-    if (!compare_step(&native, &interp, 1) || native.state.cpu.addr_err_pending ||
-        native.state.cpu.r[15] != sp - 8 || native.state.cpu.pc != 0 ||   // the vector read at VBR + $24 (empty ROM)
+    const uint32_t sp = DP_SAT_CPU_M(&native.state).r[15];
+    if (!compare_step(&native, &interp, 1) || DP_SAT_CPU_M(&native.state).addr_err_pending ||
+        DP_SAT_CPU_M(&native.state).r[15] != sp - 8 || DP_SAT_CPU_M(&native.state).pc != 0 ||   // the vector read at VBR + $24 (empty ROM)
         saturn_peek(&native, sp - 8) != 0x06 || saturn_peek(&native, sp - 5) != 0x08) {
         fputs("the address error exception diverged\n", stderr);
         return EXIT_FAILURE;
@@ -87,13 +89,14 @@ int main(void)
     for (unsigned taken = 0; taken <= 1; ++taken) {
         saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
         if (!saturn_load(&native, SATURN_WRAM_H, conditional, sizeof conditional)) return EXIT_FAILURE;
-        native.state.cpu.sr = (native.state.cpu.sr & ~1u) | taken;
+        DP_SAT_CPU_M(&native.state).sr = (DP_SAT_CPU_M(&native.state).sr & ~1u) | taken;
         interp = native;
+    DP_SAT_RESYNC(&interp);   // a copy of the machine keeps the pointer into the original's SH-2 contexts
         interp.interp_only = 1;
         if (!compare_step(&native, &interp, 1) ||
             native.state.cycles + native.owed != 2 + taken ||
-            native.state.cpu.pc != SATURN_WRAM_H + 4 + 2 * taken ||
-            native.state.cpu.r[1] != 1 || native.native_steps != 1) {
+            DP_SAT_CPU_M(&native.state).pc != SATURN_WRAM_H + 4 + 2 * taken ||
+            DP_SAT_CPU_M(&native.state).r[1] != 1 || native.native_steps != 1) {
             fputs("conditional delay-slot timing diverged\n", stderr);
             return EXIT_FAILURE;
         }
@@ -102,10 +105,11 @@ int main(void)
     saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
     if (!saturn_load(&native, SATURN_WRAM_H, scsp_write, sizeof scsp_write))
         return EXIT_FAILURE;
-    native.state.cpu.r[0] = 0x25b0042e;
-    native.state.cpu.r[1] = 0x40;
+    DP_SAT_CPU_M(&native.state).r[0] = 0x25b0042e;
+    DP_SAT_CPU_M(&native.state).r[1] = 0x40;
     saturn_poke(&native, 0x05b0042d, 0xc0);
     interp = native;
+    DP_SAT_RESYNC(&interp);   // a copy of the machine keeps the pointer into the original's SH-2 contexts
     interp.interp_only = 1;
     if (!compare_step(&native, &interp, 1) ||
         saturn_peek(&native, 0x05b0042d) != 0x80) {
@@ -119,16 +123,16 @@ int main(void)
     saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
     if (!saturn_load(&native, SATURN_WRAM_H, frc_reads, sizeof frc_reads))
         return EXIT_FAILURE;
-    native.state.cpu.r[1] = 0xfffffe12u;
-    native.state.cpu.r[2] = 0xfffffe13u;
+    DP_SAT_CPU_M(&native.state).r[1] = 0xfffffe12u;
+    DP_SAT_CPU_M(&native.state).r[2] = 0xfffffe13u;
     saturn_poke(&native, 0xfffffe16u, 3); // external clock, advance explicitly below
     saturn_poke(&native, 0xfffffe12u, 0x12);
     saturn_poke(&native, 0xfffffe13u, 0xff);
-    if (!saturn_step(&native) || native.state.cpu.r[0] != 0x12)
+    if (!saturn_step(&native) || DP_SAT_CPU_M(&native.state).r[0] != 0x12)
         return EXIT_FAILURE;
     saturn_poke(&native, 0xfffffe12u, 0x13);
     saturn_poke(&native, 0xfffffe13u, 0);
-    if (!saturn_step(&native) || native.state.cpu.r[0] != UINT32_MAX) {
+    if (!saturn_step(&native) || DP_SAT_CPU_M(&native.state).r[0] != UINT32_MAX) {
         fputs("FRC low byte did not retain the value latched by the high byte read\n", stderr);
         return EXIT_FAILURE;
     }
@@ -148,8 +152,9 @@ int main(void)
     saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0x8000);
     if (!saturn_load(&native, SATURN_WRAM_H, dependencies, sizeof dependencies))
         return EXIT_FAILURE;
-    native.state.cpu.r[2] = 0x20000000u | SATURN_VDP2_REGS;
+    DP_SAT_CPU_M(&native.state).r[2] = 0x20000000u | SATURN_VDP2_REGS;
     interp = native;
+    DP_SAT_RESYNC(&interp);   // a copy of the machine keeps the pointer into the original's SH-2 contexts
     interp.interp_only = 1;
     const uint64_t hits = native.native_steps;
     for (unsigned i = 0; i < sizeof elapsed / sizeof *elapsed; i++) {

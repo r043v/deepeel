@@ -1,5 +1,6 @@
 // SH-2 on-chip hardware divider (DIVU): 32/32 and 64/32 results, remainder, overflow flag on a zero divisor.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,9 +12,9 @@ static int run(uint32_t dividend, uint32_t divisor, uint32_t *q, uint32_t *r, ui
     for (unsigned i = 0; i < 6; i++) { img[2 * i] = code[i] >> 8; img[2 * i + 1] = code[i] & 0xff; }
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_load(s, 0x06004000u, img, sizeof img);
-    s->state.cpu.r[1] = 0xffffff00u; s->state.cpu.r[2] = divisor; s->state.cpu.r[3] = dividend;
+    DP_SAT_CPU_M(&s->state).r[1] = 0xffffff00u; DP_SAT_CPU_M(&s->state).r[2] = divisor; DP_SAT_CPU_M(&s->state).r[3] = dividend;
     for (int i = 0; i < 6; i++) saturn_step(s);
-    *q = s->state.cpu.r[4]; *r = s->state.cpu.r[5]; *dvcr = s->state.cpu.r[6];
+    *q = DP_SAT_CPU_M(&s->state).r[4]; *r = DP_SAT_CPU_M(&s->state).r[5]; *dvcr = DP_SAT_CPU_M(&s->state).r[6];
     free(s);
     return 0;
 }
@@ -36,7 +37,7 @@ int main(void)
         saturn_load(s, 0x06004000u, nops, sizeof nops);
         for (int i = 0; i < 800; i++) saturn_step(s);
         saturn_flush(s);   // batched steps defer the device ticks: bring the FRT up to the bus clock
-        const unsigned frc = s->state.onchip[0x12] << 8 | s->state.onchip[0x13];
+        const unsigned frc = DP_SAT_ONCHIP_M(&s->state)[0x12] << 8 | DP_SAT_ONCHIP_M(&s->state)[0x13];
         if (frc < 99 || frc > 101) { printf("FAIL frt: frc=%u\n", frc); fail = 1; }
         free(s);
     }

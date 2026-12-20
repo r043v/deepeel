@@ -1,5 +1,6 @@
 // SCU DMA, indirect mode: a table of {bytes, destination, source | end<<31} entries in WRAM is walked to the end flag.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +30,7 @@ int main(void)
     p32(s, 0x25fe0000u + 4, 0x06005000u);                 // write register holds the table in indirect mode
     p32(s, 0x25fe0000u + 0x0c, 0x102);                    // read advances, write +4
     p32(s, 0x25fe0000u + 0x14, 7 | (1u << 24));           // start by write, indirect
-    s->state.cpu.r[1] = 0x25fe0010u; s->state.cpu.r[3] = 1;
+    DP_SAT_CPU_M(&s->state).r[1] = 0x25fe0010u; DP_SAT_CPU_M(&s->state).r[3] = 1;
 #ifdef SATURN_HAS_DEVICE_READ
     s->user = s;
     s->observe = watch;
@@ -63,10 +64,10 @@ int main(void)
     }
 
     saturn_raise_ext0(s);
-    s->state.irq_pending |= 1u << SATURN_IRQ_WDT;
+    DP_SAT_IRQ_PENDING_M(&s->state) |= 1u << SATURN_IRQ_WDT;
     p32(s, 0x25fe00a4u, 1u << 13);
     saturn_mmio_write(s, 0x25fe00a4u, 4, (1u << 16) | (1u << 13), 1u << 13);
-    if (s->state.irq_pending != ((1u << SATURN_IRQ_WDT) | (1u << SATURN_IRQ_SPRITE)) ||
+    if (DP_SAT_IRQ_PENDING_M(&s->state) != ((1u << SATURN_IRQ_WDT) | (1u << SATURN_IRQ_SPRITE)) ||
         saturn_irq_level(s, SATURN_IRQ_EXT0) != 7) {
         puts("scu interrupt status and A-bus priority: FAIL");
         fail = 1;

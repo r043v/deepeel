@@ -1,6 +1,7 @@
 // SCU DSP: arithmetic through the D1 bus, the delayed branch, the data RAM ports and a DMA
 // burst to work RAM.  The expected values follow Saturnus' scu_dsp_gen.cpp and scu.inc.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include "saturn_scudsp.h"
 #include <stdio.h>
@@ -73,10 +74,10 @@ int main(void)
         static const uint32_t prog[] = { 0x8000002Au, 0xF8000000u };
         load_program(s, prog, 2);
         saturn_scudsp_tick(s, 8);
-        check((s->state.irq_pending >> 5) & 1u, 1, "ENDI raises SCU source 5");
+        check((DP_SAT_IRQ_PENDING_M(&s->state) >> 5) & 1u, 1, "ENDI raises SCU source 5");
         const uint32_t st = status(s);
         check((st >> 18) & 1u, 1, "END flag");
-        check((s->state.irq_pending >> 5) & 1u, 0, "status read clears the DSP interrupt");
+        check((DP_SAT_IRQ_PENDING_M(&s->state) >> 5) & 1u, 0, "status read clears the DSP interrupt");
         check((status(s) >> 18) & 1u, 0, "status read clears END");
         check(data_word(s, 0), 0x2A, "MVI immediate to data RAM");
     }

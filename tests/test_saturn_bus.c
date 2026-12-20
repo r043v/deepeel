@@ -2,6 +2,7 @@
 // a hit costs the instruction only, two writes serialize through the four-clock write bus, and a DMA-style
 // invalidation forces a refill.  Data-read bus time is paid by the next instruction fetch (Saturnus MA_until).
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -12,9 +13,9 @@ static unsigned block_cycles(Saturn *s, uint32_t pc, uint32_t r1, unsigned steps
 {
     saturn_flush(s);
     const uint64_t before = s->state.cycles;
-    s->state.cpu.pc = pc;
-    s->state.cpu.r[1] = r1;
-    s->state.cpu.r[0] = 0x12345678u;
+    DP_SAT_CPU_M(&s->state).pc = pc;
+    DP_SAT_CPU_M(&s->state).r[1] = r1;
+    DP_SAT_CPU_M(&s->state).r[0] = 0x12345678u;
     for (unsigned i = 0; i < steps; i++) CHECK(saturn_step(s), "step %u at %08x", i, pc);
     saturn_flush(s);
     return (unsigned)(s->state.cycles - before);
@@ -58,7 +59,7 @@ int main(void)
     // An invalidation from a DMA write makes the next read miss again.
     saturn_cache_invalidate(&s, 0x06007000u, 2);
     saturn_flush(&s);   // no posted write left over: isolate the invalidation
-    s.state.bus_until = 0; s.state.ma_until[0] = 0;
+    s.state.bus_until = 0; DP_SAT_MA_UNTIL_M(&s.state) = 0;
     const unsigned refill = block_cycles(&s, 0x06004000u, 0x06007000u, 2);
     CHECK(refill == 9, "refill after DMA %u (want 9)", refill);
     // Cache disabled: the instruction line and the data line both reach the bus.

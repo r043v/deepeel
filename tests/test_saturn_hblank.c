@@ -1,6 +1,7 @@
 // VDP2 line timing: HBlank-in (SCU source 2) once per visible line, VCNT follows the line counter.
 // The line length follows TVMD.HRESO: 427 dots (1708 cycles) in 320/352 mode, 455 dots (1820) in 640/704.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +19,7 @@ int main(void)
     const unsigned line_cycles = saturn_line_cycles(s);
     for (int line = 0; line < 263; line++) {          // one scanline per tick
         saturn_devices_tick(s, line_cycles);
-        if (s->state.irq_pending & (1u << 2)) { hblank++; s->state.irq_pending &= ~(1u << 2); }
+        if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 2)) { hblank++; DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 2); }
     }
     if (hblank != 224) { printf("FAIL hblank count %u (want 224)\n", hblank); fail = 1; }
     if (s->state.frame != 1) { printf("FAIL frame %u (want 1)\n", (unsigned)s->state.frame); fail = 1; }
@@ -38,9 +39,9 @@ int main(void)
         saturn_reset(s, 0x06004000u, 0x06008000u);
         saturn_poke(s, SATURN_VDP2_REGS + 1, mode == 2 ? 0xd0 : mode << 4);
         for (unsigned line = 1; line <= 263; ++line) {
-            s->state.irq_pending = 0;
+            DP_SAT_IRQ_PENDING_M(&s->state) = 0;
             saturn_devices_tick(s, saturn_line_cycles(s));
-            const unsigned flags = s->state.irq_pending & 5u;
+            const unsigned flags = DP_SAT_IRQ_PENDING_M(&s->state) & 5u;
             const unsigned blank = !!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 8);
             if (flags != ((line <= lines ? 4u : 0u) | (line == vblank)) ||
                 blank != (line >= vblank && line < 263)) {
@@ -71,8 +72,8 @@ int main(void)
     unsigned t0n = 0, t1n = 0;
     for (int line = 0; line < 263; line++) {
         saturn_devices_tick(s, saturn_line_cycles(s));
-        if (s->state.irq_pending & (1u << 3)) { t0n++; s->state.irq_pending &= ~(1u << 3); }
-        if (s->state.irq_pending & (1u << 4)) { t1n++; s->state.irq_pending &= ~(1u << 4); }
+        if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 3)) { t0n++; DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 3); }
+        if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4)) { t1n++; DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 4); }
     }
     if (t0n != 1 || t1n != 263) { printf("FAIL timers t0=%u t1=%u (want 1, 263)\n", t0n, t1n); fail = 1; }
     // MOV.W @R1,R0 followed by BRA and its NOP slot.
@@ -80,11 +81,11 @@ int main(void)
     for (unsigned through = 0; through < 2; ++through) {
         saturn_reset(s, 0x06004000u, 0x06008000u);
         saturn_load(s, 0x06004000u, poll, sizeof poll);
-        s->state.cpu.r[1] = (through << 29) | (SATURN_VDP2_REGS + 4);
+        DP_SAT_CPU_M(&s->state).r[1] = (through << 29) | (SATURN_VDP2_REGS + 4);
         const unsigned read_cycles = through ? 20 : 1;
         if (!saturn_step(s) || s->state.cycles + s->owed != read_cycles ||
             !saturn_step(s) || s->state.cycles + s->owed != read_cycles + 3 ||
-            s->state.cpu.pc != 0x06004000u) {
+            DP_SAT_CPU_M(&s->state).pc != 0x06004000u) {
             printf("FAIL VDP2 polling cycles (through=%u)\n", through);
             fail = 1;
         }

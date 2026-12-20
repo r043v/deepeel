@@ -4,6 +4,7 @@
 // The fuzz runs a fixed set of pseudo-random programs from WRAM-H and folds the CPU state of every program into one FNV hash;
 // any behavioural change of the interpreter (registers, SR, stop reason, cycles, pending address errors) changes it.
 #include "saturn.h"
+#include "../src/mach/saturn_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,10 +38,10 @@ static uint64_t fuzz(Saturn *s, unsigned programs)
         }
         saturn_reset(s, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
         if (!saturn_load(s, SATURN_WRAM_H, prog, sizeof prog)) return 0;
-        for (unsigned r = 0; r < 16; r++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; s->state.cpu.r[r] = (r == 15) ? SATURN_WRAM_H + 0xfffc : SATURN_WRAM_H + 0x400 + ((uint32_t)x & 0xfffc); }
+        for (unsigned r = 0; r < 16; r++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; DP_SAT_CPU_M(&s->state).r[r] = (r == 15) ? SATURN_WRAM_H + 0xfffc : SATURN_WRAM_H + 0x400 + ((uint32_t)x & 0xfffc); }
         unsigned steps = 0;
         while (steps < 4000 && saturn_step(s)) steps++;
-        h = fnv(h, &s->state.cpu, sizeof s->state.cpu);
+        h = fnv(h, &DP_SAT_CPU_M(&s->state), sizeof DP_SAT_CPU_M(&s->state));
         h = fnv(h, &s->state.cycles, sizeof s->state.cycles);
         h = fnv(h, &steps, sizeof steps);
     }
@@ -60,11 +61,11 @@ int main(int argc, char **argv)
     };
     saturn_reset(&s, SATURN_WRAM_H, SATURN_WRAM_H + 0xfffc);
     if (!saturn_load(&s, SATURN_WRAM_H, loop, sizeof loop)) return 2;
-    s.state.cpu.r[3] = (uint32_t)iterations;
-    s.state.cpu.r[5] = SATURN_WRAM_H + 0x1000;
+    DP_SAT_CPU_M(&s.state).r[3] = (uint32_t)iterations;
+    DP_SAT_CPU_M(&s.state).r[5] = SATURN_WRAM_H + 0x1000;
     unsigned long steps = 0;
     const double t0 = now();
-    while (s.state.cpu.pc != SATURN_WRAM_H + 8 && saturn_step(&s)) steps++;
+    while (DP_SAT_CPU_M(&s.state).pc != SATURN_WRAM_H + 8 && saturn_step(&s)) steps++;
     const double t1 = now();
     printf("loop: %lu instructions, %.2f ns/instruction, %.1f MIPS\n", steps, (t1 - t0) * 1e9 / (double)steps, (double)steps / (t1 - t0) / 1e6);
     const uint64_t h = fuzz(&s, 3000);
