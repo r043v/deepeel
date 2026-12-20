@@ -2171,7 +2171,8 @@ static int cmd_saturn(int argc, char **argv)
         const char *pad_shift_env = getenv("DP_TAS_PAD_SHIFT");
         const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
         const char *pad_shift_from_env = getenv("DP_TAS_PAD_SHIFT_FROM");
-        const long pad_shift_from = pad_shift_from_env ? atol(pad_shift_from_env) : 0;
+        const int pad_shift_from_auto = pad_shift_from_env && !strcmp(pad_shift_from_env, "auto");
+        long pad_shift_from = pad_shift_from_auto ? 0 : pad_shift_from_env ? atol(pad_shift_from_env) : 0;
         uint32_t frame_pad = 0;   // the pad this frame ran with, for the flight recorder (--dump-on-input)
         for (unsigned f = 1; f && ok && !saturn_capture_interrupted && f <= frames; f++)
         {
@@ -2179,7 +2180,12 @@ static int cmd_saturn(int argc, char **argv)
             if (compare_watch) dp_fb_sync_gate((uint64_t)f + film_offset);
             if (compare_watch && dp_stop) break;
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
-            const int64_t movie_frame = (int64_t)f - 1 - ((long)f >= pad_shift_from ? pad_shift : 0);
+            if (pad_shift_from_auto && !pad_shift_from) {
+                const unsigned long long entry = dp_saturn_game_entry_frame(m);
+                if (entry) pad_shift_from = (long)entry;
+            }
+            const int shift_now = pad_shift_from_auto ? pad_shift_from != 0 && (long)f >= pad_shift_from : (long)f >= pad_shift_from;
+            const int64_t movie_frame = (int64_t)f - 1 - (shift_now ? pad_shift : 0);
             const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
             if ((live || live_pad) && !movie_active) frame_pad = dp_saturn_live_input(m);   // live_pad: a played watch, the pad is also fed to the reference
             if (movie_active)
@@ -2795,7 +2801,7 @@ static int cmd_desync(int argc, char **argv) {
         }
         return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
     }
-    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--lag-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32]; const char *select_rules = NULL;
     memset(&o, 0, sizeof o);
     for (int i = 4; i < argc; i++) {
@@ -2803,6 +2809,7 @@ static int cmd_desync(int argc, char **argv) {
         else if (!strcmp(argv[i], "--from") && i + 1 < argc) o.from = (uint32_t)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--offset-a") && i + 1 < argc) o.offset_a = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--offset-b") && i + 1 < argc) o.offset_b = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--lag-b") && i + 1 < argc) { o.lag_b = atoi(argv[++i]); if (o.lag_b < 0) { fprintf(stderr, "desync: --lag-b must be >= 0\n"); return 2; } }
         else if (!strcmp(argv[i], "--search") && i + 1 < argc) o.search = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--persist") && i + 1 < argc) o.persist = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--until") && i + 1 < argc) o.until = (uint32_t)strtoul(argv[++i], NULL, 10);

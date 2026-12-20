@@ -17,5 +17,13 @@ int main(void) {
               "Gambatte GBC frame clock is 3");
     unsetenv("DEEPEEL_TAS_OFFCLOCK");
     CHECK_MSG(dp_emu_profile_apply("nes", "FCEUX 2.2", 0) > 0, "NES FCEUX profile still found");
+    unsetenv("DP_TAS_PAD_SHIFT");
+    CHECK_MSG(dp_emu_profile_apply("saturn", "BizHawk 2.2.1", 0) > 0, "Saturn BizHawk 2.2.1 profile found");
+    CHECK_MSG(getenv("DP_TAS_PAD_SHIFT") && !strcmp(getenv("DP_TAS_PAD_SHIFT"), "1"),
+              "Saturnus 2.2.1 movie input is delayed one frame");
+    CHECK_MSG(getenv("DP_TAS_PAD_SHIFT_FROM") && !strcmp(getenv("DP_TAS_PAD_SHIFT_FROM"), "auto"),
+              "Saturnus 2.2.1 delay starts automatically at the BIOS hand-off");
+    unsetenv("DP_TAS_PAD_SHIFT"); unsetenv("DP_TAS_PAD_SHIFT_FROM");
+    CHECK_MSG(dp_emu_profile_find("saturn", "BizHawk 2.4.2") == NULL, "no Saturn profile for another BizHawk");
     TEST_DONE("test_emuprofile");
 }

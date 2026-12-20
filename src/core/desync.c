@@ -817,8 +817,15 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     if (!names && fa.meta) names = dp_dm_names_parse(fa.meta);   // a DSY4 capture describes itself
     unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
-    if (o->from && (!dsy_goto(&fa, o->from) || !dsy_goto(&fb, o->from))) {
-        fprintf(out, "desync: capture ended before frame %u\n", o->from);
+    if (o->from) {
+        const uint32_t bf = o->lag_b > 0 && o->from > (uint32_t)o->lag_b ? o->from - (uint32_t)o->lag_b : 1;
+        if (!dsy_goto(&fa, o->from) || !dsy_goto(&fb, bf)) {
+            fprintf(out, "desync: capture ended before frame %u\n", o->from);
+            dsy_close(&fa); dsy_close(&fb);
+            return -1;
+        }
+    } else if (o->lag_b > 0 && !skip_to(&fa, o->lag_b, &tmp)) {
+        fprintf(out, "desync: capture ended before the requested lag\n");
         dsy_close(&fa); dsy_close(&fb);
         return -1;
     }

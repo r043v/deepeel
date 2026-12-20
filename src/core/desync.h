@@ -43,6 +43,7 @@ typedef struct DpDsyOptions {
     unsigned window;            // frames of full state kept on both sides (default 32)
     uint32_t from;              // start at this frame (a jump through the snapshot table, then the diffs); offsets apply after
     int offset_a, offset_b;     // frames skipped at the start of each stream (alignment)
+    int lag_b;                  // --lag-b N: B is N frames behind A (pair A frame F with B frame F-N)
     unsigned show;              // differing bytes listed per block (default 32)
     const DpDsyIgnore *ignore; unsigned nignore;
     const char **domains; int domain_count;

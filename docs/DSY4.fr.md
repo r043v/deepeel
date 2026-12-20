@@ -36,7 +36,7 @@ pied de page   : table d'index « DSIX » (reconstruite par balayage si absente)
 |---|---|
 | `desync info FILE [--verify]` | format, méta, trames, instantanés, octets stockés/logiques par domaine ; `--verify` décode tout et vérifie les hashs |
 | `desync hashdiff A B [--domain a,b] [--lines N]` | par domaine, plages de trames dont le hash diffère (ne lit que les en-têtes) |
-| `desync A B [--domain D] [--from F] [--window N] [--persist N --until F] [--search N]` | première divergence d'octets, étiquetée par le typemap ; octets persistants ; recherche d'un décalage de trames |
+| `desync A B [--domain D] [--from F] [--window N] [--persist N --until F] [--lag-b N] [--search N]` | première divergence d'octets, étiquetée par le typemap ; octets persistants ; décalage de trames (`--lag-b N` : B est N trames derrière A) ; recherche d'un décalage de trames |
 | `desync pack IN OUT` | convertit DSY3 ↔ DSY4 |
 | `desync ingest [--platform NOM]` | écrit un DSY4 depuis un flux d'oracle externe |
 

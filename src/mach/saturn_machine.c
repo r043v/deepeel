@@ -66,6 +66,7 @@ typedef struct {
     struct SatDm *dm;   // capture scratch (see saturn_declare)
     SaturnBiosProfile bios_profile;
     const char *handoff_capture;
+    uint64_t game_entry_frame;   // first movie frame where the real BIOS reaches the disc IP entry
     void *user;
     int alternate;
     int trace_cd, trace_after_cd;
@@ -961,6 +962,12 @@ int dp_saturn_handoff_pending(DpMachine *m)
     return s->handoff_capture != NULL;
 }
 
+unsigned long long dp_saturn_game_entry_frame(DpMachine *m)
+{
+    const DpSaturn *s = m->impl;
+    return (unsigned long long)s->game_entry_frame;
+}
+
 int dp_saturn_boot_to_ip(DpMachine *m, int (*interrupted)(void))
 {
     DpSaturn *s = m->impl;
@@ -1134,6 +1141,7 @@ static int step_playback_frame(DpSaturn *s)
     do {
         if (pending) trace_checkpoint(s, &pending);
         const uint32_t pc = runtime->state.cpu.pc;
+        if (!s->game_entry_frame && saturn_physical(pc) == s->image->entry) s->game_entry_frame = runtime->state.frame + 1;
         if (!fast) {
             if (s->handoff_capture && saturn_physical(pc) == s->image->entry &&
                 !capture_handoff(s)) return 0;

@@ -15,7 +15,11 @@ static const char BUILTIN[] =
     "DP_MD_GENS=1\nDP_TAS_PAD_SHIFT=1 replay\n\n"
     "platform=gg\nemu=BizHawk 2\n"
     "note=frame boundary 70 lines before line 0 (GG_FRAME_PHASE, m0boy gamegear runtime)\n"
-    "GG_FRAME_PHASE=15960\n";
+    "GG_FRAME_PHASE=15960\n\n"
+    "platform=saturn\nemu=BizHawk 2.2.1\n"
+    "note=Saturnus 2.2.1 recordings are one frame ahead of m0boy (BIOS hand-off/game state); delay the film one frame from the BIOS hand-off so a Start on the Sonic Team screen lands on the right frame\n"
+    "DP_TAS_PAD_SHIFT=1 replay\n"
+    "DP_TAS_PAD_SHIFT_FROM=auto replay\n";
 
 typedef struct { DpEmuProfile p; char *text; } Slot;
 static Slot *g_slot; static size_t g_n, g_cap; static int g_loaded;

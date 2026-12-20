@@ -22,6 +22,7 @@ DpMachine *dp_machine_saturn(const SaturnImage *image);
 void dp_saturn_format_backup(DpMachine *m);
 void dp_saturn_prepare_playback(DpMachine *m);
 int dp_saturn_handoff_pending(DpMachine *m);
+unsigned long long dp_saturn_game_entry_frame(DpMachine *m);   // first frame where the real BIOS reached the disc IP entry (0 until then)
 int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build_id,
                           int (*interrupted)(void), int *hit);
 int dp_saturn_boot_to_ip(DpMachine *m, int (*interrupted)(void));
