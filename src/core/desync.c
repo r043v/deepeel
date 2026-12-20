@@ -818,7 +818,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
     unsigned W = o->window ? o->window : 32, show = o->show ? o->show : 32;
     Rec tmp = {0};
     if (o->from) {
-        const uint32_t bf = o->lag_b > 0 && o->from > (uint32_t)o->lag_b ? o->from - (uint32_t)o->lag_b : 1;
+        const uint32_t bf = o->lag_b > 0 && o->from > (uint32_t)o->lag_b ? o->from - (uint32_t)o->lag_b : o->from;
         if (!dsy_goto(&fa, o->from) || !dsy_goto(&fb, bf)) {
             fprintf(out, "desync: capture ended before frame %u\n", o->from);
             dsy_close(&fa); dsy_close(&fb);
