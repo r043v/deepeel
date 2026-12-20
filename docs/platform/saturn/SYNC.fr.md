@@ -8430,3 +8430,15 @@ Observations de l'outil :
 - À 8450 il reste environ 12 600 octets de WRAM qui diffèrent après appariement ; la liste VDP1 `060dc2xx..` et les tampons `0602xxxx` en font l'essentiel (valeurs de phase).
 
 Prochaine étape : remonter ces octets constants (`06066f6f` en premier) à leur première écriture avec `DEEPEEL_EVLOG_KINDS=memw` sur ces adresses, sur 7000–8330 des deux côtés.
+
+## Première divergence des octets « constants » : trame 1717, boucle d'attente `0606c05c` (2026-12-20)
+
+Journal `memw` sur `06066f6f..06066fcf`, trames 980–6000 (aucune écriture entre 6000 et 8335 des deux côtés ; l'écart y est donc figé, il naît avant).
+Observation de l'outil :
+
+- Les deux séquences d'écritures sont identiques pendant 769 événements, puis diffèrent à la trame Saturnus 1718 (la nôtre 1717) sur `06066fc4` : Saturnus écrit 2 là où nous écrivons 1.
+- `06066fc4` est écrit en boucle (plusieurs centaines de fois par trame, même valeur) par `0606c05c` (nous) / `0606c060` (Saturnus, pc décalé de 4 comme partout) : c'est une boucle d'attente qui réécrit un drapeau jusqu'à ce qu'un évènement le fasse passer de 1 à 2.
+- Nous écrivons 338 fois contre 335 pour Saturnus avant le même passage : l'évènement arrive 3 itérations de boucle plus tôt chez Saturnus, soit un écart de phase de quelques dizaines de cycles à l'intérieur de la trame 1717.
+- Cet écart de phase est donc antérieur au boss de 6 800 trames ; il se propage dans les octets `06066f6f`, `06066fc7`, `06070c93` comme des compteurs de boucles d'attente.
+
+À faire : identifier l'évènement qui fait passer `06066fc4` de 1 à 2 (interruption, fin de DMA, VDP1) avec `DEEPEEL_EVLOG_KINDS=irq,dma,vdp1` sur 1716–1718, et comparer son tick exact des deux côtés.
