@@ -13,6 +13,7 @@ dans [SYNC.fr.md](SYNC.fr.md), et le timing des processeurs dans
 [État de reprise NiGHTS PC](AVANCEMENT.fr.md) — capture, commandes, décisions et travail restant.
 
 Le [plan de recompilation statique SH-2](RECOMPILATION.fr.md) détaille les régions C, la couverture et les tests de parité.
+[PLAN-NATIF.fr.md](PLAN-NATIF.fr.md) pilote la reprise du 20 décembre : un cœur par CPU, régions, 68000 natif, GPU.
 
 Les nombres sont des **observations de l'outil** (machine concrète, RAM à zéro,
 registres événementiels statiques), pas des mesures du matériel.

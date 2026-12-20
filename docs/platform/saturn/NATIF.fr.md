@@ -80,6 +80,11 @@ compile_saturn "$work/v1"
 ```
 
 La fenêtre ouvre le son et les contrôleurs. La NVRAM reste à côté du CUE.
+`--bios` est facultatif : sans lui, le lecteur démarre avec le BIOS simulé de haut
+niveau (`--bios-hle jp-1.00|us-1.00a` en choisit le profil). Sur NiGHTS ce démarrage
+suffit (logo, intro et jeu observés sans BIOS, 20 décembre 2026) : le binaire se lance
+à côté du disque, seul. `--bios` reste la voie exacte pour un film enregistré depuis la
+mise sous tension.
 Le titre SDL, y compris avec Vulkan, affiche les trames émulées par seconde
 et leur rapport à 59,82 Hz en NTSC ou 50 Hz en PAL. La mesure inclut
 l’attente du limiteur. `DEEPEEL_NO_PACE=1` désactive cette attente.

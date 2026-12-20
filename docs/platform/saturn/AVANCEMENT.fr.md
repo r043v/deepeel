@@ -3,6 +3,38 @@
 [Guide complet du natif PC](NATIF.fr.md) — campagne, compilation, jeu,
 collecte du `-found.code`, recompilation et comparaison des exécutions.
 
+**Depuis 13h40, la reprise suit [PLAN-NATIF.fr.md](PLAN-NATIF.fr.md)** : organisation
+(superviseur, sous-agents GLM-5.4 et GLM-5.3-Flash), arbres et worktrees, décisions
+d'architecture, paquets de travail P0 à P10 et procédures. Les sections plus anciennes de
+ce fichier restent valables comme historique ; en cas de contradiction, le plan prime.
+
+## Reprise du 20 décembre, 13h20-13h45
+
+Observations de l'outil sur cette machine.
+
+- **Couverture fusionnée** : la partie jouée par le propriétaire
+  (`<CUE>-found.code`, 11 273 mots) et la campagne finale (11 097 mots) donnent
+  11 681 mots, dont 584 nouveaux, dans `aot10/reprise/coverage-union.sh2`. Le lecteur
+  régénéré spécialise 9 924 mots. État identique interprété/natif à 60 M, 200 M et 600 M
+  pas avec le BIOS réel.
+- **HLE suffisant** : sans aucun BIOS (`saturn_host CUE --window`), NiGHTS démarre — logo
+  Sega à la trame 265 (60 M pas), intro à la trame 1245 (300 M), image correcte. Le lecteur
+  final n'a pas besoin du BIOS.
+- **Mesures de base** (300 M pas maître, sans fenêtre) : ancien lecteur 13,0 s ; lecteur
+  fusionné avec LTO : ≈ 13,48 G instructions hôte en interprété, ≈ 12,89 G en spécialisation
+  par mot (−4,4 %). Profil `perf` de l'ancien lecteur : `chain` 24 %, `step_inner` 12 %,
+  `native_sequential` 11 %, périphériques 8 %, accès mémoire 20 %, 68000 3 %.
+- **Références fraîches** depuis `8abee05` (worktree `m0boy-wt/sh2`) : dumps d'état
+  `bios|hle × interp|natif × 60 M|200 M|600 M` dans `aot10/reprise/v3-base/ref`, les six
+  paires identiques ; rejeu deepeel interprété de 1 500 trames (`aot10/reprise/dsy-base/
+  nochain-1500.dsy`) identique à `batch/baseline.dsy` et à `aot10/ref.dsy` sur leur plage
+  commune. `ref.dsy` reste donc la référence des 10 000 trames pour tout code issu de
+  `8abee05` sans changement de comportement.
+- **Session concurrente** : DeepSeek modifie `targets/saturn/runtime/sh2.c` dans l'arbre
+  principal de m0boy (synchronisation TAS). Le travail sur le natif passe par des worktrees
+  sur branches (`saturn-sh2-cores`, `saturn-m68k-native`, `saturn-gpu-max`) ; la fusion dans
+  `main` attend la fin de DeepSeek.
+
 
 ## Arrêt demandé et archive du duo 2649463
 

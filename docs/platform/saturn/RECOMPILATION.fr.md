@@ -3,6 +3,12 @@
 [Guide complet du natif PC](NATIF.fr.md) — campagne, compilation, jeu,
 collecte du `-found.code`, recompilation et comparaison des exécutions.
 
+**Reprise du 20 décembre 2026 (13h40)** : l'exécution suit
+[PLAN-NATIF.fr.md](PLAN-NATIF.fr.md) — contexte dédié par SH-2, régions par blocs depuis
+les sites, chaîne esclave, 68000 natif, GPU, LTO et PGO. Le plan ci-dessous (lots 0 à 5)
+reste la référence des critères de passage ; son prototype de 256 PC est dépassé par les
+paquets P1 à P4 du nouveau plan.
+
 
 **Décision proposée le 20 décembre 2026.** Générer hors ligne des régions C
 à entrées multiples dès le premier prototype. Reprendre le découpage du
