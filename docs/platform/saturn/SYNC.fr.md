@@ -8497,3 +8497,13 @@ Observation de l'outil :
 - Les pc des écritures `memw` de Saturnus ne sont pas ceux de l'instruction écrivante (mêmes écritures à des pc différents des nôtres) : ne pas comparer les pc de ce journal.
 
 Conclusion de travail : la cause racine est le décalage de phase de 1–2 trames autour du fondu du titre (981), qui décale les compteurs d'animation ; les tailles de listes, la boucle d'attente 1717, puis le compteur de coups du boss en découlent. À traiter : l'évènement à l'origine de ce décalage à 981 (durée du fondu ou chargement CD du titre).
+
+## Bissection RAM complète avant 1697 : premiers octets divergents à 489 (2026-12-20)
+
+Dumps forcés (`DEEPEEL_DUMP_AT`) à 503, 510, 600, 800, diff `wram` par `desync … --offset-b <première trame A − 1> --ranges --ignore wram:0x1d00-0x2000`. Observations de l'outil :
+
+- Trame 489 : 5 octets seulement (`06000348..b` : ff / fc ; `06000a02..07` : 08 / 30). Trame 497 : 36 octets (zone `06066260`, `062b7`, `0666e5c`, `070c97`). Trame 593 : ~20 octets (`062cf`, `066e63`, `0671a3..cb`, `067295`, `070c97/af`). Trame 793 : ~25 octets, dont `0c8f94`, `0c9068` (0x15 / 0xfb).
+- Journal `memw` des mots `06000a00`, `06000a04`, `06000348` de 0 à 500 : 1 758 écritures de chaque côté, valeurs identiques, horloge relative stable ; les octets de 489 sont donc des variables d'état d'interruption (phase dans la trame), pas des données de jeu.
+- Journal `memw` de `060662cc`, `06066e60`, `0606719c`, `06067294` de 0 à 600 : première différence à la trame 500 (nous) = 503 (Saturnus) ; c'est la même écriture (`060662cc` ← 0xaf) mais nous la faisons une trame plus tôt (500 contre 502/503 selon le côté). Les compteurs d'animation `060662cc`/`06066e60` passent donc d'une valeur à l'autre à des trames logiques différentes dès ~500 : décalage de phase d'une trame (même ordre de grandeur que le pic de 495 déjà connu).
+
+Suite : relier l'écriture `060662cc` du code `0606f210/0606f246` (côté Saturnus ; `0606fda2` côté nous, pc +4 de délai de saut) à la trame d'interruption qui la déclenche, et chercher pourquoi la phase d'un compteur de trame diffère à 500 (fondu de 495).
