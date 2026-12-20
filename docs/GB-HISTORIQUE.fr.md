@@ -2,6 +2,10 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — comparaison des passages à une instruction (20 décembre 2026)
+
+`deepeel desync cyclediff A.ct B.ct --probe 0602ec24:0602ec28 r7` compare le registre avant chaque passage aux deux PC hexadécimaux. Le premier écart donne le numéro du passage, les trames et les valeurs. Aligner le début des captures sur la même séquence de travail. La sonde apparie les passages par rang, sans imposer une correspondance des numéros de trame. Elle signale aussi les passages en trop et renvoie 2 si les deux PC sont absents.
+
 ## Saturn — un contexte par SH-2, états sauvés étiquetés (20 décembre 2026)
 
 - deepeel se construit contre les deux dispositions du runtime m0boy : l'ancienne (un contexte échangé entre les deux SH-2) et la nouvelle « un contexte par SH-2 » (`SATURN_HAS_SH2_CORES`, m0boy `18c715e`). La même suite Saturn/SH-2 passe dans les deux cas (17 sur 29). La capture brute de l'état machine (domaine DSY `satstate`) est écrite dans la disposition d'échange du runtime, celle que tous les lecteurs connaissent.

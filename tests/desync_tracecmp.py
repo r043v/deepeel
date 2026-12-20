@@ -17,6 +17,22 @@ def run(exe, *args):
 def main(exe):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
+        def cycle(pc, value):
+            regs = ",".join(["0"] * 7 + [value] + ["0"] * 8)
+            return f"ct f=1 pc={pc} npc=0 d=1 r={regs} sr=0 pr=0 gbr=0 vbr=0 mac=0,0\n"
+
+        left, right = d / "left.ct", d / "right.ct"
+        left.write_text(cycle("100", "3") + cycle("100", "2"))
+        args = ("cyclediff", left, right, "--probe", "100:104", "r7")
+        right.write_text(cycle("104", "3") + cycle("108", "9") + cycle("104", "1"))
+        r = run(exe, *args)
+        assert r.returncode == 1 and "r7 differs on visit 2" in r.stdout, r
+        right.write_text(cycle("104", "3"))
+        assert run(exe, *args).returncode == 1
+        right.write_text(cycle("104", "3") + cycle("104", "2"))
+        assert run(exe, *args).returncode == 0
+        assert run(exe, *args[:-2], "108:108", "r7").returncode == 2
+
         a = [ins(0x8000 + i, i & 255, i) for i in range(60)]
         b = ["I 7000 a=00\n"] * 3 + [ins(0x8000 + i, i & 255, i + 9) for i in range(60)]
         b[3 + 40] = ins(0x8000 + 40, 0x99, 0)

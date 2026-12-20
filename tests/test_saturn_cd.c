@@ -79,7 +79,7 @@ int main(int argc, char **argv)
     saturn_cd_advance(&s, 1);
     CHECK(s.state.cdb.buf_count == 1);
     CHECK(s.state.cdb.pace_acc == 0);
-    const unsigned sector_cycles = 190909u;   // one sector at double speed on the CD clock (28,636,360/150)
+    const unsigned sector_cycles = s.state.smpc_dot352 ? 190910u : 179161u;   // ceil(master clock / 150)
     saturn_cd_advance(&s, sector_cycles - 1u);
     CHECK(s.state.cdb.buf_count == 1);
     saturn_cd_advance(&s, 1);
@@ -113,9 +113,13 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < 17; i++) CHECK(saturn_peek(&s, dst + i) == 0x40 + i);
     CHECK(saturn_peek(&s, dst + 17) == 0x99);
     command(&s, 0x0600, 0, 0, 0);
+    CHECK(!(s.state.cdb.hirq & 0x0080) && s.state.cdb.delayed_hirq_cycles);
+    saturn_cd_advance(&s, s.state.cdb.delayed_hirq_cycles);
     CHECK(s.state.cdb.hirq & 0x0080);
     s.state.cdb.hirq = 0;
     command(&s, 0x6200, 0, 0, 0xffff);                         // Delete Sector Data
+    CHECK(!(s.state.cdb.hirq & 0x0080) && s.state.cdb.delayed_hirq_cycles);
+    saturn_cd_advance(&s, s.state.cdb.delayed_hirq_cycles);
     CHECK(s.state.cdb.hirq & 0x0080);
     command(&s, 0x5100, 0, 0, 0);
     CHECK(cr(&s, 3) == 0);
@@ -174,7 +178,7 @@ int main(int argc, char **argv)
     saturn_cd_reset(&s);
     command(&s, 0x1080, 160, 0x0080, 8);
     command(&s, 0x1080, 160, 0xff80, 6);
-    CHECK(s.state.cdb.seek_cycles && s.state.cdb.seek_cycles < seek);
+    CHECK(s.state.cdb.seek_cycles == saturn_frame_cycles(&s));   // minimum servo settle time
     saturn_cd_advance(&s, s.state.cdb.seek_cycles);
     saturn_cd_advance(&s, 90000);
     command(&s, 0x1080, 160, 0xff80, 3);
@@ -206,12 +210,37 @@ int main(int argc, char **argv)
     // seek (90000 sectors), so 15000 sectors take about five frames.
     command(&s, 0x1080, 226 + 15000, 0x0080, 1);
     CHECK(s.state.cdb.seek_cycles > 4u * saturn_frame_cycles(&s) && s.state.cdb.seek_cycles < 6u * saturn_frame_cycles(&s));
-    // Movie replay selects the BizHawk Saturnus clock instead: abs(delta) * (44100 * 256) / 300000 / 2
-    // clocks of travel (18.8 clocks per sector), about 3.6 frames for the same distance.
+    // Saturnus wraps the travel product at 32 bits before dividing.
+    const uint32_t stroke = 15000u * (44100u * 256u);
+    const uint64_t seek_clocks = 256000u + 4u * 75264u + stroke / 300000u / 2u;
     saturn_cd_set_reference_seek(&s, 1);
     command(&s, 0x1080, 226, 0x0080, 1);
     command(&s, 0x1080, 226 + 15000, 0x0080, 1);
-    CHECK(s.state.cdb.seek_cycles > 3u * saturn_frame_cycles(&s) && s.state.cdb.seek_cycles < 4u * saturn_frame_cycles(&s));
+    CHECK(s.state.cdb.seek_cycles == seek_clocks * sector_cycles / 75264u);
+    // Two pickup ticks from detection to PEND in replay. Advancing up
+    // to the first report in small steps must preserve the deadline.
+    for (unsigned split = 0; split < 3; split++) {
+        saturn_cd_reset(&s);
+        command(&s, 0x1080, 160, 0x0080, 1);
+        const unsigned extra = split == 2 ? 40 : 0;
+        saturn_cd_advance(&s, s.state.cdb.seek_cycles + extra);
+        CHECK(s.state.cdb.buf_count == 1);
+        CHECK(s.state.cdb.pace_acc == extra);
+        unsigned detect = s.state.cdb.end_detect_cycles;
+        CHECK(detect > 1);
+        if (split) {
+            saturn_cd_advance(&s, detect - 1);
+            detect = 1;
+        }
+        saturn_cd_advance(&s, detect);
+        CHECK(s.state.cdb.status == 0);
+        CHECK(s.state.cdb.end_pause_cycles == 2 * sector_cycles);
+        saturn_cd_advance(&s, 2 * sector_cycles - 1);
+        CHECK(!(s.state.cdb.hirq & 0x10));
+        saturn_cd_advance(&s, 1);
+        CHECK(s.state.cdb.hirq & 0x10);
+        CHECK(s.state.cdb.status == 1);
+    }
     saturn_cd_set_reference_seek(&s, 0);
 
     memcpy(disc, "SEGA SEGASATURN ", 16);

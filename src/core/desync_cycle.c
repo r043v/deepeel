@@ -33,17 +33,54 @@ static void show(const char *tag, const Ct *c, long idx) {
     printf("  %s #%ld f=%ld pc=%08x -> %08x d=%d  r4=%x r5=%x r15=%x sr=%x pr=%x\n", tag, idx, c->f, c->pc, c->npc, c->d, c->v[4], c->v[5], c->v[15], c->v[16], c->v[17]);
 }
 
+// Match successive visits, even when the cores expose different pipeline PCs.
+static int probe(FILE *fa, FILE *fb, uint32_t pa, uint32_t pb, int reg) {
+    Ct a, b;
+    char line[2048];
+    long visits = 0;
+    for (;;) {
+        int ha, hb;
+        do { ha = next(fa, &a, line, sizeof line); } while (ha && a.pc != pa);
+        do { hb = next(fb, &b, line, sizeof line); } while (hb && b.pc != pb);
+        if (!ha || !hb) {
+            printf("cyclediff: %ld matched visits, %s\n", visits,
+                   ha ? "extra visit in A" : hb ? "extra visit in B" : "both traces ended");
+            return ha != hb ? 1 : visits ? 0 : 2;
+        }
+        visits++;
+        if (a.v[reg] != b.v[reg]) {
+            printf("REGISTER %s differs on visit %ld: A f=%ld pc=%08x value=%08x, B f=%ld pc=%08x value=%08x\n",
+                   NAMES[reg], visits, a.f, pa, a.v[reg], b.f, pb, b.v[reg]);
+            return 1;
+        }
+    }
+}
+
 int dp_desync_cyclediff(int argc, char **argv) {
+    unsigned probe_a = 0, probe_b = 0;
+    int reg = -1;
     const char *pa = NULL, *pb = NULL; long lag = 0, ctx = 6, drift_show = 8; int lag_given = 0;
     for (int i = 0; i < argc; i++) {
-        if (!strcmp(argv[i], "--lag") && i + 1 < argc) { lag = atol(argv[++i]); lag_given = 1; }
+        if (!strcmp(argv[i], "--probe")) {
+            char tail;
+            if (i + 2 >= argc || sscanf(argv[i+1], "%8x:%8x%c", &probe_a, &probe_b, &tail) != 2) return 2;
+            i += 2;
+            for (reg = 0; reg < 22 && strcmp(argv[i], NAMES[reg]); reg++) {}
+            if (reg == 22) return 2;
+        }
+        else if (!strcmp(argv[i], "--lag") && i + 1 < argc) { lag = atol(argv[++i]); lag_given = 1; }
         else if (!strcmp(argv[i], "--context") && i + 1 < argc) ctx = atol(argv[++i]);
         else if (!strcmp(argv[i], "--drift") && i + 1 < argc) drift_show = atol(argv[++i]);
         else if (!pa) pa = argv[i]; else if (!pb) pb = argv[i];
     }
-    if (!pa || !pb) { fprintf(stderr, "usage: deepeel desync cyclediff A B [--lag N] [--context K] [--drift K]\n  lockstep from the first line of each (traces started at frame 0); --lag N instead pairs A frame f with B frame f+N; logs from DEEPEEL_SAT_CYCLETRACE / REF_CYCLETRACE\n"); return 2; }
+    if (!pa || !pb || (reg >= 0 && lag_given)) { fprintf(stderr, "usage: deepeel desync cyclediff A B [--lag N | --probe HEX_PC_A:HEX_PC_B REGISTER] [--context K] [--drift K]\n  lockstep from the first line of each (traces started at frame 0); --lag N instead pairs A frame f with B frame f+N; logs from DEEPEEL_SAT_CYCLETRACE / REF_CYCLETRACE\n"); return 2; }
     FILE *fa = fopen(pa, "r"), *fb = fopen(pb, "r");
     if (!fa || !fb) { perror("cyclediff"); return 2; }
+    if (reg >= 0) {
+        int result = probe(fa, fb, probe_a, probe_b, reg);
+        fclose(fa); fclose(fb);
+        return result;
+    }
     static char la[2048], lb[2048]; Ct a, b, ring[64]; long idx = 0, ndrift = 0, tot_a = 0, tot_b = 0, nreg = 0, drift_first = -1;
     int have_a = next(fa, &a, la, sizeof la), have_b = next(fb, &b, lb, sizeof lb);
     if (lag_given) while (have_a && have_b && b.f - lag < a.f) have_b = next(fb, &b, lb, sizeof lb);   // start both on the same frame

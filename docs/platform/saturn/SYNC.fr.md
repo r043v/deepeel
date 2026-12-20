@@ -8553,3 +8553,177 @@ Vérification (observation de l'outil, watch `--diverge-pct 5`, 10 600 trames, r
 - **Profil automatique.** Un film Saturnus 2.2.1 (résolu par TASVideos, en-tête `Core Saturnus` / `emuVersion Version 2.2.1`) reçoit automatiquement `DP_TAS_PAD_SHIFT=1` et `DP_TAS_PAD_SHIFT_FROM=auto` dans `emuprofile.c`. Le décalage démarre à la trame où le vrai BIOS atteint l'entrée IP du disque (`dp_saturn_game_entry_frame`) ; il ne décale donc pas les touches du BIOS (un décalage global cassait la séquence BIOS dès 141). Watch de contrôle 1 600 trames sans variable d'environnement : pas de divergence, écran Sonic Team skippé.
 - **Le « boss passe » de `w97` était un faux négatif.** `ref_latched` restait armé après la divergence de 1 381 et masquait celle du boss ; `w100` forcé montre 8 620 / 8 730 / 8 765 à 79–89 %, et `w102` (décalage appliqué) rediverge à 8 530 (5,57 %).
 - **Comparaison correcte.** Le candidat est en retard d'une trame sur Saturnus : comparer A trame F à B trame F−1, désormais directement avec `deepeel desync A B --lag-b 1`. Avec cet alignement, la WRAM est quasi identique jusqu'à ~1 721 puis la première divergence persistante réapparaît à la trame 1 722 sur `06066f6f..06070c93` (drapeaux de la boucle d'attente déjà vus vers 1 717) ; le coût des lectures RAM n'avait donc pas réglé le boss.
+
+## 2026-12-20 — Horloge SH-2 : lecture BIOS, entrée d'exception, écriture cache directe, pipeline d'interruption
+
+Analyse des traces au cycle (0–12 puis 300, 1715–1716) contre Saturnus 2.2.1 après les correctifs VDP1/cache RAM précédents :
+
+- **Lecture BIOS/miroir non facturée** : dans `read_bus`, les lectures cache-through de la ROM BIOS et du backup RAM ne passaient pas par `cache_read` et ne payaient donc pas le temps de bus de `MemReadRT`. Ajout de `rom_or_backup(addr)` à la condition de cache-through ; le coût explicite du backup déjà présent est neutralisé quand `bus_cache` est actif. Les premières divergences de la trame 0 (dont la lecture littérale BIOS `0x20000384`) disparaissent.
+- **Écriture directe du cache (région 3)** : `MemWriteRT` fait un `timestamp++` supplémentaire avant de fixer `MA_until = timestamp + 1` ; `direct_cache_write` l'ajoute maintenant (`extra_cycles += 1`).
+- **Entrée d'exception** : l'entrée d'interruption Saturnus coûte 2 états, empile SR et PC avec les incréments de timestamp, lit le vecteur puis exécute `Branch<false>` (deux FetchIF avec la règle de parité bit 1 sur `MA_until`). Implémenté dans `sh2_exception_entry` et utilisé par IRQ/NMI ; les coûts d'entrée (8 ticks + attentes éventuelles) et l'ordre des écritures pile/vecteur suivent le modèle de référence. L'entrée d'exception reste à porter aussi sur le chemin address-error (`addr_err_pending`, encore à 5 fixes).
+- **Latence du pipeline d'interruption** : Saturnus capture `EPending` dans `Pipe_ID` lors du `DoIDIF` de l'instruction précédente ; une interruption devenue disponible après cette capture laisse donc exécuter une instruction de plus avant la prise. Ajout d'un bit `irq_pipe` par côté SH-2 (sérialisé/swappé avec `irq_hold`) : la décision de prendre l'IRQ utilise `irq_pipe`, la capture normale se fait au début de l'instruction (ou masquée pour les opcodes `INTDIS`), `RTE` capture après restauration du SR et les branches/chaînes propagent le bit. `chain()` s'arrête si `irq_pipe` est armé. La trace de la trame 300 montre désormais l'exception à la même instruction que Saturnus (auparavant une instruction trop tôt) ; les trames 0–10 (≈1,54 M d'instructions canoniques) restent identiques hors VBR.
+- **Limite restante du modèle de trace** : la trame 1715 montre encore un écart d'ordonnancement autour de l'IRQ VBlank-out (`0x41`) et des marqueurs `0x606c05c` malgré 66/66 états de marqueurs égaux. L'écart de coût cumulé d'une trame est faible (quelques dizaines de ticks) mais la phase du programme dans la trame dérive de ~1,9 k cycles à 1715. L'écart de phase des fenêtres de trace (`state.frame` incrémenté au wrap vidéo côté nous, `ref_current_frame` au retour de `FrameAdvance` côté Saturnus) et le rebasage des timestamps Saturnus à chaque FrameAdvance compliquent la comparaison directe ; ne pas confondre le décalage de phase de fenêtre avec un écart de coût par instruction.
+- **Piste testée et écartée pour l'instant** : reproduire le rebasage Saturnus (`ref_epoch = max(CPU, bus)` aux retours FrameAdvance) et faire les arrondis `(t+4)&~3` / `(MA+11)&~1` dans ce repère local. L'idée reproduit les premières trames mais dérive encore d'un cycle vers la trame 9 (les retours de `FrameAdvance`/`end_ts` de Saturnus varient de quelques cycles selon l'overshoot d'instruction et les changements de mode VDP). Non conservé dans m0boy.
+- **Validation du boss** : capture DSY complète fraîche `cand_pipe_9105.dsy` (`DP_TAS_PAD_SHIFT=0`, BIOS US 1.00a, `DEEPEEL_SAT_CART=backup`) comparée à `watch_saturn.satref.dsy` avec `--lag-b 1` : les différences persistantes restent `+c8f94/c9068` depuis 705 (lecture FRC), `+ffc77/ffc6f` vers 1496, `+66f6f..73/66fc7/66fcf` depuis ~8369. Le compteur de coups du boss diffère toujours (premier écart d'écriture ~8489) : ces correctifs d'horloge SH-2 sont nécessaires mais ne suffisent pas à éliminer la désynchronisation du boss. Les octets `+662c4` et la zone `06066fc4` restent les premiers témoins de phase à instruire ; la piste prioritaire est la dérive de phase CPU/évènements de ~1,9 k cycles et/ou l'écart de lecture FRC à 705.
+
+## 2026-12-20 — Bilan détaillé de l’enquête horloge SH-2, preuves et pistes restantes
+
+### État du dépôt au moment de ce bilan
+
+- `m0boy` : **modifications non commitées**, uniquement
+  - `targets/saturn/runtime/sh2.c` (+90/−23 environ) ;
+  - `targets/saturn/runtime/saturn.h` (+2 : `irq_pipe` par côté SH-2).
+- `memscan` : la présente documentation est ajoutée à `docs/platform/saturn/SYNC.fr.md` ; les travaux non liés (GPT) dans `src/`, `tests/`, etc. n’ont pas été touchés.
+- Aucun commit n’a été fait dans `m0boy` : la validation complète du boss **échoue encore**.
+- Le binaire `/run/media/m/Windows/deepeel-data/build-head/deepeel` a été reconstruit avec ces modifications. La build de tests propre n’a pas été refaite (`build-head` est configuré sans tests) ; `build-head` compile sans erreur.
+
+### Correctifs réellement présents dans `sh2.c` à la fin de l’enquête
+
+1. **INTDIS / transferts de registres** :
+   - `OPF_INTDIS` est calculé par `sh2_is_intdis` et posé pour STC/STS/LDC/LDS et formes `.L` ;
+   - `irq_hold` n’est plus utilisé pour retarder les IRQ (le champ reste dans les structures pour compatibilité de format, mais le pipeline utilise `irq_pipe`) ;
+   - `sh2_is_dly_special` couvre les mêmes opcodes sauf `LDS.L` (`0x4006`) ;
+   - `LDC.L` reçoit `+2` cycles (`timestamp++` avant et après `MemRead`), `STC.L` `+1` après `MemWrite` ;
+   - le masquage de `dly_adjust` et le calcul de cycles natifs/interprétés utilisent le bon champ.
+2. **Lecture BIOS / backup en cache-through** :
+   - dans `read_bus`, la condition de `cache_read` inclut `rom_or_backup(addr)` pour que les lectures BIOS et backup via miroir non cachée paient le temps de bus de `MemReadRT` ;
+   - l’ancien coût explicite backup (`width==4 ? 16 : 8`) est conditionné à `!s->bus_cache` pour éviter le double paiement.
+3. **Écriture cache directe région 3** :
+   - `direct_cache_write` ajoute `extra_cycles += 1` pour le `timestamp++` supplémentaire de `MemWriteRT` cas 3, en plus de `at += 1` avant `MA_until`.
+4. **Entrée d’exception IRQ/NMI** :
+   - `sh2_exception_entry` émule l’entrée Saturnus : `base` = horloge CPU courante, `extra_cycles` = 1 avant le push SR, 2 avant le push PC, 4 avant la lecture du vecteur, puis `ts = base + 6` et deux FetchIF simulés avec la règle de parité `MA_until` (saut de l’attente si `fetch_pc & 2`) ;
+   - le coût retourné inclut l’attente de fetch ; `saturn_flush`/`saturn_devices_tick` est appelé avec ce coût ;
+   - `c->sr` est mis à jour avant le calcul du `irq_pipe` suivant.
+   - **Reste non fait** : le chemin adresse (`addr_err_pending`) utilise encore un coût fixe `5` et n’a pas été porté sur `sh2_exception_entry` (entrée d’exception différente, vector 9).
+5. **Pipeline d’interruption** :
+   - nouveau bit `irq_pipe` par côté SH-2 (`SaturnState` et `SaturnSh2Side`), échangé dans `swap_side` ;
+   - dans `step_body` non chaîné, `ready_start` capture `saturn_irq_ready` au début de l’instruction si `irq_possible`, et arme `next_pipe` ; la décision de prendre l’IRQ au début de l’instruction suivante lit `s->state.irq_pipe`, pas l’état frais ;
+   - les opcodes `OPF_INTDIS` forcent `next_pipe = 0` (masquage d’une instruction, comportement `PART_OP_INTDIS/IntPreventNext`) ;
+   - `RTE` capture après restauration du SR ; les slots de délai propagent le masquage `OPF_INTDIS` ;
+   - `chain()` / `chainable()` s’arrêtent si `irq_pipe` est armé ;
+   - après prise d’IRQ, `irq_pipe` est recalculé avec `saturn_irq_ready` après `saturn_irq_ack` et mise à jour de SR.
+
+### Traces et validations précises effectuées
+
+- **Trame 0 seule, puis trames 0–10** :
+  - trace candidate `trace0/o4.ct` puis `trace0/p10.ct` (11 trames) contre `trace0/r11.ct` (Saturnus trames 1–11) ;
+  - avec `canon_trace.py` (décodage ROM BIOS, fusion des slots de délai, `pc_ref − 4`), **1 539 088 entrées canoniques** identiques en PC/coût/état hors VBR ;
+  - les premières corrections d’exception/cache directe ont fait disparaître la divergence `0x200003ba` (coût écriture cache directe 1→2) et `0x200003bc` (3→2).
+- **Trame 300** :
+  - avant pipeline, la première divergence était une prise d’IRQ une instruction trop tôt (`0x20011254` vs `0x20011256`) ;
+  - avec `irq_pipe`, la prise d’IRQ tombe à la **même instruction** que Saturnus ;
+  - la trace `trace300/o9.ct` reste ensuite très proche (coûts d’entrée d’exception 8 ticks, handler `0x6000846`), avec de petits écarts d’attente de fetch (`0x6000848` 4 vs 3, `0x6000900` 7 vs 5) liés à l’état `MA_until` et à la phase d’horloge frame-locale.
+- **Trame 1715/1716** :
+  - `trace_fix3_1716/o9.ct` (avec pipeline) contre `rally-watch/n49/ct1716/r.ct` :
+    - marqueurs `0x606c05c` : 66 chez nous, 66 chez Saturnus, **66/66 états égaux** ;
+    - 6 intervalles de marqueurs diffèrent encore par le coût/le nombre d’instructions ;
+    - premier écart de séquence dans l’intervalle 2 à `0x60682a8` : chez nous `d=1`, chez Saturnus `d=8` (entrée d’exception) ;
+    - le PC `0x60682a8` correspond à `LDS.L @r15+,pr` (opcode INTDIS) ; Saturnus y prend l’IRQ VBlank-out `0x41` déjà en attente, nous ne l’avons pas encore (debug : `pending=0x84` sans bit 1, `scu_isource=0`), puis nous la prenons plus loin (`0x606f064` dans la trace o9, coût cumulé +~1 400 cycles dans le parcours).
+- **Debug IRQ sur la trame 1715** :
+  - à `0x60682a0..0x60682ae`, `irq_pipe=0`, `irq_possible=0`, `saturn_irq_ready=-1`, `irq_pending=0x84`, `scu_isource=0`, `ims=0xffffd7fc`, SR passe de `0x1f1` à `0x101` après `LDC r0,SR` à `0x60682a4`, puis `0x1f1` après RTE/retour.
+  - Le vecteur `0x41` est SCU source 1 (VBlank-out) ; `0x4d` fin de dessin VDP1, `0x40` VBlank-in.
+- **SCULOG Saturnus** (run référence 1717 trames, `REF_SCULOG=1`) :
+  - source 1 (`w=1`) assertée à `t=14560` (et suivants 14561/14564 selon frames) dans le repère temporel Saturnus local ;
+  - source 0 (`w=0`) assertée à `t≈424060` ;
+  - source 2 (HBlank) toutes les lignes (≈1 708/1 820 ticks) ;
+  - le modèle candidat `saturn_devices.c` déclenche bien source 1 à `out_lines*line` (8 lignes = 14 560 ticks en 320/352 point, VRes correspondant) et source 0 à `vblank_line*line`, donc les **phases locales** des sources concordent avec SCULOG.
+- **Écart de fenêtres de trace / phase programme** :
+  - la fenêtre `DEEPEEL_SAT_CYCLETRACE=1715:1715` commence à `pc=0x606837e` (frame candidate), la fenêtre Saturnus 1716 à `pc=0x606b144` ;
+  - au marqueur 2, coût cumulé depuis le début de fenêtre : candidat 12 007 ticks, Saturnus 13 876 ticks → **écart de phase programme ≈1 869 cycles** ; ce n’est pas un écart de coût par instruction mais une rotation de phase dans la trame ;
+  - la source VBlank-out tombe dans le repère Saturnus à 14 560 ticks (après son origine de fenêtre) ; dans le repère candidat, la même source arrive à 14 560 ticks après le wrap `video_phase`, mais le programme candidat y est à un autre endroit (capture au PC `0x606f064` au lieu de `0x60682a8`), ce qui explique la prise d’IRQ à un PC différent.
+- **Évènements IRQ/DMA frames 1701–1718 (logs existants)** :
+  - ex. vecteur `0x41` : candidat f1715 t=806 696 969 pc `0x606fd0e` (ancien log o6) ; Saturnus f1716 t=806 667 256 pc `0x60682a8` ; écart absolu ≈29 713 ticks, cohérent avec l’offset d’horloge global (~30 000 ticks à cette époque dans nos runs) mais le PC diffère à cause de la phase programme ;
+  - délai `0x41→0x4d` : candidat 152 220 ticks contre Saturnus 152 667 f1716 (écart 447) ; docs précédentes avaient mesuré 149 303 vs 152 667 sur un autre run/paire de trames (écart 3 364) ;
+  - les sommes de coûts des listes VDP1 restent égales ; le problème n’est pas le coût VDP1 mais la phase du CPU/des interruptions.
+
+### Capture DSY complète fraîche
+
+- Fichier : `/run/media/m/Windows/deepeel-data/cand_pipe_9105.dsy` (218 Mo, 9105 trames, `--dsy-no-image`, `DP_TAS_PAD_SHIFT=0`, `DP_TAS_PAD_SHIFT_FROM=auto`, `DEEPEEL_SAT_CART=backup`, BIOS US 1.00a).
+- Comparaison : `deepeel desync cand_pipe_9105.dsy .../w102/watch_saturn.satref.dsy --domain wram --lag-b 1 --persist 200 --until 8600 --ignore wram:0x1d00-0x2000 --ignore wram:0xdc000-0xec000`.
+- Résultat persistant (identique au fond aux captures précédentes) :
+  - `since f705  +c8f94..c8f95` (2 octets) ;
+  - `since f705  +c9068..c9069` (2 octets) ;
+  - `since f1496 +ffc77` ; `since f1498 +ffc6f` ;
+  - `since f8195 +ffedb` ; `since f8218 +ffeda` (nouveaux octets selon run/timing) ;
+  - `since f8369 +66f6f..66f73` (2 octets) ; `+66fc7` ; `since f8372 +66fcf`.
+- Diffs ponctuels :
+  - f1721 : ~6 207 octets (dont `+2002..+2223` 537 octets, `+662c4..cf` 2 octets, etc.) ; f1722 : ~1 095 octets (`+c69a..c6f7`, `+cd54..ce27`, …) ;
+  - f8489 : 21 octets persistants à ce point (`+662c4` 1 octet, `+66f6f..73` 2 octets) ;
+  - f8490 : 566 octets (`+c69a..c727`, `+cd62..cd7c`, `+cd95..cdad`, …) ;
+  - f8600 : ~4 926 octets.
+- Le compteur de coups du boss (`060d145e`) et l’état associé divergent toujours à partir de ~8489 ; la séquence de défaite/timeline n’est pas déclenchée côté nous.
+- Conclusion : les correctifs SH-2 (pipeline IRQ/exception/cache/BIOS) sont nécessaires et améliorent l’alignement fin (trame 0–10, placement d’IRQ trame 300), mais **ne suffisent pas** à éliminer la désynchronisation du boss.
+
+### Pistes et hypothèses examinées
+
+1. **Rebasage des timestamps Saturnus (testé, retiré)** :
+   - Saturnus remet ses timestamps CPU/bus/périphériques à zéro à chaque retour de `FrameAdvance` via `RebaseTS(end_ts)` / `SH7095_mem_timestamp -= end_ts` / `AdjustTS(-end_ts)` ; `end_ts = max(CPU.timestamp, SH7095_mem_timestamp)` inclut l’overshoot d’instruction au franchissement de l’évènement de sortie de trame (ML exit).
+   - Les arrondis `SH7095_mem_timestamp = (mem + 4) & ~3` (écriture WRAM haute) et `MA_until = (MA + 11) & ~1` (FRT/WDT $FE00–$FE1F) dépendent donc de la phase locale modulo 4/2, pas de l’horloge absolue candidate.
+   - Implémentation temporaire : champs `ref_epoch`, `ref_next_exit` dans `SaturnState` ; `sat_round4`, `sat_round2_plus11`, `ref_epoch_update` dans `sh2.c` ; `saturn_ref_exit_phase` dans `saturn_devices.c` (calcul de `VCounter == VTimings[PAL][VRes][VPHASE_TOP_BLANKING] - 1` au HSYNC, `hsync = 347/375 *4`, lignes VRes/PAL) ; mise à jour sur `eff=max(CPU,bus_until)` aux fins d’instruction.
+   - Résultat : trame 11 toujours en écart ; les époques de rebasage candidate valaient 433 481, 882 685, 1 331 889, …, 4 027 108, 4 476 312, 4 925 516 alors que les sommes `end_ts` Saturnus attendues (reflog `REF_FRLOG/REF_CYCLES`) donnent … 4 027 107, 4 476 311, 4 925 515 : **dérive de +1 cycle** à partir de la 9e sortie (probablement overshoot/arrondi et changements de mode VDP dans `end_ts` Saturnus). L’essai n’a pas été conservé ; le code a été restauré à l’état « pipeline seul ».
+2. **Écart de phase fenêtre de trace vs écart réel** :
+   - les marqueurs de boucle `0x606c05c` peuvent coïncider en état alors que les fenêtres de trace commencent à des phases différentes (wrap `state.frame` candidat vs `ML exit` Saturnus) ; les différences d’intervalles autour d’IRQ/VDP1 peuvent donc être amplifiées par le choix de fenêtre. Il faut ancrer les comparaisons sur un évènement commun (IRQ/DMA/VBlank) et non sur la première ligne de la fenêtre.
+3. **FRC et phase du jeu** :
+   - les octets `060c8f94/060c9068` divergent dès la trame 705 (valeurs FRC différentes, 0x02b3 vs 0xf686 dans un run antérieur) ; le modèle FRT est cohérent mais le jeu lit le FRC à un instant logique/une phase différente ;
+   - ces lectures alimentent des compteurs/randomisation d’objets ; la divergence de phase des boucles d’attente (`06066fc4`) à 1717, les choix de listes VDP1 à 1707+, puis le compteur de coups du boss en découlent chronologiquement.
+4. **IRQ/VDP1** :
+   - les coûts de rendu VDP1 sont égaux ; le délai VBlank-out→fin de dessin diverge par la phase d’exécution CPU/IRQ, pas par le coût de la liste ;
+   - `vdp1_event` reçoit maintenant l’attente planifiée exacte (correctif précédent `1b95795`) et le walk VDP1 est identique.
+5. **Pistes non encore traitées** :
+   - porter l’entrée d’exception adresse (vector 9) sur `sh2_exception_entry` (coût actuel fixe 5) ;
+   - reproduire exactement les rebasages/overshoots Saturnus (`FrameAdvance`/`end_ts`, `RebaseTS`, `AdjustTS`) sans dériver d’un cycle ; c’est la piste la plus directly liée à l’écart de phase observé ;
+   - vérifier la prise des IRQ SCU latching (`scu_isource`) autour de 1715–1716 : Saturnus avait `0x41` en attente à `0x60682a8`, nous non ; comprendre si cela vient de la source (assertion SCU à t14560) ou d’un acquittement/clear IST antérieur ;
+   - comparer les écritures `memw` de `06066fc4` et le compteur de boucle à l’identique en ancrant les deux traces sur l’IRQ `0x40` ou `0x41` ;
+   - remonter la lecture FRC trame 705 : vérifier la remise à zéro FRT et l’instant exact de lecture des deux côtés (fait déjà partiellement avant ce run, mais la phase a changé depuis les correctifs cache/BIOS) ;
+   - rejouer un watch complet après correction de phase, avec capture DSY fraîche, avant de commiter m0boy.
+
+## 2026-12-20 — NiGHTS 3810M, fin de lecture CD et défaite du boss
+
+### Diagnostic et expérience causale
+
+Film TASVideos 3810M, jeu 2080, BizHawk 2.2.1, 69 997 trames vérifiées avec `deepeel tasdb emu`. BIOS US 1.00a, cartouche backup. Observations de rejeu sur cette machine. Les modifications SH-2 non commitées décrites plus haut restent présentes et inchangées.
+
+- Les comparaisons de WRAM à trames **égales**, sans `--lag-b`, montrent les mêmes compteurs en `060ffc00..0f` à 8488. Les palettes `060ca240/ca600/ca800` sont remplacées une trame plus tôt dans la référence. Les coordonnées se rejoignent vers 8510. La pile conserve cependant le décalage de la boucle principale. Le jeu initialise explicitement `r7` à 20 (`e714` à `0602ec1c`) et le décrémente à `0602ec24` après chaque appel. À 8494 la référence attend déjà dans `06004bde`, le candidat y arrive à 8495.
+- Avec les traces initiales A 8511–8514 et B 8512–8515, `deepeel desync cyclediff A.ct B.ct --probe 0602ec24:0602ec28 r7` donne 3 contre 2 au premier passage. Avec A 8487–8490 et B 8488–8491, `--probe 0603048a:0603048e r0` donne au troisième passage `04db0000` contre `01000000`. Le second PC tient compte du pipeline de Saturnus.
+- Le pointeur de décompression `060671c8` situe le changement de phase. À 8369 le candidat est en avance de 526 octets. À 8375 il est encore à `00200000` contre `00201ba4` pour la référence. À 8482 il atteint `00299e5c` contre `0029aa94`. Les différences liées au FRC à 705 ne suffisent donc pas à expliquer le combat.
+- Le journal DSY `cdlog` montre le Play `1080 062a 0080 0001`. Le premier secteur livré termine la lecture. Le modèle précédent attendait deux périodes d’inactivité de 187 065 horloges CD avant PEND. Dans `cdb.cpp` de Saturnus, le lecteur relit le secteur de fin, réarme le rapport court à chaque tour et signale la fin au troisième rapport. Deux rapports successifs sont séparés de 75 264 horloges CD en double vitesse. Le prochain Play `1080 0640 0080 0094` part à la trame DSY 8370 après correction, contre 8371 avant.
+- Contre-épreuve avec une sauvegarde temporaire du candidat **avant correction**, prise avant la trame 8361. Modifier seulement le traitement CD à partir de cette sauvegarde rétablit les trois coups et la défaite au bon moment. La livraison se produit au tick 3 991 619 743, BUSY à 3 991 664 670 et PEND à 3 992 046 491 dans cet essai. Aucun recalage du SH-2, du FRC ou du film pendant le combat.
+
+### Portée du correctif
+
+Dans `m0boy/targets/saturn/runtime/saturn_cd.c`, le chemin Saturnus d’une lecture de données terminée dès la sortie du seek, lecteur en rotation, arme BUSY au premier rapport et PEND au bout de 17 712 horloges CD puis deux périodes de secteur. Les deux échéances partent de la livraison. Le code sépare le dépassement du seek et compte aussi le pas qui franchit BUSY. Le bit de suivi de fin de lecture est distinct du bit EFLS. Aucun numéro de trame, FAD particulier ou identifiant de jeu dans le correctif.
+
+Le chemin des flux de plusieurs secteurs conserve son ancien modèle. Étendre directement le changement à tous les flux a perturbé le passage du titre dans les essais. Les écarts de phase résiduels et le modèle des flux longs restent à étudier. Les quatre attentes périmées du test CD ont été réexaminées (horloge selon le mode vidéo, EHST différé, stabilisation minimale et produit 32 bits de Saturnus). Le test vérifie la même échéance PEND en un bloc, par petits pas et en dépassant le seek.
+
+### Reprise courte et validation finale
+
+Les deux captures DSY4 partent du BIOS et vont à 10 300 trames sur le code corrigé, sans modification des entrées en cours de combat. Les numéros ci-dessous sont ceux des enregistrements DSY, en base 1. La référence longue est `rally-watch/n49/w97/watch_saturn.satref.dsy`. Le verdict est tiré des données du jeu, indépendamment du verrou d’alerte du watch.
+
+| Événement | Saturnus | `DP_TAS_PAD_SHIFT=0` | Profil automatique |
+|---|---:|---:|---:|
+| Tâche 060c0334 | 8515 | 8515 | 8516 |
+| Coups restants 2 | 8607 | 8607 | 8608 |
+| Coups restants 1 | 8690 | 8690 | 8691 |
+| Coups restants 0 | 8752 | 8752 | 8753 |
+| Défaite 060c0934 | 8784 | 8784 | 8785 |
+| Bit 0 de 060ffe55 | 8991 | 8991 | 8992 |
+
+Retrouver l’objet par le pointeur de tâche à +0x0c et lire son compteur à +0x1e. Base `060d1440` chez Saturnus et sans décalage, `060d0b40` avec le profil automatique. L’ancien diagnostic à adresse fixe est donc insuffisant. Pour l’appariement exact de ce film utiliser `DP_TAS_PAD_SHIFT=0`, sans `--lag-b`. Le profil global BizHawk 2.2.1 reste inchangé.
+
+Exemple depuis la racine, avec le chemin du disque CUE, du BIOS US et de la référence longue dans les variables correspondantes, après résolution de la publication par TASVideos.
+
+```sh
+export DEEPEEL_TASDB="$PWD/build/tasdb"
+DEEPEEL_SAT_CART=backup DP_TAS_PAD_SHIFT=0 DP_TAS_PAD_SHIFT_FROM=auto \
+  build/deepeel saturn explore "$CUE" --bios "$BIOS" \
+  --tas build/tasdb/movies/2080/3810M/*.bk2 --dsy /tmp/obi0.dsy \
+  --dsy-frames 10300 --dsy-no-image
+build/deepeel desync /tmp/obi0.dsy "$REF" --domain wram --from 8515 \
+  --ignore wram:0-0xd145e --ignore wram:0xd145f-0x100000 --ranges
+```
+
+Tests ciblés dans `build` réussis (5/5) — `desync_tracecmp`, `saturn_cd_commands`, `saturn_cd_exec_from_disc`, `saturn_cd`, `saturn_mode2`. Dans m0boy, le travail SH-2 est isolé dans `b22d6a8` et le correctif CD dans `d3db72f`.
+
+Comparaison `desync` sans décalage sur les plages isolées. Compteur `+d145e` identique sur les 1 786 trames 8515–10300. Tâche de la chronologie `+d264c..4f` et octet `+ffe55` identiques de 8784 à 10300. La tâche en `+d144c` diffère à 10157, après le combat. Les registres VDP2 `+110..11f` sont identiques de 9780 à 10124, fondu blanc compris. Un écart réapparaît à 10125 sur `+113`. La synchronisation de la suite du film reste à vérifier.
+
+**Watch final terminé sur 10 300 trames** avec `build-nolto/deepeel desync run --watch`, Saturnus 2.2.1, `DP_TAS_PAD_SHIFT=0`, `DEEPEEL_DIVERGE_RELATCH=1`, seuil 5 %. Aucune alerte pendant le combat ni le fondu. Première et unique alerte à **10127**, 13,86 % (10 926 / 78 848 pixels). L’appariement vidéo dynamique du watch reste actif. Bundle de reprise dans `output/nights/output/flight/saturn-20261220-212819-9/diverge-f10127` (5 états, 16 trames DSY4). Journal et synthèses dans `output/nights/obi/`. Prochaine enquête à partir du registre VDP2 `+113` à 10125.
