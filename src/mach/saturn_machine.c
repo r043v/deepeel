@@ -724,7 +724,8 @@ static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
 {
     DpSaturn *s = user;
     if (!s->video) return 0;
-    if (saturn_vulkan_draw_vdp1(s->video, vram, buffer, s->runtime.state.vdp1_regs[3] & 0x10)) return 1;
+    if (saturn_vulkan_draw_vdp1(s->video, vram, buffer, s->runtime.state.vdp1_regs[3] & 0x10,
+                                s->runtime.state.framebuffer[buffer])) return 1;
     s->runtime.draw_vdp1 = NULL;
     fprintf(stderr, "Saturn VDP1: Vulkan draw failed, using software\n");
     return 0;
@@ -732,6 +733,16 @@ static int saturn_draw_vdp1(void *user, const uint8_t *vram, unsigned buffer)
 static void saturn_access_vdp1(void *user, unsigned buffer, SaturnVdp1Access access)
 {
     DpSaturn *s = user;
+    if (s->video && access == SATURN_VDP1_ERASE) {
+        // The runtime is about to run the automatic erase on this buffer (the exchange path): replay the
+        // same window on the GPU slot.  Same latched parameters, same EWDR fill word, same do-while row quirk.
+        const unsigned rot8 = s->runtime.state.vdp1_erase_rot8;
+        const unsigned ewlr = s->runtime.state.vdp1_erase_ewlr, ewrr = s->runtime.state.vdp1_erase_ewrr;
+        const unsigned x_start = ((ewlr >> 9) & 0x3fu) << 3, x_bound = ((ewrr >> 9) & 0x7fu) << 3;
+        saturn_vulkan_erase_vdp1(s->video, buffer, ewlr & 0x1ffu, ewrr & 0x1ffu,
+                                 x_start, x_start >= x_bound ? x_start + 8 : x_bound, rot8,
+                                 (unsigned)s->runtime.state.vdp1_regs[6] << 8 | s->runtime.state.vdp1_regs[7]);
+    }
     if (s->video && !saturn_vulkan_access_vdp1(s->video, buffer,
                                                s->runtime.state.framebuffer[buffer], access))
         fprintf(stderr, "Saturn VDP1: Vulkan framebuffer readback failed\n");

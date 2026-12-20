@@ -42,7 +42,7 @@ static uint32_t g32(const Saturn *s, uint32_t a)
 
 static int call(Saturn *s, uint32_t pc, uint32_t r4, uint32_t r5, uint32_t r6)
 {
-    SaturnCpu *c = &s->state.cpu;
+    SaturnCpu *c = &DP_SAT_CPU_M(&s->state);
     c->pc = pc;
     c->pr = 0x06008000;
     c->r[4] = r4; c->r[5] = r5; c->r[6] = r6;
@@ -127,13 +127,13 @@ static void test_all_profiles_boot(void)
         saturn_reset(&s, image.entry, image.stack);
         CHECK(saturn_hle_boot(&s, &image, id));
         CHECK(saturn_hle_valid_state(&s) && saturn_hle_inventory_gaps(&s) == 0);
-        CHECK(saturn_step(&s) && s.state.cpu.r[0] == 42);
+        CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).r[0] == 42);
         if (id == SATURN_BIOS_JP_100 || id == SATURN_BIOS_JP_101) {
             CHECK(saturn_hle_service_at(&s, 0x00002806) && saturn_hle_service_at(&s, 0x00002898) &&
                   saturn_hle_service_at(&s, 0x00001c40) && saturn_hle_service_at(&s, 0x00002924) &&
                   saturn_hle_service_at(&s, 0x000026a8) && saturn_hle_service_at(&s, 0x0000284a) &&
                   saturn_hle_service_at(&s, 0x00001da0));
-            CHECK(call(&s, 0x00002806, 0, 0, 0) && s.state.cpu.r[0] == 0);
+            CHECK(call(&s, 0x00002806, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
         }
     }
     // Disc area selection: J -> JP, E -> EU, U -> US.
@@ -173,9 +173,9 @@ static void test_boot_services(void)
     CHECK((saturn_peek(&s, 0x06000c00) << 24 | saturn_peek(&s, 0x06000c01) << 16 |
            saturn_peek(&s, 0x06000c02) << 8 | saturn_peek(&s, 0x06000c03)) == 0x53454741u);
     CHECK(g32(&s, 0x06004000) == 0xe05a000bu);          // first ISO root file loaded
-    CHECK(s.state.cpu.pc == 0x06002e00 && s.state.cpu.vbr == 0x06000000 && s.state.cpu.sr == 0);
-    CHECK(s.state.cpu.r[15] == 0x06002000);
-    CHECK(s.state.cpu.r[0] == 0 && saturn_step(&s) && s.state.cpu.r[0] == 42);
+    CHECK(DP_SAT_CPU_M(&s.state).pc == 0x06002e00 && DP_SAT_CPU_M(&s.state).vbr == 0x06000000 && DP_SAT_CPU_M(&s.state).sr == 0);
+    CHECK(DP_SAT_CPU_M(&s.state).r[15] == 0x06002000);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 0 && saturn_step(&s) && DP_SAT_CPU_M(&s.state).r[0] == 42);
     CHECK(saturn_hle_inventory_gaps(&s) == 0);
     // Generated sound-driver hand-off: valid 68000 vectors, program-area loop,
     // system interface table and active sound CPU.
@@ -232,21 +232,21 @@ static void test_boot_services(void)
     // SYS_GETUINT / SYS_SETUINT use the SCU handler table at $06000900+vector*4.
     CHECK(call(&s, 0x06000794, 64, 0, 0) && g32(&s, 0x06000a00) == 0x0600083cu);
     CHECK(call(&s, 0x06000794, 64, 0x06007020, 0) && g32(&s, 0x06000a00) == 0x06007020u);
-    CHECK(call(&s, 0x0600077c, 64, 0, 0) && s.state.cpu.r[0] == 0x06007020u);
+    CHECK(call(&s, 0x0600077c, 64, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0x06007020u);
     // SYS_GETSINT / SYS_SETSINT use the current VBR table; $100 selects the slave table from the master.
     p32(&s, 0x06000100, 0x06007000);
-    CHECK(call(&s, 0x06000774, 64, 0, 0) && s.state.cpu.r[0] == 0x06007000);
+    CHECK(call(&s, 0x06000774, 64, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0x06007000);
     CHECK(call(&s, 0x06000784, 0x4b, 0, 0) && g32(&s, 0x0600012c) == 0x0600087c);
     CHECK(call(&s, 0x06000784, 70, 0x06007010, 0) && g32(&s, 0x06000118) == 0x06007010);
     CHECK(call(&s, 0x06000784, 0x100 + 64, 0, 0) && g32(&s, 0x06000500) == 0x06000840u);
-    CHECK(call(&s, 0x06000774, 0x100 + 64, 0, 0) && s.state.cpu.r[0] == 0x06000840u);
+    CHECK(call(&s, 0x06000774, 0x100 + 64, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0x06000840u);
     CHECK(call(&s, 0x06000784, 0x100 + 64, 0x06007100, 0) && g32(&s, 0x06000500) == 0x06007100);
     CHECK(call(&s, 0x06000784, 0x100 + 64, 0, 0) && g32(&s, 0x06000500) == 0x06000840u);
 
     // SYS_TASSEM / SYS_CLRSEM.
     CHECK(call(&s, 0x060007fe, 0x20, 0, 0) && saturn_peek(&s, 0x06000b20) == 0);
-    CHECK(call(&s, 0x060007f0, 0x20, 0, 0) && s.state.cpu.r[0] == 1 && saturn_peek(&s, 0x06000b20) == 0x80);
-    CHECK(call(&s, 0x060007f0, 0x20, 0, 0) && s.state.cpu.r[0] == 0);
+    CHECK(call(&s, 0x060007f0, 0x20, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 1 && saturn_peek(&s, 0x06000b20) == 0x80);
+    CHECK(call(&s, 0x060007f0, 0x20, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
     CHECK(call(&s, 0x060007fe, 0x20, 0, 0) && saturn_peek(&s, 0x06000b20) == 0);
 
     // SYS_SETSCUIM / SYS_CHGSCUIM / SYS_GETSCUIM: shadow, IMS, IST and AIACK.
@@ -256,7 +256,7 @@ static void test_boot_services(void)
     CHECK(call(&s, 0x060007c0, 0xffffff00u, 0x12, 0));
     CHECK(g32(&s, 0x06000348) == 0xffffff12u && g32(&s, 0x25fe00a0) == 0xffffff12u);
     CHECK(g32(&s, 0x25fe00a4) == 0xffffff12u && g32(&s, 0x25fe00a8) == 0);
-    CHECK(call(&s, 0x060007a8, 0, 0, 0) && s.state.cpu.r[0] == 0xffffff12u);
+    CHECK(call(&s, 0x060007a8, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffff12u);
     CHECK(call(&s, 0x060007b0, 0x00007fffu, 0, 0) && g32(&s, 0x06000348) == 0x00007fffu);
     CHECK(g32(&s, 0x25fe00a4) == 0x00007f12u && g32(&s, 0x25fe00a8) == 1);
     p32(&s, 0x06000348, 0xffffffff);
@@ -264,7 +264,7 @@ static void test_boot_services(void)
     CHECK(g32(&s, 0x06000348) == 0x0000ffffu && g32(&s, 0x25fe00a4) == 0x00007f12u);
     {
         /* the service restores the caller's SR while serialising the writes */
-        SaturnCpu *c = &s.state.cpu;
+        SaturnCpu *c = &DP_SAT_CPU_M(&s.state);
         c->pc = 0x060007b0; c->pr = 0x06008000; c->r[4] = 0xffffff00u; c->sr = 0x00000010u;
         CHECK(saturn_step(&s) && c->pc == c->pr && c->sr == 0x00000010u);
     }
@@ -272,10 +272,10 @@ static void test_boot_services(void)
     // Fill/copy helpers (R4=dst, R5=count/val, R6=val/count).
     CHECK(call(&s, 0x000002ac, 0x06005000, 16, 0x5a));
     for (unsigned i = 0; i < 16; i++) CHECK(saturn_peek(&s, 0x06005000 + i) == 0x5a);
-    CHECK(s.state.cpu.r[0] == 0x06005010u);
+    CHECK(DP_SAT_CPU_M(&s.state).r[0] == 0x06005010u);
     CHECK(call(&s, 0x000002bc, 0x06005100, 0x06005000, 16));
     for (unsigned i = 0; i < 16; i++) CHECK(saturn_peek(&s, 0x06005100 + i) == 0x5a);
-    CHECK(call(&s, 0x000002bc, 0x06005100, 0x00000001, 16) && s.state.cpu.r[0] == 0); // rejected pointer
+    CHECK(call(&s, 0x000002bc, 0x06005100, 0x00000001, 16) && DP_SAT_CPU_M(&s.state).r[0] == 0); // rejected pointer
 
     // CHGUIPR copies 32 words into the mask table; IST clear clears SCU IST and work slot.
     for (unsigned i = 0; i < 32; i++) p32(&s, 0x06006000 + i * 4, i * 0x101u);
@@ -289,14 +289,14 @@ static void test_boot_services(void)
     CHECK(g32(&s, 0x06000328) == 0x000004c8u);
     CHECK(call(&s, g32(&s, 0x06000328), 1, 0, 0) && g32(&s, 0x06000324) == 1 && !s.state.slave_on);
     CHECK(call(&s, g32(&s, 0x06000328), 0, 0, 0) && g32(&s, 0x06000324) == 0);
-    CHECK(call(&s, 0x00000354, 0, 0, 0) && s.state.cpu.r[0] == 0);
+    CHECK(call(&s, 0x00000354, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
 
     // CHKMPEG: absent by default; present when the profile/environment declares it.
-    CHECK(call(&s, 0x00003174, 0, 0, 0) && s.state.cpu.r[0] == 0);
+    CHECK(call(&s, 0x00003174, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
     setenv("DEEPEEL_HLE_MPEG", "1", 1);
     saturn_reset(&s, image.entry, image.stack);
     CHECK(saturn_hle_boot(&s, &image, SATURN_BIOS_US_100A));
-    CHECK(call(&s, 0x00003174, 0, 0, 0) && s.state.cpu.r[0] == 1);
+    CHECK(call(&s, 0x00003174, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 1);
     setenv("DEEPEEL_HLE_MPEG", "0", 1);
 
     // Public ROM table/helper entries are all dispatched services, never BAD_FETCH.
@@ -310,7 +310,7 @@ static void test_boot_services(void)
             fails++;
         }
     }
-    CHECK(call(&s, 0x00001c90, 0, 0, 0) && s.state.cpu.r[0] == 0); // reload game file
+    CHECK(call(&s, 0x00001c90, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0); // reload game file
 
     // LZSS uncompressed body and a literal-only compressed body.
     uint8_t body[] = { 0x00, 0x11, 'a', 'b', 'c', 'd' }; // header 1<<4 /5? use 4 bytes: size=(header>>4)
@@ -329,25 +329,25 @@ static void test_boot_services(void)
 
     // Published helper services expose real state instead of returning a trivial zero.
     s.state.smem[3] = 0x12;
-    CHECK(call(&s, 0x0000186c, 0, 0, 0) && s.state.cpu.r[0] == 2 && s.state.cpu.r[1] == 'U');
-    CHECK(call(&s, 0x00001874, 0, 0, 0) && s.state.cpu.r[0] == 0xffffffffu && s.state.cpu.r[1] == 0);
+    CHECK(call(&s, 0x0000186c, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 2 && DP_SAT_CPU_M(&s.state).r[1] == 'U');
+    CHECK(call(&s, 0x00001874, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
     s.state.smpc_rtc[5] = 0x42; s.state.smpc_rtc[6] = 0x31;
-    CHECK(call(&s, 0x000018a8, 0, 0, 0) && s.state.cpu.r[0] == 0xffffffffu && s.state.cpu.r[1] == 0);
+    CHECK(call(&s, 0x000018a8, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
     p16(&s, 0x05f80000, 0x8000); p16(&s, 0x05f80020, 0x0004); p16(&s, 0x05d00000, 0x0003);
-    CHECK(call(&s, 0x00001a3c, 0, 0, 0) && s.state.cpu.r[0] == 0xffffffffu);
+    CHECK(call(&s, 0x00001a3c, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu);
     s.state.cdb.status = 3; s.state.cdb.hirq = 0x21; s.state.cdb.fad = 0x1234; s.state.cdb.options = 8;
-    CHECK(call(&s, 0x000018fe, 0, 0, 0) && s.state.cpu.r[0] == 0xfffffffeu &&
-          s.state.cpu.r[1] == 0x2f48u && s.state.cpu.r[2] == 0x20u && s.state.cpu.r[3] == 0x40d6u);
+    CHECK(call(&s, 0x000018fe, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xfffffffeu &&
+          DP_SAT_CPU_M(&s.state).r[1] == 0x2f48u && DP_SAT_CPU_M(&s.state).r[2] == 0x20u && DP_SAT_CPU_M(&s.state).r[3] == 0x40d6u);
     s.state.cdb.buf_count = 2; s.state.cdb.xfer_kind = 1; s.state.cdb.xfer_pos = 7; s.state.cdb.pend_count = 3;
     s.state.cdb.buf_fad[0] = 0x111; s.state.cdb.play_end = 0x222;
-    CHECK(call(&s, 0x000031f4, 0, 0, 0) && s.state.cpu.r[0] == 2 && s.state.cpu.r[1] == 1 &&
-          s.state.cpu.r[2] == 7 && s.state.cpu.r[3] == 3);
-    CHECK(call(&s, 0x00002f48, 0, 0, 0) && s.state.cpu.r[0] == 0x111 && s.state.cpu.r[1] == 0x1234 &&
-          s.state.cpu.r[2] == 0x222);
-    CHECK(call(&s, 0x000030dc, 0, 0, 0) && s.state.cpu.r[0] == 0 &&
-          s.state.cpu.r[1] == 0x1a4u && s.state.cpu.r[2] == 0 && s.state.cpu.r[3] == 0xffffff0fu);
-    CHECK(call(&s, 0x00003126, 0, 0, 0) && s.state.cpu.r[0] == 0 && s.state.cpu.r[1] == 0 &&
-          s.state.cpu.r[2] == 0x200u && s.state.cpu.r[3] == 0x40d6u);
+    CHECK(call(&s, 0x000031f4, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 2 && DP_SAT_CPU_M(&s.state).r[1] == 1 &&
+          DP_SAT_CPU_M(&s.state).r[2] == 7 && DP_SAT_CPU_M(&s.state).r[3] == 3);
+    CHECK(call(&s, 0x00002f48, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0x111 && DP_SAT_CPU_M(&s.state).r[1] == 0x1234 &&
+          DP_SAT_CPU_M(&s.state).r[2] == 0x222);
+    CHECK(call(&s, 0x000030dc, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0 &&
+          DP_SAT_CPU_M(&s.state).r[1] == 0x1a4u && DP_SAT_CPU_M(&s.state).r[2] == 0 && DP_SAT_CPU_M(&s.state).r[3] == 0xffffff0fu);
+    CHECK(call(&s, 0x00003126, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0 && DP_SAT_CPU_M(&s.state).r[1] == 0 &&
+          DP_SAT_CPU_M(&s.state).r[2] == 0x200u && DP_SAT_CPU_M(&s.state).r[3] == 0x40d6u);
     // Sound helpers: returns observed on the real US 1.00a BIOS.
     memset(s.state.sound + 0xa000, 0, 0x1000);
     {   /* documented area-map unit 0 (tone) + unit 1 (sequence), end codes */
@@ -356,11 +356,11 @@ static void test_boot_services(void)
         m[8] = 0x10; m[9] = 0x01; m[10] = 0x80; m[12] = 0x80; m[14] = 0x40; /* sequence 0 */
         m[16] = 0xff; m[17] = 0xff;
     }
-    CHECK(call(&s, 0x00001912, 0, 0, 0) && s.state.cpu.r[0] == 0xffffffffu && s.state.cpu.r[1] == 0);
-    CHECK(call(&s, 0x00001904, 0x08, 0, 0) && s.state.cpu.r[0] == 0 && s.state.cpu.r[1] == 0x1a4u &&
-          s.state.cpu.r[2] == 0 && s.state.cpu.r[3] == 0xffffff0fu && s.state.sound[0x700] == 0);
-    CHECK(call(&s, 0x00002650, 0, 0, 0) && s.state.cpu.r[0] == 0xfffffffeu &&
-          s.state.cpu.r[1] == 0x1a4u && s.state.cpu.r[2] == 0x20u && s.state.cpu.r[3] == 0x40d6u);
+    CHECK(call(&s, 0x00001912, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
+    CHECK(call(&s, 0x00001904, 0x08, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0 && DP_SAT_CPU_M(&s.state).r[1] == 0x1a4u &&
+          DP_SAT_CPU_M(&s.state).r[2] == 0 && DP_SAT_CPU_M(&s.state).r[3] == 0xffffff0fu && s.state.sound[0x700] == 0);
+    CHECK(call(&s, 0x00002650, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xfffffffeu &&
+          DP_SAT_CPU_M(&s.state).r[1] == 0x1a4u && DP_SAT_CPU_M(&s.state).r[2] == 0x20u && DP_SAT_CPU_M(&s.state).r[3] == 0x40d6u);
 
     // Sound driver command interface (published Sound Driver System
     // Interface): 8 blocks at $700, status at $780, timing flag at $4A0.
@@ -410,8 +410,8 @@ static void test_boot_services(void)
     saturn_snd_command(&s, 0);
     // SYS_EXECDMP ($1A18) never returns: it enters the shell idle state.
     CHECK(!saturn_hle_shell_entered(&s));
-    s.state.cpu.pc = 0x00001a18u; s.state.cpu.pr = 0x06008000u;
-    CHECK(saturn_step(&s) && s.state.cpu.pc == 0x06000646u && saturn_hle_shell_entered(&s));
+    DP_SAT_CPU_M(&s.state).pc = 0x00001a18u; DP_SAT_CPU_M(&s.state).pr = 0x06008000u;
+    CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).pc == 0x06000646u && saturn_hle_shell_entered(&s));
     // Reset handler table, video/audio helper, public tables.
     CHECK(call(&s, 0x0600082c, 0, 0, 0) && g32(&s, 0x06000a00) == 0x0600083c && g32(&s, 0x06000a7c) == 0x0600083c);
     p32(&s, 0x05f80000, 0x0000);
@@ -419,19 +419,19 @@ static void test_boot_services(void)
     CHECK(call(&s, 0x00000364, 0x06007000, 0x05e08000, 16));
     for (unsigned i = 0; i < 16; i++) CHECK(saturn_peek(&s, 0x05e08000 + i) == saturn_peek(&s, 0x06007000 + i));
     saturn_poke(&s, 0x06007300, 'A'); saturn_poke(&s, 0x06007301, 'B'); saturn_poke(&s, 0x06007302, 0);
-    CHECK(call(&s, 0x00000368, 0x06007300, 0x05e09000, 4) && s.state.cpu.r[0] == 2);
+    CHECK(call(&s, 0x00000368, 0x06007300, 0x05e09000, 4) && DP_SAT_CPU_M(&s.state).r[0] == 2);
     CHECK(saturn_peek(&s, 0x05e09000) == 0x41 && saturn_peek(&s, 0x05e09001) == 0x01 &&
           saturn_peek(&s, 0x05e09002) == 0x42 && saturn_peek(&s, 0x05e09003) == 0x01);
     // Default VBlank handler clears SCU source 0/IST; NMI return clears the pending edge.
-    p32(&s, 0x25fe00a4, 0xffffffff); s.state.irq_pending = 1;
-    CHECK(call(&s, 0x00001cf4, 0, 0, 0) && !(s.state.irq_pending & 1u) && g32(&s, 0x25fe00a4) == 0xfffffffeu);
+    p32(&s, 0x25fe00a4, 0xffffffff); DP_SAT_IRQ_PENDING_M(&s.state) = 1;
+    CHECK(call(&s, 0x00001cf4, 0, 0, 0) && !(DP_SAT_IRQ_PENDING_M(&s.state) & 1u) && g32(&s, 0x25fe00a4) == 0xfffffffeu);
     s.state.master_nmi_pending = 1;
     CHECK(call(&s, 0x00000420, 0, 0, 0) && !s.state.master_nmi_pending);
 
     // BUP still answers without a BIOS image.
     CHECK(call(&s, 0x0007d600, 0x06010000, 0x06014000, 0x06016002));
     CHECK(g32(&s, 0x06000354) == 0x06014000u && g32(&s, 0x06016002) != 0);
-    CHECK(call(&s, g32(&s, 0x06014008), 0, 0, 0) && s.state.cpu.r[0] == 0);
+    CHECK(call(&s, g32(&s, 0x06014008), 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
     SaturnHleStats st;
     saturn_hle_stats(&s, &st);
     CHECK(st.service_calls >= 5 && st.unknown_fetches == 0);
@@ -783,8 +783,8 @@ static void test_full_boot(void)
     static Saturn direct;
     saturn_reset(&direct, image.entry, image.stack);
     CHECK(saturn_hle_boot(&direct, &image, SATURN_BIOS_US_100A));
-    const uint32_t entry_pc = direct.state.cpu.pc;
-    const uint32_t entry_sp = direct.state.cpu.r[15];
+    const uint32_t entry_pc = DP_SAT_CPU_M(&direct.state).pc;
+    const uint32_t entry_sp = DP_SAT_CPU_M(&direct.state).r[15];
     /* Bring the quick-boot machine to the same frame-boundary beam/image state. */
     saturn_devices_tick(&direct, saturn_frame_cycles(&direct));
 
@@ -794,18 +794,18 @@ static void test_full_boot(void)
     /* DSY-calibrated timeline (US 1.00a, RTC set): dark frames 1..104,
        intro 105..560, security 561..687, hand-off at 688. */
     CHECK(saturn_hle_valid_state(&s) && saturn_hle_boot_phase(&s) == SATURN_HLE_BOOT_PHASE_DARK);
-    CHECK(s.state.cpu.pc == 0x06000646u && s.state.frame == 0);
+    CHECK(DP_SAT_CPU_M(&s.state).pc == 0x06000646u && s.state.frame == 0);
     CHECK(s.state.vdp2_regs[0] == 0 && s.state.vdp2_regs[1] == 0);
     CHECK(screen_hash(&s) == 0);
     for (unsigned f = 1; f <= 104; f++) {
         saturn_devices_tick(&s, saturn_frame_cycles(&s));
         CHECK(saturn_hle_boot_phase(&s) == SATURN_HLE_BOOT_PHASE_DARK &&
-              saturn_hle_boot_frame(&s) == f && s.state.cpu.pc == 0x06000646u &&
+              saturn_hle_boot_frame(&s) == f && DP_SAT_CPU_M(&s.state).pc == 0x06000646u &&
               screen_hash(&s) == 0);
     }
     saturn_devices_tick(&s, saturn_frame_cycles(&s));   /* frame 105: intro screen */
     CHECK(saturn_hle_boot_phase(&s) == SATURN_HLE_BOOT_PHASE_INTRO &&
-          saturn_hle_boot_frame(&s) == 105 && s.state.cpu.pc == 0x06000646u);
+          saturn_hle_boot_frame(&s) == 105 && DP_SAT_CPU_M(&s.state).pc == 0x06000646u);
     CHECK(s.state.vdp2_regs[0] == 0x80 && s.state.vdp2_regs[0x20] == 0 && s.state.vdp2_regs[0x21] == 1 &&
           s.state.vdp2_regs[0x28] == 0 && s.state.vdp2_regs[0x29] == 0x32);
     const uint32_t intro_hash = screen_hash(&s);
@@ -820,7 +820,7 @@ static void test_full_boot(void)
           saturn_hle_boot_frame(&s) == 560);
     saturn_devices_tick(&s, saturn_frame_cycles(&s));   /* frame 561: security screen */
     CHECK(saturn_hle_boot_phase(&s) == SATURN_HLE_BOOT_PHASE_SECURITY &&
-          saturn_hle_boot_frame(&s) == 561 && s.state.cpu.pc == 0x06000646u);
+          saturn_hle_boot_frame(&s) == 561 && DP_SAT_CPU_M(&s.state).pc == 0x06000646u);
     const uint32_t security_hash = screen_hash(&s);
     CHECK(security_hash != 0 && security_hash != intro_scrolled);
     saturn_devices_tick(&s, saturn_frame_cycles(&s));   /* progress bar advances */
@@ -833,11 +833,11 @@ static void test_full_boot(void)
     saturn_devices_tick(&s, saturn_frame_cycles(&s));   /* frame 688: hand-off */
     CHECK(saturn_hle_boot_phase(&s) == SATURN_HLE_BOOT_PHASE_NONE &&
           saturn_hle_boot_frame(&s) == 0);
-    CHECK(s.state.cpu.pc == entry_pc && s.state.cpu.r[15] == entry_sp &&
-          s.state.cpu.sr == 0 && s.state.cpu.vbr == direct.state.cpu.vbr);
+    CHECK(DP_SAT_CPU_M(&s.state).pc == entry_pc && DP_SAT_CPU_M(&s.state).r[15] == entry_sp &&
+          DP_SAT_CPU_M(&s.state).sr == 0 && DP_SAT_CPU_M(&s.state).vbr == DP_SAT_CPU_M(&direct.state).vbr);
     CHECK(!memcmp(s.state.vdp2_regs, direct.state.vdp2_regs, sizeof s.state.vdp2_regs));
     CHECK(!saturn_peek(&s, SATURN_VDP2) && !saturn_peek(&s, SATURN_VDP2 + 1));
-    CHECK(saturn_step(&s) && s.state.cpu.r[0] == 42);
+    CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).r[0] == 42);
 }
 
 static void test_interrupt_stubs(void)

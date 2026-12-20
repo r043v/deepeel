@@ -297,7 +297,8 @@ static int compare_vdp1_layer(SaturnVulkan *v, const char *name, int composed)
     static uint8_t framebuffer[sizeof saturn.state.framebuffer[0]];
     const unsigned buffer = saturn.state.vdp1_draw_fb ^ 1u;
     const uint8_t *visible = saturn.state.framebuffer[buffer];
-    int ok = saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, saturn.state.vdp1_regs[3] & 0x10);
+    int ok = saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, saturn.state.vdp1_regs[3] & 0x10,
+                                     saturn.state.framebuffer[buffer]);
     ok = ok && (!composed || compare(v, name, NULL));
     // Read the GPU framebuffer back even after a composed mismatch, so the dump below is current.
     if (saturn_vulkan_access_vdp1(v, buffer, framebuffer, SATURN_VDP1_WRITE) &&
@@ -538,7 +539,8 @@ int main(void)
     static const unsigned anchor_rows[] = {40, 36, 31};
     for (unsigned i = 0; i < sizeof anchor_rows / sizeof *anchor_rows; ++i) {
         command_word(0, 0x0601 + i * 0x0400);
-        draw_and_flip();
+        memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);   // each anchor starts clean:
+        draw_and_flip();   // the Y-bounds check below reads absolute pixels around the sprite
         ok &= compare_vdp1(v, "scaled sprite vertical anchor");
         ok &= compare(v, "scaled sprite anchor bounds", sprites);
         const unsigned top = anchor_rows[i];
@@ -619,6 +621,132 @@ int main(void)
             ok = 0;
         }
         ok &= compare_vdp1(v, reverse ? "ascending diagonal" : "descending diagonal");
+    }
+    // Regression: the automatic erase (SATURN_VDP1_ERASE) and the bus writes into the $05C80000 window
+    // (SATURN_VDP1_WRITE) must keep the GPU slot in step with the machine's array.
+    {
+        // (a) a bus byte write survives the GPU round trip: the GPU list leaves the slot ahead of the CPU
+        // array, the SH-2 stores one byte through $05C80000, then reads the buffer back.
+        memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
+        memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+        command_word(0, 2);                       // distorted sprite, opaque fill
+        command_word(4, 0);
+        command_word(6, 0x801f);                  // blue
+        command_word(8, 0x20);
+        command_word(10, 0x0108);
+        command_word(12, 16); command_word(14, 16);
+        command_word(16, 100); command_word(18, 40);
+        command_word(20, 16); command_word(22, 60);
+        command_word(24, 100); command_word(26, 60);
+        command_word(0x20, 0x8000);
+        saturn_vdp1_execute(&saturn);             // the software path's array
+        const unsigned buffer = saturn.state.vdp1_draw_fb;
+        static uint8_t software[sizeof saturn.state.framebuffer[0]];
+        memcpy(software, saturn.state.framebuffer[buffer], sizeof software);
+        memset(saturn.state.framebuffer[buffer], 0, sizeof software);   // the CPU array no longer knows the list
+        saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, 0, saturn.state.framebuffer[buffer]);
+        saturn_vulkan_access_vdp1(v, buffer, saturn.state.framebuffer[buffer], SATURN_VDP1_WRITE);
+        saturn.state.framebuffer[buffer][2 * (240 * 512 + 400)] = 0x5a;   // the byte the SH-2 stores
+        software[2 * (240 * 512 + 400)] = 0x5a;
+        saturn_vulkan_access_vdp1(v, buffer, saturn.state.framebuffer[buffer], SATURN_VDP1_READ);
+        if (memcmp(saturn.state.framebuffer[buffer], software, sizeof software)) {
+            fprintf(stderr, "VDP1 bus byte write lost by the GPU round trip\n");
+            ok = 0;
+        }
+    }
+    {
+        // (b) the exchange path erases with SATURN_VDP1_ERASE: the slot stays resident, the deferred fill
+        // lands before the next list, and a read returns the software picture (partial window included).
+        memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
+        memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+        command_word(0, 2);
+        command_word(4, 0);
+        command_word(6, 0x87ff);                  // white
+        command_word(8, 0x20);
+        command_word(10, 0x0108);
+        command_word(12, 16); command_word(14, 30);
+        command_word(16, 400); command_word(18, 100);
+        command_word(20, 16); command_word(22, 200);
+        command_word(24, 400); command_word(26, 200);
+        command_word(0x20, 0x8000);
+        saturn_vdp1_execute(&saturn);             // the list the slot holds when the erase arrives
+        const unsigned buffer = saturn.state.vdp1_draw_fb;
+        saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, 0, saturn.state.framebuffer[buffer]);
+        // The exchange: erase rows 0..127 only, then the CPU fill of the same window.
+        saturn_vulkan_erase_vdp1(v, buffer, 0, 127, 0, 512, 0, 0x1234);
+        saturn_vulkan_access_vdp1(v, buffer, saturn.state.framebuffer[buffer], SATURN_VDP1_ERASE);
+        for (unsigned y = 0; y < 128; ++y)
+            for (unsigned x = 0; x < 512; ++x) {
+                saturn.state.framebuffer[buffer][(y * 512 + x) * 2] = 0x12;
+                saturn.state.framebuffer[buffer][(y * 512 + x) * 2 + 1] = 0x34;
+            }
+        // The next list draws over the erased top half; rows 128..200 keep the list around the erase.
+        memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+        command_word(0, 2);
+        command_word(4, 0);
+        command_word(6, 0x80f8);                  // green
+        command_word(8, 0x20);
+        command_word(10, 0x0108);
+        command_word(12, 32); command_word(14, 32);
+        command_word(16, 200); command_word(18, 60);
+        command_word(20, 32); command_word(22, 90);
+        command_word(24, 200); command_word(26, 90);
+        command_word(0x20, 0x8000);
+        saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, 0, saturn.state.framebuffer[buffer]);
+        saturn_vdp1_execute(&saturn);             // the software picture: erase fill + second list
+        static uint8_t pulled[sizeof saturn.state.framebuffer[0]];
+        memset(pulled, 0xa5, sizeof pulled);
+        saturn_vulkan_access_vdp1(v, buffer, pulled, SATURN_VDP1_READ);
+        if (memcmp(pulled, saturn.state.framebuffer[buffer], sizeof pulled)) {
+            fprintf(stderr, "VDP1 erase replay differs from the software picture\n");
+            unsigned shown = 0;
+            for (unsigned i = 0; shown < 12 && i < sizeof pulled; ++i)
+                if (pulled[i] != saturn.state.framebuffer[buffer][i]) {
+                    fprintf(stderr, "  (%u,%u) gpu %02x cpu %02x\n", (i / 2) % 512, (i / 2) / 512, pulled[i],
+                            saturn.state.framebuffer[buffer][i]);
+                    ++shown;
+                }
+            ok = 0;
+        }
+    }
+    {
+        // (c) a declined GPU list: the software walk follows, and a read must return the software picture,
+        // not the stale GPU slot.
+        memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
+        memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+        command_word(0, 2);
+        command_word(4, 0);
+        command_word(6, 0x801f);                  // blue, top left
+        command_word(8, 0x20);
+        command_word(10, 0x0108);
+        command_word(12, 16); command_word(14, 16);
+        command_word(16, 100); command_word(18, 40);
+        command_word(20, 16); command_word(22, 60);
+        command_word(24, 100); command_word(26, 60);
+        command_word(0x20, 0x8000);
+        const unsigned buffer = saturn.state.vdp1_draw_fb;
+        saturn_vulkan_draw_vdp1(v, saturn.state.vdp1, buffer, 0, saturn.state.framebuffer[buffer]);
+        // The video device declines: the runtime emits WRITE, the software rasteriser walks the next list.
+        saturn_vulkan_access_vdp1(v, buffer, saturn.state.framebuffer[buffer], SATURN_VDP1_WRITE);
+        memset(saturn.state.vdp1, 0, sizeof saturn.state.vdp1);
+        command_word(0, 2);
+        command_word(4, 0);
+        command_word(6, 0x87ff);                  // white, bottom right
+        command_word(8, 0x20);
+        command_word(10, 0x0108);
+        command_word(12, 300); command_word(14, 150);
+        command_word(16, 480); command_word(18, 170);
+        command_word(20, 300); command_word(22, 200);
+        command_word(24, 480); command_word(26, 200);
+        command_word(0x20, 0x8000);
+        saturn_vdp1_execute(&saturn);             // the software picture the declined walk produces
+        static uint8_t declined[sizeof saturn.state.framebuffer[0]];
+        memcpy(declined, saturn.state.framebuffer[buffer], sizeof declined);
+        saturn_vulkan_access_vdp1(v, buffer, saturn.state.framebuffer[buffer], SATURN_VDP1_READ);
+        if (memcmp(saturn.state.framebuffer[buffer], declined, sizeof declined)) {
+            fprintf(stderr, "VDP1 declined list: the read returned the stale GPU slot\n");
+            ok = 0;
+        }
     }
     ok &= quad_fuzz(v);
     ok &= compositor_tests(v);
