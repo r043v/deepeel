@@ -8442,3 +8442,15 @@ Observation de l'outil :
 - Cet écart de phase est donc antérieur au boss de 6 800 trames ; il se propage dans les octets `06066f6f`, `06066fc7`, `06070c93` comme des compteurs de boucles d'attente.
 
 À faire : identifier l'évènement qui fait passer `06066fc4` de 1 à 2 (interruption, fin de DMA, VDP1) avec `DEEPEEL_EVLOG_KINDS=irq,dma,vdp1` sur 1716–1718, et comparer son tick exact des deux côtés.
+
+## Évènements irq/dma autour de 1715 : durée de dessin VDP1 plus courte chez nous (2026-12-20)
+
+`DEEPEEL_EVLOG_KINDS=irq,dma` sur 1714–1719 des deux côtés (vecteurs SCU : 0x40 VBlank-in, 0x41 VBlank-out, 0x4d fin de dessin VDP1, 0x4b fin de DMA 0 ; l'horloge de Saturnus est décalée de ≈ 22 900 ticks, constante).
+Observation de l'outil :
+
+- Les périodes de trame sont les mêmes (0x40 → 0x40 : 478 612 / 478 628 chez nous, 478 293 – 478 671 chez Saturnus).
+- Le délai VBlank-out (0x41) → fin de dessin VDP1 (0x4d) de la trame qui précède le décalage de phase : **149 303 ticks chez nous, 152 667 chez Saturnus** (écart −3 364, soit 2,2 %).
+- Le dessin finit donc plus tôt chez nous, l'attente `0606c05c` voit l'évènement plus tôt ou plus tard selon le cas, et le drapeau `06066fc4` passe de 1 à 2 à une itération différente.
+- Cette trame (≈1715 chez nous) n'est pas celle de la correction DrawLine : le modèle de coût VDP1 reste faux sur un autre type de commande.
+
+À faire : journal par commande VDP1 (type, taille, pixels, coût) des deux côtés sur cette trame, et comparer la somme à 149 303 / 152 667.
