@@ -15,10 +15,42 @@ général de la plateforme et les règles communes sont dans
 
 ---
 
-## CONTEXTE COMPLET POUR REPRISE (consolidé le 2026-12-14)
+### Départ du film et références du 20 décembre 2026
 
-Cette section est le point d'entrée : elle remplace la lecture linéaire du
-journal. Tout le reste du fichier est l'historique détaillé.
+TASVideos identifie la publication 3810M comme un film BizHawk 2.2.1
+de 69 997 trames. Avec le BIOS US et `DEEPEEL_SAT_CART=backup`, le noyau
+et la capture DSY utilisent désormais `dp_tas_pad_index`. Le profil
+`DP_TAS_PAD_SHIFT=1`, `DP_TAS_PAD_SHIFT_FROM=auto` laisse les entrées
+du BIOS intactes. Le jeu réutilise la dernière entrée à la transition.
+Dans le duo, la trame 484 a reçu l’entrée 483. Détecter la transition
+à chaque démarrage. L’attract sans entrée atteint l’IP à 680.
+
+La capture de 1 800 trames avec cartouche backup est identique avant et
+après mutualisation de l’index. Ce contrôle interne ne résout pas la
+désynchronisation signalée au boss vers 8 800. Pour la comparer à Saturnus,
+séparer le BIOS du jeu et n’appliquer `--lag-b 1` qu’après la transition
+(A m0boy, B Saturnus). Ne pas modifier le film.
+
+La référence de [recompilation](RECOMPILATION.fr.md) utilise m0boy
+`5f17b6c`. Une autre construction locale avec des modifications de timing
+LDS.L, LDC.L et STC.L diverge de cette référence dès la trame 44, avant
+l’entrée IP. Le premier écart WRAM est à +0x1f9b. Reproduire sur la même
+révision avant d’attribuer un écart aux régions.
+
+La suite complète de `build` a donné 237 réussites, 13 échecs et un test
+ignoré (`lr_gambatte_parity`). Les tests `core` et `coverage` passent.
+Échecs Saturn et SH-2 sous les noms CTest suivants.
+
+- `saturn_scu_dma`, `saturn_sound_byte_0`, `saturn_sound_byte_1`, `saturn_hblank`
+- `saturn_native`, `saturn_slave`, `saturn_bus`, `saturn_cd`, `saturn_mode2`
+- `saturn_vdp`, `saturn_vulkan`, `sh2_timing`
+
+Les écarts VDP1 Vulkan se reproduisent séparément, y compris avec Lavapipe.
+Le treizième échec est `native_chain` sur la fixture Game Boy.
+
+## Contexte historique du 14 décembre 2026
+
+Les mesures ci-dessous décrivent les versions de décembre à leurs dates respectives.
 
 #### NiGHTS en jeu — listes VDP1 et hachures (14 décembre 2026)
 

@@ -277,7 +277,7 @@ typedef struct DpObservers {
     void (*on_rom)(void *user, uint32_t index, unsigned access);
 } DpObservers;
 enum { DP_ROM_READ, DP_ROM_FETCH, DP_ROM_VRAM, DP_ROM_OPCODE };
-enum { DP_COPY_DMA = 1, DP_COPY_GB_VRAM = 2, DP_COPY_GB_OAM = 3 };
+enum { DP_COPY_DMA = 1, DP_COPY_GB_VRAM = 2, DP_COPY_GB_OAM = 3, DP_COPY_CRAM = 0xf00000, DP_COPY_SAMPLE };
 
 // a component of the incoming state a section's behaviour may depend on
 // (spec §7.2 ctx_components): the bit index is the platform's DP_CTX_* value

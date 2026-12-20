@@ -1,6 +1,7 @@
 // test_core.c: the m0boy machine backend — variant picking, mapper writes,
 // state round-trips and execution determinism.
 #include "../src/core/cart.h"
+#include "../src/core/tas_pad.h"
 #include "../src/core/ckptpool.h"
 #include "../src/core/growvec.h"
 #include "../src/explore/results.h" // dp_rom_index
@@ -37,6 +38,16 @@ static void run_code(DpMach *m, const uint8_t *code, int n, int count) {
 }
 
 int main(void) {
+    {
+        const DpTasPadTiming automatic = {1, 1, 0};
+        CHECK(dp_tas_pad_index(automatic, 0, 0) == 0);
+        CHECK(dp_tas_pad_index(automatic, 140, 0) == 140);
+        CHECK(dp_tas_pad_index(automatic, 679, 0) == 679);
+        CHECK(dp_tas_pad_index(automatic, 680, 680) == 679);
+        CHECK(dp_tas_pad_index(automatic, 681, 680) == 680);
+        CHECK(dp_tas_pad_index((DpTasPadTiming){1, 0, 0}, 0, 0) == -1);
+        CHECK(dp_tas_pad_index((DpTasPadTiming){1, 0, 141}, 140, 0) == 139);
+    }
     char err[256];
     // --- shared pending-array growth (J1) ---------------------------------------
     {

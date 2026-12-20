@@ -7,6 +7,16 @@
 
 static void p32(Saturn *s, uint32_t a, uint32_t v) { for (int i = 0; i < 4; i++) saturn_poke(s, a + i, (uint8_t)(v >> (24 - 8 * i))); }
 
+#ifdef SATURN_HAS_DEVICE_READ
+static unsigned descriptors;
+static void watch(void *user, SaturnAccess access, uint32_t addr, uint8_t value)
+{
+    if (access != SATURN_DEVICE_READ) return;
+    if (addr != 0x06005000u + descriptors || value != saturn_peek(user, addr)) abort();
+    descriptors++;
+}
+#endif
+
 int main(void)
 {
     Saturn *s = calloc(1, sizeof *s);
@@ -20,8 +30,16 @@ int main(void)
     p32(s, 0x25fe0000u + 0x0c, 0x102);                    // read advances, write +4
     p32(s, 0x25fe0000u + 0x14, 7 | (1u << 24));           // start by write, indirect
     s->state.cpu.r[1] = 0x25fe0010u; s->state.cpu.r[3] = 1;
+#ifdef SATURN_HAS_DEVICE_READ
+    s->user = s;
+    s->observe = watch;
+#endif
     saturn_step(s);
     int fail = 0;
+#ifdef SATURN_HAS_DEVICE_READ
+    if (descriptors != 24) fail = 1;
+    s->observe = NULL;
+#endif
     for (int i = 0; i < 8; i++) if (saturn_peek(s, 0x06006000u + i) != 0x10 + i) fail = 1;
     for (int i = 0; i < 4; i++) if (saturn_peek(s, 0x06006100u + i) != 0x80 + i) fail = 1;
     if (saturn_peek(s, 0x06006104u) != 0) fail = 1;

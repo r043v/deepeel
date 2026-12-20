@@ -54,7 +54,7 @@ typedef struct {
     int16_t audio_pcm[2048];
 #endif
     uint64_t source_hash;
-    uint32_t source[RAM_SIZE];
+    uint32_t source[RAM_SIZE + 0x80000];   // WRAM and VDP1 command/texture RAM
     const SaturnImage *image;
     const DpSaturnPad *pads;
     unsigned pad_count;
@@ -81,6 +81,9 @@ typedef struct {
     _Atomic uint64_t *shared_stops;
     _Atomic uint64_t dma_unsupported;
     _Atomic uint64_t *shared_dma_unsupported;
+    struct Sh2Site { uint64_t key, hits; } *sites;
+    size_t site_count, site_cap;
+    int site_error;
     _Atomic uint32_t coverage_storage[2048];
     _Atomic uint32_t *coverage_words;
 } DpSaturn;
@@ -288,6 +291,8 @@ static int run(DpMachine *m)
     DpSaturn *s = m->impl;
     const uint32_t previous = s->runtime.state.dma_unsupported;
     const uint32_t before = s->runtime.state.cpu.pc;
+    if (!s->game_entry_frame && saturn_physical(before) == s->image->entry)
+        s->game_entry_frame = s->runtime.state.frame + 1;
     static int tr = -1; if (tr < 0) tr = getenv("DP_SATURN_TRACE") != NULL;
     if (tr && (!getenv("DP_SATURN_TRACE_AFTER_CD") || atomic_load_explicit(&g_trace_armed, memory_order_relaxed))) fprintf(stderr, "T %08x %04x r0=%08x r1=%08x pr=%08x sr=%08x pend=%x r3=%08x r14=%08x ims=%08x r2=%08x r4=%08x r5=%08x r12=%08x\n", before, (saturn_peek(&s->runtime, before) << 8) | saturn_peek(&s->runtime, before + 1), s->runtime.state.cpu.r[0], s->runtime.state.cpu.r[1], s->runtime.state.cpu.pr, s->runtime.state.cpu.sr, s->runtime.state.irq_pending, s->runtime.state.cpu.r[3], s->runtime.state.cpu.r[14], (saturn_peek(&s->runtime, 0x25fe00a0) << 24) | (saturn_peek(&s->runtime, 0x25fe00a1) << 16) | (saturn_peek(&s->runtime, 0x25fe00a2) << 8) | saturn_peek(&s->runtime, 0x25fe00a3), s->runtime.state.cpu.r[2], s->runtime.state.cpu.r[4], s->runtime.state.cpu.r[5], s->runtime.state.cpu.r[12]);
     static int64_t watchpc = -2; if (watchpc == -2) watchpc = getenv("DEEPEEL_SAT_WATCHPC") ? (int64_t)strtoul(getenv("DEEPEEL_SAT_WATCHPC"), NULL, 16) : -1;
@@ -406,9 +411,77 @@ static uint8_t data_dest(DpMachine *m, uint32_t addr)
     return DP_DEST_NONE;
 }
 
+// Direct DSY replay has a single owner. Both CPUs call this on that thread.
+static struct Sh2Site *site_lookup(DpSaturn *s, uint64_t key)
+{
+    size_t i = ((key * UINT64_C(11400714819323198485)) >> 24) & (s->site_cap - 1);
+    while (s->sites[i].hits && s->sites[i].key != key)
+        i = (i + 1) & (s->site_cap - 1);
+    return &s->sites[i];
+}
+
+static void record_site(DpSaturn *s, uint16_t opcode)
+{
+    const SaturnCpu *c = &s->runtime.state.cpu;
+    // fetch sets fault_pc before observation. The branch PC commits after its slot.
+    uint64_t key = ((uint64_t)s->runtime.state.in_slave << 49) |
+        ((uint64_t)(c->fault_pc != c->pc) << 48) | ((uint64_t)c->fault_pc << 16) | opcode;
+    if (s->site_count >= s->site_cap / 2) {
+        size_t cap = s->site_cap;
+        struct Sh2Site *old = s->sites;
+        struct Sh2Site *table = calloc(cap * 2, sizeof *table);
+        if (!table) { s->site_error = 1; return; }
+        s->sites = table;
+        s->site_cap *= 2;
+        for (size_t i = 0; i < cap; i++)
+            if (old[i].hits) *site_lookup(s, old[i].key) = old[i];
+        free(old);
+    }
+    struct Sh2Site *site = site_lookup(s, key);
+    if (!site->hits++) { site->key = key; s->site_count++; }
+}
+
+int dp_saturn_profile_sites(DpMachine *m)
+{
+    DpSaturn *s = m->impl;
+    s->site_cap = 65536;
+    s->sites = calloc(s->site_cap, sizeof *s->sites);
+    return s->sites != NULL;
+}
+
+static int site_order(const void *a, const void *b)
+{
+    const struct Sh2Site *x = a, *y = b;
+    return (x->key > y->key) - (x->key < y->key);
+}
+
+int dp_saturn_write_sites(DpMachine *m, const char *path)
+{
+    DpSaturn *s = m->impl;
+    if (s->site_error) { errno = ENOMEM; return 0; }
+    FILE *f = fopen(path, "w");
+    if (!f) return 0;
+    size_t n = 0;
+    for (size_t i = 0; i < s->site_cap; ++i)
+        if (s->sites[i].hits) s->sites[n++] = s->sites[i];
+    qsort(s->sites, n, sizeof *s->sites, site_order);
+    fputs("deepeel-sh2-sites-v1\n", f);
+    for (size_t i = 0; i < n; ++i) {
+        uint64_t k = s->sites[i].key;
+        fprintf(f, "%u %08x %04x %u %" PRIu64 "\n", (unsigned)(k >> 49),
+                (unsigned)(k >> 16), (unsigned)(k & 65535), (unsigned)(k >> 48) & 1, s->sites[i].hits);
+    }
+    fprintf(f, "end %zu\n", n);
+    free(s->sites);
+    s->sites = NULL;
+    int ok = !ferror(f);
+    return fclose(f) == 0 && ok;
+}
+
 static void cover_opcode(void *context, uint16_t opcode)
 {
     DpSaturn *s = context;
+    if (s->sites && !s->site_error) record_site(s, opcode);
     _Atomic uint32_t *slot = &s->coverage_words[opcode / 32];
     const uint32_t bit = UINT32_C(1) << (opcode % 32);
     if (!(atomic_load_explicit(slot, memory_order_relaxed) & bit))
@@ -438,11 +511,33 @@ int dp_saturn_write_sh2(DpMachine *m, const char *path)
     return fclose(out) == 0 && written;
 }
 
+static int64_t device_index(DpMachine *m, uint32_t addr)
+{
+    const uint32_t off = saturn_physical(addr) - SATURN_VDP1;
+    return off < 0x80000 ? (int64_t)RAM_SIZE + off : ram_index(m, addr);
+}
+
 static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_t value)
 {
     DpSaturn *s = context;
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
+#ifdef SATURN_HAS_DEVICE_READ
+    // Device reads must not enter the CPU's recent-load queue.
+    if (access == SATURN_DEVICE_WRITE) {
+        const int64_t i = device_index(m, addr);
+        if (i >= 0) source_set(m, (uint32_t)i, 0);
+        return;
+    }
+    if (access == SATURN_DEVICE_READ) {
+        if (o && o->on_rom) {
+            const int64_t i = device_index(m, addr);
+            const uint32_t origin = i >= 0 ? source_get(m, (uint32_t)i) : 0;
+            if (origin) o->on_rom(s->user, origin - 1, i >= RAM_SIZE ? DP_ROM_VRAM : DP_ROM_READ);
+        }
+        return;
+    }
+#endif
     if (access == SATURN_FETCH && (addr & 1) == 0) {
         // DEEPEEL_SAT_PCHIT_FETCH=ADDR[,ADDR...]: per-frame execution counts from instruction fetches, so both
         // SH-2s are seen (the DEEPEEL_SAT_PCHIT probe only sees the master). Window _FROM/_TO as for PCHIT.
@@ -491,6 +586,8 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     }
     if (s->tvstat_armed && access == SATURN_READ && (saturn_physical(addr) & ~1u) == SATURN_VDP2_REGS + 4) s->tvstat_seen = 1;
     if (access == SATURN_WRITE) {
+        const uint32_t vdp = saturn_physical(addr) - SATURN_VDP1;
+        if (vdp < 0x80000) source_set(m, RAM_SIZE + vdp, 0);
         const int observed = o && o->on_write;
         const int64_t i = ram_index(m, addr);
         if (i >= 0) {
@@ -520,8 +617,13 @@ static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
     DpSaturn *s = context;
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
-    if (o && o->on_copy)
-        o->on_copy(s->user, src, width, data_dest(m, dst) == DP_DEST_VRAM ? DP_COPY_GB_VRAM : DP_COPY_DMA);
+    if (o && o->on_copy) {
+        const unsigned dest = data_dest(m, dst);
+        const unsigned channel = dest == DP_DEST_VRAM ? DP_COPY_GB_VRAM :
+                                 dest == DP_DEST_CRAM ? DP_COPY_CRAM :
+                                 dest == DP_DEST_SAMPLE ? DP_COPY_SAMPLE : DP_COPY_DMA;
+        o->on_copy(s->user, src, width, channel);
+    }
     uint32_t source[4];
     for (unsigned i = 0; i < width; i++) {
         const int64_t index = ram_index(m, src + i);
@@ -529,7 +631,11 @@ static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
         source[i] = disc >= 0 ? ORIGINAL | (uint32_t)(disc + 1) : index >= 0 ? source_get(m, (uint32_t)index) : 0;
     }
     for (unsigned i = 0; i < width; i++) {
-        const int64_t index = ram_index(m, dst + i);
+        const int64_t index = device_index(m, dst + i);
+        if (index >= RAM_SIZE) {
+            source_set(m, (uint32_t)index, source[i]);
+            continue;
+        }
         if (index >= 0 && (disc_rom_index(s, src) >= 0 || fetch(m, src + i) != fetch(m, dst + i)))
             source_set(m, (uint32_t)index, source[i]);
         else if (index >= 0 && !(s->source[index] & ORIGINAL))
@@ -1003,10 +1109,14 @@ int dp_saturn_nvram_save(DpMachine *m, const char *path)
 typedef struct {
     char key[65];
     char checksum[65];
-    SaturnState state;
+    struct {
+        SaturnState state;
+        uint64_t source_hash;
+        uint32_t source[RAM_SIZE + 0x80000];   // WRAM and VDP1 command/texture RAM
+    } payload;
 } SaturnBootCache;
 
-static const uint8_t boot_cache_magic[] = { 'D', 'P', 'S', 'A', 'T', 'B', 'C', 1 };
+static const uint8_t boot_cache_magic[] = { 'D', 'P', 'S', 'A', 'T', 'B', 'C', 3 };
 
 static int write_boot_cache(FILE *f, const void *data)
 {
@@ -1037,7 +1147,7 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     identity.entry = s->image->entry;
     identity.sector = r->disc_sector;
     identity.header = r->disc_header;
-    identity.interp_only = r->interp_only;
+    identity.interp_only = r->interp_only | ((r->observe != NULL) << 1);
     dp_sha256_hex(r->bios, r->bios_size, identity.bios);
     dp_sha256_hex(r->disc, r->disc_size, identity.disc);
     if (interrupted && interrupted()) { free(cache); return 0; }
@@ -1063,11 +1173,13 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
         fclose(f);
         if (valid && !memcmp(cache->key, key, sizeof key)) {
             char checksum[65];
-            dp_sha256_hex((const uint8_t *)&cache->state, sizeof cache->state, checksum);
+            dp_sha256_hex((const uint8_t *)&cache->payload, sizeof cache->payload, checksum);
             if (!memcmp(cache->checksum, checksum, sizeof checksum) &&
-                !cache->state.in_slave &&
-                saturn_physical(cache->state.cpu.pc) == s->image->entry) {
-                memcpy(&r->state, &cache->state, sizeof r->state);
+                !cache->payload.state.in_slave &&
+                saturn_physical(cache->payload.state.cpu.pc) == s->image->entry) {
+                memcpy(&r->state, &cache->payload.state, sizeof r->state);
+                s->source_hash = cache->payload.source_hash;
+                memcpy(s->source, cache->payload.source, sizeof s->source);
                 r->owed = 0;
                 saturn_flush(r);
                 *hit = 1;
@@ -1081,8 +1193,10 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     int ok = dp_saturn_boot_to_ip(m, interrupted);
     if (ok) {
         memcpy(cache->key, key, sizeof key);
-        memcpy(&cache->state, &r->state, sizeof r->state);
-        dp_sha256_hex((const uint8_t *)&cache->state, sizeof cache->state, cache->checksum);
+        cache->payload.source_hash = s->source_hash;
+        memcpy(cache->payload.source, s->source, sizeof s->source);
+        memcpy(&cache->payload.state, &r->state, sizeof r->state);
+        dp_sha256_hex((const uint8_t *)&cache->payload, sizeof cache->payload, cache->checksum);
         if (!saturn_save_file(path, write_boot_cache, cache)) perror(path);
     }
     free(path);
@@ -1146,10 +1260,19 @@ static int step_playback_frame(DpSaturn *s)
             if (s->handoff_capture && saturn_physical(pc) == s->image->entry &&
                 !capture_handoff(s)) return 0;
             if (!run(&s->machine)) return 0;
-        } else if (!saturn_step(runtime)) {
-            record_progress(s, previous);
-            record_stop(s, pc);
-            return 0;
+        } else {
+            // Keep precise stepping through the IP handoff and for line and PC probes.
+#ifdef SATURN_HAS_REPLAY_BATCH
+            const int batch = s->game_entry_frame && !capture_phase && !s->trace_count;
+            const int ok = batch ? saturn_replay_batch(runtime) : saturn_step(runtime);
+#else
+            const int ok = saturn_step(runtime);
+#endif
+            if (!ok) {
+                record_progress(s, previous);
+                record_stop(s, pc);
+                return 0;
+            }
         }
         const uint64_t elapsed = runtime->state.frame - last_frame;
         if (capture_phase) {
@@ -1570,7 +1693,13 @@ static void close_machine(DpMachine *m)
 #endif
     if (getenv("DEEPEEL_SATURN_NATIVE_STATS"))
         fprintf(stderr, "Saturn native SH-2 words=%" PRIu64 "\n", s->runtime.native_steps);
+#ifdef SATURN_HAS_REPLAY_BATCH
+    if (getenv("DEEPEEL_SATURN_NATIVE_STATS"))
+        fprintf(stderr, "Saturn region steps=%" PRIu64 " misses=%" PRIu64 "\n",
+                s->runtime.region_steps, s->runtime.region_misses);
+#endif
     dp_dm_free(m->dmap);
+    free(s->sites);
     free(s->dm);
     free(m->impl);
 }

@@ -1,5 +1,15 @@
 # Plan : synchronisation de NiGHTS et optimisation du cœur Saturn (2026-12-17)
 
+## Priorités du 20 décembre 2026
+
+1. Terminer le duo TAS 3810M et attract, puis vérifier l’inférence de
+   leur union. Voir [la lecture de la carte](README.fr.md#lire-la-couverture-en-direct).
+2. Comparer les régions et le pas simple à révision identique sur
+   1 500 puis 10 000 trames. Le [prototype](RECOMPILATION.fr.md) reste isolé.
+3. Reprendre la [synchronisation du boss](SYNC.fr.md) autour de la trame
+   8 800 avec Saturnus. La parité entre deux exécutions de m0boy ne suffit
+   pas à établir la synchro du film.
+
 ## Point de départ (observations de l'outil, 0.597.0)
 
 | État (`060ffc00`) | Référence | Candidat |

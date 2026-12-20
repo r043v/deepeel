@@ -1,13 +1,48 @@
 # Sega Saturn — état de la plateforme
 
+[Guide complet du natif PC](NATIF.fr.md) — campagne, compilation, jeu,
+collecte du `-found.code`, recompilation et comparaison des exécutions.
+
+
 Point d'entrée de la Saturn dans deepeel. Ce fichier donne **l'état actuel de
 tout** et les **règles générales** ; les détails matériels sont dans
 [MATERIEL.fr.md](MATERIEL.fr.md), les recherches de synchronisation jeu par jeu
 dans [SYNC.fr.md](SYNC.fr.md), et le timing des processeurs dans
 [cpu/SH2.md](cpu/SH2.md) et [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md).
 
+[État de reprise NiGHTS PC](AVANCEMENT.fr.md) — capture, commandes, décisions et travail restant.
+
+Le [plan de recompilation statique SH-2](RECOMPILATION.fr.md) détaille les régions C, la couverture et les tests de parité.
+
 Les nombres sont des **observations de l'outil** (machine concrète, RAM à zéro,
 registres événementiels statiques), pas des mesures du matériel.
+
+## Lire la couverture en direct
+
+Le profil `DEEPEEL_SAT_TAS_ATTRACT=1` lance le film et le démarrage sans
+entrée en parallèle. Il attend leur fin avant l’analyse statique. La
+[procédure NiGHTS](AVANCEMENT.fr.md#reprendre-la-couverture-avec-la-carte)
+fixe le plafond du film à 10 000 trames. Le film conserve son BIOS.
+L’attract utilise le cache d’amorçage et commence à l’entrée IP.
+
+Les enfants publient les blocs modifiés toutes les dix secondes environ.
+Le parent fusionne leurs drapeaux par octet. La sauvegarde `coverage.bin`
+peut donc être en retard sur le dernier relevé. La taille apparaît au
+premier relevé LDV1 ou COV1. Le pourcentage porte sur la carte compacte,
+pas sur la somme des tailles des pistes du CD.
+
+**Un octet connu ne compte qu’une fois.** Une donnée ensuite exécutée
+passe dans le code. Pendant la campagne NiGHTS du 20 décembre, le code
+est passé de 97 833 à 97 879 octets et les données de 2 473 277 à
+2 473 231. Les deux unions contenaient exactement 2 571 110 octets sur
+17 233 276, soit 14,91945 %. Le total affiché reste à 14,9 % jusqu’à
+2 576 375 octets. Chaque pourcentage est arrondi séparément.
+
+Pour vérifier la progression, suivre les lignes `ROM bytes natural` de
+`data/m1/log.txt`, les dates des fichiers `.flags` et les colonnes code
+et données du journal parent. Le compteur de pas de la longue session b2
+peut rester à zéro pendant le chemin actif. Une carte stable à elle seule
+ne permet pas de conclure à un arrêt.
 
 ## Lancer
 
@@ -44,11 +79,14 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 | SMPC | commandes, INTBACK, SF (388 268), RTC | automate complet non modélisé |
 | CD block | dispatch 84 horloges CDB + avance du bus, HIRQ secondaires différés, CD-DA à 75 secteurs/s, fin de lecture | modèle repris de Saturnus (`cdb.cpp`), actif aussi dans le profil matériel |
 | DMA / DMAC | coût par unité | priorités et vol de cycle absents |
-| tests Saturn + SH-2 | **20/29, 9 échecs** (16/12) | `ctest --test-dir build-nolto -R 'saturn\|sh2'` ; liste dans [SYNC.fr.md](SYNC.fr.md) |
+| tests Saturn + SH-2 | 17/29 réussis le 20/12 | Construction complète `build`, détails dans [SYNC.fr.md](SYNC.fr.md) |
 
 ### Synchronisation (résumé)
 
-- Film NiGHTS 3810M : synchronisation annoncée jusque vers la trame 8000
+- NiGHTS 3810M, 20 décembre. Le départ est vérifié dans la campagne.
+  La perte de synchro signalée au boss vers 8 800 reste à localiser.
+  Les 10 000 trames de capture ne garantissent pas la synchro.
+- Historique du 16 décembre. Synchronisation annoncée jusque vers la trame 8000
   (watch de référence Saturnus 2.2.1). Le dernier watch de la session DeepSeek
   s'arrête sur « candidate stopped at frame 7852 » : le candidat n'a plus
   avancé pendant plus de 10 s ; rien n'est établi au-delà.
@@ -117,3 +155,26 @@ travail : [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md).
 | [cpu/SH2.md](cpu/SH2.md) | timing SH-2 instruction par instruction, 3 oracles + 4 profils |
 | [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) | 68000, SCSP, SCU DSP, VDP1/VDP2, SMPC, CD, DMA : état et plan |
 | `docs/GB-HISTORIQUE.fr.md` | historique daté (sections Saturn incluses) |
+
+## Contribution du matériel à la carte
+
+Tout consommateur matériel doit pouvoir créditer les octets du jeu dont
+l’origine est établie. La carte compte chaque octet une seule fois.
+Une adresse de registre, une valeur synthétisée ou une lecture de diagnostic
+ne suffisent pas à établir une origine.
+
+- Les deux SH-2 et leur DMAC passent par le bus observé. Le DMA SCU
+  crédite la source CD ou WRAM de chaque transfert, y compris vers les
+  VDP. Le type de destination distingue désormais VRAM, CRAM et RAM son.
+  La RAM son peut aussi contenir un programme 68000.
+- Avec un m0boy exposant `SATURN_HAS_DEVICE_READ`, les 12 octets de
+  chaque descripteur SCU indirect consommé et les lectures DMA externes
+  du DSP passent par une observation distincte des chargements CPU.
+  Une origine WRAM connue les rattache à la carte comme données.
+- Une texture transférée est déjà comptée avant le dessin. Les mots de contrôle et de lien VDP1 sont suivis après DMA. La provenance
+  VDP1 ajoute 2 Mio par état et le cache de boot passe en version 3. Les
+  lectures de textures, VDP2, 68000 et SCSP n’ont pas encore de suivi autonome
+  de provenance en mémoire locale. Distinguer à terme les commandes,
+  textures, palettes, instructions et échantillons réellement utilisés
+  exige de conserver cette provenance au fil des écritures et restaurations.
+  Les journaux DSY seuls ne donnent pas cette preuve.

@@ -45,6 +45,8 @@ int dp_saturn_snapshot(DpMachine *m, unsigned *width, unsigned *height, uint32_t
 int dp_saturn_capture_picture(DpMachine *m, struct DpDsyWriter *writer, uint32_t frame,
                               uint32_t argb[DP_PICTURE_MAX], int *width, int *height);
 const struct DpPlatformHooks *dp_saturn_hooks(void);
+int dp_saturn_profile_sites(DpMachine *m);
+int dp_saturn_write_sites(DpMachine *m, const char *path);
 void dp_saturn_cover_sh2(DpMachine *m);
 int dp_saturn_write_sh2(DpMachine *m, const char *path);
 void dp_saturn_report(DpMachine *m, FILE *out);

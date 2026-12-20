@@ -2,6 +2,16 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — couverture matérielle (20 décembre 2026)
+
+Les copies DMA restent observées en visionnage léger. La SCU distingue palette et RAM son. Les descripteurs indirects et lectures DMA du DSP contribuent avec le runtime m0boy correspondant.
+
+## Saturn — observation NiGHTS (20 décembre 2026)
+
+Le rejeu de couverture respecte le décalage automatique après le BIOS comme la capture DSY. La carte accepte le premier relevé incrémental même si la taille du disque était inconnue au lancement.
+
+Profil de sites SH-2 par PC en rejeu DSY et campagne facultative limitée au film et à l’attract, suivis de l’analyse statique. Voir [le suivi](platform/saturn/AVANCEMENT.fr.md).
+
 ## DSY4 seul format de capture ; options de capture unifiées (19 décembre 2026, 0.600.0)
 
 - DSY1, DSY2 et DSY3 sont retirés (lecteur, écrivain, `desync pack`, tests, outils). `DEEPEEL_DSY_FORMAT` n'existe plus ; `DEEPEEL_DSY_COMPRESS=0` désactive zstd.

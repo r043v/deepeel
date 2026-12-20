@@ -8,6 +8,15 @@
 
 static int fail;
 
+#ifdef SATURN_HAS_DEVICE_READ
+static unsigned reads;
+static void watch(void *user, SaturnAccess access, uint32_t addr, uint8_t value)
+{
+    if (access != SATURN_DEVICE_READ || addr != 0x06007000u + reads || value != saturn_peek(user, addr)) abort();
+    reads++;
+}
+#endif
+
 #define SCU 0x05fe0000u
 
 static void load_program(Saturn *s, const uint32_t *prog, unsigned n)
@@ -117,6 +126,18 @@ int main(void)
         check((status(s) >> 0) & 0xFFu, 7, "PC after the conditional jump");
     }
 
+#ifdef SATURN_HAS_DEVICE_READ
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    {
+        static const uint32_t prog[] = { 0xC0010002u, 0xF0000000u };
+        s->state.scu_dsp.rao = 0x06007000u >> 2;
+        s->observe = watch;
+        s->user = s;
+        load_program(s, prog, 2);
+        saturn_scudsp_tick(s, 8);
+        check(reads, 8, "external DMA reads");
+    }
+#endif
     free(s);
     puts(fail ? "scu dsp: FAIL" : "scu dsp: ok");
     return fail;

@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "core_internal.h"
+#include "../core/tas_pad.h"
 #include "index_probe.h"
 #include "flightrec.h"
 #include "padding.h"
@@ -296,6 +297,7 @@ void run_path(Worker *w, Pending *p) {
     // TAS replay: input >= TAS_INPUT encodes the frame shift (value - TAS_INPUT - 3, -3..+3)
     int tas = cur_input >= TAS_INPUT && (cfg->tas_masks || cfg->tas_masks32) && m->frame && m->set_input;
     int tas_shift = tas ? (int)(cur_input - TAS_INPUT) - 3 : 0;
+    const DpTasPadTiming timing = tas && !tas_shift ? dp_tas_pad_timing() : (DpTasPadTiming){0};
     uint64_t tas_last = ~0ull; int tas_ended = 0;
     uint32_t tas_cur_pad = 0;
     DpFlightRec *flight = NULL;
@@ -498,9 +500,11 @@ void run_path(Worker *w, Pending *p) {
                     if (!winit) { winit = 1; const char *wn = getenv("DEEPEEL_TAS_WRAM"); if (wn) wf = fopen(wn, "wb"); }
                     if (wf) { uint8_t wb[0x2000]; static long wbase = -1; if (wbase < 0) { const char *e = getenv("DEEPEEL_TAS_WRAM_BASE"); wbase = e && *e ? strtol(e, NULL, 0) : 0xC000; } for (unsigned i = 0; i < 0x2000; i++) wb[i] = m->fetch(m, (unsigned)wbase + i); fwrite(wb, 1, sizeof wb, wf); fflush(wf); }
                 }
-                static int env_shift = -99;   // DP_TAS_PAD_SHIFT=k: the unshifted replay sees the movie's input k frames later (Gens-rr films: 1)
-                if (env_shift == -99) { const char *e = getenv("DP_TAS_PAD_SHIFT"); env_shift = e && *e ? atoi(e) : 0; }
-                int64_t k = (int64_t)f - tas_shift - (tas_shift == 0 ? env_shift : 0);
+                const uint64_t entry = timing.automatic && cfg->tas_game_entry ? cfg->tas_game_entry(m) : 0;
+                int64_t k = dp_tas_pad_index(timing, f, entry) - tas_shift;
+                if (entry && f == entry && timing.shift)
+                    fprintf(stderr, "deepeel: BIOS handoff frame %llu, input frame %lld for frame %llu\n",
+                            (unsigned long long)entry, (long long)k + 1, (unsigned long long)f + 1);
                 if (tas_shift == 0 && cfg->snap_every && cfg->snap_dir && f > 0 && f % cfg->snap_every == 0 && k >= 0 && k < (int64_t)cfg->tas_frames && m->state_bytes && m->save) {
                     // autonomous campaign: the machine state every snap_every movie frames, restartable with --from-state
                     char sfn[1400]; int n;

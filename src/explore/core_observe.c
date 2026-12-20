@@ -138,7 +138,6 @@ __thread int g_lean_drop;   // watch, single worker, movie main replay: nobody c
 void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
     CopyObs *o = u;
     if (o->flight && !o->forced) dp_flight_dma(o->flight, src, len, channel);
-    if (g_lean_drop) return;
     if (o->forced) { o->r->copy_forced += len; return; }
     for (uint32_t i = 0; i < len; i++) {
         int64_t k = o->m->rom_index(o->m, src + i);
@@ -156,6 +155,10 @@ void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
             __atomic_store_n(&o->r->dest[k], DP_DEST_VRAM, __ATOMIC_RELAXED);
         else if (channel == DP_COPY_GB_OAM)
             __atomic_store_n(&o->r->dest[k], DP_DEST_OAM, __ATOMIC_RELAXED);
+        else if (channel == DP_COPY_CRAM)
+            __atomic_store_n(&o->r->dest[k], DP_DEST_CRAM, __ATOMIC_RELAXED);
+        else if (channel == DP_COPY_SAMPLE)
+            __atomic_store_n(&o->r->dest[k], DP_DEST_SAMPLE, __ATOMIC_RELAXED);
         if (!(was & DP_CORE_COPIED)) o->r->copy_bytes++;
     }
 }

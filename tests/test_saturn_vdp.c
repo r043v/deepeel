@@ -157,9 +157,29 @@ static void test_draw_abort(Saturn *s)
     CHECK(!(s->state.irq_pending & (1u << SATURN_IRQ_SPRITE)), "an aborted walk never interrupts");
 }
 
+#ifdef SATURN_HAS_DEVICE_READ
+static unsigned command_bytes;
+static void watch_command(void *user, SaturnAccess access, uint32_t addr, uint8_t value)
+{
+    if (access != SATURN_DEVICE_READ) return;
+    if (addr != SATURN_VDP1 + command_bytes || value != saturn_peek(user, addr)) abort();
+    ++command_bytes;
+}
+#endif
+
 int main(void)
 {
     Saturn *s = calloc(1, sizeof *s);
+#ifdef SATURN_HAS_DEVICE_READ
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->observe = watch_command;
+    s->user = s;
+    w16(s->state.vdp1, 0, 0x8000);
+    saturn_mmio_write(s, 0x05d00004u, 2, 0, 1);
+    tick(s, 263);
+    CHECK(command_bytes == 4, "VDP1 control and link read exactly once");
+    s->observe = NULL;
+#endif
     uint32_t *px = malloc(SATURN_VDP_MAX_W * SATURN_VDP_MAX_H * 4);
     unsigned w, h;
     uint8_t *r = s->state.vdp2_regs;

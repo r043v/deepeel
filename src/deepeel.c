@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include "../include/deepeel.h"
+#include "core/tas_pad.h"
 #include "core/platforms.h"
 #include "core/compat.h"
 #include "explore/md_ref_feed.h"
@@ -112,7 +113,7 @@ static void usage(void) {
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
-            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [options]\n"
+            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
@@ -1892,6 +1893,28 @@ static void saturn_command_close(DpMachine *m, SaturnImage *image, uint8_t *bios
 static const char *dump_domain_name;   // DEEPEEL_DUMP_DOMAIN: the one domain the diagnostic dump keeps
 static int dump_domain_wanted(const char *name) { return !strcmp(name, dump_domain_name); }
 
+static int saturn_handoff(DpMachine *m, const char *dir, uint32_t entry, int (*cancel)(void))
+{
+    int ready, hit = 0;
+    if (dir) {
+        char build_id[65];
+        if (!du_mkdir_p(dir)) { perror(dir); return 0; }
+        char *exe = du_self_exe();
+        const char *id = exe && dp_sha256_file_hex(exe, build_id) ? build_id : NULL;
+        free(exe);
+        if (!id) fprintf(stderr, "deepeel saturn: executable fingerprint unavailable, bypassing boot cache\n");
+        // Cold campaign workers share a single boot. Never read a partial cache file.
+        int lock = open(dir, O_RDONLY | O_DIRECTORY);
+        if (lock >= 0 && flock(lock, LOCK_EX)) { close(lock); lock = -1; }
+        ready = dp_saturn_boot_cached(m, dir, id, cancel, &hit);
+        if (lock >= 0) close(lock);
+        if (ready) fprintf(stderr, "deepeel saturn: boot cache %s\n", hit ? "hit" : "miss");
+    } else ready = dp_saturn_boot_to_ip(m, cancel);
+    if (ready) fprintf(stderr, "deepeel saturn: BIOS handoff at frame %llu\n", (unsigned long long)m->frame(m));
+    else fprintf(stderr, "deepeel saturn: BIOS did not reach disc IP entry %08x\n", entry);
+    return ready;
+}
+
 static int cmd_saturn(int argc, char **argv)
 {
     if (argc < 4) return usage(), 2;
@@ -1900,6 +1923,7 @@ static int cmd_saturn(int argc, char **argv)
     DpCoreConfig cfg;
     dp_core_config_default(&cfg);
     cfg.hooks = dp_saturn_hooks();
+    cfg.tas_game_entry = dp_saturn_game_entry_frame;
     dp_core_profile(&cfg, "saturn");
     cfg.exact_bounded = 1;   // a TVSTAT/HIRQ poll spins on an unchanging state: cut it at the first exact repeat
     cfg.attract_frames = 0;
@@ -1907,6 +1931,7 @@ static int cmd_saturn(int argc, char **argv)
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;
     const char *bios_path = NULL, *nvram = NULL, *boot_cache = NULL;
+    const char *campaign_cache = NULL;
     int bios_handoff = 0;
     SaturnBiosProfile bios_profile = SATURN_BIOS_DEFAULT;
     const char *dsy_pad_path = NULL;
@@ -1939,6 +1964,7 @@ static int cmd_saturn(int argc, char **argv)
             }
             continue;
         }
+        if (i + 1 < argc && !strcmp(opt, "--campaign-boot-cache")) { campaign_cache = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--boot-cache")) { boot_cache = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--nvram")) { nvram = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--dsy-pad")) { dsy_pad_path = argv[++i]; continue; }
@@ -1949,7 +1975,7 @@ static int cmd_saturn(int argc, char **argv)
         const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
         if (used < 0) return 2;
         if (used) continue;
-        if (i + 1 < argc && (!strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
+        if (i + 1 < argc && (!strcmp(opt, "--sh2-sites") || !strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
         else {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
             return 2;
@@ -2029,7 +2055,14 @@ static int cmd_saturn(int argc, char **argv)
         saturn_command_close(NULL, &image, bios);
         return 1;
     }
-    if (sh2_coverage) dp_saturn_cover_sh2(m);
+    const char *sites = argv_opt(argc, argv, "--sh2-sites");
+    if (sites && (!dsy_out || !dp_saturn_profile_sites(m))) {
+        if (!dsy_out) fprintf(stderr, "--sh2-sites requires --dsy\n");
+        else perror("--sh2-sites");
+        saturn_command_close(m, &image, bios);
+        return 1;
+    }
+
     unsigned skipped = 0;
     if (saturn_tas) {
         dp_saturn_bind_pads(m, saturn_movie.saturn_pads, saturn_movie.frames);
@@ -2054,6 +2087,15 @@ static int cmd_saturn(int argc, char **argv)
                     skipped, skipped + 1);
         dp_tas_skip_boot(&cfg, skipped);
     }
+    if (campaign_cache && bios && image.sector_size && !dsy_out && !dsy_window &&
+        !cfg.from_state && (!saturn_tas || cfg.random_movie)) {
+        if (!saturn_handoff(m, campaign_cache, image.entry, NULL)) {
+            dp_movie_free(&saturn_movie);
+            saturn_command_close(m, &image, bios);
+            return 1;
+        }
+    }
+    if (sh2_coverage || sites) dp_saturn_cover_sh2(m);
     if (dsy_window && !dp_fbwatch_available()) {
         fprintf(stderr, "deepeel saturn: %s requires the SDL2 viewer\n", live ? "play" : "--dsy-window");
         dp_movie_free(&saturn_movie);
@@ -2109,27 +2151,8 @@ static int cmd_saturn(int argc, char **argv)
             ready = nvram_fd >= 0 && dp_saturn_nvram_load(m, nvram);
             if (!ready) perror(nvram);
         }
-        if (ready && bios_handoff) {
-            int hit = 0;
-            if (boot_cache) {
-                char build_id[65];
-                if (!du_mkdir_p(boot_cache)) {
-                    perror(boot_cache);
-                    ready = 0;
-                } else {
-                    char *exe = du_self_exe();
-                    const char *id = exe && dp_sha256_file_hex(exe, build_id) ? build_id : NULL;
-                    free(exe);
-                    if (!id) fprintf(stderr, "deepeel saturn: executable fingerprint unavailable, bypassing boot cache\n");
-                    ready = dp_saturn_boot_cached(m, boot_cache, id, saturn_capture_cancelled, &hit);
-                    if (ready) fprintf(stderr, "deepeel saturn: boot cache %s\n", hit ? "hit" : "miss");
-                }
-            } else {
-                ready = dp_saturn_boot_to_ip(m, saturn_capture_cancelled);
-            }
-            if (ready) fprintf(stderr, "deepeel saturn: BIOS handoff at frame %llu\n", (unsigned long long)m->frame(m));
-            else fprintf(stderr, "deepeel saturn: BIOS did not reach disc IP entry %08x\n", image.entry);
-        }
+        if (ready && bios_handoff)
+            ready = saturn_handoff(m, boot_cache, image.entry, saturn_capture_cancelled);
         if (!ready) {
             if (nvram_fd >= 0) close(nvram_fd);
             if (handle_interrupt) sigaction(SIGINT, &old, NULL);
@@ -2168,11 +2191,7 @@ static int cmd_saturn(int argc, char **argv)
         uint64_t emulation_ns = 0, output_ns = 0;
         unsigned timed_frames = 0;
         const int live_pad = getenv("DEEPEEL_SAT_LIVE_MASKS") != NULL;
-        const char *pad_shift_env = getenv("DP_TAS_PAD_SHIFT");
-        const int pad_shift = pad_shift_env ? atoi(pad_shift_env) : 0;
-        const char *pad_shift_from_env = getenv("DP_TAS_PAD_SHIFT_FROM");
-        const int pad_shift_from_auto = pad_shift_from_env && !strcmp(pad_shift_from_env, "auto");
-        long pad_shift_from = pad_shift_from_auto ? 0 : pad_shift_from_env ? atol(pad_shift_from_env) : 0;
+        const DpTasPadTiming pad_timing = dp_tas_pad_timing();
         uint32_t frame_pad = 0;   // the pad this frame ran with, for the flight recorder (--dump-on-input)
         for (unsigned f = 1; f && ok && !saturn_capture_interrupted && f <= frames; f++)
         {
@@ -2180,12 +2199,7 @@ static int cmd_saturn(int argc, char **argv)
             if (compare_watch) dp_fb_sync_gate((uint64_t)f + film_offset);
             if (compare_watch && dp_stop) break;
             if (direct && dp_saturn_window_closed(m)) { saturn_capture_interrupted = 1; break; }
-            if (pad_shift_from_auto && !pad_shift_from) {
-                const unsigned long long entry = dp_saturn_game_entry_frame(m);
-                if (entry) pad_shift_from = (long)entry;
-            }
-            const int shift_now = pad_shift_from_auto ? pad_shift_from != 0 && (long)f >= pad_shift_from : (long)f >= pad_shift_from;
-            const int64_t movie_frame = (int64_t)f - 1 - (shift_now ? pad_shift : 0);
+            const int64_t movie_frame = dp_tas_pad_index(pad_timing, f - 1, dp_saturn_game_entry_frame(m));
             const int movie_active = saturn_movie.masks && (!live || movie_frame < cfg.tas_frames);
             if ((live || live_pad) && !movie_active) frame_pad = dp_saturn_live_input(m);   // live_pad: a played watch, the pad is also fed to the reference
             if (movie_active)
@@ -2353,6 +2367,7 @@ static int cmd_saturn(int argc, char **argv)
             fprintf(stderr, "deepeel saturn: handoff PC %08x was not reached\n", image.entry);
             ok = 0;
         }
+        if (sites && ok && !dp_saturn_write_sites(m, sites)) { perror(sites); ok = 0; }
         if (sh2_coverage && !dp_saturn_write_sh2(m, sh2_coverage)) { perror(sh2_coverage); ok = 0; }
         int saved = 1;
         if (nvram_fd >= 0) {
