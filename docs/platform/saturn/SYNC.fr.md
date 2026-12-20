@@ -8454,3 +8454,15 @@ Observation de l'outil :
 - Cette trame (≈1715 chez nous) n'est pas celle de la correction DrawLine : le modèle de coût VDP1 reste faux sur un autre type de commande.
 
 À faire : journal par commande VDP1 (type, taille, pixels, coût) des deux côtés sur cette trame, et comparer la somme à 149 303 / 152 667.
+
+## Coût VDP1 par commande, trames 1701–1717 : identique ; l'écart de 3 364 ticks est ailleurs (2026-12-20)
+
+`DEEPEEL_SAT_VDPDBG=2` (nous) contre `REF_V1CMD` (Saturnus, stderr conservé dans `ref.err`), trame Saturnus = la nôtre + 1.
+Observation de l'outil :
+
+- La somme des coûts de chaque liste est **identique des deux côtés** sur toutes les trames comparées (43 889, 43 555, 42 946, 42 598, 42 837, 42 161, 42 465, 42 843, 42 492). Quelques commandes ont un coût différent à 1709, 1711, 1713 (par exemple 71 contre 555 pour le même contrôle `1002`/`1012`), mais c'est un décalage d'ordre dans la liste : les sommes concordent.
+- Le modèle de coût des commandes n'est donc plus en cause sur cette fenêtre.
+- Le délai VBlank-out (0x41) → fin de dessin (0x4d) n'est pas proportionnel au coût de la liste, ni chez nous (149 303 / 149 262 / 149 479 pour des listes de 42 843 / 42 492 / …) ni chez Saturnus (152 667 et 150 431 pour 42 843 et 42 492). Chez nous il est presque constant, chez Saturnus il varie de 2 236 ticks pour 351 de coût.
+- Il y a donc un terme variable chez Saturnus que nous n'avons pas : latence de démarrage du dessin après le VBlank-out, effacement du tampon (VDP1 erase/swap), ou attentes de lecture VRAM/cache de texture.
+
+À faire : lire dans `vdp1.cpp` de Saturnus ce qui est ajouté au compteur entre le VBlank-out et la première commande (effacement, `CycleCounter` initial), et le comparer à `v1_start` de m0boy.
