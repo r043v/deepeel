@@ -8403,3 +8403,18 @@ Observations de l'outil, sur le film intégral (Saturnus = trame d'index +1).
 Ce diff est pris à la première trame comparée : il situe les zones à instruire, il ne désigne pas encore la première cause.
 
 **Méthode** : un run par champ coûte 10 minutes, ce qui est trop. À faire : un seul run avec DSY4 de notre côté sur toute la plage 8300–8620 (pas seulement 16 trames), puis `desync` donne la première trame et la première plage qui divergent.
+
+## Capture complète au premier écart (trame 981, fin du fondu du titre) (2026-12-20)
+
+Commande : `desync run --watch … --frames 1030 --diverge-pct 5 --capture "*@960-1030"`, puis
+`desync flight/diverge-f981/state.dsy watch_saturn.satref.dsy --offset-b N --ranges`.
+Observation de l'outil : le dump est pris à l'écart de 50,5 % (trame 981), tous domaines.
+
+- Le décalage d'appariement qui annule le décalage du fondu COA est `--offset-b 968` (notre trame d'index 969 de la capture).
+  À ce décalage 516 octets de WRAM diffèrent ; le minimum de WRAM (185 octets) est à 970, où COAR diffère de 8 (un pas de fondu).
+- Les octets de WRAM qui diffèrent sont groupés : `06001de0..1ff7` (tableau de tâches/ordonnanceur), quelques octets isolés `060baa37`, `060baa63`, `060bec53`, `060c8f94`, `060c9068`, `060d004b`.
+  Ce sont des différences de phase, pas de contenu : le fondu et la scène sont à un pas près.
+- VDP1 : 444 octets de la table de commandes (`vdp1+0x61…`, couleurs/ordre) ; son : 32 octets.
+
+Conséquence : l'écart de 981 est un décalage de phase de l'ordre d'une à deux trames autour du fondu, et il se résorbe seul ensuite.
+Pour le boss, la même capture (`--capture "*@8480-8620"` avec `--diverge-pct` à 2) doit être prise au premier écart soutenu (≈ 8495, 2,9 %), pas au 8500 forcé.
