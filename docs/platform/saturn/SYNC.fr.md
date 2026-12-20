@@ -8484,3 +8484,16 @@ Les 1717 `06066fc4` : drapeau écrit à 2 chez nous à `t = 807 799 862`, chez S
 passage est maintenant aligné à ≈ 180 ticks près.
 
 À faire : la cause est dans le travail du CPU principal (masque d'interruption), pas dans le VDP1 : comparer la durée de la section masquée précédant la prise de 0x41/0x4d.
+
+## Première divergence de contenu du bus externe : répartition des listes VDP1 dès 1707 (2026-12-20)
+
+Journaux `regw` (SCU `0x25fe0008`, comptes des deux DMA de listes) et `memw` des pointeurs de listes `060ffc5c`/`060ffc60`, trames 1706–1717 (nous), Saturnus = nous + 1, horloge décalée de 22 900 ticks.
+Observation de l'outil :
+
+- Les deux comptes DMA diffèrent à 1710, 1712 et 1716 (1410/3618 chez nous, 1538/3490 chez Saturnus, somme égale : 5 028), pas à 1714 ; le même décalage de 128 octets (4 commandes) passe d'une liste à l'autre.
+- Le journal des pointeurs montre l'origine : sur la trame 1707 les 15 premières écritures ont les mêmes valeurs et les mêmes temps (à ±400 ticks près, dérive intra-trame de −1 100 ticks qui revient à 0 à chaque trame), puis la 16e diffère : la liste A avance de 0xC0 chez Saturnus (`060dc520 → 060dc640`) contre 0x60 chez nous (`→ 060dc580`), et la liste B de 0x180 contre 0x120. Un même objet émet donc un nombre de commandes différent dans A et B. Même schéma à 1709 et 1711.
+- Le temps ne décide pas : l'écriture divergente arrive 4 000 à 6 000 ticks après la précédente des deux côtés, sans interruption entre les deux ; c'est une décision sur des données (état d'un objet de la scène).
+- Capture RAM complète à 1697 (`desync … --offset-b 1696 --ranges`) : 10 584 octets de `wram` diffèrent déjà (hors zone bruitée `1d00-2000`), presque tous par un petit écart (0x78/0x7a, 0x0b/0x0d, 0xc9/0xc5 : compteurs d'animation décalés de 1 à 4 unités) ; mêmes octets « constants » que ceux notés à 8 330 (`c8f94`, `c9068`, `d1c33…`). L'état divergeait donc bien avant 1707, ce qui rejoint la capture de 981 (516 octets, décalage de phase autour du fondu du titre).
+- Les pc des écritures `memw` de Saturnus ne sont pas ceux de l'instruction écrivante (mêmes écritures à des pc différents des nôtres) : ne pas comparer les pc de ce journal.
+
+Conclusion de travail : la cause racine est le décalage de phase de 1–2 trames autour du fondu du titre (981), qui décale les compteurs d'animation ; les tailles de listes, la boucle d'attente 1717, puis le compteur de coups du boss en découlent. À traiter : l'évènement à l'origine de ce décalage à 981 (durée du fondu ou chargement CD du titre).
