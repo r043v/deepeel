@@ -587,3 +587,47 @@ Deux benchmarks ne se chevauchent jamais. Les dumps d'état font 8,5 Mo chacun.
 - **Leviers suivants, par potentiel mesuré** : sauts de boucle FTCSR (≈ 10 %) ; alléger le tick
   (cinq `vdp2reg_set` et deux `line_of` par appel) ; puis seulement la mécanique (cœur maigre ou
   régions P3/P4). Aucun ne donne à lui seul la réduction drastique.
+
+### 18h (21 décembre) — Boucles d'attente : où part le temps (mesures, rien d'acquis)
+
+But : réduire le nombre d'instructions hôte par instruction émulée au-delà des −5 % du bloc exact.
+Résultat net de l'heure : **aucun gain validé** (202,4 G d'instructions hôte sur les 1500 trames TAS, inchangé).
+Ce qui suit est un relevé, à ne pas refaire.
+
+**Ce que le TAS exécute.** 302 M de pas, 47,5 M de vidanges (`flushes`). Les vidanges ne viennent pas
+de la boucle FTCSR seule : la source dominante des échéances est la **tranche son** (le 68000 tourne par
+tranches de 64 cycles son, `SATURN_SND_SLICE`, soit ≈140 cycles SH-2). Le libellé `SCU DSP/CD` de
+`SATURN_DEADLINE_STATS` est faux pour l'indice 4 : c'est `sound` (24,4 M d'échéances de 65 à 512 cycles).
+Le SCU DSP ne tourne jamais dans ce replay (0 pas).
+
+**La « boucle FTCSR » n'est pas une boucle.** Les deux sites (`0x0601f172`, `0x0602f24a`) sont une
+fonction de cinq instructions : `MOV.B R0,@(0x10,GBR)` (drapepon en RAM de travail à `GBR+0x10`,
+`GBR = 0x060ffc00`, pas WTCSR), `BT +2`, `MOV.B @R2,R0` (FTCSR, `R2 = 0xFFFFFE11`), `TST R0,R1`
+(`R1 = 0x80`), `BT -6`, puis `RTS`. Elle lit au plus une fois ou deux et revient : les 15,9 M de lectures
+sont des appels répétés par les boucles clientes. `idle()` y entre 15,9 M de fois et la rejette à raison.
+
+**Têtes de boucles vues par `idle()`** (entrées) : `0600dbb4` 1,6 M (2 instructions : store GBR, `BF -3`),
+`060062b2` 1,15 M (groupe 7 : `MOV.L @R15+,R7`…), `06006c9e4` 394 k, `06004024` 144 k, et ≈2,3 M
+d'entrées de sondages de registres qui ne sont ni TVSTAT ni FTCSR (rejet ligne « TVSTAT » de
+`wait_loop`). 480 k d'entrées de sondages TVSTAT sont sautées (tour de 5–6 cycles).
+
+**Essais écartés, tous vérifiés par hachage (`2632de972fb16fb8` HLE, `786f12d10c6bab88` BIOS).**
+- *Tours à bas prix* : tours exécutés par `step_inner` sans synchronisation des accès FTCSR/RAM de
+  travail, vidange avant l'instruction qui franchirait l'échéance. Exact (hachage identique), mais
+  zéro gain : les tours font 2 à 6 cycles et l'échéance son tombe tous les ≈140 cycles.
+- *Tours passés par `saturn_run` lui-même* (chaînage identique au cas sans reconnaissance, recherche de
+  boucle imbriquée interdite) : exact seul, aucun gain. Garde : `irq_pipe` n'est mis à jour que par le pas
+  non chaîné, un tour joué par `saturn_step` n'est pas le tour chaîné.
+- *Store GBR vers la RAM de travail accepté dans `wait_loop`* (groupe 4, `0x43xx`, Rn ignoré par le
+  matériel, déplacement = octet bas) : −29 M de pas, **hachage différent** (`a8b31f8c…`, 4805 IRQ au lieu
+  de 5225), avec ou sans le point précédent. Cause non trouvée. Rustine conservée hors Git
+  (`reprise/p10/wait-explore.patch`).
+- Fausse piste : `MOV.B R0,@(0x10,GBR)` pris pour une écriture de WTCSR (GBR vaut `0x060ffc00`).
+
+**Fait d'analyseur** : dans `wait_loop`, un `BT`/`BF` ( `0x89xx`/`0x8bxx`) situé avant la branche de fermeture
+était décodé comme `TST #imm,R0` (cas 0x8, `n == 8`) ; inatteignable tant que le balayage s'arrête au
+premier `0x89`/`0x8b`. Non corrigé (sans effet mesuré).
+
+**Levier restant, par ordre de coût** : les vidanges elles-mêmes (≈20 % : `saturn_devices_tick` 13 %,
+`snd_tick` 6,5 % — cinq `vdp2reg_set` et deux `line_of` par appel), puis le cœur (≈42 %), puis les
+boucles de deux instructions `store GBR ; BF` dont le saut exact reste à démontrer (≈10 % des pas).
