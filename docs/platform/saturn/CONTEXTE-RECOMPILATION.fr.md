@@ -118,3 +118,20 @@ relatifs au PC restent sur le chemin général. Le test différentiel
   (−2,47 % depuis 3482ee4), BIOS 194 985 928 401 (−0,34 %).
   Les deux états finaux correspondent octet par octet au témoin GLM.
   Le gain synthétique se dilue nettement avec le BIOS.
+
+### Sommes décroissantes et doublements — m0boy `184866c`
+
+Pour `ADD Rm,Rn / DT Rm / BF`, k tours ajoutent k × Rm − k(k−1)/2.
+Le produit triangulaire passe en 64 bits avant division. Pour ADD Rn,Rn,
+un décalage suffit, avec résultat nul dès 32 tours. Les deux chemins
+gardent les bornes précédentes. Test différentiel réussi avec compteur
+initial nul et budgets de part et d'autre du seuil de 32 tours groupés.
+
+Boucle `312C 4210 8BFC`, R2 initial à 10 000 001, 30 millions de pas,
+mêmes options GCC. De 10 108 427 041 à 1 732 970 282 instructions hôte
+(337 à 58 par pas, −82,9 %). Même R1 final et 50 millions de cycles simulés.
+Sur NiGHTS, variante `sum`, états finaux identiques au témoin GLM en HLE
+et BIOS. Compteurs respectifs de 155 719 162 604 et 194 985 906 638.
+Pas de gain significatif sur ce jeu par rapport à `slots`. Pour la suite,
+privilégier le profilage des chemins fréquents avec BIOS avant de spécialiser
+d'autres boucles.
