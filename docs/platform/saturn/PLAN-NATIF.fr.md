@@ -601,7 +601,7 @@ tranches de 64 cycles son, `SATURN_SND_SLICE`, soit ≈140 cycles SH-2). Le libe
 Le SCU DSP ne tourne jamais dans ce replay (0 pas).
 
 **La « boucle FTCSR » n'est pas une boucle.** Les deux sites (`0x0601f172`, `0x0602f24a`) sont une
-fonction de cinq instructions : `MOV.B R0,@(0x10,GBR)` (drapepon en RAM de travail à `GBR+0x10`,
+fonction de cinq instructions : `MOV.B R0,@(0x10,GBR)` (drapeau en RAM de travail à `GBR+0x10`,
 `GBR = 0x060ffc00`, pas WTCSR), `BT +2`, `MOV.B @R2,R0` (FTCSR, `R2 = 0xFFFFFE11`), `TST R0,R1`
 (`R1 = 0x80`), `BT -6`, puis `RTS`. Elle lit au plus une fois ou deux et revient : les 15,9 M de lectures
 sont des appels répétés par les boucles clientes. `idle()` y entre 15,9 M de fois et la rejette à raison.
