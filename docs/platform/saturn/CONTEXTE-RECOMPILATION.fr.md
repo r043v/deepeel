@@ -135,3 +135,23 @@ et BIOS. Compteurs respectifs de 155 719 162 604 et 194 985 906 638.
 Pas de gain significatif sur ce jeu par rapport à `slots`. Pour la suite,
 privilégier le profilage des chemins fréquents avec BIOS avant de spécialiser
 d'autres boucles.
+
+### Mixeur HLE — m0boy `d550705`
+
+Profil HLE avant cette modification, `perf record -e instructions:u -c 2000000`
+sur sum.exe. Les symboles blk_run, saturn_devices_tick.part.0 et
+saturn_snd_tick représentent respectivement 27,68 %, 15,33 % et 11,95 %
+des échantillons. Le LTO regroupe plusieurs fonctions dans ces chiffres.
+
+Le mixeur mémorise le minimum des échéances des voix actives. PEG ou PLFO
+impose une réévaluation immédiate. Les changements de boîte de commande et
+de statut restent contrôlés à chaque appel. Les deux réinitialisations
+invalident déjà le cache. Un futur changement des échéances hors mixeur
+devra aussi l'invalider. Tests saturn_mix et saturn_blocks réussis.
+
+Variante mix, 152 638 157 467 instructions en HLE (−1,98 % depuis sum),
+194 958 335 417 avec BIOS (écart négligeable). Les états finaux des deux
+rejeux correspondent au témoin GLM. Rejeu muet, aucune comparaison PCM.
+Pour reproduire, copier aussi saturn_hle_internal.h et saturn_hle_sound.c
+dans le runtime généré. Prochaine cible à profiler, le coût par appel de
+saturn_snd_tick quand le 68000 attend.
