@@ -349,15 +349,29 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     trap_signals();
     int rc = 0;
     uint32_t last_leader = f1->leader; time_t last_move = time(NULL);
-    while (!poll_child(cand, &rc)) {
+    int reaped = 0;
+    while (!(reaped = poll_child(cand, &rc))) {
         if (g_stop) { rc = 130; break; }
         if (b->frames > 0 && (long)f1->leader >= n) break;   // bounded range done: do not wait for the core's own window
         if (f1->leader != last_leader) { last_leader = f1->leader; last_move = time(NULL); }
-        else if ((long)f1->leader < n && time(NULL) - last_move > 10) { rc = 0; break; }   // the runtime stopped: the candidate stays alive but frozen
+        else if ((long)f1->leader < n && time(NULL) - last_move > 10) {
+            fprintf(stderr, "watch: no progress at frame %u after 10 s\n", last_leader);
+            rc = 124;
+            break;
+        }
         usleep(100000);
     }
+    if (reaped) cand = -1;
+    // satref waits for leader+2. An early exit leaves no writer to advance it.
+    if (!g_stop && saturn && (long)f1->leader < n) {
+        fprintf(stderr, "watch: stopped at frame %u of %ld (status %d)\n", f1->leader, n, rc);
+        dp_watch_reap(bh1, cand);
+        if (bh2 > 0) dp_watch_reap(bh2, -1);
+        autopsy_first_bundle(w->flight_dir ? w->flight_dir : getenv("DEEPEEL_FLIGHT_DIR"), stdout);
+        return rc;
+    }
     if (!g_stop && bh1 > 0) {   // the candidate finished or stopped: the watch window already shows the reference tiles, let its film run out
-        kill(cand, SIGTERM); waitpid(cand, NULL, 0);
+        if (cand > 0) { kill(cand, SIGTERM); waitpid(cand, NULL, 0); cand = -1; }
         if (b->frames > 0) fprintf(stderr, "watch: range of %ld frame(s) done; closing the window\n", n);
         else fprintf(stderr, "watch: candidate stopped at frame %u (status %d); the reference keeps playing — Esc in the watch window stops\n", last_leader, rc);
         int rr = 0;

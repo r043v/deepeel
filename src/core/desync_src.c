@@ -123,7 +123,7 @@ long dp_bizhawk_write_saturn_masks(const char *movie_path, const char *masks, lo
     if (ok) {
         unsigned char hdr[12] = { 'S', 'A', 'T', '1' };
         hdr[4] = (unsigned char)(analog ? 1 : 0);
-        hdr[5] = (unsigned char)(analog ? movie.saturn_language : 0);
+        hdr[5] = (unsigned char)movie.saturn_language;
         hdr[6] = (unsigned char)(have_rtc ? 1 : 0);
         hdr[8] = (unsigned char)rtc; hdr[9] = (unsigned char)(rtc >> 8);
         hdr[10] = (unsigned char)(rtc >> 16); hdr[11] = (unsigned char)(rtc >> 24);
