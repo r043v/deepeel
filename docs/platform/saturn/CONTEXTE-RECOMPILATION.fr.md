@@ -322,3 +322,27 @@ observé. Pas de vérification audio ni des états intermédiaires.
 
 Suite proposée, profiler séparément le BIOS et mesurer le coût des deux
 synchronisations par lecture avant de regrouper les tours sans événement.
+
+### 8b08a48 — regrouper les tours avant échéance
+
+Profils perf de linked via /tmp/satopt/ph et pb. En HLE, environ 23 %
+des instructions dans les ticks périphériques et cycles_to_event. BIOS,
+27 % blk_run, 11,7 % step_inner et 8 % wait_loop. Le mode fenêtre
+utilise déjà Vulkan pour VDP1 et VDP2 quand disponible. Les mesures
+sans fenêtre ne justifient pas un transfert GPU des timers séquentiels.
+
+Après le premier MOV.B, calcul direct des tours avant événement à partir
+de MA = (t + 13) & ~1, de la parité et de l'alignement. Dernière lecture
+synchronisée, garde sur le mixeur HLE. La variante laps pouvait manquer
+un débordement juste après la lecture. Reproduit en coupant le son de la
+fixture pour activer le regroupement, corrigé en vérifiant FTCSR courant.
+Tests des deux alignements, échéances 35 à 55, IRQ niveau 12, DMA,
+budgets 5 à 30. Six tours sans événement passent de 12 à 4 synchronisations.
+Cinq tests Saturn verts. Le dispositif reste local à la boucle FTCSR.
+
+Variante events via run-fast, p1500 identique à base par cmp final en
+HLE et BIOS. HLE 118 656 966 211 instructions (393,0 par pas, −4,57 %
+depuis linked), 33,74 milliards de cycles. BIOS 186 966 002 685 (502,5
+par pas, +0,21 %), 55,11 milliards de cycles. Un essai par mode, sans
+comparaison PCM ou intermédiaire. Suite, profiler les attentes du SH-2
+esclave sous BIOS, notamment wait_loop et ses lectures répétées.
