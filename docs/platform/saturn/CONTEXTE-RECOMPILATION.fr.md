@@ -212,3 +212,20 @@ HLE 139 390 273 391 instructions hôte (461,7 par pas maître, −1,93 % depuis
 bus68), BIOS 188 081 733 583 (505,5, −0,88 %). Gains combinés fenêtre et
 spécialisation. Prochaine priorité, profiler les instructions de blk_run et
 mesurer le coût du recalcul des échéances des périphériques.
+
+## SH-2, lecture de FTCSR, m0boy 00ae46b
+
+Profil native68 HLE, perf annotate situe les points chauds autour de la
+lecture de blk_kind et de la fin de pas. Un build instrumenté sans en-tête
+natif relève 31 722 632 tentatives de 6020 dans blk_run (les replis peuvent
+compter deux fois). La séquence 4310 8902 6020 2018 89fa teste le bit
+de capture de FTCSR en décrémentant un compteur. Ne pas sauter la lecture
+du minuteur, elle synchronise les périphériques avant de lire puis force
+une seconde mise à jour en fin de pas. Le chemin direct de MOV.B conserve
+ces deux étapes, le coût du bus et le rattrapage de l’esclave.
+
+Variante ftcsr avec sh2.c seul depuis native68. HLE 132 945 381 278
+instructions (−4,62 %), BIOS 188 659 367 624 (+0,31 %, légère régression
+à surveiller). Deux états finaux identiques à GLM et quatre tests Saturn
+verts, dont débordement du compteur avant lecture, avec et sans cache.
+Essai suivant, consommer BT/BF après une opération sur registre.
