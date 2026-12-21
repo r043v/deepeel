@@ -22,6 +22,226 @@ Le décalage temporel reste distinct du défaut de rendu. À 44 401, le
 correctif ne change pas l’image. Ces observations ne valident pas la
 synchronisation du film entier.
 
+## Saturn — HLE : calibration du boot complet sur DSY réelles longues (21 décembre 2026, 0.608.0, complément)
+
+- Captures DSY4 longues du BIOS réel US 1.00a sur NiGHTS :
+  - sans RTC, 1500 trames : noir 1–92 (`TVMD=0000`, 68–80/83+ allumé),
+    apparition 93–122, puis boucle d'animation de période 96 trames
+    (2 trames/image, 59 images uniques) jusqu'à 1500 sans passage IP ;
+  - avec `DEEPEEL_SAT_RTC=1994-01-01T00:00:00,0`, 800 trames : TVMD éteint
+    1–104, allumé dès 105, image croissante 109→348, plein 348–558,
+    extinction 559–560, séquence 561–688, extinction 689–691, `TVMD=8101`
+    à 692 puis `0101` à 709.
+- Profil HLE recalé : 104 trames sombres (`TVMD=0000`), 456 trames d'intro
+  générée, 128 trames d'écran de sécurité, passation trame 688 (proche de
+  l'extinction réelle 689 et du mode 8101 à 692) ; les visuels demeurent
+  synthétiques, sans parité pixel DSY. Tests `saturn_hle_services` mis à jour
+  sur ces bornes.
+- Format public de carte d'aire sonore implémenté : unités 8 octets
+  (ID/type/numéro, adresse 20 bits, marque L bit7, taille 20 bits), fins
+  `0xFF`, sélection P1 de `$08` via `$B153`, copie CRNT `$500` et résolution
+  des banques de séquence `type1/P2` dans `$A000..$AFFF` ; test de
+  multi-cartes/absente/banque mappée. Le flux de séquence interne et le DSP/mixer
+  matériel complets restent non décodés (limites documentées dans HLE.md).
+- Décodage du flux de séquence public ST-066 : banque (compte + offsets
+  32 bits), en-tête de chanson, piste régulière avec Note On (bits
+  d'omission, gate/step étendus), Rest, Loop Start, End, pression/programme/
+  pitch bend/contrôles et extensions ; notes/vélocités pilotent la synthèse
+  (test banque synthétique `$18000`, notes 72→84). Reserve/Reference et le
+  format SCSPBIN des banques de tonalité restent limités/documentés.
+- Format public SCSPBIN des banques de tonalité décodé (tableau d'offsets,
+  mixers 18 octets, voix et couches de 32 octets : base note, fine tune signé,
+  registres SCSP) et branché sur la synthèse : mixer send/pan et base
+  note/fine tune modifient le slot SCSP ; test banque SCSPBIN `$10000`
+  (base 65/-4, mixer 0x8f) validant pitch et registre send/pan.
+- Complément même version : ST-066 Reserve `82` et Reference `83` décodés
+  (statut répété sans octet de tête, groupe rejoué avec compteur d'événements)
+  et testés (banque `$18000` : pitch bend + Reserve, notes 72/84/60 puis
+  Reference de la note 60, pitch `0x0340`→`0x0120`→`0x0160`→`0x0160`).
+  Structure SCSPBIN publique complète décodée : table d'offsets, mixers de
+  18 octets EFSDL/EFPAN sélectionnés par `87`, VL 10 octets, PEG 10 octets,
+  PLFO 4 octets, voix (bend/porta/couches/biais signé), couches 32 octets
+  (23 registres SCSP, GN, numéros VL/PEG/PLFO) et données d'onde ; le
+  niveau/pan direct `$16`, la conversion VL de vélocité et la route mixer `$17`
+  pilotent le slot synthétique (test banque `$10000` à deux mixers : pitch
+  `0x0364`→`0x0144`, send/pan `0x6f`, route `0x6e`→`0x51`).
+- Campagnes DSY étendues (HLE `us-1.00a`, 30 trames, rc 0) sur les jeux
+  réels disponibles : `jackycar.iso`, `bestentry/trck2.iso`, `240pSuite.iso`,
+  `sonicbosstechdemo/game.iso`, `sweeper/game.iso`, `telocation/game.iso`,
+  `utenyaa/build.iso` (captures 123–366 Ko) ; et les 7 profils sur
+  `jackycar.iso` (30 trames, rc 0, 123 380–123 383 octets). Aucun film TAS
+  Saturn local : parité TAS restant à fournir.
+- Revalidation après ce lot : `jackycar.iso` et `bestentry/trck2.iso`
+  (30 trames, rc 0) identiques octet pour octet aux captures précédentes
+  (123 383 et 366 218 octets) ; `240pSuite.iso` 30 trames rc 0 (312 357 o).
+- Complément même version : taux EG à index 6 bits (`base KRS/octave/FNS +
+  2×R`, borne 0..63, KRS=15 off) et pas fractionnaire Q12 (index62 =
+  128/1024 d'atténuation/échantillon, ÷2 tous les 4 index) ; interpolation
+  linéaire PCM 8/16 bits et phase FM fractionnaire. Tests ajoutés :
+  AR=1/KRS=15 → 1022+4080/4096 après un échantillon ; FNS=512 pas 1,5 →
+  rampe `$0000,$1000,$2000` donne `$1800`. La comparaison des captures DSY
+  réelles du boot reste défavorable (pixels générés différents, sans
+  assets BIOS en clean-room).
+- Complément même version : LFO matériel SCSP par slot dans
+  `saturn_scsp_sound.c` (LFORE/LFOF/PLFOWS/PLFOS/ALFOWS/ALFOS, fréquences
+  publiques ST-077 4.21, formes 4.22/4.23 et sensibilités 4.24 : ALFO
+  jusqu'à 24 dB d'atténuation EG, PLFO ±7..494 cents sur le pas de phase).
+  Tests `saturn_scsp_sound` : ALFO carré+ALFOS7 → sortie `$0410`, LFORE
+  remet la phase à 0 → `$4000`, PLFO carré+PLFOS7 → pas de phase 1359 puis
+  685.
+- Source sonore SCSP (`saturn_scsp_sound.c`) : EG ADSR 10 bits à 4 états
+  (attaque AR/EGHOLD, décroissance 1 vers DL avec D1R, décroissance 2 D2R=0
+  maintien, release RR sur KEY_OFF, KRS), TL selon la table publique ST-077
+  4.18 (bit4=1/2), SDIR, KEY_ON/OFF via KYONEX/KYONB ; sources PCM 8/16 bits
+  (SBCTL, LPCTL boucles off/normal/reverse/alternate), bruit LFSR 16 bits,
+  zéro interne/silence ; FM par SOUS deux générations, MDXSL/MDYSL
+  (dernière `1C..3B`, précédente sinon), moyenne (XD+YD)/2 et MDL
+  (0..4 nul, 5 = décalage 32 mots). Tests `saturn_scsp_sound` : ADSR/TL/
+  EGHOLD, FM `MDL=4` → `$0200` contre `MDL=5` X/Y mixte → `$0A00`, bruit et
+  zéro. Pilote HLE : AR=31/RR=31/KRS=15/SDIR=0/TL=0 (EG actif). Suite
+  Saturn **28/28** ; revalidation DSY `jackycar.iso`/`trck2.iso` : domaines
+  identiques (desync identical over 30 frame(s)), hash d'état changé.
+- Complément même version : DSP SCSP 128 pas émulé (`saturn_scsp_dsp.c`) —
+  MPRO/COEF/MADRS, ring buffer RBP/RBL avec wrap/DEC, lecture pipelinisée,
+  conversion linéaire/float 16 bits, TEMP/MEMS/MIXS/EFREG/EXTS, accumulateur
+  26 bits, décalages ; mixer matériel complet (DISDL/DIPAN direct par slot
+  `$16`, ISEL/IMXL vers MIXS, EFREG0..15 via slots 0..15 `$17`, EXTS0/1 via
+  slots 16/17, MVOL). Tests `saturn_scsp_dsp` (passage slot8→DSP→EFREG8,
+  EFSDL/EFPAN/IMXL, ring wrap `$2005`/RBP=1→`$200A`, MWT `$1232`, pack/unpack
+  `$200000`↔`$0800`). L'onde SCSPBIN (SA/LSA/LEA) et les tables PEG/PLFO
+  non nulles modulent désormais la synthèse HLE (approximation PEG/PLFO
+  testée par changement/restauration ; onde banque `$10000` à `$10100`).
+  Suite Saturn **27/27**. Revalidation DSY `jackycar.iso`/`trck2.iso` :
+  domaines identiques (desync identical over 30 frame(s)), hash d'état changé.
+
+## Saturn — HLE : synthèse sonore étendue et campagnes DSY (21 décembre 2026, 0.608.0)
+
+- Synthèse sonore interne étendue : 8 tables d'ondes générées, boîtes aux
+  lettres banque/song/priorité (`01`), pan (`0E`), effet (`83`), mélangeur
+  (`87`), trim (`88`) et volume (`05`) ; pitch/table par voix, panoramique
+  stéréo et inversion mélangeur, tests callback couvrant ces contrôles.
+- Complément même version : table de banques de séquences générée (`$C000`,
+  16 banques × 16 chansons × 4 pas) avec avancement de note toutes les
+  400 k cycles, et effet de délai simple (bit 3 de `83`, tampon 1024
+  échantillons) appliqué au mixage SCSP ; tests de progression de banque et
+  de queue d'écho après arrêt ajoutés.
+- Validation 0.607.0 confirmée : `deepeel saturn explore --bios-hle us-1.00a
+  --hle-boot full` (30 M pas, fixture) OK et capture DSY NiGHTS réelle
+  `/tmp/nights_hle.dsy` (60 trames, 579 014 octets) produite.
+
+## Saturn — HLE : confrontation boot généré / DSY réel et campagnes bornées (21 décembre 2026, 0.608.0, complément)
+
+- Captures DSY4 du BIOS réel US 1.00a contre le HLE `--hle-boot full` :
+  sur la fixture 73 trames, le réel garde `TVMD=0000` et une image noire aux
+  trames 1–69 puis `TVMD=8000` à la trame 70 (image noire jusqu'à 73), alors
+  que le HLE affiche son écran généré (`TVMD=8000`, 71 680 pixels non noirs)
+  dès la trame 1 et passe à l'écran de sécurité à la trame 60 ; sur NiGHTS
+  60 trames, le réel reste noir/`TVMD=0000`, le HLE est coloré et défile.
+  Écart visuel et de chronologie consigné dans `docs/platform/saturn/HLE.md`.
+- Campagnes DSY : NiGHTS 60 trames direct (`580 277` octets) et full intro
+  (`511 009` octets) rc 0 ; les 7 profils en `--hle-boot full` 3 trames sur
+  la fixture rc 0 (`24 800–24 804` octets chacun). L'IP synthétique de la
+  fixture s'arrête à la trame 4 en mode direct, donc les campagnes DSY
+  complètes sur jeux réels restent à faire.
+
+## Saturn — HLE : synthèse sonore interne (20 décembre 2026 / 21 décembre 2026, 0.607.0)
+
+- Le pilote 68000 généré acquitte la commande de volume de séquence `05` vers
+  une boîte aux lettres `$B120+voix` ; le boot génère la table d'onde `$B000`,
+  les volumes initiaux et le niveau maître. `saturn_hle_sound_mix` mappe les
+  statuts de séquence actifs vers les slots PCM SCSP 0..7 (pitch par voix,
+  boucle 16 bits), applique volume de voix et maître, coupe/réactive sur
+  pause/continue/stop. Tests de sortie audio réelle au callback ajoutés.
+- Reconstruction `deepeel 0.607.0` et validation CLI/DSY associées.
+
+## Saturn — HLE : boot complet généré (20 décembre 2026, 0.606.0)
+
+- Mode `--hle-boot full` (API `saturn_hle_boot_mode`) : phases déclaratives
+  par profil (60 trames d'intro animée + 120 trames d'écran de sécurité avec
+  barre de progression) sur un bitmap VDP2 RGB555 généré par le HLE, police
+  5×7 propre, aucun octet BIOS. À la trame 180, restauration des registres
+  VDP2 et de l'état CPU de passation, effacement de la VRAM générée et départ
+  du jeu. Le boot rapide direct reste le défaut.
+- `saturn_hle_boot_phase`/`saturn_hle_boot_frame` exposent la phase ; tests
+  synthétiques ajoutés (`saturn_hle_services`). Détail et limites dans
+  `docs/platform/saturn/HLE.md`.
+
+## Saturn — suite Saturn complète 26/26 (20 décembre 2026, 0.605.0)
+
+- `saturn_devices.c` : écriture IST SCU corrigée (`irq_pending = (irq_pending
+  & ~scu_sources) | pending`) ; la précédence de `&=` empêchait de propager
+  les bits pendants restaurés (`saturn_scu_dma`).
+- Tests Saturn réalignés sur le modèle courant : B-bus SH-2 2×24 cycles
+  (`saturn_sound_byte_0/1`, `saturn_hblank`), esclave 2/2 (`saturn_slave`),
+  cache/écritures postées (`saturn_bus`, `saturn_native`), scènes VDP1
+  synthétiques sans motifs de puissance ni effacement implicite au
+  StartDrawing (`saturn_vdp`, `saturn_vulkan`).
+- Résultat : `ctest -R '^saturn'` passe **26/26**.
+
+## Saturn — HLE : pilote sonore exécuté par le 68000 généré (20 décembre 2026, 0.604.0)
+
+- Le pilote sonore HLE n'est plus un service C parallèle : le boot génère un
+  programme 68000 de 484 octets à `$1000` (balayage des 8 blocs `$700`,
+  poignée de main code/drapeau temporel `$4A0`, commandes
+  `01/02/03/04/06/08/10/80/81/82/89`, statuts voix `$780`, carte
+  `$A000`→`$500`, slots SCSP 16/17, volume `$100401`, contrôle `$418`).
+  `saturn_hle_sound_tick` est retiré ; le 68000 sous SNDON exécute les
+  commandes et les tests le vérifient par leurs effets.
+- Profil `/home/m/dev/m0boy`, aucun octet de driver BIOS recopié ; tests HLE
+  ciblés verts.
+
+## Saturn — HLE : contrat sonore documenté et helpers alignés (20 décembre 2026, 0.603.0)
+
+- Le HLE sonore suit la spécification publique du pilote Saturn : table
+  système `$400/$440`, interface système `$480` (drapeau temporel `$4A0`),
+  huit blocs de commande `$700–$77F`, statuts `$780–$7FF` ; commandes
+  séquence/CD-DA/volume/carte d'aire/contrôle matériel, poignée de main par
+  code ou drapeau. Le 68000 généré reste une boucle `BRA.S` à `$1000` (pile
+  `$A000`), active au hand-off comme sur le BIOS réel.
+- Relevé oracle du BIOS US 1.00a (fixture, hors dépôt) : table système sonore
+  `$440..$454`, pointeur `$412=$480`, carte `$500=$A000`, vecteurs 68000
+  `$A000/$1000`. Appels directs : `$30DC/$1904` (`r0=0,r1=$1A4,r2=0,
+  r3=$FFFFFF0F`), `$3126` (`r0=0,r2=$200,r3=$40D6`), `$18FE`/`$2650`
+  (`r2=$20,r3=$40D6`), `$31F4` en attente après 4 M pas. Handlers corrigés,
+  `$1904` n'invente plus de commande `$08`.
+- Tests HLE ciblés verts (4/4) ; suite Saturn 17/26 avec les 9 échecs connus
+  hors HLE ; `deepeel saturn explore --bios-hle us-1.00a` OK sur fixture et
+  NiGHTS borné. Limites et journal dans `docs/platform/saturn/HLE.md`.
+
+## Saturn — HLE : services système et helpers publiés (20 décembre 2026, 0.602.0)
+
+- `SYS_GETSINT`/`SYS_SETSINT` (dont sélection de la table esclave par `Num+$100`),
+  `SYS_GETUINT`/`SYS_SETUINT`, `SYS_SETSCUIM`/`SYS_CHGSCUIM`/`SYS_GETSCUIM`
+  suivent les spécifications Sega (VBR, table SCU `$06000900`, ombre/IMS/IST/AIACK).
+- Les helpers publiés (langue/zone, horloge/RTC, état CD/disque/tampon,
+  vidéo, commande son/répertoire/état, remise de priorité, init SCU, VBlank,
+  NMI) et la table publique ont des effets concrets ; les alias japonais sont
+  enregistrés. Détail et limites dans `docs/platform/saturn/HLE.md`.
+- Relevé oracle du BIOS US 1.00a hors dépôt sur la fixture Saturn : les
+  pointeurs de la zone de travail correspondent à la table générée et les
+  champs scalaires `$240/$248/$254/$260/$290/$338/$33C/$3C0` ont été alignés.
+  `deepeel` a été relinké via `build-nolto` et un démarrage/exploration NiGHTS
+  HLE borné ne produit aucune erreur de service. Des appels directs des
+  routines réelles (harnais hors dépôt) ont corrigé `$1A18` en `SYS_EXECDMP`
+  sans retour, `$1874/$18A8/$1912` en erreur `$FFFFFFFF`, `$18FE/$2650` en
+  erreur `$FFFFFFFE` et `$1A3C` en retour `$FFFFFFFF` sans toucher `r1-r3`.
+- Contrat sonore HLE : vecteurs 68000 générés (pile `$07FFF0`, PC `$0800`),
+  boucle `bra.s .`, commande `$700` servie même sous SNDON ; tests ajoutés pour
+  le rechargement de répertoire avec le 68000 actif.
+
+## Saturn — HLE par services sans BIOS (20 décembre 2026, 0.601.0)
+
+- `saturn_bios_hle.c` et `k_work_area[]` sont retirés du runtime m0boy : la
+  zone de travail, les vecteurs et les stubs SH-2 sont générés par descripteurs
+  de profils (`saturn_hle_*.c`). Aucun octet de BIOS n'est embarqué.
+- Dispatch avant fetch des services publiés (ROM et alias de travail) en
+  interprété et natif ; `SYS_*`, PER/BUP, chargement du jeu et `SYS_CHKMPEG`
+  ne tombent plus en `BAD_FETCH`. Profils enregistrés `jp/us/eu 1.00/1.01`
+  avec sélection par zone et `--bios-hle auto`.
+- Le boot lit l'IP et le premier fichier racine du disque brut ; les tests
+  `saturn_hle`, `saturn_hle_services`, `saturn_bup` et `saturn_cd` passent.
+  Détail, faits et limites dans `docs/platform/saturn/HLE.md`.
+
 ## Saturn — comparaison des passages à une instruction (20 décembre 2026)
 
 `deepeel desync cyclediff A.ct B.ct --probe 0602ec24:0602ec28 r7` compare le registre avant chaque passage aux deux PC hexadécimaux. Le premier écart donne le numéro du passage, les trames et les valeurs. Aligner le début des captures sur la même séquence de travail. La sonde apparie les passages par rang, sans imposer une correspondance des numéros de trame. Elle signale aussi les passages en trop et renvoie 2 si les deux PC sont absents.

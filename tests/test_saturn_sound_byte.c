@@ -1,4 +1,7 @@
-// Saturnus compatibility: only byte loads pay for the second 16-bit transfer.
+// Saturnus B-bus model: every SH-2 read of a slow B-bus target (sound RAM,
+// SCSP, VDP1, VDP2) performs two 16-bit transfers, so all CPU widths pay the
+// same 48 bus cycles (plus the opcode step).  The old SOUND_BYTE mode argument
+// is kept only so both historical test names stay registered.
 #include "saturn.h"
 #include "../src/mach/saturn_layout.h"
 #include <stdio.h>
@@ -20,7 +23,8 @@ int main(int argc, char **argv)
         uint64_t start = s->state.cycles + s->owed;
         int ok = saturn_step(s);
         uint64_t elapsed = s->state.cycles + s->owed - start;
-        unsigned expected = i == 0 && atoi(argv[1]) ? 49 : 25;
+        (void)argv[1];
+        const unsigned expected = 49;   /* 1 opcode cycle + 2 x 24 B-bus cycles */
         if (!ok || elapsed != expected) {
             fprintf(stderr, "width=%u cycles=%llu expected=%u\n", 1u << i,
                     (unsigned long long)elapsed, expected);

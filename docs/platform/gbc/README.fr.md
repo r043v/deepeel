@@ -34,7 +34,7 @@ deepeel regs gb
 | boot ROM DMG | jamais exécutée : le rejeu démarre à `$0100` (trames de boot retirées du film) | |
 | **HLE du boot ROM** | `gbl_boot_hle.[ch]` dans la runtime m0boy, lié à `gb-boot` ; **DMG Rev 1 identique au boot réel sur tous les domaines nommés** (10 octets de `state` restent) ; MGB, DMG Rev 0, CGB, AGB à faire | [HLE.fr.md](HLE.fr.md) §État du HLE DMG |
 | table de cycles GB | **matérielle** depuis m0boy 0.10.76 (les 10 écarts de la table VBA sont le réglage de rejeu `gbl_sync_vba_cycles`) | [SYNC.fr.md](SYNC.fr.md) |
-| HLE des autres plateformes | Saturn, Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`, `saturn_hle_seed`) | contraire à l'objectif demandé ici |
+| HLE des autres plateformes | Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`) ; Saturn : services et zone de travail générés (`saturn_hle_*`, voir `platform/saturn/HLE.md`) | contraire à l'objectif demandé ici pour les états figés |
 | docs `docs/GB.fr.md` | historique daté, en partie périmé (voir « fraîcheur ») | |
 
 ## Contexte de reprise — chantier « HLE GBC »

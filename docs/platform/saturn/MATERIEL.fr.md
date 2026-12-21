@@ -24,9 +24,10 @@ V-Blank, SMPC au niveau commande.
 
 ## BIOS : shunt (HLE)
 
-Sans image BIOS, le démarrage initialise la zone de travail à partir d’un
-relevé du BIOS US v1.00a (`m0boy/targets/saturn/runtime/saturn_bios_hle.c`). Les appels qui
-pointent vers la ROM du BIOS ne disposent que des services émulés par le runtime.
+Sans image BIOS, le démarrage initialise la zone de travail, les vecteurs et
+les stubs à partir des descripteurs de profils
+(`m0boy/targets/saturn/runtime/saturn_hle_*.c`). Les appels qui pointent vers
+la ROM du BIOS sont résolus par les services HLE du runtime.
 
 `--bios FICHIER` exécute le vrai BIOS (reset par ses vecteurs) ; c’est l’outil de relevé de l’état post-BIOS, pas le chemin normal (le chemin normal shunte le BIOS).
 
@@ -41,7 +42,23 @@ Le chargement s’arrête avec une erreur si le point de passage de main est
 inaccessible. Le HLE autonome conserve son profil fixe.
 
 `--bios-hle jp-1.00` et `--bios-hle us-1.00a` démarrent directement à
-l’IP à la trame zéro. Chaque profil utilise les valeurs observées à la
+l’IP à la trame zéro ; `--hle-boot full` ajoute les phases générées
+(104 trames sombres, 456 trames d’intro, 128 trames d’écran de sécurité,
+passation trame 688) avant le jeu, avec une chronologie recalée sur les
+captures DSY réelles US 1.00a à RTC réglée. Le
+pilote sonore généré effectue une synthèse HLE des séquences (8 voix,
+8 tables d’onde générées ou données d’onde SCSPBIN mappées, banque/song/
+priorité, pan, effet et mélangeur ; PEG/PLFO appliqués par approximation
+HLE, table de banques générée à 4 pas et délai simple) sur les slots SCSP.
+Le SCSP exécute aussi son moteur de slots (EG ADSR 10 bits, TL, KEY_ON/OFF,
+LFO matériel ALFO/PLFO avec fréquences et sensibilités publiques, PCM 8/16
+bits à boucles, bruit LFSR, FM par SOUS/MDXSL/MDYSL/MDL), son DSP 128 pas et
+son mixer matériel (MIXS, EFREG/EFSDL/EFPAN, ring buffer RBP/RBL, conversion
+linéaire/float 16 bits, interpolation linéaire PCM/FM). Les taux d’EG
+(index 6 bits à pas fractionnaire) et le bruit restent des approximations HLE
+déterministes, pas des tables matérielles mesurées.
+Chaque
+profil utilise les valeurs observées à la
 passation du BIOS correspondant et complète la zone de travail à partir de
 l’en-tête du disque. Le préambule Sega est ajusté si ses instructions sont
 reconnues. Aucun fichier BIOS ni cache n’est nécessaire. Une révision

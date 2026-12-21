@@ -42,6 +42,8 @@ static void exchange(Saturn *s)
 static void test_command_link(Saturn *s)
 {
     saturn_reset(s, 0x06004000u, 0x06008000u);
+    memset(s->state.vdp1, 0, sizeof s->state.vdp1);
+    memset(s->state.framebuffer, 0, sizeof s->state.framebuffer);
     uint8_t *m = s->state.vdp1;
     // SKIP + ASSIGN. A link ending in 0x10 must reach the start of the command.
     w16(m, 0, 0x5000);
@@ -80,6 +82,8 @@ static void test_sprite_end_codes(Saturn *s, uint32_t *pixels)
 {
     unsigned width, height;
     saturn_reset(s, 0x06004000u, 0x06008000u);
+    memset(s->state.vdp1, 0, sizeof s->state.vdp1);
+    memset(s->state.framebuffer, 0, sizeof s->state.framebuffer);
     w16(s->state.vdp2_regs, 0, 0x8000);
     w16(s->state.vdp2_regs, 0xf0, 1);
     w16(s->state.vdp1, 0x08, 0x100 / 8);
@@ -112,7 +116,7 @@ static void test_manual_framebuffer_change(Saturn *s)
     saturn_poke(s, 0x25c80003u, 0x55);
     CHECK(saturn_peek(s, 0x05cc0003u) == 0x55 && s->state.framebuffer[draw][3] == 0x55,
           "VDP1 mirrors the draw buffer across both halves of the CPU window");
-    CHECK(saturn_peek(s, 0x25d00003u) == 2 && !s->state.framebuffer[draw ^ 1][3],
+    CHECK(saturn_peek(s, 0x25d00003u) == 2 && s->state.framebuffer[draw ^ 1][3] == 0xff,
           "framebuffer writes leave FBCR and the displayed buffer alone");
     saturn_mmio_write(s, 0x25d00002u, 2, 2, 2);
     tick_to_exchange(s);
@@ -254,6 +258,8 @@ int main(void)
     w16(r, 0x12, 0);
 
     // VDP1: a 8x1 normal sprite, 16 bpp RGB, white, at (0,0); priority register PRISA = 2 (below NBG0's 3)
+    memset(s->state.vdp1, 0, sizeof s->state.vdp1);     // synthetic clean VRAM (reset leaves power-on patterns)
+    memset(s->state.framebuffer, 0, sizeof s->state.framebuffer);
     w16(s->state.vdp1, 0x00, 0x0000);                  // CMDCTRL normal sprite, next
     w16(s->state.vdp1, 0x04, 0x0028);                  // colour mode 5 (RGB)
     w16(s->state.vdp1, 0x08, 0x0100 / 8);              // texture at $100

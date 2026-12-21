@@ -1742,22 +1742,19 @@ static DpMachine *clone_machine(DpMachine *m, unsigned worker)
     return copy;
 }
 
-static void hle_write32(void *context, uint32_t address, uint32_t value)
-{
-    Saturn *r = context;
-    for (unsigned i = 0; i < 4; i++) saturn_poke(r, address + i, (uint8_t)(value >> (24 - i * 8)));
-}
-
 static const uint8_t *g_bios;
 static size_t g_bios_size;
+static int g_hle_boot_full;
 void dp_saturn_set_bios(const uint8_t *bios, size_t size) { g_bios = bios; g_bios_size = size; }
+void dp_saturn_set_hle_boot(int full) { g_hle_boot_full = full != 0; }
 
 unsigned dp_saturn_hle_skipped_frames(DpMachine *m, const char *emulator, unsigned movie_frames)
 {
     const DpSaturn *s = m->impl;
     const SaturnImage *image = s->image;
     const size_t product = image->sector_header + 0x20;
-    if (s->runtime.bios || s->bios_profile == SATURN_BIOS_JP_100 ||
+    if (s->runtime.bios || !s->runtime.hle || !saturn_hle_profile_descriptor(s->bios_profile) ||
+        !(s->bios_profile == SATURN_BIOS_US_100 || s->bios_profile == SATURN_BIOS_US_100A || s->bios_profile == SATURN_BIOS_US_101) ||
         !image->disc || product + 16 > image->disc_size ||
         memcmp(image->disc + product, "MK-81007  V1.002", 16)) return 0;
 
@@ -1870,11 +1867,18 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
     s->runtime.bios_size = size;
     if (!saturn_boot(&s->runtime, image)) { free(s); return NULL; }
     if (profile) {
-        if (!saturn_hle_seed_profile(&s->runtime, image, profile)) { free(s); return NULL; }
+        if (!saturn_hle_boot_mode(&s->runtime, image, profile,
+                                  g_hle_boot_full ? SATURN_HLE_BOOT_FULL : SATURN_HLE_BOOT_DIRECT)) { free(s); return NULL; }
     } else if (!bios) {
-        saturn_hle_seed(&s->runtime, hle_write32);
-        DP_SAT_CPU_M(&s->runtime.state).vbr = SATURN_WRAM_H;
-        DP_SAT_CPU_M(&s->runtime.state).sr = 0;
+        if (image->sector_size && image->disc) {
+            SaturnBiosProfile chosen = saturn_hle_select_profile(image, NULL, NULL, NULL);
+            if (!saturn_hle_boot_mode(&s->runtime, image, chosen,
+                                      g_hle_boot_full ? SATURN_HLE_BOOT_FULL : SATURN_HLE_BOOT_DIRECT)) { free(s); return NULL; }
+        } else {
+            saturn_hle_seed(&s->runtime, NULL);
+            DP_SAT_CPU_M(&s->runtime.state).vbr = SATURN_WRAM_H;
+            DP_SAT_CPU_M(&s->runtime.state).sr = 0;
+        }
     }
     {   // DEEPEEL_SAT_RTC="YYYY-MM-DDThh:mm:ss[,LANGUAGE]": a movie-less run starts with the clock and language set, as a TAS does
         // (Saturnus' standalone harness does too), so the BIOS skips its first-boot Set Language / Set Clock screens

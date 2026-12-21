@@ -60,7 +60,9 @@ int main(void) {
     CHECK(saturn_step(&s));
     CHECK(DP_SAT_CPU_S(&s.state).pc == 0x06005002u);
     CHECK(saturn_step(&s));
-    CHECK(s.state.cycles + s.owed == 3 && s.state.slave_cycles == 3);
+    // Two 1-state instructions on each CPU: the slave running between the
+    // master's load and add does not add pipeline drain to the master.
+    CHECK(s.state.cycles + s.owed == 2 && s.state.slave_cycles == 2);
     printf(fails ? "saturn_slave: FAIL\n" : "saturn_slave: ok\n");
     return fails != 0;
 }

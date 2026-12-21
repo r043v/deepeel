@@ -112,7 +112,7 @@ static void usage(void) {
             "  deepeel neogeo explore mslug.zip [--bios neogeo.zip] [options]   (no --bios: HLE BIOS)\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
-            "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
+            "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
@@ -1932,7 +1932,7 @@ static int cmd_saturn(int argc, char **argv)
     uint8_t *bios = NULL; size_t bios_size = 0;
     const char *bios_path = NULL, *nvram = NULL, *boot_cache = NULL;
     const char *campaign_cache = NULL;
-    int bios_handoff = 0;
+    int bios_handoff = 0, bios_hle_auto = 0, hle_boot_full = 0;
     SaturnBiosProfile bios_profile = SATURN_BIOS_DEFAULT;
     const char *dsy_pad_path = NULL;
     int dsy_window = live, dsy_no_image = 0, mute = 0, cart_ram = 0;
@@ -1952,16 +1952,28 @@ static int cmd_saturn(int argc, char **argv)
                 return 2;
             }
             if (!strcmp(opt, "--bios-hle")) {
-                if (!strcmp(argv[i], "jp-1.00")) bios_profile = SATURN_BIOS_JP_100;
-                else if (!strcmp(argv[i], "us-1.00a")) bios_profile = SATURN_BIOS_US_100A;
+                if (!strcmp(argv[i], "auto") || !strcmp(argv[i], "default")) bios_hle_auto = 1;
+                else if (saturn_hle_profile_exists(argv[i])) bios_profile = saturn_hle_profile_parse(argv[i]);
                 else {
-                    fprintf(stderr, "deepeel saturn: unknown HLE revision %s (jp-1.00, us-1.00a)\n", argv[i]);
+                    fprintf(stderr, "deepeel saturn: unknown HLE revision %s (", argv[i]);
+                    for (unsigned k = 0; k < saturn_hle_profile_count(); k++)
+                        fprintf(stderr, "%s%s", k ? ", " : "", saturn_hle_profile_desc_name(saturn_hle_profile_at(k)));
+                    fprintf(stderr, ", auto)\n");
                     return 2;
                 }
             } else {
                 bios_path = argv[i];
                 bios_handoff = !strcmp(opt, "--bios-handoff");
             }
+            continue;
+        }
+        if (!strcmp(opt, "--hle-boot") || !strncmp(opt, "--hle-boot=", 11)) {
+            const char *mode = opt[10] == '=' ? opt + 11 : (i + 1 < argc ? argv[++i] : NULL);
+            if (!mode || (strcmp(mode, "direct") && strcmp(mode, "full"))) {
+                fprintf(stderr, "deepeel saturn: --hle-boot expects direct or full\n");
+                return 2;
+            }
+            hle_boot_full = !strcmp(mode, "full");
             continue;
         }
         if (i + 1 < argc && !strcmp(opt, "--campaign-boot-cache")) { campaign_cache = argv[++i]; continue; }
@@ -2046,8 +2058,14 @@ static int cmd_saturn(int argc, char **argv)
         saturn_tas = cfg.dsy_movie;
         cfg.dsy_rom = argv[3];   // the aligned capture reopens the disc by the name it was given
     }
+    if (bios_hle_auto) {
+        const char *chosen = NULL; int warning = 0;
+        bios_profile = saturn_hle_select_profile(&image, NULL, &chosen, &warning);
+        if (warning) fprintf(stderr, "deepeel saturn: HLE profile auto selected %s with a warning\n", chosen ? chosen : "default");
+    }
     dp_saturn_set_bios(bios, bios_size);
-    DpMachine *m = bios_profile ? dp_machine_saturn_hle(&image, bios_profile)
+    dp_saturn_set_hle_boot(hle_boot_full);
+    DpMachine *m = (bios_profile || bios_hle_auto) ? dp_machine_saturn_hle(&image, bios_profile)
                                    : dp_machine_saturn(&image);
     if (!m) {
         fprintf(stderr, "deepeel saturn: %s\n", bios_profile

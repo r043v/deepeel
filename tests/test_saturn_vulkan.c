@@ -28,6 +28,10 @@ static void command_word(unsigned address, unsigned value)
 // framebuffer, then the two buffers swap and the drawing becomes visible (and readable through HOST_SPRITES).
 static void draw_and_flip(void)
 {
+    // StartDrawing no longer clears the draw-side framebuffer: games erase
+    // through the EWRR window.  Synthetic tests start from a clean buffer so
+    // the CPU and Vulkan rasterizers compare the same drawing.
+    memset(saturn.state.framebuffer, 0, sizeof saturn.state.framebuffer);
     saturn_vdp1_execute(&saturn);
     saturn.state.vdp1_draw_fb ^= 1;
 }

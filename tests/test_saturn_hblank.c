@@ -82,7 +82,10 @@ int main(void)
         saturn_reset(s, 0x06004000u, 0x06008000u);
         saturn_load(s, 0x06004000u, poll, sizeof poll);
         DP_SAT_CPU_M(&s->state).r[1] = (through << 29) | (SATURN_VDP2_REGS + 4);
-        const unsigned read_cycles = through ? 20 : 1;
+        // A VDP2 data read performs two 20-cycle B-bus transfers (40) plus
+        // the one-state opcode, through either P0/P1 alias; the following
+        // BRA and its NOP slot cost three more states.
+        const unsigned read_cycles = 41;
         if (!saturn_step(s) || s->state.cycles + s->owed != read_cycles ||
             !saturn_step(s) || s->state.cycles + s->owed != read_cycles + 3 ||
             DP_SAT_CPU_M(&s->state).pc != 0x06004000u) {

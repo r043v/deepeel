@@ -148,7 +148,10 @@ int main(void)
         0xa0, 0x00, 0x51, 0xfa, // bra; mov.l @(40,r15),r1
         0x71, 0x01, 0x51, 0xfa, 0xe1, 0x01, 0x71, 0x01,
     };
-    static const unsigned elapsed[] = {20, 22, 25, 26, 28, 29, 32, 35, 37, 38, 39, 40};
+    // Cumulative states with the current B-bus model: the first VDP2 word
+    // read pays 2 x 20 bus cycles + 1 state (41), then each instruction adds
+    // its own state cost (3 for BRA/delay-slot pairs).
+    static const unsigned elapsed[] = {41, 42, 45, 46, 47, 48, 51, 54, 55, 56, 57, 58};
     saturn_reset(&native, SATURN_WRAM_H, SATURN_WRAM_H + 0x8000);
     if (!saturn_load(&native, SATURN_WRAM_H, dependencies, sizeof dependencies))
         return EXIT_FAILURE;

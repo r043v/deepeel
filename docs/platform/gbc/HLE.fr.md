@@ -16,7 +16,8 @@ Cahier des charges (propriétaire, 14/12) :
    mode CGB et en mode DMG ;
 2. variante détectée automatiquement d'après la ROM ou le TAS ;
 3. **aucun état gelé** : ce n'est pas un dump de fin de boot rejoué
-   (c'est ce que font `neogeo_bios_boot.h` et `saturn_hle_seed`), c'est le
+   (c'est ce que fait encore `neogeo_bios_boot.h` ; Saturn est passé aux
+   services générés `saturn_hle_*`), c'est le
    **programme** du boot ROM, réécrit ;
 4. **tout** ce que fait le boot ROM est fonctionnel : état de passation,
    cas d'échec (somme de contrôle, logo), pauses et trames consommées,
@@ -288,10 +289,12 @@ int  dp_gb_boot_hle(DpMach *m, int variant, const uint8_t *rom, size_t size,
 
 ### Pourquoi pas un état figé
 
-Les HLE existants (`neogeo_bios_boot.h`, `saturn_hle_seed`) figent l'état
-de fin de boot : ils ne suivent pas une ROM, un modèle ou un bouton
-pressé. Ici, l'état dépend de la cartouche (logo, titre, sommes, drapeau
-CGB), de la variante et des entrées : il doit être **calculé**.
+Les HLE existants (`neogeo_bios_boot.h`, ancien `saturn_hle_seed` figé)
+figeaient l'état de fin de boot : ils ne suivent pas une ROM, un modèle ou
+un bouton pressé. Saturn calcule maintenant sa zone de travail par services
+(`saturn_hle_*`) ; sur Game Boy, l'état dépend en plus de la cartouche
+(logo, titre, sommes, drapeau CGB), de la variante et des entrées : il doit
+être **calculé**.
 
 ## Plan
 
