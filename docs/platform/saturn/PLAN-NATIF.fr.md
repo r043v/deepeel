@@ -637,7 +637,7 @@ boucles de deux instructions `store GBR ; BF` dont le saut exact reste à démon
 Reprise des deux leviers de 18h. Mesure : `perf stat -e instructions:u` sur les 1500 trames TAS, lecteur HLE,
 **202,43 G → 187,69 G (−7,3 %)** ; BIOS 221,9 G → 221,6 G (−0,3 %). Contrôles : les 12 états de
 `check.sh` identiques, hachages TAS `2632de972fb16fb8` (HLE) et `786f12d10c6bab88` (BIOS), et trace
-différente­lle des 5225 interruptions prise (cycle, source, vecteur, PC) identique trame par trame.
+différentielle des 5225 interruptions prise (cycle, source, vecteur, PC) identique trame par trame.
 
 **La « boucle store GBR » de 18h était `DT R7 ; BF -3`.** `0x4710` est `DT Rn` (R7 − 1, T = R7 nul), pas
 `MOV.L R0,@(disp,GBR)` : une temporisation comptée (≈773 000 tours au 28ᵉ trame, 4 cycles le tour). Le saut
