@@ -2,6 +2,26 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — Clockwork Knight, défilement des décors pendant les boss (21 décembre 2026)
+
+Le rendu logiciel et Vulkan de m0boy conserve désormais les huit bits
+fractionnaires de SCX et SCY des plans NBG0 et NBG1 jusqu’après le calcul
+du zoom, même sans table de défilement par ligne. Saturnus fait cette
+addition dans `CurXScrollIF` et `CurYScrollIF` (`vdp2_render.cpp`).
+Le test `saturn_vulkan` vérifie le passage au pixel suivant sur chaque axe
+avec une origine et un incrément d’un demi-pixel.
+
+Clockwork Knight USA (3S), TASVideos 4236M, reprises courtes des états du
+watch. Après découpe des huit lignes de marge en haut et en bas de l’image
+Saturnus, le rendu Vulkan corrigé reproduit exactement les images de référence
+8 382, 18 089, 27 201, 28 019, 28 163 et 39 143 aux mêmes positions de rejeu.
+À 27 201, il faut reproduire le relâchement de A pendant la reprise.
+Pour 7 863, 17 841 et 30 151, l’image identique est respectivement deux,
+une et une trames plus loin que celle retenue par le watch initial.
+Le décalage temporel reste distinct du défaut de rendu. À 44 401, le
+correctif ne change pas l’image. Ces observations ne valident pas la
+synchronisation du film entier.
+
 ## Saturn — comparaison des passages à une instruction (20 décembre 2026)
 
 `deepeel desync cyclediff A.ct B.ct --probe 0602ec24:0602ec28 r7` compare le registre avant chaque passage aux deux PC hexadécimaux. Le premier écart donne le numéro du passage, les trames et les valeurs. Aligner le début des captures sur la même séquence de travail. La sonde apparie les passages par rang, sans imposer une correspondance des numéros de trame. Elle signale aussi les passages en trop et renvoie 2 si les deux PC sont absents.

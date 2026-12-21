@@ -195,6 +195,19 @@ static int mosaic_tests(SaturnVulkan *v)
     ok &= expect_pixel(v, "reduction 1/2: dot 1 samples dot 2", 1, 0, 0xfff80000);
     reg(0x78, 0);
 
+    // A half-dot scroll plus a half-dot increment crosses the pixel boundary.
+    reg(0x72, 0x8000);
+    reg(0x76, 0x8000);
+    reg(0x7a, 0x8000);
+    reg(0x7e, 0x8000);
+    ok &= expect_pixel(v, "fractional X scroll with zoom", 1, 0, 0xff0000f8);
+    ok &= expect_pixel(v, "fractional Y scroll with zoom", 0, 1, 0xff0000f8);
+    ok &= compare(v, "fractional scroll without a line table", NULL);
+    reg(0x72, 0);
+    reg(0x76, 0);
+    reg(0x7a, 0);
+    reg(0x7e, 0);
+
     // Colour gradation: NBG0 is the gradation screen; with a ratio of 0 the result is the second screen, i.e. the
     // three-tap average of NBG0's dots x-2, x-1 and x (green, blue, red): ((green + blue) / 2 + red) / 2.
     reg(0xec, 0xa001);          // gradation on, screen 2 (NBG0), NBG0 colour calculation
