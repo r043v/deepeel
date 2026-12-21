@@ -2024,6 +2024,32 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     char scout_profile[1250];
     snprintf(scout_profile, sizeof scout_profile, "%s/scout-profile", local);
     Scout scout = { .state = !films_only && g_scout && scout_platform(platform) ? 0 : -1 };
+    pid_t native = 0;
+#ifndef _WIN32
+    if (!strcmp(platform, "saturn") && getenv("DEEPEEL_SAT_NATIVE") && nm) {
+        char script[PATH_MAX], log[PATH_MAX];
+        snprintf(script, sizeof script, "%s", exe);
+        char *base = strrchr(script, '/');
+        if (base && (size_t)(base - script) + sizeof "/saturn_native.py" <= sizeof script) {
+            strcpy(base, "/saturn_native.py");
+            snprintf(log, sizeof log, "%s/native.log", outdir);
+            char **args = calloc(nm + 6, sizeof *args);
+            if (args) {
+                args[0] = script; args[1] = (char *)exe; args[2] = (char *)rom;
+                args[3] = (char *)outdir; args[4] = "";
+                for (int j = 1; j < g_nchild_args; j++)
+                    if (!strcmp(g_child_args[j-1], "--bios")) args[4] = (char *)g_child_args[j];
+                size_t n = 5;
+                for (size_t j = 0; j < nm; j++) if (!mv[j].rom[0]) args[n++] = mv[j].path;
+                if (n > 5) {
+                    native = spawn(script, args, log);
+                    fprintf(stderr, "deepeel auto: Saturn native scout pid %ld (%s)\n", (long)native, log);
+                }
+                free(args);
+            }
+        }
+    }
+#endif
     pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
     pthread_mutex_init(&lm.tasks, NULL);
     pthread_mutex_lock(&lm.tasks);
@@ -2031,6 +2057,13 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     dp_core_read_cpu(&cpu_sample.idle, &cpu_sample.total);
     for (;;) {
         const double tick_t0 = mono_ms();
+        if (native > 0) {
+            int status;
+            if (waitpid(native, &status, WNOHANG) == native) {
+                fprintf(stderr, "deepeel auto: native scout %s (native.log)\n", status ? "failed" : "finished");
+                native = 0;
+            }
+        }
         // 1. reap
         int inferred = finish_inference(&inference, &un, 0, &reaped_cpu);
         if (scout.state == 3 && inference.pid <= 0) {
@@ -2541,6 +2574,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     for (size_t i = 0; i < stk.nt; i++) close_screen(&tk[i]);
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
+    if (native > 0) stop_child(native, 3);
+    if (plat->profile_opt) {
+        char found[1250]; snprintf(found, sizeof found, "%s/found", outdir);
+        prof_merge_dir(found);
+    }
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind == K_SCOUT && !tk[i].done) eat_partial_file(&un, tk[i].rep);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind != K_SCOUT) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }

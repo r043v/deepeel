@@ -457,6 +457,10 @@ target_link_libraries(deepeel PRIVATE deepeel_libretro ${CMAKE_DL_LIBS})
 
 add_executable(saturnpads EXCLUDE_FROM_ALL tools/saturnpads.c)
 target_link_libraries(saturnpads PRIVATE deepeel_lib)
+if(UNIX)
+  add_dependencies(deepeel saturnpads)
+  configure_file(tools/saturn_native.py saturn_native.py COPYONLY)
+endif()
 add_executable(lr_dsy EXCLUDE_FROM_ALL tools/lr_dsy.c)
 target_link_libraries(lr_dsy PRIVATE deepeel_core)
 
