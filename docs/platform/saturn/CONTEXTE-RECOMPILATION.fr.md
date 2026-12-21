@@ -251,3 +251,51 @@ Une mesure par mode, états finaux identiques à GLM. HLE 132 047 589 319
 −5,27 % et −0,23 %. La régression BIOS de ftcsr est résorbée sur ce rejeu.
 Suite possible, profiler les synchronisations restantes autour de FTCSR,
 en conservant les deux instants observables et les IRQ.
+
+### C direct par adresse, 21 décembre 2026
+
+Le profil v1 par opcode ne contient ni adresse ni ordre. Nouvelle collecte
+optionnelle `SATURN_BLOCK_PROFILE=/tmp/satopt/hot.blocks` sur le lecteur
+sans fenêtre. Une table bornée conserve la fréquence, le PC et les 16 octets
+en RAM à l'entrée de blk_run quand le maître peut différer l'esclave.
+Garder ce fichier local. Ajouter `--coverage /tmp/satopt/hot.blocks`
+au profil de 9 603 mots. Voir targets/saturn/PERF.fr.md côté m0boy.
+
+Le C émis dans runtime/saturn_blocks.inc décrit directement les opérations
+sur les registres et facture les cycles une fois. Le budget doit rester
+strictement avant la prochaine échéance de l'ordonnanceur existant. Les
+accès périphériques restent synchrones, y compris les lectures de FTCSR.
+La trace prise depuis TST saute au DT et s'arrête juste avant la lecture.
+Le BT avant qui suit DT exclut déjà cette boucle de wait_loop. Repli
+si octets différents, attente de bus, sortie de boucle ou budget trop court.
+
+Essais locaux NiGHTS p1500. Premier essai trace, 15 adresses et précontrôles
+systématiques, 134 271 832 123 instructions HLE et 186 762 106 605 BIOS.
+Deuxième essai narrow, deux adresses, mais calcul RAM encore avant le test
+du PC dans le désassemblage GCC, 136 058 719 427 et 189 645 202 717.
+Ces deux variantes ont été écartées. Les quatre états finaux concordent.
+
+Troisième essai direct, calcul RAM déplacé après sélection du PC,
+132 646 078 645 et 186 451 893 162. Le rejet de tout MA_until futur
+écartait précisément la trace après la lecture du timer. La version
+retenue (m0boy 79dd906, variante stall) facture en une fois l'attente
+du premier fetch aligné, qui arrive un cycle plus tard si PC & 2.
+Le compteur natif HLE (mots spécialisés et traces confondus) passe de
+16 418 805 à 44 906 352 entre direct et stall. Pas de changement du
+compteur natif BIOS entre les deux. Le petit gain BIOS sur la référence
+ne peut donc pas être attribué à cette gestion de l'attente.
+
+Mesure locale unique par mode, processus complet sous perf, mêmes
+états finaux binaires par cmp que la référence GLM sur les deux modes.
+HLE 126 255 078 951 instructions pour 301 897 044 pas, soit 418,2
+(−4,39 % depuis frt). BIOS 186 436 237 717 pour 372 095 467 pas,
+soit 501,0 (−0,65 %). Les cycles hôte BIOS montent de 54,88 à 55,81
+milliards sur cet essai. Aucun gain de temps BIOS établi. Cinq tests
+Saturn verts dont saturn_traces qui compile réellement le C émis.
+Profil invalide refusé et suppression du fichier généré vérifiée quand
+on régénère sans profil. Pas de comparaison PCM ni trame par trame.
+
+Suite envisagée pour supprimer les contrôles de destination sur les
+arcs directs, lier les blocs connus et invalider les blocs RAM sur les
+écritures CPU, esclave, DMA, DSP, HLE et restauration d'état. Conserver
+une sortie pour les cibles indirectes inconnues et les événements.
