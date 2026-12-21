@@ -1,0 +1,104 @@
+# Journal de reprise de la recompilation Saturn
+
+## 21 décembre 2026 — Réduire les instructions hôte par pas SH‑2
+
+Le code actif de GLM se trouve dans `../m0boy-wt/gpu`, branche
+`saturn-p7-lto-pgo`. Les points de départ sont `81dbafa` (blocs) et
+`e8446d9` (esclave en attente, son HLE, boucles DT). Les modifications de
+cette session sont dans ce répertoire de travail, dans `targets/saturn/runtime/sh2.c`,
+`tests/saturn_block_test.c` et `CMakeLists.txt`. Elles ne sont pas intégrées
+à la branche principale de m0boy. Lire aussi [le plan AOT](RECOMPILATION.fr.md).
+
+### Résultats et limites
+
+NiGHTS, chronologie locale de 1 500 trames, 9 603 mots natifs, projet généré en
+Release avec LTO, profil 0. Une exécution par variante. Le numérateur est
+`perf stat -e instructions:u` pour tout le processus, périphériques et esclave
+compris. Le dénominateur est le nombre de pas du maître annoncé par l'hôte.
+Un branchement retardé et son instruction de délai comptent ensemble pour un pas.
+
+| Mode | Pas | Instructions hôte avant | Après | Par pas avant → après | Baisse |
+|---|---:|---:|---:|---:|---:|
+| HLE | 301 897 044 | 179 713 758 664 | 159 664 972 872 | 595,3 → 528,9 | 11,2 % |
+| BIOS US | 372 095 467 | 209 564 562 665 | 195 657 014 563 | 563,2 → 525,8 | 6,6 % |
+
+Les deux états finaux de 8 499 648 octets sont identiques par `cmp` à leurs
+témoins respectifs. Empreintes mémoire HLE `2632de972fb16fb8`, BIOS
+`786f12d10c6bab88`. Ces observations de l'outil ne prouvent ni l'identité à
+chaque trame ni la fidélité au matériel. Le chiffre historique de GLM
+(187,68 milliards en HLE) diffère de la recompilation témoin locale.
+Toujours reconstruire le témoin dans les mêmes conditions.
+
+Essai synthétique distinct, GCC -O3 x86-64-v3 sans LTO, 30 millions de pas
+de `ADD #-3,R1 / DT R2 / BF -4` en WRAM haute à 06002000, R2 initial
+10 000 001, esclave éteint. De 10 701 618 042 à 1 725 897 967 instructions
+hôte (−83,9 %). Les deux exécutions donnent R1 = 4 264 967 296, R2 = 1,
+PC = 06002000 et 50 millions de cycles. Ce cas isole le calcul direct.
+
+### Découvertes, essais et échecs
+
+1. BF sans délai est 8B, 8D est BT/S. Ajouter BF aux blocs, lire les mots
+   en largeur fixe et regrouper les horloges de l'esclave en attente a
+   suffi pour gagner 3 % en HLE et 1 % avec BIOS. L'esclave actif continue
+   de tourner après chaque pas. La remise à zéro sur comparaison du timer,
+   une capture en attente ou un écart trop grand empêchent le regroupement.
+2. BRA, BSR, RTS, JMP, JSR, BT/S et BF/S peuvent partager le bloc lorsque
+   le mot de délai en RAM agit sur les registres. Lire la cible avant
+   l'écriture du registre, calculer MOVA à partir de la cible et partager
+   le calcul de l'attente MA avec l'interpréteur. Les interruptions masquées
+   permettent l'entrée en bloc tant que le masque SR reste inchangé.
+   Ensemble, ces changements ont donné 158,06 et 196,68 milliards.
+3. Après BF pris, convertir les tours ADD/DT ou ADD #1/CMP/EQ en arithmétique
+   hôte. Relire le code vivant, exclure les dépendances, conserver le dernier
+   tour et s'arrêter avant l'événement. Gain fort sur la boucle synthétique.
+   La version finale coûte environ 1 % de plus en HLE que l'étape 2.
+   Ne pas attribuer le gain global à cette transformation.
+4. Le test différentiel a révélé que le bloc annonçait deux pas pour un
+   budget d'un seul en sortie normale. Compter une fois au point de validation.
+   Le profil Saturnus omettait aussi le retour zéro de
+   `saturn_sh2_extra_cycles`. BRA 0xA002 avec ADD en délai coûtait alors
+   trois cycles en pas simple contre deux en bloc. Le test passe après correction.
+   Le test CTest couvre le profil normal. Les trois autres profils ont été
+   essayés en recompilant sh2.c séparément avec SAT_COMPAT_PROFILE=1, 2 et 3.
+
+### Reproduire et poursuivre
+
+Depuis memscan, pour le test sans ROM et la génération locale du lecteur
+(utiliser un répertoire de sortie neuf, le script remplace son sous-dossier gen) :
+
+```bash
+G=$(realpath ../m0boy-wt/gpu)
+R=$PWD/output/nights/aot10/reprise
+D=$(mktemp -d)
+cmake -S "$G" -B "$D/test" -G Ninja -DBUILD_TESTS=ON -DM0BOY_LTO=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build "$D/test" --target saturn_block_test
+ctest --test-dir "$D/test" -R saturn_blocks --output-on-failure
+bash "$R/build.sh" "$G" "$D/player" --coverage "$R/found-joue-2026-12-20.code"
+disc=(output/nights/*.cue)
+bios="../m0boy/roms/saturn/Sega Saturn BIOS v1.00a (1995)(Sega)(US)(M6).bin"
+for mode in hle bios; do
+    opts=()
+    if [ "$mode" = bios ]; then opts+=(--bios "$bios"); fi
+    SATURN_STATE_DUMP="$D/$mode.state" perf stat -e instructions:u,cycles:u \
+        "$D/player/build/saturn_host" "${disc[0]}" --mute \
+        --pads "$R/p10/tas/p1500.pads" "${opts[@]}"
+done
+```
+
+Le script local suppose que m0recomp est déjà construit dans le répertoire
+de travail. Répéter avec un témoin propre à e8446d9 puis comparer les fichiers
+par mode. Les exécutables, journaux et états de cette session sont temporaires
+dans `/tmp/satopt` (base, v1, v2, v3, final). Le témoin et final utilisent le
+même projet généré avec remplacement du seul sh2.c.
+
+Prochain travail, par ordre de priorité :
+
+- Profiler séparément le maître, l'esclave actif et les périphériques avec BIOS.
+  Compter les sorties sur instruction de délai mémoire et les tours réellement
+  agrégés avant d'élargir la spécialisation.
+- Tester des blocs natifs générés avec registres locaux et vérification des mots
+  vivants, en conservant les échéances et la visibilité des accès partagés.
+  Le chemin actuel distribue encore les opérations individuelles dans blk_run.
+- Comparer les traces d'interruption et les états intermédiaires, prolonger le
+  rejeu et ajouter un deuxième jeu. Mesurer cinq répétitions avant de conclure
+  sur la vitesse murale.
