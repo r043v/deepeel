@@ -514,3 +514,37 @@ Deux benchmarks ne se chevauchent jamais. Les dumps d'état font 8,5 Mo chacun.
   - P8 : rien écrit. Analyse SCU DSP : compteurs instrumentés, aucune mesure. Régions : rien codé,
     notes dans `reprise/p4/CONTEXT.md`. 68000 : travail complet non commité, intact.
   - Règle pour la suite : deux workers au maximum à la fois, builds avec `TMPDIR` hors du tmpfs.
+- 14h (21 décembre) : **P1 et P6 mainlinés** sur les nouveaux `main` (m0boy `a72ec6a`, memscan
+  `2b6ce238`, corrections vidéo de GPT conservées ; un alias DIVU perdu au rebasage a été repris :
+  `$FFFFFF20-$FFFFFF3F` relit le banc de registres, vu par le test `saturn_cache`). Mise en page
+  d'échange = `SaturnState` de main, **8 499 648 octets**, écrite champ par champ. Preuve : 12 états
+  identiques à main (`reprise/p10/run1.log`). Campagne de couverture en direct lancée puis arrêtée
+  sur ordre (~6 trames/s pendant mes builds concurrents).
+  - **Rejeu natif du TAS** : `saturn_host IMAGE --pads F` (ou `M0_PADS`) rejoue une chronologie
+    manette, 8 octets par trame (masque 16 bits puis X, Y, R, L), en headless ; `tools/saturnpads`
+    (C) l'écrit depuis un film par le chargeur du rejeu, après résolution TASVideos. 3810M : 6 000
+    trames sans faute, HLE en 87 s, BIOS réel en 109 s. **Synchro avec le film non prouvée** (aucun
+    état de référence deepeel obtenu : le rejeu seul s'interrompt à la trame 26 avec les options
+    d'observation).
+  - **Coût par instruction mesuré** (1 500 trames, 302 M de pas, TAS, HLE) : 707 instructions hôte
+    par pas SH-2, 141 branchements. Répartition : `saturn_devices_tick` 25 % (son 10 %),
+    boucle `chain` 19 %, rattrapage esclave 7,4 %, code « natif » 7 % (`native_sequential` n'est
+    qu'un dispatch vers l'interpréteur `sequential()` : **rien n'est recompilé à ce stade**),
+    `cycles_to_event` 4,7 %. LTO puis PGO ne peuvent rien sur cette structure.
+  - Deux causes trouvées et corrigées (état final identique, 12 états ok ; 213,6 → 194,4 G
+    d'instructions, −9 %) : (1) `saturn_cd_deadline` comparait l'accumulateur de streaming à la
+    période d'un secteur de données alors que NiGHTS streame des secteurs **audio** (période double) :
+    une échéance de 1 cycle pendant toute la seconde moitié de chaque période, soit 22,07 M vidages
+    à un cycle d'intervalle (sur 65,7 M échéances calculées) ; garde-avance rapide du CD alignée ;
+    (2) le son coupe le 68000 en tranches de 64 cycles (une échéance toutes les ~152 cycles
+    maître, 24,4 M vidages) : taille déplaçable par `SATURN_SND_SLICE` (défaut inchangé, 64 ;
+    1024 : −4 %, hash différent, donc risque pour la synchro TAS — à décider).
+  - Il reste ~43 M de vidages pour 302 M de pas : ils ne viennent plus des échéances mais des
+    accès aux registres (chaque accès vid le temps accumulé : tick + recalcul d'échéance, ~700
+    instructions hôte). C'est la cible de P2 : exécuter par blocs et ne synchroniser les
+    périphériques qu'aux points qui l'exigent. Diagnostic permanent :
+    `SATURN_DEADLINE_STATS=1` (source et taille de chaque échéance).
+  - Mainliné : m0boy `origin/main` = `96c3ecb` (générateur, `--pads`, CD), deepeel `tools/saturnpads` = `f8c68673`.
+  - Le générateur n'appliquait pas LTO/PGO aux projets Saturn : `add_optimise` cherchait le nom
+    du fichier dans le texte, et mon commentaire CMake le citait ; il cherche maintenant la ligne
+    `include(`.
