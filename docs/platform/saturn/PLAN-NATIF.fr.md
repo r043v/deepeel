@@ -548,3 +548,42 @@ Deux benchmarks ne se chevauchent jamais. Les dumps d'état font 8,5 Mo chacun.
   - Le générateur n'appliquait pas LTO/PGO aux projets Saturn : `add_optimise` cherchait le nom
     du fichier dans le texte, et mon commentaire CMake le citait ; il cherche maintenant la ligne
     `include(`.
+
+### 17h (21 décembre) — Exécution par blocs (P2, coût par instruction)
+
+- **Ce qui est fait** (m0boy `81dbafa`) : `chain()` exécute en un bloc (`blk_run`, `sh2.c`) les
+  instructions consécutives du maître sur registres, WRAM et décalages, plus `BT`, avec la
+  comptabilité d'un pas chaîné chacune (attente de fetch, modèle de cache Saturnus, états dus,
+  vidage à l'échéance). Tout le reste (autre branchement, accès hors WRAM, accès non aligné,
+  services HLE) arrête le bloc avant l'instruction et passe au pas chaîné d'origine.
+  `DEEPEEL_SAT_NOBLOCK=1` désactive le bloc.
+- **Exactitude** : 12 états de référence identiques (BIOS/HLE, interprété/natif, 60 M, 200 M,
+  600 M), hash identique sur 1 500 trames du TAS 3810M en HLE (`2632de97…`) et avec le vrai BIOS
+  (`786f12d1…`), tests deepeel Saturn/SH-2 31/32 (seul `sh2_timing`, rouge aussi sur master).
+- **Gain observé** (même binaire, 1 500 trames, HLE) : 213,2 → 202,4 G d'instructions hôte,
+  **−5 %** ; 147,6 M des 302 M de pas passent en bloc. Ce n'est pas la réduction drastique
+  visée : la mécanique du pas n'est pas le gros du coût.
+- **Où va le temps** (profil du même passage) : ticks de périphériques ≈ 25 % (`saturn_devices_tick`
+  13 %, son 6,5 %, `cycles_to_event` 3 %), rattrapage de l'esclave endormi 7,7 % (il n'exécute
+  **aucune** instruction dans ce replay : `slave_wait`), mécanique ≈ 65 % (`blk_run` 11 %,
+  `step_inner` 11 %, `chain` 8,6 %, `saturn_run` 5,4 %, `sequential` 4,8 %, bus et cache 12 %).
+- **Comptage des vidages** (47,5 M pour 1 500 trames, un tous les 15 cycles) : 20,8 M viennent
+  d'un accès hors WRAM (`time_sync` : vidage du temps accumulé, puis l'instruction règle ses
+  propres cycles par un second tick), 26,3 M de l'échéance. Les accès hors WRAM sont à 76 %
+  (15,8 M) des **écritures de 0x80 dans FTCSR** à deux sites (`0x0602f24e`, `0x0601f176`) : une
+  boucle d'attente qui efface le drapeau à chaque tour. `idle_ticked` n'y est pour rien
+  (487 k appels).
+- **Essais non conservés** : (1) après une synchronisation, garder l'échéance au lieu de
+  l'annuler (la chaîne continue) : −7 % mais hash différent, donc le découpage des ticks n'est
+  pas neutre pour un périphérique ; (2) variante exacte (l'instruction règle ses cycles
+  directement, mêmes instants de tick, hash identique) : aucun gain — le prix est le nombre de
+  ticks, pas la reprise de chaîne ; (3) rattrapage différé de l'esclave endormi : ses minuteries
+  tournent, condition jamais vraie.
+- **Faits de code** : dans ce cœur, `BF` (0x8d) est décodé **avec** slot (`(key & 4)`), seul `BT`
+  (0x89) est sans slot ; le groupe 5 est exécuté par `sequential()` comme `MOV.L @(4×d,Rm),Rn`
+  pour tout le groupe (LDS/STS compris) ; un bloc terminé par un vidage doit compter son
+  dernière instruction (deux bugs corrigés ici, tous deux vus comme une IRQ prise une
+  instruction trop tard).
+- **Leviers suivants, par potentiel mesuré** : sauts de boucle FTCSR (≈ 10 %) ; alléger le tick
+  (cinq `vdp2reg_set` et deux `line_of` par appel) ; puis seulement la mécanique (cœur maigre ou
+  régions P3/P4). Aucun ne donne à lui seul la réduction drastique.
