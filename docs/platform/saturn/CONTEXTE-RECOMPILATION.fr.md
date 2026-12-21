@@ -170,3 +170,21 @@ compare 128 échéances de lecture, avec écriture en attente. Variante dsp,
 états finaux identiques au témoin GLM. HLE 143 378 646 001 instructions
 (−6,07 % depuis mix), BIOS 190 838 250 448 (−2,11 %). Inclure à présent
 saturn_scsp_dsp.c dans les copies vers le projet généré.
+
+### Bus 68000 et voix actives — m0boy `f1602b7`
+
+Les lectures ordinaires du 68000 passent directement par la RAM sonore.
+Les traversées de miroir, les registres et le diagnostic gardent la boucle
+par octet. Le mixage parcourt les bits actifs en ordre croissant et évite
+le panoramique direct sans sortie audio. Le DSP reçoit toujours ses entrées.
+Test saturn_sound_cpu avec vecteurs, code dans le second miroir et lecture
+longue à cheval. Les quatre tests Saturn ciblés passent.
+
+Variante bus68, ajouter saturn_m68k.c au runtime généré. HLE 142 139 502 492,
+BIOS 189 760 545 663 instructions, états finaux identiques au témoin GLM.
+Le rejeu muet ne mesure pas la qualité du PCM. Le 68000 utilise encore
+md_full_step_interp. Pour un futur chemin natif, examiner MD_NATIVE_BUS_STEP
+dans targets/megadrive/runtime/md_full_cpu.c et ng_native_run dans
+targets/neogeo/runtime/neogeo_m68k.c. Le pilote réside en RAM modifiable,
+donc vérifier les mots vivants et respecter les interruptions entre pas.
+Mesurer d'abord les PC fréquents après ces optimisations.
