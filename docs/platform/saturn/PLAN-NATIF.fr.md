@@ -631,3 +631,46 @@ premier `0x89`/`0x8b`. Non corrigé (sans effet mesuré).
 **Levier restant, par ordre de coût** : les vidanges elles-mêmes (≈20 % : `saturn_devices_tick` 13 %,
 `snd_tick` 6,5 % — cinq `vdp2reg_set` et deux `line_of` par appel), puis le cœur (≈42 %), puis les
 boucles de deux instructions `store GBR ; BF` dont le saut exact reste à démontrer (≈10 % des pas).
+
+### 19h (21 décembre) — Le coût par pas : −7,3 % (m0boy, hachages identiques)
+
+Reprise des deux leviers de 18h. Mesure : `perf stat -e instructions:u` sur les 1500 trames TAS, lecteur HLE,
+**202,43 G → 187,69 G (−7,3 %)** ; BIOS 221,9 G → 221,6 G (−0,3 %). Contrôles : les 12 états de
+`check.sh` identiques, hachages TAS `2632de972fb16fb8` (HLE) et `786f12d10c6bab88` (BIOS), et trace
+différente­lle des 5225 interruptions prise (cycle, source, vecteur, PC) identique trame par trame.
+
+**La « boucle store GBR » de 18h était `DT R7 ; BF -3`.** `0x4710` est `DT Rn` (R7 − 1, T = R7 nul), pas
+`MOV.L R0,@(disp,GBR)` : une temporisation comptée (≈773 000 tours au 28ᵉ trame, 4 cycles le tour). Le saut
+de 18h sautait le temps sans décrémenter R7, d'où la sortie fausse et, plus loin, les interruptions perdues :
+c'est retrouvé à la trace (premier écart à la trame 35, avant toute interruption). `wait_loop` décode
+maintenant `DT` ; le corps compte (`WAIT_COUNT`, registre en bits 12–15) sauf si une autre instruction du
+corps réécrit ce registre (sondage `MOV.B @(4,GBR),R0 ; DT R0 ; BT -4` : R0 est rechargé, le `DT` ne fait
+que tester). Le grand tick est borné par les tours qui restent au registre, le registre est décrémenté d'autant,
+le dernier tour reste réel. Gain seul : −0,5 % (les temporisations sont courtes) ; conservé parce qu'exact
+et parce qu'il ferme une fausse piste.
+
+**Les vidanges, ventilation par symboles inline** (build `RelWithDebInfo`, même code) : la vidange hors son
+ne pèse que ≈3,5 % (`saturn_devices_tick` propre) + 3 % (`cycles_to_event`) ; le son est du vrai travail
+(`dsp_run_sample` 6,8 % — 128 pas de DSP SCSP par échantillon, 44,3 k échantillons ; 68000 2,9 %).
+
+- *Chemin rapide de l'esclave* (`saturn_slave_wait_step`, `saturn_devices.h`) : après chaque pas maître,
+  quand l'esclave est garé ou arrêté et a moins de 64 K cycles de retard, ses deux minuteries avancent sans
+  le sélectionner (pas de `saturn_select` aller-retour, pas de tick). **−5,2 %**, puis −0,5 % de plus en
+  l'inlinant (`frt_tick`/`wdt_tick` déplacés dans l'en-tête).
+- *Mixage HLE sous garde* (`saturn_hle_sound_mix`) : appelé par chaque vidange, il ne relit que 68 octets de
+  la RAM son (`$B120..$B153`, `$780..$78F`) ; mêmes octets et aucune voix dont la note arrive ou dont la
+  tonalité suit l'âge de la note (PEG, PLFO) → il réécrirait les mêmes emplacements, il retourne.
+  **−1,0 %** seulement : la plupart des voix ont un PEG/PLFO, la garde saute rarement.
+- Écartés : DSP pré-décodé (≈40 instructions sur ≈330 par pas, <1 % pour un gros changement), borne « calme »
+  du CD (il faudrait revalider chaque écriture de `saturn_cd.c`).
+
+**Artefact de relevé, pas un écart** : aux trames 422–424 le hachage mémoire à la frontière diffère et l'horloge
+y est 108 cycles plus tard ; à la vidange près, les deux modes posent la frontière au même instant (+2 cycles,
+le dépassement propre au mode bloc : `owed >= deadline` après une instruction entière).
+
+**Diagnostic ajouté** : `SATURN_FRAMEHASH=1` écrit sur stderr chaque front de trame (`fh`, horloge, hachage
+mémoire, PC, interruptions) et chaque interruption prise (`iq`) — de quoi faire une trace différentielle sans
+`CYCLETRACE` (trop lent pour un TAS).
+
+**Ce qui reste** (ordre de coût, profil cumulé) : `blk_run` 14 %, `step_inner` 8,8 %, `chain` 5,9 %,
+`saturn_run` 3,9 %, `sequential` 3,9 %, DSP SCSP 6,8 %, `cycles_to_event` 3,6 % — le cœur, pas les vidanges.
