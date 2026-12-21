@@ -418,6 +418,11 @@ static int cmd_emu(const char *rom, long frames, const char *mid, const char *cu
     return q.n ? 0 : 1;
 }
 
+int dp_tasdb_emu(const char *rom, long frames, const char *id, const char *cue) {   /* what `deepeel tasdb emu` checks, for the tools */
+    set_root(0);
+    return cmd_emu(rom, frames, id, cue);
+}
+
 static void match_tophuntr_version(const char *sys, const char *line, void *u)
 {
     Match *match = u;

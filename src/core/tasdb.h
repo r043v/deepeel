@@ -8,4 +8,8 @@
  * 0 on success, err holds the reason. */
 int dp_tasdb_movie(const char *spec, char *out, size_t cap, long *game,
                    char *err, size_t errsz);
+/* The check of `deepeel tasdb emu ROM FRAMES [--id]`: 0 when the TASVideos database resolves this input
+ * timeline (a tool that replays or converts a movie stops otherwise).  `cue` is the disc the ROM was taken
+ * from (alternate tracks), or NULL. */
+int dp_tasdb_emu(const char *rom, long frames, const char *id, const char *cue);
 #endif

@@ -455,6 +455,8 @@ add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
 target_include_directories(deepeel_libretro PUBLIC src)
 target_link_libraries(deepeel PRIVATE deepeel_libretro ${CMAKE_DL_LIBS})
 
+add_executable(saturnpads EXCLUDE_FROM_ALL tools/saturnpads.c)
+target_link_libraries(saturnpads PRIVATE deepeel_lib)
 add_executable(lr_dsy EXCLUDE_FROM_ALL tools/lr_dsy.c)
 target_link_libraries(lr_dsy PRIVATE deepeel_core)
 
