@@ -217,6 +217,7 @@ int main(int argc, char **argv)
     command(&s, 0x1080, 226, 0x0080, 1);
     command(&s, 0x1080, 226 + 15000, 0x0080, 1);
     CHECK(s.state.cdb.seek_cycles == seek_clocks * sector_cycles / 75264u);
+    unsigned detect_delay = 0;
     // Two pickup ticks from detection to PEND in replay. Advancing up
     // to the first report in small steps must preserve the deadline.
     for (unsigned split = 0; split < 3; split++) {
@@ -228,6 +229,7 @@ int main(int argc, char **argv)
         CHECK(s.state.cdb.pace_acc == extra);
         unsigned detect = s.state.cdb.end_detect_cycles;
         CHECK(detect > 1);
+        detect_delay = detect + extra;
         if (split) {
             saturn_cd_advance(&s, detect - 1);
             detect = 1;
@@ -241,6 +243,61 @@ int main(int argc, char **argv)
         CHECK(s.state.cdb.hirq & 0x10);
         CHECK(s.state.cdb.status == 1);
     }
+    // Pause during a CD-DA seek waits for the first short report.
+    for (unsigned extra = 0; extra <= 40; extra += 40) {
+        saturn_cd_reset(&s);
+        command(&s, 0x1080, 226, 0x0080, 2);
+        command(&s, 0x11ff, 0xffff, 0, 0);
+        CHECK(cr(&s, 0) == 0 && s.state.cdb.seek_cycles > s.state.cdb.pace_acc);
+        saturn_cd_advance(&s, s.state.cdb.pace_acc);
+        CHECK(s.state.cdb.status == 4);
+        saturn_cd_advance(&s, s.state.cdb.seek_cycles + extra);
+        CHECK(s.state.cdb.end_pause_cycles + extra == detect_delay);
+        CHECK(s.state.cdb.report_cycles == s.state.cdb.end_pause_cycles);
+        saturn_cd_advance(&s, s.state.cdb.end_pause_cycles - 1);
+        CHECK(s.state.cdb.status != 1);
+        saturn_cd_advance(&s, 1);
+        CHECK(s.state.cdb.status == 1 && s.state.cdb.fad == 226);
+        CHECK(!s.state.cdb.buf_count && !s.state.cdb.pend_count && !(s.state.cdb.hirq & 0x10));
+    }
+    // A data seek includes one sector between prefetch and delivery.
+    saturn_cd_reset(&s);
+    command(&s, 0x1080, 160, 0x0080, 2);
+    const unsigned data_seek = s.state.cdb.seek_cycles;
+    command(&s, 0x11ff, 0xffff, 0, 0);
+    CHECK(s.state.cdb.seek_cycles < data_seek - sector_cycles);
+    CHECK(s.state.cdb.seek_cycles > data_seek - 2 * sector_cycles);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles + detect_delay);
+    CHECK(s.state.cdb.status == 1 && !s.state.cdb.buf_count && !(s.state.cdb.hirq & 0x10));
+
+    // Pause just after prefetch must use the report already in flight.
+    saturn_cd_reset(&s);
+    command(&s, 0x1080, 160, 0x0080, 2);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles - sector_cycles);
+    command(&s, 0x11ff, 0xffff, 0, 0);
+    CHECK(!s.state.cdb.seek_cycles && s.state.cdb.pace_acc > 0);
+    CHECK(s.state.cdb.end_pause_cycles + s.state.cdb.pace_acc == detect_delay);
+    saturn_cd_advance(&s, s.state.cdb.end_pause_cycles);
+    CHECK(s.state.cdb.status == 1 && !s.state.cdb.buf_count && !(s.state.cdb.hirq & 0x10));
+
+    // The last streamed sector follows the same report schedule as a single sector.
+    saturn_cd_reset(&s);
+    command(&s, 0x1080, 160, 0x0080, 2);
+    saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+    CHECK(s.state.cdb.buf_count == 1);
+    saturn_cd_advance(&s, sector_cycles);
+    CHECK(s.state.cdb.buf_count == 2);
+    CHECK(s.state.cdb.end_pause_cycles == detect_delay + 2 * sector_cycles);
+    saturn_cd_advance(&s, detect_delay + 2 * sector_cycles - 1);
+    CHECK(!(s.state.cdb.hirq & 0x10) && s.state.cdb.status == 0);
+    saturn_cd_advance(&s, 1);
+    CHECK((s.state.cdb.hirq & 0x10) && s.state.cdb.status == 1);
+    s.state.cdb.hirq &= ~0x10u;
+    command(&s, 0x11ff, 0xffff, 0, 0);
+    CHECK(cr(&s, 0) == 0x0080);   // BUSY on a data track
+    CHECK(s.state.cdb.end_pause_cycles == sector_cycles + detect_delay - s.state.cdb.pace_acc);
+    saturn_cd_advance(&s, s.state.cdb.end_pause_cycles);
+    CHECK(s.state.cdb.status == 1 && s.state.cdb.buf_count == 2 && !(s.state.cdb.hirq & 0x10));
     saturn_cd_set_reference_seek(&s, 0);
 
     memcpy(disc, "SEGA SEGASATURN ", 16);

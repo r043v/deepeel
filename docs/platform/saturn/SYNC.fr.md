@@ -8727,3 +8727,29 @@ Tests ciblés dans `build` réussis (5/5) — `desync_tracecmp`, `saturn_cd_comm
 Comparaison `desync` sans décalage sur les plages isolées. Compteur `+d145e` identique sur les 1 786 trames 8515–10300. Tâche de la chronologie `+d264c..4f` et octet `+ffe55` identiques de 8784 à 10300. La tâche en `+d144c` diffère à 10157, après le combat. Les registres VDP2 `+110..11f` sont identiques de 9780 à 10124, fondu blanc compris. Un écart réapparaît à 10125 sur `+113`. La synchronisation de la suite du film reste à vérifier.
 
 **Watch final terminé sur 10 300 trames** avec `build-nolto/deepeel desync run --watch`, Saturnus 2.2.1, `DP_TAS_PAD_SHIFT=0`, `DEEPEEL_DIVERGE_RELATCH=1`, seuil 5 %. Aucune alerte pendant le combat ni le fondu. Première et unique alerte à **10127**, 13,86 % (10 926 / 78 848 pixels). L’appariement vidéo dynamique du watch reste actif. Bundle de reprise dans `output/nights/output/flight/saturn-20261220-212819-9/diverge-f10127` (5 états, 16 trames DSY4). Journal et synthèses dans `output/nights/obi/`. Prochaine enquête à partir du registre VDP2 `+113` à 10125.
+
+### 21 décembre 2026 — NiGHTS 3810M, sortie du fondu blanc après le boss
+
+Dans Saturnus 2.2.1 (`cdb.cpp`, commande Seek, cible `ffffff`), Pause annule l’IRQ de fin et laisse la tête poursuivre la recherche. Dans le modèle Saturnus de m0boy, une Pause pendant la recherche CD-DA attend désormais le premier rapport court après la prélecture, sans livrer de secteur ni lever PEND. Le test `saturn_cd` couvre aussi le dépassement de l’échéance de recherche de 40 cycles.
+
+Essai intermédiaire depuis un état avant 9781, `DP_TAS_PAD_SHIFT=0`, trames DSY à indice égal. Le premier secteur de données `190` arrive à 9791 (phase 105 975 contre 106 216 dans Saturnus). Le secteur `36e8` arrive à 10100 (225 438 contre 301 770). Le registre VDP2 `+113` bascule à **10128** au lieu de 10125 initialement, contre **10129** dans Saturnus. La WRAM `+ffc00` passe à 01 à 10147 contre 10148. Le jeu manque encore Start+A+B+C à 10162 et ne passe pas à 02 à 10163.
+
+Le rejeu depuis le BIOS sur 10 600 trames confirme le gain de trois trames du correctif CD-DA seul. Il reste deux différences dans le modèle de référence, visibles dans les journaux CD à trame DSY égale (champ `f` de m0boy + 1).
+
+- **710** — Pause pendant une recherche de données répondait immédiatement PAUSE. Le lecteur poursuit maintenant la recherche jusqu’à la prélecture, un secteur avant la livraison, puis attend le rapport court. Le Play `1d8f` revient de 751 à **752** (phase 190 256 contre 189 520 chez Saturnus). Les anciens essais `SEEKTICK` et `SPINADJ` du 19 décembre avaient été retirés. Aucun décalage d’entrée supplémentaire.
+- **10116** — après le dernier secteur `370b`, le troisième rapport court déclenche PEND aussi pour une lecture de plusieurs secteurs. La restriction aux lectures d’un secteur de `d3db72f` retardait PEND et le jeu sautait la commande Pause `11ff ffff`. Celle-ci répond désormais BUSY jusqu’au prochain rapport court, même quand le lecteur relit déjà le secteur en pause. On retrouve Pause puis `4800` à 10116, avec un écart de phase résiduel à l’intérieur de la trame.
+
+Les cinq tests ciblés passent dans `build-nolto`. Le test CD couvre la Pause avant et après la prélecture de données, la fin de lecture de deux secteurs et la Pause sur un lecteur déjà en pause, sans nouvelle IRQ PEND ni perte des secteurs en mémoire.
+
+**Validation depuis le BIOS US** avec cartouche de sauvegarde et `DP_TAS_PAD_SHIFT=0`, 10 400 trames. La version nettoyée donne le même DSY4 que le prototype. Comparaison avec Saturnus 2.2.1 aux mêmes indices, sans appariement dynamique, sur **531 trames (9770–10300)**. Les registres VDP2 `+110..11f`, TVMD et l’octet WRAM `+ffc00` concordent sur toute la fenêtre.
+
+| Événement | m0boy | Saturnus |
+|---|---:|---:|
+| VDP2 `+113` passe à 40 (hex.) | 9796 | 9796 |
+| VDP2 `+113` revient à zéro | 10129 | 10129 |
+| WRAM `+ffc00` passe à 01 | 10148 | 10148 |
+| Après Start+A+B+C, `+ffc00` passe à 02 et TVMD à 0101 | 10163 | 10163 |
+
+Il reste une transition à 2012 au lieu de 2011 sur `+ffc00`. Le jeu revient à 00 à 8208 des deux côtés. L’objet du boss se trouve désormais à `060d0a80` dans ce rejeu, contre `060d1440` chez Saturnus. Son compteur à +0x1e passe à 2, 1 et 0 à 8607, 8690 et 8752. Une comparaison à adresse fixe donnerait un faux écart. La CRAM diffère encore et la VRAM diffère sur sept trames entre 9954 et 9961. Ces mesures portent sur les émulateurs et ne valident pas la suite du film.
+
+**Contrôle vidéo à indice égal**, 10120–10165. La reprise à 9781 avec rendu reproduit les blocs mémoire du rejeu depuis le BIOS jusqu’à 10166. Les 320 × 224 pixels RVB de m0boy sont identiques à la zone active de Saturnus (x = 0, y = 8 dans 352 × 240) sur **44 des 46 images**, dont 10127. Deux transitions se font en cours de balayage chez Saturnus. À 10129, les lignes 0–117 montrent encore l’image précédente (6 466 pixels différents). À 10163, les lignes 0–80 sont encore blanches (25 920 pixels différents). La capture m0boy montre déjà l’état final sur toute l’image. Les images suivantes concordent dès 10130 et 10164. Aucun décalage global à appliquer pour ces différences de rendu. Suite élargie `ctest --test-dir build-nolto -R 'saturn|desync_tracecmp'` réussie (29/29).
