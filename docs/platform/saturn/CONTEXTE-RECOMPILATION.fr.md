@@ -155,3 +155,18 @@ rejeux correspondent au témoin GLM. Rejeu muet, aucune comparaison PCM.
 Pour reproduire, copier aussi saturn_hle_internal.h et saturn_hle_sound.c
 dans le runtime généré. Prochaine cible à profiler, le coût par appel de
 saturn_snd_tick quand le 68000 attend.
+
+### DSP SCSP — m0boy `cff0191`
+
+Le profil attribuait 11,95 % à saturn_snd_tick. L'assemblage annoté montre
+que le compilateur y a intégré le DSP, donc cette part ne mesure pas le
+68000 seul. Dans chacun des deux états finaux NiGHTS, 104 des 128 mots
+DSP valent zéro. Un tel mot remplace SFT par une fonction de TEMP et FRC.
+Une fois la file mémoire vide, une seule évaluation suffit pour toute la
+série. Le programme entièrement vide conserve son traitement antérieur.
+
+Le test saturn_dsp force le chemin individuel avec le bit ignoré de w0 et
+compare 128 échéances de lecture, avec écriture en attente. Variante dsp,
+états finaux identiques au témoin GLM. HLE 143 378 646 001 instructions
+(−6,07 % depuis mix), BIOS 190 838 250 448 (−2,11 %). Inclure à présent
+saturn_scsp_dsp.c dans les copies vers le projet généré.
