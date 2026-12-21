@@ -102,3 +102,19 @@ Prochain travail, par ordre de priorité :
 - Comparer les traces d'interruption et les états intermédiaires, prolonger le
   rejeu et ajouter un deuxième jeu. Mesurer cinq répétitions avant de conclure
   sur la vitesse murale.
+
+### Suite du 21 décembre — accès WRAM dans les instructions de délai
+
+Le premier lot est publié dans m0boy sous `3482ee4`. Le lot `4dedbef`
+vérifie l'adresse du chargement ou de l'écriture avant de modifier PR ou
+le temps du bus. Les accès hors WRAM, non alignés et les chargements
+relatifs au PC restent sur le chemin général. Le test différentiel
+`saturn_blocks` couvre le post-incrément, le pré-décrément et le repli.
+
+- Boucle synthétique `AFFE 6312` (BRA sur soi, MOV.L @R1,R3), 3 millions
+  de pas, R1 en WRAM haute, GCC -O3 -march=x86-64-v3. Le compteur passe
+  de 2 738 921 858 à 1 891 438 112 instructions hôte (−30,9 %).
+- Même rejeu NiGHTS que ci-dessus, variante `slots`. HLE 155 719 253 689
+  (−2,47 % depuis 3482ee4), BIOS 194 985 928 401 (−0,34 %).
+  Les deux états finaux correspondent octet par octet au témoin GLM.
+  Le gain synthétique se dilue nettement avec le BIOS.
