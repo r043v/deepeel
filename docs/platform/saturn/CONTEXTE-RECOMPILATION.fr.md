@@ -229,3 +229,25 @@ instructions (−4,62 %), BIOS 188 659 367 624 (+0,31 %, légère régression
 à surveiller). Deux états finaux identiques à GLM et quatre tests Saturn
 verts, dont débordement du compteur avant lecture, avec et sans cache.
 Essai suivant, consommer BT/BF après une opération sur registre.
+
+## SH7604, comparaisons du minuteur, m0boy 982ee7a
+
+Essai pair écarté. Consommer BT/BF après une opération registre dans
+blk_run donne 132 662 334 416 instructions HLE et 188 740 069 660 BIOS.
+Faible gain HLE, nouvelle régression BIOS. Le fichier pair.c reste dans
+/tmp/satopt uniquement.
+
+Variante frt depuis ftcsr, ajouter saturn_devices.c et saturn_devices.h.
+Lorsque les deux comparaisons sont à FFFF, le compteur avance sans tester
+les distances tant que le résultat reste sous FFFF. À FFFF le prochain
+événement est le débordement. Sinon calcul modulaire des distances dans
+[1, 65536]. Test des transitions et du cas de seuil déjà atteint dans
+saturn_blocks. Comparaison locale /tmp/satopt/frtcheck.c avec 00ae46b
+sur deux millions de cas dont tous les compteurs aux seuils par défaut,
+aucune différence de distance, registres ni accumulateur. Quatre tests verts.
+
+Une mesure par mode, états finaux identiques à GLM. HLE 132 047 589 319
+(437,4 par pas maître), BIOS 187 649 999 135 (504,3). Depuis native68,
+−5,27 % et −0,23 %. La régression BIOS de ftcsr est résorbée sur ce rejeu.
+Suite possible, profiler les synchronisations restantes autour de FTCSR,
+en conservant les deux instants observables et les IRQ.
