@@ -188,3 +188,27 @@ dans targets/megadrive/runtime/md_full_cpu.c et ng_native_run dans
 targets/neogeo/runtime/neogeo_m68k.c. Le pilote réside en RAM modifiable,
 donc vérifier les mots vivants et respecter les interruptions entre pas.
 Mesurer d'abord les PC fréquents après ces optimisations.
+
+## 68000, variante native68, m0boy c66c835
+
+Sur bus68 en HLE, perf record attribue 30,22 % des échantillons à blk_run,
+13,01 % à saturn_devices_tick.part.0 et 2,02 % à sat68k_md_full_execute.
+Un build séparé instrumenté dans md_full_step_interp compte 19 286 894 pas.
+Les PC 10f2, 10f4, 1108 et 110c totalisent 10 011 095 passages (51,9 %).
+Le relevé en RAM à la trame 1100 montre MOVE.B (A0),D0, BEQ.W,
+LEA d16(A0),A0 et DBF D7. Ces fréquences par PC ne mesurent pas les
+succès du chemin natif.
+
+Spécialisation C par opcode activée uniquement pour Saturn (MD_SOUND_NATIVE).
+Pas de recompilation générale de blocs. La fenêtre de lecture du cœur MD
+pointe sur la RAM vivante du premier miroir sauf le dernier octet.
+Le second miroir sert de référence interprétée au test différentiel sur
+20 tranches avec modification du déplacement puis de l'opcode. Les quatre
+tests Saturn passent. Pour reproduire, recopier aussi runtime/CMakeLists.txt
+et dependencies/megadrive/runtime/md_full_cpu.c depuis les cibles respectives.
+
+Même rejeu muet, une mesure par mode, cmp identique aux deux états GLM.
+HLE 139 390 273 391 instructions hôte (461,7 par pas maître, −1,93 % depuis
+bus68), BIOS 188 081 733 583 (505,5, −0,88 %). Gains combinés fenêtre et
+spécialisation. Prochaine priorité, profiler les instructions de blk_run et
+mesurer le coût du recalcul des échéances des périphériques.
