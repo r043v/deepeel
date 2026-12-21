@@ -299,3 +299,26 @@ Suite envisagée pour supprimer les contrôles de destination sur les
 arcs directs, lier les blocs connus et invalider les blocs RAM sur les
 écritures CPU, esclave, DMA, DSP, HLE et restauration d'état. Conserver
 une sortie pour les cibles indirectes inconnues et les événements.
+
+### 514b3d6 — retour direct après lecture FTCSR
+
+Sur le motif profilé TST / BT / DT / BT / MOV.B @R2,R0, le C garde
+la boucle jusqu'à une sortie, avec validation des dix octets à l'entrée.
+Les écritures bus WRAM invalident le lien sans distinguer les pages.
+Durée limitée à cet appel, aucun cache persistant entre deux passages
+HLE ou restaurations. Le profilage des entrées coupe ce lien. Les deux
+synchronisations du timer et les vérifications IRQ restent par tour.
+Les cinq tests Saturn passent, dont une réécriture DMA de DT R3 en DT R4
+à la fin de MOV.B et les budgets de 5 à 30 pas comparés à l'interpréteur.
+
+Reproduction locale par /tmp/satopt/gen6 après reconstruction de m0recomp
+et copie de saturn.h et saturn_bus.c dans base/gen/runtime. NiGHTS p1500,
+variante linked comparée à stall, un passage par mode. Les deux dumps
+finaux sont identiques à base. HLE 124 336 700 170 instructions hôte
+(−1,52 %, 411,9 par pas maître), 52 028 304 mots natifs. BIOS
+186 568 662 791 (+0,07 %, 501,4 par pas), mots natifs inchangés.
+Cycles hôte HLE 34,89 milliards, BIOS 56,16 milliards. Pas de gain BIOS
+observé. Pas de vérification audio ni des états intermédiaires.
+
+Suite proposée, profiler séparément le BIOS et mesurer le coût des deux
+synchronisations par lecture avant de regrouper les tours sans événement.
