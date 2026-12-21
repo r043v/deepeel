@@ -26,6 +26,28 @@ disque `/home` à 98 %), pas des mesures de matériel.
     se fait par rebase des branches, puis **nouvelles références d'état** (un changement de
     timing de DeepSeek change les dumps) ;
   - dans memscan, vérifier `git status` et n'ajouter que ses propres fichiers.
+- **Marche observée depuis le 20 décembre au soir.**
+  - Le plafond d'usage du plan GLM est une fenêtre de cinq heures : trois agents lourds en
+    parallèle l'épuisent en une heure environ (coupures à 13h56, 15h13 et 20h30). Un agent
+    coupé reprend par un message ; son travail en cours est sauvé en patch dans `reprise/wip/`
+    avant toute reprise.
+  - Un agent termine son paquet lui-même ; son contexte est compacté automatiquement par le
+    harnais quand il se remplit. Pour qu'un paquet survive à son agent : un brief par paquet
+    (`reprise/brief-*.md`), des règles communes (`reprise/brief-rules.md`) et un `CONTEXT.md`
+    tenu à jour dans le répertoire de travail du paquet (`reprise/<paquet>/CONTEXT.md`) :
+    fait, commandes, chiffres, échecs, reste à faire.
+  - DeepSeek se pilote comme un ouvrier : `opencode run --auto` dans un worktree dédié, une
+    petite tâche par appel (`reprise/ds.sh <nom> <répertoire> <modèle> "<tâche>"` garde
+    l'identifiant de session et le journal). Seule la passerelle `opencode-go` a du solde
+    (`opencode-go/deepseek-v4-pro`, `opencode-go/deepseek-v4.1-flash`) ; la clé directe
+    `deepseek/*` répond « Insufficient Balance ». Aucune notification de fin : le journal et
+    le `CONTEXT.md` font foi.
+  - Worktrees (21 décembre) : m0boy `sh2` (P1, puis régions), `gpu` (P6), `m68k` (P5), `prov`
+    (P8), `final` (P7), `dsp` (analyse du SCU DSP), `base` (8abee05 pristine, pour construire
+    deepeel contre l'ancienne disposition) ; memscan `gpu`, `prov`, `dsp`.
+  - Les arbres principaux bougent aussi par d'autres (commits d'horloge SH-2 et refonte HLE en
+    cours dans m0boy `main`, comparaison de visites d'instructions dans memscan) : une fusion
+    dans `master` attend que l'arbre principal soit calme sur les fichiers touchés.
 
 ## 1. État au 20 décembre 2026, 13h40
 
@@ -284,9 +306,14 @@ l'échange d'octets). L'adaptation de deepeel est commitée dans `/home/m/dev/me
 exécutions du superviseur avec `d421943` (les chemins corrigés ne sont pas atteints par NiGHTS
 en 1 500 trames).
 
-Reste : rebaser les deux branches sur P1 (`18c715e` et `ec76e97c`), écrire `SATURN_STATE_DUMP`
-de la fenêtre via `saturn_state_dump()` (format figé), refaire les preuves (12 états, trois
-chemins vidéo, captures contre le rendu logiciel, suite deepeel), commit, push.
+Fait (21 décembre, 2h) : `saturn-gpu-max` rebasé sur P1 (`8d1fc5a`, `9a33a15`, plus `5704a14` :
+le dump de la fenêtre passe par `saturn_state_dump()`), poussé. Preuves rejouées par le
+superviseur (`reprise/verify-p6.sh`, journal `reprise/p6.log`) : 12 « ok » ; les trois chemins
+vidéo de 1 500 trames redonnent `fix-A/B/C` octet pour octet ; deepeel construit contre cette
+branche : 11 échecs sur 29, les 12 connus moins `saturn_vulkan`. Côté memscan, la branche
+`saturn-gpu-max` (`d846f304`) est rebasée sur `master` et poussée ; sa fusion dans `master`
+attend que l'arbre principal soit calme (`saturn_machine.c` et `test_saturn_vulkan.c` y
+portent le travail non commité d'un autre).
 
 ### P7 — Lecteur final
 
@@ -460,3 +487,19 @@ Deux benchmarks ne se chevauchent jamais. Les dumps d'état font 8,5 Mo chacun.
   flux d'événements JSON, `--auto`), mais les cinq routes vers ses modèles répondent « Insufficient
   Balance » (HTTP 402). Rien ne lui est confié tant que le compte n'est pas rechargé ; les briefs
   restent prêts (`reprise/brief-provenance.md`, puis P2 et l'intégration P6).
+- 20h23 : P6 rejoué sur P1 (`reprise/p6.log`) : 12 « ok », trois chemins vidéo identiques à
+  `fix-A/B/C`, deepeel 11 échecs connus.
+- 20h30 : troisième coupure du plafond d'usage (réinitialisé à 0h53) : les régions n'avaient rien
+  écrit ; le 68000 était en plein diagnostic (SCIPD/SCIEB, compteur d'un gestionnaire dans le dump
+  final). Travail du 68000 sauvé dans `reprise/wip/0213-quota/`.
+- 21h30 : les arbres principaux bougent (autres) : m0boy `main` `b22d6a8` et `d3db72f`
+  (échantillonnage des interruptions SH-2, entrée d'exception, fin de lecture CD) et une refonte
+  HLE non commitée (`saturn_bios_hle.c` découpé en `saturn_hle_*.c`) ; memscan `master` `789b8b31`
+  (comparaison de visites d'instructions) et des tests SCSP non commités.
+- 2h13 (21 décembre) : DeepSeek répond par `opencode-go` (compte rechargé ; la clé directe reste à
+  solde nul). Briefs écrits : règles communes, P7 (lecteur final LTO + PGO), P2 (collecte de
+  sites), analyse du SCU DSP ; P8 mis à jour. Trois sessions DeepSeek lancées en petites tâches :
+  P8 tâche 1 (runtime, `deepseek-v4-pro`), P7 tâche 1 (mesures, flash), analyse SCU DSP tâche 1
+  (flash). P6 poussé (m0boy et memscan). Sur consigne du propriétaire, les anciens agents
+  terminent leur paquet : le 68000 reprend jusqu'au bout, rebasage sur P1 compris ; le générateur
+  de régions (P3 seul) est relancé sur un agent neuf avec `reprise/p4/CONTEXT.md`.
