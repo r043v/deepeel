@@ -30,7 +30,11 @@
 typedef SaturnStateDump DpSatStateDump;
 #define DP_SAT_STATE_DUMP(s, out) saturn_state_dump((s), (out))
 #else
+#ifdef SATURN_HAS_DIVU_TIMING
+#define DP_SAT_LAYOUT 2
+#else
 #define DP_SAT_LAYOUT 0
+#endif
 #define DP_SAT_CPU_M(st)         ((st)->cpu)
 #define DP_SAT_CPU_S(st)         ((st)->slave.cpu)
 #define DP_SAT_CPU_CUR(rt)       ((rt)->state.cpu)

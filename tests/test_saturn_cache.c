@@ -30,5 +30,58 @@ int main(void)
             fail = 1;
         }
     }
+#ifdef SATURN_HAS_DIVU_TIMING
+    // A cached VDP1 read fills four longwords once. The cache-through
+    // alias always pays two 16-bit beats even for a byte.
+    saturn_reset(&s, 0x06004000u, 0x06008000u);
+    saturn_poke(&s, 0xfffffe92u, 1);
+    static const uint8_t reads[] = { 0x60, 0x10, 0x60, 0x10, 0x60, 0x10 };  // mov.b @r1,r0
+    if (!saturn_load(&s, 0x06004000u, reads, sizeof reads)) return 1;
+    DP_SAT_CPU_M(&s.state).r[1] = 0x05c00000u;
+    if (!saturn_step(&s)) return 1;
+    const uint64_t filled = s.state.bus_until;
+    DP_SAT_CPU_M(&s.state).r[1]++;
+    if (!saturn_step(&s)) return 1;
+    if (filled != 1 + 4 * 28 || s.state.bus_until != filled) return 1;
+    DP_SAT_CPU_M(&s.state).r[1] = 0x25c00001u;
+    if (!saturn_step(&s)) return 1;
+    if (s.state.bus_until != filled + 2 + 28) {
+        printf("FAIL VDP1 cache-through %llu after %llu\n", (unsigned long long)s.state.bus_until, (unsigned long long)filled);
+        return 1;
+    }
+
+    // A DIVU result can be read through the shadow register or its mirror.
+    // The issuing store must not block unrelated instructions.
+    for (unsigned wide = 0; wide < 2; ++wide) {
+        for (unsigned overflow = 0; overflow < 2; ++overflow) {
+            static const uint8_t divide[] = {
+                0x21, 0x22,   // mov.l r2,@r1
+                0x61, 0x32,   // mov.l @r3,r1
+                0x00, 0x09,   // nop (fetch waits for the read)
+            };
+            saturn_reset(&s, 0x06004000u, 0x06008000u);
+            if (!saturn_load(&s, 0x06004000u, divide, sizeof divide)) return 1;
+            saturn_poke(&s, 0xfffffe92u, 1);
+            saturn_poke(&s, 0xffffff03u, overflow ? 0 : 3);
+            DP_SAT_CPU_M(&s.state).r[1] = wide ? 0xffffff14u : 0xffffff04u;
+            DP_SAT_CPU_M(&s.state).r[2] = 21;
+            DP_SAT_CPU_M(&s.state).r[3] = wide ? 0xffffff3cu : 0xffffff1cu;
+            if (!saturn_step(&s)) return 1;
+            const uint64_t deadline = s.state.divide_until[0];
+            const uint64_t expected = wide ? (overflow ? 7u : 40u)
+                                           : DP_SAT_MA_UNTIL_M(&s.state) + (overflow ? 8u : 40u);
+            if (deadline != expected || s.state.divide_until[1]) return 1;
+            if (!saturn_step(&s)) return 1;
+            if (DP_SAT_MA_UNTIL_M(&s.state) != deadline ||
+                DP_SAT_CPU_M(&s.state).r[1] != (overflow ? 0x7fffffffu : 7u)) {
+                printf("FAIL DIVU wide=%u overflow=%u read=%x deadline=%llu ma=%llu\n",
+                       wide, overflow, DP_SAT_CPU_M(&s.state).r[1],
+                       (unsigned long long)deadline, (unsigned long long)DP_SAT_MA_UNTIL_M(&s.state));
+                fail = 1;
+            }
+            if (!saturn_step(&s) || s.state.cycles + s.owed < deadline) return 1;
+        }
+    }
+#endif
     return fail;
 }

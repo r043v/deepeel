@@ -8753,3 +8753,62 @@ Les cinq tests ciblés passent dans `build-nolto`. Le test CD couvre la Pause av
 Il reste une transition à 2012 au lieu de 2011 sur `+ffc00`. Le jeu revient à 00 à 8208 des deux côtés. L’objet du boss se trouve désormais à `060d0a80` dans ce rejeu, contre `060d1440` chez Saturnus. Son compteur à +0x1e passe à 2, 1 et 0 à 8607, 8690 et 8752. Une comparaison à adresse fixe donnerait un faux écart. La CRAM diffère encore et la VRAM diffère sur sept trames entre 9954 et 9961. Ces mesures portent sur les émulateurs et ne valident pas la suite du film.
 
 **Contrôle vidéo à indice égal**, 10120–10165. La reprise à 9781 avec rendu reproduit les blocs mémoire du rejeu depuis le BIOS jusqu’à 10166. Les 320 × 224 pixels RVB de m0boy sont identiques à la zone active de Saturnus (x = 0, y = 8 dans 352 × 240) sur **44 des 46 images**, dont 10127. Deux transitions se font en cours de balayage chez Saturnus. À 10129, les lignes 0–117 montrent encore l’image précédente (6 466 pixels différents). À 10163, les lignes 0–80 sont encore blanches (25 920 pixels différents). La capture m0boy montre déjà l’état final sur toute l’image. Les images suivantes concordent dès 10130 et 10164. Aucun décalage global à appliquer pour ces différences de rendu. Suite élargie `ctest --test-dir build-nolto -R 'saturn|desync_tracecmp'` réussie (29/29).
+
+### NiGHTS — deuxième boss, watch intégral du 21 décembre 2026
+
+Film 3810M, mêmes réglages. Reprises depuis les sauvegardes du watch
+`saturn-20261221-030757-14021`. Attention à la numérotation dans ce rejeu BIOS.
+`dp_flight_on_frame` reçoit f−1 après exécution de la trame DSY f. Après
+`jump/f30000.state`, la première trame DSY à exécuter est **30002**.
+Le fichier SAT1 des entrées a un en-tête de 12 octets puis 6 octets par trame.
+
+| Indice DSY, comparaison directe | m0boy | Saturnus |
+|---|---:|---:|
+| WRAM +ffc00 passe à 00 | 27768 | 27768 |
+| Retour à 01 | 28091 | 28091 |
+| Fin du combat, passage à 0d | 29902 | 29902 |
+| VDP2 +113 passe à 40 (hex.) | 29914 | 29914 |
+| VDP2 +113 revient à zéro | 30231 | 30230 |
+| WRAM +ffc00 revient à 01 | 30250 | 30249 |
+| Premier incrément de +ffc0e après le palier | 30263 | 30261 |
+
+L’écart visuel stable d’environ 3,4 % signalé pendant le boss reste à expliquer.
+À 29002 et 29502 la VRAM VDP2 concorde, mais la CRAM, les registres VDP2 et
+la mémoire VDP1 diffèrent. Le compteur +ffc0e a déjà quatre unités d’avance
+à 27768. Comparer les instants d’incrément, pas seulement sa valeur.
+
+**Test de la fenêtre d’entrée** depuis le point 30000. Start+A+B+C dure
+une trame à 30261. Saturnus passe à 02 à 30262 puis à 03 à 30440. Sur
+m0boy, avec le film intact ou cette seule impulsion retardée d’une trame
+dans un exécutable de diagnostic, aucun passage à 02 avant la fin du test
+à 30455. Avec deux trames de retard, 02 à 30264 puis 03 à 30442. Cela
+confirme le rendez-vous manqué. La cause du retard interne reste ouverte.
+Aucune modification du film ni du calage dans le dépôt.
+
+### NiGHTS — correction du cache B et du diviseur SH-2, 21 décembre
+
+La séquence vers 30 000 est en fait le troisième passage de fin de combat du
+film, après ceux de 9784 et 20639. Deux écarts de timing ont été isolés.
+
+- Dans Saturnus (`sh7095.inc`, `MemReadRT` et `scu.inc`), la lecture de
+  données VDP1 en région 0 n’occupe le bus qu’en cas de défaut de cache.
+  Le remplissage lit quatre mots longs à 28 cycles chacun. m0boy ajoutait
+  28 cycles même sur un succès et comptait 7 + 28 sur un remplissage.
+  Le décompresseur relit les octets qui viennent d’être produits en VRAM
+  VDP1 (pointeur WRAM +671c8). La fenêtre non cachée reste à 28 cycles.
+- Le DIVU donnait son résultat immédiatement. Les lectures du bloc, miroir
+  compris, attendent maintenant l’échéance propre à chaque SH-2, selon
+  `DIVU_S32_S32`, `DIVU_S64_S32` et `OnChipRegRead`. À 10031, la lecture
+  en 06034a1c passe de 3 à 35 cycles comme dans Saturnus. Le rejeu depuis
+  le BIOS avec le seul changement de latence retrouve 2011 mais conserve
+  le retard à 11284 au lieu de 11283. Le nouveau format de sauvegarde
+  porte le numéro 2 pour inclure ces deux échéances.
+
+**Contre-épreuve** sur la même sauvegarde du watch à 30000 convertie pour
+le test (deux échéances initialisées à zéro). Avec DIVU seul, commande
+`4800` à 30220 phase 285416. Avec la correction du cache B, à 30219 phase
+462904. Sans modifier le film, retour de VDP2 +113 à zéro à **30230**,
+WRAM +ffc00 à 01 à **30249**, 02 à **30262**, 03 à **30440** comme
+Saturnus. Les reprises courtes retrouvent aussi 2011, 10129, 10148, 10163
+et 11283. Ces reprises ne prouvent pas la synchronisation depuis le BIOS
+jusqu’à 30440 ni la disparition de l’écart visuel de 3,4 %.
