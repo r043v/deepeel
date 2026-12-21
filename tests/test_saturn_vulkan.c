@@ -1,5 +1,6 @@
 #include "saturn_vulkan.h"
 #include "saturn_vdp.h"
+#include "saturn_devices.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -606,6 +607,26 @@ int main(void)
     ok &= compositor_tests(v);
     ok &= rotation_tests(v);
     ok &= mosaic_tests(v);
+    // A raster interrupt changes the backdrop halfway through the field.
+    // The following VBlank restores the first color for the next field.
+    memset(&saturn, 0, sizeof saturn);
+    saturn_reset(&saturn, 0x06004000, 0x06008000);
+    reg(0, 0x8000);
+    vram_word(0, 0x001f);
+    vram_word(2, 0x03e0);
+    unsigned lc = saturn_line_cycles(&saturn);
+    saturn_devices_tick(&saturn, 112 * lc);
+    reg(0xae, 1);
+    saturn_devices_tick(&saturn, 128 * lc);
+    reg(0xae, 0);
+    unsigned width, height;
+    if (!saturn_vulkan_render(v, &saturn, NULL, gpu, &width, &height) ||
+        width != 320 || height != 224 || gpu[111 * width] != 0xfff80000u ||
+        gpu[112 * width] != 0xff00f800u) {
+        fprintf(stderr, "VDP2 scanline backdrop switch failed: %08x %08x\n",
+                gpu[111 * 320], gpu[112 * 320]);
+        ok = 0;
+    }
     saturn_vulkan_close(v);
     return ok ? 0 : 1;
 }

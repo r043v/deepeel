@@ -30,6 +30,31 @@ int main(void)
             fail = 1;
         }
     }
+    // A27 and A28 participate in SH-2 cache tags but do not reach the
+    // external bus. Exercise the indexed word load used after DIVU overflow.
+    static const uint8_t aliases[] = {
+        0x02, 0x1d,   // mov.w @(r0,r1),r2
+        0x23, 0x41,   // mov.w r4,@r3 (cache-through)
+        0x65, 0x61,   // mov.w @r6,r5 (different tag)
+        0x02, 0x1d,   // original tag still cached
+    };
+    saturn_reset(&s, 0x06004000u, 0x06008000u);
+    if (!saturn_load(&s, 0x06004000u, aliases, sizeof aliases)) return 1;
+    saturn_poke(&s, 0xfffffe92u, 1);
+    saturn_poke(&s, 0x06007002u, 0x3f);
+    saturn_poke(&s, 0x06007003u, 0xff);
+    uint32_t *r = DP_SAT_CPU_M(&s.state).r;
+    r[0] = 0x0ffffffeu;
+    r[1] = 0x06007004u;
+    r[3] = 0x3e007002u;
+    r[4] = 0x1234;
+    r[6] = 0x0e007002u;
+    if (!saturn_step(&s) || r[2] != 0x3fff) return 1;
+    for (unsigned i = 0; i < 3; i++) if (!saturn_step(&s)) return 1;
+    if (r[5] != 0x1234 || r[2] != 0x3fff || saturn_peek(&s, 0x06007002u) != 0x12) {
+        printf("FAIL external aliases: new=%08x cached=%08x\n", r[5], r[2]);
+        fail = 1;
+    }
 #ifdef SATURN_HAS_DIVU_TIMING
     // A cached VDP1 read fills four longwords once. The cache-through
     // alias always pays two 16-bit beats even for a byte.

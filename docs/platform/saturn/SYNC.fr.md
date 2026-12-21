@@ -8812,3 +8812,46 @@ WRAM +ffc00 à 01 à **30249**, 02 à **30262**, 03 à **30440** comme
 Saturnus. Les reprises courtes retrouvent aussi 2011, 10129, 10148, 10163
 et 11283. Ces reprises ne prouvent pas la synchronisation depuis le BIOS
 jusqu’à 30440 ni la disparition de l’écart visuel de 3,4 %.
+
+## NiGHTS — caméra et changement de décor en cours de trame (21 décembre 2026)
+
+Film 3810M, BizHawk 2.2.1, 69 997 trames selon TASVideos. Reprise depuis
+`jump/f27000.state` du watch `saturn-20261221-034306-24819`, sans modifier
+les entrées. Le premier enregistrement après reprise est la trame DSY 27002.
+
+- **27770, SH-2.** À 0603188a les deux objets ont la même adresse.
+  La division 0/0 sature à 7fffffff. Après décalage et alignement, le
+  `mov.w` à 06007c6c lit 1600a602. Saturnus (`sh7095.inc`,
+  `ExtBusRead/ExtBusWrite`) transmet 27 bits au bus externe. Le mot lu
+  à 0600a602 vaut 3fff. La lecture à zéro déviait l’angle en WRAM
+  +2ff34 (02180000 au lieu de 02910000), puis la caméra +ffca4 à 27784.
+  Les étiquettes du cache conservent A27 et A28.
+- **27930, CD.** La pause `11ff ffff` arrive après le deuxième rapport
+  du dernier secteur et avant PEND. Le commit m0boy `716ea69` couvrait
+  déjà la nouvelle pause sur lecteur en PAUSE. Pendant la fin de lecture
+  en attente, Saturnus (`cdb.cpp`, `COMMAND_SEEK`) annule l’interruption,
+  répond BUSY et conserve la rotation. Avec la seule correction du bus,
+  +ffc00 revenait à 01 à 28090. La pause corrigée rétablit 28091.
+- **28200, VDP2.** À la ligne 190, le jeu change RAMCTL, la carte de
+  rotation et RPTA (0002f700 → 0002f730), puis restaure les registres
+  pendant le VBlank. La composition Vulkan appliquait la dernière carte à
+  toute l’image. Elle lit désormais les registres conservés à chaque ligne
+  avant le déclenchement du DMA HBlank. À 28200, l’écart passe de 24 495
+  à 113 pixels sur 78 848. Le rendu logiciel reste inchangé.
+
+Comparaison RGB directe avec Saturnus, surface 352 × 224 après retrait
+des huit lignes de bord de chaque côté vertical, une trame sur dix.
+Avant correction, reprises aux points 27000, 28000 et 29000. Après
+correction, une seule reprise à 27000.
+
+| Plage DSY | Captures | Écart moyen avant | Après | Images identiques après |
+|---|---:|---:|---:|---:|
+| 27010–29970 | 297 | 4,0414 % | 0,0076 % | 244 |
+| 27790–28080 | 30 | 3,5674 % | 0,0018 % | 29 |
+| 28100–29900 | 181 | 6,0372 % | 0,0093 % | 143 |
+
+La dernière capture RGB de référence disponible est 29970. À 29980,
+29990 et 30000, la VRAM et la CRAM VDP2 ainsi que les commandes VDP1
+parcourues concordent. La mémoire VDP1 complète diffère encore de
+1 305 octets. Ces observations portent sur les émulateurs et sur la
+reprise indiquée, sans validation depuis le BIOS.

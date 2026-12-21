@@ -243,6 +243,24 @@ int main(int argc, char **argv)
         CHECK(s.state.cdb.hirq & 0x10);
         CHECK(s.state.cdb.status == 1);
     }
+    // Pause after the last data sector cancels PEND without resetting
+    // rotation, including the interval before the first short report.
+    for (unsigned reports = 0; reports < 3; reports++) {
+        saturn_cd_reset(&s);
+        command(&s, 0x1080, 160, 0x0080, 1);
+        saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+        if (reports) saturn_cd_advance(&s, detect_delay + (reports - 1) * sector_cycles);
+        command(&s, 0x11ff, 0xffff, 0, 0);
+        CHECK(cr(&s, 0) == 0x0080);
+        const unsigned remaining = detect_delay + (reports ? sector_cycles : 0) - s.state.cdb.pace_acc;
+        CHECK(s.state.cdb.end_pause_cycles == remaining && remaining > 1);
+        saturn_cd_advance(&s, remaining - 1);
+        CHECK(s.state.cdb.status == 0);
+        saturn_cd_advance(&s, 1);
+        CHECK(s.state.cdb.status == 1 && s.state.cdb.buf_count == 1);
+        saturn_cd_advance(&s, 2 * sector_cycles);
+        CHECK(!(s.state.cdb.hirq & 0x10));
+    }
     // Pause during a CD-DA seek waits for the first short report.
     for (unsigned extra = 0; extra <= 40; extra += 40) {
         saturn_cd_reset(&s);
