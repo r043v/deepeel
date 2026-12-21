@@ -503,3 +503,14 @@ Deux benchmarks ne se chevauchent jamais. Les dumps d'état font 8,5 Mo chacun.
   (flash). P6 poussé (m0boy et memscan). Sur consigne du propriétaire, les anciens agents
   terminent leur paquet : le 68000 reprend jusqu'au bout, rebasage sur P1 compris ; le générateur
   de régions (P3 seul) est relancé sur un agent neuf avec `reprise/p4/CONTEXT.md`.
+- 2h45 (21 décembre) : **arrêt** sur ordre du propriétaire : cinq workers simultanés (trois sessions
+  DeepSeek, deux agents GLM) ont saturé la machine (RAM, tmpfs ; un Codex voisin tué pendant la
+  saturation) et épuisé les plafonds d'usage. Tout est arrêté, aucun agent de plus. État détaillé de
+  chaque paquet : `reprise/stop/ETAT.md` ; travail non commité sauvé en patchs dans `reprise/stop/`.
+  - P7 : mesures HLE 200 M de pas, (a) sans LTO 126 765 943 540 et (b) LTO 122 891 596 349
+    `instructions:u` (−3,06 %), dumps identiques à la référence ; PGO non mesuré. Découvertes : le
+    projet généré a sa propre option `SATURN_LTO` (un `-flto` littéral : `M0BOY_LTO=OFF` ne suffit
+    pas) ; `DEEPEEL_SATURN_MAX_FRAMES` n'existe pas à `18c715e`.
+  - P8 : rien écrit. Analyse SCU DSP : compteurs instrumentés, aucune mesure. Régions : rien codé,
+    notes dans `reprise/p4/CONTEXT.md`. 68000 : travail complet non commité, intact.
+  - Règle pour la suite : deux workers au maximum à la fois, builds avec `TMPDIR` hors du tmpfs.
