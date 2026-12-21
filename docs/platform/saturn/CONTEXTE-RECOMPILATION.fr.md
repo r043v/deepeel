@@ -346,3 +346,29 @@ depuis linked), 33,74 milliards de cycles. BIOS 186 966 002 685 (502,5
 par pas, +0,21 %), 55,11 milliards de cycles. Un essai par mode, sans
 comparaison PCM ou intermédiaire. Suite, profiler les attentes du SH-2
 esclave sous BIOS, notamment wait_loop et ses lectures répétées.
+
+### d7c22ee — attente du SH-2 esclave et campagne NiGHTS
+
+État BIOS p1500, PC esclave 06005fa0. Autour de cette adresse,
+6020 2018 8dfc 7401 lit FTCSR, teste le bit de capture et incrémente
+R4 dans le créneau de BT/S. Le compteur est observable. Chaque pas
+relit le mot en RAM et garde le tick local, le maître peut intervenir
+avant le suivant. Masque 15 requis. La recherche d'attente simple
+s'arrête sur BT/S ou BF/S, déjà exclus par le décodeur du corps.
+Le premier test cumulait à tort les cycles différés du maître en
+recalant son horloge. Après correction, comparaison à chaque pas
+sur les deux alignements avec et sans cache, changement du bit,
+débordement du compteur et sortie de boucle. Cinq tests Saturn verts.
+
+run-fast slave, une mesure LTO, états finaux p1500 identiques à base.
+BIOS 163 282 194 285 instructions utilisateur (438,8 par pas, −12,67 %
+depuis events), HLE 118 805 971 484 (+0,13 %). Mesure du processus,
+sans comparaison PCM. La réduction concerne surtout le vrai BIOS.
+
+Le watch obi/watch-fix.log finit à 69 997, mais la carte de
+aot10/reprise/p10/cov/live4 s'arrêtait à 6 552. TASVideos via tasdb
+confirme 3810M, BizHawk 2.2.1. Relance dans output/nights/native-20261221
+avec campaign.sh, full.log et full/ (film et démo, puis inférence).
+Premier démarrage interrompu car il ouvrait aussi des tâches aléatoires.
+Surveiller la RAM et les reprises dans full.log. Conserver séparément
+la génération provisoire current/ et celle après la campagne.
