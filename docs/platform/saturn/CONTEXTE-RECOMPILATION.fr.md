@@ -1,5 +1,7 @@
 # Journal de reprise de la recompilation Saturn
 
+Pour reprendre la recompilation, lire et mettre à jour le [plan de travail NiGHTS](AUDIT-OPTIMISATION-NIGHTS.fr.md).
+
 ## 21 décembre 2026 — Réduire les instructions hôte par pas SH‑2
 
 Le code actif de GLM se trouve dans `../m0boy-wt/gpu`, branche

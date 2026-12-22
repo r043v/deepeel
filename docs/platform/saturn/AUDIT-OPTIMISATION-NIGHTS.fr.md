@@ -1,6 +1,130 @@
-# NiGHTS — audit Linux et plan d’optimisation du 22 décembre 2026
+# NiGHTS — plan de travail et contexte de reprise de la recompilation Saturn
 
-## Décision
+## Reprise immédiate après effacement du contexte
+
+**État au 22 décembre 2026** — audit terminé (deepeel `d83decac`).
+Aucune des optimisations ci-dessous n’est encore livrée. Commencer par
+**1, régulation de la fenêtre**, dans `saturn_window_play`. Vérifier les
+changements intervenus depuis l’audit dans les deux dépôts avant de modifier
+le code. Continuer ensuite dans l’ordre des cases ouvertes.
+
+Objectif du propriétaire, réduire fortement les instructions hôte par
+instruction source, en privilégiant le C direct, les opérations natives
+et le traitement des périphériques aux événements. Préserver la progression
+du jeu, les interruptions, la fidélité et la couverture deepeel. Le HLE
+peut être modifié. Un changement de cadence améliore la fluidité sans
+nécessairement réduire le travail CPU. Mesurer les deux séparément.
+
+**Ce fichier est le contexte de travail à maintenir pendant l’implémentation.**
+À chaque avancée, mettre à jour l’état, la prochaine action et le journal
+ci-dessous, y compris si un essai est rejeté. Conserver les mesures initiales
+datées pour comparaison. Commit et push à chaque avancée sur les branches
+existantes, sans créer de branche. Citer le commit moteur dans le journal.
+Respecter les AGENTS.md locaux, les modifications tierces et les signatures
+de co-auteur. Ne versionner aucune ROM, image BIOS ni sortie de jeu.
+
+| État | Lot | Preuve attendue avant de cocher |
+|---|---|---|
+| [x] | 0. Audit Spring Valley | Profils, captures et référence ci-dessous |
+| [ ] | 1. Cadence et instrumentation | Mesures cadencées BIOS et HLE, images, audio et latence |
+| [ ] | 2. Décodage des attentes | Coût CPU et tests d’invalidation, dont DMA et alias |
+| [ ] | 3a. Collecte avec esclave actif | Fréquences par CPU et perturbation de la collecte |
+| [ ] | 3b. Synchronisation des SH‑2 | Équivalence au pas près aux frontières d’événements |
+| [ ] | 3c. Blocs C directs | Taux d’exécution, instructions hôte et taille du code |
+| [ ] | 4. Son et vidéo | Décision chiffrée pour 68k, DSP, timers et GPU |
+| [ ] | 5. Validation et archivage | TAS complet, couverture, sources, Linux et Windows |
+
+## Dépôts et références à préserver
+
+- Documentation et campagne deepeel dans `/home/m/dev/memscan`, branche
+  `master`. Lire les consignes du dépôt. Le [journal antérieur](CONTEXTE-RECOMPILATION.fr.md)
+  conserve l’historique. [PLAN-NIGHTS](PLAN-NIGHTS.fr.md) traite aussi de
+  la synchronisation TAS, qui reste une question distincte.
+- Moteur et générateur dans `/home/m/dev/m0boy-wt/gpu`, branche
+  `saturn-p7-lto-pgo`. Les chemins de code de ce plan sont relatifs à ce
+  dépôt. Vérifier le chemin m0boy du cache CMake de deepeel avant intégration,
+  car il peut viser une autre copie sous `/home/m/dev/m0boy`.
+- Référence corrigée `a4633da`. Le HLE tronquait le vecteur 0x94 en 0x14.
+  L’entrée esclave doit être à VBR+0x250 et SSHON écrit 2RDS à 0x06000244.
+  À 1 500 trames du préfixe 3D, empreinte mémoire BIOS
+  `786f12d10c6bab88`, HLE `c15262e1f0fe8ed1`. Comparer aussi les états
+  complets. L’ancien HLE pouvait afficher 100 % en restant au menu.
+- Les archives `final/` précèdent ce correctif. Conserver `final/coverage/`
+  (PNG, .cov, coverage.sh2, hot.blocks), les manifestes, archives et
+  exécutables. Utiliser **slave-pgo/linux** comme référence actuelle.
+  Ne jamais régénérer dans les dossiers de référence. Les scripts locaux
+  et artefacts sous output sont ignorés par Git.
+
+## Commandes de reprise sur cette machine
+
+Depuis un shell Bash, choisir un nom inédit pour chaque essai. Pour le
+premier lot, partir de la source générée corrigée et remplacer uniquement
+la fenêtre après modification dans le dépôt moteur.
+
+```bash
+M=/home/m/dev/memscan
+G=/home/m/dev/m0boy-wt/gpu
+D="$M/output/nights/native-20261221"
+V=cadence-01
+git -C "$M" status -sb
+git -C "$G" status -sb
+mkdir "$D/$V" || exit 1
+cp -a "$D/slave-pgo/source" "$D/$V/"
+cp "$G/targets/saturn/host/saturn_window.c" "$D/$V/source/host/"
+sed "s|/tmp/satopt/base[.]|$D/slave-pgo/linux/|g" "$D/build-final.sh" > "$D/$V-build.sh"
+bash "$D/$V-build.sh" "$V" linux > "$D/$V/build.log" 2>&1
+```
+
+Vérifier que le dossier a bien été créé avant de poursuivre. Le script
+local original compare au HLE antérieur dans /tmp, d’où la copie adaptée.
+Le préfixe sans fenêtre vérifie la simulation uniquement. Pour un changement
+du générateur, reconstruire m0recomp puis régénérer la source dans un autre
+dossier avec les deux entrées `final/merged.code` et
+`final/coverage/hot.blocks`. Ne pas réutiliser les anciens profils GCC.
+
+```bash
+cmake --build /tmp/satopt/tests -j4 --target saturn_trace_test saturn_sound_cpu_test saturn_mix_test saturn_block_test saturn_dsp_test
+ctest --test-dir /tmp/satopt/tests -R '^saturn_' --output-on-failure
+```
+
+Ce build temporaire peut disparaître. Vérifier son CMakeCache ou reconfigurer
+depuis le dépôt moteur. Pour tester la fenêtre, les scripts d’audit visent
+un binaire fixe. Les copier avec un nom neuf et garder le même répertoire
+pour leurs chemins relatifs. Les noms commençant par bios activent le BIOS.
+
+```bash
+cd "$D/audit-jeu"
+sed "s|../slave-pgo/linux/saturn_host|../$V/linux/saturn_host|g" paced > "$V-paced"
+bash paced "bios-ref-$V"
+bash "$V-paced" "bios-$V"
+bash paced "hle-ref-$V"
+bash "$V-paced" "hle-$V"
+python3 stats.py "bios-ref-$V" "bios-$V" "hle-ref-$V" "hle-$V"
+```
+
+Répéter avec des noms distincts et inverser l’ordre. Utiliser aussi
+`unpaced` pour contrôler le débit libre. Les commandes historiques du
+protocole ci-dessous écrasent les relevés homonymes si relancées telles quelles.
+Pour la campagne, `src/explore/auto.c` et `tools/saturn_native.py` lancent
+la collecte native via DEEPEEL_SAT_NATIVE et DEEPEEL_SAT_SEED. La provenance,
+les données, les fourches et la carte PNG dépendent encore de deepeel.
+Résoudre les métadonnées via TASVideos avec deepeel tasdb avant tout replay
+de film. Le test synthétique de fenêtre est autonome.
+
+## Journal d’implémentation
+
+| Date et lot | Révision et essai | Résultat et limites | Décision et prochaine action |
+|---|---|---|---|
+| 22/12/2026 · 0 | a4633da, audit-jeu | BIOS cadencé 54,02 trames/s. Les 75 % sur bureau restent à reproduire. | Tester le retard borné à une trame avec le même scénario en BIOS et HLE. |
+
+Ajouter une ligne par expérience avec les commandes ou le chemin des relevés,
+la référence, les mesures avant/après, les tests, les écarts éventuels et
+la raison de conserver ou d’abandonner la modification. Noter tout travail
+non commité avant une nouvelle interruption.
+
+## Audit de référence du 22 décembre 2026
+
+### Décision
 
 Traiter en premier la régulation des trames et les attentes SH‑2. Pour augmenter
 le débit du C généré en jeu, rendre les blocs compatibles avec un esclave actif

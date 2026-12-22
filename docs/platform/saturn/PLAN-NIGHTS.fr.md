@@ -1,5 +1,7 @@
 # Plan : synchronisation de NiGHTS et optimisation du cœur Saturn (2026-12-17)
 
+Pour reprendre la recompilation, lire et mettre à jour le [plan de travail NiGHTS](AUDIT-OPTIMISATION-NIGHTS.fr.md).
+
 ## Priorités du 20 décembre 2026
 
 1. Terminer le duo TAS 3810M et attract, puis vérifier l’inférence de
