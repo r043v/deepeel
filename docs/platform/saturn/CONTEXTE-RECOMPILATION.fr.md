@@ -439,3 +439,38 @@ Natif 11,972 s et 144 913 968 695 instructions hôte utilisateur.
 16,516 s et 211 653 590 948. Attentes accélérées, 68k et périphériques
 communs. Débit natif ×1,38, instructions hôte −31,5 % face au dernier mode.
 Ces mesures ne représentent ni le rendu en fenêtre ni la campagne de couverture.
+
+### NiGHTS — cadence HLE et démarrage du second SH-2 (22 décembre 2026)
+
+Retour en partie de l'utilisateur, BIOS à 75 %, HLE affiché à 100 % mais
+progression ressentie à 10–20 %. Le titre divise la fréquence de fin de trame
+par 59,82 Hz en NTSC. Une attente du maître laisse avancer ce compteur.
+
+À 1 500 trames, le dump HLE contenait 06004334 à VBR+50 et le stub
+06000646 à VBR+250. Le BIOS US fait l'inverse. Sa routine à 06000784
+multiplie le numéro par quatre. Le masque HLE 7F repliait 94 sur 14.
+Correction m0boy a4633da, avec restauration du vecteur 94 et signature
+2RDS à 06000244 au SSHON, comme dans la séquence de reset du BIOS.
+Test de non-régression SET/GET, SSHON et remise à zéro, 5/5 tests Saturn.
+
+Sur le préfixe 3D de 1 500 trames, esclave actif à la trame 14, PC final
+06005FA2. Un échantillon maître en fin de chaque trame donne 613 puis 0
+dans les deux attentes FTCSR (0602F24A–252 et 0601F172–17A). Ce comptage
+ne mesure pas un gain en fps. Sans entrée, les captures de cinématique
+aux trames 1800 à 3000 sont visuellement similaires. Les deux premiers
+essais simultanés sous Xvfb ont eu un conflit possible sur le même affichage et donné des
+scènes différentes, donc à écarter. Refaire les comparaisons sur écrans
+séparés et avec les mêmes commandes.
+
+Contrôle sur deux écrans Xvfb séparés, rendu logiciel sans son, Start
+5 trames sur 90 (slave-fix/view/test.p1). L'ancien lecteur reste sur
+Select Diary de 1500 à 3300 aux relevés espacés de 300 trames. Le correctif
+LTO atteint Spring Valley à 1500, en jeu à 1800. Ces captures mesurent la
+progression par trame, pas le débit en fenêtre Vulkan.
+
+Lecteur Linux LTO + PGO dans output/nights/native-20261221/slave-pgo/linux.
+Le script historique échoue au cmp HLE contre l'ancien état, attendu.
+Comparaison binaire avec le LTO corrigé réussie (c15262e1f0fe8ed1).
+BIOS identique à final/bench/native.state (786f12d10c6bab88).
+1500 trames sans fenêtre, 14,359 s HLE et 11,637 s BIOS. À profiler ensuite
+en partie avec rendu et son pour expliquer les 75 % BIOS.
