@@ -2,7 +2,28 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Reprise 3c** — moteur cd89d27 poussé. Dans /tmp/nights22, vérifier les états et captures de base1 et eight1 (script measure), puis 32 et 64 après train2.sh. Comparer les quatre linux2/train.code. Pour les mesures de fenêtre, toujours --nvram avec un fichier neuf par essai. Préserver les travaux SNES.
+**Point d’arrêt demandé le 22 décembre 2026.** Première comparaison 3c
+terminée et archivée. Moteur cd89d27 poussé sur saturn-p7-lto-pgo, propre.
+Aucune tâche de cette campagne en cours. Préserver les travaux tiers de
+deepeel, y compris CMakeLists.txt et le renommage SNES déjà indexé.
+
+**Prochaine action** — ne pas activer le classement. Reprendre 3b sur la
+fenêtre FTCSR, avec repli au pas normal aux bornes incertaines. En jeu,
+1 372 983 des 1 479 486 refus viennent du manque d’avance esclave.
+Avant de conclure sur la vitesse, refaire trois séries alternées sur
+hôte isolé, sous BIOS puis HLE. Vérifier la dispersion de la référence,
+mesurer les pas des deux CPU et les cycles dans la seule fenêtre de jeu.
+Stabiliser le classement face au texte des compteurs avant de comparer
+les mêmes 64 sites instrumentés et non instrumentés.
+
+**Reprise des essais** — /tmp/nights22 est temporaire. Archive locale
+output/nights/native-20261221/rank02/campagne.tar.gz (56 Mio), test gzip
+et SHA256SUMS vérifiés. Extraire dans un répertoire neuf. Les scripts
+play, measure, train2.sh et archive conservent les chemins de cette machine.
+Adapter ces chemins et choisir des dossiers neufs avant relance. Toujours
+passer --nvram avec un fichier propre à chaque fenêtre. Les premiers essais
+ont mis à jour le .cue.nvram partagé à côté du disque. Aucun original sauvegardé
+avant ces essais. Ne pas traiter les reconstructions comme des originaux.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
@@ -140,6 +161,34 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 2–3 | e411524, p64/plain-game et cached-game | À 3 300, .code et compteurs identiques mais 15 octets différents dans les états. La fenêtre met à jour le .cue.nvram partagé, dont la RTC. | Rejeter cette comparaison. Script play corrigé pour isoler les sauvegardes. Premiers entraînements ref et 8 sur fichier partagé, ne pas conclure sur leur vitesse face à 32 et 64. |
 | 22/12/2026 · 2 | cd89d27, device/{isolated,cache}, deux NVRAM neuves | États, .code et NVRAM identiques. --compare-pcm --first 1 --last 3300 valide les empreintes des 4 287 216 mots. p64/match avec le cache reproduit aussi exactement plain-game sans cache en repartant de seed2 (RTC 00:23:24). | Écart antérieur reproduit par la sauvegarde. seed2 provient de la reconstruction locale, identique à replay.nvram. Utilisé pour les entraînements 32 et 64. Aucun gain retenu. |
 | 22/12/2026 · 3c | 0d311a4, ref et 8 linux2, états BIOS et HLE à 1 500 conformes | Instructions en milliards 134,18 → 135,37 et 157,36 → 158,87. Section text de size 1 543 116 → 1 548 612 octets. | Contrôler en jeu avant décision. |
+| 22/12/2026 · 3c | 0d311a4, rank02, train2.sh, linux2, ordre base1, eight1, rank32, rank64, eight2, base2 | Quatre train.code identiques. Huit états de préfixe conformes aux références BIOS et HLE. Six fenêtres BIOS à 3 300 trames avec états, .code, NVRAM et quatre captures identiques. | Conserver la sélection historique. Le classement accroît les instructions dans chaque comparaison. Les temps restent à confirmer. |
+
+### Bilan de la première comparaison 3c
+
+Même générateur et même profil maître, aucune trace émise par la sélection
+historique. Les préfixes à 1 500 trames comptent 372 095 467 pas maître
+sous BIOS et 365 088 066 en HLE. Les colonnes BIOS et HLE donnent les
+milliards d’instructions utilisateur des préfixes. Les colonnes suivantes
+concernent les 3 300 trames BIOS, démarrage et processus de fenêtre inclus.
+La dernière colonne couvre les trames 2 701–3 299, via saturn_frame_audit.py.
+
+| Essai | text (octets) | BIOS | HLE | Instructions (Md) | Cycles (Md) | Défauts L1i (M) | p95 double (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| base1 | 1 543 116 | 134,18 | 157,36 | 368,21 | 115,77 | 33,10 | 161,24 |
+| eight1 | 1 548 612 | 135,37 | 158,87 | 371,30 | 108,64 | 32,11 | 37,53 |
+| rank32 | 1 554 564 | 136,56 | 160,27 | 373,73 | 106,12 | 29,83 | 38,01 |
+| rank64 | 1 564 468 | 136,49 | 160,19 | 373,67 | 105,94 | 28,58 | 37,35 |
+| eight2 | 1 548 612 | 135,37 | 158,87 | 371,53 | 104,55 | 41,62 | 36,65 |
+| base2 | 1 543 116 | 134,18 | 157,36 | 368,75 | 175,85 | 30,62 | 49,15 |
+
+base1 subit une forte pression mémoire pendant les compilations. Les cycles
+de base2 restent atypiques malgré la fin des builds. La dispersion empêche
+de conclure à un gain de vitesse. Aucun p95 double ne passe sous 33,43 ms.
+Le PCM a été comparé pour le cache, pas pour les quatre exécutables PGO.
+
+| Vérification locale | Résultat |
+|---|---|
+| SHA-256 de campagne.tar.gz | d018512307cc117caa9846919a212cd5f3285a233e82b876ce8f75a39f28380c |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
