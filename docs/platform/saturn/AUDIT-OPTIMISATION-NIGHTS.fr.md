@@ -2,6 +2,38 @@
 
 ## Reprise immédiate après effacement du contexte
 
+**Orientation du 23 décembre 2026 (soir) — cible : un port, pas un émulateur
+cycle exact.** Le propriétaire veut le jeu en C compilable partout, comme si
+les développeurs l'avaient porté : « si les dev avaient porté le jeu ailleurs
+il n'aurait pas été cycle exact ». La synchronisation instruction par
+instruction servait à la couverture ; elle n'est pas obligatoire dans le
+binaire natif. Constate : ≈ 55 trames/s, soit 1×, plus lent qu'un émulateur ;
+l'objectif est d'en être très au-delà. Avis de l'agent, suivi :
+
+- Le code généré exécute l'opération et l'accès mémoire, rien d'autre. Sont
+  retirés du chemin natif : attente de cache, occupation du multiplieur,
+  verrou de chargement, `dly_adjust`, `fault_pc`, `code_seen` (couverture :
+  outil d'exploration seulement). Ces délais sont les défauts du SH‑2, pas
+  le jeu.
+- Le temps avance par événements — ligne, trame, échantillon son, attente —
+  et non par cycle. Chaque CPU court par blocs jusqu'à ce qu'il attende
+  (parc déjà détecté par `slave_park`, `SLEEP`) ou jusqu'à un budget de
+  blocs, puis l'ordonnanceur traite l'événement suivant et appelle les
+  gestionnaires d'interruption entre deux blocs.
+- Pas de thread pour l'instant : l'ordre des communications maître/esclave
+  doit rester celui du jeu. Le protocole réel (FTCSR, ICI, son) est à
+  relever avant de choisir.
+- Ce qui doit être conservé n'est pas le cycle mais le protocole : échanges
+  entre CPU, sections critiques (masquage d'interruption), effets par ligne
+  (interruption HBlank, pas boucle calibrée), code modifié en RAM.
+- La validation change : plus d'états à 1 500. Juges : images par trame
+  contre les captures de référence (écart toléré, à chiffrer), son, TAS,
+  courses longues. La recompilation cycle exacte reste l'oracle des
+  sémantiques d'instruction : c'est ce qu'elle a établi et c'est à garder.
+
+À évaluer sur la ROM : boucles de délai calibrées (CD, manettes) qui
+n'attendent rien, et le découpage du son (68K) par échantillon.
+
 **Point d'arrêt demandé le 22 décembre 2026, troisième séance (quatrième
 reprise l'après-midi : recompilation en place, campagne R4 en cours).** Objectif du
 propriétaire, réaffirmé : **une véritable recompilation C intégrale** du code
@@ -251,6 +283,8 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · R4 | Compactage GEN contre `94f0031`, deux binaires GCC sans LTO construits dans le même arbre, 1 500 trames avec pads, 3 séries alternées, temps mur d'une exécution | BIOS 14,0–14,1 s contre 14,1 s ; HLE 15,6 s contre 15,8–16,0 s. | **Pas de gain, HLE 1 à 2 % plus lent : non conservé.** La charge par instruction n'est pas dans les compteurs mais dans les appels et contrôles par instruction (`sequential()`, `bus_fetch_wait`, `GEN_TAIL`). L'émetteur reste à refaire : opération seule par instruction, contrôle du délai par `room--`, le reste en fin de run. |
 | 23/12/2026 · R4 | **Correction des trois relevés ci-dessus** : `saturn_host` de `wt-chain` et des binaires `saturn_host-7a9595b/94f0031` sont construits **sans code recompilé** (l'en-tête n'est donné qu'aux builds diagnostics rc02). Profil `perf` de ce binaire, HLE 1 500 trames, sans symboles `code_NN` : `blk_run` 27 %, `slave_park` 10 %, `chain` 4,6 %, `step_inner` 3,5 %, `wait_loop` 1,6 %, `idle` 0,9 %. Désassemblage d'un run recompilé (rc02) : 10 instructions SH-2 → 5 Ko, ≈500 octets par instruction, sorties froides (vidange) gardées en ligne. | Les « pas de gain » de `94f0031` et du compactage valent pour le chemin **non** recompilé : compactage inerte dans ce binaire, ses macros ne sont compilées qu'avec l'en-tête. Captures 3 300 et états à 1 500 de `94f0031` validés sans recompilation aussi ; les variantes F/G rc02 l'ont été à 1 500 seulement. | Base recompilée propre en construction : `W/wt-base` (`94f0031` + en-tête rc02, 76 parties) et `W/wt-chain/bc` (compactage + en-tête régénéré). Le temps différé d'`owed` en fin de run est écarté : `bus_fetch_wait`, `cpu_now` et `slave_catch_up` lisent `cycles + owed` à chaque instruction. |
 | 22/12/2026 · R0 | Parc esclave, non commité, banc `saturn_park_test` (parc contre pas à pas, 24 000 cas) | Six défauts trouvés et corrigés ; dernier correctif non rejoué (interruption). Tests existants verts après les quatre premiers. | Rejouer, inscrire au CMake, commité. Le parc est refusé sans `bus_cache`, comme `trace_slave_poll`. |
+| 23/12/2026 · soir | **Changement de cible : un port natif** (orientation en tête de document). Aucune mesure nouvelle. | Le code généré ne doit plus porter le micro‑timing du SH‑2 ni la comptabilité de couverture ; le temps avance par événements (ligne, trame, échantillon, attente), pas par cycle. La comparaison d'états à 1 500 cesse d'être le juge du binaire natif. | Les builds rc02 et `wt-base/b`, `wt-chain/bc` restent utiles comme oracle cycle exact. Prochain lot : code généré « opération + mémoire », ordonnanceur par événements, puis relever le protocole maître/esclave sur la ROM. |
+
 ### Bilan de la première comparaison 3c
 
 Même générateur et même profil maître, aucune trace émise par la sélection
