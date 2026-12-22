@@ -399,3 +399,20 @@ et full/native.log sous output/nights/native-20261221. Vérifier ensuite
 la publication du lecteur et les 69 997 trames. Le binaire Linux initial
 a passé les comparaisons BIOS et HLE. Windows reste à traiter, le lien
 MinGW avec -fprofile-generate échoue sur les symboles libgcov.
+
+### 22 décembre — NiGHTS 3810M terminé
+
+Campagne iter2.log complète, 69 997 trames, stalled=0. Inférence terminée.
+Observations deepeel sur 17 233 276 octets, 0,8 % de code et 66,0 %
+de données, soit 66,8 % hors suspects. Le lecteur natif a atteint
+la trame 69 997 avec le hash cb4d95eba59b387d. Le dernier tour natif
+avait 12 890 mots et 24 220 blocs. La fusion finale donne 13 884 mots,
+soit 994 de plus, et m0recomp génère 11 697 mots natifs.
+
+Dans output/nights/native-20261221, sauvegarde final/coverage contrôlée
+avec final/coverage.sha256, PNG, profils, rapports et couverture binaire.
+final/merged.code identique à la couverture SH-2 archivée. Génération
+final/source depuis d7c22ee avec les blocs du film complet. Reprise via
+build-final.sh final linux et build-final.sh final win, journaux sous
+final/. Vérifier les états BIOS et HLE et la collecte MinGW sous Wine
+avant de retenir les exécutables.
