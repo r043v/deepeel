@@ -416,3 +416,15 @@ final/source depuis d7c22ee avec les blocs du film complet. Reprise via
 build-final.sh final linux et build-final.sh final win, journaux sous
 final/. Vérifier les états BIOS et HLE et la collecte MinGW sous Wine
 avant de retenir les exécutables.
+
+### 22 décembre — Validation des exécutables finaux
+
+Linux LTO + PGO, états BIOS et HLE identiques aux références à 1 500
+trames. Windows nécessitait libwinpthread-1.dll puis le mappage des pistes
+de données et MODE2 (m0boy dab1050, cinq tests Saturn réussis).
+MinGW avec compteurs d'arcs et export gcov-win.c sous Wine, puis LTO et
+utilisation PGO. Même hash BIOS 786f12d10c6bab88 à 1 500 trames sous Wine
+et Linux. Pas de rejeu intégral avec ces deux derniers exécutables.
+Sous final/, archives saturn-windows.zip et saturn-source.tar.gz,
+linux/saturn_host et empreintes binaries.sha256. Le source archivé
+inclut le correctif Windows postérieur à la compilation Linux.
