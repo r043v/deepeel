@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**État au 22 décembre 2026** — cad01 à répéter en isolation. Garde esclave en essai dans guard01 (non commitée), collecte séparée en préparation dans blocks01.
+**État au 22 décembre 2026** — garde 96560ee validée sur préfixe. Mesurer guard01 en jeu puis valider la collecte de blocks01.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
@@ -116,6 +116,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 1 | 9e6e35e, cad01-build.sh et audit-jeu/bios-ref-cad01 | Référence a4633da à 53,94 trames/s. TASVideos via tasdb emu 0 --id 3810M confirme BizHawk 2.2.1. | Comparer avec et sans DEEPEEL_SAT_RECOVER=1, option désactivée par défaut. |
 | 22/12/2026 · 2 | 18b7ba2, wait01/linux/bios.log, compilation avec SATURN_WAIT_PROFILE | 5 tests verts, état BIOS identique à 1 500 trames. 24 666 367 appels maître 06004bde, zéro tour évité. 21 958 348 refus esclave 06005fa2 sur branche retardée. | Tester la garde esclave en premier. Analyser cad01 avec `python3 tools/saturn_frame_audit.py LOG...` (test synthétique et série incomplète vérifiés). |
 | 22/12/2026 · 1 | 9e6e35e, audit-jeu/{bios,hle}-{old,new}-cad01.log | États BIOS et HLE identiques à 1 500. Captures GPU et logiciel identiques à 2 700 et 3 300. BIOS 53,99 → 51,34 tr/s (trame 2 985 de 1 336 ms entre lecture et présentation, compilation concurrente), HLE 51,35 → 54,13. p95 lecture → présentation suivante 32,44 → 27,21 et 34,97 → 30,97 ms. Files vides 287 → 251 et 139 → 101 sur 599, 299 échanges chacun. | Série perturbée, ne pas activer par défaut. Audio dummy, files vides et délai logiciel ne mesurent ni coupures réelles ni latence écran. |
+| 22/12/2026 · 2 | 96560ee, cad01/linux → guard01/linux avec cad01-build.sh guard01 linux | 5 tests verts, états identiques à 1 500. Instructions hôte BIOS 144,79 → 133,84 milliards, cycles 37,10 → 33,74. HLE 177,23 → 157,01 et 45,64 → 40,02. Une passe, compilation concurrente pendant une partie de la campagne. | Conserver la garde avant décodage. Aucun cache persistant, les lectures restent vivantes. Mesurer en jeu et tester le cache séparément. |
 
 `DEEPEEL_SAT_FRAME_AUDIT=1` écrit sur stderr une ligne `frame_audit` avec
 le numéro de trame, les instants monotones en ns (entrée et sortie de
