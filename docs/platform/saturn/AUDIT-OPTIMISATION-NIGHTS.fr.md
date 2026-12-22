@@ -2,33 +2,48 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Point d’arrêt demandé le 22 décembre 2026.** Première comparaison 3c
-terminée et archivée. Lot 3b poussé dans af8ddab sur saturn-p7-lto-pgo (worktree gpu).
-Aucune tâche de cette campagne en cours. Préserver les travaux tiers de
-deepeel, y compris CMakeLists.txt et le renommage SNES déjà indexé.
+**Point d’arrêt demandé le 22 décembre 2026, deuxième séance.** Le lot 3b
+corrigé est dans d1ff806 sur saturn-p7-lto-pgo (worktree gpu) :
+`trace_slave_poll` lisait la boucle de scrutation FTCSR à `PC & ~3`, alors
+que celle du jeu commence à `PC & 2`. Les 5 tests Saturn sont verts, avec
+560 combinaisons de plus en disposition du jeu.
 
-**Prochaine action** — ne pas activer le classement. Comparer la fenêtre FTCSR de 3b à cd89d27 sous BIOS et HLE à 1 500 trames, puis recompter les admissions. Avant ce changement en jeu,
-1 372 983 des 1 479 486 refus viennent du manque d’avance esclave.
-Avant de conclure sur la vitesse, refaire trois séries alternées sur
-hôte isolé, sous BIOS puis HLE. Vérifier la dispersion de la référence,
-mesurer les pas des deux CPU et les cycles dans la seule fenêtre de jeu.
-Stabiliser le classement face au texte des compteurs avant de comparer
-les mêmes 64 sites instrumentés et non instrumentés.
+**Fait établi à conserver** — la source générée par m0recomp **embarque sa
+propre copie** du runtime (`source/runtime/*.c`, `source/host`, `source/video`).
+Un build qui ne superpose pas `targets/saturn` de la révision moteur compile
+un ancien runtime. Les six exécutables de rank02 utilisaient le runtime
+85c469f et un `saturn_blocks.inc` vide. Le relevé p64 de cd89d27 (533 247
+admissions) venait d’une source à runtime e411524 et inc de 38 457 octets.
+Toute comparaison doit superposer la révision avec `overlay.sh` ci-dessous.
 
-**Reprise des essais** — /tmp/nights22 est temporaire. Archive locale
+**Prochaine action** — ne pas activer le classement. La construction LTO +
+PGO de d1ff806 superposé (fix02) et sa référence cd89d27 superposée (cd02)
+sont à terminer dans /tmp/nights23, puis trois séries alternées sous BIOS et
+HLE, états à 1 500, pas des deux CPU et cycles dans la fenêtre de jeu.
+En jeu, avant ce correctif, 1 239 816 des 1 840 757 candidats étaient refusés
+par le manque d’avance esclave ; le correctif fait passer les admissions de
+514 573 à 705 239 à état identique. Le reste des refus vient de la branche
+BT/S non alignée et de retards esclave de plus de 12 cycles.
+
+**Reprise des essais** — /tmp/nights23 est temporaire. Archive locale
 output/nights/native-20261221/rank02/campagne.tar.gz (56 Mio), test gzip
-et SHA256SUMS vérifiés. Extraire dans un répertoire neuf. Les scripts
-play, measure, train2.sh et archive conservent les chemins de cette machine.
-Adapter ces chemins et choisir des dossiers neufs avant relance. Toujours
-passer --nvram avec un fichier propre à chaque fenêtre. Les premiers essais
-ont mis à jour le .cue.nvram partagé à côté du disque. Aucun original sauvegardé
-avant ces essais. Ne pas traiter les reconstructions comme des originaux.
+et SHA256SUMS vérifiés, extraite dans /tmp/nights23. Elle ne contient ni la
+source superposée ni les builds de cette séance : refaire une archive avant
+interruption. /tmp/satopt ne contient plus le build de tests ; le build neuf
+est /tmp/nights23/tests (`cmake -G Ninja -S "$G" -B tests -DBUILD_TESTS=ON`).
+Les scripts play, measure, train2.sh et archive conservent les chemins de
+cette machine. Adapter ces chemins et choisir des dossiers neufs avant
+relance. Toujours passer --nvram avec un fichier propre à chaque fenêtre.
+Aucun original sauvegardé avant les premiers essais. Ne pas traiter les
+reconstructions comme des originaux.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
-les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
-car le profil montrait des millions de décodages inutiles. Le cache expérimental et ses
-tests d’invalidation sont dans e411524. Il reste désactivé. Pour 3b, le rattrapage des pas privés de l’esclave est regroupé en fin de trace, avant tout accès suivant. Les lots
-4 et 5 restent ouverts, y compris TAS complet, PCM et Windows.
+les séries alternées et le bureau réel. Pour 2, le cache expérimental
+(e411524) reste désactivé. Pour 3b, les pas privés de l’esclave sont
+rattrapés en fin de trace. Ouvert : la branche BT/S non alignée du jeu
+(563 941 sondages) n’est pas admissible ; son admission déplaçait
+`scu_dsp.cycle_acc` de 1 à 3 cycles face à la référence au pas normal.
+Les lots 4 et 5 restent ouverts, y compris TAS complet, PCM et Windows.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
@@ -52,7 +67,7 @@ de co-auteur. Ne versionner aucune ROM, image BIOS ni sortie de jeu.
 | [ ] | 1. Cadence et instrumentation | Mesures cadencées BIOS et HLE, images, audio et latence |
 | [ ] | 2. Décodage des attentes | Coût CPU et tests d’invalidation, dont DMA et alias |
 | [ ] | 3a. Collecte avec esclave actif | Fréquences par CPU et perturbation de la collecte |
-| [ ] | 3b. Synchronisation des SH‑2 | Équivalence au pas près aux frontières d’événements |
+| [ ] | 3b. Synchronisation des SH‑2 | Équivalence au pas près aux frontières d’événements ; d1ff806 vert en jeu, séries alternées à faire |
 | [ ] | 3c. Blocs C directs | Taux d’exécution, instructions hôte et taille du code |
 | [ ] | 4. Son et vidéo | Décision chiffrée pour 68k, DSP, timers et GPU |
 | [ ] | 5. Validation et archivage | TAS complet, couverture, sources, Linux et Windows |
@@ -100,6 +115,21 @@ bash "$D/$V-build.sh" "$V" linux > "$D/$V/build.log" 2>&1
 
 Vérifier que le dossier a bien été créé avant de poursuivre. Le script
 local original compare au HLE antérieur dans /tmp, d’où la copie adaptée.
+
+**Avant tout build, superposer le runtime de la révision moteur** (la source
+générée embarque la sienne) :
+
+```bash
+# overlay.sh BASE_SOURCE REV NOM : copie BASE_SOURCE puis remplace runtime, host et video par REV
+bash /tmp/nights23/overlay.sh /tmp/nights23/p64/source "$REV" "$V"
+cd "$V" && cmake -G Ninja -S source -B trace -DCMAKE_BUILD_TYPE=Release -DM0BOY_LTO=OFF \
+  -DCMAKE_C_FLAGS=-DSATURN_TRACE_PROFILE && ninja -C trace saturn_host
+bash /tmp/nights23/measure-trace "$V" "$V-m"   # état à 3300, .code, captures, master_traces
+```
+
+La référence de fenêtre est p64/source (runtime e411524 = cd89d27 pour sh2.c,
+`saturn_blocks.inc` de 38 457 octets). Sur cette source, cd89d27 et af8ddab
+donnent 51 713 753 entrées, 514 573 admissions et 1 239 816 refus esclave.
 Le préfixe sans fenêtre vérifie la simulation uniquement. Pour un changement
 du générateur, reconstruire m0recomp puis régénérer la source dans un autre
 dossier avec les deux entrées `final/merged.code` et
@@ -162,6 +192,11 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 3c | 0d311a4, ref et 8 linux2, états BIOS et HLE à 1 500 conformes | Instructions en milliards 134,18 → 135,37 et 157,36 → 158,87. Section text de size 1 543 116 → 1 548 612 octets. | Contrôler en jeu avant décision. |
 | 22/12/2026 · 3c | 0d311a4, rank02, train2.sh, linux2, ordre base1, eight1, rank32, rank64, eight2, base2 | Quatre train.code identiques. Huit états de préfixe conformes aux références BIOS et HLE. Six fenêtres BIOS à 3 300 trames avec états, .code, NVRAM et quatre captures identiques. | Conserver la sélection historique. Le classement accroît les instructions dans chaque comparaison. Les temps restent à confirmer. |
 
+| 22/12/2026 · 3b | Séance 2, /tmp/nights23, extraction de campagne.tar.gz (SHA vérifié) | Constat : la source générée embarque son runtime. ref/source = 85c469f avec inc vide ; p64/source = e411524 avec inc de 38 457 octets. Un premier build ftcsr01 compilait l’ancien runtime, arrêté. | Superposer targets/saturn de la révision (overlay.sh) avant tout build. Ne pas comparer les exécutables rank02 à un build superposé. |
+| 22/12/2026 · 3b | cd89d27 et af8ddab superposés sur p64/source (cd02, ftcsr03), build sans LTO avec SATURN_TRACE_PROFILE | Compteurs identiques : 51 713 753 entrées, 1 840 757 candidats, 514 573 admissions, 1 920 165 pas, 86 368 échéances, 1 239 816 refus esclave. .code et NVRAM identiques. | Le lot 3b n’admet rien de plus en jeu. |
+| 22/12/2026 · 3b | Sonde locale poll01 sur ftcsr03, non commitée | Deux exécutions, 2 610 857 puis 2 948 180 sondages, zéro admission. Hors motif d’opcode : 2 136 055 puis 2 309 113 ; retard esclave > 12 cycles : 474 802 puis 639 067. À la PC esclave (seconde exécution) : 06005fa2 (BT/S) 563 941, 06005f9e (MOV.B @FTCSR) 402 753, 06005fa0 (TST) 176 437. Retard 1 cycle 334 186, 2 : 432 331, 3 : 937 777, 4 : 163 152, 8 : 169 004 ; `ma_until ≥ fin` sur 208 487 sondages. | Cause : `trace_slave_poll` lit à `PC & ~3` ; la boucle du jeu commence à ≡ 2 mod 4. La version instrumentée compte 51 393 340 entrées, la fenêtre émulée varie légèrement avec la vitesse de l’hôte. |
+| 22/12/2026 · 3b | Essai relax01, sonde sans motif d’opcode, même source | Admissions 1 354 099, pas 5 504 091, refus esclave 400 245, `operands` 45. État à 3 300, .code, NVRAM et 4 captures identiques. | Rejeté comme solution : les cas générés contiennent des chargements et stockages (89fa, 2089, 24d9…), la commutativité maître/esclave n’est pas prouvée. Sert de borne haute (+163 % d’admissions). |
+| 22/12/2026 · 3b | d1ff806, correctif : chargement à la PC esclave, test à PC−2, 5 tests Saturn verts | 560 combinaisons ajoutées en disposition du jeu. Une version admettant aussi la branche BT/S non alignée divergeait : `scu_dsp.cycle_acc` de 1 à 3 cycles face au pas normal sur 31 combinaisons, DSP à l’arrêt ; branche laissée refusée. En jeu (fix01, sans LTO) : admissions 514 573 → 705 239, pas 1 920 165 → 2 645 298, refus esclave → 1 049 150, échéances 86 368 inchangées. État à 3 300, .code et captures identiques. | Conserver. Construction LTO + PGO de d1ff806 (fix02) et de cd89d27 (cd02) superposés, puis séries alternées. |
 ### Bilan de la première comparaison 3c
 
 Même générateur et même profil maître, aucune trace émise par la sélection
