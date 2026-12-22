@@ -474,3 +474,13 @@ Comparaison binaire avec le LTO corrigé réussie (c15262e1f0fe8ed1).
 BIOS identique à final/bench/native.state (786f12d10c6bab88).
 1500 trames sans fenêtre, 14,359 s HLE et 11,637 s BIOS. À profiler ensuite
 en partie avec rendu et son pour expliquer les 75 % BIOS.
+
+### Audit en partie du 22 décembre 2026
+
+[Mesures et plan d’optimisation NiGHTS](AUDIT-OPTIMISATION-NIGHTS.fr.md).
+Relevés dans native-20261221/audit-jeu, quatre passages Vulkan sous Xvfb.
+BIOS libre 71,82 trames/s, cadencé 54,02, HLE libre 65,61.
+Les 75 % sur bureau restent à reproduire. Deux limites identifiées,
+remise à zéro du retard et traces C conditionnées à un esclave inactif.
+Prochain essai proposé, rattrapage plafonné à une trame puis cache du
+décodage des attentes. Aucune modification du lecteur pendant cet audit.
