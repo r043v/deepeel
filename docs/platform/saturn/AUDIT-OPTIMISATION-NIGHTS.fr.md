@@ -2,7 +2,8 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Point d'arrêt demandé le 22 décembre 2026, troisième séance.** Objectif du
+**Point d'arrêt demandé le 22 décembre 2026, troisième séance (quatrième
+reprise l'après-midi : recompilation en place, campagne R4 en cours).** Objectif du
 propriétaire, réaffirmé : **une véritable recompilation C intégrale** du code
 couvert. La recherche de couverture a été faite pour ce but final. Les traces
 de 3 à 8 opérations registre et la spécialisation par opcode ne sont pas une
@@ -15,104 +16,68 @@ un ancien runtime. Les six exécutables de rank02 utilisaient le runtime
 85c469f et un `saturn_blocks.inc` vide. Toute comparaison doit superposer la
 révision avec `overlay.sh` (commandes ci-dessous).
 
-**État au 22 décembre 2026, 13h40** — moteur saturn-p7-lto-pgo :
+**État au 22 décembre 2026, 16h — moteur saturn-p7-lto-pgo c48b6f7 (commité,
+poussé), 7 tests Saturn verts.**
 
-- b395b8e puis 5024374 (commités, 5 tests Saturn verts) : `blk_run`
-  répartit des « runs » recompilés par PC quand `SATURN_CODE_HEADER` est
-  défini. Vocabulaire `GEN_SEQ`, `GEN_SEQ_BUSY`, `GEN_STORED`, `GEN_COND`,
-  `GEN_DELAYED`, `GEN_RTE`, `GEN_TRAPA` : `sequential()` à opcode constant
-  plus la comptabilité exacte du pas chaîné, sorties vers `chain()` à
-  l'échéance, à une branche, après un accès hors WRAM. Tampon `wram_stamp`
-  (tout stockage WRAM, tout écrivain) pour reverrouiller un run. `blk_run`
-  renvoie 0 si le CPU s'arrête dans un run. Build de relevé
-  `-DSATURN_CODE_PROFILE` (hôte : `SATURN_CODE_PROFILE=fichier`) : une ligne
-  `hits pc octets(16)` par instruction exécutée des deux SH‑2, fusion d'un
-  fichier existant.
-- **R0 parc esclave : travail non commité**, correctif en cours de
-  validation. Fichiers : `targets/saturn/runtime/sh2.c` (`slave_park`, hook
-  `SATURN_PARK_TEST`, `TRACE_ADD` remonté avant la section des attentes),
-  `saturn.h` (champs `no_park`, compteurs `park_*`), `saturn_devices.{c,h}`
-  (`sh_timer_event` partagé avec `cycles_to_event`), `tests/saturn_block_test.c`
-  (`slave_poll` compare parc et pas à pas), nouveau `tests/saturn_park_test.c`
-  (24 000 cas aléatoires, non inscrit au CMake). Copie du diff :
-  /tmp/nights23/r0-wip.patch. Forme fermée : valide seulement avec
-  `bus_cache`, SR I = 0xF, `FTCSR & Rj` nul, DSP SCU à l'arrêt, cible
-  strictement avant l'événement des timers esclave ; sinon pas à pas.
-  Six défauts trouvés par le banc et corrigés (cible franchie par la
-  branche, registre compteur = bits 11–8 du slot, zéro instruction, parité
-  du régime permanent, cible pile sur une frontière de tour) ; **le dernier
-  correctif (r == 0) n'a pas été rejoué** : le banc a été interrompu.
-  Commande : `clang -DSATURN_PARK_TEST -I <runtime> -I <common/runtime>
-  -I <megadrive/runtime> -I <sg1000/runtime> -I <libchdr/include> -O1
-  -flto=thin tests/saturn_park_test.c targets/saturn/runtime/sh2.c
-  lib/libm0boy_saturn_runtime.a -lm` depuis /tmp/nights23/tests2.
-- **R2 émetteur : agent en cours** (glm54), après un premier échec sur la
-  limite d'usage (réinitialisation à 23h30) et une relance à 13h33. Il a
-  déjà créé `recompiler/src/saturn_code.h` et `tests/saturn_emit_code.cpp`
-  (non suivis). Livrables restants : intégration `main.cpp`,
-  `targets/saturn/runtime/CMakeLists.txt` (`SATURN_CODE_HEADER` auto-détecté),
-  `tests/saturn_code_fixture.py`, `tests/saturn_code_test.c`, inscription
-  CMake (section de tests du CMakeLists racine, à côté de `saturn_trace_test`).
-  Il n'édite ni sh2.c ni les en-têtes : ses défauts de macro sont à corriger
-  par la session principale. Son build de tests est /tmp/nights23/tests.
-- R1 relevés (build code00 : p64/source superposé 5024374,
-  `saturn_blocks.inc` vidé, sans LTO, `/tmp/nights23/code00/profile`) :
-  fenêtre BIOS 50 520 PC (`rowsB`), fenêtre HLE 42 091 (`rowsD`), TAS
-  complet 3810M.pads en BIOS (`rowsA`, terminé 13h33) et en HLE (`rowsC`, en
-  cours à 13h40, trame 24 000/69 997). Fusion des quatre encore à faire.
-- cd02 (référence cd89d27 superposée) n'a jamais été construit : la tâche en
-  arrière-plan a disparu. **Référence de débit : fix02/linux/saturn_host.**
+- **Fait** : `blk_run` répartit des runs recompilés par PC (`SATURN_CODE_HEADER`).
+  Émetteur `recompiler/src/saturn_code.h` (m0recomp, `--coverage` au format
+  `saturn-code-v1` + `saturn-blocks-v1`) : 11 384 runs, 74 426 instructions,
+  `saturn_code.inc` 13 Mo. Chaque instruction couverte est traduite
+  (`GEN_SEQ`, `GEN_SEQ_BUSY`, `GEN_STORED`, `GEN_COND`, `GEN_DELAYED` avec son
+  slot, `GEN_RTE`, `GEN_TRAPA`). Ancienne boucle directe `blk_kind` du
+  `blk_run` neutralisée quand l'en-tête est défini (elle ne rendait jamais la
+  main à un run).
+- **Fait** : parc esclave (`slave_park`, banc `saturn_park_test`) et banc
+  différentiel `saturn_code_test` (programme synthétique, machine entière
+  comparée en fin de trame, 150 et 400 cas × 2 modes esclave, deux semences,
+  vert).
+- **Fait** : R1. Quatre relevés fusionnés (`/tmp/nights23/final/code-merged.rows`,
+  81 106 PC, hors dépôt). Source rc02 régénérée depuis c48b6f7 sur le disque
+  Windows (`/run/media/m/Windows/nights/rc02/source`) : runtime identique à
+  l'arbre commité, `saturn_code.inc` = celui de `final` plus les 44 BT/S et
+  BF/S désormais traduits en `GEN_DELAYED`.
+- **En cours** : R4. Build rapide sans LTO de rc02 (`rc02/quick`), puis
+  états à 1 500 BIOS/HLE, `train2.sh rc02 linux` (LTO + PGO), état à 3 300,
+  `.code`, captures, trois séries alternées contre `fix02/linux/saturn_host`.
+- **Mesure** : aucune en recompilé. L'estimation (−15 à −25 % de temps par
+  trame pour le maître, −25 à −35 % avec le parc) est une estimation, large
+  car les runs font ≈ 6,5 instructions en moyenne et 1 451 PC diffèrent entre
+  BIOS et HLE.
+- **Threads** : second SH‑2 et 68k en thread écartés. Bus et horloges partagés
+  (une synchronisation par instruction esclave, déjà 2,6 M pas/rattrapage), et
+  le 68k pèse ≈ 1 % du profil. Reste pour R5 : présentation sur un thread
+  propre (sans effet sur l'état), génération parallèle.
+- **Machine** : `/` est plein (1,3 Go libres), `/tmp` est un tmpfs de 6,8 Go
+  sur la RAM. Un journal de trace hors de contrôle a rempli le tmpfs et tué
+  deux fois la session : toute boucle de trace est bornée, les builds vont à
+  `-j1`/`-j2`, sources et builds sur `/run/media/m/Windows/nights`.
 
-**Audit de la séance 3** — voir « Audit de la recompilation du 22 décembre
-2026 » plus bas. En résumé : le générateur ne traduit aucun code de jeu ; la
-boucle FTCSR de l'esclave occupe ~84 % de son horloge, exécutée instruction
-par instruction avec un tick périphérique chacune après chaque instruction du
-maître ; le maître coûte ~30 % du temps dans `blk_run` (lecture, tables,
-`switch`) ; le son ~9 %, le VDP1 ~3 %. 13,94 ms de simulation par trame,
-p95 28,9 ms (une passe, avec compteurs de diagnostic).
-
-**Plan conséquent (lots R0 à R5 ci-dessous)** — R0 parc esclave en forme
-fermée ; R1 relevé de code instruction par instruction ; R2 émetteur SH‑2 → C
-et répartiteur dans `sh2.c` ; R3 banc différentiel synthétique ; R4 campagne
-complète ; R5 suites (esclave recompilé, threads, `-march`). Le lot 3c
-(traces) est fermé : ses compteurs restent disponibles pour le diagnostic.
-
-**Prochaine action** — 1) rejouer le banc du parc jusqu'au vert, inscrire
-`saturn_park_test` au CMake (sh2.c compilé avec `SATURN_PARK_TEST`), lancer
-les 5 tests + le nouveau, commité R0 avec signature ; 2) à la notification de
-l'agent, vérifier son banc `saturn_code`, corriger les défauts de macro dans
-sh2.c, reconstruire m0recomp (`ninja -C build m0recomp`) ; 3) fusionner
-rowsA–D en un `saturn-code-v1`, régénérer la source (`m0recomp --system
-saturn --target pc --coverage final/merged.code --coverage
-final/coverage/hot.blocks --coverage code.rows -o source DISC`), LTO + PGO
-par `train2.sh`, états BIOS et HLE à 1 500 face à slave-pgo/linux, puis état
-à 3 300, `.code`, captures face à device/isolated ; 4) séries alternées
-contre fix02. Ne pas activer le classement.
+**Prochaine action** — 1) build `rc02/quick` fini : `SATURN_STATE_DUMP=… --pads
+p1500.pads [--bios] --nvram` propre à chaque fenêtre, comparer à
+slave-pgo/linux ; 2) `train2.sh rc02 linux` ; 3) état à 3 300, `.code`,
+captures face à device/isolated ; 4) `bash play measure` trois séries
+alternées contre fix02 ; 5) PERF.fr.md moteur, commit, push, nouvelle archive
+de campagne (inclure /run/media/m/Windows/nights/rc02). Ne pas activer le
+classement.
 
 **Reprise des essais** — /tmp/nights23 est temporaire (archive
 output/nights/native-20261221/rank02/campagne.tar.gz, 56 Mio, SHA256 vérifié,
 extraite dans /tmp/nights23). Elle ne contient ni la source superposée ni
 les builds des séances 2 et 3 : refaire une archive avant interruption. Le
-build de tests est /tmp/nights23/tests (`cmake -G Ninja -S "$G" -B tests
--DBUILD_TESTS=ON`). Les scripts play, measure, train2.sh et archive
-conservent les chemins de cette machine. Toujours passer --nvram avec un
-fichier propre à chaque fenêtre. Ne versionner aucune ROM, image BIOS ni
-sortie de jeu ; les profils `.blocks` et `.code` contiennent des extraits du
-jeu et restent hors du dépôt.
+build de tests est /tmp/nights23/tests2 (`cmake -G Ninja -S "$G" -B tests2
+-DBUILD_TESTS=ON`, m0recomp dans `tests2/bin`). Les scripts play, measure,
+train2.sh et archive conservent les chemins de cette machine. Toujours passer
+--nvram avec un fichier propre à chaque fenêtre. Ne versionner aucune ROM,
+image BIOS ni sortie de jeu ; les profils `.blocks` et `.code` contiennent des
+extraits du jeu et restent hors du dépôt, ainsi que le `saturn_code.inc`
+généré.
 
 **Travail restant hors recompilation** — 1 reste optionnel
-(DEEPEEL_SAT_RECOVER=1). Pour 2, le cache expérimental (e411524) reste
+(DEEPEL_SAT_RECOVER=1). Pour 2, le cache expérimental (e411524) reste
 désactivé. Ouvert : la branche BT/S non alignée du jeu (563 941 sondages)
 n'est pas admissible seule ; son admission déplaçait `scu_dsp.cycle_acc` de 1
 à 3 cycles. Les lots 4 et 5 restent ouverts, y compris TAS complet, PCM et
 Windows. Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
-
-Objectif du propriétaire, réduire fortement les instructions hôte par
-instruction source, en privilégiant le C direct, les opérations natives
-et le traitement des périphériques aux événements. Préserver la progression
-du jeu, les interruptions, la fidélité et la couverture deepeel. Le HLE
-peut être modifié. Un changement de cadence améliore la fluidité sans
-nécessairement réduire le travail CPU. Mesurer les deux séparément.
 
 **Ce fichier est le contexte de travail à maintenir pendant l'implémentation.**
 À chaque avancée, mettre à jour l'état, la prochaine action et le journal
@@ -129,10 +94,10 @@ de co-auteur. Ne versionner aucune ROM, image BIOS ni sortie de jeu.
 | [ ] | 2. Décodage des attentes | Coût CPU et tests d’invalidation, dont DMA et alias |
 | [ ] | 3a. Collecte avec esclave actif | Fréquences par CPU et perturbation de la collecte |
 | [x] | 3b. Synchronisation des SH‑2 | d1ff806 superposé (fix02) : états BIOS et HLE à 1 500 identiques en LTO + PGO ; état à 3 300 identique en jeu |
-| [ ] | R0. Parc esclave | Rattrapage en forme fermée égal au pas à pas, banc différentiel, état à 3 300 identique |
-| [ ] | R1. Relevé de code | Profil `saturn-code-v1`, une ligne par instruction exécutée |
-| [ ] | R2. Émetteur SH‑2 → C | Tout le code couvert traduit, états à 1 500 et 3 300 identiques |
-| [ ] | R3. Banc différentiel | Toutes les classes d’instructions, esclave actif ou parqué |
+| [x] | R0. Parc esclave | c48b6f7 : banc parc contre pas à pas vert, 7 tests Saturn ; état à 3 300 à confirmer dans rc02 |
+| [x] | R1. Relevé de code | 81 106 PC, quatre relevés fusionnés (hors dépôt) |
+| [ ] | R2. Émetteur SH‑2 → C | 74 426 instructions traduites ; états à 1 500 et 3 300 : campagne rc02 en cours |
+| [x] | R3. Banc différentiel | c48b6f7 : 150 et 400 cas × 2 modes, deux semences, vert |
 | [ ] | R4. Campagne recompilée | Séries alternées, p95, PCM, captures |
 | [ ] | R5. Suites | Esclave recompilé, threads, `-march` |
 | [x] | 3c. Blocs C directs | Clos : 705 239 admissions pour 51,7 M d’entrées (1,4 %), remplacé par R2 |
@@ -268,6 +233,8 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · R | Audit de la séance 3 : générateur (agent), perf fix02, ICOUNT, HISTF 2700–3290, saturn_frame_audit.py | Le générateur ne traduit aucun code de jeu. L'esclave passe ≈ 84 % de son horloge dans sa boucle FTCSR, exécutée à la pièce. `blk_run` 30,6 %. 13,94 ms par trame, p95 28,92 ms. | Objectif réaffirmé par le propriétaire : recompilation C intégrale. Lots R0 à R5 ci-dessus. |
 | 22/12/2026 · R2 | b395b8e, 5024374 : accueil des runs recompilés, relevé par instruction, tampon WRAM | 5 tests Saturn verts après chaque commit. Aucun run généré encore : l'émetteur est en cours. | Conserver. `sequential` toujours inline quand `SATURN_CODE_HEADER` est défini. |
 | 22/12/2026 · R1 | code00 (5024374 superposé, `-DSATURN_CODE_PROFILE`, sans LTO), fenêtre test.p1 | BIOS : 50 520 PC couverts ; HLE : 42 091. TAS complet BIOS terminé (`rowsA`), HLE en cours (`rowsC`). | Fusionner les quatre relevés avant régénération. Les relevés restent hors du dépôt. |
+| 22/12/2026 · R0–R3 | c48b6f7 : parc esclave, émetteur `saturn_code.h`, accueil des runs dans `blk_run`, bancs `saturn_park` et `saturn_code`, 7 tests Saturn verts | Essais rejetés en chemin : émetteur périmé (aucune branche différée émise, détecté au banc) ; BT/S et BF/S émis sans slot (`GEN_COND`) ; pipeline IRQ forcé à 0 par le code généré (capturé à l'entrée du pas, effacé par une instruction masquante) ; boucle directe `blk_kind` qui court-circuitait les runs ; attente `in_dmac` non gardée. Cas 99 : un maître arrêté mi-instruction laisse `extra_cycles` au pas esclave suivant dans l'interpréteur, exclusion explicite (pas une mesure). Deux kills par RAM : journal de trace non borné dans le tmpfs. | Conserver. Banc vert (150 et 400 cas × 2 modes, semences 0 et 0x5bd1e995). Régénérer et lancer la campagne R4. |
+| 22/12/2026 · R4 | c48b6f7, source rc02 sur le disque Windows (m0recomp de tests2, `code-merged.rows` + `final/coverage/hot.blocks`) | Première tentative : `--coverage $N/final/merged.code` puis `$N/hot.blocks`, chemins inexistants (en-tête invalide) ; bons fichiers : `/tmp/nights23/final/code-merged.rows` et `native-20261221/final/coverage/hot.blocks`. Source : 11 384 runs, 74 426 instructions, runtime identique à l'arbre, +44 `GEN_DELAYED`. Build sans LTO en cours. | Vérifier les états à 1 500, puis LTO + PGO. |
 | 22/12/2026 · R0 | Parc esclave, non commité, banc `saturn_park_test` (parc contre pas à pas, 24 000 cas) | Six défauts trouvés et corrigés ; dernier correctif non rejoué (interruption). Tests existants verts après les quatre premiers. | Rejouer, inscrire au CMake, commité. Le parc est refusé sans `bus_cache`, comme `trace_slave_poll`. |
 ### Bilan de la première comparaison 3c
 
