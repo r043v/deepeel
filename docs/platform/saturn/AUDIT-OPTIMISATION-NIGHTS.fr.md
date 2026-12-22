@@ -16,48 +16,51 @@ un ancien runtime. Les six exécutables de rank02 utilisaient le runtime
 85c469f et un `saturn_blocks.inc` vide. Toute comparaison doit superposer la
 révision avec `overlay.sh` (commandes ci-dessous).
 
-**État au 22 décembre 2026, 16h — moteur saturn-p7-lto-pgo c48b6f7 (commité,
+**État au 22 décembre 2026, 18h45 — moteur saturn-p7-lto-pgo e378256 (commité,
 poussé), 7 tests Saturn verts.**
 
 - **Fait** : `blk_run` répartit des runs recompilés par PC (`SATURN_CODE_HEADER`).
-  Émetteur `recompiler/src/saturn_code.h` (m0recomp, `--coverage` au format
-  `saturn-code-v1` + `saturn-blocks-v1`) : 11 384 runs, 74 426 instructions,
-  `saturn_code.inc` 13 Mo. Chaque instruction couverte est traduite
-  (`GEN_SEQ`, `GEN_SEQ_BUSY`, `GEN_STORED`, `GEN_COND`, `GEN_DELAYED` avec son
-  slot, `GEN_RTE`, `GEN_TRAPA`). Ancienne boucle directe `blk_kind` du
-  `blk_run` neutralisée quand l'en-tête est défini (elle ne rendait jamais la
-  main à un run).
-- **Fait** : parc esclave (`slave_park`, banc `saturn_park_test`) et banc
-  différentiel `saturn_code_test` (programme synthétique, machine entière
-  comparée en fin de trame, 150 et 400 cas × 2 modes esclave, deux semences,
-  vert).
-- **Fait** : R1. Quatre relevés fusionnés (`/tmp/nights23/final/code-merged.rows`,
-  81 106 PC, hors dépôt). Source rc02 régénérée depuis c48b6f7 sur le disque
-  Windows (`/run/media/m/Windows/nights/rc02/source`) : runtime identique à
-  l'arbre commité, `saturn_code.inc` = celui de `final` plus les 44 BT/S et
-  BF/S désormais traduits en `GEN_DELAYED`.
-- **En cours** : R4. Build rapide sans LTO de rc02 (`rc02/quick`), puis
-  états à 1 500 BIOS/HLE, `train2.sh rc02 linux` (LTO + PGO), état à 3 300,
-  `.code`, captures, trois séries alternées contre `fix02/linux/saturn_host`.
-- **Mesure** : aucune en recompilé. L'estimation (−15 à −25 % de temps par
-  trame pour le maître, −25 à −35 % avec le parc) est une estimation, large
-  car les runs font ≈ 6,5 instructions en moyenne et 1 451 PC diffèrent entre
-  BIOS et HLE.
-- **Threads** : second SH‑2 et 68k en thread écartés. Bus et horloges partagés
-  (une synchronisation par instruction esclave, déjà 2,6 M pas/rattrapage), et
-  le 68k pèse ≈ 1 % du profil. Reste pour R5 : présentation sur un thread
-  propre (sans effet sur l'état), génération parallèle.
-- **Machine** : `/` est plein (1,3 Go libres), `/tmp` est un tmpfs de 6,8 Go
-  sur la RAM. Un journal de trace hors de contrôle a rempli le tmpfs et tué
-  deux fois la session : toute boucle de trace est bornée, les builds vont à
-  `-j1`/`-j2`, sources et builds sur `/run/media/m/Windows/nights`.
+  Émetteur `recompiler/src/saturn_code.h` : 11 384 runs, 74 426 instructions,
+  en 76 unités de compilation de 150 runs (`SATURN_CODE_SPLIT`, 353c87c) :
+  `sh2.c` avec tout le code généré (13 Mo de C) demande plus de 4,5 Go à GCC
+  comme à clang. Chaque partie recompile `sh2.c` (interpréteur dupliqué),
+  définitions multiples admises au lien (`-Wl,--allow-multiple-definition`).
+  Build rapide : ≈40 min à `-j1`, compilateur sous `ulimit -v 3 Go` et
+  `oom_score_adj 800` (victime OOM prioritaire : la session survit).
+- **Fait** : parc esclave, bancs `saturn_park` et `saturn_code` (deux unités).
+- **Fait, e378256** : premier essai sur ROM → états BIOS et HLE à 1 500
+  différents (3 500 octets). Cause : les runs levaient `irq_pipe` quand une
+  IRQ était prête au début d'une instruction (le pas enchaîné le laisse à 0)
+  et ne rendaient pas la main quand une IRQ devenait prête après une
+  instruction. Corrigé dans les macros `GEN_*`. **États BIOS et HLE à 1 500
+  identiques à slave-pgo/linux** (source rc02 sur le disque Windows,
+  `/run/media/m/Windows/nights/rc02`).
+- **Mesure (22/12, 3 séries alternées, GCC sans LTO ni PGO des deux côtés,
+  préfixe p1500, une passe par série)** : recompilé **plus lent** —
+  BIOS 14,5 s → 20,7 s, HLE 17,0 s → 24,2 s (+42 %). Instructions hôte
+  BIOS 155,0 → 172,6 G (+11 %), cycles 45,8 → 65,2 G (+42 %) ; HLE 182,4 →
+  202,3 G et 53,7 → 76,2 G. L'écart est donc en attentes mémoire, pas en
+  volume d'instructions.
+- **Diagnostic** : ≈540 octets de code machine par instruction SH‑2 (≈40 Mo
+  pour les runs, binaire de 137 Mo) contre un cœur d'interpréteur qui tient
+  dans le cache L1i. Dans le chemin rapide : `fault_pc`/`fault_opcode` posés
+  puis effacés, `*from`, deux compteurs, `dly_adjust`, test `code_seen`, deux
+  lectures non pliables de la table d'interlock, rechargements depuis la pile.
+- **À faire** : compacité (compteurs et `*from` engagés en sortie seulement,
+  `fault_*` et `dly_adjust` seulement autour des accès bus, `code_seen` gardé
+  en registre, constantes d'interlock émises), puis LTO + PGO et séries
+  alternées contre fix02. Si la compacité ne suffit pas, la décision se prend
+  sur mesure.
+- **Threads** : second SH‑2 et 68k écartés (bus et horloges partagés, 68k ≈ 1 %
+  du profil). R5 garde la présentation sur un thread propre.
+- **Machine** : `/` plein, `/tmp` = tmpfs sur la RAM. Sources et builds sur
+  `/run/media/m/Windows/nights`. Tout journal de trace est borné.
 
-**Prochaine action** — 1) build `rc02/quick` fini : `SATURN_STATE_DUMP=… --pads
-p1500.pads [--bios] --nvram` propre à chaque fenêtre, comparer à
-slave-pgo/linux ; 2) `train2.sh rc02 linux` ; 3) état à 3 300, `.code`,
-captures face à device/isolated ; 4) `bash play measure` trois séries
-alternées contre fix02 ; 5) PERF.fr.md moteur, commit, push, nouvelle archive
-de campagne (inclure /run/media/m/Windows/nights/rc02). Ne pas activer le
+**Prochaine action** — 1) compacité des macros `GEN_*`, banc, rebuild rc02
+(`partlink.sh` : partie → `ar.cmd` → `sh2.cmd` → `link.cmd`), états à 1 500,
+séries alternées sans LTO contre `/run/media/m/Windows/nights/ref-quick` ;
+2) si le gain est là, `train2.sh` LTO + PGO, état à 3 300, `.code`, captures ;
+3) PERF.fr.md moteur, commit, push, archive de campagne. Ne pas activer le
 classement.
 
 **Reprise des essais** — /tmp/nights23 est temporaire (archive
@@ -96,7 +99,7 @@ de co-auteur. Ne versionner aucune ROM, image BIOS ni sortie de jeu.
 | [x] | 3b. Synchronisation des SH‑2 | d1ff806 superposé (fix02) : états BIOS et HLE à 1 500 identiques en LTO + PGO ; état à 3 300 identique en jeu |
 | [x] | R0. Parc esclave | c48b6f7 : banc parc contre pas à pas vert, 7 tests Saturn ; état à 3 300 à confirmer dans rc02 |
 | [x] | R1. Relevé de code | 81 106 PC, quatre relevés fusionnés (hors dépôt) |
-| [ ] | R2. Émetteur SH‑2 → C | 74 426 instructions traduites ; états à 1 500 et 3 300 : campagne rc02 en cours |
+| [ ] | R2. Émetteur SH‑2 → C | 74 426 instructions traduites ; états à 1 500 identiques (e378256) ; 3 300 à faire ; plus lent sans LTO (voir R4) |
 | [x] | R3. Banc différentiel | c48b6f7 : 150 et 400 cas × 2 modes, deux semences, vert |
 | [ ] | R4. Campagne recompilée | Séries alternées, p95, PCM, captures |
 | [ ] | R5. Suites | Esclave recompilé, threads, `-march` |
@@ -235,6 +238,10 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · R1 | code00 (5024374 superposé, `-DSATURN_CODE_PROFILE`, sans LTO), fenêtre test.p1 | BIOS : 50 520 PC couverts ; HLE : 42 091. TAS complet BIOS terminé (`rowsA`), HLE en cours (`rowsC`). | Fusionner les quatre relevés avant régénération. Les relevés restent hors du dépôt. |
 | 22/12/2026 · R0–R3 | c48b6f7 : parc esclave, émetteur `saturn_code.h`, accueil des runs dans `blk_run`, bancs `saturn_park` et `saturn_code`, 7 tests Saturn verts | Essais rejetés en chemin : émetteur périmé (aucune branche différée émise, détecté au banc) ; BT/S et BF/S émis sans slot (`GEN_COND`) ; pipeline IRQ forcé à 0 par le code généré (capturé à l'entrée du pas, effacé par une instruction masquante) ; boucle directe `blk_kind` qui court-circuitait les runs ; attente `in_dmac` non gardée. Cas 99 : un maître arrêté mi-instruction laisse `extra_cycles` au pas esclave suivant dans l'interpréteur, exclusion explicite (pas une mesure). Deux kills par RAM : journal de trace non borné dans le tmpfs. | Conserver. Banc vert (150 et 400 cas × 2 modes, semences 0 et 0x5bd1e995). Régénérer et lancer la campagne R4. |
 | 22/12/2026 · R4 | c48b6f7, source rc02 sur le disque Windows (m0recomp de tests2, `code-merged.rows` + `final/coverage/hot.blocks`) | Première tentative : `--coverage $N/final/merged.code` puis `$N/hot.blocks`, chemins inexistants (en-tête invalide) ; bons fichiers : `/tmp/nights23/final/code-merged.rows` et `native-20261221/final/coverage/hot.blocks`. Source : 11 384 runs, 74 426 instructions, runtime identique à l'arbre, +44 `GEN_DELAYED`. Build sans LTO en cours. | Vérifier les états à 1 500, puis LTO + PGO. |
+| 22/12/2026 · R4 | 353c87c : code généré en 76 unités de 150 runs, `-Wl,--allow-multiple-definition` | Un seul `sh2.c` de 13 Mo dépasse 4,5 Go sous GCC (même avec `ggc-min-*`) et sous clang (`-O1` compris) ; tué deux fois. Banc `saturn_code` en deux unités (une bibliothèque objet créait un cycle Ninja, jamais construite : copie générée par `file(GENERATE)`). | Conserver. Build rapide complet : 133/134, `-j1`. |
+| 22/12/2026 · R4 | c48b6f7 + découpage, build rapide rc02, états à 1 500 | BIOS et HLE différents (3 573 et 4 305 octets). Essais rejetés en chemin : `SATURN_CODE_LIMIT=n` dichotomie (0 à 128 runs identiques, divergence dès le run 284) ; « run 285 coupable » faux (index de bloc +1) ; instrumentation qui sautait la comptabilité (instruction exécutée deux fois) ; champs d'opcode mal lus dans `saturn_op_uses_bus` (les cas 2 et 6 étaient exacts : `0x2219` est AND, `0x6ee9` un SWAP) ; recompilations de partie qui n'entraient jamais dans l'archive statique liée ; commandes Ninja capturées avec guillemets échappés (en-tête non inclus). | Outils fiabilisés : `part.cmd`, `ar.cmd`, `sh2.cmd`, `link.cmd` sans échappement, archive reconstruite après chaque partie. |
+| 22/12/2026 · R4 | e378256 : pipeline IRQ des runs comme le pas enchaîné, sortie sur IRQ prête | 7 tests Saturn verts, banc 400 cas × 2 modes, 2 semences. **États BIOS et HLE à 1 500 identiques** à slave-pgo/linux. | Conserver. Première exécution recompilée exacte sur la ROM. |
+| 22/12/2026 · R4 | e378256, rc02/quick contre ref-quick (fix02 sans LTO), 3 séries alternées, préfixe p1500 | **Recompilé plus lent** : BIOS 14,5 → 20,7 s, HLE 17,0 → 24,2 s. Instructions 155,0 → 172,6 G (BIOS), 182,4 → 202,3 G (HLE) ; cycles 45,8 → 65,2 G et 53,7 → 76,2 G. ≈540 octets de code par instruction, 137 Mo de binaire. | Pas de gain : le cache d'instructions est perdu. Réduire le chemin rapide avant toute campagne PGO. L'estimation de −15 à −25 % était fausse. |
 | 22/12/2026 · R0 | Parc esclave, non commité, banc `saturn_park_test` (parc contre pas à pas, 24 000 cas) | Six défauts trouvés et corrigés ; dernier correctif non rejoué (interruption). Tests existants verts après les quatre premiers. | Rejouer, inscrire au CMake, commité. Le parc est refusé sans `bus_cache`, comme `trace_slave_poll`. |
 ### Bilan de la première comparaison 3c
 
