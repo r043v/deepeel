@@ -2,49 +2,110 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Point d’arrêt demandé le 22 décembre 2026, deuxième séance.** Le lot 3b
-corrigé est dans d1ff806 sur saturn-p7-lto-pgo (worktree gpu) :
-`trace_slave_poll` lisait la boucle de scrutation FTCSR à `PC & ~3`, alors
-que celle du jeu commence à `PC & 2`. Les 5 tests Saturn sont verts, avec
-560 combinaisons de plus en disposition du jeu.
+**Point d'arrêt demandé le 22 décembre 2026, troisième séance.** Objectif du
+propriétaire, réaffirmé : **une véritable recompilation C intégrale** du code
+couvert. La recherche de couverture a été faite pour ce but final. Les traces
+de 3 à 8 opérations registre et la spécialisation par opcode ne sont pas une
+recompilation : elles ne couvrent que 1,4 % des entrées de bloc en jeu.
 
 **Fait établi à conserver** — la source générée par m0recomp **embarque sa
 propre copie** du runtime (`source/runtime/*.c`, `source/host`, `source/video`).
 Un build qui ne superpose pas `targets/saturn` de la révision moteur compile
 un ancien runtime. Les six exécutables de rank02 utilisaient le runtime
-85c469f et un `saturn_blocks.inc` vide. Le relevé p64 de cd89d27 (533 247
-admissions) venait d’une source à runtime e411524 et inc de 38 457 octets.
-Toute comparaison doit superposer la révision avec `overlay.sh` ci-dessous.
+85c469f et un `saturn_blocks.inc` vide. Toute comparaison doit superposer la
+révision avec `overlay.sh` (commandes ci-dessous).
 
-**Prochaine action** — ne pas activer le classement. La construction LTO +
-PGO de d1ff806 superposé (fix02) et sa référence cd89d27 superposée (cd02)
-sont à terminer dans /tmp/nights23, puis trois séries alternées sous BIOS et
-HLE, états à 1 500, pas des deux CPU et cycles dans la fenêtre de jeu.
-En jeu, avant ce correctif, 1 239 816 des 1 840 757 candidats étaient refusés
-par le manque d’avance esclave ; le correctif fait passer les admissions de
-514 573 à 705 239 à état identique. Le reste des refus vient de la branche
-BT/S non alignée et de retards esclave de plus de 12 cycles.
+**État au 22 décembre 2026, 13h40** — moteur saturn-p7-lto-pgo :
 
-**Reprise des essais** — /tmp/nights23 est temporaire. Archive locale
-output/nights/native-20261221/rank02/campagne.tar.gz (56 Mio), test gzip
-et SHA256SUMS vérifiés, extraite dans /tmp/nights23. Elle ne contient ni la
-source superposée ni les builds de cette séance : refaire une archive avant
-interruption. /tmp/satopt ne contient plus le build de tests ; le build neuf
-est /tmp/nights23/tests (`cmake -G Ninja -S "$G" -B tests -DBUILD_TESTS=ON`).
-Les scripts play, measure, train2.sh et archive conservent les chemins de
-cette machine. Adapter ces chemins et choisir des dossiers neufs avant
-relance. Toujours passer --nvram avec un fichier propre à chaque fenêtre.
-Aucun original sauvegardé avant les premiers essais. Ne pas traiter les
-reconstructions comme des originaux.
+- b395b8e puis 5024374 (commités, 5 tests Saturn verts) : `blk_run`
+  répartit des « runs » recompilés par PC quand `SATURN_CODE_HEADER` est
+  défini. Vocabulaire `GEN_SEQ`, `GEN_SEQ_BUSY`, `GEN_STORED`, `GEN_COND`,
+  `GEN_DELAYED`, `GEN_RTE`, `GEN_TRAPA` : `sequential()` à opcode constant
+  plus la comptabilité exacte du pas chaîné, sorties vers `chain()` à
+  l'échéance, à une branche, après un accès hors WRAM. Tampon `wram_stamp`
+  (tout stockage WRAM, tout écrivain) pour reverrouiller un run. `blk_run`
+  renvoie 0 si le CPU s'arrête dans un run. Build de relevé
+  `-DSATURN_CODE_PROFILE` (hôte : `SATURN_CODE_PROFILE=fichier`) : une ligne
+  `hits pc octets(16)` par instruction exécutée des deux SH‑2, fusion d'un
+  fichier existant.
+- **R0 parc esclave : travail non commité**, correctif en cours de
+  validation. Fichiers : `targets/saturn/runtime/sh2.c` (`slave_park`, hook
+  `SATURN_PARK_TEST`, `TRACE_ADD` remonté avant la section des attentes),
+  `saturn.h` (champs `no_park`, compteurs `park_*`), `saturn_devices.{c,h}`
+  (`sh_timer_event` partagé avec `cycles_to_event`), `tests/saturn_block_test.c`
+  (`slave_poll` compare parc et pas à pas), nouveau `tests/saturn_park_test.c`
+  (24 000 cas aléatoires, non inscrit au CMake). Copie du diff :
+  /tmp/nights23/r0-wip.patch. Forme fermée : valide seulement avec
+  `bus_cache`, SR I = 0xF, `FTCSR & Rj` nul, DSP SCU à l'arrêt, cible
+  strictement avant l'événement des timers esclave ; sinon pas à pas.
+  Six défauts trouvés par le banc et corrigés (cible franchie par la
+  branche, registre compteur = bits 11–8 du slot, zéro instruction, parité
+  du régime permanent, cible pile sur une frontière de tour) ; **le dernier
+  correctif (r == 0) n'a pas été rejoué** : le banc a été interrompu.
+  Commande : `clang -DSATURN_PARK_TEST -I <runtime> -I <common/runtime>
+  -I <megadrive/runtime> -I <sg1000/runtime> -I <libchdr/include> -O1
+  -flto=thin tests/saturn_park_test.c targets/saturn/runtime/sh2.c
+  lib/libm0boy_saturn_runtime.a -lm` depuis /tmp/nights23/tests2.
+- **R2 émetteur : agent en cours** (glm54), après un premier échec sur la
+  limite d'usage (réinitialisation à 23h30) et une relance à 13h33. Il a
+  déjà créé `recompiler/src/saturn_code.h` et `tests/saturn_emit_code.cpp`
+  (non suivis). Livrables restants : intégration `main.cpp`,
+  `targets/saturn/runtime/CMakeLists.txt` (`SATURN_CODE_HEADER` auto-détecté),
+  `tests/saturn_code_fixture.py`, `tests/saturn_code_test.c`, inscription
+  CMake (section de tests du CMakeLists racine, à côté de `saturn_trace_test`).
+  Il n'édite ni sh2.c ni les en-têtes : ses défauts de macro sont à corriger
+  par la session principale. Son build de tests est /tmp/nights23/tests.
+- R1 relevés (build code00 : p64/source superposé 5024374,
+  `saturn_blocks.inc` vidé, sans LTO, `/tmp/nights23/code00/profile`) :
+  fenêtre BIOS 50 520 PC (`rowsB`), fenêtre HLE 42 091 (`rowsD`), TAS
+  complet 3810M.pads en BIOS (`rowsA`, terminé 13h33) et en HLE (`rowsC`, en
+  cours à 13h40, trame 24 000/69 997). Fusion des quatre encore à faire.
+- cd02 (référence cd89d27 superposée) n'a jamais été construit : la tâche en
+  arrière-plan a disparu. **Référence de débit : fix02/linux/saturn_host.**
 
-**Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
-les séries alternées et le bureau réel. Pour 2, le cache expérimental
-(e411524) reste désactivé. Pour 3b, les pas privés de l’esclave sont
-rattrapés en fin de trace. Ouvert : la branche BT/S non alignée du jeu
-(563 941 sondages) n’est pas admissible ; son admission déplaçait
-`scu_dsp.cycle_acc` de 1 à 3 cycles face à la référence au pas normal.
-Les lots 4 et 5 restent ouverts, y compris TAS complet, PCM et Windows.
-Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
+**Audit de la séance 3** — voir « Audit de la recompilation du 22 décembre
+2026 » plus bas. En résumé : le générateur ne traduit aucun code de jeu ; la
+boucle FTCSR de l'esclave occupe ~84 % de son horloge, exécutée instruction
+par instruction avec un tick périphérique chacune après chaque instruction du
+maître ; le maître coûte ~30 % du temps dans `blk_run` (lecture, tables,
+`switch`) ; le son ~9 %, le VDP1 ~3 %. 13,94 ms de simulation par trame,
+p95 28,9 ms (une passe, avec compteurs de diagnostic).
+
+**Plan conséquent (lots R0 à R5 ci-dessous)** — R0 parc esclave en forme
+fermée ; R1 relevé de code instruction par instruction ; R2 émetteur SH‑2 → C
+et répartiteur dans `sh2.c` ; R3 banc différentiel synthétique ; R4 campagne
+complète ; R5 suites (esclave recompilé, threads, `-march`). Le lot 3c
+(traces) est fermé : ses compteurs restent disponibles pour le diagnostic.
+
+**Prochaine action** — 1) rejouer le banc du parc jusqu'au vert, inscrire
+`saturn_park_test` au CMake (sh2.c compilé avec `SATURN_PARK_TEST`), lancer
+les 5 tests + le nouveau, commité R0 avec signature ; 2) à la notification de
+l'agent, vérifier son banc `saturn_code`, corriger les défauts de macro dans
+sh2.c, reconstruire m0recomp (`ninja -C build m0recomp`) ; 3) fusionner
+rowsA–D en un `saturn-code-v1`, régénérer la source (`m0recomp --system
+saturn --target pc --coverage final/merged.code --coverage
+final/coverage/hot.blocks --coverage code.rows -o source DISC`), LTO + PGO
+par `train2.sh`, états BIOS et HLE à 1 500 face à slave-pgo/linux, puis état
+à 3 300, `.code`, captures face à device/isolated ; 4) séries alternées
+contre fix02. Ne pas activer le classement.
+
+**Reprise des essais** — /tmp/nights23 est temporaire (archive
+output/nights/native-20261221/rank02/campagne.tar.gz, 56 Mio, SHA256 vérifié,
+extraite dans /tmp/nights23). Elle ne contient ni la source superposée ni
+les builds des séances 2 et 3 : refaire une archive avant interruption. Le
+build de tests est /tmp/nights23/tests (`cmake -G Ninja -S "$G" -B tests
+-DBUILD_TESTS=ON`). Les scripts play, measure, train2.sh et archive
+conservent les chemins de cette machine. Toujours passer --nvram avec un
+fichier propre à chaque fenêtre. Ne versionner aucune ROM, image BIOS ni
+sortie de jeu ; les profils `.blocks` et `.code` contiennent des extraits du
+jeu et restent hors du dépôt.
+
+**Travail restant hors recompilation** — 1 reste optionnel
+(DEEPEEL_SAT_RECOVER=1). Pour 2, le cache expérimental (e411524) reste
+désactivé. Ouvert : la branche BT/S non alignée du jeu (563 941 sondages)
+n'est pas admissible seule ; son admission déplaçait `scu_dsp.cycle_acc` de 1
+à 3 cycles. Les lots 4 et 5 restent ouverts, y compris TAS complet, PCM et
+Windows. Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
 instruction source, en privilégiant le C direct, les opérations natives
@@ -53,8 +114,8 @@ du jeu, les interruptions, la fidélité et la couverture deepeel. Le HLE
 peut être modifié. Un changement de cadence améliore la fluidité sans
 nécessairement réduire le travail CPU. Mesurer les deux séparément.
 
-**Ce fichier est le contexte de travail à maintenir pendant l’implémentation.**
-À chaque avancée, mettre à jour l’état, la prochaine action et le journal
+**Ce fichier est le contexte de travail à maintenir pendant l'implémentation.**
+À chaque avancée, mettre à jour l'état, la prochaine action et le journal
 ci-dessous, y compris si un essai est rejeté. Conserver les mesures initiales
 datées pour comparaison. Commit et push à chaque avancée sur les branches
 existantes, sans créer de branche. Citer le commit moteur dans le journal.
@@ -67,8 +128,14 @@ de co-auteur. Ne versionner aucune ROM, image BIOS ni sortie de jeu.
 | [ ] | 1. Cadence et instrumentation | Mesures cadencées BIOS et HLE, images, audio et latence |
 | [ ] | 2. Décodage des attentes | Coût CPU et tests d’invalidation, dont DMA et alias |
 | [ ] | 3a. Collecte avec esclave actif | Fréquences par CPU et perturbation de la collecte |
-| [ ] | 3b. Synchronisation des SH‑2 | Équivalence au pas près aux frontières d’événements ; d1ff806 vert en jeu, séries alternées à faire |
-| [ ] | 3c. Blocs C directs | Taux d’exécution, instructions hôte et taille du code |
+| [x] | 3b. Synchronisation des SH‑2 | d1ff806 superposé (fix02) : états BIOS et HLE à 1 500 identiques en LTO + PGO ; état à 3 300 identique en jeu |
+| [ ] | R0. Parc esclave | Rattrapage en forme fermée égal au pas à pas, banc différentiel, état à 3 300 identique |
+| [ ] | R1. Relevé de code | Profil `saturn-code-v1`, une ligne par instruction exécutée |
+| [ ] | R2. Émetteur SH‑2 → C | Tout le code couvert traduit, états à 1 500 et 3 300 identiques |
+| [ ] | R3. Banc différentiel | Toutes les classes d’instructions, esclave actif ou parqué |
+| [ ] | R4. Campagne recompilée | Séries alternées, p95, PCM, captures |
+| [ ] | R5. Suites | Esclave recompilé, threads, `-march` |
+| [x] | 3c. Blocs C directs | Clos : 705 239 admissions pour 51,7 M d’entrées (1,4 %), remplacé par R2 |
 | [ ] | 4. Son et vidéo | Décision chiffrée pour 68k, DSP, timers et GPU |
 | [ ] | 5. Validation et archivage | TAS complet, couverture, sources, Linux et Windows |
 
@@ -197,6 +264,11 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 3b | Sonde locale poll01 sur ftcsr03, non commitée | Deux exécutions, 2 610 857 puis 2 948 180 sondages, zéro admission. Hors motif d’opcode : 2 136 055 puis 2 309 113 ; retard esclave > 12 cycles : 474 802 puis 639 067. À la PC esclave (seconde exécution) : 06005fa2 (BT/S) 563 941, 06005f9e (MOV.B @FTCSR) 402 753, 06005fa0 (TST) 176 437. Retard 1 cycle 334 186, 2 : 432 331, 3 : 937 777, 4 : 163 152, 8 : 169 004 ; `ma_until ≥ fin` sur 208 487 sondages. | Cause : `trace_slave_poll` lit à `PC & ~3` ; la boucle du jeu commence à ≡ 2 mod 4. La version instrumentée compte 51 393 340 entrées, la fenêtre émulée varie légèrement avec la vitesse de l’hôte. |
 | 22/12/2026 · 3b | Essai relax01, sonde sans motif d’opcode, même source | Admissions 1 354 099, pas 5 504 091, refus esclave 400 245, `operands` 45. État à 3 300, .code, NVRAM et 4 captures identiques. | Rejeté comme solution : les cas générés contiennent des chargements et stockages (89fa, 2089, 24d9…), la commutativité maître/esclave n’est pas prouvée. Sert de borne haute (+163 % d’admissions). |
 | 22/12/2026 · 3b | d1ff806, correctif : chargement à la PC esclave, test à PC−2, 5 tests Saturn verts | 560 combinaisons ajoutées en disposition du jeu. Une version admettant aussi la branche BT/S non alignée divergeait : `scu_dsp.cycle_acc` de 1 à 3 cycles face au pas normal sur 31 combinaisons, DSP à l’arrêt ; branche laissée refusée. En jeu (fix01, sans LTO) : admissions 514 573 → 705 239, pas 1 920 165 → 2 645 298, refus esclave → 1 049 150, échéances 86 368 inchangées. État à 3 300, .code et captures identiques. | Conserver. Construction LTO + PGO de d1ff806 (fix02) et de cd89d27 (cd02) superposés, puis séries alternées. |
+| 22/12/2026 · 3b | d1ff806 superposé (fix02), LTO + PGO, train2.sh, états BIOS et HLE à 1 500 | Identiques à slave-pgo/linux (bios.state, hle.state). En jeu à 3 300 : admissions 705 239, pas 2 645 298. | Lot clos côté état. Les séries alternées contre cd02 restent à faire, priorité basse. |
+| 22/12/2026 · R | Audit de la séance 3 : générateur (agent), perf fix02, ICOUNT, HISTF 2700–3290, saturn_frame_audit.py | Le générateur ne traduit aucun code de jeu. L'esclave passe ≈ 84 % de son horloge dans sa boucle FTCSR, exécutée à la pièce. `blk_run` 30,6 %. 13,94 ms par trame, p95 28,92 ms. | Objectif réaffirmé par le propriétaire : recompilation C intégrale. Lots R0 à R5 ci-dessus. |
+| 22/12/2026 · R2 | b395b8e, 5024374 : accueil des runs recompilés, relevé par instruction, tampon WRAM | 5 tests Saturn verts après chaque commit. Aucun run généré encore : l'émetteur est en cours. | Conserver. `sequential` toujours inline quand `SATURN_CODE_HEADER` est défini. |
+| 22/12/2026 · R1 | code00 (5024374 superposé, `-DSATURN_CODE_PROFILE`, sans LTO), fenêtre test.p1 | BIOS : 50 520 PC couverts ; HLE : 42 091. TAS complet BIOS terminé (`rowsA`), HLE en cours (`rowsC`). | Fusionner les quatre relevés avant régénération. Les relevés restent hors du dépôt. |
+| 22/12/2026 · R0 | Parc esclave, non commité, banc `saturn_park_test` (parc contre pas à pas, 24 000 cas) | Six défauts trouvés et corrigés ; dernier correctif non rejoué (interruption). Tests existants verts après les quatre premiers. | Rejouer, inscrire au CMake, commité. Le parc est refusé sans `bus_cache`, comme `trace_slave_poll`. |
 ### Bilan de la première comparaison 3c
 
 Même générateur et même profil maître, aucune trace émise par la sélection
@@ -326,6 +398,66 @@ le dénominateur de la fenêtre. Une partie du travail VDP1 a lieu pendant
 saturn_run. Une mesure GPU horodatée reste nécessaire avant tout déplacement
 du parcours des commandes.
 
+## Audit de la recompilation du 22 décembre 2026 (séance 3)
+
+Lecture du générateur et du runtime à d1ff806, puis mesures sur fix02
+(d1ff806 superposé, LTO + PGO, fenêtre 2700–3 300, unpaced, une passe).
+
+### Générateur (m0recomp)
+
+- La branche Saturn de `recompiler/src/main.cpp` recopie `targets/saturn` et
+  n'écrit que deux fichiers dérivés du jeu. `saturn_native_ops.inc` contient
+  un `SATURN_NATIVE_OP(word)` par opcode observé dont le décodage est
+  séquentiel, sans seuil de fréquence (9 037 entrées pour NiGHTS, table de
+  sauts de 256 Kio). `saturn_blocks.inc` vient de `saturn_blocks.h` : au plus
+  32 traces de 3 à 8 opérations registre, plancher max(10 000, maximum / 16).
+  **Aucun code de jeu n'est traduit en C** et le générateur n'a pas d'émetteur
+  SH‑2. La spécialisation par opcode avait été mesurée à ≈0 (PERF.fr.md).
+- `add_optimise()` n'est jamais appelé pour Saturn : les projets générés par
+  CMake n'ont ni `-march` ni `M0BOY_PGO` par le module commun. La liste de
+  recopie du runtime est codée en dur (un fichier nouveau est oublié).
+- Entrées de couverture disponibles : `coverage.sh2` (13 885 opcodes, sans
+  adresses) et `hot.blocks` (24 221 entrées de bloc du maître, 16 octets
+  chacune, échantillonnées esclave à l'arrêt). Aucune ne donne les octets de
+  chaque instruction exécutée : entrée manquante d'une recompilation intégrale.
+
+### Exécution en jeu
+
+| Mesure (fenêtre 2700–3 300) | Résultat |
+|---|---|
+| `perf`, coût propre | `blk_run` 30,6 %, `step_inner` 14,3 %, `slave_catch_up_run` 6,1 %, `chain` 5,1 %, `native_sequential` 4,5 %, son (DSP, `saturn_snd_tick`, 68k) ≈9 %, VDP1 ≈3 % |
+| Horloge par trame | 478 660 cycles SH‑2 pour chaque CPU |
+| Pas interprétés par trame (`DEEPEEL_SAT_ICOUNT`, trames 2900–2999) | maître 6 319, esclave 107 833 |
+| Histogramme des PC interprétés (`DEEPEEL_SAT_HISTF`, 591 trames) | esclave 72 364 782 pas, dont 27 972 114 à 06005fa0 (TST, BT/S, sortie) et 13 988 046 à 06005fa0 − 16 (MOV.B @FTCSR) ; maître 6 220 068 |
+| Boucle FTCSR de l'esclave (06005f9e) | 58 % des pas interprétés, ≈ 23 700 tours par trame, 16 ou 17 cycles le tour : ≈ 84 % de l'horloge esclave |
+| Traces générées (fix01) | 705 239 admissions pour 51 713 753 entrées de bloc (1,4 %) |
+| Cadence libre (`saturn_frame_audit.py`) | 13,94 ms de simulation, 0,41 ms de présentation, p95 28,92 ms, p99 30,91 ms, p95 double 40,51 ms |
+
+Les compteurs de diagnostic forcent la boucle esclave par `step_inner`. Sans
+eux, `slave_poll_step` exécute les trois instructions à moindre frais, mais
+toujours avec un tick périphérique chacune et un rattrapage après chaque
+instruction du maître. La boucle attend `FTCSR & R1` non nul (R1 porte
+l'adresse de FTCSR, donc le bit 7 de capture, pas le débordement) : le
+maître réveille l'esclave par une écriture MINIT. Le second pôle esclave
+(0600f3a0–0600f990, ≈ 30 M de pas) est du travail réel interprété.
+
+### Diagnostic
+
+1. Le coût dominant vient de l'esclave parqué dans sa boucle de scrutation,
+   exécuté à la pièce bien que son état soit une fonction fermée de l'horloge
+   jusqu'au prochain événement de ses timers.
+2. Le maître s'exécute dans `blk_run` : lecture de l'opcode, table de genre,
+   extraction des champs, `switch`, à chaque instruction. Le C généré ne
+   couvre que les traces courtes.
+3. Son et vidéo pèsent ≈12 % ; ils viennent après les deux CPU.
+
+### Décision
+
+Recompilation C intégrale du code couvert, par PC, avec l'interpréteur pour
+tout ce qui n'est pas couvert ou dont les octets ont changé. Le parc esclave
+en forme fermée est son prérequis : il rend le rattrapage après chaque
+instruction du maître quasi gratuit.
+
 ## Plan par ordre de priorité
 
 ### 1. Réguler les trames longues et mesurer leur cause
@@ -358,29 +490,66 @@ chargement d’état ou second SH‑2. Relire registres, T, données et horloges
 à chaque décision. Ne jamais mémoriser un verdict dépendant des données.
 Cible expérimentale de 5 % de cycles utilisateur en moins à état identique.
 
-### 3. Rendre la recompilation utile avec les deux SH‑2 actifs
+### 3. Recompilation C intégrale (lots R0 à R5)
 
-Dans blk_run, block_sample exige defer. trace_ready le réclame aussi.
-blk_defer_slave le refuse si l’esclave tourne. Le démarrage HLE réparé
-rend cette restriction particulièrement importante. Sur les 24 220 lignes
-de final/coverage/hot.blocks, le seuil de recompiler/src/saturn_blocks.h
-(maximum divisé par 16, plancher de 10 000) vaut 499 994. Cinq lignes passent,
-deux cas C sont émis dans saturn_blocks.inc. Les fréquences fusionnées
-ne donnent pas le taux d’utilisation réel de ces cas.
+Le lot 3 d'origine (rendre les traces admises avec l'esclave actif) est clos :
+en jeu, 1 239 816 des 1 840 757 candidats étaient refusés par le manque
+d'avance esclave avant d1ff806, et le correctif ne couvre que 1,4 % des
+entrées. Les lots ci-dessous le remplacent, dans l'ordre de gain attendu.
 
-1. Échantillonner les entrées de blocs même sans defer, séparément par CPU,
-   en distinguant chargement et partie. Compter instructions éligibles,
-   exécutées en C et motifs de sortie. Mesurer la perturbation du profilage.
-2. Commencer par une boucle esclave FTCSR reconnue, sans écriture partagée.
-   Calculer le prochain instant observable, arrêter avant IRQ, capture FRT,
-   DMA, accès partagé ou échéance du périphérique. Conserver l’ordre du bus,
-   le créneau de délai, les attentes cache et le compteur de pas. Revenir
-   au pas normal dès qu’une borne est incertaine.
-3. Générer du C direct pour les suites registre-registre admises dans cette
-   fenêtre. Classer par instructions dynamiques évitées et taille produite.
-   Comparer 8, 32 et 64 séquences avec LTO + PGO et vérifier les défauts de
-   cache d’instructions. Étendre ensuite aux chargements WRAM prouvés sûrs.
-   Refuser une simple suppression de la garde defer.
+**R0. Parc esclave en forme fermée** (`sh2.c`, `slave_catch_up`). Quand
+l'esclave est dans sa boucle MOV.B @FTCSR,R0 / TST R0,Rj / BT/S −4 /
+ADD #imm,Rk, à l'un des trois PC, avec SR I = 0xF, `FTCSR & Rj` nul et le DSP
+SCU à l'arrêt, son état à l'horloge cible du maître se calcule : un tour vaut
+1 cycle, l'attente MA au test aligné, 1, puis 3 (branche prise et slot), soit
+16 ou 17 cycles dans la disposition du jeu et 14 dans l'autre alignement.
+Seuls Rk, PC, R0, T, `ma_until` et `pending_load` changent ; les timers
+esclave reçoivent la somme en un tick, additive tant que le DSP ne tourne
+pas. Valide jusqu'à l'événement suivant des timers esclave (comparaison FRT,
+débordement, WDT), rigoureusement après la cible ; sinon pas à pas ordinaire,
+toujours exact. Preuve : banc différentiel (parité, phase, cible, échéance
+de timer, changement de FTCSR par MINIT, DMA), état à 3 300 identique.
+
+**R1. Relevé de code.** `SATURN_CODE_PROFILE=fichier` dans l'hôte, compilé
+avec `-DSATURN_CODE_PROFILE` (coût nul sinon) : une ligne par instruction
+exécutée, format `saturn-code-v1`, `hits pc octets(16)` en hexadécimal,
+table de 1 Mio d'entrées (les deux moitiés de WRAM), fusion d'un fichier
+existant. Le relevé parvient au maître dans `blk_run`, `step_body` et à
+l'esclave dans son rattrapage. Hors du dépôt (extraits du jeu).
+
+**R2. Émetteur SH‑2 → C.** `recompiler/src/saturn_code.h`, appelé par la
+branche Saturn de `main.cpp` pour un `--coverage` au format `saturn-code-v1`,
+écrit `runtime/saturn_code.inc`. Un bloc est une suite d'instructions
+couvertes consécutives ; il finit à un transfert de contrôle (branche et son
+slot), à une adresse non couverte, à 64 instructions, hors
+060006b0–0600082c (services HLE). Toute PC couverte est une entrée
+(`switch (entrée)` avec chute) et la garde compare les octets de l'entrée à
+la fin du bloc. Chaque instruction est traduite : palier 1 statique
+(registre, décalages, chargements et stockages WRAM alignés, BT/BF,
+branchements différés et leur slot, comme `blk_run`) ; palier 2, toute autre
+instruction séquentielle par `sequential` à opcode constant (le code même de
+l'interpréteur, plié par le compilateur), RTE, TRAPA, BRAF, BSRF. Le bloc
+rend la main avant tout accès hors WRAM, à l'échéance (vidange puis
+rattrapage esclave), à une branche, à un arrêt, à un stockage recouvrant sa
+suite, sur `closes_wait`. Le répartiteur de `blk_run` consulte une table par
+PC ; `interp_only`, observateurs et sondes ne l'atteignent jamais.
+
+**R3. Banc différentiel.** `tests/saturn_code_test.c` : un programme
+synthétique couvre chaque classe d'instruction ; sa couverture passe par
+l'émetteur au moment de la construction, le test compare `saturn_run` au code
+généré à `saturn_step` pas à pas, états entiers, sur des registres et
+échéances aléatoires, esclave parqué puis actif.
+
+**R4. Campagne recompilée.** Relevés sur le préfixe BIOS et HLE
+(p1500.pads) et la fenêtre (test.p1), fusion, m0recomp reconstruit,
+régénération, LTO + PGO par `train2.sh`, états à 1 500 et 3 300, `.code`,
+captures et PCM, trois séries alternées face à fix02.
+
+**R5. Suites.** Esclave recompilé (même fichier, entrée esclave sélectionné,
+tick par instruction) ; threads : présentation sur un thread propre (sans
+effet sur l'état), génération parallèle, puis DSP si un gain reste ;
+`-march=x86-64-v3` par `add_optimise` pour Saturn ; retrait de la table de
+sauts de 256 Kio si les opcodes natifs ne servent plus.
 
 ### 4. Son, périphériques et vidéo
 
