@@ -2,12 +2,12 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Reprise 2–4** — moteur cd89d27 poussé. Dans /tmp/nights22, comparer p64/{plain,cached}-game.state et les fichiers .code. Analyser device/window.log. Suivre les quatre train2.log de 0d311a4 (train2.sh, linux2). Rejeter train.sh et p64/game.log. Préserver les travaux SNES.
+**Reprise 2–4** — moteur cd89d27 poussé. Dans /tmp/nights22/device, comparer isolated et cache (états, .code et PCM). Vérifier que les fichiers NVRAM sont distincts et initialement absents. Utiliser systématiquement --nvram avec un chemin neuf pour chaque fenêtre, y compris les scripts historiques. Dans /tmp/nights22, suivre les quatre train2.log de 0d311a4. Préserver les travaux SNES.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
-car le profil montrait des millions de décodages inutiles. Le cache et ses
-tests d’invalidation restent à essayer. Pour 3b, seule l’avance existante de
+car le profil montrait des millions de décodages inutiles. Le cache expérimental et ses
+tests d’invalidation sont dans e411524. Il reste désactivé. Pour 3b, seule l’avance existante de
 l’esclave est exploitée. Aucune anticipation de la boucle FTCSR. Les lots
 4 et 5 restent ouverts, y compris TAS complet, PCM et Windows.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
@@ -136,6 +136,8 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 2 | e411524, SATURN_WAIT_CACHE, 5 tests verts | Validation des 12 octets du balayage à chaque consultation. Tests de modification des données, alias, restauration de mémoire, écriture esclave et DMA. | Cache expérimental désactivé par défaut. Mesurer le coût de comparaison. |
 | 22/12/2026 · 2 | e411524, p64/{plain,cached}-{bios,hle}.log, LTO sans PGO, compteurs de traces actifs | Les quatre états à 1 500 sont identiques aux références respectives. Cycles BIOS 49,37 → 47,08 milliards et HLE 57,95 → 55,37. Instructions BIOS 153,32 → 153,52 et HLE 180,45 → 180,83 milliards. | Une passe avec concurrence. Hausse des instructions et baisse des cycles inférieure à 5 %, maintenir le cache désactivé. |
 | 22/12/2026 · 4 | cd89d27, cinq tests verts et python3 tests/test_saturn_frame_audit.py | Compiler avec -DSATURN_DEVICE_PROFILE, activer DEEPEEL_SAT_FRAME_AUDIT=1 et DEEPEEL_SAT_VAUDIT=1. python3 tools/saturn_frame_audit.py --compare-pcm LOG1 LOG2 compare les empreintes des mots stéréo avant mise en file. | Les temps incluent le coût des sondes. Longue si simulation à fin de présentation dépasse 1/59,82 s. Le temps Vulkan mesure les attentes CPU sur les clôtures. |
+| 22/12/2026 · 4 | cd89d27, device/window.log, BIOS sans LTO, simulation à présentation | Sur 599 trames, 151 longues avec 263 commandes VDP1 et 1,90 ms d’attente Vulkan en moyenne contre 77 et 0,19 ms. DSP 0,87 ms, 68k et transfert du contexte 0,47 ms, voix 0,35 ms, mixage 0,10 ms, timers 0,03 ms. | Compilations simultanées. Ne pas prioriser le 68k complet. Les commandes sont comptées par trame, une liste peut en traverser plusieurs. |
+| 22/12/2026 · 2–3 | e411524, p64/plain-game et cached-game | À 3 300, .code et compteurs identiques mais 15 octets différents dans les états. La fenêtre met à jour le .cue.nvram partagé, dont la RTC. | Rejeter cette comparaison. Script play corrigé pour isoler les sauvegardes. Premiers entraînements ref et 8 sur fichier partagé, ne pas conclure sur leur vitesse face à 32 et 64. |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
