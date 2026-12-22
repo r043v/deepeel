@@ -2,8 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**État au 22 décembre 2026** — lot 1 en cours, moteur `9e6e35e`.
-Terminer les comparaisons cad01 puis poursuivre les attentes SH‑2.
+**État au 22 décembre 2026** — lots 1 et 2 en cours. Comparer cad01 et tester la garde esclave.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
@@ -115,6 +114,7 @@ de film. Le test synthétique de fenêtre est autonome.
 |---|---|---|---|
 | 22/12/2026 · 0 | a4633da, audit-jeu | BIOS cadencé 54,02 trames/s. Les 75 % sur bureau restent à reproduire. | Tester le retard borné à une trame avec le même scénario en BIOS et HLE. |
 | 22/12/2026 · 1 | 9e6e35e, cad01-build.sh et audit-jeu/bios-ref-cad01 | Référence a4633da à 53,94 trames/s. TASVideos via tasdb emu 0 --id 3810M confirme BizHawk 2.2.1. | Comparer avec et sans DEEPEEL_SAT_RECOVER=1, option désactivée par défaut. |
+| 22/12/2026 · 2 | 18b7ba2, wait01/linux/bios.log, compilation avec SATURN_WAIT_PROFILE | 5 tests verts, état BIOS identique à 1 500 trames. 24 666 367 appels maître 06004bde, zéro tour évité. 21 958 348 refus esclave 06005fa2 sur branche retardée. | Tester la garde esclave en premier. Analyser cad01 avec `python3 tools/saturn_frame_audit.py LOG...` (test synthétique et série incomplète vérifiés). |
 
 `DEEPEEL_SAT_FRAME_AUDIT=1` écrit sur stderr une ligne `frame_audit` avec
 le numéro de trame, les instants monotones en ns (entrée et sortie de
