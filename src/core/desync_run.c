@@ -51,6 +51,7 @@ static const RefBin REFBINS[] = {
     { "BizHawk 2.5.2", "bizhawk", ".bk2", "d568e2f5f19def6f27eaa33fea997c5ee87f842e28939c8a88bcddd387d3219a" },
     { "Snes9x 1.43", "snes9x", ".smv", SNES9X_SHA },
     { "Snes9x 1.43 v9", "snes9x", ".smv", SNES9X_SHA },
+    { "Snes9x 1.43 improvement7", "snes9x", ".smv", SNES9X_SHA },
 };
 static const char BIZHAWK_LIBSNES_SHA256[] = "43c3058735d6721683aba627b3abce95f6979e30a393d94549d50acbbd62a3d9";
 static const RefBin *refbin(const char *emu) { for (size_t i = 0; i < sizeof REFBINS / sizeof *REFBINS; i++) if (!strcmp(REFBINS[i].emulator, emu)) return &REFBINS[i]; return NULL; }

@@ -118,6 +118,9 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
     } else if (m->observe) m->observe(m, NULL, NULL);
     const int ref_cfg = core_ref_configured();
     DpFlightRec *flight = core_flight_wanted(cfg, ref_cfg) ? core_flight_create(cfg, m, ref_cfg) : NULL;
+    /* the screen is only rendered when something will read it */
+    const int draw = cfg->save_frames != NULL || cfg->watch_every || cfg->tas_summary ||
+                     ref_cfg || flight || getenv("DEEPEEL_SCREEN_OUT") || getenv("DEEPEEL_FLIGHT_DIR");
     if (!flight) dp_dsy_async_start(&writer);   // no live reader (watch, reference feed): the writing runs beside the emulation
     // an HLE boot leaves the machine at the frame the real BIOS would have reached: the movie continues from there
     uint32_t frame = (uint32_t)m->frame(m);
@@ -125,7 +128,7 @@ int core_dsy_movie(DpMachine *m, const DpCoreConfig *cfg) {
         const uint32_t input = cfg->tas_masks32 ? cfg->tas_masks32[frame] : cfg->tas_masks[frame];
         m->set_input(m, input);
         ++frame; pt.frame = frame;
-        if (!m->advance_frame(m, cfg->save_frames != NULL) || m->frame(m) != frame) break;
+        if (!m->advance_frame(m, draw) || m->frame(m) != frame) break;
         if (frame >= first && (frame == last || (frame - first) % stride == 0) &&
             !dp_dsy_capture(&writer, m, frame)) break;
         if (cfg->save_frames) core_save_frame(cfg, m, frame);

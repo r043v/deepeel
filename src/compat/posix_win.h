@@ -21,6 +21,9 @@ int dp_rename(const char *from, const char *to);
 #define dp_mkdir2(p, m) _mkdir(p)
 #define lstat stat
 #define O_CLOEXEC 0
+#ifndef O_DIRECTORY
+#define O_DIRECTORY 0
+#endif
 #define _SC_NPROCESSORS_ONLN 84
 #define _SC_PAGESIZE 30
 #ifndef SIGUSR1

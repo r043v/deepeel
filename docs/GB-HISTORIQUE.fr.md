@@ -2,6 +2,37 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## SNES — Star Ocean : synchronisation du film fuzi2 (21 décembre 2026, 0.609.0)
+
+Le 65C816 lisait le pointeur de `JMP (abs)` ($6C) et `JMP [abs]` ($DC)
+dans le banc programme au lieu du banc 0 ; `JMP (abs,X)` ($7C) reste dans
+le banc programme. Star Ocean aiguille avec `JMP ($001E)` vers une table
+en WRAM, ce qui faisait partir le candidat sur un pointeur ROM à la trame
+2 889 et le laissait sur un écran noir. Corrigé dans l'interpréteur et le
+recompilateur (`m0boy`), avec `cpu_indirect_bank_test`.
+
+Le profil Snes9x 1.43 de Star Ocean reprend aussi `IAPU.OneCycle = 15`,
+le mapping `AlphaROMMap` des banques $40-$7D et le MMC S-DD1 des fenêtres
+$C0-$FF. Le harnais de référence charge le pack pré-décompressé
+`SDD1GFX.IDX/DAT` placé à côté de la ROM (ou `DEEPEEL_SDD1_PACK_DIR`) au
+lieu du chemin à la volée de Snes9x 1.43, qui rend des tuiles corrompues.
+
+Rejeu du film `fuzi2-starocean.smv` (TASVideos 493M, Snes9x 1.43
+improvement7) : les traces d'instructions S-CPU coïncident avec la référence
+aux trames 2 888–2 890, 5 000 et 11 280–11 281 ; l'écran en jeu de la
+trame 11 280 est identique au pixel près (0 pixel divergent au seuil 16/255
+après conversion RGB565), et la partie est jouée jusqu'aux appuis suivant
+la trame 11 271.
+
+La synchronisation complète a ensuite corrigé les délais NMI/IRQ, la phase
+APU après les DMA multi-lignes, les écritures APU et le rendu PPU (Mode 7
+profil Snes9x, color math sur backdrop en mode couleur fixe sans bit half).
+Le harnais de référence capture l'image après le flush complet de la trame
+(`S9xDeinitUpdate`), et non plus au hook de film une ligne trop tôt. Le
+watch visible du film entier se termine sur `TAS movie played to its end
+(407606 frames)` sans divergence d'écran (seuil 5 %) ; le détail et les
+vérifications mémoire ciblées sont dans `docs/platform/snes/SYNC.fr.md`.
+
 ## Saturn — Clockwork Knight, défilement des décors pendant les boss (21 décembre 2026)
 
 Le rendu logiciel et Vulkan de m0boy conserve désormais les huit bits

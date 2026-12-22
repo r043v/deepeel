@@ -347,6 +347,48 @@ static void on_tophuntr_version(const char *sys, const char *line, void *u)
     q->arcade_version = NULL;
 }
 
+/* A few old TASVideos game versions carry no ROM hash in the API (Star Ocean is one).  When the hash matches
+ * nothing, fall back to the ROM title against such hashless version names only, and only when it names one
+ * game: a guessed identity is still never accepted over an ambiguity. */
+typedef struct { char a[128], b[128]; Match *mt; } TitleMatch;
+static void title_norm(const char *s, char *o, size_t cap) {
+    size_t k = 0; int space = 0;
+    for (; *s && k + 1 < cap; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (isalnum(c)) { o[k++] = (char)tolower(c); space = 0; }
+        else if (!space && k) { o[k++] = ' '; space = 1; }
+    }
+    while (k && o[k - 1] == ' ') k--;
+    o[k] = 0;
+}
+static void on_game_title(const char *sys, const char *line, void *u) {
+    TitleMatch *tm = u; char md[64], sh[64], ver[128], disp[128], gid[32]; (void)sys;
+    col_of(line, 0, gid, sizeof gid); col_of(line, 2, md, sizeof md); col_of(line, 3, sh, sizeof sh);
+    if (md[0] || sh[0]) return;   // hashed versions are matched by hash only
+    col_of(line, 6, ver, sizeof ver); col_of(line, 7, disp, sizeof disp);
+    char vn[128], dn[128]; title_norm(ver, vn, sizeof vn); title_norm(disp, dn, sizeof dn);
+    if (!((tm->a[0] && (!strcmp(vn, tm->a) || !strcmp(dn, tm->a))) ||
+          (tm->b[0] && (!strcmp(vn, tm->b) || !strcmp(dn, tm->b))))) return;
+    long g = atol(gid); for (int i = 0; i < tm->mt->n; i++) if (tm->mt->gids[i] == g) return;
+    if (tm->mt->n < 64) tm->mt->gids[tm->mt->n++] = g;
+}
+
+static void match_rom_title(const char *rom, const uint8_t *d, size_t sz, Match *mt) {
+    TitleMatch tm = {{0}, {0}, mt};
+    const char *base = strrchr(rom, '/'); base = base ? base + 1 : rom;
+    char stem[256]; snprintf(stem, sizeof stem, "%s", base);
+    char *dot = strrchr(stem, '.'); if (dot) *dot = 0;
+    char *br = strpbrk(stem, "(["); if (br) *br = 0;
+    title_norm(stem, tm.a, sizeof tm.a);
+    const char *ext = strrchr(rom, '.');
+    if (ext && (!strcasecmp(ext, ".sfc") || !strcasecmp(ext, ".smc") || !strcasecmp(ext, ".swc")) && sz > 0x7fd4) {
+        char internal[22]; memcpy(internal, d + 0x7fc0, 21); internal[21] = 0;
+        title_norm(internal, tm.b, sizeof tm.b);
+    }
+    if (tm.a[0] || tm.b[0]) scan_all("games", on_game_title, &tm);
+    if (mt->n == 1) fprintf(stderr, "ROM title matches unhashed game %ld\n", mt->gids[0]);
+    else if (mt->n > 1) { fprintf(stderr, "ROM title matches %d unhashed games, refusing to guess\n", mt->n); mt->n = 0; }
+}
 static int scan_emu_file(const char *path, EmuQ *q) {
     FILE *f = fopen(path, "rb");
     if (!f) { perror(path); return 0; }
@@ -358,11 +400,19 @@ static int scan_emu_file(const char *path, EmuQ *q) {
     if (!ok) { free(data); return 0; }
     char md[33], sh[41];
     Match mt = match_rom(data, (size_t)size, md, sh);
+    if (!mt.n) match_rom_title(path, data, (size_t)size, &mt);
     free(data);
-    for (int i = 0; i < mt.n; ++i) {
+    /* A published movie and its submission share the same frame count: with no explicit id, prefer the
+     * publication (the API's finalised metadata) and only fall back to submissions when none matches. */
+    int sub_only = q->id && *q->id && q->id[strlen(q->id) - 1] == 'S';
+    if (!sub_only) for (int i = 0; i < mt.n; ++i) {
         char g[32];
         snprintf(g, sizeof g, "%ld", mt.gids[i]);
         scan("pubs", 1, g, on_emu_pub, q);
+    }
+    if (!q->n || sub_only) for (int i = 0; i < mt.n; ++i) {
+        char g[32];
+        snprintf(g, sizeof g, "%ld", mt.gids[i]);
         scan("subs", 2, g, on_emu_sub, q);
     }
     return 1;
@@ -400,6 +450,17 @@ static int cmd_emu(const char *rom, long frames, const char *mid, const char *cu
     if (access(sysf, R_OK)) { fprintf(stderr, "tasdb: no database in %s (run `deepeel tasdb sync` first)\n", root); return 3; }
     EmuQ q = { .frames = frames, .id = mid };
     if (!scan_emu_file(rom, &q)) return 2;
+    /* Some TASVideos game versions have no ROM hash in the API (older
+     * publications and submissions still name their emulator). An explicit
+     * id is an exact claim on that entry when no hash identifies the game. */
+    if (!q.n && mid && *mid) {
+        size_t l = strlen(mid);
+        if (l >= 2 && l <= 9 && (mid[l - 1] == 'M' || mid[l - 1] == 'S')) {
+            char idcol[32]; snprintf(idcol, sizeof idcol, "%.*s", (int)(l - 1), mid);
+            if (mid[l - 1] == 'M') scan("pubs", 0, idcol, on_emu_pub, &q);
+            else scan("subs", 0, idcol, on_emu_sub, &q);
+        }
+    }
     if (!q.n && cue && mid && *mid) {
         q.frames = -1;  // Require the exact publication/submission on alternate tracks.
         cue_emu(cue, &q);
@@ -442,8 +503,11 @@ static int cmd_find(const char *rom, int fetch) {
     if (!mt.n && ng_tophuntr_verify(rom))
         scan("games", 6, "tophuntr.zip (NGM-046)", match_tophuntr_version, &mt);
     fprintf(stderr, "ROM md5 %s sha1 %s\n", md, sh);   // the identity the database knows the ROM under (read by the campaign)
-    if (!mt.n && sz % 1024 == 512) {   /* .smd: 512-byte header, interleaved; not the TASVideos hash */
-        fprintf(stderr, "no match (a 512-byte header suggests an SMD dump: use a plain .bin/.md)\n"); }
+    if (!mt.n) {
+        match_rom_title(rom, d, (size_t)sz, &mt);
+        if (!mt.n && sz % 1024 == 512) {   /* .smd: 512-byte header, interleaved; not the TASVideos hash */
+            fprintf(stderr, "no match (a 512-byte header suggests an SMD dump: use a plain .bin/.md)\n"); }
+    }
     free(d);
     if (!mt.n) { fprintf(stderr, "no TASVideos game has this ROM hash (run `deepeel tasdb sync` first?)\n"); return 1; }
     for (int i = 0; i < mt.n; i++) list_game(mt.gids[i], fetch);

@@ -37,6 +37,8 @@ static const DpIoReg snes_regs[] = {
     {0x4213, 0x4217, "CPU_IO_MATH_RESULT", "system", 1, DP_IMPL_MODELLED},
     {0x4218, 0x421f, "JOYPAD_AUTO", "input", 1, DP_IMPL_MODELLED},
     {0x4300, 0x437f, "DMA_CHANNELS", "dma", 3, DP_IMPL_MODELLED},
+    {0x4800, 0x4801, "SDD1_DMA_ENABLE", "coprocessor", 2, DP_IMPL_MODELLED},
+    {0x4804, 0x4807, "SDD1_MMC", "mapper", 2, DP_IMPL_MODELLED},
 };
 
 static const DpPlatform snes_platform = {
@@ -102,8 +104,10 @@ static int32_t timing_cpu_clock(void) {
 }
 
 static void trace_bus(uint32_t addr, uint8_t value, int write) {
+    int32_t clock = timing_cpu_clock();
+    if (machine.s9x_idle_skip) clock += machine.cpu.s9x_rest_clock;
     dp_timing_write(&timing, (uint32_t)frame(NULL) + 1, machine.scanline, write ? "write" : "read",
-                    timing_cpu_clock(), 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out, "");
+                    clock, 0, addr, -1, value, 0, 0, 0, machine.smp.ports_out, "");
 }
 
 static void observe_bus(void *user, uint32_t addr, uint8_t value, int write) {
@@ -327,7 +331,7 @@ static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n) {
     const snes_cpu_t *cpu = &machine.cpu;
     if (!machine.mdma_prefetched && !cpu->hirom && !cpu->exhirom &&
         !machine.sa1_attached && !machine.fx_attached && !machine.dsp1_attached &&
-        n <= 0x8000u - (addr & 0x7fffu)) {
+        !machine.sdd1_attached && n <= 0x8000u - (addr & 0x7fffu)) {
         const int32_t index = snes_rom_index(addr & 0xffffff);
         if (index >= 0 && n <= cpu->rom_bytes - (uint32_t)index) {
             memcpy(out, cpu->rom + index, n);
@@ -495,7 +499,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     const uint32_t sram_bytes = snes_header_sram_size(snes_header_byte(rom, size, map, 0x18));
     snes_init(rom, size, map, sram_bytes,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
-              snes_header_fx(rom, size, map));
+              snes_header_fx(rom, size, map), snes_header_sdd1(rom, size, map));
     if (bsnes_v087_poweron) snes_power_ram_bsnes087();
     machine.spc_clock_hz = spc_clock_hz;
     /* snes9x keys this game fix on the extended-header ROMId "JG" (0xFFB2 in

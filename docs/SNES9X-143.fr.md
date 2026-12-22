@@ -84,6 +84,7 @@ Snes9x 1.43 cadence le SPC700 en facturant `S9xAPUCycles[op] = len * IAPU.OneCyc
 
 - Par défaut : **`IAPU.OneCycle = 21`** (~1,024 MHz, cadence matérielle).
 - **Patch dédié *Illusion of Gaia* / *Gaia Gensouki*** : lorsque l'en-tête étendu porte `ROMId = "JG"` (`$FFB2` en HiROM / `$7FB2` en LoROM, ou titre `"ILLUSION OF GAIA "` / `"GAIA GENSOUKI 1 "`), `memmap.cpp:3948` abaisse **`IAPU.OneCycle = 13`** (~1,65 MHz, soit ~1,62× plus rapide). Tout le téléversement audio au boot et les handshakes ultérieurs dépendent de ce facteur (`machine.s9x_apu_onecycle = 13` dans `m0boy/targets/snes/runtime/snes.c` et `machine.spc_clock_hz = 21477272 / 13` dans `src/mach/snes_machine.c`).
+- **Patch *Star Ocean* (`ROMId "ARF"`), *Tales of Phantasia* (`"ATV"`), *Terranigma* (`"AQT"`), *Robotrek* (`"E9 "`), etc.** : `memmap.cpp:3952–3996` fixe **`IAPU.OneCycle = 15`**. Avec le facteur 21, le handshake S-SMP du boot de *Star Ocean* retarde la séquence d'environ 11 trames : l'appui A de la trame 222 (New Game) tombe avant l'écran titre et le film diverge. `snes_init` applique 15 pour ces ROMId ; c'est aussi cette valeur qui aligne les trames 71/138/169/222 sur Snes9x.
 
 ### 7.2 Timers SPC700 : mode WIP vs mode continu
 
@@ -507,3 +508,26 @@ jusqu'au bout, y compris pendant une stagnation de la couverture. Les films
 fournissent des checkpoints à la campagne, et les sessions attract
 alimentent la carte et la fenêtre sans en fournir. Fermer la fenêtre
 déclenche la fusion de la couverture et l'écriture du PNG final.
+
+## 15. S-DD1 de *Star Ocean* : pack pré-décompressé
+
+Snes9x 1.43 (`dma.cpp`, `unix/unix.cpp`, `win32/win32.cpp`) gère deux
+chemins S-DD1 :
+
+- **pack pré-décompressé** (`Settings.SDD1Pack = FALSE`) : Snes9x charge
+  `SDD1GFX.IDX` et `SDD1GFX.DAT` depuis le répertoire configuré
+  (`SDD1_pack` / `GUI.StarOceanPack`) ; l'index de 12 octets par entrée
+  porte la clé `((adresse 20 bits) << 4) | banque MMC`, l'offset dans le
+  `.dat` et la longueur. C'est le format attendu par le lecteur d'origine
+  (`unix.cpp:S9xLoadSDD1Data`, `win32.cpp:S9xLoadSDD1Data`).
+- **décompression à la volée** (`Settings.SDD1Pack = TRUE`, `SDD1_DECOMP`) :
+  `SDD1_decompress` relit le flux compressé depuis la ROM au moment du DMA.
+
+Le harnais de référence sans interface (`tools/snes9x_ref/harness.cpp`)
+charge le pack placé à côté de la ROM (ou dans `DEEPEEL_SDD1_PACK_DIR`),
+puis bascule sur `Settings.SDD1Pack = TRUE` en son absence. Avec le pack,
+le rendu de la salle en jeu de *Star Ocean* à la trame 11 280 est identique
+au candidat (0 pixel divergent au seuil 16/255, même ordre d'écran) ; sans
+lui, le chemin à la volée de Snes9x 1.43 produit des tuiles corrompues.
+Le chemin à la volée reste utile pour l'horloge CPU/APU mais ne doit pas
+servir de référence de rendu sur ce jeu.
