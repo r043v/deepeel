@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Reprise 2 et 3** — moteur e411524 poussé. Dans /tmp/nights22, vérifier p64/{plain,cached}-{bios,hle}.log et les états à 1 500. Suivre les quatre train2.log de 0d311a4 (train2.sh, linux2). Rejeter train.sh et p64/game.log. Préserver les travaux SNES.
+**Reprise 2–4** — moteur e411524 poussé. Dans /tmp/nights22, comparer p64/{plain,cached}-game.state et les fichiers .code. Suivre les quatre train2.log de 0d311a4 (train2.sh, linux2). Rejeter train.sh et p64/game.log. Instrumentation périphériques en cours dans les deux dépôts, non commitée. Préserver les travaux SNES.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
@@ -134,6 +134,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 3c | 0d311a4 et 2d8b287, train.sh et p64/game.log | Essai rejeté. --pads attend 8 octets par trame et ne lit que 825 trames du fichier de 6 600 octets. | Repartir sans réutiliser les profils, avec SATURN_PADS, le lecteur de fenêtre sous Xvfb et la limite à 3 300. Contrôler movie frame 3000. |
 | 22/12/2026 · 3a | 2d8b287, p64/window.log, BIOS 2 700–3 299, sans PGO | 51 393 554 entrées, 2 012 733 candidats, 533 247 admissions. 2 029 948 pas directs pour 8 202 838 potentiels. 1 372 983 refus esclave et 106 503 échéances, bilan exact. | La fenêtre de synchronisation reste le frein principal parmi les candidats. Aucune conclusion de débit pendant les builds. |
 | 22/12/2026 · 2 | e411524, SATURN_WAIT_CACHE, 5 tests verts | Validation des 12 octets du balayage à chaque consultation. Tests de modification des données, alias, restauration de mémoire, écriture esclave et DMA. | Cache expérimental désactivé par défaut. Mesurer le coût de comparaison. |
+| 22/12/2026 · 2 | e411524, p64/{plain,cached}-{bios,hle}.log, LTO sans PGO, compteurs de traces actifs | Les quatre états à 1 500 sont identiques aux références respectives. Cycles BIOS 49,37 → 47,08 milliards et HLE 57,95 → 55,37. Instructions BIOS 153,32 → 153,52 et HLE 180,45 → 180,83 milliards. | Une passe avec concurrence. Hausse des instructions et baisse des cycles inférieure à 5 %, maintenir le cache désactivé. |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
