@@ -2,11 +2,9 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**État au 22 décembre 2026** — audit terminé (deepeel `d83decac`).
-Aucune des optimisations ci-dessous n’est encore livrée. Commencer par
-**1, régulation de la fenêtre**, dans `saturn_window_play`. Vérifier les
-changements intervenus depuis l’audit dans les deux dépôts avant de modifier
-le code. Continuer ensuite dans l’ordre des cases ouvertes.
+**État au 22 décembre 2026** — lot 1 en cours, moteur `9e6e35e`.
+Terminer les comparaisons cad01 puis poursuivre les attentes SH‑2.
+Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
 instruction source, en privilégiant le C direct, les opérations natives
@@ -116,6 +114,15 @@ de film. Le test synthétique de fenêtre est autonome.
 | Date et lot | Révision et essai | Résultat et limites | Décision et prochaine action |
 |---|---|---|---|
 | 22/12/2026 · 0 | a4633da, audit-jeu | BIOS cadencé 54,02 trames/s. Les 75 % sur bureau restent à reproduire. | Tester le retard borné à une trame avec le même scénario en BIOS et HLE. |
+| 22/12/2026 · 1 | 9e6e35e, cad01-build.sh et audit-jeu/bios-ref-cad01 | Référence a4633da à 53,94 trames/s. TASVideos via tasdb emu 0 --id 3810M confirme BizHawk 2.2.1. | Comparer avec et sans DEEPEEL_SAT_RECOVER=1, option désactivée par défaut. |
+
+`DEEPEEL_SAT_FRAME_AUDIT=1` écrit sur stderr une ligne `frame_audit` avec
+le numéro de trame, les instants monotones en ns (entrée et sortie de
+saturn_run, lecture des commandes, début et fin de présentation, début et
+fin de temporisation), les octets audio en attente avant ajout, le changement
+de tampon VDP1 et le masque de commandes. Un échange ne garantit pas des
+pixels différents. Le rattrapage conserve une période au maximum et oublie
+le retard après changement de focus ou quatre périodes de retard.
 
 Ajouter une ligne par expérience avec les commandes ou le chemin des relevés,
 la référence, les mesures avant/après, les tests, les écarts éventuels et
