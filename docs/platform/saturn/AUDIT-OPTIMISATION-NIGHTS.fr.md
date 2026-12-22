@@ -2,7 +2,32 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**État au 22 décembre 2026** — 85c469f validé sur préfixe. Profiler les trames 2 700–3 299 dans audit-jeu avec lead01-free, puis classer les blocs.
+**Arrêt demandé le 22 décembre 2026 après la collecte en jeu.**
+Moteur `85c469f` poussé sur `saturn-p7-lto-pgo`, arbre moteur propre.
+Les essais lead01 sont terminés. Aucun build ni profilage à reprendre en vol.
+Conserver les modifications tierces de deepeel, notamment SNES.
+
+**Prochaine action** — lot 3c, examiner le prototype local
+`output/nights/native-20261221/rank01/candidate.diff` avant application.
+Il n’est ni appliqué ni livré. Son application à blanc passe sur 85c469f.
+`rank01/prepare.py` produit le patch et `rank01/rank.cpp` permet d’essayer
+le classement hors moteur. Le prototype classe les séquences admises par
+nombre de pas potentiels divisé par la taille du C émis. Le premier site
+maître en jeu est un chargement GBR, hors du sous-ensemble registre-registre.
+Ne pas confondre le poids théorique des candidats avec les pas réellement
+exécutés en C. Ajouter les compteurs d’éligibilité, d’exécution et de refus
+restants de 3a. Vérifier le test du générateur et les cinq tests Saturn.
+Reconstruire m0recomp, régénérer à part avec final/merged.code et
+audit-jeu/master-lead01.blocks, comparer les plafonds 8, 32 et 64 avec
+le même entraînement incluant le jeu et contrôler les états avant décision.
+Vérifier l’espace disponible (1,4 Gio libres sur le volume du dépôt à l’arrêt).
+
+**Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
+les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
+car le profil montrait des millions de décodages inutiles. Le cache et ses
+tests d’invalidation restent à essayer. Pour 3b, seule l’avance existante de
+l’esclave est exploitée. Aucune anticipation de la boucle FTCSR. Les lots
+4 et 5 restent ouverts, y compris TAS complet, PCM et Windows.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
@@ -120,6 +145,18 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 1–2 | 96560ee, audit-jeu/*-guard01.log, série isolée, ordre rattrapage puis ancienne cadence puis libre | BIOS 53,36 → 59,43 tr/s, HLE 51,17 → 56,75. p95 entrée → présentation suivante 34,99 → 26,94 et 37,50 → 29,67 ms. Files vides 287 → 248 et 133 → 47. Libre 78,84 et 70,65 tr/s, p95 double 35,77 et 38,94 ms. 24 captures conformes à cad01. | Cible HLE et p95 double manqués. Répéter en alternance, tester le bureau réel. blocks01 perd 13 944 échantillons maître, tester blocks02. |
 | 22/12/2026 · 3a | 7aed34a, blocks02/linux, SATURN_BLOCK_PROFILE=fichier SATURN_BLOCK_CPU=master ou slave SATURN_BLOCK_FIRST=1200 SATURN_BLOCK_END=1500 (fin exclue) | 5 tests verts, état BIOS identique à 1 500, sans perte signalée. 23 075 078 entrées maître dont 17 754 563 à 06004bde. 27 504 570 candidats esclave dont 8 685 904 à 06005fa2. Temps utilisateur sur préfixe, sans LTO, 14,23 s sans profil, 14,53 maître, 14,34 esclave. | Une passe. L’esclave est observé avant chaque pas de rattrapage, le maître à l’entrée de blk_run. Mesurer aussi la partie et les sorties. Ne pas fusionner les deux profils. |
 | 22/12/2026 · 3b | 85c469f, lead01, 5 tests verts | 280 combinaisons supplémentaires de test face au pas normal (avance 0–9, cache, échéance, deux traces). États BIOS et HLE identiques à 1 500. | Admettre seulement les traces entièrement couvertes par l’avance déjà acquise, attentes comprises. Aucun report de pas esclave. Mesurer l’utilisation avant toute extension. |
+| 22/12/2026 · 3a | 85c469f, audit-jeu/bios-{none,master,slave}-lead01.log, BIOS libre sans LTO ni PGO | 66,85 → 65,69 ou 64,76 tr/s, une passe par mode. 12 captures identiques à cad01. Aucun rejet de table signalé. | Profils utilisables pour sélectionner les candidats, ne pas comparer le débit à guard01 LTO + PGO. |
+| 22/12/2026 · 3c | Prototype local rank01/game, sans modification moteur | 8, 32 et 64 cas donnent 3 968, 13 222 et 29 592 octets de source C sur master-lead01.blocks. | Essai de génération isolé. Aucune mesure de code machine ni de gain sur ces variantes. |
+
+Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
+`DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
+`SATURN_BLOCK_END=3300`. Laisser SATURN_BLOCK_PROFILE absent pour la référence.
+Pour chaque CPU, fixer SATURN_BLOCK_CPU à master ou slave et SATURN_BLOCK_PROFILE
+à un chemin absolu inédit. Les fichiers `master-lead01.blocks` et
+`slave-lead01.blocks` contiennent respectivement 10 048 et 1 676 lignes de
+données. Le maître entre 34 690 538 fois à 06004bde sur 51 466 548 entrées.
+L’esclave présente 14 252 680 fois chacun des PC 06005f9e, 06005fa0 et
+06005fa2 sur 73 167 966 candidats. Les unités des deux profils diffèrent.
 
 `DEEPEEL_SAT_FRAME_AUDIT=1` écrit sur stderr une ligne `frame_audit` avec
 le numéro de trame, les instants monotones en ns (entrée et sortie de
