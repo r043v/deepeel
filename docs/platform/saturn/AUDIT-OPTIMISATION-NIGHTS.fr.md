@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Reprise 3a–3c** — moteur 2d8b287. Dans /tmp/nights22, lire p64/window.log et les quatre train2.log de 0d311a4 (train2.sh, linux2). Rejeter train.sh et p64/game.log. Vérifier les états. Préserver les travaux SNES.
+**Reprise 2 et 3** — moteur e411524 poussé. Dans /tmp/nights22, vérifier p64/{plain,cached}-{bios,hle}.log et les états à 1 500. Suivre les quatre train2.log de 0d311a4 (train2.sh, linux2). Rejeter train.sh et p64/game.log. Préserver les travaux SNES.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
@@ -132,6 +132,8 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 3c | 0d311a4, générateur et 5 tests verts, final/merged.code et audit-jeu/master-lead01.blocks | Sélection historique vide sur ce profil. SATURN_BLOCK_LIMIT=8, 32 ou 64 produit 3 968, 13 222 ou 29 592 octets. tasdb emu avec le CUE, 0 --id 3810M confirme BizHawk 2.2.1. | Classement facultatif. Entraînement commun avec les deux préfixes et les 3 300 trames synthétiques BIOS. |
 | 22/12/2026 · 3a | 2d8b287, 5 tests verts, dont bilan des refus et cas à quatre pas | Compiler avec -DSATURN_TRACE_PROFILE et régler SATURN_BLOCK_FIRST et SATURN_BLOCK_END sans SATURN_BLOCK_PROFILE pour préserver les boucles liées. La ligne master_traces distingue entrées, candidats, pas potentiels, admissions, pas effectués et six refus. | Les lectures FTCSR liées comptent dans executed. Le C de diagnostic change la taille source et remplace 060063da par 0600d5b6 à 64 cas. Les ensembles 8 et 32 restent identiques. Mesurer séparément. |
 | 22/12/2026 · 3c | 0d311a4 et 2d8b287, train.sh et p64/game.log | Essai rejeté. --pads attend 8 octets par trame et ne lit que 825 trames du fichier de 6 600 octets. | Repartir sans réutiliser les profils, avec SATURN_PADS, le lecteur de fenêtre sous Xvfb et la limite à 3 300. Contrôler movie frame 3000. |
+| 22/12/2026 · 3a | 2d8b287, p64/window.log, BIOS 2 700–3 299, sans PGO | 51 393 554 entrées, 2 012 733 candidats, 533 247 admissions. 2 029 948 pas directs pour 8 202 838 potentiels. 1 372 983 refus esclave et 106 503 échéances, bilan exact. | La fenêtre de synchronisation reste le frein principal parmi les candidats. Aucune conclusion de débit pendant les builds. |
+| 22/12/2026 · 2 | e411524, SATURN_WAIT_CACHE, 5 tests verts | Validation des 12 octets du balayage à chaque consultation. Tests de modification des données, alias, restauration de mémoire, écriture esclave et DMA. | Cache expérimental désactivé par défaut. Mesurer le coût de comparaison. |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
