@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Reprise 3c** — moteur 0d311a4 poussé. Comparaison Linux en cours dans /tmp/nights22, script train.sh, variantes ref, 8, 32, 64. Vérifier les journaux et états avant décision. Ajouter les compteurs de 3a. Préserver les travaux SNES.
+**Reprise 3a–3c** — moteur 2d8b287 poussé. Dans /tmp/nights22, vérifier p64/game.log et les quatre builds Linux de 0d311a4 (train.sh). Comparer les états avant toute décision. Préserver les travaux SNES.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
@@ -130,6 +130,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 3a | 85c469f, audit-jeu/bios-{none,master,slave}-lead01.log, BIOS libre sans LTO ni PGO | 66,85 → 65,69 ou 64,76 tr/s, une passe par mode. 12 captures identiques à cad01. Aucun rejet de table signalé. | Profils utilisables pour sélectionner les candidats, ne pas comparer le débit à guard01 LTO + PGO. |
 | 22/12/2026 · 3c | Prototype local rank01/game, sans modification moteur | 8, 32 et 64 cas donnent 3 968, 13 222 et 29 592 octets de source C sur master-lead01.blocks. | Essai de génération isolé. Aucune mesure de code machine ni de gain sur ces variantes. |
 | 22/12/2026 · 3c | 0d311a4, générateur et 5 tests verts, final/merged.code et audit-jeu/master-lead01.blocks | Sélection historique vide sur ce profil. SATURN_BLOCK_LIMIT=8, 32 ou 64 produit 3 968, 13 222 ou 29 592 octets. tasdb emu avec le CUE, 0 --id 3810M confirme BizHawk 2.2.1. | Classement facultatif. Entraînement commun avec les deux préfixes et les 3 300 trames synthétiques BIOS. |
+| 22/12/2026 · 3a | 2d8b287, 5 tests verts, dont bilan des refus et cas à quatre pas | Compiler avec -DSATURN_TRACE_PROFILE et régler SATURN_BLOCK_FIRST et SATURN_BLOCK_END sans SATURN_BLOCK_PROFILE pour préserver les boucles liées. La ligne master_traces distingue entrées, candidats, pas potentiels, admissions, pas effectués et six refus. | Les lectures FTCSR liées comptent dans executed. Le C de diagnostic change la taille source et remplace 060063da par 0600d5b6 à 64 cas. Les ensembles 8 et 32 restent identiques. Mesurer séparément. |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
