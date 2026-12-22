@@ -428,3 +428,14 @@ et Linux. Pas de rejeu intégral avec ces deux derniers exécutables.
 Sous final/, archives saturn-windows.zip et saturn-source.tar.gz,
 linux/saturn_host et empreintes binaries.sha256. Le source archivé
 inclut le correctif Windows postérieur à la compilation Linux.
+
+### Mesure Linux du 22 décembre, final/bench
+
+Même lecteur final Linux, BIOS US, --mute --pads p1500.pads sans fenêtre.
+Un passage par mode, états binaires identiques à 372 095 467 pas maître.
+Natif 11,972 s et 144 913 968 695 instructions hôte utilisateur.
+--interp seul 14,193 s et 173 751 366 231, les blocs restent actifs.
+--interp avec DEEPEEL_SAT_NOCHAIN=1 et DEEPEEL_SAT_NOBLOCK=1
+16,516 s et 211 653 590 948. Attentes accélérées, 68k et périphériques
+communs. Débit natif ×1,38, instructions hôte −31,5 % face au dernier mode.
+Ces mesures ne représentent ni le rendu en fenêtre ni la campagne de couverture.
