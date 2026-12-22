@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**État au 22 décembre 2026** — collecte 7aed34a livrée. Avance esclave en essai non commité dans lead01, cinq tests verts.
+**État au 22 décembre 2026** — 85c469f validé sur préfixe. Profiler les trames 2 700–3 299 dans audit-jeu avec lead01-free, puis classer les blocs.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
@@ -119,6 +119,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 2 | 96560ee, cad01/linux → guard01/linux avec cad01-build.sh guard01 linux | 5 tests verts, états identiques à 1 500. Instructions hôte BIOS 144,79 → 133,84 milliards, cycles 37,10 → 33,74. HLE 177,23 → 157,01 et 45,64 → 40,02. Une passe, compilation concurrente pendant une partie de la campagne. | Conserver la garde avant décodage. Aucun cache persistant, les lectures restent vivantes. Mesurer en jeu et tester le cache séparément. |
 | 22/12/2026 · 1–2 | 96560ee, audit-jeu/*-guard01.log, série isolée, ordre rattrapage puis ancienne cadence puis libre | BIOS 53,36 → 59,43 tr/s, HLE 51,17 → 56,75. p95 entrée → présentation suivante 34,99 → 26,94 et 37,50 → 29,67 ms. Files vides 287 → 248 et 133 → 47. Libre 78,84 et 70,65 tr/s, p95 double 35,77 et 38,94 ms. 24 captures conformes à cad01. | Cible HLE et p95 double manqués. Répéter en alternance, tester le bureau réel. blocks01 perd 13 944 échantillons maître, tester blocks02. |
 | 22/12/2026 · 3a | 7aed34a, blocks02/linux, SATURN_BLOCK_PROFILE=fichier SATURN_BLOCK_CPU=master ou slave SATURN_BLOCK_FIRST=1200 SATURN_BLOCK_END=1500 (fin exclue) | 5 tests verts, état BIOS identique à 1 500, sans perte signalée. 23 075 078 entrées maître dont 17 754 563 à 06004bde. 27 504 570 candidats esclave dont 8 685 904 à 06005fa2. Temps utilisateur sur préfixe, sans LTO, 14,23 s sans profil, 14,53 maître, 14,34 esclave. | Une passe. L’esclave est observé avant chaque pas de rattrapage, le maître à l’entrée de blk_run. Mesurer aussi la partie et les sorties. Ne pas fusionner les deux profils. |
+| 22/12/2026 · 3b | 85c469f, lead01, 5 tests verts | 280 combinaisons supplémentaires de test face au pas normal (avance 0–9, cache, échéance, deux traces). États BIOS et HLE identiques à 1 500. | Admettre seulement les traces entièrement couvertes par l’avance déjà acquise, attentes comprises. Aucun report de pas esclave. Mesurer l’utilisation avant toute extension. |
 
 `DEEPEEL_SAT_FRAME_AUDIT=1` écrit sur stderr une ligne `frame_audit` avec
 le numéro de trame, les instants monotones en ns (entrée et sortie de
