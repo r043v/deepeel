@@ -2,25 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Arrêt demandé le 22 décembre 2026 après la collecte en jeu.**
-Moteur `85c469f` poussé sur `saturn-p7-lto-pgo`, arbre moteur propre.
-Les essais lead01 sont terminés. Aucun build ni profilage à reprendre en vol.
-Conserver les modifications tierces de deepeel, notamment SNES.
-
-**Prochaine action** — lot 3c, examiner le prototype local
-`output/nights/native-20261221/rank01/candidate.diff` avant application.
-Il n’est ni appliqué ni livré. Son application à blanc passe sur 85c469f.
-`rank01/prepare.py` produit le patch et `rank01/rank.cpp` permet d’essayer
-le classement hors moteur. Le prototype classe les séquences admises par
-nombre de pas potentiels divisé par la taille du C émis. Le premier site
-maître en jeu est un chargement GBR, hors du sous-ensemble registre-registre.
-Ne pas confondre le poids théorique des candidats avec les pas réellement
-exécutés en C. Ajouter les compteurs d’éligibilité, d’exécution et de refus
-restants de 3a. Vérifier le test du générateur et les cinq tests Saturn.
-Reconstruire m0recomp, régénérer à part avec final/merged.code et
-audit-jeu/master-lead01.blocks, comparer les plafonds 8, 32 et 64 avec
-le même entraînement incluant le jeu et contrôler les états avant décision.
-Vérifier l’espace disponible (1,4 Gio libres sur le volume du dépôt à l’arrêt).
+**Reprise 3c** — moteur 0d311a4 poussé. Comparaison Linux en cours dans /tmp/nights22, script train.sh, variantes ref, 8, 32, 64. Vérifier les journaux et états avant décision. Ajouter les compteurs de 3a. Préserver les travaux SNES.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
@@ -147,6 +129,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 3b | 85c469f, lead01, 5 tests verts | 280 combinaisons supplémentaires de test face au pas normal (avance 0–9, cache, échéance, deux traces). États BIOS et HLE identiques à 1 500. | Admettre seulement les traces entièrement couvertes par l’avance déjà acquise, attentes comprises. Aucun report de pas esclave. Mesurer l’utilisation avant toute extension. |
 | 22/12/2026 · 3a | 85c469f, audit-jeu/bios-{none,master,slave}-lead01.log, BIOS libre sans LTO ni PGO | 66,85 → 65,69 ou 64,76 tr/s, une passe par mode. 12 captures identiques à cad01. Aucun rejet de table signalé. | Profils utilisables pour sélectionner les candidats, ne pas comparer le débit à guard01 LTO + PGO. |
 | 22/12/2026 · 3c | Prototype local rank01/game, sans modification moteur | 8, 32 et 64 cas donnent 3 968, 13 222 et 29 592 octets de source C sur master-lead01.blocks. | Essai de génération isolé. Aucune mesure de code machine ni de gain sur ces variantes. |
+| 22/12/2026 · 3c | 0d311a4, générateur et 5 tests verts, final/merged.code et audit-jeu/master-lead01.blocks | Sélection historique vide sur ce profil. SATURN_BLOCK_LIMIT=8, 32 ou 64 produit 3 968, 13 222 ou 29 592 octets. tasdb emu avec le CUE, 0 --id 3810M confirme BizHawk 2.2.1. | Classement facultatif. Entraînement commun avec les deux préfixes et les 3 300 trames synthétiques BIOS. |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
