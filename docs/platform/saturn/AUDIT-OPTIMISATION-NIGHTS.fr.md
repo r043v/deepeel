@@ -3,12 +3,11 @@
 ## Reprise immédiate après effacement du contexte
 
 **Point d’arrêt demandé le 22 décembre 2026.** Première comparaison 3c
-terminée et archivée. Moteur cd89d27 poussé sur saturn-p7-lto-pgo, propre.
+terminée et archivée. Lot 3b poussé dans af8ddab sur saturn-p7-lto-pgo (worktree gpu).
 Aucune tâche de cette campagne en cours. Préserver les travaux tiers de
 deepeel, y compris CMakeLists.txt et le renommage SNES déjà indexé.
 
-**Prochaine action** — ne pas activer le classement. Reprendre 3b sur la
-fenêtre FTCSR, avec repli au pas normal aux bornes incertaines. En jeu,
+**Prochaine action** — ne pas activer le classement. Comparer la fenêtre FTCSR de 3b à cd89d27 sous BIOS et HLE à 1 500 trames, puis recompter les admissions. Avant ce changement en jeu,
 1 372 983 des 1 479 486 refus viennent du manque d’avance esclave.
 Avant de conclure sur la vitesse, refaire trois séries alternées sur
 hôte isolé, sous BIOS puis HLE. Vérifier la dispersion de la référence,
@@ -28,8 +27,7 @@ avant ces essais. Ne pas traiter les reconstructions comme des originaux.
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
 car le profil montrait des millions de décodages inutiles. Le cache expérimental et ses
-tests d’invalidation sont dans e411524. Il reste désactivé. Pour 3b, seule l’avance existante de
-l’esclave est exploitée. Aucune anticipation de la boucle FTCSR. Les lots
+tests d’invalidation sont dans e411524. Il reste désactivé. Pour 3b, le rattrapage des pas privés de l’esclave est regroupé en fin de trace, avant tout accès suivant. Les lots
 4 et 5 restent ouverts, y compris TAS complet, PCM et Windows.
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
@@ -147,6 +145,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 2 | 96560ee, cad01/linux → guard01/linux avec cad01-build.sh guard01 linux | 5 tests verts, états identiques à 1 500. Instructions hôte BIOS 144,79 → 133,84 milliards, cycles 37,10 → 33,74. HLE 177,23 → 157,01 et 45,64 → 40,02. Une passe, compilation concurrente pendant une partie de la campagne. | Conserver la garde avant décodage. Aucun cache persistant, les lectures restent vivantes. Mesurer en jeu et tester le cache séparément. |
 | 22/12/2026 · 1–2 | 96560ee, audit-jeu/*-guard01.log, série isolée, ordre rattrapage puis ancienne cadence puis libre | BIOS 53,36 → 59,43 tr/s, HLE 51,17 → 56,75. p95 entrée → présentation suivante 34,99 → 26,94 et 37,50 → 29,67 ms. Files vides 287 → 248 et 133 → 47. Libre 78,84 et 70,65 tr/s, p95 double 35,77 et 38,94 ms. 24 captures conformes à cad01. | Cible HLE et p95 double manqués. Répéter en alternance, tester le bureau réel. blocks01 perd 13 944 échantillons maître, tester blocks02. |
 | 22/12/2026 · 3a | 7aed34a, blocks02/linux, SATURN_BLOCK_PROFILE=fichier SATURN_BLOCK_CPU=master ou slave SATURN_BLOCK_FIRST=1200 SATURN_BLOCK_END=1500 (fin exclue) | 5 tests verts, état BIOS identique à 1 500, sans perte signalée. 23 075 078 entrées maître dont 17 754 563 à 06004bde. 27 504 570 candidats esclave dont 8 685 904 à 06005fa2. Temps utilisateur sur préfixe, sans LTO, 14,23 s sans profil, 14,53 maître, 14,34 esclave. | Une passe. L’esclave est observé avant chaque pas de rattrapage, le maître à l’entrée de blk_run. Mesurer aussi la partie et les sorties. Ne pas fusionner les deux profils. |
+| 22/12/2026 · 3b | af8ddab, fenêtre FTCSR, 5 tests Saturn verts, 1 120 combinaisons face au pas normal | Au plus 12 cycles manquants, MOV.B aligné, TST ou BT/S avec ADD et attente MA prouvée. Repli si IRQ en attente, DSP actif ou borne incertaine. Mesures en jeu à refaire. |
 | 22/12/2026 · 3b | 85c469f, lead01, 5 tests verts | 280 combinaisons supplémentaires de test face au pas normal (avance 0–9, cache, échéance, deux traces). États BIOS et HLE identiques à 1 500. | Admettre seulement les traces entièrement couvertes par l’avance déjà acquise, attentes comprises. Aucun report de pas esclave. Mesurer l’utilisation avant toute extension. |
 | 22/12/2026 · 3a | 85c469f, audit-jeu/bios-{none,master,slave}-lead01.log, BIOS libre sans LTO ni PGO | 66,85 → 65,69 ou 64,76 tr/s, une passe par mode. 12 captures identiques à cad01. Aucun rejet de table signalé. | Profils utilisables pour sélectionner les candidats, ne pas comparer le débit à guard01 LTO + PGO. |
 | 22/12/2026 · 3c | Prototype local rank01/game, sans modification moteur | 8, 32 et 64 cas donnent 3 968, 13 222 et 29 592 octets de source C sur master-lead01.blocks. | Essai de génération isolé. Aucune mesure de code machine ni de gain sur ces variantes. |
