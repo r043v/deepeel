@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**Reprise 2–4** — moteur cd89d27 poussé. Dans /tmp/nights22/device, comparer isolated et cache (états, .code et PCM). Vérifier que les fichiers NVRAM sont distincts et initialement absents. Utiliser systématiquement --nvram avec un chemin neuf pour chaque fenêtre, y compris les scripts historiques. Dans /tmp/nights22, suivre les quatre train2.log de 0d311a4. Préserver les travaux SNES.
+**Reprise 3c** — moteur cd89d27 poussé. Dans /tmp/nights22, vérifier les états et captures de base1 et eight1 (script measure), puis 32 et 64 après train2.sh. Comparer les quatre linux2/train.code. Pour les mesures de fenêtre, toujours --nvram avec un fichier neuf par essai. Préserver les travaux SNES.
 
 **Travail restant** — 1 reste optionnel (DEEPEEL_SAT_RECOVER=1), faire
 les séries alternées et le bureau réel. Pour 2, la garde a précédé le cache
@@ -138,6 +138,8 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 4 | cd89d27, cinq tests verts et python3 tests/test_saturn_frame_audit.py | Compiler avec -DSATURN_DEVICE_PROFILE, activer DEEPEEL_SAT_FRAME_AUDIT=1 et DEEPEEL_SAT_VAUDIT=1. python3 tools/saturn_frame_audit.py --compare-pcm LOG1 LOG2 compare les empreintes des mots stéréo avant mise en file. | Les temps incluent le coût des sondes. Longue si simulation à fin de présentation dépasse 1/59,82 s. Le temps Vulkan mesure les attentes CPU sur les clôtures. |
 | 22/12/2026 · 4 | cd89d27, device/window.log, BIOS sans LTO, simulation à présentation | Sur 599 trames, 151 longues avec 263 commandes VDP1 et 1,90 ms d’attente Vulkan en moyenne contre 77 et 0,19 ms. DSP 0,87 ms, 68k et transfert du contexte 0,47 ms, voix 0,35 ms, mixage 0,10 ms, timers 0,03 ms. | Compilations simultanées. Ne pas prioriser le 68k complet. Les commandes sont comptées par trame, une liste peut en traverser plusieurs. |
 | 22/12/2026 · 2–3 | e411524, p64/plain-game et cached-game | À 3 300, .code et compteurs identiques mais 15 octets différents dans les états. La fenêtre met à jour le .cue.nvram partagé, dont la RTC. | Rejeter cette comparaison. Script play corrigé pour isoler les sauvegardes. Premiers entraînements ref et 8 sur fichier partagé, ne pas conclure sur leur vitesse face à 32 et 64. |
+| 22/12/2026 · 2 | cd89d27, device/{isolated,cache}, deux NVRAM neuves | États, .code et NVRAM identiques. --compare-pcm --first 1 --last 3300 valide les empreintes des 4 287 216 mots. p64/match avec le cache reproduit aussi exactement plain-game sans cache en repartant de seed2 (RTC 00:23:24). | Écart antérieur reproduit par la sauvegarde. seed2 provient de la reconstruction locale, identique à replay.nvram. Utilisé pour les entraînements 32 et 64. Aucun gain retenu. |
+| 22/12/2026 · 3c | 0d311a4, ref et 8 linux2, états BIOS et HLE à 1 500 conformes | Instructions en milliards 134,18 → 135,37 et 157,36 → 158,87. Section text de size 1 543 116 → 1 548 612 octets. | Contrôler en jeu avant décision. |
 
 Dans `audit-jeu`, script `bash lead01-free bios-NOM` avec
 `DEEPEEL_SAT_FRAME_AUDIT=1`, `SATURN_BLOCK_FIRST=2700`,
