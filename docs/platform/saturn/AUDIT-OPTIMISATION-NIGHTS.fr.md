@@ -2,7 +2,7 @@
 
 ## Reprise immédiate après effacement du contexte
 
-**État au 22 décembre 2026** — garde 96560ee validée sur préfixe. Mesurer guard01 en jeu puis valider la collecte de blocks01.
+**État au 22 décembre 2026** — guard01 mesuré en isolation, collecte blocks02 en validation dans le moteur (non commitée).
 Le cache build de deepeel vise ../m0boy, pas le worktree gpu.
 
 Objectif du propriétaire, réduire fortement les instructions hôte par
@@ -117,6 +117,7 @@ de film. Le test synthétique de fenêtre est autonome.
 | 22/12/2026 · 2 | 18b7ba2, wait01/linux/bios.log, compilation avec SATURN_WAIT_PROFILE | 5 tests verts, état BIOS identique à 1 500 trames. 24 666 367 appels maître 06004bde, zéro tour évité. 21 958 348 refus esclave 06005fa2 sur branche retardée. | Tester la garde esclave en premier. Analyser cad01 avec `python3 tools/saturn_frame_audit.py LOG...` (test synthétique et série incomplète vérifiés). |
 | 22/12/2026 · 1 | 9e6e35e, audit-jeu/{bios,hle}-{old,new}-cad01.log | États BIOS et HLE identiques à 1 500. Captures GPU et logiciel identiques à 2 700 et 3 300. BIOS 53,99 → 51,34 tr/s (trame 2 985 de 1 336 ms entre lecture et présentation, compilation concurrente), HLE 51,35 → 54,13. p95 lecture → présentation suivante 32,44 → 27,21 et 34,97 → 30,97 ms. Files vides 287 → 251 et 139 → 101 sur 599, 299 échanges chacun. | Série perturbée, ne pas activer par défaut. Audio dummy, files vides et délai logiciel ne mesurent ni coupures réelles ni latence écran. |
 | 22/12/2026 · 2 | 96560ee, cad01/linux → guard01/linux avec cad01-build.sh guard01 linux | 5 tests verts, états identiques à 1 500. Instructions hôte BIOS 144,79 → 133,84 milliards, cycles 37,10 → 33,74. HLE 177,23 → 157,01 et 45,64 → 40,02. Une passe, compilation concurrente pendant une partie de la campagne. | Conserver la garde avant décodage. Aucun cache persistant, les lectures restent vivantes. Mesurer en jeu et tester le cache séparément. |
+| 22/12/2026 · 1–2 | 96560ee, audit-jeu/*-guard01.log, série isolée, ordre rattrapage puis ancienne cadence puis libre | BIOS 53,36 → 59,43 tr/s, HLE 51,17 → 56,75. p95 entrée → présentation suivante 34,99 → 26,94 et 37,50 → 29,67 ms. Files vides 287 → 248 et 133 → 47. Libre 78,84 et 70,65 tr/s, p95 double 35,77 et 38,94 ms. 24 captures conformes à cad01. | Cible HLE et p95 double manqués. Répéter en alternance, tester le bureau réel. blocks01 perd 13 944 échantillons maître, tester blocks02. |
 
 `DEEPEEL_SAT_FRAME_AUDIT=1` écrit sur stderr une ligne `frame_audit` avec
 le numéro de trame, les instants monotones en ns (entrée et sortie de
