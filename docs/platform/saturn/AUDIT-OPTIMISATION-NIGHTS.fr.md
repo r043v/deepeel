@@ -4,15 +4,16 @@
 
 ### Relire le film adapté, ou l'adapter (23 décembre 2026)
 
-- **Film valable** : `nights/port/tas/n6.pads` (69 110 trames), HLE, **`SATURN_PORT_PACE=100`**, horloge à 28,6 MHz.
-  Il remplace `n1.pads`, décalé dès la trame 1592 par le répartiteur SCU corrigé. Référence : `out/x1r-hle.tick`.
-- **Mesure** : adaptation 44 639 pas de jeu sur 44 639 ; relecture 69 110 trames, 0 page de jeu différente,
-  1 296 G instructions hôte (sans PGO refait).
-- **Relire** : `replay-film.sh` (`FILM`, `REFT`), avec l'allure 100.
+- **Film valable** : `nights/port/tas/n9c0.pads` (69 110 trames), HLE, **`SATURN_PORT_PACE=100`**, horloge à 28,6 MHz.
+  Référence : `out/n9c0-hle.tick`. Un film est adapté à un code généré précis : `n6.pads` ne vaut que pour `gen-n6`,
+  `n9c0.pads` pour `gen-n8`.
+- **Sauvegarde neuve obligatoire** : effacer le fichier `--nvram` avant chaque relecture. Avec celle d'un essai précédent,
+  les menus changent et le film se décale sans aucun message.
+- **Relire** : `port/replay-n9.sh BINAIRE NOM`, qui compare à la référence. **Livrer** : `livre-n9.sh` (entraînement PGO,
+  Linux, Windows, relecture complète des deux ; l'installation reste manuelle).
 - **Adapter** : `play4.sh` seulement, **avec l'allure 100 aussi** : sans elle, l'adaptation va au bout mais le film
   obtenu ne vaut rien à la relecture. Donné à un film déjà adapté, `play4.sh` le modifie : partir de `3810M.pads`.
-- **Régénérer le C** : `gen.sh DOSSIER` (toutes les couvertures) ; **livrer** : `relivre.sh` (entraînement PGO,
-  construction, relecture complète).
+- **Régénérer le C** : `gen.sh DOSSIER` (toutes les couvertures), puis réadapter le film.
 
 ### DSP du son compilé, 68000 mutualisé, éclaireurs (moteur 3ab5019, 23 décembre 2026)
 
@@ -1082,4 +1083,12 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   `SATURN_PORT_MISS=FICHIER` pour un essai.
 - **Qualité maximale** (`SATURN_QUALITY=max`) : agrandissement du VDP1 réglé sur la charge du GPU, textures filtrées, dernière
   passe le long des contours. Radeon intégrée, 4 001 trames : 38,7 s, entre ×2 et ×4. Détail : `m0boy/targets/saturn/VIDEO.fr.md`.
-  Pas encore dans les exécutables livrés ; redimensionnement et plein écran à essayer.
+- **Grande fenêtre essayée** (1920 × 1080, qualité max) : deux défauts corrigés. La résolution automatique montait à ×7 et
+  divisait la vitesse par quatre ; les images intermédiaires tordaient les faces des objets qui tournent. Mesure sur 4 000 trames,
+  sans limiteur, une autre fenêtre du jeu ouverte : 71 images/s en 1920 × 1080 et 77 en 640 × 480, contre 249 et 330 en SD
+  (la SD a été mesurée avec le binaire précédent).
+- **Piège Windows** : `near` et `far` sont des macros de ses en-têtes, donc interdits comme noms de champ ou de variable.
+- **Livraison du 24 décembre 2026** (moteur m0boy `822098c`, code `gen-n8`, film `n9c0`) : exécutables Linux et Windows (wine)
+  identiques à la référence sur 69 110 trames. Linux, HLE : 1 162,18 G instructions hôte, 463,61 G cycles (machine partagée avec
+  une fenêtre du jeu). Installés en forme `pack` dans `nights/jouer` et `nights/jouer-windows`, qualité max par défaut ;
+  versions précédentes dans `ancien/`. La fenêtre Windows et un vrai Windows restent à essayer.
