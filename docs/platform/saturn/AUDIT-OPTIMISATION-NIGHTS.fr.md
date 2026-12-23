@@ -936,4 +936,13 @@ sauts de 256 Kio si les opcodes natifs ne servent plus.
 - Mesures (600 trames, instructions hôte) : Metal Slug natif −9,2 %, Top Hunter natif −17,6 %.
   Natif = interprété = ancien moteur, trame par trame, sur ces deux jeux avec le BIOS HLE.
 - Non vérifié : vrai BIOS Neo Geo, autres jeux Neo Geo.
-- Suite : étape 4 (test générique compilé contre interprété sur les trois machines), étape 5 (`docs/M68K.fr.md`).
+- Étapes 4 et 5 faites (`1fccb02` dans m0boy) : `tests/m68k_forms*` compare le C compilé à l'interpréteur pour toutes les
+  formes d'instruction (308 700 exécutions par machine), `docs/M68K.fr.md` décrit l'architecture commune. Deux défauts
+  trouvés et corrigés : un MOVEM compilé comptait son temps après ses accès aux périphériques ; les temps DIVU/DIVS du
+  profil Gens de la Mega Drive étaient écrasés par la mutualisation.
+- Revérifié après ces corrections : film NiGHTS entier, six jeux Mega Drive (natif et interprété, 6 000 trames), Top Hunter
+  et Metal Slug, tous identiques.
+- Constructions Game Boy monochromes réparées (`780ef31`) ; `native_chain` de deepeel repasse. `sh2_timing` et
+  `frontier_kernel` échouent comme avec l'ancien moteur : à analyser.
+- Profil de NiGHTS par fil (16 000 trames, sans PGO) : fil principal 68,3 %, fil VDP1 31,7 %. La vitesse dépend donc du
+  fil principal, et le son en fait un quart (`saturn_snd_tick`, 17 % du total). C'est le levier suivant.
