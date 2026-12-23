@@ -94,3 +94,21 @@ Les quatre tests armv4t passent, notamment IRQ Thumb interrompue par FIQ,
 retour imbriqué, banques et vecteurs sur les deux modèles.
 Étape suivante — exécuter les instructions décodées, avec les primitives
 spécialisables par l’émetteur C et un bus séparé de l’état.
+
+## Jalon 5 — exécution commune autonome
+
+m0boy 44a77c5 ajoute armv4t_exec.h et armv4t_bus.h. armv4t_step lit le
+bus, armv4t_run_arm et armv4t_run_thumb acceptent directement les opérandes
+décodés. Les accès conservent l’adresse virtuelle pour les fautes, le bus
+doit aligner la transaction. SWI et coprocesseur sont des callbacks.
+Les cinq tests armv4t passent. test_armv4t_exec compare les deux entrées
+sur une séquence ARM/Thumb et vérifie mémoire, exceptions et retour.
+Sous ASan et UBSan, passage de tous les mots Thumb et de 250 000 mots ARM
+pseudo-aléatoires par modèle. Ce balayage vérifie la sûreté d’exécution,
+pas la justesse de chaque résultat. Les timings, cas imprévisibles et
+différences de transferts non alignés restent à confronter aux oracles.
+Compilation deepeel isolée réussie (archive du dernier commit sans les
+travaux Saturn en cours, changements ARM ajoutés, cible fixtures construite).
+arm_isa et core_gp32 passent, gp32_regs_parity vérifie les 12 bases.
+Prochain jalon — connecter le nouveau CPU au bus GP32 et aux observateurs,
+puis valider les tests historiques. L’ancien CPU est encore actif en GP32.
