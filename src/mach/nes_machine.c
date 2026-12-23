@@ -74,15 +74,16 @@ static void nes_on_read(void *user, unsigned addr, unsigned value) {
 static void nes_on_write(void *user, unsigned addr, unsigned value) {
     NesMachWrap *w = user;
     if (w->obs && w->obs->on_write) w->obs->on_write(w->user, addr, (uint8_t)value);
+    if (addr == 0x4014 && w->obs && w->obs->on_copy) w->obs->on_copy(w->user, (value & 0xFFu) << 8, 256, DP_COPY_GB_OAM);
     if (addr == 0x4012) w->dmc_addr = (uint8_t)value;
     else if (addr == 0x4013) w->dmc_len = (uint8_t)value;
     else if (addr == 0x4015 && (value & 0x10) && w->obs && w->obs->on_copy) {
         uint32_t len = (uint32_t)w->dmc_len * 16u + 1u, base = 0xC000u + (uint32_t)w->dmc_addr * 64u;
         if (base + len > 0x10000u) {   // the sample address wraps from $FFFF to $8000
             uint32_t head = 0x10000u - base;
-            w->obs->on_copy(w->user, base, head, DP_COPY_DMA);
-            w->obs->on_copy(w->user, 0x8000u, len - head, DP_COPY_DMA);
-        } else w->obs->on_copy(w->user, base, len, DP_COPY_DMA);
+            w->obs->on_copy(w->user, base, head, DP_COPY_SAMPLE);
+            w->obs->on_copy(w->user, 0x8000u, len - head, DP_COPY_SAMPLE);
+        } else w->obs->on_copy(w->user, base, len, DP_COPY_SAMPLE);
     }
 }
 static void nes_on_frame(void *user) { ((NesMachWrap *)user)->frames++; }
@@ -111,10 +112,10 @@ static int nes_bank_view(DpMachine *m, unsigned bank) {
 // after a copy), and the 6502 stack page is always valid RAM (no stack cut)
 static int nes_cut_pc(DpMachine *m, uint32_t pc) { (void)m; return pc >= 0x2000 && pc < 0x4020; }
 // shared DP_DEST_* knowledge: $2007 goes to VRAM or the palette by the current
-// PPU address, $4014 is the OAM DMA page, $4011 the DMC direct load
+// PPU address, $4014 is an OAM DMA (reported as a copy), $4011 the DMC direct load
 static uint8_t nes_data_dest(DpMachine *m, uint32_t a) {
     if (a == 0x2007) return dp_nesmach_ppu_v(nes_impl(m)) >= 0x3F00u ? DP_DEST_CRAM : DP_DEST_VRAM;
-    if (a == 0x4014) return DP_DEST_OAM;
+    if (a >= 0x4000 && a < 0x4010) return DP_DEST_MUSIC;
     if (a == 0x4011) return DP_DEST_SAMPLE;
     return DP_DEST_NONE;
 }

@@ -184,13 +184,15 @@ static int sega_cut_sp(DpMachine *m) {
     uint16_t sp = ((SegaMach *)m->impl)->b->cpu()->sp;
     return ((SegaMach *)m->impl)->msx ? sp < 0xE000 : sp < 0xC000;
 }
-// shared DP_DEST_* knowledge: the PSG and the GG's FM are fed music data, the
-// VDP data port ($BE) writes graphics memory (CRAM/vram distinctions need the
-// VDP address register state, which the backend does not expose: VRAM it is)
-static uint8_t sega_data_dest(DpMachine *m, uint32_t a) {
-    (void)m;
-    if (a == 0x7E || a == 0x7F || a == 0xF0 || a == 0xF1) return DP_DEST_MUSIC;
-    if (a == 0xBD || a == 0xBE) return DP_DEST_VRAM;
+// shared DP_DEST_* knowledge: the VDP and the sound chips are behind ports ($7E/$7F and their mirrors on the consoles;
+// $A0/$A1 on MSX, whose PSG also carries the joysticks on registers 14 and 15)
+static uint8_t sega_port_dest(DpMachine *m, uint32_t port) {
+    SegaMach *s = m->impl;
+    const uint8_t a = (uint8_t)port;
+    if ((a & s->b->vdp_port_mask) == s->b->vdp_data_port)
+        return s->b->vdp_target && s->b->vdp_target().space == DP_SEGA_CRAM ? DP_DEST_CRAM : DP_DEST_VRAM;
+    if (s->msx) return a == 0xA1 ? DP_DEST_MUSIC : DP_DEST_NONE;
+    if ((a & 0xC0) == 0x40 || a == 0xF0 || a == 0xF1) return DP_DEST_MUSIC;
     return DP_DEST_NONE;
 }
 
@@ -362,7 +364,7 @@ DpMachine *dp_machine_sega(const void *backend) {
     m->port_control = sega_port_control;
     m->cut_pc = sega_cut_pc;
     m->cut_sp = sega_cut_sp;
-    m->data_dest = sega_data_dest;
+    m->port_dest = sega_port_dest;
     m->poke = sega_poke;
     m->set_input = sega_set_input;
     if (b->frame_count) m->frame = sega_frame;

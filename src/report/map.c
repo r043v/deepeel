@@ -96,12 +96,57 @@ const char *dp_map_class_name(int c) {
     static const char *nm[DP_MAP_COUNT] = { "unknown", "code-natural", "code-forced",
         "code-static", "data-copied", "data-read", "data-static", "table", "padding",
         "inferred-data", "inferred-code", "inferred-padding", "probable-code", "probable-data",
-        "data-musique", "data-sample", "data-palette", "data-vram" };   // a name per class: a NULL here crashed maprender
+        "data-musique", "data-sample", "data-palette", "data-vram", "data-son", "data-texte",
+        "data-sprites", "data-sauvegarde" };   // a name per class: a NULL here crashed maprender
     return c >= 0 && c < DP_MAP_COUNT ? nm[c] : "?";
 }
 
 int dp_map_is_code(int c) { return c == DP_MAP_CODE_NAT || c == DP_MAP_CODE_FORCED || c == DP_MAP_CODE_STATIC || c == DP_MAP_INF_CODE || c == DP_MAP_PROB_CODE; }
-int dp_map_is_data(int c) { return c == DP_MAP_DATA_COPIED || c == DP_MAP_DATA_READ || c == DP_MAP_DATA_STATIC || c == DP_MAP_TABLE || c == DP_MAP_INF_DATA || c == DP_MAP_PROB_DATA || c == DP_MAP_DATA_MUSIC || c == DP_MAP_DATA_SAMPLE || c == DP_MAP_DATA_CRAM || c == DP_MAP_DATA_VRAM; }
+int dp_map_is_data(int c) { return c == DP_MAP_DATA_COPIED || c == DP_MAP_DATA_READ || c == DP_MAP_DATA_STATIC || c == DP_MAP_TABLE || c == DP_MAP_INF_DATA || c == DP_MAP_PROB_DATA || c == DP_MAP_DATA_MUSIC || c == DP_MAP_DATA_SAMPLE || c == DP_MAP_DATA_CRAM || c == DP_MAP_DATA_VRAM || c == DP_MAP_DATA_AUDIO || c == DP_MAP_DATA_TEXT || c == DP_MAP_DATA_OAM || c == DP_MAP_DATA_SAVE; }
+int dp_map_is_inferred(int c) { return c >= DP_MAP_INF_DATA && c <= DP_MAP_PROB_DATA; }
+
+const char *dp_data_type_name(int t) {
+    static const char *const name[DP_DT_COUNT] = { "graphics", "sprites", "palettes", "music", "samples", "sound", "tables", "text",
+        "save", "untyped" };
+    return t >= 0 && t < DP_DT_COUNT ? name[t] : "?";
+}
+int dp_data_type(int c) {
+    switch (c) {
+    case DP_MAP_DATA_VRAM: return DP_DT_GRAPHICS;
+    case DP_MAP_DATA_OAM: return DP_DT_SPRITES;
+    case DP_MAP_DATA_CRAM: return DP_DT_PALETTE;
+    case DP_MAP_DATA_MUSIC: return DP_DT_MUSIC;
+    case DP_MAP_DATA_SAMPLE: return DP_DT_SAMPLES;
+    case DP_MAP_DATA_AUDIO: return DP_DT_AUDIO;
+    case DP_MAP_TABLE: return DP_DT_TABLES;
+    case DP_MAP_DATA_TEXT: return DP_DT_TEXT;
+    case DP_MAP_DATA_SAVE: return DP_DT_SAVE;
+    default: return dp_map_is_data(c) ? DP_DT_UNTYPED : -1;
+    }
+}
+uint64_t dp_data_types_count(const uint64_t cls[DP_MAP_COUNT], uint64_t count[DP_DT_COUNT]) {
+    uint64_t total = 0;
+    memset(count, 0, sizeof(uint64_t) * DP_DT_COUNT);
+    for (int c = 0; c < DP_MAP_COUNT; c++) {
+        const int t = dp_data_type(c);
+        if (t >= 0) { count[t] += cls[c]; total += cls[c]; }
+    }
+    return total;
+}
+void dp_data_types_text(const uint64_t cls[DP_MAP_COUNT], DpBuf *out) {
+    uint64_t count[DP_DT_COUNT], total = dp_data_types_count(cls, count);
+    dp_buf_fmt(out, "data by type (%llu bytes, observed destination):", (unsigned long long)total);
+    for (int t = 0, n = 0; t < DP_DT_COUNT; t++)
+        if (count[t]) dp_buf_fmt(out, "%s %s %llu (%.1f%%)", n++ ? "," : "", dp_data_type_name(t), (unsigned long long)count[t], 100.0 * (double)count[t] / (double)total);
+    dp_buf_str(out, "\n");
+}
+void dp_data_types_json(const uint64_t cls[DP_MAP_COUNT], DpBuf *out) {
+    uint64_t count[DP_DT_COUNT], total = dp_data_types_count(cls, count);
+    for (int t = 0; t < DP_DT_COUNT; t++)
+        dp_buf_fmt(out, "%s\"%s\":{\"bytes\":%llu,\"pct\":%.2f}", t ? "," : "{", dp_data_type_name(t), (unsigned long long)count[t],
+                   total ? 100.0 * (double)count[t] / (double)total : 0.0);
+    dp_buf_str(out, "}");
+}
 
 // what each exploration method first saw, in % of the whole ROM (tas, rng,
 // fork, attract, static+inferred): the per-byte first-seen journal is the
@@ -270,11 +315,9 @@ void dp_map_apply_dest(uint8_t *classes, size_t n, const uint8_t *dest) {
     if (!classes || !dest) return;
     for (size_t i = 0; i < n; i++) {
         if (!dest[i]) continue;
-        int t = dest[i] == DP_DEST_MUSIC ? DP_MAP_DATA_MUSIC
-              : dest[i] == DP_DEST_SAMPLE ? DP_MAP_DATA_SAMPLE
-              : dest[i] == DP_DEST_CRAM ? DP_MAP_DATA_CRAM
-              : dest[i] == DP_DEST_VRAM || dest[i] == DP_DEST_OAM ? DP_MAP_DATA_VRAM : -1;
-        if (t >= 0 && dp_map_is_data(classes[i])) classes[i] = (uint8_t)t;
+        if (!dp_map_is_data(classes[i])) continue;
+        for (int c = DP_MAP_DATA_MUSIC; c < DP_MAP_COUNT; c++)
+            if (dp_map_class_dest(c) == dest[i]) { classes[i] = (uint8_t)c; break; }
     }
 }
 
@@ -371,7 +414,7 @@ uint8_t *dp_map_build(const DpResults *res, DpMapSummary *sum) {
     if (res->map_sticky) {
         for (size_t k = 0; k < n; k++) {
             if (m[k] == DP_MAP_UNKNOWN) { if (res->map_sticky[k]) m[k] = res->map_sticky[k]; }
-            else if (m[k] >= DP_MAP_INF_DATA && m[k] != DP_MAP_PROB_DATA) res->map_sticky[k] = m[k];
+            else if (dp_map_is_inferred(m[k]) && m[k] != DP_MAP_PROB_DATA) res->map_sticky[k] = m[k];
         }
     }
     if (sum) {
@@ -385,7 +428,7 @@ uint8_t *dp_map_build(const DpResults *res, DpMapSummary *sum) {
             else if (c == DP_MAP_PAD || c == DP_MAP_INF_PAD) sum->pad += sum->cls[c];
         }
         for (int c = 0; c < DP_MAP_COUNT; c++)
-            if (c >= DP_MAP_INF_DATA) sum->inferred += sum->cls[c];
+            if (dp_map_is_inferred(c)) sum->inferred += sum->cls[c];
         sum->probable = sum->cls[DP_MAP_PROB_CODE];
         sum->probable_data = sum->cls[DP_MAP_PROB_DATA];
     }
@@ -403,6 +446,7 @@ void dp_map_summary_text(const DpMapSummary *s, DpBuf *out) {
         dp_buf_fmt(out, "  (data includes %.1f%% probable, unproven: byte statistics of this ROM only)\n", s->probable_data * t);
     for (int c = 0; c < DP_MAP_COUNT; c++)
         dp_buf_fmt(out, "    %-17s %8llu  %5.1f%%\n", dp_map_class_name(c), (unsigned long long)s->cls[c], s->cls[c] * t);
+    dp_data_types_text(s->cls, out);
 }
 
 // the last mile: every range nothing could observe or infer, bank by bank
@@ -587,6 +631,10 @@ static const uint8_t map_rgb[DP_MAP_COUNT][3] = {
     { 0xd1, 0x5a, 0x9a }, // data -> sound memory, sample data
     { 0xd1, 0x8a, 0x3a }, // data -> palette/color memory
     { 0x4a, 0xa0, 0x8a }, // data -> graphics memory (tiles, nametables)
+    { 0xb0, 0x4a, 0xb8 }, // data -> sound hardware, music or samples
+    { 0xe6, 0xd8, 0x6a }, // text
+    { 0x1f, 0x7a, 0x74 }, // data -> sprite memory
+    { 0x8a, 0x6a, 0x4a }, // data -> save memory
 };
 
 // accented glyphs: the base lowercase letter (its top two rows are free in
@@ -757,7 +805,7 @@ int dp_map_png_from_evidence(const uint8_t *classes, size_t size, const uint32_t
         if (c == DP_MAP_UNKNOWN) s.unknown++; else s.known++;
         if (dp_map_is_code(c)) s.code++; else if (dp_map_is_data(c)) s.data++;
         else if (c == DP_MAP_PAD || c == DP_MAP_INF_PAD) s.pad++;
-        if (c >= DP_MAP_INF_DATA) s.inferred++;
+        if (dp_map_is_inferred(c)) s.inferred++;
         uint32_t e = played_exec ? played_exec[i] : 0, d = played_data ? played_data[i] : 0;
         heat[i] = e > d ? e : d;
     }
@@ -838,7 +886,7 @@ int dp_map_png_from_saved(const char *text, size_t len, int banks, const char *t
         if (dp_map_is_code(c)) s.code++;
         else if (dp_map_is_data(c)) s.data++;
         else if (c == DP_MAP_PAD || c == DP_MAP_INF_PAD) s.pad++;
-        if (c >= DP_MAP_INF_DATA) s.inferred++;
+        if (dp_map_is_inferred(c)) s.inferred++;
     }
     static const char *keys[] = {"deepeel_heat", "deepeel_cov", "deepeel_rom", "dpFr", "dpTb", "dpCh", "dpIx", "dpMt", "dpFi"};
     DpPngText extra[9]; int count = 0;
@@ -949,7 +997,7 @@ static int map_png_render(uint8_t *m, int banks, const char *title, const DpMapS
         "donnée copiée", "donnée lue", "donnée statique", "table", "padding",
         "donnée inférée", "code inféré", "padding inféré", "code probable (incertain)",
         "donnée probable (incertain)", "donnée musique", "donnée échantillon",
-        "donnée palette", "donnée graphique" };   // one label per class: a NULL here renders as "(null)"
+        "donnée palette", "donnée graphique", "donnée sonore", "texte", "donnée sprites", "donnée de sauvegarde" };   // one label per class: a NULL here renders as "(null)"
     // legend labels and swatches: the classes, then the destinations of copied data
     const char *lname[DP_MAP_COUNT + DP_MAP_KINDS];
     const uint8_t *lcol[DP_MAP_COUNT + DP_MAP_KINDS];

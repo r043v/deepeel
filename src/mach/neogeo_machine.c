@@ -268,9 +268,11 @@ static void event(void *user, const NgEvent *e)
         return;
     }
     if (e->domain == NG_V) {
-        report_rom(d, NG_V, e->offset, DP_ROM_READ);
+        report_rom(d, NG_V, e->offset, DP_ROM_SAMPLE);   // ADPCM: only the sound chip reads it
         return;
     }
+    if (e->device == NG_SOUND && e->kind == NG_READ && e->domain == NG_M)
+        for (unsigned i = 0; i < e->size; ++i) report_rom(d, NG_M, e->offset + i, DP_ROM_SOUND);
     uint32_t a = e->address;
     if (dbg.watchw >= 0 && e->kind == NG_WRITE && e->device == NG_MAIN) {
         const uint32_t w = (uint32_t)dbg.watchw;

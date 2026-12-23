@@ -99,6 +99,15 @@ void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     if (r->closure_jp_entries) fprintf(out, "provenance: %llu jp-hl targets, %llu data bytes static\n", U(r->closure_jp_entries), U(r->prov_data_bytes));
     if (r->closure_jp_tables) fprintf(out, "S4 operand tables of executed JP HL: %llu tables, %llu entries\n", U(r->closure_jp_tables), U(r->closure_jp_entries));
     fprintf(out, "rom bytes: natural %zu, forced %zu (speculative), static-only %zu\n", nat, forced, stat_only);
+    {
+        uint64_t cls[DP_MAP_COUNT];
+        DpBuf types;
+        dp_buf_init(&types);
+        dp_core_typed_classes(r, cls);
+        dp_data_types_text(cls, &types);
+        fwrite(types.p, 1, types.len, out);
+        dp_buf_free(&types);
+    }
     // Gap bracket: every ROM byte not proven by a natural execution gets exactly one cause (priority order),
     // so the leftover is explained instead of only counted.
     {

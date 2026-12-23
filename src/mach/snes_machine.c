@@ -1,4 +1,5 @@
 #include "../core/dpmachine.h"
+#include "../core/coverage.h"
 #include "../core/desync.h"
 #include "../core/domain_map.h"
 #include "../core/select.h"
@@ -744,6 +745,21 @@ static void snes_declare(DpMachine *m, int boundary) {
 }
 #undef SNS_FIELD
 
+// shared DP_DEST_* knowledge: the PPU data ports, the four ports to the sound CPU; a DMA names its
+// B-bus register in the channel word (bus_dma)
+static uint8_t bbus_dest(unsigned reg) {
+    if (reg == 0x18 || reg == 0x19) return DP_DEST_VRAM;
+    if (reg == 0x22) return DP_DEST_CRAM;
+    if (reg == 0x04) return DP_DEST_OAM;
+    return reg >= 0x40 && reg < 0x80 ? DP_DEST_AUDIO : DP_DEST_NONE;
+}
+static uint8_t data_dest(DpMachine *m, uint32_t a) {
+    (void)m;
+    const unsigned bank = a >> 16 & 0x7f;
+    return bank < 0x40 && (a & 0xff00) == 0x2100 ? bbus_dest(a & 0xff) : DP_DEST_NONE;
+}
+static uint8_t copy_dest(DpMachine *m, unsigned channel) { (void)m; return bbus_dest(channel >> 12 & 0xff); }
+
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
                            uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
@@ -756,7 +772,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .pc = pc, .set_pc = set_pc, .invert_condition = invert,
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
-        .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
+        .data_dest = data_dest, .copy_dest = copy_dest, .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
         .history_dump = history_dump, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
     const int map = snes_header_map(rom, size);

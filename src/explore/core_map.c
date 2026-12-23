@@ -28,6 +28,16 @@ uint8_t *dp_core_map_build(const DpCoreResult *r) {
     return m;
 }
 
+// bytes per class once the known destinations have typed the data
+void dp_core_typed_classes(const DpCoreResult *r, uint64_t cls[]) {
+    memset(cls, 0, sizeof *cls * DP_MAP_COUNT);
+    uint8_t *m = dp_core_map_build(r);
+    if (!m) return;
+    dp_map_apply_dest(m, r->rom_size, r->dest);
+    for (size_t i = 0; i < r->rom_size; i++) cls[m[i] < DP_MAP_COUNT ? m[i] : 0]++;
+    free(m);
+}
+
 // --map FILE: PNG when the name ends in .png, else the "map v1" digit text
 int dp_core_write_map(const char *path, const char *id, const char *rom_name, const DpCoreResult *r) {
     if (!path || !path[0]) return 0;
@@ -86,21 +96,22 @@ int dp_core_write_evidence(const char *path, const char *id, const DpCoreResult 
     if (!r->flags) return -1;
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "# deepeel %s evidence v1: start end(inclusive) flags(DP_CORE_*) sources(DP_SRC_*) probable inferred-class\n", id);
+    fprintf(f, "# deepeel %s evidence v1: start end(inclusive) flags(DP_CORE_*) sources(DP_SRC_*) probable inferred-class destination(DP_DEST_*)\n", id);
     size_t start = 0;
-    uint32_t flags = 0, src = 0, prov = 0, inf = 0;
+    uint32_t flags = 0, src = 0, prov = 0, inf = 0, dest = 0;
     for (size_t i = 0; i <= r->rom_size; i++) {
-        uint32_t nf = 0, ns = 0, np = 0, ni = 0;
+        uint32_t nf = 0, ns = 0, np = 0, ni = 0, nd = 0;
         if (i < r->rom_size) {
             nf = r->flags[i];
             ns = r->src_flags ? r->src_flags[i] & 0xFFFFu : 0;
             np = r->prov && r->prov[i];
             ni = r->inferred ? r->inferred[i] : 0;
+            nd = r->dest ? r->dest[i] : 0;
         }
-        if (i && i < r->rom_size && nf == flags && ns == src && np == prov && ni == inf) continue;
-        if (i && (flags | src | prov | inf))
-            fprintf(f, "%zx %zx %02x %04x %u %u\n", start, i - 1, flags, src, prov, inf);
-        start = i; flags = nf; src = ns; prov = np; inf = ni;
+        if (i && i < r->rom_size && nf == flags && ns == src && np == prov && ni == inf && nd == dest) continue;
+        if (i && (flags | src | prov | inf | dest))
+            fprintf(f, "%zx %zx %02x %04x %u %u %u\n", start, i - 1, flags, src, prov, inf, dest);
+        start = i; flags = nf; src = ns; prov = np; inf = ni; dest = nd;
     }
     return fclose(f) ? -1 : 0;
 }
@@ -119,12 +130,16 @@ int dp_core_write_summary(const char *path, const char *id, const DpCoreResult *
     #define U(x) ((unsigned long long)(x))
     fprintf(f, "{\"deepeel\":\"%s\",\"platform\":\"%s\",\"engine\":\"kernel\",\"rom_size\":%zu,\"classes\":{",
             DEEPEEL_VERSION, id, r->rom_size);
-    static const char *const names[DP_MAP_COUNT] = { "unknown", "code-natural", "code-forced", "code-static",
-        "data-copied", "data-read", "data-static", "table", "pad", "inferred-data", "inferred-code",
-        "inferred-pad", "probable-code", "probable-data", "data-musique", "data-sample",
-        "data-palette", "data-vram" };   // one name per class: a NULL here prints "(null)" as a JSON key
-    for (int k = 0; k < DP_MAP_COUNT; k++) fprintf(f, "%s\"%s\":%llu", k ? "," : "", names[k], U(cls[k]));
-    fprintf(f, "},\"swept_only\":%llu,\"known_pct\":%.3f,\"counters\":{\"steps\":%llu,\"paths\":%llu,\"forks\":%llu,"
+    for (int k = 0; k < DP_MAP_COUNT; k++)
+        fprintf(f, "%s\"%s\":%llu", k ? "," : "", k == DP_MAP_PAD ? "pad" : k == DP_MAP_INF_PAD ? "inferred-pad" : dp_map_class_name(k), U(cls[k]));
+    DpBuf types;
+    dp_buf_init(&types);
+    uint64_t typed[DP_MAP_COUNT];
+    dp_core_typed_classes(r, typed);
+    dp_data_types_json(typed, &types);
+    fprintf(f, "},\"data_types\":%.*s", (int)types.len, (const char *)types.p);
+    dp_buf_free(&types);
+    fprintf(f, ",\"swept_only\":%llu,\"known_pct\":%.3f,\"counters\":{\"steps\":%llu,\"paths\":%llu,\"forks\":%llu,"
                "\"saturation\":%llu,\"closure_roots\":%llu,\"closure_capped\":%llu,\"event_probes\":%llu,"
                "\"cells\":%llu,\"compressed_bytes\":%llu,\"copy_bytes\":%llu,\"seed_refused_cap\":%llu,\"cooperative_yields\":%llu,\"state_repeats\":%llu,\"exact_states\":%llu,\"deferred\":%llu,\"pending_dropped\":%llu}",
             U(swept_only), r->rom_size ? 100.0 * (double)(r->rom_size - cls[0]) / (double)r->rom_size : 0.0,

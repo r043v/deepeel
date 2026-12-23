@@ -4,6 +4,7 @@
 
 #include "../explore/results.h"
 #include "../common.h"
+#include "../core/coverage.h"
 
 void dp_report_text(const DpResults *res, const DpConfig *cfg, DpBuf *out);
 void dp_report_json(const DpResults *res, const DpConfig *cfg, DpBuf *out);
@@ -39,7 +40,25 @@ char dp_block_class(const DpResults *res, int bank, int block);
 enum { DP_MAP_UNKNOWN, DP_MAP_CODE_NAT, DP_MAP_CODE_FORCED, DP_MAP_CODE_STATIC,
        DP_MAP_DATA_COPIED, DP_MAP_DATA_READ, DP_MAP_DATA_STATIC, DP_MAP_TABLE, DP_MAP_PAD,
        DP_MAP_INF_DATA, DP_MAP_INF_CODE, DP_MAP_INF_PAD, DP_MAP_PROB_CODE, DP_MAP_PROB_DATA,
-       DP_MAP_DATA_MUSIC, DP_MAP_DATA_SAMPLE, DP_MAP_DATA_CRAM, DP_MAP_DATA_VRAM, DP_MAP_COUNT };
+       DP_MAP_DATA_MUSIC, DP_MAP_DATA_SAMPLE, DP_MAP_DATA_CRAM, DP_MAP_DATA_VRAM,
+       DP_MAP_DATA_AUDIO, DP_MAP_DATA_TEXT, DP_MAP_DATA_OAM, DP_MAP_DATA_SAVE, DP_MAP_COUNT };
+// typed class <-> DP_DEST_* (0: neither)
+static inline uint8_t dp_map_class_dest(int c) {
+    static const uint8_t dest[DP_MAP_COUNT] = {
+        [DP_MAP_DATA_VRAM] = DP_DEST_VRAM, [DP_MAP_DATA_OAM] = DP_DEST_OAM, [DP_MAP_DATA_CRAM] = DP_DEST_CRAM,
+        [DP_MAP_DATA_MUSIC] = DP_DEST_MUSIC, [DP_MAP_DATA_SAMPLE] = DP_DEST_SAMPLE, [DP_MAP_DATA_SAVE] = DP_DEST_SRAM,
+        [DP_MAP_DATA_AUDIO] = DP_DEST_AUDIO, [DP_MAP_DATA_TEXT] = DP_DEST_TEXT };
+    return c >= 0 && c < DP_MAP_COUNT ? dest[c] : 0;
+}
+// the data of a map by what it is, one type per byte
+enum { DP_DT_GRAPHICS, DP_DT_SPRITES, DP_DT_PALETTE, DP_DT_MUSIC, DP_DT_SAMPLES, DP_DT_AUDIO, DP_DT_TABLES, DP_DT_TEXT,
+       DP_DT_SAVE, DP_DT_UNTYPED, DP_DT_COUNT };
+const char *dp_data_type_name(int t);
+int dp_data_type(int map_class);   // DP_DT_* of a DP_MAP_* class, -1 when it is not data
+uint64_t dp_data_types_count(const uint64_t cls[DP_MAP_COUNT], uint64_t count[DP_DT_COUNT]);   // returns the data bytes
+void dp_data_types_text(const uint64_t cls[DP_MAP_COUNT], DpBuf *out);
+void dp_data_types_json(const uint64_t cls[DP_MAP_COUNT], DpBuf *out);   // {"graphics":{"bytes":..,"pct":..},...}
+int dp_map_is_inferred(int c);     // deduced, not observed
 typedef struct DpMapSummary {
     uint64_t total, known, unknown, code, data, pad, inferred, probable, probable_data;
     uint64_t cls[DP_MAP_COUNT];

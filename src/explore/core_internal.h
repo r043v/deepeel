@@ -209,9 +209,26 @@ static inline void snapshot_access(SnapshotEvidence *e, size_t index, uint8_t fl
     }
 }
 
+// Where the bytes in RAM come from, for the data types only: a graphic decompressed to a buffer, then sent to the VRAM,
+// types its ROM bytes.  One per worker, valid for the path being run (a new path starts a new epoch).
+#define ORG_DERIVED 0x80000000u   // computed from that ROM byte, not a copy of it
+#define ORG_READS 64u             // a 68000 movem.l reads 60 bytes before it writes them
+typedef struct { uint32_t src, epoch; } RamOrigin;   // src: ROM index + 1 | ORG_DERIVED, 0 unknown
+typedef struct { uint32_t src, clock; uint8_t val, rom, used; } RecentRead;
+typedef struct {
+    RamOrigin *cell;          // per RAM index
+    uint32_t cells, epoch;
+    const uint8_t *image; size_t image_size;   // the ROM, to refuse an origin the RAM no longer matches
+    RecentRead read[ORG_READS];
+    unsigned head, n;         // ring of the reads not older than ORG_FRESH instructions
+    uint32_t rom_clock;       // last ROM read
+} OriginTrack;
+
 // the machine observers (core_observe.c)
 typedef struct {
     DpMachine *m;
+    OriginTrack *org;     // NULL: data types from direct copies only
+    uint32_t clock;       // instructions run by this worker
     DpCoreResult *r;
     int64_t last_rom;     // ROM index of the oldest unconsumed ROM read (FIFO head), -1 when empty
     uint8_t last_val;     // its value
@@ -257,6 +274,7 @@ static inline uint32_t ckpt_site(DpMachine *m, const DpCoreResult *loc) {
     return k >= 0 && (size_t)k < loc->rom_size ? (uint32_t)k + 1u : 0;
 }
 void run_flush(CopyObs *o);
+void type_streams(DpCoreResult *r);
 void jt_note(CopyObs *o, DpMachine *m);
 void obs_read(void *u, uint32_t addr, uint8_t v);
 void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel);

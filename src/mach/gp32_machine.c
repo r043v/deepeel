@@ -186,7 +186,7 @@ static void bus_access(void *context, const S3c2400Access *a) {
         touch(g, a->offset);
         touch(g, a->offset + a->width - 1);
     } else if (a->kind == S3C2400_LCD_LOAD && g->obs && g->obs->on_copy && a->offset < g->src->app_size) {
-        g->obs->on_copy(g->user, a->address, a->width, DP_COPY_DMA);   // the LCD controller shows image bytes directly
+        g->obs->on_copy(g->user, a->address, a->width, DP_COPY_GB_VRAM);   // the LCD controller shows image bytes directly
     }
 }
 

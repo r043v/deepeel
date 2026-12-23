@@ -36,6 +36,84 @@ static void bus_write_row(uint32_t addr, uint8_t v) {
     if (g_bus_f) fprintf(g_bus_f, "%llu\t0\twrite\t0\t0\t%06x\t0\t%02x\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)g_bus_frame, addr & 0xffffff, v);
 }
 
+// --- data types: where the data read from each ROM byte ends up ---
+#define ORG_FRESH 4u     // a read feeds the writes of the next instructions, not later ones (same bound as `age`)
+#define ORG_STREAM 64u   // a decompressor may work that long on the last bytes of its input
+#define ORG_STREAM_MIN 8
+
+// a proof (a copy of the byte itself) replaces what was deduced; a deduction only fills an untyped byte
+static void type_rom(CopyObs *o, uint32_t src, uint8_t dest, int proof) {
+    const size_t k = (size_t)(src & ~ORG_DERIVED) - 1;
+    if (!dest || !src || k >= o->r->rom_size) return;
+    if ((!proof || dest == DP_DEST_SRAM || dest == DP_DEST_AUDIO) && __atomic_load_n(&o->r->dest[k], __ATOMIC_RELAXED)) return;
+    __atomic_store_n(&o->r->dest[k], dest, __ATOMIC_RELAXED);
+}
+
+// origin of the byte `v` held by RAM cell `ri`
+static uint32_t ram_origin(CopyObs *o, int64_t ri, uint8_t v) {
+    const OriginTrack *t = o->org;
+    uint32_t src = 0;
+    if (ri < 0) return 0;
+    if (t && (uint64_t)ri < t->cells && t->cell[ri].epoch == t->epoch) src = t->cell[ri].src;
+    if (!src && o->m->ram_source) src = o->m->ram_source(o->m, (uint32_t)ri);
+    if (src && !(src & ORG_DERIVED) && t && t->image && src - 1 < t->image_size && t->image[src - 1] != v) return 0;   // rewritten behind the observer
+    return src;
+}
+
+static void note_read(CopyObs *o, uint32_t src, uint8_t v, int rom) {
+    OriginTrack *t = o->org;
+    while (t->n && o->clock - t->read[t->head].clock > ORG_FRESH) { t->head = (t->head + 1) % ORG_READS; t->n--; }
+    if (t->n == ORG_READS) { t->head = (t->head + 1) % ORG_READS; t->n--; }
+    t->read[(t->head + t->n++) % ORG_READS] = (RecentRead){ src, o->clock, v, (uint8_t)rom, 0 };
+    if (rom) t->rom_clock = o->clock;
+}
+
+// The read that fed a write of `v`: the oldest unused ROM byte of that value, then the oldest RAM byte of that value;
+// else the value was computed, from the last ROM byte read, or from the last RAM byte of known origin, or from the
+// stream being decompressed.
+static uint32_t write_origin(CopyObs *o, uint8_t v, int *rom) {
+    OriginTrack *t = o->org;
+    RecentRead *ram = NULL, *last_rom = NULL, *last_ram = NULL;
+    *rom = 0;
+    for (unsigned i = 0; i < t->n; i++) {
+        RecentRead *q = &t->read[(t->head + i) % ORG_READS];
+        if (o->clock - q->clock > ORG_FRESH) continue;
+        if (q->rom) last_rom = q; else if (q->src) last_ram = q;
+        if (q->used || q->val != v) continue;
+        if (q->rom) { q->used = 1; *rom = 1; return q->src; }
+        if (!ram || (!ram->src && q->src)) ram = q;
+    }
+    if (ram) { ram->used = 1; return ram->src; }
+    if (last_rom) return last_rom->src | ORG_DERIVED;
+    if (last_ram) return last_ram->src | ORG_DERIVED;
+    if (o->run_hi - o->run_lo + 1 >= ORG_STREAM_MIN && o->run_hi >= 0 && !o->run_sweep && o->clock - t->rom_clock <= ORG_STREAM)
+        return ((uint32_t)o->run_hi + 1) | ORG_DERIVED;
+    return 0;
+}
+
+static void type_write(CopyObs *o, uint8_t dest, int64_t wi, uint8_t v) {
+    OriginTrack *t = o->org;
+    const int cell = wi >= 0 && (uint64_t)wi < t->cells;
+    if (!dest && !cell) return;
+    int rom;
+    const uint32_t src = write_origin(o, v, &rom);
+    if (cell) t->cell[wi] = (RamOrigin){ src, t->epoch };
+    if (dest && src) type_rom(o, src, dest, rom);
+}
+
+// The bytes of a compressed stream between two bytes of the same type fed the same output.
+void type_streams(DpCoreResult *r) {
+    if (!r->dest || !r->flags) return;
+    for (size_t i = 0; i < r->rom_size; i++) {
+        if (!r->dest[i]) continue;
+        size_t j = i + 1;
+        while (j < r->rom_size && j - i <= ORG_STREAM && !r->dest[j] && (r->flags[j] & DP_CORE_COMPRESSED)) j++;
+        if (j > i + 1 && j < r->rom_size && r->dest[j] == r->dest[i] && (r->flags[i] & r->flags[j] & DP_CORE_COMPRESSED))
+            memset(r->dest + i + 1, r->dest[i], j - i - 1);
+        i = j - 1;
+    }
+}
+
 void obs_read(void *u, uint32_t addr, uint8_t v) {
     CopyObs *o = u;
     if (o->r->reg_plat && !o->forced) {
@@ -44,7 +122,8 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
         if (rs && o->flight) dp_flight_io(o->flight, addr, v, 0, rs);
     }
     int64_t k = o->m->rom_index(o->m, addr);
-    int64_t ri = k < 0 && o->ramread ? ridx(o->m, addr) : -1;
+    int64_t ri = k < 0 && (o->ramread || o->org) ? ridx(o->m, addr) : -1;
+    if (o->org && !o->forced && (k >= 0 || ri >= 0)) note_read(o, k >= 0 ? (uint32_t)k + 1 : ram_origin(o, ri, v), v, k >= 0);
     if (o->snapshot && o->snapshot->lab && !o->forced) {
         IndexLab *lab = o->snapshot->lab;
         if (o->snapshot_reader < 0 || o->run_sweep) lab->active = 0;
@@ -58,7 +137,7 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
         } else if ((size_t)k < o->r->rom_size)
             index_consumer(lab, (size_t)o->snapshot_reader, (size_t)k, o->snapshot->frame);
     }
-    if (ri >= 0 && !o->forced && !o->ramread[ri]) {   // P6: forced paths must not join the semantic cell (same rule as the live bitmap below)
+    if (ri >= 0 && !o->forced && o->ramread && !o->ramread[ri]) {   // P6: forced paths must not join the semantic cell (same rule as the live bitmap below)
         __atomic_store_n(&o->ramread[ri], 1, __ATOMIC_RELAXED);
         __atomic_store_n(&o->ramread[rsize(o->m) + ((uint32_t)ri >> RAMREAD_BLOCK)], 1, __ATOMIC_RELAXED);
         if (o->ctx_epoch) __atomic_fetch_add(o->ctx_epoch, 1, __ATOMIC_RELAXED);   // A2: the semantic cell changed
@@ -139,8 +218,16 @@ void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
     CopyObs *o = u;
     if (o->flight && !o->forced) dp_flight_dma(o->flight, src, len, channel);
     if (o->forced) { o->r->copy_forced += len; return; }
+    const uint8_t dest = o->m->copy_dest ? o->m->copy_dest(o->m, channel) :
+                         channel == DP_COPY_GB_VRAM ? DP_DEST_VRAM : channel == DP_COPY_GB_OAM ? DP_DEST_OAM :
+                         channel == DP_COPY_CRAM ? DP_DEST_CRAM : channel == DP_COPY_SAMPLE ? DP_DEST_SAMPLE : DP_DEST_NONE;
+    const uint8_t *ram = dest && o->org && o->m->ram_view ? o->m->ram_view(o->m) : NULL;
     for (uint32_t i = 0; i < len; i++) {
         int64_t k = o->m->rom_index(o->m, src + i);
+        if (k < 0 && dest && o->org) {   // the buffer a CPU filled from the ROM: its types, not a copy of the ROM by hardware
+            int64_t ri = ridx(o->m, src + i);
+            if (ri >= 0 && (uint64_t)ri < o->org->cells) type_rom(o, ram_origin(o, ri, rbyte(o->m, ram, (uint32_t)ri)), dest, 0);
+        }
         if (k < 0 && o->m->ram_source) {
             int64_t ri = ridx(o->m, src + i);
             uint32_t origin = ri >= 0 ? o->m->ram_source(o->m, (uint32_t)ri) : 0;
@@ -151,14 +238,7 @@ void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel) {
         snapshot_access(o->snapshot, (size_t)k, was);
         if (!(was & DP_CORE_DATA)) o->data_new++;
         __atomic_fetch_or(&o->r->src_flags[k], DP_SRC_COPY, __ATOMIC_RELAXED);
-        if (channel == DP_COPY_GB_VRAM)
-            __atomic_store_n(&o->r->dest[k], DP_DEST_VRAM, __ATOMIC_RELAXED);
-        else if (channel == DP_COPY_GB_OAM)
-            __atomic_store_n(&o->r->dest[k], DP_DEST_OAM, __ATOMIC_RELAXED);
-        else if (channel == DP_COPY_CRAM)
-            __atomic_store_n(&o->r->dest[k], DP_DEST_CRAM, __ATOMIC_RELAXED);
-        else if (channel == DP_COPY_SAMPLE)
-            __atomic_store_n(&o->r->dest[k], DP_DEST_SAMPLE, __ATOMIC_RELAXED);
+        type_rom(o, (uint32_t)k + 1, dest, 1);
         if (!(was & DP_CORE_COPIED)) o->r->copy_bytes++;
     }
 }
@@ -187,8 +267,9 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
         if (access == DP_ROM_VRAM) {
             bits |= DP_CORE_COPIED;
             source |= DP_SRC_COPY;
-            __atomic_store_n(&o->r->dest[index], DP_DEST_VRAM, __ATOMIC_RELAXED);
-        }
+            type_rom(o, index + 1, DP_DEST_VRAM, 1);
+        } else if (access == DP_ROM_SAMPLE) type_rom(o, index + 1, DP_DEST_SAMPLE, 1);
+        else if (access == DP_ROM_SOUND) type_rom(o, index + 1, DP_DEST_AUDIO, 1);
     }
     uint8_t previous = __atomic_load_n(&o->r->flags[index], __ATOMIC_RELAXED);
     if (!o->forced) snapshot_access(o->snapshot, index, previous);
@@ -204,6 +285,7 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
 // CPU port I/O: typed against the registry when the platform's registry is a port table
 void obs_io(void *u, uint16_t port, uint8_t v, int write) {
     CopyObs *o = u;
+    if (write && o->org && !o->forced && o->m->port_dest) type_write(o, o->m->port_dest(o->m, port), -1, v);
     if (o->flight && !o->forced && (!o->r->reg_plat || o->r->reg_plat->port_io)) {
         unsigned slot = (o->r->reg_slot && o->r->reg_plat && o->r->reg_plat->port_io) ? o->r->reg_slot[port] : 0;
         dp_flight_io(o->flight, port, v, write, slot);
@@ -241,6 +323,7 @@ void obs_write(void *u, uint32_t addr, uint8_t v) {
         if (o->fedsrc) __atomic_store_n(&o->fedsrc[wi], 0, __ATOMIC_RELAXED);
         if (o->fedprod) __atomic_store_n(&o->fedprod[wi], 0, __ATOMIC_RELAXED);
     }
+    if (o->org && !o->forced) type_write(o, o->m->data_dest ? o->m->data_dest(o->m, addr) : DP_DEST_NONE, wi, v);
     if (o->last_rom < 0 || o->age > 4) return;
     if (v != o->last_val && o->rq_n > 1) {   // stale reads ahead of the run being copied (a literal-pool load before a loop): resync to the newest contiguous run when it starts with this byte
         unsigned j = o->rq_n - 1;
@@ -251,11 +334,6 @@ void obs_write(void *u, uint32_t addr, uint8_t v) {
         }
     }
     if (wi >= 0 && v != o->last_val && o->fedprod && !o->forced) __atomic_store_n(&o->fedprod[wi], (uint32_t)o->last_rom + 1, __ATOMIC_RELAXED);
-    if (o->m->data_dest) {   // the write's hardware destination types the data the last ROM read fed
-        uint8_t dest = o->m->data_dest(o->m, addr);
-        if (dest && o->last_rom >= 0 && (size_t)o->last_rom < o->r->rom_size)
-            __atomic_store_n(&o->r->dest[o->last_rom], dest, __ATOMIC_RELAXED);
-    }
     if (rik < 0 && v == o->last_val) {
         // Provenance describes the current machine state, including forced
         // paths. Keep it even when speculative copies are excluded from the
