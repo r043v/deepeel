@@ -484,10 +484,33 @@ complet reste bloquée sur saturn_scout_read (voir jalon 2).
 Les tests core_gp32 et gp32_regs_parity passent avec le binaire
 déjà présent, ce qui ne valide pas une nouvelle édition de liens.
 
+## Jalon 23 — retrait de gp32emu des projets PC
+
+Dans m0boy 9f3fc2a, les projets `pc` et `desktop` sans carte de code
+embarquent le même runtime ARMv4T que les projets AOT. Le générateur
+ne récupère plus de sources de gp32emu et ne les modifie plus pendant
+la configuration. Le frontal PC utilise SDL2 et OpenGL. Le projet
+sans fenêtre produit une capture PPM, avec capture WAV facultative
+et limites de pas et de trames indépendantes.
+
+Sur une application synthétique, les deux projets compilent. Le frontal
+SDL2 démarre sous Xvfb et le test sans fenêtre exécute 15 000 pas sans
+exception. Le programme laisse le LCD éteint. Un test séparé de capture
+convertit 100 trames stéréo à 24 kHz en 200 à 48 kHz. La comparaison
+des états AOT et hybrides utilise maintenant le projet `desktop`
+sans couverture comme témoin. Les 11 tests du runtime passent.
+
+Les options historiques M0_GP32_STANDALONE_* de firmware, carte et
+script intégrés ne sont plus disponibles. Le runtime accepte le BIOS
+et la carte en fichiers externes. Le lancement sans BIOS utilise le
+FXE du projet avec la carte montée.
+
 ### Reprise prioritaire
 
-1. Retirer la dépendance gp32emu du projet PC sans carte de couverture.
-2. Continuer la spécialisation des opérations encore génériques sans
-   redécodage dans les pages.
+1. Continuer la spécialisation des opérations encore génériques sans
+   redécodage dans les pages, en commençant par les registres hauts Thumb.
+2. Vérifier la parité des lancements avec BIOS et carte et rétablir
+   l’intégration du firmware et du script de démarrage dans le format
+   autonome du runtime original.
 3. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
    des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
