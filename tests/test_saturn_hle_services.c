@@ -329,10 +329,8 @@ static void test_boot_services(void)
 
     // Published helper services expose real state instead of returning a trivial zero.
     s.state.smem[3] = 0x12;
-    CHECK(call(&s, 0x0000186c, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 2 && DP_SAT_CPU_M(&s.state).r[1] == 'U');
     CHECK(call(&s, 0x00001874, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
     s.state.smpc_rtc[5] = 0x42; s.state.smpc_rtc[6] = 0x31;
-    CHECK(call(&s, 0x000018a8, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
     p16(&s, 0x05f80000, 0x8000); p16(&s, 0x05f80020, 0x0004); p16(&s, 0x05d00000, 0x0003);
     CHECK(call(&s, 0x00001a3c, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu);
     s.state.cdb.status = 3; s.state.cdb.hirq = 0x21; s.state.cdb.fad = 0x1234; s.state.cdb.options = 8;
@@ -408,10 +406,6 @@ static void test_boot_services(void)
     saturn_devices_tick(&s, 10000);
     CHECK(s.state.sound[0x700] == 0 && s.state.sound[0x782] == 1);
     saturn_snd_command(&s, 0);
-    // SYS_EXECDMP ($1A18) never returns: it enters the shell idle state.
-    CHECK(!saturn_hle_shell_entered(&s));
-    DP_SAT_CPU_M(&s.state).pc = 0x00001a18u; DP_SAT_CPU_M(&s.state).pr = 0x06008000u;
-    CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).pc == 0x06000646u && saturn_hle_shell_entered(&s));
     // Reset handler table, video/audio helper, public tables.
     CHECK(call(&s, 0x0600082c, 0, 0, 0) && g32(&s, 0x06000a00) == 0x0600083c && g32(&s, 0x06000a7c) == 0x0600083c);
     p32(&s, 0x05f80000, 0x0000);
@@ -438,6 +432,11 @@ static void test_boot_services(void)
     SaturnHleStats st;
     saturn_hle_stats(&s, &st);
     CHECK(st.service_calls >= 5 && st.unknown_fetches == 0);
+    // SYS_EXECDMP ($186C, vector $0600026C) and $1A18 never return: the shell idles, and the disc
+    // starts again at the next frame.
+    CHECK(!saturn_hle_shell_entered(&s));
+    DP_SAT_CPU_M(&s.state).pc = 0x0000186cu; DP_SAT_CPU_M(&s.state).pr = 0x06008000u;
+    CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).pc == 0x06000646u && saturn_hle_shell_entered(&s));
 }
 
 static void test_sound_synth(void)

@@ -1300,3 +1300,17 @@ Validation par oracle BIOS réel hors dépôt (même jour) :
   domaines identiques (`desync --ranges` : « identical over 30 frame(s) »,
   tailles 123 383 et 366 218 o) ; le hash d'état change avec le nouvel état
   `SaturnScspSound`.
+
+## Rendre la console : `SYS_EXECDMP` (23 décembre 2026)
+
+- Le vecteur `[$0600026C]` (ROM `$186C`) est `SYS_EXECDMP` : le programme rend la console au lecteur et l'appel ne
+  revient pas. L'ancienne lecture de `$186C` (« langue / zone ») était fausse ; elle est retirée.
+- `$18A8` (démarrer le disque) fait la même chose si le disque est un disque Saturn, sinon il rend -1.
+  `$1A18` (lecteur) se comporte comme `SYS_EXECDMP`.
+- **Avec un disque Saturn**, le HLE relance ce disque : remise à zéro complète de la machine, puis chargement.
+  Restent les sauvegardes, les réglages, l'horloge, les manettes et la RAM de cartouche. **Sans disque Saturn**, il attend.
+- **RAM effacée** : le vrai BIOS US l'efface à l'allumage (motif `$A7` posé avant le démarrage, plus rien ensuite).
+  Son comportement exact à travers `SYS_EXECDMP` n'est **pas mesuré** : l'essai artificiel plantait le BIOS.
+  Sega Rally reste noir si la RAM haute n'est pas effacée.
+- **Essai** (moteur interprété, saut forcé au vecteur à la trame 1800, puis 1800 trames) : Clockwork Knight, NiGHTS,
+  Sega Rally et Bomberman retrouvent la scène d'avant la relance. Aucun appel spontané n'a été observé.

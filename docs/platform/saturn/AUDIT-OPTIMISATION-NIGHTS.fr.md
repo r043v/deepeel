@@ -4,14 +4,13 @@
 
 ### Relire le film adapté, ou l'adapter (23 décembre 2026)
 
-- **Film valable** : `nights/port/tas/n1.pads` (69 126 trames), HLE, **allure 100**, horloge à 28,6 MHz.
-  Référence de comparaison : `out/n1r-hle.tick`, une simple relecture.
-- **Relire** : `./replay.sh BINAIRE NOM [TRAMES]`. Environ 25 s pour 9 700 trames ; attend « FILM IDENTIQUE ».
-- **Adapter** : `play4.sh` seulement. Il pose `SATURN_TICK_PADS`, donc essaie d'autres manettes. Donné à un film
-  déjà adapté, il le modifie : écart à la trame 9535 le 23 décembre, pris un moment pour une régression du moteur.
-  Le reconnaître : même l'ancien binaire diverge, et le journal contient des lignes `ticks:`.
-- **Ne pas comparer à `n1-hle.tick`** octet pour octet : c'est la passe d'adaptation, dont trois octets d'en-tête
-  (offsets 4, 5 et 8) diffèrent. La page du jeu y est la même.
+- **Film valable** : `nights/port/tas/n6.pads` (69 110 trames), HLE, **`SATURN_PORT_PACE=100`**, horloge à 28,6 MHz.
+  Il remplace `n1.pads`, décalé dès la trame 1592 par le répartiteur SCU corrigé. Référence : `out/x1r-hle.tick`.
+- **Mesure** : adaptation 44 639 pas de jeu sur 44 639 ; relecture 69 110 trames, 0 page de jeu différente,
+  1 296 G instructions hôte (sans PGO refait).
+- **Relire** : `replay-film.sh` (`FILM`, `REFT`), avec l'allure 100.
+- **Adapter** : `play4.sh` seulement, **avec l'allure 100 aussi** : sans elle, l'adaptation va au bout mais le film
+  obtenu ne vaut rien à la relecture. Donné à un film déjà adapté, `play4.sh` le modifie : partir de `3810M.pads`.
 - **Régénérer le C** : `gen.sh DOSSIER` (toutes les couvertures) ; **livrer** : `relivre.sh` (entraînement PGO,
   construction, relecture complète).
 
