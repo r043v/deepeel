@@ -452,10 +452,8 @@ la même limite de file RAM que les nouvelles fourches : les états excédentair
 sont transférés vers le stockage temporaire sur disque. Si ce stockage est
 indisponible, ils restent en RAM ; la sauvegarde de fin de run est encore
 nécessaire pour les conserver après l'arrêt.
-L'option `--frontier-lz4` compresse les états de `frontier.bin` pour réduire
-l'espace nécessaire à la sauvegarde. La reprise et `frontier stats` lisent
-aussi les sauvegardes brutes existantes. La reprise d'une sauvegarde compressée
-conserve ce format.
+Les états de `frontier.bin` sont compressés (LZ4) par défaut ; `--frontier-raw`
+les écrit bruts. La reprise et `frontier stats` lisent les deux formats.
 Le noyau signale ce repli en RAM ; une erreur de lecture du stockage différé
 interrompt l'exploration et renvoie un échec au lieu d'annoncer un épuisement.
 Les graines d'entrée passent elles aussi par cette limite ; leur statut de

@@ -129,7 +129,7 @@ static void usage(void) {
             "    --jobs N|auto        parallel workers sharing one frontier\n"
             "    --unbounded          lift every cap (forks, queue, spool, paths, steps, memory): only exhaustion or SIGINT stops\n"
             "    --state-dir D        persist the frontier/spool/coverage; --resume continues it\n"
-            "    --frontier-lz4       compress saved frontier records\n"
+            "    --frontier-raw       save the frontier records uncompressed (LZ4 is the default)\n"
             "    --cov-transfer ROM COV   replay another revision's coverage as seeds where the instruction windows match byte for byte\n"
             "    --cov-hits COV      seed the heat from a coverage file's hit counts (the max wins)\n"
             "    --entry bank:addr    extra seed (repeatable);  --seed-banks  seed every bank\n"
@@ -648,7 +648,7 @@ static int cmd_explore(int argc, char **argv) {
                     fprintf(stderr, "deepeel: bizstate len=%d rc=%d\n", (int)len, rc);
                     free(unb);
                     if (rc) {
-                        fprintf(stderr, "deepeel: --tas: %s: the recording core's savestate layout is not loadable (gbl_bizstate_load refused, rc %d)\n", gt.source);
+                        fprintf(stderr, "deepeel: --tas: %s: the recording core's savestate layout is not loadable (gbl_bizstate_load refused, rc %d)\n", gt.source, rc);
                         dp_tas_free(&gt); km->close(km);
                         dp_results_free(&res); dp_cart_free(cart);
                         return 1;

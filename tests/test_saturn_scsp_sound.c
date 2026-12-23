@@ -45,12 +45,19 @@ static void fill_const(Saturn *s, uint32_t at, unsigned samples, uint16_t value)
         put16be(s->state.sound, at + i * 2u, value);
 }
 
+/* The 32 slots advanced by one sample. */
+static void sound_sample(Saturn *s)
+{
+    static int16_t out[32][SATURN_SOUND_BLOCK];
+    saturn_scsp_sound_render(s, out, 1);
+}
+
 /* Samples until slot 0 is in an envelope state, limit when it never is. */
 static unsigned samples_until(Saturn *s, unsigned state, unsigned limit)
 {
     unsigned n = 0;
     while (n < limit && s->state.scsp_snd.slot[0].eg_state != state) {
-        saturn_scsp_sound_sample(s);
+        sound_sample(s);
         n++;
     }
     return n;
@@ -73,7 +80,7 @@ static void test_eg_times(void)
         saturn_scsp_sound_key_on(&s, 0);
         const double up = samples_until(&s, SCSP_EG_DECAY1, 1000000) / 44.1;
         CHECK(up > want[i].attack * 0.97 && up < want[i].attack * 1.03);
-        saturn_scsp_sound_sample(&s);
+        sound_sample(&s);
         saturn_scsp_sound_key_off(&s, 0);
         const double down = samples_until(&s, SCSP_EG_STOP, 1000000) / 44.1;
         CHECK(down > want[i].decay * 0.99 && down < want[i].decay * 1.01);
@@ -129,7 +136,7 @@ static void test_adsr_tl(void)
           s.state.scsp_snd.slot[0].eg_atten == 0x3ff);
 
     /* AR 31 without scaling is rate 62: an immediate attack */
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY1 &&
           s.state.scsp_snd.slot[0].eg_atten == 0 && s.state.scsp_snd.slot[0].sample == 0x4000);
 
@@ -137,7 +144,7 @@ static void test_adsr_tl(void)
     CHECK(samples_until(&s, SCSP_EG_DECAY2, 1000) == 40);
     CHECK(s.state.scsp_snd.slot[0].eg_atten == 256 && s.state.scsp_snd.slot[0].sample == 0x0400);
     for (unsigned i = 0; i < 100; i++)
-        saturn_scsp_sound_sample(&s);     /* D2R=0 sustains the DL level */
+        sound_sample(&s);     /* D2R=0 sustains the DL level */
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY2 &&
           s.state.scsp_snd.slot[0].eg_atten == 256 && s.state.scsp_snd.slot[0].sample == 0x0400);
 
@@ -157,7 +164,7 @@ static void test_adsr_tl(void)
     sl[10] = 0x3c; sl[11] = 0x1f;          /* KRS=15, DL=0, RR=31 */
     saturn_scsp_sound_key_on(&s, 0);
     for (unsigned i = 0; i < 12; i++)
-        saturn_scsp_sound_sample(&s);
+        sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY2 &&
           s.state.scsp_snd.slot[0].sample == 0x2000);
 
@@ -168,7 +175,7 @@ static void test_adsr_tl(void)
     sl[8] = 0x07; sl[9] = 0x38;            /* EGHOLD=1, AR=24 */
     sl[10] = 0x3d; sl[11] = 0x1f;
     saturn_scsp_sound_key_on(&s, 0);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_ATTACK && s.state.scsp_snd.slot[0].sample == 0x4000);
     const unsigned held = 1 + samples_until(&s, SCSP_EG_DECAY1, 1000);
     CHECK(held >= 128 && held <= 135);
@@ -189,9 +196,9 @@ static void fm_case(unsigned mdl, unsigned mdx, unsigned mdy, int16_t expect0, i
     fm[0x0f] = (uint8_t)w14;
     saturn_scsp_sound_key_on(&s, 1);
     saturn_scsp_sound_key_on(&s, 2);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[2].sample == expect0);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[2].sample == expect1);
 }
 
@@ -214,9 +221,9 @@ static void test_noise_zero(void)
     sl[1] = 0xa0;                          /* SSCTL 1 (noise) + loop mode 1 */
     sl[0x0c] = 0x01;                       /* SDIR bypass */
     saturn_scsp_sound_key_on(&s, 3);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     const int16_t a = s.state.scsp_snd.slot[3].sample;
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     const int16_t b = s.state.scsp_snd.slot[3].sample;
     CHECK(a != 0 && b != 0 && a != b);
 
@@ -225,13 +232,13 @@ static void test_noise_zero(void)
     s.state.snd.slot_on = 0;
     sl[0] = 0x09; sl[1] = 0x20;            /* SSCTL = 2 */
     saturn_scsp_sound_key_on(&s, 3);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[3].sample == 0);
     memset(&s.state.scsp_snd, 0, sizeof s.state.scsp_snd);
     s.state.snd.slot_on = 0;
     sl[0] = 0x09; sl[1] = 0xa0;            /* SSCTL = 3 */
     saturn_scsp_sound_key_on(&s, 3);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[3].sample == 0);
 }
 
@@ -247,7 +254,7 @@ static void test_fractional_eg_interpolation(void)
     sl[8] = 0x00; sl[9] = 0x01;            /* D1R=0, AR=1 */
     sl[10] = 0x3c; sl[11] = 0x1f;          /* KRS=15, DL=0, RR=31 */
     saturn_scsp_sound_key_on(&s, 0);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_ATTACK &&
           s.state.scsp_snd.slot[0].eg_atten == 1022 &&
           s.state.scsp_snd.slot[0].eg_frac == 64236);
@@ -264,9 +271,9 @@ static void test_fractional_eg_interpolation(void)
     sl = s.state.scsp;
     sl[0x10] = 0x02; sl[0x11] = 0x00;     /* FNS 512 (bits 9..8 = 2) */
     saturn_scsp_sound_key_on(&s, 0);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].sample == 0x0000);
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].sample == 0x1800);
 }
 
@@ -281,7 +288,7 @@ static void test_lfo(void)
     sl[10] = 0x3c; sl[11] = 0x1f;          /* KRS=15, DL=0, RR=31 */
     saturn_scsp_sound_key_on(&s, 0);
     for (unsigned i = 0; i < 12; i++)
-        saturn_scsp_sound_sample(&s);
+        sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY2 &&
           s.state.scsp_snd.slot[0].sample == 0x4000);
 
@@ -289,14 +296,14 @@ static void test_lfo(void)
        0x4000 with 255/1023 attenuation maps to 0x0410. */
     sl[0x12] = 0x00; sl[0x13] = 0x0f;      /* LFORE=0, LFOF=0, ALFOWS=1, ALFOS=7 */
     s.state.scsp_snd.slot[0].lfo_phase = 0x80000000u;
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].lfo_am == 255 &&
           s.state.scsp_snd.slot[0].sample == 0x0410);
 
     /* LFORE=1 holds the phase at zero and selects the 0 dB half. */
     sl[0x12] = 0x80; sl[0x13] = 0x0f;
     s.state.scsp_snd.slot[0].lfo_phase = 0x12345678u;
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].lfo_phase == 0 &&
           s.state.scsp_snd.slot[0].lfo_am == 0 &&
           s.state.scsp_snd.slot[0].sample == 0x4000);
@@ -309,12 +316,12 @@ static void test_lfo(void)
     sl[0x12] = 0x01; sl[0x13] = 0xe0;      /* PLFOWS=1, PLFOS=7, ALFOS=0 */
     saturn_scsp_sound_key_on(&s, 0);
     s.state.scsp_snd.slot[0].lfo_phase = 0;
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].lfo_pm == 127 &&
           s.state.snd.slot_pos[0] == 1359);
     s.state.scsp_snd.slot[0].lfo_phase = 0x80000000u;
     s.state.snd.slot_pos[0] = 0;
-    saturn_scsp_sound_sample(&s);
+    sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].lfo_pm == -128 &&
           s.state.snd.slot_pos[0] == 685);
 }

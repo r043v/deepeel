@@ -222,9 +222,8 @@ profil 0 sauf demande explicite.
 |---|---|---|
 | branche conditionnelle prise | BT/BF : 3 (Ymir), 4 (Yabause) ; BT/S/BF/S : 2 (Ymir) + slot | notre core : 3/1 pour BT/BF, 3/2 pour BT/S/BF/S (slot inclus) |
 | créneau de délai | toutes les branches différées exécutent le slot dans le même pas | oui, et un slot non-séquentiel lève `SLOT_ILLEGAL` |
-| `MUL.L` | 2 (Yabause) à 3 (Ymir) | 3 |
-| `DMULS.L`/`DMULU.L` | 2 | 2 |
-| `MAC.W`/`MAC.L` | 3 (Yabause) ou 1 + 2 accès (Ymir) | 1 + 2 accès |
+| `MUL.L`, `DMULS.L`, `DMULU.L` | 2 (Yabause) à 3 (Ymir) | attente du multiplieur simulée (Saturnus) : 3 pour un `MUL.L` isolé, plus s’il est encore occupé |
+| `MAC.W`/`MAC.L` | 3 (Yabause), 1 + 2 accès (Ymir), 2 + 2 accès (Saturnus) | 2 + 2 accès |
 | `TAS.B` | 4 (Yabause), 4 + accès (Ymir) | 4 + accès |
 | `TRAPA` | 8 (Yabause), 5 + 3 accès (Ymir) | **5 + 3 accès** (empilements + lecture du vecteur) |
 | `RTE` | 4 (Yabause), 2 + 2 accès (Ymir) | **3 + 2 accès** (2 + slot + accès, aligné sur Ymir) |
@@ -238,11 +237,12 @@ Arbitrages retenus (et vérifiés par `tests/test_sh2_timing.c`) :
 1. `TRAPA` : base **5 états** (Ymir) plus les trois accès ; Yabause facture 8
    tout compris et ne facture pas les accès, ce que le profil 3 reproduit par
    un surcoût de 7.
-2. `MUL.L` : **3 états** (Ymir ; le manuel donne 2-4) ; le profil Yabause
+2. `MUL.L` : **3 états** isolé (le manuel donne 2-4). Le profil matériel n’a plus de coût fixe : il tient
+   l’occupation du multiplieur, comme Saturnus ; le profil Yabause
    applique 2 et le profil Saturnus 1 + bus.
 3. `RTE` : **2 états + slot + 2 accès** ; Ymir facture 2 + 2 accès et exécute
    le slot comme une instruction séparée, donc le total est identique.
-4. `MAC.W/L` : **1 état + 2 accès** (Ymir et Saturnus) ; Yabause facture 3 sans
+4. `MAC.W/L` : **2 états + 2 accès** (Saturnus ; Ymir : 1 + 2 accès) ; Yabause facture 3 sans
    accès, écart de convention assumé (son profil facture 3 états et les accès
    du core, il n'est donc pas identique au bus près).
 

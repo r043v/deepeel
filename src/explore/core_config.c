@@ -44,7 +44,8 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--cov-transfer") && i + 2 < argc) { c->cov_transfer_rom = argv[i + 1]; c->cov_transfer_cov = argv[i + 2]; return 3; }
     if (!strcmp(a, "--cov-hits") && i + 1 < argc) { c->cov_hits_path = argv[i + 1]; return 2; }
     if (!strcmp(a, "--queue-max") && i + 1 < argc) { c->queue_max = (size_t)strtoull(argv[i + 1], NULL, 0); c->queue_auto = 0; return 2; }
-    if (!strcmp(a, "--frontier-lz4")) { c->frontier_lz4 = 1; return 1; }
+    if (!strcmp(a, "--frontier-lz4")) { c->frontier_raw = 0; return 1; }   // the default since 0.611.1
+    if (!strcmp(a, "--frontier-raw")) { c->frontier_raw = 1; return 1; }
     if (!strcmp(a, "--no-closure")) { c->no_closure = 1; return 1; }
     if (!strcmp(a, "--no-infer")) { c->no_infer = 1; return 1; }
     if (!strcmp(a, "--no-proj")) { c->no_proj = 1; return 1; }

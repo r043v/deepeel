@@ -66,7 +66,6 @@ typedef struct {
     int hold;   // the queue of large states is full: no fork until it has room (atomic, queue_hold)
     size_t qbytes, qbudget;   // bytes of the states in the queue, and their limit (0: the count limit alone)
     int spool_fd, spool_write_failed, spool_read_failed, checkpoint_failed; uint64_t spool_n, spool_head, spool_total, picks; uint32_t spool_rs; uint64_t *spool_off; size_t spool_offcap; uint64_t spool_end;   // disk overflow: FIFO of zlib-compressed records, spool_off[i] = file offset of record i
-    int frontier_lz4;  // Preserve the saved format when resuming a compressed frontier.
     unsigned allowed;          // adaptive mode: workers with index < allowed may take work (atomic)
     unsigned wmin, wmax;
     DpCoreResult *out;

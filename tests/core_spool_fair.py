@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="deepeel-spool-fair-") as tmp:
     state = root / "state"
     report = root / "result.json"
     command = [exe, "z80", "explore", "sms", str(rom)] if sega else [exe, "explore", str(rom)]
-    base = command + ["--unbounded", "--state-dir", str(state),
+    base = command + ["--unbounded", "--frontier-raw", "--state-dir", str(state),
             "--jobs", "1", "--queue-max", "1", "--max-steps", "8",
             "--no-sessions", "--attract-frames", "0",
             "--no-exact-state", "--no-nonsense", "--no-closure", "--summary", str(report)]

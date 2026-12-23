@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < 12; i++) entries[i] = 0x100 + i;
     b->init(rom, rn, NULL, 1);
     dp_core_config_default(&cfg);
-    cfg.state_dir = state_dir; cfg.max_total = 1; cfg.queue_max = 1;
+    cfg.state_dir = state_dir; cfg.max_total = 1; cfg.queue_max = 1; cfg.frontier_raw = 1;
     cfg.no_sessions = 1; cfg.attract_frames = 0; cfg.no_novelty_order = 1;
     cfg.seeds = entries; cfg.n_seeds = 12;
     int saved_stdin = dup(STDIN_FILENO);
@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
     dp_core_result_free(&r);
     b->init(rom, rn, NULL, 1);
     m->set_pc(m, 0x200);  // the only new instruction cannot recreate source 0
-    cfg.resume = 1; cfg.seeds = NULL; cfg.n_seeds = 0; cfg.frontier_lz4 = 1;
+    cfg.resume = 1; cfg.seeds = NULL; cfg.n_seeds = 0; cfg.frontier_raw = 0;   // a raw file resumes, the next one is compressed
     CHECK(dp_core_explore(m, rn, &cfg, &r));
     CHECK(r.resumed >= 12 && r.spooled >= r.resumed - 1);
     CHECK(r.saved > 0);
@@ -151,7 +151,6 @@ int main(int argc, char **argv) {
     char coverage_path[512]; snprintf(coverage_path, sizeof coverage_path, "%s/coverage.bin", state_dir);
     CHECK(truncate(coverage_path, (off_t)(8 + rn)) == 0);
     b->init(rom, rn, NULL, 1);
-    cfg.frontier_lz4 = 0;  // Resuming a compressed frontier keeps its format.
     CHECK(dp_core_explore(m, rn, &cfg, &r));
     CHECK(r.resumed == compressed_count && r.flags[0] & DP_CORE_NATURAL);
     f = fopen(first_frontier, "rb");

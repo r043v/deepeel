@@ -104,7 +104,7 @@ typedef struct DpCoreConfig {
     unsigned bank_fork_cap;    // B7: bank forks made per site visit (0: unbounded)
     unsigned probe_ctx_cap;    // B1: contexts one probe site is armed under (1: the historical once-per-site)
     const char *state_dir;     // --state-dir: pending forked states are saved to <dir>/frontier.bin at exit
-    int frontier_lz4;          // --frontier-lz4: persist pending states in compressed records
+    int frontier_raw;          // --frontier-raw: persist pending states uncompressed (LZ4 records by default)
     int resume;                // --resume: states saved there by a previous run are queued first
     const char *cov_hits_path; // --cov-hits: a coverage v1 file whose per-line hits seed the heat (the max wins; the report then shows the played usage of that campaign)
     const char *cov_transfer_rom, *cov_transfer_cov;   // --cov-transfer ROM COV: another revision's (or this one's own) coverage replayed as forced-path seeds where the four-byte instruction windows match byte for byte

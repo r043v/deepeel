@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="deepeel-unbounded-") as directory:
     for name, command, extra in cases:
         summary = pathlib.Path(directory) / (name + ".json")
         # No explicit state directory: the CLI should choose <summary>.state.
-        cmd = [exe, *command, "--core", "--unbounded", *extra,
+        cmd = [exe, *command, "--core", "--unbounded", "--frontier-raw", *extra,
                "--no-sessions", "--no-solve", "--attract-frames", "0", "--visits-per-pc", "1",
                "--max-total", "1", "--max-time", "1", "--summary", str(summary)]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

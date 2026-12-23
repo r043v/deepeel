@@ -1064,3 +1064,5 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 - **BIOS compilé par `m0recomp`** (`SATURN_BIOS=IMAGE`) : essayé sur Jackycar, 3 000 trames, BIOS US. Au second tour,
   24 391 instructions interprétées contre 163 millions, 41,0 G instructions hôte contre 125,6, image identique. `m0recomp`
   refusait les `.found.code` contenant des lignes du DSP sonore : corrigé, avec une ligne de ce genre dans le test.
+- **Film complet avec le binaire Windows** (`Nights.exe` livré, sous wine, HLE, allure 100) : 69 110 trames identiques à la
+  référence du binaire Linux de la même livraison. Un vrai Windows reste à essayer.

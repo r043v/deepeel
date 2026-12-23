@@ -365,7 +365,6 @@ int frontier_load(Shared *sh, const char *path, DpCoreResult *out) {
         return 0;
     }
     if (fclose(f) != 0) { perror("deepeel: closing kernel frontier"); return 0; }
-    sh->frontier_lz4 = compressed;
     return 1;
 }
 
@@ -403,7 +402,7 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
     if (fd < 0) { perror("deepeel: cannot create kernel frontier"); return 0; }
     FILE *f = fdopen(fd, "wb");
     if (!f) { close(fd); unlink(temp); return 0; }
-    int compressed = (sh->cfg->frontier_lz4 || sh->frontier_lz4) && sh->sbytes <= LZ4_MAX_INPUT_SIZE;
+    int compressed = !sh->cfg->frontier_raw && sh->sbytes <= LZ4_MAX_INPUT_SIZE;
     int capacity = compressed ? LZ4_compressBound((int)sh->sbytes) : 0;
     uint8_t *buffer = compressed ? malloc((size_t)capacity) : NULL;
     uint32_t hd[3] = { compressed ? 0x32524644u : 0x31524644u, (uint32_t)sh->sbytes, (uint32_t)count };

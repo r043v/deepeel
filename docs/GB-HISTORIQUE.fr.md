@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Frontière compressée par défaut (0.611.1, 23 décembre 2026)
+
+`frontier.bin` est écrit en LZ4 ; `--frontier-raw` garde l'ancien format, toujours relu, et `--frontier-lz4` reste
+accepté. Sur la fixture `fix_irq.gb` arrêtée à 20 000 pas : 16,5 Mo contre 2,1 Go, exploration et sauvegarde en 3,7 s
+contre plus de 85 s sur le disque de travail. `frontier_kernel` échouait par dépassement du temps, il passe.
+`sh2_timing` attendait un coût fixe des multiplications, remplacé depuis par l'occupation simulée du multiplieur : test et
+`docs/platform/saturn/cpu/SH2.md` mis à jour. Le refus d'un état de film BizHawk affiche maintenant son vrai code d'erreur.
+
 ## GP32 — exécution ARMv4T (23 décembre 2026)
 
 L’exploration GP32 exécute désormais les instructions ARM et Thumb avec

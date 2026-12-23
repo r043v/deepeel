@@ -32,8 +32,10 @@ int main(void)
     if (profile > 3) { printf("FAIL: unknown profile %u\n", profile); return 1; }
     // Expected values per profile: hardware/0 and Ymir/2 agree on these operations,
     // Saturnus/1 charges one state plus bus, Yabause/3 its explicit per-opcode totals.
-    static const unsigned mul_extra[4]  = { 2, 0, 2, 1 };
-    static const unsigned dmul_extra[4] = { 1, 0, 1, 1 };
+    static const unsigned mul_extra[4]  = { 0, 0, 2, 1 };   // hardware/0: charged by the multiplier pipeline, see the step below
+    static const unsigned mul_step[4]   = { 2, 0, 2, 1 };
+    static const unsigned mac_extra[4]  = { 1, 1, 0, 0 };
+    static const unsigned dmul_extra[4] = { 0, 0, 1, 1 };
     static const unsigned tas_extra[4]  = { 3, 0, 3, 3 };
     static const unsigned trapa_extra[4]= { 4, 0, 4, 7 };
     static const unsigned rte_extra[4]  = { 0, 0, 0, 1 };
@@ -54,9 +56,9 @@ int main(void)
     expect_extra(0x401B, tas_extra[profile], "TAS.B");
     expect_extra(0xC300, trapa_extra[profile], "TRAPA");
     expect_extra(0x002B, rte_extra[profile], "RTE");
-    // The two MAC forms cost one state plus their two reads, in every profile.
-    expect_extra(0x000F, 0, "MAC.L");
-    expect_extra(0x400F, 0, "MAC.W");
+    // The two MAC forms: one state plus their two reads, and one more state in the hardware and Saturnus profiles.
+    expect_extra(0x000F, mac_extra[profile], "MAC.L");
+    expect_extra(0x400F, mac_extra[profile], "MAC.W");
 
     expect_branch(0x8900, 1, bt_taken[profile], "BT taken");
     expect_branch(0x8900, 0, bt_not[profile], "BT not taken");
@@ -86,9 +88,9 @@ int main(void)
         if (!saturn_step(s)) { puts("FAIL: step did not run"); fail = 1; break; }
         d[i] = s->state.cycles + s->owed - before;
     }
-    if (d[1] - d[0] != mul_extra[profile]) {
+    if (d[1] - d[0] != mul_step[profile]) {
         printf("FAIL: MUL.L step costs %llu more than NOP, expected %u\n",
-               (unsigned long long)(d[1] - d[0]), mul_extra[profile]);
+               (unsigned long long)(d[1] - d[0]), mul_step[profile]);
         fail = 1;
     }
     free(s);

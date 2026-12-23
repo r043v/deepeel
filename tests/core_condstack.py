@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rom = fixtures / "fix_condstack_deferred.gb"
     base = [exe, "explore", str(rom), "--no-sessions", "--attract-frames", "0",
             "--no-pointer-scan", "--no-closure", "--no-auto-seed", "--no-cells", "--no-proj",
-            "--fork-site-cap", "1", "--state-dir", str(state)]
+            "--fork-site-cap", "1", "--state-dir", str(state), "--frontier-raw"]
     first = subprocess.run(base + ["--max-total", "500"], check=True, capture_output=True, text=True, timeout=30)
     data = (state / "frontier.bin").read_bytes()
     magic, state_size, count = struct.unpack_from("=III", data)
