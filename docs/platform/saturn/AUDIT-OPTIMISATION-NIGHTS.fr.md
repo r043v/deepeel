@@ -65,10 +65,23 @@ de référence, trame par trame (`SATURN_TICK_LOG` marche maintenant aussi en fe
   chiffre LTO + PGO obtenu avec **deux dossiers de build** est à considérer comme du LTO seul.
 - **Refaire le binaire** : `ninja -C bgen saturn_host`, jouer 12 000 trames avec, `ninja -C bg saturn_host`, copier
   en `out/host-…-pgo` (utilisé par `tas.sh`). Vider `pgo3/` si le code a changé.
-- **VDP1 GPU non exact** : 0 à 683 pixels d'écart avec le logiciel sur six captures (trames 2 500 à 9 990).
+- **VDP1 GPU** : était inexact (0 à 683 pixels d'écart sur six captures) ; exact depuis le 23 décembre, voir plus bas.
 - **Profil restant** : `v1_quad` 21 %, DSP 11 %, voix 10 %, tranches son 9 %, code du port 7 %. Profil plat.
-- **Prochaine étape proposée** : tracer les listes VDP1 sur un second thread. Le coût en cycles d'une liste est
-  aujourd'hui calculé en dessinant ; il faut d'abord l'en séparer (codes de fin compris), sinon l'allure change.
+- **Fait depuis** : les listes VDP1 sont dessinées sur un second fil, par le CPU ou par le GPU.
+
+### VDP1 en Vulkan, exact et sans attente (23 décembre 2026)
+
+Le fil VDP1 peut remettre ses formes au GPU (`DEEPEEL_SATURN_VDP1_VULKAN=1`). Détail dans `targets/saturn/VIDEO.fr.md`
+du moteur. Mesure : `gpu.sh 8000 0 1` (dossier `port`), build sans LTO ni PGO, 8 000 trames, deux passages chacun.
+
+| VDP1 | Vitesse libre | Cycles CPU | GPU par lot |
+|---|---|---|---|
+| fil CPU (`0`, défaut) | 457 trames/s | 71,3 G | – |
+| fil + GPU (`1`) | 400 trames/s | 54,8 G (−23 %) | 1,1 ms |
+
+- États finaux identiques octet pour octet entre les deux.
+- Le défaut reste le CPU : sans limiteur, la fenêtre attend le GPU intégré avant de composer l'image suivante.
+- **Suite** : résolution interne multipliée, où la voie GPU devient utile ; deux compositions en vol pour l'attente.
 
 ### Troisième boss (8c974cb)
 
