@@ -137,10 +137,35 @@ changements. Pour reproduire, configurer CMake avec M0BOY_DIR, construire
 les cibles fixtures, test_arm_isa et deepeel, puis lancer
 `ctest --test-dir build -R 'arm_isa|gp32' --output-on-failure`.
 
+## Jalon 7 — alignement et transferts bancarisés GP32
+
+Dans m0boy, 6207cf9 rétablit la convention du runtime historique pour
+LDRSH impair. Avec CP15.A à zéro, le bus GP32 demande une lecture d’un
+octet signé à l’adresse effective. Le cœur commun lisait auparavant le
+demi-mot aligné. Avec A à un, la demande reste sur deux octets pour que
+le contrôle d’alignement déclenche le Data Abort avant lecture. Le profil
+ARM7TDMI conserve sa règle. La valeur obtenue sans contrôle est un choix
+de compatibilité pour un cas imprévisible, sans validation sur silicium
+([manuel ARM, alignement ARMv4 et ARMv5](https://support.arm.com/documentation/ddi0406/cb/Appendixes/ARMv4-and-ARMv5-Differences/Application-level-memory-support/Alignment)).
+
+Le test signed_half_test de test_arm920t.c croise ARM et Thumb, adresse
+paire et impaire, A actif et inactif. Il vérifie la largeur et l’adresse
+observées, le résultat signé ou la faute (FAR, DFSR, vecteur et destination
+intacte). Échec reproduit avant correction. Le commit 3d93bfa ajoute
+fiq_transfer_test pour STMIA et LDMIA avec le bit S en FIQ. Sans PC,
+r8 à r14 proviennent de la banque utilisateur. Avec PC, le chargement
+de r8 vise la banque FIQ avant restauration du CPSR et retour en Thumb
+à une adresse non multiple de quatre. Les deux tests passent aussi avec
+le décodeur historique compilé séparément. Les dix CTest autonomes
+passent en Debug sans LTO.
+Dans la compilation isolée de deepeel, arm_isa et core_gp32 passent.
+Le test gp32_regs_parity ignoré par CTest passe en appel direct avec
+le chemin explicite de m0boy (12 bases vérifiées, aucune absente).
+
 ### Reprise prioritaire
 
-1. Vérifier les différences de profil, notamment LDRSH impair du 920T
-   selon le bit A du CP15, transferts multiples, registres bancarisés,
+1. Vérifier les différences de profil, notamment les transferts multiples
+   avec base dans la liste, les fautes en cours de transfert, la
    sémantique du PC, politique des instructions imprévisibles. Les tests
    synthétiques actuels ne garantissent pas la fidélité sur matériel.
 2. Supprimer la copie d’état par pas sans casser les sauvegardes. Refaire
