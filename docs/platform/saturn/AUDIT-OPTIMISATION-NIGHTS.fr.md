@@ -2,6 +2,19 @@
 
 ## Reprise immédiate après effacement du contexte
 
+### Relire le film adapté, ou l'adapter (23 décembre 2026)
+
+- **Film valable** : `nights/port/tas/n1.pads` (69 126 trames), HLE, **allure 100**, horloge à 28,6 MHz.
+  Référence de comparaison : `out/n1r-hle.tick`, une simple relecture.
+- **Relire** : `./replay.sh BINAIRE NOM [TRAMES]`. Environ 25 s pour 9 700 trames ; attend « FILM IDENTIQUE ».
+- **Adapter** : `play4.sh` seulement. Il pose `SATURN_TICK_PADS`, donc essaie d'autres manettes. Donné à un film
+  déjà adapté, il le modifie : écart à la trame 9535 le 23 décembre, pris un moment pour une régression du moteur.
+  Le reconnaître : même l'ancien binaire diverge, et le journal contient des lignes `ticks:`.
+- **Ne pas comparer à `n1-hle.tick`** octet pour octet : c'est la passe d'adaptation, dont trois octets d'en-tête
+  (offsets 4, 5 et 8) diffèrent. La page du jeu y est la même.
+- **Régénérer le C** : `gen.sh DOSSIER` (toutes les couvertures) ; **livrer** : `relivre.sh` (entraînement PGO,
+  construction, relecture complète).
+
 ### Le 68000 du son est recompilé (moteur be51d20, 23 décembre 2026)
 
 Observations de l'outil sur NiGHTS, 8 000 trames en fenêtre, sans LTO ni PGO.
