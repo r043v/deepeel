@@ -957,6 +957,8 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 | `1567d06` voix du SCSP par tables et mots entiers | 1 961,5 G | −2,6 % | film et WAV complet identiques |
 | `9d09dd0` Gouraud en un mot, diviseur et copies VDP2/CRAM directs | 1 804,8 G | −8,0 % | film et WAV complet identiques |
 | `cbd6d02` synthèse HLE coupée quand le jeu a son pilote | 1 751,1 G | −3,0 % | film synchrone, son volontairement différent |
+| `0197c6f` son par blocs de 32 échantillons | 1 661,7 G | −5,1 % | film et WAV complet identiques |
+| `35f4417` VDP1 : lignes coupées, réduites, en damier tracées directement | 1 385,1 G | −16,6 % | film et WAV complet identiques |
 
 - **Défaut sonore corrigé.** La synthèse de secours du BIOS HLE lisait ses boîtes aux lettres (`$780`, `$B120`) dans la RAM
   son alors que NiGHTS y avait chargé son propre pilote : ces octets étaient des données du jeu, d'où des notes et un écho
@@ -966,3 +968,11 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   rattrapent ; la dernière image est identique. Le 68000 n'étant plus perturbé, ses réponses au SH-2 tombent à d'autres
   instants. La référence de relecture devient donc `out/n2r-hle.tick`, et `out/hle1.wav` pour le son
   (`REF=hle1 snd.sh NOM`). Les anciennes, `n1r-hle.tick` et `movem.wav`, ne valent plus que pour les versions antérieures.
+
+- **Son par blocs** : `saturn_scsp_sound_render` calcule 32 échantillons par voix, dans l'ordre des modulations. Tout accès
+  du 68000 ou du SH-2 au son vide d'abord le bloc en attente (`saturn_sound_settle`).
+- **VDP1** : plus de la moitié des pixels passaient par la boucle générale (réduction rapide 26 %, lignes coupées par le
+  bord 17 %, temps seul 17 %). `v1_cut` donne maintenant en forme fermée les positions visibles d'une ligne et son coût ;
+  la boucle générale ne sert plus que si la texture peut arrêter une ligne coupée ou si aucune position n'est visible.
+- Tests m0boy : tous verts après ces deux étapes ; `meta_pc_target` prend 424 s seul et dépasse son délai de 600 s
+  quand la machine est chargée.
