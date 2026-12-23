@@ -7,6 +7,20 @@ concernés. Dernière consigne du propriétaire — continuer entre les jalons e
 une pause seulement sous 70 % de contexte restant. Laude travaille sur Saturn en parallèle. Commits
 par chemins explicites, avec signature Co-Authored-By de l’agent.
 
+## Décision du propriétaire — suppression de l’ancien interpréteur
+
+Le remplacement doit être intégral et écrit depuis zéro. Aucun code
+externe, copié, adapté ou intégré comme dépendance du CPU. Aucune
+reprise de code des anciens moteurs. Les spécifications matérielles
+servent de référence. Les anciens moteurs peuvent uniquement servir
+de témoins temporaires pour comparer des résultats.
+
+Le chantier sera terminé quand le runtime, les projets générés, les
+chemins PC et AKA et les reprises après sortie de bloc fonctionneront
+sans l’ancien interpréteur ni gp32emu. Le code historique devra alors
+être supprimé du dépôt. Les jalons 17 à 21 restent transitoires car
+le C émis dépend encore de fonctions de l’ancien interpréteur.
+
 ## Repérage et documentation
 
 Les deux dépôts ont déplacé leur guide dans docs/platform/gp32/README.fr.md
@@ -386,17 +400,76 @@ de la fixture et vérifie la spécialisation de cinq opcodes. Il passe
 avec le générateur C++ recompilé et lié aux bibliothèques de build-nolto,
 y compris la comparaison des états natif, interprété et hybrides.
 
+## Jalon 19 — opérandes registre ARM avec décalage
+
+Les générateurs C++ et Python de m0boy spécialisent les opérations de
+traitement de données ARM à opérande registre, hors écriture du PC.
+Le code émis appelle `shift` avant `alu` pour transmettre la retenue
+du décalage sans dépendre de l’ordre d’évaluation des arguments C.
+Il conserve les champs encodés pour distinguer RRX et les décalages
+immédiats de 32 bits du décalage nul par registre.
+
+Comme dans l’interpréteur, Rn et Rm lisent PC+12 si un registre donne
+la distance, PC+8 sinon. La distance utilise les huit bits faibles de
+Rs (PC+8 pour R15). Cette comparaison vérifie la cohérence des moteurs.
+Les deux chemins partagent les mêmes fonctions de calcul.
+
+La boucle synthétique de `tests/test_gp32_native.py` exécute désormais
+`MOVS r7, r3, RRX`, `ADDS r8, pc, pc, LSL r2` et
+`ADCS r9, r7, r8, LSR #32`. Le test compare les parties C des deux
+générateurs et les états des exécutions native, interprétée et hybrides.
+
+## Jalon 20 — écriture du PC et retour d’exception ARM
+
+Les deux générateurs de m0boy spécialisent aussi les écritures du PC
+par les opérations de traitement de données ARM. Le calcul de la cible
+utilise les registres de la banque courante et laisse les indicateurs
+intacts. Si le bit S est positionné et que le mode possède un SPSR,
+le code restaure le CPSR avant d’aligner la cible avec `branch`.
+Sans SPSR, il conserve le comportement de l’interpréteur historique.
+
+Dans la boucle synthétique, `ADD pc, pc, #3` rejoint le décalage 0xA4
+en ARM. Le programme sélectionne ensuite la banque IRQ et prépare un
+retour en mode superviseur Thumb. `MOVS pc, lr` lit le LR de la banque
+IRQ (base + 0xB7) et rejoint 0xB6. Un alignement en ARM conduirait à
+la boucle piège en 0xB4. Le test exige plusieurs passages en 0xB6 puis
+en 0xB8 après le retour en ARM. La passe de comptage de deux millions
+de pas relève 60 606 passages à chacune de ces deux adresses.
+Ce scénario prépare les registres par logiciel et ne teste pas le
+déclenchement matériel d’une IRQ.
+
+## Jalon 21 — décalages et ALU Thumb
+
+Les deux générateurs AOT de m0boy spécialisent les décalages immédiats
+(0x0000 à 0x17FF) et les seize opérations à deux registres (0x4000 à
+0x43FF). LSR et ASR immédiats de champ nul décalent de 32 bits. Les
+décalages par registre utilisent l’octet faible de la distance. TST,
+CMP et CMN préservent la destination. MUL met à jour N et Z.
+
+L’ancien interpréteur employait RSB avec zéro à gauche pour NEG et
+renvoyait ainsi la source. Il emploie désormais SUB pour calculer
+zéro moins la source, comme le moteur commun et VBA
+(`src/gba/V7/GBA-thumb.h`, macro NEG_RD_RS). Le test ARM920T exige
+que NEG de 8 donne 0xFFFFFFF8 avec NZCV = 1000. Il échoue sur l’ancien
+code et passe après correction.
+
+La boucle du jalon 20 passe désormais de 0xB6 à 0xBC, exécute les
+trois décalages immédiats et les seize opérations, puis rejoint 0xB8
+par BX. Les compteurs vérifient le passage répété sur chaque instruction.
+Un contrôle ponctuel compare aussi le C émis par Python à l’interpréteur
+corrigé pour 7 168 encodages, 16 combinaisons NZCV et 11 jeux de
+registres. Les registres et le CPSR concordent dans les 1 261 568 cas.
+Ce contrôle partage les fonctions de calcul de l’interpréteur.
+
 ### Reprise prioritaire
 
-1. Étendre les opérations ARM aux opérandes registre avec décalage.
-   Vérifier la retenue, RRX et le PC visible avec un décalage par registre.
-   Traiter séparément les écritures de PC avec restauration du SPSR.
-2. Poursuivre la migration de recompiler/src/system/gp32_aot.cpp,
-   gp32_aot_templates.inc et targets/gp32/runtime/recompile.py. Les autres
-   instructions passent encore par arm ou thumb avec l’opcode. Conserver
-   les sorties pour code modifié, IRQ et budget.
-   Prévoir la livraison des en-têtes communs dans recompiler/src/main.cpp
-   et targets/gp32/aka/make_aka.py, puis retirer le CPU historique et la
-   dépendance gp32emu du chemin PC. Vérifier aussi cmake/machines.cmake.
+1. Livrer le cœur commun dans les projets générés par
+   `recompiler/src/main.cpp` et `targets/gp32/aka/make_aka.py`. Basculer
+   les chemins de repli et les opérations déjà spécialisées sur ce cœur
+   avant d’étendre la liste des instructions spécialisées.
+2. Retirer les appels historiques des deux générateurs et des gabarits
+   C. Vérifier les sorties pour code modifié, IRQ et budget. Supprimer
+   l’ancien interpréteur et la dépendance PC à gp32emu, y compris dans
+   `cmake/machines.cmake`. Vérifier les constructions sans ces sources.
 3. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
    des timings et du BIOS reste ouverte. Aucune ROM ajoutée.

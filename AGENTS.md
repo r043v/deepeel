@@ -57,6 +57,14 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   implémenté » n'est pas « impossible ». Une limite n'est déclarée que si elle est
   réellement technique, et elle est justifiée dans la doc.
 
+## GP32 — ARMv4T
+
+- Réécrire le CPU depuis zéro et supprimer entièrement l’ancien interpréteur,
+  y compris des projets générés et des chemins de repli. Aucun code externe,
+  aucune reprise de code des anciens moteurs. Les témoins de transition
+  servent uniquement à comparer les résultats. Le cœur original commun
+  ARM920T/ARM7TDMI doit fournir la sémantique de l’exécution et de l’AOT.
+
 ## Commits
 
 - L'auteur d'un commit reste la session git (r043v) ; un agent qui a fait le
