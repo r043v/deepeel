@@ -7,8 +7,8 @@ pilote par le noyau d'exploration commun.
 
 La version courante de deepeel active le nouveau cœur ARMv4T de m0boy
 pour l’analyse et l’exécution. Le profil ARM920T conserve l’interface
-mémoire GP32 (MMU, caches et CP15). Le générateur AOT suit encore son
-ancien chemin. La consigne du propriétaire impose de supprimer entièrement
+mémoire GP32 (MMU, caches et CP15). Les pages AOT et leurs reprises utilisent aussi
+le cœur commun depuis le jalon 22. La consigne du propriétaire impose de supprimer entièrement
 l’ancien interpréteur et de réécrire le CPU depuis zéro, sans code externe,
 y compris pour les projets générés et les chemins de repli.
 Le [journal ARMv4T](ARMv4T.fr.md) détaille les validations

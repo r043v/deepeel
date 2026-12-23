@@ -461,15 +461,33 @@ corrigé pour 7 168 encodages, 16 combinaisons NZCV et 11 jeux de
 registres. Les registres et le CPSR concordent dans les 1 261 568 cas.
 Ce contrôle partage les fonctions de calcul de l’interpréteur.
 
+## Jalon 22 — suppression de l’interpréteur historique du runtime
+
+Dans m0boy c30aba5, `arm920t.c` ne contient plus l’ancien CPU. La machine
+GP32 utilise systématiquement le cœur commun, y compris via
+`cmake/machines.cmake`. La sélection M0_GP32_ARMV4T disparaît.
+Les projets AOT et AKA embarquent les en-têtes ARMv4T et les liaisons
+au bus GP32. Les deux générateurs de pages et les blocs de `native.py`
+utilisent les opérations communes. Les instructions encore génériques
+passent par le décodeur commun. La spécialisation intégrale reste ouverte.
+
+La reprise sur opcode modifié réutilise le mot déjà lu. Le test
+`gp32_aot_exits.c` exerce cette reprise en ARM et Thumb, le dernier
+pas du budget et une IRQ. Il est lancé par `test_gp32_native.py`,
+qui passe avec les comparaisons des parties C et des états natif,
+interprété et hybrides. Les 11 tests du runtime passent. Contrôle
+syntaxique C sur hôte pour les projets AKA avec et sans AOT et les
+1 910 formes du mode compact. Aucun essai sur carte physique.
+
+La bibliothèque deepeel_gp32 compile. La reconstruction du binaire
+complet reste bloquée sur saturn_scout_read (voir jalon 2).
+Les tests core_gp32 et gp32_regs_parity passent avec le binaire
+déjà présent, ce qui ne valide pas une nouvelle édition de liens.
+
 ### Reprise prioritaire
 
-1. Livrer le cœur commun dans les projets générés par
-   `recompiler/src/main.cpp` et `targets/gp32/aka/make_aka.py`. Basculer
-   les chemins de repli et les opérations déjà spécialisées sur ce cœur
-   avant d’étendre la liste des instructions spécialisées.
-2. Retirer les appels historiques des deux générateurs et des gabarits
-   C. Vérifier les sorties pour code modifié, IRQ et budget. Supprimer
-   l’ancien interpréteur et la dépendance PC à gp32emu, y compris dans
-   `cmake/machines.cmake`. Vérifier les constructions sans ces sources.
+1. Retirer la dépendance gp32emu du projet PC sans carte de couverture.
+2. Continuer la spécialisation des opérations encore génériques sans
+   redécodage dans les pages.
 3. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
    des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
