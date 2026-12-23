@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — couverture : copies d'état incrémentales, sessions et coupe exacte (23 décembre 2026)
+
+L'exploration Saturn sans option passe de 862 à 29 850 octets naturels en 60 s sur NiGHTS (8 jobs), et de 16 à
+212 registres touchés. Session d'attente active par défaut, budget de 200 millions de pas, état exact étendu au
+SH-2 esclave, au 68000, aux DMA et au DSP du SCU, clés de coupe propres à chaque session. Les instantanés ne
+copient que les pages écrites et la file garde des différences de pages (états d'au moins 1 Mio, toutes
+plateformes). Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
+
 ## SNES — Star Ocean : synchronisation du film fuzi2 (21 décembre 2026, 0.609.0)
 
 Le 65C816 lisait le pointeur de `JMP (abs)` ($6C) et `JMP [abs]` ($DC)

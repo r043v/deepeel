@@ -1926,7 +1926,7 @@ static int cmd_saturn(int argc, char **argv)
     cfg.tas_game_entry = dp_saturn_game_entry_frame;
     dp_core_profile(&cfg, "saturn");
     cfg.exact_bounded = 1;   // a TVSTAT/HIRQ poll spins on an unchanging state: cut it at the first exact repeat
-    cfg.attract_frames = 0;
+    cfg.max_total = 200000000;   // a frame of the two SH-2 is about 300,000 instructions: the common budget would end after 16 frames
     DpCli cli = {0};
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;

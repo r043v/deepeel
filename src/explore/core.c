@@ -289,7 +289,9 @@ void run_path(Worker *w, Pending *p) {
     DpMachine *m = w->m;
     DpCoreResult *loc = &w->loc;
     const DpIsa *isa = m->isa;
-    m->load(m, p->state);
+    if (p->packed && !w->loadscratch) w->loadscratch = dp_state_alloc(sh->sbytes);
+    if (p->packed && !w->loadscratch) { free(p->state); loc->pending_dropped++; return; }
+    m->load(m, state_full(sh, p, w->loadscratch));
     free(p->state);
     if (!cfg->unbounded && p->seed && covered(loc, m, p->pc)) return;   // bounded pointer seed policy
     if (p->forced) m->set_pc(m, p->pc);
@@ -401,8 +403,9 @@ void run_path(Worker *w, Pending *p) {
         }
         int halt = __atomic_load_n(&sh->halt, __ATOMIC_RELAXED);
         if (halt) {
+            if (attract || play) loc->session_frames += m->frame(m) - sess_f0;
             if ((halt == 1 || halt == 2 || halt == 4) && cfg->state_dir) {
-                uint8_t *snapshot = malloc(sh->sbytes ? sh->sbytes : 1);
+                uint8_t *snapshot = dp_state_alloc(sh->sbytes);
                 if (snapshot) {
                     m->save(m, snapshot);
                     pthread_mutex_lock(&sh->mu);
@@ -428,7 +431,7 @@ void run_path(Worker *w, Pending *p) {
                 pthread_cond_broadcast(&sh->cv);
             }
             if (sh->qn && !__atomic_load_n(&sh->halt, __ATOMIC_RELAXED)) {
-                uint8_t *snapshot = malloc(sh->sbytes ? sh->sbytes : 1);
+                uint8_t *snapshot = dp_state_alloc(sh->sbytes);
                 if (snapshot) {
                     m->save(m, snapshot);
                     Pending q = { snapshot, m->pc(m), cur_forced, 0, p->input, 0, m->vector_seeds ? 0 : p->vector, cur_origin, cur_epoch };
@@ -453,7 +456,7 @@ void run_path(Worker *w, Pending *p) {
             if (!cfg->state_dir) {
                 loc->pending_dropped += sh->qn + sh->spool_n;
                 for (size_t i = 0; i < sh->qn; i++) free(sh->q[i].state);
-                sh->qn = 0;
+                sh->qn = 0; sh->qbytes = 0;
             } else {   // with --state-dir the backlog stays for the frontier file and the run winds down
                 __atomic_store_n(&sh->halt, 1, __ATOMIC_RELAXED);
                 pthread_cond_broadcast(&sh->cv);
@@ -534,7 +537,7 @@ void run_path(Worker *w, Pending *p) {
                 // end state each continue as a free natural path, so branches reachable only from a late state are forked
                 if (tas_shift == 0 && !cfg->no_tas_ckpt && cfg->tas_ckpt_every && f > 0 && !(cfg->jobs <= 1 && watch_lean(cfg)) &&
                     (k >= (int64_t)cfg->tas_frames || (f % cfg->tas_ckpt_every == 0 && (cfg->unbounded || __atomic_load_n(&sh->ckpts, __ATOMIC_RELAXED) < cfg->tas_ckpt_cap)))) {
-                    uint8_t *cp = malloc(sh->sbytes);
+                    uint8_t *cp = dp_state_alloc(sh->sbytes);
                     if (cp) {
                         m->save(m, cp);
                         unsigned ep_ = __atomic_add_fetch(&sh->ckpts, 1, __ATOMIC_RELAXED);
@@ -545,7 +548,7 @@ void run_path(Worker *w, Pending *p) {
                         loc->tas_ckpts++;
                         if (cfg->ckpt_burst_frames && m->set_input && m->frame) {   // B3: movie segment mutation: two bursts of pad input from the live state
                             for (unsigned bi = 0; bi < 2; bi++) {
-                                uint8_t *bp = malloc(sh->sbytes ? sh->sbytes : 1);
+                                uint8_t *bp = dp_state_alloc(sh->sbytes);
                                 if (!bp) break;
                                 m->save(m, bp);
                                 pthread_mutex_lock(&sh->mu);
@@ -582,7 +585,7 @@ void run_path(Worker *w, Pending *p) {
                                 uint32_t vpc = ei < nvec ? vec[ei] : cfg->seeds[ei - nvec];
                                 int pad = 1;
                                 for (unsigned q = 0; q < 8 && pad; q++) { uint8_t bb = m->fetch(m, vpc + q); pad = bb == 0x00 || bb == 0xFF; }
-                                uint8_t *lp = pad ? NULL : malloc(sh->sbytes);
+                                uint8_t *lp = pad ? NULL : dp_state_alloc(sh->sbytes);
                                 if (!lp) continue;
                                 memcpy(lp, cp, sh->sbytes);
                                 pthread_mutex_lock(&sh->mu);
@@ -601,7 +604,7 @@ void run_path(Worker *w, Pending *p) {
                     if (tas_shift == 0 && cfg->replay_only && !cfg->observe) { __atomic_store_n(&sh->halt, 4, __ATOMIC_RELAXED); pthread_mutex_lock(&sh->mu); pthread_cond_broadcast(&sh->cv); pthread_mutex_unlock(&sh->mu); } if (tas_shift == 0) fprintf(stderr, "deepeel: TAS movie played to its end (%llu frames)\n", (unsigned long long)cfg->tas_frames);
                     // the end state of the unshifted movie keeps running as an attract session (no input; it stops on stagnation: --attract-stall)
                     if (tas_shift == 0 && !cfg->no_sessions && m->frame) {
-                        uint8_t *ep = malloc(sh->sbytes);
+                        uint8_t *ep = dp_state_alloc(sh->sbytes);
                         if (ep) {
                             m->save(m, ep);
                             pthread_mutex_lock(&sh->mu);
@@ -617,7 +620,7 @@ void run_path(Worker *w, Pending *p) {
                             sh->tas_shifts_left = 0;
                             static const int order[6] = {3, 2, 1, -1, -2, -3};
                             for (int i = 0; i < 6; i++) {
-                                uint8_t *cp = malloc(sh->sbytes);
+                                uint8_t *cp = dp_state_alloc(sh->sbytes);
                                 if (!cp) break;
                                 memcpy(cp, sh->tas_start, sh->sbytes);
                                 queue_push(sh, m, (Pending){ cp, sh->tas_pc, 0, 0, TAS_INPUT + 3 + order[i], 0, 0, DP_SRC_SESSION });
@@ -678,7 +681,7 @@ void run_path(Worker *w, Pending *p) {
                 // session frames (bounded by tas_ckpt_cap) continues as a free natural path
                 if (play && !burst && !cfg->no_tas_ckpt && !cfg->observe && cfg->tas_ckpt_every && f > sess_f0 && (f - sess_f0) % cfg->tas_ckpt_every == 0 &&
                     (cfg->unbounded || __atomic_load_n(&sh->sess_ckpts, __ATOMIC_RELAXED) < cfg->tas_ckpt_cap)) {
-                    uint8_t *cp = malloc(sh->sbytes ? sh->sbytes : 1);
+                    uint8_t *cp = dp_state_alloc(sh->sbytes);
                     if (cp) {
                         m->save(m, cp);
                         unsigned ep_ = __atomic_add_fetch(&sh->sess_ckpts, 1, __ATOMIC_RELAXED);
@@ -689,7 +692,7 @@ void run_path(Worker *w, Pending *p) {
                         loc->sess_ckpts++;
                         if (cfg->ckpt_burst_frames && m->set_input && m->frame) {   // B3: two bursts of pad input from the live state
                             for (unsigned b = 0; b < 2; b++) {
-                                uint8_t *bp = malloc(sh->sbytes ? sh->sbytes : 1);
+                                uint8_t *bp = dp_state_alloc(sh->sbytes);
                                 if (!bp) break;
                                 m->save(m, bp);
                                 pthread_mutex_lock(&sh->mu);
@@ -811,7 +814,8 @@ void run_path(Worker *w, Pending *p) {
             // has already been explored by a natural path: the two paths
             // carry different provenance and forced-path cut policies.
             uint64_t ek = (m->state_hash(m) ^ ((uint64_t)pc + 1) * 0x9E3779B97F4A7C15ull ^
-                           (cur_forced ? 0xd1b54a32d192ed03ull : 0)) | 1ull;
+                           (cur_forced ? 0xd1b54a32d192ed03ull : 0) ^
+                           (attract || play ? keyhash(p->input) : 0)) | 1ull;   // a session goes on past what forks covered: only its own repeat ends it
             pthread_mutex_lock(&sh->mu);
             int fresh = keyset_insert(&sh->exactset, &sh->exactcap, &sh->exactn, ek);
             pthread_mutex_unlock(&sh->mu);
@@ -877,13 +881,13 @@ void run_path(Worker *w, Pending *p) {
                 pthread_mutex_unlock(&sh->mu);
                 if (!fresh) fresh = ctx_rearm(w, cfg, loc, m, (int64_t)m->rom_index(m, pc), 8, 0, w->visits[vi]);   // A2: one more enumeration under a new semantic cell
 
-                uint8_t *tmp = fresh ? malloc(sh->sbytes) : NULL;
+                uint8_t *tmp = fresh ? dp_state_alloc(sh->sbytes) : NULL;
                 if (tmp) m->save(m, tmp);
                 unsigned proven = isa->table_proven ? isa->table_proven(isa, m, pc, dl_len) : 0, kmax = cfg->index_max ? cfg->index_max : cfg->unbounded ? 255 : 15;
                 unsigned tew = isa->table_entry_width ? isa->table_entry_width : 2u;   // B4: bytes of one table entry (the 68000 lea tables are longs)
                 if (!cfg->index_max && !cfg->unbounded && proven * tew > kmax) kmax = proven * tew > 255 ? 255 : proven * tew;   // B4: the whole proven table, index scaled by the entry size
                 for (unsigned k = 0; tmp && k <= kmax; k++) {   // B4: --unbounded enumerates the whole byte
-                    uint8_t *snap = malloc(sh->sbytes);
+                    uint8_t *snap = dp_state_alloc(sh->sbytes);
                     if (!snap) break;
                     m->poke(m, addr, (uint8_t)k);
                     m->save(m, snap);
@@ -912,10 +916,10 @@ void run_path(Worker *w, Pending *p) {
             }
             if (fresh) {
                 static const uint8_t rv[4] = {0x00, 0x01, 0x80, 0xFF};
-                uint8_t *tmp = malloc(sh->sbytes);
+                uint8_t *tmp = dp_state_alloc(sh->sbytes);
                 if (tmp) m->save(m, tmp);
                 for (unsigned k = 0; tmp && k < 4; k++) {
-                    uint8_t *snap = malloc(sh->sbytes);
+                    uint8_t *snap = dp_state_alloc(sh->sbytes);
                     if (!snap) break;
                     m->poke(m, addr, rv[k]);
                     m->save(m, snap);
@@ -938,12 +942,12 @@ void run_path(Worker *w, Pending *p) {
                 int fresh = keyset_insert(&sh->probeset, &sh->probecap, &sh->proben,
                                           ((uint64_t)dl_addr | ((uint64_t)(m->rom_index(m, pc) + 1) << 24)) | (9ull << 60));   // (site, address)
                 pthread_mutex_unlock(&sh->mu);
-                uint8_t *tmp = fresh ? malloc(sh->sbytes) : NULL;
+                uint8_t *tmp = fresh ? dp_state_alloc(sh->sbytes) : NULL;
                 if (tmp) m->save(m, tmp);
                 uint8_t cur = m->fetch(m, dl_addr);
                 for (unsigned k = 0; tmp && k < nd; k++) {
                     if (dom[k] == cur) continue;
-                    uint8_t *snap = malloc(sh->sbytes);
+                    uint8_t *snap = dp_state_alloc(sh->sbytes);
                     if (!snap) break;
                     m->poke(m, dl_addr, dom[k]);
                     m->save(m, snap);
@@ -970,7 +974,7 @@ void run_path(Worker *w, Pending *p) {
             if (!fresh) fresh = ctx_rearm(w, cfg, loc, m, (int64_t)m->rom_index(m, pc), 12, 0, w->visits[vi]);   // A2: the same signature test met under a new semantic cell
 
             if (fresh) {
-                uint8_t *tmp = malloc(sh->sbytes), *snap = malloc(sh->sbytes);
+                uint8_t *tmp = dp_state_alloc(sh->sbytes), *snap = dp_state_alloc(sh->sbytes);
                 if (tmp && snap) {
                     m->save(m, tmp);
                     poke_wide(m, addr, sg_w, sigv);
@@ -1052,8 +1056,8 @@ void run_path(Worker *w, Pending *p) {
                         int first = *cnt == 0; if (first) (*cnt)++;
                         pthread_mutex_unlock(&sh->mu);
                         if (!first) continue;
-                        if (!cur) { cur = malloc(sh->sbytes); if (!cur) break; m->save(m, cur); }
-                        uint8_t *alt = malloc(sh->sbytes);
+                        if (!cur) { cur = dp_state_alloc(sh->sbytes); if (!cur) break; m->save(m, cur); }
+                        uint8_t *alt = dp_state_alloc(sh->sbytes);
                         if (!alt) break;
                         m->load(m, cur); m->set_pc(m, tg[ti]); m->save(m, alt);
                         Pending q = { alt, tg[ti], 1, skey, cur_input, 0, 0, cur_origin, cur_epoch };
@@ -1077,7 +1081,7 @@ void run_path(Worker *w, Pending *p) {
                 uint32_t *cnt = site_count(&sh->sites, key);
                 int first = *cnt == 0; if (first) (*cnt)++;
                 pthread_mutex_unlock(&sh->mu);
-                uint8_t *cur = first ? malloc(sh->sbytes) : NULL, *alt = cur ? malloc(sh->sbytes) : NULL;
+                uint8_t *cur = first ? dp_state_alloc(sh->sbytes) : NULL, *alt = cur ? dp_state_alloc(sh->sbytes) : NULL;
                 if (alt) {
                     m->save(m, cur); m->set_pc(m, cp); m->save(m, alt); m->load(m, cur);
                     Pending q = { alt, cp, 1, skey, cur_input, 0, 0, cur_origin, cur_epoch };
@@ -1131,7 +1135,8 @@ void run_path(Worker *w, Pending *p) {
             if (fi.kind == DP_FLOW_COND) { /* closes the window below */ }
             else if (fi.kind != DP_FLOW_SEQ) w->win_on = w->cobs.track = 0;
             else if (!w->win_on && w->visits[vi] <= 16 && cond_ahead(w, isa, pc) && !win_both_natural(w, loc, m, pc)) {   // a pc revisited past 16 times in one path (a delay loop) was solved or failed on its first turns: no more full-state window snapshots
-                m->save(m, w->wsnap);
+                w->win_kept = dp_mach_keep(m, DP_KEEP_WINDOW) != NULL;
+                if (!w->win_kept) m->save(m, w->wsnap);
                 w->win_on = 1; w->win_pc = pc; w->win_n = 0; w->win_ni = 0; w->cobs.nram = 0; w->cobs.track = 1;
             }
             if (w->win_on) {
@@ -1156,7 +1161,7 @@ void run_path(Worker *w, Pending *p) {
             if (fresh) {
                 unsigned k = 0;
                 m->pad_full = cfg->pad_full;
-                uint8_t *snap = malloc(sh->sbytes);
+                uint8_t *snap = dp_state_alloc(sh->sbytes);
                 int any = 0;
                 while (snap && cfg->hooks->event_probe(cfg->hooks->user, m, pc, bytes, k++, snap)) {
                     any = 1;
@@ -1165,7 +1170,7 @@ void run_path(Worker *w, Pending *p) {
                         queue_push(sh, m, (Pending){ snap, pc, 0, (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, DP_SRC_PROBE });
                         loc->event_probes++;
                         pthread_cond_signal(&sh->cv);
-                        snap = malloc(sh->sbytes);
+                        snap = dp_state_alloc(sh->sbytes);
                     }
                     pthread_mutex_unlock(&sh->mu);
                 }
@@ -1196,7 +1201,7 @@ void run_path(Worker *w, Pending *p) {
                 int hooked = 0;   // the hook already ran into w->irqscratch (nothing pending => no shared state is touched)
                 if (kc_known(w, ikey)) known = 1;
                 else {
-                    if (!w->irqscratch) w->irqscratch = malloc(sh->sbytes);
+                    if (!w->irqscratch) w->irqscratch = dp_state_alloc(sh->sbytes);
                     if (!w->irqscratch) break;
                     int available = cfg->hooks->irq_source_alt ?
                         cfg->hooks->irq_source_alt(cfg->hooks->user, m, source, d, w->irqscratch) :
@@ -1209,7 +1214,7 @@ void run_path(Worker *w, Pending *p) {
                     if (known) kc_add(w, ikey);
                 }
                 if (known) { if (ctx_rearm(w, cfg, loc, m, iri, 13, sub, w->visits[vi])) rearmed = 1; else continue; }   // A2: one more interrupt landing under a new semantic cell
-                uint8_t *snap = malloc(sh->sbytes);
+                uint8_t *snap = dp_state_alloc(sh->sbytes);
                 if (!snap) break;
                 if (hooked) memcpy(snap, w->irqscratch, sh->sbytes);
                 else {
@@ -1239,7 +1244,10 @@ void run_path(Worker *w, Pending *p) {
                    (!fi.replay_condition || m->invert_condition);
         if (LEAN_PATH) { cond = 0; stack_cond = 0; }
         if (cond && cfg->fork_site_cap && !cur_epoch && w->capped[site_slot(m, pc, w->site_n, NULL)] == skey) { loc->sat_site++; cond = 0; }   // site already saturated: no snapshot, no lock
+        #define PRE_DROP() do { if (!pre_kept) free(pre); } while (0)
         uint8_t *pre = NULL;
+        uint32_t pre_packed = 0;
+        int pre_kept = 0;   // `pre` is the machine's own snapshot: copied only when the fork is queued
         // a conditional revisited many times in one path (a delay loop of 10^5..10^6 iterations) forks on its first turns, then
         // on powers of two only: the exit side it would queue later is the same code, and a full-state snapshot per iteration
         // (12 MiB on the Saturn) made such a boot crawl at 3k steps/s.  Counted with pruned-covered, never silent.
@@ -1249,9 +1257,10 @@ void run_path(Worker *w, Pending *p) {
         int pre_skip = cond && !stack_cond && covered_at(loc, m, pc + (uint32_t)len, forced_deeper(cur_forced)) && covered_at(loc, m, (uint32_t)fi.target, forced_deeper(cur_forced));   // covered by any path (natural or forced): the post-step test below prunes exactly the same forks, so the 12 MiB snapshot of a delay-loop iteration is never taken
         if ((cond || stack_cond) && !pre_skip && cur_forced >= DP_FORCED_LEVELS && !cfg->unbounded) { loc->depth_cut++; cond = 0; stack_cond = 0; }
         if ((cond || stack_cond) && !pre_skip) {
-            pre = malloc(sh->sbytes);
-            if (pre) m->save(m, pre);
-            else { cond = 0; stack_cond = 0; }
+            pre = (uint8_t *)dp_mach_keep(m, DP_KEEP_FORK);
+            pre_kept = pre != NULL;
+            if (!pre && (pre = dp_state_alloc(sh->sbytes))) m->save(m, pre);
+            if (!pre) { cond = 0; stack_cond = 0; }
         }
         if (tas && !tas_shift && sh->pc_state != 2) pc_trace_row(sh, m, pc);
         if (w->cobs.snapshot && w->cobs.snapshot->reads)
@@ -1262,21 +1271,22 @@ void run_path(Worker *w, Pending *p) {
             if (!cur_forced && w->cobs.snapshot_reader >= 0)
                 index_probe(w, lab, (size_t)w->cobs.snapshot_reader, evidence.frame, cfg->unbounded);
         }
-        if (!m->run(m)) { free(pre); break; }
+        if (!m->run(m)) { PRE_DROP(); break; }
         if (!cur_forced && have_flow && fi.kind == DP_FLOW_INDIRECT && loc->jtent) jt_note(&w->cobs, m);
         if (stack_cond) {
-            uint8_t *post = malloc(sh->sbytes);
-            if (post) {
+            const int post_kept = pre_kept && dp_mach_keep(m, DP_KEEP_CURRENT) != NULL;
+            uint8_t *post = post_kept ? NULL : dp_state_alloc(sh->sbytes);
+            if (post || post_kept) {
                 uint32_t actual = m->pc(m);
-                m->save(m, post);
-                m->load(m, pre);
+                if (post_kept) m->rewind(m, DP_KEEP_FORK);
+                else { m->save(m, post); m->load(m, pre); }
                 CopyObs saved = w->cobs;
                 obs_forced(&w->cobs, forced_deeper(cur_forced));
                 if (m->invert_condition(m, fi.cond) && m->run(m)) {
                     uint32_t other = m->pc(m);
                     if (other != actual && !(covered(loc, m, other) && covered(loc, m, actual)) &&
                         (!cfg->hooks || !cfg->hooks->veto_fork || cfg->hooks->veto_fork(cfg->hooks->user, m, pc, other))) {
-                        uint8_t *alt = malloc(sh->sbytes);
+                        uint8_t *alt = dp_state_alloc(sh->sbytes);
                         if (alt) {
                             m->save(m, alt);
                             Pending q = { alt, other, forced_deeper(cur_forced), skey, cur_input, 0, 0, cur_origin, cur_epoch };
@@ -1299,10 +1309,10 @@ void run_path(Worker *w, Pending *p) {
                     }
                 }
                 w->cobs = saved;
-                m->load(m, post);
+                if (post_kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, post);
                 free(post);
             }
-            free(pre); pre = NULL;
+            PRE_DROP(); pre = NULL;
         }
         if (w->cobs.mapper_w) {
             w->cobs.mapper_w = 0;
@@ -1311,7 +1321,7 @@ void run_path(Worker *w, Pending *p) {
                 // site has not shown yet, in the state the game really reached (bounded per site, saturation counted)
                 unsigned nb = (unsigned)(loc->rom_size / 0x4000), made = 0;
                 int64_t site = m->rom_index(m, pc);
-                uint8_t *cur = nb > 1 ? malloc(sh->sbytes) : NULL;
+                uint8_t *cur = nb > 1 ? dp_state_alloc(sh->sbytes) : NULL;
                 if (cur) m->save(m, cur);
                 for (unsigned b = 0; cur && b < nb; b++) {
                     uint64_t bk = ((uint64_t)(site + 1) << 20 ^ (uint64_t)b * 0x9E3779B97F4A7C15ull) & ((1ull << 60) - 1);
@@ -1332,7 +1342,7 @@ void run_path(Worker *w, Pending *p) {
                         loc->bank_fork_sat++;
                         if (!cfg->state_dir) break;
                     }
-                    uint8_t *snap = malloc(sh->sbytes);
+                    uint8_t *snap = dp_state_alloc(sh->sbytes);
                     if (!snap) break;
                     int ok = m->bank_view(m, b);
                     if (ok) m->save(m, snap);
@@ -1389,39 +1399,41 @@ void run_path(Worker *w, Pending *p) {
             uint32_t after = m->pc(m);
             uint32_t fall = pc + (uint32_t)len, tgt = (uint32_t)fi.target;
             uint32_t other = after == tgt ? fall : tgt;
-            if (after != tgt && after != fall) { free(pre); continue; }   // an IRQ intervened
+            if (after != tgt && after != fall) { PRE_DROP(); continue; }   // an IRQ intervened
             // pre_skip: no snapshot exists, so nothing can be queued — even if the step moved the mapping since (a CALL
             // pushing onto a mapper register) and the same addresses now look uncovered
             if (pre_skip || (covered_at(loc, m, other, forced_deeper(cur_forced)) && covered_at(loc, m, after, forced_deeper(cur_forced)))) {
                 // A9: an other side covered only by forced paths is still unproven as natural: try to solve it
-                if (w->win_on && w->cobs.nram && !covered_natural(loc, m, other) && solve_cond(w, cfg, pc, other, cur_input)) { loc->promoted_forced++; free(pre); }
-                else { loc->pruned_covered++; free(pre); }
+                if (w->win_on && w->cobs.nram && !covered_natural(loc, m, other) && solve_cond(w, cfg, pc, other, cur_input)) { loc->promoted_forced++; PRE_DROP(); }
+                else { loc->pruned_covered++; PRE_DROP(); }
             } else if (cfg->hooks && cfg->hooks->veto_fork &&
                        !cfg->hooks->veto_fork(cfg->hooks->user, m, pc, other)) {
-                loc->hook_vetoed++; free(pre);
+                loc->hook_vetoed++; PRE_DROP();
             } else if (w->win_on && w->cobs.nram && !covered(loc, m, other) && solve_cond(w, cfg, pc, other, cur_input)) {
-                free(pre);   // proved a legal way to the other side: no forced inversion
+                PRE_DROP();   // proved a legal way to the other side: no forced inversion
             } else {
                 // A delayed conditional must execute its slot against the alternate
                 // destination. Restore the natural path after capturing those effects.
                 if (fi.replay_condition) {
-                    uint8_t *live = malloc(sh->sbytes);
-                    if (!live) { free(pre); loc->pending_dropped++; continue; }
-                    m->save(m, live);
-                    m->load(m, pre);
+                    const int live_kept = pre_kept && dp_mach_keep(m, DP_KEEP_CURRENT) != NULL;
+                    if (pre_kept && !live_kept) { loc->pending_dropped++; continue; }
+                    uint8_t *live = live_kept ? NULL : dp_state_alloc(sh->sbytes);
+                    if (!live && !live_kept) { PRE_DROP(); loc->pending_dropped++; continue; }
+                    if (live_kept) m->rewind(m, DP_KEEP_FORK);
+                    else { m->save(m, live); m->load(m, pre); }
                     CopyObs saved = w->cobs;
                     obs_forced(&w->cobs, forced_deeper(cur_forced));
                     int replayed = m->invert_condition(m, fi.cond) && m->run(m) && m->pc(m) == other;
-                    if (replayed) m->save(m, pre);
+                    if (replayed) { if (live_kept) pre = (uint8_t *)dp_mach_keep(m, DP_KEEP_FORK); else m->save(m, pre); }
                     w->cobs = saved;
-                    m->load(m, live);
+                    if (live_kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, live);
                     free(live);
-                    if (!replayed) { free(pre); continue; }
+                    if (!replayed) { PRE_DROP(); continue; }
                 }
                 uint64_t pk = 0;
                 if (!cfg->no_proj && m->ctx_reg_hash && loc->live && w->pcache) {   // A5: the memo before the locks: a (site, projection) key once spent stays spent (the shared set only grows)
                     pk = proj_key(loc, m, pc, other) ^ 0xC11C11C11ull;
-                    if (w->pcache[keyhash(pk) & (w->pcap - 1)] == pk + 1) { loc->proj_pruned++; free(pre); continue; }
+                    if (w->pcache[keyhash(pk) & (w->pcap - 1)] == pk + 1) { loc->proj_pruned++; PRE_DROP(); continue; }
                 }
                 pthread_mutex_lock(&sh->mu);
                 int64_t sk_ = m->rom_index(m, pc);
@@ -1429,28 +1441,36 @@ void run_path(Worker *w, Pending *p) {
                 int pushed = 0;
                 if (!cfg->no_proj && m->ctx_reg_hash && loc->live && w->pcache) {   // A5: the memo before the locks: a (site, projection) key once spent stays spent (the shared set only grows)
                     uint64_t pk = proj_key(loc, m, pc, other) ^ 0xC11C11C11ull;
-                    if (w->pcache[keyhash(pk) & (w->pcap - 1)] == pk + 1) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); free(pre); continue; }
+                    if (w->pcache[keyhash(pk) & (w->pcap - 1)] == pk + 1) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
                 }
                 if (cfg->cell_hi > cfg->cell_lo || !cfg->no_cells) {
                     if (cell_insert(sh, cell_key(cfg, sh->ramread, m, other))) loc->cells++;
-                    else { loc->cell_pruned++; pthread_mutex_unlock(&sh->mu); free(pre); continue; }
+                    else { loc->cell_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
                 }
                 if (!cfg->no_proj && m->ctx_reg_hash && loc->live) {   // C11: the same target under the same projected context was queued already
-                    if (!cell_insert(sh, proj_key(loc, m, pc, other) ^ 0xC11C11C11ull)) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); free(pre); continue; }
+                    if (!cell_insert(sh, proj_key(loc, m, pc, other) ^ 0xC11C11C11ull)) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
                     else if (w->pcache && pk) w->pcache[keyhash(pk) & (w->pcap - 1)] = pk + 1;   // A5: remember the freshly spent key
+                }
+                if (pre_kept && cfg->fork_site_cap && *cnt >= cfg->fork_site_cap && !defer_keeps(sh)) pre = NULL;   // saturated and recorded nowhere: no copy
+                else if (pre_kept) {   // the fork is retained: only now is its state copied, outside the lock
+                    pthread_mutex_unlock(&sh->mu);
+                    pre = state_pack(sh, pre, &pre_packed); pre_kept = 0;
+                    if (!pre) { loc->pending_dropped++; continue; }
+                    pthread_mutex_lock(&sh->mu);
+                    cnt = site_count(&sh->sites, (sk_ >= 0 ? (uint32_t)sk_ + 1u : (pc | 0x80000000u)) ^ ((uint32_t)cur_epoch * 0x9E3779B1u));   // the table may have moved
                 }
                 if (cfg->fork_site_cap && *cnt >= cfg->fork_site_cap) {
                     loc->sat_site++;
                     if (!cur_epoch) {
                         w->capped[site_slot(m, pc, w->site_n, NULL)] = skey;   // the fast path above skips the site from now on
                         pthread_mutex_unlock(&sh->mu);   // defer_state takes the lock itself
-                        defer_state(sh, m, loc, (Pending){ pre, other, forced_deeper(cur_forced), (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch });
+                        defer_state(sh, m, loc, (Pending){ pre, other, forced_deeper(cur_forced), (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch, .packed = pre_packed });
                         pre = NULL;   // P7: the capped fork joins the deferred frontier (the defer owns the snapshot; it is kept for --resume, never re-run here)
                         pthread_mutex_lock(&sh->mu);
                     }
                 }
                 else {
-                    queue_push(sh, m, (Pending){ pre, other, forced_deeper(cur_forced), (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch });
+                    queue_push(sh, m, (Pending){ pre, other, forced_deeper(cur_forced), (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, cur_origin, cur_epoch, .packed = pre_packed });
                     (*cnt)++;
                     if (cur_epoch && cfg->fork_site_cap && *site_count(&sh->sites, sk_ >= 0 ? (uint32_t)sk_ + 1u : (pc | 0x80000000u)) >= cfg->fork_site_cap) loc->epoch_forks++;   // B3: a fork the cap would have refused outside any epoch
                     loc->forks++;
@@ -1458,7 +1478,8 @@ void run_path(Worker *w, Pending *p) {
                     pthread_cond_signal(&sh->cv);
                 }
                 pthread_mutex_unlock(&sh->mu);
-                if (!pushed) free(pre);
+                if (!pushed) PRE_DROP();
+                #undef PRE_DROP
             }
         }
         if (fi.kind == DP_FLOW_COND) w->win_on = w->cobs.track = 0;

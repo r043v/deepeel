@@ -204,9 +204,11 @@ unsigned solve_cond(Worker *w, const DpCoreConfig *cfg, uint32_t condpc, uint32_
     ADDC(0); ADDC(1); ADDC(0xFF);
     for (unsigned b = 1; b < 8; b++) ADDC(1u << b);   // B2: powers of two (bit tests)
     unsigned queued = 0;
-    uint8_t *cur = malloc(sh->sbytes), *snap = malloc(sh->sbytes);
-    if (!cur || !snap) { free(cur); free(snap); return 0; }
-    m->save(m, cur);
+    const int kept = w->win_kept && dp_mach_keep(m, DP_KEEP_CURRENT) != NULL;
+    uint8_t *cur = kept ? NULL : dp_state_alloc(sh->sbytes), *snap = dp_state_alloc(sh->sbytes);
+    if ((!cur && !kept) || !snap) { free(cur); free(snap); return 0; }
+    if (!kept) m->save(m, cur);
+    #define TO_WINDOW() do { if (w->win_kept) m->rewind(m, DP_KEEP_WINDOW); else m->load(m, w->wsnap); } while (0)
     int saved_forced = w->cobs.forced, saved_track = w->cobs.track;
     obs_forced(&w->cobs, forced_deeper(saved_forced)); w->cobs.track = 0;
     for (unsigned a = 0; a < w->cobs.nram; a++) {
@@ -227,20 +229,20 @@ unsigned solve_cond(Worker *w, const DpCoreConfig *cfg, uint32_t condpc, uint32_
                 if (q < nc) continue;   // already tried
                 val = (uint8_t)v;
             }
-            m->load(m, w->wsnap);
+            TO_WINDOW();
             m->poke(m, addr, val);
             int reached = 0;
             for (int st = 0; st < 16 && m->pc(m) != condpc; st++) if (!m->run(m)) break;
             if (m->pc(m) == condpc) { m->run(m); reached = 1; }
             if (reached && m->pc(m) == other) {
-                m->load(m, w->wsnap);   // only a value that works is saved: a machine may keep what a save names
+                TO_WINDOW();   // only a value that works is saved: a machine may keep what a save names
                 m->poke(m, addr, val);
                 m->save(m, snap);
                 pthread_mutex_lock(&sh->mu);
                 queue_push(sh, w->m, (Pending){ snap, w->win_pc, 0, 0, input, 0, 0, DP_SRC_SOLVED });
                 pthread_cond_signal(&sh->cv);
                 pthread_mutex_unlock(&sh->mu);
-                snap = malloc(sh->sbytes);
+                snap = dp_state_alloc(sh->sbytes);
                 if (!snap) goto out;
                 queued++; loc->solved_forks++;
                 hit = 1;
@@ -249,10 +251,11 @@ unsigned solve_cond(Worker *w, const DpCoreConfig *cfg, uint32_t condpc, uint32_
     }
 out:
     obs_forced(&w->cobs, saved_forced); w->cobs.track = saved_track;
-    m->load(m, cur);
+    if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, cur);
     free(cur); free(snap);
     (void)cfg;
     return queued;
+    #undef TO_WINDOW
     #undef ADDC
 }
 

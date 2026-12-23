@@ -17,10 +17,90 @@ static int spool_level(uint32_t flags) { return flags & 1 ? (flags >> 24 ? (int)
 
 // Queue overflow goes to disk, never away: a record is {pc, forced, site, input} + the saved state.
 // All called with sh->mu held.  If the disk is unusable the state stays in RAM beyond queue_max.
+typedef struct { uint32_t ref, count; uint16_t page[]; } PackHead;   // then `count` pages of 4 KiB (the last page of the state may be short)
+#define PACK_PAGE 4096u
+
+static uint32_t pack_diff(const uint8_t *a, const uint8_t *b, uint32_t n, uint16_t *page) {
+    uint32_t count = 0;
+    for (uint32_t p = 0; p * PACK_PAGE < n; p++) {
+        const uint32_t at = p * PACK_PAGE, len = n - at < PACK_PAGE ? n - at : PACK_PAGE;
+        if (memcmp(a + at, b + at, len)) page[count++] = (uint16_t)p;
+    }
+    return count;
+}
+
+uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed) {
+    const uint32_t n = sh->sbytes, pages = (n + PACK_PAGE - 1) / PACK_PAGE;
+    *packed = 0;
+    if (n >= DP_PACK_MIN && pages <= 0x10000u) {
+        uint16_t *list = malloc(2 * pages * sizeof *list), *best = list ? list + pages : NULL, *cur = list;
+        uint32_t count = UINT32_MAX, ref = 0;
+        unsigned refs = __atomic_load_n(&sh->pack_refs, __ATOMIC_ACQUIRE);
+        for (unsigned r = refs; list && r-- > 0 && count > pages / 4;) {   // the newest reference is the likeliest
+            const uint32_t c = pack_diff(full, sh->pack_ref[r], n, cur);
+            if (c < count) { uint16_t *t = best; best = cur; cur = t; count = c; ref = r; }
+        }
+        if (list && count > pages / 4 && refs < DP_PACK_REFS) {   // far from all of them (another scene is loaded): one more reference
+            pthread_mutex_lock(&sh->pack_mu);
+            if (sh->pack_refs == refs) {
+                uint8_t *own = dp_state_alloc(n);
+                if (own) {
+                    memcpy(own, full, n);
+                    sh->pack_ref[refs] = own;
+                    __atomic_store_n(&sh->pack_refs, refs + 1, __ATOMIC_RELEASE);
+                    ref = refs; count = 0;
+                }
+            }
+            pthread_mutex_unlock(&sh->pack_mu);
+        }
+        if (list && count < pages - pages / 8) {
+            const size_t head = sizeof(PackHead) + count * sizeof(uint16_t), size = head + (size_t)count * PACK_PAGE;
+            PackHead *h = malloc(size);
+            if (h) {
+                h->ref = ref; h->count = count;
+                memcpy(h->page, best, count * sizeof *best);
+                uint8_t *to = (uint8_t *)h + head;
+                for (uint32_t i = 0; i < count; i++, to += PACK_PAGE) {
+                    const uint32_t at = best[i] * PACK_PAGE;
+                    memcpy(to, full + at, n - at < PACK_PAGE ? n - at : PACK_PAGE);
+                }
+                *packed = (uint32_t)size;
+                free(list);
+                return (uint8_t *)h;
+            }
+        }
+        free(list);
+    }
+    uint8_t *copy = dp_state_alloc(n);
+    if (copy) memcpy(copy, full, n);
+    return copy;
+}
+
+const uint8_t *state_full(const Shared *sh, const Pending *p, uint8_t *scratch) {
+    if (!p->packed) return p->state;
+    const PackHead *h = (const PackHead *)p->state;
+    const uint8_t *from = p->state + sizeof *h + h->count * sizeof(uint16_t);
+    memcpy(scratch, sh->pack_ref[h->ref], sh->sbytes);
+    for (uint32_t i = 0; i < h->count; i++, from += PACK_PAGE) {
+        const uint32_t at = h->page[i] * PACK_PAGE;
+        memcpy(scratch + at, from, sh->sbytes - at < PACK_PAGE ? sh->sbytes - at : PACK_PAGE);
+    }
+    return scratch;
+}
+
+static int queue_full(const Shared *sh) {
+    return (sh->cfg->queue_max && sh->qn >= sh->cfg->queue_max) || (sh->qbudget && sh->qn >= 256 && sh->qbytes >= sh->qbudget);
+}
+
 void ram_push(Shared *sh, DpMachine *m, Pending p) {
     if (m) { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }
 
     if (sh->qn == sh->qcap) { sh->qcap = sh->qcap ? sh->qcap * 2 : 64; sh->q = realloc(sh->q, sh->qcap * sizeof *sh->q); }
+    if (p.state && !p.packed && sh->sbytes >= DP_PACK_MIN) {
+        uint32_t packed; uint8_t *small = state_pack(sh, p.state, &packed);
+        if (small && packed) { free(p.state); p.state = small; p.packed = packed; } else free(small);
+    }
+    if (p.state) sh->qbytes += p.packed ? p.packed : sh->sbytes;
     sh->q[sh->qn++] = p;
 }
 static int spool_open(Shared *sh) {
@@ -66,10 +146,10 @@ int queue_push(Shared *sh, DpMachine *m, Pending p) {
     if (m) { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }   // P2: resolved once, at push, under the state's own mapping
 
     const DpCoreConfig *cfg = sh->cfg;
-    if (cfg->queue_max && cfg->spool_max && sh->qn >= cfg->queue_max && sh->spool_end >= cfg->spool_max) {   // disk budget spent: counted, never silent
+    if (cfg->spool_max && queue_full(sh) && sh->spool_end >= cfg->spool_max) {   // disk budget spent: counted, never silent
         free(p.state); sh->spool_dropped++; return 0;
     }
-    if (cfg->queue_max && sh->qn >= cfg->queue_max && !sh->spool_write_failed && spool_open(sh)) {
+    if (queue_full(sh) && !sh->spool_write_failed && spool_open(sh)) {
         // record = SpoolHead, u32 clen (0: raw), payload; states are mostly empty RAM/VRAM, so LZ4 cuts the disk traffic several-fold
         int cb_ = LZ4_compressBound((int)sh->sbytes);
         uint8_t *rec = malloc(sizeof(SpoolHead) + 4 + (size_t)cb_);
@@ -79,7 +159,9 @@ int queue_push(Shared *sh, DpMachine *m, Pending p) {
             uint8_t *pl = rec + sizeof h + 4;
             uint32_t clen = 0;
             if (!sh->spool_n) { free(sh->spool_ref); sh->spool_ref = NULL; }   // empty file: take a fresher reference
-            int packed = spill_pack(&sh->spool_ref, p.state, sh->sbytes, pl, cb_, &clen);
+            uint8_t *whole = p.packed ? dp_state_alloc(sh->sbytes) : NULL;
+            int packed = (!p.packed || whole) && spill_pack(&sh->spool_ref, state_full(sh, &p, whole), sh->sbytes, pl, cb_, &clen);
+            free(whole);
             memcpy(rec + sizeof h, &clen, 4);
             size_t len = sizeof h + 4 + (clen ? clen : sh->sbytes);
             uint64_t idx = sh->spool_head + sh->spool_n;
@@ -121,7 +203,10 @@ static int def_spill(Shared *sh, Pending p) {
     memcpy(rec, &h, sizeof h);
     uint8_t *pl = rec + sizeof h + 4;
     uint32_t clen = 0;
-    if (!spill_pack(&sh->def_ref, p.state, sh->sbytes, pl, cb, &clen)) { free(rec); return 0; }
+    uint8_t *whole = p.packed ? dp_state_alloc(sh->sbytes) : NULL;
+    const int ok = (!p.packed || whole) && spill_pack(&sh->def_ref, state_full(sh, &p, whole), sh->sbytes, pl, cb, &clen);
+    free(whole);
+    if (!ok) { free(rec); return 0; }
     memcpy(rec + sizeof h, &clen, 4);
     size_t len = sizeof h + 4 + (clen ? clen : sh->sbytes);
     ssize_t w = pwrite(sh->def_fd1 - 1, rec, len, (off_t)sh->def_end);
@@ -133,8 +218,9 @@ static int def_spill(Shared *sh, Pending p) {
 }
 // B6: a path stopped by sat_path / sat_loop reports its state instead of losing it: with a state dir the
 // snapshot joins the frontier (resumed later, e.g. under --unbounded) and is counted as deferred.
+int defer_keeps(const Shared *sh) { return sh->cfg->state_dir && !sh->cfg->unbounded && !sh->cfg->observe; }
 void defer_state(Shared *sh, DpMachine *m, DpCoreResult *loc, Pending p) {
-    if (!sh->cfg->state_dir || sh->cfg->unbounded || sh->cfg->observe) { free(p.state); return; }   // P7
+    if (!defer_keeps(sh)) { free(p.state); return; }   // P7
     if (__atomic_load_n(&sh->defn, __ATOMIC_RELAXED) + __atomic_load_n(&sh->def_spilled, __ATOMIC_RELAXED) >= DEF_TOTAL_MAX) { free(p.state); loc->pending_dropped++; return; }   // P7: the caller's snapshot (when it passed one) is owned here either way
     { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }
     if (p.state) {   // P7: the caller already holds the state to defer (a capped fork), do not re-snapshot past it
@@ -146,7 +232,7 @@ void defer_state(Shared *sh, DpMachine *m, DpCoreResult *loc, Pending p) {
         loc->deferred++;
         return;
     }
-    uint8_t *snap = malloc(sh->sbytes ? sh->sbytes : 1);
+    uint8_t *snap = dp_state_alloc(sh->sbytes);
     if (!snap) return;
     m->save(m, snap);
     p.state = snap; p.pc = m->pc(m);
@@ -163,7 +249,7 @@ static int spool_read(Shared *sh, uint64_t i, SpoolHead *h, uint8_t **state) {
     off_t off = (off_t)sh->spool_off[i];
     if (pread(sh->spool_fd, hd, sizeof hd, off) != (ssize_t)sizeof hd) return 0;
     uint32_t clen; memcpy(h, hd, sizeof *h); memcpy(&clen, hd + sizeof *h, 4);
-    uint8_t *st = malloc(sh->sbytes ? sh->sbytes : 1);
+    uint8_t *st = dp_state_alloc(sh->sbytes);
     if (!st) return 0;
     if (!clen) {
         if (pread(sh->spool_fd, st, sh->sbytes, off + (off_t)sizeof hd) != (ssize_t)sh->sbytes) { free(st); return 0; }
@@ -220,11 +306,11 @@ int frontier_load(Shared *sh, const char *path, DpCoreResult *out) {
         fclose(f);
         return 0;
     }
-    uint8_t *buffer = compressed ? malloc(sh->sbytes ? sh->sbytes : 1) : NULL;
+    uint8_t *buffer = compressed ? dp_state_alloc(sh->sbytes) : NULL;
     if (compressed && !buffer) { fclose(f); return 0; }
     for (uint32_t i = 0; i < hd[2]; i++) {
         SpoolHead h;
-        uint8_t *state = malloc(sh->sbytes ? sh->sbytes : 1);
+        uint8_t *state = dp_state_alloc(sh->sbytes);
         uint32_t length = 0;
         int ok = state && fread(&h, sizeof h, 1, f) == 1 &&
                  (!compressed || fread(&length, sizeof length, 1, f) == 1);
@@ -289,18 +375,19 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
     int capacity = compressed ? LZ4_compressBound((int)sh->sbytes) : 0;
     uint8_t *buffer = compressed ? malloc((size_t)capacity) : NULL;
     uint32_t hd[3] = { compressed ? 0x32524644u : 0x31524644u, (uint32_t)sh->sbytes, (uint32_t)count };
-    int ok = (!compressed || buffer) && fwrite(hd, sizeof *hd, 3, f) == 3;
+    uint8_t *whole = dp_state_alloc(sh->sbytes);
+    int ok = whole && (!compressed || buffer) && fwrite(hd, sizeof *hd, 3, f) == 3;
     for (size_t i = 0; ok && i < sh->qn; i++) {
         SpoolHead h = { sh->q[i].pc, spool_flags(&sh->q[i]), sh->q[i].site, sh->q[i].input, sh->q[i].epoch };
-        ok = frontier_write_record(f, &h, sh->q[i].state, sh->sbytes, buffer, capacity);
+        ok = frontier_write_record(f, &h, state_full(sh, &sh->q[i], whole), sh->sbytes, buffer, capacity);
     }
     for (size_t i = 0; ok && i < sh->defn; i++) {
         SpoolHead h = { sh->def[i].pc, spool_flags(&sh->def[i]), sh->def[i].site, sh->def[i].input, sh->def[i].epoch };
-        ok = frontier_write_record(f, &h, sh->def[i].state, sh->sbytes, buffer, capacity);
+        ok = frontier_write_record(f, &h, state_full(sh, &sh->def[i], whole), sh->sbytes, buffer, capacity);
     }
     for (uint64_t off = 0, i = 0; ok && i < sh->def_spilled; i++) {   // the deferred spool, record by record
         uint8_t hd[sizeof(SpoolHead) + 4]; SpoolHead h; uint32_t clen;
-        uint8_t *st = malloc(sh->sbytes ? sh->sbytes : 1), *cbuf = NULL;
+        uint8_t *st = dp_state_alloc(sh->sbytes), *cbuf = NULL;
         ok = st && pread(sh->def_fd1 - 1, hd, sizeof hd, (off_t)off) == (ssize_t)sizeof hd;
         if (ok) { memcpy(&h, hd, sizeof h); memcpy(&clen, hd + sizeof h, 4); }
         if (ok && !clen) ok = pread(sh->def_fd1 - 1, st, sh->sbytes, (off_t)(off + sizeof hd)) == (ssize_t)sh->sbytes;
@@ -318,7 +405,7 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
              frontier_write_record(f, &h, st, sh->sbytes, buffer, capacity);
         free(st);
     }
-    free(buffer);
+    free(whole); free(buffer);
     if (fflush(f) != 0 || (ok && compressed && fsync(fd) != 0)) ok = 0;
     if (fclose(f) != 0) ok = 0;
     if (ok && rename(temp, path) != 0) ok = 0;

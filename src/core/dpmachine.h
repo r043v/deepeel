@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "../platform/platform.h"
+#include "dirty.h"
 
 // control-flow class of one instruction
 typedef enum {
@@ -380,6 +381,12 @@ struct DpMachine {
     uint32_t (*state_bytes)(struct DpMachine *);
     void (*save)(struct DpMachine *, uint8_t *buf);
     void (*load)(struct DpMachine *, const uint8_t *buf);
+    // optional: the machine's own snapshots, for a state that is taken often and rarely handed over.  keep() brings the
+    // snapshot `slot` up to the current state and returns it (state_bytes long, the bytes save() writes, valid until the
+    // next keep of that slot); rewind() puts the machine back in it.  Both cost what changed since, not the size of the
+    // state.  keep() answers NULL when the host cannot do it: use save and load.
+    const uint8_t *(*keep)(struct DpMachine *, unsigned slot);
+    void (*rewind)(struct DpMachine *, unsigned slot);
     // optional: portable snapshots, a PNG of the screen carrying the whole machine.  When present, snapshot files are
     // written in that form and --from-state accepts them.  Both return 1 on success; a failed load changes nothing.
     int (*shot_save)(struct DpMachine *, const char *path);
@@ -507,10 +514,12 @@ struct DpMachine {
 // on the machine, saves the result, then puts the live state back.
 #include <stdlib.h>
 static inline uint8_t *dp_mach_snapshot(DpMachine *m) {
-    uint8_t *t = (uint8_t *)malloc(m->state_bytes(m));
+    uint8_t *t = (uint8_t *)dp_state_alloc(m->state_bytes(m));
     if (t) m->save(m, t);
     return t;
 }
+enum { DP_KEEP_WINDOW, DP_KEEP_FORK, DP_KEEP_CURRENT, DP_KEEP_SLOTS };   // the solver's window, the state before a conditional, a probe's return
+static inline const uint8_t *dp_mach_keep(DpMachine *m, unsigned slot) { return m->keep && m->rewind ? m->keep(m, slot) : NULL; }
 static inline void dp_mach_snapshot_restore(DpMachine *m, uint8_t *t) { m->load(m, t); free(t); }
 // hash of the saved image through a per-machine image hasher (NULL on allocation failure -> 0)
 static inline uint64_t dp_mach_image_hash(DpMachine *m, uint64_t (*fn)(const void *)) {

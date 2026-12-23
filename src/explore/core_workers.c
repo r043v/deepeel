@@ -48,7 +48,7 @@ static void *worker_main(void *arg) {
                 if (!cfg->state_dir) {   // with --state-dir the backlog is kept for the frontier file
                     w->loc.pending_dropped += sh->qn;
                     for (size_t i = 0; i < sh->qn; i++) free(sh->q[i].state);
-                    sh->qn = 0;
+                    sh->qn = 0; sh->qbytes = 0;
                 }
                 break;
             }
@@ -120,6 +120,7 @@ static void *worker_main(void *arg) {
         Pending p = sh->q[pick];
         sh->q[pick] = sh->q[sh->qn - 1];
         sh->qn--;
+        if (p.state) sh->qbytes -= p.packed ? p.packed : sh->sbytes;
         sh->active++;
         size_t left = sh->qn;
         pthread_mutex_unlock(&sh->mu);
@@ -297,12 +298,15 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     Shared sh;
     memset(&sh, 0, sizeof sh);
     pthread_mutex_init(&sh.mu, NULL);
+    pthread_mutex_init(&sh.pack_mu, NULL);
     pthread_cond_init(&sh.cv, NULL);
     sh.out = out; sh.cfg = cfg; sh.snap_m = m;
     sh.sbytes = m->state_bytes(m);
     if (cfg_unb.queue_auto) {   // the queue holds whole machine snapshots: bound it by what the RAM can carry, the rest spills to the disk spool
         uint64_t budget = dp_mem_budget();
-        if (budget) {
+        if (budget && sh.sbytes >= DP_PACK_MIN) {   // these states wait as differences: bounded by their real bytes
+            sh.qbudget = (size_t)(budget / 4u < (3ull << 30) ? budget / 4u : (3ull << 30));
+        } else if (budget) {
             uint64_t per = (uint64_t)sh.sbytes + 128u, cap = (budget / 4u < (3ull << 30) ? budget / 4u : (3ull << 30)) / per;   // 25 % of the available RAM, at most 3 GiB
             if (cap < 256) cap = 256;
             if (!cfg_unb.queue_max || cap < cfg_unb.queue_max) {
@@ -341,7 +345,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         w->visits = calloc(site_n, sizeof *w->visits);
         w->capped = calloc(site_n, sizeof *w->capped);
         w->stamp = calloc(site_n, sizeof *w->stamp);
-        w->wsnap = malloc(sh.sbytes ? sh.sbytes : 1); w->winmemo = calloc(0x30000, sizeof *w->winmemo);
+        w->wsnap = dp_state_alloc(sh.sbytes); w->winmemo = calloc(0x30000, sizeof *w->winmemo);
         w->pcache = calloc(4096, sizeof *w->pcache); w->pcap = 4096;   // A5: 32 KiB of spent (site, projection) keys per worker
         w->ckm_ri = calloc(4096, sizeof *w->ckm_ri); w->ckm_ep = calloc(4096, sizeof *w->ckm_ep);   // A2: per-ri cell-key memo
         w->ckm_ck = calloc(4096, sizeof *w->ckm_ck); w->ckspent = calloc(4096, sizeof *w->ckspent);
@@ -500,7 +504,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     if (ok) {
         // every worker observes its own machine; the start state is the main one's
         if (cfg->from_state && *cfg->from_state) {   // --from-state: the exploration starts from a saved machine state (a movie snapshot)
-            FILE *sf = fopen(cfg->from_state, "rb"); uint8_t *sb = malloc(sh.sbytes ? sh.sbytes : 1); int sok = 0;
+            FILE *sf = fopen(cfg->from_state, "rb"); uint8_t *sb = dp_state_alloc(sh.sbytes); int sok = 0;
             unsigned char magic[4] = { 0 };
             if (m->shot_load && sf && fread(magic, 1, 4, sf) == 4 && !memcmp(magic, "\x89PNG", 4)) sok = m->shot_load(m, cfg->from_state);
             else if (sf && sb && !fseek(sf, 0, SEEK_SET) && fread(sb, 1, sh.sbytes, sf) == sh.sbytes && fgetc(sf) == EOF) { m->load(m, sb); sok = 1; }
@@ -512,7 +516,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                 exit(0);
             } else fprintf(stderr, "deepeel: exploring from state %s\n", cfg->from_state);
         }
-        uint8_t *start = malloc(sh.sbytes);
+        uint8_t *start = dp_state_alloc(sh.sbytes);
         m->save(m, start);
         uint32_t start_pc = m->pc(m);
         sh.q = NULL;
@@ -638,7 +642,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         }
     }
         for (size_t i = 0; i < cfg->n_seeds; i++) {
-            uint8_t *cp = malloc(sh.sbytes);
+            uint8_t *cp = dp_state_alloc(sh.sbytes);
             if (!cp) break;
             memcpy(cp, start, sh.sbytes);
             const DpSeedRegs *sr = cfg->seed_regs ? &cfg->seed_regs[i] : NULL;
@@ -672,7 +676,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                                                cfg->cov_transfer_rom, cfg->cov_transfer_cov, &tpcs, &tbks, &tlines, &tmatched);
             if (tn && cfg->rom_image) {
                 for (size_t i = 0; i < tn; i++) {
-                    uint8_t *cp = malloc(sh.sbytes);
+                    uint8_t *cp = dp_state_alloc(sh.sbytes);
                     if (!cp) break;
                     memcpy(cp, start, sh.sbytes);
                     int prep = 0;
@@ -696,26 +700,26 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         if (!cfg->no_vectors) {
             uint32_t vp[DP_ENTRIES_MAX]; unsigned nv = platform_entries(m, 0, vp);
             for (unsigned i = 0; i < nv; i++) {
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, vp[i], 1, 0, 0, 1, 1 };
+                ram_push(&sh, NULL, (Pending){ cp, vp[i], 1, 0, 0, 1, 1 });
                 out->vector_seeds++;
             }
         }
         // the natural path goes last: it is the first one taken
-        if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-        sh.q[sh.qn++] = (Pending){ start, start_pc, 0, 0, 0 };
+        {   // a copy: the queue may repack and free what it is given, and the sessions below still start from `start`
+            uint8_t *cp = dp_state_alloc(sh.sbytes);
+            if (cp) { memcpy(cp, start, sh.sbytes); ram_push(&sh, NULL, (Pending){ cp, start_pc, 0, 0, 0 }); }
+        }
         if (m->vector_seeds && !cfg->no_vectors && !getenv("DP_NO_VSEED")) {   // wide-address vector tables (68000): every handler is a forced start, queued after the natural path so they run first (cheap, and starved otherwise)
             uint32_t vp[64]; unsigned nv = m->vector_seeds(m, vp, 64);
             for (unsigned i = 0; i < nv; i++) {
                 if (vp[i] == start_pc) continue;   // the entry point is the natural path itself
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, vp[i], 1, 0, 0, 1, 1 };
+                ram_push(&sh, NULL, (Pending){ cp, vp[i], 1, 0, 0, 1, 1 });
                 out->vector_seeds++;
             }
         }
@@ -731,11 +735,10 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                 m->load(m, start);
                 if (!cfg->seed_n && m->save_ram_en) m->poke(m, m->save_ram_en_addr, m->save_ram_en_val);   // the machine's cart-RAM enable
                 for (uint32_t a = sd_lo; a <= sd_hi; a++) m->poke(m, a, sd_v[v]);
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 m->save(m, cp);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, start_pc, 0, 0, 0 };
+                ram_push(&sh, NULL, (Pending){ cp, start_pc, 0, 0, 0 });
                 out->seeded_ram++;
             }
             m->load(m, start);
@@ -748,11 +751,10 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             unsigned n = cfg->sessions ? cfg->sessions : 16;
             if (n > 16) n = 16;
             for (unsigned i = 0; i < n; i++) {
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, start_pc, 0, 0, masks[i] + 1 };
+                ram_push(&sh, NULL, (Pending){ cp, start_pc, 0, 0, masks[i] + 1 });
                 out->sessions++;
             }
         }
@@ -761,20 +763,18 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             unsigned na = cfg->attract_frames && !cfg->no_start_attract ? 1 : 0, np = (m->set_input && cfg->play_frames) ? (cfg->play_sessions ? cfg->play_sessions : 1) : 0;
             if (np > 8) np = 8;
             for (unsigned i = 0; i < na + np; i++) {
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, start_pc, 0, 0, i < na ? SESSION_ATTRACT : SESSION_PLAY + (i - na), 0, 0, DP_SRC_SESSION };
+                ram_push(&sh, NULL, (Pending){ cp, start_pc, 0, 0, i < na ? SESSION_ATTRACT : SESSION_PLAY + (i - na), 0, 0, DP_SRC_SESSION });
             }
         }
         if (m->frame && m->set_input) {   // --random N: seeded random-pad runs from the start state (each ends on stagnation or its frame cap)
             for (unsigned i = 0; i < cfg->random_runs; i++) {
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, start_pc, 0, 0, SESSION_PLAY + 32u + ((cfg->random_first + i) & 0x3Fu), 0, 0, DP_SRC_SESSION };
+                ram_push(&sh, NULL, (Pending){ cp, start_pc, 0, 0, SESSION_PLAY + 32u + ((cfg->random_first + i) & 0x3Fu), 0, 0, DP_SRC_SESSION });
             }
         }
         // technique 9 (TAS form): the movie from power-on, unshifted and shifted by 1..3 frames
@@ -782,21 +782,22 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             static const int order[6] = {-3, -2, -1, 1, 2, 3};
             for (int i = 6; i < 7; i++) {
                 int sh_ = i < 6 ? order[i] : 0;
-                uint8_t *cp = malloc(sh.sbytes);
+                uint8_t *cp = dp_state_alloc(sh.sbytes);
                 if (!cp) break;
                 memcpy(cp, start, sh.sbytes);
-                if (sh.qn == sh.qcap) { sh.qcap = sh.qcap ? sh.qcap * 2 : 64; sh.q = realloc(sh.q, sh.qcap * sizeof *sh.q); }
-                sh.q[sh.qn++] = (Pending){ cp, start_pc, 0, 0, TAS_INPUT + 3 + sh_ };
+                ram_push(&sh, NULL, (Pending){ cp, start_pc, 0, 0, TAS_INPUT + 3 + sh_ });
             }
         }
         if (m->frame && m->set_input && (cfg->tas_masks || cfg->tas_masks32) && cfg->tas_frames && !cfg->no_tas_jitter) {
-            sh.tas_start = malloc(sh.sbytes);
-            if (sh.tas_start) { memcpy(sh.tas_start, sh.q[sh.qn - 1].state, sh.sbytes); sh.tas_pc = start_pc; sh.tas_shifts_left = 1; }
+            sh.tas_start = dp_state_alloc(sh.sbytes);
+            if (sh.tas_start) { const uint8_t *whole = state_full(&sh, &sh.q[sh.qn - 1], sh.tas_start); if (whole != sh.tas_start) memcpy(sh.tas_start, whole, sh.sbytes); sh.tas_pc = start_pc; sh.tas_shifts_left = 1; }
         }
+        free(start);
         if (cfg->observe) {   // --observe: only the sessions (movie, attract, random) run
             size_t k = 0;
             for (size_t i = 0; i < sh.qn; i++) if (sh.q[i].input >= SESSION_ATTRACT) sh.q[k++] = sh.q[i]; else free(sh.q[i].state);
-            sh.qn = k;
+            sh.qn = k; sh.qbytes = 0;
+            for (size_t i = 0; i < k; i++) if (sh.q[i].state) sh.qbytes += sh.q[i].packed ? sh.q[i].packed : sh.sbytes;
         }
         // clones start from power-on, the same state the main machine saved
         for (unsigned i = 1; i < started; i++) pthread_create(&ws[i].th, NULL, worker_main, &ws[i]);
@@ -857,7 +858,7 @@ cleanup:
         out->closure_reg_roots += l->closure_reg_roots; out->closure_reg_seed_sat += l->closure_reg_seed_sat; out->closure_reg_set_sat += l->closure_reg_set_sat;
         out->closure_reg_indirect += l->closure_reg_indirect; out->closure_reg_indirect_sat += l->closure_reg_indirect_sat; out->closure_reg_miss += l->closure_reg_miss;
         out->closure_reg_stackrets += l->closure_reg_stackrets;
-        free(l->jp_seen); l->jp_seen = NULL; free(ws[i].visits); free(ws[i].wsnap); free(ws[i].winmemo); free(ws[i].capped); free(ws[i].stamp); free(ws[i].pcache); free(ws[i].ckm_ri); free(ws[i].ckm_ep); free(ws[i].ckm_ck); free(ws[i].ckspent);
+        free(l->jp_seen); l->jp_seen = NULL; free(ws[i].visits); free(ws[i].wsnap); free(ws[i].loadscratch); free(ws[i].winmemo); free(ws[i].capped); free(ws[i].stamp); free(ws[i].pcache); free(ws[i].ckm_ri); free(ws[i].ckm_ep); free(ws[i].ckm_ck); free(ws[i].ckspent);
         if (ws[i].regwalk) { free(ws[i].regwalk->set); free(ws[i].regwalk->site_seeds); free(ws[i].regwalk->ind_vals); free(ws[i].regwalk->provd); free(ws[i].regwalk); }
         if (i && ws[i].m && ws[i].m->close) ws[i].m->close(ws[i].m);
     }
@@ -934,6 +935,7 @@ cleanup:
     }
     if (sh.spool_fd >= 0) close(sh.spool_fd);
     if (sh.def_fd1) close(sh.def_fd1 - 1);
+    for (unsigned r = 0; r < sh.pack_refs; r++) free(sh.pack_ref[r]);
     free(sh.spool_ref); free(sh.def_ref);
     for (size_t i = 0; i < sh.qn; i++) free(sh.q[i].state);
     for (size_t i = 0; i < sh.defn; i++) free(sh.def[i].state);

@@ -1,3 +1,4 @@
+#include "core/dirty.h"
 #include "../core/regs_saturn.h"
 #include "../core/evlog_saturn.h"
 #include "../platform/saturn/saturn_platform.h"
@@ -77,6 +78,10 @@ typedef struct {
     uint32_t watch_address, watch_length;
     uint64_t watch_from;
     uint64_t framebuffer_reads, framebuffer_writes, framebuffer_nonzero_writes;
+    DpDirty *dirty;       // pages of this structure written since the last collection
+    int dirty_tried;
+    unsigned keep_same;   // the snapshot the machine was just put back in (DP_KEEP_SLOTS: none): the pages this wrote are not out of date for it
+    struct SatKeep { uint8_t *data; uint64_t *stale; } kept[DP_KEEP_SLOTS];   // the machine's own snapshots, and their pages out of date
     int tvstat_armed, tvstat_seen;   // event probe: did the next instruction read TVSTAT?
     _Atomic uint64_t stops[SATURN_ADDRESS_ERROR + 1];
     _Atomic uint64_t *shared_stops;
@@ -176,6 +181,88 @@ static void load(DpMachine *m, const uint8_t *in)
     DP_SAT_RESYNC(&s->runtime);   // the pointer to the executing SH-2 is not part of the state
     memcpy(&s->source_hash, in + sizeof state_tag + hw, sizeof s->source_hash);
     memcpy(s->source, in + sizeof state_tag + hw + sizeof s->source_hash, sizeof s->source);
+    s->alternate = 0;
+}
+
+// The machine's own snapshots (DpMachine.keep / rewind): each one knows which pages of the machine were written since it
+// was taken, and only those are copied, either way.
+#define KEEP_WORDS ((sizeof(DpSaturn) / DP_DIRTY_PAGE + 64) / 64)
+
+static void keep_stale(void *user, size_t from, size_t to)
+{
+    DpSaturn *s = user;
+    for (unsigned k = 0; k < DP_KEEP_SLOTS; k++)
+        if (s->kept[k].data && k != s->keep_same)
+            for (size_t p = from / DP_DIRTY_PAGE; p < to / DP_DIRTY_PAGE; p++) s->kept[k].stale[p / 64] |= 1ull << (p % 64);
+}
+
+static void keep_segment(DpSaturn *s, uint8_t *data, size_t from, size_t to, uint8_t *live, size_t size, int rewind)
+{
+    const size_t start = (size_t)(live - (uint8_t *)s);
+    if (from < start) from = start;
+    if (to > start + size) to = start + size;
+    if (from >= to) return;
+    if (rewind) memcpy((uint8_t *)s + from, data + (from - start), to - from);
+    else memcpy(data + (from - start), (uint8_t *)s + from, to - from);
+}
+
+static void keep_collect(DpSaturn *s, unsigned same)
+{
+    s->keep_same = same;
+    if (!dp_dirty_collect(s->dirty, keep_stale, s)) { s->keep_same = DP_KEEP_SLOTS; keep_stale(s, 0, KEEP_WORDS * 64 * DP_DIRTY_PAGE); }
+}
+
+static void keep_copy(DpSaturn *s, struct SatKeep *k, int rewind)
+{
+    keep_collect(s, DP_KEEP_SLOTS);
+    const size_t hw = hardware_bytes(s);
+    uint8_t *state = k->data + sizeof state_tag, *source = state + hw + sizeof s->source_hash;
+    for (size_t w = 0; w < KEEP_WORDS; w++)
+        while (k->stale[w]) {
+            const unsigned bit = (unsigned)__builtin_ctzll(k->stale[w]);
+            unsigned end = bit;
+            while (end < 64 && k->stale[w] >> end & 1u) end++;
+            k->stale[w] &= end == 64 ? (1ull << bit) - 1 : ~(((1ull << (end - bit)) - 1) << bit);
+            const size_t from = (w * 64 + bit) * DP_DIRTY_PAGE, to = (w * 64 + end) * DP_DIRTY_PAGE;
+            keep_segment(s, state, from, to, (uint8_t *)&s->runtime.state, hw, rewind);
+            keep_segment(s, source, from, to, (uint8_t *)s->source, sizeof s->source, rewind);
+        }
+    if (rewind) memcpy(&s->source_hash, state + hw, sizeof s->source_hash);
+    else memcpy(state + hw, &s->source_hash, sizeof s->source_hash);
+    if (rewind) keep_collect(s, (unsigned)(k - s->kept));
+}
+
+static const uint8_t *keep(DpMachine *m, unsigned slot)
+{
+    DpSaturn *s = m->impl;
+    if (!s->dirty_tried) {
+        s->dirty_tried = 1;
+        if (!getenv("DEEPEEL_SAT_FULL_COPIES")) s->dirty = dp_dirty_open(s, sizeof *s);
+    }
+    if (!s->dirty) return NULL;
+    struct SatKeep *k = &s->kept[slot];
+    if (!k->data) {
+        uint8_t *data = malloc(bytes(m));
+        k->stale = malloc(KEEP_WORDS * sizeof *k->stale);
+        if (!data || !k->stale) { free(data); free(k->stale); k->stale = NULL; return NULL; }
+        memset(k->stale, 0xff, KEEP_WORDS * sizeof *k->stale);
+        memcpy(data, state_tag, sizeof state_tag);
+        k->data = data;
+    }
+    sync_vdp1(s);
+    keep_copy(s, k, 0);
+    return k->data;
+}
+
+static void rewind_to(DpMachine *m, unsigned slot)
+{
+    DpSaturn *s = m->impl;
+    if (s->runtime.access_vdp1) {
+        s->runtime.access_vdp1(s, 0, SATURN_VDP1_OVERWRITE);
+        s->runtime.access_vdp1(s, 1, SATURN_VDP1_OVERWRITE);
+    }
+    keep_copy(s, &s->kept[slot], 1);
+    DP_SAT_RESYNC(&s->runtime);
     s->alternate = 0;
 }
 
@@ -375,13 +462,39 @@ static int run(DpMachine *m)
     return ok;
 }
 
-static uint64_t ctx_hash(DpMachine *m)
+static uint64_t cpu_hash(const SaturnCpu *c)
 {
-    const SaturnCpu *c = &DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state);
     uint64_t h = 1469598103934665603ull;
     for (unsigned i = 0; i < 16; i++) h = (h ^ c->r[i]) * 1099511628211ull;
     return h ^ mix((uint64_t)c->sr << 32 | c->pr) ^
            mix((uint64_t)c->gbr << 32 | c->vbr) ^ mix((uint64_t)c->mach << 32 | c->macl);
+}
+
+static uint64_t ctx_hash(DpMachine *m)
+{
+    return cpu_hash(&DP_SAT_CPU_M(&((DpSaturn *)m->impl)->runtime.state));
+}
+
+// The processors that run beside the master: a master that waits for one of them (a job of the slave, a command of
+// the sound driver, a DMA, the SCU DSP) repeats its own state while the machine advances.  Their free-running
+// phases (timers, sound samples) are left out: they never line up again and would hide every real repeat.
+static uint64_t side_hash(const SaturnState *hw)
+{
+    uint64_t h = 0;
+    if (hw->slave_on && !hw->slave_wait) {
+        const SaturnCpu *c = &DP_SAT_CPU_S(hw);
+        h ^= mix(cpu_hash(c) + 1) ^ mix((uint64_t)c->pc << 8 | (unsigned)c->stop);
+    }
+    if (hw->snd.on) {
+        uint64_t k = 1469598103934665603ull;
+        for (unsigned i = 0; i < 8; i++) k = (k ^ ((uint64_t)hw->snd.d[i] << 32 | hw->snd.a[i])) * 1099511628211ull;
+        h ^= mix(k + 2) ^ mix((uint64_t)hw->snd.pc << 24 | (uint64_t)hw->snd.sr << 8 | hw->snd.stopped);
+    }
+    for (unsigned i = 0; i < 2; i++)
+        if (hw->dmac[i].active) h ^= mix(((uint64_t)hw->dmac[i].sar << 32 | hw->dmac[i].dar) + i) ^ mix((uint64_t)hw->dmac[i].tcr << 8 | (3 + i));
+    if (hw->scu_dsp.execute && !hw->scu_dsp.paused)
+        h ^= mix((uint64_t)hw->scu_dsp.pc << 40 | (uint64_t)hw->scu_dsp.lop << 8 | 5) ^ mix(hw->scu_dsp.ac ^ (uint64_t)hw->scu_dsp.p << 8);
+    return h;
 }
 
 static uint64_t state_hash(DpMachine *m)
@@ -397,7 +510,7 @@ static uint64_t state_hash(DpMachine *m)
     uint64_t rtc = hw->smpc_time_set;
     for (unsigned i = 0; i < sizeof hw->smpc_rtc; i++) rtc = (rtc << 8) | hw->smpc_rtc[i];
     return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
-           mix(sprite_timing) ^ mix(smpc_timing) ^ mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
+           side_hash(hw) ^ mix(sprite_timing) ^ mix(smpc_timing) ^ mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
 }
 
 static int get_regs(DpMachine *m, DpRegState *out)
@@ -683,8 +796,9 @@ static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *byt
     static const uint8_t status[] = {0x00, 0x08, 0x04, 0x0c, 0x01, 0x02};   // + PAL and ODD-field flags
     DpSaturn *s = m->impl;
     if (k >= sizeof status) return 0;
-    uint8_t *pre = dp_mach_snapshot(m);
-    if (!pre) return 0;
+    const int kept = dp_mach_keep(m, DP_KEEP_CURRENT) != NULL;
+    uint8_t *pre = kept ? NULL : dp_mach_snapshot(m);
+    if (!pre && !kept) return 0;
     const DpObservers *observers = s->observers;
     s->observers = NULL;
     s->tvstat_armed = 1; s->tvstat_seen = 0;
@@ -693,11 +807,11 @@ static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *byt
     s->observers = observers;
     const int hit = s->tvstat_seen;
     if (hit && k == 0 && getenv("DP_SATURN_TRACE")) fprintf(stderr, "P tvstat read at %08x\n", pc);
-    m->load(m, pre);
+    if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, pre);
     if (hit) {
         saturn_poke(&s->runtime, SATURN_VDP2_REGS + 5, status[k]);
         m->save(m, snapshot);
-        m->load(m, pre);
+        if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, pre);
     }
     free(pre);
     return hit;
@@ -1737,6 +1851,8 @@ static void close_machine(DpMachine *m)
                 s->runtime.region_steps, s->runtime.region_misses);
 #endif
     dp_dm_free(m->dmap);
+    dp_dirty_close(s->dirty);
+    for (unsigned k = 0; k < DP_KEEP_SLOTS; k++) { free(s->kept[k].data); free(s->kept[k].stale); }
     free(s->sites);
     free(s->dm);
     free(m->impl);
@@ -1879,8 +1995,15 @@ static void hw_probe(void *user, int write, uint32_t addr, unsigned width, uint3
 static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
                                  size_t size, SaturnBiosProfile profile)
 {
+#ifdef _WIN32
     DpSaturn *s = calloc(1, sizeof *s);
     if (!s) return NULL;
+#else   // whole pages of its own, so that the written ones can be followed (keep)
+    const size_t whole = (sizeof(DpSaturn) + DP_DIRTY_PAGE - 1) & ~(size_t)(DP_DIRTY_PAGE - 1);
+    DpSaturn *s = aligned_alloc(DP_DIRTY_PAGE, whole);
+    if (!s) return NULL;
+    memset(s, 0, whole);
+#endif
     s->runtime.bios = bios;
     s->runtime.bios_size = size;
     if (!saturn_boot(&s->runtime, image)) { free(s); return NULL; }
@@ -1919,7 +2042,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .ram_size = RAM_SIZE, .ram_view_len = RAM_SIZE, .ram_view = ram_view,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_source = source_get,
         .ram_source_set = source_set, .data_dest = data_dest,
-        .state_bytes = bytes, .save = save, .load = load, .rom_index = rom_index,
+        .state_bytes = bytes, .save = save, .load = load, .keep = keep, .rewind = rewind_to, .rom_index = rom_index,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,

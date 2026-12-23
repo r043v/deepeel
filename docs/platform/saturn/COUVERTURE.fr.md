@@ -1,0 +1,50 @@
+# Couverture Saturn : exploration, état et mesures
+
+Contexte de reprise de la recherche de couverture (`deepeel saturn explore`). Norme commune :
+`docs/COUVERTURE.fr.md`. Les nombres sont des observations de l'outil, pas des mesures de matériel.
+
+## Où on en est (23 décembre 2026)
+
+NiGHTS, 60 s, 8 jobs, aucune option :
+
+| | octets naturels | forcés | registres touchés | mémoire de pointe |
+|---|---|---|---|---|
+| avant | 862 | 446 à 502 | 16 / 251 | 1 439 Mo |
+| après | 29 850 | 32 214 | 212 / 251 | 1 402 Mo |
+
+Avant, la file était épuisée en 16 s : l'outil s'arrêtait en croyant avoir fini.
+
+## Les quatre causes, et ce qui les corrige
+
+1. **Pas de session par défaut.** Saturn coupait la session d'attente (`attract_frames = 0`). Elle est active.
+   Le budget commun de 5 millions de pas couvrait 16 trames ; il est de 200 millions pour Saturn.
+2. **Coupe « état exact » trop large.** `state_hash` ignorait le SH-2 esclave, le 68000 du son, les canaux DMAC
+   et le DSP du SCU. Un maître qui attend l'un d'eux répétait donc « le même état » et le chemin était coupé.
+   Ils sont inclus (`side_hash`). Leurs phases libres (temporisateurs, échantillons du son) restent dehors :
+   elles ne se réalignent jamais et cacheraient toutes les vraies répétitions.
+3. **Clés partagées.** Une session passait sur un état déjà vu par une fourche et s'arrêtait. Ses clés lui sont
+   propres : seule sa propre répétition l'arrête.
+4. **Copies d'état.** Un état fait 14,8 Mo et le solveur en rechargeait jusqu'à 256 par octet, soit environ 85 %
+   du temps. Voir ci-dessous.
+
+## Copies d'état
+
+- `src/core/dirty.c` : le noyau Linux dit quelles pages ont été écrites (userfaultfd en écriture asynchrone et
+  `PAGEMAP_SCAN`, Linux 6.7 ou plus, sans privilège). Ailleurs, copie complète.
+- `DpMachine.keep` et `rewind` (facultatifs) : prendre et reprendre un instantané en ne copiant que ces pages.
+  Saturn les fournit ; les autres machines gardent `save` et `load`.
+- `dp_state_alloc` : les grands états sont alloués en pages de 2 Mio. Une copie coûtait 7,3 ms de fautes de page
+  pour 1,2 ms de copie.
+- File d'attente (`state_pack`) : un état d'au moins 1 Mio attend sous forme de pages qui diffèrent d'un des huit
+  états de référence. La file est bornée par ses octets réels, un quart de la mémoire libre, 3 Gio au plus.
+- Une fourche dont le site est saturé n'est plus copiée si rien ne doit la conserver.
+
+Contrôle : `DEEPEEL_SAT_FULL_COPIES=1` rend les copies complètes. À un job, 600 000 et 3 millions de pas donnent
+le même rapport et la même couverture dans les deux modes ; à 600 000 pas, l'ancien binaire aussi.
+`tests/test_dirty.c` vérifie le suivi des pages.
+
+## Limites
+
+- Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
+  Trois ou sept sessions manette de plus donnent 26 000 à 30 000 octets en 60 s, donc aucun gain net.
+- À plusieurs jobs, deux exécutions ne donnent pas le même total.

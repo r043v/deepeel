@@ -373,6 +373,7 @@ add_library(deepeel_core STATIC
   src/core/sha1.c
   src/core/md5.c
   src/core/statefile.c
+  src/core/dirty.c
   src/core/sta.c
   src/cpu/sm83/sm83_disasm.c
   src/cpu/sm83/sm83_isa.c
@@ -501,7 +502,7 @@ set_target_properties(deepeel_msx PROPERTIES IMPORTED_LOCATION ${DP_MSX_ARCHIVE}
   INTERFACE_LINK_LIBRARIES deepeel_z80)
 add_dependencies(deepeel_msx dp_msx_runtime)
 target_link_libraries(deepeel_lib PUBLIC deepeel_msx)
-add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c src/explore/core_config.c src/explore/cli.c src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c)
+add_library(deepeel_sega STATIC src/platform/sega/command.c src/platform/sega/closure.c src/platform/sega/tas.c src/core/bizhawk.c src/explore/frontier.c src/core/bk2.c src/core/md5.c src/core/zip.c src/core/sha1.c src/core/statefile.c src/core/dirty.c src/gui/fbwatch.c src/explore/ramarch.c src/explore/flightrec.c src/explore/core.c src/explore/core_config.c src/explore/cli.c src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c)
 target_link_libraries(deepeel_sega PUBLIC deepeel_core)
 target_link_libraries(deepeel_sega PUBLIC ZLIB::ZLIB)
 # Native 256-wide Master System instance of the GG runtime (GG_OUT_WIDTH=256,

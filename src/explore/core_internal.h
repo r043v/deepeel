@@ -11,6 +11,9 @@
 #include "core_forced.h"
 #define DP_ENTRIES_MAX 64
 
+#define DP_PACK_MIN (1u << 20)
+#define DP_PACK_REFS 8
+
 typedef struct {
     uint8_t *state;
     uint32_t pc;       // where the forced path resumes
@@ -23,6 +26,7 @@ typedef struct {
     uint16_t epoch;    // B3: checkpoint epoch (0: none) the path descends from; the per-site fork cap restarts in each epoch
     uint32_t tri;      // P2/A19: target rom index + 1, resolved under the pushing mapping (0: unknown — pick falls back to covered())
     uint32_t call_depth; // calls already made since this forced path began
+    uint32_t packed;     // `state` is only the pages that differ from a reference state (state_pack): its size in bytes; 0: a whole state
 } Pending;
 
 typedef struct {
@@ -56,6 +60,8 @@ typedef struct {
     unsigned rnd_done;         // finished --random runs (atomic), for the phase file
     int stop_monitor;
     int halt;                  // 0 running, 1 max-time reached, 2 stagnation (atomic): workers wind down
+    pthread_mutex_t pack_mu; uint8_t *pack_ref[DP_PACK_REFS]; unsigned pack_refs;   // reference states: written once, then only read
+    size_t qbytes, qbudget;   // bytes of the states in the queue, and their limit (0: the count limit alone)
     int spool_fd, spool_write_failed, spool_read_failed, checkpoint_failed; uint64_t spool_n, spool_head, spool_total, picks; uint32_t spool_rs; uint64_t *spool_off; size_t spool_offcap; uint64_t spool_end;   // disk overflow: FIFO of zlib-compressed records, spool_off[i] = file offset of record i
     int frontier_lz4;  // Preserve the saved format when resuming a compressed frontier.
     unsigned allowed;          // adaptive mode: workers with index < allowed may take work (atomic)
@@ -94,6 +100,10 @@ extern __thread int g_lean_drop;   // watch, single worker, movie main replay: n
 
 // the spill/defer queue and the frontier files (core_spool.c); all called with sh->mu held unless noted
 void ram_push(Shared *sh, DpMachine *m, Pending p);
+// Large states (DP_PACK_MIN and more) wait in the queue as the pages that differ from one of a few reference states.
+uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed);   // a new block for Pending.state (a plain copy with *packed 0 when packing does not pay), NULL without memory; takes no lock of the queue
+const uint8_t *state_full(const Shared *sh, const Pending *p, uint8_t *scratch);   // the whole state of p, rebuilt in scratch (sbytes long) when packed
+int defer_keeps(const Shared *sh);   // whether defer_state records anything in this run
 int queue_push(Shared *sh, DpMachine *m, Pending p);
 size_t def_ram_max(const Shared *sh);
 void defer_state(Shared *sh, DpMachine *m, DpCoreResult *loc, Pending p);
@@ -294,12 +304,14 @@ typedef struct {
     uint64_t *pcache; unsigned pcap;   // A5: memo of the projection-pruned forks (site, projection); the shared set only grows, so a spent key stays spent
     uint64_t *ckm_ep, *ckm_ck, *ckspent; int64_t *ckm_ri;   // A2: direct-mapped per-ri cell-key memo (4096) and known-spent composed keys
     uint32_t pcring[32]; unsigned pcring_n;   // A12: the last executed instruction starts of this path (never operand bytes)
+    int win_kept;          // that state is the machine's own snapshot (DP_KEEP_WINDOW), not wsnap
     uint8_t *wsnap;        // technique 1: state at the start of the window before a conditional
     uint32_t *winmemo;     // direct-mapped: (rom index + 1) * 2 + (a conditional follows within 5 sequential instructions)
     RegWalk *regwalk;      // C3: the regstate-aware closure's per-worker caps and seed dedup
     uint8_t path_actor;   // P13/A9: DP_ACTOR_* of the running path, stamped into first_actor at first cover
     int win_on; uint32_t win_pc; unsigned win_n;
     uint8_t win_imm[24]; unsigned win_ni;
+    uint8_t *loadscratch;      // a packed state is rebuilt here before the machine loads it
     uint8_t *irqscratch;       // IRQ hook output, kept per worker (the hook is asked before any lock)
     uint64_t keycache[1 << 17];   // direct-mapped: probeset keys known present (never removed), read without the shared mutex
     pthread_t th;

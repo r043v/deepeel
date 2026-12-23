@@ -300,6 +300,9 @@ set_tests_properties(sega_mapper_cli PROPERTIES TIMEOUT 120)
 add_executable(test_core test_core.c)
 target_link_libraries(test_core PRIVATE deepeel_core m)
 add_test(NAME core COMMAND test_core)
+add_executable(test_dirty test_dirty.c)
+target_link_libraries(test_dirty PRIVATE deepeel_core)
+add_test(NAME dirty COMMAND test_dirty)
 
 add_executable(gbconform gbconform.c)
 target_link_libraries(gbconform PRIVATE deepeel_core m)
@@ -847,9 +850,9 @@ set_tests_properties(saturn_iso_explore PROPERTIES PASS_REGULAR_EXPRESSION "sect
 # through the data port and runs it; the executed bytes are traced to their sector (disc window of the ROM space).
 add_test(NAME saturn_checkpoints COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_checkpoints.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso)
 set_tests_properties(saturn_checkpoints PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
-add_test(NAME saturn_cd_commands COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000)
+add_test(NAME saturn_cd_commands COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000 --attract-frames 0)
 set_tests_properties(saturn_cd_commands PROPERTIES PASS_REGULAR_EXPRESSION "CD block: disc present, 4 commands, 0 unhandled" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
-add_test(NAME saturn_cd_exec_from_disc COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000)
+add_test(NAME saturn_cd_exec_from_disc COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000 --attract-frames 0)
 # DEEPEEL_SAT_DRIVE_FAST skips the real drive seek: the fixture's step budget cannot hold ~3M cycles of polling.
 set_tests_properties(saturn_cd_exec_from_disc PROPERTIES PASS_REGULAR_EXPRESSION "RAM-executed instructions traced to ROM copy sources: [1-9]" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
