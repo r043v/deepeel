@@ -505,12 +505,308 @@ script intégrés ne sont plus disponibles. Le runtime accepte le BIOS
 et la carte en fichiers externes. Le lancement sans BIOS utilise le
 FXE du projet avec la carte montée.
 
+## Jalon 24 — registres hauts Thumb dans les pages AOT
+
+Les générateurs C++ et Python de m0boy spécialisent ADD, CMP et MOV
+du groupe 0x4400–0x46ff. Les pages appellent l’ALU commune sans
+redécoder le demi-mot. Une lecture de PC donne l’adresse de
+l’instruction + 4. Une écriture de PC par ADD ou MOV passe par
+`armv4t_jump` et conserve le mode Thumb. Seul CMP modifie les drapeaux.
+BX conserve son traitement séparé avec changement de mode possible.
+
+Dans `tests/test_gp32_native.py`, le programme synthétique compare
+deux valeurs successives du PC puis teste le signe après ADD et MOV.
+Les écritures de PC par MOV et ADD doivent chacune sauter une boucle
+piège. Le profil de visites vérifie que le programme revient plusieurs
+fois jusqu’au BX final.
+
+Les 11 tests du runtime et le test natif passent après reconstruction
+de m0recomp. Les deux générateurs produisent les mêmes parties C sur
+cette application. Les états natif, interprété et hybrides concordent.
+Un contrôle ponctuel sur hôte a aussi comparé les registres et le CPSR
+du C généré par Python à ceux du cœur commun pour les 768 encodages,
+avec 32 états initiaux chacun. Aucun essai sur carte physique.
+
+## Jalon 25 — calculs d’adresse et ajustements de pile Thumb
+
+Les deux générateurs de pages spécialisent les encodages 0xa000–0xafff
+et 0xb000–0xb0ff. La base relative à PC est l’adresse de l’instruction
+augmentée de quatre puis arrondie au mot inférieur. SP est utilisé tel
+quel. Les déplacements sont des multiples de quatre octets. L’ajustement
+de SP peut ajouter ou retrancher jusqu’à 508 octets sans modifier le CPSR.
+
+Dans `test_gp32_native.py`, les instructions aux décalages 0xfa et 0xfc
+doivent toutes deux produire l’adresse de base + 0x100. Le programme
+sauvegarde ensuite SP, lui retranche 508 octets et recalcule son ancienne
+valeur dans un registre. Il vérifie séparément ce calcul et la restauration
+de SP avant de revenir en ARM.
+
+Sur hôte, un contrôle ponctuel du C généré par Python a comparé les
+registres et le CPSR au cœur commun pour les 4 352 encodages sur 32 états
+initiaux chacun, y compris des débordements sur 32 bits. Les 139 264
+comparaisons concordent. Les 11 tests du runtime passent. Après reconstruction
+de m0recomp, le test natif confirme l’identité des parties C générées et
+la parité des états natif, interprété et hybrides sur le programme synthétique.
+Aucun essai sur carte physique.
+
+## Jalon 26 — chargements littéraux Thumb dans les pages AOT
+
+Pour les encodages 0x4800–0x4fff, les générateurs C++ et Python passent
+le registre et le déplacement en octets à `gp32_thumb_literal`. La page
+a déjà avancé R15. Le cœur commun reçoit le PC de l’instruction pour
+calculer la base alignée et gérer une faute. Chaque exécution relit
+le mot sur le bus GP32 sans redécoder l’opcode.
+
+Dans `test_gp32_native.py`, les LDR aux décalages 0x116 et 0x118
+lisent le même mot à 0x120 avec des déplacements de 8 et 4 octets.
+Dans `gp32_aot_exits.c`, deux lectures successives voient la modification
+du mot en RAM. L’observateur enregistre une lecture de quatre octets
+par exécution. Quand le mot devient inaccessible, la page sort sur
+exception de données. Le test vérifie le vecteur, LR, le statut sauvegardé,
+FAR et DFSR, le registre destination inchangé et le budget laissé à l’appelant.
+
+Après reconstruction de m0recomp, les 11 tests du runtime et le test
+natif passent sur hôte. Les parties C des deux générateurs sont identiques
+sur ce programme et les états natif, interprété et hybrides concordent.
+Un contrôle ponctuel des 2 048 encodages a vérifié les arguments émis
+par Python. Aucun essai sur carte physique.
+
+## Jalon 27 — lectures et écritures Thumb relatives à SP
+
+Les deux générateurs spécialisent STR et LDR aux encodages 0x9000–0x9fff.
+La liaison `gp32_thumb_word` remplace `gp32_thumb_literal` et transmet
+au cœur commun l’opération, les registres et le déplacement en octets.
+Les chargements littéraux conservent PC comme base. Les accès relatifs
+à SP utilisent R13 sans le modifier.
+
+Le programme synthétique sauvegarde SP, le place en SDRAM, écrit un mot
+à SP + 1 020 puis le relit dans un autre registre. Il restaure SP et
+compare les valeurs avant le retour en ARM. Dans `gp32_aot_exits.c`,
+le mot occupe les quatre derniers octets accessibles. Le test vérifie
+l’adresse, la largeur, la valeur et le nombre d’accès observés. Il retire
+ensuite ce mot de la zone accessible et vérifie séparément les deux fautes.
+La page sort sur exception sans consommer le pas laissé à l’appelant.
+L’écriture refusée conserve les octets et la lecture refusée conserve
+le registre destination.
+
+Un contrôle ponctuel a vérifié les arguments émis par Python pour les
+4 096 encodages relatifs à SP et les 2 048 chargements littéraux.
+Les 11 tests du runtime passent. Après reconstruction de m0recomp,
+le test natif confirme que les deux générateurs produisent les mêmes
+parties C sur ce programme et que les états natif, interprété et hybrides
+concordent. Aucun essai sur carte physique.
+
+## Jalon 28 — accès Thumb à un mot avec registre de base bas
+
+Pour les encodages 0x6000–0x6fff, les deux générateurs transmettent à
+`gp32_thumb_word` les registres et le déplacement de 0 à 124 octets.
+Le générateur C++ reconnaît les LDR et STR sans registre de déplacement
+(`t.rm == T4_NONE`). Les formes à déplacement par registre restent distinctes.
+
+Le programme synthétique écrit R7 à R5 + 124, efface R6 et y recharge le
+mot avant de comparer les valeurs. Dans `gp32_aot_exits.c`, l’adresse
+effective est décalée d’un octet. Avec le contrôle d’alignement désactivé,
+STR écrit 0x12345678 au mot aligné inférieur et LDR lit 0x78123456.
+Avec le bit A de CP15 activé, chaque accès déclenche une exception de
+données (DFSR = 1). Le test vérifie FAR, le retour d’exception, le budget
+et l’absence de modification de la mémoire et du registre destination.
+
+Un contrôle ponctuel a vérifié les arguments émis par Python pour les
+4 096 encodages. Les 11 tests du runtime passent sur hôte.
+Après reconstruction de m0recomp, le test natif confirme que les deux
+générateurs produisent les mêmes parties C sur ce programme et que les
+états natif, interprété et hybrides concordent. Aucun essai sur carte physique.
+
+## Jalon 29 — démarrage autonome depuis le firmware
+
+Les projets m0boy sans carte de code acceptent de nouveau
+`M0_GP32_STANDALONE_SMC`, `M0_GP32_STANDALONE_BIOS` et
+`M0_GP32_STANDALONE_BOOT_INPUT`. Le paquet PK4 complète PK3 avec le
+firmware et les masques de boutons par trame LCD. SDL2 et le frontal
+sans fenêtre utilisent le même lecteur. Avec le BIOS, ils démarrent
+au vecteur de reset sans injecter le FXE. Sans BIOS, ils lancent le
+FXE en HLE. La carte extraite au premier lancement reste en place.
+
+Le test natif de m0boy utilise un firmware synthétique qui lit GPBDAT.
+Il distingue A de B, contrôle les masques de START, la reconstruction
+après changement de script et la conservation d’une écriture sur la carte.
+Les 11 tests du runtime et le test natif passent sur hôte.
+
+Avec le firmware local 1.57E et une copie de `direct.smc` en lecture
+seule, les lancements sans fenêtre avec fichiers externes et avec paquet
+ont produit des journaux et une image PPM identiques après 15 millions
+de pas. Le runtime a compté 11 trames, 2 654 exceptions et aucun accès
+rejeté, avec PC à 0x0C0177E0. La carte extraite est identique à la source.
+La fenêtre a démarré sous Xvfb. Cette comparaison porte sur le début du
+démarrage, sans validation du lancement du jeu ni mesure sur console.
+
+## Jalon 30 — navigation depuis la carte SmartMedia
+
+Avec le firmware yAnl et une copie de `direct.smc`, le
+[script de navigation](pinball-yanl.txt) ouvre `GPMM` puis sélectionne
+`PINBALL.FXE`. La racine contient `GAME` et `GPMM`, et Pinball Dreams est
+le seul FXE de ce dernier dossier. L’ordre des entrées compte.
+
+Pour reproduire le parcours depuis un projet PC autonome généré par
+m0recomp, utiliser des chemins absolus et un répertoire de construction
+neuf. Le paquet conserve la carte déjà extraite lors des lancements suivants.
+
+```sh
+cmake -S "$PROJET" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
+  -DM0_GP32_STANDALONE_SMC="$CARTE" \
+  -DM0_GP32_STANDALONE_BIOS="$YANL" \
+  -DM0_GP32_STANDALONE_BOOT_INPUT="$MEMSCAN/docs/platform/gp32/pinball-yanl.txt"
+cmake --build "$BUILD" --target m0_gp32_boot
+(cd "$BUILD" && ./m0_gp32_boot --bundle 3000000000 ecran.ppm --frames 900 --readonly)
+```
+
+La capture à la trame 400 montre le répertoire `GPMM`, celle à 500
+la sélection de Pinball Dreams et celle à 700 les crédits du jeu.
+Avec le firmware officiel 1.57E, la même carte et les mêmes entrées
+aboutissent à la trame 900 au message « SMC is not inserted or no game
+exists ». Cette carte sans Free Launcher ne fournit aucun titre dans
+`GAME` au firmware officiel. Ce témoin ne permet donc pas de conclure
+à une panne de lecture SmartMedia.
+
+La comparaison utilise une copie temporaire instrumentée du frontal
+sans fenêtre. Le parcours externe charge le BIOS et la carte depuis
+des fichiers et applique directement les masques par numéro de trame,
+indépendamment du lecteur PK4. Le parcours autonome utilise le script
+embarqué. Les deux démarrent au reset et montent la carte en lecture
+seule. Pour chaque firmware, on compare les captures toutes les 100
+trames, puis les registres R0 à R15, le CPSR, les 8 Mio de SDRAM et
+les compteurs du journal à la trame 900.
+
+Les éléments comparés concordent octet pour octet entre les deux
+parcours pour chacun des firmwares. La carte extraite est restée
+identique à sa source. Observations du runtime sur hôte à 900 trames LCD :
+
+| Firmware | Pas | PC | Exceptions | Accès rejetés |
+|---|---:|---|---:|---:|
+| yAnl | 917 845 228 | `0x0C22BE94` | 1 568 048 | 2 à l’adresse zéro |
+| 1.57E | 1 200 895 557 | `0x0C01A970` | 215 726 | 0 |
+
+Le frontal autonome recompilé sans instrumentation reproduit aussi
+le journal final et l’image PPM de yAnl à 900 trames (SHA-256 du PPM
+`ca43e0d6c9da8cbf3083b1e9eb8c01491eef9e77830104f5a7bb968793e008e9`).
+Le jeu affiche encore les crédits à cette trame.
+
+## Jalon 31 — accès à l’adresse zéro au démarrage de yAnl
+
+Les deux rejets du jalon 30 surviennent à la trame LCD 18, avant la
+première entrée du script (310) et le lancement du jeu. Un rejeu limité
+à 30 millions de pas suffit à les reproduire. Le rappel d’accès du bus
+indique dans les deux cas `S3C2400_STORE`, largeur 4, région
+`S3C2400_BOOT_ROM`, adresse physique zéro et `accepted = false`.
+
+| Compteur de pas du SoC | Instruction ARM en SDRAM | PC dans le rappel | Valeur |
+|---:|---|---|---|
+| 27 036 343 | `0x0C026448  STR r0, [r1]` | `0x0C02644C` | `0x00000000` |
+| 27 038 670 | `0x0C026618  STR r6, [r1]` | `0x0C02661C` | `0x0000004C` |
+
+Le désassemblage de la SDRAM et un second relevé des registres confirment
+que les deux séquences chargent R1 depuis `[SP, #0x20]`. SP vaut
+`0x0C190350` et le mot à `0x0C190370` vaut zéro dans les deux cas.
+Le PC observé dans le rappel désigne déjà l’instruction suivante.
+Le bus de m0boy laisse la ROM intacte et consigne les deux tentatives.
+Conserver ce diagnostic pour les comparaisons avec ce firmware.
+
+## Jalon 32 — entrée dans une table de Pinball Dreams
+
+Le [script yAnl](pinball-yanl.txt) prolonge le jalon 30 sans changer
+les 900 premières trames. Pour le rejouer, reprendre la construction du
+jalon 30 et lancer depuis le répertoire de construction :
+
+```sh
+./m0_gp32_boot --bundle 3100000000 table.ppm --frames 2450 --readonly
+```
+
+START est maintenu 16 trames toutes les 120 trames de 960 à 1680
+puis START et A ensemble pendant 18 trames toutes les 60 trames
+de 1800 à 1980. BAS est maintenu de 2010 à 2149 inclus, puis relâché. Les captures espacées de 100 trames donnent les
+repères suivants sur cette machine émulée :
+
+| Trame LCD | Écran observé |
+|---:|---|
+| 900 | Crédits |
+| 1000 | Logo Logik State |
+| 1400 | Titre Pinball Dreams |
+| 1600 | Menu New Game / Options |
+| 1900 | Écran noir de transition |
+| 2000 | Table avec fusée, deux batteurs et bille dans le lanceur |
+| 2200 | Bille en haut du plateau |
+| 2450 | Bille en mouvement au-dessus du batteur droit |
+
+La comparaison utilise les sauvegardes du runtime de m0boy hors dépôt.
+Depuis la trame 1600, un premier essai poursuit les impulsions START+A
+jusqu’à la trame 2640. À 2700, les deux modes concordent, mais la bille
+est restée dans le lanceur sur les captures. Depuis la sauvegarde 2000,
+le script retenu remplace les impulsions suivantes par BAS puis son
+relâchement. Le défilement du plateau et le changement de position de
+la bille confirment le lancement.
+
+Le rejeu du paquet depuis le reset retrouve les captures du parcours
+externe toutes les 100 trames jusqu’à 2000, y compris après la reprise
+externe à 1600. À partir de la sauvegarde commune à 2000, la comparaison
+porte sur les masques fournis directement au frontal externe et ceux
+lus dans le paquet. Les captures à 2000, 2100, 2200, 2300, 2400 et 2450,
+les journaux, les registres R0 à R15 et les 8 Mio de SDRAM finaux
+concordent octet pour octet. Les deux reprises comptent 14 249 exceptions
+et aucun rejet sur ces 450 trames. Le compteur de pas cumulé atteint
+2 985 793 228, PC = `0x0C7B1544`, CPSR = `0x80000053`.
+
+Depuis le reset, le frontal autonome sans instrumentation reproduit
+le même compteur de pas, le PC, le CPSR et le PPM final (SHA-256
+`91d192996c7a82c38f0702c63a8e02dd2c43b664f0fc756433e556e84b231958`).
+Il compte 1 616 970 exceptions et les deux rejets du jalon 31.
+Le témoin sans BAS retrouve également à 2700 les registres et la SDRAM
+de la reprise à 1600. Ces observations concernent le runtime sur hôte.
+
+## Jalon 33 — commandes des batteurs de Pinball Dreams
+
+Depuis la sauvegarde à 2400 du parcours du jalon 32, chaque essai
+maintient une commande pendant 20 trames LCD. Le témoin laisse tous
+les boutons relâchés. Pour reproduire un essai depuis le reset, ajouter
+les deux lignes de sa variante à une copie de [pinball-yanl.txt](pinball-yanl.txt)
+avant la construction du jalon 30. Capturer à 2420 puis à 2440.
+
+| Appui | Relâchement | Observation à 2420 |
+|---|---|---|
+| `2400f:+L` | `2420f:-L` | Batteur gauche levé |
+| `2400f:+R` | `2420f:-R` | Batteur droit levé |
+| `2400f:+L+R` | `2420f:-L+R` | Les deux batteurs levés |
+
+Sur le frontal instrumenté, les pixels différents du témoin à 2420
+tiennent dans un rectangle de 42 × 45 pixels à partir de (88, 172)
+pour L et de (161, 172) pour R, origine en haut à gauche. LEFT et
+RIGHT, essayés séparément, donnent chacun le PPM du témoin à 2420.
+Après relâchement simultané de L et R, le PPM à 2440 est identique
+octet pour octet à celui du témoin.
+
+### Relance après perte de bille
+
+Dans un essai indépendant, conserver le script du jalon 32 sans
+actionner les batteurs. La bille passe entre leurs extrémités à 2520
+et disparaît du plateau à 2530. Depuis la sauvegarde à 2800, comparer
+le témoin sans entrée supplémentaire à cette variante du script :
+
+```text
+2800f:+DOWN
+2940f:-DOWN
+```
+
+À 2900, la bille est dans le lanceur dans les deux cas. À 3000, elle
+y reste chez le témoin et atteint le haut du plateau dans la variante.
+Pour capturer cette trame depuis le reset, prévoir un budget de
+4 000 000 000 de pas et utiliser `--frames 3000`. Les empreintes SHA-256
+suivantes portent sur les PPM du frontal externe sur hôte :
+
+| Parcours à 3000 | SHA-256 |
+|---|---|
+| Témoin | `6adbc78cdc77e6a1fc7fdfc02d7d2507573a716e37ee792d78ec3ceacba8037a` |
+| Relance | `41fb15f14ac55287be0a9293c7ae6acfdaa260f022bb2292442c7d1468ca68af` |
+
 ### Reprise prioritaire
 
-1. Continuer la spécialisation des opérations encore génériques sans
-   redécodage dans les pages, en commençant par les registres hauts Thumb.
-2. Vérifier la parité des lancements avec BIOS et carte et rétablir
-   l’intégration du firmware et du script de démarrage dans le format
-   autonome du runtime original.
-3. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
-   des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
+ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
+des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
