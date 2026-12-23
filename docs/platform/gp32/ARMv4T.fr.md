@@ -313,10 +313,32 @@ Les onze tests autonomes passent et `arm920t` passe sous ASan et UBSan.
 Dans deepeel isolé, `arm_isa` et `core_gp32` passent. La vérification
 directe de `gp32_regs_parity` retrouve les douze bases.
 
+## Jalon 14 — invalidations séparées des caches et des TLB
+
+Dans m0boy (cfd00de), split_invalidation_test lit puis exécute le même
+MOV sur deux pages. Pour c7, le test modifie les octets en RAM. Pour c8,
+il change les descripteurs de pages, caches désactivés. Les dix cas
+vérifient les valeurs visibles avant et après le MCR, côté instructions,
+données ou les deux. Une invalidation par adresse laisse la seconde page
+intacte, même quand son entrée partage le même segment de cache.
+
+## Jalon 15 — écriture différée des lignes modifiées
+
+Dans m0boy (0b532cf), dirty_line_test couvre quinze combinaisons.
+Le test modifie la première moitié de ligne, la seconde ou les deux.
+Il vérifie la validité après invalidation, nettoyage ou nettoyage avec
+invalidation, le nombre de mots en attente et les valeurs en RAM avant
+et après vidage du tampon. Le nettoyage par index vise le segment 3,
+voie 5, pour distinguer les deux champs.
+
+Les onze tests autonomes passent en construction normale et sous ASan
+et UBSan. Ces tests décrivent le modèle existant, sans modification du
+moteur ni comparaison avec une console.
+
 ### Reprise prioritaire
 
-1. Reprendre CP15 et les caches avec tests dédiés, en commençant par
-   les invalidations séparées des TLB d’instructions et de données.
+1. Vérifier le remplacement des lignes modifiées à la limite du verrouillage
+   du cache et le vidage automatique du tampon plein.
 2. Migrer les deux générateurs AOT, recompiler/src/system/gp32_aot.cpp
    et gp32_aot_templates.inc ainsi que targets/gp32/runtime/recompile.py.
    Leurs handlers actuels appellent arm/ thumb avec l’opcode. Émettre
