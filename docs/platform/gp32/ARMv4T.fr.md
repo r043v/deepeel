@@ -121,9 +121,9 @@ en-têtes communs sont présents et qu’il n’y a pas d’AOT. arm920t.c exclu
 alors son ancien décodeur, ses opérations et son pas CPU. L’adaptateur neuf
 arm920t_v4t.inc raccorde le bus, la prédication et la trace, les interruptions,
 SWI HLE et CP15. Les fonctions historiques de MMU, caches, tampon d’écriture
-et CP15 sont encore utilisées. Le pont importe et exporte l’état à chaque
+et CP15 sont encore utilisées. À ce jalon, le pont importait et exportait l’état à chaque
 instruction pour maintenir le format de sauvegarde existant (gp32_state.c
-sérialise la structure S3c2400). Coût à mesurer et à réduire.
+sérialise la structure S3c2400). Voir la suppression de cette copie au jalon 11.
 
 Les dix tests CTest du runtime autonome passent, y compris les anciens
 tests ARM920T et S3C2400. Deux corrections de fautes de données ont été
@@ -175,8 +175,7 @@ le deuxième mot remplaçait la base avant une faute au troisième mot.
 La base retrouve désormais sa valeur initiale. Avec écriture de retour,
 l’ARM7TDMI conserve la valeur finale calculée, même pour une faute
 partielle. La mise à jour précède le changement de banque du mode Abort.
-Le bus s’arrête encore au premier refus, les cycles suivants de l’ARM7
-ne sont pas simulés.
+À ce jalon, le bus s’arrêtait au premier refus (voir le jalon 10).
 
 Les dix tests autonomes passent. Le test armv4t_exec couvre LDM en ARM
 et Thumb, STM, LDR post-indexé et STR pré-indexé sur SP. Il vérifie
@@ -187,15 +186,138 @@ armv4t_exec passe aussi sous ASan et UBSan. Dans deepeel isolé, arm_isa
 et core_gp32 passent. gp32_regs_parity, ignoré par CTest, passe en appel
 direct avec le chemin de m0boy (12 bases vérifiées).
 
+## Jalon 9 — transferts multiples réussis
+
+Dans m0boy, `register_list_test` de `test_armv4t_exec.c` exerce onze
+couples STM/LDM par profil (ARM920T et ARM7TDMI). Les opcodes ARM couvrent
+IA, IB, DA et DB, avec un témoin IA sans écriture de retour. En Thumb,
+les trois listes non vides placent la base en tête, au milieu ou en fin.
+
+Avec écriture de retour, STM dépose la base initiale si elle vient en
+premier dans l’ordre des transferts, la base finale sinon. LDM conserve
+le mot chargé dans la base. Le cœur commun suit déjà ce comportement
+décrit dans le [manuel Samsung S3C2410A, p. 126 du PDF](https://www.keil.com/dd/docs/datashts/samsung/s3c2410_um.pdf#page=126)
+pour l’ARM920T et dans [GBATEK, « Strange Effects on Invalid Rlist’s »](https://mgba-emu.github.io/gbatek/)
+pour ARMv4 et Thumb.
+
+Pour une liste vide, le test vérifie un seul accès pour PC et une
+variation de 64 octets de la base (IA en ARM et Thumb, DB en ARM).
+À l’adresse 32, le modèle stocke 44 en ARM et 36 en Thumb. Au chargement
+il saute à la cible alignée sans changer d’état. Ces cas figent les
+choix de compatibilité du modèle, sans validation sur silicium GP32.
+
+Aucun changement du moteur. Les dix CTest autonomes passent et
+`armv4t_exec` passe aussi sous ASan et UBSan.
+
+## Jalon 10 — faute en cours de transfert et pile Thumb
+
+Le [manuel ARM7TDMI, p. 2-20](https://documentation-service.arm.com/static/5f4786a179ff4c392c0ff819#page=66)
+précise que LDM et STM se terminent après un Data Abort. Le
+[chapitre sur les transferts multiples, p. 4-44](https://www.ele.uva.es/~jesman/BigSeti/ftp/Microcontroladores/ARM/ARM-instructionset.pdf#page=44)
+confie au contrôleur mémoire le filtrage des écritures.
+
+Dans m0boy, `middle_abort_test` refuse uniquement le deuxième mot sur
+quatre. Avant correction, les deux profils s’arrêtaient après deux accès.
+Dans `armv4t_block`, l’ARM7TDMI présente désormais les deux accès suivants
+au bus avec le drapeau séquentiel. Les lectures à partir du refus ne
+modifient plus les registres, y compris PC. La base avec écriture de
+retour avance de 16 octets avant l’entrée en mode Abort. Le profil GP32
+ARM920T conserve l’arrêt au premier refus et la restauration de la base.
+Le test observe les requêtes du bus, sans modéliser leur durée.
+
+`empty_stack_test` vérifie sur les deux profils que PUSH Thumb à liste
+vide décrémente SP de 64 et stocke PC + 4 à la nouvelle adresse. POP
+lit un seul mot, rétablit SP et branche en Thumb sur la cible 130.
+Ces résultats décrivent le modèle pour ces encodages imprévisibles.
+
+Le test `fiq_abort_test` provoque une faute au deuxième mot de LDM
+avec S en mode FIQ. Le premier mot atteint r8 utilisateur sans PC, ou
+r8 FIQ avec PC. Le retour depuis Abort retrouve le mode FIQ, sa pile
+et son SPSR intact. Le retour en Thumb demandé par LDM n’a pas eu lieu.
+
+Les dix CTest autonomes passent, ainsi que `armv4t_exec` sous ASan et UBSan.
+Dans deepeel isolé, `arm_isa` et `core_gp32` passent. En appel direct,
+`gp32_regs_parity` retrouve les 12 bases de périphériques.
+
+## Jalon 11 — exécution directe dans les registres GP32
+
+Dans `arm920t_v4t.inc`, le cœur commun utilise directement `Arm920t` comme
+type d’état. Les instructions, les interruptions, les SWI et CP15 accèdent
+aux mêmes registres. Le changement de banque conserve SP et LR, et r8 à r12
+lors du passage en FIQ ou de sa sortie. Il incrémente le compteur `effects`.
+La base des vecteurs suit le bit V de CP15. Le pont avance lui-même PC
+seulement lorsqu’une instruction est ignorée après prédication.
+
+La structure sérialisée `S3c2400` reste inchangée. Le nouveau test
+`gp32_state` sauvegarde en FIQ, réinitialise le CPU, recharge l’état,
+revient en Thumb par SUBS puis reprend une FIQ avec les vecteurs hauts.
+Pour ce scénario synthétique sans carte, les versions avant et après
+suppression de la copie ont produit des fichiers identiques et chacune
+a pu reprendre le fichier de l’autre sur le même hôte.
+
+Sur cet hôte, une boucle ARM de deux instructions (ADD r0, r0, #1 puis
+retour par B) exécutée par `arm920t_step` a pris 65,31 ns par pas avant
+et 39,94 ns après en médiane (temps CPU, GCC 16.2.1, -O2 sans LTO,
+cinq paires de dix millions de pas, r0 final vérifié). Cette mesure
+locale ne prédit ni le débit d’une exploration complète ni les timings
+de la console.
+
+Les onze tests autonomes passent. Les tests `armv4t_exec`, `armv4t_state`,
+`arm920t` et `gp32_state` passent également sous ASan et UBSan.
+Dans deepeel isolé, `arm_isa` et `core_gp32` passent et l’appel direct
+à `gp32_regs_parity` retrouve les douze bases.
+
+## Jalon 12 — tables de pages et permissions de la MMU
+
+Dans le runtime GP32 de m0boy, `arm920t.c` sépare la lecture des
+descripteurs sur le bus, le parcours des tables et le contrôle des droits.
+Le parcours ne remplace l’entrée du TLB qu’après validation du descripteur
+final. Les permissions sont réévaluées à chaque traduction, y compris
+lorsque le TLB fournit déjà la correspondance.
+
+Dans `test_arm920t.c`, `page_permissions_test` croise les tables de second
+niveau grossières et fines, les quatre types de descripteur, les quatre
+quarts de page et les lectures et écritures utilisateur et privilégiées.
+Ces 128 cas passent avant et après la refonte. Ils vérifient les données,
+les fautes de traduction et de permission du domaine 3 et l’absence de
+modification du registre ou du mot visé en cas de refus. Quatre essais
+supplémentaires passent du dernier quart au deuxième sans renouveler
+le TLB et vérifient que la lecture utilisateur devient interdite.
+
+Les onze tests autonomes passent, ainsi que `arm920t` sous ASan et UBSan.
+Dans deepeel isolé, `arm_isa` et `core_gp32` passent. En appel direct,
+`gp32_regs_parity` retrouve les douze bases de périphériques. Ces essais
+portent sur le modèle, sans mesure sur console.
+
+## Jalon 13 — fautes de bus, sections et remplacement du TLB
+
+Dans `test_arm920t.c`, 144 cas de section combinent les quatre valeurs
+AP, trois réglages S/R, trois politiques du domaine 15 (interdit, client,
+gestionnaire) et les lectures et écritures utilisateur et privilégiées.
+Les combinaisons S=R=1 et domaine 2 restent hors de cette matrice.
+
+Quatre essais refusent la lecture du premier ou du second descripteur,
+pour une instruction ou une donnée. Ils vérifient le vecteur d’exception,
+IFSR ou DFSR (0x0C au premier niveau, 0x5E au second avec le domaine 5),
+FAR et l’absence de remplissage du TLB concerné.
+
+Après 64 traductions de données, un descripteur invalide pour la 65ᵉ
+laissait la victime intacte mais incrémentait la génération du TLB.
+Le test de remplacement a reproduit cette invalidation inutile des
+raccourcis de lecture. Dans `arm920t.c`, le compteur avance désormais
+après réussite du parcours des tables. Le test répare le descripteur,
+reprend le chargement et vérifie l’éviction effective de la première
+section. Ce compteur est interne au modèle.
+
+Les onze tests autonomes passent et `arm920t` passe sous ASan et UBSan.
+Dans deepeel isolé, `arm_isa` et `core_gp32` passent. La vérification
+directe de `gp32_regs_parity` retrouve les douze bases.
+
 ### Reprise prioritaire
 
-1. Vérifier les différences de profil, notamment les transferts multiples
-   réussis avec base dans la liste, les cycles après faute sur ARM7,
-   les listes vides et les autres instructions imprévisibles. Les tests
-   synthétiques actuels ne garantissent pas la fidélité sur matériel.
-2. Supprimer la copie d’état par pas sans casser les sauvegardes. Refaire
-   les parties CPU encore anciennes (MMU, CP15, caches) avec tests dédiés.
-3. Migrer les deux générateurs AOT, recompiler/src/system/gp32_aot.cpp
+1. Reprendre CP15 et les caches avec tests dédiés, en commençant par
+   les invalidations séparées des TLB d’instructions et de données.
+2. Migrer les deux générateurs AOT, recompiler/src/system/gp32_aot.cpp
    et gp32_aot_templates.inc ainsi que targets/gp32/runtime/recompile.py.
    Leurs handlers actuels appellent arm/ thumb avec l’opcode. Émettre
    directement les opérations spécialisées à partir des opérandes décodés,
@@ -203,5 +325,5 @@ direct avec le chemin de m0boy (12 bases vérifiées).
    Prévoir la livraison des en-têtes communs dans recompiler/src/main.cpp
    et targets/gp32/aka/make_aka.py, puis retirer le CPU historique et la
    dépendance gp32emu du chemin PC. Vérifier aussi cmake/machines.cmake.
-4. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
+3. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
    des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
