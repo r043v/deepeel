@@ -1031,3 +1031,26 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   passent pas par `saturn_sound_settle` : le résultat dépendrait de l'ordre des fils.
 - **Profils PGO périmés** : toute modification du runtime après `livrer.sh` demande un nouvel entraînement (gcc refuse un
   profil dont les fonctions ont changé). `livrer2.sh` ne sert que juste après `livrer.sh`, sur le même code.
+
+## Code du vrai BIOS compilé, livraison refaite (2026-12-23, suite)
+
+- **BIOS réel** (m0boy `a340988`) : `saturn_emit_port --bios IMAGE` (répétable) ou `SATURN_BIOS` pour `m0recomp` (compilé, pas
+  encore essayé). Le code en ROM a ses emplacements aux adresses cachées et non cachées ; ses littéraux sont lus dans l'image
+  fournie. Le suivi statique part du reset : 5 237 instructions (US), 5 431 (JP) ; le reste vient des relevés.
+- Instructions hôte avant puis après cinq tours de relevés, image finale identique :
+
+| Essai | US 1.00a | JP 1.00 |
+|---|---:|---:|
+| 3 000 trames, manette neutre | 47,6 → 33,6 G | 111,4 → 34,1 G |
+| 2 500 trames, appuis | 39,2 → 26,2 G | 76,3 → 26,9 G |
+
+- **Cumuler les relevés `.miss`** : chacun ne contient que ce que le binaire ne tient pas. Sans cumul, un tour perd le code du
+  précédent.
+- **Deux BIOS dans un binaire se gênent** : les tours alternent, l'un gardant 0,4 à 1 M d'instructions interprétées quand l'autre
+  tombe sous 3 000. Cause non établie ; un BIOS par binaire évite la question.
+- Sans BIOS, film de 69 126 trames identique avec ce runtime. Le binaire qui contient les deux BIOS s'écarte sur 1 206 trames
+  entre 66183 et 68609 et redonne l'ancienne référence `n2r-hle` ; cause non cherchée.
+- Tests Saturn : 20 sur 20 ; `saturn_port_test` couvre aussi le code en ROM.
+- **Livraison** : Linux et Windows reconstruits avec un profil entraîné sur le film ; film Linux identique ; Windows sous wine,
+  16 000 trames, image finale attendue ; fenêtre ×2, 16:9, 60 images/s ouverte en Vulkan logiciel. Le binaire Windows ne se
+  compilait plus : un champ `far` de `saturn_smooth.h`, macro de `windows.h`, est renommé.
