@@ -81,3 +81,16 @@ armv4t passent. Côté deepeel, arm_effect et thumb_effect utilisent les
 opérandes décodés. Les effets qui dépendent de la retenue inconnue
 invalident la constante. test_arm_isa passe avec ASan et UBSan.
 Reste à construire l’état commun, les exceptions, puis l’exécution.
+
+## Jalon 4 — état architectural
+
+Après deepeel 4e008e86, m0boy 468be48 ajoute armv4t_state.h. Les deux
+modèles partagent les registres et les banques. R15 pointe sur l’instruction
+à la frontière d’exécution. Fournir l’adresse fautive aux exceptions
+synchrones et celle de la prochaine instruction aux interruptions.
+La base haute est permise uniquement pour ARM920T. armv4t_reset initialise
+à froid, armv4t_exception gère les entrées en cours d’exécution.
+Les quatre tests armv4t passent, notamment IRQ Thumb interrompue par FIQ,
+retour imbriqué, banques et vecteurs sur les deux modèles.
+Étape suivante — exécuter les instructions décodées, avec les primitives
+spécialisables par l’émetteur C et un bus séparé de l’état.
