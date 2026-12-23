@@ -1,5 +1,9 @@
 # Journal de reprise de la recompilation Saturn
 
+> **Attention (23 décembre 2026)** : `p1500.pads` et les `.pads` antérieurs sont corrompus (index au
+> lieu des boutons). Les mesures de ce document restent comparables entre elles, mais ne jouent pas
+> le film TAS. Voir `AUDIT-OPTIMISATION-NIGHTS.fr.md`, « Reprise immédiate ».
+
 Pour reprendre la recompilation, lire et mettre à jour le [plan de travail NiGHTS](AUDIT-OPTIMISATION-NIGHTS.fr.md).
 
 ## 21 décembre 2026 — Réduire les instructions hôte par pas SH‑2

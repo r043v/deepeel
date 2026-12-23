@@ -2,6 +2,36 @@
 
 ## Reprise immédiate après effacement du contexte
 
+**23 décembre 2026, suite, moteur 2fefd14 — le port suit le film TAS 3810M par le temps du jeu.**
+Observations de l'outil, référence Saturnus 2.2.1 (4 600 premières trames) :
+
+- **Résultat** : le port passe les menus et la saisie du nom, puis joue la première partie.
+  Position de NiGHTS et chronomètre : 2 584 trames sur 2 589 ont une position présente chez Saturnus
+  en HLE, 2 299 sur 2 304 avec le vrai BIOS, jusqu'à la fin de la capture ou du rejeu. Les 5 absentes se suivent
+  (chronomètre `1c1e` à `1c1a`), sans suite sur la trajectoire. Le reste de la page d'état
+  diffère encore (compteurs, son, 3 à 10 octets sur 256 par trame) : ce n'est pas une
+  identité de toute la mémoire.
+- **Méthode** (`targets/saturn/host/saturn_ticks.h`) : la manette suit la scène `060ffc00`, le temps
+  `060ffc0e`, l'état `060ffc38` et le tour `060ffc6d` (un tour = 2 trames), pas le numéro de
+  trame. Un chargement plus court décale le temps à l'entrée d'une scène. Un appui dans un tour
+  long est placé par essais : 12 `fork()`, 60 trames chacun, on garde celui dont la page d'état est
+  la plus proche de la référence. Le film est donc adapté au port ; ce n'est pas un rejeu trame à trame.
+- **Film corrompu** : `tools/saturnpads.c` écrivait l'index de la table au lieu des boutons.
+  Tous les `.pads` antérieurs au 23/12 (`p1500.pads`, `3810M.pads` de `aot10`, `native-20261221`)
+  sont faux : les mesures et profils ci-dessous ont joué des boutons absurdes. À refaire.
+- **Hypothèse réfutée** : le `rts/nop` réécrit par le jeu est bien respecté ; `--interp` donne le
+  même comportement. `38/39/3a` (GBR) est la file de commandes sonores.
+- **Cadence** : la boucle maître attend déjà le VBlank. La fenêtre est limitée à 59,82 Hz :
+  600 trames de plus prennent 10,0 s. `DEEPEEL_NO_PACE=1` lève la limite (≈ 180 trames/s,
+  1 200 premières trames, sans affichage).
+- **Vitesse avec le vrai film** : 900 trames, 5,98 G cycles traduit contre 36,94 G avec `--interp`.
+- **Tests** : 8/8 `saturn_*`. La cible Meta du même arbre ne compile pas (`gbl_insn_cyc`).
+- **En cours** : référence des 69 997 trames (`port/sattick/`, Saturnus écrit directement les
+  `.tick`), à rejouer ensuite. `saturn_host` fidèle avec BIOS part 4 trames avant Saturnus et ne suit pas
+  ce film : ne pas s'en servir de référence.
+
+### État précédent (mesures faites avec le film corrompu)
+
 **23 décembre 2026, nuit, moteur e772b44 — le port natif existe et NiGHTS tourne dessus (HLE et
 BIOS).** Il se choisit à la compilation (`SATURN_PORT`, posé par la variable CMake
 `SATURN_PORT_DIR`) ; sans elle, le modèle cycle exact est construit comme avant

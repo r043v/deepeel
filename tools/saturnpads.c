@@ -55,8 +55,9 @@ int main(int argc, char **argv) {
     }
     for (uint32_t i = 0; i < m.frames; i++) {
         const DpSaturnPad *pad = m.saturn_pads ? &m.saturn_pads[i] : 0;
+        const uint32_t mask = pad ? pad->buttons : m.masks[i];   /* with a pad table, masks[] holds its indices */
         unsigned char record[8] = {
-            (unsigned char)m.masks[i], (unsigned char)(m.masks[i] >> 8),
+            (unsigned char)mask, (unsigned char)(mask >> 8),
             pad ? pad->axes[0] : 128, pad ? pad->axes[1] : 128, pad ? pad->axes[2] : 0, pad ? pad->axes[3] : 0
         };
         fwrite(record, 1, sizeof record, f);
