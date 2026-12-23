@@ -829,10 +829,30 @@ Ce compteur exclut les cycles internes, le remplissage du pipeline et
 la prélecture Game Pak. Les tests couvrent aussi les miroirs de RAM,
 la rupture de séquence en début de page cartouche et un réglage de WAITCNT.
 
+## Jalon 35 — BIOS protégé, bus ouvert et mémoire vidéo
+
+Le test `gba_bus` du jalon 34 poursuit maintenant le programme avec
+deux LDR Thumb. Le premier lit à `0x4000` et retrouve `0xABCDABCD`,
+le demi-mot prélu quatre octets après l’instruction et dupliqué. Le
+second lit à zéro depuis la cartouche et retrouve `0x12345678`, le mot
+prélu huit octets après le BX du BIOS synthétique. Le test vérifie
+aussi une lecture de bus ouvert depuis l’IWRAM en ARM.
+
+Le modèle échantillonne la mémoire au moment de la lecture de
+l’instruction, sans ajouter de transfert au compteur. Il ne reproduit
+pas encore les effets d’une file de prélecture sur du code automodifié.
+Référence pour les lectures et les miroirs mémoire :
+[GBATEK, GBA Memory Map](https://doc.kodewerx.org/documents/gbatek.html).
+
+Le bus expose DISPCNT et GREEN_SWAP, la palette, les 96 Kio de VRAM et
+l’OAM. Une écriture d’octet double la valeur dans le demi-mot de palette
+ou de fond. Elle laisse les objets et l’OAM intacts. Le test couvre
+le déplacement de la frontière des objets en mode 3 et le miroir
+des 32 derniers Kio de VRAM. Aucun affichage n’est encore produit.
+
 ### Reprise prioritaire
 
-Les lectures protégées du BIOS et les accès non modélisés renvoient
-un échec au cœur, qui déclenche un abort. Implémenter la valeur retenue
-par la prélecture BIOS et le bus ouvert, puis compléter les E/S et la
-mémoire vidéo. Le démarrage d’un BIOS commercial et les timings complets
-restent à valider. Le bus est pour l’instant exercé dans m0boy uniquement.
+Ajouter les compteurs LCD, VCOUNT, DISPSTAT et les interruptions.
+Les registres non implémentés provoquent encore un abort. Le démarrage
+d’un BIOS commercial et les timings complets restent à valider.
+Le bus est pour l’instant exercé dans m0boy uniquement.
