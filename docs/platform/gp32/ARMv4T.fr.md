@@ -3,8 +3,8 @@
 Demande du propriétaire — réécrire entièrement le CPU depuis zéro, commun
 à la GP32 (ARM920T) et à la GBA (ARM7TDMI), conçu pour une recompilation
 C intégrale. Actualiser ce journal et commiter chaque avancée dans les dépôts
-concernés. Après chaque grosse étape, faire une pause pour repartir de ce
-fichier en contexte vide. Laude travaille sur Saturn en parallèle. Commits
+concernés. Dernière consigne du propriétaire — continuer entre les jalons et faire
+une pause seulement sous 70 % de contexte restant. Laude travaille sur Saturn en parallèle. Commits
 par chemins explicites, avec signature Co-Authored-By de l’agent.
 
 ## Repérage et documentation
@@ -49,12 +49,23 @@ parcourus (classe réservée, bornes, déplacements, transferts par registre,
 comparaison locale avec l’ancien thumb_flow pour cinq demi-mots suivants
 (0000, 4700, 4687, f800, ffff) ne change que les 112 BX à bits bas non nuls.
 
-**Prochaine session** — écrire le décodeur ARM 32 bits commun dans m0boy,
-tester les recouvrements de masques et les conditions, puis brancher arm_flow
-dans deepeel. Ensuite migrer les effets de registres et construire l’exécution
-commune. L’ancien CPU exécute encore tout. Aucun backend GBA ou nouvel
+**État à la fin du jalon 1** — L’ancien CPU exécute encore tout. Aucun backend GBA ou nouvel
 émetteur C à ce stade. Ne pas confondre l’AOT actuel, qui inclut arm920t.c,
 avec la cible finale.
 
 Compilation de deepeel réussie. Les deux tests ciblés core_gp32 et
 gp32_regs_parity passent (ctest --test-dir build -R gp32).
+
+## Jalon 2 — décodeur ARM et flux
+
+Après deepeel 169cc57d, m0boy f3c3e65 ajoute armv4t_arm.h au runtime
+commun. Les opérandes sont normalisés (dont RRX, décalage de 32, constantes
+tournées, branche relative à PC+8, registres de multiplication longue).
+Le champ writeback porte le bit W brut. Les instructions coprocesseur
+sont décodées indépendamment de leur disponibilité sur la machine.
+arm_flow et la reconnaissance d’appels composés utilisent ce décodeur.
+test_armv4t_arm passe avec UBSan et CTest (conditions, recouvrements,
+65 536 couples opération/immédiat). tests/test_arm_isa.c passe directement
+avec UBSan. La compilation globale a rencontré une déclaration absente
+de saturn_scout_read dans le chantier Saturn en cours, à laisser intact.
+Prochaine étape — partager les calculs ALU et migrer les effets de registres.

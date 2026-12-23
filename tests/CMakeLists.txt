@@ -822,6 +822,10 @@ target_link_libraries(test_m68k_code_table PRIVATE deepeel_pce deepeel_sega deep
 add_test(NAME m68k_code_table COMMAND test_m68k_code_table)
 
 # GP32: branches, computed jump, Thumb, input register, self-unpacking application (generated programs)
+add_executable(test_arm_isa test_arm_isa.c)
+target_link_libraries(test_arm_isa PRIVATE deepeel_gp32)
+add_test(NAME arm_isa COMMAND test_arm_isa)
+
 add_test(NAME core_gp32 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_gp32.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 

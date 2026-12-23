@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## GP32 — analyse ARM 32 bits (23 décembre 2026)
+
+Les branches et les appels indirects utilisent le décodeur ARMv4T commun.
+Une paire MOV LR, PC suivie d’un transfert ne forme un appel que si les
+deux conditions concordent. Les encodages ARMv5 de BLX sont écartés.
+
 ## GP32 — analyse Thumb ARMv4T (23 décembre 2026)
 
 L’analyse de flux utilise le décodeur commun de m0boy. Elle écarte désormais

@@ -5,6 +5,7 @@
 // classic `mov lr, pc ; bx rN` pair is one call here (the machine runs both).
 #include "../core/dpmachine.h"
 #include <../../common/runtime/armv4t_thumb.h>
+#include <../../common/runtime/armv4t_arm.h>
 #include <string.h>
 
 #define TAG DP_ARM_THUMB
@@ -26,87 +27,80 @@ static void set_computed(DpFlowInfo *f, unsigned kind, int cond) {
     set_flow(f, cond >= 0 ? DP_FLOW_COND : kind, cond);
 }
 
-// the register a computed ARM transfer takes its target from, when it is one register
-static int arm_target_reg(uint32_t w) {
-    if ((w & 0x0FFFFFF0u) == 0x012FFF10u) return (int)(w & 15u);        // bx rm
-    if ((w & 0x0FEFFFF0u) == 0x01A0F000u) return (int)(w & 15u);        // mov pc, rm
-    return -1;
+static int arm_plain_mov(Armv4tArm t) {
+    return t.op == A4_MOV && !t.flags && t.rm != A4_NONE && t.rs == A4_NONE &&
+           t.shift == A4_LSL && !t.amount;
+}
+
+// Only the static walk combines the LR setup and transfer.
+static int arm_call_pair(Armv4tArm t, const uint8_t *b, uint8_t *reg) {
+    if (!arm_plain_mov(t) || t.rd != 14 || t.rm != 15) return 0;
+    Armv4tArm next = armv4t_arm(rd32(b + 4));
+    if (next.cond != t.cond) return 0;
+    if (next.op == A4_LDR && next.rd == 15) {
+        *reg = DP_REG_PAIR_NONE;
+        return 1;
+    }
+    if (next.rm == 14 || !(next.op == A4_BX || (arm_plain_mov(next) && next.rd == 15))) return 0;
+    *reg = next.rm == 15 ? DP_REG_PAIR_NONE : next.rm;
+    return 1;
 }
 
 static void arm_flow(const uint8_t *b, uint32_t at, DpFlowInfo *f) {
-    uint32_t w = rd32(b);
-    unsigned c = w >> 28;
-    int cond = c == COND_AL ? -1 : (int)c;
+    Armv4tArm t = armv4t_arm(rd32(b));
+    int cond = t.cond == COND_AL ? -1 : t.cond;
     f->length = 4;
-    if (c == 15u) { set_flow(f, DP_FLOW_ILLEGAL, -1); return; }
-    if ((w & 0x0FFFFFFFu) == 0x01A0E00Fu) {   // mov lr, pc ; <computed jump>: a call through a register or a pointer
-        uint32_t n = rd32(b + 4);
-        int reg = arm_target_reg(n);
-        int load = (n & 0x0C10F000u) == 0x0410F000u;
-        if (n >> 28 == c && ((reg >= 0 && reg != 14) || load)) {
-            f->length = 8;
-            f->pair = reg >= 0 && reg != 15 ? (uint8_t)reg : DP_REG_PAIR_NONE;
-            set_flow(f, DP_FLOW_CALL, cond);
+    if (arm_call_pair(t, b, &f->pair)) {
+        f->length = 8;
+        set_flow(f, DP_FLOW_CALL, cond);
+        return;
+    }
+    switch (t.op) {
+    case A4_INVALID: case A4_CDP: case A4_LDC: case A4_STC:
+        set_flow(f, DP_FLOW_ILLEGAL, -1);
+        return;
+    case A4_B: case A4_BL:
+        f->target = (int32_t)(at + 8u + t.imm);
+        set_flow(f, t.op == A4_BL ? DP_FLOW_CALL : cond >= 0 ? DP_FLOW_COND : DP_FLOW_JUMP, cond);
+        return;
+    case A4_BX:
+        if (t.rm == 15) {
+            f->target = (int32_t)(at + 8u);
+            set_computed(f, DP_FLOW_JUMP, cond);
             return;
         }
-    }
-    if ((w & 0x0E000000u) == 0x0A000000u) {   // b, bl
-        uint32_t off = (uint32_t)((int32_t)(w << 8) >> 6);
-        f->target = (int32_t)(at + 8u + off);
-        if (w & 0x01000000u) set_flow(f, DP_FLOW_CALL, cond);
-        else if (cond >= 0) set_flow(f, DP_FLOW_COND, cond);
-        else set_flow(f, DP_FLOW_JUMP, -1);
+        break;
+    case A4_LDM:
+        if (t.list & 0x8000)
+            set_computed(f, t.rn == 13 || t.rn == 11 ? DP_FLOW_RET : DP_FLOW_INDIRECT, cond);
         return;
-    }
-    if ((w & 0x0FFFFFF0u) == 0x012FFF10u) {   // bx
-        unsigned rm = w & 15u;
-        if (rm == 15u) { f->target = (int32_t)(at + 8u); set_computed(f, DP_FLOW_JUMP, cond); return; }
-        if (rm == 14u) { set_computed(f, DP_FLOW_RET, cond); return; }
-        f->pair = (uint8_t)rm;
-        set_computed(f, DP_FLOW_INDIRECT, cond);
-        return;
-    }
-    switch (w >> 26 & 3u) {
-    case 0: {
-        if ((w & 0x0E000090u) == 0x00000090u) return;                    // multiply, swap, halfword transfer
-        if ((w & 0x01900000u) == 0x01000000u) return;                    // status register moves
-        unsigned op = w >> 21 & 15u;
-        if ((op >= 8u && op <= 11u) || (w >> 12 & 15u) != 15u) return;
-        if ((w & 0x0FFFFFF0u) == 0x01A0F000u) {                          // mov pc, rm
-            unsigned rm = w & 15u;
-            if (rm == 14u) { set_computed(f, DP_FLOW_RET, cond); return; }
-            f->pair = (uint8_t)rm;
-            set_computed(f, DP_FLOW_INDIRECT, cond);
-            return;
-        }
-        if (w & 0x00100000u) { set_computed(f, DP_FLOW_RET, cond); return; }   // movs/subs pc, lr: exception return
-        if ((w & 0x0FFFFFF0u) == 0x008FF100u && cond >= 0) {             // add<c> pc, pc, rN, lsl #2: a switch of branches
-            set_flow(f, DP_FLOW_INDIRECT, cond); f->fall = 1; return;
-        }
-        set_computed(f, DP_FLOW_INDIRECT, cond);
-        return;
-    }
-    case 1: {
-        if ((w & 0x02000010u) == 0x02000010u) { set_flow(f, DP_FLOW_ILLEGAL, -1); return; }
-        if (!(w & 0x00100000u) || (w >> 12 & 15u) != 15u) return;        // not a load of pc
-        if ((w & 0x0FFFFFF0u) == 0x079FF100u && cond >= 0) {             // ldr<c> pc, [pc, rN, lsl #2]: a switch table
-            set_flow(f, DP_FLOW_INDIRECT, cond); f->fall = 1; return;
-        }
-        set_computed(f, (w >> 16 & 15u) == 13u ? DP_FLOW_RET : DP_FLOW_INDIRECT, cond);
-        return;
-    }
-    case 2: {
-        if (!(w & 0x00100000u) || !(w & 0x8000u)) return;                // not an ldm with pc
-        unsigned rn = w >> 16 & 15u;
-        set_computed(f, rn == 13u || rn == 11u ? DP_FLOW_RET : DP_FLOW_INDIRECT, cond);
-        return;
-    }
+    case A4_LDR: case A4_LDRB:
+        if (t.rd != 15) return;
+        break;
     default:
-        if ((w & 0x0F000000u) == 0x0F000000u) return;                    // swi
-        if ((w & 0x0F000010u) == 0x0E000010u) return;                    // mcr, mrc
-        set_flow(f, DP_FLOW_ILLEGAL, -1);                                // no coprocessor data path on this core
+        if (t.op > A4_MVN || t.rd != 15) return;
+        if (t.flags) {
+            set_computed(f, DP_FLOW_RET, cond);
+            return;
+        }
+    }
+    if (t.op == A4_BX || arm_plain_mov(t)) {
+        if (t.rm == 14) {
+            set_computed(f, DP_FLOW_RET, cond);
+            return;
+        }
+        f->pair = t.rm;
+    }
+    // Conditional switch tables have a fallthrough and multiple targets.
+    if (cond >= 0 && t.rn == 15 && t.rm != A4_NONE && t.rs == A4_NONE &&
+        t.shift == A4_LSL && t.amount == 2 &&
+        (t.op == A4_ADD || (t.op == A4_LDR && t.pre && t.up && !t.writeback))) {
+        set_flow(f, DP_FLOW_INDIRECT, cond);
+        f->fall = 1;
         return;
     }
+    set_computed(f, (t.op == A4_LDR || t.op == A4_LDRB) && t.rn == 13 ?
+                 DP_FLOW_RET : DP_FLOW_INDIRECT, cond);
 }
 
 static void thumb_flow(const uint8_t *b, uint32_t at, DpFlowInfo *f) {
@@ -210,7 +204,8 @@ static void arm_effect(const uint8_t *b, uint32_t at, const DpRegState *in, DpRe
     uint32_t w = rd32(b), pcv = at + 8u;
     int cond = w >> 28 != COND_AL;
     unsigned rn = w >> 16 & 15u, rd = w >> 12 & 15u;
-    if ((w & 0x0FFFFFFFu) == 0x01A0E00Fu && arm_target_reg(rd32(b + 4)) >= 0) { clobber_call(out); return; }
+    uint8_t pair;
+    if (arm_call_pair(armv4t_arm(w), b, &pair)) { clobber_call(out); return; }
     switch (w >> 26 & 3u) {
     case 0:
         if ((w & 0x0FFFFFF0u) == 0x012FFF10u) return;
