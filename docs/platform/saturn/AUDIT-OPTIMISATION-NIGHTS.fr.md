@@ -2,6 +2,75 @@
 
 ## Reprise immédiate après effacement du contexte
 
+**23 décembre 2026, nuit, moteur e772b44 — le port natif existe et NiGHTS tourne dessus (HLE et
+BIOS).** Il se choisit à la compilation (`SATURN_PORT`, posé par la variable CMake
+`SATURN_PORT_DIR`) ; sans elle, le modèle cycle exact est construit comme avant
+(états HLE et BIOS à 1 500 trames identiques à ceux de 94f0031).
+
+- **Émetteur** `recompiler/src/saturn_port.h` : une fonction C par région (blocs
+  reliés par des `goto`, registres SH‑2 en variables locales, une instruction = une
+  ligne de C). Le jeu charge plusieurs codes à la même adresse : le profil est
+  trié en 3 images cohérentes, une région n'est active que si ses octets sont
+  en RAM, et tombe quand on écrit dessus.
+- **Exécution** `targets/saturn/runtime/saturn_port.h` et `saturn_port_core.h`
+  (inclus par `sh2.c`) : tranches jusqu'au prochain événement (une ligne au plus),
+  maître puis esclave, 256 cycles d'avance au plus quand les deux travaillent.
+  L'interpréteur ne prend que le code non traduit.
+- **Banc** `saturn_port` (ctest) : chaque opcode séquentiel, code émis contre
+  interpréteur, 19 040 cas. Il ne couvre ni les branches, ni les appels, ni les IRQ.
+- **Pas encore fait** : `m0recomp` n'appelle pas cet émetteur (outil
+  `tests/saturn_emit_port.cpp` à lancer à la main).
+
+Observations de l'outil sur NiGHTS, binaires GCC sans LTO ni PGO, une seule
+série ; la référence est l'interpréteur cycle exact du même arbre :
+
+| Mesure | Fidèle | Port |
+|---|---|---|
+| 1 500 trames HLE, cycles hôte | 47,9 G | 9,9 G |
+| 1 500 trames BIOS, cycles hôte | 42,3 G | 9,9 G |
+| Émulation par trame, HLE (3 301 trames, 4 processus en parallèle) | 14,1 ms | 3,6 ms |
+| Émulation par trame, BIOS (idem) | 12,8 ms | 3,5 ms |
+
+Instructions hôte par instruction SH‑2 traduite, HLE : **≈ 6,4** dans le code
+généré (6,7 % de 32,7 G, pour 341 M instructions), **≈ 30** avec le runtime SH‑2
+(majorant : une partie sert aussi aux DMA). Statique : 10,5 (983 551 / 93 429).
+Interprété : 456 k instructions en HLE (0,13 %) ; 19,5 M en BIOS (≈ 9 %), la ROM
+BIOS n'étant pas traduite. Répartition des instructions hôte en HLE : son 30 %,
+runtime SH‑2 25 %, VDP1 11 %, code généré 7 %, DMA 4 %, CD 4 %, reste 19 %.
+
+**Écart connu, non expliqué** : avec le même film de manette, le port passe les
+mêmes scènes que le fidèle mais en avance (environ 300 trames ou plus selon le
+point), donc les images ne se comparent pas trame à trame. Pistes : attentes de
+cache et de bus retirées, chargements CD plus courts. À chiffrer avant de parler
+de synchronisation à la trame. NMI corrigée au passage (vecteur 11, niveau 15) :
+sans cela le BIOS ne lançait pas le jeu.
+
+**Boucles d'attente (à auditer, demande du propriétaire)** : dans le profil, 11 PC
+font 55 % des passages, surtout le maître en `06004bde` et l'esclave en `06005f9e`
+(FTCSR). L'émetteur saute déjà les boucles d'un seul bloc sans écriture (`P_IDLE`).
+Reste à classer chaque boucle selon ce qu'elle attend (drapeau posé par une IRQ ou
+par l'autre CPU, registre, délai compté comme `0606824a`) et à traiter celles de
+plusieurs blocs.
+
+Essai précédent `nights/portq` (23/12, 00h45) : tolérance du jeu à un temps
+grossier (`DEEPEEL_SAT_NOCACHE=1`, `DEEPEEL_SAT_BUS_CACHE=0`) ; aucune conclusion écrite.
+Le brouillon de compactage GEN du 22/12 est dans un `git stash` du worktree et dans
+`nights/compact-wip`.
+
+Reprendre (dossier `/run/media/m/Windows/nights/port`, hors dépôt car le code
+généré contient des extraits du jeu) :
+
+```sh
+./emit.sh $PWD/gen ../rc02/code-merged.rows   # profil -> C ; ajouter les manques à la suite
+ninja -C b                                    # hôte du port ; ref/ = hôte fidèle ; bc/ = SATURN_PORT_COUNT
+./run.sh $PWD/b/saturn_host TAG hle 1500 SATURN_PORT_STATS=1 SATURN_PORT_MISS=$PWD/out/miss-hle.rows
+./cap.sh $PWD/b/saturn_host TAG hle 2700,3300 3301   # captures ; planche : sheet.py
+```
+
+Suite : 1) expliquer l'avance sur le fidèle, 2) auditer les boucles d'attente,
+3) réduire le runtime SH‑2 (accès lents, `saturn_peek`/`poke` des DMA) et le son,
+4) LTO/PGO, 5) mode rapide derrière un define (CD pleine vitesse).
+
 **Orientation du 23 décembre 2026 (soir) — cible : un port, pas un émulateur
 cycle exact.** Le propriétaire veut le jeu en C compilable partout, comme si
 les développeurs l'avaient porté : « si les dev avaient porté le jeu ailleurs
