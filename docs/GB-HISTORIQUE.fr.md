@@ -44,11 +44,13 @@ plateformes). Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
 ## SNES — puces de cartouche, DSY4 intégral et recompilation 65C816 totale (22 décembre 2026, 0.610.0)
 
 Le runtime m0boy ajoute SPC7110 + Epson RTC-4513, OBC-1, S-RTC, Cx4, DSP-2,
-DSP-4 et SETA ST010/ST011 (auto-détectés dans `snes_init`, tests synthétiques
-`extra_mappers_test`) ; DSP-3 et ST018 restent détectés sans être émulés. Le
+DSP-3, DSP-4 et SETA ST010/ST011 (auto-détectés dans `snes_init`, tests
+synthétiques seulement). Le Cx4 et les puces NEC sont émulés comme processeurs ;
+les puces NEC exigent leur firmware, fourni par l'utilisateur. Le ST018 reste
+détecté sans être émulé. Le
 pont deepeel expose les domaines DSY4 de tout l'état runtime et de chaque puce
 attachée (`scpu_state`…`mapper_state`, `spc7110`, `spc7110_ram`, `epsonrtc`,
-`cx4`, `obc1`, `dsp2`, `dsp4`, `st0010`, `srtc`, `sa1_cpu_state`), les
+`cx4`, `obc1`, `upd`, `upd_ram`, `srtc`, `sa1_cpu_state`), les
 registres/fenêtres de ces puces, et les observations `snes_sinks`
 correspondantes ; `snes_machine_dsy4` vérifie la carte.
 
