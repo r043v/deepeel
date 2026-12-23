@@ -162,11 +162,36 @@ Dans la compilation isolée de deepeel, arm_isa et core_gp32 passent.
 Le test gp32_regs_parity ignoré par CTest passe en appel direct avec
 le chemin explicite de m0boy (12 bases vérifiées, aucune absente).
 
+## Jalon 8 — base après Data Abort (m0boy 62ad053)
+
+Le [manuel ARM920T, § 2.2](https://documentation-service.arm.com/static/5e8e2a5b88295d1e18d381bb#page=27)
+distingue la base restaurée de l’ARM920T et la base mise à jour de
+l’ARM7TDMI. Le cœur commun retient pour ce dernier la variante à faute
+tardive, sans présumer du câblage GBA. Voir aussi le
+[manuel ARM7TDMI, p. 2-20](https://documentation-service.arm.com/static/5f4786a179ff4c392c0ff819#page=66).
+
+Le test de LDMIA sans écriture de retour échouait sur ARM920T lorsque
+le deuxième mot remplaçait la base avant une faute au troisième mot.
+La base retrouve désormais sa valeur initiale. Avec écriture de retour,
+l’ARM7TDMI conserve la valeur finale calculée, même pour une faute
+partielle. La mise à jour précède le changement de banque du mode Abort.
+Le bus s’arrête encore au premier refus, les cycles suivants de l’ARM7
+ne sont pas simulés.
+
+Les dix tests autonomes passent. Le test armv4t_exec couvre LDM en ARM
+et Thumb, STM, LDR post-indexé et STR pré-indexé sur SP. Il vérifie
+également que STR, STRT et STM de PC enregistrent l’adresse de
+l’instruction plus douze sur les deux profils.
+
+armv4t_exec passe aussi sous ASan et UBSan. Dans deepeel isolé, arm_isa
+et core_gp32 passent. gp32_regs_parity, ignoré par CTest, passe en appel
+direct avec le chemin de m0boy (12 bases vérifiées).
+
 ### Reprise prioritaire
 
 1. Vérifier les différences de profil, notamment les transferts multiples
-   avec base dans la liste, les fautes en cours de transfert, la
-   sémantique du PC, politique des instructions imprévisibles. Les tests
+   réussis avec base dans la liste, les cycles après faute sur ARM7,
+   les listes vides et les autres instructions imprévisibles. Les tests
    synthétiques actuels ne garantissent pas la fidélité sur matériel.
 2. Supprimer la copie d’état par pas sans casser les sauvegardes. Refaire
    les parties CPU encore anciennes (MMU, CP15, caches) avec tests dédiés.
