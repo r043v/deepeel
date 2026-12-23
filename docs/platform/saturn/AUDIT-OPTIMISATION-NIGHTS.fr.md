@@ -2,6 +2,33 @@
 
 ## Reprise immédiate après effacement du contexte
 
+### Code du disque entier, découverte, fil VDP1, affichage (moteur e27ed48)
+
+**23 décembre 2026.** Observations de l'outil, film entier, allure 110.
+
+- **Tout code connu est compilé.** Les images de code viennent maintenant des fichiers du CD (`saturn_emit_port
+  --disc`, `m0recomp`), et non des seules captures : 24 images, 7 038 régions, 233 367 instructions SH-2.
+  Instructions interprétées sur le film : 30,1 M (6 939 adresses) → **37 326 (22 adresses)**.
+- **Faux code réécrit corrigé** : deux surcouches du disque qui se ressemblent passaient pour un même code
+  modifié en mémoire (81 formes → 8, soit 4 adresses vers `0601f1ec` et `0601f2a6`).
+- **Fichier de découverte** : le binaire final écrit `<image>.found.code` dès qu'il rencontre du code non compilé.
+  `SATURN_PORT_MISS=chemin` le déplace, une valeur vide le coupe. Il se redonne tel quel au recompilateur.
+  Limite : le code du BIOS hors de la RAM de travail n'y figure pas.
+- **`m0recomp`** exporte directement le projet du port ; `-DSATURN_FAITHFUL=ON` revient à l'ancienne méthode. Projet
+  exporté : aucun fichier généré différent, même état après 1 500 trames. Construction par `m0boy.build` **non essayée**.
+- **VDP1 sur un second fil** en fenêtre (`SATURN_VDP1_THREAD`) : 8,1 → 6,7 s sur 3 000 trames, états finaux identiques.
+  Coupé pendant l'adaptation d'un film (`SATURN_TICK_PADS`), dont les essais sont des `fork()`.
+  Film entier avec et sans fil : pas encore comparé.
+- **Affichage** : `--display fit|fill|crop|integer`, F10 pour changer, F11 plein écran,
+  `M0BOY_WINDOW=1280x720|full`. Les quatre modes ont été regardés en 1280×720.
+- **Le film adapté est à refaire** : la nouvelle découpe change la cadence. Une adaptation complète suit la
+  référence jusqu'à la trame ≈ 41 300 du port puis la perd ; une reprise y greffe le passage de l'ancien film.
+  D'ici là `tas.sh` garde l'ancien binaire (`host-w20-pgo`), seul valable avec `3810M-port-hle.pads`.
+- **Outils** (`nights/port`) : `proj.sh` (projet exporté, comparé et rejoué), `suivi.py`, `follow.py RÉF PORT`.
+- **Tests** : 8/8 `saturn_*`.
+
+### Film TAS suivi en entier (moteur fc4c438)
+
 **23 décembre 2026, matin, moteur fc4c438 — le film TAS 3810M est suivi en entier par le port natif.**
 Observations de l'outil ; référence Saturnus 2.2.1, 69 997 trames ; port HLE, allure 110.
 
