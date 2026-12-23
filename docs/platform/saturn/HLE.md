@@ -1360,3 +1360,18 @@ ils pilotent le bloc CD par ses **vraies commandes** et rendent les mêmes répo
 - **Changement d'horloge** (`$320`, `$328`) : le vrai BIOS dort environ trois trames jusqu'au NMI. Le HLE le fait aussitôt,
   c'est voulu. Mode, registres et écran éteint sont les mêmes ; seule la durée change. NiGHTS l'appelle une fois au
   démarrage : attendre décalerait son film.
+
+### Retour au lecteur CD (`SYS_EXECDMP`), mesuré (23 décembre 2026)
+
+`[$0600026C]` appelé depuis le premier code de NiGHTS, image US 1.01 puis HLE :
+
+| | Vrai BIOS | HLE |
+|---|---|---|
+| RAM de travail haute et basse | effacées en 4 à 15 trames | effacées à la trame suivante |
+| Réglages SMPC | gardés | gardés |
+| Écran | le lecteur CD attend l'utilisateur, sans limite de temps (2 400 trames observées) | aucun |
+| Relance du disque | bouton A, choix par défaut | automatique, 13 trames |
+| État au retour dans le jeu | R15 `$06001FFC`, SR 1, `[$248]` `$2000` | identique |
+
+Seul écart voulu : le HLE n'a pas de lecteur CD, il choisit « démarrer le jeu ». Les RAM son et vidéo, elles, sont
+effacées par le HLE ; le vrai lecteur les recouvre en partie avec ses propres données.
