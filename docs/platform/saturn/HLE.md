@@ -952,9 +952,31 @@ Faits du complément « helpers publiés » (même jour) :
   et `sub_0420` (retour NMI).
 - Les alias japonais `$2806/$2898/$1C40/$2924/$26A8/$284A/$1DA0` sont
   enregistrés vers les mêmes services.
-- La table publique `$0005D8–$0005FC` a des effets concrets : init
-  SCU/VDP, police 8×8 générée (pas de police BIOS copiée), texte cellulaire,
-  reset périphériques et LZSS borné.
+- La table publique `$0005D8–$0005FC` (cinq entrées, les autres mots sont
+  nuls) a des effets concrets : `$5D8` init SCU/VDP ; `$5E4` police de licence
+  8×16 dessinée par nous, en 1 et 4 bits par point ; `$5E8` avis de licence
+  (R4 = 20 + 12 caractères, R5 = nom de la société) ; `$5EC` fin du code de
+  sécurité ; `$5F8` LZSS borné.
+- `$5EC` ne remet **aucun** périphérique à zéro : SR = `$F0`, pile remise à
+  `[$060002A8]` ou `$06002000`, effacement de `$06000D00–$06001FFF`, retour à
+  l'appelant. L'ancienne version coupait le VDP, le SMPC et le SCU : Saturn
+  Bomberman restait sur un écran noir ; il atteint maintenant son introduction.
+- Répartiteur SCU `$060008F4` (2026-12-23) : il masque dans le SCU les sources
+  qui doivent attendre (copie `$06000348` et registre IMS), descend SR au
+  niveau de la table `$06000A80`, appelle le gestionnaire, puis rend les
+  masques. Avant, il n'appliquait rien et la table par défaut avait le niveau
+  dans le mauvais demi-mot : un gestionnaire qui remet SR à 0 était repris par
+  sa propre source à chaque ligne, jusqu'à écraser la mémoire
+  (sonicbosstechdemo, arrêt à la trame 180 ; il tourne maintenant).
+- Banc de 12 disques, 3 000 trames, Start régulier (observations de l'outil) :
+  Sega Rally, Clockwork Knight, R-Type Leo, Saturn Bomberman, Jackycar,
+  sonicbosstechdemo, sweeper, telocation, Utenyaa, 240p Suite et les deux
+  `bestentry` tournent en HLE comme avec le BIOS US ; les jeux du commerce
+  n'en sont pas au même moment (durée du démarrage). `bestentry` n'efface pas
+  la VRAM et montre ce que le BIOS y a laissé : le fond diffère, faute de
+  copier les graphismes du BIOS.
+- Tests : `saturn_hle` de m0boy (table publiée, `$5EC`, imbrication) et
+  `saturn_hle_services` de deepeel.
 - `saturn_hle_boot` renseigne aussi `s->disc`, `s->disc_sector` et la table des
   pistes à partir de l'image, ce qui rend les helpers CD immédiatement
   observables.

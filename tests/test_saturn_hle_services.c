@@ -416,12 +416,15 @@ static void test_boot_services(void)
     CHECK(call(&s, 0x0600082c, 0, 0, 0) && g32(&s, 0x06000a00) == 0x0600083c && g32(&s, 0x06000a7c) == 0x0600083c);
     p32(&s, 0x05f80000, 0x0000);
     CHECK(call(&s, 0x00000360, 0, 0, 0) && g32(&s, 0x05f80000) == 0);
-    CHECK(call(&s, 0x00000364, 0x06007000, 0x05e08000, 16));
-    for (unsigned i = 0; i < 16; i++) CHECK(saturn_peek(&s, 0x05e08000 + i) == saturn_peek(&s, 0x06007000 + i));
-    saturn_poke(&s, 0x06007300, 'A'); saturn_poke(&s, 0x06007301, 'B'); saturn_poke(&s, 0x06007302, 0);
-    CHECK(call(&s, 0x00000368, 0x06007300, 0x05e09000, 4) && DP_SAT_CPU_M(&s.state).r[0] == 2);
-    CHECK(saturn_peek(&s, 0x05e09000) == 0x41 && saturn_peek(&s, 0x05e09001) == 0x01 &&
-          saturn_peek(&s, 0x05e09002) == 0x42 && saturn_peek(&s, 0x05e09003) == 0x01);
+    // Licence font (8 x 16, two cells a character) and notice: what the security code of a disc calls.
+    CHECK(call(&s, 0x00000364, 0, 0, 0));
+    unsigned ink = 0;
+    for (unsigned i = 0; i < 64; i++) ink += saturn_peek(&s, 0x05e00000 + 'A' * 64 + i) != 0;
+    CHECK(ink > 8);
+    for (unsigned i = 0; i < 32; i++) saturn_poke(&s, 0x06007300 + i, (uint8_t)('A' + i % 26));
+    saturn_poke(&s, 0x06007330, 'Z'); saturn_poke(&s, 0x06007331, 0);
+    CHECK(call(&s, 0x00000368, 0x06007300, 0x06007330, 0));
+    CHECK(saturn_peek(&s, 0x05e06989) == 'A' * 2 && saturn_peek(&s, 0x05e06a09) == 'A' * 2 + 1 && saturn_peek(&s, 0x05e06b15) == 'Z' * 2);
     // Default VBlank handler clears SCU source 0/IST; NMI return clears the pending edge.
     p32(&s, 0x25fe00a4, 0xffffffff); DP_SAT_IRQ_PENDING_M(&s.state) = 1;
     CHECK(call(&s, 0x00001cf4, 0, 0, 0) && !(DP_SAT_IRQ_PENDING_M(&s.state) & 1u) && g32(&s, 0x25fe00a4) == 0xfffffffeu);
@@ -853,7 +856,7 @@ static void test_interrupt_stubs(void)
     CHECK(saturn_hle_boot(&s, &image, SATURN_BIOS_JP_100));
     CHECK(g32(&s, 0x06000208) == 0x44313934u);
 
-    // Handler for vector 64 stores its R0 (the vector number) at a fixed guest address.
+    // Handler for vector 64 stores its R0 (the offset of its table entry, as on the console) at a fixed guest address.
     const uint32_t handler = 0x06005000;
     saturn_poke(&s, handler, 0xd1); saturn_poke(&s, handler + 1, 0x01); // mov.l @(1,pc),r1 -> literal at +8
     saturn_poke(&s, handler + 2, 0x21); saturn_poke(&s, handler + 3, 0x02); // mov.l r0,@r1
@@ -875,7 +878,7 @@ static void test_interrupt_stubs(void)
                          DP_SAT_CPU_M(&s.state).stop, saturn_peek(&s, DP_SAT_CPU_M(&s.state).pc) << 8 | saturn_peek(&s, DP_SAT_CPU_M(&s.state).pc + 1), DP_SAT_CPU_M(&s.state).r[15]); break; }
     }
     CHECK(DP_SAT_CPU_M(&s.state).pc == old_pc);
-    CHECK(g32(&s, 0x06008000) == 64);
+    CHECK(g32(&s, 0x06008000) == 64 * 4);
     CHECK(DP_SAT_CPU_M(&s.state).r[0] == old_r0 && DP_SAT_CPU_M(&s.state).r[1] == old_r1);
     CHECK(DP_SAT_CPU_M(&s.state).sr == 0);
 }
