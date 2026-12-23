@@ -918,3 +918,12 @@ sauts de 256 Kio si les opcodes natifs ne servent plus.
   couverture et conserver séparément profils, sources et exécutables.
   Si l’état diverge, isoler la première instruction différente avant
   d’attribuer un gain à la variante.
+
+## Binaires Linux et Windows (2026-12-23)
+
+- Lecteur natif porté sous Windows (mingw-w64, LTO et profil PGO de Linux) ; recette dans
+  `targets/saturn/LIVRAISON.fr.md` du moteur, scripts dans `nights/win/`.
+- Film NiGHTS entier : état identique trame par trame à la référence, pour le binaire Linux
+  et pour le binaire Windows sous Wine (4 min 07 s sans son). Vrai Windows non essayé.
+- Livraison : `nights/jouer/` (Linux), `nights/jouer-windows/` (Windows). Le disque peut être le
+  `.satpack` ou le `.cue` d'origine.
