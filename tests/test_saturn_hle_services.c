@@ -51,6 +51,17 @@ static int call(Saturn *s, uint32_t pc, uint32_t r4, uint32_t r5, uint32_t r6)
     return c->pc == c->pr && c->stop == SATURN_RUNNING;
 }
 
+/* A service that waits for the drive: as long as it needs, up to ten emulated seconds. */
+static int32_t disc_call(Saturn *s, uint32_t pc, uint32_t r4, uint32_t r5, uint32_t r6)
+{
+    SaturnCpu *c = &DP_SAT_CPU_M(&s->state);
+    const uint64_t until = s->state.frame + 600;
+    c->pc = pc; c->pr = 0x06008000; c->r[4] = r4; c->r[5] = r5; c->r[6] = r6;
+    c->sr = 0xf0;
+    while (c->pc != c->pr && s->state.frame < until) if (!saturn_step(s)) return -9999;
+    return c->pc == c->pr ? (int32_t)c->r[0] : -9998;
+}
+
 static void put16(uint8_t *p, unsigned off, uint16_t v)
 {
     p[off] = (uint8_t)(v >> 8); p[off + 1] = (uint8_t)v;
@@ -84,7 +95,8 @@ static void make_disc(uint8_t disc[24 * 2048])
     put32le(pvd, 166, 2048);               // root directory size
     uint8_t *dir = disc + 20 * 2048;
     dir[0] = 34; put32le(dir, 2, 20); put32le(dir, 10, 2048); dir[25] = 2;
-    uint8_t *rec = dir + 34;
+    memcpy(dir + 34, dir, 34); dir[32] = dir[66] = 1; dir[67] = 1;   // "." and ".."
+    uint8_t *rec = dir + 68;
     rec[0] = 44; put32le(rec, 2, 21); put32le(rec, 10, 64); rec[25] = 0; rec[32] = 8;
     memcpy(rec + 33, "GAME.BIN", 8);
     put16(disc, 21 * 2048, 0xe05a);       // game file: mov #90,r0
@@ -193,7 +205,7 @@ static void test_boot_services(void)
     // Values observed on a real US 1.00a run over the synthetic disc.
     CHECK(g32(&s, 0x06000240) == 0x32524459u && g32(&s, 0x06000248) == 0x00002000u);
     CHECK(g32(&s, 0x06000254) == 0x00001a18u && g32(&s, 0x06000260) == 0x06000d00u);
-    CHECK(g32(&s, 0x06000290) == 0 && g32(&s, 0x06000338) == 0x0600083cu && g32(&s, 0x0600033c) == 0x0600083cu);
+    CHECK(g32(&s, 0x06000290) == 3 && g32(&s, 0x06000338) == 0x0600083cu && g32(&s, 0x0600033c) == 0x0600083cu);
     CHECK(!memcmp(s.state.wram + SATURN_WRAM_SIZE + 0x3c0,
                   "COPYRIGHT(C) SEGA ENTERPRISES,LTD. 1994 ALL RIGHTS RESERVED     ", 64));
     // Complete published work-area pointer table observed on the real US 1.00a BIOS.
@@ -202,7 +214,7 @@ static void test_boot_services(void)
         {0x250,0x06000646},{0x254,0x00001a18},{0x258,0x0600083c},{0x25c,0x0600083c},
         {0x268,0x00001a18},{0x26c,0x0000186c},{0x270,0x000030dc},{0x274,0x00003174},
         {0x280,0x06000810},{0x284,0x00001c90},{0x288,0x000018a8},{0x28c,0x00001874},
-        {0x290,0x00000000},{0x298,0x000031f4},{0x29c,0x00001904},
+        {0x290,0x00000003},{0x298,0x000031f4},{0x29c,0x00001904},
         {0x2c8,0x00001a3c},{0x2cc,0x00001912},{0x2d0,0x00002f48},{0x2d4,0x000018fe},
         {0x2d8,0x00003126},{0x2dc,0x00002650},
         {0x300,0x06000794},{0x304,0x0600077c},{0x308,0x0600083c},{0x30c,0x0600083c},
@@ -292,11 +304,11 @@ static void test_boot_services(void)
     CHECK(call(&s, 0x00000354, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
 
     // CHKMPEG: absent by default; present when the profile/environment declares it.
-    CHECK(call(&s, 0x00003174, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
+    CHECK(call(&s, 0x00003174, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == (uint32_t)-31);
     setenv("DEEPEEL_HLE_MPEG", "1", 1);
     saturn_reset(&s, image.entry, image.stack);
     CHECK(saturn_hle_boot(&s, &image, SATURN_BIOS_US_100A));
-    CHECK(call(&s, 0x00003174, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 1);
+    CHECK(call(&s, 0x00003174, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0);
     setenv("DEEPEEL_HLE_MPEG", "0", 1);
 
     // Public ROM table/helper entries are all dispatched services, never BAD_FETCH.
@@ -310,7 +322,6 @@ static void test_boot_services(void)
             fails++;
         }
     }
-    CHECK(call(&s, 0x00001c90, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0); // reload game file
 
     // LZSS uncompressed body and a literal-only compressed body.
     uint8_t body[] = { 0x00, 0x11, 'a', 'b', 'c', 'd' }; // header 1<<4 /5? use 4 bytes: size=(header>>4)
@@ -327,25 +338,9 @@ static void test_boot_services(void)
     CHECK(call(&s, 0x00000370, 0x06007020, 0x06007030, 1));
     CHECK(g32(&s, 0x06007030) == 0x06007201u && saturn_peek(&s, 0x06007200) == 'Z');
 
-    // Published helper services expose real state instead of returning a trivial zero.
     s.state.smem[3] = 0x12;
-    CHECK(call(&s, 0x00001874, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
     s.state.smpc_rtc[5] = 0x42; s.state.smpc_rtc[6] = 0x31;
     p16(&s, 0x05f80000, 0x8000); p16(&s, 0x05f80020, 0x0004); p16(&s, 0x05d00000, 0x0003);
-    CHECK(call(&s, 0x00001a3c, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu);
-    s.state.cdb.status = 3; s.state.cdb.hirq = 0x21; s.state.cdb.fad = 0x1234; s.state.cdb.options = 8;
-    CHECK(call(&s, 0x000018fe, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xfffffffeu &&
-          DP_SAT_CPU_M(&s.state).r[1] == 0x2f48u && DP_SAT_CPU_M(&s.state).r[2] == 0x20u && DP_SAT_CPU_M(&s.state).r[3] == 0x40d6u);
-    s.state.cdb.buf_count = 2; s.state.cdb.xfer_kind = 1; s.state.cdb.xfer_pos = 7; s.state.cdb.pend_count = 3;
-    s.state.cdb.buf_fad[0] = 0x111; s.state.cdb.play_end = 0x222;
-    CHECK(call(&s, 0x000031f4, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 2 && DP_SAT_CPU_M(&s.state).r[1] == 1 &&
-          DP_SAT_CPU_M(&s.state).r[2] == 7 && DP_SAT_CPU_M(&s.state).r[3] == 3);
-    CHECK(call(&s, 0x00002f48, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0x111 && DP_SAT_CPU_M(&s.state).r[1] == 0x1234 &&
-          DP_SAT_CPU_M(&s.state).r[2] == 0x222);
-    CHECK(call(&s, 0x000030dc, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0 &&
-          DP_SAT_CPU_M(&s.state).r[1] == 0x1a4u && DP_SAT_CPU_M(&s.state).r[2] == 0 && DP_SAT_CPU_M(&s.state).r[3] == 0xffffff0fu);
-    CHECK(call(&s, 0x00003126, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0 && DP_SAT_CPU_M(&s.state).r[1] == 0 &&
-          DP_SAT_CPU_M(&s.state).r[2] == 0x200u && DP_SAT_CPU_M(&s.state).r[3] == 0x40d6u);
     // Sound helpers: returns observed on the real US 1.00a BIOS.
     memset(s.state.sound + 0xa000, 0, 0x1000);
     {   /* documented area-map unit 0 (tone) + unit 1 (sequence), end codes */
@@ -354,12 +349,6 @@ static void test_boot_services(void)
         m[8] = 0x10; m[9] = 0x01; m[10] = 0x80; m[12] = 0x80; m[14] = 0x40; /* sequence 0 */
         m[16] = 0xff; m[17] = 0xff;
     }
-    CHECK(call(&s, 0x00001912, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xffffffffu && DP_SAT_CPU_M(&s.state).r[1] == 0);
-    CHECK(call(&s, 0x00001904, 0x08, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0 && DP_SAT_CPU_M(&s.state).r[1] == 0x1a4u &&
-          DP_SAT_CPU_M(&s.state).r[2] == 0 && DP_SAT_CPU_M(&s.state).r[3] == 0xffffff0fu && s.state.sound[0x700] == 0);
-    CHECK(call(&s, 0x00002650, 0, 0, 0) && DP_SAT_CPU_M(&s.state).r[0] == 0xfffffffeu &&
-          DP_SAT_CPU_M(&s.state).r[1] == 0x1a4u && DP_SAT_CPU_M(&s.state).r[2] == 0x20u && DP_SAT_CPU_M(&s.state).r[3] == 0x40d6u);
-
     // Sound driver command interface (published Sound Driver System
     // Interface): 8 blocks at $700, status at $780, timing flag at $4A0.
     for (unsigned i = 0; i < 0x100; i++) s.state.sound[0x700 + i] = 0;
@@ -408,8 +397,9 @@ static void test_boot_services(void)
     saturn_snd_command(&s, 0);
     // Reset handler table, video/audio helper, public tables.
     CHECK(call(&s, 0x0600082c, 0, 0, 0) && g32(&s, 0x06000a00) == 0x0600083c && g32(&s, 0x06000a7c) == 0x0600083c);
-    p32(&s, 0x05f80000, 0x0000);
-    CHECK(call(&s, 0x00000360, 0, 0, 0) && g32(&s, 0x05f80000) == 0);
+    p32(&s, 0x05f80000, 0x80000000u);
+    CHECK(g32(&s, 0x05f80000) >> 16 == 0x8000u);
+    CHECK(call(&s, 0x00000360, 0, 0, 0) && g32(&s, 0x05f80000) >> 16 == 0x8000u && DP_SAT_CPU_M(&s.state).r[15] == 0x06001ffcu);   // the processor only
     // Licence font (8 x 16, two cells a character) and notice: what the security code of a disc calls.
     CHECK(call(&s, 0x00000364, 0, 0, 0));
     unsigned ink = 0;
@@ -437,6 +427,54 @@ static void test_boot_services(void)
     CHECK(!saturn_hle_shell_entered(&s));
     DP_SAT_CPU_M(&s.state).pc = 0x0000186cu; DP_SAT_CPU_M(&s.state).pr = 0x06008000u;
     CHECK(saturn_step(&s) && DP_SAT_CPU_M(&s.state).pc == 0x06000646u && saturn_hle_shell_entered(&s));
+}
+
+// The disc services drive the CD block and answer what the console answers (US and JP images, measured on two discs).
+static void test_disc_services(void)
+{
+    static uint8_t disc[24 * 2048];
+    static Saturn s;
+    make_disc(disc);
+    SaturnImage image;
+    memset(&image, 0, sizeof image);
+    image.entry = SATURN_IP_ENTRY; image.stack = 0x06002000;
+    image.sector_size = 2048; image.disc = disc; image.disc_size = sizeof disc;
+    for (unsigned jp = 0; jp < 2; jp++) {
+        const uint32_t ready = 0x1874, ip_start = 0x1904, ip_poll = 0x1912, ip_check = 0x1a3c;
+        const uint32_t file = jp ? 0x26a8 : 0x2f48, auth = jp ? 0x2806 : 0x30dc, auth_wait = jp ? 0x284a : 0x3126;
+        const uint32_t reset = jp ? 0x1da0 : 0x2650, load = jp ? 0x1c40 : 0x1c90, card = jp ? 0x2924 : 0x31f4;
+        saturn_reset(&s, image.entry, image.stack);
+        CHECK(saturn_hle_boot(&s, &image, jp ? SATURN_BIOS_JP_100 : SATURN_BIOS_US_100A));
+        CHECK(disc_call(&s, reset, 0, 0, 0) == 0 && s.state.cdb.fad == 150);
+        CHECK(disc_call(&s, auth, 0, 0, 0) == 0);
+        int32_t r = 0;
+        const uint64_t known = s.state.frame + 60;
+        while (!r && s.state.frame < known) r = disc_call(&s, auth, 0xffffffffu, 0, 0);
+        CHECK(r == 1);
+        CHECK(disc_call(&s, auth_wait, 0, 0, 0) == 0);
+        // the first file of the directory, by its number of bytes, at the next multiple of four
+        CHECK(disc_call(&s, file, 0, 0, 0) == 0);
+        CHECK(disc_call(&s, file, 0x06010001, 0, 0) == 64 && g32(&s, 0x06010004) == 0xe05a000bu);
+        if (!jp) CHECK(disc_call(&s, file, 0x25e00000, 0, 0) == -79);
+        // the system area: nothing yet, then its size; checked against the area of the console
+        CHECK(disc_call(&s, ip_start, 0, 0, 0) == 0);
+        r = disc_call(&s, ip_poll, 0, 0, 0);
+        CHECK(r == 0);
+        const uint64_t until = s.state.frame + 120;
+        while (!r && s.state.frame < until) r = disc_call(&s, ip_poll, 0, 0, 0);
+        CHECK(r == 0x8000);
+        CHECK(disc_call(&s, ip_check, 0, 0, 0x800) == -1);
+        CHECK(disc_call(&s, ip_check, 0, 0, 0x8000) == 0 && g32(&s, 0x06000254) == 0x06002100u && g32(&s, 0x060002b0) == 0x06004000u);
+        saturn_poke(&s, 0x06002040, 'E'); saturn_poke(&s, 0x06002041, 'E'); saturn_poke(&s, 0x06002042, 'E');
+        CHECK(disc_call(&s, ip_check, 0, 0, 0x8000) == -8);
+        CHECK(disc_call(&s, ip_start, 0, 0, 0) == 0);
+        for (r = 1; r == 1 && s.state.frame < until + 120;) r = disc_call(&s, ready, 0, 0, 0);
+        CHECK(r == 0);
+        // the first file where the system area wants it
+        p32(&s, 0x06004000, 0);
+        CHECK(disc_call(&s, file, 0, 0, 0) == 0 && disc_call(&s, load, 0, 0, 0) == 0 && g32(&s, 0x06004000) == 0xe05a000bu);
+        CHECK(disc_call(&s, card, 0, 2, 0x06010000) == -92);
+    }
 }
 
 static void test_sound_synth(void)
@@ -889,6 +927,7 @@ int main(void)
     test_all_profiles_boot();
     test_boot_services();
     test_full_boot();
+    test_disc_services();
     test_sound_synth();
     test_area_map();
     test_interrupt_stubs();

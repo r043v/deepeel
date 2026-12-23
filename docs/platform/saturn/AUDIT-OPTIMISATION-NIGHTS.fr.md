@@ -1053,3 +1053,11 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 - **Livraison** : Linux et Windows reconstruits avec un profil entraîné sur le film ; film Linux identique ; Windows sous wine,
   16 000 trames, image finale attendue ; fenêtre ×2, 16:9, 60 images/s ouverte en Vulkan logiciel. Le binaire Windows ne se
   compilait plus : un champ `far` de `saturn_smooth.h`, macro de `windows.h`, est renommé.
+
+## Livraison n6 (2026-12-23)
+
+- **C généré** : 34 images, 7 065 régions, 234 338 instructions SH-2, 20 éditions sur 20 appliquées.
+- **Film** réadapté (`n6.pads`, 69 110 trames, allure 100) : identique avec le binaire d'entraînement, le binaire optimisé et
+  la livraison Linux. Livraison : 1 153,43 G instructions, 504,00 G cycles.
+- **Installé** en forme `pack` (exécutable et `Nights.satpack` à côté) : Linux 14,6 Mo, Windows 17,2 Mo, disque compressé 169,2 Mo.
+  Windows est construit ; le film n’y a pas été rejoué.

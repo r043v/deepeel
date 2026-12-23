@@ -943,11 +943,9 @@ Faits du complément « helpers publiés » (même jour) :
   (sémantique W1C du bus) et AIACK conditionnel, en restaurant SR.
   `SYS_GETSCUIM` lit l'ombre.
 - Les helpers publiés ne sont plus des retours triviaux :
-  `sub_186C` (langue/zone), `sub_1874` (zone/région), `sub_18A8`
-  (horloge/RTC), `sub_18FE`/`sub_30DC`/`sub_3126`/`sub_31F4`/`sub_2F48`
-  (état CD, disque, tampon, transfert), `sub_1A3C` (TVMD/TVMR/BGON),
-  `sub_1904`/`sub_1912`/`sub_2650` (commande son, chargement du répertoire,
-  état du pilote), `sub_082C` (remise de la table de handlers), `work_06B0`
+  les services du disque (`$1874` à `$31F4` : voir la section datée « Services
+  du disque » en fin de document, qui remplace les premières lectures,
+  fausses, « région / horloge / son »), `sub_082C` (remise de la table de handlers), `work_06B0`
   (changement d'horloge + init SCU), `sub_01CF4` (acquittement VBlank source 0)
   et `sub_0420` (retour NMI).
 - Les alias japonais `$2806/$2898/$1C40/$2924/$26A8/$284A/$1DA0` sont
@@ -1262,9 +1260,8 @@ Validation par oracle BIOS réel hors dépôt (même jour) :
 
 Échecs/limites conservés :
 
-- La sémantique exacte de certains helpers internes sans documentation Sega
-  publique (`sub_186C` à `sub_31F4`) est une convention HLE explicite et
-  testée, pas encore une mesure matérielle ni une comparaison jeu par jeu.
+- Les helpers `$186C` à `$31F4` étaient des conventions ; ils sont comparés au
+  vrai BIOS depuis le 23 décembre 2026 (section « Services du disque »).
 - Les phases de boot complet sont présentes en mode `--hle-boot full` avec
   des écrans générés (animation et écran de sécurité, durées déclaratives par
   profil) ; leur pixels ne reproduisent pas les visuels originaux du BIOS et
@@ -1314,3 +1311,52 @@ Validation par oracle BIOS réel hors dépôt (même jour) :
   Sega Rally reste noir si la RAM haute n'est pas effacée.
 - **Essai** (moteur interprété, saut forcé au vecteur à la trame 1800, puis 1800 trames) : Clockwork Knight, NiGHTS,
   Sega Rally et Bomberman retrouvent la scène d'avant la relance. Aucun appel spontané n'a été observé.
+
+## Services du disque, comparés au vrai BIOS (23 décembre 2026)
+
+Les anciens handlers de `$1874` à `$31F4` étaient des conventions inventées. Ils sont réécrits d'après ce que fait le vrai BIOS :
+ils pilotent le bloc CD par ses **vraies commandes** et rendent les mêmes réponses. Aucun octet du BIOS n'est copié.
+
+| Vecteur | US | JP | Rôle | Réponses |
+|---|---|---|---|---|
+| `$270` | `$30DC` | `$2806` | faire reconnaître le disque | 0, -2 sans disque |
+| `$2D8` | `$3126` | `$284A` | attendre cette reconnaissance | 0, ou le lecteur si ce n'est pas un disque Saturn |
+| `$29C` | `$1904` | `$1904` | lancer la lecture de la zone système | 0, -2 |
+| `$2CC` | `$1912` | `$1912` | lecture finie ? | 0 en attente, puis sa taille (`$8000`), -1 |
+| `$2C8` | `$1A3C` | `$1A3C` | zone système valable ? | 0, -1, -8 (zone de la console) |
+| `$28C` | `$1874` | `$1874` | les deux à la suite | 1 en attente, 0 prêt, -2 pour un disque de lecteur |
+| `$288` | `$18A8` | `$18A8` | pareil, puis démarrer | 1, erreur, ou ne revient pas |
+| `$2D4` | `$18FE` | `$18FE` | placer le lecteur sur le premier fichier | 0, -2 |
+| `$2D0` | `$2F48` | `$26A8` | lire le premier fichier | nombre d'octets, -75, -77, -78, -79 |
+| `$284` | `$1C90` | `$1C40` | le charger où la zone système le demande | 0 ou l'erreur |
+| `$2DC` | `$2650` | `$1DA0` | remettre le lecteur au repos | 0, -2 |
+| `$274` | `$3174` | `$2898` | carte MPEG présente ? | -31 sans carte |
+| `$298` | `$31F4` | `$2924` | ROM de la carte MPEG | -92 après l'échéance |
+
+- **Attente** : un service qui attend le lecteur garde le PC sur son adresse et rend la main tous les 256 cycles. Les
+  interruptions du jeu passent, comme pendant la boucle du BIOS.
+- **Fin d'une lecture** : le service attend que le lecteur soit en pause. Sans cela, l'indicateur de fin de fichier, posé en
+  retard, passait pour celui de la commande suivante et la lecture suivante échouait.
+- **Bloc CD** : `$74` (lire un fichier) envoie maintenant les secteurs dans le filtre que la commande nomme. Avant, ils
+  suivaient le dernier filtre choisi ; après une remise à zéro complète du lecteur, ils étaient perdus.
+- `$36C` (redémarrage logiciel) ne touche que le SH-2 et finit par le vecteur `[$060002DC]`, que NiGHTS remplace.
+  `$374` rend -1. `[$06000290]` vaut 3 après un démarrage sur disque. Le vecteur 64 vaut `$1CA4` au Japon, `$1CF4` ailleurs.
+- **Comparaison** (banc hors dépôt, mêmes appels dans le même ordre, vrai BIOS puis HLE) : réponses et mémoire **identiques**
+  pour NiGHTS et Bomberman avec le BIOS US ; durées à une ou deux trames près. Avec le BIOS JP, deux écarts : le mot
+  `[$3A0]` (`$40008000` contre `$00008000`, sens inconnu) et `$5D8`, qui n'existe que dans la table US.
+- **Film NiGHTS** natif, 69 110 trames : un seul octet de RAM diffère, `[$06000293]` (0 avant, 3 maintenant, comme la
+  console). Les 511 autres pages de RAM sont identiques à chaque trame. Référence à jour : `n6h-hle.tick`.
+- `[$254]` à l'entrée du jeu dépend du disque (`$06002100` pour NiGHTS, `$1A18` pour Bomberman) ; règle non établie, le HLE
+  laisse `$1A18`.
+- **Écarts voulus** : le code de sécurité (-4) et les blocs de licence (-8) ne sont pas comparés à ceux du BIOS, puisque ces
+  images ne sont pas dans le dépôt.
+- **Portée** : aucun des 13 disques locaux n'appelle ces services en HLE pendant les essais. Le banc de 12 disques
+  (3 000 trames) tourne comme avant.
+- **Tests** : `saturn_hle` de m0boy (relance par `$29C` puis `$288`) et `saturn_hle_services` de deepeel (disque synthétique,
+  US et JP).
+- **État laissé au jeu** (NiGHTS, BIOS US) : registres VDP2 identiques sauf la position du balayage. Le vrai BIOS laisse à zéro
+  le niveau de la musique CD (`$100217`, `$100237`), comme le HLE : le programme doit le régler, rien n'est à ajouter. Le HLE
+  ne laisse pas en RAM son le pilote et les sons du BIOS.
+- **Changement d'horloge** (`$320`, `$328`) : le vrai BIOS dort environ trois trames jusqu'au NMI. Le HLE le fait aussitôt,
+  c'est voulu. Mode, registres et écran éteint sont les mêmes ; seule la durée change. NiGHTS l'appelle une fois au
+  démarrage : attendre décalerait son film.
