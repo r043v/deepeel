@@ -363,10 +363,34 @@ Thumb et une branche conditionnelle arrière. Le test passe avec le
 générateur C++ recompilé et lié aux bibliothèques de build-nolto,
 y compris les comparaisons des états natif, interprété et hybrides.
 
+## Jalon 18 — BX et premières opérations arithmétiques AOT
+
+Dans m0boy (fcc551c), les deux générateurs de pages émettent un appel
+à exchange pour BX ARM et Thumb. Le registre source est fixé à la
+génération, avec PC+8 en ARM et PC+4 en Thumb pour R15. Ils spécialisent
+aussi les opérations ARM de traitement de données à constante immédiate
+hors écriture du PC, ainsi que les formats Thumb 0x1800 à 0x3FFF.
+Les opérandes, la rotation de la constante ARM et la source de retenue
+sont déterminés à la génération. Les fonctions exchange et alu restent
+celles du moteur historique, sans redécodage de l’opcode.
+
+Sur une carte synthétique, les cinq parties C sont identiques entre C++
+et Python (443 instructions ARM et 10 496 Thumb, services inclus). Un
+contrôle ponctuel de 10 516 fonctions distinctes, sur 16 combinaisons
+NZCV et huit jeux de registres, retrouve les registres et le CPSR de
+l’interpréteur historique dans les 1 346 048 cas. Ce contrôle vérifie
+l’émission et partage les fonctions de calcul avec le témoin.
+
+Le test permanent test_gp32_native.py compare désormais les parties C
+de la fixture et vérifie la spécialisation de cinq opcodes. Il passe
+avec le générateur C++ recompilé et lié aux bibliothèques de build-nolto,
+y compris la comparaison des états natif, interprété et hybrides.
+
 ### Reprise prioritaire
 
-1. Étendre la spécialisation aux échanges de mode BX puis aux opérations
-   arithmétiques. Vérifier les drapeaux et les écritures de PC.
+1. Étendre les opérations ARM aux opérandes registre avec décalage.
+   Vérifier la retenue, RRX et le PC visible avec un décalage par registre.
+   Traiter séparément les écritures de PC avec restauration du SPSR.
 2. Poursuivre la migration de recompiler/src/system/gp32_aot.cpp,
    gp32_aot_templates.inc et targets/gp32/runtime/recompile.py. Les autres
    instructions passent encore par arm ou thumb avec l’opcode. Conserver
