@@ -976,3 +976,26 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   la boucle générale ne sert plus que si la texture peut arrêter une ligne coupée ou si aucune position n'est visible.
 - Tests m0boy : tous verts après ces deux étapes ; `meta_pc_target` prend 424 s seul et dépasse son délai de 600 s
   quand la machine est chargée.
+
+## Cache direct, voix rapides, code découvert et image agrandie (2026-12-23, suite)
+
+16 000 premières trames du film (HLE, sans profil PGO), instructions hôte ; un seul passage par ligne.
+
+| Étape (m0boy) | Instructions | Écart | Vérification |
+|---|---:|---:|---|
+| avant | 293,6 G | | |
+| `cc86e22` cache du SH-2 utilisé comme mémoire de travail : accès direct | 278,2 G | −5,2 % | film entier identique |
+| `396e490` voix sans évènement dans le bloc : boucle dédiée | 265,0 G | −4,7 % | film et WAV complets identiques |
+
+- **`gen-f` remplace `gen-m`** : le code trouvé par les fichiers `.found.code` y est compilé. Effet sur le film : 1 206 trames
+  diffèrent (de 66 183 à 68 609) par petits décalages rattrapés avant la fin ; WAV et dernière image identiques. Sa référence
+  de relecture est `out/n2r-genf.tick` ; `out/n2r-hle.tick` reste celle de `gen-m`. Le binaire signale encore 91 instructions
+  dans son `.found.code` : à vérifier, le fichier peut être cumulatif.
+- **Image agrandie** (`dc8a3dc`) : `SATURN_SCALE=2..4` ou `window`, VDP1 et VDP2 redessinés en Vulkan à 2, 3 ou 4 points par
+  point ; les tampons lus par la machine restent exacts. Détails et mesures dans `targets/saturn/VIDEO.fr.md` de m0boy.
+  NiGHTS, 6 000 trames sans limiteur, Radeon intégrée : 201 images/s à ×2, 141 à ×3, 102 à ×4.
+- Un premier essai à ×3 sur des listes aléatoires a fait réinitialiser le GPU par le pilote. Deux causes traitées : lots
+  désormais bornés, et recherche du code de fin de texture faite une fois par ligne au lieu d'une fois par tuile.
+- Tests m0boy avant fusion de l'image agrandie : 121 réussis sur 124, 2 ignorés, `meta_pc_target` hors délai (600 s) sous
+  charge ; son délai passe à 1 200 s (`ae905bc`), sans nouvelle exécution depuis. Après fusion : les 15 tests Saturn passent.
+- Suite : reconstruire les livraisons avec `gen-f` et un nouveau profil PGO, puis format large, puis 60 images/s.
