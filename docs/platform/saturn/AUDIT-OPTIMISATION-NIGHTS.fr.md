@@ -946,3 +946,23 @@ sauts de 256 Kio si les opcodes natifs ne servent plus.
   `frontier_kernel` échouent comme avec l'ancien moteur : à analyser.
 - Profil de NiGHTS par fil (16 000 trames, sans PGO) : fil principal 68,3 %, fil VDP1 31,7 %. La vitesse dépend donc du
   fil principal, et le son en fait un quart (`saturn_snd_tick`, 17 % du total). C'est le levier suivant.
+
+## Son, Gouraud, bus et bruitages (2026-12-23)
+
+Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; un seul passage par ligne.
+
+| Étape (m0boy) | Instructions | Écart | Vérification |
+|---|---:|---:|---|
+| avant | 2 013,8 G | | |
+| `1567d06` voix du SCSP par tables et mots entiers | 1 961,5 G | −2,6 % | film et WAV complet identiques |
+| `9d09dd0` Gouraud en un mot, diviseur et copies VDP2/CRAM directs | 1 804,8 G | −8,0 % | film et WAV complet identiques |
+| `cbd6d02` synthèse HLE coupée quand le jeu a son pilote | 1 751,1 G | −3,0 % | film synchrone, son volontairement différent |
+
+- **Défaut sonore corrigé.** La synthèse de secours du BIOS HLE lisait ses boîtes aux lettres (`$780`, `$B120`) dans la RAM
+  son alors que NiGHTS y avait chargé son propre pilote : ces octets étaient des données du jeu, d'où des notes et un écho
+  inventés par-dessus la bande-son. Cause probable des bruitages incorrects signalés ; **à confirmer à l'oreille**. Le
+  programme de départ du 68000 est maintenant comparé à celui du HLE à chaque SNDON (`game_sound`).
+- Effet sur le film : l'état du jeu (page `$060FFC00`) diffère sur 296 trames de 69 106, par petits décalages qui se
+  rattrapent ; la dernière image est identique. Le 68000 n'étant plus perturbé, ses réponses au SH-2 tombent à d'autres
+  instants. La référence de relecture devient donc `out/n2r-hle.tick`, et `out/hle1.wav` pour le son
+  (`REF=hle1 snd.sh NOM`). Les anciennes, `n1r-hle.tick` et `movem.wav`, ne valent plus que pour les versions antérieures.
