@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.609.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.610.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -738,6 +738,12 @@ if(EXISTS "${M0BOY_TARGETS_DIR}/snes/runtime/snes_sa1.c")
   target_compile_definitions(deepeel_snes PRIVATE machine=dp_snes_runtime_machine)
   target_compile_definitions(deepeel_lib PRIVATE DP_HAS_SNES)
   target_link_libraries(deepeel_lib PUBLIC deepeel_snes)
+  if(BUILD_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    add_executable(test_snes_machine tests/test_snes_machine.c)
+    target_link_libraries(test_snes_machine PRIVATE deepeel_snes deepeel_core m)
+    add_test(NAME snes_machine_dsy4 COMMAND test_snes_machine)
+    set_tests_properties(snes_machine_dsy4 PROPERTIES TIMEOUT 30)
+  endif()
 endif()
 
 # Capture producers for the m0boy NES and PCE runtimes (the candidate side of `deepeel desync`), built straight from the

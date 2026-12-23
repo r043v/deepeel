@@ -61,6 +61,12 @@ static int native_lsnes(const char *binary, const char *rom, const char *movie, 
     Proc p = {0};
     sv_add(&p.argv, binary); sv_add(&p.argv, rom); sv_add(&p.argv, input); sv_add(&p.argv, cap);
     sv_addf(&p.argv, "%ld", from); sv_addf(&p.argv, "%ld", frames);
+    /* lsnes stores the CPU polling mode in the film; pass it to the native
+     * bsnes harness so the reference uses the same timing as the recording */
+    size_t an = 0;
+    uint8_t *alt = du_zip_member(movie, "setting.alttimings", &an);
+    if (alt && an && alt[0] == '1') sv_add(&p.argv, "--altpoll");
+    free(alt);
     const char *store = getenv("DEEPEEL_NATIVE_STATE_DIR"), *saves = getenv("DEEPEEL_NATIVE_SAVE_STATES");
     if (saves && *saves) {
         if (!store) return fail("lsnes native capture", "DEEPEEL_NATIVE_STATE_DIR is not set");

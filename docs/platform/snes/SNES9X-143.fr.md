@@ -1,8 +1,10 @@
-# Particularités de Snes9x 1.43 (v9 / snes9x-rr)
+# Particularités de Snes9x 1.43 (v9 / snes9x-rr / improvement7)
 
 Ce document recense les écarts matériels et comportements propres à **Snes9x 1.43** (cœur ASM i386 de la branche `snes9x-rr` / v9 utilisée pour les films `.smv` sur TASVideos) observés et reproduits pour synchroniser les rejeux TAS dans `deepeel` / `m0boy`.
 
-**Règle d'architecture** : le cœur SNES de `m0boy` conserve les timings matériels officiels (65c816, bus, DRAM refresh, DMA, SPC700). Toutes les particularités listées ci-dessous sont isolées dans le profil de compatibilité `snes9x` (`DEEPEEL_TAS_SNES_COMPAT=snes9x`, activant `s9x_idle_skip`, `mdma_bulk`, `!spc_ports_in_ram`, l'état de mise sous tension et les hacks de ROM de Snes9x 1.43).
+**Règle d'architecture** : le cœur SNES de `m0boy` conserve les timings matériels officiels (65c816, bus, DRAM refresh, DMA, SPC700). Toutes les particularités listées ci-dessous sont isolées dans le profil de compatibilité `snes9x` (`DEEPEEL_TAS_SNES_COMPAT=snes9x`, activant `s9x_idle_skip`, `mdma_bulk`, `!spc_ports_in_ram`, l'état de mise sous tension et les hacks de ROM de Snes9x 1.43). Pour le profil `lsnes-v085` et les pilotes de rejeu, voir [DESYNC.fr.md](DESYNC.fr.md) ; pour le journal de synchronisation (Star Ocean, Illusion of Gaia), voir [SYNC.fr.md](SYNC.fr.md). Les sections 9 à 14 conservent le journal historique des diagnostics Illusion of Gaia ; la section 15 couvre S-DD1 et Star Ocean.
+
+Les nombres cités dans ce document sont des observations de l'outil face au cœur Snes9x de référence, pas des mesures du matériel.
 
 ---
 
@@ -57,19 +59,21 @@ Activée par défaut (`Settings.Shutdown = TRUE`, `i386/asmops.h:CPUShutdown`) :
 
 - **Armement** : Snes9x 1.43 arme le NMI au `HBLANK_END` de la ligne 224 (`V_Counter == PPU.ScreenHeight + FIRST_VISIBLE_LINE` après incrément, soit ligne 225) avec `CPU.NMICycleCount = CPU.NMITriggerPoint` (`4` par défaut, `memmap.cpp` / `cpuexec.S`).
 - **Décompte** : `S9xMainLoop` décrémente `NMICycleCount` à chaque itération d'instruction ; le NMI ne part donc pas immédiatement, mais après la deuxième lecture de `$4210` qui observe le bit 7 dans une boucle d'attente classique.
-- **Réplication** (`snes.c`, `snes_cpu.c`) : le profil `snes9x` arme `nmi_delay = 3` au hblank de la ligne 224 et le ré-ancre à `2` sur la première lecture `$4210` (ou écriture `$4200`) qui observe le drapeau, stabilisant le motif d'empilement des registres sur la pile.
+- **Réplication** (`snes.c`, `snes_cpu.c`) : le profil `snes9x` arme `nmi_delay = 3` au hblank de la ligne 224 et sur une écriture de `$4200` bit 7 qui observe le vblank dans la fenêtre des lignes 225–239. Le réancrage à `2` sur une lecture `$4210` a été retiré (m0boy `ffdd48d`) : la lecture efface le drapeau sans déplacer l'interruption. Un NMI non pris est effacé à la ligne 1 (`nmi_pending`/`nmi_delay`), et le raccourci `NMI_DELAY` de la ligne vblank n'est pris que si `CPU.Cycles + dma_stolen` n'a pas déjà dépassé le HBlank courant (sinon les HBlank en retard sont drainés avant la reprise CPU/NMI, voir [SYNC.fr.md](SYNC.fr.md)).
 
 ---
 
 ## 6. DMA général en bloc (`S9xDoDMA`) et HDMA (`S9xDoHDMA`)
 
 - **DMA A→B en bloc sans prefetch** : contrairement au matériel qui arbitre le bus octet par octet (avec un cycle de prefetch d'opcode et 18 cycles d'overhead), Snes9x 1.43 exécute **tout le canal DMA immédiatement** lors de l'écriture `$420B` (`dma.cpp:S9xDoDMA`) et facture en une fois `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` (`8 × (count + 1)` cycles maîtres), puis rattrape les HBlanks dépassés (`while (CPU.Cycles > CPU.NextEvent) S9xDoHBlankProcessing()`). Les DMA multi-trames (ex. le clear WRAM `2 × 65 536` octets au boot `$82:9F2C`, soit 766,5 scanlines) reportent leur dépassement `CPU.Cycles > frame_end` sur les trames suivantes (`snes.c:FRAME_START`).
-- **Rattrapage SPC700 avant les HBlanks différés** : après le transfert,
-  `S9xDoDMA` réactive l'APU et l'exécute jusqu'à l'horloge S-CPU facturée
-  avant de traiter les événements vidéo dépassés. Les timers WIP restent
-  cadencés par ces événements. Le profil de compatibilité de m0boy avance
-  le SPC700 à `cpu.cycles + dma_stolen` à cet endroit, sans le borner à la
-  fin de la ligne.
+- **Pas de rattrapage SPC700 immédiat dans le DMA (harnais actuel)** : le
+  bloc `#ifdef SPC700_C` de `dma.cpp` n'est pas actif dans le binaire de
+  référence utilisé. `APU.Cycles` reste en arrière pendant le transfert ; les
+  HBlank en retard sont drainés, puis `MainAsmLoop` rattrape l'APU après ces
+  événements. Les timers WIP restent cadencés par les HBlank. Ne pas ajouter
+  dans m0boy de rattrapage APU immédiat à `cpu.cycles + dma_stolen` dans le
+  DMA : cela décale la phase dès les premiers transferts. Le détail du
+  diagnostic (DMA multi-lignes, ligne 225) est dans [SYNC.fr.md](SYNC.fr.md).
 - **DMA B→A gratuit en cycles (`dma.cpp:755–854`)** : `S9xDoDMA` lève `CPU.InDMA = TRUE` en entrée mais n'incrémente `CPU.Cycles += SLOW_ONE_CYCLE * (count + 1)` que dans la branche A→B (`!d->TransferDirection`). La branche `else` (transferts B→A, ex. lectures VRAM `$2139 → $7F` à `$82:8F37` à la trame 21 d'*Illusion of Gaia*) ne facture **aucun cycle CPU** (96 scanlines économisées par rapport au matériel).
 - **HDMA indirect (`dma.cpp:987`)** : le rechargement du pointeur 16 bits en mode HDMA indirect facture `SLOW_ONE_CYCLE << 2` = **32 cycles maîtres** dans Snes9x 1.43 au lieu des 16 cycles matériels (`snes_ppu.c:snes_hdma_line`).
 - Dans `m0boy`, `machine.mdma_bulk` et `machine.s9x_idle_skip` isolent ces comportements en profil `snes9x` (`snes_ppu.c`, `snes.c`), le cœur matériel conservant le découpage par tranche et les coûts réels.
@@ -531,3 +535,36 @@ au candidat (0 pixel divergent au seuil 16/255, même ordre d'écran) ; sans
 lui, le chemin à la volée de Snes9x 1.43 produit des tuiles corrompues.
 Le chemin à la volée reste utile pour l'horloge CPU/APU mais ne doit pas
 servir de référence de rendu sur ce jeu.
+
+## 16. Color math : couleur fixe, backdrop et bit half
+
+Dans Snes9x 1.43 (`gfx.cpp`, `S9xUpdateScreen`), la passe de backdrop et les
+rendus de tuiles traitent la couleur fixe comme un opérande à part :
+
+- en mode couleur fixe (`CGWSEL` bit 1 = 0, pas de sous-écran), le backdrop
+  principal est calculé par `back_fixed = COLOR_ADD/SUB(back, FixedColour)` :
+  le bit half (`CGADSUB` bit 6) est ignoré pour cette passe ;
+- en mode sous-écran (`CGWSEL` bit 1 = 1), un pixel de backdrop du sous-écran
+  (profondeur 1) représente la couleur fixe et sélectionne aussi l'add/sub
+  fixe complet, pour les couches comme pour le backdrop principal ;
+- un pixel réel du sous-écran reçoit, lui, la demi-opération (`COLOR_ADD1_2`,
+  `COLOR_SUB1_2`).
+
+m0boy isole ce comportement dans `snes_ppu.c` (`math_dots`) : le bit half est
+désactivé quand l'opérande est la couleur fixe et que la couche principale est
+le backdrop ou que le backdrop du sous-écran est utilisé. Le test
+`window_math_test` couvre le cas backdrop + half (`$2131 = 0x60`). Sur Star
+Ocean, ce correctif a ramené l'écran de la trame 180 771 de 3 173 pixels
+divergents (>16) à 0 ; le film complet se termine sans divergence d'écran au
+seuil 5 % (voir [SYNC.fr.md](SYNC.fr.md)).
+
+## 17. Capture d'écran du harnais de référence
+
+Le harnais `tools/snes9x_ref/harness.cpp` écrit l'image PPM et le flux DSC1
+dans `S9xDeinitUpdate`, après le `FLUSH_REDRAW` de fin de trame, et non au
+`S9xMovieFrameHook` (qui arrive une ligne plus tôt, avant `RenderLine(223)`
+et avant le flush). Comme les écritures HDMA/color math par ligne déclenchent
+un flush anticipé, capturer au hook mélangeait le haut de la trame suivante et
+le bas de la précédente (faux positif de la trame 132 870 de Star Ocean).
+Le harnais charge aussi le pack S-DD1 pré-décompressé (`SDD1GFX.IDX/DAT`) et
+choisit le rendu RGB565. Détail et vérifications : [SYNC.fr.md](SYNC.fr.md).

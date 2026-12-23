@@ -48,6 +48,8 @@ typedef struct { const char *emulator, *driver, *suffix, *sha256; } RefBin;
 static const char SNES9X_SHA[] = "f45e60adcd7f3637d911e5c8ec403a4c0884c4945b5419198b7e8b37fd22627a";
 static const RefBin REFBINS[] = {
     { "lsnes rr2-β23 (with SGB Core)", "lsnes", ".lsmv", "d2324a06e11881592227440790be95b01136a94a89c07fb28299bd8985173323" },
+    { "lsnes rr2-β21", "lsnes", ".lsmv", "" },
+    { "lsnes rr1-Δ18", "lsnes", ".lsmv", "" },
     { "BizHawk 2.5.2", "bizhawk", ".bk2", "d568e2f5f19def6f27eaa33fea997c5ee87f842e28939c8a88bcddd387d3219a" },
     { "Snes9x 1.43", "snes9x", ".smv", SNES9X_SHA },
     { "Snes9x 1.43 v9", "snes9x", ".smv", SNES9X_SHA },
@@ -349,7 +351,12 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
         if (streq(driver, "lsnes")) sv_set(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", "lsnes-v085-compatibility");
         else if (streq(driver, "snes9x")) { const char *f = getenv("DEEPEEL_DSY_BOUNDARY_FORCE"); sv_set(&s->settings, "DEEPEEL_DSY_SNES_BOUNDARY", f ? f : "snes9x-compatibility"); }
     }
-    if (streq(driver, "lsnes")) { if (a->compat) sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", a->compat); }
+    if (streq(driver, "lsnes")) {
+        if (a->compat) sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", a->compat);
+        size_t an = 0; uint8_t *alt = du_zip_member(movie, "setting.alttimings", &an);
+        if (alt && an && alt[0] == '1') sv_set(&s->settings, "DEEPEEL_SNES_ALTPOLL", "1");
+        free(alt);
+    }
     else if (streq(driver, "snes9x")) sv_set(&s->settings, "DEEPEEL_TAS_SNES_COMPAT", "snes9x");
     else if (streq(a->compat, "bsnes-v087-randomized")) {
         size_t n; uint8_t *d = du_zip_member(movie, "SyncSettings.json", &n); if (!d) return 0;
@@ -915,7 +922,7 @@ static int replay(Args *a, int *status) {
             sv_add(&t->domains, "palette_live"); sv_add(&t->domains, "image");
         }
         else if (!caps(a->platform)->own_domains) sv_add(&t->domains, "wram");   // the block every producer shares
-        else for (const char *const *d = default_domains(slug); *d; d++) if (!(is_native(reference) && !strcmp(slug, "lsnes") && !strcmp(*d, "scpu_regs"))) sv_add(&t->domains, *d);
+        else for (const char *const *d = default_domains(slug); *d; d++) sv_add(&t->domains, *d);
     }
     JVal inputs = dpj_new(J_OBJ); dpj_set(&inputs, "rom", fingerprint(a->rom));
     for (int i = 0; i < nf; i++) {

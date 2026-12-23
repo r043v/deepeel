@@ -74,7 +74,12 @@ static int text_movie(char *p, int lsnes, DpMovie *out) {
                 mask = DP_MOVIE_RESET | (uint32_t)delay << DP_MOVIE_RESET_DELAY_SHIFT;
             } else if (hi || lo) return 0;
             buttons = line + 2 + offset;
-            if (strlen(buttons) != 12) return 0;
+            size_t blen = strlen(buttons);
+            if (blen == 67) {
+                /* legacy lsnes ygamepad16: four 16-character controller
+                 * groups; player 1 is the first 12 columns of group 1 */
+                for (unsigned g = 1; g < 4; g++) if (buttons[g * 17 - 1] != '|') return 0;
+            } else if (blen != 12) return 0;
         } else {
             if (!strncmp(line, "LogKey:", 7)) {
                 char *group = strstr(line + 7, "#P1 ");

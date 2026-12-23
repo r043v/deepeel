@@ -1,16 +1,23 @@
 --- a/snes/cpu/timing/timing.cpp
 +++ b/snes/cpu/timing/timing.cpp
-@@ -3,6 +3,9 @@
+@@ -3,11 +3,16 @@
  #include "irq.cpp"
  #include "joypad.cpp"
  
 +FILE* dp_trace_fp = 0;
 +unsigned dp_trace_frame = 0;
++extern "C" unsigned long long dp_ref_billed = 0;
 +
  unsigned CPU::dma_counter() {
    return (status.dma_counter + hcounter()) & 7;
  }
-@@ -33,6 +36,7 @@
+ 
+ void CPU::add_clocks(unsigned clocks) {
++  dp_ref_billed += clocks;
+   status.irq_lock = false;
+   unsigned ticks = clocks >> 1;
+   while(ticks--) {
+@@ -33,6 +38,7 @@
  
    if(status.dram_refreshed == false && hcounter() >= status.dram_refresh_position) {
      status.dram_refreshed = true;
@@ -18,7 +25,7 @@
      add_clocks(40);
    }
  }
-@@ -59,6 +63,7 @@
+@@ -59,6 +65,7 @@
    //DRAM refresh occurs once every scanline
    if(cpu_version == 2) status.dram_refresh_position = 530 + 8 - dma_counter();
    status.dram_refreshed = false;
@@ -53,3 +60,23 @@
  }
  
  unsigned CPU::speed(unsigned addr) const {
+--- a/snes/alt/dsp/dsp.hpp
++++ b/snes/alt/dsp/dsp.hpp
+@@ -8,6 +8,7 @@
+ 
+   uint8 read(uint8 addr);
+   void write(uint8 addr, uint8 data);
++  const uint8_t* dp_regs() const { return spc_dsp.dp_regs(); }
+ 
+   void enter();
+   void power();
+--- a/snes/alt/dsp/SPC_DSP.h
++++ b/snes/alt/dsp/SPC_DSP.h
+@@ -38,6 +38,7 @@
+ 	// Reads/writes DSP registers. For accuracy, you must first call run()
+ 	// to catch the DSP up to present.
+ 	int  read ( int addr ) const;
++	const uint8_t* dp_regs() const { return m.regs; }
+ 	void write( int addr, int data );
+ 
+ 	// Runs DSP for specified number of clocks (~1024000 per second). Every 32 clocks

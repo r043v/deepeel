@@ -1746,15 +1746,7 @@ sont pas mis en file pour des essais aléatoires, y compris après la fin des fi
 Fermer la fenêtre, presser Échap ou envoyer SIGINT arrête les travailleurs,
 fusionne leur couverture et écrit le PNG final dans le répertoire de la campagne.
 
-Les campagnes SNES utilisent les checkpoints TAS pour la couverture.
-L'enregistreur de diagnostic peut être activé via `DEEPEEL_FLIGHT_DIR`
-ou `DEEPEEL_FLIGHT_MB`.
-Sur SNES, l'adaptateur m0boy signale les lectures physiques de ROM, les
-instructions du S-CPU et du SA-1, les accès WRAM du S-CPU et les sources ROM
-des DMA vers la VRAM. Les fourches contrôlent le S-CPU. Pour Illusion of Gaia,
-les trois relectures démarrent et alimentent la couverture. Le film de
-SmashManiac reprend après ses resets depuis la correction de la remise à zéro
-du S-SMP. La synchronisation
-intégrale avec les émulateurs de publication reste à vérifier, notamment pour
-les films à resets en cours de trame. La couverture mesure l'exécution du cœur
-m0boy.
+Les campagnes SNES, leurs observateurs (S-CPU, SA-1, WRAM, DMA vers la
+VRAM) et les films utilisés sont décrits dans
+[platform/snes/README.fr.md](platform/snes/README.fr.md) et
+[platform/snes/MATERIEL.fr.md](platform/snes/MATERIEL.fr.md).

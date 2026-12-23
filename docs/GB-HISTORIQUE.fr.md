@@ -10,6 +10,39 @@ SH-2 esclave, au 68000, aux DMA et au DSP du SCU, clés de coupe propres à chaq
 copient que les pages écrites et la file garde des différences de pages (états d'au moins 1 Mio, toutes
 plateformes). Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
 
+## SNES — puces de cartouche, DSY4 intégral et recompilation 65C816 totale (22 décembre 2026, 0.610.0)
+
+Le runtime m0boy ajoute SPC7110 + Epson RTC-4513, OBC-1, S-RTC, Cx4, DSP-2,
+DSP-4 et SETA ST010/ST011 (auto-détectés dans `snes_init`, tests synthétiques
+`extra_mappers_test`) ; DSP-3 et ST018 restent détectés sans être émulés. Le
+pont deepeel expose les domaines DSY4 de tout l'état runtime et de chaque puce
+attachée (`scpu_state`…`mapper_state`, `spc7110`, `spc7110_ram`, `epsonrtc`,
+`cx4`, `obc1`, `dsp2`, `dsp4`, `st0010`, `srtc`, `sa1_cpu_state`), les
+registres/fenêtres de ces puces, et les observations `snes_sinks`
+correspondantes ; `snes_machine_dsy4` vérifie la carte.
+
+Le recompacteur 65C816 couvre les 256 opcodes sous K/DBR/D/M-X-E : `EF`/`FF`
+(SBC long/long,X) ajoutés, lecture des profils `(PC, contexte)` sans
+collision, `WDM` lit son octet réservé dans l'interpréteur et `JSR abs` laisse
+le même MDR après ses écritures de pile. Le nouveau test
+`snes_recompilation_total` exécute 2 048 cas opcode/contexte en natif et en
+interpréteur (état, cycles, mémoire, MDR) sans écart.
+
+Le film TASVideos 2751M de Yoshi's Island est rejoué sur sa ROM USA V1.0 (MD5
+`CB472164C5A71CCD3739963390EC6A50`, hors dépôt) sur 4 660 trames : les
+mémoires de jeu concordent avec bsnes v085, les seuls écarts étant des
+transitoires d'une trame à la frontière de capture ligne 241 (VRAM 14 trames,
+A-RAM 20 trames, WRAM `$36` et quelques octets uniques) et des résidus de pile
+NMI (`$01EA`/`$01E9`) lorsque le NMI tombe une instruction plus tôt que dans
+la référence. Le modèle DSP reprend le SPC_DSP de blargg (32 phases cadencées
+par cycle SPC, tick avant `$F3`, KON/KOFF, ADSR/GAIN, BRR, gaussienne, bruit,
+écho), le rejeu après yield du S-SMP restaure l'état DSP sans double tick, le
+PPU modélise `ppu1_mdr`/`ppu2_mdr` (`$2138-$213F`), et les cycles 65C816 de
+`ADC`/`SBC` décimaux et des modes `(d,S),Y` suivent bsnes dans l'interpréteur
+comme dans le recompacteur (le code open-bus de fin de film divergeait sur ces
+cycles). Détail et preuves des écarts de frontière dans
+`docs/platform/snes/SYNC.fr.md` et `docs/platform/snes/MAPPERS.fr.md`.
+
 ## SNES — Star Ocean : synchronisation du film fuzi2 (21 décembre 2026, 0.609.0)
 
 Le 65C816 lisait le pointeur de `JMP (abs)` ($6C) et `JMP [abs]` ($DC)

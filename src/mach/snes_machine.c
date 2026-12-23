@@ -1,6 +1,7 @@
 #include "../core/dpmachine.h"
 #include "../core/desync.h"
 #include "../core/domain_map.h"
+#include "../core/select.h"
 #include "../core/timing_trace.h"
 #include "../core/dpmovie.h"
 #include "../platform/platform.h"
@@ -39,6 +40,12 @@ static const DpIoReg snes_regs[] = {
     {0x4300, 0x437f, "DMA_CHANNELS", "dma", 3, DP_IMPL_MODELLED},
     {0x4800, 0x4801, "SDD1_DMA_ENABLE", "coprocessor", 2, DP_IMPL_MODELLED},
     {0x4804, 0x4807, "SDD1_MMC", "mapper", 2, DP_IMPL_MODELLED},
+    {0x4802, 0x4803, "SPC7110_DCU", "coprocessor", 2, DP_IMPL_MODELLED},
+    {0x4808, 0x483f, "SPC7110_IO", "coprocessor", 2, DP_IMPL_MODELLED},
+    {0x4840, 0x4842, "SPC7110_RTC", "coprocessor", 2, DP_IMPL_MODELLED},
+    {0x2800, 0x2801, "SRTC", "coprocessor", 2, DP_IMPL_MODELLED},
+    {0x7f40, 0x7f5f, "CX4", "coprocessor", 2, DP_IMPL_MODELLED},
+    {0x7ff0, 0x7ff7, "OBC1", "coprocessor", 2, DP_IMPL_MODELLED},
 };
 
 static const DpPlatform snes_platform = {
@@ -331,7 +338,10 @@ static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n) {
     const snes_cpu_t *cpu = &machine.cpu;
     if (!machine.mdma_prefetched && !cpu->hirom && !cpu->exhirom &&
         !machine.sa1_attached && !machine.fx_attached && !machine.dsp1_attached &&
-        !machine.sdd1_attached && n <= 0x8000u - (addr & 0x7fffu)) {
+        !machine.sdd1_attached && !machine.spc7110_attached && !machine.srtc_attached &&
+        !machine.obc1_attached && !machine.cx4_attached && !machine.dsp2_attached &&
+        !machine.dsp4_attached && !machine.st0010_attached && !machine.st011_attached &&
+        !machine.st018_attached && n <= 0x8000u - (addr & 0x7fffu)) {
         const int32_t index = snes_rom_index(addr & 0xffffff);
         if (index >= 0 && n <= cpu->rom_bytes - (uint32_t)index) {
             memcpy(out, cpu->rom + index, n);
@@ -445,6 +455,127 @@ static uint32_t ram_addr(DpMachine *m, uint32_t index) { (void)m; return 0x7e000
 static const uint8_t *ram_view(DpMachine *m) { (void)m; return machine.wram; }
 
 // Capture declaration (the machine is a singleton): everything lives in place in `machine`, the registers are packed by the map.
+// The domains keep the names the Snes9x/lsnes reference drivers already produce (wram..scpu_regs,
+// sram, vcounter, billed) and add the complete SNES runtime and mapper/coprocessor state.
+static const DpDmTag g_snes_tags[] = {
+    { "wram", "mem,cpu", DP_LV_WARN }, { "vram", "mem,video", DP_LV_NOTICE },
+    { "aram", "mem,sound", DP_LV_NOTICE }, { "oam", "mem,video", DP_LV_NOTICE },
+    { "cgram", "mem,video", DP_LV_NOTICE }, { "sram", "mem,cart", DP_LV_NOTICE },
+    { "scpu_regs", "cpu,reg", DP_LV_INFO }, { "smp_regs", "sound,cpu,reg", DP_LV_DEBUG },
+    { "ppu_regs", "video,reg", DP_LV_DEBUG }, { "dsp_regs", "sound,reg", DP_LV_DEBUG },
+    { "dma_regs", "dma,reg", DP_LV_DEBUG }, { "apu_in", "sound,io", DP_LV_DEBUG },
+    { "apu_out", "sound,io", DP_LV_DEBUG }, { "vcounter", "video,time", DP_LV_DEBUG },
+    { "billed", "cpu,time", DP_LV_DEBUG }, { "scpu_state", "cpu", DP_LV_DEBUG },
+    { "smp_state", "sound,cpu", DP_LV_DEBUG }, { "dsp_state", "sound", DP_LV_DEBUG },
+    { "ppu_state", "video", DP_LV_DEBUG }, { "dma_state", "dma", DP_LV_DEBUG },
+    { "io_state", "io,cpu", DP_LV_DEBUG }, { "mapper_state", "mapper,cart", DP_LV_DEBUG },
+    { "sa1_iram", "mem,cpustate,cart", DP_LV_NOTICE }, { "sa1_bwram", "mem,cart", DP_LV_NOTICE },
+    { "sa1_state", "coprocessor,cart", DP_LV_DEBUG }, { "sa1_cpu_regs", "cpu,coprocessor", DP_LV_DEBUG },
+    { "sa1_cpu_state", "cpu,coprocessor", DP_LV_DEBUG },
+    { "dsp1", "coprocessor,cart", DP_LV_DEBUG }, { "fx", "coprocessor,cart", DP_LV_DEBUG },
+    { "fx_ram", "mem,cart", DP_LV_NOTICE }, { "sdd1", "coprocessor,cart", DP_LV_DEBUG },
+    { "spc7110", "coprocessor,cart", DP_LV_DEBUG }, { "spc7110_ram", "mem,cart", DP_LV_NOTICE },
+    { "cx4", "coprocessor,cart", DP_LV_DEBUG },
+    { "obc1", "coprocessor,cart", DP_LV_DEBUG }, { "dsp2", "coprocessor,cart", DP_LV_DEBUG },
+    { "dsp4", "coprocessor,cart", DP_LV_DEBUG }, { "st0010", "coprocessor,cart", DP_LV_DEBUG },
+    { "epsonrtc", "coprocessor,time", DP_LV_DEBUG }, { "srtc", "coprocessor,time", DP_LV_DEBUG },
+};
+
+#define SNS_FIELD(z, name, field, w) dp_dm_field((z), (name), &(field), sizeof(field), (w))
+static void snes_declare_cpu(DpDomainMap *map, const char *name, const snes_cpu_t *c) {
+    DpDm *z = dp_dm_domain(map, name);
+    SNS_FIELD(z, "pc", c->pc, 2); SNS_FIELD(z, "k", c->k, 1); SNS_FIELD(z, "s", c->s, 2);
+    SNS_FIELD(z, "p", c->p, 1); SNS_FIELD(z, "e", c->e, 1); SNS_FIELD(z, "a", c->a, 2);
+    SNS_FIELD(z, "x", c->x, 2); SNS_FIELD(z, "y", c->y, 2); SNS_FIELD(z, "d", c->d, 2);
+    SNS_FIELD(z, "dbr", c->dbr, 1);
+}
+static void snes_declare_cpu_state(DpDomainMap *map, const char *name, const snes_cpu_t *c) {
+    DpDm *z = dp_dm_domain(map, name);
+    SNS_FIELD(z, "cycles", c->cycles, 4); SNS_FIELD(z, "until", c->until, 4);
+    SNS_FIELD(z, "mdr", c->mdr, 1); SNS_FIELD(z, "rom_bytes", c->rom_bytes, 4);
+    SNS_FIELD(z, "hirom", c->hirom, 4); SNS_FIELD(z, "exhirom", c->exhirom, 4);
+    SNS_FIELD(z, "nmi_enable", c->nmi_enable, 4); SNS_FIELD(z, "vblank_flag", c->vblank_flag, 4);
+    SNS_FIELD(z, "nmi_pending", c->nmi_pending, 4); SNS_FIELD(z, "nmi_delay", c->nmi_delay, 4);
+    SNS_FIELD(z, "reserved_nmi_anchor", c->reserved_nmi_anchor, 4);
+    SNS_FIELD(z, "irq_line", c->irq_line, 4); SNS_FIELD(z, "s9x_cur_op", c->s9x_cur_op, 1);
+    SNS_FIELD(z, "s9x_rest_clock", c->s9x_rest_clock, 4); SNS_FIELD(z, "irq_pending", c->irq_pending, 4);
+    SNS_FIELD(z, "irq_count", c->irq_count, 4); SNS_FIELD(z, "halted", c->halted, 4);
+    SNS_FIELD(z, "waiting", c->waiting, 4); SNS_FIELD(z, "wram_addr", c->wram_addr, 4);
+    SNS_FIELD(z, "vec_custom", c->vec_custom, 1); SNS_FIELD(z, "vec_reset", c->vec_reset, 2);
+    SNS_FIELD(z, "vec_nmi", c->vec_nmi, 2); SNS_FIELD(z, "vec_irq", c->vec_irq, 2);
+    SNS_FIELD(z, "slow", c->slow, 4);
+}
+static void snes_declare_dsp1(DpDomainMap *map, const snes_dsp1_t *d) {
+    dp_dm_bytes(dp_dm_domain(map, "dsp1"), "dsp1", d, sizeof *d);
+}
+static void snes_declare_fx(DpDomainMap *map, const snes_fx_t *f) {
+    DpDm *z = dp_dm_domain(map, "fx");
+    dp_dm_array(z, "r", f->r, 2, 16); SNS_FIELD(z, "r_mod", f->r_mod, 2); SNS_FIELD(z, "sfr", f->sfr, 2);
+    SNS_FIELD(z, "pbr", f->pbr, 1); SNS_FIELD(z, "rombr", f->rombr, 1); SNS_FIELD(z, "rambr", f->rambr, 1);
+    SNS_FIELD(z, "scbr", f->scbr, 1); SNS_FIELD(z, "cfgr", f->cfgr, 1); SNS_FIELD(z, "scmr", f->scmr, 1);
+    SNS_FIELD(z, "cbr", f->cbr, 2); SNS_FIELD(z, "colr", f->colr, 1); SNS_FIELD(z, "por", f->por, 1);
+    SNS_FIELD(z, "bramr", f->bramr, 1); SNS_FIELD(z, "clsr", f->clsr, 1);
+    SNS_FIELD(z, "pipeline", f->pipeline, 1); SNS_FIELD(z, "ramaddr", f->ramaddr, 2);
+    SNS_FIELD(z, "sreg", f->sreg, 1); SNS_FIELD(z, "dreg", f->dreg, 1);
+    dp_dm_bytes(z, "cache", f->cache, sizeof f->cache);
+    dp_dm_bytes(z, "cache_valid", f->cache_valid, sizeof f->cache_valid);
+    dp_dm_bytes(z, "pix_data", f->pix_data, sizeof f->pix_data);
+    dp_dm_bytes(z, "pix_offset", f->pix_offset, sizeof f->pix_offset);
+    dp_dm_bytes(z, "pix_pend", f->pix_pend, sizeof f->pix_pend);
+    SNS_FIELD(z, "romcl", f->romcl, 4); SNS_FIELD(z, "romdr", f->romdr, 1);
+    SNS_FIELD(z, "ramcl", f->ramcl, 4); SNS_FIELD(z, "ramar", f->ramar, 2); SNS_FIELD(z, "ramdr", f->ramdr, 1);
+    SNS_FIELD(z, "bank", f->bank, 4); SNS_FIELD(z, "last_master", f->last_master, 8);
+    SNS_FIELD(z, "irq", f->irq, 1); SNS_FIELD(z, "pending", f->pending, 1); SNS_FIELD(z, "pending_op", f->pending_op, 1);
+}
+static void snes_declare_sa1_state(DpDomainMap *map, const snes_sa1_t *s) {
+    DpDm *z = dp_dm_domain(map, "sa1_state");
+    SNS_FIELD(z, "active", s->active, 4); SNS_FIELD(z, "last_cpu", s->last_cpu, 4);
+    SNS_FIELD(z, "smeg", s->smeg, 1); SNS_FIELD(z, "cmeg", s->cmeg, 1);
+    SNS_FIELD(z, "sa1_irq", s->sa1_irq, 1); SNS_FIELD(z, "sa1_rdyb", s->sa1_rdyb, 1);
+    SNS_FIELD(z, "sa1_resb", s->sa1_resb, 1); SNS_FIELD(z, "sa1_nmi", s->sa1_nmi, 1);
+    SNS_FIELD(z, "cpu_irq", s->cpu_irq, 1); SNS_FIELD(z, "cpu_ivsw", s->cpu_ivsw, 1); SNS_FIELD(z, "cpu_nvsw", s->cpu_nvsw, 1);
+    SNS_FIELD(z, "crv", s->crv, 2); SNS_FIELD(z, "cnv", s->cnv, 2); SNS_FIELD(z, "civ", s->civ, 2);
+    SNS_FIELD(z, "snv", s->snv, 2); SNS_FIELD(z, "siv", s->siv, 2);
+    SNS_FIELD(z, "sa1_irqfl", s->sa1_irqfl, 1); SNS_FIELD(z, "sa1_irqen", s->sa1_irqen, 1); SNS_FIELD(z, "sa1_irqcl", s->sa1_irqcl, 1);
+    SNS_FIELD(z, "cpu_irqfl", s->cpu_irqfl, 1); SNS_FIELD(z, "cpu_irqen", s->cpu_irqen, 1); SNS_FIELD(z, "cpu_irqcl", s->cpu_irqcl, 1);
+    SNS_FIELD(z, "timer_irqfl", s->timer_irqfl, 1); SNS_FIELD(z, "timer_irqen", s->timer_irqen, 1); SNS_FIELD(z, "timer_irqcl", s->timer_irqcl, 1);
+    SNS_FIELD(z, "dma_irqfl", s->dma_irqfl, 1); SNS_FIELD(z, "dma_irqen", s->dma_irqen, 1); SNS_FIELD(z, "dma_irqcl", s->dma_irqcl, 1);
+    SNS_FIELD(z, "sa1_nmifl", s->sa1_nmifl, 1); SNS_FIELD(z, "sa1_nmien", s->sa1_nmien, 1); SNS_FIELD(z, "sa1_nmicl", s->sa1_nmicl, 1);
+    SNS_FIELD(z, "nmi_latched", s->nmi_latched, 1);
+    SNS_FIELD(z, "swen", s->swen, 1); SNS_FIELD(z, "cwen", s->cwen, 1); SNS_FIELD(z, "siwp", s->siwp, 1);
+    SNS_FIELD(z, "ciwp", s->ciwp, 1); SNS_FIELD(z, "bwp", s->bwp, 1); SNS_FIELD(z, "sbm", s->sbm, 1);
+    SNS_FIELD(z, "cbm", s->cbm, 1); SNS_FIELD(z, "sw46", s->sw46, 1); SNS_FIELD(z, "cbmode", s->cbmode, 1);
+    SNS_FIELD(z, "dbmode", s->dbmode, 1); SNS_FIELD(z, "ebmode", s->ebmode, 1); SNS_FIELD(z, "fbmode", s->fbmode, 1);
+    SNS_FIELD(z, "cb", s->cb, 1); SNS_FIELD(z, "db", s->db, 1); SNS_FIELD(z, "eb", s->eb, 1); SNS_FIELD(z, "fb", s->fb, 1);
+    SNS_FIELD(z, "dma_source", s->dma_source, 4); SNS_FIELD(z, "dma_target", s->dma_target, 4);
+    SNS_FIELD(z, "dma_count", s->dma_count, 2); SNS_FIELD(z, "dma_control", s->dma_control, 1);
+    SNS_FIELD(z, "char_depth", s->char_depth, 1); SNS_FIELD(z, "char_width", s->char_width, 1);
+    SNS_FIELD(z, "char_active", s->char_active, 1); SNS_FIELD(z, "char_line", s->char_line, 1);
+    SNS_FIELD(z, "char_irqfl", s->char_irqfl, 1); SNS_FIELD(z, "char_irqen", s->char_irqen, 1);
+    SNS_FIELD(z, "bitmap_2bpp", s->bitmap_2bpp, 1);
+    dp_dm_bytes(z, "bitmap_registers", s->bitmap_registers, sizeof s->bitmap_registers);
+    SNS_FIELD(z, "ma", s->ma, 2); SNS_FIELD(z, "mb", s->mb, 2); SNS_FIELD(z, "mr", s->mr, 8);
+    SNS_FIELD(z, "md", s->md, 1); SNS_FIELD(z, "acm", s->acm, 1); SNS_FIELD(z, "overflow", s->overflow, 1);
+    SNS_FIELD(z, "hcnt", s->hcnt, 2); SNS_FIELD(z, "vcnt", s->vcnt, 2); SNS_FIELD(z, "hcr", s->hcr, 2);
+    SNS_FIELD(z, "vcr", s->vcr, 2); SNS_FIELD(z, "va", s->va, 4); SNS_FIELD(z, "vbit", s->vbit, 1);
+    SNS_FIELD(z, "vb", s->vb, 1); SNS_FIELD(z, "hl", s->hl, 1);
+}
+static void snes_declare_sdd1(DpDomainMap *map, const snes_sdd1_t *d) {
+    DpDm *z = dp_dm_domain(map, "sdd1");
+    SNS_FIELD(z, "r4800", d->r4800, 1); SNS_FIELD(z, "r4801", d->r4801, 1);
+    dp_dm_bytes(z, "bank", d->bank, sizeof d->bank);
+    SNS_FIELD(z, "im_offset", d->im_offset, 4); SNS_FIELD(z, "im_bit_count", d->im_bit_count, 1);
+    dp_dm_bytes(z, "bg_mps_count", d->bg_mps_count, sizeof d->bg_mps_count);
+    dp_dm_bytes(z, "bg_lps_index", d->bg_lps_index, sizeof d->bg_lps_index);
+    dp_dm_bytes(z, "ctx", d->ctx, sizeof d->ctx);
+    SNS_FIELD(z, "cm_bitplanes_info", d->cm_bitplanes_info, 1); SNS_FIELD(z, "cm_context_bits_info", d->cm_context_bits_info, 1);
+    SNS_FIELD(z, "cm_current_bitplane", d->cm_current_bitplane, 1); SNS_FIELD(z, "cm_bit_number", d->cm_bit_number, 1);
+    dp_dm_bytes(z, "cm_previous_bits", d->cm_previous_bits, sizeof d->cm_previous_bits);
+    SNS_FIELD(z, "ol_bitplanes_info", d->ol_bitplanes_info, 1); SNS_FIELD(z, "ol_r0", d->ol_r0, 1);
+    SNS_FIELD(z, "ol_r1", d->ol_r1, 1); SNS_FIELD(z, "ol_r2", d->ol_r2, 1);
+    SNS_FIELD(z, "decomp_active", d->decomp_active, 1); SNS_FIELD(z, "decomp_channel", d->decomp_channel, 1);
+    SNS_FIELD(z, "decomp_remaining", d->decomp_remaining, 4);
+}
 static void snes_declare(DpMachine *m, int boundary) {
     dp_dm_free(m->dmap);
     DpDomainMap *map = dp_dm_new();
@@ -456,11 +587,7 @@ static void snes_declare(DpMachine *m, int boundary) {
     dp_dm_bytes(dp_dm_domain(map, "aram"), "aram", smp->ram, sizeof smp->ram);
     dp_dm_bytes(dp_dm_domain(map, "oam"), "oam", machine.oam, sizeof machine.oam);
     dp_dm_bytes(dp_dm_domain(map, "cgram"), "cgram", machine.cgram, sizeof machine.cgram);
-    z = dp_dm_domain(map, "scpu_regs");
-    dp_dm_field(z, "pc", &c->pc, sizeof c->pc, 2); dp_dm_field(z, "k", &c->k, sizeof c->k, 1); dp_dm_field(z, "s", &c->s, sizeof c->s, 2);
-    dp_dm_field(z, "p", &c->p, sizeof c->p, 1); dp_dm_field(z, "e", &c->e, sizeof c->e, 1); dp_dm_field(z, "a", &c->a, sizeof c->a, 2);
-    dp_dm_field(z, "x", &c->x, sizeof c->x, 2); dp_dm_field(z, "y", &c->y, sizeof c->y, 2); dp_dm_field(z, "d", &c->d, sizeof c->d, 2);
-    dp_dm_field(z, "dbr", &c->dbr, sizeof c->dbr, 1);
+    snes_declare_cpu(map, "scpu_regs", c);
     z = dp_dm_domain(map, "smp_regs");
     dp_dm_field(z, "pc", &smp->pc, sizeof smp->pc, 2); dp_dm_field(z, "a", &smp->a, 1, 1); dp_dm_field(z, "x", &smp->x, 1, 1);
     dp_dm_field(z, "y", &smp->y, 1, 1); dp_dm_field(z, "sp", &smp->sp, 1, 1); dp_dm_field(z, "psw", &smp->psw, 1, 1);
@@ -473,12 +600,157 @@ static void snes_declare(DpMachine *m, int boundary) {
     /* the cumulative billed S-CPU cycles: the timing drift observable */
     dp_dm_field(dp_dm_domain(map, "billed"), "cycles", &snes_billed_total, sizeof snes_billed_total, 4);
     if (machine.sram_bytes) dp_dm_bytes(dp_dm_domain(map, "sram"), "sram", machine.sram, machine.sram_bytes);
+
+    /* Complete runtime state beyond the reference-compared domains. */
+    snes_declare_cpu_state(map, "scpu_state", c);
+    z = dp_dm_domain(map, "smp_state");
+    SNS_FIELD(z, "control", smp->control, 1); SNS_FIELD(z, "dsp_addr", smp->dsp_addr, 1);
+    SNS_FIELD(z, "halted", smp->halted, 1);
+    dp_dm_bytes(z, "timer_phase", smp->timer_phase, sizeof smp->timer_phase);
+    dp_dm_bytes(z, "timer_out", smp->timer_out, sizeof smp->timer_out);
+    dp_dm_bytes(z, "wip_phase", smp->wip_phase, sizeof smp->wip_phase);
+    SNS_FIELD(z, "tick8k", smp->tick8k, 1); SNS_FIELD(z, "tick64k", smp->tick64k, 1);
+    SNS_FIELD(z, "compat_clock", smp->compat_clock, 4); SNS_FIELD(z, "credit", smp->credit, 2);
+    SNS_FIELD(z, "acc", smp->acc, 8); SNS_FIELD(z, "dsp_acc", smp->dsp_acc, 8);
+    SNS_FIELD(z, "spc_cycles", smp->spc_cycles, 8);
+    SNS_FIELD(z, "debt", smp->debt, 8);
+    SNS_FIELD(z, "pout_pending_mask", smp->pout_pending_mask, 1);
+    SNS_FIELD(z, "pause2", smp->pause2, 2);
+    dp_dm_bytes(z, "pout_pending", smp->pout_pending, sizeof smp->pout_pending);
+    z = dp_dm_domain(map, "dsp_state");
+    SNS_FIELD(z, "new_kon", machine.dsp.new_kon, 1); SNS_FIELD(z, "kon", machine.dsp.kon, 4);
+    SNS_FIELD(z, "t_koff", machine.dsp.t_koff, 4); SNS_FIELD(z, "endx_buf", machine.dsp.endx_buf, 1);
+    SNS_FIELD(z, "envx_buf", machine.dsp.envx_buf, 1); SNS_FIELD(z, "outx_buf", machine.dsp.outx_buf, 1);
+    SNS_FIELD(z, "t_echo_enabled", machine.dsp.t_echo_enabled, 4); SNS_FIELD(z, "t_echo_ptr", machine.dsp.t_echo_ptr, 4);
+    SNS_FIELD(z, "t_echo_out0", machine.dsp.t_echo_out[0], 4); SNS_FIELD(z, "t_echo_out1", machine.dsp.t_echo_out[1], 4);
+    SNS_FIELD(z, "t_echo_in0", machine.dsp.t_echo_in[0], 4); SNS_FIELD(z, "t_echo_in1", machine.dsp.t_echo_in[1], 4);
+    SNS_FIELD(z, "t_main_out0", machine.dsp.t_main_out[0], 4); SNS_FIELD(z, "t_main_out1", machine.dsp.t_main_out[1], 4);
+    SNS_FIELD(z, "t_pmon", machine.dsp.t_pmon, 4); SNS_FIELD(z, "t_non", machine.dsp.t_non, 4);
+    SNS_FIELD(z, "t_eon", machine.dsp.t_eon, 4); SNS_FIELD(z, "t_dir", machine.dsp.t_dir, 4);
+    SNS_FIELD(z, "t_brr_next_addr", machine.dsp.t_brr_next_addr, 4); SNS_FIELD(z, "t_adsr0", machine.dsp.t_adsr0, 4);
+    SNS_FIELD(z, "t_brr_header", machine.dsp.t_brr_header, 4); SNS_FIELD(z, "t_brr_byte", machine.dsp.t_brr_byte, 4);
+    SNS_FIELD(z, "t_srcn", machine.dsp.t_srcn, 4); SNS_FIELD(z, "t_esa", machine.dsp.t_esa, 4);
+    SNS_FIELD(z, "t_dir_addr", machine.dsp.t_dir_addr, 4); SNS_FIELD(z, "t_pitch", machine.dsp.t_pitch, 4);
+    SNS_FIELD(z, "t_output", machine.dsp.t_output, 4); SNS_FIELD(z, "t_looped", machine.dsp.t_looped, 4);
+    SNS_FIELD(z, "phase", machine.dsp.phase, 4); SNS_FIELD(z, "counter", machine.dsp.counter, 4);
+    SNS_FIELD(z, "every_other_sample", machine.dsp.every_other_sample, 4);
+    SNS_FIELD(z, "mute_mask", machine.dsp.mute_mask, 4);
+    SNS_FIELD(z, "ring_r", machine.dsp.ring_r, 2); SNS_FIELD(z, "ring_w", machine.dsp.ring_w, 2);
+    SNS_FIELD(z, "echo_offset", machine.dsp.echo_offset, 2); SNS_FIELD(z, "echo_length", machine.dsp.echo_length, 2);
+    SNS_FIELD(z, "echo_hist_pos", machine.dsp.echo_hist_pos, 4);
+    dp_dm_bytes(z, "echo_hist", machine.dsp.echo_hist, sizeof machine.dsp.echo_hist);
+    SNS_FIELD(z, "noise", machine.dsp.noise, 4);
+    dp_dm_bytes(z, "voice", machine.dsp.voice, sizeof machine.dsp.voice);
+    dp_dm_bytes(z, "ring", machine.dsp.ring, sizeof machine.dsp.ring);
+    z = dp_dm_domain(map, "ppu_state");
+    SNS_FIELD(z, "frame_start", machine.frame_start, 4); SNS_FIELD(z, "slice_end", machine.slice_end, 4);
+    SNS_FIELD(z, "scanline", machine.scanline, 2); SNS_FIELD(z, "vblank_line", machine.vblank_line, 2);
+    SNS_FIELD(z, "frame_phase", machine.frame_phase, 1); SNS_FIELD(z, "h_match", machine.h_match, 1);
+    SNS_FIELD(z, "wip_pending", machine.wip_pending, 4); SNS_FIELD(z, "wip_pending_vc", machine.wip_pending_vc, 2);
+    SNS_FIELD(z, "video_fraction", machine.video_fraction, 1); SNS_FIELD(z, "video_flags", machine.video_flags, 1);
+    SNS_FIELD(z, "hdma_enable", machine.hdma_enable, 1);
+    dp_dm_bytes(z, "hdma_run", machine.hdma_run, sizeof machine.hdma_run);
+    dp_dm_bytes(z, "hdma_done", machine.hdma_done, sizeof machine.hdma_done);
+    dp_dm_bytes(z, "hdma_count", machine.hdma_count, sizeof machine.hdma_count);
+    dp_dm_bytes(z, "hdma_len", machine.hdma_len, sizeof machine.hdma_len);
+    dp_dm_bytes(z, "hdma_rep", machine.hdma_rep, sizeof machine.hdma_rep);
+    SNS_FIELD(z, "vmaddr", machine.vmaddr, 2); SNS_FIELD(z, "cgaddr", machine.cgaddr, 2);
+    SNS_FIELD(z, "oamaddr", machine.oamaddr, 2);
+    dp_dm_array(z, "scroll", machine.scroll, 2, 8);
+    SNS_FIELD(z, "cg_latch", machine.cg_latch, 1); SNS_FIELD(z, "oam_latch", machine.oam_latch, 1);
+    SNS_FIELD(z, "scroll_latch", machine.scroll_latch, 1); SNS_FIELD(z, "scroll_latch2", machine.scroll_latch2, 1);
+    dp_dm_bytes(z, "m7", machine.m7, sizeof machine.m7); SNS_FIELD(z, "m7_latch", machine.m7_latch, 1);
+    SNS_FIELD(z, "m7_hofs", machine.m7_hofs, 2); SNS_FIELD(z, "m7_vofs", machine.m7_vofs, 2);
+    SNS_FIELD(z, "vram_prefetch", machine.vram_prefetch, 2); SNS_FIELD(z, "ophct", machine.ophct, 2);
+    SNS_FIELD(z, "opvct", machine.opvct, 2); SNS_FIELD(z, "counters_latched", machine.counters_latched, 1);
+    SNS_FIELD(z, "counter_toggle", machine.counter_toggle, 1); SNS_FIELD(z, "wrio", machine.wrio, 1);
+    SNS_FIELD(z, "vline", machine.vline, 2); SNS_FIELD(z, "line_start", machine.line_start, 4);
+    SNS_FIELD(z, "fixed_color", machine.fixed_color, 2); SNS_FIELD(z, "pal", machine.pal, 1);
+    SNS_FIELD(z, "obj_range_over", machine.obj_range_over, 1); SNS_FIELD(z, "obj_time_over", machine.obj_time_over, 1);
+    z = dp_dm_domain(map, "dma_state");
+    SNS_FIELD(z, "mdma_prefetch", machine.mdma_prefetch, 1); SNS_FIELD(z, "mdma_prefetched", machine.mdma_prefetched, 1);
+    SNS_FIELD(z, "mdma_fetch_pending", machine.mdma_fetch_pending, 1); SNS_FIELD(z, "mdma_mask", machine.mdma_mask, 1);
+    SNS_FIELD(z, "mdma_phase", machine.mdma_phase, 1); SNS_FIELD(z, "mdma_left", machine.mdma_left, 4);
+    SNS_FIELD(z, "mdma_clocks", machine.mdma_clocks, 4);
+    SNS_FIELD(z, "mdma_sp", machine.mdma_sp, 1);
+    SNS_FIELD(z, "dma_frac", machine.dma_frac, 1); SNS_FIELD(z, "dma_d", machine.dma_d, 1);
+    SNS_FIELD(z, "dram_done", machine.dram_done, 1);
+    SNS_FIELD(z, "dma_stolen", machine.dma_stolen, 4);
+    z = dp_dm_domain(map, "io_state");
+    SNS_FIELD(z, "memsel", machine.memsel, 1); SNS_FIELD(z, "vblank", machine.vblank, 1);
+    SNS_FIELD(z, "hblank", machine.hblank, 1); SNS_FIELD(z, "joypad", machine.joypad, 2);
+    SNS_FIELD(z, "joy_auto", machine.joy_auto, 2); SNS_FIELD(z, "joy_shift", machine.joy_shift, 2);
+    SNS_FIELD(z, "joypad2", machine.joypad2, 2); SNS_FIELD(z, "joy2_auto", machine.joy2_auto, 2);
+    SNS_FIELD(z, "joy2_shift", machine.joy2_shift, 2); SNS_FIELD(z, "joy2_present", machine.joy2_present, 1);
+    SNS_FIELD(z, "joy2_count", machine.joy2_count, 1); SNS_FIELD(z, "joy_strobe", machine.joy_strobe, 1);
+    SNS_FIELD(z, "joy_count", machine.joy_count, 1); SNS_FIELD(z, "joy_auto_enable", machine.joy_auto_enable, 1);
+    SNS_FIELD(z, "joy_busy", machine.joy_busy, 1);
+    SNS_FIELD(z, "mpy_a", machine.mpy_a, 1); SNS_FIELD(z, "div_l", machine.div_l, 1); SNS_FIELD(z, "div_h", machine.div_h, 1);
+    SNS_FIELD(z, "rd_div", machine.rd_div, 2); SNS_FIELD(z, "rd_mpy", machine.rd_mpy, 2);
+    SNS_FIELD(z, "htime", machine.htime, 2); SNS_FIELD(z, "vtime", machine.vtime, 2);
+    SNS_FIELD(z, "timeup", machine.timeup, 1); SNS_FIELD(z, "h_irq_en", machine.h_irq_en, 1);
+    SNS_FIELD(z, "v_irq_en", machine.v_irq_en, 1);
+    SNS_FIELD(z, "spc_clock_hz", machine.spc_clock_hz, 4);
+    SNS_FIELD(z, "mdma_bulk", machine.mdma_bulk, 1); SNS_FIELD(z, "spc_ports_in_ram", machine.spc_ports_in_ram, 1);
+    SNS_FIELD(z, "s9x_idle_skip", machine.s9x_idle_skip, 1); SNS_FIELD(z, "s9x_apu_onecycle", machine.s9x_apu_onecycle, 1);
+    SNS_FIELD(z, "cpu_wait_addr", machine.cpu_wait_addr, 4); SNS_FIELD(z, "cpu_wait_counter", machine.cpu_wait_counter, 4);
+    SNS_FIELD(z, "smp_wait_addr1", machine.smp_wait_addr1, 2); SNS_FIELD(z, "smp_wait_addr2", machine.smp_wait_addr2, 2);
+    SNS_FIELD(z, "smp_wait_counter", machine.smp_wait_counter, 4); SNS_FIELD(z, "smp_idle", machine.smp_idle, 1);
+    SNS_FIELD(z, "smp_frozen", machine.smp_frozen, 1); SNS_FIELD(z, "smp_skip_sync", machine.smp_skip_sync, 1);
+    SNS_FIELD(z, "pal", machine.pal, 1);
+    SNS_FIELD(z, "frames", machine.frames, 4); SNS_FIELD(z, "apu_at", machine.apu_at, 4);
+    SNS_FIELD(z, "spc_rtc_at", machine.spc_rtc_at, 4);
+    z = dp_dm_domain(map, "mapper_state");
+    SNS_FIELD(z, "sram_bytes", machine.sram_bytes, 4); SNS_FIELD(z, "sram_dirty", machine.sram_dirty, 1);
+    SNS_FIELD(z, "dsp1_attached", machine.dsp1_attached, 1); SNS_FIELD(z, "fx_attached", machine.fx_attached, 1);
+    SNS_FIELD(z, "fx_irq", machine.fx_irq, 1); SNS_FIELD(z, "sa1_attached", machine.sa1_attached, 1);
+    SNS_FIELD(z, "sa1_cpu_irq", machine.sa1_cpu_irq, 1); SNS_FIELD(z, "sdd1_attached", machine.sdd1_attached, 1);
+    SNS_FIELD(z, "spc7110_attached", machine.spc7110_attached, 1);
+    SNS_FIELD(z, "spc7110_rtc_attached", machine.spc7110_rtc_attached, 1);
+    SNS_FIELD(z, "srtc_attached", machine.srtc_attached, 1);
+    SNS_FIELD(z, "obc1_attached", machine.obc1_attached, 1);
+    SNS_FIELD(z, "dsp2_attached", machine.dsp2_attached, 1);
+    SNS_FIELD(z, "dsp4_attached", machine.dsp4_attached, 1);
+    SNS_FIELD(z, "cx4_attached", machine.cx4_attached, 1);
+    SNS_FIELD(z, "st0010_attached", machine.st0010_attached, 1);
+    SNS_FIELD(z, "st011_attached", machine.st011_attached, 1);
+    SNS_FIELD(z, "st018_attached", machine.st018_attached, 1);
+    if (machine.dsp1_attached) snes_declare_dsp1(map, &machine.dsp1);
+    if (machine.fx_attached) {
+        snes_declare_fx(map, &machine.fx);
+        dp_dm_bytes(dp_dm_domain(map, "fx_ram"), "fx_ram", machine.fx_ram, 32768u);
+    }
     if (machine.sa1_attached) {
         dp_dm_bytes(dp_dm_domain(map, "sa1_iram"), "iram", machine.sa1.iram, sizeof machine.sa1.iram);
         dp_dm_bytes(dp_dm_domain(map, "sa1_bwram"), "bwram", machine.sa1.bwram, sizeof machine.sa1.bwram);
+        snes_declare_sa1_state(map, &machine.sa1);
+        snes_declare_cpu(map, "sa1_cpu_regs", &machine.sa1.cpu);
+        snes_declare_cpu_state(map, "sa1_cpu_state", &machine.sa1.cpu);
     }
+    if (machine.sdd1_attached) snes_declare_sdd1(map, &machine.sdd1);
+    if (machine.spc7110_attached) {
+        dp_dm_bytes(dp_dm_domain(map, "spc7110"), "state", &machine.spc7110, sizeof machine.spc7110);
+        dp_dm_bytes(dp_dm_domain(map, "spc7110_ram"), "sram", machine.sram,
+                    machine.sram_bytes ? machine.sram_bytes : 0x2000);
+    }
+    if (machine.spc7110_rtc_attached)
+        dp_dm_bytes(dp_dm_domain(map, "epsonrtc"), "rtc", &machine.epsonrtc, sizeof machine.epsonrtc);
+    if (machine.srtc_attached)
+        dp_dm_bytes(dp_dm_domain(map, "srtc"), "srtc", &machine.srtc, sizeof machine.srtc);
+    if (machine.obc1_attached)
+        dp_dm_bytes(dp_dm_domain(map, "obc1"), "obc1", &machine.obc1, sizeof machine.obc1);
+    if (machine.dsp2_attached)
+        dp_dm_bytes(dp_dm_domain(map, "dsp2"), "dsp2", &machine.dsp2, sizeof machine.dsp2);
+    if (machine.dsp4_attached)
+        dp_dm_bytes(dp_dm_domain(map, "dsp4"), "dsp4", &machine.dsp4, sizeof machine.dsp4);
+    if (machine.cx4_attached)
+        dp_dm_bytes(dp_dm_domain(map, "cx4"), "cx4", &machine.cx4, sizeof machine.cx4);
+    if (machine.st0010_attached || machine.st011_attached)
+        dp_dm_bytes(dp_dm_domain(map, "st0010"), "st0010", &machine.st0010, sizeof machine.st0010);
+    dp_dm_tags(map, g_snes_tags, (unsigned)(sizeof g_snes_tags / sizeof *g_snes_tags));
     m->dmap = map;
 }
+#undef SNS_FIELD
 
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
@@ -526,6 +798,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         machine.spc_clock_hz = 21477272u / 13u;
     }
     reset_master_clocks = reset_clocks;
+    machine.auto_joypad_offset = 0;
     /* snes9x transfers a whole general-DMA channel at the $420B write and
      * charges the S-CPU once (dma.cpp S9xDoDMA); pacing the channel byte by
      * byte delays the boot WRAM clear by about a frame and a half. */
@@ -539,6 +812,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
      * PC, and a taken branch back to it fast-forwards the clocks once the
      * spin counter has run out. */
     machine.s9x_idle_skip = s9x_poweron;
+    { const char *ap = getenv("DEEPEEL_SNES_ALTPOLL"); machine.alt_poll_timings = ap && ap[0] == '1'; }
     machine.cpu.slow += reset_master_clocks;
     if (wram_fill >= 0) memset(machine.wram, wram_fill, sizeof machine.wram);
     if (s9x_poweron) {
