@@ -48,7 +48,7 @@ le même rapport et la même couverture dans les deux modes ; à 600 000 pas, l'
 `src/mach/saturn_disc.c` lit le système de fichiers ISO 9660 et choisit ce qui entre dans l'espace ROM de
 l'explorateur (32 Mio, contre 16 auparavant) : d'abord les secteurs placés avant le premier fichier (IP,
 répertoires), puis les fichiers, puis les secteurs non nuls qui n'appartiennent à aucun fichier. Les flux
-reconnus (Cinepak, MPEG, AIFF, WAVE, ADX) et les fichiers vides restent dehors : ils n'ont pas de code.
+reconnus (Cinepak, MPEG, AIFF, WAVE, ADX, pistes audio) et les fichiers vides restent dehors : ils n'ont pas de code.
 
 - Un format reconnu (PRS, BMP, texte, programme 68000, sons) marque ses octets comme données. Une observation
   n'est jamais écrasée. Le contenu d'un PRS est décompressé pour être typé.
@@ -56,16 +56,45 @@ reconnus (Cinepak, MPEG, AIFF, WAVE, ADX) et les fichiers vides restent dehors :
   `--disc-files FICHIER` écrit la liste complète (TSV).
 - Un format non reconnu est rapporté `unknown`, sans supposition.
 
-NiGHTS : 191 fichiers, 13 118 secteurs sur 19 560 dans l'espace ROM. 41 fichiers sont vides (430 Mo) et 128 sont
-des PRS, dont 4 lus en 60 s.
+Les types sont dans `saturn_files.c` de m0boy et ne dépendent d'aucun jeu :
+
+| Type | Règle |
+|---|---|
+| `gif`, `jpeg`, `bmp`, `aiff`, `wave`, `adx`, `cinepak`, `mpeg` | signature ou en-tête du format |
+| `cdda` | le fichier commence dans une piste audio : ce n'est qu'un nom donné à la piste (`CDDA2`, `.SFD` de NiGHTS) |
+| `palette` | couleurs RGB555 dont le bit fort est toujours à 1, au plus 16 Kio, par multiples de 16 couleurs |
+| `sh2` | au moins 8 sauvegardes de PR, 8 restaurations et 8 `rts` à des adresses paires. Les octets ne sont pas marqués : un tel fichier contient aussi des données |
+| `loads` | un secteur d'entrées (adresse, taille, mode), puis chaque morceau sur des secteurs entiers. Les adresses doivent être en mémoire et les tailles donner exactement celle du fichier |
+| `part` | fichier inconnu dont les octets sont aussi un morceau d'une liste `loads` du même disque |
+
+Pour `loads` et `part`, la colonne `holds` donne la destination : `work`, `sound`, `vdp1`, `vdp2`, `color`. Chaque
+morceau est classé selon elle (son, image, palette) ; ce qui va en RAM de travail reste sans type. Le mode 2 des
+listes de Sega Rally est une compression propre au jeu, non décodée ici.
+
+Les fichiers d'une piste MODE2 sont lus depuis cette piste (24 octets d'en-tête par secteur). Avant, les 23 films et
+voix de NiGHTS étaient comptés comme vides.
+
+Fichiers sans type, avant et après (même disque, 23 décembre 2026) :
+
+| Jeu | Fichiers | Avant | Après |
+|---|---|---|---|
+| NiGHTS | 191 | 41 « vides » | 0 (111 PRS au contenu inconnu) |
+| Sega Rally | 211 | 189 | 26 |
+| Clockwork Knight | 74 | 39 | 4 |
+| Saturn Bomberman | 430 | 214 | 14 |
+| R-Type Leo | 10 | 9 | 7 |
+
+Le recompilateur utilise aussi ces types : un morceau `sh2` d'une liste est analysé à l'adresse que donne la liste.
+
+NiGHTS : 191 fichiers, 13 118 secteurs sur 19 560 dans l'espace ROM. 128 sont des PRS, dont 4 lus en 60 s.
 
 Observations (23 décembre 2026, exécutions courtes, à ne pas lire comme une couverture finale) :
 
 | Jeu | Durée, jobs | Octets naturels | Fichiers | Secteurs dans l'espace ROM | Racines statiques |
 |---|---|---|---|---|---|
 | NiGHTS | 60 s, 8 | ≈ 30 000 | 191 | 13 118 sur 19 560 | non relevé |
-| Clockwork Knight | 40 s, 8 | 22 390 | 74 (8 Cinepak, 24 68000, 39 inconnus) | 14 567 sur 92 017 | 1 129 |
-| Sega Rally | 40 s, 6 | 27 530 | 211 (189 inconnus, 5 textes) | 12 362 sur 12 633 | 3 765 |
+| Clockwork Knight | 40 s, 8 | 22 390 | 74 | 14 567 sur 92 017 | 1 129 |
+| Sega Rally | 40 s, 6 | 27 530 | 211 | 12 362 sur 12 633 | 3 765 |
 
 Le dernier secteur du programme, souvent partiel, n'est pas partagé avec l'image de démarrage : la liste y ajoute
 ce qui a tourné depuis cette image.

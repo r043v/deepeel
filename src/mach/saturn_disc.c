@@ -24,7 +24,7 @@ typedef enum { SATURN_FILE_UNKNOWN } SaturnFileKind;
 struct DpSaturnDisc {
     const SaturnImage *image;
     SaturnFile *files;
-    uint8_t *kind, *inner;   // SaturnFileKind; what a compressed file holds
+    uint8_t *kind, *inner;   // SaturnFileKind; what a compressed file holds, or 1 << SaturnPlace of what is loaded
     unsigned count;
     uint32_t sectors, used;  // sectors of the disc; of the window
     uint32_t *slot;          // per disc sector: ROM index of its first byte + 1, 0 = no place
@@ -57,7 +57,8 @@ static uint32_t file_sectors(const SaturnFile *f) { return f->size / SECTOR + (f
 static int is_stream(unsigned kind)
 {
     return kind == SATURN_FILE_CINEPAK || kind == SATURN_FILE_MPEG || kind == SATURN_FILE_AIFF ||
-           kind == SATURN_FILE_WAVE || kind == SATURN_FILE_ADX || kind == SATURN_FILE_EMPTY;
+           kind == SATURN_FILE_WAVE || kind == SATURN_FILE_ADX || kind == SATURN_FILE_EMPTY ||
+           kind == SATURN_FILE_CDDA;
 }
 
 static void classify(DpSaturnDisc *d, unsigned i)
@@ -65,6 +66,7 @@ static void classify(DpSaturnDisc *d, unsigned i)
     const SaturnFile *f = &d->files[i];
     const uint32_t head = f->size < HEAD ? f->size : HEAD;
     d->kind[i] = SATURN_FILE_EMPTY;
+    if (saturn_file_is_cdda(d->image, f)) { d->kind[i] = SATURN_FILE_CDDA; return; }
     uint8_t *data = head ? malloc(head) : NULL;
     if (!data) return;
     if (saturn_file_read(d->image, f, 0, data, head)) {
@@ -83,6 +85,43 @@ static void classify(DpSaturnDisc *d, unsigned i)
         }
     }
     free(data);
+}
+
+static unsigned file_loads(const DpSaturnDisc *d, unsigned i, SaturnLoad loads[SATURN_LOADS_MAX])
+{
+    uint8_t head[SECTOR];
+    if (d->kind[i] != SATURN_FILE_LOADS || !saturn_file_read(d->image, &d->files[i], 0, head, SECTOR)) return 0;
+    return saturn_loads(head, d->files[i].size, loads);
+}
+
+static int same_bytes(const DpSaturnDisc *d, const SaturnFile *a, const SaturnFile *b, uint32_t from, uint32_t size)
+{
+    uint8_t x[SECTOR], y[SECTOR];
+    for (uint32_t k = 0; k < size; k += SECTOR) {
+        const uint32_t n = size - k < SECTOR ? size - k : SECTOR;
+        if (!saturn_file_read(d->image, a, k, x, n) || !saturn_file_read(d->image, b, from + k, y, n) || memcmp(x, y, n)) return 0;
+    }
+    return 1;
+}
+
+// where the load lists put things, and the files that hold one of those alone (the list may round its size up)
+static void classify_loads(DpSaturnDisc *d)
+{
+    SaturnLoad loads[SATURN_LOADS_MAX];
+    for (unsigned i = 0; i < d->count; i++) {
+        const unsigned n = file_loads(d, i, loads);
+        for (unsigned l = 0; l < n; l++) {
+            d->inner[i] |= (uint8_t)(1u << loads[l].place);
+            if (loads[l].packing || loads[l].size < 64) continue;
+            for (unsigned k = 0; k < d->count; k++) {
+                const uint32_t size = d->files[k].size;
+                if ((d->kind[k] != SATURN_FILE_UNKNOWN && d->kind[k] != SATURN_FILE_PART) || size > loads[l].size || loads[l].size - size > 3 ||
+                    !same_bytes(d, &d->files[k], &d->files[i], loads[l].offset, size)) continue;
+                d->kind[k] = SATURN_FILE_PART;
+                d->inner[k] |= (uint8_t)(1u << loads[l].place);
+            }
+        }
+    }
 }
 
 // the boot image already holds the program: its whole sectors share the image's bytes when they are the same
@@ -135,6 +174,7 @@ DpSaturnDisc *dp_saturn_disc_open(const SaturnImage *image)
         for (uint32_t k = 0, n = file_sectors(f); k < n && f->lba < d->sectors && k < d->sectors - f->lba; k++) owned[f->lba + k] = 1;
     }
     if (program != NO_FILE) d->kind[program] = SATURN_FILE_PROGRAM;
+    classify_loads(d);
     for (uint32_t s = 0; s < first && place(d, s); s++) { }
     for (unsigned i = 0; i < d->count; i++) {
         if (is_stream(d->kind[i])) continue;
@@ -179,13 +219,44 @@ static uint8_t map_class(unsigned kind)
 {
     switch (kind) {
     case SATURN_FILE_PRS: return DP_MAP_INF_DATA;
-    case SATURN_FILE_BMP: return DP_MAP_DATA_VRAM;
+    case SATURN_FILE_BMP: case SATURN_FILE_GIF: case SATURN_FILE_JPEG: return DP_MAP_DATA_VRAM;
+    case SATURN_FILE_PALETTE: return DP_MAP_DATA_CRAM;
     case SATURN_FILE_TEXT: return DP_MAP_DATA_TEXT;
     case SATURN_FILE_M68K:   // code, but of the sound 68000: the SH-2 scan has nothing to find there
     case SATURN_FILE_EFFECT: return DP_MAP_DATA_AUDIO;
     case SATURN_FILE_TONE: return DP_MAP_DATA_SAMPLE;
-    default: return 0;       // unknown, the program, streams (outside the window)
+    default: return 0;       // unknown, programs, streams (outside the window)
     }
+}
+
+static uint8_t place_class(unsigned place)
+{
+    switch (place) {
+    case SATURN_PLACE_SOUND: return DP_MAP_DATA_AUDIO;
+    case SATURN_PLACE_VDP1: case SATURN_PLACE_VDP2: return DP_MAP_DATA_VRAM;
+    case SATURN_PLACE_COLOR: return DP_MAP_DATA_CRAM;
+    default: return 0;       // work RAM: program or data
+    }
+}
+
+static void mark(const DpSaturnDisc *d, uint8_t *known, const SaturnFile *f, uint32_t from, uint32_t size, uint8_t c)
+{
+    for (uint32_t k = from, end = from + size; c && k < end;) {
+        const uint32_t left = SECTOR - k % SECTOR, n = end - k < left ? end - k : left;
+        const int64_t at = (uint64_t)f->lba + k / SECTOR < d->sectors ? dp_saturn_disc_index(d, f->lba * SECTOR + k) : -1;
+        if (at >= (int64_t)d->image->size) memset(known + at, c, n);
+        k += n;
+    }
+}
+
+// "vdp2+sound" for a set of places
+static const char *places_name(unsigned places, char *out, size_t room)
+{
+    size_t n = 0;
+    out[0] = 0;
+    for (unsigned p = 0; p < SATURN_PLACES; p++)
+        if (places >> p & 1u) n += (size_t)snprintf(out + n, room - n, "%s%s", n ? "+" : "", saturn_place_name((SaturnPlace)p));
+    return out;
 }
 #endif
 
@@ -197,11 +268,11 @@ uint8_t *dp_saturn_disc_known(const DpSaturnDisc *d)
     for (unsigned i = 0; known && i < d->count; i++) {
         uint8_t c = map_class(d->kind[i]);
         if (d->kind[i] == SATURN_FILE_PRS && map_class(d->inner[i])) c = map_class(d->inner[i]);   // compressed: the type of what it holds
-        for (uint32_t k = 0; c && k < d->files[i].size; k += SECTOR) {
-            const int64_t at = dp_saturn_disc_index(d, d->files[i].lba * SECTOR + k);
-            const uint32_t n = d->files[i].size - k < SECTOR ? d->files[i].size - k : SECTOR;
-            if (at >= (int64_t)d->image->size) memset(known + at, c, n);
-        }
+        if (d->kind[i] == SATURN_FILE_PART)   // one place, or none is sure
+            for (unsigned p = 0; p < SATURN_PLACES; p++) if (d->inner[i] == 1u << p) c = place_class(p);
+        mark(d, known, &d->files[i], 0, d->files[i].size, c);
+        SaturnLoad loads[SATURN_LOADS_MAX];
+        for (unsigned l = 0, n = file_loads(d, i, loads); l < n; l++) mark(d, known, &d->files[i], loads[l].offset, loads[l].size, place_class(loads[l].place));
     }
 #endif
     return known;
@@ -242,8 +313,10 @@ int dp_saturn_disc_report(const DpSaturnDisc *d, const uint8_t *flags, FILE *out
         const unsigned kind = d->kind[i];
         sum[kind].files++; sum[kind].touched += read || run;
         sum[kind].bytes += file->size; sum[kind].placed += placed; sum[kind].read += read; sum[kind].run += run;
+        char places[40];
         if (f) fprintf(f, "%s\t%u\t%u\t%s\t%s\t%llu\t%llu\t%llu\n", file->path, file->lba, file->size,
-                       saturn_file_kind_name((SaturnFileKind)kind), kind == SATURN_FILE_PRS ? saturn_file_kind_name((SaturnFileKind)d->inner[i]) : "-",
+                       saturn_file_kind_name((SaturnFileKind)kind), kind == SATURN_FILE_PRS ? saturn_file_kind_name((SaturnFileKind)d->inner[i])
+                       : d->inner[i] ? places_name(d->inner[i], places, sizeof places) : "-",
                        (unsigned long long)placed, (unsigned long long)read, (unsigned long long)run);
     }
     if (f && fclose(f)) ok = 0;
