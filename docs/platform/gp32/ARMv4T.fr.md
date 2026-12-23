@@ -7,6 +7,9 @@ concernés. Dernière consigne du propriétaire — continuer entre les jalons e
 une pause seulement sous 70 % de contexte restant. Laude travaille sur Saturn en parallèle. Commits
 par chemins explicites, avec signature Co-Authored-By de l’agent.
 
+**Ordre de travail à suivre : [PLAN.fr.md](PLAN.fr.md)** (il prime sur les « prochaines étapes »
+écrites au fil des jalons ci-dessous).
+
 ## Décision du propriétaire — suppression de l’ancien interpréteur
 
 Le remplacement doit être intégral et écrit depuis zéro. Aucun code

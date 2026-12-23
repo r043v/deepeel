@@ -1,0 +1,87 @@
+# Plan GP32 et GBA
+
+Écrit le 23 décembre 2026 par Claude à la demande du propriétaire, après lecture du
+[journal ARMv4T](ARMv4T.fr.md) (jalons 1 à 38) et du code publié. Ce fichier donne l'**ordre
+de travail** ; le journal garde les preuves. L'agent qui avance coche ici et consigne là-bas.
+Un point qui se révèle faux se corrige ici, avec la mesure qui le montre.
+
+## But et mesure
+
+Une vraie recompilation : le binaire exécute du C issu du programme, sans décoder ni appeler
+un pas générique par instruction. Chaque étape de l'AOT publie trois nombres, sur un parcours
+fixe (Pinball Dreams, jalon 32, reprise à la trame 1600) :
+
+- instructions hôte par instruction ARM émulée (`perf stat -e instructions:u`) ;
+- part des instructions exécutées hors du C spécialisé (repli et gestionnaires génériques) ;
+- état final (registres, CPSR, SDRAM, image) identique à celui du cœur commun.
+
+Sans ces nombres, « spécialisé » ne dit rien du gain.
+
+## État constaté
+
+- Le cœur commun remplace les anciens interpréteurs (jalons 22 et 23). C'est acquis.
+- `recompiler/src/system/gp32_aot.cpp` émet des pages où chaque instruction passe par `STEP`
+  ou `COLD`. Une partie de Thumb et de l'ALU est spécialisée. Le reste passe par `gp32_arm` et
+  `gp32_thumb`, qui partent encore du mot d'instruction (`arm920t_aot.inc`).
+- Deux générateurs (C++ et Python) doivent rester identiques : chaque jalon est écrit deux fois.
+- GBA : bus, LCD (compteurs), IRQ et délais Game Pak. Ni image, ni temporisateurs, ni DMA,
+  ni son, ni BIOS, ni jeu lancé.
+
+## Ordre de travail
+
+### A. Mesurer, puis finir la recompilation ARM (prioritaire)
+
+1. [ ] Mesure de départ avec les trois nombres ci-dessus, et liste des gestionnaires génériques
+   triés par nombre d'exécutions. Traiter les suivants dans cet ordre, pas par famille d'encodage.
+2. [ ] Garder un seul générateur, le C++, et retirer l'émission Python.
+3. [ ] Déplacer l'émission des instructions dans `recompiler/src/cpu/armv4t/`, comme
+   `recompiler/src/cpu/m68k/` : la GP32 et la GBA doivent partager cet émetteur.
+4. [ ] Transferts ARM et Thumb simples et multiples, multiplications, BL.
+5. [ ] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
+   locales, drapeaux calculés seulement s'ils sont lus, sauts internes en `goto`, compteurs mis
+   à jour par bloc. Le port Saturn suit déjà ce modèle (`saturn_emit_port`).
+6. [ ] Accès RAM directs quand la traduction est connue, chemin complet sinon. Les fautes, les
+   IRQ et le code modifié doivent garder un repli exact vers le cœur commun.
+7. [ ] Journal des adresses exécutées hors du C, réinjectable à la génération suivante.
+
+### B. GBA : obtenir une première image
+
+L'ordre vise un jeu visible, pas la perfection au cycle. Au-delà du jalon 38, les délais fins
+attendent qu'un programme réel en dépende.
+
+1. [ ] Quatre temporisateurs (cascade, IRQ) et quatre canaux DMA (immédiat, VBlank, HBlank).
+2. [ ] Manette (KEYINPUT, KEYCNT) et HALT.
+3. [ ] Services BIOS en C (HLE), sans octet du BIOS : attente d'interruption, division, copies,
+   décompressions, affines. `--bios FICHIER` garde le vrai BIOS comme témoin.
+4. [ ] Rendu par ligne : modes 3, 4 et 5, puis fonds texte, objets, fonds affines, fenêtres
+   et mélanges.
+5. [ ] Hôte sans fenêtre (captures PPM, entrées rejouées), puis fenêtre dans la pile de rendu commune.
+6. [ ] Sauvegardes SRAM, Flash et EEPROM.
+7. [ ] Son : DMA A/B, puis les quatre canaux hérités de la Game Boy, en réutilisant l'existant.
+8. [ ] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
+
+### C. GBA dans deepeel et dans m0recomp
+
+1. [ ] Machine `gba` dans deepeel : registres, cartouche, fourches et sorties pour la
+   recompilation, avec les techniques de [COUVERTURE.fr.md](../../COUVERTURE.fr.md).
+2. [ ] Projet GBA dans m0recomp sur l'émetteur de A.3.
+3. [ ] Comparaison interprété / natif sur plusieurs jeux : état, image et son.
+
+### D. GP32 : jouable sur la console
+
+1. [ ] Mesures sur hôte de A, puis binaire AKA. Tout ce qui n'a tourné que sur hôte le dit.
+2. [ ] Pas de division obligatoire dans le code destiné aux cibles sans division matérielle.
+3. [ ] Un deuxième jeu que Pinball Dreams, pour ne pas régler le moteur sur un seul programme.
+
+A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3 et B.5.
+
+## Règles de travail en parallèle
+
+- Claude travaille sur la Saturn dans d'autres copies de travail. Ne pas toucher à
+  `targets/saturn/`, à `docs/platform/saturn/` ni à `recompiler/src/cpu/m68k/`.
+- Avant chaque publication : `git fetch`, rebase sur la branche distante, jamais de push forcé.
+- Fichiers communs (`CMakeLists.txt`, projets de console) : petits changements, commit séparé.
+- Commits par chemins explicites, signés par l'agent. Aucun BIOS, aucune ROM, aucune sortie
+  de jeu dans les dépôts. Les émulateurs tiers servent de témoins, jamais de source de code.
+- Un jalon = un changement mesurable. Regrouper les encodages voisins plutôt que publier un
+  jalon par famille d'instructions.
