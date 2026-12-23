@@ -20,6 +20,31 @@ opérations logiques et multiplications Thumb à opérandes connus.
 L’analyse de flux utilise le décodeur commun de m0boy. Elle écarte désormais
 les 112 variantes de BX dont les trois bits bas ne sont pas tous nuls.
 
+## Données classées par type (0.611.0, 23 décembre 2026)
+
+Les octets de données sont classés d'après l'endroit où ils arrivent : graphismes, sprites, palettes, musique,
+échantillons, son, texte, tables, sauvegarde. Le bilan est dans le rapport (« data by type »), les JSON, les classes
+de la carte et la colonne `dest` du fichier de preuves. La provenance traverse la RAM et les décompresseurs ; ce qui
+est calculé ne remplace jamais une copie prouvée. Mécanisme et limites : `docs/COUVERTURE.fr.md`.
+
+Le crochet `port_dest` type aussi les puces placées derrière des ports (Sega 8 bits, MSX, WonderSwan, DOS). Tables
+corrigées au passage : la PC Engine prenait des écritures en RAM pour du son et ignorait `$0002/$0003`.
+
+Observations de l'outil, 6 millions de pas, 1 ouvrier (Saturn : 60 s, 4 ouvriers), part des données lues ou copiées :
+
+| Jeu | Graphismes | Palettes | Musique, échantillons, son | Non typé |
+|---|---:|---:|---:|---:|
+| DuckTales (NES) | 10,1 % | 0,1 % | 0,0 % | 89,1 % |
+| Alex Kidd (SMS) | 15,4 % | 0,1 % | 0,1 % | 83,5 % |
+| Baku Baku Animal (GG) | 48,9 % | 0,0 % | 0,0 % | 49,8 % |
+| Bonk III (PCE) | 6,2 % | 2,0 % | 1,7 % | 89,8 % |
+| Sonic 1 (MD) | 3,2 % | 0,5 % | 90,0 % | 6,3 % |
+| Samurai Shodown! (NGP) | 16,2 % | 0,6 % | 15,1 % | 68,2 % |
+| NiGHTS (Saturn) | 36,9 % | 0,0 % | 1,0 % | 62,1 % |
+
+« Non typé » : aucune destination observée (tables de jeu, niveaux, données lues seulement par un chemin forcé).
+Coût mesuré : 0 à 19 % de temps processeur selon le jeu, exécution trouvée identique (Sonic 1, Illusion of Gaia).
+
 ## Saturn — éclaireurs natifs (23 décembre 2026)
 
 `--scouts DOSSIER` fait partir l'exploration des états enregistrés par le jeu recompilé. NiGHTS en 60 s : 90 319 octets
@@ -44,11 +69,13 @@ plateformes). Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
 ## SNES — puces de cartouche, DSY4 intégral et recompilation 65C816 totale (22 décembre 2026, 0.610.0)
 
 Le runtime m0boy ajoute SPC7110 + Epson RTC-4513, OBC-1, S-RTC, Cx4, DSP-2,
-DSP-4 et SETA ST010/ST011 (auto-détectés dans `snes_init`, tests synthétiques
-`extra_mappers_test`) ; DSP-3 et ST018 restent détectés sans être émulés. Le
+DSP-3, DSP-4 et SETA ST010/ST011 (auto-détectés dans `snes_init`, tests
+synthétiques seulement). Le Cx4 et les puces NEC sont émulés comme processeurs ;
+les puces NEC exigent leur firmware, fourni par l'utilisateur. Le ST018 reste
+détecté sans être émulé. Le
 pont deepeel expose les domaines DSY4 de tout l'état runtime et de chaque puce
 attachée (`scpu_state`…`mapper_state`, `spc7110`, `spc7110_ram`, `epsonrtc`,
-`cx4`, `obc1`, `dsp2`, `dsp4`, `st0010`, `srtc`, `sa1_cpu_state`), les
+`cx4`, `obc1`, `upd`, `upd_ram`, `srtc`, `sa1_cpu_state`), les
 registres/fenêtres de ces puces, et les observations `snes_sinks`
 correspondantes ; `snes_machine_dsy4` vérifie la carte.
 

@@ -36,6 +36,8 @@ enum { // data destinations (u8, one per ROM index, 0 = untyped): where the
     DP_DEST_MUSIC = 4,     // sound registers fed with music data (notes, instruments)
     DP_DEST_SAMPLE = 5,    // sound memory fed with sample data (wave tables, DMC)
     DP_DEST_SRAM = 6,      // cartridge save memory
+    DP_DEST_AUDIO = 7,     // handed to the sound hardware or its CPU: music or samples, not told apart
+    DP_DEST_TEXT = 8,      // text (a file format says so)
 };
 enum { // sources (u32), OR-ed
     DP_SRC_SESSION = 1 << 0,      // played session (TAS, random, human)

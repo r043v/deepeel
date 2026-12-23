@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../core/coverage.h"
 #include "../core/dpmachine.h"
 #include "../platform/pce/pce.h"
 #include "../explore/core.h"
@@ -306,15 +307,16 @@ static int pce_cut_pc(DpMachine *m, uint32_t pc) {
     uint8_t page = dp_pce_mpr((pc & 0xFFFF) >> 13);
     return !(page == 0 || (page >= 0x68 && page <= 0x87) || (page >= 0xF8 && page <= 0xFB));
 }   // nonsense cut (audit E2): the MPR0 hardware I/O page never holds code
-// shared DP_DEST_* knowledge: the VDC data ports write graphics memory, the VCE color-data
-// port writes the palette, the PSG (mirrored every $0400 from $0800) is fed music data
+// shared DP_DEST_* knowledge, in the hardware page only: the VDC data port writes graphics memory while its VRAM
+// register is selected (sprites when it points into the sprite table), the VCE holds the palette, the PSG the notes
+// and, through $0806, the waveforms and the direct samples
 static uint8_t pce_data_dest(DpMachine *m, uint32_t a) {
     (void)m;
-    uint32_t b = a & 0x1FFF;
-    if (b >= 0x0104 && b <= 0x0107) return DP_DEST_VRAM;   // the VDC data ports
-    if (b >= 0x0404 && b <= 0x0405) return DP_DEST_CRAM;   // the VCE color-data word
-    uint32_t off = (b - 0x0800) & 0x03FF;                  // the PSG mirrors every $0400
-    if (b >= 0x0800 && b < 0x1000 && off <= 9) return DP_DEST_MUSIC;
+    if (dp_pce_mpr(a >> 13) != 0xFF) return DP_DEST_NONE;
+    const uint32_t b = a & 0x1FFF;
+    if (b < 0x0400) return !(b & 2) ? DP_DEST_NONE : (uint8_t)dp_pce_vram_dest();
+    if (b < 0x0800) return (b & 6) == 4 ? DP_DEST_CRAM : DP_DEST_NONE;
+    if (b < 0x0C00) return (b & 15) == 6 ? DP_DEST_SAMPLE : (b & 15) <= 9 ? DP_DEST_MUSIC : DP_DEST_NONE;
     return DP_DEST_NONE;
 }
 

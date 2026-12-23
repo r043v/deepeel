@@ -107,26 +107,26 @@ int main(void) {
     /* DSP-2 and DSP-4 are split from DSP-1 by title. */
     rom = make_rom(0, 0x03, "DUNGEON MASTER", 0);
     m = dp_machine_snes(rom, 0x200000, NULL, 0, 0, 0, 0, -1, 0, 0, 0);
-    check_attached(m, "dsp2", "dsp1");
+    check_attached(m, "upd", "dsp1");
     free(rom);
     rom = make_rom(0, 0x03, "TOP GEAR 3000", 0);
     m = dp_machine_snes(rom, 0x200000, NULL, 0, 0, 0, 0, -1, 0, 0, 0);
-    check_attached(m, "dsp4", "dsp1");
+    check_attached(m, "upd", "dsp1");
     free(rom);
     rom = make_rom(0, 0x03, "DSP1 GAME", 0);
     m = dp_machine_snes(rom, 0x200000, NULL, 0, 0, 0, 0, -1, 0, 0, 0);
-    check_attached(m, "dsp1", "dsp2");
+    check_attached(m, "dsp1", "upd");
     free(rom);
 
-    /* SETA ST010 and ST011 share the working-RAM domain. */
+    /* SETA ST010 and ST011 run on the same NEC core, with their own RAM. */
     rom = make_rom(0, 0xF6, "ST010 GAME", 0);
     m = dp_machine_snes(rom, 0x200000, NULL, 0, 0, 0, 0, -1, 0, 0, 0);
-    check_attached(m, "st0010", "dsp1");
+    check_attached(m, "upd", "dsp1");
     free(rom);
     rom = make_rom(0, 0xF6, "ST011 GAME", 0);
     rom[0x7FD7] = 0x09;
     m = dp_machine_snes(rom, 0x200000, NULL, 0, 0, 0, 0, -1, 0, 0, 0);
-    check_attached(m, "st0010", "dsp1");
+    check_attached(m, "upd", "dsp1");
     free(rom);
 
     /* A plain LoROM keeps the mapper domains absent. */

@@ -315,6 +315,7 @@ void dp_mdmach_state_set_irq(void *buf, int vint, int hint) {
 int dp_mdmach_vdp_pending(const DpMdMach *d) { return d->m->vdp_pending; }
 uint16_t dp_mdmach_vdp_first(const DpMdMach *d) { return (uint16_t)d->m->vdp_first; }
 uint8_t dp_mdmach_vdp_code(const DpMdMach *d) { return d->m->vdp_code; }
+int dp_mdmach_ym_dac(const DpMdMach *d, unsigned part) { return !part && d->m->ym.addr[0] == 0x2A; }
 int dp_mdmach_rom_visible(const DpMdMach *d, uint32_t addr) {
     return addr < 0x400000u && !(d->m->sram_enable && addr >= 0x200000u && addr < 0x210000u);
 }

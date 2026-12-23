@@ -963,7 +963,38 @@ Correspondance complète en annexe A.
 | `vectors` | table de vecteurs (6502 `$FFFA`, 68000 `$0-$FF`) |
 | `save-default` | copié en SRAM (D4 ROM→SRAM) |
 
-**Mécanisme d'attribution.**
+**Fait depuis 0.611.0, dans le noyau commun.** Chaque octet de donnée reçoit une destination observée
+(`DpCoreResult.dest`), y compris quand il passe par un tampon en RAM ou par un décompresseur. Le bilan
+« data by type » figure dans le rapport, dans le résumé JSON (`data_types`), dans la carte et dans la dernière
+colonne de la preuve (`evidence v1`).
+
+| Bilan | Destination | Classe de carte |
+|---|---|---|
+| `graphics` | mémoire vidéo (motifs et cartes d'écran, non séparés) | `data-vram` |
+| `sprites` | OAM, directement ou par DMA | `data-sprites` |
+| `palettes` | mémoire de couleurs | `data-palette` |
+| `music` | registres de notes d'une puce sonore | `data-musique` |
+| `samples` | convertisseur, DMC, ADPCM | `data-sample` |
+| `sound` | processeur ou RAM du son, sans distinguer musique et échantillons | `data-son` |
+| `tables` | table d'adresses reconnue | `table` |
+| `text` | fichier texte d'un disque | `data-texte` |
+| `save` | mémoire de sauvegarde | `data-sauvegarde` |
+| `untyped` | lu, mais aucune destination vue | classes précédentes |
+
+- **Preuve ou déduction.** Un octet copié tel quel depuis la ROM vers sa destination est une preuve : elle remplace
+  un type déduit. Un octet transformé, décompressé ou passé par la RAM est une déduction : elle ne remplit qu'un
+  octet sans type.
+- **Provenance.** Chaque ouvrier garde l'octet ROM d'origine de chaque octet de RAM et les 64 dernières lectures,
+  valables quatre instructions. Une origine recopiée n'est retenue que si la RAM contient encore l'octet de la ROM.
+  Un nouveau chemin repart sans origine ; les chemins forcés ne typent rien.
+- **Flux compressés.** Un trou de moins de 64 octets entre deux octets de même type d'un même flux prend ce type.
+- **Par machine.** `data_dest` donne la destination d'une écriture, `copy_dest` celle d'une copie matérielle. Une
+  machine qui ne déclare ni l'une ni l'autre n'a que les types des copies communes.
+- **Limites.** Une valeur calculée à partir de plusieurs octets est attribuée au dernier lu. Musique, bruitages et
+  échantillons envoyés à un processeur sonore restent « sound ». Le texte affiché par des motifs compte comme
+  graphismes.
+
+**Mécanisme d'attribution (visé).**
 - La provenance (S3, généralisée par le `DpIsa`) donne à chaque valeur en registre
   ou en RAM son octet ROM d'origine.
 - Quand une valeur atteint une **destination typée**, l'origine reçoit le type.
@@ -1647,7 +1678,7 @@ Chaque jalon remplit trois conditions :
 | **J5** ◐ 0.55.0 | NES sur le noyau, mappers MMC1/MMC3/CNROM/AxROM, CHR indexée | L | fixtures par mapper ; tiles typés sur la CHR — **fait** : CNROM, AxROM, Color Dreams et GxROM dans le pont, fixtures en code (`test_nes`), CHR ROM indexée avec tiles de fond/sprites typés (0.54), MMC1 et MMC3 (0.55). **Reste (donc non ✅)** : IRQ de scanline MMC3 et miroir MMC1/MMC3, NES sur le noyau commun |
 | **J6** ◐ 0.56.0 | PCE sur le noyau, 2 instances, VCE | M | `--jobs 2` PCE — **fait** : 2 instances par préfixage, partage par phase, fusion (test `pce` : l'union couvre le sériel) ; VCE typée palette (canaux 3/4). **Reste (donc non ✅)** : partage de file de fourches entre les deux instances (aujourd'hui par phase), classe palette dans la carte PNG, PCE sur le noyau commun |
 | **J7** ◐ 0.57.0 | MD sur le noyau + exploration du Z80 son | XL | code du driver Z80 marqué `code-ramcopy`, lectures ROM par la fenêtre Z80 typées — **fait** : observation concrète du Z80 (copie 68000→RAM Z80, exécution RAM/ROM, lectures de banque, typage sample/music, test `fix_md_z80`). **Reste (donc non ✅)** : fourches sur les conditionnels Z80, `zsrc` restauré par fourche, classe Z80 dans la carte PNG, MD sur le noyau commun |
-| **J8** ◐ 0.58.0 | Typage par provenance §4.2 + index 0 §5 + rejeu par index §5.4 + décodeurs génériques | L | fixtures « table indexée biaisée », « table de musique jamais jouée » — **fait** (PCE) : inférence par index sur `abs,X|Y` (base = opérande), trous déclarés, garde-fous biais/code/page/forcé, fixture « table indexée biaisée » (`test_index`). **Reste (donc non ✅)** : rejeu par index (§5.4, donc « musique jamais jouée »), provenance base+index sur le treillis (GB/Z80/68000), bornes hautes prouvées, typage §4.2, décodeurs génériques, classe dans la carte PNG |
+| **J8** ◐ 0.58.0 | Typage par provenance §4.2 + index 0 §5 + rejeu par index §5.4 + décodeurs génériques | L | fixtures « table indexée biaisée », « table de musique jamais jouée » — **fait** (PCE) : inférence par index sur `abs,X|Y` (base = opérande), trous déclarés, garde-fous biais/code/page/forcé, fixture « table indexée biaisée » (`test_index`). **Reste (donc non ✅)** : rejeu par index (§5.4, donc « musique jamais jouée »), provenance base+index sur le treillis (GB/Z80/68000), bornes hautes prouvées, décodeurs génériques ; typage §4.2 par destination **fait en 0.611.0**, restent `tiles`/`tilemap` séparés, `level`, `text` par police |
 | **J9** ◐ 0.63.0 | Matériel manquant §3 (sondes événementielles, CGB/HDMA, RTC, série, DMC, YM…) | L | une fixture par surface — **fait** : DMC NES (copie + type samples, `test_dmc`), HDMA CGB (copie via HDMA1-5, `fix_hdma`), YM2612/DAC MD (J7), paquets SGB sur `$FF00` décodés et comptés par commande (fixture `sgb`, rien n'est rendu), écritures YM2413 typées par classe de registre (0.193.0, `sms_ym2413_typed`, puce non émulée), ports V9938 `$9A`/`$9B` signalés (0.194.0, `msx_v9938_ports`, puce non émulée)., multitap PCE activable par `--multitap` (0.195.0, `pce_multitap_option`, manettes 2-5 rejouent la manette 1 tournée, 0.196.0), écritures CD-ROM2/ADPCM typées (0.197.0, `pce_adpcm_typed`, non émulé), écritures SuperGrafx VPC/VDC2 typées (0.198.0, `pce_sgx_typed`, non émulé). **Reste (donc non ✅)** : VBK/SVBK (bascule réelle), rendu SGB (bordure/palettes), émulation YM2413, émulation V9938, émulation ADPCM/CD-ROM2, émulation SGX, entrées réelles multitap |
 | **J10** ◐ 0.66.0 | PNG adaptatif + chunks `dpCv`/`dpFr`/`dpIx`/`dpTb`, rendu en flux | M | ROM synthétique de 32 Mo rendue sous le budget de pixels ; aller-retour `dpCv` → `maprender` identique — **fait** : échelle adaptative, `dpCv` (vecteur de classes, test `map_png` 32 Mio), `maprender` relit `dpCv`, `dpFr`. **0.159.0** : événements SMC (écriture dans un octet WRAM déjà exécuté) comptés sur GB , NES (0.160.0) et PCE (0.161.0, stores directs) SMS/MSX (0.162.0) et MD (0.163.0) : toutes les plateformes ; seuls les événements de la RAM du Z80 son MD manquent. **0.156.0** (J9) : YM2413 observé/typé music (rapport SMS/GG/SG, avec le PSG). **0.155.0** (J9) : multitap PCE modélisé dans le pont (`dp_pce_multitap`, `dp_pce_pad_n`) : CLR remet le balayage au pad 1, un SEL montant (CLR bas) passe au suivant, 5 pads ; état du balayage hors snapshot ; pas encore de fourches par pad ni d'option CLI. **0.154.0** : l'écriture PNG déflate les lignes une à une (IDAT émis au fil de l'eau, plus de copie brute de l'image) ; le rendu de la grille reste en mémoire RVB (borné par le budget de pixels). **0.153.0** : chunk `dpCh` (flags d'exécution/données/statique et compteurs de coups exec/données/jeu, sections nulles omises). **0.152.0** : `dpCv`, `dpFr`, `dpTb` sont de vrais chunks privés ancillaires (type PNG `dp??`, un flux zlib), lus aussi depuis l'ancien zTXt. **0.151.0** : `dpTb` (GB) liste les tables de pointeurs trouvées par le rejeu S6 (index ROM, pas, entrées). **0.176.0** : `dpIx` v1 (sites de lecture ROM, plage lue, compte). **Reste (donc non ✅)** : `dpIx` base+pas (`DpIndexed` complet, §5), `dpTb` pour les tables de sauts/frères et les autres plateformes ; `dpCv` complet de §9.3 (nature, types, sources, hits) ;  rendu en flux (tampon RGB entier) |
 | **J11** ◐ 0.68.0 | libretro niveau A | M | session + TAS sur un cœur chargé hors dépôt ; dégradations rapportées — **fait** : backend `src/mach/libretro.[ch]` (dlopen, run, sérialisation, entrées, mémoire, framebuffer, rejeu TAS, dégradations rapportées), multi-instances par copie du `.so` (§8.3), testé sur un cœur factice construit par les tests. **0.164.0 : essai sur un vrai cœur** (Genesis Plus GX x86-64, hors dépôt, ROM fixture MD) via `tools/lr_trial.c` : chargement, état de 1 036 288 o, rejeu de 20 trames identique après `load` (hashes égaux), RAM système 64 Kio, `lr explore` refuse proprement (niveau A, dégradations rapportées). Observations de l'outil. **Reste (donc non ✅)** : branchement sur les sessions de l'explorateur, `--watch` d'une exploration (mode humain : `lr watch`, 0.167.0) (Go-Explore : `lr novelty`, 0.166.0) |

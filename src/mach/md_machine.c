@@ -106,6 +106,10 @@ static void md_on_dma_read(void *user, uint32_t addr, unsigned size) {
     w->ev_last_dma = addr + size;
     if (w->obs && w->obs->on_copy) w->obs->on_copy(w->user, addr, size, DP_COPY_DMA);
 }
+static void md_on_z80_rom(void *user, uint32_t addr) {   // the sound CPU reads its songs and samples through its bank window
+    MdMachWrap *w = user;
+    if (w->obs && w->obs->on_rom && dp_mdmach_rom_visible(w->m, addr)) w->obs->on_rom(w->user, addr, DP_ROM_SOUND);
+}
 static void md_on_frame(void *user) { ((MdMachWrap *)user)->frames++; }
 static int md_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
     if (cap < 320u * 224u) return 0;
@@ -119,7 +123,7 @@ static unsigned md_events(DpMachine *m, DpEvent *out, unsigned max) {
 static void md_observe(DpMachine *m, const DpObservers *o, void *user) {
     MdMachWrap *w = m->impl;
     w->obs = o; w->user = user;
-    DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read };
+    DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read, .on_z80_rom = md_on_z80_rom };
     dp_mdmach_set_hooks(w->m, &h);
 }
 
@@ -162,13 +166,16 @@ static int md_get_regs(DpMachine *m, DpRegState *out) {
     for (unsigned i = 0; i < 16; i++) out->known[i] = 0x0F;
     return 1;
 }
-// shared DP_DEST_* knowledge: the PSG ($C00011) is fed music data, the VDP
-// data port ($C00000) writes graphics memory (the CRAM/VSRAM distinction
-// needs the VDP address register state, not exposed by the runtime: VRAM)
+// shared DP_DEST_* knowledge: the PSG ($C00011) and the YM2612 are fed music data, but for the DAC register (samples);
+// the VDP data port writes the memory its command selected; the Z80's RAM takes a sound driver and its data
+static uint8_t md_vdp_dest(DpMachine *m) { return (dp_mdmach_vdp_code(((MdMachWrap *)m->impl)->m) & 0xF) == 3 ? DP_DEST_CRAM : DP_DEST_VRAM; }
+static uint8_t md_copy_dest(DpMachine *m, unsigned channel) { (void)channel; return md_vdp_dest(m); }   // the only DMA is the VDP's
 static uint8_t md_data_dest(DpMachine *m, uint32_t a) {
-    (void)m;
-    if ((a & 0xFFFFFFu) == 0xC00011u) return DP_DEST_MUSIC;
-    if ((a & 0xFFFFFFu) >= 0xC00000u && (a & 0xFFFFFFu) <= 0xC00003u) return DP_DEST_VRAM;
+    a &= 0xFFFFFFu;
+    if (a == 0xC00011u) return DP_DEST_MUSIC;
+    if (a >= 0xC00000u && a <= 0xC00003u) return md_vdp_dest(m);
+    if (a >= 0xA00000u && a < 0xA02000u) return DP_DEST_AUDIO;
+    if (a == 0xA04001u || a == 0xA04003u) return dp_mdmach_ym_dac(((MdMachWrap *)m->impl)->m, a >> 1 & 1) ? DP_DEST_SAMPLE : DP_DEST_MUSIC;
     if ((a & 0xFFFFFFu) >= 0x200000u && (a & 0xFFFFFFu) <= 0x20FFFFu) return DP_DEST_SRAM;
     return DP_DEST_NONE;
 }
@@ -312,7 +319,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     m->name = "md";
     m->domains = md_domains;
     m->events = md_events;
-    { DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read };
+    { DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read, .on_z80_rom = md_on_z80_rom };
       dp_mdmach_set_hooks(impl, &h); }   // the handlers tolerate no observer: events are recorded either way
     m->work_ram_base = 0xFF0000u; m->work_ram_len = 0x10000u;
     m->ram_index = md_ram_index; m->ram_addr = md_ram_addr; m->ram_size = 0x20000u;
@@ -341,6 +348,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     m->seed_regs = md_seed_regs;   // no 68000 mapper: bank_view stays NULL (sans objet)
     m->cut_sp = md_cut_sp;
     m->data_dest = md_data_dest;
+    m->copy_dest = md_copy_dest;
     m->frame = md_frame;
     m->audio_read = md_audio_read;
     m->render = md_render;   // the VDP renders from its state on demand: no watch switch

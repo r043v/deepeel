@@ -18,6 +18,7 @@
 #define M0_TL
 #endif
 int pce_sat_hdw;
+#include "../core/coverage.h"
 #include "pce.c"
 #undef pce_bus_read
 #undef pce_bus_write
@@ -2180,6 +2181,10 @@ uint64_t dp_pce_vram_hash(void) {
 uint8_t *dp_pce_wram(void) { return machine.wram; }
 uint8_t *dp_pce_vram_bytes(void) { return (uint8_t *)machine.vdc.vram; }   // the whole VRAM, word units, little-endian on the host
 uint8_t dp_pce_mpr(unsigned i) { return machine.cpu.mpr[i & 7]; }
+unsigned dp_pce_vram_dest(void) {
+    if ((machine.vdc.select & 31) != 2) return DP_DEST_NONE;
+    return machine.vdc.dvssr && (uint16_t)(machine.vdc.mawr - machine.vdc.dvssr) < 256 ? DP_DEST_OAM : DP_DEST_VRAM;
+}
 void dp_pce_reset(void) {
     pce_reset();
     if (arcade) memset(arcade, 0, offsetof(PceArcade, ram_hash));

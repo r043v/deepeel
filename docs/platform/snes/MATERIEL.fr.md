@@ -92,7 +92,7 @@ stéréo. Les ROMs restent hors du dépôt.
 - **Pad** : un contrôleur en lecture série ($4016) et automatique ($4218,
   temps approximé à trois lignes).
 - **Cartouches et coprocesseurs** : la détection et l'état de support de
-  LoROM/HiROM/ExHiROM, SRAM, DSP-1, DSP-2, DSP-4, SuperFX/GSU, SA-1, S-DD1,
+  LoROM/HiROM/ExHiROM, SRAM, DSP-1, DSP-2/3/4, SuperFX/GSU, SA-1, S-DD1,
   SPC7110(+RTC), OBC1, CX4, ST010/ST011 et S-RTC, ainsi que les puces non
   émulées (DSP-3, ST018, BS-X, Sufami Turbo), sont dans
   [MAPPERS.fr.md](MAPPERS.fr.md). Les observateurs `snes_sinks` (`SNES_TRACE`)
@@ -249,7 +249,7 @@ construit doit imprimer le run_hash et les cycles de son `--interp` —
 - Les tests C de runtime (`test_snes_runtime`, cible `snes_runtime_bus_interrupt`) :
   le bus et ses miroirs, la SRAM, les en-têtes (`header_test`), le S-DD1
   (`sdd1_test`, incluant la détection et le DMA décompressé), les nouvelles
-  puces (`extra_mappers_test` : OBC1, S-RTC, SPC7110, CX4, DSP-2, DSP-4,
+  puces (`extra_mappers_test`, `spc7110_stream_test`, `cx4_test`, `upd_test` : OBC1, S-RTC, SPC7110, CX4, DSP-2/3/4,
   ST010/ST011),
   les interruptions (les deux voies, l'émulation et le natif), les appels
   longs, WAI/STP, le DMA et le HDMA (table qui peint la CGRAM), les timers

@@ -119,12 +119,13 @@ static int ngp_cut_sp(DpMachine *m) {
 static uint8_t ngp_data_dest(DpMachine *m, uint32_t a) {
     (void)m;
     a &= 0xFFFFFFu;
-    if (a >= 0x00A0u && a <= 0x00A3u) return DP_DEST_MUSIC;
+    if (a == 0x00A0u || a == 0x00A1u) return DP_DEST_MUSIC;
+    if (a == 0x00A2u || a == 0x00A3u) return DP_DEST_SAMPLE;     // the two DACs
+    if (a >= 0x007000u && a <= 0x007FFFu) return DP_DEST_AUDIO;  // the sound CPU's RAM
     if (a >= 0x008200u && a <= 0x0083FFu) return DP_DEST_CRAM;
     if (a >= 0x008800u && a <= 0x0088FFu) return DP_DEST_OAM;
     if (a >= 0x008C00u && a <= 0x008C3Fu) return DP_DEST_CRAM;
-    if (a >= 0x009000u && a <= 0x009FFFu) return DP_DEST_VRAM;
-    if (a >= 0x00A000u && a <= 0x00BFFFu) return DP_DEST_VRAM;
+    if (a >= 0x009000u && a <= 0x00BFFFu) return DP_DEST_VRAM;
     return DP_DEST_NONE;
 }
 

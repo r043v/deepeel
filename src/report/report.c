@@ -445,7 +445,8 @@ void dp_report_json(const DpResults *res, const DpConfig *cfg, DpBuf *o) {
         for (int cl = 0; cl < DP_MAP_COUNT; cl++)
             dp_buf_fmt(o, "%s\"%s\":%llu", cl ? "," : "", dp_map_class_name(cl),
                        (unsigned long long)s.cls[cl]);
-        dp_buf_str(o, "}");
+        dp_buf_str(o, "},\"data_types\":");
+        dp_data_types_json(s.cls, o);
         if (s.pad_fringe_refused)   // the fringe guard's rejections, never silent
             dp_buf_fmt(o, ",\"pad_fringe_refused\":%u", s.pad_fringe_refused);
         if (m) {

@@ -390,6 +390,7 @@ void run_path(Worker *w, Pending *p) {
     // a path born from a fabricated state (--fabricated-forced) is a forced path: its code, data reads and closures are hypotheses
     int forced0 = forced_start_level(cfg, p->origin, p->forced);
     obs_forced(&w->cobs, forced0); w->cobs.last_rom = -1; w->cobs.rq_n = 0; w->pcring_n = 0;
+    if (w->cobs.org) { w->cobs.org->epoch++; w->cobs.org->n = 0; }   // another machine state: its RAM has other origins
     w->win_on = w->cobs.track = 0;
     uint32_t path_id = ++w->path_id, vid = path_id, steps = 0, slice_steps = 0;
     uint32_t ramp_last = UINT32_MAX;   // pc of the last ramp byte this path executed (rom_ramp)
@@ -828,7 +829,7 @@ void run_path(Worker *w, Pending *p) {
         }
         uint8_t bytes[10] = {0};
         if (m->fetch_n) m->fetch_n(m, pc, bytes, sizeof bytes); else for (unsigned i = 0; i < sizeof bytes; i++) bytes[i] = m->fetch(m, pc + i);
-        w->cobs.age++;
+        w->cobs.age++; w->cobs.clock++;
         w->pcring[w->pcring_n++ & 31] = pc;
         DpFlowInfo fi;
         memset(&fi, 0, sizeof fi);

@@ -178,9 +178,11 @@ int64_t dp_saturn_disc_index(const DpSaturnDisc *d, uint32_t offset)
 static uint8_t map_class(unsigned kind)
 {
     switch (kind) {
-    case SATURN_FILE_PRS: case SATURN_FILE_BMP: case SATURN_FILE_TEXT:
+    case SATURN_FILE_PRS: return DP_MAP_INF_DATA;
+    case SATURN_FILE_BMP: return DP_MAP_DATA_VRAM;
+    case SATURN_FILE_TEXT: return DP_MAP_DATA_TEXT;
     case SATURN_FILE_M68K:   // code, but of the sound 68000: the SH-2 scan has nothing to find there
-        return DP_MAP_INF_DATA;
+    case SATURN_FILE_EFFECT: return DP_MAP_DATA_AUDIO;
     case SATURN_FILE_TONE: return DP_MAP_DATA_SAMPLE;
     default: return 0;       // unknown, the program, streams (outside the window)
     }
@@ -193,7 +195,8 @@ uint8_t *dp_saturn_disc_known(const DpSaturnDisc *d)
     uint8_t *known = calloc(d->image->size + dp_saturn_disc_size(d), 1);
 #ifdef HAS_FILES
     for (unsigned i = 0; known && i < d->count; i++) {
-        const uint8_t c = map_class(d->kind[i]);
+        uint8_t c = map_class(d->kind[i]);
+        if (d->kind[i] == SATURN_FILE_PRS && map_class(d->inner[i])) c = map_class(d->inner[i]);   // compressed: the type of what it holds
         for (uint32_t k = 0; c && k < d->files[i].size; k += SECTOR) {
             const int64_t at = dp_saturn_disc_index(d, d->files[i].lba * SECTOR + k);
             const uint32_t n = d->files[i].size - k < SECTOR ? d->files[i].size - k : SECTOR;

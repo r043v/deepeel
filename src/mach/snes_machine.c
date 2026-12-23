@@ -1,4 +1,5 @@
 #include "../core/dpmachine.h"
+#include "../core/coverage.h"
 #include "../core/desync.h"
 #include "../core/domain_map.h"
 #include "../core/select.h"
@@ -7,6 +8,7 @@
 #include "../platform/platform.h"
 #include "snes.h"
 #include "snes_header.h"
+#include "../host/snes_firmware.h"
 
 static const DpIoReg snes_regs[] = {
     {0x2100, 0x2103, "PPU_DISPLAY_OAM", "video", 2, DP_IMPL_MODELLED},
@@ -339,8 +341,7 @@ static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n) {
     if (!machine.mdma_prefetched && !cpu->hirom && !cpu->exhirom &&
         !machine.sa1_attached && !machine.fx_attached && !machine.dsp1_attached &&
         !machine.sdd1_attached && !machine.spc7110_attached && !machine.srtc_attached &&
-        !machine.obc1_attached && !machine.cx4_attached && !machine.dsp2_attached &&
-        !machine.dsp4_attached && !machine.st0010_attached && !machine.st011_attached &&
+        !machine.obc1_attached && !machine.cx4_attached && !machine.upd_attached &&
         !machine.st018_attached && n <= 0x8000u - (addr & 0x7fffu)) {
         const int32_t index = snes_rom_index(addr & 0xffffff);
         if (index >= 0 && n <= cpu->rom_bytes - (uint32_t)index) {
@@ -476,8 +477,8 @@ static const DpDmTag g_snes_tags[] = {
     { "fx_ram", "mem,cart", DP_LV_NOTICE }, { "sdd1", "coprocessor,cart", DP_LV_DEBUG },
     { "spc7110", "coprocessor,cart", DP_LV_DEBUG }, { "spc7110_ram", "mem,cart", DP_LV_NOTICE },
     { "cx4", "coprocessor,cart", DP_LV_DEBUG },
-    { "obc1", "coprocessor,cart", DP_LV_DEBUG }, { "dsp2", "coprocessor,cart", DP_LV_DEBUG },
-    { "dsp4", "coprocessor,cart", DP_LV_DEBUG }, { "st0010", "coprocessor,cart", DP_LV_DEBUG },
+    { "obc1", "coprocessor,cart", DP_LV_DEBUG }, { "upd", "coprocessor,cart", DP_LV_DEBUG },
+    { "upd_ram", "mem,cart", DP_LV_NOTICE },
     { "epsonrtc", "coprocessor,time", DP_LV_DEBUG }, { "srtc", "coprocessor,time", DP_LV_DEBUG },
 };
 
@@ -564,17 +565,12 @@ static void snes_declare_sdd1(DpDomainMap *map, const snes_sdd1_t *d) {
     DpDm *z = dp_dm_domain(map, "sdd1");
     SNS_FIELD(z, "r4800", d->r4800, 1); SNS_FIELD(z, "r4801", d->r4801, 1);
     dp_dm_bytes(z, "bank", d->bank, sizeof d->bank);
-    SNS_FIELD(z, "im_offset", d->im_offset, 4); SNS_FIELD(z, "im_bit_count", d->im_bit_count, 1);
-    dp_dm_bytes(z, "bg_mps_count", d->bg_mps_count, sizeof d->bg_mps_count);
-    dp_dm_bytes(z, "bg_lps_index", d->bg_lps_index, sizeof d->bg_lps_index);
-    dp_dm_bytes(z, "ctx", d->ctx, sizeof d->ctx);
-    SNS_FIELD(z, "cm_bitplanes_info", d->cm_bitplanes_info, 1); SNS_FIELD(z, "cm_context_bits_info", d->cm_context_bits_info, 1);
-    SNS_FIELD(z, "cm_current_bitplane", d->cm_current_bitplane, 1); SNS_FIELD(z, "cm_bit_number", d->cm_bit_number, 1);
-    dp_dm_bytes(z, "cm_previous_bits", d->cm_previous_bits, sizeof d->cm_previous_bits);
-    SNS_FIELD(z, "ol_bitplanes_info", d->ol_bitplanes_info, 1); SNS_FIELD(z, "ol_r0", d->ol_r0, 1);
-    SNS_FIELD(z, "ol_r1", d->ol_r1, 1); SNS_FIELD(z, "ol_r2", d->ol_r2, 1);
-    SNS_FIELD(z, "decomp_active", d->decomp_active, 1); SNS_FIELD(z, "decomp_channel", d->decomp_channel, 1);
-    SNS_FIELD(z, "decomp_remaining", d->decomp_remaining, 4);
+    SNS_FIELD(z, "source", d->source, 4); SNS_FIELD(z, "window", d->window, 2); SNS_FIELD(z, "ready", d->ready, 1);
+    SNS_FIELD(z, "planes", d->planes, 1); SNS_FIELD(z, "above", d->above, 2); SNS_FIELD(z, "before", d->before, 2);
+    SNS_FIELD(z, "plane", d->plane, 1); SNS_FIELD(z, "row", d->row, 1); SNS_FIELD(z, "active", d->active, 1);
+    dp_dm_bytes(z, "run", d->run, sizeof d->run);
+    dp_dm_bytes(z, "past", d->past, sizeof d->past);
+    dp_dm_bytes(z, "context", d->context, sizeof d->context);
 }
 static void snes_declare(DpMachine *m, int boundary) {
     dp_dm_free(m->dmap);
@@ -618,29 +614,30 @@ static void snes_declare(DpMachine *m, int boundary) {
     SNS_FIELD(z, "pause2", smp->pause2, 2);
     dp_dm_bytes(z, "pout_pending", smp->pout_pending, sizeof smp->pout_pending);
     z = dp_dm_domain(map, "dsp_state");
-    SNS_FIELD(z, "new_kon", machine.dsp.new_kon, 1); SNS_FIELD(z, "kon", machine.dsp.kon, 4);
-    SNS_FIELD(z, "t_koff", machine.dsp.t_koff, 4); SNS_FIELD(z, "endx_buf", machine.dsp.endx_buf, 1);
-    SNS_FIELD(z, "envx_buf", machine.dsp.envx_buf, 1); SNS_FIELD(z, "outx_buf", machine.dsp.outx_buf, 1);
-    SNS_FIELD(z, "t_echo_enabled", machine.dsp.t_echo_enabled, 4); SNS_FIELD(z, "t_echo_ptr", machine.dsp.t_echo_ptr, 4);
-    SNS_FIELD(z, "t_echo_out0", machine.dsp.t_echo_out[0], 4); SNS_FIELD(z, "t_echo_out1", machine.dsp.t_echo_out[1], 4);
-    SNS_FIELD(z, "t_echo_in0", machine.dsp.t_echo_in[0], 4); SNS_FIELD(z, "t_echo_in1", machine.dsp.t_echo_in[1], 4);
-    SNS_FIELD(z, "t_main_out0", machine.dsp.t_main_out[0], 4); SNS_FIELD(z, "t_main_out1", machine.dsp.t_main_out[1], 4);
-    SNS_FIELD(z, "t_pmon", machine.dsp.t_pmon, 4); SNS_FIELD(z, "t_non", machine.dsp.t_non, 4);
-    SNS_FIELD(z, "t_eon", machine.dsp.t_eon, 4); SNS_FIELD(z, "t_dir", machine.dsp.t_dir, 4);
-    SNS_FIELD(z, "t_brr_next_addr", machine.dsp.t_brr_next_addr, 4); SNS_FIELD(z, "t_adsr0", machine.dsp.t_adsr0, 4);
-    SNS_FIELD(z, "t_brr_header", machine.dsp.t_brr_header, 4); SNS_FIELD(z, "t_brr_byte", machine.dsp.t_brr_byte, 4);
-    SNS_FIELD(z, "t_srcn", machine.dsp.t_srcn, 4); SNS_FIELD(z, "t_esa", machine.dsp.t_esa, 4);
-    SNS_FIELD(z, "t_dir_addr", machine.dsp.t_dir_addr, 4); SNS_FIELD(z, "t_pitch", machine.dsp.t_pitch, 4);
-    SNS_FIELD(z, "t_output", machine.dsp.t_output, 4); SNS_FIELD(z, "t_looped", machine.dsp.t_looped, 4);
-    SNS_FIELD(z, "phase", machine.dsp.phase, 4); SNS_FIELD(z, "counter", machine.dsp.counter, 4);
-    SNS_FIELD(z, "every_other_sample", machine.dsp.every_other_sample, 4);
-    SNS_FIELD(z, "mute_mask", machine.dsp.mute_mask, 4);
-    SNS_FIELD(z, "ring_r", machine.dsp.ring_r, 2); SNS_FIELD(z, "ring_w", machine.dsp.ring_w, 2);
-    SNS_FIELD(z, "echo_offset", machine.dsp.echo_offset, 2); SNS_FIELD(z, "echo_length", machine.dsp.echo_length, 2);
-    SNS_FIELD(z, "echo_hist_pos", machine.dsp.echo_hist_pos, 4);
-    dp_dm_bytes(z, "echo_hist", machine.dsp.echo_hist, sizeof machine.dsp.echo_hist);
-    SNS_FIELD(z, "noise", machine.dsp.noise, 4);
+    SNS_FIELD(z, "due", machine.dsp.due, 4); SNS_FIELD(z, "count1", machine.dsp.count1, 2);
+    SNS_FIELD(z, "count3", machine.dsp.count3, 2); SNS_FIELD(z, "count5", machine.dsp.count5, 2);
+    SNS_FIELD(z, "noise", machine.dsp.noise, 2); SNS_FIELD(z, "echo_at", machine.dsp.echo_at, 2);
+    SNS_FIELD(z, "echo_size", machine.dsp.echo_size, 2); SNS_FIELD(z, "echo_address", machine.dsp.echo_address, 2);
+    SNS_FIELD(z, "pitch", machine.dsp.pitch, 2); SNS_FIELD(z, "step", machine.dsp.step, 2);
+    SNS_FIELD(z, "entry", machine.dsp.entry, 2); SNS_FIELD(z, "next_block", machine.dsp.next_block, 2);
+    SNS_FIELD(z, "output", machine.dsp.output, 2); SNS_FIELD(z, "adsr1", machine.dsp.adsr1, 1);
+    SNS_FIELD(z, "header", machine.dsp.header, 1); SNS_FIELD(z, "data", machine.dsp.data, 1);
+    SNS_FIELD(z, "srcn", machine.dsp.srcn, 1); SNS_FIELD(z, "ended", machine.dsp.ended, 1);
+    SNS_FIELD(z, "endx", machine.dsp.endx, 1); SNS_FIELD(z, "envx", machine.dsp.envx, 1);
+    SNS_FIELD(z, "outx", machine.dsp.outx, 1); SNS_FIELD(z, "pmon", machine.dsp.pmon, 1);
+    SNS_FIELD(z, "non", machine.dsp.non, 1); SNS_FIELD(z, "eon", machine.dsp.eon, 1);
+    SNS_FIELD(z, "dir", machine.dsp.dir, 1); SNS_FIELD(z, "esa", machine.dsp.esa, 1);
+    SNS_FIELD(z, "echo_off", machine.dsp.echo_off, 1); SNS_FIELD(z, "kon", machine.dsp.kon, 1);
+    SNS_FIELD(z, "koff", machine.dsp.koff, 1); SNS_FIELD(z, "kon_written", machine.dsp.kon_written, 1);
+    SNS_FIELD(z, "key_poll", machine.dsp.key_poll, 1); SNS_FIELD(z, "history_at", machine.dsp.history_at, 1);
+    SNS_FIELD(z, "clock", machine.dsp.clock, 1); SNS_FIELD(z, "ring_r", machine.dsp.ring_r, 2);
+    SNS_FIELD(z, "ring_w", machine.dsp.ring_w, 2);
     dp_dm_bytes(z, "voice", machine.dsp.voice, sizeof machine.dsp.voice);
+    dp_dm_bytes(z, "history", machine.dsp.history, sizeof machine.dsp.history);
+    dp_dm_bytes(z, "mix", machine.dsp.mix, sizeof machine.dsp.mix);
+    dp_dm_bytes(z, "echo_mix", machine.dsp.echo_mix, sizeof machine.dsp.echo_mix);
+    dp_dm_bytes(z, "fir", machine.dsp.fir, sizeof machine.dsp.fir);
+    dp_dm_bytes(z, "out", machine.dsp.out, sizeof machine.dsp.out);
     dp_dm_bytes(z, "ring", machine.dsp.ring, sizeof machine.dsp.ring);
     z = dp_dm_domain(map, "ppu_state");
     SNS_FIELD(z, "frame_start", machine.frame_start, 4); SNS_FIELD(z, "slice_end", machine.slice_end, 4);
@@ -699,7 +696,7 @@ static void snes_declare(DpMachine *m, int boundary) {
     SNS_FIELD(z, "smp_frozen", machine.smp_frozen, 1); SNS_FIELD(z, "smp_skip_sync", machine.smp_skip_sync, 1);
     SNS_FIELD(z, "pal", machine.pal, 1);
     SNS_FIELD(z, "frames", machine.frames, 4); SNS_FIELD(z, "apu_at", machine.apu_at, 4);
-    SNS_FIELD(z, "spc_rtc_at", machine.spc_rtc_at, 4);
+    SNS_FIELD(z, "rtc_at", machine.rtc_at, 4); SNS_FIELD(z, "rtc_fraction", machine.rtc_fraction, 8);
     z = dp_dm_domain(map, "mapper_state");
     SNS_FIELD(z, "sram_bytes", machine.sram_bytes, 4); SNS_FIELD(z, "sram_dirty", machine.sram_dirty, 1);
     SNS_FIELD(z, "dsp1_attached", machine.dsp1_attached, 1); SNS_FIELD(z, "fx_attached", machine.fx_attached, 1);
@@ -709,11 +706,8 @@ static void snes_declare(DpMachine *m, int boundary) {
     SNS_FIELD(z, "spc7110_rtc_attached", machine.spc7110_rtc_attached, 1);
     SNS_FIELD(z, "srtc_attached", machine.srtc_attached, 1);
     SNS_FIELD(z, "obc1_attached", machine.obc1_attached, 1);
-    SNS_FIELD(z, "dsp2_attached", machine.dsp2_attached, 1);
-    SNS_FIELD(z, "dsp4_attached", machine.dsp4_attached, 1);
+    SNS_FIELD(z, "upd_attached", machine.upd_attached, 1);
     SNS_FIELD(z, "cx4_attached", machine.cx4_attached, 1);
-    SNS_FIELD(z, "st0010_attached", machine.st0010_attached, 1);
-    SNS_FIELD(z, "st011_attached", machine.st011_attached, 1);
     SNS_FIELD(z, "st018_attached", machine.st018_attached, 1);
     if (machine.dsp1_attached) snes_declare_dsp1(map, &machine.dsp1);
     if (machine.fx_attached) {
@@ -739,18 +733,32 @@ static void snes_declare(DpMachine *m, int boundary) {
         dp_dm_bytes(dp_dm_domain(map, "srtc"), "srtc", &machine.srtc, sizeof machine.srtc);
     if (machine.obc1_attached)
         dp_dm_bytes(dp_dm_domain(map, "obc1"), "obc1", &machine.obc1, sizeof machine.obc1);
-    if (machine.dsp2_attached)
-        dp_dm_bytes(dp_dm_domain(map, "dsp2"), "dsp2", &machine.dsp2, sizeof machine.dsp2);
-    if (machine.dsp4_attached)
-        dp_dm_bytes(dp_dm_domain(map, "dsp4"), "dsp4", &machine.dsp4, sizeof machine.dsp4);
     if (machine.cx4_attached)
         dp_dm_bytes(dp_dm_domain(map, "cx4"), "cx4", &machine.cx4, sizeof machine.cx4);
-    if (machine.st0010_attached || machine.st011_attached)
-        dp_dm_bytes(dp_dm_domain(map, "st0010"), "st0010", &machine.st0010, sizeof machine.st0010);
+    if (machine.upd_attached) { /* DSP-2/3/4 and ST010/ST011: one core */
+        dp_dm_bytes(dp_dm_domain(map, "upd"), "upd", &machine.upd, sizeof machine.upd);
+        if (machine.upd_attached >= SNES_UPD_ST010)
+            dp_dm_bytes(dp_dm_domain(map, "upd_ram"), "ram", machine.sram, 4096);
+    }
     dp_dm_tags(map, g_snes_tags, (unsigned)(sizeof g_snes_tags / sizeof *g_snes_tags));
     m->dmap = map;
 }
 #undef SNS_FIELD
+
+// shared DP_DEST_* knowledge: the PPU data ports, the four ports to the sound CPU; a DMA names its
+// B-bus register in the channel word (bus_dma)
+static uint8_t bbus_dest(unsigned reg) {
+    if (reg == 0x18 || reg == 0x19) return DP_DEST_VRAM;
+    if (reg == 0x22) return DP_DEST_CRAM;
+    if (reg == 0x04) return DP_DEST_OAM;
+    return reg >= 0x40 && reg < 0x80 ? DP_DEST_AUDIO : DP_DEST_NONE;
+}
+static uint8_t data_dest(DpMachine *m, uint32_t a) {
+    (void)m;
+    const unsigned bank = a >> 16 & 0x7f;
+    return bank < 0x40 && (a & 0xff00) == 0x2100 ? bbus_dest(a & 0xff) : DP_DEST_NONE;
+}
+static uint8_t copy_dest(DpMachine *m, unsigned channel) { (void)m; return bbus_dest(channel >> 12 & 0xff); }
 
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
@@ -764,7 +772,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .pc = pc, .set_pc = set_pc, .invert_condition = invert,
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
-        .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
+        .data_dest = data_dest, .copy_dest = copy_dest, .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
         .history_dump = history_dump, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
     };
     const int map = snes_header_map(rom, size);
@@ -772,6 +780,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
     snes_init(rom, size, map, sram_bytes,
               snes_header_dsp1(rom, size, map), snes_header_sa1(rom, size, map),
               snes_header_fx(rom, size, map), snes_header_sdd1(rom, size, map));
+    snes_firmware_load(NULL, NULL); /* DSP-2/3/4, ST010/ST011: $SNES_FIRMWARE, or the image's own */
     if (bsnes_v087_poweron) snes_power_ram_bsnes087();
     machine.spc_clock_hz = spc_clock_hz;
     /* snes9x keys this game fix on the extended-header ROMId "JG" (0xFFB2 in

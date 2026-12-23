@@ -2,6 +2,36 @@
 
 ## Reprise immédiate après effacement du contexte
 
+### Relire le film adapté, ou l'adapter (23 décembre 2026)
+
+- **Film valable** : `nights/port/tas/n1.pads` (69 126 trames), HLE, **allure 100**, horloge à 28,6 MHz.
+  Référence de comparaison : `out/n1r-hle.tick`, une simple relecture.
+- **Relire** : `./replay.sh BINAIRE NOM [TRAMES]`. Environ 25 s pour 9 700 trames ; attend « FILM IDENTIQUE ».
+- **Adapter** : `play4.sh` seulement. Il pose `SATURN_TICK_PADS`, donc essaie d'autres manettes. Donné à un film
+  déjà adapté, il le modifie : écart à la trame 9535 le 23 décembre, pris un moment pour une régression du moteur.
+  Le reconnaître : même l'ancien binaire diverge, et le journal contient des lignes `ticks:`.
+- **Ne pas comparer à `n1-hle.tick`** octet pour octet : c'est la passe d'adaptation, dont trois octets d'en-tête
+  (offsets 4, 5 et 8) diffèrent. La page du jeu y est la même.
+- **Régénérer le C** : `gen.sh DOSSIER` (toutes les couvertures) ; **livrer** : `relivre.sh` (entraînement PGO,
+  construction, relecture complète).
+
+### DSP du son compilé, 68000 mutualisé, éclaireurs (moteur 3ab5019, 23 décembre 2026)
+
+- **DSP du SCSP** : ses programmes d'effets sont compilés en C (`runtime/port_dsp.c`). Sources : les fichiers `.EXB`
+  du disque (0x540 octets, nom de 32 octets finissant par `.EXB\0`, programme de 1 Kio à +0x140) et les lignes `D`
+  du `.found.code`. Un programme inconnu reste interprété et est noté pour la prochaine génération.
+- **68000** : un seul runtime, `targets/m68k/runtime/`, pour la Mega Drive et le son Saturn
+  (`saturn_m68k_cpu.h`) ; la RAM son est lue en place. Neo Geo : étape en cours.
+  Observation : −0,80 % d'instructions hôte sur 9 700 trames ; gain en temps non démontré.
+  Conséquence : `port_sound.c` doit être régénéré (`gen.sh`) après cette fusion.
+- **Son** : enveloppes d'après les durées du manuel Sega et horloge à 28,6 MHz en BIOS HLE. L'horloge change le
+  déroulement : un film adapté avec l'ancienne ne vaut plus.
+- **Éclaireurs** : `SATURN_SCOUTS` fait écrire au jeu natif des états de départ pour `deepeel saturn explore --scouts`
+  (voir `COUVERTURE.fr.md`).
+- **Sortie du jeu** : le fil VDP1 est arrêté avant la libération de la machine (plantage de sortie vu une fois).
+- **`emit.sh` veut toujours `--disc`** : sans lui, le code et les effets du disque manquent.
+- **Vérifié** : 9 700 trames du film identiques ; tests moteur verts, sauf `megadrive_m68k_end_to_end` (déjà en échec).
+
 ### Le 68000 du son est recompilé (moteur be51d20, 23 décembre 2026)
 
 Observations de l'outil sur NiGHTS, 8 000 trames en fenêtre, sans LTO ni PGO.
@@ -888,3 +918,12 @@ sauts de 256 Kio si les opcodes natifs ne servent plus.
   couverture et conserver séparément profils, sources et exécutables.
   Si l’état diverge, isoler la première instruction différente avant
   d’attribuer un gain à la variante.
+
+## Binaires Linux et Windows (2026-12-23)
+
+- Lecteur natif porté sous Windows (mingw-w64, LTO et profil PGO de Linux) ; recette dans
+  `targets/saturn/LIVRAISON.fr.md` du moteur, scripts dans `nights/win/`.
+- Film NiGHTS entier : état identique trame par trame à la référence, pour le binaire Linux
+  et pour le binaire Windows sous Wine (4 min 07 s sans son). Vrai Windows non essayé.
+- Livraison : `nights/jouer/` (Linux), `nights/jouer-windows/` (Windows). Le disque peut être le
+  `.satpack` ou le `.cue` d'origine.

@@ -6,8 +6,8 @@ réellement détecté, émulé, testé, et ce qui manque encore.
 
 Sources : `m0boy/targets/snes/runtime/snes_header.h`, `snes.c`, `snes_ppu.c`,
 `snes_dsp1.c`, `snes_fx.c`, `snes_sa1.c`, `snes_sdd1.c`, `snes_spc7110.c`,
-`snes_obc1.c`, `snes_srtc.c`, `snes_dsp2.c`, `snes_dsp4.c`, `snes_cx4.c`,
-`snes_st0010.c`, `m0boy/tests/test_snes_runtime.c`,
+`snes_obc1.c`, `snes_rtc.c`, `snes_cx4.c`, `snes_upd.c` (DSP-2/3/4,
+ST010/ST011), `m0boy/tests/test_snes_runtime.c`,
 `memscan/src/mach/snes_machine.c`, `memscan/tests/test_snes_machine.c`,
 `memscan/src/platform/snes/movie.c`. Les nombres sur ROM réelle sont des
 observations de l'outil, pas des mesures de matériel.
@@ -38,7 +38,7 @@ ExHiROM ; `snes_header_mode_at()` accepte les nibbles de mode `<= 3`, `5` ou
 `snes_init()` avec les drapeaux `map`, `sram_bytes`, `dsp1`, `sa1`, `fx`,
 `sdd1`. `snes_init()` auto-détecte en plus les puces ci-dessous depuis
 l'en-tête et le titre, sans changer la signature publique à huit arguments :
-SPC7110 + RTC, OBC-1, S-RTC, CX4, ST010/ST011/ST018 et variantes DSP-2/DSP-4.
+SPC7110 + RTC, OBC-1, S-RTC, CX4, ST010/ST011/ST018 et variantes DSP-2/DSP-3/DSP-4.
 Un en-tête non reconnu n'attache aucune puce : la cartouche est lue comme une
 ROM simple (LoROM ou HiROM).
 
@@ -55,7 +55,7 @@ ROM simple (LoROM ou HiROM).
 
 Tests : `header_test` (tailles SRAM, détection des chipsets), `sdd1_test`
 (fenêtres MMC et miroirs LoROM), `extra_mappers_test` (OBC1, S-RTC, SPC7110,
-CX4, DSP-2, DSP-4, ST010/ST011), `sinks_test` pour les lectures ROM.
+fenêtres NEC), `spc7110_stream_test`, `cx4_test`, `upd_test`, `sinks_test` pour les lectures ROM.
 `test_snes_runtime` est la cible C principale.
 
 ## Coprocesseurs supportés
@@ -83,20 +83,19 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
 
 ### DSP-2, DSP-3 et DSP-4
 
-- **DSP-2** (*Dungeon Master*) : `snes_dsp2.c`, HLE du uPD7725 (commandes
-  bitmap/tuile, multiplication 16×16, décalage/dilation) ; fenêtre LoROM
-  banques $20–$3F/$A0–$BF à `$8000+` ou HiROM banques $00–$1F/$80–$9F à
-  `$6000–$7FFF`. État `machine.dsp2` (`snes_dsp2_t`), testé par
-  `extra_mappers_test` (commande `$09`).
-- **DSP-4** (*Top Gear 3000*) : `snes_dsp4.c` + `snes_dsp4.h`, port HLE des
-  opérateurs de projection/polygones/OAM de bsnes (uPD7725) ; fenêtres LoROM
-  $30–$3F/$B0–$BF et $00–$1F/$80–$9F à `$6000–$7FFF`, HiROM $00–$0F/$80–$8F
-  à `$6000–$7FFF`. État `machine.dsp4`, testé par `extra_mappers_test`
-  (multiplication 16 bits).
-- **DSP-3** (*SD Gundam GX*) : détecté par l'en-tête, mais **non attaché** et
-  non émulé (son protocole diffère et aucune implémentation n'est présente).
-- **Limites** : aucune ROM DSP-2/DSP-4 réelle locale ; seuls les tests
-  synthétiques couvrent les commandes de base et la fenêtre bus.
+- **Implémentation** : `snes_upd.c`, un seul cœur NEC uPD77C25 (partagé avec
+  le uPD96050 des ST010/ST011) qui exécute le programme de la puce. État
+  `machine.upd`, type de puce dans `machine.upd_attached`.
+- **Firmware** : fourni par l'utilisateur, jamais dans le dépôt. L'hôte m0boy
+  accepte `--firmware`, `$SNES_FIRMWARE`, `dsp2.rom`/`dsp3.rom`/`dsp4.rom`/
+  `st010.rom`/`st011.rom` à côté de l'image, ou un dump qui le contient à la
+  fin ; deepeel accepte `$SNES_FIRMWARE` et le dump complet. Sans firmware la
+  puce ne lève jamais RQM et un message le signale.
+- **Titres** : *Dungeon Master* → DSP-2, *SD Gundam GX* → DSP-3,
+  *Top Gear 3000*/*TG3000* → DSP-4.
+- **Preuves** : `upd_test` (petits programmes, firmware en fin de dump).
+- **Limites** : ni ROM ni firmware réels disponibles localement ; aucun jeu
+  n'a été exécuté avec ces puces.
 
 ### SuperFX / GSU
 
@@ -185,8 +184,8 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
 
 - **Détection** : LoROM, chipset `$2x` avec nibble bas `>= 3` (type `$25`
   usuel), `snes_header_obc1()`.
-- **Implémentation** : `snes_obc1.c` : RAM de 8 Kio (`machine.obc1.ram`)
-  avec fenêtre `$6000–$7FFF` et miroirs `$70/$71/$F0/$F1`, registres
+- **Implémentation** : `snes_obc1.c` : seconde vue de la SRAM de 8 Kio de
+  la cartouche, fenêtre `$6000–$7FFF`, registres
   `$7FF0–$7FF7` (base pointer `$7FF5`, adresse/rotation `$7FF6`, données
   sprite `$7FF0–$7FF4`).
 - **Preuves** : `extra_mappers_test` (RAM, base pointer, nibble) ;
@@ -196,19 +195,20 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
 
 - **Détection** : LoROM, chipset `$Fx` hors SPC7110/ST010/ST018, titre
   `MEGAMAN X` ou `ROCKMAN X`, `snes_header_cx4()`.
-- **Implémentation** : `snes_cx4.c`, port HLE des opérateurs Cx4 (matrices,
-  transformations, multiplication/division, trigonométrie, somme, registres
-  immédiats, transfert de données) ; fenêtre `$6000–$7FFF` des banques
-  LoROM et RAM/registres `machine.cx4.ram[0x2000]`.
-- **Preuves** : `extra_mappers_test` (opcode `$25` multiplication),
+- **Implémentation** : `snes_cx4.c`, le processeur 24 bits lui-même : il exécute
+  le programme lu dans la ROM de la cartouche. RAM de 3 Kio et registres dans
+  la fenêtre `$6000–$7FFF`. Table de constantes calculée par
+  `tools/snes_cx4_rom.py`. Durée réelle des instructions inconnue.
+- **Preuves** : `cx4_test` (petits programmes),
   `snes_machine_dsy4` (domaine `cx4`). Aucune ROM Cx4 réelle locale.
 
 ### S-RTC (Sharp)
 
 - **Détection** : HiROM, chipset `$5x` avec nibble bas `>= 3`,
   `snes_header_srtc()`.
-- **Implémentation** : `snes_srtc.c` : registres `$2800–$2801` des banques
-  `$00–$3F/$80–$BF`, commandes/nibbles horloge, calcul du jour de semaine.
+- **Implémentation** : `snes_rtc.c` : registres `$2800–$2801` des banques
+  `$00–$3F/$80–$BF`, commandes et chiffres décimaux de l'horloge, qui avance sur
+  l'horloge de la machine depuis une date fixe (rejeu identique).
 - **Preuves** : `extra_mappers_test` (écriture/lecture des 12 nibbles),
   `snes_machine_dsy4` (domaine `srtc`). Aucune ROM S-RTC réelle locale.
 
@@ -218,12 +218,11 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
   (`$xxD7 = $09` choisit ST011), autre type bas (hors `$5/$6/$9`) pour
   ST018 ; `snes_header_st010()`, `snes_header_st011()`,
   `snes_header_st018()`.
-- **Implémentation** : `snes_st0010.c` (HLE des commandes ST010/ST011 :
-  trigonométrie, vecteurs, mode 7, RAM de travail 4 Kio, `$680000`/miroirs)
-  ; ST018 est **seulement détecté** (drapeau `st018_attached`, aucune
+- **Implémentation** : `snes_upd.c`, cœur uPD96050 exécutant le firmware fourni
+  par l'utilisateur, RAM de travail de 4 Kio en `$680000` et miroirs ; ST018 est **seulement détecté** (drapeau `st018_attached`, aucune
   émulation ARM/ST018).
-- **Preuves** : `extra_mappers_test` (commande `$06` multiplication/échelle,
-  fenêtre de contrôle), `snes_machine_dsy4` (domaine `st0010`). Aucune ROM
+- **Preuves** : `upd_test` (petits programmes), `snes_machine_dsy4` (domaines
+  `upd` et `upd_ram`). Aucune ROM
   SETA réelle locale ; ST018 n'a pas de domaine dédié (drapeau dans
   `mapper_state` seulement).
 
@@ -231,7 +230,6 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
 
 | puce / format | famille d'en-tête / signature | ce qui manque |
 |---|---|---|
-| **DSP-3** | type `$03–$06`, titre *SD Gundam GX* | protocole DSP-3 non implémenté (détecté, non attaché) |
 | **SETA ST018** | LoROM type `$Fx` hors ST010/ST011 | processeur ARM/ST018 et mémoire dédiée |
 | **BS-X / Satellaview** | signature BS-X ou type `$E5` LoROM | BIOS/mémoire de cartouche et packs de diffusion ; cartouche non-ROM standard |
 | **Sufami Turbo** | format spécial (BIOS + deux cartouches) | adaptateur double cartouche et BIOS |
@@ -244,18 +242,18 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
   l'auto-détection des puces.
 - **Instantanés** : `save`/`load` copient `snes_t` (WRAM, VRAM, APU, PPU,
   SRAM, DSP-1, SuperFX + `fx_ram`, SA-1, S-DD1, SPC7110 + RTC, OBC-1, CX4,
-  DSP-2/4, ST010/ST011, S-RTC) ; les pointeurs hôtes vers la ROM/WRAM sont
+  DSP-2/3/4, ST010/ST011, S-RTC) ; les pointeurs hôtes vers la ROM/WRAM sont
   exclus puis restaurés.
 - **Domaines DSY4** : les domaines de référence `wram`, `vram`, `aram`,
   `oam`, `cgram`, `scpu_regs`, `smp_regs`, `ppu_regs`, `dsp_regs`,
   `dma_regs`, `apu_in`, `apu_out`, `sram` (si présente), `vcounter`,
   `billed` ; l'état runtime complet `scpu_state`, `smp_state`, `dsp_state`
   (dont le ring audio), `ppu_state`, `dma_state`, `io_state` (dont `pal` et
-  `spc_rtc_at`) et `mapper_state` (tous les drapeaux attachés, `sram_bytes`,
+  `rtc_at`) et `mapper_state` (tous les drapeaux attachés, `sram_bytes`,
   `sram_dirty`) ; les domaines par puce attachée `dsp1`, `fx`, `fx_ram`,
   `sa1_iram`, `sa1_bwram`, `sa1_state`, `sa1_cpu_regs`, `sa1_cpu_state`,
-  `sdd1`, `spc7110`, `spc7110_ram`, `epsonrtc`, `cx4`, `obc1`, `dsp2`,
-  `dsp4`, `st0010`, `srtc`. Le test `snes_machine_dsy4` vérifie la
+  `sdd1`, `spc7110`, `spc7110_ram`, `epsonrtc`, `cx4`, `obc1`, `upd`,
+  `upd_ram`, `srtc`. Le test `snes_machine_dsy4` vérifie la
   déclaration pour chaque famille.
 - **Registres typés** (`snes_regs` dans `src/mach/snes_machine.c`) : I/O
   standard, SA-1 (`$2200–$230F`), SuperFX (`$3000–$32FF`), S-DD1
@@ -272,11 +270,11 @@ par `deepeel` (`save`/`load` copient la machine, pointeurs hôtes exclus).
 ## Travail restant (priorités)
 
 1. **Validation sur ROMs réelles** : aucune ROM locale pour SPC7110/RTC,
-   CX4, OBC1, S-RTC, DSP-2/4, ST010/ST011 ; les tests sont synthétiques. Une
+   CX4, OBC1, S-RTC, DSP-2/3/4, ST010/ST011, ni firmware NEC ; les tests sont synthétiques. Une
    comparaison avec la référence (Snes9x/bsnes/lsnes) reste à faire puce par
    puce avant de conclure.
-2. **DSP-3 et ST018** : implémenter leurs protocoles/mémoire ou les déclarer
-   durablement non émulés.
+2. **ST018** : processeur ARM à implémenter, ou à déclarer durablement non
+   émulé.
 3. **BS-X / Sufami Turbo** : formats de cartouche particuliers, à décider
    comme extensions distinctes plutôt que simples chipsets.
 4. **SA-1, SPC700 et GSU** : ils restent interprétés ; seul le S-CPU 65C816

@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stddef.h>
 
+#include "../core/coverage.h"
 #include "../core/dpmachine.h"
 #include "../explore/core.h"
 #include "../cpu/v30mz/v30mz.h"
@@ -113,12 +114,22 @@ static int ws_cut_sp(DpMachine *m) {
 // shared DP_DEST_* knowledge: the sprite table window (the OAM copy), the
 // colour palette page and the tile data page
 static uint8_t ws_data_dest(DpMachine *m, uint32_t a) {
-    DpWs *d = ws_of(m);
+    const DpWs *d = ws_of(m);
+    const int color = (d->ws.video_mode & 0x80) != 0;
     a &= 0xFFFFFu;
-    if (a >= 0xFE00u && a < 0xFF00u) return DP_DEST_CRAM;      // the colour palette page
-    if (a < 0x4000u) return DP_DEST_VRAM;                      // the character/tile page
-    unsigned sprite_base = (d->ws.display[4] & (d->ws.video_mode ? 63 : 31)) << 9;
-    if (a >= sprite_base && a < sprite_base + 512u) return DP_DEST_OAM;
+    if (a >= 0x10000u) return DP_DEST_NONE;
+    if (color && a >= 0xFE00u) return DP_DEST_CRAM;
+    const unsigned sprites = (d->ws.display[4] & (color ? 63u : 31u)) << 9;
+    if (a - sprites < 512u) return DP_DEST_OAM;
+    if (a - ((unsigned)d->ws.audio.io[0x0f] << 6) < 64u) return DP_DEST_SAMPLE;   // the four waveforms
+    const unsigned maps = d->ws.display[7], bits = color ? 15u : 7u;
+    if (a - ((maps & bits) << 11) < 2048u || a - ((maps >> 4 & bits) << 11) < 2048u) return DP_DEST_VRAM;
+    return a >= 0x2000u && a < (color ? 0xC000u : 0x4000u) ? DP_DEST_VRAM : DP_DEST_NONE;   // the tiles
+}
+static uint8_t ws_port_dest(DpMachine *m, uint32_t port) {
+    if (port >= 0x1Cu && port < 0x40u) return DP_DEST_CRAM;    // the shades and the mono palettes
+    if (port == 0x89u && (ws_of(m)->ws.audio.io[0x10] & 0x20)) return DP_DEST_SAMPLE;   // channel 2 plays its volume register
+    if (port >= 0x80u && port <= 0x8Eu) return DP_DEST_MUSIC;
     return DP_DEST_NONE;
 }
 
@@ -292,6 +303,7 @@ DpMachine *dp_machine_ws(void) {
     m->cut_pc = ws_cut_pc;
     m->cut_sp = ws_cut_sp;
     m->data_dest = ws_data_dest;
+    m->port_dest = ws_port_dest;
     m->state_hash = ws_state_hash;
     m->ctx_reg_hash = ws_ctx_reg_hash;
     m->frame = ws_wrap_frame;

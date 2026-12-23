@@ -67,6 +67,7 @@ void dp_mdmach_dump_video(const DpMdMach *m, const char *path);
 int dp_mdmach_vdp_pending(const DpMdMach *m);
 uint16_t dp_mdmach_vdp_first(const DpMdMach *m);
 uint8_t dp_mdmach_vdp_code(const DpMdMach *m);
+int dp_mdmach_ym_dac(const DpMdMach *m, unsigned part);   // 1: the YM2612 data port writes the DAC
 int dp_mdmach_rom_visible(const DpMdMach *m, uint32_t addr);
 /* Stops the current run after the instruction in progress (fault HALT). */
 void dp_mdmach_halt(DpMdMach *m);

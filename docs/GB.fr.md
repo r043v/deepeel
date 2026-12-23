@@ -391,8 +391,9 @@ nouvelles classes de carte `data-musique` / `data-sample` / `data-palette` / `da
 avec leurs couleurs — **le type de donnée remonte enfin dans le PNG**, mutualisé sur
 toutes les plateformes (preuve, observation de l'outil : Zelda Link's Awakening France,
 noyau 400 k pas — 641 octets de données musicales teintés dans la carte). Les distinctions
-qui demandent l'état interne d'un composant non exposé (CRAM vs VRAM du VDP Sega/MD) sont
-documentées comme VRAM, pas devinées ; le modèle GB fin (`DP_DF_*`) reste en place et
+qui demandent l'état interne d'un composant non exposé (CRAM vs VRAM du VDP Sega 8 bits) sont
+documentées comme VRAM, pas devinées ; depuis 0.611.0 la donnée est aussi suivie à travers la RAM et la
+carte compte huit types (`docs/COUVERTURE.fr.md` §4.2) ; le modèle GB fin (`DP_DF_*`) reste en place et
 projette sur ces mêmes destinations.
 
 0.345.0 : le **typage DP_DEST_* est câblé dans les moteurs legacy** — dernier item de la

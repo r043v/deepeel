@@ -8,6 +8,7 @@
 
 #include "../core/desync.h"
 #include "../core/domain_map.h"
+#include "../core/coverage.h"
 #include "../core/dpmachine.h"
 #include "ws.h"
 #include "dos_le.h"
@@ -686,6 +687,17 @@ static int dos_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h
     return 1;
 }
 
+// the VGA window and its DAC, the FM chip of the sound cards and the speaker
+static uint8_t dos_data_dest(DpMachine *m, uint32_t a) {
+    (void)m;
+    return a >= 0xA0000u && a < 0xC0000u ? DP_DEST_VRAM : DP_DEST_NONE;
+}
+static uint8_t dos_port_dest(DpMachine *m, uint32_t port) {
+    (void)m;
+    if (port == 0x3C9u) return DP_DEST_CRAM;
+    if ((port >= 0x388u && port <= 0x38Bu) || port == 0x42u) return DP_DEST_MUSIC;
+    return DP_DEST_NONE;
+}
 static void dos_close(DpMachine *m) { dp_dm_free(m->dmap); free(m->impl); free(m); }
 static DpMachine *dos_clone(DpMachine *m, unsigned worker) {
     Dos *d = m->impl;
@@ -828,6 +840,8 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
     m->run = hle ? dos_hle_run : dos_run;
     m->invert_condition = hle ? NULL : dos_alternate;
     m->observe = dos_observe;
+    m->data_dest = dos_data_dest;
+    m->port_dest = dos_port_dest;
     if (!hle) m->dmap = dos_declare(d);
     m->clone = dos_clone;
     m->render = dos_render;

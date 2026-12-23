@@ -137,6 +137,8 @@ uint64_t dp_pce_vram_hash(void);
 uint8_t *dp_pce_vram_bytes(void);   // the whole VRAM, word units, little-endian on the host (frame dumps)
 uint8_t *dp_pce_wram(void);     // the 8 KiB work RAM (page $F8)
 uint8_t dp_pce_mpr(unsigned i);
+// DP_DEST_* of a write to the VDC data port now (DP_DEST_NONE: another register than VRAM is selected)
+unsigned dp_pce_vram_dest(void);
 void dp_pce_reset(void);
 // fast frames: the native interpreter runs to the frame's end; the trace
 // callback sees every instruction (pc, opcode) and every interrupt entry

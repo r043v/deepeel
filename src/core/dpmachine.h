@@ -277,7 +277,9 @@ typedef struct DpObservers {
     uint32_t (*mode)(void *user);
     void (*on_rom)(void *user, uint32_t index, unsigned access);
 } DpObservers;
-enum { DP_ROM_READ, DP_ROM_FETCH, DP_ROM_VRAM, DP_ROM_OPCODE };
+enum { DP_ROM_READ, DP_ROM_FETCH, DP_ROM_VRAM, DP_ROM_OPCODE,
+       DP_ROM_SAMPLE,   // read by the sample player itself
+       DP_ROM_SOUND };  // data read by the sound CPU
 enum { DP_COPY_DMA = 1, DP_COPY_GB_VRAM = 2, DP_COPY_GB_OAM = 3, DP_COPY_CRAM = 0xf00000, DP_COPY_SAMPLE };
 
 // a component of the incoming state a section's behaviour may depend on
@@ -444,6 +446,11 @@ struct DpMachine {
     // palette, sound registers...).  0 = untyped.  The kernel records the
     // destination of the data each ROM byte fed; NULL: no typing here.
     uint8_t (*data_dest)(struct DpMachine *, uint32_t addr);
+    // Optional: the same for a write to an I/O port, on the machines whose video and sound chips sit behind ports
+    uint8_t (*port_dest)(struct DpMachine *, uint32_t port);
+    // Optional: the same knowledge for a hardware copy, from the channel number the machine hands to on_copy, asked
+    // while that copy is being reported.  NULL: the common DP_COPY_* channels only
+    uint8_t (*copy_dest)(struct DpMachine *, unsigned channel);
     // writes one byte through the machine's memory map, unobserved (NULL: unsupported);
     // the entry point of the RAM-seeding techniques (docs/PLAN-MUTUALISATION.fr.md, step 3)
     void (*poke)(struct DpMachine *, uint32_t addr, uint8_t value);

@@ -413,6 +413,11 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         w->cobs = (CopyObs){ .m = wm, .r = &w->loc, .last_rom = -1, .fed = sh.fed, .age = 99, .run_lo = -1, .run_hi = -1, .no_decompress = cfg->no_decompress };
         w->cobs.fedsrc = sh.fedsrc; w->cobs.fedprod = sh.fedprod;
         w->cobs.ramread = sh.ramread;
+        if ((w->cobs.org = calloc(1, sizeof *w->cobs.org))) {   // the pages of the table are touched only where the game writes
+            OriginTrack *t = w->cobs.org;
+            t->cells = rsize(wm); t->image = cfg->rom_image; t->image_size = cfg->rom_image_size;
+            if (!(t->cell = calloc(t->cells, sizeof *t->cell))) t->cells = 0;
+        }
         w->cobs.ctx_epoch = &sh.ctx_epoch;   // A2: the shared cell-context epoch
         started++;
     }
@@ -881,13 +886,14 @@ cleanup:
     if (!cfg->no_infer || !cfg->no_spec) core_phase(cfg, "static", sh.rnd_done, sh.qn);
     if (!cfg->no_closure && out->flags && cfg->rom_image && m->isa) static_proof(out, m, cfg);
     if (!cfg->no_infer && out->flags && cfg->rom_image && m->isa) infer_static(out, m, cfg);
+    type_streams(out);
     if (cfg->rom_known && out->flags) {   // the format of the file a byte belongs to beats a guess, never an observation
         if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
         const uint8_t any = DP_CORE_NATURAL | DP_CORE_FORCED | DP_CORE_COPIED | DP_CORE_COMPRESSED | DP_CORE_DATA | DP_CORE_STATIC;
         for (size_t i = 0; i < rom_size && i < cfg->rom_image_size; i++) {
             if (!cfg->rom_known[i]) continue;
             if (out->inferred && !(out->flags[i] & any)) out->inferred[i] = cfg->rom_known[i];
-            else if (cfg->rom_known[i] == DP_MAP_DATA_SAMPLE && !out->dest[i]) out->dest[i] = DP_DEST_SAMPLE;
+            else if (!out->dest[i]) out->dest[i] = dp_map_class_dest(cfg->rom_known[i]);
         }
     }
     if (!cfg->no_spec && m->bank_shift == 14 && m->isa && out->flags) speculative_gaps(out, m->isa, cfg, m, 0x4000u);
@@ -924,6 +930,7 @@ cleanup:
         out->closure_reg_indirect += l->closure_reg_indirect; out->closure_reg_indirect_sat += l->closure_reg_indirect_sat; out->closure_reg_miss += l->closure_reg_miss;
         out->closure_reg_stackrets += l->closure_reg_stackrets;
         free(l->jp_seen); l->jp_seen = NULL; free(ws[i].visits); free(ws[i].wsnap); free(ws[i].loadscratch); free(ws[i].winmemo); free(ws[i].capped); free(ws[i].stamp); free(ws[i].pcache); free(ws[i].ckm_ri); free(ws[i].ckm_ep); free(ws[i].ckm_ck); free(ws[i].ckspent);
+        if (ws[i].cobs.org) { free(ws[i].cobs.org->cell); free(ws[i].cobs.org); }
         if (ws[i].regwalk) { free(ws[i].regwalk->set); free(ws[i].regwalk->site_seeds); free(ws[i].regwalk->ind_vals); free(ws[i].regwalk->provd); free(ws[i].regwalk); }
         if (i && ws[i].m && ws[i].m->close) ws[i].m->close(ws[i].m);
     }
