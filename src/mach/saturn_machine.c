@@ -1181,10 +1181,17 @@ int dp_saturn_boot_cached(DpMachine *m, const char *directory, const char *build
     dp_sha256_hex(r->bios, r->bios_size, identity.bios);
     dp_sha256_hex(r->disc, r->disc_size, identity.disc);
     if (interrupted && interrupted()) { free(cache); return 0; }
-    SaturnToc toc = s->image->toc;
-    if (toc.mode2_bin) dp_sha256_hex(toc.mode2_bin, toc.mode2_size, identity.mode2);
-    toc.mode2_bin = NULL;
-    dp_sha256_hex((const uint8_t *)&toc, sizeof toc, identity.toc);
+    const SaturnToc *toc = &s->image->toc;
+    if (toc->mode2_bin) dp_sha256_hex(toc->mode2_bin, toc->mode2_size, identity.mode2);
+    // Field by field: the structure also holds pointers, which change from one run to the next.
+    struct { SaturnToc toc; uint64_t mode2_size; } table;
+    memset(&table, 0, sizeof table);
+    memcpy(table.toc.track, toc->track, sizeof table.toc.track);
+    table.toc.count = toc->count;
+    table.toc.lead_out = toc->lead_out;
+    table.toc.mode2_index = toc->mode2_index;
+    table.mode2_size = toc->mode2_size;
+    dp_sha256_hex((const uint8_t *)&table, sizeof table, identity.toc);
     dp_sha256_hex((const uint8_t *)&r->state, hardware_bytes(s), identity.initial);
     dp_sha256_hex((const uint8_t *)build_id, strlen(build_id), identity.build);
     char key[65];

@@ -2,6 +2,21 @@
 
 ## Reprise immédiate après effacement du contexte
 
+### Livraison native et son du CD (moteur 031216b, 23 décembre 2026)
+
+Guide complet : `targets/saturn/LIVRAISON.fr.md` du moteur. Observations de l'outil sur NiGHTS.
+
+- **Trois formes**, cible CMake `delivery` d'un projet exporté : `-DSATURN_DELIVERY=single` (un seul exécutable, défaut),
+  `pack` (exécutable + disque compressé), `disc` (exécutable + disque d'origine).
+- **Tailles** : disque d'origine ≈ 540 Mo ; pack Opus 169 Mo ; pack sans perte 396 Mo ; exécutable unique 183 Mo.
+- **Vérifié** : les trois formes, et le projet construit par `m0boy.build` sans CMake, finissent 8 000 trames du film
+  dans le même état que le CUE d'origine. Le pack sans perte redonne les 21 pistes à l'octet près.
+- **Les pistes audio du CD sont maintenant jouées** : elles ne l'étaient pas du tout. Le son du CD entre par les slots
+  16 et 17 du SCSP ; le pas du DSP l'effaçait aussi avant le mixage. Test : `saturn_pack`, exact à l'échantillon.
+  Pas encore écouté dans NiGHTS, ni vérifié que le pilote son HLE règle bien le volume du CD.
+- **`m0boy.build` corrigé** : libchdr, zstd, Opus, shaders VDP1 et 68000 du son natif y manquaient.
+- **Reste** : l'exécutable unique a encore besoin des bibliothèques SDL2, Vulkan et Opus du système.
+
 ### Code du disque entier, découverte, fil VDP1, affichage (moteur e27ed48)
 
 **23 décembre 2026.** Observations de l'outil, film entier, allure 110.
@@ -15,7 +30,7 @@
   `SATURN_PORT_MISS=chemin` le déplace, une valeur vide le coupe. Il se redonne tel quel au recompilateur.
   Limite : le code du BIOS hors de la RAM de travail n'y figure pas.
 - **`m0recomp`** exporte directement le projet du port ; `-DSATURN_FAITHFUL=ON` revient à l'ancienne méthode. Projet
-  exporté : aucun fichier généré différent, même état après 1 500 trames. Construction par `m0boy.build` **non essayée**.
+  exporté : aucun fichier généré différent, même état après 1 500 trames. `m0boy.build` : voir la livraison ci-dessus.
 - **VDP1 sur un second fil** en fenêtre (`SATURN_VDP1_THREAD`) : 8,1 → 6,7 s sur 3 000 trames, états finaux identiques.
   Coupé pendant l'adaptation d'un film (`SATURN_TICK_PADS`), dont les essais sont des `fork()`.
   Film entier avec et sans fil : pas encore comparé.
@@ -77,7 +92,7 @@ du moteur. Mesure : `gpu.sh 8000 0 1` (dossier `port`), build sans LTO ni PGO, 8
 | VDP1 | Vitesse libre | Cycles CPU | GPU par lot |
 |---|---|---|---|
 | fil CPU (`0`, défaut) | 457 trames/s | 71,3 G | – |
-| fil + GPU (`1`) | 400 trames/s | 54,8 G (−23 %) | 1,1 ms |
+| fil + GPU (`1`) | 400 trames/s | 54,8 G (−23 %) | 1,5 ms |
 
 - États finaux identiques octet pour octet entre les deux.
 - Le défaut reste le CPU : sans limiteur, la fenêtre attend le GPU intégré avant de composer l'image suivante.
