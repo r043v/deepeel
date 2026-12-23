@@ -2,12 +2,33 @@
 
 ## Reprise immédiate après effacement du contexte
 
+**23 décembre 2026, matin, moteur fc4c438 — le film TAS 3810M est suivi en entier par le port natif.**
+Observations de l'outil ; référence Saturnus 2.2.1, 69 997 trames ; port HLE, allure 110.
+
+- **Résultat** : la dernière manette de la référence est donnée à la trame 69 695 du port. Le joueur reste à moins
+  de 9 pixels de la référence sur les 1 000 dernières trames, souvent à 0,00. Des pertes brèves (10 à 40 trames)
+  subsistent aux chargements, sans suite. Ce n'est pas une identité trame à trame avec Saturnus.
+- **Film adapté** : `port/tas/3810M-port-hle.pads` (69 696 trames, attentes comprises). Rejoué seul, sans essais ni
+  référence, il redonne la même RAM de travail et la même page d'état sur les 69 695 trames. Il n'est valable qu'avec
+  **la même allure (110), en HLE, sans `SATURN_PORT_BUS`** ; un changement de cadence du moteur oblige à le refaire.
+- **Le voir** : `port/tas.sh` (vitesse libre) ou `port/tas.sh 60` (cadence d'origine).
+- **Dernière cause** : le temps du jeu `060ffc0e` a 16 bits et repasse à zéro vers la trame 69 045 du port. Le suivi
+  le déroule maintenant sur 32 bits (`ticks_unwrap`).
+- **Vitesse** : rejeu entier en 291 s, soit ≈ 240 trames/s et 42,6 M instructions hôte par trame (sans affichage,
+  tests lancés en même temps).
+- **Refaire le film** : `BIN=… SATURN_PORT_PACE=110 MODES=hle ./play4.sh 70500 $PWD/out/full.tick NOM` (≈ 20 min), puis
+  prendre les octets 12 à 19 de chaque enregistrement de 2 324 octets.
+- **Reste** : l'allure 120 perd le film dans la seconde moitié (cause non cherchée) ; le vrai BIOS n'est pas
+  rejoué sur le film entier ; le son n'est pas vérifié à l'écoute. Puis optimisation (son, 68000, LTO + PGO).
+
+### Troisième boss (8c974cb)
+
 **23 décembre 2026, matin, moteur 8c974cb — le troisième boss passe, en copie exacte.**
 Observations de l'outil ; référence Saturnus 2.2.1, port HLE, allures 110, 115 et 120.
 
 - **Résultat** : du chrono `1c1c` (réf. 28096) à `199b` (mort du boss), position du joueur, caméra et état `+38`
   sont égaux à la référence (écart 0,00) sur les trames comparées à temps de jeu égal, sauf l'instant de capture
-  (une trame d'un tour contre l'autre). La scène suivante est suivie. Rejeu du film entier : voir plus bas.
+  (une trame d'un tour contre l'autre). La scène suivante est suivie. Film entier : voir ci-dessus.
 - **Cause** : le tour qui met la scène en place dure deux trames en référence, donc compte 2 pas de gravité ; il
   en durait une ici. Le joueur entrait à `3804` au lieu de `5404` (0,1 pixel par tour), et 340 trames plus tard
   un contact limite (35,12 contre 35,25 pixels) tombait un tour trop tard.
