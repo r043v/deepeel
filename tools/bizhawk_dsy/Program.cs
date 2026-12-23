@@ -84,6 +84,13 @@ internal sealed class SatDisc : IDiscAsset
 	{
 		private static readonly string[] Words = { "Up", "Down", "Left", "Right", "B", "A", "Select", "Start" };
 
+		// Saturn movies pin their boot state in SyncSettings.json (ExpansionCart, Port1/Port2,
+		// Region, Language, InitialTime, UseRealTime).  Saturnus is a generic Nyma core now, so
+		// leaving these empty boots the US BIOS with the host clock and a digital pad: no Saturn
+		// TAS can follow that.  masks.bin carries the same start points (see
+		// dp_bizhawk_write_saturn_masks).
+		private static NymaCore.NymaSyncSettings _satSync;
+
 		// domain name -> DSY1 block name; anything not listed is not written (ROM, System Bus, CartRAM...)
 		private static readonly Dictionary<string, string> Blocks = new()
 		{
@@ -153,7 +160,8 @@ internal sealed class SatDisc : IDiscAsset
 					return new Saturnus(new CoreLoadParameters<NymaCore.NymaSettings, NymaCore.NymaSyncSettings>
 					{
 						Comm = coreComm, DeterministicEmulationRequested = true, Game = GameInfo.NullInstance,
-						Discs = { new SatDisc(Environment.GetEnvironmentVariable("BIZHAWK_SAT_DISC")) }, Settings = new(), SyncSettings = new(),
+						Discs = { new SatDisc(Environment.GetEnvironmentVariable("BIZHAWK_SAT_DISC")) }, Settings = new(),
+						SyncSettings = _satSync ?? new NymaCore.NymaSyncSettings(),
 					});
 				case "ws":   // Cygne (Mednafen WonderSwan, BizSwan native): the core TASVideos WonderSwan movies were recorded on
 					return new BizHawk.Emulation.Cores.WonderSwan.WonderSwan(rom, true, new(), new());
@@ -171,18 +179,73 @@ internal sealed class SatDisc : IDiscAsset
 			var rom = args[0] == "sat" ? new byte[0] : File.ReadAllBytes(args[1]);   // sat: the disc is opened by path
 			if (args[0] == "sat") Environment.SetEnvironmentVariable("BIZHAWK_SAT_DISC", args[1]);
 			var masks = File.ReadAllBytes(args[2]);
-			// Full Saturn pad masks use the libretro button bits emitted by saturn_bkm.py.
-			bool satMask16 = system == "sat" && Environment.GetEnvironmentVariable("BIZHAWK_SAT_MASK16") == "1";
-			int maskWidth = satMask16 ? 2 : 1;
-			if (masks.Length % maskWidth != 0) throw new InvalidDataException("incomplete pad 1 mask");
-			int ReadMask(byte[] data, int frame) => frame < 0 || frame >= data.Length / maskWidth ? 0
-				: satMask16 ? data[2 * frame] | (data[2 * frame + 1] << 8) : data[frame];
+			// "SAT1" header from dp_bizhawk_write_saturn_masks: the movie's boot state travels with its
+			// inputs.  mode 1 is the 3D pad (6 bytes/frame: buttons, X, Y, L, R); mode 0 keeps the
+			// libretro-like 2-byte digital pad.
+			bool satHeader = system == "sat" && masks.Length >= 12 && masks[0] == 'S' && masks[1] == 'A' && masks[2] == 'T' && masks[3] == '1';
+			int satMode = satHeader ? masks[4] : 0, satLang = satHeader ? masks[5] : 0;
+			bool sat3d = satHeader && satMode == 1;
+			bool satRtcValid = satHeader && (masks[6] & 1) != 0 && masks.Length >= 12;
+			uint satRtc = satRtcValid ? BitConverter.ToUInt32(masks, 8) : 0;
+			int masksOff = satHeader ? 12 : 0;
+			bool satMask16 = satHeader ? satMode == 0 : system == "sat" && Environment.GetEnvironmentVariable("BIZHAWK_SAT_MASK16") == "1";
+			int maskWidth = sat3d ? 6 : satMask16 ? 2 : 1;
+			int padFrames = (masks.Length - masksOff) / maskWidth;
+			int ReadMask(byte[] data, int frame)
+			{
+				int off = masksOff + frame * maskWidth;
+				if (frame < 0 || off < 0 || off + maskWidth > data.Length) return 0;
+				return sat3d || satMask16 ? data[off] | (data[off + 1] << 8) : data[off];
+			}
+			byte AxisByte(int frame, int i) { int off = masksOff + frame * maskWidth + i; return frame < 0 || off >= masks.Length ? (byte)128 : masks[off]; }
 			// BIZHAWK_INPUT_DELAY=k: the movie starts k frames late (idle input), for a core whose boot is slower than the one that
 			// recorded the movie; the published frame number stays the movie frame (f + 1 - k), so the tiles remain comparable
 			int dl = int.TryParse(Environment.GetEnvironmentVariable("BIZHAWK_INPUT_DELAY"), out var dlv) && dlv > 0 ? dlv : 0;
-			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), masks.Length / maskWidth) : masks.Length / maskWidth) + dl;
+			int frames = (args.Length > 4 ? Math.Min(int.Parse(args[4]), padFrames) : padFrames) + dl;
+			if (system == "sat")   // the movie's SyncSettings.json start points, as Saturnus 2.2.1 applied them
+			{
+				_satSync = new NymaCore.NymaSyncSettings();
+				_satSync.MednafenValues["ss.smpc.autortc"] = "0";       // InitialTime + UseRealTime=false
+				_satSync.MednafenValues["ss.region_autodetect"] = "1";
+				_satSync.MednafenValues["ss.region_default"] = "na";    // SyncSettings Region 1
+				_satSync.PortDevices[0] = sat3d ? "3dpad" : "gamepad";  // SyncSettings Port1 = 2
+				_satSync.PortDevices[1] = "gamepad";                    // SyncSettings Port2 = 1
+			}
 			using var fe = new DummyFrontend((efp, config, coreComm) => (Make(args[0], rom, coreComm, efp), 0));
 			var def = fe.Core.ControllerDefinition;
+			if (system == "sat" && Environment.GetEnvironmentVariable("BIZHAWK_SAT_DEBUG") == "1")
+			{
+				Console.Error.WriteLine("sat buttons: " + string.Join(" | ", def.BoolButtons));
+				Console.Error.WriteLine("sat axes: " + string.Join(" | ", def.Axes.Keys));
+			}
+			if (system == "sat" && satRtcValid)   // SyncSettings InitialTime / Language, as Saturnus 2.2.1 SetRtc did
+			{
+				try
+				{
+					if (fe.Core is ISaveRam sram)
+					{
+						var blob = sram.CloneSaveRam(false);
+						int tail = blob.Length - (1 + 7 + 4);   // valid, RTC raw, SaveMem
+						if (tail >= 0)
+						{
+							Func<int, byte> bcd = v => (byte)((v / 10) << 4 | v % 10);
+							var dt = DateTimeOffset.FromUnixTimeSeconds(satRtc).UtcDateTime;
+							blob[tail] = 1;
+							blob[tail + 1] = bcd(19 + (dt.Year - 1900) / 100);
+							blob[tail + 2] = bcd((dt.Year - 1900) % 100);
+							blob[tail + 3] = (byte)(((int)dt.DayOfWeek << 4) | dt.Month);
+							blob[tail + 4] = bcd(dt.Day);
+							blob[tail + 5] = bcd(dt.Hour);
+							blob[tail + 6] = bcd(dt.Minute);
+							blob[tail + 7] = bcd(dt.Second);
+							blob[tail + 11] = (byte)((blob[tail + 11] & 0xF0) | (satLang & 0x0F));
+							sram.StoreSaveRam(blob);
+							Console.Error.WriteLine("sat rtc: " + dt.ToString("yyyy-MM-dd HH:mm:ss") + " language " + satLang);
+						}
+					}
+				}
+				catch (Exception e) { Console.Error.WriteLine("sat rtc: " + e.Message); }
+			}
 			var pre = args[0] == "ngp" || args[0] == "gb" || args[0] == "gbc" || args[0] == "gbhawk" || args[0] == "gbbios" ? "" : "P1 ";   // NGP and Gambatte: no port prefix   // NGP: the NeoPop controller has no port prefix
 			string[] satButtons = { "A", "X", null, "Start", "Up", "Down", "Left", "Right", "B", "Y", "Z", "C", "L", "R" };
 			string[] NamesFor(string prefix)
@@ -205,6 +268,18 @@ internal sealed class SatDisc : IDiscAsset
 			if (names2 != null) Console.Error.WriteLine("pad 2: " + string.Join(", ", names2.Where(n => n != null)));
 			Console.Error.WriteLine("buttons: " + string.Join(", ", names.Select((n, i) => (labels[i] ?? "-") + "=" + (n ?? "-"))));
 			var controller = new SimpleController(def);
+			// 3D-pad movies: the kernel's DpSaturnPad buttons follow the shared BK2 layout
+			// (Up, Down, Left, Right, Start, A, B, C, X, Y, Z), not the non-BK2 one that
+			// places X/Y/Z first; the stick and shoulders are axes in Saturnus, not buttons.
+			string Sat3d(string n) => def.BoolButtons.FirstOrDefault(b => b == "P1 " + n);
+			var names3d = new[] { "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "Start", "A", "B", "C", "X", "Y", "Z" }.Select(Sat3d).ToArray();
+			string satAxH = def.Axes.Keys.FirstOrDefault(k => k == "P1 Analog Left / Right");
+			string satAxV = def.Axes.Keys.FirstOrDefault(k => k == "P1 Analog Up / Down");
+			string satAxL = def.Axes.Keys.FirstOrDefault(k => k == "P1 L");
+			string satAxR = def.Axes.Keys.FirstOrDefault(k => k == "P1 R");
+			string satModeAnalog = def.BoolButtons.FirstOrDefault(b => b.StartsWith("P1 Mode: Set Analog"));
+			if (sat3d && Environment.GetEnvironmentVariable("BIZHAWK_SAT_DEBUG") == "1")
+				Console.Error.WriteLine("sat 3d: " + string.Join(", ", names3d.Select((n, i) => i + "=" + (n ?? "-"))) + " axes " + satAxH + " / " + satAxV + " / " + satAxL + " / " + satAxR);
 			var domains = fe.CoreAsMemDomains;
 			if (system == "sat" && Environment.GetEnvironmentVariable("DEEPEEL_SAT_CDLOG_SECTOR_COUNT") != null)
 			{
@@ -336,10 +411,24 @@ internal sealed class SatDisc : IDiscAsset
 				curF = f + 1; if (addPad != null && curF == ptLo - 1) { addPad(); addPad = null; }
 				int mask1 = ReadMask(masks, f - dl);
 				int mask2 = masks2 == null ? 0 : ReadMask(masks2, f - dl);
-				for (int i = 0; i < names.Length; i++)
+				if (sat3d)
 				{
-					if (names[i] != null) controller[names[i]] = (mask1 & (1 << i)) != 0;
-					if (names2 != null && names2[i] != null) controller[names2[i]] = (mask2 & (1 << i)) != 0;
+					for (int i = 0; i < names3d.Length; i++)
+						if (names3d[i] != null) controller[names3d[i]] = (mask1 & (1 << i)) != 0;
+					// the old Saturnus wire bytes are 0..255; Saturnus 2.x axes are 0..65535 with 8000h neutral
+					if (satAxH != null) controller.AcceptNewAxis(satAxH, AxisByte(f - dl, 2) * 257);
+					if (satAxV != null) controller.AcceptNewAxis(satAxV, AxisByte(f - dl, 3) * 257);
+					if (satAxL != null) controller.AcceptNewAxis(satAxL, AxisByte(f - dl, 4) * 257);
+					if (satAxR != null) controller.AcceptNewAxis(satAxR, AxisByte(f - dl, 5) * 257);
+					if (satModeAnalog != null) controller[satModeAnalog] = true;   // the TAS's 3D pad runs in analog mode
+				}
+				else
+				{
+					for (int i = 0; i < names.Length; i++)
+					{
+						if (names[i] != null) controller[names[i]] = (mask1 & (1 << i)) != 0;
+						if (names2 != null && names2[i] != null) controller[names2[i]] = (mask2 & (1 << i)) != 0;
+					}
 				}
 				if (feed != null && syncFeed) while (f + 1 > dl && feed.ReadUInt32(28) + 2 < (uint)(f + 1 - dl)) Thread.Yield();   // two frames of slack: the lockstep ping-pong with 1 ms sleeps capped the pair near 7 frames/s   // replay sync: frame f+1 only once deepeel has published it
 				var tf = DateTime.UtcNow;

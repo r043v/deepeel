@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 sys.path.insert(0, str(Path(__file__).parent))
-import dsy3
+import dsy4
 
 
 def record(frame, *blocks):
@@ -31,7 +31,7 @@ def main(executable):
             "wrong_size": first + record(2, ("wram", b"defg")),
             "missing": first + record(2, ("vram", b"def")),
             "extra": first + record(2, ("wram", b"def"), ("vram", b"g")),
-            "truncated": first + second[:-1],
+            "truncated": first + second,   # cut after the wrap, below
             "shifted": first + record(3, ("wram", b"def")),
             "short": first,
             "duplicate": first + record(2, ("wram", b"def"), ("wram", b"def")),
@@ -39,11 +39,12 @@ def main(executable):
             "no_domains": first + record(2),
         }
         for name, data in fixtures.items():
-            (root / name).write_bytes(b"DSY2" + data)
+            capture = dsy4.wrap(b"DSY2" + data)
+            (root / name).write_bytes(capture[:-1] if name == "truncated" else capture)
         # the comparator names the first differing event of an "events" block
         ev = lambda clock, kind, pc: struct.pack("<IIII", clock, kind, pc, 0)
-        (root / "ev_a").write_bytes(b"DSY1" + record(1, ("events", ev(5, 1, 0x100))))
-        (root / "ev_b").write_bytes(b"DSY1" + record(1, ("events", ev(5, 4, 0x104))))
+        (root / "ev_a").write_bytes(dsy4.wrap(b"DSY1" + record(1, ("events", ev(5, 1, 0x100)))))
+        (root / "ev_b").write_bytes(dsy4.wrap(b"DSY1" + record(1, ("events", ev(5, 4, 0x104)))))
         out = subprocess.run([executable, "desync", str(root / "ev_a"), str(root / "ev_b")], text=True, capture_output=True).stdout
         assert "event #0 A: irq" in out and "event #0 B: reg" in out, out
 
@@ -68,11 +69,11 @@ def main(executable):
         third, fourth = record(3, ("wram", b"ghi")), record(4, ("wram", b"jkl"))
         base4 = first + second + third + fourth
         multi = record(1, ("wram", b"abc"), ("vram", b"xy"))
-        (root / "mbase").write_bytes(b"DSY2" + multi + record(2, ("wram", b"def"), ("vram", b"xy")))
-        (root / "mdiff").write_bytes(b"DSY2" + multi + record(2, ("wram", b"dXZ"), ("vram", b"xQ")))
-        (root / "b4").write_bytes(b"DSY2" + base4)
-        (root / "sustained").write_bytes(b"DSY2" + first + record(2, ("wram", b"d!f")) + record(3, ("wram", b"g!i")) + record(4, ("wram", b"j!l")))
-        (root / "transient").write_bytes(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + fourth)
+        (root / "mbase").write_bytes(dsy4.wrap(b"DSY2" + multi + record(2, ("wram", b"def"), ("vram", b"xy"))))
+        (root / "mdiff").write_bytes(dsy4.wrap(b"DSY2" + multi + record(2, ("wram", b"dXZ"), ("vram", b"xQ"))))
+        (root / "b4").write_bytes(dsy4.wrap(b"DSY2" + base4))
+        (root / "sustained").write_bytes(dsy4.wrap(b"DSY2" + first + record(2, ("wram", b"d!f")) + record(3, ("wram", b"g!i")) + record(4, ("wram", b"j!l"))))
+        (root / "transient").write_bytes(dsy4.wrap(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + fourth))
 
         def run(base, other, *extra):
             result = subprocess.run([executable, "desync", "inspect", "--json", *extra, root / base, root / other],
@@ -87,8 +88,8 @@ def main(executable):
         healed = run("b4", "transient", "--sustain", "3")
         assert healed["persistence"] == "transient" and healed["healed_frame"] == 3, healed
         assert "sustained_frame" not in healed, healed   # never differs again
-        (root / "late").write_bytes(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + record(4, ("wram", b"j!l")) + record(5, ("wram", b"m!o")) + record(6, ("wram", b"p!r")))
-        (root / "b6").write_bytes(b"DSY2" + first + second + third + fourth + record(5, ("wram", b"mno")) + record(6, ("wram", b"pqr")))
+        (root / "late").write_bytes(dsy4.wrap(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + record(4, ("wram", b"j!l")) + record(5, ("wram", b"m!o")) + record(6, ("wram", b"p!r"))))
+        (root / "b6").write_bytes(dsy4.wrap(b"DSY2" + first + second + third + fourth + record(5, ("wram", b"mno")) + record(6, ("wram", b"pqr"))))
         late = run("b6", "late", "--sustain", "3")
         assert late["persistence"] == "transient" and late["sustained_frame"] == 4 and late["sustained_offset"] == 1, late
         assert "persistence" not in run("b4", "sustained")

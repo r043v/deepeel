@@ -1,6 +1,7 @@
 // Native bsnes v085 (lsnes patchset, "compatibility" profile) replay of an lsnes input log,
-// without lsnes. Reference source for `deepeel desync`: DSY2 state capture plus a timing TSV
-// in the same format as the m0boy side (CPU instructions, bus accesses down to the cycle).
+// without lsnes. Reference source for `deepeel desync`: DRP1 state capture
+// (turned into DSY4 by `deepeel desync ingest`) plus a timing TSV in the same
+// format as the m0boy side (CPU instructions, bus accesses down to the cycle).
 //
 // usage: harness ROM input.txt out.dsy FROM TO [options]
 //   --domains wram,vram,aram,oam,cgram   captured domains (default: all five)
@@ -13,7 +14,8 @@
 //   --save-state N:FILE  serialize the machine after frame N (repeatable)
 //   --load-state N:FILE  resume from a state saved after frame N (the input log is skipped up to N)
 //   --altpoll          cpu.alt_poll_timings
-#include "../../src/core/dsc1.h"
+#include "dsy4/dsc1.h"
+#include "dsy4/drp_out.h"
 #include <snes/snes.hpp>
 #include "ui-libsnes/libsnes.hpp"
 #include <vector>
@@ -24,6 +26,7 @@ namespace SNES {
 extern FILE* dp_trace_fp; extern unsigned dp_trace_frame;
 extern void (*dp_bus_hook)(unsigned addr, unsigned data, bool write);
 }
+extern "C" unsigned long long dp_ref_billed;
 
 static bool g_buttons[12];
 static bool g_video_done;
@@ -86,11 +89,54 @@ again:
     if(SNES::scheduler.exit_reason() == SNES::Scheduler::ExitReason::DebuggerEvent &&
        SNES::debugger.break_event == SNES::Debugger::BreakEvent::BreakpointHit) goto again;
 }
-static void put_domain(FILE* out, const char* name, unsigned id) {
-    uint32_t size = snes_get_memory_size(id);
-    uint8_t* data = snes_get_memory_data(id);
-    uint8_t nl = (uint8_t)strlen(name);
-    fwrite(&nl, 1, 1, out); fwrite(name, 1, nl, out); fwrite(&size, 4, 1, out); fwrite(data, 1, size, out);
+typedef struct { std::string name; unsigned id; } Domain;
+static std::vector<Domain> g_domains;
+
+static void capture_frame(FILE* out, uint32_t frame) {
+    const char* names[16]; const void* data[16]; uint32_t lens[16]; unsigned n = 0;
+    uint8_t scpu[16], smp[7], vc[2], bill[4];
+    for (auto& d : g_domains) {
+        const char* nm = d.name.c_str();
+        const void* ptr = 0; uint32_t len = 0;
+        if (d.id != 0xffffffffu) {
+            len = snes_get_memory_size(d.id); ptr = snes_get_memory_data(d.id);
+        } else if (d.name == "sram") {
+            len = snes_get_memory_size(SNES_MEMORY_CARTRIDGE_RAM);
+            ptr = len ? snes_get_memory_data(SNES_MEMORY_CARTRIDGE_RAM) : 0;
+        } else if (d.name == "scpu_regs") {
+            const auto& r = SNES::cpu.regs;
+            scpu[0] = (uint8_t)(r.pc.w & 0xff); scpu[1] = (uint8_t)(r.pc.w >> 8);
+            scpu[2] = (uint8_t)r.pc.b;
+            scpu[3] = (uint8_t)(r.s.w & 0xff); scpu[4] = (uint8_t)(r.s.w >> 8);
+            scpu[5] = (uint8_t)r.p; scpu[6] = (uint8_t)r.e;
+            scpu[7] = (uint8_t)(r.a.w & 0xff); scpu[8] = (uint8_t)(r.a.w >> 8);
+            scpu[9] = (uint8_t)(r.x.w & 0xff); scpu[10] = (uint8_t)(r.x.w >> 8);
+            scpu[11] = (uint8_t)(r.y.w & 0xff); scpu[12] = (uint8_t)(r.y.w >> 8);
+            scpu[13] = (uint8_t)(r.d.w & 0xff); scpu[14] = (uint8_t)(r.d.w >> 8);
+            scpu[15] = (uint8_t)r.db;
+            ptr = scpu; len = sizeof scpu;
+        } else if (d.name == "dsp_regs") {
+            ptr = SNES::dsp.dp_regs(); len = 128;
+        } else if (d.name == "smp_regs") {
+            const auto& r = SNES::smp.regs;
+            smp[0] = (uint8_t)(r.pc.w & 0xff); smp[1] = (uint8_t)(r.pc.w >> 8);
+            smp[2] = (uint8_t)r.a; smp[3] = (uint8_t)r.x; smp[4] = (uint8_t)r.y;
+            smp[5] = (uint8_t)r.s; smp[6] = (uint8_t)r.p;
+            ptr = smp; len = sizeof smp;
+        } else if (d.name == "vcounter") {
+            unsigned v = SNES::cpu.vcounter();
+            vc[0] = (uint8_t)(v & 0xff); vc[1] = (uint8_t)(v >> 8);
+            ptr = vc; len = sizeof vc;
+        } else if (d.name == "billed") {
+            uint32_t v = (uint32_t)dp_ref_billed;
+            bill[0] = (uint8_t)v; bill[1] = (uint8_t)(v >> 8);
+            bill[2] = (uint8_t)(v >> 16); bill[3] = (uint8_t)(v >> 24);
+            ptr = bill; len = sizeof bill;
+        }
+        if (!ptr || !len) continue;
+        names[n] = nm; data[n] = ptr; lens[n] = len; n++;
+    }
+    drp_frame(out, frame, n, names, data, lens);
 }
 
 int main(int argc, char** argv) {
@@ -98,10 +144,9 @@ int main(int argc, char** argv) {
     unsigned from = atoi(argv[4]), to = atoi(argv[5]);
     g_tsv_from = from; g_tsv_to = to;
     if(const char* so = getenv("DEEPEEL_SCREEN_OUT")) if(*so && (g_scr = fopen(so, "wb"))) { dp_dsc1_magic(g_scr); const char* e = getenv("DEEPEEL_SCREEN_EVERY"); if(e && atoi(e) > 0) g_scr_every = atoi(e); }
-    std::vector<std::pair<std::string, unsigned>> domains;
     std::map<unsigned, std::string> saves; unsigned load_frame = 0; const char* load_file = 0;
     const char* timing = 0; const char* line_trace = 0; bool bus_only = false, altpoll = false;
-    std::string dom = "wram,vram,aram,oam,cgram";
+    std::string dom = "wram,vram,aram,oam,cgram,sram,scpu_regs,smp_regs,dsp_regs,vcounter,billed";
     for(int i = 6; i < argc; i++) {
         std::string a = argv[i];
         auto val = [&]() -> const char* { if(i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); exit(2); } return argv[++i]; };
@@ -127,9 +172,10 @@ int main(int argc, char** argv) {
         size_t e = dom.find(',', p); if(e == std::string::npos) e = dom.size();
         std::string n = dom.substr(p, e - p); p = e + 1;
         unsigned id = n == "wram" ? SNES_MEMORY_WRAM : n == "aram" ? SNES_MEMORY_APURAM : n == "vram" ? SNES_MEMORY_VRAM :
-                      n == "oam" ? SNES_MEMORY_OAM : n == "cgram" ? SNES_MEMORY_CGRAM : 0xffffffffu;
-        if(id == 0xffffffffu) { fprintf(stderr, "unknown domain %s (scpu_regs is not exposed by libsnes)\n", n.c_str()); return 2; }
-        domains.push_back({n, id});
+                      n == "oam" ? SNES_MEMORY_OAM : n == "cgram" ? SNES_MEMORY_CGRAM :
+                      (n == "sram" || n == "scpu_regs" || n == "smp_regs" || n == "dsp_regs" || n == "vcounter" || n == "billed") ? 0xffffffffu : 0xfffffffeu;
+        if(id == 0xfffffffeu) { fprintf(stderr, "unknown domain %s\n", n.c_str()); return 2; }
+        g_domains.push_back({n, id});
     }
     g_cpu_rows = !bus_only;
 
@@ -147,7 +193,7 @@ int main(int argc, char** argv) {
     if(!snes_load_cartridge_normal(0, rom.data(), rom.size())) { fprintf(stderr, "load failed\n"); return 2; }
 
     FILE* out = fopen(argv[3], "wb"); if(!out) { perror(argv[3]); return 2; }
-    fwrite("DSY2", 1, 4, out);
+    drp_head(out);
     FILE* inp = fopen(argv[2], "r"); if(!inp) { perror(argv[2]); return 2; }
     FILE* lfp = line_trace ? fopen(line_trace, "w") : 0;
     if(timing) {
@@ -198,11 +244,7 @@ int main(int argc, char** argv) {
         if(g_scr && frame >= from && frame % g_scr_every == 0 && !g_scr_px.empty()) {   // DSC1 record (src/core/screencmp.h): RGB565
             dp_dsc1_record(g_scr, (uint32_t)frame, g_scr_px.data(), g_scr_w, g_scr_h);
         }
-        if(frame >= from) {
-            uint32_t f = frame; uint16_t cnt = (uint16_t)domains.size();
-            fwrite(&f, 4, 1, out); fwrite(&cnt, 2, 1, out);
-            for(auto& d : domains) put_domain(out, d.first.c_str(), d.second);
-        }
+        if(frame >= from) capture_frame(out, frame);
     }
     if(load_file && !loaded) { fprintf(stderr, "input log ends before frame %u\n", load_frame); return 2; }
     fclose(out); if(g_scr) fclose(g_scr);

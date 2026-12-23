@@ -1,7 +1,7 @@
 /*
    deepeel desync capture harness for the snes9x 1.43 (rr fork) core.
 
-   Replays an SMV movie headless and writes a DSY2 state stream matching the
+   Replays an SMV movie headless and writes a DRP1 state stream (refpipe.h; `deepeel desync ingest` makes the DSY4) matching the
    m0boy SNES machine adapter domain order (see src/mach/snes_machine.c).
    Native 32-bit Linux build: the i386 ASM CPU core (required for movie sync,
    see Makefile.mingw) is 32-bit x86 assembly; no window, no Lua, no sound
@@ -28,7 +28,7 @@
 #include "conffile.h"
 #include "ppu.h"
 #include "port.h"
-#include "../../src/core/timing_trace.h"
+#include "timing_trace.h"
 
 extern void (*S9xMovieFrameHook)(uint32 frame);
 
@@ -162,6 +162,8 @@ static void write_domain_be16(const char* name, const uint16_t* data, uint32 cou
 static void dump_frame(uint32 frame)
 {
     le(dsy, frame, 4);
+    const long size_at = ftell(dsy);   // DRP1 record: the byte size of what follows is patched in once the blocks are written
+    le(dsy, 0, 4);
     le(dsy, 9, 2); // wram, vram, aram, oam, cgram, scpu_regs, vcounter, billed (+sram)
     write_domain("wram", Memory.RAM, 0x20000);
     write_domain("vram", Memory.VRAM, 0x10000);
@@ -193,6 +195,8 @@ static void dump_frame(uint32 frame)
     uint32_t cyc = (uint32)g_bill;
     uint8_t bl[4] = {(uint8)cyc, (uint8)(cyc >> 8), (uint8)(cyc >> 16), (uint8)(cyc >> 24)};
     write_domain("billed", bl, 4);
+    const long end_at = ftell(dsy);
+    fseek(dsy, size_at, SEEK_SET); le(dsy, (uint32)(end_at - size_at - 4), 4); fseek(dsy, end_at, SEEK_SET);
     last_written = frame;
 }
 
@@ -223,8 +227,34 @@ void S9xInitDisplay (int, char**)
         fail("out of memory for the screen buffer");
 }
 
+static void write_frame_image (uint32 frame);
+static void write_screen_record (uint32 frame);
+static bool boot_image_selected (uint32 frame);
+static uint32 g_screen_frame;
+static int g_screen_pending;
+
+/* S9xEndScreenRefresh calls this after FLUSH_REDRAW has rendered the whole
+ * visible frame (every line, including the top HDMA-flushed rows and the last
+ * line).  S9xMovieFrameHook runs one scanline earlier at V_Counter == 224,
+ * before RenderLine(223) and before that flush, so capturing there took a
+ * mixed picture when scroll/color math changed per line. */
 bool8 S9xDeinitUpdate (int, int)
 {
+    if (g_screen_pending) {
+        g_screen_pending = 0;
+        write_screen_record(g_screen_frame);
+        if (g_frames_dir && (!boot || boot_image_selected(g_screen_frame)) &&
+            (!getenv("DEEPEEL_REF_PNG_RANGE") ||
+             (g_screen_frame >= g_first && g_screen_frame <= g_last))) {
+            char previous[_MAX_PATH];
+            sprintf(previous, "%s/frame-%u.png", g_frames_dir, g_screen_frame - 1);
+            while (g_pace && g_screen_frame > 1 && access(previous, F_OK) == 0) {
+                struct timespec pause = {0, 1000000};
+                nanosleep(&pause, NULL);
+            }
+            write_frame_image(g_screen_frame);
+        }
+    }
     return TRUE;
 }
 
@@ -362,8 +392,57 @@ void SetInfoDlgColor (unsigned char, unsigned char, unsigned char)
 {
 }
 
+static char g_sdd1_dir[1024];
+static int sdd1_index_cmp (const void *a, const void *b)
+{
+    return (int)(*(const uint32 *) a - *(const uint32 *) b);
+}
+static bool8 sdd1_read_file (const char *path, uint8 **out, size_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return FALSE;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return FALSE; }
+    long n = ftell(f);
+    rewind(f);
+    if (n <= 0) { fclose(f); return FALSE; }
+    uint8 *buf = (uint8 *) malloc((size_t) n);
+    if (!buf || fread(buf, 1, (size_t) n, f) != (size_t) n) { free(buf); fclose(f); return FALSE; }
+    fclose(f);
+    *out = buf; *len = (size_t) n;
+    return TRUE;
+}
 void S9xLoadSDD1Data ()
 {
+    // Snes9x 1.43 has two S-DD1 paths: the pre-decompressed SDD1GFX.IDX/DAT
+    // pack (the old format described in unix/unix.cpp) and the on-the-fly
+    // SDD1_DECOMP stream.  The pack sits beside the ROM (or in
+    // DEEPEEL_SDD1_PACK_DIR); prefer it, and fall back to the stream.
+    Settings.SDD1Pack = FALSE;
+    Memory.FreeSDD1Data();
+    const char *dir = getenv("DEEPEEL_SDD1_PACK_DIR");
+    if (!dir || !*dir) dir = g_sdd1_dir[0] ? g_sdd1_dir : ".";
+    char pi[1200], pd[1200];
+    const char *idx_names[] = { "sdd1gfx.idx", "SDD1GFX.IDX" };
+    const char *dat_names[] = { "sdd1gfx.dat", "SDD1GFX.DAT" };
+    uint8 *idx = NULL, *dat = NULL;
+    size_t ilen = 0, dlen = 0;
+    for (unsigned i = 0; i < 2 && !idx; i++) {
+        snprintf(pi, sizeof pi, "%s/%s", dir, idx_names[i]);
+        sdd1_read_file(pi, &idx, &ilen);
+    }
+    for (unsigned i = 0; i < 2 && !dat; i++) {
+        snprintf(pd, sizeof pd, "%s/%s", dir, dat_names[i]);
+        sdd1_read_file(pd, &dat, &dlen);
+    }
+    if (!idx || !dat) {
+        free(idx); free(dat);
+        Settings.SDD1Pack = TRUE;
+        return;
+    }
+    Memory.SDD1Index = idx;
+    Memory.SDD1Entries = (uint32) (ilen / 12);
+    Memory.SDD1Data = dat;
+    qsort(Memory.SDD1Index, Memory.SDD1Entries, 12, sdd1_index_cmp);
 }
 
 bool8 S9xLuaRerecordCountSkip ()
@@ -585,18 +664,8 @@ static void write_screen_record (uint32 frame)
 static void movie_frame_hook (uint32 frame)
 {
     if (boot) frame = ++boot_frame;
-    write_screen_record(frame);
-    if (g_frames_dir && (!boot || boot_image_selected(frame)))
-    {
-        char previous[_MAX_PATH];
-        sprintf(previous, "%s/frame-%u.png", g_frames_dir, frame - 1);
-        while (g_pace && frame > 1 && access(previous, F_OK) == 0)
-        {
-            struct timespec pause = {0, 1000000}; // viewer still on the last image
-            nanosleep(&pause, NULL);
-        }
-        write_frame_image(frame);
-    }
+    g_screen_frame = frame;
+    g_screen_pending = 1;
     if (frame < g_first || frame > g_last)
         return;
     if (frame == g_last || (frame - g_first) % g_stride == 0) dump_frame(frame);
@@ -630,6 +699,11 @@ int main (int argc, char** argv)
         fail("usage: snes9x-capture <rom> <movie|--boot> <out.dsy> <first> <last> [frame=freeze]...");
 
     const char* rom_path = argv[1];
+    {
+        snprintf(g_sdd1_dir, sizeof g_sdd1_dir, "%s", rom_path);
+        char *slash = strrchr(g_sdd1_dir, '/');
+        if (slash) *slash = 0; else snprintf(g_sdd1_dir, sizeof g_sdd1_dir, ".");
+    }
     const char* movie_path = argv[2];
     boot = !strcmp(movie_path, "--boot");
     const char* dsy_path = argv[3];
@@ -750,7 +824,7 @@ int main (int argc, char** argv)
     dsy = fopen(dsy_path, "wb");
     if (!dsy)
         fail("cannot write capture file");
-    fwrite("DSY2", 1, 4, dsy);
+    fwrite("DRP1", 1, 4, dsy);
 
     S9xMovieFrameHook = movie_frame_hook;
     // Watch mode (--frames-dir) replays the whole film; dumps stop at g_last.

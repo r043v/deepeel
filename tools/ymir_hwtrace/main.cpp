@@ -9,7 +9,7 @@
 #include <ymir/sys/saturn.hpp>
 
 extern "C" {
-#include "core/desync.h"
+#include "dsy4/writer.h"
 }
 
 #include <array>
@@ -140,6 +140,12 @@ int main(int argc, char **argv) {
     }
     saturn.Reset(true);
     saturn.LoadDisc(std::move(disc));
+    if (const char *area = getenv("YMIR_AREA")) {
+        char *end = nullptr;
+        const long value = strtol(area, &end, 0);
+        if (end == area || *end || value < 1 || value > 15) return 2;
+        saturn.SMPC.SetAreaCode(static_cast<uint8>(value));
+    }
     FILE *pad_file = getenv("YMIR_PAD") ? fopen(getenv("YMIR_PAD"), "rb") : nullptr;
     if (getenv("YMIR_PAD") && !pad_file) { perror(getenv("YMIR_PAD")); return 1; }
     auto &port = saturn.SMPC.GetPeripheralPort1();
@@ -147,6 +153,80 @@ int main(int argc, char **argv) {
     port.ConnectControlPad();   // after the reset: the drive reports the new disc to the BIOS like a closed tray
     saturn.SMPC.GetRTC().SetDateTime({1993, 12, 31, 5, 23, 59, 59});
     fprintf(stderr, "tray open: %d\n", (int)saturn.IsTrayOpen());
+    // Video-only runs skip the expensive bus trace.
+    if (const char *first = getenv("YMIR_PPM_FROM")) {
+        const int start = atoi(first), frames = atoi(argv[3]);
+        const char *stride = getenv("YMIR_PPM_STEP");
+        const int step = stride ? atoi(stride) : 1;
+        if (step < 1) return 2;
+        if (start < 0 || start >= frames || argc != 5 || handoff_pc) return 2;
+        struct Capture {
+            int first;
+            int step;
+            bool failed;
+            std::vector<uint8> rgb;
+        };
+        static Capture capture{start, step, false, {}};
+        saturn.VDP.SetSoftwareRenderCallback({nullptr, [](uint32 *fb, uint32 w, uint32 h, void *) {
+            if (g_frame < (uint32)capture.first || capture.failed) return;
+            if ((g_frame - capture.first) % capture.step) return;
+            char path[40];
+            snprintf(path, sizeof(path), "ym%04u.ppm", g_frame);
+            FILE *file = fopen(path, "wb");
+            if (!file) { perror(path); capture.failed = true; return; }
+            capture.rgb.resize(3 * w * h);
+            for (size_t i = 0; i < w * h; ++i) {
+                for (unsigned c = 0; c < 3; ++c)
+                    capture.rgb[3*i+c] = (uint8)(fb[i] >> (8*c));
+            }
+            capture.failed = fprintf(file, "P6\n%u %u\n255\n", w, h) < 0 ||
+                fwrite(capture.rgb.data(), 1, capture.rgb.size(), file) != capture.rgb.size();
+            if (fclose(file)) capture.failed = true;
+        }});
+        const bool vdp2log = getenv("YMIR_VDP2LOG") != nullptr;   // per-frame TVMD/BGON/CHCTLA words, big-endian words at 05f80000
+        for (int i = 0; i < frames && !capture.failed; ++i) {
+            g_frame = (uint32)i;
+            uint8 b[2];
+            g_pad_mask = pad_file && fread(b, 1, 2, pad_file) == 2 ? b[0] | b[1] << 8 : 0;
+            saturn.RunFrame();
+            if (vdp2log) {
+                const auto word = [&](uint32 addr) {
+                    return (uint32)saturn.mainBus.Peek<uint8>(addr) << 8 | saturn.mainBus.Peek<uint8>(addr + 1);
+                };
+                fprintf(stderr, "vdp2 frame=%u tvmd=%04x bgon=%04x chctla=%04x bmpna=%04x\n",
+                        (unsigned)(i + 1), (unsigned)word(0x05f80000u), (unsigned)word(0x05f80020u),
+                        (unsigned)word(0x05f80028u), (unsigned)word(0x05f80030u));
+            }
+            if (const char *dump = getenv("YMIR_CRAM_DUMP")) {
+                const char *from = getenv("YMIR_CRAM_FROM"), *to = getenv("YMIR_CRAM_TO");
+                const int lo = from ? atoi(from) : 0, hi = to ? atoi(to) : 0x7fffffff;
+                if (i + 1 >= lo && i + 1 <= hi) {
+                    char path[4096];
+                    snprintf(path, sizeof path, "%s%04u.bin", dump, (unsigned)(i + 1));
+                    FILE *cram = fopen(path, "wb");
+                    if (cram) {
+                        for (uint32 off = 0; off < 0x1000u; ++off) fputc((int)saturn.mainBus.Peek<uint8>(0x05f00000u + off), cram);
+                        fclose(cram);
+                    }
+                }
+            }
+            if (const char *dump = getenv("YMIR_VRAM_DUMP")) {
+                const char *from = getenv("YMIR_CRAM_FROM"), *to = getenv("YMIR_CRAM_TO");
+                const int lo = from ? atoi(from) : 0, hi = to ? atoi(to) : 0x7fffffff;
+                if (i + 1 >= lo && i + 1 <= hi) {
+                    char path[4096];
+                    snprintf(path, sizeof path, "%s%04u.bin", dump, (unsigned)(i + 1));
+                    FILE *vram = fopen(path, "wb");
+                    if (vram) {
+                        for (uint32 off = 0; off < 0x80000u; ++off) fputc((int)saturn.mainBus.Peek<uint8>(0x05e00000u + off), vram);
+                        fclose(vram);
+                    }
+                }
+            }
+        }
+        if (pad_file) fclose(pad_file);
+        return capture.failed ? 1 : 0;
+    }
     if (const char *c = getenv("YMIR_COUNT_PC")) g_count_pc = (uint32)strtoul(c, nullptr, 16);
     PcTracer master(0), slave(1);
     saturn.masterSH2.UseTracer(&master);

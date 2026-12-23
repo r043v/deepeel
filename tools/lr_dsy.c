@@ -3,8 +3,8 @@
 // and "sram" (id 0) when the core exposes them.
 // usage: lr_dsy CORE.so ROM masks.bin out.dsy [FRAMES]
 //   masks: one byte per frame, bits 0 Up 1 Down 2 Left 3 Right 4 B 5 A 6 Select 7 Start (libretro joypad ids B0 Select2 Start3 U4 D5 L6 R7 A8)
-#include "core/desync.h"
-#include "mach/libretro.h"
+#include "dsy4/writer.h"
+#include "desync/libretro.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

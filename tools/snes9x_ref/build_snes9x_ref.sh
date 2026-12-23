@@ -86,7 +86,7 @@ for f in dma ppu movie; do
     $CCC $INC $DEFS $OPT -c "build-capture/$f.cpp" -o "build-capture/$f.o"
 done
 
-$CCC $INC $DEFS $OPT -c "$HERE/harness.cpp" \
+$CCC $INC -I"$HERE/../../include" $DEFS $OPT -c "$HERE/harness.cpp" \
     -o build-capture/harness.o
 
 $CCC -m32 -no-pie build-capture/*.o -lz -o "$OUT" -Wno-narrowing

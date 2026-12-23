@@ -1,7 +1,7 @@
 // lr_play: shows any libretro core in an SDL window, optionally replaying a pad movie (2 bytes per frame, little-endian libretro
 // joypad bits, as written by tools/saturn_bkm.py).  Reference side of a manual "watch" when the core has no front end.
 // usage: lr_play CORE.so CONTENT [pads.p1 [pads.p2]]   (run from the directory holding the BIOS the core wants)
-#include "mach/libretro.h"
+#include "desync/libretro.h"
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
