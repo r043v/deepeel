@@ -998,4 +998,24 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   désormais bornés, et recherche du code de fin de texture faite une fois par ligne au lieu d'une fois par tuile.
 - Tests m0boy avant fusion de l'image agrandie : 121 réussis sur 124, 2 ignorés, `meta_pc_target` hors délai (600 s) sous
   charge ; son délai passe à 1 200 s (`ae905bc`), sans nouvelle exécution depuis. Après fusion : les 15 tests Saturn passent.
-- Suite : reconstruire les livraisons avec `gen-f` et un nouveau profil PGO, puis format large, puis 60 images/s.
+- `meta_pc_target` passe depuis, en 530 s sous charge.
+
+## Livraison entraînée, format large et 60 images par seconde (2026-12-23, suite)
+
+- **Livraison Linux entraînée** (`gen-f`, profil PGO pris sur le film complet) : 1 146,65 G instructions et 433,6 G cycles pour
+  69 126 trames, film identique. Windows : il manquait `vkCmdFillBuffer` dans le `.def` de l'éditeur de liens.
+- **Retouches d'un jeu** (`dc92d4f`) : l'émetteur accepte un fichier `*.edits` avec les profils. Chaque ligne donne une adresse,
+  l'instruction attendue et le C qui la remplace ou la suit ; l'émission échoue si le disque porte autre chose.
+  `targets/saturn/games/nights.edits` contient 20 retouches : le jeu garde les objets jusqu'à `port_wide` points hors de
+  l'écran. À 0, film identique sur 69 106 trames comparées. **`gen-w` = `gen-f` + ces retouches**, à utiliser désormais.
+- **Format large** (`1444bb2`) : `SATURN_WIDE=16:9`, marges du VDP1 et du VDP2 en Vulkan. Film complet dans la fenêtre :
+  les 59 scènes de la référence sont là jusqu'au bout, une seule arrive une trame plus tard ; la position du joueur diffère
+  sur 204 trames sur 69 126, écarts toujours rattrapés. Les empreintes de la RAM diffèrent presque partout : le jeu y range
+  davantage de polygones. Dans les menus, des objets que le jeu croyait hors de l'écran peuvent se voir sur les côtés.
+- Une fenêtre VDP2 « 0..0 » (fermée par le jeu, une colonne visible sur console) traçait un trait vertical à l'ancien bord
+  gauche : avec une marge, une fenêtre réduite à la première ou à la dernière colonne compte comme vide.
+- **60 images par seconde** (`1bc6c59`) : `SATURN_SMOOTH=1`, images intermédiaires à l'écran seulement, une trame de latence.
+  6 000 trames : état du jeu identique à l'octet ; 137 images/s sans limiteur en ×2 et 16:9. Voir `VIDEO.fr.md` de m0boy.
+- **Tests m0boy** : 110 tests hors Saturn, tous réussis sauf 2 ignorés (`meta_register_ir_*`) ; 18 tests Saturn réussis.
+- **Livrer** : `nights/livrer.sh` (depuis `wt-main`, `gen-w`).
+- Suite : fil séparé pour le son, `saturn_devices_tick`, `saturn_cd_advance`, HLE du BIOS, mode CD pleine vitesse.
