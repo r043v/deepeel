@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## GP32 — exécution ARMv4T (23 décembre 2026)
+
+L’exploration GP32 exécute désormais les instructions ARM et Thumb avec
+le nouveau cœur partagé de m0boy. La MMU et les caches restent propres à la GP32.
+
 ## GP32 — analyse ARM 32 bits (23 décembre 2026)
 
 Les branches et les appels indirects utilisent le décodeur ARMv4T commun.

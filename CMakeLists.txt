@@ -670,6 +670,7 @@ add_library(deepeel_gp32 STATIC
   src/platform/gp32/pages.c)
 target_include_directories(deepeel_gp32 PUBLIC src)
 m0boy_machine(deepeel_gp32 gp32 PUBLIC_HEADERS)
+target_compile_definitions(deepeel_gp32 PRIVATE M0_GP32_ARMV4T)
 target_link_libraries(deepeel_gp32 PUBLIC deepeel_core ZLIB::ZLIB m)
 # DP_HAS_LTO is checked at the top of the file; this target follows the tree's
 # global choice (off when embedded, see above).

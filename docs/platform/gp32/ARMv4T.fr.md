@@ -112,3 +112,46 @@ travaux Saturn en cours, changements ARM ajoutés, cible fixtures construite).
 arm_isa et core_gp32 passent, gp32_regs_parity vérifie les 12 bases.
 Prochain jalon — connecter le nouveau CPU au bus GP32 et aux observateurs,
 puis valider les tests historiques. L’ancien CPU est encore actif en GP32.
+
+## Jalon 6 — cœur actif dans deepeel et le runtime GP32 autonome
+
+m0boy 97b4606 requis. Le CMake de deepeel définit M0_GP32_ARMV4T pour
+deepeel_gp32. Le runtime autonome le définit pour m0_arm920t quand les
+en-têtes communs sont présents et qu’il n’y a pas d’AOT. arm920t.c exclut
+alors son ancien décodeur, ses opérations et son pas CPU. L’adaptateur neuf
+arm920t_v4t.inc raccorde le bus, la prédication et la trace, les interruptions,
+SWI HLE et CP15. Les fonctions historiques de MMU, caches, tampon d’écriture
+et CP15 sont encore utilisées. Le pont importe et exporte l’état à chaque
+instruction pour maintenir le format de sauvegarde existant (gp32_state.c
+sérialise la structure S3c2400). Coût à mesurer et à réduire.
+
+Les dix tests CTest du runtime autonome passent, y compris les anciens
+tests ARM920T et S3C2400. Deux corrections de fautes de données ont été
+nécessaires pour SWP et LDM avec base dans la liste. Compilation isolée
+de deepeel en Debug réussie avec le nouveau chemin (symboles gp32_import
+et armv4t_run_arm vérifiés). arm_isa et core_gp32 passent. Parité des
+12 bases de registres vérifiée séparément avec tests/gp32_regs_parity.py.
+La compilation isolée a son dossier dans /tmp/dp-arm-isolate-path pour
+cette session seulement. Le build courant du dépôt ne reflète pas ces
+changements. Pour reproduire, configurer CMake avec M0BOY_DIR, construire
+les cibles fixtures, test_arm_isa et deepeel, puis lancer
+`ctest --test-dir build -R 'arm_isa|gp32' --output-on-failure`.
+
+### Reprise prioritaire
+
+1. Vérifier les différences de profil, notamment LDRSH impair du 920T
+   selon le bit A du CP15, transferts multiples, registres bancarisés,
+   sémantique du PC, politique des instructions imprévisibles. Les tests
+   synthétiques actuels ne garantissent pas la fidélité sur matériel.
+2. Supprimer la copie d’état par pas sans casser les sauvegardes. Refaire
+   les parties CPU encore anciennes (MMU, CP15, caches) avec tests dédiés.
+3. Migrer les deux générateurs AOT, recompiler/src/system/gp32_aot.cpp
+   et gp32_aot_templates.inc ainsi que targets/gp32/runtime/recompile.py.
+   Leurs handlers actuels appellent arm/ thumb avec l’opcode. Émettre
+   directement les opérations spécialisées à partir des opérandes décodés,
+   sans redécodage. Conserver les sorties pour code modifié, IRQ et budget.
+   Prévoir la livraison des en-têtes communs dans recompiler/src/main.cpp
+   et targets/gp32/aka/make_aka.py, puis retirer le CPU historique et la
+   dépendance gp32emu du chemin PC. Vérifier aussi cmake/machines.cmake.
+4. ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
+   des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
