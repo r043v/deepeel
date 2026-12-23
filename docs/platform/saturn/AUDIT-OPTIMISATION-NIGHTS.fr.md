@@ -1066,3 +1066,6 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   refusait les `.found.code` contenant des lignes du DSP sonore : corrigé, avec une ligne de ce genre dans le test.
 - **Film complet avec le binaire Windows** (`Nights.exe` livré, sous wine, HLE, allure 100) : 69 110 trames identiques à la
   référence du binaire Linux de la même livraison. Un vrai Windows reste à essayer.
+- **Livraison refaite** (23 décembre 2026, soir) avec le moteur `ee83429` : 35 images, 7 066 régions, 234 340 instructions.
+  Film Linux et film Windows (wine) identiques à `n6h-hle.tick` sur 69 110 trames ; Linux : 1 153,42 G instructions hôte,
+  440,11 G cycles. `livre-n6.sh` compare désormais à cette référence.
