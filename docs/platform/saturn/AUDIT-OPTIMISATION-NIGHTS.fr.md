@@ -15,6 +15,23 @@
 - **Régénérer le C** : `gen.sh DOSSIER` (toutes les couvertures) ; **livrer** : `relivre.sh` (entraînement PGO,
   construction, relecture complète).
 
+### DSP du son compilé, 68000 mutualisé, éclaireurs (moteur 3ab5019, 23 décembre 2026)
+
+- **DSP du SCSP** : ses programmes d'effets sont compilés en C (`runtime/port_dsp.c`). Sources : les fichiers `.EXB`
+  du disque (0x540 octets, nom de 32 octets finissant par `.EXB\0`, programme de 1 Kio à +0x140) et les lignes `D`
+  du `.found.code`. Un programme inconnu reste interprété et est noté pour la prochaine génération.
+- **68000** : un seul runtime, `targets/m68k/runtime/`, pour la Mega Drive et le son Saturn
+  (`saturn_m68k_cpu.h`) ; la RAM son est lue en place. Neo Geo : étape en cours.
+  Observation : −0,80 % d'instructions hôte sur 9 700 trames ; gain en temps non démontré.
+  Conséquence : `port_sound.c` doit être régénéré (`gen.sh`) après cette fusion.
+- **Son** : enveloppes d'après les durées du manuel Sega et horloge à 28,6 MHz en BIOS HLE. L'horloge change le
+  déroulement : un film adapté avec l'ancienne ne vaut plus.
+- **Éclaireurs** : `SATURN_SCOUTS` fait écrire au jeu natif des états de départ pour `deepeel saturn explore --scouts`
+  (voir `COUVERTURE.fr.md`).
+- **Sortie du jeu** : le fil VDP1 est arrêté avant la libération de la machine (plantage de sortie vu une fois).
+- **`emit.sh` veut toujours `--disc`** : sans lui, le code et les effets du disque manquent.
+- **Vérifié** : 9 700 trames du film identiques ; tests moteur verts, sauf `megadrive_m68k_end_to_end` (déjà en échec).
+
 ### Le 68000 du son est recompilé (moteur be51d20, 23 décembre 2026)
 
 Observations de l'outil sur NiGHTS, 8 000 trames en fenêtre, sans LTO ni PGO.
