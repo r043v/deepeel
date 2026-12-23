@@ -2,6 +2,67 @@
 
 ## Reprise immédiate après effacement du contexte
 
+**23 décembre 2026, matin, moteur 8c974cb — le troisième boss passe, en copie exacte.**
+Observations de l'outil ; référence Saturnus 2.2.1, port HLE, allures 110, 115 et 120.
+
+- **Résultat** : du chrono `1c1c` (réf. 28096) à `199b` (mort du boss), position du joueur, caméra et état `+38`
+  sont égaux à la référence (écart 0,00) sur les trames comparées à temps de jeu égal, sauf l'instant de capture
+  (une trame d'un tour contre l'autre). La scène suivante est suivie. Rejeu du film entier : voir plus bas.
+- **Cause** : le tour qui met la scène en place dure deux trames en référence, donc compte 2 pas de gravité ; il
+  en durait une ici. Le joueur entrait à `3804` au lieu de `5404` (0,1 pixel par tour), et 340 trames plus tard
+  un contact limite (35,12 contre 35,25 pixels) tombait un tour trop tard.
+- **Seconde moitié** : avec la bonne attente seule, la caméra part en miroir, car ce tour doit encore
+  lire le stick d'avant (`ff80` et non `56`). Attente et stick séparés paraissent donc mauvais l'un et l'autre.
+- **Correction** (`ticks_enter`) : 25 attentes × 5 retards du stick (0 à 4 trames *du port*) essayés ensemble, notés
+  sur les seules positions au 1/256 de pixel, dans une fenêtre de ±6 trames, les 16 premières trames exclues.
+  Une entrée juste se voit : sa note est proche de zéro. Décaler le stick en trames de la
+  *référence* ne marche pas : le suivi y avance de deux trames d'un coup.
+- **Hypothèses réfutées** : `+0e` n'est pas un compteur de VBlanks mais de pas logiques (`0602f51c`) ; pousser
+  le stick plus tôt ne change pas la vitesse ; aucun des 25 placements de l'appui `1000` ne rattrape le contact.
+- **Autres ajouts du suivi** : `SATURN_TICK_PLACE` est une liste (joueur, caméra) ; les tours sont comptés (recalage si
+  l'écart dépasse 64) ; un joueur qui s'écarte est ramené par de petites corrections du stick ; un
+  appui est examiné 4 trames plus tôt ; un appui long finit avec celui de la référence.
+- **Outils** (`nights/port`) : `near3.py PORT.tick DE RÉF_DE RÉF_À [PAS]` compare joueur, caméra et état à temps de jeu
+  égal (le chrono figé en fin de combat donne des lignes sans valeur) ; `boss.sh ALLURE REPRISE.tick UNTIL TRAMES NOM`
+  (chemin de reprise **absolu**) ; `wramdiff.py`, `tasks.py`, `boss_trace.py` sur des captures DSY.
+  Forcer un pad ou une attente à la main dans un `.tick` puis le rejouer isole une cause en 2 à 4 minutes.
+- **Optimisation** : 62,9 → 41,1 G instructions sur la même mesure (VDP1, DSP, rafales), sans changer
+  1,2 M de quads ni 20 000 programmes DSP comparés. `SATURN_PORT_BUS=1` est incompatible avec les reprises `k*`.
+- **Tests** : 8/8 `saturn_*`.
+
+### Boss précédents (f7148ad)
+
+**23 décembre 2026, nuit, moteur f7148ad et suite — le port passe les boss du film TAS 3810M.**
+Observations de l'outil ; référence Saturnus 2.2.1, 69 997 trames (`port/out/full.tick`), port en HLE.
+
+- **Pourquoi le port perdait le premier boss.** Ce n'est pas un défaut de calcul. Une scène de combat
+  s'initialise, puis joue son premier tour. Selon le moment du tour où finit le chargement, ce premier
+  tour passe avant ou après la lecture de la manette : NiGHTS prend un tour de retard sur sa trajectoire
+  et le combat est perdu. Aucune allure du port ne garantit le bon côté.
+- **Ce que fait le suivi** (`targets/saturn/host/saturn_ticks.h`) :
+  1. *Temps du jeu* : la manette suit scène, temps, état et tour, pas le numéro de trame.
+  2. *Fin de scène comptée à rebours* : une copie du processus (`fork()`) cherche la fin de la scène
+     jusqu'à 48 trames à l'avance ; sticks et boutons des 32 dernières trames sont alors comptés depuis la fin.
+  3. *Attente d'entrée de scène* : des copies essaient de retenir les deux SH-2 de 1/6 à 8/6 de trame, sur les
+     premières trames d'une scène et, si sa fin est connue, dès la trame qui la termine. L'attente
+     n'est gardée que si l'écart avec la référence baisse de plus de 1/8. Elle est écrite dans
+     l'octet 7 de l'enregistrement de manette (unité : 20 000 cycles) : le film adapté la contient,
+     la fenêtre (`SATURN_WINDOW_PADS`) l'applique.
+  4. *Appuis* : 25 places essayées. En tour régulier, la place exacte reste la règle, sauf gain de plus
+     de 1/8 : un appui d'une trame au menu tombait 1 à 2 trames avant que le port soit prêt.
+- **Reprendre un essai sans refaire les recherches** : `SATURN_TICK_RESUME=ancien.tick SATURN_TICK_UNTIL=n` rejoue
+  tels quels les appuis des `n` premières trames.
+- **Allure** : `SATURN_PORT_PACE=110` compte 110 cycles là où le port en compte 100 ; `SATURN_PORT_BUS=1`
+  facture les accès vidéo et son. Les deux ne servent qu'à rapprocher la durée des chargements.
+- **Repères du film** (détail dans `SYNC.fr.md`) : coups au premier boss 8607, 8690, 8752, défaite 8784.
+- **Scripts** (`/run/media/m/Windows/nights/port`) : `play4.sh TRAMES REF.tick NOM` (`BIN=`, `MODES=hle`),
+  `follow.py REF.tick PORT.tick` (où le port suit ou perd la référence), `init.py` (durée d'entrée des
+  scènes), `tas.sh` (fenêtre).
+- **Limite** : le film est adapté au port par essais ; ce n'est ni un rejeu trame à trame, ni une identité de
+  la mémoire.
+
+### Première version du suivi (2fefd14)
+
 **23 décembre 2026, suite, moteur 2fefd14 — le port suit le film TAS 3810M par le temps du jeu.**
 Observations de l'outil, référence Saturnus 2.2.1 (4 600 premières trames) :
 
