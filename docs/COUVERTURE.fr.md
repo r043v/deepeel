@@ -871,6 +871,13 @@ fourches d'IRQ sur les 32 sources, sessions allégées. Pas de film TAS : les
 techniques TAS sont sans objet, remplacées par les sessions aléatoires et le
 statique. Détail et limites : [GP32.fr.md](platform/gp32/README.fr.md).
 
+### 3.8 ter Game Boy Advance (0.612.0)
+
+Le runtime GBA de m0boy (ARM7TDMI, cœur ARMv4T commun avec la GP32) sur le noyau
+générique. Clés = octet de la cartouche ; code en IWRAM et EWRAM rattaché à ses
+octets source ; fourches d'IRQ ; carte de code avec les mots exécutés en RAM.
+Reste à faire, sans obstacle technique : images multiboot, films TAS.
+
 ### 3.9 Sondes de registres événementiels (proposition transversale)
 
 **Constat.** Aujourd'hui, un registre `DP_IMPL_EVENT` (LY, STAT, DIV, TIMA,

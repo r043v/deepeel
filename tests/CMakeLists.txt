@@ -285,7 +285,7 @@ set(FIXTURES
 add_custom_command(
   OUTPUT ${FIXTURES}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_BINARY_DIR}
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/common.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gb.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/md.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/z80.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ngp.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/nes_pce.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/movies.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gp32.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dos.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/saturn.py
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/common.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gb.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/md.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/z80.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ngp.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/nes_pce.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/movies.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gp32.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gba.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dos.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/saturn.py
   COMMENT "building synthetic ROM fixtures"
 )
 
@@ -831,6 +831,8 @@ add_test(NAME arm_isa COMMAND test_arm_isa)
 
 add_test(NAME core_gp32 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_gp32.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+add_test(NAME core_gba COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_gba.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(core_gba PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
@@ -914,6 +916,8 @@ add_test(NAME msx_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 set_tests_properties(msx_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 add_test(NAME gp32_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gp32_regs_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../m0boy)
 set_tests_properties(gp32_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+add_test(NAME gba_regs_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_regs_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../m0boy)
+set_tests_properties(gba_regs_parity PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 add_executable(test_saturn_hblank test_saturn_hblank.c)
 target_link_libraries(test_saturn_hblank PRIVATE deepeel_lib)
 add_test(NAME saturn_hblank COMMAND test_saturn_hblank)

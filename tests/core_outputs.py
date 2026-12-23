@@ -19,6 +19,7 @@ CASES = [
     ("ngp", ["ngp", "explore"], "fix_ngp_branch.ngp", []),
     ("saturn", ["saturn", "explore"], "fix_saturn.iso", []),
     ("gp32", ["gp32", "explore"], "fix_gp32_unpack.gxb", []),
+    ("gba", ["gba", "explore"], "fix_gba_branch.gba", []),
     ("dos", ["dos", "explore"], "fix_dos.exe", []),
 ]
 NO_DATA = {"gg", "sg", "msx", "ngp", "dos"}   # these fixtures never read their ROM as data

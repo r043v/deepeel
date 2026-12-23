@@ -1,0 +1,665 @@
+// gba_machine.c: the m0boy Game Boy Advance runtime (ARM7TDMI) as a DpMachine.
+//
+// The memories are kept as 1 KiB pages in the content-addressed store shared
+// with the GP32: a snapshot is the devices plus one page id per KiB.
+//
+// The kernel indexes the cartridge.  Code copied to RAM keeps its cartridge
+// index: a table holds, for each 256-byte block of RAM, the distance to the
+// bytes it was copied from, and an address of RAM belongs to the cartridge
+// while the word there still equals its source.  With a BIOS image, its 16 KiB
+// follow the cartridge in the index; without one its services run in C, inside
+// the step of the instruction that called them.
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "../core/dpmachine.h"
+#include "../explore/core.h"
+#include "../platform/gba/gba_platform.h"
+#include "../platform/gp32/pages.h"
+#include "gba_core.h"
+
+#define PAGE DP_GP32_PAGE
+#define MEM_OFF offsetof(GbaBus, ewram)
+#define MEM_PAGES ((offsetof(GbaBus, pixels) - MEM_OFF) / PAGE)
+#define SAVE_PAGE ((offsetof(GbaBus, save) - MEM_OFF) / PAGE)
+#define RAM_SIZE 0x48000u                  // EWRAM, then IWRAM
+#define BLOCKS (RAM_SIZE / 256u)
+#define FROM_PAGES ((BLOCKS * 4u + PAGE - 1) / PAGE)
+#define NPAGES (MEM_PAGES + FROM_PAGES)
+#define WORDS ((NPAGES + 63) / 64)
+#define HEAD_BYTES offsetof(GbaBus, audio.out)   // the samples waiting for the host are not machine state
+#define BIOS_BYTES 0x4000u
+#define AUDIO_FRAMES 16384u
+#define RECENT 16u                         // an LDM holds at most that many words
+#define RUN_MIN 4u                         // transfers at one distance that make a copy
+#define IRQ_SOURCES 14u
+
+_Static_assert((offsetof(GbaBus, pixels) - MEM_OFF) % PAGE == 0, "the memories are whole pages");
+_Static_assert(offsetof(GbaBus, iwram) == offsetof(GbaBus, ewram) + 0x40000, "IWRAM follows EWRAM");
+
+// shared by every instance
+typedef struct {
+    int refs;
+    DpPageStore *pages;
+    uint8_t *image; size_t image_size, rom_size;   // cartridge, then BIOS
+    const uint8_t *bios;                  // NULL: HLE
+    GbaCode *code;                        // only its RAM part is used
+    uint8_t natural[GBA_CODE_RAM];        // the kept word was met on a natural path (bit 0 ARM, 1 Thumb)
+    unsigned irq_cap, irq_forks[IRQ_SOURCES];
+    uint32_t hle_missing; unsigned hle_lost;
+} GbaSource;
+
+typedef struct {
+    GbaSource *src;
+    GbaBus *bus;
+    uint32_t from[FROM_PAGES * PAGE / 4]; // by block of RAM: cartridge offset minus RAM offset, plus one; 0: unknown
+    uint32_t cur_id[NPAGES];
+    uint64_t dirty_id[WORDS], dirty_hash[WORDS];
+    uint64_t page_hash[NPAGES], mem_hash;
+    struct { uint32_t at, value; unsigned size; } recent[RECENT];
+    unsigned recent_head, recent_n;
+    uint32_t run_from, run_start; unsigned run_n;
+    const DpObservers *obs; void *user;
+    unsigned pad_armed, pad_seen;
+    int16_t *audio; unsigned audio_head, audio_count;
+} Gba;
+
+// -- memory geometry ----------------------------------------------------------
+
+static int64_t ram_offset(uint32_t a) {
+    if (a >> 24 == 2) return a & 0x3ffff;
+    if (a >> 24 == 3) return 0x40000 + (a & 0x7fff);
+    return -1;
+}
+static uint8_t *ram_of(const Gba *g) { return g->bus->ewram; }
+
+static int64_t gba_ram_index(DpMachine *m, uint32_t a) { (void)m; return ram_offset(a & ~DP_ARM_THUMB); }
+static uint32_t gba_ram_addr(DpMachine *m, uint32_t i) { (void)m; return i < 0x40000u ? 0x02000000u + i : 0x03000000u + (i - 0x40000u); }
+static const uint8_t *gba_ram_view(DpMachine *m) { return ram_of(m->impl); }
+
+static uint8_t *page_at(Gba *g, unsigned p) {
+    return p < MEM_PAGES ? (uint8_t *)g->bus + MEM_OFF + (size_t)p * PAGE : (uint8_t *)g->from + (size_t)(p - MEM_PAGES) * PAGE;
+}
+static inline void touch(Gba *g, unsigned p) {
+    g->dirty_id[p / 64] |= 1ull << (p & 63);
+    g->dirty_hash[p / 64] |= 1ull << (p & 63);
+}
+
+// offset of a plain memory address in the paged area, -1: none
+static int64_t paged(uint32_t a) {
+    switch (a >> 24) {
+    case 2: case 3: return ram_offset(a);
+    case 5: return (int64_t)(offsetof(GbaBus, palette) - MEM_OFF) + (a & 1023);
+    case 6: { uint32_t o = a & 0x1ffff; return (int64_t)(offsetof(GbaBus, vram) - MEM_OFF) + (o >= 0x18000 ? o - 0x8000 : o); }
+    case 7: return (int64_t)(offsetof(GbaBus, oam) - MEM_OFF) + (a & 1023);
+    default: return -1;
+    }
+}
+
+static uint8_t peek8(const Gba *g, uint32_t a) {
+    int64_t p = paged(a);
+    if (p >= 0) return ((const uint8_t *)g->bus)[MEM_OFF + (size_t)p];
+    if (gba_in_cart(a)) { a &= 0x1ffffff; return a < g->src->rom_size ? g->src->image[a] : 0; }
+    return g->src->bios && a < BIOS_BYTES ? g->src->bios[a] : 0;
+}
+static uint8_t gba_peek(DpMachine *m, uint32_t a) { return peek8(m->impl, a & ~DP_ARM_THUMB); }
+static void gba_peek_n(DpMachine *m, uint32_t a, uint8_t *o, unsigned n) {
+    const Gba *g = m->impl;
+    a &= ~DP_ARM_THUMB;
+    uint32_t at = a & 0x1ffffff;
+    if (gba_in_cart(a) && at < g->src->rom_size && n <= g->src->rom_size - at) { memcpy(o, g->src->image + at, n); return; }
+    for (unsigned i = 0; i < n; i++) o[i] = peek8(g, a + i);
+}
+
+static int64_t gba_rom_index(DpMachine *m, uint32_t a) {
+    const Gba *g = m->impl;
+    const GbaSource *s = g->src;
+    a &= ~DP_ARM_THUMB;
+    if (gba_in_cart(a)) { a &= 0x1ffffff; return a < s->rom_size ? (int64_t)a : -1; }
+    if (s->bios && a < BIOS_BYTES) return (int64_t)(s->rom_size + a);
+    int64_t r = ram_offset(a);
+    if (r < 0 || !g->from[r / 256]) return -1;
+    uint32_t word = (uint32_t)r & ~3u, at = word + g->from[r / 256] - 1;
+    if ((uint64_t)at + 4 > s->rom_size || memcmp(ram_of(g) + word, s->image + at, 4)) return -1;
+    return (int64_t)at + (r & 3);
+}
+
+static unsigned gba_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    const GbaBus *b = ((Gba *)m->impl)->bus;
+    const DpDomain all[] = {
+        {"wram", b->ewram, 0x40000}, {"iwram", b->iwram, sizeof b->iwram}, {"vram", b->vram, sizeof b->vram},
+        {"palette", b->palette, sizeof b->palette}, {"oam", b->oam, sizeof b->oam},
+        {"cpu_regs", (const uint8_t *)b->cpu.r, sizeof b->cpu.r}, {"cpsr", (const uint8_t *)&b->cpu.cpsr, sizeof b->cpu.cpsr},
+    };
+    unsigned n = 0;
+    for (; n < sizeof all / sizeof *all && n < max; n++) out[n] = all[n];
+    return n;
+}
+
+// -- observation --------------------------------------------------------------
+
+static void set_from(Gba *g, uint32_t block, uint32_t from) {
+    if (g->from[block] == from) return;
+    g->from[block] = from;
+    touch(g, MEM_PAGES + block * 4 / PAGE);
+}
+
+// Follow verbatim copies: a value stored in RAM right after it was read from the cartridge, at a constant distance.
+static void copied(Gba *g, uint32_t ram, unsigned size, uint32_t value) {
+    uint32_t from = 0;
+    for (unsigned i = 0; i < g->recent_n; i++) {
+        unsigned k = (g->recent_head + i) % RECENT;
+        if (g->recent[k].size != size || g->recent[k].value != value) continue;
+        uint32_t d = g->recent[k].at - ram + 1;
+        if (!from) from = d;
+        if (d == g->run_from) { from = d; break; }
+    }
+    if (!from || (from - 1) & 3) return;   // a distance that is not whole words cannot carry code
+    if (from != g->run_from) { g->run_from = from; g->run_start = ram; g->run_n = 0; }
+    if (++g->run_n < RUN_MIN) return;
+    if (g->run_n == RUN_MIN) set_from(g, g->run_start / 256, from);
+    set_from(g, ram / 256, from);
+}
+
+static void moved(Gba *g, uint32_t a, unsigned size, unsigned write, uint32_t value) {
+    if (write) {
+        int64_t p = paged(a);
+        if (p >= 0) {
+            touch(g, (unsigned)(p / PAGE));
+            if (p < (int64_t)RAM_SIZE) copied(g, (uint32_t)p, size, value);
+        } else if (a >> 24 >= 8 && a >> 24 < 16) {   // backup memory: one command can erase it whole
+            for (unsigned i = SAVE_PAGE; i < MEM_PAGES; i++) touch(g, i);
+        }
+    } else if (gba_in_cart(a)) {
+        unsigned k = (g->recent_head + g->recent_n) % RECENT;
+        if (g->recent_n == RECENT) g->recent_head = (g->recent_head + 1) % RECENT; else g->recent_n++;
+        g->recent[k].at = a & 0x1ffffff; g->recent[k].size = size; g->recent[k].value = value;
+    }
+}
+
+static void report_bytes(Gba *g, uint32_t a, unsigned size, unsigned write, uint32_t value) {
+    void (*f)(void *, uint32_t, uint8_t) = !g->obs ? NULL : write ? g->obs->on_write : g->obs->on_read;
+    if (f) for (unsigned i = 0; i < size; i++) f(g->user, a + i, (uint8_t)(value >> (8 * i)));
+}
+
+static void on_transfer(void *context, uint32_t a, unsigned size, unsigned write, uint32_t value) {
+    Gba *g = context;
+    if (g->pad_armed && !write && (a & ~3u) == 0x04000130u) g->pad_seen = 1;
+    moved(g, a, size, write, value);
+    report_bytes(g, a, size, write, value);
+}
+
+static void on_dma(void *context, uint32_t source, uint32_t destination, unsigned size, uint32_t value) {
+    Gba *g = context;
+    if (source >= 0x02000000u) moved(g, source, size, 0, value);
+    moved(g, destination, size, 1, value);
+    if (!g->obs) return;
+    unsigned region = destination >> 24, channel = DP_COPY_DMA;
+    if (region == 2 || region == 3) {   // the kernel follows what a copy to RAM carries, whoever made it
+        if (source >= 0x02000000u) report_bytes(g, source, size, 0, value);
+        report_bytes(g, destination, size, 1, value);
+        return;
+    }
+    if (region == 4) {
+        if ((destination & 0xfffff8u) == 0xa0u) channel = DP_COPY_SAMPLE;
+        report_bytes(g, destination, size, 1, value);
+    } else if (region == 5) channel = DP_COPY_CRAM;
+    else if (region == 6) channel = DP_COPY_GB_VRAM;
+    else if (region == 7) channel = DP_COPY_GB_OAM;
+    if (g->obs->on_copy && source >= 0x02000000u) g->obs->on_copy(g->user, source, size, channel);
+}
+
+static void bind(Gba *g) {
+    GbaBus *b = g->bus;
+    b->rom = g->src->image;
+    b->bios = g->src->bios;
+    b->trace = on_transfer;
+    b->trace_dma = on_dma;
+    b->trace_context = g;
+    g->recent_n = g->run_n = 0;
+    g->run_from = 0;
+}
+
+static void drain(Gba *g) {
+    GbaAudio *a = &g->bus->audio;
+    for (unsigned i = 0; g->audio && i < a->count && g->audio_count < AUDIO_FRAMES; i++) {
+        unsigned at = (g->audio_head + g->audio_count++) % AUDIO_FRAMES;
+        g->audio[2 * at] = a->out[i][0]; g->audio[2 * at + 1] = a->out[i][1];
+    }
+    a->count = 0;
+}
+
+// -- state images -------------------------------------------------------------
+
+static uint32_t gba_state_bytes(DpMachine *m) { (void)m; return (uint32_t)(HEAD_BYTES + NPAGES * 4); }
+
+static void gba_save(DpMachine *m, uint8_t *buf) {
+    Gba *g = m->impl;
+    drain(g);
+    memcpy(buf, g->bus, HEAD_BYTES);
+    for (unsigned w = 0; w < WORDS; w++) {
+        for (uint64_t bits = g->dirty_id[w]; bits; bits &= bits - 1) {
+            unsigned p = w * 64 + (unsigned)__builtin_ctzll(bits);
+            if (p >= NPAGES) break;
+            const uint8_t *page = page_at(g, p);
+            g->cur_id[p] = dp_pages_intern(g->src->pages, page, dp_pages_hash(page));
+        }
+        g->dirty_id[w] = 0;
+    }
+    memcpy(buf + HEAD_BYTES, g->cur_id, sizeof g->cur_id);
+}
+
+static void gba_restore(DpMachine *m, const uint8_t *buf) {
+    Gba *g = m->impl;
+    memcpy(g->bus, buf, HEAD_BYTES);
+    bind(g);   // a state written by another process carries stale pointers
+    buf += HEAD_BYTES;
+    for (unsigned p = 0; p < NPAGES; p++) {
+        uint32_t id; memcpy(&id, buf + 4u * p, 4);
+        uint64_t bit = 1ull << (p & 63);
+        if (!(g->dirty_id[p / 64] & bit) && id == g->cur_id[p]) continue;
+        memcpy(page_at(g, p), dp_pages_get(g->src->pages, id), PAGE);
+        g->cur_id[p] = id;
+        g->dirty_hash[p / 64] |= bit;
+    }
+    memset(g->dirty_id, 0, sizeof g->dirty_id);
+}
+
+static inline uint64_t mix(uint64_t h, uint64_t v) { h = (h ^ v) * 0x9E3779B97F4A7C15ull; return h ^ (h >> 31); }
+
+static uint64_t gba_ctx_reg_hash(DpMachine *m) {
+    const GbaBus *b = ((Gba *)m->impl)->bus;
+    uint64_t h = 0x243F6A8885A308D3ull;
+    for (unsigned i = 0; i < 15; i++) h = mix(h, b->cpu.r[i]);
+    return mix(h, b->cpu.cpsr);
+}
+
+// Dates enter relative to the current line: the same machine one frame later is the same machine.
+static uint64_t gba_state_hash(DpMachine *m) {
+    Gba *g = m->impl;
+    for (unsigned w = 0; w < WORDS; w++) {
+        for (uint64_t bits = g->dirty_hash[w]; bits; bits &= bits - 1) {
+            unsigned p = w * 64 + (unsigned)__builtin_ctzll(bits);
+            if (p >= MEM_PAGES) break;     // where RAM came from does not change what runs
+            uint64_t h = mix(dp_pages_hash(page_at(g, p)), p + 1);
+            g->mem_hash ^= g->page_hash[p] ^ h;
+            g->page_hash[p] = h;
+        }
+        g->dirty_hash[w] = 0;
+    }
+    const GbaBus *b = g->bus;
+    uint64_t h = mix(gba_ctx_reg_hash(m), b->cpu.r[15]);
+    for (unsigned i = 0; i < 6; i++) h = mix(h, b->cpu.spsr[i]);
+    h = mix(h, gba_line_cycle(b) | (uint64_t)b->vcount << 32 | (uint64_t)b->halted << 48);
+    h = mix(h, b->ie | (uint64_t)b->pending << 16 | (uint64_t)b->ime << 32 | (uint64_t)b->keys << 48);
+    h = mix(h, b->dispcnt | (uint64_t)b->dispstat << 16 | (uint64_t)b->keycnt << 32 | (uint64_t)b->waitcnt << 48);
+    for (unsigned i = 0; i < 4; i++) {
+        const GbaTimer *t = &b->timer[i];
+        const GbaDma *d = &b->dma[i];
+        h = mix(h, t->control | (uint64_t)t->reload << 16);
+        if (t->control & 0x80) h = mix(h, t->counter | (uint64_t)(b->now - t->start) << 16);
+        h = mix(h, d->control | (uint64_t)d->count << 16 | (uint64_t)d->source << 32);
+        h = mix(h, d->destination | (uint64_t)d->read << 32);
+    }
+    for (unsigned i = 0; i < 0x110 / 4; i++) { uint64_t v; memcpy(&v, b->io + 4 * i, 8); h = mix(h, v); }
+    h = mix(h, b->flash_state | (uint64_t)b->flash_bank << 16 | (uint64_t)b->eeprom_count << 32);
+    return mix(h, g->mem_hash);
+}
+
+// -- execution ----------------------------------------------------------------
+
+static uint32_t gba_pc(DpMachine *m) {
+    const Armv4tState *c = &((Gba *)m->impl)->bus->cpu;
+    return c->r[15] | ((c->cpsr & A4_T) ? DP_ARM_THUMB : 0);
+}
+static void gba_set_pc(DpMachine *m, uint32_t pc) {
+    GbaBus *b = ((Gba *)m->impl)->bus;
+    b->cpu.cpsr = (b->cpu.cpsr & ~(uint32_t)A4_T) | ((pc & DP_ARM_THUMB) ? A4_T : 0);
+    b->cpu.r[15] = pc & ~DP_ARM_THUMB;
+    b->halted = 0;
+    b->attention &= ~(unsigned)GBA_HALT;
+}
+
+// The words met in RAM, for the recompiler.  A forced path only fills what no natural one showed, and only with
+// instructions that come from the cartridge.
+static void note_ram_code(Gba *g, DpMachine *m) {
+    GbaSource *s = g->src;
+    const GbaBus *b = g->bus;
+    int64_t r = ram_offset(b->cpu.r[15]);
+    if (r < 0) return;
+    unsigned thumb = b->cpu.cpsr & A4_T ? 1 : 0;
+    uint32_t at = (uint32_t)(r < 0x40000 ? r + 0x8000 : r - 0x40000) >> 1;   // IWRAM first in the map
+    int forced = g->obs && g->obs->mode && g->obs->mode(g->user);
+    if (forced && ((__atomic_load_n(&s->natural[at], __ATOMIC_RELAXED) >> thumb & 1) || gba_rom_index(m, b->cpu.r[15]) < 0)) return;
+    __atomic_store_n(&s->code->word[at][thumb], gba_load(ram_of(g) + r, thumb ? 2 : 4), __ATOMIC_RELAXED);
+    if (!forced) __atomic_fetch_or(&s->natural[at], (uint8_t)(1u << thumb), __ATOMIC_RELAXED);
+    __atomic_fetch_or(&s->code->seen[GBA_CODE_ROM + at], (uint8_t)(1u << thumb), __ATOMIC_RELAXED);
+}
+
+// One instruction, plus the sleep and the BIOS services in C it leads to.
+static int step_one(Gba *g, DpMachine *m) {
+    GbaBus *b = g->bus;
+    const unsigned lost = b->hle_lost;
+    if (g->obs) note_ram_code(g, m);
+    for (unsigned n = 0; n < 200000u; n++) {
+        gba_step(b);
+        b->attention &= ~(unsigned)GBA_VBLANK;
+        if (b->audio.count > GBA_AUDIO_FRAMES / 2) drain(g);
+        if (b->hle_missing & ~g->src->hle_missing) __atomic_fetch_or(&g->src->hle_missing, b->hle_missing, __ATOMIC_RELAXED);
+        if (b->hle_lost != lost) { __atomic_fetch_add(&g->src->hle_lost, 1, __ATOMIC_RELAXED); return 0; }
+        if (!b->halted && !(b->hle && b->cpu.r[15] < BIOS_BYTES)) return 1;
+    }
+    return 0;   // asleep with no interrupt coming
+}
+
+static int gba_run(DpMachine *m) {
+    Gba *g = m->impl;
+    // `mov lr, pc` and the jump after it, or the two halves of a Thumb call, are one call for the decoder
+    uint32_t pc = gba_pc(m);
+    uint8_t b[8];
+    gba_peek_n(m, pc, b, sizeof b);
+    DpFlowInfo f;
+    memset(&f, 0, sizeof f);
+    m->isa->flow(b, pc, &f);
+    unsigned half = (pc & DP_ARM_THUMB) ? 2 : 4;
+    if (!step_one(g, m)) return 0;
+    if (f.kind == DP_FLOW_CALL && f.length == 2 * half && gba_pc(m) == pc + half) return step_one(g, m);
+    return 1;
+}
+
+static int gba_invert_condition(DpMachine *m, int cond) { return dp_arm_invert_condition(&((Gba *)m->impl)->bus->cpu.cpsr, cond); }
+
+static int gba_cut_pc(DpMachine *m, uint32_t pc) {
+    const GbaSource *s = ((Gba *)m->impl)->src;
+    pc &= ~DP_ARM_THUMB;
+    if (ram_offset(pc) >= 0 || (s->bios && pc < BIOS_BYTES)) return 0;
+    return !(gba_in_cart(pc) && (pc & 0x1ffffff) < s->rom_size);
+}
+static int gba_cut_sp(DpMachine *m) { return ram_offset(((Gba *)m->impl)->bus->cpu.r[13] - 4) < 0; }
+
+// the handler the BIOS calls for every interrupt
+static unsigned gba_vector_seeds(DpMachine *m, uint32_t *out, unsigned max) {
+    const Gba *g = m->impl;
+    uint32_t h = gba_load(g->bus->iwram + 0x7ffc, 4);
+    if (!max) return 0;
+    h = h & 1u ? (h - 1u) | DP_ARM_THUMB : h & ~3u;
+    if (!h || gba_cut_pc(m, h) || gba_rom_index(m, h) < 0) return 0;
+    out[0] = h;
+    return 1;
+}
+
+static uint8_t gba_data_dest(DpMachine *m, uint32_t a) {
+    (void)m;
+    switch (a >> 24) {
+    case 4: a &= 0xffffff; return a >= 0xa0 && a < 0xa8 ? DP_DEST_SAMPLE : a >= 0x60 && a < 0xa0 ? DP_DEST_AUDIO : DP_DEST_NONE;
+    case 5: return DP_DEST_CRAM;
+    case 6: return DP_DEST_VRAM;
+    case 7: return DP_DEST_OAM;
+    case 14: case 15: return DP_DEST_SRAM;
+    default: return DP_DEST_NONE;
+    }
+}
+
+#define PADS (DP_IN_UP | DP_IN_DOWN | DP_IN_LEFT | DP_IN_RIGHT | DP_IN_B1 | DP_IN_B2 | DP_IN_START | DP_IN_SELECT | DP_IN_C | DP_IN_X)
+static void gba_set_input(DpMachine *m, uint32_t mask) {
+    static const uint32_t bit[10] = { DP_IN_B1, DP_IN_B2, DP_IN_SELECT, DP_IN_START, DP_IN_RIGHT, DP_IN_LEFT, DP_IN_UP, DP_IN_DOWN, DP_IN_X, DP_IN_C };
+    unsigned pressed = 0;
+    for (unsigned i = 0; i < 10; i++) if (mask & bit[i]) pressed |= 1u << i;
+    GbaBus *b = ((Gba *)m->impl)->bus;
+    if (pressed != (~(unsigned)b->keys & 1023u)) gba_keys(b, pressed);
+}
+static const uint32_t gba_pads[] = {
+    0, DP_IN_B1, DP_IN_START, DP_IN_B2, DP_IN_UP, DP_IN_DOWN, DP_IN_LEFT, DP_IN_RIGHT, DP_IN_SELECT, DP_IN_C, DP_IN_X,
+    DP_IN_B1, DP_IN_RIGHT, DP_IN_RIGHT | DP_IN_B1, DP_IN_RIGHT | DP_IN_B2,
+};
+
+static void gba_poke(DpMachine *m, uint32_t a, uint8_t v) {
+    Gba *g = m->impl;
+    int64_t p = paged(a);
+    if (p >= 0) { ((uint8_t *)g->bus)[MEM_OFF + (size_t)p] = v; touch(g, (unsigned)(p / PAGE)); }
+}
+
+static void gba_observe(DpMachine *m, const DpObservers *o, void *user) { Gba *g = m->impl; g->obs = o; g->user = user; }
+static uint64_t gba_frame(DpMachine *m) { return ((Gba *)m->impl)->bus->frames; }
+
+static int gba_get_regs(DpMachine *m, DpRegState *out) {
+    const Armv4tState *c = &((Gba *)m->impl)->bus->cpu;
+    dp_regstate_clear(out);
+    for (unsigned i = 0; i < DP_ARMR_NREGS && i < DP_REG_N; i++) { out->v[i] = c->r[i]; out->known[i] = 0x0F; }
+    return 1;
+}
+
+static unsigned gba_audio_out(DpMachine *m, int16_t *st, unsigned max) {
+    Gba *g = m->impl;
+    if (!g->audio) { g->bus->audio.count = 0; g->audio = malloc(AUDIO_FRAMES * 4); return 0; }   // capture starts with the first reader
+    drain(g);
+    unsigned n = 0;
+    for (; n < max && g->audio_count; n++, g->audio_count--) {
+        memcpy(st + 2 * n, g->audio + 2 * g->audio_head, 4);
+        g->audio_head = (g->audio_head + 1) % AUDIO_FRAMES;
+    }
+    return n;
+}
+
+static int gba_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
+    const Gba *g = m->impl;
+    if (cap < 240u * 160u) return 0;
+    for (unsigned y = 0; y < 160; y++)
+        for (unsigned x = 0; x < 240; x++) {
+            uint32_t c = g->bus->pixels[y][x], r = c & 31, gr = c >> 5 & 31, b = c >> 10 & 31;
+            argb[y * 240 + x] = 0xff000000u | (r << 3 | r >> 2) << 16 | (gr << 3 | gr >> 2) << 8 | (b << 3 | b >> 2);
+        }
+    *w = 240; *h = 160;
+    return 1;
+}
+
+// -- hooks --------------------------------------------------------------------
+
+// technique 2: an instruction that reads the keypad forks one state per pad held
+static int gba_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *bytes, unsigned k, uint8_t *save) {
+    (void)user;
+    static const uint32_t pads[] = { 0, DP_IN_B1, DP_IN_B2, DP_IN_B1 | DP_IN_B2, DP_IN_UP, DP_IN_DOWN, DP_IN_LEFT,
+                                     DP_IN_RIGHT, DP_IN_START, DP_IN_SELECT, DP_IN_C, DP_IN_X };
+    Gba *g = m->impl;
+    unsigned nfull = m->pad_full ? dp_pad_count(m->input_bits) : 0;
+    if (k >= (nfull ? nfull : sizeof pads / sizeof *pads)) return 0;
+    uint32_t address;
+    if (!dp_arm_load_address(bytes, pc & DP_ARM_THUMB, g->bus->cpu.r, g->bus->cpu.cpsr, &address) || (address & ~3u) != 0x04000130u) return 0;
+    uint8_t *pre = malloc(gba_state_bytes(m));
+    if (!pre) return 0;
+    const DpObservers *obs = g->obs;
+    g->obs = NULL;   // the dry run is not part of the exploration
+    gba_save(m, pre);
+    g->pad_armed = 1; g->pad_seen = 0;
+    int hit = gba_run(m) && g->pad_seen;
+    g->pad_armed = 0;
+    gba_restore(m, pre);
+    if (hit) {
+        gba_set_input(m, nfull ? dp_pad_subset(m->input_bits, k) : pads[k]);
+        gba_run(m);   // the probe instruction runs again, with the pad held
+        gba_save(m, save);
+        gba_restore(m, pre);
+    }
+    g->obs = obs;
+    free(pre);
+    return hit;
+}
+
+// IRQ forks: one state per enabled source pending
+static uint32_t irq_ready(const Gba *g) {
+    const GbaBus *b = g->bus;
+    return (b->cpu.cpsr & A4_I) || !b->ime ? 0 : b->ie & ~b->pending & ((1u << IRQ_SOURCES) - 1);
+}
+static int gba_irq_source_alt(void *user, DpMachine *m, unsigned source, unsigned delay, uint8_t *save) {
+    (void)user;
+    Gba *g = m->impl;
+    GbaBus *b = g->bus;
+    if (delay != 1 || source >= IRQ_SOURCES || !(irq_ready(g) >> source & 1u)) return 0;
+    const uint16_t pending = b->pending;
+    const uint32_t at = b->irq_at;
+    const unsigned high = b->irq_high, attention = b->attention;
+    b->pending |= (uint16_t)(1u << source);
+    gba_irq_update(b, b->now - 2);   // recognised before the next instruction
+    gba_save(m, save);
+    b->pending = pending; b->irq_at = at; b->irq_high = high; b->attention = attention;
+    __atomic_add_fetch(&g->src->irq_forks[source], 1, __ATOMIC_RELAXED);
+    return 1;
+}
+static uint64_t gba_irq_source_ready(void *user, DpMachine *m) {
+    (void)user;
+    const Gba *g = m->impl;
+    uint32_t ready = irq_ready(g);
+    if (g->src->irq_cap)
+        for (uint32_t bits = ready; bits; bits &= bits - 1) {
+            unsigned source = (unsigned)__builtin_ctz(bits);
+            if (__atomic_load_n(&g->src->irq_forks[source], __ATOMIC_RELAXED) >= g->src->irq_cap) ready &= ~(1u << source);
+        }
+    return ready;
+}
+
+static const DpPlatformHooks gba_hooks = { .event_probe = gba_event_probe, .irq_source_count = IRQ_SOURCES, .irq_source_alt = gba_irq_source_alt,
+                                           .irq_source_ready = gba_irq_source_ready };
+const DpPlatformHooks *dp_machine_gba_hooks(void) { return &gba_hooks; }
+const DpPlatform *dp_machine_gba_platform(void) { return dp_platform_gba(); }
+
+// -- life cycle ---------------------------------------------------------------
+
+static void source_release(GbaSource *s) {
+    if (!s || __atomic_sub_fetch(&s->refs, 1, __ATOMIC_ACQ_REL)) return;
+    if (s->pages) dp_pages_close(s->pages);
+    free(s->image); free(s->code); free(s);
+}
+
+static void gba_close(DpMachine *m) {
+    Gba *g = m->impl;
+    source_release(g->src);
+    free(g->bus); free(g->audio); free(g);
+    free(m);
+}
+
+static DpMachine *instance(GbaSource *src) {
+    DpMachine *m = calloc(1, sizeof *m);
+    Gba *g = calloc(1, sizeof *g);
+    GbaBus *b = calloc(1, sizeof *b);
+    if (!m || !g || !b || !gba_init(b, src->bios, src->bios ? BIOS_BYTES : 0, src->image, src->rom_size)) { free(m); free(g); free(b); return NULL; }
+    m->impl = g;
+    g->bus = b;
+    g->src = src;
+    __atomic_add_fetch(&src->refs, 1, __ATOMIC_ACQ_REL);
+    bind(g);
+    for (unsigned p = 0; p < NPAGES; p++) touch(g, p);
+    m->name = "gba";
+    m->plat = dp_platform_gba();
+    m->isa = dp_isa_arm920t();   // the same ARMv4T instruction set
+    m->work_ram_base = 0x02000000u; m->work_ram_len = 0x40000;
+    m->ram_index = gba_ram_index; m->ram_addr = gba_ram_addr; m->ram_size = RAM_SIZE;
+    m->ram_view = gba_ram_view; m->ram_view_len = RAM_SIZE;
+    m->domains = gba_domains;
+    m->input_bits = PADS;
+    m->state_bytes = gba_state_bytes;
+    m->save = gba_save;
+    m->load = gba_restore;
+    m->fetch = gba_peek;
+    m->fetch_n = gba_peek_n;
+    m->vector_seeds = gba_vector_seeds;
+    m->poke = gba_poke;
+    m->rom_index = gba_rom_index;
+    m->linear = 1;
+    m->code_base = 0x08000000u;
+    m->run = gba_run;
+    m->pc = gba_pc;
+    m->set_pc = gba_set_pc;
+    m->invert_condition = gba_invert_condition;
+    m->cut_pc = gba_cut_pc;
+    m->cut_sp = gba_cut_sp;
+    m->data_dest = gba_data_dest;
+    m->state_hash = gba_state_hash;
+    m->ctx_reg_hash = gba_ctx_reg_hash;
+    m->frame = gba_frame;
+    m->set_input = gba_set_input;
+    m->play_pads = gba_pads; m->n_play_pads = sizeof gba_pads / sizeof *gba_pads;
+    m->observe = gba_observe;
+    m->get_regs = gba_get_regs;
+    m->audio_read = gba_audio_out;
+    m->render = gba_render;
+    m->close = gba_close;
+    return m;
+}
+
+static DpMachine *gba_clone(DpMachine *m, unsigned worker) {
+    (void)worker;
+    DpMachine *c = instance(((Gba *)m->impl)->src);
+    if (c) c->clone = gba_clone;
+    return c;
+}
+
+// read a file at the end of the image
+static int append(GbaSource *s, const char *path, size_t exact) {
+    FILE *f = fopen(path, "rb");
+    long n = -1;
+    if (f && !fseek(f, 0, SEEK_END)) n = ftell(f);
+    uint8_t *grown = n > 0 && n <= 0x2000000 && (!exact || (size_t)n == exact) ? realloc(s->image, s->image_size + (size_t)n) : NULL;
+    if (grown) s->image = grown;
+    int ok = grown && !fseek(f, 0, SEEK_SET) && fread(grown + s->image_size, 1, (size_t)n, f) == (size_t)n;
+    if (f) fclose(f);
+    if (ok) s->image_size += (size_t)n;
+    else fprintf(stderr, "gba: %s: %s\n", path, exact ? "expected a 16384-byte BIOS" : "cannot read a cartridge of 32 MiB at most");
+    return ok;
+}
+
+DpMachine *dp_machine_gba(const DpGbaOptions *o) {
+    GbaSource *s = calloc(1, sizeof *s);
+    DpMachine *m = NULL;
+    if (!s) return NULL;
+    s->refs = 1;
+    s->irq_cap = o->irq_cap;
+    s->code = calloc(1, sizeof *s->code);
+    char path[1100];
+    const char *pages = NULL;
+    if (!s->code || !append(s, o->rom_path, 0)) goto done;
+    s->rom_size = s->image_size;
+    if (o->bios_path) {
+        if (!append(s, o->bios_path, BIOS_BYTES)) goto done;
+        s->bios = s->image + s->rom_size;
+    }
+    if (o->state_dir) {
+        mkdir(o->state_dir, 0777);
+        if (snprintf(path, sizeof path, "%s/gbapages.bin", o->state_dir) >= (int)sizeof path) goto done;
+        pages = path;
+    }
+    s->pages = dp_pages_open(pages);
+    if (s->pages) m = instance(s);
+    if (m) m->clone = gba_clone;
+done:
+    source_release(s);   // the instance holds the reference now
+    return m;
+}
+
+const uint8_t *dp_gba_image(DpMachine *m, size_t *size) {
+    const GbaSource *s = ((Gba *)m->impl)->src;
+    *size = s->image_size;
+    return s->image;
+}
+size_t dp_gba_rom_size(DpMachine *m) { return ((Gba *)m->impl)->src->rom_size; }
+
+void dp_gba_write_ram_code(DpMachine *m, FILE *out) {
+    const GbaSource *s = ((Gba *)m->impl)->src;
+    for (uint32_t i = 0; i < GBA_CODE_RAM; i++)
+        for (unsigned thumb = 0; thumb < 2; thumb++)
+            if (s->code->seen[GBA_CODE_ROM + i] >> thumb & 1)   // offsets from the base wrap to 32 bits
+                fprintf(out, "%x %u %s %s %x\n", i < 0x4000 ? 0xfb000000u + 2 * i : 0xfa000000u + 2 * (i - 0x4000), thumb ? 2 : 4,
+                        s->natural[i] >> thumb & 1 ? "natural" : "forced", thumb ? "thumb" : "arm", s->code->word[i][thumb]);
+}
+
+void dp_gba_report(DpMachine *m, FILE *out) {
+    const GbaSource *s = ((Gba *)m->impl)->src;
+    static const char *const kinds[] = { "none", "SRAM", "flash 64 KiB", "flash 128 KiB", "EEPROM" };
+    unsigned forks = 0, capped = 0, ram = 0;
+    for (unsigned i = 0; i < IRQ_SOURCES; i++) { forks += s->irq_forks[i]; capped += s->irq_cap && s->irq_forks[i] >= s->irq_cap; }
+    for (uint32_t i = 0; i < GBA_CODE_RAM; i++) ram += (unsigned)__builtin_popcount(s->code->seen[GBA_CODE_ROM + i]);
+    fprintf(out, "gba: %s firmware, cartridge %zu bytes, backup memory: %s\n", s->bios ? "BIOS" : "HLE", s->rom_size, kinds[((Gba *)m->impl)->bus->save_kind]);
+    fprintf(out, "gba: %u instructions met in RAM, %u interrupt forks, %u sources stopped at the cap of %u\n", ram, forks, capped, s->irq_cap);
+    fprintf(out, "gba: %u distinct pages stored (%u KiB)\n", dp_pages_count(s->pages), dp_pages_count(s->pages) * (PAGE / 1024));
+    if (s->hle_missing || s->hle_lost) fprintf(out, "gba: BIOS services asked for and not provided: mask %08x; %u paths left for an address of the BIOS\n", s->hle_missing, s->hle_lost);
+}

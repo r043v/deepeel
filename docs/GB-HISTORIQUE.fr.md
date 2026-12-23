@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Game Boy Advance (0.612.0, 23 décembre 2026)
+
+`deepeel gba explore jeu.gba` passe par le noyau commun : `DpMachine` sur le runtime GBA de m0boy, même jeu
+d'instructions ARMv4T que la GP32 (code commun dans `src/mach/arm_common.c`), BIOS en C ou `--bios FICHIER`. Le code
+copié en IWRAM ou en EWRAM est rattaché à ses octets de cartouche. `--code` écrit la carte lue par `m0recomp`.
+Tests : `core_gba`, `gba_regs_parity`, et la GBA dans `core_outputs`. Une image multiboot n'est pas encore acceptée.
+
 ## Frontière compressée par défaut (0.611.1, 23 décembre 2026)
 
 `frontier.bin` est écrit en LZ4 ; `--frontier-raw` garde l'ancien format, toujours relu, et `--frontier-lz4` reste

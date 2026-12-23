@@ -30,6 +30,7 @@ int main(void) {
     CHECK(dp_platform_by_ext("game.sfc") == dp_platform_find("snes"));
     CHECK(dp_platform_by_ext("game.ngp") == dp_platform_find("ngp"));
     CHECK(dp_platform_by_ext("game.wsc") == dp_platform_find("ws"));
+    CHECK(dp_platform_by_ext("game.gba") == dp_platform_find("gba"));
     CHECK(dp_platform_by_ext("game.gxb") == dp_platform_find("gp32"));
     CHECK(dp_platform_by_ext("game.bin") == NULL);   // ambiguous, never a guess
     TEST_DONE("test_platforms");

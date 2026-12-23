@@ -627,5 +627,26 @@ void dp_gp32_report_refs(DpMachine *m, FILE *out, const uint64_t *reads, const u
 int64_t dp_gp32_bios_offset(DpMachine *m);                           // offset of the BIOS in the image, -1: HLE
 const struct DpPlatformHooks *dp_machine_gp32_hooks(void);
 const struct DpPlatform *dp_machine_gp32_platform(void);
+// what the ARMv4T machines share (src/mach/arm_common.c)
+int dp_arm_invert_condition(uint32_t *cpsr, int cond);
+int dp_arm_may_load(const uint8_t *instruction, uint32_t thumb);
+int dp_arm_load_address(const uint8_t *instruction, uint32_t thumb, const uint32_t *r, uint32_t cpsr, uint32_t *address);
+// registers an ARM image refers to, against the ones the exploration touched
+void dp_arm_report_refs(const struct DpPlatform *p, const uint8_t *image, size_t size, FILE *out, const uint64_t *reads, const uint64_t *writes);
+
+// -- Game Boy Advance (ARM7TDMI, the m0boy runtime) ----------------------------
+typedef struct DpGbaOptions {
+    const char *rom_path;
+    const char *bios_path;        // NULL: the services of the BIOS run in C
+    const char *state_dir;        // holds the page store; NULL: memory
+    unsigned irq_cap;             // interrupt forks per source (0: no cap)
+} DpGbaOptions;
+DpMachine *dp_machine_gba(const DpGbaOptions *o);                   // NULL: the reason was printed
+const uint8_t *dp_gba_image(DpMachine *m, size_t *size);            // cartridge, then the BIOS when one is given
+size_t dp_gba_rom_size(DpMachine *m);
+void dp_gba_report(DpMachine *m, FILE *out);
+void dp_gba_write_ram_code(DpMachine *m, FILE *out);                // code map lines of the instructions met in RAM
+const struct DpPlatformHooks *dp_machine_gba_hooks(void);
+const struct DpPlatform *dp_machine_gba_platform(void);
 
 #endif

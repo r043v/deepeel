@@ -28,7 +28,7 @@ report and a coverage export — same SDL2 window, same exploration core
 ## Supported source platforms
 
 GB/GBC · SNES · NES · PC Engine · Mega Drive · SG-1000 / Master System /
-Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Neo Geo MVS · Saturn ·
+Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Game Boy Advance · Neo Geo MVS · Saturn ·
 DOS.
 
 ## Build
@@ -69,7 +69,7 @@ recompiles the game with the m0boy recompiler linked into it, trains the build
 on those snapshots (PGO) and writes `<name>.deepeel/build/`. The campaign ends at exhaustion, on Ctrl-C
 or a closed window (the build then follows), after `--time` seconds, or after
 15 minutes without a new ROM byte. The automatic build covers every campaign platform. GB/GBC, NES, PC Engine,
-Mega Drive, SG-1000/GG/SMS/MSX, NGP, WS, SNES, GP32, Saturn and Neo Geo are
+Mega Drive, SG-1000/GG/SMS/MSX, NGP, WS, SNES, GP32, GBA, Saturn and Neo Geo are
 recompiled by m0boy; DOS ships `dos_native_host`, a native program embedding the
 same DOS machine as the explorer (MZ/COM real mode, flat LE/DPMI), because m0boy
 has no x86 recompiler yet. The system a console is built as is one field of the

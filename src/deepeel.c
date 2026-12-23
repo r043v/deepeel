@@ -101,7 +101,7 @@ static int cmd_maprender(int argc, char **argv);
 
 static void usage(void) {
     fprintf(stderr,
-            "deepeel — ROM memory-map explorer (generic kernel: GB, NES, PCE, MD, NGP, WS, GP32, SG/SMS/GG/MSX)\n\n"
+            "deepeel — ROM memory-map explorer (generic kernel: GB, NES, PCE, MD, NGP, WS, GP32, GBA, SG/SMS/GG/MSX)\n\n"
             "  deepeel ROM --live-coverage [--out DIR] [--snap-window FRAMES] [--snap-radius BYTES]\n"
             "  deepeel ROM --snap-target OFFSET|FIRST-LAST [--out DIR]\n"
             "  deepeel explore rom.gb [options]\n"
@@ -115,10 +115,11 @@ static void usage(void) {
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
+            "  deepeel gba explore ROM [--bios F] [--code F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
             "  deepeel dis rom.gb bank:addr [n]\n"
-            "  deepeel regs <gb|nes|pce|md|ngp|ws|sg|sms|gg|msx|gp32|saturn|neogeo>   dump the register registry\n"
+            "  deepeel regs <gb|nes|pce|md|ngp|ws|sg|sms|gg|msx|gp32|gba|saturn|neogeo>   dump the register registry\n"
             "  deepeel map rom.gb                           static map only (pointer tables, padding)\n"
             "  deepeel maprender rom.gb in.map out.map.png [--meta f]\n"
             "  deepeel mapx x.map.png out [--chunk NAME]    extract one chunk of a map PNG\n"
@@ -1386,9 +1387,10 @@ static int cmd_regs(int argc, char **argv) {
             printf("  irq %s: vector slot %d\n", p->irqs[i].name, p->irqs[i].bit);
         return 0;
     }
-    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "saturn") || !strcmp(argv[2], "neogeo"))) {
+    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "gba") || !strcmp(argv[2], "saturn") || !strcmp(argv[2], "neogeo"))) {
         const DpPlatform *p = !strcmp(argv[2], "saturn") ? dp_saturn_platform() :
-                              !strcmp(argv[2], "neogeo") ? dp_neogeo_platform() : dp_machine_gp32_platform();
+                              !strcmp(argv[2], "neogeo") ? dp_neogeo_platform() :
+                              !strcmp(argv[2], "gba") ? dp_machine_gba_platform() : dp_machine_gp32_platform();
         printf("%s register registry (%d entries, %d irqs):\n", p->name, p->io_reg_count, p->irq_count);
         for (int i = 0; i < p->io_reg_count; i++) {
             const DpIoReg *r = &p->io_regs[i];
@@ -1400,7 +1402,7 @@ static int cmd_regs(int argc, char **argv) {
     const DpSegaSystem *sega = argc >= 3 ? dp_sega_system(argv[2]) : NULL;
     if (sega) { dp_sega_regs(stdout, sega); return 0; }
     if (argc < 3 || strcmp(argv[2], "gb")) {
-        fprintf(stderr, "deepeel regs <platform> — platforms: gb, sg, sms, gg, msx, nes, pce, ngp, ws, gp32, saturn, neogeo\n");
+        fprintf(stderr, "deepeel regs <platform> — platforms: gb, sg, sms, gg, msx, nes, pce, ngp, ws, gp32, gba, saturn, neogeo\n");
         return 2;
     }
     const DpPlatform *p = dp_platform_gb();
@@ -2429,14 +2431,14 @@ static int cmd_saturn(int argc, char **argv)
 // many random-pad runs and the static analysis.
 
 // the code map a recompiler consumes: runs of image bytes of one class and one instruction set
-static void gp32_write_code(const char *path, const uint8_t *image, size_t size, int64_t bios, const DpCoreResult *r) {
+static FILE *arm_write_code(const char *path, const char *name, uint32_t base, const uint8_t *image, size_t size, int64_t bios, const DpCoreResult *r) {
     FILE *f = fopen(path, "w");
-    if (!f) { fprintf(stderr, "deepeel: cannot write %s\n", path); return; }
+    if (!f) { fprintf(stderr, "deepeel: cannot write %s\n", path); return NULL; }
     uint8_t sha[20]; char hex[41];
     dp_sha1(image, size, sha);
     for (int i = 0; i < 20; i++) snprintf(hex + i * 2, 3, "%02x", sha[i]);
-    fprintf(f, "# deepeel gp32 code v1: offset length class(natural|forced|static|inferred|data) mode(arm|thumb|-)\n");
-    fprintf(f, "base 0c000000\nimage %zu %s\n", size, hex);
+    fprintf(f, "# deepeel %s code v1: offset length class(natural|forced|static|inferred|data) mode(arm|thumb|-)\n", name);
+    fprintf(f, "base %08x\nimage %zu %s\n", base, size, hex);
     if (bios >= 0) fprintf(f, "bios %06llx 00000000\n", (unsigned long long)bios);   // from this offset the image is the ROM at address 0
     static const char *const cls[] = { "", "natural", "forced", "static", "inferred", "data" };
     static const char *const modes[] = { "-", "arm", "thumb" };
@@ -2463,7 +2465,7 @@ static void gp32_write_code(const char *path, const uint8_t *image, size_t size,
         if (c0) fprintf(f, "%06zx %zx %s %s\n", from, i - from, cls[c0], modes[m0]);
         from = i; c0 = c; m0 = m;
     }
-    fclose(f);
+    return f;
 }
 
 static int cmd_gp32(int argc, char **argv) {
@@ -2545,9 +2547,76 @@ static int cmd_gp32(int argc, char **argv) {
         for (; base[tl] && base[tl] != '.' && tl + 1 < sizeof kr.rom_title; tl++) kr.rom_title[tl] = base[tl];
         kr.rom_title[tl] = 0;
         dp_cli_report(&cli, stdout, "gp32", argv[3], km, &kcfg, &kr);
-        if (code) gp32_write_code(code, image, size, dp_gp32_bios_offset(km), &kr);
+        if (code) {
+            FILE *f = arm_write_code(code, "gp32", 0x0c000000u, image, size, dp_gp32_bios_offset(km), &kr);
+            if (f) fclose(f);
+        }
         dp_gp32_report(km, stdout);
         if (kr.reg_reads && kr.reg_writes) dp_gp32_report_refs(km, stdout, kr.reg_reads, kr.reg_writes);
+    }
+    dp_core_result_free(&kr);
+    km->close(km);
+    seedset_free(&kseeds);
+    return rc;
+}
+
+// deepeel gba explore ROM [options]: a Game Boy Advance cartridge on the m0boy runtime (ARM7TDMI), with its BIOS
+// services in C or a BIOS image.
+static int cmd_gba(int argc, char **argv) {
+    if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
+    DpCoreConfig kcfg; dp_core_config_default(&kcfg);
+    kcfg.hooks = dp_machine_gba_hooks();
+    DpCli cli = {0};
+    dp_core_profile(&kcfg, "gba");
+    unsigned irq_cap = 512;
+    kcfg.random_runs = 24; kcfg.random_min = 1800; kcfg.random_stall = 1800; kcfg.random_hold = 4;
+    DpGbaOptions o = { .rom_path = argv[3] };
+    uint32_t entry[16]; size_t ne = 0;
+    int rc = 0; const char *code = NULL;
+    for (int i = 4; i < argc && !rc; i++) {
+        const char *a = argv[i];
+        int more = i + 1 < argc;
+        const int used = dp_cli_option(&cli, &kcfg, argc, argv, &i);
+        if (used < 0) rc = 2;
+        if (used) continue;
+        if (!strcmp(a, "--bios") && more) o.bios_path = argv[++i];
+        else if (!strcmp(a, "--irq-cap") && more) irq_cap = (unsigned)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(a, "--code") && more) code = argv[++i];
+        else if (!strcmp(a, "--spec")) kcfg.no_spec = 0;
+        else if (!strcmp(a, "--entry") && more) {   // an extra root; an odd address is Thumb
+            if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
+            uint32_t v = (uint32_t)strtoul(argv[++i], NULL, 0);
+            entry[ne++] = (v & 1u) ? (v - 1u) | DP_ARM_THUMB : v;
+        } else { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
+    }
+    if (!rc && cli.tas_n) { fprintf(stderr, "deepeel gba: movies are not read yet\n"); rc = 2; }
+    if (rc) return rc;
+    static char state[1100];   // the page store lives beside the frontier
+    if (!kcfg.state_dir && (kcfg.unbounded || kcfg.resume || kcfg.campaign)) {
+        const char *hint = cli.summary ? cli.summary : cli.text;
+        if (snprintf(state, sizeof state, "%s.state", hint ? hint : "deepeel-unbounded") >= (int)sizeof state) return 2;
+        kcfg.state_dir = state;
+    }
+    o.state_dir = kcfg.state_dir;
+    o.irq_cap = kcfg.unbounded ? 0 : irq_cap;
+    DpMachine *km = dp_machine_gba(&o);
+    if (!km) return 1;
+    size_t size = 0;
+    const uint8_t *image = dp_gba_image(km, &size);
+    DpMusicKernelSeeds mks = {0}; DpSeedSet kseeds = {0};
+    kcfg.rom_image = image; kcfg.rom_image_size = size;
+    if (seedset_build(&kcfg, &mks, entry, NULL, ne, 0, 0, &kseeds)) { km->close(km); return 1; }
+    DpCoreResult kr;
+    rc = dp_cli_run(&cli, "gba", km, size, &kcfg, &kr) ? 0 : 1;
+    if (!rc) {
+        if (size >= 0xac) memcpy(kr.rom_title, image + 0xa0, 12);
+        kr.rom_title[12] = 0;
+        for (int i = 0; i < 12; i++) if (kr.rom_title[i] && !isprint((unsigned char)kr.rom_title[i])) kr.rom_title[i] = ' ';
+        dp_cli_report(&cli, stdout, "gba", argv[3], km, &kcfg, &kr);
+        FILE *f = code ? arm_write_code(code, "gba", 0x08000000u, image, dp_gba_rom_size(km), -1, &kr) : NULL;
+        if (f) { dp_gba_write_ram_code(km, f); fclose(f); }
+        dp_gba_report(km, stdout);
+        if (kr.reg_reads && kr.reg_writes) dp_arm_report_refs(dp_machine_gba_platform(), image, dp_gba_rom_size(km), stdout, kr.reg_reads, kr.reg_writes);
     }
     dp_core_result_free(&kr);
     km->close(km);
@@ -2918,9 +2987,9 @@ static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "de
 // The platform comes from the file (extension, then header), the outputs go to a dedicated directory
 // (<rom stem>.deepeel/ unless --out DIR), a saved analysis there is resumed on its own, and the
 // worker count and queue size follow the free RAM.  Any explicit option still wins (it comes last).
-typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_SNES, AR_DOS, AR_SATURN, AR_NEOGEO } ArSystem;
+typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_GBA, AR_SNES, AR_DOS, AR_SATURN, AR_NEOGEO } ArSystem;
 
-static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "snes", "dos", "saturn", "neogeo" };
+static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "gba", "snes", "dos", "saturn", "neogeo" };
 
 static ArSystem ar_detect(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -2941,6 +3010,7 @@ static ArSystem ar_detect(const char *path) {
     if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;
+    if (!strcmp(ext, ".gba") || !strcmp(ext, ".agb")) return AR_GBA;
     if (!strcmp(ext, ".gb") || !strcmp(ext, ".gbc")) return AR_GB;
     if (!strcmp(ext, ".pce") || !strcmp(ext, ".pcecd")) return AR_PCE;
     if (!strcmp(ext, ".gg")) return AR_GG;
@@ -2975,7 +3045,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "saturn", "neogeo", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "live", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "gba", "saturn", "neogeo", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "live", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -3019,7 +3089,7 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
     av[n++] = "--summary"; av[n++] = fsum;
     av[n++] = "--cov"; av[n++] = fcov;
     if (sys == AR_GB) { static char frt[1100]; snprintf(frt, sizeof frt, "%s/%s.rtcode", outdir, stem); av[n++] = "--rtcode"; av[n++] = frt; }
-    if (sys == AR_GP32) { static char fcode[1100]; snprintf(fcode, sizeof fcode, "%s/%s.code", outdir, stem); av[n++] = "--code"; av[n++] = fcode; av[n++] = "--random"; av[n++] = "64"; }   // 64: every distinct pad sequence the kernel can seed
+    if (sys == AR_GP32 || sys == AR_GBA) { static char fcode[1100]; snprintf(fcode, sizeof fcode, "%s/%s.code", outdir, stem); av[n++] = "--code"; av[n++] = fcode; av[n++] = "--random"; av[n++] = "64"; }   // 64: every distinct pad sequence the kernel can seed
     for (int i = 0; i < nu; i++) av[n++] = user[i];
     av[n] = NULL;
     fprintf(stderr, "deepeel: %s -> %s, outputs in %s/, %s, %d worker(s)\n", rom, names[sys], outdir, resume ? "resuming the saved analysis" : "fresh analysis", jobs);
@@ -3033,6 +3103,7 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
         case AR_WS: return cmd_ws(n, (char **)av);
         case AR_DOS: return cmd_dos(n, (char **)av);
         case AR_GP32: return cmd_gp32(n, (char **)av);
+        case AR_GBA: return cmd_gba(n, (char **)av);
         case AR_SNES: return cmd_snes(n, (char **)av);
         default:     return dp_sega_explore_command(n, (char **)av);
     }
@@ -3231,6 +3302,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "saturn")) return cmd_saturn(argc, argv);
     if (!strcmp(argv[1], "neogeo")) return cmd_neogeo(argc, argv);
     if (!strcmp(argv[1], "gp32")) return cmd_gp32(argc, argv);
+    if (!strcmp(argv[1], "gba")) return cmd_gba(argc, argv);
     if (!strcmp(argv[1], "snes")) return cmd_snes(argc, argv);
     if (!strcmp(argv[1], "z80") && argc > 2 && !strcmp(argv[2], "explore"))
         return dp_sega_explore_command(argc, argv);

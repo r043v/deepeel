@@ -470,24 +470,7 @@ static int gp32_run(DpMachine *m) {
     return 1;
 }
 
-// force the negation of an ARM condition by editing the flags
-static int gp32_invert_condition(DpMachine *m, int cond) {
-    Arm920t *c = &((Gp32 *)m->impl)->soc->cpu;
-    const uint32_t N = 1u << 31, Z = 1u << 30, C = 1u << 29, V = 1u << 28;
-    uint32_t f = c->cpsr;
-    int n = !!(f & N), z = !!(f & Z), cy = !!(f & C), v = !!(f & V);
-    switch (cond) {
-    case 0: case 1: f ^= Z; break;
-    case 2: case 3: f ^= C; break;
-    case 4: case 5: case 10: case 11: f ^= N; break;
-    case 6: case 7: f ^= V; break;
-    case 8: case 9: if (cy && !z) f &= ~C; else f = (f | C) & ~Z; break;
-    case 12: case 13: if (!z && n == v) f |= Z; else f = (f & ~(Z | N)) | (v ? N : 0); break;
-    default: return 0;
-    }
-    c->cpsr = f;
-    return 1;
-}
+static int gp32_invert_condition(DpMachine *m, int cond) { return dp_arm_invert_condition(&((Gp32 *)m->impl)->soc->cpu.cpsr, cond); }
 
 static int gp32_cut_pc(DpMachine *m, uint32_t pc) {
     const Gp32 *g = m->impl;
@@ -600,20 +583,13 @@ static int gp32_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *
 
 // technique 2: an instruction that reads the button ports forks one state per pad held
 static int gp32_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *bytes, unsigned k, uint8_t *save) {
-    (void)user; (void)pc;
+    (void)user;
     static const uint32_t pads[] = { 0, DP_IN_B1, DP_IN_B2, DP_IN_B1 | DP_IN_B2, DP_IN_UP, DP_IN_DOWN, DP_IN_LEFT,
                                      DP_IN_RIGHT, DP_IN_START, DP_IN_SELECT, DP_IN_C, DP_IN_X };
     unsigned nfull = m->pad_full ? dp_pad_count(m->input_bits) : 0;
     if (k >= (nfull ? nfull : sizeof pads / sizeof *pads)) return 0;
     // only loads can read a port: skip the dry run for everything else
-    if (pc & DP_ARM_THUMB) {
-        unsigned op = bytes[0] | bytes[1] << 8, top = op >> 11;
-        if (!(top == 0x0b || top == 0x0d || top == 0x0f || top == 0x11 || (op >> 9) == 0x2b)) return 0;
-    } else {
-        uint32_t op = bytes[0] | bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
-        int single = (op & 0x0c100000u) == 0x04100000u, half = (op & 0x0e100090u) == 0x00100090u;
-        if ((!single && !half) || (op >> 16 & 15u) >= 13u) return 0;
-    }
+    if (!dp_arm_may_load(bytes, pc & DP_ARM_THUMB)) return 0;
     Gp32 *g = m->impl;
     uint32_t n = gp32_state_bytes(m);
     uint8_t *pre = malloc(n);
@@ -972,137 +948,9 @@ int64_t dp_gp32_bios_offset(DpMachine *m) {
     return s->bios ? (int64_t)s->app_size : -1;
 }
 
-// Static register references: a linear sweep of the image, in ARM then in Thumb,
-// following the constants loaded in the low registers until the next return or
-// unconditional branch.  An address counts when a literal holds it or a load or
-// store reaches it from a known base.  Candidates only: nothing says the code runs.
-static uint32_t word_at(const uint8_t *image, size_t size, size_t at) {
-    uint32_t v = 0;
-    if (at + 4 <= size) memcpy(&v, image + at, 4);
-    return v;
-}
-
-static void note_ref(const DpPlatform *p, uint8_t *refs, uint32_t address) {
-    int i = p->find(address);
-    if (i >= 0) refs[i] = 1;
-}
-
-static uint32_t rotated_imm(uint32_t op) {
-    unsigned r = (op >> 7) & 30u;
-    uint32_t v = op & 255u;
-    return r ? v >> r | v << (32 - r) : v;
-}
-
-static void arm_refs(const DpPlatform *p, uint8_t *refs, const uint8_t *image, size_t size) {
-    uint32_t value[16];
-    unsigned known = 0;
-    for (size_t at = 0; at + 4 <= size; at += 4) {
-        uint32_t op = word_at(image, size, at);
-        if (op >> 28 == 15u) { known = 0; continue; }
-        unsigned rn = (op >> 16) & 15u, rd = (op >> 12) & 15u;
-        if ((op & 0x0f7f0000u) == 0x051f0000u) {   // ldr rd, [pc, #imm]
-            size_t literal = op & 0x00800000u ? at + 8 + (op & 0xfffu) : at + 8 - (op & 0xfffu);
-            if (literal + 4 <= size) {
-                value[rd] = word_at(image, size, literal);
-                known |= 1u << rd;
-                note_ref(p, refs, value[rd]);
-            } else known &= ~(1u << rd);
-        } else if ((op & 0x0e000000u) == 0x04000000u) {   // ldr, str with an immediate offset
-            if (known & 1u << rn) {
-                uint32_t offset = op & 0xfffu, base = value[rn];
-                uint32_t moved = op & 0x00800000u ? base + offset : base - offset;
-                int pre = (op >> 24) & 1u;
-                note_ref(p, refs, pre ? moved : base);
-                if (!pre || (op & 0x00200000u)) value[rn] = moved;
-            }
-            if (op & 0x00100000u) known &= ~(1u << rd);
-        } else if ((op & 0x0e400090u) == 0x00400090u && (op & 0x60u)) {   // halfword, signed byte, immediate
-            if ((known & 1u << rn) && (op & 0x01000000u)) {
-                uint32_t offset = (op >> 4 & 0xf0u) | (op & 15u);
-                note_ref(p, refs, op & 0x00800000u ? value[rn] + offset : value[rn] - offset);
-            }
-            if (op & 0x00100000u) known &= ~(1u << rd);
-        } else if ((op & 0x0e000000u) == 0x02000000u) {   // data processing, immediate
-            unsigned code = (op >> 21) & 15u;
-            uint32_t imm = rotated_imm(op);
-            if (code == 13u) { value[rd] = imm; known |= 1u << rd; }
-            else if ((code == 4u || code == 2u || code == 12u) && (known & 1u << rn)) {
-                value[rd] = code == 4u ? value[rn] + imm : code == 2u ? value[rn] - imm : value[rn] | imm;
-                known |= 1u << rd;
-            } else if (code < 8u || code > 11u) known &= ~(1u << rd);
-        } else if ((op & 0x0c000000u) == 0) {
-            known &= ~(1u << rd);
-        } else if ((op & 0x0e000000u) == 0x08000000u) {   // block transfer
-            if (op & 0x00100000u) known &= ~(op & 0xffffu);
-            if (op & 0x00200000u) known &= ~(1u << rn);
-            if ((op & 0xf0108000u) == 0xe0108000u) known = 0;
-        } else if ((op & 0x0f000000u) == 0x0b000000u) {
-            known &= ~0x500fu;   // a call clobbers r0-r3, ip, lr
-        } else if ((op & 0xff000000u) == 0xea000000u) {
-            known = 0;
-        }
-        if (op == 0xe12fff1eu || op == 0xe1a0f00eu) known = 0;
-    }
-}
-
-static void thumb_refs(const DpPlatform *p, uint8_t *refs, const uint8_t *image, size_t size) {
-    uint32_t value[8];
-    unsigned known = 0;
-    for (size_t at = 0; at + 2 <= size; at += 2) {
-        uint16_t op = (uint16_t)(image[at] | image[at + 1] << 8);
-        unsigned low = op & 7u, base = (op >> 3) & 7u, high = (op >> 8) & 7u, imm5 = (op >> 6) & 31u;
-        if ((op & 0xf800u) == 0x4800u) {
-            size_t literal = ((at + 4) & ~(size_t)3) + (op & 255u) * 4u;
-            if (literal + 4 <= size) {
-                value[high] = word_at(image, size, literal);
-                known |= 1u << high;
-                note_ref(p, refs, value[high]);
-            } else known &= ~(1u << high);
-        } else if (op >= 0x6000u && op < 0x9000u) {
-            unsigned scale = op < 0x7000u ? 4u : op < 0x8000u ? 1u : 2u;
-            if (known & 1u << base) note_ref(p, refs, value[base] + imm5 * scale);
-            if (op & 0x0800u) known &= ~(1u << low);
-        } else if ((op & 0xf800u) == 0x3000u) {
-            value[high] += op & 255u;
-        } else if ((op & 0xf800u) == 0x2000u) {
-            value[high] = op & 255u;
-            known |= 1u << high;
-        } else if ((op & 0xff00u) == 0x4700u || (op & 0xff00u) == 0xbd00u || (op & 0xf800u) == 0xe000u) {
-            known = 0;
-        } else if ((op & 0xf800u) == 0xf800u) {
-            known &= ~15u;
-        } else if (op < 0x6000u) {
-            known &= ~(1u << (op >= 0x2000u && op < 0x4000u ? high : low));
-        }
-    }
-}
-
 void dp_gp32_report_refs(DpMachine *m, FILE *out, const uint64_t *reads, const uint64_t *writes) {
     const Gp32Source *s = ((Gp32 *)m->impl)->src;
-    const DpPlatform *p = dp_platform_gp32();
-    uint8_t *refs = calloc((size_t)p->io_reg_count, 1);
-    if (!refs || !s->image) { free(refs); return; }
-    arm_refs(p, refs, s->image, s->image_size);
-    thumb_refs(p, refs, s->image, s->image_size);
-    int referenced = 0, only = 0, either = 0;
-    for (int i = 0; i < p->io_reg_count; i++) {
-        int touched = reads[i] || writes[i];
-        referenced += refs[i];
-        only += refs[i] && !touched;
-        either += refs[i] || touched;
-    }
-    fprintf(out, "gp32: static register references: %d of %d entries referenced by the image, %d of them never touched at run time; %d covered by one or the other\n",
-            referenced, p->io_reg_count, only, either);
-    for (int pass = 0; pass < 2; pass++) {
-        int n = 0;
-        for (int i = 0; i < p->io_reg_count; i++) {
-            if (reads[i] || writes[i] || refs[i] == (pass != 0)) continue;
-            if (!n++) fprintf(out, "gp32: %s:", pass ? "neither touched nor referenced" : "referenced, never touched");
-            fprintf(out, " %s", p->io_regs[i].name);
-        }
-        if (n) fputc('\n', out);
-    }
-    free(refs);
+    dp_arm_report_refs(dp_platform_gp32(), s->image, s->image_size, out, reads, writes);
 }
 
 void dp_gp32_report(DpMachine *m, FILE *out) {

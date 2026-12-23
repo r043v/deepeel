@@ -4,7 +4,7 @@
 
 // The consoles, each declared in its file under src/profiles.  The order matters to dp_platform_by_ext.
 #define CONSOLES(X) \
-    X(gb) X(gbc) X(snes) X(nes) X(pce) X(md) X(ngp) X(neogeo) X(saturn) X(dos) X(ws) X(gp32) X(sms) X(gg) X(sg) X(msx)
+    X(gb) X(gbc) X(snes) X(nes) X(pce) X(md) X(ngp) X(neogeo) X(saturn) X(dos) X(ws) X(gp32) X(gba) X(sms) X(gg) X(sg) X(msx)
 #define DECLARE(id) extern const DpPlatInfo dp_info_##id;
 CONSOLES(DECLARE)
 #define ENTRY(id) &dp_info_##id,

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.611.1 LANGUAGES C CXX)
+project(deepeel VERSION 0.612.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -317,6 +317,7 @@ add_library(deepeel_profiles STATIC src/core/platforms.c
   src/profiles/dos.c
   src/profiles/ws.c
   src/profiles/gp32.c
+  src/profiles/gba.c
   src/profiles/sega8.c
   src/profiles/msx.c)
 target_link_libraries(deepeel_profiles PRIVATE m0boy_saturn_runtime)  # saturn_physical
@@ -661,11 +662,12 @@ add_dependencies(deepeel_ws dp_ws_runtime)
 target_link_libraries(deepeel_ws INTERFACE deepeel_profiles)
 target_link_libraries(deepeel_lib PUBLIC deepeel_ws)
 
-# --- the m0boy GP32 machine (S3C2400 / ARM920T) ------------------------------
+# --- the m0boy ARMv4T machines: GP32 (S3C2400 / ARM920T), GBA (ARM7TDMI) ------------------------------
 # The runtime is a plain re-entrant library (every symbol carries its own
 # prefix): compiled as it is, with link time optimisation when available.
 add_library(deepeel_gp32 STATIC
   src/mach/arm_isa.c
+  src/mach/arm_common.c
   src/mach/gp32_machine.c
   src/platform/gp32/pages.c)
 target_include_directories(deepeel_gp32 PUBLIC src)
@@ -679,6 +681,15 @@ if(DP_HAS_LTO AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set_target_properties(deepeel_gp32 PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
 endif()
 target_link_libraries(deepeel_lib PUBLIC deepeel_gp32)
+
+add_library(deepeel_gba STATIC src/mach/gba_machine.c)
+target_include_directories(deepeel_gba PUBLIC src)
+m0boy_machine(deepeel_gba gba TRACE PUBLIC_HEADERS)
+target_link_libraries(deepeel_gba PUBLIC deepeel_gp32 m)
+if(DP_HAS_LTO AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set_target_properties(deepeel_gba PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
+target_link_libraries(deepeel_lib PUBLIC deepeel_gba)
 
 # Neo Geo runs the shared 68000 and Z80 implementations in both applications.
 if(NOT TARGET m0boy_neogeo_runtime)

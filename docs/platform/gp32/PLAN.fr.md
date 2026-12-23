@@ -63,21 +63,25 @@ attendent qu'un programme réel en dépende.
 
 1. [x] Quatre temporisateurs (cascade, IRQ) et quatre canaux DMA (immédiat, VBlank, HBlank).
 2. [x] Manette (KEYINPUT, KEYCNT) et HALT.
-3. [ ] Services BIOS en C (HLE), sans octet du BIOS : attente d'interruption, division, copies,
+3. [x] Services BIOS en C (HLE), sans octet du BIOS : attente d'interruption, division, copies,
    décompressions, affines. `--bios FICHIER` garde le vrai BIOS comme témoin.
-4. [ ] Rendu par ligne : modes 3, 4 et 5, puis fonds texte, objets, fonds affines, fenêtres
+4. [x] Rendu par ligne : modes 3, 4 et 5, puis fonds texte, objets, fonds affines, fenêtres
    et mélanges.
-5. [ ] Hôte sans fenêtre (captures PPM, entrées rejouées), puis fenêtre dans la pile de rendu commune.
-6. [ ] Sauvegardes SRAM, Flash et EEPROM.
-7. [ ] Son : DMA A/B, puis les quatre canaux hérités de la Game Boy, en réutilisant l'existant.
+5. [x] Hôte sans fenêtre (captures PPM, entrées rejouées), puis fenêtre dans la pile de rendu commune.
+6. [x] Sauvegardes SRAM, Flash et EEPROM.
+7. [x] Son : DMA A/B, puis les quatre canaux hérités de la Game Boy, en réutilisant l'existant.
 8. [ ] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
+
+État au 23 décembre 2026 : le point 8 reste ouvert, les délais n'ont été comparés qu'à un émulateur (mGBA), pas à une
+console. Suite 240p (multiboot) : écrans parcourus sans défaut visible, son et états identiques en natif et en interprété.
 
 ### C. GBA dans deepeel et dans m0recomp
 
-1. [ ] Machine `gba` dans deepeel : registres, cartouche, fourches et sorties pour la
+1. [x] Machine `gba` dans deepeel : registres, cartouche, fourches et sorties pour la
    recompilation, avec les techniques de [COUVERTURE.fr.md](../../COUVERTURE.fr.md).
-2. [ ] Projet GBA dans m0recomp sur l'émetteur de A.3.
-3. [ ] Comparaison interprété / natif sur plusieurs jeux : état, image et son.
+2. [x] Projet GBA dans m0recomp sur l'émetteur de A.3.
+3. [ ] Comparaison interprété / natif sur plusieurs jeux : état, image et son. Faite sur la suite 240p (6 857 trames)
+   et l'introduction d'une cartouche commerciale ; il manque un deuxième jeu commercial.
 
 ### D. GP32 : jouable sur la console
 

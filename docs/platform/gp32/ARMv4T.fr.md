@@ -1147,3 +1147,15 @@ Commits locaux de `../m0boy` associés à cette reprise : `77b59f9` (GBA),
 `c2620f0` (GP32 et ARMv4T) et `3909198` (export). Les fichiers temporaires
 `/tmp/gp39/{b-ref,local-native,local-count}` contiennent les mesures.
 Conserver les données de jeu hors des dépôts. A.2 est terminé et A.5 reste ouvert.
+
+## Jalon 44 — régions en C et ancien interpréteur retiré
+
+L'émetteur est partagé par la GP32 et la GBA (`recompiler/src/cpu/armv4t/{emitter,regions}.h`). Mesure sur le même
+parcours de Pinball Dreams (trames 1600 à 2450, hôte PC, `tools/gp32_profile/profile_gp32.py`) :
+
+| Variante | Hôte par pas | Hors C spécialisé |
+|---|---:|---:|
+| Départ de la reprise | 366,8785 | 0,0816 % |
+| Jalon 44 | 246,3002 | 0,0816 % |
+
+Les 850 VBlank comparés sont identiques. Rien n'a été mesuré sur console. A.5 reste ouvert.
