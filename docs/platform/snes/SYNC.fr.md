@@ -716,13 +716,19 @@ et aucun écart mémoire ne persiste au-delà de la frontière de capture :
 
 Ces observations sont celles de l'outil, pas des mesures de matériel.
 
+**Après la réécriture du S-DSP** (23 décembre 2026, mêmes 4 660 trames) : WRAM,
+VRAM, OAM, CGRAM et registres S-CPU, S-SMP et S-DSP identiques à l'ancienne
+version à chaque trame. L'A-RAM en diffère sur trois trames isolées (727,
+2 164, 2 173 ; 10 octets du tampon d'écho). Face à bsnes, 22 trames d'A-RAM
+divergent au lieu de 20 (1 601 et 1 916 en plus), chacune sur une seule trame.
+Cause probable, non prouvée : l'écho est maintenant annulé avec le reste du
+DSP quand une instruction du S-SMP est rejouée à la frontière de capture.
+
 Les écarts réels corrigés pour atteindre ce résultat :
 
-- le modèle DSP de m0boy reprend le SPC_DSP de blargg (`snes_spc 0.9.0`, celui
-  du profil compatibility) phase par phase : 32 phases par échantillon
-  cadencées à chaque cycle SPC, ordre du tick avant l'accès `$F3`, KON/KOFF,
-  enveloppes ADSR/GAIN, BRR, gaussienne, bruit, écho FIR/feedback/buffer et
-  registres ENVX/OUTX/ENDX ;
+- le modèle DSP suivait le SPC_DSP de blargg phase par phase (32 phases par
+  échantillon). Il a été **réécrit le 23 décembre 2026** d'après fullsnes,
+  avec le même découpage du temps ;
 - le S-SMP rejoue une instruction après un yield de port ($F4-$F7) : l'état
   DSP est maintenant restauré avant ce rejeu, et les ticks DSP des cycles
   déjà rejoués ne sont plus doublement comptés (c'était la cause du décalage
