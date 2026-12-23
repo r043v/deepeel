@@ -86,6 +86,42 @@ NiGHTS, 60 s, comparé aux 134 188 octets de code exécutés dans des parties en
 64,0 % des octets probables sont confirmés par une exécution. C'est un minimum : le reste peut être du code que ces
 parties n'ont pas atteint. Les 9 % manquants n'ont pas été analysés.
 
+## Éclaireurs : partir des états du jeu recompilé
+
+Le jeu recompilé avance bien plus vite que l'explorateur. Il enregistre sa machine toutes les N trames d'une suite de
+manettes, et l'exploration part de ces états :
+
+```
+SATURN_SCOUTS=DOSSIER:1500 …  # variable lue par l'hôte m0boy, avec une suite de manettes
+deepeel saturn explore JEU.cue --scouts DOSSIER
+```
+
+Chaque état donne une courte session avec une manette du catalogue, puis un départ sans manette. L'ordre les répartit
+sur tout le film. L'origine du code en RAM est retrouvée en comparant la RAM à l'espace ROM (suites d'au moins
+32 octets ; un mot relogé reste sans origine). Un fichier d'un autre jeu ou d'une autre version de m0boy est refusé.
+
+NiGHTS, 60 s, 8 jobs, 46 états du film 3810M :
+
+| | sans éclaireurs | avec |
+|---|---|---|
+| octets naturels | 29 978 | 90 319 |
+| octets forcés | 33 678 | 7 896 |
+| code des parties enregistrées retrouvé par exécution | 20,7 % | 61,5 % |
+| le même, avec le statique et le probable | 91,2 % | 97,2 % |
+| mémoire de pointe | 1 563 Mo | 3 178 Mo |
+
+Réserve : les états viennent d'un film qui fait aussi partie des parties de référence. Les 61,5 % mesurent donc la
+reprise de ce que le film montre, pas la découverte de code inconnu. En 60 s, 31 départs sur 92 ont été faits.
+
+Pour que ce soit rentable, il a fallu ne plus écrire de gros états sur disque sous le verrou de la file. Dans une
+exécution bornée (ni `--unbounded`, ni dossier d'état), quand la file de gros états est pleine :
+
+- une fourche de conditionnel est reportée et comptée (« forks postponed ») ; son site reste ouvert ;
+- les fourches d'interruption attendent aussi, sans dépenser leur clé, mais elles ne sont pas dans ce compte.
+
+La Saturn est la seule machine qui lit ces états (`DpMachine.scout_load`). Rien de technique n'empêche les autres :
+c'est à faire.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.

@@ -20,6 +20,12 @@ opérations logiques et multiplications Thumb à opérandes connus.
 L’analyse de flux utilise le décodeur commun de m0boy. Elle écarte désormais
 les 112 variantes de BX dont les trois bits bas ne sont pas tous nuls.
 
+## Saturn — éclaireurs natifs (23 décembre 2026)
+
+`--scouts DOSSIER` fait partir l'exploration des états enregistrés par le jeu recompilé. NiGHTS en 60 s : 90 319 octets
+exécutés contre 29 978. Dans une exécution bornée, une file de gros états pleine reporte les fourches et les compte au
+lieu d'écrire sur disque. Détail et réserves : `docs/platform/saturn/COUVERTURE.fr.md`.
+
 ## Saturn — fichiers du disque dans la couverture, son des bruitages (23 décembre 2026)
 
 `deepeel saturn explore` lit le système de fichiers du CD : formats reconnus et marqués, flux (vidéo, son) hors de

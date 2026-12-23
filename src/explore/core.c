@@ -291,7 +291,12 @@ void run_path(Worker *w, Pending *p) {
     const DpIsa *isa = m->isa;
     if (p->packed && !w->loadscratch) w->loadscratch = dp_state_alloc(sh->sbytes);
     if (p->packed && !w->loadscratch) { free(p->state); loc->pending_dropped++; return; }
-    m->load(m, state_full(sh, p, w->loadscratch));
+    if (p->scout) {
+        const char *file = sh->scouts[p->scout - 1];
+        if (!file || !m->scout_load(m, file)) { fprintf(stderr, "deepeel: --scouts: %s is not a state of this game and machine\n", file ? file : "?"); return; }
+        p->pc = m->pc(m);
+        __atomic_fetch_add(&sh->scout_loaded, 1, __ATOMIC_RELAXED);
+    } else m->load(m, state_full(sh, p, w->loadscratch));
     free(p->state);
     if (!cfg->unbounded && p->seed && covered(loc, m, p->pc)) return;   // bounded pointer seed policy
     if (p->forced) m->set_pc(m, p->pc);
@@ -1182,7 +1187,7 @@ void run_path(Worker *w, Pending *p) {
             }
         }
         if (cfg->hooks && (cfg->hooks->irq_alt || cfg->hooks->irq_source_alt) && m->rom_index(m, pc) >= 0 &&
-            !LEAN_PATH) {   // lean replay: no IRQ-jitter snapshots on the live movie path
+            !LEAN_PATH && !__atomic_load_n(&sh->hold, __ATOMIC_RELAXED)) {   // lean replay: no IRQ-jitter snapshots on the live movie path; none either while the queue is full (the key is not spent)
             // delay d = 1 is the plain IRQ fork; d = 2..3 is technique 9 (temporal
             // perturbation: the interrupt lands a few instructions later).  The hook
             // answers 0 unless an interrupt is pending, so the per-(site, delay) key is
@@ -1223,12 +1228,17 @@ void run_path(Worker *w, Pending *p) {
                         cfg->hooks->irq_alt(cfg->hooks->user, m, d, snap);
                     if (!available) { free(snap); break; }
                 }
+                uint32_t packed = 0;
+                if (sh->sbytes >= DP_PACK_MIN) {   // outside the lock: comparing megabytes there stops every worker
+                    uint8_t *small = state_pack(sh, snap, &packed);
+                    if (small && packed) { free(snap); snap = small; } else { free(small); packed = 0; }
+                }
                 pthread_mutex_lock(&sh->mu);
                 int fresh = rearmed || keyset_insert(&sh->probeset, &sh->probecap, &sh->proben, ikey);
                 if (fresh) kc_add(w, ikey);
                 if (!fresh) free(snap);
                 else {
-                    queue_push(sh, m, (Pending){ snap, pc, 0, (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, DP_SRC_IRQ });
+                    queue_push(sh, m, (Pending){ snap, pc, 0, (uint32_t)(m->rom_index(m, pc) + 1), cur_input, 0, 0, DP_SRC_IRQ, .packed = packed });
                     if (d == 1) loc->irq_forks++; else loc->jitter_forks++;
                     ctx_note(sh, iri);   // A2: the context counts as productive
                     pthread_cond_signal(&sh->cv);
@@ -1256,6 +1266,7 @@ void run_path(Worker *w, Pending *p) {
         // full-state snapshot is not made (pruned_covered is counted all the same)
         int pre_skip = cond && !stack_cond && covered_at(loc, m, pc + (uint32_t)len, forced_deeper(cur_forced)) && covered_at(loc, m, (uint32_t)fi.target, forced_deeper(cur_forced));   // covered by any path (natural or forced): the post-step test below prunes exactly the same forks, so the 12 MiB snapshot of a delay-loop iteration is never taken
         if ((cond || stack_cond) && !pre_skip && cur_forced >= DP_FORCED_LEVELS && !cfg->unbounded) { loc->depth_cut++; cond = 0; stack_cond = 0; }
+        if ((cond || stack_cond) && !pre_skip && __atomic_load_n(&sh->hold, __ATOMIC_RELAXED)) { loc->fork_postponed++; cond = 0; stack_cond = 0; }
         if ((cond || stack_cond) && !pre_skip) {
             pre = (uint8_t *)dp_mach_keep(m, DP_KEEP_FORK);
             pre_kept = pre != NULL;

@@ -935,6 +935,10 @@ add_executable(test_saturn_hle test_saturn_hle.c)
 target_link_libraries(test_saturn_hle PRIVATE deepeel_lib)
 add_test(NAME saturn_hle COMMAND test_saturn_hle)
 
+add_executable(test_saturn_scout test_saturn_scout.c)
+target_link_libraries(test_saturn_scout PRIVATE deepeel_lib)
+add_test(NAME saturn_scout COMMAND test_saturn_scout)
+
 add_executable(test_saturn_hle_services test_saturn_hle_services.c)
 target_link_libraries(test_saturn_hle_services PRIVATE deepeel_lib)
 add_test(NAME saturn_hle_services COMMAND test_saturn_hle_services)

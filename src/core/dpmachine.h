@@ -391,6 +391,9 @@ struct DpMachine {
     // written in that form and --from-state accepts them.  Both return 1 on success; a failed load changes nothing.
     int (*shot_save)(struct DpMachine *, const char *path);
     int (*shot_load)(struct DpMachine *, const char *path);
+    // optional: a state written by the recompiled game (--scouts).  The machine finds again where its RAM came from in the
+    // ROM.  1: loaded; 0: refused, the machine keeps its state.
+    int (*scout_load)(struct DpMachine *, const char *path);
     // optional: write the always-on hardware history (the last instructions with their registers, register accesses,
     // DMA transfers) as TSV; called with every saved state and every divergence dump.  Returns 1 on success.
     int (*history_dump)(struct DpMachine *, const char *path);

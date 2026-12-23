@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include "saturn_disc.h"
 #include "core/dirty.h"
 #include "../core/regs_saturn.h"
@@ -327,6 +328,70 @@ static void source_set(DpMachine *m, uint32_t index, uint32_t origin)
         s->source_hash ^= mix(key | previous) ^ mix(key | origin);
         s->source[index] = origin;
     }
+}
+
+// Where the work RAM of a loaded state came from: the runs of at least SCOUT_RUN bytes it shares with the ROM space.
+// A relocated word ends a run, the next one starts right after it.
+enum { SCOUT_BLOCK = 16, SCOUT_RUN = 32, SCOUT_BITS = 22 };
+
+static uint32_t scout_slot(const uint8_t *p)
+{
+    uint64_t a, b;
+    memcpy(&a, p, 8); memcpy(&b, p + 8, 8);
+    return (uint32_t)(mix(a ^ mix(b)) >> (64 - SCOUT_BITS));
+}
+
+static int scout_plain(const uint8_t *p) { return !memcmp(p, p + 4, SCOUT_BLOCK - 4); }   // one word repeated: says nothing
+
+static void scout_sources(DpMachine *m)
+{
+    static uint8_t *rom; static size_t size; static uint32_t *blocks;   // one game per process, shared by its workers
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    DpSaturn *s = m->impl;
+    pthread_mutex_lock(&mu);
+    if (!blocks) {
+        uint8_t *known = NULL;
+        rom = dp_saturn_rom_build(m, &size, &known);
+        free(known);
+        blocks = calloc((size_t)1 << SCOUT_BITS, sizeof *blocks);
+        if (!rom || !blocks) { free(rom); free(blocks); rom = NULL; blocks = NULL; pthread_mutex_unlock(&mu); return; }
+        for (size_t at = 0; at + SCOUT_BLOCK <= size; at += SCOUT_BLOCK) {
+            if (scout_plain(rom + at)) continue;
+            uint32_t h = scout_slot(rom + at);
+            unsigned tries = 0;
+            while (blocks[h] && tries++ < 32 && memcmp(rom + blocks[h] - 1, rom + at, SCOUT_BLOCK)) h = (h + 1) & ((1u << SCOUT_BITS) - 1);
+            if (!blocks[h]) blocks[h] = (uint32_t)at + 1;
+        }
+    }
+    pthread_mutex_unlock(&mu);
+    const uint8_t *ram = s->runtime.state.wram;
+    memset(s->source, 0, sizeof s->source);
+    s->source_hash = 0;
+    for (size_t at = 0; at + SCOUT_BLOCK <= RAM_SIZE; ) {
+        size_t from = 0, start = 0, end = 0;
+        if (!scout_plain(ram + at)) {
+            uint32_t h = scout_slot(ram + at);
+            for (unsigned tries = 0; tries <= 32 && blocks[h]; tries++, h = (h + 1) & ((1u << SCOUT_BITS) - 1)) {
+                if (memcmp(rom + blocks[h] - 1, ram + at, SCOUT_BLOCK)) continue;
+                from = blocks[h] - 1; start = at; end = at + SCOUT_BLOCK;
+                while (start && from && rom[from - 1] == ram[start - 1] && !s->source[start - 1]) { start--; from--; }
+                while (end < RAM_SIZE && from + (end - start) < size && rom[from + (end - start)] == ram[end]) end++;
+                break;
+            }
+        }
+        if (end - start < SCOUT_RUN) { at += 2; continue; }
+        for (size_t i = start; i < end; i++) source_set(m, (uint32_t)i, (uint32_t)(from + (i - start) + 1) | ORIGINAL);
+        at = (end + 1) & ~(size_t)1;
+    }
+}
+
+static int scout_load(DpMachine *m, const char *path)
+{
+    DpSaturn *s = m->impl;
+    if (!saturn_scout_read(&s->runtime, path)) return 0;
+    s->alternate = 0;
+    scout_sources(m);
+    return 1;
 }
 
 static uint8_t fetch(DpMachine *m, uint32_t addr)
@@ -2045,7 +2110,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .ram_size = RAM_SIZE, .ram_view_len = RAM_SIZE, .ram_view = ram_view,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_source = source_get,
         .ram_source_set = source_set, .data_dest = data_dest,
-        .state_bytes = bytes, .save = save, .load = load, .keep = keep, .rewind = rewind_to, .rom_index = rom_index,
+        .state_bytes = bytes, .save = save, .load = load, .scout_load = scout_load, .keep = keep, .rewind = rewind_to, .rom_index = rom_index,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,

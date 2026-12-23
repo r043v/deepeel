@@ -161,6 +161,7 @@ typedef struct DpCoreConfig {
     unsigned snap_secs;       // snapshot period in seconds (default 600; 0 = none)
     // autonomous campaign (src/explore/auto.c): movie stagnation, machine snapshots, restarts from a snapshot, random runs
     const char *from_state;   // --from-state FILE: explore from this saved machine state (DpMachine.save layout, e.g. a movie snapshot) instead of power-on
+    const char *scouts;       // --scouts DIR: every DIR/*.scout (states of the recompiled game, DpMachine.scout_load) is one more natural start and one pad burst
     const char *resave;       // --resave FILE: write the --from-state machine as a snapshot (a shot where the machine has them) and stop
     int tas_any_rom;             // --tas-any-rom: replay a movie whose recorded ROM hash differs
     uint32_t tas_stall_frames;   // --tas-stall N: the unshifted movie replay stops after N frames without a ROM byte new to it (a desynced or idle movie); reported in tas_report (0: off)
@@ -252,7 +253,7 @@ typedef struct DpCoreResult {
     uint64_t steps, paths, forks;
     uint64_t cooperative_yields; // active paths requeued to let pending work run
     uint64_t tas_paths;        // TAS replay paths started (unshifted + shifted)
-    uint64_t sat_total, sat_path, sat_loop, sat_site;   // reported caps, never silent (the queue never saturates: it spills, counted by the spool line)
+    uint64_t sat_total, sat_path, sat_loop, sat_site, fork_postponed;   // reported caps, never silent (the queue never saturates: it spills, counted by the spool line)
     uint64_t pruned_covered;   // forks skipped because both sides were already covered
     uint64_t copy_bytes;       // verbatim ROM->RAM byte copies seen (a ROM read written unchanged to RAM)
     uint64_t copy_forced;      // the same on forced paths (speculative, not marked on the ROM)

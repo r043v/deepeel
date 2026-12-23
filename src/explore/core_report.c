@@ -25,6 +25,7 @@ void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     fprintf(out, "spool: %llu states spilled to disk, %llu left unexplored\n", U(r->spooled), U(r->spool_left));
     if (r->cooperative_yields) fprintf(out, "cooperative yields: %llu\n", U(r->cooperative_yields));
     fprintf(out, "saturation: total %llu path %llu loop %llu site %llu\n", U(r->sat_total), U(r->sat_path), U(r->sat_loop), U(r->sat_site));
+    if (r->fork_postponed) fprintf(out, "forks postponed while the queue of large states was full: %llu (their sites stay open for the next pass)\n", U(r->fork_postponed));
     fprintf(out, "losses: closure_stack_dropped %llu pending_dropped %llu deferred %llu\nexact state: repeats cut %llu, states %llu\n", U(r->closure_stack_dropped), U(r->pending_dropped), U(r->deferred), U(r->state_repeats), U(r->exact_states));
     fprintf(out, "static walks stopped or retracted on data %llu (A13)\n", U(r->closure_stopped_data));
     fprintf(out, "static edges to targets outside the mapped ROM view %llu (C3)\n", U(r->closure_unresolved));

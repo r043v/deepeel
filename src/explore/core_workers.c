@@ -3,6 +3,7 @@
 #include "../core/sysmem.h"
 #include "../core/screencmp.h"
 #include <sys/stat.h>
+#include <dirent.h>
 #include <unistd.h>
 #include "core_internal.h"
 #include "flightrec.h"
@@ -83,9 +84,15 @@ static void *worker_main(void *arg) {
         size_t pick = spool_pick != SIZE_MAX ? spool_pick : sh->qn - 1;
         w->loc.in_novelty_path = 0;
         int session_first = 0;
+        if (spool_pick == SIZE_MAX && sh->scout_left && sh->scout_turn++ % 4 == 0) {   // one start in four from a state of the recompiled game, in their order
+            size_t first = SIZE_MAX;
+            for (size_t i = 0; i < sh->qn; i++)
+                if (sh->q[i].scout && (first == SIZE_MAX || sh->q[i].tri < sh->q[first].tri)) first = i;
+            if (first != SIZE_MAX) { pick = first; session_first = 1; }
+        }
         if (!session_first)
         for (size_t i = spool_pick != SIZE_MAX ? 0 : sh->qn; i-- > 0;)   // the few long sessions (attract / play) start before the fork backlog
-            if (sh->q[i].input >= SESSION_ATTRACT) { pick = i; session_first = 1; break; }
+            if (sh->q[i].input >= SESSION_ATTRACT && !sh->q[i].scout) { pick = i; session_first = 1; break; }
         if (spool_pick == SIZE_MAX && !session_first && w->m->vector_seeds && !(cfg->tas_masks || cfg->tas_masks32))   // after the natural path/session has had its turn (a handler can run on into the game as a forced path and pollute it); vector-table handlers (exception/interrupt entries) are short: first, so they never starve behind a session
             for (size_t i = sh->qn; i-- > 0;)
                 if (sh->q[i].vector && sh->q[i].seed && !covered(&w->loc, w->m, sh->q[i].pc)) { pick = i; session_first = 1; break; }
@@ -93,6 +100,7 @@ static void *worker_main(void *arg) {
             double best = -1;
             int best_real = 0;
             for (size_t i = sh->qn; i-- > 0;) {
+                if (sh->q[i].scout) continue;   // their own turn, or the last ones left
                 if (sh->q[i].origin != DP_SRC_SESSION) {   // B3: a live checkpoint resumes from covered code by design; its cell's visit count orders it
                     uint32_t tri = sh->q[i].tri;   // P2/A19: the index stored at push, not the worker's current mapping
                     if (tri && tri - 1 < sh->out->rom_size
@@ -121,6 +129,8 @@ static void *worker_main(void *arg) {
         sh->q[pick] = sh->q[sh->qn - 1];
         sh->qn--;
         if (p.state) sh->qbytes -= p.packed ? p.packed : sh->sbytes;
+        if (p.scout) sh->scout_left--;
+        queue_hold(sh);
         sh->active++;
         size_t left = sh->qn;
         pthread_mutex_unlock(&sh->mu);
@@ -211,6 +221,47 @@ uint64_t dp_mem_budget(void) {
     return avail;
 }
 
+
+static int scout_name(const struct dirent *e)
+{
+    const size_t n = strlen(e->d_name);
+    return n > 6 && !strcmp(e->d_name + n - 6, ".scout");
+}
+
+// --scouts DIR: the recompiled game went far quickly and left its machine every few frames.  Each state is a natural start
+// that forks like a session checkpoint, and a short run with a pad of the catalog.  The queue holds the file names: the
+// states are read one by one, spread over the whole game first.
+static void scout_starts(Shared *sh, DpMachine *m, const char *dir)
+{
+    struct dirent **list = NULL;
+    const int n = m->scout_load ? scandir(dir, &list, scout_name, alphasort) : 0;
+    if (!m->scout_load) fprintf(stderr, "deepeel: --scouts: this machine reads none\n");
+    if (n < 0) perror(dir);
+    if (n <= 0) return;
+    sh->scouts = calloc((size_t)n, sizeof *sh->scouts);
+    for (int i = 0; i < n; i++) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/%s", dir, list[i]->d_name);
+        free(list[i]);
+        if (sh->scouts) sh->scouts[i] = strdup(path);
+    }
+    free(list);
+    if (!sh->scouts) return;
+    sh->scout_n = (unsigned)n;
+    unsigned top = 1;
+    while (top < (unsigned)n) top <<= 1;
+    const int burst = sh->cfg->ckpt_burst_frames && m->set_input && m->frame;
+    uint32_t rank = 0;   // `tri` is free in these: their order
+    for (int k = 0; k <= burst; k++)
+        for (unsigned j = 0, turn = 0; j < top; j++) {
+            unsigned i = 0;
+            for (unsigned b = 1, t = top >> 1; t; b <<= 1, t >>= 1) if (j & b) i |= t;
+            if (i >= (unsigned)n) continue;
+            ram_push(sh, NULL, (Pending){ .input = burst && !k ? SESSION_PLAY + 16u + turn % PLAY_PADS(m) : 0, .origin = DP_SRC_SESSION,
+                                          .epoch = (uint16_t)(i < 0x7FFEu ? i + 1 : 0x7FFFu), .scout = i + 1, .tri = ++rank });
+            turn++; sh->scout_left++;
+        }
+}
 
 int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, DpCoreResult *out) {
     DpCoreConfig cfg_unb = *cfg_in;
@@ -760,6 +811,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                 out->sessions++;
             }
         }
+        if (cfg->scouts) {
+            scout_starts(&sh, m, cfg->scouts);
+        }
         // generic long sessions from power-on (need a frame counter): attract (no input) and play (pad epochs)
         if (m->frame) {
             unsigned na = cfg->attract_frames && !cfg->no_start_attract ? 1 : 0, np = (m->set_input && cfg->play_frames) ? (cfg->play_sessions ? cfg->play_sessions : 1) : 0;
@@ -859,7 +913,7 @@ cleanup:
         out->cooperative_yields += l->cooperative_yields;
         out->sat_total += l->sat_total; out->sat_path += l->sat_path; out->sat_loop += l->sat_loop;
         out->dispatch_forks += l->dispatch_forks; out->attract_paths += l->attract_paths; out->play_paths += l->play_paths; out->play_epochs += l->play_epochs; out->session_frames += l->session_frames; out->session_steps += l->session_steps; out->session_stalls += l->session_stalls; out->hot_stops += l->hot_stops; out->ram_mutated += l->ram_mutated;
-        out->sat_site += l->sat_site;
+        out->sat_site += l->sat_site; out->fork_postponed += l->fork_postponed;
         out->pruned_covered += l->pruned_covered; out->copy_bytes += l->copy_bytes;
         out->copy_forced += l->copy_forced; out->forced_ram_cuts += l->forced_ram_cuts;
         out->nonsense_pc += l->nonsense_pc; out->nonsense_sp += l->nonsense_sp; out->pad_cuts += l->pad_cuts; out->trap_cuts += l->trap_cuts; out->slide_cuts += l->slide_cuts; out->data_cuts += l->data_cuts; out->depth_cut += l->depth_cut; out->pad_unmarked += l->pad_unmarked;
@@ -947,6 +1001,9 @@ cleanup:
     if (sh.spool_fd >= 0) close(sh.spool_fd);
     if (sh.def_fd1) close(sh.def_fd1 - 1);
     for (unsigned r = 0; r < sh.pack_refs; r++) free(sh.pack_ref[r]);
+    if (sh.scout_n) fprintf(stderr, "deepeel: --scouts: %u state(s) of the recompiled game, %u start(s) made, %u left\n", sh.scout_n, sh.scout_loaded, sh.scout_left);
+    for (unsigned i = 0; i < sh.scout_n; i++) free(sh.scouts[i]);
+    free(sh.scouts);
     free(sh.spool_ref); free(sh.def_ref);
     for (size_t i = 0; i < sh.qn; i++) free(sh.q[i].state);
     for (size_t i = 0; i < sh.defn; i++) free(sh.def[i].state);

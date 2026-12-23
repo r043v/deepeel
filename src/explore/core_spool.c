@@ -35,8 +35,11 @@ uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed) {
     if (n >= DP_PACK_MIN && pages <= 0x10000u) {
         uint16_t *list = malloc(2 * pages * sizeof *list), *best = list ? list + pages : NULL, *cur = list;
         uint32_t count = UINT32_MAX, ref = 0;
+        static _Thread_local unsigned last;   // the reference of this worker's previous state: its next one is a sibling
         unsigned refs = __atomic_load_n(&sh->pack_refs, __ATOMIC_ACQUIRE);
-        for (unsigned r = refs; list && r-- > 0 && count > pages / 4;) {   // the newest reference is the likeliest
+        if (list && last < refs) { count = pack_diff(full, sh->pack_ref[last], n, best); ref = last; }
+        for (unsigned r = refs; list && r-- > 0 && count > pages / 4;) {   // then the newest first
+            if (r == last) continue;
             const uint32_t c = pack_diff(full, sh->pack_ref[r], n, cur);
             if (c < count) { uint16_t *t = best; best = cur; cur = t; count = c; ref = r; }
         }
@@ -53,6 +56,7 @@ uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed) {
             }
             pthread_mutex_unlock(&sh->pack_mu);
         }
+        last = ref;
         if (list && count < pages - pages / 8) {
             const size_t head = sizeof(PackHead) + count * sizeof(uint16_t), size = head + (size_t)count * PACK_PAGE;
             PackHead *h = malloc(size);
@@ -92,6 +96,14 @@ static int queue_full(const Shared *sh) {
     return (sh->cfg->queue_max && sh->qn >= sh->cfg->queue_max) || (sh->qbudget && sh->qn >= 256 && sh->qbytes >= sh->qbudget);
 }
 
+// Large states (DP_PACK_MIN) cost megabytes each on the way to the disk, written under the lock: a bounded run does not
+// spill them, its sessions go on without forking until a quarter of the queue has been consumed.
+void queue_hold(Shared *sh) {
+    if (sh->cfg->unbounded || sh->cfg->state_dir || !sh->qbudget) return;
+    if (!sh->hold) { if (queue_full(sh)) __atomic_store_n(&sh->hold, 1, __ATOMIC_RELAXED); }
+    else if (sh->qn < 192 || sh->qbytes < sh->qbudget - sh->qbudget / 4) __atomic_store_n(&sh->hold, 0, __ATOMIC_RELAXED);
+}
+
 void ram_push(Shared *sh, DpMachine *m, Pending p) {
     if (m) { int64_t k = m->rom_index(m, p.pc); p.tri = k >= 0 ? (uint32_t)k + 1u : 0u; }
 
@@ -102,6 +114,7 @@ void ram_push(Shared *sh, DpMachine *m, Pending p) {
     }
     if (p.state) sh->qbytes += p.packed ? p.packed : sh->sbytes;
     sh->q[sh->qn++] = p;
+    queue_hold(sh);
 }
 static int spool_open(Shared *sh) {
     if (sh->spool_fd >= 0) return 1;
@@ -140,6 +153,7 @@ static int spill_pack(uint8_t **ref, const uint8_t *state, uint32_t n, uint8_t *
     free(d);
     return 1;
 }
+enum { SPOOL_PAGES = 1 << 30 };   // in a spool record's length: the payload is a packed state (state_pack), for this process only
 // pushes p; when the RAM queue is full, appends it to the spool.  Returns 1 if spilled.
 int queue_push(Shared *sh, DpMachine *m, Pending p) {
     if (p.state && (sh->cfg->observe ? p.input < SESSION_ATTRACT : g_lean_drop)) { free(p.state); return 0; }   // observation: sessions only
@@ -159,10 +173,14 @@ int queue_push(Shared *sh, DpMachine *m, Pending p) {
             uint8_t *pl = rec + sizeof h + 4;
             uint32_t clen = 0;
             if (!sh->spool_n) { free(sh->spool_ref); sh->spool_ref = NULL; }   // empty file: take a fresher reference
-            uint8_t *whole = p.packed ? dp_state_alloc(sh->sbytes) : NULL;
-            int packed = (!p.packed || whole) && spill_pack(&sh->spool_ref, state_full(sh, &p, whole), sh->sbytes, pl, cb_, &clen);
-            free(whole);
+            int packed;
+            if (p.packed) {   // already a difference from a reference this process keeps: only those pages are compressed
+                const int cl = LZ4_compress_default((const char *)p.state, (char *)pl, (int)p.packed, cb_);
+                packed = cl > 0;
+                clen = (uint32_t)cl | SPOOL_PAGES;
+            } else packed = spill_pack(&sh->spool_ref, p.state, sh->sbytes, pl, cb_, &clen);
             memcpy(rec + sizeof h, &clen, 4);
+            clen &= ~SPOOL_PAGES;
             size_t len = sizeof h + 4 + (clen ? clen : sh->sbytes);
             uint64_t idx = sh->spool_head + sh->spool_n;
             if (idx >= sh->spool_offcap) {
@@ -251,6 +269,17 @@ static int spool_read(Shared *sh, uint64_t i, SpoolHead *h, uint8_t **state) {
     uint32_t clen; memcpy(h, hd, sizeof *h); memcpy(&clen, hd + sizeof *h, 4);
     uint8_t *st = dp_state_alloc(sh->sbytes);
     if (!st) return 0;
+    if (clen & SPOOL_PAGES) {
+        clen &= ~SPOOL_PAGES;
+        uint8_t *cb = malloc(clen), *pk = malloc(sh->sbytes + sizeof(PackHead) + 0x20000u);
+        const int size = cb && pk && pread(sh->spool_fd, cb, clen, off + (off_t)sizeof hd) == (ssize_t)clen
+                       ? LZ4_decompress_safe((const char *)cb, (char *)pk, (int)clen, (int)(sh->sbytes + sizeof(PackHead) + 0x20000u)) : 0;
+        if (size > 0) state_full(sh, &(Pending){ .state = pk, .packed = (uint32_t)size }, st);
+        free(cb); free(pk);
+        if (size <= 0) { free(st); return 0; }
+        *state = st;
+        return 1;
+    }
     if (!clen) {
         if (pread(sh->spool_fd, st, sh->sbytes, off + (off_t)sizeof hd) != (ssize_t)sh->sbytes) { free(st); return 0; }
     } else {
@@ -355,6 +384,9 @@ static int frontier_write_record(FILE *f, const SpoolHead *head, const uint8_t *
 // Commit a complete frontier by rename so a failed write cannot replace the
 // previous file. Both formats store a 32-bit record count.
 int frontier_save(Shared *sh, const char *path, DpCoreResult *out) {
+    size_t kept = 0;   // a scout not run yet is a file the next --scouts reads again
+    for (size_t i = 0; i < sh->qn; i++) if (!sh->q[i].scout) sh->q[kept++] = sh->q[i];
+    sh->qn = kept;
     uint64_t count = sh->qn + sh->spool_n + sh->defn + sh->def_spilled;
     if (!count) {
         if (unlink(path) == 0 || errno == ENOENT) return 1;

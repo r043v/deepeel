@@ -12,7 +12,7 @@
 #define DP_ENTRIES_MAX 64
 
 #define DP_PACK_MIN (1u << 20)
-#define DP_PACK_REFS 8
+#define DP_PACK_REFS 24
 
 typedef struct {
     uint8_t *state;
@@ -27,6 +27,7 @@ typedef struct {
     uint32_t tri;      // P2/A19: target rom index + 1, resolved under the pushing mapping (0: unknown — pick falls back to covered())
     uint32_t call_depth; // calls already made since this forced path began
     uint32_t packed;     // `state` is only the pages that differ from a reference state (state_pack): its size in bytes; 0: a whole state
+    uint32_t scout;      // --scouts: number + 1 of the state file the worker loads itself (`state` is NULL); 0: none
 } Pending;
 
 typedef struct {
@@ -59,8 +60,10 @@ typedef struct {
     uint64_t paths_done;       // finished paths (atomic), for the progress line
     unsigned rnd_done;         // finished --random runs (atomic), for the phase file
     int stop_monitor;
+    char **scouts; unsigned scout_n, scout_left, scout_turn, scout_loaded;   // --scouts: the files, how many still wait in the queue, how many were read (guarded by mu)
     int halt;                  // 0 running, 1 max-time reached, 2 stagnation (atomic): workers wind down
     pthread_mutex_t pack_mu; uint8_t *pack_ref[DP_PACK_REFS]; unsigned pack_refs;   // reference states: written once, then only read
+    int hold;   // the queue of large states is full: no fork until it has room (atomic, queue_hold)
     size_t qbytes, qbudget;   // bytes of the states in the queue, and their limit (0: the count limit alone)
     int spool_fd, spool_write_failed, spool_read_failed, checkpoint_failed; uint64_t spool_n, spool_head, spool_total, picks; uint32_t spool_rs; uint64_t *spool_off; size_t spool_offcap; uint64_t spool_end;   // disk overflow: FIFO of zlib-compressed records, spool_off[i] = file offset of record i
     int frontier_lz4;  // Preserve the saved format when resuming a compressed frontier.
@@ -105,6 +108,7 @@ uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed);   // a n
 const uint8_t *state_full(const Shared *sh, const Pending *p, uint8_t *scratch);   // the whole state of p, rebuilt in scratch (sbytes long) when packed
 int defer_keeps(const Shared *sh);   // whether defer_state records anything in this run
 int queue_push(Shared *sh, DpMachine *m, Pending p);
+void queue_hold(Shared *sh);
 size_t def_ram_max(const Shared *sh);
 void defer_state(Shared *sh, DpMachine *m, DpCoreResult *loc, Pending p);
 int spool_refill(Shared *sh, size_t limit);
