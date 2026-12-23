@@ -878,9 +878,35 @@ avancée cycle par cycle. Une IRQ interrompt le mode Thumb, entre en ARM
 au vecteur `0x18` et revient par `SUBS PC, LR, #4` avec le CPSR restauré.
 Les deux tests passent également sous ASan et UBSan.
 
+## Jalon 37 — cycles internes et remplissage du pipeline GBA
+
+Dans m0boy, le LCD avance de la somme de `bus_cycles` et
+`internal_cycles` pendant l’exécution. Le second compteur couvre les
+chargements simples et multiples, SWP, les décalages par registre et
+les multiplications selon la valeur du multiplicateur avant exécution.
+Une condition ARM fausse ne coûte que la lecture de code.
+Référence : [GBATEK, tables ARM et Thumb](https://doc.kodewerx.org/documents/gbatek.html).
+
+Après une redirection, deux lectures sont facturées à destination,
+la première non séquentielle, la suivante séquentielle. Le pas suivant
+lit encore les octets au PC courant mais facture la prélecture à PC+8
+en ARM ou PC+4 en Thumb. Ce modèle conserve les verrous du BIOS et du
+bus ouvert. Il ne stocke pas les instructions préchargées et ne facture
+pas de remplissage initial au reset.
+
+Dans `gba_lcd`, HBlank arrive au cycle 1 006 pendant le cycle interne
+d’un LDR Thumb en IWRAM. Le pas suivant accepte l’IRQ et facture la
+lecture abandonnée et le remplissage au vecteur BIOS. Le PC atteint
+0x18 au cycle 1 009 et revient en Thumb au cycle 1 012. Ce test vérifie
+la latence du modèle à la frontière des instructions. Le délai de
+propagation matériel de la requête reste à établir.
+
+Les cinq tests ARMv4T et les deux tests GBA passent. Les deux tests
+GBA passent aussi sous ASan et UBSan.
+
 ### Reprise prioritaire
 
-Compléter le décompte des cycles internes et du remplissage du pipeline,
-puis vérifier la latence des IRQ. L’horloge actuelle ne compte que les
-transferts du bus. Le rendu, les DMA et les temporisateurs restent à
-raccorder. Aucun démarrage de BIOS commercial validé.
+Vérifier la propagation des IRQ et les ruptures de séquence après
+accès aux données avec un programme de référence. Le rendu, les DMA et
+les temporisateurs restent à raccorder. Aucun démarrage de BIOS
+commercial validé.
