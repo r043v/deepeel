@@ -904,9 +904,40 @@ propagation matériel de la requête reste à établir.
 Les cinq tests ARMv4T et les deux tests GBA passent. Les deux tests
 GBA passent aussi sous ASan et UBSan.
 
+## Jalon 38 — séquences Game Pak et synchronisation des IRQ
+
+Prélecture Game Pak désactivée, le cycle interne d’une multiplication
+ou d’un décalage par registre rompt la séquence ROM. Le prochain accès
+paie le premier délai WAITCNT. Un accès aux données rompt déjà cette
+séquence, donc un LDR ne paie la pénalité qu’une fois. Un prédicat
+faux préserve la séquence. La file Game Pak activée par le bit 14
+reste à modéliser.
+
+Le test `gba_sequence` exécute 29 cas synthétiques. Il amorce la lecture
+puis encadre le coût de l’instruction en incluant le redémarrage de la
+séquence sur le NOP suivant. Pour les couples de délais WS0 5/3, 4/3,
+5/2 et 4/2, LDR depuis la pile en IWRAM coûte respectivement 10, 9, 9
+et 8 cycles en ARM et 7, 6, 7 et 6 en Thumb. Les résultats LDR et MUL
+sont comparés aux valeurs publiées dans les
+[tables de chronométrage de la suite mGBA](https://github.com/mgba-emu/suite/blob/master/src/timing.c).
+Les programmes du test sont originaux.
+
+Le [manuel ARM7TDMI, § 2.9](https://documentation-service.arm.com/static/5e8e1323fd977155116a3129#page=69)
+donne cinq cycles au minimum. Le modèle retient deux cycles de ligne
+active avant acceptation à une frontière d’instruction, puis la lecture
+abandonnée et deux lectures du vecteur. L’âge de la ligne progresse
+même si CPSR.I masque l’IRQ. Un acquittement qui désactive la ligne
+avant acceptation annule la demande. Dans le test du jalon 37, HBlank
+au cycle 1 006 conduit désormais au vecteur au cycle 1 011 et au retour
+au cycle 1 014. Ce choix reproduit le minimum du cœur en mémoire rapide.
+Le délai propre au contrôleur GBA reste à mesurer.
+
+Les huit tests ARMv4T et GBA passent, dont les trois tests GBA également
+sous ASan et UBSan.
+
 ### Reprise prioritaire
 
-Vérifier la propagation des IRQ et les ruptures de séquence après
-accès aux données avec un programme de référence. Le rendu, les DMA et
-les temporisateurs restent à raccorder. Aucun démarrage de BIOS
-commercial validé.
+Raccorder les temporisateurs et leurs IRQ pour comparer le délai
+d’acceptation aux [tests Timer IRQ](https://github.com/mgba-emu/suite/blob/master/src/timer-irq.c).
+Le rendu, les DMA et la file de prélecture restent à raccorder.
+Aucun démarrage de BIOS commercial validé.
