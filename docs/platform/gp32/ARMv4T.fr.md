@@ -335,15 +335,42 @@ Les onze tests autonomes passent en construction normale et sous ASan
 et UBSan. Ces tests décrivent le modèle existant, sans modification du
 moteur ni comparaison avec une console.
 
+## Jalon 16 — remplacement et saturation du tampon
+
+Dans m0boy (738aadb), writeback_pressure_test garde une ligne modifiée
+en voie 0 puis fixe la base du cache D à 62 par CP15. Quatre lectures
+suivies d’écritures sur le même segment vérifient le retour de 63 à 62,
+la réécriture des victimes et la conservation de la voie verrouillée.
+Trois nettoyages de lignes complètes portent le tampon à 8, 15 puis
+16 mots. Le test vérifie les huit premiers mots en RAM avant vidage,
+les 24 après, puis nettoie la ligne verrouillée. Les onze tests du
+runtime passent en construction normale et sous ASan et UBSan.
+
+## Jalon 17 — premières branches AOT spécialisées
+
+Dans m0boy (95469b2), les générateurs de pages C++ et Python émettent
+directement les mises à jour de PC et LR pour B et BL en ARM et Thumb.
+Les deux moitiés du BL Thumb restent indépendantes. Le générateur C++
+utilise les décodeurs communs, le script Python calcule les déplacements
+à la génération. Les gardes conditionnelles et les sorties de page restent
+en place. Le mode compact Python reste à migrer.
+
+Sur une carte synthétique, les deux fichiers part000.c sont identiques.
+Un contrôle ponctuel compare les registres et le CPSR à l’interpréteur
+historique pour 11 opcodes, 16 combinaisons NZCV et trois PC, soit
+528 cas. La fixture de test_gp32_native.py inclut désormais un appel
+Thumb et une branche conditionnelle arrière. Le test passe avec le
+générateur C++ recompilé et lié aux bibliothèques de build-nolto,
+y compris les comparaisons des états natif, interprété et hybrides.
+
 ### Reprise prioritaire
 
-1. Vérifier le remplacement des lignes modifiées à la limite du verrouillage
-   du cache et le vidage automatique du tampon plein.
-2. Migrer les deux générateurs AOT, recompiler/src/system/gp32_aot.cpp
-   et gp32_aot_templates.inc ainsi que targets/gp32/runtime/recompile.py.
-   Leurs handlers actuels appellent arm/ thumb avec l’opcode. Émettre
-   directement les opérations spécialisées à partir des opérandes décodés,
-   sans redécodage. Conserver les sorties pour code modifié, IRQ et budget.
+1. Étendre la spécialisation aux échanges de mode BX puis aux opérations
+   arithmétiques. Vérifier les drapeaux et les écritures de PC.
+2. Poursuivre la migration de recompiler/src/system/gp32_aot.cpp,
+   gp32_aot_templates.inc et targets/gp32/runtime/recompile.py. Les autres
+   instructions passent encore par arm ou thumb avec l’opcode. Conserver
+   les sorties pour code modifié, IRQ et budget.
    Prévoir la livraison des en-têtes communs dans recompiler/src/main.cpp
    et targets/gp32/aka/make_aka.py, puis retirer le CPU historique et la
    dépendance gp32emu du chemin PC. Vérifier aussi cmake/machines.cmake.
