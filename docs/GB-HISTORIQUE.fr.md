@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## GP32 — analyse Thumb ARMv4T (23 décembre 2026)
+
+L’analyse de flux utilise le décodeur commun de m0boy. Elle écarte désormais
+les 112 variantes de BX dont les trois bits bas ne sont pas tous nuls.
+
 ## Saturn — fichiers du disque dans la couverture, son des bruitages (23 décembre 2026)
 
 `deepeel saturn explore` lit le système de fichiers du CD : formats reconnus et marqués, flux (vidéo, son) hors de

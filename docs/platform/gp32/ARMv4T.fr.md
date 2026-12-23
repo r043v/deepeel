@@ -30,3 +30,31 @@ Prévoir banques, exceptions, PC visible, interworking et accès non alignés.
 Le futur émetteur doit pouvoir spécialiser chaque opération en C sans
 redécoder ni appeler un pas interprété. Valider les effets et sorties de
 blocs sur les deux profils, y compris les interruptions et le code en RAM.
+
+## Jalon 1 — décodeur Thumb et analyse de flux
+
+Commits de documentation deepeel e67f75c6 et m0boy 6bd8c06. Requiert
+m0boy 649e519 ou descendant. Le nouveau fichier
+`targets/common/runtime/armv4t_thumb.h` expose `armv4t_thumb(h)` en C et C++.
+Le champ imm est en octets pour les adresses. T4_NONE marque un registre
+absent. Les deux moitiés de BL existent séparément. Seul thumb_flow dans
+deepeel les fusionne pour l’analyse. Les encodages imprévisibles comme les
+listes vides devront être traités par profil lors de l’exécution.
+La classification INVALID est une décision de décodage statique.
+
+Test m0boy en configurant targets/gp32/runtime avec CMake puis en construisant
+test_armv4t_thumb et en lançant ctest -R armv4t_thumb. Les 65 536 mots sont
+parcourus (classe réservée, bornes, déplacements, transferts par registre,
+échantillons des autres opérandes). Test également passé sous UBSan. Une
+comparaison locale avec l’ancien thumb_flow pour cinq demi-mots suivants
+(0000, 4700, 4687, f800, ffff) ne change que les 112 BX à bits bas non nuls.
+
+**Prochaine session** — écrire le décodeur ARM 32 bits commun dans m0boy,
+tester les recouvrements de masques et les conditions, puis brancher arm_flow
+dans deepeel. Ensuite migrer les effets de registres et construire l’exécution
+commune. L’ancien CPU exécute encore tout. Aucun backend GBA ou nouvel
+émetteur C à ce stade. Ne pas confondre l’AOT actuel, qui inclut arm920t.c,
+avec la cible finale.
+
+Compilation de deepeel réussie. Les deux tests ciblés core_gp32 et
+gp32_regs_parity passent (ctest --test-dir build -R gp32).

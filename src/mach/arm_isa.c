@@ -4,6 +4,7 @@
 // ARMv4T interworks through BX only; BL is two halfwords in Thumb and the
 // classic `mov lr, pc ; bx rN` pair is one call here (the machine runs both).
 #include "../core/dpmachine.h"
+#include <../../common/runtime/armv4t_thumb.h>
 #include <string.h>
 
 #define TAG DP_ARM_THUMB
@@ -109,65 +110,58 @@ static void arm_flow(const uint8_t *b, uint32_t at, DpFlowInfo *f) {
 }
 
 static void thumb_flow(const uint8_t *b, uint32_t at, DpFlowInfo *f) {
-    uint16_t h = rd16(b);
+    Armv4tThumb t = armv4t_thumb(rd16(b));
     f->length = 2;
-    if (h == 0x46FEu) {   // mov lr, pc ; bx rN / mov pc, rN
-        uint16_t n = rd16(b + 2);
-        int reg = (n & 0xFF87u) == 0x4700u || (n & 0xFF87u) == 0x4687u ? (int)(n >> 3 & 15u) : -1;
-        if (reg >= 0 && reg < 14) {
+    switch (t.op) {
+    case T4_INVALID:
+        set_flow(f, DP_FLOW_ILLEGAL, -1);
+        break;
+    case T4_BRANCH:
+        f->target = (int32_t)((at + 4u + (uint32_t)t.imm) | TAG);
+        if (t.cond == COND_AL) set_flow(f, DP_FLOW_JUMP, -1);
+        else set_flow(f, DP_FLOW_COND, t.cond);
+        break;
+    case T4_BL_HIGH: {
+        Armv4tThumb next = armv4t_thumb(rd16(b + 2));
+        if (next.op == T4_BL_LOW) {
             f->length = 4;
-            f->pair = (uint8_t)reg;
-            set_flow(f, DP_FLOW_CALL, -1);
-            return;
-        }
-    }
-    if ((h & 0xF000u) == 0xD000u) {
-        unsigned c = h >> 8 & 15u;
-        if (c == 14u) { set_flow(f, DP_FLOW_ILLEGAL, -1); return; }
-        if (c == 15u) return;                                            // swi
-        f->target = (int32_t)((at + 4u + (uint32_t)((int32_t)(int8_t)h * 2)) | TAG);
-        set_flow(f, DP_FLOW_COND, (int)c);
-        return;
-    }
-    if ((h & 0xF800u) == 0xE000u) {
-        f->target = (int32_t)((at + 4u + (uint32_t)((int32_t)((uint32_t)h << 21) >> 20)) | TAG);
-        set_flow(f, DP_FLOW_JUMP, -1);
-        return;
-    }
-    if ((h & 0xF800u) == 0xE800u) { set_flow(f, DP_FLOW_ILLEGAL, -1); return; }
-    if ((h & 0xF800u) == 0xF000u) {   // bl prefix
-        uint16_t n = rd16(b + 2);
-        if ((n & 0xF800u) == 0xF800u) {
-            uint32_t hi = (uint32_t)((int32_t)((uint32_t)h << 21) >> 9);
-            f->length = 4;
-            f->target = (int32_t)((at + 4u + hi + ((n & 0x7FFu) << 1)) | TAG);
+            f->target = (int32_t)((at + 4u + (uint32_t)(t.imm + next.imm)) | TAG);
             set_flow(f, DP_FLOW_CALL, -1);
         }
-        return;                                                          // a lone prefix only writes lr
+        break;
     }
-    if ((h & 0xF800u) == 0xF800u) { set_flow(f, DP_FLOW_CALL, -1); return; }   // a lone suffix: call through lr
-    if ((h & 0xFF87u) == 0x4700u) {   // bx
-        unsigned rm = h >> 3 & 15u;
-        if (rm == 14u) { set_flow(f, DP_FLOW_RET, -1); return; }
-        if (rm == 15u) { f->target = (int32_t)((at + 4u) & ~3u); set_flow(f, DP_FLOW_JUMP, -1); return; }   // veneer into ARM
-        f->pair = (uint8_t)rm;
-        set_flow(f, DP_FLOW_INDIRECT, -1);
-        return;
-    }
-    if ((h & 0xFF80u) == 0x4780u) { set_flow(f, DP_FLOW_ILLEGAL, -1); return; }   // blx: ARMv5
-    if (((h & 0xFF00u) == 0x4400u || (h & 0xFF00u) == 0x4600u) && (h & 0x87u) == 0x87u) {   // add pc, rm / mov pc, rm
-        unsigned rm = h >> 3 & 15u;
-        if ((h & 0xFF00u) == 0x4600u) {
-            if (rm == 14u) { set_flow(f, DP_FLOW_RET, -1); return; }
-            f->pair = (uint8_t)rm;
+    case T4_BL_LOW:
+        set_flow(f, DP_FLOW_CALL, -1);
+        break;
+    case T4_MOV_HI:
+        if (t.rd == 14 && t.rm == 15) {
+            Armv4tThumb next = armv4t_thumb(rd16(b + 2));
+            if (next.rm < 14 && (next.op == T4_BX || (next.op == T4_MOV_HI && next.rd == 15))) {
+                f->length = 4;
+                f->pair = next.rm;
+                set_flow(f, DP_FLOW_CALL, -1);
+            }
         }
-        set_flow(f, DP_FLOW_INDIRECT, -1);
-        return;
-    }
-    if ((h & 0xFF00u) == 0xBD00u) { set_flow(f, DP_FLOW_RET, -1); return; }   // pop {..., pc}
-    if ((h & 0xF000u) == 0xB000u) {   // the miscellaneous group: add sp, push, pop; the rest is ARMv5+
-        unsigned g = h >> 8 & 15u;
-        if (g != 0u && g != 4u && g != 5u && g != 12u && g != 13u) set_flow(f, DP_FLOW_ILLEGAL, -1);
+        if (t.rd != 15) break;
+        // fall through
+    case T4_BX:
+        if (t.rm == 14) set_flow(f, DP_FLOW_RET, -1);
+        else if (t.op == T4_BX && t.rm == 15) {
+            f->target = (int32_t)((at + 4u) & ~3u);
+            set_flow(f, DP_FLOW_JUMP, -1);
+        } else {
+            f->pair = t.rm;
+            set_flow(f, DP_FLOW_INDIRECT, -1);
+        }
+        break;
+    case T4_ADD_HI:
+        if (t.rd == 15) set_flow(f, DP_FLOW_INDIRECT, -1);
+        break;
+    case T4_POP:
+        if (t.list & 0x8000) set_flow(f, DP_FLOW_RET, -1);
+        break;
+    default:
+        break;
     }
 }
 
