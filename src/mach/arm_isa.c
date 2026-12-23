@@ -5,7 +5,7 @@
 // classic `mov lr, pc ; bx rN` pair is one call here (the machine runs both).
 #include "../core/dpmachine.h"
 #include <../../common/runtime/armv4t_thumb.h>
-#include <../../common/runtime/armv4t_arm.h>
+#include <../../common/runtime/armv4t_alu.h>
 #include <string.h>
 
 #define TAG DP_ARM_THUMB
@@ -201,138 +201,105 @@ static void load_literal(DpRegState *s, unsigned r, const DpProvRom *rom, uint32
 }
 
 static void arm_effect(const uint8_t *b, uint32_t at, const DpRegState *in, DpRegState *out, const DpProvRom *rom) {
-    uint32_t w = rd32(b), pcv = at + 8u;
-    int cond = w >> 28 != COND_AL;
-    unsigned rn = w >> 16 & 15u, rd = w >> 12 & 15u;
+    Armv4tArm t = armv4t_arm(rd32(b));
+    uint32_t pcv = at + 8u, a = 0, m, count = t.amount;
     uint8_t pair;
-    if (arm_call_pair(armv4t_arm(w), b, &pair)) { clobber_call(out); return; }
-    switch (w >> 26 & 3u) {
-    case 0:
-        if ((w & 0x0FFFFFF0u) == 0x012FFF10u) return;
-        if ((w & 0x0E000090u) == 0x00000090u) {
-            if ((w & 0x0F0000F0u) == 0x00000090u) { kill(out, rn); kill(out, rd); }        // multiply
-            else if ((w & 0x0F000FF0u) == 0x01000090u) kill(out, rd);                       // swap
-            else {
-                if (w & 0x00100000u) kill(out, rd);
-                if (!(w & 0x01000000u) || w & 0x00200000u) kill(out, rn);                   // writeback
-            }
-            return;
-        }
-        if ((w & 0x01900000u) == 0x01000000u) { if (!(w & 0x00200000u)) kill(out, rd); return; }
-        {
-            unsigned op = w >> 21 & 15u;
-            if (op >= 8u && op <= 11u) return;
-            uint32_t a = 0, c = 0, v = 0;
-            int ok = 1;
-            if (w & 0x02000000u) c = ror32(w & 255u, (w >> 7) & 30u);
-            else if (w & 0x10u) ok = 0;
-            else {
-                unsigned sh = w >> 5 & 3u, n = w >> 7 & 31u;
-                ok = get(in, w & 15u, pcv, &c);
-                if (sh == 0u) c <<= n;
-                else if (sh == 1u) c = n ? c >> n : 0u;
-                else if (sh == 2u) c = (uint32_t)((int32_t)c >> (n ? n : 31u));
-                else if (n) c = ror32(c, n);
-                else ok = 0;                                                                // rrx reads the carry
-            }
-            if (ok && op != 13u && op != 15u) ok = get(in, rn, pcv, &a);
-            switch (op) {
-            case 0: v = a & c; break;
-            case 1: v = a ^ c; break;
-            case 2: v = a - c; break;
-            case 3: v = c - a; break;
-            case 4: v = a + c; break;
-            case 12: v = a | c; break;
-            case 13: v = c; break;
-            case 14: v = a & ~c; break;
-            case 15: v = ~c; break;
-            default: ok = 0; break;
-            }
-            if (ok && !cond) put(out, rd, v); else kill(out, rd);
-            return;
-        }
-    case 1: {
-        int load = (w & 0x00100000u) != 0;
-        if (load) {
-            if (!cond && (w & 0x0F7F0000u) == 0x051F0000u)                                   // ldr rd, [pc, #imm]
-                load_literal(out, rd, rom, w & 0x00800000u ? pcv + (w & 4095u) : pcv - (w & 4095u));
-            else kill(out, rd);
-        }
-        if (!(w & 0x01000000u) || w & 0x00200000u) kill(out, rn);
+    if (arm_call_pair(t, b, &pair) || t.op == A4_BL || t.op == A4_SWI) {
+        clobber_call(out);
         return;
     }
-    case 2:
-        if (w & 0x02000000u) { if (w & 0x01000000u) clobber_call(out); return; }
-        if (w & 0x00100000u) for (unsigned r = 0; r < 15u; r++) if (w >> r & 1u) kill(out, r);
-        if (w & 0x00200000u) kill(out, rn);
+    if (t.op <= A4_MVN) {
+        if (t.rd >= 15) return;
+        // A register-controlled shift reads Rm and Rn one pipeline cycle later.
+        uint32_t visible = pcv + (t.rs != A4_NONE ? 4u : 0u);
+        Armv4tShift rhs = {t.imm, 0};
+        int ok = t.cond == COND_AL && t.shift != A4_RRX &&
+                 t.op != A4_ADC && t.op != A4_SBC && t.op != A4_RSC;
+        if (t.rn != A4_NONE) ok = ok && get(in, t.rn, visible, &a);
+        if (t.rs != A4_NONE) ok = ok && t.rs != 15 && get(in, t.rs, pcv, &count);
+        if (t.rm != A4_NONE) {
+            ok = ok && get(in, t.rm, visible, &m);
+            if (ok) rhs = armv4t_shift(m, t.shift, count, 0);
+        }
+        if (ok) put(out, t.rd, armv4t_alu(t.op, a, rhs, 0).value);
+        else kill(out, t.rd);
         return;
-    default:
-        if ((w & 0x0F000000u) == 0x0F000000u) clobber_call(out);                             // swi
-        else if ((w & 0x0F100010u) == 0x0E100010u) kill(out, rd);                            // mrc
-        return;
+    }
+    switch (t.op) {
+    case A4_UMULL: case A4_UMLAL: case A4_SMULL: case A4_SMLAL:
+        kill(out, t.rn);
+        // fall through
+    case A4_MUL: case A4_MLA: case A4_MRS: case A4_MRC: case A4_SWP: case A4_SWPB:
+        kill(out, t.rd);
+        break;
+    case A4_LDR: case A4_LDRB: case A4_LDRH: case A4_LDRSB: case A4_LDRSH:
+        if (t.op == A4_LDR && t.cond == COND_AL && t.pre && !t.writeback &&
+            t.rn == 15 && t.rm == A4_NONE)
+            load_literal(out, t.rd, rom, t.up ? pcv + t.imm : pcv - t.imm);
+        else kill(out, t.rd);
+        // fall through
+    case A4_STR: case A4_STRB: case A4_STRH:
+        if (!t.pre || t.writeback) kill(out, t.rn);
+        break;
+    case A4_LDM: case A4_STM:
+        if (t.op == A4_LDM)
+            for (unsigned r = 0; r < 15; ++r) if (t.list & (1u << r)) kill(out, r);
+        if (t.writeback) kill(out, t.rn);
+        break;
+    default: break;
     }
 }
 
 static void thumb_effect(const uint8_t *b, uint32_t at, const DpRegState *in, DpRegState *out, const DpProvRom *rom) {
-    uint16_t h = rd16(b);
-    uint32_t pcv = at + 4u, a, c;
-    unsigned rd = h & 7u, rs = h >> 3 & 7u, r8 = h >> 8 & 7u;
-    if (h == 0x46FEu) { clobber_call(out); return; }
-    switch (h >> 12) {
-    case 0: case 1:
-        if ((h >> 11) == 3u) {   // add/sub register or imm3
-            unsigned rn = h >> 6 & 7u;
-            int ok = get(in, rs, pcv, &a);
-            if (h & 0x400u) c = rn; else ok = ok && get(in, rn, pcv, &c);
-            if (ok) put(out, rd, h & 0x200u ? a - c : a + c); else kill(out, rd);
-        } else if (get(in, rs, pcv, &a)) {
-            unsigned op = h >> 11 & 3u, n = h >> 6 & 31u;
-            if (op == 0u) put(out, rd, a << n);
-            else if (op == 1u) put(out, rd, n ? a >> n : 0u);
-            else put(out, rd, (uint32_t)((int32_t)a >> (n ? n : 31u)));
-        } else kill(out, rd);
+    Armv4tThumb t = armv4t_thumb(rd16(b));
+    uint32_t pcv = at + 4u, a = 0, c = (uint32_t)t.imm;
+    switch (t.op) {
+    case T4_BL_HIGH: case T4_BL_LOW: case T4_SWI:
+        clobber_call(out);
         return;
-    case 2: case 3: {
-        unsigned op = h >> 11 & 3u;
-        uint32_t imm = h & 255u;
-        if (op == 0u) put(out, r8, imm);
-        else if (op != 1u) { if (get(in, r8, pcv, &a)) put(out, r8, op == 2u ? a + imm : a - imm); else kill(out, r8); }
+    case T4_MOV_HI:
+        if (t.rd == 14 && t.rm == 15) { clobber_call(out); return; }
+        break;
+    case T4_PUSH: case T4_POP: case T4_LDM: case T4_STM:
+        if (t.op == T4_POP || t.op == T4_LDM)
+            for (unsigned r = 0; r < 8; ++r) if (t.list & (1u << r)) kill(out, r);
+        kill(out, t.rn);
+        return;
+    case T4_LDR: case T4_LDRB: case T4_LDRH: case T4_LDRSB: case T4_LDRSH:
+        if (t.rn == 15) load_literal(out, t.rd, rom, (pcv & ~3u) + c);
+        else kill(out, t.rd);
+        return;
+    case T4_STR: case T4_STRB: case T4_STRH: case T4_CMP: case T4_CMP_REG:
+    case T4_CMP_HI: case T4_TST: case T4_CMN: case T4_BRANCH: case T4_BX: case T4_INVALID:
+        return;
+    default: break;
+    }
+    if (t.rd >= 15) return;
+    if (t.op == T4_ADDRESS) pcv &= ~3u;
+    if ((t.rn != T4_NONE && !get(in, t.rn, pcv, &a)) ||
+        (t.rm != T4_NONE && !get(in, t.rm, pcv, &c))) {
+        kill(out, t.rd);
         return;
     }
-    case 4:
-        if (h & 0x0800u) { load_literal(out, r8, rom, (pcv & ~3u) + (h & 255u) * 4u); return; }
-        if (!(h & 0x0400u)) { unsigned op = h >> 6 & 15u; if (op != 8u && op != 10u && op != 11u) kill(out, rd); return; }
-        {
-            unsigned op = h >> 8 & 3u, d = rd | (h >> 4 & 8u), m = h >> 3 & 15u;
-            if (op == 3u || op == 1u) return;
-            int ok = get(in, m, pcv, &c);
-            if (op == 0u) ok = ok && get(in, d, pcv, &a), c += ok ? a : 0u;
-            if (ok) put(out, d, c); else kill(out, d);
-        }
-        return;
-    case 5: if ((h >> 9 & 7u) >= 3u) kill(out, rd); return;
-    case 6: case 7: case 8: if (h & 0x0800u) kill(out, rd); return;
-    case 9: if (h & 0x0800u) kill(out, r8); return;
-    case 10:
-        if (!(h & 0x0800u)) put(out, r8, (pcv & ~3u) + (h & 255u) * 4u);
-        else if (get(in, 13, pcv, &a)) put(out, r8, a + (h & 255u) * 4u);
-        else kill(out, r8);
-        return;
-    case 11:
-        if ((h & 0x0F00u) == 0u) { if (get(in, 13, pcv, &a)) put(out, 13, h & 0x80u ? a - (h & 127u) * 4u : a + (h & 127u) * 4u); }
-        else {
-            if (h & 0x0800u) for (unsigned r = 0; r < 8u; r++) if (h >> r & 1u) kill(out, r);
-            kill(out, 13);
-        }
-        return;
-    case 12:
-        if (h & 0x0800u) for (unsigned r = 0; r < 8u; r++) if (h >> r & 1u) kill(out, r);
-        kill(out, r8);
-        return;
-    case 13: if ((h & 0x0F00u) == 0x0F00u) clobber_call(out); return;
-    case 15: clobber_call(out); return;
-    default: return;
+    uint32_t v;
+    switch (t.op) {
+    case T4_LSL: case T4_LSL_REG: v = armv4t_shift(a, A4_LSL, c, 0).value; break;
+    case T4_LSR: case T4_LSR_REG: v = armv4t_shift(a, A4_LSR, c, 0).value; break;
+    case T4_ASR: case T4_ASR_REG: v = armv4t_shift(a, A4_ASR, c, 0).value; break;
+    case T4_ROR: v = armv4t_shift(a, A4_ROR, c, 0).value; break;
+    case T4_ADD: case T4_ADD_HI: case T4_ADDRESS: case T4_ADJUST_SP: v = a + c; break;
+    case T4_SUB: v = a - c; break;
+    case T4_MOV: case T4_MOV_HI: v = c; break;
+    case T4_AND: v = a & c; break;
+    case T4_EOR: v = a ^ c; break;
+    case T4_NEG: v = 0u - c; break;
+    case T4_ORR: v = a | c; break;
+    case T4_MUL: v = a * c; break;
+    case T4_BIC: v = a & ~c; break;
+    case T4_MVN: v = ~c; break;
+    default: kill(out, t.rd); return; // ADC and SBC depend on unknown carry.
     }
+    put(out, t.rd, v);
 }
 
 static void isa_reg_effect(const uint8_t *b, uint32_t pc, const DpRegState *in, DpRegState *out, const DpProvRom *rom) {

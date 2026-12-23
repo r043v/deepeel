@@ -69,3 +69,15 @@ test_armv4t_arm passe avec UBSan et CTest (conditions, recouvrements,
 avec UBSan. La compilation globale a rencontré une déclaration absente
 de saturn_scout_read dans le chantier Saturn en cours, à laisser intact.
 Prochaine étape — partager les calculs ALU et migrer les effets de registres.
+
+## Jalon 3 — ALU et propagation des constantes
+
+Après deepeel 556da19c, m0boy 11deef0 apporte armv4t_alu.h.
+armv4t_shift renvoie valeur et retenue au bit 29. armv4t_alu renvoie
+valeur et NZCV sans modifier le CPU. armv4t_pass évalue les conditions.
+Les tests comparent les décalages 0 à 255 à une boucle bit par bit et
+ADC/SBC à deux calculs 64 bits, signé et non signé. Les trois tests
+armv4t passent. Côté deepeel, arm_effect et thumb_effect utilisent les
+opérandes décodés. Les effets qui dépendent de la retenue inconnue
+invalident la constante. test_arm_isa passe avec ASan et UBSan.
+Reste à construire l’état commun, les exceptions, puis l’exécution.

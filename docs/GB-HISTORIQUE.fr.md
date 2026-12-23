@@ -7,6 +7,8 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 Les branches et les appels indirects utilisent le décodeur ARMv4T commun.
 Une paire MOV LR, PC suivie d’un transfert ne forme un appel que si les
 deux conditions concordent. Les encodages ARMv5 de BLX sont écartés.
+La propagation des constantes suit aussi les décalages par registre et les
+opérations logiques et multiplications Thumb à opérandes connus.
 
 ## GP32 — analyse Thumb ARMv4T (23 décembre 2026)
 
