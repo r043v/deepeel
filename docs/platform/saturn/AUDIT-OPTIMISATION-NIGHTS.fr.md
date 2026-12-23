@@ -2,6 +2,27 @@
 
 ## Reprise immédiate après effacement du contexte
 
+### Le 68000 du son est recompilé (moteur be51d20, 23 décembre 2026)
+
+Observations de l'outil sur NiGHTS, 8 000 trames en fenêtre, sans LTO ni PGO.
+
+- **Décision** : oui, le 68000 est compilé, avec le même émetteur que la Mega Drive.
+  - Mega Drive : c'était déjà une vraie recompilation (une fonction C par région).
+  - Neo Geo : blocs compilés et enchaînés, chaque instruction vérifiée ; inchangé.
+  - Saturn : nouveau mode « programme en RAM », car le pilote est chargé puis modifié en mémoire. Chaque instruction
+    compare ses propres octets à la RAM ; si elles diffèrent, l'interpréteur exécute celle-là.
+- **Sources du code** : les fichiers 68000 du disque (`SDDRVS.TSK`), plus les lignes `M` du fichier `.found.code`.
+- **Résultat** : même état final, octet pour octet. 4 737 instructions compilées ; après retour des 106 formes
+  découvertes (`out/sound1.miss`), plus aucune instruction 68000 interprétée sur ces 8 000 trames.
+- **Gain** : 71,5 → 68,3-69,1 G cycles (−3 à −4 %). Le 68000 passe d'environ 10 % à environ 5 % du temps.
+  La suite du gain est ailleurs : voix (11 %), DSP (10 %), `v1_quad` (28 %, sur son propre fil).
+- **Défaut trouvé dans l'émetteur commun** : `MOVE An,-(An)` et `MOVE An,(An)+` écrivaient le registre déjà modifié.
+  Corrigé, donc aussi pour la Mega Drive et la Neo Geo. Les jeux de ces machines n'ont pas été rejoués.
+- **Test** : `saturn_sound` compare 3 730 opcodes compilés à l'interpréteur (registres, temps, RAM). Les autres lignes
+  du test sont des codages invalides. Il ne prouve pas l'interpréteur, seulement l'accord des deux.
+- **Échec antérieur, non corrigé** : `megadrive_m68k_end_to_end` appelle `--megadrive-sweep`, option retirée.
+- **Fichiers** : `recompiler/src/saturn_sound.h`, `Emitter::ram`, `runtime/saturn_m68k_native.h`.
+
 ### Livraison native et son du CD (moteur 031216b, 23 décembre 2026)
 
 Guide complet : `targets/saturn/LIVRAISON.fr.md` du moteur. Observations de l'outil sur NiGHTS.
