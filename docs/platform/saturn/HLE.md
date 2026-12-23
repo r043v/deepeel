@@ -1307,7 +1307,7 @@ Validation par oracle BIOS réel hors dépôt (même jour) :
 - **Avec un disque Saturn**, le HLE relance ce disque : remise à zéro complète de la machine, puis chargement.
   Restent les sauvegardes, les réglages, l'horloge, les manettes et la RAM de cartouche. **Sans disque Saturn**, il attend.
 - **RAM effacée** : le vrai BIOS US l'efface à l'allumage (motif `$A7` posé avant le démarrage, plus rien ensuite).
-  Son comportement exact à travers `SYS_EXECDMP` n'est **pas mesuré** : l'essai artificiel plantait le BIOS.
+  Mesure sur le vrai BIOS : voir « Retour au lecteur CD (`SYS_EXECDMP`), mesuré » en fin de page.
   Sega Rally reste noir si la RAM haute n'est pas effacée.
 - **Essai** (moteur interprété, saut forcé au vecteur à la trame 1800, puis 1800 trames) : Clockwork Knight, NiGHTS,
   Sega Rally et Bomberman retrouvent la scène d'avant la relance. Aucun appel spontané n'a été observé.
