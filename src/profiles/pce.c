@@ -14,8 +14,6 @@ const DpPlatInfo dp_info_pce = {
     .bh_wbx = "turbo",
     .bh_extra = "",
     .bh_play = 1,
-    .wram_base = 0x2000,
-    .has_wram = 1,
     .bundled_reference = 1,
     .timing = 1,
     .explore = { .visits = 50000, .path_steps = 400000, .total = 60000000 },

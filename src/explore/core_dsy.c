@@ -1,7 +1,7 @@
 // core_dsy.c: the DSY capture drivers of the kernel -- a no-input boot run and a movie replay, each writing one DSY record per
 // sampled frame (the stream `deepeel desync` compares with the oracles).  Split from core.c.
 #include "core_internal.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 #include <stdlib.h>
 #include <string.h>
 

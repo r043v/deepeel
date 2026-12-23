@@ -1,6 +1,6 @@
 #include "dpmovie.h"
 #include "dpmachine.h"
-#include "dpjson.h"
+#include "desync/json.h"
 #include "dputil.h"
 #include "zip.h"
 #include "bizhawk.h"

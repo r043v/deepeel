@@ -6,14 +6,14 @@
  * copied.  The three-button replay is the only pad modelled (as in the
  * explorer); the two cores run at their own pace, the watch window shows
  * each tile's speed separately. */
-#include "drp_out.h"
+#include "dsy4/drp_out.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "clownmdemu.h"
 #include <time.h>
 #include <unistd.h>
-#include "explore/md_ref_feed.h"
+#include "desync/ref_feed.h"
 #include "platform/md/movie.h"
 
 /* DpMdMovie pad byte (GMV bit order) -> ClownMDEmu button */

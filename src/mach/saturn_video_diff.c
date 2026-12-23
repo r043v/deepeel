@@ -1,6 +1,6 @@
 // Recompose the published framebuffer, never the command list being prepared.
 #include "../platform/saturn/saturn_platform.h"
-#include "../core/dsy_reader.h"
+#include "dsy4/reader.h"
 #include "saturn_vdp.h"
 #ifdef DP_HAS_SATURN_VULKAN
 #include "saturn_vulkan.h"

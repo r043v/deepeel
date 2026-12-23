@@ -3,18 +3,18 @@
 // compared.  The reference drivers are the internal subcommands `desync snes-reference` and
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
-#include "dsy_reader.h"
+#include "dsy4/reader.h"
 #include "../explore/tas.h"
 #include "emuprofile.h"
-#include "dpjson.h"
-#include "desync.h"
+#include "desync/json.h"
+#include "dsy_capture.h"
 #include "dputil.h"
 #include "desync_watch.h"
-#include "../explore/md_ref_feed.h"
-#include "screencmp.h"
+#include "desync/ref_feed.h"
+#include "desync/screencmp.h"
 #include "desync_src.h"
 #include "platforms.h"
-#include "../explore/md_ref_feed.h"
+#include "desync/ref_feed.h"
 #include <signal.h>
 #include <sys/wait.h>
 #include "sha1.h"

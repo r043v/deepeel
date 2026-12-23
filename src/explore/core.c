@@ -2,7 +2,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
-#include "../core/screencmp.h"
+#include "desync/screencmp.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include "core_internal.h"
@@ -14,7 +14,7 @@
 #include "tasshot.h"
 #include <lz4.h>
 #include "../core/sha1.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 #include "../report/report.h"
 // weak: the standalone kernel tests link without the framebuffer watch (src/gui/fbwatch.c)
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));

@@ -1,6 +1,6 @@
 // lr_trial.c: trial of a real libretro core (level A) — save/load/replay determinism, memory, degradations.
 // Build: gcc -Isrc tools/lr_trial.c build/libdeepeel_libretro.a -ldl -lm -lz -o lr_trial ; run: lr_trial CORE.so ROM
-#include "mach/libretro.h"
+#include "desync/libretro.h"
 #include <stdio.h>
 #include <stdlib.h>
 int main(int c, char **v) {

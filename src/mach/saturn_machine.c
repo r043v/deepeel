@@ -1,13 +1,14 @@
 #include <pthread.h>
 #include "saturn_disc.h"
 #include "core/dirty.h"
-#include "../core/regs_saturn.h"
+#include "desync/decode.h"
+#include "dsy4/typemap.h"
 #include "../core/evlog_saturn.h"
 #include "../platform/saturn/saturn_platform.h"
 #include "../core/coverage.h"
 #include "../core/dpmovie.h"
-#include "../core/desync.h"
-#include "../core/domain_map.h"
+#include "../core/dsy_capture.h"
+#include "dsy4/domain_map.h"
 #include "../core/sha256.h"
 #include "saturn_vdp.h"
 #ifdef DP_HAS_SATURN_VULKAN
@@ -1147,7 +1148,8 @@ static void saturn_declare(DpMachine *m)
     d->m = m;
     d->vdp1_fb = getenv("DEEPEEL_SAT_DSY_VDP1_FB") != NULL;
     DpDm *z;
-    dp_dm_types(map, g_sat_regs_txt);   // registers with their named bits, from the memory-map headers (tools/memmap2regs.py)
+    dp_dsy_decoders_builtin();
+    dp_dm_types(map, dp_platform_types("saturn"));   // registers with their named bits
     dp_dm_bytes(dp_dm_domain(map, "wram"), "wram", hw->wram + SATURN_WRAM_SIZE, SATURN_WRAM_SIZE);
     dp_dm_bytes(dp_dm_domain(map, "lram"), "lram", hw->wram, SATURN_WRAM_SIZE);
     dp_dm_bytes(dp_dm_domain(map, "vram"), "vram", hw->vdp2, sizeof hw->vdp2);

@@ -14,8 +14,8 @@
 //   --save-state N:FILE  serialize the machine after frame N (repeatable)
 //   --load-state N:FILE  resume from a state saved after frame N (the input log is skipped up to N)
 //   --altpoll          cpu.alt_poll_timings
-#include "../../src/core/dsc1.h"
-#include "../drp_out.h"
+#include "dsy4/dsc1.h"
+#include "dsy4/drp_out.h"
 #include <snes/snes.hpp>
 #include "ui-libsnes/libsnes.hpp"
 #include <vector>

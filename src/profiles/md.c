@@ -14,8 +14,6 @@ const DpPlatInfo dp_info_md = {
     .bh_wbx = "gpgx",
     .bh_label = "BizHawk Genesis Plus GX",
     .bh_extra = "--max-total 2000000000",
-    .wram_base = 0xFF0000,
-    .has_wram = 1,
     .bundled_reference = 1,
     .timing = 1,
     // boot clears RAM and VRAM with millions of iterations before the first interrupt; the checksum loop is ROM size / 2

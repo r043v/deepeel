@@ -2,7 +2,7 @@
 // BIOS-to-cartridge handoff) into an m0boy boot profile (NGB2). This used to live in
 // tools/neogeo_boot_profile.py; it is part of the sync main line, so it belongs here.
 #include "neogeo_machine.h"
-#include "../core/dsy_reader.h"
+#include "dsy4/reader.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

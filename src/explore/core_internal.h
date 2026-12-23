@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "core.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 #include "flightrec.h"
 #include "core_forced.h"
 #define DP_ENTRIES_MAX 64

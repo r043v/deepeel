@@ -8,6 +8,6 @@ patch -p1 < "$HERE/bsnes-trace.patch"
 INC="-include vector -include cstdint -include cstring -include cstdlib -include cstdio -include cmath"
 make -j"$(nproc)" profile=compatibility options=debugger ui=ui-libsnes platform=x compiler=gcc \
      cpp="g++ -std=gnu++11 -w -fpermissive $INC"
-g++ -O2 -std=gnu++11 -w -fpermissive $INC -DDEBUGGER -DPROFILE_COMPATIBILITY -I. \
+g++ -O2 -std=gnu++11 -w -fpermissive $INC -DDEBUGGER -DPROFILE_COMPATIBILITY -I"${DESYNC_DIR:-$HERE/../../../desync}/include" -I. \
     -o "$OUT/bsnes-native" "$HERE/harness.cpp" out/libsnes.a
 echo "$OUT/bsnes-native"

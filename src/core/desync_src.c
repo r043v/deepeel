@@ -1,16 +1,16 @@
 // desync_src.c: reference producers for md / nes / pce / sms / ngp (BizHawk) and any libretro core; see desync_src.h.
 #define _GNU_SOURCE
-#include "screencmp.h"
+#include "desync/screencmp.h"
 #include "desync_src.h"
-#include "desync.h"
-#include "refpipe.h"
-#include "dsy_reader.h"
+#include "dsy_capture.h"
+#include "dsy4/refpipe.h"
+#include "dsy4/reader.h"
 #include "platforms.h"
 #include "dpmasks.h"
 #include "dpmovie.h"
 #include "dputil.h"
-#include "../explore/md_ref_feed.h"
-#include "../mach/libretro.h"
+#include "desync/ref_feed.h"
+#include "desync/libretro.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>

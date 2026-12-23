@@ -28,7 +28,6 @@ typedef struct DpPlatInfo {
     const char *native_system;   // m0boy system name for the ROM -> native binary chain (src/deepeel_cli.c); NULL = no recompiler for this platform
     const char *bh_core, *bh_wbx, *bh_label, *bh_extra;   // BizHawk reference core / wbx project / tile label / extra options (NULL core = no driver)
     int bh_play;                 // the BizHawk tile plays sessions
-    uint32_t wram_base, wram_mirror_base, wram_mirror_size; int has_wram;   // CPU bus address of the first work-RAM byte and its mirror
     // what `desync run` can do (the checks read these, not the name).  timing = the instruction trace (CPU rows)
     // of both sides; the SNES one also carries bus rows.
     int bundled_reference, timing, batch, resume, boot, compat, apu;

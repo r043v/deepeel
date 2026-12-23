@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## desync devient un projet à part (0.613.0, 23 décembre 2026)
+
+Le format DSY4 (`libdsy4`), les comparateurs (`libdesync`), leurs décodeurs et l'outil `desync` sont sortis de deepeel, qui
+les lie depuis `../desync` (`-DDESYNC_DIR=`). Les commandes `deepeel desync …` ne changent pas ; `lr_dsy` et `lr_play` sont
+compilés par desync. Les bibliothèques ne connaissent aucune machine : le propre d'une plateforme passe par un décodeur enregistré.
+
 ## Game Boy Advance (0.612.0, 23 décembre 2026)
 
 `deepeel gba explore jeu.gba` passe par le noyau commun : `DpMachine` sur le runtime GBA de m0boy, même jeu

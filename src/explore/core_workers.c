@@ -1,7 +1,7 @@
 // core_workers.c: worker threads, checkpoint identity and the dp_core_explore driver (split out of core.c).
 #include "../core/zfile.h"
 #include "../core/sysmem.h"
-#include "../core/screencmp.h"
+#include "desync/screencmp.h"
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -11,7 +11,7 @@
 #include "tasshot.h"
 #include <lz4.h>
 #include "../core/sha1.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 #include "../report/report.h"
 // weak: the standalone kernel tests link without the framebuffer watch (src/gui/fbwatch.c)
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));

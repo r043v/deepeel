@@ -23,8 +23,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "desync.h"
-#include "domain_map.h"
+#include "dsy_capture.h"
+#include "dsy4/domain_map.h"
 #include "dputil.h"
 #include "sha1.h"
 #include "../mach/m0boy.h"

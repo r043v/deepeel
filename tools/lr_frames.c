@@ -1,7 +1,7 @@
 // lr_frames: runs any libretro core headless and writes the frame buffer of chosen frames as PPM, plus the
 // per-frame RAM domains' hashes.  Oracle side for rendering comparisons (Saturn: Yabause, Ymir core drivers).
 // usage: lr_frames CORE.so CONTENT out_prefix FRAMES [every]   (run from the directory holding the BIOS the core wants)
-#include "mach/libretro.h"
+#include "desync/libretro.h"
 #include <stdio.h>
 #include <stdlib.h>
 int main(int c, char **v) {

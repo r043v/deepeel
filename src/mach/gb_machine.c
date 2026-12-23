@@ -5,8 +5,8 @@
 #include <string.h>
 
 #include "../core/dpmachine.h"
-#include "../core/desync.h"
-#include "../core/domain_map.h"
+#include "../core/dsy_capture.h"
+#include "dsy4/domain_map.h"
 #include "m0boy.h"
 #include "../explore/core.h"
 #include "../explore/tas.h"

@@ -4,8 +4,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#include "evlog.h"
-#include "select.h"
+#include "dsy4/evlog.h"
+#include "dsy4/select.h"
 #ifdef __cplusplus
 }
 #endif

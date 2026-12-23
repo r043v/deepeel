@@ -1,6 +1,11 @@
 # Comparaison d’état et synchronisation des TAS
 
 
+Le format DSY4, les comparateurs et leurs décodeurs vivent dans le dépôt **desync** (`../desync`, ou `-DDESYNC_DIR=`), que
+deepeel compile et lie. `deepeel desync …` garde toutes ses commandes ; l'outil `desync` compare des captures sans deepeel.
+Restent ici le pilotage des machines (`run`, `watch`, `masks`, `gb-boot`, `saturn-video`, `*-reference`) et la capture depuis
+`DpMachine` (`src/core/dsy_capture.c`). Aide des commandes : `docs/DESYNC.fr.md` de ce dépôt.
+
 ## Comparer les couches Saturn à une image de référence
 
 Pendant le rejeu, définir `DEEPEEL_SAT_DSY_VDP1_FB=1` et enregistrer avec
@@ -53,8 +58,8 @@ La commande réussit si les mesures aboutissent, même en cas d’écart.
 
 ## Format DSY standard (DSY4)
 
-Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/core/desync.c`) et un lecteur (`dsy_next`,
-`src/core/dsy_reader.c`) ; tous les cœurs écrivent par `dp_dsy_capture`, qui lit les crochets génériques de
+Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/dsy4/writer.c` du dépôt desync) et un lecteur (`dsy_next`,
+`src/dsy4/reader.c`) ; tous les cœurs écrivent par `dp_dsy_capture`, qui lit les crochets génériques de
 `DpMachine` :
 
 - `domains` : la liste des zones mémoire de la machine (nom, pointeur, longueur), un bloc DSY chacune ;
@@ -71,7 +76,7 @@ un enregistrement complet à chaque trame. Le lecteur reconstruit toujours les b
 pas la différence.
 
 `deepeel desync pack ENTRÉE SORTIE [--snap N] [--aligned]` re-découpe une capture DSY4 (autre intervalle d'instantané).
-Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un flux **DRP1** (`refpipe.h`, `tools/drp_out.h`) ;
+Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un flux **DRP1** (`refpipe.h`, `dsy4/drp_out.h`) ;
 `deepeel desync ingest FLUX OUT.dsy --aligned` le convertit (le FLUX peut être un tube ou un fichier ordinaire).
 
 ## Journaux ordonnés, `--ranges` et `--baseline`
@@ -148,15 +153,15 @@ propre point de reprise. L’inventaire distingue ces deux capacités.
 
 | Outil | État disponible et alignement |
 |---|---|
-| [DSY1 et `deepeel desync`](../src/core/desync.c) | Compare deux flux de blocs nommés, octet par octet. Apparie les enregistrements par position après des décalages manuels, signale le premier écart et peut écrire l’historique local des captures avec `--ring`. Un bloc absent d’un côté ne déclenche pas à lui seul de divergence. |
-| [`desync run`, `desync inspect DIR`](../src/core/desync_run.c) | Exécutables seuls, sans Python : sessions isolées (manifest, rapport, états, auto-trace). Les pilotes de référence sont les sous-commandes `desync snes-reference` (lsnes natif, lsnes/BizHawk sous Wine, Snes9x) et `desync gambatte-reference` ([desync_ref.c](../src/core/desync_ref.c)). Les comparateurs `first`, `timeline`, `timing`, `explain` sont en C aussi ([desync_trace.c](../src/core/desync_trace.c)). |
+| DSY4 et `deepeel desync` (dépôt desync, `src/desync/compare.c`) | Compare deux flux de blocs nommés, octet par octet. Apparie les enregistrements par position après des décalages manuels, signale le premier écart et peut écrire l’historique local des captures avec `--ring`. Un bloc absent d’un côté ne déclenche pas à lui seul de divergence. |
+| [`desync run`, `desync inspect DIR`](../src/core/desync_run.c) | Exécutables seuls, sans Python : sessions isolées (manifest, rapport, états, auto-trace). Les pilotes de référence sont les sous-commandes `desync snes-reference` (lsnes natif, lsnes/BizHawk sous Wine, Snes9x) et `desync gambatte-reference` ([desync_ref.c](../src/core/desync_ref.c)). Les comparateurs `first`, `timeline`, `timing`, `explain` sont en C aussi (desync_trace.c). |
 | [Producteur `explore --dsy`](../src/explore/core.c) | Capture par trame. [GB/GBC](../src/mach/gb_machine.c) fournit CPU, WRAM et banques, VRAM, OAM, HRAM, SRAM et une partie des E/S. L’export par défaut se limite à 64 Kio de WRAM, y compris sur SNES qui dispose de 128 Kio. |
 | [`gb_sync_check.py`](../tools/gb_sync_check.py), [`desync gambatte-reference`](../src/core/desync_ref.c) | Orchestrent m0boy et Gambatte pour un BK2. Empreintes par banque, reprise du diagnostic sur une fenêtre détaillée, première trame divergente par bloc et adresses significatives. Les filtres et la lecture des champs sont spécifiques à la GB/GBC. |
 | [`vba_rr_dsy.patch`](../tools/vba_rr_dsy.patch), [`vba_rr_build.sh`](../tools/vba_rr_build.sh) | Deuxième référence GB/GBC : VBA-RR sans SDL, piloté par les masques de `desync masks`, écrit un DSY2 comparable. Contexte, conventions d'allumage et résultats dans [GB-VBARR.fr.md](GB-VBARR.fr.md). |
 | [`bizhawk_dsy`](../tools/bizhawk_dsy/Program.cs) | Exporte des domaines mémoire depuis GPGX, SMSHawk, NesHawk, TurboNyma, PCEHawk et NeoPop. Rejoue des masques de manette. La SNES et l’export des états natifs restent à raccorder. |
-| [`lr_dsy`](../tools/lr_dsy.c), [`lr play`](../src/mach/lr_cmd.c), [adaptateur libretro](../src/mach/lr_machine.c) | Producteur de domaines RAM et, séparément, pilote de trame avec sauvegarde et restauration de l’état opaque lorsque le cœur les expose. `lr play` vérifie la reproductibilité. Les masques de `lr_dsy` couvrent huit boutons et ne représentent pas les resets intra-trame. |
-| [`--watch`](../src/gui/fbwatch.c), [flux de référence](../src/explore/md_ref_feed.h) et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo : [BizHawk](../tools/bizhawk_dsy/Program.cs), les cœurs libretro via `deepeel desync lr-feed` (Gambatte, Genesis Plus GX…), [GBHawk](../tools/gbhawk_ref/Live.cs) et [ClownMDEmu](../tools/md_ref_live.c). |
-| [`desync trace-cmp`](../src/core/desync_tracecmp.c), [`desync first --unit cpu`](../src/core/desync_trace.c) | `trace-cmp` compare deux traces textuelles `I pc k=v` après alignement sur une suite d’instructions commune, replie les boucles d’attente avec `--collapse` et affiche le contexte et les derniers accès registres de chaque côté. `first --unit cpu --drift` joue le même rôle sur les TSV de timing. |
+| `lr_dsy` (dépôt desync), [`lr play`](../src/mach/lr_cmd.c), [adaptateur libretro](../src/mach/lr_machine.c) | Producteur de domaines RAM et, séparément, pilote de trame avec sauvegarde et restauration de l’état opaque lorsque le cœur les expose. `lr play` vérifie la reproductibilité. Les masques de `lr_dsy` couvrent huit boutons et ne représentent pas les resets intra-trame. |
+| [`--watch`](../src/gui/fbwatch.c), flux de référence et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo : [BizHawk](../tools/bizhawk_dsy/Program.cs), les cœurs libretro via `deepeel desync lr-feed` (Gambatte, Genesis Plus GX…), [GBHawk](../tools/gbhawk_ref/Live.cs) et [ClownMDEmu](../tools/md_ref_live.c). |
+| `desync trace-cmp` (dépôt desync), `desync first --unit cpu` | `trace-cmp` compare deux traces textuelles `I pc k=v` après alignement sur une suite d’instructions commune, replie les boucles d’attente avec `--collapse` et affiche le contexte et les derniers accès registres de chaque côté. `first --unit cpu --drift` joue le même rôle sur les TSV de timing. |
 | Sondes `*_compare_reference` | [GG/SMS](../tools/gg_compare_reference.c) contre Genesis Plus GX, [Mega Drive](../tools/md_compare_reference.c) contre ClownMDEmu, [MSX](../tools/msx_compare_reference.c) contre fMSX, [NES](../tools/nes_compare_reference.c) contre Nestopia et [PCE](../tools/pce_compare_reference.c) contre Beetle PCE. Rejouent les mêmes entrées et comparent la RAM, parfois avec une empreinte d’image. Leurs différences de frontière de trame et de démarrage sont utiles à l’adaptation. |
 | Producteurs et diagnostics spécialisés | [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), [`dsy_cmp.py`](../tools/dsy_cmp.py) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
 | [`tasdb`](../src/core/tasdb.c), [`tasmeta.py`](../tools/tasmeta.py), [patch TAS GB/GBC](../cmake/m0boy-tas-compat.patch) | TASVideos résout la version de l’émulateur source. Le patch GB/GBC fournit un précédent pour les comportements propres à un profil de rejeu. |
@@ -378,7 +383,7 @@ film, passer `--reference-producer COMMANDE` : le producteur reçoit
 `DEEPEEL_REF_FEED`, `DEEPEEL_SAT_MASKS` (en-tête SAT1 et entrées du film),
 `DEEPEEL_SAT_ROM` (le .cue), `DEEPEEL_SAT_FRAMES` et `BIZHAWK_SAT_BIOS`, et
 publie les images dans le flux. Le watch le lance sous `deepeel desync ingest`
-(`src/core/refpipe.h`) : le producteur envoie ses zones mémoire dans le tube
+(`dsy4/refpipe.h`) : le producteur envoie ses zones mémoire dans le tube
 `DEEPEEL_REF_PIPE` (il lui suffit de compiler `src/core/refout.c`), et
 l'écrivain commun produit `watch_saturn.satref.dsy` en DSY3 compressé et
 incrémental. `satref` envoie `wram`, `lram`, `vram`, `cram`, `vdp1` et `sound`,
@@ -444,7 +449,7 @@ Les cœurs sans `ITraceable` (NGP, TurboNyma) et libretro n'ont pas de trace.
 Limites : pas de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela suppose une
 instrumentation propre à chaque cœur de référence).
 
-**Tube de trames de référence** ([`refpipe.h`](../src/core/refpipe.h)) : tout producteur (hook BizHawk, script Lua, cœur en processus, script Python) écrit ses trames dans un tube nommé au format `DRP1` (en-tête, puis par trame `u32 trame`, `u32 taille`, blocs nommés). `deepeel desync ingest TUBE SORTIE.dsy [--first N] [--last N] [--feed FEED]` le lit en C et fait le travail commun : enregistrement DSY3 (deltas, instantanés, LZ4, thread d'écriture), tuile live du watch avec calage sur le compteur du candidat. Aucun fichier par trame n'est écrit ; un lecteur plus lent que le producteur le bloque au lieu d'accumuler des fichiers (la saturation de `/dev/shm` qui figeait la référence). `ingest ... -- PRODUCTEUR` lance et supervise le producteur (blocs réservés `@screen` pour l'image, écrite en `.scr` et en tuile live, et `@feed` pour le pacing ; `--aligned`, `--screen-as NOM`). Producteurs : Neo Geo (`tools/neogeo_bizhawk_hook.cs`) et `bizhawk_dsy` (tous les cœurs BizHawk, lancé par `bizhawk-reference` et le watch via `ingest`).
+**Tube de trames de référence** (`dsy4/refpipe.h`) : tout producteur (hook BizHawk, script Lua, cœur en processus, script Python) écrit ses trames dans un tube nommé au format `DRP1` (en-tête, puis par trame `u32 trame`, `u32 taille`, blocs nommés). `deepeel desync ingest TUBE SORTIE.dsy [--first N] [--last N] [--feed FEED]` le lit en C et fait le travail commun : enregistrement DSY3 (deltas, instantanés, LZ4, thread d'écriture), tuile live du watch avec calage sur le compteur du candidat. Aucun fichier par trame n'est écrit ; un lecteur plus lent que le producteur le bloque au lieu d'accumuler des fichiers (la saturation de `/dev/shm` qui figeait la référence). `ingest ... -- PRODUCTEUR` lance et supervise le producteur (blocs réservés `@screen` pour l'image, écrite en `.scr` et en tuile live, et `@feed` pour le pacing ; `--aligned`, `--screen-as NOM`). Producteurs : Neo Geo (`tools/neogeo_bizhawk_hook.cs`) et `bizhawk_dsy` (tous les cœurs BizHawk, lancé par `bizhawk-reference` et le watch via `ingest`).
 
 **Manettes** : toutes les manettes du film (jusqu'à 4) sont rejouées — `lr-reference`/`lr-feed` pilotent les ports libretro 0 à 3, BizHawk reçoit la deuxième manette par `BIZHAWK_MASKS_P2` (fichier `.p2` écrit à côté des masques). `desync masks FILM OUT [--port N]` extrait la manette N ; un port sans aucun appui est refusé (« idle »). La reprise d'une couverture interrompue est la norme : `deepeel ROM` relit `<rom>.deepeel/state` et continue la pile.
 
@@ -734,7 +739,7 @@ Une plateforme est explicable sans code d'outil si elle fournit :
    `DEEPEEL_DSY_TIMING_WATCH=all` ;
 3. l'état sérialisé (`save`/`load`) pour la reprise ;
 4. la correspondance domaine/offset → adresse de bus dans `ADDRESS_MAPS`
-   de `src/core/desync_explain.c` (ou `--addr`).
+   de `src/desync/explain.c` (ou `--addr`).
 
 Une référence qui ne sait pas reprendre (BizHawk, Snes9x, Gambatte) n'empêche
 pas `--resume-from` : seul l'état m0boy est requis, la référence rejoue le
@@ -744,7 +749,7 @@ relancé depuis son état antérieur, est comparé aux états de la référence.
 
 ### Lecteur DSY partagé, `inspect` avancé et réglages de la trace automatique (0.473.0)
 
-- **Lecteur unique** (`src/core/dsy_reader.[ch]`) : `desync A B` (DSY1), `inspect`, `timeline` et `run` lisent les
+- **Lecteur unique** (`src/dsy4/reader.c` du dépôt desync) : `desync A B` (DSY1), `inspect`, `timeline` et `run` lisent les
   captures par le même code (mode strict pour `inspect`, mode « en cours d'écriture » pour `timeline`).
   `run` appelle `inspect` comme fonction, plus de sous-processus.
 - **`desync inspect`** : `--ignore DOMAINE:LO-HI` (répétable, mêmes plages que le comparateur DSY1),
@@ -956,7 +961,7 @@ elle (adresse, largeur, bits, accès, niveau par champ), afficher `vdp2reg.TVMR.
 ## Contenus typés des domaines (2026-12-19)
 
 Un domaine reste des octets ; on peut maintenant dire **ce que sont** ces octets, sans jamais déclarer le domaine entier comme une union C
-(les octets non typés restent anonymes : pas de champs « junk » pour sauter l'inutile). `src/core/typemap.h` : quatre sortes de lignes de texte,
+(les octets non typés restent anonymes : pas de champs « junk » pour sauter l'inutile). `dsy4/typemap.h` : quatre sortes de lignes de texte,
 les mêmes dans le `.map`, dans l'en-tête DSY4 (la capture se décrit elle-même) et dans l'en-tête d'un journal d'événements :
 
 | ligne | sens |

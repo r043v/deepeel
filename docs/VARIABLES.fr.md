@@ -19,13 +19,13 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_DSY_BOUNDARY_FORCE` | force la phase de frontière de trame SNES du pilote snes9x (défaut : profil de compatibilité) | `core/desync_run.c` |
 | `DEEPEEL_DSY_DIGEST` | transmis au sous-processus de capture : « 0 » désactive le condensé par trame | `mach/gb_machine.c` |
 | `DEEPEEL_DSY_DIRECT` | `0` rétablit la boucle de l'explorateur pour un rejeu simple ; par défaut un rejeu (`--replay-only`, sans reprise d'état) passe par la boucle directe, sans machinerie de fourches | `explore/core_workers.c` |
-| `DEEPEEL_DSY_ASYNC` | `0` écrit les DSY dans le thread d'émulation ; par défaut un thread écrivain fait le diff, LZ4 et `fwrite` (capture sans lecteur en direct) | `core/desync.c` |
-| `DEEPEEL_DSY_HASH` | chemin d'un flux `.dsh` (« DSH1 ») : un hash 64 bits par trame et par domaine, écrit à côté de la capture ; `deepeel desync A.dsh B.dsy` compare au niveau hash (première trame/domaine qui diffère) | `core/desync.c`, `core/desync_hash.c` |
-| `DEEPEEL_DSY_SNAP` | un enregistrement complet toutes les N trames (défaut 240) ; une table « DSIX » en fin de fichier permet `deepeel desync … --from TRAME` (saut au snap précédent puis rejeu des diffs) | `core/desync.c`, `core/dsy_reader.c` |
-| `DEEPEEL_DSY_DOMAINS` | règles `NOM`, `NOM@DE-A`, `*@DE-A` (`*` = tous les blocs, bornes de trames incluses, l'une ou l'autre omissible) : seuls les blocs ainsi retenus sont écrits dans le DSY, par trame (toutes plateformes) ; vide = tous. `desync run --capture RÈGLES` la transmet au côté m0boy | `core/desync.c`, `core/desync_run.c` |
-| `DEEPEEL_DSY_COMPRESS` | `0` écrit les blocs DSY4 sans zstd (lisibles par `tools/dsy4read.py` sans module zstd) | `core/desync.c` |
-| `DEEPEEL_DSY_ZSTD` | niveau zstd des pages DSY4 (défaut 3) | `core/desync.c` |
-| `DEEPEEL_EVLOG` / `REF_EVLOG` | chemin du journal d'événements estampillé (deepeel / oracle) ; `…_FRAMES=DE:A`, `…_KINDS=sélecteur`, `…_MEM=ADDR:LONG,…` (voir `docs/DESYNC.fr.md`) | `core/evlog.c` |
+| `DEEPEEL_DSY_ASYNC` | `0` écrit les DSY dans le thread d'émulation ; par défaut un thread écrivain fait le diff, LZ4 et `fwrite` (capture sans lecteur en direct) | desync `desync.c` |
+| `DEEPEEL_DSY_HASH` | chemin d'un flux `.dsh` (« DSH1 ») : un hash 64 bits par trame et par domaine, écrit à côté de la capture ; `deepeel desync A.dsh B.dsy` compare au niveau hash (première trame/domaine qui diffère) | desync `desync.c`, desync `desync_hash.c` |
+| `DEEPEEL_DSY_SNAP` | un enregistrement complet toutes les N trames (défaut 240) ; une table « DSIX » en fin de fichier permet `deepeel desync … --from TRAME` (saut au snap précédent puis rejeu des diffs) | desync `desync.c`, desync `dsy_reader.c` |
+| `DEEPEEL_DSY_DOMAINS` | règles `NOM`, `NOM@DE-A`, `*@DE-A` (`*` = tous les blocs, bornes de trames incluses, l'une ou l'autre omissible) : seuls les blocs ainsi retenus sont écrits dans le DSY, par trame (toutes plateformes) ; vide = tous. `desync run --capture RÈGLES` la transmet au côté m0boy | desync `desync.c`, `core/desync_run.c` |
+| `DEEPEEL_DSY_COMPRESS` | `0` écrit les blocs DSY4 sans zstd (lisibles par `tools/dsy4read.py` sans module zstd) | desync `desync.c` |
+| `DEEPEEL_DSY_ZSTD` | niveau zstd des pages DSY4 (défaut 3) | desync `desync.c` |
+| `DEEPEEL_EVLOG` / `REF_EVLOG` | chemin du journal d'événements estampillé (deepeel / oracle) ; `…_FRAMES=DE:A`, `…_KINDS=sélecteur`, `…_MEM=ADDR:LONG,…` (voir `docs/DESYNC.fr.md`) | desync `evlog.c` |
 | `DEEPEEL_DSY_FRAMES` | nombre de trames de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_FROM` | première trame de la fenêtre de capture desync | `core/timing_trace.h`, `explore/core.c` |
 | `DEEPEEL_DSY_SNES_BOUNDARY` | phase de frontière de trame SNES (nom du profil, ou entier) | `deepeel.c` |
@@ -59,10 +59,10 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_NO_WINDOW` | si défini, l’exploration automatique n’ouvre pas la fenêtre SDL | `explore/auto.c` |
 | `DEEPEEL_PCE_REF_CORE` | `pce` ou `pcehawk` : force le profil de cœur PCE d’un film rejoué sur un autre cœur que celui de son en-tête | `platform/pce/tas.c` |
 | `DEEPEEL_REF_WAIT_S` | délai d’attente (s) d’une image de la référence dans la fenêtre watch (défaut 2) | `gui/fbwatch.c` |
-| `DEEPEEL_SCREEN_EVERY` | période (en trames) d’écriture des images d’écran du flux `.scr` | `core/screencmp.c` |
-| `DEEPEEL_SCREEN_OUT` | fichier `.scr` où l’écran est enregistré pour la comparaison d’écran | `core/screencmp.c`, `explore/core.c` |
+| `DEEPEEL_SCREEN_EVERY` | période (en trames) d’écriture des images d’écran du flux `.scr` | desync `screencmp.c` |
+| `DEEPEEL_SCREEN_OUT` | fichier `.scr` où l’écran est enregistré pour la comparaison d’écran | desync `screencmp.c`, `explore/core.c` |
 | `DEEPEEL_SCREEN_PCT` | seuil d’écart d’écran (en %) du verdict de comparaison (`--screen-pct`) | `core/desync_run.c` |
-| `DEEPEEL_SCREEN_REMAP` | 0: compare the RGB values themselves | `core/screencmp.c` |
+| `DEEPEEL_SCREEN_REMAP` | 0: compare the RGB values themselves | desync `screencmp.c` |
 | `DEEPEEL_SCREEN_TOL` | tolérance par pixel de la comparaison d’écran (`--screen-tol`) | `core/desync_run.c` |
 | `DEEPEEL_STOP_ON_DIVERGE` | enregistreur de vol : arrête le rejeu à la première divergence | `explore/core.c` |
 | `DEEPEEL_TASDB` | the same root as the tasdb module | `core/desync_run.c`, `core/tasdb.c`, `explore/auto.c` |

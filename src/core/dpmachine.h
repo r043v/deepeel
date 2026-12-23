@@ -6,6 +6,7 @@
 #ifndef DP_DPMACHINE_H
 #define DP_DPMACHINE_H
 
+#include "dsy4/writer.h"   // DpDomain
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -324,7 +325,6 @@ struct DpDsyWriter;
 // platform reports what it has; `kind` is a DP_EV_* value, `arg` its source/channel, `value` its vector/length/data.
 enum { DP_EV_IRQ = 1, DP_EV_DMA, DP_EV_BANK, DP_EV_REG };
 typedef struct DpEvent { uint32_t clock; uint16_t kind, arg; uint32_t pc, value; } DpEvent;
-typedef struct DpDomain { const char *name; const uint8_t *data; uint32_t len; } DpDomain;
 // Optional processing report: a machine unit (VDP command chain, blitter, DSP...) announces progress
 // and host time so generic layers (desync, watch, flight recorder) can flag stalls without knowing the
 // hardware.  `unit` is platform-defined; `stall` is set by the core when processing crossed a frame

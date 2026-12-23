@@ -4,9 +4,9 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../core/screencmp.h"
+#include "desync/screencmp.h"
 #include "flightrec.h"
-#include "../core/evlog.h"
+#include "dsy4/evlog.h"
 #include "tasshot.h"
 #include "../core/sha1.h"
 #include "../report/report.h"

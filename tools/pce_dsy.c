@@ -3,7 +3,7 @@
 //   cc -O2 -std=gnu99 -DM0_NO_INPUT_PROBE -DM0_TL= -I$M0/targets/pce/runtime -I$M0/targets/common/runtime \
 //      tools/pce_dsy.c $M0/targets/pce/runtime/{pce,huc6280,vdc,psg}.c -lm -o build/pce_dsy
 //   pce_dsy ROM.pce masks.bin out.dsy [N]    masks: 1 byte/frame, bits up,down,left,right,b(II),a(I),select,start(run)
-#include "drp_out.h"
+#include "dsy4/drp_out.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

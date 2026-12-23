@@ -108,6 +108,12 @@ movie are applied: the replay has to accept the movie the way its emulator
 of origin did (boundary modes `snes9x`, `lsnes-v085`, `bsnes-v087-randomized`
 for SNES, and the per-emulator profiles of `deepeel compat`).
 
+## desync
+
+The capture format (DSY4), the comparators and the standalone `desync` tool are
+a separate repository, compiled in from `../desync` (`-DDESYNC_DIR=` for another
+location). It is required to build deepeel.
+
 ## m0boy
 
 deepeel is linked to [m0boy](https://github.com/r043v/m0boy), the

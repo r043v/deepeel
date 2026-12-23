@@ -2,7 +2,7 @@
 // without an automatic oracle) as the per-platform emulator tables of docs/COMPATIBILITE-MATRICE.fr.md
 // (green / orange / red).  C port of the former tools/compat_table.py; its output was byte-identical.
 #include "compat.h"
-#include "dpjson.h"
+#include "desync/json.h"
 
 #include <ctype.h>
 #include <stdio.h>

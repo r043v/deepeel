@@ -1,6 +1,6 @@
 /* SNES bridge: every header-detected mapper attaches its runtime state and
  * the DSY4 domain map declares it with a non-empty payload. */
-#include "../src/core/domain_map.h"
+#include "dsy4/domain_map.h"
 #include "../src/core/dpmachine.h"
 #include <stdint.h>
 #include <stdio.h>

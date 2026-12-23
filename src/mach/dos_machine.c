@@ -6,8 +6,8 @@
 #include <string.h>
 #include <strings.h>
 
-#include "../core/desync.h"
-#include "../core/domain_map.h"
+#include "../core/dsy_capture.h"
+#include "dsy4/domain_map.h"
 #include "../core/coverage.h"
 #include "../core/dpmachine.h"
 #include "ws.h"

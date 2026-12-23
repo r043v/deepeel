@@ -9,8 +9,8 @@
 #include "dppng.h"
 #include "dpmasks.h"
 #include "desync_src.h"
-#include "dsy_reader.h"
-#include "../explore/md_ref_feed.h"
+#include "dsy4/reader.h"
+#include "desync/ref_feed.h"
 #include "../gui/fbwatch.h"
 #include <dirent.h>
 #include <errno.h>

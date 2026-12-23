@@ -1,7 +1,7 @@
 // deepeel lr explore CORE ROM [--text FILE] [--map FILE] [--png FILE] [--path-steps N] [--loop-bound N] [--max-total N] [--queue N]
 // Forking exploration of a level-B libretro core (see libretro.h). Level-A
 // cores cannot fork: the command says so and exits non-zero.
-#include "mach/libretro.h"
+#include "desync/libretro.h"
 #include "common.h"
 #include "report/report.h"
 #include <stdarg.h>

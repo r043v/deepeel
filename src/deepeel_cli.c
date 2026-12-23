@@ -3,6 +3,8 @@
 #endif
 #include "deepeel.h"
 #include "core/dputil.h"
+#include "desync/cli.h"
+int dp_saturn_video_diff(int argc, char **argv);   // src/mach/saturn_video_diff.c
 #include "core/dpmasks.h"
 #include "core/platforms.h"
 #include "core/shquote.h"
@@ -261,28 +263,13 @@ int main(int argc, char **argv) {
     dp_auto_set_scout(1);
     if (argc >= 3 && !strcmp(argv[1], "dasm")) return dp_dasm_main(argc - 2, argv + 2);
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
-    if (!strcmp(argv[2], "explain")) return dp_desync_explain(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "log")) return dp_desync_log(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "hw")) return dp_desync_hw(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "spins")) return dp_desync_spins(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "first")) return dp_desync_first(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "evdiff")) return dp_desync_evdiff(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "info")) return dp_desync_info(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "hashdiff")) return dp_desync_hashdiff(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "cyclediff")) return dp_desync_cyclediff(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "align")) return dp_desync_align(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "phase")) return dp_desync_phase(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "trace-cmp")) return dp_desync_tracecmp(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "events")) return dp_desync_ng_events(argc - 3, argv + 3);
     if (argc >= 3 && !strcmp(argv[2], "gb-boot")) return dp_desync_gbboot(argc, argv);
+    if (!strcmp(argv[2], "saturn-video")) return dp_saturn_video_diff(argc, argv);
     if (!strcmp(argv[2], "snes-reference")) return dp_desync_snes_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "gambatte-reference")) return dp_desync_gambatte_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "fceux-reference")) return dp_desync_fceux_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "bizhawk-reference")) return dp_desync_bizhawk_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-reference")) return dp_desync_lr_reference(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "ingest")) return dp_desync_ingest(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-feed")) return dp_desync_lr_feed(argc - 3, argv + 3);
     if (!strcmp(argv[2], "masks")) return cmd_masks(argc - 3, argv + 3);
     if (!strcmp(argv[2], "watch")) {   // alias of `desync run --watch`
@@ -294,5 +281,5 @@ int main(int argc, char **argv) {
     struct stat path;
     if (argc == 4 && !strcmp(argv[2], "inspect") && !stat(argv[3], &path) && S_ISDIR(path.st_mode))
         { char *self = du_self_exe(); return dp_desync_inspect_session(self ? self : argv[0], argv[3]); }
-    return deepeel_main(argc, argv);
+    return dp_desync_main(argc - 1, argv + 1);   // everything that works on captures: libdesync (../desync)
 }

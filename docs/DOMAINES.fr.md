@@ -1,4 +1,4 @@
-# Déclarer l'état à capturer (`src/core/domain_map.h`)
+# Déclarer l'état à capturer (`dsy4/domain_map.h`, dépôt desync)
 
 Un émulateur ne fabrique plus de tampon de capture : il **déclare** ce qu'il possède, une fois, et deepeel assemble,
 encode, filtre et nomme. Même API pour les 16 plateformes.
