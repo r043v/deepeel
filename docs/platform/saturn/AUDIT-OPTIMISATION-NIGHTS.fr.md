@@ -38,19 +38,30 @@ Interprété : 456 k instructions en HLE (0,13 %) ; 19,5 M en BIOS (≈ 9 %), la
 BIOS n'étant pas traduite. Répartition des instructions hôte en HLE : son 30 %,
 runtime SH‑2 25 %, VDP1 11 %, code généré 7 %, DMA 4 %, CD 4 %, reste 19 %.
 
-**Écart connu, non expliqué** : avec le même film de manette, le port passe les
-mêmes scènes que le fidèle mais en avance (environ 300 trames ou plus selon le
-point), donc les images ne se comparent pas trame à trame. Pistes : attentes de
-cache et de bus retirées, chargements CD plus courts. À chiffrer avant de parler
-de synchronisation à la trame. NMI corrigée au passage (vecteur 11, niveau 15) :
+**Avance sur le fidèle** : avec le même film de manette, le port passe les mêmes
+scènes que le fidèle mais plus tôt, donc les images ne se comparent pas trame à trame.
+Planche HLE toutes les 100 trames jusqu'à 1 500 : le titre apparaît vers la trame 400
+contre 500, et l'écart reste ensuite d'environ 100 trames jusqu'à 1 300. Le fidèle
+privé de ses coûts mémoire (`DEEPEEL_SAT_NOCACHE=1 DEEPEEL_SAT_BUS_CACHE=0`) prend lui aussi
+de l'avance (titre vers 400). L'explication la plus probable est donc le temps mémoire
+retiré, pas une erreur du port ; la part du CD n'a pas été isolée. Conséquence : un
+film TAS calé sur la console ne restera pas synchrone sur le port tel quel.
+NMI corrigée au passage (vecteur 11, niveau 15) :
 sans cela le BIOS ne lançait pas le jeu.
 
-**Boucles d'attente (à auditer, demande du propriétaire)** : dans le profil, 11 PC
-font 55 % des passages, surtout le maître en `06004bde` et l'esclave en `06005f9e`
-(FTCSR). L'émetteur saute déjà les boucles d'un seul bloc sans écriture (`P_IDLE`).
-Reste à classer chaque boucle selon ce qu'elle attend (drapeau posé par une IRQ ou
-par l'autre CPU, registre, délai compté comme `0606824a`) et à traiter celles de
-plusieurs blocs.
+**Boucles d'attente, audit du profil `rc02`** (part des passages, boucles courtes) :
+
+| Boucle | Part | Attend | Port |
+|---|---|---|---|
+| maître `06004bde` | 36,7 % | octet `@(3,GBR)` non négatif → négatif, en RAM | sautée |
+| esclave `06005f9e` | 17,8 % | bit de FTCSR (ICI du maître), en comptant dans R4 | sautée |
+| `060062b2` | 0,9 % | rien : délai compté dans R6 | exécutée |
+| `0601f242`, `0601f2fc` | < 1 % | mot `@(2,R12)` non nul, en tête d'une boucle de travail | un bloc : sautée |
+
+Les autres boucles chaudes relevées dans la liste travaillent (géométrie, copies).
+`0606824a` n'est pas dans les 24 premières. Une boucle sautée rend la main à la fin de la
+tranche : le réveil est vu au plus une ligne plus tard. Étendre `idle_loop` aux boucles
+de plusieurs blocs ne rapporterait donc presque rien sur ce profil.
 
 Essai précédent `nights/portq` (23/12, 00h45) : tolérance du jeu à un temps
 grossier (`DEEPEEL_SAT_NOCACHE=1`, `DEEPEEL_SAT_BUS_CACHE=0`) ; aucune conclusion écrite.
@@ -67,7 +78,7 @@ ninja -C b                                    # hôte du port ; ref/ = hôte fid
 ./cap.sh $PWD/b/saturn_host TAG hle 2700,3300 3301   # captures ; planche : sheet.py
 ```
 
-Suite : 1) expliquer l'avance sur le fidèle, 2) auditer les boucles d'attente,
+Suite : 1) isoler la part du CD dans l'avance, 2) relier le code au `m0recomp`,
 3) réduire le runtime SH‑2 (accès lents, `saturn_peek`/`poke` des DMA) et le son,
 4) LTO/PGO, 5) mode rapide derrière un define (CD pleine vitesse).
 
