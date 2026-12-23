@@ -374,7 +374,7 @@ poussé), 7 tests Saturn verts.**
   alternées contre fix02. Si la compacité ne suffit pas, la décision se prend
   sur mesure.
 - **Threads** : second SH‑2 et 68k écartés (bus et horloges partagés, 68k ≈ 1 %
-  du profil). R5 garde la présentation sur un thread propre.
+  du profil, mesure périmée : il pesait environ 10 % une fois le SH-2 compilé, 5 % depuis qu'il est compilé aussi). R5 garde la présentation sur un thread propre.
 - **Machine** : `/` plein, `/tmp` = tmpfs sur la RAM. Sources et builds sur
   `/run/media/m/Windows/nights`. Tout journal de trace est borné.
 

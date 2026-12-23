@@ -12,6 +12,7 @@ void dp_saturn_set_bios(const uint8_t *bios, size_t size);
 // HLE quick boot (default) or the generated full boot phases (intro + security screen)
 void dp_saturn_set_hle_boot(int full);
 struct DpSaturnPad;
+struct DpCoreResult;
 void dp_saturn_bind_pads(DpMachine *m, const struct DpSaturnPad *pads, unsigned count);
 int dp_saturn_replay_rtc(DpMachine *m, const char *initial_time, unsigned language);
 /* Select the drive timing of the movie's authoring emulator (BizHawk Saturnus cdb.cpp) instead of the
@@ -52,9 +53,11 @@ int dp_saturn_write_sites(DpMachine *m, const char *path);
 void dp_saturn_cover_sh2(DpMachine *m);
 int dp_saturn_write_sh2(DpMachine *m, const char *path);
 void dp_saturn_report(DpMachine *m, FILE *out);
-// The explorer's ROM space: the boot image, then the first DP_SATURN_DISC_WINDOW bytes of the disc's user data
-// (2048 bytes per data sector), so that code the game loads from the CD is attributed to the disc.
-#define DP_SATURN_DISC_WINDOW (16u << 20)
-uint8_t *dp_saturn_rom_build(const SaturnImage *image, size_t *size);
+// The explorer's ROM space: the boot image, then at most DP_SATURN_DISC_WINDOW bytes of the disc's user data (2048 bytes
+// per sector, chosen by saturn_disc.c), so that what the game loads from the CD is attributed to the disc.  Call it
+// before the machine is cloned; *known (free it): DP_MAP_* of the bytes whose file format is recognized, or NULL.
+#define DP_SATURN_DISC_WINDOW (32u << 20)
+uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known);
+int dp_saturn_report_files(DpMachine *m, const struct DpCoreResult *r, FILE *out, const char *list);
 
 #endif

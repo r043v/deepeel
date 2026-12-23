@@ -66,6 +66,26 @@ int main(void)
     put16(0x230, 0x412B);
     CHECK(!isa->code_table(&m, 0x230, mem + 0x230, &none, &lp), "bare jmp is not a table");
 
+    // routine heads: after `rts ; nop`, after a literal pool, by a pointer word; a push inside a run and random data are not heads
+    memset(mem, 0xFF, 0x80);
+    put16(0x00, 0x000B); put16(0x02, 0x0009);
+    put16(0x04, 0x2FE6); put16(0x06, 0x4F22); put16(0x08, 0x000B); put16(0x0A, 0x0009);
+    put32(0x0C, 0x06004014); put32(0x10, 0x05F80000);
+    put16(0x14, 0x4F22); put16(0x16, 0x000B); put16(0x18, 0x0009); put16(0x1A, 0x0009);
+    put32(0x1C, 0x06004024); put16(0x20, 0xAFFE); put16(0x22, 0x0009);
+    put16(0x24, 0xE001); put16(0x26, 0x000B); put16(0x28, 0x0009);
+    put32(0x30, 0x06004030);                                                 // names itself: not after the end of a routine
+    uint32_t roots[16];
+    const size_t nr = isa->static_roots(mem, 0x40, 0x06004000, roots, 16);
+    int head4 = 0, head14 = 0, head24 = 0, other = 0;
+    for (size_t i = 0; i < nr; i++) {
+        if (roots[i] == 0x06004004) head4 = 1;
+        else if (roots[i] == 0x06004014) head14 = 1;
+        else if (roots[i] == 0x06004024) head24 = 1;
+        else { other = 1; printf("unexpected head %08x\n", (unsigned)roots[i]); }
+    }
+    CHECK(head4 && head14 && head24 && !other, "static roots: %d %d %d", head4, head14, head24);
+
     if (!fails) printf("ok\n");
     return fails != 0;
 }

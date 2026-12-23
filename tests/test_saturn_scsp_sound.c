@@ -45,6 +45,73 @@ static void fill_const(Saturn *s, uint32_t at, unsigned samples, uint16_t value)
         put16be(s->state.sound, at + i * 2u, value);
 }
 
+/* Samples until slot 0 is in an envelope state, limit when it never is. */
+static unsigned samples_until(Saturn *s, unsigned state, unsigned limit)
+{
+    unsigned n = 0;
+    while (n < limit && s->state.scsp_snd.slot[0].eg_state != state) {
+        saturn_scsp_sound_sample(s);
+        n++;
+    }
+    return n;
+}
+
+/* The transition times Sega documents ("AEG transition time"), over the whole 96 dB, attack within 3 %, decay within 1 %. */
+static void test_eg_times(void)
+{
+    static const struct { unsigned rate; double attack, decay; } want[] = {
+        { 8, 760.0, 11100.0 }, { 14, 95.0, 1400.0 }, { 16, 47.0, 690.0 }, { 20, 12.0, 170.0 }, { 24, 3.0, 43.0 },
+    };
+    static Saturn s;
+    for (unsigned i = 0; i < sizeof want / sizeof *want; i++) {
+        clear_machine(&s);
+        fill_const(&s, 0x20000, 8, 0x4000);
+        setup_pcm(&s, 0, 0x20000, 8, 1, 0);
+        uint8_t *sl = s.state.scsp;
+        sl[8] = 0; sl[9] = (uint8_t)want[i].rate;                 /* D1R 0, AR */
+        sl[10] = 0x3c; sl[11] = (uint8_t)want[i].rate;            /* KRS 15, DL 0, RR */
+        saturn_scsp_sound_key_on(&s, 0);
+        const double up = samples_until(&s, SCSP_EG_DECAY1, 1000000) / 44.1;
+        CHECK(up > want[i].attack * 0.97 && up < want[i].attack * 1.03);
+        saturn_scsp_sound_sample(&s);
+        saturn_scsp_sound_key_off(&s, 0);
+        const double down = samples_until(&s, SCSP_EG_STOP, 1000000) / 44.1;
+        CHECK(down > want[i].decay * 0.99 && down < want[i].decay * 1.01);
+    }
+}
+
+/* LPSLNK: the attack lasts until the loop start, however fast it is. */
+static void test_loop_start_link(void)
+{
+    static Saturn s;
+    clear_machine(&s);
+    fill_const(&s, 0x20000, 64, 0x4000);
+    setup_pcm(&s, 0, 0x20000, 64, 1, 0);
+    uint8_t *sl = s.state.scsp;
+    sl[5] = 20;                            /* LSA */
+    sl[8] = 0x07; sl[9] = 0xdf;            /* D1R 31, AR 31 */
+    sl[10] = 0x7d; sl[11] = 0x1f;          /* LPSLNK, KRS 15, DL 8, RR 31 */
+    saturn_scsp_sound_key_on(&s, 0);
+    CHECK(samples_until(&s, SCSP_EG_DECAY1, 1000) == 21);
+    CHECK(s.state.scsp_snd.slot[0].eg_atten == 0);
+}
+
+/* A sound that reached its end is not played again by the KYONEX of another slot, but is by its own KYONB. */
+static void test_ended_key(void)
+{
+    static Saturn s;
+    clear_machine(&s);
+    fill_const(&s, 0x20000, 8, 0x4000);
+    setup_pcm(&s, 0, 0x20000, 8, 0, 0);
+    s.state.scsp[1] &= (uint8_t)~0x60u;    /* LPCTL 0: played once */
+    saturn_scsp_sound_key_on(&s, 0);
+    CHECK(samples_until(&s, SCSP_EG_STOP, 100) == 8);
+    CHECK(!(s.state.scsp[0] & 0x08u) && !(s.state.snd.slot_on & 1u));
+    s.state.scsp[0] |= 0x08u;
+    saturn_scsp_sound_key_on(&s, 0);
+    CHECK(s.state.snd.slot_on & 1u);
+}
+
 static void test_adsr_tl(void)
 {
     static Saturn s;
@@ -61,28 +128,24 @@ static void test_adsr_tl(void)
     CHECK((s.state.snd.slot_on & 1u) && s.state.scsp_snd.slot[0].eg_state == SCSP_EG_ATTACK &&
           s.state.scsp_snd.slot[0].eg_atten == 0x3ff);
 
-    for (unsigned i = 0; i < 8; i++)
-        saturn_scsp_sound_sample(&s);
+    /* AR 31 without scaling is rate 62: an immediate attack */
+    saturn_scsp_sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY1 &&
           s.state.scsp_snd.slot[0].eg_atten == 0 && s.state.scsp_snd.slot[0].sample == 0x4000);
 
-    saturn_scsp_sound_sample(&s);
-    CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY1 &&
-          s.state.scsp_snd.slot[0].eg_atten == 128 && s.state.scsp_snd.slot[0].sample == 0x1000);
-    saturn_scsp_sound_sample(&s);
-    CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY2 &&
-          s.state.scsp_snd.slot[0].eg_atten == 256 && s.state.scsp_snd.slot[0].sample == 0x0400);
-    saturn_scsp_sound_sample(&s);         /* D2R=0 sustains the DL level */
+    /* rate 62 falls 96 dB in 3.6 ms, 159 samples: DL 8, a quarter of it, comes after 40 */
+    CHECK(samples_until(&s, SCSP_EG_DECAY2, 1000) == 40);
+    CHECK(s.state.scsp_snd.slot[0].eg_atten == 256 && s.state.scsp_snd.slot[0].sample == 0x0400);
+    for (unsigned i = 0; i < 100; i++)
+        saturn_scsp_sound_sample(&s);     /* D2R=0 sustains the DL level */
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY2 &&
           s.state.scsp_snd.slot[0].eg_atten == 256 && s.state.scsp_snd.slot[0].sample == 0x0400);
 
     saturn_scsp_sound_key_off(&s, 0);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_RELEASE &&
           (s.state.snd.slot_on & 1u));
-    unsigned guard = 0;
-    while ((s.state.snd.slot_on & 1u) && guard++ < 16u)
-        saturn_scsp_sound_sample(&s);
-    CHECK(!(s.state.snd.slot_on & 1u) && s.state.scsp_snd.slot[0].eg_state == SCSP_EG_STOP &&
+    CHECK(samples_until(&s, SCSP_EG_STOP, 1000) == 120);
+    CHECK(!(s.state.snd.slot_on & 1u) &&
           !s.state.scsp_snd.slot[0].active && s.state.scsp_snd.slot[0].sample == 0);
 
     /* TL bit 4 is the documented 1/2 amplitude ratio; quick attack, D1R=0
@@ -98,16 +161,17 @@ static void test_adsr_tl(void)
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_DECAY2 &&
           s.state.scsp_snd.slot[0].sample == 0x2000);
 
-    /* EGHOLD=1 keeps the attack at 000H for the AR-derived hold period. */
+    /* EGHOLD=1: full level at once, for as long as the attack lasts (rate 48: 3.0 ms). */
     memset(&s.state.scsp_snd, 0, sizeof s.state.scsp_snd);
     s.state.snd.slot_on = 0;
     setup_pcm(&s, 0, 0x20000, 8, 1, 0);
-    sl[8] = 0x07; sl[9] = 0x3f;            /* EGHOLD=1, AR=31 */
+    sl[8] = 0x07; sl[9] = 0x38;            /* EGHOLD=1, AR=24 */
+    sl[10] = 0x3d; sl[11] = 0x1f;
     saturn_scsp_sound_key_on(&s, 0);
-    CHECK(s.state.scsp_snd.slot[0].eg_atten == 0 && s.state.scsp_snd.slot[0].eg_hold > 0);
     saturn_scsp_sound_sample(&s);
-    CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_ATTACK &&
-          s.state.scsp_snd.slot[0].eg_atten == 0 && s.state.scsp_snd.slot[0].sample == 0x4000);
+    CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_ATTACK && s.state.scsp_snd.slot[0].sample == 0x4000);
+    const unsigned held = 1 + samples_until(&s, SCSP_EG_DECAY1, 1000);
+    CHECK(held >= 128 && held <= 135);
 }
 
 static void fm_case(unsigned mdl, unsigned mdx, unsigned mdy, int16_t expect0, int16_t expect1)
@@ -177,9 +241,7 @@ static void test_fractional_eg_interpolation(void)
     clear_machine(&s);
     fill_const(&s, 0x20000, 4, 0);
     uint8_t *sl = s.state.scsp;
-    /* Low rate index 2 (AR=1, KRS=15): 16 Q12 attenuation units/sample
-       gives one attenuation step every 256 samples, so one sample moves
-       from 1023.0 to 1022 + 4080/4096. */
+    /* AR=1, KRS=15: rate 2, 8100 ms; one sample removes 1023 * ln(1023) / 357210 = 0.0198 unit. */
     fill_const(&s, 0x20000, 8, 0x4000);
     setup_pcm(&s, 0, 0x20000, 8, 1, 0);
     sl[8] = 0x00; sl[9] = 0x01;            /* D1R=0, AR=1 */
@@ -188,7 +250,7 @@ static void test_fractional_eg_interpolation(void)
     saturn_scsp_sound_sample(&s);
     CHECK(s.state.scsp_snd.slot[0].eg_state == SCSP_EG_ATTACK &&
           s.state.scsp_snd.slot[0].eg_atten == 1022 &&
-          s.state.scsp_snd.slot[0].eg_frac == 4080);
+          s.state.scsp_snd.slot[0].eg_frac == 64236);
 
     /* Linear interpolation: FNS=512 gives a 1.5-sample phase step.
        Values 0, $1000, $2000, $3000 -> sample 2 lands halfway between
@@ -260,6 +322,9 @@ static void test_lfo(void)
 int main(void)
 {
     test_adsr_tl();
+    test_eg_times();
+    test_loop_start_link();
+    test_ended_key();
     test_fm();
     test_noise_zero();
     test_fractional_eg_interpolation();

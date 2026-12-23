@@ -156,7 +156,7 @@ def build_saturn_cd(out):
     for i, value in enumerate(pool):
         struct.pack_into(">I", code, pool_at + i * 4, value)
 
-    disc = bytearray(24 * sector)
+    disc = bytearray(26 * sector)
     disc[:16] = b"SEGA SEGASATURN "
     disc[0x60:0xd0] = b"SATURN CD FIXTURE".ljust(0x70, b" ")
     struct.pack_into(">I", disc, 0xe0, 0x1000)
@@ -181,7 +181,14 @@ def build_saturn_cd(out):
     offset = 20 * sector
     offset += record(offset, 20, sector, 2, b"\0")
     offset += record(offset, 20, sector, 2, b"\1")
-    record(offset, 21, len(code), 0, b"BOOT.BIN;1")
+    offset += record(offset, 21, len(code), 0, b"BOOT.BIN;1")
+    # files whose format is recognized: a sound file stays out of the explorer's ROM space, the text comes in
+    aiff = b"FORM" + struct.pack(">I", 1000) + b"AIFFCOMM" + bytes(988)
+    offset += record(offset, 23, len(aiff), 0, b"MUSIC.AIF;1")
+    disc[23 * sector:23 * sector + len(aiff)] = aiff
+    text = b"Abstract of the fixture\r\n"
+    record(offset, 24, len(text), 0, b"ABS.TXT;1")
+    disc[24 * sector:24 * sector + len(text)] = text
     disc[21 * sector:21 * sector + len(code)] = code
     # sector 22: RTS; NOP and padding, the code the program loads through the CD block
     struct.pack_into(">HHII", disc, 22 * sector, 0x000b, 0x0009, 0x0009000b, 0x0009000b)

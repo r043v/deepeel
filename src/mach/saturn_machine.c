@@ -1,3 +1,4 @@
+#include "saturn_disc.h"
 #include "core/dirty.h"
 #include "../core/regs_saturn.h"
 #include "../core/evlog_saturn.h"
@@ -58,6 +59,8 @@ typedef struct {
     uint64_t source_hash;
     uint32_t source[RAM_SIZE + 0x80000];   // WRAM and VDP1 command/texture RAM
     const SaturnImage *image;
+    const DpSaturnDisc *disc;   // the ROM space of the disc, shared by the clones
+    DpSaturnDisc *disc_own;     // set in the machine that built it
     const DpSaturnPad *pads;
     unsigned pad_count;
     const DpObservers *observers;
@@ -266,32 +269,30 @@ static void rewind_to(DpMachine *m, unsigned slot)
     s->alternate = 0;
 }
 
-static size_t disc_window(const SaturnImage *image)
+uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known)
 {
-    if (!image->disc || !image->sector_size) return 0;
-    const size_t user = image->disc_size / image->sector_size * 2048u;
-    return user < DP_SATURN_DISC_WINDOW ? user : DP_SATURN_DISC_WINDOW;
-}
-
-uint8_t *dp_saturn_rom_build(const SaturnImage *image, size_t *size)
-{
-    const size_t window = disc_window(image);
-    uint8_t *rom = calloc(image->size + window ? image->size + window : 1, 1);
+    DpSaturn *s = m->impl;
+    const SaturnImage *image = s->image;
+    if (!s->disc) s->disc = s->disc_own = dp_saturn_disc_open(image);
+    const size_t total = image->size + dp_saturn_disc_size(s->disc);
+    uint8_t *rom = calloc(total ? total : 1, 1);
     if (!rom) return NULL;
     memcpy(rom, image->bytes, image->size);
-    for (size_t off = 0; off < window; off++) {
-        const uint64_t at = (uint64_t)(off / 2048u) * image->sector_size + image->sector_header + off % 2048u;
-        if (at < image->disc_size) rom[image->size + off] = image->disc[at];
-    }
-    *size = image->size + window;
+    dp_saturn_disc_fill(s->disc, rom);
+    *known = dp_saturn_disc_known(s->disc);
+    *size = total;
     return rom;
 }
 
-// Disc window addresses (observation only) map to ROM indices after the boot image.
+int dp_saturn_report_files(DpMachine *m, const DpCoreResult *r, FILE *out, const char *list)
+{
+    return dp_saturn_disc_report(((DpSaturn *)m->impl)->disc, r->flags, out, list);
+}
+
+// Disc window addresses (observation only) map to ROM indices; -1 without the explorer's ROM space.
 static int64_t disc_rom_index(const DpSaturn *s, uint32_t addr)
 {
-    const uint32_t off = addr - SATURN_DISC_WINDOW;
-    return addr >= SATURN_DISC_WINDOW && off < disc_window(s->image) ? (int64_t)s->image->size + off : -1;
+    return addr >= SATURN_DISC_WINDOW && s->disc ? dp_saturn_disc_index(s->disc, addr - SATURN_DISC_WINDOW) : -1;
 }
 
 static int64_t rom_index(DpMachine *m, uint32_t addr)
@@ -1855,6 +1856,7 @@ static void close_machine(DpMachine *m)
     for (unsigned k = 0; k < DP_KEEP_SLOTS; k++) { free(s->kept[k].data); free(s->kept[k].stale); }
     free(s->sites);
     free(s->dm);
+    dp_saturn_disc_close(s->disc_own);
     free(m->impl);
 }
 
@@ -1869,6 +1871,7 @@ static DpMachine *clone_machine(DpMachine *m, unsigned worker)
         DpSaturn *s = copy->impl;
         dp_saturn_bind_pads(copy, root->pads, root->pad_count);
         s->coverage_words = root->coverage_words;
+        s->disc = root->disc;
         s->runtime.observe_opcode = root->runtime.observe_opcode;
         s->shared_stops = root->shared_stops;
         s->shared_dma_unsupported = root->shared_dma_unsupported;

@@ -1053,7 +1053,18 @@ Z/X/C (A/B/C), A/S/D (X/Y/Z) et Q/W (L/R). Échap ferme la fenêtre.
 Le son sort par SDL2 en stéréo à 44,1 kHz. Le mixage direct PCM du SCSP utilise
 l'adressage, le pas et les boucles des voix déjà suivis par le core m0boy
 (`353da53` ou plus récent).
-Les enveloppes, la FM, le DSP et les pistes CD audio restent à émuler.
+Enveloppes, FM, DSP et pistes CD audio sont émulés (23 décembre 2026) :
+
+- **Durées d'enveloppe** : table « AEG transition time » de Sega (attaque et décroissance de 96 dB, du taux 2
+  au taux 63). Les anciennes durées étaient environ 20 fois trop courtes : les bruitages de NiGHTS claquaient.
+- **LPSLNK** (bit 14 du registre `+0xA`) : l'attaque dure jusqu'au début de la boucle.
+- **Fin d'un son non bouclé** : KYONB est effacé. C'est déduit de la mesure, pas écrit dans le manuel : sur
+  9 000 trames de NiGHTS, 544 voix finies étaient sinon relancées par le KYONEX d'une autre voix.
+- **Horloge** : un jeu en 352 points tourne à 28,6 MHz après `SYS_CHGSYSCK` (CKCHG352). Le BIOS HLE envoyait la
+  commande suivante avant la fin de CKCHG, qui était perdue : son et CD allaient 6,6 % trop vite par rapport à
+  l'image. Mesure après correctif : 737 échantillons par trame, comme avec le vrai BIOS (736).
+- Non comparé à l'enregistrement d'un oracle audio. `saturn_host --wav FICHIER` enregistre le son à cet effet.
+
 L'option `--mute` coupe la sortie audio. Le mode `explore` conserve ses
 entrées reproductibles et fonctionne sans périphérique.
 

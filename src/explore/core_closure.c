@@ -799,7 +799,7 @@ static void speculative_gaps_page(DpCoreResult *r, const DpIsa *isa, const DpCor
     for (size_t bank = only >= 0 ? (size_t)only : 0; bank * win < img && (only < 0 || bank == (size_t)only); bank++) {
         for (uint32_t o = 0; o < win && bank * win + o < img; ) {
             size_t ix = bank * win + o;
-            if ((r->flags[ix] & (known | DP_CORE_DATA | DP_CORE_COPIED)) || r->spec[ix] || (!bank && o < isa->code_min && (isa->big_endian || o >= 0x100)) || ((o & 1u) && isa->big_endian)) { o++; continue; }   // the cartridge header is data
+            if ((r->flags[ix] & (known | DP_CORE_DATA | DP_CORE_COPIED)) || r->spec[ix] || (cfg->rom_known && cfg->rom_known[ix]) || (!bank && o < isa->code_min && (isa->big_endian || o >= 0x100)) || ((o & 1u) && isa->big_endian)) { o++; continue; }   // the cartridge header is data
             uint32_t starts[64]; unsigned ns = 0, len = 0; int ok = 0, same = 1; uint8_t first_op = 0;
             if (cfg->rom_image[ix] == 0x00 || cfg->rom_image[ix] == 0xFF) { o++; continue; }   // padding never starts a routine
             uint32_t tg[64]; unsigned nt = 0;
@@ -808,7 +808,7 @@ static void speculative_gaps_page(DpCoreResult *r, const DpIsa *isa, const DpCor
             while (ns < 64) {
                 size_t cx = bank * win + cur;
                 if (cx >= img || cur >= win) break;
-                if ((r->flags[cx] & (DP_CORE_DATA | DP_CORE_COPIED)) || r->spec[cx]) break;
+                if ((r->flags[cx] & (DP_CORE_DATA | DP_CORE_COPIED)) || r->spec[cx] || (cfg->rom_known && cfg->rom_known[cx])) break;
                 if (r->flags[cx] & known) { ok = ns >= need; break; }   // runs into known code: the chain is consistent with it
                 uint8_t b[10] = {0};
                 for (unsigned i = 0; i < sizeof b && cx + i < img; i++) b[i] = cfg->rom_image[cx + i];

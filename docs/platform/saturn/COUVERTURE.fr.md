@@ -43,6 +43,49 @@ Contrôle : `DEEPEEL_SAT_FULL_COPIES=1` rend les copies complètes. À un job, 6
 le même rapport et la même couverture dans les deux modes ; à 600 000 pas, l'ancien binaire aussi.
 `tests/test_dirty.c` vérifie le suivi des pages.
 
+## Fichiers du CD
+
+`src/mach/saturn_disc.c` lit le système de fichiers ISO 9660 et choisit ce qui entre dans l'espace ROM de
+l'explorateur (32 Mio, contre 16 auparavant) : d'abord les secteurs placés avant le premier fichier (IP,
+répertoires), puis les fichiers, puis les secteurs non nuls qui n'appartiennent à aucun fichier. Les flux
+reconnus (Cinepak, MPEG, AIFF, WAVE, ADX) et les fichiers vides restent dehors : ils n'ont pas de code.
+
+- Un format reconnu (PRS, BMP, texte, programme 68000, sons) marque ses octets comme données. Une observation
+  n'est jamais écrasée. Le contenu d'un PRS est décompressé pour être typé.
+- Le rapport compte, par format, les fichiers, les octets, les octets lus et les octets exécutés.
+  `--disc-files FICHIER` écrit la liste complète (TSV).
+- Un format non reconnu est rapporté `unknown`, sans supposition.
+
+NiGHTS : 191 fichiers, 13 118 secteurs sur 19 560 dans l'espace ROM. 41 fichiers sont vides (430 Mo) et 128 sont
+des PRS, dont 4 lus en 60 s.
+
+Observations (23 décembre 2026, exécutions courtes, à ne pas lire comme une couverture finale) :
+
+| Jeu | Durée, jobs | Octets naturels | Fichiers | Secteurs dans l'espace ROM | Racines statiques |
+|---|---|---|---|---|---|
+| NiGHTS | 60 s, 8 | ≈ 30 000 | 191 | 13 118 sur 19 560 | non relevé |
+| Clockwork Knight | 40 s, 8 | 22 390 | 74 (8 Cinepak, 24 68000, 39 inconnus) | 14 567 sur 92 017 | 1 129 |
+| Sega Rally | 40 s, 6 | 27 530 | 211 (189 inconnus, 5 textes) | 12 362 sur 12 633 | 3 765 |
+
+Le dernier secteur du programme, souvent partiel, n'est pas partagé avec l'image de démarrage : la liste y ajoute
+ce qui a tourné depuis cette image.
+
+## Analyse statique SH-2
+
+`static_roots` (`src/mach/sh2_isa.c`) propose des débuts de routine : une sauvegarde de PR ou de registres juste
+après une fin de routine ou une réserve de littéraux, et les mots qui pointent vers du code. Ces octets sont
+classés « code probable », séparément du code exécuté.
+
+NiGHTS, 60 s, comparé aux 134 188 octets de code exécutés dans des parties enregistrées :
+
+| | part retrouvée |
+|---|---|
+| exécution observée seule | 20,7 % |
+| avec le code probable | 91,2 % |
+
+64,0 % des octets probables sont confirmés par une exécution. C'est un minimum : le reste peut être du code que ces
+parties n'ont pas atteint. Les 9 % manquants n'ont pas été analysés.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.

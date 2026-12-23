@@ -264,12 +264,47 @@ static int code_table(DpMachine *m, uint32_t pc, const uint8_t *b, DpCodeTable *
     return 0;
 }
 
+// Routine heads visible in the image: a register or PR push (or code named by a pointer word) right after the end of
+// another routine.  The end: a transfer without return and its delay slot, then nops, or a literal that is an address.
+static int is_push(uint16_t w) { return w == 0x4F22 || (w & 0xFF0F) == 0x2F06; }   // STS.L PR,@-R15; MOV.L Rm,@-R15
+static int ends_before(const uint8_t *rom, size_t k, uint32_t base, size_t n)
+{
+    while (k >= 2 && rd16(rom + k - 2) == 0x0009) k -= 2;
+    if (k >= 4) {
+        const unsigned kind = saturn_decode(rd16(rom + k - 4)).kind;
+        if (kind == SATURN_RETURN || kind == SATURN_BRANCH || kind == SATURN_INDIRECT) return 1;
+    }
+    if (k >= 2) {   // the delay slot is itself a nop
+        const unsigned kind = saturn_decode(rd16(rom + k - 2)).kind;
+        if (kind == SATURN_RETURN || kind == SATURN_BRANCH || kind == SATURN_INDIRECT) return 1;
+    }
+    if (k < 4 || k & 3u) return 0;
+    const uint32_t pool = (uint32_t)rd16(rom + k - 4) << 16 | rd16(rom + k - 2), a = pool & 0x1FFFFFFFu;
+    return pool - base < n || (a >= SATURN_WRAM_L && a < SATURN_WRAM_L + SATURN_WRAM_SIZE) || (a >= 0x05800000u && a < 0x06100000u);
+}
+
+static size_t static_roots(const uint8_t *rom, size_t n, uint32_t base, uint32_t *out, size_t max)
+{
+    size_t c = 0;
+    for (size_t k = 0; k + 4 <= n && c < max; k += 2)
+        if (is_push(rd16(rom + k)) && !(k >= 2 && is_push(rd16(rom + k - 2))) && ends_before(rom, k, base, n)) out[c++] = base + (uint32_t)k;
+    for (size_t k = 0; k + 4 <= n && c < max; k += 4) {
+        const uint32_t v = (uint32_t)rd16(rom + k) << 16 | rd16(rom + k + 2);
+        const size_t t = v - base;
+        if (v < base || t >= n || t + 4 > n || v & 1u) continue;
+        const uint16_t w = rd16(rom + t);
+        if (!w || saturn_decode(w).kind == SATURN_INVALID || saturn_decode(rd16(rom + t + 2)).kind == SATURN_INVALID) continue;
+        if (is_push(w) ? !(t >= 2 && is_push(rd16(rom + t - 2))) : ends_before(rom, t, base, n)) out[c++] = v;
+    }
+    return c;
+}
+
 const DpIsa *dp_isa_sh2(void)
 {
     static const DpIsa isa = {
         .name = "sh2", .ptr_width = 4, .big_endian = 1,
         .length = length, .flow = flow, .reg_target = reg_target,
-        .reg_effect = reg_effect, .code_table = code_table, .sp_slot = DP_SH2R_SP,
+        .reg_effect = reg_effect, .code_table = code_table, .static_roots = static_roots, .sp_slot = DP_SH2R_SP,
         .code_min = SATURN_WRAM_L,
     };
     return &isa;

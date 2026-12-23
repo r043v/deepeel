@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn — fichiers du disque dans la couverture, son des bruitages (23 décembre 2026)
+
+`deepeel saturn explore` lit le système de fichiers du CD : formats reconnus et marqués, flux (vidéo, son) hors de
+l'espace ROM, bilan par type et liste complète avec `--disc-files FICHIER`. Les racines statiques SH-2 ne sont
+cherchées que dans l'image chargée. Côté m0boy : durées d'enveloppe SCSP de Sega et horloge 28,6 MHz en BIOS HLE.
+Détail : `docs/platform/saturn/COUVERTURE.fr.md` et `MATERIEL.fr.md`.
+
 ## Saturn — couverture : copies d'état incrémentales, sessions et coupe exacte (23 décembre 2026)
 
 L'exploration Saturn sans option passe de 862 à 29 850 octets naturels en 60 s sur NiGHTS (8 jobs), et de 16 à

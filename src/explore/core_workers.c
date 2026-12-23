@@ -490,7 +490,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
 
     // static analysis of a linear image (DpIsa.static_roots): prologues and pointer words as untrusted entries
     if (ok && !cfg->no_closure && !cfg->observe && m->isa->static_roots && m->linear && cfg->rom_image && ws[0].regwalk) {
-        size_t n = rom_size < cfg->rom_image_size ? rom_size : cfg->rom_image_size, max = n / 4 + 1;
+        size_t n = rom_size < cfg->rom_image_size ? rom_size : cfg->rom_image_size;
+        if (cfg->rom_loaded && n > cfg->rom_loaded) n = cfg->rom_loaded;
+        size_t max = n / 4 + 1;
         uint32_t *roots = malloc(max * sizeof *roots);
         if (roots) {
             size_t c = m->isa->static_roots(cfg->rom_image, n, m->code_base, roots, max);
@@ -825,6 +827,15 @@ cleanup:
     if (!cfg->no_infer || !cfg->no_spec) core_phase(cfg, "static", sh.rnd_done, sh.qn);
     if (!cfg->no_closure && out->flags && cfg->rom_image && m->isa) static_proof(out, m, cfg);
     if (!cfg->no_infer && out->flags && cfg->rom_image && m->isa) infer_static(out, m, cfg);
+    if (cfg->rom_known && out->flags) {   // the format of the file a byte belongs to beats a guess, never an observation
+        if (!out->inferred) out->inferred = calloc(rom_size ? rom_size : 1, 1);
+        const uint8_t any = DP_CORE_NATURAL | DP_CORE_FORCED | DP_CORE_COPIED | DP_CORE_COMPRESSED | DP_CORE_DATA | DP_CORE_STATIC;
+        for (size_t i = 0; i < rom_size && i < cfg->rom_image_size; i++) {
+            if (!cfg->rom_known[i]) continue;
+            if (out->inferred && !(out->flags[i] & any)) out->inferred[i] = cfg->rom_known[i];
+            else if (cfg->rom_known[i] == DP_MAP_DATA_SAMPLE && !out->dest[i]) out->dest[i] = DP_DEST_SAMPLE;
+        }
+    }
     if (!cfg->no_spec && m->bank_shift == 14 && m->isa && out->flags) speculative_gaps(out, m->isa, cfg, m, 0x4000u);
     else if (!cfg->no_spec && m->page_shift && m->isa && out->flags) speculative_gaps_pages(out, m->isa, cfg, m);
     else if (!cfg->no_spec && m->linear && m->isa && out->flags && cfg->rom_image && cfg->rom_image_size) {   // B8 on a linear ROM: one window covering the image

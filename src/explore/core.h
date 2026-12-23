@@ -74,6 +74,8 @@ typedef struct DpCoreConfig {
     int no_vectors;            // 1: do not seed the platform registry's RST/IRQ vector entries (G1)
     const uint8_t *rom_image;  // optional: the whole ROM (bank*0x4000 layout); enables bank-naming tables (S4 stride 3)
     size_t rom_image_size;
+    size_t rom_loaded;         // linear machines: bytes from the start of rom_image that sit at code_base (0: all); the rest is only read (a disc)
+    const uint8_t *rom_known;  // optional, rom_image_size: DP_MAP_* where a container format (a disc's file) tells what a byte is; never beats an observation
     const uint32_t *seeds;     // extra entry points (vectors): queued as forced paths from the start state
     size_t n_seeds;
     const uint16_t *seed_banks;   // optional, parallel to seeds: 16 KiB ROM block mapped into the seed window (DpMachine.bank_view) before the seed runs

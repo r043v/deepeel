@@ -182,6 +182,11 @@ void *limits_main(void *arg) {
 // C4: static inference over the classified map, one implementation for every ISA.  Padding runs, small gaps between
 // classified cells and the siblings of copied tables are tagged in r->inferred (DP_MAP_*): inferences, never
 // observations, and a classified byte is never overwritten.
+typedef struct { size_t run, word, head; } SibWord;   // a read word naming the start of a copied run
+static int sib_order(const void *a, const void *b) {
+    const SibWord *x = a, *y = b;
+    return x->run != y->run ? (x->run > y->run) - (x->run < y->run) : (x->word > y->word) - (x->word < y->word);
+}
 void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg) {
     const uint8_t *img = cfg->rom_image;
     size_t n = r->rom_size;
@@ -206,17 +211,35 @@ void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg) {
     const unsigned pw = m->isa && m->isa->ptr_width ? m->isa->ptr_width : 0;
     if (pw == 2 || pw == 4) {
         unsigned be = m->isa->big_endian;
+        // one pass over the read words: only those that name the start of a copied run (or up to 3 bytes before) are kept
+        SibWord *sib = NULL; size_t nsib = 0, csib = 0, at = 0;
+        for (size_t k = 0; k + pw <= n; k++) {
+            if (!(r->flags[k] & DP_CORE_DATA) && !(k && (r->flags[k - 1] & DP_CORE_DATA))) continue;
+            uint32_t w = 0;
+            for (unsigned b = 0; b < pw; b++) w |= (uint32_t)img[k + (be ? pw - 1 - b : b)] << (8 * b);
+            const int64_t head = m->rom_index(m, w);
+            for (size_t s = head < 0 ? n : (size_t)head; s < n && s <= (size_t)head + 3; s++) {
+                if (!(r->flags[s] & DP_CORE_COPIED) || (s && (r->flags[s - 1] & DP_CORE_COPIED))) continue;
+                if (nsib == csib) {
+                    const size_t c = csib ? csib * 2 : 256;
+                    SibWord *g = realloc(sib, c * sizeof *g);
+                    if (!g) { fprintf(stderr, "deepeel: copy-table inference cut short, out of memory\n"); goto collected; }
+                    sib = g; csib = c;
+                }
+                sib[nsib++] = (SibWord){ s, k, (size_t)head };
+            }
+        }
+collected:
+        if (nsib) qsort(sib, nsib, sizeof *sib, sib_order);
         for (size_t s = 0; s < n;) {
             if (!(r->flags[s] & DP_CORE_COPIED)) { s++; continue; }
             size_t e = s; while (e < n && (r->flags[e] & DP_CORE_COPIED)) e++;
             size_t len = e - s;
             if (len >= 8 && len <= 4096) {
-                for (size_t k = 0; k + pw <= n; k++) {
-                    if (!(r->flags[k] & DP_CORE_DATA) && !(k && (r->flags[k - 1] & DP_CORE_DATA))) continue;
-                    uint32_t w = 0;
-                    for (unsigned b = 0; b < pw; b++) w |= (uint32_t)img[k + (be ? pw - 1 - b : b)] << (8 * b);
-                    int64_t head = m->rom_index(m, w);   // the copy's first byte can be missed by the read/write pairing: accept a table word a few bytes before the run
-                    if (head < 0 || (size_t)head > s || s - (size_t)head > 3) continue;
+                while (at < nsib && sib[at].run < s) at++;
+                for (; at < nsib && sib[at].run == s; at++) {
+                    const size_t k = sib[at].word;
+                    const int64_t head = (int64_t)sib[at].head;   // the copy's first byte can be missed by the read/write pairing: accept a table word a few bytes before the run
                     size_t blen = len + (s - (size_t)head);
                     if (blen < 16) continue;
                     size_t t0 = k, t1 = k + pw; unsigned entries = 1;
@@ -250,6 +273,7 @@ void infer_static(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg) {
             }
             s = e;
         }
+        free(sib);
     }
     // jump tables: around a data cell the run read, contiguous words that resolve to executed code form a dispatch table
     if (pw == 2 || pw == 4) {
