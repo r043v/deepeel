@@ -19,7 +19,29 @@ Observations de l'outil ; référence Saturnus 2.2.1, 69 997 trames ; port HLE, 
 - **Refaire le film** : `BIN=… SATURN_PORT_PACE=110 MODES=hle ./play4.sh 70500 $PWD/out/full.tick NOM` (≈ 20 min), puis
   prendre les octets 12 à 19 de chaque enregistrement de 2 324 octets.
 - **Reste** : l'allure 120 perd le film dans la seconde moitié (cause non cherchée) ; le vrai BIOS n'est pas
-  rejoué sur le film entier ; le son n'est pas vérifié à l'écoute. Puis optimisation (son, 68000, LTO + PGO).
+  rejoué sur le film entier ; le son n'est pas vérifié à l'écoute.
+
+### Vitesse de la fenêtre (moteur 201e8b5)
+
+Observations de l'outil : Ryzen + Radeon intégrée (RADV), film adapté, allure 110, surface Vulkan hors écran
+(`SDL_VIDEODRIVER=offscreen`), son `dummy`, vitesse libre. Chaque étape redonne la même RAM de travail que le rejeu
+de référence, trame par trame (`SATURN_TICK_LOG` marche maintenant aussi en fenêtre).
+
+| Étape | Trames | Vitesse | Cause |
+|---|---|---|---|
+| Avant (VDP1 et VDP2 en Vulkan) | 8 000 | 143 trames/s | le CPU attend le shader VDP1, ≈ 4 ms par liste, sans relecture |
+| VDP1 logiciel par défaut dans un port | 8 000 | 235 trames/s | `DEEPEEL_SATURN_VDP1_VULKAN=1` rétablit le GPU |
+| LTO + PGO | 16 000 | 326 trames/s | 209 → 175 G cycles (−16 %) à film égal |
+
+- **PGO sans effet jusqu'ici entre deux dossiers** : GCC met le chemin de l'objet dans le nom du profil, et `bgen` et
+  `bg` diffèrent ; l'avertissement étant coupé, rien ne le disait. Corrigé par `-fprofile-prefix-path`. Tout ancien
+  chiffre LTO + PGO obtenu avec **deux dossiers de build** est à considérer comme du LTO seul.
+- **Refaire le binaire** : `ninja -C bgen saturn_host`, jouer 12 000 trames avec, `ninja -C bg saturn_host`, copier
+  en `out/host-…-pgo` (utilisé par `tas.sh`). Vider `pgo3/` si le code a changé.
+- **VDP1 GPU non exact** : 0 à 683 pixels d'écart avec le logiciel sur six captures (trames 2 500 à 9 990).
+- **Profil restant** : `v1_quad` 21 %, DSP 11 %, voix 10 %, tranches son 9 %, code du port 7 %. Profil plat.
+- **Prochaine étape proposée** : tracer les listes VDP1 sur un second thread. Le coût en cycles d'une liste est
+  aujourd'hui calculé en dessinant ; il faut d'abord l'en séparer (codes de fin compris), sinon l'allure change.
 
 ### Troisième boss (8c974cb)
 
