@@ -927,3 +927,13 @@ sauts de 256 Kio si les opcodes natifs ne servent plus.
   et pour le binaire Windows sous Wine (4 min 07 s sans son). Vrai Windows non essayé.
 - Livraison : `nights/jouer/` (Linux), `nights/jouer-windows/` (Windows). Le disque peut être le
   `.satpack` ou le `.cue` d'origine.
+
+## Fusion dans `main` et 68000 de la Neo Geo (2026-12-23)
+
+- La branche `saturn-p7-lto-pgo` est fusionnée dans `main` de m0boy : c'est `main` qui sert de base désormais.
+- Étape 3 du 68000 commun fusionnée aussi : la Neo Geo utilise `targets/m68k/runtime/`, comme la
+  Mega Drive et le son Saturn, et son code est compilé par régions. `bus()` et `MD_EXT_BUS` sont retirés.
+- Mesures (600 trames, instructions hôte) : Metal Slug natif −9,2 %, Top Hunter natif −17,6 %.
+  Natif = interprété = ancien moteur, trame par trame, sur ces deux jeux avec le BIOS HLE.
+- Non vérifié : vrai BIOS Neo Geo, autres jeux Neo Geo.
+- Suite : étape 4 (test générique compilé contre interprété sur les trois machines), étape 5 (`docs/M68K.fr.md`).
