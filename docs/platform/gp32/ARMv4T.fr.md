@@ -850,9 +850,37 @@ ou de fond. Elle laisse les objets et l’OAM intacts. Le test couvre
 le déplacement de la frontière des objets en mode 3 et le miroir
 des 32 derniers Kio de VRAM. Aucun affichage n’est encore produit.
 
+## Jalon 36 — compteurs LCD et interruptions GBA
+
+Chaque transfert réussi fait avancer le LCD du nombre de cycles
+facturés au bus. Le modèle parcourt 228 lignes de 1 232 cycles.
+DISPSTAT signale HBlank à partir du cycle 1 006 de chaque ligne et
+VBlank des lignes 160 à 226 incluses. VCOUNT revient à zéro après la
+ligne 227. La comparaison de ligne est recalculée au changement de
+ligne et à l’écriture de DISPSTAT. Référence :
+[GBATEK, LCD I/O Interrupts and Status](https://dswifi.akkit.org/info/gbatek.htm).
+
+Les événements activés dans DISPSTAT alimentent IF même quand le CPU
+masque les interruptions. IE sélectionne les sources et IME commande
+la ligne IRQ. Le cœur commun vérifie le bit I du CPSR avant la prochaine
+instruction. Écrire un bit à un dans IF acquitte la source correspondante.
+
+Dans m0boy, après configuration avec `-DBUILD_TESTS=ON` :
+
+```sh
+cmake --build build --target test_gba_bus test_gba_lcd
+ctest --test-dir build -R '^gba_' --output-on-failure
+```
+
+Le test synthétique vérifie les seuils LCD, les requêtes simultanées,
+les masques, l’acquittement sélectif et une trame de 280 896 cycles
+avancée cycle par cycle. Une IRQ interrompt le mode Thumb, entre en ARM
+au vecteur `0x18` et revient par `SUBS PC, LR, #4` avec le CPSR restauré.
+Les deux tests passent également sous ASan et UBSan.
+
 ### Reprise prioritaire
 
-Ajouter les compteurs LCD, VCOUNT, DISPSTAT et les interruptions.
-Les registres non implémentés provoquent encore un abort. Le démarrage
-d’un BIOS commercial et les timings complets restent à valider.
-Le bus est pour l’instant exercé dans m0boy uniquement.
+Compléter le décompte des cycles internes et du remplissage du pipeline,
+puis vérifier la latence des IRQ. L’horloge actuelle ne compte que les
+transferts du bus. Le rendu, les DMA et les temporisateurs restent à
+raccorder. Aucun démarrage de BIOS commercial validé.
