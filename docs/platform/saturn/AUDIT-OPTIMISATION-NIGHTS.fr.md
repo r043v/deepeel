@@ -1018,4 +1018,16 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   6 000 trames : état du jeu identique à l'octet ; 137 images/s sans limiteur en ×2 et 16:9. Voir `VIDEO.fr.md` de m0boy.
 - **Tests m0boy** : 110 tests hors Saturn, tous réussis sauf 2 ignorés (`meta_register_ir_*`) ; 18 tests Saturn réussis.
 - **Livrer** : `nights/livrer.sh` (depuis `wt-main`, `gen-w`).
-- Suite : fil séparé pour le son, `saturn_devices_tick`, `saturn_cd_advance`, HLE du BIOS, mode CD pleine vitesse.
+
+## Lecteur CD accéléré et son sur un fil séparé (2026-12-23, suite)
+
+- **`SATURN_CD_SPEED=2..64`** (m0boy `89a25c4`) : secteurs de données, déplacements et lecture du répertoire plus rapides ; les
+  pistes audio gardent leur vitesse. À 1, valeur par défaut, le film complet reste identique.
+- NiGHTS, entrée dans le premier niveau depuis le menu : 483 trames à ×1, 437 à ×4, 427 à ×16. Le gain est modeste : le reste
+  de l'attente ne vient pas du lecteur.
+- Un premier essai à ×8 bloquait le jeu après la trame 590 : les 200 secteurs du tampon étaient pleins avant le démarrage de
+  la vidéo. L'accélération s'arrête donc dès que le tampon tient 50 secteurs. ×16 et ×64 passent depuis.
+- **Fil séparé pour le son : mis de côté.** Gain estimé à 12 % du calcul au plus, et les écritures du 68000 dans la RAM son ne
+  passent pas par `saturn_sound_settle` : le résultat dépendrait de l'ordre des fils.
+- **Profils PGO périmés** : toute modification du runtime après `livrer.sh` demande un nouvel entraînement (gcc refuse un
+  profil dont les fonctions ont changé). `livrer2.sh` ne sert que juste après `livrer.sh`, sur le même code.
