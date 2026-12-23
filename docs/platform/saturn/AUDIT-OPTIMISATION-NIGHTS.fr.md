@@ -1033,8 +1033,8 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 
 ## Code du vrai BIOS compilé, livraison refaite (2026-12-23, suite)
 
-- **BIOS réel** (m0boy `a340988`) : `saturn_emit_port --bios IMAGE` (répétable) ou `SATURN_BIOS` pour `m0recomp` (compilé, pas
-  encore essayé). Le code en ROM a ses emplacements aux adresses cachées et non cachées ; ses littéraux sont lus dans l'image
+- **BIOS réel** (m0boy `a340988`) : `saturn_emit_port --bios IMAGE` (répétable) ou `SATURN_BIOS` pour `m0recomp` (essayé depuis : voir
+  « Livraison n6 »). Le code en ROM a ses emplacements aux adresses cachées et non cachées ; ses littéraux sont lus dans l'image
   fournie. Le suivi statique part du reset : 5 237 instructions (US), 5 431 (JP) ; le reste vient des relevés.
 - Instructions hôte avant puis après cinq tours de relevés, image finale identique :
 
@@ -1061,3 +1061,6 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   la livraison Linux. Livraison : 1 153,43 G instructions, 504,00 G cycles.
 - **Installé** en forme `pack` (exécutable et `Nights.satpack` à côté) : Linux 14,6 Mo, Windows 17,2 Mo, disque compressé 169,2 Mo.
   Windows est construit ; le film n’y a pas été rejoué.
+- **BIOS compilé par `m0recomp`** (`SATURN_BIOS=IMAGE`) : essayé sur Jackycar, 3 000 trames, BIOS US. Au second tour,
+  24 391 instructions interprétées contre 163 millions, 41,0 G instructions hôte contre 125,6, image identique. `m0recomp`
+  refusait les `.found.code` contenant des lignes du DSP sonore : corrigé, avec une ligne de ce genre dans le test.
