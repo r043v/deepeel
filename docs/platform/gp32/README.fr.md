@@ -146,7 +146,7 @@ statiquement, inférée, ou lue comme donnée.
 
 Le recompilateur de m0boy consomme ces fichiers : `m0recomp jeu.fxe --target pc
 --coverage jeu.code -o sortie` produit un projet natif (code recompilé à
-l'avance, interpréteur en repli) ; voir `docs/GP32.fr.md` de m0boy.
+l'avance, interpréteur en repli) ; voir `docs/platform/gp32/README.fr.md` de m0boy.
 
 ## Observations (build du 26 novembre 2026, 14 explorateurs)
 

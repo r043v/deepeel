@@ -869,7 +869,7 @@ générique. Particularités : couverture indexée sur une image prise en SDRAM
 après démarrage, états paginés (1 Kio adressé par contenu), ARM et Thumb,
 fourches d'IRQ sur les 32 sources, sessions allégées. Pas de film TAS : les
 techniques TAS sont sans objet, remplacées par les sessions aléatoires et le
-statique. Détail et limites : [GP32.fr.md](GP32.fr.md).
+statique. Détail et limites : [GP32.fr.md](platform/gp32/README.fr.md).
 
 ### 3.9 Sondes de registres événementiels (proposition transversale)
 
