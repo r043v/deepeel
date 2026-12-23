@@ -1069,3 +1069,17 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 - **Livraison refaite** (23 décembre 2026, soir) avec le moteur `ee83429` : 35 images, 7 066 régions, 234 340 instructions.
   Film Linux et film Windows (wine) identiques à `n6h-hle.tick` sur 69 110 trames ; Linux : 1 153,42 G instructions hôte,
   440,11 G cycles. `livre-n6.sh` compare désormais à cette référence.
+
+## Traduction vérifiée, suivi statique et qualité d'image (2026-12-23, nuit)
+
+- **Audit structurel** (`m0boy/tools/saturn_port_audit.py`, test `saturn_port_audit`) : il lit le C généré puis le code machine.
+  NiGHTS : 7 066 régions, 222 591 instructions SH-2, 2 097 654 instructions x86, soit 9,4 pour une, chemins rares compris.
+  Aucune région n'atteint l'interpréteur ; un appel ajouté exprès fait bien échouer l'audit.
+- **Suivi statique seul** (disque sans aucun relevé) : 99,7 % du code exécuté par le film est trouvé (98,2 % auparavant).
+  Film joué jusqu'au bout avec ce binaire : 29,9 millions d'instructions interprétées, contre 93 millions auparavant. Son état
+  s'écarte de la référence dès les premières trames : mesure de couverture seulement.
+- **Piège de mesure** : le `.found.code` à côté du disque est cumulé d'une session à l'autre. Toujours donner
+  `SATURN_PORT_MISS=FICHIER` pour un essai.
+- **Qualité maximale** (`SATURN_QUALITY=max`) : agrandissement du VDP1 réglé sur la charge du GPU, textures filtrées, dernière
+  passe le long des contours. Radeon intégrée, 4 001 trames : 38,7 s, entre ×2 et ×4. Détail : `m0boy/targets/saturn/VIDEO.fr.md`.
+  Pas encore dans les exécutables livrés ; redimensionnement et plein écran à essayer.
