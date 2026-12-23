@@ -17,7 +17,15 @@ fixe (Pinball Dreams, jalon 32, reprise à la trame 1600) :
 
 Sans ces nombres, « spécialisé » ne dit rien du gain.
 
-## État constaté
+## Contrat GP32 actualisé
+
+Le CPU exécute chaque instruction, y compris les attentes. L’hôte reprend
+la main au début du VBlank. Les régions et les sauts directs suivent le
+modèle Saturn. Le décompte par bloc prévu initialement en A.5 est retiré.
+Une comparaison doit désormais vérifier aussi l’égalité des nombres de pas
+et l’absence de pas sautés. Voir les [preuves](ARMv4T.fr.md#jalon-39--profil-gp32).
+
+## État initial au jalon 38
 
 - Le cœur commun remplace les anciens interpréteurs (jalons 22 et 23). C'est acquis.
 - `recompiler/src/system/gp32_aot.cpp` émet des pages où chaque instruction passe par `STEP`
@@ -31,26 +39,30 @@ Sans ces nombres, « spécialisé » ne dit rien du gain.
 
 ### A. Mesurer, puis finir la recompilation ARM (prioritaire)
 
-1. [ ] Mesure de départ avec les trois nombres ci-dessus, et liste des gestionnaires génériques
+1. [x] Mesure de départ avec les trois nombres ci-dessus, et liste des gestionnaires génériques
    triés par nombre d'exécutions. Traiter les suivants dans cet ordre, pas par famille d'encodage.
-2. [ ] Garder un seul générateur, le C++, et retirer l'émission Python.
-3. [ ] Déplacer l'émission des instructions dans `recompiler/src/cpu/armv4t/`, comme
+2. [x] Garder un seul générateur, le C++, et retirer l'émission Python.
+   Le lanceur Python compile le pilote C++17 et lui transmet les arguments (jalon 43).
+3. [x] Déplacer l'émission des instructions dans `recompiler/src/cpu/armv4t/`, comme
    `recompiler/src/cpu/m68k/` : la GP32 et la GBA doivent partager cet émetteur.
-4. [ ] Transferts ARM et Thumb simples et multiples, multiplications, BL.
+4. [x] Transferts ARM et Thumb simples et multiples, multiplications, BL.
 5. [ ] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
-   locales, drapeaux calculés seulement s'ils sont lus, sauts internes en `goto`, compteurs mis
-   à jour par bloc. Le port Saturn suit déjà ce modèle (`saturn_emit_port`).
-6. [ ] Accès RAM directs quand la traduction est connue, chemin complet sinon. Les fautes, les
+   locales, drapeaux calculés seulement s'ils sont lus, sauts internes en `goto`, contrôle du budget après
+   chaque instruction. Le découpage s’inspire de `saturn_emit_port`.
+   Le jalon 43 (option `--local-alu`, +3,30 % d’instructions hôte sur Pinball Dreams) garde les résultats locaux sur les suites ALU ARM inconditionnelles et
+   sur ADD, SUB, MOV et CMP Thumb. Le calcul des bits NZCV inutilisés dépend encore
+   de l’optimisation du compilateur hôte.
+6. [x] Accès RAM directs quand la traduction est connue, chemin complet sinon. Les fautes, les
    IRQ et le code modifié doivent garder un repli exact vers le cœur commun.
-7. [ ] Journal des adresses exécutées hors du C, réinjectable à la génération suivante.
+7. [x] Journal des adresses exécutées hors du C, réinjectable à la génération suivante.
 
 ### B. GBA : obtenir une première image
 
 L'ordre vise un jeu visible, pas la perfection au cycle. Au-delà du jalon 38, les délais fins
 attendent qu'un programme réel en dépende.
 
-1. [ ] Quatre temporisateurs (cascade, IRQ) et quatre canaux DMA (immédiat, VBlank, HBlank).
-2. [ ] Manette (KEYINPUT, KEYCNT) et HALT.
+1. [x] Quatre temporisateurs (cascade, IRQ) et quatre canaux DMA (immédiat, VBlank, HBlank).
+2. [x] Manette (KEYINPUT, KEYCNT) et HALT.
 3. [ ] Services BIOS en C (HLE), sans octet du BIOS : attente d'interruption, division, copies,
    décompressions, affines. `--bios FICHIER` garde le vrai BIOS comme témoin.
 4. [ ] Rendu par ligne : modes 3, 4 et 5, puis fonds texte, objets, fonds affines, fenêtres

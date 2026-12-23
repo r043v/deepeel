@@ -944,3 +944,206 @@ Raccorder les temporisateurs et leurs IRQ pour comparer le délai
 d’acceptation aux [tests Timer IRQ](https://github.com/mgba-emu/suite/blob/master/src/timer-irq.c).
 Le rendu, les DMA et la file de prélecture restent à raccorder.
 Aucun démarrage de BIOS commercial validé.
+
+## Jalon 39 — profil GP32
+
+Le [plan de travail](PLAN.fr.md) prend pour témoin le parcours Pinball Dreams
+du jalon 32. Le dossier de sortie doit être neuf et extérieur aux dépôts.
+Les entrées sont les masques de touches depuis la trame zéro, sur deux
+octets de poids faible en premier. La reprise utilise l’identité de programme
+1. Le fichier carte est ouvert en lecture seule.
+
+```sh
+CC=clang python3 -B tools/gp32_profile/profile_gp32.py \
+  "$BIOS" "$CARTE" "$ETAT1600" "$MASQUES" "$DOSSIER" --end 2450
+```
+
+Le premier passage utilise le cœur commun, relève les PC en SDRAM et
+conserve la mémoire de départ. Le deuxième compile cette carte avec CMake,
+Ninja et Clang en `-O2 -DNDEBUG`, sans LTO. Sous Linux, les deux tubes de
+contrôle de `perf stat` délimitent le rejeu hors chargement et export. Un
+troisième binaire compte les appels génériques par opcode, après évaluation
+de la condition. Le rapport trie ces appels et ajoute les replis pour
+calculer la part hors C spécialisé. Les deux binaires sont comparés au
+témoin octet par octet pour R0–R15, CPSR, les 8 Mio de SDRAM et les pixels.
+
+### Ancien découpage temporel, pour comparaison historique
+
+| Version hôte | Instructions hôte | Hôte par pas exécuté | Appels génériques | Hors C spécialisé |
+|---|---:|---:|---:|---:|
+| Départ m0boy f1887eb | 67 268 849 459 | 384,6494 | 44 261 967 | 25,6750 % |
+| Transferts et produits spécialisés | 65 103 243 356 | 372,2663 | 286 375 | 0,5294 % |
+
+Les quatre passages AOT finissent dans le même état que le témoin, avec
+26 870 exceptions et 639 376 replis. Le dénominateur de 174 883 544 pas
+excluait les attentes sautées. Le témoin exécutait 1 134 036 000 pas.
+Ces mesures précèdent la consigne de synchronisation au début du VBlank.
+Elles ne servent plus à valider le nombre d’instructions.
+
+## Jalon 40 — émetteur ARMv4T commun
+
+Le profil de départ place en tête le STM `e8a10300` (2 667 276 appels),
+quatre transferts sur demi-mot (2 496 475 chacun) puis le produit
+`e0010193` (2 328 708). L’émetteur C++ de
+`recompiler/src/cpu/armv4t/emitter.h` fixe les opérandes des transferts
+simples et multiples et des produits à la génération. Il réutilise la
+sémantique du cœur commun. Les branchements avec lien étaient déjà traités.
+Le profil historique résiduel est dominé par `ee070f5e` (282 112 appels).
+
+Le projet GP32 exporté inclut les sources du générateur C++. Le pilote
+Python conserve la disposition des variantes de profilage et compactes.
+La génération complète de ces variantes en C++ et le raccordement de
+l’émetteur à un projet GBA restent ouverts.
+
+## Jalon 41 — premiers périphériques GBA
+
+Les quatre temporisateurs gèrent le rechargement, les diviseurs, la
+cascade et les IRQ. Les quatre DMA acceptent les déclenchements immédiats,
+HBlank et VBlank, avec répétition et restauration de destination. Les
+transferts sont synchrones. KEYINPUT et KEYCNT gèrent les combinaisons ET
+et OU. HALT se réveille sur une source autorisée en attente, même IME à zéro.
+
+Les modes 3, 4 et 5 produisent des lignes bitmap sans transformation.
+Les quatre programmes de test GBA passent sous ASan et UBSan, détection
+des fuites désactivée. Le délai fin des DMA, les transformations affines,
+les autres couches et la validation sur jeu restent ouverts.
+
+## Jalon 42 — exécution jusqu’au VBlank
+
+Le moteur GP32 a retiré le saut des boucles d’attente, l’avancement
+artificiel du compteur pendant le sommeil et le remplacement d’une boucle
+de lecture de carte par une copie hôte. Les options historiques `--fast`
+et `--hybrid` conservent le pas précis. Le LCD publie l’image et incrémente
+le compteur de trames dès la première ligne inactive. Le test LCD vérifie
+cette ligne avec et sans observation du bus. Les onze tests du runtime passent.
+
+Comme dans `saturn_port.h` de la branche `merge-saturn`, les liens directs
+réunissent le code en régions. Ici les unités réunies sont des pages de
+1 Kio du même mode, jusqu’à 768 instructions par région. Une branche ARM
+ou Thumb interne rejoint une étiquette C. Une entrée dynamique utilise la
+table des pages. Chaque pas vérifie l’instruction en mémoire et respecte
+les interruptions et le budget avant de continuer. Les registres restent
+dans l’état CPU et les drapeaux sont encore calculés immédiatement.
+
+Les accès directs à la SDRAM de `arm920t.c` existaient déjà. L’émission
+les conserve via `memory` avec le chemin complet en cas de traduction,
+d’observation ou de faute. Le test `gp32_aot_exits.c` contrôle les opcodes
+ARM et Thumb modifiés, l’IRQ, les fautes de données et les mots non alignés.
+Le test d’export `tests/test_gp32_native.py` passe aussi après suppression
+de `native.py`. Il vérifie que `--found` relève l’instruction omise à
+l’offset 0x34, puis que la carte fusionnée régénère une entrée pour ce PC.
+Un opcode modifié en mémoire ne peut pas être reconstitué à partir de
+l’image initiale. Le journal le distingue par la mention `changed`.
+
+### Mesure au début du VBlank, trames 1600 à 2450
+
+| Émission | Instructions hôte | Hôte par pas | Hors C spécialisé |
+|---|---:|---:|---:|
+| 130 pages, sauts directs internes | 417 571 533 698 | 368,2264 | 0,0816 % |
+| 30 régions, sauts directs internes | 417 436 670 167 | 368,1075 | 0,0816 % |
+
+Les deux variantes exécutent les 1 134 007 440 pas du témoin sans saut,
+avec 26 870 exceptions, 639 376 replis et 286 375 appels génériques.
+R0–R15, CPSR, SDRAM et pixels finaux identiques au témoin. Le gain des
+régions seules reste faible. Cette trace couvre 12 092 instructions ARM,
+aucune Thumb. Les tests synthétiques couvrent les deux modes. Mesures sur
+hôte uniquement, avant ajout du relevé détaillé par VBlank.
+
+### Reprise après compactage — 23 décembre 2026
+
+Arrêt demandé par le propriétaire. Aucun commit ni publication. Les sources
+modifiées sont dans les deux copies de travail, avec autorisation explicite
+de modifier `../m0boy`. Le plan et `tools/gp32_profile/` sont encore non
+suivis dans deepeel. Dans m0boy, inclure notamment le nouvel émetteur
+`recompiler/src/cpu/armv4t/emitter.h`, `targets/gp32/runtime/emit_handlers.cpp`
+et `targets/gba/runtime/test_gba_devices.c`. Ne pas inclure les données de jeu.
+
+- Priorité GP32. Garder chaque instruction et la synchronisation au début du
+  VBlank. L’émetteur Saturn consulté se trouve dans la branche `merge-saturn`
+  de m0boy, fichier `recompiler/src/saturn_port.h`. Ne pas modifier Saturn.
+- Les mesures sont dans `/tmp/gp39/vblank/report.txt`, `region-native/`
+  et `region-count/` sous le même répertoire parent. Les fichiers temporaires
+  sont locaux et peuvent disparaître. Pour reproduire, utiliser la commande
+  du jalon 39 avec des entrées externes.
+- A.2 reste ouvert pour les variantes Python de profilage et compactes.
+  A.5 reste ouvert pour les registres locaux et les drapeaux différés.
+  L’opcode générique dominant reste `ee070f5e`. La GBA en est au jalon 41.
+  Aucun HLE GBA supplémentaire n’a été intégré. C et D restent ouverts.
+
+### Vérification des 850 VBlank — 23 décembre 2026
+
+Sur hôte, les relevés conservés dans `/tmp/gp39/b-ref` et `b-nat` sont
+identiques aux 850 entrées en VBlank de 1601 à 2450. Chaque relevé contient
+20 entiers de 64 bits (pas cumulés depuis la reprise, cycles, exceptions,
+CPSR et R0–R15). Les deux exécutions totalisent 1 134 007 440 pas et
+26 870 exceptions, avec 639 376 replis en natif. La SDRAM, les pixels,
+les registres et le CPSR finaux concordent aussi.
+
+Le profileur indique désormais la première trame et le premier champ en
+écart. Vérifié sur une copie avec un bit inversé dans R15 à la trame 1700,
+puis sur des traces tronquées ou prolongées. La comparaison sur ces relevés
+porte sur le natif et le témoin. La variante instrumentée reste à rejouer
+pour cette vérification détaillée.
+
+La cible `deepeel_gp32` compile et les 11 tests du runtime GP32 passent.
+La cible globale `deepeel` échoue dans `src/mach/saturn_machine.c` à la
+ligne 391, faute de déclaration de `saturn_scout_read`.
+
+## Jalon 43 — générateur C++ unique et séquences ALU locales
+
+Le pilote C++ prend en charge les profils par adresse (`--count`, `--hot`),
+les profils par page (`--page-profile`) et les tables compactes (`--compact`).
+Le lanceur `recompile.py` conserve sa ligne de commande et ne produit plus de
+C. Les variantes partagent la lecture de carte, le découpage en régions et
+les contrôles de chaque pas. Les tables compactes regroupent les 4 096 entrées
+ARM et les 1 024 entrées Thumb en 1 910 fonctions. Le mode mixte conserve
+le répartiteur compact pour les trous dans les pages sélectionnées.
+
+Dans une région, les séquences de deux à six opérations ALU ARM
+inconditionnelles sans écriture de PC et les suites ADD, SUB, MOV, CMP Thumb
+peuvent garder les résultats en variables C locales. Chaque instruction vérifie
+le budget, les interruptions, la file d’écriture et le mot en mémoire.
+Une lecture qui nécessite le chemin complet, une modification du code ou
+le dernier pas du budget provoque la restitution des registres avant le pas
+normal à la même adresse. Une entrée au milieu de la séquence reste valide.
+Le CPSR reçoit le dernier résultat pertinent à la sortie. Le cœur commun
+fournit les résultats et les drapeaux intermédiaires. L’élimination des calculs
+NZCV inutilisés reste à la charge du compilateur.
+
+Le test de sortie compare les quatre positions d’une suite Thumb au pas
+unitaire, puis remplace SUBS par ADCS pour vérifier la retenue après CMP.
+Un essai local supplémentaire sur 512 instructions ARM et 512 Thumb
+pseudo-aléatoires (graine 43, 505 départs par mode, budgets de 1 à 7)
+a donné 7 070 états identiques pour les registres et le CPSR.
+
+### Mesure et arrêt demandé — 23 décembre 2026
+
+Sur Pinball Dreams, de la trame 1600 à 2450, les 1 086 séquences locales
+générées donnent les résultats suivants sur hôte.
+
+| Variante | Instructions hôte | Hôte par pas | Hors C spécialisé |
+|---|---:|---:|---:|
+| Régions du jalon 42 | 417 436 670 167 | 368,1075 | 0,0816 % |
+| Séquences locales du jalon 43 | 431 206 670 592 | 380,2503 | 0,0816 % |
+
+Les deux binaires du jalon 43, natif et instrumenté, concordent avec le
+témoin aux 850 VBlank et pour les registres, le CPSR, la SDRAM et les pixels
+finaux. Ils exécutent 1 134 007 440 pas sans saut, avec 26 870 exceptions,
+639 376 replis et 286 375 appels génériques. Le coût augmente de 3,30 %
+par rapport au jalon 42. Le nouveau chemin reste donc expérimental, activé
+par `--local-alu` dans le lanceur et dans la commande du jalon 39. Le
+profileur reproduit à l’octet près les sources C mesurées.
+
+La cible `deepeel_gp32`, les 11 tests du runtime et le test d’export
+`gp32_native_end_to_end` ont réussi avant la mise en option. Après celle-ci,
+`m0recomp` a été reconstruit. Le dernier test d’export et les mesures
+`default-native`, `default-count` et `inline-native` ont été interrompus
+à la demande du propriétaire. À la reprise, relancer le test d’export et
+mesurer le défaut actuel avant d’attribuer le surcoût aux variables locales.
+Le forçage de l’intégration de `memory_fast` est une hypothèse étudiée
+uniquement dans `/tmp/gp39/inline-code`. Aucun résultat validé pour cet essai.
+
+Commits locaux de `../m0boy` associés à cette reprise : `77b59f9` (GBA),
+`c2620f0` (GP32 et ARMv4T) et `3909198` (export). Les fichiers temporaires
+`/tmp/gp39/{b-ref,local-native,local-count}` contiennent les mesures.
+Conserver les données de jeu hors des dépôts. A.2 est terminé et A.5 reste ouvert.
