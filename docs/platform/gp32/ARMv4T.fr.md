@@ -806,7 +806,33 @@ suivantes portent sur les PPM du frontal externe sur hôte :
 | Témoin | `6adbc78cdc77e6a1fc7fdfc02d7d2507573a716e37ee792d78ec3ceacba8037a` |
 | Relance | `41fb15f14ac55287be0a9293c7ae6acfdaa260f022bb2292442c7d1468ca68af` |
 
+## Jalon 34 — premier bus GBA du cœur commun
+
+Dans m0boy, `targets/gba/runtime/gba_bus.c` raccorde le profil ARM7TDMI
+à un BIOS fourni par l’appelant (16 Kio), aux miroirs EWRAM et IWRAM et
+aux trois fenêtres de la cartouche. La carte et les attentes de WAITCNT
+suivent les sections « GBA Memory Map » et « GBA System Control » de
+[GBATEK](https://doc.kodewerx.org/documents/gbatek.html).
+
+Depuis la racine de m0boy :
+
+```sh
+cmake -S . -B build -DBUILD_TESTS=ON
+cmake --build build --target test_gba_bus
+ctest --test-dir build -R '^gba_bus$' --output-on-failure
+```
+
+Le test synthétique démarre au vecteur zéro, rejoint la cartouche en
+ARM puis passe en Thumb par BX. Il écrit 42 en EWRAM et le relit.
+Les sept instructions totalisent 41 cycles de transferts dans ce modèle.
+Ce compteur exclut les cycles internes, le remplissage du pipeline et
+la prélecture Game Pak. Les tests couvrent aussi les miroirs de RAM,
+la rupture de séquence en début de page cartouche et un réglage de WAITCNT.
+
 ### Reprise prioritaire
 
-ARM7TDMI est exercé sur bus de test. L’intégration d’un vrai bus GBA,
-des timings et du BIOS reste ouverte. Aucune ROM ajoutée.
+Les lectures protégées du BIOS et les accès non modélisés renvoient
+un échec au cœur, qui déclenche un abort. Implémenter la valeur retenue
+par la prélecture BIOS et le bus ouvert, puis compléter les E/S et la
+mémoire vidéo. Le démarrage d’un BIOS commercial et les timings complets
+restent à valider. Le bus est pour l’instant exercé dans m0boy uniquement.
