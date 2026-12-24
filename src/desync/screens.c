@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { uint8_t *px; uint32_t *frame; uint8_t *flat; uint64_t *hash; size_t n, cap; } Strip;   // every picture reduced to cells of mean RGB
+typedef struct { uint8_t *px; uint32_t *frame; uint8_t *flat; uint64_t *hash; size_t n, cap; uint32_t (*len)[2]; size_t lens, lcap; } Strip;   // every picture reduced to cells of mean RGB
 typedef struct { int cw, ch, tol, range, window; double pct; size_t cell_bytes, limit; int live; char block[32]; int bw, bh; } Opt;
 
 static int strip_add(Strip *s, const Opt *o, uint32_t frame, const uint8_t *rgb, int w, int h) {
@@ -64,16 +64,39 @@ static int load_scr(FILE *f, Strip *s, const Opt *o) {
     return ok;
 }
 
+// The first word of frame_info is the time the frame took: one that took much more swallowed the end of another, and its picture and input with it
+static void strip_length(Strip *s, uint32_t frame, uint32_t cycles) {
+    if (s->lens == s->lcap) {
+        const size_t cap = s->lcap ? s->lcap * 2 : 1024; uint32_t (*l)[2] = realloc(s->len, cap * sizeof *l);
+        if (!l) return;
+        s->len = l; s->lcap = cap;
+    }
+    s->len[s->lens][0] = frame; s->len[s->lens++][1] = cycles;
+}
+static int by_value(const void *a, const void *b) { const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b; return (x > y) - (x < y); }
+static void long_frames(const char *name, const Strip *s) {
+    uint32_t *v = s->lens ? malloc(s->lens * sizeof *v) : NULL; size_t found = 0;
+    if (!v) return;
+    for (size_t i = 0; i < s->lens; i++) v[i] = s->len[i][1];
+    qsort(v, s->lens, sizeof *v, by_value);
+    const double usual = v[s->lens / 2]; free(v);
+    if (usual <= 0) return;
+    for (size_t i = 0; i < s->lens; i++) if (s->len[i][1] > 1.5 * usual && ++found <= 8) printf("  %s %u lasted %.2f frames: %s\n", name, s->len[i][0], s->len[i][1] / usual, s->len[i][1] >= 2 * usual ? "it went over the end of another" : "its end came late");
+    if (found > 8) printf("  %s: %zu more long frames\n", name, found - 8);
+}
+
 // The pictures of a DSY4 capture: a block of 16-bit red-low pixels (a console's own 15-bit words), whose size the caller gives
 static int load_dsy(const char *path, Strip *s, const Opt *o) {
     DsyReader r; memset(&r, 0, sizeof r); DsyRec rec; const size_t n = (size_t)o->bw * o->bh; int got = 1, ok = 1;
-    const char *const want[] = { o->block };
+    const char *const want[] = { o->block, "frame_info" };
     if (!n) { fputs("desync screens: a capture needs --picture BLOCK:WxH\n", stderr); return 0; }
     if (!dsy_open(&r, path, 0)) return 0;
-    r.want = want; r.nwant = 1; r.in_progress = o->live;   // opening clears the reader
+    r.want = want; r.nwant = 2; r.in_progress = o->live;   // opening clears the reader
     uint8_t *rgb = malloc(n * 3);
     while (rgb && ok && s->n < o->limit && (got = dsy_next(&r, &rec)) == 1) {
-        const DsyBlk *b = dsy_find(&rec, o->block);
+        const DsyBlk *b = dsy_find(&rec, "frame_info");
+        if (b && b->len >= 4) strip_length(s, rec.frame, b->d[0] | (uint32_t)b->d[1] << 8 | (uint32_t)b->d[2] << 16 | (uint32_t)b->d[3] << 24);
+        b = dsy_find(&rec, o->block);
         if (b && b->len == 2 * n && b->same && s->n && strip_repeat(s, o, rec.frame) == 1) { dsy_rec_free(&rec); continue; }
         if (b && b->len == 2 * n) {
             for (size_t i = 0; i < n; i++) {
@@ -206,9 +229,10 @@ int dp_desync_screens(int argc, char **argv) {
     }
     if (a.n) SPAN(a.n - 1);
     if (gap == none) SEGMENT(a.n - 1); else GAP(a.n - 1);
+    long_frames("A", &a); long_frames("B", &b);
     const int diverged = lost && last + (size_t)o.window < a.n;
     if (diverged) printf("diverged: last picture in common A %u\n", matched ? a.frame[last] : 0);
     else printf("%s: %zu of %zu pictures in common, %zu segments\n", lost ? "transient" : "match", matched, a.n, segments);
-    free(a.px); free(a.frame); free(a.flat); free(a.hash); free(b.px); free(b.frame); free(b.flat); free(b.hash);
+    free(a.px); free(a.frame); free(a.flat); free(a.hash); free(a.len); free(b.len); free(b.px); free(b.frame); free(b.flat); free(b.hash);
     return diverged ? 1 : 0;
 }
