@@ -5,7 +5,7 @@ add_test(NAME finder COMMAND sh -c "python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/desyn
 add_test(NAME pack_aligned COMMAND sh -c "${x} pack ${d}/dsy_a.dsy ${d}/dsy_a_aligned.dsy --aligned --snap 2 && ${x} ${d}/dsy_a_aligned.dsy ${d}/dsy_a.dsy | grep -q 'identical over 6'")
 set_tests_properties(finder PROPERTIES FIXTURES_SETUP capture)
 set_tests_properties(pack_aligned PROPERTIES FIXTURES_REQUIRED capture)
-foreach(t inspect timeline align sectors tracecmp)
+foreach(t inspect timeline align sectors tracecmp slips)
   add_test(NAME ${t} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_${t}.py ${x})
 endforeach()
 add_test(NAME frame_series COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/frame_series_test.py)

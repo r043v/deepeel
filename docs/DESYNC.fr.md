@@ -8,7 +8,7 @@ domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui 
 - **Lier `libdsy4`** : déclarer une fois les domaines (`dsy4/domain_map.h`) ou écrire les blocs avec `dp_dsy_frame` (`dsy4/writer.h`).
 - **Émetteur externe** (script, correctif d'émulateur) : écrire un flux DRP1 avec le seul en-tête `dsy4/drp_out.h`, puis
   `desync ingest FLUX OUT.dsy --aligned [--platform NOM]`.
-- **Cœur libretro** : `lr_dsy`. Producteurs prêts : `tools/` (BizHawk, FCEUX, Gens, Gambatte, snes9x, lsnes, bsnes, Yabause, Ymir).
+- **Cœur libretro** : `lr_dsy`. Producteurs prêts : `tools/` (BizHawk, FCEUX, Gens, Gambatte, snes9x, lsnes, bsnes, Yabause, Ymir, mGBA).
 
 ## Comparer
 
@@ -24,6 +24,7 @@ domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui 
 | `first`, `timing` | traces de bus (TSV) au cycle |
 | `trace-cmp`, `cyclediff` | traces d'instructions |
 | `hw`, `spins` | historique matériel ; boucles d'attente de durée différente |
+| `slips A B` | compteurs de trame tenus par le programme lui-même (trouvés seuls) et trames où un côté prend du retard sur l'autre |
 | `explain SESSION` | origine de la première divergence d'une session de deepeel |
 | `info`, `pack`, `image`, `sectors`, `events`, `ingest` | examiner, redécouper, extraire, convertir |
 

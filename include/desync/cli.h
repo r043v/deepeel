@@ -19,6 +19,7 @@ int dp_desync_tracecmp(int argc, char **argv);
 int dp_desync_log(int argc, char **argv);
 int dp_desync_hw(int argc, char **argv);
 int dp_desync_spins(int argc, char **argv);
+int dp_desync_slips(int argc, char **argv);
 int dp_desync_ng_events(int argc, char **argv);
 int dp_desync_ingest(int argc, char **argv);
 #ifdef __cplusplus
