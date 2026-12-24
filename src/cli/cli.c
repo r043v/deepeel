@@ -153,7 +153,7 @@ int dp_desync_compare_cmd(int argc, char **argv) {
 
 int dp_desync_main(int argc, char **argv) {
     static const struct { const char *name; int (*run)(int, char **); } cmds[] = {
-        { "explain", dp_desync_explain }, { "log", dp_desync_log }, { "hw", dp_desync_hw }, { "spins", dp_desync_spins }, { "slips", dp_desync_slips }, { "screens", dp_desync_screens },
+        { "explain", dp_desync_explain }, { "log", dp_desync_log }, { "hw", dp_desync_hw }, { "spins", dp_desync_spins }, { "slips", dp_desync_slips }, { "screens", dp_desync_screens }, { "picdiff", dp_desync_picdiff },
         { "first", dp_desync_first }, { "timeline", dp_desync_timeline }, { "evdiff", dp_desync_evdiff }, { "costs", dp_desync_costs }, { "info", dp_desync_info },
         { "hashdiff", dp_desync_hashdiff }, { "cyclediff", dp_desync_cyclediff }, { "align", dp_desync_align },
         { "phase", dp_desync_phase }, { "trace-cmp", dp_desync_tracecmp }, { "timing", dp_desync_timing },

@@ -21,7 +21,7 @@ static uint32_t u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (
 static uint32_t u16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 
 // Events: the library calls back before each instruction.
-static struct { DpEvLog *log; void *core, **memory; size_t rom_n; int (*offset)(void *); void (*registers)(void *, uint32_t *); uint64_t frame, base; uint32_t pc; GbaCalls calls; } ev;
+static struct { DpEvLog *log; void *core, **memory; size_t rom_n; int (*offset)(void *); void (*registers)(void *, uint32_t *); uint64_t frame, base; uint32_t pc; GbaCalls calls; GbaExec exec; } ev;
 static void on_call(void *none, unsigned kind, uint32_t a, uint32_t b, uint32_t v) {
     (void)none;
     if (dp_evlog_wants(ev.log, kind, ev.frame)) dp_evlog_emit(ev.log, ev.frame, (uint64_t)ev.offset(ev.core), 0, kind, ev.pc, a, b, v);
@@ -30,6 +30,12 @@ static void on_instruction(uint32_t pc) {
     const uint32_t at = pc & 0x1ffffff; const uint8_t *io = ev.memory[3]; const int cart = pc >> 27 == 1 && at + 4 <= ev.rom_n;
     const uint32_t op = cart ? u32((const uint8_t *)ev.memory[7] + at) : 0;
     ev.pc = pc;
+    if (dp_evlog_wants(ev.log, GBA_EV_EXEC, ev.frame)) {
+        uint32_t r[18], cost; ev.registers(ev.core, r); GbaExec done;
+        const uint8_t *from = cart ? (const uint8_t *)ev.memory[7] + at : pc >> 24 == 3 ? (const uint8_t *)ev.memory[2] + (pc & 0x7ffc) + (pc & 2) : pc >> 24 == 2 ? (const uint8_t *)ev.memory[1] + (pc & 0x3fffe) : NULL;
+        const uint32_t code = !from ? 0 : r[16] & 32 ? u16(from) : u32(from);
+        if (gba_exec_step(&ev.exec, pc, code, ev.base + (uint64_t)ev.offset(ev.core), &done, &cost)) dp_evlog_emit(ev.log, ev.frame, (uint64_t)ev.offset(ev.core), 0, GBA_EV_EXEC, done.pc, done.op, pc, cost);
+    } else ev.exec.known = 0;
     if (pc != 0x18 && (op & 0xff00) != 0xdf00 && (op >> 24 & 15) != 15 && !(ev.calls.depth && ev.calls.call[ev.calls.depth - 1].back == pc)) return;
     uint32_t r[18]; ev.registers(ev.core, r);
     gba_calls_step(&ev.calls, pc, r[16], op, r, u16(io + 0x200) | u16(io + 0x202) << 16, ev.base + (uint64_t)ev.offset(ev.core));
@@ -83,17 +89,18 @@ int main(int argc, char **argv) {
     SYM(void, BizGetMemoryAreas, (void *, void **))
     SYM(void, BizGetRegisters, (void *, uint32_t *))
     SYM(void, BizSetInputCallback, (void *, void (*)(void)))
-    SYM(void, BizSetRumbleCallback, (void *, void (*)(int)))
     SYM(void, BizSetPalette, (void *, uint32_t *))
     SYM(uint8_t, BizStartGetState, (void *, void **, int *))
     SYM(void, BizFinishGetState, (void *, uint8_t *, int))
     SYM(int, BizGetSaveRam, (void *, uint8_t *, int))
     SYM(uint8_t, BizReadBus, (void *, uint32_t))
     SYM(void, BizSetExecCallback, (void *, void (*)(uint32_t)))
-    SYM(int, BizGetCallbackCycleOffset, (void *))
+    // Newer than BizHawk 2.9.1: without them a movie still replays, but no event can be dated.
+    void (*BizSetRumbleCallback)(void *, void (*)(int)) = (void (*)(void *, void (*)(int)))dlsym(h, "BizSetRumbleCallback");
+    int (*BizGetCallbackCycleOffset)(void *) = (int (*)(void *))dlsym(h, "BizGetCallbackCycleOffset");
     void *g = BizCreate(bios, rom, (int)rom_n, &ov, (uint8_t)skip);
     if (!g) { fprintf(stderr, "mgba_dsy: the library refused the cartridge\n"); return 2; }
-    BizSetInputCallback(g, on_input); BizSetRumbleCallback(g, on_rumble);
+    BizSetInputCallback(g, on_input); if (BizSetRumbleCallback) BizSetRumbleCallback(g, on_rumble);
     static uint32_t color[65536];   // each BGR555 value stands for itself
     for (unsigned i = 0; i < 65536; i++) color[i] = i;
     BizSetPalette(g, color);
@@ -101,6 +108,7 @@ int main(int argc, char **argv) {
     if (out) drp_head(out); else if (strcmp(argv[5], "-")) { perror(argv[5]); return 2; }
     void *a[9] = { 0 }; BizGetMemoryAreas(g, a);   // bios, ewram, iwram, io, palette, vram, oam, rom, save
     ev.log = dp_evlog_open("REF_", "gba", gba_events_declared, GBA_EV_COUNT);
+    if (ev.log && !BizGetCallbackCycleOffset) { fprintf(stderr, "mgba_dsy: this library cannot date the events; REF_EVLOG refused\n"); return 2; }
     if (ev.log) {
         ev.core = g; ev.memory = a; ev.rom_n = rom_n; ev.offset = BizGetCallbackCycleOffset; ev.registers = BizGetRegisters; ev.calls.emit = on_call;
         BizSetExecCallback(g, on_instruction);

@@ -59,7 +59,7 @@ static inline unsigned gba_view_list(GbaView *v, const char **names, const void 
 }
 
 #ifdef DEEPEEL_EVLOG_H
-enum { GBA_EV_IRQ, GBA_EV_SWI, GBA_EV_DMA, GBA_EV_IOW, GBA_EV_KEY, GBA_EV_IOR, GBA_EV_MEM, GBA_EV_RET, GBA_EV_COUNT };
+enum { GBA_EV_IRQ, GBA_EV_SWI, GBA_EV_DMA, GBA_EV_IOW, GBA_EV_KEY, GBA_EV_IOR, GBA_EV_MEM, GBA_EV_RET, GBA_EV_EXEC, GBA_EV_COUNT };
 static const DpEvKind gba_events_declared[GBA_EV_COUNT] = {
     {"irq", "ie", "if", 0, "irq,cpu", 1},          // the processor enters the handler
     {"swi", "number", "r0", "r1", "cpu", 1},
@@ -69,7 +69,16 @@ static const DpEvKind gba_events_declared[GBA_EV_COUNT] = {
     {"io.r", "addr", "size", "value", "io", 0},
     {"mem.w", "addr", "size", "value", "mem", 1},  // only inside EVLOG_MEM
     {"swi.r", "number", "r0", "cycles", "cpu", 1}, // the instruction after the service; interrupts served meanwhile are not counted
+    {"exec", "op", "next", "cycles", "cpu", 0},   // one instruction, at pc, once the one at `next` begins
 };
+
+// What each instruction costs: called at the start of every one, with its opcode, it reports the one before.
+typedef struct { uint64_t at; uint32_t pc, op; int known; } GbaExec;
+static inline int gba_exec_step(GbaExec *e, uint32_t pc, uint32_t op, uint64_t now, GbaExec *done, uint32_t *cycles) {
+    *done = *e; *cycles = (uint32_t)(now - e->at);
+    e->at = now; e->pc = pc; e->op = op; e->known = 1;
+    return done->known;
+}
 
 // The services and interrupts of the program, seen from the address of each instruction alone: the same rules for every emulator,
 // whether its BIOS is an image or not.  `now` is a running cycle count, `op` the instruction at pc when it lies in the cartridge.

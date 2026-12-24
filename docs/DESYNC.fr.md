@@ -23,6 +23,7 @@ domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui 
 | `evdiff A.ev B.ev` | journaux d'événements horodatés : premier écart de contenu, premier écart de temps |
 | `costs A.ev B.ev` | durée de chaque service (BIOS, coprocesseur, transfert) des deux côtés, appels appariés par contenu : lequel gagne ou perd du temps |
 | `screens A B` | images de deux captures, `.scr` ou vidéos : segments concordants, décalage suivi à travers les trames de retard, divergence (`--picture BLOC:LxH`, `--range N`) |
+| `picdiff A B --frame N` | où deux images diffèrent : lignes, colonnes, premières valeurs ; `--ppm` écrit A, B et les pixels différents côte à côte (`--picture BLOC:LxH`) |
 | `first`, `timing` | traces de bus (TSV) au cycle |
 | `trace-cmp`, `cyclediff` | traces d'instructions |
 | `hw`, `spins` | historique matériel ; boucles d'attente de durée différente |
