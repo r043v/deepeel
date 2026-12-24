@@ -1137,3 +1137,22 @@ Le HLE (m0boy `8d6dfec`) compte toute lecture sous `0x80000` à une adresse qu'i
   démarrages, pas des parties complètes. R-Type et Bomberman n'ont pas été essayés (leur `.cue` n'a pas ouvert).
 
 Le compteur ne voit que les lectures. Un service publié mais incomplet n'y apparaît pas.
+
+## Durée des tracés VDP1 et mémoire du cache (2026-12-24)
+
+m0boy `af4655a`. Mesures sur les 20 000 premières trames du film, instructions hôte, binaire sans profil PGO.
+
+| Changement | Instructions | Cycles |
+| --- | ---: | ---: |
+| Départ | 346,1 G | 114,7-115,4 G |
+| Éclairage Gouraud intégré dans la boucle de pixels (fil VDP1) | 336,7 G | 114,0-114,2 G |
+| Durée d'une forme entièrement dans le cadre tirée de ses bords seuls (fil principal) | 329,0 G | 110,4-110,6 G |
+| Accès court à la mémoire du cache SH-2 utilisée comme RAM | 325,7 G | 108,4 G (second passage perturbé : 133,3 G) |
+
+- **Durée des tracés.** Quand le dessin se fait sur le second fil, le fil principal n'a besoin que de la durée. Si les quatre coins
+  sont dans le cadre et qu'aucun code de fin ne peut arrêter la ligne, une ligne coûte `|dx| + |dy| + 1` pixels ; bords parallèles :
+  une multiplication. Environ deux tiers des lignes sont dans ce cas. `saturn_vdp1_row` compare ce coût à celui du tracé réel.
+- **Mémoire du cache.** 146 millions de lectures lentes sur ce passage visent cette mémoire ; les autres sont au moins sept fois plus rares.
+- **Film entier** : identique sur 69 110 trames, 1 306,1 → 1 239,6 G instructions (−5,1 %).
+- **Ce qui reste sur le fil principal** (cycles, relevé avant les deux derniers changements) : voix du son 12 %, périphériques 4 %,
+  aiguillage 4 %, puis un profil plat. Sur le second fil, 61 % vont aux lignes de pixels et 33 % à leur préparation.
