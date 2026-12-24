@@ -1156,3 +1156,15 @@ m0boy `af4655a`. Mesures sur les 20 000 premières trames du film, instructions 
 - **Film entier** : identique sur 69 110 trames, 1 306,1 → 1 239,6 G instructions (−5,1 %).
 - **Ce qui reste sur le fil principal** (cycles, relevé avant les deux derniers changements) : voix du son 12 %, périphériques 4 %,
   aiguillage 4 %, puis un profil plat. Sur le second fil, 61 % vont aux lignes de pixels et 33 % à leur préparation.
+
+### Livraison refaite avec ce moteur (m0boy `af4655a`, 2026-12-24)
+
+- Réentraînée sur le film. Films Linux et Windows (wine) identiques à la référence sur 69 110 trames, joués avec les binaires sortis
+  de la compilation ; les copies installées en sont les versions `strip`. Linux : 1 162,2 → 1 133,6 G instructions hôte (−2,5 %).
+  Les profils avaient donc déjà trouvé environ la moitié du gain mesuré sans eux.
+- `NightsSeul` (Linux), copie installée, sans disque à côté : même état final à 20 000 trames. `NightsSeul.exe` : contenu vérifié par
+  `saturn_pack`, non relancé. Vrai Windows : toujours non essayé.
+- **En fenêtre, le gain ne se voit pas.** 1920 × 1080, qualité max, 3 000 trames, ancien et nouveau en alternance : 34,9 / 35,7 s
+  contre 35,2 / 34,9 s (environ 86 images/s). L'émulation prend 1,7-1,8 ms par trame, l'affichage 9,2-9,4 ms, et le facteur
+  d'agrandissement monte tant que la carte graphique a de la marge. Mesure sous Xvfb, où l'image est recopiée par le processeur.
+- Versions précédentes gardées dans `ancien/` (`040a8b4`).
