@@ -1,17 +1,18 @@
-// desync screens A B [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N]: compares two picture streams whose frame
+// desync screens A B [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--in-progress]: compares two picture streams whose frame
 // numbers need not agree.  A stream is a .scr record (DSC1), a fifo of one, a DSY4 capture with a picture block, or any video ffmpeg can read (a published recording is the only
 // witness of a movie when the emulator that made it cannot be run).  The offset between the two is followed along the way: a lag frame
 // one side has and the other has not opens a new segment, and the frame where no offset fits any more is the divergence.
 #include "desync/util.h"
 #include "dsy4/reader.h"
 #include "dsy4/writer.h"
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct { uint8_t *px; uint32_t *frame; uint8_t *flat; uint64_t *hash; size_t n, cap; } Strip;   // every picture reduced to cells of mean RGB
-typedef struct { int cw, ch, tol, range, window; double pct; size_t cell_bytes, limit; char block[32]; int bw, bh; } Opt;
+typedef struct { int cw, ch, tol, range, window; double pct; size_t cell_bytes, limit; int live; char block[32]; int bw, bh; } Opt;
 
 static int strip_add(Strip *s, const Opt *o, uint32_t frame, const uint8_t *rgb, int w, int h) {
     if (s->n == s->cap) {
@@ -37,6 +38,15 @@ static int strip_add(Strip *s, const Opt *o, uint32_t frame, const uint8_t *rgb,
     return 1;
 }
 
+// The same picture as the one before: nothing to reduce again
+static int strip_repeat(Strip *s, const Opt *o, uint32_t frame) {
+    const size_t k = s->n - 1;
+    if (s->n == s->cap) return -1;   // no room: the caller adds it the long way
+    memcpy(s->px + s->n * o->cell_bytes, s->px + k * o->cell_bytes, o->cell_bytes);
+    s->hash[s->n] = s->hash[k]; s->flat[s->n] = s->flat[k]; s->frame[s->n++] = frame;
+    return 1;
+}
+
 static int load_scr(FILE *f, Strip *s, const Opt *o) {
     uint8_t hd[8], *rgb = NULL; uint16_t *raw = NULL; size_t cap = 0; int ok = 1;
     while (ok && s->n < o->limit && fread(hd, 1, 8, f) == 8) {
@@ -59,11 +69,12 @@ static int load_dsy(const char *path, Strip *s, const Opt *o) {
     DsyReader r; memset(&r, 0, sizeof r); DsyRec rec; const size_t n = (size_t)o->bw * o->bh; int got = 1, ok = 1;
     const char *const want[] = { o->block };
     if (!n) { fputs("desync screens: a capture needs --picture BLOCK:WxH\n", stderr); return 0; }
-    r.want = want; r.nwant = 1;
+    r.want = want; r.nwant = 1; r.in_progress = o->live;
     if (!dsy_open(&r, path, 0)) return 0;
     uint8_t *rgb = malloc(n * 3);
     while (rgb && ok && s->n < o->limit && (got = dsy_next(&r, &rec)) == 1) {
         const DsyBlk *b = dsy_find(&rec, o->block);
+        if (b && b->len == 2 * n && b->same && s->n && strip_repeat(s, o, rec.frame) == 1) { dsy_rec_free(&rec); continue; }
         if (b && b->len == 2 * n) {
             for (size_t i = 0; i < n; i++) {
                 const unsigned v = b->d[2 * i] | (unsigned)b->d[2 * i + 1] << 8;
@@ -129,11 +140,15 @@ static int fits(const Strip *a, size_t i, const Strip *b, long shift, const Opt 
 
 static int bad(const char *what) { fprintf(stderr, "desync screens: %s\n", what); return 2; }
 
+typedef struct { const char *path; Strip *s; const Opt *o; int ok; } Job;
+static void *load_job(void *p) { Job *j = p; j->ok = load(j->path, j->s, j->o); return NULL; }
+
 int dp_desync_screens(int argc, char **argv) {
     Opt o = { .cw = 30, .ch = 20, .tol = 24, .range = 900, .window = 60, .pct = 5.0, .limit = SIZE_MAX }; const char *path[2]; int np = 0;
     for (int i = 0; i < argc; i++) {
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (argv[i][0] != '-') { if (np == 2) return bad("two streams at most"); path[np++] = argv[i]; continue; }
+        if (!strcmp(argv[i], "--in-progress")) { o.live = 1; continue; }   // a capture still being written ends at its last whole record
         if (!v) return bad("option without a value");
         if (!strcmp(argv[i], "--range")) o.range = atoi(v);
         else if (!strcmp(argv[i], "--window")) o.window = atoi(v);
@@ -145,12 +160,17 @@ int dp_desync_screens(int argc, char **argv) {
         else return bad("unknown option");
         i++;
     }
-    if (np != 2) { fputs("usage: desync screens A B [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--picture BLOCK:WxH]\n"
+    if (np != 2) { fputs("usage: desync screens A B [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--picture BLOCK:WxH] [--in-progress]\n"
                          "       A, B: a .scr record, a DSY4 capture (its pictures are in BLOCK) or a video (read through ffmpeg)\n", stderr); return 2; }
     if (o.cw < 1 || o.ch < 1 || o.cw > 1024 || o.ch > 1024 || o.window < 4 || o.range < 0 || o.tol < 0 || !o.limit) return bad("option out of range");
     o.cell_bytes = (size_t)o.cw * o.ch * 3;
     Strip a = { 0 }, b = { 0 };
-    if (!load(path[0], &a, &o) || !load(path[1], &b, &o)) return 2;
+    Job ja = { path[0], &a, &o, 0 }, jb = { path[1], &b, &o, 0 }; pthread_t t;   // two streams, two threads (a fifo of each side never waits for the other)
+    const int threaded = !pthread_create(&t, NULL, load_job, &ja);
+    if (!threaded) load_job(&ja);
+    load_job(&jb);
+    if (threaded) pthread_join(t, NULL);
+    if (!ja.ok || !jb.ok) return 2;
     printf("%zu pictures against %zu\n", a.n, b.n);
     long shift = 0; int placed = 0; size_t start = 0, off = 0, lost = 0, matched = 0, last = 0, segments = 0;
     size_t inexact = 0, run = SIZE_MAX, spansn = 0; char spans[256] = "";   // pictures that fit but are not equal to the pixel: a rendering difference, the program being in step
