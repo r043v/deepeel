@@ -2589,8 +2589,19 @@ static int cmd_gba(int argc, char **argv) {
             entry[ne++] = (v & 1u) ? (v - 1u) | DP_ARM_THUMB : v;
         } else { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
     }
-    if (!rc && cli.tas_n) { fprintf(stderr, "deepeel gba: movies are not read yet\n"); rc = 2; }
     if (rc) return rc;
+    const char *tas = dp_cli_movie(&cli);
+    DpMovie movie = {0};
+    if (tas) {   // before the machine is built: the recorder's profile sets how it is timed
+        size_t rom_size = 0;
+        uint8_t *rom = du_read_file(o.rom_path, &rom_size);
+        const DpTasRequest rq = { "gba", o.rom_path, rom, rom_size, tas };
+        char terr[512] = "";
+        const int opened = rom && dp_tas_open(&rq, &kcfg, &movie, terr, sizeof terr);
+        if (!opened) fprintf(stderr, "deepeel gba: --tas: %s\n", rom ? terr : "cannot read the ROM");
+        free(rom);
+        if (!opened) return 2;
+    }
     static char state[1100];   // the page store lives beside the frontier
     if (!kcfg.state_dir && (kcfg.unbounded || kcfg.resume || kcfg.campaign)) {
         const char *hint = cli.summary ? cli.summary : cli.text;
@@ -2600,12 +2611,12 @@ static int cmd_gba(int argc, char **argv) {
     o.state_dir = kcfg.state_dir;
     o.irq_cap = kcfg.unbounded ? 0 : irq_cap;
     DpMachine *km = dp_machine_gba(&o);
-    if (!km) return 1;
+    if (!km) { dp_movie_free(&movie); return 1; }
     size_t size = 0;
     const uint8_t *image = dp_gba_image(km, &size);
     DpMusicKernelSeeds mks = {0}; DpSeedSet kseeds = {0};
     kcfg.rom_image = image; kcfg.rom_image_size = size;
-    if (seedset_build(&kcfg, &mks, entry, NULL, ne, 0, 0, &kseeds)) { km->close(km); return 1; }
+    if (seedset_build(&kcfg, &mks, entry, NULL, ne, 0, 0, &kseeds)) { km->close(km); dp_movie_free(&movie); return 1; }
     DpCoreResult kr;
     rc = dp_cli_run(&cli, "gba", km, size, &kcfg, &kr) ? 0 : 1;
     if (!rc) {
@@ -2613,7 +2624,7 @@ static int cmd_gba(int argc, char **argv) {
         kr.rom_title[12] = 0;
         for (int i = 0; i < 12; i++) if (kr.rom_title[i] && !isprint((unsigned char)kr.rom_title[i])) kr.rom_title[i] = ' ';
         dp_cli_report(&cli, stdout, "gba", argv[3], km, &kcfg, &kr);
-        FILE *f = code ? arm_write_code(code, "gba", 0x08000000u, image, dp_gba_rom_size(km), -1, &kr) : NULL;
+        FILE *f = code ? arm_write_code(code, "gba", km->code_base, image, dp_gba_rom_size(km), -1, &kr) : NULL;
         if (f) { dp_gba_write_ram_code(km, f); fclose(f); }
         dp_gba_report(km, stdout);
         if (kr.reg_reads && kr.reg_writes) dp_arm_report_refs(dp_machine_gba_platform(), image, dp_gba_rom_size(km), stdout, kr.reg_reads, kr.reg_writes);
@@ -2621,6 +2632,7 @@ static int cmd_gba(int argc, char **argv) {
     dp_core_result_free(&kr);
     km->close(km);
     seedset_free(&kseeds);
+    dp_movie_free(&movie);
     return rc;
 }
 

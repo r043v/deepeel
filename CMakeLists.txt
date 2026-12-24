@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.613.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.614.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -745,6 +745,15 @@ endif()
 
 # Capture producers for the m0boy NES and PCE runtimes (the candidate side of `deepeel desync`), built straight from the
 # m0boy sources; the bridge-level ones (pce_bridge_dsy) need the full platform library and stay manual.
+if(EXISTS "${M0BOY_DIR}/targets/gba/runtime")
+  set(dsy_runtime "${M0BOY_DIR}/targets/gba/runtime")
+  add_executable(gba_dsy EXCLUDE_FROM_ALL tools/gba_dsy.c)
+  foreach(part bus ppu audio save bios run code)
+    target_sources(gba_dsy PRIVATE ${dsy_runtime}/gba_${part}.c)
+  endforeach()
+  target_include_directories(gba_dsy PRIVATE ${dsy_runtime} "${M0BOY_DIR}/targets/common/runtime")
+  target_link_libraries(gba_dsy PRIVATE libdsy4 m)
+endif()
 foreach(dsy_target nes pce)
   set(dsy_runtime "${M0BOY_DIR}/targets/${dsy_target}/runtime")
   if(dsy_target STREQUAL "nes")

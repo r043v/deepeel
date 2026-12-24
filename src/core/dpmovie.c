@@ -392,6 +392,13 @@ static const PadColumn ws_pad[] = {   // the standard WonderSwan pad: X1 left, X
     { { "A", "P1 A" }, DP_IN_B1 }, { { "B", "P1 B" }, DP_IN_B2 }, { { "Start", "P1 Start" }, DP_IN_START },
 };
 
+static const PadColumn gba_pad[] = {
+    { { "Up", "P1 Up" }, DP_IN_UP }, { { "Down", "P1 Down" }, DP_IN_DOWN },
+    { { "Left", "P1 Left" }, DP_IN_LEFT }, { { "Right", "P1 Right" }, DP_IN_RIGHT },
+    { { "A", "P1 A" }, DP_IN_B1 }, { { "B", "P1 B" }, DP_IN_B2 }, { { "Start", "P1 Start" }, DP_IN_START },
+    { { "Select", "P1 Select" }, DP_IN_SELECT }, { { "L", "P1 L" }, DP_IN_C }, { { "R", "P1 R" }, DP_IN_X },
+};
+
 static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path, DpMovie *out, char *err, size_t errsz) {
     size_t n = 0;
     uint8_t *d = du_read_file(path, &n);
@@ -427,12 +434,57 @@ static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path,
     return ok;
 }
 
+// VBA-rr recording of a Game Boy Advance game: one 16-bit word per frame and controller, KEYINPUT order.
+static int gba_vbm_load(const uint8_t *d, size_t n, DpMovie *out, char *err, size_t errsz) {
+    static const uint32_t bit[10] = { DP_IN_B1, DP_IN_B2, DP_IN_SELECT, DP_IN_START, DP_IN_RIGHT, DP_IN_LEFT, DP_IN_UP, DP_IN_DOWN, DP_IN_X, DP_IN_C };
+    const char *why = NULL;
+    #define LE32(o) ((uint32_t)d[o] | (uint32_t)d[(o) + 1] << 8 | (uint32_t)d[(o) + 2] << 16 | (uint32_t)d[(o) + 3] << 24)
+    size_t at = 0, step = 0, frames = 0;
+    if (n < 0x40 || LE32(4) != 1) why = "invalid header or unsupported version";
+    else if (!(d[0x16] & 1)) why = "not a Game Boy Advance recording";
+    else if (d[0x14] & 3) why = "the recording starts from a savestate or a save file, not from power-on";
+    else {
+        for (int i = 0; i < 4; i++) step += (d[0x15] >> i & 1) * 2u;
+        if (!step) step = 2;
+        at = LE32(0x3C);
+        if (at < 0x40 || at >= n) why = "no controller data";
+        else {
+            frames = (n - at) / step;
+            if ((uint64_t)LE32(0x0C) > frames || frames > UINT32_MAX) why = "truncated controller data";
+        }
+    }
+    if (!why && !(out->masks = malloc((frames ? frames : 1) * sizeof *out->masks))) why = "out of memory";
+    if (why) { if (err && errsz) snprintf(err, errsz, "VBM: %s", why); return 0; }
+    out->timeline_frames = LE32(0x0C);   // the recorder keeps extra input after the recorded length
+    #undef LE32
+    for (size_t f = 0; f < frames; f++) {
+        const uint8_t *w = d + at + f * step;   // controller 1
+        const unsigned keys = w[0] | (unsigned)w[1] << 8;
+        uint32_t m = 0;
+        for (unsigned i = 0; i < 10; i++) if (keys >> i & 1) m |= bit[i];
+        out->masks[f] = m;
+    }
+    out->frames = (uint32_t)frames;
+    return 1;
+}
+
+static int gba_movie_load(const char *path, DpMovie *out, char *err, size_t errsz) {
+    size_t n = 0;
+    uint8_t *d = du_read_file(path, &n);
+    if (!d) { if (err && errsz) snprintf(err, errsz, "cannot read %s", path); return 0; }
+    const int vbm = n >= 4 && !memcmp(d, "VBM\x1a", 4);
+    const int ok = vbm ? gba_vbm_load(d, n, out, err, errsz) : 0;
+    free(d);
+    return vbm ? ok : pad_movie_load(gba_pad, sizeof gba_pad / sizeof *gba_pad, path, out, err, errsz);
+}
+
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz) {
     memset(out, 0, sizeof *out);
     int ok = 0;
     if (!strcmp(plat, "snes")) return dp_movie_snes_load(path, out, err, errsz);
     if (!strcmp(plat, "ngp")) return pad_movie_load(ngp_pad, sizeof ngp_pad / sizeof *ngp_pad, path, out, err, errsz);
     if (!strcmp(plat, "ws")) return pad_movie_load(ws_pad, sizeof ws_pad / sizeof *ws_pad, path, out, err, errsz);
+    if (!strcmp(plat, "gba")) return gba_movie_load(path, out, err, errsz);
     if (!strcmp(plat, "neogeo")) return neogeo_movie_load(path, out, err, errsz);
     if (!strcmp(plat, "saturn")) return saturn_movie_load(path, out, err, errsz);
     if (!strcmp(plat, "gb") || !strcmp(plat, "gbc")) {

@@ -42,7 +42,7 @@ _Static_assert(offsetof(GbaBus, iwram) == offsetof(GbaBus, ewram) + 0x40000, "IW
 typedef struct {
     int refs;
     DpPageStore *pages;
-    uint8_t *image; size_t image_size, rom_size;   // cartridge, then BIOS
+    uint8_t *image; size_t image_size, rom_size;   // cartridge or multiboot image, then BIOS
     const uint8_t *bios;                  // NULL: HLE
     GbaCode *code;                        // only its RAM part is used
     uint8_t natural[GBA_CODE_RAM];        // the kept word was met on a natural path (bit 0 ARM, 1 Thumb)
@@ -100,7 +100,7 @@ static int64_t paged(uint32_t a) {
 static uint8_t peek8(const Gba *g, uint32_t a) {
     int64_t p = paged(a);
     if (p >= 0) return ((const uint8_t *)g->bus)[MEM_OFF + (size_t)p];
-    if (gba_in_cart(a)) { a &= 0x1ffffff; return a < g->src->rom_size ? g->src->image[a] : 0; }
+    if (gba_in_cart(a)) { a &= 0x1ffffff; return a < g->bus->rom_size ? g->src->image[a] : 0; }
     return g->src->bios && a < BIOS_BYTES ? g->src->bios[a] : 0;
 }
 static uint8_t gba_peek(DpMachine *m, uint32_t a) { return peek8(m->impl, a & ~DP_ARM_THUMB); }
@@ -108,15 +108,13 @@ static void gba_peek_n(DpMachine *m, uint32_t a, uint8_t *o, unsigned n) {
     const Gba *g = m->impl;
     a &= ~DP_ARM_THUMB;
     uint32_t at = a & 0x1ffffff;
-    if (gba_in_cart(a) && at < g->src->rom_size && n <= g->src->rom_size - at) { memcpy(o, g->src->image + at, n); return; }
+    if (gba_in_cart(a) && at < g->bus->rom_size && n <= g->bus->rom_size - at) { memcpy(o, g->src->image + at, n); return; }
     for (unsigned i = 0; i < n; i++) o[i] = peek8(g, a + i);
 }
 
-static int64_t gba_rom_index(DpMachine *m, uint32_t a) {
-    const Gba *g = m->impl;
+static int64_t image_offset(const Gba *g, uint32_t a) {
     const GbaSource *s = g->src;
-    a &= ~DP_ARM_THUMB;
-    if (gba_in_cart(a)) { a &= 0x1ffffff; return a < s->rom_size ? (int64_t)a : -1; }
+    if (gba_in_cart(a)) { a &= 0x1ffffff; return a < g->bus->rom_size ? (int64_t)a : -1; }
     if (s->bios && a < BIOS_BYTES) return (int64_t)(s->rom_size + a);
     int64_t r = ram_offset(a);
     if (r < 0 || !g->from[r / 256]) return -1;
@@ -124,6 +122,7 @@ static int64_t gba_rom_index(DpMachine *m, uint32_t a) {
     if ((uint64_t)at + 4 > s->rom_size || memcmp(ram_of(g) + word, s->image + at, 4)) return -1;
     return (int64_t)at + (r & 3);
 }
+static int64_t gba_rom_index(DpMachine *m, uint32_t a) { return image_offset(m->impl, a & ~DP_ARM_THUMB); }
 
 static unsigned gba_domains(DpMachine *m, DpDomain *out, unsigned max) {
     const GbaBus *b = ((Gba *)m->impl)->bus;
@@ -145,7 +144,8 @@ static void set_from(Gba *g, uint32_t block, uint32_t from) {
     touch(g, MEM_PAGES + block * 4 / PAGE);
 }
 
-// Follow verbatim copies: a value stored in RAM right after it was read from the cartridge, at a constant distance.
+// Follow verbatim copies: a value stored in RAM right after it was read from the cartridge, or from RAM that
+// still holds bytes of the image (multiboot, copy of a copy), at a constant distance.
 static void copied(Gba *g, uint32_t ram, unsigned size, uint32_t value) {
     uint32_t from = 0;
     for (unsigned i = 0; i < g->recent_n; i++) {
@@ -171,10 +171,12 @@ static void moved(Gba *g, uint32_t a, unsigned size, unsigned write, uint32_t va
         } else if (a >> 24 >= 8 && a >> 24 < 16) {   // backup memory: one command can erase it whole
             for (unsigned i = SAVE_PAGE; i < MEM_PAGES; i++) touch(g, i);
         }
-    } else if (gba_in_cart(a)) {
+    } else {
+        int64_t at = gba_in_cart(a) ? (int64_t)(a & 0x1ffffff) : image_offset(g, a);
+        if (at < 0) return;
         unsigned k = (g->recent_head + g->recent_n) % RECENT;
         if (g->recent_n == RECENT) g->recent_head = (g->recent_head + 1) % RECENT; else g->recent_n++;
-        g->recent[k].at = a & 0x1ffffff; g->recent[k].size = size; g->recent[k].value = value;
+        g->recent[k].at = (uint32_t)at; g->recent[k].size = size; g->recent[k].value = value;
     }
 }
 
@@ -371,10 +373,10 @@ static int gba_run(DpMachine *m) {
 static int gba_invert_condition(DpMachine *m, int cond) { return dp_arm_invert_condition(&((Gba *)m->impl)->bus->cpu.cpsr, cond); }
 
 static int gba_cut_pc(DpMachine *m, uint32_t pc) {
-    const GbaSource *s = ((Gba *)m->impl)->src;
+    const Gba *g = m->impl;
     pc &= ~DP_ARM_THUMB;
-    if (ram_offset(pc) >= 0 || (s->bios && pc < BIOS_BYTES)) return 0;
-    return !(gba_in_cart(pc) && (pc & 0x1ffffff) < s->rom_size);
+    if (ram_offset(pc) >= 0 || (g->src->bios && pc < BIOS_BYTES)) return 0;
+    return !(gba_in_cart(pc) && (pc & 0x1ffffff) < g->bus->rom_size);
 }
 static int gba_cut_sp(DpMachine *m) { return ram_offset(((Gba *)m->impl)->bus->cpu.r[13] - 4) < 0; }
 
@@ -543,11 +545,15 @@ static DpMachine *instance(GbaSource *src) {
     Gba *g = calloc(1, sizeof *g);
     GbaBus *b = calloc(1, sizeof *b);
     if (!m || !g || !b || !gba_init(b, src->bios, src->bios ? BIOS_BYTES : 0, src->image, src->rom_size)) { free(m); free(g); free(b); return NULL; }
+    const char *eeprom = getenv("GBA_EEPROM_CYCLES");   // recorder profile (core/emuprofile.c)
+    if (eeprom && *eeprom) b->eeprom_cycles = (unsigned)strtoul(eeprom, NULL, 0);
     m->impl = g;
     g->bus = b;
     g->src = src;
     __atomic_add_fetch(&src->refs, 1, __ATOMIC_ACQ_REL);
     bind(g);
+    const int received = !b->rom_size;   // multiboot: the image was copied to the external RAM, there is no cartridge
+    if (received) for (size_t i = 0; i * 256 < src->rom_size; i++) g->from[i] = 1;
     for (unsigned p = 0; p < NPAGES; p++) touch(g, p);
     m->name = "gba";
     m->plat = dp_platform_gba();
@@ -566,7 +572,7 @@ static DpMachine *instance(GbaSource *src) {
     m->poke = gba_poke;
     m->rom_index = gba_rom_index;
     m->linear = 1;
-    m->code_base = 0x08000000u;
+    m->code_base = received ? 0x02000000u : 0x08000000u;
     m->run = gba_run;
     m->pc = gba_pc;
     m->set_pc = gba_set_pc;
@@ -648,7 +654,7 @@ void dp_gba_write_ram_code(DpMachine *m, FILE *out) {
     for (uint32_t i = 0; i < GBA_CODE_RAM; i++)
         for (unsigned thumb = 0; thumb < 2; thumb++)
             if (s->code->seen[GBA_CODE_ROM + i] >> thumb & 1)   // offsets from the base wrap to 32 bits
-                fprintf(out, "%x %u %s %s %x\n", i < 0x4000 ? 0xfb000000u + 2 * i : 0xfa000000u + 2 * (i - 0x4000), thumb ? 2 : 4,
+                fprintf(out, "%x %u %s %s %x\n", (i < 0x4000 ? 0x03000000u + 2 * i : 0x02000000u + 2 * (i - 0x4000)) - m->code_base, thumb ? 2 : 4,
                         s->natural[i] >> thumb & 1 ? "natural" : "forced", thumb ? "thumb" : "arm", s->code->word[i][thumb]);
 }
 

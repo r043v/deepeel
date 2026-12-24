@@ -3,15 +3,16 @@ import struct
 
 from .common import *  # noqa: F401,F403
 
-def build_gba(out):
-    # Game Boy Advance cartridge, hand assembled: offsets are listed on the left.
-    base = 0x08000000
+def gba_program(base, moved):
+    # Hand assembled: offsets are listed on the left, before the move.
     ldr_pc = lambda rd, at, lit: 0xe59f0000 | rd << 12 | (lit - at - 8)
     jump = lambda op, at, to: op | ((to - at - 8) >> 2 & 0xffffff)
 
-    # fix_gba_branch: a pad-dependent branch, a call into Thumb, a routine copied to IWRAM and called there, and an
+    # A pad-dependent branch, a call into Thumb, a routine copied to IWRAM and called there, and an
     # interrupt handler installed for the BIOS.
     words = [jump(0xea000000, 0, 0xc0)] + [0] * 47   # the logo and header area stay empty
+    if moved: words += [jump(0xea000000, 0xc0, 0xc0 + moved)] + [0] * (moved // 4 - 1)
+    base += moved
     words += [
         ldr_pc(1, 0xc0, 0x140),         # c0 ldr r1, =KEYINPUT
         0xe1d100b0,                     # c4 ldrh r0, [r1]
@@ -57,5 +58,11 @@ def build_gba(out):
         0xe1c100b2,                     # 188 strh r0, [r1, #2]
         0xe12fff1e,                     # 18c bx lr
     ]
-    with open(os.path.join(out, "fix_gba_branch.gba"), "wb") as f:
-        f.write(struct.pack("<%dI" % len(words), *words).ljust(0x400, b"\0"))
+    return struct.pack("<%dI" % len(words), *words).ljust(0x400, b"\0")
+
+def build_gba(out):
+    # fix_gba_branch: the cartridge; fix_gba_multiboot: the same program linked for the external RAM, behind the entry
+    # branch and the two bytes the link cable transfer fills in.
+    for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot", 0x02000000, 0x20)):
+        with open(os.path.join(out, name + ".gba"), "wb") as f:
+            f.write(gba_program(base, moved))

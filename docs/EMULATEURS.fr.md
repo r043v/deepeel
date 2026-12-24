@@ -1,6 +1,6 @@
 # Émulateurs source des films TAS : liste des révisions suivies
 
-État au 2026-12-11. À mettre à jour à chaque rejeu qui change un statut. Le nom d'émulateur est celui que donne
+État au 2026-12-24. À mettre à jour à chaque rejeu qui change un statut. Le nom d'émulateur est celui que donne
 l'API TASVideos (`deepeel tasdb emu`), jamais l'en-tête du film. Tout ce qui suit est une observation de l'outil,
 pas une comparaison avec l'émulateur d'origine, sauf mention contraire.
 
@@ -29,6 +29,8 @@ VBA V7, déroule ses 13 714 trames jusqu'à la fin du jeu.
 | Plateforme | Émulateur source | Statut | Preuve |
 |---|---|---|---|
 | Mega Drive | Gens-rr (GMV) | **partiel** | Sonic 1 et Streets of Rage : alignés sur de longues portions, ruptures connues (Sonic 1843S trame 37 318 ; SoR 1845S après la V-int 20 407) |
+| Game Boy Advance | VBA-RR v24 (VBM) | **désynchronisé** | A Link to the Past 2139M : environ 8 600 trames suivies, puis un chargement plus court ici décale la suite (2026-12-24) |
+| Game Boy Advance | BizHawk 1.12.2 et 1.13.0 (BK2) | **désynchronisé** | Super Mario Advance 2, 5535S et 5559S : écarts dès les premiers chargements |
 | PC Engine | BizHawk PCEHawk | **partiel** | Bonk III 4039M, 68 420 trames sans divergence soutenue mesurée |
 | PC Engine | BizHawk 2.8 TurboNyma | **désynchronisé** | Shinobi (J) : le film ne se rejoue sur aucun émulateur actuel essayé |
 | Saturn | BizHawk 1.6.1 (Yabause, BKM) | **oracles branchés, pas de rejeu validé** | Saturn Bomberman (U) : `tools/saturn_bkm.py` convertit le film en masques ; Yabause libretro (`tools/lr_dsy`, `LR_SATURN=1`, correctif `tools/yabause_dsy.patch` qui exporte HWRAM/LWRAM/VRAM VDP2) et BizHawk Saturnus (`bizhawk_dsy sat`, Mednafen 1.32.1, BIOS de la région du disque : US v1.00a pour Bomberman) produisent un DSY1. Ymir : pas de port libretro, pilote à écrire. Le `.mds` de Bomberman a des secteurs de 2448 octets que BizHawk ne lit pas : cue sur la piste 1 extraite en 2352 |

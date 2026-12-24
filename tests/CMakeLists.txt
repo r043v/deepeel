@@ -417,7 +417,7 @@ set_tests_properties(gb_jp_table PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 6
 add_test(NAME lr_gpgx_trace COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/lr_gpgx_trace.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_md_fork.md)
 
 add_executable(test_tas_logkey test_tas_logkey.c)
-target_link_libraries(test_tas_logkey PRIVATE deepeel_core)
+target_link_libraries(test_tas_logkey PRIVATE deepeel_lib)
 add_test(NAME tas_logkey COMMAND test_tas_logkey)
 set_tests_properties(tas_logkey PROPERTIES TIMEOUT 30)
 

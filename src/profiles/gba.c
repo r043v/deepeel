@@ -8,6 +8,7 @@ const DpPlatInfo dp_info_gba = {
     .exts = " .gba .agb ",
     .infer_exts = " .gba .agb ",
     .native_system = "gba",
+    .movie_platforms = " GBA ",
     .map_opt = "--code", .map_ext = ".code",
     // a frame is up to 280896 cycles; the ARM encodings are dense: speculative disassembly is noise; an interrupt is
     // taken at once, so there is one delivery point

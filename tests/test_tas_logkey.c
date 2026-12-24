@@ -2,6 +2,8 @@
 // the characters of a frame (regression: the prefix used to become a key of its own).
 #include "explore/tas.h"
 #include "core/dpmasks.h"
+#include "core/dpmachine.h"
+#include "core/dpmovie.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,8 +69,35 @@ static int check_vbm(void) {
     return bad;
 }
 
+// a Game Boy Advance recording: two controllers, ten buttons
+static int check_gba_vbm(void) {
+    uint8_t d[0x40 + 12] = { 'V', 'B', 'M', 0x1a, 1 };
+    const char *path = "test_tas_gba.vbm";
+    d[0x0C] = 2; d[0x15] = 3; d[0x16] = 1; d[0x3C] = 0x40;
+    d[0x40] = 0x41; d[0x41] = 0x01;                  // frame 0: A Up R
+    d[0x42] = 0xFF;                                  // controller 2, ignored
+    d[0x44] = 0x08; d[0x45] = 0x02;                  // frame 1: Start L
+    const uint32_t want[3] = { DP_IN_B1 | DP_IN_UP | DP_IN_X, DP_IN_START | DP_IN_C, 0 };
+    char err[256] = "";
+    int bad = 0;
+    for (int pass = 0; pass < 2; pass++) {           // the second one starts from a savestate: refused
+        d[0x14] = (uint8_t)pass;
+        FILE *f = fopen(path, "wb");
+        if (!f) return 1;
+        size_t w = fwrite(d, 1, sizeof d, f);
+        bad |= fclose(f) != 0 || w != sizeof d;
+        DpMovie m;
+        const int ok = dp_movie_load("gba", path, &m, err, sizeof err);
+        bad |= ok == pass;
+        if (ok) { bad |= m.frames != 3 || m.timeline_frames != 2 || memcmp(m.masks, want, sizeof want); dp_movie_free(&m); }
+    }
+    remove(path);
+    if (bad) fprintf(stderr, "GBA VBM: %s\n", err);
+    return bad;
+}
+
 int main(void) {
-    int bad = check_vbm();
+    int bad = check_vbm() | check_gba_vbm();
     bad |= check("#Up|Down|Left|Right|Start|Select|B|A|Power|", "plain");
     bad |= check("#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|P1 Power|", "prefixed");
     return bad;

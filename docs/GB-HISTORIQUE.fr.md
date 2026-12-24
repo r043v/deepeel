@@ -2,6 +2,16 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Game Boy Advance : films TAS et images multiboot (0.614.0, 24 décembre 2026)
+
+`deepeel gba explore jeu.gba --tas FILM` lit les VBM de VBA-rr (deux octets par trame, manette 1) et les BK2 de BizHawk.
+Un VBM qui part d'une sauvegarde ou d'un instantané est refusé. Pour un film de VBA, l'écriture EEPROM est instantanée
+comme dans cet émulateur (`GBA_EEPROM_CYCLES=0`, table `emuprofile`). Observé : A Link to the Past 2139M (VBA-RR v24)
+suit le film environ 8 600 trames, puis un chargement plus court ici décale la suite.
+Une image multiboot s'explore depuis l'EWRAM (`base 02000000` dans la carte de code), et une copie dont la source est
+déjà en RAM reste rattachée à ses octets d'origine. Test : `core_gba`, fixture `fix_gba_multiboot`.
+`tools/gba_dsy.c` (cible `gba_dsy`) écrit la machine GBA de m0boy en DSY4.
+
 ## desync devient un projet à part (0.613.0, 23 décembre 2026)
 
 Le format DSY4 (`libdsy4`), les comparateurs (`libdesync`), leurs décodeurs et l'outil `desync` sont sortis de deepeel, qui
