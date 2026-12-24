@@ -1342,8 +1342,11 @@ ils pilotent le bloc CD par ses **vraies commandes** et rendent les mêmes répo
 - `$36C` (redémarrage logiciel) ne touche que le SH-2 et finit par le vecteur `[$060002DC]`, que NiGHTS remplace.
   `$374` rend -1. `[$06000290]` vaut 3 après un démarrage sur disque. Le vecteur 64 vaut `$1CA4` au Japon, `$1CF4` ailleurs.
 - **Comparaison** (banc hors dépôt, mêmes appels dans le même ordre, vrai BIOS puis HLE) : réponses et mémoire **identiques**
-  pour NiGHTS et Bomberman avec le BIOS US ; durées à une ou deux trames près. Avec le BIOS JP, deux écarts : le mot
-  `[$3A0]` (`$40008000` contre `$00008000`, sens inconnu) et `$5D8`, qui n'existe que dans la table US.
+  pour NiGHTS et Bomberman avec le BIOS US ; durées à une ou deux trames près. Avec le BIOS JP, deux écarts, élucidés le
+  24 décembre 2026 : l'état de la lecture (16 bits) est en `$3A0` aux États-Unis et en `$380` au Japon, où la table des masques
+  commence un mot plus loin (`$384`-`$3A3`). Le HLE écrivait `$3A0` partout et abîmait donc le dernier masque japonais :
+  corrigé, avec un test pour les deux zones. `$5D8` n'est pas un service au Japon (le mot n'y est pas une adresse) ; le HLE y
+  laisse le service américain, sans effet sur un programme japonais, qui ne peut pas l'appeler.
 - **Film NiGHTS** natif, 69 110 trames : un seul octet de RAM diffère, `[$06000293]` (0 avant, 3 maintenant, comme la
   console). Les 511 autres pages de RAM sont identiques à chaque trame. Référence à jour : `n6h-hle.tick`.
 - `[$254]` à l'entrée du jeu dépend du disque (`$06002100` pour NiGHTS, `$1A18` pour Bomberman) ; règle non établie, le HLE
