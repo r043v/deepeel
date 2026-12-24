@@ -18,6 +18,12 @@ typedef struct DpExploreProfile {
     unsigned flags;        // DP_X_*
 } DpExploreProfile;
 
+enum {
+    DP_SCOUT_NONE,
+    DP_SCOUT_LATE,             // built once the coverage levels off, plays from the campaign's snapshots
+    DP_SCOUT_FILMS             // built at once: plays the movies whole, then is rebuilt from what they ran
+};
+
 typedef struct DpPlatInfo {
     const char *id;
     const char *cli[3];          // command words after the program name that start an exploration ("z80 explore sms")
@@ -27,6 +33,7 @@ typedef struct DpPlatInfo {
     const char *exts;            // campaign ROM extensions, lower case, each surrounded by spaces (" .gb .gbc "); NULL = not a campaign platform
     const char *infer_exts;      // extensions that identify the platform unambiguously (" .sfc .smc "), NULL = none
     const char *native_system;   // m0boy system name for the ROM -> native binary chain (src/deepeel_cli.c); NULL = no recompiler for this platform
+    int scout;                   // the campaign plays the game m0boy builds (explore/auto.c): DP_SCOUT_*
     const char *bh_core, *bh_wbx, *bh_label, *bh_extra;   // BizHawk reference core / wbx project / tile label / extra options (NULL core = no driver)
     int bh_play;                 // the BizHawk tile plays sessions
     // what `desync run` can do (the checks read these, not the name).  timing = the instruction trace (CPU rows)

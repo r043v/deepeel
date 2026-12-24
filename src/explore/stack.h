@@ -36,6 +36,8 @@ typedef struct {
     size_t table_aim;               // exact missing entry + 1, transient
     double target_value;
     uint64_t target_dist;           // distance from the snapshot's nearest recorded access to the target block
+    int film;                       // K_SCOUT: plays its movie, not random buttons
+    time_t eaten;                   // K_SCOUT: when its report was last read
     int targeting;                  // selected through the target quota rather than broad exploration
     unsigned target_remaining;     // unresolved bytes in the sector when this run started
 } Task;

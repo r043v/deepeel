@@ -87,6 +87,7 @@
 /* Native scout: the game recompiled during the campaign, playing from its snapshots. */
 #define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
 #define CAMP_SCOUT_SECS        60       /* one scout run */
+#define CAMP_SCOUT_REBUILD   1024       /* bytes of code new to the scouts' build before the next one */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
 
 /* ---- queues and disk ---- */
