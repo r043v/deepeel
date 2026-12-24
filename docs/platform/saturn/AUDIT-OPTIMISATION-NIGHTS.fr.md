@@ -1135,7 +1135,7 @@ Le HLE (m0boy `8d6dfec`) compte toute lecture sous `0x80000` à une adresse qu'i
   mot demandé, l'adresse 0 (797 568 octets lus). C'est une attente du jeu : `060c1682`-`060c1688` lit 32 fois l'adresse 0 dans
   `r3`, puis écrase `r3` sans s'en servir. La valeur rendue est donc sans effet ; le HLE garde 0.
 - **Huit autres disques**, 200 M de pas chacun (674 à 1 613 trames) : aucune adresse inconnue, aucun arrêt. Ce sont des
-  démarrages, pas des parties complètes. R-Type et Bomberman n'ont pas été essayés (leur `.cue` n'a pas ouvert).
+  démarrages, pas des parties complètes. R-Type et Bomberman : essayés ensuite, voir la dernière section.
 
 Le compteur ne voit que les lectures. Un service publié mais incomplet n'y apparaît pas.
 
