@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## desync dans l'arbre de deepeel (24 décembre 2026)
+
+- libdsy4, libdesync et l'outil autonome sont dans `desync/`, avec leur historique (`git subtree`) : cloner deepeel suffit
+  de nouveau à le compiler. Le dossier reste autonome et pourra redevenir un dépôt ; `-DDESYNC_DIR=` choisit un autre arbre.
+
 ## Les capteurs GBA d'un film BizHawk ne sont plus des touches (0.614.6, 24 décembre 2026)
 
 - La première ligne d'entrée d'un `.bk2` décide des colonnes analogiques : un nombre suivi d'une virgule en est une, quel

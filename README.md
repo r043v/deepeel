@@ -111,7 +111,7 @@ for SNES, and the per-emulator profiles of `deepeel compat`).
 ## desync
 
 The capture format (DSY4), the comparators and the standalone `desync` tool are
-a separate repository, compiled in from `../desync` (`-DDESYNC_DIR=` for another
+compiled in from the `desync/` directory (`-DDESYNC_DIR=` for another
 location). It is required to build deepeel.
 
 ## m0boy

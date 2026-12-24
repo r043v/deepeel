@@ -60,9 +60,9 @@ if(NOT EXISTS "${DP_GBL_RUNTIME}/gbl_core.c")
 deepeel embeds m0boy's Game Boy machine instead of its own")
 endif()
 # --- desync: the DSY4 capture format, the comparator and its decoders ------
-set(DESYNC_DIR "${PROJECT_SOURCE_DIR}/../desync" CACHE PATH "desync repository (libdsy4, libdesync, the desync subcommands)")
+set(DESYNC_DIR "${PROJECT_SOURCE_DIR}/desync" CACHE PATH "desync tree (libdsy4, libdesync, the desync subcommands)")
 if(NOT EXISTS "${DESYNC_DIR}/include/dsy4/writer.h")
-  message(FATAL_ERROR "DESYNC_DIR (${DESYNC_DIR}) must contain include/dsy4/writer.h: clone the desync repository beside this one")
+  message(FATAL_ERROR "DESYNC_DIR (${DESYNC_DIR}) must contain include/dsy4/writer.h")
 endif()
 include_directories(${DESYNC_DIR}/include)
 # m0boy's libraries: the recompiler is linked in, so `deepeel ROM` builds the game

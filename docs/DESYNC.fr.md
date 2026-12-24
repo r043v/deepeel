@@ -1,7 +1,7 @@
 # Comparaison d’état et synchronisation des TAS
 
 
-Le format DSY4, les comparateurs et leurs décodeurs vivent dans le dépôt **desync** (`../desync`, ou `-DDESYNC_DIR=`), que
+Le format DSY4, les comparateurs et leurs décodeurs vivent dans le dossier **`desync/`** (autonome, ou `-DDESYNC_DIR=`), que
 deepeel compile et lie. `deepeel desync …` garde toutes ses commandes ; l'outil `desync` compare des captures sans deepeel.
 Restent ici le pilotage des machines (`run`, `watch`, `masks`, `gb-boot`, `saturn-video`, `*-reference`) et la capture depuis
 `DpMachine` (`src/core/dsy_capture.c`). Aide des commandes : `docs/DESYNC.fr.md` de ce dépôt.

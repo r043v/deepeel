@@ -1,4 +1,4 @@
-// dsy_capture.c: what a deepeel machine puts in a DSY4 capture.  The format is libdsy4's (../desync); this file only knows DpMachine.
+// dsy_capture.c: what a deepeel machine puts in a DSY4 capture.  The format is libdsy4's (desync/); this file only knows DpMachine.
 #define _GNU_SOURCE
 #include "dsy_capture.h"
 #include "dpmachine.h"

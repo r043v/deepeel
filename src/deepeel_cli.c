@@ -281,5 +281,5 @@ int main(int argc, char **argv) {
     struct stat path;
     if (argc == 4 && !strcmp(argv[2], "inspect") && !stat(argv[3], &path) && S_ISDIR(path.st_mode))
         { char *self = du_self_exe(); return dp_desync_inspect_session(self ? self : argv[0], argv[3]); }
-    return dp_desync_main(argc - 1, argv + 1);   // everything that works on captures: libdesync (../desync)
+    return dp_desync_main(argc - 1, argv + 1);   // everything that works on captures: libdesync (desync/)
 }

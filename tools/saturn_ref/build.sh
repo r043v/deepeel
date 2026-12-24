@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 ref=output/nights/ref/waterbox
 obj=$(mktemp "${TMPDIR:-/tmp}/refout.XXXXXX.o")
 trap 'rm -f "$obj"' EXIT
-desync=${DESYNC_DIR:-../desync}
+desync=${DESYNC_DIR:-desync}
 gcc -O2 -I"$desync/include" -c "$desync/src/dsy4/refout.c" -o "$obj"
 mapfile -t objects < <(find "$ref/ss/obj" -name '*.o' ! -name bizhawk.o)
 g++ -pie -Wl,-Ttext-segment=0x36d00000000 -std=gnu++11 -O2 -iquote "$ref/ss" \
