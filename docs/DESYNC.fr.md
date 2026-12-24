@@ -1019,3 +1019,7 @@ référence, trame pour trame. `CMD` écrit un flux DRP1 avec le bloc `@screen` 
 
 `DEEPEEL_REF_NAME` nomme la référence. `GBA_EEPROM_CYCLES=108368` garde la durée réelle de l'EEPROM contre mGBA (le profil VBA la met
 à zéro). `SDL_AUDIODRIVER=dummy` coupe le son.
+
+Un film BizHawk (`.bk2`) joue l'intro du BIOS : donner `--bios gba_bios.bin` et retirer `--skip-bios` de la référence. Il faut aussi la
+bibliothèque mGBA de la version du film (dans le dépôt BizHawk, `git show 2.9.1:Assets/dll/libmgba.dll.so`) : une plus récente fait
+dérailler le 6214M (Minish Cap). Le profil `BizHawk 2` règle la prélecture créditée (`GBA_MGBA_PREFETCH=1`) et l'EEPROM à 115 000 cycles.

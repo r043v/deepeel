@@ -1,5 +1,5 @@
 // gba_dsy: the m0boy Game Boy Advance machine as a DSY4 producer, on the same pad file as desync's reference producers.
-//   usage: gba_dsy ROM BIOS|- PAD OUT.dsy|- FIRST LAST [--eeprom-cycles N] [--skip-bios]
+//   usage: gba_dsy ROM BIOS|- PAD OUT.dsy|- FIRST LAST [--eeprom-cycles N] [--mgba-prefetch] [--skip-bios]
 // Frames are numbered from 1, the count of completed ones (aligned capture).
 // PAD: one little-endian u16 per frame (A B Select Start Right Left Up Down R L).  The domains and events are those of desync's
 // tools/gba_view.h; DEEPEEL_EVLOG* switch the event log on.
@@ -102,39 +102,76 @@ static void run_frame(GbaBus *g) {
         const uint32_t pc = pc_now = c->r[15], at = pc - 0x08000000u;
         if (events && !(g->attention & GBA_HALT))
             gba_calls_step(&calls, pc, c->cpsr, at < g->rom_size - 4 ? gba_load(g->rom + at, 4) : 0, c->r, g->ie | (uint32_t)g->pending << 16, clock_now(g));
+        if (dp_evlog_wants(events, GBA_EV_EXEC, frame_now) && !(g->attention & GBA_HALT)) {
+            static GbaExec exec; GbaExec done; uint32_t cost;
+            const uint8_t *from = at < g->rom_size - 4 ? g->rom + at : pc >> 24 == 3 ? (const uint8_t *)g->iwram + (pc & 0x7ffe) : pc >> 24 == 2 ? (const uint8_t *)g->ewram + (pc & 0x3fffe) : NULL;
+            if (gba_exec_step(&exec, pc, from ? gba_load(from, c->cpsr & 32 ? 2 : 4) : 0, clock_now(g), &done, &cost)) dp_evlog_emit(events, frame_now, tick(g), 0, GBA_EV_EXEC, done.pc, done.op, pc, cost);
+        }
         gba_step(g);
         if (dma.units) dma_flush();
     }
-    g->attention &= ~(unsigned)GBA_VBLANK;
+    gba_frame_end(g);
+}
+
+// The whole machine at the end of a frame.  Only the same build with the same cartridge reads it back.
+static int state_file(const char *path, GbaBus *g, uint32_t *frame, int write) {
+    const uint32_t size = sizeof *g; uint32_t head[2] = { size, *frame };
+    FILE *f = fopen(path, write ? "wb" : "rb");
+    if (!f) { perror(path); return 0; }
+    int ok;
+    if (write) ok = fwrite(head, sizeof head, 1, f) == 1 && fwrite(g, size, 1, f) == 1;
+    else {
+        GbaBus *old = malloc(size);
+        ok = old && fread(head, sizeof head, 1, f) == 1 && head[0] == size && fread(old, size, 1, f) == 1 && old->rom_size == g->rom_size;
+        if (ok) {
+            old->rom = g->rom; old->bios = g->bios; old->prefetch_mgba = g->prefetch_mgba; old->eeprom_cycles = g->eeprom_cycles;
+            old->trace = g->trace; old->trace_dma = g->trace_dma; old->trace_context = g->trace_context;
+            memcpy(g, old, size); *frame = head[1];
+        }
+        free(old);
+    }
+    if (fclose(f)) ok = 0;
+    if (!ok) fprintf(stderr, "gba_dsy: %s: state refused\n", path);
+    return ok;
 }
 
 int main(int argc, char **argv) {
-    int skip = 0; long eeprom = -1;
+    int skip = 0, credit = 0; long eeprom = -1; const char *from = NULL, *to = NULL; uint32_t start = 0, every = 0;
     for (int i = 7; i < argc; i++) {
         if (!strcmp(argv[i], "--skip-bios")) skip = 1;
+        else if (!strcmp(argv[i], "--mgba-prefetch")) credit = 1;
         else if (!strcmp(argv[i], "--eeprom-cycles") && i + 1 < argc) eeprom = strtol(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "--load-state") && i + 1 < argc) from = argv[++i];
+        else if (!strcmp(argv[i], "--save-state") && i + 2 < argc) { every = (uint32_t)strtoul(argv[++i], NULL, 0); to = argv[++i]; }
         else argc = 0;
     }
-    if (argc < 7) { fprintf(stderr, "usage: gba_dsy ROM BIOS|- PAD OUT.dsy|- FIRST LAST [--eeprom-cycles N] [--skip-bios]\n"); return 2; }
+    if (argc < 7) { fprintf(stderr, "usage: gba_dsy ROM BIOS|- PAD OUT.dsy|- FIRST LAST [--eeprom-cycles N] [--mgba-prefetch] [--skip-bios] [--save-state EVERY PREFIX] [--load-state FILE]\n"); return 2; }
     size_t rom_n, bios_n = 0, pad_n;
     uint8_t *rom = slurp(argv[1], &rom_n), *bios = strcmp(argv[2], "-") ? slurp(argv[2], &bios_n) : NULL, *pad = slurp(argv[3], &pad_n);
     GbaBus *g = calloc(1, sizeof *g);
     if (!g || !gba_init(g, bios, bios_n, rom, rom_n)) { fprintf(stderr, "gba_dsy: cartridge or BIOS refused\n"); return 2; }
+    g->prefetch_mgba = (unsigned)credit;
     if (eeprom >= 0) g->eeprom_cycles = (unsigned)eeprom;
     if (skip && bios) gba_bios_boot(g, 0x08000000);   // the services of the real BIOS, without its introduction
     g->trace = on_access; g->trace_dma = on_dma; g->trace_context = g;
+    if (from && !state_file(from, g, &start, 0)) return 2;
     DpDsyWriter w = { 0 }; int capture = strcmp(argv[4], "-") != 0;
     if (capture && !dp_dsy_open_capture(&w, argv[4], 1)) { perror(argv[4]); return 2; }
     events = dp_evlog_open("DEEPEEL_", "gba", gba_events_declared, GBA_EV_COUNT);
     calls.emit = on_call; calls.context = g;
     int first = atoi(argv[5]), last = atoi(argv[6]); uint32_t before = g->now; long lagged = 0;
     static GbaView v;
-    for (int f = 1; f <= last; f++) {
+    for (int f = (int)start + 1; f <= last; f++) {
         size_t at = 2 * (size_t)(f - 1);
         gba_keys(g, at + 1 < pad_n ? (pad[at] | pad[at + 1] << 8) & 1023u : 0);
         frame_now = (uint64_t)f; frame_start = g->now; pad_read = 0;
         run_frame(g); g->audio.count = 0;
         uint32_t cycles = g->now - before; before = g->now; lagged += !pad_read;
+        if (every && !((uint32_t)f % every)) {
+            char path[4096]; uint32_t frame = (uint32_t)f;
+            snprintf(path, sizeof path, "%s%06d.state", to, f);
+            if (!state_file(path, g, &frame, 1)) return 2;
+        }
         if (f < first || !capture) continue;
         look(g, &v); v.frame_info[0] = cycles; v.frame_info[1] = !pad_read;
         const char *names[GBA_VIEW_DOMAINS]; const void *data[GBA_VIEW_DOMAINS]; uint32_t len[GBA_VIEW_DOMAINS];
@@ -143,6 +180,6 @@ int main(int argc, char **argv) {
     }
     if (capture) dp_dsy_close(&w);
     dp_evlog_close(events);
-    fprintf(stderr, "gba_dsy: %d frames, %ld lagged\n", last, lagged);
+    fprintf(stderr, "gba_dsy: %d frames, %ld lagged\n", last - (int)start, lagged);
     return 0;
 }

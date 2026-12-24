@@ -32,6 +32,7 @@ VBA V7, déroule ses 13 714 trames jusqu'à la fin du jeu.
 | Mega Drive | Gens-rr (GMV) | **partiel** | Sonic 1 et Streets of Rage : alignés sur de longues portions, ruptures connues (Sonic 1843S trame 37 318 ; SoR 1845S après la V-int 20 407) |
 | Game Boy Advance | VBA-RR v24 (VBM) | **désynchronisé** | A Link to the Past 2139M : environ 8 600 trames suivies, puis un chargement plus court ici décale la suite (2026-12-24) |
 | Game Boy Advance | mGBA (cœur de BizHawk), référence d'exactitude | **aligné** | Mêmes touches que 2139M : 19 005 images sur 19 005 identiques, avec le BIOS de la console et avec les services en C (2026-12-24). Le film VBA lui-même ne s'y rejoue pas jusqu'au bout |
+| Game Boy Advance | BizHawk 2.9.1 (mGBA, BK2) | **aligné** | The Minish Cap 6214M, film complet jusqu’à la fin du jeu : 286 443 trames sans décalage face à mGBA 2.9.1, dont 286 031 images identiques au pixel ; 406 des 412 autres sont des scènes à mosaïque (2026-12-24). Profil `BizHawk 2`, BIOS de la console |
 | Game Boy Advance | BizHawk 1.12.2 et 1.13.0 (BK2) | **désynchronisé** | Super Mario Advance 2, 5535S et 5559S : écarts dès les premiers chargements |
 | PC Engine | BizHawk PCEHawk | **partiel** | Bonk III 4039M, 68 420 trames sans divergence soutenue mesurée |
 | PC Engine | BizHawk 2.8 TurboNyma | **désynchronisé** | Shinobi (J) : le film ne se rejoue sur aucun émulateur actuel essayé |

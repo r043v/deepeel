@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Films GBA de BizHawk 2 : Minish Cap rejoué en entier (0.614.5, 24 décembre 2026)
+
+- Le film 6214M se rejoue du démarrage à la fin du jeu, 286 443 trames, sans décalage avec le mGBA de BizHawk 2.9.1. Le
+  profil `BizHawk 2` choisit la prélecture créditée et la durée de l'EEPROM ; `--bios` donne l'intro au film.
+- La dernière cause d'écart était dans m0boy : un DMA de 2,23 trames faisait disparaître une fin de trame, donc une entrée
+  du film. `desync screens` nomme désormais ces trames.
+- `tools/gba_dsy.c` : `--save-state N PRÉFIXE` et `--load-state FICHIER` pour rouvrir le film loin du début.
+
 ## Les longues sessions se voient avancer (0.614.3, 24 décembre 2026)
 
 - Les pas des sessions « attract » et des films ont leur propre budget. La ligne de progression ne les comptait pas :

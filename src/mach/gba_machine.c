@@ -372,7 +372,7 @@ static int step_one(Gba *g, DpMachine *m) {
     if (g->obs) note_ram_code(g, m);
     for (unsigned n = 0; n < 200000u; n++) {
         gba_step(b);
-        b->attention &= ~(unsigned)GBA_VBLANK;
+        gba_frame_end(b);
         if (b->audio.count > GBA_AUDIO_FRAMES / 2) drain(g);
         if (b->hle_missing & ~g->src->hle_missing) __atomic_fetch_or(&g->src->hle_missing, b->hle_missing, __ATOMIC_RELAXED);
         if (b->hle_lost != lost) { __atomic_fetch_add(&g->src->hle_lost, 1, __ATOMIC_RELAXED); return 0; }
@@ -573,6 +573,7 @@ static DpMachine *instance(GbaSource *src) {
     if (!m || !g || !b || !gba_init(b, src->bios, src->bios ? BIOS_BYTES : 0, src->image, src->rom_size)) { free(m); free(g); free(b); return NULL; }
     const char *eeprom = getenv("GBA_EEPROM_CYCLES");   // recorder profile (core/emuprofile.c)
     if (eeprom && *eeprom) b->eeprom_cycles = (unsigned)strtoul(eeprom, NULL, 0);
+    const char *prefetch = getenv("GBA_MGBA_PREFETCH"); b->prefetch_mgba = prefetch && *prefetch == '1';
     m->impl = g;
     g->bus = b;
     g->src = src;
