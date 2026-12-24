@@ -1113,3 +1113,10 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   contours ne bougent pas. Coût sur NiGHTS à ×3 perdu dans la dispersion des mesures. Le nouveau test aléatoire `saturn_vdp2_gpu`
   (tracé logiciel contre Vulkan) a fait corriger deux défauts de zoom du tracé logiciel. Détails : `VIDEO.fr.md` de m0boy.
   Livraison refaite avec ce moteur : films Linux et Windows (wine) identiques sur 69 110 trames, rejoués avec les copies installées.
+- **Preuves refaites sur la livraison installée** (20 000 premières trames du film, 19 980 comparées) :
+  - *Exécutable unique* : `saturn_pack` accepte maintenant un `.satpack` déjà fait. `NightsSeul` (185 Mo, lancé seul, sans disque
+    à côté) : état identique ; `NightsSeul.exe` sous wine : identique sur 4 980 trames.
+  - *VDP1 sur un second thread*, sans fenêtre, donc tracé logiciel : 41,4 / 41,2 / 58,5 s sans thread, 30,7 / 38,7 / 39,8 s avec
+    (machine partagée). État identique et image finale identique à l'octet.
+  - *60 images par seconde* : `SATURN_SMOOTH`, actif en qualité max, montre une image intermédiaire ; la logique du jeu reste à 30.
+    En 1920 × 1080, 3 000 trames : 87 images/s avec, 78 sans, à des facteurs d'agrandissement différents (×3 et ×4 à la fin).
