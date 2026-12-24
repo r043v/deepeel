@@ -1183,3 +1183,4 @@ m0boy `af4655a`. Mesures sur les 20 000 premières trames du film, instructions 
   égalité au bruit près ; cela remplace la mesure de la veille, favorable au processeur. 28 images relevées de la trame 600 à la
   trame 8 700 : identiques. `DEEPEEL_SATURN_VDP1_VULKAN=0` revient au processeur.
 - Les binaires livrés (`af4655a`) gardent l'ancien défaut ; en qualité max ils utilisent déjà le GPU.
+- **`NightsSeul.exe` rejoué sous wine**, copie installée, sans disque à côté : identique à la référence sur 20 000 trames.
