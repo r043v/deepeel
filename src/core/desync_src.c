@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "desync/screencmp.h"
 #include "desync_src.h"
+#include "core/dpmachine.h"
 #include "dsy_capture.h"
 #include "dsy4/refpipe.h"
 #include "dsy4/reader.h"
@@ -99,6 +100,21 @@ int dp_bizhawk_write_masks(const char *movie, const char *path, long n) {
     if (m2) { ok = du_write_file(p2, m2, nm < (size_t)n ? nm : (size_t)n); free(m2); }
     free(p2);
     return ok;
+}
+
+// The keys of a GBA movie as its producers read them: u16le per frame, the bits of KEYINPUT, 1 = held.
+long dp_write_gba_masks(const char *movie_path, const char *path, long limit) {
+    static const uint32_t bit[10] = { DP_IN_B1, DP_IN_B2, DP_IN_SELECT, DP_IN_START, DP_IN_RIGHT, DP_IN_LEFT, DP_IN_UP, DP_IN_DOWN, DP_IN_X, DP_IN_C };
+    DpMovie movie;
+    if (!dp_movie_load("gba", movie_path, &movie, du_err, sizeof du_err)) return -1;
+    const long n = limit > 0 && limit < (long)movie.frames ? limit : (long)movie.frames;
+    uint8_t *out = calloc((size_t)n + 1, 2);
+    for (long f = 0; out && f < n; f++)
+        for (unsigned i = 0; i < 10; i++)
+            if (movie.masks[f] & bit[i]) out[2 * f + i / 8] |= (uint8_t)(1u << i % 8);
+    const int ok = out && du_write_file(path, out, (size_t)n * 2);
+    free(out); dp_movie_free(&movie);
+    return ok ? n : -1;
 }
 
 // The Saturn watch masks carry the movie's start points next to the inputs: the reference core

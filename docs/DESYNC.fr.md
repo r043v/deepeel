@@ -1008,3 +1008,14 @@ sont décalées d'une unité (`f` de Saturnus = `f`+1 chez nous au même instant
 par numéro de trame. L'écriture `TVMD=8101` tombe dans la même trame (relative) des deux côtés (10 020 ticks après le début de trame chez nous, 17 047 chez
 Saturnus) : ce pic de 495 n'est pas un compte de VBlank différent ; les numéros de trame des DSY de Saturnus (appariement du watch) ne sont pas ceux
 de ses événements. À éclaircir : le décalage de 7 000 ticks dans le code qui écrit `TVMD` et la numérotation des trames du DSY de référence.
+
+## Fenêtre comparative Game Boy Advance (2026-12-24)
+
+`desync run --platform gba --rom ROM --movie FILM.vbm --movie-id 2139M --watch --reference-producer CMD` montre m0boy à côté de la
+référence, trame pour trame. `CMD` écrit un flux DRP1 avec le bloc `@screen` dans `$DEEPEEL_REF_PIPE` ; elle reçoit aussi
+`$DEEPEEL_REF_ROM`, `$DEEPEEL_REF_MASKS` (u16 par trame, ordre de KEYINPUT, 1 = appuyé) et `$DEEPEEL_REF_FRAMES`. Avec mGBA :
+
+    mgba_dsy libmgba.so "$DEEPEEL_REF_ROM" BIOS "$DEEPEEL_REF_MASKS" "$DEEPEEL_REF_PIPE" 0 $((DEEPEEL_REF_FRAMES-1)) --skip-bios
+
+`DEEPEEL_REF_NAME` nomme la référence. `GBA_EEPROM_CYCLES=108368` garde la durée réelle de l'EEPROM contre mGBA (le profil VBA la met
+à zéro). `SDL_AUDIODRIVER=dummy` coupe le son.

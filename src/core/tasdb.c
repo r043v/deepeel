@@ -255,7 +255,7 @@ static int list_game(long gid, int fetch) {
 /* `tasdb emu ROM FRAMES`: the single, mandatory source of the emulator a movie was made and verified on.  The game is
  * matched by ROM hash, then the publication/submission with the same frame count; stdout carries machine-readable
  * lines `emulator=BizHawk 2.3.2 kind=publication id=4015` (exit 0), nothing otherwise (exit 1: no match, 3: no database). */
-typedef struct { long frames; int n; const char *id; const char *arcade_version; char emus[8][64]; int nemu; char zip[64]; int exact; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
+typedef struct { long frames; int n; const char *id; const char *arcade_version; char emus[8][64]; int nemu; char zip[64]; int exact; long rom_game; /* the one game the ROM's hash names, 0: none */ int wrong; } EmuQ;   /* id: NNNN[M|S] (the movie directory name in the database) matches without the frame count */
 static void emu_seen(EmuQ *q, const char *emu) {
     for (int i = 0; i < q->nemu; i++) if (!strcmp(q->emus[i], emu)) return;
     if (q->nemu < 8) snprintf(q->emus[q->nemu++], 64, "%s", emu);
@@ -277,6 +277,11 @@ static void on_emu_pub(const char *sys, const char *line, void *u) {
         if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
     }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "M") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
+    if (byid && q->rom_game && atol(gid) != q->rom_game) {
+        fprintf(stderr, "tasdb: %s is a movie of game %s, the ROM is game %ld\n", q->id, gid, q->rom_game);
+        q->wrong = 1;
+        return;
+    }
     if (byid) q->exact = 1;
     if (atol(fr) == q->frames || byid) {
         emu_zip(q, sys, gid);
@@ -293,6 +298,11 @@ static void on_emu_sub(const char *sys, const char *line, void *u) {
         if (strcmp(sys, "Arcade") || strcmp(version, q->arcade_version) || atol(fr) != q->frames) return;
     }
     int byid = q->id && !strcmp(q->id + strlen(q->id) - 1, "S") && !strncmp(q->id, id, strlen(q->id) - 1) && strlen(id) == strlen(q->id) - 1;
+    if (byid && q->rom_game && atol(gid) != q->rom_game) {
+        fprintf(stderr, "tasdb: %s is a movie of game %s, the ROM is game %ld\n", q->id, gid, q->rom_game);
+        q->wrong = 1;
+        return;
+    }
     if (byid) q->exact = 1;
     if (atol(fr) == q->frames || byid) {
         emu_zip(q, sys, gid);
@@ -400,6 +410,7 @@ static int scan_emu_file(const char *path, EmuQ *q) {
     if (!ok) { free(data); return 0; }
     char md[33], sh[41];
     Match mt = match_rom(data, (size_t)size, md, sh);
+    q->rom_game = mt.n == 1 ? mt.gids[0] : 0;
     if (!mt.n) match_rom_title(path, data, (size_t)size, &mt);
     free(data);
     /* A published movie and its submission share the same frame count: with no explicit id, prefer the
@@ -461,6 +472,7 @@ static int cmd_emu(const char *rom, long frames, const char *mid, const char *cu
             else scan("subs", 0, idcol, on_emu_sub, &q);
         }
     }
+    if (q.wrong) return 1;
     if (!q.n && cue && mid && *mid) {
         q.frames = -1;  // Require the exact publication/submission on alternate tracks.
         cue_emu(cue, &q);

@@ -225,13 +225,13 @@ static pid_t spawn_bh(const char *bh, const char *hawk, const char *core, const 
 }
 
 int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
-    if (!b->lr_core && b->movie && (du_has_suffix(b->movie, ".vbm") || du_has_suffix(b->movie, ".vmv")))
-        FAIL("VBM watch requires an explicit --reference CORE.so; BizHawk is not the VBM recorder");
+    if (!b->lr_core && !b->reference_cmd && b->movie && (du_has_suffix(b->movie, ".vbm") || du_has_suffix(b->movie, ".vmv")))
+        FAIL("VBM watch requires an explicit --reference CORE.so or --reference-producer CMD; BizHawk is not the VBM recorder");
     const DpPlatInfo *pf = dp_platform_find(b->system);
     BhSys own = { "", "", NULL, "", "", 0 }; const BhSys *sy = NULL;
     if (pf && pf->bh_core) { own = (BhSys){ pf->id, pf->bh_core, pf->bh_wbx, pf->bh_label, pf->bh_extra, pf->bh_play }; sy = &own; }
     static const BhSys LR = { "", "", NULL, "libretro core", "", 0 };
-    if (!sy && b->lr_core) sy = &LR;
+    if (!sy && (b->lr_core || b->reference_cmd)) sy = &LR;
     if (!sy) FAIL("no BizHawk reference core for %s (md pce nes sms ngp; --reference CORE.so for a libretro core)", b->system);
     char *bh = NULL, *hawk = NULL;
     if (!b->lr_core && !b->reference_cmd && !dp_bizhawk_prepare(sy->wbx, &bh, &hawk)) return -1;
@@ -246,6 +246,9 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     } else if (saturn) {
         n = dp_bizhawk_write_saturn_masks(b->movie, masks, b->frames);
         if (n < 0) return -1;
+    } else if (!strcmp(b->system, "gba")) {
+        n = dp_write_gba_masks(b->movie, masks, b->frames);
+        if (n < 0) return -1;
     } else {
         size_t nm;
         uint8_t *mk = dp_movie_masks(b->movie, &nm);
@@ -255,7 +258,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         n = b->frames > 0 && b->frames < (long)nm ? b->frames : (long)nm;
     }
     const char *core = sy->core; char *refname = sy->name ? strdup(sy->name) : NULL, *refname2 = NULL; const char *other = NULL;
-    if (b->reference_cmd) { const char *nm = getenv("DEEPEEL_SAT_REF_NAME"); free(refname); refname = strdup(nm && *nm ? nm : "Saturnus 2.2.1"); core = "satref"; }
+    if (b->reference_cmd) { const char *nm = getenv("DEEPEEL_REF_NAME"); if (!nm || !*nm) nm = getenv("DEEPEEL_SAT_REF_NAME"); free(refname); refname = strdup(nm && *nm ? nm : saturn ? "Saturnus 2.2.1" : "reference"); core = saturn ? "satref" : "ref"; }
     if (!strcmp(b->system, "pce")) {   // the core that recorded the movie: PCEHawk (BizHawk <= 2.4) or TurboNyma (Mednafen)
         const char *pc = getenv("PCE_REF_CORE");
         core = pc ? pc : dp_movie_core_is_pcehawk(b->movie) ? "pcehawk" : "pce";
@@ -276,11 +279,15 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
         sv_add(&r.argv, self2 ? self2 : "deepeel"); sv_add(&r.argv, "desync"); sv_add(&r.argv, "ingest");
         sv_add(&r.argv, pipe); sv_add(&r.argv, getenv("DEEPEEL_SAT_NO_DSY") ? "-" : dsy1);
         sv_add(&r.argv, "--aligned"); sv_add(&r.argv, "--platform"); sv_add(&r.argv, b->system); sv_add(&r.argv, "--timeout"); sv_add(&r.argv, "86400");   // a paused window stalls the producer
+        if (!saturn) { sv_add(&r.argv, "--feed"); sv_add(&r.argv, feed); }   // the Saturn producers publish the feed themselves
         sv_add(&r.argv, "--"); sv_add(&r.argv, "/bin/sh"); sv_add(&r.argv, "-c"); sv_add(&r.argv, b->reference_cmd);
         sv_addf(&r.env, "DEEPEEL_REF_FEED=%s", feed);
         sv_addf(&r.env, "DEEPEEL_SAT_MASKS=%s", masks);
         sv_addf(&r.env, "DEEPEEL_SAT_ROM=%s", b->rom);
         sv_addf(&r.env, "DEEPEEL_SAT_FRAMES=%ld", n);
+        sv_addf(&r.env, "DEEPEEL_REF_MASKS=%s", masks);   // the same three for any platform
+        sv_addf(&r.env, "DEEPEEL_REF_ROM=%s", b->rom);
+        sv_addf(&r.env, "DEEPEEL_REF_FRAMES=%ld", n);
         if (b->bios) sv_addf(&r.env, "BIZHAWK_SAT_BIOS=%s", b->bios);
         r.log = log1;
         bh1 = du_spawn(&r, NULL);
@@ -318,7 +325,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     Proc c = {0};
     for (int i = 0; i < b->prefix->n; i++) sv_add(&c.argv, b->prefix->v[i]);
     if (b->movie) { sv_add(&c.argv, "--tas"); sv_add(&c.argv, b->movie); }
-    if (!strcmp(b->system, "gb") || !strcmp(b->system, "gbc")) {
+    if (!strcmp(b->system, "gb") || !strcmp(b->system, "gbc") || !strcmp(b->system, "gba")) {
         sv_add(&c.argv, "--replay-only");
         sv_add(&c.argv, "--jobs");
         sv_add(&c.argv, "1");
@@ -335,6 +342,7 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     if (bh2 > 0) { sv_addf(&c.env, "DEEPEEL_REF2_FEED=%s", feed2); sv_addf(&c.env, "DEEPEEL_REF2_NAME=%s", refname2); }
     sv_addf(&c.env, "DEEPEEL_PCE_REF_CORE=%s", core);
     sv_addf(&c.env, "DEEPEEL_WATCH_FRAMES=%ld", n);
+    if (b->reference_cmd && !saturn) sv_add(&c.env, "DP_WATCH_SMOOTH=0");   // ours shown when made: the reference tile has no buffer either
     {   // replay alignment passes through to the candidate (e.g. a core whose input
         // publication lands one frame after the reference on a given screen)
         const char *shift = getenv("DP_TAS_PAD_SHIFT");

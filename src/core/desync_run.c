@@ -9,6 +9,7 @@
 #include "desync/json.h"
 #include "dsy_capture.h"
 #include "dputil.h"
+#include "dpmovie.h"
 #include "desync_watch.h"
 #include "desync/ref_feed.h"
 #include "desync/screencmp.h"
@@ -151,6 +152,13 @@ static long timeline_frames(const char *plat, const char *movie) {
         if (!dp_tas_load(movie, &tas, du_err, sizeof du_err)) return -1;
         long frames = tas.timeline_frames;
         dp_tas_free(&tas);
+        return frames;
+    }
+    if (du_has_suffix(movie, ".vbm")) {   // the header's length: the recorder keeps extra input after it
+        DpMovie m;
+        if (!dp_movie_load(plat, movie, &m, du_err, sizeof du_err)) return -1;
+        long frames = m.timeline_frames ? (long)m.timeline_frames : (long)m.frames;
+        dp_movie_free(&m);
         return frames;
     }
     if (du_has_suffix(movie, ".bk2")) {
