@@ -1106,3 +1106,6 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   des compteurs internes diffèrent un peu, et il relève 1 055 lignes que la recherche n'avait pas trouvées.
   Test : `saturn_unseen_disc`.
 - **Explorateur deepeel** : 6 millions de pas en 24,3 s au lieu de 36,1 s, sorties identiques. Voir `COUVERTURE.fr.md`.
+- **Audit structurel refait sur le code actuel** (`gen-n8`) : 7 730 régions, 250 421 instructions SH-2, 2 558 995 instructions
+  x86, soit 10,2 pour une, chemins froids compris ; aucun appel d'interpréteur dans une région. 68000 : `m68k_runtime`,
+  `m68k_forms_md`, `m68k_forms_ng` et `megadrive_m68k_end_to_end` réussis.
