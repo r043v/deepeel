@@ -1393,3 +1393,19 @@ devient négatif, l'esclave ne rend jamais la main et le maître attend le FRT
 remplissage/lecture/écriture traversante des lignes, accès directs et purge
 dans `sh2.c` ; les tags gardent l'adresse avec le bit 0 comme validité.
 
+
+## Fin d'un DMA du SCU : les instructions suivantes passent d'abord (2026-12-24)
+
+Un DMA du SCU occupe le bus des milliers de cycles (1 536 octets vers la mémoire son : environ 10 000 dans notre modèle). Le
+SH-2 continue depuis son cache tant qu'il n'a pas besoin du bus : les instructions qui suivent le lancement sont finies bien
+avant l'interruption de fin. m0boy fait le transfert d'un coup et prenait cette interruption une instruction après
+l'écriture de lancement. Un programme qui arme là son drapeau « transfert en cours » effaçait donc le « terminé » du
+gestionnaire et attendait sans fin (Sweeper Squad, `$06028CF0`). Corrigé dans m0boy `d91129e` ; test `saturn_dma_end`. Le
+délai retenu, une instruction de plus, est le minimum qui rétablit l'ordre : ce n'est pas une mesure faite sur console.
+
+## HLE comparé au vrai BIOS sur 12 autres disques (2026-12-24)
+
+3 600 trames par disque et par mode : aucune lecture du BIOS sans réponse, aucun blocage après la correction ci-dessus. Les
+deux `bestentry` prenaient peu d'interruptions dans les deux modes (3 751 avec le BIOS) ; ils en prennent maintenant 16 352
+avec le BIOS et 17 985 en HLE. Film NiGHTS natif en HLE, 69 110 trames : identique avant et après. Liste et réserves :
+`targets/saturn/LIVRAISON.fr.md` de m0boy.
