@@ -59,6 +59,7 @@ void dp_saturn_report(DpMachine *m, FILE *out);
 #define DP_SATURN_DISC_WINDOW (32u << 20)
 // `uses` (or NULL): see dp_saturn_disc_uses; NULL with errno when it cannot be read.
 uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known, const char *uses);
+uint8_t *dp_saturn_rom_file(const char *path, size_t *size);   // the same space from the image file alone; free it
 int dp_saturn_report_files(DpMachine *m, const struct DpCoreResult *r, FILE *out, const char *list);
 
 #endif

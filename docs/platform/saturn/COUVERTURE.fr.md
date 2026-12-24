@@ -200,6 +200,10 @@ exécution bornée (ni `--unbounded`, ni dossier d'état), quand la file de gros
 - une fourche de conditionnel est reportée et comptée (« forks postponed ») ; son site reste ouvert ;
 - les fourches d'interruption attendent aussi, sans dépenser leur clé, mais elles ne sont pas dans ce compte.
 
+La campagne auto le fait seule : elle construit un éclaireur natif (sans fenêtre, son ni HD), lui fait envoyer par un
+tube les blocs exécutés, le code interprété et ses états, et retrouve l'origine des blocs dans les fichiers du disque.
+Voir `docs/GB-HISTORIQUE.fr.md` (24 décembre).
+
 La Saturn est la seule machine qui lit ces états (`DpMachine.scout_load`). Rien de technique n'empêche les autres :
 c'est à faire.
 

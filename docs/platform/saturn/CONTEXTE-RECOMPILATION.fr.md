@@ -379,32 +379,16 @@ Premier démarrage interrompu car il ouvrait aussi des tâches aléatoires.
 Surveiller la RAM et les reprises dans full.log. Conserver séparément
 la génération provisoire current/ et celle après la campagne.
 
-### 21 décembre — Collecte native pilotée par deepeel
+### 24 décembre — Éclaireur natif (remplace la collecte du 21)
 
-Sur Unix, définir DEEPEEL_SAT_NATIVE avec le chemin absolu de m0recomp
-et éventuellement DEEPEEL_SAT_SEED avec celui du premier saturn_host.
-La campagne auto Saturn lance tools/saturn_native.py dans son propre
-groupe, avec les films de cette version et le BIOS. saturnpads résout
-le film via TASVideos. Le lecteur rejoue les 1 500 premières trames,
-puis tout le film avec le binaire régénéré. Chaque tour fusionne les
-mots dans found/native.sh2 et les blocs dans native/hot.blocks
-(maximum par adresse et contenu pour éviter de recompter le préfixe).
-Le moteur conserve la provenance des octets du disque et le PNG.
-Ce processus supplémentaire ne remplace pas le moteur des fourches.
-La fin de campagne interrompt le lecteur s'il travaille encore.
+`tools/saturn_native.py` et `DEEPEEL_SAT_NATIVE` sont retirés. La campagne auto lance `deepeel scout-build` puis
+`deepeel scout-run` ; le binaire est `host/saturn_scout_host.c` de m0boy (`m0recomp --scout`), et son tube suit
+`common/runtime/m0_partial_cov.h`. Code : `src/explore/auto.c` (planification), `src/deepeel_cli.c` (tube, origine des
+blocs), `src/explore/origin.c` (recherche par contenu, partagée avec la relecture des états).
 
-Les sources et binaires restent sous native/round-*. Le lien current
-n'est remplacé qu'après comparaison des états du préfixe entre génération
-et utilisation PGO, et avec le lecteur initial au premier tour.
-Test de fusion par python3 tests/test_saturn_native.py.
-Le premier essai NiGHTS 3810M retrouve 786f12d10c6bab88 à 1 500 trames,
-11 685 mots après union, dont 9 925 générés, et 17 771 blocs.
-Échec évité lors du premier build, CMake résolvait pgo depuis le dossier
-du disque. Reprise avec un chemin absolu par tour. Journaux iter2.log
-et full/native.log sous output/nights/native-20261221. Vérifier ensuite
-la publication du lecteur et les 69 997 trames. Le binaire Linux initial
-a passé les comparaisons BIOS et HLE. Windows reste à traiter, le lien
-MinGW avec -fprofile-generate échoue sur les symboles libgcov.
+Reste à faire : mesurer le gain sur une campagne entière, ajouter un test automatique de bout en bout, éviter à
+l'éclaireur le travail de son et de DSP sans changer le timing, brancher NGP, SG-1000, Game Gear, puis PCE, SNES et
+Mega Drive sur le même tube.
 
 ### 22 décembre — NiGHTS 3810M terminé
 

@@ -568,6 +568,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             else if (sf && sb && !fseek(sf, 0, SEEK_SET) && fread(sb, 1, sh.sbytes, sf) == sh.sbytes && fgetc(sf) == EOF) { m->load(m, sb); sok = 1; }
             if (sf) fclose(sf);
             free(sb);
+            if (!sok && m->scout_load) sok = m->scout_load(m, cfg->from_state);   // left by a native scout
             if (!sok) { fprintf(stderr, "deepeel: --from-state %s: not a %u-byte state%s of this machine\n", cfg->from_state, (unsigned)sh.sbytes, m->shot_load ? " nor a shot" : ""); out->halted = 3; }
             else if (cfg->resave) {   // a conversion only: no exploration, and the state directory is left as it was
                 core_snapshot(m, cfg->resave);

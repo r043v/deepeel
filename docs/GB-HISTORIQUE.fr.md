@@ -2,6 +2,17 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn : éclaireur natif dans la campagne (24 décembre 2026)
+
+La campagne Saturn construit, avec le seul compilateur, une version du jeu sans fenêtre, son, Vulkan ni HD, et la lance
+dans une case comme les éclaireurs GB et NES. La première est construite dès que le statique a trouvé du code ; si elle
+ne trouve plus rien, la suivante attend que la couverture plafonne. Chaque bloc exécuté pour la première fois remonte par
+le tube avec la mémoire qui l'entoure : deepeel retrouve son origine dans les fichiers du disque et marque la plage
+(`# rom X+N`). Les états envoyés servent de points de départ à l'explorateur (`--from-state` les lit aussi).
+`DEEPEEL_SAT_NATIVE` et `tools/saturn_native.py` sont retirés. Essai de 20 s par disque, depuis le démarrage, sur six
+disques libres ou du commerce : 4 à 10 états, 17 à 78 Ko de blocs exécutés dont plus de 99 % retrouvés sur le disque.
+Ce sont des observations de l'outil ; le gain sur la couverture d'une campagne entière n'a pas été mesuré.
+
 ## Saturn : fichiers du CD typés par leur usage (0.612.2, 24 décembre 2026)
 
 `--disc-uses FICHIER` lit ce qu'un film a montré des fichiers du CD en mémoire (relevé `SATURN_FILE_USES` du lecteur

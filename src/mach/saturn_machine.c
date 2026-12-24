@@ -1,4 +1,5 @@
 #include <pthread.h>
+#include "explore/origin.h"
 #include "saturn_disc.h"
 #include "core/dirty.h"
 #include "../core/regs_saturn.h"
@@ -400,59 +401,39 @@ static void source_set(DpMachine *m, uint32_t index, uint32_t origin)
     }
 }
 
-// Where the work RAM of a loaded state came from: the runs of at least SCOUT_RUN bytes it shares with the ROM space.
-// A relocated word ends a run, the next one starts right after it.
-enum { SCOUT_BLOCK = 16, SCOUT_RUN = 32, SCOUT_BITS = 22 };
-
-static uint32_t scout_slot(const uint8_t *p)
-{
-    uint64_t a, b;
-    memcpy(&a, p, 8); memcpy(&b, p + 8, 8);
-    return (uint32_t)(mix(a ^ mix(b)) >> (64 - SCOUT_BITS));
-}
-
-static int scout_plain(const uint8_t *p) { return !memcmp(p, p + 4, SCOUT_BLOCK - 4); }   // one word repeated: says nothing
-
+// Where the work RAM of a loaded state came from: the runs of bytes it shares with the ROM space.
 static void scout_sources(DpMachine *m)
 {
-    static uint8_t *rom; static size_t size; static uint32_t *blocks;   // one game per process, shared by its workers
+    static DpOrigin *origin; static int tried;   // one game per process, shared by its workers
     static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
     DpSaturn *s = m->impl;
     pthread_mutex_lock(&mu);
-    if (!blocks) {
-        uint8_t *known = NULL;
-        rom = dp_saturn_rom_build(m, &size, &known, NULL);
+    if (!tried) {
+        size_t size = 0;
+        uint8_t *known = NULL, *rom = dp_saturn_rom_build(m, &size, &known, NULL);
         free(known);
-        blocks = calloc((size_t)1 << SCOUT_BITS, sizeof *blocks);
-        if (!rom || !blocks) { free(rom); free(blocks); rom = NULL; blocks = NULL; pthread_mutex_unlock(&mu); return; }
-        for (size_t at = 0; at + SCOUT_BLOCK <= size; at += SCOUT_BLOCK) {
-            if (scout_plain(rom + at)) continue;
-            uint32_t h = scout_slot(rom + at);
-            unsigned tries = 0;
-            while (blocks[h] && tries++ < 32 && memcmp(rom + blocks[h] - 1, rom + at, SCOUT_BLOCK)) h = (h + 1) & ((1u << SCOUT_BITS) - 1);
-            if (!blocks[h]) blocks[h] = (uint32_t)at + 1;
-        }
+        origin = dp_origin_new(rom, size);
+        tried = 1;
     }
     pthread_mutex_unlock(&mu);
-    const uint8_t *ram = s->runtime.state.wram;
     memset(s->source, 0, sizeof s->source);
     s->source_hash = 0;
-    for (size_t at = 0; at + SCOUT_BLOCK <= RAM_SIZE; ) {
-        size_t from = 0, start = 0, end = 0;
-        if (!scout_plain(ram + at)) {
-            uint32_t h = scout_slot(ram + at);
-            for (unsigned tries = 0; tries <= 32 && blocks[h]; tries++, h = (h + 1) & ((1u << SCOUT_BITS) - 1)) {
-                if (memcmp(rom + blocks[h] - 1, ram + at, SCOUT_BLOCK)) continue;
-                from = blocks[h] - 1; start = at; end = at + SCOUT_BLOCK;
-                while (start && from && rom[from - 1] == ram[start - 1] && !s->source[start - 1]) { start--; from--; }
-                while (end < RAM_SIZE && from + (end - start) < size && rom[from + (end - start)] == ram[end]) end++;
-                break;
-            }
-        }
-        if (end - start < SCOUT_RUN) { at += 2; continue; }
-        for (size_t i = start; i < end; i++) source_set(m, (uint32_t)i, (uint32_t)(from + (i - start) + 1) | ORIGINAL);
-        at = (end + 1) & ~(size_t)1;
-    }
+    DpOriginRun run;
+    for (size_t at = 0; origin && dp_origin_next(origin, s->runtime.state.wram, RAM_SIZE, &at, &run); )
+        for (size_t i = run.start; i < run.end; i++) source_set(m, (uint32_t)i, (uint32_t)(run.from + (i - run.start) + 1) | ORIGINAL);
+}
+
+uint8_t *dp_saturn_rom_file(const char *path, size_t *size)
+{
+    SaturnImage image;
+    char error[256];
+    if (!saturn_image_open(&image, path, 0, 0, error, sizeof error)) { fprintf(stderr, "deepeel saturn: %s\n", error); return NULL; }
+    DpMachine *m = dp_machine_saturn(&image);
+    uint8_t *known = NULL, *rom = m ? dp_saturn_rom_build(m, size, &known, NULL) : NULL;
+    free(known);
+    if (m) m->close(m);
+    saturn_image_close(&image);
+    return rom;
 }
 
 static int scout_load(DpMachine *m, const char *path)

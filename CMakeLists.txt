@@ -391,6 +391,7 @@ add_library(deepeel_core STATIC
   src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c
   src/explore/auto.c
   src/explore/stack.c
+  src/explore/origin.c
   src/explore/xpose.c
   src/explore/core_map.c
   src/platform/gb/seeds.c
@@ -461,7 +462,6 @@ add_executable(saturnpads EXCLUDE_FROM_ALL tools/saturnpads.c)
 target_link_libraries(saturnpads PRIVATE deepeel_lib)
 if(UNIX)
   add_dependencies(deepeel saturnpads)
-  configure_file(tools/saturn_native.py saturn_native.py COPYONLY)
 endif()
 add_executable(lr_dsy EXCLUDE_FROM_ALL tools/lr_dsy.c)
 target_link_libraries(lr_dsy PRIVATE deepeel_core)

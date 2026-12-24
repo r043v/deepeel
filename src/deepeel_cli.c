@@ -7,6 +7,8 @@
 #include "core/platforms.h"
 #include "core/shquote.h"
 #include "explore/auto.h"
+#include "explore/origin.h"
+#include "platform/saturn/saturn_platform.h"
 #include "m0boy/build.h"
 #include <errno.h>
 #include <stdint.h>
@@ -70,13 +72,38 @@ static int write_file_atomic(const char *path, const void *data, size_t n) {
     return du_write_file(tmp, data, n) && !rename(tmp, path);
 }
 
-// deepeel scout-run BINARY STATES SNAPDIR SCREEN REPORT SECONDS SEED: the campaign's side of a native scout (a game
+// deepeel scout-run BINARY STATES SNAPDIR SCREEN REPORT SECONDS SEED PLATFORM ROM: the campaign's side of a native scout (a game
 // m0boy built).  Its pipe carries records of u32 tag, u32 length, bytes (m0boy's m0_partial_cov.h): the code it had to
 // interpret goes to REPORT, its screen to SCREEN for the live window, the states it reached to SNAPDIR.
+// Code it can only show as RAM bytes ('N') is looked for in the image of the game.
+static uint8_t *scout_image(const char *platform, const char *rom, size_t *size) {
+    if (!strcmp(platform, "saturn")) return dp_saturn_rom_file(rom, size);
+    return du_read_file(rom, size);
+}
+
+// An 'N' record: u32 pc, u32 bytes, u32 where the code is in the memory that follows.  Returns the bytes with a place in the image.
+static size_t scout_place(const DpOrigin *o, const uint8_t *data, size_t n, FILE *out) {
+    uint32_t head[3];
+    if (!o || n < sizeof head) return 0;
+    memcpy(head, data, sizeof head);
+    const uint8_t *ram = data + sizeof head;
+    const size_t room = n - sizeof head, first = head[2], last = first + head[1];
+    size_t placed = 0;
+    DpOriginRun run;
+    for (size_t at = 0; dp_origin_next(o, ram, room, &at, &run) && run.start < last; ) {
+        const size_t a = run.start > first ? run.start : first, b = run.end < last ? run.end : last;
+        if (a >= b) continue;
+        fprintf(out, "# rom %zx+%zx\n", run.from + (a - run.start), b - a);
+        placed += b - a;
+    }
+    fflush(out);
+    return placed;
+}
+
 static int cmd_scout_run(char **a) {
     const char *snaps = a[2], *screen = a[3], *report = a[4];
-    char *binary = realpath(a[0], NULL), *states = realpath(a[1], NULL);   // the game runs from inside SNAPDIR
-    if (!binary || !states) { perror(binary ? a[1] : a[0]); free(binary); free(states); return 1; }
+    char *binary = realpath(a[0], NULL), *states = realpath(a[1], NULL), *rom = realpath(a[8], NULL);   // the game runs from inside SNAPDIR
+    if (!binary || !states || !rom) { perror(!binary ? a[0] : !states ? a[1] : a[8]); free(binary); free(states); free(rom); return 1; }
     int fd[2];
 #ifdef _WIN32
     // The Windows worker receives a binary stdout pipe; stderr remains a diagnostic stream.
@@ -89,6 +116,7 @@ static int cmd_scout_run(char **a) {
         close(fd[0]);
         char n[16]; snprintf(n, sizeof n, "%d", fd[1]);
 #endif
+        setenv("M0_SCOUT_ROM", rom, 1);
         setenv("M0_SCOUT_FD", n, 1); setenv("M0_TRAIN_STATES", states, 1);
         // Give the game time to leave menus between snapshot restores.
         setenv("M0_TRAIN_FRAMES", "1800", 0);
@@ -109,7 +137,9 @@ static int cmd_scout_run(char **a) {
     FILE *out = fopen(report, "a");
     uint8_t *data = NULL;
     size_t room = 0;
-    unsigned found = 0, saved = 0, records = 0;
+    unsigned found = 0, saved = 0, records = 0, blocks = 0;
+    size_t ran = 0, placed = 0;
+    DpOrigin *origin = NULL;   // built when first needed
     uint32_t head[2];
     while (out && read_all(fd[0], head, sizeof head) && head[1] < (64u << 20)) {
         if (head[1] > room) {
@@ -122,9 +152,19 @@ static int cmd_scout_run(char **a) {
         if (head[0] == 'H' || head[0] == 'C') {
             fwrite(data, 1, head[1], out); fflush(out);
             found += head[0] == 'C';
+        } else if (head[0] == 'N' && head[1] >= 12) {
+            if (!blocks++) {
+                size_t size = 0;
+                uint8_t *image = scout_image(a[7], rom, &size);
+                if (image) origin = dp_origin_new(image, size);
+            }
+            uint32_t bytes;
+            memcpy(&bytes, data + 4, sizeof bytes);
+            ran += bytes;
+            placed += scout_place(origin, data, head[1], out);
         } else if (head[0] == 'F') write_file_atomic(screen, data, head[1]);
         else if (head[0] == 'S' && saved < 64) {
-            char path[1200]; snprintf(path, sizeof path, "%s/d%u-%u-%u.state", snaps, found, saved, saved);
+            char path[1200]; snprintf(path, sizeof path, "%s/d%u-%u-%u.state", snaps, found + blocks, saved, saved);
             saved += write_file_atomic(path, data, head[1]);
         }
     }
@@ -134,7 +174,9 @@ static int cmd_scout_run(char **a) {
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     fprintf(stderr, "scout: %u instructions, %u states\n", found, saved);
-    free(binary); free(states);
+    if (blocks) fprintf(stderr, "scout: %u blocks, %zu bytes, %zu of them found in the image\n", blocks, ran, placed);
+    dp_origin_free(origin);
+    free(binary); free(states); free(rom);
     return !records ? 1 : WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
@@ -232,7 +274,7 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
 // deepeel scout-build ROM COVERAGE_DIR OUT: the quick build of a native scout; OUT/program names the binary.
 static int cmd_scout_build(char **a) {
     unsetenv("M0_COVERAGE");
-    const M0BuildRequest request = { .coverage_only = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
+    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
     char path[1200]; snprintf(path, sizeof path, "%s/program", a[2]);
@@ -255,7 +297,7 @@ int main(int argc, char **argv) {
         for (char *p = argv[i]; *p; ++p) if (*p == '\\') *p = '/';
     }
 #endif
-    if (argc == 9 && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2);
+    if (argc == 11 && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2);
     if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
     deepeel_after_campaign(build_recompiled);
     dp_auto_set_scout(1);
