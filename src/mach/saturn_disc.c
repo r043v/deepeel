@@ -2,6 +2,7 @@
 // them the files of a game take 15 to 30 MB.  The ROM space gets the boot area and directories, the files that are not
 // streams, then the sectors no file owns.  The boot program is already there as the boot image: its sectors lead to it.
 #include "saturn_disc.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../explore/core.h"
@@ -25,6 +26,8 @@ struct DpSaturnDisc {
     const SaturnImage *image;
     SaturnFile *files;
     uint8_t *kind, *inner;   // SaturnFileKind; what a compressed file holds, or 1 << SaturnPlace of what is loaded
+    uint32_t *full;          // size once unpacked
+    uint8_t *use;            // 1 << SaturnPlace where most of the file was seen (dp_saturn_disc_uses)
     unsigned count;
     uint32_t sectors, used;  // sectors of the disc; of the window
     uint32_t *slot;          // per disc sector: ROM index of its first byte + 1, 0 = no place
@@ -66,6 +69,7 @@ static void classify(DpSaturnDisc *d, unsigned i)
     const SaturnFile *f = &d->files[i];
     const uint32_t head = f->size < HEAD ? f->size : HEAD;
     d->kind[i] = SATURN_FILE_EMPTY;
+    d->full[i] = f->size;
     if (saturn_file_is_cdda(d->image, f)) { d->kind[i] = SATURN_FILE_CDDA; return; }
     uint8_t *data = head ? malloc(head) : NULL;
     if (!data) return;
@@ -80,7 +84,7 @@ static void classify(DpSaturnDisc *d, unsigned i)
         if (d->kind[i] == SATURN_FILE_PRS) {
             const size_t n = saturn_prs(data, f->size, NULL, 0);
             uint8_t *plain = n ? malloc(n) : NULL;
-            if (plain && saturn_prs(data, f->size, plain, n) == n) d->inner[i] = (uint8_t)saturn_file_kind(plain, n);
+            if (plain && saturn_prs(data, f->size, plain, n) == n) { d->inner[i] = (uint8_t)saturn_file_kind(plain, n); d->full[i] = (uint32_t)n; }
             free(plain);
         }
     }
@@ -163,7 +167,9 @@ DpSaturnDisc *dp_saturn_disc_open(const SaturnImage *image)
     d->kind = calloc(d->count, 1);
     d->inner = calloc(d->count, 1);
     uint8_t *owned = calloc(d->sectors ? d->sectors : 1, 1);
-    if (!d->kind || !d->inner || !owned) { free(owned); goto fail; }
+    d->full = calloc(d->count, sizeof *d->full);
+    d->use = calloc(d->count, 1);
+    if (!d->kind || !d->inner || !d->full || !d->use || !owned) { free(owned); goto fail; }
     share_boot(d);
     uint32_t first = d->sectors, program = NO_FILE;
     for (unsigned i = 0; i < d->count; i++) {
@@ -195,7 +201,7 @@ fail:
 void dp_saturn_disc_close(DpSaturnDisc *d)
 {
     if (!d) return;
-    free(d->files); free(d->kind); free(d->inner); free(d->slot);
+    free(d->files); free(d->kind); free(d->inner); free(d->full); free(d->use); free(d->slot);
     free(d);
 }
 
@@ -253,6 +259,18 @@ static void mark(const DpSaturnDisc *d, uint8_t *known, const SaturnFile *f, uin
     }
 }
 
+// No format says what the file holds: only its use can.
+static int is_untyped(const DpSaturnDisc *d, unsigned i)
+{
+    return d->kind[i] == SATURN_FILE_UNKNOWN || (d->kind[i] == SATURN_FILE_PRS && d->inner[i] == SATURN_FILE_UNKNOWN);
+}
+
+static uint8_t use_class(unsigned use)
+{
+    for (unsigned p = 0; p < SATURN_PLACES; p++) if (use >> p & 1u && place_class(p)) return place_class(p);
+    return 0;
+}
+
 // "vdp2+sound" for a set of places
 static const char *places_name(unsigned places, char *out, size_t room)
 {
@@ -264,6 +282,40 @@ static const char *places_name(unsigned places, char *out, size_t room)
 }
 #endif
 
+int dp_saturn_disc_uses(DpSaturnDisc *d, const char *path)
+{
+#ifdef HAS_FILES
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    char line[512];
+    if (!fgets(line, sizeof line, f) || strncmp(line, "# saturn file uses v1:", 22)) { fclose(f); errno = EINVAL; return 0; }
+    while (fgets(line, sizeof line, f)) {
+        char name[sizeof d->files->path];
+        unsigned full, plain, work, sound, vdp1, vdp2, color, video;
+        if (sscanf(line, "%119[^\t]\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u", name, &full, &plain, &work, &sound, &vdp1, &vdp2, &color, &video) != 9) continue;
+        for (unsigned i = 0; i < d->count; i++) {
+            if (d->full[i] != full || plain >= full || strcmp(d->files[i].path, name)) continue;
+            const uint32_t half = (full - plain) / 2;   // of the bytes that can be told from others
+            unsigned use = 0;
+            // pictures share their file: both video memories count together, each is named from a tenth
+            if (video > half) use = (vdp1 > half / 5 ? 1u << SATURN_PLACE_VDP1 : 0) | (vdp2 > half / 5 ? 1u << SATURN_PLACE_VDP2 : 0);
+            else if (sound > half) use = 1u << SATURN_PLACE_SOUND;
+            else if (color > half) use = 1u << SATURN_PLACE_COLOR;
+            else if (work > half) use = 1u << SATURN_PLACE_WORK;
+            // several records in one file: a place that says what the bytes are wins over work RAM, where all goes through
+            if (use && (!d->use[i] || d->use[i] == 1u << SATURN_PLACE_WORK)) d->use[i] = (uint8_t)use;
+        }
+    }
+    const int ok = !ferror(f);
+    fclose(f);
+    return ok;
+#else
+    (void)d; (void)path;
+    errno = ENOTSUP;
+    return 0;
+#endif
+}
+
 uint8_t *dp_saturn_disc_known(const DpSaturnDisc *d)
 {
     if (!d || !d->count) return NULL;
@@ -274,6 +326,7 @@ uint8_t *dp_saturn_disc_known(const DpSaturnDisc *d)
         if (d->kind[i] == SATURN_FILE_PRS && map_class(d->inner[i])) c = map_class(d->inner[i]);   // compressed: the type of what it holds
         if (d->kind[i] == SATURN_FILE_PART)   // one place, or none is sure
             for (unsigned p = 0; p < SATURN_PLACES; p++) if (d->inner[i] == 1u << p) c = place_class(p);
+        if (is_untyped(d, i) && use_class(d->use[i])) c = use_class(d->use[i]);
         mark(d, known, &d->files[i], 0, d->files[i].size, c);
         SaturnLoad loads[SATURN_LOADS_MAX];
         for (unsigned l = 0, n = file_loads(d, i, loads); l < n; l++) mark(d, known, &d->files[i], loads[l].offset, loads[l].size, place_class(loads[l].place));
@@ -293,7 +346,7 @@ int dp_saturn_disc_report(const DpSaturnDisc *d, const uint8_t *flags, FILE *out
 #ifdef HAS_FILES
     FILE *f = list ? fopen(list, "w") : NULL;
     if (list && !f) ok = 0;
-    if (f) fprintf(f, "# deepeel saturn disc files v1: path\tlba\tsize\tformat\tholds\tin the ROM space\tread\texecuted\n");
+    if (f) fprintf(f, "# deepeel saturn disc files v1: path\tlba\tsize\tformat\tholds\tin the ROM space\tread\texecuted\tseen in\n");
     struct { unsigned files, touched; uint64_t bytes, placed, read, run; } sum[SATURN_FILE_KINDS] = { 0 };
     for (unsigned i = 0; i < d->count; i++) {
         const SaturnFile *file = &d->files[i];
@@ -317,11 +370,12 @@ int dp_saturn_disc_report(const DpSaturnDisc *d, const uint8_t *flags, FILE *out
         const unsigned kind = d->kind[i];
         sum[kind].files++; sum[kind].touched += read || run;
         sum[kind].bytes += file->size; sum[kind].placed += placed; sum[kind].read += read; sum[kind].run += run;
-        char places[40];
-        if (f) fprintf(f, "%s\t%u\t%u\t%s\t%s\t%llu\t%llu\t%llu\n", file->path, file->lba, file->size,
+        char places[40], seen_in[40];
+        if (f) fprintf(f, "%s\t%u\t%u\t%s\t%s\t%llu\t%llu\t%llu\t%s\n", file->path, file->lba, file->size,
                        saturn_file_kind_name((SaturnFileKind)kind), kind == SATURN_FILE_PRS ? saturn_file_kind_name((SaturnFileKind)d->inner[i])
                        : d->inner[i] ? places_name(d->inner[i], places, sizeof places) : "-",
-                       (unsigned long long)placed, (unsigned long long)read, (unsigned long long)run);
+                       (unsigned long long)placed, (unsigned long long)read, (unsigned long long)run,
+                       d->use[i] ? places_name(d->use[i], seen_in, sizeof seen_in) : "-");
     }
     if (f && fclose(f)) ok = 0;
     fprintf(out, "  disc files: %u, %u sectors of %u in the ROM space\n", d->count, d->used, d->sectors);
@@ -336,6 +390,17 @@ int dp_saturn_disc_report(const DpSaturnDisc *d, const uint8_t *flags, FILE *out
         for (unsigned k = 0; k < SATURN_FILE_KINDS; k++) if (held[k]) fprintf(out, " %s %u", saturn_file_kind_name((SaturnFileKind)k), held[k]);
         fprintf(out, "\n");
     }
+    struct { unsigned files; uint64_t bytes; } by[4] = { 0 };   // no format: not seen, work RAM, video, sound or color
+    for (unsigned i = 0; i < d->count; i++) {
+        if (!is_untyped(d, i)) continue;
+        const uint8_t c = use_class(d->use[i]);
+        const unsigned k = !d->use[i] ? 0 : !c ? 1 : c == DP_MAP_DATA_VRAM ? 2 : 3;
+        by[k].files++; by[k].bytes += d->files[i].size;
+    }
+    if (by[1].files + by[2].files + by[3].files)
+        fprintf(out, "    no known format, by use: video %u files %llu bytes, sound or color %u files %llu bytes, work RAM only %u files %llu bytes, not seen %u files %llu bytes\n",
+                by[2].files, (unsigned long long)by[2].bytes, by[3].files, (unsigned long long)by[3].bytes,
+                by[1].files, (unsigned long long)by[1].bytes, by[0].files, (unsigned long long)by[0].bytes);
     uint64_t missing = sum[SATURN_FILE_UNKNOWN].bytes - sum[SATURN_FILE_UNKNOWN].placed + sum[SATURN_FILE_PRS].bytes - sum[SATURN_FILE_PRS].placed;
     if (missing) fprintf(out, "    %llu bytes of data files did not fit in the ROM space (%u MB)\n", (unsigned long long)missing, DP_SATURN_DISC_WINDOW >> 20);
 #else

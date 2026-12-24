@@ -339,11 +339,12 @@ static const uint8_t *written_over(DpMachine *m, uint64_t *pages)
     return k->data;
 }
 
-uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known)
+uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known, const char *uses)
 {
     DpSaturn *s = m->impl;
     const SaturnImage *image = s->image;
     if (!s->disc) s->disc = s->disc_own = dp_saturn_disc_open(image);
+    if (uses && s->disc_own && !dp_saturn_disc_uses(s->disc_own, uses)) return NULL;
     const size_t total = image->size + dp_saturn_disc_size(s->disc);
     uint8_t *rom = calloc(total ? total : 1, 1);
     if (!rom) return NULL;
@@ -420,7 +421,7 @@ static void scout_sources(DpMachine *m)
     pthread_mutex_lock(&mu);
     if (!blocks) {
         uint8_t *known = NULL;
-        rom = dp_saturn_rom_build(m, &size, &known);
+        rom = dp_saturn_rom_build(m, &size, &known, NULL);
         free(known);
         blocks = calloc((size_t)1 << SCOUT_BITS, sizeof *blocks);
         if (!rom || !blocks) { free(rom); free(blocks); rom = NULL; blocks = NULL; pthread_mutex_unlock(&mu); return; }

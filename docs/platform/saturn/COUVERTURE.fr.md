@@ -104,6 +104,38 @@ disque entier, les octets sans type passent de 62,3 % à 41,3 % (courtes explora
 89 PRS sans format standard reconnu : ils sont au format propre du jeu et ne sont pas devinés. Le rapport donne
 maintenant ce que contiennent les PRS (`the prs hold: unknown 89 sh2 17 sound 22`).
 
+### Type par l'usage (`--disc-uses`, 24 décembre 2026)
+
+Un format propre au jeu ne se reconnaît pas dans ses octets. Mais si un fichier se retrouve en mémoire vidéo, il
+contient des images. Le lecteur de m0boy le relève pendant un film :
+
+```
+SATURN_FILE_USES=usages.txt[:TRAMES] saturn_host JEU.cue --mute --pads FILM.pads ...
+deepeel saturn explore JEU.cue --disc-uses usages.txt [--disc-files liste.tsv]
+```
+
+- Toutes les 30 trames, le lecteur relève les blocs de 32 octets présents en RAM de travail, RAM son, VDP1, VDP2 et
+  couleurs. À la fin, il les cherche à tous les décalages dans les fichiers, PRS décompressés. Les blocs trop
+  uniformes ne comptent pas. Le film reste identique.
+- Un fichier sans format connu prend un type si plus de la moitié de ses octets reconnaissables ont été vus au même
+  endroit : vidéo (VDP1 et VDP2 ensemble), son ou couleurs. Un format reconnu garde son type. Vu seulement en RAM de
+  travail, le fichier est une donnée de travail et ne reçoit pas de type d'image ou de son.
+- Le type vaut pour le fichier entier : un fichier vidéo à 60 % est classé vidéo.
+- Plusieurs relevés se mettent bout à bout (`cat`). La colonne `seen in` de `--disc-files` donne les mémoires.
+- Limites : ce que le jeu transforme avant de l'envoyer, ou garde moins de temps qu'un relevé, n'est pas vu.
+
+NiGHTS, film de 69 110 trames et 20 000 trames sans manette, 89 PRS sans format connu (10,58 Mo sur les 26,87 Mo de
+l'espace ROM, soit 39,4 %) :
+
+| Usage | Fichiers | Octets sur le disque | Part |
+|---|---|---|---|
+| Images (`RD*P`, `GTX*`, `AL*P`, `TITLE`…) | 35 | 4 324 334 | 16,1 % |
+| RAM de travail seulement ou surtout (`GRD*` terrains, `PLMOT`, `*H`) | 26 | 2 867 979 | 10,7 % |
+| Pas vus (`HINT*`, `ENDING*`, `NAME`, `OVER`, `DEMO*`) | 28 | 3 386 536 | 12,6 % |
+
+La part sans type d'image ou de son passe de 39,4 % à 23,3 %. Les derniers demandent un film qui atteint la fin du
+jeu, l'écran d'aide et la partie perdue. Test : `saturn_cd_uses`.
+
 Le recompilateur utilise aussi ces types : un morceau `sh2` d'une liste est analysé à l'adresse que donne la liste.
 
 NiGHTS : 191 fichiers, 13 118 secteurs sur 19 560 dans l'espace ROM. 128 sont des PRS, dont 4 lus en 60 s.

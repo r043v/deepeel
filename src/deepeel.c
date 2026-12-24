@@ -113,7 +113,7 @@ static void usage(void) {
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
-            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
+            "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--disc-uses FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel gba explore ROM [--bios F] [--code F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
@@ -1989,7 +1989,7 @@ static int cmd_saturn(int argc, char **argv)
         const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
         if (used < 0) return 2;
         if (used) continue;
-        if (i + 1 < argc && (!strcmp(opt, "--sh2-sites") || !strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--disc-files") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
+        if (i + 1 < argc && (!strcmp(opt, "--sh2-sites") || !strcmp(opt, "--sh2-coverage") || !strcmp(opt, "--disc-files") || !strcmp(opt, "--disc-uses") || !strcmp(opt, "--dsy-frames") || !strcmp(opt, "--dsy-ppm"))) i++;
         else {
             fprintf(stderr, "deepeel saturn: unknown or incomplete option %s\n", opt);
             return 2;
@@ -2004,6 +2004,7 @@ static int cmd_saturn(int argc, char **argv)
     char error[256];
     const char *sh2_coverage = argv_opt(argc, argv, "--sh2-coverage");
     const char *disc_files = argv_opt(argc, argv, "--disc-files");
+    const char *disc_uses = argv_opt(argc, argv, "--disc-uses");
     // `--dsy FILE` on the Saturn command is the machine-level capture (the same DSY4 as every platform, written by the machine loop, not the
     // explorer): it takes the TAS pad masks itself, so the explorer-side alignment knobs stay off.
     const char *dsy_out = cfg.dsy_path; const int dsy_out_aligned = dsy_out && cfg.dsy_aligned;
@@ -2403,8 +2404,8 @@ static int cmd_saturn(int argc, char **argv)
         return saturn_capture_interrupted ? (live ? 0 : 130) : (ok ? 0 : 1);
     }
     size_t rom_size = 0;
-    uint8_t *known = NULL, *rom = dp_saturn_rom_build(m, &rom_size, &known);
-    if (!rom) { fprintf(stderr, "deepeel saturn: out of memory\n"); dp_movie_free(&saturn_movie); saturn_command_close(m, &image, bios); return 1; }
+    uint8_t *known = NULL, *rom = dp_saturn_rom_build(m, &rom_size, &known, disc_uses);
+    if (!rom) { perror(disc_uses ? disc_uses : "deepeel saturn"); dp_movie_free(&saturn_movie); saturn_command_close(m, &image, bios); return 1; }
     cfg.rom_image = rom;
     cfg.rom_image_size = rom_size;
     cfg.rom_loaded = image.size;

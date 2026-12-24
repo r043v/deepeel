@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn : fichiers du CD typés par leur usage (0.612.2, 24 décembre 2026)
+
+`--disc-uses FICHIER` lit ce qu'un film a montré des fichiers du CD en mémoire (relevé `SATURN_FILE_USES` du lecteur
+m0boy) et type ceux dont le format n'est pas connu. NiGHTS : 35 des 89 PRS inconnus sont des images, 26 des données de
+travail, 28 n'ont pas été vus. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
+
 ## Saturn : chargement des états par différences (24 décembre 2026)
 
 Le noyau charge et tasse les états en attente en ne traitant que les pages écrites (`DpMachine.load_over`,

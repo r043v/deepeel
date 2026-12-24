@@ -57,7 +57,8 @@ void dp_saturn_report(DpMachine *m, FILE *out);
 // per sector, chosen by saturn_disc.c), so that what the game loads from the CD is attributed to the disc.  Call it
 // before the machine is cloned; *known (free it): DP_MAP_* of the bytes whose file format is recognized, or NULL.
 #define DP_SATURN_DISC_WINDOW (32u << 20)
-uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known);
+// `uses` (or NULL): see dp_saturn_disc_uses; NULL with errno when it cannot be read.
+uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known, const char *uses);
 int dp_saturn_report_files(DpMachine *m, const struct DpCoreResult *r, FILE *out, const char *list);
 
 #endif

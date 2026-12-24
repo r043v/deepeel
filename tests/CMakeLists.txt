@@ -866,6 +866,8 @@ add_test(NAME saturn_cd_exec_from_disc COMMAND deepeel saturn explore ${CMAKE_CU
 set_tests_properties(saturn_cd_exec_from_disc PROPERTIES PASS_REGULAR_EXPRESSION "RAM-executed instructions traced to ROM copy sources: [1-9]" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_cd_files COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000 --attract-frames 0)
 set_tests_properties(saturn_cd_files PROPERTIES PASS_REGULAR_EXPRESSION "program +1 files[^\n]* 1 files used[^\n]*\n +aiff +1 files +1004 bytes, +0 in the ROM space[^\n]*\n +text +1 files +25 bytes, +25 in the ROM space" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
+add_test(NAME saturn_cd_uses COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso --max-steps 100000 --attract-frames 0 --disc-uses ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.uses)
+set_tests_properties(saturn_cd_uses PROPERTIES PASS_REGULAR_EXPRESSION "by use: video 1 files 1024 bytes, sound or color 0 files 0 bytes, work RAM only 1 files 1024 bytes, not seen 0 files" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
 set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
 

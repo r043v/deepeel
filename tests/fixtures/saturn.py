@@ -156,7 +156,7 @@ def build_saturn_cd(out):
     for i, value in enumerate(pool):
         struct.pack_into(">I", code, pool_at + i * 4, value)
 
-    disc = bytearray(26 * sector)
+    disc = bytearray(27 * sector)
     disc[:16] = b"SEGA SEGASATURN "
     disc[0x60:0xd0] = b"SATURN CD FIXTURE".ljust(0x70, b" ")
     struct.pack_into(">I", disc, 0xe0, 0x1000)
@@ -187,8 +187,17 @@ def build_saturn_cd(out):
     offset += record(offset, 23, len(aiff), 0, b"MUSIC.AIF;1")
     disc[23 * sector:23 * sector + len(aiff)] = aiff
     text = b"Abstract of the fixture\r\n"
-    record(offset, 24, len(text), 0, b"ABS.TXT;1")
+    offset += record(offset, 24, len(text), 0, b"ABS.TXT;1")
     disc[24 * sector:24 * sector + len(text)] = text
+    # two files of no known format; the record of a movie saw the first in the memory of VDP1, the second in work RAM only
+    for number, name in enumerate((b"SHAPES.BIN;1", b"STAGE.BIN;1")):
+        offset += record(offset, 25 + number, 1024, 0, name)
+        disc[(25 + number) * sector:(25 + number) * sector + 1024] = bytes((k * k * 7 + k * 13 + (k >> 3) + number + 1) & 255 for k in range(1024))
+    with open(os.path.join(out, "fix_saturn_cd.uses"), "w", encoding="ascii") as uses:
+        uses.write("# saturn file uses v1: path\tunpacked\tplain\twork\tsound\tvdp1\tvdp2\tcolor\tvideo\n"
+                   "SHAPES.BIN\t1024\t24\t1000\t0\t900\t0\t0\t900\n"
+                   "STAGE.BIN\t1024\t0\t1024\t0\t100\t0\t0\t100\n"
+                   "STAGE.BIN\t999\t0\t0\t999\t0\t0\t0\t0\n")   # another size: another file
     disc[21 * sector:21 * sector + len(code)] = code
     # sector 22: RTS; NOP and padding, the code the program loads through the CD block
     struct.pack_into(">HHII", disc, 22 * sector, 0x000b, 0x0009, 0x0009000b, 0x0009000b)
