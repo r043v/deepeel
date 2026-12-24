@@ -16,6 +16,7 @@
 #include "../core/sysmem.h"
 #include "../core/emuprofile.h"
 #include "auto.h"
+#include "profile_set.h"
 #include "../core/platforms.h"
 #include "core.h"
 #include "tas.h"
@@ -459,31 +460,20 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
 }
 
 typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill; uint32_t *hit, *dhit; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
-// The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
-// restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
-// <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
-static uint8_t g_prof[8192];
-static int g_prof_dirty;
-static void prof_merge(const char *path) {
-    FILE *f = fopen(path, "r"); if (!f) return;
-    char line[64]; unsigned w;
-    if (fgets(line, sizeof line, f) && !strncmp(line, "deepeel-", 8))
-        while (fgets(line, sizeof line, f)) if (strlen(line) >= 4 && sscanf(line, "%4x", &w) == 1 && w < 65536 && !(g_prof[w >> 3] & (1u << (w & 7)))) { g_prof[w >> 3] |= (uint8_t)(1u << (w & 7)); g_prof_dirty = 1; }
-    fclose(f);
+// The recompiler's profile (Saturn: the SH-2 opcodes executed, .sh2; GBA: the instructions met in RAM, .ram) is merged across every child, every
+// restart (coverage.<ext> is read back) and every recompiled run (found/*.<ext>): what one run has seen is compiled in the next native build.
+static DpProfileSet *g_prof;
+static void prof_merge(const char *dir, const char *stem) {   // <dir>/<stem>.<ext>
+    char p[1400];
+    if (plat->profile_opt && snprintf(p, sizeof p, "%s/%s.%s", dir, stem, plat->profile_ext) < (int)sizeof p) dp_profile_merge(g_prof, p);
 }
-static void prof_merge_dir(const char *dir) {
-    DIR *d = opendir(dir); if (!d) return;
-    struct dirent *de;
-    while ((de = readdir(d))) { size_t l = strlen(de->d_name); if (l > 4 && !strcmp(de->d_name + l - 4, ".sh2")) { char p[1400]; snprintf(p, sizeof p, "%s/%s", dir, de->d_name); prof_merge(p); } }
-    closedir(d);
+static void prof_merge_found(const char *outdir) {
+    char p[1300]; snprintf(p, sizeof p, "%s/found", outdir);
+    if (plat->profile_opt) dp_profile_merge_dir(g_prof, p, plat->profile_ext);
 }
 static void prof_save(const char *outdir) {
-    if (!plat->profile_opt) return;
-    char p[1300], t[1310]; snprintf(p, sizeof p, "%s/coverage.sh2", outdir); snprintf(t, sizeof t, "%s.tmp", p);
-    FILE *f = fopen(t, "w"); if (!f) return;
-    int n = 0; fprintf(f, "deepeel-%s-sh2-v1\n", plat->id);
-    for (unsigned w = 0; w < 65536; w++) if (g_prof[w >> 3] & (1u << (w & 7))) { fprintf(f, "%04x\n", w); n++; }
-    if (fclose(f) || !n || rename(t, p)) unlink(t);
+    char p[1300];
+    if (plat->profile_opt && snprintf(p, sizeof p, "%s/coverage.%s", outdir, plat->profile_ext) < (int)sizeof p) dp_profile_save(g_prof, p, plat->id, plat->profile_ext);
 }
 // Folds `l` flag bytes `src` into the union at offset `o`; returns the bytes that get their first evidence other than forced execution.
 // Eight bytes at a time: a word with nothing new is skipped.
@@ -717,10 +707,11 @@ typedef struct {
     char coverage[1300], log[1250];
 } Inference;
 
-// outputs: NULL, or the prefix of the files a recompiler reads (<prefix>.cov, .json, .txt)
+// outputs: NULL, or the prefix of the files a recompiler reads (<prefix>.cov, .json, .txt, the platform's map); a map
+// that also describes what the profile holds (map_profile) is given a copy of the merged one
 static void start_inference(Inference *job, const char *exe, const char *rom,
                             const char *dir, Union *un, const char *outputs) {
-    char state[1250], cov[1300], json[1300], text[1300], map[1300];
+    char state[1250], cov[1300], json[1300], text[1300], map[1300], prof[1300];
     job->pid = 0;
     snprintf(state, sizeof state, "%s/state", dir);
     snprintf(job->log, sizeof job->log, "%s/log.txt", dir);
@@ -736,6 +727,11 @@ static void start_inference(Inference *job, const char *exe, const char *rom,
         snprintf(json, sizeof json, "%s.json", outputs); av[n++] = "--summary"; av[n++] = json;
         snprintf(text, sizeof text, "%s.txt", outputs); av[n++] = "--text"; av[n++] = text;
         if (plat->map_opt) { snprintf(map, sizeof map, "%s%s", outputs, plat->map_ext); av[n++] = (char *)plat->map_opt; av[n++] = map; }
+        if (plat->map_profile) {
+            snprintf(prof, sizeof prof, "%s/profile.%s", dir, plat->profile_ext);
+            unlink(prof);
+            if (dp_profile_save(g_prof, prof, plat->id, plat->profile_ext)) { av[n++] = (char *)plat->profile_opt; av[n++] = prof; }
+        }
     }
     av[n] = NULL;
     job->pid = spawn(exe, av, job->log);
@@ -1906,7 +1902,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             setenv("M0_COVERAGE", ctx, 1);
         }
     }
-    if (plat->profile_opt) { char pp[1300]; snprintf(pp, sizeof pp, "%s/coverage.sh2", outdir); prof_merge(pp); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_dir(pp); }
+    if (plat->profile_opt) { char pp[1300]; g_prof = dp_profile_new(); prof_merge(outdir, "coverage"); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_found(outdir); }
     fprintf(stderr, "deepeel auto: %s | %ld cpu (%ld per worker) -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
             name, ncpu, wthreads, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),
             (unsigned long long)(free_bytes(local) >> 30), overflow ? ", overflow " : "", overflow ? overflow : "");
@@ -2110,7 +2106,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
             char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", t->dir);
             size_t a = merge_flags(UNION_OF(t), sc); a += merge_flags(UNION_OF(t), t->live); t->gain += a;
-            { char pp[1250]; snprintf(pp, sizeof pp, "%s/profile.sh2", t->dir); prof_merge(pp); }
+            prof_merge(t->dir, "profile");
             if (UNION_OF(t) != &un && a) other_new = 1;
             int ok = WIFEXITED(st) && !WEXITSTATUS(st);
             if (!t->targeting && ok && !t->cut && (t->kind == K_FORK || t->kind == K_RANDOM)) { targets.plain_runs++; targets.plain_gained += t->gain > 0; }
@@ -2317,7 +2313,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             A(exe); PLAT_CLI(av, n); A(av_rom);
             A("--jobs"); A("1"); A("--max-total"); A(HUGE_STEPS); A("--queue-max"); A(queue_arg);   // RAM share of one child: the rest spills to its disk spool
             A("--state-dir"); A(sdir); A("--lean-state"); A("--no-frontier");
-            char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.sh2", t->dir); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
+            char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.%s", t->dir, plat->profile_ext); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
             A("--live-flags"); A(t->live);
             char token[64];
             if (win_on) {
@@ -2468,7 +2464,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         if (now - t_png >= CAMP_PNG_SECS && (map_dirty || total != last_total)) { write_png(&un, png, "auto", name); t_png = now; last_total = total; map_dirty = 0; }
         saver_wait(0);
         if (now - t_save >= CAMP_SAVE_SECS && !g_saver) {
-            if (plat->profile_opt) { char fd_[1250]; snprintf(fd_, sizeof fd_, "%s/found", outdir); prof_merge_dir(fd_); }
+            prof_merge_found(outdir);
             fflush(NULL);
 #ifdef _WIN32
             pid_t sp = -1;   // no fork: the save runs here
@@ -2581,13 +2577,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
     if (native > 0) stop_child(native, 3);
-    if (plat->profile_opt) {
-        char found[1250]; snprintf(found, sizeof found, "%s/found", outdir);
-        prof_merge_dir(found);
-    }
+    prof_merge_found(outdir);
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind == K_SCOUT && !tk[i].done) eat_partial_file(&un, tk[i].rep);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind != K_SCOUT) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind != K_SCOUT) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); prof_merge(tk[i].dir, "profile"); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (tk[i].pid && !tk[i].done) { tk[i].cut = 1; if (is_pads(&tk[i])) collect_deep(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]), &deep); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (!films_only && tk[i].kind == K_MOVIE)
         collect_movie(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]));

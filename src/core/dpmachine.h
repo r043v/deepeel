@@ -383,6 +383,10 @@ struct DpMachine {
     uint32_t (*state_bytes)(struct DpMachine *);
     void (*save)(struct DpMachine *, uint8_t *buf);
     void (*load)(struct DpMachine *, const uint8_t *buf);
+    // optional: save() writes references into this process (page ids).  The state as a file another process can load:
+    // both return 1 on success; a failed read changes nothing.  The core stops at the end of the file.
+    int (*state_write)(struct DpMachine *, FILE *out);
+    int (*state_read)(struct DpMachine *, FILE *in);
     // optional: the machine's own snapshots, for a state that is taken often and rarely handed over.  keep() brings the
     // snapshot `slot` up to the current state and returns it (state_bytes long, the bytes save() writes, valid until the
     // next keep of that slot); rewind() puts the machine back in it.  Both cost what changed since, not the size of the
@@ -646,6 +650,8 @@ const uint8_t *dp_gba_image(DpMachine *m, size_t *size);            // cartridge
 size_t dp_gba_rom_size(DpMachine *m);
 void dp_gba_report(DpMachine *m, FILE *out);
 void dp_gba_write_ram_code(DpMachine *m, FILE *out);                // code map lines of the instructions met in RAM
+void dp_gba_read_ram_code(DpMachine *m, const char *path);          // those of an earlier run (--ram-profile); a missing file adds nothing
+int dp_gba_save_ram_code(DpMachine *m, const char *path);           // the file it reads
 const struct DpPlatformHooks *dp_machine_gba_hooks(void);
 const struct DpPlatform *dp_machine_gba_platform(void);
 

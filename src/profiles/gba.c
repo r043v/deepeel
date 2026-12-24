@@ -11,6 +11,7 @@ const DpPlatInfo dp_info_gba = {
     .native_system = "gba",
     .movie_platforms = " GBA ",
     .map_opt = "--code", .map_ext = ".code",
+    .profile_opt = "--ram-profile", .profile_ext = "ram", .map_profile = 1,   // code copied to RAM by one run and not by another
     // a frame is up to 280896 cycles; the ARM encodings are dense: speculative disassembly is noise; an interrupt is
     // taken at once, so there is one delivery point
     .explore = { .visits = 2000000, .path_steps = 500000, .total = 400000000ull,

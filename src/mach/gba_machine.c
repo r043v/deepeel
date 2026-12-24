@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "../core/dpmachine.h"
 #include "../explore/core.h"
@@ -266,6 +267,31 @@ static void gba_restore(DpMachine *m, const uint8_t *buf) {
         g->dirty_hash[p / 64] |= bit;
     }
     memset(g->dirty_id, 0, sizeof g->dirty_id);
+}
+
+// the image and the pages it names
+static int gba_state_write(DpMachine *m, FILE *out) {
+    const Gba *g = m->impl;
+    uint8_t *b = malloc(gba_state_bytes(m));
+    if (!b) return 0;
+    gba_save(m, b);
+    int ok = fwrite(b, gba_state_bytes(m), 1, out) == 1 && dp_pages_write(g->src->pages, g->cur_id, NPAGES, out);
+    free(b);
+    return ok;
+}
+
+static int gba_state_read(DpMachine *m, FILE *in) {
+    const Gba *g = m->impl;
+    uint8_t *b = malloc(gba_state_bytes(m));
+    uint32_t ids[NPAGES];
+    int ok = b && fread(b, gba_state_bytes(m), 1, in) == 1;
+    if (ok) {
+        memcpy(ids, b + HEAD_BYTES, sizeof ids);
+        ok = dp_pages_read(g->src->pages, ids, NPAGES, in) && fgetc(in) == EOF;
+    }
+    if (ok) { memcpy(b + HEAD_BYTES, ids, sizeof ids); gba_restore(m, b); }
+    free(b);
+    return ok;
 }
 
 static inline uint64_t mix(uint64_t h, uint64_t v) { h = (h ^ v) * 0x9E3779B97F4A7C15ull; return h ^ (h >> 31); }
@@ -566,6 +592,8 @@ static DpMachine *instance(GbaSource *src) {
     m->state_bytes = gba_state_bytes;
     m->save = gba_save;
     m->load = gba_restore;
+    m->state_write = gba_state_write;
+    m->state_read = gba_state_read;
     m->fetch = gba_peek;
     m->fetch_n = gba_peek_n;
     m->vector_seeds = gba_vector_seeds;
@@ -648,6 +676,45 @@ const uint8_t *dp_gba_image(DpMachine *m, size_t *size) {
     return s->image;
 }
 size_t dp_gba_rom_size(DpMachine *m) { return ((Gba *)m->impl)->src->rom_size; }
+
+#define RAM_CODE_HEADER "deepeel-gba-ram-v1\n"
+
+void dp_gba_read_ram_code(DpMachine *m, const char *path) {
+    GbaSource *s = ((Gba *)m->impl)->src;
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char line[128], class[16], mode[16];
+    uint32_t at, size, word;
+    int ok = fgets(line, sizeof line, f) && !strcmp(line, RAM_CODE_HEADER);
+    if (!ok) fprintf(stderr, "deepeel gba: %s is not a map of the code in RAM\n", path);
+    while (ok && fgets(line, sizeof line, f)) {
+        if (sscanf(line, "%x %u %15s %15s %x", &at, &size, class, mode, &word) != 5) continue;
+        const int64_t r = ram_offset(at + m->code_base);
+        const unsigned thumb = !strcmp(mode, "thumb"), natural = !strcmp(class, "natural");
+        if (r < 0) continue;
+        const uint32_t i = (uint32_t)(r < 0x40000 ? r + 0x8000 : r - 0x40000) >> 1;
+        const uint8_t bit = (uint8_t)(1u << thumb);
+        if (s->code->seen[GBA_CODE_ROM + i] & bit && !(natural && !(s->natural[i] & bit))) continue;
+        s->code->word[i][thumb] = word;
+        s->code->seen[GBA_CODE_ROM + i] |= bit;
+        if (natural) s->natural[i] |= bit;
+    }
+    fclose(f);
+}
+
+int dp_gba_save_ram_code(DpMachine *m, const char *path) {
+    char tmp[1400];
+    FILE *f = snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp ? fopen(tmp, "w") : NULL;
+    if (f) {
+        fputs(RAM_CODE_HEADER, f);
+        dp_gba_write_ram_code(m, f);
+        const int bad = ferror(f);
+        if (!fclose(f) && !bad && !rename(tmp, path)) return 1;
+        unlink(tmp);
+    }
+    fprintf(stderr, "deepeel gba: cannot write %s\n", path);
+    return 0;
+}
 
 void dp_gba_write_ram_code(DpMachine *m, FILE *out) {
     const GbaSource *s = ((Gba *)m->impl)->src;

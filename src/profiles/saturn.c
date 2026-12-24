@@ -13,7 +13,7 @@ const DpPlatInfo dp_info_saturn = {
     .bh_wbx = "ss",
     .bh_label = "BizHawk Saturnus",
     .bh_extra = "--replay-only --no-sessions --no-event-probes --no-tas-ckpt --max-total 0",
-    .profile_opt = "--sh2-coverage",
+    .profile_opt = "--sh2-coverage", .profile_ext = "sh2",
     // BKM movies came from BizHawk 1.6.1 (Yabause): the Yabause libretro oracle (tools/lr_dsy, LR_SATURN=1) complements it
     .explore = { .visits = 4000000 },   // boot delay loops count up to hundreds of thousands of iterations
 };

@@ -115,7 +115,7 @@ static void usage(void) {
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
-            "  deepeel gba explore ROM [--bios F] [--code F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
+            "  deepeel gba explore ROM [--bios F] [--code F] [--ram-profile F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
             "  deepeel dis rom.gb bank:addr [n]\n"
@@ -2572,7 +2572,7 @@ static int cmd_gba(int argc, char **argv) {
     kcfg.random_runs = 24; kcfg.random_min = 1800; kcfg.random_stall = 1800; kcfg.random_hold = 4;
     DpGbaOptions o = { .rom_path = argv[3] };
     uint32_t entry[16]; size_t ne = 0;
-    int rc = 0; const char *code = NULL;
+    int rc = 0; const char *code = NULL, *ram_code = NULL;
     for (int i = 4; i < argc && !rc; i++) {
         const char *a = argv[i];
         int more = i + 1 < argc;
@@ -2582,6 +2582,7 @@ static int cmd_gba(int argc, char **argv) {
         if (!strcmp(a, "--bios") && more) o.bios_path = argv[++i];
         else if (!strcmp(a, "--irq-cap") && more) irq_cap = (unsigned)strtoul(argv[++i], NULL, 0);
         else if (!strcmp(a, "--code") && more) code = argv[++i];
+        else if (!strcmp(a, "--ram-profile") && more) ram_code = argv[++i];   // read when it exists, written back with what this run met
         else if (!strcmp(a, "--spec")) kcfg.no_spec = 0;
         else if (!strcmp(a, "--entry") && more) {   // an extra root; an odd address is Thumb
             if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
@@ -2612,6 +2613,7 @@ static int cmd_gba(int argc, char **argv) {
     o.irq_cap = kcfg.unbounded ? 0 : irq_cap;
     DpMachine *km = dp_machine_gba(&o);
     if (!km) { dp_movie_free(&movie); return 1; }
+    if (ram_code) dp_gba_read_ram_code(km, ram_code);
     size_t size = 0;
     const uint8_t *image = dp_gba_image(km, &size);
     DpMusicKernelSeeds mks = {0}; DpSeedSet kseeds = {0};
@@ -2626,6 +2628,7 @@ static int cmd_gba(int argc, char **argv) {
         dp_cli_report(&cli, stdout, "gba", argv[3], km, &kcfg, &kr);
         FILE *f = code ? arm_write_code(code, "gba", km->code_base, image, dp_gba_rom_size(km), -1, &kr) : NULL;
         if (f) { dp_gba_write_ram_code(km, f); fclose(f); }
+        if (ram_code) dp_gba_save_ram_code(km, ram_code);
         dp_gba_report(km, stdout);
         if (kr.reg_reads && kr.reg_writes) dp_arm_report_refs(dp_machine_gba_platform(), image, dp_gba_rom_size(km), stdout, kr.reg_reads, kr.reg_writes);
     }

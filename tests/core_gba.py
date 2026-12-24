@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """GBA kernel contract on a generated cartridge: both sides of a branch on the keypad, a call into Thumb, a routine
 copied to IWRAM (attributed to its cartridge bytes, both sides of its branch, its words in the code map) and the
-interrupt handler reached by a fork. Then the same program as a multiboot image, run from the external RAM."""
-import os, subprocess, sys, tempfile
+interrupt handler reached by a fork. Then the same program as a multiboot image, run from the external RAM.
+A snapshot restarts in another process, and the instructions met in RAM go from one run to the next."""
+import os, subprocess, sys, tempfile, zipfile
 
 tool, fixtures = sys.argv[1], sys.argv[2]
 for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot", 0x02000000, 0x20)):
@@ -31,4 +32,35 @@ for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot
         assert ram.get(0x03000000, (0, 0, 0))[1:] == ("arm", 0xe3500000), ram
         assert ram.get(0x03000010, (0, 0, 0))[1:] == ("arm", 0xe2800002), ram
         assert "$4000130" in out and "KEYINPUT" in out, out
+
+        # a snapshot carries its memory: a process with a page store of its own finds the routine in IWRAM
+        def explore(where, *options):
+            os.mkdir(os.path.join(work, where))
+            profile = os.path.join(work, where, "met.ram")
+            if where == "read": os.rename(os.path.join(work, "movie", "met.ram"), profile)
+            subprocess.run([tool, "gba", "explore", os.path.join(fixtures, name + ".gba"), "--jobs", "1", "--state-dir", os.path.join(work, where, "state"),
+                            "--random", "0", "--observe", "--no-closure", "--ram-profile", profile, *options], check=True, capture_output=True, cwd=work)
+            lines = open(profile).read().splitlines()
+            assert lines[0] == "deepeel-gba-ram-v1", lines
+            return {int(l.split()[0], 16) + base & 0xffffffff: l.split()[2:] for l in lines[1:]}
+        movie, snaps = os.path.join(work, "idle.bk2"), os.path.join(work, "snaps")
+        os.mkdir(snaps)
+        with zipfile.ZipFile(movie, "w") as z:
+            z.writestr("Header.txt", "MovieVersion BizHawk v2.0.0\nPlatform GBA\n")
+            z.writestr("Input Log.txt", "[Input]\nLogKey:#Up|Down|Left|Right|Start|Select|B|A|L|R|Power|\n" + "|...........|\n" * 24 + "[/Input]\n")
+        met = explore("movie", "--tas", movie, "--tas-emu", "BizHawk 2.8", "--no-sessions", "--no-start-attract", "--snap-every", "10", "--snap-dir", snaps, "--random-patience", "1")
+        iwram = {at: line for at, line in met.items() if at >> 24 == 3}
+        assert iwram and all(line[0] == "natural" for line in iwram.values()), met
+        state = os.path.join(snaps, "s10.state")
+        again = os.path.join(work, "again.state")
+        subprocess.run([tool, "gba", "explore", os.path.join(fixtures, name + ".gba"), "--jobs", "1", "--state-dir", os.path.join(work, "other"),
+                        "--from-state", state, "--resave", again], check=True, capture_output=True, cwd=work)
+        code = b"".join(int(iwram[at][2], 16).to_bytes(4, "little") for at in sorted(iwram))
+        one, two = open(state, "rb").read(), open(again, "rb").read()
+        assert code in one and code in two and len(one) == len(two) and one[-1024:] == two[-1024:], (len(one), len(two))
+        with open(state, "r+b") as f: f.truncate(os.path.getsize(state) - 1)
+        assert subprocess.run([tool, "gba", "explore", os.path.join(fixtures, name + ".gba"), "--jobs", "1", "--from-state", state],
+                              capture_output=True, cwd=work).returncode, "a state cut short was accepted"
+        kept = explore("read", "--no-start-attract", "--attract-frames", "0", "--max-total", "1")
+        assert iwram.items() <= kept.items(), kept
 print("ok")

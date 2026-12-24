@@ -158,15 +158,9 @@ int core_save_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     const char *dir = cfg->save_dir ? cfg->save_dir : ".";
     char fn[600];
     mkdir(dir, 0777);   /* an existing directory is fine */
-    if (m->shot_save) {
+    if (m->shot_save || m->state_write || (m->state_bytes && m->save)) {
         snprintf(fn, sizeof fn, "%s/f%llu.state", dir, (unsigned long long)f);
         core_snapshot(m, fn);
-    } else if (m->state_bytes && m->save) {
-        uint32_t n = m->state_bytes(m); uint8_t *buf = malloc(n);
-        snprintf(fn, sizeof fn, "%s/f%llu.state", dir, (unsigned long long)f);
-        FILE *o = buf ? fopen(fn, "wb") : NULL;
-        if (o) { m->save(m, buf); fwrite(buf, 1, n, o); fclose(o); }
-        free(buf);
     }
     if (m->history_dump) {   // the hardware history that led to this state
         snprintf(fn, sizeof fn, "%s/f%llu.history.tsv", dir, (unsigned long long)f);

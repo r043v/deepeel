@@ -2,6 +2,15 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Instantanés GBA et GP32 autonomes, code en RAM gardé par la campagne (0.614.2, 24 décembre 2026)
+
+- Les instantanés rapides de ces deux machines ne contenaient que des numéros de pages, valables dans le seul processus
+  qui les avait écrits. Repris par un autre, ils donnaient une mémoire vide. Ils portent maintenant leurs pages (et les
+  morceaux modifiés de la carte SMC). Les instantanés antérieurs sont à refaire.
+- `--from-state` avec un fichier illisible arrête la commande. Elle continuait depuis le démarrage.
+- GBA : `--ram-profile FICHIER` écrit les instructions exécutées en RAM et relit celles d'une passe précédente. La campagne
+  fusionne ces listes entre ses passes (`coverage.ram`) et les reporte dans la carte finale, lue par `m0recomp --coverage`.
+
 ## Campagne GBA : films trouvés, disque plein annoncé (0.614.1, 24 décembre 2026)
 
 - Le profil GBA ne déclarait pas son système TASVideos : la campagne ne rejouait aucun film, sans le dire. Elle rejoue

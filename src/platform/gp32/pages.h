@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #define DP_GP32_PAGE 1024u
 
@@ -18,6 +19,10 @@ uint32_t dp_pages_intern(DpPageStore *s, const uint8_t *page, uint64_t hash);   
 const uint8_t *dp_pages_get(const DpPageStore *s, uint32_t id);
 uint64_t dp_pages_hash(const uint8_t *page);
 uint32_t dp_pages_count(const DpPageStore *s);
+// The content of the pages `ids` names, each written once: with the ids themselves it makes a state another process can load.
+// dp_pages_read() interns them here and rewrites `ids`; it returns 0 when the file is short or an id is out of range.
+int dp_pages_write(const DpPageStore *s, const uint32_t *ids, uint32_t n, FILE *out);
+int dp_pages_read(DpPageStore *s, uint32_t *ids, uint32_t n, FILE *in);
 void dp_pages_close(DpPageStore *s);
 
 #endif

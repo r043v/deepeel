@@ -88,20 +88,22 @@ static int write_snapshot(DpMachine *m, const char *path, int portable) {
         char png[1500];
         if (snprintf(png, sizeof png, "%.*s.png", (int)n, path) < (int)sizeof png && m->shot_save(m, png))
             return 1;
-    } else if (m->state_bytes && m->save) {
-        uint32_t n = m->state_bytes(m);
-        uint8_t *b = malloc(n ? n : 1);
+    } else if (m->state_write || (m->state_bytes && m->save)) {
         char tmp[1500];
-        if (b && snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp) {
-            FILE *f = fopen(tmp, "wb");
-            if (f) {
-                m->save(m, b);
-                int ok = fwrite(b, 1, n, f) == n;
-                if (fclose(f) == 0 && ok && rename(tmp, path) == 0) { free(b); return 1; }
-                unlink(tmp);
+        FILE *f = snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp ? fopen(tmp, "wb") : NULL;
+        if (f) {
+            int ok;
+            if (m->state_write) ok = m->state_write(m, f);
+            else {
+                uint32_t n = m->state_bytes(m);
+                uint8_t *b = malloc(n ? n : 1);
+                if (b) m->save(m, b);
+                ok = b && fwrite(b, 1, n, f) == n;
+                free(b);
             }
+            if (fclose(f) == 0 && ok && rename(tmp, path) == 0) return 1;
+            unlink(tmp);
         }
-        free(b);
     }
     fprintf(stderr, "deepeel: cannot write the snapshot %s\n", path);
     return 0;
@@ -109,12 +111,13 @@ static int write_snapshot(DpMachine *m, const char *path, int portable) {
 
 void core_snapshot(DpMachine *m, const char *path) { write_snapshot(m, path, 1); }
 
-// A saved machine state (a state file or a shot) loaded into a running machine: the hands-on player jumps between snapshots with it,
-// no process to start. 1 on success.
-static int load_state_file(DpMachine *m, const char *path) {
+// A saved machine state (a state file or a shot) loaded into a running machine: --from-state, and the hands-on player that
+// jumps between snapshots with no process to start. 1 on success.
+int core_load_state(DpMachine *m, const char *path) {
     FILE *f = fopen(path, "rb"); if (!f) return 0;
     unsigned char magic[4] = { 0 }; int ok = 0;
     if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "\x89PNG", 4)) ok = m->shot_load && m->shot_load(m, path);
+    else if (m->state_read) ok = !fseek(f, 0, SEEK_SET) && m->state_read(m, f);
     else if (m->state_bytes && m->load) {
         const uint32_t n = m->state_bytes(m); uint8_t *b = malloc(n ? n : 1);
         if (b && !fseek(f, 0, SEEK_SET) && fread(b, 1, n, f) == n && fgetc(f) == EOF) { m->load(m, b); ok = 1; }
@@ -675,7 +678,7 @@ void run_path(Worker *w, Pending *p) {
                         FILE *lf = fopen(lp, "r");
                         if (lf) { if (!fgets(path, sizeof path, lf)) path[0] = 0; fclose(lf); }
                         path[strcspn(path, "\r\n")] = 0;
-                        if (path[0] && !load_state_file(m, path)) fprintf(stderr, "deepeel: cannot load %s\n", path);
+                        if (path[0] && !core_load_state(m, path)) fprintf(stderr, "deepeel: cannot load %s\n", path);
                     }
                     due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
