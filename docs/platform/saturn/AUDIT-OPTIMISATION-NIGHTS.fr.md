@@ -1109,3 +1109,7 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 - **Audit structurel refait sur le code actuel** (`gen-n8`) : 7 730 régions, 250 421 instructions SH-2, 2 558 995 instructions
   x86, soit 10,2 pour une, chemins froids compris ; aucun appel d'interpréteur dans une région. 68000 : `m68k_runtime`,
   `m68k_forms_md`, `m68k_forms_ng` et `megadrive_m68k_end_to_end` réussis.
+- **Fonds du VDP2 filtrés entre texels** en haute résolution (m0boy `040a8b4`) : les décors n'ont plus de pixels carrés et les
+  contours ne bougent pas. Coût sur NiGHTS à ×3 perdu dans la dispersion des mesures. Le nouveau test aléatoire `saturn_vdp2_gpu`
+  (tracé logiciel contre Vulkan) a fait corriger deux défauts de zoom du tracé logiciel. Détails : `VIDEO.fr.md` de m0boy.
+  Livraison refaite avec ce moteur : films Linux et Windows (wine) identiques sur 69 110 trames, rejoués avec les copies installées.
