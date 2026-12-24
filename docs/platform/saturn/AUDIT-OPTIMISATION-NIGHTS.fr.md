@@ -1092,3 +1092,6 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   identiques à la référence sur 69 110 trames. Linux, HLE : 1 162,18 G instructions hôte, 463,61 G cycles (machine partagée avec
   une fenêtre du jeu). Installés en forme `pack` dans `nights/jouer` et `nights/jouer-windows`, qualité max par défaut ;
   versions précédentes dans `ancien/`. La fenêtre Windows et un vrai Windows restent à essayer.
+- **Livraison refaite** le même jour (moteur `e1914fd` : VDP1 dessiné depuis la forme du dessus, masque japonais du HLE) :
+  films Linux et Windows (wine) identiques à `n9c0-hle.tick` sur 69 110 trames, 1 162,19 G instructions hôte. Installée aux
+  mêmes endroits ; les précédentes sont dans `ancien/`.
