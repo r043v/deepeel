@@ -1365,6 +1365,10 @@ ils pilotent le bloc CD par ses **vraies commandes** et rendent les mêmes répo
   démarrage : attendre décalerait son film.
   `SATURN_CLOCK_WAIT=1` fait attendre les trois trames (interruptions masquées, écran éteint, second processeur arrêté), pour
   un programme qui en dépendrait ; test `saturn_hle`.
+  Défaut de la première version (`cef5e10`), corrigé aussitôt : dans le code recompilé, un service qui attend ne rendait pas
+  la main (`port_interp`) ; les trois trames passaient d'un bloc et la relecture s'arrêtait à la trame 11. Le test `saturn_hle`
+  passe par l'interpréteur et ne le voyait pas ; vérifié sur NiGHTS recompilé (3 000 trames, image affichée), pas encore
+  par un test automatique.
 
 ### Retour au lecteur CD (`SYS_EXECDMP`), mesuré (23 décembre 2026)
 
