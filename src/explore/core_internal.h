@@ -54,6 +54,7 @@ typedef struct {
     uint32_t *site_picks, *site_gain;   // per fork site (rom index + 1): paths run / new ROM bytes they found
     int active;                // workers currently running a path
     uint64_t steps;            // global instruction count (atomic)
+    uint64_t session_steps;    // long-session instructions, outside the shared budget (atomic, progress display only)
     unsigned ckpts;            // A22/B3: movie checkpoints queued so far (atomic)
     unsigned sess_ckpts;       // B3: attract/play session checkpoints queued so far (atomic, own cap)
     uint8_t live_sig[4][256]; unsigned live_chosen;   // B3: sampled work-RAM signatures of the checkpoints the live vector seeds start from (guarded by mu)

@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Les longues sessions se voient avancer (0.614.3, 24 décembre 2026)
+
+- Les pas des sessions « attract » et des films ont leur propre budget. La ligne de progression ne les comptait pas :
+  pendant les dernières minutes, elle répétait le même nombre et la commande semblait figée (GP32, Her Knights). Elle
+  affiche maintenant `session steps` à part, et la vitesse compte les deux.
+
 ## Instantanés GBA et GP32 autonomes, code en RAM gardé par la campagne (0.614.2, 24 décembre 2026)
 
 - Les instantanés rapides de ces deux machines ne contenaient que des numéros de pages, valables dans le seul processus

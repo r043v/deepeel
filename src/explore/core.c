@@ -1405,9 +1405,9 @@ void run_path(Worker *w, Pending *p) {
         }
         steps++; slice_steps++;
         if (held) {   // A26: a held-pad session path (and its forks) spends its own budget, never the shared one
-            loc->session_steps++;
+            if (!(++loc->session_steps & 4095)) __atomic_fetch_add(&sh->session_steps, 4096, __ATOMIC_RELAXED);
             if (cfg->held_steps && ++held_n > cfg->held_steps) { loc->held_stops++; break; }
-        } else if (attract || play) loc->session_steps++;   // a long session has its own budget: it neither spends nor waits for the shared one
+        } else if (attract || play) { if (!(++loc->session_steps & 4095)) __atomic_fetch_add(&sh->session_steps, 4096, __ATOMIC_RELAXED); }   // a long session has its own budget: it neither spends nor waits for the shared one
         else if (++w->step_batch == 256) { __atomic_fetch_add(&sh->steps, 256, __ATOMIC_RELAXED); w->step_batch = 0; }
         if (cfg->hooks && cfg->hooks->after_step) cfg->hooks->after_step(cfg->hooks->user, m, pc);
         if (cond) {
