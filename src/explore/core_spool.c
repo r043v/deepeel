@@ -18,7 +18,7 @@ static int spool_level(uint32_t flags) { return flags & 1 ? (flags >> 24 ? (int)
 // Queue overflow goes to disk, never away: a record is {pc, forced, site, input} + the saved state.
 // All called with sh->mu held.  If the disk is unusable the state stays in RAM beyond queue_max.
 typedef struct { uint32_t ref, count; uint16_t page[]; } PackHead;   // then `count` pages of 4 KiB (the last page of the state may be short)
-#define PACK_PAGE 4096u
+#define PACK_PAGE DP_STATE_PAGE
 
 static uint32_t pack_diff(const uint8_t *a, const uint8_t *b, uint32_t n, uint16_t *page) {
     uint32_t count = 0;
@@ -29,7 +29,26 @@ static uint32_t pack_diff(const uint8_t *a, const uint8_t *b, uint32_t n, uint16
     return count;
 }
 
-uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed) {
+// The reference `m` was last loaded over, as an index of pack_ref; -1: none, or the machine cannot tell what it wrote.
+static int pack_near(const Shared *sh, DpMachine *m, unsigned refs, uint64_t *touched) {
+    const uint8_t *base = m && m->load_over && m->written_over ? m->written_over(m, touched) : NULL;
+    for (unsigned r = 0; base && r < refs; r++) if (sh->pack_ref[r] == base) return (int)r;
+    return -1;
+}
+
+static uint32_t pack_diff_touched(const uint8_t *a, const uint8_t *b, uint32_t n, uint16_t *page, const uint64_t *touched) {
+    const uint32_t pages = (n + PACK_PAGE - 1) / PACK_PAGE;
+    uint32_t count = 0;
+    for (uint32_t w = 0; w * 64 < pages; w++)
+        for (uint64_t left = touched[w]; left; left &= left - 1) {
+            const uint32_t p = w * 64 + (uint32_t)__builtin_ctzll(left), at = p * PACK_PAGE;
+            if (p >= pages) break;
+            if (memcmp(a + at, b + at, n - at < PACK_PAGE ? n - at : PACK_PAGE)) page[count++] = (uint16_t)p;
+        }
+    return count;
+}
+
+uint8_t *state_pack(Shared *sh, DpMachine *m, const uint8_t *full, uint32_t *packed) {
     const uint32_t n = sh->sbytes, pages = (n + PACK_PAGE - 1) / PACK_PAGE;
     *packed = 0;
     if (n >= DP_PACK_MIN && pages <= 0x10000u) {
@@ -37,7 +56,10 @@ uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed) {
         uint32_t count = UINT32_MAX, ref = 0;
         static _Thread_local unsigned last;   // the reference of this worker's previous state: its next one is a sibling
         unsigned refs = __atomic_load_n(&sh->pack_refs, __ATOMIC_ACQUIRE);
-        if (list && last < refs) { count = pack_diff(full, sh->pack_ref[last], n, best); ref = last; }
+        uint64_t touched[(0x10000u + 63) / 64];
+        const int near_ref = list ? pack_near(sh, m, refs, touched) : -1;
+        if (near_ref >= 0) { last = (unsigned)near_ref; count = pack_diff_touched(full, sh->pack_ref[last], n, best, touched); ref = last; }
+        else if (list && last < refs) { count = pack_diff(full, sh->pack_ref[last], n, best); ref = last; }
         for (unsigned r = refs; list && r-- > 0 && count > pages / 4;) {   // then the newest first
             if (r == last) continue;
             const uint32_t c = pack_diff(full, sh->pack_ref[r], n, cur);
@@ -92,6 +114,14 @@ const uint8_t *state_full(const Shared *sh, const Pending *p, uint8_t *scratch) 
     return scratch;
 }
 
+void state_load(const Shared *sh, DpMachine *m, const Pending *p, uint8_t *scratch) {
+    if (p->packed && m->load_over) {
+        const PackHead *h = (const PackHead *)p->state;
+        if (m->load_over(m, sh->pack_ref[h->ref], h->page, h->count, p->state + sizeof *h + h->count * sizeof(uint16_t))) return;
+    }
+    m->load(m, state_full(sh, p, scratch));
+}
+
 static int queue_full(const Shared *sh) {
     return (sh->cfg->queue_max && sh->qn >= sh->cfg->queue_max) || (sh->qbudget && sh->qn >= 256 && sh->qbytes >= sh->qbudget);
 }
@@ -109,7 +139,7 @@ void ram_push(Shared *sh, DpMachine *m, Pending p) {
 
     if (sh->qn == sh->qcap) { sh->qcap = sh->qcap ? sh->qcap * 2 : 64; sh->q = realloc(sh->q, sh->qcap * sizeof *sh->q); }
     if (p.state && !p.packed && sh->sbytes >= DP_PACK_MIN) {
-        uint32_t packed; uint8_t *small = state_pack(sh, p.state, &packed);
+        uint32_t packed; uint8_t *small = state_pack(sh, NULL, p.state, &packed);
         if (small && packed) { free(p.state); p.state = small; p.packed = packed; } else free(small);
     }
     if (p.state) sh->qbytes += p.packed ? p.packed : sh->sbytes;

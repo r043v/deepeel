@@ -2,6 +2,12 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn : chargement des états par différences (24 décembre 2026)
+
+Le noyau charge et tasse les états en attente en ne traitant que les pages écrites (`DpMachine.load_over`,
+`written_over`). NiGHTS, un job, 6 millions de pas : 24,3 s contre 36,1 s, sorties identiques. Les autres machines ne
+changent pas. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
+
 ## Game Boy Advance (0.612.0, 23 décembre 2026)
 
 `deepeel gba explore jeu.gba` passe par le noyau commun : `DpMachine` sur le runtime GBA de m0boy, même jeu

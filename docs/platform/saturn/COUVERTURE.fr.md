@@ -37,11 +37,25 @@ Avant, la file était épuisée en 16 s : l'outil s'arrêtait en croyant avoir f
   pour 1,2 ms de copie.
 - File d'attente (`state_pack`) : un état d'au moins 1 Mio attend sous forme de pages qui diffèrent d'un des huit
   états de référence. La file est bornée par ses octets réels, un quart de la mémoire libre, 3 Gio au plus.
+- `DpMachine.load_over` et `written_over` (facultatifs) : un état en attente se charge par-dessus sa référence en ne
+  copiant que les pages écrites depuis le chargement précédent et celles de l'état. Le tassement suivant ne compare que
+  les pages écrites depuis. Avant : deux copies complètes par chargement, une comparaison complète par tassement.
 - Une fourche dont le site est saturé n'est plus copiée si rien ne doit la conserver.
 
 Contrôle : `DEEPEEL_SAT_FULL_COPIES=1` rend les copies complètes. À un job, 600 000 et 3 millions de pas donnent
 le même rapport et la même couverture dans les deux modes ; à 600 000 pas, l'ancien binaire aussi.
 `tests/test_dirty.c` vérifie le suivi des pages.
+
+Mesure du 24 décembre 2026 (NiGHTS, un job, une exécution par case, machine partagée). Rapport, résumé, couverture et
+carte SH-2 identiques octet pour octet dans les trois colonnes :
+
+| Pas | Avant `load_over` | Avec | Copies complètes |
+|---|---|---|---|
+| 600 000 | 5,0 s | 6,0 s | 15,9 s |
+| 3 millions | 12,0 s | 10,5 s | 24,9 s |
+| 6 millions | 36,1 s | 24,3 s | 548,5 s |
+
+À 600 000 pas il n'y a presque pas de fourche : aucun gain, l'écart n'a pas été étudié.
 
 ## Fichiers du CD
 

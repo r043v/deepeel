@@ -1099,3 +1099,10 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   au lieu de 1428 à la première scène lourde. Pas de prédiction par le nombre de points : l'horloge du GPU varie. Film Linux
   identique sur 69 110 trames. Livraison refaite avec le moteur `b18919c` (scènes lourdes, attentes du HLE) :
   films Linux et Windows (wine) identiques sur 69 110 trames, installée aux mêmes endroits.
+- **Recherche statique du recompilateur** : le disque est lu une seule fois et les fichiers sont analysés en parallèle.
+  Génération sans relevé : 1,86 s → 1,20 s ; avec tous les relevés : 4,17 s → 2,75 s. Code généré identique octet pour octet.
+- **Défaut corrigé** : `m0recomp` sans aucun relevé ne produisait aucun code Saturn recompilé. Il en trouve maintenant 3 243 régions
+  (221 591 instructions) sur NiGHTS. Ce binaire joue 10 000 trames du film avec les mêmes images aux trames 7 300 et 9 500 ;
+  des compteurs internes diffèrent un peu, et il relève 1 055 lignes que la recherche n'avait pas trouvées.
+  Test : `saturn_unseen_disc`.
+- **Explorateur deepeel** : 6 millions de pas en 24,3 s au lieu de 36,1 s, sorties identiques. Voir `COUVERTURE.fr.md`.

@@ -1007,6 +1007,7 @@ cleanup:
     }
     if (sh.spool_fd >= 0) close(sh.spool_fd);
     if (sh.def_fd1) close(sh.def_fd1 - 1);
+    if (m->load_over) m->load_over(m, NULL, NULL, 0, NULL);   // the references go away; the other workers' machines are closed
     for (unsigned r = 0; r < sh.pack_refs; r++) free(sh.pack_ref[r]);
     if (sh.scout_n) fprintf(stderr, "deepeel: --scouts: %u state(s) of the recompiled game, %u start(s) made, %u left\n", sh.scout_n, sh.scout_loaded, sh.scout_left);
     for (unsigned i = 0; i < sh.scout_n; i++) free(sh.scouts[i]);

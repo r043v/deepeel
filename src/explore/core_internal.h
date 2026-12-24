@@ -102,8 +102,10 @@ extern __thread int g_lean_drop;   // watch, single worker, movie main replay: n
 
 // the spill/defer queue and the frontier files (core_spool.c); all called with sh->mu held unless noted
 void ram_push(Shared *sh, DpMachine *m, Pending p);
+// state_pack: `m` is the machine `full` was just taken from (NULL: any other state); it may know which pages to compare.
 // Large states (DP_PACK_MIN and more) wait in the queue as the pages that differ from one of a few reference states.
-uint8_t *state_pack(Shared *sh, const uint8_t *full, uint32_t *packed);   // a new block for Pending.state (a plain copy with *packed 0 when packing does not pay), NULL without memory; takes no lock of the queue
+uint8_t *state_pack(Shared *sh, DpMachine *m, const uint8_t *full, uint32_t *packed);   // a new block for Pending.state (a plain copy with *packed 0 when packing does not pay), NULL without memory; takes no lock of the queue
+void state_load(const Shared *sh, DpMachine *m, const Pending *p, uint8_t *scratch);   // puts m in the state of p, copying only what differs when the machine can tell
 const uint8_t *state_full(const Shared *sh, const Pending *p, uint8_t *scratch);   // the whole state of p, rebuilt in scratch (sbytes long) when packed
 int defer_keeps(const Shared *sh);   // whether defer_state records anything in this run
 int queue_push(Shared *sh, DpMachine *m, Pending p);

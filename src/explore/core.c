@@ -296,7 +296,7 @@ void run_path(Worker *w, Pending *p) {
         if (!file || !m->scout_load(m, file)) { fprintf(stderr, "deepeel: --scouts: %s is not a state of this game and machine\n", file ? file : "?"); return; }
         p->pc = m->pc(m);
         __atomic_fetch_add(&sh->scout_loaded, 1, __ATOMIC_RELAXED);
-    } else m->load(m, state_full(sh, p, w->loadscratch));
+    } else state_load(sh, m, p, w->loadscratch);
     free(p->state);
     if (!cfg->unbounded && p->seed && covered(loc, m, p->pc)) return;   // bounded pointer seed policy
     if (p->forced) m->set_pc(m, p->pc);
@@ -1231,7 +1231,7 @@ void run_path(Worker *w, Pending *p) {
                 }
                 uint32_t packed = 0;
                 if (sh->sbytes >= DP_PACK_MIN) {   // outside the lock: comparing megabytes there stops every worker
-                    uint8_t *small = state_pack(sh, snap, &packed);
+                    uint8_t *small = state_pack(sh, m, snap, &packed);
                     if (small && packed) { free(snap); snap = small; } else { free(small); packed = 0; }
                 }
                 pthread_mutex_lock(&sh->mu);
@@ -1466,7 +1466,7 @@ void run_path(Worker *w, Pending *p) {
                 if (pre_kept && cfg->fork_site_cap && *cnt >= cfg->fork_site_cap && !defer_keeps(sh)) pre = NULL;   // saturated and recorded nowhere: no copy
                 else if (pre_kept) {   // the fork is retained: only now is its state copied, outside the lock
                     pthread_mutex_unlock(&sh->mu);
-                    pre = state_pack(sh, pre, &pre_packed); pre_kept = 0;
+                    pre = state_pack(sh, m, pre, &pre_packed); pre_kept = 0;
                     if (!pre) { loc->pending_dropped++; continue; }
                     pthread_mutex_lock(&sh->mu);
                     cnt = site_count(&sh->sites, (sk_ >= 0 ? (uint32_t)sk_ + 1u : (pc | 0x80000000u)) ^ ((uint32_t)cur_epoch * 0x9E3779B1u));   // the table may have moved

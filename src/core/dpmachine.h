@@ -389,6 +389,14 @@ struct DpMachine {
     // state.  keep() answers NULL when the host cannot do it: use save and load.
     const uint8_t *(*keep)(struct DpMachine *, unsigned slot);
     void (*rewind)(struct DpMachine *, unsigned slot);
+    // Optional, for machines with a large state.  load_over(): same result as load() of `base` (a whole saved state, which
+    // stays valid and unchanged) with `count` of its pages of DP_STATE_PAGE bytes replaced by those at `data`; from one
+    // call to the next on the same base, only what was written is copied.  Returns 0 when the machine cannot (nothing
+    // done: use load); base NULL: forget the base.  written_over(): that base (NULL: none), and in the bit map `pages`
+    // every page of a saved state that may differ from it, for any state the machine went through since load_over().
+    int (*load_over)(struct DpMachine *, const uint8_t *base, const uint16_t *pages, uint32_t count, const uint8_t *data);
+    const uint8_t *(*written_over)(struct DpMachine *, uint64_t *pages);
+#define DP_STATE_PAGE 4096u
     // optional: portable snapshots, a PNG of the screen carrying the whole machine.  When present, snapshot files are
     // written in that form and --from-state accepts them.  Both return 1 on success; a failed load changes nothing.
     int (*shot_save)(struct DpMachine *, const char *path);
@@ -528,7 +536,7 @@ static inline uint8_t *dp_mach_snapshot(DpMachine *m) {
     if (t) m->save(m, t);
     return t;
 }
-enum { DP_KEEP_WINDOW, DP_KEEP_FORK, DP_KEEP_CURRENT, DP_KEEP_SLOTS };   // the solver's window, the state before a conditional, a probe's return
+enum { DP_KEEP_WINDOW, DP_KEEP_FORK, DP_KEEP_CURRENT, DP_KEEP_BASE, DP_KEEP_SLOTS };   // the solver's window, the state before a conditional, a probe's return, the state load_over started from
 static inline const uint8_t *dp_mach_keep(DpMachine *m, unsigned slot) { return m->keep && m->rewind ? m->keep(m, slot) : NULL; }
 static inline void dp_mach_snapshot_restore(DpMachine *m, uint8_t *t) { m->load(m, t); free(t); }
 // hash of the saved image through a per-machine image hasher (NULL on allocation failure -> 0)

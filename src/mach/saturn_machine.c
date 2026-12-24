@@ -236,14 +236,19 @@ static void keep_copy(DpSaturn *s, struct SatKeep *k, int rewind)
     if (rewind) keep_collect(s, (unsigned)(k - s->kept));
 }
 
-static const uint8_t *keep(DpMachine *m, unsigned slot)
+static int keep_ready(DpSaturn *s)
 {
-    DpSaturn *s = m->impl;
     if (!s->dirty_tried) {
         s->dirty_tried = 1;
         if (!getenv("DEEPEEL_SAT_FULL_COPIES")) s->dirty = dp_dirty_open(s, sizeof *s);
     }
-    if (!s->dirty) return NULL;
+    return s->dirty != NULL;
+}
+
+static const uint8_t *keep(DpMachine *m, unsigned slot)
+{
+    DpSaturn *s = m->impl;
+    if (!keep_ready(s)) return NULL;
     struct SatKeep *k = &s->kept[slot];
     if (!k->data) {
         uint8_t *data = malloc(bytes(m));
@@ -268,6 +273,70 @@ static void rewind_to(DpMachine *m, unsigned slot)
     keep_copy(s, &s->kept[slot], 1);
     DP_SAT_RESYNC(&s->runtime);
     s->alternate = 0;
+}
+
+// Part [at, at + len) of a saved state, from `from`, into the machine.
+static void put_state(DpSaturn *s, size_t at, const uint8_t *from, size_t len)
+{
+    const size_t hw = hardware_bytes(s);
+    const struct { uint8_t *live; size_t size; } parts[] = {
+        { NULL, sizeof state_tag }, { (uint8_t *)&s->runtime.state, hw },
+        { (uint8_t *)&s->source_hash, sizeof s->source_hash }, { (uint8_t *)s->source, sizeof s->source },
+    };
+    size_t start = 0;
+    for (unsigned i = 0; i < sizeof parts / sizeof *parts; start += parts[i++].size) {
+        const size_t a = at > start ? at : start, end = start + parts[i].size, b = at + len < end ? at + len : end;
+        if (parts[i].live && a < b) memcpy(parts[i].live + (a - start), from + (a - at), b - a);
+    }
+}
+
+// DpMachine.load_over: `base` is borrowed as a snapshot of the machine; going back to it copies the pages written since.
+static int load_over(DpMachine *m, const uint8_t *base, const uint16_t *pages, uint32_t count, const uint8_t *data)
+{
+    DpSaturn *s = m->impl;
+    struct SatKeep *k = &s->kept[DP_KEEP_BASE];
+    if (!base) { k->data = NULL; return 1; }
+    if (!keep_ready(s) || memcmp(base, state_tag, sizeof state_tag)) return 0;
+    if (!k->stale && !(k->stale = malloc(KEEP_WORDS * sizeof *k->stale))) return 0;
+    if (k->data != base) {
+        memset(k->stale, 0xff, KEEP_WORDS * sizeof *k->stale);
+        k->data = (uint8_t *)base;   // only read: nothing takes a snapshot in this slot
+    }
+    rewind_to(m, DP_KEEP_BASE);
+    const size_t total = bytes(m);
+    for (uint32_t i = 0; i < count; i++, data += DP_STATE_PAGE) {
+        const size_t at = (size_t)pages[i] * DP_STATE_PAGE;
+        put_state(s, at, data, total - at < DP_STATE_PAGE ? total - at : DP_STATE_PAGE);
+    }
+    DP_SAT_RESYNC(&s->runtime);
+    return 1;
+}
+
+static void mark_pages(uint64_t *pages, size_t from, size_t to)
+{
+    for (size_t p = from / DP_STATE_PAGE; from < to && p <= (to - 1) / DP_STATE_PAGE; p++) pages[p / 64] |= 1ull << (p % 64);
+}
+
+static const uint8_t *written_over(DpMachine *m, uint64_t *pages)
+{
+    DpSaturn *s = m->impl;
+    const struct SatKeep *k = &s->kept[DP_KEEP_BASE];
+    if (!k->data || !s->dirty) return NULL;
+    sync_vdp1(s);
+    keep_collect(s, DP_KEEP_SLOTS);
+    const size_t hw = hardware_bytes(s), state = (size_t)((uint8_t *)&s->runtime.state - (uint8_t *)s), source = (size_t)((uint8_t *)s->source - (uint8_t *)s);
+    const size_t hash = sizeof state_tag + hw, saved = hash + sizeof s->source_hash;
+    memset(pages, 0, (bytes(m) / DP_STATE_PAGE + 64) / 64 * sizeof *pages);
+    mark_pages(pages, hash, saved);   // not followed: always compared
+    for (size_t w = 0; w < KEEP_WORDS; w++)
+        for (uint64_t left = k->stale[w]; left; left &= left - 1) {
+            const size_t at = (w * 64 + (size_t)__builtin_ctzll(left)) * DP_DIRTY_PAGE, end = at + DP_DIRTY_PAGE;
+            const size_t a = at > state ? at : state, b = end < state + hw ? end : state + hw;
+            if (a < b) mark_pages(pages, sizeof state_tag + a - state, sizeof state_tag + b - state);
+            const size_t c = at > source ? at : source, d = end < source + sizeof s->source ? end : source + sizeof s->source;
+            if (c < d) mark_pages(pages, saved + c - source, saved + d - source);
+        }
+    return k->data;
 }
 
 uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known)
@@ -1918,6 +1987,7 @@ static void close_machine(DpMachine *m)
 #endif
     dp_dm_free(m->dmap);
     dp_dirty_close(s->dirty);
+    s->kept[DP_KEEP_BASE].data = NULL;   // borrowed
     for (unsigned k = 0; k < DP_KEEP_SLOTS; k++) { free(s->kept[k].data); free(s->kept[k].stale); }
     free(s->sites);
     free(s->dm);
@@ -2110,7 +2180,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .ram_size = RAM_SIZE, .ram_view_len = RAM_SIZE, .ram_view = ram_view,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_source = source_get,
         .ram_source_set = source_set, .data_dest = data_dest,
-        .state_bytes = bytes, .save = save, .load = load, .scout_load = scout_load, .keep = keep, .rewind = rewind_to, .rom_index = rom_index,
+        .state_bytes = bytes, .save = save, .load = load, .scout_load = scout_load, .keep = keep, .rewind = rewind_to, .load_over = load_over, .written_over = written_over, .rom_index = rom_index,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,
