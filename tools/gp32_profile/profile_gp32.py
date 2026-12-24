@@ -62,8 +62,6 @@ def main():
     for key in ("bios", "card", "state", "inputs", "output"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--end", type=int, default=2450)
-    parser.add_argument("--local-alu", action="store_true",
-                        help="enable experimental local ALU sequences in both AOT builds")
     parser.add_argument("--m0boy", type=Path, default=HERE.parents[2] / "m0boy")
     args = parser.parse_args()
     root = args.output.resolve()
@@ -102,7 +100,7 @@ def main():
         (work / "counts").write_text(result.stdout)
         (work / "stderr").write_text(result.stderr)
         if mode == "reference":
-            run(work / "emit", *(["--local-alu"] if args.local_alu else []))
+            run(work / "emit")
         else:
             boundaries = compare_vblanks(ref / "vblanks", work / "vblanks", args.end)
             for name in ("regs", "cpsr", "sdram", "pixels"):
@@ -110,7 +108,6 @@ def main():
                     raise ValueError(f"{mode} diverged on {name}")
     report = summarize(**logs, perf=(root / "native/stderr").read_text())
     report += f"verified_vblanks={boundaries} first={args.end - boundaries + 1} last={args.end}\n"
-    report += f"local_alu={int(args.local_alu)}\n"
     (root / "report.txt").write_text(report)
     print(report, end="")
 

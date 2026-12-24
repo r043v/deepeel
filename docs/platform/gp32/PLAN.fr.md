@@ -49,9 +49,10 @@ et l’absence de pas sautés. Voir les [preuves](ARMv4T.fr.md#jalon-39--profil-
 5. [ ] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
    locales, drapeaux calculés seulement s'ils sont lus, sauts internes en `goto`, contrôle du budget après
    chaque instruction. Le découpage s’inspire de `saturn_emit_port`.
-   Le jalon 43 (option `--local-alu`, +3,30 % d’instructions hôte sur Pinball Dreams) garde les résultats locaux sur les suites ALU ARM inconditionnelles et
-   sur ADD, SUB, MOV et CMP Thumb. Le calcul des bits NZCV inutilisés dépend encore
-   de l’optimisation du compilateur hôte.
+   Le jalon 45 garde les résultats en variables locales sur les suites d'opérations entre registres, branchement
+   direct final compris, dans une ligne du cache d'instructions : 123,13 instructions hôte par pas sur Pinball Dreams,
+   contre 246,30 au jalon 44. Restent hors des suites : les accès mémoire, et les bits NZCV inutilisés, dont
+   l'élimination dépend du compilateur hôte.
 6. [x] Accès RAM directs quand la traduction est connue, chemin complet sinon. Les fautes, les
    IRQ et le code modifié doivent garder un repli exact vers le cœur commun.
 7. [x] Journal des adresses exécutées hors du C, réinjectable à la génération suivante.
@@ -86,7 +87,8 @@ console. Suite 240p (multiboot) : écrans parcourus sans défaut visible, son et
 ### D. GP32 : jouable sur la console
 
 1. [ ] Mesures sur hôte de A, puis binaire AKA. Tout ce qui n'a tourné que sur hôte le dit.
-2. [ ] Pas de division obligatoire dans le code destiné aux cibles sans division matérielle.
+2. [x] Pas de division obligatoire dans le code destiné aux cibles sans division matérielle (`M0_GP32_DIVIDE=0`,
+   mêmes états et même coût sur hôte, jalon 45).
 3. [ ] Un deuxième jeu que Pinball Dreams, pour ne pas régler le moteur sur un seul programme.
 
 A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3 et B.5.

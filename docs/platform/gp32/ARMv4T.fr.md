@@ -1159,3 +1159,23 @@ parcours de Pinball Dreams (trames 1600 à 2450, hôte PC, `tools/gp32_profile/p
 | Jalon 44 | 246,3002 | 0,0816 % |
 
 Les 850 VBlank comparés sont identiques. Rien n'a été mesuré sur console. A.5 reste ouvert.
+
+## Jalon 45 — suites sous un seul contrôle
+
+Même parcours et même lanceur qu'au jalon 44. Chaque ligne reprend la précédente.
+
+| Étape (commit m0boy) | Hôte par pas |
+|---|---:|
+| Jalon 44 | 246,30 |
+| Registres lus sans rattraper tous les périphériques, deux compteurs par instruction (`d69475a`) | 174,77 |
+| Ligne d'instructions gardée après une écriture, lectures non cachées sans nouvelle traduction (`1c6ccba`) | 149,22 |
+| Suites d'opérations sur registres, branchement direct final compris | 123,13 |
+
+Une suite tient dans une ligne de 32 octets du cache d'instructions. Rien n'y peut lever un signal ni changer la
+ligne : un seul contrôle (ligne, mots, budget) vaut pour toutes ses instructions. S'il échoue, chacune repasse par son
+propre pas. L'option `--local-alu` du jalon 43 est retirée ; les versions `--hot` et `--compact` gardent une seule
+copie de chaque instruction.
+
+À chaque étape, les 850 VBlank comparés, la SDRAM, les pixels et les registres finaux sont identiques, et le code
+hors C spécialisé reste à 0,0816 %. Avant les suites, la variante sans division (`-DM0_GP32_DIVIDE=0`) coûtait
+149,2250 contre 149,2227, avec les mêmes états. Ces nombres viennent d'un PC : rien n'a été mesuré sur console.
