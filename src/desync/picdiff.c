@@ -9,8 +9,8 @@
 
 static uint8_t *picture(const char *path, uint32_t frame, const char *block, size_t bytes) {
     DsyReader r; DsyRec rec; memset(&r, 0, sizeof r); const char *const want[] = { block };
-    r.want = want; r.nwant = 1;
     if (!dsy_open(&r, path, 0)) return NULL;
+    r.want = want; r.nwant = 1;   // opening clears the reader
     uint8_t *out = NULL;
     if (dsy_goto(&r, frame) && dsy_next(&r, &rec) == 1) {
         const DsyBlk *b = dsy_find(&rec, block);

@@ -69,8 +69,8 @@ static int load_dsy(const char *path, Strip *s, const Opt *o) {
     DsyReader r; memset(&r, 0, sizeof r); DsyRec rec; const size_t n = (size_t)o->bw * o->bh; int got = 1, ok = 1;
     const char *const want[] = { o->block };
     if (!n) { fputs("desync screens: a capture needs --picture BLOCK:WxH\n", stderr); return 0; }
-    r.want = want; r.nwant = 1; r.in_progress = o->live;
     if (!dsy_open(&r, path, 0)) return 0;
+    r.want = want; r.nwant = 1; r.in_progress = o->live;   // opening clears the reader
     uint8_t *rgb = malloc(n * 3);
     while (rgb && ok && s->n < o->limit && (got = dsy_next(&r, &rec)) == 1) {
         const DsyBlk *b = dsy_find(&rec, o->block);
