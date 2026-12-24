@@ -1120,3 +1120,7 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
     (machine partagée). État identique et image finale identique à l'octet.
   - *60 images par seconde* : `SATURN_SMOOTH`, actif en qualité max, montre une image intermédiaire ; la logique du jeu reste à 30.
     En 1920 × 1080, 3 000 trames : 87 images/s avec, 78 sans, à des facteurs d'agrandissement différents (×3 et ×4 à la fin).
+- **Qui dessine le VDP1** (contrôlé par `perf`, fenêtre 1920 × 1080, qualité max) : `v1_row_run`, le tracé des pixels par le
+  processeur, est absent du profil ; tout passe par Vulkan. Il reste au processeur la lecture de la liste et le calcul du
+  temps (`v1_command`, 4,2 %). À la taille d'origine, le processeur sur son second thread reste le défaut : 6 000 trames en
+  15,5 / 15,4 / 16,1 s contre 16,3 / 18,1 / 17,0 s par Vulkan (Radeon intégrée ; `DEEPEEL_SATURN_VDP1_VULKAN=1` pour l'imposer).
