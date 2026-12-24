@@ -2,6 +2,13 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Les capteurs GBA d'un film BizHawk ne sont plus des touches (0.614.6, 24 décembre 2026)
+
+- La première ligne d'entrée d'un `.bk2` décide des colonnes analogiques : un nombre suivi d'une virgule en est une, quel
+  que soit son nom. Les colonnes d'inclinaison et de lumière de la GBA passaient pour des boutons : la fenêtre
+  comparative tenait les mêmes touches du début à la fin, des deux côtés, et le jeu restait sur le titre.
+- Un film d'au moins 600 trames dont les touches ne changent jamais est refusé (« unknown column layout »).
+
 ## Films GBA de BizHawk 2 : Minish Cap rejoué en entier (0.614.5, 24 décembre 2026)
 
 - Le film 6214M se rejoue du démarrage à la fin du jeu, 286 443 trames, sans décalage avec le mGBA de BizHawk 2.9.1. Le

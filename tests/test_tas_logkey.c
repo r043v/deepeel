@@ -96,8 +96,31 @@ static int check_gba_vbm(void) {
     return bad;
 }
 
+// BizHawk 2 writes the GBA sensors as numbers ended by commas, ahead of the buttons.
+static int check_gba_sensors(void) {
+    const char *path = "test_tas_sensors.txt";
+    char err[256] = "";
+    FILE *f = fopen(path, "w");
+    if (!f) return 1;
+    fprintf(f, "[Input]\nLogKey:#Tilt X|Tilt Y|Tilt Z|Light Sensor|Up|Down|Left|Right|Start|Select|B|A|L|R|Power|\n");
+    for (int i = 0; i < 600; i++) fprintf(f, "|    0,    0,    0,  100,...........|\n");
+    fprintf(f, "|    0,  -12,    0,  100,U...S..A.R.|\n[/Input]\n");
+    fclose(f);
+    DpMovie movie;
+    int bad = !dp_movie_load("gba", path, &movie, err, sizeof err);
+    if (bad) printf("sensors: %s\n", err);
+    else {
+        bad = movie.frames != 601 || movie.masks[0] || movie.masks[599] ||
+              movie.masks[600] != (DP_IN_UP | DP_IN_START | DP_IN_B1 | DP_IN_X);
+        if (bad) printf("sensors: first %x last %x\n", movie.masks[0], movie.masks[movie.frames - 1]);
+        dp_movie_free(&movie);
+    }
+    remove(path);
+    return bad;
+}
+
 int main(void) {
-    int bad = check_vbm() | check_gba_vbm();
+    int bad = check_vbm() | check_gba_sensors() | check_gba_vbm();
     bad |= check("#Up|Down|Left|Right|Start|Select|B|A|Power|", "plain");
     bad |= check("#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|P1 Power|", "prefixed");
     return bad;

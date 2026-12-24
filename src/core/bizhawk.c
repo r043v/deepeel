@@ -60,6 +60,31 @@ static int parse_logkey(DpBzMovie *m, char *line, unsigned *cap) {
     return 1;
 }
 
+/* The log tells its analog columns apart whatever their names ("Tilt X", "Light Sensor"): each is a
+ * number ended by a comma. The first input line settles every column, then the slots are numbered. */
+static int number_cell(const char *q, const char *end) {
+    while (q < end && *q == ' ') q++;
+    if (q < end && (*q == '-' || *q == '+')) q++;
+    const char *digits = q;
+    while (q < end && isdigit((unsigned char)*q)) q++;
+    return q > digits && q < end && *q == ',';
+}
+
+static void settle_columns(DpBzMovie *m, const char *line, size_t len) {
+    const char *q = line + 1, *end = line + len;
+    m->naxes = m->nbuttons = 0;
+    for (unsigned ki = 0; ki < m->nkeys; ki++) {
+        DpBzKey *k = &m->keys[ki];
+        while (q < end && *q == '|') q++;
+        if (number_cell(q, end)) k->axis = 1;
+        if (k->axis) {
+            while (q < end && *q != ',' && *q != '|') q++;
+            if (q < end && *q == ',') q++;
+        } else if (q < end) q++;
+        k->slot = (uint16_t)(k->axis ? m->naxes++ : m->nbuttons++);
+    }
+}
+
 static int push_frame(DpBzMovie *m, uint32_t *cap, const uint64_t *bits, const int16_t *axes) {
     if (m->nframes == *cap) {
         uint32_t nc = *cap ? *cap * 2 : 4096;
@@ -98,14 +123,17 @@ static int parse_log(DpBzMovie *m, const char *p, size_t n, char *err, size_t er
             int ok = parse_logkey(m, copy, &cap);
             free(copy);
             if (!ok) goto oom;
-            m->words = (m->nbuttons + 63) / 64 ? (m->nbuttons + 63) / 64 : 1;
-            bits = calloc(m->words, sizeof *bits);
-            axes = calloc(m->naxes ? m->naxes : 1, sizeof *axes);
-            if (!bits || !axes) goto oom;
             have_key = 1;
             continue;
         }
         if (!len || line[0] != '|' || !have_key) continue;
+        if (!bits) {
+            settle_columns(m, line, len);
+            m->words = (m->nbuttons + 63) / 64 ? (m->nbuttons + 63) / 64 : 1;
+            bits = calloc(m->words, sizeof *bits);
+            axes = calloc(m->naxes ? m->naxes : 1, sizeof *axes);
+            if (!bits || !axes) goto oom;
+        }
         memset(bits, 0, m->words * sizeof *bits);
         memset(axes, 0, (m->naxes ? m->naxes : 1) * sizeof *axes);
         unsigned ki = 0;

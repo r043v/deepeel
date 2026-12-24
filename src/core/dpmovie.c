@@ -428,6 +428,14 @@ static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path,
             for (unsigned i = 0; i < npad; i++) if (dp_bz_held(&bz, f, key[i])) m |= pad[i].bit;
             out->masks[f] = m;
         }
+        // Nobody holds the same buttons from the first frame to the last: the columns were misread.
+        uint32_t same = 0;
+        while (same < out->frames && out->masks[same] == out->masks[0]) same++;
+        if (out->frames >= 600 && out->masks[0] && same == out->frames) {
+            if (err && errsz) snprintf(err, errsz, "the same buttons are held on all %u frames: unknown column layout", same);
+            free(out->masks); memset(out, 0, sizeof *out);
+            ok = 0;
+        }
     }
     dp_bz_free(&bz);
     free(d);
