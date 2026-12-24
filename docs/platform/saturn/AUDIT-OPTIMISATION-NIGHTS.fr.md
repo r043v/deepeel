@@ -1097,4 +1097,5 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   mêmes endroits ; les précédentes sont dans `ancien/`.
 - **Scènes lourdes** : le facteur automatique décide en 2 trames au-delà de 180 % (4 trames avant) : baisse à la trame 1426
   au lieu de 1428 à la première scène lourde. Pas de prédiction par le nombre de points : l'horloge du GPU varie. Film Linux
-  identique sur 69 110 trames. Pas encore dans la livraison installée (`e1914fd`).
+  identique sur 69 110 trames. Livraison refaite avec le moteur `b18919c` (scènes lourdes, attentes du HLE) :
+  films Linux et Windows (wine) identiques sur 69 110 trames, installée aux mêmes endroits.
