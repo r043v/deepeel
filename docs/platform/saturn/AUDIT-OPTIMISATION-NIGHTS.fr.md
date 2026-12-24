@@ -1124,6 +1124,7 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   processeur, est absent du profil ; tout passe par Vulkan. Il reste au processeur la lecture de la liste et le calcul du
   temps (`v1_command`, 4,2 %). À la taille d'origine, le processeur sur son second thread reste le défaut : 6 000 trames en
   15,5 / 15,4 / 16,1 s contre 16,3 / 18,1 / 17,0 s par Vulkan (Radeon intégrée ; `DEEPEEL_SATURN_VDP1_VULKAN=1` pour l'imposer).
+  Remesuré le 2026-12-24 : égalité, le GPU est devenu le défaut (dernière section).
 
 ## Lectures du BIOS que le HLE ne connaît pas (2026-12-24)
 
@@ -1168,3 +1169,17 @@ m0boy `af4655a`. Mesures sur les 20 000 premières trames du film, instructions 
   contre 35,2 / 34,9 s (environ 86 images/s). L'émulation prend 1,7-1,8 ms par trame, l'affichage 9,2-9,4 ms, et le facteur
   d'agrandissement monte tant que la carte graphique a de la marge. Mesure sous Xvfb, où l'image est recopiée par le processeur.
 - Versions précédentes gardées dans `ancien/` (`040a8b4`).
+
+## Temps d'affichage et VDP1 en Vulkan par défaut (m0boy `3ff27a4`, 2026-12-24)
+
+- **Le temps d'affichage en qualité max est surtout de l'attente du GPU**, voulue : le facteur d'agrandissement monte tant qu'il
+  reste de la marge. 3 000 trames en 1920 × 1080 : 34,9 s en automatique, 16,4 s avec `SATURN_SCALE=3` (183 images/s), 10,0 s avec
+  `SATURN_SCALE=1` (299 images/s).
+- **`pump` (lecture des évènements) n'est pas à optimiser.** Son coût suit la taille de la fenêtre : 0,01 ms par trame en 320 × 240,
+  0,02 en 960 × 540, 0,57 en 1920 × 1080. Il vient très probablement de l'image recopiée par la connexion X du banc (Xvfb) ;
+  non mesuré sur un vrai écran.
+- **VDP1 par le GPU, défaut à la taille d'origine** (il l'était déjà en image agrandie), sauf si Vulkan est lui-même calculé par le
+  processeur. 9 000 trames, trois passages alternés : 14,3 / 14,2 / 18,5 s contre 15,1 / 13,4 / 18,9 s par le processeur, donc
+  égalité au bruit près ; cela remplace la mesure de la veille, favorable au processeur. 28 images relevées de la trame 600 à la
+  trame 8 700 : identiques. `DEEPEEL_SATURN_VDP1_VULKAN=0` revient au processeur.
+- Les binaires livrés (`af4655a`) gardent l'ancien défaut ; en qualité max ils utilisent déjà le GPU.
