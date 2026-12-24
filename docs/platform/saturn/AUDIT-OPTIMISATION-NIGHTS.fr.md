@@ -1095,3 +1095,6 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
 - **Livraison refaite** le même jour (moteur `e1914fd` : VDP1 dessiné depuis la forme du dessus, masque japonais du HLE) :
   films Linux et Windows (wine) identiques à `n9c0-hle.tick` sur 69 110 trames, 1 162,19 G instructions hôte. Installée aux
   mêmes endroits ; les précédentes sont dans `ancien/`.
+- **Scènes lourdes** : le facteur automatique décide en 2 trames au-delà de 180 % (4 trames avant) : baisse à la trame 1426
+  au lieu de 1428 à la première scène lourde. Pas de prédiction par le nombre de points : l'horloge du GPU varie. Film Linux
+  identique sur 69 110 trames. Pas encore dans la livraison installée (`e1914fd`).

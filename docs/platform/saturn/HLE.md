@@ -1363,6 +1363,8 @@ ils pilotent le bloc CD par ses **vraies commandes** et rendent les mêmes répo
 - **Changement d'horloge** (`$320`, `$328`) : le vrai BIOS dort environ trois trames jusqu'au NMI. Le HLE le fait aussitôt,
   c'est voulu. Mode, registres et écran éteint sont les mêmes ; seule la durée change. NiGHTS l'appelle une fois au
   démarrage : attendre décalerait son film.
+  `SATURN_CLOCK_WAIT=1` fait attendre les trois trames (interruptions masquées, écran éteint, second processeur arrêté), pour
+  un programme qui en dépendrait ; test `saturn_hle`.
 
 ### Retour au lecteur CD (`SYS_EXECDMP`), mesuré (23 décembre 2026)
 
