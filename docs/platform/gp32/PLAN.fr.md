@@ -46,13 +46,14 @@ et l’absence de pas sautés. Voir les [preuves](ARMv4T.fr.md#jalon-39--profil-
 3. [x] Déplacer l'émission des instructions dans `recompiler/src/cpu/armv4t/`, comme
    `recompiler/src/cpu/m68k/` : la GP32 et la GBA doivent partager cet émetteur.
 4. [x] Transferts ARM et Thumb simples et multiples, multiplications, BL.
-5. [ ] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
+5. [x] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
    locales, drapeaux calculés seulement s'ils sont lus, sauts internes en `goto`, contrôle du budget après
    chaque instruction. Le découpage s’inspire de `saturn_emit_port`.
    Le jalon 45 garde les résultats en variables locales sur les suites d'opérations entre registres, branchement
    direct final compris, dans une ligne du cache d'instructions : 123,13 instructions hôte par pas sur Pinball Dreams,
-   contre 246,30 au jalon 44. Restent hors des suites : les accès mémoire, et les bits NZCV inutilisés, dont
-   l'élimination dépend du compilateur hôte.
+   contre 246,30 au jalon 44. Sans MMU ni cache (jeux lancés en HLE), le code est lu directement en RAM : Her Knights
+   passe de 28,7 (interprété) à 84,5 millions d'instructions par seconde. Optimisation possible, non faite : étendre les suites aux accès mémoire
+   et aux bits NZCV inutilisés, dont l'élimination dépend du compilateur hôte.
 6. [x] Accès RAM directs quand la traduction est connue, chemin complet sinon. Les fautes, les
    IRQ et le code modifié doivent garder un repli exact vers le cœur commun.
 7. [x] Journal des adresses exécutées hors du C, réinjectable à la génération suivante.
@@ -71,25 +72,27 @@ attendent qu'un programme réel en dépende.
 5. [x] Hôte sans fenêtre (captures PPM, entrées rejouées), puis fenêtre dans la pile de rendu commune.
 6. [x] Sauvegardes SRAM, Flash et EEPROM.
 7. [x] Son : DMA A/B, puis les quatre canaux hérités de la Game Boy, en réutilisant l'existant.
-8. [ ] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
+8. [x] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
 
-État au 23 décembre 2026 : le point 8 reste ouvert, les délais n'ont été comparés qu'à un émulateur (mGBA), pas à une
-console. Suite 240p (multiboot) : écrans parcourus sans défaut visible, son et états identiques en natif et en interprété.
+État au 24 décembre 2026 : scores des suites publiques, aux attendus relevés sur console, et écarts restants dans
+`docs/GBA.fr.md` de m0boy. Limite connue : les films TAS essayés se désynchronisent avant la fin.
 
 ### C. GBA dans deepeel et dans m0recomp
 
 1. [x] Machine `gba` dans deepeel : registres, cartouche, fourches et sorties pour la
    recompilation, avec les techniques de [COUVERTURE.fr.md](../../COUVERTURE.fr.md).
 2. [x] Projet GBA dans m0recomp sur l'émetteur de A.3.
-3. [ ] Comparaison interprété / natif sur plusieurs jeux : état, image et son. Faite sur la suite 240p (6 857 trames)
-   et l'introduction d'une cartouche commerciale ; il manque un deuxième jeu commercial.
+3. [x] Comparaison interprété / natif sur plusieurs jeux : mêmes pas, état, images et son sur la suite 240p
+   (9 000 trames), Super Mario Advance 2 (12 000) et A Link to the Past (19 005, 0,0019 % interprété).
 
 ### D. GP32 : jouable sur la console
 
-1. [ ] Mesures sur hôte de A, puis binaire AKA. Tout ce qui n'a tourné que sur hôte le dit.
+1. [x] Mesures sur hôte de A, puis binaire AKA : construit et exécuté dans l'émulateur seulement, à 20 % de la
+   vitesse réelle. Aucun essai sur la console.
 2. [x] Pas de division obligatoire dans le code destiné aux cibles sans division matérielle (`M0_GP32_DIVIDE=0`,
    mêmes états et même coût sur hôte, jalon 45).
-3. [ ] Un deuxième jeu que Pinball Dreams, pour ne pas régler le moteur sur un seul programme.
+3. [x] Un deuxième jeu que Pinball Dreams : Her Knights (GXB), 1,2 milliard d'instructions, même état final en
+   natif et en interprété, 0,000 % interprété.
 
 A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3 et B.5.
 
