@@ -1184,3 +1184,20 @@ m0boy `af4655a`. Mesures sur les 20 000 premières trames du film, instructions 
   trame 8 700 : identiques. `DEEPEEL_SATURN_VDP1_VULKAN=0` revient au processeur.
 - Les binaires livrés (`af4655a`) gardent l'ancien défaut ; en qualité max ils utilisent déjà le GPU.
 - **`NightsSeul.exe` rejoué sous wine**, copie installée, sans disque à côté : identique à la référence sur 20 000 trames.
+
+## HLE : Saturn Bomberman et R-Type Leo (2026-12-24)
+
+Deux disques qui n'avaient pas encore pu être essayés, sans image de BIOS :
+
+| Disque | Résultat en HLE | Lectures du BIOS sans réponse |
+| --- | --- | --- |
+| Saturn Bomberman (US), 3 600 trames | film d'introduction affiché | deux |
+| R-Type Leo v30 (adaptation amateur), 3 000 trames | jusque dans une partie, avec `--cart-ram-4m` | aucune |
+
+- **R-Type Leo sans la cartouche de 4 Mo** s'arrête sur « NO G.BIN98 », en HLE comme avec le vrai BIOS : le HLE n'y est pour rien.
+- **Bomberman, `0609e47e`** : boucle d'attente qui jette la valeur lue, comme dans NiGHTS.
+- **Bomberman, `060a687e`** : recopie de quatre octets à travers un pointeur nul. Essai avec les valeurs du vrai BIOS : à
+  1 600 trames, un octet du jeu change (`061c1712`, 0 au lieu de 32), plus de la pile ; à 3 600 trames, mêmes cycles, mêmes
+  interruptions, même image. Aucun effet vu ; le HLE garde 0, et la suite du jeu n'est pas vérifiée.
+- L'image `.mdf/.mds` de Bomberman n'est pas lue directement : elle a été convertie en `.cue/.bin` (2 352 octets par secteur).
+- `SATURN_BIOS_ROM` retirée (m0boy) : une image de BIOS présente coupe les services HLE, l'option ne faisait qu'échouer.
