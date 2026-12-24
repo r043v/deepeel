@@ -223,7 +223,11 @@ static uint8_t map_class(unsigned kind)
     case SATURN_FILE_PALETTE: return DP_MAP_DATA_CRAM;
     case SATURN_FILE_TEXT: return DP_MAP_DATA_TEXT;
     case SATURN_FILE_M68K:   // code, but of the sound 68000: the SH-2 scan has nothing to find there
-    case SATURN_FILE_EFFECT: return DP_MAP_DATA_AUDIO;
+    case SATURN_FILE_EFFECT:
+#ifdef SATURN_FILES_SOUND
+    case SATURN_FILE_SOUND:
+#endif
+        return DP_MAP_DATA_AUDIO;
     case SATURN_FILE_TONE: return DP_MAP_DATA_SAMPLE;
     default: return 0;       // unknown, programs, streams (outside the window)
     }
@@ -325,6 +329,13 @@ int dp_saturn_disc_report(const DpSaturnDisc *d, const uint8_t *flags, FILE *out
         if (sum[k].files) fprintf(out, "    %-8s %5u files %10llu bytes, %10llu in the ROM space, %u files used: %llu bytes read, %llu executed\n",
                                   saturn_file_kind_name((SaturnFileKind)k), sum[k].files, (unsigned long long)sum[k].bytes, (unsigned long long)sum[k].placed,
                                   sum[k].touched, (unsigned long long)sum[k].read, (unsigned long long)sum[k].run);
+    unsigned held[SATURN_FILE_KINDS] = { 0 }, packed = 0;
+    for (unsigned i = 0; i < d->count; i++) if (d->kind[i] == SATURN_FILE_PRS) { held[d->inner[i]]++; packed++; }
+    if (packed) {
+        fprintf(out, "    the prs hold:");
+        for (unsigned k = 0; k < SATURN_FILE_KINDS; k++) if (held[k]) fprintf(out, " %s %u", saturn_file_kind_name((SaturnFileKind)k), held[k]);
+        fprintf(out, "\n");
+    }
     uint64_t missing = sum[SATURN_FILE_UNKNOWN].bytes - sum[SATURN_FILE_UNKNOWN].placed + sum[SATURN_FILE_PRS].bytes - sum[SATURN_FILE_PRS].placed;
     if (missing) fprintf(out, "    %llu bytes of data files did not fit in the ROM space (%u MB)\n", (unsigned long long)missing, DP_SATURN_DISC_WINDOW >> 20);
 #else

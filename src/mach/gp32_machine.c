@@ -449,7 +449,6 @@ static int step_one(Gp32 *g) {
         if (!s->cpu.irq && !s->cpu.fiq_line && s->cycles_per_instruction) {   // asleep until the next peripheral event
             unsigned skip = s->idle_budget / s->cycles_per_instruction;
             s->idle_budget -= skip * s->cycles_per_instruction;
-            s->pending_clocks += skip * s->cycles_per_instruction;
             s->steps += skip;
         }
     }

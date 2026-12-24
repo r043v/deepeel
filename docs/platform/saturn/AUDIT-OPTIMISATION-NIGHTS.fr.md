@@ -1124,3 +1124,16 @@ Film NiGHTS entier (69 126 trames, HLE, sans profil PGO), instructions hôte ; u
   processeur, est absent du profil ; tout passe par Vulkan. Il reste au processeur la lecture de la liste et le calcul du
   temps (`v1_command`, 4,2 %). À la taille d'origine, le processeur sur son second thread reste le défaut : 6 000 trames en
   15,5 / 15,4 / 16,1 s contre 16,3 / 18,1 / 17,0 s par Vulkan (Radeon intégrée ; `DEEPEEL_SATURN_VDP1_VULKAN=1` pour l'imposer).
+
+## Lectures du BIOS que le HLE ne connaît pas (2026-12-24)
+
+Le HLE (m0boy `8d6dfec`) compte toute lecture sous `0x80000` à une adresse qu'il ne publie pas, et nomme chaque mot de
+32 bits une seule fois (16 au plus) avec le PC et la trame ; le total est affiché à la fin. Avant, elle rendait 0 en silence.
+
+- **NiGHTS, film entier (69 110 trames)** : identique à la référence, 1 306,1 G instructions hôte (binaire sans profil PGO). Un seul
+  mot demandé, l'adresse 0 (797 568 octets lus). C'est une attente du jeu : `060c1682`-`060c1688` lit 32 fois l'adresse 0 dans
+  `r3`, puis écrase `r3` sans s'en servir. La valeur rendue est donc sans effet ; le HLE garde 0.
+- **Huit autres disques**, 200 M de pas chacun (674 à 1 613 trames) : aucune adresse inconnue, aucun arrêt. Ce sont des
+  démarrages, pas des parties complètes. R-Type et Bomberman n'ont pas été essayés (leur `.cue` n'a pas ouvert).
+
+Le compteur ne voit que les lectures. Un service publié mais incomplet n'y apparaît pas.

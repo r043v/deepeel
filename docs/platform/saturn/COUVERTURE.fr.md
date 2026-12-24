@@ -79,6 +79,7 @@ Les types sont dans `saturn_files.c` de m0boy et ne dépendent d'aucun jeu :
 | `palette` | couleurs RGB555 dont le bit fort est toujours à 1, au plus 16 Kio, par multiples de 16 couleurs |
 | `sh2` | au moins 8 sauvegardes de PR, 8 restaurations et 8 `rts` à des adresses paires. Les octets ne sont pas marqués : un tel fichier contient aussi des données |
 | `loads` | un secteur d'entrées (adresse, taille, mode), puis chaque morceau sur des secteurs entiers. Les adresses doivent être en mémoire et les tailles donner exactement celle du fichier |
+| `sound` | table de zones du pilote son Sega (genre et banque, adresse en RAM son, taille ; fin `FF`), puis les banques de sons, séquences et effets. Au moins deux zones, dont une banque, croissantes et dans les 512 Kio |
 | `part` | fichier inconnu dont les octets sont aussi un morceau d'une liste `loads` du même disque |
 
 Pour `loads` et `part`, la colonne `holds` donne la destination : `work`, `sound`, `vdp1`, `vdp2`, `color`. Chaque
@@ -92,11 +93,16 @@ Fichiers sans type, avant et après (même disque, 23 décembre 2026) :
 
 | Jeu | Fichiers | Avant | Après |
 |---|---|---|---|
-| NiGHTS | 191 | 41 « vides » | 0 (111 PRS au contenu inconnu) |
+| NiGHTS | 191 | 41 « vides » | 0 (89 PRS au contenu inconnu) |
 | Sega Rally | 211 | 189 | 26 |
 | Clockwork Knight | 74 | 39 | 4 |
 | Saturn Bomberman | 430 | 214 | 14 |
 | R-Type Leo | 10 | 9 | 7 |
+
+Le 24 décembre 2026, 22 des 111 PRS inconnus de NiGHTS (`*SND.PRS`, `*SEQ.PRS`) sont reconnus comme `sound`. Sur le
+disque entier, les octets sans type passent de 62,3 % à 41,3 % (courtes explorations de 40 à 60 s) et 21 % sont classés son. Restent
+89 PRS sans format standard reconnu : ils sont au format propre du jeu et ne sont pas devinés. Le rapport donne
+maintenant ce que contiennent les PRS (`the prs hold: unknown 89 sh2 17 sound 22`).
 
 Le recompilateur utilise aussi ces types : un morceau `sh2` d'une liste est analysé à l'adresse que donne la liste.
 
