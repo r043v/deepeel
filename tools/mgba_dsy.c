@@ -22,11 +22,15 @@ static uint32_t u16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 
 // Events: the library calls back before each instruction.
 static struct { DpEvLog *log; void *core, **memory; size_t rom_n; int (*offset)(void *); void (*registers)(void *, uint32_t *); uint64_t frame, base; uint32_t pc; GbaCalls calls; GbaExec exec; } ev;
+// BizHawk 2.9.1 gives the time since power on instead of the offset within the frame.
+static int64_t (*global_time)(void *);
+static int since_frame(void *core) { return (int)(global_time(core) - (int64_t)ev.base); }
 static void on_call(void *none, unsigned kind, uint32_t a, uint32_t b, uint32_t v) {
     (void)none;
     if (dp_evlog_wants(ev.log, kind, ev.frame)) dp_evlog_emit(ev.log, ev.frame, (uint64_t)ev.offset(ev.core), 0, kind, ev.pc, a, b, v);
 }
 static void on_instruction(uint32_t pc) {
+    if (global_time) { uint32_t r[18]; ev.registers(ev.core, r); pc += r[16] & 32 ? 2 : 4; }   // BizHawk 2.9.1 names the address before
     const uint32_t at = pc & 0x1ffffff; const uint8_t *io = ev.memory[3]; const int cart = pc >> 27 == 1 && at + 4 <= ev.rom_n;
     const uint32_t op = cart ? u32((const uint8_t *)ev.memory[7] + at) : 0;
     ev.pc = pc;
@@ -95,9 +99,10 @@ int main(int argc, char **argv) {
     SYM(int, BizGetSaveRam, (void *, uint8_t *, int))
     SYM(uint8_t, BizReadBus, (void *, uint32_t))
     SYM(void, BizSetExecCallback, (void *, void (*)(uint32_t)))
-    // Newer than BizHawk 2.9.1: without them a movie still replays, but no event can be dated.
+    // Newer than BizHawk 2.9.1: without them a movie still replays.
     void (*BizSetRumbleCallback)(void *, void (*)(int)) = (void (*)(void *, void (*)(int)))dlsym(h, "BizSetRumbleCallback");
     int (*BizGetCallbackCycleOffset)(void *) = (int (*)(void *))dlsym(h, "BizGetCallbackCycleOffset");
+    if (!BizGetCallbackCycleOffset && (global_time = (int64_t (*)(void *))dlsym(h, "BizGetGlobalTime"))) BizGetCallbackCycleOffset = since_frame;
     void *g = BizCreate(bios, rom, (int)rom_n, &ov, (uint8_t)skip);
     if (!g) { fprintf(stderr, "mgba_dsy: the library refused the cartridge\n"); return 2; }
     BizSetInputCallback(g, on_input); if (BizSetRumbleCallback) BizSetRumbleCallback(g, on_rumble);
@@ -120,8 +125,9 @@ int main(int argc, char **argv) {
         uint16_t keys = (size_t)f * 2 + 1 < pad_n ? (uint16_t)(pad[2 * f] | pad[2 * f + 1] << 8) : 0;
         int samples = 8192, cycles = 0;
         ev.frame = (uint64_t)f + 1;
+        if (global_time) ev.base = (uint64_t)global_time(g);
         uint8_t lag = BizAdvance(g, keys, px, &samples, snd, 1262304000 + f / 60, 0, 0, 0, 155, &cycles);
-        lagged += lag; ev.base += (uint64_t)cycles;
+        lagged += lag; if (!global_time) ev.base += (uint64_t)cycles;
         if (dir && every > 0 && f % every == 0) picture(dir, f, px);
         if (!out || f < first) continue;
         uint32_t r[18] = { 0 }; BizGetRegisters(g, r);
