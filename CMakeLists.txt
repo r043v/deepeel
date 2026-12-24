@@ -22,7 +22,7 @@ target_link_libraries(libdsy4 PUBLIC Threads::Threads ${ZSTD_LIB})
 
 add_library(libdesync STATIC
   src/desync/compare.c src/desync/decoder.c src/desync/hash.c src/desync/trace.c src/desync/tracecmp.c src/desync/cycle.c
-  src/desync/evdiff.c src/desync/log.c src/desync/info.c src/desync/spins.c src/desync/slips.c src/desync/explain.c src/desync/ingest.c
+  src/desync/evdiff.c src/desync/log.c src/desync/info.c src/desync/spins.c src/desync/slips.c src/desync/screens.c src/desync/costs.c src/desync/explain.c src/desync/ingest.c
   src/desync/screencmp.c src/desync/json.c src/desync/util.c)
 set_target_properties(libdesync PROPERTIES OUTPUT_NAME desync)
 target_link_libraries(libdesync PUBLIC libdsy4 m)
@@ -44,6 +44,8 @@ endforeach()
 add_executable(desync src/main.c)
 target_link_libraries(desync PRIVATE desync_cli)
 target_compile_definitions(desync PRIVATE DESYNC_VERSION="${PROJECT_VERSION}")
+add_executable(mgba_dsy tools/mgba_dsy.c)
+target_link_libraries(mgba_dsy PRIVATE libdsy4 ${CMAKE_DL_LIBS})
 add_executable(lr_dsy tools/lr_dsy.c)
 target_link_libraries(lr_dsy PRIVATE desync_libretro libdsy4)
 if(NOT SDL2_FOUND)

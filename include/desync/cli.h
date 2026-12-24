@@ -11,6 +11,7 @@ int dp_desync_timeline(int argc, char **argv);
 int dp_desync_align(int argc, char **argv);
 int dp_desync_cyclediff(int argc, char **argv);
 int dp_desync_evdiff(int argc, char **argv);
+int dp_desync_costs(int argc, char **argv);
 int dp_desync_info(int argc, char **argv);
 int dp_desync_hashdiff(int argc, char **argv);
 int dp_desync_phase(int argc, char **argv);
@@ -20,6 +21,7 @@ int dp_desync_log(int argc, char **argv);
 int dp_desync_hw(int argc, char **argv);
 int dp_desync_spins(int argc, char **argv);
 int dp_desync_slips(int argc, char **argv);
+int dp_desync_screens(int argc, char **argv);
 int dp_desync_ng_events(int argc, char **argv);
 int dp_desync_ingest(int argc, char **argv);
 #ifdef __cplusplus
