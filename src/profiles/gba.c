@@ -7,6 +7,7 @@ const DpPlatInfo dp_info_gba = {
     .cli = { "gba", "explore" },
     .exts = " .gba .agb ",
     .infer_exts = " .gba .agb ",
+    .systems = "GBA",
     .native_system = "gba",
     .movie_platforms = " GBA ",
     .map_opt = "--code", .map_ext = ".code",

@@ -2,6 +2,14 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Campagne GBA : films trouvés, disque plein annoncé (0.614.1, 24 décembre 2026)
+
+- Le profil GBA ne déclarait pas son système TASVideos : la campagne ne rejouait aucun film, sans le dire. Elle rejoue
+  maintenant ceux de la ROM, films VBA-rr compris. L'exclusion de VBA-rr devient une donnée du profil
+  (`skip_emulator`) et ne concerne plus que la Game Boy.
+- Sous 4 Gio libres sur le disque de sortie, la campagne ne lance rien. Elle l'écrit désormais dans son journal.
+- La machine GP32 suit le nouveau décompte des cycles de m0boy : ceux en attente se déduisent de `idle_budget`.
+
 ## Game Boy Advance : films TAS et images multiboot (0.614.0, 24 décembre 2026)
 
 `deepeel gba explore jeu.gba --tas FILM` lit les VBM de VBA-rr (deux octets par trame, manette 1) et les BK2 de BizHawk.

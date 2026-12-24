@@ -409,7 +409,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
               while (e && fgets(el, sizeof el, e)) if (!strncmp(el, "emulator=", 9)) { char *k = strstr(el, " kind="); if (k) *k = 0; el[strcspn(el, "\n")] = 0; snprintf((*out)[n].emu, sizeof (*out)[n].emu, "%.47s", el + 9); break; }
               if (e) { while (fgets(el, sizeof el, e)) {} pclose(e); } }
             if (!strcmp((*out)[n].emu, "unresolved")) { fprintf(stderr, "deepeel auto: %s skipped: the TASVideos API does not name its emulator\n", best); continue; }
-            if (!getenv("DEEPEEL_VBA") && !strncmp((*out)[n].emu, CAMP_SKIP_EMULATOR, strlen(CAMP_SKIP_EMULATOR))) { fprintf(stderr, "deepeel auto: %s skipped: %s movies are disabled for now (desync)\n", best, (*out)[n].emu); continue; }
+            if (!getenv("DEEPEEL_VBA") && plat->skip_emulator && !strncmp((*out)[n].emu, plat->skip_emulator, strlen(plat->skip_emulator))) { fprintf(stderr, "deepeel auto: %s skipped: %s movies are disabled for now (desync)\n", best, (*out)[n].emu); continue; }
             n++;
         }
         free(line); if (p) fclose(p);
@@ -2172,6 +2172,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 fprintf(stderr, "deepeel auto: disk %llu GiB free: %s (spool %llu MiB) stopped\n", (unsigned long long)(dfree >> 30), tk[bi].snap, (unsigned long long)(bs >> 20));
             }
         }
+        static int disk_told;
+        if (dfree <= LOCAL_MIN_FREE / 2 && dfree >= HARD_MIN_FREE && !stopping && !disk_told) {
+            fprintf(stderr, "deepeel auto: disk %llu MiB free: nothing is launched under %llu MiB; free some space or give another --out\n",
+                    (unsigned long long)(dfree >> 20), (unsigned long long)(LOCAL_MIN_FREE / 2 >> 20));
+            disk_told = 1;
+        } else if (dfree > LOCAL_MIN_FREE / 2) disk_told = 0;
         // IO pressure (a slow disk under the forks' spools freezes the machine): one fork is stopped or resumed per tick
         if (io > CAMP_IO_PAUSE && run_kind[K_FORK] - paused > 1) {
             for (size_t i = stk.nt; i-- > 0;) if (running_task(&tk[i]) && tk[i].kind == K_FORK && !tk[i].paused) { kill(-tk[i].pid, SIGSTOP); tk[i].paused = 1; paused++; break; }

@@ -109,5 +109,4 @@
 #define CAMP_LIVE_FRAME_MS     33       /* a movie child publishes its screen this often (in /dev/shm: memory only, no disk traffic) */
 #define CAMP_BLOCK_BYTES       256      /* ROM bytes shown by one square of the live map */
 
-#define CAMP_SKIP_EMULATOR "VBA-rr"   // movies of this emulator are not replayed for now: they all desync (name from the TASVideos API)
 #endif

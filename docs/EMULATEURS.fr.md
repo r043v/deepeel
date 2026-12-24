@@ -20,7 +20,8 @@ une partie seulement) ; **non vérifié** (rejoué ou rejouable, fin non contrô
 | BizHawk GBHawk | BK2 | latch manette, phase DIV | **non vérifié** | comparaison de trace non concluante (docs/GB.fr.md, 0.182.1 et 0.218.0) |
 | VBA-rr, VBA-rr v22, VBA-rr v23.6 svn480 | VBM | VBA V7 ou V8 | **désactivé** | Zelda DX : désynchronisation (599M, 1462M, 2628M). Voir la note ci-dessous |
 
-Note VBA-rr : désactivation décidée le 2026-11-25 (`CAMP_SKIP_EMULATOR` dans `src/explore/campaign.h`). Un cas
+Note VBA-rr : désactivation décidée le 2026-11-25 pour la Game Boy (`skip_emulator` dans
+`src/profiles/gb.c`) ; les films GBA restent joués pour la couverture, même désynchronisés. Un cas
 contraire est connu et reste à reprendre à la réactivation : 2076M, sur la ROM DMG « Link's Awakening » V1.0, profil
 VBA V7, déroule ses 13 714 trames jusqu'à la fin du jeu.
 

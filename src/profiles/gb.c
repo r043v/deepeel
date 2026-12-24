@@ -7,6 +7,7 @@ const DpPlatInfo dp_info_gb = {
     .movie_platforms = " GB GBC SGB GBL ",
     .cli = { "explore" },
     .systems = "GB,GBC",
+    .skip_emulator = "VBA-rr",
     .exts = " .gb .gbc .sgb ",
     .native_system = "gameboy",
     .bh_core = "gb",
