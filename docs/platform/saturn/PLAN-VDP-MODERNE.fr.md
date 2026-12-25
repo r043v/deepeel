@@ -31,10 +31,28 @@ est désactivée par défaut et peut casser la relecture d'un film.
 `SATURN_QUALITY=max`, `SATURN_RASTER` (rastériseur matériel), `SATURN_FIXED` (shader de composition spécialisé),
 `SATURN_VDP1_THREAD`.
 
+## Proposition contre existant (vérifié dans le code)
+
+Aucune idée de la proposition n'est retirée du plan sans avoir été comparée au code.
+
+| Proposé | Existant | Reste à faire |
+|---|---|---|
+| VDP1 en haute résolution | complet (`SATURN_SCALE` jusqu'à ×8, rastériseur) | rien |
+| RBG0 calculé à chaque point de sortie | **partiel** : `rotationCoords()` prend des points entiers de la console ; seuls le filtrage et l'interpolation entre deux lignes (avec `SATURN_FILTER`) affinent | calculer la rotation au sous-point, horizontalement et verticalement (n° 0) |
+| Transparence au lieu du mesh | absent | n° 1 |
+| Gouraud et mélanges sans paliers | **partiel** : 8 bits dans l'image agrandie (RVB) ; les codes de palette avec Gouraud restent arrondis à 5 bits, les taux du VDP2 ont les 32 crans que le jeu programme | rien d'utile au-delà |
+| Anticrénelage et filtrage | **partiel** : filtre bilinéaire et passe de contours (`SATURN_FILTER`, `SATURN_UPSCALE`) ; ni mipmaps, ni anisotropie, ni anticrénelage des sols | n° 4 et 6 |
+| Écran large | **partiel** : `SATURN_WIDE`, au plus 80 points par côté (512 colonnes du tampon VDP1) ; le code du jeu n'est retouché que pour NiGHTS | au-delà de 16:9 et autres jeux (n° 10 bis) |
+| 60 images/s | **partiel** : `SATURN_SMOOTH` interpole formes, défilements et rotations | n° 7 |
+| Sommets précis et perspective | absent | n° 11 |
+| Distance d'affichage | absent | n° 10 |
+| Moins de ralentissements | absent | n° 9 |
+
 ## Options à ajouter, dans l'ordre
 
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
+| 0 | RBG0 (et RBG1) calculé au sous-point | `SATURN_ROTATION=fine` | composition | à faire |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | à faire |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
@@ -45,6 +63,7 @@ est désactivée par défaut et peut casser la relecture d'un film.
 | 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | à faire |
 | 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | à faire |
 | 10 | Distance d'affichage : reconnaître la limite en Z de la SGL (`slWindow`) | retouches `.edits` génériques | recompilation, **visible du jeu** | à étudier |
+| 10 bis | Écran large au-delà de 16:9 et pour d'autres jeux que NiGHTS | `SATURN_WIDE`, `.edits` | tampon agrandi plus large | à étudier |
 | 11 | Sommets au sous-point et correction de perspective | | demande les valeurs de la projection, côté SH-2 | à étudier |
 | 12 | Composition du VDP2 par le pipeline graphique au lieu du calcul | | à mesurer avant de convertir | à étudier |
 
