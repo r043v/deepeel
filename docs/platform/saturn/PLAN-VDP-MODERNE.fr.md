@@ -117,3 +117,9 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   Audit de la partie complète (×3, GPU) : composition 4,6 s, dessin VDP1 3,6 s (4 234 lots, 1,18 M de formes), copie vers
   la fenêtre 2,6 s (tampon → image → fenêtre), effacement VDP1 0,6 s, image agrandie 0,4 s. **Ensuite** : dessin VDP1
   (pas encore ablaté) ; écrire l'image directement dans celle de la fenêtre ; rotation (RBG0), qui empêche ×1 sur NiGHTS.
+- 25 décembre, les trois pistes (NiGHTS 6 000 trames, ×3, 1920×1080) : **fait** fonds plats cherchés une fois par point
+  d'écran sous un plan en rotation (`UNIT`, composition 3,15 → 2,9 s à 1280×960) ; **fait** une seule passe jusqu'à la
+  fenêtre (`present.frag`, copie 2,6 → 0,9 s, agrandisseur `upscale.comp` supprimé) ; **mesuré, non fait** : le « dessin
+  VDP1 » de 4 s est le dessin natif en compute (copie fidèle relue par le jeu), l'image agrandie ne coûte que 0,1 à 0,4 s.
+  Le sauter gagnerait 1,4 s sur 25,6 (5,5 %) ; il faudrait le refaire à la demande (relecture du framebuffer, états
+  sauvegardés, images non agrandies), donc conserver et rejouer les lots. Total de la partie : 27,8 → 25,6 s.
