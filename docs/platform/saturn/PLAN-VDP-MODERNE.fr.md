@@ -105,3 +105,8 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   sortis du calcul par point, poussé : environ 2,1 s. **Pistes de structure restantes** : (1) chercher la case de la carte
   une fois par case de 8 × 8 et non par point ; (2) valeurs d'une ligne (défilement, zoom, tables, couleurs de fond)
   calculées une fois par ligne ; (3) textures du VDP2 en images GPU ; (4) pipeline graphique, un plan par fond.
+- 25 décembre : même travail sur le shader général (×3, 2 500 trames) : 4,35 s au départ, fonds 3,6, carte 2,0, texel 1,6,
+  calcul de couleur 0,5, position 0,2, droits 0,1, fenêtres 0. Divisions remplacées par des décalages (0 à 7 %) et mémoire
+  vidéo dans le tas du GPU (8 %), poussé : environ 3,8 s. Le reste vient de la lecture des réglages à chaque point et des
+  branches génériques : c'est ce que la spécialisation supprime, et elle couvre déjà plus de 90 % des images au premier
+  lancement. Aller plus loin demanderait des descripteurs de fond préparés par image.
