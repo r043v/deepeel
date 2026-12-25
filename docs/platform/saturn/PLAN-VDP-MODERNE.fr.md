@@ -1,0 +1,62 @@
+# VDP Saturn : rendu moderne (plan et contexte de reprise)
+
+Ce fichier est le contexte de reprise du chantier. Le mettre à jour à chaque avancée.
+
+## Demande (25 décembre 2026)
+
+Ajouter tout ce qui est possible sur les deux VDP ; chaque possibilité est optionnelle, activée par un réglage ; traiter
+ce que le jeu peut relire ; utiliser Vulkan au maximum, en convertissant les méthodes de la console vers celles,
+courantes et matérielles, d'un GPU. Générique pour tous les jeux. Commit et push à chaque étape.
+
+## Où travailler
+
+- Code : dépôt m0boy, `targets/saturn/video/` (`saturn_vulkan.c`, `saturn_vulkan_vdp1.h`, `saturn_vulkan_raster.h`,
+  `shaders/`), fenêtre `targets/saturn/host/saturn_window.c`. Arbre de travail : `/run/media/m/Windows/nights/wt-hr`
+  (branche `saturn-hires`, poussée sur `main`). Build : `/run/media/m/Windows/nights/bhr`.
+- Doc du rendu : m0boy `targets/saturn/VIDEO.fr.md` (à lire avant tout).
+- Doc Sega : `/run/media/m/Windows/deepeel-data/sega-docs/files/` (VDP1 `ST-013-R3`, `ST-013-SP1` ; VDP2 `ST-058-R2`).
+- Tests : `ctest --test-dir bhr -R saturn` avec `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json`. Tout nouveau
+  shader est d'abord essayé en Vulkan logiciel (le GPU de la machine sert aussi à l'affichage).
+- `export TMPDIR=/run/media/m/Windows/nights/win/tmp` avant toute compilation.
+
+## Règle : ce que le jeu peut relire
+
+L'image exacte du VDP1 (shaders de calcul, au point près) reste la seule que le SH-2 relit. Les effets ne touchent que
+l'image agrandie, faite pour l'œil. Une option qui change le temps vu par le jeu est marquée « visible du jeu » : elle
+est désactivée par défaut et peut casser la relecture d'un film.
+
+## Déjà en place (avant ce chantier)
+
+`SATURN_SCALE`, `SATURN_WIDE` (et `games/*.edits`), `SATURN_FILTER`, `SATURN_SMOOTH` (60 images/s), `SATURN_UPSCALE`,
+`SATURN_QUALITY=max`, `SATURN_RASTER` (rastériseur matériel), `SATURN_FIXED` (shader de composition spécialisé),
+`SATURN_VDP1_THREAD`.
+
+## Options à ajouter, dans l'ordre
+
+| # | Option | Réglage | Méthode GPU | État |
+|---|---|---|---|---|
+| 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | à faire |
+| 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
+| 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
+| 4 | Textures du VDP1 en images GPU : échantillonneurs, mipmaps, anisotropie | `SATURN_TEXTURES=gpu` | cache d'images indexé par le contenu de la VRAM et la palette | à faire |
+| 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | dépend de 4 | à faire |
+| 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | à faire |
+| 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | à faire |
+| 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | à faire |
+| 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | à faire |
+| 10 | Distance d'affichage : reconnaître la limite en Z de la SGL (`slWindow`) | retouches `.edits` génériques | recompilation, **visible du jeu** | à étudier |
+| 11 | Sommets au sous-point et correction de perspective | | demande les valeurs de la projection, côté SH-2 | à étudier |
+| 12 | Composition du VDP2 par le pipeline graphique au lieu du calcul | | à mesurer avant de convertir | à étudier |
+
+## Notes de conception
+
+### 1. Mesh
+
+Les points d'une forme mesh vont dans une deuxième série de couches de l'image agrandie (même tableau d'images, couches
+suivantes) ; toute autre forme, un effacement ou une écriture du bus les vide. La composition mélange à 50 % ce point
+avec ce qui est visible dessous (sprite ou fond du VDP2), selon la priorité du sprite. Les codes de palette restent
+exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` à 2 ou plus, avec le rastériseur.
+
+## Journal
+
+- 25 décembre : plan écrit après relecture de `VIDEO.fr.md` et des shaders.
