@@ -1615,6 +1615,10 @@ void dp_saturn_bind_pads(DpMachine *m, const DpSaturnPad *pads, unsigned count)
     s->pad_count = count;
 }
 
+/* What the play and random sessions press: the pad's own bits, idle first. */
+static const uint32_t saturn_pads[] = { 0, 1u << 4, 1u << 7, 1u << 5, 1u << 0, 1u << 1, 1u << 2, 1u << 3,
+                                        1u << 6, 1u << 8, 1u << 9, 1u << 10, 1u << 11, 1u << 12 };
+
 // The button bits a set_input mask stands for: a film's 0x40000000+N is an index into the recorded pad table.
 uint32_t dp_saturn_input_buttons(DpMachine *m, uint32_t mask)
 {
@@ -2166,6 +2170,8 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,
+        // SaturnState.pad: Up Down Left Right A B C Start X Y Z L R, bits 0 to 12
+        .play_pads = saturn_pads, .n_play_pads = sizeof saturn_pads / sizeof *saturn_pads, .input_start = 1u << 7,
         .input_bits = 0x1FFFu, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };

@@ -774,6 +774,8 @@ void run_path(Worker *w, Pending *p) {
                         uint32_t pm = pads[pick];
                         if (rnd) { uint64_t h = keyhash(sess_f0 ^ ((uint64_t)rnd_k << 32) ^ ep ^ 0x5bd1e995u); if (h & 1) pm |= pads[(h >> 8) % PLAY_PADS(m)]; if (!(h & 6)) pm = 0;   // chords and idle frames
                             const uint32_t ri = (rnd_k - 32u - cfg->random_first) & 0x3Fu;
+                            const uint32_t start = m->input_start ? m->input_start : DP_IN_START;
+                            const uint32_t select = m->input_start ? m->input_select : DP_IN_SELECT;
                             if (cfg->random_walk) {
                                 // Keep moving for 192 frames, varying jump timing independently.
                                 const unsigned phase = ep % 24u;
@@ -783,12 +785,12 @@ void run_path(Worker *w, Pending *p) {
                                 pm = leg == 0 ? DP_IN_RIGHT : dirs[route % 5];
                                 if ((phase + (route >> 8)) % 6 < 3) pm |= DP_IN_B1;
                                 if (route & 32) pm |= DP_IN_B2;
-                                if (phase == 0 && leg < 4) pm = DP_IN_START;
+                                if (phase == 0 && leg % 4u == 0) pm = start;   // again and again: an intro may take a while to accept it
                                 if (phase == 1) pm = 0;
                                 if (phase == 2) pm = DP_IN_B1;
                             }
-                            if (ri < cfg->random_no_start) pm &= ~0x40u;               // 0x40: Start
-                            if (ri < cfg->random_no_select) pm &= ~0x80u;              // 0x80: Select
+                            if (ri < cfg->random_no_start) pm &= ~start;
+                            if (ri < cfg->random_no_select) pm &= ~select;
                             if (m->port2 && (ri & 3u) == 3u) pm = (pm & m->input_bits_ext) | ((pm & ~m->input_bits_ext) << DP_IN_PORT2); }   // every fourth run of a snapshot plays as player 2
                         if (rnd && cfg->index_pad && ep < 1u + rnd_k % 4u) pm = cfg->index_pad;
                         if (evidence.lab) evidence.lab->pad = pm;

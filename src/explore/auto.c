@@ -2245,7 +2245,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         }
         if (scout.state == 2 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2) {
             // Measure the marginal gain before repeating a native pass.
-            if (room > 0 && !run_kind[K_SCOUT] && scout_start(&stk, tk, &scout, exe, platform, rom, base, outdir)) {
+            // A slot of its own: the instrumented workers hold theirs for minutes, and a ready scout runs what they
+            // would take hours to reach.
+            if (!run_kind[K_SCOUT] && avail > reserve + headroom && scout_start(&stk, tk, &scout, exe, platform, rom, base, outdir)) {
                 running++; run_kind[K_SCOUT]++; room--;
             }
         }
@@ -2257,6 +2259,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             Task *t = stack_next(&stk, forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP,
                                  every, target_cap, &targeted);
             if (!t) break;
+            // While the first native scout is built, only the movies and the attract run: what the instrumented random
+            // sessions find in that time the scout runs in seconds, and they slow its build. One child always runs.
+            if (scout.early && (scout.state == 0 || scout.state == 1) && !is_film(t) && running > 0) break;
             size_t need = t->kind == K_FORK ? rss_heavy : rss_light;
             // the films are the campaign's first evidence and are light: they only respect half the reserve, never the whole of it
             const uint64_t floor_ram = is_film(t) ? reserve / 2 : reserve;
@@ -2368,7 +2373,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     } else {
                         unsigned seed_class = t->snap[0] ? t->first % 4 : (t->first + t->pass) % 4;
                         if (!nm && (seed_class == 2 || seed_class == 0)) { A("--random-walk"); }
-                        if (seed_class < CAMP_RANDOM_NO_START || (!nm && t->snap[0] && seed_class == 2)) { A("--random-no-start"); A("1"); }
+                        /* from power-on every run keeps Start: without it none gets past an intro to the title */
+                        if (t->snap[0] && (seed_class < CAMP_RANDOM_NO_START || (!nm && seed_class == 2))) { A("--random-no-start"); A("1"); }
                         if (seed_class < CAMP_RANDOM_NO_SELECT) { A("--random-no-select"); A("1"); }
                     }
                     mkdirs(snaps); A("--snap-every"); A(CAMP_STR(CAMP_SNAP_EVERY)); A("--snap-dir"); A(snaps); A("--snap-min"); A(CAMP_STR(CAMP_DEEP_MIN));
