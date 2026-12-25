@@ -53,7 +53,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
 | 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | à faire |
-| 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | à faire |
+| 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | **fait** (m0boy, vérifié sur NiGHTS) |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
 | 4 | Textures du VDP1 en images GPU : échantillonneurs, mipmaps, anisotropie | `SATURN_TEXTURES=gpu` | cache d'images indexé par le contenu de la VRAM et la palette | à faire |
@@ -85,3 +85,5 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
 - 25 décembre : plan écrit après relecture de `VIDEO.fr.md` et des shaders.
 - 25 décembre : audit des performances. Mesh codé dans m0boy (`SATURN_MESH=alpha`), 31 tests Saturn passés et validation
   Khronos sans message ; image agrandie pas encore vérifiée à l'œil, non commité à ce stade.
+- 25 décembre : mesh vérifié à l'œil sur NiGHTS en ×3 (traînées lumineuses), commité et poussé. Coût mesh éteint : nul ;
+  allumé : environ 2 % sur la composition. Suite : cache de pipelines sur disque, puis composition VDP2.
