@@ -76,6 +76,12 @@ suivantes) ; toute autre forme, un effacement ou une écriture du bus les vide. 
 avec ce qui est visible dessous (sprite ou fond du VDP2), selon la priorité du sprite. Les codes de palette restent
 exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` à 2 ou plus, avec le rastériseur.
 
+## Performances
+
+Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : cache de pipelines, composition VDP2, son.
+
 ## Journal
 
 - 25 décembre : plan écrit après relecture de `VIDEO.fr.md` et des shaders.
+- 25 décembre : audit des performances. Mesh codé dans m0boy (`SATURN_MESH=alpha`), 31 tests Saturn passés et validation
+  Khronos sans message ; image agrandie pas encore vérifiée à l'œil, non commité à ce stade.
