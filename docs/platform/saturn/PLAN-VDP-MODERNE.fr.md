@@ -53,7 +53,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
 | 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | à faire |
-| 0 bis | Fonds du VDP2 composés à ×2 au plus, sprites à l'échelle complète | `SATURN_VDP2_SCALE` | composition | **suivant** |
+| 0 bis | Fonds du VDP2 composés à ×2 au plus, sprites à l'échelle complète | `SATURN_VDP2_SCALE` | composition | **fait** (m0boy) |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | **fait** (m0boy, vérifié sur NiGHTS) |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
@@ -90,3 +90,9 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   allumé : environ 2 % sur la composition. Suite : cache de pipelines sur disque, puis composition VDP2.
 - 25 décembre : cache de pipelines (`VkPipelineCache` sur disque) essayé, non commité (modification locale dans `wt-hr`) :
   `build` reste à environ 40 s sur 42 aux trois lancements avec le cache de Mesa désactivé. Cause non trouvée.
+- 25 décembre : `SATURN_VDP2_SCALE` fait, poussé. Qualité max : 69 s → 50 s (6 000 trames, shader spécialisé prêt).
+  Shader général à finesse égale : environ 7 % plus lent qu'avant. `SATURN_VRAM=local` : 3 à 7 %.
+- Cause du coût de composition, état : (a) le shader spécialisé arrive trop tard (2,5 s par combinaison) et le général est
+  1,3 à 1,7 fois plus lent, établi ; (b) mémoire cachée par le processeur, mineur ; (c) reste non expliqué : le spécialisé
+  lui-même coûte environ 1,3 ms par image de 0,7 million de points. À faire : chronométrer chaque étape du shader en la
+  neutralisant. Le cache de pipelines propre, essayé, est retiré (rien de prouvé).
