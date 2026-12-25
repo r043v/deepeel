@@ -110,3 +110,10 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   vidéo dans le tas du GPU (8 %), poussé : environ 3,8 s. Le reste vient de la lecture des réglages à chaque point et des
   branches génériques : c'est ce que la spécialisation supprime, et elle couvre déjà plus de 90 % des images au premier
   lancement. Aller plus loin demanderait des descripteurs de fond préparés par image.
+- 25 décembre : la recherche « une case de 8 × 8 à la fois » est devancée par plus simple : **un point de fond par point
+  d'écran quand l'image est la même** (`fixed_unit`, `SATURN_VDP2_AUTO=0` pour comparer). Utenyaa et 240p : composition
+  3,0 → 0,7 s ; NiGHTS 6 000 trames : 756 images sur 5 720 seulement, 5,5 → 4,6 s au 3e lancement, total 29,4 → 27,8 s.
+  Découpe de la recherche (×3) : lecture du nom 0,2 s, décodage et case 0,5 s, plans et adresses 0,5 s.
+  Audit de la partie complète (×3, GPU) : composition 4,6 s, dessin VDP1 3,6 s (4 234 lots, 1,18 M de formes), copie vers
+  la fenêtre 2,6 s (tampon → image → fenêtre), effacement VDP1 0,6 s, image agrandie 0,4 s. **Ensuite** : dessin VDP1
+  (pas encore ablaté) ; écrire l'image directement dans celle de la fenêtre ; rotation (RBG0), qui empêche ×1 sur NiGHTS.
