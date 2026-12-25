@@ -123,3 +123,7 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   VDP1 » de 4 s est le dessin natif en compute (copie fidèle relue par le jeu), l'image agrandie ne coûte que 0,1 à 0,4 s.
   Le sauter gagnerait 1,4 s sur 25,6 (5,5 %) ; il faudrait le refaire à la demande (relecture du framebuffer, états
   sauvegardés, images non agrandies), donc conserver et rejouer les lots. Total de la partie : 27,8 → 25,6 s.
+- 25 décembre, dessin VDP1 : effacements natifs en remplissages matériels (0,66 → 0,34 s, au point près) ;
+  `SATURN_VDP1_NATIVE=gpu` (option, non par défaut) : plus de dessin natif en compute, l'image native est lue sur l'image
+  matérielle à la demande ; 25,5 → 23,6 s, affichage identique, mais le jeu relit des points différents sur les textures
+  déformées. **Reste** dans le mode exact : le compute lui-même (4,2 s), non retouché.
