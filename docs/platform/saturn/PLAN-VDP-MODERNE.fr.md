@@ -53,6 +53,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
 | 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | à faire |
+| 0 bis | Fonds du VDP2 composés à ×2 au plus, sprites à l'échelle complète | `SATURN_VDP2_SCALE` | composition | **suivant** |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | **fait** (m0boy, vérifié sur NiGHTS) |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
@@ -87,3 +88,5 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   Khronos sans message ; image agrandie pas encore vérifiée à l'œil, non commité à ce stade.
 - 25 décembre : mesh vérifié à l'œil sur NiGHTS en ×3 (traînées lumineuses), commité et poussé. Coût mesh éteint : nul ;
   allumé : environ 2 % sur la composition. Suite : cache de pipelines sur disque, puis composition VDP2.
+- 25 décembre : cache de pipelines (`VkPipelineCache` sur disque) essayé, non commité (modification locale dans `wt-hr`) :
+  `build` reste à environ 40 s sur 42 aux trois lancements avec le cache de Mesa désactivé. Cause non trouvée.
