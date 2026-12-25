@@ -100,3 +100,8 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   passage à cause d'un `switch` de 47 cas recopié à chaque lecture de registre ; 290 Mo et 3 s maintenant. Premier
   lancement, 6 000 trames : qualité max 81 s → 48 s, ×3 38 s → 31 s. Réglages gardés par jeu et compilés au démarrage.
   Toujours ouvert : le coût du shader spécialisé lui-même (chronométrer ses étapes).
+- 25 décembre : goulets du compositeur mesurés par ablation (×3, 2 500 trames, composition GPU) : total 2,96 s, fonds 2,6,
+  dont recherche dans la carte 1,8 et texel et palette 1,2 (les coûts se recouvrent) ; sprites : rien. Droits d'accès VRAM
+  sortis du calcul par point, poussé : environ 2,1 s. **Pistes de structure restantes** : (1) chercher la case de la carte
+  une fois par case de 8 × 8 et non par point ; (2) valeurs d'une ligne (défilement, zoom, tables, couleurs de fond)
+  calculées une fois par ligne ; (3) textures du VDP2 en images GPU ; (4) pipeline graphique, un plan par fond.
