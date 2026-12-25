@@ -127,3 +127,6 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   `SATURN_VDP1_NATIVE=gpu` (option, non par défaut) : plus de dessin natif en compute, l'image native est lue sur l'image
   matérielle à la demande ; 25,5 → 23,6 s, affichage identique, mais le jeu relit des points différents sur les textures
   déformées. **Reste** dans le mode exact : le compute lui-même (4,2 s), non retouché.
+- 25 décembre, tracé en compute : tuiles de 4 points et sous-groupes de 32 demandés pour ce seul shader : 4,0 → 2,9 s
+  (6 000 trames), mêmes points. **Restent** dans ce tracé la mise en place des rangées répétée par tuile et la divergence
+  entre formes ; les pistes sont le calcul asynchrone (file de calcul à part) et le rejeu à la demande des listes.
