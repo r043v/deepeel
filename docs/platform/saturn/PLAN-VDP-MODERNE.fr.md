@@ -130,3 +130,13 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
 - 25 décembre, tracé en compute : tuiles de 4 points et sous-groupes de 32 demandés pour ce seul shader : 4,0 → 2,9 s
   (6 000 trames), mêmes points. **Restent** dans ce tracé la mise en place des rangées répétée par tuile et la divergence
   entre formes ; les pistes sont le calcul asynchrone (file de calcul à part) et le rejeu à la demande des listes.
+
+### 10. Distance d'affichage de NiGHTS (25 décembre 2026)
+
+- **La piste `slWindow` ne vaut pas pour NiGHTS** : des routines 3D de la SGL (recherche des objets de `libsgl.a` 3.02j par
+  morceaux de 16 et 32 octets dans le disque et la mémoire), seules la table d'arc tangente et le pilote son s'y trouvent ;
+  le jeu a son propre moteur. La méthode (découper les objets COFF, chercher les morceaux) vaut pour tout autre jeu.
+- Les limites de profondeur des modèles 3D sont deux variables, `GBR+0x310` (sommets) et `GBR+0x314` (objets), GBR =
+  `0x060ffc00`, en 16.16 ; chaque scène les écrit (672 à 768 unités observées dans les niveaux, 1536 et 16000 ailleurs).
+- `SATURN_FAR=N` (pour cent, port natif) les multiplie à chaque écriture, par 7 retouches de `games/nights.edits`
+  (27 en tout avec l'écran large). Générique côté moteur (`port_far`), les adresses sont propres au jeu.
