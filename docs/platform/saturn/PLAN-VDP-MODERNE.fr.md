@@ -96,3 +96,7 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
   1,3 à 1,7 fois plus lent, établi ; (b) mémoire cachée par le processeur, mineur ; (c) reste non expliqué : le spécialisé
   lui-même coûte environ 1,3 ms par image de 0,7 million de points. À faire : chronométrer chaque étape du shader en la
   neutralisant. Le cache de pipelines propre, essayé, est retiré (rien de prouvé).
+- 25 décembre : **shader spécialisé prêt dès le premier lancement**, poussé. La compilation prenait 3,4 Go et plus d'un
+  passage à cause d'un `switch` de 47 cas recopié à chaque lecture de registre ; 290 Mo et 3 s maintenant. Premier
+  lancement, 6 000 trames : qualité max 81 s → 48 s, ×3 38 s → 31 s. Réglages gardés par jeu et compilés au démarrage.
+  Toujours ouvert : le coût du shader spécialisé lui-même (chronométrer ses étapes).
