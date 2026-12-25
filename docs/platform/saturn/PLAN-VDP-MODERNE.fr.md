@@ -38,7 +38,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | Proposé | Existant | Reste à faire |
 |---|---|---|
 | VDP1 en haute résolution | complet (`SATURN_SCALE` jusqu'à ×8, rastériseur) | rien |
-| RBG0 calculé à chaque point de sortie | **partiel** : `rotationCoords()` prend des points entiers de la console ; seuls le filtrage et l'interpolation entre deux lignes (avec `SATURN_FILTER`) affinent | calculer la rotation au sous-point, horizontalement et verticalement (n° 0) |
+| RBG0 calculé à chaque point de sortie | **presque complet** : position au sous-point horizontalement (`gFine.x` dans `rotationCoords()`), interpolation entre deux lignes avec `SATURN_FILTER` | sans filtre, marches verticales ; coefficients « par point » lus au point entier ; rien en 704 points (n° 0) |
 | Transparence au lieu du mesh | absent | n° 1 |
 | Gouraud et mélanges sans paliers | **partiel** : 8 bits dans l'image agrandie (RVB) ; les codes de palette avec Gouraud restent arrondis à 5 bits, les taux du VDP2 ont les 32 crans que le jeu programme | rien d'utile au-delà |
 | Anticrénelage et filtrage | **partiel** : filtre bilinéaire et passe de contours (`SATURN_FILTER`, `SATURN_UPSCALE`) ; ni mipmaps, ni anisotropie, ni anticrénelage des sols | n° 4 et 6 |
@@ -52,7 +52,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
-| 0 | RBG0 (et RBG1) calculé au sous-point | `SATURN_ROTATION=fine` | composition | à faire |
+| 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | à faire |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | à faire |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
