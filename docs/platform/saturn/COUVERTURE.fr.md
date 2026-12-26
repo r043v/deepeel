@@ -348,6 +348,22 @@ Un `.chd` s'emploie comme un `.cue` : la campagne le reconnaît, et `tasdb` iden
 (mêmes empreintes qu'un dump en `.bin`, donc les mêmes films). L'extraction va dans `M0BOY_CD_CACHE`, sinon
 `~/.cache/m0boy/cd` (la taille du disque).
 
+## Vitesse de l'éclaireur natif (26 décembre 2026)
+
+Burning Rangers, observations de l'outil (`perf stat`, 20 s depuis le démarrage, machine de travail) :
+
+| État | Trames/s de CPU | Instructions hôte par trame |
+|---|---|---|
+| Départ | 595 | 14,5 M |
+| Ni mixage ni DSP sans sortie son (m0boy `92c687f`) | 645 | 13,5 M |
+| VDP1 sans pixels hors des images envoyées (`d55bef4`) | 743 | 11 M |
+| Plus le code manqué réinjecté une fois | 845 | 10 M |
+
+La réinjection (lignes `C` du canal, en `.partial.cov`) fait tomber l'interpréteur de 6–10 % du temps à 0,2 % ; 39
+adresses restent jamais traduites. Les trames comptées comprennent des chargements : une scène jouée est plus lente.
+Restent : temps compté aux seuls retours de boucle, traduction par fonctions, adresses résolues à la traduction,
+mémoire dans l'ordre de l'hôte.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
