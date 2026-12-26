@@ -59,7 +59,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | **fait** (m0boy : synchro par défaut, `0` la coupe, `mailbox`) |
 | 4 | Textures du VDP1 en images GPU : échantillonneurs, mipmaps, anisotropie | `SATURN_TEXTURES=gpu` | cache d'images indexé par le contenu de la VRAM et la palette | à faire |
 | 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | dépend de 4 | à faire |
-| 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | à faire |
+| 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | **partiel** : suréchantillonnage à la passe finale (m0boy) quand `SATURN_SCALE` dépasse la fenêtre ; s'affiche, gain visuel pas encore comparé sur une même image ; sols RBG0 à la composition à faire |
 | 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | à faire |
 | 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | à faire |
 | 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | à faire |
