@@ -1,0 +1,62 @@
+# Conventions communes à toutes les plateformes
+
+Relevé du 27 décembre 2026, fait par lecture du code de `memscan` et de `m0boy`. Aucun essai par plateforme :
+une case « à vérifier » est à établir avant de la corriger.
+
+## Les conventions
+
+### Échange entre deepeel et la recompilation
+
+1. deepeel exporte sa couverture dans un seul format : `# deepeel <plateforme> coverage v1`.
+2. `m0recomp` la lit directement avec le lecteur commun `m0boy/deepeel_cov.h` : ni convertisseur, ni format parallèle.
+3. Le programme recompilé écrit ce qu'il a dû interpréter dans ce même format, relisible par `m0recomp` et deepeel.
+4. Le code exécuté en RAM est rattaché à ses octets d'origine.
+
+### Recompilation
+
+Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le portage natif](RECOMPILATION-PORTAGE.fr.md) :
+
+1. traduction par régions, registres en variables C, drapeaux calculés seulement s'ils sont lus ;
+2. temps compté jusqu'au prochain évènement, boucles d'attente sautées ;
+3. interpréteur conservé derrière une option comme oracle, mêmes empreintes d'images et d'état ;
+4. un seul traducteur par processeur, partagé entre les plateformes ;
+5. coût mesuré en instructions hôte par instruction invitée, consigné.
+
+## État : la couverture deepeel
+
+| Plateforme | Comment `m0recomp` la reçoit | À faire |
+|---|---|---|
+| Game Boy, GBC | lecteur commun | retour des manques à vérifier |
+| Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
+| Master System, Game Gear, SG-1000, MSX | convertisseur `tools/deepeel2m0boy.py` | lecture directe |
+| Vectrex | format propre `# m0boy.vectrex.coverage` | lecture directe |
+| NES, PC Engine | format propre (adresse, passages) | lecture directe |
+| SNES, Mega Drive, Cortex-M0+ | à vérifier | lecture directe |
+| Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
+| GBA, GP32 | cartes et format propres | confiées à un autre agent |
+| WonderSwan, DOS | aucune | après leur recompilateur |
+
+## État : la recompilation
+
+| Plateforme | État | Manque principal |
+|---|---|---|
+| Saturn | régions, portage natif commencé | portage |
+| Game Boy, NES, PC Engine, SNES, Vectrex | régions | retours de sous-programme, liens entre régions |
+| Master System, Game Gear, SG-1000, MSX | traducteur Z80 commun | liens avec les autres Z80 |
+| Mega Drive | 68000 par régions, Z80 son par le traducteur commun | portage |
+| Neo Geo | 68000 par régions, Z80 à part | traducteur Z80 commun |
+| Neo Geo Pocket | une fonction par instruction, Z80 interprété | vraie traduction TLCS-900 |
+| WonderSwan, DOS | copie du décodeur par opcode | traducteur x86 commun |
+| GBA, GP32 | confiées à un autre agent | |
+
+## Ordre
+
+1. Lecture directe de la couverture partout : peu coûteux, et toute la suite en profite.
+2. Retour des manques dans le même format.
+3. Recompilation des plateformes en retard : Neo Geo Pocket, WonderSwan et DOS, Z80 de la Neo Geo.
+4. Portage natif.
+
+## Restes Saturn sortis de l'objectif en cours
+
+Workers de couverture sous 10 images par seconde (environ 7,5 à 8,5 sur WipEout), textures sur GPU, chargement de
+packs, anticrénelage, et les points 10 à 12 de [PLAN-VDP-MODERNE](platform/saturn/PLAN-VDP-MODERNE.fr.md).
