@@ -375,7 +375,7 @@ WipEout reste sous 10 images/s.
 ## Recompilation après réinjection du code manqué (26 décembre 2026)
 
 Neuf disques, trois constructions par disque ; entre deux, les lignes manquées par l'éclaireur sont rendues en
-`.partial.cov`. Chaque mesure est une exécution de 40 s depuis le démarrage, sans manette (observations de l'outil) :
+`.partial.cov`. Chaque mesure est une exécution de 40 s depuis le démarrage, boutons pressés au hasard (observations de l'outil) :
 elle ne dit rien des parties du jeu non atteintes.
 
 | Disque | Interpréteur, construction 1 → 3 | Lignes encore manquées |
@@ -409,7 +409,7 @@ tirages dans ce palier supplémentaire n'est pas connue.
 
 ## Performances de l'éclaireur : instructions par instruction SH-2
 
-Burning Rangers, 29 658 trames depuis le démarrage, sans manette : environ **43** instructions PC par instruction SH-2
+Burning Rangers, 29 658 trames depuis le démarrage, boutons au hasard : environ **43** instructions PC par instruction SH-2
 traduite exécutée, dont environ **8** dans le code généré (19 %) ; le reste est l'aiguillage, les périphériques, les
 accès mémoire lents, le son et la vidéo. Sur l'essai : 6,4 milliards d'instructions SH-2, 274 millions d'aiguillages,
 145 millions de lectures lentes, 58 millions d'écritures lentes. Mesuré avec `SATURN_PORT_COUNT`, qui ajoute
