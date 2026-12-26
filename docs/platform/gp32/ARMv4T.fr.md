@@ -1558,3 +1558,33 @@ aléatoires et trois boucles déterministes. Résultat de cette exécution,
 25 459 retours comparés et 4 527 blocs, sans divergence. Les tests
 `core_gba` et `gba_live_native` couvrent aussi les sondes du clavier,
 les fourches d'IRQ, la réécriture en EWRAM et les reprises.
+
+#### Attentes invariantes et lecture groupée du LCD (m0boy `e0bee7c`)
+
+Le compilateur suit les registres lus avant leur première écriture dans
+une boucle de scrutation. Si aucun de ces registres ne change, que les
+calculs ne dépendent pas des drapeaux entrants et que les quatre drapeaux
+sont redéfinis, un seul tour pris fournit l'état des tours identiques.
+Le test `arm_poll` couvre notamment les accumulateurs, ADC, RRX et les
+instructions conditionnelles.
+
+Sur GBA, le code Thumb compte les tours complets qui finissent strictement
+avant le prochain événement. Sur GP32, le dernier échantillon doit être lu
+avant le changement du compteur LCD. Le budget matériel et le nombre de pas
+restants bornent le saut. Le dernier pas reste disponible pour la sortie
+précise du cœur. Le rendu GP32 lit aussi les lignes SDRAM de 8 ou 16 bits
+en une copie lorsque les lectures ne sont pas observées.
+
+Même protocole et mêmes parcours que ci-dessus, périphériques compris.
+
+| Parcours | Instructions x86 | x86 par pas avant | x86 par pas après | Baisse |
+|---|---:|---:|---:|---:|
+| Pinball Dreams, GP32 | 52 561 903 100 | 58,16 | 46,35 | 20,3 % |
+| Super Mario Advance 2, GBA | 1 894 513 123 | 87,57 | 83,57 | 4,6 % |
+
+Sur GP32, le saut seul coûte 57 851 170 732 instructions sur ce parcours.
+Les 850 frontières VBlank, les registres, le CPSR, la SDRAM et les pixels
+concordent avec le témoin. Sur GBA la trace de 300 trames, l'état, les
+images et le son concordent. Aucun repli sur ces deux parcours AOT.
+Ces observations sur hôte Linux ne mesurent ni un port natif de référence
+ni l'exploration à froid.
