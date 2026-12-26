@@ -319,16 +319,18 @@ session observée il est vidé à 4 millions de clés : l'attract de Burning Ran
 des sessions d'observation (ou sur un film avec `-DSATURN_TAS=<bk2>`). Burning Rangers, une session aléatoire depuis le
 démarrage : 1 167 trames en 60 s contre 735 pour la compilation ordinaire (observation de l'outil, sur une machine).
 
-## Burning Rangers : rayures verticales en partie (26 décembre 2026, ouvert)
+## Burning Rangers : rayures verticales en partie (26 décembre 2026, corrigé)
 
-Observé dans les sessions qui laissent jouer la vidéo d'introduction, pas dans celles qui la sautent. En partie, la
-routine en `06006662` copie chaque trame par DMA SCU 112 lignes de 352 octets depuis la WRAM `060BD600` vers
-`05E60000`, le bitmap de NBG1 (176 × 112 points de 16 bits, agrandi deux fois, ajouté à l'image). Le tampon contient
-encore la dernière image de la vidéo, en 32 bits : une colonne sur deux est transparente. Entre la trame 1804 et la
-partie, rien ne le réécrit ni ne l'efface. Ni Vulkan ni le shader ne sont en cause (le rendu logiciel fait de même).
-Les rayures se reproduisent aussi avec le vrai BIOS (éclaireur natif, salle d'entraînement et « First Mission ») : le
-HLE n'est pas en cause. Reste à savoir qui devrait effacer le tampon sur une console, ou pourquoi la routine reste
-active.
+Le jeu relit le tampon de dessin du VDP1 (`05C80000`, 112 lignes de 352 octets) en WRAM `060BD600` par DMA SCU
+(routine `06006B3C`), puis l'ajoute à l'image par NBG1 (`06006662` vers `05E60000`). Notre DMA n'acceptait comme
+source que la WRAM et le port du CD : la capture était rejetée, et le tampon gardait les restes 32 bits de la vidéo
+d'introduction, relus en 16 bits, d'où une colonne sur deux. Les sources du bus B (RAM son, VDP1, VDP2, CRAM) sont
+acceptées ; `test_saturn_scu_dma` couvre le cas. Les sessions qui sautaient la vidéo ne montraient rien : le tampon
+y était resté vide.
+
+Reste ouvert : après correction, une lueur avec des lignes fantômes reste visible en partie. Le tampon capturé
+ressemble au quart haut gauche de l'image (agrandi deux fois et ajouté) plutôt qu'à une passe en demi-résolution ;
+non démontré, à comparer avec une référence matérielle.
 
 ## Départ des runs et charge (26 décembre 2026)
 
@@ -336,6 +338,12 @@ active.
   pendant 600 trames. Un écran uni ne donne jamais de snapshot ; seuls les gains d'un run en produisent.
 - La campagne démarre avec la moitié des workers possibles et monte selon les cœurs mesurés libres. Si la machine se
   charge ensuite, un run au hasard retourne dans la file toutes les 30 s tant qu'il y en a deux de trop.
+
+## Images CHD (26 décembre 2026)
+
+Un `.chd` s'emploie comme un `.cue` : la campagne le reconnaît, et `tasdb` identifie le disque par sa piste 1 extraite
+(mêmes empreintes qu'un dump en `.bin`, donc les mêmes films). L'extraction va dans `M0BOY_CD_CACHE`, sinon
+`~/.cache/m0boy/cd` (la taille du disque).
 
 ## Limites
 

@@ -15,6 +15,9 @@
 | Filtre des états | `worth_a_snapshot` (`core.c`, option `--snap-live`) : refuse un écran uni ou coupé | `render` |
 | Charge | `cpu_capacity` (moitié au départ) et retrait d'un run si deux workers de trop pendant 30 s | `wthreads` (2 pour la Saturn, 1 sinon) |
 
+**En GBA et GP32, le point de départ commun est désactivé** (`shared_start` dans `auto.c`) tant que ce qui suit n'est
+pas réglé ; les runs y partent de la mise sous tension, sans `--tap-frames`.
+
 ## Contrat que la machine doit remplir
 
 - `render(m, argb, cap, &w, &h)` : **retourne non nul en cas de succès**, avec l'image et sa taille. `gba_render` et

@@ -25,6 +25,7 @@
 #include "sha1.h"
 #include "neogeo_rom.h"
 #include "saturn_image.h"
+#include <strings.h>
 
 unsigned char *dp_tas_http(const char *url, size_t *len);
 int dp_tas_unzip(const unsigned char *z, size_t n, const char *dir);
@@ -576,8 +577,8 @@ int dp_tasdb_command(int argc, char **argv) {
         SaturnImage image = {0};
         const char *rom = pos;
         size_t length = strlen(pos);
-        if (length >= 4 && (!strcmp(pos + length - 4, ".cue") ||
-                            !strcmp(pos + length - 4, ".CUE"))) {
+        // A disc is identified by its data track, whatever holds it: a CUE, or a CHD (unpacked into the CD cache).
+        if (length >= 4 && (!strcasecmp(pos + length - 4, ".cue") || !strcasecmp(pos + length - 4, ".chd"))) {
             char error[256];
             if (!saturn_image_open(&image, pos, 0, 0, error, sizeof error)) {
                 fprintf(stderr, "tasdb: %s\n", error);

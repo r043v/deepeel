@@ -3007,7 +3007,7 @@ static ArSystem ar_detect(const char *path) {
     // bytes, never by an ambiguous extension (a Mega Drive .bin keeps its own header path below).
     if (n >= 32 && !memcmp(h + 16, "SEGA SEGASATURN ", 16) &&
         (!strcmp(ext, ".iso") || !strcmp(ext, ".bin") || !strcmp(ext, ".mdf"))) return AR_SATURN;
-    if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
+    if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd") || !strcmp(ext, ".chd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
     if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;

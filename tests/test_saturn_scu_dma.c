@@ -101,6 +101,24 @@ int main(void)
         puts("scu dma to the VDP2 register file: ok");
     }
 
+    // The VDP1 draw buffer read back into work RAM (Burning Rangers adds it over the picture): refused, the buffer kept
+    // whatever the intro video had left there, shown as vertical stripes.
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    p32(s, 0x25c80000u, 0x8123abcdu);
+    p32(s, 0x25fe0000u, 0x25c80000u);
+    p32(s, 0x25fe0004u, 0x06006000u);
+    p32(s, 0x25fe0008u, 4);
+    p32(s, 0x25fe000cu, 0x102);
+    p32(s, 0x25fe0010u, 0x101);
+    p32(s, 0x25fe0014u, 7);
+    saturn_mmio_write(s, 0x25fe0010u, 4, 0, 0x101);
+    if (saturn_peek(s, 0x06006000u) != 0x81 || saturn_peek(s, 0x06006003u) != 0xcd || s->state.dma_unsupported) {
+        puts("scu dma from the VDP1 frame buffer: FAIL");
+        fail = 1;
+    } else {
+        puts("scu dma from the VDP1 frame buffer: ok");
+    }
+
     free(s);
     return fail;
 }

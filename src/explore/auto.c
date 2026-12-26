@@ -2320,10 +2320,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             // One interpreted random run stays beside the scouts: it records what the game reads, they do not.
             stk.hold_random = scout.state == 2 && run_kind[K_RANDOM] >= 1;
             char start_state[1300]; snprintf(start_state, sizeof start_state, "%s/start.state", outdir);
-            const int has_start = !access(start_state, R_OK);
+            // GBA and GP32 states name pages of their own worker's store: another process cannot load them.
+            const int shared_start = strcmp(platform, "gba") && strcmp(platform, "gp32");
+            const int has_start = shared_start && !access(start_state, R_OK);
             static time_t awaited_since;
             if (!awaited_since) awaited_since = time(NULL);
-            stk.await_start = !has_start && run_kind[K_BOOT] > 0 && time(NULL) - awaited_since < 120;   // never for ever
+            stk.await_start = shared_start && !has_start && run_kind[K_BOOT] > 0 && time(NULL) - awaited_since < 120;   // never for ever
             // Before the first native build: a few random runs from power-on beside the attract, to get into the game;
             // none is started while it builds.  A machine this slow runs no fork: it would show nothing and find little.
             stk.boot_only = scout.early && (scout.state == 0 || scout.state == 1);
@@ -2424,7 +2426,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             } else if (t->kind == K_BOOT) {
                 // Frame and stall limits bound this observation. Per-loop state hashes outgrow the child RSS cap.
                 if (films_only) A("--no-exact-state");
-                else if (!has_start) { A("--snap-first"); A(start_state); }
+                else if (shared_start && !has_start) { A("--snap-first"); A(start_state); }
                 A("--attract-frames"); A(CAMP_STR(CAMP_ATTRACT_MAX)); A("--attract-min"); A(CAMP_STR(CAMP_ATTRACT_MIN)); A("--attract-stall"); A(CAMP_STR(CAMP_ATTRACT_STALL));
             } else {
                 A("--no-start-attract");
