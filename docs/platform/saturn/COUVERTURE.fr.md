@@ -292,6 +292,13 @@ machine, le 26 décembre 2026) :
 
 Plusieurs workers ensemble vont chacun moins vite.
 
+## Vrai BIOS : le menu de langue, pas un blocage (26 décembre 2026)
+
+Burning Rangers lancé avec `--bios` sans appuyer sur rien reste sur le menu « Set Language » du BIOS (vu aux trames
+2115, 3501 et 5008) : une console neuve demande ses réglages. La note précédente (« le jeu reste sur l'écran de licence
+à la trame 2171 ») ne désigne pas un défaut d'émulation démontré. Pour comparer avec le vrai BIOS : appuyer pour
+valider le menu, ou partir de réglages déjà enregistrés.
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En
