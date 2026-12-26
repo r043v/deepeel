@@ -1,5 +1,8 @@
 # Reprise du cœur ARMv4T
 
+> Pour la GP32, les procédures de démarrage des jalons 1 à 55 sont
+> historiques. Utiliser uniquement le [départ direct HLE](#jalon-56).
+
 Demande du propriétaire — réécrire entièrement le CPU depuis zéro, commun
 à la GP32 (ARM920T) et à la GBA (ARM7TDMI), conçu pour une recompilation
 C intégrale. Actualiser ce journal et commiter chaque avancée dans les dépôts
@@ -1780,3 +1783,240 @@ trame. Le prochain essai devra ajouter ces observations avant de conclure
 **Arrêt à la fin de l’étape 1.** Reprendre à l’étape 2 du [plan](PLAN.fr.md).
 Les émetteurs ont été testés directement après la dernière correction.
 Reconstruire `m0recomp` et les projets exportés avant toute nouvelle mesure.
+
+## Jalon 55 — lectures et attentes observées
+
+Le 27 décembre 2026, étape 2, m0boy `ca05a820`. Aucune extension du
+domaine accéléré. Les chiffres ci-dessous décrivent les deux parcours du
+jalon 54 sur hôte. Les mesures de fréquence viennent de l’interpréteur.
+Les sondes AOT mesurent séparément les passages dans les gardes des
+attentes et les avances effectives de l’horloge.
+
+### Reproduire les observations
+
+Depuis memscan, configurer `tools/gp32_profile` en Release sans LTO dans
+un dossier externe neuf. Les commandes suivantes supposent des chemins
+absolus pour les outils, les données et le répertoire de travail. Ce parcours archivé utilisait
+yAnl pour le démarrage, la carte `direct.smc` du jalon 30 et les masques
+du jalon 39. La queue de l’image du témoin à 1600 contient le BIOS
+1.57E (SHA-256 `3655a675d3d3ccc7a132b4c2cc1a2cc38d3f880d85ffa75b1747316abb8b61cc`).
+Le démarrage direct avec ce BIOS et les mêmes entrées ne charge pas
+Pinball Dreams. Garder deux chemins distincts pour le nouveau parcours décrit ci-dessous.
+La fonction `inputs(Path(...))` de `targets/gp32/runtime/bundle.py` convertit
+`pinball-yanl.txt` en masques, à compléter de zéros jusqu’à 4 900 octets.
+
+```sh
+P=$PWD/tools/gp32_profile
+M=$(realpath ../m0boy)
+cmake -S "$P" -B "$D/build" -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
+cmake --build "$D/build" --target replay emit -j2
+python3 "$P/test_waits.py" "$D/build/emit" "$M/targets/gp32/runtime"
+python3 "$P/test_gba_waits.py" "$M/build/bin/m0recomp"
+python3 "$M/tests/test_gba_native.py" "$M/build/bin/m0recomp"
+cd "$D"
+build/replay "$YANL" "$CARTE" --checkpoint "$MASQUES" 1600
+GP32_PROFILE_LOOPS=1 build/replay "$FW157E" "$CARTE" checkpoint.state "$MASQUES" 2450
+build/emit
+python3 "$P/loops.py" app.c sites.tsv > branches.txt
+python3 "$P/waits.py" . probes
+```
+
+Compiler les deux projets comme au jalon 54, avec `app.c` en mode fidèle
+et `probes/app.c` avec `-DM0_ARM_EVENT_WAIT`. Lancer chaque rejeu dans
+son répertoire avec `GP32_VERIFY_MEDIA=1`, `$FW157E` et le même `checkpoint.state`.
+Vérifier avec `python3 -B "$P/compare_waits.py" ref event 2450`.
+Le profil de mesures de performances habituel reste sans ces sondes.
+
+Pour la GBA, depuis `$M/targets/gba/runtime`, utiliser le même compilateur
+pour tous les fichiers avec `GBA_TRACE`. La sonde observe les échanges
+de données du CPU, hors DMA. Revenir dans un dossier de travail distinct
+pour générer les sources. Exemple sous Bash avec la cartouche du jalon 54.
+
+```sh
+clang -DGBA_TRACE -O2 -I. gba_{boot,bus,ppu,audio,save,bios,run,code}.c \
+  "$P/gba_sites.c" -Wl,--wrap=gba_step -o "$G/interp"
+cd "$G"
+./interp "$ROM" --frames 300 --trace trace --code map
+"$M/build/bin/m0recomp" "$ROM" --target desktop -o generated --coverage map
+python3 "$P/loops.py" generated/aot/game.c sites.tsv > branches.txt
+python3 "$P/waits.py" generated/aot probes
+```
+
+Compiler les `probes/game*.c` avec les huit sources du runtime et
+`-DM0_GBA_AOT -DM0_ARM_EVENT_WAIT`. Comparer les traces en omettant
+uniquement le deuxième champ, le compteur de pas.
+
+### Interprétation et contrôles
+
+`loops.py` relie chaque branche directe au compteur des transferts arrière
+du même PC et du même mode. Les lectures et écritures sont celles des
+instructions observées dans l’intervalle entre cible et branche. Les
+chemins alternatifs peuvent s’y mêler. Un `+` après la dernière adresse
+signale plusieurs adresses pour une même instruction. Une adresse fixe
+ne prouve ni l’invariance de la valeur ni l’absence d’effet de bord.
+Les boucles sans accès observé demandent une analyse des registres vivants
+pour distinguer calcul et délai.
+
+| Branche | Adresses | Consultations | Fenêtre indisponible | Avances | Autres passages sans avance |
+|---|---|---:|---:|---:|---:|
+| GP32 0c22bdd8 | 14a00000 | 1 033 995 | 957 | 515 533 | 517 505 |
+| GP32 0c22c038 | 14a00000 | 21 947 | 555 | 10 271 | 11 121 |
+| GP32 0c7b154c | 0c7b0398 et 14a00000 | 20 293 | 20 | 19 922 | 351 |
+| GBA 08000534 | 03002b64 | 116 105 | 889 | 105 087 | 10 129 |
+
+Les quatre sites ont effectivement avancé l’horloge. Les adresses des
+sondes sont restées fixes. La dernière colonne regroupe condition de
+sortie et marge insuffisante pour sauter un tour. Elle exclut les
+consultations dont la durée de stabilité ou le coût vaut zéro. Ces
+passages continuent en code généré. Aucun repli interprété sur les deux
+parcours AOT, donc zéro pour code changé, absence de couverture ou réveil
+sur GP32. La fixture impose au contraire un repli pour chaque première
+instruction modifiée en SDRAM.
+
+GP32 — 850 VBlank identiques hors pas, 26 870 exceptions dans les deux
+modes, 1 134 007 440 et 219 772 962 pas. Les empreintes FNV-1a 64 bits
+par trame concordent pour les pixels, le son stéréo avec sa fréquence
+(369 143 couples au total) et l’EEPROM. Registres, CPSR, SDRAM, pixels
+et EEPROM finaux identiques octet pour octet. Même empreinte finale de
+la carte. L’EEPROM est restée constante, la carte en lecture seule et
+son indicateur de modification nul. Ce parcours ne valide donc pas
+l’écriture persistante. Un quota de disque a interrompu deux compilations.
+Les objets réutilisés du jalon 54 ont été contrôlés par identité des
+sources ou de leur prétraitement fidèle. Les parties 001 et 004 avec
+sondes et le fichier principal instrumenté ont été recompilés. Les sorties
+`output/wait55/{ref,event}` ont survécu au redémarrage, contrairement
+aux fichiers temporaires de départ.
+
+GBA — 300 trames, 22 670 535 pas fidèles et 9 939 575 pas événementiels.
+Même état, images et son qu’au jalon 54. Sur 85 branches, 11 sans retour
+observé, 45 avec écritures, 20 à lectures variables, 7 sans transfert de
+données observé, une attente accélérée (3 403 749 retours) et une autre
+à adresses fixes. Cette dernière, `0809e378`, compte 658 560 retours et
+lit `030022f4` et `0d000000`. Conserver les lectures du port EEPROM,
+car `gba_eeprom_read` peut consommer un bit ou mettre à jour l’état occupé.
+Les quatre boucles ARM actives en IWRAM comportent des écritures, dont
+`030016e8` avec 51 833 retours. La cinquième branche ARM est inactive.
+
+Les tests GP32 exercent la lecture simple, la double à cheval sur deux
+lignes de cache, la lecture Thumb, le délai par décrément et la somme
+accumulée. Après 119 cycles et l’instruction finale comptée par l’appelant,
+une IRQ doit retrouver le bon PC de retour. La fixture GBA observe la
+même attente ARM de VCOUNT en ROM puis en IWRAM, suivie d’une boucle sans
+événement. Les trois branches restent fidèles dans les deux modes.
+Le test natif m0boy valide aussi VCOUNT Thumb et la réécriture en RAM
+par IRQ sur 400 trames (202 895 pas, aucun repli sur le test général).
+
+### Reprise après redémarrage
+
+Le point de reprise d’origine a disparu avec `/tmp`. La reconstruction
+depuis yAnl avec `--checkpoint` donne un **deuxième parcours**. À 1600,
+42 octets de SDRAM diffèrent de l’image initiale conservée. Le premier
+VBlank comparé est à 1 853 062 829 cycles au lieu de 1 853 062 828.
+La cause de cet écart entre les deux départs reste indéterminée.
+Ne pas remplacer le premier témoin par le second.
+
+Sur ce nouveau départ, les deux exécutables AOT conservés retrouvent
+entre eux les 850 frontières et les empreintes des 369 152 couples
+stéréo. Les contrôles finaux passent également. Les compteurs donnent
+1 134 036 000 pas fidèles et 219 801 564 événementiels, 26 872 exceptions
+et aucun repli interprété dans les deux cas. Les deux attentes simples
+ont les mêmes compteurs que dans le tableau. La double donne 20 294
+consultations, 22 indisponibilités et 19 922 avances.
+
+Les deux fixtures du profil sont aussi enregistrées dans CTest en
+configurant avec `-DM0RECOMP=/chemin/absolu/vers/m0recomp`. Résultat
+de `ctest --test-dir /tmp/w55-tests --output-on-failure` sur cet hôte,
+2/2. Les essais négatifs sur copies temporaires, un cycle modifié puis
+une empreinte d’image modifiée, sont rejetés à la trame 1601.
+
+<a id="jalon-56"></a>
+## Jalon 56 — démarrage direct GP32
+
+Le premier argument de `replay` et de `profile_gp32.py` est le jeu.
+Le deuxième est `-` sans carte ou le chemin d’une carte de données
+en lecture seule. Le HLE démarre l’application directement. L’image AOT
+contient uniquement les 8 Mio de SDRAM. L’identité de l’état dépend de la
+SDRAM initiale et exclut la valeur 1 des anciens états.
+
+Depuis memscan, avec le chemin absolu du FXE dans `JEU` et un dossier neuf
+dans `D`, reproduire le contrôle court sans bouton avec les commandes suivantes.
+
+```sh
+P=$PWD/tools/gp32_profile
+cmake -S "$P" -B "$D/build" -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
+cmake --build "$D/build" --target replay emit -j6
+ctest --test-dir "$D/build" --output-on-failure
+cd "$D"
+truncate -s 60 inputs
+build/replay "$JEU" - --checkpoint inputs 10
+build/replay "$JEU" - checkpoint.state inputs 30
+build/emit
+cmake -S "$P" -B native -DM0_GP32_AOT="$PWD/app.c" -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
+cmake --build native --target replay -j6
+cd native
+./replay "$JEU" - ../checkpoint.state ../inputs 30
+for f in regs cpsr pixels sdram vblanks; do cmp "$f" "../$f" || exit 1; done
+```
+
+Pinball Dreams sur cet hôte, trames 11 à 30 comprises, donne 178 sites ARM,
+26 683 200 pas et zéro repli. Les cinq fichiers concordent. Un état dont
+l’identité a été ramenée à 1 est refusé (code 2). CTest valide
+`gp32_direct` et `gp32_waits` (2/2). Le premier génère un GXB et vérifie
+aussi le refus de son état après modification du programme.
+
+Le test couvre le démarrage. Avant de mesurer l’horloge du portage,
+établir un parcours jouable avec les entrées comptées depuis le FXE.
+Les trames des anciens scripts incluaient la navigation du lanceur.
+
+<a id="jalon-57"></a>
+## Jalon 57 — horloge des boucles GP32 sur registres
+
+Dans m0boy, configurer la cible AOT avec `-DM0_ARM_PORT_CLOCK=ON`
+ou passer `--port-clock` à `profile_gp32.py`. Régénérer le C avec le
+nouvel émetteur. Le mode fidèle reste actif par défaut.
+
+Après le contrôle du code et du premier tour par `run_ready`, une boucle
+ARM ou Thumb sur registres qui revient à son début dans la même ligne
+calcule son plafond de tours à partir des pas restants et de l’échéance
+du SoC. Elle exécute chaque opération et impute les tours supplémentaires
+en une fois à la sortie, même si la branche cesse d’être prise avant
+l’échéance. Le dernier pas reste à la charge de l’appelant. Les boucles
+de délai gardent leur durée. Les accès mémoire restent hors de ce chemin.
+
+Dans le dossier de construction du jalon 56, avec `M0RECOMP` configuré,
+`ctest --test-dir "$D/build" --output-on-failure` valide les trois tests
+GP32 et GBA. La fixture GP32 compare 1 024 combinaisons de compteurs,
+coûts et limites de pas avec et sans l’option, puis refait la comparaison
+avec les attentes événementielles. Une boucle Thumb inconditionnelle rend
+la main au bout de 120 cycles et accepte l’IRQ.
+
+Rejeu HLE de Pinball Dreams avec 4 900 octets nuls, état à 300,
+fin à 303, mêmes commandes qu’au jalon 56 avec l’option activée.
+Les cinq fichiers concordent sur 4 002 480 pas, sans repli. Aucun site
+de ce court extrait ne déclenche la nouvelle spécialisation. La validation
+de celle-ci repose sur les fixtures. Aucun gain de performance mesuré.
+Les échéances
+vidéo et les accès temporels hors des boucles reconnues restent à traiter.
+
+### Attentes itérées et comparaison des médias
+
+La même option CMake s’applique aux projets PC GBA régénérés. Pour les
+attentes avec dépendance entre tours, le code ARM GP32 borne le groupe
+par la durée de stabilité de la lecture, les cycles et les pas disponibles.
+Le code Thumb GBA ne regroupe que les tours pris strictement avant la
+prochaine échéance. Le tour qui franchit cette échéance reste fidèle.
+Les tests GP32 rejouent les 1 024 combinaisons supplémentaires sur une
+lecture suivie d’un décompte. La fixture GBA ajoute une lecture Thumb de
+VCOUNT avec préchargement et compteur.
+
+Avec `--verify-media`, `profile_gp32.py` compare le cœur, le natif et la
+version instrumentée pour chaque trame (image, son, EEPROM et indicateur
+de modification de la carte). La comparaison finale inclut l’EEPROM et
+l’empreinte de la carte si elle existe. Le hachage entre dans la mesure
+du coût hôte. Désactiver cette option pour mesurer les performances.
+
+Sur les deux rejeux directs à 300 décrits ci-dessus, relancés avec
+`GP32_VERIFY_MEDIA=1`, la commande
+`python3 -B tools/gp32_profile/compare_waits.py "$REF" "$NATIF" 303`
+valide trois trames et 1 303 couples stéréo sans carte. Le test
+`gp32_direct` vérifie le rejet d’une empreinte audio modifiée.

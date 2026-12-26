@@ -1,12 +1,17 @@
 # Plan GP32 et GBA
 
+**GP32 — démarrage direct obligatoire.** Charger le jeu en HLE, sans yAnl,
+sans navigation dans un lanceur et sans état hérité d’un firmware.
+Les anciens parcours et leurs chiffres sont archivés. Suivre le
+[protocole direct](ARMv4T.fr.md#jalon-56) pour toute nouvelle mesure.
+
 ## Reprise du 27 décembre 2026
 
 Travailler sur `memscan/master` et `m0boy/main`. Synchroniser les deux dépôts
 avec `git pull --rebase` avant de pousser. Claude travaille aussi sur ces branches.
 Lire les [méthodes de portage](../../RECOMPILATION-PORTAGE.fr.md), le
 [modèle fidèle](../../RECOMPILATION-MODELE-SATURN.fr.md) et le
-[journal du jalon 54](ARMv4T.fr.md#jalon-54--campagne-et-attentes-arm).
+[journal du jalon 57](ARMv4T.fr.md#jalon-57).
 
 **Consigne du propriétaire, prioritaire sur les anciennes consignes de poursuite**
 — traiter une seule étape par session. À la fin de chaque étape, mettre à jour
@@ -23,18 +28,22 @@ La compaction en cours d’étape ne change pas le périmètre.
 1. [x] Produire dans les projets AOT la liste des branches arrière directes.
    Introduire l’attente événementielle optionnelle sur les formes invariantes
    déjà reconnues. Garder la compilation fidèle par défaut. Voir le jalon 54.
-2. [ ] **Prochaine étape** — analyser les attentes restantes. Croiser
+2. [x] Analyser les attentes restantes. Croiser
    `ARM_WAIT` avec les fréquences et les adresses de lecture observées.
    Séparer les boucles de calcul, les temporisations et les lectures répétées
    sans effet de bord. Contrôler le son, les sauvegardes et les images par trame GP32. Vérifier
    les boucles Thumb GP32, ARM GBA et le code en RAM. Ajouter une fixture
    par forme, y compris modification du code et IRQ au bord de l’événement.
    Publier le nombre de sites effectivement pris et les replis par motif.
-3. [ ] Isoler l’horloge du portage derrière une option. Retirer le décompte
+   Voir le jalon 55. Les deux départs GP32 sont archivés.
+3. [ ] **En cours** — isoler l’horloge du portage derrière une option. Retirer le décompte
    par instruction des chemins prouvés. Synchroniser aux lectures temporelles,
    aux attentes et aux retours de boucle avec IRQ. VBlank par défaut, HBlank
    pour les effets par ligne. Conserver un chemin fidèle pour les délais
    logiciels et tester les boucles sans événement pour éviter tout blocage.
+   [Jalon 57](ARMv4T.fr.md#jalon-57) effectué pour les boucles GP32 limitées
+   aux registres et les attentes itérées ARM GP32 et Thumb GBA. Poursuivre
+   avec les autres lectures temporelles et la synchronisation VBlank/HBlank.
 4. [ ] Propager les adresses constantes et appeler les périphériques
    directement. Vérifier largeur, alignement, miroirs et effets de lecture.
    Traiter les DMA immédiats et différés, leur fin et les IRQ, avec retour
@@ -73,7 +82,7 @@ Un point qui se révèle faux se corrige ici, avec la mesure qui le montre.
 
 Une vraie recompilation : le binaire exécute du C issu du programme, sans décoder ni appeler
 un pas générique par instruction. Chaque étape de l'AOT publie trois nombres, sur un parcours
-fixe (Pinball Dreams, jalon 32, reprise à la trame 1600) :
+fixe (Pinball Dreams, nouveau parcours HLE à établir au-delà du démarrage) :
 
 - instructions hôte par instruction ARM émulée (`perf stat -e instructions:u`) ;
 - part des instructions exécutées hors du C spécialisé (repli et gestionnaires génériques) ;

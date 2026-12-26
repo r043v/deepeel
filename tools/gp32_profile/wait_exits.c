@@ -1,0 +1,79 @@
+#include "arm920t.h"
+#include <assert.h>
+#include <stdio.h>
+
+static unsigned unstable(const S3c2400Bus *bus, uint32_t address, uint32_t *value) {
+    (void)bus; (void)address; (void)value;
+    return 0;
+}
+
+int main(void) {
+    uint8_t ram[1024] = {0};
+    FILE *image = fopen("image.bin", "rb");
+    assert(image && fread(ram, 1, 256, image) == 256 && !fclose(image));
+    const unsigned base = S3C2400_SDRAM_BASE;
+    S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram};
+    /* Compare early exits, non-unit costs and partial laps at both limits. */
+    for (unsigned loop = 0; loop < 2; ++loop) {
+        for (unsigned count = 1; count <= 8; ++count)
+            for (unsigned limit = 1; limit <= 32; ++limit)
+                for (unsigned cost = 1; cost <= 4; ++cost) {
+                    static Arm920t probe;
+                    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+                    unsigned budget = 47;
+                    uint64_t misses = 0;
+                    Arm920tAot run = {.left = limit, .budget = &budget, .cost = cost,
+                                      .interpreted = &misses, .stable_read = unstable};
+                    probe.r[15] = base + (loop ? 0xe0 : 0xa0);
+                    probe.r[1] = base + 512;
+                    probe.r[3] = count;
+                    int status = arm920t_aot_run(&probe, &run);
+                    printf("%d %u %llu %u %u %u %u\n", status, budget,
+                           (unsigned long long)run.left, probe.r[15], probe.cpsr, probe.r[3], probe.r[4]);
+                }
+    }
+    unsigned offsets[] = {0, 0x38, 0x60, 0x80, 0xa0, 0xc0};
+    for (unsigned i = 0; i < 6; ++i) {
+        static Arm920t cpu;
+        arm920t_reset(&cpu, (Arm920tConfig){.bus = &bus}, false);
+        unsigned pc = base + offsets[i], budget = 119;
+        uint64_t misses = 0;
+        Arm920tAot run = {.left = 200, .budget = &budget, .cost = 1,
+                          .interpreted = &misses, .stable_read = unstable};
+        cpu.r[15] = pc;
+        cpu.r[1] = base + 512;
+        cpu.r[2] = base + 516;
+        cpu.r[3] = 100;
+        cpu.r[4] = 0;
+        if (i == 2 || i == 5) cpu.cpsr |= 32;
+        assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+        /* The caller accounts for the last cycle, after the 119-cycle budget. */
+        assert(!misses && cpu.r[15] == pc && !budget);
+#ifdef M0_ARM_EVENT_WAIT
+        if (i < 2) assert(run.left > 180);
+        else assert(run.left == 81);
+#else
+        assert(run.left == 81);
+#endif
+        if (i == 3) assert(cpu.r[3] == 40);
+        if (i == 4) assert(cpu.r[3] == 60 && cpu.r[4] == 3220);
+        if (i == 5) assert(cpu.r[4] == 60);
+        cpu.cpsr &= ~128u;
+        cpu.irq = true;
+        run.left = budget = 1;
+        assert(arm920t_aot_run(&cpu, &run) == ARM920T_EXCEPTION);
+        assert(cpu.r[15] == 0x18 && cpu.r[14] == pc + 4);
+        if (i > 2) continue;
+        /* Replace the first load with MOV r0,#7 at the event boundary. */
+        arm920t_reset(&cpu, (Arm920tConfig){.bus = &bus}, false);
+        cpu.r[15] = pc;
+        if (i == 2) cpu.cpsr |= 32;
+        uint8_t *op = ram + offsets[i];
+        op[0] = 7;
+        op[1] = i == 2 ? 0x20 : 0;
+        if (i != 2) { op[2] = 0xa0; op[3] = 0xe3; }
+        run.left = budget = 1;
+        assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+        assert(misses == 1 && cpu.r[0] == 7 && cpu.r[15] == pc + (i == 2 ? 2 : 4));
+    }
+}

@@ -1,0 +1,70 @@
+"""ARM VCOUNT in ROM and IWRAM, then an iterated Thumb poll with prefetch."""
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+def main():
+    recompiler = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        rom = root / "poll.gba"
+        header = bytearray(192)
+        struct.pack_into("<I", header, 0, 0xea00002e)
+        header[160:168] = b"ARM POLL"
+        header[178] = 0x96
+        # r1 = LCD base. Wait for line 1, copy four words to IWRAM and
+        # branch there. Wait for line 2, then spin at a separate back edge.
+        words = [
+            0xe3a01301, 0xe1d100b6, 0xe3500001, 0x1afffffc,
+            0xe3a02403, 0xe28f3008, 0xe89300f0, 0xe88200f0, 0xe12fff12,
+            0xe1d100b6, 0xe3500002, 0x1afffffc, 0xeafffffe,
+        ]
+        rom.write_bytes(header + struct.pack("<13I", *words))
+        coverage = root / "poll.code"
+
+        def run(*cmd):
+            return subprocess.check_output(cmd, cwd=root, text=True)
+
+        def build(name, flags, *options):
+            out = root / name
+            run(recompiler, rom, "--target", "desktop", "-o", out, *options)
+            run("cmake", "-S", out, "-B", out / "build", "-DM0_GBA_WINDOW=OFF", flags,
+                "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON")
+            run("cmake", "--build", out / "build", "--parallel", "2")
+            return out / "build/m0_gba"
+
+        frames = ("--frames", "2")
+        reference = build("ref", "-DCMAKE_C_FLAGS=")
+        expected = run(reference, rom, *frames, "--code", coverage).splitlines()[0]
+        for name, flags in (("faithful", "-DCMAKE_C_FLAGS="), ("event", "-DCMAKE_C_FLAGS=-DM0_ARM_EVENT_WAIT")):
+            binary = build(name, flags, "--coverage", coverage)
+            report = (root / name / "aot/game.c").read_text()
+            for edge in ("080000cc -> 080000c4", "03000008 -> 03000000", "0300000c -> 0300000c"):
+                assert f"ARM_WAIT arm {edge} unclassified" in report, edge
+            result = run(binary, rom, *frames).splitlines()[0]
+            assert result == expected, (expected, result)
+
+        # Enable WAITCNT prefetch and enter Thumb. Reload r3 after each
+        # countdown, so loops both exit early and cross LCD deadlines.
+        rom = root / "thumb.gba"
+        coverage = root / "thumb.code"
+        rom.write_bytes(header + struct.pack("<6I6HI",
+            0xe59f000c, 0xe3a01901, 0xe1c010b0, 0xe28f0005, 0xe12fff10, 0x04000204,
+            0x4a02, 0x23ff, 0x8810, 0x3b01, 0xd1fc, 0xe7fa, 0x04000006))
+        expected = run(reference, rom, *frames, "--code", coverage).splitlines()[0]
+        for name, flags in (("iterated", "-DM0_ARM_PORT_CLOCK=OFF"), ("clock", "-DM0_ARM_PORT_CLOCK=ON")):
+            binary = build(name, flags, "--coverage", coverage)
+            commands = (binary.parent / "compile_commands.json").read_text()
+            assert ("-DM0_ARM_PORT_CLOCK" in commands) == (name == "clock")
+            generated = root / name / "aot"
+            assert "ARM_WAIT thumb 080000e0 -> 080000dc iterated" in (generated / "game.c").read_text()
+            assert any("M0_ARM_PORT_CLOCK" in part.read_text() for part in generated.glob("game.part*.c"))
+            result = run(binary, rom, *frames).splitlines()[0]
+            assert result == expected, (expected, result)
+
+
+if __name__ == "__main__":
+    main()

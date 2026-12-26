@@ -10,6 +10,38 @@ static void dump(const char *path, const void *data, size_t size) {
     if (!f || fwrite(data, 1, size, f) != size || fclose(f)) exit(1);
 }
 
+static uint64_t digest(uint64_t hash, const void *data, size_t size) {
+    const uint8_t *bytes = data;
+    for (size_t i = 0; i < size; ++i)
+        hash = (hash ^ bytes[i]) * UINT64_C(1099511628211);
+    return hash;
+}
+
+static void sample(void *context, int16_t left, int16_t right, unsigned rate) {
+    uint64_t *audio = context;
+    uint32_t values[] = { (uint16_t)left, (uint16_t)right, rate };
+    ++audio[0];
+    audio[1] = digest(audio[1], values, sizeof values);
+}
+
+#ifndef M0_GP32_AOT
+typedef struct {
+    uint64_t visits, taken, loads, stores;
+    uint32_t address;
+    bool varied;
+} Site;
+
+static void access_data(void *context, const Arm920tAccess *event) {
+    Site *site = *(Site **)context;
+    if (!site) return;
+    if (event->kind == S3C2400_LOAD) {
+        if (site->loads && site->address != event->virtual_address) site->varied = true;
+        site->address = event->virtual_address;
+        ++site->loads;
+    } else if (event->kind == S3C2400_STORE) ++site->stores;
+}
+#endif
+
 static void control(const char *command) {
     if (!getenv("GP32_PERF")) return;
     static FILE *ctl, *ack;
@@ -24,31 +56,59 @@ static void control(const char *command) {
 
 int main(int argc, char **argv) {
     if (argc != 6) return 1;
-    Gp32Host host = {0};
+    bool checkpoint = !strcmp(argv[3], "--checkpoint");
+    Gp32Host host = {.hle = true, .exec_path = argv[1]};
     char *options[] = {"--smc", argv[2], "--readonly"};
     S3c2400 *s = calloc(1, sizeof(*s));
-    uint8_t *bios = malloc(GP32_BIOS_SIZE);
-    FILE *f = fopen(argv[1], "rb");
-    if (!s || !bios || !f || fread(bios, 1, GP32_BIOS_SIZE, f) != GP32_BIOS_SIZE ||
-        fclose(f) || !gp32_host_options(&host, 3, options) ||
-        !gp32_host_boot(&host, s, &bios, (Arm920tConfig){0}, (S3c2400Hooks){0}, (S3c2400Video){0}) ||
-        !gp32_state_load(s, &host, 1, argv[3])) return 2;
+    uint8_t *bios = NULL;
+    if (!s || (strcmp(argv[2], "-") && !gp32_host_options(&host, 3, options)) ||
+        !gp32_host_boot(&host, s, &bios, (Arm920tConfig){0}, (S3c2400Hooks){0}, (S3c2400Video){0}))
+        return 2;
+    /* Bind checkpoints to the direct HLE boot image. Legacy BIOS states used 1. */
+    uint64_t identity = digest(UINT64_C(14695981039346656037), s->ram, GP32_RAM_SIZE) | (UINT64_C(1) << 63);
+    if (!checkpoint && !gp32_state_load(s, &host, identity, argv[3])) return 2;
     FILE *inputs = fopen(argv[4], "rb");
     char *tail;
     unsigned long end = strtoul(argv[5], &tail, 10);
     if (*tail || end > UINT32_MAX) return 3;
     if (!inputs || end <= s->frames || fseek(inputs, 2 * s->frames, SEEK_SET)) return 3;
+    if (checkpoint) {
+        uint64_t exceptions = 0;
+        while (s->frames < end) {
+            uint64_t frame = s->frames;
+            int lo = fgetc(inputs), hi = fgetc(inputs);
+            if (hi < 0) return 4;
+            s3c2400_set_buttons(s, lo | hi << 8);
+            if (!gp32_host_run(&host, s, 10000000, &exceptions) || s->frames != frame + 1)
+                return 5;
+        }
+        if (fclose(inputs) || !gp32_state_save(s, &host, identity, "checkpoint.state")) return 6;
+        return !gp32_host_close(&host, s);
+    }
     uint64_t first = s->frames;
     uint64_t (*boundary)[20] = calloc(end - first, sizeof *boundary);
     if (!boundary) return 3;
+    const uint64_t seed = UINT64_C(14695981039346656037);
+    uint64_t audio[2] = {0, seed};
+    FILE *media = NULL;
+    if (getenv("GP32_VERIFY_MEDIA")) {
+        media = fopen("media.tsv", "w");
+        if (!media) return 3;
+        s->audio = (S3c2400Audio){sample, audio};
+    }
     uint64_t start = s->steps, skipped = s->skipped_steps, misses = s->interpreted_steps;
     uint64_t exceptions = 0;
 #ifndef M0_GP32_AOT
-    /* The coverage map relocates the firmware tail to address zero. */
-    static unsigned char seen[GP32_RAM_SIZE + GP32_BIOS_SIZE];
+    static unsigned char seen[GP32_RAM_SIZE];
+    Site *sites = NULL, *current = NULL;
+    if (getenv("GP32_PROFILE_LOOPS")) {
+        sites = calloc(sizeof seen, sizeof *sites);
+        if (!sites) return 6;
+        s->cpu.config.access = access_data;
+        s->cpu.config.context = &current;
+    }
     FILE *image = fopen("image.bin", "wb");
-    if (!image || fwrite(s->ram, GP32_RAM_SIZE, 1, image) != 1 ||
-        fwrite(bios, GP32_BIOS_SIZE, 1, image) != 1 || fclose(image)) return 6;
+    if (!image || fwrite(s->ram, GP32_RAM_SIZE, 1, image) != 1 || fclose(image)) return 6;
 #endif
     control("enable");
     while (s->frames < end) {
@@ -64,13 +124,27 @@ int main(int argc, char **argv) {
         while (s->frames == frame) {
             uint32_t pc = s->cpu.r[15];
             uint32_t offset = pc - 0x0c000000u;
-            if (pc < GP32_BIOS_SIZE) offset = GP32_RAM_SIZE + pc;
-            else if (offset >= GP32_RAM_SIZE) offset = UINT32_MAX;
             if (offset < sizeof seen) seen[offset] |= (s->cpu.cpsr & 32) ? 2 : 1;
+            if (sites) {
+                unsigned mode = !!(s->cpu.cpsr & 32);
+                current = offset < sizeof seen ? sites + (offset & ~1u) + mode : NULL;
+                if (current) ++current->visits;
+            }
+            uint64_t prior = exceptions;
             if (s->steps - before >= 10000000 || !gp32_host_step(&host, s, &exceptions)) return 5;
+            if (current && exceptions == prior && s->cpu.r[15] <= pc)
+                ++current->taken;
         }
 #endif
         if (s->frames != frame + 1 || s->skipped_steps != skipped) return 8;
+        if (media) {
+            if (fprintf(media, "%" PRIu64 "\t%016" PRIx64 "\t%" PRIu64 "\t%016" PRIx64
+                        "\t%016" PRIx64 "\t%d\n", frame + 1,
+                        digest(seed, s->pixels, sizeof s->pixels), audio[0], audio[1],
+                        digest(seed, s->eeprom, sizeof s->eeprom), s->smc.dirty) < 0) return 6;
+            audio[0] = 0;
+            audio[1] = seed;
+        }
         uint64_t *row = boundary[frame - first];
         row[0] = s->steps - start;
         row[1] = s->cycles;
@@ -79,12 +153,34 @@ int main(int argc, char **argv) {
         for (unsigned i = 0; i < 16; ++i) row[4 + i] = s->cpu.r[i];
     }
     control("disable");
+    if (media) {
+        if (fclose(media)) return 6;
+        dump("eeprom", s->eeprom, sizeof s->eeprom);
+        if (host.image_size) {
+            uint64_t card = digest(seed, host.image, host.image_size);
+            dump("card.hash", &card, sizeof card);
+        }
+    }
     dump("vblanks", boundary, (end - first) * sizeof *boundary);
     free(boundary);
 #ifndef M0_GP32_AOT
+    if (sites) {
+        FILE *out = fopen("sites.tsv", "w");
+        if (!out) return 6;
+        for (unsigned i = 0; i < sizeof seen; ++i) {
+            Site *v = sites + i;
+            if (!v->visits) continue;
+            unsigned pc = (i & ~1u) + 0x0c000000u;
+            if (fprintf(out, "%08x %s %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64
+                        " %08x %d\n", pc, i & 1 ? "thumb" : "arm", v->visits, v->taken,
+                        v->loads, v->stores, v->address, v->varied) < 0) return 6;
+        }
+        if (fclose(out)) return 6;
+        free(sites);
+    }
     FILE *map = fopen("trace.code", "w");
     if (!map) return 6;
-    fprintf(map, "base 0c000000\nbios %x 00000000\n", GP32_RAM_SIZE);
+    fprintf(map, "base 0c000000\n");
     for (unsigned i = 0; i < sizeof seen; ++i) {
         if (seen[i] & 1) fprintf(map, "%x 4 natural arm\n", i);
         if (seen[i] & 2) fprintf(map, "%x 2 natural thumb\n", i);
