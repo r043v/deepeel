@@ -111,6 +111,9 @@ int dp_core_parse_option(DpCoreConfig *c, int argc, char **argv, int i) {
     if (!strcmp(a, "--snap-index") && i + 1 < argc) { c->snap_index = argv[i + 1]; return 2; }
     if (!strcmp(a, "--snap-window") && i + 1 < argc) { c->snap_window = (unsigned)strtoul(argv[i + 1], NULL, 0); if (c->snap_window > 36000) c->snap_window = 36000; return 2; }
     if (!strcmp(a, "--snap-diverse")) { c->snap_diverse = 1; return 1; }
+    if (!strcmp(a, "--snap-live")) { c->snap_live = 1; return 1; }
+    if (!strcmp(a, "--snap-first") && i + 1 < argc) { c->snap_first = argv[i + 1]; return 2; }
+    if (!strcmp(a, "--tap-frames") && i + 1 < argc) { c->tap_frames = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-radius") && i + 1 < argc) { c->snap_radius = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--random-patience") && i + 1 < argc) { c->random_patience = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }
     if (!strcmp(a, "--snap-min") && i + 1 < argc) { c->snap_min = (unsigned)strtoul(argv[i + 1], NULL, 0); return 2; }

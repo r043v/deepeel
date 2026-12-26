@@ -6965,3 +6965,7 @@ bien à `BC=$0100` mais **ne raccourcit pas le boot** dans notre machine
 (186 trames) : l'interprétation « saute l'animation » est à revoir.
 
 26 décembre 2026 — fenêtre de campagne : une tuile par emplacement de worker, gardée avec sa dernière image (plus de clignotement ni de tuiles qui se resserrent).
+
+26 décembre 2026 — campagne : les runs au hasard partent d'un point commun (`start.state`, premier écran non uni de
+l'attract) et martèlent Start/A pendant 600 trames ; plus de snapshot d'un écran uni ; seuls les gains d'un run
+produisent des snapshots (`--snap-live`, `--snap-first`, `--tap-frames`). La fenêtre affiche un journal du superviseur.

@@ -83,7 +83,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         if (t->kind == K_IDLE && !t->snap[0]) { t->done = 1; continue; }
         const int waiting = !t->pid && !t->done;
         if (is_film(t) && waiting && !film) film = t;
-        if (!is_film(t) && !t->target_only && waiting && (t->kind != K_FORK || forks_ok) && !(t->kind == K_RANDOM && s->hold_random) && !(s->boot_only && (t->kind != K_RANDOM || t->snap[0]))) other = 1;
+        if (!is_film(t) && !t->target_only && waiting && (t->kind != K_FORK || forks_ok) && !(t->kind == K_RANDOM && (s->hold_random || (s->await_start && !t->snap[0]))) && !(s->boot_only && (t->kind != K_RANDOM || t->snap[0]))) other = 1;
         if (!is_film(t) && running_task(t))
             s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)].active++;
         targeting += t->targeting && running_task(t);
@@ -104,7 +104,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
     int floor = -1;
     if (s->launches % CAMP_FLOOR_EVERY == CAMP_FLOOR_EVERY - 1) {
         int have[STACK_TECHS] = { 0 };
-        for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (t->kind != K_SCOUT && !is_film(t) && !t->target_only && !t->pid && !t->done && !(t->kind == K_RANDOM && s->hold_random) &&
+        for (size_t i = 0; i < s->nt; i++) { const Task *t = &s->tk[i]; if (t->kind != K_SCOUT && !is_film(t) && !t->target_only && !t->pid && !t->done && !(t->kind == K_RANDOM && (s->hold_random || (s->await_start && !t->snap[0]))) &&
                 (t->kind != K_IDLE || idle < CAMP_IDLE_PARALLEL)) have[tech_of(t->kind)] = 1; }
         for (int k = 0; k < STACK_TECHS; k++) if (have[k] && (k != 2 || forks_ok) && (floor < 0 || s->picked[k] < s->picked[floor])) floor = k;
     }
@@ -113,7 +113,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
     const int target_slot = target_every && targeting < target_cap;
     for (size_t i = 0; i < s->nt; i++) {
         Task *t = &s->tk[i];
-        if (t->kind == K_SCOUT || is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok) || (t->kind == K_RANDOM && s->hold_random) || (s->boot_only && (t->kind != K_RANDOM || t->snap[0])) ||
+        if (t->kind == K_SCOUT || is_film(t) || t->pid || t->done || (t->kind == K_FORK && !forks_ok) || (t->kind == K_RANDOM && (s->hold_random || (s->await_start && !t->snap[0]))) || (s->boot_only && (t->kind != K_RANDOM || t->snap[0])) ||
             (t->kind == K_IDLE && idle >= CAMP_IDLE_PARALLEL)) continue;
         const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
         // A productive continuation competes with new snapshots in already

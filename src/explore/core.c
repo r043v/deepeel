@@ -80,7 +80,21 @@ void dp_core_result_free(DpCoreResult *r) {
 
 // the machine state as a file, restartable with --from-state; atomic: a supervisor never reads a half-written one.
 // A machine with shots writes `path` as a ".png" (replacing a ".state" suffix)
-static int write_snapshot(DpMachine *m, const char *path, int portable) {
+// A place worth starting runs from shows something: a screen of one single colour, or switched off, is a boot, a load
+// or a transition.
+static int worth_a_snapshot(DpMachine *m, const DpCoreConfig *cfg) {
+    if (!cfg->snap_live) return 1;   // asked for by the campaign (--snap-live)
+    if (!m->render) return 1;
+    static __thread uint32_t *px;
+    if (!px && !(px = malloc(DP_PICTURE_MAX * sizeof *px))) return 1;
+    int w = 0, h = 0;
+    if (!m->render(m, px, DP_PICTURE_MAX, &w, &h) || w < 1 || h < 1) return 0;
+    for (size_t i = 1; i < (size_t)w * (size_t)h; i++) if ((px[i] ^ px[0]) & 0xffffffu) return 1;
+    return 0;
+}
+
+static int write_snapshot(DpMachine *m, const DpCoreConfig *cfg, const char *path, int portable) {
+    if (!worth_a_snapshot(m, cfg)) return 0;
     if (portable && m->shot_save) {
         size_t n = strlen(path);
         if (n > 6 && !strcmp(path + n - 6, ".state")) n -= 6;
@@ -107,7 +121,7 @@ static int write_snapshot(DpMachine *m, const char *path, int portable) {
     return 0;
 }
 
-void core_snapshot(DpMachine *m, const char *path) { write_snapshot(m, path, 1); }
+void core_snapshot(DpMachine *m, const char *path) { static const DpCoreConfig anywhere; write_snapshot(m, &anywhere, path, 1); }
 
 // A saved machine state (a state file or a shot) loaded into a running machine: the hands-on player jumps between snapshots with it,
 // no process to start. 1 on success.
@@ -265,7 +279,8 @@ static void sample_pad_state(DpMachine *m, const DpCoreConfig *cfg, const DpCore
     // One extra probe after a quiet stretch. A dry replay cannot recursively
     // generate more dry checkpoints, even when its input changes the scene.
     if (gap) {
-        if (!cfg->snap_diverse || last->sampled_gap || (!progress && cfg->from_state) ||
+        if (cfg->snap_live || !cfg->snap_diverse || last->sampled_gap ||   // the campaign keeps places a run gained from, no others
+             (!progress && cfg->from_state) ||
             e->frame - last->frame < 2ull * cfg->snap_every) return;
         last->sampled_gap = 1;
     }
@@ -275,7 +290,7 @@ static void sample_pad_state(DpMachine *m, const DpCoreConfig *cfg, const DpCore
     if (signature) snprintf(suffix, sizeof suffix, "-%x", signature);
     int n = snprintf(path, sizeof path, "%s/d%llu-%u-%llu%s.state", cfg->snap_dir,
                      (unsigned long long)score, run, (unsigned long long)e->frame, suffix);
-    if (n >= 0 && n < (int)sizeof path && write_snapshot(m, path, !cfg->random_patience)) {
+    if (n >= 0 && n < (int)sizeof path && write_snapshot(m, cfg, path, !cfg->random_patience)) {
         snapshot_index(cfg, e, loc, path, score);
         last->discoveries = progress;
         last->signature = signature;
@@ -523,7 +538,7 @@ void run_path(Worker *w, Pending *p) {
                         n = snprintf(sfn, sizeof sfn, "%s/s%llu-%llu.state", cfg->snap_dir,
                                      (unsigned long long)f, (unsigned long long)score);
                     } else n = snprintf(sfn, sizeof sfn, "%s/s%llu.state", cfg->snap_dir, (unsigned long long)f);
-                    if (n >= 0 && n < (int)sizeof sfn && write_snapshot(m, sfn, !scored_movie))
+                    if (n >= 0 && n < (int)sizeof sfn && write_snapshot(m, cfg, sfn, !scored_movie))
                         snapshot_index(cfg, &evidence, loc, sfn, score);
                 }
                 if (tas_shift == 0 && cfg->live_frame) core_live_frame(cfg, m, f);
@@ -653,6 +668,10 @@ void run_path(Worker *w, Pending *p) {
                         for (unsigned k = 0; k < cfg->freeze[z].len; k++) m->poke(m, cfg->freeze[z].addr + k, cfg->freeze[z].data[k]);
                 if (!burst) core_watch_publish(cfg, m, f, (uint32_t)(f - sess_f0), (uint32_t)sess_limit);   // the live screen also follows the attract/play sessions
                 if ((attract || rnd) && cfg->live_frame) core_live_frame(cfg, m, f);
+                if (attract && cfg->snap_first && f % 30 == 0 && access(cfg->snap_first, F_OK)) {   // past the plain boot screens: where the runs start
+                    DpCoreConfig live = *cfg; live.snap_live = 1;
+                    write_snapshot(m, &live, cfg->snap_first, 0);
+                }
                 if (cfg->pad_file && rnd && m->set_input) {   // a human plays: the player window's pad, at the speed of the real machine
                     static __thread int pfd = -2; static __thread struct timespec due;
                     if (pfd == -2) { pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due); }
@@ -667,7 +686,7 @@ void run_path(Worker *w, Pending *p) {
                     else if (w3[2] != last_seq) {   // the player asked for a quick save
                         last_seq = w3[2];
                         const char *qs = getenv("DEEPEEL_PLAY_SAVE");
-                        if (qs) write_snapshot(m, qs, 0);
+                        if (qs) write_snapshot(m, cfg, qs, 0);
                     }
                     if (seq_init && w3[3] != last_load) {   // the player asked for another snapshot: its path is in <pad file>.load
                         last_load = w3[3];
@@ -795,6 +814,7 @@ void run_path(Worker *w, Pending *p) {
                             if (ri < cfg->random_no_select) pm &= ~select;
                             if (m->port2 && (ri & 3u) == 3u) pm = (pm & m->input_bits_ext) | ((pm & ~m->input_bits_ext) << DP_IN_PORT2); }   // every fourth run of a snapshot plays as player 2
                         if (rnd && cfg->index_pad && ep < 1u + rnd_k % 4u) pm = cfg->index_pad;
+                        if (rnd && f - sess_f0 < cfg->tap_frames) pm = ep & 1u ? 0 : ep & 2u ? DP_IN_B1 : m->input_start ? m->input_start : DP_IN_START;
                         if (evidence.lab) evidence.lab->pad = pm;
                         m->set_input(m, pm);
                         loc->play_epochs++;

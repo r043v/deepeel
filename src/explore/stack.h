@@ -67,6 +67,7 @@ typedef struct {
     int admission_deferred;        // log each period with a full queue once
     unsigned long long played[STACK_TECHS], dropped;   // items finished (since the first run) and items the full stack refused
     int boot_only;     // before the first native build: the movies and the random runs from power-on alone
+    int await_start;   // the random runs from power-on wait for the state the attract takes past the boot screens
     int hold_random;   // the native scouts play the random part: no further interpreted random run for now
 } Stack;
 

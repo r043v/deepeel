@@ -170,6 +170,9 @@ typedef struct DpCoreConfig {
     const char *snap_index;    // --snap-index PREFIX: publish recent ROM access ranges for targeted lookup
     unsigned snap_window;     // --snap-window N: score over N emulated frames (0: legacy snapshot filenames)
     unsigned snap_diverse;    // sample distinct access patterns during autonomous play
+    const char *snap_first;   // --snap-first FILE: the state at the first frame that shows something, for the runs to start from
+    unsigned tap_frames;      // --tap-frames N: a random run first presses Start and A for N frames (titles, menus)
+    unsigned snap_live;       // --snap-live: no snapshot of a one-colour screen
     unsigned snap_radius;     // --snap-radius N: proximity in physical ROM bytes, in 64-byte blocks
     unsigned ram_mutate;      // --ram-mutate N: one random run in N starts with a few RAM cells the program has read set to extreme values (00 FF 01 80 7F), to open branches the played states never take (default 8, 0: off; needs DpMachine.poke)
     uint32_t index_pad;       // initial natural input suggested by an observed index transition
