@@ -238,6 +238,21 @@ région tirée du fichier était rejetée à l'exécution.
 Pour mesurer à la main : `M0_SCOUT_FD=3 M0_TRAIN_STATES=<fichier vide> M0_TRAIN_FRAMES=1000000 SATURN_PORT_STATS=1
 saturn_scout <cue> 3>canal.bin` (sans canal, l'éclaireur quitte à sa première trouvaille).
 
+### Les autres disques
+
+Même méthode, un tour : trois minutes d'un worker, construction, 100 s de natif, reconstruction avec les lignes
+signalées, 100 s de natif (observations de l'outil ; les trajets des deux passes diffèrent).
+
+| Disque | Instructions interprétées, 1re construction | après un tour | Lignes encore signalées |
+|---|---|---|---|
+| WipEout (`.cue`) | 101 840 | 101 | 0 |
+| Sega Rally (`.chd`) | 180 074 | 144 | 192 |
+| NiGHTS (`.cue`) | 5 239 966 | 138 591 | 0 |
+| Clockwork Knight (`.cue`) | 50 888 194 | 754 351 | 0 |
+| Saturn Bomberman (`.mdf`) | 184 186 | 12 917 | 4 |
+
+Un `.chd` était pris pour une ROM Game Boy (corrigé). Le `.mds` n'est pas lu : donner le `.mdf`.
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En
