@@ -358,6 +358,7 @@ Burning Rangers, observations de l'outil (`perf stat`, 20 s depuis le démarrage
 | Ni mixage ni DSP sans sortie son (m0boy `92c687f`) | 645 | 13,5 M |
 | VDP1 sans pixels hors des images envoyées (`d55bef4`) | 743 | 11 M |
 | Plus le code manqué réinjecté une fois | 845 | 10 M |
+| Tranche son de 256 cycles (`SATURN_SND_SLICE`, défaut de l'éclaireur) | 955 | 9 M |
 
 La réinjection (lignes `C` du canal, en `.partial.cov`) fait tomber l'interpréteur de 6–10 % du temps à 0,2 % ; 39
 adresses restent jamais traduites. Les trames comptées comprennent des chargements : une scène jouée est plus lente.
