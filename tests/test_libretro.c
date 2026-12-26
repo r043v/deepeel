@@ -2,7 +2,7 @@
 // tests: load, run, input, serialize round trip, TAS replay determinism,
 // framebuffer, and the honest degradation report.
 #include "../src/core/dpmachine.h"
-#include "../src/mach/libretro.h"
+#include "desync/libretro.h"
 #include "test_util.h"
 
 #include <stdio.h>

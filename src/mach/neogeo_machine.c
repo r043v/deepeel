@@ -1,5 +1,5 @@
 #include "neogeo_internal.h"
-#include "../core/domain_map.h"
+#include "dsy4/domain_map.h"
 #include "neogeo_rom.h"
 #include "neogeo_bios_hle.h"
 #include "../core/coverage.h"

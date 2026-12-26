@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""memmap2regs.py: turn the bitfield unions of a memory-map header into deepeel's typed-contents text (src/core/typemap.h).
+"""memmap2regs.py: turn the bitfield unions of a memory-map header into deepeel's typed-contents text (desync: dsy4/typemap.h).
 
 usage: memmap2regs.py HEADER.h MAP.txt [EXTRA.txt] > out.h
   HEADER.h  C header with `union NAME { r16 reg; struct { u16 field : width; u16 : pad; ... }; };` (fields from bit 0 up)

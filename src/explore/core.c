@@ -2,7 +2,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
-#include "../core/screencmp.h"
+#include "desync/screencmp.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include "core_internal.h"
@@ -14,7 +14,7 @@
 #include "tasshot.h"
 #include <lz4.h>
 #include "../core/sha1.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 #include "../report/report.h"
 // weak: the standalone kernel tests link without the framebuffer watch (src/gui/fbwatch.c)
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));
@@ -102,20 +102,22 @@ static int write_snapshot(DpMachine *m, const DpCoreConfig *cfg, const char *pat
         char png[1500];
         if (snprintf(png, sizeof png, "%.*s.png", (int)n, path) < (int)sizeof png && m->shot_save(m, png))
             return 1;
-    } else if (m->state_bytes && m->save) {
-        uint32_t n = m->state_bytes(m);
-        uint8_t *b = malloc(n ? n : 1);
+    } else if (m->state_write || (m->state_bytes && m->save)) {
         char tmp[1500];
-        if (b && snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp) {
-            FILE *f = fopen(tmp, "wb");
-            if (f) {
-                m->save(m, b);
-                int ok = fwrite(b, 1, n, f) == n;
-                if (fclose(f) == 0 && ok && rename(tmp, path) == 0) { free(b); return 1; }
-                unlink(tmp);
+        FILE *f = snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp ? fopen(tmp, "wb") : NULL;
+        if (f) {
+            int ok;
+            if (m->state_write) ok = m->state_write(m, f);
+            else {
+                uint32_t n = m->state_bytes(m);
+                uint8_t *b = malloc(n ? n : 1);
+                if (b) m->save(m, b);
+                ok = b && fwrite(b, 1, n, f) == n;
+                free(b);
             }
+            if (fclose(f) == 0 && ok && rename(tmp, path) == 0) return 1;
+            unlink(tmp);
         }
-        free(b);
     }
     fprintf(stderr, "deepeel: cannot write the snapshot %s\n", path);
     return 0;
@@ -123,18 +125,20 @@ static int write_snapshot(DpMachine *m, const DpCoreConfig *cfg, const char *pat
 
 void core_snapshot(DpMachine *m, const char *path) { static const DpCoreConfig anywhere; write_snapshot(m, &anywhere, path, 1); }
 
-// A saved machine state (a state file or a shot) loaded into a running machine: the hands-on player jumps between snapshots with it,
-// no process to start. 1 on success.
-static int load_state_file(DpMachine *m, const char *path) {
+// A saved machine state (a state file or a shot) loaded into a running machine: --from-state, and the hands-on player that
+// jumps between snapshots with no process to start. 1 on success.
+int core_load_state(DpMachine *m, const char *path) {
     FILE *f = fopen(path, "rb"); if (!f) return 0;
     unsigned char magic[4] = { 0 }; int ok = 0;
     if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "\x89PNG", 4)) ok = m->shot_load && m->shot_load(m, path);
+    else if (m->state_read) ok = !fseek(f, 0, SEEK_SET) && m->state_read(m, f);
     else if (m->state_bytes && m->load) {
         const uint32_t n = m->state_bytes(m); uint8_t *b = malloc(n ? n : 1);
         if (b && !fseek(f, 0, SEEK_SET) && fread(b, 1, n, f) == n && fgetc(f) == EOF) { m->load(m, b); ok = 1; }
         free(b);
     }
     fclose(f);
+    if (!ok && m->scout_load) ok = m->scout_load(m, path);   // left by a native scout
     return ok;
 }
 
@@ -296,6 +300,91 @@ static void sample_pad_state(DpMachine *m, const DpCoreConfig *cfg, const DpCore
         last->signature = signature;
     }
     last->frame = e->frame;
+}
+
+// An instruction outside the cartridge image: code a path met in RAM. 1: the path ends there (a
+// forced path in RAM that no copy of the cartridge fed).
+static int outside_rom(Shared *sh, const DpCoreConfig *cfg, DpCoreResult *loc, DpMachine *m, uint32_t pc,
+                       const uint8_t *bytes, int len, int forced, uint32_t origin) {
+    int64_t pri = ridx(m, pc);
+    uint32_t local_src = pri >= 0 && m->ram_source ? m->ram_source(m, (uint32_t)pri) : 0;
+    int fed = m->ram_source ? local_src != 0 : (sh->fed && pri >= 0 && __atomic_load_n(&sh->fed[pri], __ATOMIC_RELAXED));
+    if (forced && !cfg->no_forced_ram_cut && !fed) {
+        loc->forced_ram_cuts++;
+        return 1;
+    }
+    loc->exec_outside++;
+    if (sh->fedsrc && pri >= 0) {
+        uint32_t s0 = m->ram_source ? local_src : __atomic_load_n(&sh->fedsrc[pri], __ATOMIC_RELAXED);
+        uint32_t p0 = m->ram_source ? 0 : __atomic_load_n(&sh->fedprod[pri], __ATOMIC_RELAXED);
+        if (s0 && cfg->rom_image && ((size_t)(s0 - 1) >= cfg->rom_image_size || cfg->rom_image[s0 - 1] != bytes[0])) s0 = 0;
+        dp_ramarch_add_p(&loc->ra, (uint16_t)pc, bytes, len > 10 ? 10 : len, s0 ? (int32_t)(s0 - 1) : -1, s0 ? -1 : (p0 ? (int32_t)(p0 - 1) : -1));
+    }
+    if (!forced && sh->fedsrc) {   // executed RAM bytes that a verbatim ROM copy produced: attribute them to their ROM source
+        int any = 0;
+        for (int i = 0; i < len; i++) {
+            int64_t si = ridx(m, pc + (uint32_t)i);
+            uint32_t src = si < 0 ? 0 : m->ram_source ? m->ram_source(m, (uint32_t)si) : __atomic_load_n(&sh->fedsrc[si], __ATOMIC_RELAXED);
+            if (src && src - 1 < loc->rom_size &&
+                (!cfg->rom_image || ((size_t)(src - 1) < cfg->rom_image_size && cfg->rom_image[src - 1] == bytes[i]))) {
+                __atomic_fetch_or(&loc->flags[src - 1], cfg->fabricated_forced && (origin & DP_SRC_DYN_FABRICATED) ? DP_CORE_FORCED : DP_CORE_NATURAL, __ATOMIC_RELAXED);
+                any = 1;
+            }
+        }
+        if (any) loc->exec_wram_rom++;
+    }
+    return 0;
+}
+
+// The instructions a recompiled run executed behind its first one. The kernel marks them as it would
+// have marked them step by step (the session, the coverage, the suspect watch, the padding slide, the
+// bytes of the window before a conditional); it does not look at them: no probe, no fork. The machine
+// runs a straight run as a whole only once the kernel has looked at each of its instructions (the
+// machine keeps that account). 1: the path ends there.
+static int ran_inside(Shared *sh, Worker *w, const DpCoreConfig *cfg, DpCoreResult *loc, DpMachine *m, uint32_t pc,
+                      unsigned len, unsigned ran, int forced, uint32_t origin, uint8_t *sess_seen, uint64_t *sess_cov,
+                      SnapshotEvidence *evidence, SuspectWatch *suspect, DpFlightRec *flight, int padding, unsigned *pad_slide) {
+    uint8_t bytes[10];
+    for (unsigned i = 1; i < ran; i++) {
+        uint32_t at = pc + i * len;
+        int64_t k = m->rom_index(m, at);
+        if (sess_seen && k >= 0 && (size_t)k < loc->rom_size && !(sess_seen[k >> 3] & (1u << (k & 7)))) {
+            sess_seen[k >> 3] |= (uint8_t)(1u << (k & 7));
+            ++*sess_cov;
+        }
+        w->cobs.age++; w->cobs.clock++;
+        w->pcring[w->pcring_n++ & 31] = at;
+        if (m->fetch_n) m->fetch_n(m, at, bytes, sizeof bytes);
+        else for (unsigned j = 0; j < sizeof bytes; j++) bytes[j] = m->fetch(m, at + j);
+        if (flight) dp_flight_step(flight, at, bytes, len);
+        if (k < 0 && outside_rom(sh, cfg, loc, m, at, bytes, (int)len, forced, origin)) return 1;
+        if (!forced_is_real(forced) && !cfg->no_nonsense && suspect_ends(suspect, loc, m, at, bytes, (int)len)) return 1;
+        if (!m->observed_fetch || cfg->no_copies) {
+            if (w->cobs.snapshot && !forced)
+                for (unsigned j = 0; j < len; j++) {
+                    int64_t q = m->rom_index(m, at + j);
+                    if (q >= 0 && (size_t)q < loc->rom_size)
+                        snapshot_access(evidence, (size_t)q, __atomic_load_n(&loc->flags[q], __ATOMIC_RELAXED));
+                }
+            mark(sh, loc, m, at, len, forced, origin, w->path_actor);
+        }
+        if (w->win_on) {
+            if (++w->win_n > 8) w->win_on = w->cobs.track = 0;
+            for (unsigned j = 1; j < len && w->win_ni < sizeof w->win_imm; j++) w->win_imm[w->win_ni++] = bytes[j];
+        }
+        if (padding) {
+            int inpad = bytes[0] == 0x00 || bytes[0] == 0xFF;
+            for (unsigned j = 1; j < len && inpad; j++) inpad = m->fetch(m, at + j) == bytes[0];
+            for (int d = -16; d <= 16 && inpad; d++) {
+                if (!d) continue;
+                uint8_t b = m->fetch(m, at + (uint32_t)d);
+                inpad = b == 0x00 || b == 0xFF;
+            }
+            if (inpad) { if (++*pad_slide > (forced ? DP_FORCED_PAD_STEPS : 4096u)) { loc->pad_cuts++; return 1; } }
+            else if (!forced) *pad_slide = 0;
+        }
+    }
+    return 0;
 }
 
 void run_path(Worker *w, Pending *p) {
@@ -694,7 +783,7 @@ void run_path(Worker *w, Pending *p) {
                         FILE *lf = fopen(lp, "r");
                         if (lf) { if (!fgets(path, sizeof path, lf)) path[0] = 0; fclose(lf); }
                         path[strcspn(path, "\r\n")] = 0;
-                        if (path[0] && !load_state_file(m, path)) fprintf(stderr, "deepeel: cannot load %s\n", path);
+                        if (path[0] && !core_load_state(m, path)) fprintf(stderr, "deepeel: cannot load %s\n", path);
                     }
                     due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
@@ -872,35 +961,7 @@ void run_path(Worker *w, Pending *p) {
         int ns_pc = !cfg->no_nonsense && !tas && !attract && !play && m->cut_pc && m->cut_pc(m, pc);
         int ns_ret = !cfg->no_nonsense && !tas && !attract && !play && m->cut_sp &&
                      have_flow && fi.kind == DP_FLOW_RET;
-        if (m->rom_index(m, pc) < 0) {
-            int64_t pri = ridx(m, pc);
-            uint32_t local_src = pri >= 0 && m->ram_source ? m->ram_source(m, (uint32_t)pri) : 0;
-            int fed = m->ram_source ? local_src != 0 : (sh->fed && pri >= 0 && __atomic_load_n(&sh->fed[pri], __ATOMIC_RELAXED));
-            if (cur_forced && !cfg->no_forced_ram_cut && !fed) {
-                loc->forced_ram_cuts++;
-                break;
-            }
-            loc->exec_outside++;
-            if (sh->fedsrc && pri >= 0) {
-                uint32_t s0 = m->ram_source ? local_src : __atomic_load_n(&sh->fedsrc[pri], __ATOMIC_RELAXED);
-                uint32_t p0 = m->ram_source ? 0 : __atomic_load_n(&sh->fedprod[pri], __ATOMIC_RELAXED);
-                if (s0 && cfg->rom_image && ((size_t)(s0 - 1) >= cfg->rom_image_size || cfg->rom_image[s0 - 1] != bytes[0])) s0 = 0;
-                dp_ramarch_add_p(&loc->ra, (uint16_t)pc, bytes, len > 10 ? 10 : len, s0 ? (int32_t)(s0 - 1) : -1, s0 ? -1 : (p0 ? (int32_t)(p0 - 1) : -1));
-            }
-            if (!cur_forced && sh->fedsrc) {   // executed RAM bytes that a verbatim ROM copy produced: attribute them to their ROM source
-                int any = 0;
-                for (int i = 0; i < len; i++) {
-                    int64_t si = ridx(m, pc + (uint32_t)i);
-                    uint32_t src = si < 0 ? 0 : m->ram_source ? m->ram_source(m, (uint32_t)si) : __atomic_load_n(&sh->fedsrc[si], __ATOMIC_RELAXED);
-                    if (src && src - 1 < loc->rom_size &&
-                        (!cfg->rom_image || ((size_t)(src - 1) < cfg->rom_image_size && cfg->rom_image[src - 1] == bytes[i]))) {
-                        __atomic_fetch_or(&loc->flags[src - 1], cfg->fabricated_forced && (cur_origin & DP_SRC_DYN_FABRICATED) ? DP_CORE_FORCED : DP_CORE_NATURAL, __ATOMIC_RELAXED);
-                        any = 1;
-                    }
-                }
-                if (any) loc->exec_wram_rom++;
-            }
-        }
+        if (m->rom_index(m, pc) < 0 && outside_rom(sh, cfg, loc, m, pc, bytes, len, cur_forced, cur_origin)) break;
         // technique 7 (restricted form): z80 `ld a,(RAM)` whose value then indexes a ROM table
         // (`ld hl,ROM` + `add hl,de` within 12 bytes): replay the site with each index 0..index_max (default 15, --index-max up to 255)
         uint32_t dl_addr = 0; int dl_idx = 0, dl_width = 1, dl_dreg = -1;
@@ -1311,6 +1372,13 @@ void run_path(Worker *w, Pending *p) {
                 index_probe(w, lab, (size_t)w->cobs.snapshot_reader, evidence.frame, cfg->unbounded);
         }
         if (!m->run(m)) { PRE_DROP(); break; }
+        // A machine that recompiles straight runs executed `ran` instructions: the kernel marks the ones
+        // behind the first as it would have marked them step by step.
+        const unsigned ran = m->ran && have_flow && fi.kind == DP_FLOW_SEQ ? m->ran : 1;
+        if (ran > 1 && ran_inside(sh, w, cfg, loc, m, pc, (unsigned)len, ran, cur_forced, cur_origin, sess_seen, &sess_cov,
+                                  &evidence, &suspect, flight, !cfg->no_nonsense && !tas && !attract && !play, &pad_slide)) {
+            PRE_DROP(); break;
+        }
         if (!cur_forced && have_flow && fi.kind == DP_FLOW_INDIRECT && loc->jtent) jt_note(&w->cobs, m);
         if (stack_cond) {
             const int post_kept = pre_kept && dp_mach_keep(m, DP_KEEP_CURRENT) != NULL;
@@ -1429,11 +1497,23 @@ void run_path(Worker *w, Pending *p) {
         }
         steps++; slice_steps++;
         if (held) {   // A26: a held-pad session path (and its forks) spends its own budget, never the shared one
-            loc->session_steps++;
+            if (!(++loc->session_steps & 4095)) __atomic_fetch_add(&sh->session_steps, 4096, __ATOMIC_RELAXED);
             if (cfg->held_steps && ++held_n > cfg->held_steps) { loc->held_stops++; break; }
-        } else if (attract || play) loc->session_steps++;   // a long session has its own budget: it neither spends nor waits for the shared one
+        } else if (attract || play) { if (!(++loc->session_steps & 4095)) __atomic_fetch_add(&sh->session_steps, 4096, __ATOMIC_RELAXED); }   // a long session has its own budget: it neither spends nor waits for the shared one
         else if (++w->step_batch == 256) { __atomic_fetch_add(&sh->steps, 256, __ATOMIC_RELAXED); w->step_batch = 0; }
         if (cfg->hooks && cfg->hooks->after_step) cfg->hooks->after_step(cfg->hooks->user, m, pc);
+        if (ran > 1) {   // the instructions inside the run spend the budgets like steps
+            const unsigned extra = ran - 1;
+            steps += extra; slice_steps += extra;
+            if (held) {
+                loc->session_steps += extra;
+                if ((loc->session_steps & 4095) < extra) __atomic_fetch_add(&sh->session_steps, 4096, __ATOMIC_RELAXED);
+                if (cfg->held_steps && (held_n += extra) > cfg->held_steps) { loc->held_stops++; PRE_DROP(); break; }
+            } else if (attract || play) {
+                loc->session_steps += extra;
+                if ((loc->session_steps & 4095) < extra) __atomic_fetch_add(&sh->session_steps, 4096, __ATOMIC_RELAXED);
+            } else if ((w->step_batch += extra) >= 256) { __atomic_fetch_add(&sh->steps, 256, __ATOMIC_RELAXED); w->step_batch -= 256; }
+        }
         if (cond) {
             uint32_t after = m->pc(m);
             uint32_t fall = pc + (uint32_t)len, tgt = (uint32_t)fi.target;

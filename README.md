@@ -31,6 +31,11 @@ GB/GBC · SNES · NES · PC Engine · Mega Drive · SG-1000 / Master System /
 Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Game Boy Advance · Neo Geo MVS · Saturn ·
 DOS.
 
+On the measured recompiled runs, host instructions per guest step fell
+from 46.35 to 35.29 on GP32 and from 83.57 to 60.29 on GBA, including
+devices. GBA rendering still runs on the CPU. See the [ARMv4T results](docs/platform/gp32/ARMv4T.fr.md)
+and [GBA Vulkan rendering plan](docs/platform/gp32/PLAN-GBA-VULKAN.fr.md) in French.
+
 ## Build
 
 ```bash
@@ -107,6 +112,12 @@ When syncing a TAS, the **compatibility patches** (`profiles/compat/`,
 movie are applied: the replay has to accept the movie the way its emulator
 of origin did (boundary modes `snes9x`, `lsnes-v085`, `bsnes-v087-randomized`
 for SNES, and the per-emulator profiles of `deepeel compat`).
+
+## desync
+
+The capture format (DSY4), the comparators and the standalone `desync` tool are
+compiled in from the `desync/` directory (`-DDESYNC_DIR=` for another
+location). It is required to build deepeel.
 
 ## m0boy
 

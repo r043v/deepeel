@@ -1,6 +1,6 @@
 #include "neogeo_internal.h"
-#include "../core/desync.h"
-#include "../core/domain_map.h"
+#include "../core/dsy_capture.h"
+#include "dsy4/domain_map.h"
 
 static void le(uint8_t **out, uint64_t value, unsigned bytes)
 {

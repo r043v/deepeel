@@ -71,4 +71,27 @@ with tempfile.TemporaryDirectory() as work:
     assert "SDRAM snapshot" in out, out
     expect(classes, (0x1c, 0x20, 0x3c, 0x4c, 0x60), "arm", "unpacker stub")
     expect(classes, (0x100000, 0x100000 + 4 * 1199), "arm", "unpacked routine")
+
+    # a quick snapshot (not the portable shot) carries its memory: another process, with a page store of its own, finds
+    # the unpacked routine in it
+    def state(where, *options):
+        subprocess.run([tool, "gp32", "explore", os.path.join(fixtures, "fix_gp32_unpack.gxb"), "--image", "payload", "--jobs", "1",
+                        "--state-dir", os.path.join(work, where), *options], check=True, capture_output=True, cwd=work)
+    snaps = os.path.join(work, "snaps")
+    os.mkdir(snaps)
+    state("one", "--observe", "--no-closure", "--no-start-attract", "--random", "1", "--random-frames", "100", "--random-min", "100",
+          "--random-patience", "60", "--snap-every", "2", "--snap-window", "10", "--snap-min", "1", "--snap-dir", snaps)
+    taken = [os.path.join(snaps, f) for f in os.listdir(snaps) if f.endswith(".state")]
+    assert taken, "no snapshot"
+    routine = struct.pack("<I", 0xe2800001) * 256
+    assert routine in open(taken[0], "rb").read()
+    shot = os.path.join(work, "again.png")
+    state("two", "--from-state", taken[0], "--resave", shot)   # the portable shot of the same state continues the same way
+    runs = []
+    for start in (taken[0], shot):
+        cov = os.path.join(work, "%d.code" % len(runs))
+        state("run%d" % len(runs), "--from-state", start, "--observe", "--no-closure", "--no-start-attract", "--random", "1", "--random-frames", "3",
+              "--code", cov)
+        runs.append(open(cov).read())
+    assert runs[0] == runs[1] and len(runs[0].splitlines()) > 1, runs
 print("ok")

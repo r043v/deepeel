@@ -14,8 +14,6 @@ const DpPlatInfo dp_info_sms = {
     .bh_label = "BizHawk SMSHawk",
     .bh_extra = "",
     .bh_play = 1,
-    .wram_base = 0xC000,
-    .has_wram = 1,
     .bundled_reference = 1,
     .timing = 1,
     .explore = X_Z80,
@@ -29,8 +27,6 @@ const DpPlatInfo dp_info_gg = {
     .exts = " .gg ",
     .infer_exts = " .gg ",
     .native_system = "gg",
-    .wram_base = 0xC000,
-    .has_wram = 1,
     .explore = X_Z80,
 };
 
@@ -42,8 +38,6 @@ const DpPlatInfo dp_info_sg = {
     .exts = " .sg .sc ",
     .infer_exts = " .sg ",
     .native_system = "sg1000",
-    .wram_base = 0xC000,
-    .has_wram = 1,
     .explore = X_Z80,
 };
 

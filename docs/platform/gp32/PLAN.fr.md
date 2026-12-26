@@ -1,9 +1,21 @@
 # Plan GP32 et GBA
 
+**Reprise** — lire d’abord [Priorité — une véritable recompilation native](#priorité--une-véritable-recompilation-native),
+puis le [bilan des séquences natives](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles). Ces consignes remplacent les anciennes listes de reprise.
+
 Écrit le 23 décembre 2026 par Claude à la demande du propriétaire, après lecture du
 [journal ARMv4T](ARMv4T.fr.md) (jalons 1 à 38) et du code publié. Ce fichier donne l'**ordre
 de travail** ; le journal garde les preuves. L'agent qui avance coche ici et consigne là-bas.
 Un point qui se révèle faux se corrige ici, avec la mesure qui le montre.
+
+## Reprise vidéo et performances ARM — 26 décembre 2026
+
+- [x] Doubles attentes GP32, cache des écritures, préchargement groupé GBA
+  et réduction des passes du PPU logiciel (m0boy `0a3b054`).
+- [ ] Suivre le [plan GBA Vulkan](PLAN-GBA-VULKAN.fr.md) en commençant par
+  le profil AOT et la séparation des événements LCD du calcul des pixels.
+- [ ] [Réduire le coût ARM restant](PLAN-GBA-VULKAN.fr.md#réduction-restante-hors-vidéo)
+  sur les deux plateformes et refaire les mesures du journal.
 
 ## But et mesure
 
@@ -16,6 +28,36 @@ fixe (Pinball Dreams, jalon 32, reprise à la trame 1600) :
 - état final (registres, CPSR, SDRAM, image) identique à celui du cœur commun.
 
 Sans ces nombres, « spécialisé » ne dit rien du gain.
+
+## Priorité — une véritable recompilation native
+
+**Consigne du propriétaire, 26 décembre 2026, après le jalon 52.**
+
+> la priorité est une véritable recompilation native => comme si les auteurs
+> originaux avaient porté le jeu depuis les sources ;
+> le nombre d'instructions x86 par instruction ARM DOIT être minimal ;
+> il ne doit PAS y avoir de repli => du repli, c'est de la couverture découverte
+> et à recompiler.
+
+Lecture de l’agent, à corriger ici si elle trahit la consigne :
+
+- Un pas au cœur commun n’est pas un état stable : c’est du code qui vient
+  d’être découvert, il est enregistré puis compilé. Rejouer une couverture
+  déjà connue ne doit laisser aucun pas interprété.
+- Toute l’ISA exécutée doit être émise, pas seulement l’ALU et les branches.
+  Les jalons 51 et 52 (une fonction par instruction, appel par pointeur,
+  seuil de 64 visites, instructions laissées au cœur, table qui sature) sont
+  une étape, pas la cible : [mesure du jalon 52](ARMv4T.fr.md#jalon-52--branches-natives-et-cache-par-machine).
+- La mesure reste celle du [But et mesure](#but-et-mesure). Le modèle est la
+  région en C du jalon 45 : registres en variables locales, sauts internes
+  en `goto`, 58,84 instructions hôte par pas sur GP32.
+- Le natif garde ce que le noyau doit observer (les deux issues des
+  conditions, IRQ, DMA, événements, accès, copies, budgets : cahier des
+  charges du jalon 50). Un bloc s’arrête là où le noyau doit regarder, aux
+  événements et aux points de fourche, pas à chaque instruction.
+- Point à préciser avec le propriétaire : sur quel parcours se lit le nombre
+  d’instructions hôte par instruction ARM dans deepeel, observateurs du noyau
+  activés ou non.
 
 ## Contrat GP32 actualisé
 
@@ -46,12 +88,14 @@ et l’absence de pas sautés. Voir les [preuves](ARMv4T.fr.md#jalon-39--profil-
 3. [x] Déplacer l'émission des instructions dans `recompiler/src/cpu/armv4t/`, comme
    `recompiler/src/cpu/m68k/` : la GP32 et la GBA doivent partager cet émetteur.
 4. [x] Transferts ARM et Thumb simples et multiples, multiplications, BL.
-5. [ ] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
+5. [x] Une fonction C par région plutôt qu'un répartiteur par page : registres en variables
    locales, drapeaux calculés seulement s'ils sont lus, sauts internes en `goto`, contrôle du budget après
    chaque instruction. Le découpage s’inspire de `saturn_emit_port`.
-   Le jalon 43 (option `--local-alu`, +3,30 % d’instructions hôte sur Pinball Dreams) garde les résultats locaux sur les suites ALU ARM inconditionnelles et
-   sur ADD, SUB, MOV et CMP Thumb. Le calcul des bits NZCV inutilisés dépend encore
-   de l’optimisation du compilateur hôte.
+   Le jalon 45 garde les résultats en variables locales sur les suites d'opérations entre registres, branchement
+   direct final compris, dans une ligne du cache d'instructions : 123,13 instructions hôte par pas sur Pinball Dreams,
+   contre 246,30 au jalon 44. Sans MMU ni cache (jeux lancés en HLE), le code est lu directement en RAM : Her Knights
+   passe de 28,7 (interprété) à 84,5 millions d'instructions par seconde. Optimisation possible, non faite : étendre les suites aux accès mémoire
+   et aux bits NZCV inutilisés, dont l'élimination dépend du compilateur hôte.
 6. [x] Accès RAM directs quand la traduction est connue, chemin complet sinon. Les fautes, les
    IRQ et le code modifié doivent garder un repli exact vers le cœur commun.
 7. [x] Journal des adresses exécutées hors du C, réinjectable à la génération suivante.
@@ -70,24 +114,27 @@ attendent qu'un programme réel en dépende.
 5. [x] Hôte sans fenêtre (captures PPM, entrées rejouées), puis fenêtre dans la pile de rendu commune.
 6. [x] Sauvegardes SRAM, Flash et EEPROM.
 7. [x] Son : DMA A/B, puis les quatre canaux hérités de la Game Boy, en réutilisant l'existant.
-8. [ ] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
+8. [x] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
 
-État au 23 décembre 2026 : le point 8 reste ouvert, les délais n'ont été comparés qu'à un émulateur (mGBA), pas à une
-console. Suite 240p (multiboot) : écrans parcourus sans défaut visible, son et états identiques en natif et en interprété.
+État au 24 décembre 2026 : scores des suites publiques, aux attendus relevés sur console, et écarts restants dans
+`docs/GBA.fr.md` de m0boy. Limite connue : les films TAS essayés se désynchronisent avant la fin.
 
 ### C. GBA dans deepeel et dans m0recomp
 
 1. [x] Machine `gba` dans deepeel : registres, cartouche, fourches et sorties pour la
    recompilation, avec les techniques de [COUVERTURE.fr.md](../../COUVERTURE.fr.md).
 2. [x] Projet GBA dans m0recomp sur l'émetteur de A.3.
-3. [ ] Comparaison interprété / natif sur plusieurs jeux : état, image et son. Faite sur la suite 240p (6 857 trames)
-   et l'introduction d'une cartouche commerciale ; il manque un deuxième jeu commercial.
+3. [x] Comparaison interprété / natif sur plusieurs jeux : mêmes pas, état, images et son sur la suite 240p
+   (9 000 trames), Super Mario Advance 2 (12 000) et A Link to the Past (19 005, 0,0019 % interprété).
 
 ### D. GP32 : jouable sur la console
 
-1. [ ] Mesures sur hôte de A, puis binaire AKA. Tout ce qui n'a tourné que sur hôte le dit.
-2. [ ] Pas de division obligatoire dans le code destiné aux cibles sans division matérielle.
-3. [ ] Un deuxième jeu que Pinball Dreams, pour ne pas régler le moteur sur un seul programme.
+1. [x] Mesures sur hôte de A, puis binaire AKA : construit et exécuté dans l'émulateur seulement, à 20 % de la
+   vitesse réelle. Aucun essai sur la console.
+2. [x] Pas de division obligatoire dans le code destiné aux cibles sans division matérielle (`M0_GP32_DIVIDE=0`,
+   mêmes états et même coût sur hôte, jalon 45).
+3. [x] Un deuxième jeu que Pinball Dreams : Her Knights (GXB), 1,2 milliard d'instructions, même état final en
+   natif et en interprété, 0,000 % interprété.
 
 A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3 et B.5.
 
@@ -101,3 +148,209 @@ A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3
   de jeu dans les dépôts. Les émulateurs tiers servent de témoins, jamais de source de code.
 - Un jalon = un changement mesurable. Regrouper les encodages voisins plutôt que publier un
   jalon par famille d'instructions.
+
+### E. Suite ARM et vidéo GBA
+
+1. [x] [Mesure du PPU et estimation Vulkan HD](GBA-VIDEO.fr.md).
+   Garder le logiciel comme référence. Le rendu HD reste à prototyper.
+2. [x] Éliminer le redécodage de MRS/MSR, SWI et MCR/MRC, vérifier les deux cibles.
+3. [x] Ventiler les replis restants par PC et par cause avant de les traiter.
+
+## Reprise après pause du 26 décembre 2026
+
+Lire les jalons 46 à 48 du [journal](ARMv4T.fr.md). Consigne du propriétaire :
+chaque pas interprété indique de la couverture à recompiler. Documenter et
+commiter chaque avancée, pause pour nettoyage de contexte sous 70 %.
+
+1. Lire `/tmp/profile47.log`, `/tmp/profile47/native/counts`, puis
+   `/tmp/profile47/report.txt` et `fallback.txt` quand le comptage est fini.
+   Profil lancé avant la pause. Vérifier 850 VBlank, état, pas, taux hors C,
+   compteur hôte et noter les résultats. Si nécessaire relancer depuis deepeel
+   avec un dossier neuf, tant que les entrées externes sont disponibles :
+   ```bash
+   d=/tmp/tmp.gb7M8nTwIu
+   CC=clang python3 -B tools/gp32_profile/profile_gp32.py "$d/bios" "$d/card" "$d/build/state1600" /tmp/gp39/inputs /tmp/profile47-reprise
+   ```
+2. Vérifier `/tmp/dp48build.log` et `/tmp/dp48tests.log` (compilation deepeel
+   et CTest ciblé lancés). Relancer au besoin `cmake --build build --parallel 2 --target deepeel`
+   puis `ctest --test-dir build -R 'gba|gp32' --output-on-failure`. Dans m0boy,
+   le dernier m0recomp a été reconstruit. Repasser `CC=clang python3 -B tests/test_gba_native.py "$PWD/build/bin/m0recomp"`
+   et `python3 -B tests/test_gp32_native.py "$PWD/build/bin/m0recomp" "$PWD"`.
+3. Réinjecter les manques GBA sur parcours longs. Vérifier aussi les cartes
+   issues de l'éclaireur et leur fusion. Aucun résultat à zéro sur un parcours
+   ne garantit les autres. Ne pas modifier les travaux Saturn en parallèle.
+
+## Reprise après le jalon 49
+
+Le [journal](ARMv4T.fr.md#jalon-49--boucles-natives-jusquau-prochain-événement)
+donne les nouvelles références, 58,84 instructions hôte par pas sur Pinball
+Dreams et 79,53 sur Super Mario Advance 2. Les profils viennent des parcours
+mesurés. Vérifier ensuite les cartes issues de l’exploration autonome et les
+parcours longs, en particulier le rejeu complet de 6214M. La prélecture
+créditée de BizHawk garde ses délais individuels.
+
+## Reprise prioritaire — natif temporaire pendant l’exploration
+
+**Consigne du propriétaire, 26 décembre 2026.** Dès qu’il dispose d’une
+couverture minimale, deepeel **doit générer automatiquement un natif rapide
+temporaire et s’en servir pour la suite de la même exploration**. La génération
+du projet final et les mesures de rejeu hors ligne ne remplissent pas cette
+obligation. La GBA doit à terme fonctionner sans fichier BIOS. Avancer en HLE
+par défaut et garder le BIOS local comme témoin facultatif.
+
+**Jalon 51 — première intégration GBA HLE sous Linux.** Voir les
+[mesures et limites](ARMv4T.fr.md#jalon-51--natif-temporaire-gba).
+Le basculement automatique fonctionne par instruction.
+
+**Jalon 52 — branches natives et cache par machine.** Voir les
+[contrôles, mesures et causes de l'absence de gain](ARMv4T.fr.md#jalon-52--branches-natives-et-cache-par-machine).
+Parité sur fixture et sur The Minish Cap (HLE, BIOS, rejeu de 6214M) à un
+travailleur ; à deux, le témoin lui-même n'est pas reproductible. Le natif
+ne gagne rien encore : 10 % des pas en session ininterrompue, table de
+16 384 sites saturée. La couverture reste prioritaire sur le temps. Ce
+mécanisme est une étape : voir la [priorité](#priorité--une-véritable-recompilation-native).
+
+- [x] Collecte commune aux clones, émission asynchrone des opérations ALU
+  ARM et Thumb admissibles, publication et enrichissement en cours de parcours.
+- [x] Comparaison sur fixture avec réécriture en RAM, deux travailleurs et
+  reprise dans un autre processus.
+- [x] Branches ARM (`B`, `BL`, `BX`) et Thumb (`B`, `Bcc`, `BL`, `BX`),
+  changements de mode et remplissage du pipeline ; campagnes avec fourches
+  et IRQ comparées au témoin.
+- [ ] Jalon 53 — tout émettre : accès mémoire `LDR`/`STR` ARM et Thumb par
+  l'émetteur commun, puis le reste de l'ISA exécutée (décalages, registres
+  hauts, `PUSH`/`POP`, `LDM`/`STM`, produits, `MRS`/`MSR`, `SWI`), avec les
+  observateurs, les cycles, le DMA et la détection des copies ROM→RAM du
+  runtime. Aucune instruction laissée au cœur.
+- [ ] Jalon 54 — zéro repli, coût minimal : un pas au cœur commun est une
+  découverte, enregistrée puis compilée ; table des sites sans saturation ;
+  blocs avec sorties aux événements et aux points de fourche, registres en
+  variables locales ; instructions hôte par instruction ARM mesurées sur
+  ROM réelle, compilation comprise, avec et sans natif.
+- [ ] Jalon 55 — campagnes et travailleurs : portage des remontées Windows
+  (`/run/media/m/Windows/nights/ms-snes/docs/REMONTEE-WORKERS.fr.md`),
+  images, instantanés interprocessus et reprise, modules natifs partagés
+  entre travailleurs.
+- [ ] Jalon 56 — GP32 : le même mécanisme sur le cœur ARM920T commun, en
+  gardant le bus GP32 et les versions du code RAM ; puis les autres
+  plateformes applicables.
+
+### Cahier des charges du jalon 50
+
+1. Suivre le chemin de `deepeel gba explore` dans `src/deepeel.c`,
+   `src/mach/gba_machine.c` (`step_one`, observateurs, clones) et le noyau
+   commun. Aujourd’hui `--code` est écrit après `dp_cli_run`. Prélever en cours
+   de campagne un premier ensemble de blocs exécutés et réutilisés. Définir,
+   mesurer et journaliser le seuil de déclenchement. Inclure les modes ARM et
+   Thumb et les versions du code RAM.
+2. Réutiliser l’émetteur commun de m0boy (`recompiler/src/system/gba_aot.cpp`,
+   `targets/gba/runtime/gba_aot_code.h`). Produire rapidement un module
+   temporaire propre à la campagne. Continuer à explorer pendant la compilation
+   puis publier le module à un point sûr entre travailleurs. Garder la machine
+   courante, ses états, la file, les fourches et les budgets.
+3. Le natif doit rester observable par le noyau. Préserver les deux issues
+   des conditions, les IRQ, DMA, événements, accès, copies et compteurs par
+   instruction. Un rejeu opaque par trame perdrait ces observations. En cas de
+   mot modifié ou de trou, reprendre au PC exact avec le cœur commun, relever
+   la nouvelle couverture et enrichir le natif. Signaler les échecs de compilation.
+4. Prouver sur fixture que le premier module est chargé **avant la fin** du
+   parcours, sert aux chemins suivants et accepte les nouveaux mots RAM.
+   Comparer à exploration identique sans accélération, puis mesurer le temps
+   total compilation comprise, les pas natifs et les replis. Tester le mode
+   multi-travailleur et la reprise. Respecter les contrats d’AGENTS.md,
+   notamment CTest complet pour une modification de `src/explore/core.c`.
+
+### Calculs du jalon 50 à relever si les fichiers existent encore
+
+Ces mesures hors ligne sont secondaires. Ne pas attendre leur fin pour
+commencer le natif temporaire. Commits deepeel `93ff4fc7`, m0boy `96d8e68`.
+Les quatre tests deepeel GP32/GBA, les cinq tests C GBA et
+`tests/test_gba_native.py` de m0boy passent après reconstruction.
+
+Dans `/tmp/j50`, les commandes déjà lancées comparent deux paires de traces
+pour 6214M. Vérifier la présence de **286 444 lignes par trace**, les bilans
+finaux et les compteurs avant de conclure. Les fichiers temporaires peuvent
+disparaître. Ne pas versionner les cartes ni les images.
+
+```bash
+cd /tmp/j50
+wc -l ref tr final no finalhle
+cat log aot result no.log resulthle
+cmp ref tr && cmp ref final
+cmp no finalhle
+wc -l left lefthle
+python3 stats.py
+```
+
+`ref` et `tr` sont les témoins avec BIOS, interprété et natif initial.
+`merge` compile les cartes autonomes avec la carte initiale et les manques,
+puis produit `final`. `no` est le témoin HLE sans BIOS. `mergenobios` utilise
+la carte autonome HLE et `no.map` pour produire `finalhle`. Les scripts se
+lancent depuis la racine de deepeel, avec `env` et les sources temporaires
+du jalon 49. Si la session est perdue, revalider d’abord la publication avec
+`tools/tasmeta.py`. Un fichier de trace incomplet ou deux fichiers vides
+ne prouvent aucune concordance. Chaque comparaison porte sur un même mode
+de démarrage. La synchronisation du film HLE face à BizHawk reste à établir.
+
+## Reprise après le jalon 52
+
+> Archive du point de départ. Le [journal du jalon 53](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles) décrit les deux émetteurs actuels et les mesures.
+
+Écrit à la pause du 26 décembre 2026, avant le jalon 53. Le jalon 52 est
+commité (`9bae3ed0`, branche `desync-lib`, non poussé) ; m0boy est inchangé
+(`96d8e68`). Lire d'abord la [priorité](#priorité--une-véritable-recompilation-native),
+puis le [jalon 52](ARMv4T.fr.md#jalon-52--branches-natives-et-cache-par-machine).
+
+**État du code.** `Operation::decode` dans `src/mach/gba_native.cpp` accepte
+l'ALU sans décalage par registre et les branches, émises par `LocalAlu` et
+`handler` de m0boy ; `native_step` dans `src/mach/gba_machine.c` les appelle
+(cache de 256 entrées par machine, puis table commune de 16 384 sites).
+`GbaOp` rend un entier, non nul quand le bus remplit le pipeline. Le test
+est `gba_live_native` (`tests/gba_native.py`, fixture `fix_gba_native.gba`).
+Des fichiers non suivis d'autres sessions traînent à la racine et dans
+`docs/platform/saturn/` : ne pas y toucher.
+
+**Le jalon 53 n'a commencé que par la lecture** de
+`m0boy/recompiler/src/system/gba_aot.cpp`, qui donne le modèle à suivre :
+
+- `shape()` classe chaque instruction : condition, cycles internes
+  (`internal`, expression C évaluée avant le corps), `dynamic` (quitte vers
+  r15 : `gba_refill`), `generic` (formes imprévisibles et exceptions),
+  `fixed` (branchement direct).
+- Une instruction s'émet : `handler(thumb, opcode, "gba_", "A4_NEXT")`, puis
+  `gba_idle(g, pc, internal)`, puis `gba_refill(g)` si `dynamic`.
+- Le `handler` nomme `gba_cpu_bus`, `gba_full_bus`, `gba_exit`, `gba_alu`,
+  `gba_nz`, `gba_swi`, `gba_arm`, `gba_thumb`, `gba_thumb_word`,
+  `gba_arm_memory`, `gba_thumb_memory`, `gba_coprocessor`. L'AOT les tient de
+  `m0boy/targets/gba/runtime/gba_aot_code.h`, lié au runtime entier. Le
+  module temporaire n'a que les en-têtes ARMv4T : il doit appeler le runtime
+  de l'hôte, en une seule copie (cycles, périphériques, observateurs
+  `trace` et `trace_dma` posés par `bind()`). Point de conception ouvert à
+  la pause : fonctions exportées par l'hôte, ou table de pointeurs passée
+  au chargement.
+
+**Appris hors code, à ne pas redécouvrir :**
+
+- Construire : `cmake --build build --parallel 4 --target deepeel fixtures`
+  (binaire `build/deepeel`, fixtures dans `build/tests/`). Tests :
+  `ctest --test-dir build -R 'gba|gp32|arm_isa'` (six tests, 23 s).
+- `--code` et `--ram-profile` s'écrivent relativement au répertoire
+  courant : lancer depuis un dossier vide, jamais depuis la racine.
+- `--input` est retiré en ligne de commande. Un film se rejoue par
+  `--tas 6214M` : la base TASVideos locale résout BizHawk 2.9.1 et
+  télécharge le film. Réglages du jalon 50 : `GBA_MGBA_PREFETCH=1
+  GBA_EEPROM_CYCLES=115000`.
+- La parité se compare à un travailleur (`--jobs 1 --random 0`). À deux, le
+  témoin sans natif n'est pas reproductible.
+- `/usr/bin/time` est absent : `time` interne de bash. La machine est
+  partagée avec d'autres sessions (liaisons LTO) : comparer par paires
+  alternées et le dire.
+- `/tmp/j52/` : `parity.sh`, `timing.sh`, et `emit_check.cpp`, le contrôle
+  exhaustif de l'émission (il inclut `gba_native.cpp` pour atteindre
+  `Operation`, compile par lots de 2 048 avec `/usr/sbin/cc -O2 -shared
+  -fPIC -I m0boy/targets/common/runtime` ; 11 min pour 125 392 opérations).
+  `/tmp` peut disparaître : en faire un test du dépôt au jalon 53.
+- Les ROMs (Minish Cap Japon, Zelda, Super Mario Advance 2) et le BIOS sont
+  dans `m0boy/roms/gba/`, hors dépôt.
+
+Prochaine étape : le jalon 53, selon la priorité ci-dessus.

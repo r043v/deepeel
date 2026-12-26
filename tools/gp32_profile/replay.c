@@ -44,8 +44,11 @@ int main(int argc, char **argv) {
     uint64_t start = s->steps, skipped = s->skipped_steps, misses = s->interpreted_steps;
     uint64_t exceptions = 0;
 #ifndef M0_GP32_AOT
-    static unsigned char seen[GP32_RAM_SIZE];
-    dump("ram.bin", s->ram, GP32_RAM_SIZE);
+    /* The coverage map relocates the firmware tail to address zero. */
+    static unsigned char seen[GP32_RAM_SIZE + GP32_BIOS_SIZE];
+    FILE *image = fopen("image.bin", "wb");
+    if (!image || fwrite(s->ram, GP32_RAM_SIZE, 1, image) != 1 ||
+        fwrite(bios, GP32_BIOS_SIZE, 1, image) != 1 || fclose(image)) return 6;
 #endif
     control("enable");
     while (s->frames < end) {
@@ -59,7 +62,10 @@ int main(int argc, char **argv) {
 #else
         uint64_t before = s->steps;
         while (s->frames == frame) {
-            uint32_t offset = s->cpu.r[15] - 0x0c000000u;
+            uint32_t pc = s->cpu.r[15];
+            uint32_t offset = pc - 0x0c000000u;
+            if (pc < GP32_BIOS_SIZE) offset = GP32_RAM_SIZE + pc;
+            else if (offset >= GP32_RAM_SIZE) offset = UINT32_MAX;
             if (offset < sizeof seen) seen[offset] |= (s->cpu.cpsr & 32) ? 2 : 1;
             if (s->steps - before >= 10000000 || !gp32_host_step(&host, s, &exceptions)) return 5;
         }
@@ -78,7 +84,7 @@ int main(int argc, char **argv) {
 #ifndef M0_GP32_AOT
     FILE *map = fopen("trace.code", "w");
     if (!map) return 6;
-    fprintf(map, "base 0c000000\n");
+    fprintf(map, "base 0c000000\nbios %x 00000000\n", GP32_RAM_SIZE);
     for (unsigned i = 0; i < sizeof seen; ++i) {
         if (seen[i] & 1) fprintf(map, "%x 4 natural arm\n", i);
         if (seen[i] & 2) fprintf(map, "%x 2 natural thumb\n", i);

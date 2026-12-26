@@ -2189,8 +2189,8 @@ D=$HOME/measure240
 c=gridscroll
 python3 -B tools/saturn_240p.py "$R/240p/240pSuite.iso" "$D" --case "$c" --series 290 720
 python3 -B tools/saturn_240p_compare.py "$D" "$R"/*BIOS*US*bin "$R/240p/240pSuite.cue" --case "$c" --series 290 720
-python3 -B ../desync/tools/frame_series.py "$D/$c/snap{:04}.ppm" "$D/$c/ym{:04}.ppm" 540 720 1050 20
-python3 -B ../desync/tests/frame_series_test.py
+python3 -B desync/tools/frame_series.py "$D/$c/snap{:04}.ppm" "$D/$c/ym{:04}.ppm" 540 720 1050 20
+python3 -B desync/tests/frame_series_test.py
 ```
 
 Le mode série conserve les références avec une marge de 20 trames.

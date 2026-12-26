@@ -88,6 +88,7 @@
 #define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
 #define CAMP_SCOUT_SECS        60       /* one scout run */
 #define CAMP_SCOUT_GRACE       30       /* more than that for its start and its end before it is killed: a loaded machine needs it */
+#define CAMP_SCOUT_FILMS_REBUILD 1024   /* DP_SCOUT_FILMS: bytes of code new to the scouts' build before the next one */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
 #define CAMP_SCOUT_ATTRACT_FRAMES 1000  /* the first native build waits for this much attract... */
 #define CAMP_SCOUT_ATTRACT_STALL    60  /* ...then for this many seconds without a new byte of code */
@@ -117,5 +118,4 @@
 #define CAMP_LIVE_FRAME_MS     33       /* a movie child publishes its screen this often (in /dev/shm: memory only, no disk traffic) */
 #define CAMP_BLOCK_BYTES       256      /* ROM bytes shown by one square of the live map */
 
-#define CAMP_SKIP_EMULATOR "VBA-rr"   // movies of this emulator are not replayed for now: they all desync (name from the TASVideos API)
 #endif

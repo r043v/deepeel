@@ -1159,3 +1159,474 @@ parcours de Pinball Dreams (trames 1600 à 2450, hôte PC, `tools/gp32_profile/p
 | Jalon 44 | 246,3002 | 0,0816 % |
 
 Les 850 VBlank comparés sont identiques. Rien n'a été mesuré sur console. A.5 reste ouvert.
+
+## Jalon 45 — suites sous un seul contrôle
+
+Même parcours et même lanceur qu'au jalon 44. Chaque ligne reprend la précédente.
+
+| Étape (commit m0boy) | Hôte par pas |
+|---|---:|
+| Jalon 44 | 246,30 |
+| Registres lus sans rattraper tous les périphériques, deux compteurs par instruction (`d69475a`) | 174,77 |
+| Ligne d'instructions gardée après une écriture, lectures non cachées sans nouvelle traduction (`1c6ccba`) | 149,22 |
+| Suites d'opérations sur registres, branchement direct final compris | 123,13 |
+
+Une suite tient dans une ligne de 32 octets du cache d'instructions. Rien n'y peut lever un signal ni changer la
+ligne : un seul contrôle (ligne, mots, budget) vaut pour toutes ses instructions. S'il échoue, chacune repasse par son
+propre pas. L'option `--local-alu` du jalon 43 est retirée ; les versions `--hot` et `--compact` gardent une seule
+copie de chaque instruction.
+
+À chaque étape, les 850 VBlank comparés, la SDRAM, les pixels et les registres finaux sont identiques, et le code
+hors C spécialisé reste à 0,0816 %. Avant les suites, la variante sans division (`-DM0_GP32_DIVIDE=0`) coûtait
+149,2250 contre 149,2227, avec les mêmes états. Ces nombres viennent d'un PC : rien n'a été mesuré sur console.
+
+## Jalon 46 — statut, SWI et CP15
+
+m0boy `a3b62a7`. Les deux cibles utilisent le même émetteur pour MRS/MSR,
+SWI ARM et Thumb, MCR/MRC. Les deux modes d'exécution partagent les
+fonctions du cœur pour les interruptions logicielles et le coprocesseur.
+La GBA garde le PC implicite entre branches. Avant un SWI, le C émis doit
+donc matérialiser PC+2 ou PC+4 pour le retour BIOS. Sans cela, Super Mario
+Advance 2 divergeait dès la trame 87.
+
+Pinball Dreams, protocole du jalon 39, carte SDRAM seule, 1 134 007 440 pas
+et 26 870 exceptions. Sur la même machine, la référence avant modification
+coûte 139 342 505 222 instructions hôte. Après modification, 139 314 783 068,
+soit 122,8517 par pas. L'écart de coût est faible. Les 850 VBlank, R0–R15,
+CPSR, pixels et SDRAM sont identiques au témoin, sans saut de pas. Les
+12 092 instructions ARM de la carte ne contiennent plus d'appel au
+gestionnaire générique. Il reste 639 376 replis (0,0564 %). La première
+mesure a réutilisé les quatre parties de C identiques à la référence et
+recompilé la cinquième.
+
+Le binaire instrumenté écrit les couples PC et motif/mode dans
+`counted/fallback.bin` (8 octets par repli). Le lanceur vérifie le total et
+classe les fréquences dans `fallback.txt`. Sur ce parcours, les 639 376
+replis concernent 84 PC ARM hors carte, tous dans le BIOS entre 0x18 et
+0x24b8. Aucun mot modifié ni réveil interprété. Le vecteur IRQ 0x18
+intervient 26 025 fois. Étape suivante, inclure le firmware fourni dans
+la carte du profil.
+
+GBA, sans entrée et avec BIOS HLE, les traces des 300 premières trames de
+Super Mario Advance 2 concordent, 22 670 535 pas, zéro repli, mêmes
+empreintes d'état, d'image et de son. Les trois parcours synthétiques de
+400 trames (HLE, SWI Thumb de racine carrée, BIOS minimal) concordent
+aussi. Ils modifient du code en RAM et conservent respectivement 3 216,
+3 190 et 3 615 pas interprétés. Tests C ARMv4T et GBA passés. Les parcours
+synthétiques ont été compilés directement avec l'émetteur et le runtime.
+
+## Jalon 47 — inclure le BIOS GP32 dans le profil
+
+Le rejeu interprété écrit désormais `image.bin` (8 Mio de SDRAM suivis des
+512 Kio du BIOS fourni) et une directive `bios 800000 00000000`. Le
+générateur existant sait reloger cette partie à zéro. L'image et le C
+produits restent hors dépôt. La carte atteint 12 176 instructions ARM
+contre 12 092. Aucun gestionnaire générique dans les cinq parties de C.
+Avant ajout du BIOS, la reconstruction complète du jalon 46 a confirmé
+122,8515 instructions hôte par pas et 0,0564 % hors C spécialisé.
+Avec BIOS, le natif exécute 1 134 007 440 pas, 26 870 exceptions et **zéro
+pas interprété**. Les 850 VBlank, registres, CPSR, SDRAM et pixels concordent
+octet par octet. Perf donne 139 029 484 800 instructions hôte, soit 122,6002
+par pas. Le passage instrumenté supplémentaire est encore en cours à la pause.
+
+## Jalon 48 — versions du code GBA réécrit
+
+m0boy `bd94c45`. Le profil garde tous les mots distincts d'un même couple
+adresse et mode. Le C sélectionne la version après une seule lecture
+d'instruction. Un mot neuf reste observable par `--code` et réinjectable
+avec `--coverage`. Le réveil de Halt peut repartir dans la région native.
+deepeel conserve les versions dans le profil RAM, avec priorité aux visites
+naturelles sur les suppositions forcées et verrou partagé entre travailleurs.
+
+Sur 400 trames synthétiques, les 256 valeurs à 0x03000004 sont recompilées.
+HLE, SWI Thumb et BIOS minimal donnent respectivement 202 895, 201 345 et
+208 499 pas, zéro interprété dans les trois cas, traces identiques au témoin.
+Avec le BIOS minimal, les 399 derniers replis provenaient du réveil.
+`tests/test_gba_native.py` est passé avant la dernière extraction des
+fonctions communes de stockage des versions. La carte privée d'une valeur
+provoque à nouveau des replis et conserve l'état attendu.
+
+## Jalon 49 — boucles natives jusqu’au prochain événement
+
+Dans m0boy (`78e2ec4`, base `bd94c45`), les deux émetteurs produisent des expressions
+C sur des variables locales et une boucle native pour les attentes reconnues.
+Aucun PC de jeu n’est codé en dur. Chaque tour exécute les opérations du
+programme et compte tous ses pas. Une IRQ ou un DMA peut changer la suite
+avant la ligne suivante, donc la première échéance matérielle reste prioritaire.
+
+- GP32, pour une lecture ARM alignée suivie d’opérations sur registres et
+  d’un retour conditionnel dans la même ligne de cache, on valide les mots et
+  la traduction non cachée. Le S3C2400 indique pendant combien de cycles le
+  compteur LCD reste stable. Les lectures qui exigent un accès au bus et les
+  tours qui dépassent le budget gardent leur chemin individuel.
+- GBA, les suites Thumb en ROM partagent le calcul de prélecture de la
+  cartouche. Une boucle qui lit un demi-mot en IWRAM, DISPSTAT ou VCOUNT
+  peut garder sa valeur jusqu’au prochain événement. Les tours sortants,
+  les accès observés et la prélecture créditée de mGBA gardent le chemin
+  individuel. Le remplissage après branchement peut réunir deux lectures
+  si aucun événement ne les sépare.
+
+| Parcours AOT | Pas ARM/Thumb | Instructions x86 après | x86/pas avant | x86/pas après | Baisse |
+|---|---:|---:|---:|---:|---:|
+| GP32, Pinball Dreams, trames 1600 à 2450 | 1 134 007 440 | 66 729 167 171 | 122,60 | 58,84 | 52,0 % |
+| GBA, Super Mario Advance 2, 300 trames | 22 670 535 | 1 803 054 338 | 147,44 | 79,53 | 46,1 % |
+
+`perf stat -e instructions:u` compte aussi le travail des périphériques.
+GP32 reprend le protocole du jalon 47, Clang -O2, rejeu seul. Les 850 VBlank,
+les 26 870 exceptions, les registres, le CPSR, la SDRAM et les pixels concordent.
+GBA utilise Clang -O3 -march=native, BIOS HLE, sans entrée, processus entier
+sans écriture de trace. Le témoin avant modification coûtait 3 342 617 741
+instructions. Une passe séparée compare les traces trame par trame. Aucun
+pas interprété sur ces deux parcours. Les gains dépendent du temps passé
+dans les boucles d’attente.
+
+Pour Zelda A Link to the Past, la base TASVideos identifie la publication
+2139M, VBA-RR v24, 19 004 trames. Avec les entrées de ce film, BIOS HLE et
+`--eeprom-cycles 0`, le natif et le cœur interprété antérieur produisent la
+même trace sur ces 19 004 trames, 802 773 626 pas, zéro repli, mêmes empreintes
+finales d’état, d’image et de son. La carte vient de ce même parcours.
+Ce contrôle de non-régression conserve aussi le [décalage connu avec
+VBA-RR](../../EMULATEURS.fr.md) vers la trame 8 600.
+
+Pour The Minish Cap, publication 6214M (BizHawk 2.9.1 selon la base
+TASVideos), les 1 200 premières trames avec BIOS de la console,
+`--mgba-prefetch 1 --eeprom-cycles 115000`, concordent avec le même témoin
+interne, 50 570 031 pas et zéro repli. Le film complet et la comparaison
+directe aux émulateurs de publication n’ont pas été refaits à ce jalon.
+
+Les 16 tests C des deux runtimes, les trois parcours synthétiques GBA de
+400 trames (HLE, racine carrée, BIOS minimal) et les quatre tests deepeel
+`core_gp32`, `core_gba`, `gp32_regs_parity` et `gba_regs_parity` passent.
+
+## Jalon 50 — mise en veille sans BIOS et carte de démarrage GBA
+
+Le mode HLE doit pouvoir exécuter le programme sans fichier BIOS. Dans
+m0boy `96d8e68`, `CustomHalt` passe par le même mécanisme de veille que
+`Halt` et `Stop`. Une écriture ordinaire de HALTCNT depuis le PC de la
+cartouche était ignorée par la protection du bus. Cette protection reste
+active. Le service utilise le bit 7 de r2 pour choisir la veille.
+
+Sur une instruction SWI en tête de cartouche, on mesure les cycles suivants
+dans le cœur avec BIOS local, puis en HLE. La reprise immédiate du test
+exclut la durée passée en veille. Les deux modes concordent.
+
+| Service | ARM entrée | ARM retour | Thumb entrée | Thumb retour |
+|---|---:|---:|---:|---:|
+| Halt | 48 | 81 | 45 | 72 |
+| Stop | 45 | 78 | 42 | 69 |
+| CustomHalt | 44 | 77 | 41 | 68 |
+
+Avant correction, les deux premiers appels entraient en veille 11 et 14
+cycles trop tard et le troisième revenait sans dormir. Le test
+`test_gba_parts` contrôle également le PC de retour, le mode et r2.
+
+En présence de `--bios`, la carte `--code` de deepeel omettait les
+instructions visitées après la fin de l’image cartouche, là où le noyau
+range le BIOS. Le fichier indique maintenant les mots ARM et Thumb
+observés, avec le décalage sur 32 bits utilisé par le runtime. La taille
+et l’empreinte restent celles de la cartouche. Le profil RAM reste séparé.
+Le test `core_gba` vérifie le passage ARM → Thumb → cartouche avec un
+BIOS synthétique. Les cartes avec BIOS contiennent donc des mots du
+fichier fourni localement et doivent rester hors dépôt.
+
+Sur The Minish Cap, sans BIOS, la fusion de la carte autonome et du profil
+des 12 000 premières trames de 6214M donne 974 entrées ARM et 25 829 Thumb.
+La trace native concorde avec le témoin HLE du jalon 49 sur 518 791 809
+pas, sans repli. La carte autonome seule est bornée à 3 000 000 de pas du
+noyau, avec `--no-closure --random 0 --attract-frames 250 --max-steps 2000000`.
+Avec les mêmes budgets et le BIOS, les 3 004 entrées exécutables exportées
+sont toutes dans le BIOS, dont 2 435 naturelles et 569 forcées. Pour ce
+budget, démarrer en HLE permet donc aussi d’explorer la cartouche.
+
+### Pause et reprise après le jalon 50
+
+**Prochain travail demandé** — [générer le natif temporaire dès la couverture
+minimale et l’utiliser dans la même exploration](PLAN.fr.md#reprise-prioritaire--natif-temporaire-pendant-lexploration).
+Le plan détaille les points d’entrée, les preuves attendues et les commandes
+pour relever les calculs en cours. Le basculement automatique reste à réaliser.
+
+La base TASVideos identifie la publication 6214M, BizHawk 2.9.1, **286 444
+trames**. Les masques employés concordent avec toutes les lignes d’entrée
+du BK2. Réglages des deux modes de démarrage pour ces essais
+`--mgba-prefetch 1 --eeprom-cycles 115000`. Avec BIOS, le natif du jalon 49
+limité à la carte des 1 200 premières trames a terminé les 13 891 746 710
+pas, dont 2 885 643 807 interprétés (20,7724 %). La carte des manques
+contient 171 692 entrées. L’exploration autonome HLE en apporte déjà 630
+qui manquaient à ce profil initial. La fusion des deux cartes autonomes,
+du profil initial et des manques donne 1 842 entrées ARM et 184 921 Thumb.
+Le rejeu de cette fusion et les contrôles longs sans BIOS restent à vérifier.
+La trace initiale avec BIOS concorde intégralement avec le témoin interprété, ainsi que les empreintes finales d’état, d’image et de son.
+
+## Jalon 51 — natif temporaire GBA
+
+Le 26 décembre 2026, sous Linux, `gba explore` démarre un compilateur en
+arrière-plan par source partagée entre clones. À la 64e visite du même
+triplet (PC, mode, mot), il retient les opérations que `LocalAlu` de
+m0boy sait émettre sans cycle interne supplémentaire. Ce seuil expérimental
+écarte les instructions de démarrage peu répétées. Les demandes sont groupées
+pendant 2 ms, par lots de 128 au plus. La table de 16 384 entrées sonde
+huit cases et signale sa saturation. Le compilateur C et les en-têtes
+ARMv4T doivent rester accessibles aux chemins de construction. Un échec est
+signalé et laisse les instructions manquantes au cœur commun.
+`DP_GBA_NO_NATIVE=1` rétablit le chemin témoin.
+
+Chaque fonction publiée atomiquement reste chargée jusqu’à la fermeture du
+dernier clone. Les fichiers temporaires sont retirés après chargement.
+Le bus traite les IRQ avant la lecture et avance pendant celle-ci. Le mot
+est vérifié après cette avance pour tenir compte du DMA. Un échec de
+recherche passe à `gba_fetched` au même PC sans repayer la lecture. Les
+conditions, copies, événements, budgets et fourches restent sous le contrôle
+du noyau. Aucun pointeur de module dans les états. Une reprise recompile
+selon les mots rencontrés. Les deux machines écrivent déjà les pages
+dans leurs fichiers d’état via `state_write`. L’option `--snap-first`
+décrite dans la note Windows est absente de cet arbre.
+
+`ctest --test-dir build -R gba_live_native -V` compare les cartes et les
+profils RAM, avec un travailleur puis deux (attract et jeu). La fixture
+multiboot alterne ARM et Thumb et remplace ADD #1 par ADD #2 à la même
+adresse après 131 072 tours. Deux modules sont chargés. Un film synthétique
+permet de comparer les 16 registres et le CPSR aux trames 40, 80 et 120,
+puis de repartir de la trame 40 avec un magasin de pages neuf.
+
+Sur trois paires de parcours HLE de 120 trames à un travailleur, temps
+écoulé médian de 2,158 s pour le témoin et 1,464 s compilation comprise
+pour le natif. Ce dernier parcours médian compte 1 469 555 pas natifs et
+2 266 414 replis. Le temps CPU utilisateur médian monte de 1,181 à 1,272 s.
+La dispersion et la charge concurrente empêchent de conclure à un gain
+général. Il reste à amortir la recherche par instruction et à élargir le
+sous-ensemble compilé. Aucun changement de l’émetteur externe.
+
+Contrôle secondaire du jalon 50 dans `/tmp/j50` — `ref` et `tr` identiques
+sur 286 444 lignes, bilans et empreintes concordants. Les fichiers `final`
+et `no` sont incomplets et `finalhle` absent au relevé.
+
+## Jalon 52 — branches natives et cache par machine
+
+Le 26 décembre 2026, le natif temporaire accepte les branches, par le
+`handler` commun de l'émetteur de m0boy, inchangé : ARM `B`, `BL` et `BX`
+(condition autre que NV), Thumb `B`, `Bcc`, les deux moitiés de `BL` et
+`BX`. La condition est essayée avant le corps : le chemin non pris rend
+zéro sans remplissage, car le gestionnaire commun emploie le même jeton pour
+les deux issues. Une branche prise remplit le pipeline même vers
+l'instruction suivante, comme `gba_fetched`. `BX` passe par
+`armv4t_exchange`, donc le bit T change avant le remplissage, qui lit la
+nouvelle largeur. Ces instructions n'ont pas de cycle interne. Une fonction
+native rend désormais un entier, non nul quand le bus doit remplir.
+
+Chaque machine garde 256 entrées `(PC, mode, mot)` vers les fonctions
+publiées : une boucle de moins de 256 instructions ne passe plus par la
+table commune. Les fonctions sont immuables jusqu'à la fermeture du dernier
+clone et survivent à une restauration d'état ; le mot est relu à chaque pas.
+
+La fixture `fix_gba_native.gba` appelle en `BL` ARM un stub `BX` vers Thumb,
+prend un `BEQ` Thumb vers le demi-mot suivant un tour sur deux, et revient
+par un `BX` Thumb : l'adresse de retour ARM survit à un `BL` Thumb. Une
+première version de cette fixture laissait Z à zéro et ne prenait jamais le
+`BEQ` ; seul le chemin forcé du noyau l'exerçait. Le test compare en plus
+une campagne avec et sans natif (rapport, mots RAM, carte), avec fourches IRQ
+sur la cartouche et arête conditionnelle forcée sur le multiboot.
+
+Contrôle exhaustif, hors dépôt (`/tmp/j52/emit_check.cpp`, même `Operation`
+compilée puis chargée) : 125 392 opérations acceptées par `decode`, dont
+62 699 branches — les quinze conditions de `B` et `BL` (NV n'existe pas sur
+ARMv4T), `BX` avec chacun des seize registres, les 19 984 demi-mots Thumb
+acceptés sur 65 536. Sur 8 025 088 états, registres, CPSR et décision de
+remplissage sont identiques à `armv4t_run_arm` et `armv4t_run_thumb`.
+
+Parité sur The Minish Cap (Japan), à un travailleur, rapport, carte et mots
+RAM comparés au témoin `DP_GBA_NO_NATIVE=1` :
+
+- HLE, 20 M de pas : identiques, avec 677 fourches, 1 541 fourches IRQ,
+  320 fourches résolues, 16 sessions pad et 17 076 sondes d'événement.
+  Natif : 9,0 M de pas natifs, 15,7 M de replis, 1,09 M de remplissages,
+  14 modules.
+- Avec le BIOS : identiques. 640 pas natifs seulement : le code du BIOS
+  reste hors du chemin natif.
+- Rejeu de 6214M (BizHawk 2.9.1 d'après la base TASVideos,
+  `GBA_MGBA_PREFETCH=1 GBA_EEPROM_CYCLES=115000`), 60 M de pas : identiques,
+  le témoin étant lui-même reproductible d'une exécution à l'autre.
+  2 392 fourches, 1 532 fourches IRQ. Natif : 37,2 M de pas, 55,9 M de
+  replis, 4,6 M de remplissages, 67 modules.
+
+À deux travailleurs, deux témoins sans natif diffèrent déjà (rapport, et
+parfois carte et mots) : le choix des chemins dépend de l'ordre des
+travailleurs. La parité se démontre donc à un travailleur ; à deux, le test
+ne compare que mots et carte, sur la fixture.
+
+Coût, trois paires alternées, machine chargée par d'autres sessions
+(observations de l'outil, pas des mesures de matériel) :
+
+| Parcours ininterrompu | Témoin | Natif, compilation comprise | Pas natifs | Replis |
+|---|---:|---:|---:|---:|
+| fixture, 120 trames | 0,820 s, CPU 0,729 s | 0,745 s, CPU 0,803 s | 2,5 M | 1,75 M |
+| Minish Cap HLE, 600 trames | 3,866 s, CPU 3,72 s | 4,289 s, CPU 7,76 s | 1,6 M | 14,8 M |
+
+Le rejeu de 6214M avec fourches dure 26,57 s en témoin et 26,61 s en natif.
+**Aucun gain à ce jalon.** Trois causes, qui fixent l'ordre des suivants :
+
+1. Seuls l'ALU sans décalage par registre et les branches sont acceptés :
+   10 % des pas d'une session ininterrompue de 600 trames, 40 % du rejeu
+   avec fourches où chaque chemin rejoue les mêmes boucles. Les accès
+   mémoire, les décalages, les registres hauts, `PUSH`/`POP` et les produits
+   restent au cœur (jalon 53).
+2. La table de 16 384 sites prend une case à la première recherche de tout
+   triplet, compilable ou non. Sur une ROM réelle elle sature après
+   environ 2 600 sites compilés, et chaque instruction nouvelle paie ensuite
+   huit sondes. Elle est signalée, jamais silencieuse (jalon 54).
+3. Un pas non compilé paie encore `native_step` (pointeur, ligne d'IRQ,
+   lecture, mot, cache) avant `gba_fetched`, et le pas non compilé ne rentre
+   jamais dans le cache de la machine : il recherche à chaque exécution.
+   Chaque module coûte environ 0,4 s CPU au compilateur.
+
+Les six tests `arm_isa`, `core_gp32`, `core_gba`, `gp32_regs_parity`,
+`gba_regs_parity` et `gba_live_native` passent. Aucun changement de
+l'émetteur ni du runtime de m0boy.
+
+### Pause après le jalon 52
+
+**Prochain travail demandé** — [une véritable recompilation native, sans
+repli](PLAN.fr.md#priorité--une-véritable-recompilation-native) : comme si
+les auteurs originaux avaient porté le jeu depuis les sources, un nombre
+minimal d'instructions x86 par instruction ARM, et un pas au cœur commun qui
+n'est jamais un état stable mais de la couverture découverte et à
+recompiler. L'état exact de la reprise est dans le
+[plan](PLAN.fr.md#reprise-après-le-jalon-52).
+
+### Jalon 53 en cours — séquences natives et échéances matérielles
+
+Le 26 décembre 2026, reprise des modifications locales de deepeel et des
+générateurs de m0boy. La règle du propriétaire est de garder le matériel
+hors du calcul émis. Le processeur peut enchaîner des instructions tant
+qu'aucun événement ni point de fourche ne peut intervenir.
+
+Sur GBA, `gba_rom_run` réserve une séquence ARM ou Thumb sans accès aux
+données ni cycle interne. Elle compte la première lecture et les suivantes
+selon WAITCNT, ou avance la prélecture lorsque la file est vide et la
+lecture en vol. L'émetteur coupe aux limites de rafale de 128 Kio et aux
+changements de région. À l'échéance exacte, la réservation échoue sans
+modifier le bus. Le pas précis laisse le runtime servir les événements.
+En RAM, deepeel vérifie les octets du bloc, borne le coût avant l'entrée et
+rend la main avant une écriture dans le code ou un accès hors RAM.
+
+Sous Linux, les modules temporaires de deepeel appellent les fonctions
+`gba_*` exportées par l'hôte. Une même table publie les pas et les blocs
+du module, y compris les séquences après un accès isolé. Le noyau observe
+d'abord la séquence, puis comptabilise ses instructions internes. Une
+source d'IRQ nouvellement disponible impose une nouvelle observation.
+`DP_GBA_SINGLE_STEP=1` désactive les blocs pour comparaison et
+`DP_GBA_NO_NATIVE=1` conserve le cœur commun seul. Le compteur `core`
+inclut la découverte initiale pendant la compilation.
+
+Sur GP32, les boucles locales qui ne touchent qu'aux registres et reviennent
+au début de la séquence restent dans le C généré. La vérification de la
+ligne de cache a lieu à l'entrée. Chaque tour dépense ses pas et ses cycles
+dans le budget de l'ordonnanceur. La fin du budget, la condition de sortie
+ou une instruction qui peut agir sur le bus terminent ce chemin.
+
+#### Mesures sur hôte Linux
+
+Les compteurs `perf stat -e instructions:u` couvrent aussi les périphériques
+pendant le rejeu. La génération et la compilation AOT sont exclues.
+
+| Parcours | Pas invités | Instructions x86 | x86 par pas | Replis |
+|---|---:|---:|---:|---:|
+| GP32, Pinball Dreams, reprise 1600 à 2450 | 1 134 007 440 | 65 948 741 168 | 58,16 | 0 |
+| GBA, Super Mario Advance 2, 300 trames | 22 670 535 | 1 985 188 496 | 87,57 | 0 |
+
+Le profileur GP32 retrouve les 850 frontières VBlank, les 26 870 exceptions,
+les registres, le CPSR, la SDRAM et les pixels du témoin. Il compte zéro
+appel générique. Sur GBA la trace, l'état, les images et le son concordent.
+La même construction Clang `-O2` du témoin m0boy `96d8e68` coûte 87,60 x86
+par pas. Le gain global sur ce parcours GBA est négligeable.
+
+Pour isoler le calcul, le module ROM de `gba_native_check 0 3000` contient
+16 fois `ADD r0,r0,#1`. Le désassemblage du bloc montre une seule addition
+de 16 à R0. Deux millions d'appels directs au bloc, rafale séquentielle,
+prélecture désactivée et échéance au-delà de la mesure, coûtent 118 236 157
+instructions x86 contre 1 748 236 908 en appelant les 16 pas compilés
+séparément. Les deux finissent à R0 = 32 000 000 et 192 000 000 cycles.
+Ce microtest exclut la recherche de bloc, l'exploration et la compilation.
+
+Les jalons 53 et 54 restent ouverts. Les séquences interrompues, la
+découverte à froid et les instructions isolées ont encore un coût. Les
+mesures AOT ne donnent pas le coût total de l'exploration en direct.
+
+Le dépôt m0boy associé est au commit `85e4396`. Les cinq tests C du
+runtime GBA passent. Dans deepeel, `build/tests/gba_native_check 25 3000`
+compare les deux machines après chaque retour au noyau sur 25 programmes
+aléatoires et trois boucles déterministes. Résultat de cette exécution,
+25 459 retours comparés et 4 527 blocs, sans divergence. Les tests
+`core_gba` et `gba_live_native` couvrent aussi les sondes du clavier,
+les fourches d'IRQ, la réécriture en EWRAM et les reprises.
+
+#### Attentes invariantes et lecture groupée du LCD (m0boy `e0bee7c`)
+
+Le compilateur suit les registres lus avant leur première écriture dans
+une boucle de scrutation. Si aucun de ces registres ne change, que les
+calculs ne dépendent pas des drapeaux entrants et que les quatre drapeaux
+sont redéfinis, un seul tour pris fournit l'état des tours identiques.
+Le test `arm_poll` couvre notamment les accumulateurs, ADC, RRX et les
+instructions conditionnelles.
+
+Sur GBA, le code Thumb compte les tours complets qui finissent strictement
+avant le prochain événement. Sur GP32, le dernier échantillon doit être lu
+avant le changement du compteur LCD. Le budget matériel et le nombre de pas
+restants bornent le saut. Le dernier pas reste disponible pour la sortie
+précise du cœur. Le rendu GP32 lit aussi les lignes SDRAM de 8 ou 16 bits
+en une copie lorsque les lectures ne sont pas observées.
+
+Même protocole et mêmes parcours que ci-dessus, périphériques compris.
+
+| Parcours | Instructions x86 | x86 par pas avant | x86 par pas après | Baisse |
+|---|---:|---:|---:|---:|
+| Pinball Dreams, GP32 | 52 561 903 100 | 58,16 | 46,35 | 20,3 % |
+| Super Mario Advance 2, GBA | 1 894 513 123 | 87,57 | 83,57 | 4,6 % |
+
+Sur GP32, le saut seul coûte 57 851 170 732 instructions sur ce parcours.
+Les 850 frontières VBlank, les registres, le CPSR, la SDRAM et les pixels
+concordent avec le témoin. Sur GBA la trace de 300 trames, l'état, les
+images et le son concordent. Aucun repli sur ces deux parcours AOT.
+Ces observations sur hôte Linux ne mesurent ni un port natif de référence
+ni l'exploration à froid.
+
+#### Double scrutation et préchargement de la cartouche (m0boy `0a3b054`)
+
+Sur GP32, le générateur reconnaît deux groupes successifs de trois
+instructions ARM (chargement, comparaison, branchement conditionnel).
+Il vérifie les mots des deux lignes de code si la boucle en chevauche
+deux. Si la première branche continue et la seconde revient au début,
+le nombre de tours complets est borné par la durée de stabilité des
+deux lectures, le prochain événement et le budget de pas. La lecture
+d'une ligne déjà présente dans le cache de données respecte son contenu,
+y compris les écritures que la SDRAM ne voit pas encore.
+
+L'index des traductions de données mélange les bits de section et de page
+pour éviter que le compteur LCD et une variable en RAM de même décalage
+s'évincent à chaque tour. Les écritures successives dans une ligne absente
+réutilisent le résultat de la recherche parmi les 64 voies. Le remplissage
+de cette ligne et la restauration d'un état annulent cette information.
+
+Sur GBA, la réservation d'une séquence de calcul inclut la lecture de
+l'instruction suivante, même si celle-ci accède à la mémoire ou branche.
+Le générateur conserve son exécution à la date prévue. Le calcul du délai
+tient compte des demi-mots en attente et du redémarrage du préchargement.
+En cas de saturation ou d'avance résiduelle de la file, le cœur conserve
+les lectures individuelles. Le rendu collecte les priorités possibles
+pendant le parcours des sprites et évite les effets sans cible.
+
+Même protocole AOT que précédemment, périphériques compris, sur Linux x86.
+Les pourcentages comparent les compteurs d'instructions hôte à ceux du
+commit `e0bee7c`.
+
+| Parcours | Instructions x86 | x86 par pas avant | x86 par pas après | Baisse |
+|---|---:|---:|---:|---:|
+| Pinball Dreams, GP32 | 40 016 059 054 | 46,35 | 35,29 | 23,9 % |
+| Super Mario Advance 2, GBA | 1 366 804 323 | 83,57 | 60,29 | 27,9 % |
+
+Les deux parcours restent entièrement recompilés. Les 850 VBlank GP32,
+les registres, le CPSR, les pixels et la SDRAM concordent. La trace GBA
+de 300 trames, l'état final, les images et le son concordent aussi.
+Sur GBA, avant les changements du rendu, le compteur valait
+1 699 914 138 instructions x86. Le gain total inclut donc une part
+importante de travail vidéo évité. Ces chiffres ne permettent pas de
+conclure à la parité avec un port natif.

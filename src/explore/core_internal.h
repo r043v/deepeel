@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "core.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 #include "flightrec.h"
 #include "core_forced.h"
 #define DP_ENTRIES_MAX 64
@@ -54,6 +54,7 @@ typedef struct {
     uint32_t *site_picks, *site_gain;   // per fork site (rom index + 1): paths run / new ROM bytes they found
     int active;                // workers currently running a path
     uint64_t steps;            // global instruction count (atomic)
+    uint64_t session_steps;    // long-session instructions, outside the shared budget (atomic, progress display only)
     unsigned ckpts;            // A22/B3: movie checkpoints queued so far (atomic)
     unsigned sess_ckpts;       // B3: attract/play session checkpoints queued so far (atomic, own cap)
     uint8_t live_sig[4][256]; unsigned live_chosen;   // B3: sampled work-RAM signatures of the checkpoints the live vector seeds start from (guarded by mu)
@@ -118,6 +119,7 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out);
 
 extern FILE *g_bus_f; extern uint64_t g_bus_frame;   // the optional bus-write trace (core.c)
 void core_snapshot(DpMachine *m, const char *path);
+int core_load_state(DpMachine *m, const char *path);
 
 // the DSY capture drivers (core_dsy.c)
 int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out);

@@ -8,7 +8,7 @@
 #include <fstream>
 #include <iterator>
 extern "C" {
-#include "mach/libretro.h"
+#include "desync/libretro.h"
 }
 #include "gambatte.h"
 

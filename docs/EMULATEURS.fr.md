@@ -1,6 +1,6 @@
 # Émulateurs source des films TAS : liste des révisions suivies
 
-État au 2026-12-11. À mettre à jour à chaque rejeu qui change un statut. Le nom d'émulateur est celui que donne
+État au 2026-12-24. À mettre à jour à chaque rejeu qui change un statut. Le nom d'émulateur est celui que donne
 l'API TASVideos (`deepeel tasdb emu`), jamais l'en-tête du film. Tout ce qui suit est une observation de l'outil,
 pas une comparaison avec l'émulateur d'origine, sauf mention contraire.
 
@@ -20,7 +20,8 @@ une partie seulement) ; **non vérifié** (rejoué ou rejouable, fin non contrô
 | BizHawk GBHawk | BK2 | latch manette, phase DIV | **non vérifié** | comparaison de trace non concluante (docs/GB.fr.md, 0.182.1 et 0.218.0) |
 | VBA-rr, VBA-rr v22, VBA-rr v23.6 svn480 | VBM | VBA V7 ou V8 | **désactivé** | Zelda DX : désynchronisation (599M, 1462M, 2628M). Voir la note ci-dessous |
 
-Note VBA-rr : désactivation décidée le 2026-11-25 (`CAMP_SKIP_EMULATOR` dans `src/explore/campaign.h`). Un cas
+Note VBA-rr : désactivation décidée le 2026-11-25 pour la Game Boy (`skip_emulator` dans
+`src/profiles/gb.c`) ; les films GBA restent joués pour la couverture, même désynchronisés. Un cas
 contraire est connu et reste à reprendre à la réactivation : 2076M, sur la ROM DMG « Link's Awakening » V1.0, profil
 VBA V7, déroule ses 13 714 trames jusqu'à la fin du jeu.
 
@@ -29,6 +30,10 @@ VBA V7, déroule ses 13 714 trames jusqu'à la fin du jeu.
 | Plateforme | Émulateur source | Statut | Preuve |
 |---|---|---|---|
 | Mega Drive | Gens-rr (GMV) | **partiel** | Sonic 1 et Streets of Rage : alignés sur de longues portions, ruptures connues (Sonic 1843S trame 37 318 ; SoR 1845S après la V-int 20 407) |
+| Game Boy Advance | VBA-RR v24 (VBM) | **désynchronisé** | A Link to the Past 2139M : environ 8 600 trames suivies, puis un chargement plus court ici décale la suite (2026-12-24) |
+| Game Boy Advance | mGBA (cœur de BizHawk), référence d'exactitude | **aligné** | Mêmes touches que 2139M : 19 005 images sur 19 005 identiques, avec le BIOS de la console et avec les services en C (2026-12-24). Le film VBA lui-même ne s'y rejoue pas jusqu'au bout |
+| Game Boy Advance | BizHawk 2.9.1 (mGBA, BK2) | **aligné** | The Minish Cap 6214M, film complet jusqu’à la fin du jeu : 286 443 trames sans décalage face à mGBA 2.9.1, dont 286 031 images identiques au pixel ; 406 des 412 autres sont des scènes à mosaïque (2026-12-24). Profil `BizHawk 2`, BIOS de la console |
+| Game Boy Advance | BizHawk 1.12.2 et 1.13.0 (BK2) | **désynchronisé** | Super Mario Advance 2, 5535S et 5559S : écarts dès les premiers chargements |
 | PC Engine | BizHawk PCEHawk | **partiel** | Bonk III 4039M, 68 420 trames sans divergence soutenue mesurée |
 | PC Engine | BizHawk 2.8 TurboNyma | **désynchronisé** | Shinobi (J) : le film ne se rejoue sur aucun émulateur actuel essayé |
 | Saturn | BizHawk 1.6.1 (Yabause, BKM) | **oracles branchés, pas de rejeu validé** | Saturn Bomberman (U) : `tools/saturn_bkm.py` convertit le film en masques ; Yabause libretro (`tools/lr_dsy`, `LR_SATURN=1`, correctif `tools/yabause_dsy.patch` qui exporte HWRAM/LWRAM/VRAM VDP2) et BizHawk Saturnus (`bizhawk_dsy sat`, Mednafen 1.32.1, BIOS de la région du disque : US v1.00a pour Bomberman) produisent un DSY1. Ymir : pas de port libretro, pilote à écrire. Le `.mds` de Bomberman a des secteurs de 2448 octets que BizHawk ne lit pas : cue sur la piste 1 extraite en 2352 |

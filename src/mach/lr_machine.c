@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "../core/dpmachine.h"
-#include "libretro.h"
+#include "desync/libretro.h"
 
 static uint32_t lr_state_bytes(DpMachine *m) { return (uint32_t)dp_lr_state_size(m->impl); }
 static void lr_save(DpMachine *m, uint8_t *buf) { dp_lr_save(m->impl, buf, dp_lr_state_size(m->impl)); }

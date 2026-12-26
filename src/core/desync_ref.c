@@ -2,9 +2,9 @@
 // (replaces tools/snes_reference_dsy.py and tools/gambatte_dsy.py).  Both write a DSY4 stream the way the
 // m0boy side does, so `desync inspect` can compare them.
 #define _GNU_SOURCE
-#include "desync.h"
-#include "refpipe.h"
-#include "dpjson.h"
+#include "dsy_capture.h"
+#include "dsy4/refpipe.h"
+#include "desync/json.h"
 #include "dputil.h"
 #include "sha1.h"
 #include <ctype.h>

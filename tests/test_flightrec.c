@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../src/explore/flightrec.h"
-#include "../src/explore/md_ref_feed.h"
-#include "../src/core/desync.h"
+#include "desync/ref_feed.h"
+#include "../src/core/dsy_capture.h"
 #include "../src/gui/fbwatch.h"
 #include <math.h>
 #include <stdio.h>

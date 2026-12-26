@@ -16,6 +16,7 @@
 #include "../core/sysmem.h"
 #include "../core/emuprofile.h"
 #include "auto.h"
+#include "profile_set.h"
 #include "../core/platforms.h"
 #include "core.h"
 #include "tas.h"
@@ -456,7 +457,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
               while (e && fgets(el, sizeof el, e)) if (!strncmp(el, "emulator=", 9)) { char *k = strstr(el, " kind="); if (k) *k = 0; el[strcspn(el, "\n")] = 0; snprintf((*out)[n].emu, sizeof (*out)[n].emu, "%.47s", el + 9); break; }
               if (e) { while (fgets(el, sizeof el, e)) {} pclose(e); } }
             if (!strcmp((*out)[n].emu, "unresolved")) { note("%s skipped: the TASVideos API does not name its emulator\n", best); continue; }
-            if (!getenv("DEEPEEL_VBA") && !strncmp((*out)[n].emu, CAMP_SKIP_EMULATOR, strlen(CAMP_SKIP_EMULATOR))) { note("%s skipped: %s movies are disabled for now (desync)\n", best, (*out)[n].emu); continue; }
+            if (!getenv("DEEPEEL_VBA") && plat->skip_emulator && !strncmp((*out)[n].emu, plat->skip_emulator, strlen(plat->skip_emulator))) { note("%s skipped: %s movies are disabled for now (desync)\n", best, (*out)[n].emu); continue; }
             n++;
         }
         free(line); if (p) fclose(p);
@@ -506,31 +507,20 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
 }
 
 typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill; uint32_t *hit, *dhit; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
-// The recompiler's profile (Saturn: the set of 16-bit SH-2 opcodes executed, one lowercase hex word per line) is merged across every child, every
-// restart (coverage.sh2 is read back) and every recompiled run (found/*.sh2, written by `deepeel saturn play --sh2-coverage`): `m0recomp --coverage
-// <out>/coverage.sh2` between two runs natively compiles all that was ever seen; a word it has not seen stays on the common engine, same behaviour.
-static uint8_t g_prof[8192];
-static int g_prof_dirty;
-static void prof_merge(const char *path) {
-    FILE *f = fopen(path, "r"); if (!f) return;
-    char line[64]; unsigned w;
-    if (fgets(line, sizeof line, f) && !strncmp(line, "deepeel-", 8))
-        while (fgets(line, sizeof line, f)) if (strlen(line) >= 4 && sscanf(line, "%4x", &w) == 1 && w < 65536 && !(g_prof[w >> 3] & (1u << (w & 7)))) { g_prof[w >> 3] |= (uint8_t)(1u << (w & 7)); g_prof_dirty = 1; }
-    fclose(f);
+// The recompiler's profile (Saturn: the SH-2 opcodes executed, .sh2; GBA: the instructions met in RAM, .ram) is merged across every child, every
+// restart (coverage.<ext> is read back) and every recompiled run (found/*.<ext>): what one run has seen is compiled in the next native build.
+static DpProfileSet *g_prof;
+static void prof_merge(const char *dir, const char *stem) {   // <dir>/<stem>.<ext>
+    char p[1400];
+    if (plat->profile_opt && snprintf(p, sizeof p, "%s/%s.%s", dir, stem, plat->profile_ext) < (int)sizeof p) dp_profile_merge(g_prof, p);
 }
-static void prof_merge_dir(const char *dir) {
-    DIR *d = opendir(dir); if (!d) return;
-    struct dirent *de;
-    while ((de = readdir(d))) { size_t l = strlen(de->d_name); if (l > 4 && !strcmp(de->d_name + l - 4, ".sh2")) { char p[1400]; snprintf(p, sizeof p, "%s/%s", dir, de->d_name); prof_merge(p); } }
-    closedir(d);
+static void prof_merge_found(const char *outdir) {
+    char p[1300]; snprintf(p, sizeof p, "%s/found", outdir);
+    if (plat->profile_opt) dp_profile_merge_dir(g_prof, p, plat->profile_ext);
 }
 static void prof_save(const char *outdir) {
-    if (!plat->profile_opt) return;
-    char p[1300], t[1310]; snprintf(p, sizeof p, "%s/coverage.sh2", outdir); snprintf(t, sizeof t, "%s.tmp", p);
-    FILE *f = fopen(t, "w"); if (!f) return;
-    int n = 0; fprintf(f, "deepeel-%s-sh2-v1\n", plat->id);
-    for (unsigned w = 0; w < 65536; w++) if (g_prof[w >> 3] & (1u << (w & 7))) { fprintf(f, "%04x\n", w); n++; }
-    if (fclose(f) || !n || rename(t, p)) unlink(t);
+    char p[1300];
+    if (plat->profile_opt && snprintf(p, sizeof p, "%s/coverage.%s", outdir, plat->profile_ext) < (int)sizeof p) dp_profile_save(g_prof, p, plat->id, plat->profile_ext);
 }
 // Folds `l` flag bytes `src` into the union at offset `o`; returns the bytes that get their first evidence other than forced execution.
 // Eight bytes at a time: a word with nothing new is skipped.
@@ -609,9 +599,22 @@ static size_t merge_flags(Union *un, const char *path) {
 static size_t eat_partial_file(Union *un, const char *path) {
     FILE *f = fopen(path, "r"); if (!f) return 0;
     char line[512]; size_t added = 0;
+    unsigned size = 1, mode = 0;   // the ARM maps name both on the line before: "OFFSET SIZE natural arm|thumb"
     while (fgets(line, sizeof line, f)) {
-        size_t i, n = 1;
-        if (sscanf(line, "# rom %zx+%zx", &i, &n) < 1) continue;
+        size_t i, n; char set[8];
+        if (line[0] != '#') {
+            size = 1; mode = 0;
+            if (sscanf(line, "%*x %u natural %7s", &size, set) == 2 && size <= 4) mode = !strcmp(set, "thumb") ? 2 : !strcmp(set, "arm");
+            if (!mode) size = 1;
+            continue;
+        }
+        const int got = sscanf(line, "# rom %zx+%zx", &i, &n);
+        if (got < 1 || i >= un->n || (got == 1 && size > un->n - i)) continue;
+        const unsigned m = got == 1 ? mode : 0;   // a whole block ("+BYTES") has no instruction set of its own
+        if (got == 1) n = size;
+        if (m && !un->mode) un->mode = calloc(un->n, 1);
+        if (m && un->mode && !un->mode[i]) un->mode[i] = (uint8_t)m;
+        if (m) un->u[i] |= DP_CORE_START_NATURAL;
         for (; n-- && i < un->n; i++) {
             if (un->u[i] & DP_CORE_NATURAL) continue;
             un->u[i] |= DP_CORE_NATURAL; un->revision++; added++;
@@ -767,10 +770,11 @@ typedef struct {
     char coverage[1300], log[1250];
 } Inference;
 
-// outputs: NULL, or the prefix of the files a recompiler reads (<prefix>.cov, .json, .txt)
+// outputs: NULL, or the prefix of the files a recompiler reads (<prefix>.cov, .json, .txt, the platform's map); a map
+// that also describes what the profile holds (map_profile) is given a copy of the merged one
 static void start_inference(Inference *job, const char *exe, const char *rom,
                             const char *dir, Union *un, const char *outputs) {
-    char state[1250], cov[1300], json[1300], text[1300], map[1300];
+    char state[1250], cov[1300], json[1300], text[1300], map[1300], prof[1300];
     job->pid = 0;
     snprintf(state, sizeof state, "%s/state", dir);
     snprintf(job->log, sizeof job->log, "%s/log.txt", dir);
@@ -786,6 +790,11 @@ static void start_inference(Inference *job, const char *exe, const char *rom,
         snprintf(json, sizeof json, "%s.json", outputs); av[n++] = "--summary"; av[n++] = json;
         snprintf(text, sizeof text, "%s.txt", outputs); av[n++] = "--text"; av[n++] = text;
         if (plat->map_opt) { snprintf(map, sizeof map, "%s%s", outputs, plat->map_ext); av[n++] = (char *)plat->map_opt; av[n++] = map; }
+        if (plat->map_profile) {
+            snprintf(prof, sizeof prof, "%s/profile.%s", dir, plat->profile_ext);
+            unlink(prof);
+            if (dp_profile_save(g_prof, prof, plat->id, plat->profile_ext)) { av[n++] = (char *)plat->profile_opt; av[n++] = prof; }
+        }
     }
     av[n] = NULL;
     job->pid = spawn(exe, av, job->log);
@@ -1152,7 +1161,9 @@ static int free_slot(const Task *tk, size_t nt) {
     for (int s = 0;; s++) { size_t i = 0; while (i < nt && !(running_task(&tk[i]) && !is_film(&tk[i]) && tk[i].slot == s)) i++; if (i == nt) return s; }
 }
 // The snapshots a pad child saved where it found new bytes: items like any other
-static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigned *count) {
+// (a scout is collected while it plays: t->collected counts the snapshots already queued)
+static void collect_deep(Stack *s, Task *t, int splice, int forks, unsigned *count) {
+    const unsigned from = t->kind == K_SCOUT ? (unsigned)t->collected : 0;
     char sd[1250]; snprintf(sd, sizeof sd, "%s/snaps", t->dir);
     DIR *d = opendir(sd); if (!d) return;
     struct dirent *de;
@@ -1163,7 +1174,8 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
             signature = 0;
             if (sscanf(de->d_name, "d%u-%u-%u.state%n", &found, &run, &fr, &end) != 3 || !end) continue;
         }
-        if (de->d_name[end]) continue;
+        if (de->d_name[end] || run < from) continue;
+        if (t->kind == K_SCOUT && run >= (unsigned)t->collected) t->collected = (int)run + 1;
         char p[1100]; if ((size_t)snprintf(p, sizeof p, "%s/%s", sd, de->d_name) >= sizeof p) continue;
         unsigned key = bitrev((*count)++);
         if (signature) key |= (1 + signature % (STACK_REGIONS - 1)) << 16;
@@ -1181,22 +1193,22 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 // The scout: when the instrumented exploration levels off, the game is recompiled from what it found and played
 // natively, many times faster.  It reports the code it had to interpret and the states where it found it.
 // early: this first one is built at once from what is found without running; once it finds nothing more, the usual one follows
-// dry: passes in a row without new code; found: new instructions since the last build
-typedef struct { int state, early; pid_t build; char bin[1500]; unsigned dry; size_t found, code; time_t code_t; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
-static int scout_platform(const char *platform) { return !strcmp(platform, "gb") || !strcmp(platform, "gbc") || !strcmp(platform, "nes") || !strcmp(platform, "saturn"); }
+// dry: passes in a row without new code; found: new code since the last build; films: movies still to play
+// DP_SCOUT_FILMS: a first build, still without a map, is made at once and plays the movies whole; the game is then
+// recompiled from what they ran, and again each time the scouts find enough.
+typedef struct { int state, early; pid_t build; char bin[1500]; unsigned dry; size_t found, code; time_t code_t; int films, late; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
 // The recompiler reads what the campaign keeps in its directory as it is: no profile to export first.
-static int scout_direct(const char *platform) { return !strcmp(platform, "nes") || !strcmp(platform, "saturn"); }
-// The code is found in the files of the image: a first scout is worth building before anything has run.
-static int scout_early(const char *platform) { return !strcmp(platform, "saturn"); }
+static int scout_direct(const DpPlatInfo *p) { return p->scout == DP_SCOUT_EARLY || !strcmp(p->id, "nes"); }
 
-static void scout_build(Scout *sc, const char *exe, const char *rom, const char *outdir, const char *profile) {
+static void scout_build(Scout *sc, const char *exe, const char *rom, const char *outdir, const char *profile, const char *why) {
+    sc->found = 0;
     char out[1200], log[1200];
     snprintf(out, sizeof out, "%s/scout", outdir);
     snprintf(log, sizeof log, "%s/scout.log", outdir);
     char *av[] = { (char *)exe, (char *)"scout-build", (char *)rom, (char *)profile, out, NULL };
     sc->build = spawn(exe, av, log);
     sc->state = sc->build > 0 ? 1 : -1;
-    if (sc->state == 1) note("%sbuilding a native scout (%s)\n", sc->early ? "" : "coverage levels off: ", log);
+    if (sc->state == 1) note("%s: building a native scout (%s)\n", why, log);
 }
 
 static void scout_poll(Scout *sc, const char *outdir) {
@@ -1209,7 +1221,7 @@ static void scout_poll(Scout *sc, const char *outdir) {
         if (fgets(sc->bin, sizeof sc->bin, f) && !access(sc->bin, X_OK)) sc->state = 2;
         fclose(f);
     }
-    fprintf(stderr, sc->state == 2 ? "deepeel auto: native scout ready\n" : "deepeel auto: no native scout (see %s/scout.log)\n", outdir);
+    note(sc->state == 2 ? "native scout ready\n" : "no native scout (see %s/scout.log)\n", outdir);
 }
 
 // Up to CAMP_SCOUT_STATES of the campaign's snapshots, spread over all of them, as the scout's starting points.
@@ -1231,7 +1243,8 @@ static int scout_list(const Stack *s, const char *path) {
 }
 
 // A scout takes a worker slot and shows its screen in a tile like the others.
-static int scout_start(Stack *s, Task *tk, const Scout *sc, const char *exe, const char *platform, const char *rom, const char *base, const char *outdir) {
+// film: the movie it plays (group `group`), NULL for random buttons from the snapshots.
+static int scout_start(Stack *s, Task *tk, const Scout *sc, const char *exe, const char *rom, const char *base, const char *outdir, const Movie *film, int group) {
     if (s->nt >= s->max / 2) return 0;
     char id[64], dir[1100];
     snprintf(id, sizeof id, "n%llu", s->next_id++);
@@ -1240,9 +1253,10 @@ static int scout_start(Stack *s, Task *tk, const Scout *sc, const char *exe, con
     snprintf(snaps, sizeof snaps, "%s/snaps", dir);
     snprintf(list, sizeof list, "%s/states.txt", dir);
     mkdirs(snaps);
-    if (!scout_list(s, list)) return 0;
-    Task *t = stack_add(s, K_SCOUT, 0);
+    if (!film && !scout_list(s, list)) return 0;
+    Task *t = stack_add(s, K_SCOUT, group);
     if (!t) return 0;
+    t->film = film != NULL;
     snprintf(t->dir, sizeof t->dir, "%s", dir);
     snprintf(t->log, sizeof t->log, "%s/log.txt", dir);
     snprintf(t->rep, sizeof t->rep, "%s/%s.partial.cov", outdir, id);   // what the scout reports, kept for the builds
@@ -1251,7 +1265,9 @@ static int scout_start(Stack *s, Task *tk, const Scout *sc, const char *exe, con
     char secs[16], seed[24];
     snprintf(secs, sizeof secs, "%d", CAMP_SCOUT_SECS);
     snprintf(seed, sizeof seed, "%llu", s->next_id);
-    char *av[] = { (char *)exe, (char *)"scout-run", (char *)sc->bin, list, snaps, t->lfr, t->rep, secs, seed, (char *)platform, (char *)rom, NULL };
+    char *av[] = { (char *)exe, (char *)"scout-run", (char *)sc->bin, film ? (char *)"-" : list, snaps, t->lfr, t->rep, secs, seed,
+                   (char *)plat->id, (char *)rom, (char *)"", film ? (char *)film->path : NULL, film ? (char *)film->emu : NULL, NULL };
+    for (int i = 0; i + 1 < g_nchild_args; i++) if (!strcmp(g_child_args[i], "--bios")) av[11] = (char *)g_child_args[i + 1];
     t->t0 = time(NULL);
     t->slot = free_slot(tk, s->nt);
     t->pid = spawn(exe, av, t->log);
@@ -1960,7 +1976,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             setenv("M0_COVERAGE", ctx, 1);
         }
     }
-    if (plat->profile_opt) { char pp[1300]; snprintf(pp, sizeof pp, "%s/coverage.sh2", outdir); prof_merge(pp); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_dir(pp); }
+    if (plat->profile_opt) { char pp[1300]; g_prof = dp_profile_new(); prof_merge(outdir, "coverage"); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_found(outdir); }
     note("%s | %ld cpu (%ld per worker) -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
             name, ncpu, wthreads, cap, (unsigned long long)(meminfo("MemAvailable:") >> 20), (unsigned long long)(swap0 >> 20),
             (unsigned long long)(free_bytes(local) >> 30), overflow ? ", overflow " : "", overflow ? overflow : "");
@@ -2077,7 +2093,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
     char scout_profile[1250];
     snprintf(scout_profile, sizeof scout_profile, "%s/scout-profile", local);
-    Scout scout = { .state = !films_only && g_scout && scout_platform(platform) ? 0 : -1, .early = scout_early(platform) };
+    Scout scout = { .state = !films_only && g_scout && plat->scout ? 0 : -1, .early = plat->scout == DP_SCOUT_EARLY };
     if (scout.state == 0 && !strcmp(platform, "saturn")) {   // the workers hand the code they execute to the native build
         mkdirs(scout_profile);
         char *absolute = realpath(outdir, NULL);   // both kinds of build read one of these two directories
@@ -2091,6 +2107,13 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             free(bios);
         } else if (!strcmp(g_child_args[i], "--cart-ram-4m")) setenv("M0_SCOUT_CART", "1", 1);
     }
+    uint8_t *film_scouted = calloc(nm + 1, 1);
+    const int scout_films = !scout.state && plat->scout == DP_SCOUT_FILMS && film_scouted;
+    if (scout_films) {
+        for (size_t i = 0; i < stk.nt; i++) if (tk[i].kind == K_MOVIE && (size_t)tk[i].movie < nm) film_scouted[tk[i].movie] = tk[i].done || mv[tk[i].movie].rom[0];
+        for (size_t m = 0; m < nm; m++) scout.films += !film_scouted[m];
+        scout_build(&scout, exe, rom, outdir, outdir, "start of the campaign");
+    }
     pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
     pthread_mutex_init(&lm.tasks, NULL);
     pthread_mutex_lock(&lm.tasks);
@@ -2101,7 +2124,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         // 1. reap
         int inferred = finish_inference(&inference, &un, 0, &reaped_cpu);
         if (scout.state == 3 && inference.pid <= 0) {
-            if (inferred && !g_stop && !stopping) scout_build(&scout, exe, rom, outdir, scout_profile);
+            if (inferred && !g_stop && !stopping) scout_build(&scout, exe, rom, outdir, scout_films ? outdir : scout_profile, "coverage levels off");
             else scout.state = -1;
         }
         map_dirty |= inferred;
@@ -2116,10 +2139,16 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             int st; struct rusage ru; pid_t w = ngone < 256 ? wait4(t->pid, &st, WNOHANG, &ru) : 0;
             // The native runtime checks its deadline at frame boundaries.
             // A stalled guest may never reach the next one.
-            if (!w && t->kind == K_SCOUT && !t->over_t && time(NULL) - t->t0 >= CAMP_SCOUT_SECS + CAMP_SCOUT_GRACE) {
+            if (!w && t->kind == K_SCOUT && !t->film && !t->over_t && time(NULL) - t->t0 >= CAMP_SCOUT_SECS + CAMP_SCOUT_GRACE) {
                 t->over_t = time(NULL);
                 kill(-t->pid, SIGKILL);
                 note("scout deadline exceeded, stopping its process group\n");
+            }
+            if (!w && t->kind == K_SCOUT && time(NULL) - t->eaten >= 5) {
+                t->eaten = time(NULL);
+                const size_t found = eat_partial_file(&un, t->rep);
+                t->gain += found; scout.found += found; map_dirty |= found > 0;
+                collect_deep(&stk, t, t->film && SPLICES((size_t)t->movie), 1, &deep);
             }
             if (w != t->pid) { running++; paused += t->paused; run_kind[t->kind]++; continue; }
             close_screen(t);
@@ -2127,18 +2156,23 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (t->kind == K_SCOUT) {
                 reaped_cpu += child_cpu(&ru);
                 const size_t found = eat_partial_file(&un, t->rep);
-                t->gain += found; map_dirty |= found > 0;
-                collect_deep(&stk, t, 0, 1, &deep);
-                if (!WIFEXITED(st) || WEXITSTATUS(st)) {
+                t->gain += found; scout.found += found; map_dirty |= found > 0;
+                collect_deep(&stk, t, t->film && SPLICES((size_t)t->movie), 1, &deep);
+                const int bad = !WIFEXITED(st) || WEXITSTATUS(st);
+                if (t->film) {
+                    note("native scout %s %s after %ld s, +%zu bytes of code, %d snapshots\n", bad ? "stopped in" : "played",
+                         mv[t->movie].path, (long)(time(NULL) - t->t0), t->gain, t->collected);
+                } else {
                     // a pass killed at its deadline is one dry pass among the others
-                    note("native scout interrupted or failed (see %s/log.txt)\n", t->dir);
-                    if (!found) scout.dry++;
-                } else if (!found) scout.dry++;
-                else note("scout done, +%zu instructions\n", found);
-                if (found) { scout.dry = 0; scout.found += found; scout.early = 0; }
-                if (scout.state == 2 && scout.dry >= CAMP_SCOUT_DRY) {
-                    scout.state = -1;
-                    note("%u native passes without new code, back to instrumented random runs\n", scout.dry);
+                    if (bad) note("native scout interrupted or failed (see %s/log.txt)\n", t->dir);
+                    else if (t->gain) note("scout done, +%zu bytes of code\n", t->gain);
+                    if (t->gain) { scout.dry = 0; scout.early = 0; }
+                    else if (!bad && scout_films && !scout.late) { if (scout.state == 2) scout.state = 0; }   // once more when the coverage levels off
+                    else scout.dry++;
+                    if (scout.state == 2 && scout.dry >= CAMP_SCOUT_DRY) {
+                        scout.state = -1;
+                        note("%u native passes without new code, back to instrumented random runs\n", scout.dry);
+                    }
                 }
                 unlink(t->lfr);
                 continue;
@@ -2149,7 +2183,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, task_rss(t));
             char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", t->dir);
             size_t a = merge_flags(UNION_OF(t), sc); a += merge_flags(UNION_OF(t), t->live); t->gain += a;
-            { char pp[1250]; snprintf(pp, sizeof pp, "%s/profile.sh2", t->dir); prof_merge(pp); }
+            prof_merge(t->dir, "profile");
             if (UNION_OF(t) != &un && a) other_new = 1;
             int ok = WIFEXITED(st) && !WEXITSTATUS(st);
             if (!t->targeting && ok && !t->cut && (t->kind == K_FORK || t->kind == K_RANDOM)) { targets.plain_runs++; targets.plain_gained += t->gain > 0; }
@@ -2306,15 +2340,23 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             last_target_scan = tnow;
         }
         if (scout.state == 2 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2) {
+            for (size_t m = 0; m < nm && scout.films && room > 0 && run_kind[K_SCOUT] < FILM_CAP; m++) {
+                if (film_scouted[m] || !scout_start(&stk, tk, &scout, exe, rom, base, outdir, &mv[m], (int)m)) continue;
+                film_scouted[m] = 1; scout.films--; running++; run_kind[K_SCOUT]++; room--;
+            }
             // Measure the marginal gain before repeating a native pass.
-            // A slot of its own: the instrumented workers hold theirs for minutes, and a ready scout runs what they
-            // would take hours to reach.
-            // The first one has that slot; the others take free ones, up to a share of the workers.
-            const int scouts_max = cap / CAMP_SCOUT_SHARE > 1 ? (int)(cap / CAMP_SCOUT_SHARE) : 1;
-            while ((!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
-                   scout_start(&stk, tk, &scout, exe, platform, rom, base, outdir)) {
-                running++; run_kind[K_SCOUT]++; if (room > 0) room--;
-                headroom += rss_light;
+            if (!scout.films && scout_films && scout.found >= CAMP_SCOUT_FILMS_REBUILD) {   // wait for the running ones, then rebuild
+                if (!run_kind[K_SCOUT]) scout_build(&scout, exe, rom, outdir, outdir, "new code from the scouts");
+            } else {
+                // A slot of its own: the instrumented workers hold theirs for minutes, and a ready scout runs what they
+                // would take hours to reach.
+                // The first one has that slot; the others take free ones, up to a share of the workers.
+                const int scouts_max = cap / CAMP_SCOUT_SHARE > 1 ? (int)(cap / CAMP_SCOUT_SHARE) : 1;
+                while ((!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
+                       scout_start(&stk, tk, &scout, exe, rom, base, outdir, NULL, 0)) {
+                    running++; run_kind[K_SCOUT]++; if (room > 0) room--;
+                    headroom += rss_light;
+                }
             }
         }
         static int disk_said;
@@ -2384,7 +2426,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             A(exe); PLAT_CLI(av, n); A(av_rom);
             A("--jobs"); A("1"); A("--max-total"); A(HUGE_STEPS); A("--queue-max"); A(queue_arg);   // RAM share of one child: the rest spills to its disk spool
             A("--state-dir"); A(sdir); A("--lean-state"); A("--no-frontier");
-            char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.sh2", t->dir); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
+            char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.%s", t->dir, plat->profile_ext); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
             A("--live-flags"); A(t->live);
             char token[64];
             if (win_on) {
@@ -2539,7 +2581,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         if (now - t_png >= CAMP_PNG_SECS && (map_dirty || total != last_total)) { write_png(&un, png, "auto", name); t_png = now; last_total = total; map_dirty = 0; }
         saver_wait(0);
         if (now - t_save >= CAMP_SAVE_SECS && !g_saver) {
-            if (plat->profile_opt) { char fd_[1250]; snprintf(fd_, sizeof fd_, "%s/found", outdir); prof_merge_dir(fd_); }
+            prof_merge_found(outdir);
             fflush(NULL);
 #ifdef _WIN32
             pid_t sp = -1;   // no fork: the save runs here
@@ -2558,7 +2600,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (code > grown_code + un.n / 1024) { grown_code = code; grown_t = clock_now; }
             // the movies still playing go to their end, whatever the plateau says
             int films_left = 0;
-            for (size_t i = 0; i < stk.nt && !films_left; i++) films_left = is_film(&tk[i]) && !tk[i].done;
+            for (size_t i = 0; i < stk.nt && !films_left; i++) films_left = (is_film(&tk[i]) || (tk[i].kind == K_SCOUT && tk[i].film)) && !tk[i].done;
             const char *after = getenv("DEEPEEL_SCOUT_AFTER");
             const unsigned scout_after = after ? (unsigned)atoi(after) : g_plateau && g_plateau / 3 < CAMP_SCOUT_AFTER ? g_plateau / 3 : CAMP_SCOUT_AFTER;
             // The first one is not built from the static walk alone: the attract has played, and stopped finding code.
@@ -2572,20 +2614,21 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const int attract_level = !films_left || (attract_played && clock_now - scout.code_t >= CAMP_SCOUT_ATTRACT_STALL);
             if (!scout.state && inference.pid <= 0 && (scout.early ? un.n > 0 && attract_level : !films_left && clock_now - grown_t >= (time_t)scout_after)) {
                 saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
-                if (scout_direct(platform)) {
-                    scout_build(&scout, exe, rom, outdir, outdir);
+                if (scout_direct(plat)) {
+                    scout_build(&scout, exe, rom, outdir, outdir, scout.early ? "attract level" : "coverage levels off");
                 } else {
                     // Export a fresh private profile without blocking live workers.
                     char prefix[1500];
-                    snprintf(prefix, sizeof prefix, "%s/%s", scout_profile, name);
+                    snprintf(prefix, sizeof prefix, "%s/%s", scout_films ? outdir : scout_profile, name);
+                    scout.late = 1;
                     start_inference(&inference, exe, rom, scout_profile, &un, prefix);
                     scout.state = inference.pid > 0 ? 3 : -1;
                 }
             }
-            if (scout.state == 2 && scout.found >= CAMP_SCOUT_REBUILD && scout_direct(platform)) {   // the next passes run what the last ones found
+            if (scout.state == 2 && scout.found >= CAMP_SCOUT_REBUILD && scout_direct(plat)) {   // the next passes run what the last ones found
                 saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
                 scout.found = 0;
-                scout_build(&scout, exe, rom, outdir, outdir);
+                scout_build(&scout, exe, rom, outdir, outdir, "new code from the scouts");
             }
             const int building = scout.state == 1 || scout.state == 3;
             scout_poll(&scout, outdir);
@@ -2665,13 +2708,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     for (size_t i = 0; i < stk.nt; i++) close_screen(&tk[i]);
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
-    if (plat->profile_opt) {
-        char found[1250]; snprintf(found, sizeof found, "%s/found", outdir);
-        prof_merge_dir(found);
-    }
+    prof_merge_found(outdir);
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind == K_SCOUT && !tk[i].done) eat_partial_file(&un, tk[i].rep);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind != K_SCOUT) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); snprintf(sc, sizeof sc, "%s/profile.sh2", tk[i].dir); prof_merge(sc); }
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind != K_SCOUT) { char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", tk[i].dir); merge_flags(UNION_OF(&tk[i]), sc); merge_flags(UNION_OF(&tk[i]), tk[i].live); prof_merge(tk[i].dir, "profile"); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (tk[i].pid && !tk[i].done) { tk[i].cut = 1; if (is_pads(&tk[i])) collect_deep(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]), &deep); }
     for (size_t i = 0, n0 = stk.nt; i < n0; i++) if (!films_only && tk[i].kind == K_MOVIE)
         collect_movie(&stk, &tk[i], SPLICES((size_t)tk[i].movie), !SIBLING(&tk[i]));

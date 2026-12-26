@@ -4,7 +4,7 @@
  * describe Sonic 1 World Rev 00, not a platform-wide ABI. The cores expose
  * different frame boundaries, so differences are observations, not proofs
  * of the first divergent instruction. No reference implementation is copied. */
-#include "drp_out.h"
+#include "dsy4/drp_out.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

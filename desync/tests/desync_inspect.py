@@ -1,0 +1,112 @@
+import os
+os.environ["DEEPEEL_DSY_SNAP"] = "1"   # these checks parse the plain per-record layout
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+sys.path.insert(0, str(Path(__file__).parent))
+import dsy4
+
+
+def record(frame, *blocks):
+    encoded = bytearray(struct.pack("<IH", frame, len(blocks)))
+    for name, data in blocks:
+        name = name.encode("ascii")
+        encoded += bytes([len(name)]) + name
+        encoded += struct.pack("<I", len(data)) + data
+    return encoded
+
+
+def main(executable):
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        first = record(1, ("wram", b"abc"))
+        second = record(2, ("wram", b"def"))
+        fixtures = {
+            "base": first + second,
+            "same": first + second,
+            "different": first + record(2, ("wram", b"d!f")),
+            "wrong_size": first + record(2, ("wram", b"defg")),
+            "missing": first + record(2, ("vram", b"def")),
+            "extra": first + record(2, ("wram", b"def"), ("vram", b"g")),
+            "truncated": first + second,   # cut after the wrap, below
+            "shifted": first + record(3, ("wram", b"def")),
+            "short": first,
+            "duplicate": first + record(2, ("wram", b"def"), ("wram", b"def")),
+            "empty": b"",
+            "no_domains": first + record(2),
+        }
+        for name, data in fixtures.items():
+            capture = dsy4.wrap(b"DSY2" + data)
+            (root / name).write_bytes(capture[:-1] if name == "truncated" else capture)
+        # the comparator names the first differing event of an "events" block
+        ev = lambda clock, kind, pc: struct.pack("<IIII", clock, kind, pc, 0)
+        (root / "ev_a").write_bytes(dsy4.wrap(b"DSY1" + record(1, ("events", ev(5, 1, 0x100)))))
+        (root / "ev_b").write_bytes(dsy4.wrap(b"DSY1" + record(1, ("events", ev(5, 4, 0x104)))))
+        out = subprocess.run([executable, "desync", str(root / "ev_a"), str(root / "ev_b")], text=True, capture_output=True).stdout
+        assert "event #0 A: irq" in out and "event #0 B: reg" in out, out
+
+        def inspect(exit_code, *names):
+            result = subprocess.run(
+                [executable, "desync", "inspect", "--json", root / "base",
+                 *(root / name for name in names)],
+                text=True, capture_output=True, check=False,
+            )
+            assert result.returncode == exit_code, result
+            return json.loads(result.stdout)
+
+        same, different = inspect(1, "same", "different")
+        assert same["status"] == "match" and same["matched"] == 2, same
+        assert different == {
+            "reference": 0, "candidate": 2, "status": "diverged",
+            "matched": 1, "frame_a": 2, "frame_b": 2,
+            "domain": "wram", "offset": 1, "value_a": 101, "value_b": 33,
+            "diff_bytes": 1, "domains": ["wram"],
+        }, different
+        # a mask, several diverging domains, and the persistence verdict
+        third, fourth = record(3, ("wram", b"ghi")), record(4, ("wram", b"jkl"))
+        base4 = first + second + third + fourth
+        multi = record(1, ("wram", b"abc"), ("vram", b"xy"))
+        (root / "mbase").write_bytes(dsy4.wrap(b"DSY2" + multi + record(2, ("wram", b"def"), ("vram", b"xy"))))
+        (root / "mdiff").write_bytes(dsy4.wrap(b"DSY2" + multi + record(2, ("wram", b"dXZ"), ("vram", b"xQ"))))
+        (root / "b4").write_bytes(dsy4.wrap(b"DSY2" + base4))
+        (root / "sustained").write_bytes(dsy4.wrap(b"DSY2" + first + record(2, ("wram", b"d!f")) + record(3, ("wram", b"g!i")) + record(4, ("wram", b"j!l"))))
+        (root / "transient").write_bytes(dsy4.wrap(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + fourth))
+
+        def run(base, other, *extra):
+            result = subprocess.run([executable, "desync", "inspect", "--json", *extra, root / base, root / other],
+                                    text=True, capture_output=True, check=False)
+            return json.loads(result.stdout)[0]
+        wide = run("mbase", "mdiff")
+        assert wide["diff_bytes"] == 3 and wide["domains"] == ["wram", "vram"], wide
+        masked = run("mbase", "mdiff", "--ignore", "wram:1-2")
+        assert masked["domain"] == "vram" and masked["diff_bytes"] == 1, masked
+        assert run("mbase", "mdiff", "--ignore", "wram:1-2", "--ignore", "vram:1-1")["status"] == "match"
+        assert run("b4", "sustained", "--sustain", "3")["persistence"] == "sustained"
+        healed = run("b4", "transient", "--sustain", "3")
+        assert healed["persistence"] == "transient" and healed["healed_frame"] == 3, healed
+        assert "sustained_frame" not in healed, healed   # never differs again
+        (root / "late").write_bytes(dsy4.wrap(b"DSY2" + first + record(2, ("wram", b"d!f")) + third + record(4, ("wram", b"j!l")) + record(5, ("wram", b"m!o")) + record(6, ("wram", b"p!r"))))
+        (root / "b6").write_bytes(dsy4.wrap(b"DSY2" + first + second + third + fourth + record(5, ("wram", b"mno")) + record(6, ("wram", b"pqr"))))
+        late = run("b6", "late", "--sustain", "3")
+        assert late["persistence"] == "transient" and late["sustained_frame"] == 4 and late["sustained_offset"] == 1, late
+        assert "persistence" not in run("b4", "sustained")
+
+        cases = {
+            "wrong_size": "domain_size_mismatch",
+            "missing": "domain_missing_in_b",
+            "extra": "domain_missing_in_a",
+            "truncated": "invalid_stream",
+            "shifted": "unaligned",
+            "short": "unaligned",
+            "duplicate": "invalid_stream",
+            "empty": "unaligned",
+            "no_domains": "no_domains",
+        }
+        results = inspect(2, *cases)
+        assert [r["status"] for r in results] == list(cases.values()), results
+
+
+main(sys.argv[1])

@@ -1,0 +1,61 @@
+# desync — trouver où deux émulations divergent
+
+`desync` compare deux captures DSY4 ([DSY4.fr.md](DSY4.fr.md)) de la même entrée rejouée par deux émulateurs : première trame différente,
+domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui l'utilise comme bibliothèque.
+
+## Obtenir une capture
+
+- **Lier `libdsy4`** : déclarer une fois les domaines (`dsy4/domain_map.h`) ou écrire les blocs avec `dp_dsy_frame` (`dsy4/writer.h`).
+- **Émetteur externe** (script, correctif d'émulateur) : écrire un flux DRP1 avec le seul en-tête `dsy4/drp_out.h`, puis
+  `desync ingest FLUX OUT.dsy --aligned [--platform NOM]`.
+- **Cœur libretro** : `lr_dsy`. Producteurs prêts : `tools/` (BizHawk, FCEUX, Gens, Gambatte, snes9x, lsnes, bsnes, Yabause, Ymir, mGBA).
+
+## Comparer
+
+| Commande | Rôle |
+|---|---|
+| `desync A B` | première divergence d'octets, dernières trames d'état |
+| `inspect A B…` | premier écart de chaque domaine, une référence contre plusieurs candidats (`--sustain N`, `--json`) |
+| `hashdiff A B` | plages de trames différentes, sans décoder |
+| `timeline A B --domain D` | évolution des écarts, avec décalage de trames |
+| `align`, `phase` | décalage qui rapproche le mieux deux captures |
+| `log A B` | journal ordonné exporté comme domaine, indépendamment des trames |
+| `evdiff A.ev B.ev` | journaux d'événements horodatés : premier écart de contenu, premier écart de temps |
+| `costs A.ev B.ev` | durée de chaque service (BIOS, coprocesseur, transfert) des deux côtés, appels appariés par contenu : lequel gagne ou perd du temps |
+| `screens A B` | images de deux captures, `.scr` ou vidéos : segments concordants, décalage suivi à travers les trames de retard, divergence (`--picture BLOC:LxH`, `--range N`) ; signale les trames qui en recouvrent une autre |
+| `picdiff A B --frame N` | où deux images diffèrent : lignes, colonnes, premières valeurs ; `--ppm` écrit A, B et les pixels différents côte à côte (`--picture BLOC:LxH`) |
+| `first`, `timing` | traces de bus (TSV) au cycle |
+| `trace-cmp`, `cyclediff` | traces d'instructions |
+| `hw`, `spins` | historique matériel ; boucles d'attente de durée différente |
+| `slips A B` | compteurs de trame tenus par le programme lui-même (trouvés seuls) et trames où un côté prend du retard sur l'autre |
+| `explain SESSION` | origine de la première divergence d'une session de deepeel |
+| `info`, `pack`, `image`, `sectors`, `events`, `ingest` | examiner, redécouper, extraire, convertir |
+
+Chaque commande sans argument affiche ses options. Pour une divergence qui n'est pas la première intéressante :
+
+- `--baseline` ignore les octets déjà différents à la première trame comparée ;
+- `--persist N` ne garde que les octets différents pendant N trames de suite ;
+- `--ignore bloc:début-fin`, `--domain NOM` restreignent la comparaison ;
+- `--offset-a`, `--offset-b`, `--lag-b`, `--search N` corrigent un décalage de trames.
+
+`run`, `watch`, `masks`, `gb-boot`, `saturn-video`, `lr-feed` et les commandes `*-reference` pilotent un émulateur : elles sont relayées à
+deepeel, trouvé par `DEEPEEL=/chemin` ou le `PATH`.
+
+## Bibliothèques
+
+| Cible CMake | Contenu | Dépend de |
+|---|---|---|
+| `libdsy4` | écrire et lire DSY4, plan de domaines, types nommés, journal d'événements, DRP1 | zstd |
+| `libdesync` | comparateurs | `libdsy4` |
+| `desync_decode` | décodeurs des machines connues (`dp_dsy_decoders_builtin`) | `libdesync` |
+| `desync_cli` | les sous-commandes, en fonction (`dp_desync_main`) | `desync_decode` |
+
+`libdsy4` et `libdesync` ne connaissent aucune machine. Ce qui est propre à l'une d'elles est un `DpDsyDecoder` (`desync/decode.h`) que le
+programme enregistre. Une plateforme nouvelle n'en a pas besoin : ses domaines suffisent.
+
+```cmake
+add_subdirectory(../desync desync EXCLUDE_FROM_ALL)
+target_link_libraries(mon_emulateur PRIVATE libdsy4)
+```
+
+Les enquêtes menées avec l'outil restent dans la documentation de deepeel.

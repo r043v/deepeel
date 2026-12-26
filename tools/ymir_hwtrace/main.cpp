@@ -9,7 +9,7 @@
 #include <ymir/sys/saturn.hpp>
 
 extern "C" {
-#include "core/desync.h"
+#include "dsy4/writer.h"
 }
 
 #include <array>

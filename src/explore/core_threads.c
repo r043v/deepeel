@@ -47,9 +47,10 @@ void *monitor_main(void *arg) {
         size_t qn = sh->qn; int act = sh->active;
         pthread_mutex_unlock(&sh->mu);
         unsigned long long st = __atomic_load_n(&sh->steps, __ATOMIC_RELAXED);
+        unsigned long long ses = __atomic_load_n(&sh->session_steps, __ATOMIC_RELAXED);
         long el = (long)(time(NULL) - t0);
-        fprintf(stderr, "[%ldm%02lds] steps %llu (%.1f M/s) paths %llu queue %zu busy %d ROM bytes natural %zu forced %zu%s\n",
-                el / 60, el % 60, st, el ? st / 1e6 / el : 0.0,
+        fprintf(stderr, "[%ldm%02lds] steps %llu session steps %llu (%.1f M/s) paths %llu queue %zu busy %d ROM bytes natural %zu forced %zu%s\n",
+                el / 60, el % 60, st, ses, el ? (st + ses) / 1e6 / el : 0.0,
                 (unsigned long long)__atomic_load_n(&sh->paths_done, __ATOMIC_RELAXED), qn, act, nat, forced,
                 sh->cfg->max_total ? "" : " (no step limit)");
         if (sh->cfg->live_flags && el - last_live >= 10) {   // supervisor feed, every 10 s (the finished run's coverage.bin carries the rest): header "COV1"+size, then one flag byte per ROM index (read-while-written is harmless: flags only grow)

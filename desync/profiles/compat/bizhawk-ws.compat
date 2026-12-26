@@ -1,0 +1,7 @@
+# BizHawk Cygne (BizSwan, Mednafen WonderSwan): the recorded movie frame 1 already contains the first vblank's work, so the
+# frame boundary sits one whole frame (159 lines) after the m0boy runtime's own (Rockman & Forte 3796M: first
+# divergence frame 1 -> 33, transient). DP_WS_EDGE_LINES is read by src/platform/ws/wsmach.c.
+platform=ws
+emu=BizHawk
+note=frame boundary one whole frame later than the runtime's own (DP_WS_EDGE_LINES=159)
+DP_WS_EDGE_LINES=159

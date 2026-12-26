@@ -1,6 +1,6 @@
 // pce_bridge_dsy: the deepeel PCE bridge (src/mach/pcemach.c, what the watch window runs) as a DSY1 writer,
 // to score it against bizhawk_dsy without the window.   pce_bridge_dsy ROM.pce masks.bin out.dsy N [pcehawk]
-#include "drp_out.h"
+#include "dsy4/drp_out.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

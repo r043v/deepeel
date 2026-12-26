@@ -6,6 +6,7 @@
 #ifndef DP_DPMACHINE_H
 #define DP_DPMACHINE_H
 
+#include "dsy4/writer.h"   // DpDomain
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -324,7 +325,6 @@ struct DpDsyWriter;
 // platform reports what it has; `kind` is a DP_EV_* value, `arg` its source/channel, `value` its vector/length/data.
 enum { DP_EV_IRQ = 1, DP_EV_DMA, DP_EV_BANK, DP_EV_REG };
 typedef struct DpEvent { uint32_t clock; uint16_t kind, arg; uint32_t pc, value; } DpEvent;
-typedef struct DpDomain { const char *name; const uint8_t *data; uint32_t len; } DpDomain;
 // Optional processing report: a machine unit (VDP command chain, blitter, DSP...) announces progress
 // and host time so generic layers (desync, watch, flight recorder) can flag stalls without knowing the
 // hardware.  `unit` is platform-defined; `stall` is set by the core when processing crossed a frame
@@ -383,6 +383,10 @@ struct DpMachine {
     uint32_t (*state_bytes)(struct DpMachine *);
     void (*save)(struct DpMachine *, uint8_t *buf);
     void (*load)(struct DpMachine *, const uint8_t *buf);
+    // optional: save() writes references into this process (page ids).  The state as a file another process can load:
+    // both return 1 on success; a failed read changes nothing.  The core stops at the end of the file.
+    int (*state_write)(struct DpMachine *, FILE *out);
+    int (*state_read)(struct DpMachine *, FILE *in);
     // optional: the machine's own snapshots, for a state that is taken often and rarely handed over.  keep() brings the
     // snapshot `slot` up to the current state and returns it (state_bytes long, the bytes save() writes, valid until the
     // next keep of that slot); rewind() puts the machine back in it.  Both cost what changed since, not the size of the
@@ -414,6 +418,11 @@ struct DpMachine {
     void (*fetch_n)(struct DpMachine *, uint32_t addr, uint8_t *out, unsigned n);   // optional: n consecutive fetch() bytes in one call (the per-instruction window)
     // execution (NULL when the backend only advances by frames)
     int (*run)(struct DpMachine *);
+    // The instructions the last run() executed: 1 unless the machine recompiles straight runs
+    // (the kernel marks the instructions inside a run itself, it looks only at its ends).
+    unsigned ran;
+    // Waits until the machine has compiled what it met (NULL: nothing to wait for).
+    void (*settle)(struct DpMachine *);
     // program counter access for the generic explorer (core.c): the forced
     // side of a conditional is taken by moving pc on a restored state
     uint32_t (*pc)(struct DpMachine *);
@@ -659,6 +668,8 @@ const uint8_t *dp_gba_image(DpMachine *m, size_t *size);            // cartridge
 size_t dp_gba_rom_size(DpMachine *m);
 void dp_gba_report(DpMachine *m, FILE *out);
 void dp_gba_write_ram_code(DpMachine *m, FILE *out);                // code map lines of the instructions met in RAM
+void dp_gba_read_ram_code(DpMachine *m, const char *path);          // those of an earlier run (--ram-profile); a missing file adds nothing
+int dp_gba_save_ram_code(DpMachine *m, const char *path);           // the file it reads
 const struct DpPlatformHooks *dp_machine_gba_hooks(void);
 const struct DpPlatform *dp_machine_gba_platform(void);
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay an external GP32 checkpoint with the common core and two AOT builds."""
 import argparse
+from collections import Counter
 import filecmp
 import os
 from pathlib import Path
@@ -57,13 +58,25 @@ def summarize(reference, native, counted, perf):
             + "".join(f"{n} {name}\n" for n, name in sorted(handlers, reverse=True)))
 
 
+def fallback_report(path, expected):
+    record = struct.Struct("=II")
+    counts = Counter()
+    if path.exists():
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(record.size * 8192), b""):
+                counts.update(record.iter_unpack(chunk))
+    if sum(counts.values()) != expected:
+        raise ValueError("fallback trace differs from execution counters")
+    reasons = ("uncovered", "changed", "wake")
+    return "".join(f"{n} {reasons[tag // 2]} {'thumb' if tag & 1 else 'arm'} {pc:08x}\n"
+                   for (pc, tag), n in counts.most_common())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("bios", "card", "state", "inputs", "output"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--end", type=int, default=2450)
-    parser.add_argument("--local-alu", action="store_true",
-                        help="enable experimental local ALU sequences in both AOT builds")
     parser.add_argument("--m0boy", type=Path, default=HERE.parents[2] / "m0boy")
     args = parser.parse_args()
     root = args.output.resolve()
@@ -102,7 +115,7 @@ def main():
         (work / "counts").write_text(result.stdout)
         (work / "stderr").write_text(result.stderr)
         if mode == "reference":
-            run(work / "emit", *(["--local-alu"] if args.local_alu else []))
+            run(work / "emit")
         else:
             boundaries = compare_vblanks(ref / "vblanks", work / "vblanks", args.end)
             for name in ("regs", "cpsr", "sdram", "pixels"):
@@ -110,7 +123,9 @@ def main():
                     raise ValueError(f"{mode} diverged on {name}")
     report = summarize(**logs, perf=(root / "native/stderr").read_text())
     report += f"verified_vblanks={boundaries} first={args.end - boundaries + 1} last={args.end}\n"
-    report += f"local_alu={int(args.local_alu)}\n"
+    expected = int(re.search(r"fallback=(\d+)", logs["counted"])[1])
+    misses = fallback_report(root / "counted/fallback.bin", expected)
+    (root / "fallback.txt").write_text(misses)
     (root / "report.txt").write_text(report)
     print(report, end="")
 

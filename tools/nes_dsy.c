@@ -3,7 +3,7 @@
 //   cc -O2 -std=gnu99 -DM0_NO_INPUT_PROBE -DM0_TL= -I$M0/targets/nes/runtime -I$M0/targets/common/runtime \
 //      tools/nes_dsy.c $M0/targets/nes/runtime/{nes,6502,apu,ppu}.c -lm -o build/nes_dsy
 //   nes_dsy ROM.nes masks.bin out.dsy [N]    masks: 1 byte/frame, bits up,down,left,right,b,a,select,start
-#include "drp_out.h"
+#include "dsy4/drp_out.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

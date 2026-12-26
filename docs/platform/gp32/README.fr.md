@@ -18,6 +18,15 @@ et le travail restant pour les profils ARM920T et ARM7TDMI.
 Les chiffres de cette page sont des observations de l'outil sur cette machine
 émulée, pas des mesures sur console.
 
+## Performances ARM et vidéo GBA
+
+Sur les parcours AOT de référence, Pinball Dreams atteint 35,29 instructions
+x86 par pas (−23,9 %) et Super Mario Advance 2 atteint 60,29 (−27,9 %).
+Aucun repli sur ces parcours. Le calcul du préchargement GBA et les doubles
+attentes GP32 utilisent les échéances matérielles. Le PPU GBA logiciel
+collecte les priorités pendant le dessin des sprites. Le [plan Vulkan](PLAN-GBA-VULKAN.fr.md)
+détaille le port GPU et les réductions encore à mesurer côté ARM.
+
 ## Usage
 
 ```sh

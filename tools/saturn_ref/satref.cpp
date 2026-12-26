@@ -11,8 +11,8 @@ extern "C" void* alloc_invisible(size_t s){return calloc(1,s);}
 extern "C" void* alloc_sealed(size_t s){return calloc(1,s);}
 extern "C" void* alloc_plain(size_t s){return calloc(1,s);}
 extern "C" void _debug_puts(const char*s){fprintf(stderr,"%s\n",s);}
-#include "../../src/explore/md_ref_feed.h"
-#include "../../src/core/refpipe.h"
+#include "desync/ref_feed.h"
+#include "dsy4/refpipe.h"
 #include <unistd.h>
 #include <string>
 #include <vector>

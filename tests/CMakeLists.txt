@@ -118,6 +118,10 @@ add_test(NAME msx_bios_equivalence COMMAND ${CMAKE_COMMAND}
 set_tests_properties(msx_bios_equivalence PROPERTIES TIMEOUT 30)
 
 set(FIXTURES
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_bios.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_branch.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_multiboot.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_native.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
   ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb
@@ -417,7 +421,7 @@ set_tests_properties(gb_jp_table PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 6
 add_test(NAME lr_gpgx_trace COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/lr_gpgx_trace.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_md_fork.md)
 
 add_executable(test_tas_logkey test_tas_logkey.c)
-target_link_libraries(test_tas_logkey PRIVATE deepeel_core)
+target_link_libraries(test_tas_logkey PRIVATE deepeel_lib)
 add_test(NAME tas_logkey COMMAND test_tas_logkey)
 set_tests_properties(tas_logkey PROPERTIES TIMEOUT 30)
 
@@ -628,10 +632,7 @@ set_tests_properties(core_map_z80 PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME bizhawk_reader COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; $x tas info $d/fix_bz_axis.bk2 | grep -q 'frames 3, columns 4 (2 buttons, 2 axes)' && $x tas info $d/fix_bz_a.bk2 | grep -q 'core NesHawk' && $x tas diff $d/fix_bz_a.bk2 $d/fix_bz_a.bk2 | grep -q identical && ! $x tas diff $d/fix_bz_a.bk2 $d/fix_bz_b.bk2 | grep -q identical && $x tas diff $d/fix_bz_a.bk2 $d/fix_bz_b.bk2 | grep -q 'first differing frame: 2'")
 set_tests_properties(bizhawk_reader PROPERTIES FIXTURES_REQUIRED fixtures)
 
-add_test(NAME desync_finder COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/desync_fixture.py $d && $x desync $d/dsy_a.dsy $d/dsy_a.dsy | grep -q 'identical over 6' && ! $x desync $d/dsy_a.dsy $d/dsy_b.dsy > $d/dsy.out; grep -q 'compared frame 4' $d/dsy.out && grep -q '+0010  A=aa  B=ab' $d/dsy.out && grep -q 'window (5 frames' $d/dsy.out && $x desync $d/dsy_a.dsy $d/dsy_b.dsy --ignore wram:10 | grep -q 'identical over 6'")
-add_test(NAME desync_aligned_dsy3 COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; $x desync pack $d/dsy_a.dsy $d/dsy_a_aligned.dsy --aligned --snap 2 && $x desync $d/dsy_a_aligned.dsy $d/dsy_a.dsy | grep -q 'identical over 6'")
-set_tests_properties(desync_finder PROPERTIES FIXTURES_SETUP desync_capture)
-set_tests_properties(desync_aligned_dsy3 PROPERTIES FIXTURES_REQUIRED desync_capture)
+add_test(NAME desync_finder COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; python3 -I ${DESYNC_DIR}/tests/desync_fixture.py $d && $x desync $d/dsy_a.dsy $d/dsy_a.dsy | grep -q 'identical over 6' && ! $x desync $d/dsy_a.dsy $d/dsy_b.dsy > $d/dsy.out; grep -q 'compared frame 4' $d/dsy.out && grep -q '+0010  A=aa  B=ab' $d/dsy.out && grep -q 'window (5 frames' $d/dsy.out && $x desync $d/dsy_a.dsy $d/dsy_b.dsy --ignore wram:10 | grep -q 'identical over 6'")
 
 # Features the kernel does not have yet (play sessions, the legacy spool/lot frontier) stay pinned to the old GB explorer, which is kept but no longer the default.
 add_test(NAME frontier_kernel COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/frontier_kernel.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_irq.gb)
@@ -837,9 +838,6 @@ set_tests_properties(core_gba PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME desync_run_opts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_run_opts.py $<TARGET_FILE:deepeel>)
-add_test(NAME desync_align COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_align.py $<TARGET_FILE:deepeel>)
-add_test(NAME desync_sectors COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_sectors.py $<TARGET_FILE:deepeel>)
-add_test(NAME desync_tracecmp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_tracecmp.py $<TARGET_FILE:deepeel>)
 
 add_executable(test_flightrec test_flightrec.c)
 target_link_libraries(test_flightrec PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
@@ -847,10 +845,6 @@ add_test(NAME flightrec COMMAND test_flightrec ${CMAKE_CURRENT_BINARY_DIR}/fligh
 
 add_test(NAME core_dos COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_dos.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
 set_tests_properties(core_dos PROPERTIES TIMEOUT 30)
-
-add_executable(test_screencmp test_screencmp.c)
-target_link_libraries(test_screencmp PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
-add_test(NAME screencmp COMMAND test_screencmp WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 # Saturn: the data-track fixture and the flat binary (--load) explore to the same four code sections
 add_test(NAME saturn_iso_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso --max-steps 100000)
@@ -988,10 +982,6 @@ add_executable(test_sh2_isa test_sh2_isa.c)
 target_link_libraries(test_sh2_isa PRIVATE deepeel_lib)
 add_test(NAME sh2_isa COMMAND test_sh2_isa)
 
-add_executable(test_domain_map test_domain_map.c)
-target_link_libraries(test_domain_map PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
-add_test(NAME domain_map COMMAND test_domain_map)
-
 # The one movie opener (src/core/tasopen.c): another console's movie and an emulator nobody can name both stop the run.
 add_test(NAME tas_open_refusals COMMAND sh -c "B=$<TARGET_FILE:deepeel>; D=${CMAKE_CURRENT_BINARY_DIR}; \
   $B nes explore $D/fix_md_pad.md --core --tas $D/fix_md_movie.bk2 --replay-only > $D/tasopen.log 2>&1; [ $? -ne 0 ] || exit 1; \
@@ -1027,3 +1017,18 @@ add_executable(test_neogeo_tables test_neogeo_tables.c)
 target_link_libraries(test_neogeo_tables PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
 add_test(NAME neogeo_tables COMMAND test_neogeo_tables)
 add_test(NAME typemap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/typemap.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_arm_poll arm_poll.cpp)
+  target_compile_features(test_arm_poll PRIVATE cxx_std_17)
+  target_include_directories(test_arm_poll PRIVATE ${M0BOY_DIR}/recompiler/src/cpu/armv4t)
+  add_test(NAME arm_poll COMMAND test_arm_poll)
+
+  # The code compiled during a run against the core, instruction for instruction.
+  add_executable(gba_native_check gba_native_check.c)
+  target_link_libraries(gba_native_check PRIVATE deepeel_gba)
+  add_test(NAME gba_native_check COMMAND gba_native_check 10 3000)
+  set_tests_properties(gba_native_check PROPERTIES TIMEOUT 300)
+  add_test(NAME gba_live_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_native.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+  set_tests_properties(gba_live_native PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+endif()

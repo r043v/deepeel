@@ -370,6 +370,24 @@ static int gp32_shot_write(DpMachine *m, const char *path) {
     return gp32_shot_save(g->soc, &host, g->src->program, path);
 }
 
+// the write chain of a card that came from another process
+static void card_rebuild(Gp32 *g) {
+    const Gp32Source *s = g->src;
+    if (!g->card) return;
+    g->card_node = 0;
+    memset(g->chunk_hash, 0, ((s->card_size + CARD_CHUNK - 1) / CARD_CHUNK) * sizeof *g->chunk_hash);
+    for (size_t at = 0; at < s->card_size; at += CARD_CHUNK) {
+        size_t len = s->card_size - at < CARD_CHUNK ? s->card_size - at : CARD_CHUNK;
+        if (!memcmp(g->card + at, s->card + at, len)) continue;
+        uint8_t page[DP_GP32_PAGE] = { 0 }; memcpy(page, g->card + at, len);
+        CardNode n = { .magic = CARD_MAGIC, .parent = g->card_node, .chunk = (uint32_t)(at / CARD_CHUNK) };
+        memcpy(n.data, page, CARD_CHUNK);
+        uint8_t record[DP_GP32_PAGE] = { 0 }; memcpy(record, &n, sizeof n);
+        g->card_node = dp_pages_intern(s->pages, record, dp_pages_hash(record));
+        g->chunk_hash[n.chunk] = dp_pages_hash(page) | 1;
+    }
+}
+
 static int gp32_shot_read(DpMachine *m, const char *path) {
     Gp32 *g = m->impl;
     const Gp32Source *s = g->src;
@@ -380,21 +398,54 @@ static int gp32_shot_read(DpMachine *m, const char *path) {
     g->soc->smc.dirty = false; g->soc->eeprom_dirty = false;
     memset(g->dirty_id, 0xff, sizeof g->dirty_id);   // every page and chunk is new to this process
     memset(g->dirty_hash, 0xff, sizeof g->dirty_hash);
-    if (g->card) {
-        g->card_node = 0;
-        memset(g->chunk_hash, 0, ((s->card_size + CARD_CHUNK - 1) / CARD_CHUNK) * sizeof *g->chunk_hash);
-        for (size_t at = 0; at < s->card_size; at += CARD_CHUNK) {
-            size_t len = s->card_size - at < CARD_CHUNK ? s->card_size - at : CARD_CHUNK;
-            if (!memcmp(g->card + at, s->card + at, len)) continue;
-            uint8_t page[DP_GP32_PAGE] = { 0 }; memcpy(page, g->card + at, len);
-            CardNode n = { .magic = CARD_MAGIC, .parent = g->card_node, .chunk = (uint32_t)(at / CARD_CHUNK) };
-            memcpy(n.data, page, CARD_CHUNK);
-            uint8_t record[DP_GP32_PAGE] = { 0 }; memcpy(record, &n, sizeof n);
-            g->card_node = dp_pages_intern(s->pages, record, dp_pages_hash(record));
-            g->chunk_hash[n.chunk] = dp_pages_hash(page) | 1;
-        }
-    }
+    card_rebuild(g);
     return 1;
+}
+
+// -- state files --------------------------------------------------------------
+// The image, the pages it names and the card chunks that differ from the pristine card: number, then content.
+
+static int gp32_state_write(DpMachine *m, FILE *out) {
+    const Gp32 *g = m->impl;
+    const Gp32Source *s = g->src;
+    uint8_t *b = malloc(gp32_state_bytes(m));
+    if (!b) return 0;
+    gp32_save(m, b);
+    int ok = fwrite(b, gp32_state_bytes(m), 1, out) == 1 && dp_pages_write(s->pages, g->cur_id, NPAGES, out);
+    free(b);
+    for (size_t at = 0; ok && g->card && at < s->card_size; at += CARD_CHUNK) {
+        const size_t len = s->card_size - at < CARD_CHUNK ? s->card_size - at : CARD_CHUNK;
+        if (!memcmp(g->card + at, s->card + at, len)) continue;
+        const uint32_t chunk = (uint32_t)(at / CARD_CHUNK);
+        ok = fwrite(&chunk, sizeof chunk, 1, out) == 1 && fwrite(g->card + at, len, 1, out) == 1;
+    }
+    return ok;
+}
+
+static int gp32_state_read(DpMachine *m, FILE *in) {
+    Gp32 *g = m->impl;
+    const Gp32Source *s = g->src;
+    const size_t at_card = HEAD_BYTES + TAIL_BYTES, at_ids = at_card + 8;
+    uint8_t *b = malloc(gp32_state_bytes(m)), *card = g->card ? malloc(s->card_size) : NULL;
+    uint32_t *ids = malloc(NPAGES * sizeof *ids);
+    int ok = b && ids && (card || !g->card) && fread(b, gp32_state_bytes(m), 1, in) == 1;
+    if (ok) {
+        memcpy(ids, b + at_ids, NPAGES * sizeof *ids);
+        ok = dp_pages_read(s->pages, ids, NPAGES, in);
+    }
+    if (ok && card) memcpy(card, s->card, s->card_size);
+    for (uint32_t chunk; ok && fread(&chunk, sizeof chunk, 1, in) == 1;) {
+        const size_t at = (size_t)chunk * CARD_CHUNK;
+        ok = card && at < s->card_size && fread(card + at, s->card_size - at < CARD_CHUNK ? s->card_size - at : CARD_CHUNK, 1, in) == 1;
+    }
+    if (ok) {
+        memset(b + at_card, 0, 8);   // back to the pristine card, then the chunks of the file
+        memcpy(b + at_ids, ids, NPAGES * sizeof *ids);
+        gp32_restore(m, b);
+        if (card) { memcpy(g->card, card, s->card_size); card_rebuild(g); }
+    }
+    free(b); free(card); free(ids);
+    return ok;
 }
 
 static inline uint64_t mix(uint64_t h, uint64_t v) { h = (h ^ v) * 0x9E3779B97F4A7C15ull; return h ^ (h >> 31); }
@@ -713,6 +764,8 @@ static DpMachine *instance(Gp32Source *src) {
     m->state_bytes = gp32_state_bytes;
     m->save = gp32_save;
     m->load = gp32_restore;
+    m->state_write = gp32_state_write;
+    m->state_read = gp32_state_read;
     m->shot_save = gp32_shot_write;
     m->shot_load = gp32_shot_read;
     m->fetch = gp32_fetch;

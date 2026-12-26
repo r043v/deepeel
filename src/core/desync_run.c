@@ -3,18 +3,19 @@
 // compared.  The reference drivers are the internal subcommands `desync snes-reference` and
 // `desync gambatte-reference` (desync_ref.c); an external adapter (--source-driver) is supported too.
 #define _GNU_SOURCE
-#include "dsy_reader.h"
+#include "dsy4/reader.h"
 #include "../explore/tas.h"
 #include "emuprofile.h"
-#include "dpjson.h"
-#include "desync.h"
+#include "desync/json.h"
+#include "dsy_capture.h"
 #include "dputil.h"
+#include "dpmovie.h"
 #include "desync_watch.h"
-#include "../explore/md_ref_feed.h"
-#include "screencmp.h"
+#include "desync/ref_feed.h"
+#include "desync/screencmp.h"
 #include "desync_src.h"
 #include "platforms.h"
-#include "../explore/md_ref_feed.h"
+#include "desync/ref_feed.h"
 #include <signal.h>
 #include <sys/wait.h>
 #include "sha1.h"
@@ -151,6 +152,13 @@ static long timeline_frames(const char *plat, const char *movie) {
         if (!dp_tas_load(movie, &tas, du_err, sizeof du_err)) return -1;
         long frames = tas.timeline_frames;
         dp_tas_free(&tas);
+        return frames;
+    }
+    if (du_has_suffix(movie, ".vbm")) {   // the header's length: the recorder keeps extra input after it
+        DpMovie m;
+        if (!dp_movie_load(plat, movie, &m, du_err, sizeof du_err)) return -1;
+        long frames = m.timeline_frames ? (long)m.timeline_frames : (long)m.frames;
+        dp_movie_free(&m);
         return frames;
     }
     if (du_has_suffix(movie, ".bk2")) {
@@ -305,7 +313,7 @@ static int m0boy(const Args *a, const char *stream, const char *emulator, const 
     for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&s->command, pc->cli[i]);
     sv_add(&s->command, a->rom); sv_add(&s->command, "--tas"); sv_add(&s->command, movie);
     if (emulator && *emulator) { sv_add(&s->command, "--tas-emu"); sv_add(&s->command, emulator); }
-    if ((streq(a->platform, "neogeo") || streq(a->platform, "saturn")) && a->bios) {
+    if ((streq(a->platform, "neogeo") || streq(a->platform, "saturn") || streq(a->platform, "gba")) && a->bios) {
         sv_add(&s->command, "--bios"); sv_add(&s->command, a->bios);
     }
     if (a->ng_boot_profile) {
@@ -1085,7 +1093,7 @@ static int run_watch(Args *a) {
         sv_add(&prefix, a->deepeel);
         for (int i = 0; i < 3 && pc->cli[i]; i++) sv_add(&prefix, a->live_pad && i == 1 ? "play" : pc->cli[i]);   // --live-pad: the candidate's played mode
         sv_add(&prefix, a->rom);
-        if (a->bios && (streq(a->platform, "saturn") || streq(a->platform, "neogeo"))) { sv_add(&prefix, "--bios"); sv_add(&prefix, a->bios); }
+        if (a->bios && (streq(a->platform, "saturn") || streq(a->platform, "neogeo") || streq(a->platform, "gba"))) { sv_add(&prefix, "--bios"); sv_add(&prefix, a->bios); }
         WatchBizhawk b = { a->platform, a->rom, a->movie, &prefix, a->frames > 0 ? a->frames : 0, a->third, a->reference_only, a->reference.n && du_has_suffix(a->reference.v[0], ".so") ? a->reference.v[0] : NULL, a->reference_cmd, a->bios };
         int rc = dp_watch_bizhawk(&b, &w);
         if (rc < 0) { fprintf(stderr, "desync run: %s\n", du_err); return 2; }

@@ -1,7 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "flightrec.h"
-#include "../core/desync.h"
-#include "../explore/md_ref_feed.h"
+#include "../core/dsy_capture.h"
+#include "desync/ref_feed.h"
+#include "desync/screencmp.h"
 #include <errno.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -325,79 +326,6 @@ void dp_flight_request_dump(DpFlightRec *fr, const char *reason) {
     if (!fr) return;
     fr->manual_dump = 1;
     snprintf(fr->manual_reason, sizeof fr->manual_reason, "%s", reason && *reason ? reason : "manual");
-}
-
-double dp_flight_compare_screens(const uint32_t *a, int aw, int ah,
-                                 const uint32_t *b, int bw, int bh,
-                                 uint8_t tol, uint32_t *diff_px_out,
-                                 uint32_t *tot_px_out, double *mae_out) {
-    if (!a || !b || aw <= 0 || ah <= 0 || bw <= 0 || bh <= 0) {
-        if (diff_px_out) *diff_px_out = 0;
-        if (tot_px_out) *tot_px_out = 0;
-        if (mae_out) *mae_out = 0.0;
-        return 0.0;
-    }
-    const int cw = aw < bw ? aw : bw;
-    const int ch = ah < bh ? ah : bh;
-    const uint32_t tot = (uint32_t)cw * (uint32_t)ch;
-    uint32_t diff = 0;
-    uint64_t abs_sum = 0;
-    // Sizes that differ by a border (an oracle that pads the visible area, e.g. 352x240 around a 352x224 picture) are
-    // compared on their centred common region; only genuinely different geometries (2x hi-res) are resampled.
-    const int crop_ok = aw * 5 <= bw * 6 && bw * 5 <= aw * 6 && ah * 5 <= bh * 6 && bh * 5 <= ah * 6;
-    if (crop_ok && !(aw == bw && ah == bh)) {
-        const int ax0 = (aw - cw) / 2, ay0 = (ah - ch) / 2, bx0 = (bw - cw) / 2, by0 = (bh - ch) / 2;
-        for (int y = 0; y < ch; y++) {
-            const uint32_t *ra = a + (size_t)(ay0 + y) * aw + ax0;
-            const uint32_t *rb = b + (size_t)(by0 + y) * bw + bx0;
-            for (int x = 0; x < cw; x++) {
-                uint32_t pa = ra[x], pb = rb[x];
-                if (pa == pb) continue;
-                int dr = (int)((pa >> 16) & 0xFFu) - (int)((pb >> 16) & 0xFFu); if (dr < 0) dr = -dr;
-                int dg = (int)((pa >>  8) & 0xFFu) - (int)((pb >>  8) & 0xFFu); if (dg < 0) dg = -dg;
-                int db = (int)( pa        & 0xFFu) - (int)( pb        & 0xFFu); if (db < 0) db = -db;
-                abs_sum += (uint64_t)(dr + dg + db);
-                int mx = dr > dg ? dr : dg;
-                if (db > mx) mx = db;
-                if (mx > (int)tol) diff++;
-            }
-        }
-    } else if (aw == bw && ah == bh) {
-        for (uint32_t i = 0; i < tot; i++) {
-            uint32_t pa = a[i], pb = b[i];
-            if (pa == pb) continue;
-            int dr = (int)((pa >> 16) & 0xFFu) - (int)((pb >> 16) & 0xFFu); if (dr < 0) dr = -dr;
-            int dg = (int)((pa >>  8) & 0xFFu) - (int)((pb >>  8) & 0xFFu); if (dg < 0) dg = -dg;
-            int db = (int)( pa        & 0xFFu) - (int)( pb        & 0xFFu); if (db < 0) db = -db;
-            abs_sum += (uint64_t)(dr + dg + db);
-            int mx = dr > dg ? dr : dg;
-            if (db > mx) mx = db;
-            if (mx > (int)tol) diff++;
-        }
-    } else {
-        for (int y = 0; y < ch; y++) {
-            int ya = (int)((int64_t)y * ah / ch);
-            int yb = (int)((int64_t)y * bh / ch);
-            const uint32_t *ra = a + (size_t)ya * aw;
-            const uint32_t *rb = b + (size_t)yb * bw;
-            for (int x = 0; x < cw; x++) {
-                uint32_t pa = ra[(int)((int64_t)x * aw / cw)];
-                uint32_t pb = rb[(int)((int64_t)x * bw / cw)];
-                if (pa == pb) continue;
-                int dr = (int)((pa >> 16) & 0xFFu) - (int)((pb >> 16) & 0xFFu); if (dr < 0) dr = -dr;
-                int dg = (int)((pa >>  8) & 0xFFu) - (int)((pb >>  8) & 0xFFu); if (dg < 0) dg = -dg;
-                int db = (int)( pa        & 0xFFu) - (int)( pb        & 0xFFu); if (db < 0) db = -db;
-                abs_sum += (uint64_t)(dr + dg + db);
-                int mx = dr > dg ? dr : dg;
-                if (db > mx) mx = db;
-                if (mx > (int)tol) diff++;
-            }
-        }
-    }
-    if (diff_px_out) *diff_px_out = diff;
-    if (tot_px_out) *tot_px_out = tot;
-    if (mae_out) *mae_out = tot ? (double)abs_sum / (3.0 * (double)tot) : 0.0;
-    return tot ? 100.0 * (double)diff / (double)tot : 0.0;
 }
 
 static void write_ppm(const char *path, const uint32_t *px, int w, int h) {

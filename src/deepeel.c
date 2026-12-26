@@ -19,7 +19,7 @@
 #include "core/tas_pad.h"
 #include "core/platforms.h"
 #include "core/compat.h"
-#include "explore/md_ref_feed.h"
+#include "desync/ref_feed.h"
 #include "explore/core_internal.h"   // the flight recorder: the screen-divergence verdict of a reference watch
 #include "core/md5.h"
 #include "core/sha1.h"
@@ -73,12 +73,12 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "core/bizhawk.h"
 #include "core/tasdb.h"
 #include "core/tasopen.h"
-#include "core/desync.h"
-#include "core/select.h"
-#include "core/domain_map.h"
+#include "core/dsy_capture.h"
+#include "dsy4/select.h"
+#include "dsy4/domain_map.h"
 #include "mach/neogeo_machine.h"
 #include "core/sha256.h"
-#include "core/dsy_reader.h"
+#include "dsy4/reader.h"
 #include "core/dputil.h"
 static const char *argv_opt(int argc, char **argv, const char *name) {
     for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], name)) return argv[i + 1];
@@ -115,7 +115,7 @@ static void usage(void) {
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--disc-uses FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
-            "  deepeel gba explore ROM [--bios F] [--code F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
+            "  deepeel gba explore ROM [--bios F] [--code F] [--ram-profile F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
             "  deepeel lr explore CORE ROM [options]       libretro core as machine\n"
             "  deepeel z80|md|ngp|ws dis ROM addr [instruction-count]\n"
             "  deepeel dis rom.gb bank:addr [n]\n"
@@ -2561,6 +2561,26 @@ static int cmd_gp32(int argc, char **argv) {
     return rc;
 }
 
+// The GBA image used by the kernel includes the BIOS after the cartridge.
+// Keep the cartridge identity intact and supply individual checked words
+// outside it, using the same wrapping offsets as the runtime's miss map.
+static void gba_write_bios_code(FILE *f, uint32_t base, const uint8_t *image,
+                                size_t cart, size_t size, const DpCoreResult *r) {
+    if (!r->isa_mode) return;
+    if (size > r->rom_size) size = r->rom_size;
+    for (size_t i = cart; i < size; i += 2) {
+        unsigned mode = r->isa_mode[i], flags = r->flags[i];
+        if (!(flags & (DP_CORE_NATURAL | DP_CORE_FORCED)) || (mode != 1 && mode != 2)) continue;
+        unsigned width = mode == 1 ? 4 : 2;
+        uint32_t pc = (uint32_t)(i - cart);
+        if (pc % width || size - i < width) continue;
+        uint32_t word = 0;
+        for (unsigned j = 0; j < width; j++) word |= (uint32_t)image[i + j] << (8 * j);
+        fprintf(f, "%x %u %s %s %x\n", pc - base, width,
+                flags & DP_CORE_NATURAL ? "natural" : "forced", mode == 1 ? "arm" : "thumb", word);
+    }
+}
+
 // deepeel gba explore ROM [options]: a Game Boy Advance cartridge on the m0boy runtime (ARM7TDMI), with its BIOS
 // services in C or a BIOS image.
 static int cmd_gba(int argc, char **argv) {
@@ -2573,7 +2593,7 @@ static int cmd_gba(int argc, char **argv) {
     kcfg.random_runs = 24; kcfg.random_min = 1800; kcfg.random_stall = 1800; kcfg.random_hold = 4;
     DpGbaOptions o = { .rom_path = argv[3] };
     uint32_t entry[16]; size_t ne = 0;
-    int rc = 0; const char *code = NULL;
+    int rc = 0; const char *code = NULL, *ram_code = NULL;
     for (int i = 4; i < argc && !rc; i++) {
         const char *a = argv[i];
         int more = i + 1 < argc;
@@ -2583,6 +2603,7 @@ static int cmd_gba(int argc, char **argv) {
         if (!strcmp(a, "--bios") && more) o.bios_path = argv[++i];
         else if (!strcmp(a, "--irq-cap") && more) irq_cap = (unsigned)strtoul(argv[++i], NULL, 0);
         else if (!strcmp(a, "--code") && more) code = argv[++i];
+        else if (!strcmp(a, "--ram-profile") && more) ram_code = argv[++i];   // read when it exists, written back with what this run met
         else if (!strcmp(a, "--spec")) kcfg.no_spec = 0;
         else if (!strcmp(a, "--entry") && more) {   // an extra root; an odd address is Thumb
             if (ne >= 16) { fprintf(stderr, "deepeel: at most 16 --entry\n"); rc = 2; break; }
@@ -2590,8 +2611,19 @@ static int cmd_gba(int argc, char **argv) {
             entry[ne++] = (v & 1u) ? (v - 1u) | DP_ARM_THUMB : v;
         } else { fprintf(stderr, "deepeel: unknown option %s\n", a); rc = 2; }
     }
-    if (!rc && cli.tas_n) { fprintf(stderr, "deepeel gba: movies are not read yet\n"); rc = 2; }
     if (rc) return rc;
+    const char *tas = dp_cli_movie(&cli);
+    DpMovie movie = {0};
+    if (tas) {   // before the machine is built: the recorder's profile sets how it is timed
+        size_t rom_size = 0;
+        uint8_t *rom = du_read_file(o.rom_path, &rom_size);
+        const DpTasRequest rq = { "gba", o.rom_path, rom, rom_size, tas };
+        char terr[512] = "";
+        const int opened = rom && dp_tas_open(&rq, &kcfg, &movie, terr, sizeof terr);
+        if (!opened) fprintf(stderr, "deepeel gba: --tas: %s\n", rom ? terr : "cannot read the ROM");
+        free(rom);
+        if (!opened) return 2;
+    }
     static char state[1100];   // the page store lives beside the frontier
     if (!kcfg.state_dir && (kcfg.unbounded || kcfg.resume || kcfg.campaign)) {
         const char *hint = cli.summary ? cli.summary : cli.text;
@@ -2601,12 +2633,13 @@ static int cmd_gba(int argc, char **argv) {
     o.state_dir = kcfg.state_dir;
     o.irq_cap = kcfg.unbounded ? 0 : irq_cap;
     DpMachine *km = dp_machine_gba(&o);
-    if (!km) return 1;
+    if (!km) { dp_movie_free(&movie); return 1; }
+    if (ram_code) dp_gba_read_ram_code(km, ram_code);
     size_t size = 0;
     const uint8_t *image = dp_gba_image(km, &size);
     DpMusicKernelSeeds mks = {0}; DpSeedSet kseeds = {0};
     kcfg.rom_image = image; kcfg.rom_image_size = size;
-    if (seedset_build(&kcfg, &mks, entry, NULL, ne, 0, 0, &kseeds)) { km->close(km); return 1; }
+    if (seedset_build(&kcfg, &mks, entry, NULL, ne, 0, 0, &kseeds)) { km->close(km); dp_movie_free(&movie); return 1; }
     DpCoreResult kr;
     rc = dp_cli_run(&cli, "gba", km, size, &kcfg, &kr) ? 0 : 1;
     if (!rc) {
@@ -2614,14 +2647,20 @@ static int cmd_gba(int argc, char **argv) {
         kr.rom_title[12] = 0;
         for (int i = 0; i < 12; i++) if (kr.rom_title[i] && !isprint((unsigned char)kr.rom_title[i])) kr.rom_title[i] = ' ';
         dp_cli_report(&cli, stdout, "gba", argv[3], km, &kcfg, &kr);
-        FILE *f = code ? arm_write_code(code, "gba", 0x08000000u, image, dp_gba_rom_size(km), -1, &kr) : NULL;
-        if (f) { dp_gba_write_ram_code(km, f); fclose(f); }
+        FILE *f = code ? arm_write_code(code, "gba", km->code_base, image, dp_gba_rom_size(km), -1, &kr) : NULL;
+        if (f) {
+            dp_gba_write_ram_code(km, f);
+            gba_write_bios_code(f, km->code_base, image, dp_gba_rom_size(km), size, &kr);
+            fclose(f);
+        }
+        if (ram_code) dp_gba_save_ram_code(km, ram_code);
         dp_gba_report(km, stdout);
         if (kr.reg_reads && kr.reg_writes) dp_arm_report_refs(dp_machine_gba_platform(), image, dp_gba_rom_size(km), stdout, kr.reg_reads, kr.reg_writes);
     }
     dp_core_result_free(&kr);
     km->close(km);
     seedset_free(&kseeds);
+    dp_movie_free(&movie);
     return rc;
 }
 
@@ -2802,158 +2841,6 @@ static int bz_open(const char *path, DpBzMovie *m) {
     if (!ok) fprintf(stderr, "deepeel: %s: %s\n", path, err);
     return ok;
 }
-// deepeel desync A.dsy B.dsy [--window N] [--offset-a N] [--offset-b N] [--show K] [--search N] [--ignore block:lo-hi]... [--ring DIR]
-// --search N: B may drift by up to N frames (a real BIOS boots in more frames than the HLE hand-off, so the TAS
-// inputs land 240 frames apart on Clockwork Knight): the offset is searched at the first frame and re-searched
-// whenever a compared frame differs by more than a few thousand bytes, each adoption being reported
-// compares two per-frame state streams (src/core/desync.h) and reports the first divergence with the last N frames
-static int cmd_desync(int argc, char **argv) {
-    if (argc >= 3 && !strcmp(argv[2], "gb-boot")) return dp_desync_gbboot(argc, argv);
-    if (argc >= 3 && !strcmp(argv[2], "saturn-video")) return dp_saturn_video_diff(argc, argv);
-    if (argc >= 3 && !strcmp(argv[2], "sectors")) {
-        unsigned first, last; char extra;
-        if ((argc != 7 && !(argc == 9 && !strcmp(argv[7], "--domain") && *argv[8])) ||
-            sscanf(argv[5], "%u%c", &first, &extra) != 1 ||
-            sscanf(argv[6], "%u%c", &last, &extra) != 1 || first > last) {
-            fprintf(stderr, "usage: deepeel desync sectors CAPTURE.dsy TRACK.bin FIRST LAST [--domain NAME]\n"); return 2;
-        }
-        return dp_dsy_sectors(argv[3], argv[4], first, last, argc == 9 ? argv[8] : "wram", stdout);
-    }
-    if (argc >= 3 && !strcmp(argv[2], "pack")) {   // deepeel desync pack IN OUT [--snap N] [--aligned]: re-chunk a DSY4 (snapshot interval, alignment)
-        const char *in = NULL, *out = NULL; unsigned snap = dp_dsy_env_interval(); int aligned = -1;
-        for (int i = 3; i < argc; i++) {
-            if (!strcmp(argv[i], "--snap") && i + 1 < argc) snap = (unsigned)strtoul(argv[++i], NULL, 10);
-            else if (!strcmp(argv[i], "--aligned")) aligned = 1;
-            else if (!in) in = argv[i]; else if (!out) out = argv[i];
-            else { fprintf(stderr, "deepeel desync pack: unexpected %s\n", argv[i]); return 2; }
-        }
-        if (!in || !out) { fprintf(stderr, "usage: deepeel desync pack IN OUT [--snap N] [--aligned]\n"); return 2; }
-        DsyReader r; if (!dsy_open(&r, in, 0)) return 1;
-        if (aligned < 0) aligned = r.aligned;
-        DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, aligned, snap)) { dsy_close(&r); fprintf(stderr, "deepeel desync pack: cannot create %s\n", out); return 1; }
-        DsyRec rec; unsigned long n = 0; int rc;
-        while ((rc = dsy_next(&r, &rec)) > 0) {
-            const char *nm[64]; const uint8_t *dt[64]; uint32_t ln[64]; unsigned k = rec.n < 64 ? rec.n : 64;
-            for (unsigned q = 0; q < k; q++) { nm[q] = rec.b[q].name; dt[q] = rec.b[q].d; ln[q] = rec.b[q].len; }
-            dp_dsy_frame(&w, rec.frame, k, nm, dt, ln); dsy_rec_free(&rec); n++;
-        }
-        dp_dsy_close(&w); dsy_close(&r);
-        if (rc < 0) { fprintf(stderr, "deepeel desync pack: %s is damaged\n", in); return 1; }
-        printf("packed %lu records -> %s (snapshot every %u)\n", n, out, snap); return 0;
-    }
-    if (argc >= 6 && !strcmp(argv[2], "image")) {   // desync image A.dsy FRAME OUT.ppm [--width W --height H]: one frame's "image" block as PPM
-        // FRAME may be a range FIRST-LAST[:STEP]; OUT.ppm then holds a %u that receives the frame number
-        char *dash = strchr(argv[4], '-');
-        const uint32_t want = (uint32_t)strtoul(argv[4], NULL, 10);
-        const uint32_t last = dash ? (uint32_t)strtoul(dash + 1, NULL, 10) : want;
-        const char *colon = dash ? strchr(dash, ':') : NULL;
-        const uint32_t step = colon ? (uint32_t)strtoul(colon + 1, NULL, 10) : 1;
-        unsigned w = 320, h = 224;
-        for (int i = 6; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--width")) w = (unsigned)atoi(argv[i + 1]); else if (!strcmp(argv[i], "--height")) h = (unsigned)atoi(argv[i + 1]); }
-        DsyReader r; if (!dsy_open(&r, argv[3], 0)) return 1;
-        DsyRec rec; int rc, found = 0;
-        const int ranged = dash != NULL;
-        while ((ranged || !found) && (rc = dsy_next(&r, &rec)) > 0) {
-            if (rec.frame >= want && rec.frame <= last && (rec.frame - want) % (step ? step : 1) == 0)
-                for (unsigned q = 0; q < rec.n; q++)
-                    if (!strcmp(rec.b[q].name, "image") && rec.b[q].len >= w * h * 3) {
-                        char name[512];
-                        if (ranged) snprintf(name, sizeof name, argv[5], rec.frame);   // the user's OUT pattern holds one %u
-                        else snprintf(name, sizeof name, "%s", argv[5]);
-                        FILE *o = fopen(name, "wb");
-                        if (o) { fprintf(o, "P6\n%u %u\n255\n", w, h); fwrite(rec.b[q].d, 1, (size_t)w * h * 3, o); fclose(o); found = 1; }
-                    }
-            const int done = rec.frame >= last;
-            dsy_rec_free(&rec);
-            if (done) break;
-        }
-        dsy_close(&r);
-        if (!found) { fprintf(stderr, "deepeel desync image: no image block at frame %u in %s\n", want, argv[3]); return 1; }
-        return 0;
-    }
-    if (argc >= 3 && !strcmp(argv[2], "inspect")) {
-        int start = 3, json = 0, sampled = 0, domain_count = 0, sustain = 0;
-        unsigned nign = 0; DpDsyIgnore ign[32];
-        char *domains[32]; const char *platform = NULL;
-        while (start < argc) {
-            if (!strcmp(argv[start], "--json")) {
-                json = 1;
-                start++;
-            } else if (!strcmp(argv[start], "--platform") && start + 1 < argc) {
-                platform = argv[start + 1];
-                start += 2;
-            } else if (!strcmp(argv[start], "--sampled")) {
-                sampled = 1;
-                start++;
-            } else if (!strcmp(argv[start], "--sustain") && start + 1 < argc) {
-                sustain = atoi(argv[start + 1]);
-                start += 2;
-            } else if (!strcmp(argv[start], "--ignore") && start + 1 < argc && nign < 32) {
-                char *spec = argv[start + 1], *colon = strchr(spec, ':'), *dash = colon ? strchr(colon, '-') : NULL;
-                if (!dash || colon - spec >= (long)sizeof ign[0].block) { fprintf(stderr, "desync inspect: --ignore DOMAIN:LO-HI\n"); return 2; }
-                memset(&ign[nign], 0, sizeof ign[nign]);
-                memcpy(ign[nign].block, spec, (size_t)(colon - spec));
-                ign[nign].lo = (uint32_t)strtoul(colon + 1, NULL, 0); ign[nign].hi = (uint32_t)strtoul(dash + 1, NULL, 0); nign++;
-                start += 2;
-            } else if (!strcmp(argv[start], "--domain") && start + 1 < argc && domain_count < 32 &&
-                       argv[start + 1][0] && strlen(argv[start + 1]) < 24 &&
-                       strspn(argv[start + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
-                       strlen(argv[start + 1])) {
-                domains[domain_count++] = argv[start + 1];
-                start += 2;
-            } else break;
-        }
-        if (argc - start < 2 || argv[start][0] == '-') {
-            fprintf(stderr, "usage: deepeel desync inspect [--json] [--sampled] [--sustain N] [--platform NAME] [--ignore DOMAIN:LO-HI]... [--domain NAME]... baseline.dsy candidate.dsy...\n");
-            return 2;
-        }
-        return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
-    }
-    if (argc < 4) { fprintf(stderr, "usage: deepeel desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--lag-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
-    DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32]; const char *select_rules = NULL;
-    memset(&o, 0, sizeof o);
-    for (int i = 4; i < argc; i++) {
-        if (!strcmp(argv[i], "--window") && i + 1 < argc) o.window = (unsigned)atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--from") && i + 1 < argc) o.from = (uint32_t)strtoul(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--offset-a") && i + 1 < argc) o.offset_a = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--offset-b") && i + 1 < argc) o.offset_b = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--lag-b") && i + 1 < argc) { o.lag_b = atoi(argv[++i]); if (o.lag_b < 0) { fprintf(stderr, "desync: --lag-b must be >= 0\n"); return 2; } }
-        else if (!strcmp(argv[i], "--search") && i + 1 < argc) o.search = (unsigned)atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--persist") && i + 1 < argc) o.persist = (unsigned)atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--until") && i + 1 < argc) o.until = (uint32_t)strtoul(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--tolerance") && i + 1 < argc) o.tolerance = (unsigned)atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--show") && i + 1 < argc) o.show = (unsigned)atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--ring") && i + 1 < argc) o.ring_dir = argv[++i];
-        else if (!strcmp(argv[i], "--ranges")) o.ranges = 1;
-        else if (!strcmp(argv[i], "--live-b")) o.live_b = 1;
-        else if (!strcmp(argv[i], "--domain") && i + 1 < argc && o.domain_count < 32)
-            selected[o.domain_count++] = argv[++i];
-        else if (!strcmp(argv[i], "--select") && i + 1 < argc) select_rules = argv[++i];   // select.h rules, expanded below with A's .map tags
-        else if (!strcmp(argv[i], "--baseline")) o.baseline = 1;
-        else if (!strcmp(argv[i], "--ignore") && i + 1 < argc && o.nignore < 32) {
-            char *a = argv[++i], *c = strchr(a, ':');
-            DpDsyIgnore *g = &ign[o.nignore];
-            if (!c) { fprintf(stderr, "--ignore wants block:lo-hi (hex)\n"); return 2; }
-            snprintf(g->block, sizeof g->block, "%.*s", (int)(c - a), a);
-            g->lo = (uint32_t)strtoul(c + 1, &c, 16);
-            g->hi = *c == '-' ? (uint32_t)strtoul(c + 1, NULL, 16) : g->lo;
-            o.nignore++;
-        } else { fprintf(stderr, "desync: unknown option %s\n", argv[i]); return 2; }
-    }
-    if (select_rules) {   // classes and levels travel with the capture: <A>.map carries the "#tag" lines
-        char mp[1100]; snprintf(mp, sizeof mp, "%s.map", argv[2]);
-        if (!dp_sel_tags_load(mp)) { fprintf(stderr, "desync: --select needs the .map sidecar of %s (tags missing)\n", argv[2]); return 2; }
-        unsigned k = dp_sel_names(select_rules, selected + o.domain_count, 32u - (unsigned)o.domain_count);
-        if (!k) { fprintf(stderr, "desync: --select %s matches no domain\n", select_rules); return 2; }
-        o.domain_count += (int)k; o.soft_domains = 1;
-    }
-    o.ignore = ign;
-    o.domains = o.domain_count ? selected : NULL;
-    uint32_t n = 0;
-    int rc = dp_dsy_compare(argv[2], argv[3], &o, stdout, &n);
-    return rc < 0 ? 2 : rc;
-}
-
 static int cmd_tas(int argc, char **argv) {
     if (argc >= 4 && !strcmp(argv[2], "info")) {
         DpBzMovie m;
@@ -3313,7 +3200,6 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "maprender")) return cmd_maprender(argc, argv);
     if (!strcmp(argv[1], "covmap")) return cmd_covmap(argc, argv);
     if (!strcmp(argv[1], "tas")) return cmd_tas(argc, argv);
-    if (!strcmp(argv[1], "desync")) return cmd_desync(argc, argv);
     if (!strcmp(argv[1], "live")) return dp_live_command(argc, argv);
     if (!strcmp(argv[1], "map")) return cmd_map(argc, argv);
     if (!strcmp(argv[1], "regs")) return cmd_regs(argc, argv);

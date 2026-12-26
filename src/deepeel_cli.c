@@ -3,7 +3,11 @@
 #endif
 #include "deepeel.h"
 #include "core/dputil.h"
+#include "desync/cli.h"
+int dp_saturn_video_diff(int argc, char **argv);   // src/mach/saturn_video_diff.c
+#include "core/desync_src.h"
 #include "core/dpmasks.h"
+#include "core/emuprofile.h"
 #include "core/platforms.h"
 #include "core/shquote.h"
 #include "explore/auto.h"
@@ -72,9 +76,10 @@ static int write_file_atomic(const char *path, const void *data, size_t n) {
     return du_write_file(tmp, data, n) && !rename(tmp, path);
 }
 
-// deepeel scout-run BINARY STATES SNAPDIR SCREEN REPORT SECONDS SEED PLATFORM ROM: the campaign's side of a native scout (a game
+// deepeel scout-run BINARY STATES SNAPDIR SCREEN REPORT SECONDS SEED [PLATFORM ROM BIOS [MOVIE EMULATOR]]: the campaign's side of a native scout (a game
 // m0boy built).  Its pipe carries records of u32 tag, u32 length, bytes (m0boy's m0_partial_cov.h): the code it had to
 // interpret goes to REPORT, its screen to SCREEN for the live window, the states it reached to SNAPDIR.
+// A GBA build is given its cartridge and BIOS; with MOVIE it plays that once, as EMULATOR ran it, and STATES is "-".
 // Code it can only show as RAM bytes ('N') is looked for in the image of the game.
 static uint8_t *scout_image(const char *platform, const char *rom, size_t *size) {
     if (!strcmp(platform, "saturn")) return dp_saturn_rom_file(rom, size);
@@ -100,10 +105,32 @@ static size_t scout_place(const DpOrigin *o, const uint8_t *data, size_t n, FILE
     return placed;
 }
 
-static int cmd_scout_run(char **a) {
+static int scout_gba_args(char **a, const char *snaps, char **av) {
+    static char masks[1200];
+    int n = 1;
+    av[n++] = realpath(a[1], NULL);
+    if (a[2][0]) { av[n++] = "--bios"; av[n++] = realpath(a[2], NULL); }
+    if (!av[1] || !av[n - 1]) { perror(av[1] ? a[2] : a[1]); return 0; }
+    if (!a[3]) return 1;
+    char *dir = realpath(snaps, NULL);
+    snprintf(masks, sizeof masks, "%s/input.masks", dir ? dir : snaps);
+    free(dir);
+    if (dp_write_gba_masks(a[3], masks, 0) < 0) { fprintf(stderr, "scout: %s: %s\n", a[3], du_err); return 0; }
+    av[n++] = "--input"; av[n++] = masks;
+    dp_emu_profile_apply("gba", a[4], 0);
+    char *eeprom = getenv("GBA_EEPROM_CYCLES"), *prefetch = getenv("GBA_MGBA_PREFETCH");
+    if (eeprom) { av[n++] = "--eeprom-cycles"; av[n++] = eeprom; }
+    if (prefetch) { av[n++] = "--mgba-prefetch"; av[n++] = prefetch; }
+    return 1;
+}
+static int cmd_scout_run(char **a, int extra) {
     const char *snaps = a[2], *screen = a[3], *report = a[4];
-    char *binary = realpath(a[0], NULL), *states = realpath(a[1], NULL), *rom = realpath(a[8], NULL);   // the game runs from inside SNAPDIR
-    if (!binary || !states || !rom) { perror(!binary ? a[0] : !states ? a[1] : a[8]); free(binary); free(states); free(rom); return 1; }
+    const int film = extra == 5;
+    char *binary = realpath(a[0], NULL), *states = film ? strdup("-") : realpath(a[1], NULL);   // the game runs from inside SNAPDIR
+    char *rom = extra ? realpath(a[8], NULL) : NULL;
+    char *av[16] = { binary };
+    if (binary && extra && !strcmp(a[7], "gba") && !scout_gba_args(a + 7, snaps, av)) return 1;
+    if (!binary || !states || (extra && !rom)) { perror(!binary ? a[0] : !states ? a[1] : a[8]); free(binary); free(states); free(rom); return 1; }
     int fd[2];
 #ifdef _WIN32
     // The Windows worker receives a binary stdout pipe; stderr remains a diagnostic stream.
@@ -116,19 +143,19 @@ static int cmd_scout_run(char **a) {
         close(fd[0]);
         char n[16]; snprintf(n, sizeof n, "%d", fd[1]);
 #endif
-        setenv("M0_SCOUT_ROM", rom, 1);
-        setenv("M0_SCOUT_FD", n, 1); setenv("M0_TRAIN_STATES", states, 1);
+        if (rom) setenv("M0_SCOUT_ROM", rom, 1);
+        setenv("M0_SCOUT_FD", n, 1);
+        if (!film) setenv("M0_TRAIN_STATES", states, 1);
         // Give the game time to leave menus between snapshot restores.
         setenv("M0_TRAIN_FRAMES", "1800", 0);
         setenv("M0_SCOUT_SECS", a[5], 1); setenv("M0_TRAIN_SEED", a[6], 1);
         setenv("M0_TURBO", "1", 1); setenv("SDL_VIDEODRIVER", "dummy", 1); setenv("SDL_AUDIODRIVER", "dummy", 1);
 #ifdef _WIN32
-    char *av[] = { binary, NULL };
     const pid_t pid = dp_spawn_scout(av, snaps, fd);
     if (pid < 0 || fd[0] < 0) { fprintf(stderr, "scout: cannot start %s\n", binary); return 1; }
 #else
         if (chdir(snaps)) _exit(126);   // whatever the game writes stays in the campaign
-        execl(binary, binary, (char *)NULL);
+        execv(binary, av);
         perror(binary);
         _exit(127);
     }
@@ -155,7 +182,7 @@ static int cmd_scout_run(char **a) {
         } else if (head[0] == 'N' && head[1] >= 12) {
             if (!blocks++) {
                 size_t size = 0;
-                uint8_t *image = scout_image(a[7], rom, &size);
+                uint8_t *image = rom ? scout_image(a[7], rom, &size) : NULL;
                 if (image) origin = dp_origin_new(image, size);
             }
             uint32_t bytes;
@@ -163,7 +190,7 @@ static int cmd_scout_run(char **a) {
             ran += bytes;
             placed += scout_place(origin, data, head[1], out);
         } else if (head[0] == 'F') write_file_atomic(screen, data, head[1]);
-        else if (head[0] == 'S' && saved < 64) {
+        else if (head[0] == 'S' && saved < (film ? 4096u : 64u)) {
             char path[1200]; snprintf(path, sizeof path, "%s/d%u-%u-%u.state", snaps, found + blocks, saved, saved);
             saved += write_file_atomic(path, data, head[1]);
         }
@@ -298,34 +325,19 @@ int main(int argc, char **argv) {
         for (char *p = argv[i]; *p; ++p) if (*p == '\\') *p = '/';
     }
 #endif
-    if (argc == 11 && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2);
+    if ((argc == 9 || argc == 12 || argc == 14) && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2, argc - 9);
     if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
     deepeel_after_campaign(build_recompiled);
     dp_auto_set_scout(1);
     if (argc >= 3 && !strcmp(argv[1], "dasm")) return dp_dasm_main(argc - 2, argv + 2);
     if (argc < 3 || strcmp(argv[1], "desync")) return deepeel_main(argc, argv);
-    if (!strcmp(argv[2], "explain")) return dp_desync_explain(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "log")) return dp_desync_log(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "hw")) return dp_desync_hw(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "spins")) return dp_desync_spins(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "first")) return dp_desync_first(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "timeline")) return dp_desync_timeline(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "evdiff")) return dp_desync_evdiff(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "info")) return dp_desync_info(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "hashdiff")) return dp_desync_hashdiff(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "cyclediff")) return dp_desync_cyclediff(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "align")) return dp_desync_align(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "phase")) return dp_desync_phase(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "trace-cmp")) return dp_desync_tracecmp(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "timing")) return dp_desync_timing(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "events")) return dp_desync_ng_events(argc - 3, argv + 3);
     if (argc >= 3 && !strcmp(argv[2], "gb-boot")) return dp_desync_gbboot(argc, argv);
+    if (!strcmp(argv[2], "saturn-video")) return dp_saturn_video_diff(argc, argv);
     if (!strcmp(argv[2], "snes-reference")) return dp_desync_snes_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "gambatte-reference")) return dp_desync_gambatte_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "fceux-reference")) return dp_desync_fceux_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "bizhawk-reference")) return dp_desync_bizhawk_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-reference")) return dp_desync_lr_reference(argc - 3, argv + 3);
-    if (!strcmp(argv[2], "ingest")) return dp_desync_ingest(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-feed")) return dp_desync_lr_feed(argc - 3, argv + 3);
     if (!strcmp(argv[2], "masks")) return cmd_masks(argc - 3, argv + 3);
     if (!strcmp(argv[2], "watch")) {   // alias of `desync run --watch`
@@ -337,5 +349,5 @@ int main(int argc, char **argv) {
     struct stat path;
     if (argc == 4 && !strcmp(argv[2], "inspect") && !stat(argv[3], &path) && S_ISDIR(path.st_mode))
         { char *self = du_self_exe(); return dp_desync_inspect_session(self ? self : argv[0], argv[3]); }
-    return deepeel_main(argc, argv);
+    return dp_desync_main(argc - 1, argv + 1);   // everything that works on captures: libdesync (desync/)
 }

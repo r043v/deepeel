@@ -6,7 +6,7 @@
 #include "md_full.h"
 #include "md_trace.h"
 #include "md_dbg.h"
-#include "../core/desync.h"
+#include "../core/dsy_capture.h"
 
 void dp_mdrom_set(const uint8_t *rom, size_t size);
 uint32_t dp_mdrom_peek32(uint32_t a);

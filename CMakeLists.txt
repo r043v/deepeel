@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.612.2 LANGUAGES C CXX)
+project(deepeel VERSION 0.614.7 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -59,6 +59,12 @@ if(NOT EXISTS "${DP_GBL_RUNTIME}/gbl_core.c")
   message(FATAL_ERROR "M0BOY_DIR (${M0BOY_DIR}) must contain targets/meta/runtime/gbl_core.c: \
 deepeel embeds m0boy's Game Boy machine instead of its own")
 endif()
+# --- desync: the DSY4 capture format, the comparator and its decoders ------
+set(DESYNC_DIR "${PROJECT_SOURCE_DIR}/desync" CACHE PATH "desync tree (libdsy4, libdesync, the desync subcommands)")
+if(NOT EXISTS "${DESYNC_DIR}/include/dsy4/writer.h")
+  message(FATAL_ERROR "DESYNC_DIR (${DESYNC_DIR}) must contain include/dsy4/writer.h")
+endif()
+include_directories(${DESYNC_DIR}/include)
 # m0boy's libraries: the recompiler is linked in, so `deepeel ROM` builds the game
 # itself.  Added before this tree's warning options.
 set(CMAKE_CXX_STANDARD 20)
@@ -324,6 +330,7 @@ target_link_libraries(deepeel_profiles PRIVATE m0boy_saturn_runtime)  # saturn_p
 target_include_directories(deepeel_profiles PUBLIC src PRIVATE
   ${M0BOY_DIR}/targets/sg1000/runtime ${M0BOY_DIR}/targets/saturn/runtime)   # headers only (z80.h, saturn.h)
 
+add_subdirectory(${DESYNC_DIR} desync EXCLUDE_FROM_ALL)
 add_library(deepeel_core STATIC
   src/core/cart.c
   src/core/cart_md.c
@@ -338,34 +345,13 @@ add_library(deepeel_core STATIC
   src/core/rip_verify.c
   src/core/bk2.c
   src/core/bizhawk.c
-  src/core/desync.c
-  src/core/desync_explain.c
-  src/core/desync_log.c
-  src/core/desync_hash.c
-  src/core/domain_map.c
-  src/core/typemap.c
-  src/core/platform_types.c
-  src/core/desync_hw.c
-  src/core/desync_spins.c
   src/core/emuprofile.c
-  src/core/desync_trace.c
-  src/core/desync_cycle.c
-  src/core/desync_evdiff.c
-  src/core/desync_dsyinfo.c
-  src/core/evlog.c
-  src/core/select.c
-  src/core/dsy_reader.c
+  src/core/dsy_capture.c
   src/core/desync_watch.c
   src/core/desync_src.c
-  src/core/refpipe.c
-  src/core/refout.c
   src/core/zfile.c
   src/core/dppng.c
   src/core/dpmasks.c
-  src/core/screencmp.c
-  src/core/desync_tracecmp.c
-  src/core/desync_ng_events.c
-  src/core/dpjson.c
   src/core/dputil.c
   src/core/desync_run.c
   src/core/desync_gbboot.c
@@ -390,6 +376,7 @@ add_library(deepeel_core STATIC
   src/explore/cli.c
   src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c
   src/explore/auto.c
+  src/explore/profile_set.c
   src/explore/stack.c
   src/explore/origin.c
   src/explore/xpose.c
@@ -423,7 +410,7 @@ find_package(ZLIB REQUIRED) # PNG maps and snapshots: compressed image and zTXt 
 if(WIN32)
   target_sources(deepeel_core PRIVATE src/compat/posix_win.c)
 endif()
-target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${ZSTD_LIB} ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro ${CMAKE_DL_LIBS})
+target_link_libraries(deepeel_core PUBLIC deepeel_profiles Threads::Threads ZLIB::ZLIB ${ZSTD_LIB} ${LZ4_LIB} m dp_gblmach_lib dp_mdmach_lib deepeel_libretro desync_cli ${CMAKE_DL_LIBS})
 target_link_libraries(dp_mdmach_lib PUBLIC deepeel_core)   # the V-int diagnostic writer uses the shared DSY writer
 target_compile_definitions(deepeel_core PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_include_directories(deepeel_core PUBLIC
@@ -454,8 +441,9 @@ endif()
 add_dependencies(deepeel dos_native_host)
 target_link_libraries(deepeel PRIVATE deepeel_lib m0recomp_build)   # the compiler-only build driver, on both systems
 target_link_libraries(deepeel_lib PUBLIC ZLIB::ZLIB)
-add_library(deepeel_libretro STATIC src/mach/libretro.c src/mach/lr_machine.c)
+add_library(deepeel_libretro STATIC src/mach/lr_machine.c)
 target_include_directories(deepeel_libretro PUBLIC src)
+target_link_libraries(deepeel_libretro PUBLIC desync_libretro)
 target_link_libraries(deepeel PRIVATE deepeel_libretro ${CMAKE_DL_LIBS})
 
 add_executable(saturnpads EXCLUDE_FROM_ALL tools/saturnpads.c)
@@ -463,8 +451,6 @@ target_link_libraries(saturnpads PRIVATE deepeel_lib)
 if(UNIX)
   add_dependencies(deepeel saturnpads)
 endif()
-add_executable(lr_dsy EXCLUDE_FROM_ALL tools/lr_dsy.c)
-target_link_libraries(lr_dsy PRIVATE deepeel_core)
 
 add_library(deepeel_z80 STATIC
   src/cpu/z80/z80.c
@@ -683,6 +669,34 @@ endif()
 target_link_libraries(deepeel_lib PUBLIC deepeel_gp32)
 
 add_library(deepeel_gba STATIC src/mach/gba_machine.c)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The generated modules resolve the GBA bus in their host. Keep one
+  # scheduler, DMA and device implementation for the whole process.
+  target_link_options(deepeel_gba INTERFACE "LINKER:--export-dynamic-symbol=gba_*")
+  set(DP_GBA_NATIVE_DIR "${CMAKE_CURRENT_BINARY_DIR}/gba-native")
+  file(MAKE_DIRECTORY "${DP_GBA_NATIVE_DIR}/include/gba/runtime" "${DP_GBA_NATIVE_DIR}/include/common/runtime")
+  set(DP_GBA_NATIVE_HEADERS)
+  foreach(header common/runtime/armv4t_arm.h common/runtime/armv4t_thumb.h common/runtime/armv4t_alu.h
+                  common/runtime/armv4t_state.h common/runtime/armv4t_exec.h common/runtime/armv4t_bus.h
+                  gba/runtime/gba_bus.h gba/runtime/gba_core.h gba/runtime/gba_aot_code.h)
+    list(APPEND DP_GBA_NATIVE_HEADERS "${DP_GBA_NATIVE_DIR}/include/${header}")
+    add_custom_command(OUTPUT "${DP_GBA_NATIVE_DIR}/include/${header}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${M0BOY_DIR}/targets/${header}" "${DP_GBA_NATIVE_DIR}/include/${header}"
+      DEPENDS "${M0BOY_DIR}/targets/${header}" VERBATIM)
+  endforeach()
+  add_custom_command(OUTPUT "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_native_code.h"
+            "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_native_code.h" VERBATIM)
+  list(APPEND DP_GBA_NATIVE_HEADERS "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h")
+  add_custom_target(deepeel_gba_native_headers DEPENDS ${DP_GBA_NATIVE_HEADERS})
+  target_sources(deepeel_gba PRIVATE src/mach/gba_native.cpp src/mach/gba_native_emit.cpp)
+  target_include_directories(deepeel_gba PRIVATE "${M0BOY_DIR}/recompiler/src/cpu/armv4t")
+  target_compile_definitions(deepeel_gba PRIVATE DP_GBA_NATIVE DP_CC="${CMAKE_C_COMPILER}"
+    DP_GBA_NATIVE_INC="${DP_GBA_NATIVE_DIR}/include")
+  target_link_libraries(deepeel_gba PRIVATE ${CMAKE_DL_LIBS})
+  add_dependencies(deepeel_gba deepeel_gba_native_headers)
+endif()
 target_include_directories(deepeel_gba PUBLIC src)
 m0boy_machine(deepeel_gba gba TRACE PUBLIC_HEADERS)
 target_link_libraries(deepeel_gba PUBLIC deepeel_gp32 m)
@@ -760,6 +774,16 @@ endif()
 
 # Capture producers for the m0boy NES and PCE runtimes (the candidate side of `deepeel desync`), built straight from the
 # m0boy sources; the bridge-level ones (pce_bridge_dsy) need the full platform library and stay manual.
+if(EXISTS "${M0BOY_DIR}/targets/gba/runtime")
+  set(dsy_runtime "${M0BOY_DIR}/targets/gba/runtime")
+  add_executable(gba_dsy EXCLUDE_FROM_ALL tools/gba_dsy.c)
+  foreach(part bus ppu audio save bios run code)
+    target_sources(gba_dsy PRIVATE ${dsy_runtime}/gba_${part}.c)
+  endforeach()
+  target_compile_definitions(gba_dsy PRIVATE GBA_TRACE)
+  target_include_directories(gba_dsy PRIVATE ${dsy_runtime} "${M0BOY_DIR}/targets/common/runtime" "${DESYNC_DIR}/tools")
+  target_link_libraries(gba_dsy PRIVATE libdsy4 m)
+endif()
 foreach(dsy_target nes pce)
   set(dsy_runtime "${M0BOY_DIR}/targets/${dsy_target}/runtime")
   if(dsy_target STREQUAL "nes")
@@ -774,8 +798,3 @@ foreach(dsy_target nes pce)
     target_link_libraries(${dsy_target}_dsy PRIVATE m)
   endif()
 endforeach()
-if(SDL2_FOUND)
-  add_executable(lr_play EXCLUDE_FROM_ALL tools/lr_play.c)
-  target_include_directories(lr_play PRIVATE ${SDL2_INCLUDE_DIRS})
-  target_link_libraries(lr_play PRIVATE deepeel_core ${SDL2_LIBRARIES})
-endif()

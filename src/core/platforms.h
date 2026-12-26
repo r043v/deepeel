@@ -18,23 +18,33 @@ typedef struct DpExploreProfile {
     unsigned flags;        // DP_X_*
 } DpExploreProfile;
 
+enum {
+    DP_SCOUT_NONE,
+    DP_SCOUT_LATE,             // built once the coverage levels off, plays from the campaign's snapshots
+    DP_SCOUT_FILMS,            // built at once: plays the movies whole, then is rebuilt from what they ran
+    DP_SCOUT_EARLY             // built from what is found without running (once the attract is level), rebuilt from what the scouts find
+};
+
 typedef struct DpPlatInfo {
     const char *id;
     const char *cli[3];          // command words after the program name that start an exploration ("z80 explore sms")
     const char *systems;         // TASVideos systems ("GB,GBC"), NULL when the site has none
+    const char *skip_emulator;   // movies of this emulator all desync here: the campaign leaves them out (name from the TASVideos API); NULL = none
     const char *movie_platforms; // "Platform" names a BizHawk movie of this console carries, each surrounded by spaces
     const char *exts;            // campaign ROM extensions, lower case, each surrounded by spaces (" .gb .gbc "); NULL = not a campaign platform
     const char *infer_exts;      // extensions that identify the platform unambiguously (" .sfc .smc "), NULL = none
     const char *native_system;   // m0boy system name for the ROM -> native binary chain (src/deepeel_cli.c); NULL = no recompiler for this platform
+    int scout;                   // the campaign plays the game m0boy builds (explore/auto.c): DP_SCOUT_*
     const char *bh_core, *bh_wbx, *bh_label, *bh_extra;   // BizHawk reference core / wbx project / tile label / extra options (NULL core = no driver)
     int bh_play;                 // the BizHawk tile plays sessions
-    uint32_t wram_base, wram_mirror_base, wram_mirror_size; int has_wram;   // CPU bus address of the first work-RAM byte and its mirror
     // what `desync run` can do (the checks read these, not the name).  timing = the instruction trace (CPU rows)
     // of both sides; the SNES one also carries bus rows.
     int bundled_reference, timing, batch, resume, boot, compat, apu;
     int own_domains;             // the producers declare their own comparison domains (no shared "wram" block)
     int no_pointer_scan;         // exploration commands get --no-pointer-scan
-    const char *profile_opt;     // option that makes an exploration write its recompiler profile (the opcodes it executed); NULL = none. The campaign merges them into <out>/coverage.sh2
+    const char *profile_opt;     // option that makes an exploration write its recompiler profile (the opcodes it executed); NULL = none. The campaign merges them into <out>/coverage.<profile_ext> (explore/profile_set.h)
+    const char *profile_ext;     // extension of these files, without the dot
+    int map_profile;             // map_opt also writes the entries of the profile given with profile_opt
     const char *map_opt, *map_ext;   // option and extension of a code map of its own the recompiler reads, written by the campaign's final pass; NULL = none
     DpExploreProfile explore;    // this console's departures from the exploration defaults
     DpExploreProfile disc;       // the same, added when the game comes from a disc

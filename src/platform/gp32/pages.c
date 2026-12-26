@@ -139,6 +139,39 @@ const uint8_t *dp_pages_get(const DpPageStore *s, uint32_t id) {
     return slot(s, id);
 }
 
+int dp_pages_write(const DpPageStore *s, const uint32_t *ids, uint32_t n, FILE *out) {
+    uint8_t *done = calloc(s->count / 8 + 1, 1);
+    int ok = done != NULL;
+    for (uint32_t i = 0; ok && i < n; i++) {
+        const uint32_t id = ids[i];
+        if (!id || done[id / 8] >> (id & 7) & 1) continue;
+        done[id / 8] |= (uint8_t)(1u << (id & 7));
+        ok = fwrite(dp_pages_get(s, id), DP_GP32_PAGE, 1, out) == 1;
+    }
+    free(done);
+    return ok;
+}
+
+int dp_pages_read(DpPageStore *s, uint32_t *ids, uint32_t n, FILE *in) {
+    uint32_t top = 0;
+    for (uint32_t i = 0; i < n; i++) if (ids[i] > top) top = ids[i];
+    if (top >= MAX_CHUNKS * CHUNK_PAGES) return 0;
+    uint32_t *here = calloc((size_t)top + 1, sizeof *here);   // id in the file -> id here + 1
+    int ok = here != NULL;
+    for (uint32_t i = 0; ok && i < n; i++) {
+        const uint32_t id = ids[i];
+        if (!id) continue;
+        if (!here[id]) {
+            uint8_t page[DP_GP32_PAGE];
+            if (fread(page, sizeof page, 1, in) != 1) { ok = 0; break; }
+            here[id] = dp_pages_intern(s, page, dp_pages_hash(page)) + 1;
+        }
+        ids[i] = here[id] - 1;
+    }
+    free(here);
+    return ok;
+}
+
 uint32_t dp_pages_count(const DpPageStore *s) { return s->count - 1; }
 
 void dp_pages_close(DpPageStore *s) {

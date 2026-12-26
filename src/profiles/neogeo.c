@@ -9,7 +9,5 @@ const DpPlatInfo dp_info_neogeo = {
     .systems = "Arcade",
     .exts = " .zip ",
     .native_system = "neogeo",
-    .wram_base = 0x100000,
-    .has_wram = 1,
     .own_domains = 1,
 };
