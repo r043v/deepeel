@@ -3212,7 +3212,7 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
             if (dp_auto_state(outdir, stem)) fprintf(stderr, "deepeel: the campaign of %s is complete (deepeel %s), nothing to explore\n", outdir, DEEPEEL_VERSION);
             else rc = dp_auto_campaign(exe, ar_names[sys], argv[1], overflow, 0, outdir, stem, ids, nids, boot_profile);
             if (!rc && build) rc = g_after_campaign(argv[1], ar_names[sys], outdir, stem);
-            if (!rc && dasm) {   // the listing comes on top of the normal run
+            if (!rc && dasm && sys != AR_SATURN) {   // the listing comes on top of the normal run; dasm has no SH-2 disc
                 char cov[1200], dd[1200];
                 snprintf(cov, sizeof cov, "%s/%s.cov", outdir, stem);
                 snprintf(dd, sizeof dd, "%s/%s.dasm", outdir, stem);
