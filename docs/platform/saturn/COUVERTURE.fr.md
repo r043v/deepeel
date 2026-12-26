@@ -365,6 +365,13 @@ adresses restent jamais traduites. Les trames comptées comprennent des chargeme
 Restent : temps compté aux seuls retours de boucle, traduction par fonctions, adresses résolues à la traduction,
 mémoire dans l'ordre de l'hôte.
 
+## Vitesse des workers en campagne (26 décembre 2026)
+
+Fenêtre de campagne, 5 workers, à 90 s, observations de l'outil : la compilation PGO passe Burning Rangers de 10–11 à
+12–14 images/s et WipEout de 6–7 à 8–9 ; la couverture à la même date passe de 0,3 à 1,4 % et de 1,0 à 6,3 %. Le temps
+d'un worker est réparti (noyau 12 %, périphériques 10 %, observation 13 %) ; couper les états exacts n'y change rien.
+WipEout reste sous 10 images/s.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
