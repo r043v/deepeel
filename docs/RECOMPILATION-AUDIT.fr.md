@@ -117,7 +117,7 @@ total par trame, souvent bien plus gros sur les consoles à sprites.
 
 | Cible | Intérêt | Proposition |
 |---|---|---|
-| GBA | fort (le gain vidéo logiciel déjà mesuré est de 14,69 instructions par pas) | suivre [le plan Vulkan GBA](platform/gp32/PLAN-GBA-VULKAN.fr.md) |
+| GBA | fort (le gain vidéo logiciel déjà mesuré est de 14,69 instructions par pas) | suivre [le plan Vulkan GBA](platform/gba/PLAN-GBA-VULKAN.fr.md) |
 | SNES | moyen à fort (mode 7, fonds multiples, effets) | même socle que la GBA : état par ligne et blocs de VRAM versionnés |
 | Neo Geo | moyen (sprites nombreux, `neogeo.c:1362` peint par 8 pixels) | quads instanciés ; vérifier les jeux qui changent l'état en cours de trame |
 | Mega Drive | moyen | après le socle commun |

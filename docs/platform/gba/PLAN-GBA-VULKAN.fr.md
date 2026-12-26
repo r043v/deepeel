@@ -9,7 +9,7 @@ image déjà calculée par le CPU ne valide que la présentation.
 ## Point de départ et budget
 
 Sur Super Mario Advance 2, 300 trames AOT, 22 670 535 instructions invitées,
-aucun repli, le [journal ARMv4T](ARMv4T.fr.md) donne ces compteurs Linux
+aucun repli, le [journal ARMv4T](../gp32/ARMv4T.fr.md) donne ces compteurs Linux
 pour le parcours entier, périphériques compris.
 
 | Étape | Instructions x86 | x86 par pas ARM ou Thumb |

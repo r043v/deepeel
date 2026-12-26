@@ -1,4 +1,4 @@
-"""dsy4read.py: read a DSY4 capture (desync/desync/docs/DSY4.fr.md) and rebuild every record: frames(path) -> (frame, {domain: bytes}).
+"""dsy4read.py: read a DSY4 capture (desync/docs/DSY4.fr.md) and rebuild every record: frames(path) -> (frame, {domain: bytes}).
 
 Full blocks, 256-byte XOR page deltas and unchanged blocks are all rebuilt; zstd blocks need Python >= 3.14 or the `zstandard` module.
 A domain missing from a record keeps the image of the previous one.

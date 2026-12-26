@@ -4,6 +4,8 @@ Table des variables lues par le code (`getenv`), générée depuis `src/` le 202
 La colonne « Rôle » reprend le commentaire du code quand il existe ; les rôles ajoutés en 2026-12-03 sont déduits d’une lecture de l’usage dans le code (à confirmer).
 Aucune de ces variables n’est requise pour un usage normal : ce sont des réglages de mesure et de débogage.
 
+**Table incomplète (à vérifier)** : le 27 décembre 2026, `src/` lit 226 noms distincts par `getenv` ; elle est à régénérer.
+
 | Variable | Rôle (commentaire du code) | Fichiers |
 |---|---|---|
 | `DEEPEEL_AUTO_KEEP` | test control: the forks keep their coverage files | `explore/auto.c` |

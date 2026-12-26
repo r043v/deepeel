@@ -22,7 +22,7 @@ Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/dsy4/writer.
 
 Une nouvelle plateforme n'a qu'à déclarer ses `domains` (et `events`) : aucun code DSY à écrire.
 
-DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés) ; sa disposition est dans `desync/desync/docs/DSY4.fr.md`. Un octet « aligné » distingue
+DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés) ; sa disposition est dans `desync/docs/DSY4.fr.md`. Un octet « aligné » distingue
 la capture sur les trames du film (`--dsy FILE`) de la capture libre (`--dsy-free FILE`) ; tous les `interval` enregistrements
 (`DEEPEEL_DSY_SNAP`, défaut 240) chaque bloc est complet, entre deux ce sont des pages XOR de 256 octets ; `DEEPEEL_DSY_SNAP=1` écrit
 un enregistrement complet à chaque trame. Le lecteur reconstruit toujours les blocs complets : comparateurs et inspecteurs ne voient
@@ -673,7 +673,7 @@ Hors ligne, les étiquettes voyagent avec la capture (lignes `#tag` du `.map`) :
 domaines vidéo sans les nommer (un domaine sélectionné mais absent de la capture est ignoré). Les en-têtes des journaux
 d'événements portent `class=` et `level=` pour que `evdiff` filtre de la même façon.
 
-## DSY4 (2026-12-19) — référence complète : `desync/desync/docs/DSY4.fr.md`
+## DSY4 (2026-12-19) — référence complète : `desync/docs/DSY4.fr.md`
 
 DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés du lecteur, de l'écrivain et des outils ; `desync pack` re-découpe une capture DSY4 : `--snap N --aligned`).
 Options de capture unifiées : `--dsy FILE` (aligné sur les trames du film ; sur `saturn explore`, capture machine, ancien `--dsy-run`), `--dsy-free FILE` (frontière libre, ancien `--dsy` nu), `--dsy-boot FRAMES FILE`. `--dsy2` et `--dsy-run` n'existent plus.

@@ -752,4 +752,4 @@ mesures Europe existantes (introduction, premier niveau, comparaison visuelle
 
 L'outil de désynchronisation propose un profil SNES BizHawk 2.5.2
 Libsnes avec RAM initiale aléatoire et repère VBlank à la ligne 225.
-Voir [le rejeu SNES](../../DESYNC.fr.md#pilote-externe-et-rejeu-snes).
+Voir [le rejeu SNES](../../DESYNC.fr.md#rejeu-snes).

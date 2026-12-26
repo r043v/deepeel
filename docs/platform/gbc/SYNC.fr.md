@@ -1,7 +1,7 @@
 # GB/GBC — synchronisation des films (TAS)
 
 Ce qu'un rejeu de film doit reproduire, au-delà du matériel. Extrait de
-`docs/platform/gbc/COUVERTURE.fr.md` (§Rejeu TAS 0.24, §Compatibilité TAS hors de m0boy 0.25,
+`docs/platform/gbc/COUVERTURE.fr.md` (§Rejeu TAS 0.24 ; journal 0.25,
 §Fenêtre `--watch`), `docs/platform/gbc/VBA-RR.fr.md` et `docs/DESYNC.fr.md` (§Rejeu
 GBC sur deux cœurs). Les mesures citées sont des observations de l'outil.
 

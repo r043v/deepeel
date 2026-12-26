@@ -34,7 +34,7 @@ DOS.
 On the measured recompiled runs, host instructions per guest step fell
 from 46.35 to 35.29 on GP32 and from 83.57 to 60.29 on GBA, including
 devices. GBA rendering still runs on the CPU. See the [ARMv4T results](docs/platform/gp32/ARMv4T.fr.md)
-and [GBA Vulkan rendering plan](docs/platform/gp32/PLAN-GBA-VULKAN.fr.md) in French.
+and [GBA Vulkan rendering plan](docs/platform/gba/PLAN-GBA-VULKAN.fr.md) in French.
 
 ## Build
 

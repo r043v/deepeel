@@ -6,7 +6,7 @@ général de la plateforme et les règles communes sont dans
 [README.fr.md](README.fr.md) ; la référence matérielle détaillée dans
 [MATERIEL.fr.md](MATERIEL.fr.md).
 
-- [Partie A — NiGHTS into Dreams…, TAS 3810M](#partie-a--nights-into-dreams-3810m)
+- [Partie A — NiGHTS into Dreams…, TAS 3810M](#partie-a--nights-into-dreams-tas-3810m)
 - [Partie B — autres rejeux (Clockwork Knight, Bomberman…)](#partie-b--autres-rejeux-clockwork-knight-bomberman)
 
 ---
@@ -2425,7 +2425,7 @@ DEEPEEL_SAT_DSY_VDP1_FB=1 "$dp" saturn explore *cue \
 "$dp" desync saturn-video visual3810.dsy 1650 1720 ../refk/ref01700.ppm --crop-y 8 --align
 ```
 
-[La commande](../../DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence)
+[La commande](#comparer-les-couches-saturn-à-une-image-de-référence)
 reproduit avec Vulkan les trois lignes du tableau ci-dessous sans sonde,
 ainsi que la translation (−6,+37) et le recouvrement de 37,76 % à 1692.
 Le test `desync_inspect` vérifie notamment un sprite en colonne 350,

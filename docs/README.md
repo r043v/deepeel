@@ -35,7 +35,7 @@ On ne crée que les fichiers qui ont un contenu. Règles de rédaction :
 | Sega Saturn | [saturn](platform/saturn/README.fr.md) |
 | SNES | [snes](platform/snes/README.fr.md) |
 | GP32 (et cœur ARMv4T) | [gp32](platform/gp32/README.fr.md) |
-| Game Boy Advance | [gba](platform/gba/COUVERTURE.fr.md) |
+| Game Boy Advance | [gba](platform/gba/COUVERTURE.fr.md), [vidéo](platform/gba/GBA-VIDEO.fr.md) |
 | Mega Drive | [md](platform/md/COUVERTURE.fr.md) |
 | NES | [nes](platform/nes/COUVERTURE.fr.md) |
 | PC Engine | [pce](platform/pce/COUVERTURE.fr.md) |
@@ -55,7 +55,7 @@ On ne crée que les fichiers qui ont un contenu. Règles de rédaction :
 | égalisation des plateformes | [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md) |
 | recompilation | [modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), [vrai portage](RECOMPILATION-PORTAGE.fr.md), [audit](RECOMPILATION-AUDIT.fr.md), [interface m0boy](m0boy-consommation.fr.md) |
 | campagne | [CAMPAGNE](CAMPAGNE.fr.md), [remontée des workers](REMONTEE-WORKERS.fr.md) |
-| synchronisation | [DESYNC](DESYNC.fr.md), [critère d'écran](CRITERE-ECRAN.fr.md), [domaines](DOMAINES.fr.md), [DSY4](../desync/desync/docs/DSY4.fr.md) |
+| synchronisation | [DESYNC](DESYNC.fr.md), [critère d'écran](CRITERE-ECRAN.fr.md), [domaines](DOMAINES.fr.md), [DSY4](../desync/docs/DSY4.fr.md) |
 | émulateurs | [liste](EMULATEURS.fr.md), [profils](COMPATIBILITE-EMULATEURS.fr.md), [matrice](COMPATIBILITE-MATRICE.fr.md) |
 | outils | [dasm](DASM.fr.md), [variables d'environnement](VARIABLES.fr.md), [Windows](WINDOWS.fr.md) |
 | reste à faire, historique | [RESTES](RESTES.fr.md), [JOURNAL](JOURNAL.fr.md) |

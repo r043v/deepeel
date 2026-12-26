@@ -38,7 +38,7 @@ Sur les parcours recompilés mesurés, le coût passe de 46,35 à 35,29
 instructions x86 par pas sur GP32 et de 83,57 à 60,29 sur GBA,
 périphériques compris. Le rendu GBA reste logiciel.
 Voir le [bilan ARMv4T](docs/platform/gp32/ARMv4T.fr.md) et le
-[plan du rendu GBA natif Vulkan](docs/platform/gp32/PLAN-GBA-VULKAN.fr.md).
+[plan du rendu GBA natif Vulkan](docs/platform/gba/PLAN-GBA-VULKAN.fr.md).
 
 ## Construction
 

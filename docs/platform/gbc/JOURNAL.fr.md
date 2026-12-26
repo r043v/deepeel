@@ -1151,7 +1151,7 @@ d'essais ciblés augmente à mesure que le balayage avance. La fenêtre indique
 l'adresse ROM ciblée sur la tuile du worker. Le premier scan Game Boy prend
 désormais en compte les longues suites de `00` ou `FF` même si elles
 commencent au milieu d'un bloc de la carte. Voir
-[le suivi du ciblage Live Coverage](../../CAMPAGNE.fr.md#ciblage-automatique-des-trous).
+[le suivi du ciblage Live Coverage](../../CAMPAGNE.fr.md#cibler-un-trou).
 
 ### Watch de désynchronisation Game Boy
 
@@ -1180,7 +1180,7 @@ capture DSY2 locale couvre les 43 725 trames côté m0boy.
 
 - Live Coverage rejoue un snapshot TAS sur seize sans aucune touche pour laisser expirer les minuteurs, à raison d’un essai simultané et avec cinq minutes émulées de stagnation. Ces essais et les réserves conditionnelles ont leurs propres compteurs. Le ciblage privilégie les accès qui encadrent le trou dans la même banque GB. Les nouveaux index permettent à `--snap-target` d'afficher l'adresse et le site ROM des lectures voisines.
 
-- Sur Super Mario Land v1.0 DMG (TAS 2091M), le run atteint 92,5 % hors suspects, soit 60 643 octets connus. Deux des neuf essais sans touches apportent 32 octets inédits à eux deux. Le détail figure dans [le suivi Live Coverage](../../CAMPAGNE.fr.md#bilan-du-run-2091m-avec-rejeux-sans-touches-espacés).
+- Sur Super Mario Land v1.0 DMG (TAS 2091M), le run atteint 92,5 % hors suspects, soit 60 643 octets connus. Deux des neuf essais sans touches apportent 32 octets inédits à eux deux. Le détail figure dans [le suivi Live Coverage](../../CAMPAGNE.fr.md#rejeux-sans-touches).
 
 ## 0.565.0 : films Gambatte à trames de longueur égale
 

@@ -3,7 +3,7 @@
 État au 2026-12-09. Toutes les valeurs sont des **observations de l'outil** (machine concrète, RAM à zéro), jamais des
 mesures de matériel. Le nom d'émulateur est celui de l'API TASVideos (`deepeel tasdb emu`), jamais l'en-tête du film.
 Complète [EMULATEURS.fr.md](EMULATEURS.fr.md) (liste des révisions suivies) et [DESYNC.fr.md](DESYNC.fr.md) (méthode).
-La matrice rejouée avec le critère d'écran, révision par révision, est [COMPATIBILITE-MATRICE.fr.md](COMPATIBILITE-MATRICE.fr.md)
+La matrice rejouée avec le critère d'écran, révision par révision, est [COMPATIBILITE-MATRICE.fr.md](../../docs/COMPATIBILITE-MATRICE.fr.md)
 (générée par `deepeel compat table`).
 
 Légende. **S** = synchro établie sur toute la durée testée ; **P** = partielle (rupture connue) ; **D** = désynchronisé ;

@@ -225,7 +225,7 @@ permet de recomposer une scène avec la palette d’une trame antérieure.
 
 `desync saturn-video` recompose le tampon publié sur toute la largeur,
 mesure l’écart RGB avec et sans chaque groupe de couches, et peut recaler
-les silhouettes sur une référence PPM. Voir [le guide](../../DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence).
+les silhouettes sur une référence PPM. Voir [le guide](SYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence).
 
 ## Saturn — palettes bitmap VDP2
 

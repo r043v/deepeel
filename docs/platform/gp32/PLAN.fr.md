@@ -64,9 +64,9 @@ Un point qui se révèle faux se corrige ici, avec la mesure qui le montre.
 
 - [x] Doubles attentes GP32, cache des écritures, préchargement groupé GBA
   et réduction des passes du PPU logiciel (m0boy `0a3b054`).
-- [ ] Suivre le [plan GBA Vulkan](PLAN-GBA-VULKAN.fr.md) en commençant par
+- [ ] Suivre le [plan GBA Vulkan](../gba/PLAN-GBA-VULKAN.fr.md) en commençant par
   le profil AOT et la séparation des événements LCD du calcul des pixels.
-- [ ] [Réduire le coût ARM restant](PLAN-GBA-VULKAN.fr.md#réduction-restante-hors-vidéo)
+- [ ] [Réduire le coût ARM restant](../gba/PLAN-GBA-VULKAN.fr.md#réduction-restante-hors-vidéo)
   sur les deux plateformes et refaire les mesures du journal.
 
 ## But et mesure
@@ -203,7 +203,7 @@ A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3
 
 ### E. Suite ARM et vidéo GBA
 
-1. [x] [Mesure du PPU et estimation Vulkan HD](GBA-VIDEO.fr.md).
+1. [x] [Mesure du PPU et estimation Vulkan HD](../gba/GBA-VIDEO.fr.md).
    Garder le logiciel comme référence. Le rendu HD reste à prototyper.
 2. [x] Éliminer le redécodage de MRS/MSR, SWI et MCR/MRC, vérifier les deux cibles.
 3. [x] Ventiler les replis restants par PC et par cause avant de les traiter.
