@@ -6964,3 +6964,4 @@ identiques, y compris l'état sérialisé ; la passation reproduit le relevé
 bien à `BC=$0100` mais **ne raccourcit pas le boot** dans notre machine
 (186 trames) : l'interprétation « saute l'animation » est à revoir.
 
+26 décembre 2026 — fenêtre de campagne : une tuile par emplacement de worker, gardée avec sa dernière image (plus de clignotement ni de tuiles qui se resserrent).

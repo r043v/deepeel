@@ -899,42 +899,36 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         read_phase(&tk[i]);
         active += !tk[i].paused;
     }
-    // Keep occupied slots stable and omit unused trailing rows of worker tiles.
-    size_t slots = 0;
+    // One tile per worker slot, kept for the whole campaign: a worker between two tasks, or one whose picture is being
+    // written, keeps its place and its last picture (nothing blinks, no tile moves).
+    static size_t slot_high;
     for (size_t i = 0; i < nt; i++)
-        if (running_task(&tk[i]) && !is_film(&tk[i]) && tk[i].slot >= 0 && (size_t)tk[i].slot >= slots)
-            slots = (size_t)tk[i].slot + 1;
-    for (size_t k = 0; k < (slots + CAMP_QUADRANTS - 1) / CAMP_QUADRANTS && ns < TILES; k++)
-        memset(&tl[ns++], 0, sizeof tl[0]);
-    const size_t nq = ns;
+        if (running_task(&tk[i]) && !is_film(&tk[i]) && tk[i].slot >= 0 && (size_t)tk[i].slot >= slot_high)
+            slot_high = (size_t)tk[i].slot + 1;
+    static LiveFrame by_slot[TILES * CAMP_QUADRANTS], by_film[TILES]; static const Task *film_of[TILES];
+    // the attract and movie tiles come first, the workers' tiles follow
+    for (size_t i = 0; i < nt && ns < TILES; i++)
+        if (running_task(&tk[i]) && is_film(&tk[i])) { memset(&tl[ns], 0, sizeof tl[0]); tl[ns++].film = &tk[i]; }
+    const size_t first = ns, nq = (slot_high + CAMP_QUADRANTS - 1) / CAMP_QUADRANTS;
+    for (size_t k = 0; k < nq && ns < TILES; k++) memset(&tl[ns++], 0, sizeof tl[0]);
     for (size_t i = 0; i < nt; i++) {
-        Task *t = &tk[i]; if (!running_task(t)) continue;
-        if (is_film(t)) { if (ns < TILES) { memset(&tl[ns], 0, sizeof tl[0]); tl[ns++].film = t; } }
-        else if (t->slot >= 0 && (size_t)t->slot < nq * CAMP_QUADRANTS) tl[t->slot / CAMP_QUADRANTS].q[t->slot % CAMP_QUADRANTS] = t;
+        Task *t = &tk[i]; if (!running_task(t) || is_film(t)) continue;
+        if (t->slot >= 0 && first + (size_t)t->slot / CAMP_QUADRANTS < ns) tl[first + (size_t)t->slot / CAMP_QUADRANTS].q[t->slot % CAMP_QUADRANTS] = t;
     }
     for (size_t k = 0; k < ns; k++) for (int j = 0; j < CAMP_QUADRANTS; j++) {
         Task *t = tl[k].film ? (j ? NULL : tl[k].film) : tl[k].q[j];
-        if (!t || !read_tile(t, &lf[k][j])) { free(lf[k][j].px); lf[k][j].px = NULL; continue; }
-        if (!*sw) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
-    }
-    {   // tiles with nothing to show (no worker there, or no frame published yet) are dropped, the others close ranks
-        size_t out = 0;
-        for (size_t k = 0; k < ns; k++) {
-            int any = 0; for (int j = 0; j < CAMP_QUADRANTS; j++) any |= lf[k][j].px != NULL;
-            if (!any) continue;
-            if (out != k) { tl[out] = tl[k]; for (int j = 0; j < CAMP_QUADRANTS; j++) { lf[out][j] = lf[k][j]; lf[k][j].px = NULL; } }
-            out++;
-        }
-        ns = out;
-    }
-    {   // the attract and movie tiles come first, in their order; the workers' tiles follow (stable partition)
-        static Tile tt[TILES]; static LiveFrame lt[TILES][CAMP_QUADRANTS]; size_t o = 0;
-        for (int pass = 0; pass < 2; pass++)
-            for (size_t k = 0; k < ns; k++) if ((tl[k].film != NULL) == (pass == 0)) {
-                tt[o] = tl[k]; for (int j = 0; j < CAMP_QUADRANTS; j++) lt[o][j] = lf[k][j];
-                o++;
+        LiveFrame *kept = NULL;
+        if (tl[k].film) {   // a film's picture follows its task
+            if (!j) {
+                size_t e = TILES;
+                for (size_t v = 0; v < TILES && e == TILES; v++) if (film_of[v] == t) e = v;
+                for (size_t v = 0; v < TILES && e == TILES; v++) if (!film_of[v] || !running_task(film_of[v])) { e = v; film_of[v] = t; free(by_film[v].px); by_film[v] = (LiveFrame){0}; }
+                if (e < TILES) kept = &by_film[e];
             }
-        for (size_t k = 0; k < ns; k++) { tl[k] = tt[k]; for (int j = 0; j < CAMP_QUADRANTS; j++) lf[k][j] = lt[k][j]; }
+        } else if ((k - first) * CAMP_QUADRANTS + (size_t)j < TILES * CAMP_QUADRANTS) kept = &by_slot[(k - first) * CAMP_QUADRANTS + (size_t)j];
+        if (t && kept) read_tile(t, kept);   // a failed read leaves the last picture
+        lf[k][j] = kept ? *kept : (LiveFrame){0};   // borrowed: the pixels belong to by_slot / by_film
+        if (!*sw && lf[k][j].px) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
     }
     // The column count follows a held tile count: it grows at once, shrinks only after the lower count has lasted, so
     // tiles that blink out for a moment (a worker between two frames) no longer flip the layout between 3 and 4 columns.
@@ -1014,8 +1008,9 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         }
         int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th;
         for (int j = 0; j < CAMP_QUADRANTS; j++) {
-            Task *t = g->q[j]; if (!t) continue;
+            Task *t = g->q[j];
             if (f[j].px) dp_canvas_tile(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, f[j].px, (int)f[j].w, (int)f[j].h);
+            if (!t) continue;
             char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
             const unsigned fps = f[j].px ? live_fps(t, f[j].frame) : 0u;
