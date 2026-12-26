@@ -401,7 +401,11 @@ puis **39,2 % sans changement jusqu'à 60 min** (code 0,4 %, données 38,7 %). S
 régime (dont 70 Mio de fichiers) et monte vers 750 Mio en écrivant son bilan ; ce pic était réservé pour chaque worker.
 L'estimation porte désormais sur la mémoire **moyenne** des derniers workers : sur 6 minutes, aucune attente (contre 16
 lignes sur 29) et jusqu'à 7 workers. Limiter l'estimation aux huit derniers pics, essayé d'abord, ne changeait rien
-(seconde heure : 39,0 %). Une heure avec la moyenne reste à mesurer.
+(seconde heure : 39,0 %).
+
+Heure avec la moyenne : 38,9 % de 20 à 30 min, puis **42,9 %** à partir de 40 min (données 42,5 %, code 0,3 %). Des
+attentes de mémoire reviennent tout de même (85 lignes sur 229). Un seul essai par réglage : la part du hasard des
+tirages dans ce palier supplémentaire n'est pas connue.
 
 ## Performances de l'éclaireur : instructions par instruction SH-2
 
