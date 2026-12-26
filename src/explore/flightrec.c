@@ -18,7 +18,7 @@ extern int dp_fb_ref_active(int i) __attribute__((weak));
 extern const char *dp_fb_ref_name(int i) __attribute__((weak));
 extern int dp_fb_ref_read(int i, uint32_t *out, int *w, int *h, uint32_t *vframe, uint32_t *total, int *done) __attribute__((weak));
 extern void dp_fb_set_diff(int i, uint32_t vframe, double diff_pct, int diverged) __attribute__((weak));
-extern int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame) __attribute__((weak));
+extern int dp_dsy_capture(DpDsyWriter *w, DpMachine *m, uint32_t frame);   // strong: a weak one does not pull it out of the archive
 
 static atomic_int g_dump_req;
 static char g_dump_why[96] = "manual-hotkey";
