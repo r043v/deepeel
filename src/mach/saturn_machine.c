@@ -60,7 +60,7 @@ typedef struct {
 #endif
     uint64_t streams_read;
     FILE *code_rows;       // DEEPEEL_SAT_CODE_DIR: the instructions this worker executed, for the recompiler
-    uint16_t *code_seen;   // the opcode last written for each halfword of work RAM
+    uint8_t *code_seen;    // the (address, opcode) pairs already written, hashed
     uint8_t stream_seen[1u << 16];   // one bit per 2 KiB sector of a disc (512 Ki sectors: 1 GiB)
     uint64_t source_hash;
     uint32_t source[RAM_SIZE + 0x80000];   // WRAM and VDP1 command/texture RAM
@@ -389,8 +389,11 @@ static void code_row(DpSaturn *s, uint32_t pc)
     if (at < 0 || (at & 1)) return;
     const uint8_t *b = s->runtime.state.wram + at;
     const uint16_t op = (uint16_t)(b[0] << 8 | b[1]);
-    if (s->code_seen[at >> 1] == op) return;
-    s->code_seen[at >> 1] = op;
+    // once for each (address, opcode): code that rewrites itself back and forth is written twice, not at every turn
+    const uint32_t key = (((uint32_t)at >> 1) * 0x9e3779b1u) ^ ((uint32_t)op * 0x85ebca6bu);
+    const uint32_t bit = key >> 8;
+    if (s->code_seen[bit >> 3] & 1u << (bit & 7u)) return;
+    s->code_seen[bit >> 3] |= (uint8_t)(1u << (bit & 7u));
     const size_t left = 2 * SATURN_WRAM_SIZE - (size_t)at;
     fprintf(s->code_rows, "00000001%08" PRIx32, p);
     for (unsigned i = 0; i < 16; i++) fprintf(s->code_rows, "%02x", i < left ? b[i] : 0);
@@ -403,7 +406,7 @@ static void code_rows_open(DpSaturn *s)
     if (!dir) return;
     char path[1400];
     snprintf(path, sizeof path, "%s/code-%ld-%llx.partial.cov", dir, (long)getpid(), (unsigned long long)(uintptr_t)s);
-    s->code_seen = calloc(SATURN_WRAM_SIZE, sizeof *s->code_seen);   // one per halfword of both work RAMs
+    s->code_seen = calloc(1u << 21, 1);   // a bit for each of 2^24 hashes of (address, opcode)
     if (!s->code_seen || !(s->code_rows = fopen(path, "w"))) return;
     setvbuf(s->code_rows, NULL, _IOLBF, 0);   // a worker may be stopped at any time
     fputs("saturn-code-v1\n", s->code_rows);

@@ -216,11 +216,16 @@ rien. Essai sur Burning Rangers : les sessions aléatoires atteignent le jeu.
 
 ## Le code exécuté par les workers part au natif (26 décembre 2026)
 
-Dans une campagne, chaque worker Saturn écrit `scout-profile/code-<pid>-…​.partial.cov` : une ligne `saturn-code-v1`
+Dans une campagne, chaque worker Saturn écrit `<sortie>/code-<pid>-….partial.cov` : une ligne `saturn-code-v1`
 (`hits pc bytes(16)`) à la première exécution de chaque instruction en WRAM, et à nouveau si un overlay y met autre
-chose. La construction du natif lit ces fichiers avec les autres relevés. Burning Rangers, trois minutes d'un worker
+chose (une fois par couple adresse/opcode). La construction du natif lit ces fichiers avec les autres relevés. Burning Rangers, trois minutes d'un worker
 aléatoire : 26 623 instructions recompilées depuis ces lignes, 217 418 dans le code de portage contre 213 769 sans
 elles (observation de l'outil).
+
+## Mémoire d'une session d'observation
+
+L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En
+session observée il est vidé à 4 millions de clés : l'attract de Burning Rangers reste vers 350 Mio sur cinq minutes.
 
 ## Vitesse d'un worker : compiler en PGO (26 décembre 2026)
 

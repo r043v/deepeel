@@ -827,6 +827,9 @@ void run_path(Worker *w, Pending *p) {
                            (cur_forced ? 0xd1b54a32d192ed03ull : 0) ^
                            (attract || play ? keyhash(p->input) : 0)) | 1ull;   // a session goes on past what forks covered: only its own repeat ends it
             pthread_mutex_lock(&sh->mu);
+            // An observed session prunes nothing but its own endless repeat, which comes back soon: a long attract of a
+            // big machine would otherwise add a key every 64 visits for ever (1 GiB of them in seven minutes on Saturn).
+            if (cfg->observe && (attract || play) && sh->exactn >= (1u << 22)) { memset(sh->exactset, 0, sh->exactcap * sizeof *sh->exactset); sh->exactn = 0; }
             int fresh = keyset_insert(&sh->exactset, &sh->exactcap, &sh->exactn, ek);
             pthread_mutex_unlock(&sh->mu);
             if (!fresh) { loc->state_repeats++; break; }
