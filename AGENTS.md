@@ -57,6 +57,12 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   implémenté » n'est pas « impossible ». Une limite n'est déclarée que si elle est
   réellement technique, et elle est justifiée dans la doc.
 
+## Recompilation
+
+- Toute recompilation suit les deux modèles : `docs/RECOMPILATION-MODELE-SATURN.fr.md` (machine fidèle, conservée
+  derrière une option et utilisée comme oracle) et `docs/RECOMPILATION-PORTAGE.fr.md` (vrai portage natif, la cible).
+  Cela vaut pour toutes les plateformes, Saturn d'abord, puis GBA et GP32.
+
 ## GP32 — ARMv4T
 
 - Réécrire le CPU depuis zéro et supprimer entièrement l’ancien interpréteur,
