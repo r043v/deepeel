@@ -8,6 +8,15 @@ puis le [bilan des séquences natives](ARMv4T.fr.md#jalon-53-en-cours--séquence
 de travail** ; le journal garde les preuves. L'agent qui avance coche ici et consigne là-bas.
 Un point qui se révèle faux se corrige ici, avec la mesure qui le montre.
 
+## Reprise vidéo et performances ARM — 26 décembre 2026
+
+- [x] Doubles attentes GP32, cache des écritures, préchargement groupé GBA
+  et réduction des passes du PPU logiciel (m0boy `0a3b054`).
+- [ ] Suivre le [plan GBA Vulkan](PLAN-GBA-VULKAN.fr.md) en commençant par
+  le profil AOT et la séparation des événements LCD du calcul des pixels.
+- [ ] [Réduire le coût ARM restant](PLAN-GBA-VULKAN.fr.md#réduction-restante-hors-vidéo)
+  sur les deux plateformes et refaire les mesures du journal.
+
 ## But et mesure
 
 Une vraie recompilation : le binaire exécute du C issu du programme, sans décoder ni appeler

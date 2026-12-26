@@ -1,5 +1,9 @@
 # GBA — coût du rendu et piste Vulkan HD
 
+Le [plan de mise en œuvre Vulkan](PLAN-GBA-VULKAN.fr.md) fixe désormais
+la priorité au rendu natif exact à 1× et au coût CPU des parcours AOT.
+Les mesures et estimations historiques ci-dessous précèdent ce travail.
+
 ## Mesure du 26 décembre 2026
 
 Le PPU logiciel de m0boy compose 160 lignes de 240 pixels. Sur le Ryzen 7 PRO
