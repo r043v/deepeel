@@ -101,6 +101,28 @@ L'audit du même jour ([AUDIT-RECOMPILATION.fr.md](AUDIT-RECOMPILATION.fr.md)) c
 retours de boucle vaut environ 0,3 à 0,6 instruction et la mémoire dans l'ordre du PC moins de 0,5. Les gains principaux sont
 ailleurs : bus des périphériques, attente de l'esclave, lectures de registres, aides mémoire, aiguillage.
 
+## Portage natif total : objectif et synchronisation (demande du 26 décembre 2026)
+
+Demande : une recompilation native totale, comme si l'auteur avait porté ses sources ; synchronisation à la trame ou à la
+ligne, selon le matériel d'origine (timer, IRQ, évènement) ; DMA et autres périphériques gérés nativement.
+
+**Aujourd'hui** (`saturn_port_core.h`) : le code généré consomme un budget de cycles, vérifié aux têtes de boucle. Le
+budget va jusqu'au prochain évènement (fin de ligne au plus, timer, CD, SMPC). Un accès à un périphérique remet d'abord
+les périphériques à l'heure. Les deux SH-2 alternent tous les 256 cycles quand ils travaillent tous deux. Les IRQ sont
+prises entre deux régions. Les boucles d'attente reconnues sautent à l'évènement. DMA, VDP1 et VDP2 sont déjà exécutés
+par le runtime et le GPU.
+
+**Cible « portage »**, à côté du mode fidèle :
+1. une fonction C par fonction du jeu, registres en variables locales, appels directs ;
+2. plus de comptage de cycles dans le code : le temps n'avance qu'aux attentes (VBlank, HBlank, fin de DMA, drapeau de
+   l'autre SH-2) et aux accès aux registres qui en dépendent ;
+3. adresses de registres connues à la traduction remplacées par un appel natif direct (DMA = copie immédiate et IRQ de fin
+   à la trame ou à la ligne) ;
+4. IRQ délivrées aux retours de boucle et aux attentes ; granularité ligne seulement si le jeu emploie le HBlank.
+
+Ce qui reste nécessaire : gardes sur le code chargé ou modifié en RAM, aiguilleur pour les sauts indirects non résolus,
+synchronisation des deux SH-2 à leurs drapeaux, et la couverture pour le code jamais vu.
+
 ## Journal
 
 ### Intégrations des agents (26 décembre 2026)
