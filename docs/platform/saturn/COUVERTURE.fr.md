@@ -305,6 +305,10 @@ Elles étaient toutes noires : `send_screen` prenait le 0 de succès de `saturn_
 les images à affichage coupé (−1). Corrigé (m0boy) ; sur Burning Rangers, 20 images non noires sur 31 en 50 s. La
 comparaison des rayures avec le vrai BIOS reste à faire.
 
+Depuis, deepeel donne au vrai BIOS le contenu minimal des réglages sauvegardés : heure réglée et langue (anglais ;
+`DEEPEEL_SAT_LANGUAGE=0…5` pour anglais, allemand, français, espagnol, italien, japonais). Burning Rangers enchaîne
+alors sans menu (logo Sonic Team à la trame 1056).
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En

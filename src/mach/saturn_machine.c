@@ -2185,6 +2185,11 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
     s->runtime.bios = bios;
     s->runtime.bios_size = size;
     if (!saturn_boot(&s->runtime, image)) { free(s); return NULL; }
+    if (bios) {   // the console's battery-backed settings: a set clock and a language, or the BIOS waits at its menu
+        const char *language = getenv("DEEPEEL_SAT_LANGUAGE");   // 0 English, 1 Deutsch, 2 français, 3 español, 4 italiano, 5 日本語
+        s->runtime.state.smpc_time_set = 1;
+        s->runtime.state.smem[3] = (uint8_t)((s->runtime.state.smem[3] & 0xf0) | (language ? atoi(language) & 0x0f : 0));
+    }
     if (profile) {
         if (!saturn_hle_boot_mode(&s->runtime, image, profile,
                                   g_hle_boot_full ? SATURN_HLE_BOOT_FULL : SATURN_HLE_BOOT_DIRECT)) { free(s); return NULL; }
