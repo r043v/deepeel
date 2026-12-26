@@ -97,6 +97,10 @@ Rangers, observation de l'outil, antérieure aux raccourcis qui ont retiré 16 %
 donc autour du code : périphériques, accès mémoire et aiguillage. C'est là que doit porter l'effort si la priorité est le
 binaire final plutôt que la couverture.
 
+L'audit du même jour ([AUDIT-RECOMPILATION.fr.md](AUDIT-RECOMPILATION.fr.md)) corrige ces priorités : compter le temps aux
+retours de boucle vaut environ 0,3 à 0,6 instruction et la mémoire dans l'ordre du PC moins de 0,5. Les gains principaux sont
+ailleurs : bus des périphériques, attente de l'esclave, lectures de registres, aides mémoire, aiguillage.
+
 ## Journal
 
 ### Désentrelacement et export de textures (26 décembre 2026)
