@@ -1356,3 +1356,46 @@ qui manquaient à ce profil initial. La fusion des deux cartes autonomes,
 du profil initial et des manques donne 1 842 entrées ARM et 184 921 Thumb.
 Le rejeu de cette fusion et les contrôles longs sans BIOS restent à vérifier.
 La trace initiale avec BIOS concorde intégralement avec le témoin interprété, ainsi que les empreintes finales d’état, d’image et de son.
+
+## Jalon 51 — natif temporaire GBA
+
+Le 26 décembre 2026, sous Linux, `gba explore` démarre un compilateur en
+arrière-plan par source partagée entre clones. À la 64e visite du même
+triplet (PC, mode, mot), il retient les opérations que `LocalAlu` de
+m0boy sait émettre sans cycle interne supplémentaire. Ce seuil expérimental
+écarte les instructions de démarrage peu répétées. Les demandes sont groupées
+pendant 2 ms, par lots de 128 au plus. La table de 16 384 entrées sonde
+huit cases et signale sa saturation. Le compilateur C et les en-têtes
+ARMv4T doivent rester accessibles aux chemins de construction. Un échec est
+signalé et laisse les instructions manquantes au cœur commun.
+`DP_GBA_NO_NATIVE=1` rétablit le chemin témoin.
+
+Chaque fonction publiée atomiquement reste chargée jusqu’à la fermeture du
+dernier clone. Les fichiers temporaires sont retirés après chargement.
+Le bus traite les IRQ avant la lecture et avance pendant celle-ci. Le mot
+est vérifié après cette avance pour tenir compte du DMA. Un échec de
+recherche passe à `gba_fetched` au même PC sans repayer la lecture. Les
+conditions, copies, événements, budgets et fourches restent sous le contrôle
+du noyau. Aucun pointeur de module dans les états. Une reprise recompile
+selon les mots rencontrés. Les deux machines écrivent déjà les pages
+dans leurs fichiers d’état via `state_write`. L’option `--snap-first`
+décrite dans la note Windows est absente de cet arbre.
+
+`ctest --test-dir build -R gba_live_native -V` compare les cartes et les
+profils RAM, avec un travailleur puis deux (attract et jeu). La fixture
+multiboot alterne ARM et Thumb et remplace ADD #1 par ADD #2 à la même
+adresse après 131 072 tours. Deux modules sont chargés. Un film synthétique
+permet de comparer les 16 registres et le CPSR aux trames 40, 80 et 120,
+puis de repartir de la trame 40 avec un magasin de pages neuf.
+
+Sur trois paires de parcours HLE de 120 trames à un travailleur, temps
+écoulé médian de 2,158 s pour le témoin et 1,464 s compilation comprise
+pour le natif. Ce dernier parcours médian compte 1 469 555 pas natifs et
+2 266 414 replis. Le temps CPU utilisateur médian monte de 1,181 à 1,272 s.
+La dispersion et la charge concurrente empêchent de conclure à un gain
+général. Il reste à amortir la recherche par instruction et à élargir le
+sous-ensemble compilé. Aucun changement de l’émetteur externe.
+
+Contrôle secondaire du jalon 50 dans `/tmp/j50` — `ref` et `tr` identiques
+sur 286 444 lignes, bilans et empreintes concordants. Les fichiers `final`
+et `no` sont incomplets et `finalhle` absent au relevé.

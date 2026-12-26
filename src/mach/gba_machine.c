@@ -19,6 +19,7 @@
 #include "../platform/gba/gba_platform.h"
 #include "../platform/gp32/pages.h"
 #include "gba_core.h"
+#include "gba_native.h"
 
 #define PAGE DP_GP32_PAGE
 #define MEM_OFF offsetof(GbaBus, ewram)
@@ -42,6 +43,7 @@ _Static_assert(offsetof(GbaBus, iwram) == offsetof(GbaBus, ewram) + 0x40000, "IW
 // shared by every instance
 typedef struct {
     int refs;
+    GbaNative *native;
     DpPageStore *pages;
     uint8_t *image; size_t image_size, rom_size;   // cartridge or multiboot image, then BIOS
     const uint8_t *bios;                  // NULL: HLE
@@ -54,6 +56,7 @@ typedef struct {
 
 typedef struct {
     GbaSource *src;
+    uint64_t native_steps, fallback;
     GbaBus *bus;
     uint32_t from[FROM_PAGES * PAGE / 4]; // by block of RAM: cartridge offset minus RAM offset, plus one; 0: unknown
     uint32_t cur_id[NPAGES];
@@ -380,12 +383,47 @@ static void note_ram_code(Gba *g, DpMachine *m) {
 }
 
 // One instruction, plus the sleep and the BIOS services in C it leads to.
+#ifdef DP_GBA_NATIVE
+static int native_step(Gba *g) {
+    GbaBus *b = g->bus;
+    uint32_t pc = b->cpu.r[15];
+    unsigned size = b->cpu.cpsr & A4_T ? 2 : 4;
+    if (b->halted || (pc & (size - 1))) return 0;
+    const uint8_t *p;
+    if (pc >> 24 == 2) p = b->ewram + (pc & 0x3ffff);
+    else if (pc >> 24 == 3) p = b->iwram + (pc & 0x7fff);
+    else if (gba_in_cart(pc) && (pc & 0x1ffffff) + size <= b->rom_size)
+        p = b->rom + (pc & 0x1ffffff);
+    else return 0;
+    if (gba_irq_line(b) && !(b->cpu.cpsr & A4_I)) return 0;
+    // DMA can change the instruction during fetch. Read the word afterwards,
+    // and finish misses with the runtime's already-fetched entry point.
+    gba_fetch(b, pc, size);
+    GbaOp fn = gba_native_lookup(g->src->native, pc | (size == 2), gba_load(p, size));
+    if (fn) {
+        fn(&b->cpu);
+        ++b->steps;
+        ++g->native_steps;
+    } else {
+        gba_fetched(b, pc, size);
+        ++g->fallback;
+    }
+    return 1;
+}
+#endif
+
 static int step_one(Gba *g, DpMachine *m) {
     GbaBus *b = g->bus;
     const unsigned lost = b->hle_lost;
     if (g->obs) note_ram_code(g, m);
     for (unsigned n = 0; n < 200000u; n++) {
-        gba_step(b);
+#ifdef DP_GBA_NATIVE
+        if (!g->src->native || !native_step(g))
+#endif
+        {
+            gba_step(b);
+            ++g->fallback;
+        }
         gba_frame_end(b);
         if (b->audio.count > GBA_AUDIO_FRAMES / 2) drain(g);
         if (b->hle_missing & ~g->src->hle_missing) __atomic_fetch_or(&g->src->hle_missing, b->hle_missing, __ATOMIC_RELAXED);
@@ -569,12 +607,18 @@ const DpPlatform *dp_machine_gba_platform(void) { return dp_platform_gba(); }
 
 static void source_release(GbaSource *s) {
     if (!s || __atomic_sub_fetch(&s->refs, 1, __ATOMIC_ACQ_REL)) return;
+#ifdef DP_GBA_NATIVE
+    gba_native_close(s->native);
+#endif
     if (s->pages) dp_pages_close(s->pages);
     free(s->image); gba_code_free(s->code); free(s);
 }
 
 static void gba_close(DpMachine *m) {
     Gba *g = m->impl;
+    if (g->src->native && (g->native_steps || g->fallback))
+        fprintf(stderr, "gba native: steps=%llu fallback=%llu\n",
+                (unsigned long long)g->native_steps, (unsigned long long)g->fallback);
     source_release(g->src);
     free(g->bus); free(g->audio); free(g);
     free(m);
@@ -680,6 +724,9 @@ DpMachine *dp_machine_gba(const DpGbaOptions *o) {
     s->pages = dp_pages_open(pages);
     if (s->pages) m = instance(s);
     if (m) m->clone = gba_clone;
+#ifdef DP_GBA_NATIVE
+    if (m && !getenv("DP_GBA_NO_NATIVE")) s->native = gba_native_open();
+#endif
 done:
     source_release(s);   // the instance holds the reference now
     return m;

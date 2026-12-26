@@ -2,6 +2,11 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## GBA — natif temporaire (26 décembre 2026)
+
+Sous Linux, `gba explore` journalise sur stderr les modules temporaires,
+les pas natifs et les replis par machine. Voir le [jalon 51](platform/gp32/ARMv4T.fr.md#jalon-51--natif-temporaire-gba).
+
 ## desync dans l'arbre de deepeel (24 décembre 2026)
 
 - libdsy4, libdesync et l'outil autonome sont dans `desync/`, avec leur historique (`git subtree`) : cloner deepeel suffit

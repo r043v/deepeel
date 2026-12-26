@@ -158,10 +158,21 @@ du projet final et les mesures de rejeu hors ligne ne remplissent pas cette
 obligation. La GBA doit à terme fonctionner sans fichier BIOS. Avancer en HLE
 par défaut et garder le BIOS local comme témoin facultatif.
 
-État à la pause après [le jalon 50](ARMv4T.fr.md#jalon-50--mise-en-veille-sans-bios-et-carte-de-démarrage-gba).
-Le basculement automatique reste à développer. Le seuil chiffré et le mode de
-chargement ne sont pas imposés. Première expérience proposée sur GBA HLE,
-puis GP32 et les autres plateformes applicables.
+**Jalon 51 — première intégration GBA HLE sous Linux.** Voir les
+[mesures et limites](ARMv4T.fr.md#jalon-51--natif-temporaire-gba).
+Le basculement automatique fonctionne par instruction. La prochaine étape
+est de réduire le coût des recherches et des replis, puis de mesurer sur
+des boucles plus variées avant le port GP32.
+
+- [x] Collecte commune aux clones, émission asynchrone des opérations ALU
+  ARM et Thumb admissibles, publication et enrichissement en cours de parcours.
+- [x] Comparaison sur fixture avec réécriture en RAM, deux travailleurs et
+  reprise dans un autre processus.
+- [ ] Étendre aux branches et aux accès mémoire avec les cycles et les
+  observateurs du runtime. Mesurer aussi les campagnes avec fourches et IRQ.
+- [ ] Porter sur GP32 puis sur les autres plateformes applicables.
+
+### Cahier des charges du jalon 50
 
 1. Suivre le chemin de `deepeel gba explore` dans `src/deepeel.c`,
    `src/mach/gba_machine.c` (`step_one`, observateurs, clones) et le noyau

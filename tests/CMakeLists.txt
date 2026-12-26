@@ -121,6 +121,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_bios.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_branch.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_multiboot.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_native.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
   ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb
@@ -1014,3 +1015,8 @@ add_executable(test_neogeo_tables test_neogeo_tables.c)
 target_link_libraries(test_neogeo_tables PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
 add_test(NAME neogeo_tables COMMAND test_neogeo_tables)
 add_test(NAME typemap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/typemap.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_test(NAME gba_live_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_native.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+  set_tests_properties(gba_live_native PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+endif()
