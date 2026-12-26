@@ -349,7 +349,7 @@ qui fournissent les hooks requis.
   - GB `dp_static_closure` `src/explore/closure.c:79-221` ;
   - z80 à **vues de banques et de slots** `src/platform/sega/closure.c` (583 lignes ;
     `view_hash` :45, `capture` :104, `address_effect` :223).
-- 0.443.0, **preuve statique de fin d'exploration** (générique, `docs/GB.fr.md`) :
+- 0.443.0, **preuve statique de fin d'exploration** (générique, `docs/platform/gbc/COUVERTURE.fr.md`) :
   depuis les transferts directs exécutés, à travers les octets forcés ; absolus
   suivis en GB et ROM linéaire, relatifs seuls ailleurs (la fenêtre d'exécution
   des pages n'est pas persistée : travail restant, pas une limite technique) ;
@@ -630,254 +630,11 @@ une contribution :
 - **Banque** : timeline de mapping.
 Sinon elle est listée comme limite.
 
-### 3.0 État mesuré du support matériel (0.251.16)
-
-Pourcentage des surfaces §3.1-3.6 : « plein » = modélisé **et** alimentant la
-couverture (copie/type/sonde/banque) ; « ◐ » = observé/typé sans émulation ;
-« ✗ » = absent ou refusé (limite documentée). Le % pondéré crédite les ◐ à
-moitié — c'est la part du matériel qui participe déjà à la portée de
-couverture.
-
-| Système | Surfaces | Plein | ◐ | ✗ | % plein | % pondéré | Manques qui bornent la portée |
-|---|---|---|---|---|---|---|---|
-| GB | 13 | 6 | 5 | 2 | 46 % | 69 % | RTC, CGB (VBK/SVBK/palettes), SGB rendu, APU typé seulement |
-| SMS/GG/SG | 7 | 5 | 1 | 1 | 71 % | 86 % | YM2413 non émulé ; protocole phaser/paddle/3D non émulé (lignes TH/région sondées, 0.251.19) |
-| MSX1 | 6 | 2 | 2 | 2 | 33 % | 58 % | BIOS simulé ; SCC non typé ; V9938/FM-PAC absents |
-| NES | 8 | 6 | 1 | 1 | 75 % | 81 % | CHR-ROM non indexée ; illégaux NOP |
-| PCE | 6 | 2 | 1 | 3 | 33 % | 58 % | ADPCM/CD-ROM², SF2/SuperGrafx, multitap absents |
-| MD | 6 | 2 | 2 | 2 | 33 % | 58 % | Z80 son ◐ (copie driver typée 0.251.19, fourches = backport m0boy) ; SRAM/SVP/32X absents ; pad catalogue opt-in (0.251.17 : YM2612 typé par registre, pad 14 motifs par défaut) |
-| NGP/NGPC | 11 | 8 | 2 | 1 | 73 % | 82 % | port de communication absent ; RTC lue statique (sonde de valeur à porter, §3.9) |
-
-Priorité de portée (ordre de travail) : MD (Z80 son exploré : fourches, copie
-du driver) → SMS/GG entrées non couvertes (phaser/paddle/3D) → NES CHR/DMC →
-PCE entrées (multitap). SNES, Lynx, Vectrex, PICO-8 : hors matrice (aucune
-exploration, aucun banc), 0 %.
-
-### 3.0 bis Couverture réelle mesurée sur les suites de tests (0.251.16)
-
-`known_pct` du rapport (octets connus = code + data + padding inféré), sweep
-30 s/ROM sur les suites de tests matériel hors dépôt. La médiane est élevée
-partout ; le **plancher** est le signal utile (verrous harnais de test).
-
-| Système | Suite | n | médiane | min | max |
-|---|---|---|---|---|---|
-| GB | gbc-hw-tests (AntonioND) | 84/180 | 100,00 % | 98,26 % (hdma_halt) | 100 % |
-| NES | nesdev Emulator_tests (christopherpow) | 247/263 | 100,00 % | 16,38 % (nestest : le harnais du test est le seul chemin) | 100 % |
-| PCE | CPU_Test + PCEngine_TestRoms | 6/6 | 100,00 % | 88,92 % (CPU_Test_10) | 100 % |
-| SMS | smspower TestSuite/VDPTest/memtest | 4/4 | 88,57 % | 65,26 % (TestSuite) | 99,95 % |
-| MD | md_test (gendev t=2565) | sweep en cours | — | — | — |
-
-À refaire à chaque vague : tableau régénéré par sweep, planchers analysés
-un à un (cause harnais vs cause moteur).
-
-### 3.1 Game Boy
-
-| Surface | État | Contribution exigée |
-|---|---|---|
-| SM83, IRQ ×5, RST ×8 | ✅ | — |
-| PPU (LY, STAT, LYC, SCX…) | réel m0boy ; **sondes de valeur** 0.249.48 sur lectures LY/STAT/DIV/TIMA/SC/SB (§3.9) | ✅ |
-| OAM DMA `$FF46` | ✅ ROM | **Copie** depuis la WRAM avec provenance (chaîne ROM→WRAM→OAM) |
-| APU NR10-NR52, wave RAM `$FF30-3F` | observé seulement | **Type** music (registres) / samples (wave RAM) |
-| Timer DIV/TIMA/TMA/TAC | réel, IRQ fourchée | **Sonde** DIV/TIMA (graines RNG) |
-| Série SB/SC | transfert sans partenaire | **Sonde** sur l'octet reçu (partenaire de lien), IRQ série |
-| Joypad P1 | ✅ IRQ + P1 | — |
-| MBC0/1/2/3/5 | ✅ | **Banque** |
-| RTC MBC3 | **non simulé** (`gbl_core.c` : « no RTC on this target ») | **Sonde** des registres RTC |
-| MBC6/7, MMM01, HuC1/3, TAMA5, caméra | **refusés** | Machine ou libretro (§8) |
-| CGB : VBK, SVBK, HDMA1-5, palettes BCPS/OCPS, KEY1 | registres listés, **non émulés** (le runtime est DMG) ; HDMA copie modélisée, drapeau `modelled` retiré en J0 | **Copie** HDMA (✅), Banque VBK/SVBK (limite documentée), **Type** palette |
-| SGB (commandes par P1) | ◐ 0.158 : paquets décodés depuis les écritures `$FF00` (compte par commande, rapport) ; rien n'est rendu, bordures/palettes non typées | **Type** des paquets SGB (bordures, palettes) |
-| Boot ROM | absente (registres au reset DMG) | limite documentée |
-
-### 3.2 SMS / Game Gear / SG-1000
-
-| Surface | État | Exigé |
-|---|---|---|
-| Z80, VDP (TMS9918 / mode 4), PSG SN76489 | ✅ | **Type** : port VDP → tiles/tilemap/palette selon l'adresse VRAM/CRAM ; PSG → music |
-| `$3E` contrôle mémoire, mappers sega/codemasters/korean150 | ✅ | — |
-| Pause NMI | ✅ | — |
-| V/H-counter `$7E/$7F`, statut VDP `$BF` | **sondes de valeur** 0.251.11 (§3.9) : fourche par valeur plausible, garde « jamais sur IRQ en attente », `--no-event-probes` | ✅ |
-| YM2413 FM (SMS japonaise) | ◐ 0.156 : écritures `$F0/$F1` observées et typées « music » dans le rapport (la puce n'est pas émulée) | Obs. + **Type** music |
-| Phaser, paddle, lunettes 3D, port de lien GG | ◐ 0.251.19 : les sondes d'événement couvrent **les lignes que les sondes d'entrée ne modélisent pas** — TH A/B sur `$DD` (les détections phaser/paddle/3D bifurquent) et bits région/écran de `$00` GG (0x00/0x40) ; les touches pad, Pause et Start restent aux sondes d'entrée (pas de double emploi), et `input_masks 0` désactive aussi ces sondes-là. Le protocole réel (position phaser/paddle, obturateur 3D) reste non émulé (TH modélisé côté pont `backend_gg.c`) | **Sonde** ✅ ; émulation : libretro/limite |
-| Fidélité TAS vs référence (GPGX) | 0.251.22 : les films BizHawk SMS rejoués en entier sur le banc GG/SMS — **Sonic SMS 5129S/6255S** : RAM de gameplay `$C000-$CFFF` identique sur 99,95 % des trames, le film va jusqu'au bout ; **Alex Kidd (5136S/3154M)** : film complet, divergence de gameplay par plages dès la trame 68 (signature front de bouton ±1 trame, harnais réparé : débordement `dut_row` 192 lignes, écrans 160×192, identité MD5 des en-têtes SMSHawk) — chasse ouverte (détails `docs/Z80.fr.md`) | Sonic convergé ; Alex Kidd : à démêler |
-
-### 3.3 MSX1
-
-| Surface | État | Exigé |
-|---|---|---|
-| Slots, PPI, AY, VDP TMS, 5 mappers | ✅ | — |
-| BIOS | simulé par traps | BIOS réel optionnel (libretro ou ROM fournie hors dépôt) |
-| Matrice clavier (PPI port B) | ✅ sonde de valeur 0.251.14 (§3.9) : une lecture `$A9` d'une ligne non modélisée par les sondes d'entrée (toute ligne sauf RETURN 7 et pad 8) fourche par touche unique active-basse, cap 2/site, coupures comptées, garde IRQ | — |
-| SCC (ondes) | listé comme mapper | **Type** samples (RAM d'onde SCC) |
-| V9938 (MSX2), FM-PAC, disque, cassette | absents ; limites déclarées dans le rapport (0.157) | limites ou libretro |
-
-### 3.4 NES
-
-| Surface | État | Exigé |
-|---|---|---|
-| 6502, PPU événementiel, APU, OAM DMA, NMI/IRQ | ✅ | — |
-| Mappers | ✅ NROM/UxROM natifs (runtime), MMC1, CNROM, MMC3, AxROM, MMC5 (sous-ensemble), 66, 94 pontés par fenêtres composées (`nesmach.c`) | ✅ 0.342.0 IRQ scanline MMC3 modélisée (compteur par ligne visible, loquet `$C000/$C001`, porte `$E000/$E001`) et **fourchée** par le noyau (`irq_alt`, test `nes_mmc3`) ; l'IRQ de trame APU reste non levée par le runtime |
-| CHR-ROM | **non suivie** (seul le PRG est indexé) | Index ROM étendu au CHR, **Type** tiles par les fetchs PPU |
-| DMC DMA | ✅ (J9) : `$4012/$4013` suivis, lectures DMC typées **samples** (`test_dmc`) | **Copie** + **Type** samples |
-| `$4016/$4017` | ✅ sondes manette (strobe-site : boutons uniques, accords, catalogue `--pad-full`) ; les lectures ≥ 9 renvoient 1 (signature NESdev, m0boy) | — |
-| `$2002` (vblank, sprite 0) | ✅ sonde de valeur 0.251.16 (§3.9) : première lecture LDA/BIT abs d'un site fourche par octet de statut plausible, garde NMI de principe, opt-out `--no-event-probes` | — |
-| Opcodes illégaux | NOP | à émuler ou comptés |
-
-### 3.5 PC Engine
-
-| Surface | État | Exigé |
-|---|---|---|
-| HuC6280, VDC, PSG, MPR, timer, IRQ VDC, pad `$1000` | ✅ | — |
-| VCE (palette) | copies ROM→VCE typées palette (0.56) ; classe PNG à venir | **Type** palette |
-| ADPCM, CD-ROM², System Card | absents ; limites déclarées dans le rapport (0.157) | limites ou libretro |
-| Mapper SF2 (> 384 Ko), SuperGrafx (VPC, 2ᵉ VDC) | absents (modulo des pages) | **Banque** |
-| Multitap | absent | **Sonde** |
-| Instance unique (pas de préfixage) | 2 instances `dp_pce2_` (0.56), partage par phase | file de fourches partagée (F3) |
-
-### 3.6 Mega Drive
-
-| Surface | État | Exigé |
-|---|---|---|
-| 68000, VDP + DMA, SSF2 | ✅ | DMA typée par destination VRAM/CRAM/VSRAM |
-| YM2612 | ✅ 0.251.17 : écritures observées et **typées par registre sélectionné** (modèle ym_class SMS) — mode/timer, key on/off, DAC (→ samples), DT/MUL, total level, enveloppe, F-number/block, connect/panning ; rapport + fusion jobs | **Type** music ; DAC → samples |
-| Z80 son | ◐ 0.251.19 : la **copie ROM→RAM Z80 faite par le driver lui-même** est typée — un store Z80 RAM pendant l'exécution Z80 est attribué à l'octet lu juste avant par la fenêtre de banque `$8000` (`DP_MDZ_COPIED`, le `code-ramcopy` suit) ; les stores de contrôle de fenêtre (`$6000-$7FFF`, remap de page 32 Kio) sont comptés (`z80_bank_writes`). Toujours sans fourches propres (la machine MdFull ne donne pas d'instantané Z80) | Exploration Z80 fourchue (backport m0boy : état Z80 dans le snapshot) |
-| Pad | ✅ sondes : 14 motifs par site de lecture (douze 3 boutons, deux 6 boutons) ; catalogue complet opt-in `--pad-full` (256 masques) × `--pad-full6` (×16 X/Y/Z/Mode) | catalogue complet par défaut là où le cap le permet |
-| SRAM/EEPROM, mappers > SSF2, SVP, 32X, Sega CD | absents | limites ou libretro |
-
-Chaîne de films (`--tas-dir`, 0.251.19) : `md explore` enchaîne tous les movies
-d'un répertoire (tri par proximité du titre, chaque relecture est entière),
-la fenêtre `--watch` reste vivante sur toute la chaîne et porte la légende de
-la tuile GB mutualisée — `film i/N  nom`, progression `frame/total` (grisée
-quand le film a joué jusqu'à son dernier frame), passage automatique au film
-suivant. Un summary JSON par film (`<dir>/<i>-<nom>.json`) garde le verdict
-`GMV replay: X / Y frames (incomplete)` (désynchronisation = relecture
-incomplète).
-
-Tuile référence (0.251.20, le modèle GB `DpRefFeed`) : la fenêtre montre deux
-tuiles côte à côte — le replay deepeel (m0boy) et l'émulateur de référence du
-banc `md_compare_reference` (ClownMDEmu), qui rejoue le même movie via le
-harnais hors dépôt `tools/md_ref_live` (construit par `tools/md_ref_live.sh`)
-dans le feed partagé `DEEPEEL_MD_REF_FEED` (`src/explore/md_ref_feed.h`,
-seqlock image + compteur d'images). `deepeel md explore --watch` lance le
-harnais par film (chemin : `DP_MD_REF_LIVE` sinon `build/md-reference/md_ref_live`)
-et le tue au passage au suivant ; chaque tuile a sa propre légende (`film i/N
-nom`, `frame/total f/s`, `done` grisée) et son propre compteur f/s — les deux
-cœurs tournent à leur rythme, sans gating (l'exploration fourchue n'est pas une
-relecture linéaire). 0.251.21 : chaque image est letterboxée à son ratio natif
-(320×224 MD, plus d'étirement) ; la découverte `--tas-dir` reconnaît enfin
-`.gmv` (la chaîne Sonic MD ne chargeait que le seul `.bk2` des 19 films).
-
-Verdicts de la chaîne Sonic 1 MD terminée (0.251.22, 19 films du répertoire,
-observations de l'outil — 16 relectures, 3 refus de chargement) :
-
-| Film | Verdict |
-|---|---|
-| 1383S-JXQ - Sonic the Hedgehog TAS v2 | 15940 / 65849 trames (incomplète) |
-| 1843S-Sonic the Hedgehog (JUE) [!] | 31467 / 60644 trames (incomplète) |
-| 1937M-aglar-nozips-sonicthehedgehog | 8440 / 63395 trames (incomplète) |
-| 3378S-no_zips_Aglar | 8440 / 63395 trames (incomplète) |
-| 3402S-aglar,marzojr-sonicthehedgehog | 54266 / 54266 trames |
-| 5702S-Aglar (W REV01) | 34055 / 51166 trames (incomplète) |
-| 7988S-Sonic_The_Hedgehog_W_REV01_100 (.bk2) | 60053 / 60053 trames |
-| 8563S-Sonic The Hedgehog (USA, Europe) | 5179 / 5179 trames |
-| 907S-JXQ - Sonic The Hedgehog TAS | 65946 / 66495 trames (incomplète) |
-| 1847S-SonicTasTeam_Sonic1 | 58692 / 58692 trames |
-| 2457S-SonicTasTeamAndFuzZerd_Sonic1 | 57104 / 57104 trames |
-| 370S-Sonic rercord | 9611 / 9611 trames |
-| 3994S-Tee-N-Tee-sonic1 | 14440 / 52049 trames (incomplète) |
-| 4348S-improved-…Tee-N-Tee-sonic1 | 51847 / 51847 trames |
-| 5906S-Sonic 1 - Over 9000 | 22273 / 56561 trames (incomplète) |
-| 1437S-Upthorn&JXQ-S1v3 | 23098 / 65258 trames (incomplète) |
-
-Les 7 relectures complètes (film joué jusqu'à sa dernière image) vont du
-mini-film 8563S au 7988S en `.bk2` ; les relectures « incomplètes »
-s'arrêtent sur désynchronisation (le film attends un état que la relecture
-depuis la mise sous tension ne reproduit pas — les films M/savestate sont
-hors de portée par conception). 1937M et 3378S sont les deux variantes du
-même TAS aglar sans zips (mêmes comptes 63395/8440, vérifié aux en-têtes) ;
-refus : 1179S et 2342S (« GMV uses unsupported additional input »),
-3712S (« GMV requires unsupported controllers, PAL, or savestate ») — un
-film refusé ne rejoue pas (`src/platform/md/movie.c`).
-
-Banc GG/SMS (0.251.23) : le profil Master System joue maintenant sur l'écran
-de la console elle-même — 256×192 natif, plus la fenêtre Game Gear recadrée
-160×192 — par une seconde instance du même runtime m0boy compilée
-`GG_OUT_WIDTH=256` (symboles préfixés `dp_sms_`, même technique d'espacement
-que les instances ×2 ; le chemin d'affichage natif `gg_render_line` est
-branché dans le dispatcher de lignes quand `GG_OUT_WIDTH != GG_WIDTH`).
-La capture d'écran des deux cœurs est mutualisée (même tampon `Screen`, même
-normalisation 5:6:5, même hash — le verdict d'écran compare enfin comme à
-comme : les trames de boot SMS sont `screen=same`). La fenêtre de relecture
-est générique (`src/gui/watch.c`, commune à tous les bancs de fidélité) :
-une tuile par cœur, chaque tampon à son ratio natif (SMS 256×192, GG
-160×144, ...), letterbox sans étirement, ×2 sur les petits écrans, légendes
-sous chaque tuile (nom trop long élidé au milieu, jamais de débordement sur
-la tuile voisine).
-
-### 3.7 Neo Geo Pocket / Neo Geo Pocket Color
-
-Inventaire des surfaces (11), avec leur contribution :
-
-| Surface | État | Exigé |
-|---|---|---|
-| TLCS-900H + bus (espace plat 24 bits, banques XWA/XBC/XDE/XHL, XIX/XIY/XIZ/XSP) | plein m0boy ; décodeur réconcilié avec l'interpréteur (`src/cpu/tlcs900/`) ; conditions 0-15 sur SR, DJNZ condition 16 | Obs. |
-| WRAM 8 Kio `$4000-$7FFF` + Z80 son partagé | plein m0boy ; `ram_index`/`ram_view` ; exécution WRAM rattachée aux octets sources en ROM | Obs. + Type |
-| K2GE / K1GE (mode couleur et mono) | plein m0boy ; fenêtres `$8000-$BFFF` dans le registre (`find` large) | Obs. |
-| Palette, sprites, VRAM | plein m0boy ; copies tracées, VRAM typée | Obs. + Copie |
-| PSG / DAC, musique | plein m0boy ; canaux typés | Type |
-| Timers + IRQ (table de vecteurs en RAM `$6FB8`, 18 entrées) | plein m0boy ; VBLANK/TIMER0 conditionnés par INTCTRL (`irq_alt`), vecteurs semés (G1) | Obs. + Sonde |
-| Manette (espace de travail BIOS `$6F82`) | plein ; 9 sondes de valeur, `--pad-full` pour les 256 masques hors défaut | Sonde |
-| BIOS synthétisé (installer les vecteurs, amorce cartouche) | plein ; le PC de reset est l'entrée de l'en-tête (`$20001C`) | Obs. |
-| Flash cartouche (sauvegardes) | ◐ observé/typé, fenêtre `$200000/$800000` ; persistence côté m0boy à finir | Obs. |
-| RTC | ◐ lue statique `DP_IMPL_EVENT` (sonde de valeur à porter, §3.9) | Sonde |
-| Port de communication (SIO) | ✗ absent — limite documentée | — |
-
-### 3.8 WonderSwan / WonderSwan Color (0.431.0)
-
-Le pont m0boy (`targets/wonderswan/runtime`, V30MZ + SoC), plateforme
-« ws » complète sur le noyau générique, modèle NGP (§7.4) :
-
-- bus linéaire 20 bits (segment << 4 | offset) : RAM 64 Kio `$00000-$0FFFF`,
-  SRAM `$10000-$1FFFF`, ROM `$20000+` par segments de 64 Kio (registres
-  `$C0-$C3`, mappers 2003 `$CC-$D5`) ;
-- registre des ports IN/OUT `$00-$D5` (34 entrées, `deepeel regs ws`) ;
-- IRQ : registre de base `$B0` + 8 sources (ligne, timers h/v, vblank,
-  série), vecteurs lus en segment 0 (`vector_seeds`, convention large MD),
-  fourches IRQ par patch `irq_pending` (`irq_alt`) quand la source est
-  démasquée et IF posé ;
-- décodeur statique V30MZ (`src/cpu/v30mz/`) : longueur/flux/conditions
-  (70-7F, loop/jcxz en conditions CX), opérandes absolues (moffs, modrm
-  mod 0 rm 6), désassemblage ; couverture d'opcodes calée sur le runtime
-  m0boy (les formes qu'il refuse sont illégales) ;
-- sondes : manette (ports `$B5/$B6`, secousse sèche puis pad tenu, 9
-  alternatives par défaut, `--pad-full` pour les sous-ensembles), IRQ ;
-- repères d'observation par les sinks du runtime (instruction, lecture,
-  écriture, ports) — les fetchs d'opcode sont exclus de la lecture de
-  données (`ws_peek`) ;
-- replay TAS : BizHawk `.bk2` plateforme `WS` (X1 gauche, X3 droite, Y1
-  haut, Y3 bas, A/B/Start), timing BizHawk du runtime (verrouillé
-  clock-par-clock contre Cygne, dérive permanente nulle sur le TAS
-  Rockman & Forte 79796 trames) ;
-- boot : style watch TAS (start IO Cygne, SRAM pile adossée).
-
-Surfaces restantes : RTC modélisée mais sans sonde de valeur ; port série
-observé sans pair ; EEPROM cartouche observée/typée.
-
-### 3.8 bis GP32 (0.445.0)
-
-Le pont m0boy (`targets/gp32/runtime`, ARM920T + S3C2400X01) sur le noyau
-générique. Particularités : couverture indexée sur une image prise en SDRAM
-après démarrage, états paginés (1 Kio adressé par contenu), ARM et Thumb,
-fourches d'IRQ sur les 32 sources, sessions allégées. Pas de film TAS : les
-techniques TAS sont sans objet, remplacées par les sessions aléatoires et le
-statique. Détail et limites : [GP32.fr.md](platform/gp32/README.fr.md).
-
-### 3.8 ter Game Boy Advance (0.612.0)
-
-Le runtime GBA de m0boy (ARM7TDMI, cœur ARMv4T commun avec la GP32) sur le noyau
-générique. Clés = octet de la cartouche ; code en IWRAM et EWRAM rattaché à ses
-octets source ; fourches d'IRQ ; carte de code avec les mots exécutés en RAM.
-Images multiboot et films VBM ou BK2 (`--tas`) depuis 0.614.0. Les copies dont la
-source est déjà en RAM sont suivies jusqu'aux octets de l'image.
+Le détail par plateforme est dans `platform/<plateforme>/COUVERTURE.fr.md` (« Surfaces matérielles ») :
+[GB](platform/gbc/COUVERTURE.fr.md), [Sega 8 bits](platform/sega8/COUVERTURE.fr.md), [MSX](platform/msx/COUVERTURE.fr.md),
+[NES](platform/nes/COUVERTURE.fr.md), [PC Engine](platform/pce/COUVERTURE.fr.md), [Mega Drive](platform/md/COUVERTURE.fr.md),
+[NGP](platform/ngp/COUVERTURE.fr.md), [WonderSwan](platform/ws/COUVERTURE.fr.md), [GP32](platform/gp32/COUVERTURE.fr.md),
+[GBA](platform/gba/COUVERTURE.fr.md).
 
 ### 3.9 Sondes de registres événementiels (proposition transversale)
 
@@ -1303,31 +1060,6 @@ dépendances : sous-tables, décompression.
 
 ## 7. Mutualisation : architecture cible
 
-### 7.1 Constat
-
-Environ 5 500 lignes de moteur GB (`src/explore/`) contre environ 4 500 lignes de
-moteur réécrites ailleurs :
-
-| Moteur | Fichier | Lignes |
-|---|---|---|
-| Sega | `src/platform/sega/explore.c` | 1920 |
-| PCE | `src/platform/pce/explore.c` | 1121 |
-| MD | `src/platform/md/explore.c` | 757 |
-| NES | `src/platform/nes/explore.c` | 732 |
-
-Les morceaux réécrits par plateforme :
-- files compressées ;
-- caps de boucle (`loop_bump` PCE et NES) ;
-- sets `seen` ;
-- xorshift ;
-- chargeurs TAS (`sega/tas.c`, `nes/tas.c`, `pce/tas.c`, `md/movie.c`) ;
-- sections ;
-- cartes.
-
-L'option `--max-paths` elle-même est parsée deux fois (`deepeel.c:269`, `:975`).
-La seule interface partagée, `DpSegaBackend` (`src/platform/sega/backend.h`), ne
-sert qu'à SG/GG/MSX.
-
 ### 7.2 `DpMachine` — l'interface machine générique
 
 Elle étend `DpSegaBackend`.
@@ -1456,22 +1188,6 @@ Une plateforme ne fournit plus que :
 5. ses particularités, via des hooks du noyau : traps BIOS MSX, contrôle mémoire
    `$3E`, timing NES en milieu de frame.
 
-### 7.5 Ordre de migration
-
-1. **GB** est la référence. Le noyau est extrait de `src/explore/` sans changer
-   le comportement : les 5 tests verts, `test_explorer` en particulier.
-2. **Sega/MSX** : le plus proche, `DpSegaBackend` y est déjà.
-3. **NES**.
-4. **PCE**.
-5. **MD**, avec exploration du Z80 son.
-
-Chaque migration doit satisfaire trois conditions :
-- les tests de la plateforme restent verts ;
-- la couverture sur les fixtures synthétiques est **supérieure ou égale** ;
-- les techniques ✗ de la matrice §2.1 passent ✅.
-
----
-
 ## 8. libretro : deux niveaux derrière `DpMachine`
 
 ### 8.1 Niveau A — cœur non modifié
@@ -1525,7 +1241,7 @@ techniques s'appliquent. C'est la même démarche que les patches m0boy actuels
   explorateur, avec son bit `core:<nom>`.
   - **Recoupement** : un octet vu par deux cœurs est « recoupé » (§4.3).
   - **Divergences** : un octet couvert par un seul cœur est listé, ce qui détecte
-    les bugs d'émulation (cf. `docs/m0boy-fidelite.fr.md`).
+    les bugs d'émulation (cf. `docs/platform/gbc/FIDELITE-M0BOY.fr.md`).
 - **Configuration** : `--core <chemin.so>` (répétable), `--core-dir`. Le cœur est
   choisi par extension de la ROM d'après `retro_get_system_info`.
 - **Aucun cœur dans le dépôt** (même règle que les ROMs).
@@ -1643,8 +1359,8 @@ puis sections: nature[u16·N], types[u32·N], sources[u32·N],
 10. **Courbe de rendement de la frontière** : octets nouveaux par minute et par
     palier, dans le journal de découverte, pour décider quand arrêter (§6.6).
 11. **Corrections de doc** :
-    - `docs/GB.fr.md` §Limites (PPU/APU/timer, VBK) ;
-    - `docs/MD.fr.md` (dit le rejeu GMV absent et se contredit sur les sondes
+    - `docs/platform/gbc/COUVERTURE.fr.md` §Limites (PPU/APU/timer, VBK) ;
+    - `docs/platform/md/COUVERTURE.fr.md` (dit le rejeu GMV absent et se contredit sur les sondes
       pad, alors que les deux existent) ;
     - commentaire « only platform implemented » (`src/platform/platform.h:87`).
 12. **Correctifs relevés** (regroupés en J0) :
@@ -1663,40 +1379,7 @@ puis sections: nature[u16·N], types[u32·N], sources[u32·N],
 
     **État : fait en 0.29.0** (J0), tous ces points sont corrigés, y compris
     les corrections de docs du point 11. Le détail figure dans
-    `docs/GB.fr.md` §0.29.0.
-
----
-
-## 11. Feuille de route
-
-Chaque jalon remplit trois conditions :
-- il garde **les 5 tests GB verts** (`ctest --test-dir build --output-on-failure`)
-  et tous les tests de plateforme ;
-- il ajoute ses fixtures synthétiques ;
-- il incrémente la version (changement visible dans les rapports) et met cette
-  norme à jour (matrice §2.1).
-
-| Jalon | Contenu | Taille | Critère d'acceptation |
-|---|---|---|---|
-| **J0** ✅ 0.29.0 | Correctifs §10.12 | S | test de reprise de spool qui relit tous les enregistrements ; test de saturation `fork_counts` |
-| **J1** ✅ 0.34.0 | Modèle de couverture commun §4 (nature, sources, table creuse de première découverte, projection `types` start/entry/irq/verbatim ; les types sémantiques tiles/music/… relèvent de J8) | M | les classes de carte sont identiques avant/après (projection) ; sources multiples visibles dans le JSON |
-| **J2** ✅ 0.42.0 | Frontière différée §6 — **GB** : toutes les raisons (`priority`, `dedup-full`, `paths`, `fork-cap`, `steps`, `loop`, `wall`, `covered`), lots `.dpf` (deltas XOR, position de lecture), graines retenues, `frontier stats`, `frontier drain --tier N\|inf` sans réamorçage, `--frontier-cap-gb`, spool plein reporté, `inbox_dropped`. **Sega/MSX** : `steps`, `loop`, plafond de chemins et file pleine reportés ; à la fin d'un run les reports restants vont dans le spool (`defer_spooled`, reprise `--resume`, palier persisté dans le mot de drapeaux du spool). **NES/PCE/MD** : une file saturée parque l'état (zone bornée à 4096, reprise quand la file se vide, `parked`/`parked_resumed`/`parked_lost`) au lieu de le jeter. **Ajouts 0.40.0** : sur le pool parallèle, un spool plein fait reporter l'état par le worker (zone propre, fusionnée dans celle du chef à la jointure ; au-delà du plafond, perte finale comptée) au lieu de le perdre ; `--spool-to-frontier` convertit un spool `DPSR` en lots `.dpf` (raison `paths`) ; test Sega « report encore en attente au mur » (spoolé avec son palier puis repris par `--resume`) ; test CLI `frontier_cli`. **Lots disque 0.41.0 (NES/PCE/MD/Sega)** : option `--lot FICHIER` (format portable `lots.h`, extension `.dpf` : même magie `DPFB` que les lots GB, un lot = un fichier ; §6.3 : en-tête `DPFB` v2 + étiquette de plateforme + image de base zlib, puis enregistrements `DPLL` = métadonnées + delta XOR zlib contre l'image de base, curseur de lecture FIFO, compactage à la fermeture) ; NES/PCE/MD y versent le trop-plein de la zone parquée et les restes d'un mur (plus aucun reste silencieux : `pending_dropped`/`dropped_pending` ne comptent que les écritures échouées), et les relisent quand la file se vide ou au run suivant ; Sega importe le lot dans son spool `DPSZ` au départ et y réexporte le spool non lu à la fin (le fichier disparaît une fois vide) ; compteurs `lot_written`/`lot_read`/`lot_pending`. Tests : mur → lot → reprise pour NES, PCE, MD, Sega, drain MD, drain NES et PCE (tests plateforme), drain Sega via `frontier_cli` ; pool parallèle GB avec spool refusant tout (`spool_cap_bytes`) : les états refusés sont reportés par les workers et fusionnés, perte `paths` nulle. **Choix assumés** : `frontier stats FICHIER.dpf` lit aussi un lot portable (enregistrements, octets bruts/compressés) ; `frontier drain ROM LOT [--sys X]` vide aussi un lot portable (NES/PCE/MD/Sega : seuls les états sauvés sont rejoués, ni racine ni graines ; `--lot-drain` en CLI de plateforme) ; PCE verse l'état décompressé (taille variable) et le recompresse au rechargement ; les spools restent lisibles tels quels. Tests : budgets × 9 fixtures GB, `fork_deferral` Sega (+ spool et `--resume` ; cas « en attente au mur » couvert avec max_total=5), saturation file NES/PCE/MD avec reprise ; compteurs §6.2 : NES `fork_sites` ne paie que les forks gardés (en file ou parqués), Sega `seeds_refused_cap` compté après le test de doublon | L | test : un run au budget minuscule puis `frontier drain` donne la même couverture qu'un run sans budget sur la fixture ; aucun compteur `*_dropped` non nul hors non-sens |
-| **J3** ✅ 0.45.0 | `DpMachine`/`DpIsa`, noyau extrait de `src/explore/`, GB migré | XL | comportement identique (tests + campagne GB à budgets égaux) — **fait** : interfaces `src/core/dpmachine.h` — `DpIsa` (longueur, flot, condition, effets de registres sur le treillis HL/A, illégal, désassemblage, `mem_operand` : accès lecture/écriture/RW, mode absolu/haut/paire avec post-incr./pile) ; `DpMachine` (état, ROM, exécution, `observe`, `ctx_components`, `probes`). `DpIsa` SM83 et `DpMachine` GB ; le moteur, la closure et la provenance n'ont plus de connaissance directe du SM83. `explorer.c` découpé : `forks.c` (fourches conditionnelles/IRQ/touches/P1), `seeds.c` (graines et cascade indirecte), `ctxproj.c` (projection de contexte), `frontier_disk.c` (spool, ensemble exact, lots disque), `frontier.c` (politique), avec `explorer_priv.h` pour les internes partagés (2092 → 1458 lignes). Vérifié : 41/41 tests, carte `.map` octet pour octet identique à 0.43.1 sur Zelda (3 M pas, closure 6 rounds), 11,6 s. Les consommateurs de `mem_operand` (typage §5) et des sondes/observateurs génériques sont J8/J9 ; la généralisation des modules à d'autres plateformes est J4-J7 (§7.5) |
-| **J4** ◐ 0.52.0 | Sega/MSX sur le noyau | L | matrice §2.1 ✅ pour SMS/GG/MSX ; `--jobs` MSX — **fait** : `--jobs 2` MSX (0.46), coupe de padding (0.47), `.cov`/romdata (0.48), identité ROM des films SHA-1 (0.49), frères de copie S5 (0.50), tables de sauts par provenance S4 (0.51), chien de garde HALT attribué D14 (0.52). **Fait depuis (0.141–0.144, 0.188)** : Go-Explore `--novelty`/`--novelty-cells`, `--export-state` et `--watch`/`--watch-dump` sur toute la famille Z80 (SMS, GG, SG-1000, MSX). **Reste (donc non ✅)** : J1 pool de checkpoints commun aux sessions jouées, mode humain interactif, S6 décodeurs (J8) |
-| **J5** ◐ 0.55.0 | NES sur le noyau, mappers MMC1/MMC3/CNROM/AxROM, CHR indexée | L | fixtures par mapper ; tiles typés sur la CHR — **fait** : CNROM, AxROM, Color Dreams et GxROM dans le pont, fixtures en code (`test_nes`), CHR ROM indexée avec tiles de fond/sprites typés (0.54), MMC1 et MMC3 (0.55). **Reste (donc non ✅)** : IRQ de scanline MMC3 et miroir MMC1/MMC3, NES sur le noyau commun |
-| **J6** ◐ 0.56.0 | PCE sur le noyau, 2 instances, VCE | M | `--jobs 2` PCE — **fait** : 2 instances par préfixage, partage par phase, fusion (test `pce` : l'union couvre le sériel) ; VCE typée palette (canaux 3/4). **Reste (donc non ✅)** : partage de file de fourches entre les deux instances (aujourd'hui par phase), classe palette dans la carte PNG, PCE sur le noyau commun |
-| **J7** ◐ 0.57.0 | MD sur le noyau + exploration du Z80 son | XL | code du driver Z80 marqué `code-ramcopy`, lectures ROM par la fenêtre Z80 typées — **fait** : observation concrète du Z80 (copie 68000→RAM Z80, exécution RAM/ROM, lectures de banque, typage sample/music, test `fix_md_z80`). **Reste (donc non ✅)** : fourches sur les conditionnels Z80, `zsrc` restauré par fourche, classe Z80 dans la carte PNG, MD sur le noyau commun |
-| **J8** ◐ 0.58.0 | Typage par provenance §4.2 + index 0 §5 + rejeu par index §5.4 + décodeurs génériques | L | fixtures « table indexée biaisée », « table de musique jamais jouée » — **fait** (PCE) : inférence par index sur `abs,X|Y` (base = opérande), trous déclarés, garde-fous biais/code/page/forcé, fixture « table indexée biaisée » (`test_index`). **Reste (donc non ✅)** : rejeu par index (§5.4, donc « musique jamais jouée »), provenance base+index sur le treillis (GB/Z80/68000), bornes hautes prouvées, décodeurs génériques ; typage §4.2 par destination **fait en 0.611.0**, restent `tiles`/`tilemap` séparés, `level`, `text` par police |
-| **J9** ◐ 0.63.0 | Matériel manquant §3 (sondes événementielles, CGB/HDMA, RTC, série, DMC, YM…) | L | une fixture par surface — **fait** : DMC NES (copie + type samples, `test_dmc`), HDMA CGB (copie via HDMA1-5, `fix_hdma`), YM2612/DAC MD (J7), paquets SGB sur `$FF00` décodés et comptés par commande (fixture `sgb`, rien n'est rendu), écritures YM2413 typées par classe de registre (0.193.0, `sms_ym2413_typed`, puce non émulée), ports V9938 `$9A`/`$9B` signalés (0.194.0, `msx_v9938_ports`, puce non émulée)., multitap PCE activable par `--multitap` (0.195.0, `pce_multitap_option`, manettes 2-5 rejouent la manette 1 tournée, 0.196.0), écritures CD-ROM2/ADPCM typées (0.197.0, `pce_adpcm_typed`, non émulé), écritures SuperGrafx VPC/VDC2 typées (0.198.0, `pce_sgx_typed`, non émulé). **Reste (donc non ✅)** : VBK/SVBK (bascule réelle), rendu SGB (bordure/palettes), émulation YM2413, émulation V9938, émulation ADPCM/CD-ROM2, émulation SGX, entrées réelles multitap |
-| **J10** ◐ 0.66.0 | PNG adaptatif + chunks `dpCv`/`dpFr`/`dpIx`/`dpTb`, rendu en flux | M | ROM synthétique de 32 Mo rendue sous le budget de pixels ; aller-retour `dpCv` → `maprender` identique — **fait** : échelle adaptative, `dpCv` (vecteur de classes, test `map_png` 32 Mio), `maprender` relit `dpCv`, `dpFr`. **0.159.0** : événements SMC (écriture dans un octet WRAM déjà exécuté) comptés sur GB , NES (0.160.0) et PCE (0.161.0, stores directs) SMS/MSX (0.162.0) et MD (0.163.0) : toutes les plateformes ; seuls les événements de la RAM du Z80 son MD manquent. **0.156.0** (J9) : YM2413 observé/typé music (rapport SMS/GG/SG, avec le PSG). **0.155.0** (J9) : multitap PCE modélisé dans le pont (`dp_pce_multitap`, `dp_pce_pad_n`) : CLR remet le balayage au pad 1, un SEL montant (CLR bas) passe au suivant, 5 pads ; état du balayage hors snapshot ; pas encore de fourches par pad ni d'option CLI. **0.154.0** : l'écriture PNG déflate les lignes une à une (IDAT émis au fil de l'eau, plus de copie brute de l'image) ; le rendu de la grille reste en mémoire RVB (borné par le budget de pixels). **0.153.0** : chunk `dpCh` (flags d'exécution/données/statique et compteurs de coups exec/données/jeu, sections nulles omises). **0.152.0** : `dpCv`, `dpFr`, `dpTb` sont de vrais chunks privés ancillaires (type PNG `dp??`, un flux zlib), lus aussi depuis l'ancien zTXt. **0.151.0** : `dpTb` (GB) liste les tables de pointeurs trouvées par le rejeu S6 (index ROM, pas, entrées). **0.176.0** : `dpIx` v1 (sites de lecture ROM, plage lue, compte). **Reste (donc non ✅)** : `dpIx` base+pas (`DpIndexed` complet, §5), `dpTb` pour les tables de sauts/frères et les autres plateformes ; `dpCv` complet de §9.3 (nature, types, sources, hits) ;  rendu en flux (tampon RGB entier) |
-| **J11** ◐ 0.68.0 | libretro niveau A | M | session + TAS sur un cœur chargé hors dépôt ; dégradations rapportées — **fait** : backend `src/mach/libretro.[ch]` (dlopen, run, sérialisation, entrées, mémoire, framebuffer, rejeu TAS, dégradations rapportées), multi-instances par copie du `.so` (§8.3), testé sur un cœur factice construit par les tests. **0.164.0 : essai sur un vrai cœur** (Genesis Plus GX x86-64, hors dépôt, ROM fixture MD) via `tools/lr_trial.c` : chargement, état de 1 036 288 o, rejeu de 20 trames identique après `load` (hashes égaux), RAM système 64 Kio, `lr explore` refuse proprement (niveau A, dégradations rapportées). Observations de l'outil. **Reste (donc non ✅)** : branchement sur les sessions de l'explorateur, `--watch` d'une exploration (mode humain : `lr watch`, 0.167.0) (Go-Explore : `lr novelty`, 0.166.0) |
-| **J12** ◐ 0.75.0 | libretro niveau B (extension de trace) | L | parité de fourches avec le backend m0boy sur une fixture — **fait** : ABI `DP_LR_ENV_TRACE` (step, observateurs exec/read/write, pc, force_branch, rom_index), négociation avec repli niveau A, testé sur un cœur factice (fourche des deux issues). callbacks `dma`/`bank` ajoutés (0.71.0) ; `dp_lr_explore` : fourches des deux issues par serialize + force_branch, bornes et saturation rapportées (0.72.0) ; commande `deepeel lr explore` : rapport texte + carte par plages, code retour de saturation (0.73.0) ; `--png` : carte PNG des débuts d'opcode (0.74.0) ; **parité de fourches avec le backend m0boy obtenue** sur 11 fixtures GB ROM-only (`test_lr_parity`, 0.75.0), plafond de fourches par site. **Reste (donc non ✅)** : patch d'un vrai cœur hors dépôt, rapport complet de l'explorateur (typage, copies, longueurs d'instruction), parité multi-banques |
-| **J13** ◐ 0.187.5 | Campagne multi-plateforme et audit de la matrice | M | tableaux par plateforme, présentés comme **observations de l'outil** — **fait** : `tools/campaign_fixtures.py` → `docs/CAMPAGNE.fr.md` (fixtures générées GB/MD/SMS, puis NES/PCE en 0.76.0, GG/SG-1000/MSX en 0.77.0 (8 plateformes), audit de forme de la matrice en 0.78.0 (`docs/AUDIT.fr.md`), test `campaign_fixtures`). **Fait en 0.187.5** : campagne GB sur ROMs réelles (SML2, Tetris DX, Pokémon Jaune, `docs/GB.fr.md`). **Fait en 0.187.6** : campagne MD/NES/PCE/MSX/SMS/GG/SG sur ROMs réelles hors dépôt (`docs/CAMPAGNE.fr.md`, un run chacun, bornes basses). **Reste (donc non ✅)** : runs `--unbounded` (absent de `md explore`), runs prolongés NES/PCE/MSX, audit complet de la matrice §2.1 |
-| **J14** ◐ 0.137.0 | Recompilation sans interpréteur : tout code exécuté est archivé | L | chaque instruction exécutée en RAM figure dans l'archive avec ses octets et sa provenance — **fait** (GB) : archive `rtcode` des variantes `(pc, octets)` exécutées à pc ≥ $8000, option `--rtcode`, test `rtcode_archive`. **Portage 0.150.0** : archive neutre `ramarch` (variantes `(pc, octets)` exécutées hors ROM) et option `--rtcode` sur MD (pc RAM, 16 bits bas), NES, SMS/GG/SG/MSX, PCE ; la source ROM n'est renseignée que sur PCE (provenance de stockage `ram_src`), `-1` ailleurs. **Reste (donc non ✅)** : provenance exacte (dépendances) des copies non verbatim (MD : propagation par teinte à travers les registres, 0.187.0, un seul index représentatif ; autres plateformes : approximation « dernière lecture ») — le producteur approximatif existe depuis 0.137.0, événement SMC/W^X, fourches sur les variantes générées, source ROM sur MD (0.185.0, `rtcode_md_source`) ; (NES : 0.183.0 via `ram_src` ; SMS/GG/SG/MSX : 0.184.0 via la provenance Z80 contrôlée par valeur, sans fixture dédiée), tout matériel non émulé (§3) |
-
-Ordre recommandé : J0 → J1 → J2 (gains immédiats sur GB/Sega), puis J3 et la
-migration J4-J7, puis J8-J13. J8 et J9 peuvent avancer en parallèle de la
-migration, plateforme par plateforme, une fois J3 posé.
+    `docs/platform/gbc/COUVERTURE.fr.md` §0.29.0.
 
 ---
 
@@ -1750,24 +1433,6 @@ Essai : Castle of Illusion (Genesis, 135G) → 8 films, dont la publication 1903
 récupère les publications (page du jeu) et les soumissions (Subs-List) d'un jeu TASVideos, dézippe avec zlib
 (stocké/deflate, noms de base des extensions de films seulement) et imprime les `--tas`. Vérifié sur le jeu 135 :
 2 publications, 6 soumissions, deux GMV extraits dont l'en-tête est « Gens Movie ». Une ROM peut remplacer l'id (`deepeel tasfetch ROM DIR`) : le titre est celui du nom de fichier sans étiquettes « (…) », le système vient de l'extension ; Sonic 1 (MD) donne 9 publications + 18 soumissions, les 27 films du Python. Limite : seuls les titres identiques au nom TASVideos sont retenus ; Binaire `deepeel` : intégré (0.318.1). Reste dans le Python seulement `--search` et `--game`.
-
-### NES : provenance de l'astuce RTS (0.319.0, 13 novembre 2026)
-
-Cellule S3/S4 NES : `lda tbl+1,x / pha / lda tbl,x / pha / rts` (table de mots « cible − 1 », idiome 6502 courant).
-Le cœur 6502 de m0boy pousse dans sa RAM sans passer par le hook d'écriture ; l'explorateur suit donc `PHA` lui-même
-(la cellule PRG qui a nourri A, effacée par `JSR`/`BRK`). Au `RTS`, deux cellules de pile consécutives dans la PRG
-nomment une table ; ses voisins (≤ 64 mots de chaque côté, valeur + 1) sont semés comme racines (compteur
-`prov_sites`, ajout `prov_rts_sites`). Fixture `fix_nes_rts.nes`, test `nes_provenance_rts` (1 table, 2 racines).
-Tables séparées (0.319.1) : `lda tblH,x / pha / lda tblL,x / pha / rts` donne deux cellules de pile non adjacentes
-en PRG ; leur écart (2 à 512 octets, signé) est conservé dans l'ancre et les voisins sont lus en paires
-(octet bas à `a`, octet haut à `a + écart`). Fixture `fix_nes_rtssplit.nes`, test `nes_provenance_rts_split`
-(1 table, 2 racines). Reste ◐ pour S4 NES : tables hors PRG de la banque fenêtre et décalages > 512.
-
-**G2 NES : mesure sur ROM réelle.** DuckTales (UxROM) avec `--bank-dispatch --max-total 4000` : 0 table de dispatch, 0 semis
-(ses sauts passent par des tables lues en RAM ou des `rts` empilés, non par des mots de la banque fixe). Les cartes
-MMC1/MMC3/Camerica ajoutées en 0.324.0–0.325.0 n'ont pas de ROM réelle dans la machine : elles ne sont validées que par
-fixture. Observation de l'outil.
-
 
 ### Superviseur commun aux plateformes
 

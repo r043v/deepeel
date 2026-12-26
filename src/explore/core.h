@@ -1,4 +1,4 @@
-// core.h: the generic exploration kernel (docs/PLAN-MUTUALISATION.fr.md, step 1).
+// core.h: the generic exploration kernel (kernel unification plan, step 1).
 // Drives any DpMachine + DpIsa: executes paths instruction by instruction,
 // takes both sides of every conditional (the natural side by execution, the
 // other one as a forced fork from the saved pre-instruction state), keys

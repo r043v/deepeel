@@ -1,6 +1,6 @@
 """DSY4 helpers for the tests: a minimal reader (streams written with DEEPEEL_DSY_SNAP=1 DEEPEEL_DSY_COMPRESS=0: every record complete,
 every block kind 0, raw) and a writer of the same shape (`wrap` turns the plain layout "magic, then records {u32 frame, u16 blocks,
-blocks {u8 name length, name, u32 length, bytes}}" that the tests assemble into a DSY4 capture).  docs/DSY4.fr.md describes the format."""
+blocks {u8 name length, name, u32 length, bytes}}" that the tests assemble into a DSY4 capture).  desync/desync/docs/DSY4.fr.md describes the format."""
 import struct
 
 ENV = {"DEEPEEL_DSY_SNAP": "1", "DEEPEEL_DSY_COMPRESS": "0"}

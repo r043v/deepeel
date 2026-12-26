@@ -1,4 +1,4 @@
-// test_p0_core: P0 of docs/PLAN-COUVERTURE-MAX.fr.md on the kernel.
+// test_p0_core: P0 of the maximum-coverage plan on the kernel.
 //  A1/A2: a 68000 CPU copy of non-zero ROM bytes to work RAM (move.b and move.l) is recognised as a
 //         verbatim copy (the read hook carries the byte read; reads are paired with writes in order).
 //  A15:   work dropped at the global step wall is counted, never silent.

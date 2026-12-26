@@ -1,4 +1,4 @@
-// test_p4_core: P4 of docs/PLAN-COUVERTURE-MAX.fr.md on the kernel.
+// test_p4_core: P4 of the maximum-coverage plan on the kernel.
 //  B1: an event-probe site revisited under another semantic cell is re-armed (probe_rearms), bounded by
 //      --probe-ctx-cap (saturation counted); cap 1 keeps the historical once-per-site behaviour.
 #include "../src/core/dpmachine.h"

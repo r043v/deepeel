@@ -1,0 +1,91 @@
+# SNES : journal détaillé
+
+Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
+Les chiffres sont des observations de l'outil, pas des mesures de matériel.
+
+## 0.532.0 : « gap bracket » dans le rapport du noyau
+
+Idée reprise d'un outil tiers de recompilation SNES (rapport natif contre
+interprété avec la cause de chaque reste), adaptée à la couverture de deepeel.
+Le rapport ajoute la ligne `gap bracket` : chaque octet ROM non prouvé par
+une exécution naturelle reçoit une seule cause, par ordre de priorité : lu
+comme donnée, exécuté seulement sur un chemin forcé (condition jamais prise
+naturellement), atteint par la clôture statique sans exécution, marche non
+fiable seule, désassemblage spéculatif seul, code/bourrage/données inférés,
+jamais trouvé. Observation de l'outil (FFMQ, 30 s, RAM à zéro) : 5 500 octets
+natifs, 284 338 « jamais trouvés », 124 236 bourrage inféré.
+Limite : la cause « boucle d'attente » ou « largeur de registre » d'un outil
+de recompilation n'a pas d'équivalent ici, deepeel ne compile pas.
+
+## 0.584.0 : capture SNES 4540M alignée reproduite
+
+- `desync run` sur 4540M avec lsnes rr2-β23 et `--compat lsnes-v085` reproduit
+  une capture alignée de 120 trames. Premier écart : PC S-CPU à la trame 4
+  (`$…BC` vs `$…C1`). VRAM/OAM/CGRAM identiques ; les écarts WRAM sont des
+  compteurs de phase (`$F1A`, `$1E6/$1E1/$1F2`), pas un état de jeu persistant.
+
+## SNES — Star Ocean : synchronisation du film fuzi2 (21 décembre 2026, 0.609.0)
+
+Le 65C816 lisait le pointeur de `JMP (abs)` ($6C) et `JMP [abs]` ($DC)
+dans le banc programme au lieu du banc 0 ; `JMP (abs,X)` ($7C) reste dans
+le banc programme. Star Ocean aiguille avec `JMP ($001E)` vers une table
+en WRAM, ce qui faisait partir le candidat sur un pointeur ROM à la trame
+2 889 et le laissait sur un écran noir. Corrigé dans l'interpréteur et le
+recompilateur (`m0boy`), avec `cpu_indirect_bank_test`.
+
+Le profil Snes9x 1.43 de Star Ocean reprend aussi `IAPU.OneCycle = 15`,
+le mapping `AlphaROMMap` des banques $40-$7D et le MMC S-DD1 des fenêtres
+$C0-$FF. Le harnais de référence charge le pack pré-décompressé
+`SDD1GFX.IDX/DAT` placé à côté de la ROM (ou `DEEPEEL_SDD1_PACK_DIR`) au
+lieu du chemin à la volée de Snes9x 1.43, qui rend des tuiles corrompues.
+
+Rejeu du film `fuzi2-starocean.smv` (TASVideos 493M, Snes9x 1.43
+improvement7) : les traces d'instructions S-CPU coïncident avec la référence
+aux trames 2 888–2 890, 5 000 et 11 280–11 281 ; l'écran en jeu de la
+trame 11 280 est identique au pixel près (0 pixel divergent au seuil 16/255
+après conversion RGB565), et la partie est jouée jusqu'aux appuis suivant
+la trame 11 271.
+
+La synchronisation complète a ensuite corrigé les délais NMI/IRQ, la phase
+APU après les DMA multi-lignes, les écritures APU et le rendu PPU (Mode 7
+profil Snes9x, color math sur backdrop en mode couleur fixe sans bit half).
+Le harnais de référence capture l'image après le flush complet de la trame
+(`S9xDeinitUpdate`), et non plus au hook de film une ligne trop tôt. Le
+watch visible du film entier se termine sur `TAS movie played to its end
+(407606 frames)` sans divergence d'écran (seuil 5 %) ; le détail et les
+vérifications mémoire ciblées sont dans `docs/platform/snes/SYNC.fr.md`.
+
+## SNES — puces de cartouche, DSY4 intégral et recompilation 65C816 totale (22 décembre 2026, 0.610.0)
+
+Le runtime m0boy ajoute SPC7110 + Epson RTC-4513, OBC-1, S-RTC, Cx4, DSP-2,
+DSP-3, DSP-4 et SETA ST010/ST011 (auto-détectés dans `snes_init`, tests
+synthétiques seulement). Le Cx4 et les puces NEC sont émulés comme processeurs ;
+les puces NEC exigent leur firmware, fourni par l'utilisateur. Le ST018 reste
+détecté sans être émulé. Le
+pont deepeel expose les domaines DSY4 de tout l'état runtime et de chaque puce
+attachée (`scpu_state`…`mapper_state`, `spc7110`, `spc7110_ram`, `epsonrtc`,
+`cx4`, `obc1`, `upd`, `upd_ram`, `srtc`, `sa1_cpu_state`), les
+registres/fenêtres de ces puces, et les observations `snes_sinks`
+correspondantes ; `snes_machine_dsy4` vérifie la carte.
+
+Le recompacteur 65C816 couvre les 256 opcodes sous K/DBR/D/M-X-E : `EF`/`FF`
+(SBC long/long,X) ajoutés, lecture des profils `(PC, contexte)` sans
+collision, `WDM` lit son octet réservé dans l'interpréteur et `JSR abs` laisse
+le même MDR après ses écritures de pile. Le nouveau test
+`snes_recompilation_total` exécute 2 048 cas opcode/contexte en natif et en
+interpréteur (état, cycles, mémoire, MDR) sans écart.
+
+Le film TASVideos 2751M de Yoshi's Island est rejoué sur sa ROM USA V1.0 (MD5
+`CB472164C5A71CCD3739963390EC6A50`, hors dépôt) sur 4 660 trames : les
+mémoires de jeu concordent avec bsnes v085, les seuls écarts étant des
+transitoires d'une trame à la frontière de capture ligne 241 (VRAM 14 trames,
+A-RAM 20 trames, WRAM `$36` et quelques octets uniques) et des résidus de pile
+NMI (`$01EA`/`$01E9`) lorsque le NMI tombe une instruction plus tôt que dans
+la référence. Le modèle DSP reprend le SPC_DSP de blargg (32 phases cadencées
+par cycle SPC, tick avant `$F3`, KON/KOFF, ADSR/GAIN, BRR, gaussienne, bruit,
+écho), le rejeu après yield du S-SMP restaure l'état DSP sans double tick, le
+PPU modélise `ppu1_mdr`/`ppu2_mdr` (`$2138-$213F`), et les cycles 65C816 de
+`ADC`/`SBC` décimaux et des modes `(d,S),Y` suivent bsnes dans l'interpréteur
+comme dans le recompacteur (le code open-bus de fin de film divergeait sur ces
+cycles). Détail et preuves des écarts de frontière dans
+`docs/platform/snes/SYNC.fr.md` et `docs/platform/snes/MAPPERS.fr.md`.

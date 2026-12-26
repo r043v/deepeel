@@ -169,7 +169,7 @@ attendent qu'un programme réel en dépende.
 8. [x] File de prélecture et délai du contrôleur d'IRQ, avec les suites publiques comme témoins.
 
 État au 24 décembre 2026 : scores des suites publiques, aux attendus relevés sur console, et écarts restants dans
-`docs/GBA.fr.md` de m0boy. Limite connue : les films TAS essayés se désynchronisent avant la fin.
+`docs/platform/gp32/ARMv4T.fr.md` de m0boy. Limite connue : les films TAS essayés se désynchronisent avant la fin.
 
 ### C. GBA dans deepeel et dans m0recomp
 

@@ -103,7 +103,7 @@ les commandes de diagnostic Star Ocean : [SYNC.fr.md](SYNC.fr.md).
 7. **Langue** : code et identifiants en anglais, commentaires en anglais,
    documentation utilisateur en français.
 8. **Version / historique** : tout changement visible met à jour
-   `CMakeLists.txt` et/ou `docs/GB-HISTORIQUE.fr.md` (les entrées SNES y sont
+   `CMakeLists.txt` et/ou `docs/JOURNAL.fr.md` (les entrées SNES y sont
    consignées avec les autres plateformes).
 9. **Métadonnées TAS** : l'API TASVideos est la seule source
    (`deepeel tasdb emu ROM TRAMES`) ; jamais l'en-tête du film ni la mémoire.
@@ -112,16 +112,16 @@ les commandes de diagnostic Star Ocean : [SYNC.fr.md](SYNC.fr.md).
 
 | document | jugement |
 |---|---|
-| [MATERIEL.fr.md](MATERIEL.fr.md) | extrait et mis à jour depuis `../m0boy/docs/SNES.fr.md`, les sources runtime et `src/mach/snes_machine.c` ; état machine et tests |
+| [MATERIEL.fr.md](MATERIEL.fr.md) | extrait et mis à jour depuis `../m0boy/docs/platform/snes/README.fr.md`, les sources runtime et `src/mach/snes_machine.c` ; état machine et tests |
 | [MAPPERS.fr.md](MAPPERS.fr.md) | état de support cartouches/coprocesseurs m0boy + deepeel, avec les puces restant à faire |
-| [SNES9X-143.fr.md](SNES9X-143.fr.md) | ex-`docs/SNES9X-143.fr.md`, déplacé ici et mis à jour (NMI, DMA/APU, S-DD1, color math, capture du harnais) ; sections 9–14 = journal historique Illusion of Gaia |
+| [SNES9X-143.fr.md](SNES9X-143.fr.md) | ex-`docs/platform/snes/SNES9X-143.fr.md`, déplacé ici et mis à jour (NMI, DMA/APU, S-DD1, color math, capture du harnais) ; sections 9–14 = journal historique Illusion of Gaia |
 | [SYNC.fr.md](SYNC.fr.md) | Star Ocean complet + archive extraite de `docs/DESYNC.fr.md` pour Illusion of Gaia |
 | [DESYNC.fr.md](DESYNC.fr.md) | extrait SNES de `docs/DESYNC.fr.md` : profils, pilotes, watch, harnais natif bsnes |
 | `docs/DESYNC.fr.md` | document général de l'outil ; les sections SNES y renvoient ici |
 | `docs/COUVERTURE.fr.md` | document général ; le paragraphe SNES renvoie ici |
 | `docs/COMPATIBILITE-MATRICE.fr.md` | matrice générée multi-plateformes ; la section SNES y reste pour la table globale |
-| `docs/GB-HISTORIQUE.fr.md` | journal daté global, sections SNES incluses |
-| `../m0boy/docs/SNES.fr.md` | référence interne du runtime m0boy, reprise dans MATERIEL |
+| `docs/JOURNAL.fr.md` | journal daté global, sections SNES incluses |
+| `../m0boy/docs/platform/snes/README.fr.md` | référence interne du runtime m0boy, reprise dans MATERIEL |
 
 ## Index
 
@@ -133,4 +133,4 @@ les commandes de diagnostic Star Ocean : [SYNC.fr.md](SYNC.fr.md).
 | [SYNC.fr.md](SYNC.fr.md) | synchronisation Star Ocean et Illusion of Gaia, diagnostics et commandes |
 | [DESYNC.fr.md](DESYNC.fr.md) | pilotes et profils SNES de `deepeel desync`, harnais natif bsnes |
 | [../../DESYNC.fr.md](../../DESYNC.fr.md) | outil `deepeel desync` général, toutes plateformes |
-| [../../GB-HISTORIQUE.fr.md](../../GB-HISTORIQUE.fr.md) | historique daté global (sections SNES incluses) |
+| [../../GB-HISTORIQUE.fr.md](../../JOURNAL.fr.md) | historique daté global (sections SNES incluses) |

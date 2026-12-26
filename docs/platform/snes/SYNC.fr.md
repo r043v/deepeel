@@ -747,3 +747,9 @@ Les écarts réels corrigés pour atteindre ce résultat :
 La ROM Europe disponible localement n'est toujours pas celle du film ; les
 mesures Europe existantes (introduction, premier niveau, comparaison visuelle
 à Snes9x) restent dans [MATERIEL.fr.md](MATERIEL.fr.md).
+
+## Profil BizHawk 2.5.2 Libsnes
+
+L'outil de désynchronisation propose un profil SNES BizHawk 2.5.2
+Libsnes avec RAM initiale aléatoire et repère VBlank à la ligne 225.
+Voir [le rejeu SNES](../../DESYNC.fr.md#pilote-externe-et-rejeu-snes).

@@ -43,7 +43,7 @@ l'APU, compteur de cycles, numéro de trame).
 Cartouches : `~/dev/m0boy/roms/gb`, `~/dev/m0boy/roms/cgb`. Sources
 indépendantes pour trancher : Pandocs (*Boot ROM state*, *CGB boot ROM
 palettes*), le désassemblage public du boot ROM CGB, SameBoy, Gambatte,
-VBA-rr (`docs/GB-VBARR.fr.md`).
+VBA-rr (`docs/platform/gbc/VBA-RR.fr.md`).
 
 ## Protocole d'oracle (`deepeel desync gb-boot`)
 

@@ -533,7 +533,7 @@ de la file de commandes et du temps du bloc) :
 
 Chaque lot se termine par ses tests verts, une note datée dans ce document
 (faits/échecs) et, si le comportement visible change, la mise à jour de la
-version du projet et de `docs/GB-HISTORIQUE.fr.md` (règle AGENTS). Les lots
+version du projet et de `docs/JOURNAL.fr.md` (règle AGENTS). Les lots
 sont conçus pour être exécutés dans l'ordre, avec des branches/worktrees pour
 ne pas perturber les travaux de synchronisation en cours.
 
@@ -698,7 +698,7 @@ ne pas perturber les travaux de synchronisation en cours.
   (`CMakeLists`, tests, hôtes, générateur de cibles) ;
 - mettre à jour la documentation utilisateur et de travail :
   `docs/platform/saturn/{README,MATERIEL,NATIF,PLAN-NATIF,SYNC,RECOMPILATION}.fr.md`,
-  `docs/GB-HISTORIQUE.fr.md`, ce `HLE.md` (journal daté) et la version du
+  `docs/JOURNAL.fr.md`, ce `HLE.md` (journal daté) et la version du
   projet ;
 - exécuter la campagne complète : `ctest --test-dir build --output-on-failure`,
   tests de révision, tests natifs, campagnes de couverture, replays TAS et

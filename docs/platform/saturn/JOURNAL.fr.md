@@ -1,0 +1,792 @@
+# Sega Saturn : journal détaillé
+
+Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
+Les chiffres sont des observations de l'outil, pas des mesures de matériel.
+
+## 0.520.0 — Saturn : domaines DSY3 complets
+
+`deepeel desync` compare maintenant aussi, natif contre Yabause : `cram`, `vdp2reg`, `vdp1` (VRAM VDP1), `vdp1reg`, `sh2` et `sh2s` (registres des deux SH-2), `scu`, `smpc`, `scsp`. Le patch de l'oracle (`tools/yabause_dsy.patch`) expose les ids 10-15 en ordre bus (big endian). Reste à couvrir : tampon d'image VDP1 et image finale, événements d'interruption côté oracle, second oracle (Ymir) hors `cdlog`.
+
+## 0.521.0 — Saturn : domaine `image`
+
+Domaine DSY3 `image` (320×224, RGB888) natif et Yabause : l'image finale se compare comme n'importe quel état. Le tampon d'image VDP1 n'est pas exporté côté natif (le rendu lit les tables de commandes à l'affichage, pas de tampon).
+
+## 0.525.5 — Saturn : secteurs CD livrés en continu
+
+- Le décalage d'environ 700 trames avec Yabause est le démarrage du vrai BIOS, que notre BIOS HLE saute : trames 441–595 de Yabause = lecture du disque par le BIOS (TOC, secteur 0x18b…), puis ~104 trames d'attente (logo) jusqu'à la première commande du jeu (`75` + `04` init, trame 699, qui correspond à la trame native 1). Les deux journaux sont identiques à partir de là (378 commandes de même durée, 242 contre 245 trames).
+
+- Un secteur toutes les 1/150 s de temps émulé (180523 cycles maître) au lieu de deux rafales par trame. Le journal CD natif suit maintenant Yabause sur trois blocs (378, 2375 puis 222 commandes, au lieu de deux) ; la dérive du décalage d'images passe de 700→560 à 656→610 sur 1000 trames. Les divergences restantes sont des phases de scrutation du jeu (2 trames d'attente chez Yabause contre 3 chez nous).
+
+## 0.525.4 — Saturn : le lecteur CD lit pendant un transfert hôte
+
+- Le flux natif se suspendait pendant un transfert hôte (`xfer=1`) alors que le buffer n'était jamais plein (≤ 27 secteurs) : le débit tombait à 1,4–1,9 secteurs/trame entre les trames 750 et 1250. Le lecteur continue maintenant de lire pendant le transfert (les secteurs s'ajoutent en queue). La dérive de décalage d'images avec Yabause diminue (2000 : 604 → 628). `DEEPEEL_SAT_CDTRACE=1` trace buffer/FAD/transfert à chaque tick.
+
+## 0.525.3 — Saturn : débit CD à 150 secteurs/s
+
+- Le journal CD montre le jeu qui lit 2 secteurs par commande « Get then Delete » côté natif contre 1 côté Yabause : le CD natif livrait 2 secteurs par trame, le lecteur 2x en livre 2,5 (150/s). Le flux cadencé utilise désormais un accumulateur de quarts de secteur (5 par tick, 2 ticks par trame ; `DEEPEEL_SAT_QUARTERS` pour le diagnostic).
+- Effet mesuré (appariement d'images natif/Yabause) : le décalage de trames entre les deux, qui dérivait de 600 à 230 sur la cinématique d'intro, reste ≈ 690 → 660 (au lieu de 1,24× plus vite). Reste ≈ 250 trames de plus que les 440 du BIOS HLE avant la trame native 750 (écrans fixes plus longs côté Yabause), non expliqué.
+
+## 0.525.2 — `desync image` par plage ; vitesse de la cinématique d'intro Saturn
+
+- `deepeel desync image A.dsy3 DEBUT-FIN[:PAS] 'dir/%u.ppm'` extrait une plage de trames en un passage (2 s pour 1150 trames).
+- Mesure (Saturn Bomberman, intro, Yabause vs noyau, appariement image par image, écart moyen ≈ 2,5/255) : la première commande CD arrive à la trame 441 chez Yabause (vrai BIOS) contre 1 chez nous (HLE) ; ensuite la cinématique native avance ≈ 1,24 fois plus vite que celle de Yabause (natif 800 = Yabause 1406, natif 2750 = Yabause 2982). Cause suspectée : cadence de livraison des secteurs (`SECTORS_PER_TICK`, deux ticks par trame) ; la référence est la vraie Saturn (CD block 2x = 150 secteurs/s), pas Yabause.
+
+## 0.525.1 — DSY3 : écriture des différences par mots de 8 octets
+
+- `put_block3` (diff d'une trame contre la précédente) saute les zones identiques 8 octets à la fois ; même regroupement des différences (écart de 16 octets), fichier identique octet pour octet.
+- Saturn, 900 trames avec capture : 33 s → 27,8 s.
+
+## 0.525.0 — Saturn : domaine `image` réellement exporté, `desync image`
+
+- Correctif : `saturn_render` renvoie 0 quand l'image est dessinée (-1 écran éteint) ; l'export du domaine `image` du DSY testait l'inverse et n'écrivait que des images noires. La vidéo native est maintenant comparable à celle de l'oracle.
+- Nouvelle sous-commande `deepeel desync image A.dsy3 TRAME OUT.ppm [--width W --height H]` : extrait le bloc `image` d'une trame.
+- Premières mesures (écart moyen d'image natif/Yabause, trames 300/600/900/1200/1500/1700) : 80 / 42 / 279 / 289 / 222 / 124 — les deux sont dans l'intro mais pas à la même scène.
+
+## 0.524.2 — Saturn : décodage par table, IRQ par bits
+
+- `saturn_decode` : table de 65536 entrées remplie avant `main` ; `saturn_irq_ready` ne visite que les sources en attente.
+- 900 trames : 39,5 s → 33 s ; DSY identique octet pour octet.
+
+## 0.524.1 — Saturn : accélération du cœur (×2)
+
+- `getenv` retiré du chemin par instruction (`DEEPEEL_SAT_WATCHPC` mis en cache) : ≈ 9 % du temps.
+- `saturn_peek`/`saturn_poke` : chemin rapide pour la RAM de travail (HWRAM/LWRAM), sans parcourir `bus_offset`.
+- `saturn_irq_ready` lit IMS directement ; `saturn_devices_tick` écrit VCNT/HCNT/TVSTAT sans passer par le bus quand l'octet ne change pas.
+- 900 trames de Saturn Bomberman : 82 s → 39,5 s ; DSY produit identique octet pour octet.
+
+## 0.524.0 — Saturn : journal d'interruptions `irqlog` (2026-12-04)
+
+Nouveau domaine DSY `irqlog` (natif) : toutes les interruptions prises, SH-2 maître et 68000 son, entrées de 16 octets
+(horloge machine, pc interrompu, vecteur, source, CPU, niveau), anneau de 256 comme `cdlog`. Comparable avec
+`deepeel desync log A B --domain irqlog` (alignement sur la plus longue suite commune) ; l'oracle ne l'écrit pas encore
+(il faut un correctif Yabause/Ymir), donc aujourd'hui il sert à comparer deux exécutions natives et à lire la chronologie.
+Complément (même version) : `irqlog` ne contient que le SH-2 maître, `irqlog68` le 68000 son ; `desync log` accepte
+`--ignore-word W` (mot 16 bits de l'entrée mis à zéro des deux côtés : horloge = mots 0-1, pc = mots 2-3, source = mot 5).
+`tools/ymir_hwtrace` écrit maintenant `irqlog` (tracer `Interrupt` de Ymir, horloge à 0), `sound`, `scsp`, `vdp1`, `vdp1reg`
+et `vdp2reg` par lectures sans effet de bord, en plus des cinq domaines précédents. Observation (700 trames, BIOS HLE natif
+contre BIOS réel Ymir) : les suites de vecteurs concordent sur 155 entrées puis le natif lève des rafales de vecteur 0x68
+(5 en une trame, f67) que Ymir ne lève pas — piste à suivre.
+Correctif SCSP (même version) : le mode de boucle d'un slot (LPCTL) était lu dans l'octet haut du registre au lieu de l'octet
+bas ; les slots s'arrêtaient à LEA au lieu de boucler et la position `0x7A0` restait figée (0x0F depuis la trame 920), ce qui
+figeait l'intro. Observation de l'outil : 8 517 entrées de journal CD à 2 400 trames (4 052 avant, arrêt à la trame 1101) et
+l'image native passe à la scène suivante de l'intro. Diagnostics : `DEEPEEL_SAT_WRAMDUMP(_FRAME)`, arrêt des slots avec `DEEPEEL_SAT_SNDDBG`.
+
+## 0.523.0 — Saturn : le 68000 du son est émulé (2026-12-04)
+
+Le Saturn natif n'avait pas de CPU son : le jeu écrit des commandes dans la RAM son (`0x700`) et attend les réponses du
+pilote 68000 (`0x7a0`, position de lecture). Le noyau 68000 de m0boy (`md_full_cpu.c`, compilé avec `MD_EXT_BUS`, symboles
+renommés `sat68k_*`) tourne maintenant sur la RAM son et les registres SCSP (`saturn_m68k.c`) : timers A/B/C, registres
+d'interruption des deux CPU (SCIEB/SCIPD/SCIRE/SCILV, MCIEB/MCIPD/MCIRE, source SCU 6), SNDON/SNDOFF (commandes SMPC
+0x06/0x07), moniteur de position des slots (MSLC/CA, KYONEX, pas OCT/FNS, boucle/arrêt à LEA). Pas d'audio ni de DSP.
+Observation de l'outil : le pilote du jeu s'exécute (interruptions de timer prises), la RAM son native à la trame 1000
+ne diffère plus de Yabause que par `0x7a0` et des données PCM encore en chargement ; la pompe CD ne s'arrête plus à la trame
+907 (4 052 entrées de journal CD à 1 300 trames contre 3 727). Diagnostics : `DEEPEEL_SAT_SNDDBG`, `DEEPEEL_SAT_SNDDUMP`
+(+ `_FILE`), `DEEPEEL_SAT_WATCHW`, `DEEPEEL_SAT_WATCHSND`.
+
+## 0.522.0 — desync : détail par ligne d'image, `desync hw`
+
+`desync --ranges` détaille le domaine `image` ligne par ligne (pixels différents, premier x). `hwtrace_diff` devient la sous-commande `deepeel desync hw A.hw B.hw` (comparaison des accès aux registres natif/oracle, rapports drift/stall/progress).
+
+## 0.526.0 — hooks BizHawk Saturnus
+
+Le cœur `ss.wbx` de BizHawk exporte `cdlog`, `irqlog`, `sh2`, `sh2s` et `vdp2reg` comme domaines mémoire (`tools/bizhawk_ss_mednafen.patch`, `tools/bizhawk_ss_nyma.patch`) ; `bizhawk_dsy` les écrit dans le DSY1, comparables par `deepeel desync` avec Yabause et Ymir. La découverte passe par défaut par la fenêtre « live coverage » générique avec options communes transmises aux enfants.
+
+## Désynchronisation Saturn
+
+- Le VDP2 applique le défilement par ligne de NBG0 et NBG1 et vérifie les accès aux noms de motifs par banque VRAM. Les rendus logiciel et Vulkan corrigent le décor et les tuiles parasites de l’attract de R-Type Leo v30.
+
+- Le titre de la fenêtre Saturn affiche le numéro de chaque trame présentée.
+- Saturn accepte `--cart-ram-4m` en jeu et en exploration pour insérer une cartouche de RAM de 4 Mio.
+
+- La capture DSY3 peut enregistrer les tampons d'affichage et de dessin du VDP1 avec `DEEPEEL_SAT_DSY_VDP1_FB=1`.
+- Le VDP2 réplique les écritures CRAM dans les deux banques en mode RGB555 à 1024 couleurs. Les rendus logiciel et Vulkan appliquent les décalages de couleurs de la couche visible. Les rapports DSY nomment les registres VDP2 qui divergent.
+- Le HLE Saturn accepte les profils `jp-1.00` et `us-1.00a` sans fichier BIOS. DSY3 compare ces profils au démarrage natif au premier PC de l’IP. Le cache d’état natif est accessible via `--bios-handoff`.
+- La capture DSY3 du passage de main est comparable directement avec `deepeel desync`. Le rapport nomme les registres SH-2 et les échéances Saturn qui divergent et indique les domaines fournis par un seul oracle.
+- Le mode Saturn `--bios-handoff` ouvre la session au premier PC de l’IP. Le mode jeu conserve SMEM, la RTC et la RAM de sauvegarde interne entre les sessions.
+- Le rejeu Saturn exige une correspondance TASVideos et signale les commandes système BKM non prises en charge.
+- Le hook Saturnus inscrit dans `irqlog` le cycle SH‑2 de prise de chaque interruption journalisée.
+- Le pilote BizHawk peut activer un point de surveillance à partir d’une trame donnée avec `BIZHAWK_SAT_WATCH_FROM`.
+- Le VDP1 annule le dessin en cours après une écriture dans ENDR ou un échange de framebuffer. Un dessin annulé ne déclenche plus Draw End.
+- `desync log --frame-alignment` signale les différences de cadence entre événements autour de la divergence.
+- Le point de capture Saturn `DEEPEEL_SAT_CAPTURE_LINE` produit un échantillon par passage de la ligne choisie. Le rejeu DSY3 conserve aussi l'état du SH‑2 lorsque le noyau signale un arrêt.
+
+Le filtrage des journaux peut cibler l’octet du vecteur IRQ. La comparaison
+ponctuelle de deux trames DSY permet d’examiner une plage mémoire à un
+décalage choisi.
+
+## Saturn — entrées du rejeu BKM
+
+Le rejeu natif décode l’ordre des boutons du BKM de BizHawk 1.x et transmet
+le port 2 au SMPC lorsque le film contient des entrées sur ce port.
+Le pilote BizHawk accepte les masques complets des deux manettes. L’écriture
+DSY3 détecte en bloc les domaines identiques entre deux trames.
+
+`deepeel desync --domain wram --live-b` cible le domaine choisi dans une
+capture BizHawk en cours. `BIZHAWK_SAT_WATCH_WRITE=06000000:4` journalise
+les écritures SH-2 qui touchent ces quatre octets, avec le compteur de bus
+et le PC brut du pipeline. La reconstruction complète du cœur avec ce
+hook reste à valider.
+
+
+`deepeel desync log` peut comparer depuis une trame choisie dans chaque
+capture et signaler le premier écart de la séquence. `--skip-op` retire les
+sondages enregistrés par un seul cœur et `--report-word` localise les écarts
+de réponse au sein des commandes alignées.
+
+`desync log --only-op` filtre aussi les listes par opcode. Le contexte avant
+un écart affiche les deux journaux par paires.
+
+- Saturn accepte les films BK2 Saturnus à manettes numériques et conserve la connexion du second port indiquée dans le film.
+
+- Saturn accepte les CUE à pistes BIN séparées et peut capturer le passage de main à l’IP avec `DEEPEEL_SAT_HANDOFF`.
+
+## Saturn — diagnostic du rejeu de NiGHTS
+
+- Le rejeu TAS Saturn identifié par TASVideos comme BizHawk 2.2.1 démarre avec la mémoire de sauvegarde interne formatée en mémoire vive, comme le cœur de cette version.
+
+- `DEEPEEL_SAT_CHECKPOINTS` relève les registres et la pile du SH-2 maître au premier passage de chaque trame de rejeu sur les PC choisis.
+
+- NiGHTS 3810M, séparation lecture CD et appels BUP sur 820 trames :
+  l’écart de la commande 0x0B16 se situe après le dernier secteur. Le jeu
+  sonde 0606837C à chaque trame et lit les réponses 0x51 à 0x53 avant la
+  commande suivante ; 0x51 rend 0x2C à la trame 592 dans la référence
+  contre 0x0A chez deepeel. La ligne `rd begin` de m0boy reporte le PC et
+  le PR de l’appelant (`0c884e9`).
+
+- VDP2, logo « Sonic Team » : le défilement vertical par cellule
+  (SCRCTL bit 0, table VCSTA) manquait au rendu logiciel et le shader
+  Vulkan l'écrasait dès que le défilement Y de la table de lignes était
+  actif. Les deux l'appliquent maintenant après le Y de ligne ; la
+  capture Vulkan est identique à la référence 2.2.1 (0 pixel différent
+  sur la zone 320×224).
+
+- VDP2, défilement par ligne : le zoom lu dans la table LSTA reste en
+  vigueur sur tout le groupe `1 << LSS`, comme `CurXCoordInc` de la
+  référence 2.2.1. Le rendu logiciel (`saturn_vdp.c`) et le shader Vulkan
+  appliquent la même règle ; le test `saturn_vdp` reste vert.
+
+- Le bloc CD de m0boy sépare les fichiers XA selon les filtres du jeu.
+  NiGHTS dépasse l’arrêt à la trame 1479. `desync log --saturn-cd`
+  décode les plages, les conditions et les connexions des filtres.
+
+- `desync` signale la source possible d’un appel nul SH-2 par chargement
+  indexé. `desync sectors` identifie aussi les secteurs XA Form 1 par
+  indice dans le BIN, numéro de fichier et canal.
+
+- Le lecteur Saturn lit les secteurs XA Form 1 de la piste 2. `desync`
+  repère les appels SH-2 potentiellement nuls et `timeline` tolère les
+  journaux vides hors des domaines demandés.
+- `desync sectors CAPTURE.dsy PISTE.bin DÉBUT FIN` repère les nouveaux
+  secteurs MODE1/2352 visibles en WRAM. Voir [NiGHTS](SYNC.fr.md).
+
+- Sur des captures contenant `sh2` et `wram`, `desync` reconnaît la boucle
+  d’attente de CHCR0 ou CHCR1 après huit comparaisons identiques ou à la
+  première divergence. Il indique le PC, le canal et le registre à examiner.
+- En cas d’arrêt dans la table BUP simulée, la capture Saturn indique
+  l’entrée, le PC, PR et R4. Pour un CUE avec identifiant TASVideos explicite,
+  `tasdb emu` cherche aussi sur les autres fichiers du disque si la première
+  piste ne donne aucun résultat. Voir le [suivi de NiGHTS](SYNC.fr.md).
+
+## Saturn — attentes SMPC et lecture des sauvegardes
+
+Avec m0boy 477a85d, RESENAB et RESDISA prennent effet à la fin de la
+commande. Le HLE compte la copie de BUP_Read et accepte les dates
+débordantes de BUP_SetDate. Le [journal de NiGHTS](SYNC.fr.md)
+localise l'écart de synchronisation autour des attentes du registre SF.
+
+## Saturn — calendrier de sauvegarde et trace des tâches
+
+Le HLE implémente BUP_GetDate. La sonde `DEEPEEL_SAT_PCHIT_TRACE=1`
+ajoute l'ordre des passages, PR et les cycles aux compteurs PCHIT.
+La [comparaison avec BizHawk](SYNC.fr.md) situe la
+divergence des tâches avant Start au choix du journal de NiGHTS.
+
+## Saturn — balayage des ports SMPC
+
+INTBACK publie ses réponses à la fin de chaque phase et attend la sortie
+de VBlank pour lire les manettes. Les essais [NiGHTS avec BIOS et HLE](SYNC.fr.md)
+retrouvent les mêmes images aux trois points de comparaison. La sélection
+du journal reste désynchronisée.
+
+## Saturn — manette et mires 240p
+
+Le SMPC restitue correctement R, X, Y et Z. Le balayage des résolutions
+avec R et L est décrit dans le [journal Saturn](SYNC.fr.md).
+
+## Saturn — comparaison vidéo hors ligne
+
+Le rendu CPU et Vulkan de m0boy aligne les composantes RGB555 sur les
+bits 7 à 3. `desync saturn-video` expose `rgb_low3` et `ref_low3` pour
+repérer les écarts de quantification.
+
+`desync saturn-video` mesure aussi l’effet du décalage de couleur des
+plans VDP2 avec `no_bg_offset` et `offset_pixels`. L’option `--cram-frame`
+permet de recomposer une scène avec la palette d’une trame antérieure.
+
+`desync saturn-video` recompose le tampon publié sur toute la largeur,
+mesure l’écart RGB avec et sans chaque groupe de couches, et peut recaler
+les silhouettes sur une référence PPM. Voir [le guide](../../DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence).
+
+## Saturn — palettes bitmap VDP2
+
+Les bitmaps 4 bits utilisent des banques de 256 entrées sur CPU et Vulkan
+(m0boy `892c530`). La mire Color Bars de la 240p Test Suite retrouve ses
+sept couleurs à la trame 486. Voir [le diagnostic](SYNC.fr.md).
+
+## Saturn — DMAC minuté et séquence CD de NiGHTS (2026-12-13, nuit)
+
+Le DMAC embarqué des SH-2 est minuté : une unité par `coût(source) + coût(destination)` cycles de bus (6 pour lire la WRAM haute, 3 pour l'y écrire, 5 pour écrire la VDP2), avancée par le tick des périphériques, `TE` à la fin et `IE` pour l'interruption. Le remplissage VRAM de 262 144 mots de NiGHTS (`0604ca00 → 25e00000`) dure ainsi ~6,4 trames et la boucle BIOS `06044ec0` voit bien `CHCR` occupé. Un `Play` rend BUSY pendant le démarrage du pickup puis SEEK (`$0400`) pendant le déplacement. Le seek par défaut suit désormais les specs Sega (Overview Manual §3.6 : accès moyen de 1/3 de course ≤ 500 ms à double vitesse, course linéaire plafonnée, plancher d'une trame), et non plus `cdb.cpp`. L'horloge de Saturnus (`256000 + 2 périodes + abs(delta) * (44100*256)/300000/2`) n'est conservée que comme **patch de compatibilité pour le replay du film**, sélectionné par `saturn_cd_set_reference_seek()` : elle n'a pas de justification matérielle, elle reproduit l'émulateur sur lequel le TAS a été enregistré. Les vraies corrections matérielles remontent dans m0boy, le reste dans la couche de compatibilité TAS de deepeel. Avec ce mode, le second Play `4ddf ff80 0113` est émis (trame 707, référence 708), l'initialisation d'affichage passe de la trame 1195 à **902** (référence 918) et le tick de tâches de 1199 à **895** (référence 912) — l'outil est passé de +277 à −16 trames. Les accès CPU à l'A-bus CS2 (registres et FIFO du bloc CD) paient désormais leurs temps d'attente (8 cycles par accès 16 bits, une lecture CPU comptant deux accès), ce qui rapproche la séquence d'une trame. Reste cet écart d'avance de 16 trames, créé pendant la consommation du flux de 171 secteurs `12c7` (82 trames contre 95) : le drive livre bien 2,48 secteurs/trame dans les deux cas, la boucle chaude `060070xx` coûte 64 cycles/tour chez la référence contre 51 chez deepeel, et la lecture SCSP à 24 cycles a déjà rapproché la séquence de six trames. L'écriture SCSP (19 cycles) fait diverger le boot et n'est pas appliquée. 19/19 tests Saturn, `saturn_240p_info.py` exact. Voir les [mesures sur le TAS 3810M](SYNC.fr.md).
+
+## Saturn — NiGHTS (2026-12-13, nuit)
+
+Le SMPC échantillonne les ports quand la commande INTBACK s'exécute et non à la publication du rapport : le pad décodé par NiGHTS tombe sur les mêmes trames que la référence pour l'appui A. 19 tests Saturn, `saturn_240p_info.py` exact et le balayage `bars` 15/15 à Ymir. La chaîne du journal reste une trame en retard, cause identifiée : le nœud de préparation `060d1b60` (queue de la liste `060fffb0`) est lié à la trame 1296 mais sa fonction n'est remplacée par `0604a4b8` (registration du script d'écran) qu'à la trame 1299 ; il attend ensuite le prochain passage du runner `0600d20a`, qui tourne chaque trame dans la référence mais une trame sur deux dans deepeel (prepare 1301 au lieu de 1300). Le démarrage du menu est daté (référence 923 contre 913) et l'attente DMAC embarqué à `06044ec0` (9 cycles par unité) reste à modéliser ; un prototype de DMAC minuté rapproche les lectures CD mais place le jeu dans une autre phase et retarde le titre, il est retiré. Les boucles HIRQ `06068368` sortent toujours en succès et le compteur `0x51` est déjà à zéro : ni drainage de partition ni attente bloquée. Voir les [mesures sur le TAS 3810M](SYNC.fr.md).
+
+## Saturn — NiGHTS (2026-12-13)
+
+Le rendu CPU VDP1 de m0boy rétablit la nuance Gouraud neutre `0x4210`. Voir les [mesures sur le TAS 3810M](SYNC.fr.md).
+
+Les registres VDP1 passent à `0x05d00000` dans le profil et les traces. La fenêtre `0x05c80000..0x05cfffff` expose deux fois le tampon de dessin. La 240p Test Suite affiche son menu sans redessin forcé.
+
+## Saturn — fenêtre 4:3 et listes VDP1 (14 décembre 2026)
+
+Avec m0boy `a4ba97f`, la fenêtre conserve le format 4:3 lors du passage
+en haute résolution. Le rendu logiciel découpe les fonds par ligne et
+compose le décor en rotation de NiGHTS. Les moteurs CPU et Vulkan
+interrompent les listes de dessin cycliques. Voir le
+[diagnostic en jeu](SYNC.fr.md) et ses limites.
+
+## Saturn — cadence vidéo 640/704 (2026-12-14)
+
+La longueur de ligne du VDP2 suit `TVMD.HRESO` : 1708 cycles (427 points) en 320/352, 1820 (455 points) en
+640/704, soit 449 204 ou 478 660 cycles par trame de 263 lignes. La valeur fixe précédente (451 308) était 5,7 %
+trop courte en 640/704. Validation croisée avec la référence Saturnus sur le TAS NiGHTS 3810M : bascule de mode
+aux trames 493-494 et durées de trame identiques. Voir `platform/saturn/MATERIEL.fr.md` et `platform/saturn/SYNC.fr.md`.
+
+## Saturn — bus SH-2 partagé et cache (2026-12-14)
+
+Le runtime modélise désormais le bus SH-2 partagé et le cache SH7604 (4 voies, 4 Kio, lignes de 16 octets) :
+lecture work RAM non cachée à 7 cycles, écriture à 4, remplissage par ligne, `MA_until` par CPU, invalidation
+croisée sur les écritures CPU/DMA. Sur le TAS NiGHTS 3810M, le tick utile passe de la trame 902 à 908 avec le bus/cache, puis à 907 quand les
+registres on-chip SH7604 paient leur coût (boucle FRT de l'esclave : 29 916 itérations/trame contre 29 780 dans
+Saturnus). La référence mesure 912. Le port SF accepte désormais l'écriture (elle affirme BUSY, comme Saturnus),
+et quatre modèles d'allongement de SF (dispatch à la VBlank suivante, maintien jusqu'à la phase 388 268, latence
+fixe de 80 000 cycles, SF à 388 268 avec rapport à la VBlank) ont été essayés : la libération par défaut à la
+phase mesurée **388 268** a gagné deux trames (tick 907 -> 909, rafale de copie 906-907 -> 908-909) et aligné
+les paires SNDON/SNDOFF 700/703 et 750/800 ; les autres modèles bloquent ou déphasent le rejeu. La sonde d'IRQ
+montre que la tâche SMPC `0600629c` est appelée par l'IRQ VBlank (src=0), et le front VBlank a été corrigé à
+**424 060** (INTBACK écrit à 432 669 contre 433 752 dans la référence). `DEEPEEL_SAT_BUS_CACHE=0` restaure
+l'ancien modèle pour les fixtures ciblées.
+Voir `platform/saturn/MATERIEL.fr.md` et `platform/saturn/SYNC.fr.md`.
+
+### Suite complète verte : fixtures SH-2 et bus/cache
+
+`test_sh2_decode` et `test_sh2_divu` attendaient encore le modèle d'accès libres (1 cycle par nop, branche
+3/1) alors que le bus/cache SH-2 est actif par défaut : la boucle de 800 nops facturait 8 cycles pièce (FRC
+800 au lieu de ~100) et les branches échouaient. Comme `test_saturn_hblank`, ces fixtures ciblées désactivent
+désormais `DEEPEEL_SAT_BUS_CACHE` ; la suite complète passe à **248/248** (un test de parité externe reste
+ignoré comme avant). Aucun changement runtime, marqueurs de rejeu inchangés (tick 909, copie 908-909).
+
+### Commandes CD : appariement par arguments (2026-12-14)
+
+Nouvel outil `tools/saturn_cdcmd_diff.py` : il reconstruit les commandes CD depuis les quatre écritures
+CR1..CR4 (`DEEPEEL_SAT_CDCMD`, `REF_CDLOG`), les apparie par le **quadruplet d'arguments** avec la référence
+la plus proche dans ±3 trames, puis compare les instants absolus. Sur la fenêtre de chargement, 15 299 des
+15 351 commandes s'apparient avec une médiane de **75 cycles** (op `0x00` : 88, `0x51` : 80) : la conclusion
+antérieure « cycle de commandes CD ~2 trames en avance à la trame 880 » venait d'un appariement par index
+mélangeant des sélecteurs différents, elle est **infirmée**.
+
+Les populations, en revanche, diffèrent : la référence émet **3 768 Get Status (`0x00`) et 1 912 lectures
+`0x51` de plus** (15 351 contre 21 050 au total), à tampon identique (200 blocs) et mêmes sélecteurs. À ~700
+cycles par commande cela vaut ≈ **2,8 trames**, l'ordre de l'écart restant : c'est une divergence
+comportementale de la boucle de chargement, pas une latence. Piste suivante : instrumenter les
+partitions/longueurs lues et la condition de boucle. Le surcoût du décodeur (`06007200`, 92 cycles/itération
+ici contre 88) est un vrai bug de fidélité mais rend deepeel plus lent : à corriger après, sinon l'avance
+augmente. Détail et classement dans `platform/saturn/SYNC.fr.md`.
+
+### Livraison CD : le drive est fidèle, le jeu prend 10-18 trames (2026-12-14)
+
+Mesure refaite dans le même run de chaque émulateur (trames 0-950), la comparaison précédente venant de
+journaux de runs différents : 818 secteurs livrés ici contre 785, 767 FAD communs, 39 FAD livrés ici seulement
+(`0x4ddf-0x4e05`). Les 15 `Seek` portent les mêmes FAD et le secteur visé arrive 3-4 trames après le seek des
+deux côtés (ex. `12bb` : 676→680 ici, 693→696 dans la référence), donc le drive et le routage sont fidèles.
+Ce qui diverge est l'**instant d'émission des commandes par le jeu** : écart nul jusqu'à la trame 526, puis
+−10 à −18 trames sur les seeks de 609 à 862 (`4ddf` : 688 contre 706). Les 39 secteurs en trop sont une
+conséquence (Play arrivé 18 trames tôt, interrompu par le seek suivant). Conclusion : pas de correctif
+« lecture CD » à mettre dans le modèle matériel ; le temps est gagné dans le travail CPU du chargeur entre
+les commandes. Un réglage non matériel irait dans la couche de compatibilité TAS, jamais dans le défaut.
+
+### SH-2 : tableau de timing instruction par instruction (2026-12-14)
+
+`docs/platform/saturn/cpu/SH2.md` compile pour les 125 opérations du SH7604 la forme
+désassemblée, l'encodage exact (`valeur / masque`, dérivé du tableau de
+décodage de Saturnus), et les cycles CPU de notre core face à **trois
+oracles** : Saturnus (1 état + bus), Ymir (coût par opération + `AccessCycles`)
+et Yabause (`sh->cycles += N` par opcode). L'ensemble valide est vérifié :
+53 752 opcodes sur 65 536, 11 784 invalides, identiques au décodeur de
+référence.
+
+Le core facture maintenant `MUL.L` 3 états (Ymir ; Yabause 2), `DMULS.L`/
+`DMULU.L` 2, `TAS.B` 4 (+ bus), et les branches conditionnelles différées
+3/2 états (slot inclus) au lieu de 2/1. Sur la sonde de tick 3810M, l'horloge
+passe de 415 147 267 à 415 161 143 cycles à trame égale.
+
+Règle ajoutée à `AGENTS.md` et au document : **un patch ancien est
+possiblement faux** — un correctif de fidélité réel peut n'être qu'un
+bidouillage partiel du même problème ou un effet de bord, à réexaminer avec
+les oracles. Constat immédiat : le tick documenté à 909 ne se reproduit plus
+(897, `clock=415161143` contre `420666399`) : un patch intermédiaire a déplacé
+la chronologie sans revalidation, il est désormais traité comme suspect.
+
+### SH-2 : profils de compatibilité valués (2026-12-14)
+
+Les timings SH-2 réels restent dans m0boy (`SAT_COMPAT_PROFILE=0`, défaut :
+coûts du tableau `docs/platform/saturn/cpu/SH2.md`, bus partagé et cache). La compatibilité de
+relecture n'est plus un drapeau Saturnus : `-DDP_SAT_COMPAT=none|saturnus|ymir|yabause`
+sélectionne au **compilation** le profil qui remplace les coûts par opération —
+`1` Saturnus (1 état + bus, plus le patch VRAM 28/40 et 6/2), `2` Ymir
+(`MUL.L` 3, `DMULS/DMULU` 2, `TAS.B` 4 + accès, branches 3/2), `3` Yabause
+(`MUL.L` 2, `TAS.B` 4, `TRAPA` 8, `RTE` 4, branches 4/2).
+`DP_SATURNUS_TAS_COMPAT=ON` reste un alias de `saturnus`. Le profil est transmis
+par `SAT_COMPAT_PROFILE` à la cible runtime ; aucun choix à l'exécution.
+Marqueur par défaut inchangé (tick 897, `clock=415161143`).
+
+### SH-2 : timing de toutes les instructions vérifié (2026-12-14)
+
+Le timing par instruction est clos pour le SH-2 : `TRAPA` passe à **5 états +
+3 accès** (Ymir), `RTE` est aligné sur Ymir (2 + slot + 2 accès) et la
+convention `MAC.W/L` (1 état + 2 accès) est fixée. `saturn_sh2_extra_cycles()`
+et `saturn_sh2_branch_states()` exposent la décision, et
+`tests/test_sh2_timing.c` la vérifie pour les **quatre profils**
+(`SAT_COMPAT_PROFILE=0` matériel, `1` Saturnus, `2` Ymir, `3` Yabause) ; les
+quatre builds compilent et passent. Le patch de compatibilité Saturnus a été
+régénéré sur le `sh2.c` courant (il s'appliquait au mauvais endroit après les
+modifications). Marqueur par défaut inchangé (tick 897, `clock=415161143`).
+
+Nouveau document `docs/platform/saturn/cpu/SATURN-CHIPS.md` : inventaire et timing du 68000 son,
+du SCSP, du SCU DSP (**non modélisé**), du VDP1 (16 250 cycles fixes), du VDP2
+(1 708/1 820 cycles/ligne, VBlank 424 060/14 560), du SMPC, du bloc CD et du
+DMA, avec les oracles disponibles et l'ordre de travail.
+
+### Documentation Saturn réorganisée sous `docs/platform/saturn/` (2026-12-14)
+
+La doc Saturn quitte la racine de `docs/` : `docs/platform/saturn/README.fr.md`
+est le point d'entrée (état actuel de tout, commandes, profils de compatibilité,
+règles générales, index), `MATERIEL.fr.md` la référence matérielle,
+`SYNC.fr.md` le journal des recherches de synchronisation (NiGHTS 3810M puis
+Clockwork Knight/Bomberman), `PERF-CONTEXTE.fr.md` le journal de performance, et
+`cpu/SH2.md` + `cpu/SATURN-CHIPS.md` le timing des processeurs et des puces.
+Les anciens `docs/SATURN*.md` et `docs/cpu/*.md` sont supprimés ; les liens
+internes et `AGENTS.md` pointent vers les nouveaux chemins.
+
+### SCU DSP : interpréteur complet (2026-12-14)
+
+Le DSP 32 bits du SCU n'est plus un trou : `saturn_scudsp.c` exécute les
+programmes au rythme d'**une instruction tous les deux cycles maître** (14,3
+MHz), avec les 256 mots de RAM programme, les quatre banques de 64 mots, AC et
+P sur 48 bits, les bus X/Y/D1, les instructions `MVI`/`JMP`/`LPS`/`BTM`/
+`END`/`ENDI`, le **slot de retard** de tout branchement et les transferts DMA
+vers les bus A/B/travail (pas, `hold`, `format`, synchronisation timer 0 comme
+Saturnus). Les ports `$180080` (contrôle et statut, effacement de V/END et de
+l'interruption DSP), `$180084`, `$180088` et `$18008C` sont branchés sur le bus
+SH-2. `ENDI` lève la source SCU 5.
+
+`tests/test_saturn_scu_dsp` vérifie l'ALU par le bus D1, `MVI`, le branchement
+conditionnel à slot de retard, le port de données et une rafale DMA vers la
+work RAM. La suite Saturn + SH-2 passe **30/30**.
+
+Sur le rejeu NiGHTS 3810M, le jeu démarre un programme DSP à la trame 206 qui se
+termine par `END` au PC 33 ; le marqueur reste **tick 897, `clock=415161143`**
+(observation de l'outil). Reste à comparer les résultats du programme avec
+Saturnus sur une scène qui l'exploite, et à traiter séparément le DSP interne du
+SCSP (réverbération).
+
+### 68000 son : timing par opcode documenté (2026-12-14)
+
+Le timing du 68000 son est désormais documenté et épinglé. Le cœur Mega Drive
+facture la table du **manuel MC68000** (section 8) : coût de base et calcul
+d'adresse effective, puis ce qui dépend des données (branche, `DBcc`, `Scc`,
+décalages, `MOVEM`, `MULU/MULS`, `DIVU/DIVS`). `tests/test_saturn_m68k_timing`
+vérifie les valeurs de référence (`NOP` 4, `MOVEQ` 4, `BRA` 10, `BSR` 18,
+`RTS` 16, `JSR (An)` 16, `JSR abs.l` 20, `TRAP` 34, `MULU` 38 + données…).
+
+La comparaison avec les oracles est consignée : Saturnus ne facture aucun coût
+de base (0 par instruction, 2/4 cycles par accès) et son `m68k.cpp` porte le
+TODO « Fix instruction timings (currently execute too fast) » ; le C68K de
+Yabause ne cadence pas le 68000 son. Le défaut reste donc la table matérielle ;
+aucun profil de compatibilité 68k n'est ajouté sans besoin mesuré.
+
+### VDP1 : l'estimation d'un instantané ne suffit pas (2026-12-14)
+
+Un compteur de durée par commande (16 cycles par fetch + 12 par ligne + pixels,
+comme `vdp1_sprite.cpp`) a été instrumenté puis retiré : au moment du `PTMR`,
+le rendu instantané ne voit qu'un `END` (coût 16) alors que la référence met
+~16 250 cycles. La liste est donc écrite après le départ du tracé, et une durée
+par commande exige un parcours de la liste au fil des cycles (fetch paresseux),
+pas une estimation sur un instantané. La constante 16 250 reste en place.
+
+### VDP1 : parcours de liste au fil des cycles (2026-12-14)
+
+Le VDP1 ne dessine plus la liste d'un bloc avec un Draw End différé de
+16 250 cycles. Il **parcourt la liste au fil des cycles**, comme Saturnus :
+16 cycles par fetch de commande, puis le coût du rastériseur (12 par ligne,
+1 par pixel pas-à-pas, +5 si le mode lit le mot de destination, +4 gouraud,
++16 CLUT). Le crédit est plafonné à 263 cycles par avancée, `END` lève le Draw
+End (EDSR.CEF + SCU source 20), une commande invalide arrête la liste sans
+interruption et `ENDR` l'abandonne. Sur le rejeu NiGHTS, les coûts par commande
+reproduisent exactement l'oracle (15 580 et 3 648 pour les deux sprites).
+
+L'échange de buffers et le démarrage automatique suivent le premier front
+horizontal après le VBlank OUT (Saturnus `vbcdpending`), soit `9 × ligne`
+(16 380) au lieu du saut de trame. L'IRQ `src=20` sort donc à la phase
+16 381-16 384, contre 16 225-16 297 pour la référence ; l'ancienne constante de
+16 250 cycles était un effet de bord qui compensait ce départ trop tôt. Les
+mesures l'avaient déjà signalé : au `PTMR` la liste du rejeu ne contient qu'un
+`END`, alors que la référence « met 16 250 cycles » — en réalité le Draw End est
+levé tout de suite et l'interruption n'est acceptée qu'après le gestionnaire de
+bordure. Le marqueur NiGHTS ne bouge pas (tick 897, `clock=415161143`).
+
+### GB/GBC : `deepeel desync gb-boot` (2026-12-14)
+
+Le comparateur de boot du chantier HLE GBC
+([`docs/platform/gbc/HLE.fr.md`](../gbc/HLE.fr.md)). Il exécute un
+vrai boot ROM jusqu'à la passation dans la machine m0boy, puis un second
+boot sur une machine neuve — le HLE quand un build le lie, sinon une seconde
+image — et compare l'état domaine par domaine (`regs`, `clock`, `io`, `ie`,
+`vram0/1`, `oam`, `hram`, `wram`, état sérialisé complet) : premier domaine
+et premier octet divergents. Options `--dmg-mode`, `--gba-cgb`,
+`--buttons`, `--log` (trace du relevé), `--max-frames` (un boot verrouillé
+est comparé à la trame de budget).
+
+Observations de l'outil : DMG Rev 1 et CGB Rev 1 contre eux-mêmes sont
+identiques, y compris l'état sérialisé ; la passation reproduit le relevé
+(DMG trame 335, CGB trame 186). Le patch Gambatte 2.3 (`--gba-cgb`) passe
+bien à `BC=$0100` mais **ne raccourcit pas le boot** dans notre machine
+(186 trames) : l'interprétation « saute l'animation » est à revoir.
+
+26 décembre 2026 — fenêtre de campagne : une tuile par emplacement de worker, gardée avec sa dernière image (plus de clignotement ni de tuiles qui se resserrent).
+
+26 décembre 2026 — campagne : les runs au hasard partent d'un point commun (`start.state`, premier écran non uni de
+l'attract) et martèlent Start/A pendant 600 trames ; plus de snapshot d'un écran uni ; seuls les gains d'un run
+produisent des snapshots (`--snap-live`, `--snap-first`, `--tap-frames`). La fenêtre affiche un journal du superviseur.
+
+## Saturn — VDP1 High Speed Shrink (16 décembre 2026, 0.596.2)
+
+- PMOD bit 12 : une rangée plus courte que sa texture ne lit que les colonnes paires ou impaires (FBCR EOS), sans arrêt sur end code (m0boy, CPU et shader Vulkan). `test_saturn_vulkan` compare les deux parités.
+
+## Saturn — herbe de NiGHTS : le cache SH-2 suit les écritures hors work RAM (16 décembre 2026, 0.596.1)
+
+- NiGHTS décompresse ses textures directement en VRAM VDP1 et relit sa propre sortie par la fenêtre cachée `05cxxxxx`. m0boy ne mettait la ligne de cache à jour que pour la work RAM : les copies arrière relisaient d'anciens octets (tirets crème sur l'herbe).
+- Correctif dans m0boy (`runtime/sh2.c`), test `saturn_cache`. À la trame 2000, la VRAM `0x60000–0x7cf00` passe de 1894 octets différents de Saturnus à 0.
+
+## Saturn — comparaison des passages à une instruction (20 décembre 2026)
+
+`deepeel desync cyclediff A.ct B.ct --probe 0602ec24:0602ec28 r7` compare le registre avant chaque passage aux deux PC hexadécimaux. Le premier écart donne le numéro du passage, les trames et les valeurs. Aligner le début des captures sur la même séquence de travail. La sonde apparie les passages par rang, sans imposer une correspondance des numéros de trame. Elle signale aussi les passages en trop et renvoie 2 si les deux PC sont absents.
+
+## Saturn — un contexte par SH-2, états sauvés étiquetés (20 décembre 2026)
+
+- deepeel se construit contre les deux dispositions du runtime m0boy : l'ancienne (un contexte échangé entre les deux SH-2) et la nouvelle « un contexte par SH-2 » (`SATURN_HAS_SH2_CORES`, m0boy `18c715e`). La même suite Saturn/SH-2 passe dans les deux cas (17 sur 29). La capture brute de l'état machine (domaine DSY `satstate`) est écrite dans la disposition d'échange du runtime, celle que tous les lecteurs connaissent.
+- Un état sauvé (instantanés, spool et forks du noyau) commence par une étiquette nommant sa disposition, et le cache de démarrage porte son numéro. Un état écrit dans l'autre disposition est refusé avec un message au lieu d'être lu comme un autre rangement des mêmes octets : les états sauvés avant cette version sont à régénérer.
+
+## Saturn — couverture matérielle (20 décembre 2026)
+
+Les copies DMA restent observées en visionnage léger. La SCU distingue palette et RAM son. Les descripteurs indirects et lectures DMA du DSP contribuent avec le runtime m0boy correspondant.
+
+## Saturn — observation NiGHTS (20 décembre 2026)
+
+Le rejeu de couverture respecte le décalage automatique après le BIOS comme la capture DSY. La carte accepte le premier relevé incrémental même si la taille du disque était inconnue au lancement.
+
+Profil de sites SH-2 par PC en rejeu DSY et campagne facultative limitée au film et à l’attract, suivis de l’analyse statique. Voir [le suivi](AVANCEMENT.fr.md).
+
+## Saturn — Clockwork Knight, défilement des décors pendant les boss (21 décembre 2026)
+
+Le rendu logiciel et Vulkan de m0boy conserve désormais les huit bits
+fractionnaires de SCX et SCY des plans NBG0 et NBG1 jusqu’après le calcul
+du zoom, même sans table de défilement par ligne. Saturnus fait cette
+addition dans `CurXScrollIF` et `CurYScrollIF` (`vdp2_render.cpp`).
+Le test `saturn_vulkan` vérifie le passage au pixel suivant sur chaque axe
+avec une origine et un incrément d’un demi-pixel.
+
+Clockwork Knight USA (3S), TASVideos 4236M, reprises courtes des états du
+watch. Après découpe des huit lignes de marge en haut et en bas de l’image
+Saturnus, le rendu Vulkan corrigé reproduit exactement les images de référence
+8 382, 18 089, 27 201, 28 019, 28 163 et 39 143 aux mêmes positions de rejeu.
+À 27 201, il faut reproduire le relâchement de A pendant la reprise.
+Pour 7 863, 17 841 et 30 151, l’image identique est respectivement deux,
+une et une trames plus loin que celle retenue par le watch initial.
+Le décalage temporel reste distinct du défaut de rendu. À 44 401, le
+correctif ne change pas l’image. Ces observations ne valident pas la
+synchronisation du film entier.
+
+## Saturn — HLE : calibration du boot complet sur DSY réelles longues (21 décembre 2026, 0.608.0, complément)
+
+- Captures DSY4 longues du BIOS réel US 1.00a sur NiGHTS :
+  - sans RTC, 1500 trames : noir 1–92 (`TVMD=0000`, 68–80/83+ allumé),
+    apparition 93–122, puis boucle d'animation de période 96 trames
+    (2 trames/image, 59 images uniques) jusqu'à 1500 sans passage IP ;
+  - avec `DEEPEEL_SAT_RTC=1994-01-01T00:00:00,0`, 800 trames : TVMD éteint
+    1–104, allumé dès 105, image croissante 109→348, plein 348–558,
+    extinction 559–560, séquence 561–688, extinction 689–691, `TVMD=8101`
+    à 692 puis `0101` à 709.
+- Profil HLE recalé : 104 trames sombres (`TVMD=0000`), 456 trames d'intro
+  générée, 128 trames d'écran de sécurité, passation trame 688 (proche de
+  l'extinction réelle 689 et du mode 8101 à 692) ; les visuels demeurent
+  synthétiques, sans parité pixel DSY. Tests `saturn_hle_services` mis à jour
+  sur ces bornes.
+- Format public de carte d'aire sonore implémenté : unités 8 octets
+  (ID/type/numéro, adresse 20 bits, marque L bit7, taille 20 bits), fins
+  `0xFF`, sélection P1 de `$08` via `$B153`, copie CRNT `$500` et résolution
+  des banques de séquence `type1/P2` dans `$A000..$AFFF` ; test de
+  multi-cartes/absente/banque mappée. Le flux de séquence interne et le DSP/mixer
+  matériel complets restent non décodés (limites documentées dans HLE.md).
+- Décodage du flux de séquence public ST-066 : banque (compte + offsets
+  32 bits), en-tête de chanson, piste régulière avec Note On (bits
+  d'omission, gate/step étendus), Rest, Loop Start, End, pression/programme/
+  pitch bend/contrôles et extensions ; notes/vélocités pilotent la synthèse
+  (test banque synthétique `$18000`, notes 72→84). Reserve/Reference et le
+  format SCSPBIN des banques de tonalité restent limités/documentés.
+- Format public SCSPBIN des banques de tonalité décodé (tableau d'offsets,
+  mixers 18 octets, voix et couches de 32 octets : base note, fine tune signé,
+  registres SCSP) et branché sur la synthèse : mixer send/pan et base
+  note/fine tune modifient le slot SCSP ; test banque SCSPBIN `$10000`
+  (base 65/-4, mixer 0x8f) validant pitch et registre send/pan.
+- Complément même version : ST-066 Reserve `82` et Reference `83` décodés
+  (statut répété sans octet de tête, groupe rejoué avec compteur d'événements)
+  et testés (banque `$18000` : pitch bend + Reserve, notes 72/84/60 puis
+  Reference de la note 60, pitch `0x0340`→`0x0120`→`0x0160`→`0x0160`).
+  Structure SCSPBIN publique complète décodée : table d'offsets, mixers de
+  18 octets EFSDL/EFPAN sélectionnés par `87`, VL 10 octets, PEG 10 octets,
+  PLFO 4 octets, voix (bend/porta/couches/biais signé), couches 32 octets
+  (23 registres SCSP, GN, numéros VL/PEG/PLFO) et données d'onde ; le
+  niveau/pan direct `$16`, la conversion VL de vélocité et la route mixer `$17`
+  pilotent le slot synthétique (test banque `$10000` à deux mixers : pitch
+  `0x0364`→`0x0144`, send/pan `0x6f`, route `0x6e`→`0x51`).
+- Campagnes DSY étendues (HLE `us-1.00a`, 30 trames, rc 0) sur les jeux
+  réels disponibles : `jackycar.iso`, `bestentry/trck2.iso`, `240pSuite.iso`,
+  `sonicbosstechdemo/game.iso`, `sweeper/game.iso`, `telocation/game.iso`,
+  `utenyaa/build.iso` (captures 123–366 Ko) ; et les 7 profils sur
+  `jackycar.iso` (30 trames, rc 0, 123 380–123 383 octets). Aucun film TAS
+  Saturn local : parité TAS restant à fournir.
+- Revalidation après ce lot : `jackycar.iso` et `bestentry/trck2.iso`
+  (30 trames, rc 0) identiques octet pour octet aux captures précédentes
+  (123 383 et 366 218 octets) ; `240pSuite.iso` 30 trames rc 0 (312 357 o).
+- Complément même version : taux EG à index 6 bits (`base KRS/octave/FNS +
+  2×R`, borne 0..63, KRS=15 off) et pas fractionnaire Q12 (index62 =
+  128/1024 d'atténuation/échantillon, ÷2 tous les 4 index) ; interpolation
+  linéaire PCM 8/16 bits et phase FM fractionnaire. Tests ajoutés :
+  AR=1/KRS=15 → 1022+4080/4096 après un échantillon ; FNS=512 pas 1,5 →
+  rampe `$0000,$1000,$2000` donne `$1800`. La comparaison des captures DSY
+  réelles du boot reste défavorable (pixels générés différents, sans
+  assets BIOS en clean-room).
+- Complément même version : LFO matériel SCSP par slot dans
+  `saturn_scsp_sound.c` (LFORE/LFOF/PLFOWS/PLFOS/ALFOWS/ALFOS, fréquences
+  publiques ST-077 4.21, formes 4.22/4.23 et sensibilités 4.24 : ALFO
+  jusqu'à 24 dB d'atténuation EG, PLFO ±7..494 cents sur le pas de phase).
+  Tests `saturn_scsp_sound` : ALFO carré+ALFOS7 → sortie `$0410`, LFORE
+  remet la phase à 0 → `$4000`, PLFO carré+PLFOS7 → pas de phase 1359 puis
+  685.
+- Source sonore SCSP (`saturn_scsp_sound.c`) : EG ADSR 10 bits à 4 états
+  (attaque AR/EGHOLD, décroissance 1 vers DL avec D1R, décroissance 2 D2R=0
+  maintien, release RR sur KEY_OFF, KRS), TL selon la table publique ST-077
+  4.18 (bit4=1/2), SDIR, KEY_ON/OFF via KYONEX/KYONB ; sources PCM 8/16 bits
+  (SBCTL, LPCTL boucles off/normal/reverse/alternate), bruit LFSR 16 bits,
+  zéro interne/silence ; FM par SOUS deux générations, MDXSL/MDYSL
+  (dernière `1C..3B`, précédente sinon), moyenne (XD+YD)/2 et MDL
+  (0..4 nul, 5 = décalage 32 mots). Tests `saturn_scsp_sound` : ADSR/TL/
+  EGHOLD, FM `MDL=4` → `$0200` contre `MDL=5` X/Y mixte → `$0A00`, bruit et
+  zéro. Pilote HLE : AR=31/RR=31/KRS=15/SDIR=0/TL=0 (EG actif). Suite
+  Saturn **28/28** ; revalidation DSY `jackycar.iso`/`trck2.iso` : domaines
+  identiques (desync identical over 30 frame(s)), hash d'état changé.
+- Complément même version : DSP SCSP 128 pas émulé (`saturn_scsp_dsp.c`) —
+  MPRO/COEF/MADRS, ring buffer RBP/RBL avec wrap/DEC, lecture pipelinisée,
+  conversion linéaire/float 16 bits, TEMP/MEMS/MIXS/EFREG/EXTS, accumulateur
+  26 bits, décalages ; mixer matériel complet (DISDL/DIPAN direct par slot
+  `$16`, ISEL/IMXL vers MIXS, EFREG0..15 via slots 0..15 `$17`, EXTS0/1 via
+  slots 16/17, MVOL). Tests `saturn_scsp_dsp` (passage slot8→DSP→EFREG8,
+  EFSDL/EFPAN/IMXL, ring wrap `$2005`/RBP=1→`$200A`, MWT `$1232`, pack/unpack
+  `$200000`↔`$0800`). L'onde SCSPBIN (SA/LSA/LEA) et les tables PEG/PLFO
+  non nulles modulent désormais la synthèse HLE (approximation PEG/PLFO
+  testée par changement/restauration ; onde banque `$10000` à `$10100`).
+  Suite Saturn **27/27**. Revalidation DSY `jackycar.iso`/`trck2.iso` :
+  domaines identiques (desync identical over 30 frame(s)), hash d'état changé.
+
+## Saturn — HLE : synthèse sonore étendue et campagnes DSY (21 décembre 2026, 0.608.0)
+
+- Synthèse sonore interne étendue : 8 tables d'ondes générées, boîtes aux
+  lettres banque/song/priorité (`01`), pan (`0E`), effet (`83`), mélangeur
+  (`87`), trim (`88`) et volume (`05`) ; pitch/table par voix, panoramique
+  stéréo et inversion mélangeur, tests callback couvrant ces contrôles.
+- Complément même version : table de banques de séquences générée (`$C000`,
+  16 banques × 16 chansons × 4 pas) avec avancement de note toutes les
+  400 k cycles, et effet de délai simple (bit 3 de `83`, tampon 1024
+  échantillons) appliqué au mixage SCSP ; tests de progression de banque et
+  de queue d'écho après arrêt ajoutés.
+- Validation 0.607.0 confirmée : `deepeel saturn explore --bios-hle us-1.00a
+  --hle-boot full` (30 M pas, fixture) OK et capture DSY NiGHTS réelle
+  `/tmp/nights_hle.dsy` (60 trames, 579 014 octets) produite.
+
+## Saturn — HLE : confrontation boot généré / DSY réel et campagnes bornées (21 décembre 2026, 0.608.0, complément)
+
+- Captures DSY4 du BIOS réel US 1.00a contre le HLE `--hle-boot full` :
+  sur la fixture 73 trames, le réel garde `TVMD=0000` et une image noire aux
+  trames 1–69 puis `TVMD=8000` à la trame 70 (image noire jusqu'à 73), alors
+  que le HLE affiche son écran généré (`TVMD=8000`, 71 680 pixels non noirs)
+  dès la trame 1 et passe à l'écran de sécurité à la trame 60 ; sur NiGHTS
+  60 trames, le réel reste noir/`TVMD=0000`, le HLE est coloré et défile.
+  Écart visuel et de chronologie consigné dans `docs/platform/saturn/HLE.md`.
+- Campagnes DSY : NiGHTS 60 trames direct (`580 277` octets) et full intro
+  (`511 009` octets) rc 0 ; les 7 profils en `--hle-boot full` 3 trames sur
+  la fixture rc 0 (`24 800–24 804` octets chacun). L'IP synthétique de la
+  fixture s'arrête à la trame 4 en mode direct, donc les campagnes DSY
+  complètes sur jeux réels restent à faire.
+
+## Saturn — HLE : synthèse sonore interne (20 décembre 2026 / 21 décembre 2026, 0.607.0)
+
+- Le pilote 68000 généré acquitte la commande de volume de séquence `05` vers
+  une boîte aux lettres `$B120+voix` ; le boot génère la table d'onde `$B000`,
+  les volumes initiaux et le niveau maître. `saturn_hle_sound_mix` mappe les
+  statuts de séquence actifs vers les slots PCM SCSP 0..7 (pitch par voix,
+  boucle 16 bits), applique volume de voix et maître, coupe/réactive sur
+  pause/continue/stop. Tests de sortie audio réelle au callback ajoutés.
+- Reconstruction `deepeel 0.607.0` et validation CLI/DSY associées.
+
+## Saturn — HLE : boot complet généré (20 décembre 2026, 0.606.0)
+
+- Mode `--hle-boot full` (API `saturn_hle_boot_mode`) : phases déclaratives
+  par profil (60 trames d'intro animée + 120 trames d'écran de sécurité avec
+  barre de progression) sur un bitmap VDP2 RGB555 généré par le HLE, police
+  5×7 propre, aucun octet BIOS. À la trame 180, restauration des registres
+  VDP2 et de l'état CPU de passation, effacement de la VRAM générée et départ
+  du jeu. Le boot rapide direct reste le défaut.
+- `saturn_hle_boot_phase`/`saturn_hle_boot_frame` exposent la phase ; tests
+  synthétiques ajoutés (`saturn_hle_services`). Détail et limites dans
+  `docs/platform/saturn/HLE.md`.
+
+## Saturn — suite Saturn complète 26/26 (20 décembre 2026, 0.605.0)
+
+- `saturn_devices.c` : écriture IST SCU corrigée (`irq_pending = (irq_pending
+  & ~scu_sources) | pending`) ; la précédence de `&=` empêchait de propager
+  les bits pendants restaurés (`saturn_scu_dma`).
+- Tests Saturn réalignés sur le modèle courant : B-bus SH-2 2×24 cycles
+  (`saturn_sound_byte_0/1`, `saturn_hblank`), esclave 2/2 (`saturn_slave`),
+  cache/écritures postées (`saturn_bus`, `saturn_native`), scènes VDP1
+  synthétiques sans motifs de puissance ni effacement implicite au
+  StartDrawing (`saturn_vdp`, `saturn_vulkan`).
+- Résultat : `ctest -R '^saturn'` passe **26/26**.
+
+## Saturn — HLE : pilote sonore exécuté par le 68000 généré (20 décembre 2026, 0.604.0)
+
+- Le pilote sonore HLE n'est plus un service C parallèle : le boot génère un
+  programme 68000 de 484 octets à `$1000` (balayage des 8 blocs `$700`,
+  poignée de main code/drapeau temporel `$4A0`, commandes
+  `01/02/03/04/06/08/10/80/81/82/89`, statuts voix `$780`, carte
+  `$A000`→`$500`, slots SCSP 16/17, volume `$100401`, contrôle `$418`).
+  `saturn_hle_sound_tick` est retiré ; le 68000 sous SNDON exécute les
+  commandes et les tests le vérifient par leurs effets.
+- Profil `/home/m/dev/m0boy`, aucun octet de driver BIOS recopié ; tests HLE
+  ciblés verts.
+
+## Saturn — HLE : contrat sonore documenté et helpers alignés (20 décembre 2026, 0.603.0)
+
+- Le HLE sonore suit la spécification publique du pilote Saturn : table
+  système `$400/$440`, interface système `$480` (drapeau temporel `$4A0`),
+  huit blocs de commande `$700–$77F`, statuts `$780–$7FF` ; commandes
+  séquence/CD-DA/volume/carte d'aire/contrôle matériel, poignée de main par
+  code ou drapeau. Le 68000 généré reste une boucle `BRA.S` à `$1000` (pile
+  `$A000`), active au hand-off comme sur le BIOS réel.
+- Relevé oracle du BIOS US 1.00a (fixture, hors dépôt) : table système sonore
+  `$440..$454`, pointeur `$412=$480`, carte `$500=$A000`, vecteurs 68000
+  `$A000/$1000`. Appels directs : `$30DC/$1904` (`r0=0,r1=$1A4,r2=0,
+  r3=$FFFFFF0F`), `$3126` (`r0=0,r2=$200,r3=$40D6`), `$18FE`/`$2650`
+  (`r2=$20,r3=$40D6`), `$31F4` en attente après 4 M pas. Handlers corrigés,
+  `$1904` n'invente plus de commande `$08`.
+- Tests HLE ciblés verts (4/4) ; suite Saturn 17/26 avec les 9 échecs connus
+  hors HLE ; `deepeel saturn explore --bios-hle us-1.00a` OK sur fixture et
+  NiGHTS borné. Limites et journal dans `docs/platform/saturn/HLE.md`.
+
+## Saturn — HLE : services système et helpers publiés (20 décembre 2026, 0.602.0)
+
+- `SYS_GETSINT`/`SYS_SETSINT` (dont sélection de la table esclave par `Num+$100`),
+  `SYS_GETUINT`/`SYS_SETUINT`, `SYS_SETSCUIM`/`SYS_CHGSCUIM`/`SYS_GETSCUIM`
+  suivent les spécifications Sega (VBR, table SCU `$06000900`, ombre/IMS/IST/AIACK).
+- Les helpers publiés (langue/zone, horloge/RTC, état CD/disque/tampon,
+  vidéo, commande son/répertoire/état, remise de priorité, init SCU, VBlank,
+  NMI) et la table publique ont des effets concrets ; les alias japonais sont
+  enregistrés. Détail et limites dans `docs/platform/saturn/HLE.md`.
+- Relevé oracle du BIOS US 1.00a hors dépôt sur la fixture Saturn : les
+  pointeurs de la zone de travail correspondent à la table générée et les
+  champs scalaires `$240/$248/$254/$260/$290/$338/$33C/$3C0` ont été alignés.
+  `deepeel` a été relinké via `build-nolto` et un démarrage/exploration NiGHTS
+  HLE borné ne produit aucune erreur de service. Des appels directs des
+  routines réelles (harnais hors dépôt) ont corrigé `$1A18` en `SYS_EXECDMP`
+  sans retour, `$1874/$18A8/$1912` en erreur `$FFFFFFFF`, `$18FE/$2650` en
+  erreur `$FFFFFFFE` et `$1A3C` en retour `$FFFFFFFF` sans toucher `r1-r3`.
+- Contrat sonore HLE : vecteurs 68000 générés (pile `$07FFF0`, PC `$0800`),
+  boucle `bra.s .`, commande `$700` servie même sous SNDON ; tests ajoutés pour
+  le rechargement de répertoire avec le 68000 actif.
+
+## Saturn — HLE par services sans BIOS (20 décembre 2026, 0.601.0)
+
+- `saturn_bios_hle.c` et `k_work_area[]` sont retirés du runtime m0boy : la
+  zone de travail, les vecteurs et les stubs SH-2 sont générés par descripteurs
+  de profils (`saturn_hle_*.c`). Aucun octet de BIOS n'est embarqué.
+- Dispatch avant fetch des services publiés (ROM et alias de travail) en
+  interprété et natif ; `SYS_*`, PER/BUP, chargement du jeu et `SYS_CHKMPEG`
+  ne tombent plus en `BAD_FETCH`. Profils enregistrés `jp/us/eu 1.00/1.01`
+  avec sélection par zone et `--bios-hle auto`.
+- Le boot lit l'IP et le premier fichier racine du disque brut ; les tests
+  `saturn_hle`, `saturn_hle_services`, `saturn_bup` et `saturn_cd` passent.
+  Détail, faits et limites dans `docs/platform/saturn/HLE.md`.
+
+## Saturn — éclaireurs natifs (23 décembre 2026)
+
+`--scouts DOSSIER` fait partir l'exploration des états enregistrés par le jeu recompilé. NiGHTS en 60 s : 90 319 octets
+exécutés contre 29 978. Dans une exécution bornée, une file de gros états pleine reporte les fourches et les compte au
+lieu d'écrire sur disque. Détail et réserves : `docs/platform/saturn/COUVERTURE.fr.md`.
+
+## Saturn — fichiers du disque dans la couverture, son des bruitages (23 décembre 2026)
+
+`deepeel saturn explore` lit le système de fichiers du CD : formats reconnus et marqués, flux (vidéo, son) hors de
+l'espace ROM, bilan par type et liste complète avec `--disc-files FICHIER`. Les racines statiques SH-2 ne sont
+cherchées que dans l'image chargée. Côté m0boy : durées d'enveloppe SCSP de Sega et horloge 28,6 MHz en BIOS HLE.
+Détail : `docs/platform/saturn/COUVERTURE.fr.md` et `MATERIEL.fr.md`.
+
+## Saturn — couverture : copies d'état incrémentales, sessions et coupe exacte (23 décembre 2026)
+
+L'exploration Saturn sans option passe de 862 à 29 850 octets naturels en 60 s sur NiGHTS (8 jobs), et de 16 à
+212 registres touchés. Session d'attente active par défaut, budget de 200 millions de pas, état exact étendu au
+SH-2 esclave, au 68000, aux DMA et au DSP du SCU, clés de coupe propres à chaque session. Les instantanés ne
+copient que les pages écrites et la file garde des différences de pages (états d'au moins 1 Mio, toutes
+plateformes). Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
+
+## Saturn : éclaireur natif dans la campagne (24 décembre 2026)
+
+La campagne Saturn construit, avec le seul compilateur, une version du jeu sans fenêtre, son, Vulkan ni HD, et la lance
+dans une case comme les éclaireurs GB et NES. La première est construite dès que le statique a trouvé du code ; si elle
+ne trouve plus rien, la suivante attend que la couverture plafonne. Chaque bloc exécuté pour la première fois remonte par
+le tube avec la mémoire qui l'entoure : deepeel retrouve son origine dans les fichiers du disque et marque la plage
+(`# rom X+N`). Les états envoyés servent de points de départ à l'explorateur (`--from-state` les lit aussi).
+`DEEPEEL_SAT_NATIVE` et `tools/saturn_native.py` sont retirés. Essai de 20 s par disque, depuis le démarrage, sur six
+disques libres ou du commerce : 4 à 10 états, 17 à 78 Ko de blocs exécutés dont plus de 99 % retrouvés sur le disque.
+Ce sont des observations de l'outil ; le gain sur la couverture d'une campagne entière n'a pas été mesuré.
+
+## Saturn : fichiers du CD typés par leur usage (0.612.2, 24 décembre 2026)
+
+`--disc-uses FICHIER` lit ce qu'un film a montré des fichiers du CD en mémoire (relevé `SATURN_FILE_USES` du lecteur
+m0boy) et type ceux dont le format n'est pas connu. NiGHTS : 35 des 89 PRS inconnus sont des images, 26 des données de
+travail, 28 n'ont pas été vus. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
+
+## Saturn : chargement des états par différences (24 décembre 2026)
+
+Le noyau charge et tasse les états en attente en ne traitant que les pages écrites (`DpMachine.load_over`,
+`written_over`). NiGHTS, un job, 6 millions de pas : 24,3 s contre 36,1 s, sorties identiques. Les autres machines ne
+changent pas. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
+
+## Saturn : campagne avec attract, sessions aléatoires et images en haute résolution (26 décembre 2026)
+
+- Fenêtre : la mémoire d'affichage partagée et son lecteur acceptent toute image rendue par une machine (704 × 512).
+  Au-delà de 512 points, les tuiles Saturn étaient illisibles et affichaient 0 image/s.
+- Avant la première construction native : les films, l'attract et deux sessions aléatoires parties du démarrage (avec
+  Start), sans fourches. La construction attend 1 000 trames d'attract puis 60 s sans rien de nouveau, tous confondus.
+- Lire pour la première fois un secteur de flux (vidéo, son), absent de la carte de la ROM, compte comme un progrès.
+- Manette Saturn : Start et les boutons d'un film ont leurs propres bits ; plusieurs éclaireurs, reconstruits quand la
+  couverture a assez grandi ; la limite de mémoire d'un enfant est triplée sur Saturn.

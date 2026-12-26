@@ -4,7 +4,7 @@ Ce que deepeel sait de la machine, et d'où ça vient. Les relevés de boot
 sont des **observations de l'outil** (boot ROM réelles exécutées par la
 machine m0boy de deepeel, build `DP_GBL_CGB=1`), pas des mesures de console.
 
-Sources internes : `docs/GB.fr.md` (§Registre matériel, §Machine embarquée,
+Sources internes : `docs/platform/gbc/COUVERTURE.fr.md` (§Registre matériel, §Machine embarquée,
 §Modélisation), `src/mach/gb_machine.c`, `src/mach/m0boy.c`,
 `../m0boy/targets/meta/runtime/`.
 

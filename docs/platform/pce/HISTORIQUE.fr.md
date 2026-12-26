@@ -1,0 +1,45 @@
+# PC Engine : historique
+
+Un jalon par ligne. Détail : [JOURNAL.fr.md](JOURNAL.fr.md).
+
+- 2026-11-03 : 0.58.0 : J8 (partiel)
+- 2026-11-03 : 0.99.3 : Correction de la matrice (aucun changement de code)
+- 2026-11-03 : 0.101.0 : PCE
+- 2026-11-03 : 0.102.0 : PCE
+- 2026-11-03 : 0.105.0 : PCE
+- 2026-11-03 : 0.107.0 : PCE
+- 2026-11-03 : 0.111.0 : PCE
+- 2026-11-03 : 0.114.0 : PCE
+- 2026-11-03 : 0.116.0 : PCE
+- 2026-11-04 : 0.149.0 (PCE — S6)
+- 2026-11-04 : 0.155.0 (J9 — multitap PCE)
+- 2026-11-04 : 0.161.0 (archive RAM — événements SMC, PCE)
+- 2026-11-04 : 0.195.0 : PCE, option `--multitap`
+- 2026-11-04 : 0.196.0 : PCE, manettes 2-5 jouées avec `--multitap`
+- 2026-11-04 : 0.197.0 : PCE, écritures CD-ROM2/ADPCM typées
+- 2026-11-04 : 0.198.0 : PCE, écritures SuperGrafx typées
+- 2026-11-04 : 0.206.0 : S6 PCE, tables de flux inter-pages
+- 2026-11-04 : 0.208.0 : J1 PCE, pool de checkpoints partagé
+- 2026-11-04 : 0.216.0 : PCE, `--seed-vectors` (G1)
+- 2026-11-04 : PCE : `--seed-banks` (G3) (0.219.0)
+- 2026-11-04 : PCE : reprise de l'arbre de choix avec `--resume` (F2) (0.221.0)
+- 2026-11-04 : PCE : file croissante `--queue-max` (0.225.0)
+- 2026-11-04 : PCE : accès par registre matériel (D3) (0.226.0)
+- 2026-11-04 : PCE : fermeture statique à vues de fenêtre (S2) (0.232.0)
+- 2026-11-04 : PCE : vues multiples dans la fermeture statique (S2) (0.242.0)
+- 2026-11-04 : 0.249.0 — S3 PCE : graines depuis les tables tracées par provenance
+- 2026-11-05 : 0.249.10 (PCE, O2 : `--cov` et `--romdata`)
+- 2026-11-05 : 0.249.18 (PCE, C1 : verdict `speculative`)
+- 2026-11-05 : 0.249.25 (PCE : liveness par section, C1)
+- 2026-11-05 : 0.249.35 (D12 PCE : adresse de table gardée)
+- 2026-11-05 : J13 : PCE Raiden, exploration seule (0.249.37)
+- 2026-11-08 : 0.250.5 — fidélité PCE : banc de comparaison Beetle PCE
+- 2026-11-08 : 0.249.85 — `--summary` (campagne JSON)
+- 2026-11-08 : 0.249.91 — frontière partagée (§6) : `--defer-tiers` (opt-in)
+- 2026-11-11 : 0.298.0 — sondes d'IRQ du noyau PCE
+- 2026-11-11 : 0.303.4 — PCE : le noyau en parallèle (`line_no` partagé) et `--cov` générique
+- 2026-11-12 : PCE : synchronisation m0boy ↔ TurboNyma sur le TAS Bonk 3 (observation de l'outil)
+- 2026-11-12 : PCE : deux profils de film, Bonk 3 (PCEHawk) et Shinobi (TurboNyma) (observation de l'outil)
+- 2026-11-16 : B8 — pages jamais exécutées sur mappeur à fenêtres (0.358.0)
+- 2026-11-28 : 0.447.0 — retour des fourches pad dans le noyau
+- 2026-11-28 : Retour du PCE dans le noyau (inventaire du retrait 0.369.0)

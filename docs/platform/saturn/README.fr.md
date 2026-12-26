@@ -140,7 +140,7 @@ travail : [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md).
 7. **Langue** : code et identifiants en anglais, commentaires en anglais, docs
    utilisateur en français.
 8. **Version** : tout changement visible (rapports, fenêtre, timing) incrémente
-   la version du projet et/ou est noté dans `docs/GB-HISTORIQUE.fr.md`.
+   la version du projet et/ou est noté dans `docs/JOURNAL.fr.md`.
 9. **Métadonnées TAS** : l'API TASVideos est la source unique et obligatoire
    (`deepeel tasdb emu ROM TRAMES`) ; jamais l'en-tête du film, jamais la
    mémoire.
@@ -156,7 +156,7 @@ travail : [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md).
 | [PERF-CONTEXTE.fr.md](PERF-CONTEXTE.fr.md) | journal de performance et de vitesse |
 | [cpu/SH2.md](cpu/SH2.md) | timing SH-2 instruction par instruction, 3 oracles + 4 profils |
 | [cpu/SATURN-CHIPS.md](cpu/SATURN-CHIPS.md) | 68000, SCSP, SCU DSP, VDP1/VDP2, SMPC, CD, DMA : état et plan |
-| `docs/GB-HISTORIQUE.fr.md` | historique daté (sections Saturn incluses) |
+| `docs/JOURNAL.fr.md` | historique daté (sections Saturn incluses) |
 
 ## Contribution du matériel à la carte
 

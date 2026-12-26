@@ -4,7 +4,7 @@ deepeel découvre la memory map des ROMs : registre matériel par plateforme,
 exploration autonome à fourches (les deux issues de chaque conditionnel, forks
 d'IRQ), tout consigné (exécution, lectures de données, accès registres, copies
 ROM→VRAM, changements de banque), stats de nécessité par section, fenêtre SDL2
-temps réel. Démarrer par `README.md`, puis `docs/GB.fr.md`. La norme de
+temps réel. Démarrer par `README.md`, puis `docs/README.md` (index et rangement de la doc). La norme de
 couverture commune à toutes les plateformes (techniques exigées, typage,
 sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
 
@@ -35,7 +35,7 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   octets, l'exécution est rattachée à leurs octets source en ROM
   (`exec_wram_rom`) : le code copié puis exécuté en WRAM est du code de la ROM.
 - Un changement visible dans les rapports ou la fenêtre incrémente la version
-  dans `CMakeLists.txt` (projet) ou est noté dans `docs/GB-HISTORIQUE.fr.md`.
+  dans `CMakeLists.txt` (projet) ou est noté dans `docs/platform/<plateforme>/JOURNAL.fr.md`, ou `docs/JOURNAL.fr.md` s'il est commun.
 - **Un patch ancien est possiblement faux.** Patcher un problème de fidélité
   réel implique qu'un ancien patch n'était peut-être qu'un bidouillage partiel
   du même problème, ou un effet de bord : avant de conserver, d'empiler ou de

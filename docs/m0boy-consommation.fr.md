@@ -11,14 +11,14 @@ qui interpète encore — restent, elles servent à atteindre zéro interpréteu
 
 | Canal | Commande deepeel | Lecture m0boy | Contenu |
 |---|---|---|---|
-| `.cov` texte | `explore ROM --cov game.cov` | `gbrecomp --coverage game.cov` (format natif) | `bank addr flags(1=exec,2=entry,4=speculative,8=data) hits` ; plages de données prouvées en une ligne avec une 5ᵉ colonne de longueur |
-| PNG de carte | `explore ROM --map game.map.png` | `gbrecomp --coverage game.map.png` | chunk `deepeel_cov` (couverture jouée, comptes de hits pour le budget de flash), chunk `deepeel_rom` (lectures jouées par page de 256 octets : blocs ROM résidents quand la ROM est streamée) |
-| `.map` texte | `explore ROM --map game.map` (format texte) | `gbrecomp --coverage-map game.map` (SG-1000/GG/SMS/MSX) | plages de code par banque physique : chaque plage sème la marche du recompilateur (dispatch calculé compilé, pas interprété) |
-| code en RAM | `explore ROM --rtcode game.rtcode` | `gbrecomp --ram-code game.rtcode` | variantes `(pc, octets)` du code exécuté hors ROM (WRAM/HRAM), compilées et entrées seulement quand la RAM tient les octets enregistrés |
+| `.cov` texte | `explore ROM --cov game.cov` | `m0recomp --coverage game.cov` (format natif) | `bank addr flags(1=exec,2=entry,4=speculative,8=data) hits` ; plages de données prouvées en une ligne avec une 5ᵉ colonne de longueur |
+| PNG de carte | `explore ROM --map game.map.png` | `m0recomp --coverage game.map.png` | chunk `deepeel_cov` (couverture jouée, comptes de hits pour le budget de flash), chunk `deepeel_rom` (lectures jouées par page de 256 octets : blocs ROM résidents quand la ROM est streamée) |
+| `.map` texte | `explore ROM --map game.map` (format texte) | `m0recomp --coverage-map game.map` (SG-1000/GG/SMS/MSX) | plages de code par banque physique : chaque plage sème la marche du recompilateur (dispatch calculé compilé, pas interprété) |
+| code en RAM | `explore ROM --rtcode game.rtcode` | `m0recomp --ram-code game.rtcode` | variantes `(pc, octets)` du code exécuté hors ROM (WRAM/HRAM), compilées et entrées seulement quand la RAM tient les octets enregistrés |
 
 ## Garanties
 
-- Le format `.cov` (« gbl coverage v1 ») est **le format natif des deux
+- Le format `.cov` (`# deepeel <plateforme> coverage v1`) est **le format natif des deux
   côtés** : deepeel l'écrit, le recompilateur m0boy le parse (`%x %x %x %x
   %x`, drapeaux 1/2/4/8, 5ᵉ colonne = longueur de plage de données). Toute
   évolution passe par un numéro de version dans la ligne d'en-tête `#`.

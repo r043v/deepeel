@@ -1,0 +1,71 @@
+# Game Boy et Game Boy Color : historique
+
+Un jalon par ligne. Détail : [JOURNAL.fr.md](JOURNAL.fr.md).
+
+- 2026-11-03 : 0.43.0 : J3 (début)
+- 2026-11-03 : 0.44.0 : J3
+- 2026-11-03 : 0.45.0 : Fin de J3
+- 2026-11-03 : 0.59.0 : J9 (partiel)
+- 2026-11-03 : 0.60.0 : J9 (partiel)
+- 2026-11-03 : 0.61.0 : J9 (partiel)
+- 2026-11-03 : 0.62.0 : J9 (partiel)
+- 2026-11-03 : 0.63.0 : J9 (partiel)
+- 2026-11-03 : 0.75.0 : J12 (partiel)
+- 2026-11-03 : 0.131.0 : Deux changements décidés par le propriétaire
+- 2026-11-03 : 0.134.0 : GB S4
+- 2026-11-03 : 0.144.0 (GB)
+- 2026-11-04 : 0.145.0 (GB — rejeu des films BizHawk Gambatte)
+- 2026-11-04 : 0.146.0 (GB — S6 : rejeu de décodeurs sur tables de flux)
+- 2026-11-04 : 0.151.0 (J10 — chunk `dpTb`)
+- 2026-11-04 : 0.153.0 (J10 — chunk `dpCh`)
+- 2026-11-04 : 0.158.0 (J9 — paquets SGB)
+- 2026-11-04 : 0.159.0 (archive RAM — événements SMC, GB)
+- 2026-11-04 : Divergence TAS Gambatte : état au 0.174.0 (observations de l'outil)
+- 2026-11-04 : 0.176.0 (J10 : chunk `dpIx`)
+- 2026-11-04 : 0.180.0 (`--mapwin` : l'écran de jeu à côté de la carte)
+- 2026-11-04 : 0.181.1 (profil VBA 1.7.2 : RES/SET b,(HL))
+- 2026-11-04 : 0.181.2 (`--mapwin` : repeinture incrémentale)
+- 2026-11-04 : 0.182.0 (`deepeel bh` : référence BizHawk libgambatte ; correctif du LogKey BK2)
+- 2026-11-04 : 0.182.1 — film GBHawk : profil de boot DMG, trace de registres
+- 2026-11-04 : J11/J12 : adaptateur gambatte niveau B (exécuté)
+- 2026-11-04 : 0.187.3 — rapport du niveau B : copies matérielles et bascules de banque
+- 2026-11-04 : J11/J12 : parité de la séquence de banques ROM
+- 2026-11-04 : J13 : campagne sur ROMs réelles, GB (observations de l'outil)
+- 2026-11-04 : Écart MBC1 mode 1 : fenêtre ROM0 (J11/J12, trouvé par fixture)
+- 2026-11-04 : 0.187.9 — état du décodeur SGB porté par les images de fourche
+- 2026-11-04 : 0.191.0 : GB S4, base de table dans DE/BC
+- 2026-11-04 : 0.201.0 : `gbconform`, tableau de passage de m0boy sur les ROMs de test
+- 2026-11-04 : 0.203.0 : GB S6, tables de flux inter-banques
+- 2026-11-04 : 0.218.0 : GB, phase PPU du profil GBHawk (lecture LY exacte)
+- 2026-11-04 : 0.248.0 — S3 GB : provenance de BC et DE
+- 2026-11-05 : 0.249.43 : coupure de tranche au milieu d'une instruction
+- 2026-11-05 : 0.249.47 : mappers approchés (HuC1, HuC3, Pocket Camera, MBC6, MBC7)
+- 2026-11-05 : 0.249.51 — reprise du spool sans balayage complet
+- 2026-11-06 : Segments aléatoires depuis les checkpoints TAS (0.249.61)
+- 2026-11-06 : Fidélité VBM : motif d'allumage VBA-rr (0.249.65)
+- 2026-11-06 : Fidélité VBM : lecture de LY du cœur VBA 1.7.2 (0.249.66)
+- 2026-11-07 : Mise à jour 0.249.73 : réveil de HALT, débit des sessions, libellé du watch
+- 2026-11-07 : Mise à jour 0.249.75 : phase de la grille sonore de HALT, watch côte à côte avec VBA
+- 2026-11-07 : Mise à jour 0.249.76 : Profil VBA (`cmake/m0boy-tas-compat.patch`, hors m0boy
+- 2026-11-08 : 0.250.7 — S3 GB : BC et DE octet par octet
+- 2026-11-11 : Noyau générique (0.302.5)
+- 2026-11-11 : Rejeu TAS sur le noyau (0.303.2)
+- 2026-11-11 : 0.304.4 — noyau : TAS GB rétabli (disposition des boutons)
+- 2026-11-11 : 0.306.0 — noyau : technique 6 sur toutes les ISA, sondes LY/STAT SM83, observateurs HuC6280 et 6502
+- 2026-11-11 : 0.311.0 — chargeur GB sur le lecteur générique ; correction « Input Cycle »
+- 2026-11-23 : 0.432.0 — rejeu GB ×17 plus rapide, `tools/gb_sync_check.py`
+- 2026-11-23 : Synchro Crystal (TAS BizHawk 2.3.2) : état et méthode
+- 2026-11-25 : 0.434.0 — campagne autonome : `deepeel ROM [DISQUE_DEBORDEMENT]`
+- 2026-11-25 : Campagne : synchro des films, couverture et fenêtre
+- 2026-11-25 : 0.436.1 — campagne : films, fenêtre live
+- 2026-12-06 : LTO par défaut sur tout l'arbre
+- 2026-12-08 : Live Coverage et recherche de snapshots
+- 2026-12-11 : 0.565.0 : films Gambatte à trames de longueur égale
+- 2026-12-12 : 0.586.0 : oracle VBA-RR sans SDL, motifs d'allumage V8
+- 2026-12-12 : 0.580.0 : critère d'état TAS officiel, LADX zéro écart persistant
+- 2026-12-12 : 0.579.0 : horloge LCD-off Gambatte, VRAM du TAS LADX complète
+- 2026-12-12 : 0.578.0 : comparaison à la frontière de trame
+- 2026-12-12 : 0.577.0 : TAS LADX complet sur 230 990 trames
+- 2026-12-12 : 0.573.1 : corrections Windows signalées par un testeur
+- 2026-12-14 : GB/GBC — le boot ROM DMG Rev 1 en natif, identique au vrai (14 décembre 2026, 0.594.0)
+- 2026-12-19 : DSY4 seul format de capture ; options de capture unifiées (19 décembre 2026, 0.600.0)

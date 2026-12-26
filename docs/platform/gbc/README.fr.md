@@ -35,7 +35,7 @@ deepeel regs gb
 | **HLE du boot ROM** | `gbl_boot_hle.[ch]` dans la runtime m0boy, lié à `gb-boot` ; **DMG Rev 1 identique au boot réel sur tous les domaines nommés** (10 octets de `state` restent) ; MGB, DMG Rev 0, CGB, AGB à faire | [HLE.fr.md](HLE.fr.md) §État du HLE DMG |
 | table de cycles GB | **matérielle** depuis m0boy 0.10.76 (les 10 écarts de la table VBA sont le réglage de rejeu `gbl_sync_vba_cycles`) | [SYNC.fr.md](SYNC.fr.md) |
 | HLE des autres plateformes | Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`) ; Saturn : services et zone de travail générés (`saturn_hle_*`, voir `platform/saturn/HLE.md`) | contraire à l'objectif demandé ici pour les états figés |
-| docs `docs/GB.fr.md` | historique daté, en partie périmé (voir « fraîcheur ») | |
+| exploration et couverture | noyau commun | [COUVERTURE.fr.md](COUVERTURE.fr.md), [RECOMPILATION.fr.md](RECOMPILATION.fr.md), [HISTORIQUE.fr.md](HISTORIQUE.fr.md) |
 
 ## Contexte de reprise — chantier « HLE GBC »
 
@@ -109,21 +109,11 @@ déterminisme d'un boot contre lui-même.
 6. **Langue** : code et identifiants en anglais, commentaires en anglais,
    docs en français.
 7. **Version** : tout changement visible incrémente `CMakeLists.txt` et/ou
-   est noté dans `docs/GB-HISTORIQUE.fr.md`.
+   est noté dans [JOURNAL.fr.md](JOURNAL.fr.md).
 8. **Métadonnées TAS** : l'API TASVideos est la source unique
    (`deepeel tasdb emu ROM TRAMES`) ; jamais l'en-tête du film.
 9. **Commits** : auteur = session git (r043v) ; l'agent signe
    `Co-Authored-By: GLM <noreply@z.ai>`.
-
-## Fraîcheur des documents GB existants
-
-| document | jugement |
-|---|---|
-| `docs/GB.fr.md` §Registre matériel, §Machine embarquée, §Modélisation | valable, repris dans [MATERIEL.fr.md](MATERIEL.fr.md) |
-| `docs/GB.fr.md` §Limites (« CGB en cours de validation », « runtime DMG ») et `COUVERTURE.fr.md` §3.1 (« CGB non émulés », « boot ROM absente ») | **périmé** : le runtime est CGB (`DP_GBL_CGB=1`) et le boot ROM CGB s'exécute au rejeu |
-| `docs/GB.fr.md` §Rejeu TAS (0.24, 0.25), `GB-VBARR.fr.md` | valable, repris dans [SYNC.fr.md](SYNC.fr.md) |
-| `docs/GB.fr.md` §BK2 CGB Gambatte | valable tant que le HLE n'existe pas |
-| `docs/GB-HISTORIQUE.fr.md` | journal daté : ne pas y corriger le passé, y ajouter |
 
 ## Index
 
@@ -132,6 +122,9 @@ déterminisme d'un boot contre lui-même.
 | [MATERIEL.fr.md](MATERIEL.fr.md) | machine, registres, boot ROM, état à la passation |
 | [HLE.fr.md](HLE.fr.md) | boot ROM simulé : oracles, phases relevées, conception, plan, architecture |
 | [SYNC.fr.md](SYNC.fr.md) | profils de synchronisation des films GB/GBC |
+| [VBA-RR.fr.md](VBA-RR.fr.md) | référence VBA-RR |
+| [COUVERTURE.fr.md](COUVERTURE.fr.md) | exploration, fermeture statique, cartes |
+| [RECOMPILATION.fr.md](RECOMPILATION.fr.md) | recompilation : état et constats |
+| [FIDELITE-M0BOY.fr.md](FIDELITE-M0BOY.fr.md) | rétroportage de fidélité DMG |
 | [cpu/SM83.md](cpu/SM83.md) | processeur, ISA du noyau, outils de lecture du code |
-| `docs/GB.fr.md` | étude générale de la plateforme (historique) |
-| `docs/GB-HISTORIQUE.fr.md` | journal daté |
+| [HISTORIQUE.fr.md](HISTORIQUE.fr.md), [JOURNAL.fr.md](JOURNAL.fr.md) | jalons datés et notes détaillées |

@@ -166,7 +166,7 @@ static void vint_sample(void *u, const struct MdFull *m) {
 
 void dp_mdmach_reset(DpMdMach *d) {
     /* ClownMDEmu's clock (exact, phase 3) keeps real Sonic 1 films in step for 13 800+ frames where the 3420-master
-     * default loses a frame near 1423 (docs/MD.fr.md); still overridable from the environment. */
+     * default loses a frame near 1423 (docs/platform/md/COUVERTURE.fr.md); still overridable from the environment. */
     /* DP_MD_GENS=1: Gens-rr compatibility profile for TAS films recorded on Gens (not hardware fidelity): 488-cycle lines (3416 master),
      * Starscream's fixed bit-op/CLR/TAS/DIV times and ADDQ.W/.L #n,An at 4 cycles (SUBQ stays 8), Gens' DMA and input latch, and the Z80 position at a bus request taken at the instruction start (Starscream odometer).
      * Each knob stays overridable. */

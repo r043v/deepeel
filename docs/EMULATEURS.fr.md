@@ -17,7 +17,7 @@ une partie seulement) ; **non vérifié** (rejoué ou rejouable, fin non contrô
 | BizHawk 2.3.2 (Gambatte, CGB) | BK2 | idem + `RTCDivisorOffset` du film | **partiel** | Pokémon Crystal : registres alignés sur Gambatte jusqu'à la trame 9 982 (2026-11-23), fin non atteinte |
 | BizHawk 2.4.1 (Gambatte, CGB) | BK2 | Gambatte, boot ROM CGB | **non vérifié** | 4929M porte sur la version japonaise de Zelda DX : pas encore rejoué ici |
 | BizHawk 2.9.1 (Gambatte, CGB) | BK2 | Gambatte, boot ROM CGB | **non vérifié** | 8500S porte sur la version japonaise de Zelda DX : pas encore rejoué ici |
-| BizHawk GBHawk | BK2 | latch manette, phase DIV | **non vérifié** | comparaison de trace non concluante (docs/GB.fr.md, 0.182.1 et 0.218.0) |
+| BizHawk GBHawk | BK2 | latch manette, phase DIV | **non vérifié** | comparaison de trace non concluante (docs/platform/gbc/COUVERTURE.fr.md, 0.182.1 et 0.218.0) |
 | VBA-rr, VBA-rr v22, VBA-rr v23.6 svn480 | VBM | VBA V7 ou V8 | **désactivé** | Zelda DX : désynchronisation (599M, 1462M, 2628M). Voir la note ci-dessous |
 
 Note VBA-rr : désactivation décidée le 2026-11-25 pour la Game Boy (`skip_emulator` dans

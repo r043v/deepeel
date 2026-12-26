@@ -301,3 +301,89 @@ Constat sur Illusion of Gaia 4540M, trame 12 : contenu des 7379 écritures ident
 trop tôt, de l'autre côté de la capture. Les décalages de 40 clocks alternent d'une instruction à l'autre : la
 pause de refresh DRAM tombe sur une autre instruction (granularité de tranche de m0boy), plus des écarts de 4
 clocks en fin de ligne.
+
+## Référence native bsnes (lsnes)
+
+Le harnais natif bsnes, la remontée au cycle et `--auto-trace` sont décrits
+dans [docs/platform/snes/DESYNC.fr.md](DESYNC.fr.md).
+
+### Historique matériel permanent
+
+Chaque exécution SNES garde en anneau (1 048 576 événements par défaut,
+`DEEPEEL_HISTORY_EVENTS`, 0 = coupé) les dernières instructions avec
+registres (A, X, Y, S, P, DBR, DP, E), les accès aux registres E/S et les
+transferts DMA, avec trame, ligne et horloge. L'anneau n'est pas dans l'état
+sauvé. Il est écrit en `f<N>.history.tsv` avec chaque état sauvé
+(`--save-frames`) et en `hardware-history.tsv` dans tout bundle de
+divergence ; `DEEPEEL_HISTORY_DUMP_MAX` borne le nombre de lignes écrites
+(200 000 par défaut). `desync run --auto-trace` sauve l'état et l'historique
+aux trames F−1 et F. Observation de l'outil ; la reprise native (harnais
+bsnes) depuis un état reste à brancher.
+
+### Reprise, états périodiques et explication
+
+- `--state-every N` sauve, tous les N trames, l'état complet des deux
+  cœurs (`STATES/m0boy/fN.state` + `fN.history.tsv`, `STATES/source/fN.bin`
+  pour le harnais bsnes natif). `--state-dir` fixe le magasin (défaut
+  `SORTIE/states`).
+- `--resume-from N` repart des états de la trame N des deux côtés : la
+  fenêtre de capture commence à N+1. Vérifié : reprise du harnais natif
+  sur 100 trames identique octet pour octet à l'exécution continue, et
+  reprise m0boy (`--from-state`) identique sur 18 trames (observations de
+  l'outil). L'historique matériel de m0boy repart vide à la reprise.
+- `--auto-trace` reprend du dernier état stocké avant la fenêtre, trace
+  les trames F−1..F au cycle, sauve états et historique de F−1 et F, puis
+  lance `deepeel desync explain SESSION` (en C, dans l'exécutable ; `--writes N|all`, 32 par défaut, `--context N`, 48 par défaut), qui résume : octet divergent, dernières
+  écritures de chaque côté, première écriture qui diffère et les
+  instructions (avec registres) qui la précèdent.
+- Le harnais natif accepte `--save-state N:FICHIER` et
+  `--load-state N:FICHIER`.
+
+### Brancher une nouvelle plateforme
+
+Une plateforme est explicable sans code d'outil si elle fournit :
+1. `DpMachine.history_dump(m, chemin)` : anneau permanent écrit en TSV
+   `seq frame line clock unit addr op_or_val a x y sp p dbr dp emu aux`
+   (`unit` : `cpu`, `io-r`, `io-w`, `dma` ; colonnes sans objet vides) ;
+   le noyau l'appelle avec chaque état sauvé et chaque bundle de divergence ;
+2. la trace de timing `frame line unit cpu_clock … pc op a …` avec
+   `DEEPEEL_DSY_TIMING_WATCH=all` ;
+3. l'état sérialisé (`save`/`load`) pour la reprise ;
+4. la correspondance domaine/offset → adresse de bus dans `ADDRESS_MAPS`
+   de `src/desync/explain.c` (ou `--addr`).
+
+Une référence qui ne sait pas reprendre (BizHawk, Snes9x, Gambatte) n'empêche
+pas `--resume-from` : seul l'état m0boy est requis, la référence rejoue le
+film depuis son début en ne capturant qu'à partir de N+1, et m0boy,
+relancé depuis son état antérieur, est comparé aux états de la référence.
+
+
+### Lecteur DSY partagé, `inspect` avancé et réglages de la trace automatique (0.473.0)
+
+- **Lecteur unique** (`src/dsy4/reader.c` du dépôt desync) : `desync A B` (DSY1), `inspect`, `timeline` et `run` lisent les
+  captures par le même code (mode strict pour `inspect`, mode « en cours d'écriture » pour `timeline`).
+  `run` appelle `inspect` comme fonction, plus de sous-processus.
+- **`desync inspect`** : `--ignore DOMAINE:LO-HI` (répétable, mêmes plages que le comparateur DSY1),
+  `--sustain N` (la différence est « soutenue » si N trames consécutives diffèrent, « transitoire » si les
+  domaines redeviennent identiques avant ; sinon « unresolved »). Le JSON de la première trame divergente
+  porte désormais `diff_bytes`, `domains` (tous les domaines qui diffèrent) et, avec `--sustain`,
+  `persistence` / `healed_frame`. `desync run` demande `--sustain 3` et l'écrit dans `report.json`/`report.txt`.
+- **Table de capacités** (`CAPS` dans `desync_run.c`) : timing, lot, reprise, `--boot`, profils `--compat`,
+  trace APU. Une nouvelle plateforme y ajoute une ligne ; les contrôles lisent la table, pas le nom.
+  `explain` a sa propre table `ADDRESS_MAP` (domaine → adresses du bus, miroirs compris).
+- **Trace automatique** : `--trace-tolerance N` (défaut 8 cycles, écart d'horloge toléré entre deux accès),
+  `--trace-drift N` / `--trace-drift-min N` (défauts 12 / 4, passe CPU).
+- **Protocole d'environnement** (version 1) lu par les machines : `DEEPEEL_DSY_FRAMES`, `_FROM`, `_DIGEST`,
+  `_DIRECT`, `_STRIDE`, `_SNES_BOUNDARY` (capture) ; `DEEPEEL_DSY_TIMING_TRACE`, `_WATCH`, `_WATCH_ONLY`
+  (trace de timing) ; `DEEPEEL_NATIVE_STATE_DIR`, `_SAVE_STATES`, `_LOAD_STATE` (états des références
+  natives) ; `DEEPEEL_HISTORY_DUMP_MAX` (historique matériel).
+
+- **Première divergence soutenue** : quand la première différence est transitoire (les domaines redeviennent
+  identiques), `inspect` poursuit le balayage et ajoute `sustained_frame`, `sustained_domain`,
+  `sustained_offset`, `sustained_value_a/b` (premier passage de N trames consécutives qui diffèrent). Le
+  rapport de `desync run` l'affiche. Observation de l'outil sur Gaia 4540M contre le harnais bsnes natif
+  (`--compat lsnes-v085`, 1000 trames, 6 s) : première différence à la trame 12 (1 octet de WRAM, transitoire),
+  première différence soutenue à la trame 86 (A-RAM `0x3b`). Sur 6212M (BizHawk 2.5.2 sous Wine,
+  `--compat bsnes-v087-randomized`, 60 trames) : trame 2, 1 octet de WRAM, transitoire.
+- **Auto-trace** : le relevé au bus n'existe qu'avec le harnais natif ; avec toute autre référence, `run` le dit
+  et garde le rapport de comparaison au lieu d'échouer.

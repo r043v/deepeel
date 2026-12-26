@@ -2425,7 +2425,7 @@ DEEPEEL_SAT_DSY_VDP1_FB=1 "$dp" saturn explore *cue \
 "$dp" desync saturn-video visual3810.dsy 1650 1720 ../refk/ref01700.ppm --crop-y 8 --align
 ```
 
-[La commande](DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence)
+[La commande](../../DESYNC.fr.md#comparer-les-couches-saturn-à-une-image-de-référence)
 reproduit avec Vulkan les trois lignes du tableau ci-dessous sans sonde,
 ainsi que la translation (−6,+37) et le recouvrement de 37,76 % à 1692.
 Le test `desync_inspect` vérifie notamment un sprite en colonne 350,
@@ -8855,3 +8855,53 @@ La dernière capture RGB de référence disponible est 29970. À 29980,
 parcourues concordent. La mémoire VDP1 complète diffère encore de
 1 305 octets. Ces observations portent sur les émulateurs et sur la
 reprise indiquée, sans validation depuis le BIOS.
+
+## Comparer les couches Saturn à une image de référence
+
+Pendant le rejeu, définir `DEEPEEL_SAT_DSY_VDP1_FB=1` et enregistrer avec
+`--dsy capture.dsy`. On peut préciser `--dsy-no-image`. La commande
+relit `vdp1display`, `vdp2reg`, `vram` et `cram` pour recomposer toute la
+largeur vidéo, y compris les colonnes au-delà de 319. Elle utilise le
+tampon publié, sans exécuter la liste de commandes suivante.
+
+```sh
+deepeel desync saturn-video capture.dsy 1688 1711 ref01700.ppm --crop-y 8 --align
+```
+
+Les bornes sont inclusives. Pour chaque trame présente, la commande mesure
+la RMSE des composantes RGB sur 255, puis la recalcule sans fonds
+(`no_bg`, octet bas de BGON à zéro) et sans sprites (`no_vdp1`, tampon
+visible vidé). `bg_pixels` et `vdp1_pixels` comptent les pixels RGB que
+chaque retrait modifie. Les effets de composition restent actifs.
+Pour isoler le fondu, `no_bg_offset` donne la RMSE après désactivation
+des décalages de couleur des plans (bits 0 à 4 de CLOFEN).
+`offset_pixels` compte les pixels modifiés par cette opération seule.
+Les sprites et la couleur de fond conservent leurs décalages. La sortie
+indique les octets bas de CLOFEN et CLOFSL et les mots rouges COAR et
+COBR des banques A et B, en hexadécimal.
+
+`rgb_low3` et `ref_low3` comptent les composantes RGB non multiples
+de huit dans le rendu complet et la référence recadrée. Une couleur
+RGB555 brute donne zéro. Une palette RGB888, un mélange ou un décalage
+peuvent légitimement produire des valeurs intermédiaires.
+
+Pour tester un fondu de palette, `--cram-frame N` remplace toute la CRAM
+de chaque trame comparée par celle de la trame N de la même capture.
+N doit exister et précéder ou égaler la première trame demandée.
+Les registres, la VRAM et le tampon VDP1 restent ceux de chaque trame.
+Toutes les mesures portent alors sur la recomposition avec cette palette,
+y compris pour les sprites indexés. Le fichier DSY reste intact.
+
+La référence est un PPM binaire P6 à 255 sans commentaire. `--crop-y N`
+retire N lignes en haut et en bas de la référence. Les dimensions doivent
+ensuite correspondre exactement. Le moteur de composition est indiqué
+au démarrage (Vulkan si disponible, sinon CPU).
+
+`best_frame` est la première trame de RMSE minimale avant translation.
+`--align` compare ensuite les masques de pixels non noirs de cette trame
+et de la référence. Les rectangles sont inclusifs, depuis (0,0) en haut
+à gauche. `dx` et `dy` déplacent le candidat vers la référence sans
+rebouclage. `iou` est le rapport intersection/union maximal (1 pour deux
+masques vides). Cette recherche exacte parcourt toutes les paires de
+pixels non noirs. La réserver aux silhouettes sur fond noir.
+La commande réussit si les mesures aboutissent, même en cas d’écart.

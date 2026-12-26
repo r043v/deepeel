@@ -1,7 +1,7 @@
 # deepeel level-B patch for pokemon-speedrunning/gambatte-core (cpu.cpp): DP_COND wraps the 16 conditionals
 # (jr/jp/call/ret cc) to observe and force them. Apply: git apply tools/gambatte_trace.patch (in the gambatte-core tree).
 # Build: compile libgambatte/src/*.cpp (not cinterface, file_zip) with -include cstdint, then link tools/gambatte_lr.cpp
-# with build/libdeepeel_libretro.a build/libdeepeel_core.a -ldl -lm -lz. Not yet run: see docs/GB.fr.md.
+# with build/libdeepeel_libretro.a build/libdeepeel_core.a -ldl -lm -lz. Not yet run: see docs/platform/gbc/COUVERTURE.fr.md.
 diff --git a/libgambatte/include/gambatte.h b/libgambatte/include/gambatte.h
 index 195c98a..9fb2f9f 100644
 --- a/libgambatte/include/gambatte.h

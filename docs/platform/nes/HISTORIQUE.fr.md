@@ -1,0 +1,70 @@
+# NES : historique
+
+Un jalon par ligne. Détail : [JOURNAL.fr.md](JOURNAL.fr.md).
+
+- 2026-11-03 : 0.53.0 : J5 (partiel)
+- 2026-11-03 : 0.54.0 : J5 (suite)
+- 2026-11-03 : 0.55.0 : J5 (suite)
+- 2026-11-03 : 0.79.0 : NES
+- 2026-11-03 : 0.80.0 : NES
+- 2026-11-03 : 0.81.0 : NES
+- 2026-11-03 : 0.82.0 : NES
+- 2026-11-03 : 0.83.0 : NES
+- 2026-11-03 : 0.84.0 : NES
+- 2026-11-03 : 0.85.0 : NES
+- 2026-11-03 : 0.86.0 : NES
+- 2026-11-03 : 0.87.0 : NES
+- 2026-11-03 : 0.88.0 : NES
+- 2026-11-03 : 0.89.0 : NES
+- 2026-11-03 : 0.90.0 : NES
+- 2026-11-03 : 0.93.0 : NES
+- 2026-11-03 : 0.94.0 : NES
+- 2026-11-03 : 0.97.0 : NES
+- 2026-11-03 : 0.98.0 : NES
+- 2026-11-03 : 0.99.1 : NES
+- 2026-11-03 : 0.120.0 : NES
+- 2026-11-03 : 0.139.0 (NES)
+- 2026-11-04 : 0.148.0 (NES — S6)
+- 2026-11-04 : 0.160.0 (archive RAM — événements SMC, NES)
+- 2026-11-04 : 0.183.0 — NES : source ROM dans l'archive `rtcode`
+- 2026-11-04 : 0.186.2 — NES : résumé de l'archive rtcode dans le rapport
+- 2026-11-04 : 0.205.0 : S6 NES (UxROM), tables de flux inter-banques
+- 2026-11-04 : 0.207.0 : J1 NES, pool de checkpoints partagé
+- 2026-11-04 : 0.211.0 : S6 NES, MMC1
+- 2026-11-04 : 0.212.0 : S6 NES, MMC3
+- 2026-11-04 : 0.213.0 : S6 NES, MMC3 en mode PRG 1
+- 2026-11-04 : 0.214.0 : NES, mappers Camerica (71) et UN1ROM (94)
+- 2026-11-04 : 0.215.0 : NES, mapper 180, fenêtre de pointeurs générique
+- 2026-11-04 : NES : reprise de l'arbre de choix avec `--resume` (F2) (0.220.0)
+- 2026-11-04 : NES : mapper MMC5 (sous-ensemble) (0.223.0)
+- 2026-11-04 : NES : racines `--seed-vectors` en forcé (G1) (0.227.0)
+- 2026-11-04 : NES : marquage ENTRY / IRQ par cellule (D1) (0.228.0)
+- 2026-11-04 : NES : sondes de manette, port 2 et combinaisons (D10) (0.230.0)
+- 2026-11-04 : NES : l'état « dans un handler » suit les fourches (D1) (0.237.0)
+- 2026-11-04 : NES : une file pleine ne refuse plus de graine (G4) (0.239.0)
+- 2026-11-04 : NES : `--pad-full`, les 256 masques du port 1 (D10) (0.243.0)
+- 2026-11-05 : 0.249.7 (NES, F1 : file croissante `--queue-max`)
+- 2026-11-05 : 0.249.8 (NES, O1 : `--summary` et `--heat`)
+- 2026-11-05 : 0.249.11 (NES, D4 : boucle CPU ROM→WRAM)
+- 2026-11-05 : 0.249.12 (NES, D4 : boucle CPU ROM→SRAM et ROM→APU)
+- 2026-11-05 : 0.249.13 (NES, D4 : chaîne ROM→WRAM→OAM)
+- 2026-11-05 : 0.249.15 (NES, S1 : tables de pointeurs hors NROM/UxROM)
+- 2026-11-05 : 0.249.17 (NES, C1 : verdict `speculative`)
+- 2026-11-05 : 0.249.24 (NES : liveness par section, C1)
+- 2026-11-05 : 0.249.26 (NES : projection de contexte par pages lues, brique de C2)
+- 2026-11-05 : 0.249.32 (C2 NES : contexte projeté sur les pages lues, `--ctx-live`)
+- 2026-11-05 : 0.249.33 (C2 NES : liveness par fenêtre PRG de 16 Kio)
+- 2026-11-05 : 0.249.34 (D12 NES : adresse de table gardée)
+- 2026-11-05 : 0.249.36 (D12 NES ✅)
+- 2026-11-05 : J13 : NES Super Mario Bros. jusqu'à l'épuisement (0.249.37)
+- 2026-11-07 : 0.249.81 — tables de pointeurs vers une autre banque (S1)
+- 2026-11-07 : 0.249.83 — C2 : projection de contexte sur la liveness (mesure et retour arrière)
+- 2026-11-08 : 0.250.4 — fidélité NES : banc de comparaison Nestopia
+- 2026-11-08 : 0.250.4 — fidélité NES : banc de comparaison Nestopia
+- 2026-11-08 : 0.249.90 — frontière partagée (§6) : `--defer-tiers` (opt-in)
+- 2026-11-11 : 0.297.0 — sonde de lecture manette NES
+- 2026-11-16 : B11 — DMC NES (0.360.0)
+- 2026-11-25 : 0.441.1 — films FM2 NES
+- 2026-11-25 : 0.441.2 — trame NES de vblank à vblank
+- 2026-11-25 : 0.442.0 — part des films dans la campagne, démarrage de la NES
+- 2026-12-03 : Comparaison d'écran : surbalayage rogné

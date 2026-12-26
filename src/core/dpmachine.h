@@ -469,7 +469,7 @@ struct DpMachine {
     // while that copy is being reported.  NULL: the common DP_COPY_* channels only
     uint8_t (*copy_dest)(struct DpMachine *, unsigned channel);
     // writes one byte through the machine's memory map, unobserved (NULL: unsupported);
-    // the entry point of the RAM-seeding techniques (docs/PLAN-MUTUALISATION.fr.md, step 3)
+    // the entry point of the RAM-seeding techniques (kernel unification plan, step 3)
     void (*poke)(struct DpMachine *, uint32_t addr, uint8_t value);
     // option bytes: the values the byte at `addr` can take when the platform declares a finite domain for it
     // (Neo Geo BIOS soft-DIP settings, $10FD84..$10FD93).  Fills vals[0..max) and returns the count, 0 when the

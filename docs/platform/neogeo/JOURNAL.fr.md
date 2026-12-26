@@ -1,0 +1,42 @@
+# Neo Geo MVS : journal détaillé
+
+Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
+Les chiffres sont des observations de l'outil, pas des mesures de matériel.
+
+## Neo Geo MVS
+
+Le pilote BizHawk 2.9.1 capture les états natifs MAME en DSY3 et alimente
+le Watch de deepeel. La commande `desync run --boot-profile` peut démarrer
+m0boy à partir d'un profil de sortie du BIOS généré avec
+`tools/neogeo_boot_profile.py`. Le profil conserve le numéro de trame du
+film et la position du faisceau au moment de la capture.
+
+## 0.564.0 : rejeux de films
+
+- Un film arrêté avant sa fin écrit quand même son rapport (`interrupted=1`) et son image de synthèse : trame atteinte, écrans, dernier octet nouveau. La campagne le rejoue au lancement suivant.
+- Neo Geo : avec un film, le `neogeo.zip` posé à côté de la ROM est utilisé. Le BIOS HLE désynchronise certains jeux (Top Hunter reste à l’écran titre) ; sans `neogeo.zip`, un avertissement le signale.
+- `desync watch` : plus de plafond de pas, et un écart doit durer 60 trames (les émulateurs démarrent à quelques trames d’écart).
+
+## 0.583.0 : Metal Slug $10D4B2/B3 est une transitoire de tri
+
+- `$10D4B2/B3` (f736) est écrit par le tri de table `$05B298 move.l d1,0(a0,d7.w)`
+  (`A0=$10D4A4`, `D7=$0E`). La valeur `01 14` / `00 24` à f736 redevient
+  `01 20` des deux côtés à f735 et f737, puis `01 74` à f738 : c'est une
+  transitoire d'un enregistrement, pas une divergence persistante.
+- Avec la règle d'état TAS (pile BIOS et compteur de boucle `$106EE0` exclus),
+  les trames 730–739 de Metal Slug ne gardent aucun écart durable.
+
+## 0.582.0 : $106EE1 de Metal Slug est un compteur de boucle de phase
+
+- `DP_NG_WATCHW=106EE1` localise `$101FE2 addq.w #1,$106EE0` : l'octet est incrémenté
+  à chaque itération d'une boucle d'attente, donc sa valeur à la frontière dépend de
+  la phase CPU. Avec la pile BIOS et ce couple exclus, les trames 730 et 731 de Metal
+  Slug comparent `wram=0`. La trame 736 ouvre une nouvelle divergence `$10D4B2/B3`.
+
+## 0.581.0 : écrivain de $10F275 identifié (pile du BIOS)
+
+- `DP_NG_WATCHW=ADDR` trace les écritures 68k de la Neo Geo avec le PC et les
+  registres. Sur Metal Slug, `$10F275` est écrit par le `movem.l` du VBlank BIOS
+  (`$C1165C`, `A7=$10F278`) : c'est un registre sauvegardé sur la pile, pas un
+  compteur de jeu. Avec la règle d'état TAS (pile exclue), la trame 730 compare
+  `wram=0` entre la référence et le candidat.

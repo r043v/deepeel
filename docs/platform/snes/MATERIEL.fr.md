@@ -1,7 +1,7 @@
 # SNES — référence matérielle et runtime de deepeel
 
 Ce que m0boy et deepeel modélisent de la machine SNES, et ce qui a été
-vérifié. Extrait et mis à jour depuis `../m0boy/docs/SNES.fr.md`, les sources
+vérifié. Extrait et mis à jour depuis `../m0boy/docs/platform/snes/README.fr.md`, les sources
 `../m0boy/targets/snes/runtime/` et `src/mach/snes_machine.c`. Pour l'état
 des cartouches et coprocesseurs, voir [MAPPERS.fr.md](MAPPERS.fr.md) ; pour
 les particularités du profil Snes9x 1.43, [SNES9X-143.fr.md](SNES9X-143.fr.md) ;

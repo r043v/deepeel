@@ -643,7 +643,7 @@ add_test(NAME frontier_kernel COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/frontier_ke
 # E3 witness: GB section verdicts — a seed-only section is speculative, a
 # fork-reachable one stays forced, the flow fork outranks the seed provenance.
 
-# E7/E8 witnesses (AUDIT-PARITE-MOTEURS.fr.md 8): the legacy PCE IRQ fork on
+# E7/E8 witnesses (engine parity audit, retired): the legacy PCE IRQ fork on
 # fix_pce_irq and the GB same-context eviction on fix_vblank.
 
 # GBS rip verification (src/core/gbs.c): header parse, per-bank best match of a patched

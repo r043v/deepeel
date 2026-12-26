@@ -1,4 +1,4 @@
-// test_p3_core: P3 of docs/PLAN-COUVERTURE-MAX.fr.md on the kernel.
+// test_p3_core: P3 of the maximum-coverage plan on the kernel.
 //  B6: a path stopped by a bounded cap (sat_loop here) is reported, not lost: its state joins the frontier
 //      (deferred > 0, saved > 0) and a --resume --unbounded run drains it, reaching the code past the loop.
 #include "../src/core/dpmachine.h"

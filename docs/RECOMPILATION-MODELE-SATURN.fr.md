@@ -25,7 +25,7 @@ Il sert de modèle pour les autres plateformes. Le second modèle est décrit da
 
 Le jeu observe la même machine qu'avec l'interpréteur, aux approximations de temps près. Le coût est surtout autour du code
 traduit : périphériques, accès mémoire, aiguillage
-([audit Saturn](platform/saturn/AUDIT-RECOMPILATION.fr.md), [autres recompilateurs](AUDIT-RECOMPILATEURS.fr.md)).
+([audit Saturn](platform/saturn/AUDIT-RECOMPILATION.fr.md), [autres recompilateurs](RECOMPILATION-AUDIT.fr.md)).
 
 ## Pour l'appliquer à une autre plateforme
 

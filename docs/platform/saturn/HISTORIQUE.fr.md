@@ -1,0 +1,57 @@
+# Sega Saturn : historique
+
+Un jalon par ligne. Détail : [JOURNAL.fr.md](JOURNAL.fr.md).
+
+- 2026-12-04 : 0.520.0 — Saturn : domaines DSY3 complets
+- 2026-12-04 : 0.521.0 — Saturn : domaine `image`
+- 2026-12-04 : 0.525.5 — Saturn : secteurs CD livrés en continu
+- 2026-12-04 : 0.525.4 — Saturn : le lecteur CD lit pendant un transfert hôte
+- 2026-12-04 : 0.525.3 — Saturn : débit CD à 150 secteurs/s
+- 2026-12-04 : 0.525.2 — `desync image` par plage ; vitesse de la cinématique d'intro Saturn
+- 2026-12-04 : 0.525.1 — DSY3 : écriture des différences par mots de 8 octets
+- 2026-12-04 : 0.525.0 — Saturn : domaine `image` réellement exporté, `desync image`
+- 2026-12-04 : 0.524.2 — Saturn : décodage par table, IRQ par bits
+- 2026-12-04 : 0.524.1 — Saturn : accélération du cœur (×2)
+- 2026-12-04 : 0.524.0 — Saturn : journal d'interruptions `irqlog`
+- 2026-12-04 : 0.523.0 — Saturn : le 68000 du son est émulé
+- 2026-12-04 : 0.522.0 — desync : détail par ligne d'image, `desync hw`
+- 2026-12-04 : 0.526.0 — hooks BizHawk Saturnus
+- 2026-12-05 : Désynchronisation Saturn
+- 2026-12-05 : Saturn — entrées du rejeu BKM
+- 2026-12-12 : Saturn — diagnostic du rejeu de NiGHTS
+- 2026-12-13 : Saturn — attentes SMPC et lecture des sauvegardes
+- 2026-12-13 : Saturn — calendrier de sauvegarde et trace des tâches
+- 2026-12-13 : Saturn — balayage des ports SMPC
+- 2026-12-13 : Saturn — manette et mires 240p
+- 2026-12-13 : Saturn — comparaison vidéo hors ligne
+- 2026-12-13 : Saturn — palettes bitmap VDP2
+- 2026-12-13 : Saturn — DMAC minuté et séquence CD de NiGHTS (2026-12-13, nuit)
+- 2026-12-13 : Saturn — NiGHTS (2026-12-13, nuit)
+- 2026-12-13 : Saturn — NiGHTS
+- 2026-12-14 : Saturn — fenêtre 4:3 et listes VDP1
+- 2026-12-14 : Saturn — cadence vidéo 640/704
+- 2026-12-14 : Saturn — bus SH-2 partagé et cache
+- 2026-12-16 : Saturn — VDP1 High Speed Shrink (16 décembre 2026, 0.596.2)
+- 2026-12-16 : Saturn — herbe de NiGHTS : le cache SH-2 suit les écritures hors work RAM (16 décembre 2026, 0.596.1)
+- 2026-12-20 : Saturn — comparaison des passages à une instruction
+- 2026-12-20 : Saturn — un contexte par SH-2, états sauvés étiquetés
+- 2026-12-20 : Saturn — couverture matérielle
+- 2026-12-20 : Saturn — observation NiGHTS
+- 2026-12-21 : Saturn — Clockwork Knight, défilement des décors pendant les boss
+- 2026-12-21 : Saturn — HLE : calibration du boot complet sur DSY réelles longues (21 décembre 2026, 0.608.0, complément)
+- 2026-12-21 : Saturn — HLE : synthèse sonore étendue et campagnes DSY (21 décembre 2026, 0.608.0)
+- 2026-12-21 : Saturn — HLE : confrontation boot généré / DSY réel et campagnes bornées (21 décembre 2026, 0.608.0, complément)
+- 2026-12-21 : Saturn — HLE : synthèse sonore interne (20 décembre 2026 / 21 décembre 2026, 0.607.0)
+- 2026-12-21 : Saturn — HLE : boot complet généré (20 décembre 2026, 0.606.0)
+- 2026-12-21 : Saturn — suite Saturn complète 26/26 (20 décembre 2026, 0.605.0)
+- 2026-12-21 : Saturn — HLE : pilote sonore exécuté par le 68000 généré (20 décembre 2026, 0.604.0)
+- 2026-12-21 : Saturn — HLE : contrat sonore documenté et helpers alignés (20 décembre 2026, 0.603.0)
+- 2026-12-21 : Saturn — HLE : services système et helpers publiés (20 décembre 2026, 0.602.0)
+- 2026-12-21 : Saturn — HLE par services sans BIOS (20 décembre 2026, 0.601.0)
+- 2026-12-23 : Saturn — éclaireurs natifs
+- 2026-12-23 : Saturn — fichiers du disque dans la couverture, son des bruitages
+- 2026-12-23 : Saturn — couverture : copies d'état incrémentales, sessions et coupe exacte
+- 2026-12-24 : Saturn : éclaireur natif dans la campagne
+- 2026-12-24 : Saturn : fichiers du CD typés par leur usage (0.612.2, 24 décembre 2026)
+- 2026-12-24 : Saturn : chargement des états par différences
+- 2026-12-26 : Saturn : campagne avec attract, sessions aléatoires et images en haute résolution

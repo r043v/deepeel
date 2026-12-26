@@ -135,7 +135,7 @@ synchronisation des deux SH-2 à leurs drapeaux, et la couverture pour le code j
 - 68000 : tout encodage illégal prend son exception (vecteurs 4, 10, 11) au lieu d'arrêter le processeur. Privilège et
   erreur d'adresse restent non modélisés.
 - `sg1000_generated_sources_reference` échoue ; aucun changement récent ne touche la SG-1000, référence à revoir.
-- Audit des autres recompilateurs : [AUDIT-RECOMPILATEURS.fr.md](../../AUDIT-RECOMPILATEURS.fr.md).
+- Audit des autres recompilateurs : [AUDIT-RECOMPILATEURS.fr.md](../../RECOMPILATION-AUDIT.fr.md).
 
 ### Désentrelacement et export de textures (26 décembre 2026)
 

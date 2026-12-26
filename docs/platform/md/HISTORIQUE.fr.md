@@ -1,0 +1,75 @@
+# Mega Drive : historique
+
+Un jalon par ligne. Détail : [JOURNAL.fr.md](JOURNAL.fr.md).
+
+- 2026-11-03 : 0.104.0 : MD
+- 2026-11-03 : 0.104.1 : Correction de la matrice (aucun changement de code)
+- 2026-11-03 : 0.108.0 : MD
+- 2026-11-03 : 0.109.0 : MD
+- 2026-11-03 : 0.110.0 : MD
+- 2026-11-03 : 0.112.0 : MD
+- 2026-11-03 : 0.113.0 : MD
+- 2026-11-03 : 0.115.0 : MD
+- 2026-11-03 : 0.117.0 : MD
+- 2026-11-03 : 0.126.0 : Mega Drive
+- 2026-11-03 : 0.129.0 : Mega Drive
+- 2026-11-03 : 0.132.0 : MD
+- 2026-11-03 : 0.135.0 : MD C1
+- 2026-11-03 : 0.140.0 (MD)
+- 2026-11-04 : 0.163.0 (archive RAM — événements SMC, MD)
+- 2026-11-04 : 0.164.0 (J11 — essai sur un vrai cœur)
+- 2026-11-04 : 0.166.0 (J11 — Go-Explore sur cellules d'écran, libretro)
+- 2026-11-04 : 0.185.0 — MD : source ROM dans l'archive `rtcode`, octets RAM corrigés
+- 2026-11-04 : 0.186.1 — MD : code généré, producteur rapporté
+- 2026-11-04 : 0.187.0 — MD : producteur par propagation à travers les registres
+- 2026-11-04 : 0.189.0 : MD sessions jouées
+- 2026-11-04 : 0.190.0 : MD S4, tables de sauts `jmp d8(pc,Xn)`
+- 2026-11-04 : 0.192.0 : MD, sessions jouées réparties sur `--jobs 2`
+- 2026-11-04 : 0.199.0 : MD, les sessions jouées ne sont plus coupées par le plafond de visites
+- 2026-11-04 : 0.200.0 : MD, démo (aucune touche) prioritaire, plafond de 2^24 pas corrigé
+- 2026-11-04 : 0.209.0 : J1 MD, pool de checkpoints partagé
+- 2026-11-04 : MD : `--seed-vectors` (G1) (2026-11-04, sans changement de version : CMakeLists.txt porte un chantier TAS non committé)
+- 2026-11-04 : MD : site de bifurcation dans l'arbre de choix (F2) (2026-11-04, sans changement de version)
+- 2026-11-04 : MD : reprise de l'arbre de choix avec `--resume` (F2) (0.222.0)
+- 2026-11-04 : MD : coupe de glissade de padding par défaut (D13/D14) (0.231.0)
+- 2026-11-04 : MD : tables de sauts `jsr d8(pc,Xn)` (S4) (0.233.0)
+- 2026-11-04 : MD : tables de sauts `jmp/jsr d8(An,Xn)` (S4) (0.234.0)
+- 2026-11-04 : MD : tables de mots à déplacements (S4) (0.235.0)
+- 2026-11-04 : MD : douze motifs de manette par site de lecture (D10) (0.236.0)
+- 2026-11-04 : MD : pad 6 boutons (D10) (0.240.0)
+- 2026-11-04 : MD : tables de pointeurs derrière `jmp (An)` (S4) (0.241.0)
+- 2026-11-04 : MD : `--pad-full`, les 256 masques du pad (D10) (0.245.0)
+- 2026-11-04 : 0.247.1 — MD : arrêt vérifié toutes les 2^20 instructions
+- 2026-11-04 : 0.249.2 (MD, S4/S3 : témoin An avec n'importe quelle base Am)
+- 2026-11-04 : 0.249.3 (MD, S3 : témoin An à travers un registre de données)
+- 2026-11-04 : 0.249.4 (MD, S3 : copies `move.l Dx,Dm` dans la chaîne)
+- 2026-11-04 : 0.249.6 (MD, S3 : `movea.l d16(Am),An`)
+- 2026-11-04 : 0.187.6 — `md explore --time-limit SEC`
+- 2026-11-04 : 0.187.8 — `md explore --unbounded`
+- 2026-11-05 : 0.249.9 (MD, O2 : `--cov` et `--romdata`)
+- 2026-11-05 : 0.249.14 (MD, C3 : dédup exacte persistée)
+- 2026-11-05 : 0.249.16 (MD, D10 : `--pad-full6`)
+- 2026-11-05 : 0.249.19 (MD, C1 : `speculative` compté)
+- 2026-11-05 : 0.249.27 (G3 MD ✅)
+- 2026-11-05 : 0.249.28 (MD : shoots du film, J2 ✅)
+- 2026-11-05 : 0.249.39 (MD : reprise d'un spool dans un autre processus)
+- 2026-11-07 : 0.249.82 — sections vivantes (C1 liveness)
+- 2026-11-08 : 0.249.84 — C2 par liveness de section : `--ctx-live` (mesuré, rejeté par défaut)
+- 2026-11-08 : 0.249.92 — frontière partagée (§6) : `--defer-tiers` (couverture en hausse)
+- 2026-11-11 : 0.306.1 — noyau : technique 2 sur 68000 et HuC6280
+- 2026-11-11 : 0.307.0 — noyau : fermeture statique sur toutes les ISA
+- 2026-11-11 : 0.301.0 — workers génériques (clone), sonde manette MD, avancement
+- 2026-11-11 : 0.302.1 — MD : coupe de budget sans double exécution
+- 2026-11-11 : 0.302.5 — sessions longues, bornes de temps, correctif ROM MD partagée (noyau)
+- 2026-11-11 : 0.303.7 — technique 1 active sur MD ; `flow` et `on_read` en 32 bits
+- 2026-11-12 : 0.315.4 — producteurs DSY1 côté Mega Drive
+- 2026-11-12 : 0.315.5 — MD : GPGX/BizHawk, entrée décalée (observations de l'outil)
+- 2026-11-14 : Fourches d'interruption du noyau (0.342.0)
+- 2026-11-14 : Index musical (0.340.0 — sans objet sur MD)
+- 2026-11-19 : 0.403.0 — tables de code à base en registre (68000)
+- 2026-11-19 : 0.404.0 — idiomes de dispatch lus à la table (68000, relevés dans SoR.asm)
+- 2026-11-19 : 0.406.0 — forks de dispatch, constantes de `lea d16(pc)`, tables sur chemins forcés
+- 2026-11-19 : 0.407.0 — tables d'états d'objets (`move.w T(pc,Xn),Dn ; jmp T(pc,Xn)`)
+- 2026-11-19 : Tables de code : deux trous trouvés en comparant aux dasm (0.409.0, observations de l'outil)
+- 2026-11-19 : Technique B10 : adresse de routine immédiate parquée en RAM (0.412.0)
+- 2026-11-19 : Technique B11 : tables d'adresses de routines reconnues par leur forme (0.414.0)

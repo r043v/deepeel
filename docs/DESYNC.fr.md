@@ -4,57 +4,10 @@
 Le format DSY4, les comparateurs et leurs décodeurs vivent dans le dossier **`desync/`** (autonome, ou `-DDESYNC_DIR=`), que
 deepeel compile et lie. `deepeel desync …` garde toutes ses commandes ; l'outil `desync` compare des captures sans deepeel.
 Restent ici le pilotage des machines (`run`, `watch`, `masks`, `gb-boot`, `saturn-video`, `*-reference`) et la capture depuis
-`DpMachine` (`src/core/dsy_capture.c`). Aide des commandes : `docs/DESYNC.fr.md` de ce dépôt.
+`DpMachine` (`src/core/dsy_capture.c`). Ce document décrit les commandes de ce dépôt.
 
-## Comparer les couches Saturn à une image de référence
-
-Pendant le rejeu, définir `DEEPEEL_SAT_DSY_VDP1_FB=1` et enregistrer avec
-`--dsy capture.dsy`. On peut préciser `--dsy-no-image`. La commande
-relit `vdp1display`, `vdp2reg`, `vram` et `cram` pour recomposer toute la
-largeur vidéo, y compris les colonnes au-delà de 319. Elle utilise le
-tampon publié, sans exécuter la liste de commandes suivante.
-
-```sh
-deepeel desync saturn-video capture.dsy 1688 1711 ref01700.ppm --crop-y 8 --align
-```
-
-Les bornes sont inclusives. Pour chaque trame présente, la commande mesure
-la RMSE des composantes RGB sur 255, puis la recalcule sans fonds
-(`no_bg`, octet bas de BGON à zéro) et sans sprites (`no_vdp1`, tampon
-visible vidé). `bg_pixels` et `vdp1_pixels` comptent les pixels RGB que
-chaque retrait modifie. Les effets de composition restent actifs.
-Pour isoler le fondu, `no_bg_offset` donne la RMSE après désactivation
-des décalages de couleur des plans (bits 0 à 4 de CLOFEN).
-`offset_pixels` compte les pixels modifiés par cette opération seule.
-Les sprites et la couleur de fond conservent leurs décalages. La sortie
-indique les octets bas de CLOFEN et CLOFSL et les mots rouges COAR et
-COBR des banques A et B, en hexadécimal.
-
-`rgb_low3` et `ref_low3` comptent les composantes RGB non multiples
-de huit dans le rendu complet et la référence recadrée. Une couleur
-RGB555 brute donne zéro. Une palette RGB888, un mélange ou un décalage
-peuvent légitimement produire des valeurs intermédiaires.
-
-Pour tester un fondu de palette, `--cram-frame N` remplace toute la CRAM
-de chaque trame comparée par celle de la trame N de la même capture.
-N doit exister et précéder ou égaler la première trame demandée.
-Les registres, la VRAM et le tampon VDP1 restent ceux de chaque trame.
-Toutes les mesures portent alors sur la recomposition avec cette palette,
-y compris pour les sprites indexés. Le fichier DSY reste intact.
-
-La référence est un PPM binaire P6 à 255 sans commentaire. `--crop-y N`
-retire N lignes en haut et en bas de la référence. Les dimensions doivent
-ensuite correspondre exactement. Le moteur de composition est indiqué
-au démarrage (Vulkan si disponible, sinon CPU).
-
-`best_frame` est la première trame de RMSE minimale avant translation.
-`--align` compare ensuite les masques de pixels non noirs de cette trame
-et de la référence. Les rectangles sont inclusifs, depuis (0,0) en haut
-à gauche. `dx` et `dy` déplacent le candidat vers la référence sans
-rebouclage. `iou` est le rapport intersection/union maximal (1 pour deux
-masques vides). Cette recherche exacte parcourt toutes les paires de
-pixels non noirs. La réserver aux silhouettes sur fond noir.
-La commande réussit si les mesures aboutissent, même en cas d’écart.
+Par plateforme : [Saturn](platform/saturn/SYNC.fr.md), [SNES](platform/snes/DESYNC.fr.md), [GBA](platform/gba/SYNC.fr.md),
+[DOS](platform/dos/COUVERTURE.fr.md).
 
 ## Format DSY standard (DSY4)
 
@@ -69,7 +22,7 @@ Le format n'a qu'un producteur de référence (`dp_dsy_frame`, `src/dsy4/writer.
 
 Une nouvelle plateforme n'a qu'à déclarer ses `domains` (et `events`) : aucun code DSY à écrire.
 
-DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés) ; sa disposition est dans `docs/DSY4.fr.md`. Un octet « aligné » distingue
+DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés) ; sa disposition est dans `desync/desync/docs/DSY4.fr.md`. Un octet « aligné » distingue
 la capture sur les trames du film (`--dsy FILE`) de la capture libre (`--dsy-free FILE`) ; tous les `interval` enregistrements
 (`DEEPEEL_DSY_SNAP`, défaut 240) chaque bloc est complet, entre deux ce sont des pages XOR de 256 octets ; `DEEPEEL_DSY_SNAP=1` écrit
 un enregistrement complet à chaque trame. Le lecteur reconstruit toujours les blocs complets : comparateurs et inspecteurs ne voient
@@ -157,88 +110,21 @@ propre point de reprise. L’inventaire distingue ces deux capacités.
 | [`desync run`, `desync inspect DIR`](../src/core/desync_run.c) | Exécutables seuls, sans Python : sessions isolées (manifest, rapport, états, auto-trace). Les pilotes de référence sont les sous-commandes `desync snes-reference` (lsnes natif, lsnes/BizHawk sous Wine, Snes9x) et `desync gambatte-reference` ([desync_ref.c](../src/core/desync_ref.c)). Les comparateurs `first`, `timeline`, `timing`, `explain` sont en C aussi (desync_trace.c). |
 | [Producteur `explore --dsy`](../src/explore/core.c) | Capture par trame. [GB/GBC](../src/mach/gb_machine.c) fournit CPU, WRAM et banques, VRAM, OAM, HRAM, SRAM et une partie des E/S. L’export par défaut se limite à 64 Kio de WRAM, y compris sur SNES qui dispose de 128 Kio. |
 | [`gb_sync_check.py`](../tools/gb_sync_check.py), [`desync gambatte-reference`](../src/core/desync_ref.c) | Orchestrent m0boy et Gambatte pour un BK2. Empreintes par banque, reprise du diagnostic sur une fenêtre détaillée, première trame divergente par bloc et adresses significatives. Les filtres et la lecture des champs sont spécifiques à la GB/GBC. |
-| [`vba_rr_dsy.patch`](../tools/vba_rr_dsy.patch), [`vba_rr_build.sh`](../tools/vba_rr_build.sh) | Deuxième référence GB/GBC : VBA-RR sans SDL, piloté par les masques de `desync masks`, écrit un DSY2 comparable. Contexte, conventions d'allumage et résultats dans [GB-VBARR.fr.md](GB-VBARR.fr.md). |
+| [`vba_rr_dsy.patch`](../tools/vba_rr_dsy.patch), [`vba_rr_build.sh`](../tools/vba_rr_build.sh) | Deuxième référence GB/GBC : VBA-RR sans SDL, piloté par les masques de `desync masks`, écrit un DSY2 comparable. Contexte, conventions d'allumage et résultats dans [GB-VBARR.fr.md](platform/gbc/VBA-RR.fr.md). |
 | [`bizhawk_dsy`](../tools/bizhawk_dsy/Program.cs) | Exporte des domaines mémoire depuis GPGX, SMSHawk, NesHawk, TurboNyma, PCEHawk et NeoPop. Rejoue des masques de manette. La SNES et l’export des états natifs restent à raccorder. |
 | `lr_dsy` (dépôt desync), [`lr play`](../src/mach/lr_cmd.c), [adaptateur libretro](../src/mach/lr_machine.c) | Producteur de domaines RAM et, séparément, pilote de trame avec sauvegarde et restauration de l’état opaque lorsque le cœur les expose. `lr play` vérifie la reproductibilité. Les masques de `lr_dsy` couvrent huit boutons et ne représentent pas les resets intra-trame. |
 | [`--watch`](../src/gui/fbwatch.c), flux de référence et [campagne live](../src/explore/auto.c) | Cadencent l’affichage sur les numéros de trame et gèrent les instantanés des workers. Producteurs vidéo : [BizHawk](../tools/bizhawk_dsy/Program.cs), les cœurs libretro via `deepeel desync lr-feed` (Gambatte, Genesis Plus GX…), [GBHawk](../tools/gbhawk_ref/Live.cs) et [ClownMDEmu](../tools/md_ref_live.c). |
 | `desync trace-cmp` (dépôt desync), `desync first --unit cpu` | `trace-cmp` compare deux traces textuelles `I pc k=v` après alignement sur une suite d’instructions commune, replie les boucles d’attente avec `--collapse` et affiche le contexte et les derniers accès registres de chaque côté. `first --unit cpu --drift` joue le même rôle sur les TSV de timing. |
 | Sondes `*_compare_reference` | [GG/SMS](../tools/gg_compare_reference.c) contre Genesis Plus GX, [Mega Drive](../tools/md_compare_reference.c) contre ClownMDEmu, [MSX](../tools/msx_compare_reference.c) contre fMSX, [NES](../tools/nes_compare_reference.c) contre Nestopia et [PCE](../tools/pce_compare_reference.c) contre Beetle PCE. Rejouent les mêmes entrées et comparent la RAM, parfois avec une empreinte d’image. Leurs différences de frontière de trame et de démarrage sont utiles à l’adaptation. |
-| Producteurs et diagnostics spécialisés | [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), [`dsy_cmp.py`](../tools/dsy_cmp.py) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
+| Producteurs et diagnostics spécialisés | [`gbhawk_ref`](../tools/gbhawk_ref), [`smshawk_dump`](../tools/smshawk_dump), [`gens_dsy.lua`](../tools/gens_dsy.lua), [`gens_dsy_vint.lua`](../tools/gens_dsy_vint.lua), [`nes_dsy`](../tools/nes_dsy.c), [`pce_dsy`](../tools/pce_dsy.c), [`pce_bridge_dsy`](../tools/pce_bridge_dsy.c), `dsy_cmp.py` (retiré) et [`md_cpu_diff`](../tools/md_cpu_diff.c). Comparaisons de mémoires, registres, vidéo, écritures, écarts durables ou instructions isolées. |
 | [`tasdb`](../src/core/tasdb.c), [`tasmeta.py`](../tools/tasmeta.py), [patch TAS GB/GBC](../cmake/m0boy-tas-compat.patch) | TASVideos résout la version de l’émulateur source. Le patch GB/GBC fournit un précédent pour les comportements propres à un profil de rejeu. |
 
-Dans **m0boy**, le runtime SNES expose `snes_step`, l’état machine et les
-accès d’inspection dans `targets/snes/runtime/snes.h`. Le
-[pont deepeel](../src/mach/snes_machine.c) sérialise l’état natif et les
-entrées, délai de reset compris. Les slots GB (`m0_state`) et GP32
-(`gp32_state`) restaurent leurs états natifs. Le mode GB `--differential`,
-`tools/snes_sweep.py` et le test Vectrex vérifient des formes de parité
-entre chemins d’exécution ou cœurs ciblés. Aucun de ces chemins ne pilote
-une capture conjointe des émulateurs sources d’Illusion of Gaia.
 
-## Plan proposé pour un seul outil
+## Traiter un écart
 
-Faire de **`deepeel desync`** le point d’entrée commun et garder la
-comparaison historique `deepeel desync A.dsy B.dsy`. Le nouveau mode
-pilote deux cœurs ou davantage. Le superviseur de couverture peut appeler
-la même bibliothèque et afficher sa progression via le flux de référence.
-
-1. **Définir le contrat des pilotes.** Déclarer l’émulateur, sa version, le
-   cœur, les réglages, les empreintes ROM/BIOS et les capacités. Exposer
-   l’initialisation, l’injection d’événements d’entrée, l’avance jusqu’à
-   un repère, l’inspection et, si possible, la sauvegarde et la
-   restauration. Reprendre le transport et les appels de `DpMachine`,
-   libretro et BizHawk. Tirer des `*_compare_reference` les conversions
-   d’entrées, le chargement des BIOS, le calage du boot, les plans mémoire
-   comparables et les empreintes vidéo. Garder ces règles dans les
-   adaptateurs.
-2. **Faire correspondre les événements, avec une précision déclarée.**
-   Identifier un repère par la position dans le film et l’événement
-   disponible sur les deux cœurs, par exemple un VBlank, un latch de
-   manette ou un reset intra-trame. Conserver aussi trame locale, compteur
-   et phase matérielle quand le pilote les expose. Appliquer un calibrage
-   explicite avant comparaison. Signaler les repères manquants ou
-   incompatibles. La version source vient de TASVideos. Préserver le
-   démarrage depuis état ou SRAM, les entrées simultanées et les resets
-   selon le film et les capacités du pilote.
-3. **Capturer deux représentations au même arrêt.** Garder un état natif
-   restaurable par cœur avec sa position dans le flux d’entrées. Exporter
-   séparément des domaines nommés comparables, avec version de schéma et
-   définitions propres à la plateforme. Étiqueter champs absents et tailles
-   incompatibles. Garder DSY1 lisible et ajouter un format versionné pour
-   les repères, capacités et références aux états natifs. La machine
-   compare chaque référence au cœur choisi, avec des résultats distincts
-   par paire.
-4. **Localiser puis détailler.** Balayer par empreintes comme
-   `gb_sync_check.py`, en conservant des points de reprise appariés.
-   Au premier écart, restaurer le dernier point commun vérifié et avancer
-   au repère suivant avec des captures détaillées. Resserrer jusqu’au bus,
-   à l’IRQ ou à l’instruction lorsque les deux pilotes le permettent.
-   Reprendre le contexte de `trace_cmp.py` et la fenêtre de `--ring`.
-   Distinguer le premier écart brut du premier écart persistant. Une
-   divergence transitoire peut disparaître, donc la recherche fine
-   parcourt la fenêtre sans supposer des écarts monotones.
-5. **Valider sur la GBC, puis sur la SNES.** Migrer d’abord le couple
-   m0boy/Gambatte pour garder la valeur du diagnostic existant. Ajouter
-   ensuite m0boy/lsnes rr2-β23 pour SmashManiac. Vérifier les repères avant
-   le premier reset, puis les resets intra-trame. Brancher les versions
-   Snes9x et BizHawk des autres publications, puis les sondes spécialisées
-   au fil de leur migration. Les nouvelles plateformes ajoutent leur
-   schéma et leurs pilotes au même comparateur.
-6. **Transformer un écart en correction vérifiable.** Produire un rapport
-   reproductible avec versions, réglages, film, repères, champs divergents
-   et deux états de reprise si disponibles. Confirmer un défaut de
-   fidélité contre le comportement matériel avant de corriger m0boy.
-   Reproduire un comportement propre à l’émulateur source dans un profil
-   explicitement associé à sa version. Rejouer ensuite le film entier et
-   rapporter les écarts restants.
-
-Les premiers critères d’acceptation sont la conservation des résultats
-DSY1, la détection des captures absentes ou désalignées, la reproductibilité
-après restauration et un diagnostic qui donne le dernier repère commun
-puis le premier repère divergent pour SmashManiac.
-
-Le [plan de réalisation détaillé](PLAN_DESYNC.fr.md) précise le contrat des
-pilotes, les formats de capture et les critères de sortie de chaque jalon.
+La correction suit le diagnostic. Un écart confirmé par un test matériel ou une référence de fidélité se corrige dans
+m0boy ; une particularité de l'émulateur qui a enregistré le film devient un profil TAS ciblé. Le même film sert à
+vérifier le correctif et le maintien du comportement par défaut.
 
 ## Premiers flux synchronisés
 
@@ -691,155 +577,14 @@ identique ; A-RAM différente sur 592 trames, presque toujours `$00F3`
 `$F4–$F7`. Résultats identiques avec et sans les changements de cette série
 (observations de l’outil).
 
-## Référence native bsnes (lsnes)
-
-Le harnais natif bsnes, la remontée au cycle et `--auto-trace` sont décrits
-dans [docs/platform/snes/DESYNC.fr.md](platform/snes/DESYNC.fr.md).
-
-### Historique matériel permanent
-
-Chaque exécution SNES garde en anneau (1 048 576 événements par défaut,
-`DEEPEEL_HISTORY_EVENTS`, 0 = coupé) les dernières instructions avec
-registres (A, X, Y, S, P, DBR, DP, E), les accès aux registres E/S et les
-transferts DMA, avec trame, ligne et horloge. L'anneau n'est pas dans l'état
-sauvé. Il est écrit en `f<N>.history.tsv` avec chaque état sauvé
-(`--save-frames`) et en `hardware-history.tsv` dans tout bundle de
-divergence ; `DEEPEEL_HISTORY_DUMP_MAX` borne le nombre de lignes écrites
-(200 000 par défaut). `desync run --auto-trace` sauve l'état et l'historique
-aux trames F−1 et F. Observation de l'outil ; la reprise native (harnais
-bsnes) depuis un état reste à brancher.
-
-### Reprise, états périodiques et explication
-
-- `--state-every N` sauve, tous les N trames, l'état complet des deux
-  cœurs (`STATES/m0boy/fN.state` + `fN.history.tsv`, `STATES/source/fN.bin`
-  pour le harnais bsnes natif). `--state-dir` fixe le magasin (défaut
-  `SORTIE/states`).
-- `--resume-from N` repart des états de la trame N des deux côtés : la
-  fenêtre de capture commence à N+1. Vérifié : reprise du harnais natif
-  sur 100 trames identique octet pour octet à l'exécution continue, et
-  reprise m0boy (`--from-state`) identique sur 18 trames (observations de
-  l'outil). L'historique matériel de m0boy repart vide à la reprise.
-- `--auto-trace` reprend du dernier état stocké avant la fenêtre, trace
-  les trames F−1..F au cycle, sauve états et historique de F−1 et F, puis
-  lance `deepeel desync explain SESSION` (en C, dans l'exécutable ; `--writes N|all`, 32 par défaut, `--context N`, 48 par défaut), qui résume : octet divergent, dernières
-  écritures de chaque côté, première écriture qui diffère et les
-  instructions (avec registres) qui la précèdent.
-- Le harnais natif accepte `--save-state N:FICHIER` et
-  `--load-state N:FICHIER`.
-
-### Brancher une nouvelle plateforme
-
-Une plateforme est explicable sans code d'outil si elle fournit :
-1. `DpMachine.history_dump(m, chemin)` : anneau permanent écrit en TSV
-   `seq frame line clock unit addr op_or_val a x y sp p dbr dp emu aux`
-   (`unit` : `cpu`, `io-r`, `io-w`, `dma` ; colonnes sans objet vides) ;
-   le noyau l'appelle avec chaque état sauvé et chaque bundle de divergence ;
-2. la trace de timing `frame line unit cpu_clock … pc op a …` avec
-   `DEEPEEL_DSY_TIMING_WATCH=all` ;
-3. l'état sérialisé (`save`/`load`) pour la reprise ;
-4. la correspondance domaine/offset → adresse de bus dans `ADDRESS_MAPS`
-   de `src/desync/explain.c` (ou `--addr`).
-
-Une référence qui ne sait pas reprendre (BizHawk, Snes9x, Gambatte) n'empêche
-pas `--resume-from` : seul l'état m0boy est requis, la référence rejoue le
-film depuis son début en ne capturant qu'à partir de N+1, et m0boy,
-relancé depuis son état antérieur, est comparé aux états de la référence.
-
-
-### Lecteur DSY partagé, `inspect` avancé et réglages de la trace automatique (0.473.0)
-
-- **Lecteur unique** (`src/dsy4/reader.c` du dépôt desync) : `desync A B` (DSY1), `inspect`, `timeline` et `run` lisent les
-  captures par le même code (mode strict pour `inspect`, mode « en cours d'écriture » pour `timeline`).
-  `run` appelle `inspect` comme fonction, plus de sous-processus.
-- **`desync inspect`** : `--ignore DOMAINE:LO-HI` (répétable, mêmes plages que le comparateur DSY1),
-  `--sustain N` (la différence est « soutenue » si N trames consécutives diffèrent, « transitoire » si les
-  domaines redeviennent identiques avant ; sinon « unresolved »). Le JSON de la première trame divergente
-  porte désormais `diff_bytes`, `domains` (tous les domaines qui diffèrent) et, avec `--sustain`,
-  `persistence` / `healed_frame`. `desync run` demande `--sustain 3` et l'écrit dans `report.json`/`report.txt`.
-- **Table de capacités** (`CAPS` dans `desync_run.c`) : timing, lot, reprise, `--boot`, profils `--compat`,
-  trace APU. Une nouvelle plateforme y ajoute une ligne ; les contrôles lisent la table, pas le nom.
-  `explain` a sa propre table `ADDRESS_MAP` (domaine → adresses du bus, miroirs compris).
-- **Trace automatique** : `--trace-tolerance N` (défaut 8 cycles, écart d'horloge toléré entre deux accès),
-  `--trace-drift N` / `--trace-drift-min N` (défauts 12 / 4, passe CPU).
-- **Protocole d'environnement** (version 1) lu par les machines : `DEEPEEL_DSY_FRAMES`, `_FROM`, `_DIGEST`,
-  `_DIRECT`, `_STRIDE`, `_SNES_BOUNDARY` (capture) ; `DEEPEEL_DSY_TIMING_TRACE`, `_WATCH`, `_WATCH_ONLY`
-  (trace de timing) ; `DEEPEEL_NATIVE_STATE_DIR`, `_SAVE_STATES`, `_LOAD_STATE` (états des références
-  natives) ; `DEEPEEL_HISTORY_DUMP_MAX` (historique matériel).
-
-- **Première divergence soutenue** : quand la première différence est transitoire (les domaines redeviennent
-  identiques), `inspect` poursuit le balayage et ajoute `sustained_frame`, `sustained_domain`,
-  `sustained_offset`, `sustained_value_a/b` (premier passage de N trames consécutives qui diffèrent). Le
-  rapport de `desync run` l'affiche. Observation de l'outil sur Gaia 4540M contre le harnais bsnes natif
-  (`--compat lsnes-v085`, 1000 trames, 6 s) : première différence à la trame 12 (1 octet de WRAM, transitoire),
-  première différence soutenue à la trame 86 (A-RAM `0x3b`). Sur 6212M (BizHawk 2.5.2 sous Wine,
-  `--compat bsnes-v087-randomized`, 60 trames) : trame 2, 1 octet de WRAM, transitoire.
-- **Auto-trace** : le relevé au bus n'existe qu'avec le harnais natif ; avec toute autre référence, `run` le dit
-  et garde le rapport de comparaison au lieu d'échouer.
-
 ## Registre des plateformes
 
 Tout ce que les outils savent d'une plateforme par son nom (commande d'exploration, systèmes TASVideos, extensions de ROM,
 cœur BizHawk, adresse de la RAM de travail et son miroir, capacités de `desync run`), ses réglages d'exploration
-et sa carte matérielle sont dans un seul fichier par console, sous [`src/profiles/`](../src/profiles/) ;
+et sa carte matérielle sont dans un seul fichier par console, sous [`src/profiles/`](../src/profiles) ;
 [`src/core/platforms.c`](../src/core/platforms.c) n'en tient que la liste. Ajouter une console au lot, à
 `desync run`, au watch ou à `desync explain` = un fichier et son nom dans la liste ; la machine
 (`src/mach/*_machine.c`) et l'ISA restent à écrire.
-
-## DOS x86 en mode réel
-
-Le profil DOS démarre au point d’entrée d’un programme COM ou de l’image
-MZ relogée, avec un PSP et un environnement déterministes. Il tourne dans
-la machine commune de deepeel, avec fourches et états reprenables. Les offsets
-de couverture désignent les octets du fichier original, y compris les mots
-relogés. Les services DOS sont émulés par le pont. Le volume C: minimal expose
-le programme et, si présent à côté, `DOS4GW.EXE`, en lecture seule. La machine
-s’arrête sur un appel DOS inconnu ou sur le lancement d’un processus enfant.
-Ce profil ne modélise ni le mode protégé ni les périphériques du PC.
-
-```bash
-deepeel dos explore PROGRAM.EXE --cov dos.cov
-deepeel desync run --platform dos --rom PROGRAM.EXE --boot --frames 200 --core m0boy --out output/dos
-```
-
-Pour DOS, `--frames` et `--from-frame` désignent des numéros
-d’instructions exécutées, depuis la première instruction du programme. Une
-instruction REP entière compte pour une unité. Le bloc DSY2 `cpu` contient
-14 mots little-endian suivant l’instruction. Leur ordre est AX, CX, DX, BX,
-SP, BP, SI, DI, IP, CS, DS, ES, SS, FLAGS (masque `0x0fd7`). Le pilote
-oracle doit partir du même état au point d’entrée et utiliser le même
-découpage. Pour comparer, remplacer `--core m0boy` par `--reference PILOTE`.
-L’exécutable est appelé sous la forme
-`PILOTE PROGRAM.EXE --boot OUT.dsy FIRST LAST` et suit
-`DEEPEEL_DSY_STRIDE` pour l’échantillonnage, en incluant le dernier point.
-
-### Entrée LE en mode protégé par chargement HLE
-
-`deepeel dos explore-hle PROGRAM.EXE --cov program.cov` passe par le
-même moteur d’exploration que le profil DOS réel. Le runtime natif de m0boy
-charge les objets LE aux bases déclarées par l’exécutable, applique les
-relogements internes 32 bits et initialise l’interpréteur x86 en mode plat.
-Les octets mappés gardent leur position dans le fichier, y compris les octets
-relogés. Les zones ajoutées par remplissage à zéro n’ont pas de source.
-
-Le cœur natif exécute les familles entières utilisées au démarrage
-(adressage ModR/M et SIB, opérations arithmétiques, pile, appels et branchements),
-les chaînes avec REP, et une partie du x87. Les opérations x87 utilisent le
-`long double` de l’hôte, avec une précision qui peut varier selon la plateforme.
-Le pont HLE maintient le PSP, les fichiers de données voisins en lecture seule,
-les services DOS/DPMI, le mode VGA 13h et le compteur d’horloge du BIOS. Les
-états d’exploration incluent l’état du CPU et des services. Le profil VGA
-mode 13h utilise 262 144 pas CPU par trame à une cadence virtuelle de
-70,086 Hz. Le compteur BIOS et le HLE DiamondWare Sound ToolKit suivent
-cette même horloge. Les effets PCM DWD et la musique DWM sont mixés à
-48 kHz dans le frontal SDL2. La synthèse FM approxime le rendu OPL.
-
-Sur Ganja Farmer, le chargement effectue 5 486 relogements et fixe
-`EIP=00022fe8`, `ESP=00066660`. Avec 16 Mio de RAM, le frontal SDL2 de m0boy
-affiche le menu principal. Le profil deepeel conserve une fenêtre de 1 Mio pour
-borner la taille des états. La capture DSY2 documentée ci-dessus concerne le
-profil DOS réel. Le jeu d’instructions x86 et les périphériques PC restent
-partiels.
 
 ## Différences persistantes (`--persist`)
 
@@ -860,7 +605,6 @@ d'une trame sont simplement omis ; l'enregistrement suivant les réécrit entier
 `desync A.dsy B.dsy --domain NOM` compare déjà un domaine seul. Il n'y a pas de comparaison au cycle : la
 granularité d'un DSY3 est la trame ; à l'intérieur d'une trame, on utilise les journaux d'évènements horodatés en
 cycles (`cdlog`, `hwtrace_diff`, sondes d'écriture) des deux côtés.
-
 
 ## Journal d'événements estampillé et `desync evdiff` (2026-12-19)
 
@@ -929,7 +673,7 @@ Hors ligne, les étiquettes voyagent avec la capture (lignes `#tag` du `.map`) :
 domaines vidéo sans les nommer (un domaine sélectionné mais absent de la capture est ignoré). Les en-têtes des journaux
 d'événements portent `class=` et `level=` pour que `evdiff` filtre de la même façon.
 
-## DSY4 (2026-12-19) — référence complète : `docs/DSY4.fr.md`
+## DSY4 (2026-12-19) — référence complète : `desync/desync/docs/DSY4.fr.md`
 
 DSY4 est le seul format (DSY1, DSY2 et DSY3 sont retirés du lecteur, de l'écrivain et des outils ; `desync pack` re-découpe une capture DSY4 : `--snap N --aligned`).
 Options de capture unifiées : `--dsy FILE` (aligné sur les trames du film ; sur `saturn explore`, capture machine, ancien `--dsy-run`), `--dsy-free FILE` (frontière libre, ancien `--dsy` nu), `--dsy-boot FRAMES FILE`. `--dsy2` et `--dsy-run` n'existent plus.
@@ -1008,18 +752,3 @@ sont décalées d'une unité (`f` de Saturnus = `f`+1 chez nous au même instant
 par numéro de trame. L'écriture `TVMD=8101` tombe dans la même trame (relative) des deux côtés (10 020 ticks après le début de trame chez nous, 17 047 chez
 Saturnus) : ce pic de 495 n'est pas un compte de VBlank différent ; les numéros de trame des DSY de Saturnus (appariement du watch) ne sont pas ceux
 de ses événements. À éclaircir : le décalage de 7 000 ticks dans le code qui écrit `TVMD` et la numérotation des trames du DSY de référence.
-
-## Fenêtre comparative Game Boy Advance (2026-12-24)
-
-`desync run --platform gba --rom ROM --movie FILM.vbm --movie-id 2139M --watch --reference-producer CMD` montre m0boy à côté de la
-référence, trame pour trame. `CMD` écrit un flux DRP1 avec le bloc `@screen` dans `$DEEPEEL_REF_PIPE` ; elle reçoit aussi
-`$DEEPEEL_REF_ROM`, `$DEEPEEL_REF_MASKS` (u16 par trame, ordre de KEYINPUT, 1 = appuyé) et `$DEEPEEL_REF_FRAMES`. Avec mGBA :
-
-    mgba_dsy libmgba.so "$DEEPEEL_REF_ROM" BIOS "$DEEPEEL_REF_MASKS" "$DEEPEEL_REF_PIPE" 0 $((DEEPEEL_REF_FRAMES-1)) --skip-bios
-
-`DEEPEEL_REF_NAME` nomme la référence. `GBA_EEPROM_CYCLES=108368` garde la durée réelle de l'EEPROM contre mGBA (le profil VBA la met
-à zéro). `SDL_AUDIODRIVER=dummy` coupe le son.
-
-Un film BizHawk (`.bk2`) joue l'intro du BIOS : donner `--bios gba_bios.bin` et retirer `--skip-bios` de la référence. Il faut aussi la
-bibliothèque mGBA de la version du film (dans le dépôt BizHawk, `git show 2.9.1:Assets/dll/libmgba.dll.so`) : une plus récente fait
-dérailler le 6214M (Minish Cap). Le profil `BizHawk 2` règle la prélecture créditée (`GBA_MGBA_PREFETCH=1`) et l'EEPROM à 115 000 cycles.
