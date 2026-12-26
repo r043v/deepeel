@@ -1630,3 +1630,16 @@ Sur GBA, avant les changements du rendu, le compteur valait
 1 699 914 138 instructions x86. Le gain total inclut donc une part
 importante de travail vidéo évité. Ces chiffres ne permettent pas de
 conclure à la parité avec un port natif.
+
+## Jalon 54 — campagne et attentes ARM
+
+Le 27 décembre 2026, reprise sur `memscan/master` et `m0boy/main`.
+La campagne dans `src/explore/auto.c` autorise désormais les deux machines
+à publier `start.state` avec `--snap-first`. Les essais aléatoires sans
+instantané propre le chargent avec `--from-state`. Le départ depuis la mise
+sous tension reste possible en l’absence de fichier après le délai d’attente.
+Les magasins de pages restent privés. Les deux fonctions `state_write`
+joignent au fichier les pages que `state_read` réindexe dans le processus
+lecteur. Les tests `core_gp32` et `core_gba` passent dans des processus
+distincts avec des magasins distincts. Ils vérifient le format de reprise.
+La sélection des tâches de campagne reste à mesurer sur un parcours complet.

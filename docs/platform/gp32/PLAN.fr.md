@@ -1,6 +1,20 @@
 # Plan GP32 et GBA
 
-**Reprise** — lire d’abord [Priorité — une véritable recompilation native](#priorité--une-véritable-recompilation-native),
+## Reprise du 27 décembre 2026
+
+Travailler sur `memscan/master` et `m0boy/main`. Synchroniser les deux dépôts
+avec `git pull --rebase` avant de pousser. Claude travaille aussi sur ces branches.
+Lire les [méthodes de portage](../../RECOMPILATION-PORTAGE.fr.md), le
+[modèle fidèle](../../RECOMPILATION-MODELE-SATURN.fr.md) et le
+[journal du jalon 54](ARMv4T.fr.md#jalon-54--campagne-et-attentes-arm).
+
+- [x] Partager le départ de campagne GBA et GP32 entre processus.
+- [ ] Valider les attentes sur les deux projets générés et comparer au mode fidèle.
+- [ ] Classer les branches arrière restantes sur les parcours du jalon 53.
+- [ ] Étendre le temps aux seules synchronisations, résoudre les accès matériels
+  et les DMA, puis émettre les fonctions et leurs appels directs.
+
+**Repères antérieurs** — lire d’abord [Priorité — une véritable recompilation native](#priorité--une-véritable-recompilation-native),
 puis le [bilan des séquences natives](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles). Ces consignes remplacent les anciennes listes de reprise.
 
 Écrit le 23 décembre 2026 par Claude à la demande du propriétaire, après lecture du
