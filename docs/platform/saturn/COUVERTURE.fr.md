@@ -274,6 +274,24 @@ Pièges rencontrés (une divergence « à la trame 357 » annoncée à tort) :
 - la liste de relevés de `port/gen.sh` donne un code qui diverge à la trame 357. Le choix des relevés change donc le
   déroulement : **cause non isolée**. Après toute régénération, rejouer le film avant de livrer.
 
+## Vitesse d'un worker par disque
+
+Un worker d'attract sans entrée, 60 s, binaire PGO entraîné sur Burning Rangers (observation de l'outil sur cette
+machine, le 26 décembre 2026) :
+
+| Disque | Images/s |
+|---|---|
+| WipEout | 11,0 |
+| Sega Rally | 16,3 |
+| NiGHTS | 16,9 |
+| Burning Rangers | 19,9 |
+| Saturn Bomberman | 31,4 |
+| Clockwork Knight | 32,7 |
+| Iron Chaos (NTSC) | 36,8 |
+| R-Type Leo | 35,0 |
+
+Plusieurs workers ensemble vont chacun moins vite.
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En
