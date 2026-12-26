@@ -61,7 +61,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | l'export ne dépend pas de 4 | **export fait** (`SATURN_TEXDUMP`) ; chargement de packs à faire |
 | 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | **partiel** : suréchantillonnage à la passe finale (m0boy) quand `SATURN_SCALE` dépasse la fenêtre ; s'affiche, gain visuel pas encore comparé sur une même image ; sols RBG0 à la composition à faire |
 | 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | **partiel** : formes, défilements (dont par ligne), rotations, **Gouraud** et **palettes en fondu** (26 décembre) |
-| 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | **partiel** : tissage des deux champs à la taille de la machine, pas sur l'image agrandie |
+| 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | **partiel** : tissage des deux champs, image agrandie comprise |
 | 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | **fait** dans le port (m0boy) : `SATURN_OVERCLOCK=100..1000` |
 | 10 | Distance d'affichage : reconnaître la limite en Z de la SGL (`slWindow`) | retouches `.edits` génériques | recompilation, **visible du jeu** | à étudier |
 | 10 bis | Écran large au-delà de 16:9 et pour d'autres jeux que NiGHTS | `SATURN_WIDE`, `.edits` | tampon agrandi plus large | à étudier |
@@ -102,6 +102,18 @@ retours de boucle vaut environ 0,3 à 0,6 instruction et la mémoire dans l'ordr
 ailleurs : bus des périphériques, attente de l'esclave, lectures de registres, aides mémoire, aiguillage.
 
 ## Journal
+
+### Intégrations des agents (26 décembre 2026)
+
+- **Correction :** le double entrelacé ajouté plus haut ne s'appliquait pas quand le GPU dessine le VDP1 (le défaut en
+  fenêtre) : ces listes y étaient dessinées en pleine hauteur. Elles restent désormais en logiciel, et le tissage agit aussi
+  sur l'image agrandie (sprites deux fois plus gros horizontalement qu'un sprite agrandi). Non essayé sur un jeu.
+- Bus trouvé par page et accès larges : **-7,7 %** d'instructions hôte sur 12 000 trames de Burning Rangers (observation de
+  l'outil).
+- 68000 : tout encodage illégal prend son exception (vecteurs 4, 10, 11) au lieu d'arrêter le processeur. Privilège et
+  erreur d'adresse restent non modélisés.
+- `sg1000_generated_sources_reference` échoue ; aucun changement récent ne touche la SG-1000, référence à revoir.
+- Audit des autres recompilateurs : [AUDIT-RECOMPILATEURS.fr.md](../../AUDIT-RECOMPILATEURS.fr.md).
 
 ### Désentrelacement et export de textures (26 décembre 2026)
 
