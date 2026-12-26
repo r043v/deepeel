@@ -137,3 +137,12 @@ commiter chaque avancée, pause pour nettoyage de contexte sous 70 %.
 3. Réinjecter les manques GBA sur parcours longs. Vérifier aussi les cartes
    issues de l'éclaireur et leur fusion. Aucun résultat à zéro sur un parcours
    ne garantit les autres. Ne pas modifier les travaux Saturn en parallèle.
+
+## Reprise après le jalon 49
+
+Le [journal](ARMv4T.fr.md#jalon-49--boucles-natives-jusquau-prochain-événement)
+donne les nouvelles références, 58,84 instructions hôte par pas sur Pinball
+Dreams et 79,53 sur Super Mario Advance 2. Les profils viennent des parcours
+mesurés. Vérifier ensuite les cartes issues de l’exploration autonome et les
+parcours longs, en particulier le rejeu complet de 6214M. La prélecture
+créditée de BizHawk garde ses délais individuels.

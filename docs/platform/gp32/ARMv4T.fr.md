@@ -1245,3 +1245,55 @@ Avec le BIOS minimal, les 399 derniers replis provenaient du réveil.
 `tests/test_gba_native.py` est passé avant la dernière extraction des
 fonctions communes de stockage des versions. La carte privée d'une valeur
 provoque à nouveau des replis et conserve l'état attendu.
+
+## Jalon 49 — boucles natives jusqu’au prochain événement
+
+Dans m0boy (`78e2ec4`, base `bd94c45`), les deux émetteurs produisent des expressions
+C sur des variables locales et une boucle native pour les attentes reconnues.
+Aucun PC de jeu n’est codé en dur. Chaque tour exécute les opérations du
+programme et compte tous ses pas. Une IRQ ou un DMA peut changer la suite
+avant la ligne suivante, donc la première échéance matérielle reste prioritaire.
+
+- GP32, pour une lecture ARM alignée suivie d’opérations sur registres et
+  d’un retour conditionnel dans la même ligne de cache, on valide les mots et
+  la traduction non cachée. Le S3C2400 indique pendant combien de cycles le
+  compteur LCD reste stable. Les lectures qui exigent un accès au bus et les
+  tours qui dépassent le budget gardent leur chemin individuel.
+- GBA, les suites Thumb en ROM partagent le calcul de prélecture de la
+  cartouche. Une boucle qui lit un demi-mot en IWRAM, DISPSTAT ou VCOUNT
+  peut garder sa valeur jusqu’au prochain événement. Les tours sortants,
+  les accès observés et la prélecture créditée de mGBA gardent le chemin
+  individuel. Le remplissage après branchement peut réunir deux lectures
+  si aucun événement ne les sépare.
+
+| Parcours AOT | Pas ARM/Thumb | Instructions x86 après | x86/pas avant | x86/pas après | Baisse |
+|---|---:|---:|---:|---:|---:|
+| GP32, Pinball Dreams, trames 1600 à 2450 | 1 134 007 440 | 66 729 167 171 | 122,60 | 58,84 | 52,0 % |
+| GBA, Super Mario Advance 2, 300 trames | 22 670 535 | 1 803 054 338 | 147,44 | 79,53 | 46,1 % |
+
+`perf stat -e instructions:u` compte aussi le travail des périphériques.
+GP32 reprend le protocole du jalon 47, Clang -O2, rejeu seul. Les 850 VBlank,
+les 26 870 exceptions, les registres, le CPSR, la SDRAM et les pixels concordent.
+GBA utilise Clang -O3 -march=native, BIOS HLE, sans entrée, processus entier
+sans écriture de trace. Le témoin avant modification coûtait 3 342 617 741
+instructions. Une passe séparée compare les traces trame par trame. Aucun
+pas interprété sur ces deux parcours. Les gains dépendent du temps passé
+dans les boucles d’attente.
+
+Pour Zelda A Link to the Past, la base TASVideos identifie la publication
+2139M, VBA-RR v24, 19 004 trames. Avec les entrées de ce film, BIOS HLE et
+`--eeprom-cycles 0`, le natif et le cœur interprété antérieur produisent la
+même trace sur ces 19 004 trames, 802 773 626 pas, zéro repli, mêmes empreintes
+finales d’état, d’image et de son. La carte vient de ce même parcours.
+Ce contrôle de non-régression conserve aussi le [décalage connu avec
+VBA-RR](../../EMULATEURS.fr.md) vers la trame 8 600.
+
+Pour The Minish Cap, publication 6214M (BizHawk 2.9.1 selon la base
+TASVideos), les 1 200 premières trames avec BIOS de la console,
+`--mgba-prefetch 1 --eeprom-cycles 115000`, concordent avec le même témoin
+interne, 50 570 031 pas et zéro repli. Le film complet et la comparaison
+directe aux émulateurs de publication n’ont pas été refaits à ce jalon.
+
+Les 16 tests C des deux runtimes, les trois parcours synthétiques GBA de
+400 trames (HLE, racine carrée, BIOS minimal) et les quatre tests deepeel
+`core_gp32`, `core_gba`, `gp32_regs_parity` et `gba_regs_parity` passent.
