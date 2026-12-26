@@ -389,9 +389,10 @@ elle ne dit rien des parties du jeu non atteintes.
 | NiGHTS | 1,1 → 0,1 % | 10 (stables) |
 | R-Type Leo | 0,0 → 0,0 % | 0 |
 
-Les 39 adresses restantes de Burning Rangers **sont** traduites (points d'entrée présents dans `port_table.c`, par
-exemple `0601867C`) et pourtant interprétées par moments. Piste non démontrée : des octets d'une région diffèrent à
-cet instant, et la région entière est alors écartée.
+La cause des adresses restantes a été trouvée : une région n'est prise que si **tous** ses octets sont en mémoire, or le
+jeu réutilise la mémoire voisine de code qui continue de tourner. Les régions ne sont plus fusionnées par-dessus une
+adresse qu'une exécution a signalée. Après ce changement : Burning Rangers 423 → 0 ligne, NiGHTS 10 → 0, Saturn
+Bomberman 26 → 2.
 
 ## Limites
 
