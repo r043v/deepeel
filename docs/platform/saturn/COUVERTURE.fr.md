@@ -299,6 +299,13 @@ Burning Rangers lancé avec `--bios` sans appuyer sur rien reste sur le menu « 
 à la trame 2171 ») ne désigne pas un défaut d'émulation démontré. Pour comparer avec le vrai BIOS : appuyer pour
 valider le menu, ou partir de réglages déjà enregistrés.
 
+## Ouvert : images noires de l'éclaireur natif (26 décembre 2026)
+
+Sur Burning Rangers, éclaireur construit par `scout-build`, boutons au hasard, avec le HLE comme avec le vrai BIOS :
+toutes les images envoyées dans le canal (704×448, trames 2302 à 30926) sont entièrement noires. Non diagnostiqué
+(rendu logiciel en haute résolution entrelacée, ou jeu réellement sur un écran noir). La comparaison des rayures avec
+le vrai BIOS, qui passait par ces images, n'a donc pas été faite.
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En
