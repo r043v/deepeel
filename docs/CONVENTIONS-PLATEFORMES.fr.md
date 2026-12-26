@@ -29,12 +29,16 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | Game Boy, GBC | lecteur commun | retour des manques à vérifier |
 | Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
 | Master System, Game Gear, SG-1000, MSX | convertisseur `tools/deepeel2m0boy.py` | lecture directe |
-| Vectrex | format propre `# m0boy.vectrex.coverage` | lecture directe |
+| Vectrex, Cortex-M0+ | formats propres ; deepeel n’explore pas ces machines | ajouter la machine à deepeel, puis lecture directe |
 | NES, PC Engine | format propre (adresse, passages) | lecture directe |
-| SNES, Mega Drive, Cortex-M0+ | à vérifier | lecture directe |
+| SNES, Mega Drive | à vérifier | lecture directe |
 | Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
 | WonderSwan, DOS | aucune | après leur recompilateur |
+
+La couverture v1 ne donne que la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
+cartouches à fenêtres fixes (NES NROM et UxROM) ; avec un mapper libre (PC Engine, certains Z80), deepeel devra
+l’inscrire.
 
 ## État : la recompilation
 
