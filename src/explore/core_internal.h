@@ -239,6 +239,7 @@ typedef struct {
     uint8_t *fed;         // 64 KiB bitmap: CPU addresses written by a natural verbatim ROM copy
     uint32_t origin;
     int forced;           // inversions behind the current path (0: none): speculative state otherwise
+    int solo;             // the only worker of the process: the heat counters need no locked add
     int mapper_w;         // B7: the instruction just run wrote into the ROM address window (a mapper register)
     int age;              // instructions since that read; a stale read is not a copy
     // technique 6: a sequential ROM read stream and the RAM writes it feeds
@@ -300,13 +301,14 @@ static inline uint8_t rbyte(DpMachine *m, const uint8_t *view, uint32_t i) { ret
 // Per-site tables and the worker state, shared by core.c, core_sites.c and core_workers.c
 // A3: per-site tables (visits, capped, rng) keyed on the ROM index (bank-aware), folded when the ROM exceeds the table
 #define SITE_BITS 20u
-static inline uint32_t site_slot(DpMachine *m, uint32_t pc, uint32_t n, uint32_t *key) {
-    int64_t k = m->rom_index(m, pc);
+// site_slot with the ROM index of pc already known
+static inline uint32_t site_slot_at(int64_t k, uint32_t pc, uint32_t n, uint32_t *key) {
     uint32_t kk = k >= 0 ? (uint32_t)k + 1u : (pc | 0x80000000u);
     if (key) *key = kk;
     if (k >= 0 && (uint64_t)k < n) return (uint32_t)k;
     return (uint32_t)((kk * 2654435761u) >> 8) & (n - 1);
 }
+static inline uint32_t site_slot(DpMachine *m, uint32_t pc, uint32_t n, uint32_t *key) { return site_slot_at(m->rom_index(m, pc), pc, n, key); }
 
 
 

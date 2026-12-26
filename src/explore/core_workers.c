@@ -410,7 +410,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         if (!w->visits || !w->stamp || !w->capped || !w->regwalk || !w->regwalk->set ||
             !w->regwalk->site_seeds || !w->regwalk->ind_vals || !w->regwalk->provd ||
             !w->ckm_ri || !w->ckm_ep || !w->ckm_ck || !w->ckspent) { ok = 0; break; }
-        w->cobs = (CopyObs){ .m = wm, .r = &w->loc, .last_rom = -1, .fed = sh.fed, .age = 99, .run_lo = -1, .run_hi = -1, .no_decompress = cfg->no_decompress };
+        w->cobs = (CopyObs){ .m = wm, .r = &w->loc, .last_rom = -1, .fed = sh.fed, .age = 99, .run_lo = -1, .run_hi = -1, .no_decompress = cfg->no_decompress, .solo = nw <= 1 };
         w->cobs.fedsrc = sh.fedsrc; w->cobs.fedprod = sh.fedprod;
         w->cobs.ramread = sh.ramread;
         if ((w->cobs.org = calloc(1, sizeof *w->cobs.org))) {   // the pages of the table are touched only where the game writes

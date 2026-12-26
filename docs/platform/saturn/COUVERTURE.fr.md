@@ -372,6 +372,18 @@ Fenêtre de campagne, 5 workers, à 90 s, observations de l'outil : la compilati
 d'un worker est réparti (noyau 12 %, périphériques 10 %, observation 13 %) ; ni la coupure des états exacts ni la tranche son de 256 cycles n'y changent quelque chose (un worker seul fait environ 380 trames en 45 à 46 s dans les trois cas).
 WipEout reste sous 10 images/s.
 
+## Coût du noyau par instruction observée (26 décembre 2026)
+
+WipEout, un worker aléatoire de campagne, 600 trames à graine fixe (sorties identiques avant et après, PGO, observations
+de l'outil) : **−7 % d'instructions PC** (545 → 507 milliards) et 4 à 8 % de temps CPU en moins. En campagne à 5 workers,
+deux paires d'essais donnent −2 % et +14 % de trames par worker (charge de la machine variable) : WipEout reste sous
+10 images/s. Gains : octets d'instruction lus d'un bloc (`fetch_n`), index ROM du pc calculé une fois par pas, compteurs
+de chaleur sans verrou avec un seul worker, écritures verrouillées seulement quand le bit change.
+
+Sans effet : mémoriser `saturn_decode` dans une table par opcode (moins d'instructions, plus de cycles), les grandes
+pages (`glibc.malloc.hugetlb=1`, THP est déjà actif). Le reste du temps est surtout dans le runtime SH-2 et les
+périphériques de m0boy (`saturn_devices_tick` 13 %), puis `obs_read` et `run_path`.
+
 ## Recompilation après réinjection du code manqué (26 décembre 2026)
 
 Neuf disques, trois constructions par disque ; entre deux, les lignes manquées par l'éclaireur sont rendues en

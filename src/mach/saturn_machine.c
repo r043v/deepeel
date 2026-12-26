@@ -502,6 +502,16 @@ static uint8_t fetch(DpMachine *m, uint32_t addr)
     return saturn_peek(&((DpSaturn *)m->impl)->runtime, addr);
 }
 
+// Instruction bytes, straight from work RAM where they all are there (the kernel asks them at every step).
+static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n)
+{
+    const Saturn *s = &((DpSaturn *)m->impl)->runtime;
+    const uint32_t a = saturn_bus_address(addr);
+    if (a - SATURN_WRAM_H <= SATURN_WRAM_SIZE - n) memcpy(out, s->state.wram + SATURN_WRAM_SIZE + (a - SATURN_WRAM_H), n);
+    else if (a - SATURN_WRAM_L <= SATURN_WRAM_SIZE - n) memcpy(out, s->state.wram + (a - SATURN_WRAM_L), n);
+    else for (unsigned i = 0; i < n; i++) out[i] = saturn_peek(s, addr + i);
+}
+
 static void poke(DpMachine *m, uint32_t addr, uint8_t value)
 {
     DpSaturn *s = m->impl;
@@ -2228,7 +2238,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .ram_index = ram_index, .ram_addr = ram_addr, .ram_source = source_get,
         .ram_source_set = source_set, .data_dest = data_dest,
         .state_bytes = bytes, .save = save, .load = load, .scout_load = scout_load, .keep = keep, .rewind = rewind_to, .load_over = load_over, .written_over = written_over, .rom_index = rom_index,
-        .fetch = fetch, .poke = poke, .pc = pc, .set_pc = set_pc,
+        .fetch = fetch, .fetch_n = fetch_n, .poke = poke, .pc = pc, .set_pc = set_pc,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,
         // SaturnState.pad: Up Down Left Right A B C Start X Y Z L R, bits 0 to 12

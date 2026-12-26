@@ -3,6 +3,10 @@
 #include <string.h>
 #include <stdlib.h>
 
+// a heat counter of the shared arrays: one writer (the worker itself) needs no locked add
+#define COUNT(o, p) do { if ((o)->solo) __atomic_store_n((p), __atomic_load_n((p), __ATOMIC_RELAXED) + 1, __ATOMIC_RELAXED); \
+                         else __atomic_fetch_add((p), 1, __ATOMIC_RELAXED); } while (0)
+
 // closes the current stream: a long one whose RAM output is not 1:1 is a decompressor input
 void run_flush(CopyObs *o) {
     if (o->run_hi >= 0 && !o->no_decompress && !o->forced) {
@@ -18,7 +22,8 @@ void run_flush(CopyObs *o) {
         }
     }
     if (o->run_hi >= 0 && !o->forced && o->run_hi - o->run_lo < (int64_t)o->r->rom_size)
-        for (int64_t k = o->run_lo; k <= o->run_hi; k++) __atomic_fetch_and(&o->r->src_flags[k], ~SRC_RUNFRESH, __ATOMIC_RELAXED);
+        for (int64_t k = o->run_lo; k <= o->run_hi; k++)   // read first: the bit is mostly clear, and the locked write is what costs
+            if (__atomic_load_n(&o->r->src_flags[k], __ATOMIC_RELAXED) & SRC_RUNFRESH) __atomic_fetch_and(&o->r->src_flags[k], ~SRC_RUNFRESH, __ATOMIC_RELAXED);
     o->run_lo = o->run_hi = -1; o->run_writes = 0; o->run_sweep = 0;
 }
 
@@ -75,6 +80,7 @@ static uint32_t write_origin(CopyObs *o, uint8_t v, int *rom) {
     OriginTrack *t = o->org;
     RecentRead *ram = NULL, *last_rom = NULL, *last_ram = NULL;
     *rom = 0;
+    while (t->n && o->clock - t->read[t->head].clock > ORG_FRESH) { t->head = (t->head + 1) % ORG_READS; t->n--; }   // stale for good
     for (unsigned i = 0; i < t->n; i++) {
         RecentRead *q = &t->read[(t->head + i) % ORG_READS];
         if (o->clock - q->clock > ORG_FRESH) continue;
@@ -167,8 +173,8 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
                     snap->frame + 1, (size_t)k, (size_t)o->snapshot_reader, addr
                 };
         }
-        if (!o->forced && !o->run_sweep && o->r->page_reads) __atomic_fetch_add(&o->r->page_reads[(size_t)k >> 8], 1, __ATOMIC_RELAXED);
-        if (!o->forced && !o->run_sweep && o->r->data_hits) __atomic_fetch_add(&o->r->data_hits[(size_t)k], 1, __ATOMIC_RELAXED);
+        if (!o->forced && !o->run_sweep && o->r->page_reads) COUNT(o, &o->r->page_reads[(size_t)k >> 8]);
+        if (!o->forced && !o->run_sweep && o->r->data_hits) COUNT(o, &o->r->data_hits[(size_t)k]);
         if (!o->forced && o->run_sweep) __atomic_fetch_or(&o->r->src_flags[k], SRC_SWEEP, __ATOMIC_RELAXED);   // inside a sweep: neither data nor a closure stopper
         else if (!o->forced && !(__atomic_load_n(&o->r->flags[k], __ATOMIC_RELAXED) & DP_CORE_DATA)) {
             __atomic_fetch_or(&o->r->flags[k], DP_CORE_DATA, __ATOMIC_RELAXED);
@@ -256,7 +262,7 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
         source = o->forced ? forced_source(o->forced) : o->origin ? o->origin : DP_SRC_FORK_NATURAL;
         if (access == DP_ROM_OPCODE) {
             bits |= o->forced ? DP_CORE_START_FORCED : DP_CORE_START_NATURAL;
-            if (o->r->hits && !o->forced) __atomic_fetch_add(&o->r->hits[index], 1, __ATOMIC_RELAXED);   // heat: the game's own flow only
+            if (o->r->hits && !o->forced) COUNT(o, &o->r->hits[index]);   // heat: the game's own flow only
         }
     } else {
         if (o->forced) {
@@ -264,8 +270,8 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
             return;
         }
         bits = DP_CORE_DATA;
-        if (o->r->page_reads) __atomic_fetch_add(&o->r->page_reads[index >> 8], 1, __ATOMIC_RELAXED);
-        if (o->r->data_hits) __atomic_fetch_add(&o->r->data_hits[index], 1, __ATOMIC_RELAXED);
+        if (o->r->page_reads) COUNT(o, &o->r->page_reads[index >> 8]);
+        if (o->r->data_hits) COUNT(o, &o->r->data_hits[index]);
         source = o->origin ? o->origin : DP_SRC_FORK_NATURAL;
         if (access == DP_ROM_VRAM) {
             bits |= DP_CORE_COPIED;

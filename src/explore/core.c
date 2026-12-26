@@ -420,7 +420,8 @@ void run_path(Worker *w, Pending *p) {
     int attract = cur_input == SESSION_ATTRACT && m->frame;
     int play = cur_input >= SESSION_PLAY && cur_input < TAS_INPUT && m->frame && m->set_input;
     // lean path: nothing is forked or scanned (the watched / replay-only movie, and every session of an --observe run)
-    #define LEAN_PATH ((watch_lean(cfg) && ((tas && tas_shift == 0) || (cfg->observe && (attract || play)))) || (cfg->lean_sessions && (attract || play)))
+    const int lean_watch = watch_lean(cfg);
+    #define LEAN_PATH ((lean_watch && ((tas && tas_shift == 0) || (cfg->observe && (attract || play)))) || (cfg->lean_sessions && (attract || play)))
     int held = cur_input > 0 && cur_input < SESSION_ATTRACT && m->set_input && !cfg->no_sessions && !cfg->no_held_budget;
     uint64_t held_n = 0;
     unsigned play_k = play ? cur_input - SESSION_PLAY : 0;
@@ -918,11 +919,13 @@ void run_path(Worker *w, Pending *p) {
         uint32_t pc = m->pc(m);
         if (cfg->hooks && cfg->hooks->before_step &&
             !cfg->hooks->before_step(cfg->hooks->user, m, pc)) break;
+        // the ROM index of pc: nothing writes the machine between here and its run (probes restore it)
+        const int64_t pc_rom = m->rom_index(m, pc);
         if (sess_seen) {
-            int64_t sk = m->rom_index(m, pc);
+            int64_t sk = pc_rom;
             if (sk >= 0 && (size_t)sk < loc->rom_size && !(sess_seen[sk >> 3] & (1u << (sk & 7)))) { sess_seen[sk >> 3] |= (uint8_t)(1u << (sk & 7)); sess_cov++; }
         }
-        uint32_t skey, vi = site_slot(m, pc, w->site_n, &skey);
+        uint32_t skey, vi = site_slot_at(pc_rom, pc, w->site_n, &skey);
         if (w->stamp[vi] != vid) { w->stamp[vi] = vid; w->visits[vi] = 0; }
         if (!tas && (cfg->visits_per_pc || ((cfg->unbounded || cfg->exact_bounded) && m->state_hash && !cfg->no_exact))) ++w->visits[vi];   // B5 counts visits without a cap
         if (!tas && cfg->visits_per_pc && w->visits[vi] > cfg->visits_per_pc) { loc->sat_loop++; defer_state(sh, m, loc, (Pending){ NULL, 0, cur_forced, 0, p->input, 0, 0, cur_origin, cur_epoch }); break; }
@@ -961,7 +964,7 @@ void run_path(Worker *w, Pending *p) {
         int ns_pc = !cfg->no_nonsense && !tas && !attract && !play && m->cut_pc && m->cut_pc(m, pc);
         int ns_ret = !cfg->no_nonsense && !tas && !attract && !play && m->cut_sp &&
                      have_flow && fi.kind == DP_FLOW_RET;
-        if (m->rom_index(m, pc) < 0 && outside_rom(sh, cfg, loc, m, pc, bytes, len, cur_forced, cur_origin)) break;
+        if (pc_rom < 0 && outside_rom(sh, cfg, loc, m, pc, bytes, len, cur_forced, cur_origin)) break;
         // technique 7 (restricted form): z80 `ld a,(RAM)` whose value then indexes a ROM table
         // (`ld hl,ROM` + `add hl,de` within 12 bytes): replay the site with each index 0..index_max (default 15, --index-max up to 255)
         uint32_t dl_addr = 0; int dl_idx = 0, dl_width = 1, dl_dreg = -1;
@@ -1275,8 +1278,8 @@ void run_path(Worker *w, Pending *p) {
                 if (any && !rearm) loc->event_probe_sites++;
             }
         }
-        if (cfg->hooks && (cfg->hooks->irq_alt || cfg->hooks->irq_source_alt) && m->rom_index(m, pc) >= 0 &&
-            !LEAN_PATH && !__atomic_load_n(&sh->hold, __ATOMIC_RELAXED)) {   // lean replay: no IRQ-jitter snapshots on the live movie path; none either while the queue is full (the key is not spent)
+        if (cfg->hooks && (cfg->hooks->irq_alt || cfg->hooks->irq_source_alt) && !LEAN_PATH &&
+            m->rom_index(m, pc) >= 0 && !__atomic_load_n(&sh->hold, __ATOMIC_RELAXED)) {   // lean replay: no IRQ-jitter snapshots on the live movie path; none either while the queue is full (the key is not spent)
             // delay d = 1 is the plain IRQ fork; d = 2..3 is technique 9 (temporal
             // perturbation: the interrupt lands a few instructions later).  The hook
             // answers 0 unless an interrupt is pending, so the per-(site, delay) key is
@@ -1364,7 +1367,7 @@ void run_path(Worker *w, Pending *p) {
         }
         if (tas && !tas_shift && sh->pc_state != 2) pc_trace_row(sh, m, pc);
         if (w->cobs.snapshot && w->cobs.snapshot->reads)
-            w->cobs.snapshot_reader = m->rom_index(m, pc);
+            w->cobs.snapshot_reader = pc_rom;
         if (evidence.lab) {
             IndexLab *lab = evidence.lab;
             if (lab->active && ++lab->age > INDEX_WINDOW) lab->active = 0;
