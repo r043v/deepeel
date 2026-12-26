@@ -1588,3 +1588,45 @@ concordent avec le témoin. Sur GBA la trace de 300 trames, l'état, les
 images et le son concordent. Aucun repli sur ces deux parcours AOT.
 Ces observations sur hôte Linux ne mesurent ni un port natif de référence
 ni l'exploration à froid.
+
+#### Double scrutation et préchargement de la cartouche (m0boy `0a3b054`)
+
+Sur GP32, le générateur reconnaît deux groupes successifs de trois
+instructions ARM (chargement, comparaison, branchement conditionnel).
+Il vérifie les mots des deux lignes de code si la boucle en chevauche
+deux. Si la première branche continue et la seconde revient au début,
+le nombre de tours complets est borné par la durée de stabilité des
+deux lectures, le prochain événement et le budget de pas. La lecture
+d'une ligne déjà présente dans le cache de données respecte son contenu,
+y compris les écritures que la SDRAM ne voit pas encore.
+
+L'index des traductions de données mélange les bits de section et de page
+pour éviter que le compteur LCD et une variable en RAM de même décalage
+s'évincent à chaque tour. Les écritures successives dans une ligne absente
+réutilisent le résultat de la recherche parmi les 64 voies. Le remplissage
+de cette ligne et la restauration d'un état annulent cette information.
+
+Sur GBA, la réservation d'une séquence de calcul inclut la lecture de
+l'instruction suivante, même si celle-ci accède à la mémoire ou branche.
+Le générateur conserve son exécution à la date prévue. Le calcul du délai
+tient compte des demi-mots en attente et du redémarrage du préchargement.
+En cas de saturation ou d'avance résiduelle de la file, le cœur conserve
+les lectures individuelles. Le rendu collecte les priorités possibles
+pendant le parcours des sprites et évite les effets sans cible.
+
+Même protocole AOT que précédemment, périphériques compris, sur Linux x86.
+Les pourcentages comparent les compteurs d'instructions hôte à ceux du
+commit `e0bee7c`.
+
+| Parcours | Instructions x86 | x86 par pas avant | x86 par pas après | Baisse |
+|---|---:|---:|---:|---:|
+| Pinball Dreams, GP32 | 40 016 059 054 | 46,35 | 35,29 | 23,9 % |
+| Super Mario Advance 2, GBA | 1 366 804 323 | 83,57 | 60,29 | 27,9 % |
+
+Les deux parcours restent entièrement recompilés. Les 850 VBlank GP32,
+les registres, le CPSR, les pixels et la SDRAM concordent. La trace GBA
+de 300 trames, l'état final, les images et le son concordent aussi.
+Sur GBA, avant les changements du rendu, le compteur valait
+1 699 914 138 instructions x86. Le gain total inclut donc une part
+importante de travail vidéo évité. Ces chiffres ne permettent pas de
+conclure à la parité avec un port natif.
