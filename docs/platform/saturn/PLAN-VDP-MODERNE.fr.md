@@ -83,6 +83,12 @@ Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : ca
 
 ## Journal
 
+### Rotation hors plan, mode 1 (26 décembre 2026)
+
+Le rendu logiciel rendait transparent tout ce qui sort d'un plan en rotation, y compris en mode 1 (`3A`), où le
+matériel répète le caractère de `OVPNRA`/`OVPNRB` : le shader le faisait déjà. Corrigé dans m0boy ; 1 230 scènes
+aléatoires concordent entre rendu logiciel et Vulkan.
+
 ### Rotation au sous-point (26 décembre 2026)
 
 `SATURN_ROTATION=fine` (compris dans `SATURN_QUALITY=max`). Test GPU du VDP2 en Vulkan logiciel, ×3, 40 scènes
