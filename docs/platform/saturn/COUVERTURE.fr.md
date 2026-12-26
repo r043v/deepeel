@@ -250,6 +250,9 @@ signalées, 100 s de natif (observations de l'outil ; les trajets des deux passe
 | NiGHTS (`.cue`) | 5 239 966 | 138 591 | 0 |
 | Clockwork Knight (`.cue`) | 50 888 194 | 754 351 | 0 |
 | Saturn Bomberman (`.mdf`) | 184 186 | 12 917 | 4 |
+| Iron Chaos NTSC | 281 078 | 94 | 0 |
+| Iron Chaos PAL | 280 671 | 94 | 0 |
+| R-Type Leo | 58 310 | 5 | 0 |
 
 Un `.chd` était pris pour une ROM Game Boy (corrigé). Le `.mds` n'est pas lu : donner le `.mdf`.
 
