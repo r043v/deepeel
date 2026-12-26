@@ -52,7 +52,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
-| 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | à faire |
+| 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | **fait** pour le vertical sans filtre et les coefficients par point (m0boy) ; 704 points à faire |
 | 0 bis | Fonds du VDP2 composés à ×2 au plus, sprites à l'échelle complète | `SATURN_VDP2_SCALE` | composition | **fait** (m0boy) |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | **fait** (m0boy, vérifié sur NiGHTS) |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`present.frag`) | **fait** (m0boy : 1 lignes, 2 lignes et masque ; vérifié en Vulkan logiciel) |
@@ -82,6 +82,11 @@ exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` 
 Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : cache de pipelines, composition VDP2, son.
 
 ## Journal
+
+### Rotation au sous-point (26 décembre 2026)
+
+`SATURN_ROTATION=fine` (compris dans `SATURN_QUALITY=max`). Test GPU du VDP2 en Vulkan logiciel, ×3, 40 scènes
+aléatoires : image normale inchangée partout, image agrandie changée sur 5 scènes. Gain visuel non comparé sur un jeu.
 
 ### Filtre CRT et synchro (26 décembre 2026)
 
