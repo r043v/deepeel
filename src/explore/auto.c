@@ -178,7 +178,8 @@ static long cpu_capacity(CpuSample *last, const Stack *s, double reaped_cpu,
         now.ours += running_task(t) ? dp_cpu_seconds(t->pid) : 0;
     }
     if (inference > 0) now.ours += dp_cpu_seconds(inference);
-    long want = max_workers;
+    // Nothing measured yet: half.  What is launched keeps running, so the count only climbs on measured free cores.
+    long want = last->total ? max_workers : (max_workers + 1) / 2;
     if (last->total && now.total > last->total && now.idle >= last->idle) {
         double elapsed = (double)(now.total - last->total) / sysconf(_SC_CLK_TCK);
         double idle = (double)(now.idle - last->idle) / (now.total - last->total);
@@ -231,7 +232,8 @@ __attribute__((format(printf, 1, 2))) static void note(const char *fmt, ...) {
     char s[1024];
     va_list ap; va_start(ap, fmt); vsnprintf(s, sizeof s, fmt, ap); va_end(ap);
     fprintf(stderr, "deepeel auto: %s", s);
-    log_line("%s", s);
+    // the periodic inference reports would push everything else out of the window
+    if (strncmp(s, "unresolved ", 11) && !strstr(s, "static inference")) log_line("%s", s);
 }
 
 static const char *kind_word(int kind) {
@@ -2211,14 +2213,21 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         } else if (paused && (io < CAMP_IO_RESUME || run_kind[K_FORK] == paused)) {
             for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].paused) { kill(-tk[i].pid, SIGCONT); tk[i].paused = 0; paused--; break; }
         }
-        if ((avail < reserve / 2 || swap_grew) && running > 1) {   // memory pressure: reclaim one slot, re-run later
+        // Too many for the free cores, lastingly (the machine got busy with something else): one random run goes back
+        // to the queue, every 30 s, so that the others keep their speed.
+        static time_t over_since;
+        if (running - paused <= cap + 1) over_since = 0; else if (!over_since) over_since = time(NULL);
+        const int pressed = (avail < reserve / 2 || swap_grew) && running > 1;
+        const int crowded = !stopping && !g_stop && over_since && time(NULL) - over_since >= 30;
+        if (pressed || crowded) {   // memory or CPU pressure: reclaim one slot, re-run later
+            if (crowded) over_since = 0;
             size_t v = (size_t)-1;
             // Preserve movies and productive runs. Within a class prefer
             // reclaiming the largest resident set, then the most recent start.
             int victim_rank = -1;
             for (size_t i = 0; i < stk.nt; i++) {
                 Task *candidate = &tk[i];
-                if (!running_task(candidate)) continue;
+                if (!running_task(candidate) || (!pressed && candidate->kind != K_RANDOM)) continue;
                 int rank = !is_film(candidate) * 8 + !candidate->gain * 4 +
                            candidate->paused * 2 + (candidate->kind == K_FORK);
                 if (rank > victim_rank || (rank == victim_rank &&
@@ -2230,7 +2239,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             if (v != (size_t)-1) {
                 Task *t = &tk[v];
-                note("RAM %llu MiB available%s: %s %s killed, re-queued\n", (unsigned long long)(avail >> 20), swap_grew ? ", swap growing" : "", t->kind == K_MOVIE ? mv[t->movie].path : "exploration", t->snap);
+                if (!pressed) note("more workers than free cores (%ld): a random run goes back to the queue\n", cap);
+                else note("RAM %llu MiB available%s: %s %s killed, re-queued\n", (unsigned long long)(avail >> 20), swap_grew ? ", swap growing" : "", t->kind == K_MOVIE ? mv[t->movie].path : "exploration", t->snap);
                 kill(-t->pid, SIGKILL);
                 struct rusage usage;
                 pid_t killed;

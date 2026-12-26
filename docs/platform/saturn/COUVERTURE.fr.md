@@ -302,8 +302,7 @@ valider le menu, ou partir de réglages déjà enregistrés.
 ## Images de l'éclaireur natif (26 décembre 2026)
 
 Elles étaient toutes noires : `send_screen` prenait le 0 de succès de `saturn_render` pour un échec et n'envoyait que
-les images à affichage coupé (−1). Corrigé (m0boy) ; sur Burning Rangers, 20 images non noires sur 31 en 50 s. La
-comparaison des rayures avec le vrai BIOS reste à faire.
+les images à affichage coupé (−1). Corrigé (m0boy) ; sur Burning Rangers, 20 images non noires sur 31 en 50 s.
 
 Depuis, deepeel donne au vrai BIOS le contenu minimal des réglages sauvegardés : heure réglée et langue (anglais ;
 `DEEPEEL_SAT_LANGUAGE=0…5` pour anglais, allemand, français, espagnol, italien, japonais). Burning Rangers enchaîne
@@ -327,8 +326,16 @@ routine en `06006662` copie chaque trame par DMA SCU 112 lignes de 352 octets de
 `05E60000`, le bitmap de NBG1 (176 × 112 points de 16 bits, agrandi deux fois, ajouté à l'image). Le tampon contient
 encore la dernière image de la vidéo, en 32 bits : une colonne sur deux est transparente. Entre la trame 1804 et la
 partie, rien ne le réécrit ni ne l'efface. Ni Vulkan ni le shader ne sont en cause (le rendu logiciel fait de même).
-Reste à savoir qui devrait l'effacer sur une console, ou pourquoi la routine reste active. La comparaison avec le vrai
-BIOS n'a pas abouti : sans appui sur les boutons, il attend au menu de langue du BIOS (voir plus bas).
+Les rayures se reproduisent aussi avec le vrai BIOS (éclaireur natif, salle d'entraînement et « First Mission ») : le
+HLE n'est pas en cause. Reste à savoir qui devrait effacer le tampon sur une console, ou pourquoi la routine reste
+active.
+
+## Départ des runs et charge (26 décembre 2026)
+
+- L'attract écrit `start.state` au premier écran non uni ; les runs au hasard en partent et martèlent Start et A
+  pendant 600 trames. Un écran uni ne donne jamais de snapshot ; seuls les gains d'un run en produisent.
+- La campagne démarre avec la moitié des workers possibles et monte selon les cœurs mesurés libres. Si la machine se
+  charge ensuite, un run au hasard retourne dans la file toutes les 30 s tant qu'il y en a deux de trop.
 
 ## Limites
 
