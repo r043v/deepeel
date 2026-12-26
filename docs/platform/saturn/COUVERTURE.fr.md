@@ -207,6 +207,13 @@ Voir `docs/GB-HISTORIQUE.fr.md` (24 décembre).
 La Saturn est la seule machine qui lit ces états (`DpMachine.scout_load`). Rien de technique n'empêche les autres :
 c'est à faire.
 
+## Ordre d'une campagne (26 décembre 2026)
+
+Films, attract et deux sessions aléatoires depuis le démarrage, puis, quand plus aucune ne trouve rien pendant 60 s
+(et après 1 000 trames d'attract), construction du natif et lancement des éclaireurs. La lecture d'un flux du disque
+compte comme un progrès. Aucune fourche sur cette machine : à une dizaine de trames par seconde elle ne trouve presque
+rien. Essai sur Burning Rangers : les sessions aléatoires atteignent le jeu.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.

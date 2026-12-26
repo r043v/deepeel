@@ -2,6 +2,16 @@
 
 Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version ou campagne, de 0.29.0 à aujourd’hui. Les chiffres sont des observations de l’outil, pas des mesures de matériel. Les nouvelles notes de version s’ajoutent ici.
 
+## Saturn : campagne avec attract, sessions aléatoires et images en haute résolution (26 décembre 2026)
+
+- Fenêtre : la mémoire d'affichage partagée et son lecteur acceptent toute image rendue par une machine (704 × 512).
+  Au-delà de 512 points, les tuiles Saturn étaient illisibles et affichaient 0 image/s.
+- Avant la première construction native : les films, l'attract et deux sessions aléatoires parties du démarrage (avec
+  Start), sans fourches. La construction attend 1 000 trames d'attract puis 60 s sans rien de nouveau, tous confondus.
+- Lire pour la première fois un secteur de flux (vidéo, son), absent de la carte de la ROM, compte comme un progrès.
+- Manette Saturn : Start et les boutons d'un film ont leurs propres bits ; plusieurs éclaireurs, reconstruits quand la
+  couverture a assez grandi ; la limite de mémoire d'un enfant est triplée sur Saturn.
+
 ## Saturn : éclaireur natif dans la campagne (24 décembre 2026)
 
 La campagne Saturn construit, avec le seul compilateur, une version du jeu sans fenêtre, son, Vulkan ni HD, et la lance

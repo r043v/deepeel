@@ -280,6 +280,7 @@ void jt_note(CopyObs *o, DpMachine *m);
 void obs_read(void *u, uint32_t addr, uint8_t v);
 void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel);
 void obs_rom(void *u, uint32_t index, unsigned access);
+extern uint64_t g_session_progress;   // core_screen.c: published with the live picture
 void obs_io(void *u, uint16_t port, uint8_t v, int write);
 void obs_write(void *u, uint32_t addr, uint8_t v);
 uint32_t obs_mode(void *u);

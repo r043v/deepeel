@@ -54,7 +54,8 @@
 #include "tasshot.h"
 #include "../report/report.h"
 #include "../gui/livewin.h"
-#define CHILD_RSS_CAP CAMP_CHILD_RSS_CAP
+#define CHILD_RSS_CAP g_child_rss_cap
+static uint64_t g_child_rss_cap = CAMP_CHILD_RSS_CAP;   // per platform: a big machine starts near the small ones' cap
 #define HUGE_STEPS "4611686018427387904"
 #define LOCAL_MIN_FREE CAMP_LOCAL_MIN_FREE
 #define SHED_FREE CAMP_SHED_FREE
@@ -818,7 +819,7 @@ typedef struct { uint32_t w, h, total; uint64_t frame; DpLiveBuffer *source; uin
 static int read_live_frame(const char *path, LiveFrame *lf) {
     lf->source = NULL;
     FILE *f = fopen(path, "rb"); uint32_t hd[2]; if (!f) return 0;
-    int ok = fread(hd, 4, 2, f) == 2 && hd[0] && hd[1] && hd[0] <= 512 && hd[1] <= 512 && fread(&lf->frame, 8, 1, f) == 1 && fread(&lf->total, 4, 1, f) == 1;
+    int ok = fread(hd, 4, 2, f) == 2 && hd[0] && hd[1] && hd[0] <= DP_PICTURE_MAX && hd[1] <= DP_PICTURE_MAX / hd[0] && fread(&lf->frame, 8, 1, f) == 1 && fread(&lf->total, 4, 1, f) == 1;
     if (ok) {
         size_t count = (size_t)hd[0] * hd[1];
         if (!lf->px || count != (size_t)lf->w * lf->h) {
@@ -1138,7 +1139,8 @@ static void collect_deep(Stack *s, const Task *t, int splice, int forks, unsigne
 // The scout: when the instrumented exploration levels off, the game is recompiled from what it found and played
 // natively, many times faster.  It reports the code it had to interpret and the states where it found it.
 // early: this first one is built at once from what is found without running; once it finds nothing more, the usual one follows
-typedef struct { int state, early; pid_t build; char bin[1500]; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
+// dry: passes in a row without new code; found: new instructions since the last build
+typedef struct { int state, early; pid_t build; char bin[1500]; unsigned dry; size_t found, code; time_t code_t; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
 static int scout_platform(const char *platform) { return !strcmp(platform, "gb") || !strcmp(platform, "gbc") || !strcmp(platform, "nes") || !strcmp(platform, "saturn"); }
 // The recompiler reads what the campaign keeps in its directory as it is: no profile to export first.
 static int scout_direct(const char *platform) { return !strcmp(platform, "nes") || !strcmp(platform, "saturn"); }
@@ -1876,6 +1878,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     long cap = ncpu > CAMP_SPARE_CPUS ? ncpu - CAMP_SPARE_CPUS : 1;   // one worker per core, all at the lowest priority
+    if (!strcmp(platform, "saturn")) g_child_rss_cap = 3 * CAMP_CHILD_RSS_CAP;
     long wthreads = !strcmp(platform, "saturn") ? 2 : 1;   // host threads one worker of this platform occupies: it counts that many cores of the cap
     long cores = cap;
 #ifdef __linux__
@@ -2078,15 +2081,16 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 t->gain += found; map_dirty |= found > 0;
                 collect_deep(&stk, t, 0, 1, &deep);
                 if (!WIFEXITED(st) || WEXITSTATUS(st)) {
-                    if (scout.state == 2) fprintf(stderr, "deepeel auto: native scout interrupted or failed, disabling it (see %s/log.txt)\n", t->dir);
+                    // a pass killed at its deadline is one dry pass among the others
+                    fprintf(stderr, "deepeel auto: native scout interrupted or failed (see %s/log.txt)\n", t->dir);
+                    if (!found) scout.dry++;
+                } else if (!found) scout.dry++;
+                else fprintf(stderr, "deepeel auto: scout done, +%zu instructions\n", found);
+                if (found) { scout.dry = 0; scout.found += found; scout.early = 0; }
+                if (scout.state == 2 && scout.dry >= CAMP_SCOUT_DRY) {
                     scout.state = -1;
-                } else if (!found && scout.early) {
-                    scout.state = scout.early = 0;
-                    fprintf(stderr, "deepeel auto: no new code from the first scout, the next one is built when coverage levels off\n");
-                } else if (!found) {
-                    scout.state = -1;
-                    fprintf(stderr, "deepeel auto: no new code from scout, ending native passes\n");
-                } else fprintf(stderr, "deepeel auto: scout done, +%zu instructions\n", found);
+                    fprintf(stderr, "deepeel auto: %u native passes without new code, back to instrumented random runs\n", scout.dry);
+                }
                 unlink(t->lfr);
                 continue;
             }
@@ -2247,8 +2251,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             // Measure the marginal gain before repeating a native pass.
             // A slot of its own: the instrumented workers hold theirs for minutes, and a ready scout runs what they
             // would take hours to reach.
-            if (!run_kind[K_SCOUT] && avail > reserve + headroom && scout_start(&stk, tk, &scout, exe, platform, rom, base, outdir)) {
-                running++; run_kind[K_SCOUT]++; room--;
+            // The first one has that slot; the others take free ones, up to a share of the workers.
+            const int scouts_max = cap / CAMP_SCOUT_SHARE > 1 ? (int)(cap / CAMP_SCOUT_SHARE) : 1;
+            while ((!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
+                   scout_start(&stk, tk, &scout, exe, platform, rom, base, outdir)) {
+                running++; run_kind[K_SCOUT]++; if (room > 0) room--;
+                headroom += rss_light;
             }
         }
         for (; room > 0 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2; room--) {
@@ -2256,12 +2264,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const unsigned every = targets.every;
             const long target_cap = every && cap / every > 0 ? cap / every : 1;
             int targeted;
-            Task *t = stack_next(&stk, forks_fit && io < CAMP_IO_PAUSE && !paused, FORK_CAP, FILM_CAP,
+            // One interpreted random run stays beside the scouts: it records what the game reads, they do not.
+            stk.hold_random = scout.state == 2 && run_kind[K_RANDOM] >= 1;
+            // Before the first native build: a few random runs from power-on beside the attract, to get into the game;
+            // none is started while it builds.  A machine this slow runs no fork: it would show nothing and find little.
+            stk.boot_only = scout.early && (scout.state == 0 || scout.state == 1);
+            if (stk.boot_only && running > 0 && (scout.state == 1 || run_kind[K_RANDOM] >= CAMP_PRE_RANDOM) && run_kind[K_BOOT] + run_kind[K_MOVIE]) break;
+            Task *t = stack_next(&stk, forks_fit && io < CAMP_IO_PAUSE && !paused && wthreads == 1, FORK_CAP, FILM_CAP,
                                  every, target_cap, &targeted);
             if (!t) break;
-            // While the first native scout is built, only the movies and the attract run: what the instrumented random
-            // sessions find in that time the scout runs in seconds, and they slow its build. One child always runs.
-            if (scout.early && (scout.state == 0 || scout.state == 1) && !is_film(t) && running > 0) break;
             size_t need = t->kind == K_FORK ? rss_heavy : rss_light;
             // the films are the campaign's first evidence and are light: they only respect half the reserve, never the whole of it
             const uint64_t floor_ram = is_film(t) ? reserve / 2 : reserve;
@@ -2476,7 +2487,16 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             for (size_t i = 0; i < stk.nt && !films_left; i++) films_left = is_film(&tk[i]) && !tk[i].done;
             const char *after = getenv("DEEPEEL_SCOUT_AFTER");
             const unsigned scout_after = after ? (unsigned)atoi(after) : g_plateau && g_plateau / 3 < CAMP_SCOUT_AFTER ? g_plateau / 3 : CAMP_SCOUT_AFTER;
-            if (!scout.state && inference.pid <= 0 && (scout.early ? un.n > 0 : !films_left && clock_now - grown_t >= (time_t)scout_after)) {
+            // The first one is not built from the static walk alone: the attract has played, and stopped finding code.
+            // (Without a picture there is no frame count: the stall alone decides.)
+            int attract_played = 1;
+            // the stall is everybody's: whatever the attract or a random run still finds delays the build
+            for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].screen && tk[i].screen->progress != tk[i].progress) {
+                tk[i].progress = tk[i].screen->progress; scout.code_t = clock_now;
+            }
+            if (!scout.code_t || code > scout.code) { scout.code = code; scout.code_t = clock_now; }
+            const int attract_level = !films_left || (attract_played && clock_now - scout.code_t >= CAMP_SCOUT_ATTRACT_STALL);
+            if (!scout.state && inference.pid <= 0 && (scout.early ? un.n > 0 && attract_level : !films_left && clock_now - grown_t >= (time_t)scout_after)) {
                 saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
                 if (scout_direct(platform)) {
                     scout_build(&scout, exe, rom, outdir, outdir);
@@ -2487,6 +2507,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     start_inference(&inference, exe, rom, scout_profile, &un, prefix);
                     scout.state = inference.pid > 0 ? 3 : -1;
                 }
+            }
+            if (scout.state == 2 && scout.found >= CAMP_SCOUT_REBUILD && scout_direct(platform)) {   // the next passes run what the last ones found
+                saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
+                scout.found = 0;
+                scout_build(&scout, exe, rom, outdir, outdir);
             }
             const int building = scout.state == 1 || scout.state == 3;
             scout_poll(&scout, outdir);

@@ -530,7 +530,7 @@ void run_path(Worker *w, Pending *p) {
                 if (tas_shift == 0 && cfg->tas_summary && cfg->tas_frames && shot_next < 8 && k >= (int64_t)((uint64_t)shot_next * cfg->tas_frames / 8)) { core_tas_shot(cfg, m, f, "key"); shot_next++; }
                 if (tas_shift == 0 && cfg->tas_stall_frames && sess_seen && k >= 0 && k < (int64_t)cfg->tas_frames) {
                     // stagnation: no ROM byte new to this replay for tas_stall_frames frames = a desynced (or idle) movie
-                    uint64_t cov = sess_cov + (w->cobs.data_new - run_d0);
+                    uint64_t cov = sess_cov + (w->cobs.data_new - run_d0) + (m->stream_progress ? m->stream_progress(m) : 0);   // a film being read is progress
                     if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }
                     else if (f - sess_prog_f >= cfg->tas_stall_frames) {
                         tas_stalled_at = f; tas_last_new = sess_prog_f; core_tas_shot(cfg, m, f, "stall");
@@ -711,7 +711,8 @@ void run_path(Worker *w, Pending *p) {
                     }
                 }
                 if (attract && cfg->attract_stall && sess_seen) {   // stop after attract_stall frames without new code or data
-                    uint64_t cov = sess_cov + (w->cobs.data_new - run_d0);
+                    uint64_t cov = sess_cov + (w->cobs.data_new - run_d0) + (m->stream_progress ? m->stream_progress(m) : 0);   // a film being read is progress
+                    g_session_progress = cov;
                     if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }
                     else if (f - sess_f0 >= cfg->attract_min && f - sess_prog_f >= cfg->attract_stall) { loc->session_frames += f - sess_f0; loc->session_stalls++; break; }
                 }
@@ -736,8 +737,9 @@ void run_path(Worker *w, Pending *p) {
                     }
                 }
                 if (rnd && cfg->random_stall && !cfg->pad_file) {   // a random run ends after random_stall frames without a ROM byte (code or data) new to the process
-                    uint64_t cov = random_progress;
+                    uint64_t cov = random_progress + (m->stream_progress ? m->stream_progress(m) : 0);
                     uint64_t patience = cfg->random_stall;
+                    g_session_progress = cov;
                     if (cfg->random_patience && cov)
                         patience += cov >= 64 ? cfg->random_patience : cfg->random_patience * cov / 64;
                     if (cov != sess_last_cov) { sess_last_cov = cov; sess_prog_f = f; }

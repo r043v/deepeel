@@ -88,6 +88,12 @@
 #define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
 #define CAMP_SCOUT_SECS        60       /* one scout run */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
+#define CAMP_SCOUT_ATTRACT_FRAMES 1000  /* the first native build waits for this much attract... */
+#define CAMP_SCOUT_ATTRACT_STALL    60  /* ...then for this many seconds without a new byte of code */
+#define CAMP_PRE_RANDOM          2      /* random runs from power-on before the first native build */
+#define CAMP_SCOUT_SHARE        2       /* once built, scouts take up to 1/N of the workers */
+#define CAMP_SCOUT_DRY          8       /* passes in a row without new code before the native ones end */
+#define CAMP_SCOUT_REBUILD  20000       /* new instructions from the scouts before the game is built again */
 
 /* ---- queues and disk ---- */
 #define CAMP_QUEUE_EXPLORE     1500

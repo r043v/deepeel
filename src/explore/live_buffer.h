@@ -14,11 +14,14 @@
 #include <unistd.h>
 #endif
 
+#include "../core/dpmachine.h"
+
 typedef struct DpLiveBuffer {
     unsigned busy, ready;
     uint32_t w, h, total;
     uint64_t frame;
-    uint32_t pixels[512 * 512];
+    uint64_t progress;   // what the attract stall watches: new code and data, and streams being read
+    uint32_t pixels[DP_PICTURE_MAX];   // any picture a machine renders (Saturn: 704 wide)
 } DpLiveBuffer;
 
 static inline DpLiveBuffer *live_map(char *token, int create, intptr_t *owner) {

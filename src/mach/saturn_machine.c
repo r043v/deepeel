@@ -58,6 +58,8 @@ typedef struct {
     unsigned audio_count;
     int16_t audio_pcm[2048];
 #endif
+    uint64_t streams_read;
+    uint8_t stream_seen[1u << 16];   // one bit per 2 KiB sector of a disc (512 Ki sectors: 1 GiB)
     uint64_t source_hash;
     uint32_t source[RAM_SIZE + 0x80000];   // WRAM and VDP1 command/texture RAM
     const SaturnImage *image;
@@ -359,6 +361,21 @@ uint8_t *dp_saturn_rom_build(DpMachine *m, size_t *size, uint8_t **known, const 
 int dp_saturn_report_files(DpMachine *m, const DpCoreResult *r, FILE *out, const char *list)
 {
     return dp_saturn_disc_report(((DpSaturn *)m->impl)->disc, r->flags, out, list);
+}
+
+static uint64_t stream_progress(DpMachine *m)
+{
+    return ((const DpSaturn *)m->impl)->streams_read;
+}
+
+// A sector of a stream (no place in the ROM map) that is read for the first time counts as progress.
+static void stream_note(DpSaturn *s, uint32_t addr)
+{
+    if (addr < SATURN_DISC_WINDOW || !s->disc || dp_saturn_disc_index(s->disc, addr - SATURN_DISC_WINDOW) >= 0) return;
+    const uint32_t sector = (addr - SATURN_DISC_WINDOW) / 2048u;
+    if (sector >= sizeof s->stream_seen * 8u || s->stream_seen[sector >> 3] & 1u << (sector & 7u)) return;
+    s->stream_seen[sector >> 3] |= (uint8_t)(1u << (sector & 7u));
+    s->streams_read++;
 }
 
 // Disc window addresses (observation only) map to ROM indices; -1 without the explorer's ROM space.
@@ -828,6 +845,7 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
             fprintf(stderr, "C %c %08x %02x pc=%08x\n",
                     access == SATURN_WRITE ? 'W' : 'R', physical, value, DP_SAT_CPU_CUR(&s->runtime).pc);
     }
+    if (access == SATURN_READ) stream_note(s, addr);
     if (s->tvstat_armed && access == SATURN_READ && (saturn_physical(addr) & ~1u) == SATURN_VDP2_REGS + 4) s->tvstat_seen = 1;
     if (access == SATURN_WRITE) {
         const uint32_t vdp = saturn_physical(addr) - SATURN_VDP1;
@@ -868,6 +886,7 @@ static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
                                  dest == DP_DEST_SAMPLE ? DP_COPY_SAMPLE : DP_COPY_DMA;
         o->on_copy(s->user, src, width, channel);
     }
+    stream_note(s, src);
     uint32_t source[4];
     for (unsigned i = 0; i < width; i++) {
         const int64_t index = ram_index(m, src + i);
@@ -1096,7 +1115,7 @@ static int render_frame(DpSaturn *s, uint32_t *argb, unsigned *width, unsigned *
     int ok;
 #ifdef DP_HAS_SATURN_VULKAN
     select_video(s);
-    if (s->video) {
+    if (s->video && (s->runtime.state.vdp1_regs[1] & 3u) != 1u) {   // the shader reads 16-bit sprite buffers only
         if (saturn_vulkan_render(s->video, &s->runtime, NULL, argb, width, height)) {
             ok = 0;
             goto out;
@@ -2171,6 +2190,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         .run = run, .invert_condition = alternate, .get_regs = get_regs,
         .ctx_reg_hash = ctx_hash, .state_hash = state_hash, .observe = observe, .processing = processing, .frame = frame, .watch = watch_picture, .render = render_picture,
         // SaturnState.pad: Up Down Left Right A B C Start X Y Z L R, bits 0 to 12
+        .stream_progress = stream_progress,
         .play_pads = saturn_pads, .n_play_pads = sizeof saturn_pads / sizeof *saturn_pads, .input_start = 1u << 7,
         .input_bits = 0x1FFFu, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,

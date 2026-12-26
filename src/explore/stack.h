@@ -18,6 +18,7 @@ typedef struct {
     unsigned key;                  // low 16: coarse rank, high 16: optional autonomous access region
     pid_t pid; time_t t0; size_t rss_peak;
     struct DpLiveBuffer *screen;
+    uint64_t progress;   // the last screen->progress seen
     intptr_t screen_owner;
     char dir[1100], live[1150], log[1150], rep[1150], shot[1150], lfr[1150];
     int shrink;                    // times it was killed over the RSS cap and re-queued with half the queue
@@ -65,6 +66,8 @@ typedef struct {
     int targets_enabled;
     int admission_deferred;        // log each period with a full queue once
     unsigned long long played[STACK_TECHS], dropped;   // items finished (since the first run) and items the full stack refused
+    int boot_only;     // before the first native build: the movies and the random runs from power-on alone
+    int hold_random;   // the native scouts play the random part: no further interpreted random run for now
 } Stack;
 
 int stack_init(Stack *s, size_t max, size_t ng, const char *const *name, const uint8_t *sibling);

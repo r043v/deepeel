@@ -46,6 +46,7 @@ void core_tas_shot(const DpCoreConfig *cfg, DpMachine *m, uint64_t f, const char
 }
 
 // --live-frame: at most one screen write per 500 ms of wall clock; cheap when the interval has not elapsed
+uint64_t g_session_progress;
 void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     static __thread double last; struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
@@ -53,7 +54,7 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
     last = now;
     uint32_t *px = dp_pic_buf(2); int w = 0, h = 0;
     if (!m->render || !m->render(m, px, DP_PICTURE_MAX, &w, &h) || w < 1 || h < 1) return;
-    if (cfg->live_token && w <= 512 && h <= 512) {
+    if (cfg->live_token && (size_t)w * (size_t)h <= DP_PICTURE_MAX) {
         static DpLiveBuffer *screen;
         static int attempted;
         if (!attempted) {
@@ -64,6 +65,7 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
             if (!live_claim(screen)) return;
             memcpy(screen->pixels, px, (size_t)w * h * sizeof *px);
             screen->w = w; screen->h = h; screen->frame = f;
+            screen->progress = g_session_progress;
             screen->total = cfg->tas_frames;
             screen->ready = 1;
             live_release(screen);
