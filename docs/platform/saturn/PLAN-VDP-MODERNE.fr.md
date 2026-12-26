@@ -52,7 +52,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 
 | # | Option | Réglage | Méthode GPU | État |
 |---|---|---|---|---|
-| 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | **fait** pour le vertical sans filtre et les coefficients par point (m0boy) ; 704 points à faire |
+| 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | **fait** pour le vertical sans filtre et les coefficients par point (m0boy) , et les modes 704 points |
 | 0 bis | Fonds du VDP2 composés à ×2 au plus, sprites à l'échelle complète | `SATURN_VDP2_SCALE` | composition | **fait** (m0boy) |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | **fait** (m0boy, vérifié sur NiGHTS) |
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`present.frag`) | **fait** (m0boy : 1 lignes, 2 lignes et masque ; vérifié en Vulkan logiciel) |
@@ -62,7 +62,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | **partiel** : suréchantillonnage à la passe finale (m0boy) quand `SATURN_SCALE` dépasse la fenêtre ; s'affiche, gain visuel pas encore comparé sur une même image ; sols RBG0 à la composition à faire |
 | 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | **partiel** : formes, défilements (dont par ligne), rotations, **Gouraud** et **palettes en fondu** (26 décembre) |
 | 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | à faire |
-| 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | à faire |
+| 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | **fait** dans le port (m0boy) : `SATURN_OVERCLOCK=100..1000` |
 | 10 | Distance d'affichage : reconnaître la limite en Z de la SGL (`slWindow`) | retouches `.edits` génériques | recompilation, **visible du jeu** | à étudier |
 | 10 bis | Écran large au-delà de 16:9 et pour d'autres jeux que NiGHTS | `SATURN_WIDE`, `.edits` | tampon agrandi plus large | à étudier |
 | 11 | Sommets au sous-point et correction de perspective | | demande les valeurs de la projection, côté SH-2 | à étudier |
@@ -82,6 +82,12 @@ exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` 
 Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : cache de pipelines, composition VDP2, son.
 
 ## Journal
+
+### Budget de temps et rotation en 704 points (26 décembre 2026)
+
+`SATURN_OVERCLOCK=pourcentage` donne plus de temps au VDP1 et aux SH-2 dans le port natif (pas dans l'interpréteur
+fidèle). Essai : la même liste VDP1 finit en deux fois moins de lignes à 200. Visible du jeu : effet non essayé sur un jeu.
+`SATURN_ROTATION=fine` agit aussi en 704 points : sur 40 scènes, image normale inchangée, 5 images agrandies changées.
 
 ### Palettes dans les images intermédiaires (26 décembre 2026)
 

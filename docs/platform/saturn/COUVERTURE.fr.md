@@ -389,6 +389,9 @@ elle ne dit rien des parties du jeu non atteintes.
 | NiGHTS | 1,1 → 0,1 % | 10 (stables) |
 | R-Type Leo | 0,0 → 0,0 % | 0 |
 
+Convergence avec des exécutions de 200 s, interrompue après un disque : Burning Rangers 9,6 → 0,0 % d'interpréteur,
+1 782 → 0 ligne manquée.
+
 La cause des adresses restantes a été trouvée : une région n'est prise que si **tous** ses octets sont en mémoire, or le
 jeu réutilise la mémoire voisine de code qui continue de tourner. Les régions ne sont plus fusionnées par-dessus une
 adresse qu'une exécution a signalée. Après ce changement : Burning Rangers 423 → 0 ligne, NiGHTS 10 → 0, Saturn
