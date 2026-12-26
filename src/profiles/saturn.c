@@ -287,6 +287,8 @@ static const DpIoReg regs[] = {
 static int find(uint32_t addr)
 {
     addr = saturn_physical(addr);
+    /* The two work RAMs hold no register, and are what nearly every access looked up here goes to. */
+    if (addr - 0x06000000u < 0x02000000u || addr - 0x00200000u < 0x00100000u) return -1;
     unsigned lo = 0, hi = sizeof regs / sizeof regs[0];
     while (lo < hi) {
         const unsigned mid = lo + (hi - lo) / 2;
