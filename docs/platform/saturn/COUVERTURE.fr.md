@@ -214,6 +214,12 @@ Films, attract et deux sessions aléatoires depuis le démarrage, puis, quand pl
 compte comme un progrès. Aucune fourche sur cette machine : à une dizaine de trames par seconde elle ne trouve presque
 rien. Essai sur Burning Rangers : les sessions aléatoires atteignent le jeu.
 
+## Vitesse d'un worker : compiler en PGO (26 décembre 2026)
+
+`cmake -DROM=<jeu.cue> -DCONFIGURE=-DM0BOY_DIR=<m0boy> -P cmake/pgo.cmake` construit `build-pgo/deepeel`, entraîné sur
+des sessions d'observation (ou sur un film avec `-DSATURN_TAS=<bk2>`). Burning Rangers, une session aléatoire depuis le
+démarrage : 1 167 trames en 60 s contre 735 pour la compilation ordinaire (observation de l'outil, sur une machine).
+
 ## Burning Rangers : rayures verticales en partie (26 décembre 2026, ouvert)
 
 Observé dans les sessions qui laissent jouer la vidéo d'introduction, pas dans celles qui la sautent. En partie, la
