@@ -263,8 +263,16 @@ de la trame 628 (comparaison de deux rejeux complets ; cause non isolée : bug o
 active que pour les constructions qui explorent (`SATURN_PORT_AGAIN=1`, posé par `deepeel scout-build`). Le code d'un
 jeu construit est redevenu identique à celui d'avant.
 
-Constat du même rejeu : le film NiGHTS diverge déjà de la référence `n9c0` (23 décembre) à la trame 357, avec ou sans
-les changements de ce jour. **À reprendre** avant toute livraison de NiGHTS.
+### Film NiGHTS complet (26 décembre 2026)
+
+Le générateur et le runtime actuels rejouent les 69 110 trames **à l'identique** de la référence `n9w`
+(`port/replay-n9.sh`), avec le code `gen-n8` comme avec un code régénéré depuis les relevés antérieurs à `gen-n8`
+(`find out -name '*.miss' ! -newer gen-n8/port_code_10.c`, `rc02/code-merged.rows`, `jouer/*.found.code`).
+
+Pièges rencontrés (une divergence « à la trame 357 » annoncée à tort) :
+- `filml9.sh` compare à `n9c0`, une référence périmée ; la bonne est `n9w` ;
+- la liste de relevés de `port/gen.sh` donne un code qui diverge à la trame 357. Le choix des relevés change donc le
+  déroulement : **cause non isolée**. Après toute régénération, rejouer le film avant de livrer.
 
 ## Mémoire d'une session d'observation
 
