@@ -415,6 +415,19 @@ accès mémoire lents, le son et la vidéo. Sur l'essai : 6,4 milliards d'instru
 145 millions de lectures lentes, 58 millions d'écritures lentes. Mesuré avec `SATURN_PORT_COUNT`, qui ajoute
 lui-même quelques instructions.
 
+Mesure à travail fixe (les 12 000 premières trames de Burning Rangers, sans images, `perf stat`, répétable à 1 %) :
+
+| Version | Instructions PC par trame |
+|---|---|
+| Avant | 9,41 M |
+| `FTCSR` lu sans synchroniser les périphériques avant l'échéance du timer | 8,21 M |
+| `HIRQ` de même avant l'échéance du CD | **7,95 M** (−16 %) |
+
+Sans effet à 1 % près : l'entrelacement des deux SH-2 porté de 256 à 4 096 cycles, et la tranche son de 512 ou 1 024.
+Sous `callgrind`, ne pas laisser l'éclaireur envoyer des images : il en envoie une par seconde d'horloge, ce qui gonfle
+le rendu jusqu'à 40 % du total. Restent en tête : la mise à jour des périphériques (37 % avec ce qu'elle appelle, dont le
+tracé du VDP1), les lectures de périphériques et l'aiguillage.
+
 ## Éclaireurs bloqués par une faute du 68000 (26 décembre 2026)
 
 Dans l'heure de WipEout ci-dessus, 11 passes d'éclaireur sur 18 ont été tuées à leur délai. Cause : un 68000 son en
