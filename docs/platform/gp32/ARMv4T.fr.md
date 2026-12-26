@@ -1297,3 +1297,43 @@ directe aux émulateurs de publication n’ont pas été refaits à ce jalon.
 Les 16 tests C des deux runtimes, les trois parcours synthétiques GBA de
 400 trames (HLE, racine carrée, BIOS minimal) et les quatre tests deepeel
 `core_gp32`, `core_gba`, `gp32_regs_parity` et `gba_regs_parity` passent.
+
+## Jalon 50 — mise en veille sans BIOS et carte de démarrage GBA
+
+Le mode HLE doit pouvoir exécuter le programme sans fichier BIOS. Dans
+m0boy `96d8e68`, `CustomHalt` passe par le même mécanisme de veille que
+`Halt` et `Stop`. Une écriture ordinaire de HALTCNT depuis le PC de la
+cartouche était ignorée par la protection du bus. Cette protection reste
+active. Le service utilise le bit 7 de r2 pour choisir la veille.
+
+Sur une instruction SWI en tête de cartouche, on mesure les cycles suivants
+dans le cœur avec BIOS local, puis en HLE. La reprise immédiate du test
+exclut la durée passée en veille. Les deux modes concordent.
+
+| Service | ARM entrée | ARM retour | Thumb entrée | Thumb retour |
+|---|---:|---:|---:|---:|
+| Halt | 48 | 81 | 45 | 72 |
+| Stop | 45 | 78 | 42 | 69 |
+| CustomHalt | 44 | 77 | 41 | 68 |
+
+Avant correction, les deux premiers appels entraient en veille 11 et 14
+cycles trop tard et le troisième revenait sans dormir. Le test
+`test_gba_parts` contrôle également le PC de retour, le mode et r2.
+
+En présence de `--bios`, la carte `--code` de deepeel omettait les
+instructions visitées après la fin de l’image cartouche, là où le noyau
+range le BIOS. Le fichier indique maintenant les mots ARM et Thumb
+observés, avec le décalage sur 32 bits utilisé par le runtime. La taille
+et l’empreinte restent celles de la cartouche. Le profil RAM reste séparé.
+Le test `core_gba` vérifie le passage ARM → Thumb → cartouche avec un
+BIOS synthétique. Les cartes avec BIOS contiennent donc des mots du
+fichier fourni localement et doivent rester hors dépôt.
+
+Sur The Minish Cap, sans BIOS, la fusion de la carte autonome et du profil
+des 12 000 premières trames de 6214M donne 974 entrées ARM et 25 829 Thumb.
+La trace native concorde avec le témoin HLE du jalon 49 sur 518 791 809
+pas, sans repli. La carte autonome seule est bornée à 3 000 000 de pas du
+noyau, avec `--no-closure --random 0 --attract-frames 250 --max-steps 2000000`.
+Avec les mêmes budgets et le BIOS, les 3 004 entrées exécutables exportées
+sont toutes dans le BIOS, dont 2 435 naturelles et 569 forcées. Pour ce
+budget, démarrer en HLE permet donc aussi d’explorer la cartouche.

@@ -66,3 +66,6 @@ def build_gba(out):
     for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot", 0x02000000, 0x20)):
         with open(os.path.join(out, name + ".gba"), "wb") as f:
             f.write(gba_program(base, moved))
+    # Reset in ARM, enter Thumb at 8, then branch to the cartridge in ARM.
+    with open(os.path.join(out, "fix_gba_bios.bin"), "wb") as f:
+        f.write(struct.pack("<IIHHH", 0xe3a00009, 0xe12fff10, 0x2108, 0x0609, 0x4708).ljust(0x4000, b"\0"))

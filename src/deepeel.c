@@ -2560,6 +2560,26 @@ static int cmd_gp32(int argc, char **argv) {
     return rc;
 }
 
+// The GBA image used by the kernel includes the BIOS after the cartridge.
+// Keep the cartridge identity intact and supply individual checked words
+// outside it, using the same wrapping offsets as the runtime's miss map.
+static void gba_write_bios_code(FILE *f, uint32_t base, const uint8_t *image,
+                                size_t cart, size_t size, const DpCoreResult *r) {
+    if (!r->isa_mode) return;
+    if (size > r->rom_size) size = r->rom_size;
+    for (size_t i = cart; i < size; i += 2) {
+        unsigned mode = r->isa_mode[i], flags = r->flags[i];
+        if (!(flags & (DP_CORE_NATURAL | DP_CORE_FORCED)) || (mode != 1 && mode != 2)) continue;
+        unsigned width = mode == 1 ? 4 : 2;
+        uint32_t pc = (uint32_t)(i - cart);
+        if (pc % width || size - i < width) continue;
+        uint32_t word = 0;
+        for (unsigned j = 0; j < width; j++) word |= (uint32_t)image[i + j] << (8 * j);
+        fprintf(f, "%x %u %s %s %x\n", pc - base, width,
+                flags & DP_CORE_NATURAL ? "natural" : "forced", mode == 1 ? "arm" : "thumb", word);
+    }
+}
+
 // deepeel gba explore ROM [options]: a Game Boy Advance cartridge on the m0boy runtime (ARM7TDMI), with its BIOS
 // services in C or a BIOS image.
 static int cmd_gba(int argc, char **argv) {
@@ -2627,7 +2647,11 @@ static int cmd_gba(int argc, char **argv) {
         for (int i = 0; i < 12; i++) if (kr.rom_title[i] && !isprint((unsigned char)kr.rom_title[i])) kr.rom_title[i] = ' ';
         dp_cli_report(&cli, stdout, "gba", argv[3], km, &kcfg, &kr);
         FILE *f = code ? arm_write_code(code, "gba", km->code_base, image, dp_gba_rom_size(km), -1, &kr) : NULL;
-        if (f) { dp_gba_write_ram_code(km, f); fclose(f); }
+        if (f) {
+            dp_gba_write_ram_code(km, f);
+            gba_write_bios_code(f, km->code_base, image, dp_gba_rom_size(km), size, &kr);
+            fclose(f);
+        }
         if (ram_code) dp_gba_save_ram_code(km, ram_code);
         dp_gba_report(km, stdout);
         if (kr.reg_reads && kr.reg_writes) dp_arm_report_refs(dp_machine_gba_platform(), image, dp_gba_rom_size(km), stdout, kr.reg_reads, kr.reg_writes);

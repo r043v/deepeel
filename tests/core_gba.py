@@ -72,4 +72,23 @@ for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot
         with open(os.path.join(work, "read", "met.ram")) as profile:
             versions = sorted(line.split()[2:] for line in profile if line.startswith(f"{offset:x} "))
         assert versions == [["natural", "arm", "e3a00002"], ["natural", "arm", "e3a00003"]], versions
+
+# A real BIOS is separate from the cartridge. Only executed words belong in
+# the AOT map, with addresses relative to the cartridge, never in the RAM profile.
+with tempfile.TemporaryDirectory() as work:
+    code = os.path.join(work, "bios.code")
+    ram = os.path.join(work, "ram.code")
+    subprocess.run([tool, "gba", "explore", os.path.join(fixtures, "fix_gba_branch.gba"),
+                    "--bios", os.path.join(fixtures, "fix_gba_bios.bin"), "--code", code,
+                    "--ram-profile", ram, "--random", "0", "--attract-frames", "0",
+                    "--max-total", "1000", "--jobs", "1"], check=True, stdout=subprocess.DEVNULL)
+    with open(code) as f:
+        lines = f.read().splitlines()
+    assert lines[2].startswith("image 1024 "), lines[:3]
+    words = [line for line in lines if line.startswith("f800")]
+    assert words == ["f8000000 4 natural arm e3a00009", "f8000004 4 natural arm e12fff10",
+                     "f8000008 2 natural thumb 2108", "f800000a 2 natural thumb 609",
+                     "f800000c 2 natural thumb 4708"], words
+    with open(ram) as f:
+        assert not any(line.startswith("f800") for line in f)
 print("ok")

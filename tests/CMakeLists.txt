@@ -118,6 +118,9 @@ add_test(NAME msx_bios_equivalence COMMAND ${CMAKE_COMMAND}
 set_tests_properties(msx_bios_equivalence PROPERTIES TIMEOUT 30)
 
 set(FIXTURES
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_bios.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_branch.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_multiboot.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
   ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb
