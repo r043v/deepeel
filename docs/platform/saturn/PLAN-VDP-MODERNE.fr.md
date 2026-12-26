@@ -60,7 +60,7 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | 4 | Textures du VDP1 en images GPU : échantillonneurs, mipmaps, anisotropie | `SATURN_TEXTURES=gpu` | cache d'images indexé par le contenu de la VRAM et la palette | à faire |
 | 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | dépend de 4 | à faire |
 | 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | **partiel** : suréchantillonnage à la passe finale (m0boy) quand `SATURN_SCALE` dépasse la fenêtre ; s'affiche, gain visuel pas encore comparé sur une même image ; sols RBG0 à la composition à faire |
-| 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | **partiel** : formes, défilements (dont par ligne), rotations et **Gouraud** (26 décembre) ; palettes à faire |
+| 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | **partiel** : formes, défilements (dont par ligne), rotations, **Gouraud** et **palettes en fondu** (26 décembre) |
 | 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | à faire |
 | 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | à faire |
 | 10 | Distance d'affichage : reconnaître la limite en Z de la SGL (`slWindow`) | retouches `.edits` génériques | recompilation, **visible du jeu** | à étudier |
@@ -82,6 +82,12 @@ exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` 
 Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : cache de pipelines, composition VDP2, son.
 
 ## Journal
+
+### Palettes dans les images intermédiaires (26 décembre 2026)
+
+Couleurs de 15 bits seulement : une entrée restée stable deux trames puis modifiée d'au plus 4 niveaux par composante est
+montrée à mi-course (un fondu) ; un changement plus grand (cycle de palette) et une couleur qui change à chaque trame
+ne sont pas mélangés. Vérifié par `saturn_smooth_test`, pas encore jugé à l'œil.
 
 ### Gouraud dans les images intermédiaires (26 décembre 2026)
 
