@@ -81,6 +81,22 @@ exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` 
 
 Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : cache de pipelines, composition VDP2, son.
 
+## Binaire recompilé : leviers restants
+
+Les vrais leviers restent ceux du recompilateur. Aucun n'est commencé (26 décembre 2026) :
+
+| Levier | État |
+|---|---|
+| Compter le temps seulement aux retours de boucle | à faire |
+| Traduire par fonctions entières | à faire |
+| Résoudre les adresses à la traduction | à faire |
+| Garder la mémoire dans l'ordre du PC | à faire |
+
+Aujourd'hui, on est à environ 43 instructions PC par instruction SH-2, dont 8 pour le code généré (mesure sur Burning
+Rangers, observation de l'outil, antérieure aux raccourcis qui ont retiré 16 % des instructions). L'essentiel du coût est
+donc autour du code : périphériques, accès mémoire et aiguillage. C'est là que doit porter l'effort si la priorité est le
+binaire final plutôt que la couverture.
+
 ## Journal
 
 ### Budget de temps et rotation en 704 points (26 décembre 2026)
