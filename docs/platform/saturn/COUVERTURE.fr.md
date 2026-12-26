@@ -415,6 +415,14 @@ accès mémoire lents, le son et la vidéo. Sur l'essai : 6,4 milliards d'instru
 145 millions de lectures lentes, 58 millions d'écritures lentes. Mesuré avec `SATURN_PORT_COUNT`, qui ajoute
 lui-même quelques instructions.
 
+## Éclaireurs bloqués par une faute du 68000 (26 décembre 2026)
+
+Dans l'heure de WipEout ci-dessus, 11 passes d'éclaireur sur 18 ont été tuées à leur délai. Cause : un 68000 son en
+faute rendait la main sans consommer de cycle, et `saturn_snd_tick` redemandait la même tranche sans fin ; le jeu
+n'émettait plus de trame et les états restants de la passe n'étaient pas joués. Corrigé dans m0boy : les deux passes
+rejouées vont au bout de leur temps (627 et 1 444 trames, contre 17). La raison de la faute du 68000 elle-même n'est
+pas étudiée, et l'effet sur la couverture d'une heure reste à mesurer.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
