@@ -106,3 +106,10 @@ A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3
   de jeu dans les dépôts. Les émulateurs tiers servent de témoins, jamais de source de code.
 - Un jalon = un changement mesurable. Regrouper les encodages voisins plutôt que publier un
   jalon par famille d'instructions.
+
+### E. Suite ARM et vidéo GBA
+
+1. [x] [Mesure du PPU et estimation Vulkan HD](GBA-VIDEO.fr.md).
+   Garder le logiciel comme référence. Le rendu HD reste à prototyper.
+2. [ ] Éliminer le redécodage de MRS/MSR, SWI et MCR/MRC, vérifier les deux cibles.
+3. [ ] Ventiler les replis restants par PC et par cause avant de les traiter.
