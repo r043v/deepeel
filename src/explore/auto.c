@@ -2312,6 +2312,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 headroom += rss_light;
             }
         }
+        static int disk_said;
+        if (!disk_said && !running && dfree <= LOCAL_MIN_FREE / 2) {   // never a silent campaign that does nothing
+            disk_said = 1;
+            note("nothing is started: %llu MiB free on the output disk, %llu MiB are needed (--out elsewhere, or free some)\n",
+                 (unsigned long long)(dfree >> 20), (unsigned long long)((LOCAL_MIN_FREE / 2) >> 20));
+        }
         for (; room > 0 && !g_stop && !stopping && !swap_grew && dfree > LOCAL_MIN_FREE / 2; room--) {
             const int forks_fit = avail > reserve + headroom + rss_heavy;   // no room for a fork: a lighter item takes the core
             const unsigned every = targets.every;
