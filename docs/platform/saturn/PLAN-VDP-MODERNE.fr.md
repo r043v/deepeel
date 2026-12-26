@@ -99,6 +99,14 @@ binaire final plutôt que la couverture.
 
 ## Journal
 
+### Double entrelacé du VDP1 (26 décembre 2026)
+
+Le VDP2 était déjà composé à pleine hauteur, mais le VDP1 ignorait `FBCR.DIE` : avec `DIE=1`, seules les lignes du champ
+choisi par `DIL` sont dessinées, dans un frame buffer de demi-hauteur (manuel VDP1, ST-013-R3). C'est fait dans le
+rasteriseur logiciel, qui remplace le GPU dans ce mode, et vérifié par `saturn_vdp1_interlace_test`. Le temps de dessin
+n'est pas modifié dans ce mode (pas de mesure de référence). Aucun des jeux à disposition n'a été vérifié comme
+l'employant. Le désentrelacement (élément 8, garder les deux champs) reste à faire.
+
 ### Budget de temps et rotation en 704 points (26 décembre 2026)
 
 `SATURN_OVERCLOCK=pourcentage` donne plus de temps au VDP1 et aux SH-2 dans le port natif (pas dans l'interpréteur
