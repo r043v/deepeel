@@ -1,5 +1,7 @@
 # Plan GP32 et GBA
 
+**Reprise prioritaire** — [Natif temporaire pendant l’exploration](#reprise-prioritaire--natif-temporaire-pendant-lexploration). Cette consigne remplace les anciennes listes de reprise.
+
 Écrit le 23 décembre 2026 par Claude à la demande du propriétaire, après lecture du
 [journal ARMv4T](ARMv4T.fr.md) (jalons 1 à 38) et du code publié. Ce fichier donne l'**ordre
 de travail** ; le journal garde les preuves. L'agent qui avance coche ici et consigne là-bas.
@@ -146,3 +148,72 @@ Dreams et 79,53 sur Super Mario Advance 2. Les profils viennent des parcours
 mesurés. Vérifier ensuite les cartes issues de l’exploration autonome et les
 parcours longs, en particulier le rejeu complet de 6214M. La prélecture
 créditée de BizHawk garde ses délais individuels.
+
+## Reprise prioritaire — natif temporaire pendant l’exploration
+
+**Consigne du propriétaire, 26 décembre 2026.** Dès qu’il dispose d’une
+couverture minimale, deepeel **doit générer automatiquement un natif rapide
+temporaire et s’en servir pour la suite de la même exploration**. La génération
+du projet final et les mesures de rejeu hors ligne ne remplissent pas cette
+obligation. La GBA doit à terme fonctionner sans fichier BIOS. Avancer en HLE
+par défaut et garder le BIOS local comme témoin facultatif.
+
+État à la pause après [le jalon 50](ARMv4T.fr.md#jalon-50--mise-en-veille-sans-bios-et-carte-de-démarrage-gba).
+Le basculement automatique reste à développer. Le seuil chiffré et le mode de
+chargement ne sont pas imposés. Première expérience proposée sur GBA HLE,
+puis GP32 et les autres plateformes applicables.
+
+1. Suivre le chemin de `deepeel gba explore` dans `src/deepeel.c`,
+   `src/mach/gba_machine.c` (`step_one`, observateurs, clones) et le noyau
+   commun. Aujourd’hui `--code` est écrit après `dp_cli_run`. Prélever en cours
+   de campagne un premier ensemble de blocs exécutés et réutilisés. Définir,
+   mesurer et journaliser le seuil de déclenchement. Inclure les modes ARM et
+   Thumb et les versions du code RAM.
+2. Réutiliser l’émetteur commun de m0boy (`recompiler/src/system/gba_aot.cpp`,
+   `targets/gba/runtime/gba_aot_code.h`). Produire rapidement un module
+   temporaire propre à la campagne. Continuer à explorer pendant la compilation
+   puis publier le module à un point sûr entre travailleurs. Garder la machine
+   courante, ses états, la file, les fourches et les budgets.
+3. Le natif doit rester observable par le noyau. Préserver les deux issues
+   des conditions, les IRQ, DMA, événements, accès, copies et compteurs par
+   instruction. Un rejeu opaque par trame perdrait ces observations. En cas de
+   mot modifié ou de trou, reprendre au PC exact avec le cœur commun, relever
+   la nouvelle couverture et enrichir le natif. Signaler les échecs de compilation.
+4. Prouver sur fixture que le premier module est chargé **avant la fin** du
+   parcours, sert aux chemins suivants et accepte les nouveaux mots RAM.
+   Comparer à exploration identique sans accélération, puis mesurer le temps
+   total compilation comprise, les pas natifs et les replis. Tester le mode
+   multi-travailleur et la reprise. Respecter les contrats d’AGENTS.md,
+   notamment CTest complet pour une modification de `src/explore/core.c`.
+
+### Calculs du jalon 50 à relever si les fichiers existent encore
+
+Ces mesures hors ligne sont secondaires. Ne pas attendre leur fin pour
+commencer le natif temporaire. Commits deepeel `93ff4fc7`, m0boy `96d8e68`.
+Les quatre tests deepeel GP32/GBA, les cinq tests C GBA et
+`tests/test_gba_native.py` de m0boy passent après reconstruction.
+
+Dans `/tmp/j50`, les commandes déjà lancées comparent deux paires de traces
+pour 6214M. Vérifier la présence de **286 444 lignes par trace**, les bilans
+finaux et les compteurs avant de conclure. Les fichiers temporaires peuvent
+disparaître. Ne pas versionner les cartes ni les images.
+
+```bash
+cd /tmp/j50
+wc -l ref tr final no finalhle
+cat log aot result no.log resulthle
+cmp ref tr && cmp ref final
+cmp no finalhle
+wc -l left lefthle
+python3 stats.py
+```
+
+`ref` et `tr` sont les témoins avec BIOS, interprété et natif initial.
+`merge` compile les cartes autonomes avec la carte initiale et les manques,
+puis produit `final`. `no` est le témoin HLE sans BIOS. `mergenobios` utilise
+la carte autonome HLE et `no.map` pour produire `finalhle`. Les scripts se
+lancent depuis la racine de deepeel, avec `env` et les sources temporaires
+du jalon 49. Si la session est perdue, revalider d’abord la publication avec
+`tools/tasmeta.py`. Un fichier de trace incomplet ou deux fichiers vides
+ne prouvent aucune concordance. Chaque comparaison porte sur un même mode
+de démarrage. La synchronisation du film HLE face à BizHawk reste à établir.

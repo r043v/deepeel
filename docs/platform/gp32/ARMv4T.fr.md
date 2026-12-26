@@ -1337,3 +1337,22 @@ noyau, avec `--no-closure --random 0 --attract-frames 250 --max-steps 2000000`.
 Avec les mêmes budgets et le BIOS, les 3 004 entrées exécutables exportées
 sont toutes dans le BIOS, dont 2 435 naturelles et 569 forcées. Pour ce
 budget, démarrer en HLE permet donc aussi d’explorer la cartouche.
+
+### Pause et reprise après le jalon 50
+
+**Prochain travail demandé** — [générer le natif temporaire dès la couverture
+minimale et l’utiliser dans la même exploration](PLAN.fr.md#reprise-prioritaire--natif-temporaire-pendant-lexploration).
+Le plan détaille les points d’entrée, les preuves attendues et les commandes
+pour relever les calculs en cours. Le basculement automatique reste à réaliser.
+
+La base TASVideos identifie la publication 6214M, BizHawk 2.9.1, **286 444
+trames**. Les masques employés concordent avec toutes les lignes d’entrée
+du BK2. Réglages des deux modes de démarrage pour ces essais
+`--mgba-prefetch 1 --eeprom-cycles 115000`. Avec BIOS, le natif du jalon 49
+limité à la carte des 1 200 premières trames a terminé les 13 891 746 710
+pas, dont 2 885 643 807 interprétés (20,7724 %). La carte des manques
+contient 171 692 entrées. L’exploration autonome HLE en apporte déjà 630
+qui manquaient à ce profil initial. La fusion des deux cartes autonomes,
+du profil initial et des manques donne 1 842 entrées ARM et 184 921 Thumb.
+Le rejeu de cette fusion et les contrôles longs sans BIOS restent à vérifier.
+La trace initiale avec BIOS concorde intégralement avec le témoin interprété, ainsi que les empreintes finales d’état, d’image et de son.
