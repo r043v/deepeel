@@ -1384,3 +1384,10 @@ ils pilotent le bloc CD par ses **vraies commandes** et rendent les mêmes répo
 
 Seul écart voulu : le HLE n'a pas de lecteur CD, il choisit « démarrer le jeu ». Les RAM son et vidéo, elles, sont
 effacées par le HLE ; le vrai lecteur les recouvre en partie avec ses propres données.
+
+### Appel du BIOS en `0007D600` : non fourni (observé le 26 décembre 2026)
+
+WipEout (Europe) et Sega Rally (Europe) lisent ou exécutent `0007D600`-`0007D714` dès les trames 44 et 58 ; le HLE
+signale « nothing at BIOS address » et les deux jeux continuent (quatre minutes observées, sans vérifier l'effet). La
+routine reçoit une fonction et deux arguments, prépare un bloc par le pointeur en `0600035C`, puis appelle la fonction.
+À étudier avant de la reproduire.
