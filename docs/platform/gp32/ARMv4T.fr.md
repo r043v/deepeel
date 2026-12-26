@@ -1179,3 +1179,38 @@ copie de chaque instruction.
 À chaque étape, les 850 VBlank comparés, la SDRAM, les pixels et les registres finaux sont identiques, et le code
 hors C spécialisé reste à 0,0816 %. Avant les suites, la variante sans division (`-DM0_GP32_DIVIDE=0`) coûtait
 149,2250 contre 149,2227, avec les mêmes états. Ces nombres viennent d'un PC : rien n'a été mesuré sur console.
+
+## Jalon 46 — statut, SWI et CP15
+
+m0boy `a3b62a7`. Les deux cibles utilisent le même émetteur pour MRS/MSR,
+SWI ARM et Thumb, MCR/MRC. Les deux modes d'exécution partagent les
+fonctions du cœur pour les interruptions logicielles et le coprocesseur.
+La GBA garde le PC implicite entre branches. Avant un SWI, le C émis doit
+donc matérialiser PC+2 ou PC+4 pour le retour BIOS. Sans cela, Super Mario
+Advance 2 divergeait dès la trame 87.
+
+Pinball Dreams, protocole du jalon 39, carte SDRAM seule, 1 134 007 440 pas
+et 26 870 exceptions. Sur la même machine, la référence avant modification
+coûte 139 342 505 222 instructions hôte. Après modification, 139 314 783 068,
+soit 122,8517 par pas. L'écart de coût est faible. Les 850 VBlank, R0–R15,
+CPSR, pixels et SDRAM sont identiques au témoin, sans saut de pas. Les
+12 092 instructions ARM de la carte ne contiennent plus d'appel au
+gestionnaire générique. Il reste 639 376 replis (0,0564 %). La première
+mesure a réutilisé les quatre parties de C identiques à la référence et
+recompilé la cinquième.
+
+Le binaire instrumenté écrit les couples PC et motif/mode dans
+`counted/fallback.bin` (8 octets par repli). Le lanceur vérifie le total et
+classe les fréquences dans `fallback.txt`. Sur ce parcours, les 639 376
+replis concernent 84 PC ARM hors carte, tous dans le BIOS entre 0x18 et
+0x24b8. Aucun mot modifié ni réveil interprété. Le vecteur IRQ 0x18
+intervient 26 025 fois. Étape suivante, inclure le firmware fourni dans
+la carte du profil.
+
+GBA, sans entrée et avec BIOS HLE, les traces des 300 premières trames de
+Super Mario Advance 2 concordent, 22 670 535 pas, zéro repli, mêmes
+empreintes d'état, d'image et de son. Les trois parcours synthétiques de
+400 trames (HLE, SWI Thumb de racine carrée, BIOS minimal) concordent
+aussi. Ils modifient du code en RAM et conservent respectivement 3 216,
+3 190 et 3 615 pas interprétés. Tests C ARMv4T et GBA passés. Les parcours
+synthétiques ont été compilés directement avec l'émetteur et le runtime.

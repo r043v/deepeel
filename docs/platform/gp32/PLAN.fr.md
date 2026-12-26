@@ -111,5 +111,5 @@ A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3
 
 1. [x] [Mesure du PPU et estimation Vulkan HD](GBA-VIDEO.fr.md).
    Garder le logiciel comme référence. Le rendu HD reste à prototyper.
-2. [ ] Éliminer le redécodage de MRS/MSR, SWI et MCR/MRC, vérifier les deux cibles.
-3. [ ] Ventiler les replis restants par PC et par cause avant de les traiter.
+2. [x] Éliminer le redécodage de MRS/MSR, SWI et MCR/MRC, vérifier les deux cibles.
+3. [x] Ventiler les replis restants par PC et par cause avant de les traiter.

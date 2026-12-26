@@ -18,7 +18,17 @@ for part in sorted(source.glob("app.part*.c")):
     Path(part.name).write_text("extern unsigned long long generic_count[];\n" + code)
 
 with Path("app.c").open("w") as out:
-    out.write((source / "app.c").read_text())
+    code = (source / "app.c").read_text()
+    hook = "void m0_gp32_missed(uint32_t pc, bool is_thumb, unsigned reason)\n{"
+    if code.count(hook) != 1:
+        raise ValueError("GP32 miss hook not found")
+    # Keep every PC, including aliases and firmware outside the SDRAM map.
+    out.write(code.replace(hook, hook + r"""
+    static FILE *trace;
+    if (!trace) trace = fopen("fallback.bin", "wb");
+    uint32_t record[] = {pc, reason * 2 + is_thumb};
+    if (!trace || fwrite(record, sizeof record, 1, trace) != 1) abort();
+"""))
     print('#include <stdio.h>', file=out)
     print(f'unsigned long long generic_count[{max(1, len(names))}];', file=out)
     print('static const char *names[] = {', file=out)
