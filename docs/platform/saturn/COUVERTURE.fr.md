@@ -222,6 +222,22 @@ chose (une fois par couple adresse/opcode). La construction du natif lit ces fic
 aléatoire : 26 623 instructions recompilées depuis ces lignes, 217 418 dans le code de portage contre 213 769 sans
 elles (observation de l'outil).
 
+## La recompilation converge
+
+Mesure sur Burning Rangers (natif sans affichage, boutons tirés au hasard, 120 s ; observation de l'outil) :
+
+| Construction | Instructions interprétées | Lignes encore signalées |
+|---|---|---|
+| Code de quatre minutes de worker | 200 millions | 920 |
+| + les lignes signalées, avant correction | 6,5 millions, à chaque tour | 384, toujours les mêmes |
+| + traduction à part des instructions signalées de nouveau | 12 887 | 0 |
+
+Les 384 lignes existaient dans les fichiers du disque : le générateur les tenait pour déjà traduites, alors que la
+région tirée du fichier était rejetée à l'exécution.
+
+Pour mesurer à la main : `M0_SCOUT_FD=3 M0_TRAIN_STATES=<fichier vide> M0_TRAIN_FRAMES=1000000 SATURN_PORT_STATS=1
+saturn_scout <cue> 3>canal.bin` (sans canal, l'éclaireur quitte à sa première trouvaille).
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En
