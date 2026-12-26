@@ -55,8 +55,8 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | 0 | RBG0 et RBG1 : finir le sous-point (vertical sans filtre, coefficients par point, 704 points) | `SATURN_ROTATION=fine` | composition | à faire |
 | 0 bis | Fonds du VDP2 composés à ×2 au plus, sprites à l'échelle complète | `SATURN_VDP2_SCALE` | composition | **fait** (m0boy) |
 | 1 | Tramage « mesh » rendu en vraie transparence | `SATURN_MESH=alpha` | deuxième cible de rendu (MRT), mélange à la composition | **fait** (m0boy, vérifié sur NiGHTS) |
-| 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`upscale.comp`) | à faire |
-| 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | à faire |
+| 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`present.frag`) | **fait** (m0boy : 1 lignes, 2 lignes et masque ; vérifié en Vulkan logiciel) |
+| 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | **fait** (m0boy : synchro par défaut, `0` la coupe, `mailbox`) |
 | 4 | Textures du VDP1 en images GPU : échantillonneurs, mipmaps, anisotropie | `SATURN_TEXTURES=gpu` | cache d'images indexé par le contenu de la VRAM et la palette | à faire |
 | 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | dépend de 4 | à faire |
 | 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | à faire |
@@ -82,6 +82,12 @@ exacts puisqu'ils ne sont résolus qu'à la composition. Demande `SATURN_SCALE` 
 Référence : `AUDIT-PERF-2026-12-25.fr.md`. Ne pas régresser ; priorités : cache de pipelines, composition VDP2, son.
 
 ## Journal
+
+### Filtre CRT et synchro (26 décembre 2026)
+
+`SATURN_CRT=1` (lignes de balayage) ou `2` (avec masque à trois colonnes), seulement quand la fenêtre donne au moins
+deux rangées par ligne de la machine. Essai sur Burning Rangers : luminosité moyenne 67 et 65 contre 75 sans filtre.
+
 
 - 25 décembre : plan écrit après relecture de `VIDEO.fr.md` et des shaders.
 - 25 décembre : audit des performances. Mesh codé dans m0boy (`SATURN_MESH=alpha`), 31 tests Saturn passés et validation
