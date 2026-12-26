@@ -397,10 +397,19 @@ Bomberman 26 → 2.
 ## Campagne d'une heure (WipEout, 26 décembre 2026)
 
 Observations de l'outil, depuis zéro, fenêtre absente : 0,6 % du disque connu à 15 s, 30,4 % à 5 min, 39,0 % à 20 min,
-puis **39,2 % sans changement jusqu'à 60 min** (code 0,4 %, données 38,7 %). Sur la fin, la campagne attendait de la
-mémoire avec 6 Go libres et 1 ou 2 workers : l'estimation par worker était le plus grand pic jamais vu. Elle porte
-désormais sur les huit derniers ; que ce soit bien la cause de cette attente n'a pas été observé directement, et une
-heure avec la correction reste à mesurer.
+puis **39,2 % sans changement jusqu'à 60 min** (code 0,4 %, données 38,7 %). Sur la fin, la campagne attendait de la mémoire avec 6 Go libres. Cause relevée : un worker prend environ 360 Mio en
+régime (dont 70 Mio de fichiers) et monte vers 750 Mio en écrivant son bilan ; ce pic était réservé pour chaque worker.
+L'estimation porte désormais sur la mémoire **moyenne** des derniers workers : sur 6 minutes, aucune attente (contre 16
+lignes sur 29) et jusqu'à 7 workers. Limiter l'estimation aux huit derniers pics, essayé d'abord, ne changeait rien
+(seconde heure : 39,0 %). Une heure avec la moyenne reste à mesurer.
+
+## Performances de l'éclaireur : instructions par instruction SH-2
+
+Burning Rangers, 29 658 trames depuis le démarrage, sans manette : environ **43** instructions PC par instruction SH-2
+traduite exécutée, dont environ **8** dans le code généré (19 %) ; le reste est l'aiguillage, les périphériques, les
+accès mémoire lents, le son et la vidéo. Sur l'essai : 6,4 milliards d'instructions SH-2, 274 millions d'aiguillages,
+145 millions de lectures lentes, 58 millions d'écritures lentes. Mesuré avec `SATURN_PORT_COUNT`, qui ajoute
+lui-même quelques instructions.
 
 ## Limites
 

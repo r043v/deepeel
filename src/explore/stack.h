@@ -17,6 +17,7 @@ typedef struct {
     char snap[1100];               // the snapshot file (empty: power-on)
     unsigned key;                  // low 16: coarse rank, high 16: optional autonomous access region
     pid_t pid; time_t t0; size_t rss_peak;
+    uint64_t rss_sum; uint32_t rss_samples;   // resident memory, sampled: its mean is what the next child is expected to take
     struct DpLiveBuffer *screen;
     uint64_t progress;   // the last screen->progress seen
     intptr_t screen_owner;

@@ -61,8 +61,10 @@ static uint64_t g_child_rss_cap = CAMP_CHILD_RSS_CAP;   // per platform: a big m
 #define LOCAL_MIN_FREE CAMP_LOCAL_MIN_FREE
 #define SHED_FREE CAMP_SHED_FREE
 #define HARD_MIN_FREE CAMP_HARD_MIN_FREE
-/* The memory a child is expected to take: the largest peak of the last CAMP_RSS_KEPT children and a quarter more.  The
- * largest ever seen would let one unusual child hold the campaign to a child or two for the rest of its run. */
+/* The memory a child is expected to take: the largest of what the last CAMP_RSS_KEPT children held on average, and a
+ * quarter more.  A child ends on a short peak, twice what it runs with, writing its report: charged to every running
+ * child it left memory unused.  The reserve takes those peaks, and the newest child is killed when it does not. */
+static size_t task_rss(const Task *t) { return t->rss_samples ? (size_t)(t->rss_sum / t->rss_samples) : t->rss_peak; }
 typedef struct { size_t peaks[CAMP_RSS_KEPT]; unsigned n; } Rss;
 static void rss_learn(Rss *r, size_t *est, size_t peak) {
     if (!peak) return;   // a child that died before it was ever sampled teaches nothing (an estimate of 0 divides by zero)
@@ -2110,6 +2112,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             Task *t = &tk[i];
             if (!running_task(t)) continue;
             size_t rss = proc_rss(t->pid); if (rss > t->rss_peak) t->rss_peak = rss;
+            if (rss) { t->rss_sum += rss; t->rss_samples++; }
             int st; struct rusage ru; pid_t w = ngone < 256 ? wait4(t->pid, &st, WNOHANG, &ru) : 0;
             // The native runtime checks its deadline at frame boundaries.
             // A stalled guest may never reach the next one.
@@ -2143,7 +2146,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             t->cut = stopping || g_stop;
             const double cpu = child_cpu(&ru);
             reaped_cpu += cpu;
-            rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
+            rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, task_rss(t));
             char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", t->dir);
             size_t a = merge_flags(UNION_OF(t), sc); a += merge_flags(UNION_OF(t), t->live); t->gain += a;
             { char pp[1250]; snprintf(pp, sizeof pp, "%s/profile.sh2", t->dir); prof_merge(pp); }
@@ -2253,7 +2256,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (t->kind == K_SCOUT) { scout.state = -1; t->gain += eat_partial_file(&un, t->rep); unlink(t->lfr); }
                 else {
                     t->gain += merge_flags(UNION_OF(t), t->live);
-                    rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, t->rss_peak);
+                    rss_learn(t->kind == K_FORK ? &seen_heavy : &seen_light, t->kind == K_FORK ? &rss_heavy : &rss_light, task_rss(t));
                     release_target(&targets, &un, t, 0);
                     stack_requeue(&stk, t, t->shrink);
                 }
@@ -2639,6 +2642,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
 #endif
                 }
                 size_t rss = proc_rss(tk[i].pid); if (rss > tk[i].rss_peak) tk[i].rss_peak = rss;
+                if (rss) { tk[i].rss_sum += rss; tk[i].rss_samples++; }
                 if (rss > CHILD_RSS_CAP) {
                     tk[i].over_t = time(NULL); kill(-tk[i].pid, SIGKILL); 
                     int again = tk[i].kind == K_FORK && tk[i].shrink < CAMP_RSS_RETRIES;
