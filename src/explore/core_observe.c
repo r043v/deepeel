@@ -150,8 +150,11 @@ void obs_read(void *u, uint32_t addr, uint8_t v) {
     if (ri >= 0 && !o->forced && o->r->live && o->m->pc) {   // C11: the instruction that read this RAM page
         int64_t ci = o->m->rom_index(o->m, o->m->pc(o->m));
         uint32_t pg = (uint32_t)ri >> 8;
-        if (ci >= 0 && (size_t)ci < o->r->rom_size && pg < o->r->live_w * 32u)
-            __atomic_fetch_or(&o->r->live[((size_t)ci >> 8) * o->r->live_w + (pg >> 5)], 1u << (pg & 31u), __ATOMIC_RELAXED);
+        if (ci >= 0 && (size_t)ci < o->r->rom_size && pg < o->r->live_w * 32u) {
+            // read first: the bit is almost always there, and the locked write is what costs
+            uint32_t *word = &o->r->live[((size_t)ci >> 8) * o->r->live_w + (pg >> 5)];
+            if (!(__atomic_load_n(word, __ATOMIC_RELAXED) & 1u << (pg & 31u))) __atomic_fetch_or(word, 1u << (pg & 31u), __ATOMIC_RELAXED);
+        }
     }
     if (k >= 0 && (size_t)k < o->r->rom_size) {
         if (o->snapshot && !o->forced && !o->run_sweep) {
@@ -294,7 +297,7 @@ void obs_io(void *u, uint16_t port, uint8_t v, int write) {
     unsigned rs = o->r->reg_slot[port] - 1u;
     if (write) {
         __atomic_fetch_add(&o->r->reg_writes[rs], 1, __ATOMIC_RELAXED);
-        __atomic_fetch_or(&o->r->reg_vals[rs * 8u + (v >> 5)], 1u << (v & 31u), __ATOMIC_RELAXED);
+        if (!(__atomic_load_n(&o->r->reg_vals[rs * 8u + (v >> 5)], __ATOMIC_RELAXED) & 1u << (v & 31u))) __atomic_fetch_or(&o->r->reg_vals[rs * 8u + (v >> 5)], 1u << (v & 31u), __ATOMIC_RELAXED);
     } else __atomic_fetch_add(&o->r->reg_reads[rs], 1, __ATOMIC_RELAXED);
 }
 
@@ -308,7 +311,7 @@ void obs_write(void *u, uint32_t addr, uint8_t v) {
     if (rs1 && (o->r->reg_plat->io_regs[rs1 - 1].rw & 2)) {
         unsigned rs = rs1 - 1u;
         __atomic_fetch_add(&o->r->reg_writes[rs], 1, __ATOMIC_RELAXED);
-        __atomic_fetch_or(&o->r->reg_vals[rs * 8u + (v >> 5)], 1u << (v & 31u), __ATOMIC_RELAXED);
+        if (!(__atomic_load_n(&o->r->reg_vals[rs * 8u + (v >> 5)], __ATOMIC_RELAXED) & 1u << (v & 31u))) __atomic_fetch_or(&o->r->reg_vals[rs * 8u + (v >> 5)], 1u << (v & 31u), __ATOMIC_RELAXED);
     }
     const int64_t rik = o->m->rom_index(o->m, addr);   // one lookup: it is the hot call of block-transfer observation
     if (rik >= 0 ||
