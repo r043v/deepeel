@@ -1228,3 +1228,20 @@ Avec BIOS, le natif exécute 1 134 007 440 pas, 26 870 exceptions et **zéro
 pas interprété**. Les 850 VBlank, registres, CPSR, SDRAM et pixels concordent
 octet par octet. Perf donne 139 029 484 800 instructions hôte, soit 122,6002
 par pas. Le passage instrumenté supplémentaire est encore en cours à la pause.
+
+## Jalon 48 — versions du code GBA réécrit
+
+m0boy `bd94c45`. Le profil garde tous les mots distincts d'un même couple
+adresse et mode. Le C sélectionne la version après une seule lecture
+d'instruction. Un mot neuf reste observable par `--code` et réinjectable
+avec `--coverage`. Le réveil de Halt peut repartir dans la région native.
+deepeel conserve les versions dans le profil RAM, avec priorité aux visites
+naturelles sur les suppositions forcées et verrou partagé entre travailleurs.
+
+Sur 400 trames synthétiques, les 256 valeurs à 0x03000004 sont recompilées.
+HLE, SWI Thumb et BIOS minimal donnent respectivement 202 895, 201 345 et
+208 499 pas, zéro interprété dans les trois cas, traces identiques au témoin.
+Avec le BIOS minimal, les 399 derniers replis provenaient du réveil.
+`tests/test_gba_native.py` est passé avant la dernière extraction des
+fonctions communes de stockage des versions. La carte privée d'une valeur
+provoque à nouveau des replis et conserve l'état attendu.

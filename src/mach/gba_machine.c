@@ -47,6 +47,7 @@ typedef struct {
     const uint8_t *bios;                  // NULL: HLE
     GbaCode *code;                        // only its RAM part is used
     uint8_t natural[GBA_CODE_RAM];        // the kept word was met on a natural path (bit 0 ARM, 1 Thumb)
+    unsigned char code_lock[256];
     unsigned irq_cap, irq_forks[IRQ_SOURCES];
     uint32_t hle_missing; unsigned hle_lost;
 } GbaSource;
@@ -349,6 +350,21 @@ static void gba_set_pc(DpMachine *m, uint32_t pc) {
     b->attention &= ~(unsigned)GBA_HALT;
 }
 
+// A slot belongs to all workers. The first natural visit supersedes
+// forced guesses, but all subsequent natural encodings remain executable.
+static void record_ram_word(GbaSource *s, uint32_t at, unsigned thumb, uint32_t word, int natural) {
+    unsigned char *lock = &s->code_lock[at & 255];
+    const uint8_t bit = (uint8_t)(1u << thumb);
+    while (__atomic_test_and_set(lock, __ATOMIC_ACQUIRE)) {}
+    if (natural && !(s->natural[at] & bit)) {
+        gba_code_clear_word(s->code, at, thumb);
+        s->natural[at] |= bit;
+    }
+    if (natural || !(s->natural[at] & bit))
+        gba_code_record_word(s->code, at, thumb, word);
+    __atomic_clear(lock, __ATOMIC_RELEASE);
+}
+
 // The words met in RAM, for the recompiler.  A forced path only fills what no natural one showed, and only with
 // instructions that come from the cartridge.
 static void note_ram_code(Gba *g, DpMachine *m) {
@@ -359,10 +375,8 @@ static void note_ram_code(Gba *g, DpMachine *m) {
     unsigned thumb = b->cpu.cpsr & A4_T ? 1 : 0;
     uint32_t at = (uint32_t)(r < 0x40000 ? r + 0x8000 : r - 0x40000) >> 1;   // IWRAM first in the map
     int forced = g->obs && g->obs->mode && g->obs->mode(g->user);
-    if (forced && ((__atomic_load_n(&s->natural[at], __ATOMIC_RELAXED) >> thumb & 1) || gba_rom_index(m, b->cpu.r[15]) < 0)) return;
-    __atomic_store_n(&s->code->word[at][thumb], gba_load(ram_of(g) + r, thumb ? 2 : 4), __ATOMIC_RELAXED);
-    if (!forced) __atomic_fetch_or(&s->natural[at], (uint8_t)(1u << thumb), __ATOMIC_RELAXED);
-    __atomic_fetch_or(&s->code->seen[GBA_CODE_ROM + at], (uint8_t)(1u << thumb), __ATOMIC_RELAXED);
+    if (forced && gba_rom_index(m, b->cpu.r[15]) < 0) return;
+    record_ram_word(s, at, thumb, gba_load(ram_of(g) + r, thumb ? 2 : 4), !forced);
 }
 
 // One instruction, plus the sleep and the BIOS services in C it leads to.
@@ -556,7 +570,7 @@ const DpPlatform *dp_machine_gba_platform(void) { return dp_platform_gba(); }
 static void source_release(GbaSource *s) {
     if (!s || __atomic_sub_fetch(&s->refs, 1, __ATOMIC_ACQ_REL)) return;
     if (s->pages) dp_pages_close(s->pages);
-    free(s->image); free(s->code); free(s);
+    free(s->image); gba_code_free(s->code); free(s);
 }
 
 static void gba_close(DpMachine *m) {
@@ -694,11 +708,7 @@ void dp_gba_read_ram_code(DpMachine *m, const char *path) {
         const unsigned thumb = !strcmp(mode, "thumb"), natural = !strcmp(class, "natural");
         if (r < 0) continue;
         const uint32_t i = (uint32_t)(r < 0x40000 ? r + 0x8000 : r - 0x40000) >> 1;
-        const uint8_t bit = (uint8_t)(1u << thumb);
-        if (s->code->seen[GBA_CODE_ROM + i] & bit && !(natural && !(s->natural[i] & bit))) continue;
-        s->code->word[i][thumb] = word;
-        s->code->seen[GBA_CODE_ROM + i] |= bit;
-        if (natural) s->natural[i] |= bit;
+        record_ram_word(s, i, thumb, word, natural);
     }
     fclose(f);
 }
@@ -721,9 +731,18 @@ void dp_gba_write_ram_code(DpMachine *m, FILE *out) {
     const GbaSource *s = ((Gba *)m->impl)->src;
     for (uint32_t i = 0; i < GBA_CODE_RAM; i++)
         for (unsigned thumb = 0; thumb < 2; thumb++)
-            if (s->code->seen[GBA_CODE_ROM + i] >> thumb & 1)   // offsets from the base wrap to 32 bits
-                fprintf(out, "%x %u %s %s %x\n", (i < 0x4000 ? 0x03000000u + 2 * i : 0x02000000u + 2 * (i - 0x4000)) - m->code_base, thumb ? 2 : 4,
-                        s->natural[i] >> thumb & 1 ? "natural" : "forced", thumb ? "thumb" : "arm", s->code->word[i][thumb]);
+            if (s->code->seen[GBA_CODE_ROM + i] >> thumb & 1) {
+                uint32_t offset = (i < 0x4000 ? 0x03000000u + 2 * i : 0x02000000u + 2 * (i - 0x4000)) - m->code_base;
+                const char *kind = s->natural[i] >> thumb & 1 ? "natural" : "forced";
+                const GbaVariant *v = s->code->variants[i][thumb];
+                uint32_t word = s->code->word[i][thumb];
+                for (;;) {
+                    fprintf(out, "%x %u %s %s %x\n", offset, thumb ? 2 : 4, kind, thumb ? "thumb" : "arm", word);
+                    if (!v) break;
+                    word = v->word;
+                    v = v->next;
+                }
+            }
 }
 
 void dp_gba_report(DpMachine *m, FILE *out) {

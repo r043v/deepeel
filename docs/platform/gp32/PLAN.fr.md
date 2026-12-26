@@ -113,3 +113,27 @@ A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3
    Garder le logiciel comme référence. Le rendu HD reste à prototyper.
 2. [x] Éliminer le redécodage de MRS/MSR, SWI et MCR/MRC, vérifier les deux cibles.
 3. [x] Ventiler les replis restants par PC et par cause avant de les traiter.
+
+## Reprise après pause du 26 décembre 2026
+
+Lire les jalons 46 à 48 du [journal](ARMv4T.fr.md). Consigne du propriétaire :
+chaque pas interprété indique de la couverture à recompiler. Documenter et
+commiter chaque avancée, pause pour nettoyage de contexte sous 70 %.
+
+1. Lire `/tmp/profile47.log`, `/tmp/profile47/native/counts`, puis
+   `/tmp/profile47/report.txt` et `fallback.txt` quand le comptage est fini.
+   Profil lancé avant la pause. Vérifier 850 VBlank, état, pas, taux hors C,
+   compteur hôte et noter les résultats. Si nécessaire relancer depuis deepeel
+   avec un dossier neuf, tant que les entrées externes sont disponibles :
+   ```bash
+   d=/tmp/tmp.gb7M8nTwIu
+   CC=clang python3 -B tools/gp32_profile/profile_gp32.py "$d/bios" "$d/card" "$d/build/state1600" /tmp/gp39/inputs /tmp/profile47-reprise
+   ```
+2. Vérifier `/tmp/dp48build.log` et `/tmp/dp48tests.log` (compilation deepeel
+   et CTest ciblé lancés). Relancer au besoin `cmake --build build --parallel 2 --target deepeel`
+   puis `ctest --test-dir build -R 'gba|gp32' --output-on-failure`. Dans m0boy,
+   le dernier m0recomp a été reconstruit. Repasser `CC=clang python3 -B tests/test_gba_native.py "$PWD/build/bin/m0recomp"`
+   et `python3 -B tests/test_gp32_native.py "$PWD/build/bin/m0recomp" "$PWD"`.
+3. Réinjecter les manques GBA sur parcours longs. Vérifier aussi les cartes
+   issues de l'éclaireur et leur fusion. Aucun résultat à zéro sur un parcours
+   ne garantit les autres. Ne pas modifier les travaux Saturn en parallèle.

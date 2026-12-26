@@ -61,6 +61,15 @@ for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot
         with open(state, "r+b") as f: f.truncate(os.path.getsize(state) - 1)
         assert subprocess.run([tool, "gba", "explore", os.path.join(fixtures, name + ".gba"), "--jobs", "1", "--from-state", state],
                               capture_output=True, cwd=work).returncode, "a state cut short was accepted"
+        # Multiple natural encodings survive save/reload. Ignore duplicates
+        # and forced guesses at a site with known natural instructions.
+        offset = (0x03007e00 - base) & 0xffffffff
+        with open(os.path.join(work, "movie", "met.ram"), "a") as profile:
+            for kind, word in (("forced", 1), ("natural", 2), ("natural", 3), ("natural", 2), ("forced", 4)):
+                profile.write(f"{offset:x} 4 {kind} arm e3a000{word:02x}\n")
         kept = explore("read", "--no-start-attract", "--attract-frames", "0", "--max-total", "1")
         assert iwram.items() <= kept.items(), kept
+        with open(os.path.join(work, "read", "met.ram")) as profile:
+            versions = sorted(line.split()[2:] for line in profile if line.startswith(f"{offset:x} "))
+        assert versions == [["natural", "arm", "e3a00002"], ["natural", "arm", "e3a00003"]], versions
 print("ok")
