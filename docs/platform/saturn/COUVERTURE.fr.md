@@ -369,7 +369,7 @@ mémoire dans l'ordre de l'hôte.
 
 Fenêtre de campagne, 5 workers, à 90 s, observations de l'outil : la compilation PGO passe Burning Rangers de 10–11 à
 12–14 images/s et WipEout de 6–7 à 8–9 ; la couverture à la même date passe de 0,3 à 1,4 % et de 1,0 à 6,3 %. Le temps
-d'un worker est réparti (noyau 12 %, périphériques 10 %, observation 13 %) ; couper les états exacts n'y change rien.
+d'un worker est réparti (noyau 12 %, périphériques 10 %, observation 13 %) ; ni la coupure des états exacts ni la tranche son de 256 cycles n'y changent quelque chose (un worker seul fait environ 380 trames en 45 à 46 s dans les trois cas).
 WipEout reste sous 10 images/s.
 
 ## Recompilation après réinjection du code manqué (26 décembre 2026)
