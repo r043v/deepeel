@@ -256,6 +256,16 @@ signalées, 100 s de natif (observations de l'outil ; les trajets des deux passe
 
 Un `.chd` était pris pour une ROM Game Boy (corrigé). Le `.mds` n'est pas lu : donner le `.mdf`.
 
+### Traduction à part : éclaireurs seulement
+
+La « traduction à part des instructions signalées de nouveau » ci-dessus change le déroulement du film NiGHTS à partir
+de la trame 628 (comparaison de deux rejeux complets ; cause non isolée : bug ou décalage de temps). Elle n'est donc
+active que pour les constructions qui explorent (`SATURN_PORT_AGAIN=1`, posé par `deepeel scout-build`). Le code d'un
+jeu construit est redevenu identique à celui d'avant.
+
+Constat du même rejeu : le film NiGHTS diverge déjà de la référence `n9c0` (23 décembre) à la trame 357, avec ou sans
+les changements de ce jour. **À reprendre** avant toute livraison de NiGHTS.
+
 ## Mémoire d'une session d'observation
 
 L'ensemble des états exacts déjà vus grandissait sans fin (1 Gio en sept minutes d'attract, enfants tués à 3 Gio). En

@@ -274,6 +274,7 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
 // deepeel scout-build ROM COVERAGE_DIR OUT: the quick build of a native scout; OUT/program names the binary.
 static int cmd_scout_build(char **a) {
     unsetenv("M0_COVERAGE");
+    setenv("SATURN_PORT_AGAIN", "1", 1);   // a scout only explores: leave no reported instruction to the interpreter
     const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
