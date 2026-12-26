@@ -1,5 +1,10 @@
 # GP32 (Samsung S3C2400X01, ARM920T) — 0.446.0
 
+**Reprise après effacement du contexte** — commencer par le
+[plan et les consignes d’arrêt](PLAN.fr.md), puis le
+[journal des essais](ARMv4T.fr.md#jalon-54--campagne-et-attentes-arm).
+
+
 La machine est le runtime GP32 de m0boy (`targets/gp32/runtime`) : interpréteur
 ARM920T (ARM et Thumb, MMU), SoC S3C2400X01, firmware HLE ou BIOS réel,
 SmartMedia et EEPROM. deepeel l'embarque comme dépendance (`M0BOY_DIR`) et la

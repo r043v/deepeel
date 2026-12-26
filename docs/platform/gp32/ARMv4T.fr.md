@@ -3,8 +3,8 @@
 Demande du propriétaire — réécrire entièrement le CPU depuis zéro, commun
 à la GP32 (ARM920T) et à la GBA (ARM7TDMI), conçu pour une recompilation
 C intégrale. Actualiser ce journal et commiter chaque avancée dans les dépôts
-concernés. Dernière consigne du propriétaire — continuer entre les jalons et faire
-une pause seulement sous 70 % de contexte restant. Laude travaille sur Saturn en parallèle. Commits
+concernés. Consigne du 27 décembre 2026 — documenter puis s’arrêter à la fin
+de chaque étape. Claude travaille sur Saturn en parallèle. Commits
 par chemins explicites, avec signature Co-Authored-By de l’agent.
 
 **Ordre de travail à suivre : [PLAN.fr.md](PLAN.fr.md)** (il prime sur les « prochaines étapes »
@@ -1643,3 +1643,140 @@ joignent au fichier les pages que `state_read` réindexe dans le processus
 lecteur. Les tests `core_gp32` et `core_gba` passent dans des processus
 distincts avec des magasins distincts. Ils vérifient le format de reprise.
 La sélection des tâches de campagne reste à mesurer sur un parcours complet.
+
+### Étape 1 du portage — relever les attentes et tester leur échéance
+
+Dans m0boy, `recompiler/src/cpu/armv4t/regions.h` produit le relevé
+`ARM_WAIT` dans le fichier C principal de chaque projet. Extraire les
+lignes avec `grep ARM_WAIT aot/*.c`. Chaque ligne donne le mode, le PC du
+branchement, sa cible et la classe. Les appels BL sont exclus. Une branche
+directe vers une adresse antérieure ou elle-même peut être un calcul, une
+attente, un saut vers une autre fonction ou un piège. Le relevé est statique.
+Il ne mesure ni les passages ni le temps gagné.
+
+| Classe | Traitement |
+|---|---|
+| `stable` | La valeur lue et les entrées de la condition permettent de sauter des tours complets. |
+| `paired` | Deux lectures GP32 ont une fenêtre de stabilité commune et les deux tests autorisent un nouveau tour. |
+| `iterated` | Le corps est traduit mais une dépendance impose de rejouer chaque tour. |
+| `unclassified` | Branche arrière sans traitement d’attente spécialisé. |
+
+Dans les projets exportés, compiler le C sans définition additionnelle
+pour l’oracle fidèle. Pour la variante expérimentale, utiliser un second
+répertoire de compilation avec `-DCMAKE_C_FLAGS=-DM0_ARM_EVENT_WAIT`.
+Ce réglage concerne les attentes reconnues dans le C généré. Les autres
+instructions conservent leurs coûts. L’interpréteur commun reste le secours
+des entrées inconnues. Le compteur de pas de la variante représente les
+tours matérialisés, donc son dénominateur change. Comparer les coûts par
+trame et les sorties observables.
+
+- `recompiler/src/system/gba_aot.cpp` reconnaît les lectures LDRH Thumb
+  en ROM. Les gardes de `gba_poll_cost` vérifient notamment le préchargement,
+  les IRQ, l’alignement et le port (IWRAM, DISPSTAT ou VCOUNT). Le premier
+  essai qui allait directement à `next - 1` décalait la phase de lecture.
+  Sur 300 trames il gardait les images mais changeait le son et l’état.
+  Le calcul final retranche le reste modulo le coût du tour. La dernière
+  itération qui franchit l’événement suit le chemin ordinaire.
+- `recompiler/src/system/gp32_aot.cpp` traite les LDR ARM simples et doubles
+  sur code vérifié. Le saut est borné par la durée de stabilité et le budget
+  du S3C2400. Dans `gp32_aot_templates.inc`, sans MMU les lectures directes
+  de SDRAM ne peuplent pas `read_pages`. Elles peuvent lire la RAM sous les
+  mêmes gardes que le bus direct. Le test d’une boucle sur un mot nul a
+  permis d’identifier ce cas. Le rappel de stabilité reste obligatoire.
+
+### Reproduire les essais
+
+Depuis memscan, puis depuis m0boy après le changement de répertoire :
+
+```sh
+cmake --build build -j6 --target deepeel test_arm_poll
+ctest --test-dir build -R 'core_gba|core_gp32|arm_poll|arm_isa|gba_native_check|gba_live_native' --output-on-failure
+cd ../m0boy
+cmake --build build --target m0recomp -j4
+python3 tests/test_gp32_native.py build/bin/m0recomp .
+python3 tests/test_gba_native.py build/bin/m0recomp
+```
+
+Les six tests deepeel passent. Les tests de projets génèrent leurs fixtures.
+La GBA exécute une attente VCOUNT puis une boucle sans accès matériel.
+La GP32 contrôle le budget et les pas restants, avec et sans l’option.
+
+### Parcours de référence sur cet hôte
+
+Les fichiers de travail suivants sont temporaires. Ne pas les versionner.
+Les cartes se reconstruisent avec les parcours du jalon 53 si elles ont
+disparu. Les nombres ci-dessous concernent cette couverture.
+
+| Parcours | Stables | Doubles | Itérées | Non classées |
+|---|---:|---:|---:|---:|
+| Super Mario Advance 2, 300 trames | 1 | 0 | 0 | 84 |
+| Pinball Dreams, trames 1600 à 2450 | 2 | 1 | 0 | 367 |
+
+GBA — branche `08000534 → 0800052e`. La carte `/tmp/gba46/map` est passée à
+`gba_recompile` avec la cartouche hors dépôt. Les trois parties de C et le
+fichier principal se compilent avec `-DM0_GBA_AOT` et les sources
+`gba_{boot,bus,ppu,audio,save,bios,run,code}.c` du runtime. Lancer
+`--frames 300 --trace FICHIER`. Comparer au témoin `/tmp/gba46/ref`, y
+compris horloge, PC, CPSR, images, son et IWRAM. Exclure seulement le
+deuxième champ (pas) pour la variante. La trace fidèle concorde octet par
+octet, avec 22 670 535 pas et aucun repli.
+
+GP32 — branches simples `0c22bdd8 → 0c22bdc4` et `0c22c038 → 0c22c024`,
+double `0c7b154c → 0c7b1538`. Dans un répertoire neuf, reprendre
+`trace.code` et `image.bin` de `/tmp/arm53-prof/reference`. Exécuter
+la cible `emit` de `tools/gp32_profile` depuis ce répertoire. Configurer
+deux builds de ce même outil avec Clang, Release, `-DM0_GP32_LTO=OFF`
+et `-DM0_GP32_AOT=/chemin/absolu/app.c`. Compiler la cible `replay`.
+Depuis chaque build, lancer sous Bash :
+
+```sh
+./replay /tmp/tmp.gb7M8nTwIu/{bios,card,build/state1600} /tmp/gp39/inputs 2450
+for f in regs cpsr pixels sdram vblanks; do cmp "$f" "/tmp/arm53-prof/reference/$f"; done
+```
+
+### Résultats du 27 décembre
+
+Le changement des émetteurs et les tests sont dans m0boy `2fb2a400`.
+Les deux scripts Python de projets natifs passent. Sur la fixture GBA
+générale, les 400 trames fidèles donnent 202 895 pas, sans repli. La
+fixture VCOUNT vérifie les sorties des deux modes sur deux trames et
+exige une baisse du nombre de pas matérialisés. La fixture GP32 contrôle
+le budget dans les deux modes, puis compare le projet fidèle à l’interpréteur.
+
+Sur Super Mario Advance 2, la variante corrigée matérialise 9 939 575 pas
+en 300 trames, sans repli. Les 300 lignes de trace concordent après retrait
+du compteur de pas. Les trois empreintes finales sont identiques
+(`76b4d337a2fb7d72` pour l’état incluant la sauvegarde, `1edd65ff7475f9c3`
+pour les images et `dba1f1d31eefbe7f` pour le son). Les niveaux de compilation
+diffèrent entre ces contrôles fonctionnels. Aucun gain de vitesse ne peut
+être déduit de ces compteurs. Fichiers locaux de cette étape :
+`/tmp/arm54/faithful.trace` et `/tmp/arm54/gba-final/trace`.
+
+GP32 — la carte de référence comporte 12 176 instructions ARM, réparties
+en cinq parties. Le mode fidèle retrouve les cinq fichiers témoins à
+l’identique, avec 1 134 007 440 pas et 26 870 exceptions. La première
+variante événementielle conservait les pixels mais décalait le PC dès
+la trame 1601. Sur 850 frontières, 674 présentaient un écart hors compteur
+de pas. La SDRAM finale différait aussi.
+
+Le correctif m0boy `ca05a820` arrondit la fenêtre au dernier tour complet.
+Sur une attente simple, le dernier chargement doit rester strictement
+avant la limite de stabilité. Sur une double, les deux lectures doivent
+tenir dans la fenêtre commune. Les deux modes du test `gp32_aot_exits.c`
+ont été recompilés et rejoués avec l’émetteur corrigé. Les deux parties
+modifiées du parcours ont été recompilées, les autres vérifiées identiques.
+La variante corrigée matérialise 219 772 962 pas, avec 26 870 exceptions
+et aucun repli. Les registres, le CPSR, les pixels et la SDRAM finale
+sont identiques. Les 850 enregistrements VBlank concordent pour les cycles,
+les exceptions, le CPSR et les 16 registres. Pour vérifier ce dernier point,
+chaque ligne binaire contient 20 entiers de 64 bits. Ignorer uniquement
+le premier, le cumul des pas. Comparer `/tmp/arm54/corrected/vblanks`
+à `/tmp/arm54/gp-faithful/vblanks`. Le dossier `gp-event` garde l’essai
+initial divergent. Ce parcours ne contrôle pas le son ni la sauvegarde
+GP32. Les fichiers de sortie ne donnent pas une empreinte vidéo à chaque
+trame. Le prochain essai devra ajouter ces observations avant de conclure
+à une équivalence plus large.
+
+**Arrêt à la fin de l’étape 1.** Reprendre à l’étape 2 du [plan](PLAN.fr.md).
+Les émetteurs ont été testés directement après la dernière correction.
+Reconstruire `m0recomp` et les projets exportés avant toute nouvelle mesure.

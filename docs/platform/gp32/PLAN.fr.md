@@ -8,11 +8,49 @@ Lire les [méthodes de portage](../../RECOMPILATION-PORTAGE.fr.md), le
 [modèle fidèle](../../RECOMPILATION-MODELE-SATURN.fr.md) et le
 [journal du jalon 54](ARMv4T.fr.md#jalon-54--campagne-et-attentes-arm).
 
-- [x] Partager le départ de campagne GBA et GP32 entre processus.
-- [ ] Valider les attentes sur les deux projets générés et comparer au mode fidèle.
-- [ ] Classer les branches arrière restantes sur les parcours du jalon 53.
-- [ ] Étendre le temps aux seules synchronisations, résoudre les accès matériels
-  et les DMA, puis émettre les fonctions et leurs appels directs.
+**Consigne du propriétaire, prioritaire sur les anciennes consignes de poursuite**
+— traiter une seule étape par session. À la fin de chaque étape, mettre à jour
+ce plan et le journal ARMv4T, consigner les commandes, les résultats et les
+écarts, commiter par chemins explicites avec signature, synchroniser, pousser
+puis **s’arrêter**. Après un clear ou une compaction, repartir de ce dossier.
+La compaction en cours d’étape ne change pas le périmètre.
+
+### Ordre de reprise ARM
+
+0. [x] Partager le départ de campagne GBA et GP32 entre processus
+   (deepeel `291aa63c`). Pour un essai de campagne, relever la publication
+   de `start.state` et le lancement d’un enfant aléatoire avec `--from-state`.
+1. [x] Produire dans les projets AOT la liste des branches arrière directes.
+   Introduire l’attente événementielle optionnelle sur les formes invariantes
+   déjà reconnues. Garder la compilation fidèle par défaut. Voir le jalon 54.
+2. [ ] **Prochaine étape** — analyser les attentes restantes. Croiser
+   `ARM_WAIT` avec les fréquences et les adresses de lecture observées.
+   Séparer les boucles de calcul, les temporisations et les lectures répétées
+   sans effet de bord. Contrôler le son, les sauvegardes et les images par trame GP32. Vérifier
+   les boucles Thumb GP32, ARM GBA et le code en RAM. Ajouter une fixture
+   par forme, y compris modification du code et IRQ au bord de l’événement.
+   Publier le nombre de sites effectivement pris et les replis par motif.
+3. [ ] Isoler l’horloge du portage derrière une option. Retirer le décompte
+   par instruction des chemins prouvés. Synchroniser aux lectures temporelles,
+   aux attentes et aux retours de boucle avec IRQ. VBlank par défaut, HBlank
+   pour les effets par ligne. Conserver un chemin fidèle pour les délais
+   logiciels et tester les boucles sans événement pour éviter tout blocage.
+4. [ ] Propager les adresses constantes et appeler les périphériques
+   directement. Vérifier largeur, alignement, miroirs et effets de lecture.
+   Traiter les DMA immédiats et différés, leur fin et les IRQ, avec retour
+   au bus fidèle pour les cas dynamiques.
+5. [ ] Former des fonctions depuis les entrées, appels et retours prouvés.
+   Garder les registres en variables locales et les matérialiser aux sorties.
+   Émettre des appels C directs avec gardes du code modifiable. Garder
+   l’aiguilleur pour les destinations inconnues et réinjecter les manques.
+6. [ ] Valider le portage complet sur les deux parcours et d’autres jeux.
+   Comparer les images par trame, le son, les sauvegardes, les IRQ, les
+   replis et le coût hôte. Reprendre le chantier vidéo GBA séparé ci-dessous.
+   Aucun second CPU de jeu à synchroniser dans ces deux cœurs ARM.
+
+À chaque étape garder le cœur ARMv4T commun original et ses tests. Conserver
+les ROMs hors dépôt. Les parcours réels mesurent l’outil sur l’hôte. Vérifier
+les références avant de réutiliser un ancien correctif.
 
 **Repères antérieurs** — lire d’abord [Priorité — une véritable recompilation native](#priorité--une-véritable-recompilation-native),
 puis le [bilan des séquences natives](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles). Ces consignes remplacent les anciennes listes de reprise.
@@ -174,7 +212,7 @@ A et B sont indépendants. Commencer par A.1 à A.3, puis alterner. C attend A.3
 
 Lire les jalons 46 à 48 du [journal](ARMv4T.fr.md). Consigne du propriétaire :
 chaque pas interprété indique de la couverture à recompiler. Documenter et
-commiter chaque avancée, pause pour nettoyage de contexte sous 70 %.
+commiter chaque avancée. Pour les arrêts, appliquer la consigne du 27 décembre en tête du plan.
 
 1. Lire `/tmp/profile47.log`, `/tmp/profile47/native/counts`, puis
    `/tmp/profile47/report.txt` et `fallback.txt` quand le comptage est fini.
