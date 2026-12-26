@@ -436,6 +436,10 @@ n'émettait plus de trame et les états restants de la passe n'étaient pas jou�
 rejouées vont au bout de leur temps (627 et 1 444 trames, contre 17). La raison de la faute du 68000 elle-même n'est
 pas étudiée, et l'effet sur la couverture d'une heure reste à mesurer.
 
+Heure suivante, avec le correctif : 3 passes tuées au lieu de 11, et **43,3 %** du disque connu (contre 42,9 %, écart qui
+peut tenir au hasard des tirages). Les trois passes restantes, rejouées, vont au bout de leurs 60 s : elles n'étaient pas
+bloquées, mais tuées 5 s après leur durée sur une machine chargée. La marge est désormais de 30 s.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
