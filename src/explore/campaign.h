@@ -100,6 +100,7 @@
 #define CAMP_QUEUE_BYTES       (384ull << 20)   /* RAM held by an exploration's queued states: the count follows the state size (GB CGB: 680 KiB) */
 #define CAMP_QUEUE_MIN         64
 #define CAMP_RSS_SAMPLES       4        /* ended children after which the measured peaks replace the first estimates */
+#define CAMP_RSS_KEPT          8                /* the peaks a memory estimate is made of */
 #define CAMP_RSS_RETRIES       2        /* a child killed over its RSS cap is re-queued this many times, its queue halved each time */
 #define CAMP_SNAPSHOT_TASKS    131072   /* snapshot tasks the supervisor can hold (a random and a fork per snapshot) */
 #define CAMP_CHILD_RSS_CAP     (1ull << 30)   /* a child above this is killed, its last live coverage is kept */

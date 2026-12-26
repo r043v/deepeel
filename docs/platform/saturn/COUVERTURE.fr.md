@@ -394,6 +394,14 @@ jeu réutilise la mémoire voisine de code qui continue de tourner. Les régions
 adresse qu'une exécution a signalée. Après ce changement : Burning Rangers 423 → 0 ligne, NiGHTS 10 → 0, Saturn
 Bomberman 26 → 2.
 
+## Campagne d'une heure (WipEout, 26 décembre 2026)
+
+Observations de l'outil, depuis zéro, fenêtre absente : 0,6 % du disque connu à 15 s, 30,4 % à 5 min, 39,0 % à 20 min,
+puis **39,2 % sans changement jusqu'à 60 min** (code 0,4 %, données 38,7 %). Sur la fin, la campagne attendait de la
+mémoire avec 6 Go libres et 1 ou 2 workers : l'estimation par worker était le plus grand pic jamais vu. Elle porte
+désormais sur les huit derniers ; que ce soit bien la cause de cette attente n'a pas été observé directement, et une
+heure avec la correction reste à mesurer.
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.

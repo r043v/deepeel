@@ -61,15 +61,17 @@ static uint64_t g_child_rss_cap = CAMP_CHILD_RSS_CAP;   // per platform: a big m
 #define LOCAL_MIN_FREE CAMP_LOCAL_MIN_FREE
 #define SHED_FREE CAMP_SHED_FREE
 #define HARD_MIN_FREE CAMP_HARD_MIN_FREE
-// What a child of one class takes: a first guess until CAMP_RSS_SAMPLES children have ended, then the largest peak
-// measured plus a quarter - never the guess alone, which kept half the cores idle on a small machine.
-typedef struct { size_t peak; unsigned n; } Rss;
+/* The memory a child is expected to take: the largest peak of the last CAMP_RSS_KEPT children and a quarter more.  The
+ * largest ever seen would let one unusual child hold the campaign to a child or two for the rest of its run. */
+typedef struct { size_t peaks[CAMP_RSS_KEPT]; unsigned n; } Rss;
 static void rss_learn(Rss *r, size_t *est, size_t peak) {
     if (!peak) return;   // a child that died before it was ever sampled teaches nothing (an estimate of 0 divides by zero)
     if (peak > CHILD_RSS_CAP) peak = CHILD_RSS_CAP;
-    if (peak > r->peak) r->peak = peak;
-    if (++r->n >= CAMP_RSS_SAMPLES) *est = r->peak + r->peak / 4;
-    else if (peak > *est) *est = peak;
+    r->peaks[r->n++ % CAMP_RSS_KEPT] = peak;
+    size_t most = 0;
+    for (unsigned i = 0; i < CAMP_RSS_KEPT; i++) if (r->peaks[i] > most) most = r->peaks[i];
+    if (r->n >= CAMP_RSS_SAMPLES) *est = most + most / 4;
+    else if (most > *est) *est = most;
 }
 
 typedef struct { char path[1100]; unsigned frames; unsigned long size; char emu[48]; uint64_t input; char rom[1100]; } Movie;   // emu: the source emulator, from the TASVideos API; rom: the ROM of another version it was recorded on (empty: ours)
@@ -2051,7 +2053,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (restored) { size_t p = 0, d = 0; for (size_t i = 0; i < stk.nt; i++) { p += !tk[i].done; d += tk[i].done; } note("stack resumed: %zu items pending, %zu films already done\n", p, d); }
     unsigned deep = (unsigned)stk.launches;   // snapshots saved by pad runs
     int ram_wait = 0, ram_wait_said = 0;   // ram_wait: this tick left an item queued for lack of RAM (shown in the status line)
-    size_t rss_light = CAMP_LIGHT_RSS, rss_heavy = CAMP_HEAVY_RSS, last_total = 0; Rss seen_light = { 0, 0 }, seen_heavy = { 0, 0 }; int no_gain = 0, forks_done = 0, failed = 0;
+    size_t rss_light = CAMP_LIGHT_RSS, rss_heavy = CAMP_HEAVY_RSS, last_total = 0; Rss seen_light = { { 0 }, 0 }, seen_heavy = { { 0 }, 0 }; int no_gain = 0, forks_done = 0, failed = 0;
     write_state(outdir, name, "running", rom_size);   // a killed run never keeps the previous run's "complete"
     time_t t_start = time(NULL), t_log = 0, t_png = time(NULL), t_save = 0; uint32_t scr_w = 0, scr_h = 0; int win_on = !getenv("DEEPEEL_NO_WINDOW");
     char png[1200]; snprintf(png, sizeof png, "%s/%s.map.png", outdir, name);
