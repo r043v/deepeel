@@ -331,6 +331,9 @@ y était resté vide.
 Reste ouvert : après correction, une lueur avec des lignes fantômes reste visible en partie. Le tampon capturé
 ressemble au quart haut gauche de l'image (agrandi deux fois et ajouté) plutôt qu'à une passe en demi-résolution ;
 non démontré, à comparer avec une référence matérielle.
+La capture est redemandée à chaque image échangée (`06006822`–`0600682A` remet `GBR+63` à 2) : l'effet est permanent.
+La routine voisine arrête le VDP1 (`05D0000C`), capture, et le dessin est relancé ensuite (`05D00004`, `06006BB6`) :
+piste à vérifier, ce que notre VDP1 a déjà dessiné au moment de la capture diffère de la console.
 
 ## Départ des runs et charge (26 décembre 2026)
 
