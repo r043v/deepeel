@@ -36,14 +36,19 @@ La compaction en cours d’étape ne change pas le périmètre.
    par forme, y compris modification du code et IRQ au bord de l’événement.
    Publier le nombre de sites effectivement pris et les replis par motif.
    Voir le jalon 55. Les deux départs GP32 sont archivés.
-3. [ ] **En cours** — isoler l’horloge du portage derrière une option. Retirer le décompte
-   par instruction des chemins prouvés. Synchroniser aux lectures temporelles,
-   aux attentes et aux retours de boucle avec IRQ. VBlank par défaut, HBlank
-   pour les effets par ligne. Conserver un chemin fidèle pour les délais
-   logiciels et tester les boucles sans événement pour éviter tout blocage.
-   [Jalon 57](ARMv4T.fr.md#jalon-57) effectué pour les boucles GP32 limitées
-   aux registres et les attentes itérées ARM GP32 et Thumb GBA. Poursuivre
-   avec les autres lectures temporelles et la synchronisation VBlank/HBlank.
+3. [ ] **Prochaine étape du portage** — retirer le comptage des cycles du
+   code traduit sur les chemins prouvés. Le [jalon 57](ARMv4T.fr.md#jalon-57)
+   regroupe les décomptes du modèle fidèle et conserve le coût de chaque tour.
+   Même activée, l’option `M0_ARM_PORT_CLOCK` laisse cette étape ouverte.
+   - Faire avancer le temps aux attentes explicites et aux lectures temporelles.
+     Vérifier les IRQ aux attentes et aux retours de boucle. Synchroniser au
+     VBlank par défaut et au HBlank pour les effets par ligne.
+   - Garder le chemin fidèle pour les délais logiciels. Tester les boucles
+     sans événement et les modifications du code en RAM.
+   - Vérifier dans le C généré que les chemins portés ne débitent plus de
+     cycles. Comparer images aux mêmes trames de jeu, son et sauvegardes
+     avec le mode fidèle. Pour la GP32, établir un parcours de jeu HLE
+     direct qui exécute effectivement les sites concernés.
 4. [ ] Propager les adresses constantes et appeler les périphériques
    directement. Vérifier largeur, alignement, miroirs et effets de lecture.
    Traiter les DMA immédiats et différés, leur fin et les IRQ, avec retour

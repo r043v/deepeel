@@ -1969,7 +1969,16 @@ Le test couvre le démarrage. Avant de mesurer l’horloge du portage,
 Les trames des anciens scripts incluaient la navigation du lanceur.
 
 <a id="jalon-57"></a>
-## Jalon 57 — horloge des boucles GP32 sur registres
+## Jalon 57 — décompte groupé des cycles GP32 et GBA en mode fidèle
+
+Le changement de m0boy `344d176d` et les tests de deepeel `ffb0190e`
+relèvent du [modèle fidèle](../../RECOMPILATION-MODELE-SATURN.fr.md).
+Dans `gp32_aot.cpp`, le C généré débite encore `extra * lap_cost` ou
+`laps * cost` du budget. Dans `gba_aot.cpp`, il avance `g->now` de
+`cost * trips`. Le nombre de tours détermine toujours le temps écoulé.
+La suppression du comptage demandée à l’étape 2 du
+[portage](../../RECOMPILATION-PORTAGE.fr.md) correspond à l’étape 3
+du [plan ARM](PLAN.fr.md). Elle reste à implémenter.
 
 Dans m0boy, configurer la cible AOT avec `-DM0_ARM_PORT_CLOCK=ON`
 ou passer `--port-clock` à `profile_gp32.py`. Régénérer le C avec le
@@ -1995,8 +2004,7 @@ fin à 303, mêmes commandes qu’au jalon 56 avec l’option activée.
 Les cinq fichiers concordent sur 4 002 480 pas, sans repli. Aucun site
 de ce court extrait ne déclenche la nouvelle spécialisation. La validation
 de celle-ci repose sur les fixtures. Aucun gain de performance mesuré.
-Les échéances
-vidéo et les accès temporels hors des boucles reconnues restent à traiter.
+La synchronisation vidéo et les lectures temporelles restent à traiter.
 
 ### Attentes itérées et comparaison des médias
 

@@ -30,8 +30,13 @@ Les chiffres de cette page sont des observations de l'outil sur cette machine
 
 ## Performances ARM et vidéo GBA
 
-Sur les parcours AOT de référence, Pinball Dreams atteint 35,29 instructions
+Le [jalon 57](ARMv4T.fr.md#jalon-57) conserve le modèle fidèle avec ou
+sans `M0_ARM_PORT_CLOCK`. Cette option regroupe les décomptes de cycles.
+Le [portage natif](../../RECOMPILATION-PORTAGE.fr.md) reste à réaliser.
+
+Sur les anciens parcours AOT, Pinball Dreams a atteint 35,29 instructions
 x86 par pas (−23,9 %) et Super Mario Advance 2 atteint 60,29 (−27,9 %).
+Le chiffre GP32 précède le démarrage direct HLE et ne mesure pas le jalon 57.
 Aucun repli sur ces parcours. Le calcul du préchargement GBA et les doubles
 attentes GP32 utilisent les échéances matérielles. Le PPU GBA logiciel
 collecte les priorités pendant le dessin des sprites. Le [plan Vulkan](../gba/PLAN-GBA-VULKAN.fr.md)
