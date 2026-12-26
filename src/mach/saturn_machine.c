@@ -59,6 +59,8 @@ typedef struct {
     int16_t audio_pcm[2048];
 #endif
     uint64_t streams_read;
+    FILE *code_rows;       // DEEPEEL_SAT_CODE_DIR: the instructions this worker executed, for the recompiler
+    uint16_t *code_seen;   // the opcode last written for each halfword of work RAM
     uint8_t stream_seen[1u << 16];   // one bit per 2 KiB sector of a disc (512 Ki sectors: 1 GiB)
     uint64_t source_hash;
     uint32_t source[RAM_SIZE + 0x80000];   // WRAM and VDP1 command/texture RAM
@@ -376,6 +378,35 @@ static void stream_note(DpSaturn *s, uint32_t addr)
     if (sector >= sizeof s->stream_seen * 8u || s->stream_seen[sector >> 3] & 1u << (sector & 7u)) return;
     s->stream_seen[sector >> 3] |= (uint8_t)(1u << (sector & 7u));
     s->streams_read++;
+}
+
+// One saturn-code-v1 row (`hits pc bytes(16)`, m0boy recompiler/src/saturn_code.h) for each instruction executed from
+// work RAM, again when an overlay puts other code at its address: the campaign's native build translates them.
+static void code_row(DpSaturn *s, uint32_t pc)
+{
+    const uint32_t p = saturn_physical(pc);
+    const int64_t at = ram_index(&s->machine, p);
+    if (at < 0 || (at & 1)) return;
+    const uint8_t *b = s->runtime.state.wram + at;
+    const uint16_t op = (uint16_t)(b[0] << 8 | b[1]);
+    if (s->code_seen[at >> 1] == op) return;
+    s->code_seen[at >> 1] = op;
+    const size_t left = 2 * SATURN_WRAM_SIZE - (size_t)at;
+    fprintf(s->code_rows, "00000001%08" PRIx32, p);
+    for (unsigned i = 0; i < 16; i++) fprintf(s->code_rows, "%02x", i < left ? b[i] : 0);
+    fputc('\n', s->code_rows);
+}
+
+static void code_rows_open(DpSaturn *s)
+{
+    const char *dir = getenv("DEEPEEL_SAT_CODE_DIR");
+    if (!dir) return;
+    char path[1400];
+    snprintf(path, sizeof path, "%s/code-%ld-%llx.partial.cov", dir, (long)getpid(), (unsigned long long)(uintptr_t)s);
+    s->code_seen = calloc(SATURN_WRAM_SIZE, sizeof *s->code_seen);   // one per halfword of both work RAMs
+    if (!s->code_seen || !(s->code_rows = fopen(path, "w"))) return;
+    setvbuf(s->code_rows, NULL, _IOLBF, 0);   // a worker may be stopped at any time
+    fputs("saturn-code-v1\n", s->code_rows);
 }
 
 // Disc window addresses (observation only) map to ROM indices; -1 without the explorer's ROM space.
@@ -863,6 +894,7 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
         o->on_read(s->user, addr, value);
     } else if (o && access == SATURN_FETCH) {
         if (!(addr & 1) && o->on_step) o->on_step(s->user, addr, value, 0);
+        if (!(addr & 1) && s->code_rows) code_row(s, addr);
         const int64_t index = rom_index(m, addr);
         if (index >= 0 && o->on_rom)
             o->on_rom(s->user, (uint32_t)index, addr & 1 ? DP_ROM_FETCH : DP_ROM_OPCODE);
@@ -2252,6 +2284,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
             source_set(&s->machine, start + off, ORIGINAL | (seg->addr - image->base + off + 1));
     }
     saturn_declare(&s->machine);
+    code_rows_open(s);
     return &s->machine;
 }
 

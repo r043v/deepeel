@@ -2036,6 +2036,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     char scout_profile[1250];
     snprintf(scout_profile, sizeof scout_profile, "%s/scout-profile", local);
     Scout scout = { .state = !films_only && g_scout && scout_platform(platform) ? 0 : -1, .early = scout_early(platform) };
+    if (scout.state == 0 && !strcmp(platform, "saturn")) {   // the workers hand the code they execute to the native build
+        mkdirs(scout_profile);
+        setenv("DEEPEEL_SAT_CODE_DIR", scout_profile, 1);
+    }
     for (int i = 0; i < g_nchild_args; i++) {   // the machine of the scout is the one of the explorer
         if (!strcmp(g_child_args[i], "--bios") && i + 1 < g_nchild_args) {
             char *bios = realpath(g_child_args[i + 1], NULL);

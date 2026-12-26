@@ -214,6 +214,14 @@ Films, attract et deux sessions aléatoires depuis le démarrage, puis, quand pl
 compte comme un progrès. Aucune fourche sur cette machine : à une dizaine de trames par seconde elle ne trouve presque
 rien. Essai sur Burning Rangers : les sessions aléatoires atteignent le jeu.
 
+## Le code exécuté par les workers part au natif (26 décembre 2026)
+
+Dans une campagne, chaque worker Saturn écrit `scout-profile/code-<pid>-…​.partial.cov` : une ligne `saturn-code-v1`
+(`hits pc bytes(16)`) à la première exécution de chaque instruction en WRAM, et à nouveau si un overlay y met autre
+chose. La construction du natif lit ces fichiers avec les autres relevés. Burning Rangers, trois minutes d'un worker
+aléatoire : 26 623 instructions recompilées depuis ces lignes, 217 418 dans le code de portage contre 213 769 sans
+elles (observation de l'outil).
+
 ## Vitesse d'un worker : compiler en PGO (26 décembre 2026)
 
 `cmake -DROM=<jeu.cue> -DCONFIGURE=-DM0BOY_DIR=<m0boy> -P cmake/pgo.cmake` construit `build-pgo/deepeel`, entraîné sur
