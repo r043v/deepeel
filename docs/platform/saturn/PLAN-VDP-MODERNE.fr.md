@@ -58,10 +58,10 @@ Aucune idée de la proposition n'est retirée du plan sans avoir été comparée
 | 2 | Filtres d'écran : lignes de balayage, masque CRT | `SATURN_CRT` | passe finale (`present.frag`) | **fait** (m0boy : 1 lignes, 2 lignes et masque ; vérifié en Vulkan logiciel) |
 | 3 | Mode de présentation (synchro verticale) | `SATURN_VSYNC` | `VkPresentModeKHR` | **fait** (m0boy : synchro par défaut, `0` la coupe, `mailbox`) |
 | 4 | Textures du VDP1 en images GPU : échantillonneurs, mipmaps, anisotropie | `SATURN_TEXTURES=gpu` | cache d'images indexé par le contenu de la VRAM et la palette | à faire |
-| 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | dépend de 4 | à faire |
+| 5 | Export et remplacement de textures (packs HD) | `SATURN_TEXDUMP`, `SATURN_TEXPACK` | l'export ne dépend pas de 4 | **export fait** (`SATURN_TEXDUMP`) ; chargement de packs à faire |
 | 6 | Anticrénelage des sols lointains (RBG0) et des bords | `SATURN_AA` | suréchantillonnage à la composition ; le MSAA ne convient pas aux codes de palette | **partiel** : suréchantillonnage à la passe finale (m0boy) quand `SATURN_SCALE` dépasse la fenêtre ; s'affiche, gain visuel pas encore comparé sur une même image ; sols RBG0 à la composition à faire |
 | 7 | 60 images/s : interpoler aussi Gouraud, palettes, défilements par ligne, coefficients de rotation | `SATURN_SMOOTH` | | **partiel** : formes, défilements (dont par ligne), rotations, **Gouraud** et **palettes en fondu** (26 décembre) |
-| 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | à faire |
+| 8 | Désentrelacement | `SATURN_DEINTERLACE` | composition | **partiel** : tissage des deux champs à la taille de la machine, pas sur l'image agrandie |
 | 9 | Budget de temps du VDP1 et des SH-2 (moins de ralentissements) | `SATURN_OVERCLOCK` | machine, **visible du jeu** | **fait** dans le port (m0boy) : `SATURN_OVERCLOCK=100..1000` |
 | 10 | Distance d'affichage : reconnaître la limite en Z de la SGL (`slWindow`) | retouches `.edits` génériques | recompilation, **visible du jeu** | à étudier |
 | 10 bis | Écran large au-delà de 16:9 et pour d'autres jeux que NiGHTS | `SATURN_WIDE`, `.edits` | tampon agrandi plus large | à étudier |
@@ -98,6 +98,16 @@ donc autour du code : périphériques, accès mémoire et aiguillage. C'est là 
 binaire final plutôt que la couverture.
 
 ## Journal
+
+### Désentrelacement et export de textures (26 décembre 2026)
+
+`SATURN_DEINTERLACE` : en double densité avec `FBCR.DIE`, le rendu garde les lignes du champ précédent et les tisse avec
+celles du champ affiché. **L'image agrandie (`SATURN_SCALE`, `SATURN_WIDE`) n'est pas tissée** ; aucun traitement du
+mouvement (effet de peigne) ; non essayé sur un jeu.
+
+`SATURN_TEXDUMP=<répertoire>` : chaque texture VDP1 distincte écrite une fois, en PNG RGBA, nommée
+`<empreinte>_<L>x<H>.png` (modes de couleur 0 à 5). Les couleurs sont celles du moment de la commande. Non essayé sur un
+jeu ; les images produites sont des données du jeu et ne vont dans aucun dépôt.
 
 ### Double entrelacé du VDP1 (26 décembre 2026)
 
