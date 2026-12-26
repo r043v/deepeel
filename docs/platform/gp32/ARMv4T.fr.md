@@ -1214,3 +1214,17 @@ empreintes d'état, d'image et de son. Les trois parcours synthétiques de
 aussi. Ils modifient du code en RAM et conservent respectivement 3 216,
 3 190 et 3 615 pas interprétés. Tests C ARMv4T et GBA passés. Les parcours
 synthétiques ont été compilés directement avec l'émetteur et le runtime.
+
+## Jalon 47 — inclure le BIOS GP32 dans le profil
+
+Le rejeu interprété écrit désormais `image.bin` (8 Mio de SDRAM suivis des
+512 Kio du BIOS fourni) et une directive `bios 800000 00000000`. Le
+générateur existant sait reloger cette partie à zéro. L'image et le C
+produits restent hors dépôt. La carte atteint 12 176 instructions ARM
+contre 12 092. Aucun gestionnaire générique dans les cinq parties de C.
+Avant ajout du BIOS, la reconstruction complète du jalon 46 a confirmé
+122,8515 instructions hôte par pas et 0,0564 % hors C spécialisé.
+Avec BIOS, le natif exécute 1 134 007 440 pas, 26 870 exceptions et **zéro
+pas interprété**. Les 850 VBlank, registres, CPSR, SDRAM et pixels concordent
+octet par octet. Perf donne 139 029 484 800 instructions hôte, soit 122,6002
+par pas. Le passage instrumenté supplémentaire est encore en cours à la pause.
