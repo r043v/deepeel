@@ -318,7 +318,7 @@ routine en `06006662` copie chaque trame par DMA SCU 112 lignes de 352 octets de
 encore la dernière image de la vidéo, en 32 bits : une colonne sur deux est transparente. Entre la trame 1804 et la
 partie, rien ne le réécrit ni ne l'efface. Ni Vulkan ni le shader ne sont en cause (le rendu logiciel fait de même).
 Reste à savoir qui devrait l'effacer sur une console, ou pourquoi la routine reste active. La comparaison avec le vrai
-BIOS n'a pas abouti : avec lui, le jeu est encore sur l'écran de licence à la trame 2171 (défaut distinct, ouvert).
+BIOS n'a pas abouti : sans appui sur les boutons, il attend au menu de langue du BIOS (voir plus bas).
 
 ## Limites
 
