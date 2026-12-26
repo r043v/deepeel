@@ -1017,6 +1017,11 @@ add_test(NAME neogeo_tables COMMAND test_neogeo_tables)
 add_test(NAME typemap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/typemap.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The code compiled during a run against the core, instruction for instruction.
+  add_executable(gba_native_check gba_native_check.c)
+  target_link_libraries(gba_native_check PRIVATE deepeel_gba)
+  add_test(NAME gba_native_check COMMAND gba_native_check 10 3000)
+  set_tests_properties(gba_native_check PROPERTIES TIMEOUT 300)
   add_test(NAME gba_live_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_native.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
   set_tests_properties(gba_live_native PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 endif()

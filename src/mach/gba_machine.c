@@ -9,6 +9,10 @@
 // while the word there still equals its source.  With a BIOS image, its 16 KiB
 // follow the cartridge in the index; without one its services run in C, inside
 // the step of the instruction that called them.
+//
+// The code met is compiled while it runs (gba_native.cpp): every instruction gets a step,
+// the straight runs the kernel does not look at get blocks. The kernel looks at a block
+// once, instruction by instruction, before the block runs it as a whole.
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -18,18 +22,20 @@
 #include "../explore/core.h"
 #include "../platform/gba/gba_platform.h"
 #include "../platform/gp32/pages.h"
-#include "gba_core.h"
+#include "gba_native_code.h"
 #include "gba_native.h"
 
-#define PAGE DP_GP32_PAGE
-#define MEM_OFF offsetof(GbaBus, ewram)
-#define MEM_PAGES ((offsetof(GbaBus, pixels) - MEM_OFF) / PAGE)
+#define PAGE DP_GBA_PAGE
+#define MEM_OFF DP_GBA_MEM_OFF
+#define MEM_PAGES DP_GBA_MEM_PAGES
 #define SAVE_PAGE ((offsetof(GbaBus, save) - MEM_OFF) / PAGE)
-#define RAM_SIZE 0x48000u                  // EWRAM, then IWRAM
-#define BLOCKS (RAM_SIZE / 256u)
-#define FROM_PAGES ((BLOCKS * 4u + PAGE - 1) / PAGE)
-#define NPAGES (MEM_PAGES + FROM_PAGES)
-#define WORDS ((NPAGES + 63) / 64)
+#define RAM_SIZE DP_GBA_RAM_SIZE          // EWRAM, then IWRAM
+#define BLOCKS DP_GBA_BLOCKS
+#define FROM_PAGES DP_GBA_FROM_PAGES
+#define NPAGES DP_GBA_NPAGES
+#define WORDS DP_GBA_WORDS
+#define HOT 4096u                         // sites one machine remembers
+#define RUN_MAX 64u                       // instructions of one compiled run
 #define HEAD_BYTES offsetof(GbaBus, audio.out)   // the samples waiting for the host are not machine state
 #define BIOS_BYTES 0x4000u
 #define AUDIO_FRAMES 16384u
@@ -52,27 +58,40 @@ typedef struct {
     unsigned char code_lock[256];
     unsigned irq_cap, irq_forks[IRQ_SOURCES];
     uint32_t hle_missing; unsigned hle_lost;
+    int blocks;                           // the straight runs run as blocks by default; else one step at a time
 } GbaSource;
 
+// One instruction as the machine knows it: its compiled step and, for the first of a run, the block.
 typedef struct {
+    uint64_t key;                   // pc | Thumb bit, plus one: 0 is an empty line
+    uint32_t word;
+    GbaNativeSite *site;            // shared by every machine of the cartridge
+    GbaRun step, block;
+    unsigned length;                // the steps of the block
+    unsigned looks, seen, abandons; // the kernel looks made over the block; the interrupts ready meanwhile
+    unsigned hits;                  // the entries as a first instruction
+    int rom, covered, requested;               // cartridge or BIOS image; a run the compiler was told about holds it
+    int entry, last;                // a run starts here; the kernel steps in here after a run
+} Hot;
+
+typedef struct {
+    GbaNativeView view;             // first: the blocks read it through the trace context
     GbaSource *src;
-    uint64_t native_steps, fallback, native_refills;
-#ifdef DP_GBA_NATIVE
-    // Immutable functions remain valid across restores. Always check the word.
-    struct { uint32_t pc, word; GbaOp fn; } hot[256];
-#endif
+    uint64_t native_steps, block_steps, block_runs, fallback, bios, rewritten;
+    Hot hot[HOT];
+    struct { uint32_t entry; unsigned n, progress, seen; int active; } pass;   // a look of the kernel over one block
     GbaBus *bus;
-    uint32_t from[FROM_PAGES * PAGE / 4]; // by block of RAM: cartridge offset minus RAM offset, plus one; 0: unknown
     uint32_t cur_id[NPAGES];
-    uint64_t dirty_id[WORDS], dirty_hash[WORDS];
     uint64_t page_hash[NPAGES], mem_hash;
     struct { uint32_t at, value; unsigned size; } recent[RECENT];
     unsigned recent_head, recent_n;
     uint32_t run_from, run_start; unsigned run_n;
     const DpObservers *obs; void *user;
-    unsigned pad_armed, pad_seen;
+    unsigned pad_seen;
     int16_t *audio; unsigned audio_head, audio_count;
 } Gba;
+
+_Static_assert(PAGE == DP_GP32_PAGE, "the store and the blocks count pages alike");
 
 // -- memory geometry ----------------------------------------------------------
 
@@ -88,11 +107,11 @@ static uint32_t gba_ram_addr(DpMachine *m, uint32_t i) { (void)m; return i < 0x4
 static const uint8_t *gba_ram_view(DpMachine *m) { return ram_of(m->impl); }
 
 static uint8_t *page_at(Gba *g, unsigned p) {
-    return p < MEM_PAGES ? (uint8_t *)g->bus + MEM_OFF + (size_t)p * PAGE : (uint8_t *)g->from + (size_t)(p - MEM_PAGES) * PAGE;
+    return p < MEM_PAGES ? (uint8_t *)g->bus + MEM_OFF + (size_t)p * PAGE : (uint8_t *)g->view.from + (size_t)(p - MEM_PAGES) * PAGE;
 }
 static inline void touch(Gba *g, unsigned p) {
-    g->dirty_id[p / 64] |= 1ull << (p & 63);
-    g->dirty_hash[p / 64] |= 1ull << (p & 63);
+    g->view.dirty_id[p / 64] |= 1ull << (p & 63);
+    g->view.dirty_hash[p / 64] |= 1ull << (p & 63);
 }
 
 // offset of a plain memory address in the paged area, -1: none
@@ -126,8 +145,8 @@ static int64_t image_offset(const Gba *g, uint32_t a) {
     if (gba_in_cart(a)) { a &= 0x1ffffff; return a < g->bus->rom_size ? (int64_t)a : -1; }
     if (s->bios && a < BIOS_BYTES) return (int64_t)(s->rom_size + a);
     int64_t r = ram_offset(a);
-    if (r < 0 || !g->from[r / 256]) return -1;
-    uint32_t word = (uint32_t)r & ~3u, at = word + g->from[r / 256] - 1;
+    if (r < 0 || !g->view.from[r / 256]) return -1;
+    uint32_t word = (uint32_t)r & ~3u, at = word + g->view.from[r / 256] - 1;
     if ((uint64_t)at + 4 > s->rom_size || memcmp(ram_of(g) + word, s->image + at, 4)) return -1;
     return (int64_t)at + (r & 3);
 }
@@ -148,8 +167,8 @@ static unsigned gba_domains(DpMachine *m, DpDomain *out, unsigned max) {
 // -- observation --------------------------------------------------------------
 
 static void set_from(Gba *g, uint32_t block, uint32_t from) {
-    if (g->from[block] == from) return;
-    g->from[block] = from;
+    if (g->view.from[block] == from) return;
+    g->view.from[block] = from;
     touch(g, MEM_PAGES + block * 4 / PAGE);
 }
 
@@ -186,6 +205,14 @@ static void moved(Gba *g, uint32_t a, unsigned size, unsigned write, uint32_t va
         unsigned k = (g->recent_head + g->recent_n) % RECENT;
         if (g->recent_n == RECENT) g->recent_head = (g->recent_head + 1) % RECENT; else g->recent_n++;
         g->recent[k].at = (uint32_t)at; g->recent[k].size = size; g->recent[k].value = value;
+        // The blocks write the RAM without asking: they recognize the values that could close a copy.
+        g->view.copy_filter |= 1ull << dp_copy_bit(value);
+        if (++g->view.filter_age >= RECENT) {
+            uint64_t filter = 0;
+            for (unsigned i = 0; i < g->recent_n; i++) filter |= 1ull << dp_copy_bit(g->recent[i].value);
+            g->view.copy_filter = filter;
+            g->view.filter_age = 0;
+        }
     }
 }
 
@@ -196,7 +223,7 @@ static void report_bytes(Gba *g, uint32_t a, unsigned size, unsigned write, uint
 
 static void on_transfer(void *context, uint32_t a, unsigned size, unsigned write, uint32_t value) {
     Gba *g = context;
-    if (g->pad_armed && !write && (a & ~3u) == 0x04000130u) g->pad_seen = 1;
+    if (g->view.pad_armed && !write && (a & ~3u) == 0x04000130u) g->pad_seen = 1;
     moved(g, a, size, write, value);
     report_bytes(g, a, size, write, value);
 }
@@ -230,6 +257,8 @@ static void bind(Gba *g) {
     b->trace_context = g;
     g->recent_n = g->run_n = 0;
     g->run_from = 0;
+    g->view.copy_filter = 0;
+    g->view.filter_age = 0;
 }
 
 static void drain(Gba *g) {
@@ -250,13 +279,13 @@ static void gba_save(DpMachine *m, uint8_t *buf) {
     drain(g);
     memcpy(buf, g->bus, HEAD_BYTES);
     for (unsigned w = 0; w < WORDS; w++) {
-        for (uint64_t bits = g->dirty_id[w]; bits; bits &= bits - 1) {
+        for (uint64_t bits = g->view.dirty_id[w]; bits; bits &= bits - 1) {
             unsigned p = w * 64 + (unsigned)__builtin_ctzll(bits);
             if (p >= NPAGES) break;
             const uint8_t *page = page_at(g, p);
             g->cur_id[p] = dp_pages_intern(g->src->pages, page, dp_pages_hash(page));
         }
-        g->dirty_id[w] = 0;
+        g->view.dirty_id[w] = 0;
     }
     memcpy(buf + HEAD_BYTES, g->cur_id, sizeof g->cur_id);
 }
@@ -269,12 +298,12 @@ static void gba_restore(DpMachine *m, const uint8_t *buf) {
     for (unsigned p = 0; p < NPAGES; p++) {
         uint32_t id; memcpy(&id, buf + 4u * p, 4);
         uint64_t bit = 1ull << (p & 63);
-        if (!(g->dirty_id[p / 64] & bit) && id == g->cur_id[p]) continue;
+        if (!(g->view.dirty_id[p / 64] & bit) && id == g->cur_id[p]) continue;
         memcpy(page_at(g, p), dp_pages_get(g->src->pages, id), PAGE);
         g->cur_id[p] = id;
-        g->dirty_hash[p / 64] |= bit;
+        g->view.dirty_hash[p / 64] |= bit;
     }
-    memset(g->dirty_id, 0, sizeof g->dirty_id);
+    memset(g->view.dirty_id, 0, sizeof g->view.dirty_id);
 }
 
 // the image and the pages it names
@@ -315,14 +344,14 @@ static uint64_t gba_ctx_reg_hash(DpMachine *m) {
 static uint64_t gba_state_hash(DpMachine *m) {
     Gba *g = m->impl;
     for (unsigned w = 0; w < WORDS; w++) {
-        for (uint64_t bits = g->dirty_hash[w]; bits; bits &= bits - 1) {
+        for (uint64_t bits = g->view.dirty_hash[w]; bits; bits &= bits - 1) {
             unsigned p = w * 64 + (unsigned)__builtin_ctzll(bits);
             if (p >= MEM_PAGES) break;     // where RAM came from does not change what runs
             uint64_t h = mix(dp_pages_hash(page_at(g, p)), p + 1);
             g->mem_hash ^= g->page_hash[p] ^ h;
             g->page_hash[p] = h;
         }
-        g->dirty_hash[w] = 0;
+        g->view.dirty_hash[w] = 0;
     }
     const GbaBus *b = g->bus;
     uint64_t h = mix(gba_ctx_reg_hash(m), b->cpu.r[15]);
@@ -374,84 +403,245 @@ static void record_ram_word(GbaSource *s, uint32_t at, unsigned thumb, uint32_t 
 
 // The words met in RAM, for the recompiler.  A forced path only fills what no natural one showed, and only with
 // instructions that come from the cartridge.
-static void note_ram_code(Gba *g, DpMachine *m) {
+static void note_ram_code(Gba *g, DpMachine *m, uint32_t pc) {
     GbaSource *s = g->src;
     const GbaBus *b = g->bus;
-    int64_t r = ram_offset(b->cpu.r[15]);
+    int64_t r = ram_offset(pc);
     if (r < 0) return;
     unsigned thumb = b->cpu.cpsr & A4_T ? 1 : 0;
     uint32_t at = (uint32_t)(r < 0x40000 ? r + 0x8000 : r - 0x40000) >> 1;   // IWRAM first in the map
     int forced = g->obs && g->obs->mode && g->obs->mode(g->user);
-    if (forced && gba_rom_index(m, b->cpu.r[15]) < 0) return;
+    if (forced && gba_rom_index(m, pc) < 0) return;
     record_ram_word(s, at, thumb, gba_load(ram_of(g) + r, thumb ? 2 : 4), !forced);
 }
 
-// One instruction, plus the sleep and the BIOS services in C it leads to.
+static uint32_t irq_ready(const Gba *g);
+
 #ifdef DP_GBA_NATIVE
-static int native_step(Gba *g) {
+// Where the instruction at `pc` is: the cartridge, the BIOS image or one of the two RAMs; NULL elsewhere.
+static const uint8_t *code_at(const GbaBus *b, uint32_t pc, unsigned size, int *rom) {
+    if ((pc >> 24) == 2) return (pc & 0x3ffff) + size <= 0x40000 ? (*rom = 0, b->ewram + (pc & 0x3ffff)) : NULL;
+    if ((pc >> 24) == 3) return (*rom = 0, b->iwram + (pc & 0x7fff));
+    if (gba_in_cart(pc)) return b->rom && (pc & 0x1ffffff) + size <= b->rom_size ? (*rom = 1, b->rom + (pc & 0x1ffffff)) : NULL;
+    return b->bios && pc + size <= BIOS_BYTES ? (*rom = 1, b->bios + pc) : NULL;
+}
+
+// The straight run the kernel does not look at: from an entry to the first instruction it looks
+// at, included, in one memory and at most RUN_MAX instructions. The kernel opens its window on a
+// conditional four instructions before it at the latest: a longer run stops there, so that the
+// kernel still steps in with the state the window starts from.
+static unsigned run_words(Gba *g, DpMachine *m, uint32_t tag, int rom, uint32_t *words) {
+    const GbaBus *b = g->bus;
+    const unsigned size = tag & 1 ? 2u : 4u;
+    const uint32_t pc = tag & ~1u;
+    const uint32_t region = pc >> 24;
+    uint8_t bytes[8];
+    unsigned n = 0;
+    for (; n < RUN_MAX; n++) {
+        uint32_t at = pc + n * size;
+        if (n && ((at >> 24) != region ||
+                  (rom && (gba_in_cart(at) ? (at & 0x1ffffff) + size > b->rom_size : at + size > BIOS_BYTES))))
+            return n;
+        m->fetch_n(m, at, bytes, sizeof bytes);
+        words[n] = size == 2 ? bytes[0] | (uint32_t)bytes[1] << 8 :
+                   bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
+        DpFlowInfo f;
+        memset(&f, 0, sizeof f);
+        m->isa->flow(bytes, at | (tag & 1u ? DP_ARM_THUMB : 0), &f);
+        if (f.kind != DP_FLOW_SEQ) return f.kind == DP_FLOW_COND && n > 4 ? n - 3 : n + 1;
+    }
+    return n;
+}
+
+static void ask(Gba *g, DpMachine *m, uint32_t tag, int rom) {
+    uint32_t words[RUN_MAX];
+    gba_native_request(g->src->native, tag, words, run_words(g, m, tag, rom, words), rom);
+}
+
+static inline Hot *line(Gba *g, uint32_t tag) { return &g->hot[(tag * 2654435761u >> 12) & (HOT - 1)]; }
+
+// The line of a site the machine does not know yet: what the compiler has of it, and a request
+// when it has nothing.
+static Hot *learn(Gba *g, DpMachine *m, Hot *h, uint32_t tag, uint32_t word, int rom, const uint8_t *code) {
+    GbaSite site;
+    const int known = gba_native_site(g->src->native, tag, word, &site);
+    memset(h, 0, sizeof *h);
+    h->key = (uint64_t)tag + 1;
+    h->word = word;
+    h->rom = rom;
+    h->site = site.site;
+    h->covered = known >= 0;
+    if (known > 0) {
+        h->step = site.step;
+        h->block = site.block;
+        h->length = site.length;
+        h->entry = site.entry;
+        h->last = site.last;
+    } else if (known < 0) {
+        ask(g, m, tag, rom);
+        h->covered = 1;
+        h->entry = 1;
+    }
+    return h;
+}
+
+// The code of a run changed under it: every site of the machine is asked for again.
+static void stale(Gba *g, Hot *h) {
+    gba_native_stale(g->src->native, h->site);
+    ++g->rewritten;
+    memset(g->hot, 0, sizeof g->hot);
+    g->pass.active = 0;
+}
+
+// The kernel looked at the whole block: it runs from now on, until an interrupt source it has
+// not met ready is met so.
+static void looked(Gba *g, Hot *h) {
+    h->looks++;
+    h->seen |= g->pass.seen;
+    g->pass.active = 0;
+}
+
+// The kernel looks at a block instruction by instruction before the block runs it: its probes
+// and its interrupt forks are asked at each of them. The instruction belongs to the look in
+// progress when it follows the one before (a probe replays the instruction it looks at); anything
+// else abandons the look: three abandoned looks count as a complete one.
+static int looking(Gba *g, uint32_t tag) {
+    if (!g->pass.active) return 0;
+    Hot *e = line(g, g->pass.entry);
+    const int held = e->key == (uint64_t)g->pass.entry + 1;
+    const unsigned size = tag & 1 ? 2u : 4u;
+    const uint32_t next = g->pass.entry + g->pass.progress * size;
+    if (tag == next && g->pass.progress < g->pass.n) {
+        g->pass.progress++;
+        g->pass.seen |= irq_ready(g) & ((1u << IRQ_SOURCES) - 1);
+        if (g->pass.progress == g->pass.n) {
+            if (held) looked(g, e);
+            g->pass.active = 0;
+        }
+        return 1;
+    }
+    if (tag == next - size) return 1;   // replayed
+    if (held && ++e->abandons >= 3) looked(g, e);
+    g->pass.active = 0;
+    return 0;
+}
+
+// A block: the kernel looks at it once, then it runs as a whole.
+static int look(Gba *g, Hot *h) {
+    const uint32_t tag = (uint32_t)(h->key - 1);
+    const uint32_t ready = irq_ready(g) & ((1u << IRQ_SOURCES) - 1);
+    if (h->looks && !(ready & ~h->seen)) return h->block(g->bus);
+    g->pass.entry = tag;
+    g->pass.n = h->length;
+    g->pass.progress = 1;
+    g->pass.seen = ready;
+    g->pass.active = 1;
+    if (h->length == 1) looked(g, h);
+    return h->step(g->bus);
+}
+
+static void gba_settle(DpMachine *m) {
+    GbaNative *native = ((Gba *)m->impl)->src->native;
+    if (native) gba_native_settle(native);
+}
+
+// One kernel step: a block where the kernel has looked, one step elsewhere, the core for code
+// just discovered. `ran` receives the instructions executed.
+static int native_step(Gba *g, DpMachine *m, unsigned *ran) {
     GbaBus *b = g->bus;
-    uint32_t pc = b->cpu.r[15];
-    unsigned size = b->cpu.cpsr & A4_T ? 2 : 4;
-    if (b->halted || (pc & (size - 1))) return 0;
-    const uint8_t *p;
-    if (pc >> 24 == 2) p = b->ewram + (pc & 0x3ffff);
-    else if (pc >> 24 == 3) p = b->iwram + (pc & 0x7fff);
-    else if (gba_in_cart(pc) && (pc & 0x1ffffff) + size <= b->rom_size)
-        p = b->rom + (pc & 0x1ffffff);
-    else return 0;
-    if (gba_irq_line(b) && !(b->cpu.cpsr & A4_I)) return 0;
-    // DMA can change the instruction during fetch. Read the word afterwards,
-    // and finish misses with the runtime's already-fetched entry point.
-    gba_fetch(b, pc, size);
-    uint32_t tag = pc | (size == 2), word = gba_load(p, size);
-    unsigned slot = (pc >> 1) & 255;
-    GbaOp fn = g->hot[slot].fn;
-    if (!fn || g->hot[slot].pc != tag || g->hot[slot].word != word) {
-        fn = gba_native_lookup(g->src->native, tag, word);
-        if (fn) {
-            g->hot[slot].pc = tag;
-            g->hot[slot].word = word;
-            g->hot[slot].fn = fn;
-        }
+    if (b->halted && !gba_wake(b)) return 0;
+    const uint32_t tag = b->cpu.r[15] | (b->cpu.cpsr & A4_T ? 1u : 0u);
+    const uint32_t pc = tag & ~1u;
+    const unsigned size = tag & 1 ? 2u : 4u;
+    int rom = 0;
+    const uint8_t *code;
+    if (b->hle && pc < BIOS_BYTES) {   // the services of the firmware run in C
+        gba_step(b);
+        ++g->bios;
+        ++*ran;
+        return 1;
     }
-    if (fn) {
-        if (fn(&b->cpu)) {
-            gba_refill(b);
-            ++g->native_refills;
-        }
-        ++b->steps;
-        ++g->native_steps;
-    } else {
-        gba_fetched(b, pc, size);
+    if ((pc & (size - 1)) || !(code = code_at(b, pc, size, &rom))) {   // off alignment, or a memory that answers nothing
+        gba_step(b);
         ++g->fallback;
+        ++*ran;
+        return 1;
     }
+    const uint32_t word = gba_load(code, size);
+    Hot *h = line(g, tag);
+    if (h->key != (uint64_t)tag + 1 || (!h->rom && h->word != word)) h = learn(g, m, h, tag, word, rom, code);
+    if ((!h->step || (h->last && !h->entry)) && h->site) {   // known to the compiler: its code may have arrived
+        // Avoid spending an entire hot loop in discovery while the first
+        // batch compiles. Cold code still queues without waiting.
+        if (++h->hits == 1024) gba_native_wait(g->src->native, h->site);
+        GbaSite site = { h->site };
+        if (gba_native_poll(&site)) {
+            h->step = site.step;
+            h->block = site.block;
+            h->length = site.length;
+            h->entry = site.entry;
+            h->last = site.last;
+        }
+    }
+    if (h->last && !h->entry && !h->requested) {   // the kernel steps in here: the run from here is asked for too
+        ask(g, m, tag, rom);
+        h->requested = 1;
+    }
+    if (!h->step) {   // just discovered: on its way to the compiler
+        gba_step(b);
+        ++g->fallback;
+        ++*ran;
+        return 1;
+    }
+    const int r = g->src->blocks && !looking(g, tag) && h->block ? look(g, h) : h->step(b);
+    if (r < 0) {
+        stale(g, h);
+        *ran += -r;
+        return 1;
+    }
+    if (!r) return 0;   // asleep, and nothing wakes the processor yet
+    *ran += r;
+    if (r > 1) {
+        ++g->block_runs;
+        g->block_steps += r;
+        if (!h->rom && g->obs)   // the words of the run, for the recompiler
+            for (unsigned k = 1; k < (unsigned)r; k++) note_ram_code(g, m, pc + k * size);
+    } else ++g->native_steps;
     return 1;
 }
 #endif
 
+// One instruction, plus the sleep and the BIOS services in C it leads to.
 static int step_one(Gba *g, DpMachine *m) {
     GbaBus *b = g->bus;
     const unsigned lost = b->hle_lost;
-    if (g->obs) note_ram_code(g, m);
+    unsigned ran = 0;
+    if (g->obs) note_ram_code(g, m, b->cpu.r[15]);
+    int ok = 0;
     for (unsigned n = 0; n < 200000u; n++) {
+        int awake = 1;
 #ifdef DP_GBA_NATIVE
-        if (!g->src->native || !native_step(g))
+        if (g->src->native) awake = native_step(g, m, &ran);
+        else
 #endif
         {
             gba_step(b);
             ++g->fallback;
+            ++ran;
         }
         gba_frame_end(b);
         if (b->audio.count > GBA_AUDIO_FRAMES / 2) drain(g);
         if (b->hle_missing & ~g->src->hle_missing) __atomic_fetch_or(&g->src->hle_missing, b->hle_missing, __ATOMIC_RELAXED);
-        if (b->hle_lost != lost) { __atomic_fetch_add(&g->src->hle_lost, 1, __ATOMIC_RELAXED); return 0; }
-        if (!b->halted && !(b->hle && b->cpu.r[15] < BIOS_BYTES)) return 1;
+        if (b->hle_lost != lost) { __atomic_fetch_add(&g->src->hle_lost, 1, __ATOMIC_RELAXED); break; }
+        if (awake && !b->halted && !(b->hle && b->cpu.r[15] < BIOS_BYTES)) { ok = 1; break; }
     }
-    return 0;   // asleep with no interrupt coming
+    m->ran += ran;
+    return ok;   // 0: asleep with no interrupt coming, or left for an address of the firmware
 }
 
 static int gba_run(DpMachine *m) {
     Gba *g = m->impl;
+    m->ran = 0;
     // `mov lr, pc` and the jump after it, or the two halves of a Thumb call, are one call for the decoder
     uint32_t pc = gba_pc(m);
     uint8_t b[8];
@@ -517,7 +707,13 @@ static void gba_poke(DpMachine *m, uint32_t a, uint8_t v) {
     if (p >= 0) { ((uint8_t *)g->bus)[MEM_OFF + (size_t)p] = v; touch(g, (unsigned)(p / PAGE)); }
 }
 
-static void gba_observe(DpMachine *m, const DpObservers *o, void *user) { Gba *g = m->impl; g->obs = o; g->user = user; }
+// The blocks report a transfer to the kernel themselves only when something listens to its bytes.
+static void gba_observe(DpMachine *m, const DpObservers *o, void *user) {
+    Gba *g = m->impl;
+    g->obs = o;
+    g->user = user;
+    g->view.obs = o && (o->on_read || o->on_write) ? o : NULL;
+}
 static uint64_t gba_frame(DpMachine *m) { return ((Gba *)m->impl)->bus->frames; }
 
 static int gba_get_regs(DpMachine *m, DpRegState *out) {
@@ -567,10 +763,11 @@ static int gba_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
     if (!pre) return 0;
     const DpObservers *obs = g->obs;
     g->obs = NULL;   // the dry run is not part of the exploration
+    g->view.obs = NULL;
     gba_save(m, pre);
-    g->pad_armed = 1; g->pad_seen = 0;
+    g->view.pad_armed = 1; g->pad_seen = 0;
     int hit = gba_run(m) && g->pad_seen;
-    g->pad_armed = 0;
+    g->view.pad_armed = 0;
     gba_restore(m, pre);
     if (hit) {
         gba_set_input(m, nfull ? dp_pad_subset(m->input_bits, k) : pads[k]);
@@ -578,7 +775,7 @@ static int gba_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
         gba_save(m, save);
         gba_restore(m, pre);
     }
-    g->obs = obs;
+    gba_observe(m, obs, g->user);
     free(pre);
     return hit;
 }
@@ -633,9 +830,10 @@ static void source_release(GbaSource *s) {
 
 static void gba_close(DpMachine *m) {
     Gba *g = m->impl;
-    if (g->src->native && (g->native_steps || g->fallback))
-        fprintf(stderr, "gba native: steps=%llu fallback=%llu refills=%llu\n",
-                (unsigned long long)g->native_steps, (unsigned long long)g->fallback, (unsigned long long)g->native_refills);
+    if (g->src->native && (g->native_steps || g->fallback || g->block_runs))
+        fprintf(stderr, "gba native: steps=%llu blocks=%llu instructions=%llu core=%llu bios=%llu rewritten=%llu\n",
+                (unsigned long long)g->native_steps, (unsigned long long)g->block_runs, (unsigned long long)g->block_steps,
+                (unsigned long long)g->fallback, (unsigned long long)g->bios, (unsigned long long)g->rewritten);
     source_release(g->src);
     free(g->bus); free(g->audio); free(g);
     free(m);
@@ -655,11 +853,15 @@ static DpMachine *instance(GbaSource *src) {
     __atomic_add_fetch(&src->refs, 1, __ATOMIC_ACQ_REL);
     bind(g);
     const int received = !b->rom_size;   // multiboot: the image was copied to the external RAM, there is no cartridge
-    if (received) for (size_t i = 0; i * 256 < src->rom_size; i++) g->from[i] = 1;
+    if (received) for (size_t i = 0; i * 256 < src->rom_size; i++) g->view.from[i] = 1;
     for (unsigned p = 0; p < NPAGES; p++) touch(g, p);
     m->name = "gba";
     m->plat = dp_platform_gba();
     m->isa = dp_isa_arm920t();   // the same ARMv4T instruction set
+    m->ran = 1;
+#ifdef DP_GBA_NATIVE
+    m->settle = gba_settle;
+#endif
     m->work_ram_base = 0x02000000u; m->work_ram_len = 0x40000;
     m->ram_index = gba_ram_index; m->ram_addr = gba_ram_addr; m->ram_size = RAM_SIZE;
     m->ram_view = gba_ram_view; m->ram_view_len = RAM_SIZE;
@@ -742,7 +944,9 @@ DpMachine *dp_machine_gba(const DpGbaOptions *o) {
     if (s->pages) m = instance(s);
     if (m) m->clone = gba_clone;
 #ifdef DP_GBA_NATIVE
-    if (m && !getenv("DP_GBA_NO_NATIVE")) s->native = gba_native_open();
+    s->blocks = !getenv("DP_GBA_SINGLE_STEP");
+    if (m && !getenv("DP_GBA_NO_NATIVE"))
+        s->native = gba_native_open((unsigned)(sizeof(GbaBus) ^ sizeof(GbaNativeView) * 2654435761u));
 #endif
 done:
     source_release(s);   // the instance holds the reference now

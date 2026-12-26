@@ -410,6 +410,11 @@ struct DpMachine {
     void (*fetch_n)(struct DpMachine *, uint32_t addr, uint8_t *out, unsigned n);   // optional: n consecutive fetch() bytes in one call (the per-instruction window)
     // execution (NULL when the backend only advances by frames)
     int (*run)(struct DpMachine *);
+    // The instructions the last run() executed: 1 unless the machine recompiles straight runs
+    // (the kernel marks the instructions inside a run itself, it looks only at its ends).
+    unsigned ran;
+    // Waits until the machine has compiled what it met (NULL: nothing to wait for).
+    void (*settle)(struct DpMachine *);
     // program counter access for the generic explorer (core.c): the forced
     // side of a conditional is taken by moving pc on a restored state
     uint32_t (*pc)(struct DpMachine *);

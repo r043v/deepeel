@@ -1491,3 +1491,70 @@ minimal d'instructions x86 par instruction ARM, et un pas au cœur commun qui
 n'est jamais un état stable mais de la couverture découverte et à
 recompiler. L'état exact de la reprise est dans le
 [plan](PLAN.fr.md#reprise-après-le-jalon-52).
+
+### Jalon 53 en cours — séquences natives et échéances matérielles
+
+Le 26 décembre 2026, reprise des modifications locales de deepeel et des
+générateurs de m0boy. La règle du propriétaire est de garder le matériel
+hors du calcul émis. Le processeur peut enchaîner des instructions tant
+qu'aucun événement ni point de fourche ne peut intervenir.
+
+Sur GBA, `gba_rom_run` réserve une séquence ARM ou Thumb sans accès aux
+données ni cycle interne. Elle compte la première lecture et les suivantes
+selon WAITCNT, ou avance la prélecture lorsque la file est vide et la
+lecture en vol. L'émetteur coupe aux limites de rafale de 128 Kio et aux
+changements de région. À l'échéance exacte, la réservation échoue sans
+modifier le bus. Le pas précis laisse le runtime servir les événements.
+En RAM, deepeel vérifie les octets du bloc, borne le coût avant l'entrée et
+rend la main avant une écriture dans le code ou un accès hors RAM.
+
+Sous Linux, les modules temporaires de deepeel appellent les fonctions
+`gba_*` exportées par l'hôte. Une même table publie les pas et les blocs
+du module, y compris les séquences après un accès isolé. Le noyau observe
+d'abord la séquence, puis comptabilise ses instructions internes. Une
+source d'IRQ nouvellement disponible impose une nouvelle observation.
+`DP_GBA_SINGLE_STEP=1` désactive les blocs pour comparaison et
+`DP_GBA_NO_NATIVE=1` conserve le cœur commun seul. Le compteur `core`
+inclut la découverte initiale pendant la compilation.
+
+Sur GP32, les boucles locales qui ne touchent qu'aux registres et reviennent
+au début de la séquence restent dans le C généré. La vérification de la
+ligne de cache a lieu à l'entrée. Chaque tour dépense ses pas et ses cycles
+dans le budget de l'ordonnanceur. La fin du budget, la condition de sortie
+ou une instruction qui peut agir sur le bus terminent ce chemin.
+
+#### Mesures sur hôte Linux
+
+Les compteurs `perf stat -e instructions:u` couvrent aussi les périphériques
+pendant le rejeu. La génération et la compilation AOT sont exclues.
+
+| Parcours | Pas invités | Instructions x86 | x86 par pas | Replis |
+|---|---:|---:|---:|---:|
+| GP32, Pinball Dreams, reprise 1600 à 2450 | 1 134 007 440 | 65 948 741 168 | 58,16 | 0 |
+| GBA, Super Mario Advance 2, 300 trames | 22 670 535 | 1 985 188 496 | 87,57 | 0 |
+
+Le profileur GP32 retrouve les 850 frontières VBlank, les 26 870 exceptions,
+les registres, le CPSR, la SDRAM et les pixels du témoin. Il compte zéro
+appel générique. Sur GBA la trace, l'état, les images et le son concordent.
+La même construction Clang `-O2` du témoin m0boy `96d8e68` coûte 87,60 x86
+par pas. Le gain global sur ce parcours GBA est négligeable.
+
+Pour isoler le calcul, le module ROM de `gba_native_check 0 3000` contient
+16 fois `ADD r0,r0,#1`. Le désassemblage du bloc montre une seule addition
+de 16 à R0. Deux millions d'appels directs au bloc, rafale séquentielle,
+prélecture désactivée et échéance au-delà de la mesure, coûtent 118 236 157
+instructions x86 contre 1 748 236 908 en appelant les 16 pas compilés
+séparément. Les deux finissent à R0 = 32 000 000 et 192 000 000 cycles.
+Ce microtest exclut la recherche de bloc, l'exploration et la compilation.
+
+Les jalons 53 et 54 restent ouverts. Les séquences interrompues, la
+découverte à froid et les instructions isolées ont encore un coût. Les
+mesures AOT ne donnent pas le coût total de l'exploration en direct.
+
+Le dépôt m0boy associé est au commit `85e4396`. Les cinq tests C du
+runtime GBA passent. Dans deepeel, `build/tests/gba_native_check 25 3000`
+compare les deux machines après chaque retour au noyau sur 25 programmes
+aléatoires et trois boucles déterministes. Résultat de cette exécution,
+25 459 retours comparés et 4 527 blocs, sans divergence. Les tests
+`core_gba` et `gba_live_native` couvrent aussi les sondes du clavier,
+les fourches d'IRQ, la réécriture en EWRAM et les reprises.

@@ -1,4 +1,6 @@
-"""A live module must execute before shutdown, including across EWRAM rewrites."""
+"""The code compiled while the program runs must execute like the core, including across EWRAM rewrites.
+
+Every instruction gets a step compiled (gba_native.cpp); the differential checker separately exercises long blocks."""
 import os
 from pathlib import Path
 import re
@@ -28,10 +30,10 @@ def run(native, jobs):
         log = result.stderr
         print(native, jobs, time.monotonic() - start, log)
         if native:
-            assert re.search(r"module=1 .*thumb=[1-9]", log), log
-            assert len(re.findall(r"steps=[1-9]\d* fallback=[1-9]", log)) == jobs, log
-            assert "module=2 " in log, log
-            assert len(re.findall(r"refills=[1-9]", log)) == jobs, log
+            assert re.search(r"module=1 units=[1-9]", log), log
+            # one machine that ran: its compiled steps, blocks, the steps it left to the core meanwhile
+            assert len(re.findall(r"steps=[1-9]\d* blocks=\d+ instructions=\d+ core=[1-9]\d* bios=\d+ rewritten=\d+", log)) == jobs, log
+            assert "module=2 " in log, log   # the code rewritten in EWRAM is compiled while the machine runs
         else:
             assert "gba native:" not in log
         words = Path(work, "words").read_text()
@@ -86,7 +88,7 @@ def explore(name, native):
              "--ram-profile", "words", "--code", "map"],
             env=env, cwd=work, capture_output=True, text=True, check=True)
         if native:
-            assert re.search(r"refills=[1-9]", result.stderr), result.stderr
+            assert re.search(r"steps=[1-9]\d* blocks=\d+", result.stderr), result.stderr
         words = Path(work, "words").read_text()
         if name == "fix_gba_branch.gba":
             assert re.search(r"IRQ forks [1-9]", result.stdout), result.stdout

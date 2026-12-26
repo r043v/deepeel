@@ -670,10 +670,32 @@ target_link_libraries(deepeel_lib PUBLIC deepeel_gp32)
 
 add_library(deepeel_gba STATIC src/mach/gba_machine.c)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_sources(deepeel_gba PRIVATE src/mach/gba_native.cpp)
+  # The generated modules resolve the GBA bus in their host. Keep one
+  # scheduler, DMA and device implementation for the whole process.
+  target_link_options(deepeel_gba INTERFACE "LINKER:--export-dynamic-symbol=gba_*")
+  set(DP_GBA_NATIVE_DIR "${CMAKE_CURRENT_BINARY_DIR}/gba-native")
+  file(MAKE_DIRECTORY "${DP_GBA_NATIVE_DIR}/include/gba/runtime" "${DP_GBA_NATIVE_DIR}/include/common/runtime")
+  set(DP_GBA_NATIVE_HEADERS)
+  foreach(header common/runtime/armv4t_arm.h common/runtime/armv4t_thumb.h common/runtime/armv4t_alu.h
+                  common/runtime/armv4t_state.h common/runtime/armv4t_exec.h common/runtime/armv4t_bus.h
+                  gba/runtime/gba_bus.h gba/runtime/gba_core.h gba/runtime/gba_aot_code.h)
+    list(APPEND DP_GBA_NATIVE_HEADERS "${DP_GBA_NATIVE_DIR}/include/${header}")
+    add_custom_command(OUTPUT "${DP_GBA_NATIVE_DIR}/include/${header}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${M0BOY_DIR}/targets/${header}" "${DP_GBA_NATIVE_DIR}/include/${header}"
+      DEPENDS "${M0BOY_DIR}/targets/${header}" VERBATIM)
+  endforeach()
+  add_custom_command(OUTPUT "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_native_code.h"
+            "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_native_code.h" VERBATIM)
+  list(APPEND DP_GBA_NATIVE_HEADERS "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h")
+  add_custom_target(deepeel_gba_native_headers DEPENDS ${DP_GBA_NATIVE_HEADERS})
+  target_sources(deepeel_gba PRIVATE src/mach/gba_native.cpp src/mach/gba_native_emit.cpp)
   target_include_directories(deepeel_gba PRIVATE "${M0BOY_DIR}/recompiler/src/cpu/armv4t")
-  target_compile_definitions(deepeel_gba PRIVATE DP_GBA_NATIVE DP_CC="${CMAKE_C_COMPILER}" DP_ARM_HEADERS="${M0BOY_DIR}/targets/common/runtime")
+  target_compile_definitions(deepeel_gba PRIVATE DP_GBA_NATIVE DP_CC="${CMAKE_C_COMPILER}"
+    DP_GBA_NATIVE_INC="${DP_GBA_NATIVE_DIR}/include")
   target_link_libraries(deepeel_gba PRIVATE ${CMAKE_DL_LIBS})
+  add_dependencies(deepeel_gba deepeel_gba_native_headers)
 endif()
 target_include_directories(deepeel_gba PUBLIC src)
 m0boy_machine(deepeel_gba gba TRACE PUBLIC_HEADERS)

@@ -1,7 +1,7 @@
 # Plan GP32 et GBA
 
 **Reprise** — lire d’abord [Priorité — une véritable recompilation native](#priorité--une-véritable-recompilation-native),
-puis [Reprise après le jalon 52](#reprise-après-le-jalon-52). Ces consignes remplacent les anciennes listes de reprise.
+puis le [bilan des séquences natives](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles). Ces consignes remplacent les anciennes listes de reprise.
 
 Écrit le 23 décembre 2026 par Claude à la demande du propriétaire, après lecture du
 [journal ARMv4T](ARMv4T.fr.md) (jalons 1 à 38) et du code publié. Ce fichier donne l'**ordre
@@ -284,6 +284,8 @@ ne prouvent aucune concordance. Chaque comparaison porte sur un même mode
 de démarrage. La synchronisation du film HLE face à BizHawk reste à établir.
 
 ## Reprise après le jalon 52
+
+> Archive du point de départ. Le [journal du jalon 53](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles) décrit les deux émetteurs actuels et les mesures.
 
 Écrit à la pause du 26 décembre 2026, avant le jalon 53. Le jalon 52 est
 commité (`9bae3ed0`, branche `desync-lib`, non poussé) ; m0boy est inchangé
