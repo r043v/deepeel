@@ -1481,3 +1481,13 @@ Le rejeu de 6214M avec fourches dure 26,57 s en témoin et 26,61 s en natif.
 Les six tests `arm_isa`, `core_gp32`, `core_gba`, `gp32_regs_parity`,
 `gba_regs_parity` et `gba_live_native` passent. Aucun changement de
 l'émetteur ni du runtime de m0boy.
+
+### Pause après le jalon 52
+
+**Prochain travail demandé** — [une véritable recompilation native, sans
+repli](PLAN.fr.md#priorité--une-véritable-recompilation-native) : comme si
+les auteurs originaux avaient porté le jeu depuis les sources, un nombre
+minimal d'instructions x86 par instruction ARM, et un pas au cœur commun qui
+n'est jamais un état stable mais de la couverture découverte et à
+recompiler. L'état exact de la reprise est dans le
+[plan](PLAN.fr.md#reprise-après-le-jalon-52).
