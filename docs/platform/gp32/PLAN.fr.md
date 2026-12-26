@@ -160,17 +160,36 @@ par défaut et garder le BIOS local comme témoin facultatif.
 
 **Jalon 51 — première intégration GBA HLE sous Linux.** Voir les
 [mesures et limites](ARMv4T.fr.md#jalon-51--natif-temporaire-gba).
-Le basculement automatique fonctionne par instruction. La prochaine étape
-est de réduire le coût des recherches et des replis, puis de mesurer sur
-des boucles plus variées avant le port GP32.
+Le basculement automatique fonctionne par instruction.
+
+**Jalon 52 — branches natives et cache par machine.** Voir les
+[contrôles, mesures et causes de l'absence de gain](ARMv4T.fr.md#jalon-52--branches-natives-et-cache-par-machine).
+Parité sur fixture et sur The Minish Cap (HLE, BIOS, rejeu de 6214M) à un
+travailleur ; à deux, le témoin lui-même n'est pas reproductible. Le natif
+ne gagne rien encore : 10 % des pas en session ininterrompue, table de
+16 384 sites saturée. La couverture reste prioritaire sur le temps.
 
 - [x] Collecte commune aux clones, émission asynchrone des opérations ALU
   ARM et Thumb admissibles, publication et enrichissement en cours de parcours.
 - [x] Comparaison sur fixture avec réécriture en RAM, deux travailleurs et
   reprise dans un autre processus.
-- [ ] Étendre aux branches et aux accès mémoire avec les cycles et les
-  observateurs du runtime. Mesurer aussi les campagnes avec fourches et IRQ.
-- [ ] Porter sur GP32 puis sur les autres plateformes applicables.
+- [x] Branches ARM (`B`, `BL`, `BX`) et Thumb (`B`, `Bcc`, `BL`, `BX`),
+  changements de mode et remplissage du pipeline ; campagnes avec fourches
+  et IRQ comparées au témoin.
+- [ ] Jalon 53 — accès mémoire natifs : `LDR`/`STR` ARM et Thumb par
+  l'émetteur commun, avec les observateurs, les cycles, le DMA et la
+  détection des copies ROM→RAM du runtime.
+- [ ] Jalon 54 — accélération effective : recherches et transitions par
+  instruction, table des sites, blocs avec sorties aux événements et aux
+  points de fourche ; mesure sur ROM réelle, compilation comprise, avec et
+  sans natif.
+- [ ] Jalon 55 — campagnes et travailleurs : portage des remontées Windows
+  (`/run/media/m/Windows/nights/ms-snes/docs/REMONTEE-WORKERS.fr.md`),
+  images, instantanés interprocessus et reprise, modules natifs partagés
+  entre travailleurs.
+- [ ] Jalon 56 — GP32 : le même mécanisme sur le cœur ARM920T commun, en
+  gardant le bus GP32 et les versions du code RAM ; puis les autres
+  plateformes applicables.
 
 ### Cahier des charges du jalon 50
 

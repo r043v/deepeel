@@ -20,10 +20,46 @@ struct Site {
     std::atomic<unsigned> hits{};
     std::atomic<GbaOp> run{};
 };
-bool decode(uint64_t key, Armv4tArm &op) {
-    // Register shifts require an extra internal cycle.
-    return LocalAlu::decode(key & 1, key >> 32, op) && op.rs == A4_NONE;
-}
+struct Operation {
+    Armv4tArm alu{};
+    unsigned condition = 14;
+    bool branch = false, refill = false;
+
+    bool decode(uint64_t key) {
+        uint32_t word = key >> 32;
+        // Register shifts require an extra internal cycle.
+        if (LocalAlu::decode(key & 1, word, alu)) return alu.rs == A4_NONE;
+        branch = true;
+        if (key & 1) {
+            auto t = armv4t_thumb(uint16_t(word));
+            condition = t.cond;
+            refill = t.op == T4_BRANCH || t.op == T4_BX || t.op == T4_BL_LOW;
+            return refill || t.op == T4_BL_HIGH;
+        }
+        auto t = armv4t_arm(word);
+        condition = t.cond;
+        refill = t.op == A4_B || t.op == A4_BL || t.op == A4_BX;
+        return refill && condition != 15;
+    }
+
+    std::string emit(uint64_t key) const {
+        using namespace m0boy::armv4t;
+        uint32_t pc = uint32_t(key) & ~1u;
+        uint32_t next = pc + (key & 1 ? 2 : 4);
+        if (!branch) {
+            LocalAlu local;
+            auto body = local.emit(alu, pc);
+            return body + local.spill(next) + "return 0;\n";
+        }
+        // A taken branch to the following instruction still refills.
+        // The shared handler uses the same return token for both outcomes,
+        // so reject the untaken path before entering it.
+        auto body = fmt("const uint32_t pc = 0x%xu; cpu->r[15] = 0x%xu;\n", pc, next);
+        if (condition != 14)
+            body += fmt("if (!armv4t_pass(%u, cpu->cpsr)) return 0;\n", condition);
+        return body + handler(key & 1, key >> 32, "gba_", refill ? "1" : "0");
+    }
+};
 
 void *compile(const std::vector<Site *> &sites) {
     char dir[] = "/tmp/deepeel-gba-XXXXXX";
@@ -36,13 +72,9 @@ void *compile(const std::vector<Site *> &sites) {
         unsigned i = 0;
         for (auto site : sites) {
             uint64_t key = site->key;
-            uint32_t pc = uint32_t(key) & ~1u;
-            Armv4tArm op{};
-            decode(key, op);
-            LocalAlu local;
-            auto body = local.emit(op, pc);
-            body += local.spill(pc + (key & 1 ? 2 : 4));
-            fprintf(f, "void op%u(void *p){Armv4tState *cpu=p;\n%s}\n", i++, body.c_str());
+            Operation op;
+            op.decode(key);
+            fprintf(f, "int op%u(void *p){Armv4tState *cpu=p;\n%s}\n", i++, op.emit(key).c_str());
         }
         const char *args[] = {DP_CC, "-O2", "-shared", "-fPIC", "-I" DP_ARM_HEADERS,
                               source.c_str(), "-o", module.c_str(), nullptr};
@@ -131,8 +163,8 @@ GbaOp gba_native_lookup(GbaNative *n, uint32_t pc, uint32_t word) {
         if (auto fn = site.run.load(std::memory_order_acquire)) return fn;
         if (site.hits.load(std::memory_order_relaxed) < threshold &&
             site.hits.fetch_add(1, std::memory_order_relaxed) == threshold - 1) {
-            Armv4tArm op{};
-            if (decode(key, op)) {
+            Operation op;
+            if (op.decode(key)) {
                 std::lock_guard guard(n->lock);
                 n->pending.push_back(&site);
                 n->ready.notify_one();

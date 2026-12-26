@@ -1399,3 +1399,85 @@ sous-ensemble compilé. Aucun changement de l’émetteur externe.
 Contrôle secondaire du jalon 50 dans `/tmp/j50` — `ref` et `tr` identiques
 sur 286 444 lignes, bilans et empreintes concordants. Les fichiers `final`
 et `no` sont incomplets et `finalhle` absent au relevé.
+
+## Jalon 52 — branches natives et cache par machine
+
+Le 26 décembre 2026, le natif temporaire accepte les branches, par le
+`handler` commun de l'émetteur de m0boy, inchangé : ARM `B`, `BL` et `BX`
+(condition autre que NV), Thumb `B`, `Bcc`, les deux moitiés de `BL` et
+`BX`. La condition est essayée avant le corps : le chemin non pris rend
+zéro sans remplissage, car le gestionnaire commun emploie le même jeton pour
+les deux issues. Une branche prise remplit le pipeline même vers
+l'instruction suivante, comme `gba_fetched`. `BX` passe par
+`armv4t_exchange`, donc le bit T change avant le remplissage, qui lit la
+nouvelle largeur. Ces instructions n'ont pas de cycle interne. Une fonction
+native rend désormais un entier, non nul quand le bus doit remplir.
+
+Chaque machine garde 256 entrées `(PC, mode, mot)` vers les fonctions
+publiées : une boucle de moins de 256 instructions ne passe plus par la
+table commune. Les fonctions sont immuables jusqu'à la fermeture du dernier
+clone et survivent à une restauration d'état ; le mot est relu à chaque pas.
+
+La fixture `fix_gba_native.gba` appelle en `BL` ARM un stub `BX` vers Thumb,
+prend un `BEQ` Thumb vers le demi-mot suivant un tour sur deux, et revient
+par un `BX` Thumb : l'adresse de retour ARM survit à un `BL` Thumb. Une
+première version de cette fixture laissait Z à zéro et ne prenait jamais le
+`BEQ` ; seul le chemin forcé du noyau l'exerçait. Le test compare en plus
+une campagne avec et sans natif (rapport, mots RAM, carte), avec fourches IRQ
+sur la cartouche et arête conditionnelle forcée sur le multiboot.
+
+Contrôle exhaustif, hors dépôt (`/tmp/j52/emit_check.cpp`, même `Operation`
+compilée puis chargée) : 125 392 opérations acceptées par `decode`, dont
+62 699 branches — les quinze conditions de `B` et `BL` (NV n'existe pas sur
+ARMv4T), `BX` avec chacun des seize registres, les 19 984 demi-mots Thumb
+acceptés sur 65 536. Sur 8 025 088 états, registres, CPSR et décision de
+remplissage sont identiques à `armv4t_run_arm` et `armv4t_run_thumb`.
+
+Parité sur The Minish Cap (Japan), à un travailleur, rapport, carte et mots
+RAM comparés au témoin `DP_GBA_NO_NATIVE=1` :
+
+- HLE, 20 M de pas : identiques, avec 677 fourches, 1 541 fourches IRQ,
+  320 fourches résolues, 16 sessions pad et 17 076 sondes d'événement.
+  Natif : 9,0 M de pas natifs, 15,7 M de replis, 1,09 M de remplissages,
+  14 modules.
+- Avec le BIOS : identiques. 640 pas natifs seulement : le code du BIOS
+  reste hors du chemin natif.
+- Rejeu de 6214M (BizHawk 2.9.1 d'après la base TASVideos,
+  `GBA_MGBA_PREFETCH=1 GBA_EEPROM_CYCLES=115000`), 60 M de pas : identiques,
+  le témoin étant lui-même reproductible d'une exécution à l'autre.
+  2 392 fourches, 1 532 fourches IRQ. Natif : 37,2 M de pas, 55,9 M de
+  replis, 4,6 M de remplissages, 67 modules.
+
+À deux travailleurs, deux témoins sans natif diffèrent déjà (rapport, et
+parfois carte et mots) : le choix des chemins dépend de l'ordre des
+travailleurs. La parité se démontre donc à un travailleur ; à deux, le test
+ne compare que mots et carte, sur la fixture.
+
+Coût, trois paires alternées, machine chargée par d'autres sessions
+(observations de l'outil, pas des mesures de matériel) :
+
+| Parcours ininterrompu | Témoin | Natif, compilation comprise | Pas natifs | Replis |
+|---|---:|---:|---:|---:|
+| fixture, 120 trames | 0,820 s, CPU 0,729 s | 0,745 s, CPU 0,803 s | 2,5 M | 1,75 M |
+| Minish Cap HLE, 600 trames | 3,866 s, CPU 3,72 s | 4,289 s, CPU 7,76 s | 1,6 M | 14,8 M |
+
+Le rejeu de 6214M avec fourches dure 26,57 s en témoin et 26,61 s en natif.
+**Aucun gain à ce jalon.** Trois causes, qui fixent l'ordre des suivants :
+
+1. Seuls l'ALU sans décalage par registre et les branches sont acceptés :
+   10 % des pas d'une session ininterrompue de 600 trames, 40 % du rejeu
+   avec fourches où chaque chemin rejoue les mêmes boucles. Les accès
+   mémoire, les décalages, les registres hauts, `PUSH`/`POP` et les produits
+   restent au cœur (jalon 53).
+2. La table de 16 384 sites prend une case à la première recherche de tout
+   triplet, compilable ou non. Sur une ROM réelle elle sature après
+   environ 2 600 sites compilés, et chaque instruction nouvelle paie ensuite
+   huit sondes. Elle est signalée, jamais silencieuse (jalon 54).
+3. Un pas non compilé paie encore `native_step` (pointeur, ligne d'IRQ,
+   lecture, mot, cache) avant `gba_fetched`, et le pas non compilé ne rentre
+   jamais dans le cache de la machine : il recherche à chaque exécution.
+   Chaque module coûte environ 0,4 s CPU au compilateur.
+
+Les six tests `arm_isa`, `core_gp32`, `core_gba`, `gp32_regs_parity`,
+`gba_regs_parity` et `gba_live_native` passent. Aucun changement de
+l'émetteur ni du runtime de m0boy.

@@ -56,7 +56,11 @@ typedef struct {
 
 typedef struct {
     GbaSource *src;
-    uint64_t native_steps, fallback;
+    uint64_t native_steps, fallback, native_refills;
+#ifdef DP_GBA_NATIVE
+    // Immutable functions remain valid across restores. Always check the word.
+    struct { uint32_t pc, word; GbaOp fn; } hot[256];
+#endif
     GbaBus *bus;
     uint32_t from[FROM_PAGES * PAGE / 4]; // by block of RAM: cartridge offset minus RAM offset, plus one; 0: unknown
     uint32_t cur_id[NPAGES];
@@ -399,9 +403,22 @@ static int native_step(Gba *g) {
     // DMA can change the instruction during fetch. Read the word afterwards,
     // and finish misses with the runtime's already-fetched entry point.
     gba_fetch(b, pc, size);
-    GbaOp fn = gba_native_lookup(g->src->native, pc | (size == 2), gba_load(p, size));
+    uint32_t tag = pc | (size == 2), word = gba_load(p, size);
+    unsigned slot = (pc >> 1) & 255;
+    GbaOp fn = g->hot[slot].fn;
+    if (!fn || g->hot[slot].pc != tag || g->hot[slot].word != word) {
+        fn = gba_native_lookup(g->src->native, tag, word);
+        if (fn) {
+            g->hot[slot].pc = tag;
+            g->hot[slot].word = word;
+            g->hot[slot].fn = fn;
+        }
+    }
     if (fn) {
-        fn(&b->cpu);
+        if (fn(&b->cpu)) {
+            gba_refill(b);
+            ++g->native_refills;
+        }
         ++b->steps;
         ++g->native_steps;
     } else {
@@ -617,8 +634,8 @@ static void source_release(GbaSource *s) {
 static void gba_close(DpMachine *m) {
     Gba *g = m->impl;
     if (g->src->native && (g->native_steps || g->fallback))
-        fprintf(stderr, "gba native: steps=%llu fallback=%llu\n",
-                (unsigned long long)g->native_steps, (unsigned long long)g->fallback);
+        fprintf(stderr, "gba native: steps=%llu fallback=%llu refills=%llu\n",
+                (unsigned long long)g->native_steps, (unsigned long long)g->fallback, (unsigned long long)g->native_refills);
     source_release(g->src);
     free(g->bus); free(g->audio); free(g);
     free(m);

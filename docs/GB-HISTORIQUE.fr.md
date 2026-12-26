@@ -7,6 +7,9 @@ Suite de `docs/GB.fr.md` (découpé le 2026-12-03, D4) : une section par version
 Sous Linux, `gba explore` journalise sur stderr les modules temporaires,
 les pas natifs et les replis par machine. Voir le [jalon 51](platform/gp32/ARMv4T.fr.md#jalon-51--natif-temporaire-gba).
 
+- 26 décembre 2026, [jalon 52](platform/gp32/ARMv4T.fr.md#jalon-52--branches-natives-et-cache-par-machine) : les branches ARM et Thumb
+  passent au natif ; la ligne `gba native:` compte aussi les remplissages du pipeline (`refills=`). Les rapports et la fenêtre ne changent pas.
+
 ## desync dans l'arbre de deepeel (24 décembre 2026)
 
 - libdsy4, libdesync et l'outil autonome sont dans `desync/`, avec leur historique (`git subtree`) : cloner deepeel suffit

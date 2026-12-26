@@ -69,12 +69,15 @@ def build_gba(out):
     # Reset in ARM, enter Thumb at 8, then branch to the cartridge in ARM.
     with open(os.path.join(out, "fix_gba_bios.bin"), "wb") as f:
         f.write(struct.pack("<IIHHH", 0xe3a00009, 0xe12fff10, 0x2108, 0x0609, 0x4708).ljust(0x4000, b"\0"))
-    # Alternate ARM and Thumb in EWRAM. Replace ADD #1 with ADD #2 after 131072 iterations.
+    # Alternate ARM and Thumb in EWRAM. Replace ADD #1 with ADD #2 after 65536 iterations.
     image = bytearray(gba_program(0x02000000, 0x20))
-    struct.pack_into("<9I", image, 0xe0,
+    struct.pack_into("<10I", image, 0xe0,
                      0xe59f4028, 0xe59f5028, 0xe59f6028, 0xe2833001,
-                     0xe1a0e00f, 0xe12fff14, 0xe3530802, 0x05856000, 0xeafffff9)
+                     0xeb000003, 0xe3530801, 0x05856000, 0x1afffffa, 0xeafffff9, 0xe12fff14)
     struct.pack_into("<3I", image, 0x110, 0x02000121, 0x020000ec, 0xe2833002)
-    struct.pack_into("<HH", image, 0x120, 0x3201, 0x4770)
+    # ARM BL calls the BX stub. Thumb BEQ targets the next halfword on alternate
+    # laps (Z is set while the counter is even). The ARM return address survives a Thumb BL.
+    struct.pack_into("<11H", image, 0x120, 0x4618, 0x07c0, 0x0840, 0xd0ff, 0x4671,
+                     0xf000, 0xf802, 0x4708, 0x0000, 0x3701, 0x4770)
     with open(os.path.join(out, "fix_gba_native.gba"), "wb") as f:
         f.write(image)

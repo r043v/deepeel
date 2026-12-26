@@ -31,6 +31,7 @@ def run(native, jobs):
             assert re.search(r"module=1 .*thumb=[1-9]", log), log
             assert len(re.findall(r"steps=[1-9]\d* fallback=[1-9]", log)) == jobs, log
             assert "module=2 " in log, log
+            assert len(re.findall(r"refills=[1-9]", log)) == jobs, log
         else:
             assert "gba native:" not in log
         words = Path(work, "words").read_text()
@@ -69,3 +70,30 @@ with tempfile.TemporaryDirectory() as work:
     resumed = subprocess.run(args + ["--from-state", root / "live/s40.state", "--state-dir", root / "fresh",
                              "--attract-frames", "100"], env=env, check=True, cwd=root, capture_output=True, text=True)
     assert re.search(r"steps=[1-9]", resumed.stderr), resumed.stderr
+
+# Exercise the exploration queue as well as uninterrupted sessions. The
+# cartridge enables IRQ forks, the multiboot takes a forced conditional edge.
+def explore(name, native):
+    with tempfile.TemporaryDirectory() as work:
+        env = os.environ.copy()
+        env.pop("DP_GBA_NO_NATIVE", None)
+        if not native:
+            env["DP_GBA_NO_NATIVE"] = "1"
+        result = subprocess.run(
+            [tool, "gba", "explore", Path(fixtures) / name, "--jobs", "1",
+             "--random", "0", "--max-total", "5000000", "--max-steps", "50000",
+             "--visits-per-pc", "0", "--no-closure", "--attract-frames", "20",
+             "--ram-profile", "words", "--code", "map"],
+            env=env, cwd=work, capture_output=True, text=True, check=True)
+        if native:
+            assert re.search(r"refills=[1-9]", result.stderr), result.stderr
+        words = Path(work, "words").read_text()
+        if name == "fix_gba_branch.gba":
+            assert re.search(r"IRQ forks [1-9]", result.stdout), result.stdout
+        else:
+            assert "100 4 forced arm eafffff9" in words, words
+        return result.stdout, words, Path(work, "map").read_text()
+
+
+for name in ("fix_gba_native.gba", "fix_gba_branch.gba"):
+    assert explore(name, False) == explore(name, True)
