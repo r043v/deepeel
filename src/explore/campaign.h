@@ -87,6 +87,7 @@
 /* Native scout: the game recompiled during the campaign, playing from its snapshots. */
 #define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
 #define CAMP_SCOUT_SECS        60       /* one scout run */
+#define CAMP_SCOUT_GRACE       30       /* more than that for its start and its end before it is killed: a loaded machine needs it */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
 #define CAMP_SCOUT_ATTRACT_FRAMES 1000  /* the first native build waits for this much attract... */
 #define CAMP_SCOUT_ATTRACT_STALL    60  /* ...then for this many seconds without a new byte of code */

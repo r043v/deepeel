@@ -2116,7 +2116,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             int st; struct rusage ru; pid_t w = ngone < 256 ? wait4(t->pid, &st, WNOHANG, &ru) : 0;
             // The native runtime checks its deadline at frame boundaries.
             // A stalled guest may never reach the next one.
-            if (!w && t->kind == K_SCOUT && !t->over_t && time(NULL) - t->t0 >= CAMP_SCOUT_SECS + 5) {
+            if (!w && t->kind == K_SCOUT && !t->over_t && time(NULL) - t->t0 >= CAMP_SCOUT_SECS + CAMP_SCOUT_GRACE) {
                 t->over_t = time(NULL);
                 kill(-t->pid, SIGKILL);
                 note("scout deadline exceeded, stopping its process group\n");
