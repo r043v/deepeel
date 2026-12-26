@@ -372,6 +372,23 @@ Fenêtre de campagne, 5 workers, à 90 s, observations de l'outil : la compilati
 d'un worker est réparti (noyau 12 %, périphériques 10 %, observation 13 %) ; couper les états exacts n'y change rien.
 WipEout reste sous 10 images/s.
 
+## Recompilation après réinjection du code manqué (26 décembre 2026)
+
+Neuf disques, trois constructions par disque ; entre deux, les lignes manquées par l'éclaireur sont rendues en
+`.partial.cov`. Chaque mesure est une exécution de 40 s depuis le démarrage, sans manette (observations de l'outil) :
+elle ne dit rien des parties du jeu non atteintes.
+
+| Disque | Interpréteur, construction 1 → 3 | Lignes encore manquées |
+|---|---|---|
+| Burning Rangers | 7,8 → 0,1 % | 423 (39 adresses, stables) |
+| Clockwork Knight | 5,4 → 0,2 % | 0 |
+| WipEout | 13,6 → 0,0 % | 0 |
+| Sega Rally | 0,2 → 0,0 % | 0 |
+| Saturn Bomberman | 2,1 → 0,0 % | 26 (stables) |
+| Iron Chaos NTSC, PAL | 0,0 → 0,0 % | 0 |
+| NiGHTS | 1,1 → 0,1 % | 10 (stables) |
+| R-Type Leo | 0,0 → 0,0 % | 0 |
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
