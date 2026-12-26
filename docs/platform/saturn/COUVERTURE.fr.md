@@ -214,6 +214,16 @@ Films, attract et deux sessions aléatoires depuis le démarrage, puis, quand pl
 compte comme un progrès. Aucune fourche sur cette machine : à une dizaine de trames par seconde elle ne trouve presque
 rien. Essai sur Burning Rangers : les sessions aléatoires atteignent le jeu.
 
+## Burning Rangers : rayures verticales en partie (26 décembre 2026, ouvert)
+
+Observé dans les sessions qui laissent jouer la vidéo d'introduction, pas dans celles qui la sautent. En partie, la
+routine en `06006662` copie chaque trame par DMA SCU 112 lignes de 352 octets depuis la WRAM `060BD600` vers
+`05E60000`, le bitmap de NBG1 (176 × 112 points de 16 bits, agrandi deux fois, ajouté à l'image). Le tampon contient
+encore la dernière image de la vidéo, en 32 bits : une colonne sur deux est transparente. Entre la trame 1804 et la
+partie, rien ne le réécrit ni ne l'efface. Ni Vulkan ni le shader ne sont en cause (le rendu logiciel fait de même).
+Reste à savoir qui devrait l'effacer sur une console, ou pourquoi la routine reste active. La comparaison avec le vrai
+BIOS n'a pas abouti : avec lui, le jeu est encore sur l'écran de licence à la trame 2171 (défaut distinct, ouvert).
+
 ## Limites
 
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
