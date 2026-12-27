@@ -3,8 +3,8 @@
 Suite de `FIDELITE.fr.md` (audit du 27/12/2026). Ce document ne retient que ce qui a été **revérifié** : ligne de code et
 manuel Sega. Code de référence : m0boy `targets/saturn`.
 
-**État : VDP1 et VDP2 revérifiés. SH-2, bus, SCU, SMPC, bloc CD, SCSP, 68000, HLE, sauvegarde et horloges : contre-
-vérification en cours, rien n'y est encore confirmé.**
+**État : VDP1 et VDP2 revérifiés. SH-2, bus, SCU, SMPC et bloc CD : défauts d'impact moyen ou élevé rejugés (§3).
+SCSP, 68000, HLE, sauvegarde et horloges : pas encore rejugés.**
 
 ## 1. VDP1
 
@@ -72,9 +72,60 @@ utilisé par `deepeel`, les comparaisons et la fenêtre sans Vulkan.
 parité logiciel/Vulkan sur scènes aléatoires ; le shader avait lui aussi des écarts sur les sprites, les ombres et la
 mosaïque). Restent hors du rendu logiciel : gradation, `RBG1`, tables de coefficients. Films de référence non rejoués.
 
-## 3. Autres postes
+## 3. SH-2, bus, SCU, SMPC, bloc CD
 
-À compléter après la contre-vérification (une entrée par défaut élémentaire, avec verdict).
+Entrée : `CONTRE-FIDELITE-A.fr.md`. Rejugés ici : ses défauts confirmés d'impact moyen ou élevé, contre le code et les
+documents. Les autres (impact faible ou nul) n'ont pas été rejugés. Les identifiants sont ceux du rapport.
+
+**Le bulletin ST-210 (« SCU Final Specs: Precautions ») prime sur le manuel SCU ST-097 quand ils diffèrent** : le
+rapport ne l'a pas utilisé.
+
+### Confirmés et corrigés
+
+| N° | Écart | Preuve | Test (`test_saturn_fidelity`) |
+|----|-------|--------|-------------------------------|
+| SH2-01b | Erreur d'adresse : le PC empilé était celui de l'instruction fautive | manuel SH7604 §4.3.2 : adresse de l'instruction qui suit la dernière exécutée | `address-error` (droit et slot de délai) |
+| SH2-07d | Capture d'entrée : FRC jamais copié dans ICR | manuel SH7604 §11.2.3 | `input-capture` |
+| SCU-01b | RUP et WUP sans effet : un DMA relancé recopiait le même bloc | manuel SCU §2.1 (figure 2.7, mode indirect) et §3.2 | `dma-update` |
+| SCU-02a | Facteurs Timer 0 et Timer 1 jamais déclenchés | ST-210 n° 21 | `dma-timer` |
+| SCU-01e, MEM-04c | DMA SCU refusé en lecture de la RAM cart. Seule cette source A-bus est ajoutée ; l'écriture A-bus reste refusée | ST-210 n° 1, ST-TECH-47 §7 | `dma-abus` |
+| SCU-07d | DMA DSP de compte 0 : 2^32 tours (blocage) au lieu de 256 mots | compteur de 8 bits | `dsp-dma-zero` |
+
+Contrôle : les 39 essais `saturn*` passent hors Vulkan (`test_saturn_vulkan` ne compile pas sur les têtes actuelles,
+indépendamment de ces corrections). Film NiGHTS rejoué par l'hôte interprète (12 000 trames, HLE et BIOS) : horloge
+identique, seuls les deux octets d'ICR diffèrent dans l'état. **Le portage natif n'a pas été reconstruit : ses films ne
+sont pas vérifiés.**
+
+Restent de ces postes : facteur DMA 5 (Sound Request, il faut mémoriser le front), sources A-bus ROM et dummy.
+
+### Confirmés, non corrigés
+
+| N° | Écart | Pourquoi pas maintenant |
+|----|-------|-------------------------|
+| SH2-04a | SH-2 esclave sans interruptions HBlank (IRL2, vecteur 65) ni VBlank (IRL6, vecteur 67) | `Sattechs.txt` §2.3 : signaux à niveau, sans restriction de masque. Change l'ordonnancement de l'esclave (interprète et portage) et le HLE ne pose pas ces vecteurs : à faire avec les films des deux rendus |
+| SH2-04d | Instruction illégale : arrêt au lieu du vecteur 4 (manuel SH7604 §4.5.4) | l'arrêt termine les chemins forcés de l'exploration ; il faut séparer lecture et exploration, et poser le vecteur en HLE |
+| SCU-04a | Timer 0 compté depuis le début de trame et non depuis VBlank OUT | ST-210 n° 30 le confirme. Mais le modèle émet lui-même les HBlank sur les lignes 1 à 224 alors que VBlank OUT est à la ligne 8 : à corriger ensemble, touche les temps |
+| SCU-04b | Timer 1 : ni T1S ni décompte à 7 MHz | ST-210 n° 31. Touche les temps |
+| SCU-05a | ASR0, ASR1, AREF jamais appliqués | touche les temps, aucune mesure |
+| CD-06b | Seek immédiat, sans état SEEK | touche les temps ; modèle calé sur Saturnus |
+| SMPC-03a | `SYSRES` absent | reset général à concevoir (HLE et BIOS) |
+| SMPC-06a, 06b | Souris, clavier, autres manettes, multitap | fonctions à ajouter, format des films compris |
+| MEM-01a | Cartouche ROM de données | fonction à ajouter (image de cartouche) |
+
+### Réfutés (la contre-vérification se trompait)
+
+| N° | Motif |
+|----|-------|
+| SCU-01c | La table indirecte est bien {nombre d'octets, destination, source \| fin} : ST-210 n° 25 (« the write address and read address have been reversed », 3 mots longs). Le rapport s'appuie sur la figure 2.8 du manuel préliminaire. Code et `test_saturn_scu_dma` conformes |
+| SCU-02b | `DSTP` (arrêt forcé) est supprimé du matériel et son écriture interdite (ST-210 n° 14) |
+| SCU-02c | `DSTA` (état DMA) est supprimé (ST-210 n° 13) |
+
+### Incertains
+
+| N° | Motif |
+|----|-------|
+| SCU-07e | En lecture, le code ne retient que le bit 16 du champ d'addition. ST-210 n° 16 et 27 interdisent les autres valeurs ; le codage exact du pas « 1 » par l'assembleur DSP n'est pas établi par les documents. Inchangé (modèle Saturnus) |
+| CD-12a | Une commande non gérée répond un statut normal. `REJECT` vaut pour une commande mal formée (ST-162) ; rejeter des commandes réelles seulement non implémentées ne serait pas plus fidèle |
 
 ## 4. Plan de mise en conformité
 

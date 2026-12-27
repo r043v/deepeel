@@ -813,3 +813,10 @@ instructions 68000 contre 4 592, sur-ensemble strict (aucune manquante) car le d
 formes que l'émetteur refusait et la marche continue au-delà. Observations de l'outil, pas des mesures de matériel.
 Essais : `saturn_static` (adresses de chargement, feuilles, code auto-modifié, tables de pointeurs) et
 `saturn_static_disc` (disque synthétique jamais joué, jusqu'au code du portage).
+
+## Fidélité SH-2 et SCU d'après les documents Sega (27 décembre 2026)
+
+Six corrections du cœur Saturn de m0boy, chacune avec un essai vu en échec (`tests/test_saturn_fidelity.c`) : PC
+empilé par une erreur d'adresse, capture FRC dans ICR, bits RUP et WUP du DMA SCU, facteurs de démarrage Timer 0 et
+Timer 1, lecture de la RAM cart par DMA SCU, compte 0 d'un DMA du DSP. Verdicts dans `CONFORMITE.fr.md` §3. Film NiGHTS
+(12 000 trames, hôte interprète) : état identique hors ICR. Portage natif non reconstruit.
