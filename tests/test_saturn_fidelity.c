@@ -1,0 +1,169 @@
+// Saturn fidelity cases written from the Sega documents: SH7604 hardware manual (address error saved PC, input
+// capture register), SCU User's Manual and SCU Final Specs ST-210 (DMA update bits, timer start factors, A-bus DMA
+// reads, DSP DMA word count).  Run with a case name; without one, every case runs.
+#include "saturn.h"
+#include "../src/mach/saturn_layout.h"
+#include "saturn_devices.h"
+#include "saturn_scudsp.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define SCU 0x25fe0000u
+static int fail;
+
+static void check(uint32_t got, uint32_t want, const char *what)
+{
+    if (got != want) { printf("FAIL: %s: %08x, expected %08x\n", what, got, want); fail = 1; }
+}
+
+static void p32(Saturn *s, uint32_t a, uint32_t v) { for (unsigned i = 0; i < 4; i++) saturn_poke(s, a + i, (uint8_t)(v >> (24 - 8 * i))); }
+static uint32_t g32(Saturn *s, uint32_t a)
+{
+    uint32_t v = 0;
+    for (unsigned i = 0; i < 4; i++) v = v << 8 | saturn_peek(s, a + i);
+    return v;
+}
+static uint32_t g16(Saturn *s, uint32_t a) { return (uint32_t)saturn_peek(s, a) << 8 | saturn_peek(s, a + 1); }
+
+static void code(Saturn *s, uint32_t at, const uint16_t *op, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        saturn_poke(s, at + 2 * i, (uint8_t)(op[i] >> 8));
+        saturn_poke(s, at + 2 * i + 1, (uint8_t)op[i]);
+    }
+}
+
+// SH7604 manual 4.3.2: the saved PC is the address of the instruction that follows the last one executed.
+static void address_error(Saturn *s)
+{
+    static const uint16_t straight[] = { 0x6212 /* mov.l @r1,r2 */, 0x0009, 0x0009 };
+    static const uint16_t handler[] = { 0x0009, 0x0009 };
+    for (int delay = 0; delay < 2; delay++) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        static const uint16_t slot[] = { 0xa006 /* bra 0x06004010 */, 0x6212, 0x0009 };
+        code(s, 0x06004000u, delay ? slot : straight, 3);
+        code(s, 0x06004010u, handler, 2);
+        code(s, 0x06004100u, handler, 2);
+        p32(s, 0x06000024u, 0x06004100u);                  // vector 9
+        DP_SAT_CPU_M(&s->state).vbr = 0x06000000u;
+        DP_SAT_CPU_M(&s->state).r[1] = 0x06010001u;
+        for (int i = 0; i < 3 && (DP_SAT_CPU_M(&s->state).pc & ~0xfu) != 0x06004100u; i++) saturn_step(s);
+        check(g32(s, 0x06008000u - 8), delay ? 0x06004010u : 0x06004002u,
+              delay ? "address error in a delay slot saves the branch target" : "address error saves the next instruction");
+    }
+}
+
+// SH7604 manual 11.2.3: an input capture copies FRC into ICR (H'FFFFFE18) and sets ICF.
+static void input_capture(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_poke(s, 0xfffffe12u, 0x12); saturn_poke(s, 0xfffffe13u, 0x34);
+    saturn_ici(s, 0);
+    check(g16(s, 0xfffffe18u), 0x1234, "master ICR holds the captured FRC");
+    check(saturn_peek(s, 0xfffffe11u) & 0x80u, 0x80, "master ICF");
+    s->state.sh2[1].onchip[0x12] = 0xab; s->state.sh2[1].onchip[0x13] = 0xcd;
+    saturn_ici(s, 1);
+    check((uint32_t)s->state.sh2[1].onchip[0x18] << 8 | s->state.sh2[1].onchip[0x19], 0xabcd, "slave ICR holds the captured FRC");
+}
+
+static void dma_setup(Saturn *s, uint32_t src, uint32_t dst, uint32_t count, uint32_t add, uint32_t mode)
+{
+    p32(s, SCU + 0x00, src);
+    p32(s, SCU + 0x04, dst);
+    p32(s, SCU + 0x08, count);
+    p32(s, SCU + 0x0c, add);
+    p32(s, SCU + 0x14, mode);
+}
+static void dma_enable(Saturn *s, uint32_t value)
+{
+    p32(s, SCU + 0x10, value);
+    saturn_mmio_write(s, SCU + 0x10, 4, 0, value);
+}
+
+// SCU manual 2.1 (figure 2.7) and 3.2: DxRUP / DxWUP keep the address reached for the next start.
+static void dma_update(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    p32(s, 0x06007000u, 0x11111111u); p32(s, 0x06007004u, 0x22222222u);
+    dma_setup(s, 0x06007000u, 0x06006000u, 4, 0x102, 0x00010107u);   // RUP, WUP, start by write
+    dma_enable(s, 0x101);
+    check(g32(s, SCU + 0x00), 0x06007004u, "D0R after a transfer with RUP");
+    check(g32(s, SCU + 0x04), 0x06006004u, "D0W after a transfer with WUP");
+    dma_enable(s, 0x101);
+    check(g32(s, 0x06006004u), 0x22222222u, "second start continues both areas");
+
+    dma_setup(s, 0x06007000u, 0x06006000u, 4, 0x102, 7);             // save mode
+    dma_enable(s, 0x101);
+    check(g32(s, SCU + 0x00), 0x06007000u, "D0R kept without RUP");
+    check(g32(s, SCU + 0x04), 0x06006000u, "D0W kept without WUP");
+
+    // Indirect: the table pointer (DxW) moves past the last entry when DxWUP is set (table layout: ST-210 No. 25).
+    p32(s, 0x06005000u, 4); p32(s, 0x06005004u, 0x06006100u); p32(s, 0x06005008u, 0x06007000u | 0x80000000u);
+    dma_setup(s, 0, 0x06005000u, 0, 0x102, (1u << 24) | 0x100u | 7u);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x06006100u), 0x11111111u, "indirect transfer");
+    check(g32(s, SCU + 0x04), 0x0600500cu, "D0W after an indirect transfer with WUP");
+}
+
+// ST-210 No. 21: start factors 011 (timer 0) and 100 (timer 1).
+static void dma_timer_factor(Saturn *s)
+{
+    for (unsigned factor = 3; factor <= 4; factor++) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        p32(s, 0x06007000u, 0xcafe0000u + factor);
+        p32(s, SCU + 0x90, 5);                                       // T0C
+        p32(s, SCU + 0x98, 1);                                       // T1MD: timers on, every line
+        dma_setup(s, 0x06007000u, 0x06006000u, 4, 0x102, factor);
+        p32(s, SCU + 0x10, 0x100);                                   // D0EN only: the factor starts it
+        saturn_devices_tick(s, 10 * saturn_line_cycles(s));
+        check(g32(s, 0x06006000u), 0xcafe0000u + factor, factor == 3 ? "DMA on timer 0" : "DMA on timer 1");
+    }
+}
+
+// ST-210 No. 1 and ST-TECH-47 7: SCU DMA reads the extension RAM cartridge (A-bus) but never writes the A-bus.
+static void dma_abus(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->cart_ram_enabled = 1;
+    p32(s, 0x02400000u, 0x5a5a1234u);                              // peek/poke take physical addresses
+    dma_setup(s, 0x22400000u, 0x06006000u, 4, 0x102, 7);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x06006000u), 0x5a5a1234u, "DMA from the RAM cartridge");
+    check(s->state.dma_unsupported, 0, "cartridge read accepted");
+    p32(s, 0x06007000u, 0x01020304u);
+    dma_setup(s, 0x06007000u, 0x22400000u, 4, 0x102, 7);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x02400000u), 0x5a5a1234u, "the cartridge is not written by SCU DMA");
+}
+
+// SCU DSP DMA: the 8-bit word counter counts 0 as 256 words.
+static void dsp_dma_zero(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->state.scu_dsp.rao = 0x06007000u >> 2;
+    saturn_scudsp_write(s, 0x05fe0084u, 4, 0xc0010000u);             // DMA D0,MC0,#0
+    saturn_scudsp_write(s, 0x05fe0084u, 4, 0xf0000000u);             // END
+    saturn_scudsp_write(s, 0x05fe0080u, 4, (1u << 16) | (1u << 15));
+    alarm(10);                                                       // a counter taken as 2^32 never ends
+    saturn_scudsp_tick(s, 8);
+    alarm(0);
+    check(s->state.scu_dsp.rao, (0x06007000u >> 2) + 256, "256 words read");
+}
+
+int main(int argc, char **argv)
+{
+    static const struct { const char *name; void (*run)(Saturn *); } cases[] = {
+        { "address-error", address_error }, { "input-capture", input_capture }, { "dma-update", dma_update },
+        { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
+    };
+    Saturn *s = calloc(1, sizeof *s);
+    if (!s) return 1;
+    setvbuf(stdout, NULL, _IONBF, 0);
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++)
+        if (argc < 2 || !strcmp(argv[1], cases[i].name)) cases[i].run(s);
+    free(s);
+    puts(fail ? "saturn fidelity: FAIL" : "saturn fidelity: ok");
+    return fail;
+}

@@ -73,11 +73,12 @@ int main(void)
         fputs("native misaligned access diverged\n", stderr);
         return EXIT_FAILURE;
     }
-    // the address error is taken at the instruction boundary: SR and the faulting PC are stacked, PC comes from VBR + $24
+    // the address error is taken at the instruction boundary: SR and the PC of the next instruction are stacked (SH7604
+    // manual 4.3.2), PC comes from VBR + $24
     const uint32_t sp = DP_SAT_CPU_M(&native.state).r[15];
     if (!compare_step(&native, &interp, 1) || DP_SAT_CPU_M(&native.state).addr_err_pending ||
         DP_SAT_CPU_M(&native.state).r[15] != sp - 8 || DP_SAT_CPU_M(&native.state).pc != 0 ||   // the vector read at VBR + $24 (empty ROM)
-        saturn_peek(&native, sp - 8) != 0x06 || saturn_peek(&native, sp - 5) != 0x08) {
+        saturn_peek(&native, sp - 8) != 0x06 || saturn_peek(&native, sp - 5) != 0x0a) {
         fputs("the address error exception diverged\n", stderr);
         return EXIT_FAILURE;
     }
