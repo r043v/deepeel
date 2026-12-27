@@ -152,11 +152,57 @@ static void dsp_dma_zero(Saturn *s)
     check(s->state.scu_dsp.rao, (0x06007000u >> 2) + 256, "256 words read");
 }
 
+/* ST-077 4.4: SCSP internal DMA ($100412 DMEA, $100414 DMEA/DRGA, $100416 DGATE/DDIR/DEXE/DTLG), end of transfer in
+ * bit 4 of SCIPD/MCIPD; SCIPD and MCIPD accept bit 5 alone; SCIRE clears.  The SH-2 writes go through MOV.W. */
+static void sh2_store_word(Saturn *s, uint32_t a, uint16_t v)
+{
+    static const uint16_t op[] = { 0x2101 /* mov.w r0,@r1 */, 0x0009 };
+    code(s, 0x06004000u, op, 2);
+    DP_SAT_CPU_M(&s->state).pc = 0x06004000u;
+    DP_SAT_CPU_M(&s->state).r[0] = v;
+    DP_SAT_CPU_M(&s->state).r[1] = a;
+    saturn_step(s);
+}
+
+static void scsp_dma(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    for (unsigned i = 0; i < 8; i++) s->state.sound[0x10000u + i] = (uint8_t)(0xa0u + i);
+    sh2_store_word(s, 0x25b00412u, 0x0000u);                        // DMEA[15:1]
+    sh2_store_word(s, 0x25b00414u, 0x1700u);                        // DMEA[19:16] = 1, DRGA = $700
+    sh2_store_word(s, 0x25b00416u, 0x1008u);                        // DEXE, 4 words, memory to registers
+    check(g16(s, 0x25b00700u), 0xa0a1u, "SCSP DMA copies sound RAM to the registers");
+    check(g16(s, 0x25b00706u), 0xa6a7u, "SCSP DMA transfers DTLG words");
+    check(g16(s, 0x25b00416u), 0x0008u, "DEXE clears itself");
+    check(g16(s, 0x25b00420u) & 0x10u, 0x10u, "end of transfer raises SCIPD bit 4");
+    check(g16(s, 0x25b0042cu) & 0x10u, 0x10u, "end of transfer raises MCIPD bit 4");
+    sh2_store_word(s, 0x25b00412u, 0x0100u);
+    sh2_store_word(s, 0x25b00416u, 0x3008u);                        // DDIR: registers to memory
+    check((uint32_t)s->state.sound[0x10100u] << 8 | s->state.sound[0x10101u], 0xa0a1u, "SCSP DMA copies registers to memory");
+    sh2_store_word(s, 0x25b00412u, 0x0000u);
+    sh2_store_word(s, 0x25b00416u, 0x7008u);                        // DGATE with DDIR: zero the memory
+    check((uint32_t)s->state.sound[0x10000u] << 8 | s->state.sound[0x10001u], 0u, "DGATE clears");
+}
+
+static void scsp_interrupt_bits(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->state.scsp[0x420] = 0x00; s->state.scsp[0x421] = 0x40;       // a pending timer A
+    s->state.scsp[0x42c] = 0x00; s->state.scsp[0x42d] = 0x40;
+    sh2_store_word(s, 0x25b00420u, 0xffffu);
+    check(g16(s, 0x25b00420u), 0x0060u, "SCIPD: a write sets bit 5 alone");
+    sh2_store_word(s, 0x25b0042cu, 0x0000u);
+    check(g16(s, 0x25b0042cu), 0x0040u, "MCIPD: a write of 0 clears nothing");
+    sh2_store_word(s, 0x25b00422u, 0x0040u);
+    check(g16(s, 0x25b00420u), 0x0020u, "SCIRE clears the pending bit");
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(Saturn *); } cases[] = {
         { "address-error", address_error }, { "input-capture", input_capture }, { "dma-update", dma_update },
         { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
+        { "scsp-dma", scsp_dma }, { "scsp-interrupt-bits", scsp_interrupt_bits },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
