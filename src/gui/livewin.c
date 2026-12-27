@@ -1,5 +1,6 @@
 #include "livewin.h"
 #include "../explore/camp_trace.h"
+#include "logpanel.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,6 +106,23 @@ static int play_event(const SDL_Event *e) {
         pbtn = 1 + (x - (tw - 3 * DP_PLAYWIN_BTN_W)) / DP_PLAYWIN_BTN_W;
     else if (y < top) pclick = x < DP_PLAYWIN_ARROW_W ? -1 : x >= tw - DP_PLAYWIN_ARROW_W ? 1 : 0;
     return 1;
+}
+// The log panel's keys: F8 shows or hides it; while shown, the wheel scrolls, and so do the arrows, PageUp/Down,
+// Home and End when no player owns the keyboard.
+static int log_event(const SDL_Event *e) {
+    if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F8) { if (!e->key.repeat) dp_log_toggle(); return 1; }
+    if (!dp_log_visible()) return 0;
+    if (e->type == SDL_MOUSEWHEEL) { if (e->wheel.y) dp_log_scroll(e->wheel.y > 0 ? 3 : -3); return 1; }
+    if (pshown || e->type != SDL_KEYDOWN) return 0;
+    switch (e->key.keysym.sym) {
+    case SDLK_UP: dp_log_scroll(1); return 1;
+    case SDLK_DOWN: dp_log_scroll(-1); return 1;
+    case SDLK_PAGEUP: dp_log_scroll(10); return 1;
+    case SDLK_PAGEDOWN: dp_log_scroll(-10); return 1;
+    case SDLK_HOME: dp_log_scroll(DP_LOG_CAPACITY); return 1;
+    case SDLK_END: dp_log_follow(); return 1;
+    default: return 0;
+    }
 }
 int dp_playwin_show(const DpCanvas *c, const char *title) {
     pshown = 1;
@@ -249,6 +267,7 @@ DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) {
     return c;
 }
 DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
+    dp_log_overlay((DpCanvas *)c);   // drawn last, on the frame the caller has just built
     const char *dump = getenv("DEEPEEL_LIVE_DUMP"); static time_t dumped; if (c->px && dump && *dump && time(NULL) != dumped) { dumped = time(NULL); char tmp[4096]; snprintf(tmp, sizeof tmp, "%s.tmp", dump); if (dp_canvas_save_png(c, tmp)) rename(tmp, dump); }   /* whole file or the previous one */   // control output: what the window shows, once a second
     if (!prepare(c, title)) return DP_LIVEWIN_UNAVAILABLE;
     if (title && strcmp(title, SDL_GetWindowTitle(win))) SDL_SetWindowTitle(win, title);
@@ -263,6 +282,7 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
         }
         const int act = dp_sdl_action(&e);
         if (act == DP_SDL_HANDLED) continue;
+        if (log_event(&e)) continue;
         if (pshown && play_event(&e)) { if (!pshown) break; continue; }
         if (e.type == SDL_KEYDOWN) {   // the grid without a mouse: arrows or Tab choose a tile, Return opens it
             const SDL_Keycode k = e.key.keysym.sym;

@@ -1136,6 +1136,10 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME live_buffer COMMAND test_live_buffer)
 endif()
 
+add_executable(test_logpanel test_logpanel.c)
+target_link_libraries(test_logpanel PRIVATE deepeel_core m)
+add_test(NAME logpanel COMMAND test_logpanel)
+
 add_test(NAME core_index_domain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/index_domain.py
     $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb)
 
