@@ -3139,3 +3139,9 @@ partout ; le **plancher** est le signal utile (verrous harnais de test).
 
 À refaire à chaque vague : tableau régénéré par sweep, planchers analysés
 un à un (cause harnais vs cause moteur).
+
+## 0.618.0 — Cortex-M0+ : la table des vecteurs est semée
+
+`deepeel meta explore` et `pokitto explore` explorent maintenant les gestionnaires de la table des vecteurs (entrées
+1 à 47), même quand aucune exécution ne prend l'interruption. Essai dans `tests/vectrex_m0plus.py`. L'état de
+l'analyse statique par plateforme est dans [CONVENTIONS-PLATEFORMES.fr.md](CONVENTIONS-PLATEFORMES.fr.md).

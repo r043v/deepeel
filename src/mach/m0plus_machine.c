@@ -442,6 +442,23 @@ static int64_t m0_rom_index(DpMachine *m, uint32_t addr) {
     return off < w->fw_size ? (int64_t)off : -1;
 }
 
+// The handlers of the vector table at the start of the image (entries 1..47, Thumb bit set): code an interrupt that no
+// run took never reaches otherwise.
+static unsigned m0_vector_seeds(DpMachine *m, uint32_t *out, unsigned max) {
+    const uint32_t base = wrap_of(m)->pokitto ? 0u : 0x4000u;
+    unsigned n = 0;
+    for (uint32_t v = 1; v < 48 && n < max; v++) {
+        uint32_t to = 0;
+        for (unsigned k = 0; k < 4; k++) to |= (uint32_t)m->fetch(m, base + v * 4 + k) << (8 * k);
+        if (!(to & 1u) || m0_rom_index(m, to & ~1u) < 0) continue;
+        to &= ~1u;
+        unsigned dup = 0;
+        for (unsigned j = 0; j < n; j++) dup |= out[j] == to;
+        if (!dup) out[n++] = to;
+    }
+    return n;
+}
+
 static int m0_run(DpMachine *m) {
     M0Wrap *w = wrap_of(m);
     M0Machine *mm = mmachine(m);
@@ -767,6 +784,7 @@ DpMachine *dp_machine_m0plus(int pokitto, const uint8_t *firmware, size_t size) 
     m->work_ram_base = mm->ram_base;
     m->work_ram_len = sizeof mm->ram;
     m->rom_index = m0_rom_index;
+    m->vector_seeds = m0_vector_seeds;
     m->fetch = m0_fetch;
     m->fetch_n = m0_fetch_n;
     m->run = m0_run;

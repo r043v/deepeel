@@ -50,3 +50,16 @@ mrows = [l.split() for l in mlines if l and not l.startswith("#")]
 assert any(r[2] == "21" for r in mrows), mrows[:5]
 assert any(int(r[0], 16) * 0x4000 + (int(r[1], 16) & 0x3FFF) == 8 for r in mrows)
 print("vectrex/m0plus coverage ok")
+
+# a handler no run takes (vector 40, an interrupt that never fires) is still explored from the vector table
+ws = [0x20008000, 0x4101] + [0] * 46
+ws[40] = 0x4111
+fwv = struct.pack("<48I", *ws) + bytes(64)
+fwv += bytes(0x100 - len(fwv)) + struct.pack("<8H", 0xe7fe, 0, 0, 0, 0, 0, 0, 0)          # 0x4100: B .
+fwv += struct.pack("<2H", 0x2001, 0x4770)                                                  # 0x4110: MOVS r0, #1 ; BX lr
+vbin, vcov2 = root / "vectors.bin", root / "vectors.cov"
+vbin.write_bytes(fwv)
+run(cli, "m0plus", "explore", vbin, "--board", "meta", "--cov", vcov2, "--max-total", "200000")
+starts = {int(w[1], 16) + int(w[0], 16) * 0x4000 for w in (l.split() for l in vcov2.read_text().splitlines()[1:])
+          if int(w[2], 16) & 32}
+assert {0x100, 0x110, 0x112} <= starts, sorted(map(hex, starts))

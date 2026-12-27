@@ -37,7 +37,7 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | PC Engine | lue directement (jetons `@adresse` et `~MPR`, boucle complète sur fixture), têtes `kStart` seules ; traducteur 6502/HuC6280 commun | retours de sous-programme, liens entre régions |
 | Mega Drive | lue directement, têtes `kStart` seules ; plus de vecteurs d'exception ni de marche 68000 dans m0recomp | instructions Z80 en RAM, encore dans le profil propre |
 | SNES | lue directement (jetons `@adresse` et `~contexte`, boucle complète sur fixture), têtes `kStart` seules ; 65C816 séparé du 6502 (justification ci-dessous) | retours de sous-programme, liens entre régions |
-| Saturn | profils SH-2 lus au format commun v1 ; aucune exploration statique de disque dans `m0recomp` (port et son uniquement depuis les lignes du profil) | portage natif et validation sur profils |
+| Saturn | couverture commune v1 des sessions (`coverage.sh2`) et de `deepeel saturn static` (`static.sh2` : code de chaque fichier du disque, pilotes son 68000, programmes du DSP d’effets), lues telles quelles | portage natif et validation sur profils |
 | GBA, GP32 | cartes de code deepeel et émetteur ARMv4T commun ; aucune découverte de code dans `m0recomp` | portage natif ARM |
 | WonderSwan | lecteur commun, têtes `kStart` seules ; plus de départ reset ni d'expansion de flot dans `m0recomp` ; portage `--ws-port` : registres constants natifs, DMA et appels C directs | retour des manques au format commun ; étape 5 sans objet (un seul V30MZ) |
 
@@ -103,6 +103,38 @@ leur fixture et leur méthode d'origine.
 | GP32 (ARMv4T) | 35,29 | non isolé | parcours AOT, 850 VBlank et état identiques au témoin (`docs/platform/gp32/ARMv4T.fr.md`, observation hors fixture synthétique) |
 | GBA (ARMv4T) | 60,29 | 87,60 (témoin) | parcours AOT 300 trames, état, images et son identiques (`docs/platform/gp32/ARMv4T.fr.md`, observation hors fixture synthétique) |
 
+## L’analyse statique par plateforme
+
+Règle : toute l’analyse statique vit dans `deepeel`, `m0recomp` n’en fait aucune. Deux mécanismes communs :
+la **fermeture** du noyau (`core_closure.c`) suit les branches, appels et tables de sauts depuis les transferts
+*exécutés* ; les **vecteurs semés** lancent une exploration forcée depuis les vecteurs matériels, même jamais pris.
+Relevé de lecture du code (27 décembre 2026) ; « essai » dit ce qui a été vérifié ce jour-là.
+
+| Plateforme (processeur) | Fermeture | Vecteurs semés | Au-delà | Ce qui manque |
+|---|---|---|---|---|
+| Saturn (SH-2) | oui | non | `saturn static` : tous les fichiers du disque (essai : disque synthétique et NiGHTS) | code hors des fichiers ; SCU DSP |
+| Saturn (68000 son, DSP d’effets) | — | vecteurs 1-63 du pilote | `saturn static` (essai : disque synthétique et NiGHTS) | code chargé hors d’un fichier pilote |
+| Game Boy, GBC (SM83) | oui | reset, interruptions | — | — |
+| NES (6502) | oui | reset, NMI, IRQ | — | — |
+| PC Engine HuCard (HuC6280) | oui | reset, interruptions | — | — |
+| PC Engine CD | **non** (coupée) | reset, interruptions | — | fermeture et analyse des fichiers du disque |
+| SNES (65C816) | oui | **non** | — | vecteurs natifs et émulation |
+| Mega Drive (68000) | oui | vecteurs 2-63 | — | analyse du Z80 son chargé en RAM |
+| Neo Geo (68000 ; Z80 son) | oui | 68000 seul | — | vecteurs du Z80 son (RST, IM1, NMI) |
+| Neo Geo Pocket (TLCS-900 ; Z80) | oui | TLCS-900 | — | Z80 son |
+| Master System, Game Gear, SG-1000, MSX (Z80) | oui, plus la fermeture Sega | `--seed-vectors` seulement | entrées `--entry` | vecteurs non semés par défaut |
+| WonderSwan (V30MZ) | oui | oui | — | — |
+| GBA (ARM7TDMI) | oui | oui | — | export des marques statiques dans la carte de code non vérifié |
+| GP32 (ARM920T) | oui | oui | — | idem GBA |
+| Vectrex (6809) | oui | reset seul | — | vecteurs IRQ, FIRQ, SWI, NMI ; en-tête de cartouche |
+| Cortex-M0+ (META, Pokitto) | oui | table des vecteurs 1-47 (0.618.0, essai sur fixture) | — | tables `mov pc` et balayage des pointeurs impairs vers un `push {…, lr}` |
+| DOS (x86) | oui (LE, HLE) | point d’entrée LE | — | MZ/COM réels (fermeture coupée) |
+| PICO-8 (Lua) | sans objet | sans objet | tout le Lua est compilé | — |
+
+Retiré de `m0recomp` le 27 décembre (`77c80d19`, `ee577d27`, `462ecb86`) et sans équivalent complet dans
+`deepeel` à ce jour : les tables de sauts et le balayage de pointeurs du Cortex-M0+, les vecteurs 6809 autres que
+reset. La marche Z80 partait aussi de vecteurs que `deepeel` ne sème pas d’office (colonne de droite).
+
 ## Audit du 27 décembre 2026 : analyse statique, traducteurs et parité
 
 ### Point (6) — aucune analyse statique dans `m0recomp`
@@ -133,8 +165,8 @@ que ces têtes :
 - SNES : le runtime ne signale plus comme manques les instructions déjà couvertes qu'il
   interprète aux frontières d'évènements (`snes_cpu.c`) ;
 - Neo Geo : `read_starts` exige `kStart` sur les profils modernes ;
-- Saturn : `main.cpp` n'explore plus le disque en l'absence de profil ; `saturn_disc.h` et
-  l'exploration statique `saturn_static.h` sont supprimés ; `dp_saturn_write_sh2()` écrit la
+- Saturn : `m0recomp` n’explore pas le disque ; l’analyse statique, d’abord supprimée par erreur, vit dans
+  `deepeel saturn static` (0.618.0, voir plus bas) ; `dp_saturn_write_sh2()` écrit la
   couverture commune v1 (`@PC`, seize octets dans deux jetons `~`) que `saturn_code.h` et
   `saturn_port.h` relisent directement ;
 - GBA, GP32 : seules les cartes de code `# deepeel <gba|gp32> code v1` sont lues par
