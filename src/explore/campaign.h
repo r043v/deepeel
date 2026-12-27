@@ -91,9 +91,10 @@
 #define CAMP_SCOUT_SECS        60       /* one scout run */
 #define CAMP_SCOUT_GRACE       30       /* more than that for its start and its end before it is killed: a loaded machine needs it */
 #define CAMP_SCOUT_FILMS_REBUILD 1024   /* DP_SCOUT_FILMS: bytes of code new to the scouts' build before the next one */
+#define CAMP_SCOUT_FORKS    "4096"      /* branches one scout run forces at most (M0_FORKS; Saturn) */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
 #define CAMP_PRE_RANDOM          2      /* random runs from power-on before the first native build */
-#define CAMP_SCOUT_SHARE        2       /* once built, scouts take up to 1/N of the workers */
+#define CAMP_SCOUT_SPARE        1       /* once built, scouts take every worker but N */
 #define CAMP_SCOUT_DRY          8       /* passes in a row without new code before the native ones end */
 #define CAMP_SCOUT_REBUILD  20000       /* new instructions from the scouts before the game is built again */
 

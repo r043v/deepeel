@@ -13,6 +13,7 @@ int dp_saturn_video_diff(int argc, char **argv);   // src/mach/saturn_video_diff
 #include "core/platforms.h"
 #include "core/shquote.h"
 #include "explore/auto.h"
+#include "explore/campaign.h"
 #include "explore/tasshot.h"
 #include "explore/origin.h"
 #include "platform/saturn/saturn_platform.h"
@@ -181,6 +182,7 @@ static int cmd_scout_run(char **a, int extra) {
         if (rom) setenv("M0_SCOUT_ROM", rom, 1);
         setenv("M0_SCOUT_FD", n, 1);
         if (!film) setenv("M0_TRAIN_STATES", states, 1);
+        setenv("M0_FORKS", CAMP_SCOUT_FORKS, 0);   // the branches whose other side the build lacks, each tried in a fork
         // Give the game time to leave menus between snapshot restores.
         setenv("M0_TRAIN_FRAMES", "1800", 0);
         setenv("M0_SCOUT_SECS", a[5], 1); setenv("M0_TRAIN_SEED", a[6], 1);

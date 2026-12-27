@@ -2374,8 +2374,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             } else {
                 // A slot of its own: the instrumented workers hold theirs for minutes, and a ready scout runs what they
                 // would take hours to reach.
-                // The first one has that slot; the others take free ones, up to a share of the workers.
-                const int scouts_max = cap / CAMP_SCOUT_SHARE > 1 ? (int)(cap / CAMP_SCOUT_SHARE) : 1;
+                // The first one has that slot; the others take every free one but CAMP_SCOUT_SPARE, which stay
+                // interpreted: they see what the game reads.
+                const int scouts_max = (long)cap - CAMP_SCOUT_SPARE > 1 ? (int)(cap - CAMP_SCOUT_SPARE) : 1;
                 while (scout.dry < CAMP_SCOUT_DRY && (!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
                        scout_start(&stk, tk, &scout, exe, rom, base, outdir, NULL, 0)) {
                     running++; run_kind[K_SCOUT]++; if (room > 0) room--;

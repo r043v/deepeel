@@ -628,7 +628,19 @@ et `scout-run`) dès qu'elle le peut, sans attendre que la couverture plafonne :
   départ, sans carte ;
 - reconstruction quand la couverture a grandi d'un quart (et d'au moins 4096 octets), au plus toutes les 120 s, ou
   quand les éclaireurs ont rendu assez d'instructions ; une reconstruction qui échoue laisse jouer le programme précédent ;
-- après 8 passes à la manette sans nouveau code, les passes s'arrêtent jusqu'à la construction suivante.
+- après 8 passes à la manette sans nouveau code, les passes s'arrêtent jusqu'à la construction suivante ;
+- prêt, l'éclaireur prend tous les créneaux de la campagne sauf un (`CAMP_SCOUT_SPARE`), gardé à l'interpréteur qui
+  observe les lectures de données.
+
+**Fourches natives (Saturn, Linux).** À un branchement conditionnel dont un des deux côtés n'est pas compilé,
+l'éclaireur fait `fork()` : l'enfant prend le côté que le parent ne prend pas. `fork()` garde tout en l'état, y compris
+la pile C du code recompilé, ce qu'une sauvegarde/restauration d'état ne peut pas faire au milieu d'une fonction ; il
+ne coûte que les pages écrites. Bornes : une fourche par site et par côté (table partagée), 4096 par passe
+(`M0_FORKS`, 0 les coupe), profondeur 4, 2 trames de plus, 2 s, 1024 instructions nouvelles ; la branche s'arrête aussi
+dès qu'elle sort de la ROM disque (adresses BIOS) ou rencontre un code illégal. Le parent attend : un seul écrivain à
+la fois dans le tube. Ce que la branche rapporte porte le drapeau « forcé » (4). Ce qui manque : les fourches dans le
+code encore interprété (il est compilé à la construction suivante, et fourche alors), les IRQ et les sondes, les
+autres plateformes, Windows.
 
 | Plateforme | Éclaireur à la manette | Film rejoué en natif |
 |---|---|---|
@@ -644,6 +656,19 @@ relisent. L'émulateur du film vient de l'API TASVideos ; sans réponse, la comm
 jeu construit : un octet de boutons par trame (`M0_SCOUT_PADS`, m0boy `m0_movie_pad`), 8 octets sur Saturn (format de
 `saturn_host --pads`). `M0BOY_JOBS` règle le nombre de compilateurs (2 par défaut) ; l'éclaireur se construit sans LTO.
 Avec `DEEPEEL_REF_PIPE`, le jeu GB et le jeu Saturn écrivent le flux `DRP1` de `deepeel desync ingest`.
+
+Mesure Sega Rally (27/12, 60 s depuis le démarrage, un cœur, construction depuis les 181 `partial.cov` d'une campagne,
+instructions SH-2 absentes de cette couverture ; un seul passage) :
+
+| | naturel | forcé |
+|---|---|---|
+| noyau interprété (avec ses fourches) | 19 | 0 |
+| natif sans fourches | 62 | 0 |
+| natif avec fourches (955) | 15 | 6 728 |
+
+Mémoire : 143 Mio résidents par éclaireur, fourches comprises (PSS de tous ses processus : 141 Mio). La construction
+initiale de ce jeu (904 000 instructions portées) prend 12 min 45 s avec deux compilateurs. Les instructions forcées
+ne sont pas validées contre une autre source : une branche peut avoir exécuté des données qui se décodent comme du code.
 
 Limites : le natif ne rapporte que le code qu'il n'a pas compilé. Les lectures de données, les registres et les copies
 ROM→VRAM restent observés par le noyau, qui rejoue donc toujours les films. La synchronisation d'un rejeu natif n'est
