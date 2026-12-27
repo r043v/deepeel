@@ -130,6 +130,8 @@ que ces têtes :
   prologue, des tables de saut et de la marche récursive ;
 - Mega Drive hors PC : suppression de la marche depuis le vecteur reset et des vecteurs
   d'exception ; le profil compact interprète les têtes non prises en charge ;
+- SNES : le runtime ne signale plus comme manques les instructions déjà couvertes qu'il
+  interprète aux frontières d'évènements (`snes_cpu.c`) ;
 - Neo Geo : `read_starts` exige `kStart` sur les profils modernes ;
 - Saturn : `main.cpp` n'explore plus le disque en l'absence de profil ; `saturn_disc.h` et
   l'exploration statique `saturn_static.h` sont supprimés ; `dp_saturn_write_sh2()` écrit la

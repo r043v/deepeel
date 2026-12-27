@@ -255,7 +255,7 @@ SPECS = {
     "msx": dict(system="msx", target="desktop", cli=["z80", "explore", "msx"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:4010"], fixture=lambda p: sega_fixture(p, "msx"), ext=".msx", frames=2, precise=True, played_init=True),
     "nes": dict(system="nes", target="desktop", cli=["nes", "explore"], fixture=nes_fixture, ext=".nes", frames=2, precise=True),
     "md": dict(system="megadrive", target="pc", cli=["md", "explore"], fixture=md_fixture, ext=".md", frames=2),
-    "ws": dict(system="ws", target="desktop", cli=["ws", "explore"], fixture=ws_fixture, ext=".ws", frames=2),
+    "ws": dict(system="ws", target="desktop", cli=["ws", "explore"], fixture=ws_fixture, ext=".ws", frames=2, played_init=True),
     "pce": dict(system="pce", target="desktop", cli=["pce", "explore"], fixture=pce_fixture, ext=".pce", frames=60, precise=True),
     "snes": dict(system="snes", target="desktop", cli=["snes", "explore"], fixture=snes_fixture, ext=".sfc", frames=1, precise=True),
 }
