@@ -2,7 +2,7 @@
 
 Objectif (demande du 26 décembre 2026) : un programme natif comme si l'auteur avait porté ses sources. Synchronisation à la
 trame ou à la ligne, selon le matériel d'origine (timer, IRQ, évènement) ; DMA et autres périphériques gérés nativement.
-Ordre : **Saturn, puis GBA et GP32**. État : **pas commencé** ; le modèle actuel est
+Ordre : **Saturn, puis GBA et GP32**. État (27 décembre 2026) : **commencé sur la Saturn**, derrière `SATURN_NATIVE_SYNC` (voir plus bas) ; le modèle actuel est
 [RECOMPILATION-MODELE-SATURN.fr.md](RECOMPILATION-MODELE-SATURN.fr.md), qui reste disponible comme mode fidèle et oracle.
 
 ## Différences avec le modèle fidèle
@@ -46,3 +46,18 @@ Chaque étape se compare au mode fidèle : images aux mêmes trames de jeu, sauv
 - Les sauts indirects non résolus gardent un aiguilleur.
 - Le code jamais exécuté ni trouvé statiquement reste à découvrir par la couverture.
 - La précision au cycle est abandonnée : un jeu qui compte le temps en boucles d'instructions demande un cas particulier.
+
+## Avancement sur la Saturn (27 décembre 2026)
+
+| Étape | État |
+|---|---|
+| 1. reconnaître les attentes | faite : le traducteur les liste dans `port/port_waits.txt` ; 254 boucles non reconnues sur Burning Rangers |
+| 2. ne plus compter les cycles | faite : le temps avance aux attentes et aux accès périphériques (64 cycles par accès), soupape sur les boucles non reconnues |
+| 3. registres à adresse connue, DMA | DMA seulement : les transferts SCU ne prennent plus de temps machine |
+| 4. une fonction C par fonction du jeu | à faire |
+| 5. second SH-2 sur son fil | à faire |
+
+Observation de l'outil (Burning Rangers, 4000 trames sans envoi d'images) : 18,8 milliards d'instructions hôte contre
+24,2 en mode fidèle, sur un déroulement différent. Le jeu atteint le titre, puis revient au logo, alors que le mode
+fidèle atteint « Data Select » : cause non vérifiée. Le coût de 64 cycles par accès est un réglage empirique sur ce
+seul jeu (à 16, la cinématique ne s'affichait pas). Sauvegardes et son non comparés.
