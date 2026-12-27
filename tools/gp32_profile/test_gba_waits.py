@@ -64,6 +64,13 @@ def main():
             assert any("M0_ARM_PORT_CLOCK" in part.read_text() for part in generated.glob("game.part*.c"))
             result = run(binary, rom, *frames).splitlines()[0]
             assert result == expected, (expected, result)
+            # The no-pixels measurement build keeps machine dates, steps and
+            # sound; only the rendered images are not produced.
+            skipped = run(binary, rom, *frames, "--no-pixels", "1").splitlines()[0]
+            normal_fields = dict(item.split("=", 1) for item in result.split())
+            skipped_fields = dict(item.split("=", 1) for item in skipped.split())
+            for key in ("frames", "steps", "state", "sound"):
+                assert normal_fields[key] == skipped_fields[key], (key, normal_fields, skipped_fields)
 
 
 if __name__ == "__main__":
