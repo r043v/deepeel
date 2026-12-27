@@ -36,7 +36,8 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | SNES | format propre (adresse, contexte M/X/DBR/D) | lecture directe, avec contexte |
 | Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
-| WonderSwan, DOS | aucune | après leur recompilateur |
+| WonderSwan | lecteur commun (testé) | retour des manques au format commun |
+| DOS | aucune | après son recompilateur |
 
 La couverture v1 ne donne que la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM) ; avec un mapper libre (PC Engine, certains Z80), deepeel devra
@@ -55,14 +56,15 @@ lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou dra
 | Mega Drive | 68000 par régions, Z80 son par le traducteur commun | portage |
 | Neo Geo | 68000 par régions, Z80 à part | traducteur Z80 commun |
 | Neo Geo Pocket | une fonction par instruction, Z80 interprété | vraie traduction TLCS-900 |
-| WonderSwan, DOS | copie du décodeur par opcode | traducteur x86 commun |
+| WonderSwan | régions V30MZ, portage commencé (`--ws-port`), 20,3 instructions hôte par pas invité sur la fixture (259 avant ; mesure de son auteur) | portage |
+| DOS | copie du décodeur par opcode | traducteur sur le décodeur x86 partagé avec la WonderSwan |
 | GBA, GP32 | confiées à un autre agent | |
 
 ## Ordre
 
 1. Lecture directe de la couverture partout : peu coûteux, et toute la suite en profite.
 2. Retour des manques dans le même format.
-3. Recompilation des plateformes en retard : Neo Geo Pocket, WonderSwan et DOS, Z80 de la Neo Geo.
+3. Recompilation des plateformes en retard : Neo Geo Pocket, DOS, Z80 de la Neo Geo.
 4. Portage natif.
 
 ## Restes Saturn sortis de l'objectif en cours
