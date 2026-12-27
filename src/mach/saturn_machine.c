@@ -14,6 +14,7 @@
 #include "saturn_vdp.h"
 #ifdef DP_HAS_SATURN_VULKAN
 #include "saturn_vulkan.h"
+#include "pc_frontend.h"
 #endif
 #include "saturn_devices.h"
 #include "saturn_replay.h"
@@ -61,6 +62,9 @@ typedef struct {
 #ifdef DP_HAS_SATURN_VULKAN
     SaturnVulkan *video;
     int video_selected, direct_window;
+#ifdef DP_HAS_SATURN_VULKAN
+    PcFrontend pc;   // the window, when the run shows one
+#endif
 #endif
 #ifdef DP_HAS_GUI
     SDL_GameController *controller;
@@ -1166,7 +1170,11 @@ int dp_saturn_window_start(DpMachine *m, const char *title)
     const char *backend = getenv("DEEPEEL_SATURN_VIDEO");
     s->video_selected = 1;
     if (backend && !strcmp(backend, "software")) return 0;
-    s->video = saturn_vulkan_create_window(title);
+    // the window of every program (m0boy consoles/pc); the Vulkan composition draws into it
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO) && pc_frontend_window(&s->pc, title, 960, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI)) {
+        s->video = saturn_vulkan_create_window(s->pc.window);
+        if (!s->video) pc_frontend_drop_window(&s->pc);
+    }
     if (!s->video) {
         fprintf(stderr, "Saturn video: Vulkan presentation unavailable, using software\n");
         return 0;
@@ -1202,7 +1210,8 @@ int dp_saturn_window_active(DpMachine *m)
 void dp_saturn_window_title(DpMachine *m, const char *title)
 {
 #ifdef DP_HAS_SATURN_VULKAN
-    saturn_vulkan_window_title(((DpSaturn *)m->impl)->video, title);
+    DpSaturn *s = (DpSaturn *)m->impl;
+    if (s->pc.window) SDL_SetWindowTitle(s->pc.window, title);
 #else
     (void)m;
     (void)title;
@@ -1212,7 +1221,12 @@ void dp_saturn_window_title(DpMachine *m, const char *title)
 int dp_saturn_window_closed(DpMachine *m)
 {
 #ifdef DP_HAS_SATURN_VULKAN
-    return saturn_vulkan_window_closed(((DpSaturn *)m->impl)->video);
+    DpSaturn *s = (DpSaturn *)m->impl;
+    if (!s->video) return 0;
+    pc_frontend_poll(&s->pc, 1);
+    const unsigned events = pc_frontend_events(&s->pc);
+    saturn_vulkan_window_state(s->video, s->pc.display, events & PC_WINDOW_RESIZED, events & PC_WINDOW_EXPOSED);
+    return s->pc.quit;
 #else
     (void)m;
     return 0;
@@ -1226,6 +1240,7 @@ static void close_video_after_error(DpSaturn *s)
     sync_vdp1(s);
     saturn_vulkan_close(s->video);
     s->video = NULL;
+    pc_frontend_drop_window(&s->pc);
     s->runtime.draw_vdp1 = NULL;
     s->runtime.access_vdp1 = NULL;
     s->direct_window = 0;
@@ -2135,6 +2150,7 @@ static void close_machine(DpMachine *m)
                 s->framebuffer_nonzero_writes);
 #ifdef DP_HAS_SATURN_VULKAN
     saturn_vulkan_close(s->video);
+    if (s->pc.window) pc_frontend_close(&s->pc);
 #endif
     if (getenv("DEEPEEL_SATURN_NATIVE_STATS"))
         fprintf(stderr, "Saturn native SH-2 words=%" PRIu64 "\n", s->runtime.native_steps);
