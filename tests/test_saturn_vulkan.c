@@ -2,6 +2,7 @@
 #include "saturn_vdp.h"
 #include "saturn_devices.h"
 
+#include <SDL2/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -386,10 +387,18 @@ static int quad_fuzz(SaturnVulkan *v)
     return ok;
 }
 
+// The window mode draws into a window of the program, as the players do.
+static SaturnVulkan *create_in_window(void)
+{
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO)) return NULL;
+    SDL_Window *window = SDL_CreateWindow("Saturn Vulkan parity", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                                          960, 720, SDL_WINDOW_VULKAN);
+    return window ? saturn_vulkan_create_window(window) : NULL;
+}
+
 int main(void)
 {
-    SaturnVulkan *v = getenv("DP_TEST_SATURN_VULKAN_WINDOW")
-        ? saturn_vulkan_create_window("Saturn Vulkan parity") : saturn_vulkan_create();
+    SaturnVulkan *v = getenv("DP_TEST_SATURN_VULKAN_WINDOW") ? create_in_window() : saturn_vulkan_create();
     if (!v) {
         fputs("Saturn Vulkan initialization failed\n", stderr);
         return 77;
