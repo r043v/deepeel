@@ -170,24 +170,21 @@ def bench_gb(args):
     work.mkdir(parents=True, exist_ok=True)
     frames = 20
     K1, K2, loop_len = 128, 256, 9
-    results = {}
-    for mode in ("native", "interp"):
-        vals = {}
-        for K in (K1, K2):
-            rom, starts = gb_bench_rom(K)
-            rp = work / f"gb{K}.gb"
-            rp.write_bytes(rom)
-            cov = cov_from_starts(work / f"gb{K}.cov", "gameboy", starts)
-            exe = build_project(args.m0recomp, "gameboy", "meta", rp,
-                                work / f"p{K}", cov, exe_name="bench_host")
-            cmd = [exe, "--frames", str(frames), "--no-render"]
-            if mode == "interp":
-                cmd.append("--interp")
-            vals[K] = perf_instructions(cmd)
-        guest = (K2 - K1) * loop_len * frames
-        results[mode] = (vals[K2] - vals[K1]) / guest
-    return {"native": results["native"], "interp": results["interp"],
-            "guest_delta": (K2 - K1) * loop_len * frames,
+    vals = {K: {} for K in (K1, K2)}
+    for K in (K1, K2):
+        rom, starts = gb_bench_rom(K)
+        rp = work / f"gb{K}.gb"
+        rp.write_bytes(rom)
+        cov = cov_from_starts(work / f"gb{K}.cov", "gameboy", starts)
+        exe = build_project(args.m0recomp, "gameboy", "meta", rp,
+                            work / f"p{K}", cov, exe_name="bench_host")
+        base = [exe, "--frames", str(frames), "--no-render"]
+        vals[K]["native"] = perf_instructions(base)
+        vals[K]["interp"] = perf_instructions(base + ["--interp"])
+    guest = (K2 - K1) * loop_len * frames
+    return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
+            "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
+            "guest_delta": guest,
             "fixture": "GB synthetic HALT + 9-instruction loop with RAM read/write and CALL/RET K=128/256 20 frames"}
 
 
@@ -298,42 +295,36 @@ def bench_z80(args, system):
     work.mkdir(parents=True, exist_ok=True)
     frames = 20
     K1, K2, loop_len = 125, 250, 9
-    results = {}
+    vals = {K: {} for K in (K1, K2)}
     interpreted = {}
-    guest_delta = None
-    for mode in ("interp", "native"):
-        vals = {}
-        for K in (K1, K2):
-            if system == "msx":
-                src = z80_msx_source(K)
-                full, starts = assemble_z80_source(src, 0x10000, 0x4000, 0x8000)
-                rom = full[0x4000:0x8000]
-            else:
-                src = z80_sega_source(K)
-                rom, starts = sms_assemble(src, 0x8000)
-            rp = work / f"{system}{K}.{ 'msx' if system=='msx' else ('sg' if system=='sg1000' else ('sms' if system=='sms' else 'gg'))}"
-            rp.write_bytes(rom)
-            cov = cov_from_starts(work / f"{system}{K}.cov", system, starts)
-            exe = build_project(args.m0recomp, system, "desktop", rp,
-                                work / f"p{K}", cov)
-            cmd = [exe, "--frames", str(frames)]
-            if system in ("gg", "sms"):
-                cmd.append("--no-render")
-            if mode == "interp":
-                cmd.append("--interp")
-            vals[K] = perf_instructions(cmd)
-            if mode == "interp":
-                out = run(*cmd)
-                m = re.search(r"interpreted=(\d+)", out)
-                if not m:
-                    raise RuntimeError("no interpreted count:\n" + out)
-                interpreted[K] = int(m.group(1))
-        guest = (interpreted[K2] - interpreted[K1]) if mode == "interp" else guest_delta
-        if mode == "interp":
-            guest_delta = guest
-        results[mode] = (vals[K2] - vals[K1]) / guest
-    return {"native": results["native"], "interp": results["interp"],
-            "guest_delta": guest_delta,
+    for K in (K1, K2):
+        if system == "msx":
+            src = z80_msx_source(K)
+            full, starts = assemble_z80_source(src, 0x10000, 0x4000, 0x8000)
+            rom = full[0x4000:0x8000]
+        else:
+            src = z80_sega_source(K)
+            rom, starts = sms_assemble(src, 0x8000)
+        rp = work / f"{system}{K}.{ 'msx' if system=='msx' else ('sg' if system=='sg1000' else ('sms' if system=='sms' else 'gg'))}"
+        rp.write_bytes(rom)
+        cov = cov_from_starts(work / f"{system}{K}.cov", system, starts)
+        exe = build_project(args.m0recomp, system, "desktop", rp,
+                            work / f"p{K}", cov)
+        base = [exe, "--frames", str(frames)]
+        if system in ("gg", "sms"):
+            base.append("--no-render")
+        vals[K]["native"] = perf_instructions(base)
+        cmd_i = base + ["--interp"]
+        vals[K]["interp"] = perf_instructions(cmd_i)
+        out = run(*cmd_i)
+        m = re.search(r"interpreted=(\d+)", out)
+        if not m:
+            raise RuntimeError("no interpreted count:\n" + out)
+        interpreted[K] = int(m.group(1))
+    guest = interpreted[K2] - interpreted[K1]
+    return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
+            "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
+            "guest_delta": guest,
             "fixture": f"{system} synthetic Z80 HALT+compute K={K1}/{K2} 20 frames, 9 instr loop with RAM and CALL/RET"}
 
 
@@ -1126,7 +1117,7 @@ def main():
             continue
         out[name] = r
         print(f"  native={r['native']:.2f} interp={r['interp']:.2f} ({r['fixture']})", flush=True)
-    results_path.write_text(json.dumps(out, indent=2, ensure_ascii=False))
+        results_path.write_text(json.dumps(out, indent=2, ensure_ascii=False))
     print(json.dumps(out, indent=2, ensure_ascii=False))
 
 
