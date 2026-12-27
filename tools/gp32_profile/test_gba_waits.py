@@ -39,6 +39,7 @@ def main():
         frames = ("--frames", "2")
         reference = build("ref", "-DCMAKE_C_FLAGS=")
         expected = run(reference, rom, *frames, "--code", coverage).splitlines()[0]
+        poll_expected = expected
         for name, flags in (("faithful", "-DCMAKE_C_FLAGS="), ("event", "-DCMAKE_C_FLAGS=-DM0_ARM_EVENT_WAIT")):
             binary = build(name, flags, "--coverage", coverage)
             report = (root / name / "aot/game.c").read_text()
@@ -55,6 +56,7 @@ def main():
             0xe59f000c, 0xe3a01901, 0xe1c010b0, 0xe28f0005, 0xe12fff10, 0x04000204,
             0x4a02, 0x23ff, 0x8810, 0x3b01, 0xd1fc, 0xe7fa, 0x04000006))
         expected = run(reference, rom, *frames, "--code", coverage).splitlines()[0]
+        thumb_expected = expected
         for name, flags in (("iterated", "-DM0_ARM_PORT_CLOCK=OFF"), ("clock", "-DM0_ARM_PORT_CLOCK=ON")):
             binary = build(name, flags, "--coverage", coverage)
             commands = (binary.parent / "compile_commands.json").read_text()
@@ -71,6 +73,24 @@ def main():
             skipped_fields = dict(item.split("=", 1) for item in skipped.split())
             for key in ("frames", "steps", "state", "sound"):
                 assert normal_fields[key] == skipped_fields[key], (key, normal_fields, skipped_fields)
+
+        # True-port clock: generated code drops fetch/internal cycle accounting;
+        # time advances through waits and machine accesses. The picture and
+        # sound remain those of the faithful build, while steps/state differ.
+        for name, source, map_path, baseline in (
+            ("arm-port", root / "poll.gba", root / "poll.code", poll_expected),
+            ("thumb-port", rom, coverage, thumb_expected),
+        ):
+            binary = build(name, "-DCMAKE_C_FLAGS=", "--coverage", map_path, "--gba-port")
+            generated = root / name / "aot"
+            parts = "".join(part.read_text() for part in generated.glob("game.part*.c"))
+            for forbidden in ("gba_idle(", "gba_advance(g, cycles)", "g->now +=", "gba_rom_run("):
+                assert forbidden not in parts, (name, forbidden)
+            result = run(binary, source, *frames).splitlines()[0]
+            fields = dict(item.split("=", 1) for item in result.split())
+            reference_fields = dict(item.split("=", 1) for item in baseline.split())
+            for key in ("frames", "images", "sound"):
+                assert fields[key] == reference_fields[key], (name, key, reference_fields, fields)
 
 
 if __name__ == "__main__":

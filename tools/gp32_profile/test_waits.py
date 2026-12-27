@@ -1,5 +1,6 @@
 """Generate SDRAM loops and exercise the GP32 AOT modes."""
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -10,8 +11,8 @@ def main():
     emit, runtime = (Path(arg).resolve() for arg in sys.argv[1:])
     fixture = Path(__file__).with_name("wait_exits.c").resolve()
     with tempfile.TemporaryDirectory() as tmp:
-        def run(*args):
-            subprocess.run(args, cwd=tmp, check=True)
+        def run(*args, **kw):
+            subprocess.run(args, cwd=kw.get("cwd", tmp), check=True)
 
         root = Path(tmp)
         image = bytearray(320)
@@ -67,6 +68,24 @@ def main():
                 assert result == reference
             else:
                 reference = result
+
+        # True-port clock: the generated C carries no cycle debits, invariant
+        # polls return an event wait span, and a loop without events reaches
+        # the safety valve instead of spinning.
+        port = root / "port"
+        port.mkdir()
+        shutil.copy(root / "image.bin", port / "image.bin")
+        shutil.copy(root / "trace.code", port / "trace.code")
+        run(emit, "--port", cwd=port)
+        port_parts = "".join(part.read_text() for part in port.glob("app.part*.c"))
+        assert "ARM_WAIT arm 0c000008 -> 0c000000 stable" in (port / "app.c").read_text()
+        for forbidden in ("*run->budget -=", "*run->budget <", "run->cost > *run->budget",
+                          "M0_ARM_PORT_CLOCK"):
+            assert forbidden not in port_parts, forbidden
+        run("cc", "-std=c11", "-DM0_GP32_PC_TOOLS=0", "-DM0_GP32_AOT", "-DM0_ARM_PORT",
+            "-I", runtime, Path(__file__).with_name("port_exits.c"), *port.glob("app*.c"),
+            runtime / "s3c2400_bus.c", "-o", "port_test")
+        subprocess.check_output(["./port_test"], cwd=tmp, timeout=10)
 
 
 if __name__ == "__main__":
