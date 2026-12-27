@@ -19,6 +19,10 @@ vérification en cours, rien n'y est encore confirmé.**
 | V1-5 | `EDSR` à la mise sous tension : le bit est posé dans l'octet haut (`$0100`) au lieu de `BEF` | `saturn_devices.c:455` | faible | S |
 | V1-6 | Modes rotation 16/8 et HDTV de `TVMR` non dessinés | `saturn_vdp.c:903` | faible (rares) | L |
 
+**V1-1 à V1-5 corrigés le 27/12** (m0boy `61945c2c`, `f1d34490`, `fd7a35ea`, `403790e1`, `1e8b2e41` ;
+`saturn_vdp1_manual_test`, parité CPU/Vulkan). Films de référence non rejoués. Restent à trancher par une mesure :
+temps de la table Gouraud hors mode 4, `BEF` au départ du dessin.
+
 ### Réfutés (l'audit se trompait)
 
 - Effacement « faux en 8 bits par point » : en écrivant des mots de 16 bits par groupes de 8, `v1_erase` couvre bien 16
