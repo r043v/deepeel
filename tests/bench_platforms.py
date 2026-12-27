@@ -798,7 +798,9 @@ def bench_neogeo_68k(args):
     # MOVEA.L #$100000,A0; loop: MOVE.W (A0),D4; ADD.W D4,D0; EOR.W D0,(A0);
     # ADD.W D2,D0; ADDQ.W #1,D2; BRA loop.  The idle cart branches to itself (skipped).
     compute = bytes.fromhex("207c 0010 0000 3810 d044 b150 d042 5242 60f4".replace(" ", ""))
-    idle = bytes.fromhex("60fe")          # BRA self: skipped as a wait loop
+    # DIVU.W #1,D0; BRA: the same frames with some twenty times fewer instructions and no wait to follow (a
+    # skipped wait costs more host instructions than the compiled loop it was subtracted from)
+    idle = bytes.fromhex("80fc000160fa")
     data = {}
     for tag, code in (("compute", compute), ("idle", idle)):
         rp = work / f"ng_{tag}.zip"
@@ -823,7 +825,7 @@ def bench_neogeo_68k(args):
     return {"native": (vals["compute"]["native"] - vals["idle"]["native"]) / guest,
             "interp": (vals["compute"]["interp"] - vals["idle"]["interp"]) / guest,
             "guest_delta": guest,
-            "fixture": "Neo Geo synthetic cart 68000 6-instruction loop minus a skipped BRA self, 5 frames"}
+            "fixture": "Neo Geo synthetic cart 68000 6-instruction loop minus a DIVU loop, 5 frames"}
 
 
 # --------------------------------------------------------------------------

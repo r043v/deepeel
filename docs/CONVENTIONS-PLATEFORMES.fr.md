@@ -53,7 +53,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Master System | `cov_loop_sms` | `sms_port_end_to_end`, `korean150_native_end_to_end` | idem | `bench_sms` : 16,24 |
 | Game Gear | `cov_loop_gg` | `gg_native_end_to_end`, `gg_port_end_to_end` | idem | `bench_gg` : 16,24 |
 | MSX | `cov_loop_msx` | `msx_native_end_to_end`, `msx_port_end_to_end` | idem | `bench_msx` : 17,25 |
-| Neo Geo | `cov_loop_neogeo` | `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | idem | `bench_neogeo68k` : 169,92 (68000) ; `bench_neogeo` : 40,08 (Z80 son) |
+| Neo Geo | `cov_loop_neogeo` | `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | idem | `bench_neogeo68k` : 21,61 (68000) ; `bench_neogeo` : 40,08 (Z80 son) |
 | Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 26,35 |
 | WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 134,22 |
 | Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état ; ni image ni son) | idem | `bench_vectrex` : 18,00 |
@@ -78,8 +78,6 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
   `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
 - Vectrex : les empreintes ne couvrent ni l'image ni le son.
 - Neo Geo : l'hôte n'imprime aucune empreinte ; `cov_loop_neogeo` compare la ligne d'état, l'image et le son.
-- Neo Geo, 68000 : 169,92 instructions hôte par instruction invitée contre 447,69 à l'interpréteur sur cette boucle,
-  alors que le même traducteur donne 30,21 sur Mega Drive. L'écart n'est pas analysé.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
 - PC Engine CD : la recompilation n'est vérifiée par aucun test.
 
