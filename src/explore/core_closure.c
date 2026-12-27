@@ -167,13 +167,13 @@ int code_table_resolve(DpMachine *m, const DpIsa *isa, DpCodeTable *t, const DpR
 }
 
 // Targets of a code table (DpIsa.code_table): `rel` tables hold signed word offsets from the base and end where the first
-// entry's target begins; absolute tables hold 24-bit long pointers and may start one slot early (object ids begin at 1).
+// entry's target begins; absolute tables hold pointers and may start one slot early (object ids begin at 1).
 // An entry must be even, inside the ROM and decode as a legal instruction.  Returns the number of targets written.
 unsigned code_table_targets(DpMachine *m, const DpIsa *isa, const DpCodeTable *t, uint32_t *out, unsigned max) {
     uint32_t first = 0xFFFFFFFFu; unsigned cnt = 0;
     const unsigned w = t->stride;
     const unsigned le = !isa->big_endian;
-    const uint32_t amask = le ? 0xFFFFFFFFu : 0x00FFFFFFu;
+    const uint32_t amask = isa->ptr_width == 3 ? 0x00FFFFFFu : UINT32_MAX;
     const unsigned limit = t->count && t->count < DP_CODE_TABLE_MAX ? t->count : DP_CODE_TABLE_MAX;
     if (t->slots) {   // a run of branch instructions: every slot of the same opcode class is a root
         const unsigned opb = le ? w - 1u : 0u;   // the byte of a slot that holds its opcode
@@ -195,7 +195,7 @@ unsigned code_table_targets(DpMachine *m, const DpIsa *isa, const DpCodeTable *t
         uint32_t tg;
         if (t->rel) tg = (t->base + (uint32_t)(int32_t)t->tdelta + (uint32_t)(int32_t)(int16_t)v) & amask;
         else if (le) tg = (isa->reg_target ? isa->reg_target(NULL, t->base, v) : v) | t->hi;
-        else { if (v >> 24) { if (e == 0) continue; break; } tg = v | (w == 2 ? t->hi : 0); }
+        else { if (v & ~amask) { if (e == 0) continue; break; } tg = v | (w == 2 ? t->hi : 0); }
         int bad = (tg & 1u) || m->rom_index(m, tg) < 0;
         if (!bad) {
             uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, tg + i);

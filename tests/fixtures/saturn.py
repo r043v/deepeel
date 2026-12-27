@@ -12,6 +12,16 @@ def build_saturn(out):
             target.write(data)
 
     base = 0x06004000
+    # R2 = 1, R3 = 2, CMP/HI R3,R2, SHLL2 R2, MOVA table,R0,
+    # MOV.L @(R0,R2),R1, JMP @R1, NOP. The fourth pointer is outside the bound.
+    table = bytearray(0x100)
+    struct.pack_into(">8H", table, 0, 0xe201, 0xe302, 0x3236, 0x4208,
+                     0xc70d, 0x012e, 0x412b, 0x0009)
+    for i, offset in enumerate((0x80, 0xa0, 0xc0, 0xe0)):
+        struct.pack_into(">I", table, 0x40 + 4 * i, base + offset)
+        struct.pack_into(">HH", table, offset, 0xaffe, 0x0009)
+    write("fix_saturn_table.bin", table)
+
     # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
     probe = bytearray(0x80)
     struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,

@@ -25,8 +25,8 @@ static int check_slot(SaturnImage *image, int invert)
 
 static int check_range(const DpCoreResult *r, unsigned offset, unsigned length, unsigned expected)
 {
-    const unsigned sources = expected == DP_CORE_NATURAL ? DP_SRC_FORK_NATURAL :
-                             expected == DP_CORE_FORCED ? DP_SRC_FORK_FORCED : 0;
+    const unsigned sources = ((expected & DP_CORE_NATURAL) ? DP_SRC_FORK_NATURAL : 0) |
+                             ((expected & DP_CORE_FORCED) ? DP_SRC_FORK_FORCED : 0);
     for (unsigned i = offset; i < offset + length; ++i) {
         if ((r->flags[i] & (DP_CORE_NATURAL | DP_CORE_FORCED)) != expected ||
             (r->src_flags[i] & ((1u << DP_SRC_COUNT) - 1)) != sources) {
@@ -69,16 +69,54 @@ static int explore(SaturnImage *image, int allow_indirect)
     return 0;
 }
 
+static int check_table(SaturnImage *image, int disable)
+{
+    DpMachine *m = dp_machine_saturn(image);
+    CHECK(m);
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    cfg.max_total = 1000;
+    cfg.max_path_steps = 32;
+    cfg.no_sessions = 1;
+    cfg.attract_frames = 0;
+    cfg.no_dispatch_forks = disable;
+    DpCoreResult r;
+    CHECK(dp_core_explore(m, image->size, &cfg, &r));
+    // The same table may be walked both at dispatch and during final closure.
+    CHECK(r.closure_jp_tables && r.closure_jp_entries == 3 * r.closure_jp_tables);
+    CHECK(r.dispatch_forks == (disable ? 0u : 3u));
+    unsigned forced = disable ? 0 : DP_CORE_FORCED;
+    CHECK(!check_range(&r, 0x80, 4, forced));
+    CHECK(!check_range(&r, 0xa0, 4, DP_CORE_NATURAL | forced));
+    CHECK(!check_range(&r, 0xc0, 4, forced));
+    CHECK(!check_range(&r, 0xe0, 4, 0));
+    for (unsigned i = 0; i < 4; ++i) {
+        CHECK(r.flags[0x44 + i] & DP_CORE_DATA);
+        CHECK(!(r.flags[0xe0 + i] & DP_CORE_STATIC));
+        if (disable) {
+            CHECK(r.flags[0x80 + i] & DP_CORE_STATIC);
+            CHECK(r.flags[0xc0 + i] & DP_CORE_STATIC);
+        }
+    }
+    dp_core_result_free(&r);
+    m->close(m);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     SaturnImage image;
     char error[256];
-    CHECK(argc == 2 && saturn_image_open(&image, argv[1], BASE, BASE, error, sizeof error));
+    CHECK(argc == 3 && saturn_image_open(&image, argv[1], BASE, BASE, error, sizeof error));
     CHECK(image.size == 0x180);
     CHECK(!check_slot(&image, 0));
     CHECK(!check_slot(&image, 1));
     CHECK(!explore(&image, 0));
     CHECK(!explore(&image, 1));
+    saturn_image_close(&image);
+    CHECK(saturn_image_open(&image, argv[2], BASE, BASE, error, sizeof error));
+    CHECK(!check_table(&image, 1));
+    CHECK(!check_table(&image, 0));
     saturn_image_close(&image);
     return 0;
 }

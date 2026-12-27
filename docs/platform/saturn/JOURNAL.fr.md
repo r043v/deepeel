@@ -1052,3 +1052,21 @@ ctest --test-dir build -R '^saturn_(indirect|tvstat|irq|delay|slave|hblank|scout
 
 10/10 tests réussis, dont neuf tests déjà construits au lot précédent.
 Suite C1, tables indexées.
+
+## 27 décembre 2026 · C1, pointeurs longs SH-2
+
+Départ deepeel `2237c875`, m0boy `db4ae7a3`. Travail local dans un
+worktree dédié, catalogue OpenCode inaccessible au démarrage du serveur.
+Sur la fixture synthétique, avant correction, zéro table et zéro fourche.
+`code_table_targets` lisait à 0x4040 au lieu de 0x06004040 et rejetait
+les pointeurs dont l’octet haut était non nul. Le masque suit désormais
+`ptr_width` (3 pour le 68000, 4 pour le SH-2). Sans sessions, 1 000 pas,
+32 par chemin, trois entrées par parcours, zéro ou trois fourches selon
+`no_dispatch_forks`. Voir [les sources par cible](COUVERTURE.fr.md).
+
+```sh
+cmake --build build --target test_saturn_indirect test_core test_coverage test_m68k_code_table deepeel -j6
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure
+```
+
+13/13 tests ciblés réussis. Suite C1, BRAF.

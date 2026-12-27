@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, JMP indirect après BF/S qualifié. Suite C1, tables indexées.**
+**27 décembre 2026 · C1 en cours, tables de pointeurs longs qualifiées. Suite C1, BRAF.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -196,3 +196,12 @@ Prochaine action C1, qualifier `code_table` de `src/mach/sh2_isa.c`
 sur une table de pointeurs longs lue par MOV.L @(R0,Rm),Rn puis JMP @Rn.
 Comparer la cible exécutée et les entrées découvertes par la fermeture,
 avec et sans fourches de table.
+
+### 27 décembre 2026 · C1, tables de pointeurs longs
+
+Depuis deepeel `2237c875` et m0boy `db4ae7a3`, la fermeture conserve les
+32 bits des adresses SH-2. Trois cibles sur trois, quatrième hors borne
+exclue, avec et sans fourches. Voir [le journal](JOURNAL.fr.md).
+Prochaine action C1, qualifier la branche BRAF de `code_table` avec
+MOV.W indexé et déplacements signés relatifs à PC + 4. Vérifier les
+cibles avant et après la table, puis les graines statiques.

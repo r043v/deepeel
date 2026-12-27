@@ -548,3 +548,21 @@ Ce test vérifie les destinations exécutées. Le rapprochement automatique
 avec les entrées de table par `jt_note` reste limité aux cibles 16 bits
 et aux mots de deux octets en petit-boutiste. Il ne couvre pas ces
 pointeurs SH-2 de 32 bits en grand-boutiste.
+
+### SH-2 · Table MOVA, MOV.L indexé et JMP
+
+`tests/fixtures/saturn.py` produit `fix_saturn_table.bin` à 0x06004000.
+Dans `src/mach/sh2_isa.c`, `switch_bound` lit la borne 2 du CMP/HI et
+`code_table` retrouve la table à 0x06004040 par MOVA. L’index 1 multiplié
+par quatre sélectionne le pointeur à +0x44. Le test `saturn_indirect`
+vérifie les quatre octets de chaque boucle BRA et de son slot.
+
+| Offset | Sans fourches de table | Avec fourches de table |
+|---|---|---|
+| 0x80 et 0xC0 | fermeture statique seule | forcé |
+| 0xA0 | naturel | naturel et forcé |
+| 0xE0 | absent | absent |
+
+Les fourches sont préparées avant que le JMP naturel ait exécuté sa cible.
+Les trois destinations sont donc encore inédites. Les compteurs de fermeture
+comptent les parcours, une même table peut être traitée plusieurs fois.
