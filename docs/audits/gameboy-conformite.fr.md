@@ -2,7 +2,7 @@
 
 Contre-vérification (27/12/2026) des écarts à impact élevé ou moyen de [gameboy.fr.md](gameboy.fr.md), par lecture du
 code et de Pan Docs ; « connaissances » signale ce qui n'est pas vérifié sur un document. Les corrections sont
-épinglées par `m0boy/targets/meta/tests/hw_rules.c` (test `meta_hardware_rules`, vu en échec avant). Les numéros sont
+épinglées par `m0boy/targets/meta/tests/hw_rules.c` (tests `meta_hardware_rules` et `meta_hardware_rules_rom_ram`, vus en échec avant). Les numéros sont
 ceux de la section 10 de l'audit.
 
 Aucun film ni ROM GBC n'était disponible : les écarts de temps ne sont pas corrigés. Le patch deepeel
@@ -20,7 +20,7 @@ dans le runtime m0boy et le patch a été régénéré (les réglages de films y
 | 7 | Fronts DIV/TAC, rechargement de TIMA | modèle fin sous `GBL_TIMER_EDGE` seulement, confirmé | non changé : temporisation |
 | 8 | APU calculé par trame | confirmé, limite assumée en tête de `gbl_apu.c` | à faire (grand chantier) |
 | 9 | Port série : `SB` non décalé, horloge rapide CGB, `SC` bit 1, annulation | confirmé | corrigé |
-| 10 | Mappeurs : MBC0+RAM inaccessible, puces dédiées, masque de banques | `$08/$09` et masque confirmés par lecture | à faire |
+| 10 | Mappeurs : MBC0+RAM inaccessible, puces dédiées, masque de banques | `$08/$09` et masque confirmés par lecture | `$08/$09` corrigé (cas `meta_hardware_rules_rom_ram`) ; masque 72/80/96 banques non fait (codes d'en-tête que Pan Docs tient pour douteux) ; puces dédiées à faire |
 | 11 | MBC1 en natif et en flux | non revérifié : recompilateur pour la partie native | à transmettre |
 | 12 | RTC : 60 trames par seconde, temps hors tension | confirmé par lecture | à faire (hôtes) |
 | 13 | État après boot CGB | `F=$00` au lieu de `$80` confirmé et corrigé ; `DE`/`HL` : Pan Docs est d'accord avec le code ; mode compatibilité DMG absent | `F` corrigé, mode compatibilité à faire |

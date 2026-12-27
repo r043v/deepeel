@@ -1511,3 +1511,4 @@ l'outil, pas des mesures de matériel.
 - m0boy : RAM cartouche des MBC3 à horloge, port série (décalage, horloge rapide CGB, annulation) et `F` après le boot
   CGB ; `m0boy-tas-compat.patch` régénéré, ses correctifs de RAM et de série étant passés dans le runtime.
   Détail : [gameboy-conformite](../../audits/gameboy-conformite.fr.md).
+- m0boy (suite) : RAM cartouche sans mappeur (types `$08/$09`) accessible dès le reset.
