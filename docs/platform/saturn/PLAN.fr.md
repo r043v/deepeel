@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · F0 à F2 revérifiées sur les quatre profils · Prochaine étape C1, qualification de la découverte.**
+**27 décembre 2026 · C1 en cours, branche BF/S qualifiée · Prochaine étape C1, IRQ des deux SH-2.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -155,3 +155,14 @@ les rapports de premiers écarts. Prochaine action C1, fixture SH-2 de
 branche retardée avec les deux cibles, le slot, la source et le statut.
 
 **À chaque avancée**, mettre à jour l’en-tête et ajouter ici la date, les deux révisions de départ, la configuration, les commandes, les résultats et les écarts. Lier le journal spécialisé et indiquer la prochaine action vérifiable. Inclure la mise à jour dans le commit du lot probant, puis faire une pause. Retrouver le commit du dernier bilan avec `git log -1 -- docs/platform/saturn/PLAN.fr.md` depuis la racine.
+
+### 27 décembre 2026 · C1, première fixture SH-2
+
+Départ deepeel `db98dccc`, m0boy `52141f4d`. Image plate à 0x06004000,
+1 000 pas maximum, sans sessions ni attract. `cmake --build build --target test_saturn_delay -j6`
+puis `ctest --test-dir build -R '^saturn_delay$' --output-on-failure` réussis.
+Une fourche, slot commun, cible naturelle +0x10 et forcée +0x06.
+Le saut indirect reste à qualifier séparément, voir le [journal](JOURNAL.fr.md)
+et la [table des sources](COUVERTURE.fr.md).
+Prochaine action C1, déclencher une IRQ sur chaque SH-2 et vérifier
+les entrées de vecteur, les retours et la source `DP_SRC_IRQ` de la variante.

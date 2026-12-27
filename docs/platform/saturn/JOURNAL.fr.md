@@ -976,3 +976,21 @@ douze paires de traces sont identiques entre répétitions. Comparaison
 aux anciens rapports par `diff -u output/sat-f2/cd.txt "$o/cd.txt"` et
 de même pour `nights.txt`. Seul HCNT change dans les premiers écarts
 (voir SYNC). Rapports locaux dans `output/sat-f2/recheck-699d0433/`.
+
+## 27 décembre 2026 · C1, couverture de BF/S
+
+Départ deepeel `db98dccc`, m0boy `52141f4d`. Travail local sans délégation.
+La fixture `fix_saturn.bin` combine BF/S et JMP @R1. Avec
+`build/deepeel saturn explore build/tests/fix_saturn.bin --load 0x06004000 --max-steps 1000 --attract-frames 0`,
+le rapport indique une coupure indirecte forcée. À reprendre au lot des
+sauts indirects. La nouvelle fixture isole BF/S avec deux sorties locales
+et désactive aussi les sessions. Une fourche, les deux sources sur le
+slot et les deux bras attendus, sans modification du noyau.
+
+```sh
+cmake -S . -B build
+cmake --build build --target test_saturn_delay deepeel -j6
+ctest --test-dir build -R '^saturn_(delay|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+Quatre tests réussis. Suite C1, IRQ maître et esclave.

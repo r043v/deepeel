@@ -460,3 +460,22 @@ bloquées, mais tuées 5 s après leur durée sur une machine chargée. La marge
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
   Trois ou sept sessions manette de plus donnent 26 000 à 30 000 octets en 60 s, donc aucun gain net.
 - À plusieurs jobs, deux exécutions ne donnent pas le même total.
+
+## C1 · Branche retardée SH-2 (27 décembre 2026)
+
+Le test `saturn_delay` exerce `dp_core_explore`, l’inversion `alternate`
+et `saturn_step_branch` sur `fix_saturn_delay.bin` à 0x06004000.
+Après CLRT, BF/S prend naturellement la branche. Une seule fourche
+inverse cette décision. Le test vérifie les deux octets de chaque instruction.
+
+| Décalage | Exécution | Sources de `src_flags` |
+|---|---|---|
+| 00–01 | naturelle | `DP_SRC_FORK_NATURAL` |
+| 02–05 (BF/S et slot) | naturelle et forcée | `DP_SRC_FORK_NATURAL` et `DP_SRC_FORK_FORCED` |
+| 06–09 | forcée | `DP_SRC_FORK_FORCED` |
+| 0A–0F | aucune | aucune |
+| 10–13 | naturelle | `DP_SRC_FORK_NATURAL` |
+
+Le marquage statique peut se superposer à ces statuts. Il ne suffit pas
+à valider une exécution. Le test porte sur la couverture du slot, sans
+vérifier la valeur finale de R0.

@@ -31,6 +31,9 @@ def build_saturn(out):
     struct.pack_into(">IIIII", code, 0x130, 0x25f80000, 0x05e00000,
                      0x12345678, 0x06008000, 0x001b0009)
     write("fix_saturn.bin", code)
+    # CLRT; BF/S to offset 0x10; MOV #1,R0 in the shared slot. Both arms end locally.
+    write("fix_saturn_delay.bin", struct.pack(">10H", 0x0008, 0x8f05, 0xe001,
+                                               0xe102, 0x001b, 0, 0, 0, 0xe103, 0x001b))
 
     sector = 2048
     disc = bytearray(24 * sector)
