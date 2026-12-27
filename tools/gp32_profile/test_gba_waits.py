@@ -63,7 +63,8 @@ def main():
             assert ("-DM0_ARM_PORT_CLOCK" in commands) == (name == "clock")
             generated = root / name / "aot"
             assert "ARM_WAIT thumb 080000e0 -> 080000dc iterated" in (generated / "game.c").read_text()
-            assert any("M0_ARM_PORT_CLOCK" in part.read_text() for part in generated.glob("game.part*.c"))
+            parts = "".join(part.read_text() for part in generated.glob("game.part*.c"))
+            assert any("M0_ARM_PORT_CLOCK" in part for part in [parts])
             result = run(binary, rom, *frames).splitlines()[0]
             assert result == expected, (expected, result)
             # The no-pixels measurement build keeps machine dates, steps and
@@ -73,6 +74,27 @@ def main():
             skipped_fields = dict(item.split("=", 1) for item in skipped.split())
             for key in ("frames", "steps", "state", "sound"):
                 assert normal_fields[key] == skipped_fields[key], (key, normal_fields, skipped_fields)
+
+        # Thumb constant propagation: a literal base reaches a fixed IWRAM store
+        # through the direct peripheral path.
+        fixed_rom = root / "fixed.gba"
+        fixed_coverage = root / "fixed.code"
+        fixed = bytearray(header)
+        fixed += struct.pack("<2I", 0xe28f0001, 0xe12fff10)
+        fixed += struct.pack("<4H", 0x4a01, 0x235a, 0x6013, 0xe7fe)
+        fixed += struct.pack("<I", 0x03000000)
+        fixed_rom.write_bytes(fixed)
+        fixed_expected = run(reference, fixed_rom, *frames, "--code", fixed_coverage).splitlines()[0]
+        rom = fixed_rom
+        fixed_binary = build("thumb-fixed", "-DCMAKE_C_FLAGS=", "--coverage", fixed_coverage, "--gba-port")
+        fixed_parts = "".join(part.read_text() for part in (root / "thumb-fixed/aot").glob("game.part*.c"))
+        assert "gba_fixed_access(g, 0x03000000u, 4, A4_WRITE, &value)" in fixed_parts
+        assert "cpu->r[2] == 0x3000000u" in fixed_parts
+        fixed_result = run(fixed_binary, fixed_rom, *frames).splitlines()[0]
+        fixed_fields = dict(item.split("=", 1) for item in fixed_result.split())
+        fixed_reference = dict(item.split("=", 1) for item in fixed_expected.split())
+        for key in ("frames", "images", "sound"):
+            assert fixed_fields[key] == fixed_reference[key], (key, fixed_reference, fixed_fields)
 
         # True-port clock: generated code drops fetch/internal cycle accounting;
         # time advances through waits and machine accesses. The picture and
@@ -88,6 +110,9 @@ def main():
             for forbidden in ("gba_idle(", "gba_advance(g, cycles)", "g->now +=", "gba_rom_run("):
                 assert forbidden not in parts, (name, forbidden)
             assert "gba_port_wait(" in parts and "gba_port_sample(" in parts, name
+            if name == "thumb-port":
+                assert "gba_fixed_access(g, 0x04000204u, 2, A4_WRITE, &value)" in parts
+                assert "cpu->r[0] == 0x4000204u" in parts
             result = run(binary, source, *frames).splitlines()[0]
             fields = dict(item.split("=", 1) for item in result.split())
             reference_fields = dict(item.split("=", 1) for item in baseline.split())

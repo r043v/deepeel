@@ -12,11 +12,31 @@ static unsigned unstable(const S3c2400Bus *bus, uint32_t address, uint32_t *valu
     return 0;
 }
 
+static uint32_t written_address[4], written_value[4], read_address[4];
+static unsigned written_width[4], read_width[4], written_count, read_count;
+
 static bool peripheral_read(void *context, uint32_t address, uint8_t width,
                             bool side_effects, uint32_t *value)
 {
-    (void)context; (void)address; (void)width; (void)side_effects;
+    (void)context;
+    if (read_count < 4) {
+        read_address[read_count] = address;
+        read_width[read_count] = width;
+    }
+    ++read_count;
     *value = 42;
+    return true;
+}
+
+static bool peripheral_write(void *context, uint32_t address, uint8_t width, uint32_t value)
+{
+    (void)context;
+    if (written_count < 4) {
+        written_address[written_count] = address;
+        written_width[written_count] = width;
+        written_value[written_count] = value;
+    }
+    ++written_count;
     return true;
 }
 
@@ -24,10 +44,10 @@ int main(void)
 {
     uint8_t ram[1024] = {0};
     FILE *image = fopen("image.bin", "rb");
-    assert(image && fread(ram, 1, 320, image) == 320 && !fclose(image));
+    assert(image && fread(ram, 1, 0x1b0, image) == 0x1b0 && !fclose(image));
     const unsigned base = S3C2400_SDRAM_BASE;
     S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram,
-                      .mmio = {.read = peripheral_read}};
+                      .mmio = {.read = peripheral_read, .write = peripheral_write}};
 
     /* An invariant poll returns a hardware wait span without debiting the
        cycle budget or moving past the loop head. */
@@ -97,6 +117,53 @@ int main(void)
     assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
     m0_arm_port_run = NULL;
     assert(probe.r[0] == 42 && budget == 84 && run.left == 1);
+
+    /* Constant propagation reaches fixed SDRAM and peripheral word, halfword
+       and byte accesses; the unaligned constant stays on the faithful bus
+       and rotates like arm920t_step. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 13, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x140;
+    written_count = read_count = 0;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[2] == 0x11223344u && gp32_load(ram + 0x200, 4) == 0x11223344u);
+    assert(gp32_load(ram + 0x204, 2) == 0x3344u && ram[0x206] == 0x44u);
+    assert(probe.r[3] == 42 && probe.r[5] == 0x44u);
+    assert(written_count == 1 && read_count == 2);
+    assert(written_address[0] == 0x14000000u && written_width[0] == 4 &&
+           written_value[0] == 42u);
+    assert(read_address[0] == 0x14000000u && read_width[0] == 4);
+    assert(read_address[1] == 0x14000000u && read_width[1] == 4);
+    assert(probe.r[4] == 0x2a000000u && !misses);
+
+    /* Entering the fixed store with another base value fails its guard and
+       takes the generic path at the actual address. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 2, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x148;
+    probe.r[0] = base + 0x204;
+    probe.r[1] = 0xaabbccdd;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(gp32_load(ram + 0x204, 4) == 0xaabbccdd && gp32_load(ram + 0x200, 4) == 0x11223344u);
+    assert(probe.r[2] == 0xaabbccddu);
+
+    /* Thumb constant propagation reaches a fixed SDRAM store. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 5, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x180;
+    probe.cpsr |= 32;
+    gp32_store(ram + 0x300, 0, 4);
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(gp32_load(ram + 0x300, 4) == 0x5a && !misses);
 
     /* A loop with no hardware event reaches the safety valve and asks the
        scheduler for the next event instead of spinning forever. */
