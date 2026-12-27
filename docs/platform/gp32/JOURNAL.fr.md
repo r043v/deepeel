@@ -176,3 +176,35 @@ résultat et la prochaine action sont dans le
   tout le reste revenant au chemin fidèle. Prochaine action : étape 5
   (fonctions C, registres locaux, appels directs) dans le
   [contexte permanent](PLAN.fr.md#contexte-permanent).
+
+
+## Étape 5 — fonctions C, registres locaux et appels directs (27 décembre 2026)
+
+- **m0boy `c7896789`** : en `M0_ARM_PORT`, `functions.h` analyse les cibles de
+  `BL` ARM et de paires `BL` Thumb comme fonctions feuilles acycliques
+  (jusqu'à 256 instructions, sans appel interne, indirect, boucle ni forme non
+  prise en charge) et émet des fonctions C dédiées avec `uint32_t r[16]` et
+  `psr` locaux, matérialisés dans `cpu->r`/`cpu->cpsr` aux retours, sorties
+  d'événement (`gba_wanted`/`interrupted`/`run->wait_span`) et exceptions.
+  ARM et Thumb couvrent ALU, transferts simples, branches directes,
+  `BX LR`/`MOV PC,LR` et `PUSH`/`POP` Thumb. Les appels directs sont gardés
+  par les mots de code (SDRAM GP32 ou RAM/ROM GBA) et l'état (MMU,
+  observateurs, budget) ; une garde en échec ou un code modifié revient à
+  l'aiguilleur résiduel et à son interprétation/variante.
+- **memscan `780982d2`** : `test_waits.py`/`port_exits.c` vérifient les
+  fonctions ARM et Thumb GP32 appelées directement, la garde en échec et le
+  repli sur l'aiguilleur avec exécution du code modifié (`mov r0,#7`, une
+  instruction interprétée) ; `test_gba_waits.py` ajoute les fixtures `func`
+  (BL ARM), `tfunc` (paire BL Thumb) et `guard` (fonction copiée en IWRAM,
+  premier appel direct puis mot modifié, garde en échec, variante exécutée par
+  l'aiguilleur) avec comparaison des IWRAM fidèle/port.
+- **Résultats** : `ctest` ciblé m0boy **20/20**, memscan **10/10**,
+  `test_waits.py` et `test_gba_waits.py` rc=0 ; les dumps IWRAM GBA des trois
+  fixtures sont identiques au fidèle. Rejeu port GP32 j58 601–606 après
+  étape 5 : pixels, EEPROM et `media.tsv` identiques au fidèle, 3 786 944 pas,
+  zéro repli et zéro exception.
+- **Limites** : fonctions feuilles uniquement (pas d'appels internes, indirects,
+  boucles, `LDM/STM`, multiplication, SWI/coprocesseur) ; entrées hors cibles
+  `BL` et retours imprévus restent sur l'aiguilleur. Prochaine action : étape 6
+  (validation élargie et mesures) dans le
+  [contexte permanent](PLAN.fr.md#contexte-permanent).

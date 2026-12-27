@@ -2223,3 +2223,24 @@ avec les preuves détaillées dans le
   seulement en mode port et pour des transferts simples alignés. Prochaine
   action : étape 5 du portage ARM (fonctions C, registres locaux, appels
   directs).
+
+
+<a id="etape-5-port-arm"></a>
+## Étape 5 — fonctions C, registres locaux et appels directs (27 décembre 2026)
+
+- m0boy `c7896789` : en `--gba-port`, les cibles de `BL` ARM et de paires `BL`
+  Thumb deviennent des fonctions C feuilles (`m0_gba_func_arm/thumb_*`) à
+  registres locaux, matérialisés aux retours/événements/exceptions ; les sites
+  d'appel émettent un appel C direct gardé par les mots de code (ROM ou
+  RAM/BIOS GBA) et l'état (T, attention), avec repli sur l'aiguilleur résiduel
+  si le code ou la garde change. Les fonctions non feuilles (appels internes,
+  boucles, indirects, `LDM/STM`, MUL, SWI, coprocesseur) restent à l'aiguilleur.
+- memscan `780982d2` : fixtures GBA `func.gba` (BL ARM), `tfunc.gba` (BL Thumb)
+  et `guard.gba` (fonction IWRAM copiée, rappelée après modification du premier
+  mot : garde rejetée, variante exécutée par l'aiguilleur), comparaison des
+  IWRAM fidèle/port ; `test_waits.py`/`port_exits.c` couvrent ARM/Thumb GP32,
+  garde et repli. Résultats : 20/20 tests m0boy ciblés, 10/10 memscan,
+  `test_gba_waits.py` et `test_waits.py` rc=0. Détail GP32 et limites :
+  [journal GP32](../gp32/JOURNAL.fr.md#étape-5--fonctions-c-registres-locaux-et-appels-directs-27-décembre-2026).
+- Prochaine action : étape 6 du portage ARM (validation élargie, mesures et
+  limites restantes).

@@ -18,12 +18,12 @@ leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas
 révisions, les résultats, les écarts et la prochaine action dans cette
 section, consigner les preuves dans le journal concerné, puis s'arrêter.
 
-### Dépôts et provenance au 27 décembre 2026 (après étape 4)
+### Dépôts et provenance au 27 décembre 2026 (après étape 5)
 
 | Dépôt | Travail local | Référence | État |
 |---|---|---|---|
-| memscan | `master` `55342087` (+ mise à jour de ce plan) | `origin/master` `83103eea` | `origin/master` est ancêtre depuis la fusion `cf1dd374` ; les commits Saturn locaux et les modifications Saturn en cours restent hors périmètre. Arbre suivi propre pour GBA/GP32. |
-| m0boy | `main` `197205c1` | `origin/main` `c4716c7e` | 6 commits d'avance, 0 de retard (`59752549`, `699d0433`, `52141f4d`, `3becc9b7`, `db4ae7a3`, `197205c1`). La base `c4716c7e` inclut `4c71848e` et les corrections GP32 j58–j59 (`c9a23f91`, `5becd840`, `fdc03456`), ainsi que la vidéo GBA amont V1–V5 et `--no-pixels`. |
+| memscan | `master` `780982d2` (+ mise à jour de ce plan) | `origin/master` `83103eea` | `origin/master` est ancêtre depuis la fusion `cf1dd374` ; les commits Saturn locaux et les modifications Saturn en cours restent hors périmètre. Arbre suivi propre pour GBA/GP32. |
+| m0boy | `main` `c7896789` | `origin/main` `c4716c7e` | 7 commits d'avance, 0 de retard (`59752549`, `699d0433`, `52141f4d`, `3becc9b7`, `db4ae7a3`, `197205c1`, `c7896789`). La base `c4716c7e` inclut `4c71848e` et les corrections GP32 j58–j59 (`c9a23f91`, `5becd840`, `fdc03456`), ainsi que la vidéo GBA amont V1–V5 et `--no-pixels`. |
 
 **Étapes A et B livrées** :
 
@@ -80,6 +80,26 @@ section, consigner les preuves dans le journal concerné, puis s'arrêter.
   bus fidèle reprend. `test_waits.py`/`port_exits.c` vérifient ARM et Thumb,
   mots/demi-mots/octets, garde en échec et non aligné ; `test_s3c2400.c`
   vérifie aussi un DMA direct complet avec son IRQ.
+**Étape 5 livrée (27 décembre 2026)** :
+
+- `c7896789` : en mode `M0_ARM_PORT` uniquement, `recompiler/src/cpu/armv4t/
+  functions.h` analyse les cibles directes de `BL` ARM et de paires `BL`
+  Thumb comme fonctions feuilles acycliques et les émet en fonctions C dédiées
+  (`m0_gba_func_arm/thumb_*`, `m0_gp32_func_arm/thumb_*`) avec registres
+  locaux `r[0..15]` et `psr`, matérialisés aux retours, sorties sur événement
+  et exceptions. ARM et Thumb prennent en charge ALU, transferts simples,
+  branches directes, `BX LR`/`MOV PC,LR` et (Thumb) `PUSH`/`POP` ; toute autre
+  forme ou boucle reste sur l'aiguilleur.
+- Les sites d'appel émettent un appel C direct avec garde des mots de code
+  (SDRAM GP32 ou RAM/ROM GBA) et de l'état (MMU, observateurs, budget de pas) ;
+  une garde en échec ou un code modifié retombe sur l'aiguilleur résiduel et
+  son interprétation/variante. Les appels indirects, retours imprévus et
+  fonctions non feuilles gardent l'aiguilleur.
+- `780982d2` : `port_exits.c`/`test_waits.py` vérifient les appels directs ARM
+  et Thumb (paires BL), la garde en échec et le repli sur l'aiguilleur avec
+  exécution du code modifié ; `test_gba_waits.py` ajoute trois fixtures GBA
+  (ARM `BL`, Thumb `BL` pair, fonction IWRAM modifiée dont la garde échoue)
+  avec comparaison des IWRAM fidèle/port.
 - Les artefacts Saturn non suivis à la racine et dans `docs/platform/saturn/`
   restent sans rapport : ne pas les toucher ni les commiter.
 
@@ -215,6 +235,12 @@ et `test_waits.py` / `test_gba_waits.py` passent avec leurs assertions sur le
 C généré. Le mode fidèle par défaut reste inchangé (spécialisation émise
 seulement avec `--gba-port`/`--gp32-port` ou `M0_ARM_PORT`).
 
+Étape 5 : les tests ciblés m0boy restent **20/20**, memscan **10/10**, et
+`test_waits.py` / `test_gba_waits.py` passent avec les assertions sur les
+fonctions C générées, les appels directs, les gardes et les replis. Rejeu port
+GP32 j58 601–606 : pixels, EEPROM et `media.tsv` identiques, 3 786 944 pas,
+zéro repli.
+
 **Errata documentaires** : les sections historiques de ce plan gardent des
 cases `[ ]` pour j53–j56 et la phrase « les films TAS essayés se
 désynchronisent » alors que le journal GBA du 24 décembre documente Minish Cap
@@ -225,29 +251,31 @@ reçu M1/V1–V35 ni GP32 j57–j59. Ne pas s'appuyer sur ces lignes anciennes.
 
 ### Prochaine action vérifiable
 
-**Étapes A, B, 3 et 4 terminées.** Les dépôts sont réconciliés, le mode port
+**Étapes A, B, 3, 4 et 5 terminées.** Les dépôts sont réconciliés, le mode port
 `M0_ARM_PORT` ne compte plus les cycles, les attentes ARM/Thumb et GP32
 (stables, doubles, itérées) sont portées, les accès périphériques GP32 sont
-tarifés à 16 cycles, les validations longues sont mesurées, et les adresses
+tarifés à 16 cycles, les validations longues sont mesurées, les adresses
 constantes propagées mènent aux périphériques directs avec retour au bus fidèle
-pour les cas dynamiques. Limites documentées : synchronisation HBlank/VBlank
-par le prochain événement matériel (pas d'ordonnanceur de ligne dédié), délais
-logiciels non exacts, coalescence d'IRQ de timers différente du fidèle (j59
-diverge à partir de la trame 1810), accès directs limités au mode port et aux
-transferts simples alignés.
+pour les cas dynamiques, et les fonctions feuilles ARM/Thumb sont formées avec
+registres locaux, appels C directs gardés et repli sur l'aiguilleur résiduel.
+Limites documentées : synchronisation HBlank/VBlank par le prochain événement
+matériel (pas d'ordonnanceur de ligne dédié), délais logiciels non exacts,
+coalescence d'IRQ de timers différente du fidèle (j59 diverge à partir de la
+trame 1810), accès directs limités au mode port et aux transferts simples
+alignés, et fonctions formées feuilles et acycliques (sans appels internes,
+indirects, boucles ni formes non supportées, qui restent à l'aiguilleur).
 
-**Prochaine étape — étape 5 du portage ARM** : former des fonctions C depuis
-les entrées, appels et retours prouvés ; garder les registres en variables
-locales et les matérialiser aux sorties ; émettre des appels C directs avec
-gardes du code modifiable ; garder l'aiguilleur pour les destinations inconnues
-et réinjecter les manques. Comparer images, son, sauvegardes, IRQ et replis au
-mode fidèle.
+**Prochaine étape — étape 6 du portage ARM** : valider le portage complet sur
+les parcours disponibles (GP32 Pinball Dreams HLE direct, fixtures GBA ARM/Thumb
+et vidéo), comparer images par trame, son, sauvegardes, IRQ et replis, mesurer le
+coût hôte, et consigner les limites restantes (un seul jeu GP32 disponible,
+fonctions non feuilles encore à l'aiguilleur).
 
-**Étape suivante** : étape 6 (portage complet validé sur deux parcours
-GP32/GBA et d'autres jeux). Le chantier vidéo GBA V1–V35 est clos pour le
-périmètre actuel ; restent en backlog non bloquant le filtre V23 expérimental,
-le mode HD affine, la capture GPU multi-travailleurs et les mesures de coût ARM
-restantes.
+**Étapes suivantes** : étendre la formation de fonctions aux appels internes et
+aux formes non supportées, puis reprendre la validation élargie quand d'autres
+jeux sont disponibles. Le chantier vidéo GBA V1–V35 est clos pour le périmètre
+actuel ; restent en backlog non bloquant le filtre V23 expérimental, le mode HD
+affine, la capture GPU multi-travailleurs et les mesures de coût ARM restantes.
 
 ### Rituel de mise à jour
 
@@ -332,10 +360,12 @@ La compaction en cours d’étape ne change pas le périmètre.
    directement. Vérifier largeur, alignement, miroirs et effets de lecture.
    Traiter les DMA immédiats et différés, leur fin et les IRQ, avec retour
    au bus fidèle pour les cas dynamiques.
-5. [ ] Former des fonctions depuis les entrées, appels et retours prouvés.
+5. [x] Former des fonctions depuis les entrées, appels et retours prouvés.
    Garder les registres en variables locales et les matérialiser aux sorties.
    Émettre des appels C directs avec gardes du code modifiable. Garder
    l’aiguilleur pour les destinations inconnues et réinjecter les manques.
+   Livré pour les fonctions feuilles ARM/Thumb en mode port ; les appels
+   internes, boucles et formes non supportées restent à l’aiguilleur.
 6. [ ] Valider le portage complet sur les deux parcours et d’autres jeux.
    Comparer les images par trame, le son, les sauvegardes, les IRQ, les
    replis et le coût hôte. Reprendre le chantier vidéo GBA séparé ci-dessous.
@@ -373,9 +403,14 @@ qui restent ouverts le sont pour les raisons suivantes :
   non aligné, ROM/sauvegarde, tampon d'écriture, garde en échec) retombe sur le
   bus fidèle. Limite : pas encore de propagation inter-blocs au-delà des
   littéraux/ALU, ni de transferts multiples LDM/STM spécialisés.
-- **Étape 5 (fonctions C, registres locaux)** : aucune formation de fonctions
-  depuis les entrées/appels ni abaissement avec registres locaux n'existe
-  encore dans les émetteurs ARM. C'est le prochain jalon de code.
+- **Étape 5 (fonctions C, registres locaux)** : faite (`c7896789`, tests
+  `780982d2`) en mode `M0_ARM_PORT` pour les fonctions feuilles acycliques
+  ARM/Thumb appelées par `BL`/paire `BL`, avec registres locaux, appels C
+  directs gardés et repli sur l'aiguilleur si le code change ou si la forme
+  n'est pas supportée. Limites : les fonctions avec appels internes,
+  indirects, boucles, `LDM/STM`, multiplication, coprocesseur, SWI ou autre
+  forme non modélisée restent entièrement sur l'aiguilleur ; les appels
+  indirects et les entrées hors cibles de `BL` ne sont pas dirigés.
 - **Étape 6 et autres jeux** : seul `PinballDreams.fxe` est présent dans le
   dossier hors dépôt ; Her Knights ou un second jeu réel ne sont pas
   disponibles ici pour la validation demandée.

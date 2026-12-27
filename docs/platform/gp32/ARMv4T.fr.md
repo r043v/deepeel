@@ -2217,3 +2217,26 @@ linéaire sans spécialisation LDM/STM ni accès directs hors mode port. Preuve
 détaillée dans le
 [journal GP32](JOURNAL.fr.md#étape-4--adresses-constantes-périphériques-directs-et-dma-27-décembre-2026).
 Prochaine action : étape 5 (fonctions C, registres locaux, appels directs).
+
+
+<a id="etape-5-portage"></a>
+## Étape 5 du portage ARM — fonctions C, registres locaux et appels directs (27 décembre 2026)
+
+En mode `M0_ARM_PORT` (`m0boy c7896789`, tests `memscan 780982d2`), les cibles
+de `BL` ARM et de paires `BL` Thumb sont analysées en fonctions feuilles
+acycliques et émises en fonctions C avec registres locaux `r[]`/`psr`,
+matérialisés aux retours, sorties d'événement et exceptions. ARM et Thumb
+couvrent ALU, transferts simples, branches directes, `BX LR`/`MOV PC,LR` et
+`PUSH`/`POP` Thumb. Les appels directs portent une garde des mots de code
+(SDRAM GP32, RAM/ROM GBA) et de l'état (MMU, observateurs, budget) ; une garde
+en échec ou un code modifié retombe sur l'aiguilleur résiduel, qui garde les
+appels indirects, les fonctions non feuilles (appels internes, boucles,
+indirects, `LDM/STM`, MUL, SWI/coprocesseur) et les entrées inconnues.
+
+Validations : 20/20 tests m0boy ciblés, 10/10 tests memscan ciblés,
+`test_waits.py`/`test_gba_waits.py` rc=0 ; fixtures GBA ARM/Thumb et fonction
+IWRAM modifiée avec dumps identiques au fidèle ; GP32 port_exits vérifie la
+garde en échec et le repli interprété du code modifié. Preuve détaillée dans
+le
+[journal GP32](JOURNAL.fr.md#étape-5--fonctions-c-registres-locaux-et-appels-directs-27-décembre-2026).
+Prochaine action : étape 6 (validation élargie et mesures).

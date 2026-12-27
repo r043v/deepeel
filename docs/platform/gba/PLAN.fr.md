@@ -7,7 +7,7 @@
 décrit les dépôts divergents, les travaux V28–V35 non commités, l’état
 vérifié de GP32 j58–j59 dans la référence et les prochaines actions.
 
-**État local vérifié le 27 décembre 2026 (après étape 4).** V28 à V35
+**État local vérifié le 27 décembre 2026 (après étape 5).** V28 à V35
 sont commitées (`a0a457ff`) avec les patches `tools/gba_profile/`, la fixture
 `fix_gba_video.gba` et le test `gba_video_choice` ; le runtime GBA, la capture
 et le backend Vulkan sont dans m0boy (`59752549`, `699d0433`) et `src/mach/gba_video/`
@@ -26,16 +26,21 @@ EWRAM/IWRAM, les registres IO (DMA compris) et palette/VRAM/OAM par
 `gba_fixed_access` avec gardes et repli sur le bus fidèle ; `gba_fixed` et
 `test_gba_waits.py` valident largeurs, alignement, miroirs, effets de lecture,
 DMA HBlank/VBlank et les sorties portées (images et son identiques au fidèle,
-état/pas différents). Limites restantes : capture GPU mono-machine (`--jobs 1`),
-attentes en RAM restant sur le chemin traduit ordinaire, synchronisation
-HBlank/VBlank par le prochain événement matériel (pas d’ordonnanceur de ligne
-dédié), accès directs limités aux transferts simples alignés en mode port.
+état/pas différents). L’étape 5 (`c7896789`, tests `780982d2`) forme les
+fonctions feuilles ARM/Thumb en fonctions C à registres locaux, avec appels C
+directs gardés par les mots de code (RAM/ROM) et repli sur l’aiguilleur
+résiduel ; les fixtures GBA `func`, `tfunc` et `guard` comparent les IWRAM
+fidèle/port et le cas de code modifié. Limites restantes : capture GPU
+mono-machine (`--jobs 1`), attentes en RAM restant sur le chemin traduit
+ordinaire, synchronisation HBlank/VBlank par le prochain événement matériel
+(pas d’ordonnanceur de ligne dédié), accès directs limités aux transferts
+simples alignés en mode port, fonctions formées feuilles et acycliques seulement.
 
 Décision V35 : garder SDL/`soft` par défaut et Vulkan explicite ; filtre V23
 expérimental, cache de tuiles rejeté, listes actives/SIMD sous macro.
-Prochaine action : étape 5 du portage ARM dans le
-[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (fonctions C,
-registres locaux, appels directs et aiguilleur résiduel).
+Prochaine action : étape 6 du portage ARM dans le
+[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (validation élargie,
+mesures et limites restantes).
 
 Sur l’export M1, M0_ARM_PORT_CLOCK ne sélectionne pas le regroupement.
 M0_ARM_EVENT_WAIT modifie le décompte des pas. Voir A4 pour les témoins.
