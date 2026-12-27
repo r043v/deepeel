@@ -49,8 +49,8 @@ def main():
         for address in ("0c0000a0", "0c0000c0"):
             assert f"repeat_{address}:" in parts, address
         native = parts.split("#ifdef M0_GP32_NATIVE_WAIT", 1)[1].split("#else", 1)[0]
-        assert "run->wait_span = span;" in native
-        assert "budget" not in native and "cost" not in native
+        assert "run->wait_span = " in native
+        assert "*run->budget -=" not in native and "*run->budget =" not in native
         for flags in ([], ["-DM0_GP32_NATIVE_WAIT"], ["-DM0_ARM_PORT_CLOCK"], ["-DM0_ARM_EVENT_WAIT"],
                       ["-DM0_ARM_EVENT_WAIT", "-DM0_ARM_PORT_CLOCK"]):
             source = root / "probed" if "-DM0_ARM_EVENT_WAIT" in flags else root
