@@ -1,0 +1,30 @@
+# Audits de fidélité des cœurs, poste par poste
+
+Règle : des audits réguliers sur chaque cœur, tous les résultats conservés ici, puis les corrections faites une à une par un
+agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (code et référence) avant d'être corrigé.
+
+## Déroulement
+
+1. **Audit** (DeepSeek ou agent disponible) : un rapport par cœur, `docs/audits/<console>.fr.md`.
+2. **Contre-vérification** des écarts à impact élevé ou moyen : confirmé, réfuté, incertain, avec la preuve.
+3. **Correction** par un agent dédié : test écrit d'après la référence, vu en échec, puis la correction ; films et
+   empreintes de référence rejoués.
+4. Quand un audit finit, le suivant de la file est lancé. Un cœur corrigé repasse en fin de file.
+
+## File
+
+| Ordre | Cœur | Audit | Contre-vérification | Corrections |
+|---|---|---|---|---|
+| 0 | Saturn | [FIDELITE](../platform/saturn/FIDELITE.fr.md) | [CONFORMITE](../platform/saturn/CONFORMITE.fr.md), en cours | VDP1, VDP2 faits ; SH-2, SCU, SMPC, CD en cours |
+| 1 | Mega Drive | en cours | — | — |
+| 2 | NES | à faire | — | — |
+| 3 | SNES | à faire | — | — |
+| 4 | Game Boy / GBC | à faire | — | — |
+| 5 | PC Engine | à faire | — | — |
+| 6 | Master System, Game Gear, SG-1000, MSX | à faire | — | — |
+| 7 | Neo Geo | à faire | — | — |
+| 8 | Neo Geo Pocket | à faire | — | — |
+| 9 | WonderSwan | à faire | — | — |
+| 10 | Vectrex, Cortex-M0+, DOS | à faire | — | — |
+
+GBA et GP32 sont confiées à un autre agent.
