@@ -2565,8 +2565,8 @@ règle désormais effectivement la taille de cette file avant débordement disqu
   des produits entre passes, inférence de continuité. 108 534 octets naturels,
   75 163 forcés, 30 720 lectures de données observées, le reste inférences
   étiquetées ; apports : fourche 58,3 %, statique+inféré 24,6 %, démo 0,3 %.
-- **`tools/deepeel2m0boy.py`** : le pont vers m0boy (`m0recomp --target pc`
-  sur les systèmes z80) — la couverture deepeel devient le profil du
+- **Pont vers m0boy** (script retiré en 0.615.0 : `m0recomp` lit la couverture
+  directement ; `m0recomp --target pc` sur les systèmes z80) — la couverture deepeel devient le profil du
   générateur (locs `banque<<16|pc`, têtes d'instruction exécutées, graines
   d'entrée par hits). Les bancs Castle/Sonic (SMS) et Ristar (GG) sortent
   100 % → natif ; sur GG l'itération de retour du harnais hôte est
@@ -3139,3 +3139,22 @@ partout ; le **plancher** est le signal utile (verrous harnais de test).
 
 À refaire à chaque vague : tableau régénéré par sweep, planchers analysés
 un à un (cause harnais vs cause moteur).
+
+## 0.618.0 — Cortex-M0+ : la table des vecteurs est semée
+
+`deepeel meta explore` et `pokitto explore` explorent maintenant les gestionnaires de la table des vecteurs (entrées
+1 à 47), même quand aucune exécution ne prend l'interruption. Essai dans `tests/vectrex_m0plus.py`. L'état de
+l'analyse statique par plateforme est dans [CONVENTIONS-PLATEFORMES.fr.md](CONVENTIONS-PLATEFORMES.fr.md).
+
+## 0.619.0 — `desync blink` : clignotements et variations d'écran
+
+- **`desync`** : nouvelle sous-commande `blink` (PPM numérotées ou domaine `image` DSY4, référence comparée par fréquence) qui détecte l'alternance une trame sur deux, les disparitions brèves (`--brief N`, défaut 8) et les fondus/disparitions lentes périodiques, rapporte trames, boîte, part d'écran, durée et fréquence, et écrit une image PPM des zones (`--ppm`) ; essai synthétique `desync/tests/desync_blink.py`, doc dans [DESYNC.fr.md](DESYNC.fr.md).
+
+## 2026-12-27 : Cortex-M0+ Pokitto, garde de code lue dans la flash
+
+- Le C autonome relisait l'opcode de garde de chaque instruction (et ses littéraux) par le bus. Il les lit
+  maintenant dans l'image flash, avec repli sur le bus hors de l'image ; mêmes empreintes finales que
+  `--interp`.
+- `bench_pokitto` : 147,22 instructions hôte par instruction invitée avant, 107,22 après (198,78 pour
+  l'interpréteur). Reste : une instruction par appel, puis horloge et exceptions à chaque instruction ; la
+  traduction par chaînes du META n'est pas branchée sur la carte LPC11U68.

@@ -27,11 +27,18 @@ int main(void)
     const unsigned vcnt = (saturn_peek(s, SATURN_VDP2_REGS + 0x0a) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 0x0b);
     if (vcnt != 3) { printf("FAIL vcnt %u (want 3)\n", vcnt); fail = 1; }
     saturn_reset(s, 0x06004000u, 0x06008000u);
-    saturn_devices_tick(s, 100);                          // early in line 0: visible dots, HBLANK clear
+    saturn_devices_tick(s, 102);                          // dot 25 of line 0: visible dots, HBLANK clear
+    // ST-058 table 2.3: in the 320/352 modes HCT9-HCT1 hold the dot and HCT0 is invalid.
     const unsigned hc0 = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
-    if (hc0 != 25 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hcnt %u / hblank early\n", hc0); fail = 1; }
+    if (hc0 != 50 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hcnt %u / hblank early\n", hc0); fail = 1; }
     saturn_devices_tick(s, 1500);                         // late in the line: HBLANK set
     if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hblank late\n"); fail = 1; }
+    // In the 640/704 modes HCT9-HCT0 hold the high-resolution dot, two per 320-mode dot.
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_poke(s, SATURN_VDP2_REGS + 1, 2);
+    saturn_devices_tick(s, 102);
+    const unsigned hchi = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
+    if (hchi != 51) { printf("FAIL hi-res hcnt %u (want 51)\n", hchi); fail = 1; }
     // VRES controls both blanking edges. Double density still counts fields.
     for (unsigned mode = 0; mode < 3; ++mode) {
         const unsigned lines = mode ? 240 : 224;
@@ -52,16 +59,16 @@ int main(void)
         }
     }
     // HRESO widens the line to 455 dots (1820 cycles) and the visible area to 352 dots: HBLANK starts
-    // later than in 320-dot mode, and HCNT counts the wider line.
+    // later than in 320-dot mode, and HCNT counts the wider line (330 dots read as 660).
     saturn_reset(s, 0x06004000u, 0x06008000u);
     saturn_poke(s, SATURN_VDP2_REGS + 1, 1);
     if (saturn_line_cycles(s) != 1820 || saturn_frame_cycles(s) != 478660) {
         printf("FAIL hres line %u frame %u\n", saturn_line_cycles(s), saturn_frame_cycles(s)); fail = 1;
     }
     saturn_devices_tick(s, 330 * 4);
-    const unsigned hc640 = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
-    if (hc640 != 330 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) {
-        printf("FAIL hres hcnt %u / hblank at 330 dots\n", hc640); fail = 1;
+    const unsigned hc352 = (saturn_peek(s, SATURN_VDP2_REGS + 8) << 8) | saturn_peek(s, SATURN_VDP2_REGS + 9);
+    if (hc352 != 660 || (saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) {
+        printf("FAIL hres hcnt %u / hblank at 330 dots\n", hc352); fail = 1;
     }
     saturn_devices_tick(s, 30 * 4);                       // dot 360: past the 352 visible dots
     if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hres hblank late\n"); fail = 1; }

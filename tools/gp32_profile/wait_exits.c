@@ -7,12 +7,27 @@ static unsigned unstable(const S3c2400Bus *bus, uint32_t address, uint32_t *valu
     return 0;
 }
 
+static uint32_t timed_value;
+static unsigned timed_span;
+static unsigned timed(const S3c2400Bus *bus, uint32_t address, uint32_t *value) {
+    (void)bus; (void)address;
+    *value = timed_value;
+    return timed_span;
+}
+static bool timed_mmio(void *context, uint32_t address, uint8_t width,
+                       bool side_effects, uint32_t *value) {
+    (void)context; (void)address; (void)width; (void)side_effects;
+    *value = timed_value;
+    return true;
+}
+
 int main(void) {
     uint8_t ram[1024] = {0};
     FILE *image = fopen("image.bin", "rb");
-    assert(image && fread(ram, 1, 256, image) == 256 && !fclose(image));
+    assert(image && fread(ram, 1, 320, image) == 320 && !fclose(image));
     const unsigned base = S3C2400_SDRAM_BASE;
-    S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram};
+    S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram,
+                      .mmio = {.read = timed_mmio}};
     /* Compare early exits, non-unit costs and partial laps at both limits. */
     for (unsigned loop = 0; loop < 2; ++loop) {
         for (unsigned count = 1; count <= 8; ++count)
@@ -50,7 +65,7 @@ int main(void) {
 #ifdef M0_GP32_NATIVE_WAIT
         if (!i) {
             assert(!misses && cpu.r[15] == pc && run.pc == pc + 8);
-            assert(run.wait_span == UINT32_MAX && budget == 119 && run.left == 198);
+            assert(run.wait_span == 120 && budget == 119 && run.left == 198);
             run.wait_span = 0;
         } else
 #endif
@@ -80,10 +95,52 @@ int main(void) {
             cpu.r[1] = base + 512;
             ram[512] = 1;
             run.left = 3;
-            budget = 0;
+            budget = 119;
             assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
             assert(!run.wait_span && cpu.r[15] == pc + 12 && cpu.r[0] == 1 && run.left == 1);
             ram[512] = 0;
+            /* A finite stable read skips whole laps (span 5, 3-cycle lap -> 6),
+               and never crosses a device event: with budget 1 the loop stops
+               in the ordinary path at the exact instruction after the event. */
+            const uint32_t port = 0x14000000u;
+            arm920t_reset(&cpu, (Arm920tConfig){.bus = &bus}, false);
+            cpu.r[15] = pc;
+            cpu.r[1] = port;
+            cpu.read_pages[1][((port >> 10) ^ (port >> 20)) & 63] = (Arm920tReadPage){
+                port & ~0x3ffu, 0x14000000u, cpu.control, cpu.domains,
+                cpu.tlb_generation, false, true};
+            timed_value = 0;
+            timed_span = 5;
+            run = (Arm920tAot){.left = 200, .budget = &budget, .cost = 1,
+                               .interpreted = &misses, .stable_read = timed};
+            cpu.cpsr &= ~128u;
+            budget = 119;
+            assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+            assert(run.wait_span == 6 && cpu.r[15] == pc && budget == 119 && run.left == 198);
+            run.wait_span = 0;
+            run.left = 200;
+            budget = 2;
+            assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+            assert(run.wait_span == 3 && cpu.r[15] == pc && budget == 2 && run.left == 198);
+            run.wait_span = 0;
+            run.left = 200;
+            budget = 1;
+            assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+            assert(!run.wait_span && cpu.r[15] == pc + 8 && budget == 0 && run.left == 199);
+            timed_value = 1;
+            cpu.r[15] = pc;
+            cpu.r[1] = port;
+            arm920t_reset(&cpu, (Arm920tConfig){.bus = &bus}, false);
+            cpu.r[15] = pc;
+            cpu.r[1] = port;
+            cpu.read_pages[1][((port >> 10) ^ (port >> 20)) & 63] = (Arm920tReadPage){
+                port & ~0x3ffu, 0x14000000u, cpu.control, cpu.domains,
+                cpu.tlb_generation, false, true};
+            run = (Arm920tAot){.left = 3, .budget = &budget, .cost = 1,
+                               .interpreted = &misses, .stable_read = timed};
+            budget = 119;
+            assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+            assert(!run.wait_span && cpu.r[15] == pc + 12 && cpu.r[0] == 1 && run.left == 1);
         }
 #endif
         if (i > 2) continue;

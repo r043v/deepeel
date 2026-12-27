@@ -233,7 +233,20 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
     if (!r->flags) return;
     FILE *cf = fopen(path, "w");
     if (!cf) return;
-    fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path,16=suspect,32=instruction start) hits\n", id);
+    fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,2=entry,4=speculative,8=data read by a natural path,16=suspect,32=instruction start) hits\n", id);
+    size_t *tok_head = NULL, *tok_next = NULL;
+    if (r->cov_tokens_n && r->rom_size) {
+        tok_head = malloc(r->rom_size * sizeof *tok_head);
+        tok_next = malloc(r->cov_tokens_n * sizeof *tok_next);
+        if (tok_head && tok_next) {
+            for (size_t k = 0; k < r->rom_size; k++) tok_head[k] = SIZE_MAX;
+            for (size_t t = r->cov_tokens_n; t-- > 0; ) {
+                const DpCovToken *tk = &r->cov_tokens[t];
+                if (tk->rom >= r->rom_size) continue;
+                tok_next[t] = tok_head[tk->rom]; tok_head[tk->rom] = t;
+            }
+        } else { free(tok_head); free(tok_next); tok_head = tok_next = NULL; }
+    }
     for (size_t i = 0; i < r->rom_size; i++) {
         uint8_t f = r->flags[i];
         unsigned out = forced_cov_flags(r, i);
@@ -241,17 +254,37 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
         if (!out) {
             // The suspected code classes go out as flag 4 (speculative, never heat): the
             // static closure's marks, the untrusted probable-code walks, the inferred-code
-            // bytes.  A consumer that compiles them acquires the suspect as code — the
-            // speculative-gap disassembly stays out, it is never known at all.
+            // bytes.  A consumer that compiles them acquires the suspect as code.
             if (f & DP_CORE_STATIC) out = 4;
             else if ((r->prov && r->prov[i]) || (r->inferred && r->inferred[i] == DP_MAP_INF_CODE)) out = 20;
+            // Sega/MSX: the speculative gap disassembly's routine-bounded runs too, as
+            // suspects: m0boy looks for no code by itself on these machines.
+            else if (m->cov_windows && r->spec && r->spec[i] == 2) out = 20;
             else continue;
         }
-        if (f & (DP_CORE_START_NATURAL | DP_CORE_START_FORCED)) out |= 32;
+        if ((f & (DP_CORE_START_NATURAL | DP_CORE_START_FORCED)) || (r->starts && r->starts[i])) out |= 32;
         // Hits are recorded on instruction heads; retain one for covered operands
         // and data, for which the kernel does not maintain a visit counter.
         uint32_t hits = r->hits && r->hits[i] ? r->hits[i] : 1;
-        fprintf(cf, "%02x %04x %x %u\n", (unsigned)(i >> 14), cov_bank_offset(m, i), out, hits);
+        // Executed instruction heads carry their CPU address and context tokens:
+        // one line per (address, context) so the two tokens stay paired.
+        if (tok_head && tok_head[i] != SIZE_MAX) {
+            for (size_t t = tok_head[i]; t != SIZE_MAX; t = tok_next[t]) {
+                const DpCovToken *tk = &r->cov_tokens[t];
+                fprintf(cf, "%02x %04x %x %u @%0*x ~%0*llx",
+                        (unsigned)(i >> 14), cov_bank_offset(m, i), out | (tk->entered ? 2u : 0u), hits,
+                        tk->addr > 0xFFFFu ? 6 : 4, tk->addr,
+                        m->cov_ctx_digits ? m->cov_ctx_digits : 1, (unsigned long long)tk->ctx);
+                fputc('\n', cf);
+            }
+            continue;
+        }
+        fprintf(cf, "%02x %04x %x %u", (unsigned)(i >> 14), cov_bank_offset(m, i), out, hits);
+        // optional trailing tokens "@ADDR": the CPU addresses the byte was reached at
+        for (unsigned w = 0; r->win && w < 8; w++)
+            if (r->win[i] >> w & 1) fprintf(cf, " @%04x", w * 0x2000u + (unsigned)(i & 0x1fffu));
+        fputc('\n', cf);
     }
+    free(tok_head); free(tok_next);
     fclose(cf);
 }

@@ -16,6 +16,6 @@ Inventaire des surfaces (11), avec leur contribution :
 | Timers + IRQ (table de vecteurs en RAM `$6FB8`, 18 entrées) | plein m0boy ; VBLANK/TIMER0 conditionnés par INTCTRL (`irq_alt`), vecteurs semés (G1) | Obs. + Sonde |
 | Manette (espace de travail BIOS `$6F82`) | plein ; 9 sondes de valeur, `--pad-full` pour les 256 masques hors défaut | Sonde |
 | BIOS synthétisé (installer les vecteurs, amorce cartouche) | plein ; le PC de reset est l'entrée de l'en-tête (`$20001C`) | Obs. |
-| Flash cartouche (sauvegardes) | ◐ observé/typé, fenêtre `$200000/$800000` ; persistence côté m0boy à finir | Obs. |
-| RTC | ◐ lue statique `DP_IMPL_EVENT` (sonde de valeur à porter, §3.9) | Sonde |
+| Flash cartouche (sauvegardes) | plein m0boy ; fenêtres `$200000/$800000`, commandes `AA`/`55` (effacement secteur 8 Kio, programme `A0`, remise `F0`) ; identifiant/état occupé non modélisés | Obs. |
+| RTC | ◐ lue statique `DP_IMPL_EVENT` (sonde de valeur à porter, §3.9) ; horloge figée au 1er janvier 2026, réglages du film non propagés | Sonde |
 | Port de communication (SIO) | ✗ absent — limite documentée | — |

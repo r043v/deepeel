@@ -256,7 +256,7 @@ Arbitrages retenus (et vérifiés par `tests/test_sh2_timing.c`) :
 ### `deepeel` — désassemblage
 
 État actuel : `dp_isa_sh2()` expose le flux (branchements, tables, appels) et
-`dp_saturn_write_sh2()` écrit le profil de couverture `deepeel-saturn-sh2-v1`,
+`dp_saturn_write_sh2()` écrit la couverture commune v1 (`@PC`, seize octets en deux `~`),
 mais il n'y a pas encore de rendu texte SH-2 (`deepeel saturn dis` /
 `deepeel dasm`). La table d'encodage ci-dessus est la source unique à brancher :
 
@@ -268,7 +268,7 @@ mais il n'y a pas encore de rendu texte SH-2 (`deepeel saturn dis` /
 
 ### `m0recomp` — table native
 
-État actuel : m0recomp lit déjà `deepeel-saturn-sh2-v1` et génère
+État actuel : m0recomp lit déjà la couverture v1 et génère
 `saturn_native_ops.inc` ; chaque mot observé devient
 `SATURN_NATIVE_OP(0xXXXX)`, qui sélectionne la fonction `sequential()` compilée
 pour cet opcode (computed goto ou `switch`). Ce qui manque pour une vraie

@@ -35,3 +35,8 @@ d'IRQ), `exec_outside` 809 630 474 pas, 4 172 494 écritures dans des octets dé
 
 Sonic (MD, `--unbounded`) : le run a été interrompu avant tout rapport (limite externe) ; reprise de spool corrigée en
 0.249.39, aucun chiffre retenu. J13 reste ◐.
+
+## Contre-vérification de l'audit (m0boy)
+
+Les sprites TMS9918 transparents ou hors écran lèvent la coïncidence
+([sms-msx-conformite](../../audits/sms-msx-conformite.fr.md)).

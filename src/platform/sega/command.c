@@ -102,6 +102,7 @@ static void core_clo_finish(void *user, DpCoreResult *r) {
             if (!(k->flags[i] & DP_SEGA_STATIC)) continue;
             r->src_flags[i] |= DP_SRC_CLOSURE;
             if (!(r->flags[i] & (DP_CORE_STATIC | DP_CORE_NATURAL | DP_CORE_FORCED))) { r->flags[i] |= DP_CORE_STATIC; r->closure_bytes++; }
+            if ((k->flags[i] & DP_SEGA_START) && r->starts) r->starts[i] = 1;
         }
         r->closure_roots += k->st.seeds;
     }

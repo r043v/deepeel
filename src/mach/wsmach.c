@@ -119,8 +119,11 @@ int dp_ws_step(DpWs *d) {
 uint32_t dp_ws_pc(DpWs *d) { return ws_address(d->ws.cs, d->ws.ip); }
 
 void dp_ws_set_pc(DpWs *d, uint32_t pc) {
-    d->ws.ip = (uint16_t)pc;
+    // keep the code segment when it reaches the address (near branches, IP-relative tables)
+    const uint32_t base = (uint32_t)d->ws.cs << 4, ip = (pc - base) & 0xFFFFFu;
+    if (ip <= 0xFFFFu) { d->ws.ip = (uint16_t)ip; return; }
     d->ws.cs = (uint16_t)(pc >> 4);
+    d->ws.ip = (uint16_t)(pc & 15);
 }
 
 uint8_t dp_ws_peek(DpWs *d, uint32_t addr) { return ws_peek(&d->ws, addr); }
@@ -235,24 +238,34 @@ void dp_ws_set_int(void *buf, unsigned bit) {
         ((Ws *)buf)->irq_pending |= (uint8_t)(1u << bit);
 }
 
-int dp_ws_invert_condition(DpWs *d, int condition) {
+// the flags that make Jcc condition `condition` (opcode 70+n) take its other outcome; 0: not a flag condition
+int dp_ws_flip_flags(uint16_t *flags, int condition) {
     enum { CF = 1, PF = 4, ZF = 64, SF = 128, OF = 2048 };
-    uint16_t f = d->ws.flags;
-    switch (condition) {
-        case 0: case 1: f ^= OF; break;                    // O <-> NO
-        case 2: case 3: f ^= CF; break;                    // B <-> NB
-        case 4: case 5: f ^= ZF; break;                    // Z <-> NZ
-        case 6: f &= (uint16_t)~(CF | ZF); break;          // BE -> A: neither set
-        case 7: f |= CF; break;                            // A -> BE
-        case 8: case 9: f ^= SF; break;                    // S <-> NS
-        case 10: case 11: f ^= PF; break;                  // P <-> NP
-        case 12: case 13: f ^= SF; break;                  // L <-> NL (SF != OF flips)
-        case 14: f &= (uint16_t)~ZF; f ^= SF; break;       // LE -> G
-        case 15: f |= ZF; break;                           // G -> LE
-        default: return 0;                                 // the CX conditions
+    uint16_t f = *flags;
+    const int less = !(f & SF) != !(f & OF);
+    switch (condition & ~1) {
+        case 0: f ^= OF; break;                                              // O, NO
+        case 2: f ^= CF; break;                                              // B, NB
+        case 4: f ^= ZF; break;                                              // Z, NZ
+        case 6:                                                              // BE, A
+            if (f & (CF | ZF)) f &= (uint16_t)~(CF | ZF); else f |= CF;
+            break;
+        case 8: f ^= SF; break;                                              // S, NS
+        case 10: f ^= PF; break;                                             // P, NP
+        case 12: f ^= SF; break;                                             // L, NL
+        case 14:                                                             // LE, G
+            if ((f & ZF) || less) { f &= (uint16_t)~(ZF | SF); if (f & OF) f |= SF; }
+            else f |= ZF;
+            break;
+        default: return 0;
     }
-    d->ws.flags = f;
+    *flags = f;
     return 1;
+}
+
+int dp_ws_invert_condition(DpWs *d, int condition) {
+    if (condition < 0 || condition > 15) return 0;                           // the CX conditions
+    return dp_ws_flip_flags(&d->ws.flags, condition);
 }
 
 int dp_ws_get_regs(DpWs *d, DpRegState *out) {
@@ -261,7 +274,7 @@ int dp_ws_get_regs(DpWs *d, DpRegState *out) {
         out->v[DP_V30R_AX + i] = d->ws.reg[i];
         out->known[DP_V30R_AX + i] = 0x03;
     }
-    out->v[DP_V30R_FL] = d->ws.flags & 0xFF;
+    out->v[DP_V30R_FL] = d->ws.flags;
     out->known[DP_V30R_FL] = 0x03;
     return 1;
 }

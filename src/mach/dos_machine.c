@@ -748,13 +748,16 @@ static int dos_hle_flow(const uint8_t *bytes, uint32_t pc, DpFlowInfo *flow) {
     }
     unsigned op = bytes[prefix];
     unsigned immediate = prefix + 1;
+    bool direct_transfer = false;
     if ((op >= 0x70 && op <= 0x7f) || (op >= 0xe0 && op <= 0xe3) ||
         (op == 0x0f && immediate < length && (bytes[immediate] & 0xf0) == 0x80)) {
         flow->kind = DP_FLOW_COND;
         flow->cond = bytes[op == 0x0f ? immediate++ : prefix] & 15;
+        direct_transfer = true;
     } else if (op == 0xe8 || op == 0xe9 || op == 0xeb) {
         flow->call = flow->fall = op == 0xe8;
         flow->kind = flow->call ? DP_FLOW_CALL : DP_FLOW_JUMP;
+        direct_transfer = true;
     } else if (op == 0xff && immediate < length) {
         unsigned group = (bytes[immediate] >> 3) & 7;
         if (group == 2 || group == 4) {
@@ -766,8 +769,15 @@ static int dos_hle_flow(const uint8_t *bytes, uint32_t pc, DpFlowInfo *flow) {
         flow->kind = op == 0xea ? DP_FLOW_INDIRECT : op == 0xf4 ? DP_FLOW_SEQ : DP_FLOW_RET;
         flow->fall = 0;
         flow->halt = op == 0xf4;
+    } else if (op == 0xcd) {
+        /* A DOS service call may return, but the static closure cannot know
+         * the function number: stop there instead of walking the data after
+         * it.  Natural execution still covers whatever follows. */
+        flow->kind = DP_FLOW_SEQ;
+        flow->fall = 0;
+        flow->halt = 1;
     }
-    if (flow->kind == DP_FLOW_COND || flow->kind == DP_FLOW_CALL || flow->kind == DP_FLOW_JUMP) {
+    if (direct_transfer) {
         unsigned width = length - immediate;
         if (width != 1 && width != 2 && width != 4) return 0;
         uint32_t delta = 0;
@@ -779,11 +789,32 @@ static int dos_hle_flow(const uint8_t *bytes, uint32_t pc, DpFlowInfo *flow) {
     return length;
 }
 
+static size_t dos_hle_static_roots(const uint8_t *rom, size_t n, uint32_t base, uint32_t *out, size_t max) {
+    (void)base;
+    if (!rom || n < 64 || max == 0 || rom[0] != 'M' || rom[1] != 'Z') return 0;
+    uint32_t header = (uint32_t)rom[60] | (uint32_t)rom[61] << 8 | (uint32_t)rom[62] << 16 | (uint32_t)rom[63] << 24;
+    if ((uint64_t)header + 0x84 > n || memcmp(rom + header, "LE\0\0", 4)) return 0;
+    const uint8_t *h = rom + header;
+    uint32_t objects = (uint32_t)h[0x44] | (uint32_t)h[0x45] << 8 | (uint32_t)h[0x46] << 16 | (uint32_t)h[0x47] << 24;
+    uint32_t code = (uint32_t)h[0x18] | (uint32_t)h[0x19] << 8 | (uint32_t)h[0x1a] << 16 | (uint32_t)h[0x1b] << 24;
+    uint32_t ip = (uint32_t)h[0x1c] | (uint32_t)h[0x1d] << 8 | (uint32_t)h[0x1e] << 16 | (uint32_t)h[0x1f] << 24;
+    uint32_t objoff = (uint32_t)h[0x40] | (uint32_t)h[0x41] << 8 | (uint32_t)h[0x42] << 16 | (uint32_t)h[0x43] << 24;
+    uint64_t obj = (uint64_t)header + objoff;
+    if (!objects || !code || code > objects || obj + 24ull * code > n) return 0;
+    const uint8_t *co = rom + obj + 24u * (code - 1);
+    uint32_t cbase = (uint32_t)co[4] | (uint32_t)co[5] << 8 | (uint32_t)co[6] << 16 | (uint32_t)co[7] << 24;
+    uint32_t clen = (uint32_t)co[0] | (uint32_t)co[1] << 8 | (uint32_t)co[2] << 16 | (uint32_t)co[3] << 24;
+    if (ip >= clen || cbase > UINT32_MAX - ip) return 0;
+    out[0] = cbase + ip;
+    return 1;
+}
+
 static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const char *name,
                               const uint8_t *extender, size_t extender_size, int hle) {
     // The branch decoder is shared. DOS owns its segment and service semantics.
     static const DpIsa isa = { .name = "x86-real", .ptr_width = 2, .length = dos_length, .flow = dos_flow };
-    static const DpIsa isa32 = { .name = "x86-flat32", .ptr_width = 4, .length = dos_hle_length, .flow = dos_hle_flow };
+    static const DpIsa isa32 = { .name = "x86-flat32", .ptr_width = 4, .length = dos_hle_length, .flow = dos_hle_flow,
+                                 .static_roots = dos_hle_static_roots };
     if (size >= UINT32_MAX || extender_size > DOS_RAM) return NULL;
     DpMachine *m = calloc(1, sizeof *m);
     Dos *d = calloc(1, sizeof *d + extender_size);
@@ -842,6 +873,7 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
     m->observe = dos_observe;
     m->data_dest = dos_data_dest;
     m->port_dest = dos_port_dest;
+    if (hle) { m->linear = 1; m->code_base = 0; }
     if (!hle) m->dmap = dos_declare(d);
     m->clone = dos_clone;
     m->render = dos_render;

@@ -30,3 +30,4 @@ Un jalon par ligne. Détail : [JOURNAL.fr.md](JOURNAL.fr.md).
 - 2026-11-16 : C3 option B : la fermeture Sega dans le noyau (0.354.0)
 - 2026-11-16 : Retrait du moteur Sega historique (0.371.0)
 - 2026-11-18 : 0.396.0 : Rampes de remplissage non marquées comme code**
+- 2026-12-27 : 0.615.0 : fenêtres CPU dans la couverture, lecture directe par m0boy

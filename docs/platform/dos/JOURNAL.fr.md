@@ -13,3 +13,15 @@ Les chiffres sont des observations de l'outil, pas des mesures de matériel.
   et exécute `run.sh --steps 100` : `steps=6 stopped=1`.
 - `desync phase` imprime désormais les plages exclues de l'état TAS, pour que
   la normalisation figure dans le rapport et pas seulement dans la commande.
+
+## 2026-12-27 : INT, ports et registres de segment traduits, accès plats
+
+- m0boy traduit `INT imm8`, `IN`/`OUT`, `MOV`/`POP` vers un registre de segment et `PUSH` d'un registre de
+  segment. Ils restaient à l'interpréteur ; le test `dos_end_to_end` de m0boy vérifie qu'aucun ne revient
+  comme manque après régénération.
+- Accès mémoire de 2 ou 4 octets entièrement dans la RAM plate : un seul accès hôte au lieu d'une boucle
+  par octet avec test à chaque tour ; la parité passe par `__builtin_parity`.
+- `bench_dos` : 68,56 instructions hôte par instruction invitée avant, 67,23 après la traduction des
+  instructions, 36,24 après les accès plats (336 à 337 pour l'interpréteur).
+- Reste : les drapeaux sont calculés par chaque instruction arithmétique, sans analyse de vivacité, et le
+  tic d'horloge est compté instruction par instruction.

@@ -73,21 +73,35 @@ static void ngp_set_pc(DpMachine *m, uint32_t pc) { (void)m; dp_ngp_set_pc(pc); 
 // inversion rewrites SR so the negated condition holds.  F/T test no flag
 // (their truth is constant) and DJNZ's counter is not addressable here: both
 // return 0, the fork is skipped (never silent: the site just stays uncapped).
+// the flags that make TLCS condition `condition` take its other outcome; 0: F, T and DJNZ
+int dp_ngp_flip_flags(uint8_t *flags, int condition) {
+    const uint8_t F_S = 0x80, F_Z = 0x40, F_V = 0x04, F_C = 0x01;
+    uint8_t f = *flags;
+    const int less = !(f & F_S) != !(f & F_V);
+    switch (condition & 7) {
+        case 1: f ^= F_V; break;                                             // LT, GE
+        case 2:                                                              // LE, GT
+            if ((f & F_Z) || less) { f &= (uint8_t)~(F_Z | F_S); if (f & F_V) f |= F_S; }
+            else f |= F_Z;
+            break;
+        case 3:                                                              // ULE, UGT
+            if (f & (F_Z | F_C)) f &= (uint8_t)~(F_Z | F_C); else f |= F_C;
+            break;
+        case 4: f ^= F_V; break;                                             // OV, NOV
+        case 5: f ^= F_S; break;                                             // MI, PL
+        case 6: f ^= F_Z; break;                                             // EQ, NE
+        case 7: f ^= F_C; break;                                             // ULT, UGE
+        default: return 0;                                                   // F, T
+    }
+    *flags = f;
+    return 1;
+}
+
 static int ngp_invert_condition(DpMachine *m, int condition) {
     (void)m;
-    const uint8_t F_S = 0x80, F_Z = 0x40, F_V = 0x04, F_C = 0x01;
+    if (condition < 0 || condition > 15) return 0;                           // DJNZ
     uint8_t f = (uint8_t)(machine.cpu.sr & 0xFF);
-    switch (condition) {
-        case 1: case 9: f ^= F_V; break;                          // LT <-> GE: V flipped
-        case 2: case 10:                                          // LE -> GT: Z cleared, S^V forced 0
-            f = (uint8_t)((f & ~(F_Z | F_V)) | (f & F_S)); break;
-        case 3: case 11: f = (uint8_t)(f & ~(F_Z | F_C)); break;  // ULE -> UGT
-        case 4: case 12: f ^= F_V; break;                         // OV <-> NOV
-        case 5: case 13: f ^= F_S; break;                         // MI <-> PL
-        case 6: case 14: f ^= F_Z; break;                         // EQ <-> NE
-        case 7: case 15: f ^= F_C; break;                         // ULT <-> UGE
-        default: return 0;                                        // F, T, DJNZ
-    }
+    if (!dp_ngp_flip_flags(&f, condition)) return 0;
     machine.cpu.sr = (uint16_t)((machine.cpu.sr & 0xFF00) | f);
     return 1;
 }

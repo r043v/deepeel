@@ -32,6 +32,20 @@ pas la différence.
 Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un flux **DRP1** (`refpipe.h`, `dsy4/drp_out.h`) ;
 `deepeel desync ingest FLUX OUT.dsy --aligned` le convertit (le FLUX peut être un tube ou un fichier ordinaire).
 
+## Clignotements et variations d'écran (`desync blink`)
+
+`deepeel desync blink` (ou `desync blink`) remonte seul les clignotements et variations d'écran qu'on cherchait avec des scripts : alternance une image sur deux, disparition brève, fondu ou disparition lente périodique d'une zone.
+
+- **Images de jeu, pas trames** : les trames qui répètent l'image précédente sont regroupées avant l'analyse, sans quoi un jeu à 30 images par seconde n'alterne jamais d'une trame à la suivante (cas NiGHTS, écran « Dreams »). Les durées et périodes sont en images, les débuts et fins en numéros de trame ; `--every-frame` garde les répétitions.
+- **Entrée** : images PPM numérotées (`P6`) désignées par un motif contenant `%u` et une plage `DEBUT-FIN[:PAS]` (`desync blink 'frames/%u.ppm' 1-120`), ou le domaine `image` d'une capture DSY4 (`desync blink capture.dsy [DEBUT-FIN[:PAS]] [--size LxH]`, `320x224` par défaut, `--block NOM` pour un autre domaine).
+- **Référence facultative** de même forme (`--ref 'ref/%u.ppm' 1-120` ou `--ref ref.dsy`) : les numéros de trames peuvent différer ; les zones sont appariées par type, recouvrement de boîte et fréquence, pas trame à trame. Le bilan affiche `reference: same behaviour` ou `reference: different behaviour`, et chaque zone dit si la référence fait la même chose.
+- **Détections par pixel**, regroupées en zones connexes :
+  - alternance une trame sur deux : au moins `A B A B` (fréquence 0,500 cycle/trame, période 2 trames) ;
+  - disparition brève : un pixel quitte sa valeur puis revient à l'identique en au plus N trames (`--brief N`, défaut 8) ; un épisode plus long n'est pas retenu ;
+  - fondu ou disparition lente périodique : variation monotone de luminance sur au moins trois pas et 24 niveaux, regroupée en cycles quand le sens s'inverse.
+- **Rapport** : pour chaque zone, trames, durée, boîte englobante, nombre de pixels et part de l'écran, fréquence/période, et mesures propres à la catégorie (transitions, excursion maximale, cycles, amplitude). `--tol N` accepte un écart par canal (défaut 0).
+- **Image des zones** : `--ppm SORTIE.ppm` (alias `--mark`) écrit une petite image PPM de même résolution, rouge pour l'alternance, jaune pour les disparitions brèves, cyan pour les fondus.
+
 ## Journaux ordonnés, `--ranges` et `--baseline`
 
 - **Domaine journal** : un bloc de 16 octets d'en-tête (`u32` total au début) suivi

@@ -10,6 +10,30 @@
 #include "test_util.h"
 
 int main(int argc, char **argv) {
+    // the serial vectors: $6FE4 is transmission (slot 11), $6FE8 reception (slot 12)
+    { extern const DpPlatform* dp_ngp_platform(void);
+      const DpPlatform* p = dp_ngp_platform();
+      for (int i = 0; i < p->irq_count; i++) {
+          const DpIrq* q = &p->irqs[i];
+          CHECK_MSG(q->vector == 0x6FB8 + 4 * q->bit, "vector slot address");
+          if (q->vector == 0x6FE4) CHECK_MSG(q->bit == 11 && !strcmp(q->name, "TX0"), "$6FE4 is TX0");
+          if (q->vector == 0x6FE8) CHECK_MSG(q->bit == 12 && !strcmp(q->name, "RX0"), "$6FE8 is RX0");
+      } }
+    // a fork takes the other outcome of every flag condition, from any flags
+    { extern int dp_ngp_flip_flags(uint8_t* flags, int condition);
+      for (int c = 0; c < 16; c++) for (int bits = 0; bits < 16; bits++) {
+          uint8_t f = (uint8_t)((bits & 1) | (bits & 2) << 1 | (bits & 4) << 4 | (bits & 8) << 4), g = f;
+          if ((c & 7) == 0) continue;
+          CHECK_MSG(dp_ngp_flip_flags(&g, c), "flag condition");
+          int out[2];
+          for (int k = 0; k < 2; k++) {
+              const uint8_t v = k ? g : f;
+              const int s = !!(v & 0x80), z = !!(v & 0x40), o = !!(v & 4), cy = !!(v & 1);
+              const int base[8] = { 0, s ^ o, z | (s ^ o), cy | z, o, s, z, cy };
+              out[k] = base[c & 7] ^ (c >> 3);
+          }
+          CHECK_MSG(out[0] != out[1], "condition not inverted");
+      } }
     // --- decoder pins -------------------------------------------------------
     DpTlcsInsn r;
     { const uint8_t b[] = {0x00};
@@ -36,6 +60,15 @@ int main(int argc, char **argv) {
       CHECK_MSG(dp_tlcs900_decode(b, 1, 0, &r) == 1 && r.cls == DP_TLCS_RET, "ret"); }
     { const uint8_t b[] = {0xC6};
       CHECK_MSG(dp_tlcs900_decode(b, 1, 0, &r) == 1 && r.cls == DP_TLCS_ILLEGAL, "illegal C6"); }
+    // register operands C8-EF carry the group size: the immediate is a byte, a word or a long
+    { const uint8_t b[] = {0xD8, 0xC8, 0x03, 0x00};
+      CHECK_MSG(dp_tlcs900_decode(b, 4, 0, &r) == 4 && r.size == 1 && !strcmp(r.text, "add wa,$3"), "add wa,#16"); }
+    { const uint8_t b[] = {0xE8, 0xC8, 0x03, 0x00, 0x00, 0x00};
+      CHECK_MSG(dp_tlcs900_decode(b, 6, 0, &r) == 6 && r.size == 2, "add xwa,#32"); }
+    { const uint8_t b[] = {0xD9, 0x03, 0x34, 0x12};
+      CHECK_MSG(dp_tlcs900_decode(b, 4, 0, &r) == 4 && r.size == 1, "ld bc,#16"); }
+    { const uint8_t b[] = {0xF7, 0x00, 0x50, 0x00, 0x51, 0x00};
+      CHECK_MSG(dp_tlcs900_decode(b, 6, 0, &r) == 6 && r.mem_addr == 0x50, "ldx is 6 bytes"); }
     // length bounds from the first byte (the closure's safe step)
     CHECK_MSG(dp_tlcs900_length(0x00) == 1 && dp_tlcs900_length(0x66) == 2 &&
               dp_tlcs900_length(0x1B) == 4 && dp_tlcs900_length(0x44) == 5 &&
@@ -129,6 +162,25 @@ int main(int argc, char **argv) {
                   !m->invert_condition(m, TLCS_DJNZ_COND), "F/T/DJNZ refuse the inversion");
         m->load(m, b2);
         free(a); free(b2);
+        m->close(m);
+    }
+    // --- flash command state machine on a synthetic fixture -------------------
+    {
+        char path[512];
+        snprintf(path, sizeof path, "%s/fix_ngp_flash.ngp", argv[1]);
+        FILE *f = fopen(path, "rb");
+        CHECK_MSG(f, "ngp flash fixture opens");
+        static uint8_t rom[0x40000];
+        size_t rn = fread(rom, 1, sizeof rom, f);
+        fclose(f);
+        DpMachine *m = dp_machine_ngp();
+        CHECK_MSG(m && dp_ngp_init(rom, rn), "ngp flash fixture boots");
+        for (int i = 0; i < 80; i++) m->run(m);
+        CHECK_MSG(m->fetch(m, 0x4000) == 0xFF, "flash sector erase exposes $FF");
+        CHECK_MSG(m->fetch(m, 0x4001) == 0xFF, "flash erase clears the rest of the sector");
+        CHECK_MSG(m->fetch(m, 0x4002) == 0x42, "flash program command writes one byte");
+        CHECK_MSG(m->fetch(m, 0x220123) == 0x42 && m->fetch(m, 0x220100) == 0xFF,
+                  "flash command bytes and data land where intended");
         m->close(m);
     }
     TEST_DONE("ngp");

@@ -10,6 +10,14 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
 
 ## Règles
 
+- **Une seule fenêtre pour tous les modes de toutes les plateformes.** Recompilé, portage natif, interpréteur, rendu
+  logiciel ou Vulkan : chaque programme PC ouvre la même fenêtre, et toute fonction (affichage, échelle, filtres, plein
+  écran, manettes, états, instantané F5, enregistrement et rejeu des commandes) s'écrit une seule fois dans le module
+  commun. Tout doit être mutualisé. Vaut pour les vues de deepeel comme pour les jeux de m0boy (chacun sa pile commune).
+- **desync obligatoire pour traquer une divergence.** Toute divergence (écran, état, son, temps) se traque avec
+  `deepeel desync`, contre une référence. Si un reverse manuel a été nécessaire (script à part, lecture de dumps,
+  comparaison à l'œil), il doit être suivi d'une modification de desync qui remonte seul ce cas non géré, de façon
+  générique (aucun cas propre à une ROM), essayée sur la capture du cas et commitée.
 - **Aucune ROM dans le dépôt.** Les fixtures de test sont générées à la
   construction par `tests/build_fixtures.py` dans le répertoire de build ;
   les ROMs réelles restent hors du dépôt (essais manuels dans `output/`,

@@ -35,6 +35,10 @@ with tempfile.TemporaryDirectory() as d:
         assert r.returncode == 0, (name, r.stderr)
         assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", name
         assert "coverage v1" in cov.read_text().split("\n", 1)[0], name
+        if name in ("sms", "gg", "sg", "msx", "pce"):   # the mapper/context decides the CPU view: the coverage says which
+            assert " @" in cov.read_text(), name
+        if name == "pce":
+            assert " ~" in cov.read_text(), name
         size = json.loads(summary.read_text())["rom_size"]
         pages = [line.split() for line in romdata.read_text().splitlines()]
         assert all(int(p, 16) < (size + 255) // 256 and int(n) > 0 for p, n in pages), (name, pages[:4])

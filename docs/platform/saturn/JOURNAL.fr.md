@@ -791,6 +791,60 @@ changent pas. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
 - Manette Saturn : Start et les boutons d'un film ont leurs propres bits ; plusieurs éclaireurs, reconstruits quand la
   couverture a assez grandi ; la limite de mémoire d'un enfant est triplée sur Saturn.
 
+## 0.618.0 — Saturn : l'analyse statique du disque revient, dans deepeel
+
+Les commits `ee577d27` et `462ecb86` de m0boy avaient supprimé l'analyse du disque sans la déplacer : une régression
+(sans elle, les instructions interprétées sur le film NiGHTS passaient de 37 k à 30,1 M, mesure de `e27ed48f`).
+`deepeel saturn static IMAGE [--profile COUVERTURE]... [--bios BIOS] -o FICHIER` la refait et écrit de la couverture v1 :
+
+- code SH-2 de chaque fichier du disque (décompressé s'il est en PRS) : `@adresse ~code ~code ~fichier`, drapeaux
+  `32+4` (jamais exécuté) ou `32+1` (vu par le profil), `2` pour les têtes de fonctions ; le troisième jeton `~` garde
+  un fichier par image, pour que deux overlays ressemblants ne soient pas confondus ;
+- formes que les programmes écrivent sur leurs propres instructions ;
+- pilotes son 68000 entiers (lignes de données `8+0x40`) et les têtes suivies depuis leurs vecteurs (`0x40`) ;
+- programmes du DSP d'effets (`8+0x80`).
+
+Le profil des sessions dit où les fichiers sont chargés : le passer avec `--profile`. `deepeel ROM` lance l'analyse
+(`static.sh2`, BIOS pris dans `SATURN_BIOS`) avant de construire le jeu, et `m0recomp` la lit telle quelle.
+
+Comparaison avec l'ancienne implémentation (disque NiGHTS, profil de 2500 trames, 22 306 lignes) : code SH-2 du
+portage identique octet pour octet (19 images, 224 073 instructions, 186 367 jamais exécutées). Son : 4 734
+instructions 68000 contre 4 592, sur-ensemble strict (aucune manquante) car le décodeur 68000 de deepeel accepte des
+formes que l'émetteur refusait et la marche continue au-delà. Observations de l'outil, pas des mesures de matériel.
+Essais : `saturn_static` (adresses de chargement, feuilles, code auto-modifié, tables de pointeurs) et
+`saturn_static_disc` (disque synthétique jamais joué, jusqu'au code du portage).
+
+## Fidélité SH-2 et SCU d'après les documents Sega (27 décembre 2026)
+
+Six corrections du cœur Saturn de m0boy, chacune avec un essai vu en échec (`tests/test_saturn_fidelity.c`) : PC
+empilé par une erreur d'adresse, capture FRC dans ICR, bits RUP et WUP du DMA SCU, facteurs de démarrage Timer 0 et
+Timer 1, lecture de la RAM cart par DMA SCU, compte 0 d'un DMA du DSP. Verdicts dans `CONFORMITE.fr.md` §3. Film NiGHTS
+(12 000 trames, hôte interprète) : état identique hors ICR. Portage natif non reconstruit.
+
+## Fidélité SCSP, horloges, HLE et VDP2 d'après les documents Sega (27 décembre 2026)
+
+Cœur Saturn de m0boy, visible dans les rapports et la fenêtre : mélangeur d'entrée du DSP son (`ISEL`, `IMXL`), DMA
+interne du SCSP, bits d'interruption SCSP écrits par le SH-2, `KYONEX` depuis le SH-2, commande son HLE `SOUND ALL OFF`,
+horloge maître PAL (son et CD), gradation, RBG1, tables de coefficients et défilement vertical par cellule partagé dans
+le rendu logiciel, gradation, limite de RBG1 et couleur de ligne des coefficients dans le shader, bit `ODD` de TVSTAT en
+entrelacement, interruptions HBlank et VBlank du SH-2 esclave. Chaque écart de l’audit a une ligne dans
+`CONFORMITE.fr.md` (§2 et §5).
+
+## Relecture du §5 de la conformité : SH-2, SCU, SMPC, bloc CD (27 décembre 2026)
+
+Les lignes reprises sans relecture dans `CONFORMITE.fr.md` §5 sont jugées sur le code et les documents. Corrigé dans
+m0boy, visible dans les rapports et la fenêtre : exceptions d'instruction illégale et de lecture d'instruction à une
+adresse impaire (l'exploration arrête toujours le chemin), `SR` inchangé sur erreur d'adresse, drapeaux FTCSR, relecture
+des OCR, interruption de débordement DIVU, bits 4-3 de WTCSR, table de DMA indirect de plus de 256 entrées, DMA du DSP
+vers les registres VDP2, NMIREQ, répétition des pistes CD, pause tampon plein, longueurs de secteur autres que 2048.
+Film NiGHTS rejoué en entier par le portage natif (HLE, 69 110 trames) : journal de trames identique à `main7`.
+
+## HCNT (27 décembre 2026)
+
+`HCNT` rendait la moitié de la valeur (ST-058 tableau 2.3) : en 320/352 points le point occupe les bits 9-1, en
+640/704 le point haute résolution les bits 9-0. Visible dans les rapports et la fenêtre (verdict 12-02c, `saturn_hblank`).
+`VCNT` inchangé : le tableau 2.4 le décale aussi, contre les implémentations établies sur matériel.
+
 ## 27 décembre 2026 · F0 · Multiplieur SH-2
 
 Départs deepeel `5e27c659` (modifications locales GBA et communes présentes)

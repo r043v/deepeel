@@ -171,6 +171,7 @@ void closure_abs_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t
 void closure_jp_table(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg, const DpIsa *isa, uint32_t pc, unsigned pair, const uint32_t *ring, unsigned nring, RegWalk *rw);
 void closure_code_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, const DpCodeTable *t, RegWalk *rw);
 void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, int forced, uint32_t origin, uint8_t actor);
+void dp_cov_token_add(DpCoreResult *r, uint32_t rom, uint32_t addr, uint64_t ctx, int entered);
 int rom_ramp(DpMachine *m, uint32_t pc, uint8_t v);
 
 // service threads and the static inference pass (core_threads.c)

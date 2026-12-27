@@ -238,6 +238,8 @@ const DpIsa *dp_isa_arm920t(void);
 const DpIsa *dp_isa_z80(void);
 const DpIsa *dp_isa_m6502(void);
 const DpIsa *dp_isa_huc6280(void);
+const DpIsa *dp_isa_m6809(void);
+const DpIsa *dp_isa_m0plus(void);
 const DpIsa *dp_isa_68000(void);
 
 // normalised register view (pc/sp and the flag byte; regs are CPU specific)
@@ -457,6 +459,10 @@ struct DpMachine {
     uint8_t linear;   // 1 when the ROM is one linear space starting at address 0 (the image is the ROM, one window; MD)
     uint8_t bank_shift;
     uint8_t page_shift;   // B8: log2 of the ROM page size when the executing address of a page depends on the mapper (PCE: 13); the kernel journals the window each page ran at
+    uint8_t cov_windows;   // the coverage names the 8 KiB CPU windows each byte was reached at (mapper machines whose offset cannot say)
+    // Optional: context of the instruction about to execute (the ~ token of the coverage: PCE MPR, SNES flags); NULL: none
+    uint64_t (*cov_context)(struct DpMachine *);
+    uint8_t cov_ctx_digits;   // hex width of the ~ token's value (0: minimal)
     uint8_t rom_top_win;  // how many 16 KiB windows, counted from $0000, the mapper can fill with ROM (jp-table target bound; 0: unknown, 2 assumed)
     // Optional data-destination knowledge (the shared DP_DEST_* model in
     // coverage.h): where a write to `addr` lands in the hardware (VRAM, OAM,
@@ -613,6 +619,11 @@ const DpIsa *dp_isa_v30mz(void);
 /* the WonderSwan backend (src/mach/ws_machine.c): dp_ws_init(data,size) first
  * (src/mach/wsmach.h), one heap Ws per machine — clones are trivial */
 DpMachine *dp_machine_dos_hle(const uint8_t *image, size_t size, const char *name);
+const struct DpPlatform *dp_platform_vectrex(void);
+const struct DpPlatform *dp_platform_meta(void);
+const struct DpPlatform *dp_platform_pokitto(void);
+DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *bios, size_t bios_size);
+DpMachine *dp_machine_m0plus(int pokitto, const uint8_t *firmware, size_t size);
 DpMachine *dp_machine_dos(const uint8_t *image, size_t size, int com, const char *name,
                           const uint8_t *extender, size_t extender_size);
 void dp_dos_stop_report(DpMachine *m);

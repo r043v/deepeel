@@ -219,6 +219,15 @@ typedef struct DpCoreConfig {
     int      stop_on_diverge;     // --stop-on-diverge: halt replay after dumping divergence bundle
 } DpCoreConfig;
 
+// deepeel coverage tokens: the CPU address and context an instruction head ran at
+// (the @ and ~ tokens of a v1 coverage line).  A byte may be reached in several.
+typedef struct DpCovToken {
+    uint32_t rom;     // ROM index
+    uint32_t addr;    // CPU address the instruction ran at
+    uint64_t ctx;     // platform context (MPR bytes, bank+flags...)
+    uint8_t entered;  // reached non-sequentially: an entry point for the recompiler
+} DpCovToken;
+
 typedef struct DpCoreResult {
     uint32_t *src_flags;       // per ROM index: DP_SRC_* (core/coverage.h), OR-ed over every proving source
     uint32_t *hits;            // P13/A9: per ROM index: execution hits of the instruction head byte (the kernel's heat; shared by the workers like flags)
@@ -227,6 +236,7 @@ typedef struct DpCoreResult {
     uint32_t *page_reads;      // per 256-byte ROM page: data reads of natural paths in this run (--romdata; not saved by --state-dir)
     uint8_t *first_actor;      // P13/A9: actor of the first cover (DP_ACTOR_*, 0 unknown): a session replay discovery carries its play mode
     uint8_t *flags;            // per ROM index: DP_CORE_NATURAL | DP_CORE_FORCED
+    uint8_t *starts;           // per ROM index: an instruction start proven by a static or provisional walk
     uint64_t closure_bank_sims; uint8_t closure_banks, closure_ret; uint64_t closure_rets, closure_ptr_stores;   // C3: mapper writes replayed during a walk; walk-time bank simulation on
     uint64_t closure_unresolved; // C3: static edges (jump/branch/call) whose target is outside the mapped ROM view (RAM, other bank): counted, never silent
     uint64_t closure_stopped_data;   // A13: untrusted static walks stopped on data/copied bytes
@@ -239,6 +249,10 @@ typedef struct DpCoreResult {
     uint8_t *inferred;         // C4: DP_MAP_* inference per ROM byte (padding, gap fill, copy-table siblings); never an observation
     uint64_t inferred_code, inferred_pad, inferred_data, padding_bytes, sib_tables, sib_bytes, sib_refused, jt_tables, jt_bytes;
     uint8_t *page_win;
+    uint8_t *win;         // DpMachine.cov_windows: per ROM index, bit w = executed or statically reached at CPU address w * 8 KiB
+    DpCovToken *cov_tokens; size_t cov_tokens_n, cov_tokens_cap;   // executed instruction heads with their address and context
+    uint32_t *cov_token_index; size_t cov_token_index_cap;          // private open-addressing index (record index + 1)
+    uint32_t cov_last_pc; uint8_t cov_last_len, cov_last_valid;    // per-worker: previous instruction, for the entry mark
     uint32_t *live;       // C11 liveness: per 256-byte ROM page, a bitmap of the 256-byte RAM pages its natural-path instructions read
     // typed register accesses (natural paths only): per platform-registry slot, CPU reads, CPU writes and the set of
     // distinct byte values written; reg_slot maps an address to its slot + 1 (0 = not a register)
@@ -356,6 +370,11 @@ void dp_core_result_free(DpCoreResult *r);
 // called by dp_core_result_free before the arrays go, so that a live viewer (--mapwin) stops reading them
 void dp_core_live_release(void (*cb)(const DpCoreResult *r));
 
+// Records that the byte at ROM index k was reached at CPU address pc (DpCoreResult.win).
+static inline void dp_core_win(uint8_t *win, size_t k, uint32_t pc) {
+    const uint8_t bit = (uint8_t)(1u << ((pc >> 13) & 7u));
+    if (win && !(__atomic_load_n(&win[k], __ATOMIC_RELAXED) & bit)) __atomic_fetch_or(&win[k], bit, __ATOMIC_RELAXED);
+}
 void dp_core_write_cov(const char *path, const char *id, const struct DpMachine *m, const DpCoreResult *r);   // P10: the machine geometry decides the offsets
 /* --cov-transfer ROM COV: replay another revision's executed coverage as speculative
  * seeds where the two images' four-byte instruction windows match exactly.  Returns

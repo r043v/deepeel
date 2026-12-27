@@ -760,6 +760,14 @@ static uint8_t data_dest(DpMachine *m, uint32_t a) {
 }
 static uint8_t copy_dest(DpMachine *m, unsigned channel) { (void)m; return bbus_dest(channel >> 12 & 0xff); }
 
+// Coverage context: K, DBR, direct page and the M/X/E flags packed
+// (snes_ctx_pack, K lowest), the key the recompiler instances use.
+static uint64_t snes_cov_context(DpMachine *m) {
+    (void)m;
+    const snes_cpu_t *c = &machine.cpu;
+    return snes_ctx_pack(c->k, c->dbr, c->d, c->p, c->e);
+}
+
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
                            uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
@@ -773,7 +781,8 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .data_dest = data_dest, .copy_dest = copy_dest, .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
-        .history_dump = history_dump, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000
+        .history_dump = history_dump, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000,
+        .cov_context = snes_cov_context, .cov_ctx_digits = 10
     };
     const int map = snes_header_map(rom, size);
     const uint32_t sram_bytes = snes_header_sram_size(snes_header_byte(rom, size, map, 0x18));

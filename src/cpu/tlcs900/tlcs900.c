@@ -137,9 +137,10 @@ unsigned dp_tlcs900_decode(const uint8_t *code, size_t avail, uint32_t pc, DpTlc
         r->mem_addr = mem_addr;
     }
     unsigned size = 3;
-    if ((f >= 0x80 && f < 0x90) || (f >= 0xC0 && f <= 0xC7)) size = 0;
-    else if ((f >= 0x90 && f < 0xA0) || (f >= 0xD0 && f <= 0xD7)) size = 1;
-    else if ((f >= 0xA0 && f < 0xB0) || (f >= 0xE0 && f <= 0xE7)) size = 2;
+    /* C8-EF name a register operand and carry the same size as the memory forms */
+    if ((f >= 0x80 && f < 0x90) || (f >= 0xC0 && f <= 0xCF)) size = 0;
+    else if ((f >= 0x90 && f < 0xA0) || (f >= 0xD0 && f <= 0xDF)) size = 1;
+    else if ((f >= 0xA0 && f < 0xB0) || (f >= 0xE0 && f <= 0xEF)) size = 2;
     r->size = size;
     const char *SZC = size == 2 ? "l" : size == 1 ? "w" : "b";
 
@@ -253,7 +254,8 @@ unsigned dp_tlcs900_decode(const uint8_t *code, size_t avail, uint32_t pc, DpTlc
             break;
         case 0xF7: {
             /* LDX (mem8),(mem8): three mode bytes frame the two addresses */
-            (void)rd8(&c); uint8_t d = (uint8_t)rd8(&c);
+            /* the first mode byte is already read as the operation byte: 6 bytes */
+            uint8_t d = (uint8_t)rd8(&c);
             (void)rd8(&c); uint8_t s = (uint8_t)rd8(&c);
             (void)rd8(&c);
             snprintf(t, T, "ldx ($%02X),($%02X)", d, s);

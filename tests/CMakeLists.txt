@@ -37,6 +37,8 @@ add_test(NAME registry COMMAND test_registry)
 add_executable(test_platforms test_platforms.c)
 target_link_libraries(test_platforms PRIVATE deepeel_core)
 add_test(NAME platforms_registry COMMAND test_platforms)
+add_test(NAME vectrex_m0plus_explore COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vectrex_m0plus.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/vectrex_m0plus)
+set_tests_properties(vectrex_m0plus_explore PROPERTIES TIMEOUT 180)
 
 add_executable(test_emuprofile test_emuprofile.c)
 target_link_libraries(test_emuprofile PRIVATE deepeel_core)
@@ -60,6 +62,14 @@ add_test(NAME dpisa COMMAND test_dpisa)
 set_tests_properties(dpisa PROPERTIES TIMEOUT 30)
 
 # the TLCS-900H decoder, the DpIsa contract and the NGP machine (spec §7.2)
+add_executable(test_ws_bridge test_ws_bridge.c)
+target_link_libraries(test_ws_bridge PRIVATE deepeel_lib)
+target_include_directories(test_ws_bridge PRIVATE ${M0BOY_DIR}/targets/wonderswan/runtime)
+add_test(NAME ws_bridge COMMAND test_ws_bridge)
+add_executable(test_vectrex_bridge test_vectrex_bridge.c)
+target_link_libraries(test_vectrex_bridge PRIVATE deepeel_lib)
+target_include_directories(test_vectrex_bridge PRIVATE ${M0BOY_DIR}/targets/vectrex/runtime)
+add_test(NAME vectrex_bridge COMMAND test_vectrex_bridge)
 add_executable(test_ngp test_ngp.c)
 target_link_libraries(test_ngp PRIVATE deepeel_ngp deepeel_core m)
 target_include_directories(test_ngp PRIVATE ${M0BOY_DIR}/targets/ngp/runtime)
@@ -184,6 +194,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_md_rng.md
   ${CMAKE_CURRENT_BINARY_DIR}/fix_md_index.md
   ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_flash.ngp
   ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes
   ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_save.nes
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gb_save.gb
@@ -387,7 +398,7 @@ endif()
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)
 add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
 set_tests_properties(nes_cov PROPERTIES FIXTURES_REQUIRED fixtures)
-add_test(NAME pce_cov COMMAND sh -c "$<TARGET_FILE:deepeel> pce explore ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_branch.pce --attract-frames 0 --max-total 20000 --max-steps 100 --cov ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 [1-9][0-9]*$' ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov")
+add_test(NAME pce_cov COMMAND sh -c "$<TARGET_FILE:deepeel> pce explore ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_branch.pce --attract-frames 0 --max-total 20000 --max-steps 100 --cov ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov >/dev/null 2>&1 && grep -Eq '^00 0000 2[13] [1-9][0-9]* @[0-9a-f]+ ~[0-9a-f]+$' ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov")
 set_tests_properties(pce_cov PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME pce_summary COMMAND sh -c "B=$<TARGET_FILE:deepeel>; F=${CMAKE_CURRENT_BINARY_DIR}/fix_pce_slide.pce; $B pce explore $F --attract-frames 0 --max-total 20000 --max-steps 200 --summary ${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json >/dev/null 2>&1; grep -q '\"platform\":\"pce\"' ${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json && grep -q '\"known_pct\":[0-9]' ${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json && python3 -c \"import json; json.load(open('${CMAKE_CURRENT_BINARY_DIR}/pce_sum.json'))\"")
 set_tests_properties(pce_summary PROPERTIES FIXTURES_REQUIRED fixtures)
@@ -841,6 +852,7 @@ set_tests_properties(gba_video_choice PROPERTIES FIXTURES_REQUIRED fixtures TIME
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME desync_run_opts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_run_opts.py $<TARGET_FILE:deepeel>)
+add_test(NAME desync_blink COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/desync/tests/desync_blink.py $<TARGET_FILE:deepeel> desync)
 
 add_executable(test_flightrec test_flightrec.c)
 target_link_libraries(test_flightrec PRIVATE deepeel_core ${SDL2_LIBRARIES} m)
@@ -867,6 +879,8 @@ add_test(NAME saturn_cd_uses COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINA
 set_tests_properties(saturn_cd_uses PROPERTIES PASS_REGULAR_EXPRESSION "by use: video 1 files 1024 bytes, sound or color 0 files 0 bytes, work RAM only 1 files 1024 bytes, not seen 0 files" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
 set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
+add_test(NAME saturn_v1_coverage COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_v1.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin)
+set_tests_properties(saturn_v1_coverage PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
 
 # C3: the owner's Saturn memory map (checkout next to the repository) against registry.c; skipped when absent
 add_test(NAME saturn_memmap_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_memmap_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../sega.saturn.memory.map)
@@ -882,6 +896,13 @@ add_test(NAME sh2_divu COMMAND test_sh2_divu)
 add_executable(test_saturn_scu_dma test_saturn_scu_dma.c)
 target_link_libraries(test_saturn_scu_dma PRIVATE deepeel_lib)
 add_test(NAME saturn_scu_dma COMMAND test_saturn_scu_dma)
+add_executable(test_saturn_fidelity test_saturn_fidelity.c)
+target_link_libraries(test_saturn_fidelity PRIVATE deepeel_lib)
+foreach(case address-error input-capture dma-update dma-timer dma-abus dsp-dma-zero scsp-dma scsp-interrupt-bits pal-clock scsp-key-on odd-field slave-blank
+             exceptions ftcsr-write ocr-read divu-interrupt dsp-dma-vdp2 dma-long-table wtcsr-reserved nmi-request)
+  add_test(NAME saturn_fidelity_${case} COMMAND test_saturn_fidelity ${case})
+  set_tests_properties(saturn_fidelity_${case} PROPERTIES TIMEOUT 30)
+endforeach()
 add_executable(test_saturn_scu_dsp test_saturn_scu_dsp.c)
 target_link_libraries(test_saturn_scu_dsp PRIVATE deepeel_lib)
 add_test(NAME saturn_scu_dsp COMMAND test_saturn_scu_dsp)
@@ -1036,3 +1057,37 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME gba_live_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_native.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
   set_tests_properties(gba_live_native PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 endif()
+
+if(TARGET deepeel AND TARGET m0recomp)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    # m0boy is added EXCLUDE_FROM_ALL: the test needs its recompiler built
+    add_custom_target(cov_loop_tools ALL)
+    add_dependencies(cov_loop_tools m0recomp)
+    # a disc nobody has run: its static analysis alone gives the port build its code
+    add_test(NAME saturn_static_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_static_disc.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
+    # the platform conventions, one test per platform (docs/CONVENTIONS-PLATEFORMES.fr.md): coverage v1 read
+    # directly, no translation beyond its heads, misses reported in v1, same fingerprints as the interpreter
+    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo ngp ws vectrex dos meta pokitto)
+      add_test(NAME cov_loop_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cov_loop.py
+        $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${platform})
+      set_tests_properties(cov_loop_${platform} PROPERTIES TIMEOUT 600 LABELS conformance
+        ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    endforeach()
+    # host instructions per guest instruction, against the recorded costs (skipped without perf)
+    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws vectrex dos meta pokitto)
+      add_test(NAME bench_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py
+        --m0recomp $<TARGET_FILE:m0recomp> --deepeel $<TARGET_FILE:deepeel>
+        --work ${CMAKE_CURRENT_BINARY_DIR}/bench/${platform}
+        --check ${CMAKE_CURRENT_SOURCE_DIR}/bench_reference.json ${platform})
+      set_tests_properties(bench_${platform} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 LABELS "conformance;bench"
+        ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    endforeach()
+  endif()
+endif()
+
+# the static analysis of a Saturn disc: base addresses, leaves, delay slots, self-modification, pointer tables
+add_executable(test_saturn_static test_saturn_static.cpp)
+target_include_directories(test_saturn_static PRIVATE ${CMAKE_SOURCE_DIR}/src/mach "${M0BOY_DIR}/recompiler/include")
+target_link_libraries(test_saturn_static PRIVATE deepeel_lib)
+add_test(NAME saturn_static COMMAND test_saturn_static)

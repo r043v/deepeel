@@ -24,6 +24,7 @@ domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui 
 | `costs A.ev B.ev` | durée de chaque service (BIOS, coprocesseur, transfert) des deux côtés, appels appariés par contenu : lequel gagne ou perd du temps |
 | `screens A B` | images de deux captures, `.scr` ou vidéos : segments concordants, décalage suivi à travers les trames de retard, divergence (`--picture BLOC:LxH`, `--range N`) ; signale les trames qui en recouvrent une autre |
 | `picdiff A B --frame N` | où deux images diffèrent : lignes, colonnes, premières valeurs ; `--ppm` écrit A, B et les pixels différents côte à côte (`--picture BLOC:LxH`) |
+| `blink` | clignotements et variations d'écran : PPM numérotées (`%u` + plage) ou domaine `image` DSY4 ; alternance une trame sur deux, disparition brève (`--brief N`, défaut 8), fondu/disparition lente périodique ; zones, trames, boîte, part d'écran, durée, référence comparée par fréquence, `--ppm` pour marquer les zones |
 | `first`, `timing` | traces de bus (TSV) au cycle |
 | `trace-cmp`, `cyclediff` | traces d'instructions |
 | `hw`, `spins` | historique matériel ; boucles d'attente de durée différente |

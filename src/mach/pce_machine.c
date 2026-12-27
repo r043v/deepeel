@@ -46,6 +46,15 @@ static uint64_t pce_ctx_reg_hash(DpMachine *m) {   // C11: HuC6280 registers and
     return h;
 }
 static uint64_t pce_state_hash(DpMachine *m) { pce_ensure(m); return dp_pce_state_hash(); }   // B5: control state, no clocks
+// Coverage context: the eight MPR page registers packed MPR0 first (the
+// same layout the recompiler's huc6280 context key uses).
+static uint64_t pce_cov_context(DpMachine *m) {
+    pce_ensure(m);
+    DpPceCpu c = dp_pce_cpu();
+    uint64_t key = 0;
+    for (unsigned i = 0; i < 8; i++) key |= (uint64_t)c.mpr[i] << (8 * i);
+    return key;
+}
 static void pce_save(DpMachine *m, uint8_t *buf) { pce_ensure(m); dp_pce_save(buf); memcpy(buf + dp_pce_state_size(), &((PceWrap *)m->impl)->frames, 8); }
 static void pce_load(DpMachine *m, const uint8_t *buf) { pce_ensure(m); dp_pce_load(buf); memcpy(&((PceWrap *)m->impl)->frames, buf + dp_pce_state_size(), 8); }
 static uint8_t pce_fetch(DpMachine *m, uint32_t a) { pce_ensure(m); return dp_pce_peek((uint16_t)a); }
@@ -460,6 +469,7 @@ DpMachine *dp_machine_pce(void) {
     m->poke = pce_poke;
     m->rom_index = pce_rom_index;
     m->linear = 1; m->code_base = 0xE000; m->bank_window = 0x4000u; m->page_shift = 13;   // B8: each 8 KiB page is scanned at the MPR window the kernel journaled it executing at
+    m->cov_windows = 1; m->cov_context = pce_cov_context; m->cov_ctx_digits = 16;
     m->run = pce_run;
     m->observe = pce_observe;
     m->close = pce_close;

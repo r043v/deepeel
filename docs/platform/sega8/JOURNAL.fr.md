@@ -551,7 +551,8 @@ copie verbatim qui le couvre est découverte — déplacement de présentation, 
 - **Compteurs de coupes corrigés** : `nonsense_pc`, `nonsense_sp` et
   `pad_cuts` n'étaient pas fusionnés entre workers ; la ligne « nonsense
   cuts » sous-comptait.
-- **`tools/deepeel2m0boy.py --rom`** : avec l'image ROM, le pont retire du
+- **Rampes retirées du profil m0boy** (pont Python d'alors, retiré en 0.615.0 ;
+  l'émetteur de m0boy les écarte lui-même) : avec l'image ROM, le pont retirait du
   profil m0boy les têtes d'instruction situées dans ces mêmes rampes
   (couvertures produites avant 0.396.0). Sur Ristar GG, 24 150 instructions
   sont retirées, et les entrées de dispatch du code généré passent de
@@ -1625,3 +1626,38 @@ antérieurs ; `--mapper sega` produit les mêmes observations, à la ligne de
 sélection près. Aucun gain de couverture n’est revendiqué pour ces quatre
 images. Les changements de fenêtres dus à un autre choix sont exercés par
 les cartouches synthétiques, pas validés sur cartes physiques.
+
+## 0.615.0 : fenêtres CPU dans la couverture
+
+Le noyau retient, par octet de ROM, les fenêtres de 8 Kio par lesquelles il a été exécuté ou atteint
+statiquement, les conserve dans `coverage.bin` (section `WIN1`, union en campagne) et les écrit dans la
+couverture (jetons `@adresse` en fin de ligne). `m0recomp` lit ainsi le fichier de deepeel directement, y compris pour les
+cartouches MSX à mapper, que le pont Python retiré ne savait pas convertir.
+
+
+## 0.615.0 : l'analyse statique de m0boy passe à deepeel
+
+Le balayage spéculatif de m0boy (`--no-scan`, `--no-infer-data`, `code_scan.h`) est retiré. Son équivalent
+dans deepeel est le désassemblage spéculatif des trous (B8) : sur les machines Sega et MSX, les suites qui
+commencent là où une routine peut commencer (après du code connu, un `RET` ou deux octets de remplissage)
+sont désormais écrites dans la couverture, comme code suspect (drapeaux 20).
+
+Observations de l'outil sur les fixtures générées (`explore --max-total 200000`, puis 120 trames) :
+instructions compilées avant → après, à interprétées et empreintes identiques (égales à l'interpréteur).
+
+| Fixture | Compilées | Interprétées | Empreinte |
+|---|---|---|---|
+| Game Gear / Master System (`gg_fixture.py`) | 201 → 179 | 10 → 10 | `a8de619b` / `76ebb3bc` |
+| `fix_z80_jumptable.sms` | 14571 → 529 | 0 → 0 | `711d73c7` |
+| `fix_z80_siblings.sms` | 14592 → 575 | 0 → 0 | `d85063c0` |
+| Routine jamais appelée (essai manuel) | 53 → 52 | 0 → 0 | `bfffff1f` |
+| SG-1000 (`test_sg1000_e2e.py`) | 77 → 77 | 1467103 → 1467103 | `879255e9` |
+| MSX (`msx_fixture.py`) | 137 → 137 | 4745 → 4745 | `6867927a` |
+
+Limite connue : une routine jamais référencée de moins de trois instructions n'est pas proposée.
+
+## Contre-vérification de l'audit (m0boy)
+
+Compteur H latché par TH (Master System), stéréo Game Gear dans le mélange mono, coïncidences des sprites TMS9918
+transparents ou hors écran ([sms-msx-conformite](../../audits/sms-msx-conformite.fr.md)). Les nombres obtenus avec
+ces registres peuvent différer d'une version précédente.

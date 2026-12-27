@@ -13,6 +13,7 @@ int dp_saturn_video_diff(int argc, char **argv);   // src/mach/saturn_video_diff
 #include "explore/auto.h"
 #include "explore/origin.h"
 #include "platform/saturn/saturn_platform.h"
+#include "mach/saturn_static.h"
 #include "m0boy/build.h"
 #include <errno.h>
 #include <stdint.h>
@@ -287,6 +288,14 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
     if (!info || !info->native_system) {
         fprintf(stderr, "deepeel: no native recompiler for %s; coverage is in %s/\n", platform, outdir);
         return 0;
+    }
+    if (!strcmp(platform, "saturn")) {   // the code of the disc's files, for what no run has reached
+        char cover[1100], stat[1100];
+        snprintf(cover, sizeof cover, "%s/coverage.sh2", outdir);
+        snprintf(stat, sizeof stat, "%s/static.sh2", outdir);
+        const char *profiles[1] = { cover };
+        const unsigned count = access(cover, R_OK) == 0;
+        if (dp_saturn_static(rom, profiles, count, getenv("SATURN_BIOS"), stat)) remove(stat);
     }
     char out[1100]; snprintf(out, sizeof out, "%s/build", outdir);   // everything the run produces stays in <game>.deepeel/
     fprintf(stderr, "deepeel: building the game for this machine into %s/\n", out);

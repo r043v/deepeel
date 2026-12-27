@@ -35,6 +35,49 @@ extern uint32_t dp_pce_trace_clock(void) __attribute__((weak));   // the PCE mac
 #include <string.h>
 
 
+// Coverage token journal: open-addressing set keyed by (rom, addr, context),
+// so the v1 writer can name the CPU address and context of every instruction
+// head without the recompiler having to guess them.
+static uint64_t cov_token_hash(uint32_t rom, uint32_t addr, uint64_t ctx) {
+    uint64_t h = (uint64_t)rom * 0x9E3779B97F4A7C15ull ^ (uint64_t)addr * 0xC2B2AE3D27D4EB4Full ^ ctx;
+    h ^= h >> 30; h *= 0xBF58476D1CE4E5B9ull; h ^= h >> 27; return h;
+}
+static int cov_token_rehash(DpCoreResult *r, size_t cap) {
+    uint32_t *idx = calloc(cap, sizeof *idx);
+    if (!idx) return 0;
+    for (size_t i = 0; i < r->cov_tokens_n; i++) {
+        const DpCovToken *t = &r->cov_tokens[i];
+        size_t at = (size_t)cov_token_hash(t->rom, t->addr, t->ctx) & (cap - 1);
+        while (idx[at]) at = (at + 1) & (cap - 1);
+        idx[at] = (uint32_t)(i + 1);
+    }
+    free(r->cov_token_index);
+    r->cov_token_index = idx;
+    r->cov_token_index_cap = cap;
+    return 1;
+}
+void dp_cov_token_add(DpCoreResult *r, uint32_t rom, uint32_t addr, uint64_t ctx, int entered) {
+    if (!r || r->cov_tokens_n >= 0xFFFFFFFEu) return;
+    if (!r->cov_token_index_cap || (r->cov_tokens_n + 1) * 2 >= r->cov_token_index_cap) {
+        size_t cap = r->cov_token_index_cap ? r->cov_token_index_cap * 2 : 1024;
+        if (!cov_token_rehash(r, cap)) return;
+    }
+    size_t at = (size_t)cov_token_hash(rom, addr, ctx) & (r->cov_token_index_cap - 1);
+    while (r->cov_token_index[at]) {
+        DpCovToken *t = &r->cov_tokens[r->cov_token_index[at] - 1];
+        if (t->rom == rom && t->addr == addr && t->ctx == ctx) { t->entered |= entered ? 1 : 0; return; }
+        at = (at + 1) & (r->cov_token_index_cap - 1);
+    }
+    if (r->cov_tokens_n == r->cov_tokens_cap) {
+        size_t cap = r->cov_tokens_cap ? r->cov_tokens_cap * 2 : 1024;
+        DpCovToken *nt = realloc(r->cov_tokens, cap * sizeof *nt);
+        if (!nt) return;
+        r->cov_tokens = nt; r->cov_tokens_cap = cap;
+    }
+    r->cov_tokens[r->cov_tokens_n] = (DpCovToken){ rom, addr, ctx, (uint8_t)(entered ? 1 : 0) };
+    r->cov_token_index[at] = (uint32_t)++r->cov_tokens_n;
+}
+
 size_t dp_core_sections(const DpCoreResult *r, DpCoreSection *out, size_t cap) {
     size_t n = 0;
     for (size_t i = 0; i < r->rom_size;) {
@@ -70,8 +113,10 @@ void dp_core_result_free(DpCoreResult *r) {
     if (g_release_cb) g_release_cb(r);
     dp_ramarch_free(&r->ra);
     free(r->flags);
+    free(r->starts);
     free(r->prov);
-    free(r->jtent); free(r->isa_mode); free(r->dest); free(r->spec); free(r->refs); free(r->page_win); free(r->inferred); free(r->live);
+    free(r->jtent); free(r->isa_mode); free(r->dest); free(r->spec); free(r->refs); free(r->page_win); free(r->win); free(r->inferred); free(r->live);
+    free(r->cov_tokens); free(r->cov_token_index);
     free(r->src_flags); free(r->reg_slot); free(r->reg_reads); free(r->reg_writes); free(r->reg_vals);
     free(r->first_seen); free(r->first_actor); free(r->hits); free(r->data_hits); free(r->page_reads);
     memset(r, 0, sizeof *r);
@@ -491,6 +536,7 @@ void run_path(Worker *w, Pending *p) {
     uint64_t session_cap = cfg->max_total / (2 * (cfg->sessions ? (cfg->sessions > 16 ? 16 : cfg->sessions) : 16));
     if (m->set_input && (cur_input || attract)) m->set_input(m, attract ? 0 : cur_input - 1);   // input 0: keep the loaded state's held pad (probe forks hold theirs)
     loc->paths++;
+    loc->cov_last_valid = 0;
     run_flush(&w->cobs);
     // a path born from a fabricated state (--fabricated-forced) is a forced path: its code, data reads and closures are hypotheses
     int forced0 = forced_start_level(cfg, p->origin, p->forced);

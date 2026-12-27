@@ -511,6 +511,7 @@ static void process(DpSegaClosure *c,Node n) {
         if(!(c->flags[index]&~DP_SEGA_STATIC_DATA)) s->new_bytes++;
         c->flags[index]|=DP_SEGA_STATIC;
     }
+    { int64_t stop=index_of(c,n,n.pc); if(stop>=0 && stop<(int64_t)c->size) c->flags[stop]|=DP_SEGA_START; }
     Node next=n; next.pc=(uint16_t)(n.pc+fi.length);
     const View *v=&c->views[n.view];
     if(fi.halt) { s->halted++; return; }

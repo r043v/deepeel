@@ -60,7 +60,7 @@ static void test_mixer_dsp(void)
     sl[0] = 0x08;
     sl[1] = 0x23;                       /* loop mode + start $30000 high nibble */
     sl[6] = 0x00; sl[7] = 32;           /* loop end 32 samples */
-    sl[0x15] = 0x7f;                    /* ISEL 15, IMXL 7 */
+    sl[0x15] = 0x7f;                    /* ISEL 15 (bits 6-3), IMXL 7 (bits 2-0), ST-077 figure 4.2 */
     sl[0x0c] = 0x01;                    /* SDIR: direct sound, bypass EG/TL */
     sl[0x16] = 0x00;                    /* DISDL 0 */
     sl[0x17] = 0xe0;                    /* EFREG8: EFSDL 7, EFPAN 0 center */
@@ -89,7 +89,7 @@ static void test_mixer_dsp(void)
 
     /* IMXL 6 halves the slot input entering MIXS15; route back to center. */
     sl[0x17] = 0xe0;
-    sl[0x15] = 0x6f;                    /* ISEL 15, IMXL 6 */
+    sl[0x15] = 0x7e;                    /* ISEL 15, IMXL 6 */
     saturn_devices_tick(&s, 1000);
     CHECK(last_l == 8190 && last_r == 8190);
 }

@@ -206,7 +206,34 @@ static void test_cycles(void) {
     CHECK(c->cyc - c0 == 4, "LDA abs,Y same page costs 4, got %u", c->cyc - c0);
 }
 
+// Z is the whole byte, a branch not taken costs 2, NMI and IRQ push B clear
+static void test_flags_and_frames(void) {
+    m6502_t *c = cpu_new();
+    ram[0x8000] = 0xA9; ram[0x8001] = 0x80; // LDA #$80
+    m6502_step(c);
+    CHECK(!(c->p & 0x02) && (c->p & 0x80), "LDA #$80: N set, Z clear, p=%02X", c->p);
+    ram[0x8010] = 0xD0; ram[0x8011] = 0x02; // BNE
+    c->pc = 0x8010; c->p |= 0x02;
+    unsigned c0 = c->cyc;
+    m6502_step(c);
+    CHECK(c->cyc - c0 == 2, "branch not taken costs 2, got %u", c->cyc - c0);
+    c->pc = 0x8010; c->p &= (uint8_t)~0x02;
+    c0 = c->cyc;
+    m6502_step(c);
+    CHECK(c->cyc - c0 == 3, "branch taken costs 3, got %u", c->cyc - c0);
+    ram[0xFFFA] = 0x00; ram[0xFFFB] = 0x70;
+    c->s = 0xFD; c->nmi = 1;
+    m6502_service(c);
+    CHECK((ram[0x1FB] & 0x30) == 0x20, "NMI pushes B clear, got %02X", ram[0x1FB]);
+    c->pc = 0x8020; ram[0x8020] = 0x00; c->s = 0xFD;
+    c0 = c->cyc;
+    m6502_step(c);
+    CHECK(c->cyc - c0 == 7, "BRK costs 7, got %u", c->cyc - c0);
+    CHECK((ram[0x1FB] & 0x30) == 0x30 && ram[0x1FC] == 0x22, "BRK pushes B and PC+2");
+}
+
 int main(void) {
+    test_flags_and_frames();
     test_decode();
     test_condition_force();
     test_execute();

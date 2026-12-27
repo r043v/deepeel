@@ -56,6 +56,7 @@ int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, c
 #include "platform/ngp/ngp_platform.h"
 #include "platform/ws/ws_platform.h"
 #include "platform/saturn/saturn_platform.h"
+#include "mach/saturn_static.h"
 #include "platform/nes/explore.h"
 #include "platform/pce/explore.h"
 #include "platform/pce/pce.h"
@@ -90,6 +91,8 @@ int dp_bh_command(int argc, char **argv);
 static int cmd_nes(int argc, char **argv);
 static int cmd_pce(int argc, char **argv);
 static int cmd_maprender(int argc, char **argv);
+static int cmd_vectrex(int argc, char **argv);
+static int cmd_m0plus(int argc, char **argv, int default_pokitto);
 
 #include <dirent.h>
 #include <ctype.h>
@@ -112,7 +115,10 @@ static void usage(void) {
             "  deepeel neogeo explore mslug.zip [--bios neogeo.zip] [options]   (no --bios: HLE BIOS)\n"
             "  deepeel ngp explore ROM [options]          Neo Geo Pocket / Pocket Color\n"
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
+            "  deepeel vectrex explore CART.vec [--bios FILE] [--entry ADDR] [options]\n"
+            "  deepeel meta|pokitto|m0plus explore FIRMWARE [--board meta|pokitto] [options]\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
+            "  deepeel saturn static IMAGE [--profile FILE]... [--bios FILE] -o FILE\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--disc-uses FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel gba explore ROM [--bios F] [--code F] [--ram-profile F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
@@ -238,7 +244,6 @@ static int write_file(const char *path, const DpBuf *b) {
     fclose(f);
     return 1;
 }
-
 
 static int cmd_md(int argc, char **argv);
 static int g_drain_only; // frontier drain: no root seeding, only the saved frontier runs
@@ -369,6 +374,7 @@ static int cmd_explore(int argc, char **argv) {
         }
         const size_t pl = strlen(path);
         if (pl > 4 && !strcasecmp(path + pl - 4, ".pce")) return explore_alias(argc, argv, "pce", path, cmd_pce);
+        if (pl > 4 && !strcasecmp(path + pl - 4, ".vec")) return explore_alias(argc, argv, "vectrex", path, cmd_vectrex);
         size_t nsize = 0;
         uint8_t *ndata = nes_read_file(path, &nsize);
         const int ines = ndata && nsize >= 16 && !memcmp(ndata, "NES\x1a", 4);
@@ -1387,10 +1393,14 @@ static int cmd_regs(int argc, char **argv) {
             printf("  irq %s: vector slot %d\n", p->irqs[i].name, p->irqs[i].bit);
         return 0;
     }
-    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "gba") || !strcmp(argv[2], "saturn") || !strcmp(argv[2], "neogeo"))) {
+    if (argc >= 3 && (!strcmp(argv[2], "gp32") || !strcmp(argv[2], "gba") || !strcmp(argv[2], "saturn") || !strcmp(argv[2], "neogeo") ||
+                      !strcmp(argv[2], "vectrex") || !strcmp(argv[2], "meta") || !strcmp(argv[2], "pokitto"))) {
         const DpPlatform *p = !strcmp(argv[2], "saturn") ? dp_saturn_platform() :
                               !strcmp(argv[2], "neogeo") ? dp_neogeo_platform() :
-                              !strcmp(argv[2], "gba") ? dp_machine_gba_platform() : dp_machine_gp32_platform();
+                              !strcmp(argv[2], "gba") ? dp_machine_gba_platform() :
+                              !strcmp(argv[2], "vectrex") ? dp_platform_vectrex() :
+                              !strcmp(argv[2], "meta") ? dp_platform_meta() :
+                              !strcmp(argv[2], "pokitto") ? dp_platform_pokitto() : dp_machine_gp32_platform();
         printf("%s register registry (%d entries, %d irqs):\n", p->name, p->io_reg_count, p->irq_count);
         for (int i = 0; i < p->io_reg_count; i++) {
             const DpIoReg *r = &p->io_regs[i];
@@ -1482,7 +1492,6 @@ static void md_regs_print(void) {
         printf("  %06x-%06x  %-12s %s\n", dp_md_regs[i].lo, dp_md_regs[i].hi, dp_md_regs[i].name,
                dp_md_regs[i].category);
 }
-
 
 static int cmd_neogeo(int argc, char **argv)
 {
@@ -1917,9 +1926,25 @@ static int saturn_handoff(DpMachine *m, const char *dir, uint32_t entry, int (*c
     return ready;
 }
 
+// deepeel saturn static IMAGE: the static analysis of the disc, as coverage v1 (saturn_static.h).
+static int cmd_saturn_static(int argc, char **argv)
+{
+    const char *profiles[64], *bios = NULL, *out = NULL;
+    unsigned count = 0;
+    for (int i = 4; i < argc; i++) {
+        if (i + 1 < argc && !strcmp(argv[i], "--profile") && count < 64) profiles[count++] = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--bios")) bios = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "-o")) out = argv[++i];
+        else { fprintf(stderr, "deepeel saturn static: unknown or incomplete option %s\n", argv[i]); return 2; }
+    }
+    if (!out) { fprintf(stderr, "deepeel saturn static: -o FILE is required\n"); return 2; }
+    return dp_saturn_static(argv[3], profiles, count, bios, out);
+}
+
 static int cmd_saturn(int argc, char **argv)
 {
     if (argc < 4) return usage(), 2;
+    if (!strcmp(argv[2], "static")) return cmd_saturn_static(argc, argv);
     const int live = !strcmp(argv[2], "play");
     if (!live && strcmp(argv[2], "explore")) return usage(), 2;
     DpCoreConfig cfg;
@@ -2751,6 +2776,7 @@ static int cmd_dos(int argc, char **argv) {
         cfg.rom_image = image;
         cfg.rom_image_size = size;
         dp_core_profile(&cfg, "dos");
+        if (hle) cfg.no_closure = 0;   // flat LE keeps file offsets: the static closure seeds from the LE entry
         DpCli cli = {0};
         for (int i = 4; i < argc && !rc; ++i)   // state capture has its own subcommand: no --dsy here
             if (!strncmp(argv[i], "--dsy", 5) || dp_cli_option(&cli, &cfg, argc, argv, &i) <= 0) rc = 2;
@@ -2842,6 +2868,142 @@ static int bz_open(const char *path, DpBzMovie *m) {
     if (!ok) fprintf(stderr, "deepeel: %s: %s\n", path, err);
     return ok;
 }
+static int has_ci(const char *s, const char *needle) {
+    size_t n = strlen(needle);
+    for (; *s; ++s) {
+        size_t i = 0;
+        while (i < n && s[i] && tolower((unsigned char)s[i]) == needle[i]) i++;
+        if (i == n) return 1;
+    }
+    return 0;
+}
+
+static int find_bios_near(const char *program, char *out, size_t cap) {
+    const char *slash = strrchr(program, '/');
+    char dir[900];
+    if (slash) {
+        size_t n = (size_t)(slash - program);
+        if (n >= sizeof dir) return 0;
+        memcpy(dir, program, n);
+        dir[n] = 0;
+    } else strcpy(dir, ".");
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    int found = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.' || !has_ci(e->d_name, "bios")) continue;
+        char path[1400];
+        struct stat st;
+        if (snprintf(path, sizeof path, "%s/%s", dir, e->d_name) >= (int)sizeof path) continue;
+        if (stat(path, &st) || !S_ISREG(st.st_mode)) continue;
+        if (st.st_size != 4096 && st.st_size != 8192) continue;
+        if (found) { closedir(d); return 0; }
+        if (strlen(path) >= cap) continue;
+        strcpy(out, path);
+        found = 1;
+    }
+    closedir(d);
+    return found;
+}
+
+static int cmd_vectrex(int argc, char **argv) {
+    if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    dp_core_profile(&cfg, "vectrex");
+    DpCli cli = {0};
+    const char *bios_path = NULL, *entry_arg = NULL;
+    for (int i = 4; i < argc; ++i) {
+        const char *a = argv[i];
+        const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
+        if (used < 0) return 2;
+        if (used) continue;
+        if (!strcmp(a, "--bios") && i + 1 < argc) bios_path = argv[++i];
+        else if (!strcmp(a, "--entry") && i + 1 < argc) entry_arg = argv[++i];
+        else { fprintf(stderr, "deepeel vectrex: unknown option %s\n", a); return 2; }
+    }
+    size_t size = 0, bsize = 0;
+    uint8_t *cart = nes_read_file(argv[3], &size);
+    if (!cart) { fprintf(stderr, "deepeel vectrex: cannot read %s\n", argv[3]); return 1; }
+    char bios_found[1400];
+    if (!bios_path && find_bios_near(argv[3], bios_found, sizeof bios_found)) bios_path = bios_found;
+    uint8_t *bios = bios_path ? nes_read_file(bios_path, &bsize) : NULL;
+    if (bios_path && (!bios || (bsize != 4096 && bsize != 8192))) {   // no BIOS: the cartridge entry is the reset vector
+        fprintf(stderr, "deepeel vectrex: --bios FILE must be a 4 or 8 KiB system ROM\n");
+        free(cart); free(bios); return 1;
+    }
+    DpMachine *m = dp_machine_vectrex(cart, size, bios, bsize);
+    if (!m) { fprintf(stderr, "deepeel vectrex: cannot create machine\n"); free(cart); free(bios); return 1; }
+    uint32_t epc = 0;
+    if (entry_arg) epc = (uint32_t)strtoul(entry_arg, NULL, 0);
+    if (epc) m->set_pc(m, epc);
+    size_t img_size = bios ? 0x10000u : size;
+    uint8_t *image = calloc(1, img_size);
+    if (!image) { m->close(m); free(cart); free(bios); return 1; }
+    size_t copy = size < 0x8000u ? size : 0x8000u;
+    memcpy(image, cart, copy);
+    if (bios) memcpy(image + 0x10000u - bsize, bios, bsize);
+    cfg.rom_image = image; cfg.rom_image_size = img_size;
+    DpCoreResult kr;
+    int ok = dp_cli_run(&cli, "vectrex", m, img_size, &cfg, &kr);
+    if (ok) {
+        dp_cli_report(&cli, stdout, "vectrex", argv[3], m, &cfg, &kr);
+    }
+    dp_core_result_free(&kr);
+    m->close(m);
+    free(image); free(cart); free(bios);
+    return ok ? 0 : 1;
+}
+
+static int cmd_m0plus(int argc, char **argv, int default_pokitto) {
+    if (argc < 4 || strcmp(argv[2], "explore")) return usage(), 2;
+    size_t size = 0;
+    uint8_t *data = nes_read_file(argv[3], &size);
+    if (!data) { fprintf(stderr, "deepeel: cannot read %s\n", argv[3]); return 1; }
+    int pokitto = default_pokitto;
+    const char *board = NULL;
+    for (int i = 4; i + 1 < argc; ++i)
+        if ((!strcmp(argv[i], "--system") || !strcmp(argv[i], "--board") || !strcmp(argv[i], "--target")) &&
+            argv[i + 1][0] != '-') board = argv[i + 1];
+    if (board) {
+        if (!strcasecmp(board, "pokitto")) pokitto = 1;
+        else if (!strcasecmp(board, "meta")) pokitto = 0;
+        else { fprintf(stderr, "deepeel m0plus: unknown board %s\n", board); free(data); return 2; }
+    } else if (default_pokitto < 0) {
+        uint32_t sp = size >= 4 ? (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24 : 0;
+        pokitto = sp >= 0x10000000u && sp < 0x20000000u;
+    }
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    dp_core_profile(&cfg, pokitto ? "pokitto" : "meta");
+    DpCli cli = {0};
+    for (int i = 4; i < argc; ++i) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--system") || !strcmp(a, "--board") || !strcmp(a, "--target")) {
+            if (i + 1 >= argc) { free(data); return 2; }
+            ++i; continue;
+        }
+        const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
+        if (used < 0) { free(data); return 2; }
+        if (used) continue;
+        fprintf(stderr, "deepeel %s: unknown option %s\n", pokitto ? "pokitto" : "meta", a);
+        free(data);
+        return 2;
+    }
+    DpMachine *m = dp_machine_m0plus(pokitto, data, size);
+    if (!m) { fprintf(stderr, "deepeel m0plus: cannot create machine\n"); free(data); return 1; }
+    cfg.rom_image = data; cfg.rom_image_size = size;
+    const char *name = pokitto ? "pokitto" : "meta";
+    DpCoreResult kr;
+    int ok = dp_cli_run(&cli, name, m, size, &cfg, &kr);
+    if (ok) dp_cli_report(&cli, stdout, name, argv[3], m, &cfg, &kr);
+    dp_core_result_free(&kr);
+    m->close(m);
+    free(data);
+    return ok ? 0 : 1;
+}
+
 static int cmd_tas(int argc, char **argv) {
     if (argc >= 4 && !strcmp(argv[2], "info")) {
         DpBzMovie m;
@@ -2876,9 +3038,9 @@ static void kmapwin_cb(void *u, const DpCoreResult *r) { dp_kmapwin_start(r, "de
 // The platform comes from the file (extension, then header), the outputs go to a dedicated directory
 // (<rom stem>.deepeel/ unless --out DIR), a saved analysis there is resumed on its own, and the
 // worker count and queue size follow the free RAM.  Any explicit option still wins (it comes last).
-typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_GBA, AR_SNES, AR_DOS, AR_SATURN, AR_NEOGEO } ArSystem;
+typedef enum { AR_NONE, AR_GB, AR_NES, AR_PCE, AR_MD, AR_SMS, AR_GG, AR_SG, AR_MSX, AR_NGP, AR_WS, AR_GP32, AR_GBA, AR_SNES, AR_DOS, AR_SATURN, AR_NEOGEO, AR_VECTREX, AR_META, AR_POKITTO } ArSystem;
 
-static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "gba", "snes", "dos", "saturn", "neogeo" };
+static const char *const ar_names[] = { "", "gb", "nes", "pce", "md", "sms", "gg", "sg", "msx", "ngp", "ws", "gp32", "gba", "snes", "dos", "saturn", "neogeo", "vectrex", "meta", "pokitto" };
 
 static ArSystem ar_detect(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -2897,6 +3059,14 @@ static ArSystem ar_detect(const char *path) {
         (!strcmp(ext, ".iso") || !strcmp(ext, ".bin") || !strcmp(ext, ".mdf"))) return AR_SATURN;
     if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd") || !strcmp(ext, ".chd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
     if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
+    if (!strcmp(ext, ".vec")) return AR_VECTREX;
+    if ((!strcmp(ext, ".bin") || !strcmp(ext, ".m0")) && n >= 8) {
+        uint32_t sp = (uint32_t)h[0] | (uint32_t)h[1] << 8 | (uint32_t)h[2] << 16 | (uint32_t)h[3] << 24;
+        uint32_t reset = (uint32_t)h[4] | (uint32_t)h[5] << 8 | (uint32_t)h[6] << 16 | (uint32_t)h[7] << 24;
+        if ((reset & 1u) && sp >= 0x20000000u && sp <= 0x20010000u && reset >= 0x4000u && reset < 0x40000u) return AR_META;
+        if ((reset & 1u) && sp >= 0x10000000u && sp <= 0x10010000u && reset < 0x40000u) return AR_POKITTO;
+        if (!strcmp(ext, ".m0")) return AR_META;   // .m0 names a firmware even with an unusual vector table
+    }
     if (!strcmp(ext, ".nes")) return AR_NES;
     if (!strcmp(ext, ".fxe") || !strcmp(ext, ".gxb") || !strcmp(ext, ".zpk")) return AR_GP32;
     if (!strcmp(ext, ".gba") || !strcmp(ext, ".agb")) return AR_GBA;
@@ -2934,7 +3104,7 @@ static int ar_has(int argc, char **argv, const char *opt) {
 }
 
 static int ar_is_subcommand(const char *a) {
-    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "gba", "saturn", "neogeo", "snes", "dos", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "live", "map", "regs", "dis", NULL };
+    static const char *const names[] = { "frontier", "tasfetch", "tasdb", "compat", "lr", "bh", "md", "nes", "pce", "ngp", "ws", "gp32", "gba", "saturn", "neogeo", "snes", "dos", "vectrex", "meta", "pokitto", "m0plus", "z80", "explore", "mapx", "maprender", "covmap", "tas", "desync", "live", "map", "regs", "dis", NULL };
     for (int i = 0; names[i]; i++) if (!strcmp(a, names[i])) return 1;
     return 0;
 }
@@ -2994,6 +3164,9 @@ static int auto_explore(int argc, char **argv, ArSystem sys) {
         case AR_GP32: return cmd_gp32(n, (char **)av);
         case AR_GBA: return cmd_gba(n, (char **)av);
         case AR_SNES: return cmd_snes(n, (char **)av);
+        case AR_VECTREX: return cmd_vectrex(n, (char **)av);
+        case AR_META: return cmd_m0plus(n, (char **)av, 0);
+        case AR_POKITTO: return cmd_m0plus(n, (char **)av, 1);
         default:     return dp_sega_explore_command(n, (char **)av);
     }
 }
@@ -3193,6 +3366,10 @@ int deepeel_main(int argc, char **argv) {   // the library entry point; src/deep
     if (!strcmp(argv[1], "gp32")) return cmd_gp32(argc, argv);
     if (!strcmp(argv[1], "gba")) return cmd_gba(argc, argv);
     if (!strcmp(argv[1], "snes")) return cmd_snes(argc, argv);
+    if (!strcmp(argv[1], "vectrex")) return cmd_vectrex(argc, argv);
+    if (!strcmp(argv[1], "meta")) return cmd_m0plus(argc, argv, 0);
+    if (!strcmp(argv[1], "pokitto")) return cmd_m0plus(argc, argv, 1);
+    if (!strcmp(argv[1], "m0plus")) return cmd_m0plus(argc, argv, -1);
     if (!strcmp(argv[1], "z80") && argc > 2 && !strcmp(argv[2], "explore"))
         return dp_sega_explore_command(argc, argv);
     if (!strcmp(argv[1], "z80")) return dp_z80_command(argc, argv);

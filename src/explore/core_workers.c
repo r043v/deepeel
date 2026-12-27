@@ -263,6 +263,27 @@ static void scout_starts(Shared *sh, DpMachine *m, const char *dir)
         }
 }
 
+// A head that no run executed, inside the bytes of an executed instruction (a static or
+// speculative walk that lands in an operand), is not a head: a recompiler would cut the
+// executed block there.  Only a natural run proves a second instruction at such a byte.
+static void drop_inner_starts(DpCoreResult *r, const DpMachine *m, const DpCoreConfig *cfg) {
+    const DpIsa *isa = m->isa;
+    if (!isa || !isa->flow || !r->flags || !cfg->rom_image) return;
+    const size_t n = cfg->rom_image_size < r->rom_size ? cfg->rom_image_size : r->rom_size;
+    for (size_t i = 0; i < n; i++) {
+        if (!(r->flags[i] & DP_CORE_START_NATURAL)) continue;
+        uint8_t b[10] = {0};
+        for (unsigned k = 0; k < sizeof b && i + k < n; k++) b[k] = cfg->rom_image[i + k];
+        DpFlowInfo f; memset(&f, 0, sizeof f);
+        if (!isa->flow(b, (uint32_t)i, &f)) continue;
+        for (size_t j = i + 1; j < i + f.length && j < n; j++) {
+            if (!(r->flags[j] & DP_CORE_NATURAL) || (r->flags[j] & DP_CORE_START_NATURAL)) continue;
+            r->flags[j] &= (uint8_t)~DP_CORE_START_FORCED;
+            if (r->starts) r->starts[j] = 0;
+        }
+    }
+}
+
 int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, DpCoreResult *out) {
     DpCoreConfig cfg_unb = *cfg_in;
     if (cfg_unb.unbounded) {
@@ -314,10 +335,12 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     }
     if (!m->pc || !m->set_pc) { out->no_pc = 1; return 1; }
     out->flags = calloc(rom_size ? rom_size : 1, 1);
+    out->starts = calloc(rom_size ? rom_size : 1, 1);
     out->prov = calloc(rom_size ? rom_size : 1, 1);
     out->dest = calloc(rom_size ? rom_size : 1, 1);
     out->jtent = calloc(rom_size ? rom_size : 1, 1);
     if (m->isa && m->isa->mode_mask) out->isa_mode = calloc(rom_size ? rom_size : 1, 1);
+    if (m->cov_windows) out->win = calloc(rom_size ? rom_size : 1, 1);
     out->spec = calloc(rom_size ? rom_size : 1, 1);
     out->refs = calloc(rom_size ? rom_size : 1, 1);
     out->live_w = ((rsize(m) >> 8) + 31) / 32;
@@ -342,7 +365,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     out->hits = calloc(rom_size ? rom_size : 1, sizeof *out->hits);
     out->data_hits = calloc(rom_size ? rom_size : 1, sizeof *out->data_hits);
     out->page_reads = calloc((rom_size >> 8) + 2, sizeof *out->page_reads);
-    if (!out->flags || !out->prov || !out->dest || !out->src_flags || !out->first_seen || !out->first_actor || !out->hits || !out->data_hits || !out->page_reads) { dp_core_result_free(out); return 0; }
+    if (!out->flags || !out->starts || !out->prov || !out->dest || !out->src_flags || !out->first_seen || !out->first_actor || !out->hits || !out->data_hits || !out->page_reads) { dp_core_result_free(out); return 0; }
     if (cfg->on_live) cfg->on_live(cfg->on_live_user, out);
     else if (g_live_cb) g_live_cb(g_live_user, out);
 
@@ -388,7 +411,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         DpMachine *wm = i == 0 ? m : (m->clone ? m->clone(m, i) : NULL);
         if (!wm) break;                       // fewer workers than asked: reported
         w->sh = &sh; w->m = wm; w->idx = i;
-        w->loc.refs = out->refs; w->loc.page_win = out->page_win; w->loc.live = out->live; w->loc.reg_slot = out->reg_slot; w->loc.reg_reads = out->reg_reads; w->loc.reg_writes = out->reg_writes; w->loc.reg_vals = out->reg_vals; w->loc.reg_n = out->reg_n; w->loc.reg_plat = out->reg_plat; w->loc.closure_banks = out->closure_banks; w->loc.closure_ret = out->closure_ret; w->loc.live_w = out->live_w; w->loc.flags = out->flags; w->loc.src_flags = out->src_flags; w->loc.hits = out->hits; w->loc.page_reads = out->page_reads;
+        w->loc.refs = out->refs; w->loc.page_win = out->page_win; w->loc.win = out->win; w->loc.live = out->live; w->loc.reg_slot = out->reg_slot; w->loc.reg_reads = out->reg_reads; w->loc.reg_writes = out->reg_writes; w->loc.reg_vals = out->reg_vals; w->loc.reg_n = out->reg_n; w->loc.reg_plat = out->reg_plat; w->loc.closure_banks = out->closure_banks; w->loc.closure_ret = out->closure_ret; w->loc.live_w = out->live_w; w->loc.flags = out->flags; w->loc.starts = out->starts; w->loc.src_flags = out->src_flags; w->loc.hits = out->hits; w->loc.page_reads = out->page_reads;
         w->loc.dest = out->dest; w->loc.jtent = out->jtent; w->loc.isa_mode = out->isa_mode;
         w->loc.prov = out->prov;
         w->loc.first_seen = out->first_seen; w->loc.first_actor = out->first_actor; w->loc.rom_size = rom_size;
@@ -618,6 +641,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                         case 0x31545344u: free(sv_dest); sv_dest = data; break;
                         case COV_ONE_TEST:
                             for (size_t i = 0; i < rom_size; i++) if (buf[i]) out->src_flags[i] |= SRC_ONE_TEST;
+                            break;
+                        case 0x314E4957u: // WIN1
+                            if (out->win) for (size_t i = 0; i < rom_size; i++) out->win[i] |= buf[i];
                             break;
                         case 0x3154504Au: // JPT1
                         case 0x31444F4Du: { // MOD1
@@ -907,6 +933,7 @@ cleanup:
         free(sv_hits); free(sv_inf); free(sv_prov); free(sv_dest);
         sv_hits = NULL; sv_inf = sv_prov = sv_dest = NULL;
     }
+    drop_inner_starts(out, m, cfg);   // after every static and speculative pass, and the reloaded products
     for (unsigned i = 0; i < started; i++) {
         DpCoreResult *l = &ws[i].loc;
         out->paths += l->paths; out->forks += l->forks;
@@ -920,9 +947,11 @@ cleanup:
         out->taint_cut_indirect += l->taint_cut_indirect; out->taint_cut_ret += l->taint_cut_ret;
         out->novelty_picks += l->novelty_picks; out->closure_stopped_data += l->closure_stopped_data; out->closure_ptr_stores += l->closure_ptr_stores; out->static_roots += l->static_roots; out->closure_entry_refused += l->closure_entry_refused; out->closure_stack_invalidations += l->closure_stack_invalidations; out->closure_unresolved += l->closure_unresolved; out->closure_stack_dropped += l->closure_stack_dropped; out->site_scored_picks += l->site_scored_picks; out->learned_sigs += l->learned_sigs; out->solved_forks += l->solved_forks; out->promoted_forced += l->promoted_forced; out->solve_tries += l->solve_tries; out->rng_forks += l->rng_forks; out->option_forks += l->option_forks; out->index_replays += l->index_replays; out->compressed_bytes += l->compressed_bytes; out->decompress_runs += l->decompress_runs; out->cells += l->cells; out->closure_roots += l->closure_roots; out->closure_bank_sims += l->closure_bank_sims; out->closure_bytes += l->closure_bytes; out->closure_capped += l->closure_capped; out->closure_stack_dropped += l->closure_stack_dropped; out->pending_dropped += l->pending_dropped; out->deferred += l->deferred; out->state_repeats += l->state_repeats; out->probe_ctx_sat += l->probe_ctx_sat; out->probe_rearms += l->probe_rearms; out->bank_forks += l->bank_forks; out->tas_ckpts += l->tas_ckpts; out->sess_ckpts += l->sess_ckpts; out->ckpt_bursts += l->ckpt_bursts; out->epoch_forks += l->epoch_forks; out->live_seeds += l->live_seeds; out->imm_refs += l->imm_refs; out->held_stops += l->held_stops; out->bank_fork_sat += l->bank_fork_sat; out->closure_jp_tables += l->closure_jp_tables; out->closure_jp_entries += l->closure_jp_entries; out->prov_data_bytes += l->prov_data_bytes; out->event_probes += l->event_probes; out->event_probe_sites += l->event_probe_sites; out->event_probe_arms += l->event_probe_arms; out->irq_forks += l->irq_forks; out->jitter_forks += l->jitter_forks; out->cell_pruned += l->cell_pruned; out->closure_rets += l->closure_rets; out->proj_pruned += l->proj_pruned; out->novelty_new_bytes += l->novelty_new_bytes; out->plain_new_bytes += l->plain_new_bytes; out->hook_vetoed += l->hook_vetoed; out->tas_paths += l->tas_paths;
         out->exec_outside += l->exec_outside; out->exec_wram_rom += l->exec_wram_rom; dp_ramarch_merge(&out->ra, &l->ra);
+        for (size_t ti = 0; ti < l->cov_tokens_n; ti++) { const DpCovToken *t = &l->cov_tokens[ti]; dp_cov_token_add(out, t->rom, t->addr, t->ctx, t->entered); }
         out->closure_reg_roots += l->closure_reg_roots; out->closure_reg_seed_sat += l->closure_reg_seed_sat; out->closure_reg_set_sat += l->closure_reg_set_sat;
         out->closure_reg_indirect += l->closure_reg_indirect; out->closure_reg_indirect_sat += l->closure_reg_indirect_sat; out->closure_reg_miss += l->closure_reg_miss;
         out->closure_reg_stackrets += l->closure_reg_stackrets;
+        free(l->cov_tokens); l->cov_tokens = NULL; free(l->cov_token_index); l->cov_token_index = NULL;
         free(l->jp_seen); l->jp_seen = NULL; free(ws[i].visits); free(ws[i].wsnap); free(ws[i].loadscratch); free(ws[i].winmemo); free(ws[i].capped); free(ws[i].stamp); free(ws[i].pcache); free(ws[i].ckm_ri); free(ws[i].ckm_ep); free(ws[i].ckm_ck); free(ws[i].ckspent);
         if (ws[i].cobs.org) { free(ws[i].cobs.org->cell); free(ws[i].cobs.org); }
         if (ws[i].regwalk) { free(ws[i].regwalk->set); free(ws[i].regwalk->site_seeds); free(ws[i].regwalk->ind_vals); free(ws[i].regwalk->provd); free(ws[i].regwalk); }
@@ -976,6 +1005,8 @@ cleanup:
             if (out->jtent) { fwrite(jsec, sizeof *jsec, 2, cf); fwrite(out->jtent, 1, rom_size, cf); }
             uint32_t msec[2] = { 0x31444F4Du, (uint32_t)rom_size };   // "MOD1": the instruction set of each instruction head
             if (out->isa_mode) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
+            uint32_t wsec[2] = { 0x314E4957u, (uint32_t)rom_size };   // "WIN1": the CPU windows each byte was reached at
+            if (out->win) { fwrite(wsec, sizeof *wsec, 2, cf); fwrite(out->win, 1, rom_size, cf); }
             uint32_t osec[2] = { COV_ONE_TEST, (uint32_t)rom_size };
             fwrite(osec, sizeof *osec, 2, cf);
             for (size_t i = 0; i < rom_size; i++) fputc((out->src_flags[i] & SRC_ONE_TEST) != 0, cf);

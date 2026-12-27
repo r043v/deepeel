@@ -263,6 +263,16 @@ void obs_rom(void *u, uint32_t index, unsigned access) {
         if (access == DP_ROM_OPCODE) {
             bits |= o->forced ? DP_CORE_START_FORCED : DP_CORE_START_NATURAL;
             if (o->r->hits && !o->forced) COUNT(o, &o->r->hits[index]);   // heat: the game's own flow only
+            // Coverage context tokens for machines whose code evidence comes from bus fetches:
+            // the CPU address and context at the opcode fetch.
+            if (o->m->cov_context) {
+                const uint32_t pc = o->m->pc(o->m);
+                if (o->m->rom_index(o->m, pc) == (int64_t)index) {
+                    const int entered = !o->r->cov_last_valid || (pc - o->r->cov_last_pc - 1u) > 3u;
+                    o->r->cov_last_pc = pc; o->r->cov_last_valid = 1;
+                    dp_cov_token_add(o->r, index, pc, o->m->cov_context(o->m), entered);
+                }
+            }
         }
     } else {
         if (o->forced) {
