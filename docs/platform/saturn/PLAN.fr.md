@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, branche BF/S qualifiée · Prochaine étape C1, IRQ des deux SH-2.**
+**27 décembre 2026 · C1 en cours, BF/S et fourches VBlank des deux SH-2 qualifiées · Suite C1, sondes TVSTAT.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -166,3 +166,15 @@ Le saut indirect reste à qualifier séparément, voir le [journal](JOURNAL.fr.m
 et la [table des sources](COUVERTURE.fr.md).
 Prochaine action C1, déclencher une IRQ sur chaque SH-2 et vérifier
 les entrées de vecteur, les retours et la source `DP_SRC_IRQ` de la variante.
+
+### 27 décembre 2026 · C1, IRQ des deux SH-2
+
+Départ deepeel `9439d137`, m0boy `52141f4d`. Fixture plate, IRQ VBlank
+déjà échantillonnées, 500 pas au total et 40 par chemin.
+`cmake --build build --target test_saturn_irq -j4` puis
+`ctest --test-dir build -R '^saturn_irq$' --output-on-failure`.
+Vecteurs 0x40 et 0x43, RTE et retards 1 à 3 validés. Huit tests ciblés
+réussis dans le [journal](JOURNAL.fr.md). Reste à couvrir les IRQ qui
+naissent et sont prises pendant le même rattrapage de l’esclave.
+Prochaine action C1, lire TVSTAT depuis une fixture SH-2 et vérifier
+les quatre valeurs de la sonde, les cibles et la source `DP_SRC_PROBE`.

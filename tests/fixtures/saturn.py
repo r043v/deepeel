@@ -35,6 +35,14 @@ def build_saturn(out):
     write("fix_saturn_delay.bin", struct.pack(">10H", 0x0008, 0x8f05, 0xe001,
                                                0xe102, 0x001b, 0, 0, 0, 0xe103, 0x001b))
 
+    # Two NOP streams, then two handlers: ADD, RTE, ADD in the slot.
+    irq = bytearray(b"\x00\x09" * 256)
+    for offset in (0x80, 0x100):
+        struct.pack_into(">H", irq, offset - 2, 0x001b)
+    for offset in (0x120, 0x140):
+        struct.pack_into(">3H", irq, offset, 0x7101, 0x002b, 0x7201)
+    write("fix_saturn_irq.bin", irq)
+
     sector = 2048
     disc = bytearray(24 * sector)
     disc[:16] = b"SEGA SEGASATURN "

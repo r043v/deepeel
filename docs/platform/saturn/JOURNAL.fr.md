@@ -994,3 +994,22 @@ ctest --test-dir build -R '^saturn_(delay|iso_explore|raw_explore|v1_coverage)$'
 ```
 
 Quatre tests réussis. Suite C1, IRQ maître et esclave.
+
+## 27 décembre 2026 · C1, retards d’IRQ SH-2
+
+Départ deepeel `9439d137`, m0boy `52141f4d`. Le crochet ne consultait
+que le maître, avec 13 sources SCU, et le compteur de retard ne diminuait
+pas. Correction dans l’adaptateur Saturn, avec prise en compte du pipeline
+et du retard de l’esclave dans l’empreinte d’état. Runtime m0boy inchangé.
+
+```sh
+cmake --build build --target test_saturn_delay deepeel -j6
+cmake --build build --target test_saturn_irq test_saturn_hblank test_saturn_slave test_saturn_scout -j6
+ctest --test-dir build -R '^saturn_(irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+8/8 réussis. Sans sessions, 500 pas dont 40 au maximum par chemin,
+13 fourches simples observées par CPU, sources 0x4002 sur les gestionnaires.
+Les retards de 1 à 3 instructions sont testés directement sur les instantanés.
+Deux IRQ simultanées restent sélectionnables indépendamment.
+Voir les [limites de la fixture](COUVERTURE.fr.md). Suite C1, sondes TVSTAT.

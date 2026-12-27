@@ -479,3 +479,26 @@ inverse cette décision. Le test vérifie les deux octets de chaque instruction.
 Le marquage statique peut se superposer à ces statuts. Il ne suffit pas
 à valider une exécution. Le test porte sur la couverture du slot, sans
 vérifier la valeur finale de R0.
+
+## C1 · D8, fourches IRQ des deux SH-2 (27 décembre 2026)
+
+Sur le runtime à deux contextes, `irq_ready` consulte `saturn_irq_ready`
+pour chaque CPU actif dont le pipeline a capté une IRQ. Les identifiants
+du maître restent inchangés, ceux de l’esclave commencent à 32.
+`irq_alt` vide le pipeline du CPU choisi dans la copie et `bus_access`
+décompte les lectures d’instructions supplémentaires sur ce CPU.
+
+| Test `saturn_irq` | Source locale | Vecteur | Gestionnaire | PC de retour pour un retard d |
+|---|---|---|---|---|
+| VBlank maître | 0 | 0x40 | 0x06004120 | 0x06004000 + 2d |
+| VBlank esclave | 22 | 0x43 | 0x06004140 | 0x06004080 + 2d |
+
+La fixture `fix_saturn_irq.bin` utilise une suite de NOP pour d de 0 à 3.
+Le gestionnaire et le slot de RTE incrémentent chacun un registre distinct.
+Le test contrôle aussi la restauration de SR et SP. Dans le noyau, chaque
+octet des deux gestionnaires cumule `DP_SRC_FORK_NATURAL` et `DP_SRC_IRQ`.
+La variante temporelle garde une exécution naturelle au sens du noyau.
+
+Les IRQ sont injectées au point d’échantillonnage. La génération du signal
+vidéo et les interruptions entièrement consommées entre deux pas du maître
+ne sont pas testées. La clé de site du noyau reste le PC maître.
