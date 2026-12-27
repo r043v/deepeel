@@ -131,5 +131,24 @@ int main(int argc, char **argv) {
         free(a); free(b2);
         m->close(m);
     }
+    // --- flash command state machine on a synthetic fixture -------------------
+    {
+        char path[512];
+        snprintf(path, sizeof path, "%s/fix_ngp_flash.ngp", argv[1]);
+        FILE *f = fopen(path, "rb");
+        CHECK_MSG(f, "ngp flash fixture opens");
+        static uint8_t rom[0x40000];
+        size_t rn = fread(rom, 1, sizeof rom, f);
+        fclose(f);
+        DpMachine *m = dp_machine_ngp();
+        CHECK_MSG(m && dp_ngp_init(rom, rn), "ngp flash fixture boots");
+        for (int i = 0; i < 80; i++) m->run(m);
+        CHECK_MSG(m->fetch(m, 0x4000) == 0xFF, "flash sector erase exposes $FF");
+        CHECK_MSG(m->fetch(m, 0x4001) == 0xFF, "flash erase clears the rest of the sector");
+        CHECK_MSG(m->fetch(m, 0x4002) == 0x42, "flash program command writes one byte");
+        CHECK_MSG(m->fetch(m, 0x220123) == 0x42 && m->fetch(m, 0x220100) == 0xFF,
+                  "flash command bytes and data land where intended");
+        m->close(m);
+    }
     TEST_DONE("ngp");
 }

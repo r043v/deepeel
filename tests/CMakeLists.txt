@@ -183,6 +183,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_md_rng.md
   ${CMAKE_CURRENT_BINARY_DIR}/fix_md_index.md
   ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_flash.ngp
   ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes
   ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_save.nes
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gb_save.gb
