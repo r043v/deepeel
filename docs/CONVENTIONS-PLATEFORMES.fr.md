@@ -27,19 +27,20 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 
 | Plateforme | Comment `m0recomp` la reçoit | À faire |
 |---|---|---|
-| Game Boy, GBC | lecteur commun ; manques des programmes recompilés en v1 | retour des manques à vérifier sur fixture |
-| Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
-| Master System, Game Gear, SG-1000, MSX | lecteur commun ; manques des programmes recompilés en v1 | retour des manques à vérifier sur fixtures |
+| Game Boy, GBC | lecture directe de la v1 par l'émetteur (`deepeel_cov.h`), hôte `--coverage` en v1, ancien format refusé ; boucle complète sur fixture | retours de sous-programme, liens entre régions |
+| Neo Geo | lecture directe de la v1 (fichiers répétables) ; manques 68000 et Z80 son en v1 ; boucle complète sur fixture | traducteur Z80 commun |
+| Neo Geo Pocket | lecture directe de la v1 ; manques des deux CPU en v1, Z80 de la RAM dans `~` ; boucle complète sur fixture | vraie traduction TLCS-900 |
+| Master System, Game Gear, SG-1000, MSX | lecture directe de la v1, anciens `# m0boy.*.coverage.v[12]` refusés ; hôtes `--coverage` en v1 ; boucle complète sur fixtures | liens avec les autres Z80 |
 | Vectrex | format commun v1 écrit par `deepeel vectrex explore`, relu directement par `m0recomp` ; manques v1 des projets recompilés | retours de sous-programme, liens entre régions ; voir [couverture](platform/vectrex/COUVERTURE.fr.md) |
 | Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; manques v1 des projets recompilés | code en RAM, périphériques non modélisés ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
-| DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; repli statique borné pour les anciens rapports de têtes | MZ/COM réels, x87 et ports complets |
-| NES | lue directement (testé) ; profil propre encore accepté ; manques en v1 | marques statiques |
+| NES | lecture directe de la v1 seule, ancien profil `adresse[:banque] compteur [d]` refusé ; hôte `--coverage` en v1 ; boucle complète sur fixture | retours de sous-programme, liens entre régions |
 | PC Engine | lue directement (testé : jetons `@adresse` et `~MPR`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
-| Mega Drive | lue directement (testé : même code produit) ; manques en v1 | instructions Z80 en RAM, encore dans le profil propre |
+| Mega Drive | lecture directe de la v1 seule ; manques 68000 et Z80 de la RAM (octets dans `~`, bit 63) en v1 ; ancien profil `z80` refusé ; boucle complète sur fixture | portage |
 | SNES | lue directement (testé : jetons `@adresse` et `~contexte`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
-| Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
+| Saturn | profils SH-2 rattachés à la v1 commune (`@PC` et seize octets dans deux jetons `~`, entrées, lignes son et programmes DSP balisés) ; `saturn-code-v1`, `deepeel-saturn-sh2-v1` et `saturn-blocks-v1` refusés ; sans profil, la recherche statique historique du disque subsiste dans le générateur | déplacer cette recherche statique sans profil dans deepeel |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
-| WonderSwan | lecteur commun (testé) ; portage `--ws-port` : registres constants natifs, DMA et appels C directs | retour des manques au format commun ; étape 5 sans objet (un seul V30MZ) |
+| WonderSwan | lecture directe de la v1 ; manques des instructions interprétées en v1 ; boucle complète sur fixture | portage |
+| DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; repli statique borné pour les anciens rapports de têtes | MZ/COM réels, x87 et ports complets |
 
 La couverture v1 donne la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM). Sur les machines Sega et MSX, dont le mapper est libre, deepeel
@@ -49,11 +50,16 @@ Jetons facultatifs d’une ligne de couverture, après les champs existants, ré
 lecteurs : `@<adresse>` (adresse vue par le processeur) et `~<contexte>` (banque, MPR, drapeaux). La PC Engine
 et la SNES les écrivent : `~` porte les huit octets MPR (16 chiffres hexadécimaux) sur PC Engine et
 K/DBR/D/M-X-E (10 chiffres) sur SNES. Les manques des programmes recompilés et le fichier `<nom>.ctx.cov`
-écrit par deepeel via `M0_COVERAGE` sortent aussi en v1, avec ces jetons. Le build ne repasse plus la carte
-PNG en `--coverage-map` : les jetons `@` de la couverture nomment déjà les fenêtres CPU.
+écrit par deepeel via `M0_COVERAGE` sortent aussi en v1, avec ces jetons. Une instruction Z80 exécutée en RAM
+(Mega Drive, Neo Geo, Neo Geo Pocket) porte son adresse dans `@` et ses octets dans un `~` dont le bit 63 est
+réglé (longueur aux bits 32–34, octet k aux bits 8k…8k+7). Saturn met le PC logique dans `@` et les seize
+octets de l’instruction dans deux `~` (huit octets chacun, gros-boutistes) ; les lignes d’entrée, de son 68000
+et de programme DSP sont balisées dans les drapeaux. Le build ne repasse plus la carte PNG en
+`--coverage-map` : les jetons `@` de la couverture nomment déjà les fenêtres CPU.
 
 Toutes les lectures prennent les marques seulement statiques (drapeaux 4 et 20), comme la compilation Game Boy ;
-une donnée prouvée n’est jamais compilée.
+une donnée prouvée n’est jamais compilée. L’analyse statique reste dans deepeel : les générateurs ne font que
+lire la v1 (avec le repli Saturn sans profil encore signalé ci-dessus).
 
 Extensions de la v1 pour ce que la position dans la ROM ne dit pas, en fin de ligne et ignorées des anciens
 lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou drapeaux), en hexadécimal.

@@ -42,6 +42,20 @@ typedef struct {
 } SaturnCapturePicture;
 
 typedef struct {
+    uint32_t pc;
+    uint64_t hits;
+    uint8_t code[16];
+} SatCovRow;
+
+typedef struct {
+    pthread_mutex_t lock;
+    SatCovRow *rows;
+    size_t count, cap;
+    uint32_t *table;          /* row index + 1, open addressing */
+    size_t table_cap;
+} SatCovShared;
+
+typedef struct {
     DpMachine machine;
     Saturn runtime;
 #ifdef DP_HAS_SATURN_VULKAN
@@ -102,6 +116,8 @@ typedef struct {
     int site_error;
     _Atomic uint32_t coverage_storage[2048];
     _Atomic uint32_t *coverage_words;
+    SatCovShared *cov;
+    int cov_own;
 } DpSaturn;
 
 static uint64_t host_mono_ns(void)
@@ -381,8 +397,19 @@ static void stream_note(DpSaturn *s, uint32_t addr)
     s->streams_read++;
 }
 
-// One saturn-code-v1 row (`hits pc bytes(16)`, m0boy recompiler/src/saturn_code.h) for each instruction executed from
-// work RAM, again when an overlay puts other code at its address: the campaign's native build translates them.
+#define SATURN_COV_HEADER "# deepeel saturn coverage v1: bank offset flags hits @address ~context\n"
+
+static void saturn_v1_row(FILE *out, uint32_t pc, uint64_t hits, const uint8_t code[16], unsigned flags)
+{
+    uint64_t hi = 0, lo = 0;
+    for (unsigned i = 0; i < 8; i++) hi = hi << 8 | code[i];
+    for (unsigned i = 8; i < 16; i++) lo = lo << 8 | code[i];
+    fprintf(out, "%02x %04x %x %" PRIu64 " @%08" PRIx32 " ~%016" PRIx64 " ~%016" PRIx64 "\n",
+            pc >> 14, pc & 0x3fffu, flags, hits, pc, hi, lo);
+}
+
+// One v1 row with the 16 bytes at the instruction for each instruction executed from work RAM, again when an
+// overlay puts other code at its address: the campaign's native build translates them.
 static void code_row(DpSaturn *s, uint32_t pc)
 {
     const uint32_t p = saturn_physical(pc);
@@ -396,9 +423,9 @@ static void code_row(DpSaturn *s, uint32_t pc)
     if (s->code_seen[bit >> 3] & 1u << (bit & 7u)) return;
     s->code_seen[bit >> 3] |= (uint8_t)(1u << (bit & 7u));
     const size_t left = 2 * SATURN_WRAM_SIZE - (size_t)at;
-    fprintf(s->code_rows, "00000001%08" PRIx32, p);
-    for (unsigned i = 0; i < 16; i++) fprintf(s->code_rows, "%02x", i < left ? b[i] : 0);
-    fputc('\n', s->code_rows);
+    uint8_t code[16] = {0};
+    memcpy(code, b, left < 16 ? left : 16);
+    saturn_v1_row(s->code_rows, p, 1, code, 0x21u);
 }
 
 static void code_rows_open(DpSaturn *s)
@@ -410,7 +437,7 @@ static void code_rows_open(DpSaturn *s)
     s->code_seen = calloc(1u << 21, 1);   // a bit for each of 2^24 hashes of (address, opcode)
     if (!s->code_seen || !(s->code_rows = fopen(path, "w"))) return;
     setvbuf(s->code_rows, NULL, _IOLBF, 0);   // a worker may be stopped at any time
-    fputs("saturn-code-v1\n", s->code_rows);
+    fputs(SATURN_COV_HEADER, s->code_rows);
 }
 
 // Disc window addresses (observation only) map to ROM indices; -1 without the explorer's ROM space.
@@ -784,7 +811,70 @@ int dp_saturn_write_sites(DpMachine *m, const char *path)
     return fclose(f) == 0 && ok;
 }
 
-static void cover_opcode(void *context, uint16_t opcode)
+static int cov_bump(DpSaturn *s, uint32_t pc)
+{
+    SatCovShared *c = s->cov;
+    if (!c) return 0;
+    int found = 0;
+    pthread_mutex_lock(&c->lock);
+    if (c->table_cap) {
+        size_t at = ((pc * 2654435761u) >> 8) & (c->table_cap - 1);
+        while (c->table[at]) {
+            SatCovRow *r = &c->rows[c->table[at] - 1];
+            if (r->pc == pc) { if (r->hits != UINT64_MAX) r->hits++; found = 1; break; }
+            at = (at + 1) & (c->table_cap - 1);
+        }
+    }
+    pthread_mutex_unlock(&c->lock);
+    return found;
+}
+
+static void cov_add(DpSaturn *s, uint32_t pc, const uint8_t code[16])
+{
+    SatCovShared *c = s->cov;
+    if (!c) return;
+    pthread_mutex_lock(&c->lock);
+    if (c->count * 2 >= c->table_cap) {
+        size_t cap = c->table_cap ? c->table_cap * 2 : 4096;
+        uint32_t *table = calloc(cap, sizeof *table);
+        if (!table) { pthread_mutex_unlock(&c->lock); return; }
+        for (size_t i = 0; i < c->count; i++) {
+            size_t at = ((c->rows[i].pc * 2654435761u) >> 8) & (cap - 1);
+            while (table[at]) at = (at + 1) & (cap - 1);
+            table[at] = (uint32_t)i + 1;
+        }
+        free(c->table);
+        c->table = table;
+        c->table_cap = cap;
+    }
+    size_t at = ((pc * 2654435761u) >> 8) & (c->table_cap - 1);
+    while (c->table[at]) {
+        SatCovRow *r = &c->rows[c->table[at] - 1];
+        if (r->pc == pc) { if (r->hits != UINT64_MAX) r->hits++; pthread_mutex_unlock(&c->lock); return; }
+        at = (at + 1) & (c->table_cap - 1);
+    }
+    if (c->count == c->cap) {
+        size_t cap = c->cap ? c->cap * 2 : 4096;
+        SatCovRow *rows = realloc(c->rows, cap * sizeof *rows);
+        if (!rows) { pthread_mutex_unlock(&c->lock); return; }
+        c->rows = rows;
+        c->cap = cap;
+    }
+    SatCovRow *r = &c->rows[c->count];
+    r->pc = pc;
+    r->hits = 1;
+    memcpy(r->code, code, 16);
+    c->table[at] = (uint32_t)++c->count;
+    pthread_mutex_unlock(&c->lock);
+}
+
+static int cov_order(const void *a, const void *b)
+{
+    const SatCovRow *x = a, *y = b;
+    return (x->pc > y->pc) - (x->pc < y->pc);
+}
+
+static void cover_opcode(void *context, uint32_t pc, uint16_t opcode)
 {
     DpSaturn *s = context;
     if (s->sites && !s->site_error) record_site(s, opcode);
@@ -792,6 +882,11 @@ static void cover_opcode(void *context, uint16_t opcode)
     const uint32_t bit = UINT32_C(1) << (opcode % 32);
     if (!(atomic_load_explicit(slot, memory_order_relaxed) & bit))
         atomic_fetch_or_explicit(slot, bit, memory_order_relaxed);
+    if (!cov_bump(s, pc)) {
+        uint8_t code[16] = {0};
+        for (unsigned i = 0; i < 16; i++) code[i] = saturn_peek(&s->runtime, pc + i);
+        cov_add(s, pc, code);
+    }
 }
 
 void dp_saturn_cover_sh2(DpMachine *m)
@@ -799,19 +894,30 @@ void dp_saturn_cover_sh2(DpMachine *m)
     DpSaturn *s = m->impl;
     s->coverage_words = s->coverage_storage;
     for (unsigned i = 0; i < 2048; ++i) atomic_init(&s->coverage_words[i], 0);
+    if (!s->cov) {
+        s->cov = calloc(1, sizeof *s->cov);
+        if (s->cov) { pthread_mutex_init(&s->cov->lock, NULL); s->cov_own = 1; }
+    }
     s->runtime.observe_opcode = cover_opcode;
 }
 
 int dp_saturn_write_sh2(DpMachine *m, const char *path)
 {
-    const DpSaturn *s = m->impl;
+    DpSaturn *s = m->impl;
     FILE *out = fopen(path, "w");
     if (!out) return 0;
-    fputs("deepeel-saturn-sh2-v1\n", out);
-    for (unsigned i = 0; i < 2048; ++i) {
-        const uint32_t words = atomic_load_explicit(&s->coverage_words[i], memory_order_relaxed);
-        for (unsigned bit = 0; bit < 32; ++bit)
-            if (words & (UINT32_C(1) << bit)) fprintf(out, "%04x\n", i * 32 + bit);
+    fputs(SATURN_COV_HEADER, out);
+    if (s->cov) {
+        pthread_mutex_lock(&s->cov->lock);
+        const size_t count = s->cov->count;
+        SatCovRow *rows = count ? malloc(count * sizeof *rows) : NULL;
+        if (rows) memcpy(rows, s->cov->rows, count * sizeof *rows);
+        pthread_mutex_unlock(&s->cov->lock);
+        if (rows) {
+            qsort(rows, count, sizeof *rows, cov_order);
+            for (size_t i = 0; i < count; i++) saturn_v1_row(out, rows[i].pc, rows[i].hits, rows[i].code, 0x21u);
+            free(rows);
+        }
     }
     const int written = !ferror(out);
     return fclose(out) == 0 && written;
@@ -2042,6 +2148,12 @@ static void close_machine(DpMachine *m)
     s->kept[DP_KEEP_BASE].data = NULL;   // borrowed
     for (unsigned k = 0; k < DP_KEEP_SLOTS; k++) { free(s->kept[k].data); free(s->kept[k].stale); }
     free(s->sites);
+    if (s->cov_own && s->cov) {
+        free(s->cov->rows);
+        free(s->cov->table);
+        pthread_mutex_destroy(&s->cov->lock);
+        free(s->cov);
+    }
     free(s->dm);
     dp_saturn_disc_close(s->disc_own);
     free(m->impl);
@@ -2058,6 +2170,8 @@ static DpMachine *clone_machine(DpMachine *m, unsigned worker)
         DpSaturn *s = copy->impl;
         dp_saturn_bind_pads(copy, root->pads, root->pad_count);
         s->coverage_words = root->coverage_words;
+        s->cov = root->cov;
+        s->cov_own = 0;
         s->disc = root->disc;
         s->runtime.observe_opcode = root->runtime.observe_opcode;
         s->shared_stops = root->shared_stops;

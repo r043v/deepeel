@@ -4,8 +4,8 @@ La machine Vectrex est ajoutée à deepeel (`src/mach/vectrex_machine.c`,
 `src/mach/m6809_isa.c`, profil `src/profiles/vectrex.c`) autour du runtime
 m0boy `targets/vectrex/runtime` (6809, VIA 6522, AY-3-8912). Le bus cartouche
 est linéaire (`m->linear = 1`) : `m0recomp --system vectrex` lit directement la
-couverture v1 par `m0boy/deepeel_cov.h` en plus de son ancien format
-`# m0boy.vectrex.coverage`.
+couverture v1 par `m0boy/deepeel_cov.h` ; l'hôte `--coverage` écrit cette v1 et
+l'ancien format `# m0boy.vectrex.coverage` est refusé.
 
 ## Exécution
 

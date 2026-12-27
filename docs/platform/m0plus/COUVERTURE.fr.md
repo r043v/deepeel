@@ -30,8 +30,8 @@ timeout -k 30 -s INT 120 build/memscan/deepeel meta explore FIRMWARE.bin \
 Le noyau écrit `# deepeel meta coverage v1 (generic kernel)` (ou `pokitto`) et des lignes
 dont l'index est l'offset fichier du firmware. `m0recomp --system meta` (ou
 `pokitto`) reconnaît cet en-tête via `m0boy/deepeel_cov.h` et enregistre les
-entrées à `base + index` en plus des anciennes lignes « adresse hexadécimale »
-du profil hôte. Sur la fixture `m0fix.bin` (branche `BNE` prise par fourche
+entrées à `base + index` ; l'hôte `--profile` écrit désormais lui aussi cette v1
+et l'ancien format « adresse hexadécimale » est refusé. Sur la fixture `m0fix.bin` (branche `BNE` prise par fourche
 forcée et non prise naturellement, boucle finale), l'exploration produit une
 section `rom-index 8-25`, 14 octets naturels et 4 forcés ; le projet META
 généré compile et contient les régions `$4008`/`$400A`. Ces nombres sont des

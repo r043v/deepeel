@@ -594,6 +594,10 @@ const DpPlatformHooks *dp_neogeo_hooks(void)
     return &hooks;
 }
 
+// Coverage context token: which CPU reached the byte (0 68000, 1 sound Z80),
+// so the v1 reader can pair each instruction address with its CPU.
+static uint64_t neogeo_cov_context(DpMachine *m) { return dp_ng(m)->sound_cpu ? 1u : 0u; }
+
 DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
 {
     DpNeoGeo *d = calloc(1, sizeof *d);
@@ -620,6 +624,7 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .frame = frame, .advance_frame = advance, .watch = watch, .render = render,
         .observe = observe, .observed_fetch = 1, .clone = clone, .close = close_machine,
         .state_hash = dp_ng_state_hash, .ctx_reg_hash = dp_ng_context_hash,
+        .cov_context = neogeo_cov_context, .cov_ctx_digits = 1,
         .cut_pc = sound_cpu ? NULL : cut_pc, .cut_sp = sound_cpu ? NULL : cut_sp,
         .domains = NULL
     };

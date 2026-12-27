@@ -1,21 +1,34 @@
 #!/usr/bin/env python3
-"""Full coverage loop on synthetic fixtures, PCE and SNES.
+"""Full coverage loop on synthetic fixtures for every supported platform.
 
 deepeel explores a fixture and writes its v1 coverage; m0recomp builds the
 program from that coverage; the compiled program runs and reports the
 instructions it had to interpret (M0_COVERAGE, v1); the next build reads
-both files, compiles the misses, and a second run reports no miss."""
+both files, compiles the misses, and a second run reports no miss.
+
+Usage: cov_loop.py DEEPEEL M0RECOMP [platform...]
+"""
 import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 DEEPEEL = pathlib.Path(sys.argv[1]).resolve()
 M0RECOMP = pathlib.Path(sys.argv[2]).resolve()
 ENV = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
+
+NINTENDO_LOGO = bytes([
+    0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83,
+    0x00, 0x0C, 0x00, 0x0D, 0x00, 0x08, 0x11, 0x1F, 0x88, 0x89, 0x00, 0x0E,
+    0xDC, 0xCC, 0x6E, 0xE6, 0xDD, 0xDD, 0xD9, 0x99, 0xBB, 0xBB, 0x67, 0x63,
+    0x6E, 0x0E, 0xEC, 0xCC, 0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E,
+])
+NINTENDO_LOGO = NINTENDO_LOGO[:48]
 
 
 def run(args, env=None):
@@ -26,9 +39,10 @@ def run(args, env=None):
     return result.stdout
 
 
-def explore(platform, rom, cov):
-    args = [DEEPEEL, platform, "explore", rom, "--attract-frames", "0",
+def explore(spec, rom, cov):
+    args = [DEEPEEL, *spec["cli"], rom, "--attract-frames", "0",
             "--max-total", "20000", "--max-steps", "1", "--cov", cov]
+    args += spec.get("explore_extra", [])
     if shutil.which("timeout"):
         args = ["timeout", "-k", "30", "-s", "INT", "30", *args]
     run(args)
@@ -41,23 +55,45 @@ def cov_rows(path):
     return [line for line in p.read_text().splitlines() if line and not line.startswith("#")]
 
 
-def host_name(project):
-    cmake = (project / "host" / "CMakeLists.txt").read_text()
-    return re.search(r"add_executable\((\S+)", cmake).group(1)
+def host_name(cmake_file):
+    return re.search(r"add_executable\((\S+)", cmake_file.read_text()).group(1)
 
 
-def build_project(platform, rom, out, coverage):
-    args = [M0RECOMP, "--system", platform, rom, "--target", "desktop",
-            "--output-prefix", "loop", "-o", out, "--meta-precise"]
+def build_project(spec, rom, out, coverage):
+    args = [M0RECOMP, "--system", spec["system"], rom, "--target", spec["target"],
+            "--output-prefix", "loop", "-o", out]
     for cov in coverage:
         args += ["--coverage", cov]
+    if spec.get("precise"):
+        args += ["--meta-precise"]
     generated = run(args)
-    if "instructions:" not in generated:
+    if "instructions" not in generated and "compiled" not in generated:
         raise RuntimeError(generated)
-    run(["cmake", "-G", "Ninja", "-S", out / "host", "-B", out / "build"])
-    run(["cmake", "--build", out / "build"])
-    return out / "build" / host_name(out)
+    if (out / "host" / "CMakeLists.txt").is_file():
+        source, cmake = out / "host", out / "host" / "CMakeLists.txt"
+    elif (out / "CMakeLists.txt").is_file():
+        source, cmake = out, out / "CMakeLists.txt"
+    else:
+        raise RuntimeError(f"{spec['system']}: no CMake project generated:\n{generated}")
+    build = out / "build"
+    run(["cmake", "-G", "Ninja", "-S", source, "-B", build])
+    run(["cmake", "--build", build])
+    name = spec.get("host") or host_name(cmake)
+    exe = build / name
+    if not exe.is_file():
+        raise RuntimeError(f"{spec['system']}: {exe} was not built")
+    return exe
 
+
+def run_host(spec, host, rom, frames, miss):
+    args = [host]
+    if spec.get("rom_arg"):
+        args.append(rom)
+    args += ["--frames", str(frames)]
+    return run(args, dict(ENV, M0_COVERAGE=str(miss)))
+
+
+# ---- synthetic fixtures ---------------------------------------------------
 
 def pce_fixture(path):
     p = bytearray(0x4000)
@@ -76,37 +112,196 @@ def snes_fixture(path):
     path.write_bytes(rom)
 
 
-def loop(root, platform, frames):
+def gb_fixture(path):
+    rom = bytearray(0x8000)
+    rom[0x104:0x134] = NINTENDO_LOGO
+    rom[0x134:0x143] = b"COVLOOP GB     "[:16]
+    rom[0x143] = 0x00
+    rom[0x147] = 0x00
+    rom[0x148] = 0x00
+    rom[0x149] = 0x00
+    rom[0x100:0x104] = bytes([0x00, 0xC3, 0x50, 0x01])
+    code = bytes.fromhex(
+        "3e01 ea00c0 fa00c0 fe01 2804 0602 1802 0603"
+        " 78 ea01c0 18e8".replace(" ", ""))
+    rom[0x150:0x150 + len(code)] = code
+    rom[0x14D] = (-sum(rom[0x134:0x14D]) - 25) & 0xFF
+    path.write_bytes(rom)
+
+
+def nes_fixture(path):
+    prg = bytearray([0xEA] * 0x8000)
+    code = bytes.fromhex("a901 8510 e610 a510 c980 d0fa 4c0680".replace(" ", ""))
+    prg[:len(code)] = code
+    for vector in (0x7FFA, 0x7FFC, 0x7FFE):
+        prg[vector:vector + 2] = bytes([0x00, 0x80])
+    header = b"NES\x1a" + bytes([2, 1, 0x01, 0x00]) + bytes(8)
+    path.write_bytes(header + bytes(prg) + bytes(8192))
+
+
+Z80_CODE = bytes.fromhex(
+    "af6f 3c67 e9".replace(" ", ""))
+Z80_CODE_MSX = bytes.fromhex(
+    "af6f 3e41 67 e9".replace(" ", ""))
+Z80_TARGET = bytes.fromhex(
+    "3c 3200c0 18fe".replace(" ", ""))
+
+
+def sega_fixture(path, system):
+    rom = bytearray([0xFF] * 0x8000)
+    base, fbase, target = (0x4010, 0x10, 0x4100) if system == "msx" else (0, 0, 0x0100)
+    if system == "msx":
+        rom[0:2] = b"AB"
+        rom[2:4] = struct.pack("<H", base)
+    code = Z80_CODE_MSX if system == "msx" else Z80_CODE
+    rom[fbase:fbase + len(code)] = code
+    off = target - (0x4000 if system == "msx" else 0)
+    rom[off:off + len(Z80_TARGET)] = Z80_TARGET
+    path.write_bytes(rom)
+
+def ngp_fixture(path):
+    rom = bytearray(0x1000)
+    rom[0x00:0x1C] = b"DEEPEEL FIXTURE - NEO GEO POCKET..."[:28]
+    rom[0x1C:0x1F] = bytes([0x30, 0x00, 0x20])
+    rom[0x20:0x22] = b"\x01\x00"
+    rom[0x23] = 0x00
+    rom[0x24:0x2A] = b"DPNGP"
+    code = bytes([
+        0x21, 0x7F,              # $200030: ld a,$7F
+        0xF1, 0x00, 0x40, 0x41,  # $200032: ld ($4000),a
+        0x60, 0x04,              # $200036: jr +4
+        0x00, 0x00, 0x00, 0x00,
+        0x60, 0xFE,              # $20003C: jr -2 (loop)
+    ])
+    rom[0x30:0x30 + len(code)] = code
+    path.write_bytes(rom)
+
+
+def ws_fixture(path):
+    rom = bytearray([0xFF] * 0x10000)
+    code = bytes.fromhex(
+        "fa 31c0 8ed8 8ec0 8ed0 bc001e"
+        " c70600300100"
+        " a10030 40 a30030 3d1000 75f4"
+        " ebfe".replace(" ", ""))
+    rom[0:len(code)] = code
+    tail = bytearray([0xFF] * 16)
+    tail[0] = 0xEA
+    tail[1:3] = b"\x00\x00"
+    tail[3:5] = b"\x00\xF0"
+    tail[7] = 0
+    tail[13] = 0
+    rom[0xFFF0:0x10000] = tail
+    path.write_bytes(rom)
+
+
+def md_fixture(path):
+    rom = bytearray(0x1000)
+    rom[0:4] = (0x00FFFE00).to_bytes(4, "big")
+    rom[4:8] = (0x200).to_bytes(4, "big")
+    for i in range(2, 64):
+        rom[i * 4:i * 4 + 4] = (0x200).to_bytes(4, "big")
+    rom[0x100:0x110] = b"SEGA MEGA DRIVE "
+    rom[0x120:0x130] = b"DEEPEEL FIXTURE "
+    rom[0x1F0:0x1F3] = b"JUE"
+    code = bytes.fromhex(
+        "33fc 0100 00a1 1100"
+        "33fc 0100 00a1 1200"
+        "41f9 0000 0400"
+        "43f9 00a0 0000"
+        "700c"
+        "12d8"
+        "51c8 fffc"
+        "33fc 0000 00a1 1100"
+        "41f9 0000 0300"
+        "4ed0".replace(" ", ""))
+    rom[0x200:0x200 + len(code)] = code
+    rom[0x300:0x304] = bytes.fromhex("7001 60fe")
+    rom[0x400:0x40D] = bytes.fromhex("3e2a 320040 3a2083 320140 18fe".replace(" ", ""))
+    path.write_bytes(rom)
+
+
+def neogeo_fixture(path):
+    p = bytearray([0xFF] * 0x20000)
+    p[0:4] = (0x0010F000).to_bytes(4, "big")
+    p[4:8] = (0x00000122).to_bytes(4, "big")
+    for i in range(2, 64):
+        p[i * 4:i * 4 + 4] = (0x122).to_bytes(4, "big")
+    p[0x100:0x107] = b"NEO-GEO"
+    p[0x107] = 0x00
+    p[0x108:0x110] = b"COVLOOP!"
+    p[0x114] = 0
+    p[0x11E:0x122] = (0x150).to_bytes(4, "big")
+    p[0x150:0x160] = b"COVLOOP NEO     "
+    p[0x160:0x170] = b"\xFF" * 16
+    code = bytes.fromhex("41FA 00DC 4ED0".replace(" ", ""))
+    p[0x122:0x122 + len(code)] = code
+    p[0x200:0x202] = bytes.fromhex("60fe")
+    swapped = bytes(p[i ^ 1] for i in range(len(p)))
+    m = bytearray([0x00] * 0x8000)
+    m[0:2] = bytes([0x18, 0xFE])
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        z.writestr("game-p1.bin", swapped)
+        z.writestr("game-m1.bin", bytes(m))
+
+
+SPECS = {
+    "gb": dict(system="gameboy", target="meta", cli=["explore"], fixture=gb_fixture, ext=".gb", frames=4, precise=True, host="loop_host"),
+    "neogeo": dict(system="neogeo", target="desktop", cli=["neogeo", "explore"], fixture=neogeo_fixture, ext=".zip", frames=2, rom_arg=True, init_first_only=True),
+    "ngp": dict(system="ngp", target="desktop", cli=["ngp", "explore"], fixture=ngp_fixture, ext=".ngp", frames=2, rom_arg=True),
+    "sms": dict(system="sms", target="desktop", cli=["z80", "explore", "sms"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "sms"), ext=".sms", frames=2, precise=True, played_init=True),
+    "gg": dict(system="gg", target="desktop", cli=["z80", "explore", "gg"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "gg"), ext=".gg", frames=2, precise=True, played_init=True),
+    "sg1000": dict(system="sg1000", target="desktop", cli=["z80", "explore", "sg"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "sg"), ext=".sg", frames=2, precise=True, played_init=True),
+    "msx": dict(system="msx", target="desktop", cli=["z80", "explore", "msx"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:4010"], fixture=lambda p: sega_fixture(p, "msx"), ext=".msx", frames=2, precise=True, played_init=True),
+    "nes": dict(system="nes", target="desktop", cli=["nes", "explore"], fixture=nes_fixture, ext=".nes", frames=2, precise=True),
+    "md": dict(system="megadrive", target="pc", cli=["md", "explore"], fixture=md_fixture, ext=".md", frames=2),
+    "ws": dict(system="ws", target="desktop", cli=["ws", "explore"], fixture=ws_fixture, ext=".ws", frames=2),
+    "pce": dict(system="pce", target="desktop", cli=["pce", "explore"], fixture=pce_fixture, ext=".pce", frames=60, precise=True),
+    "snes": dict(system="snes", target="desktop", cli=["snes", "explore"], fixture=snes_fixture, ext=".sfc", frames=1, precise=True),
+}
+
+
+def loop(root, platform, spec=None):
+    spec = spec or SPECS[platform]
     root = root / platform
     root.mkdir(parents=True, exist_ok=True)
-    rom = root / f"{platform}.bin"
-    if platform == "pce":
-        pce_fixture(rom)
-    else:
-        snes_fixture(rom)
+    rom = root / f"{platform}{spec['ext']}"
+    spec["fixture"](rom)
     init = root / "init.cov"
-    explore(platform, rom, init)
+    explore(spec, rom, init)
     if not cov_rows(init):
         raise AssertionError(f"{platform}: deepeel wrote no coverage")
 
+    init_build = init
+    if spec.get("played_init"):
+        lines = init.read_text().splitlines()
+        keep = [lines[0]] + [line for line in lines[1:]
+                             if line.startswith("#") or (line and int(line.split()[2], 16) & 1)]
+        init_build = root / "init_played.cov"
+        init_build.write_text("\n".join(keep) + "\n")
+    if spec.get("init_first_only"):
+        lines = init.read_text().splitlines()
+        row = next(line for line in lines[1:] if line and not line.startswith("#"))
+        init_build = root / "init_first.cov"
+        init_build.write_text(lines[0] + "\n" + row + "\n")
     p1 = root / "p1"
-    host = build_project(platform, rom, p1, [init])
+    host = build_project(spec, rom, p1, [init_build])
     miss1 = root / "miss1.cov"
-    out1 = run([host, "--frames", str(frames)], dict(ENV, M0_COVERAGE=str(miss1)))
+    out1 = run_host(spec, host, rom, spec["frames"], miss1)
     rows1 = cov_rows(miss1)
     if not miss1.is_file() or not miss1.read_text().startswith("# deepeel " + platform + " coverage v1"):
-        raise AssertionError(f"{platform}: miss file is not deepeel v1")
+        raise AssertionError(f"{platform}: miss file is not deepeel v1: {miss1.read_text()[:160] if miss1.is_file() else 'missing'}")
     if not rows1:
         raise AssertionError(f"{platform}: the first run reported no interpreted instruction")
     if not any(" @" in line and " ~" in line for line in rows1):
         raise AssertionError(f"{platform}: misses carry no @/~ tokens: {rows1[:3]}")
 
     p2 = root / "p2"
-    host = build_project(platform, rom, p2, [init, miss1])
+    host = build_project(spec, rom, p2, [init, miss1])
     miss2 = root / "miss2.cov"
-    out2 = run([host, "--frames", str(frames)], dict(ENV, M0_COVERAGE=str(miss2)))
+    out2 = run_host(spec, host, rom, spec["frames"], miss2)
     if cov_rows(miss2):
-        raise AssertionError(f"{platform}: misses remain after recompilation: {cov_rows(miss2)[:4]}")
+        raise AssertionError(f"{platform}: misses remain after recompilation: {cov_rows(miss2)[:4]}\n{out2}")
     if platform == "pce":
         hash1 = re.search(r"run_hash=([0-9a-f]+)", out1)
         hash2 = re.search(r"run_hash=([0-9a-f]+)", out2)
@@ -116,10 +311,11 @@ def loop(root, platform, frames):
 
 
 def main():
+    platforms = sys.argv[3:] or ["pce", "snes", "gb", "neogeo", "ngp", "sms", "gg", "sg1000", "msx", "nes", "md", "ws"]
     with tempfile.TemporaryDirectory(prefix="cov_loop_") as tmp:
         root = pathlib.Path(tmp)
-        loop(root, "pce", 60)
-        loop(root, "snes", 1)
+        for platform in platforms:
+            loop(root, platform)
     print("cov loop: ok")
 
 
