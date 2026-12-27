@@ -130,7 +130,7 @@ uint32_t dp_playwin_pad(void) {
     if (!pwin) return 0;
     uint32_t m = 0;
     const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (SDL_GetKeyboardFocus() == pwin) {   // keys count only while the player has the focus
+    if (SDL_GetKeyboardFocus() != NULL) {   // keys count while a deepeel window has them (the desktop may keep the focus on the campaign's)
         m |= (k[SDL_SCANCODE_UP] ? 1u : 0) | (k[SDL_SCANCODE_DOWN] ? 2u : 0) | (k[SDL_SCANCODE_LEFT] ? 4u : 0) | (k[SDL_SCANCODE_RIGHT] ? 8u : 0);
         m |= (k[SDL_SCANCODE_Z] ? 16u : 0) | (k[SDL_SCANCODE_X] ? 32u : 0) | (k[SDL_SCANCODE_RETURN] ? 64u : 0) | (k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_BACKSPACE] ? 128u : 0);
         m |= (k[SDL_SCANCODE_C] ? 1u << 8 : 0) | (k[SDL_SCANCODE_A] ? 1u << 9 : 0) | (k[SDL_SCANCODE_S] ? 1u << 10 : 0) | (k[SDL_SCANCODE_D] ? 1u << 11 : 0) | (k[SDL_SCANCODE_V] ? 1u << 12 : 0);
@@ -143,6 +143,15 @@ uint32_t dp_playwin_pad(void) {
         m |= (B(DPAD_UP) || ay < -16000 ? 1u : 0) | (B(DPAD_DOWN) || ay > 16000 ? 2u : 0) | (B(DPAD_LEFT) || ax < -16000 ? 4u : 0) | (B(DPAD_RIGHT) || ax > 16000 ? 8u : 0);
         m |= (B(A) ? 16u : 0) | (B(B) ? 32u : 0) | (B(START) ? 64u : 0) | (B(BACK) ? 128u : 0) | (B(RIGHTSHOULDER) ? 1u << 8 : 0) | (B(X) ? 1u << 9 : 0) | (B(Y) ? 1u << 10 : 0) | (B(LEFTSHOULDER) ? 1u << 11 : 0);
         #undef B
+    }
+    {   // DEEPEEL_PADLOG=1: where the keyboard is and what the player sends, on every change
+        static int on = -1; static uint32_t last = ~0u; static SDL_Window *lastf; static int said;
+        if (on < 0) on = getenv("DEEPEEL_PADLOG") != NULL;
+        SDL_Window *f = SDL_GetKeyboardFocus();
+        if (on && (m != last || f != lastf || !said)) {
+            fprintf(stderr, "playpad: focus=%s pad=%04x controller=%s\n", !f ? "none" : f == pwin ? "play" : "campaign", (unsigned)m, pctl ? SDL_GameControllerName(pctl) : "none");
+            last = m; lastf = f; said = 1;
+        }
     }
     return m;
 }

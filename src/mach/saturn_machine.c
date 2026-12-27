@@ -1863,6 +1863,16 @@ uint32_t dp_saturn_input_buttons(DpMachine *m, uint32_t mask)
     return index < s->pad_count ? s->pads[index].buttons : 0;
 }
 
+// The player window speaks up, down, left, right, b1, b2, start, select, c, a, s, d, v (bits 0-12); the Saturn pad is
+// Up Down Left Right A B C Start X Y Z L R: Start, above all, is not the same bit.
+static uint32_t human_pad(uint32_t g)
+{
+    uint32_t p = g & 0x3fu;
+    static const uint16_t to[7] = { 1u << 7, 1u << 12, 1u << 6, 1u << 8, 1u << 9, 1u << 11, 1u << 10 };   // start select c a s d v
+    for (unsigned i = 0; i < 7; i++) if (g & (64u << i)) p |= to[i];
+    return p;
+}
+
 static void set_input(DpMachine *m, uint32_t mask)
 {
     DpSaturn *s = m->impl;
@@ -2422,7 +2432,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         // SaturnState.pad: Up Down Left Right A B C Start X Y Z L R, bits 0 to 12
         .stream_progress = stream_progress,
         .play_pads = saturn_pads, .n_play_pads = sizeof saturn_pads / sizeof *saturn_pads, .input_start = 1u << 7,
-        .input_bits = 0x1FFFu, .events = events, .advance_frame = advance_frame, .set_input = set_input,
+        .input_bits = 0x1FFFu, .human_pad = human_pad, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
     const char *pcs = getenv("DEEPEEL_SAT_CHECKPOINTS");

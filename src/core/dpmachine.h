@@ -501,6 +501,7 @@ struct DpMachine {
     const uint32_t *play_pads; unsigned n_play_pads;
     // where Start and Select are in the masks of play_pads, when the machine reads its own layout (0, 0: DP_IN_*)
     uint32_t input_start, input_select;
+    uint32_t (*human_pad)(uint32_t);   // the player window's generic mask to the machine's own bits; NULL: the same
     // how many distinct pieces of the media outside the ROM map (video and audio streams of a disc) have been read:
     // it grows while a film plays, so that a session showing one is not taken for a stuck one.  NULL: no such part.
     uint64_t (*stream_progress)(struct DpMachine *);

@@ -1,5 +1,14 @@
 # Sega Saturn : journal détaillé
 
+## 2026-12-27 — Partie jouée de la campagne : Start ne faisait rien
+
+- La fenêtre de jeu parle un masque commun (haut, bas, gauche, droite, b1, b2, start, select, c, a, s, d, v) que le
+  noyau passait tel quel à la machine : sur Saturn, Start (bit 6) arrivait sur le bouton C. La machine donne désormais
+  sa traduction (`DpMachine.human_pad`), Start = bit 7, vérifié à la réception.
+- Les touches comptent tant qu'une fenêtre deepeel a le clavier ; `DEEPEEL_PADLOG=1` journalise le focus, le masque et
+  la manette à chaque changement.
+- Reste : la partie jouée tourne en interprété instrumenté (quelques images par seconde).
+
 ## 2026-12-27 — Campagne et jeu sans BIOS : écran noir
 
 - La campagne et `saturn play` prennent le BIOS HLE (`--bios-hle auto`) quand aucun BIOS n'est donné, pour les services

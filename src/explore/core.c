@@ -814,7 +814,7 @@ void run_path(Worker *w, Pending *p) {
                     if (pfd == -2) { pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due); }
                     uint32_t w3[4] = { 0, 0, 0, 0 }; static __thread uint32_t last_seq, last_load; static __thread int seq_init;   // pad mask, flags (bit 0: mute), save counter, load counter
                     if (pfd >= 0 && pread(pfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) memset(w3, 0, sizeof w3);
-                    m->set_input(m, w3[0]);
+                    m->set_input(m, m->human_pad ? m->human_pad(w3[0]) : w3[0]);
                     if (m->audio_read) {   // always drained (the buffer must not fill); heard unless muted
                         int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024);
                         if (n && dp_play_audio) dp_play_audio(au, n, (int)(w3[1] & 1));
