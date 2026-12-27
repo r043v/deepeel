@@ -11,6 +11,9 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
    empreintes de référence rejoués.
 4. Quand un audit finit, le suivant de la file est lancé. Un cœur corrigé repasse en fin de file.
 
+Vérification d'ensemble des audits, des contre-vérifications et des corrections (exactitude, couverture, restes et
+protocole) : [META-AUDIT](META-AUDIT.fr.md).
+
 ## File
 
 | Ordre | Cœur | Audit | Contre-vérification | Corrections |
