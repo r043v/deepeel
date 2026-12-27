@@ -1234,3 +1234,48 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan \
 13/13 tests ciblés réussis (9,7 s), moteur inchangé. Prochaine action C2,
 vérifier la frontière (continu, interruption/reprise, spool forcé,
 mode illimité) et mesurer le débit à huit jobs.
+
+## 27 décembre 2026 · C2, frontière et reprise Saturn
+
+Départ deepeel `1b7622df`, m0boy `915bacc6`. Nouvelle fixture synthétique
+`fix_saturn_frontier.bin` : trois `BT` à T=0 vers 0x20/0x40/0x60, voie
+naturelle vers 0x80 et `SLEEP`. Le test `saturn_c2` exécute l'image plate
+sans sessions ni fermeture, inférence ou spéculation, et compare les
+ensembles d'octets (`--cov` sans les coups) et de débuts (`--summary`).
+Budget fixe 1 000 pas, 1 000 par chemin.
+
+| Passage | Steps | Chemins | Forks | Saturation | Spool / restant | Frontière | Résultat |
+|---|---|---|---|---|---|---|---|
+| Continu `--queue-max 1000` | 17 | 4 | 3 | 0 | 0 / 0 | vidée | 38 octets, 19 débuts |
+| Borné `--max-total 6 --queue-max 1` | 6 | 1 | 3 | 1 | 3 / 3 | 4 sauvés | 12 octets |
+| Même borné `--queue-max 1000` | 6 | 1 | 3 | 1 | 0 / 0 | 4 sauvés | mêmes ensembles |
+| Reprise `--resume` 1 000 pas | 19 | 5 | 0 | 0 | 3 / 0 | 4 repris | 38 octets, mêmes ensembles |
+| Continu `--queue-max 1` | 17 | 4 | 3 | 0 | 2 / 0 | vidée | mêmes ensembles |
+| `--unbounded --queue-max 1` | 17 | 4 | 3 | 0 | 2 / 0 | vidée | mêmes ensembles |
+
+La frontière bornée contient 0x0600400c (suite naturelle) et les trois bras
+forcés 0x06004020/0x06004040/0x06004060. La saturation 1 vient du budget
+`--max-total 6` ; `pending_dropped` et `deferred` valent 0, les 26 octets
+manquants appartiennent aux quatre chemins différés, et la reprise les
+retrouve tous sans perte. Le mode illimité draine le spool forcé.
+
+Débit, cinq répétitions à huit jobs sur `fix_saturn_cd.iso` (`--no-sessions
+--attract-frames 0 --max-total 1000000`, machine partagée) : temps médian
+0,948 s (étendue 0,362–4,521), pas 800 066 (700 066–900 066), RSS maximal
+541 384 Kio (508 848–579 464), disque 1 216 175 octets (1 116 629–1 307 472),
+délais > 60 s : 0/5. Nouveaux octets par source, identiques aux cinq essais :
+naturel 136, forcé 0, lecture 66, copie 36, statique 0.
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+cmake --build /run/media/m/Windows/nights/br/plan --target fixtures -j1
+ctest --test-dir /run/media/m/Windows/nights/br/plan -R '^saturn_c2$' --output-on-failure -j1
+/usr/bin/python3.14 tests/saturn_c2.py \
+  /run/media/m/Windows/nights/br/plan/deepeel \
+  /run/media/m/Windows/nights/br/plan/tests/fix_saturn_frontier.bin \
+  /run/media/m/Windows/nights/br/plan/tests/fix_saturn_cd.iso --throughput
+```
+
+1/1 test réussi. Prochaine action R1, mesurer le modèle fidèle.

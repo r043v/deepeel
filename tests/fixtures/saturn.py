@@ -81,6 +81,17 @@ def build_saturn(out):
         struct.pack_into(">H", same, at, 0x0009)
     write("fix_saturn_wram_same_intact.bin", same)
 
+    # Three T=0 BT branches queue forced arms at 0x20, 0x40 and 0x60; the natural
+    # path jumps to the common sleep at 0x80. Every path ends in SLEEP.
+    frontier = bytearray(0x100)
+    struct.pack_into(">8H", frontier, 0, 0x0008, 0x890d, 0x0008, 0x891b,
+                     0x0008, 0x8929, 0xa038, 0x0009)
+    struct.pack_into(">3H", frontier, 0x20, 0xe101, 0xa02d, 0x0009)
+    struct.pack_into(">3H", frontier, 0x40, 0xe102, 0xa01d, 0x0009)
+    struct.pack_into(">3H", frontier, 0x60, 0xe103, 0xa00d, 0x0009)
+    struct.pack_into(">2H", frontier, 0x80, 0xe209, 0x001b)
+    write("fix_saturn_frontier.bin", frontier)
+
     # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
     probe = bytearray(0x80)
     struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,

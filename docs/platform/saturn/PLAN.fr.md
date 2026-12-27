@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 qualifié, catalogue commun documenté avec ses lacunes. Suite C2, frontière.**
+**27 décembre 2026 · C2 frontière vérifiée (reprise, spool, illimité, débit). Suite R1, modèle fidèle.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -260,3 +260,17 @@ sont listées (sondes d'entrée, DMA sans test de couverture, coupes et
 padding SH-2, frères et rejeu de tables, semis de vecteurs, arbre,
 identité de film, mode humain, cartouche CS0) et les options retirées
 du noyau sont nommées. Prochaine action C2, vérifier la frontière.
+
+### 27 décembre 2026 · C2, frontière et reprise Saturn
+
+Départ deepeel `1b7622df`, m0boy `915bacc6`. Fixture `fix_saturn_frontier.bin`
+et test `saturn_c2` : un job continu, un borné interrompu puis repris, le
+spool forcé et le mode illimité donnent les mêmes ensembles d'octets et de
+débuts (38 octets, 19 débuts) ; la frontière bornée garde 4 états, dont 3
+dans le spool, tous expliqués par la coupure `--max-total 6` sans perte.
+Cinq essais à huit jobs sur `fix_saturn_cd.iso` : médiane 0,948 s
+(étendue 0,362–4,521 s), RSS 541 384 Kio, disque 1 216 175 octets, 0/5
+délai dépassé ; nouveaux octets par source stables (naturel 136, lecture
+66, copie 36). Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action R1, mesurer le modèle fidèle (interpréteur contre lecteur
+recompilé, puis réinjection).

@@ -713,3 +713,46 @@ du chemin Saturn, pas une impossibilité matérielle.
 disponibles sur Saturn ; les lignes D10 (sondes d’entrée), S5/S6 (frères et rejeu de tables), J3/J5
 (identité de film, mode humain), F2 (arbre) et K2 (cartouche CS0) restent absentes. Les lignes ◐
 ont un mécanisme commun mais pas de fixture Saturn dédiée : elles sont à couvrir aux lots C2 et R suivants.
+
+## C2 · Frontière et reprise Saturn (27 décembre 2026)
+
+La fixture synthétique `fix_saturn_frontier.bin` (base 0x06004000) enchaîne
+trois `BT` avec T=0 vers les bras 0x20, 0x40 et 0x60 ; la voie naturelle
+exécute le `BRA` à 0x0c vers le code commun à 0x80 qui finit par `SLEEP`. Le test `saturn_c2` exécute
+`fix_saturn_frontier.bin` avec image plate, sans sessions, sans fermeture
+ni inférence ni spéculation, et compare les ensembles d'octets couverts
+(`--cov`, drapeaux sans les compteurs de coups) et de débuts d'instruction
+(`--summary`). Budget de pas fixe : 1 000 pas au total, 1 000 par chemin.
+
+| Passage | Steps | Chemins | Forks | Saturation | Spool écrit / restant | Frontière | Octets / cibles |
+|---|---|---|---|---|---|---|---|
+| Continu, `--queue-max 1000` | 17 | 4 | 3 | 0 | 0 / 0 | vidée | 38 octets, 19 débuts |
+| Borné, `--max-total 6 --queue-max 1` | 6 | 1 | 3 | 1 | 3 / 3 | 4 sauvés | 12 octets |
+| Même borné, `--queue-max 1000` | 6 | 1 | 3 | 1 | 0 / 0 | 4 sauvés | 12 octets, mêmes ensembles |
+| Reprise du borné (`--resume`, 1 000 pas) | 19 | 5 | 0 | 0 | 3 / 0 | 4 repris | 38 octets, mêmes ensembles |
+| Continu, `--queue-max 1` | 17 | 4 | 3 | 0 | 2 / 0 | vidée | 38 octets, mêmes ensembles |
+| `--unbounded`, `--queue-max 1` | 17 | 4 | 3 | 0 | 2 / 0 | vidée | 38 octets, mêmes ensembles |
+
+Les quatre entrées de la frontière bornée sont les bras forcés
+0x06004020, 0x06004040 et 0x06004060 et la suite naturelle 0x0600400c.
+La saturation `total 1` vient du budget `--max-total 6` (path/loop/site
+à 0) ; les 26 octets manquants sont ceux de ces quatre chemins en attente,
+`pending_dropped` et `deferred` restent à 0. La reprise consomme les
+quatre états (dont trois repris depuis le spool) sans perte ; les compteurs
+de coups des octets naturels rejoués diffèrent, pas les ensembles. Le
+mode illimité draine le spool forcé (2 états) et conserve le même résultat.
+
+Débit, cinq essais à huit jobs sur `fix_saturn_cd.iso` (`--no-sessions`,
+`--attract-frames 0`, `--max-total 1000000`, machine partagée) :
+
+| Mesure | Médiane | Étendue |
+|---|---|---|
+| Temps réel | 0,948 s | 0,362 – 4,521 s |
+| Pas exécutés | 800 066 | 700 066 – 900 066 |
+| RSS maximal | 541 384 Kio | 508 848 – 579 464 Kio |
+| Octets sur disque | 1 216 175 | 1 116 629 – 1 307 472 |
+| Délais > 60 s | 0 / 5 | — |
+
+Nouveaux octets par source, identiques sur les cinq essais : naturel 136,
+forcé 0, lecture de données 66, copie 36, statique 0. Les temps varient
+avec la charge de la machine ; ce sont des observations de l'outil.
