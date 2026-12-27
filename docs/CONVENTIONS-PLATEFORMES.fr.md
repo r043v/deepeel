@@ -30,8 +30,10 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
 | Master System, Game Gear, SG-1000, MSX | convertisseur `tools/deepeel2m0boy.py` | lecture directe |
 | Vectrex, Cortex-M0+ | formats propres ; deepeel n’explore pas ces machines | ajouter la machine à deepeel, puis lecture directe |
-| NES, PC Engine | format propre (adresse, passages) | lecture directe |
-| SNES, Mega Drive | à vérifier | lecture directe |
+| NES | lue directement (testé) ; profil propre encore accepté | marques statiques, retour des manques |
+| PC Engine | format propre (adresse, contexte MPR) | lecture directe, avec contexte |
+| Mega Drive | lue directement (testé : même code produit) | instructions Z80 en RAM, encore dans le profil propre |
+| SNES | format propre (adresse, contexte M/X/DBR/D) | lecture directe, avec contexte |
 | Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
 | WonderSwan, DOS | aucune | après leur recompilateur |
@@ -39,6 +41,9 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 La couverture v1 ne donne que la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM) ; avec un mapper libre (PC Engine, certains Z80), deepeel devra
 l’inscrire.
+
+Extensions de la v1 pour ce que la position dans la ROM ne dit pas, en fin de ligne et ignorées des anciens
+lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou drapeaux), en hexadécimal.
 
 ## État : la recompilation
 
