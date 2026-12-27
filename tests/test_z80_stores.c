@@ -59,7 +59,7 @@ static void stores(unsigned system,unsigned variant) {
     CHECK(targets.memory_resolved==(uint64_t)refined);
     if((variant==15 || variant==16) && (system==1 || system==2)) {
         CHECK(!flags[0x500+length-1] && targets.map_barriers);
-    } else CHECK(flags[0x500+length-1]==DP_SEGA_STATIC);
+    } else CHECK(flags[0x500+length-1]==(DP_SEGA_STATIC|DP_SEGA_START));
 }
 static void stack(unsigned system,unsigned variant) {
     uint16_t target=system==3?0x4600:0x600;
@@ -79,7 +79,7 @@ static void stack(unsigned system,unsigned variant) {
     int corrupt=variant==1 || variant==4 || (variant==2 && system!=3) || (variant==3 && system==0);
     CHECK(targets.memory_resolved==1);
     if(corrupt) CHECK(!flags[0x503] && targets.stack_invalidations && targets.indirect);
-    else CHECK(flags[0x503]==DP_SEGA_STATIC && targets.returns_resolved==1);
+    else CHECK(flags[0x503]==(DP_SEGA_STATIC|DP_SEGA_START) && targets.returns_resolved==1);
 }
 static void stack_pointer(unsigned system,unsigned pair) {
     uint16_t callee=system==3?0x4600:0x600; uint8_t code[16]; unsigned at=0;
@@ -91,14 +91,14 @@ static void stack_pointer(unsigned system,unsigned pair) {
     CHECK(backend(system)->init(rom,sizeof(rom),NULL,system==3?DP_MSX_PLAIN:system==1));
     backend(system)->cpu()->pc=system==3?0x4500:0x500;
     DpSegaClosureStats base,targets; run(system,&base,&targets);
-    CHECK(flags[0x500+at-1]==DP_SEGA_STATIC && targets.returns_resolved==1);
+    CHECK(flags[0x500+at-1]==(DP_SEGA_STATIC|DP_SEGA_START) && targets.returns_resolved==1);
 }
 static void mapper(unsigned system) {
     const uint8_t code[]={0x21,0xfd,0xff,0x77,0x76}; fixture(system,code,sizeof(code));
     DpSegaClosureStats base,targets; run(system,&base,&targets);
     CHECK(targets.memory_resolved==1);
     if(system==1 || system==2) CHECK(!flags[0x504] && targets.map_barriers && targets.ambiguous);
-    else CHECK(flags[0x504]==DP_SEGA_STATIC);
+    else CHECK(flags[0x504]==(DP_SEGA_STATIC|DP_SEGA_START));
 }
 static void msx_wrapped_store(void) {
     const uint8_t entry[]={0xcd,0,0x46,0x76}; fixture(3,entry,sizeof(entry)); dp_msx_close();
@@ -117,14 +117,14 @@ static void msx_banks(void) {
         CHECK(dp_msx_init(rom,sizeof(rom),type)); dp_msx_out(0xa8,0xd4);
         int64_t index=dp_msx_rom_index(jump[type]); CHECK(index>=0); if(index<0) continue;
         DpSegaClosureStats base,targets; run(3,&base,&targets);
-        CHECK(flags[0x504]==DP_SEGA_STATIC && !flags[index]);
+        CHECK(flags[0x504]==(DP_SEGA_STATIC|DP_SEGA_START) && !flags[index]);
         CHECK(targets.memory_resolved==1 && targets.map_barriers && targets.ambiguous);
     }
     const uint8_t hidden[]={0x21,0,0x68,0x77,0x76}; fixture(3,hidden,sizeof(hidden)); dp_msx_close();
     // Page 1 is RAM, page 2 cartridge. An ASCII8 decoder at $6800 is hidden.
     rom[2]=0; rom[3]=0x85; CHECK(dp_msx_init(rom,sizeof(rom),DP_MSX_ASCII8)); dp_msx_out(0xa8,0xdc);
     DpSegaClosureStats base,targets; run(3,&base,&targets);
-    CHECK(flags[0x504]==DP_SEGA_STATIC && targets.memory_resolved==1 && !targets.map_barriers);
+    CHECK(flags[0x504]==(DP_SEGA_STATIC|DP_SEGA_START) && targets.memory_resolved==1 && !targets.map_barriers);
 }
 int main(void) {
     for(unsigned system=0;system<4;system++) {
