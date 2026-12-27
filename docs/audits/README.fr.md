@@ -22,7 +22,7 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | [CONFORMITE](gameboy-conformite.fr.md) | RAM MBC3, port série, boot CGB, ROM+RAM `$08/$09` faits ; HDMA, fenêtre, temporisation, puces dédiées à faire |
 | 5 | PC Engine | [rendu](pcengine.fr.md) | [CONFORMITE](pcengine-conformite.fr.md) | CPU, RCR, BYR, timer, VCE, PSG, 384 Kio faits ; mappers SF2/Populous, VDC DMA, temporisation, manette à faire |
 | 6 | Master System, Game Gear, SG-1000, MSX | [rendu](sms-msx.fr.md) | [CONFORMITE](sms-msx-conformite.fr.md) | compteur H, stéréo GG, coïncidences TMS9918 faits ; 224 lignes, PAL, `$3E`, manette 2, clavier MSX à faire |
-| 7 | Neo Geo | [rendu](neogeo.fr.md) | à faire | — |
+| 7 | Neo Geo | [rendu](neogeo.fr.md) | [CONFORMITE](neogeo-conformite.fr.md) | miroirs des ports Z80, octets en palette faits ; carte mémoire, protections, services HLE à faire |
 | 8 | Neo Geo Pocket | [rendu](ngp.fr.md) | à faire | — |
 | 9 | WonderSwan | en cours | — | — |
 | 10 | Vectrex, Cortex-M0+, DOS | à faire | — | — |

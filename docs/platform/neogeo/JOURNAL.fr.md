@@ -52,3 +52,8 @@ mêmes compteurs, `cov_loop_neogeo` et `ng_port_end_to_end` verts.
 `bench_neogeo68k` : la charge de référence devient une boucle `DIVU` (mêmes trames, vingt fois moins
 d'instructions) au lieu d'un `BRA` sur lui-même, dont le saut d'attente coûtait plus que la boucle mesurée.
 Instructions hôte par instruction invitée avec cette référence : 207,56 avant, 21,61 après.
+
+## Contre-vérification de l'audit (m0boy)
+
+Les miroirs des ports Z80 sont décodés et l'écriture d'un octet en palette touche les deux moitiés du mot
+([neogeo-conformite](../../audits/neogeo-conformite.fr.md)). Le boot HLE finit à la trame 281.

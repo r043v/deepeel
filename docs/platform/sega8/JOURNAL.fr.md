@@ -1655,3 +1655,9 @@ instructions compilées avant → après, à interprétées et empreintes identi
 | MSX (`msx_fixture.py`) | 137 → 137 | 4745 → 4745 | `6867927a` |
 
 Limite connue : une routine jamais référencée de moins de trois instructions n'est pas proposée.
+
+## Contre-vérification de l'audit (m0boy)
+
+Compteur H latché par TH (Master System), stéréo Game Gear dans le mélange mono, coïncidences des sprites TMS9918
+transparents ou hors écran ([sms-msx-conformite](../../audits/sms-msx-conformite.fr.md)). Les nombres obtenus avec
+ces registres peuvent différer d'une version précédente.
