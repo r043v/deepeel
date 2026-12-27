@@ -15,7 +15,7 @@ def main():
             subprocess.run(args, cwd=kw.get("cwd", tmp), check=True)
 
         root = Path(tmp)
-        image = bytearray(0x1b0)
+        image = bytearray(0x2c0)
         # LDR/CMP/BEQ, two polls across a cache line, Thumb LDR/CMP/BEQ,
         # decrement delay and an accumulator with a loop-carried dependency.
         struct.pack_into("<3I", image, 0, 0xe5910000, 0xe3500000, 0x0afffffc)
@@ -43,6 +43,13 @@ def main():
         struct.pack_into("<3I", image, 0x1a0, 0x0c000200, 0x11223344, 0x14000000)
         # Thumb literal load and fixed SDRAM store.
         struct.pack_into("<4HI", image, 0x180, 0x4a01, 0x235a, 0x6013, 0xe7fe, 0x0c000300)
+        # ARM leaf function formed in C and called directly; the guard sees
+        # its code words in SDRAM.
+        struct.pack_into("<2I", image, 0x1c0, 0xeb000006, 0xeafffffe)
+        struct.pack_into("<3I", image, 0x1e0, 0xe3500005, 0x32800001, 0xe12fff1e)
+        # Thumb function called through a BL pair and returning with BX LR.
+        struct.pack_into("<4H", image, 0x280, 0x2000, 0xf000, 0xf80d, 0xe7fe)
+        struct.pack_into("<2H", image, 0x2a0, 0x3001, 0x4770)
         (root / "image.bin").write_bytes(image)
         (root / "trace.code").write_text("""base 0c000000
     0 c natural arm
@@ -57,6 +64,10 @@ def main():
     11c c natural arm
     140 34 natural arm
     180 8 natural thumb
+    1c0 8 natural arm
+    1e0 c natural arm
+    280 8 natural thumb
+    2a0 4 natural thumb
     """)
         run(emit)
         report = (root / "app.c").read_text()
@@ -101,6 +112,12 @@ def main():
         assert "cpu->r[0] == 0xc000200u" in port_parts
         assert "gp32_fixed_thumb(cpu, 0x0c000300u, 0x6013u, 0x0c000184u)" in port_parts
         assert "gp32_fixed_arm(cpu, 0x14000001u" not in port_parts
+        port_app = (port / "app.c").read_text()
+        assert "int m0_gp32_func_arm_0c0001e0(Arm920t *cpu, Arm920tAot *run)" in port_app
+        assert "int m0_gp32_func_thumb_0c0002a0(Arm920t *cpu, Arm920tAot *run)" in port_app
+        assert "gp32_function_guard(cpu" in port_app
+        assert "gp32_call_func(m0_gp32_func_arm_0c0001e0, cpu, run, 0x0c0001c4u, 0x0c0001e0u, 3, false)" in port_parts
+        assert "gp32_call_func(m0_gp32_func_thumb_0c0002a0, cpu, run, 0x0c000287u, 0x0c0002a0u, 2, true)" in port_parts
         for forbidden in ("*run->budget -=", "*run->budget <", "run->cost > *run->budget",
                           "M0_ARM_PORT_CLOCK"):
             assert forbidden not in port_parts, forbidden

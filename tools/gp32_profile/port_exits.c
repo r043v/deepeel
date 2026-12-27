@@ -44,7 +44,7 @@ int main(void)
 {
     uint8_t ram[1024] = {0};
     FILE *image = fopen("image.bin", "rb");
-    assert(image && fread(ram, 1, 0x1b0, image) == 0x1b0 && !fclose(image));
+    assert(image && fread(ram, 1, 0x2c0, image) == 0x2c0 && !fclose(image));
     const unsigned base = S3C2400_SDRAM_BASE;
     S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram,
                       .mmio = {.read = peripheral_read, .write = peripheral_write}};
@@ -164,6 +164,55 @@ int main(void)
     gp32_store(ram + 0x300, 0, 4);
     assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
     assert(gp32_load(ram + 0x300, 4) == 0x5a && !misses);
+
+    /* Arm function formed as a C function with local registers and called
+       directly from the call site; its guard sees the original code words. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 8, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x1c0;
+    probe.r[0] = 0;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 1 && !misses);
+
+    /* A modified instruction fails the function guard before touching state
+       and asks the caller to fall back to the dispatcher. */
+    gp32_store(ram + 0x1e0, 0xe3a00007u, 4); /* mov r0, #7 */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 20, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x1e0;
+    probe.r[0] = 123;
+    {
+        extern int m0_gp32_func_arm_0c0001e0(Arm920t *, Arm920tAot *);
+        assert(m0_gp32_func_arm_0c0001e0(&probe, &run) == 2);
+        assert(probe.r[0] == 123);
+    }
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 20, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x1c0;
+    probe.r[0] = 123;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 7 && probe.r[15] == base + 0x1e4 && misses == 1);
+
+    /* Thumb leaf function with local registers, called through its BL pair. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 12, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x280;
+    probe.cpsr |= 32;
+    probe.r[0] = 0;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 1 && !misses);
 
     /* A loop with no hardware event reaches the safety valve and asks the
        scheduler for the next event instead of spinning forever. */

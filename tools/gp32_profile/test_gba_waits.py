@@ -96,6 +96,115 @@ def main():
         for key in ("frames", "images", "sound"):
             assert fixed_fields[key] == fixed_reference[key], (key, fixed_reference, fixed_fields)
 
+        # Formed leaf function with local registers: a direct C call returns
+        # to the next instruction and stores its result in IWRAM.
+        func_rom = root / "func.gba"
+        func_coverage = root / "func.code"
+        func = bytearray(header)
+        code = bytearray(0x100)
+        struct.pack_into("<5I", code, 0,
+            0xe3a00000, 0xeb00000d, 0xe3a02403, 0xe5820000, 0xeafffffe)
+        struct.pack_into("<3I", code, 0x40, 0xe3500005, 0x32800001, 0xe12fff1e)
+        func += code
+        func_rom.write_bytes(func)
+        ref_dump = root / "func-ref.dump"
+        func_expected = run(reference, func_rom, *frames, "--code", func_coverage,
+                            "--dump", ref_dump).splitlines()[0]
+        rom = func_rom
+        func_binary = build("func-port", "-DCMAKE_C_FLAGS=", "--coverage", func_coverage, "--gba-port")
+        func_app = (root / "func-port/aot/game.c").read_text()
+        assert "int m0_gba_func_arm_08000100(GbaBus *g, unsigned *steps)" in func_app
+        func_parts = "".join(part.read_text() for part in (root / "func-port/aot").glob("game.part*.c"))
+        assert "m0_gba_func_arm_08000100(g, &steps)" in func_parts
+        port_dump = root / "func-port.dump"
+        func_result = run(func_binary, func_rom, *frames, "--dump", port_dump).splitlines()[0]
+        assert ref_dump.read_bytes() == port_dump.read_bytes()
+        func_fields = dict(item.split("=", 1) for item in func_result.split())
+        func_reference = dict(item.split("=", 1) for item in func_expected.split())
+        for key in ("frames", "images", "sound"):
+            assert func_fields[key] == func_reference[key], (key, func_reference, func_fields)
+
+        # Thumb leaf function called through its BL pair, returning with BX LR.
+        tfunc_rom = root / "tfunc.gba"
+        tfunc_coverage = root / "tfunc.code"
+        tcode = bytearray(0x30)
+        struct.pack_into("<2I", tcode, 0, 0xe28f0001, 0xe12fff10)
+        struct.pack_into("<6H", tcode, 0x08, 0x2000, 0xf000, 0xf809, 0x4a02, 0x6010, 0xe7fe)
+        struct.pack_into("<I", tcode, 0x18, 0x03000000)
+        struct.pack_into("<2H", tcode, 0x20, 0x3001, 0x4770)
+        tfunc_rom.write_bytes(bytearray(header) + tcode)
+        tfunc_ref_dump = root / "tfunc-ref.dump"
+        tfunc_expected = run(reference, tfunc_rom, *frames, "--code", tfunc_coverage,
+                             "--dump", tfunc_ref_dump).splitlines()[0]
+        rom = tfunc_rom
+        tfunc_binary = build("tfunc-port", "-DCMAKE_C_FLAGS=", "--coverage", tfunc_coverage, "--gba-port")
+        tfunc_app = (root / "tfunc-port/aot/game.c").read_text()
+        assert "int m0_gba_func_thumb_080000e0(GbaBus *g, unsigned *steps)" in tfunc_app
+        tfunc_parts = "".join(part.read_text() for part in (root / "tfunc-port/aot").glob("game.part*.c"))
+        assert "m0_gba_func_thumb_080000e0(g, &steps)" in tfunc_parts
+        tfunc_dump = root / "tfunc-port.dump"
+        tfunc_result = run(tfunc_binary, tfunc_rom, *frames, "--dump", tfunc_dump).splitlines()[0]
+        assert tfunc_ref_dump.read_bytes() == tfunc_dump.read_bytes()
+        tfunc_fields = dict(item.split("=", 1) for item in tfunc_result.split())
+        tfunc_reference = dict(item.split("=", 1) for item in tfunc_expected.split())
+        for key in ("frames", "images", "sound"):
+            assert tfunc_fields[key] == tfunc_reference[key], (key, tfunc_reference, tfunc_fields)
+
+        # Guarded mutable code: a leaf function copied to IWRAM is called
+        # directly once; after its first word is rewritten the generated guard
+        # rejects it and the residual dispatcher (with the recorded variant)
+        # executes the changed instruction.
+        guard_rom = root / "guard.gba"
+        guard_header = bytearray(header)
+        guard_header[160:168] = b"GUARD5!!"
+        guard = bytearray(guard_header)
+        guard_code = bytearray(0x200)
+        for boot_pc, word in (
+            (0xc0, 0xe59f0038), (0xc4, 0xe59f1038), (0xc8, 0xe8b00ff0), (0xcc, 0xe8a10ff0),
+            (0xd0, 0xe8b00ff0), (0xd4, 0xe8a10ff0), (0xd8, 0xe8b000f0), (0xdc, 0xe8a100f0),
+            (0xe0, 0xe3a01403), (0xe4, 0xe12fff11), (0x100, 0x08000140), (0x104, 0x03000000),
+        ):
+            struct.pack_into("<I", guard_code, boot_pc - 0xc0, word)
+        block = bytearray(80)
+        for off, word in (
+            (0x00, 0xe3a00000), (0x04, 0xeb00000d), (0x08, 0xe3a02403), (0x0c, 0xe5820100),
+            (0x10, 0xe59f3014), (0x14, 0xe5823040), (0x18, 0xe3a00000), (0x1c, 0xeb000007),
+            (0x20, 0xe5820104), (0x24, 0xeafffffe), (0x2c, 0xe3a00007),
+            (0x40, 0xe3500005), (0x44, 0x32800001), (0x48, 0xe12fff1e),
+        ):
+            struct.pack_into("<I", block, off, word)
+        guard_code[0x80:0x80 + len(block)] = block
+        guard += guard_code
+        guard_rom.write_bytes(guard)
+        guard_coverage = root / "guard.code"
+        guard_ref_dump = root / "guard-ref.dump"
+        guard_expected = run(reference, guard_rom, *frames, "--code", guard_coverage,
+                             "--dump", guard_ref_dump).splitlines()[0]
+        # Keep only the original word of the IWRAM function in the map; the
+        # modified word stays a variant reached through the dispatcher.
+        lines = guard_coverage.read_text().splitlines()
+        kept = []
+        for line in lines:
+            fields = line.split()
+            if len(fields) >= 5 and fields[0] == "fb000040" and fields[4] != "e3500005":
+                continue
+            kept.append(line)
+        guard_coverage.write_text("\n".join(kept) + "\n")
+        rom = guard_rom
+        guard_binary = build("guard-port", "-DCMAKE_C_FLAGS=", "--coverage", guard_coverage, "--gba-port")
+        guard_app = (root / "guard-port/aot/game.c").read_text()
+        assert "int m0_gba_func_arm_03000040(GbaBus *g, unsigned *steps)" in guard_app
+        assert "gba_load(g->iwram + 0x40, 4) == 0xe3500005u" in guard_app
+        guard_parts = "".join(part.read_text() for part in (root / "guard-port/aot").glob("game.part*.c"))
+        assert "m0_gba_func_arm_03000040(g, &steps)" in guard_parts
+        guard_dump = root / "guard-port.dump"
+        guard_result = run(guard_binary, guard_rom, *frames, "--dump", guard_dump).splitlines()[0]
+        assert guard_ref_dump.read_bytes() == guard_dump.read_bytes()
+        guard_fields = dict(item.split("=", 1) for item in guard_result.split())
+        guard_reference = dict(item.split("=", 1) for item in guard_expected.split())
+        for key in ("frames", "images", "sound"):
+            assert guard_fields[key] == guard_reference[key], (key, guard_reference, guard_fields)
+
         # True-port clock: generated code drops fetch/internal cycle accounting;
         # time advances through waits and machine accesses. The picture and
         # sound remain those of the faithful build, while steps/state differ.
