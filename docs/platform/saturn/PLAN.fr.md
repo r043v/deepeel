@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, écriture partielle et réécriture identique WRAM qualifiées. Suite C1, catalogue commun.**
+**27 décembre 2026 · C1 qualifié, catalogue commun documenté avec ses lacunes. Suite C2, frontière.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -249,3 +249,14 @@ Les 195 tests ciblés `core|coverage|saturn|sh2` réussissent (100 %,
 `saturn_memmap_parity` sauté faute de table externe). Prochaine action
 C1, décliner le catalogue commun pour Saturn avec symbole, fixture,
 résultat et lacunes.
+
+### 27 décembre 2026 · C1, catalogue commun pour Saturn
+
+Départ deepeel `3c08bf50`, m0boy `915bacc6`. Les 44 lignes du catalogue
+commun sont déclinées dans [la couverture](COUVERTURE.fr.md) : 10 ✅,
+22 ◐, 7 ✗ et 5 sans objet, avec mécanisme, fixture ou test et résultat.
+13/13 tests ciblés réussis ; aucun changement du moteur. Les lacunes
+sont listées (sondes d'entrée, DMA sans test de couverture, coupes et
+padding SH-2, frères et rejeu de tables, semis de vecteurs, arbre,
+identité de film, mode humain, cartouche CS0) et les options retirées
+du noyau sont nommées. Prochaine action C2, vérifier la frontière.

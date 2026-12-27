@@ -654,3 +654,62 @@ source en ROM ignore désormais les octets encore attachés à l’image
 comptait `exec_wram_rom` à 1 sans aucune copie. Les cinq cas gardent
 `exec_wram_rom` à 0. `saturn_machine.c` n’a pas changé : `bus_access`
 comparait déjà l’ancienne valeur avant d’effacer l’origine par octet.
+
+## C1 · Catalogue commun pour Saturn (27 décembre 2026)
+
+Chaque ligne reprend le [catalogue commun](../../COUVERTURE.fr.md#2-catalogue-normatif-des-techniques)
+pour le SH-2. Les résultats citent la fixture et le test existants ; une croix signale une lacune
+du chemin Saturn, pas une impossibilité matérielle.
+
+| Ligne | État | Symbole ou mécanisme | Fixture, test et résultat |
+|---|---|---|---|
+| D1 | ◐ | `mark`, `obs_rom`, `flags`, `src_flags` | `saturn_delay`, `saturn_irq` : `NATURAL`/`FORCED`/`START` par octet et `DP_SRC_IRQ` ; pas de types `ENTRY`/`IRQ` distincts ni de `cov_context` SH-2. |
+| D2 | ✅ | `bus_access` → `obs_read`, `data_hits` | `saturn_indirect` vérifie `DP_CORE_DATA` sur les littéraux et les entrées de table ; `saturn_v1` contrôle les lignes de couverture. |
+| D3 | ✅ | `profiles/saturn.c` (`regs`, `irqs`), `saturn_memmap_parity` | `saturn_bus` et `saturn_memmap_parity` (sautée sans la table hors dépôt) ; `saturn_iso_explore` rapporte les accès par registre. |
+| D4 | ✅ | `obs_read`/`obs_write`, `source_set`, `ram_source` | `saturn_cd_exec_from_disc` trace le code copié du CD ; `saturn_wram` contrôle l’effacement d’origine par écriture immédiate. |
+| D5 | ◐ | `bus_copy` → `obs_copy` | `saturn_scu_dma` valide les transferts SCU du runtime ; aucun test Saturn ne contrôle `DP_CORE_COPIED`/`DP_SRC_COPY` dans le noyau. |
+| D6 | — | espace plat image + disque | Aucune banque commutable : sans objet. |
+| D7 | ✅ | `alternate`, `invert_condition` | `saturn_delay` (`fix_saturn_delay.bin`) : BF/S et slot, deux cibles, sources naturelle et forcée. |
+| D8 | ✅ | `dp_saturn_hooks.irq_source_*`, `irq_alt` | `saturn_irq` (`fix_saturn_irq.bin`) : vecteurs 0x40 et 0x43, retards 1 à 3, `DP_SRC_IRQ` sur les gestionnaires et slot RTE. Limite : clé de site PC maître, IRQ pendant le rattrapage non testées. |
+| D9 | — | aucune ligne IRQ par bouton | Sans objet pour le pad Saturn modélisé ; la lecture passe par le SMPC (voir D10). |
+| D10 | ✗ | aucun `event_probe` d’entrée | `saturn_pad` ne teste que le runtime ; aucune variante de valeur de pad n’est semée par le noyau. |
+| D11 | — | pas de répétition de bloc SH-2 | Sans objet : les boucles DT/BF relèvent de D7. |
+| D12 | ✅ | `code_table`, dispatch forks | `saturn_indirect` : JMP @R1 après BF/S (cibles 0x100/0x120) et deux tables (3 cibles sur 4, avec et sans fourches). Limite : `jt_note` ne rapproche pas les tables de pointeurs 32 bits SH-2. |
+| D13 | ◐ | `stop_on_fault`, `saturn_step_branch` | Une voie d’exploration s’arrête sur opcode illégal ou fetch impair (`saturn_machine.c`) ; pas de `cut_pc`/`cut_sp` ni de glissade de padding testée sur SH-2. |
+| D14 | ◐ | `SATURN_SLEEP`, watchdog | `saturn_wdt` valide le watchdog du runtime ; `rom_ramp` exige une instruction d’un octet et ne couvre pas le padding SH-2. |
+| S1 | ◐ | `static_roots` (`sh2_isa.c`) | `fix_saturn_roots.bin` et `fix_saturn_table.bin` qualifient prologues et pointeurs ; `saturn_static`/`saturn_static_disc` valident le disque. Pas de scan padding Saturn dédié. |
+| S2 | ◐ | `core_closure`, `code_table` | `saturn_indirect` prouve la fermeture des deux tables et l’arrêt sur données ; `saturn_static` couvre le flot direct et les écritures. Pas de mesure des plafonds ni de fermeture directe générale sur fixture Saturn. |
+| S3 | ✅ | `source_get`/`source_set`, `bus_access` | `saturn_wram` (5 cas) : provenance par octet, écriture partielle, réécriture identique ; `saturn_cd_exec_from_disc` : provenance disque. |
+| S4 | ✅ | `code_table` (`MOV.L @(R0,Rm),Rn` + `JMP`, BRAF `MOV.W` signé) | `fix_saturn_table.bin` et `fix_saturn_braf.bin` via `saturn_indirect` : 3 entrées sur 4, cibles relatives avant/après, sources naturelle/forcée/statique. |
+| S5 | ✗ | pas de règle Saturn testée | Aucune fixture multi-copies ni test de frères de copie ; l’inférence commune existe dans le noyau mais n’est pas qualifiée ici. |
+| S6 | ✗ | aucun rejeu de décodeur de table | Le code de `code_table` s’arrête aux formes S4 ; pas de rejeu de décodeurs de flux sur Saturn. |
+| S7 | ◐ | `infer_static` dans `core_workers.c` | Appelée quand `cfg->rom_image` et une ISA sont fournis (cas `saturn_wram` avec image) ; pas de fixture Saturn dédiée aux classes inférées. |
+| G1 | ◐ | reset naturel, `irq_source_alt` | L’entrée vient de l’en-tête d’image ; `saturn_irq` force les IRQ par le hook. `--seed-vectors` est retiré du noyau : pas de semis de la table de vecteurs. |
+| G2 | — | pas de banque | Sans objet. |
+| G3 | ◐ | entrée d’image | L’entrée est celle de l’image ; `--entry`/`--seed-banks` ne sont pas exposés pour Saturn dans le noyau. |
+| G4 | ◐ | fermeture statique unique | La fermeture et les tables sont semées automatiquement (`saturn_indirect`) ; `--second-pass` est retiré du noyau et aucun second passage chiffré n’existe sur Saturn. |
+| C1 | ◐ | `dp_core_sections`, verdicts | `saturn_iso_explore` contrôle `sections 4` et le rapport donne `required`/`speculative` ; la liveness par section n’est pas mesurée sur fixture Saturn. |
+| C2 | ◐ | `ctx_hash`, `--no-proj` | La projection de contexte existe (`saturn_machine.c`) mais `--ctx-cap`/`--ctx-live` sont retirés ; aucune éviction par contexte activable/testée sur Saturn. |
+| C3 | ◐ | `state_hash`, `side_hash` | `side_hash` inclut esclave, 68000, DMAC et DSP ; dédup exacte du noyau présente, sans test Saturn dédié. |
+| F1 | ◐ | file, spool, `--resume`, `--state-dir` | Mécanisme commun ; `core_unbounded`/`core_spool_fair` le testent sur GB/SMS, aucune passe Saturn chiffrée avant le lot C2 du plan. |
+| F2 | ✗ | arbre de choix | `--tree` est retiré du noyau ; pas d’arbre persistant. |
+| F3 | ◐ | `--jobs` | Workers du noyau partagent l’état ; pas de preuve Saturn d’instances clonées par jobs. |
+| J1 | ◐ | `--sessions`, `--attract-frames`, `set_input` | Le pad et les sessions existent (`saturn_pad`, campagnes) ; pas de fixture Saturn contrôlant les sessions du catalogue. |
+| J2 | ◐ | `--tas`, rejeu de pads | Rejeu de film présent dans les outils Saturn ; shoots et parité complète du catalogue non testés sur Saturn. |
+| J3 | ✗ | identité ROM des films | Aucun contrôle d’identité ROM pour les films Saturn. |
+| J4 | ◐ | `--cells` du noyau, `--novelty` retiré | Cellules disponibles par option commune ; aucune fixture Saturn de cellules écran. |
+| J5 | ✗ | mode humain, export d’état | `--export-state` est retiré du noyau ; pas de mode humain qualifié sur Saturn. |
+| O1 | ✅ | `core_outputs.py` | `.map`, PNG et `--summary` JSON vérifiés sur `fix_saturn.iso` par `core_outputs`. |
+| O2 | ✅ | `core_outputs.py`, `--sh2-coverage` | `.cov`, `--romdata`, `--evidence` via `core_outputs` ; `saturn_v1_coverage` vérifie les lignes SH-2 triées avec `@PC` et les seize octets. |
+| O3 | ◐ | `--watch`, `--watch-dump` | Option commune du noyau ; aucune fixture Saturn ne vérifie le rendu de surveillance. |
+| K1 | — | pas d’écriture de mapper | Sans objet. |
+| K2 | ✗ | RAM de cartouche | Le runtime connaît `cart_ram_enabled` (`saturn_native`), mais la cartouche ROM CS0 reste hors du chemin de découverte (voir PLAN, reste à faire). |
+| K3 | ◐ | `speculative_gaps` | Désassemblage spéculatif commun disponible ; pas de fixture Saturn dédiée. |
+| K4 | ◐ | état exact hors horloges, `--unbounded` | `side_hash` et `--unbounded` existent ; aucun test Saturn de répétition exacte. |
+| K5 | ◐ | checkpoints de film et budgets | Mécanisme commun (`--tas-ckpt-*`) ; `saturn_checkpoints` teste la trace d’exécution, pas les checkpoints de film. |
+
+**Lacunes retenues.** Les options du catalogue encore listées mais retirées du noyau
+(`--ctx-cap`, `--ctx-live`, `--seed-vectors`, `--second-pass`, `--tree`, `--export-state`) ne sont pas
+disponibles sur Saturn ; les lignes D10 (sondes d’entrée), S5/S6 (frères et rejeu de tables), J3/J5
+(identité de film, mode humain), F2 (arbre) et K2 (cartouche CS0) restent absentes. Les lignes ◐
+ont un mécanisme commun mais pas de fixture Saturn dédiée : elles sont à couvrir aux lots C2 et R suivants.

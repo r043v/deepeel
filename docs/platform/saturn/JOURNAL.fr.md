@@ -1203,3 +1203,34 @@ Le Python 3.11 choisi par défaut n'avait pas `zstandard` pour `saturn_checkpoin
 la reconfiguration avec `-DPython3_EXECUTABLE=/usr/bin/python3.14` corrige ce point.
 Passe complète : 195/195 réussis, 100 % (seul `saturn_memmap_parity` est sauté,
 table matérielle externe absente). Prochaine action C1, catalogue commun.
+
+## 27 décembre 2026 · C1, catalogue commun pour Saturn
+
+Départ deepeel `3c08bf50`, m0boy `915bacc6`. Le catalogue commun est
+décliné ligne par ligne dans [la couverture](COUVERTURE.fr.md) : 44 lignes,
+10 ✅, 22 ◐, 7 ✗ et 5 sans objet, chacune avec mécanisme, fixture ou test
+et résultat. Les tests Saturn existants couvrent les branches retardées,
+les deux IRQ, la sonde TVSTAT, les sauts et tables indirects, les graines
+statiques et les cinq cas d’écriture WRAM. Aucun changement du moteur.
+
+Lacunes documentées : pas de sonde d’entrée (D10), de test de copie DMA
+dans le noyau (D5), de coupe non-sens et de rampe de padding SH-2
+(D13/D14), de frères de copie ni de rejeu de décodeur (S5/S6), de semis
+de vecteurs (G1, `--seed-vectors` retiré), d’arbre de choix (F2), de
+contrôle d’identité des films (J3), de mode humain (J5), de cartouche CS0
+(K2). Les options `--ctx-cap`, `--ctx-live`, `--seed-vectors`,
+`--second-pass`, `--tree` et `--export-state` sont retirées du noyau.
+Les lignes ◐ ont le mécanisme commun sans fixture Saturn dédiée.
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+ctest --test-dir /run/media/m/Windows/nights/br/plan \
+  -R 'saturn_(delay|irq|tvstat|indirect|wram|v1_coverage|static|static_disc)|sh2|core_outputs' \
+  --output-on-failure -j1
+```
+
+13/13 tests ciblés réussis (9,7 s), moteur inchangé. Prochaine action C2,
+vérifier la frontière (continu, interruption/reprise, spool forcé,
+mode illimité) et mesurer le débit à huit jobs.
