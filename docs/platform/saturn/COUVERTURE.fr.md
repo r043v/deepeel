@@ -756,3 +756,60 @@ Débit, cinq essais à huit jobs sur `fix_saturn_cd.iso` (`--no-sessions`,
 Nouveaux octets par source, identiques sur les cinq essais : naturel 136,
 forcé 0, lecture de données 66, copie 36, statique 0. Les temps varient
 avec la charge de la machine ; ce sont des observations de l'outil.
+
+## R1 · Mesure du modèle fidèle Saturn (27 décembre 2026)
+
+Le test `saturn_r1` fige la fixture `fix_saturn_cd.iso`, une couverture
+courte de 6 lignes et 6 opcodes (`short.sh2`, SHA-256
+`d94db0014c3022b50bc57c9eda4e8cfc5ae8bd254f2ddf486e0e94d3f92692a7`),
+générée par `deepeel saturn explore --sh2-coverage` avec 50 pas et 5 pas
+par chemin, sans fermeture, inférence, spéculation ni sessions. Le projet
+est généré par `m0recomp --system saturn --target desktop`, puis construit
+avec `SATURN_FAITHFUL=ON`, `SATURN_LTO=OFF`, `M0BOY_LTO=OFF`, en Release
+et `-j1`. Les essais sont sans fenêtre (`--mute`, `--bios-hle auto`) ;
+la séquence courte fait 100 000 pas, la complète 900 000. Les sorties
+standard, les RAM vidées et les empreintes d'état sont comparées.
+
+Le runtime measure sous `SATURN_NATIVE_STATS` les compteurs par CPU :
+mots natifs (régions et `native_sequential`), instructions interprétées,
+appels/sorties/redémarrages/arrêts de région, refus de garde et motifs
+de repli (`fallback_no_region`, `fallback_variant`, `fallback_chain`).
+Sur cette fixture HLE le maître agit seul ; le compteur de l'esclave
+reste à zéro.
+
+| Séquence | Mode | Mots natifs | dont région / opcode | Interprétées | Total | CPU (s) | Mur (s) | RSS (Kio) |
+|---|---|---|---|---|---|---|---|---|
+| Courte 100k, v1 | natif | 23 660 | 5 / 23 655 | 111 817 | 135 477 | 0,0285 | 0,0289 | 20 028 |
+| Courte 100k, v1 | interp | 0 | 0 / 0 | 135 477 | 135 477 | 0,0288 | 0,0292 | 22 076 |
+| Complète 900k, v1 | natif | 556 993 | 5 / 556 988 | 1 178 484 | 1 735 477 | 0,0750 | 0,0849 | 22 868 |
+| Complète 900k, v1 | interp | 0 | 0 / 0 | 1 735 477 | 1 735 477 | 0,0578 | 0,0586 | 23 892 |
+| Rejeu réinjecté 900k, v2 | natif | 835 489 | 5 / 835 484 | 899 988 | 1 735 477 | 0,0727 | 0,0735 | 24 916 |
+| Rejeu réinjecté 900k, v2 | interp | 0 | 0 / 0 | 1 735 477 | 1 735 477 | 0,0597 | 0,0607 | 25 940 |
+
+Sur la complète v1, les appels de région se répartissent en 1
+redémarrage, 1 sortie, 0 arrêt et 0 refus de garde ; 899 995 replis
+viennent de l’absence de région (couverture courte), 1 de la chaîne.
+`found.code` a enregistré 31 mots d’opcode (815 octets, SHA-256
+`4034e351cd4a0efa9ed77f8db8a445d0be15ec56eb13a6e7d6f46b1ee700525d`),
+dont 25 mots (50 octets) absents des 6 opcodes initiaux. Réinjecté dans
+une seconde génération (27 opcodes natifs au lieu de 5), il échange
+278 496 mots du chemin interprété contre du natif sans changer les
+événements observables ; le fichier `found.code` rejoué reste identique
+(aucun octet nouveau). Aucun premier écart n’est apparu, ni sur la
+séquence courte ni sur la complète ou la réinjectée.
+
+Variante : une copie de la fixture change le NOP à 0x06002e04 en
+`MOV R0,R0` (0x6003) alors que la couverture a gardé 0x0009. En 100 000
+pas, le natif compte 1 refus de garde et 1 repli `variant` (99 990
+interprétées, 35 487 mots natifs dont 3 de région et 35 484 d’opcode) ;
+l’interpréteur exécute 135 477 instructions. Sortie et RAM restent
+identiques.
+
+Coûts distincts : GPU nul (aucun appel de rendu en mode sans fenêtre),
+configuration 0,941 s / 0,926 s (CPU 0,569 / 0,576 s), compilation
+complète 56,161 s / 57,885 s (CPU 51,413 / 53,405 s, RSS 317 116 /
+314 592 Kio) pour v1 / v2 à `-j1` ; binaire 2 441 832 octets dans les
+deux cas, C généré 6 515 203 / 6 515 748 octets. Les temps natifs sont
+ici plus lents que l’interpréteur : la couverture est volontairement
+mince et la fixture minuscule ; ce sont des observations, pas une
+mesure de débit.

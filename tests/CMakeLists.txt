@@ -929,6 +929,10 @@ add_test(NAME saturn_c2 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_frontier.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso)
 set_tests_properties(saturn_c2 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+add_test(NAME saturn_r1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_r1.py
+  $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso)
+set_tests_properties(saturn_r1 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 300)
 
 add_executable(test_saturn_indirect test_saturn_indirect.c)
 target_link_libraries(test_saturn_indirect PRIVATE deepeel_lib)

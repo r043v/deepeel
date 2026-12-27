@@ -1279,3 +1279,44 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan -R '^saturn_c2$' --output-o
 ```
 
 1/1 test réussi. Prochaine action R1, mesurer le modèle fidèle.
+
+## 27 décembre 2026 · R1, mesure du modèle fidèle
+
+Départ deepeel `5f11dbcd`, m0boy `915bacc6` ; compteurs ajoutés dans
+m0boy `79019d32` (`SATURN_NATIVE_STATS` : mots natifs, opcodes natifs,
+interprétées, appels/sorties/redémarrages/arrêts de région, refus de
+garde, replis par CPU). Fixture `fix_saturn_cd.iso`, couverture courte
+`short.sh2` de 6 lignes et 6 opcodes (SHA-256 `d94db001…92692a7`),
+projet `m0recomp --target desktop` construit avec `SATURN_FAITHFUL=ON`,
+`SATURN_LTO=OFF`, `M0BOY_LTO=OFF`, `-j1`, en Release. Séquences de
+100 000 et 900 000 pas, sans fenêtre ni son.
+
+| Séquence | Mode | Natifs | Interprétées | CPU (s) | Mur (s) | RSS (Kio) |
+|---|---|---|---|---|---|---|
+| Courte v1 | natif | 23 660 | 111 817 | 0,0285 | 0,0289 | 20 028 |
+| Courte v1 | interp | 0 | 135 477 | 0,0288 | 0,0292 | 22 076 |
+| Complète v1 | natif | 556 993 | 1 178 484 | 0,0750 | 0,0849 | 22 868 |
+| Complète v1 | interp | 0 | 1 735 477 | 0,0578 | 0,0586 | 23 892 |
+| Rejeu v2 | natif | 835 489 | 899 988 | 0,0727 | 0,0735 | 24 916 |
+| Rejeu v2 | interp | 0 | 1 735 477 | 0,0597 | 0,0607 | 25 940 |
+
+v1 : 2 appels de région, 1 redémarrage, 1 sortie, 0 arrêt, 0 refus de
+garde ; 899 995 replis sans région et 1 hors chaîne. `found.code` :
+31 mots (815 octets, SHA-256 `4034e351…00525d`), 25 mots (50 octets)
+nouveaux ; réinjecté en v2 (27 opcodes natifs au lieu de 5), il réduit
+les instructions interprétées de 278 496 sans changer la sortie, la RAM
+ni `found.code` rejoué (0 octet nouveau). Variante (NOP 0x0009 remplacé
+par `MOV R0,R0` 0x6003 à 0x06002e04) : 1 refus de garde, 1 repli
+`variant`, sortie et RAM identiques à l’interpréteur. Aucun premier
+écart. GPU 0 (sans rendu) ; configuration 0,941/0,926 s, compilation
+56,161/57,885 s (CPU 51,413/53,405 s, RSS 317 116/314 592 Kio), binaire
+2 441 832 octets, C généré 6 515 203/6 515 748 octets.
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+ctest --test-dir /run/media/m/Windows/nights/br/plan -R '^saturn_r1$' --output-on-failure -j1
+```
+
+1/1 test réussi (105,9 s). Prochaine action R2, reconnaître les attentes.

@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C2 frontière vérifiée (reprise, spool, illimité, débit). Suite R1, modèle fidèle.**
+**27 décembre 2026 · R1 modèle fidèle mesuré (interpréteur, régions, replis, réinjection). Suite R2, attentes.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -274,3 +274,16 @@ délai dépassé ; nouveaux octets par source stables (naturel 136, lecture
 66, copie 36). Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
 Prochaine action R1, mesurer le modèle fidèle (interpréteur contre lecteur
 recompilé, puis réinjection).
+
+### 27 décembre 2026 · R1, mesure du modèle fidèle
+
+Départ deepeel `5f11dbcd`, m0boy `915bacc6`, compteurs m0boy `79019d32`.
+Fixture `fix_saturn_cd.iso`, couverture courte 6 lignes (`short.sh2`),
+projet fidèle `SATURN_FAITHFUL=ON` sans LTO. Interpréteur, natif et rejeu
+réinjecté donnent les mêmes sorties et RAM sur 100 000 et 900 000 pas ;
+`found.code` a 31 mots dont 25 nouveaux (50 octets), la réinjection en
+échange 278 496 vers le natif sans nouvel octet. La variante patchée
+donne 1 refus de garde et 1 repli `variant`, sortie/RAM identiques.
+GPU 0, compilation 56,2/57,9 s, binaire 2 441 832 octets. Voir
+[la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action R2, reconnaître et inventorier les attentes SH-2.
