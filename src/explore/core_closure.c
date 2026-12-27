@@ -1025,6 +1025,13 @@ void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, 
     uint32_t nat_src = !forced ? (origin ? origin : DP_SRC_FORK_NATURAL) : 0;
     uint8_t how = forced ? DP_CORE_FORCED : DP_CORE_NATURAL;
     if (sh->cfg->fabricated_forced && (nat_src & DP_SRC_DYN_FABRICATED)) how = DP_CORE_FORCED;   // the source bit stays
+    if (m->cov_context) {   // the coverage's @address and ~context tokens for this instruction head
+        const uint64_t ctx = m->cov_context(m);
+        const int entered = !r->cov_last_valid || pc != r->cov_last_pc + r->cov_last_len;
+        r->cov_last_pc = pc; r->cov_last_len = (uint8_t)(len > 255 ? 255 : len); r->cov_last_valid = 1;
+        const int64_t k0 = m->rom_index(m, pc);
+        if (k0 >= 0 && (size_t)k0 < r->rom_size) dp_cov_token_add(r, (uint32_t)k0, pc, ctx, entered);
+    }
     for (unsigned i = 0; i < len; i++) {
         int64_t k = m->rom_index(m, pc + i);
         if (k >= 0 && (size_t)k < r->rom_size) {

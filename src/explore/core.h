@@ -219,6 +219,15 @@ typedef struct DpCoreConfig {
     int      stop_on_diverge;     // --stop-on-diverge: halt replay after dumping divergence bundle
 } DpCoreConfig;
 
+// deepeel coverage tokens: the CPU address and context an instruction head ran at
+// (the @ and ~ tokens of a v1 coverage line).  A byte may be reached in several.
+typedef struct DpCovToken {
+    uint32_t rom;     // ROM index
+    uint32_t addr;    // CPU address the instruction ran at
+    uint64_t ctx;     // platform context (MPR bytes, bank+flags...)
+    uint8_t entered;  // reached non-sequentially: an entry point for the recompiler
+} DpCovToken;
+
 typedef struct DpCoreResult {
     uint32_t *src_flags;       // per ROM index: DP_SRC_* (core/coverage.h), OR-ed over every proving source
     uint32_t *hits;            // P13/A9: per ROM index: execution hits of the instruction head byte (the kernel's heat; shared by the workers like flags)
@@ -240,6 +249,9 @@ typedef struct DpCoreResult {
     uint64_t inferred_code, inferred_pad, inferred_data, padding_bytes, sib_tables, sib_bytes, sib_refused, jt_tables, jt_bytes;
     uint8_t *page_win;
     uint8_t *win;         // DpMachine.cov_windows: per ROM index, bit w = executed or statically reached at CPU address w * 8 KiB
+    DpCovToken *cov_tokens; size_t cov_tokens_n, cov_tokens_cap;   // executed instruction heads with their address and context
+    uint32_t *cov_token_index; size_t cov_token_index_cap;          // private open-addressing index (record index + 1)
+    uint32_t cov_last_pc; uint8_t cov_last_len, cov_last_valid;    // per-worker: previous instruction, for the entry mark
     uint32_t *live;       // C11 liveness: per 256-byte ROM page, a bitmap of the 256-byte RAM pages its natural-path instructions read
     // typed register accesses (natural paths only): per platform-registry slot, CPU reads, CPU writes and the set of
     // distinct byte values written; reg_slot maps an address to its slot + 1 (0 = not a register)
