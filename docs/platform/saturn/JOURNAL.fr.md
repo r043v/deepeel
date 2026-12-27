@@ -1070,3 +1070,21 @@ ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvst
 ```
 
 13/13 tests ciblés réussis. Suite C1, BRAF.
+
+## 27 décembre 2026 · C1, table relative BRAF
+
+Départ deepeel `e25f690c`, m0boy `db4ae7a3`. Fixture et test préparés
+dans un worktree dédié. Le serveur OpenCode a quitté avec le code 1 avant
+la consultation du catalogue. Après saturation du quota temporaire dans
+le worktree, validation locale dans le build principal avec TMPDIR déplacé.
+
+```sh
+mkdir -p build/braf-tmp
+TMPDIR=$PWD/build/braf-tmp cmake --build build --target test_saturn_indirect -j3
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure -j3
+```
+
+13/13 réussis. Sans sessions, 1 000 pas, 32 par chemin, trois entrées
+par parcours et zéro ou trois fourches selon `no_dispatch_forks`.
+Les déplacements négatifs et positifs donnent les [sources attendues](COUVERTURE.fr.md).
+Aucune modification du moteur. Suite C1, graines statiques SH-2.

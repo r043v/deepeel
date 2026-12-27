@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, tables de pointeurs longs qualifiées. Suite C1, BRAF.**
+**27 décembre 2026 · C1 en cours, tables BRAF qualifiées. Suite C1, graines statiques.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -205,3 +205,13 @@ exclue, avec et sans fourches. Voir [le journal](JOURNAL.fr.md).
 Prochaine action C1, qualifier la branche BRAF de `code_table` avec
 MOV.W indexé et déplacements signés relatifs à PC + 4. Vérifier les
 cibles avant et après la table, puis les graines statiques.
+
+### 27 décembre 2026 · C1, déplacements BRAF
+
+Depuis deepeel `e25f690c` et m0boy `db4ae7a3`, les trois cibles de la
+table signée sont retrouvées avec et sans fourches. La quatrième reste
+exclue. Voir [le journal](JOURNAL.fr.md) et [les sources](COUVERTURE.fr.md).
+Prochaine action C1, qualifier `static_roots` de `src/mach/sh2_isa.c`
+avec un prologue STS.L PR après RTS et son slot, un prologue isolé
+témoin et une routine désignée par un pointeur aligné. Vérifier les
+marques statiques en l’absence de chemin exécuté vers ces routines.

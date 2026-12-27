@@ -566,3 +566,20 @@ vérifie les quatre octets de chaque boucle BRA et de son slot.
 Les fourches sont préparées avant que le JMP naturel ait exécuté sa cible.
 Les trois destinations sont donc encore inédites. Les compteurs de fermeture
 comptent les parcours, une même table peut être traitée plusieurs fois.
+
+### SH-2 · Table MOV.W indexé et BRAF
+
+Dans `fix_saturn_braf.bin` (base 0x06004000), BRAF à +0x9C prend pour
+origine +0xA0 après le slot NOP. MOVA pointe sur cette même adresse.
+SHLL double l’index 1. Seuls les octets +0xA2 et +0xA3 de la table
+portent la marque de lecture naturelle. Le test `saturn_indirect`
+contrôle les quatre octets de chaque boucle, slot compris.
+
+| Mot signé | Cible | Sans fourches de table | Avec fourches de table |
+|---|---|---|---|
+| −32 | +0x80 | statique seule | forcé |
+| −128 | +0x20 | naturel | naturel et forcé |
+| +32 | +0xC0 | statique seule | forcé |
+| +64 | +0xE0 | absent | absent |
+
+La borne 2 de CMP/HI exclut le dernier mot, pourtant valide.

@@ -22,6 +22,16 @@ def build_saturn(out):
         struct.pack_into(">HH", table, offset, 0xaffe, 0x0009)
     write("fix_saturn_table.bin", table)
 
+    # BRA to the switch. SHLL scales the index by two, MOVA points at BRAF PC + 4.
+    table = bytearray(0x100)
+    struct.pack_into(">HH", table, 0, 0xa046, 0x0009)
+    struct.pack_into(">8H", table, 0x90, 0xe201, 0xe302, 0x3236, 0x4200,
+                     0xc701, 0x012d, 0x0123, 0x0009)
+    for i, offset in enumerate((0x80, 0x20, 0xc0, 0xe0)):
+        struct.pack_into(">h", table, 0xa0 + 2 * i, offset - 0xa0)
+        struct.pack_into(">HH", table, offset, 0xaffe, 0x0009)
+    write("fix_saturn_braf.bin", table)
+
     # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
     probe = bytearray(0x80)
     struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,

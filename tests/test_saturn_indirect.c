@@ -69,7 +69,7 @@ static int explore(SaturnImage *image, int allow_indirect)
     return 0;
 }
 
-static int check_table(SaturnImage *image, int disable)
+static int check_table(SaturnImage *image, int disable, int relative)
 {
     DpMachine *m = dp_machine_saturn(image);
     CHECK(m);
@@ -87,11 +87,16 @@ static int check_table(SaturnImage *image, int disable)
     CHECK(r.dispatch_forks == (disable ? 0u : 3u));
     unsigned forced = disable ? 0 : DP_CORE_FORCED;
     CHECK(!check_range(&r, 0x80, 4, forced));
-    CHECK(!check_range(&r, 0xa0, 4, DP_CORE_NATURAL | forced));
+    CHECK(!check_range(&r, relative ? 0x20 : 0xa0, 4, DP_CORE_NATURAL | forced));
     CHECK(!check_range(&r, 0xc0, 4, forced));
     CHECK(!check_range(&r, 0xe0, 4, 0));
+    unsigned width = relative ? 2 : 4;
+    unsigned table = relative ? 0xa0 : 0x40;
+    for (unsigned i = 0; i < 4 * width; ++i) {
+        int selected = i >= width && i < 2 * width;
+        CHECK(!!(r.flags[table + i] & DP_CORE_DATA) == selected);
+    }
     for (unsigned i = 0; i < 4; ++i) {
-        CHECK(r.flags[0x44 + i] & DP_CORE_DATA);
         CHECK(!(r.flags[0xe0 + i] & DP_CORE_STATIC));
         if (disable) {
             CHECK(r.flags[0x80 + i] & DP_CORE_STATIC);
@@ -107,16 +112,18 @@ int main(int argc, char **argv)
 {
     SaturnImage image;
     char error[256];
-    CHECK(argc == 3 && saturn_image_open(&image, argv[1], BASE, BASE, error, sizeof error));
+    CHECK(argc == 4 && saturn_image_open(&image, argv[1], BASE, BASE, error, sizeof error));
     CHECK(image.size == 0x180);
     CHECK(!check_slot(&image, 0));
     CHECK(!check_slot(&image, 1));
     CHECK(!explore(&image, 0));
     CHECK(!explore(&image, 1));
     saturn_image_close(&image);
-    CHECK(saturn_image_open(&image, argv[2], BASE, BASE, error, sizeof error));
-    CHECK(!check_table(&image, 1));
-    CHECK(!check_table(&image, 0));
-    saturn_image_close(&image);
+    for (int relative = 0; relative <= 1; ++relative) {
+        CHECK(saturn_image_open(&image, argv[2 + relative], BASE, BASE, error, sizeof error));
+        CHECK(!check_table(&image, 1, relative));
+        CHECK(!check_table(&image, 0, relative));
+        saturn_image_close(&image);
+    }
     return 0;
 }
