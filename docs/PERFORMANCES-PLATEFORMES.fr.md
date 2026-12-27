@@ -54,6 +54,7 @@ de traduction et n'entre pas dans le calcul.
 | Master System (1 Mio) | 2,36 | 1,31 | 9,2 % | 87,2 % | 1,9 % | 0,5 % | 0,6 % | 0,1 % | 17 | **non** (oui avec `--meta-precise`) |
 | PC Engine | — | — | — | — | — | — | — | — | — | fichier non démarrable (voir défauts) |
 | Neo Geo Pocket Color (tir, 4 Mio) | 5,63 | 3,13 | 9,0 % | 38,4 % | 22,3 % | 26,5 % | 0,0 % | 3,5 % | 121 | oui (`run_hash`, contre un binaire sans code traduit) |
+| Game Boy Advance (petit homebrew, 61 Kio) | 6,00 | 3,33 | 0,6 % | 73,9 % | 0,6 % | 8,0 % | 16,7 % | 0,1 % | 29 | oui (état, images, son) |
 <!-- LIGNES -->
 
 ### Game Boy
@@ -130,6 +131,20 @@ copie de `ngp.c` (un compteur `skipped_laps` incrémenté dans la boucle finale 
 5,74 G, processeur 0,553 G (131 instructions hôte par instruction). La traduction ne gagne donc presque rien sur ce
 jeu (121 contre 131). Couverture : 300 s, 1,4 % de code vu dans la ROM.
 
+### Game Boy Advance
+
+```sh
+m0recomp jeu.gba --system gba --target desktop --coverage cov/gba/game.code -o gen/gba   # 65 ARM, 3 118 Thumb
+m0recomp jeu.gba --system gba --target desktop -o gen/gbai                                # référence interprétée
+cmake -G Ninja -S gen/gba -B gen/gba/b -DCMAKE_C_FLAGS=-g -DM0_GBA_WINDOW=OFF && ninja -j1 -C gen/gba/b   # de même gbai
+gen/gba/b/m0_gba jeu.gba --frames 1800                                                    # steps, state, images, sound
+```
+
+C’est `game.code` (et non `game.cov`) qu’attend le générateur. Ce projet se construit sans LTO. Le harnais calcule à
+chaque trame l’empreinte de l’image et du son (poste « hôte »). 1 284 522 instructions invitées, toutes recompilées
+(0 interprétée), 714 par trame : le programme dort presque tout le temps, ces chiffres sont surtout ceux de
+l’affichage. Interprété : 6,13 G, processeur 0,161 G (125 instructions hôte par instruction, contre 29).
+
 ### Commandes communes
 
 ```sh
@@ -175,7 +190,7 @@ out = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", 
 RULES = [  # first match wins; on "source_file symbol"
     ("harnais", r"(_host\.c|gba_boot\.c|_hash\.h|m0_host_util\.h)|run_hash|m0_hash"),
     ("son", r"apu|audio|psg|dsp|snes_smp|ngp_z80|gg_psg|sound|mixer"),
-    ("vidéo", r"ppu|tms9918|gg_vdp|gg_render|sg_render|gg_display|vdc\.c|ngp_gfx|display|m0_scale|m0_pal16|render|raster"),
+    ("vidéo", r"ppu|tms9918|gg_vdp|gg_render|sg_render|gg_display|vdc\.c|ngp_gfx|display|m0_scale|m0_pal16|render|raster|draw_line"),
     ("processeur", r"_gen\.c|game_gen|game\d*\.c|^ ?game|r\d*_[0-9a-f]+|_cpu|huc6280|z80|_gen\.h|armv4t|aot|cpu_|interp|_chain"),
     ("périphériques et synchro", r"gbl_core|sg1000\.c|gg\.c|pce\.c|ngp\.c|ngp_bios|snes\.c|snes\.h|gba_|m0_idle|sega_mapper|snes_sa1|timer|dma"),
 ]
@@ -234,6 +249,7 @@ print(f"loops {len(loops)} interpreted {total} waiting {waits} useful {total - w
 
 - deepeel (f860c3fe) ne compile pas avec m0boy depuis ad6955d1 : `ws_state_hash` est déclaré à la fois par
   `targets/wonderswan/runtime/ws.h` et, en `static`, par `src/mach/ws_machine.c`.
+- Game Boy Advance : `m0recomp --coverage game.cov` (export de deepeel) échoue avec « app/game.code: no base line ».
 - Neo Geo Pocket : `ngp_host --interp` est accepté et sans effet ; le binaire continue d’exécuter le code traduit.
 - PC Engine : le fichier de jeu disponible (12 Kio) est refusé par deepeel (`--core: not a PCE image`, campagne qui finit
   pourtant par « finished » et le code de sortie 0). Complété à 16 Kio, son vecteur de reset vaut 0xFFFF et rien ne
