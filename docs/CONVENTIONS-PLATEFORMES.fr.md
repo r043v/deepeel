@@ -55,7 +55,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | MSX | `cov_loop_msx` | `msx_native_end_to_end`, `msx_port_end_to_end` | idem | `bench_msx` : 17,25 |
 | Neo Geo | `cov_loop_neogeo` | `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | idem | `bench_neogeo68k` : 21,61 (68000) ; `bench_neogeo` : 40,08 (Z80 son) |
 | Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 26,35 |
-| WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 134,22 |
+| WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 100,85 |
 | Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état ; ni image ni son) | idem | `bench_vectrex` : 18,00 |
 | DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 36,24 |
 | Cortex-M0+ META | `cov_loop_meta` | `m0plus_native_end_to_end` | idem | `bench_meta` : 12,11 |
@@ -128,7 +128,7 @@ compilées comme têtes, et une donnée prouvée (`kData`) n’est jamais compil
 | Mega Drive | 68000 par régions, Z80 son par le traducteur commun | portage |
 | Neo Geo | 68000 par régions, Z80 son par le traducteur Z80 commun (`recompiler/src/system/neogeo/z80_emitter.cpp` appelle `z80tr::translate`) | portage ; retours de sous-programme |
 | Neo Geo Pocket | régions TLCS-900H, Z80 son traduit par le traducteur Z80 commun (`z80tr::emit_ram_code`), interpréteur conservé comme oracle | portage ; retours de sous-programme |
-| WonderSwan | régions V30MZ, portage commencé (`--ws-port`), 134,22 instructions hôte par instruction invitée sur la boucle de calcul synthétique actuelle (287,24 pour l’interpréteur) ; le 20,3 antérieur incluait l’attente sautée et ne mesure pas la traduction | portage |
+| WonderSwan | régions V30MZ, portage commencé (`--ws-port`), 100,85 instructions hôte par instruction invitée sur la boucle de calcul synthétique actuelle (287,24 pour l’interpréteur) ; le 20,3 antérieur incluait l’attente sautée et ne mesure pas la traduction | portage |
 | Cortex-M0+ (META, Pokitto) | chaînes Thumb-1 par pages (META), entrées C/harnais `m0_native_pc` et chemin gm0 (Pokitto), couverture v1, observateurs et registres des cartes ; exceptions de base (NVIC, SysTick, PendSV, WFI) et périphériques des cartes modélisés partiellement | code en RAM non traduit, périphériques complets des cartes, portage natif |
 | DOS | régions x86 plates, repli interpréteur, attentes sautées, couverture v1 par deepeel (LE) | MZ/COM réels, x87 et ports complets, relogements MZ |
 | GBA, GP32 | cœur ARMv4T commun et émetteur ARMv4T ; GBA : couverture `# deepeel gba code v1` et portage natif (`test_gba_native.py`) ; GP32 : couverture `# deepeel gp32 code v1` et AOT (`test_gp32_native.py`) | cas limites ARMv4T signalés dans `docs/GBA.fr.md`, portage à compléter, pas de `cov_loop` |
@@ -166,7 +166,7 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 | Vectrex (6809) | 18,00 | 143,38 | cartouche synthétique (attente T2/IFR + boucle de 10 instructions avec RAM et JSR/RTS, K=32/160, 20 trames), attente VIA sautée, coût fixe de trame annulé |
 | Neo Geo (Z80 son) | 40,08 | 104,83 | cartouche synthétique : boucle Z80 de 6 instructions dans le M-ROM moins la cartouche dont le Z80 ne fait que `JP $`, 5 trames ; instructions invitées = compteur `interpreted` de l'interpréteur (73 487) ; l'ancien 119,6/197,7 comparait deux générateurs Z80, pas le code traduit à l'interpréteur |
 | Neo Geo Pocket (TLCS-900H) | 26,35 (couverture deepeel ; 59,32 avant le 27/12, voir le journal NGP) | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
-| WonderSwan (V30MZ) | 134,22 | 287,24 | fixture V30MZ synthétique (HLT VBlank + boucle de 9 instructions avec RAM et CALL/RET, K=64/128, 20 trames) ; le 20,3/259 antérieur mesurait une fixture terminée sur `jmp $`, attente sautée, et ne mesure pas la traduction |
+| WonderSwan (V30MZ) | 100,85 | 287,24 | fixture V30MZ synthétique (HLT VBlank + boucle de 9 instructions avec RAM et CALL/RET, K=64/128, 20 trames) ; le 20,3/259 antérieur mesurait une fixture terminée sur `jmp $`, attente sautée, et ne mesure pas la traduction |
 | DOS (x86 plat) | 36,24 | 336,29 | fixture LE synthétique `loop_count` 500 000/1 000 000 (boucle de 6 instructions), différence entre les deux charges ; couverture produite par `deepeel dos explore-hle` ; l'ancien 86,3/354,0 divisait un total incluant le coût fixe de démarrage, autre méthode |
 | Cortex-M0+ META | 12,11 | 229,33 | fixture Thumb-1 synthétique (boucle de 9 instructions : 2 lectures RAM, 1 écriture, arithmétique, BNE), K=100 000/200 000, arrêt par encodage réservé ; hash et cycles identiques natif/interpréteur ; compilation `-O2` comme les projets générés m0boy |
 | Cortex-M0+ Pokitto | 107,22 | 198,78 | même fixture Thumb-1 et même boucle, hôte généré `m0_native_pc` (`--interp` comme oracle), K=100 000/200 000 ; l'ancien 87,4/103,6 venait de `m0_board_test` avec une autre boucle et une autre mesure |

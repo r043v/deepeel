@@ -19,3 +19,13 @@ Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 - Vérifié sous Wine : ROM WonderSwan -> `deepeel.exe scout-build` -> `.exe` produit et lancé, avec la chaîne en cache.
   Le téléchargement lui-même (`curl.exe`, `certutil`) n'a pas pu être exercé sous Wine : à confirmer sur un vrai Windows.
 - Build Windows : LTO, pas de PGO (aucune exécution instrumentée sous Windows ici).
+
+## 2026-12-27 : un appel direct reste dans sa région
+
+- Un `CALL` proche à cible connue coupait la région au retour et repassait par le répartiteur. Le site de
+  retour reste maintenant dans la région et l'appel saute à sa cible quand elle y est aussi ; `RET` reste
+  dynamique.
+- `bench_ws` : 134,22 instructions hôte par instruction invitée avant, 100,85 après (287,24 pour
+  l'interpréteur) ; mêmes empreintes qu'avec `--interp`.
+- Reste : chaque sortie de région coûte la garde, la recherche d'entrée, le calcul de l'échéance et la
+  sauvegarde de tous les registres.
