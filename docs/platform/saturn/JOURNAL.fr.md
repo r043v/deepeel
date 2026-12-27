@@ -1,5 +1,14 @@
 # Sega Saturn : journal détaillé
 
+## 2026-12-27 — Campagne et jeu sans BIOS : écran noir
+
+- La campagne et `saturn play` prennent le BIOS HLE (`--bios-hle auto`) quand aucun BIOS n'est donné : sans lui, le
+  programme ne parle jamais au bloc CD.
+- La partie jouée à la manette (`--pad-file`) n'est plus jamais altérée par `--ram-mutate` (une sur huit l'était, avec
+  un plantage dès le démarrage).
+- Éclaireur natif d'une couverture débutante : `port_waits.txt` n'est plus compilé, les tables son et DSP sont
+  produites même vides (m0boy).
+
 Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
 Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 

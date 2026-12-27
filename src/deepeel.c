@@ -2087,6 +2087,8 @@ static int cmd_saturn(int argc, char **argv)
         saturn_tas = cfg.dsy_movie;
         cfg.dsy_rom = argv[3];   // the aligned capture reopens the disc by the name it was given
     }
+    // playing without a BIOS starts the program without its CD block (a black screen): take the HLE one
+    if (live && !bios_path && !bios_profile) bios_hle_auto = 1;
     if (bios_hle_auto) {
         const char *chosen = NULL; int warning = 0;
         bios_profile = saturn_hle_select_profile(&image, NULL, &chosen, &warning);

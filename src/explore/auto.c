@@ -2116,6 +2116,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         setenv("DEEPEEL_SAT_CODE_DIR", absolute ? absolute : outdir, 1);
         free(absolute);
     }
+    if (!strcmp(platform, "saturn")) {   // without a BIOS the program starts without its CD block: a black screen
+        int bios = 0;
+        for (int i = 0; i < g_nchild_args; i++) bios |= !strncmp(g_child_args[i], "--bios", 6);
+        if (!bios) {
+            dp_auto_add_child_arg("--bios-hle");
+            dp_auto_add_child_arg("auto");
+            note("no --bios: using the HLE BIOS (--bios-hle auto)\n");
+        }
+    }
     for (int i = 0; i < g_nchild_args; i++) {   // the machine of the scout is the one of the explorer
         if (!strcmp(g_child_args[i], "--bios") && i + 1 < g_nchild_args) {
             char *bios = realpath(g_child_args[i + 1], NULL);
