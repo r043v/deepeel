@@ -820,3 +820,12 @@ Six corrections du cœur Saturn de m0boy, chacune avec un essai vu en échec (`t
 empilé par une erreur d'adresse, capture FRC dans ICR, bits RUP et WUP du DMA SCU, facteurs de démarrage Timer 0 et
 Timer 1, lecture de la RAM cart par DMA SCU, compte 0 d'un DMA du DSP. Verdicts dans `CONFORMITE.fr.md` §3. Film NiGHTS
 (12 000 trames, hôte interprète) : état identique hors ICR. Portage natif non reconstruit.
+
+## Fidélité SCSP, horloges, HLE et VDP2 d'après les documents Sega (27 décembre 2026)
+
+Cœur Saturn de m0boy, visible dans les rapports et la fenêtre : mélangeur d'entrée du DSP son (`ISEL`, `IMXL`), DMA
+interne du SCSP, bits d'interruption SCSP écrits par le SH-2, `KYONEX` depuis le SH-2, commande son HLE `SOUND ALL OFF`,
+horloge maître PAL (son et CD), gradation, RBG1, tables de coefficients et défilement vertical par cellule partagé dans
+le rendu logiciel, gradation, limite de RBG1 et couleur de ligne des coefficients dans le shader, bit `ODD` de TVSTAT en
+entrelacement, interruptions HBlank et VBlank du SH-2 esclave. Chaque écart de l’audit a une ligne dans
+`CONFORMITE.fr.md` (§2 et §5).
