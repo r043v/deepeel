@@ -56,6 +56,7 @@ int dp_gbs_fetch(const char *game, const char *dir, char *out_gbs, size_t cap, c
 #include "platform/ngp/ngp_platform.h"
 #include "platform/ws/ws_platform.h"
 #include "platform/saturn/saturn_platform.h"
+#include "mach/saturn_static.h"
 #include "platform/nes/explore.h"
 #include "platform/pce/explore.h"
 #include "platform/pce/pce.h"
@@ -117,6 +118,7 @@ static void usage(void) {
             "  deepeel vectrex explore CART.vec [--bios FILE] [--entry ADDR] [options]\n"
             "  deepeel meta|pokitto|m0plus explore FIRMWARE [--board meta|pokitto] [options]\n"
             "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
+            "  deepeel saturn static IMAGE [--profile FILE]... [--bios FILE] -o FILE\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--disc-uses FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
             "  deepeel gba explore ROM [--bios F] [--code F] [--ram-profile F] [--irq-cap N] [--entry A] [options]   Game Boy Advance (no --bios: HLE BIOS)\n"
@@ -1924,9 +1926,25 @@ static int saturn_handoff(DpMachine *m, const char *dir, uint32_t entry, int (*c
     return ready;
 }
 
+// deepeel saturn static IMAGE: the static analysis of the disc, as coverage v1 (saturn_static.h).
+static int cmd_saturn_static(int argc, char **argv)
+{
+    const char *profiles[64], *bios = NULL, *out = NULL;
+    unsigned count = 0;
+    for (int i = 4; i < argc; i++) {
+        if (i + 1 < argc && !strcmp(argv[i], "--profile") && count < 64) profiles[count++] = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--bios")) bios = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "-o")) out = argv[++i];
+        else { fprintf(stderr, "deepeel saturn static: unknown or incomplete option %s\n", argv[i]); return 2; }
+    }
+    if (!out) { fprintf(stderr, "deepeel saturn static: -o FILE is required\n"); return 2; }
+    return dp_saturn_static(argv[3], profiles, count, bios, out);
+}
+
 static int cmd_saturn(int argc, char **argv)
 {
     if (argc < 4) return usage(), 2;
+    if (!strcmp(argv[2], "static")) return cmd_saturn_static(argc, argv);
     const int live = !strcmp(argv[2], "play");
     if (!live && strcmp(argv[2], "explore")) return usage(), 2;
     DpCoreConfig cfg;

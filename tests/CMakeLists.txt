@@ -1044,7 +1044,15 @@ if(TARGET deepeel AND TARGET m0recomp)
     # m0boy is added EXCLUDE_FROM_ALL: the test needs its recompiler built
     add_custom_target(cov_loop_tools ALL)
     add_dependencies(cov_loop_tools m0recomp)
+    # a disc nobody has run: its static analysis alone gives the port build its code
+    add_test(NAME saturn_static_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_static_disc.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
     add_test(NAME cov_loop_pce_snes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cov_loop.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
     set_tests_properties(cov_loop_pce_snes PROPERTIES TIMEOUT 600)
   endif()
 endif()
+
+# the static analysis of a Saturn disc: base addresses, leaves, delay slots, self-modification, pointer tables
+add_executable(test_saturn_static test_saturn_static.cpp)
+target_include_directories(test_saturn_static PRIVATE ${CMAKE_SOURCE_DIR}/src/mach "${M0BOY_DIR}/recompiler/include")
+target_link_libraries(test_saturn_static PRIVATE deepeel_lib)
+add_test(NAME saturn_static COMMAND test_saturn_static)

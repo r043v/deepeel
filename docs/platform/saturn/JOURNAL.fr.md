@@ -790,3 +790,26 @@ changent pas. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
 - Lire pour la première fois un secteur de flux (vidéo, son), absent de la carte de la ROM, compte comme un progrès.
 - Manette Saturn : Start et les boutons d'un film ont leurs propres bits ; plusieurs éclaireurs, reconstruits quand la
   couverture a assez grandi ; la limite de mémoire d'un enfant est triplée sur Saturn.
+
+## 0.618.0 — Saturn : l'analyse statique du disque revient, dans deepeel
+
+Les commits `ee577d27` et `462ecb86` de m0boy avaient supprimé l'analyse du disque sans la déplacer : une régression
+(sans elle, les instructions interprétées sur le film NiGHTS passaient de 37 k à 30,1 M, mesure de `e27ed48f`).
+`deepeel saturn static IMAGE [--profile COUVERTURE]... [--bios BIOS] -o FICHIER` la refait et écrit de la couverture v1 :
+
+- code SH-2 de chaque fichier du disque (décompressé s'il est en PRS) : `@adresse ~code ~code ~fichier`, drapeaux
+  `32+4` (jamais exécuté) ou `32+1` (vu par le profil), `2` pour les têtes de fonctions ; le troisième jeton `~` garde
+  un fichier par image, pour que deux overlays ressemblants ne soient pas confondus ;
+- formes que les programmes écrivent sur leurs propres instructions ;
+- pilotes son 68000 entiers (lignes de données `8+0x40`) et les têtes suivies depuis leurs vecteurs (`0x40`) ;
+- programmes du DSP d'effets (`8+0x80`).
+
+Le profil des sessions dit où les fichiers sont chargés : le passer avec `--profile`. `deepeel ROM` lance l'analyse
+(`static.sh2`, BIOS pris dans `SATURN_BIOS`) avant de construire le jeu, et `m0recomp` la lit telle quelle.
+
+Comparaison avec l'ancienne implémentation (disque NiGHTS, profil de 2500 trames, 22 306 lignes) : code SH-2 du
+portage identique octet pour octet (19 images, 224 073 instructions, 186 367 jamais exécutées). Son : 4 734
+instructions 68000 contre 4 592, sur-ensemble strict (aucune manquante) car le décodeur 68000 de deepeel accepte des
+formes que l'émetteur refusait et la marche continue au-delà. Observations de l'outil, pas des mesures de matériel.
+Essais : `saturn_static` (adresses de chargement, feuilles, code auto-modifié, tables de pointeurs) et
+`saturn_static_disc` (disque synthétique jamais joué, jusqu'au code du portage).

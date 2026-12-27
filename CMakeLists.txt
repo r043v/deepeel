@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.617.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.618.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -746,9 +746,12 @@ target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 target_sources(deepeel_lib PRIVATE
   src/mach/saturn_machine.c
   src/mach/saturn_disc.c
+  src/mach/saturn_static.cpp
   src/mach/saturn_video_diff.c
   src/mach/sh2_isa.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_saturn_runtime)
+# the coverage reader shared with the recompiler
+target_include_directories(deepeel_lib PRIVATE "${M0BOY_DIR}/recompiler/include")
 
 option(BUILD_SATURN_VULKAN "Build the Saturn Vulkan shaders when the Vulkan SDK is available" ON)
 if(BUILD_SATURN_VULKAN)
