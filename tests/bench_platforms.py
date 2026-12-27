@@ -1107,7 +1107,13 @@ def main():
     args.deepeel = pathlib.Path(args.deepeel).resolve()
     pathlib.Path(args.work).mkdir(parents=True, exist_ok=True)
     names = args.platforms or list(PLATFORMS)
+    results_path = pathlib.Path(args.work) / "results.json"
     out = {}
+    if results_path.is_file():
+        try:
+            out = json.loads(results_path.read_text())
+        except (OSError, ValueError):
+            out = {}
     for name in names:
         if name not in PLATFORMS:
             raise SystemExit(f"unknown platform {name}")
@@ -1120,7 +1126,7 @@ def main():
             continue
         out[name] = r
         print(f"  native={r['native']:.2f} interp={r['interp']:.2f} ({r['fixture']})", flush=True)
-    (pathlib.Path(args.work) / "results.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    results_path.write_text(json.dumps(out, indent=2, ensure_ascii=False))
     print(json.dumps(out, indent=2, ensure_ascii=False))
 
 
