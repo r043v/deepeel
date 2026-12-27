@@ -1977,9 +1977,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     snprintf(final_inference, sizeof final_inference, "%s/final", local);
     mkdirs(index_dir);
     if (overflow) mkdirs(overflow);
-    {   // The recompiler's own coverage lines, with the CPU context its generator needs (NES bank, PCE MPR, SNES
+    {   // deepeel's coverage v1 lines with the CPU context its generator needs (NES bank, PCE MPR, SNES
         // flags and direct page): m0boy's instrumented runtimes append them as they run (m0_partial_cov.h), in every
-        // child of this campaign; the build merges the file.
+        // child of this campaign; the build reads the same v1 format.
         char dir[PATH_MAX], ctx[PATH_MAX + 300];
         if (!getenv("M0_COVERAGE") && realpath(outdir, dir)) {
             snprintf(ctx, sizeof ctx, "%s/%s.ctx.cov", dir, name);
