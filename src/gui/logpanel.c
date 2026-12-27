@@ -163,7 +163,7 @@ int dp_log_draw(DpCanvas *c, int x, int y, int w, int h) {
     count = total > DP_LOG_CAPACITY ? DP_LOG_CAPACITY : (unsigned)total;
     offset = g_log.offset;
     unsigned max_off = count > (unsigned)rows ? count - (unsigned)rows : 0;
-    if (offset > max_off) offset = max_off;
+    if (offset > max_off) g_log.offset = offset = max_off;   // only this side knows the rows: no dead scroll past the top
     unsigned long long oldest = total - count;
     if (count) {
         end = total - offset;

@@ -74,6 +74,14 @@ int main(void) {
     CHECK(dp_log_draw(scrolled, 0, 0, 320, 120) > 0);
     CHECK(memcmp(panel->px, scrolled->px, (size_t)panel->w * panel->h * sizeof *panel->px) != 0);
 
+    // Home goes past the first page; once drawn, one step back down must move the view at once.
+    dp_log_scroll(DP_LOG_CAPACITY);
+    const int rows = dp_log_draw(scrolled, 0, 0, 320, 120);
+    CHECK(dp_log_offset() == dp_log_count() - (unsigned)rows);
+    dp_log_scroll(-1);
+    CHECK(dp_log_offset() == dp_log_count() - (unsigned)rows - 1);
+    dp_log_follow();
+
     // Overlay: hidden or empty leaves the canvas untouched; visible draws at the bottom.
     dp_log_clear();
     dp_log_add("visible line");

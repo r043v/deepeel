@@ -27,6 +27,7 @@
 #include "../core/sha1.h"
 #include "../core/shquote.h"
 #include <dirent.h>
+#include <ctype.h>
 #include <glob.h>
 #include <strings.h>
 #include <errno.h>
@@ -61,6 +62,7 @@
 #include "tasshot.h"
 #include "../report/report.h"
 #include "../gui/livewin.h"
+#include "../gui/logpanel.h"
 #define CHILD_RSS_CAP g_child_rss_cap
 static uint64_t g_child_rss_cap = CAMP_CHILD_RSS_CAP;   // per platform: a big machine starts near the small ones' cap
 #define HUGE_STEPS "4611686018427387904"
@@ -224,18 +226,12 @@ static void background_priority(void) {
 #endif
 }
 static int g_spawn_fg;   // 1: the next child keeps normal priority (the hands-on player must never be starved)
-// What the supervisor says, also kept for the window: the last lines, like a terminal.
+// What the supervisor says goes to the common rolling log of the live window (F8: the whole history).
 #define LOG_LINES 10
-static struct { pthread_mutex_t mu; char line[LOG_LINES][200]; unsigned n; } g_log = { .mu = PTHREAD_MUTEX_INITIALIZER };
-
 __attribute__((format(printf, 1, 2))) static void log_line(const char *fmt, ...) {
-    va_list ap; va_start(ap, fmt);
-    pthread_mutex_lock(&g_log.mu);
-    char *l = g_log.line[g_log.n++ % LOG_LINES];
-    vsnprintf(l, sizeof g_log.line[0], fmt, ap);
-    l[strcspn(l, "\n")] = 0;
-    pthread_mutex_unlock(&g_log.mu);
-    va_end(ap);
+    char line[1024];
+    va_list ap; va_start(ap, fmt); vsnprintf(line, sizeof line, fmt, ap); va_end(ap);
+    dp_log_add(line);
 }
 
 __attribute__((format(printf, 1, 2))) static void note(const char *fmt, ...) {
@@ -254,14 +250,99 @@ static const char *kind_word(int kind) {
 static void draw_log(DpCanvas *c, int x, int y, int width) {
     const int cw = dp_canvas_text_w("M", 1);
     const int fit = cw > 0 ? width / cw : 0;
-    pthread_mutex_lock(&g_log.mu);
-    const unsigned first = g_log.n > LOG_LINES ? g_log.n - LOG_LINES : 0;
-    for (unsigned i = first; i < g_log.n; i++) {
-        char l[200]; snprintf(l, sizeof l, "%s", g_log.line[i % LOG_LINES]);
+    const unsigned n = dp_log_count(), first = n > LOG_LINES ? n - LOG_LINES : 0;
+    for (unsigned i = first; i < n; i++) {
+        char l[DP_LOG_LINE_MAX];
+        if (!dp_log_get(i, l, sizeof l)) break;
         if (fit >= 0 && fit < (int)sizeof l) l[fit] = 0;
         dp_canvas_text(c, x, y + (int)(i - first) * 10, l, 1, 0xffa8b0a8u);
     }
-    pthread_mutex_unlock(&g_log.mu);
+}
+
+static int contains_ci(const char *s, const char *needle) {
+    const size_t n = strlen(needle);
+    for (; *s; s++) {
+        size_t i = 0;
+        while (i < n && s[i] && tolower((unsigned char)s[i]) == tolower((unsigned char)needle[i])) i++;
+        if (i == n) return 1;
+    }
+    return 0;
+}
+static int tail_useful(const char *s) {
+    if (!strncmp(s, "deepeel:", 8)) return 1;
+    static const char *const keys[] = { "fail", "error", "cannot", "could not", "invalid", "incomplete",
+        "interrupted", "stagnation", "killed", "refused", "unable", "missing", "not found", "warning",
+        "assert", "crash", "out of memory", "snapshot" };
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) if (contains_ci(s, keys[i])) return 1;
+    return 0;
+}
+
+// Child output is written to per-child log files: follow them so build, scout and
+// error lines reach the common log panel without changing the child's streams.
+enum { LOG_TAILS = 256, LOG_TAIL_LINE = 1024 };
+typedef struct { char path[1200], tag[24]; unsigned long long offset, used; int all, active; } LogTail;
+static LogTail g_tails[LOG_TAILS];
+static unsigned long long g_tail_tick;
+
+static void tail_clear(void) { memset(g_tails, 0, sizeof g_tails); g_tail_tick = 0; }
+
+static void tail_reset(const char *path, const char *tag, int all) {
+    if (!path || !*path) return;
+    LogTail *slot = NULL;
+    unsigned oldest = 0;
+    for (unsigned i = 0; i < LOG_TAILS; i++) {
+        if (g_tails[i].active && !strcmp(g_tails[i].path, path)) { slot = &g_tails[i]; break; }
+        if (!g_tails[i].active) { slot = &g_tails[i]; break; }
+        if (g_tails[i].used < g_tails[oldest].used) oldest = i;
+    }
+    if (!slot) slot = &g_tails[oldest];
+    memset(slot, 0, sizeof *slot);
+    snprintf(slot->path, sizeof slot->path, "%s", path);
+    snprintf(slot->tag, sizeof slot->tag, "%s", tag ? tag : "child");
+    slot->all = all;
+    slot->active = 1;
+    slot->used = ++g_tail_tick;
+}
+
+static void tail_poll(void) {
+    static time_t at; static long ns;
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    if ((now.tv_sec - at) * 1000000000L + now.tv_nsec - ns < 500000000L) return;
+    at = now.tv_sec; ns = now.tv_nsec;
+    for (unsigned i = 0; i < LOG_TAILS; i++) {
+        LogTail *t = &g_tails[i];
+        if (!t->active) continue;
+        struct stat st;
+        if (stat(t->path, &st) || (unsigned long long)st.st_size == t->offset) continue;   // nothing new: not opened
+        FILE *f = fopen(t->path, "rb");
+        if (!f) continue;
+        if (!fseek(f, 0, SEEK_END)) {
+            long size = ftell(f);
+            if (size < 0 || (unsigned long long)size < t->offset) t->offset = 0;
+        }
+        char buf[LOG_TAIL_LINE];
+        unsigned long long pos = t->offset;
+        for (;;) {
+            if (fseek(f, (long)pos, SEEK_SET)) break;
+            if (!fgets(buf, sizeof buf, f)) break;
+            size_t len = strlen(buf);
+            int complete = len > 0 && buf[len - 1] == '\n';
+            if (!complete && len == sizeof buf - 1) {   // long line: drain the rest
+                int ch;
+                while ((ch = fgetc(f)) != EOF && ch != '\n') {}
+                complete = 1;
+            }
+            if (!complete) break;   // partial last line: wait for the next write
+            long after = ftell(f);
+            if (after < 0) break;
+            buf[strcspn(buf, "\r\n")] = 0;
+            if (buf[0] && (t->all || tail_useful(buf))) log_line("[%s] %s", t->tag, buf);
+            pos = (unsigned long long)after;
+            t->offset = pos;
+        }
+        t->used = ++g_tail_tick;
+        fclose(f);
+    }
 }
 
 static pid_t spawn(const char *exe, char **av, const char *log) {
@@ -525,7 +606,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
 typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill, *win; uint32_t *hit, *dhit; uint64_t revision;
     // where the observed bytes came from, and how many of the new ones ran (code) or were only read (data)
     uint64_t from_load, from_tasks, from_player, from_reports, from_infer, code_new, data_new;
-    int guessed;   // n is the file's size: a machine may index less (NES PRG, a copier header), the first child says
+    int guessed;   // n is the file's size: a machine may index less (NES PRG, a copier header); revisable while the union is blank
 } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the SH-2 opcodes executed, .sh2; GBA: the instructions met in RAM, .ram) is merged across every child, every
 // restart (coverage.<ext> is read back) and every recompiled run (found/*.<ext>): what one run has seen is compiled in the next native build.
@@ -590,7 +671,6 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
         }
         else { free(u); free(inf); free(prov); }
     }
-    if (un->guessed && hd[1] == un->n) un->guessed = 0;
     if ((!live && hd[0] != 0x31564F43u) || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); g_merge_rejected++; return 0; }
     if (live && (fread(&bs, 4, 1, f) != 1 || fread(&cnt, 4, 1, f) != 1 ||
                  !bs || bs > 65536 || cnt > 1 + (hd[1] - 1) / bs)) { fclose(f); g_merge_rejected++; return 0; }
@@ -937,6 +1017,7 @@ static void start_inference(Inference *job, const char *exe, const char *rom,
         }
     }
     av[n] = NULL;
+    tail_reset(job->log, "infer", 0);
     job->pid = spawn(exe, av, job->log);
     if (job->pid > 0) {
         job->revision = un->revision;
@@ -1432,6 +1513,7 @@ static void collect_deep(Stack *s, Task *t, int splice, int forks, unsigned *cou
     char sd[1250]; snprintf(sd, sizeof sd, "%s/snaps", t->dir);
     DIR *d = opendir(sd); if (!d) return;
     struct dirent *de;
+    size_t added = 0; unsigned added_frame = 0, added_found = 0;
     while ((de = readdir(d))) {
         unsigned found, run, fr; int end = 0;
         unsigned signature = 0;
@@ -1448,8 +1530,10 @@ static void collect_deep(Stack *s, Task *t, int splice, int forks, unsigned *cou
         const unsigned first = signature ? ((signature >> 12) ^ fr ^ run) % 48 : 0;
         if (!stack_add_snapshot(s, t->movie, p, fr, key, found, t->depth + 1, splice, forks, t->uid, first))
             s->dropped += 1u + !!splice + !!forks;
+        else { added++; added_frame = fr; added_found = found; }
     }
     closedir(d);
+    if (added) log_line("snapshots %s #%d: +%zu new (last frame %u, score %u)", kind_word(t->kind), t->slot, added, added_frame, added_found);
 }
 
 // The scout: as soon as there is code, the game is recompiled from what was found and played
@@ -1461,7 +1545,7 @@ static void collect_deep(Stack *s, Task *t, int splice, int forks, unsigned *cou
 // recompiled from what they ran, and again each time the scouts find enough.
 typedef struct { int state, early, failed; pid_t build; char bin[1500]; unsigned dry; size_t found, built_code; time_t built_t; int films, late; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
 // The recompiler reads what the campaign keeps in its directory as it is: no profile to export first.
-static int scout_direct(const DpPlatInfo *p) { return !strcmp(p->id, "saturn") || !strcmp(p->id, "nes"); }
+static int scout_direct(const DpPlatInfo *p) { return !strcmp(p->id, "saturn"); }
 // The built games that replay a movie frame by frame (deepeel scout-run with a movie).
 static int scout_replays(const DpPlatInfo *p) { return !strcmp(p->id, "gba") || !strcmp(p->id, "gb") || !strcmp(p->id, "gbc") || !strcmp(p->id, "nes") || !strcmp(p->id, "ngp") || !strcmp(p->id, "saturn"); }
 
@@ -1474,6 +1558,7 @@ static void scout_build(Scout *sc, const char *exe, const char *rom, const char 
     snprintf(out, sizeof out, "%s/scout", outdir);
     snprintf(log, sizeof log, "%s/scout.log", outdir);
     char *av[] = { (char *)exe, (char *)"scout-build", (char *)rom, (char *)profile, out, (char *)plat->native_system, NULL };
+    tail_reset(log, "build", 1);
     sc->build = spawn(exe, av, log);
     sc->state = sc->build > 0 ? 1 : -1;
     sc->failed = sc->state < 0;
@@ -1561,6 +1646,7 @@ static int scout_start(Stack *s, Task *tk, const Scout *sc, const char *exe, con
     for (int i = 0; i + 1 < g_nchild_args; i++) if (!strcmp(g_child_args[i], "--bios")) av[11] = (char *)g_child_args[i + 1];
     t->t0 = time(NULL);
     t->slot = free_slot(tk, s->nt);
+    tail_reset(t->log, "scout", 1);
     t->pid = spawn(exe, av, t->log);
     if (t->pid < 0) { t->pid = 0; t->done = 1; return 0; }
     return 1;
@@ -2305,6 +2391,7 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     for (int i = 0; i < g_nchild_args; i++) A(g_child_args[i]);
 #undef A
     av[n] = NULL;
+    tail_reset(g_pl.log, "play", 0);
     g_spawn_fg = 1; g_pl.pid = spawn(exe, av, g_pl.log); g_spawn_fg = 0;
     if (g_pl.pid < 0) g_pl.pid = 0;
     g_pl.msg[0] = 0;
@@ -2474,6 +2561,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     }
     plat = dp_platform_find(platform);
     if (!plat || !plat->exts) { note("no campaign for platform %s\n", platform); return 2; }
+    dp_log_clear(); tail_clear();
     if (!strcmp(platform, "dos")) {   // an LE program carries an MZ stub: its workers must not explore the stub
         static Plat le_plat;
         size_t n = 0;
@@ -3169,7 +3257,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             unsetenv("DP_MD_GPGX_BUS");
             unsetenv("DP_MD_GENS"); unsetenv("DP_TAS_PAD_SHIFT"); unsetenv("DP_TAS_PAD_SHIFT_FROM"); unsetenv("DEEPEEL_TAS_RTCOFF");
             const double spawn0 = dp_trace_ms();
-            t->t0 = tnow; t->slot = is_film(t) ? -1 : free_slot(tk, stk.nt); t->pid = spawn(exe, av, t->log); stack_launched(&stk, t);
+            t->t0 = tnow; t->slot = is_film(t) ? -1 : free_slot(tk, stk.nt); 
+            tail_reset(t->log, t->kind == K_SCOUT ? "scout" : kind_word(t->kind), t->kind == K_SCOUT);
+            t->pid = spawn(exe, av, t->log); stack_launched(&stk, t);
 #ifdef __linux__
             if (t->screen) { close((int)t->screen_owner); t->screen_owner = 0; }
 #endif
@@ -3369,6 +3459,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             phase_busy = scout.state == 1 || scout.state == 3 || inference.pid > 0;
             snprintf(campaign_phase, sizeof campaign_phase, "Native: %s | Inference: %s%s", native,
                      inference.pid > 0 ? "running" : "idle", stopping ? " | stopping" : ram_wait ? " | RAM wait" : "");
+            if (win_on) tail_poll();
             const double draw0 = dp_trace_ms();
             const int was_play = g_pl.on;
             if (win_on && g_pl.on) play_tick(exe, rom, outdir, &un);

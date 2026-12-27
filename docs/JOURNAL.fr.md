@@ -3,6 +3,23 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — 0.627.0 : panneau de journal, et campagne NES
+
+La fenêtre en direct a un panneau de journal défilant commun (`src/gui/logpanel`), masqué par défaut : F8 l'affiche, la
+molette et les flèches le parcourent. La campagne y verse ses messages et les nouvelles lignes des journaux de ses
+workers, relus au plus deux fois par seconde.
+
+Relecture : après Origine, le défilement vers le bas restait sans effet sur presque toute une page (le décalage dépassait
+ce que l’écran peut montrer). Le dessin le borne désormais, avec un cas dans `test_logpanel`.
+
+Deux défauts trouvés en essayant sur Super Mario Bros (observations de l'outil) :
+
+- la correction « 0 % » ci-dessous ne couvrait pas le raccourci `deepeel ROM --live-coverage` : la taille du fichier
+  n'est remplaçable que tant que l'union est vide, plus seulement au premier fichier reçu de la bonne taille ;
+- le natif temporaire NES ne se construisait jamais à la première campagne (`.cov` pas encore exporté) ; il passe
+  maintenant par l'export de l'inférence, comme la Game Boy. Son binaire plantait ensuite en chargeant les états de
+  l'explorateur : voir `platform/nes/JOURNAL.fr.md`.
+
 ## 2027-01-01 — construction : l’édition de liens des tests repassait au-delà de 2 Gio
 
 Depuis l’ajout du contrôleur HuC1 dans m0boy, ses quatre formes de cartouche tombaient dans le cas général et réservaient

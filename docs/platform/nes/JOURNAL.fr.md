@@ -741,3 +741,10 @@ portage ; couleur de fond prise à l’adresse `v` quand le rendu est coupé ; b
 code recompilé à temporisation précise sur PC et bureau hors portage. m0boy 290 tests, deepeel 377. Sur les ROM
 locales (3000 trames), seul DuckTales (Europe) change : sa cartouche est PAL et passe à 33 247,5 cycles par trame
 (son et relevé différents, image finale identique).
+
+## 2027-01-01 — natif temporaire NES : l'éclaireur garde la disposition de l'explorateur
+
+L'éclaireur était compilé avec la structure machine réduite du jeu (ni PRG-RAM ni registres MMC3 selon le mapper), puis
+chargeait les états de deepeel, écrits avec la structure complète : erreur de segmentation dans `nes_ppu_line` au premier
+état repris (Super Mario Bros, observation sous gdb). Avec `--scout`, m0recomp émet désormais `NES_NO_PRG_RAM 0` et
+`NES_MMC3_ABLE 1`.
