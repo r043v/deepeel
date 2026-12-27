@@ -41,9 +41,11 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 
 La couverture v1 donne la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM). Sur les machines Sega et MSX, dont le mapper est libre, deepeel
-ajoute depuis la 0.615.0 des lignes `# window UNITÉ MASQUE` : l’unité ROM de 8 Kio a été atteinte aux adresses
-`w * 8 Kio` pour chaque bit `w` du masque. Les anciens lecteurs les ignorent comme des commentaires. La PC Engine
-devra faire de même.
+ajoute depuis la 0.615.0, en fin de ligne, des jetons `@<adresse CPU hexadécimale>`.
+
+Jetons facultatifs d’une ligne de couverture, après les champs existants, répétables, ignorés des anciens
+lecteurs : `@<adresse>` (adresse vue par le processeur) et `~<contexte>` (banque, MPR, drapeaux). La PC Engine
+devra les écrire.
 
 Toutes les lectures prennent les marques seulement statiques (drapeaux 4 et 20), comme la compilation Game Boy ;
 une donnée prouvée n’est jamais compilée.

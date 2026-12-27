@@ -843,7 +843,12 @@ static void speculative_gaps_page(DpCoreResult *r, const DpIsa *isa, const DpCor
                 }
             }
             if (ok && len) {
-                for (unsigned i = 0; i < len; i++) { r->spec[ix + i] = 1; r->spec_bytes++; }
+                // 2: the run also starts where a routine can (after known code, another such run, a RET or two
+                // padding bytes); only those are written into the coverage of the Sega/MSX machines
+                const uint8_t *im = cfg->rom_image;
+                const int bounded = ix >= 2 && ((r->flags[ix - 1] & known) || r->spec[ix - 1] == 2 || im[ix - 1] == 0xC9 ||
+                                                ((im[ix - 1] == 0x00 || im[ix - 1] == 0xFF) && im[ix - 2] == im[ix - 1]));
+                for (unsigned i = 0; i < len; i++) { r->spec[ix + i] = bounded ? 2 : 1; r->spec_bytes++; }
                 r->spec_runs++; if (refd) r->spec_ref_runs++;
                 o += len;
             } else o++;

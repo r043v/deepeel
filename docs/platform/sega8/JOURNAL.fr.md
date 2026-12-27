@@ -1631,6 +1631,27 @@ les cartouches synthétiques, pas validés sur cartes physiques.
 
 Le noyau retient, par octet de ROM, les fenêtres de 8 Kio par lesquelles il a été exécuté ou atteint
 statiquement, les conserve dans `coverage.bin` (section `WIN1`, union en campagne) et les écrit dans la
-couverture (`# window`). `m0recomp` lit ainsi le fichier de deepeel directement, y compris pour les
+couverture (jetons `@adresse` en fin de ligne). `m0recomp` lit ainsi le fichier de deepeel directement, y compris pour les
 cartouches MSX à mapper, que le pont Python retiré ne savait pas convertir.
 
+
+## 0.615.0 : l'analyse statique de m0boy passe à deepeel
+
+Le balayage spéculatif de m0boy (`--no-scan`, `--no-infer-data`, `code_scan.h`) est retiré. Son équivalent
+dans deepeel est le désassemblage spéculatif des trous (B8) : sur les machines Sega et MSX, les suites qui
+commencent là où une routine peut commencer (après du code connu, un `RET` ou deux octets de remplissage)
+sont désormais écrites dans la couverture, comme code suspect (drapeaux 20).
+
+Observations de l'outil sur les fixtures générées (`explore --max-total 200000`, puis 120 trames) :
+instructions compilées avant → après, à interprétées et empreintes identiques (égales à l'interpréteur).
+
+| Fixture | Compilées | Interprétées | Empreinte |
+|---|---|---|---|
+| Game Gear / Master System (`gg_fixture.py`) | 201 → 179 | 10 → 10 | `a8de619b` / `76ebb3bc` |
+| `fix_z80_jumptable.sms` | 14571 → 529 | 0 → 0 | `711d73c7` |
+| `fix_z80_siblings.sms` | 14592 → 575 | 0 → 0 | `d85063c0` |
+| Routine jamais appelée (essai manuel) | 53 → 52 | 0 → 0 | `bfffff1f` |
+| SG-1000 (`test_sg1000_e2e.py`) | 77 → 77 | 1467103 → 1467103 | `879255e9` |
+| MSX (`msx_fixture.py`) | 137 → 137 | 4745 → 4745 | `6867927a` |
+
+Limite connue : une routine jamais référencée de moins de trois instructions n'est pas proposée.
