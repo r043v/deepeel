@@ -44,13 +44,14 @@ service. La couverture écrite est la v1 commune :
 ```
 
 Les octets atteints seulement par la clôture statique sortent avec les
-drapeaux 4 ou 20 ; les têtes naturelles ou forcées portent le drapeau 32
-(`kStart`). `m0recomp` lit directement ce fichier avec `m0boy/deepeel_cov.h` :
-quand la couverture marque tous les octets de code (lignes sans `kStart`),
-l'émetteur ne fait plus d'analyse statique au-delà des octets fournis ; un
-ancien rapport qui ne liste que des têtes garde un parcours statique borné à
-l'objet de code LE. `tests/core_dos.py` vérifie l'exploration et le format ;
-`tests/dos_native_chain.sh` vérifie la publication native.
+drapeaux 4 ou 20 et le drapeau 32 (`kStart`) sur chaque tête d'instruction ;
+les têtes naturelles ou forcées portent aussi `kStart`. `m0recomp` lit
+directement ce fichier avec `m0boy/deepeel_cov.h` et ne compile que les lignes
+`kStart` : aucune analyse statique, aucun repli borné. Un ancien rapport sans
+`kStart` est lu ligne à ligne (ancien format de têtes seules). `tests/core_dos.py`
+vérifie l'exploration et le format ; `tests/dos_native_chain.sh` vérifie la
+publication native ; `m0boy/tests/test_dos_e2e.py` exige zéro instruction
+traduite sans profil et les mêmes empreintes.
 
 Le pont HLE maintient le PSP, les fichiers voisins en lecture seule, les
 services DOS/DPMI, le mode VGA 13h et le compteur d'horloge du BIOS. Les états

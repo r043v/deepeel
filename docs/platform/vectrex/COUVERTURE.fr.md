@@ -30,5 +30,6 @@ est l'offset de la cartouche (0 à 32767). `m0recomp` lit ces lignes
 directement ; sur la fixture synthétique `vxfix.vec` (branche `BEQ` avec un
 côté forcé et boucle finale), l'exploration produit une section
 `rom-index 14-26`, 11 octets naturels, 2 forcés, 7 octets exécutés au total
-et le projet Vectrex généré compile (`vx_gen.c`). Ces nombres sont des
-observations de l'outil, pas des mesures matérielles.
+et le projet Vectrex généré compile (`vx_gen.c`). Les têtes statiques portent
+`kStart` ; `m0recomp` ne suit plus de branches ni de vecteurs par lui-même.
+Ces nombres sont des observations de l'outil, pas des mesures matérielles.
