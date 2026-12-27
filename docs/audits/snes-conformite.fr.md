@@ -13,7 +13,7 @@ fond). Passent après correction : `snes_runtime_bus_interrupt`, `snes_vulkan` (
 | N° | Écart | Verdict | État |
 |---|---|---|---|
 | 1 | LoROM : banques `$40-$7D`/`$C0-$FF` repliées sur les 2 premiers Mio | confirmé. Une précision de l'audit est fausse : sous 2 Mio ces banques répètent la ROM, elles ne sont pas en bus ouvert (connaissances) | corrigé (runtime) ; l'émetteur ne compile toujours pas ces banques en LoROM : à transmettre |
-| 2 | Pas de sauvegarde `.srm` sur disque ; SRAM 64/128 Kio absentes | confirmé | à faire (hôtes, et tailles = format d'état) |
+| 2 | Pas de sauvegarde `.srm` sur disque ; SRAM 64/128 Kio absentes | confirmé | fenêtre PC : `.srm` faite (`--save`, cas de `test_pc_target.py`) ; restent BW-RAM SA-1, RAM GSU, harnais, player, et les tailles 64/128 Kio (format d'état) |
 | 3 | DSP-1 : DR/SR décodés par parité d'octet, fenêtre HiROM incomplète | confirmé. Faux dans l'audit : « octet bas/haut selon A0 » — la lecture de SR rend l'octet haut du registre, DR enchaîne les deux octets à la même adresse | corrigé (`$00-$1F` en HiROM ; les banques `$20-$2F` des cartes DSP-1B non ajoutées) ; `Emitter::io_in_range` borne encore à `$00-$0F` : à transmettre |
 | 4 | ExHiROM : banques `$80-$BF` dans la mauvaise moitié | confirmé | à faire : la même ligne dans `snes.c`, `snes_cpu.c` et `emitter.cpp` doit changer ensemble, sinon le natif diverge ; à transmettre |
 | 5 | WRIO pas à `$FF` au reset | confirmé | corrigé |
@@ -25,9 +25,9 @@ fond). Passent après correction : `snes_runtime_bus_interrupt`, `snes_vulkan` (
 | 11 | SPC700 : écritures `$F4-$F7` absentes de l'ARAM | confirmé (harnais m0boy seulement) | corrigé ; deepeel fixe l'option lui-même |
 | 12 | Auto-joypad publié dès le début du VBlank | confirmé par lecture | non changé : temporisation, à valider sur films |
 | 13 | Sortie 256, une trame en entrelacé, 224 lignes, rendu à la ligne | limites documentées | non changé |
-| 14 | DMA : source MMIO non filtrée, alignement, HDMA réactivé | filtre confirmé par lecture, reste non revérifié | non changé : temporisation |
+| 14 | DMA : source MMIO non filtrée, alignement, HDMA réactivé | filtre confirmé (Fullsnes), reste non revérifié | filtre corrigé ; temporisation non changée |
 | 15 | SPC7110 : banque `$50`, statut `$480C` | non revérifié en détail | à faire |
 | 16 | SBC décimal 8 bits sans V | confirmé | corrigé (interpréteur et macros natives) |
-| 17 | Reset incomplet des registres PPU/DMA | non revérifié registre par registre | à faire |
+| 17 | Reset incomplet des registres PPU/DMA | DMA confirmé (Fullsnes : `$43xx` à `$FF`) ; les registres PPU y sont marqués « ? », rien à imposer | DMA corrigé |
 
 Restent aussi les écarts faibles de l'audit (18 à 30), non revérifiés.

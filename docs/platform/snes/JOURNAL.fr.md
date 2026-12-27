@@ -94,3 +94,5 @@ cycles). Détail et preuves des écarts de frontière dans
 
 - m0boy : LoROM au-delà de 2 Mio, fenêtres DSP-1, zone `$6000-$7FFF`, WRIO au reset, demi-teinte sur le fond en
   couleur fixe, V du SBC décimal, écritures SPC `$F4-$F7`. Détail : [snes-conformite](../../audits/snes-conformite.fr.md).
+- m0boy (suite) : registres DMA à `$FF` au reset, adresse A du DMA fermée aux pages d'E/S, sauvegarde `.srm` de
+  la fenêtre PC (`--save`).
