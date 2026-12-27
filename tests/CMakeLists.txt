@@ -867,6 +867,8 @@ add_test(NAME saturn_cd_uses COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINA
 set_tests_properties(saturn_cd_uses PROPERTIES PASS_REGULAR_EXPRESSION "by use: video 1 files 1024 bytes, sound or color 0 files 0 bytes, work RAM only 1 files 1024 bytes, not seen 0 files" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
 set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
+add_test(NAME saturn_v1_coverage COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_v1.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin)
+set_tests_properties(saturn_v1_coverage PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
 
 # C3: the owner's Saturn memory map (checkout next to the repository) against registry.c; skipped when absent
 add_test(NAME saturn_memmap_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_memmap_parity.py $<TARGET_FILE:deepeel> ${CMAKE_SOURCE_DIR}/../sega.saturn.memory.map)

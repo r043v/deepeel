@@ -131,14 +131,22 @@ que ces têtes :
 - Mega Drive hors PC : suppression de la marche depuis le vecteur reset et des vecteurs
   d'exception ; le profil compact interprète les têtes non prises en charge ;
 - Neo Geo : `read_starts` exige `kStart` sur les profils modernes ;
-- Saturn : `main.cpp` n'explore plus le disque en l'absence de profil ;
+- Saturn : `main.cpp` n'explore plus le disque en l'absence de profil ; `saturn_disc.h` et
+  l'exploration statique `saturn_static.h` sont supprimés ; `dp_saturn_write_sh2()` écrit la
+  couverture commune v1 (`@PC`, seize octets dans deux jetons `~`) que `saturn_code.h` et
+  `saturn_port.h` relisent directement ;
+- GBA, GP32 : seules les cartes de code `# deepeel <gba|gp32> code v1` sont lues par
+  l'émetteur ARMv4T commun ; aucune découverte de code dans `m0recomp` ;
 - `--coverage-map` est retiré (erreur explicite) ; la carte PNG n'est plus une source de
   têtes.
 
 Tests : `tests/test_m0plus_e2e.py` fournit toutes les têtes `kStart` ; `tests/test_dos_e2e.py`
 exige zéro instruction traduite sans profil et le même `run_hash` ; `tests/test_ws_e2e.py`
 enregistre la couverture depuis l'interpréteur puis compare les empreintes du natif et de
-l'interpréteur ; `tests/test_dos_e2e.py`, `test_m0plus_e2e.py` et `test_ws_e2e.py` sont verts.
+l'interpréteur ; `tests/cov_loop.py` explore chaque fixture synthétique (`gb`, `neogeo`, `ngp`,
+`sms`, `gg`, `sg1000`, `msx`, `nes`, `md`, `ws`, `pce`, `snes`), recompile les manques
+interprétés puis exige qu'il n'en reste aucun ; `tests/test_dos_e2e.py`, `test_m0plus_e2e.py`,
+`test_ws_e2e.py`, `test_vectrex_e2e.py`, `test_saturn_*` et `cov_loop.py` sont verts.
 
 ### Point (4) — un seul traducteur par processeur
 
@@ -163,7 +171,9 @@ d'accumulateur/index, modes 24 bits, changement de banque et échéance par acc�
 `docs/SNES.fr.md`) ; la Saturn garde deux sorties (modèle fidèle et portage) sur le même
 décodeur SH-2, ce sont les deux modèles exigés et non deux traducteurs concurrents ; V30MZ et
 x86 32 bits partagent le décodeur `cpu/x86/decoder.cpp` mais sont deux processeurs distincts
-(modes 16 bits réels et 32 bits plats) avec un émetteur chacun.
+(modes 16 bits réels et 32 bits plats) avec un émetteur chacun. PICO-8 est hors du périmètre
+`deepeel`/`m0recomp` de ce tableau : sa cartouche est du Lua compilé en C par `p8c`, sans
+couverture de ROM ni second interpréteur du même projet.
 
 ### Point (3) — tests d'empreintes code traduit / interpréteur
 
@@ -186,6 +196,11 @@ x86 32 bits partagent le décodeur `cpu/x86/decoder.cpp` mais sont deux processe
 | Saturn | `tests/saturn_code_test.c` : état complet SH-2 (mémoire, registres, temps) = interpréteur sur fixture ; `tests/saturn_sound_test.c` : état 68000 = interpréteur |
 | GBA | `tests/test_gba_native.py` : ligne d'état et `run_hash` natif = interprété |
 | GP32 | `tests/test_gp32_native.py` : `state=` natif = interpréteur, pixels identiques ; `gp32_aot_exits.c` |
+
+La boucle complète `tests/cov_loop.py` vérifie en plus, pour les douze plateformes listées
+ci-dessus, que la couverture deepeel produit un projet natif, que le premier hôte signale ses
+instructions interprétées en v1 (`@` et `~`), que leur recompilation au tour suivant ne
+laisse aucun manque et que le second hôte garde le même `run_hash`.
 
 ## Ordre
 
