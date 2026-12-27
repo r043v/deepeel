@@ -2163,3 +2163,31 @@ désormais cette approximation aux cibles lentes ; elle est désactivée par
 défaut, et `test_s3c2400` compare les échantillons entre `s3c2400_step` et
 `s3c2400_run` autour d’un tampon réécrit. Ce parcours valide le son avec le
 mode fidèle, sans mesure de vitesse ni preuve sur console.
+
+<a id="etape-3-portage"></a>
+## Étape 3 du portage ARM — attentes portées GP32/GBA (27 décembre 2026)
+
+Sans modifier le cœur ARMv4T commun, le mode explicite `M0_ARM_PORT` porte
+les attentes restantes et les accès périphériques mesurés (`3becc9b7`,
+`db4ae7a3`) : GBA `arm_poll` et boucles itérées Thumb/ARM en C sans fetch,
+soupape `gba_port_backedge` globale ; GP32 `paired_poll` et `poll_loop` itéré
+sans débit de budget, 16 cycles par accès MMIO via le global
+`m0_arm_port_run` hors état sérialisé. Les tests `test_waits.py`,
+`test_gba_waits.py` et `port_exits.c` complètent la couverture
+(`be93c3e5`), avec 10/10 tests memscan et 11/11 GBA m0boy.
+
+Rejeu port GP32 : j58 601–606 concorde sur les images, le son, l’EEPROM et
+les cycles par VBlank (3 786 944 pas contre 8 004 960, zéro repli) ; j59
+1800–2200 exécute 139 525 106 pas contre 533 664 000 sans repli, avec des
+images identiques jusqu’à la trame 1810 puis divergence audio à 1810 et
+visuelle à 1811. La grille matérielle des timers est pourtant identique
+(période 67 584 cycles) : sur 12 trames, le fidèle traite 234 échéances par
+source contre 237 pour le port, car les sections critiques du fidèle coûtent
+des cycles et regroupent les bits en attente, tandis que le port sans
+comptage de cycles traite chaque échéance. C’est une limite intrinsèque du
+modèle port (pas une attente manquée), avec les délais logiciels non exacts
+et une synchronisation HBlank/VBlank par le prochain événement matériel.
+Preuves détaillées dans le
+[journal GP32](JOURNAL.fr.md#étape-3--attentes-portées-et-validations-longues-27-décembre-2026).
+Prochaine action : étape 4 du portage ARM (adresses constantes, périphériques
+et DMA directs).

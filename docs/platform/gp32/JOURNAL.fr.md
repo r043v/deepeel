@@ -93,3 +93,49 @@ résultat et la prochaine action sont dans le
   comptés hors soupape ; synchronisation HBlank/VBlank par défaut à porter ;
   validation longue j58 601–606 / j59 1800–2200 en mode port non encore faite.
   Prochaine action dans le [contexte permanent](PLAN.fr.md#contexte-permanent).
+
+## Étape 3 — attentes portées et validations longues (27 décembre 2026)
+
+- **m0boy `3becc9b7`** : GBA reconnaît les attentes ARM (`arm_poll`, demi-mot,
+  mot, octet) et exécute les boucles itérées Thumb/ARM en C sans fetch ; la
+  soupape `gba_port_backedge` (4096 retours sans horloge) est partagée par
+  bus/temps entre boucles imbriquées. GP32 porte `paired_poll` et `poll_loop`
+  itéré sans débit de budget, et compte 16 cycles par accès périphérique MMIO
+  prélevés sur l'enveloppe du prochain événement (`port_device_access`,
+  `m0_arm_port_run`).
+- **m0boy `db4ae7a3`** : `m0_arm_port_run` est un global défini par
+  `s3c2400_bus.c` et non un membre d'`Arm920tConfig` ; un état fidèle
+  (j58/j59) se recharge donc en mode port sans changer le format sérialisé.
+- **memscan `be93c3e5`** : `test_gba_waits.py` vérifie les attentes ARM et
+  Thumb portées et l'absence de débit de cycles ; `test_waits.py` couvre
+  `paired_poll`, `poll_loop` itéré et le forfait MMIO ; `port_exits.c` vérifie
+  l'état compatible et la soupape.
+- **Commandes** : les quatre commandes du contexte permanent
+  (`ctest` ciblé memscan, `test_waits.py`, `test_gba_waits.py`, `ctest` GBA
+  m0boy) donnent **10/10** memscan, **11/11** m0boy et rc=0 pour les deux
+  scripts. Rejeu j58 depuis le checkpoint 600 (`inputs` START+A 12/50) et j59
+  depuis le checkpoint 1800 (`pinball-hle.txt` complété à 2200) avec un
+  projet généré par `emit --port` et `-DM0_ARM_PORT=ON`.
+- **j58, trames 601–606** : pixels, EEPROM et `media.tsv` identiques au
+  fidèle ; cycles par VBlank identiques (1 334 160) ; 3 786 944 pas au lieu
+  de 8 004 960, zéro repli et zéro exception ; SDRAM différente de 53 octets.
+- **j59, trames 1800–2200** : 139 525 106 pas au lieu de 533 664 000, zéro
+  repli et zéro exception ; cycles par VBlank identiques ; EEPROM identique,
+  173 719 couples stéréo des deux côtés. Images identiques jusqu'à la trame
+  1810 incluse ; l'empreinte audio diverge à la trame 1810 et les images à
+  partir de 1811 (383 trames sur 400 diffèrent), la SDRAM différant dès 1801.
+  **Cause vérifiée** : la grille matérielle des timers 10 et 11 est identique
+  (période 67 584 cycles, mêmes dates `set_irq`), mais sur 12 trames
+  (1801–1812) le fidèle ne traite que 234 échéances de chaque source contre
+  237 pour le port : dans le fidèle, les sections critiques/handlers coûtent
+  des cycles et les bits en attente se regroupent ; dans le port, le code
+  coûtant zéro cycle, chaque échéance est traitée. Trois compteurs dérivés
+  des timers prennent 3 unités d'avance à la trame 1810 et le fondu du menu
+  démarre une trame plus tôt.
+- **Limites** : coalescence d'IRQ de timers différente du fidèle (limite du
+  modèle sans comptage de cycles, pas une attente manquée) ; délais logiciels
+  non exacts ; synchronisation HBlank/VBlank par le prochain événement
+  matériel, sans ordonnanceur de ligne dédié ; attentes GBA en RAM toujours
+  sur le chemin traduit ordinaire. Prochaine action : étape 4 (adresses
+  constantes, périphériques et DMA directs) dans le
+  [contexte permanent](PLAN.fr.md#contexte-permanent).

@@ -7,7 +7,7 @@
 décrit les dépôts divergents, les travaux V28–V35 non commités, l’état
 vérifié de GP32 j58–j59 dans la référence et les prochaines actions.
 
-**État local vérifié le 27 décembre 2026 (après étapes A et B).** V28 à V35
+**État local vérifié le 27 décembre 2026 (après étape 3).** V28 à V35
 sont commitées (`a0a457ff`) avec les patches `tools/gba_profile/`, la fixture
 `fix_gba_video.gba` et le test `gba_video_choice` ; le runtime GBA, la capture
 et le backend Vulkan sont dans m0boy (`59752549`, `699d0433`) et `src/mach/gba_video/`
@@ -16,19 +16,21 @@ et m0boy `main` est à jour sur `origin/main` (`c4716c7e`) plus les patches GBA.
 Le `build/` local a `BUILD_GBA_VULKAN=ON` ; `gba_video_choice` passe (zéro
 écart soft/Vulkan/compare) avec les tests GBA/GP32/ARM (10 sur 10 avec
 `core_outputs`), `gba_regs_parity` lit désormais le vrai `gba_bus.c` de m0boy,
-et les 11 tests GBA m0boy passent. Le mode port `M0_ARM_PORT` (`--gba-port`)
-retire le comptage de cycles du C généré et fait avancer les attentes Thumb
-invariantes au prochain événement (`test_gba_waits.py` : images et son
-identiques au fidèle, état/pas différents). Limites restantes : capture GPU
-mono-machine (`--jobs 1`), attentes ARM et Thumb itérées sans attente explicite,
-synchronisation HBlank/VBlank par défaut à porter.
+et les 11 tests GBA m0boy passent. Le mode port `M0_ARM_PORT` (`--gba-port`,
+m0boy `3becc9b7`) retire le comptage de cycles du C généré, fait avancer les
+attentes Thumb et ARM invariantes au prochain événement (`gba_port_wait`) et
+exécute les boucles itérées Thumb/ARM en C sans fetch (`gba_port_sample`,
+soupape globale `gba_port_backedge`) ; `test_gba_waits.py` valide les deux
+modes portés (images et son identiques au fidèle, état/pas différents).
+Limites restantes : capture GPU mono-machine (`--jobs 1`), attentes en RAM
+restant sur le chemin traduit ordinaire, synchronisation HBlank/VBlank par le
+prochain événement matériel (pas d’ordonnanceur de ligne dédié).
 
 Décision V35 : garder SDL/`soft` par défaut et Vulkan explicite ; filtre V23
 expérimental, cache de tuiles rejeté, listes actives/SIMD sous macro.
-Prochaine action : finir l’étape 3 du portage ARM dans le
-[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (attentes
-temporelles restantes, synchronisation HBlank/VBlank, validations longues),
-puis étape 4 du plan de portage.
+Prochaine action : étape 4 du portage ARM dans le
+[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (adresses
+constantes, périphériques et DMA directs).
 
 Sur l’export M1, M0_ARM_PORT_CLOCK ne sélectionne pas le regroupement.
 M0_ARM_EVENT_WAIT modifie le décompte des pas. Voir A4 pour les témoins.
@@ -217,7 +219,9 @@ exige `fix_gba_video.gba` et un périphérique Vulkan (sinon code 77) ; la
 fixture AOT exerce VCOUNT en ARM depuis la ROM et l’IWRAM, puis une boucle
 Thumb avec préchargement, les deux valeurs de `M0_ARM_PORT_CLOCK` et le mode
 `M0_ARM_PORT`. Ces contrôles ne couvrent pas encore une partie complète ni
-la validation longue du mode port.
+la validation longue du mode port. Les validations longues GP32 j58/j59 en
+mode port et leur limite de coalescence d’IRQ sont consignées dans le
+[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent).
 Pour une comparaison externe, suivre [SYNC](SYNC.fr.md). Résoudre tout film
 par TASVideos via `deepeel tasdb emu` ou `tools/tasmeta.py`. Garder les ROM
 hors dépôt et les résultats locaux dans `output/`.

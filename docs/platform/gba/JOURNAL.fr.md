@@ -2179,3 +2179,23 @@ avec les preuves détaillées dans le
   et son identiques au fidèle, état/pas différents) ; les 11 tests GBA m0boy
   et les 10 tests ciblés deepeel passent. Limites : attentes ARM/itérées et
   synchronisation HBlank/VBlank par défaut restant à porter.
+
+<a id="etape-3-port-arm"></a>
+## Étape 3 — attentes ARM/itérées portées et validation (27 décembre 2026)
+
+- m0boy `3becc9b7` : le C GBA généré en `--gba-port` / `M0_ARM_PORT` porte
+  les attentes ARM (`arm_poll` demi-mot/mot/octet) et les boucles itérées
+  Thumb/ARM en C sans fetch, avec `gba_port_wait`/`gba_port_sample` et une
+  soupape `gba_port_backedge` (4096 retours sans horloge) partagée par
+  bus/temps entre boucles imbriquées.
+- memscan `be93c3e5` : `test_gba_waits.py` vérifie les modes ARM et Thumb
+  portés, l'absence de débit de cycles (`gba_idle`, `g->now +=`,
+  `gba_advance`, `gba_rom_run`) et la présence des appels portés ; images et
+  son restent identiques au fidèle. Rejeu : rc=0 ; les 11 tests GBA m0boy et
+  les 10 tests ciblés deepeel passent. Détail GP32 et limites de la
+  coalescence d'IRQ (j59 diverge à la trame 1810) dans le
+  [journal GP32](../gp32/JOURNAL.fr.md#étape-3--attentes-portées-et-validations-longues-27-décembre-2026).
+- Limites GBA restantes : attentes en RAM sur le chemin traduit ordinaire ;
+  synchronisation HBlank/VBlank par le prochain événement matériel, sans
+  ordonnanceur de ligne dédié. Prochaine action : étape 4 du portage ARM
+  (adresses constantes, périphériques et DMA directs).
