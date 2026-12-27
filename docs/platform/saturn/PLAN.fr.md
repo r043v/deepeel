@@ -4,6 +4,34 @@
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
+## À lire avant de reprendre (ajouté le 27/12 au soir par Claude)
+
+**Ta base est ancienne.** Les dépôts publiés ont avancé toute la journée (deepeel : une centaine de commits ; m0boy au
+moins jusqu'à `0cc88e70`, tu es parti de `b4c4baf2`). Avant toute étape : ranger ou commiter le travail GBA en cours,
+puis `git pull --rebase` dans deepeel et dans m0boy, et reconstruire.
+
+Ce qui a changé côté Saturn :
+
+- [CONFORMITE](CONFORMITE.fr.md) : chaque écart de [FIDELITE](FIDELITE.fr.md) a un verdict sur code et manuel. Corrigés :
+  VDP1 (MON, Gouraud, COPR/LOPR/MODR, EDSR), VDP2 logiciel et shader (ratios, ombres, priorité spéciale, écran de
+  ligne, mosaïque, gradation, RBG1, coefficients, HCNT), SCSP, SCU/DMA, CD, SMPC, SH-2 (exceptions, FRT, DIVU,
+  HBlank et VBlank de l'esclave). Ne pas refaire ces points.
+- **F0 à F2 sont à revérifier** : les traces F2 précèdent les corrections du SH-2 (interruptions de l'esclave,
+  exceptions) et du SCSP. Les recapturer avant d'en tirer un écart.
+- **Reste à faire et confirmé** (pas dans les étapes ci-dessous) : cartouche ROM CS0 (KOF 95, Ultraman), changement de
+  disque, souris, clavier et multitap, `SYSRES`, facteur DMA Sound Request, Timer 0 et 1, attentes A-bus, durée du Seek,
+  rotation et HDTV du VDP1.
+- **NiGHTS porté** : le film adapté `n9c0.pads` donne les mêmes scènes aux mêmes trames ; le temps de jeu diffère sur
+  les trames 41909, 42959 et 44561 depuis la correction `ISEL`/`IMXL` du DSP son (conforme à ST-077). Avec PGO :
+  55,46 G instructions sur la partie témoin, +2,9 % sur le binaire de référence du 27/12 (53,9 G). Détails :
+  `m0boy/targets/saturn/PERF.fr.md`.
+- **Règle du propriétaire** : un TAS doit toujours se rejouer, natif ou fidèle, sans réadapter le film ; une désynchro
+  est un défaut du mode. L'adaptation `n9c0.pads` ne la respecte pas encore : à traiter.
+- **Couverture v1 de NiGHTS** : un rejeu complet du film 3810M dans deepeel (`--replay-only`) a été lancé le 27/12 au
+  soir. Sa synchronisation n'est pas vérifiée ; le portage natif est encore généré depuis d'anciens relevés convertis.
+- Tous les cœurs ont été audités : [audits](../../audits/README.fr.md), et leur [contrôle](../../audits/META-AUDIT.fr.md)
+  (les traducteurs statiques, eux, restent à auditer).
+
 ## Ressource de travail pour la reprise
 
 Le propriétaire met à disposition un serveur **OpenCode** avec **DeepSeek V4.1 Flash 1214** via **OpenCode Go** pour implémenter des changements ou exécuter des tests. À la reprise, vérifier dans le catalogue du serveur que l’identifiant historique `opencode-go/deepseek-v4.1-flash` correspond bien à la révision 1214. Voir [les précédents OpenCode](PLAN-NATIF.fr.md).
