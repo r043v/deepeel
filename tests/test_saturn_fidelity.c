@@ -197,12 +197,31 @@ static void scsp_interrupt_bits(Saturn *s)
     check(g16(s, 0x25b00420u), 0x0020u, "SCIRE clears the pending bit");
 }
 
+/* ST-169 table 1.1: the PAL master clock is 26.6875 MHz at 320 points against 11.2896 MHz for the sound CPU, one
+ * sample every 256 of its cycles: 16525 samples in 10 million master cycles (16410 at the NTSC 26.874 MHz). */
+static unsigned pal_samples;
+static void pal_audio(void *user, int16_t l, int16_t r) { (void)user; (void)l; (void)r; pal_samples++; }
+static void pal_clock(Saturn *s)
+{
+    setenv("DEEPEEL_SAT_AREA", "c", 1);   // Europe
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->state.sound[0x1000] = 0x60; s->state.sound[0x1001] = 0xfe;   // bra.s to itself
+    s->state.snd.pc = 0x1000; s->state.snd.sr = 0x2700; s->state.snd.on = 1;
+    s->audio = pal_audio;
+    pal_samples = 0;
+    for (int i = 0; i < 10000; i++) saturn_devices_tick(s, 1000);
+    s->audio = NULL;
+    check(pal_samples >= 16520u && pal_samples <= 16530u, 1u, "PAL sound CPU clock against the master clock");
+    unsetenv("DEEPEEL_SAT_AREA");
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(Saturn *); } cases[] = {
         { "address-error", address_error }, { "input-capture", input_capture }, { "dma-update", dma_update },
         { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
         { "scsp-dma", scsp_dma }, { "scsp-interrupt-bits", scsp_interrupt_bits },
+        { "pal-clock", pal_clock },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
