@@ -70,9 +70,8 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 
 ### Limites restantes
 
-- DOS : `INT`, `OUT` et le chargement d'un registre de segment restent à l'interpréteur et reviennent donc dans les
-  manques. Rien ne l'impose techniquement : c'est un manque du traducteur. Les programmes MZ et COM ne sont pas
-  recompilés.
+- DOS : les programmes MZ et COM ne sont pas recompilés ; les transferts lointains, `IRET`, `HLT` et le x87 restent à
+  l'interpréteur. `INT`, `IN`/`OUT` et les chargements de registre de segment sont traduits (m0boy, 27/12).
 - Game Boy : `state_hash` comprend TIMA, mis à jour paresseusement, et le PC vu par le rappel d'image au milieu d'une
   instruction. Sur la fixture complète de `meta_target_end_to_end`, seules les images et la WRAM sont égales ;
   `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
