@@ -21,8 +21,8 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 3 | SNES | [rendu](snes.fr.md) | [CONFORMITE](snes-conformite.fr.md) | LoROM, DSP-1, `$6000`, WRIO, demi-teinte, SBC, ports SPC, registres DMA, `.srm` (fenêtre PC) faits ; ExHiROM, SA-1, SPC7110, temporisation à faire |
 | 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | [CONFORMITE](gameboy-conformite.fr.md) | RAM MBC3, port série, boot CGB faits ; HDMA, fenêtre, temporisation, mappeurs à faire |
 | 5 | PC Engine | [rendu](pcengine.fr.md) | à faire | — |
-| 6 | Master System, Game Gear, SG-1000, MSX | en cours | — | — |
-| 7 | Neo Geo | à faire | — | — |
+| 6 | Master System, Game Gear, SG-1000, MSX | [rendu](sms-msx.fr.md) | à faire | — |
+| 7 | Neo Geo | en cours | — | — |
 | 8 | Neo Geo Pocket | à faire | — | — |
 | 9 | WonderSwan | à faire | — | — |
 | 10 | Vectrex, Cortex-M0+, DOS | à faire | — | — |
