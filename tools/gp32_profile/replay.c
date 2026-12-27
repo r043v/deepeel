@@ -10,6 +10,25 @@ static void dump(const char *path, const void *data, size_t size) {
     if (!f || fwrite(data, 1, size, f) != size || fclose(f)) exit(1);
 }
 
+/* The LCD scans columns from bottom to top. Keep the raw media hash unchanged. */
+static void capture_frame(const S3c2400 *s) {
+    char path[64];
+    snprintf(path, sizeof path, "frame-%08" PRIu64 ".ppm", (uint64_t)s->frames);
+    FILE *f = fopen(path, "wb");
+    if (!f || fprintf(f, "P6\n%u %u\n255\n", GP32_LCD_HEIGHT, GP32_LCD_WIDTH) < 0) exit(6);
+    for (unsigned y = 0; y < GP32_LCD_WIDTH; ++y) {
+        uint8_t row[3 * GP32_LCD_HEIGHT];
+        for (unsigned x = 0; x < GP32_LCD_HEIGHT; ++x) {
+            uint32_t pixel = s->pixels[x * GP32_LCD_WIDTH + GP32_LCD_WIDTH - 1 - y];
+            row[3 * x] = pixel >> 16;
+            row[3 * x + 1] = pixel >> 8;
+            row[3 * x + 2] = pixel;
+        }
+        if (fwrite(row, 1, sizeof row, f) != sizeof row) exit(6);
+    }
+    if (fclose(f)) exit(6);
+}
+
 static uint64_t digest(uint64_t hash, const void *data, size_t size) {
     const uint8_t *bytes = data;
     for (size_t i = 0; i < size; ++i)
@@ -72,6 +91,9 @@ int main(int argc, char **argv) {
     unsigned long end = strtoul(argv[5], &tail, 10);
     if (*tail || end > UINT32_MAX) return 3;
     if (!inputs || end <= s->frames || fseek(inputs, 2 * s->frames, SEEK_SET)) return 3;
+    const char *interval = getenv("GP32_CAPTURE_EVERY");
+    unsigned long every = interval ? strtoul(interval, &tail, 10) : 0;
+    if (interval && (!every || every > UINT32_MAX || *tail || *interval == '-')) return 3;
     if (checkpoint) {
         uint64_t exceptions = 0;
         while (s->frames < end) {
@@ -81,6 +103,7 @@ int main(int argc, char **argv) {
             s3c2400_set_buttons(s, lo | hi << 8);
             if (!gp32_host_run(&host, s, 10000000, &exceptions) || s->frames != frame + 1)
                 return 5;
+            if (every && !(s->frames % every)) capture_frame(s);
         }
         if (fclose(inputs) || !gp32_state_save(s, &host, identity, "checkpoint.state")) return 6;
         return !gp32_host_close(&host, s);
@@ -145,6 +168,7 @@ int main(int argc, char **argv) {
             audio[0] = 0;
             audio[1] = seed;
         }
+        if (every && !(s->frames % every)) capture_frame(s);
         uint64_t *row = boundary[frame - first];
         row[0] = s->steps - start;
         row[1] = s->cycles;
