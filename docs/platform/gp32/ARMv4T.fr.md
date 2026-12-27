@@ -2112,18 +2112,20 @@ toutes les 100 trames montrent les crédits (100–400), le logo Logik State
 2200.
 
 Pour rejouer le parcours depuis l’état 1800 (mêmes entrées avant 1800 que
-le jalon 58) et comparer le portage natif :
+le jalon 58), avec les mêmes variables `D` et `J` qu’au jalon 58, et comparer
+le portage natif :
 
 ```sh
 P=$PWD/tools/gp32_profile
 M=$(realpath ../m0boy)
+S=$(realpath docs/platform/gp32/pinball-hle.txt)
 cd "$D"
-python3 - <<'PY'
+python3 - "$S" "$M" <<'PY'
 import sys
 from pathlib import Path
-sys.path.insert(0, "../m0boy/targets/gp32/runtime")
+sys.path.insert(0, str(Path(sys.argv[2]) / "targets/gp32/runtime"))
 from bundle import inputs
-data = inputs(Path("../memscan/docs/platform/gp32/pinball-hle.txt"))
+data = inputs(Path(sys.argv[1]))
 open("inputs", "wb").write(data + bytes(2 * 2200 - len(data)))
 PY
 cmake -S "$P" -B build -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
