@@ -53,6 +53,7 @@ de traduction et n'entre pas dans le calcul.
 | SG-1000 (football) | 1,96 | 1,09 | 1,2 % | 96,0 % | 2,1 % | 0,2 % | 0,1 % | 0,3 % | 14 | oui (`run_hash`) |
 | Master System (1 Mio) | 2,36 | 1,31 | 9,2 % | 87,2 % | 1,9 % | 0,5 % | 0,6 % | 0,1 % | 17 | **non** (oui avec `--meta-precise`) |
 | PC Engine | — | — | — | — | — | — | — | — | — | fichier non démarrable (voir défauts) |
+| Neo Geo Pocket Color (tir, 4 Mio) | 5,63 | 3,13 | 9,0 % | 38,4 % | 22,3 % | 26,5 % | 0,0 % | 3,5 % | 121 | oui (`run_hash`, contre un binaire sans code traduit) |
 <!-- LIGNES -->
 
 ### Game Boy
@@ -113,6 +114,22 @@ meas.sh sms gen/sms/b/game_host --wav /dev/null
 sautée : le binaire recompilé l'exécute aussi, elle reste donc dans le rapport. Le binaire recompilé interprète
 612 805 instructions.
 
+### Neo Geo Pocket
+
+```sh
+m0recomp jeu.ngc --system ngp --target desktop --coverage cov/ngc/game.cov -o gen/ngp   # 36 553 instructions
+# `--interp` du harnais est ignoré : la référence est une copie construite sans NGP_NATIVE
+cp -r gen/ngp gen/ngpi && sed -i 's/NGP_EMBEDDED NGP_NATIVE)/NGP_EMBEDDED)/' gen/ngpi/host/CMakeLists.txt
+cmake -G Ninja -S gen/ngp/host -B gen/ngp/b -DCMAKE_C_FLAGS=-g && ninja -j1 -C gen/ngp/b     # de même ngpi
+SOUND_CPU=z80 python3 -I postes.py ...     # ici le Z80 ne fait que le son
+```
+
+Le harnais affiche `executed`=22 794 049, qui compte aussi les tours d’attente sautés. Ils ont été comptés dans une
+copie de `ngp.c` (un compteur `skipped_laps` incrémenté dans la boucle finale d’`idle_loop`) : 18 585 736, soit
+**4 208 313 instructions réellement exécutées** (82 % du compte affiché est de l’attente). Sans code traduit :
+5,74 G, processeur 0,553 G (131 instructions hôte par instruction). La traduction ne gagne donc presque rien sur ce
+jeu (121 contre 131). Couverture : 300 s, 1,4 % de code vu dans la ROM.
+
 ### Commandes communes
 
 ```sh
@@ -151,7 +168,7 @@ done
 #!/usr/bin/env python3
 # postes.py perf.data FRAMES BINARY_NAME TOTAL [-v] : host instructions per subsystem. The shares come from the samples
 # of `perf record`, the total (of one run) from `perf stat`: sampling throttles and may lose instructions.
-import re, subprocess, sys
+import os, re, subprocess, sys
 data, frames, binary, stat = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 out = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", "--no-inline", "-F", "period,dso,srcfile,sym",
                       "--sort", "dso,srcfile,sym", "-t", ";"], capture_output=True, text=True).stdout
@@ -159,10 +176,12 @@ RULES = [  # first match wins; on "source_file symbol"
     ("harnais", r"(_host\.c|gba_boot\.c|_hash\.h|m0_host_util\.h)|run_hash|m0_hash"),
     ("son", r"apu|audio|psg|dsp|snes_smp|ngp_z80|gg_psg|sound|mixer"),
     ("vidéo", r"ppu|tms9918|gg_vdp|gg_render|sg_render|gg_display|vdc\.c|ngp_gfx|display|m0_scale|m0_pal16|render|raster"),
-    ("processeur", r"game_gen|game\d*\.c|^ ?game|r\d*_[0-9a-f]+|_cpu|huc6280|z80|_gen\.h|armv4t|aot|cpu_|interp|_chain"),
+    ("processeur", r"_gen\.c|game_gen|game\d*\.c|^ ?game|r\d*_[0-9a-f]+|_cpu|huc6280|z80|_gen\.h|armv4t|aot|cpu_|interp|_chain"),
     ("périphériques et synchro", r"gbl_core|sg1000\.c|gg\.c|pce\.c|ngp\.c|ngp_bios|snes\.c|snes\.h|gba_|m0_idle|sega_mapper|snes_sa1|timer|dma"),
 ]
-total, post, top, libc = 0, {}, [], 0
+if os.environ.get("SOUND_CPU"):  # e.g. z80 on the Neo Geo Pocket, where it only drives the sound
+    RULES.insert(1, ("son", os.environ["SOUND_CPU"]))
+total, post, top = 0, {}, []
 for line in out.splitlines():
     f = [x.strip() for x in line.split(";")]
     if len(f) < 4 or not f[0].isdigit():
@@ -215,6 +234,7 @@ print(f"loops {len(loops)} interpreted {total} waiting {waits} useful {total - w
 
 - deepeel (f860c3fe) ne compile pas avec m0boy depuis ad6955d1 : `ws_state_hash` est déclaré à la fois par
   `targets/wonderswan/runtime/ws.h` et, en `static`, par `src/mach/ws_machine.c`.
+- Neo Geo Pocket : `ngp_host --interp` est accepté et sans effet ; le binaire continue d’exécuter le code traduit.
 - PC Engine : le fichier de jeu disponible (12 Kio) est refusé par deepeel (`--core: not a PCE image`, campagne qui finit
   pourtant par « finished » et le code de sortie 0). Complété à 16 Kio, son vecteur de reset vaut 0xFFFF et rien ne
   s’exécute : pas de mesure possible avec ce fichier.
