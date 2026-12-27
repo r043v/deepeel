@@ -40,11 +40,13 @@ La compaction en cours d’étape ne change pas le périmètre.
    code traduit sur les chemins prouvés. Le [jalon 57](ARMv4T.fr.md#jalon-57)
    regroupe les décomptes du modèle fidèle et conserve le coût de chaque tour.
    Même activée, l’option `M0_ARM_PORT_CLOCK` laisse cette étape ouverte.
-   - [Jalon 58](ARMv4T.fr.md#jalon-58) en cours. Les attentes ARM simples
-     invariantes GP32 peuvent rendre la main à l’ordonnanceur. Prolonger le
-     départ direct jusqu’à une table jouable et examiner les écarts de PC
-     et de SDRAM avant de généraliser. Restent notamment les doubles lectures,
-     les autres lectures temporelles, la synchronisation vidéo et la GBA.
+   - [x] [Jalon 58](ARMv4T.fr.md#jalon-58) : les attentes ARM simples
+     invariantes GP32 rendent la main à l’ordonnanceur sans décaler la phase
+     de boucle ni traverser un événement ; le rejeu direct 601–606 concorde
+     (VBlank, images, son, EEPROM, SDRAM). Prolonger le départ direct jusqu’à
+     une table jouable et examiner les écarts de PC et de SDRAM avant de
+     généraliser. Restent notamment les doubles lectures, les autres lectures
+     temporelles, la synchronisation vidéo et la GBA.
    - Faire avancer le temps aux attentes explicites et aux lectures temporelles.
      Vérifier les IRQ aux attentes et aux retours de boucle. Synchroniser au
      VBlank par défaut et au HBlank pour les effets par ligne.
