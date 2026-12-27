@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, écrasement WRAM sur un mot qualifié. Suite C1, écriture partielle.**
+**27 décembre 2026 · C1 en cours, écriture partielle et réécriture identique WRAM qualifiées. Suite C1, catalogue commun.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -233,3 +233,19 @@ Voir [le journal](JOURNAL.fr.md) et [la couverture](COUVERTURE.fr.md).
 Prochaine action C1, étendre `saturn_wram` à MOV.B sur l’octet haut puis
 bas du mot et à une réécriture identique. Vérifier la provenance par
 octet et distinguer le compteur par instruction de la couverture par octet.
+
+### 27 décembre 2026 · C1, écriture partielle et réécriture identique en WRAM
+
+Départ deepeel `77a72df0`, m0boy `915bacc6`. Quatre paires de fixtures
+synthétiques (`wram_hi`, `wram_lo`, `wram_bytes`, `wram_same`) et leurs
+témoins, sans sessions, 1 000 pas au total et 32 par chemin. Le test
+`saturn_wram` vérifie la provenance par octet, R2 après le pas et l’état
+intermédiaire haut puis bas. `exec_outside` ne regarde que l’octet de
+tête : une écriture basse le laisse à 0 alors que l’octet modifié sort
+de la couverture. `outside_rom` ignore désormais les octets encore
+indexés dans l’image pour `exec_wram_rom` (1 avant filtre, 0 ensuite).
+Voir [le journal](JOURNAL.fr.md) et [la couverture](COUVERTURE.fr.md).
+Les 195 tests ciblés `core|coverage|saturn|sh2` réussissent (100 %,
+`saturn_memmap_parity` sauté faute de table externe). Prochaine action
+C1, décliner le catalogue commun pour Saturn avec symbole, fixture,
+résultat et lacunes.

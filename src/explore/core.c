@@ -368,6 +368,7 @@ static int outside_rom(Shared *sh, const DpCoreConfig *cfg, DpCoreResult *loc, D
     if (!forced && sh->fedsrc) {   // executed RAM bytes that a verbatim ROM copy produced: attribute them to their ROM source
         int any = 0;
         for (int i = 0; i < len; i++) {
+            if (m->rom_index(m, pc + (uint32_t)i) >= 0) continue;   // untouched byte of a partly rewritten image instruction
             int64_t si = ridx(m, pc + (uint32_t)i);
             uint32_t src = si < 0 ? 0 : m->ram_source ? m->ram_source(m, (uint32_t)si) : __atomic_load_n(&sh->fedsrc[si], __ATOMIC_RELAXED);
             if (src && src - 1 < loc->rom_size &&

@@ -1165,3 +1165,41 @@ l'échelle 1 vient de la géométrie du jeu. Pas de test dédié à ces fentes.
 Non résolu : les spectateurs devant les barrières. L'image est la même en natif, en interprété, en logiciel et en
 Vulkan ; elle suit donc l'ordre des commandes VDP1 que le jeu produit sous notre émulation, pas encore comparé à une
 référence.
+## 27 décembre 2026 · C1, écriture partielle et réécriture identique en WRAM
+
+Départ deepeel `77a72df0`, m0boy `915bacc6`. Quatre paires de fixtures
+synthétiques (`wram_hi`, `wram_lo`, `wram_bytes`, `wram_same`) et leurs
+témoins sans écriture. Sans sessions, 1 000 pas au total, 32 par chemin.
+Chaque image est amenée à 0x06004020, `rom_index` est contrôlé par octet
+puis R2 après le pas ; une machine neuve mesure ensuite la couverture.
+
+MOV.B sur l’octet haut laisse l’octet bas naturel et sourcé, sans début
+d’instruction ni coup dans `hits`. MOV.B sur l’octet bas laisse l’octet
+haut début d’instruction naturel et compté. L’écriture haute puis basse
+contrôle l’état intermédiaire ; la réécriture identique par littéral
+conserve les deux origines. Parce que `outside_rom` examine le seul octet
+de tête du PC, l’écriture basse laisse `exec_outside` à 0 alors que la
+couverture par octet perd l’octet modifié.
+
+L’attribution copie→ROM de `outside_rom` comptait à tort une écriture
+haute partielle dans `exec_wram_rom`, car l’octet bas encore indexé dans
+l’image correspondait à son octet source. Le filtre `rom_index >= 0`
+rétablit `exec_wram_rom` à 0 dans les cinq cas. Voir
+[le détail](COUVERTURE.fr.md).
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+cmake -S . -B /run/media/m/Windows/nights/br/plan -G Ninja \
+  -DDP_LTO=OFF -DSATURN_LTO=OFF -DBUILD_LTO=OFF \
+  -DM0BOY_DIR=/run/media/m/Windows/nights/plan/m0boy
+cmake --build /run/media/m/Windows/nights/br/plan --target test_saturn_wram -j1
+ctest --test-dir /run/media/m/Windows/nights/br/plan -R '^saturn_wram$' --output-on-failure -j1
+ctest --test-dir /run/media/m/Windows/nights/br/plan -R 'core|coverage|saturn|sh2' --output-on-failure -j1
+```
+
+Le Python 3.11 choisi par défaut n'avait pas `zstandard` pour `saturn_checkpoints` ;
+la reconfiguration avec `-DPython3_EXECUTABLE=/usr/bin/python3.14` corrige ce point.
+Passe complète : 195/195 réussis, 100 % (seul `saturn_memmap_parity` est sauté,
+table matérielle externe absente). Prochaine action C1, catalogue commun.

@@ -294,6 +294,14 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_roots.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_hi.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_hi_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_lo.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_lo_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_bytes.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_bytes_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_same.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_same_intact.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_tvstat.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_irq.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso
@@ -904,7 +912,15 @@ target_link_libraries(test_saturn_wram PRIVATE deepeel_lib)
 add_dependencies(test_saturn_wram fixtures)
 add_test(NAME saturn_wram COMMAND test_saturn_wram
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_intact.bin
-  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram.bin)
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_hi_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_hi.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_lo_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_lo.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_bytes_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_bytes.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_same_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram_same.bin)
 set_tests_properties(saturn_wram PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
 
 add_executable(test_saturn_indirect test_saturn_indirect.c)

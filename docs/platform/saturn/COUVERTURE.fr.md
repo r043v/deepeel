@@ -620,3 +620,37 @@ chaque image sur une machine neuve pour mesurer la couverture.
 Dans `src/mach/saturn_machine.c`, `bus_access` retire l’origine des
 octets modifiés. `outside_rom` dans `src/explore/core.c` compte une
 instruction hors image. L’écriture immédiate ne provient d’aucune copie.
+
+### SH-2 · Écriture partielle et réécriture identique en WRAM
+
+Quatre paires de fixtures complètent `fix_saturn_intact.bin` et
+`fix_saturn_wram.bin` : `fix_saturn_wram_hi`, `_lo`, `_bytes` et `_same`,
+avec leurs témoins `_intact` sans écriture. Le test `saturn_wram` amène
+chaque image à 0x06004020, vérifie `rom_index` par octet puis R2 après
+le pas, et relance une machine neuve pour la couverture (1 000 pas au
+total, 32 par chemin, sans sessions).
+
+| Cas MOV.B | R2 témoin → écrit | Index +0x20, +0x21 | Source +0x20, +0x21 | `exec_outside` | `exec_wram_rom` |
+|---|---|---|---|---|---|
+| Mot complet (MOV.W) | 7 → inchangé (NOP) | −1, −1 | aucune, aucune | 1 | 0 |
+| Octet haut | 9 → inchangé (NOP) | −1, 0x21 | aucune, naturelle | 1 | 0 |
+| Octet bas | 7 → 9 (MOV #9,R2) | 0x20, −1 | naturelle, aucune | 0 | 0 |
+| Haut puis bas | 7 → inchangé (NOP) | −1, −1 | aucune, aucune | 1 | 0 |
+| Réécriture identique | 7 → 7 | 0x20, 0x21 | naturelle, naturelle | 0 | 0 |
+
+Pour l’écriture haute, l’octet bas conservé reste naturel avec
+`DP_SRC_FORK_NATURAL`, sans marque de début d’instruction et avec zéro
+coup au compteur `hits`. Pour l’écriture basse, l’octet haut reste le
+début d’instruction naturel et compté ; l’octet bas perd son origine.
+`exec_outside` teste le seul octet de tête du PC : une écriture basse
+laisse donc le PC dans l’image et ne l’incrémente pas, alors que la
+couverture par octet perd bien l’octet modifié. L’écriture haute puis
+basse vérifie l’état intermédiaire après chaque MOV.B. La réécriture
+identique passe par un littéral MOV.L et conserve les deux origines.
+
+Dans `outside_rom`, l’attribution d’une instruction RAM à ses octets
+source en ROM ignore désormais les octets encore attachés à l’image
+(`rom_index >= 0`) : sans ce filtre, une écriture haute partielle
+comptait `exec_wram_rom` à 1 sans aucune copie. Les cinq cas gardent
+`exec_wram_rom` à 0. `saturn_machine.c` n’a pas changé : `bus_access`
+comparait déjà l’ancienne valeur avant d’effacer l’origine par octet.

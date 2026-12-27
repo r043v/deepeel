@@ -51,6 +51,36 @@ def build_saturn(out):
     struct.pack_into(">H", wram, 4, 0x0009)  # No store in the control run.
     write("fix_saturn_intact.bin", wram)
 
+    def wram_variant(name, code, stores, target):
+        image = bytearray(0x100)
+        struct.pack_into(">" + "H" * len(code), image, 0, *code)
+        struct.pack_into(">4H", image, 0x1e, 0x0009, target, 0xaffe, 0x0009)
+        write("fix_saturn_" + name + ".bin", image)
+        for at in stores:
+            struct.pack_into(">H", image, at, 0x0009)
+        write("fix_saturn_" + name + "_intact.bin", image)
+
+    # MOV.B writes 0x00 to the high byte of MOV #9,R2 at 0x20 (it becomes NOP).
+    wram_variant("wram_hi",
+                 [0xc707, 0xe100, 0x2010, 0xa00a, 0x0009], [4], 0xe209)
+    # MOV.B writes 0x09 to the low byte of MOV #7,R2 at 0x20 (it becomes MOV #9,R2).
+    wram_variant("wram_lo",
+                 [0xc707, 0xe109, 0x7001, 0x2010, 0xa009, 0x0009], [6], 0xe207)
+    # MOV.B overwrites the high byte then the low byte of MOV #7,R2 (it becomes NOP).
+    wram_variant("wram_bytes",
+                 [0xc707, 0xe100, 0x2010, 0xe109, 0x7001, 0x2010, 0xa007, 0x0009],
+                 [4, 10], 0xe207)
+    # MOV.B rewrites both bytes of MOV #7,R2 with their identical values through a literal.
+    same = bytearray(0x100)
+    struct.pack_into(">8H", same, 0, 0xc707, 0xd103, 0x2010, 0xd103,
+                     0x7001, 0x2010, 0xa007, 0x0009)
+    struct.pack_into(">II", same, 0x10, 0xe2, 0x07)
+    struct.pack_into(">4H", same, 0x1e, 0x0009, 0xe207, 0xaffe, 0x0009)
+    write("fix_saturn_wram_same.bin", same)
+    for at in (4, 10):
+        struct.pack_into(">H", same, at, 0x0009)
+    write("fix_saturn_wram_same_intact.bin", same)
+
     # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
     probe = bytearray(0x80)
     struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,
