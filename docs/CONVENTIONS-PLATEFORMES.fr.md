@@ -27,20 +27,19 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 
 | Plateforme | Comment `m0recomp` la reçoit | À faire |
 |---|---|---|
-| Game Boy, GBC | lecture directe de la v1 par l'émetteur (`deepeel_cov.h`), hôte `--coverage` en v1, ancien format refusé ; boucle complète sur fixture | retours de sous-programme, liens entre régions |
-| Neo Geo | lecture directe de la v1 (fichiers répétables) ; manques 68000 et Z80 son en v1 ; boucle complète sur fixture | traducteur Z80 commun |
-| Neo Geo Pocket | lecture directe de la v1 ; manques des deux CPU en v1, Z80 de la RAM dans `~` ; boucle complète sur fixture | vraie traduction TLCS-900 |
-| Master System, Game Gear, SG-1000, MSX | lecture directe de la v1, anciens `# m0boy.*.coverage.v[12]` refusés ; hôtes `--coverage` en v1 ; boucle complète sur fixtures | liens avec les autres Z80 |
-| Vectrex | format commun v1 écrit par `deepeel vectrex explore`, relu directement par `m0recomp` ; manques v1 des projets recompilés | retours de sous-programme, liens entre régions ; voir [couverture](platform/vectrex/COUVERTURE.fr.md) |
-| Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; manques v1 des projets recompilés | code en RAM, périphériques non modélisés ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
-| NES | lecture directe de la v1 seule, ancien profil `adresse[:banque] compteur [d]` refusé ; hôte `--coverage` en v1 ; boucle complète sur fixture | retours de sous-programme, liens entre régions |
-| PC Engine | lue directement (testé : jetons `@adresse` et `~MPR`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
-| Mega Drive | lecture directe de la v1 seule ; manques 68000 et Z80 de la RAM (octets dans `~`, bit 63) en v1 ; ancien profil `z80` refusé ; boucle complète sur fixture | portage |
-| SNES | lue directement (testé : jetons `@adresse` et `~contexte`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
-| Saturn | profils SH-2 rattachés à la v1 commune (`@PC` et seize octets dans deux jetons `~`, entrées, lignes son et programmes DSP balisés) ; `saturn-code-v1`, `deepeel-saturn-sh2-v1` et `saturn-blocks-v1` refusés ; sans profil, la recherche statique historique du disque subsiste dans le générateur | déplacer cette recherche statique sans profil dans deepeel |
-| GBA, GP32 | cartes et format propres | confiées à un autre agent |
-| WonderSwan | lecture directe de la v1 ; manques des instructions interprétées en v1 ; boucle complète sur fixture | portage |
-| DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; repli statique borné pour les anciens rapports de têtes | MZ/COM réels, x87 et ports complets |
+| Game Boy, GBC | lecteur commun, têtes `kStart` seules ; marques statiques de deepeel compilées telles quelles | retour des manques à vérifier sur fixture |
+| Neo Geo, Neo Geo Pocket | lecteur commun, têtes `kStart` seules ; Z80 son par le traducteur Z80 commun | retour des manques à vérifier |
+| Master System, Game Gear, SG-1000, MSX | lecteur commun, têtes `kStart` seules ; fermeture deepeel (dont Sega) exportée en v1 | retour des manques à vérifier sur fixtures |
+| Vectrex | format commun v1 écrit par `deepeel vectrex explore`, relu directement par `m0recomp` ; têtes `kStart` seules, aucune expansion de branches ni de vecteurs dans m0recomp | retours de sous-programme, liens entre régions ; voir [couverture](platform/vectrex/COUVERTURE.fr.md) |
+| Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; têtes `kStart` seules, plus de balayage de vecteurs, de pointeurs ni de tables | code en RAM, périphériques non modélisés ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
+| DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; têtes `kStart` seules, aucun repli statique borné | MZ/COM réels, x87 et ports complets |
+| NES | lue directement, têtes `kStart` seules ; profil propre encore accepté pour les anciens relevés ; manques en v1 | marques statiques |
+| PC Engine | lue directement (jetons `@adresse` et `~MPR`, boucle complète sur fixture), têtes `kStart` seules ; traducteur 6502/HuC6280 commun | retours de sous-programme, liens entre régions |
+| Mega Drive | lue directement, têtes `kStart` seules ; plus de vecteurs d'exception ni de marche 68000 dans m0recomp | instructions Z80 en RAM, encore dans le profil propre |
+| SNES | lue directement (jetons `@adresse` et `~contexte`, boucle complète sur fixture), têtes `kStart` seules ; 65C816 séparé du 6502 (justification ci-dessous) | retours de sous-programme, liens entre régions |
+| Saturn | profils SH-2 lus au format commun v1 ; aucune exploration statique de disque dans `m0recomp` (port et son uniquement depuis les lignes du profil) | portage natif et validation sur profils |
+| GBA, GP32 | cartes de code deepeel et émetteur ARMv4T commun ; aucune découverte de code dans `m0recomp` | portage natif ARM |
+| WonderSwan | lecteur commun, têtes `kStart` seules ; plus de départ reset ni d'expansion de flot dans `m0recomp` ; portage `--ws-port` : registres constants natifs, DMA et appels C directs | retour des manques au format commun ; étape 5 sans objet (un seul V30MZ) |
 
 La couverture v1 donne la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM). Sur les machines Sega et MSX, dont le mapper est libre, deepeel
@@ -50,16 +49,11 @@ Jetons facultatifs d’une ligne de couverture, après les champs existants, ré
 lecteurs : `@<adresse>` (adresse vue par le processeur) et `~<contexte>` (banque, MPR, drapeaux). La PC Engine
 et la SNES les écrivent : `~` porte les huit octets MPR (16 chiffres hexadécimaux) sur PC Engine et
 K/DBR/D/M-X-E (10 chiffres) sur SNES. Les manques des programmes recompilés et le fichier `<nom>.ctx.cov`
-écrit par deepeel via `M0_COVERAGE` sortent aussi en v1, avec ces jetons. Une instruction Z80 exécutée en RAM
-(Mega Drive, Neo Geo, Neo Geo Pocket) porte son adresse dans `@` et ses octets dans un `~` dont le bit 63 est
-réglé (longueur aux bits 32–34, octet k aux bits 8k…8k+7). Saturn met le PC logique dans `@` et les seize
-octets de l’instruction dans deux `~` (huit octets chacun, gros-boutistes) ; les lignes d’entrée, de son 68000
-et de programme DSP sont balisées dans les drapeaux. Le build ne repasse plus la carte PNG en
-`--coverage-map` : les jetons `@` de la couverture nomment déjà les fenêtres CPU.
+écrit par deepeel via `M0_COVERAGE` sortent aussi en v1, avec ces jetons. Le build ne repasse plus la carte
+PNG en `--coverage-map` : les jetons `@` de la couverture nomment déjà les fenêtres CPU.
 
 Toutes les lectures prennent les marques seulement statiques (drapeaux 4 et 20), comme la compilation Game Boy ;
-une donnée prouvée n’est jamais compilée. L’analyse statique reste dans deepeel : les générateurs ne font que
-lire la v1 (avec le repli Saturn sans profil encore signalé ci-dessus).
+une donnée prouvée n’est jamais compilée.
 
 Extensions de la v1 pour ce que la position dans la ROM ne dit pas, en fin de ligne et ignorées des anciens
 lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou drapeaux), en hexadécimal.
@@ -82,17 +76,116 @@ lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou dra
 
 ## État : coût mesuré sur fixtures synthétiques
 
-Instructions hôte par instruction invitée, hors boucle d’attente. Relevé du 27 décembre 2026 avec
-`perf stat -e instructions:u` sur cette machine : observations d’outil, pas mesures matérielles. Les fixtures
-sont synthétiques, sans jeu ; ces chiffres ne se comparent pas aux lignes de jeux de
-[PERFORMANCES-PLATEFORMES](PERFORMANCES-PLATEFORMES.fr.md).
+Instructions hôte par instruction invitée, hors boucle d'attente. Relevés par `perf stat -e
+instructions:u` : observations d'outil sur cette machine, pas mesures matérielles ; aucun jeu
+n'est utilisé dans les fixtures ci-dessous. Les chiffres repris d'un relevé antérieur gardent
+leur fixture et leur méthode d'origine.
 
 | Plateforme | Code traduit | Interpréteur du même projet | Méthode et fixture |
 |---|---:|---:|---|
-| DOS | 86,3 | 354,0 | hôte généré ; LE de 6 000 050 pas invités (boucle de calcul sans attente), couverture produite par `deepeel dos explore-hle` |
-| Vectrex | 11,1 | 145,1 | 600 trames ; boucle de 11 instructions / 47 cycles (RAM, appel, retour), 4,21 M instructions invitées comptées par les cycles ; coût de la boucle d’attente IFR retranché |
-| Cortex-M0+ META | 6,6 (7,5 brut) | 210,7 | 30 trames ; boucle de 9 instructions / 12 cycles, 18,08 M instructions invitées comptées par les cycles ; attente d’événement retranchée |
+| Game Boy, GBC | 9,1 | 84 | audit du 26 décembre 2026, fixture synthétique 600 trames (SM83), boucle d'attente retranchée ; GBC : même traducteur SM83 |
+| SG-1000 | 8,6 | 70 | même audit, fixture synthétique 600 trames (Z80), boucle d'attente retranchée |
+| Master System | 11 | 69 | même audit, fixture synthétique 600 trames (Z80) |
+| Game Gear | 11 | 69 | traducteur Z80 commun ; chiffre du même banc SMS (pas de fixture GG isolée) |
+| MSX | 11 | 69 | traducteur Z80 commun ; chiffre du même banc SMS (pas de fixture MSX isolée) |
+| NES (6502) | 8,53 | 61,11 | `tests/6502_bench.py nes`, boucle de calcul synthétique sans attente, banc CPU sans vidéo, hash d'état identique |
+| PC Engine (HuC6280) | 21,31 | 53,94 | `tests/6502_bench.py pce`, même banc synthétique sans attente, traducteur 6502/HuC6280 commun, hash d'état identique |
+| Mega Drive (68000) | 23 | 273 | audit du 26 décembre 2026, fixture synthétique 600 trames, boucle d'attente retranchée, son compris |
+| SNES (65C816) | environ 89 | environ 1000 | même audit, fixture synthétique 600 trames, boucle d'attente retranchée (SPC700/DSP et accès bus compris) |
+| Vectrex (6809) | 11,1 | 145,1 | 600 trames ; boucle de 11 instructions / 47 cycles (RAM, appel, retour), 4,21 M instructions invitées comptées par les cycles ; coût de la boucle d'attente IFR retranché |
+| Neo Geo (Z80 son) | 119,6 | 197,7 | fixture synthétique `docs/NEOGEO.fr.md` (73 487 instructions invitées, 5 trames), coût fixe retranché ; le 68000 partage l'émetteur Mega Drive (23 / 273) |
+| Neo Geo Pocket (TLCS-900) | 25,7 | 269,8 | `tests/ngp_stress.py`, boucle synthétique sans attente, coût fixe `HALT` retranché, hash identique |
+| WonderSwan (V30MZ) | 41 | 301 | boucle de calcul synthétique sans attente, coût fixe retiré (`docs/platform/ws/RECOMPILATION.fr.md`) ; le chiffre 20,3 précédent incluait l'attente sautée et ne mesure pas la traduction |
+| DOS (x86 plat) | 86,3 | 354,0 | hôte généré ; LE de 6 000 050 pas invités (boucle de calcul sans attente), couverture produite par `deepeel dos explore-hle` |
+| Cortex-M0+ META | 6,6 (7,5 brut) | 210,7 | 30 trames ; boucle de 9 instructions / 12 cycles, 18,08 M instructions invitées comptées par les cycles ; attente d'événement retranchée |
 | Cortex-M0+ Pokitto | 87,4 | 103,6 | harnais `m0_board_test` de gm0 ; même boucle, 30 trames, 18,08 M instructions invitées ; sans attente |
+| Saturn (SH-2) | 55 | non isolé | observation HLE sur Burning Rangers, tours d'attente exclus du dénominateur (`docs/platform/saturn/AUDIT-RECOMPILATION.fr.md`) ; 16,7 par instruction 68000 sonore dans le code généré |
+| GP32 (ARMv4T) | 35,29 | non isolé | parcours AOT, 850 VBlank et état identiques au témoin (`docs/platform/gp32/ARMv4T.fr.md`, observation hors fixture synthétique) |
+| GBA (ARMv4T) | 60,29 | 87,60 (témoin) | parcours AOT 300 trames, état, images et son identiques (`docs/platform/gp32/ARMv4T.fr.md`, observation hors fixture synthétique) |
+
+## Audit du 27 décembre 2026 : analyse statique, traducteurs et parité
+
+### Point (6) — aucune analyse statique dans `m0recomp`
+
+La découverte de code vit dans `deepeel`. Le noyau exporte désormais le drapeau 32 (`kStart`)
+pour les têtes de la fermeture statique, des preuves statiques et du désassemblage spéculatif
+(`DpCoreResult.starts`, `core_closure.c`) ; la fermeture Sega le fait aussi. `m0recomp` ne lit
+que ces têtes :
+
+- `deepeel_cov.h` : `each_cov_head` ne retient que les lignes `kStart` dès qu'un fichier en
+  porte (les anciens relevés sans aucun `kStart` restent lus ligne à ligne comme autrefois) ;
+- Game Boy : `load_coverage` ne décode plus chaque octet d'une marque statique ;
+- Z80 : suppression de la marche depuis `roots()`/`seeds()`, du filtre de padding et des
+  entrées devinées dans `translate.cpp` ;
+- 68000 : `select()` décode seulement les graines du profil ; plus de marche par branche, plus
+  de retour ni de vecteurs d'exception ajoutés par le générateur Mega Drive, plus de graines
+  de vecteurs dans `saturn_sound.h` ;
+- Vectrex : `select()` ne suit plus les branches, ne balaye plus les vecteurs BIOS ni
+  l'en-tête de cartouche ;
+- DOS : suppression de `walk()` et du repli statique borné ; seules les lignes `kStart` sont
+  émises ;
+- WonderSwan : suppression de la marche depuis le pied de page reset et des octets exécutés
+  non-têtes ;
+- Cortex-M0+ : suppression du balayage des vecteurs, des mots impairs pointant vers un
+  prologue, des tables de saut et de la marche récursive ;
+- Mega Drive hors PC : suppression de la marche depuis le vecteur reset et des vecteurs
+  d'exception ; le profil compact interprète les têtes non prises en charge ;
+- Neo Geo : `read_starts` exige `kStart` sur les profils modernes ;
+- Saturn : `main.cpp` n'explore plus le disque en l'absence de profil ;
+- `--coverage-map` est retiré (erreur explicite) ; la carte PNG n'est plus une source de
+  têtes.
+
+Tests : `tests/test_m0plus_e2e.py` fournit toutes les têtes `kStart` ; `tests/test_dos_e2e.py`
+exige zéro instruction traduite sans profil et le même `run_hash` ; `tests/test_ws_e2e.py`
+enregistre la couverture depuis l'interpréteur puis compare les empreintes du natif et de
+l'interpréteur ; `tests/test_dos_e2e.py`, `test_m0plus_e2e.py` et `test_ws_e2e.py` sont verts.
+
+### Point (4) — un seul traducteur par processeur
+
+| Processeur | Traducteur unique | Plateformes |
+|---|---|---|
+| SM83 | `recompiler/src/codegen/meta_emitter.cpp` | Game Boy, GBC |
+| Z80 | `recompiler/src/cpu/z80/translate.cpp` (+ `ram_code.cpp`) | SG-1000, Master System, Game Gear, MSX, Z80 son Neo Geo, Z80 son NGP |
+| 6502 / HuC6280 | `recompiler/src/cpu/m6502/translator.cpp` | NES, PC Engine |
+| 6809 | `recompiler/src/system/vectrex/emitter.cpp` | Vectrex |
+| 68000 | `recompiler/src/cpu/m68k/emitter.cpp` | Mega Drive, Neo Geo, 68000 sonore Saturn |
+| 65C816 | `recompiler/src/system/snes/emitter.cpp` | SNES |
+| TLCS-900H | `recompiler/src/system/ngp/emitter.cpp` | Neo Geo Pocket |
+| V30MZ | `recompiler/src/system/wonderswan/emitter.cpp` (décodeur x86 commun) | WonderSwan |
+| x86 32 bits plat | `recompiler/src/system/dos/emitter.cpp` (décodeur x86 commun) | DOS |
+| SH-2 | `recompiler/src/saturn_code.h` (fidèle) et `saturn_port.h` (portage), même décodeur `sh2.c` | Saturn (deux cœurs) |
+| ARMv4T | `recompiler/src/cpu/armv4t/emitter.h` + `regions.h` | GBA, GP32 |
+| Cortex-M0+ | `recompiler/src/system/m0plus/generator.cpp` | META, Pokitto |
+| Lua (PICO-8) | `recompiler/src/system/pico8/p8c.c` | PICO-8 |
+
+Justifications écrites : le 65C816 reste hors du traducteur 6502/HuC6280 commun (largeur
+d'accumulateur/index, modes 24 bits, changement de banque et échéance par accès : voir
+`docs/SNES.fr.md`) ; la Saturn garde deux sorties (modèle fidèle et portage) sur le même
+décodeur SH-2, ce sont les deux modèles exigés et non deux traducteurs concurrents ; V30MZ et
+x86 32 bits partagent le décodeur `cpu/x86/decoder.cpp` mais sont deux processeurs distincts
+(modes 16 bits réels et 32 bits plats) avec un émetteur chacun.
+
+### Point (3) — tests d'empreintes code traduit / interpréteur
+
+| Plateforme | Test d'empreintes |
+|---|---|
+| Game Boy, GBC | `tests/test_meta_target_e2e.py`, `test_meta_cgb_e2e.py`, `test_meta_rtc_e2e.py`, `test_meta_stat_e2e.py` : `run_hash` (et WRAM) précis et rapide = `--interp` |
+| SG-1000, Master System, Game Gear | `tests/test_sg1000_e2e.py`, `test_gg_e2e.py`, `test_korean150_e2e.py` : `run_hash` et image/son = `--interp` |
+| MSX | `tests/test_msx_e2e.py` : `run_hash`, image et son = `--interp` |
+| NES | `tests/test_nes_e2e.py` : `run_hash` (NROM et UROM) = `--interp` ; `tests/6502_bench.py nes` : hash d'état |
+| PC Engine | `tests/test_pce_e2e.py` : `run_hash` = `--interp` ; `tests/6502_bench.py pce` : hash d'état |
+| Vectrex | `tests/test_vectrex_e2e.py` : ligne d'empreinte (hash d'état, image, son) = `--interp` |
+| Mega Drive | `tests/test_megadrive_e2e.py` : `run_hash`, `image_hash`, `audio_hash` ; `tests/test_md_z80.py` : trois empreintes |
+| SNES | `tests/test_snes_e2e.py` (état et image) et `tests/test_snes_recomp.py` (état complet, 256 opcodes × 8 contextes) |
+| Neo Geo | `tests/m68k_forms_ng` (`m68k_forms_test.c` avec `FORMS_NEOGEO`) : état, RAM, cycles et accès comparés à l'interpréteur ; Z80 son : hash d'état `eb9cbce5da11caff` sur fixture synthétique (`docs/NEOGEO.fr.md`) |
+| Neo Geo Pocket | `tests/test_ngp_e2e.py` : `run_hash` natif = oracle = `ngp_host` |
+| WonderSwan | `tests/test_ws_e2e.py` : `run_hash` et `state_hash` natifs = interpréteur, + image et RAM |
+| DOS | `tests/test_dos_e2e.py` : `run_hash`, `state_hash`, image et RAM = interpréteur |
+| Cortex-M0+ META | `tests/test_m0plus_e2e.py` : `run_hash` natif = `--interp` ; `m0_board_test` compare l'état final et l'écran |
+| Cortex-M0+ Pokitto | `tests/test_m0plus_e2e.py` (harnais `m0_board_test`) : état final et écran identiques |
+| Saturn | `tests/saturn_code_test.c` : état complet SH-2 (mémoire, registres, temps) = interpréteur sur fixture ; `tests/saturn_sound_test.c` : état 68000 = interpréteur |
+| GBA | `tests/test_gba_native.py` : ligne d'état et `run_hash` natif = interprété |
+| GP32 | `tests/test_gp32_native.py` : `state=` natif = interpréteur, pixels identiques ; `gp32_aot_exits.c` |
 
 ## Ordre
 
