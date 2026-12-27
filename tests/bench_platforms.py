@@ -1067,6 +1067,126 @@ def bench_m0plus(args, board):
             "fixture": f"{board} synthetic 9-instruction Thumb-1 loop with RAM load/store K=100000/200000"}
 
 
+# --------------------------------------------------------------------------
+# Saturn (SH-2)
+# --------------------------------------------------------------------------
+SATURN_BENCH = r"""
+#include "saturn.h"
+#include "saturn_devices.h"
+#include "loop.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv) {
+    if (argc < 3) return 2;
+    uint32_t n = (uint32_t)strtoul(argv[1], NULL, 0);
+    int interp = argv[2][0] == 'i';
+    static Saturn s;
+    saturn_reset(&s, FIXTURE_BASE, FIXTURE_BASE + 0x8000u);
+    if (!saturn_load(&s, FIXTURE_BASE, fixture_code, sizeof fixture_code)) return 3;
+    s.state.snd.on = 0;
+    saturn_select(&s, 0);
+    s.interp_only = interp;
+    SaturnCpu *c = &s.sh->cpu;
+    c->pc = FIXTURE_BASE;
+    c->sr = 0xf0;
+    uint32_t ran = saturn_run(&s, n, ~(uint64_t)0);
+    uint32_t h = 2166136261u;
+#define MIX(v) do { h = (h ^ (uint8_t)(v)) * 16777619u; } while (0)
+    for (unsigned i = 0; i < 16; i++) {
+        MIX(c->r[i]); MIX(c->r[i] >> 8); MIX(c->r[i] >> 16); MIX(c->r[i] >> 24);
+    }
+    MIX(c->pc); MIX(c->sr);
+    for (unsigned i = 0; i < 4096; i++) MIX(s.state.wram[i]);
+    printf("ran=%u pc=%08x hash=%08x stop=%d\n", ran, c->pc, h, (int)c->stop);
+    return ran == n && !c->stop ? 0 : 1;
+}
+"""
+
+
+def bench_saturn(args):
+    work = pathlib.Path(args.work) / "saturn"
+    work.mkdir(parents=True, exist_ok=True)
+    base = 0x06020000
+    words = [0x7101, 0x301C, 0x4000, 0x7001, 0x7101, 0x6203, 0x301C, 0xAFF7, 0x0009]
+    code = b"".join(w.to_bytes(2, "big") for w in words)
+    rows = ["# deepeel saturn coverage v1: bank offset flags hits @address ~context"]
+    for i in range(len(words)):
+        pc = base + 2 * i
+        raw = (code[2 * i:] + bytes(16))[:16]
+        hi = int.from_bytes(raw[:8], "big")
+        lo = int.from_bytes(raw[8:16], "big")
+        rows.append("%02x %04x %x %d @%08x ~%016x ~%016x" % (
+            pc >> 14, pc & 0x3fff, 0x21, 1, pc, hi, lo))
+    (work / "rows.txt").write_text("\n".join(rows) + "\n")
+    (work / "loop.h").write_text(
+        "#define FIXTURE_BASE 0x%08xu\nstatic const uint8_t fixture_code[%d] = {\n%s\n};\n" % (
+            base, len(code), ",".join("0x%02x" % b for b in code)))
+    (work / "code").mkdir(exist_ok=True)
+    tools = pathlib.Path(args.m0recomp).parent
+    emit = tools / "saturn_emit_code"
+    build_dir = tools.parent
+    runtime_lib = build_dir / "lib" / "libm0boy_saturn_runtime.a"
+    if not emit.is_file() or not runtime_lib.is_file():
+        raise RuntimeError("Saturn synthetic bench needs saturn_emit_code and libm0boy_saturn_runtime.a "
+                           "next to the m0recomp build")
+    run(emit, work / "rows.txt", work / "code" / "saturn_code.inc")
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        raise RuntimeError("no C compiler for Saturn bench")
+    clang = "clang" in pathlib.Path(compiler).name
+    flags = ["-O3", "-DNDEBUG", "-std=gnu11", "-w"]
+    if clang:
+        flags += ["-flto=thin", "-march=x86-64-v3", "-ffp-contract=off"]
+    inc = [M0BOY / "targets" / "common" / "runtime",
+           M0BOY / "targets" / "saturn" / "runtime",
+           M0BOY / "recompiler" / "include",
+           M0BOY / "targets" / "saturn" / "runtime" / "libchdr" / "include",
+           M0BOY / "targets" / "m68k" / "runtime",
+           work / "code"]
+    inc_flags = []
+    for path in inc:
+        inc_flags += ["-I", path]
+    if pathlib.Path("/usr/include/opus").is_dir():
+        inc_flags += ["-isystem", "/usr/include/opus"]
+    (work / "bench.c").write_text(SATURN_BENCH)
+    shutil.copyfile(M0BOY / "targets" / "saturn" / "runtime" / "sh2.c", work / "sh2_part.c")
+    def compile_one(src, obj, extra=()):
+        run(compiler, "-DSATURN_OPUS=1", *extra, *inc_flags, *flags, "-c", src, "-o", obj)
+    compile_one(work / "bench.c", work / "bench.o")
+    compile_one(M0BOY / "targets" / "saturn" / "runtime" / "sh2.c", work / "sh2.o",
+                ["-DSATURN_CODE_HEADER=\"saturn_code.inc\""])
+    compile_one(work / "sh2_part.c", work / "sh2_part.o",
+                ["-DSATURN_CODE_HEADER=\"saturn_code.inc\"", "-DSATURN_CODE_PART=0"])
+    exe = work / "saturn_bench"
+    libs = [work / "bench.o", work / "sh2.o", work / "sh2_part.o", runtime_lib]
+    for name in ("libchdr-static.a", "libchdr-lzma.a", "libminiz.a", "libzstd.a"):
+        lib = build_dir / "lib" / name
+        if lib.is_file():
+            libs.append(lib)
+    link_flags = ["-Wl,--allow-multiple-definition", "-lopus"]
+    run(compiler, *flags, *libs, *link_flags, "-o", exe)
+    N1, N2 = 100000, 200000
+    vals = {}
+    for n in (N1, N2):
+        outs = {}
+        for mode in ("n", "i"):
+            out = run(exe, n, mode)
+            m = re.search(r"ran=(\d+) .*hash=([0-9a-f]+) stop=(\d+)", out)
+            if not m or int(m.group(1)) != n or int(m.group(3)):
+                raise RuntimeError(f"Saturn bench did not run {n} instructions: {out}")
+            outs[mode] = (perf_instructions([exe, n, mode]), m.group(2))
+        if outs["n"][1] != outs["i"][1]:
+            raise RuntimeError("Saturn bench state mismatch")
+        vals[n] = {("native" if k == "n" else "interp"): v[0] for k, v in outs.items()}
+    guest = N2 - N1
+    return {"native": (vals[N2]["native"] - vals[N1]["native"]) / guest,
+            "interp": (vals[N2]["interp"] - vals[N1]["interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "Saturn synthetic SH-2 9-instruction loop (ALU, BRA + delay-slot NOP), 100000/200000 instructions, same state hash"}
+
+
 PLATFORMS = {
     "gb": bench_gb,
     "sg1000": lambda a: bench_z80(a, "sg1000"),
@@ -1084,6 +1204,7 @@ PLATFORMS = {
     "dos": bench_dos,
     "meta": lambda a: bench_m0plus(a, "meta"),
     "pokitto": lambda a: bench_m0plus(a, "pokitto"),
+    "saturn": bench_saturn,
 }
 
 
