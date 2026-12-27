@@ -29,3 +29,10 @@ Les chiffres sont des observations de l'outil, pas des mesures de matériel.
   l'interpréteur) ; mêmes empreintes qu'avec `--interp`.
 - Reste : chaque sortie de région coûte la garde, la recherche d'entrée, le calcul de l'échéance et la
   sauvegarde de tous les registres.
+
+## 27/12/2026 — WonderSwan : corrections de la contre-vérification de l'audit
+
+Détail et verdicts : [wonderswan-conformite](../../audits/wonderswan-conformite.fr.md). Visibles dans les rapports :
+les fourches prennent bien l'autre issue (`set_pc` rendait une autre adresse, `LE/G` et `BE/A` ne s'inversaient pas
+toujours), `FL` porte ses 16 bits, et les films lisent les colonnes `X2 X4 Y2 Y4`. Les couvertures WonderSwan
+antérieures ne sont plus directement comparables.

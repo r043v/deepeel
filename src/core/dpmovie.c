@@ -380,7 +380,7 @@ fail:
 }
 
 // Consoles whose BizHawk movies need nothing but a pad table: the first column name present gives the bit.
-typedef struct { const char *name[3]; uint32_t bit; } PadColumn;
+typedef struct { const char *name[3]; uint32_t bit; int optional; } PadColumn;
 static const PadColumn ngp_pad[] = {
     { { "Up", "P1 Up" }, DP_IN_UP }, { { "Down", "P1 Down" }, DP_IN_DOWN },
     { { "Left", "P1 Left" }, DP_IN_LEFT }, { { "Right", "P1 Right" }, DP_IN_RIGHT },
@@ -390,6 +390,9 @@ static const PadColumn ws_pad[] = {   // the standard WonderSwan pad: X1 left, X
     { { "Y1", "P1 Y1", "Up" }, DP_IN_UP }, { { "Y3", "P1 Y3", "Down" }, DP_IN_DOWN },
     { { "X1", "P1 X1", "Left" }, DP_IN_LEFT }, { { "X3", "P1 X3", "Right" }, DP_IN_RIGHT },
     { { "A", "P1 A" }, DP_IN_B1 }, { { "B", "P1 B" }, DP_IN_B2 }, { { "Start", "P1 Start" }, DP_IN_START },
+    // the other four directions, when the log names them (dp_ws_set_input's bits)
+    { { "X2", "P1 X2" }, DP_IN_SELECT, 1 }, { { "X4", "P1 X4" }, DP_IN_Y, 1 },
+    { { "Y2", "P1 Y2" }, DP_IN_X, 1 }, { { "Y4", "P1 Y4" }, DP_IN_Z, 1 },
 };
 
 static const PadColumn gba_pad[] = {
@@ -412,7 +415,7 @@ static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path,
     for (unsigned i = 0; i < npad && ok; i++) {
         key[i] = -1;
         for (unsigned k = 0; k < 3 && key[i] < 0 && pad[i].name[k]; k++) key[i] = dp_bz_find(&bz, pad[i].name[k]);
-        if (key[i] < 0) {
+        if (key[i] < 0 && !pad[i].optional) {
             if (err && errsz) snprintf(err, errsz, "movie LogKey lacks the pad column %s", pad[i].name[0]);
             ok = 0;
         }
@@ -425,7 +428,7 @@ static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path,
         out->frames = bz.nframes;
         for (uint32_t f = 0; f < bz.nframes; f++) {
             uint32_t m = 0;
-            for (unsigned i = 0; i < npad; i++) if (dp_bz_held(&bz, f, key[i])) m |= pad[i].bit;
+            for (unsigned i = 0; i < npad; i++) if (key[i] >= 0 && dp_bz_held(&bz, f, key[i])) m |= pad[i].bit;
             out->masks[f] = m;
         }
         // Nobody holds the same buttons from the first frame to the last: the columns were misread.

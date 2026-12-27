@@ -35,3 +35,6 @@ identiques au logiciel ; l'ancien shader y échoue dès la première).
 | 19 bis | Barème de cycles (états comptés pour des cycles) | confirmé sur les exemples | non changé : temporisation, à valider sur films |
 | 19 ter | `DAA`, bits 5/3 de F, `SWI 1` sans SR | non revérifiés | à faire |
 | 20 | deepeel : noms des vecteurs série inversés | confirmé | corrigé ; le reste du point 20 non revérifié |
+
+Hors audit (même défaut que sur WonderSwan) : deepeel n'inversait `LE/GT` et `ULE/UGT` que dans un sens, une fourche
+sur ces conditions ne prenait donc pas toujours l'autre issue. Corrigé (`tests/test_ngp.c`).

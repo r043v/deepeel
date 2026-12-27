@@ -44,6 +44,7 @@ int dp_ws_get_regs(DpWs *d, DpRegState *out);
 void dp_ws_set_input(DpWs *d, uint32_t mask);
 void dp_ws_set_int(void *buf, unsigned bit);   // patch irq_pending in a saved blob
 int dp_ws_invert_condition(DpWs *d, int condition);
+int dp_ws_flip_flags(uint16_t *flags, int condition);
 uint64_t dp_ws_frame(DpWs *d);
 int dp_ws_render(DpWs *d, uint32_t *argb, unsigned cap, int *w, int *h);
 void dp_ws_observe(DpWs *d, const DpObservers *o, void *user);

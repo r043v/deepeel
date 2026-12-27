@@ -19,6 +19,21 @@ int main(int argc, char **argv) {
           if (q->vector == 0x6FE4) CHECK_MSG(q->bit == 11 && !strcmp(q->name, "TX0"), "$6FE4 is TX0");
           if (q->vector == 0x6FE8) CHECK_MSG(q->bit == 12 && !strcmp(q->name, "RX0"), "$6FE8 is RX0");
       } }
+    // a fork takes the other outcome of every flag condition, from any flags
+    { extern int dp_ngp_flip_flags(uint8_t* flags, int condition);
+      for (int c = 0; c < 16; c++) for (int bits = 0; bits < 16; bits++) {
+          uint8_t f = (uint8_t)((bits & 1) | (bits & 2) << 1 | (bits & 4) << 4 | (bits & 8) << 4), g = f;
+          if ((c & 7) == 0) continue;
+          CHECK_MSG(dp_ngp_flip_flags(&g, c), "flag condition");
+          int out[2];
+          for (int k = 0; k < 2; k++) {
+              const uint8_t v = k ? g : f;
+              const int s = !!(v & 0x80), z = !!(v & 0x40), o = !!(v & 4), cy = !!(v & 1);
+              const int base[8] = { 0, s ^ o, z | (s ^ o), cy | z, o, s, z, cy };
+              out[k] = base[c & 7] ^ (c >> 3);
+          }
+          CHECK_MSG(out[0] != out[1], "condition not inverted");
+      } }
     // --- decoder pins -------------------------------------------------------
     DpTlcsInsn r;
     { const uint8_t b[] = {0x00};
