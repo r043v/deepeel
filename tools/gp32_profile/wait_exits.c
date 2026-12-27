@@ -24,7 +24,7 @@ static bool timed_mmio(void *context, uint32_t address, uint8_t width,
 int main(void) {
     uint8_t ram[1024] = {0};
     FILE *image = fopen("image.bin", "rb");
-    assert(image && fread(ram, 1, 256, image) == 256 && !fclose(image));
+    assert(image && fread(ram, 1, 320, image) == 320 && !fclose(image));
     const unsigned base = S3C2400_SDRAM_BASE;
     S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram,
                       .mmio = {.read = timed_mmio}};

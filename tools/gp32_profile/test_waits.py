@@ -14,7 +14,7 @@ def main():
             subprocess.run(args, cwd=tmp, check=True)
 
         root = Path(tmp)
-        image = bytearray(256)
+        image = bytearray(320)
         # LDR/CMP/BEQ, two polls across a cache line, Thumb LDR/CMP/BEQ,
         # decrement delay and an accumulator with a loop-carried dependency.
         struct.pack_into("<3I", image, 0, 0xe5910000, 0xe3500000, 0x0afffffc)
@@ -27,6 +27,9 @@ def main():
         struct.pack_into("<2H", image, 0xc0, 0x3401, 0xe7fd)
         # A stable load with a loop-carried counter, so every lap must execute.
         struct.pack_into("<3I", image, 0xe0, 0xe5910000, 0xe2533001, 0x1afffffc)
+        # Same stable poll straddling a cache line boundary.
+        struct.pack_into("<I", image, 0x118, 0xe1a00000)
+        struct.pack_into("<3I", image, 0x11c, 0xe5910000, 0xe3500000, 0x0afffffc)
         (root / "image.bin").write_bytes(image)
         (root / "trace.code").write_text("""base 0c000000
     0 c natural arm
@@ -36,10 +39,13 @@ def main():
     a0 c natural arm
     c0 4 natural thumb
     e0 c natural arm
+    118 4 natural arm
+    11c c natural arm
     """)
         run(emit)
         report = (root / "app.c").read_text()
         for site in ("arm 0c0000e8 -> 0c0000e0 iterated", "arm 0c000008 -> 0c000000 stable", "arm 0c00004c -> 0c000038 paired",
+                     "arm 0c000124 -> 0c00011c stable",
                      "thumb 0c000064 -> 0c000060 unclassified", "arm 0c000084 -> 0c000080 unclassified",
                      "arm 0c0000a8 -> 0c0000a0 unclassified"):
             assert "ARM_WAIT " + site in report, [s for s in report.splitlines() if "ARM_WAIT" in s]
