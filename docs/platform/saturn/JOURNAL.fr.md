@@ -790,3 +790,41 @@ changent pas. Détail : `docs/platform/saturn/COUVERTURE.fr.md`.
 - Lire pour la première fois un secteur de flux (vidéo, son), absent de la carte de la ROM, compte comme un progrès.
 - Manette Saturn : Start et les boutons d'un film ont leurs propres bits ; plusieurs éclaireurs, reconstruits quand la
   couverture a assez grandi ; la limite de mémoire d'un enfant est triplée sur Saturn.
+
+## 27 décembre 2026 · F0 · Multiplieur SH-2
+
+Départs deepeel `5e27c659` (modifications locales GBA et communes présentes)
+et m0boy `b4c4baf2`. Reproduction locale, serveur OpenCode indisponible
+sur le port 4096. Même séquence avant et après correction du test, en
+réutilisant les quatre répertoires pour la seconde compilation.
+
+```sh
+d=$(mktemp -d /tmp/satF0.XXXX)
+for p in none saturnus ymir yabause; do
+    cmake -S . -B "$d/$p" -DDP_SAT_COMPAT="$p"
+    cmake --build "$d/$p" -j4 --target test_sh2_timing
+    ctest --test-dir "$d/$p" -R '^sh2_timing$' -V
+done
+```
+
+Dans Saturnus (`output/nights/ref/waterbox/ss/sh7095.inc`, lignes 2252,
+2324 et 3610, et `sh7095_ops.inc` de BizHawk `c8f69fd987`), `MUL.L`
+avance le temps d’un cycle avant le fetch. MA prend le maximum de
+l’ancien MA, de MM et du temps d’entrée augmenté de deux. MM vaut ensuite
+MA + 4. Le fetch ordinaire attend MA quand le bit 1 du PC est nul.
+Le chemin avec cache de `sh2.c` applique déjà cette règle aux profils 0
+et 1. L’attente de zéro cycle supplémentaire reste exacte pour
+`saturn_sh2_extra_cycles`, mais omettait ce traitement dans le pas complet.
+
+Avant, seul Saturnus échoue (+2 au lieu de 0 par rapport au NOP).
+Après, 4/4 sur `sh2_timing`. Cache actif, trois instructions à partir de
+`0x06004000`. Chaque colonne donne les trois observations successives.
+
+| Profil | Cycles cumulés hors dette | Dette | MA | MM | Coût du pas avec dette |
+|---|---|---|---|---|---|
+| none, saturnus | 3, 3, 3 | 0, 2, 8 | 2, 6, 10 | 6, 10, 14 | 3, 2, 6 |
+| ymir | 3, 3, 3 | 0, 3, 6 | 0, 0, 0 | 0, 0, 0 | 3, 3, 3 |
+| yabause | 2, 2, 2 | 0, 2, 4 | 0, 0, 0 | 0, 0, 0 | 2, 2, 2 |
+
+Le NOP coûte un cycle par pas. Le test vérifie les écarts et les deux
+échéances. Aucun changement du runtime, aucun essai sur jeu ou matériel.

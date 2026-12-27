@@ -1,14 +1,12 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · Dernière étape terminée A0, audit initial · Prochaine étape F0, timing MUL.L du profil Saturnus.**
+**27 décembre 2026 · Dernière étape terminée F0, timing MUL.L · Prochaine étape F1, exceptions du 68000.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
 ## Ressource de travail pour la reprise
 
 Le propriétaire met à disposition un serveur **OpenCode** avec **DeepSeek V4.1 Flash 1214** via **OpenCode Go** pour implémenter des changements ou exécuter des tests. À la reprise, vérifier dans le catalogue du serveur que l’identifiant historique `opencode-go/deepseek-v4.1-flash` correspond bien à la révision 1214. Voir [les précédents OpenCode](PLAN-NATIF.fr.md).
-
-Pour F0, confier à DeepSeek la reproduction de `sh2_timing` sur les profils 0 et 1 dans des répertoires de build distincts. Lui demander les révisions, commandes, sorties et écarts sans modifier les attentes du test. En parallèle, examiner le multiplieur et les références SH-2. Si le serveur est indisponible, poursuivre localement.
 
 Pour les lots suivants, délimiter les fichiers et le test attendu pour chaque tâche. Isoler les modifications dans un worktree dédié. Relire les changements, reproduire les résultats et consigner la contribution dans le journal et le commit avant la pause.
 
@@ -96,5 +94,15 @@ Résultats du build existant, 37/37 puis 4/4, soit 40 tests distincts (`core` co
 **Construction neuve Saturnus, échec à reproduire en F0.** Le patch VDP s’applique avec un décalage de 220 lignes. Configuration et compilation réussissent. Le test `sh2_timing` du profil 1 échoue sur le pas complet de `MUL.L` avec 2 cycles de plus que NOP pour 0 attendu. Ce résultat ne tranche pas entre attente périmée et erreur de timing.
 
 **27 décembre 2026 · Extension du plan depuis `d8842222`.** R2 à R9 détaillent le portage jusqu’au jeu complet et sa reproduction. Aucun changement du runtime. La prochaine vérification reste F0.
+
+**F0 · 27 décembre 2026.** Départs deepeel `5e27c659`, m0boy `b4c4baf2`.
+[Commandes et traces du multiplieur](JOURNAL.fr.md#27-décembre-2026--f0--multiplieur-sh-2).
+Recette A0 dans quatre builds distincts avec `DP_SAT_COMPAT` valant
+`none`, `saturnus`, `ymir`, `yabause`. Seul Saturnus échouait.
+Le test confondait le coût fixe nul avec le pas complet. Cache actif,
+les profils 0 et 1 coûtent 3, 2 puis 6 cycles sur trois multiplications.
+Test renforcé vert sur les quatre profils, runtime inchangé.
+Prochaine action F1, générer la RAM son minimale et vérifier le retour
+de tranche sur les vecteurs 4, 10 et 11.
 
 **À chaque avancée**, mettre à jour l’en-tête et ajouter ici la date, les deux révisions de départ, la configuration, les commandes, les résultats et les écarts. Lier le journal spécialisé et indiquer la prochaine action vérifiable. Inclure la mise à jour dans le commit du lot probant, puis faire une pause. Retrouver le commit du dernier bilan avec `git log -1 -- docs/platform/saturn/PLAN.fr.md` depuis la racine.

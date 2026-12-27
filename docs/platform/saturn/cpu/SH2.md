@@ -207,7 +207,7 @@ enregistré le film :
 | `-DDP_SAT_COMPAT=` | profil compilé | effet |
 |---|---|---|
 | `none` (défaut) | `SAT_COMPAT_PROFILE=0` | timings matériels du tableau ci-dessus |
-| `saturnus` | `1` | 1 état par instruction + bus ; patch VRAM 28/40 et 6/2 |
+| `saturnus` | `1` | 1 état de base + bus et pipeline du multiplieur ; patch VRAM 28/40 et 6/2 |
 | `ymir` | `2` | `MUL.L` 3, `DMULS/DMULU` 2, `TAS.B` 4 + accès, branches 3/2 |
 | `yabause` | `3` | `MUL.L` 2, `DMULS/DMULU` 2, `TAS.B` 4, `TRAPA` 8, `RTE` 4, branches 4/2 |
 
@@ -239,7 +239,9 @@ Arbitrages retenus (et vérifiés par `tests/test_sh2_timing.c`) :
    un surcoût de 7.
 2. `MUL.L` : **3 états** isolé (le manuel donne 2-4). Le profil matériel n’a plus de coût fixe : il tient
    l’occupation du multiplieur, comme Saturnus ; le profil Yabause
-   applique 2 et le profil Saturnus 1 + bus.
+   applique 2. Avec le cache actif, les profils 0 et 1 partagent le même pipeline.
+   Pour trois `MUL.L` à partir de `0x06004000`, le premier coûte 3 états, le deuxième
+   2 (bit 1 du PC à 1, sans attente MA), le troisième 6 (attente du multiplieur).
 3. `RTE` : **2 états + slot + 2 accès** ; Ymir facture 2 + 2 accès et exécute
    le slot comme une instruction séparée, donc le total est identique.
 4. `MAC.W/L` : **2 états + 2 accès** (Saturnus ; Ymir : 1 + 2 accès) ; Yabause facture 3 sans
