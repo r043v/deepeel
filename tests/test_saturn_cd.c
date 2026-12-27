@@ -318,6 +318,42 @@ int main(int argc, char **argv)
     CHECK(s.state.cdb.status == 1 && s.state.cdb.buf_count == 2 && !(s.state.cdb.hirq & 0x10));
     saturn_cd_set_reference_seek(&s, 0);
 
+    // ST-162 4.2 / 6.5: play mode bits 6-0 give the repeat count (15: for ever, 0x7f: unchanged), the range is played
+    // again from its start, the report counts the repeats and PEND comes after the last one.
+    for (unsigned repeats = 0; repeats <= 2; repeats += 2) {
+        saturn_cd_reset(&s);
+        command(&s, 0x1080, 160, (uint16_t)(repeats << 8 | 0x80), 3);
+        s.state.cdb.hirq &= (uint16_t)~0x10u;
+        for (unsigned i = 0; i < 1000 && !(s.state.cdb.hirq & 0x10); i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+        CHECK(s.state.cdb.hirq & 0x10);
+        CHECK(s.state.cdb.status == 1 && s.state.cdb.buf_count == 3 * (repeats + 1));
+        command(&s, 0, 0, 0, 0);
+        CHECK((cr(&s, 0) & 0x0f) == repeats);
+        command(&s, 0x5400, (uint16_t)(3 * repeats), 0, 0);      // the last pass starts at the start position again
+        CHECK(cr(&s, 1) == 160);
+    }
+    saturn_cd_reset(&s);
+    command(&s, 0x1080, 160, 0x0f80, 3);                       // infinite
+    s.state.cdb.hirq &= (uint16_t)~0x10u;
+    for (unsigned i = 0; i < 1000 && s.state.cdb.buf_count < 60; i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+    CHECK(s.state.cdb.buf_count >= 60 && !(s.state.cdb.hirq & 0x10));
+    command(&s, 0, 0, 0, 0);
+    CHECK((cr(&s, 0) & 0x0f) == 0x0e);                          // the report stops at 14
+    // ST-162 4.2: on a full CD buffer the drive pauses and raises BFUL; play goes on by itself once there is room.
+    for (unsigned i = 0; i < 4000 && s.state.cdb.buf_count < SATURN_CD_BUFFER; i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+    CHECK(s.state.cdb.buf_count == SATURN_CD_BUFFER && (s.state.cdb.hirq & 0x08));
+    command(&s, 0, 0, 0, 0);
+    CHECK((cr(&s, 0) >> 8) == 1);
+    command(&s, 0x6200, 0, 0, 100);                             // Delete Sector Data
+    for (unsigned i = 0; i < 4000 && s.state.cdb.buf_count < SATURN_CD_BUFFER - 90; i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+    for (unsigned i = 0; i < 4; i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+    CHECK(s.state.cdb.buf_count > SATURN_CD_BUFFER - 100 && s.state.cdb.status == 3);
+    for (unsigned i = 0; i < 4000 && s.state.cdb.buf_count < SATURN_CD_BUFFER; i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+    command(&s, 0x11ff, 0xffff, 0, 0);                          // Pause on a full buffer stops the play for good
+    command(&s, 0x6200, 0, 0, 100);
+    for (unsigned i = 0; i < 20; i++) saturn_cd_advance(&s, saturn_cd_deadline(&s));
+    CHECK(s.state.cdb.buf_count == SATURN_CD_BUFFER - 100);
+
     memcpy(disc, "SEGA SEGASATURN ", 16);
     saturn_cd_reset(&s);
     command(&s, 0xe100, 0, 0, 0);
@@ -382,6 +418,36 @@ int main(int argc, char **argv)
     CHECK(cr(&s, 1) == 163);
     command(&s, 0x4800, 0, 0x0100, 0);
     CHECK(!s.state.cdb.buf_count);
+
+    // ST-162 5.4 and CDC_SetSctLen: at 2048 a mode 2 form 2 sector gives its 2324 bytes; 2336 starts at the
+    // subheader, 2340 at the header, 2352 is the whole sector.  Calculate Actual Size follows.
+    for (unsigned i = 0; i < 2; i++) { xa[i][12] = 0x00; xa[i][13] = 0x02; xa[i][14] = (uint8_t)(0x10 + i); }
+    xa[1][18] = xa[1][22] = 0x20;                               // form 2
+    for (unsigned i = 0; i < 2324; i++) xa[1][24 + i] = (uint8_t)(i * 7u);
+    for (unsigned code = 0; code < 4; code++) {
+        static const unsigned length[4] = { 2048, 2336, 2340, 2352 }, start[4] = { 24, 16, 12, 0 };
+        const unsigned first = length[code], second = code ? length[code] : 2324;
+        saturn_cd_reset(&s);
+        command(&s, (uint16_t)(0x6000 | code), 0, 0, 0);
+        command(&s, 0x1080, 160, 0x0080, 2);
+        saturn_cd_advance(&s, s.state.cdb.seek_cycles);
+        saturn_cd_advance(&s, 190909);
+        CHECK(s.state.cdb.buf_count == 2);
+        command(&s, 0x5200, 0, 0, 2);
+        command(&s, 0x5300, 0, 0, 0);
+        CHECK(cr(&s, 1) == (first + second) / 2);
+        command(&s, 0x6100, 0, 0, 2);
+        unsigned bad = 0;
+        for (unsigned j = 0; j < first + second; j++) {
+            uint32_t offset;
+            const uint8_t got = saturn_cd_data_byte(&s, &offset);
+            const uint8_t want = j < first ? xa[0][start[code] + j] : xa[1][start[code] + j - first];
+            bad += got != want;
+        }
+        CHECK(!bad);
+        command(&s, 0x0600, 0, 0, 0);
+        CHECK(cr(&s, 1) == (first + second) / 2);
+    }
 
     for (int i = 1; i < argc; i++) {
         SaturnImage image;

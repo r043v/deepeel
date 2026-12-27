@@ -829,3 +829,12 @@ horloge maître PAL (son et CD), gradation, RBG1, tables de coefficients et déf
 le rendu logiciel, gradation, limite de RBG1 et couleur de ligne des coefficients dans le shader, bit `ODD` de TVSTAT en
 entrelacement, interruptions HBlank et VBlank du SH-2 esclave. Chaque écart de l’audit a une ligne dans
 `CONFORMITE.fr.md` (§2 et §5).
+
+## Relecture du §5 de la conformité : SH-2, SCU, SMPC, bloc CD (27 décembre 2026)
+
+Les lignes reprises sans relecture dans `CONFORMITE.fr.md` §5 sont jugées sur le code et les documents. Corrigé dans
+m0boy, visible dans les rapports et la fenêtre : exceptions d'instruction illégale et de lecture d'instruction à une
+adresse impaire (l'exploration arrête toujours le chemin), `SR` inchangé sur erreur d'adresse, drapeaux FTCSR, relecture
+des OCR, interruption de débordement DIVU, bits 4-3 de WTCSR, table de DMA indirect de plus de 256 entrées, DMA du DSP
+vers les registres VDP2, NMIREQ, répétition des pistes CD, pause tampon plein, longueurs de secteur autres que 2048.
+Film NiGHTS rejoué en entier par le portage natif (HLE, 69 110 trames) : journal de trames identique à `main7`.

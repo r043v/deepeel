@@ -49,9 +49,12 @@ static void address_error(Saturn *s)
         p32(s, 0x06000024u, 0x06004100u);                  // vector 9
         DP_SAT_CPU_M(&s->state).vbr = 0x06000000u;
         DP_SAT_CPU_M(&s->state).r[1] = 0x06010001u;
+        DP_SAT_CPU_M(&s->state).sr = 0;
         for (int i = 0; i < 3 && (DP_SAT_CPU_M(&s->state).pc & ~0xfu) != 0x06004100u; i++) saturn_step(s);
         check(g32(s, 0x06008000u - 8), delay ? 0x06004010u : 0x06004002u,
               delay ? "address error in a delay slot saves the branch target" : "address error saves the next instruction");
+        // SH7604 manual 4.1.2: an address error leaves I3-I0 as they are.
+        check(DP_SAT_CPU_M(&s->state).sr & 0xf0u, 0u, "address error leaves the interrupt mask");
     }
 }
 
@@ -66,6 +69,97 @@ static void input_capture(Saturn *s)
     s->state.sh2[1].onchip[0x12] = 0xab; s->state.sh2[1].onchip[0x13] = 0xcd;
     saturn_ici(s, 1);
     check((uint32_t)s->state.sh2[1].onchip[0x18] << 8 | s->state.sh2[1].onchip[0x19], 0xabcd, "slave ICR holds the captured FRC");
+}
+
+// Runs `op` at 0x06004000 with R1 and R2 loaded, vectors in work RAM, handlers filled with NOP.
+static void run_store(Saturn *s, uint16_t op, uint32_t r1, uint32_t r2)
+{
+    const uint16_t prog[] = { op, 0x0009 };
+    code(s, 0x06004000u, prog, 2);
+    DP_SAT_CPU_M(&s->state).pc = 0x06004000u;
+    DP_SAT_CPU_M(&s->state).r[1] = r1;
+    DP_SAT_CPU_M(&s->state).r[2] = r2;
+    saturn_step(s);
+}
+
+// SH7604 manual 4.3.1, 4.5.3, 4.5.4 and table 4.11: general illegal instruction (vector 4, its own address saved), illegal
+// slot instruction (vector 6, the branch destination saved), instruction fetch from an odd address (vector 9).
+static void exceptions(Saturn *s)
+{
+    static const struct { uint16_t op[2]; uint32_t vector, saved; const char *what; } cases[] = {
+        { { 0x0000, 0x0009 }, 4, 0x06004000u, "general illegal instruction" },
+        { { 0xa006 /* bra 0x06004010 */, 0x0000 }, 6, 0x06004010u, "undefined code in a delay slot" },
+        { { 0xa006, 0xa006 }, 6, 0x06004010u, "branch in a delay slot" },
+        { { 0x412b /* jmp @r1 */, 0x0009 }, 9, 0x06004021u, "fetch from an odd address" },
+    };
+    static const uint16_t handler[] = { 0x0009, 0x0009 };
+    for (unsigned i = 0; i < 4; i++) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        code(s, 0x06004000u, cases[i].op, 2);
+        code(s, 0x06004100u, handler, 2);
+        p32(s, 0x06000000u + 4u * cases[i].vector, 0x06004100u);
+        DP_SAT_CPU_M(&s->state).vbr = 0x06000000u;
+        DP_SAT_CPU_M(&s->state).r[1] = 0x06004021u;
+        DP_SAT_CPU_M(&s->state).sr = 0;
+        for (int k = 0; k < 3 && (DP_SAT_CPU_M(&s->state).pc & ~0xfu) != 0x06004100u; k++) saturn_step(s);
+        check(DP_SAT_CPU_M(&s->state).pc & ~0xfu, 0x06004100u, cases[i].what);
+        check(g32(s, 0x06008000u - 8), cases[i].saved, cases[i].what);
+    }
+    // Exploration asks for a stop instead: a forced path that runs into data ends there.
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    code(s, 0x06004000u, cases[0].op, 2);
+    s->stop_on_fault = 1;
+    check((uint32_t)saturn_step(s), 0u, "exploration stops on an illegal instruction");
+    check(DP_SAT_CPU_M(&s->state).stop, SATURN_ILLEGAL, "the stop is reported");
+    s->stop_on_fault = 0;
+}
+
+// SH7604 manual 11.2.5: ICF, OCFA, OCFB and OVF can only be cleared by software, never set; CCLRA is read and written.
+static void ftcsr_write(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_poke(s, 0xfffffe11u, 0);
+    run_store(s, 0x2120 /* mov.b r2,@r1 */, 0xfffffe11u, 0x8fu);
+    check(saturn_peek(s, 0xfffffe11u), 0x01u, "writing 1 sets CCLRA and no flag");
+    saturn_poke(s, 0xfffffe11u, 0x8e);
+    run_store(s, 0x2120, 0xfffffe11u, 0x80u);
+    check(saturn_peek(s, 0xfffffe11u), 0x80u, "writing 0 clears a flag, writing 1 keeps it");
+}
+
+// SH7604 manual 11.2.4 / 11.2.7: OCRA and OCRB share H'FFFFFE14, TOCR.OCRS selects which one is read and written.
+static void ocr_read(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    run_store(s, 0x2121 /* mov.w r2,@r1 */, 0xfffffe14u, 0x1234u);
+    run_store(s, 0x2120, 0xfffffe17u, 0xf0u);                       // OCRS = 1: OCRB
+    check(g16(s, 0xfffffe14u), 0xffffu, "OCRB is read when OCRS is set");
+    run_store(s, 0x2121, 0xfffffe14u, 0x5678u);
+    run_store(s, 0x2120, 0xfffffe17u, 0xe0u);
+    check(g16(s, 0xfffffe14u), 0x1234u, "OCRA is read back");
+    run_store(s, 0x2120, 0xfffffe17u, 0xf0u);
+    check(g16(s, 0xfffffe14u), 0x5678u, "OCRB is read back");
+}
+
+// SH7604 manual 5.2.5, 5.3.1 and 10.2.3: with DVCR.OVFIE an overflow raises the DIVU interrupt, level IPRA 15-12, vector
+// VCRDIV.
+static void divu_interrupt(Saturn *s)
+{
+    static const uint16_t handler[] = { 0x0009, 0x0009 };
+    for (unsigned enabled = 0; enabled < 2; enabled++) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        code(s, 0x06004100u, handler, 2);
+        p32(s, 0x06000000u + 4u * 0x60u, 0x06004100u);
+        for (unsigned k = 0; k < 16; k++) code(s, 0x06004000u + 2 * k, handler, 1);
+        DP_SAT_CPU_M(&s->state).vbr = 0x06000000u;
+        DP_SAT_CPU_M(&s->state).sr = 0;
+        saturn_poke(s, 0xfffffee2u, 0xf0);                          // IPRA: DIVU level 15
+        p32(s, 0xffffff0cu, 0x60);                                  // VCRDIV
+        p32(s, 0xffffff00u, 0);                                     // DVSR = 0
+        p32(s, 0xffffff08u, enabled ? 2u : 0u);                     // DVCR.OVFIE
+        run_store(s, 0x2122 /* mov.l r2,@r1 */, 0xffffff04u, 100u); // DVDNT: division by zero
+        for (int k = 0; k < 8 && (DP_SAT_CPU_M(&s->state).pc & ~0xfu) != 0x06004100u; k++) saturn_step(s);
+        check((DP_SAT_CPU_M(&s->state).pc & ~0xfu) == 0x06004100u, enabled, "DIVU overflow interrupt follows OVFIE");
+    }
 }
 
 static void dma_setup(Saturn *s, uint32_t src, uint32_t dst, uint32_t count, uint32_t add, uint32_t mode)
@@ -139,6 +233,59 @@ static void dma_abus(Saturn *s)
 }
 
 // SCU DSP DMA: the 8-bit word counter counts 0 as 256 words.
+// SCU manual 3.1: the B bus reaches $5A00000-$5FDFFFF, the VDP2 registers included, for the DSP DMA too.
+static void dsp_dma_vdp2(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->state.scu_dsp.data[0][0] = 0x12345678u;
+    s->state.scu_dsp.wao = 0x05f800acu >> 2;
+    saturn_scudsp_write(s, 0x05fe0084u, 4, 0xc0009001u);            // DMA MC0,D0,#1 with a 2-byte step
+    saturn_scudsp_write(s, 0x05fe0084u, 4, 0xf0000000u);
+    saturn_scudsp_write(s, 0x05fe0080u, 4, (1u << 16) | (1u << 15));
+    saturn_scudsp_tick(s, 64);
+    check(g32(s, 0x05f800acu), 0x12345678u, "DSP DMA writes the VDP2 registers");
+}
+
+// SCU manual 2.1, indirect mode: the table ends at its end code, not after a fixed number of entries.
+static void dma_long_table(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    for (unsigned i = 0; i < 300; i++) {
+        p32(s, 0x06007000u + 4 * i, i);
+        p32(s, 0x06010000u + 12 * i, 4);
+        p32(s, 0x06010000u + 12 * i + 4, 0x06009000u + 4 * i);
+        p32(s, 0x06010000u + 12 * i + 8, (0x06007000u + 4 * i) | (i == 299 ? 0x80000000u : 0));
+    }
+    p32(s, SCU + 0x04, 0x06010000u);
+    p32(s, SCU + 0x0c, 0x102);
+    p32(s, SCU + 0x14, 0x01000007u);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x06009000u + 4 * 299), 299u, "entry 300 of an indirect table is transferred");
+}
+
+// ST-169 2.3, NMIREQ (command $18): the SMPC sends an NMI to the master SH-2 (vector 11).
+static void nmi_request(Saturn *s)
+{
+    static const uint16_t handler[] = { 0x0009, 0x0009 };
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    for (unsigned k = 0; k < 2000; k++) code(s, 0x06004000u + 2 * k, handler, 1);
+    code(s, 0x06005100u, handler, 2);
+    p32(s, 0x06000000u + 4u * 11u, 0x06005100u);
+    DP_SAT_CPU_M(&s->state).vbr = 0x06000000u;
+    saturn_mmio_write(s, SATURN_SMPC + 0x1f, 1, 0, 0x18);
+    for (int k = 0; k < 1000 && (DP_SAT_CPU_M(&s->state).pc & ~0xfu) != 0x06005100u; k++) saturn_step(s);
+    check(DP_SAT_CPU_M(&s->state).pc & ~0xfu, 0x06005100u, "NMIREQ reaches the NMI vector");
+}
+
+// SH7604 manual 12.2.2: WTCSR bits 4 and 3 are reserved and always read as 1.
+static void wtcsr_reserved(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    check(saturn_peek(s, 0xfffffe80u), 0x18u, "WTCSR after reset");
+    run_store(s, 0x2121 /* mov.w r2,@r1 */, 0xfffffe80u, 0xa521u);
+    check(saturn_peek(s, 0xfffffe80u), 0x39u, "WTCSR keeps bits 4 and 3 set");
+}
+
 static void dsp_dma_zero(Saturn *s)
 {
     saturn_reset(s, 0x06004000u, 0x06008000u);
@@ -271,6 +418,8 @@ int main(int argc, char **argv)
         { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
         { "scsp-dma", scsp_dma }, { "scsp-interrupt-bits", scsp_interrupt_bits },
         { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field }, { "slave-blank", slave_blank },
+        { "exceptions", exceptions }, { "ftcsr-write", ftcsr_write }, { "ocr-read", ocr_read }, { "divu-interrupt", divu_interrupt },
+        { "dsp-dma-vdp2", dsp_dma_vdp2 }, { "dma-long-table", dma_long_table }, { "wtcsr-reserved", wtcsr_reserved }, { "nmi-request", nmi_request },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;

@@ -665,7 +665,10 @@ static int run(DpMachine *m)
             }
         }
     }
+    // Exploration ends a forced path on an illegal instruction or an odd fetch; replay takes the exception.
+    s->runtime.stop_on_fault = 1;
     const int ok = saturn_step_branch(&s->runtime, s->alternate);
+    s->runtime.stop_on_fault = 0;
     s->alternate = 0;
     record_progress(s, previous);
     if (!ok) record_stop(s, before);
