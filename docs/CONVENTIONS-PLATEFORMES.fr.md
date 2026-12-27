@@ -2,7 +2,7 @@
 
 Relevé du 27 décembre 2026, fait par lecture du code de `memscan` et de `m0boy`, puis vérifié sur
 fixtures synthétiques pour la PC Engine et la SNES (boucle couverture, recompilation, exécution, manques
-relus, aucun manque restant). Une case « à vérifier » est à établir avant de la corriger.
+relus, aucun manque restant). Le tableau de coût précise ses propres essais. Une case « à vérifier » est à établir avant de la corriger.
 
 ## Les conventions
 
@@ -30,7 +30,9 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | Game Boy, GBC | lecteur commun ; manques des programmes recompilés en v1 | retour des manques à vérifier sur fixture |
 | Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
 | Master System, Game Gear, SG-1000, MSX | lecteur commun ; manques des programmes recompilés en v1 | retour des manques à vérifier sur fixtures |
-| Vectrex, Cortex-M0+ | machine deepeel ajoutée (`src/mach/vectrex_machine.c`, `m0plus_machine.c`) ; lecture directe de la v1 par `m0recomp` (`deepeel_cov.h`), en plus des formats propres | retour des manques à vérifier ; voir `docs/platform/vectrex/COUVERTURE.fr.md`, `docs/platform/m0plus/COUVERTURE.fr.md` |
+| Vectrex | format commun v1 écrit par `deepeel vectrex explore`, relu directement par `m0recomp` ; manques v1 des projets recompilés | retours de sous-programme, liens entre régions ; voir [couverture](platform/vectrex/COUVERTURE.fr.md) |
+| Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; manques v1 des projets recompilés | code en RAM, périphériques non modélisés ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
+| DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; repli statique borné pour les anciens rapports de têtes | MZ/COM réels, x87 et ports complets |
 | NES | lue directement (testé) ; profil propre encore accepté ; manques en v1 | marques statiques |
 | PC Engine | lue directement (testé : jetons `@adresse` et `~MPR`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
 | Mega Drive | lue directement (testé : même code produit) ; manques en v1 | instructions Z80 en RAM, encore dans le profil propre |
@@ -38,7 +40,6 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
 | WonderSwan | lecteur commun (testé) ; portage `--ws-port` : registres constants natifs, DMA et appels C directs | retour des manques au format commun ; étape 5 sans objet (un seul V30MZ) |
-| DOS | lecteur commun (`deepeel_cov.h`) depuis le générateur DOS ; oracle et régions | retour des manques : sous-ensemble x86, attentes, MZ réel |
 
 La couverture v1 donne la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM). Sur les machines Sega et MSX, dont le mapper est libre, deepeel
@@ -62,14 +63,30 @@ lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou dra
 | Plateforme | État | Manque principal |
 |---|---|---|
 | Saturn | régions, portage natif commencé | portage |
-| Game Boy, NES, PC Engine, SNES, Vectrex | régions | retours de sous-programme, liens entre régions |
+| Game Boy, NES, PC Engine, SNES | régions | retours de sous-programme, liens entre régions |
+| Vectrex | régions 6809, couverture v1, observateurs et registre VIA dans deepeel | retours de sous-programme, liens entre régions |
 | Master System, Game Gear, SG-1000, MSX | traducteur Z80 commun | liens avec les autres Z80 |
 | Mega Drive | 68000 par régions, Z80 son par le traducteur commun | portage |
 | Neo Geo | 68000 par régions, Z80 à part | traducteur Z80 commun |
 | Neo Geo Pocket | une fonction par instruction, Z80 interprété | vraie traduction TLCS-900 |
 | WonderSwan | régions V30MZ, portage commencé (`--ws-port`), 20,3 instructions hôte par pas invité sur la fixture (259 avant ; mesure de son auteur) | portage |
-| DOS | interpréteur seul (copie du décodeur par opcode), aucun générateur | créer la plateforme dans `m0recomp`, sur le décodeur x86 partagé avec la WonderSwan |
+| Cortex-M0+ (META, Pokitto) | chaînes Thumb-1 par pages (META), entrées C (Pokitto), couverture v1, observateurs et registres des cartes | code en RAM, interruptions et périphériques non modélisés, portage natif |
+| DOS | régions x86 plates, repli interpréteur, attentes sautées, couverture v1 par deepeel (LE) | MZ/COM réels, x87 et ports complets, relogements MZ |
 | GBA, GP32 | confiées à un autre agent | |
+
+## État : coût mesuré sur fixtures synthétiques
+
+Instructions hôte par instruction invitée, hors boucle d’attente. Relevé du 27 décembre 2026 avec
+`perf stat -e instructions:u` sur cette machine : observations d’outil, pas mesures matérielles. Les fixtures
+sont synthétiques, sans jeu ; ces chiffres ne se comparent pas aux lignes de jeux de
+[PERFORMANCES-PLATEFORMES](PERFORMANCES-PLATEFORMES.fr.md).
+
+| Plateforme | Code traduit | Interpréteur du même projet | Méthode et fixture |
+|---|---:|---:|---|
+| DOS | 86,3 | 354,0 | hôte généré ; LE de 6 000 050 pas invités (boucle de calcul sans attente), couverture produite par `deepeel dos explore-hle` |
+| Vectrex | 11,1 | 145,1 | 600 trames ; boucle de 11 instructions / 47 cycles (RAM, appel, retour), 4,21 M instructions invitées comptées par les cycles ; coût de la boucle d’attente IFR retranché |
+| Cortex-M0+ META | 6,6 (7,5 brut) | 210,7 | 30 trames ; boucle de 9 instructions / 12 cycles, 18,08 M instructions invitées comptées par les cycles ; attente d’événement retranchée |
+| Cortex-M0+ Pokitto | 87,4 | 103,6 | harnais `m0_board_test` de gm0 ; même boucle, 30 trames, 18,08 M instructions invitées ; sans attente |
 
 ## Ordre
 

@@ -25,6 +25,12 @@ M/trame : millions d'instructions hôte par trame émulée, tout compris (proces
 | Saturn | — | — | SH-2 environ 62 %, vidéo 13 %, périphériques 5 % (sous `watch`) |
 | GBA, GP32, DOS, Cortex-M0+ | — | — | — |
 
+Mesures synthétiques du 27 décembre 2026 (hors jeu, hors boucle d'attente, `perf stat -e instructions:u`,
+fixtures décrites dans [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)) : DOS 86,3 instructions hôte par
+instruction invitée contre 354,0 pour l'interpréteur du même projet ; Vectrex 11,1 contre 145,1 ; Cortex-M0+ META
+6,6 contre 210,7 ; Cortex-M0+ Pokitto 87,4 contre 103,6. Ce sont des observations d'outil, pas des mesures
+matérielles, et elles ne se comparent pas aux lignes de jeux ci-dessus.
+
 La ventilation par poste faite de la même façon partout est dans la section suivante ; elle remplace, pour les
 plateformes mesurées, les chiffres ci-dessus (d'autres jeux et d'autres durées).
 

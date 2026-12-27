@@ -1,9 +1,9 @@
-# DOS : chaîne native et limite de recompilation
+# DOS : couverture, exploration et recompilation
 
 ## Ce qui existe
 
 `deepeel PROGRAM.EXE` explore un programme DOS avec la machine commune
-(MZ/COM en mode réel, ou LE/DPMI plat via `-hle`) puis publie
+(MZ/COM en mode réel, ou LE/DPMI plat avec `dos explore-hle`) puis publie
 `<nom>-pc-release/` :
 
 - `dos_native_host`, binaire natif qui embarque la machine DOS de deepeel ;
@@ -11,34 +11,73 @@
 - `run.sh`, qui lance l'hôte sur ce programme.
 
 C'est un **hôte natif interprété**, pas un binaire recompilé : le programme
-DOS est exécuté par l'interpréteur x86 de la machine, comme le fait
-`dos_host` de m0boy pour les images LE. Le test de bout en bout génère une
-fixture DOS, construit cette publication et la lance :
+MZ/COM est exécuté par l'interpréteur de la machine de deepeel, comme le fait
+`dos_host` de m0boy. Le test de bout en bout génère une fixture DOS, construit
+cette publication et la lance :
 
 ```sh
 tests/dos_native_chain.sh build/deepeel build/tests/fix_dos.exe
 # steps=6 stopped=1
 ```
 
-## Pourquoi pas de recompilation DOS
+Pour les images **LE/DPMI plates**, `m0recomp --system dos` produit en plus un
+projet desktop recompilé par régions x86, avec `--interp` comme oracle et
+`M0_COVERAGE=FICHIER` pour signaler les têtes restées à l'interpréteur au
+format v1 commun. Le générateur n'accepte encore que les objets LE plats ;
+MZ/COM réels restent à l'hôte interprété de deepeel.
 
-m0boy fournit un runtime DOS (`targets/dos/runtime`) et un interpréteur
-16/32 bits, mais **aucun émetteur x86** : son recompilateur ne couvre pas
-cette ISA. Écrire un traducteur x86 réel (décodage complet, segments réels,
-relogements MZ/COM, services DOS/DPMI, chaînes REP, x87) est un projet
-distinct ; ce n'est pas une simple configuration de plateforme.
+## Exploration LE et couverture
 
-C'est donc une **limite technique acceptée**, consignée ici plutôt que
-présentée comme une recompilation. Toutes les autres plateformes de campagne
-passent par `m0recomp_build` ; DOS est la seule exception, avec
-`native_system = NULL` dans `src/profiles/dos.c`.
+`deepeel dos explore-hle PROGRAM.EXE --cov program.cov` charge les objets LE
+avec le runtime m0boy (bases déclarées, relogements internes 32 bits, piles),
+initialise l'interpréteur x86 plat et active la clôture statique du noyau :
+celle-ci part de l'entrée LE et marque les octets de code atteints par les
+branchements et appels directs, y compris ceux qu'aucun chemin n'exécute.
+Les appels `INT` ne sont pas suivis dans le désassemblage statique au-delà du
+service. La couverture écrite est la v1 commune :
+
+```text
+# deepeel dos-hle coverage v1 (generic kernel): bank offset flags(...) hits
+00 0300 21 1
+00 0301 1 1
+...
+```
+
+Les octets atteints seulement par la clôture statique sortent avec les
+drapeaux 4 ou 20 ; les têtes naturelles ou forcées portent le drapeau 32
+(`kStart`). `m0recomp` lit directement ce fichier avec `m0boy/deepeel_cov.h` :
+quand la couverture marque tous les octets de code (lignes sans `kStart`),
+l'émetteur ne fait plus d'analyse statique au-delà des octets fournis ; un
+ancien rapport qui ne liste que des têtes garde un parcours statique borné à
+l'objet de code LE. `tests/core_dos.py` vérifie l'exploration et le format ;
+`tests/dos_native_chain.sh` vérifie la publication native.
+
+Le pont HLE maintient le PSP, les fichiers voisins en lecture seule, les
+services DOS/DPMI, le mode VGA 13h et le compteur d'horloge du BIOS. Les états
+d'exploration incluent l'état du CPU et des services. Le profil VGA mode 13h
+utilise 262 144 pas CPU par trame à une cadence virtuelle de 70,086 Hz. Le
+compteur BIOS et le HLE DiamondWare Sound ToolKit suivent cette même horloge.
+Les effets PCM DWD et la musique DWM sont mixés à 48 kHz dans le frontal SDL2.
+La synthèse FM approxime le rendu OPL. Sur Ganja Farmer, le chargement effectue
+5 486 relogements et fixe `EIP=00022fe8`, `ESP=00066660` ; le profil deepeel
+conserve une fenêtre de 1 Mio pour borner la taille des états. La capture DSY2
+documentée ci-dessous concerne le profil DOS réel.
+
+## Coût mesuré
+
+Sur la fixture LE synthétique de `m0boy/tests/dos_fixture.py`
+(`loop_count=1000000`, 6 000 050 pas, sans boucle d'attente), `perf stat -e
+instructions:u` donne 86,3 instructions hôte par pas invité pour l'hôte
+recompilé avec la couverture deepeel, contre 354,0 pour son `--interp`
+(observations d'outil, pas mesure matérielle ; détail dans
+`m0boy/docs/platform/dos/RECOMPILATION.fr.md`).
 
 ## Couverture et désync
 
 L'exploration, la couverture, les captures DSY et `desync run --platform dos`
 utilisent la même machine et le même noyau que les autres consoles. Le rejeu
 reste donc alignable et comparable ; seule la dernière étape (binaire
-recompilé) est remplacée par l'hôte.
+recompilé) est remplacée par l'hôte pour le MZ/COM réel.
 
 ## DOS x86 en mode réel
 
@@ -66,31 +105,3 @@ découpage. Pour comparer, remplacer `--core m0boy` par `--reference PILOTE`.
 L’exécutable est appelé sous la forme
 `PILOTE PROGRAM.EXE --boot OUT.dsy FIRST LAST` et suit
 `DEEPEEL_DSY_STRIDE` pour l’échantillonnage, en incluant le dernier point.
-
-### Entrée LE en mode protégé par chargement HLE
-
-`deepeel dos explore-hle PROGRAM.EXE --cov program.cov` passe par le
-même moteur d’exploration que le profil DOS réel. Le runtime natif de m0boy
-charge les objets LE aux bases déclarées par l’exécutable, applique les
-relogements internes 32 bits et initialise l’interpréteur x86 en mode plat.
-Les octets mappés gardent leur position dans le fichier, y compris les octets
-relogés. Les zones ajoutées par remplissage à zéro n’ont pas de source.
-
-Le cœur natif exécute les familles entières utilisées au démarrage
-(adressage ModR/M et SIB, opérations arithmétiques, pile, appels et branchements),
-les chaînes avec REP, et une partie du x87. Les opérations x87 utilisent le
-`long double` de l’hôte, avec une précision qui peut varier selon la plateforme.
-Le pont HLE maintient le PSP, les fichiers de données voisins en lecture seule,
-les services DOS/DPMI, le mode VGA 13h et le compteur d’horloge du BIOS. Les
-états d’exploration incluent l’état du CPU et des services. Le profil VGA
-mode 13h utilise 262 144 pas CPU par trame à une cadence virtuelle de
-70,086 Hz. Le compteur BIOS et le HLE DiamondWare Sound ToolKit suivent
-cette même horloge. Les effets PCM DWD et la musique DWM sont mixés à
-48 kHz dans le frontal SDL2. La synthèse FM approxime le rendu OPL.
-
-Sur Ganja Farmer, le chargement effectue 5 486 relogements et fixe
-`EIP=00022fe8`, `ESP=00066660`. Avec 16 Mio de RAM, le frontal SDL2 de m0boy
-affiche le menu principal. Le profil deepeel conserve une fenêtre de 1 Mio pour
-borner la taille des états. La capture DSY2 documentée ci-dessus concerne le
-profil DOS réel. Le jeu d’instructions x86 et les périphériques PC restent
-partiels.
