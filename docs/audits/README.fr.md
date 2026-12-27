@@ -18,8 +18,8 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 0 | Saturn | [FIDELITE](../platform/saturn/FIDELITE.fr.md) | [CONFORMITE](../platform/saturn/CONFORMITE.fr.md) ; lots [A](../platform/saturn/CONTRE-FIDELITE-A.fr.md) et [B](../platform/saturn/CONTRE-FIDELITE-B.fr.md) rendus | VDP1, VDP2 faits ; SH-2, SCU, SMPC, CD en cours ; SCSP, 68000, HLE à faire |
 | 1 | Mega Drive | [rendu](megadrive.fr.md) | [CONFORMITE](megadrive-conformite.fr.md) | DMA, ports VDP, miroirs RAM, PSG faits ; rendu (shadow, entrelacement), PAL, HV, 6 boutons, mappers à faire |
 | 2 | NES | [rendu](nes.fr.md) | [CONFORMITE](nes-conformite.fr.md) | CPU, PPU, APU, manette faits ; DMC, IRQ de trame, mappers, temporisation à faire |
-| 3 | SNES | [rendu](snes.fr.md) | à faire | — |
-| 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | à faire | — |
+| 3 | SNES | [rendu](snes.fr.md) | [CONFORMITE](snes-conformite.fr.md) | LoROM, DSP-1, `$6000`, WRIO, demi-teinte, SBC, ports SPC faits ; ExHiROM, `.srm`, SA-1, temporisation à faire |
+| 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | [CONFORMITE](gameboy-conformite.fr.md) | RAM MBC3, port série, boot CGB faits ; HDMA, fenêtre, temporisation, mappeurs à faire |
 | 5 | PC Engine | [rendu](pcengine.fr.md) | à faire | — |
 | 6 | Master System, Game Gear, SG-1000, MSX | en cours | — | — |
 | 7 | Neo Geo | à faire | — | — |

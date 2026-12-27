@@ -1505,3 +1505,9 @@ l'ancien format, qui ne portait qu'une image par cellules de 64 octets et le
 `.map` (image + carte : 26 Ko au lieu de 155 Ko) ; l'ensemble chaud tient en
 23 zones, 7 241 octets (moteur en banque 0, banque 3). Observations de
 l'outil, pas des mesures de matériel.
+
+## Contre-vérification de l'audit du cœur (27/12/2026)
+
+- m0boy : RAM cartouche des MBC3 à horloge, port série (décalage, horloge rapide CGB, annulation) et `F` après le boot
+  CGB ; `m0boy-tas-compat.patch` régénéré, ses correctifs de RAM et de série étant passés dans le runtime.
+  Détail : [gameboy-conformite](../../audits/gameboy-conformite.fr.md).

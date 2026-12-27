@@ -89,3 +89,8 @@ PPU modélise `ppu1_mdr`/`ppu2_mdr` (`$2138-$213F`), et les cycles 65C816 de
 comme dans le recompacteur (le code open-bus de fin de film divergeait sur ces
 cycles). Détail et preuves des écarts de frontière dans
 `docs/platform/snes/SYNC.fr.md` et `docs/platform/snes/MAPPERS.fr.md`.
+
+## Contre-vérification de l'audit du cœur (27/12/2026)
+
+- m0boy : LoROM au-delà de 2 Mio, fenêtres DSP-1, zone `$6000-$7FFF`, WRIO au reset, demi-teinte sur le fond en
+  couleur fixe, V du SBC décimal, écritures SPC `$F4-$F7`. Détail : [snes-conformite](../../audits/snes-conformite.fr.md).
