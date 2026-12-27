@@ -1,7 +1,8 @@
 # Conventions communes à toutes les plateformes
 
-Relevé du 27 décembre 2026, fait par lecture du code de `memscan` et de `m0boy`. Aucun essai par plateforme :
-une case « à vérifier » est à établir avant de la corriger.
+Relevé du 27 décembre 2026, fait par lecture du code de `memscan` et de `m0boy`, puis vérifié sur
+fixtures synthétiques pour la PC Engine et la SNES (boucle couverture, recompilation, exécution, manques
+relus, aucun manque restant). Une case « à vérifier » est à établir avant de la corriger.
 
 ## Les conventions
 
@@ -26,14 +27,14 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 
 | Plateforme | Comment `m0recomp` la reçoit | À faire |
 |---|---|---|
-| Game Boy, GBC | lecteur commun | retour des manques à vérifier |
+| Game Boy, GBC | lecteur commun ; manques des programmes recompilés en v1 | retour des manques à vérifier sur fixture |
 | Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
-| Master System, Game Gear, SG-1000, MSX | lecteur commun | retour des manques dans le même format |
+| Master System, Game Gear, SG-1000, MSX | lecteur commun ; manques des programmes recompilés en v1 | retour des manques à vérifier sur fixtures |
 | Vectrex, Cortex-M0+ | machine deepeel ajoutée (`src/mach/vectrex_machine.c`, `m0plus_machine.c`) ; lecture directe de la v1 par `m0recomp` (`deepeel_cov.h`), en plus des formats propres | retour des manques à vérifier ; voir `docs/platform/vectrex/COUVERTURE.fr.md`, `docs/platform/m0plus/COUVERTURE.fr.md` |
-| NES | lue directement (testé) ; profil propre encore accepté | marques statiques, retour des manques |
-| PC Engine | format propre (adresse, contexte MPR) | lecture directe, avec contexte |
-| Mega Drive | lue directement (testé : même code produit) | instructions Z80 en RAM, encore dans le profil propre |
-| SNES | format propre (adresse, contexte M/X/DBR/D) | lecture directe, avec contexte |
+| NES | lue directement (testé) ; profil propre encore accepté ; manques en v1 | marques statiques |
+| PC Engine | lue directement (testé : jetons `@adresse` et `~MPR`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
+| Mega Drive | lue directement (testé : même code produit) ; manques en v1 | instructions Z80 en RAM, encore dans le profil propre |
+| SNES | lue directement (testé : jetons `@adresse` et `~contexte`, boucle complète sur fixture) | retours de sous-programme, liens entre régions |
 | Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
 | WonderSwan | lecteur commun (testé) ; portage `--ws-port` : registres constants natifs, DMA et appels C directs | retour des manques au format commun ; étape 5 sans objet (un seul V30MZ) |
@@ -45,7 +46,10 @@ ajoute depuis la 0.615.0, en fin de ligne, des jetons `@<adresse CPU hexadécima
 
 Jetons facultatifs d’une ligne de couverture, après les champs existants, répétables, ignorés des anciens
 lecteurs : `@<adresse>` (adresse vue par le processeur) et `~<contexte>` (banque, MPR, drapeaux). La PC Engine
-devra les écrire.
+et la SNES les écrivent : `~` porte les huit octets MPR (16 chiffres hexadécimaux) sur PC Engine et
+K/DBR/D/M-X-E (10 chiffres) sur SNES. Les manques des programmes recompilés et le fichier `<nom>.ctx.cov`
+écrit par deepeel via `M0_COVERAGE` sortent aussi en v1, avec ces jetons. Le build ne repasse plus la carte
+PNG en `--coverage-map` : les jetons `@` de la couverture nomment déjà les fenêtres CPU.
 
 Toutes les lectures prennent les marques seulement statiques (drapeaux 4 et 20), comme la compilation Game Boy ;
 une donnée prouvée n’est jamais compilée.
