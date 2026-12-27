@@ -24,7 +24,7 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 6 | Master System, Game Gear, SG-1000, MSX | [rendu](sms-msx.fr.md) | [CONFORMITE](sms-msx-conformite.fr.md) | compteur H, stéréo GG, coïncidences TMS9918 faits ; 224 lignes, PAL, `$3E`, manette 2, clavier MSX à faire |
 | 7 | Neo Geo | [rendu](neogeo.fr.md) | [CONFORMITE](neogeo-conformite.fr.md) | miroirs des ports Z80, octets en palette faits ; carte mémoire, protections, services HLE à faire |
 | 8 | Neo Geo Pocket | [rendu](ngp.fr.md) | à faire | — |
-| 9 | WonderSwan | en cours | — | — |
-| 10 | Vectrex, Cortex-M0+, DOS | à faire | — | — |
+| 9 | WonderSwan | [rendu](wonderswan.fr.md) | à faire | — |
+| 10 | Vectrex, Cortex-M0+, DOS | en cours | — | — |
 
 GBA et GP32 sont confiées à un autre agent.
