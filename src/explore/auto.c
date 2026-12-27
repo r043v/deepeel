@@ -1200,18 +1200,24 @@ static void collect_deep(Stack *s, Task *t, int splice, int forks, unsigned *cou
     closedir(d);
 }
 
-// The scout: when the instrumented exploration levels off, the game is recompiled from what it found and played
-// natively, many times faster.  It reports the code it had to interpret and the states where it found it.
-// early: this first one is built at once from what is found without running; once it finds nothing more, the usual one follows
+// The scout: as soon as there is code, the game is recompiled from what was found and played
+// natively, many times faster; the build is made again as the coverage grows.  It reports the code it had to interpret and the states where it found it.
+// early: the Saturn holds its random runs until the first build is there (a fork of this machine shows nothing meanwhile)
+// built_code, built_t: the coverage the last build was made from, and when it started
 // dry: passes in a row without new code; found: new code since the last build; films: movies still to play
 // DP_SCOUT_FILMS: a first build, still without a map, is made at once and plays the movies whole; the game is then
 // recompiled from what they ran, and again each time the scouts find enough.
-typedef struct { int state, early; pid_t build; char bin[1500]; unsigned dry; size_t found, code; time_t code_t; int films, late; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
+typedef struct { int state, early; pid_t build; char bin[1500]; unsigned dry; size_t found, built_code; time_t built_t; int films, late; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
 // The recompiler reads what the campaign keeps in its directory as it is: no profile to export first.
-static int scout_direct(const DpPlatInfo *p) { return p->scout == DP_SCOUT_EARLY || !strcmp(p->id, "nes"); }
+static int scout_direct(const DpPlatInfo *p) { return !strcmp(p->id, "saturn") || !strcmp(p->id, "nes"); }
+// The built games that replay a movie frame by frame (deepeel scout-run with a movie).
+static int scout_replays(const DpPlatInfo *p) { return !strcmp(p->id, "gba") || !strcmp(p->id, "gb") || !strcmp(p->id, "gbc") || !strcmp(p->id, "nes") || !strcmp(p->id, "ngp"); }
 
 static void scout_build(Scout *sc, const char *exe, const char *rom, const char *outdir, const char *profile, const char *why) {
     sc->found = 0;
+    sc->dry = 0;
+    sc->built_t = time(NULL);
+    pthread_mutex_lock(&g_map.mu); sc->built_code = g_map.cs.code; pthread_mutex_unlock(&g_map.mu);
     char out[1200], log[1200];
     snprintf(out, sizeof out, "%s/scout", outdir);
     snprintf(log, sizeof log, "%s/scout.log", outdir);
@@ -1230,7 +1236,7 @@ static void scout_poll(Scout *sc, const char *outdir) {
     if (f) {
         if (fgets(sc->bin, sizeof sc->bin, f) && !access(sc->bin, X_OK)) sc->state = 2;
         fclose(f);
-    }
+    } else if (sc->bin[0] && !access(sc->bin, X_OK)) sc->state = 2;   // a rebuild that failed: the previous one plays on
     note(sc->state == 2 ? "native scout ready\n" : "no native scout (see %s/scout.log)\n", outdir);
 }
 
@@ -2103,7 +2109,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
     char scout_profile[1250];
     snprintf(scout_profile, sizeof scout_profile, "%s/scout-profile", local);
-    Scout scout = { .state = !films_only && g_scout && plat->scout ? 0 : -1, .early = plat->scout == DP_SCOUT_EARLY };
+    Scout scout = { .state = !films_only && g_scout && plat->scout ? 0 : -1, .early = !strcmp(platform, "saturn") };
     if (scout.state == 0 && !strcmp(platform, "saturn")) {   // the workers hand the code they execute to the native build
         mkdirs(scout_profile);
         char *absolute = realpath(outdir, NULL);   // both kinds of build read one of these two directories
@@ -2119,9 +2125,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     }
     uint8_t *film_scouted = calloc(nm + 1, 1);
     const int scout_films = !scout.state && plat->scout == DP_SCOUT_FILMS && film_scouted;
-    if (scout_films) {
+    if (!scout.state && scout_replays(plat) && film_scouted)
         for (size_t i = 0; i < stk.nt; i++) if (tk[i].kind == K_MOVIE && (size_t)tk[i].movie < nm) film_scouted[tk[i].movie] = tk[i].done || mv[tk[i].movie].rom[0];
+    if (!scout.state && scout_replays(plat) && film_scouted)
         for (size_t m = 0; m < nm; m++) scout.films += !film_scouted[m];
+    if (scout_films) {
         scout_build(&scout, exe, rom, outdir, outdir, "start of the campaign");
     }
     pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
@@ -2134,7 +2142,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         // 1. reap
         int inferred = finish_inference(&inference, &un, 0, &reaped_cpu);
         if (scout.state == 3 && inference.pid <= 0) {
-            if (inferred && !g_stop && !stopping) scout_build(&scout, exe, rom, outdir, scout_films ? outdir : scout_profile, "coverage levels off");
+            if (inferred && !g_stop && !stopping) scout_build(&scout, exe, rom, outdir, scout_films ? outdir : scout_profile, "coverage exported");
             else scout.state = -1;
         }
         map_dirty |= inferred;
@@ -2178,11 +2186,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     else if (t->gain) note("scout done, +%zu bytes of code\n", t->gain);
                     if (t->gain) { scout.dry = 0; scout.early = 0; }
                     else if (!bad && scout_films && !scout.late) { if (scout.state == 2) scout.state = 0; }   // once more when the coverage levels off
-                    else scout.dry++;
-                    if (scout.state == 2 && scout.dry >= CAMP_SCOUT_DRY) {
-                        scout.state = -1;
-                        note("%u native passes without new code, back to instrumented random runs\n", scout.dry);
-                    }
+                    else if (++scout.dry == CAMP_SCOUT_DRY)
+                        note("%u native passes without new code, back to instrumented random runs until the next build\n", scout.dry);
                 }
                 unlink(t->lfr);
                 continue;
@@ -2362,7 +2367,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 // would take hours to reach.
                 // The first one has that slot; the others take free ones, up to a share of the workers.
                 const int scouts_max = cap / CAMP_SCOUT_SHARE > 1 ? (int)(cap / CAMP_SCOUT_SHARE) : 1;
-                while ((!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
+                while (scout.dry < CAMP_SCOUT_DRY && (!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
                        scout_start(&stk, tk, &scout, exe, rom, base, outdir, NULL, 0)) {
                     running++; run_kind[K_SCOUT]++; if (room > 0) room--;
                     headroom += rss_light;
@@ -2381,7 +2386,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const long target_cap = every && cap / every > 0 ? cap / every : 1;
             int targeted;
             // One interpreted random run stays beside the scouts: it records what the game reads, they do not.
-            stk.hold_random = scout.state == 2 && run_kind[K_RANDOM] >= 1;
+            stk.hold_random = scout.state == 2 && scout.dry < CAMP_SCOUT_DRY && run_kind[K_RANDOM] >= 1;
             char start_state[1300]; snprintf(start_state, sizeof start_state, "%s/start.state", outdir);
             // ARM snapshots carry their pages across worker-local stores.
             const int has_start = !access(start_state, R_OK);
@@ -2611,25 +2616,22 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             int films_left = 0;
             for (size_t i = 0; i < stk.nt && !films_left; i++) films_left = (is_film(&tk[i]) || (tk[i].kind == K_SCOUT && tk[i].film)) && !tk[i].done;
             const char *after = getenv("DEEPEEL_SCOUT_AFTER");
-            const unsigned scout_after = after ? (unsigned)atoi(after) : g_plateau && g_plateau / 3 < CAMP_SCOUT_AFTER ? g_plateau / 3 : CAMP_SCOUT_AFTER;
-            // The first one is not built from the static walk alone: the attract has played, and stopped finding code.
-            // (Without a picture there is no frame count: the stall alone decides.)
-            int attract_played = 1;
-            // the stall is everybody's: whatever the attract or a random run still finds delays the build
-            for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].screen && tk[i].screen->progress != tk[i].progress) {
-                tk[i].progress = tk[i].screen->progress; scout.code_t = clock_now;
-            }
-            if (!scout.code_t || code > scout.code) { scout.code = code; scout.code_t = clock_now; }
-            const int attract_level = !films_left || (attract_played && clock_now - scout.code_t >= CAMP_SCOUT_ATTRACT_STALL);
-            if (!scout.state && inference.pid <= 0 && (scout.early ? un.n > 0 && attract_level : !films_left && clock_now - grown_t >= (time_t)scout_after)) {
+            const unsigned scout_after = after ? (unsigned)atoi(after) : CAMP_SCOUT_AFTER;
+            // The first build takes whatever has been found by then; later ones follow what the coverage gained.
+            const int first = !scout.state && un.n && code && clock_now - t_start >= (time_t)scout_after;
+            const size_t regrow = scout.built_code / 4 > CAMP_SCOUT_REGROW ? scout.built_code / 4 : CAMP_SCOUT_REGROW;
+            const int grown = scout.state == 2 && code >= scout.built_code + regrow && clock_now - scout.built_t >= CAMP_SCOUT_REGROW_SECS;
+            if ((first || grown) && inference.pid <= 0 && !g_stop && !stopping) {
                 saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
                 if (scout_direct(plat)) {
-                    scout_build(&scout, exe, rom, outdir, outdir, scout.early ? "attract level" : "coverage levels off");
+                    scout_build(&scout, exe, rom, outdir, outdir, first ? "first code found" : "coverage grown");
                 } else {
                     // Export a fresh private profile without blocking live workers.
                     char prefix[1500];
                     snprintf(prefix, sizeof prefix, "%s/%s", scout_films ? outdir : scout_profile, name);
                     scout.late = 1;
+                    scout.found = scout.dry = 0;
+                    scout.built_t = clock_now; scout.built_code = code;
                     start_inference(&inference, exe, rom, scout_profile, &un, prefix);
                     scout.state = inference.pid > 0 ? 3 : -1;
                 }

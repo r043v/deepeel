@@ -85,13 +85,13 @@
 #define CAMP_STOP_SECS         30       /* a stop waits this long for the children, then kills them */
 
 /* Native scout: the game recompiled during the campaign, playing from its snapshots. */
-#define CAMP_SCOUT_AFTER      300       /* seconds of level code coverage (movies done) before it is built */
+#define CAMP_SCOUT_AFTER       15       /* seconds of campaign before the first native build, once there is code */
+#define CAMP_SCOUT_REGROW    4096       /* bytes of code (and a quarter more than it was built from) that rebuild it... */
+#define CAMP_SCOUT_REGROW_SECS 120      /* ...at most this often */
 #define CAMP_SCOUT_SECS        60       /* one scout run */
 #define CAMP_SCOUT_GRACE       30       /* more than that for its start and its end before it is killed: a loaded machine needs it */
 #define CAMP_SCOUT_FILMS_REBUILD 1024   /* DP_SCOUT_FILMS: bytes of code new to the scouts' build before the next one */
 #define CAMP_SCOUT_STATES     600       /* snapshots it starts from */
-#define CAMP_SCOUT_ATTRACT_FRAMES 1000  /* the first native build waits for this much attract... */
-#define CAMP_SCOUT_ATTRACT_STALL    60  /* ...then for this many seconds without a new byte of code */
 #define CAMP_PRE_RANDOM          2      /* random runs from power-on before the first native build */
 #define CAMP_SCOUT_SHARE        2       /* once built, scouts take up to 1/N of the workers */
 #define CAMP_SCOUT_DRY          8       /* passes in a row without new code before the native ones end */

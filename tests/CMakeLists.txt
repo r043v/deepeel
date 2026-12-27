@@ -1060,6 +1060,10 @@ if(TARGET deepeel AND TARGET m0recomp)
     # m0boy is added EXCLUDE_FROM_ALL: the test needs its recompiler built
     add_custom_target(cov_loop_tools ALL)
     add_dependencies(cov_loop_tools m0recomp)
+    # a movie played by the recompiled game reports the code behind its presses
+    add_test(NAME native_film COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_film.py $<TARGET_FILE:deepeel>)
+    set_tests_properties(native_film PROPERTIES TIMEOUT 900
+      ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     # a disc nobody has run: its static analysis alone gives the port build its code
     add_test(NAME saturn_static_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_static_disc.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
     # the platform conventions, one test per platform (docs/CONVENTIONS-PLATEFORMES.fr.md): coverage v1 read

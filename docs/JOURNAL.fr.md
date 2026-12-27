@@ -3158,3 +3158,9 @@ l'analyse statique par plateforme est dans [CONVENTIONS-PLATEFORMES.fr.md](CONVE
 - `bench_pokitto` : 147,22 instructions hôte par instruction invitée avant, 107,22 après (198,78 pour
   l'interpréteur). Reste : une instruction par appel, puis horloge et exceptions à chaque instruction ; la
   traduction par chaînes du META n'est pas branchée sur la carte LPC11U68.
+
+## 0.620.0 — le natif dès que possible, et les films en natif
+
+La campagne construit le jeu recompilé dès le premier code (15 s), le reconstruit quand la couverture grandit, et
+l'étend à SMS, GG et NGP. Les films GB, NES et NGP sont aussi joués par le natif, comme ceux de la GBA ; nouvelle
+commande `deepeel native-replay`. Détails et tableau par plateforme : `COUVERTURE.fr.md` §2.9.

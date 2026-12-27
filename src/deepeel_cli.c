@@ -6,11 +6,14 @@
 #include "desync/cli.h"
 int dp_saturn_video_diff(int argc, char **argv);   // src/mach/saturn_video_diff.c
 #include "core/desync_src.h"
+#include "core/dpmachine.h"
 #include "core/dpmasks.h"
+#include "core/dpmovie.h"
 #include "core/emuprofile.h"
 #include "core/platforms.h"
 #include "core/shquote.h"
 #include "explore/auto.h"
+#include "explore/tasshot.h"
 #include "explore/origin.h"
 #include "platform/saturn/saturn_platform.h"
 #include "mach/saturn_static.h"
@@ -22,6 +25,7 @@ int dp_saturn_video_diff(int argc, char **argv);   // src/mach/saturn_video_diff
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 int dp_desync_explain(int argc, char **argv);
@@ -80,7 +84,7 @@ static int write_file_atomic(const char *path, const void *data, size_t n) {
 // deepeel scout-run BINARY STATES SNAPDIR SCREEN REPORT SECONDS SEED [PLATFORM ROM BIOS [MOVIE EMULATOR]]: the campaign's side of a native scout (a game
 // m0boy built).  Its pipe carries records of u32 tag, u32 length, bytes (m0boy's m0_partial_cov.h): the code it had to
 // interpret goes to REPORT, its screen to SCREEN for the live window, the states it reached to SNAPDIR.
-// A GBA build is given its cartridge and BIOS; with MOVIE it plays that once, as EMULATOR ran it, and STATES is "-".
+// A GBA build is given its cartridge and BIOS; with MOVIE a build plays it once, as EMULATOR ran it, and STATES is "-".
 // Code it can only show as RAM bytes ('N') is looked for in the image of the game.
 static uint8_t *scout_image(const char *platform, const char *rom, size_t *size) {
     if (!strcmp(platform, "saturn")) return dp_saturn_rom_file(rom, size);
@@ -124,6 +128,27 @@ static int scout_gba_args(char **a, const char *snaps, char **av) {
     if (prefetch) { av[n++] = "--mgba-prefetch"; av[n++] = prefetch; }
     return 1;
 }
+// The movie of the other consoles as the built games read it (m0boy m0_movie_pad): one byte of buttons per frame.
+static int scout_pads(const char *platform, const char *movie, const char *emulator, const char *snaps) {
+    static const uint32_t bit[8] = { DP_IN_B1, DP_IN_B2, DP_IN_SELECT, DP_IN_START, DP_IN_RIGHT, DP_IN_LEFT, DP_IN_UP, DP_IN_DOWN };
+    DpMovie m;
+    char err[256] = "", path[1200];
+    if (!dp_movie_load(platform, movie, &m, err, sizeof err)) { fprintf(stderr, "scout: %s: %s\n", movie, err); return 0; }
+    uint8_t *out = malloc(m.frames ? m.frames : 1);
+    for (uint32_t f = 0; out && f < m.frames; f++) {
+        out[f] = 0;
+        for (unsigned i = 0; i < 8; i++) if (m.masks[f] & bit[i]) out[f] |= (uint8_t)(1u << i);
+    }
+    char *dir = realpath(snaps, NULL);
+    snprintf(path, sizeof path, "%s/film.pads", dir ? dir : snaps);
+    free(dir);
+    const int ok = out && m.frames && du_write_file(path, out, m.frames);
+    free(out); dp_movie_free(&m);
+    if (!ok) { fprintf(stderr, "scout: cannot write %s\n", path); return 0; }
+    dp_emu_profile_apply(platform, emulator, 0);
+    setenv("M0_SCOUT_PADS", path, 1);
+    return 1;
+}
 static int cmd_scout_run(char **a, int extra) {
     const char *snaps = a[2], *screen = a[3], *report = a[4];
     const int film = extra == 5;
@@ -131,6 +156,7 @@ static int cmd_scout_run(char **a, int extra) {
     char *rom = extra ? realpath(a[8], NULL) : NULL;
     char *av[16] = { binary };
     if (binary && extra && !strcmp(a[7], "gba") && !scout_gba_args(a + 7, snaps, av)) return 1;
+    if (binary && film && strcmp(a[7], "gba") && !scout_pads(a[7], a[10], a[11], snaps)) return 1;
     if (!binary || !states || (extra && !rom)) { perror(!binary ? a[0] : !states ? a[1] : a[8]); free(binary); free(states); free(rom); return 1; }
     int fd[2];
 #ifdef _WIN32
@@ -206,6 +232,69 @@ static int cmd_scout_run(char **a, int extra) {
     dp_origin_free(origin);
     free(binary); free(states); free(rom);
     return !records ? 1 : WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+
+// deepeel scout-build ROM COVERAGE_DIR OUT: the quick build of a native scout; OUT/program names the binary.
+static int cmd_scout_build(char **a) {
+    unsetenv("M0_COVERAGE");
+    setenv("SATURN_PORT_AGAIN", "1", 1);   // a scout only explores: leave no reported instruction to the interpreter
+    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
+    static M0BuildResult result;
+    if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
+    char path[1200]; snprintf(path, sizeof path, "%s/program", a[2]);
+    return !write_file_atomic(path, result.program, strlen(result.program));
+}
+
+// deepeel native-replay ROM --tas FILM [--cov DIR] [--bios FILE]: the movie played by the game recompiled from the
+// coverage of DIR.  What the build could not compile is added to DIR/native-film.partial.cov (coverage v1), which the
+// next build and the exploration read.  Only the consoles whose built game replays a movie.
+static int cmd_native_replay(int argc, char **argv) {
+    const char *rom = NULL, *movie = NULL, *cov = NULL, *bios = "";
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--tas") && i + 1 < argc) movie = argv[++i];
+        else if (!strcmp(argv[i], "--cov") && i + 1 < argc) cov = argv[++i];
+        else if (!strcmp(argv[i], "--bios") && i + 1 < argc) bios = argv[++i];
+        else if (argv[i][0] != '-' && !rom) rom = argv[i];
+        else { rom = NULL; break; }
+    }
+    const DpPlatInfo *info = rom ? dp_platform_by_ext(rom) : NULL;
+    if (!info && rom && du_has_suffix(rom, ".gb")) info = dp_platform_find("gb");
+    if (!rom || !movie) { fprintf(stderr, "usage: deepeel native-replay ROM --tas FILM [--cov DIR] [--bios FILE]\n"); return 2; }
+    if (!info || (strcmp(info->id, "gb") && strcmp(info->id, "gbc") && strcmp(info->id, "nes") && strcmp(info->id, "gba") && strcmp(info->id, "ngp"))) {
+        fprintf(stderr, "native-replay: no built game of this console replays a movie yet (GB, GBC, NES, GBA, NGP do)\n");
+        return 2;
+    }
+    DpMovie m;
+    char err[256] = "", emu[64] = "", dir[1024];
+    if (!dp_movie_load(info->id, movie, &m, err, sizeof err)) { fprintf(stderr, "native-replay: %s: %s\n", movie, err); return 1; }
+    const uint32_t frames = m.frames;
+    dp_movie_free(&m);
+    dp_tasshot_emu(rom, frames, movie, emu, sizeof emu);
+    if (!emu[0]) { fprintf(stderr, "native-replay: the TASVideos API does not name the emulator of %s (deepeel tasdb sync)\n", movie); return 1; }
+    if (cov) snprintf(dir, sizeof dir, "%s", cov);
+    else {
+        const char *base = strrchr(rom, '/'); base = base ? base + 1 : rom;
+        const char *dot = strrchr(base, '.');
+        snprintf(dir, sizeof dir, "%.*s.deepeel", (int)(dot ? dot - base : (long)strlen(base)), base);
+    }
+    char out[1100], snaps[1100], screen[1100], report[1100], program[1100], bin[4096] = "";
+    snprintf(out, sizeof out, "%s/scout", dir);
+    snprintf(snaps, sizeof snaps, "%s/native-film", dir);
+    snprintf(screen, sizeof screen, "%s/native-film/screen.frame", dir);
+    snprintf(report, sizeof report, "%s/native-film.partial.cov", dir);
+    snprintf(program, sizeof program, "%s/program", out);
+    if (!du_mkdir_p(snaps)) { fprintf(stderr, "native-replay: %s\n", du_err); return 1; }
+    char *build[3] = { (char *)rom, dir, out };
+    if (cmd_scout_build(build)) return 1;
+    FILE *f = fopen(program, "r");
+    if (!f || !fgets(bin, sizeof bin, f)) { fprintf(stderr, "native-replay: no program was built\n"); if (f) fclose(f); return 1; }
+    fclose(f);
+    char *run[12] = { bin, (char *)"-", snaps, screen, report, (char *)"86400", (char *)"1",
+                      (char *)info->id, (char *)rom, (char *)bios, (char *)movie, emu };
+    const time_t started = time(NULL);
+    const int rc = cmd_scout_run(run, 5);
+    fprintf(stderr, "native-replay: %u frames in %ld s%s\n", frames, (long)(time(NULL) - started), rc ? ", the game stopped before the end" : "");
+    return rc;
 }
 
 // DOS has no x86 recompiler yet: its native chain is a host that embeds the same DOS machine the explorer runs.
@@ -307,17 +396,6 @@ static int build_recompiled(const char *rom, const char *platform, const char *o
     return m0recomp_build(&request, NULL);
 }
 
-// deepeel scout-build ROM COVERAGE_DIR OUT: the quick build of a native scout; OUT/program names the binary.
-static int cmd_scout_build(char **a) {
-    unsetenv("M0_COVERAGE");
-    setenv("SATURN_PORT_AGAIN", "1", 1);   // a scout only explores: leave no reported instruction to the interpreter
-    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
-    static M0BuildResult result;
-    if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
-    char path[1200]; snprintf(path, sizeof path, "%s/program", a[2]);
-    return !write_file_atomic(path, result.program, strlen(result.program));
-}
-
 /* m0boy's build driver re-runs this executable as its own worker (Windows has no fork): -1 when this is not one */
 extern int m0recomp_child(int argc, char **argv);
 
@@ -336,6 +414,7 @@ int main(int argc, char **argv) {
 #endif
     if ((argc == 9 || argc == 12 || argc == 14) && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2, argc - 9);
     if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
+    if (argc >= 2 && !strcmp(argv[1], "native-replay")) return cmd_native_replay(argc - 2, argv + 2);
     deepeel_after_campaign(build_recompiled);
     dp_auto_set_scout(1);
     if (argc >= 3 && !strcmp(argv[1], "dasm")) return dp_dasm_main(argc - 2, argv + 2);

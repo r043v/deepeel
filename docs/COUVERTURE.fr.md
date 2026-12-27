@@ -618,6 +618,36 @@ qui fournissent les hooks requis.
 
 ---
 
+### 2.9 Le natif dès que possible
+
+L'exploration instrumentée découvre ; le jeu recompilé depuis ce qu'elle a trouvé joue beaucoup plus vite et rend,
+en couverture v1, le code qu'il a dû interpréter. La campagne emploie ce natif (l'« éclaireur », `deepeel scout-build`
+et `scout-run`) dès qu'elle le peut, sans attendre que la couverture plafonne :
+
+- première construction dès qu'il y a du code (15 s de campagne, `DEEPEEL_SCOUT_AFTER`) ; la GBA construit dès le
+  départ, sans carte ;
+- reconstruction quand la couverture a grandi d'un quart (et d'au moins 4096 octets), au plus toutes les 120 s, ou
+  quand les éclaireurs ont rendu assez d'instructions ; une reconstruction qui échoue laisse jouer le programme précédent ;
+- après 8 passes à la manette sans nouveau code, les passes s'arrêtent jusqu'à la construction suivante.
+
+| Plateforme | Éclaireur à la manette | Film rejoué en natif |
+|---|---|---|
+| GB, GBC, NES, NGP | oui | oui |
+| GBA | oui (après les films) | oui |
+| SMS, GG | oui | non : le noyau Sega lit ses films hors de `dp_movie_load`, à brancher |
+| Saturn | oui | non : `saturn_host --pads` existe, la synchronisation d'un film (chargements plus courts) reste à établir |
+| MD, SNES, PCE, WS, Neo Geo, M0+, MSX, SG-1000, Vectrex, GP32 | non : le programme généré n'a ni boucle sans écran (`m0_train.h`) ni rejeu de film | non |
+
+`deepeel native-replay ROM --tas FILM [--cov DIR]` rejoue un film seul : construction depuis la couverture de `DIR`,
+film joué en entier, manques ajoutés à `DIR/native-film.partial.cov` que la construction suivante et l'exploration
+relisent. L'émulateur du film vient de l'API TASVideos ; sans réponse, la commande s'arrête. Format du film pour le
+jeu construit : un octet de boutons par trame (`M0_SCOUT_PADS`, m0boy `m0_movie_pad`).
+
+Limites : le natif ne rapporte que le code qu'il n'a pas compilé. Les lectures de données, les registres et les copies
+ROM→VRAM restent observés par le noyau, qui rejoue donc toujours les films. La synchronisation d'un rejeu natif n'est
+pas vérifiée trame à trame ; une désynchronisation est un défaut à traquer avec `deepeel desync`, pas un film à
+réadapter. Test : `native_film` (NES et GB synthétiques).
+
 ## 3. Matériel intégral
 
 **Règle** : chaque surface matérielle d'une plateforme figure dans son

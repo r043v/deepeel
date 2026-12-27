@@ -20,9 +20,8 @@ typedef struct DpExploreProfile {
 
 enum {
     DP_SCOUT_NONE,
-    DP_SCOUT_LATE,             // built once the coverage levels off, plays from the campaign's snapshots
-    DP_SCOUT_FILMS,            // built at once: plays the movies whole, then is rebuilt from what they ran
-    DP_SCOUT_EARLY             // built from what is found without running (once the attract is level), rebuilt from what the scouts find
+    DP_SCOUT_EARLY,            // built as soon as there is code, rebuilt when the coverage grows or the scouts find enough
+    DP_SCOUT_FILMS             // built at once, without a map: plays the movies whole, then is rebuilt from what they ran
 };
 
 typedef struct DpPlatInfo {

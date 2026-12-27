@@ -10,6 +10,7 @@ const DpPlatInfo dp_info_sms = {
     .exts = " .sms ",
     .infer_exts = " .sms ",
     .native_system = "sms",
+    .scout = DP_SCOUT_EARLY,
     .bh_core = "sms",
     .bh_label = "BizHawk SMSHawk",
     .bh_extra = "",
@@ -27,6 +28,7 @@ const DpPlatInfo dp_info_gg = {
     .exts = " .gg ",
     .infer_exts = " .gg ",
     .native_system = "gg",
+    .scout = DP_SCOUT_EARLY,
     .explore = X_Z80,
 };
 
