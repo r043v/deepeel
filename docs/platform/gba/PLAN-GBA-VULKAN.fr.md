@@ -1,5 +1,10 @@
 # GBA — optimiser le rendu et le porter sur Vulkan
 
+**Reprise du 27 décembre** — voir le [plan GBA](PLAN.fr.md). La révision
+m0boy `ded449c5` contient déjà la capture, le shader et l’intégration PC.
+Consulter son `docs/platform/gba/VULKAN.fr.md` avant de reprendre les cases
+historiques ci-dessous.
+
 **État au 26 décembre 2026.** Le rendu actuel est logiciel. Le premier
 livrable Vulkan doit produire les 38 400 couleurs de la trame à partir de
 l'état vidéo GBA. Le GPU décode les tuiles, échantillonne les fonds et les

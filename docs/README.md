@@ -35,7 +35,7 @@ On ne crée que les fichiers qui ont un contenu. Règles de rédaction :
 | Sega Saturn | [saturn](platform/saturn/README.fr.md) |
 | SNES | [snes](platform/snes/README.fr.md) |
 | GP32 (et cœur ARMv4T) | [gp32](platform/gp32/README.fr.md) |
-| Game Boy Advance | [gba](platform/gba/COUVERTURE.fr.md), [vidéo](platform/gba/GBA-VIDEO.fr.md) |
+| Game Boy Advance | [plan et reprise](platform/gba/PLAN.fr.md), [gba](platform/gba/COUVERTURE.fr.md), [vidéo](platform/gba/GBA-VIDEO.fr.md) |
 | Mega Drive | [md](platform/md/COUVERTURE.fr.md) |
 | NES | [nes](platform/nes/COUVERTURE.fr.md) |
 | PC Engine | [pce](platform/pce/COUVERTURE.fr.md) |

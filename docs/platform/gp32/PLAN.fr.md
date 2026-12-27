@@ -1,5 +1,12 @@
 # Plan GP32 et GBA
 
+**Une étape par session, GBA comme GP32.** Après les vérifications,
+mettre à jour le journal et la reprise, puis s’arrêter pour le clear.
+Vérifier les révisions avant de choisir le jalon. La référence memscan
+`dee7d967` contient déjà les validations GP32 58 et 59.
+
+Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation et la vidéo.
+
 **GP32 — démarrage direct obligatoire.** Charger le jeu en HLE, sans yAnl,
 sans navigation dans un lanceur et sans état hérité d’un firmware.
 Les anciens parcours et leurs chiffres sont archivés. Suivre le
