@@ -239,6 +239,7 @@ typedef struct DpCoreResult {
     uint8_t *inferred;         // C4: DP_MAP_* inference per ROM byte (padding, gap fill, copy-table siblings); never an observation
     uint64_t inferred_code, inferred_pad, inferred_data, padding_bytes, sib_tables, sib_bytes, sib_refused, jt_tables, jt_bytes;
     uint8_t *page_win;
+    uint8_t *win;         // DpMachine.cov_windows: per ROM index, bit w = executed or statically reached at CPU address w * 8 KiB
     uint32_t *live;       // C11 liveness: per 256-byte ROM page, a bitmap of the 256-byte RAM pages its natural-path instructions read
     // typed register accesses (natural paths only): per platform-registry slot, CPU reads, CPU writes and the set of
     // distinct byte values written; reg_slot maps an address to its slot + 1 (0 = not a register)
@@ -356,6 +357,11 @@ void dp_core_result_free(DpCoreResult *r);
 // called by dp_core_result_free before the arrays go, so that a live viewer (--mapwin) stops reading them
 void dp_core_live_release(void (*cb)(const DpCoreResult *r));
 
+// Records that the byte at ROM index k was reached at CPU address pc (DpCoreResult.win).
+static inline void dp_core_win(uint8_t *win, size_t k, uint32_t pc) {
+    const uint8_t bit = (uint8_t)(1u << ((pc >> 13) & 7u));
+    if (win && !(__atomic_load_n(&win[k], __ATOMIC_RELAXED) & bit)) __atomic_fetch_or(&win[k], bit, __ATOMIC_RELAXED);
+}
 void dp_core_write_cov(const char *path, const char *id, const struct DpMachine *m, const DpCoreResult *r);   // P10: the machine geometry decides the offsets
 /* --cov-transfer ROM COV: replay another revision's executed coverage as speculative
  * seeds where the two images' four-byte instruction windows match exactly.  Returns

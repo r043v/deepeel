@@ -373,6 +373,7 @@ static void closure_run(DpCoreResult *r, const ClosureView *v, const DpIsa *isa,
         for (unsigned i = 0; i < f.length; i++) {
             int64_t q = v->m ? cview_index(v, r, pc + i, bk) : (k + i < (int64_t)r->rom_size ? k + i : -1);
             if (q >= 0) {
+                dp_core_win(r->win, (size_t)q, pc + i);
                 // "zero data marked code" point 2: a byte reached by a trusted walk (a proven edge from
                 // executed code) is static; a byte reached only by an untrusted one (a call's fall-through,
                 // a concrete-stack return) is provisional — counted as code once execution, a trusted walk
@@ -679,6 +680,7 @@ static void proof_walk(Proof *p) {
         for (unsigned i = 0; i < f.length; i++) if (p->r->flags[k + i] & (DP_CORE_NATURAL | DP_CORE_DATA | DP_CORE_COPIED | DP_CORE_COMPRESSED)) clash = 1;
         if (clash) continue;
         for (unsigned i = 0; i < f.length; i++) {
+            dp_core_win(p->r->win, k + i, proof_pc(p, k) + i);
             uint8_t old = p->r->flags[k + i];
             if (old & DP_CORE_STATIC) continue;
             p->r->flags[k + i] = old | DP_CORE_STATIC; p->r->proof_bytes++;
@@ -1024,6 +1026,7 @@ void mark(Shared *sh, DpCoreResult *r, DpMachine *m, uint32_t pc, unsigned len, 
             if (!i && r->hits && (how & DP_CORE_NATURAL)) __atomic_fetch_add(&r->hits[k], 1, __ATOMIC_RELAXED);   // P13: execution heat of the instruction head, the game's own flow only
             if (!i && r->isa_mode && (how & DP_CORE_NATURAL || !r->isa_mode[k])) __atomic_store_n(&r->isa_mode[k], (uint8_t)((pc & m->isa->mode_mask) ? 2 : 1), __ATOMIC_RELAXED);
             if (m->page_shift && r->page_win && how & DP_CORE_NATURAL) __atomic_store_n(&r->page_win[(size_t)k >> m->page_shift], (uint8_t)(1u + (((pc + i) >> m->page_shift) & 7u)), __ATOMIC_RELAXED);
+            dp_core_win(r->win, (size_t)k, pc + i);
             uint32_t srcbit = nat_src ? nat_src : forced_source(forced);   // A6: only a natural flow can be fabricated
             uint8_t bits = how | (i == 0 ? ((how & DP_CORE_NATURAL) ? DP_CORE_START_NATURAL : DP_CORE_START_FORCED) : 0);
             // read first: an atomic read-modify-write on an already covered byte only bounces the cache line

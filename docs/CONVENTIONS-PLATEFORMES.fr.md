@@ -28,7 +28,7 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 |---|---|---|
 | Game Boy, GBC | lecteur commun | retour des manques à vérifier |
 | Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
-| Master System, Game Gear, SG-1000, MSX | convertisseur `tools/deepeel2m0boy.py` | lecture directe |
+| Master System, Game Gear, SG-1000, MSX | lecteur commun | retour des manques dans le même format |
 | Vectrex, Cortex-M0+ | formats propres ; deepeel n’explore pas ces machines | ajouter la machine à deepeel, puis lecture directe |
 | NES | lue directement (testé) ; profil propre encore accepté | marques statiques, retour des manques |
 | PC Engine | format propre (adresse, contexte MPR) | lecture directe, avec contexte |
@@ -39,9 +39,14 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | WonderSwan | lecteur commun (testé) | retour des manques au format commun |
 | DOS | aucune | après son recompilateur |
 
-La couverture v1 ne donne que la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
-cartouches à fenêtres fixes (NES NROM et UxROM) ; avec un mapper libre (PC Engine, certains Z80), deepeel devra
-l’inscrire.
+La couverture v1 donne la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
+cartouches à fenêtres fixes (NES NROM et UxROM). Sur les machines Sega et MSX, dont le mapper est libre, deepeel
+ajoute depuis la 0.615.0 des lignes `# window UNITÉ MASQUE` : l’unité ROM de 8 Kio a été atteinte aux adresses
+`w * 8 Kio` pour chaque bit `w` du masque. Les anciens lecteurs les ignorent comme des commentaires. La PC Engine
+devra faire de même.
+
+Toutes les lectures prennent les marques seulement statiques (drapeaux 4 et 20), comme la compilation Game Boy ;
+une donnée prouvée n’est jamais compilée.
 
 Extensions de la v1 pour ce que la position dans la ROM ne dit pas, en fin de ligne et ignorées des anciens
 lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou drapeaux), en hexadécimal.

@@ -506,7 +506,7 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     return n;
 }
 
-typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill; uint32_t *hit, *dhit; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill, *win; uint32_t *hit, *dhit; uint64_t revision; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the SH-2 opcodes executed, .sh2; GBA: the instructions met in RAM, .ram) is merged across every child, every
 // restart (coverage.<ext> is read back) and every recompiled run (found/*.<ext>): what one run has seen is compiled in the next native build.
 static DpProfileSet *g_prof;
@@ -572,6 +572,12 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
             if (sh[0] == COV_ONE_TEST) { if (!un->one) un->one = calloc(un->n, 1); dst = un->one; }
             if (sh[0] == 0x3154504Au) { if (!un->jt) un->jt = calloc(un->n, 1); dst = un->jt; }   // "JPT1": the pointer tables seen behind computed jumps
             if (sh[0] == 0x31444F4Du) { if (!un->mode) un->mode = calloc(un->n, 1); dst = un->mode; }   // "MOD1": ARM or Thumb, per instruction head
+            if (sh[0] == 0x314E4957u) {   // "WIN1": CPU windows, a union
+                if (!un->win) un->win = calloc(un->n, 1);
+                if (fread(b, 1, un->n, f) != un->n) break;
+                if (un->win) for (size_t i = 0; i < un->n; i++) un->win[i] |= b[i];
+                continue;
+            }
             if (dst) { if (fread(b, 1, un->n, f) != un->n) break; for (size_t i = 0; i < un->n; i++) if (!dst[i]) dst[i] = b[i]; continue; }
             if (sh[0] == 0x31544948u || sh[0] == 0x31544448u) {   // "HIT1" / "HDT1": execution hits per ROM index, the heat of the map; the maximum of the children wins
                 uint32_t *hb = malloc(un->n * sizeof *hb);
@@ -702,6 +708,8 @@ static void save_union(const Union *un, const char *path) {   // "COV1" flags, t
     if (un->jt) ok = ok && fwrite(js, 4, 2, f) == 2 && fwrite(un->jt, 1, un->n, f) == un->n;
     uint32_t ms[2] = { 0x31444F4Du, (uint32_t)un->n };   // "MOD1"
     if (un->mode) ok = ok && fwrite(ms, 4, 2, f) == 2 && fwrite(un->mode, 1, un->n, f) == un->n;
+    uint32_t ws[2] = { 0x314E4957u, (uint32_t)un->n };   // "WIN1"
+    if (un->win) ok = ok && fwrite(ws, 4, 2, f) == 2 && fwrite(un->win, 1, un->n, f) == un->n;
     uint32_t hs[2] = { 0x31544948u, (uint32_t)un->n };   // "HIT1"
     if (un->hit) ok = ok && fwrite(hs, 4, 2, f) == 2 && fwrite(un->hit, sizeof *un->hit, un->n, f) == un->n;
     uint32_t dh[2] = { 0x31544448u, (uint32_t)un->n };   // "HDT1": the data heat
@@ -725,6 +733,8 @@ static int seed_state(const Union *un, const char *sdir, int forced) {   // a ch
     if (un->jt) ok = ok && fwrite(js, 4, 2, cf) == 2 && fwrite(un->jt, 1, un->n, cf) == un->n;
     uint32_t ms[2] = { 0x31444F4Du, (uint32_t)un->n };   // "MOD1": the final pass names the instruction set in the code map
     if (un->mode) ok = ok && fwrite(ms, 4, 2, cf) == 2 && fwrite(un->mode, 1, un->n, cf) == un->n;
+    uint32_t ws[2] = { 0x314E4957u, (uint32_t)un->n };   // "WIN1": the final pass writes the windows into coverage.cov
+    if (un->win) ok = ok && fwrite(ws, 4, 2, cf) == 2 && fwrite(un->win, 1, un->n, cf) == un->n;
     uint32_t os[2] = { COV_ONE_TEST, (uint32_t)un->n };
     if (forced && un->one) ok = ok && fwrite(os, 4, 2, cf) == 2 && fwrite(un->one, 1, un->n, cf) == un->n;
     return fclose(cf) == 0 && ok;
@@ -2756,6 +2766,6 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             cl, png, rep_all, cb);
     for (size_t m = 0; m < nm; m++) { free(other[m].u); free(other[m].inf); free(other[m].prov); }
     free(targets.weight);
-    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.hit); free(un.dhit); free(un.one); free(un.fill); free(mv); stack_free(&stk); free(gname); free(gsib);
+    free(other); free(un.u); free(un.inf); free(un.prov); free(un.xpo); free(un.hit); free(un.dhit); free(un.one); free(un.fill); free(un.win); free(mv); stack_free(&stk); free(gname); free(gsib);
     return png_ok ? 0 : 1;
 }

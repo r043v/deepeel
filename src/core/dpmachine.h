@@ -457,6 +457,7 @@ struct DpMachine {
     uint8_t linear;   // 1 when the ROM is one linear space starting at address 0 (the image is the ROM, one window; MD)
     uint8_t bank_shift;
     uint8_t page_shift;   // B8: log2 of the ROM page size when the executing address of a page depends on the mapper (PCE: 13); the kernel journals the window each page ran at
+    uint8_t cov_windows;   // the coverage names the 8 KiB CPU windows each byte was reached at (mapper machines whose offset cannot say)
     uint8_t rom_top_win;  // how many 16 KiB windows, counted from $0000, the mapper can fill with ROM (jp-table target bound; 0: unknown, 2 assumed)
     // Optional data-destination knowledge (the shared DP_DEST_* model in
     // coverage.h): where a write to `addr` lands in the hardware (VRAM, OAM,

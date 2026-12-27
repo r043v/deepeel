@@ -551,7 +551,8 @@ copie verbatim qui le couvre est découverte — déplacement de présentation, 
 - **Compteurs de coupes corrigés** : `nonsense_pc`, `nonsense_sp` et
   `pad_cuts` n'étaient pas fusionnés entre workers ; la ligne « nonsense
   cuts » sous-comptait.
-- **`tools/deepeel2m0boy.py --rom`** : avec l'image ROM, le pont retire du
+- **Rampes retirées du profil m0boy** (pont Python d'alors, retiré en 0.615.0 ;
+  l'émetteur de m0boy les écarte lui-même) : avec l'image ROM, le pont retirait du
   profil m0boy les têtes d'instruction situées dans ces mêmes rampes
   (couvertures produites avant 0.396.0). Sur Ristar GG, 24 150 instructions
   sont retirées, et les entrées de dispatch du code généré passent de
@@ -1625,3 +1626,11 @@ antérieurs ; `--mapper sega` produit les mêmes observations, à la ligne de
 sélection près. Aucun gain de couverture n’est revendiqué pour ces quatre
 images. Les changements de fenêtres dus à un autre choix sont exercés par
 les cartouches synthétiques, pas validés sur cartes physiques.
+
+## 0.615.0 : fenêtres CPU dans la couverture
+
+Le noyau retient, par octet de ROM, les fenêtres de 8 Kio par lesquelles il a été exécuté ou atteint
+statiquement, les conserve dans `coverage.bin` (section `WIN1`, union en campagne) et les écrit dans la
+couverture (`# window`). `m0recomp` lit ainsi le fichier de deepeel directement, y compris pour les
+cartouches MSX à mapper, que le pont Python retiré ne savait pas convertir.
+

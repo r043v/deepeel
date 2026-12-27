@@ -2565,8 +2565,8 @@ règle désormais effectivement la taille de cette file avant débordement disqu
   des produits entre passes, inférence de continuité. 108 534 octets naturels,
   75 163 forcés, 30 720 lectures de données observées, le reste inférences
   étiquetées ; apports : fourche 58,3 %, statique+inféré 24,6 %, démo 0,3 %.
-- **`tools/deepeel2m0boy.py`** : le pont vers m0boy (`m0recomp --target pc`
-  sur les systèmes z80) — la couverture deepeel devient le profil du
+- **Pont vers m0boy** (script retiré en 0.615.0 : `m0recomp` lit la couverture
+  directement ; `m0recomp --target pc` sur les systèmes z80) — la couverture deepeel devient le profil du
   générateur (locs `banque<<16|pc`, têtes d'instruction exécutées, graines
   d'entrée par hits). Les bancs Castle/Sonic (SMS) et Ristar (GG) sortent
   100 % → natif ; sur GG l'itération de retour du harnais hôte est

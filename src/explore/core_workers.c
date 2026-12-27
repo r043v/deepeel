@@ -318,6 +318,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     out->dest = calloc(rom_size ? rom_size : 1, 1);
     out->jtent = calloc(rom_size ? rom_size : 1, 1);
     if (m->isa && m->isa->mode_mask) out->isa_mode = calloc(rom_size ? rom_size : 1, 1);
+    if (m->cov_windows) out->win = calloc(rom_size ? rom_size : 1, 1);
     out->spec = calloc(rom_size ? rom_size : 1, 1);
     out->refs = calloc(rom_size ? rom_size : 1, 1);
     out->live_w = ((rsize(m) >> 8) + 31) / 32;
@@ -388,7 +389,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         DpMachine *wm = i == 0 ? m : (m->clone ? m->clone(m, i) : NULL);
         if (!wm) break;                       // fewer workers than asked: reported
         w->sh = &sh; w->m = wm; w->idx = i;
-        w->loc.refs = out->refs; w->loc.page_win = out->page_win; w->loc.live = out->live; w->loc.reg_slot = out->reg_slot; w->loc.reg_reads = out->reg_reads; w->loc.reg_writes = out->reg_writes; w->loc.reg_vals = out->reg_vals; w->loc.reg_n = out->reg_n; w->loc.reg_plat = out->reg_plat; w->loc.closure_banks = out->closure_banks; w->loc.closure_ret = out->closure_ret; w->loc.live_w = out->live_w; w->loc.flags = out->flags; w->loc.src_flags = out->src_flags; w->loc.hits = out->hits; w->loc.page_reads = out->page_reads;
+        w->loc.refs = out->refs; w->loc.page_win = out->page_win; w->loc.win = out->win; w->loc.live = out->live; w->loc.reg_slot = out->reg_slot; w->loc.reg_reads = out->reg_reads; w->loc.reg_writes = out->reg_writes; w->loc.reg_vals = out->reg_vals; w->loc.reg_n = out->reg_n; w->loc.reg_plat = out->reg_plat; w->loc.closure_banks = out->closure_banks; w->loc.closure_ret = out->closure_ret; w->loc.live_w = out->live_w; w->loc.flags = out->flags; w->loc.src_flags = out->src_flags; w->loc.hits = out->hits; w->loc.page_reads = out->page_reads;
         w->loc.dest = out->dest; w->loc.jtent = out->jtent; w->loc.isa_mode = out->isa_mode;
         w->loc.prov = out->prov;
         w->loc.first_seen = out->first_seen; w->loc.first_actor = out->first_actor; w->loc.rom_size = rom_size;
@@ -618,6 +619,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                         case 0x31545344u: free(sv_dest); sv_dest = data; break;
                         case COV_ONE_TEST:
                             for (size_t i = 0; i < rom_size; i++) if (buf[i]) out->src_flags[i] |= SRC_ONE_TEST;
+                            break;
+                        case 0x314E4957u: // WIN1
+                            if (out->win) for (size_t i = 0; i < rom_size; i++) out->win[i] |= buf[i];
                             break;
                         case 0x3154504Au: // JPT1
                         case 0x31444F4Du: { // MOD1
@@ -976,6 +980,8 @@ cleanup:
             if (out->jtent) { fwrite(jsec, sizeof *jsec, 2, cf); fwrite(out->jtent, 1, rom_size, cf); }
             uint32_t msec[2] = { 0x31444F4Du, (uint32_t)rom_size };   // "MOD1": the instruction set of each instruction head
             if (out->isa_mode) { fwrite(msec, sizeof *msec, 2, cf); fwrite(out->isa_mode, 1, rom_size, cf); }
+            uint32_t wsec[2] = { 0x314E4957u, (uint32_t)rom_size };   // "WIN1": the CPU windows each byte was reached at
+            if (out->win) { fwrite(wsec, sizeof *wsec, 2, cf); fwrite(out->win, 1, rom_size, cf); }
             uint32_t osec[2] = { COV_ONE_TEST, (uint32_t)rom_size };
             fwrite(osec, sizeof *osec, 2, cf);
             for (size_t i = 0; i < rom_size; i++) fputc((out->src_flags[i] & SRC_ONE_TEST) != 0, cf);

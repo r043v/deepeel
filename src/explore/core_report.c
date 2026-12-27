@@ -234,6 +234,12 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
     FILE *cf = fopen(path, "w");
     if (!cf) return;
     fprintf(cf, "# deepeel %s coverage v1 (generic kernel): bank offset flags(1=exec,4=speculative,8=data read by a natural path,16=suspect,32=instruction start) hits\n", id);
+    // "# window UNIT MASK": the CPU windows (bit w: w * 8 KiB) the 8 KiB ROM unit UNIT was reached at
+    for (size_t u = 0; r->win && u < r->rom_size; u += 0x2000) {
+        unsigned mask = 0;
+        for (size_t i = u; i < r->rom_size && i < u + 0x2000; i++) mask |= r->win[i];
+        if (mask) fprintf(cf, "# window %x %02x\n", (unsigned)(u >> 13), mask);
+    }
     for (size_t i = 0; i < r->rom_size; i++) {
         uint8_t f = r->flags[i];
         unsigned out = forced_cov_flags(r, i);
