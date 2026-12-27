@@ -238,7 +238,8 @@ static int cmd_scout_run(char **a, int extra) {
 static int cmd_scout_build(char **a) {
     unsetenv("M0_COVERAGE");
     setenv("SATURN_PORT_AGAIN", "1", 1);   // a scout only explores: leave no reported instruction to the interpreter
-    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2] };
+    // two compilers at most: it runs beside the campaign, which fills the machine already
+    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2], .jobs = 2 };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
     char path[1200]; snprintf(path, sizeof path, "%s/program", a[2]);
