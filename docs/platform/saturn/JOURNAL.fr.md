@@ -1320,3 +1320,32 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan -R '^saturn_r1$' --output-o
 ```
 
 1/1 test réussi (105,9 s). Prochaine action R2, reconnaître les attentes.
+
+## 27 décembre 2026 · R2, attentes SH-2
+
+Départ deepeel `527dfc60`, m0boy `79019d32` ; changement m0boy `9cde8302`.
+`wait_kind` dans `recompiler/src/saturn_port.h` classe les boucles
+reconnues en `vblank`, `hblank`, `timer`, `drawing`, `dma`, `cd`, `sound`,
+`shared` ou `ambiguous`, inscrit la catégorie dans `port_waits.txt` et
+en commentaire des appels `P_IDLE`/`P_WAIT`. Le pilote
+`tests/saturn_wait_rows.py` couvre les huit catégories, une boucle
+ambiguë (R1 non initialisé) et une boucle de calcul (R1=5, R2 += R1).
+Le test `saturn_wait` vérifie l'inventaire et exécute le code généré
+contre l'interpréteur sur les deux SH-2 : sortie de boucle `shared`
+(R0=1, R2=0x5a, PC de fin), calcul intact (R1=0, R2=15), états et WRAM
+identiques. Sur `cd.sh2`, six boucles HIRQ sont classées `cd` et la
+boucle d'appel 0x0600407a reste `ambiguous`.
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+cmake -S . -B /run/media/m/Windows/nights/br/plan/m0-r2 -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DSATURN_LTO=OFF -DM0BOY_LTO=OFF
+cmake --build /run/media/m/Windows/nights/br/plan/m0-r2 --target saturn_wait_test -j1
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
+  -R '^saturn_wait$|^saturn_port_cuts$' --output-on-failure -j1
+```
+
+2/2 tests réussis. Prochaine action R3, retirer le décompte des cycles du
+code traduit et tracer les IRQ sur une scène à effet par ligne.

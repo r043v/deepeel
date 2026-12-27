@@ -813,3 +813,43 @@ deux cas, C généré 6 515 203 / 6 515 748 octets. Les temps natifs sont
 ici plus lents que l’interpréteur : la couverture est volontairement
 mince et la fixture minuscule ; ce sont des observations, pas une
 mesure de débit.
+
+## R2 · Attentes SH-2 (27 décembre 2026)
+
+Dans `m0boy/recompiler/src/saturn_port.h`, `wait_loops` classe chaque boucle
+reconnue par `wait_kind` : suivi conservateur des constantes de registre
+(immédiat, littéral PC-relatif, MOVA, ADD) puis registre lu et masque testé.
+Les catégories sont `vblank`, `hblank`, `timer`, `drawing`, `dma`, `cd`,
+`sound` et `shared` ; l'absence d'adresse ou de masque résoluble donne
+`ambiguous`. `port/port_waits.txt` porte `kind=…` sur les lignes `block`,
+`loop`, `unrecognised` et `delay`, et les appels générés `P_IDLE`/`P_WAIT`
+reçoivent le commentaire de catégorie. Les boucles de calcul sans lecture
+matérielle ne sont pas classées attente et gardent leur code normal.
+
+Le pilote `m0boy/tests/saturn_wait_rows.py` décline huit fonctions
+d'attente à 0x06020000 (pas de 0x40) : VBlank et HBlank via TVSTAT
+(0x05F80004, masques 8 et 4), timer via FRC (0xFFFFFE12), dessin via
+VDP1 (0x05D00004), DMA via DSTA (0x05FE007C), CD via HIRQ (0x05890008),
+son via SCSP (0x05B0042C), drapeau partagé via WRAM (0x06030000). Une
+neuvième fonction sonde @R1 sans initialiser R1 (catégorie `ambiguous`) ;
+une dixième exécute 5 itérations `ADD R1,R2`/`ADD #-1,R1` (R2 = 15).
+`saturn_wait` contrôle l'inventaire du générateur, les commentaires du C
+généré, puis exécute le code généré contre l'interpréteur sur le maître
+et l'esclave : la boucle `shared` sort au premier tour (drapeau à 1,
+R0 = 1, R2 = 0x5a, T = 0, PC = fin), la boucle de calcul reste intacte
+(R1 = 0, R2 = 15, T = 1). Les états finaux et la WRAM sont identiques.
+
+Sur le profil `cd.sh2` de `fix_saturn_cd.iso`, les six boucles de
+scrutation HIRQ sont classées `cd` et la boucle non reconnue (appel) à
+0x0600407a reste `ambiguous`. Limites mesurées : une adresse chargée dans
+une autre région ou calculée reste ambiguë ; les alias non couverts par
+les tables ci-dessus aussi ; dans le build par défaut les appels
+d'attente restent sans effet de temps (le mode `SATURN_NATIVE_SYNC` les
+utilise).
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
+  -R '^saturn_wait$|^saturn_port_cuts$' --output-on-failure -j1
+```
+
+Résultat : 2/2 réussis.

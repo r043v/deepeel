@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · R1 modèle fidèle mesuré (interpréteur, régions, replis, réinjection). Suite R2, attentes.**
+**27 décembre 2026 · R2 attentes SH-2 reconnues et inventoriées. Suite R3, temps.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -287,3 +287,16 @@ donne 1 refus de garde et 1 repli `variant`, sortie/RAM identiques.
 GPU 0, compilation 56,2/57,9 s, binaire 2 441 832 octets. Voir
 [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
 Prochaine action R2, reconnaître et inventorier les attentes SH-2.
+
+### 27 décembre 2026 · R2, attentes SH-2
+
+Départ deepeel `527dfc60`, m0boy `79019d32`, changement m0boy `9cde8302`.
+Les huit catégories d'attente (VBlank, HBlank, timer, dessin, DMA, CD,
+son, drapeau partagé) sont reconnues par `wait_kind` et inventoriées avec
+les ambiguës dans `port_waits.txt` ; les appels d'attente portent leur
+catégorie. Le pilote couvre les huit catégories, une boucle ambiguë et
+une boucle de calcul intacte ; `saturn_wait` et `saturn_port_cuts`
+réussissent (2/2). Sur `cd.sh2`, six boucles `cd` et une ambiguë.
+Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action R3, retirer les cycles du code traduit et tracer les IRQ
+sur une scène à effet par ligne.
