@@ -193,6 +193,22 @@ static void scsp_key_on(Saturn *s)
     check(g16(s, 0x25b00040u), 0x0800u, "KYONEX does not stay in the register");
 }
 
+// ST-058 2.5: TVSTAT bit 1 (ODD) is set without interlace and alternates with the field in the interlace modes.
+static void odd_field(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    unsigned seen[2][2] = { { 0, 0 }, { 0, 0 } };
+    for (unsigned interlaced = 0; interlaced < 2; interlaced++) {
+        s->state.vdp2_regs[1] = interlaced ? 0xc0 : 0;              // TVMD: LSMD double density
+        for (unsigned i = 0; i < 4000; i++) {
+            saturn_devices_tick(s, 997);
+            seen[interlaced][g16(s, 0x25f80004u) >> 1 & 1u] = 1;
+        }
+    }
+    check(seen[0][0], 0u, "ODD stays set without interlace");
+    check(seen[1][0] && seen[1][1], 1u, "ODD alternates in interlace");
+}
+
 static void scsp_interrupt_bits(Saturn *s)
 {
     saturn_reset(s, 0x06004000u, 0x06008000u);
@@ -231,7 +247,7 @@ int main(int argc, char **argv)
         { "address-error", address_error }, { "input-capture", input_capture }, { "dma-update", dma_update },
         { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
         { "scsp-dma", scsp_dma }, { "scsp-interrupt-bits", scsp_interrupt_bits },
-        { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on },
+        { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
