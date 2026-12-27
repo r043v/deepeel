@@ -29,15 +29,15 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 | Game Boy, GBC | lecteur commun | retour des manques à vérifier |
 | Neo Geo, Neo Geo Pocket | lecteur commun | retour des manques à vérifier |
 | Master System, Game Gear, SG-1000, MSX | lecteur commun | retour des manques dans le même format |
-| Vectrex, Cortex-M0+ | formats propres ; deepeel n’explore pas ces machines | ajouter la machine à deepeel, puis lecture directe |
+| Vectrex, Cortex-M0+ | machine deepeel ajoutée (`src/mach/vectrex_machine.c`, `m0plus_machine.c`) ; lecture directe de la v1 par `m0recomp` (`deepeel_cov.h`), en plus des formats propres | retour des manques à vérifier ; voir `docs/platform/vectrex/COUVERTURE.fr.md`, `docs/platform/m0plus/COUVERTURE.fr.md` |
 | NES | lue directement (testé) ; profil propre encore accepté | marques statiques, retour des manques |
 | PC Engine | format propre (adresse, contexte MPR) | lecture directe, avec contexte |
 | Mega Drive | lue directement (testé : même code produit) | instructions Z80 en RAM, encore dans le profil propre |
 | SNES | format propre (adresse, contexte M/X/DBR/D) | lecture directe, avec contexte |
 | Saturn | profils SH-2 propres, et recherche statique | rattacher au format commun, à vérifier |
 | GBA, GP32 | cartes et format propres | confiées à un autre agent |
-| WonderSwan | lecteur commun (testé) | retour des manques au format commun |
-| DOS | aucune | après son recompilateur |
+| WonderSwan | lecteur commun (testé) ; portage `--ws-port` : registres constants natifs, DMA et appels C directs | retour des manques au format commun ; étape 5 sans objet (un seul V30MZ) |
+| DOS | lecteur commun (`deepeel_cov.h`) depuis le générateur DOS ; oracle et régions | retour des manques : sous-ensemble x86, attentes, MZ réel |
 
 La couverture v1 donne la position dans la ROM, pas l’adresse vue par le processeur. Elle se déduit sur les
 cartouches à fenêtres fixes (NES NROM et UxROM). Sur les machines Sega et MSX, dont le mapper est libre, deepeel

@@ -37,6 +37,8 @@ add_test(NAME registry COMMAND test_registry)
 add_executable(test_platforms test_platforms.c)
 target_link_libraries(test_platforms PRIVATE deepeel_core)
 add_test(NAME platforms_registry COMMAND test_platforms)
+add_test(NAME vectrex_m0plus_explore COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vectrex_m0plus.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/vectrex_m0plus)
+set_tests_properties(vectrex_m0plus_explore PROPERTIES TIMEOUT 180)
 
 add_executable(test_emuprofile test_emuprofile.c)
 target_link_libraries(test_emuprofile PRIVATE deepeel_core)

@@ -238,6 +238,8 @@ const DpIsa *dp_isa_arm920t(void);
 const DpIsa *dp_isa_z80(void);
 const DpIsa *dp_isa_m6502(void);
 const DpIsa *dp_isa_huc6280(void);
+const DpIsa *dp_isa_m6809(void);
+const DpIsa *dp_isa_m0plus(void);
 const DpIsa *dp_isa_68000(void);
 
 // normalised register view (pc/sp and the flag byte; regs are CPU specific)
@@ -613,6 +615,10 @@ const DpIsa *dp_isa_tlcs900(void);
 const DpIsa *dp_isa_v30mz(void);
 /* the WonderSwan backend (src/mach/ws_machine.c): dp_ws_init(data,size) first
  * (src/mach/wsmach.h), one heap Ws per machine — clones are trivial */
+typedef struct DpVectrexOptions { const char *cart_path; const char *bios_path; } DpVectrexOptions;
+DpMachine *dp_machine_vectrex(const DpVectrexOptions *o);
+typedef struct DpM0plusOptions { const uint8_t *firmware; size_t size; int pokitto; } DpM0plusOptions;
+DpMachine *dp_machine_m0plus(const DpM0plusOptions *o);
 DpMachine *dp_machine_dos_hle(const uint8_t *image, size_t size, const char *name);
 DpMachine *dp_machine_dos(const uint8_t *image, size_t size, int com, const char *name,
                           const uint8_t *extender, size_t extender_size);
