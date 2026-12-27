@@ -52,14 +52,13 @@ de traduction et n'entre pas dans le calcul.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | Game Boy (mire 144p) | 0,99 | 0,55 | 1,8 % | 59,5 % | 0,3 % | 1,1 % | 34,6 % | 2,7 % | 13 | image oui ; WRAM : seuls des octets sous SP diffèrent |
 | Game Boy Color (RPG, 2 Mio) | 1,29 | 0,71 | 5,5 % | 43,4 % | 1,8 % | 14,3 % | 30,6 % | 4,1 % | 13 | **non** |
-| SG-1000 (football) | 1,96 | 1,09 | 1,2 % | 96,0 % | 2,1 % | 0,2 % | 0,1 % | 0,3 % | 14 | oui (`run_hash`) |
-| Master System (1 Mio) | 2,36 | 1,31 | 9,2 % | 87,2 % | 1,9 % | 0,5 % | 0,6 % | 0,1 % | 17 | **non** (oui avec `--meta-precise`) |
+| SG-1000 (football) | 1,96 | 1,09 | 1,3 % | 96,0 % | 2,1 % | 0,2 % | 0,1 % | 0,3 % | 14 | oui (`run_hash`) |
+| Master System (1 Mio) | 2,36 | 1,31 | 9,5 % | 87,2 % | 1,9 % | 0,5 % | 0,6 % | 0,1 % | 18 | **non** (oui avec `--meta-precise`) |
 | PC Engine | — | — | — | — | — | — | — | — | — | fichier non démarrable (voir défauts) |
 | Neo Geo Pocket Color (tir, 4 Mio) | 5,63 | 3,13 | 9,0 % | 38,4 % | 22,3 % | 26,5 % | 0,0 % | 3,5 % | 121 | oui (`run_hash`, contre un binaire sans code traduit) |
 | Game Boy Advance (petit homebrew, 61 Kio) | 6,00 | 3,33 | 0,6 % | 73,9 % | 0,6 % | 8,0 % | 16,7 % | 0,1 % | 29 | oui (état, images, son) |
-| Super NES (action, 1 Mio) | 17,52 | 9,73 | 4,4 % | 41,3 % | 41,9 % | 6,7 % | 0,3 % | 4,5 % | environ 27 (indicatif) | **non** |
+| Super NES (action, 1 Mio) | 17,52 | 9,73 | 5,0 % | 41,3 % | 41,9 % | 6,7 % | 0,3 % | 4,5 % | environ 31 (indicatif) | **non** |
 | Mega Drive | — | — | — | — | — | — | — | — | — | pas de jeu (voir défauts) |
-<!-- LIGNES -->
 
 ### Game Boy
 
@@ -160,7 +159,7 @@ gen/snes/b/game_host --frames 1800 --interp --coverage snes.hits          # inst
 
 `--interp` : 44,93 G (processeur 18,28 G). Instructions invitées (somme des compteurs de `--coverage`) : 27 852 708,
 boucles d’attente exécutées comprises ; la boucle « saut sur soi-même », seule sautée, l’est dans les deux modes.
-Le rapport (0,764 G pour ces instructions) est **indicatif** : les deux exécutions ne sont pas identiques. Le coût
+Le rapport (0,877 G pour ces instructions) est **indicatif** : les deux exécutions ne sont pas identiques. Le coût
 par instruction de l’interpréteur (environ 650) inclut le suivi du temps au cycle près.
 
 ### Commandes communes
