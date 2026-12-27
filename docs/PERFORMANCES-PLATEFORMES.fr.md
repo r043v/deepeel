@@ -11,7 +11,7 @@ M/trame : millions d'instructions hôte par trame émulée, tout compris (proces
 | Plateforme | Instructions hôte par instruction d'origine (code traduit) | M/trame sur un jeu | Poste dominant connu |
 |---|---:|---:|---|
 | Game Boy | 9,1 | 0,42 | conversion d'image de l'hôte (57 % sur banc) |
-| Game Boy Color (Zelda DX) | — | — (31,0 G sur 402 reprises, trames non consignées) | rendu |
+| Game Boy Color (RPG, 2 Mio) | 1,29 | 0,71 | 5,5 % | 43,4 % | 1,8 % | 14,3 % | 30,6 % | 4,1 % | 13 | **non** |
 | NES | 9,1 | 1,7 | conversion de l'hôte et PPU |
 | Master System, Game Gear | 11 | — (0,46 sur banc) | VDP (81 % sur banc) |
 | MSX (Aleste) | — | 1,85 | — |
@@ -39,8 +39,8 @@ Postes : *processeur* = code recompilé et interpréteur du processeur invité ;
 *son* ; *périph.* = accès bus, minuteries, DMA, interruptions, synchronisation ; *hôte* = ce que le harnais fait de
 l'image (réception et empreinte) — **ce n'est pas** la conversion d'une fenêtre SDL, non mesurée (la fenêtre PC avec
 pilote factice est dominée par le lancement de SDL) ; *libc* = bibliothèques partagées, surtout copies mémoire.
-Les parts sont échantillonnées (un échantillon toutes les 100 003 instructions) : sous 1 %, la valeur n'est
-qu'indicative.
+Les parts sont échantillonnées (un échantillon toutes les 500 009 instructions, 5 exécutions) : sous 1 %, la
+valeur n'est qu'indicative.
 
 Le rapport « hôte / invitée » est le poste *processeur* du binaire recompilé divisé par le nombre d'instructions
 qu'exécute `--interp` **hors des boucles d'attente que le recompilateur saute**. Une attente sautée n'est pas un gain
@@ -48,8 +48,9 @@ de traduction et n'entre pas dans le calcul.
 
 | Plateforme (jeu) | G | M/trame | Processeur | Vidéo | Son | Périph. | Hôte | libc | Hôte / invitée | Empreinte = `--interp` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Game Boy (mire 144p) | 0,97 | 0,54 | 1,5 % | 59,8 % | — | 1,1 % | 35,0 % | 2,5 % | 11 | image oui ; WRAM : seuls des octets sous SP diffèrent |
-| Game Boy Color (RPG, 2 Mio) | 1,26 | 0,70 | 4,8 % | 46,5 % | — | 13,2 % | 31,2 % | 4,1 % | 11 | **non** |
+| Game Boy (mire 144p) | 0,99 | 0,55 | 1,8 % | 59,5 % | 0,3 % | 1,1 % | 34,6 % | 2,7 % | 13 | image oui ; WRAM : seuls des octets sous SP diffèrent |
+| Game Boy Color (RPG, 2 Mio) | 1,29 | 0,71 | 5,5 % | 43,4 % | 1,8 % | 14,3 % | 30,6 % | 4,1 % | 13 | **non** |
+| SG-1000 (football) | 1,96 | 1,09 | 1,2 % | 96,0 % | 2,1 % | 0,2 % | 0,1 % | 0,3 % | 14 | oui (`run_hash`) |
 <!-- LIGNES -->
 
 ### Game Boy
@@ -57,27 +58,45 @@ de traduction et n'entre pas dans le calcul.
 ```sh
 m0recomp jeu.gb --target pc --coverage cov/gb/game.cov -o gen/gb      # 10 098 instructions, 8 attentes, 1 délai
 cmake -G Ninja -S gen/gb/host -B gen/gb/b -DCMAKE_C_FLAGS=-g && ninja -j1 -C gen/gb/b game_host game_profile
-gen/gb/b/game_host --frames 1800 [--interp]                            # run_hash, state_hash, interp_instrs
+meas.sh gb gen/gb/b/game_host --wav /dev/null                          # run_hash, state_hash, interp_instrs
 gen/gb/b/game_profile --frames 1800 --interp --coverage gb.hits        # compte par adresse
 ```
 
-`--interp` : 1,09 G (processeur 0,127 G). Instructions invitées : 1 530 977, dont 148 722 dans les attentes, soit
+`--interp` : 1,10 G (processeur 0,129 G). Instructions invitées : 1 530 977, dont 148 722 dans les attentes, soit
 1 382 255 utiles (768 par trame : le programme dort presque toujours en `HALT`). Le binaire recompilé interprète
-encore 43 995 instructions. Interprété, le processeur coûte environ 83 instructions hôte par instruction comptée.
-Le harnais ne synthétise pas le son (« — »).
+encore 43 995 instructions. Interprété, le processeur coûte environ 84 instructions hôte par instruction comptée.
 
 ### Game Boy Color
 
 ```sh
 m0recomp jeu.gbc --cgb --target pc --coverage cov/gbc/game.cov -o gen/gbc   # 49 926 instructions, 21 attentes, 2 délais
 cmake -G Ninja -S gen/gbc/host -B gen/gbc/b -DCMAKE_C_FLAGS=-g && ninja -j1 -C gen/gbc/b game_host game_profile
-gen/gbc/b/game_host --frames 1800 [--interp]
+meas.sh gbc gen/gbc/b/game_host --wav /dev/null
 gen/gbc/b/game_host --frames 1800 --hash-every 1 [--interp]                # image et état trame par trame
 ```
 
 La couverture de 300 s ne voit que 1,8 % de code de la ROM ; le binaire interprète 222 310 instructions.
-`--interp` : 1,80 G (processeur 0,505 G). Instructions invitées : 5 272 819, dont 7 781 en attente (le jeu attend
+`--interp` : 1,83 G (processeur 0,498 G). Instructions invitées : 5 272 819, dont 7 781 en attente (le jeu attend
 surtout en `HALT`), soit 5 265 038 utiles.
+
+### SG-1000
+
+La couverture de deepeel doit d'abord être convertie au format de m0boy, ce que fait le pilote `m0boy` :
+
+```sh
+m0boy jeu.sg pc --deepeel-dir cov/sg --out drv/sg --no-deepeel --jobs 1   # 19 645 instructions (9 843 jouées)
+cp -r drv/sg/project gen/sg
+sed -i 's/machine.ref_row = ref_row;/machine.ref_row = 0; (void)ref_row;/' gen/sg/host/sg_host.c   # voir ci-dessous
+cmake -G Ninja -S gen/sg/host -B gen/sg/b -DCMAKE_C_FLAGS=-g && ninja -j1 -C gen/sg/b
+meas.sh sg gen/sg/b/game_host --wav /dev/null
+```
+
+Le harnais dessine chaque ligne deux fois (rendu de la cible et rendu de référence pour le contrôle). La copie
+mesurée retire le second ; `out_mismatch` et `run_hash` n'y couvrent plus l'image. Le harnais non modifié donne
+`run_hash` 32664b70 en natif et avec `--interp`, la copie ffa6f1fc dans les deux modes. `--interp` : 2,09 G
+(processeur 0,141 G, soit 80 par instruction). Instructions invitées : 1 753 152 ; aucune attente n'est sautée
+(les boucles chaudes sont des copies et une temporisation par registre, réellement exécutées). Le binaire recompilé
+en interprète 2 248.
 
 ### Commandes communes
 
@@ -87,29 +106,45 @@ export TMPDIR=$PWD/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy; unset DISPLA
 mkdir -p m0boy-cov && git -C m0boy archive ad6955d1~1 | tar -x -C m0boy-cov
 cmake -G Ninja -S memscan -B build/memscan -DM0BOY_DIR=$PWD/m0boy-cov -DDP_LTO=OFF -DBUILD_TESTS=OFF
 ninja -j1 -C build/memscan deepeel
-cmake -G Ninja -S m0boy -B build/m0boy -DM0BOY_LTO=OFF && ninja -j1 -C build/m0boy m0recomp
+cmake -G Ninja -S m0boy -B build/m0boy -DM0BOY_LTO=OFF && ninja -j1 -C build/m0boy m0recomp m0boy
 # couverture (la ROM est copiée hors des dépôts)
 taskset -c 0-1 timeout -k 30 -s INT 300 build/memscan/deepeel jeu.ext --no-build --no-dasm --out cov/ext
 # mesure (BIN = harnais du projet généré, construit avec -DCMAKE_C_FLAGS=-g)
-perf stat -e instructions:u BIN --frames 1800 [--interp]
-perf record -q -e instructions:u -c 100003 -o perf.data BIN --frames 1800 [--interp]
-python3 -I postes.py perf.data 1800 NOM_DU_BINAIRE -v
+meas.sh ETIQUETTE BIN --wav /dev/null
+```
+
+`meas.sh` donne le total par `perf stat` et les parts par `perf record` sur 5 exécutions (un échantillonnage trop
+serré est bridé par le noyau et perd des instructions : ne pas prendre le total dans `perf record`) :
+
+```bash
+#!/bin/bash
+# meas.sh TAG BINARY [args...] : hashes, exact total (perf stat) and shares (perf record over 5 runs), native then --interp
+export SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy; unset DISPLAY WAYLAND_DISPLAY
+T="$(dirname "$0")"; tag=$1; bin=$2; shift 2
+for m in "" --interp; do
+  echo "== $tag $m"
+  $bin "$@" --frames 1800 $m 2>/dev/null | grep -E 'hash|instr|compiled|executed|steps'
+  total=$(perf stat -x, -e instructions:u $bin "$@" --frames 1800 $m 2>&1 >/dev/null | grep instructions | cut -d, -f1)
+  perf record -q -e instructions:u -c 500009 -o $tag$m.data sh -c 'for i in 1 2 3 4 5; do "$@" >/dev/null 2>&1; done' sh $bin "$@" --frames 1800 $m 2>/dev/null
+  python3 -I $T/postes.py $tag$m.data 1800 $(basename $bin) $total -v | head -${LINES_SHOWN:-9}
+done
 ```
 
 `postes.py` :
 
 ```python
 #!/usr/bin/env python3
-# postes.py perf.data FRAMES BINARY_NAME : host instructions per subsystem, from `perf record -e instructions:u`.
+# postes.py perf.data FRAMES BINARY_NAME TOTAL [-v] : host instructions per subsystem. The shares come from the samples
+# of `perf record`, the total (of one run) from `perf stat`: sampling throttles and may lose instructions.
 import re, subprocess, sys
-data, frames, binary = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+data, frames, binary, stat = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 out = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", "--no-inline", "-F", "period,dso,srcfile,sym",
                       "--sort", "dso,srcfile,sym", "-t", ";"], capture_output=True, text=True).stdout
 RULES = [  # first match wins; on "source_file symbol"
     ("harnais", r"(_host\.c|gba_boot\.c|_hash\.h|m0_host_util\.h)|run_hash|m0_hash"),
-    ("vidéo", r"ppu|tms9918|gg_vdp|gg_render|sg_render|gg_display|vdc\.c|ngp_gfx|display|m0_scale|m0_pal16|render|raster"),
     ("son", r"apu|audio|psg|dsp|snes_smp|ngp_z80|gg_psg|sound|mixer"),
-    ("processeur", r"game_gen|game\d*\.c|^ ?game|r\d+_[0-9a-f]{4}|_cpu|huc6280|z80|_gen\.h|armv4t|aot|cpu_|interp|_chain"),
+    ("vidéo", r"ppu|tms9918|gg_vdp|gg_render|sg_render|gg_display|vdc\.c|ngp_gfx|display|m0_scale|m0_pal16|render|raster"),
+    ("processeur", r"game_gen|game\d*\.c|^ ?game|r\d*_[0-9a-f]+|_cpu|huc6280|z80|_gen\.h|armv4t|aot|cpu_|interp|_chain"),
     ("périphériques et synchro", r"gbl_core|sg1000\.c|gg\.c|pce\.c|ngp\.c|ngp_bios|snes\.c|snes\.h|gba_|m0_idle|sega_mapper|snes_sa1|timer|dma"),
 ]
 total, post, top, libc = 0, {}, [], 0
@@ -125,9 +160,11 @@ for line in out.splitlines():
         name = next((k for k, r in RULES if re.search(r, src + " " + sym)), "autre")
     post[name] = post.get(name, 0) + n
     top.append((n, dso, src, sym, name))
-print(f"total {total/1e9:.3f} G, {total/frames/1e6:.3f} M/trame")
+samples, total_s = total, total
+scale = stat / total_s
+print(f"total {stat/1e9:.3f} G, {stat/frames/1e6:.3f} M/trame")
 for k, v in sorted(post.items(), key=lambda kv: -kv[1]):
-    print(f"  {k:28s} {v/1e9:7.3f} G {v/frames/1e6:7.3f} M/trame {100*v/total:5.1f} %")
+    print(f"  {k:28s} {v*scale/1e9:7.3f} G {v*scale/frames/1e6:7.3f} M/trame {100*v/total:5.1f} %")
 if "-v" in sys.argv:
     for n, dso, src, sym, k in sorted(top, reverse=True)[:40]:
         print(f"    {100*n/total:5.1f} {k[:10]:10s} {dso[:14]:14s} {src} {sym}")
