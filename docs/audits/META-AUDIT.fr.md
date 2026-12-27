@@ -189,6 +189,8 @@ unique ni de responsable : ils vont se perdre.
 1. Décider du sort de `neogeo_bios_boot.h` dans le dépôt public m0boy (propriétaire).
 2. Aligner l'émetteur PC Engine : `JMP (abs)`, puis découpage 384 Kio, avec un test natif contre interpréteur.
 3. Mesurer puis corriger HCNT (et trancher VCNT) ; corriger le test et le verdict 12-02c.
+   Fait le 27 décembre 2026 : HCNT corrigé d’après le tableau 2.3 (`saturn_hblank`) ; VCNT inchangé (raison à la
+   ligne 12-02c de `platform/saturn/CONFORMITE.fr.md`).
 4. Marquer faux l'écart Mega Drive 23 ; corriger les deux références inexistantes dans les rapports.
 5. Ouvrir une liste unique des « à transmettre » dans ce dossier ; traiter l'émetteur SNES (DSP-1, banques hautes,
    ExHiROM avec le runtime).

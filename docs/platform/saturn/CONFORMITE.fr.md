@@ -204,11 +204,11 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SH2-03b | Fenêtres directes du cache : alias de régions réservées acceptés … | confirmé | ici | écarté : ne concerne que des adresses réservées, qu’un programme correct n’accède pas — `sh2.c:515` ; SH7604 §8.4 (cache) |
 | SH2-04a | IRL3-0 / ICR non modélisés, y compris les interruptions … | confirmé | ici | corrigé (m0boy `968b1d4d`, `test_saturn_fidelity` `slave-blank`, memscan `a97c65d1`) |
 | SH2-04b | Niveau/vecteur SCI et DIVU non décodés (IPRA bits 15-12, IPRB bits … | confirmé | ici | DIVU corrigé (`divu-interrupt`) ; SCI écarté : aucun périphérique série, aucun événement à lever — `sh2.c:1044` ; SH7604 §5.2.5, §5.3.1 |
-| SH2-04c | Vecteur d'interruption compare-match BSC absent | confirmé | ici | écarté : interruption du compteur de rafraîchissement du BSC, réglé par le BIOS ; aucun jeu ne l’emploie comme timer (RTCSR non modélisé) — `saturn_devices.c:243` ; SH7604 §7.2.6, tableau 5.4 |
+| SH2-04c | Vecteur d'interruption compare-match BSC absent | confirmé | ici | écarté : interruption du compteur de rafraîchissement du BSC, réglé par le BIOS ; aucun jeu ne l’emploie comme timer (RTCSR non modélisé) — `saturn_devices.c:246` ; SH7604 §7.2.6, tableau 5.4 |
 | SH2-04d | Instruction illégale (vecteur 4) : arrêt du CPU au lieu de … | confirmé | ici | corrigé : vecteur 4 à l’exécution, arrêt gardé dans l’exploration (`stop_on_fault`, `exceptions`) ; portage natif inchangé — `sh2.c:2042` ; SH7604 §4.5.4, tableau 4.11 |
 | SH2-04e | Instruction illégale dans un slot / instruction de branche dans un … | confirmé | ici | corrigé : vecteur 6, destination du branchement empilée (`exceptions`) — `sh2.c:2129` ; SH7604 §4.5.3, §4.6.1 |
 | SH2-04f | Fetch sur adresse impaire ou depuis l'espace on-chip : arrêt au … | confirmé | ici | corrigé : erreur d’adresse, vecteur 9 (`exceptions`) ; exploration : arrêt — `sh2.c:1976` ; SH7604 §4.3.1 |
-| SH2-04g | Reset manuel non distingué (BSC/UBC/FMR à conserver) | confirmé | ici | écarté : rien sur la console n’émet de reset manuel — `saturn_devices.c:483` ; SH7604 §4.2 |
+| SH2-04g | Reset manuel non distingué (BSC/UBC/FMR à conserver) | confirmé | ici | écarté : rien sur la console n’émet de reset manuel — `saturn_devices.c:486` ; SH7604 §4.2 |
 | SH2-04h | VBR initialisé à 0x06000000 (WRAM) au reset au lieu de 0x00000000 | confirmé | ici | écarté : le BIOS réel repose VBR avant le jeu ; le HLE pose sa table en WRAM |
 | SH2-05a | Interruption de débordement DIVU (OVFI) jamais levée | confirmé | ici | corrigé avec SH2-04b (`divu-interrupt`) — `sh2.c:1044` ; SH7604 §10.2.3 |
 | SH2-05b | Résultat de débordement avec OVFIE=1 : algorithme divu64_partial … | incertain | ici | inchangé : le manuel ne donne pas l’algorithme intermédiaire (suivi de Mednafen) — `sh2.c:997` ; SH7604 §10.3.3 |
@@ -221,30 +221,30 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SH2-06e | NMIF/AE non modélisés (NMI ne pose pas NMIF ; erreur DMA ne pose … | confirmé | ici | écarté : n’intervient que sur une erreur de programmation DMA ou un NMI pendant un DMA |
 | SH2-07a | Horloge externe (CKS=3) non comptée | confirmé | ici | écarté : horloge externe sur FTCI, sans signal sur la console — `saturn_devices.h:24` ; SH7604 §11.2.6 |
 | SH2-07b | Sorties OLVLA/OLVLB (FTOA/FTOB) non modélisées | sans objet | ici | `saturn_devices.h:24` ; SH7604 §11.2.2, §11.2.7 |
-| SH2-07c | IEDG ignoré / capture sur écriture MINIT-SINIT et non sur front FTI | sans objet | ici | `saturn_devices.c:120` ; Dual CPU bulletin §2.2 |
+| SH2-07c | IEDG ignoré / capture sur écriture MINIT-SINIT et non sur front FTI | sans objet | ici | `saturn_devices.c:123` ; Dual CPU bulletin §2.2 |
 | SH2-07d | Capture d'entrée : la valeur FRC n'est jamais copiée dans ICR … | confirmé | ici | corrigé (§3, `test_saturn_fidelity` `input-capture`) |
 | SH2-07e | FTCSR : les drapeaux ICF/OCFA/OCFB/OVF peuvent être écrits à 1 par … | confirmé | ici | corrigé : un drapeau ne peut plus être posé par écriture (`ftcsr-write`) ; la lecture préalable à 1 reste non exigée (les lectures passent par quatre chemins rapides, et un programme qui efface sans avoir lu est fautif) — `sh2.c:1253` ; SH7604 §11.2.5 |
 | SH2-07f | OCR A/B : lecture après changement d'OCRS renvoie l'ancien OCR (pas … | confirmé | ici | corrigé (`ocr-read`) — `sh2.c:1290` ; SH7604 §11.2.4, §11.2.7 |
 | SH2-07g | Accès 16 bits FRC/OCR non décomposé en deux octets TEMP au niveau bus | réfuté | ici | `sh2.c:1256` ; SH7604 §11.3 |
 | SH2-08a | Mode watchdog (reset interne/WDTOVF) non modélisé | confirmé | ici | écarté : le reset par chien de garde ne sert qu’à relancer un programme bloqué — `saturn_devices.h:69` ; SH7604 §12.3.1 |
-| SH2-08b | RSTCSR ($FFFFFE83) non implémenté (WOVF/RSTE/RSTS, clés d'écriture, … | confirmé | ici | écarté : RSTCSR ne sert qu’au mode chien de garde (SH2-08a) — `saturn_devices.c:511` ; SH7604 §12.2.3 |
-| SH2-08c | OVF ne serait pas effacé par lecture puis écriture 0 | réfuté | ici | `saturn_devices.c:516` ; SH7604 §12.2.2 |
-| SH2-08d | Valeurs de reset WDT fausses et bits réservés WTCSR (4-3) effacés … | confirmé | ici | WTCSR corrigé (`wtcsr-reserved`) ; RSTCSR avec SH2-08b — `saturn_devices.c:494` ; SH7604 §12.2.2 |
+| SH2-08b | RSTCSR ($FFFFFE83) non implémenté (WOVF/RSTE/RSTS, clés d'écriture, … | confirmé | ici | écarté : RSTCSR ne sert qu’au mode chien de garde (SH2-08a) — `saturn_devices.c:514` ; SH7604 §12.2.3 |
+| SH2-08c | OVF ne serait pas effacé par lecture puis écriture 0 | réfuté | ici | `saturn_devices.c:519` ; SH7604 §12.2.2 |
+| SH2-08d | Valeurs de reset WDT fausses et bits réservés WTCSR (4-3) effacés … | confirmé | ici | WTCSR corrigé (`wtcsr-reserved`) ; RSTCSR avec SH2-08b — `saturn_devices.c:497` ; SH7604 §12.2.2 |
 | SH2-08e | OVF posé aussi en mode watchdog, contrairement à la doc | confirmé | ici | écarté : mode chien de garde seulement (SH2-08a) — `saturn_devices.h:69` ; SH7604 §12.2.2 |
-| SH2-09a | MCR/RTCSR/RTCNT/RTCOR absents ; refresh DRAM/SDRAM/pSRAM et modes … | confirmé | ici | écarté : rafraîchissement et modes mémoire, sans effet sur les données ; temps sans mesure — `saturn_devices.c:497` ; SH7604 §7.2 |
+| SH2-09a | MCR/RTCSR/RTCNT/RTCOR absents ; refresh DRAM/SDRAM/pSRAM et modes … | confirmé | ici | écarté : rafraîchissement et modes mémoire, sans effet sur les données ; temps sans mesure — `saturn_devices.c:500` ; SH7604 §7.2 |
 | SH2-09b | WCR/BCR2 : largeurs de bus et wait states programmables non … | confirmé | ici | écarté : durées des accès, modèle calé sur une référence ; pas de mesure pour en changer — `sh2.c:564` ; SH7604 §7.2 |
 | SH2-09c | Arbitrage SH7604 maître/esclave, bus release et WAIT externe non … | confirmé | ici | écarté : temps d’arbitrage, modèle calé sur une référence — `sh2.c:564` ; SH7604 §7.9 |
-| SH2-10a | Machine d'émission/réception SCI absente (seuls les registres sont … | confirmé | ici | écarté : aucun périphérique série — `saturn_devices.c:492` ; SH7604 §13 |
+| SH2-10a | Machine d'émission/réception SCI absente (seuls les registres sont … | confirmé | ici | écarté : aucun périphérique série — `saturn_devices.c:495` ; SH7604 §13 |
 | SH2-11a | User Break Controller absent | confirmé | ici | écarté : contrôleur de points d’arrêt, outil de mise au point — `sh2.c:1182` ; SH7604 §6 |
 | SH2-12a | SBYCR jamais lu : SLEEP entre toujours en sleep, jamais en standby | confirmé | ici | écarté : en standby seuls NMI et reset réveillent ; aucun jeu ne l’emploie — `sh2.c:2045` ; SH7604 §14.3 |
-| SH2-12b | Module standby (MSTP4-0 de SBYCR) non implémenté | confirmé | ici | écarté : un module arrêté continue ; visible seulement d’un programme qui lirait un module qu’il a arrêté — `saturn_devices.c:483` ; SH7604 §14.5 |
+| SH2-12b | Module standby (MSTP4-0 de SBYCR) non implémenté | confirmé | ici | écarté : un module arrêté continue ; visible seulement d’un programme qui lirait un module qu’il a arrêté — `saturn_devices.c:486` ; SH7604 §14.5 |
 | SH2-12c | Réveil du sleep sur erreur d'adresse DMA absent | confirmé | ici | écarté : avec SH2-01d, défaut de programme — `sh2.c:2045` ; SH7604 §14.2 |
 | MEM-01a | Cartouche de données ROM sur A-bus CS0 ($02000000 / $22000000) absente | confirmé | ici | à faire : image de cartouche ROM à ajouter (KOF 95, Ultraman) |
 | MEM-01b | Cartouche backup CS1 $04000000 (512 Kio, octets impairs, ID $21) … | sans objet | ici | `saturn_bus.c:197` ; ST-097 §1.2 |
 | MEM-01c | Zone externe 1 $00190000-$001FFFFF non modélisée (lecture 0) | incertain | ici | inchangé : aucune doc sur cette zone — `saturn_bus.c:44` ; ST-097 figure 1.3 |
 | MEM-01d | Modem / NetLink absent | incertain | ici | inchangé : périphérique non documenté, comportement d’une console sans modem — `saturn_bus.c:47` ; aucun document NetLink |
 | MEM-02a | Interface SMPC : seule l'interface registres existe ; ports directs … | confirmé | ici | écarté : nul pour les jeux qui passent par INTBACK (ST-TECH-42) |
-| MEM-03a | Routage MINIT → FRT esclave, SINIT → FRT maître : l'audit se … | réfuté | ici | `saturn_devices.c:144` ; Dual CPU bulletin §2.2 |
+| MEM-03a | Routage MINIT → FRT esclave, SINIT → FRT maître : l'audit se … | réfuté | ici | `saturn_devices.c:147` ; Dual CPU bulletin §2.2 |
 | MEM-04a | RAM cart : seul le mode 32 Mbit (4 Mio, ID $5C) existe ; mode 8 … | confirmé | ici | écarté : les jeux qui acceptent la carte 1 Mio acceptent la carte 4 Mio |
 | MEM-04b | Écriture d'initialisation $257EFFFE (mot) ignorée | confirmé | ici | écarté : écriture d’initialisation sans retour ; la carte répond sans elle (plus permissif, sans effet sur un jeu qui l’écrit) — `saturn_bus.c:251` ; ST-TECH-47 §4 |
 | MEM-04c | SCU DMA refusé sur la RAM cart (source et destination) alors que la … | confirmé | ici | corrigé (§3, `test_saturn_fidelity` `dma-abus`) |
@@ -257,21 +257,21 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | MEM-08a | Carte du profileur / abstraction deepeel : outil interne, pas un … | sans objet | ici | `saturn_bus.c:221` ; sans objet matériel |
 | SCU-01b | Direct/indirect : DxR/DxW ne sont jamais réécrits (RUP/WUP sans … | confirmé | ici | corrigé (§3, `test_saturn_fidelity` `dma-update`) |
 | SCU-01c | Mode indirect : ordre des champs du descripteur inversé par rapport … | réfuté | ici | ST-210 n° 25 (§3) |
-| SCU-01d | Indirect : table > 256 entrées sans code de fin tronquée … | confirmé | ici | corrigé (`dma-long-table`) ; garde à 16384 entrées pour une table sans fin — `saturn_devices.c:436` ; SCU manual §2.1 |
+| SCU-01d | Indirect : table > 256 entrées sans code de fin tronquée … | confirmé | ici | corrigé (`dma-long-table`) ; garde à 16384 entrées pour une table sans fin — `saturn_devices.c:439` ; SCU manual §2.1 |
 | SCU-01e | Sources/destinations autorisées trop restrictives : A-bus … | confirmé | ici | corrigé pour la RAM cart (§3, `dma-abus`) ; sources ROM et dummy : à faire avec la cartouche ROM |
 | SCU-02a | Facteurs de démarrage Timer 0 (3), Timer 1 (4) et Sound Req (5) … | confirmé | ici | Timer 0 et 1 corrigés (§3, `test_saturn_fidelity` `dma-timer`) ; Sound Request à faire (mémoriser le front) |
 | SCU-02b | DSTP $05FE0060 (DMA force-stop) sans effet | réfuté | ici | ST-210 n° 14 (§3) |
 | SCU-02c | DSTA $05FE007C (DMA status) reste à 0, jamais calculé | réfuté | ici | ST-210 n° 13 (§3) |
 | SCU-02d | Priorité des niveaux 2>1>0, préemption et standby (DxWT/DxBK) non … | confirmé | ici | écarté : touche les temps, sans mesure (modèle calé sur une référence) |
-| SCU-03a | Interruptions : « Sound Req jamais levé » — RÉFUTÉ | réfuté | ici | `saturn_devices.c:802` ; ST-097 tableau 2.1 |
-| SCU-03b | Interruptions : « System Manager jamais levé » — RÉFUTÉ | réfuté | ici | `saturn_devices.c:721` ; ST-097 tableau 2.1 |
-| SCU-03c | Interruptions : PAD interrupt (source 8) jamais levé | confirmé | ici | écarté : ligne du pistolet optique et des périphériques à verrou, non modélisés (SMPC-06a) — `saturn_devices.c:198` ; ST-097 §2.2 (PAD) |
-| SCU-03d | Latch SCU (SAT_SCU_LATCH) vs simple bit de statut : écart … | sans objet | ici | `saturn_devices.c:161` ; ST-097 §3.5 |
+| SCU-03a | Interruptions : « Sound Req jamais levé » — RÉFUTÉ | réfuté | ici | `saturn_devices.c:805` ; ST-097 tableau 2.1 |
+| SCU-03b | Interruptions : « System Manager jamais levé » — RÉFUTÉ | réfuté | ici | `saturn_devices.c:724` ; ST-097 tableau 2.1 |
+| SCU-03c | Interruptions : PAD interrupt (source 8) jamais levé | confirmé | ici | écarté : ligne du pistolet optique et des périphériques à verrou, non modélisés (SMPC-06a) — `saturn_devices.c:201` ; ST-097 §2.2 (PAD) |
+| SCU-03d | Latch SCU (SAT_SCU_LATCH) vs simple bit de statut : écart … | sans objet | ici | `saturn_devices.c:164` ; ST-097 §3.5 |
 | SCU-04a | Timer 0 : compteur simulé par k % frame_lines == T0C, référence de … | confirmé | ici | à faire : §3 |
 | SCU-04b | Timer 1 : pas de décompte à 7 MHz, T1S ignoré, IRQ émise à chaque … | confirmé | ici | à faire : §3 |
 | SCU-05a | A-bus : ASR0/ASR1/AREF stockés mais jamais appliqués aux accès … | confirmé | ici | à faire : §3 |
-| SCU-05b | RSEL/VER : VER non renseigné (et écriture acceptée), RSEL non exploité | confirmé | ici | écarté : le manuel donne une version 1 à 4 sans dire celle des consoles ; aucune preuve pour en choisir une — `saturn_devices.c:489` ; ST-097 figure 3.32 |
-| SCU-05c | AIACK / A-bus externe : pas de cycle d'acquittement, pas de … | confirmé | ici | écarté : aucun périphérique A-bus modélisé ne lève ces lignes — `saturn_devices.c:213` ; ST-097 §3.6, tableau 2.1 |
+| SCU-05b | RSEL/VER : VER non renseigné (et écriture acceptée), RSEL non exploité | confirmé | ici | écarté : le manuel donne une version 1 à 4 sans dire celle des consoles ; aucune preuve pour en choisir une — `saturn_devices.c:492` ; ST-097 figure 3.32 |
+| SCU-05c | AIACK / A-bus externe : pas de cycle d'acquittement, pas de … | confirmé | ici | écarté : aucun périphérique A-bus modélisé ne lève ces lignes — `saturn_devices.c:216` ; ST-097 §3.6, tableau 2.1 |
 | SCU-06a | ALU : cas limites de débordement/saturation « non couverts par un … | incertain | ici | inchangé : le manuel ne tranche pas les cas limites — `saturn_scudsp.c:71` ; ST-097 §4.5 |
 | SCU-06b | « Destinations D1 0x8/0x9 ignorées » et « source D1 limitée » : pas … | réfuté | ici | `saturn_scudsp.c:71` ; ST-097 §4.5 |
 | SCU-06c | « Conditions V/END non testées comme conditions » et « MVI dest … | réfuté | ici | `saturn_scudsp.c:35` ; ST-097 §4.2, tableaux 4.1-4.4 |
@@ -284,22 +284,22 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SCU-08b | PDA ($88, port d'adresse des données) accepté en écriture pendant … | confirmé | ici | écarté : écriture interdite en marche — `saturn_scudsp.c:514` ; ST-097 §3.3 |
 | SCU-08c | PR/EP (pause/reprise) agissent même quand EX=0, contrairement à la doc | confirmé | ici | écarté : PR et EP n’ont de sens qu’en marche ; programme fautif seul concerné — `saturn_scudsp.c:514` ; ST-097 §3.3 |
 | SCU-08d | Interruption DSP / statut : lecture $80 efface V/END et IRQ ; … | incertain | ici | inchangé : rien de plus dans le manuel — `saturn_scudsp.c:569` ; ST-097 §3.3 |
-| SCU-09a | AIACK / interruptions externes A-bus : voir SCU-05c (doublon §5.3) | confirmé | ici | écarté : doublon de SCU-05c — `saturn_devices.c:213` ; ST-097 §3.6 |
+| SCU-09a | AIACK / interruptions externes A-bus : voir SCU-05c (doublon §5.3) | confirmé | ici | écarté : doublon de SCU-05c — `saturn_devices.c:216` ; ST-097 §3.6 |
 | SCU-09b | DSTP/DSTA, AREF/ASR, RSEL/VER : doublons de SCU-02b/02c/05a/05b | confirmé | ici | écarté : doublon de SCU-02b, 02c, 05a, 05b |
-| SMPC-01a | MSHON $00 sans effet propre : pas un défaut | réfuté | ici | `saturn_devices.c:1183` ; ST-169 §2.3 |
-| SMPC-01b | Durées d'exécution des commandes : 300 cycles maître par défaut, 92 … | confirmé | ici | écarté : temps ; délais calés sur une référence, le manuel donne des durées nominales — `saturn_devices.c:1214` ; ST-169 tableau 2.1 |
-| SMPC-02a | CDON $08 / CDOFF $09 absents : le bloc CD n'est jamais éteint/rallumé | confirmé | ici | écarté : un jeu lit son disque tout au long ; l’alimentation du lecteur n’est pas modélisée — `saturn_devices.c:1183` ; ST-169 §2.3 (CDON, CDOFF) |
+| SMPC-01a | MSHON $00 sans effet propre : pas un défaut | réfuté | ici | `saturn_devices.c:1186` ; ST-169 §2.3 |
+| SMPC-01b | Durées d'exécution des commandes : 300 cycles maître par défaut, 92 … | confirmé | ici | écarté : temps ; délais calés sur une référence, le manuel donne des durées nominales — `saturn_devices.c:1217` ; ST-169 tableau 2.1 |
+| SMPC-02a | CDON $08 / CDOFF $09 absents : le bloc CD n'est jamais éteint/rallumé | confirmé | ici | écarté : un jeu lit son disque tout au long ; l’alimentation du lecteur n’est pas modélisée — `saturn_devices.c:1186` ; ST-169 §2.3 (CDON, CDOFF) |
 | SMPC-03a | SYSRES $0D absent : pas de reset général | confirmé | ici | à faire : §3 |
-| SMPC-03b | NMIREQ $18 absent : NMI au maître jamais délivré | confirmé | ici | corrigé (`nmi-request`) — `saturn_devices.c:703` ; ST-169 §2.3 (NMIREQ) |
+| SMPC-03b | NMIREQ $18 absent : NMI au maître jamais délivré | confirmé | ici | corrigé (`nmi-request`) — `saturn_devices.c:706` ; ST-169 §2.3 (NMIREQ) |
 | SMPC-03c | L'audit affirme que le HLE expose le bouton reset via … | réfuté | ici | `saturn_hle_sys.c:540` ; ST-169 §2.3 |
-| SMPC-03d | Reset matériel global absent (bouton reset / reset WDT / séquence … | confirmé | ici | écarté : aucun hôte n’a de bouton reset ; reset par chien de garde : SH2-08a — `saturn_devices.c:701` ; ST-169 §2.3 (RESENAB) |
-| SMPC-04a | CKCHG : durée 3 VBlank (~50 ms) au lieu de « 100 ms + » : écart … | sans objet | ici | `saturn_devices.c:1227` ; ST-169 §2.3 (CKCHG) |
-| SMPC-04b | CKCHG : reset incomplet des LSI et VRAM conservée contrairement à … | confirmé | ici | écarté : doublon de 12-03b et 12-03c — `saturn_devices.c:1227` ; ST-169 §2.3 (CKCHG) |
-| SMPC-05a | SETTIME/SETSMEM : format BCD, cold reset et persistance conformes | réfuté | ici | `saturn_devices.c:485` ; ST-169 §2.5 |
+| SMPC-03d | Reset matériel global absent (bouton reset / reset WDT / séquence … | confirmé | ici | écarté : aucun hôte n’a de bouton reset ; reset par chien de garde : SH2-08a — `saturn_devices.c:704` ; ST-169 §2.3 (RESENAB) |
+| SMPC-04a | CKCHG : durée 3 VBlank (~50 ms) au lieu de « 100 ms + » : écart … | sans objet | ici | `saturn_devices.c:1230` ; ST-169 §2.3 (CKCHG) |
+| SMPC-04b | CKCHG : reset incomplet des LSI et VRAM conservée contrairement à … | confirmé | ici | écarté : doublon de 12-03b et 12-03c — `saturn_devices.c:1230` ; ST-169 §2.3 (CKCHG) |
+| SMPC-05a | SETTIME/SETSMEM : format BCD, cold reset et persistance conformes | réfuté | ici | `saturn_devices.c:488` ; ST-169 §2.5 |
 | SMPC-06a | INTBACK : seuls le pad digital (ID $02), le 3D pad (ID $16) et le … | confirmé | ici | à faire : §3 (périphériques à ajouter) |
 | SMPC-06b | Port status figé $F1 (1 connecteur) : pas de multitap/6P/SEGA Tap … | confirmé | ici | à faire : §3 (multitap à ajouter) |
-| SMPC-06c | INTBACK status : écrit un 17e octet OREG16 non documenté | confirmé | ici | écarté : OREG16 ne porte rien après un état ; inobservable en suivant le protocole — `saturn_devices.c:526` ; ST-169 §3 (OREG) |
-| SMPC-06d | OREG11 (CDRES) reste 0 en permanence | incertain | ici | inchangé : lié à CDOFF, non modélisé (SMPC-02a) — `saturn_devices.c:526` ; ST-169 §2.4 (OREG11) |
+| SMPC-06c | INTBACK status : écrit un 17e octet OREG16 non documenté | confirmé | ici | écarté : OREG16 ne porte rien après un état ; inobservable en suivant le protocole — `saturn_devices.c:529` ; ST-169 §3 (OREG) |
+| SMPC-06d | OREG11 (CDRES) reste 0 en permanence | incertain | ici | inchangé : lié à CDOFF, non modélisé (SMPC-02a) — `saturn_devices.c:529` ; ST-169 §2.4 (OREG11) |
 | SMPC-07a | Mode direct SH-2 des ports (DDR/PDR/IOSEL/EXLE, protocole série) … | confirmé | ici | écarté : nul pour les jeux qui passent par INTBACK (ST-TECH-42) |
 | CD-01a | HIRQREQ : la doc a 14 bits utiles (0-10 + MPEG 11-13), le code 11 + … | confirmé | ici | écarté : bits de la carte MPEG, absente — `saturn_cd.c:24` ; ST-162 §3.1 |
 | CD-01b | MPEGRGB et module MPEG absents | confirmé | ici | écarté : carte MPEG en option, non modélisée ; le jeu la déclare absente — `saturn_hle_cd.c:469` ; ST-162 (MPEG) |
@@ -408,7 +408,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | CART-02a | Extended RAM Cartridge : pas de mode 8 Mbit (ID $5Ah), seulement 32 … | confirmé | ici | écarté : les jeux qui acceptent la carte 1 Mio acceptent la carte 4 Mio |
 | CART-02b | Pas de vérification de l'écriture d'initialisation à $257EFFFE | sans objet | ici | `saturn_bus.c:251` ; ST-TECH-47 §4 |
 | CART-02c | Registres A-bus ASR0/AREF non appliqués ; vitesse carte ≈ WRAM au … | confirmé | ici | à faire : attentes A-bus (ASR0, AREF) sans mesure |
-| CART-02d | Restrictions DMA/burst de la RAM cart : « écritures SCU DMA … | réfuté | ici | `saturn_devices.c:319` ; ST-TECH-47 §7 ; ST-210 n° 1 |
+| CART-02d | Restrictions DMA/burst de la RAM cart : « écritures SCU DMA … | réfuté | ici | `saturn_devices.c:322` ; ST-TECH-47 §7 ; ST-210 n° 1 |
 | CART-02e | Division DRAM0/DRAM1 non distincte | sans objet | ici | `saturn_bus.c:42` ; ST-TECH-47 §3 |
 | CART-03a | Cartouche de données ROM CS0 ($02000000/cache $22000000) absente : … | confirmé | ici | à faire : image de cartouche ROM à ajouter (KOF 95, Ultraman) |
 | CART-03b | « Code périphérique W dans l'ID système du disque non vérifié par … | réfuté | ici | `saturn_hle_cd.c:234` ; ST-TECH-46 §1.3 |
@@ -434,7 +434,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | 12-04e | « Double densité dessinée sur 448/512 lignes » (oubli de 480) | réfuté | ici | `saturn_vdp.c:1933` ; ST-058 tableau 2.1 |
 | 13-01 | VDP1 : crédit 263 cycles, coûts par pixel/ligne/commande, … | sans objet | ici | `saturn_vdp.c:1002` ; ST-013 §4 |
 | 13-02 | VDP2/synchro : 427/455 points, bordures VBlank/HBlank, échange au … | sans objet | ici | `saturn_devices.c:14` ; ST-058 §2 |
-| 13-03 | SCU : latch d'interruption Saturnus (SAT_SCU_LATCH=1), timings … | sans objet | ici | `saturn_devices.c:161` ; ST-097 §2.2 |
+| 13-03 | SCU : latch d'interruption Saturnus (SAT_SCU_LATCH=1), timings … | sans objet | ici | `saturn_devices.c:164` ; ST-097 §2.2 |
 | 13-04 | SH-2 : coûts B-bus/on-chip/cache/profils SAT_COMPAT_PROFILE 0-3, … | sans objet | ici | `sh2.c:117` ; SH7604 §7, §8 |
 | 13-05a | SCSP/68000 : « repli des sources 8-10 sur la source 7 (Saturnus) » … | réfuté | ici | `saturn_m68k.c:142` ; ST-077 figure 4.65 |
 | 13-05b | Ratio d'horloge sonore (394240/420092) présenté comme « mesures … | réfuté | ici | `saturn_m68k.c:395` ; ST-169 p. 3 |
@@ -442,7 +442,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | 13-05d | Tables d'enveloppe et de LFO « présentées comme mesures … | incertain | ici | inchangé : LFO conforme ; enveloppes sans table (SCSP-02a) — `saturn_scsp_sound.c:77` ; ST-077 p. 41-43, tableaux 4.21-4.24 |
 | 13-05e | Table de temps d'instruction 68000 : choix du manuel MC68000 plutôt … | sans objet | ici | `m68k_time.h:1` ; MC68000 User’s Manual |
 | 13-06a | SMPC : délais 92 horloges pour SNDON/SNDOFF/RESENAB/RESDISA, 3 … | confirmé | ici | écarté : délai calé sur une mesure |
-| 13-06b | SMPC : timings INTBACK à 4 MHz, scan optimisé 5000 horloges avant … | sans objet | ici | `saturn_devices.c:1132` ; ST-162-R1 p. 21 |
+| 13-06b | SMPC : timings INTBACK à 4 MHz, scan optimisé 5000 horloges avant … | sans objet | ici | `saturn_devices.c:1135` ; ST-162-R1 p. 21 |
 | 13-07 | Bloc CD : horloges 11,2896/28,63636, rapport 187065, secteur 75264, … | sans objet | ici | `saturn_cd.c:314` ; ST-162 §3.3 |
 | 13-08 | Sauvegarde interne : mux paire/impaire + formatage au reset, … | confirmé | ici | écarté : doublon de BUP-01d et CART-01b |
 | 13-09 | BIOS HLE : zone de travail/valeurs observées US 1.00a, tables de … | sans objet | ici | `saturn_hle_mem.c:206` ; ST-162-R1, ST-079B |
@@ -452,4 +452,4 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | 13-13 | Cartes/cartouches non modélisées : ROM CS0 absente, mode 8 Mbit … | confirmé | ici | à faire : voir CART-03a |
 | 13-14 | Présentation vidéo … | sans objet | ici | `saturn_vdp.c:1925` ; sans objet matériel |
 | 13-15 | Performances et confort (SATURN_OVERCLOCK/PORT_PACE, … | sans objet | ici | `saturn_cd.c:51` ; sans objet matériel |
-| 13-16 | Diagnostics (DEEPEEL_SAT_*, DEEPEEL_HLELOG, SATURN_DEVICE_PROFILE, … | sans objet | ici | `saturn_devices.c:694` ; sans objet matériel |
+| 13-16 | Diagnostics (DEEPEEL_SAT_*, DEEPEEL_HLELOG, SATURN_DEVICE_PROFILE, … | sans objet | ici | `saturn_devices.c:697` ; sans objet matériel |

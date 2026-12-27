@@ -838,3 +838,9 @@ adresse impaire (l'exploration arrête toujours le chemin), `SR` inchangé sur e
 des OCR, interruption de débordement DIVU, bits 4-3 de WTCSR, table de DMA indirect de plus de 256 entrées, DMA du DSP
 vers les registres VDP2, NMIREQ, répétition des pistes CD, pause tampon plein, longueurs de secteur autres que 2048.
 Film NiGHTS rejoué en entier par le portage natif (HLE, 69 110 trames) : journal de trames identique à `main7`.
+
+## HCNT (27 décembre 2026)
+
+`HCNT` rendait la moitié de la valeur (ST-058 tableau 2.3) : en 320/352 points le point occupe les bits 9-1, en
+640/704 le point haute résolution les bits 9-0. Visible dans les rapports et la fenêtre (verdict 12-02c, `saturn_hblank`).
+`VCNT` inchangé : le tableau 2.4 le décale aussi, contre les implémentations établies sur matériel.
