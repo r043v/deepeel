@@ -508,6 +508,12 @@ static void test_sound_synth(void)
           s.state.scsp[0x16] == 0xe0 && s.state.scsp[2] == 0xb2 && s.state.scsp[3] == 0x00 &&
           s.state.sound[0x780] == 1);
 
+    s.state.sound[0x700] = 0x0d;   /* ST-166 SOUND ALL OFF: every play voice stops */
+    saturn_devices_tick(&s, 10000);
+    CHECK(s.state.sound[0x780] == 0 && s.state.sound[0x700] == 0);
+    s.state.sound[0x700] = 0x01; s.state.sound[0x702] = 0;
+    saturn_devices_tick(&s, 10000);
+
     memset(s.state.sound + 0x700, 0, 0x80);
     s.state.sound[0x700] = 0x05; s.state.sound[0x702] = 0; s.state.sound[0x703] = 0;   /* voice volume 0 */
     saturn_devices_tick(&s, 10000);
