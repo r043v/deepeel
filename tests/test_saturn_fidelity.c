@@ -209,6 +209,29 @@ static void odd_field(Saturn *s)
     check(seen[1][0] && seen[1][1], 1u, "ODD alternates in interlace");
 }
 
+// Sega "Using Dual CPUs on the SEGA SATURN" 2.3: the slave SH-2 takes HBlank-in on IRL2 (vector $41) and VBlank-in
+// on IRL6 (vector $43), masked only by its SR.
+static void slave_blank(Saturn *s)
+{
+    const unsigned both = 1u << SATURN_IRQ_SLAVE_VBLANK | 1u << SATURN_IRQ_SLAVE_HBLANK;
+    check(saturn_irq_vector(s, SATURN_IRQ_SLAVE_HBLANK), 0x41u, "slave HBlank vector");
+    check(saturn_irq_vector(s, SATURN_IRQ_SLAVE_VBLANK), 0x43u, "slave VBlank vector");
+    check(saturn_irq_level(s, SATURN_IRQ_SLAVE_HBLANK), 2u, "slave HBlank level");
+    check(saturn_irq_level(s, SATURN_IRQ_SLAVE_VBLANK), 6u, "slave VBlank level");
+    for (unsigned masked = 0; masked < 2; masked++) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        s->state.slave_on = 1;
+        s->state.slave_wait = 0;
+        s->state.sh2[1].cpu.sr = masked ? 0xf0u : 0u;
+        unsigned seen = 0;
+        for (unsigned i = 0; i < 1000; i++) {
+            saturn_devices_tick(s, 997);
+            seen |= s->state.sh2[1].irq_pending & both;
+        }
+        check(seen, masked ? 0u : both, masked ? "nothing asked of a masked slave" : "both blanks reach the slave");
+    }
+}
+
 static void scsp_interrupt_bits(Saturn *s)
 {
     saturn_reset(s, 0x06004000u, 0x06008000u);
@@ -247,7 +270,7 @@ int main(int argc, char **argv)
         { "address-error", address_error }, { "input-capture", input_capture }, { "dma-update", dma_update },
         { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
         { "scsp-dma", scsp_dma }, { "scsp-interrupt-bits", scsp_interrupt_bits },
-        { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field },
+        { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field }, { "slave-blank", slave_blank },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
