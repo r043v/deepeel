@@ -244,3 +244,82 @@ résultat et la prochaine action sont dans le
   divergence j59 par coalescence d'IRQ de timers, portée limitée des accès
   directs/fonctions feuilles, coût hôte encore élevé sur ZPK, pas de fixture
   GBA d'écriture persistante de sauvegarde, Little Wizard à reprendre.
+
+
+## Étape 7 — fonctions étendues, attentes HLE et coût hôte (27 décembre 2026)
+
+- **m0boy `86d78b47`** : en mode `M0_ARM_PORT`, `functions.h` étend
+  l'analyse et l'émission des fonctions ARM/Thumb aux appels directs internes
+  (`BL`/paires `BL`), aux boucles rétroactives (soupape `port_spins` à 4096
+  retours), à `MUL`/`MLA`/multiplications longues, aux `LDM/STM` et aux
+  transferts simples conditionnels. Les appels internes sont gardés par les
+  mots de code, la MMU, les observateurs et le budget ; un échec de garde ou de
+  budget rend la main à l'aiguilleur. Les formes non prouvées (SWI,
+  coprocesseur, branches indirectes, `LDM/STM` avec base dans la liste et
+  writeback, mode utilisateur) restent sur l'aiguilleur. La correction d'un
+  défaut détecté par j59 (les chargements/stockages ARM conditionnels étaient
+  émis sans prédicat) est couverte par le fixture GP32 (`streq`/`ldrne`) et
+  par le `STM` stockant `PC`.
+- **m0boy `86d78b47` (runtime GP32)** : en mode port, une attente HLE de flip
+  ou de palette (`hle_waiting`) avance directement à l'événement d'affichage
+  au lieu d'exécuter un SWI par cycle simulé. Les étapes restent inchangées
+  sur le modèle fidèle (code sous `M0_ARM_PORT`). Sur les jeux ZPK, le coût
+  était dominé par la boucle de flip du SDK (2,99 millions de SWI flip,
+  3,12 millions d'appels `sdk_call`, 12 millions de lectures d'octets pour
+  `Dyhard` sur 30 trames) ; l'attente directe supprime cette boucle.
+- **memscan `530c41ff`** : `test_waits.py`/`port_exits.c` couvrent les appels
+  internes, les boucles et leur soupape, `MUL` et `LDM/STM`, `STM` avec `PC`,
+  les transferts conditionnels, la garde en échec dans une fonction non feuille
+  et le repli interprété. `test_gba_waits.py` ajoute `multi.gba` (fonctions
+  ARM et Thumb avec appels internes, boucles, `MUL`/`LDM/STM`, `POP PC`) ;
+  les dumps IWRAM, images et son port concordent avec le fidèle.
+- **Commandes** : `ctest --test-dir /tmp/opencode/m0boy-build -R
+  '^(gba_|s3c2400|arm)'` (**21/21**), `ctest --test-dir build -R
+  '^(arm_isa|core_gp32|core_gba|core_outputs|gba_video_choice|gp32_regs_parity|gba_regs_parity|arm_poll|gba_native_check|gba_live_native)'`
+  (**10/10**), `test_waits.py` et `test_gba_waits.py` rc=0.
+
+### Validation GP32 après l'étape 7
+
+- **j58 601–606** (Pinball Dreams HLE direct) : pixels, EEPROM et `media.tsv`
+  identiques ; cycles, exceptions, CPSR et r0–r14 identiques aux 6 VBlank,
+  r15 différent aux 6 trames, 53 octets de SDRAM différents. Fidèle
+  `8 004 960` pas contre port `3 790 202` pas, `fallback=0`/`exceptions=0`.
+  Script `perf` avec hachage média : `7 213 288 213` instructions en
+  `0,5457 s` contre `299 031 318` en `0,06135 s`.
+- **j59 1800–2200** (état 1800) : cycles et exceptions identiques sur 400
+  trames VBlank, EEPROM et nombre de couples stéréo identiques,
+  `533 664 000` pas fidèle contre `127 515 567` port, `fallback=0` et zéro
+  exception. Divergence connue inchangée : audio dès 1810 (336 trames), images
+  dès 1811 (383 trames), CPSR/r0–r14 à partir de 1811–1812, SDRAM différente
+  de 102 353 octets ; cause identique de coalescence d'IRQ de timers. Script
+  `perf` avec hachage média : `470 741 727 242` instructions en `32,36 s`
+  contre `9 194 609 793` en `0,875 s`.
+- **ZPK, trames 11–40 depuis l'état 10** (extraits hors dépôt) :
+  - `Dyhard (eng)` : pixels finaux et audio/EEPROM identiques, 248 fichiers de
+    carte identiques, seules les trames 21–25 diffèrent en image (5 trames),
+    SDRAM différente de 83 302 octets ; `20 012 400` pas fidèle contre
+    `9 881 319` port, zéro repli/exception.
+  - `Dungeon and Guarder (eng)` : pixels finaux, audio, EEPROM et 99 fichiers
+    de carte identiques, images différentes sur les trames 18–21 (7 trames),
+    SDRAM différente de 107 795 octets ; `20 012 400` pas contre `11 748 229`,
+    zéro repli/exception.
+- **Correction de la mesure `perf` des ZPK** : les chiffres de l'étape 6
+  incluaient le processus `python3 sync_card.py` lancé par la carte
+  répertoire (≈64,3 milliards d'instructions et ≈6 s fixes par invocation) ;
+  ils mesuraient donc surtout la synchronisation Python, pas le runtime ARM.
+  Les mesures de cette étape utilisent une image SmartMedia directe générée
+  une fois par `sync_card.py`, puis `GP32_VERIFY_MEDIA=1 perf stat -e
+  instructions:u` sur le même état et la même entrée :
+  - `Dyhard` : fidèle `16 447 322 176` instructions en `1,302 s` contre port
+    `1 051 392 151` en `0,2066 s` (×15,6 instructions, ×6,3 temps). À
+    l'intérieur du port, l'attente HLE fait passer la mesure directe de
+    `3 874 170 430` instructions / `0,454 s` (13,0 M pas) à
+    `1 051 392 151` / `0,2066 s` (9,88 M pas), soit ×3,7 instructions.
+  - `Dungeon and Guarder` : fidèle `15 658 171 122` instructions en `1,249 s`
+    contre port `1 148 146 995` en `0,2195 s` (×13,6 instructions, ×5,7 temps).
+- **Limites restantes** : `Little Wizard` non validé (quota `/tmp`) ; formes
+  ARM/Thumb non encore formées (indirects, SWI/coprocesseur, `LDM/STM` avec
+  base dans la liste et writeback) ; divergence j59 par coalescence d'IRQ de
+  timers ; écarts transitoires d'images et SDRAM non identique ; fixture GBA
+  d'écriture persistante de sauvegarde absente. Les mesures hôte restent des
+  observations de l'outil (avec hachage média), pas des mesures matérielles.

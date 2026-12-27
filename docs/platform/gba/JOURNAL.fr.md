@@ -2264,3 +2264,25 @@ avec les preuves détaillées dans le
 - Limites restantes : pas de fixture GBA d'écriture de sauvegarde persistante
   en port ; trame d'amorçage de la fixture vidéo ; réduction du coût ARM
   restante ; backlog vidéo V23/HD/capture GPU inchangé.
+
+
+<a id="etape-7-port-arm"></a>
+## Étape 7 — fonctions étendues, fixtures et mesures (27 décembre 2026)
+
+- m0boy `86d78b47` : en `--gba-port`/`M0_ARM_PORT`, les fonctions formées
+  ARM/Thumb acceptent désormais les appels directs internes, les boucles
+  rétroactives bornées, les multiplications, les `LDM/STM`, les retours par
+  `POP {…,pc}` et les transferts conditionnels ; les appels internes gardent
+  code et état et retombent sur l'aiguilleur en cas de garde/budget en échec.
+  Les formes non modélisées restent sur l'aiguilleur.
+- memscan `530c41ff` : `test_gba_waits.py` ajoute `multi.gba` (fonctions ARM
+  et Thumb avec appels internes, boucles, `MUL`/`LDM/STM`, `POP PC`) et compare
+  les dumps IWRAM, images et son au fidèle ; `test_waits.py`/`port_exits.c`
+  couvrent les mêmes formes côté GP32, dont `STM` avec `PC` et les transferts
+  conditionnels.
+- Résultats : `test_gba_waits.py` rc=0 (fixtures ARM, Thumb, `multi`, garde
+  IWRAM modifiée et mode port), `ctest` ciblé m0boy **21/21**, memscan
+  **10/10** ; la fixture vidéo et les mesures GBA de l'étape 6 n'ont pas été
+  rejouées dans cette session. Limites GBA inchangées : pas de fixture
+  d'écriture persistante de sauvegarde en port, capture GPU mono-machine,
+  backlog V23/HD.

@@ -2276,3 +2276,39 @@ Limites restantes : écarts transitoires d'images, SDRAM non identique,
 divergence j59 par timers, portée des accès directs/fonctions feuilles, coût
 hôte encore élevé sur les ZPK, sauvegarde GBA persistante non couverte par une
 fixture port, `Little Wizard` à valider.
+
+
+<a id="etape-7-portage"></a>
+## Étape 7 du portage ARM — fonctions étendues, attentes HLE et coût hôte (27 décembre 2026)
+
+En mode explicite `M0_ARM_PORT` (`m0boy 86d78b47`, tests `memscan 530c41ff`),
+les fonctions formées ARM/Thumb couvrent les appels directs internes, les
+boucles rétroactives bornées, `MUL`/multiplications longues, `LDM/STM` et les
+transferts conditionnels, avec garde de code/état et repli aiguilleur pour
+les formes non prouvées. Le runtime GP32 fait avancer directement l'horloge
+jusqu'au prochain événement d'affichage lors des attentes HLE de flip/palette
+au lieu d'exécuter un SWI par cycle simulé. Les tests GP32 couvrent appels
+internes, boucles/soupape, `MUL`, `LDM/STM`, `STM` avec `PC`, transferts
+conditionnels et garde en échec ; GBA ajoute `multi.gba` (ARM/Thumb avec
+appels internes, boucles et `LDM/STM`) avec IWRAM/images/son identiques au
+fidèle.
+
+Validations : `test_waits.py`/`test_gba_waits.py` rc=0, 21/21 tests m0boy
+ciblés, 10/10 tests memscan ciblés. GP32 : j58 601–606 identique au fidèle
+(pixels, EEPROM, média, registres/cycles VBlank ; 3 790 202 pas port contre
+8 004 960, zéro repli) ; j59 1800–2200 garde la divergence connue de
+coalescence d'IRQ de timers (audio 1810, images 1811, CPSR/r0–r14 1811–1812)
+sans repli, 127 515 567 pas contre 533 664 000. Les jeux ZPK `Dyhard` et
+`Dungeon and Guarder` gardent images finales/audio/EEPROM/carte identiques
+avec les mêmes écarts transitoires d'images. Les mesures `perf stat -e
+instructions:u` des ZPK, corrigées du processus Python de synchronisation de
+carte (mesures sur image `.smc` directe, hachage média activé), donnent :
+`Dyhard` `16 447 322 176` / `1,302 s` fidèle contre `1 051 392 151` /
+`0,2066 s` port (×15,6 instructions, ×6,3 temps) ; `Dungeon and Guarder`
+`15 658 171 122` / `1,249 s` contre `1 148 146 995` / `0,2195 s` (×13,6,
+×5,7). Preuves détaillées dans le
+[journal GP32](JOURNAL.fr.md#étape-7--fonctions-étendues-attentes-hle-et-coût-hôte-27-décembre-2026).
+Limites : formes non formées (indirects, SWI/coprocesseur, `LDM/STM` avec base
+dans la liste et writeback), `Little Wizard` à valider, divergence j59 par
+timers, écarts transitoires d'images, SDRAM non identique, sauvegarde GBA
+persistante non couverte.

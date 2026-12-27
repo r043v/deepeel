@@ -18,12 +18,12 @@ leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas
 révisions, les résultats, les écarts et la prochaine action dans cette
 section, consigner les preuves dans le journal concerné, puis s'arrêter.
 
-### Dépôts et provenance au 27 décembre 2026 (après étape 6)
+### Dépôts et provenance au 27 décembre 2026 (après étape 7)
 
 | Dépôt | Travail local | Référence | État |
 |---|---|---|---|
-| memscan | `master` `780982d2` (+ mise à jour de ce plan) | `origin/master` `83103eea` | `origin/master` est ancêtre depuis la fusion `cf1dd374` ; les commits Saturn locaux et les modifications Saturn en cours restent hors périmètre. Arbre suivi propre pour GBA/GP32. |
-| m0boy | `main` `c7896789` | `origin/main` `c4716c7e` | 7 commits d'avance, 0 de retard (`59752549`, `699d0433`, `52141f4d`, `3becc9b7`, `db4ae7a3`, `197205c1`, `c7896789`). La base `c4716c7e` inclut `4c71848e` et les corrections GP32 j58–j59 (`c9a23f91`, `5becd840`, `fdc03456`), ainsi que la vidéo GBA amont V1–V5 et `--no-pixels`. |
+| memscan | `master` `530c41ff` (+ mise à jour de ce plan) | `origin/master` `bac23484` | 4 commits locaux hors `origin/master` (`780982d2`, `575f9abc`, `f4e6bfd1`, `530c41ff`) ; branches divergentes (travaux Saturn sur `origin/master`), rebase nécessaire avant push, non poussé. Les commits Saturn locaux et les modifications Saturn en cours restent hors périmètre. Arbre suivi propre pour GBA/GP32. |
+| m0boy | `main` `86d78b47` | `origin/main` `f1b293ed` | 2 commits locaux hors `origin/main` (`c7896789`, `86d78b47`), sur base commune `197205c1` ; `origin/main` porte les travaux Saturn et le socle antérieur, rebase nécessaire avant push, non poussé. |
 
 **Étapes A et B livrées** :
 
@@ -158,6 +158,38 @@ section, consigner les preuves dans le journal concerné, puis s'arrêter.
   persistante de sauvegarde.
 - Les artefacts Saturn non suivis à la racine et dans `docs/platform/saturn/`
   restent sans rapport : ne pas les toucher ni les commiter.
+
+**Étape 7 livrée (27 décembre 2026)** :
+
+- m0boy `86d78b47` : les fonctions formées ARM/Thumb couvrent désormais les
+  appels directs internes, les boucles rétroactives bornées (soupape
+  `port_spins`), `MUL`/multiplications longues, `LDM/STM` et les transferts
+  simples conditionnels, avec garde code/état/budget et repli sur l'aiguilleur.
+  Les formes non prouvées (indirects, SWI/coprocesseur, `LDM/STM` avec base
+  dans la liste et writeback, mode utilisateur) restent à l'aiguilleur. En
+  mode port GP32, les attentes HLE de flip/palette avancent directement jusqu'à
+  l'événement d'affichage au lieu d'exécuter un SWI par cycle simulé ; le
+  modèle fidèle reste inchangé.
+- memscan `530c41ff` : fixtures GP32 (appels internes, boucles et soupape,
+  MUL, LDM/STM, STM avec PC, transferts conditionnels, garde en échec) et GBA
+  `multi.gba` (ARM/Thumb avec appels internes, boucles, MUL/LDM/STM,
+  comparaison IWRAM/images/son).
+- Validation : 21/21 tests m0boy ciblés, 10/10 tests memscan ciblés,
+  `test_waits.py` et `test_gba_waits.py` rc=0 ; j58 601–606 identique au fidèle
+  (3 790 202 pas port contre 8 004 960), j59 1800–2200 sans repli avec la
+  divergence connue de timers (127 515 567 pas contre 533 664 000) ; `Dyhard`
+  et `Dungeon and Guarder` gardent images finales, audio, EEPROM et carte
+  identiques avec les mêmes écarts transitoires. Les mesures `perf` des ZPK
+  de l'étape 6 sont corrigées : elles incluaient le processus Python de
+  synchronisation de carte (≈64,3 Md instructions fixes). Sur image `.smc`
+  directe et hachage média : `Dyhard` `16 447 322 176` / `1,302 s` fidèle
+  contre `1 051 392 151` / `0,2066 s` port (×15,6) ; `Dungeon and Guarder`
+  `15 658 171 122` / `1,249 s` contre `1 148 146 995` / `0,2195 s` (×13,6).
+- Limites restantes : formes indirectes/SWI/coprocesseur et LDM/STM avec base
+  dans la liste et writeback non formées ; j59 diverge par coalescence d'IRQ
+  de timers ; écarts transitoires d'images et SDRAM non identique ;
+  `Little Wizard` non validé (quota `/tmp`) ; fixture GBA d'écriture
+  persistante de sauvegarde absente.
 
 **Architecture actuelle de deepeel** :
 
@@ -307,23 +339,27 @@ reçu M1/V1–V35 ni GP32 j57–j59. Ne pas s'appuyer sur ces lignes anciennes.
 
 ### Prochaine action vérifiable
 
-**Étapes A, B, 3, 4, 5 et 6 terminées dans le périmètre disponible.** Le
+**Étapes A, B, 3, 4, 5, 6 et 7 terminées dans le périmètre disponible.** Le
 portage ARM (`M0_ARM_PORT`) ne compte plus les cycles, porte les attentes
 ARM/Thumb et GP32, tarife les accès MMIO GP32, propage les constantes vers les
-périphériques directs, forme les fonctions feuilles ARM/Thumb avec appels C
-directs gardés et conserve l'aiguilleur résiduel. La validation de l'étape 6
-couvre Pinball Dreams j58/j59, deux autres jeux GP32 ZPK, les fixtures GBA
-ARM/Thumb/DMA et la fixture vidéo, avec mesures de coût hôte.
+périphériques directs, forme les fonctions ARM/Thumb avec appels internes,
+boucles, MUL, LDM/STM et transferts conditionnels gardés, et avance directement
+aux événements d'affichage pour les attentes HLE GP32, tout en conservant
+l'aiguilleur résiduel. La validation de l'étape 7 couvre Pinball Dreams
+j58/j59, `Dyhard` et `Dungeon and Guarder`, les fixtures GBA ARM/Thumb/DMA et
+la fixture vidéo ; les mesures `perf` des ZPK excluent désormais la
+synchronisation Python de carte.
 
-**Limites à traiter dans les prochaines sessions** : divergence j59 due à la
-coalescence d'IRQ de timers (limite du modèle sans cycles), écarts transitoires
-d'images sur transitions/amorçage, SDRAM non identique, synchronisation
-HBlank/VBlank par le prochain événement matériel, fonctions limitées aux
-feuilles acycliques (appels internes, boucles, indirects, LDM/STM, MUL, SWI et
-coprocesseur restent à l'aiguilleur), coût hôte encore élevé sur les ZPK, et
-validation d'autres jeux/sauvegardes GBA à compléter. Backlog non bloquant :
-filtre V23, mode HD affine, capture GPU multi-travailleurs et réduction du coût
-ARM restant.
+**Prochaine étape vérifiable** : valider `Little Wizard (eng).zpk` avec une
+image SmartMedia directe (l'archive et `unrar` sont disponibles, le quota
+`/tmp` ayant bloqué la synchronisation par répertoire) : état 10, trames
+11–40, comparaison images/audio/EEPROM/carte au fidèle avec `GP32_VERIFY_MEDIA`
+et mesure `perf stat -e instructions:u` sur image `.smc` ; consigner le
+premier écart et les limites. Backlog non bloquant : formes ARM/Thumb encore
+non modélisées (indirects, SWI/coprocesseur, LDM/STM avec base dans la liste
+et writeback), fixture GBA d'écriture persistante de sauvegarde, réduction du
+coût hôte restant, divergence j59 par coalescence d'IRQ de timers, filtre V23,
+mode HD affine et capture GPU multi-travailleurs.
 
 ### Rituel de mise à jour
 
@@ -467,6 +503,15 @@ qui restent ouverts le sont pour les raisons suivantes :
   Little Wizard non validé (quota `/tmp`), écarts transitoires d'images sur
   transitions/amorçage, divergence j59 par timers, coût hôte élevé sur les ZPK
   et absence de fixture GBA d'écriture de sauvegarde persistante.
+- **Étape 7 (fonctions étendues, attentes HLE, coût hôte)** : en
+  `M0_ARM_PORT` (`86d78b47`, tests `530c41ff`), les fonctions ARM/Thumb
+  couvrent appels internes, boucles, MUL, LDM/STM et transferts conditionnels
+  avec repli aiguilleur ; les attentes HLE GP32 avance directement à
+  l'événement d'affichage. Mesures `perf` ZPK corrigées du processus Python de
+  carte (image `.smc` directe) : `Dyhard` ×15,6 instructions et ×6,3 temps
+  contre le fidèle, `Dungeon and Guarder` ×13,6 et ×5,7 ; tests 21/21 m0boy,
+  10/10 memscan, scripts rc=0. Limites : formes non modélisées, j59 par
+  timers, écarts transitoires, Little Wizard et sauvegarde GBA à compléter.
 - **GBA** : les fixtures `test_gba_waits.py` et `test_gba_native.py` passent ;
   le mode `--no-pixels 1` a été ajouté (origines affines extraites et
   conservées, dates/état/son inchangés) pour le profil. Le plan Vulkan GBA
