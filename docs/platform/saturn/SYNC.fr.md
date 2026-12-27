@@ -8905,3 +8905,53 @@ rebouclage. `iou` est le rapport intersection/union maximal (1 pour deux
 masques vides). Cette recherche exacte parcourt toutes les paires de
 pixels non noirs. La réserver aux silhouettes sur fond noir.
 La commande réussit si les mesures aboutissent, même en cas d’écart.
+
+## 27 décembre 2026 · F2 · Premiers écarts entre profils
+
+[Recette F2](JOURNAL.fr.md#27-décembre-2026--f2--traces-des-quatre-profils).
+Il s’agit de quatre configurations de m0boy. Aucun émulateur indépendant
+ni matériel réel ne départage ces résultats. Le repère `none` sert de base.
+Les numéros d’événement et de capture DSY commencent à 1. Le champ `f`
+du journal d’événements commence à 0. Le cycle est celui que le runtime
+publie au crochet, sans interpolation entre deux événements.
+
+Sur les deux trames de la fixture CD, les trois checkpoints et les quatre
+commandes comptées sont communs. `ymir` reproduit tous les champs comparés.
+Pour `saturnus`, le premier accès tombe au cycle 27 contre 28 et la lecture
+n° 15 de la trace de bus rend `$0FC0` contre `$0FC1` à `$25890008`.
+Pour `yabause`, le sixième événement tombe au cycle 109 contre 108 et
+l’accès n° 29 au même registre rend `$0FC1` contre `$0FC0`.
+À la deuxième capture, le PC maître vaut respectivement `$0600407A`,
+`$06008000`, `$0600407A`, `$0600407E` dans l’ordre du tableau.
+Aucune IRQ ni DMA sur cette fenêtre.
+
+NiGHTS USA RE, 60 trames HLE sans manette. Les deux dernières colonnes
+indiquent les cycles de la première commande CD et du premier DMA.
+
+| Profil | Premier cycle différent (rang, cycle) | IRQ $41 (cycle, PC interrompu) | Premier accès bus différent (rang) | CD | DMA |
+|---|---|---|---:|---:|---:|
+| none | cycles 383 et 13665 aux rangs 1 et 4 | 13665, $060030F8 | — | 6564910 | 13121070 |
+| saturnus | 1, 359 | 13678, $060030F4 | 32 | 5823502 | 11455482 |
+| ymir | 4, 13679 | 13679, $060030F4 | 32 | 5974934 | 12517198 |
+| yabause | 1, 407 | 13667, $060030F6 | 34 | 6615913 | 12257321 |
+
+Au premier écart de bus, `none` écrit à `$25FE00A0` et le profil comparé
+écrit à `$2010001F`. Les six DMA ont les mêmes PC, sources, destinations
+et tailles. La première commande CD vaut partout `$75000000`, émise à
+`$0606837E` sauf pour `yabause` à `$0606838C`. Les premiers passages aux
+PC `$06004000` et `$060041EE` tombent aux trames 13/28, 12/24, 12/27 et 13/26.
+
+Première fin de trame différente de `none` par domaine. Un tiret indique
+l’égalité sur les 60 captures. Les PC sont échantillonnés en fin de trame.
+Le son et la vidéo désignent ici les registres et mémoires, sans PCM ni pixels.
+
+| Profil | PC maître | PC esclave | SCSP +$419 | RAM son | Reg. VDP2 +$09 | Reg. VDP1 | VRAM VDP2 | CRAM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| saturnus | 1 | 13 | 3 | 6 | 2 | 13 | 13 | 24 |
+| ymir | 2 | 14 | 3 | 6 | 3 | 14 | 14 | 27 |
+| yabause | 1 | 15 | 3 | 19 | 3 | — | — | 26 |
+
+Aucun dépassement du délai de 120 s par capture. Un délai dépassé arrête
+l’outil et invalide la capture. Une différence de rang peut résulter d’une
+lecture de polling supplémentaire. Avant de modifier le timing, confronter
+l’entrée de l’IRQ $41 et les accès qui la précèdent à un oracle indépendant.

@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · Dernière étape terminée F1, exceptions du 68000 · Prochaine étape F2, traces de référence.**
+**27 décembre 2026 · Dernière étape terminée F2, traces de référence · Prochaine étape C1, qualification de la découverte.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -112,5 +112,14 @@ avec et sans `DEEPEEL_SAT_SNDDBG=1`. Les trois exceptions prennent
 40 cycles sur le bus Saturn et le premier échantillon arrive à 256 cycles.
 Aucun état WipEout retrouvé. Prochaine action F2, capturer les traces
 d’une même fixture sur les quatre profils avant de passer à NiGHTS.
+
+**F2 · 27 décembre 2026.** Départs deepeel `fb887b81`, m0boy `b4c4baf2`.
+[Commandes des quatre builds](JOURNAL.fr.md#27-décembre-2026--f2--traces-des-quatre-profils)
+et [écarts](SYNC.fr.md#27-décembre-2026--f2--premiers-écarts-entre-profils).
+`tools/saturn_profiles.py` sur deux trames CD puis deux fois 60 trames
+NiGHTS HLE. Traces reproductibles par profil, première IRQ $41 à des PC
+différents entre profils. Runtime inchangé. Prochaine action C1, rattacher
+les branches retardées SH-2 au catalogue commun et vérifier sur fixture
+les deux cibles, le slot de délai, la provenance et le statut des chemins.
 
 **À chaque avancée**, mettre à jour l’en-tête et ajouter ici la date, les deux révisions de départ, la configuration, les commandes, les résultats et les écarts. Lier le journal spécialisé et indiquer la prochaine action vérifiable. Inclure la mise à jour dans le commit du lot probant, puis faire une pause. Retrouver le commit du dernier bilan avec `git log -1 -- docs/platform/saturn/PLAN.fr.md` depuis la racine.

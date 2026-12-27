@@ -860,3 +860,40 @@ L’émetteur `recompiler/src/cpu/m68k/emitter.cpp` refuse ces encodages
 via `m68k_legal`. Ils restent interprétés, sans variante native à comparer.
 Aucun état WipEout identifiable par nom dans les deux dépôts ou `/tmp`.
 Le premier opcode de la campagne reste inconnu.
+
+## 27 décembre 2026 · F2 · Traces des quatre profils
+
+Départs deepeel `fb887b81`, m0boy `b4c4baf2`, modifications GBA et
+communes déjà présentes. Builds F0 séparés, sans port généré. Après
+épuisement du quota temporaire pendant la compilation, déplacement vers
+`output/sat-f2/builds` et conservation du chemin CMake par lien symbolique.
+Recette équivalente depuis un répertoire neuf, fixture de `build/tests`.
+
+```sh
+o=$(mktemp -d output/sat-f2.XXXXXX)
+for p in none saturnus ymir yabause; do
+    d="$o/builds/$p"
+    cmake -S . -B "$d" -DDP_SAT_COMPAT="$p"
+    cmake --build "$d" -j4 --target deepeel
+    python3 tests/saturn_checkpoints.py "$d/deepeel" build/tests/fix_saturn_cd.iso
+done
+python3 tools/saturn_profiles.py "$o/builds" build/tests/fix_saturn_cd.iso "$o/cd" 2 > "$o/cd.txt"
+for run in nights repeat; do
+    python3 tools/saturn_profiles.py "$o/builds" output/nights/*.cue "$o/$run" 60 \
+        --pcs 06004000,060041ee,060059ea,0604cbee,0604ccd8,060056e0,0600572c,0604cc2a > "$o/$run.txt"
+done
+cmp "$o/nights.txt" "$o/repeat.txt"
+for p in none saturnus ymir yabause; do
+    for f in events bus state; do
+        cmp "$o/nights/$p/$f" "$o/repeat/$p/$f"
+    done
+done
+```
+
+Quatre tests de checkpoints réussis avec rejet d’un bus tronqué.
+Les deux séries NiGHTS donnent le même rapport et douze paires de
+fichiers identiques octet par octet. Chaque essai dispose de sa propre
+NVRAM vierge, sans film. L’outil combine `DEEPEEL_SAT_CHECKPOINTS`,
+`DP_SATURN_HWTRACE`, `DEEPEEL_EVLOG` et DSY4. Les lignes `_payload`
+comparent le CPU, le PC et les paramètres sans la trame ni le cycle.
+[Écarts par domaine](SYNC.fr.md#27-décembre-2026--f2--premiers-écarts-entre-profils).
