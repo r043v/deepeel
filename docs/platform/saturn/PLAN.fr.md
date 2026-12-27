@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · R2 attentes SH-2 reconnues et inventoriées. Suite R3, temps.**
+**27 décembre 2026 · R3 synchronisation native, IRQ par ligne et délais vérifiés. Suite R4, périphériques.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -300,3 +300,15 @@ réussissent (2/2). Sur `cd.sh2`, six boucles `cd` et une ambiguë.
 Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
 Prochaine action R3, retirer les cycles du code traduit et tracer les IRQ
 sur une scène à effet par ligne.
+
+### 27 décembre 2026 · R3, synchronisation native et IRQ par ligne
+
+Départ deepeel `6e36a8b2`, m0boy `9cde8302`, changement m0boy `9c139ba5`.
+Le C natif sans cycles (`SATURN_NATIVE_SYNC`) est inspecté après
+préprocesseur : `P_COST` nul, `P_IDLE`/`P_WAIT`/`P_DELAY` vers le runtime.
+La scène pilote à effet par ligne donne 224 IRQ HBlank en ordre puis
+1 VBlank sur une trame, compteurs WRAM 224/1 ; la boucle de 100 tours
+passe par `port_delay` (1 appel natif contre 302 interprétés) avec le
+même état final. Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action R4, périphériques natifs et comparaison avant/pendant/
+après transfert.

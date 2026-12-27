@@ -1349,3 +1349,30 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
 
 2/2 tests réussis. Prochaine action R3, retirer le décompte des cycles du
 code traduit et tracer les IRQ sur une scène à effet par ligne.
+
+## 27 décembre 2026 · R3, synchronisation native et IRQ par ligne
+
+Départ deepeel `6e36a8b2`, m0boy `9cde8302` ; changement m0boy `9c139ba5`.
+Sous `SATURN_NATIVE_SYNC=1`, `P_COST` est réduit à `((void)0)`, `P_IDLE`
+à `port_idle`, `P_WAIT` à `port_sleep` et `P_DELAY` à `port_delay` ; le C
+préprocessé du pilote le confirme (`port_idle(s, 6)`,
+`port_delay(s, (c->r[1]), 5)`). La scène `saturn_sync` (boucle TVSTAT
+HBlank, gestionnaires HBlank/VBlank à compteurs WRAM, IMS sources 0 et
+2, SR sans masque) donne une trame : 224 IRQ HBlank source 2 vecteur
+0x42 (clocks 1712, 3417, …, 382593, écart ~1708) puis 1 VBlank source 0
+vecteur 0x40 à 397966 ; compteurs 224 et 1, ordre monotone. La boucle de
+temporisation à 100 tours est inventoriée `delay 6030202-… kind=timer`,
+1 appel natif avec `port_delay` contre 302 interprétés, même état final
+R1=0.
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+cmake --build /run/media/m/Windows/nights/br/plan/m0-r2 --target saturn_sync_test -j1
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
+  -R '^(saturn_sync|saturn_wait|saturn_port_cuts)$' --output-on-failure -j1
+```
+
+3/3 tests réussis. Prochaine action R4, résoudre les accès périphériques
+en appels natifs et comparer données, drapeaux, IRQ et image.

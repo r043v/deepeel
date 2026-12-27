@@ -853,3 +853,45 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
 ```
 
 Résultat : 2/2 réussis.
+
+## R3 · Synchronisation native, IRQ par ligne et délais (27 décembre 2026)
+
+Sous `SATURN_NATIVE_SYNC=1`, le C traduit ne compte plus les cycles :
+`P_COST(n)` devient `((void)0)`. Les appels d'attente deviennent
+`P_IDLE(cost)` → `port_idle(s, cost)`, `P_WAIT()` → `port_sleep(s)`,
+`P_DELAY(r, cost)` → `r -= port_delay(s, r, cost)`. Le préprocesseur
+(`cc -E -DSATURN_PORT=1 -DSATURN_NATIVE_SYNC=1`) sur `sync/port_code_1.c`
+montre `((void)0)`, `port_idle(s, 6)` et `port_delay(s, (c->r[1]), 5)`.
+Le temps avance aux attentes et aux accès périphériques ; `port_slice`
+va au prochain évènement (ligne, timer, CD, SMPC), et une soupape
+`port_valve` coupe la tranche après 4096 passages d'une tête non
+reconnue.
+
+Le pilote `tests/saturn_sync_rows.py` place une scène à effet par ligne :
+boucle principale à 0x06030000 qui scrute TVSTAT bit HBlank (0x05F80004,
+`TST #4`) ; gestionnaires HBlank (vecteur 0x42, 0x06031000) et VBlank
+(vecteur 0x40, 0x06031040) qui incrémentent deux compteurs en WRAM
+(0x06050000 et 0x06050004) ; boucle de temporisation à 0x06030200
+(100 itérations `ADD #-1,R1`/`TST R1,R1`/`BF`, inventoriée
+`delay 6030202-… kind=timer`). IMS ne laisse passer que les sources 0 et
+2, SR est sans masque, VBR pointe la table en WRAM.
+
+`saturn_sync` exécute une trame (`saturn_run(…, 1)`) avec `-j1` :
+224 IRQ HBlank (source 2, vecteur 0x42, niveau 13) aux horloges 1712,
+3417, 5128, 6833, …, 380888, 382593 (écarts de 1705–1711 cycles, ligne
+théorique 1708), puis 1 IRQ VBlank-IN (source 0, vecteur 0x40, niveau
+15) à 397966 ; `hblank_handler = 224`, `vblank_handler = 1`,
+`hblank_before_vblank = 224`. Les compteurs en WRAM reflètent l'effet
+par ligne et l'ordre du journal `irqlog`. La temporisation fait 1 appel
+natif (laps appliqués par `port_delay`) contre 302 appels interprétés,
+avec le même R1 final (0) et le même état.
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
+  -R '^(saturn_sync|saturn_wait|saturn_port_cuts)$' --output-on-failure -j1
+```
+
+Résultat : 3/3 réussis. Limites : la scène est synthétique et ne mesure
+pas les effets d'un jeu réel ; le coût de 64 cycles par accès
+périphérique reste un réglage ; les attentes non reconnues restent
+bornées par la soupape.
