@@ -74,3 +74,19 @@ Ce qui reste, observé ou non vérifié :
 - Le port de communication SIO reste absent, la RTC reste une lecture statique
   et la persistance flash côté m0boy n'est testée que par l'aller-retour de
   fichier `.ngpflash`.
+
+## 27/12/2026 — décodeur TLCS-900H : la taille des opérandes registre
+
+Le décodeur de deepeel ne donnait une taille qu'aux formes mémoire : les préfixes de registre `C8-EF`
+étaient traités comme des octets. `ADD WA,#nn` (`D8 C8`) comptait 3 octets au lieu de 4 (de même `LD`,
+`MUL`, `DIV` à immédiat 16 ou 32 bits), et `LDX` (`F7`) 7 au lieu de 6. Les octets restants n'étaient pas
+marqués exécutés ; le désassemblage spéculatif y posait une tête, que `m0recomp` compilait en coupant le
+bloc exécuté. Longueurs vérifiées contre le processeur sur tous les couples (premier octet, octet
+d'opération) non branchants : 30 728 formes, aucun écart.
+
+Le noyau retire aussi, sur toutes les plateformes, une tête qu'aucun passage n'a exécutée quand elle
+tombe dans les octets d'une instruction exécutée (`drop_inner_starts`).
+
+`bench_ngp` (instructions hôte par instruction invitée, `instructions:u`) : 59,32 avant, 26,35 après
+(26,14 avec les têtes d'une trace de l'hôte).
+

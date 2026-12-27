@@ -263,6 +263,27 @@ static void scout_starts(Shared *sh, DpMachine *m, const char *dir)
         }
 }
 
+// A head that no run executed, inside the bytes of an executed instruction (a static or
+// speculative walk that lands in an operand), is not a head: a recompiler would cut the
+// executed block there.  Only a natural run proves a second instruction at such a byte.
+static void drop_inner_starts(DpCoreResult *r, const DpMachine *m, const DpCoreConfig *cfg) {
+    const DpIsa *isa = m->isa;
+    if (!isa || !isa->flow || !r->flags || !cfg->rom_image) return;
+    const size_t n = cfg->rom_image_size < r->rom_size ? cfg->rom_image_size : r->rom_size;
+    for (size_t i = 0; i < n; i++) {
+        if (!(r->flags[i] & DP_CORE_START_NATURAL)) continue;
+        uint8_t b[10] = {0};
+        for (unsigned k = 0; k < sizeof b && i + k < n; k++) b[k] = cfg->rom_image[i + k];
+        DpFlowInfo f; memset(&f, 0, sizeof f);
+        if (!isa->flow(b, (uint32_t)i, &f)) continue;
+        for (size_t j = i + 1; j < i + f.length && j < n; j++) {
+            if (!(r->flags[j] & DP_CORE_NATURAL) || (r->flags[j] & DP_CORE_START_NATURAL)) continue;
+            r->flags[j] &= (uint8_t)~DP_CORE_START_FORCED;
+            if (r->starts) r->starts[j] = 0;
+        }
+    }
+}
+
 int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, DpCoreResult *out) {
     DpCoreConfig cfg_unb = *cfg_in;
     if (cfg_unb.unbounded) {
@@ -912,6 +933,7 @@ cleanup:
         free(sv_hits); free(sv_inf); free(sv_prov); free(sv_dest);
         sv_hits = NULL; sv_inf = sv_prov = sv_dest = NULL;
     }
+    drop_inner_starts(out, m, cfg);   // after every static and speculative pass, and the reloaded products
     for (unsigned i = 0; i < started; i++) {
         DpCoreResult *l = &ws[i].loc;
         out->paths += l->paths; out->forks += l->forks;

@@ -54,7 +54,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Game Gear | `cov_loop_gg` | `gg_native_end_to_end`, `gg_port_end_to_end` | idem | `bench_gg` : 16,24 |
 | MSX | `cov_loop_msx` | `msx_native_end_to_end`, `msx_port_end_to_end` | idem | `bench_msx` : 17,25 |
 | Neo Geo | `cov_loop_neogeo` | `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | idem | `bench_neogeo68k` : 169,92 (68000) ; `bench_neogeo` : 40,08 (Z80 son) |
-| Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 59,32 |
+| Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 26,35 |
 | WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 134,22 |
 | Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état ; ni image ni son) | idem | `bench_vectrex` : 18,00 |
 | DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 68,56 |
@@ -80,9 +80,6 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 - Neo Geo : l'hôte n'imprime aucune empreinte ; `cov_loop_neogeo` compare la ligne d'état, l'image et le son.
 - Neo Geo, 68000 : 169,92 instructions hôte par instruction invitée contre 447,69 à l'interpréteur sur cette boucle,
   alors que le même traducteur donne 30,21 sur Mega Drive. L'écart n'est pas analysé.
-- Neo Geo Pocket : 59,32 avec la couverture de deepeel, contre 26,14 avec les têtes d'une trace de l'hôte. deepeel
-  marque une tête seulement spéculative au milieu d'un bloc exécuté (`0x200149`) ; `m0recomp` la compile, ce qui coupe
-  le bloc et matérialise les drapeaux. À corriger dans deepeel.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
 - PC Engine CD : la recompilation n'est vérifiée par aucun test.
 
@@ -171,7 +168,7 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 | SNES (65C816) | 80,16 | 1006,04 | banc CPU-only C (2 000 000 cycles), boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique ; l'ancien ~89/~1000 de l'audit 600 trames et le 89→50 de `docs/SNES.fr.md` viennent d'autres programmes/mesures (hôte complet ou SPC700/DSP compris), pas de ce banc |
 | Vectrex (6809) | 18,00 | 143,38 | cartouche synthétique (attente T2/IFR + boucle de 10 instructions avec RAM et JSR/RTS, K=32/160, 20 trames), attente VIA sautée, coût fixe de trame annulé |
 | Neo Geo (Z80 son) | 40,08 | 104,83 | cartouche synthétique : boucle Z80 de 6 instructions dans le M-ROM moins la cartouche dont le Z80 ne fait que `JP $`, 5 trames ; instructions invitées = compteur `interpreted` de l'interpréteur (73 487) ; l'ancien 119,6/197,7 comparait deux générateurs Z80, pas le code traduit à l'interpréteur |
-| Neo Geo Pocket (TLCS-900H) | 26,14 (têtes d'une trace de l'hôte ; 59,32 avec la couverture deepeel, voir `bench_ngp`) | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
+| Neo Geo Pocket (TLCS-900H) | 26,35 (couverture deepeel ; 59,32 avant le 27/12, voir le journal NGP) | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
 | WonderSwan (V30MZ) | 134,22 | 287,24 | fixture V30MZ synthétique (HLT VBlank + boucle de 9 instructions avec RAM et CALL/RET, K=64/128, 20 trames) ; le 20,3/259 antérieur mesurait une fixture terminée sur `jmp $`, attente sautée, et ne mesure pas la traduction |
 | DOS (x86 plat) | 68,56 | 336,29 | fixture LE synthétique `loop_count` 500 000/1 000 000 (boucle de 6 instructions), différence entre les deux charges ; couverture produite par `deepeel dos explore-hle` ; l'ancien 86,3/354,0 divisait un total incluant le coût fixe de démarrage, autre méthode |
 | Cortex-M0+ META | 12,11 | 229,33 | fixture Thumb-1 synthétique (boucle de 9 instructions : 2 lectures RAM, 1 écriture, arithmétique, BNE), K=100 000/200 000, arrêt par encodage réservé ; hash et cycles identiques natif/interpréteur ; compilation `-O2` comme les projets générés m0boy |

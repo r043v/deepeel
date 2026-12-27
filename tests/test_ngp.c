@@ -36,6 +36,15 @@ int main(int argc, char **argv) {
       CHECK_MSG(dp_tlcs900_decode(b, 1, 0, &r) == 1 && r.cls == DP_TLCS_RET, "ret"); }
     { const uint8_t b[] = {0xC6};
       CHECK_MSG(dp_tlcs900_decode(b, 1, 0, &r) == 1 && r.cls == DP_TLCS_ILLEGAL, "illegal C6"); }
+    // register operands C8-EF carry the group size: the immediate is a byte, a word or a long
+    { const uint8_t b[] = {0xD8, 0xC8, 0x03, 0x00};
+      CHECK_MSG(dp_tlcs900_decode(b, 4, 0, &r) == 4 && r.size == 1 && !strcmp(r.text, "add wa,$3"), "add wa,#16"); }
+    { const uint8_t b[] = {0xE8, 0xC8, 0x03, 0x00, 0x00, 0x00};
+      CHECK_MSG(dp_tlcs900_decode(b, 6, 0, &r) == 6 && r.size == 2, "add xwa,#32"); }
+    { const uint8_t b[] = {0xD9, 0x03, 0x34, 0x12};
+      CHECK_MSG(dp_tlcs900_decode(b, 4, 0, &r) == 4 && r.size == 1, "ld bc,#16"); }
+    { const uint8_t b[] = {0xF7, 0x00, 0x50, 0x00, 0x51, 0x00};
+      CHECK_MSG(dp_tlcs900_decode(b, 6, 0, &r) == 6 && r.mem_addr == 0x50, "ldx is 6 bytes"); }
     // length bounds from the first byte (the closure's safe step)
     CHECK_MSG(dp_tlcs900_length(0x00) == 1 && dp_tlcs900_length(0x66) == 2 &&
               dp_tlcs900_length(0x1B) == 4 && dp_tlcs900_length(0x44) == 5 &&

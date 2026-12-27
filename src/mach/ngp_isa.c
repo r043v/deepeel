@@ -329,9 +329,9 @@ static int isa_disasm(const uint8_t *rom, uint32_t rom_size, uint16_t addr, char
 
 // the group size a first byte runs at (0 b, 1 w, 2 l, 3 none) — shared with the signature pairing
 static unsigned first_byte_size(uint8_t f) {
-    if ((f >= 0x80 && f < 0x90) || (f >= 0xC0 && f <= 0xC7)) return 0;
-    if ((f >= 0x90 && f < 0xA0) || (f >= 0xD0 && f <= 0xD7)) return 1;
-    if ((f >= 0xA0 && f < 0xB0) || (f >= 0xE0 && f <= 0xE7)) return 2;
+    if ((f >= 0x80 && f < 0x90) || (f >= 0xC0 && f <= 0xCF)) return 0;
+    if ((f >= 0x90 && f < 0xA0) || (f >= 0xD0 && f <= 0xDF)) return 1;
+    if ((f >= 0xA0 && f < 0xB0) || (f >= 0xE0 && f <= 0xEF)) return 2;
     return 3;
 }
 
