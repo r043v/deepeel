@@ -51,6 +51,7 @@ de traduction et n'entre pas dans le calcul.
 | Game Boy (mire 144p) | 0,99 | 0,55 | 1,8 % | 59,5 % | 0,3 % | 1,1 % | 34,6 % | 2,7 % | 13 | image oui ; WRAM : seuls des octets sous SP diffèrent |
 | Game Boy Color (RPG, 2 Mio) | 1,29 | 0,71 | 5,5 % | 43,4 % | 1,8 % | 14,3 % | 30,6 % | 4,1 % | 13 | **non** |
 | SG-1000 (football) | 1,96 | 1,09 | 1,2 % | 96,0 % | 2,1 % | 0,2 % | 0,1 % | 0,3 % | 14 | oui (`run_hash`) |
+| Master System (1 Mio) | 2,36 | 1,31 | 9,2 % | 87,2 % | 1,9 % | 0,5 % | 0,6 % | 0,1 % | 17 | **non** (oui avec `--meta-precise`) |
 <!-- LIGNES -->
 
 ### Game Boy
@@ -97,6 +98,19 @@ mesurée retire le second ; `out_mismatch` et `run_hash` n'y couvrent plus l'ima
 (processeur 0,141 G, soit 80 par instruction). Instructions invitées : 1 753 152 ; aucune attente n'est sautée
 (les boucles chaudes sont des copies et une temporisation par registre, réellement exécutées). Le binaire recompilé
 en interprète 2 248.
+
+### Master System
+
+```sh
+m0boy jeu.sms pc --deepeel-dir cov/sms --out drv/sms --no-deepeel --jobs 1   # 261 822 instructions (65 998 jouées)
+cmake -G Ninja -S drv/sms/project/host -B gen/sms/b -DCMAKE_C_FLAGS=-g && ninja -j1 -C gen/sms/b
+meas.sh sms gen/sms/b/game_host --wav /dev/null
+```
+
+`--interp` : 3,24 G (processeur 1,04 G, soit 82 par instruction). Instructions invitées : 12 636 105, dont environ
+4,2 millions dans une boucle d'attente sur un octet de RAM (`LD A,(HL) / OR A / JR Z` en 0x0BE9). Elle n'est **pas**
+sautée : le binaire recompilé l'exécute aussi, elle reste donc dans le rapport. Le binaire recompilé interprète
+612 805 instructions.
 
 ### Commandes communes
 
@@ -200,6 +214,8 @@ print(f"loops {len(loops)} interpreted {total} waiting {waits} useful {total - w
 
 - deepeel (f860c3fe) ne compile pas avec m0boy depuis ad6955d1 : `ws_state_hash` est déclaré à la fois par
   `targets/wonderswan/runtime/ws.h` et, en `static`, par `src/mach/ws_machine.c`.
+- **Master System : le binaire par défaut diverge de `--interp`** (`run_hash` 733ee54e contre 282c5b1e à 1800 trames,
+  déjà différent à la trame 1 puis à la 300 ; égal à la 60). Avec `--meta-precise` les empreintes sont égales.
 - **Game Boy Color : l’image diffère de `--interp`** à partir de la trame 1369 (200 trames différentes sur 1800),
   `run_hash` b9e823173a145288 contre e93b147c27d82298 ; même résultat avec `--meta-precise`. Cause non cherchée.
 - Game Boy : les empreintes WRAM et d’état diffèrent de `--interp`, aussi avec `--meta-precise`, où un seul octet
