@@ -1,7 +1,7 @@
 # Vectrex : couverture deepeel
 
 La machine Vectrex est ajoutée à deepeel (`src/mach/vectrex_machine.c`,
-`src/mach/vectrex_isa.c`, profil `src/profiles/vectrex.c`) autour du runtime
+`src/mach/m6809_isa.c`, profil `src/profiles/vectrex.c`) autour du runtime
 m0boy `targets/vectrex/runtime` (6809, VIA 6522, AY-3-8912). Le bus cartouche
 est linéaire (`m->linear = 1`) : `m0recomp --system vectrex` lit directement la
 couverture v1 par `m0boy/deepeel_cov.h` en plus de son ancien format
@@ -14,22 +14,12 @@ timeout -k 30 -s INT 120 build/memscan/deepeel vectrex explore CART.vec \
     --cov CART.cov [--bios SYSTEM.vec] [options communes]
 ```
 
-- Sans `--bios`, un ROM système minimal de 8 Kio est placé en `$E000-$FFFF` :
-  son vecteur reset (+`$FFFE`) pointe sur l'entrée de la cartouche calculée
-  après l'en-tête `g GCE` (même règle que l'émetteur m0boy). Le code de la
-  cartouche est ainsi exploré sans BIOS propriétaire ; `--bios` accepte un
-  fichier de 4 ou 8 Kio (Executive ou ROM complète).
-- Le VIA est lu/écrit aux adresses `$D000-$D00F` (miroirs `$D800-$DFFF` non
-  exposés dans la table, `find` borne `$D000-$D007`).
-- Le processeur s'exécute une instruction à la fois (`m6809_step`) avec
-  synchronisation VIA (`via_sync`) ; les observateurs `instruction_sink`
-  alimentent `on_step`, la RAM `$C800-$CBFF` sert de RAM de travail, la
-  cartouche (`$0000-$7FFF`) est indexée en `rom_index`.
-- Limites : `vx_draw` est un puits sans dessin (aucun rendu pour l'instant),
-  les observateurs de lecture/écriture ne sont pas encore branchés (la
-  couverture de données se limite au flux d'instructions), le VIA/PSG n'est
-  pas typé par destination, et `--bios` n'est pas encore exposé dans le
-  profil de campagne (pas de chaîne native avec BIOS intégré par défaut).
+- BIOS de 4 ou 8 Kio : `--bios`, sinon le seul fichier « bios » de cette taille à côté de la cartouche.
+  Sans BIOS, le vecteur reset pointe sur l'entrée de la cartouche calculée après l'en-tête `g GCE` (même règle
+  que l'émetteur m0boy) : le code de la cartouche s'explore sans ROM propriétaire.
+- Les lectures et écritures de données du processeur sont vues par `on_read` / `on_write` ; les prélèvements
+  d'opcodes ne le sont pas. `regs vectrex` expose les 16 registres du VIA (`$D000-$D00F`).
+- Limites : `vx_draw` est un puits sans dessin (aucun rendu), le VIA et le PSG ne sont pas typés par destination.
 
 ## Couverture v1
 

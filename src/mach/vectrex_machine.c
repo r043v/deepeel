@@ -1,21 +1,18 @@
-// vectrex_machine.c: deepeel's DpMachine wrapper over m0boy's Vectrex
-// runtime (Motorola 6809 + 6522 VIA + AY-3-8912).  The cartridge is copied
-// into the runtime's ROM array; a supplied 4/8 KiB BIOS is placed at
-// E000-FFFF, otherwise a minimal system ROM sets the reset vector to the
-// cartridge entry after its "g GCE" header so cartridge exploration needs
-// no BIOS file.
+// vectrex_machine.c: the Vectrex (6809 + 6522 VIA + AY-3-8912) as a
+// DpMachine.  The m0boy runtime supplies the CPU/VIA reference semantics;
+// this wrapper adds the kernel's memory geometry, state snapshots and the
+// data read/write observers (on_read/on_write) the explorer needs.
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+
 #include "../core/dpmachine.h"
-#include "../platform/vectrex/vectrex_platform.h"
-#define M0_ROM_EXTERNAL 1
+#include "../explore/core.h"
+
 #include "vectrex.h"
 
-static uint8_t vx_cart_bytes[32768];
-const uint8_t *vectrex_cart = vx_cart_bytes;
-const unsigned vectrex_cart_size = 32768;
-static uint32_t vx_cart_len = 0;
+VX_CART_TL const uint8_t *vectrex_cart;
+VX_CART_TL unsigned vectrex_cart_size;
 
 void vx_draw(Vectrex *v, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
              unsigned z, unsigned cycles) {
@@ -24,11 +21,48 @@ void vx_draw(Vectrex *v, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
 
 typedef struct {
     Vectrex v;
+    uint8_t *cart;
+    size_t cart_size;
     uint8_t bios[8192];
+    int has_bios;
     const DpObservers *obs;
     void *user;
+    uint8_t *image;
+    size_t image_size;
 } VxWrap;
 
+static void vx_access(void *context, uint16_t addr, uint8_t value, int write) {
+    VxWrap *w = context;
+    if (!w || !w->obs) return;
+    if (write) {
+        if (w->obs->on_write) w->obs->on_write(w->user, addr, value);
+    } else if (w->obs->on_read) {
+        w->obs->on_read(w->user, addr, value);
+    }
+}
+
+static void vx_rebind(VxWrap *w) {
+    Vectrex *v = &w->v;
+    vectrex_cart = w->cart;
+    vectrex_cart_size = (unsigned)w->cart_size;
+    vx_access_hook = vx_access;
+    vx_access_ctx = w;
+    v->bios = w->bios;
+    for (unsigned page = 0; page < 64; ++page) {
+        const unsigned at = page << 10;
+        v->rmap[page] = NULL;
+        v->wmap[page] = NULL;
+        if (at + 1024u <= w->cart_size)
+            v->rmap[page] = w->cart + at;
+        else if (at >= 0xc800u && at < 0xd000u) {
+            v->rmap[page] = v->ram;
+            v->wmap[page] = v->ram;
+        } else if (at >= 0xe000u)
+            v->rmap[page] = w->bios + (at - 0xe000u);
+    }
+}
+
+// Without a system ROM the reset vector points past the "g GCE" header.
 static unsigned cart_entry(const uint8_t *c, size_t n) {
     if (n > 16 && c[0] == 'g') {
         size_t i = 0;
@@ -44,59 +78,42 @@ static unsigned cart_entry(const uint8_t *c, size_t n) {
     return 0;
 }
 
-static void vx_maps(Vectrex *v) {
-    for (unsigned page = 0; page < 64; page++) {
-        const unsigned at = page << 10;
-        v->rmap[page] = 0;
-        v->wmap[page] = 0;
-        if (at + 1024 <= vectrex_cart_size)
-            v->rmap[page] = vectrex_cart + at;
-        else if (at >= 0xc800 && at < 0xd000) {
-            v->rmap[page] = v->ram;
-            v->wmap[page] = v->ram;
-        } else if (at >= 0xe000)
-            v->rmap[page] = v->bios + (at - 0xe000);
-    }
+static int64_t vx_rom_index(DpMachine *m, uint32_t a) {
+    const VxWrap *w = m->impl;
+    a &= 0xffffu;
+    if (a < w->cart_size) return (int64_t)a;
+    if (w->has_bios && a >= 0xe000u) return (int64_t)a;
+    return -1;
 }
 
-static uint8_t vx_peek_bus(const VxWrap *w, uint16_t a) {
-    if (a < 0x8000) return a < vectrex_cart_size ? vectrex_cart[a] : 0xff;
-    if (a >= 0xe000) return w->bios[a & 8191];
-    if ((a & 0xf800) == 0xc800) return w->v.ram[a & 1023];
+static uint8_t vx_fetch(DpMachine *m, uint32_t a) {
+    const VxWrap *w = m->impl;
+    a &= 0xffffu;
+    if (a < w->cart_size) return w->cart[a];
+    if (a >= 0xc800u && a < 0xd000u) return w->v.ram[a & 1023u];
+    if (a >= 0xe000u && w->has_bios) return w->bios[a - 0xe000u];
     return 0xff;
 }
 
-static int64_t vx_ram_index(DpMachine *m, uint32_t a) {
-    (void)m;
-    a &= 0xffff;
-    return a >= 0xc800 && a < 0xcc00 ? (int64_t)(a - 0xc800) : -1;
+static void vx_fetch_n(DpMachine *m, uint32_t a, uint8_t *out, unsigned n) {
+    for (unsigned i = 0; i < n; ++i) out[i] = vx_fetch(m, a + i);
 }
-static uint32_t vx_ram_addr(DpMachine *m, uint32_t i) { (void)m; return 0xc800u + i; }
-static const uint8_t *vx_ram_view(DpMachine *m) { return ((VxWrap *)m->impl)->v.ram; }
-static uint8_t vx_fetch(DpMachine *m, uint32_t a) {
-    return vx_peek_bus(m->impl, (uint16_t)a);
-}
-static void vx_fetch_n(DpMachine *m, uint32_t a, uint8_t *o, unsigned n) {
-    for (unsigned i = 0; i < n; i++) o[i] = vx_fetch(m, a + i);
-}
-static int64_t vx_rom_index(DpMachine *m, uint32_t a) {
-    (void)m;
-    return a < vx_cart_len ? (int64_t)a : -1;
-}
-static uint32_t vx_pc(DpMachine *m) { return ((VxWrap *)m->impl)->v.cpu.pc; }
-static void vx_set_pc(DpMachine *m, uint32_t pc) { ((VxWrap *)m->impl)->v.cpu.pc = (uint16_t)pc; }
+
 static int vx_run(DpMachine *m) {
     VxWrap *w = m->impl;
-    const uint16_t pc = w->v.cpu.pc;
-    if (w->obs && w->obs->on_step)
-        w->obs->on_step(w->user, pc, vx_peek_bus(w, pc), 0);
-    m6809_step(&w->v);
-    via_sync(&w->v, w->v.cpu.cycles);
-    return 1;
+    Vectrex *v = &w->v;
+    vx_rebind(w);
+    const uint32_t stop = v->cpu.cycles + 1u;
+    m6809_run(v, stop);
+    via_sync(v, v->cpu.cycles);
+    return v->cpu.illegal < 1000u;
 }
-static int vx_invert_condition(DpMachine *m, int cond) {
-    VxWrap *w = m->impl;
-    uint8_t *cc = &w->v.cpu.cc;
+
+static uint32_t vx_pc(DpMachine *m) { return ((VxWrap *)m->impl)->v.cpu.pc; }
+static void vx_set_pc(DpMachine *m, uint32_t pc) { ((VxWrap *)m->impl)->v.cpu.pc = (uint16_t)pc; }
+
+static int vx_invert(DpMachine *m, int cond) {
+    uint8_t *cc = &((VxWrap *)m->impl)->v.cpu.cc;
     const int N = 8, Z = 4, V = 2, C = 1;
     const int n = !!(*cc & N), z = !!(*cc & Z), v = !!(*cc & V), c = !!(*cc & C);
     int cur = 0;
@@ -142,30 +159,30 @@ static int vx_invert_condition(DpMachine *m, int cond) {
 }
 
 static uint32_t vx_state_bytes(DpMachine *m) { (void)m; return (uint32_t)sizeof(Vectrex); }
+
 static void vx_save(DpMachine *m, uint8_t *buf) {
-    VxWrap *w = m->impl;
-    Vectrex t = w->v;
-    t.bios = NULL;
-    memset(t.rmap, 0, sizeof t.rmap);
-    memset(t.wmap, 0, sizeof t.wmap);
-    memcpy(buf, &t, sizeof t);
+    const VxWrap *w = m->impl;
+    Vectrex tmp = w->v;
+    tmp.bios = NULL;
+    memset(tmp.rmap, 0, sizeof tmp.rmap);
+    memset(tmp.wmap, 0, sizeof tmp.wmap);
+    memcpy(buf, &tmp, sizeof tmp);
 }
+
 static void vx_load(DpMachine *m, const uint8_t *buf) {
     VxWrap *w = m->impl;
-    Vectrex t;
-    memcpy(&t, buf, sizeof t);
-    t.bios = w->bios;
-    w->v = t;
-    vx_maps(&w->v);
+    memcpy(&w->v, buf, sizeof w->v);
+    vx_rebind(w);
 }
-static uint64_t vx_hash_bytes(uint64_t h, const void *data, size_t n) {
-    const uint8_t *p = data;
-    for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= UINT64_C(1099511628211); }
+
+static uint64_t vx_fnv(uint64_t h, const void *p, size_t n) {
+    const uint8_t *b = p;
+    for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * UINT64_C(1099511628211);
     return h;
 }
+
 static uint64_t vx_state_hash(DpMachine *m) {
-    VxWrap *w = m->impl;
-    Vectrex t = w->v;
+    Vectrex t = ((VxWrap *)m->impl)->v;
     t.bios = NULL;
     memset(t.rmap, 0, sizeof t.rmap);
     memset(t.wmap, 0, sizeof t.wmap);
@@ -174,85 +191,166 @@ static uint64_t vx_state_hash(DpMachine *m) {
     t.via.ay_epoch = t.via.pen_cycles = t.via.pen_sig = t.via.calm = 0;
     t.via.spin_cycles = t.via.spin_accesses = t.via.spin_writes = t.via.skipped = 0;
     t.frame_end = 0;
-    return vx_hash_bytes(UINT64_C(14695981039346656037), &t, sizeof t);
-}
-static uint64_t vx_ctx_hash(DpMachine *m) {
-    VxWrap *w = m->impl;
-    return vx_hash_bytes(UINT64_C(14695981039346656037), &w->v.cpu, sizeof w->v.cpu);
-}
-static void vx_poke(DpMachine *m, uint32_t addr, uint8_t v) {
-    VxWrap *w = m->impl;
-    if ((addr & 0xf800u) == 0xc800u) w->v.ram[addr & 1023u] = v;
-}
-static void vx_observe(DpMachine *m, const DpObservers *o, void *user) {
-    VxWrap *w = m->impl; w->obs = o; w->user = user;
-}
-static void vx_close(DpMachine *m) {
-    free(m->impl);
-    free(m);
-}
-static DpMachine *vx_clone(DpMachine *m, unsigned worker) {
-    (void)worker;
-    VxWrap *o = m->impl;
-    VxWrap *w = calloc(1, sizeof *w);
-    DpMachine *c = calloc(1, sizeof *c);
-    if (!w || !c) { free(w); free(c); return NULL; }
-    *c = *m; c->impl = w; c->clone = vx_clone;
-    memcpy(w->bios, o->bios, sizeof w->bios);
-    w->v = o->v;
-    w->v.bios = w->bios;
-    vx_maps(&w->v);
-    return c;
+    return vx_fnv(UINT64_C(14695981039346656037), &t, sizeof t);
 }
 
-DpMachine *dp_machine_vectrex(const DpVectrexOptions *o) {
-    if (!o || !o->cart_path) return NULL;
-    FILE *f = fopen(o->cart_path, "rb");
-    if (!f) { perror(o->cart_path); return NULL; }
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    if (sz <= 0 || sz > 32768) { fprintf(stderr, "deepeel: vectrex: cartridge must be 1..32768 bytes\n"); fclose(f); return NULL; }
-    fseek(f, 0, SEEK_SET);
-    memset(vx_cart_bytes, 0xff, sizeof vx_cart_bytes);
-    if (fread(vx_cart_bytes, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); return NULL; }
-    fclose(f);
-    vx_cart_len = (uint32_t)sz;
+static uint64_t vx_ctx_hash(DpMachine *m) {
+    const Vectrex *v = &((VxWrap *)m->impl)->v;
+    uint64_t h = UINT64_C(14695981039346656037);
+    h = vx_fnv(h, &v->cpu.a, 1);
+    h = vx_fnv(h, &v->cpu.b, 1);
+    h = vx_fnv(h, &v->cpu.dp, 1);
+    h = vx_fnv(h, &v->cpu.cc, 1);
+    h = vx_fnv(h, &v->cpu.x, 2);
+    h = vx_fnv(h, &v->cpu.y, 2);
+    h = vx_fnv(h, &v->cpu.u, 2);
+    h = vx_fnv(h, &v->cpu.s, 2);
+    h = vx_fnv(h, &v->cpu.pc, 2);
+    return h;
+}
+
+static uint64_t vx_wrap_frame(DpMachine *m) {
+    return ((VxWrap *)m->impl)->v.cpu.cycles / VX_FRAME_CYCLES;
+}
+
+static void vx_observe(DpMachine *m, const DpObservers *o, void *user) {
+    VxWrap *w = m->impl;
+    w->obs = o; w->user = user;
+    vx_rebind(w);
+}
+
+static int64_t vx_ram_index(DpMachine *m, uint32_t a) {
+    (void)m;
+    a &= 0xffffu;
+    return a >= 0xc800u && a < 0xcc00u ? (int64_t)(a - 0xc800u) : -1;
+}
+static uint32_t vx_ram_addr(DpMachine *m, uint32_t i) { (void)m; return 0xc800u + i; }
+static const uint8_t *vx_ram_view(DpMachine *m) { return ((VxWrap *)m->impl)->v.ram; }
+
+static void vx_poke(DpMachine *m, uint32_t a, uint8_t v) {
+    VxWrap *w = m->impl;
+    a &= 0xffffu;
+    if (a >= 0xc800u && a < 0xcc00u) w->v.ram[a & 1023u] = v;
+}
+
+static int vx_cut_pc(DpMachine *m, uint32_t pc) {
+    const VxWrap *w = m->impl;
+    pc &= 0xffffu;
+    if (pc < w->cart_size) return 0;
+    if (pc >= 0xc800u && pc < 0xcc00u) return 0;
+    if (w->has_bios && pc >= 0xe000u) return 0;
+    return 1;
+}
+static int vx_cut_sp(DpMachine *m) {
+    uint32_t sp = ((VxWrap *)m->impl)->v.cpu.s;
+    return !(sp >= 0xc800u && sp < 0xcc00u);
+}
+
+static void vx_set_input(DpMachine *m, uint32_t mask) {
+    Vectrex *v = &((VxWrap *)m->impl)->v;
+    v->joy_x = (mask & DP_IN_LEFT) ? 0 : (mask & DP_IN_RIGHT) ? 255 : 128;
+    v->joy_y = (mask & DP_IN_UP) ? 255 : (mask & DP_IN_DOWN) ? 0 : 128;
+    v->buttons = (uint8_t)(((mask & DP_IN_B1) ? 1 : 0) | ((mask & DP_IN_B2) ? 2 : 0) |
+                           ((mask & DP_IN_C) ? 4 : 0) | ((mask & DP_IN_X) ? 8 : 0));
+    v->via.ay[14] = (uint8_t)~v->buttons;
+}
+
+static unsigned vx_domains(DpMachine *m, DpDomain *out, unsigned max) {
+    const Vectrex *v = &((VxWrap *)m->impl)->v;
+    const DpDomain all[] = {
+        {"wram", v->ram, sizeof v->ram},
+        {"cpu_regs", &v->cpu.a, 12},
+        {"via", &v->via.ora, 32},
+    };
+    unsigned n = 0;
+    for (; n < sizeof all / sizeof *all && n < max; ++n) out[n] = all[n];
+    return n;
+}
+
+static DpMachine *vx_clone(DpMachine *m, unsigned worker) {
+    (void)worker;
+    VxWrap *w = m->impl;
+    return dp_machine_vectrex(w->cart, w->cart_size, w->has_bios ? w->bios : NULL,
+                              w->has_bios ? 8192 : 0);
+}
+static void vx_close(DpMachine *m) {
+    VxWrap *w = m->impl;
+    free(w->cart);
+    free(w->image);
+    free(w);
+    free(m);
+}
+
+DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *bios, size_t bios_size) {
+    if (!cart || !size || size > 0x8000u) return NULL;
     VxWrap *w = calloc(1, sizeof *w);
     DpMachine *m = calloc(1, sizeof *m);
     if (!w || !m) { free(w); free(m); return NULL; }
-    memset(w->bios, 0xff, sizeof w->bios);
-    if (o->bios_path && *o->bios_path) {
-        FILE *b = fopen(o->bios_path, "rb");
-        if (!b) { perror(o->bios_path); free(w); free(m); return NULL; }
-        uint8_t tmp[8192];
-        size_t n = fread(tmp, 1, sizeof tmp, b);
-        fclose(b);
-        if (n != 4096 && n != 8192) { fprintf(stderr, "deepeel: vectrex: BIOS must be 4 or 8 KiB\n"); free(w); free(m); return NULL; }
-        memcpy(w->bios + (8192 - n), tmp, n);
-        (void)tmp;
+    w->cart = malloc(size);
+    if (!w->cart) { free(w); free(m); return NULL; }
+    memcpy(w->cart, cart, size);
+    w->cart_size = size;
+    if (bios) {
+        if (bios_size == 8192) memcpy(w->bios, bios, 8192);
+        else if (bios_size == 4096) {
+            memset(w->bios, 0xff, 8192);
+            memcpy(w->bios + 4096, bios, 4096);
+        } else { free(w->cart); free(w); free(m); return NULL; }
+        w->has_bios = 1;
     } else {
-        const unsigned entry = cart_entry(vx_cart_bytes, vx_cart_len);
+        memset(w->bios, 0xff, 8192);
+        const unsigned entry = cart_entry(cart, size);
         w->bios[0x1ffe] = (uint8_t)(entry >> 8);
         w->bios[0x1fff] = (uint8_t)entry;
+        w->has_bios = 0;
     }
-    w->v.bios = w->bios;
-    vx_reset(&w->v);
-    vx_maps(&w->v);
-    m->name = "vectrex";
-    m->plat = dp_vectrex_platform();
-    m->isa = dp_isa_m6809();
     m->impl = w;
-    m->linear = 1;
+    vx_rebind(w);
+    vx_reset(&w->v);
+    w->v.fast_boot = 0;
+    vx_rebind(w);
+
+    /* Indexed image: the cartridge at 0, the system ROM at E000. */
+    size_t img_size = w->has_bios ? 0x10000u : (size > 0x8000u ? 0x8000u : size);
+    w->image = calloc(img_size, 1);
+    if (w->image) {
+        memcpy(w->image, w->cart, size);
+        if (w->has_bios) memcpy(w->image + 0xe000u, w->bios, 8192);
+        w->image_size = img_size;
+    }
+
+    m->name = "vectrex";
+    m->plat = dp_platform_vectrex();
+    m->isa = dp_isa_m6809();
     m->code_base = 0;
-    m->work_ram_base = 0xc800u; m->work_ram_len = 0x400u;
-    m->ram_index = vx_ram_index; m->ram_addr = vx_ram_addr;
-    m->ram_view = vx_ram_view; m->ram_view_len = 0x400u; m->ram_size = 0x400u;
-    m->state_bytes = vx_state_bytes; m->save = vx_save; m->load = vx_load;
-    m->fetch = vx_fetch; m->fetch_n = vx_fetch_n; m->rom_index = vx_rom_index;
-    m->run = vx_run; m->pc = vx_pc; m->set_pc = vx_set_pc;
-    m->invert_condition = vx_invert_condition;
-    m->state_hash = vx_state_hash; m->ctx_reg_hash = vx_ctx_hash;
-    m->poke = vx_poke; m->observe = vx_observe;
-    m->clone = vx_clone; m->close = vx_close;
+    m->fixed_high = 0;
+    m->work_ram_base = 0xc800u;
+    m->work_ram_len = 0x0400u;
+    m->rom_index = vx_rom_index;
+    m->fetch = vx_fetch;
+    m->fetch_n = vx_fetch_n;
+    m->run = vx_run;
+    m->pc = vx_pc;
+    m->set_pc = vx_set_pc;
+    m->invert_condition = vx_invert;
+    m->state_bytes = vx_state_bytes;
+    m->save = vx_save;
+    m->load = vx_load;
+    m->state_hash = vx_state_hash;
+    m->ctx_reg_hash = vx_ctx_hash;
+    m->frame = vx_wrap_frame;
+    m->observe = vx_observe;
+    m->ram_index = vx_ram_index;
+    m->ram_addr = vx_ram_addr;
+    m->ram_view = vx_ram_view;
+    m->ram_view_len = 0x0400u;
+    m->ram_size = 0x0400u;
+    m->poke = vx_poke;
+    m->cut_pc = vx_cut_pc;
+    m->cut_sp = vx_cut_sp;
+    m->set_input = vx_set_input;
+    m->domains = vx_domains;
+    m->clone = vx_clone;
+    m->close = vx_close;
     return m;
 }

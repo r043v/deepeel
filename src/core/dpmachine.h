@@ -618,11 +618,12 @@ const DpIsa *dp_isa_tlcs900(void);
 const DpIsa *dp_isa_v30mz(void);
 /* the WonderSwan backend (src/mach/ws_machine.c): dp_ws_init(data,size) first
  * (src/mach/wsmach.h), one heap Ws per machine — clones are trivial */
-typedef struct DpVectrexOptions { const char *cart_path; const char *bios_path; } DpVectrexOptions;
-DpMachine *dp_machine_vectrex(const DpVectrexOptions *o);
-typedef struct DpM0plusOptions { const uint8_t *firmware; size_t size; int pokitto; } DpM0plusOptions;
-DpMachine *dp_machine_m0plus(const DpM0plusOptions *o);
 DpMachine *dp_machine_dos_hle(const uint8_t *image, size_t size, const char *name);
+const struct DpPlatform *dp_platform_vectrex(void);
+const struct DpPlatform *dp_platform_meta(void);
+const struct DpPlatform *dp_platform_pokitto(void);
+DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *bios, size_t bios_size);
+DpMachine *dp_machine_m0plus(int pokitto, const uint8_t *firmware, size_t size);
 DpMachine *dp_machine_dos(const uint8_t *image, size_t size, int com, const char *name,
                           const uint8_t *extender, size_t extender_size);
 void dp_dos_stop_report(DpMachine *m);

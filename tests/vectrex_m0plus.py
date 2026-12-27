@@ -45,7 +45,7 @@ mcov = root / "m0.cov"
 run(cli, "m0plus", "explore", binf, "--board", "meta", "--cov", mcov,
     "--max-total", "200000", "--max-steps", "200")
 mlines = mcov.read_text().splitlines()
-assert mlines and mlines[0].startswith("# deepeel m0plus coverage v1"), mlines[:2]
+assert mlines and mlines[0].startswith("# deepeel meta coverage v1"), mlines[:2]
 mrows = [l.split() for l in mlines if l and not l.startswith("#")]
 assert any(r[2] == "21" for r in mrows), mrows[:5]
 assert any(int(r[0], 16) * 0x4000 + (int(r[1], 16) & 0x3FFF) == 8 for r in mrows)

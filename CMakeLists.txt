@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.616.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.617.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -327,7 +327,9 @@ add_library(deepeel_profiles STATIC src/core/platforms.c
   src/profiles/gp32.c
   src/profiles/gba.c
   src/profiles/sega8.c
-  src/profiles/msx.c)
+  src/profiles/msx.c
+  src/profiles/vectrex.c
+  src/profiles/m0plus.c)
 target_link_libraries(deepeel_profiles PRIVATE m0boy_saturn_runtime)  # saturn_physical
 target_include_directories(deepeel_profiles PUBLIC src PRIVATE
   ${M0BOY_DIR}/targets/sg1000/runtime ${M0BOY_DIR}/targets/saturn/runtime)   # headers only (z80.h, saturn.h)
@@ -423,14 +425,6 @@ if(SDL2_FOUND AND BUILD_GUI)
 endif()
 
 add_library(deepeel_lib STATIC src/deepeel.c src/core/dpmovie.c src/core/tasopen.c src/platform/snes/movie.c src/core/tasfetch.c src/core/tasdb.c src/core/gbsfetch.c src/core/compat.c src/dasm.c)   # libdeepeel.a: deepeel_main() (include/deepeel.h)
-target_include_directories(deepeel_lib PRIVATE ${M0BOY_DIR}/targets/vectrex/runtime ${M0BOY_DIR}/targets/m0plus/runtime)
-set_source_files_properties(
-  ${M0BOY_DIR}/targets/vectrex/runtime/vectrex.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/m6809.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/m6809_run.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/via.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/psg.c
-  PROPERTIES COMPILE_DEFINITIONS M0_ROM_EXTERNAL=1)
 target_compile_definitions(deepeel_lib PRIVATE DP_GBL_COLOR_BUILD=$<BOOL:${DP_GBL_CGB}>)
 target_include_directories(deepeel_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set_target_properties(deepeel_lib PROPERTIES OUTPUT_NAME deepeel POSITION_INDEPENDENT_CODE ON)
@@ -715,21 +709,37 @@ if(DP_HAS_LTO AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 target_link_libraries(deepeel_lib PUBLIC deepeel_gba)
 
+# --- Vectrex (6809 + 6522 VIA + AY-3-8912) ----------------------------------
+add_library(deepeel_vectrex STATIC
+  src/mach/vectrex_machine.c
+  src/mach/m6809_isa.c
+  ${M0BOY_DIR}/targets/vectrex/runtime/vectrex.c
+  ${M0BOY_DIR}/targets/vectrex/runtime/m6809.c
+  ${M0BOY_DIR}/targets/vectrex/runtime/m6809_run.c
+  ${M0BOY_DIR}/targets/vectrex/runtime/via.c
+  ${M0BOY_DIR}/targets/vectrex/runtime/psg.c)
+target_include_directories(deepeel_vectrex PUBLIC src PRIVATE ${M0BOY_DIR}/targets/vectrex/runtime)
+target_compile_definitions(deepeel_vectrex PRIVATE M0_ROM_EXTERNAL=1 VX_TL=__thread VX_CART_TL=__thread)
+target_link_libraries(deepeel_vectrex PUBLIC deepeel_core m)
+target_link_libraries(deepeel_lib PUBLIC deepeel_vectrex)
+
+# --- Cortex-M0+ boards: Gamebuino META and Pokitto -------------------------
+add_library(deepeel_m0plus STATIC
+  src/mach/m0plus_machine.c
+  src/mach/m0plus_isa.c
+  ${M0BOY_DIR}/targets/m0plus/runtime/m0_cpu.c
+  ${M0BOY_DIR}/targets/m0plus/runtime/m0_machine.c
+  ${M0BOY_DIR}/targets/m0plus/runtime/samd21.c)
+target_include_directories(deepeel_m0plus PUBLIC src PRIVATE ${M0BOY_DIR}/targets/m0plus/runtime)
+target_link_libraries(deepeel_m0plus PUBLIC deepeel_core m)
+target_link_libraries(deepeel_lib PUBLIC deepeel_m0plus)
+
 # Neo Geo runs the shared 68000 and Z80 implementations in both applications.
 if(NOT TARGET m0boy_neogeo_runtime)
   add_subdirectory("${M0BOY_DIR}/targets/neogeo/runtime" "${CMAKE_CURRENT_BINARY_DIR}/m0boy-neogeo")
   target_link_libraries(m0boy_neogeo_runtime PUBLIC deepeel_z80)
 endif()
-target_sources(deepeel_lib PRIVATE src/mach/neogeo_machine.c src/mach/neogeo_dsy.c src/mach/neogeo_profile.c
-  src/mach/vectrex_machine.c src/mach/vectrex_isa.c
-  src/mach/m0plus_machine.c src/mach/m0plus_isa.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/vectrex.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/m6809.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/m6809_run.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/via.c
-  ${M0BOY_DIR}/targets/vectrex/runtime/psg.c
-  ${M0BOY_DIR}/targets/m0plus/runtime/m0_cpu.c
-  ${M0BOY_DIR}/targets/m0plus/runtime/m0_machine.c)
+target_sources(deepeel_lib PRIVATE src/mach/neogeo_machine.c src/mach/neogeo_dsy.c src/mach/neogeo_profile.c)
 target_link_libraries(deepeel_lib PUBLIC m0boy_neogeo_rom)
 
 # Saturn shares m0boy's runtime (declared with m0boy's libraries above).
