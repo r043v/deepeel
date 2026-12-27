@@ -8955,3 +8955,14 @@ Aucun dépassement du délai de 120 s par capture. Un délai dépassé arrête
 l’outil et invalide la capture. Une différence de rang peut résulter d’une
 lecture de polling supplémentaire. Avant de modifier le timing, confronter
 l’entrée de l’IRQ $41 et les accès qui la précèdent à un oracle indépendant.
+
+### F2 après les corrections SH-2 et SCSP du 27 décembre
+
+Avec deepeel `06b184e6` et m0boy `699d0433`, seuls les premiers écarts
+de `vdp2reg` à +$09 (octet bas de HCNT) changent dans les deux rapports.
+Sur CD, face à $00, Saturnus passe de $02 à $04 et Yabause de $04 à $08.
+Sur NiGHTS, les trois profils passent de $01 à $02 face à $00 aux mêmes
+trames 2, 3 et 3. Ce doublement concorde avec le changement de position
+des bits de HCNT (verdict 12-02c). Les autres premiers écarts du tableau
+restent valables. Cette comparaison ne couvre pas les événements ultérieurs
+à chaque premier écart.

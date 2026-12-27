@@ -951,3 +951,28 @@ NVRAM vierge, sans film. L’outil combine `DEEPEEL_SAT_CHECKPOINTS`,
 `DP_SATURN_HWTRACE`, `DEEPEEL_EVLOG` et DSY4. Les lignes `_payload`
 comparent le CPU, le PC et les paramètres sans la trame ni le cycle.
 [Écarts par domaine](SYNC.fr.md#27-décembre-2026--f2--premiers-écarts-entre-profils).
+
+## 27 décembre 2026 · Revalidation F0 à F2
+
+Départs deepeel `06b184e6`, m0boy `699d0433`. Les branches contiennent
+les sommets publiés `83103eea` et `c4716c7e`. Rebase annulé après conflit
+du journal. Travaux GBA et GP32 en parallèle, hors du lot Saturn.
+
+Reprendre la recette F2 ci-dessus avec `o=$(mktemp -d /tmp/satrecheck.XXXX)`
+et remplacer la construction dans la boucle par les commandes suivantes.
+
+```sh
+cmake --build "$d" -j10 --target deepeel test_sh2_timing test_saturn_m68k_timing
+cmake --build "$d" -j6 --target test_saturn_hblank
+ctest --test-dir "$d" -R '^(sh2_timing|saturn_m68k_timing|saturn_hblank)$' --output-on-failure
+```
+
+Avant correction du test, seul Saturnus échouait sur les deux alias
+de TVSTAT. La lecture prend bien 41 cycles. Le cumul après BRA et NOP
+vaut 43 sur Saturnus et 44 ailleurs, conformément à `bra_states` dans
+`test_sh2_timing.c`. Seule l’attente du test change. Les 12 tests CTest
+et les quatre contrôles Python passent. Les deux rapports NiGHTS et les
+douze paires de traces sont identiques entre répétitions. Comparaison
+aux anciens rapports par `diff -u output/sat-f2/cd.txt "$o/cd.txt"` et
+de même pour `nights.txt`. Seul HCNT change dans les premiers écarts
+(voir SYNC). Rapports locaux dans `output/sat-f2/recheck-699d0433/`.

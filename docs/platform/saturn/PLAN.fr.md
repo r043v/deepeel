@@ -1,14 +1,12 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · Dernière étape terminée F2, traces de référence · Prochaine étape C1, qualification de la découverte.**
+**27 décembre 2026 · F0 à F2 revérifiées sur les quatre profils · Prochaine étape C1, qualification de la découverte.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
 ## À lire avant de reprendre (ajouté le 27/12 au soir par Claude)
 
-**Ta base est ancienne.** Les dépôts publiés ont avancé toute la journée (deepeel : une centaine de commits ; m0boy au
-moins jusqu'à `0cc88e70`, tu es parti de `b4c4baf2`). Avant toute étape : ranger ou commiter le travail GBA en cours,
-puis `git pull --rebase` dans deepeel et dans m0boy, et reconstruire.
+Les deux branches locales incluent les corrections publiées du 27 décembre. Voir la revalidation en fin de plan.
 
 Ce qui a changé côté Saturn :
 
@@ -16,8 +14,6 @@ Ce qui a changé côté Saturn :
   VDP1 (MON, Gouraud, COPR/LOPR/MODR, EDSR), VDP2 logiciel et shader (ratios, ombres, priorité spéciale, écran de
   ligne, mosaïque, gradation, RBG1, coefficients, HCNT), SCSP, SCU/DMA, CD, SMPC, SH-2 (exceptions, FRT, DIVU,
   HBlank et VBlank de l'esclave). Ne pas refaire ces points.
-- **F0 à F2 sont à revérifier** : les traces F2 précèdent les corrections du SH-2 (interruptions de l'esclave,
-  exceptions) et du SCSP. Les recapturer avant d'en tirer un écart.
 - **Reste à faire et confirmé** (pas dans les étapes ci-dessous) : cartouche ROM CS0 (KOF 95, Ultraman), changement de
   disque, souris, clavier et multitap, `SYSRES`, facteur DMA Sound Request, Timer 0 et 1, attentes A-bus, durée du Seek,
   rotation et HDTV du VDP1.
@@ -149,5 +145,13 @@ NiGHTS HLE. Traces reproductibles par profil, première IRQ $41 à des PC
 différents entre profils. Runtime inchangé. Prochaine action C1, rattacher
 les branches retardées SH-2 au catalogue commun et vérifier sur fixture
 les deux cibles, le slot de délai, la provenance et le statut des chemins.
+
+**27 décembre 2026 · Revalidation F0 à F2.** Deepeel `06b184e6`, m0boy `699d0433`.
+[Commandes et résultats](JOURNAL.fr.md#27-décembre-2026--revalidation-f0-à-f2).
+Quatre builds neufs, 12 tests CTest et quatre contrôles Python réussis
+après correction du coût attendu de BRA dans le test HBlank Saturnus.
+CD 2 trames et NiGHTS 2 × 60 trames sans film. Seul HCNT change dans
+les rapports de premiers écarts. Prochaine action C1, fixture SH-2 de
+branche retardée avec les deux cibles, le slot, la source et le statut.
 
 **À chaque avancée**, mettre à jour l’en-tête et ajouter ici la date, les deux révisions de départ, la configuration, les commandes, les résultats et les écarts. Lier le journal spécialisé et indiquer la prochaine action vérifiable. Inclure la mise à jour dans le commit du lot probant, puis faire une pause. Retrouver le commit du dernier bilan avec `git log -1 -- docs/platform/saturn/PLAN.fr.md` depuis la racine.
