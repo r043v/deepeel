@@ -41,6 +41,10 @@ def main():
                 lines.append(f"if (probe->calls && probe->addr[{n}] != ({addr})) probe->changed = 1;")
                 lines.append(f"probe->addr[{n}] = {addr};")
             lines.extend(["++probe->calls;", f"probe->unavailable += !{guard};"])
+            if "run->wait_span = span;" in body:
+                native = "if (span && run->left >="
+                body = body.replace(native, "\n".join(lines) + "\n" + native)
+                body = body.replace("run->wait_span = span;", "run->wait_span = span; ++probe->advances;")
             if body.count(marker) != 1:
                 raise ValueError(branch)
             body = body.replace(marker, "\n".join(lines) + "\n" + marker)

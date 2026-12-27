@@ -2028,3 +2028,54 @@ Sur les deux rejeux directs à 300 décrits ci-dessus, relancés avec
 `python3 -B tools/gp32_profile/compare_waits.py "$REF" "$NATIF" 303`
 valide trois trames et 1 303 couples stéréo sans carte. Le test
 `gp32_direct` vérifie le rejet d’une empreinte audio modifiée.
+
+<a id="jalon-58"></a>
+## Jalon 58 — attente native GP32 sur lecture ARM invariante (en cours)
+
+Le générateur et le runtime GP32 de m0boy doivent être reconstruits ensemble.
+Avec `M0_GP32_NATIVE_WAIT=ON` (désactivé par défaut), le bloc `stable`
+vérifie les mots de code et la validité de la lecture, puis évalue un tour.
+Si la branche est prise, il rend le PC de tête et la durée de stabilité
+à la machine. Celle-ci avance jusqu’au premier événement ou changement
+possible de la lecture. Le bloc ne débite aucun cycle. Le retour sans
+attente garde le coût final ordinaire du répartiteur. Les lectures non
+validées et les budgets de pas insuffisants gardent le chemin fidèle.
+Les décomptes logiciels et les doubles lectures ne sont pas portés.
+
+Depuis memscan, avec un dossier neuf D et le chemin absolu J du FXE de
+Pinball Dreams, START et A sont maintenus 12 trames sur 50 depuis le départ.
+La copie instrumentée utilise aussi la macro demandée par waits.py.
+
+```sh
+P=$PWD/tools/gp32_profile
+cd "$D"
+cmake -S "$P" -B build -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
+cmake --build build --target replay emit -j6
+ctest --test-dir build --output-on-failure
+python3 -c 'import struct;open("inputs","wb").write(b"".join(struct.pack("<H",320 if i%50<12 else 0) for i in range(1600)))'
+build/replay "$J" - --checkpoint inputs 600
+export GP32_VERIFY_MEDIA=1
+build/replay "$J" - checkpoint.state inputs 606
+build/emit
+python3 "$P/waits.py" . probe
+cmake -S "$P" -B native -DM0_GP32_AOT="$PWD/probe/app.c" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS_RELEASE="-O0 -DM0_ARM_EVENT_WAIT" -DM0_GP32_LTO=OFF -DM0_GP32_NATIVE_WAIT=ON
+cmake --build native --target replay -j6
+(cd native && ./replay "$J" - ../checkpoint.state ../inputs 606)
+for f in media.tsv pixels eeprom; do cmp "$f" "native/$f" || exit 1; done
+python3 -B "$P/compare_waits.py" . native 606
+```
+
+Deux tests sur deux réussis. La fixture contrôle aussi le C émis, la sortie
+après changement de valeur, l’IRQ et la réécriture du code en RAM.
+Sur cet hôte, 1 034 sites ARM. Les branches 0c22bdd8 et 0c22c038 lisent
+14a00000 et demandent respectivement 4 028 et 73 attentes, sans lecture
+indisponible. Le rejeu passe de 8 004 960 à 1 210 975 pas, sans repli.
+Les six images, 2 606 couples stéréo et l’EEPROM concordent, sans carte.
+Le rejeu natif sans sondes (Clang -O1) donne les mêmes sorties que celui
+avec sondes. Aucune mesure de vitesse.
+
+La dernière commande échoue dès le VBlank 601 sur R15 (0c22be8c contre
+0c22be94). Deux octets de SDRAM diffèrent à la fin. L’image reste fixe
+avec des bandes. Cet extrait exerce les attentes LCD mais ne démontre
+ni une partie jouable ni la parité complète. L’étape 3 reste ouverte.

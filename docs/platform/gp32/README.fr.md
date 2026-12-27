@@ -7,7 +7,7 @@ Les anciens parcours et leurs chiffres sont archivés. Suivre le
 
 **Reprise après effacement du contexte** — commencer par le
 [plan et les consignes d’arrêt](PLAN.fr.md), puis le
-[journal des essais](ARMv4T.fr.md#jalon-57).
+[journal des essais](ARMv4T.fr.md#jalon-58).
 
 
 La machine est le runtime GP32 de m0boy (`targets/gp32/runtime`) : interpréteur

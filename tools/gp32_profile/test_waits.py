@@ -1,4 +1,4 @@
-"""Generate SDRAM loops and exercise the two GP32 AOT modes."""
+"""Generate SDRAM loops and exercise the GP32 AOT modes."""
 from pathlib import Path
 import struct
 import subprocess
@@ -48,13 +48,16 @@ def main():
         assert "M0_ARM_PORT_CLOCK" in parts
         for address in ("0c0000a0", "0c0000c0"):
             assert f"repeat_{address}:" in parts, address
-        for flags in ([], ["-DM0_ARM_PORT_CLOCK"], ["-DM0_ARM_EVENT_WAIT"],
+        native = parts.split("#ifdef M0_GP32_NATIVE_WAIT", 1)[1].split("#else", 1)[0]
+        assert "run->wait_span = span;" in native
+        assert "budget" not in native and "cost" not in native
+        for flags in ([], ["-DM0_GP32_NATIVE_WAIT"], ["-DM0_ARM_PORT_CLOCK"], ["-DM0_ARM_EVENT_WAIT"],
                       ["-DM0_ARM_EVENT_WAIT", "-DM0_ARM_PORT_CLOCK"]):
             source = root / "probed" if "-DM0_ARM_EVENT_WAIT" in flags else root
             run("cc", "-std=c11", "-DM0_GP32_PC_TOOLS=0", "-DM0_GP32_AOT", *flags,
                 "-I", runtime, fixture, *source.glob("app*.c"), runtime / "s3c2400_bus.c", "-o", "test")
             result = subprocess.check_output(["./test"], cwd=tmp, timeout=10)
-            if "-DM0_ARM_PORT_CLOCK" in flags:
+            if "-DM0_ARM_PORT_CLOCK" in flags or "-DM0_GP32_NATIVE_WAIT" in flags:
                 assert result == reference
             else:
                 reference = result

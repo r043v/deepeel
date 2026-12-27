@@ -47,14 +47,23 @@ int main(void) {
         cpu.r[4] = 0;
         if (i == 2 || i == 5) cpu.cpsr |= 32;
         assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
-        /* The caller accounts for the last cycle, after the 119-cycle budget. */
-        assert(!misses && cpu.r[15] == pc && !budget);
-#ifdef M0_ARM_EVENT_WAIT
-        if (i < 2) assert(run.left > 180);
-        else assert(run.left == 81);
-#else
-        assert(run.left == 81);
+#ifdef M0_GP32_NATIVE_WAIT
+        if (!i) {
+            assert(!misses && cpu.r[15] == pc && run.pc == pc + 8);
+            assert(run.wait_span == UINT32_MAX && budget == 119 && run.left == 198);
+            run.wait_span = 0;
+        } else
 #endif
+        {
+            /* The caller accounts for the last cycle, after the 119-cycle budget. */
+            assert(!misses && cpu.r[15] == pc && !budget);
+#ifdef M0_ARM_EVENT_WAIT
+            if (i < 2) assert(run.left > 180);
+            else assert(run.left == 81);
+#else
+            assert(run.left == 81);
+#endif
+        }
         if (i == 3) assert(cpu.r[3] == 40);
         if (i == 4) assert(cpu.r[3] == 60 && cpu.r[4] == 3220);
         if (i == 5) assert(cpu.r[4] == 60);
@@ -63,6 +72,20 @@ int main(void) {
         run.left = budget = 1;
         assert(arm920t_aot_run(&cpu, &run) == ARM920T_EXCEPTION);
         assert(cpu.r[15] == 0x18 && cpu.r[14] == pc + 4);
+#ifdef M0_GP32_NATIVE_WAIT
+        if (!i) {
+            /* The read changes at the wakeup. Exit without requesting another wait. */
+            arm920t_reset(&cpu, (Arm920tConfig){.bus = &bus}, false);
+            cpu.r[15] = pc;
+            cpu.r[1] = base + 512;
+            ram[512] = 1;
+            run.left = 3;
+            budget = 0;
+            assert(arm920t_aot_run(&cpu, &run) == ARM920T_INSTRUCTION);
+            assert(!run.wait_span && cpu.r[15] == pc + 12 && cpu.r[0] == 1 && run.left == 1);
+            ram[512] = 0;
+        }
+#endif
         if (i > 2) continue;
         /* Replace the first load with MOV r0,#7 at the event boundary. */
         arm920t_reset(&cpu, (Arm920tConfig){.bus = &bus}, false);
