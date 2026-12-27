@@ -25,15 +25,17 @@ M/trame : millions d'instructions hôte par trame émulée, tout compris (proces
 | Saturn | — | — | SH-2 environ 62 %, vidéo 13 %, périphériques 5 % (sous `watch`) |
 | GBA, GP32, DOS, Cortex-M0+ | — | — | — |
 
-Ce qui manque : une ventilation **par poste** (processeur, vidéo, son, périphériques, synchronisation, conversion de
-l'hôte) faite de la même façon partout, sur un jeu réel et hors boucle d'attente.
+La ventilation par poste faite de la même façon partout est dans la section suivante ; elle remplace, pour les
+plateformes mesurées, les chiffres ci-dessus (d'autres jeux et d'autres durées).
 
 ## Mesures homogènes par poste
 
 Même procédure partout : couverture par deepeel (campagne de 300 s au plus, 2 ouvriers, sans film ajouté à la main),
 recompilation par `m0recomp`, harnais sans fenêtre du projet généré, **1800 trames sans entrée** (démarrage, titre,
-démonstration), `-O3` avec LTO, sans PGO. Ce sont des observations des outils sur un x86 chargé, pas des mesures de
+démonstration), `-O3` avec LTO (sauf Game Boy Advance, dont le projet ne l'active pas), sans PGO. Ce sont des observations des outils sur un x86 chargé, pas des mesures de
 matériel. Versions : deepeel f860c3fe (0.614.7), m0boy 50fdb84b.
+Les plateformes que m0boy recompile et pour lesquelles aucun jeu n'était disponible (NES, Game Gear, MSX, PICO-8,
+Vectrex, WonderSwan, Saturn, GP32, Neo Geo, Cortex-M0+) ne sont pas mesurées (« — »).
 
 Postes : *processeur* = code recompilé et interpréteur du processeur invité ; *vidéo* = puce graphique émulée ;
 *son* ; *périph.* = accès bus, minuteries, DMA, interruptions, synchronisation ; *hôte* = ce que le harnais fait de
@@ -55,6 +57,8 @@ de traduction et n'entre pas dans le calcul.
 | PC Engine | — | — | — | — | — | — | — | — | — | fichier non démarrable (voir défauts) |
 | Neo Geo Pocket Color (tir, 4 Mio) | 5,63 | 3,13 | 9,0 % | 38,4 % | 22,3 % | 26,5 % | 0,0 % | 3,5 % | 121 | oui (`run_hash`, contre un binaire sans code traduit) |
 | Game Boy Advance (petit homebrew, 61 Kio) | 6,00 | 3,33 | 0,6 % | 73,9 % | 0,6 % | 8,0 % | 16,7 % | 0,1 % | 29 | oui (état, images, son) |
+| Super NES (action, 1 Mio) | 17,52 | 9,73 | 4,4 % | 41,3 % | 41,9 % | 6,7 % | 0,3 % | 4,5 % | environ 27 (indicatif) | **non** |
+| Mega Drive | — | — | — | — | — | — | — | — | — | pas de jeu (voir défauts) |
 <!-- LIGNES -->
 
 ### Game Boy
@@ -144,6 +148,20 @@ C’est `game.code` (et non `game.cov`) qu’attend le générateur. Ce projet s
 chaque trame l’empreinte de l’image et du son (poste « hôte »). 1 284 522 instructions invitées, toutes recompilées
 (0 interprétée), 714 par trame : le programme dort presque tout le temps, ces chiffres sont surtout ceux de
 l’affichage. Interprété : 6,13 G, processeur 0,161 G (125 instructions hôte par instruction, contre 29).
+
+### Super NES
+
+```sh
+m0recomp jeu.smc --system snes --target desktop --coverage cov/smc/game.cov --coverage cov/smc/game.ctx.cov -o gen/snes   # 47 533 instructions
+cmake -G Ninja -S gen/snes/host -B gen/snes/b -DCMAKE_C_FLAGS=-g && ninja -j1 -C gen/snes/b
+meas.sh snes gen/snes/b/game_host --wav /dev/null
+gen/snes/b/game_host --frames 1800 --interp --coverage snes.hits          # instructions par adresse
+```
+
+`--interp` : 44,93 G (processeur 18,28 G). Instructions invitées (somme des compteurs de `--coverage`) : 27 852 708,
+boucles d’attente exécutées comprises ; la boucle « saut sur soi-même », seule sautée, l’est dans les deux modes.
+Le rapport (0,764 G pour ces instructions) est **indicatif** : les deux exécutions ne sont pas identiques. Le coût
+par instruction de l’interpréteur (environ 650) inclut le suivi du temps au cycle près.
 
 ### Commandes communes
 
@@ -249,6 +267,10 @@ print(f"loops {len(loops)} interpreted {total} waiting {waits} useful {total - w
 
 - deepeel (f860c3fe) ne compile pas avec m0boy depuis ad6955d1 : `ws_state_hash` est déclaré à la fois par
   `targets/wonderswan/runtime/ws.h` et, en `static`, par `src/mach/ws_machine.c`.
+- Mega Drive : `rom/game.md` n’est pas une cartouche mais un fichier texte Markdown ; aucune mesure.
+- **Super NES : le binaire recompilé diverge de `--interp`** dès la trame 1 (`run_hash`), puis en cycles à la trame 60.
+  À 1800 trames : `run_hash`, `image_hash` et `audio_hash` diffèrent tous. Avec `--meta-precise`, l’image et le son
+  diffèrent aussi de `--interp` (image égale à celle du binaire par défaut).
 - Game Boy Advance : `m0recomp --coverage game.cov` (export de deepeel) échoue avec « app/game.code: no base line ».
 - Neo Geo Pocket : `ngp_host --interp` est accepté et sans effet ; le binaire continue d’exécuter le code traduit.
 - PC Engine : le fichier de jeu disponible (12 Kio) est refusé par deepeel (`--core: not a PCE image`, campagne qui finit
