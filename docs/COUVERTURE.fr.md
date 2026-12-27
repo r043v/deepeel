@@ -648,6 +648,24 @@ ROM→VRAM restent observés par le noyau, qui rejoue donc toujours les films. L
 pas vérifiée trame à trame ; une désynchronisation est un défaut à traquer avec `deepeel desync`, pas un film à
 réadapter. Test : `native_film` (NES et GB synthétiques).
 
+Mesures du 27/12 (observations de l'outil, un seul passage chacune, 4 cœurs, sans LTO) :
+
+- film `5867S` de Super Mario Land (63 791 trames) : noyau en `--replay-only` 77 s ; natif 2 s, 10 s construction
+  comprise. Les 421 lignes rendues par le natif portent toutes sur des octets que le noyau a aussi exécutés : le
+  natif n'a atteint aucun code hors du rejeu du noyau (indice de synchronisation, pas une preuve) ;
+- campagne de 120 s sur le même jeu : 21,5 % de code sans éclaireur, 22,1 % avec ; le film joué en natif en 3 s. Aux
+  points intermédiaires la campagne avec éclaireur est en retrait (la construction prend des cœurs) ;
+- campagne de 150 s sur Sonic (SMS) : 4,9 % sans, 5,0 % avec (une passe a rendu 497 octets). Écart trop petit pour
+  conclure sur un seul passage.
+
+À faire, dans l'ordre :
+
+1. comparer un rejeu natif au noyau trame à trame (flux `DRP1` et `deepeel desync ingest`, déjà là pour la Saturn) ;
+2. Saturn : film dans l'éclaireur (`SATURN_TICK_PADS`), la plus grosse attente (un film dure plus d'une heure au noyau) ;
+3. films SMS/GG, puis `--replay-only` du noyau précédé du natif ;
+4. boucle sans écran (`m0_train.h`, `m0_movie_pad`) pour MD, SNES, PCE, WS, Neo Geo, M0+, MSX, SG-1000, Vectrex, GP32 ;
+5. mesurer la campagne sur des durées longues et plusieurs passages, et régler `CAMP_SCOUT_AFTER`/`REGROW`.
+
 ## 3. Matériel intégral
 
 **Règle** : chaque surface matérielle d'une plateforme figure dans son
