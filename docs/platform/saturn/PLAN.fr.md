@@ -4,6 +4,14 @@
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
+## Ressource de travail pour la reprise
+
+Le propriétaire met à disposition un serveur **OpenCode** avec **DeepSeek V4.1 Flash 1214** via **OpenCode Go** pour implémenter des changements ou exécuter des tests. À la reprise, vérifier dans le catalogue du serveur que l’identifiant historique `opencode-go/deepseek-v4.1-flash` correspond bien à la révision 1214. Voir [les précédents OpenCode](PLAN-NATIF.fr.md).
+
+Pour F0, confier à DeepSeek la reproduction de `sh2_timing` sur les profils 0 et 1 dans des répertoires de build distincts. Lui demander les révisions, commandes, sorties et écarts sans modifier les attentes du test. En parallèle, examiner le multiplieur et les références SH-2. Si le serveur est indisponible, poursuivre localement.
+
+Pour les lots suivants, délimiter les fichiers et le test attendu pour chaque tâche. Isoler les modifications dans un worktree dédié. Relire les changements, reproduire les résultats et consigner la contribution dans le journal et le commit avant la pause.
+
 ## Diagnostic
 
 | Axe | Démontré | Ce qui manque pour conclure |
