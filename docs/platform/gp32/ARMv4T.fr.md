@@ -2080,17 +2080,84 @@ python3 -B "$P/compare_waits.py" . native 606
 
 Deux tests sur deux réussis. La fixture contrôle aussi le C émis, la sortie
 après changement de valeur, l’IRQ, la réécriture du code en RAM, l’arrondi
-d’une lecture finie (stabilité 5 pour une boucle de 3 cycles : 6 cycles) et
+d’une lecture finie (stabilité 5 pour une boucle de 3 cycles : 6 cycles),
 l’arrêt exact avant un événement (budget 1 : chemin ordinaire, PC après
-l’instruction). Sur cet hôte, 1 034 sites ARM. Les branches 0c22bdd8 et
-0c22c038 lisent 14a00000 et demandent respectivement 4 013 et 73 attentes
-après 6 061 et 108 consultations, sans lecture indisponible. Le rejeu passe
-de 8 004 960 à 1 223 268 pas, sans repli. Les six trames 601 à 606, les
-images, 2 605 couples stéréo et l’EEPROM concordent, sans carte ; la
-comparaison des VBlank passe au VBlank 601 (R15 0c22be8c des deux côtés) et
-la SDRAM finale est identique. Le rejeu natif sans sondes (Clang -O1) donne
-les mêmes sorties que celui avec sondes. Aucune mesure de vitesse.
+l’instruction) et une boucle stable à cheval sur deux lignes de cache. Sur
+cet hôte, 1 034 sites ARM, dont quatre boucles stables, lisent 14a00000 :
+0c22bdd8 (6 061 consultations, 4 013 attentes), 0c22be04 (150, 97),
+0c22c038 (108, 73) et 0c22cb90 (40, 1 lecture indisponible, 24 attentes).
+Le rejeu passe de 8 004 960 à 1 031 520 pas, sans repli. Les six trames 601
+à 606, les images, 2 605 couples stéréo et l’EEPROM concordent, sans carte ;
+la comparaison des VBlank passe au VBlank 601 (R15 0c22be8c des deux côtés)
+et la SDRAM finale est identique. Le rejeu natif sans sondes (Clang -O1)
+donne les mêmes sorties que celui avec sondes. Aucune mesure de vitesse.
 
-Cet extrait exerce les attentes LCD mais ne démontre ni une partie jouable
-ni la parité complète. Les doubles lectures, les autres lectures temporelles,
-la synchronisation VBlank/HBlank par défaut et la GBA restent à traiter.
+Cet extrait exerce les attentes LCD ; le parcours jouable du jalon 59 et
+les fixtures couvrent la suite immédiate. Les doubles lectures natives,
+les autres lectures temporelles, la synchronisation VBlank/HBlank par défaut
+et la GBA restent à traiter.
+
+<a id="jalon-59"></a>
+## Jalon 59 — parcours direct GP32 jusqu’à la table
+
+Le [script direct](pinball-hle.txt) part du démarrage HLE sans firmware ni
+carte. Il reprend les entrées du [script yAnl](pinball-yanl.txt) avant la
+trame 1800, retire les impulsions START+A de 1800 à 2000, ajoute A maintenu
+de 1801 à 1805 puis de 1830 à 1835 pour valider New Game et la table
+« IGNITION », et garde BAS de 2010 à 2149 pour lancer la bille. Les captures
+toutes les 100 trames montrent les crédits (100–400), le logo Logik State
+(500–700), l’écran titre (800–1000), le menu (1100–1800), le choix de table
+(1850), le plateau (1900–2100) puis « launch again » (2200). Le script fait
+2 151 trames ; les masques sont complétés par des zéros jusqu’à la trame
+2200.
+
+Pour rejouer le parcours depuis l’état 1800 (mêmes entrées avant 1800 que
+le jalon 58) et comparer le portage natif :
+
+```sh
+P=$PWD/tools/gp32_profile
+M=$(realpath ../m0boy)
+cd "$D"
+python3 - <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, "../m0boy/targets/gp32/runtime")
+from bundle import inputs
+data = inputs(Path("../memscan/docs/platform/gp32/pinball-hle.txt"))
+open("inputs", "wb").write(data + bytes(2 * 2200 - len(data)))
+PY
+cmake -S "$P" -B build -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
+cmake --build build --target replay emit -j2
+build/replay "$J" - --checkpoint inputs 1800
+mkdir ref && cp checkpoint.state ref/ && cp inputs ref/
+export GP32_VERIFY_MEDIA=1
+(cd ref && ../build/replay "$J" - checkpoint.state inputs 2200)
+(cd ref && ../build/emit && python3 "$P/waits.py" . probe) || exit 1
+cmake -S "$P" -B ref/native -DM0_GP32_AOT="$PWD/ref/probe/app.c" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS_RELEASE="-O0 -DM0_ARM_EVENT_WAIT" -DM0_GP32_LTO=OFF \
+  -DM0_GP32_NATIVE_WAIT=ON
+cmake --build ref/native --target replay -j2
+(cd ref/native && ./replay "$J" - ../checkpoint.state ../inputs 2200)
+for f in media.tsv pixels eeprom; do cmp "ref/$f" "ref/native/$f" || exit 1; done
+python3 -B "$P/compare_waits.py" ref ref/native 2200
+```
+
+La reference 1800–2200 exécute 533 664 000 pas et 0 exception. Le projet
+AOT contient 8 497 sites ARM. Les quatre boucles stables demandent
+respectivement 246 995, 6 246, 4 871 et 1 799 attentes (0, 1, 0 et 1
+lecture indisponible). Le natif exécute 102 987 072 pas, sans repli ni
+exception. Les 400 VBlank concordent pour les cycles, le CPSR et les seize
+registres ; les 400 images, les 173 719 couples stéréo, l’EEPROM, les
+registres, le CPSR et la SDRAM finale concordent aussi. Aucun site
+`paired` n’est exécuté par cet extrait.
+
+Le premier passage complet a révélé un unique échantillon stéréo différent
+à la trame 1864 (15/15 contre 0/0), avec pourtant les mêmes dates, le même
+PC et le même état final. La cause était hors des attentes : le runtime
+faisait lire la mémoire par le DMA audio après une écriture du programme
+survenue après l’échéance du transfert. `M0_GP32_AUDIO_FED` réserve
+désormais cette approximation aux cibles lentes ; elle est désactivée par
+défaut, et `test_s3c2400` compare les échantillons entre `s3c2400_step` et
+`s3c2400_run` autour d’un tampon réécrit. Ce parcours valide le son avec le
+mode fidèle, sans mesure de vitesse ni preuve sur console.

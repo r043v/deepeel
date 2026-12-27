@@ -36,17 +36,22 @@ La compaction en cours d’étape ne change pas le périmètre.
    par forme, y compris modification du code et IRQ au bord de l’événement.
    Publier le nombre de sites effectivement pris et les replis par motif.
    Voir le jalon 55. Les deux départs GP32 sont archivés.
-3. [ ] **Prochaine étape du portage** — retirer le comptage des cycles du
+3. [ ] **Étape du portage** — retirer le comptage des cycles du
    code traduit sur les chemins prouvés. Le [jalon 57](ARMv4T.fr.md#jalon-57)
    regroupe les décomptes du modèle fidèle et conserve le coût de chaque tour.
    Même activée, l’option `M0_ARM_PORT_CLOCK` laisse cette étape ouverte.
    - [x] [Jalon 58](ARMv4T.fr.md#jalon-58) : les attentes ARM simples
      invariantes GP32 rendent la main à l’ordonnanceur sans décaler la phase
-     de boucle ni traverser un événement ; le rejeu direct 601–606 concorde
-     (VBlank, images, son, EEPROM, SDRAM). Prolonger le départ direct jusqu’à
-     une table jouable et examiner les écarts de PC et de SDRAM avant de
-     généraliser. Restent notamment les doubles lectures, les autres lectures
-     temporelles, la synchronisation vidéo et la GBA.
+     de boucle ni traverser un événement ; une boucle à cheval sur deux lignes
+     de cache est reconnue. Le rejeu direct 601–606 concorde (VBlank, images,
+     son, EEPROM, SDRAM).
+   - [x] [Jalon 59](ARMv4T.fr.md#jalon-59) : parcours HLE direct
+     [pinball-hle.txt](pinball-hle.txt) jusqu’à la table « IGNITION » et
+     « launch again ». La comparaison 1800–2200 concorde sur 400 VBlank, les
+     images, 173 719 couples stéréo, l’EEPROM et la SDRAM ; le DMA audio relit
+     la mémoire à son échéance par défaut. Restent les doubles lectures
+     natives, les autres lectures temporelles, la synchronisation HBlank et
+     la GBA.
    - Faire avancer le temps aux attentes explicites et aux lectures temporelles.
      Vérifier les IRQ aux attentes et aux retours de boucle. Synchroniser au
      VBlank par défaut et au HBlank pour les effets par ligne.
@@ -72,6 +77,46 @@ La compaction en cours d’étape ne change pas le périmètre.
 À chaque étape garder le cœur ARMv4T commun original et ses tests. Conserver
 les ROMs hors dépôt. Les parcours réels mesurent l’outil sur l’hôte. Vérifier
 les références avant de réutiliser un ancien correctif.
+
+### Restes après la reprise du 27 décembre 2026
+
+Les jalons 58 et 59 sont commités dans m0boy et memscan. Les éléments du plan
+qui restent ouverts le sont pour les raisons suivantes :
+
+- **Étape 3, retirer le comptage des cycles sur les chemins prouvés** : le
+  générateur débite encore le budget ou `g->now` sur chaque instruction ;
+  `M0_ARM_PORT_CLOCK` ne fait que regrouper des tours. Supprimer ces débits
+  demande un nouveau mode d’émission et la preuve que toutes les lectures
+  temporelles, IRQ et observateurs restent exacts, ce qui n’est pas couvert
+  par les jalons 57–59. C’est le prochain jalon de code.
+- **Doubles lectures natives et autres lectures temporelles** : `paired_poll`
+  existe pour le modèle fidèle et événementiel, mais le saut natif
+  `M0_GP32_NATIVE_WAIT` ne traite que les boucles simples stables ; l’extrait
+  1800–2200 n’exécute aucun site `paired`. Les temporisateurs et autres
+  registres temporels sans lecture LCD gardent le chemin fidèle.
+- **Synchronisation VBlank/HBlank par défaut** : l’hôte reçoit toujours une
+  trame au VBlank, mais le portage ne pilote pas encore les effets par ligne
+  à chaque HBlank ; `M0_GP32_NATIVE_WAIT` reste donc une option.
+- **Étapes 4 et 5 (périphériques directs, fonctions C)** : aucune propagation
+  inter-instructions des adresses constantes, ni abaissement direct des DMA,
+  ni formation de fonctions avec registres locaux n’existe dans les
+  émetteurs ARM. Ce sont des jalons distincts à concevoir à partir du modèle
+  de portage, pas des correctifs locaux des attentes.
+- **Étape 6 et autres jeux** : seul `PinballDreams.fxe` est présent dans le
+  dossier hors dépôt ; Her Knights ou un second jeu réel ne sont pas
+  disponibles ici pour la validation demandée.
+- **GBA** : les fixtures `test_gba_waits.py` et `test_gba_native.py` passent ;
+  le mode `--no-pixels 1` a été ajouté (origines affines extraites et
+  conservées, dates/état/son inchangés) pour le profil. Le plan Vulkan GBA
+  demande d’abord des mesures sur les cartouches commerciales listées dans
+  `GBA-VIDEO.fr.md`, absentes de `m0boy/roms/gba` dans ce dossier ; le profil
+  réel, les captures par ligne et les shaders ne peuvent pas être validés ni
+  mesurés sans elles. La réduction ARM restante sur GBA exige aussi ces
+  parcours longs.
+- **Point au propriétaire** : le choix du parcours et des observateurs pour
+  le nombre d’instructions hôte par instruction ARM reste ouvert ; il est
+  désormais possible sur le parcours direct du jalon 59, mais aucune consigne
+  écrite ne fixe encore ce protocole.
 
 **Repères antérieurs** — lire d’abord [Priorité — une véritable recompilation native](#priorité--une-véritable-recompilation-native),
 puis le [bilan des séquences natives](ARMv4T.fr.md#jalon-53-en-cours--séquences-natives-et-échéances-matérielles). Ces consignes remplacent les anciennes listes de reprise.
