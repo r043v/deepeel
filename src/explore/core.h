@@ -236,6 +236,7 @@ typedef struct DpCoreResult {
     uint32_t *page_reads;      // per 256-byte ROM page: data reads of natural paths in this run (--romdata; not saved by --state-dir)
     uint8_t *first_actor;      // P13/A9: actor of the first cover (DP_ACTOR_*, 0 unknown): a session replay discovery carries its play mode
     uint8_t *flags;            // per ROM index: DP_CORE_NATURAL | DP_CORE_FORCED
+    uint8_t *starts;           // per ROM index: an instruction start proven by a static or provisional walk
     uint64_t closure_bank_sims; uint8_t closure_banks, closure_ret; uint64_t closure_rets, closure_ptr_stores;   // C3: mapper writes replayed during a walk; walk-time bank simulation on
     uint64_t closure_unresolved; // C3: static edges (jump/branch/call) whose target is outside the mapped ROM view (RAM, other bank): counted, never silent
     uint64_t closure_stopped_data;   // A13: untrusted static walks stopped on data/copied bytes

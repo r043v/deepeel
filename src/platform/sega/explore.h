@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 // per-byte evidence bits shared by the provenance closure (closure.c) and the kernel fold-in (command.c)
-enum { DP_SEGA_NATURAL=1, DP_SEGA_FORCED=2, DP_SEGA_DATA=4, DP_SEGA_COPIED=8, DP_SEGA_STATIC=16, DP_SEGA_STATIC_DATA=32 };
+enum { DP_SEGA_NATURAL=1, DP_SEGA_FORCED=2, DP_SEGA_DATA=4, DP_SEGA_COPIED=8, DP_SEGA_STATIC=16, DP_SEGA_STATIC_DATA=32, DP_SEGA_START=64 };
 // Options of the Sega 8-bit command; the kernel's own options live in DpCoreConfig (dp_core_parse_option).
 typedef struct {
     int jobs;

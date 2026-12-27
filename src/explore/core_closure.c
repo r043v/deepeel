@@ -370,9 +370,12 @@ static void closure_run(DpCoreResult *r, const ClosureView *v, const DpIsa *isa,
             }
         }
         if (r->isa_mode && k >= 0 && !r->isa_mode[k]) r->isa_mode[k] = (pc & isa->mode_mask) ? 2 : 1;
+        if (k >= 0 && r->starts) __atomic_store_n(&r->starts[k], 1, __ATOMIC_RELAXED);
         for (unsigned i = 0; i < f.length; i++) {
             int64_t q = v->m ? cview_index(v, r, pc + i, bk) : (k + i < (int64_t)r->rom_size ? k + i : -1);
             if (q >= 0) {
+                if (i == 0 && r->starts) __atomic_store_n(&r->starts[q], 1, __ATOMIC_RELAXED);
+                if (i == 0 && v->m && v->m->cov_context) dp_cov_token_add(r, (uint32_t)q, pc, v->m->cov_context(v->m), 0);
                 dp_core_win(r->win, (size_t)q, pc + i);
                 // "zero data marked code" point 2: a byte reached by a trusted walk (a proven edge from
                 // executed code) is static; a byte reached only by an untrusted one (a call's fall-through,
@@ -679,6 +682,8 @@ static void proof_walk(Proof *p) {
         int clash = 0;
         for (unsigned i = 0; i < f.length; i++) if (p->r->flags[k + i] & (DP_CORE_NATURAL | DP_CORE_DATA | DP_CORE_COPIED | DP_CORE_COMPRESSED)) clash = 1;
         if (clash) continue;
+        if (p->r->starts) __atomic_store_n(&p->r->starts[k], 1, __ATOMIC_RELAXED);
+        if (p->m->cov_context) dp_cov_token_add(p->r, (uint32_t)k, proof_pc(p, k), p->m->cov_context((DpMachine *)p->m), 0);
         for (unsigned i = 0; i < f.length; i++) {
             dp_core_win(p->r->win, k + i, proof_pc(p, k) + i);
             uint8_t old = p->r->flags[k + i];
@@ -848,6 +853,7 @@ static void speculative_gaps_page(DpCoreResult *r, const DpIsa *isa, const DpCor
                 const uint8_t *im = cfg->rom_image;
                 const int bounded = ix >= 2 && ((r->flags[ix - 1] & known) || r->spec[ix - 1] == 2 || im[ix - 1] == 0xC9 ||
                                                 ((im[ix - 1] == 0x00 || im[ix - 1] == 0xFF) && im[ix - 2] == im[ix - 1]));
+                if (r->starts) for (unsigned i = 0; i < ns; i++) __atomic_store_n(&r->starts[ix + starts[i]], 1, __ATOMIC_RELAXED);
                 for (unsigned i = 0; i < len; i++) { r->spec[ix + i] = bounded ? 2 : 1; r->spec_bytes++; }
                 r->spec_runs++; if (refd) r->spec_ref_runs++;
                 o += len;

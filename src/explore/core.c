@@ -113,6 +113,7 @@ void dp_core_result_free(DpCoreResult *r) {
     if (g_release_cb) g_release_cb(r);
     dp_ramarch_free(&r->ra);
     free(r->flags);
+    free(r->starts);
     free(r->prov);
     free(r->jtent); free(r->isa_mode); free(r->dest); free(r->spec); free(r->refs); free(r->page_win); free(r->win); free(r->inferred); free(r->live);
     free(r->cov_tokens); free(r->cov_token_index);

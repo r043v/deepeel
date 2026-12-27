@@ -262,7 +262,7 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
             else if (m->cov_windows && r->spec && r->spec[i] == 2) out = 20;
             else continue;
         }
-        if (f & (DP_CORE_START_NATURAL | DP_CORE_START_FORCED)) out |= 32;
+        if ((f & (DP_CORE_START_NATURAL | DP_CORE_START_FORCED)) || (r->starts && r->starts[i])) out |= 32;
         // Hits are recorded on instruction heads; retain one for covered operands
         // and data, for which the kernel does not maintain a visit counter.
         uint32_t hits = r->hits && r->hits[i] ? r->hits[i] : 1;
