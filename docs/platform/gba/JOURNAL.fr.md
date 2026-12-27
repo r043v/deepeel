@@ -2163,3 +2163,19 @@ avec les preuves détaillées dans le
   runtime GBA dédoublonné à replier dans m0boy.
 - Prochaine action : réconcilier les dépôts (étape A du contexte permanent),
   puis étape 3 du portage ARM.
+
+<a id="etapes-ab-port-arm"></a>
+## Étapes A et B — réconciliation et mode port ARM, 27 décembre 2026
+
+- Réconciliation (`cf1dd374`, `f82b56de`) : `origin/master` fusionné, m0boy
+  `main` à jour sur `origin/main` `c4716c7e`, patches V1–V32 dans m0boy
+  (`59752549`, `699d0433`), copie vendoriée supprimée ; `gba_regs_parity`
+  compare désormais le vrai `gba_bus.c`. Détail partagé dans le
+  [journal GP32](../gp32/JOURNAL.fr.md#étapes-a-et-b--réconciliation-et-premier-mode-port-arm-27-décembre-2026).
+- Mode port `M0_ARM_PORT` (`--gba-port`) : C généré sans `gba_idle`, sans
+  avance de fetch, sans `gba_rom_run` ; attentes Thumb invariantes avancées
+  au prochain événement (`gba_port_wait`), soupape `gba_port_backedge` à 4096
+  retours. `test_gba_waits.py` vérifie les modes ARM et Thumb portés (images
+  et son identiques au fidèle, état/pas différents) ; les 11 tests GBA m0boy
+  et les 10 tests ciblés deepeel passent. Limites : attentes ARM/itérées et
+  synchronisation HBlank/VBlank par défaut restant à porter.

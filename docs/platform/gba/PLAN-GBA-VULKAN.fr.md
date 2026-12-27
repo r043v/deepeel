@@ -8,14 +8,13 @@ et fourches, corpus `fix_gba_video.gba` et diagnostics. Décision : SDL reste
 le défaut et Vulkan explicite ; le filtre V23 reste expérimental et le SIMD
 SSE2 sous macro.
 
-Provenance à ne pas confondre : `m0boy origin/main` contient la vidéo GBA
-amont V1–V5 (`1403e343`, `52c7588b`, `66bc4c5f`), mais pas V6–V32 ;
-`m0boy main` du checkout local est resté à `b4c4baf2` ; deepeel compile la
-copie vendoriée `src/mach/gba_video/` (V1–V5 amont + V6–V32). Lire le
-[contexte permanent GBA/GP32](../gp32/PLAN.fr.md#contexte-permanent) et le
-[plan GBA](PLAN.fr.md) pour la réconciliation et la suite partagée. Limite
-connue : la capture GPU est mono-machine (`--jobs 1`), les clones
-multi-travailleurs ne passent pas par `video_setup`.
+Provenance après l’étape A : V1–V32 sont maintenant dans m0boy `main`
+(`59752549`, `699d0433`) et deepeel compile le runtime GBA, la capture et le
+backend Vulkan directement depuis `../m0boy` ; la copie `src/mach/gba_video/`
+a été supprimée. Lire le [contexte permanent GBA/GP32](../gp32/PLAN.fr.md#contexte-permanent)
+et le [plan GBA](PLAN.fr.md) pour la suite partagée. Limite connue : la capture
+GPU est mono-machine (`--jobs 1`), les clones multi-travailleurs ne passent
+pas par `video_setup`.
 
 **État au 26 décembre 2026.** Le rendu actuel est logiciel. Le premier
 livrable Vulkan doit produire les 38 400 couleurs de la trame à partir de

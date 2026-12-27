@@ -60,3 +60,36 @@ résultat et la prochaine action sont dans le
 - Prochaine action : étape A du contexte permanent (réconcilier `memscan` et
   `m0boy` sans perdre V28–V35, puis revalider), avant l'étape 3 du portage
   ARM (retirer le comptage des cycles sur les chemins prouvés).
+
+## Étapes A et B — réconciliation et premier mode port ARM (27 décembre 2026)
+
+- **Étape A** : travaux GBA V28–V35 commités (`a0a457ff`) puis fusion de
+  `origin/master` `83103eea` (`cf1dd374`, conflit de journal Saturn résolu en
+  conservant les deux jeux d'entrées). m0boy `main` avancé de `b4c4baf2` à
+  `origin/main` `c4716c7e` ; patches GBA V1–V32 appliqués (`59752549`,
+  correction du compteur `gba_draw_line_calls` `699d0433` et patch V32
+  `06b184e6`). Le runtime GBA vendorié `src/mach/gba_video/` est supprimé
+  (`f82b56de`) et deepeel compile désormais m0boy ; `gba_regs_parity` lit le
+  vrai `gba_bus.c`.
+- **Étape B (socle)** : option `M0_ARM_PORT` (`--gba-port`, `--gp32-port`,
+  `--arm-port`, m0boy `52141f4d`) ; le C généré ne débite plus de cycles
+  (`run->budget`/`g->now`), les attentes invariantes avancent au prochain
+  événement, les accès machine GBA restent comptés, une soupape de 4096
+  retours fait avancer un événement pour les boucles sans attente reconnue.
+  Le modèle fidèle reste le défaut et `M0_ARM_PORT_CLOCK` reste le témoin du
+  modèle fidèle. Tests ajoutés dans `tools/gp32_profile/` (`940708a8`) :
+  `port_exits.c`, `test_waits.py` et `test_gba_waits.py` vérifient l'absence
+  de débit de cycles dans le C porté, les attentes invariantes, la soupape et
+  l'égalité images/son avec le fidèle.
+- **Résultats** : memscan 10/10 tests ciblés (dont `core_outputs`,
+  `gba_video_choice`) ; m0boy 11/11 tests GBA ; `tools/gp32_profile` :
+  `gp32_direct`, `gp32_waits` et `test_gba_waits.py` passés (modes fidèle,
+  événementiel, horloge et port). Sur Pinball Dreams en HLE direct, trames
+  11–20 depuis le checkpoint 10, le port GP32 reproduit les pixels et le
+  `media.tsv` du fidèle (images, audio, EEPROM) avec 170 912 pas au lieu de
+  13 341 600 ; la SDRAM finale diffère (état non garanti).
+- **Limites restantes** : attentes ARM/itérées GBA et doubles/itérées GP32
+  non encore portées en attente explicite ; accès périphériques GP32 non
+  comptés hors soupape ; synchronisation HBlank/VBlank par défaut à porter ;
+  validation longue j58 601–606 / j59 1800–2200 en mode port non encore faite.
+  Prochaine action dans le [contexte permanent](PLAN.fr.md#contexte-permanent).

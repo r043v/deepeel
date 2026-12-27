@@ -7,22 +7,28 @@
 décrit les dépôts divergents, les travaux V28–V35 non commités, l’état
 vérifié de GP32 j58–j59 dans la référence et les prochaines actions.
 
-**État local vérifié le 27 décembre 2026.** V28 à V35 sont démontrées dans
-l’arbre de travail (non commité) avec les patches `tools/gba_profile/`, les
-sources vendoriées `src/mach/gba_video/`, la fixture `fix_gba_video.gba` et le
-test `gba_video_choice`. Le `build/` local a `BUILD_GBA_VULKAN=ON` ;
-`gba_video_choice` passe (zéro écart soft/Vulkan/compare) avec `arm_isa`,
-`core_gp32`, `core_gba`, `gp32_regs_parity`, `gba_regs_parity`, `arm_poll`,
-`gba_native_check` et `gba_live_native` (9 sur 9), plus `core_outputs`.
-Limites : capture GPU mono-machine (`--jobs 1`), `gba_regs_parity` lit encore
-le `gba_bus.c` de m0boy local et non le fichier vendorié, et le runtime GBA
-est dédoublonné entre `src/mach/gba_video/` et m0boy.
+**État local vérifié le 27 décembre 2026 (après étapes A et B).** V28 à V35
+sont commitées (`a0a457ff`) avec les patches `tools/gba_profile/`, la fixture
+`fix_gba_video.gba` et le test `gba_video_choice` ; le runtime GBA, la capture
+et le backend Vulkan sont dans m0boy (`59752549`, `699d0433`) et `src/mach/gba_video/`
+a été supprimé (`f82b56de`). `memscan` a fusionné `origin/master` (`cf1dd374`)
+et m0boy `main` est à jour sur `origin/main` (`c4716c7e`) plus les patches GBA.
+Le `build/` local a `BUILD_GBA_VULKAN=ON` ; `gba_video_choice` passe (zéro
+écart soft/Vulkan/compare) avec les tests GBA/GP32/ARM (10 sur 10 avec
+`core_outputs`), `gba_regs_parity` lit désormais le vrai `gba_bus.c` de m0boy,
+et les 11 tests GBA m0boy passent. Le mode port `M0_ARM_PORT` (`--gba-port`)
+retire le comptage de cycles du C généré et fait avancer les attentes Thumb
+invariantes au prochain événement (`test_gba_waits.py` : images et son
+identiques au fidèle, état/pas différents). Limites restantes : capture GPU
+mono-machine (`--jobs 1`), attentes ARM et Thumb itérées sans attente explicite,
+synchronisation HBlank/VBlank par défaut à porter.
 
 Décision V35 : garder SDL/`soft` par défaut et Vulkan explicite ; filtre V23
 expérimental, cache de tuiles rejeté, listes actives/SIMD sous macro.
-Prochaine action : réconcilier les dépôts sans perte (étape A du contexte
-permanent), puis étape 3 du portage ARM (retirer le comptage des cycles sur
-les chemins prouvés).
+Prochaine action : finir l’étape 3 du portage ARM dans le
+[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (attentes
+temporelles restantes, synchronisation HBlank/VBlank, validations longues),
+puis étape 4 du plan de portage.
 
 Sur l’export M1, M0_ARM_PORT_CLOCK ne sélectionne pas le regroupement.
 M0_ARM_EVENT_WAIT modifie le décompte des pas. Voir A4 pour les témoins.
@@ -54,13 +60,11 @@ Dans ce dépôt, le runtime GBA est dans `targets/gba/runtime/`.
 | Vidéo | m0boy `gba_bus.c`, `gba_ppu.c`, `gba_play.c`, `gba_boot.c` du runtime | Distinguer évolution LCD, calcul BGR555, présentation et empreintes |
 | Export PC | m0boy `recompiler/src/direct_build.cpp` et projet GBA généré | Vérifier les exports avec et sans Vulkan après régénération |
 
-Note de provenance (27 décembre 2026) : deepeel compile actuellement le
-runtime GBA vendorié dans `src/mach/gba_video/` (base `m0boy` `origin/main`
-avec V1–V5, patches locaux V6–V32, captures et file Vulkan), et non
-`m0boy/targets/gba/runtime` du checkout local `b4c4baf2`. Toute modification
-du runtime GBA doit donc être reportée dans `src/mach/gba_video/` tant que la
-réconciliation décrite dans le contexte permanent n’a pas replié ces patchs
-dans m0boy.
+Note de provenance (27 décembre 2026) : après l’étape A, le runtime GBA, la
+capture et le backend Vulkan sont dans m0boy `main` (`59752549`, `699d0433`)
+et deepeel les compile directement depuis `../m0boy` ; `src/mach/gba_video/`
+n’existe plus. Toute modification du runtime GBA se fait donc dans m0boy,
+puis dans le patch historique `tools/gba_profile/` correspondant si besoin.
 
 La compilation à la volée de deepeel accélère l’exploration. Pour changer le
 programme PC produit par m0recomp, intervenir dans m0boy et régénérer le C.
@@ -205,14 +209,15 @@ ctest --test-dir build -R '^core_outputs$' --output-on-failure
 python3 -B tools/gp32_profile/test_gba_waits.py ../m0boy/build-ws/bin/m0recomp
 ```
 
-Le 27 décembre, les neuf tests ciblés, `core_outputs`, `gba_video_choice`
-(zéro écart soft/Vulkan/compare) et les deux tests `tools/gp32_profile` ont
-réussi avec les binaires locaux existants. `gba_video_choice` exige
-`fix_gba_video.gba` et un périphérique Vulkan (sinon code 77) ; la fixture AOT
-exerce VCOUNT en ARM depuis la ROM et l’IWRAM, puis une boucle Thumb avec
-préchargement et les deux valeurs de `M0_ARM_PORT_CLOCK`. Ces contrôles ne
-couvrent ni une partie complète ni encore les fixtures GP32 d’`origin/master`
-(cache line, arrondi, `--no-pixels`) ou le `m0recomp` reconstruit.
+Le 27 décembre, les dix tests ciblés (dont `core_outputs`), `gba_video_choice`
+(zéro écart soft/Vulkan/compare), les 11 tests GBA m0boy et les tests
+`tools/gp32_profile` (y compris `test_gba_waits.py` en modes fidèle, attente
+événementielle, horloge groupée et `--gba-port`) ont réussi. `gba_video_choice`
+exige `fix_gba_video.gba` et un périphérique Vulkan (sinon code 77) ; la
+fixture AOT exerce VCOUNT en ARM depuis la ROM et l’IWRAM, puis une boucle
+Thumb avec préchargement, les deux valeurs de `M0_ARM_PORT_CLOCK` et le mode
+`M0_ARM_PORT`. Ces contrôles ne couvrent pas encore une partie complète ni
+la validation longue du mode port.
 Pour une comparaison externe, suivre [SYNC](SYNC.fr.md). Résoudre tout film
 par TASVideos via `deepeel tasdb emu` ou `tools/tasmeta.py`. Garder les ROM
 hors dépôt et les résultats locaux dans `output/`.
