@@ -2,8 +2,9 @@
 
 ## 2026-12-27 — Campagne et jeu sans BIOS : écran noir
 
-- La campagne et `saturn play` prennent le BIOS HLE (`--bios-hle auto`) quand aucun BIOS n'est donné : sans lui, le
-  programme ne parle jamais au bloc CD.
+- La campagne et `saturn play` prennent le BIOS HLE (`--bios-hle auto`) quand aucun BIOS n'est donné, pour les services
+  du BIOS. Correction : l'absence de BIOS n'était **pas** la cause de l'écran noir (un essai sans BIOS joue 502 images
+  et envoie ses commandes CD) ; la cause était la seule altération de la RAM ci-dessous.
 - La partie jouée à la manette (`--pad-file`) n'est plus jamais altérée par `--ram-mutate` (une sur huit l'était, avec
   un plantage dès le démarrage).
 - Éclaireur natif d'une couverture débutante : `port_waits.txt` n'est plus compilé, les tables son et DSP sont
