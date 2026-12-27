@@ -52,6 +52,7 @@ de traduction et n'entre pas dans le calcul.
 | Game Boy Color (RPG, 2 Mio) | 1,29 | 0,71 | 5,5 % | 43,4 % | 1,8 % | 14,3 % | 30,6 % | 4,1 % | 13 | **non** |
 | SG-1000 (football) | 1,96 | 1,09 | 1,2 % | 96,0 % | 2,1 % | 0,2 % | 0,1 % | 0,3 % | 14 | oui (`run_hash`) |
 | Master System (1 Mio) | 2,36 | 1,31 | 9,2 % | 87,2 % | 1,9 % | 0,5 % | 0,6 % | 0,1 % | 17 | **non** (oui avec `--meta-precise`) |
+| PC Engine | — | — | — | — | — | — | — | — | — | fichier non démarrable (voir défauts) |
 <!-- LIGNES -->
 
 ### Game Boy
@@ -214,6 +215,9 @@ print(f"loops {len(loops)} interpreted {total} waiting {waits} useful {total - w
 
 - deepeel (f860c3fe) ne compile pas avec m0boy depuis ad6955d1 : `ws_state_hash` est déclaré à la fois par
   `targets/wonderswan/runtime/ws.h` et, en `static`, par `src/mach/ws_machine.c`.
+- PC Engine : le fichier de jeu disponible (12 Kio) est refusé par deepeel (`--core: not a PCE image`, campagne qui finit
+  pourtant par « finished » et le code de sortie 0). Complété à 16 Kio, son vecteur de reset vaut 0xFFFF et rien ne
+  s’exécute : pas de mesure possible avec ce fichier.
 - **Master System : le binaire par défaut diverge de `--interp`** (`run_hash` 733ee54e contre 282c5b1e à 1800 trames,
   déjà différent à la trame 1 puis à la 300 ; égal à la 60). Avec `--meta-precise` les empreintes sont égales.
 - **Game Boy Color : l’image diffère de `--interp`** à partir de la trame 1369 (200 trames différentes sur 1800),
