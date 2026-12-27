@@ -64,6 +64,10 @@ utilisé par `deepeel`, les comparaisons et la fenêtre sans Vulkan.
 - GPU : `RBG1` partiel, gradation, « screen-over » 2, répartition 2:1:1 du calcul étendu, mosaïque partielle.
 - Bit de champ `ODD`, entrelacement simple.
 
+**V2-1 à V2-5 corrigés le 27/12** dans le rendu logiciel (m0boy `6de1db62` à `6b5f0834`, `saturn_vdp2_effects_test`,
+parité logiciel/Vulkan sur scènes aléatoires ; le shader avait lui aussi des écarts sur les sprites, les ombres et la
+mosaïque). Restent hors du rendu logiciel : gradation, `RBG1`, tables de coefficients. Films de référence non rejoués.
+
 ## 3. Autres postes
 
 À compléter après la contre-vérification (une entrée par défaut élémentaire, avec verdict).
