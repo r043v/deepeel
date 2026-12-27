@@ -20,8 +20,8 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 2 | NES | [rendu](nes.fr.md) | [CONFORMITE](nes-conformite.fr.md) | CPU, PPU, APU, manette faits ; DMC, IRQ de trame, mappers, temporisation à faire |
 | 3 | SNES | [rendu](snes.fr.md) | à faire | — |
 | 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | à faire | — |
-| 5 | PC Engine | en cours | — | — |
-| 6 | Master System, Game Gear, SG-1000, MSX | à faire | — | — |
+| 5 | PC Engine | [rendu](pcengine.fr.md) | à faire | — |
+| 6 | Master System, Game Gear, SG-1000, MSX | en cours | — | — |
 | 7 | Neo Geo | à faire | — | — |
 | 8 | Neo Geo Pocket | à faire | — | — |
 | 9 | WonderSwan | à faire | — | — |
