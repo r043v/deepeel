@@ -1,0 +1,177 @@
+diff --git a/targets/gba/runtime/CMakeLists.txt b/targets/gba/runtime/CMakeLists.txt
+index 78d30de..b2550b7 100644
+--- a/targets/gba/runtime/CMakeLists.txt
++++ b/targets/gba/runtime/CMakeLists.txt
+@@ -35,3 +35,14 @@ if(BUILD_TESTS AND TARGET m0boy_vk)
+     add_test(NAME gba_video COMMAND test_gba_mode3)
+     set_tests_properties(gba_video PROPERTIES SKIP_RETURN_CODE 77)
+ endif()
++
++if(BUILD_TESTS AND TARGET m0boy_vk)
++    set(hd_shader "${CMAKE_CURRENT_BINARY_DIR}/gba_hd.h")
++    add_custom_command(OUTPUT "${hd_shader}"
++        COMMAND "${M0_GLSLANG}" -V -DGBA_RAW_BGR555=1 -DGBA_MODE3_2X=1
++            --vn gba_hd -o "${hd_shader}" "${ppu_shader}"
++        DEPENDS "${ppu_shader}" VERBATIM)
++    target_sources(test_gba_mode3 PRIVATE "${hd_shader}")
++    add_test(NAME gba_mode3_2x COMMAND test_gba_mode3 2x)
++    set_tests_properties(gba_mode3_2x PROPERTIES SKIP_RETURN_CODE 77)
++endif()
+diff --git a/targets/gba/runtime/test_gba_mode3.c b/targets/gba/runtime/test_gba_mode3.c
+index ec578f8..8edde97 100644
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -2,11 +2,44 @@
+ #include "gba_capture.h"
+ #include "m0_vk.h"
+ #include "gba_raw.h"
++#include "gba_hd.h"
++#include <time.h>
+ #include <stdio.h>
+ #include <string.h>
+ 
+ static GbaBus g;
+-static uint32_t picture[160][240];
++static uint32_t picture[160 * 960];
++static uint16_t reference[320][480];
++static int hd, benchmark;
++static double elapsed;
++
++static double now_us(void)
++{
++    struct timespec t;
++    timespec_get(&t, TIME_UTC);
++    return t.tv_sec * 1e6 + t.tv_nsec / 1000.;
++}
++
++// Sample live memory before HBlank. Reject negative coordinates before
++// division so truncation cannot pull an outside sample into the image.
++static int reference_line(unsigned y)
++{
++    for (int dy = 0; dy < 2; ++dy)
++        for (int x = 0; x < 480; ++x) {
++            int u = 2 * g.affine[0][0] + x * (int16_t)g.io[16] + dy * (int16_t)g.io[17];
++            int v = 2 * g.affine[0][1] + x * (int16_t)g.io[18] + dy * (int16_t)g.io[19];
++            const uint8_t *p = g.palette;
++            if (u >= 0 && u < 240 * 512 && v >= 0 && v < 160 * 512)
++                p = g.vram + 2 * (240 * (v / 512) + u / 512);
++            unsigned color = (p[0] | p[1] << 8) & 0x7fff;
++            reference[2*y + dy][x] = color;
++            if (!dy && !(x & 1) && color != g.pixels[y][x/2]) {
++                fprintf(stderr, "native anchor mismatch (%d,%u)\n", x/2, y);
++                return 1;
++            }
++        }
++    return 0;
++}
+ 
+ enum Scene { MODE3, MODE4, MODE5, TEXT, MIXED, AFFINE, LIST, OBJECTS, EFFECTS, SCENES };
+ static const char *names[] = {"mode3", "mode4", "mode5", "text", "mixed", "affine",
+@@ -123,8 +156,13 @@ static int compare(M0Vk *vk, M0VCapture *c, enum Scene scene)
+         g.affine[0][1] = y < 80 ? 0 : (int)y * 256;
+         g.io[16] = y < 80 ? 256 : -289;
+         g.io[18] = y < 80 ? 0 : 47;
++        if (hd || benchmark) {
++            g.io[17] = y < 80 ? -129 : 257;
++            g.io[19] = y < 80 ? 513 : -255;
++        }
+         if (scene != MODE3) configure(scene, y);
+         gba_draw_line(&g);
++        if (hd && reference_line(y)) return 1;
+         gba_lcd_advance(&g, 1);
+         uint32_t value = 0x8000 | (y * 173);
+         if (!gba_memory(&g, 0x06000000, 2, A4_WRITE, &value)) return 1;
+@@ -148,13 +186,17 @@ static int compare(M0Vk *vk, M0VCapture *c, enum Scene scene)
+     if (scene == LIST && (count[128] != 1 || order[128][0] != 22 || count[129])) return 1;
+     for (unsigned y = 0; y < 160; ++y)
+         frame->regs[y * frame->reg_words + 39] = scene == LIST;
+-    if (!m0_vk_composite(vk, frame) || !m0_vk_read(vk, &picture[0][0])) return 1;
+-    for (unsigned y = 0; y < 160; ++y)
+-        for (unsigned x = 0; x < 240; ++x) {
+-            unsigned expected = scene == LIST ? order[y][x] : g.pixels[y][x];
+-            if (picture[y][x] == expected) continue;
++    double start = now_us();
++    if (!m0_vk_composite(vk, frame) || !m0_vk_read(vk, picture)) return 1;
++    elapsed = now_us() - start;
++    unsigned width = hd ? 480 : 240;
++    for (unsigned y = 0; y < (hd ? 320 : 160); ++y)
++        for (unsigned x = 0; x < width; ++x) {
++            unsigned expected = hd ? reference[y][x] : scene == LIST ? order[y][x] : g.pixels[y][x];
++            if (picture[y * width + x] == expected) continue;
+             fprintf(stderr, "%s (%u,%u) CPU=%04x Vulkan=%08x\nregs:", names[scene], x, y,
+-                    expected, picture[y][x]);
++                    expected, picture[y * width + x]);
++            if (hd) y /= 2;
+             for (unsigned i = 0; i < frame->reg_words; ++i)
+                 fprintf(stderr, " %08x", frame->regs[y * frame->reg_words + i]);
+             fprintf(stderr, "\n");
+@@ -164,23 +206,28 @@ static int compare(M0Vk *vk, M0VCapture *c, enum Scene scene)
+             }
+             return 1;
+         }
+-    printf("%s: 38400 %s matched (%u spans)\n", names[scene],
++    if (!benchmark) printf("%s: %u %s matched (%u spans)\n", names[scene], width * (hd ? 320 : 160),
+            scene == LIST ? "slots" : "BGR555", spans);
+     return 0;
+ }
+ 
+-int main(void)
++int main(int argc, char **argv)
+ {
++    hd = argc > 1 && !strcmp(argv[1], "2x");
++    benchmark = argc == 3 && !strcmp(argv[2], "bench");
+     M0VkConfig config = {0};
+     M0Vk *vk = m0_vk_open(&config);
+     if (!vk) return 77;
+     puts(m0_vk_device_name(vk));
+     M0VCapture capture = {0};
+-    int failed = !m0_vk_compositor(vk, gba_raw, sizeof gba_raw, 240, 160,
++    int failed = !m0_vk_compositor(vk, hd ? gba_hd : gba_raw,
++                                  hd ? sizeof gba_hd : sizeof gba_raw, hd ? 960 : 240, 160,
+                                   GBA_CAPTURE_MEMORY, GBA_CAPTURE_REG_WORDS)
+               || !gba_capture_init(&capture);
+-    for (unsigned i = 0; !failed && i < SCENES; ++i) {
+-        failed = compare(vk, &capture, i);
++    unsigned runs = benchmark ? 120 : hd ? 1 : SCENES;
++    for (unsigned i = 0; !failed && i < runs; ++i) {
++        failed = compare(vk, &capture, benchmark ? MODE3 : i);
++        if (!failed && benchmark && i >= 20) printf("%.2f\n", elapsed);
+         gba_capture_detach();
+     }
+     m0_vc_close(&capture);
+diff --git a/targets/gba/video/gba_ppu.comp b/targets/gba/video/gba_ppu.comp
+index e1b2ccb..4f39ea7 100644
+--- a/targets/gba/video/gba_ppu.comp
++++ b/targets/gba/video/gba_ppu.comp
+@@ -122,10 +122,19 @@ void sample_affine(uint bg, uint mode, uint x, out bool has, out uint color)
+     uint xx = x;
+     const uint across = regv(28u) & 15u;
+     if ((ctrl & 64u) != 0u && across > 0u) xx = (xx / (across + 1u)) * (across + 1u);
++#ifdef GBA_MODE3_2X
++    // Each native row holds two contiguous 480-sample rows. Keep
++    // nine fractional bits until the texture lookup, including shear.
++    int hx = int(gl_GlobalInvocationID.x % 480u);
++    int hy = int(gl_GlobalInvocationID.x / 480u);
++    uint u = uint((2 * ox + hx * pa + hy * pb) >> 9);
++    uint v = uint((2 * oy + hx * pc + hy * pd) >> 9);
++#else
+     const int px = ox + int(xx) * pa;
+     const int py = oy + int(xx) * pc;
+     uint u = uint(sar8(px));
+     uint v = uint(sar8(py));
++#endif
+     if (mode < 3u) {
+         const uint size = 128u << (ctrl >> 14u);
+         const uint row = (ctrl >> 14u) + 4u;
+@@ -433,6 +442,11 @@ void main()
+         picture[y * width + x] = x < object_count ? objects[x] + 1u : 0u;
+         return;
+     }
++#endif
++#ifdef GBA_MODE3_2X
++    // Mode 3 BG2 only, no windows, effects, objects or green swap.
++    picture[y * width + x] = render_bgr((x % 480u) / 2u);
++    return;
+ #endif
+     if ((regv(1u) & 1u) != 0u) {
+         if ((x & 1u) != 0u) return;

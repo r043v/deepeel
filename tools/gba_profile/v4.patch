@@ -1,0 +1,308 @@
+diff --git a/targets/gba/runtime/CMakeLists.txt b/targets/gba/runtime/CMakeLists.txt
+index 7995ccc..78d30de 100644
+--- a/targets/gba/runtime/CMakeLists.txt
++++ b/targets/gba/runtime/CMakeLists.txt
+@@ -30,8 +30,8 @@ if(BUILD_TESTS AND TARGET m0boy_vk)
+         gba_audio.c gba_save.c gba_bios.c gba_run.c gba_code.c ../video/gba_capture.c)
+     target_include_directories(test_gba_mode3 PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+         ${CMAKE_CURRENT_SOURCE_DIR} ../video ../../common/runtime)
+-    target_compile_definitions(test_gba_mode3 PRIVATE GBA_VIDEO_CAPTURE=1)
++    target_compile_definitions(test_gba_mode3 PRIVATE GBA_VIDEO_CAPTURE=1 GBA_TEST_OBJECTS=1)
+     target_link_libraries(test_gba_mode3 PRIVATE m0boy_vk)
+-    add_test(NAME gba_mode3 COMMAND test_gba_mode3)
+-    set_tests_properties(gba_mode3 PROPERTIES SKIP_RETURN_CODE 77)
++    add_test(NAME gba_video COMMAND test_gba_mode3)
++    set_tests_properties(gba_video PROPERTIES SKIP_RETURN_CODE 77)
+ endif()
+diff --git a/targets/gba/runtime/gba_ppu.c b/targets/gba/runtime/gba_ppu.c
+index 880f97b..e7173cb 100644
+--- a/targets/gba/runtime/gba_ppu.c
++++ b/targets/gba/runtime/gba_ppu.c
+@@ -151,6 +151,10 @@ static unsigned sprite_line(GbaBus *g, uint16_t *out, uint8_t *attribute, uint8_
+         budget -= affine ? 10 + 2 * (int)box : (int)box;
+         int left = (int)((a1 & 511) ^ 256) - 256;
+         if (left >= 240 || left + (int)box <= 0) continue;
++#ifdef GBA_TEST_OBJECTS
++        extern void gba_test_object(unsigned y, unsigned n);
++        gba_test_object(g->vcount, n);
++#endif
+         if (a0 & 0x1000) {
+             /* The box begins again on the first line of its mosaic block. */
+             unsigned back = g->vcount - g->mosaic_line[1];
+diff --git a/targets/gba/runtime/test_gba_mode3.c b/targets/gba/runtime/test_gba_mode3.c
+index 488abe3..ec578f8 100644
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -3,16 +3,116 @@
+ #include "m0_vk.h"
+ #include "gba_raw.h"
+ #include <stdio.h>
++#include <string.h>
+ 
+ static GbaBus g;
+ static uint32_t picture[160][240];
+ 
+-static int compare(M0Vk *vk, M0VCapture *c)
++enum Scene { MODE3, MODE4, MODE5, TEXT, MIXED, AFFINE, LIST, OBJECTS, EFFECTS, SCENES };
++static const char *names[] = {"mode3", "mode4", "mode5", "text", "mixed", "affine",
++                              "list", "objects", "effects"};
++static uint16_t order[160][240];
++static unsigned count[160];
++
++void gba_test_object(unsigned y, unsigned n)
++{
++    if (y < 160 && count[y] < 128) order[y][count[y]++] = n + 1;
++}
++
++static void attr(unsigned n, unsigned field, unsigned v)
++{
++    unsigned at = n * 8 + field * 2;
++    g.oam[at] = v;
++    g.oam[at + 1] = v >> 8;
++}
++
++static void setup(enum Scene scene)
++{
++    for (unsigned i = 0; i < sizeof g.palette; ++i)
++        g.palette[i] = (uint8_t)(i * 73 + i / 7);
++    if (scene == MODE4)
++        for (unsigned i = 0; i < 38400; i += 13)
++            g.vram[i] = g.vram[0xa000 + i] = 0;
++    if (scene < LIST) return;
++    memset(order, 0, sizeof order);
++    memset(count, 0, sizeof count);
++    memset(g.vram + 0x10000, 0x11, 2048);
++    memset(g.vram + 0x10800, 0x22, 2048);
++    memset(g.vram + 0x11000, 0, 2048);
++    for (unsigned n = 0; n < 128; ++n) {
++        attr(n, 0, 0x200);
++        attr(n, 3, n % 3 == 0 ? 256 : 0);
++    }
++    /* Equal priorities, transparent priority donor, semi-transparent
++     * object, object window and double-size affine with mosaic. */
++    for (unsigned n = 0; n < 6; ++n) {
++        const unsigned flags[] = {0, 0, 0, 0x400, 0x800, 0x3300};
++        attr(n, 0, flags[n]);
++        attr(n, 1, 0xc000 | (n * 24));
++        attr(n, 2, n < 2 ? 0x800 + n * 64 : n * 64);
++    }
++    /* Priority 1 loses to the promoted pixel at x=60, wins at x=115. */
++    attr(3, 1, 0xc000 | 56);
++    attr(3, 2, 0x440);
++    /* 15 offscreen 64-wide objects exhaust only the short budget.
++     * Entry 21 must appear on alternate lines. */
++    for (unsigned n = 6; n <= 21; ++n) {
++        attr(n, 0, 96);
++        attr(n, 1, 0xc000 | (n == 21 ? 32 : 244));
++        attr(n, 2, 64);
++    }
++}
++
++static void configure(enum Scene scene, unsigned y)
++{
++    static const unsigned display[] = {0x403, 0x404, 0x405, 0xf00, 0x701,
++                                       0xc02, 0x1040, 0x1040, 0xff40};
++    g.dispcnt = display[scene];
++    if (scene == MODE4 || scene == MODE5) g.dispcnt |= (y & 1) << 4;
++    if (scene >= LIST) g.dispcnt |= (y & 1) << 5;
++    for (unsigned bg = 0; bg < 4; ++bg) {
++        g.io[4 + bg] = (bg << 14) | (bg << 9) | ((bg & 1) ? 0x2080 : 0)
++                     | ((bg + y / 16) & 3) | (scene == EFFECTS ? 64 : 0);
++        g.io[8 + bg * 2] = 501 + bg;
++        g.io[9 + bg * 2] = 250 + bg;
++    }
++    for (unsigned i = 0; i < 2; ++i) {
++        g.affine[i][0] = i ? 240 * 256 : -512;
++        g.affine[i][1] = (int)y * 256 - 256;
++        g.io[16 + i * 8] = i ? -275 : 263;
++        g.io[17 + i * 8] = 73;
++        g.io[18 + i * 8] = i ? -23 : 19;
++        g.io[19 + i * 8] = 256;
++    }
++    if (scene == MODE4) {
++        /* Only the backdrop brightens, exposing index-zero transparency. */
++        g.io[40] = 0xa0;
++        g.io[42] = 16;
++    }
++    if (scene == EFFECTS) {
++        g.window_on[0] = y < 120;
++        g.window_on[1] = y >= 16;
++        g.io[32] = 0xb420;
++        g.io[33] = 0x4078;
++        g.io[36] = 0x353f;
++        g.io[37] = 0x3e03;
++        g.io[38] = 0x3245;
++        g.io[40] = 0x3f3f | (((y / 8) & 3) << 6);
++        g.io[41] = y & 2 ? 0x1f19 : 0x070b;
++        g.io[42] = y & 31;
++        g.green_swap = y & 1;
++        if (y == 159) g.dispcnt |= 128;
++    }
++}
++
++static int compare(M0Vk *vk, M0VCapture *c, enum Scene scene)
+ {
+     static uint8_t rom[16];
+     if (!gba_init(&g, NULL, 0, rom, sizeof rom)) return 1;
+     for (unsigned i = 0; i < sizeof g.vram; ++i)
+         g.vram[i] = (uint8_t)(i * 37 + i / 241);
++    setup(scene);
++    m0_vc_invalidate(c);
+     gba_capture_attach(c);
+     g.dispcnt = 0x403;
+     for (unsigned y = 0; y < 160; ++y) {
+@@ -23,6 +123,7 @@ static int compare(M0Vk *vk, M0VCapture *c)
+         g.affine[0][1] = y < 80 ? 0 : (int)y * 256;
+         g.io[16] = y < 80 ? 256 : -289;
+         g.io[18] = y < 80 ? 0 : 47;
++        if (scene != MODE3) configure(scene, y);
+         gba_draw_line(&g);
+         gba_lcd_advance(&g, 1);
+         uint32_t value = 0x8000 | (y * 173);
+@@ -35,12 +136,25 @@ static int compare(M0Vk *vk, M0VCapture *c)
+     /* Composite resets the counters. Retain the spans for diagnostics
+      * until the next capture. */
+     unsigned spans = frame->patches;
++    if (scene == OBJECTS) {
++        unsigned first = (g.palette[514] | g.palette[515] << 8) & 0x7fff;
++        unsigned second = (g.palette[516] | g.palette[517] << 8) & 0x7fff;
++        if (first == second || g.pixels[0][32] != first ||
++            g.pixels[0][60] != first || g.pixels[0][115] != second) {
++            fprintf(stderr, "invalid tie or priority donor fixture\n");
++            return 1;
++        }
++    }
++    if (scene == LIST && (count[128] != 1 || order[128][0] != 22 || count[129])) return 1;
++    for (unsigned y = 0; y < 160; ++y)
++        frame->regs[y * frame->reg_words + 39] = scene == LIST;
+     if (!m0_vk_composite(vk, frame) || !m0_vk_read(vk, &picture[0][0])) return 1;
+     for (unsigned y = 0; y < 160; ++y)
+         for (unsigned x = 0; x < 240; ++x) {
+-            if (picture[y][x] == g.pixels[y][x]) continue;
+-            fprintf(stderr, "mode 3 (%u,%u) CPU=%04x Vulkan=%08x\nregs:", x, y,
+-                    g.pixels[y][x], picture[y][x]);
++            unsigned expected = scene == LIST ? order[y][x] : g.pixels[y][x];
++            if (picture[y][x] == expected) continue;
++            fprintf(stderr, "%s (%u,%u) CPU=%04x Vulkan=%08x\nregs:", names[scene], x, y,
++                    expected, picture[y][x]);
+             for (unsigned i = 0; i < frame->reg_words; ++i)
+                 fprintf(stderr, " %08x", frame->regs[y * frame->reg_words + i]);
+             fprintf(stderr, "\n");
+@@ -50,7 +164,8 @@ static int compare(M0Vk *vk, M0VCapture *c)
+             }
+             return 1;
+         }
+-    printf("38400 BGR555 matched (%u spans)\n", spans);
++    printf("%s: 38400 %s matched (%u spans)\n", names[scene],
++           scene == LIST ? "slots" : "BGR555", spans);
+     return 0;
+ }
+ 
+@@ -63,8 +178,11 @@ int main(void)
+     M0VCapture capture = {0};
+     int failed = !m0_vk_compositor(vk, gba_raw, sizeof gba_raw, 240, 160,
+                                   GBA_CAPTURE_MEMORY, GBA_CAPTURE_REG_WORDS)
+-              || !gba_capture_init(&capture) || compare(vk, &capture);
+-    gba_capture_detach();
++              || !gba_capture_init(&capture);
++    for (unsigned i = 0; !failed && i < SCENES; ++i) {
++        failed = compare(vk, &capture, i);
++        gba_capture_detach();
++    }
+     m0_vc_close(&capture);
+     m0_vk_close(vk);
+     return failed;
+diff --git a/targets/gba/video/gba_ppu.comp b/targets/gba/video/gba_ppu.comp
+index fa72d49..7bfc7d1 100644
+--- a/targets/gba/video/gba_ppu.comp
++++ b/targets/gba/video/gba_ppu.comp
+@@ -158,6 +158,37 @@ void sample_affine(uint bg, uint mode, uint x, out bool has, out uint color)
+     }
+ }
+ 
++// One ordered list per workgroup. Offscreen objects still consume cycles.
++shared uint objects[128];
++shared uint object_count;
++void select_objects()
++{
++    object_count = 0u;
++    const uint dispcnt = regv(0u);
++    if ((dispcnt & 0x1080u) != 0x1000u) return;
++    int budget = (dispcnt & 32u) != 0u ? 954 : 1210;
++    for (uint n = 0u; n < 128u && budget > 0; n++) {
++        const uint a0 = oam_half(8u * n);
++        uint line = (yline - (a0 & 255u)) & 255u;
++        if (line >= 64u && (a0 & 0x300u) != 0x300u) continue;
++        const uint a1 = oam_half(8u * n + 2u);
++        const uint affine = a0 & 0x100u;
++        const uint kind = (a0 >> 10u) & 3u;
++        const uint shape = a0 >> 14u;
++        if (((affine == 0u) && (a0 & 0x200u) != 0u) || shape == 3u || kind == 3u) continue;
++        const uint width = SPR_W[shape][a1 >> 14u];
++        const uint height = SPR_H[shape][a1 >> 14u];
++        const bool twice = (affine != 0u) && ((a0 & 0x200u) != 0u);
++        const uint box = twice ? 2u * width : width;
++        const uint tall = twice ? 2u * height : height;
++        if (line >= tall) continue;
++        budget -= (affine != 0u) ? int(10u + 2u * box) : int(box);
++        const int left = int((a1 & 511u) ^ 256u) - 256;
++        if (left >= 240 || left + int(box) <= 0) continue;
++        objects[object_count++] = n;
++    }
++}
++
+ void sprite_pixel(uint x, out uint scolor, out bool shave, out uint sprio,
+                   out bool ssemi, out bool swin, out uint sused)
+ {
+@@ -168,29 +199,24 @@ void sprite_pixel(uint x, out uint scolor, out bool shave, out uint sprio,
+     swin = false;
+     sused = 0u;
+     const uint dispcnt = regv(0u);
+-    int budget = (dispcnt & 32u) != 0u ? 954 : 1210;
+     const bool bitmap = (dispcnt & 7u) >= 3u;
+     const bool linear = (dispcnt & 64u) != 0u;
+     const uint across = (regv(28u) >> 8u) & 15u;
+-    for (uint n = 0u; n < 128u && budget > 0; n++) {
++    for (uint slot = 0u; slot < object_count; ++slot) {
++        const uint n = objects[slot];
+         const uint a0 = oam_half(8u * n);
+         uint line = (yline - (a0 & 255u)) & 255u;
+-        if (line >= 64u && (a0 & 0x300u) != 0x300u) continue;
+         const uint a1 = oam_half(8u * n + 2u);
+         const uint a2 = oam_half(8u * n + 4u);
+         const uint affine = a0 & 0x100u;
+         const uint kind = (a0 >> 10u) & 3u;
+         const uint shape = a0 >> 14u;
+-        if (((affine == 0u) && (a0 & 0x200u) != 0u) || shape == 3u || kind == 3u) continue;
+         const uint width = SPR_W[shape][a1 >> 14u];
+         const uint height = SPR_H[shape][a1 >> 14u];
+         const bool twice = (affine != 0u) && ((a0 & 0x200u) != 0u);
+         const uint box = twice ? 2u * width : width;
+         const uint tall = twice ? 2u * height : height;
+-        if (line >= tall) continue;
+-        budget -= (affine != 0u) ? int(10u + 2u * box) : int(box);
+         const int left = int((a1 & 511u) ^ 256u) - 256;
+-        if (left >= 240 || left + int(box) <= 0) continue;
+         if ((a0 & 0x1000u) != 0u) {
+             const uint back = yline - regv(27u);
+             line = line > back ? line - back : 0u;
+@@ -401,9 +427,18 @@ void main()
+ {
+     const uint x = gl_GlobalInvocationID.x;
+     const uint y = first + gl_GlobalInvocationID.y;
+-    if (x >= width) return;
++
+     line_at = y * reg_words;
+     yline = y;
++    if (gl_LocalInvocationIndex == 0u) select_objects();
++    barrier();
++    if (x >= width) return;
++#ifdef GBA_RAW_BGR555
++    if (regv(39u) != 0u) {
++        picture[y * width + x] = x < object_count ? objects[x] + 1u : 0u;
++        return;
++    }
++#endif
+     if ((regv(1u) & 1u) != 0u) {
+         if ((x & 1u) != 0u) return;
+         uint c0 = render_bgr(x);

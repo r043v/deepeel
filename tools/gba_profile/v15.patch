@@ -1,0 +1,120 @@
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -21,6 +21,7 @@
+     VkPhysicalDevice physical;
+     VkDevice device;
+     VkQueryPool timers;
++    int split;
+     uint32_t valid_bits;
+     double tick_us;
+     M0VkReadTimes read_times;
+@@ -402,22 +403,31 @@
+             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+ }
+ 
+-int m0_vk_enable_timing(M0Vk *v)
++int m0_vk_enable_timing(M0Vk *v, int split)
+ {
+     if (!v->valid_bits || v->timers) return 0;
++    v->split = !!split;
+     const VkQueryPoolCreateInfo info = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+-        .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 4 };
++        .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 4u + v->split };
+     return vkCreateQueryPool(v->device, &info, NULL, &v->timers) == VK_SUCCESS;
+ }
+ 
+ int m0_vk_finish_frame(M0Vk *v) { return wait_idle(v); }
+ 
+-int m0_vk_times_us(M0Vk *v, double *composition, double *copy)
++int m0_vk_times_us(M0Vk *v, double *composition, double *copy, double phases[2])
+ {
+-    uint64_t ticks[4];
+-    if (!v->timers || vkGetQueryPoolResults(v->device, v->timers, 0, 4, sizeof ticks, ticks,
++    uint64_t ticks[5];
++    if (!v->timers || vkGetQueryPoolResults(v->device, v->timers, 0, 4u + v->split, sizeof ticks, ticks,
+             sizeof ticks[0], VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) return 0;
+     const uint64_t mask = UINT64_MAX >> (64 - v->valid_bits);
++    if (v->split) {
++        const uint64_t before = (ticks[4] - ticks[0]) & mask;
++        const uint64_t after = (ticks[1] - ticks[4]) & mask;
++        const uint64_t total = (ticks[1] - ticks[0]) & mask;
++        if (before > total || after != total - before) return 0;
++        phases[0] = before * v->tick_us;
++        phases[1] = after * v->tick_us;
++    }
+     *composition = ((ticks[1] - ticks[0]) & mask) * v->tick_us;
+     *copy = ((ticks[3] - ticks[2]) & mask) * v->tick_us;
+     return 1;
+@@ -445,6 +455,7 @@
+     if (!begin(v)) return 0;
+     if (v->timers) {
+         vkCmdResetQueryPool(v->command, v->timers, 0, 2);
++        if (v->split) vkCmdResetQueryPool(v->command, v->timers, 4, 1);
+         vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, v->timers, 0);
+     }
+     /* the frame before may still be read by its presentation */
+@@ -462,6 +473,9 @@
+         const uint32_t stop = patch < c->patches && c->patch[patch].line < c->end ? c->patch[patch].line : c->end;
+         const Span span = { line, stop - line, v->reg_words, v->cwidth };
+         vkCmdPushConstants(v->command, v->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof span, &span);
++        /* Later patches and barriers belong to the second interval. */
++        if (v->timers && v->split && line == c->first)
++            vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, v->timers, 4);
+         vkCmdDispatch(v->command, (v->cwidth + 31u) >> 5, span.count, 1);
+         line = stop;
+     }
+--- a/targets/common/video/m0_vk.h
++++ b/targets/common/video/m0_vk.h
+@@ -40,9 +40,9 @@
+ } M0VkReadTimes;
+ 
+ M0VkReadTimes m0_vk_read_times_us(const M0Vk *v);
+-int m0_vk_enable_timing(M0Vk *v);
++int m0_vk_enable_timing(M0Vk *v, int split);
+ int m0_vk_finish_frame(M0Vk *v);
+-int m0_vk_times_us(M0Vk *v, double *composition, double *copy);
++int m0_vk_times_us(M0Vk *v, double *composition, double *copy, double phases[2]);
+ int m0_vk_composite(M0Vk *v, M0VCapture *capture);
+ 
+ /* The picture made by the CPU instead.  stride in words. */
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -4,6 +4,7 @@
+ #include "gba_raw.h"
+ #include "gba_hd.h"
+ #include <time.h>
++#include <stdlib.h>
+ #include <stdio.h>
+ #include <string.h>
+ 
+@@ -252,7 +253,9 @@
+                                   hd ? sizeof gba_hd : sizeof gba_raw, hd ? 960 : 240, 160,
+                                   GBA_CAPTURE_MEMORY, GBA_CAPTURE_REG_WORDS)
+               || !gba_capture_init(&capture);
+-    if (benchmark && !m0_vk_enable_timing(vk)) {
++    const char *option = getenv("M0_VK_SPLIT");
++    const int split = option && !strcmp(option, "1");
++    if (benchmark && !m0_vk_enable_timing(vk, split)) {
+         fprintf(stderr, "Vulkan timestamps unavailable\n");
+         failed = 1;
+     }
+@@ -260,13 +263,16 @@
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+         if (!failed && benchmark) {
+-            double gpu, copy;
+-            failed = !m0_vk_times_us(vk, &gpu, &copy);
++            double gpu, copy, phases[2];
++            failed = !m0_vk_times_us(vk, &gpu, &copy, phases);
++            if (failed) fprintf(stderr, "Invalid GPU timestamps at frame %u\n", i);
+             if (!failed && i >= 20) {
+                 M0VkReadTimes r = m0_vk_read_times_us(vk);
+-                printf("%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
++                printf("%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f",
+                        elapsed, compose_wall, read_wall, gpu, copy, r.allocation, r.recording,
+                        r.submission, r.wait, r.copy, r.conversion, r.release);
++                if (split) printf(" %.3f %.3f", phases[0], phases[1]);
++                putchar('\n');
+             }
+         }
+         gba_capture_detach();

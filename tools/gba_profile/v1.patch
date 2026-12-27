@@ -1,0 +1,222 @@
+diff --git a/targets/gba/runtime/gba_bus.c b/targets/gba/runtime/gba_bus.c
+index a66bebb..a57a55a 100644
+--- a/targets/gba/runtime/gba_bus.c
++++ b/targets/gba/runtime/gba_bus.c
+@@ -385,7 +385,7 @@ static void lcd_event(GbaBus *g, uint32_t date)
+         break;
+     case LCD_HBLANK:
+         g->dispstat |= 2;
+-        if (g->vcount < 160) gba_draw_line(g);
++        if (g->vcount < 160) gba_visible_hblank(g);
+         break;
+     case LCD_HBLANK_DMA:
+         dma_request(g, 2, date);
+diff --git a/targets/gba/runtime/gba_bus.h b/targets/gba/runtime/gba_bus.h
+index 1595d80..4e84fd3 100644
+--- a/targets/gba/runtime/gba_bus.h
++++ b/targets/gba/runtime/gba_bus.h
+@@ -143,7 +143,7 @@ void gba_halt(GbaBus *, unsigned stop);
+ uint32_t gba_io_read(GbaBus *, uint32_t, unsigned size);
+ void gba_io_write(GbaBus *, uint32_t, unsigned size, uint32_t value);
+ uint32_t gba_open_bus(GbaBus *);
+-void gba_draw_line(GbaBus *);
++void gba_visible_hblank(GbaBus *);
+ void gba_line_start(GbaBus *);
+ void gba_audio_reset(GbaBus *);
+ void gba_audio_sync(GbaBus *);
+diff --git a/targets/gba/runtime/gba_ppu.c b/targets/gba/runtime/gba_ppu.c
+index 5ce5985..9733116 100644
+--- a/targets/gba/runtime/gba_ppu.c
++++ b/targets/gba/runtime/gba_ppu.c
+@@ -280,30 +280,11 @@ static void cover(Composition *restrict c, const uint16_t *restrict layer,
+         c->from[0][x] = (uint16_t)((c->from[0][x] & hide[x]) | (bit & ~hide[x]));
+ }
+ 
+-static void advance_affine(GbaBus *g)
+-{
+-    for (unsigned bg = 0; bg < 2; ++bg) {
+-        g->affine[bg][0] += s16(REG(0x22 + 16 * bg));
+-        g->affine[bg][1] += s16(REG(0x26 + 16 * bg));
+-    }
+-}
+-
+-void gba_draw_line(GbaBus *g)
++static void gba_draw_line(GbaBus *g)
+ {
+     static const uint8_t shown[8] = {15, 7, 12, 4, 4, 4, 0, 0};
+     uint16_t *line = g->pixels[g->vcount];
+     unsigned mode = g->dispcnt & 7, enabled = (g->dispcnt >> 8) & 31;
+-    if (g->skip_pixels) {
+-        advance_affine(g);
+-        return;
+-    }
+-#ifdef GBA_VIDEO_CAPTURE
+-    if (gba_video_capture_hook) {
+-        gba_video_capture_hook(g, g->vcount);
+-        advance_affine(g);
+-        return;
+-    }
+-#endif
+     if (g->dispcnt & 128) {
+         for (unsigned x = 0; x < 240; ++x) line[x] = 0x7fff;
+         enabled = 0;
+@@ -323,7 +304,7 @@ void gba_draw_line(GbaBus *g)
+                 else held = across;
+             }
+     }
+-    advance_affine(g);
++
+     if (g->dispcnt & 128) return;
+     unsigned sprites = 0;
+     if (enabled & 16) {
+@@ -397,3 +378,19 @@ void gba_draw_line(GbaBus *g)
+             line[x + 1] ^= swap;
+         }
+ }
++
++void gba_visible_hblank(GbaBus *g)
++{
++    /* Both renderers consume the current origins before the LCD steps them. */
++    if (!g->skip_pixels) {
++#ifdef GBA_VIDEO_CAPTURE
++        if (gba_video_capture_hook) gba_video_capture_hook(g, g->vcount);
++        else
++#endif
++            gba_draw_line(g);
++    }
++    for (unsigned bg = 0; bg < 2; ++bg) {
++        g->affine[bg][0] += s16(REG(0x22 + 16 * bg));
++        g->affine[bg][1] += s16(REG(0x26 + 16 * bg));
++    }
++}
+diff --git a/targets/gba/runtime/test_gba_capture.c b/targets/gba/runtime/test_gba_capture.c
+index 802ca92..39ef474 100644
+--- a/targets/gba/runtime/test_gba_capture.c
++++ b/targets/gba/runtime/test_gba_capture.c
+@@ -133,6 +133,18 @@ int main(void)
+         bytes += capture.patch[i].size;
+     }
+     CHECK(bytes == 256u * GBA_CAPTURE_HEIGHT);
++    /* The capture sees both origins before the LCD advances them. */
++    pass();
++    m0_vc_reset(&capture);
++    gba_capture_attach(&capture);
++    g.io[0x22 / 2] = 2;
++    g.io[0x36 / 2] = 3;
++    gba_lcd_advance(&g, GBA_LINE + GBA_HBLANK);
++    gba_capture_detach();
++    CHECK(capture.end == 2);
++    CHECK(capture.regs[capture.reg_words + GBA_REG_ORIGIN] == 2);
++    CHECK(capture.regs[capture.reg_words + GBA_REG_ORIGIN + 3] == 3);
++    CHECK(g.affine[0][0] == 4 && g.affine[1][1] == 6);
+     m0_vc_close(&capture);
+     printf("gba capture: dirty marks, one patch per changed block\n");
+     return 0;
+diff --git a/targets/gba/runtime/test_gba_lcd.c b/targets/gba/runtime/test_gba_lcd.c
+index a58c200..d188667 100644
+--- a/targets/gba/runtime/test_gba_lcd.c
++++ b/targets/gba/runtime/test_gba_lcd.c
+@@ -1,5 +1,7 @@
+ #include "gba_core.h"
+ #include <stdio.h>
++#include <stddef.h>
++#include <string.h>
+ #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
+ 
+ static GbaBus g;
+@@ -113,24 +115,47 @@ int main(void)
+     CHECK(gba_line_cycle(&g) == 1012 && gba_step(&g) == A4_TRAP);
+ 
+     CHECK(gba_init(&g, bios, sizeof bios, cart, sizeof cart));
+-    /* Affine reference points advance once per visible line, even in forced
+-       blank, and the no-pixels measurement mode keeps that progression. */
+-    CHECK(put(0, 2, 0x0080)); /* forced blank */
+-    CHECK(put(0x22, 2, 5));
+-    CHECK(put(0x26, 2, 0xfffd));
+-    g.affine[0][0] = 100;
+-    g.affine[0][1] = 200;
+-    gba_draw_line(&g);
+-    CHECK(g.affine[0][0] == 105 && g.affine[0][1] == 197);
+-    g.skip_pixels = 1;
+-    put(0x08, 2, 0x0100); /* BG2 visible, but pixels are skipped */
+-    g.affine[0][0] = 100;
+-    g.affine[0][1] = 200;
+-    g.pixels[0][0] = 0x1234;
+-    gba_draw_line(&g);
+-    CHECK(g.affine[0][0] == 105 && g.affine[0][1] == 197);
+-    CHECK(g.pixels[0][0] == 0x1234);
+-    g.skip_pixels = 0;
++    /* The DMA request follows the affine step and precedes the IRQ. */
++    g.dma[0].control = 0xa000;
++    g.dispstat |= 0x10;
++    g.io[0x22 / 2] = 5;
++    gba_lcd_advance(&g, 1006);
++    CHECK(!g.affine[0][0]);
++    gba_lcd_advance(&g, 1);
++    CHECK(g.affine[0][0] == 5 && !g.dma_waiting && !g.pending);
++    gba_lcd_advance(&g, 1);
++    CHECK(g.dma_waiting == 1 && g.dma[0].at == 1010 && !g.pending);
++    gba_lcd_advance(&g, 1);
++    CHECK(g.pending == 2 && g.affine[0][0] == 5);
++
++    static GbaBus skipped;
++    for (unsigned blank = 0; blank <= 1; ++blank) {
++        CHECK(gba_init(&g, bios, sizeof bios, cart, sizeof cart));
++        CHECK(put(0, 2, 0x0403 | (blank << 7)));
++        CHECK(put(4, 2, 0x10));
++        CHECK(put(0x22, 2, 256) && put(0x26, 2, 0xffff));
++        CHECK(put(0x32, 2, 0xfffd) && put(0x36, 2, 7));
++        CHECK(put(0x2c, 4, 200));
++        g.vram[0] = 42;
++        g.pixels[0][0] = 0x1234;
++        memcpy(&skipped, &g, sizeof g);
++        skipped.skip_pixels = 1;
++        for (unsigned y = 0; y < GBA_LINES; ++y) {
++            unsigned cycles = y * GBA_LINE + GBA_HBLANK - g.now;
++            gba_lcd_advance(&g, cycles);
++            gba_lcd_advance(&skipped, cycles);
++            int n = y < 160 ? (int)y + 1 : 0; /* Reload at VBlank. */
++            CHECK(g.affine[0][0] == 256 * n && g.affine[0][1] == 200 - n);
++            CHECK(g.affine[1][0] == -3 * n && g.affine[1][1] == 7 * n);
++            CHECK(gba_step(&g) == gba_step(&skipped));
++            gba_audio_sync(&g);
++            gba_audio_sync(&skipped);
++            /* All machine state precedes the framebuffer and skip flag. */
++            CHECK(!memcmp(&g, &skipped, offsetof(GbaBus, pixels)));
++        }
++        CHECK(g.pixels[0][0] == (blank ? 0x7fff : 42));
++        CHECK(skipped.pixels[0][0] == 0x1234);
++    }
+     CHECK(gba_init(&g, bios, sizeof bios, cart, sizeof cart));
+     for (unsigned i = 0; i < 280897; ++i) gba_lcd_advance(&g, 1);
+     CHECK(!g.vcount && gba_line_cycle(&g) == 1 && !g.pending && g.dispstat == 4);
+diff --git a/targets/gba/tests/gba_video_bench.c b/targets/gba/tests/gba_video_bench.c
+index fc7b64b..2db7235 100644
+--- a/targets/gba/tests/gba_video_bench.c
++++ b/targets/gba/tests/gba_video_bench.c
+@@ -131,10 +131,10 @@ int main(int argc, char **argv)
+                 machine.io[0x12 / 2] = (uint16_t)((f * 3 + y) & 511);
+             }
+             if (!strcmp(how, "soft")) {
+-                gba_draw_line(&machine);
++                gba_visible_hblank(&machine);
+                 checksum += machine.pixels[y][0] + machine.pixels[y][120] + machine.pixels[y][239];
+             } else if (!strcmp(how, "capture")) {
+-                gba_draw_line(&machine);
++                gba_visible_hblank(&machine);
+                 checksum += capture.patches;
+             }
+         }
+diff --git a/targets/gba/tests/gba_vulkan_test.c b/targets/gba/tests/gba_vulkan_test.c
+index 7cf7029..aca5df6 100644
+--- a/targets/gba/tests/gba_vulkan_test.c
++++ b/targets/gba/tests/gba_vulkan_test.c
+@@ -126,7 +126,7 @@ static void frame(M0Vk *vk, unsigned n, unsigned mode, int full_memory, int mid)
+             if (!rnd(11)) write_oam(rnd(1024), (uint8_t)rnd(256));
+         }
+         gba_capture_line(&capture, &machine, y);
+-        gba_draw_line(&machine);
++        gba_visible_hblank(&machine);
+         for (unsigned x = 0; x < W; x++)
+             expected[y * W + x] = argb555(machine.pixels[y][x]);
+     }

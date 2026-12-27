@@ -23,12 +23,19 @@ def main():
 
         def run(state, frame, expected=0, directory=root):
             result = subprocess.run([replay, game, "-", state, root / "inputs", str(frame)],
-                                    cwd=directory, env=dict(os.environ, GP32_VERIFY_MEDIA="1"))
+                                    cwd=directory, env=dict(os.environ, GP32_VERIFY_MEDIA="1", GP32_CAPTURE_EVERY="1"))
             if result.returncode != expected:
                 raise RuntimeError(f"{state} returned {result.returncode}, expected {expected}")
 
         run("--checkpoint", 1)
+        assert (root / "frame-00000001.ppm").is_file()
         run("checkpoint.state", 2)
+        panel = struct.unpack("=76800I", (root / "pixels").read_bytes())
+        expected = bytearray(b"P6\n320 240\n255\n")
+        for y in range(240):
+            for x in range(320):
+                expected.extend(panel[x * 240 + 239 - y].to_bytes(4, "big")[1:])
+        assert (root / "frame-00000002.ppm").read_bytes() == expected
         second = root / "second"
         second.mkdir()
         run(root / "checkpoint.state", 2, directory=second)

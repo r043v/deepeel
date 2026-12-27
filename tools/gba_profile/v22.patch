@@ -1,0 +1,130 @@
+--- a/targets/common/video/m0_vcapture.h
++++ b/targets/common/video/m0_vcapture.h
+@@ -24,6 +24,7 @@
+     uint8_t *data;
+     uint32_t used, capacity;
+     uint32_t first, end;        /* the captured lines: first <= line < end; end 0: none */
++    int filter_first_region; /* opt in after invalidation, until the next reset */
+     int full;                   /* the next line carries every region whole */
+     int failed;                 /* out of memory: draw this frame some other way */
+ } M0VCapture;
+--- a/targets/common/video/m0_vcapture.c
++++ b/targets/common/video/m0_vcapture.c
+@@ -29,6 +29,7 @@
+ void m0_vc_reset(M0VCapture *c)
+ {
+     c->patches = c->used = 0;
++    c->filter_first_region = 0;
+     c->first = c->end = 0;
+     c->failed = 0;
+ }
+@@ -80,6 +81,7 @@
+     const uint32_t blocks = size >> M0_VC_BLOCK_SHIFT;
+     if (c->full) {
+         memset(dirty, 0, blocks);
++        if (c->filter_first_region && !dst) memcpy(c->shadow, src, size);
+         add_patch(c, line, dst, src, size);
+         return;
+     }
+@@ -100,6 +102,11 @@
+         for (uint32_t j = i; j < i + n; ++j)
+             if (dirty[j]) {
+                 dirty[j] = 0;
++                if (c->filter_first_region && !dst) {
++                    unsigned offset = j * M0_VC_BLOCK;
++                    m0_vc_compare(c, line, offset, src + offset, M0_VC_BLOCK);
++                    continue;
++                }
+                 add_patch(c, line, dst + (j << M0_VC_BLOCK_SHIFT), src + (j << M0_VC_BLOCK_SHIFT), M0_VC_BLOCK);
+             }
+     }
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -143,6 +143,19 @@
+     }
+ }
+ 
++static int filtering, enabled;
++static unsigned captured;
++static double capture_us;
++static void (*capture_line)(GbaBus *, unsigned);
++
++static void timed_line(GbaBus *bus, unsigned y)
++{
++    double start = now_us();
++    capture_line(bus, y);
++    capture_us += now_us() - start;
++    ++captured;
++}
++
+ static int compare(M0Vk *vk, M0VCapture *c, enum Scene scene)
+ {
+     static uint8_t rom[16];
+@@ -153,6 +166,13 @@
+     unsigned initial = g.vram[0] | (g.vram[1] << 8);
+     m0_vc_invalidate(c);
+     gba_capture_attach(c);
++    if (filtering) {
++        c->filter_first_region = enabled;
++        captured = 0;
++        capture_us = 0;
++        capture_line = gba_video_capture_hook;
++        gba_video_capture_hook = timed_line;
++    }
+     g.dispcnt = 0x403;
+     for (unsigned y = 0; y < 160; ++y) {
+         gba_lcd_advance(&g, y * GBA_LINE + GBA_HBLANK - 1 - g.now);
+@@ -177,9 +197,10 @@
+     gba_lcd_advance(&g, 160 * GBA_LINE - g.now);
+     M0VCapture *frame = gba_capture_take();
+     if (!frame || frame->failed || frame->first || frame->end != 160 ||
+-        frame->patches < (cadence ? 160 / cadence : 1)) return 1;
++        (!filtering && frame->patches < (cadence ? 160 / cadence : 1))) return 1;
++    if (filtering && captured != 160) return 1;
+     if (values) {
+-        unsigned count = cadence ? 160 / cadence : 1;
++        unsigned count = cadence && !(enabled && constant) ? 160 / cadence : 1;
+         if (frame->patches != count ||
+             frame->used != GBA_CAPTURE_MEMORY + (count - 1) * M0_VC_BLOCK) {
+             fprintf(stderr, "Unexpected capture: %u patches, %u bytes\n", frame->patches, frame->used);
+@@ -270,9 +291,13 @@
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+     int fixed = argc == 5 && !strcmp(argv[4], "fixed");
+     values = argc == 5 && (!strcmp(argv[4], "values") || !strcmp(argv[4], "values-reverse"));
++    int same = argc == 5 && (!strcmp(argv[4], "same") || !strcmp(argv[4], "same-reverse"));
++    filtering = same || (argc == 5 && (!strcmp(argv[4], "vary") || !strcmp(argv[4], "vary-reverse")));
++    values |= filtering;
+     int updates = argc == 5 && (!strcmp(argv[4], "updates") || !strcmp(argv[4], "updates-reverse"));
+     int barriers = argc == 5 && (!strcmp(argv[4], "barriers") || !strcmp(argv[4], "barriers-reverse"));
+-    int reverse = argc == 5 && (!strcmp(argv[4], "values-reverse") || !strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse") || !strcmp(argv[4], "updates-reverse"));
++    int reverse = argc == 5 && (!strcmp(argv[4], "same-reverse") ||
++                               !strcmp(argv[4], "vary-reverse") || !strcmp(argv[4], "values-reverse") || !strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse") || !strcmp(argv[4], "updates-reverse"));
+     int paired = values || updates || barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
+     int profile = (argc == 4 || fixed || paired) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+     if (argc > 3) {
+@@ -311,7 +336,8 @@
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         if (paired) {
+             fixed = (i & 1u) ^ reverse;
+-            constant = values && fixed;
++            enabled = filtering && !fixed;
++            constant = filtering ? same : values && fixed;
+             cadence = (barriers || (fixed && !values)) ? 0 : interval;
+             group_lines = (barriers || (fixed && !values)) ? (interval ? interval : 160) : 0;
+             if (barriers) m0_vk_replay_barriers(vk, !fixed);
+@@ -322,6 +348,7 @@
+         if (!failed && benchmark) {
+             unsigned dispatches = m0_vk_dispatches(vk);
+             unsigned lines = (barriers || (fixed && !values)) ? group_lines : cadence ? cadence : 160;
++            if (enabled && constant) lines = 160;
+             if (profile && dispatches != 160 / lines) {
+                 fprintf(stderr, "Frame %u: unexpected dispatch count %u\n", i, dispatches);
+                 failed = 1;
+@@ -347,6 +374,7 @@
+                 if (profile) printf(" %u", dispatches);
+                 if (paired) printf(" %d %u", fixed, cadence);
+                 if (values || updates || barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
++                if (filtering) printf(" %.3f %d %d", capture_us, constant, enabled);
+                 putchar('\n');
+             }
+         }

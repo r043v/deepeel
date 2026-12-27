@@ -7,6 +7,214 @@ Vérifier les révisions avant de choisir le jalon. La référence memscan
 
 Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation et la vidéo.
 
+<a id="contexte-permanent"></a>
+## Contexte permanent — audit GBA/GP32 du 27 décembre 2026
+
+**Lire cette section en premier après tout clear ou compaction.** Elle donne
+l'état vérifié des dépôts, les résultats acquis, les limites et la prochaine
+action vérifiable. Les sections plus bas sont conservées comme archive :
+leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas
+être relues comme des jalons ouverts. À chaque étape, remplacer la date, les
+révisions, les résultats, les écarts et la prochaine action dans cette
+section, consigner les preuves dans le journal concerné, puis s'arrêter.
+
+### Dépôts et provenance au 27 décembre 2026
+
+| Dépôt | Travail local | Référence | Écart et conséquence |
+|---|---|---|---|
+| memscan | `master` `6679269b` + arbre de travail modifié | `origin/master` `83103eea` | local 8 commits d'avance et 102 de retard, base `6b6bf015`. `origin/master` porte les validations GP32 58–59, `pinball-hle.txt` et les fixtures/outils associés ; la branche locale porte les commits Saturn et le plan GBA résumé ; les travaux GBA V28–V35 sont non commités dans l'arbre de travail. |
+| m0boy | `main` `b4c4baf2`, propre pour GBA/GP32 | `origin/main` `e217a24e` | local 0 d'avance et 202 de retard. La branche locale `gba-plan` `4c71848e`, base des archives de patches V1–V31, est aussi 108 commits derrière `origin/main`. |
+
+**Travail à ne pas perdre dans memscan** (non commité) :
+
+- GBA V28–V35, unique à cette session : `CMakeLists.txt`, `src/core/dpmachine.h`,
+  `src/deepeel.c`, `src/mach/gba_machine.c`, `src/mach/gba_video/` (nouveau),
+  `tests/CMakeLists.txt`, `tests/fixtures/gba.py`, `tests/gba_video_choice.py`
+  (nouveau), `tools/gba_profile/` (nouveau), `docs/platform/gba/PLAN.fr.md`,
+  `PLAN-GBA-VULKAN.fr.md`, `JOURNAL.fr.md`.
+- Déjà présents à l'identique dans `origin/master`, donc simples doublons dans
+  l'arbre de travail : `src/mach/ws_machine.c` (renommage
+  `ws_machine_state_hash`), `tools/gp32_profile/replay.c` et
+  `tools/gp32_profile/test_direct.py` (capture de trames). Ils disparaîtront ou
+  rejoindront la référence lors de la réconciliation, sans perte.
+- Sans rapport avec GBA/GP32, ne pas y toucher : `304 Saturn Bomberman (U).deepeel/`,
+  `bomber_t1.srm`, `docs/platform/saturn/AUDIT-YABASANSHIRO.fr.md`, `input.txt`.
+
+**m0boy `origin/main` contient déjà et le checkout local n'a pas** : le backend
+Vulkan commun et ses captures (`49c6da6e`, `4d7d94dc`, `2f9af816`, `cd267ff7`),
+la vidéo GBA amont V1–V5 et le lecteur PC (`1403e343`, `52c7588b`, `66bc4c5f`,
+`61c2a9bf` mode `--no-pixels`), l'audio GP32 fidèle par défaut (`c9a23f91`),
+la reconnaissance des boucles à cheval sur deux lignes de cache (`5becd840`)
+et le saut natif GP32 borné aux tours complets avant événement (`fdc03456`).
+Le checkout local `b4c4baf2` garde donc l'ancienne approximation audio GP32
+(`audio_fed` actif par défaut) et l'ancien saut natif, et ne peut pas être
+présenté comme validant les jalons 58–59 de la référence.
+
+**Architecture actuelle de deepeel** :
+
+- GP32 : `deepeel_gp32` prend le runtime de `../m0boy/targets/gp32/runtime` ;
+  tant que le checkout reste à `b4c4baf2`, deepeel hérite des manques ci-dessus.
+- GBA : comme `src/mach/gba_video/gba_bus.c` existe, CMake compile le runtime
+  **copié et patché** dans `src/mach/gba_video/` (base m0boy `origin/main` avec
+  V1–V5, puis V6–V32, dont les macros V30 et la file de capture V31/V32) au lieu
+  de `m0boy_machine(deepeel_gba gba ...)`. `../m0boy` fournit encore les en-têtes
+  ARMv4T/GBA, `gba_aot_code.h` et le runtime GP32. `gba_boot.c` et `gba_play.c`
+  ne sont pas compilés dans deepeel. Le test `gba_regs_parity` lit encore
+  `../m0boy/targets/gba/runtime/gba_bus.c` (ancien) et non le fichier vendorié
+  réellement compilé : il devra être pointé sur `src/mach/gba_video/gba_bus.c`
+  ou exécuté après retour des patchs dans m0boy.
+- Vidéo GBA : `--video soft|vulkan|compare` (`DEEPEEL_GBA_VIDEO` en secours),
+  `BUILD_GBA_VULKAN=ON` dans le `build/` courant (Vulkan et `glslangValidator`
+  trouvés). `video_machine`, `gba_capture_attach_bus` et la capture active sont
+  des singletons ; `gba_clone` crée une instance sans `video_setup`. Le mode GPU
+  n'est donc validé qu'à `--jobs 1` : les clones multi-travailleurs restent en
+  logiciel et ne doivent pas être annoncés comme couverts par Vulkan.
+
+### État vérifié le 27 décembre 2026
+
+**GBA** :
+
+- Exploration : machine `DpMachine`, pages de 1 Kio, provenance du code copié
+  en RAM vers la cartouche, BIOS HLE ou réel, multiboot, TAS VBM/BK2,
+  `--ram-profile`, instantanés autonomes, fourches d'IRQ et pavé.
+- Natif temporaire : `gba_native.cpp` / `gba_native_emit.cpp` compilent ALU,
+  branches ARM/Thumb et blocs à la volée ; `gba_native_check` compare au cœur
+  sur programmes aléatoires ; `M1`, `M2`, `A1`–`A4` sont dans le journal. Ce
+  n'est pas encore le portage natif : les compteurs et le coût par pas restent.
+- Vidéo V1–V35 : démontrée dans l'arbre de travail, sources dans
+  `src/mach/gba_video/` et patches dans `tools/gba_profile/`. `soft` est le
+  défaut ; `vulkan`/`compare` sont explicites ; V23 reste expérimental et non
+  activé en lecture ; le cache de tuiles V30 est rejeté (+27,13 %), les listes
+  actives (−0,048 %) et SIMD SSE2 (−0,951 %) restent sous macro. V35 garde SDL
+  par défaut : la composition GPU et l'attente de présentation dominent sur
+  les trames lentes.
+- Limites GBA : capture GPU mono-machine (`--jobs 1`), fixture synthétique
+  `fix_gba_video.gba` en mode 3/HBlank/DMA/pavé (les modes 0 à 5 et effets
+  sont couverts par les tests m0boy amont), `gba_regs_parity` décalé du
+  runtime vendorié, runtime GBA dédoublonné entre `src/mach/gba_video/` et
+  `m0boy` (à replier dans m0boy lors de la réconciliation), mesures V5/V28 sur
+  cartouches réelles faites sur l'archive `4c71848e` et non rejouées ici.
+
+**GP32** :
+
+- Exploration : ARM920T + S3C2400X01, 170 entrées du registre (test
+  `core_gp32` : 170/170), 32 sources d'IRQ, image de SDRAM après sonde, HLE ou
+  BIOS réel, carte SmartMedia, instantanés `shots` PNG, références statiques,
+  sessions aléatoires/attract. Pas de film TAS pour cette console.
+- Portage natif : le modèle fidèle reste la référence. `M0_ARM_PORT_CLOCK`
+  regroupe les décomptes de cycles mais ne supprime pas encore le comptage :
+  l'étape 3 du [portage](../../RECOMPILATION-PORTAGE.fr.md) est ouverte.
+  La référence `origin/master` / `m0boy origin/main` documente j58 terminé
+  (attentes ARM stables invariantes, tours complets, phase préservée, arrêt
+  avant événement, boucle à cheval sur deux lignes de cache) et j59 terminé
+  (parcours HLE direct Pinball Dreams 1800–2200, 400 VBlank, 173 719 couples
+  stéréo, EEPROM et SDRAM concordants, audio DMA relu à son échéance). Le
+  checkout local ne contient pas les corrections m0boy correspondantes :
+  synchroniser puis revalider avant de cocher quoi que ce soit localement.
+- Limites GP32 connues : horloges approximatives, USB/MMC/UART/SPI sans pair
+  complet, lancement direct avec BIOS réel bloqué sur certains titres,
+  écriture carte au démarrage (Her Knights en lecture seule), services HLE
+  inconnus listés en fin de rapport. Le seul jeu GP32 extrait dans `roms/gp32/`
+  est `Pinball_Dreams.fxe` (`gdlTest.fxe` est une application de test ; Her
+  Knights n'est qu'en archive) : il manque un second parcours jouable direct
+  pour l'étape 6.
+
+**Commandes et résultats du 27 décembre 2026** (depuis memscan, `build/` existant,
+`M0BOY_DIR=/home/m/dev/memscan/../m0boy`, `BUILD_GBA_VULKAN=ON`) :
+
+```sh
+ctest --test-dir build -R '^(arm_isa|core_gp32|core_gba|gba_video_choice|gp32_regs_parity|gba_regs_parity|arm_poll|gba_native_check|gba_live_native)$' --output-on-failure
+ctest --test-dir build -R '^core_outputs$' --output-on-failure
+python3 -B tests/gba_regs_parity.py build/deepeel ../m0boy
+python3 -B tests/gp32_regs_parity.py build/deepeel ../m0boy
+cmake -S tools/gp32_profile -B /tmp/gp32-audit -DCMAKE_BUILD_TYPE=Release -DM0_GP32_LTO=OFF
+cmake --build /tmp/gp32-audit --target replay emit -j6
+ctest --test-dir /tmp/gp32-audit --output-on-failure
+```
+
+Résultats : 9 tests GBA/GP32/ARM sur 9 passés (`arm_isa`, `core_gp32`,
+`core_gba`, `gba_video_choice`, `gp32_regs_parity`, `gba_regs_parity`,
+`arm_poll`, `gba_native_check`, `gba_live_native`), `core_outputs` passé,
+parité registres GBA `40 offsets, 0 missing`, parité GP32 `12 bases, 0 missing`,
+`gp32_direct` et `gp32_waits` 2 sur 2. Ces deux derniers tests locaux utilisent
+encore l'ancien `test_waits.py`/`wait_exits.c` et `m0boy b4c4baf2` ; les
+fixtures d'`origin/master` (cache line, arrondi de tour, `--no-pixels`) n'ont
+pas tourné ici. `test_gba_waits.py` n'est pas enregistré dans le build local
+tant que `M0RECOMP` n'est pas configuré.
+
+**Errata documentaires** : les sections historiques de ce plan gardent des
+cases `[ ]` pour j53–j56 et la phrase « les films TAS essayés se
+désynchronisent » alors que le journal GBA du 24 décembre documente Minish Cap
+6214M rejoué en entier et que la référence GP32 marque j56–j59. Le journal GBA
+garde aussi la mention historique « multiboot pas encore accepté » (section
+0.612.0) contredite par la section 0.614.0. `HISTORIQUE.fr.md` n'a pas encore
+reçu M1/V1–V35 ni GP32 j57–j59. Ne pas s'appuyer sur ces lignes anciennes.
+
+### Prochaine action vérifiable
+
+**Étape A — réconcilier les dépôts sans rien perdre (à faire en premier, une
+seule session).**
+
+1. Sur memscan, relever `git status`, mettre de côté les fichiers Saturn sans
+   rapport, puis commiter les travaux GBA V28–V35 par chemins explicites avec
+   signature (y compris `src/mach/gba_video/`, `tools/gba_profile/`,
+   `tests/gba_video_choice.py` et les docs GBA). Ne pas commiter les sorties
+   locales ni les ROMs.
+2. `git fetch`, rebaser `master` sur `origin/master` (ou fusionner sans perte) :
+   récupérer les commits GP32 58–59 et les fixtures d'`origin/master`, garder
+   les commits Saturn locaux et les docs GBA, résoudre les doublons déjà
+   identiques (`ws_machine.c`, `tools/gp32_profile/replay.c`,
+   `test_direct.py`).
+3. Dans m0boy, mettre `main` à jour sur `origin/main` (`e217a24e` ou plus
+   récent) sans toucher aux ROMs hors dépôt ; vérifier que les fichiers
+   GBA/GP32 y sont propres.
+4. Rebaser les patches GBA V1–V32 sur `origin/main` (qui contient déjà V1–V5
+   amont) et replier le runtime GBA dans m0boy plutôt que de le garder
+   dupliqué dans `src/mach/gba_video/` ; sinon resynchroniser la copie
+   vendoriée et pointer `gba_regs_parity` sur le fichier réellement compilé.
+5. Reconstruire et rejouer les contrôles ci-dessus avec les révisions
+   synchronisées, puis les fixtures `origin/master` de `tools/gp32_profile`
+   (`test_waits.py` à cache line/arrondi, `test_direct.py` capture PPM) et
+   `test_gba_waits.py` avec un `m0recomp` reconstruit. Consigner révisions,
+   commandes, résultats et écarts dans les journaux et mettre à jour cette
+   section avant de s'arrêter.
+
+**Étape B — étape 3 du portage ARM (prochain jalon de code).** Retirer le
+comptage des cycles sur les chemins prouvés, pour GP32 et GBA, sans casser le
+modèle fidèle (`M0_ARM_PORT_CLOCK` reste le témoin de regroupement). Prouver
+les lectures temporelles, IRQ, DMA, observateurs et réécritures de code ;
+valider sur j58 (601–606), j59 (1800–2200) et la fixture GBA `test_gba_waits`
+avec images, son, sauvegardes, dates/IRQ et zéro repli ; publier les mesures
+avant/après et les limites restantes.
+
+**Étapes suivantes, dans l'ordre du plan de portage** : lectures temporelles
+et doubles lectures natives (les sites `paired` ne sont pas encore sautés en
+natif GP32 ; la synchronisation VBlank/HBlank par défaut reste à faire) ;
+étape 4 (propagation des adresses constantes, périphériques et DMA directs) ;
+étape 5 (fonctions C, registres locaux, appels directs et aiguilleur résiduel) ;
+étape 6 (portage complet validé sur deux parcours GP32/GBA et d'autres jeux).
+Le chantier vidéo GBA V1–V35 est clos pour le périmètre actuel ; restent en
+backlog non bloquant le filtre V23 expérimental, le mode HD affine, la capture
+GPU multi-travailleurs et les mesures de coût ARM restantes.
+
+### Rituel de mise à jour
+
+1. Au début : lire ce contexte, comparer les révisions locales aux références
+   distantes, vérifier l'absence de travail non commité à préserver, puis lancer
+   les contrôles ciblés.
+2. Traiter une seule étape par session ; ne pas élargir le périmètre pendant
+   une compaction.
+3. En fin d'étape : consigner date, révisions exactes, commandes, entrées,
+   résultats, premier écart et limites dans le journal concerné (`JOURNAL.fr.md`
+   pour GBA/GP32 ou `ARMv4T.fr.md` pour le cœur et le portage), cocher seulement
+   les jalons démontrés avec lien vers la preuve, puis réécrire cette section
+   (état, prochaine action vérifiable).
+4. Commiter par chemins explicites avec signature (`Co-Authored-By: ...`),
+   synchroniser `memscan/master` et `m0boy/main` avec `git pull --rebase` avant
+   de pousser, puis s'arrêter pour permettre le clear.
+
+---
+
 **GP32 — démarrage direct obligatoire.** Charger le jeu en HLE, sans yAnl,
 sans navigation dans un lanceur et sans état hérité d’un firmware.
 Les anciens parcours et leurs chiffres sont archivés. Suivre le

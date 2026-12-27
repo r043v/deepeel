@@ -121,6 +121,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_bios.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_branch.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_multiboot.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_video.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_native.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
@@ -834,6 +835,8 @@ add_test(NAME core_gp32 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR
 set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 add_test(NAME core_gba COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_gba.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(core_gba PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+add_test(NAME gba_video_choice COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_video_choice.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(gba_video_choice PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180 SKIP_RETURN_CODE 77)
 
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)

@@ -1,0 +1,45 @@
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -246,9 +246,10 @@
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+     int fixed = argc == 5 && !strcmp(argv[4], "fixed");
++    int updates = argc == 5 && (!strcmp(argv[4], "updates") || !strcmp(argv[4], "updates-reverse"));
+     int barriers = argc == 5 && (!strcmp(argv[4], "barriers") || !strcmp(argv[4], "barriers-reverse"));
+-    int reverse = argc == 5 && (!strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse"));
+-    int paired = barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
++    int reverse = argc == 5 && (!strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse") || !strcmp(argv[4], "updates-reverse"));
++    int paired = updates || barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
+     int profile = (argc == 4 || fixed || paired) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+     if (argc > 3) {
+         if (!profile || (strcmp(argv[3], "1") && strcmp(argv[3], "8") && strcmp(argv[3], "0"))) return 2;
+@@ -289,6 +290,7 @@
+             cadence = (barriers || fixed) ? 0 : interval;
+             group_lines = (barriers || fixed) ? (interval ? interval : 160) : 0;
+             if (barriers) m0_vk_replay_barriers(vk, !fixed);
++            if (updates) m0_vk_replay_barriers(vk, fixed);
+             m0_vk_limit_dispatch_lines(vk, group_lines);
+         }
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+@@ -300,8 +302,10 @@
+                 failed = 1;
+                 break;
+             }
+-            if (barriers && (m0_vk_patch_copies(vk) != 1 ||
+-                             m0_vk_patch_barriers(vk) != (fixed ? 2 : 2 * dispatches))) {
++            unsigned copies = updates && !fixed ? dispatches : 1;
++            unsigned barriers_expected = barriers && fixed ? 2 : 2 * dispatches;
++            if ((updates || barriers) && (m0_vk_patch_copies(vk) != copies ||
++                             m0_vk_patch_barriers(vk) != barriers_expected)) {
+                 fprintf(stderr, "Frame %u: unexpected patch copies or barriers\n", i);
+                 failed = 1;
+                 break;
+@@ -317,7 +321,7 @@
+                 if (split) printf(" %.3f %.3f", phases[0], phases[1]);
+                 if (profile) printf(" %u", dispatches);
+                 if (paired) printf(" %d %u", fixed, cadence);
+-                if (barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
++                if (updates || barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
+                 putchar('\n');
+             }
+         }

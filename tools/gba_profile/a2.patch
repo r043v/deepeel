@@ -1,0 +1,23 @@
+--- a/targets/gba/runtime/gba_aot_code.h
++++ b/targets/gba/runtime/gba_aot_code.h
+@@ -53,7 +53,19 @@
+             unsigned elapsed = g->now - g->prefetch_at;
+             if (elapsed >= (8 - queued) * duty) return 0;
+             unsigned needed = count * (size / 2);
+-            if (needed <= queued || (needed - queued) * duty < elapsed + count) return 0;
++            if (needed <= queued || (needed - queued) * duty < elapsed + count) {
++                /* Demand grows at least as fast as supply. If the last
++                   fetch hits, all hit. Account for arrivals only through
++                   the start of that fetch, just like gba_prefetch. */
++                end = g->now + count;
++                if ((int32_t)(end - g->next) >= 0) return 0;
++                unsigned arrivals = (elapsed + count - 1) / duty;
++                g->prefetch_count = queued + arrivals - needed;
++                g->prefetch_at += arrivals * duty;
++                g->prefetch_head = addr + count * size;
++                g->now = end;
++                return 1;
++            }
+             end = g->prefetch_at + (needed - queued) * duty;
+         }
+     }

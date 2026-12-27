@@ -661,6 +661,7 @@ typedef struct DpGbaOptions {
     const char *rom_path;
     const char *bios_path;        // NULL: the services of the BIOS run in C
     const char *state_dir;        // holds the page store; NULL: memory
+    const char *video;            // "soft" (default), "vulkan" or "compare"; NULL: env DEEPEEL_GBA_VIDEO
     unsigned irq_cap;             // interrupt forks per source (0: no cap)
 } DpGbaOptions;
 DpMachine *dp_machine_gba(const DpGbaOptions *o);                   // NULL: the reason was printed

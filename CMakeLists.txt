@@ -680,9 +680,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                   common/runtime/armv4t_state.h common/runtime/armv4t_exec.h common/runtime/armv4t_bus.h
                   gba/runtime/gba_bus.h gba/runtime/gba_core.h gba/runtime/gba_aot_code.h)
     list(APPEND DP_GBA_NATIVE_HEADERS "${DP_GBA_NATIVE_DIR}/include/${header}")
+    if(header MATCHES "^gba/runtime/(gba_bus|gba_core)\\.h$")
+      get_filename_component(header_name "${header}" NAME)
+      set(header_source "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_video/${header_name}")
+    else()
+      set(header_source "${M0BOY_DIR}/targets/${header}")
+    endif()
     add_custom_command(OUTPUT "${DP_GBA_NATIVE_DIR}/include/${header}"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${M0BOY_DIR}/targets/${header}" "${DP_GBA_NATIVE_DIR}/include/${header}"
-      DEPENDS "${M0BOY_DIR}/targets/${header}" VERBATIM)
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${header_source}" "${DP_GBA_NATIVE_DIR}/include/${header}"
+      DEPENDS "${header_source}" VERBATIM)
   endforeach()
   add_custom_command(OUTPUT "${DP_GBA_NATIVE_DIR}/include/gba/runtime/gba_native_code.h"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_native_code.h"
@@ -698,7 +704,57 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_dependencies(deepeel_gba deepeel_gba_native_headers)
 endif()
 target_include_directories(deepeel_gba PUBLIC src)
-m0boy_machine(deepeel_gba gba TRACE PUBLIC_HEADERS)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_video/gba_bus.c")
+  target_sources(deepeel_gba PRIVATE
+    src/mach/gba_video/gba_bus.c
+    src/mach/gba_video/gba_ppu.c
+    src/mach/gba_video/gba_audio.c
+    src/mach/gba_video/gba_save.c
+    src/mach/gba_video/gba_bios.c
+    src/mach/gba_video/gba_run.c
+    src/mach/gba_video/gba_code.c)
+  target_include_directories(deepeel_gba PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_video"
+    "${M0BOY_TARGETS_DIR}/gba/runtime" "${M0BOY_TARGETS_DIR}/common/runtime")
+  target_compile_definitions(deepeel_gba PUBLIC GBA_TRACE GBA_VIDEO_CAPTURE=1)
+else()
+  m0boy_machine(deepeel_gba gba TRACE PUBLIC_HEADERS)
+endif()
+option(BUILD_GBA_VULKAN "Build the GBA Vulkan compositor in deepeel" ON)
+if(BUILD_GBA_VULKAN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_video/gba_capture.c")
+  find_package(Vulkan QUIET)
+  find_program(M0_GBA_GLSLANG NAMES glslangValidator)
+  if(Vulkan_FOUND AND M0_GBA_GLSLANG)
+    set(DP_GBA_VK_INC "${CMAKE_CURRENT_BINARY_DIR}/gba-vk")
+    file(MAKE_DIRECTORY "${DP_GBA_VK_INC}")
+    set(DP_GBA_VK_HEADERS)
+    foreach(pair "shaders/m0_present.vert;m0_present_vert_spirv" "shaders/m0_present.frag;m0_present_frag_spirv" "gba_ppu.comp;gba_ppu_spirv")
+      list(GET pair 0 shader_name)
+      list(GET pair 1 var_name)
+      set(shader_path "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_video/${shader_name}")
+      set(header_path "${DP_GBA_VK_INC}/${var_name}.h")
+      add_custom_command(OUTPUT "${header_path}"
+        COMMAND "${M0_GBA_GLSLANG}" -V --target-env vulkan1.0 --vn "${var_name}" -o "${header_path}" "${shader_path}"
+        DEPENDS "${shader_path}" VERBATIM)
+      list(APPEND DP_GBA_VK_HEADERS "${header_path}")
+    endforeach()
+    target_sources(deepeel_gba PRIVATE
+      src/mach/gba_video/gba_capture.c
+      src/mach/gba_video/m0_vcapture.c
+      src/mach/gba_video/m0_vk.c
+      src/mach/gba_video/m0_vk_swapchain.c
+      ${DP_GBA_VK_HEADERS})
+    target_include_directories(deepeel_gba PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/mach/gba_video" "${DP_GBA_VK_INC}")
+    target_compile_definitions(deepeel_gba PRIVATE DP_HAS_GBA_VULKAN=1)
+    target_link_libraries(deepeel_gba PRIVATE Vulkan::Vulkan)
+    message(STATUS "GBA Vulkan compositor: enabled in deepeel")
+  else()
+    message(STATUS "GBA Vulkan compositor: Vulkan or glslangValidator not found")
+  endif()
+else()
+  message(STATUS "GBA Vulkan compositor: disabled")
+endif()
 target_link_libraries(deepeel_gba PUBLIC deepeel_gp32 m)
 if(DP_HAS_LTO AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set_target_properties(deepeel_gba PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)

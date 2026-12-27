@@ -1,0 +1,94 @@
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -26,6 +26,7 @@
+     double tick_us;
+     M0VkReadTimes read_times;
+     unsigned dispatches;
++    unsigned max_lines;
+     uint32_t reported_type;
+     VkQueue queue;
+     uint32_t family;
+@@ -404,6 +405,8 @@
+             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+ }
+ 
++void m0_vk_limit_dispatch_lines(M0Vk *v, unsigned lines) { v->max_lines = lines; }
++
+ int m0_vk_enable_timing(M0Vk *v, int split)
+ {
+     if (!v->valid_bits || v->timers) return 0;
+@@ -472,7 +475,9 @@
+         while (next < c->patches && c->patch[next].line <= line) ++next;
+         if (next != patch) record_patches(v, c, patch, next);
+         patch = next;
+-        const uint32_t stop = patch < c->patches && c->patch[patch].line < c->end ? c->patch[patch].line : c->end;
++        uint32_t stop = patch < c->patches && c->patch[patch].line < c->end ? c->patch[patch].line : c->end;
++        /* Subdivide a stable span without replaying transfers or barriers. */
++        if (v->max_lines && stop - line > v->max_lines) stop = line + v->max_lines;
+         const Span span = { line, stop - line, v->reg_words, v->cwidth };
+         vkCmdPushConstants(v->command, v->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof span, &span);
+         /* Later patches and barriers belong to the second interval. */
+--- a/targets/common/video/m0_vk.h
++++ b/targets/common/video/m0_vk.h
+@@ -41,6 +41,7 @@
+ 
+ unsigned m0_vk_dispatches(const M0Vk *v);
+ M0VkReadTimes m0_vk_read_times_us(const M0Vk *v);
++void m0_vk_limit_dispatch_lines(M0Vk *v, unsigned lines);
+ int m0_vk_enable_timing(M0Vk *v, int split);
+ int m0_vk_finish_frame(M0Vk *v);
+ int m0_vk_times_us(M0Vk *v, double *composition, double *copy, double phases[2]);
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -13,6 +13,7 @@
+ static uint16_t reference[320][480];
+ static int hd, benchmark;
+ static unsigned cadence = 1;
++static unsigned group_lines;
+ static double compose_wall, read_wall;
+ static double elapsed;
+ 
+@@ -175,6 +176,10 @@
+     M0VCapture *frame = gba_capture_take();
+     if (!frame || frame->failed || frame->first || frame->end != 160 ||
+         frame->patches < (cadence ? 160 / cadence : 1)) return 1;
++    if (group_lines && (frame->patches != 1 || frame->patch[0].line != 0)) {
++        fprintf(stderr, "Expected only the initial video memory snapshot\n");
++        return 1;
++    }
+     /* Composite resets the counters. Retain the spans for diagnostics
+      * until the next capture. */
+     unsigned spans = frame->patches;
+@@ -240,10 +245,15 @@
+ int main(int argc, char **argv)
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+-    int profile = argc == 4 && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
++    int fixed = argc == 5 && !strcmp(argv[4], "fixed");
++    int profile = (argc == 4 || fixed) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+     if (argc > 3) {
+         if (!profile || (strcmp(argv[3], "1") && strcmp(argv[3], "8") && strcmp(argv[3], "0"))) return 2;
+         cadence = argv[3][0] - '0';
++        if (fixed) {
++            group_lines = cadence ? cadence : 160;
++            cadence = 0;
++        }
+     }
+     benchmark = profile || (argc == 3 && !strcmp(argv[2], "bench"));
+     M0VkConfig config = {0};
+@@ -266,12 +276,14 @@
+         fprintf(stderr, "Vulkan timestamps unavailable\n");
+         failed = 1;
+     }
++    if (fixed) m0_vk_limit_dispatch_lines(vk, group_lines);
+     unsigned runs = benchmark ? 120 : hd ? 1 : SCENES;
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+         if (!failed && benchmark) {
+             unsigned dispatches = m0_vk_dispatches(vk);
+-            if (profile && dispatches != (cadence ? 160 / cadence : 1)) {
++            unsigned lines = fixed ? group_lines : cadence ? cadence : 160;
++            if (profile && dispatches != 160 / lines) {
+                 fprintf(stderr, "Frame %u: unexpected dispatch count %u\n", i, dispatches);
+                 failed = 1;
+                 break;

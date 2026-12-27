@@ -133,7 +133,7 @@ static uint8_t ws_port_dest(DpMachine *m, uint32_t port) {
     return DP_DEST_NONE;
 }
 
-static uint64_t ws_state_hash(DpMachine *m) { return dp_ws_state_hash(ws_of(m)); }
+static uint64_t ws_machine_state_hash(DpMachine *m) { return dp_ws_state_hash(ws_of(m)); }
 static uint64_t ws_ctx_reg_hash(DpMachine *m) { return dp_ws_ctx_hash(ws_of(m)); }
 static uint64_t ws_wrap_frame(DpMachine *m) { return dp_ws_frame(ws_of(m)); }
 
@@ -304,7 +304,7 @@ DpMachine *dp_machine_ws(void) {
     m->cut_sp = ws_cut_sp;
     m->data_dest = ws_data_dest;
     m->port_dest = ws_port_dest;
-    m->state_hash = ws_state_hash;
+    m->state_hash = ws_machine_state_hash;
     m->ctx_reg_hash = ws_ctx_reg_hash;
     m->frame = ws_wrap_frame;
     m->set_input = ws_set_input;

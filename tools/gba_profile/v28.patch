@@ -1,0 +1,30 @@
+--- a/targets/gba/runtime/gba_play.c
++++ b/targets/gba/runtime/gba_play.c
+@@ -2,6 +2,7 @@
+ #include "gba_play.h"
+ #include "pc_frontend.h"
+ #include <stddef.h>
++#include <string.h>
+ #ifdef M0BOY_PC_VULKAN
+ #include "m0_vk.h"
+ #include "gba_capture.h"
+@@ -91,6 +92,9 @@
+     pc.nominal_hz = hz;
+     pc.takes_commands = 1;
+ #ifdef M0BOY_PC_VULKAN
++    const char *filter_option = getenv("M0_GBA_FILTER");
++    const int filter_mode = filter_option && *filter_option && strcmp(filter_option, "0") &&
++                            strcmp(filter_option, "off") ? M0_VC_SHADOW : 0;
+     gpu_last = 0;
+     gpu_rearm = 0;
+     gpu_on = 0;
+@@ -120,6 +124,9 @@
+         unsigned keys = pressed(pc_frontend_buttons(&pc));
+         if (frame < movie_size / 2) /* the keyboard takes over at the end */
+             keys = (movie[2 * frame] | movie[2 * frame + 1] << 8) & 1023;
++#ifdef M0BOY_PC_VULKAN
++        if (gpu_on) gba_capture.filter_first_region = filter_mode;
++#endif
+         gba_keys(g, keys);
+         gba_run_frame(g);
+         Uint32 queued = device ? SDL_GetQueuedAudioSize(device) / sizeof *g->audio.out : 0;

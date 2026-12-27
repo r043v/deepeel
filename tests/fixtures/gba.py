@@ -60,7 +60,45 @@ def gba_program(base, moved):
     ]
     return struct.pack("<%dI" % len(words), *words).ljust(0x400, b"\0")
 
+def build_gba_video(out):
+    # Mode 3 frame copied by DMA3, HBlank IRQ rewriting VRAM[0] and palette[1] every line,
+    # and a pad-dependent loop for forks and resumptions. All instructions are ARM.
+    base = 0x08000000
+    data_off, palette_off, handler_off, lit_off = 0x400, 0x13000, 0x180, 0x1a0
+    words = [0] * (data_off // 4)
+    ldr_pc = lambda rd, at, lit: 0xe59f0000 | rd << 12 | (lit - at - 8)
+    branch = lambda cond, at, to: cond | ((to - at - 8) >> 2 & 0xffffff)
+    def ldr(rd, at, index):
+        words[at // 4] = ldr_pc(rd, at, lit_off + 4 * index)
+    lit = [0x04000000, 0x0403, base + data_off, 0x06000000, 38400, 0x8000,
+           base + palette_off, 0x05000000, 256, base + handler_off, 0x03007ffc,
+           0x04000200, 0xffff, 0x04000130, 0x04000006, 8]
+    def put(at, word): words[at // 4] = word
+    ldr(4, 0xc0, 0); put(0xc4, ldr_pc(0, 0xc4, lit_off + 4)); put(0xc8, 0xe5840000)
+    ldr(0, 0xcc, 15); put(0xd0, 0xe1c400b4)
+    ldr(0, 0xd4, 2); ldr(1, 0xd8, 3); put(0xdc, 0xe58400d4); put(0xe0, 0xe58410d8)
+    ldr(2, 0xe4, 4); put(0xe8, 0xe1c42dbc); ldr(3, 0xec, 5); put(0xf0, 0xe1c43dbe)
+    ldr(0, 0xf4, 6); ldr(1, 0xf8, 7); put(0xfc, 0xe58400d4); put(0x100, 0xe58410d8)
+    ldr(2, 0x104, 8); put(0x108, 0xe1c42dbc); put(0x10c, 0xe1c43dbe)
+    ldr(0, 0x110, 9); ldr(1, 0x114, 10); put(0x118, 0xe5810000)
+    ldr(0, 0x11c, 11); ldr(1, 0x120, 12); put(0x124, 0xe1c010b0); put(0x128, 0xe1c010b2)
+    put(0x12c, 0xe3a01001); put(0x130, 0xe1c010b8)
+    ldr(0, 0x134, 13); put(0x138, 0xe1d010b0); put(0x13c, 0xe3110001); put(0x140, branch(0x0a000000, 0x140, 0x14c))
+    put(0x144, 0xe2822001); put(0x148, branch(0xea000000, 0x148, 0x150)); put(0x14c, 0xe2822002)
+    ldr(0, 0x150, 14); put(0x154, 0xe1d030b0); ldr(1, 0x158, 3); put(0x15c, 0xe1c130b2)
+    put(0x160, branch(0xea000000, 0x160, 0x134))
+    ldr(0, 0x180, 0); put(0x184, 0xe1d010b6); ldr(2, 0x188, 3); put(0x18c, 0xe1c210b0)
+    ldr(2, 0x190, 7); put(0x194, 0xe2813020); put(0x198, 0xe1c230b2); put(0x19c, 0xe25ef004)
+    for i, value in enumerate(lit): put(lit_off + 4 * i, value)
+    pixels = [((x * 31 // 239) | ((y * 31 // 159) << 5) | (((x * y) & 31) << 10)) for y in range(160) for x in range(240)]
+    palette = [(i * 73 + i // 7) & 0x7fff for i in range(256)]
+    with open(os.path.join(out, "fix_gba_video.gba"), "wb") as f:
+        f.write(struct.pack("<%dI" % len(words), *words))
+        f.write(struct.pack("<38400H", *pixels))
+        f.write(struct.pack("<256H", *palette))
+
 def build_gba(out):
+    build_gba_video(out)
     # fix_gba_branch: the cartridge; fix_gba_multiboot: the same program linked for the external RAM, behind the entry
     # branch and the two bytes the link cable transfer fills in.
     for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot", 0x02000000, 0x20)):

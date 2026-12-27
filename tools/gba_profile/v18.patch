@@ -1,0 +1,47 @@
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -246,7 +246,9 @@
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+     int fixed = argc == 5 && !strcmp(argv[4], "fixed");
+-    int profile = (argc == 4 || fixed) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
++    int reverse = argc == 5 && !strcmp(argv[4], "reverse");
++    int paired = reverse || (argc == 5 && !strcmp(argv[4], "pair"));
++    int profile = (argc == 4 || fixed || paired) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+     if (argc > 3) {
+         if (!profile || (strcmp(argv[3], "1") && strcmp(argv[3], "8") && strcmp(argv[3], "0"))) return 2;
+         cadence = argv[3][0] - '0';
+@@ -277,8 +279,16 @@
+         failed = 1;
+     }
+     if (fixed) m0_vk_limit_dispatch_lines(vk, group_lines);
+-    unsigned runs = benchmark ? 120 : hd ? 1 : SCENES;
++    const unsigned interval = cadence;
++    const unsigned warmup = paired ? 40 : 20;
++    unsigned runs = paired ? 240 : benchmark ? 120 : hd ? 1 : SCENES;
+     for (unsigned i = 0; !failed && i < runs; ++i) {
++        if (paired) {
++            fixed = (i & 1u) ^ reverse;
++            cadence = fixed ? 0 : interval;
++            group_lines = fixed ? (interval ? interval : 160) : 0;
++            m0_vk_limit_dispatch_lines(vk, group_lines);
++        }
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+         if (!failed && benchmark) {
+             unsigned dispatches = m0_vk_dispatches(vk);
+@@ -291,13 +301,14 @@
+             double gpu, copy, phases[2];
+             failed = !m0_vk_times_us(vk, &gpu, &copy, phases);
+             if (failed) fprintf(stderr, "Invalid GPU timestamps at frame %u\n", i);
+-            if (!failed && i >= 20) {
++            if (!failed && i >= warmup) {
+                 M0VkReadTimes r = m0_vk_read_times_us(vk);
+                 printf("%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f",
+                        elapsed, compose_wall, read_wall, gpu, copy, r.allocation, r.recording,
+                        r.submission, r.wait, r.copy, r.conversion, r.release);
+                 if (split) printf(" %.3f %.3f", phases[0], phases[1]);
+                 if (profile) printf(" %u", dispatches);
++                if (paired) printf(" %d %u", fixed, cadence);
+                 putchar('\n');
+             }
+         }

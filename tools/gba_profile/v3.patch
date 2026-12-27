@@ -1,0 +1,119 @@
+diff --git a/targets/gba/runtime/CMakeLists.txt b/targets/gba/runtime/CMakeLists.txt
+index c864c5c..7995ccc 100644
+--- a/targets/gba/runtime/CMakeLists.txt
++++ b/targets/gba/runtime/CMakeLists.txt
+@@ -18,3 +18,20 @@ if(BUILD_TESTS)
+     target_compile_definitions(test_gba_capture PRIVATE GBA_VIDEO_CAPTURE=1)
+     add_test(NAME gba_capture COMMAND test_gba_capture)
+ endif()
++
++if(BUILD_TESTS AND TARGET m0boy_vk)
++    set(raw_shader "${CMAKE_CURRENT_BINARY_DIR}/gba_raw.h")
++    set(ppu_shader "${CMAKE_CURRENT_SOURCE_DIR}/../video/gba_ppu.comp")
++    add_custom_command(OUTPUT "${raw_shader}"
++        COMMAND "${M0_GLSLANG}" -V -DGBA_RAW_BGR555=1 --vn gba_raw
++            -o "${raw_shader}" "${ppu_shader}"
++        DEPENDS "${ppu_shader}" VERBATIM)
++    add_executable(test_gba_mode3 test_gba_mode3.c "${raw_shader}" gba_bus.c gba_ppu.c
++        gba_audio.c gba_save.c gba_bios.c gba_run.c gba_code.c ../video/gba_capture.c)
++    target_include_directories(test_gba_mode3 PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
++        ${CMAKE_CURRENT_SOURCE_DIR} ../video ../../common/runtime)
++    target_compile_definitions(test_gba_mode3 PRIVATE GBA_VIDEO_CAPTURE=1)
++    target_link_libraries(test_gba_mode3 PRIVATE m0boy_vk)
++    add_test(NAME gba_mode3 COMMAND test_gba_mode3)
++    set_tests_properties(gba_mode3 PROPERTIES SKIP_RETURN_CODE 77)
++endif()
+diff --git a/targets/gba/runtime/test_gba_mode3.c b/targets/gba/runtime/test_gba_mode3.c
+new file mode 100644
+index 0000000..488abe3
+--- /dev/null
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -0,0 +1,71 @@
++#include "gba_aot_code.h"
++#include "gba_capture.h"
++#include "m0_vk.h"
++#include "gba_raw.h"
++#include <stdio.h>
++
++static GbaBus g;
++static uint32_t picture[160][240];
++
++static int compare(M0Vk *vk, M0VCapture *c)
++{
++    static uint8_t rom[16];
++    if (!gba_init(&g, NULL, 0, rom, sizeof rom)) return 1;
++    for (unsigned i = 0; i < sizeof g.vram; ++i)
++        g.vram[i] = (uint8_t)(i * 37 + i / 241);
++    gba_capture_attach(c);
++    g.dispcnt = 0x403;
++    for (unsigned y = 0; y < 160; ++y) {
++        gba_lcd_advance(&g, y * GBA_LINE + GBA_HBLANK - 1 - g.now);
++        /* Revisit the same texel across HBlanks, then exercise signed
++         * fractional steps and clipping on both axes. */
++        g.affine[0][0] = y < 80 ? 0 : 239 * 256 + 127;
++        g.affine[0][1] = y < 80 ? 0 : (int)y * 256;
++        g.io[16] = y < 80 ? 256 : -289;
++        g.io[18] = y < 80 ? 0 : 47;
++        gba_draw_line(&g);
++        gba_lcd_advance(&g, 1);
++        uint32_t value = 0x8000 | (y * 173);
++        if (!gba_memory(&g, 0x06000000, 2, A4_WRITE, &value)) return 1;
++    }
++    gba_lcd_advance(&g, 160 * GBA_LINE - g.now);
++    M0VCapture *frame = gba_capture_take();
++    if (!frame || frame->failed || frame->first || frame->end != 160 ||
++        frame->patches < 160) return 1;
++    /* Composite resets the counters. Retain the spans for diagnostics
++     * until the next capture. */
++    unsigned spans = frame->patches;
++    if (!m0_vk_composite(vk, frame) || !m0_vk_read(vk, &picture[0][0])) return 1;
++    for (unsigned y = 0; y < 160; ++y)
++        for (unsigned x = 0; x < 240; ++x) {
++            if (picture[y][x] == g.pixels[y][x]) continue;
++            fprintf(stderr, "mode 3 (%u,%u) CPU=%04x Vulkan=%08x\nregs:", x, y,
++                    g.pixels[y][x], picture[y][x]);
++            for (unsigned i = 0; i < frame->reg_words; ++i)
++                fprintf(stderr, " %08x", frame->regs[y * frame->reg_words + i]);
++            fprintf(stderr, "\n");
++            for (unsigned i = 0; i < spans && frame->patch[i].line <= y; ++i) {
++                M0VcPatch p = frame->patch[i];
++                fprintf(stderr, "line %u dst=%x src=%x bytes=%u\n", p.line, p.dst, p.src, p.size);
++            }
++            return 1;
++        }
++    printf("38400 BGR555 matched (%u spans)\n", spans);
++    return 0;
++}
++
++int main(void)
++{
++    M0VkConfig config = {0};
++    M0Vk *vk = m0_vk_open(&config);
++    if (!vk) return 77;
++    puts(m0_vk_device_name(vk));
++    M0VCapture capture = {0};
++    int failed = !m0_vk_compositor(vk, gba_raw, sizeof gba_raw, 240, 160,
++                                  GBA_CAPTURE_MEMORY, GBA_CAPTURE_REG_WORDS)
++              || !gba_capture_init(&capture) || compare(vk, &capture);
++    gba_capture_detach();
++    m0_vc_close(&capture);
++    m0_vk_close(vk);
++    return failed;
++}
+diff --git a/targets/gba/video/gba_ppu.comp b/targets/gba/video/gba_ppu.comp
+index 6264ac0..fa72d49 100644
+--- a/targets/gba/video/gba_ppu.comp
++++ b/targets/gba/video/gba_ppu.comp
+@@ -389,8 +389,12 @@ uint render_bgr(uint x)
+ 
+ uint argb555(uint c)
+ {
++#ifdef GBA_RAW_BGR555
++    return c;
++#else
+     return 0xff000000u | ((c & 31u) << 19u) | ((c & 0x3e0u) << 6u) |
+            (((c >> 10u) & 31u) << 3u);
++#endif
+ }
+ 
+ void main()

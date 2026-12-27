@@ -1,0 +1,120 @@
+diff --git a/targets/common/video/m0_vk.c b/targets/common/video/m0_vk.c
+index d2b70ca..4cc9045 100644
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -1,5 +1,6 @@
+ #include "m0_vk.h"
+ 
++#include <time.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -22,6 +23,7 @@ struct M0Vk {
+     VkQueryPool timers;
+     uint32_t valid_bits;
+     double tick_us;
++    M0VkReadTimes read_times;
+     VkQueue queue;
+     uint32_t family;
+     char name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
+@@ -555,11 +557,30 @@ int m0_vk_present_capture(M0Vk *v, int32_t x, int32_t y, int32_t w, int32_t h, u
+     return submit(v, v->chain.acquired, v->chain.ready[v->chain.index]) && m0_vk_swapchain_present(&v->chain, v->queue);
+ }
+ 
++M0VkReadTimes m0_vk_read_times_us(const M0Vk *v) { return v->read_times; }
++
++static double read_clock_us(void)
++{
++    struct timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    return t.tv_sec * 1e6 + t.tv_nsec / 1000.;
++}
++
++static void read_split(double *start, double *duration)
++{
++    double end = read_clock_us();
++    *duration = end - *start;
++    *start = end;
++}
++
+ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+ {
+     Buffer host = { 0 };
+     const VkDeviceSize size = (VkDeviceSize)v->width * v->height * 4u;
+-    if (!v->picture.buffer || !wait_idle(v) || !buffer_make(v, &host, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 1)) return 0;
++    if (!v->picture.buffer || !wait_idle(v)) return 0;
++    double start = v->timers ? read_clock_us() : 0;
++    if (!buffer_make(v, &host, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 1)) return 0;
++    if (v->timers) read_split(&start, &v->read_times.allocation);
+     int ok = begin(v);
+     if (ok) {
+         if (v->timers) {
+@@ -572,16 +593,23 @@ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+         vkCmdCopyBuffer(v->command, v->picture.buffer, host.buffer, 1, &copy);
+         barrier(v, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+         if (v->timers) vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, v->timers, 3);
+-        ok = submit(v, VK_NULL_HANDLE, VK_NULL_HANDLE) && wait_idle(v);
++        if (v->timers) read_split(&start, &v->read_times.recording);
++        ok = submit(v, VK_NULL_HANDLE, VK_NULL_HANDLE);
++        if (v->timers) read_split(&start, &v->read_times.submission);
++        if (ok) ok = wait_idle(v);
++        if (v->timers) read_split(&start, &v->read_times.wait);
+     }
+     if (ok) memcpy(pixels, host.map, (size_t)size);
++    if (v->timers) read_split(&start, &v->read_times.copy);
+     if (ok && v->picture_bgr) {
+         for (size_t i = 0; i < size / 4; ++i) {
+             uint32_t c = pixels[i];
+             pixels[i] = 0xff000000u | ((c & 31u) << 19) | ((c & 992u) << 6) | ((c >> 10 & 31u) << 3);
+         }
+     }
++    if (v->timers) read_split(&start, &v->read_times.conversion);
+     buffer_free(v, &host);
++    if (v->timers) read_split(&start, &v->read_times.release);
+     return ok;
+ }
+ 
+diff --git a/targets/common/video/m0_vk.h b/targets/common/video/m0_vk.h
+index 5af208c..ee7bd7c 100644
+--- a/targets/common/video/m0_vk.h
++++ b/targets/common/video/m0_vk.h
+@@ -35,6 +35,11 @@ int m0_vk_compositor(M0Vk *v, const uint32_t *spirv, size_t spirv_size, uint32_t
+ /* Draws the captured frame (does not wait for the GPU) and resets the capture.  0: not drawn; the capture is then
+  * invalidated. */
+ /* Offscreen benchmark only. Read both intervals after composite + read. */
++typedef struct {
++    double allocation, recording, submission, wait, copy, conversion, release;
++} M0VkReadTimes;
++
++M0VkReadTimes m0_vk_read_times_us(const M0Vk *v);
+ int m0_vk_enable_timing(M0Vk *v);
+ int m0_vk_finish_frame(M0Vk *v);
+ int m0_vk_times_us(M0Vk *v, double *composition, double *copy);
+diff --git a/targets/gba/runtime/test_gba_mode3.c b/targets/gba/runtime/test_gba_mode3.c
+index e2f181b..31721ad 100644
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -17,7 +17,7 @@ static double elapsed;
+ static double now_us(void)
+ {
+     struct timespec t;
+-    timespec_get(&t, TIME_UTC);
++    clock_gettime(CLOCK_MONOTONIC, &t);
+     return t.tv_sec * 1e6 + t.tv_nsec / 1000.;
+ }
+ 
+@@ -240,8 +240,12 @@ int main(int argc, char **argv)
+         if (!failed && benchmark) {
+             double gpu, copy;
+             failed = !m0_vk_times_us(vk, &gpu, &copy);
+-            if (!failed && i >= 20)
+-                printf("%.3f %.3f %.3f %.3f %.3f\n", elapsed, compose_wall, read_wall, gpu, copy);
++            if (!failed && i >= 20) {
++                M0VkReadTimes r = m0_vk_read_times_us(vk);
++                printf("%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
++                       elapsed, compose_wall, read_wall, gpu, copy, r.allocation, r.recording,
++                       r.submission, r.wait, r.copy, r.conversion, r.release);
++            }
+         }
+         gba_capture_detach();
+     }

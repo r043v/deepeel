@@ -1,0 +1,105 @@
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -25,6 +25,7 @@
+     uint32_t valid_bits;
+     double tick_us;
+     M0VkReadTimes read_times;
++    unsigned dispatches;
+     uint32_t reported_type;
+     VkQueue queue;
+     uint32_t family;
+@@ -454,6 +455,7 @@
+            (size_t)(c->end - c->first) * c->reg_words * 4u);
+     if (!begin(v)) return 0;
+     if (v->timers) {
++        v->dispatches = 0;
+         vkCmdResetQueryPool(v->command, v->timers, 0, 2);
+         if (v->split) vkCmdResetQueryPool(v->command, v->timers, 4, 1);
+         vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, v->timers, 0);
+@@ -477,6 +479,7 @@
+         if (v->timers && v->split && line == c->first)
+             vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, v->timers, 4);
+         vkCmdDispatch(v->command, (v->cwidth + 31u) >> 5, span.count, 1);
++        if (v->timers) ++v->dispatches;
+         line = stop;
+     }
+     barrier(v, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+@@ -593,6 +596,7 @@
+     return submit(v, v->chain.acquired, v->chain.ready[v->chain.index]) && m0_vk_swapchain_present(&v->chain, v->queue);
+ }
+ 
++unsigned m0_vk_dispatches(const M0Vk *v) { return v->dispatches; }
+ M0VkReadTimes m0_vk_read_times_us(const M0Vk *v) { return v->read_times; }
+ 
+ static double read_clock_us(void)
+--- a/targets/common/video/m0_vk.h
++++ b/targets/common/video/m0_vk.h
+@@ -39,6 +39,7 @@
+     double allocation, recording, submission, wait, copy, conversion, release;
+ } M0VkReadTimes;
+ 
++unsigned m0_vk_dispatches(const M0Vk *v);
+ M0VkReadTimes m0_vk_read_times_us(const M0Vk *v);
+ int m0_vk_enable_timing(M0Vk *v, int split);
+ int m0_vk_finish_frame(M0Vk *v);
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -12,6 +12,7 @@
+ static uint32_t picture[160 * 960];
+ static uint16_t reference[320][480];
+ static int hd, benchmark;
++static unsigned cadence = 1;
+ static double compose_wall, read_wall;
+ static double elapsed;
+ 
+@@ -166,13 +167,14 @@
+         gba_draw_line(&g);
+         if (hd && reference_line(y)) return 1;
+         gba_lcd_advance(&g, 1);
++        if (!cadence || (y + 1) % cadence) continue;
+         uint32_t value = 0x8000 | (y * 173);
+         if (!gba_memory(&g, 0x06000000, 2, A4_WRITE, &value)) return 1;
+     }
+     gba_lcd_advance(&g, 160 * GBA_LINE - g.now);
+     M0VCapture *frame = gba_capture_take();
+     if (!frame || frame->failed || frame->first || frame->end != 160 ||
+-        frame->patches < 160) return 1;
++        frame->patches < (cadence ? 160 / cadence : 1)) return 1;
+     /* Composite resets the counters. Retain the spans for diagnostics
+      * until the next capture. */
+     unsigned spans = frame->patches;
+@@ -238,7 +240,12 @@
+ int main(int argc, char **argv)
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+-    benchmark = argc == 3 && !strcmp(argv[2], "bench");
++    int profile = argc == 4 && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
++    if (argc > 3) {
++        if (!profile || (strcmp(argv[3], "1") && strcmp(argv[3], "8") && strcmp(argv[3], "0"))) return 2;
++        cadence = argv[3][0] - '0';
++    }
++    benchmark = profile || (argc == 3 && !strcmp(argv[2], "bench"));
+     M0VkConfig config = {0};
+     M0Vk *vk = m0_vk_open(&config);
+     if (!vk) return 77;
+@@ -263,6 +270,12 @@
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+         if (!failed && benchmark) {
++            unsigned dispatches = m0_vk_dispatches(vk);
++            if (profile && dispatches != (cadence ? 160 / cadence : 1)) {
++                fprintf(stderr, "Frame %u: unexpected dispatch count %u\n", i, dispatches);
++                failed = 1;
++                break;
++            }
+             double gpu, copy, phases[2];
+             failed = !m0_vk_times_us(vk, &gpu, &copy, phases);
+             if (failed) fprintf(stderr, "Invalid GPU timestamps at frame %u\n", i);
+@@ -272,6 +285,7 @@
+                        elapsed, compose_wall, read_wall, gpu, copy, r.allocation, r.recording,
+                        r.submission, r.wait, r.copy, r.conversion, r.release);
+                 if (split) printf(" %.3f %.3f", phases[0], phases[1]);
++                if (profile) printf(" %u", dispatches);
+                 putchar('\n');
+             }
+         }
