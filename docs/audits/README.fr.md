@@ -18,8 +18,8 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 0 | Saturn | [FIDELITE](../platform/saturn/FIDELITE.fr.md) | [CONFORMITE](../platform/saturn/CONFORMITE.fr.md) ; lots [A](../platform/saturn/CONTRE-FIDELITE-A.fr.md) et [B](../platform/saturn/CONTRE-FIDELITE-B.fr.md) rendus | VDP1, VDP2 faits ; SH-2, SCU, SMPC, CD en cours ; SCSP, 68000, HLE à faire |
 | 1 | Mega Drive | [rendu](megadrive.fr.md) | à faire | — |
 | 2 | NES | [rendu](nes.fr.md) | à faire | — |
-| 3 | SNES | en cours | — | — |
-| 4 | Game Boy / GBC | à faire | — | — |
+| 3 | SNES | [rendu](snes.fr.md) | à faire | — |
+| 4 | Game Boy / GBC | en cours | — | — |
 | 5 | PC Engine | à faire | — | — |
 | 6 | Master System, Game Gear, SG-1000, MSX | à faire | — | — |
 | 7 | Neo Geo | à faire | — | — |
