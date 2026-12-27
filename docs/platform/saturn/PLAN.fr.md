@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, tables BRAF qualifiées. Suite C1, graines statiques.**
+**27 décembre 2026 · C1 en cours, graines statiques SH-2 qualifiées. Suite C1, écrasement RAM.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -215,3 +215,12 @@ Prochaine action C1, qualifier `static_roots` de `src/mach/sh2_isa.c`
 avec un prologue STS.L PR après RTS et son slot, un prologue isolé
 témoin et une routine désignée par un pointeur aligné. Vérifier les
 marques statiques en l’absence de chemin exécuté vers ces routines.
+
+### 27 décembre 2026 · C1, graines statiques SH-2
+
+Depuis deepeel `cc92bcbc` et m0boy `db4ae7a3`, deux routines candidates
+restent provisoires et le témoin isolé reste absent. Voir [le journal](JOURNAL.fr.md)
+et [la couverture](COUVERTURE.fr.md).
+Prochaine action C1, écraser en WRAM une instruction de l’image avant
+son exécution. Comparer avec un parcours sans écriture et vérifier
+l’attribution des octets remplacés et de leurs voisins intacts.

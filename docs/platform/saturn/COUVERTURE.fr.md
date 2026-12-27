@@ -583,3 +583,20 @@ contrôle les quatre octets de chaque boucle, slot compris.
 | +64 | +0xE0 | absent | absent |
 
 La borne 2 de CMP/HI exclut le dernier mot, pourtant valide.
+
+### SH-2 · Graines statiques et code provisoire
+
+Dans `fix_saturn_roots.bin`, le SH-2 boucle à 0x06004000. Trois routines
+identiques sauvegardent PR, le restaurent et reviennent par RTS suivi
+de NOP. Avec `cfg.rom_image`, `static_roots` de `src/mach/sh2_isa.c`
+retient deux entrées que `closure_walk_untrusted` parcourt.
+
+| Offset | Contexte | Résultat sur les huit octets |
+|---|---|---|
+| +0x20 | Après RTS et son slot NOP | provisoire |
+| +0x40 | Prologue isolé | absent |
+| +0x60 | Pointeur long aligné à +0x80 | provisoire |
+
+Sans image fournie à l’analyse, aucune graine et aucune marque provisoire.
+Dans les deux parcours, `saturn_indirect` vérifie que les trois routines
+restent sans source d’exécution et sans marque `DP_CORE_STATIC`.

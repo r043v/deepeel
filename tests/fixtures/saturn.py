@@ -32,6 +32,16 @@ def build_saturn(out):
         struct.pack_into(">HH", table, offset, 0xaffe, 0x0009)
     write("fix_saturn_braf.bin", table)
 
+    # Only the entry loop runs. Three identical routines differ by their context.
+    roots = bytearray(0x100)
+    struct.pack_into(">HH", roots, 0, 0xaffe, 0x0009)
+    struct.pack_into(">HH", roots, 0x1c, 0x000b, 0x0009)  # RTS; NOP
+    for offset in (0x20, 0x40, 0x60):
+        # STS.L PR,@-R15; LDS.L @R15+,PR; RTS; NOP
+        struct.pack_into(">4H", roots, offset, 0x4f22, 0x4f26, 0x000b, 0x0009)
+    struct.pack_into(">I", roots, 0x80, base + 0x60)
+    write("fix_saturn_roots.bin", roots)
+
     # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
     probe = bytearray(0x80)
     struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,

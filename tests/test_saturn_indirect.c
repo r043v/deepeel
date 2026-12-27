@@ -108,11 +108,42 @@ static int check_table(SaturnImage *image, int disable, int relative)
     return 0;
 }
 
+static int check_roots(SaturnImage *image, int scan)
+{
+    DpMachine *m = dp_machine_saturn(image);
+    CHECK(m);
+    DpCoreConfig cfg;
+    dp_core_config_default(&cfg);
+    cfg.max_total = 1000;
+    cfg.max_path_steps = 32;
+    cfg.no_sessions = 1;
+    cfg.attract_frames = 0;
+    if (scan) {
+        cfg.rom_image = image->bytes;
+        cfg.rom_image_size = image->size;
+    }
+    DpCoreResult r;
+    CHECK(dp_core_explore(m, image->size, &cfg, &r));
+    CHECK(r.static_roots == (scan ? 2u : 0u));
+    CHECK(!check_range(&r, 0, 4, DP_CORE_NATURAL));
+    for (unsigned offset = 0x20; offset <= 0x60; offset += 0x20) {
+        CHECK(!check_range(&r, offset, 8, 0));
+        for (unsigned i = 0; i < 8; ++i) {
+            // Image hints alone cannot promote a routine to confirmed code.
+            CHECK(!(r.flags[offset + i] & DP_CORE_STATIC));
+            CHECK(!!r.prov[offset + i] == (scan && offset != 0x40));
+        }
+    }
+    dp_core_result_free(&r);
+    m->close(m);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     SaturnImage image;
     char error[256];
-    CHECK(argc == 4 && saturn_image_open(&image, argv[1], BASE, BASE, error, sizeof error));
+    CHECK(argc == 5 && saturn_image_open(&image, argv[1], BASE, BASE, error, sizeof error));
     CHECK(image.size == 0x180);
     CHECK(!check_slot(&image, 0));
     CHECK(!check_slot(&image, 1));
@@ -125,5 +156,9 @@ int main(int argc, char **argv)
         CHECK(!check_table(&image, 0, relative));
         saturn_image_close(&image);
     }
+    CHECK(saturn_image_open(&image, argv[4], BASE, BASE, error, sizeof error));
+    CHECK(!check_roots(&image, 0));
+    CHECK(!check_roots(&image, 1));
+    saturn_image_close(&image);
     return 0;
 }

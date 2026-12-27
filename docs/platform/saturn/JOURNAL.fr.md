@@ -1088,3 +1088,21 @@ ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvst
 par parcours et zéro ou trois fourches selon `no_dispatch_forks`.
 Les déplacements négatifs et positifs donnent les [sources attendues](COUVERTURE.fr.md).
 Aucune modification du moteur. Suite C1, graines statiques SH-2.
+
+## 27 décembre 2026 · C1, graines statiques SH-2
+
+Départ deepeel `cc92bcbc`, m0boy `db4ae7a3`. Préparation dans un worktree
+dédié, validation dans le build principal. Démarrage du serveur OpenCode
+en échec. Sans sessions, 1 000 pas, 32 par chemin, zéro puis deux graines
+selon la présence de l’image. La première assertion attendait à tort
+`DP_CORE_STATIC`. Le parcours sans preuve d’exécution depuis une graine
+utilise `prov`, conformément à `closure_run`. Les 16 octets candidats
+restent provisoires, les huit du témoin restent vierges. Moteur inchangé.
+
+```sh
+mkdir -p build/braf-tmp
+TMPDIR=$PWD/build/braf-tmp cmake --build build --target test_saturn_indirect -j3
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure -j3
+```
+
+13/13 réussis. Suite C1, écrasement RAM.
