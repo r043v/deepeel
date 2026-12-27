@@ -12,6 +12,14 @@
 |---|---:|---:|---:|---|
 | NES (6502) | 9,1 | 69 | 795 | conversion de l'hôte et PPU ; **dérive du temps** (P1) |
 
+Ce tableau est le relevé historique du 26 décembre 2026 (audit de 600 trames). Le relevé actuel
+sur fixture synthétique CPU-only, sans attente (`m0boy/tests/6502_bench.py nes`), donne 8,53
+instructions hôte par instruction invitée pour le code traduit et 61,11 pour l'interpréteur du
+même projet, hash d'état identique (voir `memscan/docs/CONVENTIONS-PLATEFORMES.fr.md`). Pour le
+portage `--nes-port`, l'ancien −34,1 % (commit `a67f2104`, ancien émetteur NES) et le −75,2 %
+actuel (traducteur 6502/HuC6280 commun, `7c56fd97`) sont expliqués dans
+`m0boy/docs/platform/nes/RECOMPILATION.fr.md`.
+
 ## Constats
 
 Les numéros renvoient aux deux audits d'origine.

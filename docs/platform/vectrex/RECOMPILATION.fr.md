@@ -27,20 +27,24 @@ La couverture sort au format commun :
 Les têtes de la cartouche sont indexées par leur décalage dans le fichier ; celles du BIOS
 gardent leur adresse CPU `e000-ffff`. Un projet recompilé avec `M0_COVERAGE=FICHIER` signale
 en v1 les têtes qu'il a dû interpréter, avec leur `# rom` ; `m0recomp --coverage` relit ce
-fichier ou l'ancien profil texte du hôte.
+fichier (format v1 seulement ; l'ancien profil texte sans `kStart` est refusé).
 
 ## Mesure (instructions hôte par instruction invitée)
 
-Relevé du 27 décembre 2026 sur fixture synthétique (aucun jeu), `perf stat -e
-instructions:u`, 600 trames. La fixture est une boucle de 11 instructions / 47 cycles avec
-lecture-écriture en RAM, appel et retour ; le nombre d'instructions invitées (~4,21 M) est
-déduit des cycles affichés. Le coût de la même boucle d'attente IFR (sautée par la VIA) est
-retranché du total natif et du total interpréteur pour exclure l'attente et la trame hôte.
-Observations d'outil, pas mesures matérielles.
+Relevé du 27 décembre 2026 avec le code courant sur fixture synthétique (aucun jeu),
+`perf stat -e instructions:u`, via `memscan/tests/bench_platforms.py`. La cartouche synthétique
+attend l'IFR par la minuterie T2 puis exécute une boucle de 10 instructions avec lecture et
+écriture RAM et `JSR`/`RTS` ; deux charges K=32 et K=160, 20 trames, le coût fixe de trame et
+l'attente VIA s'annulent par différence. Les instructions invitées sont comptées par le delta
+de la boucle (K2−K1)×10×20 trames.
 
-| Plateforme | Code traduit | Interpréteur du même projet | Total 600 trames, natif (M) | Principal coût restant observé |
-|---|---:|---:|---:|---|
-| Vectrex (6809) | 11,1 | 145,1 | 141,7 | aucune ventilation par poste sur cette fixture |
+| Plateforme | Code traduit | Interpréteur du même projet | Méthode |
+|---|---:|---:|---|
+| Vectrex (6809) | 18,00 | 143,38 | différence entre les charges K=32/160, 20 trames, attente VIA sautée |
 
-Le projet traduit compile les régions 6809 (`src/vx_gen.c`), la boucle d'attente VIA étant
-sautée par le détecteur de spin ; le même binaire avec `--interp` sert d'oracle.
+L'ancien relevé (11,1/145,1 sur une boucle de 11 instructions/47 cycles en 600 trames) venait
+d'une autre fixture et d'un autre décompte ; il est remplacé par le chiffre ci-dessus. Le
+projet traduit compile les régions 6809 (`src/vx_gen.c`), la boucle d'attente VIA étant sautée
+par le détecteur de spin ; le même binaire avec `--interp` sert d'oracle. Le test
+`tests/test_vectrex_e2e.py` compare la ligne d'état (`run_hash`, registres, hash RAM) à
+l'interpréteur et ne vérifie ni image ni son ; il ne teste pas la boucle de retour des manques.

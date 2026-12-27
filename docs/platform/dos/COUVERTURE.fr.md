@@ -48,7 +48,7 @@ drapeaux 4 ou 20 et le drapeau 32 (`kStart`) sur chaque tête d'instruction ;
 les têtes naturelles ou forcées portent aussi `kStart`. `m0recomp` lit
 directement ce fichier avec `m0boy/deepeel_cov.h` et ne compile que les lignes
 `kStart` : aucune analyse statique, aucun repli borné. Un ancien rapport sans
-`kStart` est lu ligne à ligne (ancien format de têtes seules). `tests/core_dos.py`
+`kStart` ou à deux colonnes n'est plus accepté. `tests/core_dos.py`
 vérifie l'exploration et le format ; `tests/dos_native_chain.sh` vérifie la
 publication native ; `m0boy/tests/test_dos_e2e.py` exige zéro instruction
 traduite sans profil et les mêmes empreintes.
@@ -66,12 +66,13 @@ documentée ci-dessous concerne le profil DOS réel.
 
 ## Coût mesuré
 
-Sur la fixture LE synthétique de `m0boy/tests/dos_fixture.py`
-(`loop_count=1000000`, 6 000 050 pas, sans boucle d'attente), `perf stat -e
-instructions:u` donne 86,3 instructions hôte par pas invité pour l'hôte
-recompilé avec la couverture deepeel, contre 354,0 pour son `--interp`
-(observations d'outil, pas mesure matérielle ; détail dans
-`m0boy/docs/platform/dos/RECOMPILATION.fr.md`).
+Sur la fixture LE synthétique de `m0boy/tests/dos_fixture.py` (boucle de
+6 instructions, sans attente, charges `loop_count=500000` et `1000000`),
+`perf stat -e instructions:u` par différence donne 68,56 instructions hôte par
+instruction invitée pour l'hôte recompilé avec la couverture deepeel, contre
+336,29 pour son `--interp` (observations d'outil, pas mesure matérielle ; détail
+et commande dans `m0boy/docs/platform/dos/RECOMPILATION.fr.md`). L'ancien
+86,3/354,0 divisait un total incluant le coût fixe de démarrage.
 
 ## Couverture et désync
 

@@ -12,6 +12,13 @@
 |---|---:|---:|---:|---|
 | SNES (65816) | environ 89 | environ 1000 | 4528 | SPC700/DSP (environ 60 %), accès mémoire du code traduit (P4) |
 
+Ce tableau est le relevé historique du 26 décembre 2026 (audit de 600 trames, hôte complet). Avec le
+code courant, le banc synthétique CPU-only de `memscan/tests/bench_platforms.py` (2 000 000 cycles,
+boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique) donne 80,16 instructions hôte
+par instruction invitée pour le code traduit et 1006,04 pour l'interpréteur du même projet. Le
+89 → 50 de `m0boy/docs/SNES.fr.md` provient d'un autre programme et d'un total d'hôte complet, pas de
+ce banc ; voir `memscan/docs/CONVENTIONS-PLATEFORMES.fr.md`.
+
 ## Constats
 
 Les numéros renvoient aux deux audits d'origine.

@@ -23,7 +23,7 @@ timeout -k 30 -s INT 120 build/memscan/deepeel meta explore FIRMWARE.bin \
   dont ses firmwares ont besoin. Les registres sont listés par `regs meta` et `regs pokitto`.
 - Les accès aux données du processeur passent par `on_read` / `on_write` ; la flash est indexée par offset dans
   le fichier.
-- Limites : code en RAM, interruptions et périphériques non modélisés.
+- Limites : le code en RAM n’est ni exploré ni traduit ; les exceptions de base (NVIC, SysTick, PendSV, WFI) et les périphériques des cartes utilisés par les firmwares sont modélisés (SAMD21 pour META, LPC11U68 pour Pokitto), mais pas nécessairement tous les périphériques de chaque carte.
 
 ## Couverture v1
 

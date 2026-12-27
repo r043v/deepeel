@@ -42,8 +42,8 @@ littéraux sont marquées `8` (données).
 ## Recompilation et couverture v1
 
 `m0recomp firmware.bin --system meta|pokitto --target pc --coverage F -o projet` lit la
-couverture v1 directement (`m0boy/deepeel_cov.h`) en plus de l'ancien format à deux
-colonnes. Les projets générés copient `m0_partial_cov.h` : avec `M0_COVERAGE=FICHIER`,
+couverture v1 directement (`m0boy/deepeel_cov.h`) ; l'ancien format à deux colonnes ou sans
+`kStart` n'est plus accepté. Les projets générés copient `m0_partial_cov.h` : avec `M0_COVERAGE=FICHIER`,
 l'interpréteur de repli écrit les têtes qu'il a dû exécuter au format v1, relisible par
 `m0recomp --coverage` et deepeel. Un tableau `m0_native_compiled.h` généré par le
 recompilateur évite de signaler comme manquantes les têtes déjà traduites lorsqu'elles
@@ -57,16 +57,19 @@ retombent sur l'interpréteur à une frontière d'évènement.
 
 ## Coût mesuré sur fixture synthétique
 
-Boucle de 9 instructions / 12 cycles (ALU, décalage, lecture-écriture RAM, branchement),
-sans boucle d'attente ; `perf stat -e instructions:u` le 27 décembre 2026, observations
-d'outil et non mesures matérielles. Le nombre d'instructions invitées est déduit des cycles
-affichés (~18,08 M sur 30 trames) ; pour META le coût de la même boucle d'attente
-d'événement est retranché (brut 7,5). Pour Pokitto, le harnais est `m0_board_test` de gm0
-(chemin carte) ; la même boucle donne 18,08 M instructions invitées en 30 trames.
+Relevé du 27 décembre 2026 avec le code courant, `perf stat -e instructions:u`, sans boucle
+d'attente, via `memscan/tests/bench_platforms.py` (observations d'outil, pas mesures
+matérielles). La fixture Thumb-1 commune est une boucle de 9 instructions (deux lectures RAM,
+une écriture, arithmétique et `BNE`), K=100 000/200 000 ; le nombre d'instructions invitées est
+le delta connu de la boucle (900 000), et le coût fixe est annulé par la différence K2−K1.
 
-| Cible | Code traduit | Interpréteur du même projet | Remarque |
+| Cible | Code traduit | Interpréteur du même projet | Méthode |
 |---|---:|---:|---|
-| Cortex-M0+ META | 6,6 | 210,7 | attente d'événement retranchée (7,5 brut) |
-| Cortex-M0+ Pokitto | 87,4 | 103,6 | gm0, `M0_INTERP=1` pour l'oracle |
+| Cortex-M0+ META | 12,11 | 229,33 | hôte `m0_native_step`/`m0_cpu_step` sur la même image, arrêt par encodage réservé, hash et cycles identiques, `-O2` |
+| Cortex-M0+ Pokitto | 147,22 | 198,78 | hôte généré `m0_native_pc` (chemin gm0 pour le projet, `--interp` pour l'oracle), même boucle et même delta |
 
-Ces chiffres mesurent le chemin CPU d'une fixture, pas un jeu ni un portage natif complet.
+Les anciens chiffres (6,6/210,7 pour META et 87,4/103,6 pour Pokitto, avec 18,08 M
+instructions invitées sur 30 trames) venaient d'une autre boucle de 9 instructions/12 cycles,
+d'un décompte par les cycles et, pour Pokitto, du harnais `m0_board_test` ; ils ne sont pas
+comparables à ce relevé et ne sont plus cités comme coût courant. Ces chiffres mesurent le
+chemin CPU d'une fixture, pas un jeu ni un portage natif complet.
