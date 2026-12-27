@@ -184,6 +184,15 @@ static void scsp_dma(Saturn *s)
     check((uint32_t)s->state.sound[0x10000u] << 8 | s->state.sound[0x10001u], 0u, "DGATE clears");
 }
 
+// ST-077 4.2: the SH-2 reaches the slot registers too; KYONEX keys on every slot whose KYONB is set and reads back 0.
+static void scsp_key_on(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    sh2_store_word(s, 0x25b00040u, 0x1800u);                        // slot 2: KYONB and KYONEX
+    check(s->state.snd.slot_on >> 2 & 1u, 1u, "KYONEX written by the SH-2 keys the slot on");
+    check(g16(s, 0x25b00040u), 0x0800u, "KYONEX does not stay in the register");
+}
+
 static void scsp_interrupt_bits(Saturn *s)
 {
     saturn_reset(s, 0x06004000u, 0x06008000u);
@@ -203,16 +212,17 @@ static unsigned pal_samples;
 static void pal_audio(void *user, int16_t l, int16_t r) { (void)user; (void)l; (void)r; pal_samples++; }
 static void pal_clock(Saturn *s)
 {
-    setenv("DEEPEEL_SAT_AREA", "c", 1);   // Europe
+    static uint8_t disc[0x800];
+    disc[0x40] = 'E';                                               // a European disc: PAL
     saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->disc = disc; s->disc_size = sizeof disc;
     s->state.sound[0x1000] = 0x60; s->state.sound[0x1001] = 0xfe;   // bra.s to itself
     s->state.snd.pc = 0x1000; s->state.snd.sr = 0x2700; s->state.snd.on = 1;
     s->audio = pal_audio;
     pal_samples = 0;
     for (int i = 0; i < 10000; i++) saturn_devices_tick(s, 1000);
-    s->audio = NULL;
+    s->audio = NULL; s->disc = NULL; s->disc_size = 0;
     check(pal_samples >= 16520u && pal_samples <= 16530u, 1u, "PAL sound CPU clock against the master clock");
-    unsetenv("DEEPEEL_SAT_AREA");
 }
 
 int main(int argc, char **argv)
@@ -221,7 +231,7 @@ int main(int argc, char **argv)
         { "address-error", address_error }, { "input-capture", input_capture }, { "dma-update", dma_update },
         { "dma-timer", dma_timer_factor }, { "dma-abus", dma_abus }, { "dsp-dma-zero", dsp_dma_zero },
         { "scsp-dma", scsp_dma }, { "scsp-interrupt-bits", scsp_interrupt_bits },
-        { "pal-clock", pal_clock },
+        { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
