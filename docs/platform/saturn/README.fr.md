@@ -1,5 +1,7 @@
 # Sega Saturn — état de la plateforme
 
+[Plan permanent et audit Saturn](PLAN.fr.md) — priorités, preuves et prochaine étape.
+
 [Guide complet du natif PC](NATIF.fr.md) — campagne, compilation, jeu,
 collecte du `-found.code`, recompilation et comparaison des exécutions.
 
@@ -101,8 +103,8 @@ DEEPEEL_TASDB=$PWD/../../build/tasdb DEEPEEL_TAS_EMU="BizHawk 2.2.1" \
 - Le profil `none` contient des timings calés sur Saturnus (voir la section
   du 16/12 de [SYNC.fr.md](SYNC.fr.md)) : il n'est plus un profil purement
   matériel.
-- `-DDP_SAT_COMPAT=saturnus` ne se configure plus :
-  `cmake/m0boy-saturnus-tas-compat.patch` ne s'applique plus sur `sh2.c`.
+- Mise à jour du 27/12. Le profil `saturnus` se configure et compile à nouveau.
+  Le test de timing échoue sur `MUL.L`. Voir [F0 et les commandes de reproduction](PLAN.fr.md).
 
 ### Profils de compatibilité de relecture (valués)
 

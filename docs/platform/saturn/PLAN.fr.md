@@ -1,0 +1,73 @@
+# Saturn — audit et plan de reprise
+
+**27 décembre 2026 · Dernière étape terminée A0, audit initial · Prochaine étape F0, timing MUL.L du profil Saturnus.**
+
+Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
+
+## Diagnostic
+
+| Axe | Démontré | Ce qui manque pour conclure |
+|---|---|---|
+| Fidélité | Tests ciblés des CPU, du bus et des périphériques. Plusieurs modèles de timing. | Premier événement divergent localisé sur scénarios reproductibles, puis confrontation aux références indépendantes. |
+| Découverte | Exécution instrumentée, fourches, provenance CD, sessions et éclaireurs. | Mesurer ce qui échappe à chaque technique et ce que la reprise perd. Un pourcentage du disque ne mesure pas le code jouable. |
+| Recompilation | Régions C SH-2 et chemins natifs spécialisés, avec machine et repli. | Mesurer la part dynamique réellement traduite, puis valider un premier appel du jeu sans décompte de cycles dans le corps. |
+
+L’optimum visé est un portage qui conserve les effets observables par le jeu, avec la machine fidèle sélectionnable comme oracle. Aucun taux global de fidélité, de complétude ou de vitesse maximale ne découle des tests actuels. Les chiffres sur jeux sont des observations de l’outil.
+
+## Ce que fait le code
+
+### Fidélité
+
+Le runtime est dans `../m0boy/targets/saturn/runtime/`. L’adaptateur `src/mach/saturn_machine.c` installe les observateurs du bus et des copies. `DEEPEEL_SATURN_INTERP=1` permet d’isoler le chemin interprété. L’accord de deux chemins partageant le même périphérique ne valide pas ce périphérique.
+
+- **Temps et concurrence.** Distinguer les deux SH-2, cache, arbitrage du bus, DMAC, SCU et instant d’acceptation des IRQ. Le profil `none` a reçu des calages Saturnus. Revoir chaque écart avec [la table SH-2](cpu/SH2.md), les documents matériels et les oracles Saturnus, Ymir et Yabause. Garder les adaptations de film identifiables.
+- **CD et DMA.** Dans `saturn_devices.c`, un descripteur indirect hors WRAM ou un échec de `dma_burst` peut incrémenter `dma_unsupported`. Dans `dp_saturn_report`, le nombre de commandes CD est un maximum partagé tandis que les commandes non traitées viennent de l’état courant. Un zéro final ne garantit donc pas que tous les chemins ont été servis. Relever le premier cas avec PC, commande, source et destination avant de juger sa légalité.
+- **Son.** Le [bilan WipEout](COUVERTURE.fr.md) décrit le correctif m0boy `92261068`. Le commit `404b1078` a ensuite retiré le traitement spécial de la faute dans `saturn_m68k.c:run_core`. Les encodages illégaux passent désormais par les exceptions du cœur commun. La progression de `saturn_snd_tick` dépend des cycles rendus. La campagne historique ne prouve pas le comportement de cette nouvelle version.
+- **BIOS et vidéo.** Séparer [services HLE](HLE.md) et BIOS réel, lecture CPU des mémoires vidéo et présentation finale. Comparer les retours des services, statuts, VRAM, framebuffer relu et IRQ avant les pixels. Garder les options du [rendu moderne](PLAN-VDP-MODERNE.fr.md) et le [transport GPU](PLAN-IMAGES-GPU.fr.md) hors de la référence initiale.
+
+### Découverte
+
+Dans `saturn_machine.c`, suivre `bus_access`, `bus_copy`, `source_get` et les fetchs observés. Tester la chaîne secteur → RAM → copie → exécution, puis le remplacement du même PC par un autre fichier. Une adresse seule confond les superpositions. Conserver l’origine des octets et la variante effectivement lue.
+
+- `alternate` inverse la condition. `irq_alt` retarde une IRQ prête du maître. `event_probe` essaie six valeurs de TVSTAT. Ces mécanismes ne prouvent ni l’exploration symétrique de l’esclave ni la couverture des attentes CD, SMPC et SCSP.
+- `side_hash` inclut notamment l’esclave actif hors attente, les registres du 68000, les DMAC actifs et une partie du DSP SCU. Les phases libres sont volontairement filtrées. Vérifier par paires d’états si une attente productive est coupée, avant d’élargir la clé et de perdre la détection des boucles.
+- Les instantanés différentiels (`keep`, `rewind`, `load_over`, `written_over`) accélèrent les reprises. Comparer leur résultat à une copie complète, y compris les sources RAM. Vérifier séparément file, débordement disque et reprise après interruption.
+
+Repères du [journal de couverture](COUVERTURE.fr.md) à reproduire séparément. NiGHTS en 60 s à huit jobs donnait 29 850 octets naturels, 32 214 forcés et 212 registres sur 251. WipEout en une heure passait de 42,9 à 43,3 % du disque connu et de 11 à 3 passes tuées. Les tirages et la charge varient. Ne pas attribuer les 0,4 point au correctif sans répétitions appariées.
+
+### Recompilation
+
+Dans `../m0boy/recompiler/src/saturn_port.h`, une fonction C représente une région de blocs, avec variantes d’image et reconnaissance de boucles d’attente. Dans `saturn_port_core.h`, l’aiguillage, `port_budget` et `port_interp` restent nécessaires. Le choix selon les octets en RAM protège le code remplacé. Les chemins son 68000 et DSP SCSP ont leurs propres retombées vers l’interprétation. Les mesurer séparément des SH-2 et du DSP SCU.
+
+C’est le [modèle fidèle](../../RECOMPILATION-MODELE-SATURN.fr.md). Même une campagne sans nouveau code trouvé ne démontrerait pas le [portage cible](../../RECOMPILATION-PORTAGE.fr.md). Celui-ci demande des fonctions du jeu, des registres locaux, des appels directs et une synchronisation aux attentes et événements observables. Le coût des périphériques et du rendu subsiste. Comparer à résolution et sortie audio fixes, puis isoler le coût de présentation selon [l’audit vidéo](AUDIT-PERF-2026-12-25.fr.md).
+
+Pour les commandes, voir [NATIF](NATIF.fr.md), [les lots natifs](PLAN-NATIF.fr.md) et [la reprise NiGHTS](AUDIT-OPTIMISATION-NIGHTS.fr.md). Écarter les anciens `p1500.pads`. L’adaptation `n9c0.pads` dépend de `gen-n8`, du HLE et de l’allure 100. Une adaptation réussie ne valide pas la synchronisation du film original. Résoudre chaque film par `deepeel tasdb emu ROM TRAMES` ou `tools/tasmeta.py`, arrêter si non résolu. Utiliser une NVRAM neuve distincte par essai et conserver les entrées inchangées pour les comparaisons.
+
+## Ordre de travail et critères de sortie
+
+0. **F0 · Résoudre le test rouge Saturnus.** Reproduire avec les trois dernières commandes de A0. Comparer les profils 0 et 1 à cache identique. Dans `tests/test_sh2_timing.c`, distinguer le surcoût fixe `mul_extra` du pas complet `mul_step`. Dans `sh2.c` vers 1955, le chemin du multiplieur avec cache est commun aux deux profils. Tracer `ma_until`, `mm_until`, cycles et dette sur multiplication isolée puis enchaînée. Confronter à [SH2.md](cpu/SH2.md) et au code Saturnus avant de modifier le test ou le runtime. Sortie attendue, les deux cas expliqués et verts sur les quatre profils.
+1. **F1 · Reproduire le risque 68000.** Partir de `tests/test_saturn_m68k_timing.c` et du cœur partagé. Générer une RAM son minimale avec vecteurs 4, 10 et 11, un encodage illégal et des instructions ligne A et F. Vérifier PC empilé, vecteur, cycles d’exception, progression du compteur d’échantillons et retour de la tranche sous délai. Comparer interprétation et code généré quand disponible. Rejouer les états WipEout archivés s’ils existent et consigner le premier opcode fautif. Ne rétablir aucun contournement sans divergence reproduite.
+2. **F2 · Fixer les références.** Construire séparément les quatre profils. Capturer sur fixture puis NiGHTS le premier écart de PC maître/esclave, cycle, IRQ, bus, DMA, CD, son et vidéo. Utiliser `DEEPEEL_SAT_CHECKPOINTS` et `DP_SATURN_HWTRACE`. Distinguer arrêt par délai et divergence dans [SYNC](SYNC.fr.md). Pour chaque correction, conserver un cas avant/après et rejouer les témoins des anciens réglages.
+3. **C1 · Qualifier la découverte.** Décliner chaque ligne du [catalogue commun](../../COUVERTURE.fr.md#2-catalogue-normatif-des-techniques) par ISA avec symbole, fixture et résultat. Commencer par branches retardées, IRQ des deux CPU, sondes, sauts indirects, tables indexées, graines statiques et écrasement RAM. Exiger les deux cibles attendues, la source exacte et la distinction naturel, forcé, inféré. Documenter chaque lacune technique.
+4. **C2 · Vérifier la frontière.** À graine et budget de pas fixes, comparer un job continu à une interruption suivie de reprise, puis forcer le spool. Comparer les ensembles d’octets et de cibles, les chemins en attente et les saturations. En mode borné expliquer chaque perte, en mode illimité vérifier la conservation du travail différé. Pour le débit, répéter cinq fois à huit jobs, publier médiane et étendue, nouveaux octets par source, RSS, octets sur disque et délais dépassés.
+5. **R1 · Mesurer le modèle fidèle.** Figer entrées, couverture, C généré et options. Comparer interpréteur et lecteur recompilé sur une séquence courte puis complète. Par CPU relever instructions natives et interprétées, sorties de région, motifs de repli, variantes et nouveaux octets de `found.code`. Réinjecter puis rejouer. Exiger les mêmes événements observables et publier le premier écart éventuel. Distinguer temps CPU, GPU, compilation et taille du binaire.
+6. **R2 · Prouver le portage.** Choisir dans R1 une fonction chaude à appels connus. Générer une fonction C avec variables locales, appel direct et sortie explicite aux attentes. Inspecter le C pour exclure le décompte par bloc. Tester interruption, modification du code et cible inconnue avec restitution de l’état au mode fidèle. Valider les écritures ordonnées et les états aux frontières avant de mesurer le gain. Étendre ensuite aux interactions maître/esclave, DMA et audio, puis à un second jeu.
+
+## Journal de reprise
+
+**A0 · 27 décembre 2026.** Sources lues à partir de deepeel `fc81ea15` et m0boy `b4c4baf2`. Arbre deepeel déjà modifié, notamment CMake et interfaces communes. Les deux premières commandes utilisent le build existant (`none`, Vulkan actif, `SATURN_PORT_DIR` vide), sans garantie de correspondance exacte des binaires avec ces révisions.
+
+```sh
+ctest --test-dir build -R 'saturn|sh2|^core$|^coverage$' -j4 --output-on-failure
+ctest --test-dir build -R '^core$|^core_outputs$|^core_unbounded$|^core_spool_fallback$' --output-on-failure
+d=$(mktemp -d /tmp/sat27.XXXXXX)
+cmake -S . -B "$d" -DDP_SAT_COMPAT=saturnus
+cmake --build "$d" -j4 --target test_sh2_timing
+ctest --test-dir "$d" -R '^sh2_timing$' --output-on-failure
+```
+
+Résultats du build existant, 37/37 puis 4/4, soit 40 tests distincts (`core` commun). Vulkan exécuté. `saturn_native` compile `tests/saturn_native_ops.inc`, sans campagne de génération complète. Aucun jeu réel, film ou appareil physique testé pendant A0.
+
+**Construction neuve Saturnus, échec à reproduire en F0.** Le patch VDP s’applique avec un décalage de 220 lignes. Configuration et compilation réussissent. Le test `sh2_timing` du profil 1 échoue sur le pas complet de `MUL.L` avec 2 cycles de plus que NOP pour 0 attendu. Ce résultat ne tranche pas entre attente périmée et erreur de timing.
+
+**À chaque avancée**, mettre à jour l’en-tête et ajouter ici la date, les deux révisions de départ, la configuration, les commandes, les résultats et les écarts. Lier le journal spécialisé et indiquer la prochaine action vérifiable. Inclure la mise à jour dans le commit du lot probant, puis faire une pause. Retrouver le commit du dernier bilan avec `git log -1 -- docs/platform/saturn/PLAN.fr.md` depuis la racine.
