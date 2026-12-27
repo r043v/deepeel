@@ -20,7 +20,7 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 2 | NES | [rendu](nes.fr.md) | [CONFORMITE](nes-conformite.fr.md) | CPU, PPU, APU, manette faits ; DMC, IRQ de trame, mappers, temporisation à faire |
 | 3 | SNES | [rendu](snes.fr.md) | [CONFORMITE](snes-conformite.fr.md) | LoROM, DSP-1, `$6000`, WRIO, demi-teinte, SBC, ports SPC, registres DMA, `.srm` (fenêtre PC) faits ; ExHiROM, SA-1, SPC7110, temporisation à faire |
 | 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | [CONFORMITE](gameboy-conformite.fr.md) | RAM MBC3, port série, boot CGB, ROM+RAM `$08/$09` faits ; HDMA, fenêtre, temporisation, puces dédiées à faire |
-| 5 | PC Engine | [rendu](pcengine.fr.md) | à faire | — |
+| 5 | PC Engine | [rendu](pcengine.fr.md) | [CONFORMITE](pcengine-conformite.fr.md) | CPU, RCR, BYR, timer, VCE, PSG, 384 Kio faits ; mappers SF2/Populous, VDC DMA, temporisation, manette à faire |
 | 6 | Master System, Game Gear, SG-1000, MSX | [rendu](sms-msx.fr.md) | à faire | — |
 | 7 | Neo Geo | [rendu](neogeo.fr.md) | à faire | — |
 | 8 | Neo Geo Pocket | [rendu](ngp.fr.md) | à faire | — |

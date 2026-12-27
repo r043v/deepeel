@@ -570,3 +570,9 @@ statique composable — à comparer avec le solve concolique du noyau.
 | Go-Explore générique (archive d'états, empreinte écran, octet de vies ; 23,6 % observés sur Raiden contre 17,6 % en jeu aléatoire) | §3 du plan général |
 
 Les nombres produits sur ROMs réelles restent des observations de l'outil.
+
+## Fidélité d'après l'audit (27/12/2026)
+
+`huc_isa` (inférence des MPR) traitait les opcodes `$53`-`$5A` et `$43`-`$4A` comme des TAM/TMA ; seuls `$53` et `$43`
+le sont, avec le masque en opérande. Le runtime m0boy embarqué change aussi (ADC décimal, raster `$40`, première ligne
+du fond, lecture de `$1402` et du VCE, bruit PSG) : voir [la contre-vérification](../../audits/pcengine-conformite.fr.md).

@@ -94,13 +94,20 @@ static void isa_reg_effect(const uint8_t *b, uint32_t pc, const DpRegState *in, 
     case 0x88: h_step(out, DP_HUCR_Y, -1); return;
     case 0x82: h_set(out, DP_HUCR_X, 0); return;   // clx
     case 0xC2: h_set(out, DP_HUCR_Y, 0); return;   // cly
-    case 0x53 ... 0x5A:   // tam #n: MPR[n] <- A (the PCE's bank register)
-        if (out->known[DP_HUCR_A] & 1) h_set(out, DP_HUCR_MPR0 + (op & 7), (uint8_t)out->v[DP_HUCR_A]);
-        else h_kill(out, DP_HUCR_MPR0 + (op & 7));
+    case 0x53:            // tam #mask: every selected MPR <- A (the PCE's bank registers)
+        for (unsigned n = 0; n < 8; n++) {
+            if (!(b[1] & (1u << n))) continue;
+            if (out->known[DP_HUCR_A] & 1) h_set(out, DP_HUCR_MPR0 + n, (uint8_t)out->v[DP_HUCR_A]);
+            else h_kill(out, DP_HUCR_MPR0 + n);
+        }
         return;
-    case 0x43 ... 0x4A:   // tma #n: A <- MPR[n]
-        if (out->known[DP_HUCR_MPR0 + (op & 7)] & 1) h_set(out, DP_HUCR_A, (uint8_t)out->v[DP_HUCR_MPR0 + (op & 7)]);
-        else h_kill(out, DP_HUCR_A);
+    case 0x43:            // tma #mask: A <- the last selected MPR (mask 0 leaves A)
+        for (unsigned n = 8; n-- > 0;) {
+            if (!(b[1] & (1u << n))) continue;
+            if (out->known[DP_HUCR_MPR0 + n] & 1) h_set(out, DP_HUCR_A, (uint8_t)out->v[DP_HUCR_MPR0 + n]);
+            else h_kill(out, DP_HUCR_A);
+            break;
+        }
         return;
     }
     unsigned write = 0;
@@ -118,6 +125,7 @@ static void isa_reg_effect(const uint8_t *b, uint32_t pc, const DpRegState *in, 
         static const uint16_t keeps[] = {   // the documented no-write space
             0xEA, 0x1A, 0x3A, 0x5A, 0x7A, 0xDA, 0xFA,   // NOP family
             0x18, 0x38, 0x58, 0x78, 0xB8, 0xD8, 0xF8,   // CLC SEC CLI SEI CLV CLD SED
+            0x54, 0xD4,                                 // CSL CSH
             0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0,   // branches
             0x4C, 0x6C, 0x7C, 0x20, 0x60, 0x40, 0x00,   // jmp (ind)/(ind,x) jsr rts rti brk
             0x24, 0x2C, 0xC0, 0xE0, 0xC4, 0xE4,         // bit cpx cpy

@@ -118,6 +118,22 @@ static void test_huc6280(void) {
     CHECK(isa->table_dispatch(jmpx, &param) == 2 && param == 0x1234, "huc indexed table base");
     char txt[40];
     CHECK(isa->disasm(jsr, sizeof jsr, 0, txt, sizeof txt) == 3 && strstr(txt, "9000"), "disasm jsr");
+    // TAM is $53 and TMA $43, the MPR mask in the operand byte; their neighbours are not transfers
+    DpRegState before, after;
+    dp_regstate_clear(&before);
+    before.v[DP_HUCR_A] = 0x12; before.known[DP_HUCR_A] = 1;
+    const uint8_t tam[] = { 0x53, 0x03 };
+    isa->reg_effect(tam, 0, &before, &after, NULL);
+    CHECK((after.known[DP_HUCR_MPR0] & 1) && after.v[DP_HUCR_MPR0] == 0x12 && (after.known[DP_HUCR_MPR0 + 1] & 1) && after.v[DP_HUCR_MPR0 + 1] == 0x12, "tam #$03 writes MPR0 and MPR1");
+    CHECK(!(after.known[DP_HUCR_MPR0 + 2] & 1), "tam #$03 leaves MPR2");
+    before = after;
+    before.v[DP_HUCR_A] = 0x34;
+    const uint8_t csl[] = { 0x54 };
+    isa->reg_effect(csl, 0, &before, &after, NULL);
+    CHECK((after.known[DP_HUCR_A] & 1) && after.v[DP_HUCR_A] == 0x34 && !(after.known[DP_HUCR_MPR0 + 4] & 1), "csl is not a tam");
+    const uint8_t tma[] = { 0x43, 0x02 };
+    isa->reg_effect(tma, 0, &before, &after, NULL);
+    CHECK((after.known[DP_HUCR_A] & 1) && after.v[DP_HUCR_A] == 0x12, "tma #$02 reads MPR1");
 }
 
 static void test_68000(void) {
