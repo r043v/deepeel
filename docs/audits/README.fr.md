@@ -23,8 +23,8 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 5 | PC Engine | [rendu](pcengine.fr.md) | à faire | — |
 | 6 | Master System, Game Gear, SG-1000, MSX | [rendu](sms-msx.fr.md) | à faire | — |
 | 7 | Neo Geo | [rendu](neogeo.fr.md) | à faire | — |
-| 8 | Neo Geo Pocket | en cours | — | — |
-| 9 | WonderSwan | à faire | — | — |
+| 8 | Neo Geo Pocket | [rendu](ngp.fr.md) | à faire | — |
+| 9 | WonderSwan | en cours | — | — |
 | 10 | Vectrex, Cortex-M0+, DOS | à faire | — | — |
 
 GBA et GP32 sont confiées à un autre agent.
