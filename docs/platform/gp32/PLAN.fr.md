@@ -18,7 +18,7 @@ leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas
 révisions, les résultats, les écarts et la prochaine action dans cette
 section, consigner les preuves dans le journal concerné, puis s'arrêter.
 
-### Dépôts et provenance au 27 décembre 2026 (après étape 5)
+### Dépôts et provenance au 27 décembre 2026 (après étape 6)
 
 | Dépôt | Travail local | Référence | État |
 |---|---|---|---|
@@ -100,6 +100,62 @@ section, consigner les preuves dans le journal concerné, puis s'arrêter.
   exécution du code modifié ; `test_gba_waits.py` ajoute trois fixtures GBA
   (ARM `BL`, Thumb `BL` pair, fonction IWRAM modifiée dont la garde échoue)
   avec comparaison des IWRAM fidèle/port.
+**Étape 6 validée (27 décembre 2026)** :
+
+- **GP32 j58, trames 601–606** (état 600, entrées START+A 12/50, code port
+  `emit --port` + `-DM0_ARM_PORT=ON`) : pixels, EEPROM et `media.tsv` (images,
+  audio) identiques au fidèle ; 6 frontières VBlank comparées :
+  cycles, exceptions, CPSR et r0–r14 identiques, r15 diffère sur les 6 trames
+  (point d'arrêt différent), 57 octets de SDRAM diffèrent (pile/état
+  transitoire). `executed=8 004 960` fidèle contre `3 786 944` port,
+  `fallback=0` et `exceptions=0` des deux côtés. Coût hôte mesuré par
+  `perf stat -e instructions:u` avec hachage média : fidèle
+  `7 213 293 105` instructions en `0,675 s` (901,1 instr./pas invité) contre
+  port `298 863 578` instructions en `0,0656 s` (78,9 instr./pas) ;
+  ×24,1 d'instructions hôte et ×10,3 de temps écoulé.
+- **GP32 j59, trames 1800–2200** (état 1800, `pinball-hle.txt` complété) :
+  `533 664 000` pas fidèle contre `139 525 112` port, zéro repli/exception ;
+  cycles par VBlank identiques sur les 400 trames ; EEPROM identique et aucun
+  écart de nombre de couples stéréo. Divergence connue du port sans comptage
+  de cycles : audio dès la trame 1810 (336 trames), images dès 1811 (383
+  trames), CPSR/r0–r14 à partir de 1811–1812, SDRAM différente de 102 353
+  octets. Rappel de la cause mesurée à l'étape 3 : même grille matérielle de
+  timers (période 67 584 cycles) mais 234 échéances traitées par source dans
+  le fidèle contre 237 dans le port sur 12 trames. Coût hôte : fidèle
+  `470 741 726 820` instructions en `36,68 s` (882,1 instr./pas) contre port
+  `21 606 704 620` instructions en `1,919 s` (154,9 instr./pas) ;
+  ×21,8 d'instructions hôte et ×19,1 de temps.
+- **GP32 autres jeux ZPK** (extraits hors dépôt dans `/tmp`, état 10 puis
+  trames 11–40) :
+  - `Dyhard (eng)` : images finales identiques, audio et EEPROM identiques,
+    248 fichiers de carte SmartMedia identiques ; images différentes sur les
+    seules trames 21–25 (transition), SDRAM différente de 83 298 octets ;
+    `20 012 400` pas fidèle contre `13 000 684` port, zéro repli/exception ;
+    coût hôte `82 580 121 458` instructions en `13,73 s` contre
+    `69 948 836 407` en `6,88 s` (×2,00 de temps).
+  - `Dungeon and Guarder (eng)` : images finales, audio, EEPROM et 99 fichiers
+    de carte identiques ; images différentes sur les trames 18–21 seulement,
+    SDRAM différente de 110 134 octets ; `13 341 600` pas contre `8 230 393`,
+    zéro repli/exception ; coût hôte `102 356 366 802` instructions en
+    `9,56 s` contre `92 679 847 538` en `8,82 s`.
+- **GBA** : `test_waits.py` et `test_gba_waits.py` rc=0 (fixtures ARM, Thumb,
+  code modifiable et DMA/HBlank) ; `gba_video_choice.py` : `gba video choice:
+  ok` (zéro écart soft/Vulkan/compare). Fixture vidéo `fix_gba_video.gba`
+  rendue amorçable par en-tête temporaire et rejouée 24 trames en port : son
+  identique (`52 016` octets), trames PPM 2 à 24 identiques, seule la trame 1
+  diffère de 33 octets (11 pixels, transitoire d'amorçage) ; `585 299` pas
+  port contre `338 202` fidèle, `interpreted=0` ; coût hôte
+  `243 234 483` instructions en `0,0218 s` contre `153 176 591` en
+  `0,0169 s` (×1,59 d'instructions hôte et ×1,29 de temps).
+- **Limites restantes** : un seul jeu GP32 historique de référence (`Pinball
+  Dreams`) plus deux ZPK validés en profondeur et un quatrième seulement
+  amorcé ; l'archive `Little Wizard` n'a pas été validée (quota `/tmp`) ;
+  écarts transitoires d'images sur transitions/amorçage ; SDRAM non identique
+  au bord de trame ; divergence j59 par coalescence d'IRQ de timers ; accès
+  directs et fonctions feuilles limités comme aux étapes 4–5 ; le coût hôte
+  reste élevé sur les ZPK (jusqu'à ~5 400–11 300 instructions hôte par pas
+  invité, réduction à poursuivre) ; les fixtures GBA ne testent pas d'écriture
+  persistante de sauvegarde.
 - Les artefacts Saturn non suivis à la racine et dans `docs/platform/saturn/`
   restent sans rapport : ne pas les toucher ni les commiter.
 
@@ -251,31 +307,23 @@ reçu M1/V1–V35 ni GP32 j57–j59. Ne pas s'appuyer sur ces lignes anciennes.
 
 ### Prochaine action vérifiable
 
-**Étapes A, B, 3, 4 et 5 terminées.** Les dépôts sont réconciliés, le mode port
-`M0_ARM_PORT` ne compte plus les cycles, les attentes ARM/Thumb et GP32
-(stables, doubles, itérées) sont portées, les accès périphériques GP32 sont
-tarifés à 16 cycles, les validations longues sont mesurées, les adresses
-constantes propagées mènent aux périphériques directs avec retour au bus fidèle
-pour les cas dynamiques, et les fonctions feuilles ARM/Thumb sont formées avec
-registres locaux, appels C directs gardés et repli sur l'aiguilleur résiduel.
-Limites documentées : synchronisation HBlank/VBlank par le prochain événement
-matériel (pas d'ordonnanceur de ligne dédié), délais logiciels non exacts,
-coalescence d'IRQ de timers différente du fidèle (j59 diverge à partir de la
-trame 1810), accès directs limités au mode port et aux transferts simples
-alignés, et fonctions formées feuilles et acycliques (sans appels internes,
-indirects, boucles ni formes non supportées, qui restent à l'aiguilleur).
+**Étapes A, B, 3, 4, 5 et 6 terminées dans le périmètre disponible.** Le
+portage ARM (`M0_ARM_PORT`) ne compte plus les cycles, porte les attentes
+ARM/Thumb et GP32, tarife les accès MMIO GP32, propage les constantes vers les
+périphériques directs, forme les fonctions feuilles ARM/Thumb avec appels C
+directs gardés et conserve l'aiguilleur résiduel. La validation de l'étape 6
+couvre Pinball Dreams j58/j59, deux autres jeux GP32 ZPK, les fixtures GBA
+ARM/Thumb/DMA et la fixture vidéo, avec mesures de coût hôte.
 
-**Prochaine étape — étape 6 du portage ARM** : valider le portage complet sur
-les parcours disponibles (GP32 Pinball Dreams HLE direct, fixtures GBA ARM/Thumb
-et vidéo), comparer images par trame, son, sauvegardes, IRQ et replis, mesurer le
-coût hôte, et consigner les limites restantes (un seul jeu GP32 disponible,
-fonctions non feuilles encore à l'aiguilleur).
-
-**Étapes suivantes** : étendre la formation de fonctions aux appels internes et
-aux formes non supportées, puis reprendre la validation élargie quand d'autres
-jeux sont disponibles. Le chantier vidéo GBA V1–V35 est clos pour le périmètre
-actuel ; restent en backlog non bloquant le filtre V23 expérimental, le mode HD
-affine, la capture GPU multi-travailleurs et les mesures de coût ARM restantes.
+**Limites à traiter dans les prochaines sessions** : divergence j59 due à la
+coalescence d'IRQ de timers (limite du modèle sans cycles), écarts transitoires
+d'images sur transitions/amorçage, SDRAM non identique, synchronisation
+HBlank/VBlank par le prochain événement matériel, fonctions limitées aux
+feuilles acycliques (appels internes, boucles, indirects, LDM/STM, MUL, SWI et
+coprocesseur restent à l'aiguilleur), coût hôte encore élevé sur les ZPK, et
+validation d'autres jeux/sauvegardes GBA à compléter. Backlog non bloquant :
+filtre V23, mode HD affine, capture GPU multi-travailleurs et réduction du coût
+ARM restant.
 
 ### Rituel de mise à jour
 
@@ -366,10 +414,12 @@ La compaction en cours d’étape ne change pas le périmètre.
    l’aiguilleur pour les destinations inconnues et réinjecter les manques.
    Livré pour les fonctions feuilles ARM/Thumb en mode port ; les appels
    internes, boucles et formes non supportées restent à l’aiguilleur.
-6. [ ] Valider le portage complet sur les deux parcours et d’autres jeux.
+6. [x] Valider le portage complet sur les deux parcours et d’autres jeux.
    Comparer les images par trame, le son, les sauvegardes, les IRQ, les
    replis et le coût hôte. Reprendre le chantier vidéo GBA séparé ci-dessous.
    Aucun second CPU de jeu à synchroniser dans ces deux cœurs ARM.
+   Validé au 27 décembre 2026 sur j58/j59, deux ZPK et fixtures GBA ; limites
+   et coûts consignés dans le contexte permanent et les journaux.
 
 À chaque étape garder le cœur ARMv4T commun original et ses tests. Conserver
 les ROMs hors dépôt. Les parcours réels mesurent l’outil sur l’hôte. Vérifier
@@ -411,9 +461,12 @@ qui restent ouverts le sont pour les raisons suivantes :
   indirects, boucles, `LDM/STM`, multiplication, coprocesseur, SWI ou autre
   forme non modélisée restent entièrement sur l'aiguilleur ; les appels
   indirects et les entrées hors cibles de `BL` ne sont pas dirigés.
-- **Étape 6 et autres jeux** : seul `PinballDreams.fxe` est présent dans le
-  dossier hors dépôt ; Her Knights ou un second jeu réel ne sont pas
-  disponibles ici pour la validation demandée.
+- **Étape 6 et autres jeux** : validée au 27 décembre 2026 sur j58/j59,
+  `Dyhard (eng)` et `Dungeon and Guarder (eng)` (images/son/EEPROM/carte),
+  fixtures GBA ARM/Thumb/DMA et vidéo, avec mesures `perf`. Limites restantes :
+  Little Wizard non validé (quota `/tmp`), écarts transitoires d'images sur
+  transitions/amorçage, divergence j59 par timers, coût hôte élevé sur les ZPK
+  et absence de fixture GBA d'écriture de sauvegarde persistante.
 - **GBA** : les fixtures `test_gba_waits.py` et `test_gba_native.py` passent ;
   le mode `--no-pixels 1` a été ajouté (origines affines extraites et
   conservées, dates/état/son inchangés) pour le profil. Le plan Vulkan GBA

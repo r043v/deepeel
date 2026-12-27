@@ -208,3 +208,39 @@ résultat et la prochaine action sont dans le
   `BL` et retours imprévus restent sur l'aiguilleur. Prochaine action : étape 6
   (validation élargie et mesures) dans le
   [contexte permanent](PLAN.fr.md#contexte-permanent).
+
+
+## Étape 6 — validation complète et coût hôte (27 décembre 2026)
+
+- **GP32 j58 601–606** (Pinball Dreams HLE direct, état 600, entrées START+A
+  12/50) : pixels, EEPROM et `media.tsv` identiques ; VBlank : cycles,
+  exceptions, CPSR et r0–r14 identiques, r15 différent aux 6 trames, 57 octets
+  de SDRAM différents ; `8 004 960` pas fidèle contre `3 786 944` port,
+  `fallback=0`/`exceptions=0`. `perf stat -e instructions:u` avec
+  `GP32_VERIFY_MEDIA=1` : fidèle `7 213 293 105` instructions en `0,675 s`
+  (901,1 host/pas) contre port `298 863 578` en `0,0656 s` (78,9 host/pas).
+- **GP32 j59 1800–2200** (état 1800, `pinball-hle.txt` complété) :
+  `533 664 000` pas contre `139 525 112`, zéro repli/exception, cycles VBlank
+  identiques sur 400 trames, EEPROM et nombre de couples stéréo identiques ;
+  divergence connue audio trame 1810 (336 trames), images trame 1811 (383),
+  CPSR/r0–r14 1811–1812, SDRAM 102 353 octets différents. Coût : fidèle
+  `470 741 726 820` instructions en `36,68 s` (882,1 host/pas) contre port
+  `21 606 704 620` en `1,919 s` (154,9 host/pas), soit ×21,8 instructions et
+  ×19,1 temps.
+- **Autres jeux GP32 ZPK** (extraits hors dépôt, état 10, trames 11–40) :
+  `Dyhard (eng)` : images finales/audio/EEPROM/248 fichiers carte identiques,
+  seules les trames 21–25 diffèrent en image annoncée, SDRAM 83 298 octets ;
+  `20 012 400`→`13 000 684` pas, hôte `82 580 121 458`→`69 948 836 407`
+  instructions (`13,73 s`→`6,88 s`). `Dungeon and Guarder (eng)` : images
+  finales/audio/EEPROM/99 fichiers carte identiques, trames 18–21 différentes,
+  SDRAM 110 134 octets ; `13 341 600`→`8 230 393` pas, hôte
+  `102 356 366 802`→`92 679 847 538` instructions (`9,56 s`→`8,82 s`).
+  `Little Wizard` non validé (quota d'espace `/tmp`).
+- **GBA** : `test_waits.py`/`test_gba_waits.py` rc=0, `gba_video_choice` ok,
+  fixtures vidéo 24 trames en port : son identique, trames 2–24 identiques,
+  trame 1 différente de 33 octets, `interpreted=0`, coût hôte
+  `243 234 483`→`153 176 591` instructions (`0,0218 s`→`0,0169 s`).
+- **Limites consignées** : écarts transitoires d'images, SDRAM non identique,
+  divergence j59 par coalescence d'IRQ de timers, portée limitée des accès
+  directs/fonctions feuilles, coût hôte encore élevé sur ZPK, pas de fixture
+  GBA d'écriture persistante de sauvegarde, Little Wizard à reprendre.

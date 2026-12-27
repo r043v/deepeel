@@ -2244,3 +2244,23 @@ avec les preuves détaillées dans le
   [journal GP32](../gp32/JOURNAL.fr.md#étape-5--fonctions-c-registres-locaux-et-appels-directs-27-décembre-2026).
 - Prochaine action : étape 6 du portage ARM (validation élargie, mesures et
   limites restantes).
+
+
+<a id="etape-6-port-arm"></a>
+## Étape 6 — validation complète et coût hôte (27 décembre 2026)
+
+- Fixtures port GBA : `test_waits.py` et `test_gba_waits.py` rc=0 ; `func`,
+  `tfunc`, `guard` (IWRAM modifié) gardent des IWRAM identiques au fidèle et
+  les sorties images/son concordent ; `gba_video_choice.py` : `gba video
+  choice: ok` (soft/Vulkan/compare sans écart), `gba_fixed` couvre DMA et
+  périphériques directs. Fixture vidéo `fix_gba_video.gba` (en-tête temporaire
+  pour `m0_gba`) rejouée 24 trames en `--gba-port` : son identique, trames PPM
+  2–24 identiques, seule la trame 1 diffère de 33 octets (11 pixels),
+  `585 299` pas port contre `338 202` fidèle, `interpreted=0` ; coût hôte
+  `243 234 483` instructions en `0,0218 s` contre `153 176 591` en
+  `0,0169 s` (`perf stat -e instructions:u`).
+- GP32 (j58/j59 + `Dyhard` + `Dungeon and Guarder`, mesures et limites) :
+  voir le [journal GP32](../gp32/JOURNAL.fr.md#étape-6--validation-complète-et-coût-hôte-27-décembre-2026).
+- Limites restantes : pas de fixture GBA d'écriture de sauvegarde persistante
+  en port ; trame d'amorçage de la fixture vidéo ; réduction du coût ARM
+  restante ; backlog vidéo V23/HD/capture GPU inchangé.

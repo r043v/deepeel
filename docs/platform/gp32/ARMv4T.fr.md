@@ -2240,3 +2240,39 @@ garde en échec et le repli interprété du code modifié. Preuve détaillée da
 le
 [journal GP32](JOURNAL.fr.md#étape-5--fonctions-c-registres-locaux-et-appels-directs-27-décembre-2026).
 Prochaine action : étape 6 (validation élargie et mesures).
+
+
+<a id="etape-6-portage"></a>
+## Étape 6 du portage ARM — validation complète et coût hôte (27 décembre 2026)
+
+Validation des livraisons des étapes 3–5 en mode `M0_ARM_PORT` sur les
+parcours disponibles. GP32 Pinball Dreams HLE direct : j58 601–606 donne
+pixels, EEPROM et `media.tsv` identiques au fidèle, cycles/exceptions/CPSR et
+r0–r14 identiques aux VBlank, 57 octets de SDRAM différents, `8 004 960`→
+`3 786 944` pas, zéro repli/exception ; j59 1800–2200 donne cycles VBlank
+identiques, EEPROM et nombre de couples stéréo identiques, mais divergence
+audio dès 1810 et images dès 1811, due à la coalescence d'IRQ de timers déjà
+mesurée (234 contre 237 échéances par source sur 12 trames). Deux autres jeux
+ZPK (`Dyhard`, `Dungeon and Guarder`) : audio/EEPROM/cartes et images finales
+identiques, écarts transitoires d'images sur 4–5 trames, zéro repli/exception ;
+`Little Wizard` n'a pas été validé (quota `/tmp`). GBA : fixtures ARM/Thumb,
+code modifié, DMA et `gba_video_choice` ok ; fixture vidéo en port : son
+identique, trames 2–24 identiques, trame 1 à 33 octets près, `interpreted=0`.
+
+Coût hôte (`perf stat -e instructions:u`, avec hachage média GP32) :
+- GP32 j58 : `7 213 293 105` instructions / `0,675 s` fidèle contre
+  `298 863 578` / `0,0656 s` port (901,1→78,9 host/pas) ;
+- GP32 j59 : `470 741 726 820` / `36,68 s` contre `21 606 704 620` /
+  `1,919 s` (882,1→154,9 host/pas) ;
+- `Dyhard` : `82 580 121 458` / `13,73 s` contre `69 948 836 407` / `6,88 s` ;
+- `Dungeon and Guarder` : `102 356 366 802` / `9,56 s` contre
+  `92 679 847 538` / `8,82 s` ;
+- GBA vidéo 24 trames : `243 234 483` / `0,0218 s` contre `153 176 591` /
+  `0,0169 s`.
+
+Preuves détaillées dans le
+[journal GP32](JOURNAL.fr.md#étape-6--validation-complète-et-coût-hôte-27-décembre-2026).
+Limites restantes : écarts transitoires d'images, SDRAM non identique,
+divergence j59 par timers, portée des accès directs/fonctions feuilles, coût
+hôte encore élevé sur les ZPK, sauvegarde GBA persistante non couverte par une
+fixture port, `Little Wizard` à valider.

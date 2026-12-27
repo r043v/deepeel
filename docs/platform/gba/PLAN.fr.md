@@ -7,7 +7,7 @@
 décrit les dépôts divergents, les travaux V28–V35 non commités, l’état
 vérifié de GP32 j58–j59 dans la référence et les prochaines actions.
 
-**État local vérifié le 27 décembre 2026 (après étape 5).** V28 à V35
+**État local vérifié le 27 décembre 2026 (après étape 6).** V28 à V35
 sont commitées (`a0a457ff`) avec les patches `tools/gba_profile/`, la fixture
 `fix_gba_video.gba` et le test `gba_video_choice` ; le runtime GBA, la capture
 et le backend Vulkan sont dans m0boy (`59752549`, `699d0433`) et `src/mach/gba_video/`
@@ -38,9 +38,13 @@ simples alignés en mode port, fonctions formées feuilles et acycliques seuleme
 
 Décision V35 : garder SDL/`soft` par défaut et Vulkan explicite ; filtre V23
 expérimental, cache de tuiles rejeté, listes actives/SIMD sous macro.
-Prochaine action : étape 6 du portage ARM dans le
-[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (validation élargie,
-mesures et limites restantes).
+L’étape 6 a validé les fixtures ARM/Thumb/DMA et la fixture vidéo en mode
+port (`gba_video_choice`: `ok`, son identique, trame 1 à 33 octets près et
+trames 2–24 identiques), mesuré le coût hôte (`243 234 483` instructions
+fidèle contre `153 176 591` port sur 24 trames) et consigné les limites dans
+le [contexte permanent](../gp32/PLAN.fr.md#contexte-permanent). Prochaine
+action : réduire le coût ARM restant et étendre la validation GBA (sauvegardes
+persistantes, autres jeux) ; backlog vidéo V23/HD/capture GPU inchangé.
 
 Sur l’export M1, M0_ARM_PORT_CLOCK ne sélectionne pas le regroupement.
 M0_ARM_EVENT_WAIT modifie le décompte des pas. Voir A4 pour les témoins.
