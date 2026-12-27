@@ -15,7 +15,7 @@ def main():
             subprocess.run(args, cwd=kw.get("cwd", tmp), check=True)
 
         root = Path(tmp)
-        image = bytearray(0x2c0)
+        image = bytearray(0x400)
         # LDR/CMP/BEQ, two polls across a cache line, Thumb LDR/CMP/BEQ,
         # decrement delay and an accumulator with a loop-carried dependency.
         struct.pack_into("<3I", image, 0, 0xe5910000, 0xe3500000, 0x0afffffc)
@@ -50,6 +50,23 @@ def main():
         # Thumb function called through a BL pair and returning with BX LR.
         struct.pack_into("<4H", image, 0x280, 0x2000, 0xf000, 0xf80d, 0xe7fe)
         struct.pack_into("<2H", image, 0x2a0, 0x3001, 0x4770)
+        # Caller with an internal BL, a loop, a leaf using MUL, and LDM/STM.
+        struct.pack_into("<2I", image, 0x220, 0xeb00000e, 0xeafffffe)
+        # push {lr}; mov; mov; bl leaf; add; pop {pc}
+        struct.pack_into("<6I", image, 0x260, 0xe92d4000, 0xe3a01004, 0xe3a02005,
+                         0xeb00000f, 0xe2800001, 0xe8bd8000)
+        struct.pack_into("<3I", image, 0x2b0, 0xe0000291, 0xe2800003, 0xe12fff1e)
+        struct.pack_into("<2I", image, 0x2c0, 0xeb000006, 0xeafffffe)
+        struct.pack_into("<6I", image, 0x2e0, 0xe3a00000, 0xe3a01005, 0xe0800001,
+                         0xe2511001, 0x1afffffc, 0xe12fff1e)
+        struct.pack_into("<2I", image, 0x320, 0xeb000006, 0xeafffffe)
+        struct.pack_into("<3I", image, 0x340, 0xe2511001, 0x1afffffd, 0xe12fff1e)
+        struct.pack_into("<2I", image, 0x360, 0xeb000006, 0xeafffffe)
+        struct.pack_into("<2I", image, 0x370, 0xeb000006, 0xeafffffe)
+        struct.pack_into("<4I", image, 0x380, 0xe3500000, 0x05821000, 0x15923000, 0xe12fff1e)
+        struct.pack_into("<2I", image, 0x390, 0xe8a28002, 0xe12fff1e)
+        struct.pack_into("<2I", image, 0x3a0, 0xeb000006, 0xeafffffe)
+        struct.pack_into("<4I", image, 0x3c0, 0xe92d0030, 0xe8bd00c0, 0xe0860007, 0xe12fff1e)
         (root / "image.bin").write_bytes(image)
         (root / "trace.code").write_text("""base 0c000000
     0 c natural arm
@@ -68,6 +85,19 @@ def main():
     1e0 c natural arm
     280 8 natural thumb
     2a0 4 natural thumb
+    220 8 natural arm
+    260 18 natural arm
+    2b0 c natural arm
+    2c0 8 natural arm
+    2e0 18 natural arm
+    320 8 natural arm
+    340 c natural arm
+    360 8 natural arm
+    370 8 natural arm
+    380 10 natural arm
+    390 8 natural arm
+    3a0 8 natural arm
+    3c0 10 natural arm
     """)
         run(emit)
         report = (root / "app.c").read_text()
@@ -118,6 +148,11 @@ def main():
         assert "gp32_function_guard(cpu" in port_app
         assert "gp32_call_func(m0_gp32_func_arm_0c0001e0, cpu, run, 0x0c0001c4u, 0x0c0001e0u, 3, false)" in port_parts
         assert "gp32_call_func(m0_gp32_func_thumb_0c0002a0, cpu, run, 0x0c000287u, 0x0c0002a0u, 2, true)" in port_parts
+        for entry in ("0c000260", "0c0002e0", "0c0002b0", "0c000340", "0c000380", "0c000390", "0c0003c0"):
+            assert f"int m0_gp32_func_arm_{entry}(Arm920t *cpu, Arm920tAot *run)" in port_app
+        assert "int fr = m0_gp32_func_arm_0c0002b0(cpu, run);" in port_app
+        assert "run->port_spins" in port_app
+        assert "base_0c0003c0" in port_app
         for forbidden in ("*run->budget -=", "*run->budget <", "run->cost > *run->budget",
                           "M0_ARM_PORT_CLOCK"):
             assert forbidden not in port_parts, forbidden

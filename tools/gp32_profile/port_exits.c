@@ -44,7 +44,7 @@ int main(void)
 {
     uint8_t ram[1024] = {0};
     FILE *image = fopen("image.bin", "rb");
-    assert(image && fread(ram, 1, 0x2c0, image) == 0x2c0 && !fclose(image));
+    assert(image && fread(ram, 1, 0x400, image) == 0x400 && !fclose(image));
     const unsigned base = S3C2400_SDRAM_BASE;
     S3c2400Bus bus = {.ram = ram, .ram_size = sizeof ram,
                       .mmio = {.read = peripheral_read, .write = peripheral_write}};
@@ -213,6 +213,113 @@ int main(void)
     probe.r[0] = 0;
     assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
     assert(probe.r[0] == 1 && !misses);
+
+    /* Formed function with an internal direct call and a MUL leaf. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 40, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x220;
+    probe.r[13] = base + 0x3f0;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 24 && probe.r[13] == base + 0x3f0 && !misses);
+
+    /* A modified instruction in the inner leaf fails its guard; the outer
+       formed function returns to the dispatcher, which runs the new word. */
+    gp32_store(ram + 0x2b4, 0xe2800004u, 4); /* add r0, r0, #4 */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 60, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x220;
+    probe.r[13] = base + 0x3f0;
+    /* The changed word is executed once by the dispatcher and returns to the
+       machine; the next run resumes after it and finishes the outer call. */
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[15] == base + 0x2b8 && misses == 1);
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 25 && probe.r[13] == base + 0x3f0 && misses == 1);
+    gp32_store(ram + 0x2b4, 0xe2800003u, 4);
+
+    /* Loop inside a formed function and its port back-edge valve. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 120, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x2c0;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 15 && !misses);
+
+    /* A loop that outlasts the valve leaves the formed function with the
+       event span set and the loop head as the resumed address. */
+    {
+        extern int m0_gp32_func_arm_0c000340(Arm920t *, Arm920tAot *);
+        arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+        budget = 1000;
+        misses = 0;
+        run = (Arm920tAot){.left = 100000, .budget = &budget, .cost = 1,
+                           .interpreted = &misses, .stable_read = unstable};
+        probe.r[1] = 5000;
+        probe.r[15] = base + 0x340;
+        assert(m0_gp32_func_arm_0c000340(&probe, &run) == 1);
+        assert(run.wait_span == 1001 && run.port_spins == 0);
+        assert(probe.r[15] == base + 0x340 && probe.r[1] == 904 && !misses);
+    }
+
+    /* Conditional stores and loads in a formed function. */
+    {
+        extern int m0_gp32_func_arm_0c000380(Arm920t *, Arm920tAot *);
+        arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+        budget = 1000;
+        misses = 0;
+        run = (Arm920tAot){.left = 20, .budget = &budget, .cost = 1,
+                           .interpreted = &misses, .stable_read = unstable};
+        gp32_store(ram + 0x3d0, 0x12345678u, 4);
+        probe.r[2] = base + 0x3d0;
+        probe.r[3] = 0;
+        assert(probe.r[0] == 0);
+        probe.r[0] = 1; /* streq skipped, ldrne loads */
+        assert(m0_gp32_func_arm_0c000380(&probe, &run) == 0);
+        assert(probe.r[3] == 0x12345678u && gp32_load(ram + 0x3d0, 4) == 0x12345678u);
+        probe.r[0] = 0; /* streq stores, ldrne skipped */
+        probe.r[1] = 0xaabbccdd;
+        probe.r[3] = 0x55;
+        assert(m0_gp32_func_arm_0c000380(&probe, &run) == 0);
+        assert(probe.r[3] == 0x55 && gp32_load(ram + 0x3d0, 4) == 0xaabbccddu);
+        assert(!misses);
+    }
+
+    /* STM with PC stores the architectural return value and writes back. */
+    {
+        extern int m0_gp32_func_arm_0c000390(Arm920t *, Arm920tAot *);
+        arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+        budget = 1000;
+        misses = 0;
+        run = (Arm920tAot){.left = 10, .budget = &budget, .cost = 1,
+                           .interpreted = &misses, .stable_read = unstable};
+        probe.r[1] = 0x11112222;
+        probe.r[2] = base + 0x3d8;
+        assert(m0_gp32_func_arm_0c000390(&probe, &run) == 0);
+        assert(gp32_load(ram + 0x3d8, 4) == 0x11112222u);
+        assert(gp32_load(ram + 0x3dc, 4) == base + 0x39c && probe.r[2] == base + 0x3e0);
+        assert(!misses);
+    }
+
+    /* LDM/STM inside a formed function. */
+    arm920t_reset(&probe, (Arm920tConfig){.bus = &bus}, false);
+    budget = 1000;
+    misses = 0;
+    run = (Arm920tAot){.left = 20, .budget = &budget, .cost = 1,
+                       .interpreted = &misses, .stable_read = unstable};
+    probe.r[15] = base + 0x3a0;
+    probe.r[4] = 11;
+    probe.r[5] = 22;
+    probe.r[13] = base + 0x3f0;
+    assert(arm920t_aot_run(&probe, &run) == ARM920T_INSTRUCTION);
+    assert(probe.r[0] == 33 && probe.r[13] == base + 0x3f0 && !misses);
 
     /* A loop with no hardware event reaches the safety valve and asks the
        scheduler for the next event instead of spinning forever. */

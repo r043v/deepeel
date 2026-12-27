@@ -205,6 +205,53 @@ def main():
         for key in ("frames", "images", "sound"):
             assert guard_fields[key] == guard_reference[key], (key, guard_reference, guard_fields)
 
+        # Formed functions with internal calls, loops, MUL and LDM/STM in
+        # both instruction sets. ARM stores its result at IWRAM 0, switches
+        # to Thumb, whose formed outer function calls a formed inner leaf.
+        multi_rom = root / "multi.gba"
+        multi_coverage = root / "multi.code"
+        mcode = bytearray(0x200)
+        struct.pack_into("<8I", mcode, 0,
+            0xe3a00000, 0xeb00001d, 0xe3a02403, 0xe5820000,
+            0xe59f0000, 0xe12fff10, 0x08000201, 0xeafffffe)
+        struct.pack_into("<12I", mcode, 0x80,
+            0xe92d4030, 0xe3a00000, 0xeb00000c, 0xe1a04000,
+            0xe3a01004, 0xe3a02005, 0xeb000018, 0xe1a05000,
+            0xe92d0030, 0xe8bd00c0, 0xe0860007, 0xe8bd8030)
+        struct.pack_into("<6I", mcode, 0xc0,
+            0xe3a00000, 0xe3a01005, 0xe0800001, 0xe2511001,
+            0x1afffffc, 0xe12fff1e)
+        struct.pack_into("<3I", mcode, 0x100,
+            0xe0000291, 0xe2800003, 0xe12fff1e)
+        struct.pack_into("<5H", mcode, 0x140, 0x2002, 0xf000, 0xf81d, 0x6050, 0xe7fe)
+        struct.pack_into("<10H", mcode, 0x180,
+            0xb510, 0x2000, 0x2403, 0x1900, 0x1e64, 0xd1fc, 0xf000, 0xf818, 0x1c40, 0xbd10)
+        struct.pack_into("<2H", mcode, 0x1c0, 0x1dc0, 0x4770)
+        multi_rom.write_bytes(bytearray(header) + mcode)
+        multi_ref_dump = root / "multi-ref.dump"
+        multi_expected = run(reference, multi_rom, *frames, "--code", multi_coverage,
+                             "--dump", multi_ref_dump).splitlines()[0]
+        assert struct.unpack_from("<2I", multi_ref_dump.read_bytes(), 0) == (38, 14)
+        rom = multi_rom
+        multi_binary = build("multi-port", "-DCMAKE_C_FLAGS=", "--coverage", multi_coverage,
+                             "--gba-port")
+        multi_app = (root / "multi-port/aot/game.c").read_text()
+        for entry, mode in ((0x08000140, "arm"), (0x08000180, "arm"), (0x080001c0, "arm"),
+                            (0x08000240, "thumb"), (0x08000280, "thumb")):
+            assert f"int m0_gba_func_{mode}_{entry:08x}(GbaBus *g, unsigned *steps)" in multi_app, f"missing {mode} {entry:08x}"
+        assert "int fr = m0_gba_func_arm_08000180(g, steps);" in multi_app
+        assert "int fr = m0_gba_func_arm_080001c0(g, steps);" in multi_app
+        assert "int fr = m0_gba_func_thumb_08000280(g, steps);" in multi_app
+        assert "gba_port_backedge" in multi_app
+        Path("/tmp/opencode/multi.code").write_text(multi_coverage.read_text())
+        multi_dump = root / "multi-port.dump"
+        multi_result = run(multi_binary, multi_rom, *frames, "--dump", multi_dump).splitlines()[0]
+        assert multi_ref_dump.read_bytes() == multi_dump.read_bytes()
+        multi_fields = dict(item.split("=", 1) for item in multi_result.split())
+        multi_reference = dict(item.split("=", 1) for item in multi_expected.split())
+        for key in ("frames", "images", "sound"):
+            assert multi_fields[key] == multi_reference[key], (key, multi_reference, multi_fields)
+
         # True-port clock: generated code drops fetch/internal cycle accounting;
         # time advances through waits and machine accesses. The picture and
         # sound remain those of the faithful build, while steps/state differ.
