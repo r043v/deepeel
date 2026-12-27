@@ -22,8 +22,8 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 4 | Game Boy / GBC | [rendu](gameboy.fr.md) | [CONFORMITE](gameboy-conformite.fr.md) | RAM MBC3, port série, boot CGB, ROM+RAM `$08/$09` faits ; HDMA, fenêtre, temporisation, puces dédiées à faire |
 | 5 | PC Engine | [rendu](pcengine.fr.md) | à faire | — |
 | 6 | Master System, Game Gear, SG-1000, MSX | [rendu](sms-msx.fr.md) | à faire | — |
-| 7 | Neo Geo | en cours | — | — |
-| 8 | Neo Geo Pocket | à faire | — | — |
+| 7 | Neo Geo | [rendu](neogeo.fr.md) | à faire | — |
+| 8 | Neo Geo Pocket | en cours | — | — |
 | 9 | WonderSwan | à faire | — | — |
 | 10 | Vectrex, Cortex-M0+, DOS | à faire | — | — |
 
