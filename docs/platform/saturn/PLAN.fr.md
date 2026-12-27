@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, graines statiques SH-2 qualifiées. Suite C1, écrasement RAM.**
+**27 décembre 2026 · C1 en cours, écrasement WRAM sur un mot qualifié. Suite C1, écriture partielle.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -224,3 +224,12 @@ et [la couverture](COUVERTURE.fr.md).
 Prochaine action C1, écraser en WRAM une instruction de l’image avant
 son exécution. Comparer avec un parcours sans écriture et vérifier
 l’attribution des octets remplacés et de leurs voisins intacts.
+
+### 27 décembre 2026 · C1, remplacement d’une instruction en WRAM
+
+Depuis deepeel `4fc55746` et m0boy `db4ae7a3`, le mot remplacé sort de
+l’image et les six octets voisins conservent leur source naturelle.
+Voir [le journal](JOURNAL.fr.md) et [la couverture](COUVERTURE.fr.md).
+Prochaine action C1, étendre `saturn_wram` à MOV.B sur l’octet haut puis
+bas du mot et à une réécriture identique. Vérifier la provenance par
+octet et distinguer le compteur par instruction de la couverture par octet.

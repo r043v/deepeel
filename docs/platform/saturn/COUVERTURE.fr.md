@@ -600,3 +600,23 @@ retient deux entrées que `closure_walk_untrusted` parcourt.
 Sans image fournie à l’analyse, aucune graine et aucune marque provisoire.
 Dans les deux parcours, `saturn_indirect` vérifie que les trois routines
 restent sans source d’exécution et sans marque `DP_CORE_STATIC`.
+
+### SH-2 · Remplacement d’une instruction en WRAM
+
+À 0x06004020, `fix_saturn_intact.bin` exécute MOV #7,R2. Dans
+`fix_saturn_wram.bin`, MOV.W écrit 0x0009 à cette adresse avant le
+branchement. Le NOP laisse R2 inchangé. Le test `saturn_wram` contrôle
+`rom_index` avant l’exécution puis R2 après le pas. Il relance ensuite
+chaque image sur une machine neuve pour mesurer la couverture.
+
+| Observation | Témoin | Avec écriture |
+|---|---|---|
+| Index des deux octets | 0x20 et 0x21 | −1 chacun |
+| Source à +0x20 et +0x21 | naturelle | aucune, sans marque statique |
+| NOP précédent, BRA suivant et slot | naturels | naturels |
+| `exec_outside` | 0 | 1 |
+| `exec_wram_rom` | 0 | 0 |
+
+Dans `src/mach/saturn_machine.c`, `bus_access` retire l’origine des
+octets modifiés. `outside_rom` dans `src/explore/core.c` compte une
+instruction hors image. L’écriture immédiate ne provient d’aucune copie.

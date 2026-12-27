@@ -1106,3 +1106,22 @@ ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvst
 ```
 
 13/13 réussis. Suite C1, écrasement RAM.
+
+## 27 décembre 2026 · C1, mot remplacé en WRAM
+
+Départ deepeel `4fc55746`, m0boy `db4ae7a3`. Préparation dans un worktree
+dédié et validation locale dans le build principal. Le serveur OpenCode
+a quitté avec le code 1 avant consultation du catalogue. Deux images
+synthétiques, sans sessions, 1 000 pas, 32 par chemin.
+
+```sh
+cmake -S . -B build
+mkdir -p build/braf-tmp
+TMPDIR=$PWD/build/braf-tmp cmake --build build --target test_saturn_wram -j4
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(wram|indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure -j3
+```
+
+14/14 réussis. Une instruction hors image après MOV.W, zéro sans écriture.
+Les deux octets remplacés perdent leur attribution, les six voisins la
+conservent. [Résultats détaillés](COUVERTURE.fr.md). Moteur inchangé.
+Suite C1, écriture partielle et réécriture identique.

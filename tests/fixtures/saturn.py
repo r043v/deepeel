@@ -42,6 +42,15 @@ def build_saturn(out):
     struct.pack_into(">I", roots, 0x80, base + 0x60)
     write("fix_saturn_roots.bin", roots)
 
+    # MOVA target,R0; MOV #9,R1; MOV.W R1,@R0; BRA target-2; NOP.
+    # Both bytes of MOV #7,R2 become NOP before the first fetch.
+    wram = bytearray(0x100)
+    struct.pack_into(">5H", wram, 0, 0xc707, 0xe109, 0x2011, 0xa00a, 0x0009)
+    struct.pack_into(">4H", wram, 0x1e, 0x0009, 0xe207, 0xaffe, 0x0009)
+    write("fix_saturn_wram.bin", wram)
+    struct.pack_into(">H", wram, 4, 0x0009)  # No store in the control run.
+    write("fix_saturn_intact.bin", wram)
+
     # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
     probe = bytearray(0x80)
     struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,
