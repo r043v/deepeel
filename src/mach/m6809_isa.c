@@ -4,9 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
+// a postbyte the 6809 does not define makes the whole length negative: the instruction is illegal
 static int indexed_len(const uint8_t *b, int pos) {
     const uint8_t pb = b[pos];
     if (!(pb & 0x80)) return 1;
+    const unsigned kind = pb & 15, indirect = pb & 0x10;
+    if (kind == 7 || kind == 10 || kind == 14 || (kind == 15 && !indirect) || (indirect && (kind == 0 || kind == 2)))
+        return -64;
     switch (pb & 15) {
     case 8: case 12: return 2;
     case 9: case 13: case 15: return 3;

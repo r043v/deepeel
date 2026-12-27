@@ -4,6 +4,7 @@
 // data read/write observers (on_read/on_write) the explorer needs.
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include <stdio.h>
 
 #include "../core/dpmachine.h"
@@ -106,6 +107,8 @@ static int vx_run(DpMachine *m) {
     const uint32_t stop = v->cpu.cycles + 1u;
     m6809_run(v, stop);
     via_sync(v, v->cpu.cycles);
+    // the polling-loop skip stops at the frame's end: keep that end ahead of the clock
+    while ((int32_t)(v->cpu.cycles - v->frame_end - VX_FRAME_CYCLES) >= 0) v->frame_end += VX_FRAME_CYCLES;
     return v->cpu.illegal < 1000u;
 }
 
@@ -190,6 +193,8 @@ static uint64_t vx_state_hash(DpMachine *m) {
     t.via.time = t.via.accesses = t.via.segments = 0;
     t.via.ay_epoch = t.via.pen_cycles = t.via.pen_sig = t.via.calm = 0;
     t.via.spin_cycles = t.via.spin_accesses = t.via.spin_writes = t.via.skipped = 0;
+    t.via.spin_pc = t.via.spin_x = t.via.spin_y = t.via.spin_u = t.via.spin_s = 0;   // the spin detector's snapshot
+    t.via.spin_a = t.via.spin_b = t.via.spin_dp = t.via.spin_cc = t.via.spin_ifr = 0;
     t.frame_end = 0;
     return vx_fnv(UINT64_C(14695981039346656037), &t, sizeof t);
 }
@@ -252,6 +257,12 @@ static void vx_set_input(DpMachine *m, uint32_t mask) {
     v->joy_y = (mask & DP_IN_UP) ? 255 : (mask & DP_IN_DOWN) ? 0 : 128;
     v->buttons = (uint8_t)(((mask & DP_IN_B1) ? 1 : 0) | ((mask & DP_IN_B2) ? 2 : 0) |
                            ((mask & DP_IN_C) ? 4 : 0) | ((mask & DP_IN_X) ? 8 : 0));
+    // the second controller: its pots on the multiplexer's channels 2 and 3, its buttons in the high nibble
+    const uint32_t two = mask >> DP_IN_PORT2;
+    v->joy2_x = (two & DP_IN_LEFT) ? 0 : (two & DP_IN_RIGHT) ? 255 : 128;
+    v->joy2_y = (two & DP_IN_UP) ? 255 : (two & DP_IN_DOWN) ? 0 : 128;
+    v->buttons |= (uint8_t)(((two & DP_IN_B1) ? 0x10 : 0) | ((two & DP_IN_B2) ? 0x20 : 0) |
+                            ((two & DP_IN_C) ? 0x40 : 0) | ((two & DP_IN_X) ? 0x80 : 0));
     v->via.ay[14] = (uint8_t)~v->buttons;
 }
 
@@ -259,8 +270,9 @@ static unsigned vx_domains(DpMachine *m, DpDomain *out, unsigned max) {
     const Vectrex *v = &((VxWrap *)m->impl)->v;
     const DpDomain all[] = {
         {"wram", v->ram, sizeof v->ram},
-        {"cpu_regs", &v->cpu.a, 12},
-        {"via", &v->via.ora, 32},
+        {"cpu_regs", (const uint8_t *)&v->cpu, offsetof(M6809, pc) + sizeof v->cpu.pc},
+        {"via", (const uint8_t *)&v->via, offsetof(VIA, time)},       // ports, timers, the analog side and the PSG registers
+        {"psg", (const uint8_t *)&v->sound, sizeof v->sound},
     };
     unsigned n = 0;
     for (; n < sizeof all / sizeof *all && n < max; ++n) out[n] = all[n];
@@ -349,6 +361,7 @@ DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *b
     m->cut_pc = vx_cut_pc;
     m->cut_sp = vx_cut_sp;
     m->set_input = vx_set_input;
+    m->port2 = 1;
     m->domains = vx_domains;
     m->clone = vx_clone;
     m->close = vx_close;

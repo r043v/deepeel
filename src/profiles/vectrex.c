@@ -42,7 +42,7 @@ static const DpEntry vectrex_entries[] = {
 };
 
 static const DpIrq vectrex_irqs[] = {
-    { 0, 0xfff6, "VIA IRQ" },
+    { 0, 0xfff8, "VIA IRQ" },
 };
 
 const DpPlatform *dp_platform_vectrex(void) {
