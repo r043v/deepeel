@@ -1,0 +1,148 @@
+diff --git a/targets/common/video/m0_vk.c b/targets/common/video/m0_vk.c
+index c412ad7..8b12c09 100644
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -56,6 +56,8 @@ struct M0Vk {
+     VkDescriptorSet present_set;
+     VkPipelineLayout present_layout;
+     VkPipeline present_pipeline;
++    Buffer readback;
++    int reuse_readback, readback_mode;
+     Buffer window;              /* tests: a copy of the image presented */
+     uint32_t window_w, window_h; /* 0: none yet */
+ };
+@@ -315,6 +317,8 @@ static int open_present(M0Vk *v)
+ M0Vk *m0_vk_open(const M0VkConfig *config)
+ {
+     M0Vk *v = calloc(1, sizeof *v);
++    const char *reuse = getenv("M0_VK_READ_REUSE");
++    if (v) v->reuse_readback = reuse && !strcmp(reuse, "1");
+     if (!v) return NULL;
+     if (config) v->config = *config;
+     if (open_device(v) && (!v->chain.surface || open_present(v))) return v;
+@@ -332,6 +336,7 @@ void m0_vk_close(M0Vk *v)
+         buffer_free(v, &v->regs);
+         buffer_free(v, &v->staging);
+         buffer_free(v, &v->window);
++        buffer_free(v, &v->readback);
+         vkDestroyPipeline(v->device, v->pipeline, NULL);
+         vkDestroyPipelineLayout(v->device, v->layout, NULL);
+         vkDestroyDescriptorPool(v->device, v->pool, NULL);
+@@ -590,15 +595,22 @@ static void read_split(double *start, double *duration)
+     *start = end;
+ }
+ 
++VkDeviceSize m0_vk_read_capacity(const M0Vk *v) { return v->readback.size; }
++
+ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+ {
+-    Buffer host = { 0 };
++    Buffer *host = &v->readback;
+     const VkDeviceSize size = (VkDeviceSize)v->width * v->height * 4u;
+     if (!v->picture.buffer || !wait_idle(v)) return 0;
+     const char *mode = getenv("M0_VK_READ_CACHED");
+     int host_mode = mode && !strcmp(mode, "1") ? READBACK_CACHED : READBACK;
+     double start = v->timers ? read_clock_us() : 0;
+-    if (!buffer_make(v, &host, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, host_mode)) return 0;
++    /* The previous transfer has finished. Copy only the current frame on shrink. */
++    if (!host->buffer || host->size < size || host_mode != v->readback_mode) {
++        if (host->buffer) buffer_free(v, host);
++        if (!buffer_make(v, host, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, host_mode)) return 0;
++        v->readback_mode = host_mode;
++    }
+     if (v->timers) read_split(&start, &v->read_times.allocation);
+     int ok = begin(v);
+     if (ok) {
+@@ -609,7 +621,7 @@ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+         barrier(v, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
+                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+         const VkBufferCopy copy = { 0, 0, size };
+-        vkCmdCopyBuffer(v->command, v->picture.buffer, host.buffer, 1, &copy);
++        vkCmdCopyBuffer(v->command, v->picture.buffer, host->buffer, 1, &copy);
+         barrier(v, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+         if (v->timers) vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, v->timers, 3);
+         if (v->timers) read_split(&start, &v->read_times.recording);
+@@ -618,7 +630,7 @@ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+         if (ok) ok = wait_idle(v);
+         if (v->timers) read_split(&start, &v->read_times.wait);
+     }
+-    if (ok) memcpy(pixels, host.map, (size_t)size);
++    if (ok) memcpy(pixels, host->map, (size_t)size);
+     if (v->timers) read_split(&start, &v->read_times.copy);
+     if (ok && v->picture_bgr) {
+         for (size_t i = 0; i < size / 4; ++i) {
+@@ -627,7 +639,7 @@ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+         }
+     }
+     if (v->timers) read_split(&start, &v->read_times.conversion);
+-    buffer_free(v, &host);
++    if (!v->reuse_readback) buffer_free(v, host);
+     if (v->timers) read_split(&start, &v->read_times.release);
+     return ok;
+ }
+diff --git a/targets/common/video/m0_vk.h b/targets/common/video/m0_vk.h
+index ee7bd7c..f55d204 100644
+--- a/targets/common/video/m0_vk.h
++++ b/targets/common/video/m0_vk.h
+@@ -59,6 +59,7 @@ void m0_vk_extent(const M0Vk *v, uint32_t *width, uint32_t *height);
+ void m0_vk_resized(M0Vk *v);
+ 
+ /* Reads the picture back (waits for the GPU): tests and screenshots only. */
++VkDeviceSize m0_vk_read_capacity(const M0Vk *v);
+ int m0_vk_read(M0Vk *v, uint32_t *pixels);
+ /* Tests: the last presented window image, as B8G8R8A8 words.  Needs image_usage TRANSFER_SRC. */
+ int m0_vk_read_window(M0Vk *v, uint32_t *pixels, uint32_t capacity);
+diff --git a/targets/gba/runtime/CMakeLists.txt b/targets/gba/runtime/CMakeLists.txt
+index b2550b7..cd00981 100644
+--- a/targets/gba/runtime/CMakeLists.txt
++++ b/targets/gba/runtime/CMakeLists.txt
+@@ -32,6 +32,9 @@ if(BUILD_TESTS AND TARGET m0boy_vk)
+         ${CMAKE_CURRENT_SOURCE_DIR} ../video ../../common/runtime)
+     target_compile_definitions(test_gba_mode3 PRIVATE GBA_VIDEO_CAPTURE=1 GBA_TEST_OBJECTS=1)
+     target_link_libraries(test_gba_mode3 PRIVATE m0boy_vk)
++    add_test(NAME gba_read_resize COMMAND test_gba_mode3 resize)
++    set_tests_properties(gba_read_resize PROPERTIES SKIP_RETURN_CODE 77
++        ENVIRONMENT "M0_VK_READ_REUSE=1;M0_VK_READ_CACHED=1")
+     add_test(NAME gba_video COMMAND test_gba_mode3)
+     set_tests_properties(gba_video PROPERTIES SKIP_RETURN_CODE 77)
+ endif()
+diff --git a/targets/gba/runtime/test_gba_mode3.c b/targets/gba/runtime/test_gba_mode3.c
+index 31721ad..386ca5b 100644
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -217,6 +217,23 @@ static int compare(M0Vk *vk, M0VCapture *c, enum Scene scene)
+     return 0;
+ }
+ 
++static int check_resize(M0Vk *vk)
++{
++    const unsigned scales[] = {1, 2, 1, 2};
++    for (unsigned i = 0; i < 4; ++i) {
++        unsigned w = 240 * scales[i], h = 160 * scales[i];
++        for (unsigned j = 0; j < w * h; ++j) picture[j] = j ^ (i << 24);
++        if (!m0_vk_upload(vk, picture, w, h, w)) return 1;
++        memset(picture, 0xff, sizeof picture);
++        if (!m0_vk_read(vk, picture) ||
++            m0_vk_read_capacity(vk) != (i ? sizeof picture : sizeof picture / 4)) return 1;
++        for (unsigned j = 0; j < w * h; ++j)
++            if (picture[j] != (j ^ (i << 24))) return 1;
++        if (w * h < 160 * 960 && picture[w * h] != UINT32_MAX) return 1;
++    }
++    return 0;
++}
++
+ int main(int argc, char **argv)
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+@@ -225,6 +242,11 @@ int main(int argc, char **argv)
+     M0Vk *vk = m0_vk_open(&config);
+     if (!vk) return 77;
+     puts(m0_vk_device_name(vk));
++    if (argc == 2 && !strcmp(argv[1], "resize")) {
++        int result = check_resize(vk);
++        m0_vk_close(vk);
++        return result;
++    }
+     M0VCapture capture = {0};
+     int failed = !m0_vk_compositor(vk, hd ? gba_hd : gba_raw,
+                                   hd ? sizeof gba_hd : sizeof gba_raw, hd ? 960 : 240, 160,

@@ -1,0 +1,115 @@
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -26,6 +26,8 @@
+     double tick_us;
+     M0VkReadTimes read_times;
+     unsigned dispatches;
++    unsigned patch_barriers, patch_copies;
++    int replay_barriers;
+     unsigned max_lines;
+     uint32_t reported_type;
+     VkQueue queue;
+@@ -400,11 +402,20 @@
+         v->copies[i - from] = (VkBufferCopy){ c->patch[i].src, c->patch[i].dst, c->patch[i].size };
+     barrier(v, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+             VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+-    vkCmdCopyBuffer(v->command, v->staging.buffer, v->memory.buffer, to - from, v->copies);
++    if (v->timers) ++v->patch_barriers;
++    if (to != from) {
++        vkCmdCopyBuffer(v->command, v->staging.buffer, v->memory.buffer, to - from, v->copies);
++        if (v->timers) ++v->patch_copies;
++    }
+     barrier(v, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
++    if (v->timers) ++v->patch_barriers;
+ }
+ 
++void m0_vk_replay_barriers(M0Vk *v, int enabled) { v->replay_barriers = enabled; }
++unsigned m0_vk_patch_barriers(const M0Vk *v) { return v->patch_barriers; }
++unsigned m0_vk_patch_copies(const M0Vk *v) { return v->patch_copies; }
++
+ void m0_vk_limit_dispatch_lines(M0Vk *v, unsigned lines) { v->max_lines = lines; }
+ 
+ int m0_vk_enable_timing(M0Vk *v, int split)
+@@ -458,7 +469,7 @@
+            (size_t)(c->end - c->first) * c->reg_words * 4u);
+     if (!begin(v)) return 0;
+     if (v->timers) {
+-        v->dispatches = 0;
++        v->dispatches = v->patch_barriers = v->patch_copies = 0;
+         vkCmdResetQueryPool(v->command, v->timers, 0, 2);
+         if (v->split) vkCmdResetQueryPool(v->command, v->timers, 4, 1);
+         vkCmdWriteTimestamp(v->command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, v->timers, 0);
+@@ -474,6 +485,8 @@
+         uint32_t next = patch;
+         while (next < c->patches && c->patch[next].line <= line) ++next;
+         if (next != patch) record_patches(v, c, patch, next);
++        else if (v->replay_barriers && line != c->first)
++            record_patches(v, c, patch, patch);
+         patch = next;
+         uint32_t stop = patch < c->patches && c->patch[patch].line < c->end ? c->patch[patch].line : c->end;
+         /* Subdivide a stable span without replaying transfers or barriers. */
+--- a/targets/common/video/m0_vk.h
++++ b/targets/common/video/m0_vk.h
+@@ -41,6 +41,9 @@
+ 
+ unsigned m0_vk_dispatches(const M0Vk *v);
+ M0VkReadTimes m0_vk_read_times_us(const M0Vk *v);
++void m0_vk_replay_barriers(M0Vk *v, int enabled);
++unsigned m0_vk_patch_barriers(const M0Vk *v);
++unsigned m0_vk_patch_copies(const M0Vk *v);
+ void m0_vk_limit_dispatch_lines(M0Vk *v, unsigned lines);
+ int m0_vk_enable_timing(M0Vk *v, int split);
+ int m0_vk_finish_frame(M0Vk *v);
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -246,8 +246,9 @@
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+     int fixed = argc == 5 && !strcmp(argv[4], "fixed");
+-    int reverse = argc == 5 && !strcmp(argv[4], "reverse");
+-    int paired = reverse || (argc == 5 && !strcmp(argv[4], "pair"));
++    int barriers = argc == 5 && (!strcmp(argv[4], "barriers") || !strcmp(argv[4], "barriers-reverse"));
++    int reverse = argc == 5 && (!strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse"));
++    int paired = barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
+     int profile = (argc == 4 || fixed || paired) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+     if (argc > 3) {
+         if (!profile || (strcmp(argv[3], "1") && strcmp(argv[3], "8") && strcmp(argv[3], "0"))) return 2;
+@@ -285,19 +286,26 @@
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         if (paired) {
+             fixed = (i & 1u) ^ reverse;
+-            cadence = fixed ? 0 : interval;
+-            group_lines = fixed ? (interval ? interval : 160) : 0;
++            cadence = (barriers || fixed) ? 0 : interval;
++            group_lines = (barriers || fixed) ? (interval ? interval : 160) : 0;
++            if (barriers) m0_vk_replay_barriers(vk, !fixed);
+             m0_vk_limit_dispatch_lines(vk, group_lines);
+         }
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+         if (!failed && benchmark) {
+             unsigned dispatches = m0_vk_dispatches(vk);
+-            unsigned lines = fixed ? group_lines : cadence ? cadence : 160;
++            unsigned lines = (barriers || fixed) ? group_lines : cadence ? cadence : 160;
+             if (profile && dispatches != 160 / lines) {
+                 fprintf(stderr, "Frame %u: unexpected dispatch count %u\n", i, dispatches);
+                 failed = 1;
+                 break;
+             }
++            if (barriers && (m0_vk_patch_copies(vk) != 1 ||
++                             m0_vk_patch_barriers(vk) != (fixed ? 2 : 2 * dispatches))) {
++                fprintf(stderr, "Frame %u: unexpected patch copies or barriers\n", i);
++                failed = 1;
++                break;
++            }
+             double gpu, copy, phases[2];
+             failed = !m0_vk_times_us(vk, &gpu, &copy, phases);
+             if (failed) fprintf(stderr, "Invalid GPU timestamps at frame %u\n", i);
+@@ -309,6 +317,7 @@
+                 if (split) printf(" %.3f %.3f", phases[0], phases[1]);
+                 if (profile) printf(" %u", dispatches);
+                 if (paired) printf(" %d %u", fixed, cadence);
++                if (barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
+                 putchar('\n');
+             }
+         }

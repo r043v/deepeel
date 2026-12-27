@@ -1,0 +1,57 @@
+--- aot/gba/runtime/gba_ppu.c
++++ m2/gba/runtime/gba_ppu.c
+@@ -290,0 +291,26 @@
++static __attribute__((noinline)) void backgrounds(GbaBus *g, unsigned enabled, uint16_t layer[5][240], unsigned mode)
++{
++    for (unsigned bg = 0; bg < 4; ++bg) {
++        if (!(enabled & (1u << bg))) continue;
++        for (unsigned x = 0; x < 240; ++x) layer[bg][x] = CLEAR;
++        if (mode == 0 || (mode == 1 && bg < 2)) text_line(g, bg, layer[bg]);
++        else affine_line(g, bg, mode, layer[bg]);
++        unsigned across = REG(0x4c) & 15;
++        if ((REG(8 + 2 * bg) & 64) && across)
++            for (unsigned x = 0, held = 0; x < 240; ++x) {
++                if (held) { layer[bg][x] = layer[bg][x - 1]; --held; }
++                else held = across;
++            }
++    }
++}
++static __attribute__((noinline)) unsigned objects(GbaBus *g, unsigned enabled, uint16_t layer[5][240], uint8_t *attribute, uint8_t *inside)
++{
++    unsigned sprites = 0;
++    if (enabled & 16) {
++        for (unsigned x = 0; x < 240; ++x) layer[4][x] = CLEAR;
++        memset(attribute, 0, 240);
++        memset(inside, 0, 240);
++        sprites = sprite_line(g, layer[4], attribute, inside);
++    }
++    return sprites;
++}
+@@ -314,12 +340 @@
+-    for (unsigned bg = 0; bg < 4; ++bg) {
+-        if (!(enabled & (1u << bg))) continue;
+-        for (unsigned x = 0; x < 240; ++x) layer[bg][x] = CLEAR;
+-        if (mode == 0 || (mode == 1 && bg < 2)) text_line(g, bg, layer[bg]);
+-        else affine_line(g, bg, mode, layer[bg]);
+-        unsigned across = REG(0x4c) & 15;
+-        if ((REG(8 + 2 * bg) & 64) && across)
+-            for (unsigned x = 0, held = 0; x < 240; ++x) {
+-                if (held) { layer[bg][x] = layer[bg][x - 1]; --held; }
+-                else held = across;
+-            }
+-    }
++    backgrounds(g, enabled, layer, mode);
+@@ -328,7 +343 @@
+-    unsigned sprites = 0;
+-    if (enabled & 16) {
+-        for (unsigned x = 0; x < 240; ++x) layer[4][x] = CLEAR;
+-        memset(attribute, 0, sizeof attribute);
+-        memset(inside, 0, sizeof inside);
+-        sprites = sprite_line(g, layer[4], attribute, inside);
+-    }
++    unsigned sprites = objects(g, enabled, layer, attribute, inside);
+--- aot/gba/runtime/gba_boot.c
++++ m2/gba/runtime/gba_boot.c
+@@ -44 +44 @@
+-static uint64_t hash(uint64_t h, const void *data, size_t size)
++static __attribute__((noinline)) uint64_t hash(uint64_t h, const void *data, size_t size)

@@ -722,7 +722,13 @@ static uint64_t state_hash(DpMachine *m)
                                    ((uint64_t)hw->vdp1_manual_pending << 63);
     uint64_t rtc = hw->smpc_time_set;
     for (unsigned i = 0; i < sizeof hw->smpc_rtc; i++) rtc = (rtc << 8) | hw->smpc_rtc[i];
-    return ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
+#ifdef SATURN_HAS_SH2_CORES
+    const uint64_t irq = ((uint64_t)hw->sh2[1].irq_pending << 16) |
+        ((uint64_t)hw->sh2[1].irq_hold << 8) | (hw->sh2[1].irq_pipe << 1) | hw->sh2[0].irq_pipe;
+#else
+    const uint64_t irq = hw->irq_pipe;
+#endif
+    return mix(irq) ^ ctx_hash(m) ^ mix(pc(m)) ^ hw->memory_hash ^ mix(s->source_hash) ^ mix(timing) ^
            side_hash(hw) ^ mix(sprite_timing) ^ mix(smpc_timing) ^ mix(rtc) ^ mix(hw->smpc_rtc_next - hw->cycles) ^ mix(saturn_cd_signature(&hw->cdb));
 }
 
@@ -941,6 +947,14 @@ static void bus_access(void *context, SaturnAccess access, uint32_t addr, uint8_
     DpSaturn *s = context;
     DpMachine *m = &s->machine;
     const DpObservers *o = s->observers;
+    // Count instruction fetches on the selected CPU, including slave catch-up.
+    if (access == SATURN_FETCH && !(addr & 1)) {
+#ifdef SATURN_HAS_SH2_CORES
+        if (s->runtime.sh->irq_hold) --s->runtime.sh->irq_hold;
+#else
+        if (s->runtime.state.irq_hold) --s->runtime.state.irq_hold;
+#endif
+    }
 #ifdef SATURN_HAS_DEVICE_READ
     // Device reads must not enter the CPU's recent-load queue.
     if (access == SATURN_DEVICE_WRITE) {
@@ -1065,20 +1079,50 @@ static void bus_copy(void *context, uint32_t src, uint32_t dst, unsigned width)
     }
 }
 
+// Keep master IDs unchanged. Each SH-2 owns a separate 32-bit pending mask.
+#ifdef SATURN_HAS_SH2_CORES
+enum { IRQ_SOURCES = 64 };
+#else
+enum { IRQ_SOURCES = 32 };
+#endif
+
 static uint64_t irq_ready(void *user, DpMachine *m)
 {
     (void)user;
-    const int irq = saturn_irq_ready(&((DpSaturn *)m->impl)->runtime);
-    return irq < 0 ? 0 : UINT64_C(1) << irq;
+    Saturn *rt = &((DpSaturn *)m->impl)->runtime;
+#ifdef SATURN_HAS_SH2_CORES
+    const int master = rt->sh->irq_pipe ? saturn_irq_ready(rt) : -1;
+    int slave = -1;
+    if (rt->state.slave_on && !rt->state.slave_wait && rt->state.sh2[1].irq_pipe) {
+        saturn_select(rt, 1);
+        slave = saturn_irq_ready(rt);
+        saturn_select(rt, 0);
+    }
+    const uint64_t high = slave < 0 ? 0 : UINT64_C(1) << (32 + slave);
+#else
+    const int master = rt->state.irq_pipe ? saturn_irq_ready(rt) : -1;
+    const uint64_t high = 0;
+#endif
+    return high | (master < 0 ? 0 : UINT64_C(1) << master);
 }
 
 static int irq_alt(void *user, DpMachine *m, unsigned source, unsigned delay, uint8_t *snapshot)
 {
-    DpSaturn *s = m->impl;
-    if (!(irq_ready(user, m) & (UINT64_C(1) << source))) return 0;
-    DP_SAT_IRQ_HOLD_M(&s->runtime.state) = delay;
+    SaturnState *hw = &((DpSaturn *)m->impl)->runtime.state;
+    if (source >= IRQ_SOURCES || !delay || delay > 3 ||
+        !(irq_ready(user, m) & (UINT64_C(1) << source))) return 0;
+#ifdef SATURN_HAS_SH2_CORES
+    uint8_t *pipe = &hw->sh2[source / 32].irq_pipe, *hold = &hw->sh2[source / 32].irq_hold;
+#else
+    uint8_t *pipe = &hw->irq_pipe, *hold = &hw->irq_hold;
+#endif
+    // Emptying the pipeline already delays service by one instruction.
+    const uint8_t previous = *pipe;
+    *pipe = 0;
+    *hold = delay - 1;
     save(m, snapshot);
-    DP_SAT_IRQ_HOLD_M(&s->runtime.state) = 0;
+    *pipe = previous;
+    *hold = 0;
     return 1;
 }
 
@@ -1104,9 +1148,10 @@ static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *byt
     if (hit && k == 0 && getenv("DP_SATURN_TRACE")) fprintf(stderr, "P tvstat read at %08x\n", pc);
     if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, pre);
     if (hit) {
-        saturn_poke(&s->runtime, SATURN_VDP2_REGS + 5, status[k]);
+        // TVSTAT is read-only on the bus. Change only the fork's low nibble.
         m->save(m, snapshot);
-        if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, pre);
+        uint8_t *tvstat = snapshot + sizeof state_tag + offsetof(SaturnState, vdp2_regs) + 5;
+        *tvstat = (*tvstat & 0xf0) | status[k];
     }
     free(pre);
     return hit;
@@ -1116,7 +1161,7 @@ const DpPlatformHooks *dp_saturn_hooks(void)
 {
     static const DpPlatformHooks hooks = {
         .event_probe = event_probe,
-        .irq_source_count = SATURN_IRQ_COUNT, .irq_source_ready = irq_ready,
+        .irq_source_count = IRQ_SOURCES, .irq_source_ready = irq_ready,
         .irq_source_alt = irq_alt,
     };
     return &hooks;

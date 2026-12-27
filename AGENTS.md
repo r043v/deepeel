@@ -71,6 +71,15 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   derrière une option et utilisée comme oracle) et `docs/RECOMPILATION-PORTAGE.fr.md` (vrai portage natif, la cible).
   Cela vaut pour toutes les plateformes, Saturn d'abord, puis GBA et GP32.
 
+## GBA et GP32 — reprise par étape
+
+Pour le cœur, la recompilation et la vidéo, lire le plan de la plateforme
+(`docs/platform/gba/PLAN.fr.md` ou `docs/platform/gp32/PLAN.fr.md`).
+Traiter une seule étape par session. Consigner les commandes, les révisions,
+les résultats et les écarts dans le journal concerné. Actualiser le plan avec
+la prochaine action vérifiable puis s’arrêter pour permettre un clear.
+Une compaction en cours de travail ne change pas l’étape.
+
 ## GP32 — ARMv4T
 
 - Réécrire le CPU depuis zéro et supprimer entièrement l’ancien interpréteur,

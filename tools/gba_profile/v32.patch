@@ -1,0 +1,108 @@
+--- a/targets/gba/runtime/gba_bus.h
++++ b/targets/gba/runtime/gba_bus.h
+@@ -166,8 +166,9 @@
+ extern uint8_t gba_vram_dirty[0x18000 >> 8];
+ extern uint8_t gba_palette_dirty[1024 >> 8];
+ extern uint8_t gba_oam_dirty[1024 >> 8];
+-extern void (*gba_video_end_hook)(void);
++extern void (*gba_video_end_hook)(GbaBus *);
+ extern void (*gba_video_capture_hook)(GbaBus *, unsigned y);
++extern unsigned long gba_draw_line_calls;
+ #endif
+ #if defined(GBA_PPU_ACTIVE_LIST) || defined(GBA_PPU_TILE_CACHE)
+ void gba_ppu_reset(void);
+--- a/targets/gba/runtime/gba_bus.c
++++ b/targets/gba/runtime/gba_bus.c
+@@ -358,7 +358,7 @@
+         if (g->vcount == 160) {
+             g->dispstat |= 1;
+ #ifdef GBA_VIDEO_CAPTURE
+-            if (gba_video_end_hook) gba_video_end_hook();
++            if (gba_video_end_hook) gba_video_end_hook(g);
+ #endif
+             ++g->frames;
+             /* A long DMA holds the processor over several frames. */
+--- a/targets/gba/runtime/gba_ppu.c
++++ b/targets/gba/runtime/gba_ppu.c
+@@ -78,8 +78,9 @@
+ uint8_t gba_vram_dirty[0x18000 >> 8];
+ uint8_t gba_palette_dirty[1024 >> 8];
+ uint8_t gba_oam_dirty[1024 >> 8];
+-void (*gba_video_end_hook)(void);
++void (*gba_video_end_hook)(GbaBus *);
+ void (*gba_video_capture_hook)(GbaBus *, unsigned y);
++unsigned long gba_draw_line_calls;
+ #endif
+ 
+ static unsigned half(const uint8_t *p) { return gba_load(p, 2); }
+@@ -431,6 +432,7 @@
+ 
+ void gba_draw_line(GbaBus *g)
+ {
++#ifdef GBA_VIDEO_CAPTURE
++    gba_draw_line_calls++;
++#endif
+     static const uint8_t shown[8] = {15, 7, 12, 4, 4, 4, 0, 0};
+     uint16_t *line = g->pixels[g->vcount];
+     unsigned mode = g->dispcnt & 7, enabled = (g->dispcnt >> 8) & 31;
+--- a/targets/gba/video/gba_capture.c
++++ b/targets/gba/video/gba_capture.c
+@@ -8,6 +8,7 @@
+ #endif
+ 
+ static M0VCapture *active;
++static GbaBus *active_bus;
+ /* DMA can cross several VBlanks before the host regains control. Rotate
+    buffers at the LCD boundary and reuse them after synchronous presentation. */
+ typedef struct Frame {
+@@ -17,8 +18,9 @@
+ static Frame *first, *last, *spare;
+ static int exhausted;
+ 
+-static void seal(void)
++static void seal(GbaBus *bus)
+ {
++    if (active_bus && bus != active_bus) return;
+     if (exhausted) return;
+     Frame *f = spare;
+     if (f) spare = f->next;
+@@ -92,18 +94,28 @@
+ 
+ static void runtime_line(GbaBus *g, unsigned y)
+ {
+-    if (active) gba_capture_line(active, g, y);
++    if (active && (!active_bus || g == active_bus)) gba_capture_line(active, g, y);
+ }
+ 
+ void gba_capture_attach(M0VCapture *capture)
+ {
+     active = capture;
++    active_bus = NULL;
++    gba_video_end_hook = seal;
++    gba_video_capture_hook = runtime_line;
++}
++
++void gba_capture_attach_bus(GbaBus *bus, M0VCapture *capture)
++{
++    active = capture;
++    active_bus = bus;
+     gba_video_end_hook = seal;
+     gba_video_capture_hook = runtime_line;
+ }
+ 
+ void gba_capture_detach(void)
+ {
++    active_bus = NULL;
+     gba_video_end_hook = NULL;
+     while (gba_capture_take()) {}
+     while (spare) {
+--- a/targets/gba/video/gba_capture.h
++++ b/targets/gba/video/gba_capture.h
+@@ -46,6 +46,7 @@
+ int gba_capture_init(M0VCapture *capture);
+ void gba_capture_line(M0VCapture *capture, const GbaBus *g, unsigned y);
+ void gba_capture_attach(M0VCapture *capture);
++void gba_capture_attach_bus(GbaBus *bus, M0VCapture *capture);
+ /* Consume in order before the next LCD advance. */
+ M0VCapture *gba_capture_take(void);
+ void gba_capture_detach(void);

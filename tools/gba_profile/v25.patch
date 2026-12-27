@@ -1,0 +1,78 @@
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -12,7 +12,7 @@
+ static uint32_t picture[160 * 960];
+ static uint16_t reference[320][480];
+ static int hd, benchmark;
+-static int values, constant;
++static int values, constant, mixed;
+ static unsigned cadence = 1;
+ static unsigned group_lines;
+ static double compose_wall, read_wall;
+@@ -192,6 +192,8 @@
+         gba_lcd_advance(&g, 1);
+         if (!cadence || (y + 1) % cadence) continue;
+         uint32_t value = constant ? initial : 0x8000 | (y * 173);
++        if (mixed && ((y + 1) / cadence) % 2)
++            value = g.vram[0] | (g.vram[1] << 8);
+         if (!gba_memory(&g, 0x06000000, 2, A4_WRITE, &value)) return 1;
+     }
+     gba_lcd_advance(&g, 160 * GBA_LINE - g.now);
+@@ -201,6 +203,7 @@
+     if (filtering && captured != 160) return 1;
+     if (values) {
+         unsigned count = cadence && !(enabled && constant) ? 160 / cadence : 1;
++        if (mixed && enabled && cadence) count /= 2;
+         if (frame->patches != count ||
+             frame->used != GBA_CAPTURE_MEMORY + (count - 1) * M0_VC_BLOCK) {
+             fprintf(stderr, "Unexpected capture: %u patches, %u bytes\n", frame->patches, frame->used);
+@@ -208,9 +211,13 @@
+         }
+         for (unsigned j = 0; j < count; ++j) {
+             M0VcPatch p = frame->patch[j];
+-            unsigned line = j * cadence;
++            unsigned line = j * cadence * (mixed && enabled ? 2 : 1);
+             unsigned src = j ? GBA_CAPTURE_MEMORY + (j - 1) * M0_VC_BLOCK : 0;
+             unsigned expected = j && !constant ? 0x8000 | ((line - 1) * 173) : initial;
++            if (mixed && cadence) {
++                unsigned last = line / (2 * cadence) * (2 * cadence);
++                expected = last ? 0x8000 | ((last - 1) * 173) : initial;
++            }
+             if (p.line != line || p.src != src || p.dst != (j ? GBA_CAPTURE_VRAM : 0) ||
+                 p.size != (j ? M0_VC_BLOCK : GBA_CAPTURE_MEMORY) ||
+                 (frame->data[src] | (frame->data[src + 1] << 8)) != expected ||
+@@ -292,14 +299,15 @@
+     int fixed = argc == 5 && !strcmp(argv[4], "fixed");
+     values = argc == 5 && (!strcmp(argv[4], "values") || !strcmp(argv[4], "values-reverse"));
+     int same = argc == 5 && (!strcmp(argv[4], "same") || !strcmp(argv[4], "same-reverse"));
+-    filtering = same || (argc == 5 && (!strcmp(argv[4], "vary") || !strcmp(argv[4], "vary-reverse")));
++    mixed = argc == 5 && (!strcmp(argv[4], "mixed") || !strcmp(argv[4], "mixed-reverse"));
++    filtering = mixed || same || (argc == 5 && (!strcmp(argv[4], "vary") || !strcmp(argv[4], "vary-reverse")));
+     const char *offset_option = getenv("M0_VK_OFFSETS");
+     int direct = filtering && offset_option && !strcmp(offset_option, "direct");
+     int offsets = filtering && offset_option && !strcmp(offset_option, "1");
+     values |= filtering;
+     int updates = argc == 5 && (!strcmp(argv[4], "updates") || !strcmp(argv[4], "updates-reverse"));
+     int barriers = argc == 5 && (!strcmp(argv[4], "barriers") || !strcmp(argv[4], "barriers-reverse"));
+-    int reverse = argc == 5 && (!strcmp(argv[4], "same-reverse") ||
++    int reverse = argc == 5 && (!strcmp(argv[4], "mixed-reverse") || !strcmp(argv[4], "same-reverse") ||
+                                !strcmp(argv[4], "vary-reverse") || !strcmp(argv[4], "values-reverse") || !strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse") || !strcmp(argv[4], "updates-reverse"));
+     int paired = values || updates || barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
+     int profile = (argc == 4 || fixed || paired) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+@@ -353,6 +361,7 @@
+             unsigned dispatches = m0_vk_dispatches(vk);
+             unsigned lines = (barriers || (fixed && !values)) ? group_lines : cadence ? cadence : 160;
+             if (enabled && constant) lines = 160;
++            if (mixed && enabled && cadence) lines *= 2;
+             if (profile && dispatches != 160 / lines) {
+                 fprintf(stderr, "Frame %u: unexpected dispatch count %u\n", i, dispatches);
+                 failed = 1;
+@@ -378,7 +387,7 @@
+                 if (profile) printf(" %u", dispatches);
+                 if (paired) printf(" %d %u", fixed, cadence);
+                 if (values || updates || barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
+-                if (filtering) printf(" %.3f %d %d", capture_us, constant, enabled);
++                if (filtering) printf(" %.3f %d %d", capture_us, mixed ? 2 : constant, enabled);
+                 putchar('\n');
+             }
+         }

@@ -13,6 +13,7 @@
 // The code met is compiled while it runs (gba_native.cpp): every instruction gets a step,
 // the straight runs the kernel does not look at get blocks. The kernel looks at a block
 // once, instruction by instruction, before the block runs it as a whole.
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -22,8 +23,16 @@
 #include "../explore/core.h"
 #include "../platform/gba/gba_platform.h"
 #include "../platform/gp32/pages.h"
+#include "gba_core.h"
 #include "gba_native_code.h"
 #include "gba_native.h"
+#ifdef DP_HAS_GBA_VULKAN
+#include "gba_capture.h"
+#include "gba_ppu_spirv.h"
+#include "m0_vk.h"
+#endif
+
+enum { GBA_VIDEO_SOFT, GBA_VIDEO_VULKAN, GBA_VIDEO_COMPARE };
 
 #define PAGE DP_GBA_PAGE
 #define MEM_OFF DP_GBA_MEM_OFF
@@ -89,6 +98,20 @@ typedef struct {
     const DpObservers *obs; void *user;
     unsigned pad_seen;
     int16_t *audio; unsigned audio_head, audio_count;
+    // Video driver resources stay out of the saved bus, the page ids and the state hashes.
+    unsigned video_mode;
+    unsigned long video_soft_line0;
+    unsigned video_gpu_frames, video_mismatches, video_dropped;
+    uint64_t video_epoch;
+    int video_active, video_probe;
+#ifdef DP_HAS_GBA_VULKAN
+    M0VCapture capture;
+    M0Vk *vk;
+    int video_compare, video_need_full, capture_ready;
+    uint32_t video_last_regs[160 * GBA_CAPTURE_REG_WORDS];
+    M0VcPatch video_last_patch[64];
+    uint32_t video_last_patches, video_last_used;
+#endif
 } Gba;
 
 _Static_assert(PAGE == DP_GP32_PAGE, "the store and the blocks count pages alike");
@@ -270,6 +293,110 @@ static void drain(Gba *g) {
     a->count = 0;
 }
 
+// -- video ----------------------------------------------------------------------
+
+#ifdef DP_HAS_GBA_VULKAN
+static Gba *video_machine;
+
+static void video_line(GbaBus *b, unsigned y)
+{
+    Gba *g = video_machine;
+    if (!g || b != g->bus) {
+        gba_draw_line(b);
+        return;
+    }
+    if (g->video_probe) return;
+    if (g->video_need_full && y == 0 && !g->capture.full) m0_vc_invalidate(&g->capture);
+    gba_capture_line(&g->capture, b, y);
+    if (g->video_compare) gba_draw_line(b);
+}
+#endif
+
+static void video_setup(Gba *g, unsigned mode)
+{
+    g->video_mode = mode;
+    g->video_soft_line0 = gba_draw_line_calls;
+    if (mode == GBA_VIDEO_SOFT) return;
+#ifndef DP_HAS_GBA_VULKAN
+    fprintf(stderr, "gba: video %s unavailable (deepeel built without the GBA Vulkan compositor); using software\n",
+            mode == GBA_VIDEO_COMPARE ? "compare" : "vulkan");
+    g->video_mode = GBA_VIDEO_SOFT;
+#else
+    M0VkConfig config = {0};
+    M0Vk *vk = m0_vk_open(&config);
+    if (!vk || !m0_vk_compositor(vk, gba_ppu_spirv, sizeof gba_ppu_spirv, 240, 160,
+                                 GBA_CAPTURE_MEMORY, GBA_CAPTURE_REG_WORDS) ||
+        !gba_capture_init(&g->capture)) {
+        fprintf(stderr, "gba: video Vulkan unavailable (no usable compositor device); using software\n");
+        if (vk) m0_vk_close(vk);
+        g->video_mode = GBA_VIDEO_SOFT;
+        return;
+    }
+    m0_vk_compositor_bgr555(vk);
+    m0_vc_invalidate(&g->capture);
+    g->vk = vk;
+    g->capture_ready = 1;
+    g->video_active = 1;
+    g->video_compare = mode == GBA_VIDEO_COMPARE;
+    gba_capture_attach_bus(g->bus, &g->capture);
+    video_machine = g;
+    gba_video_capture_hook = video_line;
+#endif
+}
+
+static void video_invalidate(Gba *g, int midframe)
+{
+    if (!g->video_active) return;
+    g->video_epoch++;
+    g->video_need_full = 1;
+    (void)midframe;
+#ifdef DP_HAS_GBA_VULKAN
+    if (g->vk) m0_vk_finish_frame(g->vk);
+    if (video_machine == g) video_machine = NULL;
+    gba_capture_detach();
+    m0_vc_invalidate(&g->capture);
+    gba_capture_attach_bus(g->bus, &g->capture);
+    video_machine = g;
+    gba_video_capture_hook = video_line;
+#endif
+}
+
+static void video_pump(Gba *g)
+{
+#ifdef DP_HAS_GBA_VULKAN
+    if (!g->video_active) return;
+    for (;;) {
+        M0VCapture *frame = gba_capture_take();
+        if (!frame) break;
+        if (!frame->end || (g->video_need_full && frame->first != 0)) {
+            m0_vc_reset(frame);
+            if (g->video_need_full) {
+                m0_vc_invalidate(&g->capture);
+                if (frame->end) g->video_dropped++;
+            }
+            continue;
+        }
+        if (g->video_compare) {
+            memcpy(g->video_last_regs, frame->regs, sizeof g->video_last_regs);
+            g->video_last_patches = frame->patches;
+            g->video_last_used = frame->used;
+            const uint32_t keep = frame->patches < 64 ? frame->patches : 64;
+            memcpy(g->video_last_patch, frame->patch, keep * sizeof *frame->patch);
+        }
+        if (g->video_need_full) g->video_need_full = 0;
+        if (!m0_vk_composite(g->vk, frame)) {
+            m0_vc_invalidate(&g->capture);
+            g->video_need_full = 1;
+            g->video_mismatches++;
+            break;
+        }
+        g->video_gpu_frames++;
+    }
+#else
+    (void)g;
+#endif
+}
+
 // -- state images -------------------------------------------------------------
 
 static uint32_t gba_state_bytes(DpMachine *m) { (void)m; return (uint32_t)(HEAD_BYTES + NPAGES * 4); }
@@ -304,6 +431,7 @@ static void gba_restore(DpMachine *m, const uint8_t *buf) {
         g->view.dirty_hash[p / 64] |= bit;
     }
     memset(g->view.dirty_id, 0, sizeof g->view.dirty_id);
+    if (!g->video_probe) video_invalidate(g, g->bus->vcount < 160);
 }
 
 // the image and the pages it names
@@ -650,8 +778,13 @@ static int gba_run(DpMachine *m) {
     memset(&f, 0, sizeof f);
     m->isa->flow(b, pc, &f);
     unsigned half = (pc & DP_ARM_THUMB) ? 2 : 4;
-    if (!step_one(g, m)) return 0;
-    if (f.kind == DP_FLOW_CALL && f.length == 2 * half && gba_pc(m) == pc + half) return step_one(g, m);
+    if (!step_one(g, m)) { video_pump(g); return 0; }
+    if (f.kind == DP_FLOW_CALL && f.length == 2 * half && gba_pc(m) == pc + half) {
+        int ok = step_one(g, m);
+        video_pump(g);
+        return ok;
+    }
+    video_pump(g);
     return 1;
 }
 
@@ -736,12 +869,50 @@ static unsigned gba_audio_out(DpMachine *m, int16_t *st, unsigned max) {
 }
 
 static int gba_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
-    const Gba *g = m->impl;
+    Gba *g = m->impl;
     if (cap < 240u * 160u) return 0;
+    video_pump(g);
+#ifdef DP_HAS_GBA_VULKAN
+    if (g->video_active && g->vk) {
+        if (g->video_need_full) return 0;
+        if (!m0_vk_read(g->vk, argb)) {
+            fprintf(stderr, "gba: video readback failed; using software\n");
+        } else {
+            if (g->video_compare) {
+                if (getenv("DEEPEEL_GBA_VIDEO_INJECT")) argb[80u * 240u + 120u] ^= 1u;
+                unsigned differing = 0;
+                for (unsigned y = 0; y < 160; ++y)
+                    for (unsigned x = 0; x < 240; ++x) {
+                        uint32_t c = g->bus->pixels[y][x];
+                        uint32_t expected = 0xff000000u | ((c & 31u) << 19) | ((c & 992u) << 6) |
+                                            ((c >> 10 & 31u) << 3);
+                        if (argb[y * 240 + x] != expected) {
+                            if (!differing && g->video_mismatches < 8) {
+                                fprintf(stderr, "gba video compare frame %llu line %u x %u software=%08x Vulkan=%08x regs:",
+                                        (unsigned long long)g->bus->frames, y, x, expected, argb[y * 240 + x]);
+                                for (unsigned i = 0; i < GBA_CAPTURE_REG_WORDS; ++i)
+                                    fprintf(stderr, " %08x", g->video_last_regs[y * GBA_CAPTURE_REG_WORDS + i]);
+                                fprintf(stderr, "\npatches=%u used=%u:", g->video_last_patches, g->video_last_used);
+                                for (unsigned i = 0; i < g->video_last_patches && i < 64; ++i)
+                                    if (g->video_last_patch[i].line <= y)
+                                        fprintf(stderr, " [line=%u dst=%x size=%u]", g->video_last_patch[i].line,
+                                                g->video_last_patch[i].dst, g->video_last_patch[i].size);
+                                fprintf(stderr, "\n");
+                            }
+                            differing = 1;
+                        }
+                    }
+                if (differing) g->video_mismatches++;
+            }
+            *w = 240; *h = 160;
+            return 1;
+        }
+    }
+#endif
     for (unsigned y = 0; y < 160; y++)
         for (unsigned x = 0; x < 240; x++) {
-            uint32_t c = g->bus->pixels[y][x], r = c & 31, gr = c >> 5 & 31, b = c >> 10 & 31;
-            argb[y * 240 + x] = 0xff000000u | (r << 3 | r >> 2) << 16 | (gr << 3 | gr >> 2) << 8 | (b << 3 | b >> 2);
+            uint32_t c = g->bus->pixels[y][x];
+            argb[y * 240 + x] = 0xff000000u | ((c & 31u) << 19) | ((c & 992u) << 6) | ((c >> 10 & 31u) << 3);
         }
     *w = 240; *h = 160;
     return 1;
@@ -764,6 +935,7 @@ static int gba_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
     const DpObservers *obs = g->obs;
     g->obs = NULL;   // the dry run is not part of the exploration
     g->view.obs = NULL;
+    g->video_probe++;
     gba_save(m, pre);
     g->view.pad_armed = 1; g->pad_seen = 0;
     int hit = gba_run(m) && g->pad_seen;
@@ -775,6 +947,7 @@ static int gba_event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t 
         gba_save(m, save);
         gba_restore(m, pre);
     }
+    g->video_probe--;
     gba_observe(m, obs, g->user);
     free(pre);
     return hit;
@@ -830,6 +1003,15 @@ static void source_release(GbaSource *s) {
 
 static void gba_close(DpMachine *m) {
     Gba *g = m->impl;
+#ifdef DP_HAS_GBA_VULKAN
+    if (g->video_active) {
+        if (video_machine == g) video_machine = NULL;
+        gba_capture_detach();
+        m0_vc_close(&g->capture);
+        if (g->vk) m0_vk_close(g->vk);
+        g->video_active = 0;
+    }
+#endif
     if (g->src->native && (g->native_steps || g->fallback || g->block_runs))
         fprintf(stderr, "gba native: steps=%llu blocks=%llu instructions=%llu core=%llu bios=%llu rewritten=%llu\n",
                 (unsigned long long)g->native_steps, (unsigned long long)g->block_runs, (unsigned long long)g->block_steps,
@@ -850,6 +1032,7 @@ static DpMachine *instance(GbaSource *src) {
     m->impl = g;
     g->bus = b;
     g->src = src;
+    g->video_soft_line0 = gba_draw_line_calls;
     __atomic_add_fetch(&src->refs, 1, __ATOMIC_ACQ_REL);
     bind(g);
     const int received = !b->rom_size;   // multiboot: the image was copied to the external RAM, there is no cartridge
@@ -920,6 +1103,15 @@ static int append(GbaSource *s, const char *path, size_t exact) {
     return ok;
 }
 
+static int video_mode_parse(const char *name)
+{
+    if (!name || !*name) return GBA_VIDEO_SOFT;
+    if (!strcmp(name, "soft") || !strcmp(name, "logiciel") || !strcmp(name, "sdl")) return GBA_VIDEO_SOFT;
+    if (!strcmp(name, "vulkan") || !strcmp(name, "vk")) return GBA_VIDEO_VULKAN;
+    if (!strcmp(name, "compare") || !strcmp(name, "comparaison")) return GBA_VIDEO_COMPARE;
+    return -1;
+}
+
 DpMachine *dp_machine_gba(const DpGbaOptions *o) {
     GbaSource *s = calloc(1, sizeof *s);
     DpMachine *m = NULL;
@@ -943,6 +1135,14 @@ DpMachine *dp_machine_gba(const DpGbaOptions *o) {
     s->pages = dp_pages_open(pages);
     if (s->pages) m = instance(s);
     if (m) m->clone = gba_clone;
+    const char *video_name = o->video ? o->video : getenv("DEEPEEL_GBA_VIDEO");
+    const int video_mode = video_mode_parse(video_name);
+    if (video_mode < 0) {
+        fprintf(stderr, "gba: unknown video mode %s (expected soft, vulkan or compare)\n", video_name);
+        if (m) { m->close(m); m = NULL; }
+        goto done;
+    }
+    if (m) video_setup((Gba *)m->impl, (unsigned)video_mode);
 #ifdef DP_GBA_NATIVE
     s->blocks = !getenv("DP_GBA_SINGLE_STEP");
     if (m && !getenv("DP_GBA_NO_NATIVE"))
@@ -1023,4 +1223,10 @@ void dp_gba_report(DpMachine *m, FILE *out) {
     fprintf(out, "gba: %u instructions met in RAM, %u interrupt forks, %u sources stopped at the cap of %u\n", ram, forks, capped, s->irq_cap);
     fprintf(out, "gba: %u distinct pages stored (%u KiB)\n", dp_pages_count(s->pages), dp_pages_count(s->pages) * (PAGE / 1024));
     if (s->hle_missing || s->hle_lost) fprintf(out, "gba: BIOS services asked for and not provided: mask %08x; %u paths left for an address of the BIOS\n", s->hle_missing, s->hle_lost);
+    const Gba *g = m->impl;
+    static const char *const video_names[] = { "soft", "vulkan", "compare" };
+    const unsigned vm = g->video_mode < 3 ? g->video_mode : 0;
+    fprintf(out, "gba: video %s, %u GPU frames, %lu software compositor lines, %u mismatches, %u dropped, %llu invalidations\n",
+            video_names[vm], g->video_gpu_frames, gba_draw_line_calls - g->video_soft_line0,
+            g->video_mismatches, g->video_dropped, (unsigned long long)g->video_epoch);
 }

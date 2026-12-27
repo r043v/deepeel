@@ -11,7 +11,7 @@ du matériel.
 | puce | modèle actuel | timing | oracles | état |
 |---|---|---|---|---|
 | **SH-2 ×2** (28,63636 MHz) | interpréteur + cache + bus partagé | table instruction par instruction, 4 profils | les trois | **fait** (`docs/platform/saturn/cpu/SH2.md`, `test_sh2_timing`) |
-| **68000 son** (MC68EC000, 11,2896 MHz) | cœur Mega Drive (`md_full_cpu.c`) en bus externe | table du manuel MC68000 par opcode, budget converti par `420/394` millièmes | manuel (Saturnus et Yabause ne sont pas des références de cycles) | **fait** (`test_saturn_m68k_timing`) |
+| **68000 son** (MC68EC000, 11,2896 MHz) | cœur partagé (`m68k_interp.h`) sur bus Saturn | table du manuel MC68000 par opcode, budget converti par `420/394` millièmes | manuel (Saturnus et Yabause ne sont pas des références de cycles) | **fait** (`test_saturn_m68k_timing`) |
 | **SCSP** (32 slots, 44,1 kHz) | registres, slots, timers A/B/C, interruptions | un échantillon toutes les **256** périodes 68k | Saturnus `scsp`, Ymir, Yabause | partiel : DSP interne SCSP non modélisé |
 | **SCU DSP** (DSP 32 bits) | interpréteur complet : 256 mots, 4 banques, AC/P 48 bits, DMA | **1 instruction / 2 cycles maître**, branchement à slot | Saturnus `scu.inc`/`scu_dsp_*.cpp`, Yabause `scu.c` | **fait** (`test_saturn_scu_dsp`) |
 | **VDP1** | parcours de liste au fil des cycles, échange à la ligne 9 | 16 cycles par fetch + coût par commande (12/ligne + 1/pixel, ±MSB, gouraud/CLUT) | Saturnus `vdp1.cpp`/`vdp1_common.h`, Ymir, Yabause | **fait** (coûts par commande exacts sur le rejeu) |
@@ -26,21 +26,26 @@ du matériel.
 ### 68000 son
 
 - horloge 11,2896 MHz dans les deux modes NTSC ; conversion depuis l'horloge
-  maître en millièmes (`sound_clock_ratio` : 420 en 320/352 points, 394 en
-  640/704) ;
+  maître en millionièmes (`sound_clock_ratio` vaut 420092 par défaut et
+  394240 avec `smpc_dot352`) ;
 - l'échantillon SCSP tombe toutes les 256 périodes 68k (`sample_acc`) ;
 - les timers A/B/C comptent ces échantillons à travers leur prescaler
   `2^TACTL`, puis lèvent `SCIPD`/`MCIPD` (sources 6-8) ;
 - l'interruption 5 est l'autre CPU.
 
-**Timing par opcode.** Le cœur est celui de Mega Drive (`md_full_cpu.c`), qui
+**Timing par opcode.** Le cœur partagé (`targets/m68k/runtime`)
 facture à chaque instruction la table du **manuel MC68000** (section 8,
 `md_m68k_time.h`) : coût de base + temps de calcul d'adresse effective, puis ce
 qui dépend des données (branche prise ou non, `DBcc`, `Scc`, décalage par
 registre, nombre de registres de `MOVEM`, bits de `MULU/MULS`, étapes de
 `DIVU/DIVS`). `tests/test_saturn_m68k_timing` épingle les valeurs de référence
-(`NOP` 4, `MOVEQ` 4, `MOVE.W Dn,Dn` 4, `ADDI.W #imm,Dn` 8, `BRA` 10, `BSR`
+de base, hors attentes du bus (`NOP` 4, `MOVEQ` 4, `MOVE.W Dn,Dn` 4, `ADDI.W #imm,Dn` 8, `BRA` 10, `BSR`
 18, `RTS` 16, `JSR (An)` 16, `JSR abs.l` 20, `TRAP` 34, `MULU` 38 + données).
+
+Pour les vecteurs 4, 10 et 11, le modèle ajoute aux 34 cycles du cœur
+deux cycles par mot lu (`saturn_m68k_cpu.h`). L’opcode et les deux mots
+du vecteur portent donc le total à 40 cycles. Le test vérifie aussi
+le cadre de pile et le premier échantillon SCSP.
 
 Les trois oracles ne donnent pas la même convention :
 

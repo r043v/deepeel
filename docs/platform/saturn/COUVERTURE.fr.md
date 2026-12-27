@@ -460,3 +460,163 @@ bloquées, mais tuées 5 s après leur durée sur une machine chargée. La marge
 - Après 15 s il ne reste souvent que la session principale : la vitesse d'une machine borne alors la couverture.
   Trois ou sept sessions manette de plus donnent 26 000 à 30 000 octets en 60 s, donc aucun gain net.
 - À plusieurs jobs, deux exécutions ne donnent pas le même total.
+
+## C1 · Branche retardée SH-2 (27 décembre 2026)
+
+Le test `saturn_delay` exerce `dp_core_explore`, l’inversion `alternate`
+et `saturn_step_branch` sur `fix_saturn_delay.bin` à 0x06004000.
+Après CLRT, BF/S prend naturellement la branche. Une seule fourche
+inverse cette décision. Le test vérifie les deux octets de chaque instruction.
+
+| Décalage | Exécution | Sources de `src_flags` |
+|---|---|---|
+| 00–01 | naturelle | `DP_SRC_FORK_NATURAL` |
+| 02–05 (BF/S et slot) | naturelle et forcée | `DP_SRC_FORK_NATURAL` et `DP_SRC_FORK_FORCED` |
+| 06–09 | forcée | `DP_SRC_FORK_FORCED` |
+| 0A–0F | aucune | aucune |
+| 10–13 | naturelle | `DP_SRC_FORK_NATURAL` |
+
+Le marquage statique peut se superposer à ces statuts. Il ne suffit pas
+à valider une exécution. Le test porte sur la couverture du slot, sans
+vérifier la valeur finale de R0.
+
+## C1 · D8, fourches IRQ des deux SH-2 (27 décembre 2026)
+
+Sur le runtime à deux contextes, `irq_ready` consulte `saturn_irq_ready`
+pour chaque CPU actif dont le pipeline a capté une IRQ. Les identifiants
+du maître restent inchangés, ceux de l’esclave commencent à 32.
+`irq_alt` vide le pipeline du CPU choisi dans la copie et `bus_access`
+décompte les lectures d’instructions supplémentaires sur ce CPU.
+
+| Test `saturn_irq` | Source locale | Vecteur | Gestionnaire | PC de retour pour un retard d |
+|---|---|---|---|---|
+| VBlank maître | 0 | 0x40 | 0x06004120 | 0x06004000 + 2d |
+| VBlank esclave | 22 | 0x43 | 0x06004140 | 0x06004080 + 2d |
+
+La fixture `fix_saturn_irq.bin` utilise une suite de NOP pour d de 0 à 3.
+Le gestionnaire et le slot de RTE incrémentent chacun un registre distinct.
+Le test contrôle aussi la restauration de SR et SP. Dans le noyau, chaque
+octet des deux gestionnaires cumule `DP_SRC_FORK_NATURAL` et `DP_SRC_IRQ`.
+La variante temporelle garde une exécution naturelle au sens du noyau.
+
+Les IRQ sont injectées au point d’échantillonnage. La génération du signal
+vidéo et les interruptions entièrement consommées entre deux pas du maître
+ne sont pas testées. La clé de site du noyau reste le PC maître.
+
+## C1 · Sonde TVSTAT du SH-2 maître (27 décembre 2026)
+
+Dans `fix_saturn_tvstat.bin`, MOV.W lit TVSTAT à 0x25F80004. Le programme
+saute à 0x06004040 + 4 × (TVSTAT & 15). Sans sonde, seule la valeur 2
+(ODD) est observée au démarrage de cette fixture.
+
+`event_probe` modifie les quatre bits bas dans chaque instantané avant
+la lecture. Le registre reste en lecture seule sur le bus. Le test
+`saturn_tvstat` vérifie les quatre octets de chaque boucle BRA et NOP.
+
+| Valeur | Cible | Sources avec sonde |
+|---|---|---|
+| 0 | 0x06004040 | `DP_SRC_PROBE` |
+| 1 (PAL) | 0x06004044 | `DP_SRC_PROBE` |
+| 2 (ODD) | 0x06004048 | `DP_SRC_PROBE` et `DP_SRC_FORK_NATURAL` |
+| 4 (HBlank) | 0x06004050 | `DP_SRC_PROBE` |
+| 8 (VBlank) | 0x06004060 | `DP_SRC_PROBE` |
+| 12 (les deux) | 0x06004070 | `DP_SRC_PROBE` |
+
+Les six cibles sont naturelles au sens du noyau, sans branche forcée.
+Les dix autres restent inexécutées. La sonde simule une valeur lue.
+Elle ne change ni la région de la machine ni la cadence vidéo.
+
+## C1 · JMP @R1 après BF/S (27 décembre 2026)
+
+Le test `saturn_indirect` exécute les deux issues de BF/S sur
+`fix_saturn.bin` avec `run` et `invert_condition`. Il vérifie R1 avec
+`get_regs` après le MOV.L du slot puis le PC après JMP et son NOP.
+Les offsets sont relatifs à 0x06004000.
+
+| Issue | Littéral | JMP | R1 et PC cible | Source d’exécution |
+|---|---|---|---|---|
+| Prise | 0x60 | 0x20 | 0x06004100 | `DP_SRC_FORK_NATURAL` |
+| Inversée | 0x48 | 0x06 | 0x06004120 | `DP_SRC_FORK_FORCED` avec `--no-taint-cut` |
+
+Par défaut, le noyau arrête le chemin inversé avant le transfert
+`DP_FLOW_INDIRECT`. La fermeture statique repère le JMP à 0x06,
+sans résoudre 0x120. Avec la coupure désactivée, le JMP et sa cible
+sont exécutés sur le chemin forcé. Seul le littéral à 0x60 porte
+`DP_CORE_DATA`, réservé aux lectures naturelles.
+
+Ce test vérifie les destinations exécutées. Le rapprochement automatique
+avec les entrées de table par `jt_note` reste limité aux cibles 16 bits
+et aux mots de deux octets en petit-boutiste. Il ne couvre pas ces
+pointeurs SH-2 de 32 bits en grand-boutiste.
+
+### SH-2 · Table MOVA, MOV.L indexé et JMP
+
+`tests/fixtures/saturn.py` produit `fix_saturn_table.bin` à 0x06004000.
+Dans `src/mach/sh2_isa.c`, `switch_bound` lit la borne 2 du CMP/HI et
+`code_table` retrouve la table à 0x06004040 par MOVA. L’index 1 multiplié
+par quatre sélectionne le pointeur à +0x44. Le test `saturn_indirect`
+vérifie les quatre octets de chaque boucle BRA et de son slot.
+
+| Offset | Sans fourches de table | Avec fourches de table |
+|---|---|---|
+| 0x80 et 0xC0 | fermeture statique seule | forcé |
+| 0xA0 | naturel | naturel et forcé |
+| 0xE0 | absent | absent |
+
+Les fourches sont préparées avant que le JMP naturel ait exécuté sa cible.
+Les trois destinations sont donc encore inédites. Les compteurs de fermeture
+comptent les parcours, une même table peut être traitée plusieurs fois.
+
+### SH-2 · Table MOV.W indexé et BRAF
+
+Dans `fix_saturn_braf.bin` (base 0x06004000), BRAF à +0x9C prend pour
+origine +0xA0 après le slot NOP. MOVA pointe sur cette même adresse.
+SHLL double l’index 1. Seuls les octets +0xA2 et +0xA3 de la table
+portent la marque de lecture naturelle. Le test `saturn_indirect`
+contrôle les quatre octets de chaque boucle, slot compris.
+
+| Mot signé | Cible | Sans fourches de table | Avec fourches de table |
+|---|---|---|---|
+| −32 | +0x80 | statique seule | forcé |
+| −128 | +0x20 | naturel | naturel et forcé |
+| +32 | +0xC0 | statique seule | forcé |
+| +64 | +0xE0 | absent | absent |
+
+La borne 2 de CMP/HI exclut le dernier mot, pourtant valide.
+
+### SH-2 · Graines statiques et code provisoire
+
+Dans `fix_saturn_roots.bin`, le SH-2 boucle à 0x06004000. Trois routines
+identiques sauvegardent PR, le restaurent et reviennent par RTS suivi
+de NOP. Avec `cfg.rom_image`, `static_roots` de `src/mach/sh2_isa.c`
+retient deux entrées que `closure_walk_untrusted` parcourt.
+
+| Offset | Contexte | Résultat sur les huit octets |
+|---|---|---|
+| +0x20 | Après RTS et son slot NOP | provisoire |
+| +0x40 | Prologue isolé | absent |
+| +0x60 | Pointeur long aligné à +0x80 | provisoire |
+
+Sans image fournie à l’analyse, aucune graine et aucune marque provisoire.
+Dans les deux parcours, `saturn_indirect` vérifie que les trois routines
+restent sans source d’exécution et sans marque `DP_CORE_STATIC`.
+
+### SH-2 · Remplacement d’une instruction en WRAM
+
+À 0x06004020, `fix_saturn_intact.bin` exécute MOV #7,R2. Dans
+`fix_saturn_wram.bin`, MOV.W écrit 0x0009 à cette adresse avant le
+branchement. Le NOP laisse R2 inchangé. Le test `saturn_wram` contrôle
+`rom_index` avant l’exécution puis R2 après le pas. Il relance ensuite
+chaque image sur une machine neuve pour mesurer la couverture.
+
+| Observation | Témoin | Avec écriture |
+|---|---|---|
+| Index des deux octets | 0x20 et 0x21 | −1 chacun |
+| Source à +0x20 et +0x21 | naturelle | aucune, sans marque statique |
+| NOP précédent, BRA suivant et slot | naturels | naturels |
+| `exec_outside` | 0 | 1 |
+| `exec_wram_rom` | 0 | 0 |
+
+Dans `src/mach/saturn_machine.c`, `bus_access` retire l’origine des
+octets modifiés. `outside_rom` dans `src/explore/core.c` compte une
+instruction hors image. L’écriture immédiate ne provient d’aucune copie.

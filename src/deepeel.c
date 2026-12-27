@@ -2626,6 +2626,7 @@ static int cmd_gba(int argc, char **argv) {
         if (used < 0) rc = 2;
         if (used) continue;
         if (!strcmp(a, "--bios") && more) o.bios_path = argv[++i];
+        else if (!strcmp(a, "--video") && more) o.video = argv[++i];
         else if (!strcmp(a, "--irq-cap") && more) irq_cap = (unsigned)strtoul(argv[++i], NULL, 0);
         else if (!strcmp(a, "--code") && more) code = argv[++i];
         else if (!strcmp(a, "--ram-profile") && more) ram_code = argv[++i];   // read when it exists, written back with what this run met

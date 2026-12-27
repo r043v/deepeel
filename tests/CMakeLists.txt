@@ -131,6 +131,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_bios.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_branch.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_multiboot.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_video.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_native.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
@@ -287,6 +288,14 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gbs.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gbs.gbs
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_delay.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_table.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_braf.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_roots.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_tvstat.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_irq.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_xa.bin
@@ -845,6 +854,8 @@ add_test(NAME core_gp32 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR
 set_tests_properties(core_gp32 PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
 add_test(NAME core_gba COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_gba.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(core_gba PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+add_test(NAME gba_video_choice COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_video_choice.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(gba_video_choice PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180 SKIP_RETURN_CODE 77)
 
 add_test(NAME desync_inspect COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/desync_inspect.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(desync_inspect PROPERTIES FIXTURES_REQUIRED fixtures)
@@ -876,6 +887,38 @@ add_test(NAME saturn_cd_uses COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINA
 set_tests_properties(saturn_cd_uses PROPERTIES PASS_REGULAR_EXPRESSION "by use: video 1 files 1024 bytes, sound or color 0 files 0 bytes, work RAM only 1 files 1024 bytes, not seen 0 files" FIXTURES_REQUIRED fixtures TIMEOUT 120 ENVIRONMENT "DEEPEEL_SAT_DRIVE_FAST=1")
 add_test(NAME saturn_raw_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin --max-steps 100000)
 set_tests_properties(saturn_raw_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)
+add_executable(test_saturn_tvstat test_saturn_tvstat.c)
+target_link_libraries(test_saturn_tvstat PRIVATE deepeel_lib)
+add_dependencies(test_saturn_tvstat fixtures)
+add_test(NAME saturn_tvstat COMMAND test_saturn_tvstat ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_tvstat.bin)
+set_tests_properties(saturn_tvstat PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
+
+add_executable(test_saturn_irq test_saturn_irq.c)
+target_link_libraries(test_saturn_irq PRIVATE deepeel_lib)
+add_dependencies(test_saturn_irq fixtures)
+add_test(NAME saturn_irq COMMAND test_saturn_irq ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_irq.bin)
+set_tests_properties(saturn_irq PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60 SKIP_RETURN_CODE 77)
+
+add_executable(test_saturn_wram test_saturn_wram.c)
+target_link_libraries(test_saturn_wram PRIVATE deepeel_lib)
+add_dependencies(test_saturn_wram fixtures)
+add_test(NAME saturn_wram COMMAND test_saturn_wram
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_intact.bin
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_wram.bin)
+set_tests_properties(saturn_wram PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
+
+add_executable(test_saturn_indirect test_saturn_indirect.c)
+target_link_libraries(test_saturn_indirect PRIVATE deepeel_lib)
+add_dependencies(test_saturn_indirect fixtures)
+add_test(NAME saturn_indirect COMMAND test_saturn_indirect ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.bin ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_table.bin ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_braf.bin ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_roots.bin)
+set_tests_properties(saturn_indirect PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
+
+add_executable(test_saturn_delay test_saturn_delay.c)
+target_link_libraries(test_saturn_delay PRIVATE deepeel_lib)
+add_dependencies(test_saturn_delay fixtures)
+add_test(NAME saturn_delay COMMAND test_saturn_delay ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_delay.bin)
+set_tests_properties(saturn_delay PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
+
 add_test(NAME saturn_v1_coverage COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_v1.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_raw.bin)
 set_tests_properties(saturn_v1_coverage PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
 
@@ -907,6 +950,7 @@ add_executable(test_saturn_m68k_timing test_saturn_m68k_timing.c)
 target_link_libraries(test_saturn_m68k_timing PRIVATE deepeel_lib)
 target_include_directories(test_saturn_m68k_timing PRIVATE ${M0BOY_DIR}/targets/megadrive/runtime)
 add_test(NAME saturn_m68k_timing COMMAND test_saturn_m68k_timing)
+set_tests_properties(saturn_m68k_timing PROPERTIES TIMEOUT 5 ENVIRONMENT "SATURN_SND_SLICE=1")
 add_executable(test_saturn_bup test_saturn_bup.c)
 target_link_libraries(test_saturn_bup PRIVATE deepeel_lib)
 add_test(NAME saturn_bup COMMAND test_saturn_bup)

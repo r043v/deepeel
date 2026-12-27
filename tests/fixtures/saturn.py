@@ -12,6 +12,53 @@ def build_saturn(out):
             target.write(data)
 
     base = 0x06004000
+    # R2 = 1, R3 = 2, CMP/HI R3,R2, SHLL2 R2, MOVA table,R0,
+    # MOV.L @(R0,R2),R1, JMP @R1, NOP. The fourth pointer is outside the bound.
+    table = bytearray(0x100)
+    struct.pack_into(">8H", table, 0, 0xe201, 0xe302, 0x3236, 0x4208,
+                     0xc70d, 0x012e, 0x412b, 0x0009)
+    for i, offset in enumerate((0x80, 0xa0, 0xc0, 0xe0)):
+        struct.pack_into(">I", table, 0x40 + 4 * i, base + offset)
+        struct.pack_into(">HH", table, offset, 0xaffe, 0x0009)
+    write("fix_saturn_table.bin", table)
+
+    # BRA to the switch. SHLL scales the index by two, MOVA points at BRAF PC + 4.
+    table = bytearray(0x100)
+    struct.pack_into(">HH", table, 0, 0xa046, 0x0009)
+    struct.pack_into(">8H", table, 0x90, 0xe201, 0xe302, 0x3236, 0x4200,
+                     0xc701, 0x012d, 0x0123, 0x0009)
+    for i, offset in enumerate((0x80, 0x20, 0xc0, 0xe0)):
+        struct.pack_into(">h", table, 0xa0 + 2 * i, offset - 0xa0)
+        struct.pack_into(">HH", table, offset, 0xaffe, 0x0009)
+    write("fix_saturn_braf.bin", table)
+
+    # Only the entry loop runs. Three identical routines differ by their context.
+    roots = bytearray(0x100)
+    struct.pack_into(">HH", roots, 0, 0xaffe, 0x0009)
+    struct.pack_into(">HH", roots, 0x1c, 0x000b, 0x0009)  # RTS; NOP
+    for offset in (0x20, 0x40, 0x60):
+        # STS.L PR,@-R15; LDS.L @R15+,PR; RTS; NOP
+        struct.pack_into(">4H", roots, offset, 0x4f22, 0x4f26, 0x000b, 0x0009)
+    struct.pack_into(">I", roots, 0x80, base + 0x60)
+    write("fix_saturn_roots.bin", roots)
+
+    # MOVA target,R0; MOV #9,R1; MOV.W R1,@R0; BRA target-2; NOP.
+    # Both bytes of MOV #7,R2 become NOP before the first fetch.
+    wram = bytearray(0x100)
+    struct.pack_into(">5H", wram, 0, 0xc707, 0xe109, 0x2011, 0xa00a, 0x0009)
+    struct.pack_into(">4H", wram, 0x1e, 0x0009, 0xe207, 0xaffe, 0x0009)
+    write("fix_saturn_wram.bin", wram)
+    struct.pack_into(">H", wram, 4, 0x0009)  # No store in the control run.
+    write("fix_saturn_intact.bin", wram)
+
+    # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
+    probe = bytearray(0x80)
+    struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,
+                     0xd102, 0x301c, 0x402b, 0x0009, 0x25f80004, base + 0x40)
+    for offset in range(0x40, 0x80, 4):
+        struct.pack_into(">HH", probe, offset, 0xaffe, 0x0009)  # BRA self; NOP
+    write("fix_saturn_tvstat.bin", probe)
+
     code = bytearray(0x180)
 
     def words(offset, *instructions):
@@ -31,6 +78,17 @@ def build_saturn(out):
     struct.pack_into(">IIIII", code, 0x130, 0x25f80000, 0x05e00000,
                      0x12345678, 0x06008000, 0x001b0009)
     write("fix_saturn.bin", code)
+    # CLRT; BF/S to offset 0x10; MOV #1,R0 in the shared slot. Both arms end locally.
+    write("fix_saturn_delay.bin", struct.pack(">10H", 0x0008, 0x8f05, 0xe001,
+                                               0xe102, 0x001b, 0, 0, 0, 0xe103, 0x001b))
+
+    # Two NOP streams, then two handlers: ADD, RTE, ADD in the slot.
+    irq = bytearray(b"\x00\x09" * 256)
+    for offset in (0x80, 0x100):
+        struct.pack_into(">H", irq, offset - 2, 0x001b)
+    for offset in (0x120, 0x140):
+        struct.pack_into(">3H", irq, offset, 0x7101, 0x002b, 0x7201)
+    write("fix_saturn_irq.bin", irq)
 
     sector = 2048
     disc = bytearray(24 * sector)

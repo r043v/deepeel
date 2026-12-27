@@ -844,3 +844,284 @@ Film NiGHTS rejoué en entier par le portage natif (HLE, 69 110 trames) : journa
 `HCNT` rendait la moitié de la valeur (ST-058 tableau 2.3) : en 320/352 points le point occupe les bits 9-1, en
 640/704 le point haute résolution les bits 9-0. Visible dans les rapports et la fenêtre (verdict 12-02c, `saturn_hblank`).
 `VCNT` inchangé : le tableau 2.4 le décale aussi, contre les implémentations établies sur matériel.
+
+## 27 décembre 2026 · F0 · Multiplieur SH-2
+
+Départs deepeel `5e27c659` (modifications locales GBA et communes présentes)
+et m0boy `b4c4baf2`. Reproduction locale, serveur OpenCode indisponible
+sur le port 4096. Même séquence avant et après correction du test, en
+réutilisant les quatre répertoires pour la seconde compilation.
+
+```sh
+d=$(mktemp -d /tmp/satF0.XXXX)
+for p in none saturnus ymir yabause; do
+    cmake -S . -B "$d/$p" -DDP_SAT_COMPAT="$p"
+    cmake --build "$d/$p" -j4 --target test_sh2_timing
+    ctest --test-dir "$d/$p" -R '^sh2_timing$' -V
+done
+```
+
+Dans Saturnus (`output/nights/ref/waterbox/ss/sh7095.inc`, lignes 2252,
+2324 et 3610, et `sh7095_ops.inc` de BizHawk `c8f69fd987`), `MUL.L`
+avance le temps d’un cycle avant le fetch. MA prend le maximum de
+l’ancien MA, de MM et du temps d’entrée augmenté de deux. MM vaut ensuite
+MA + 4. Le fetch ordinaire attend MA quand le bit 1 du PC est nul.
+Le chemin avec cache de `sh2.c` applique déjà cette règle aux profils 0
+et 1. L’attente de zéro cycle supplémentaire reste exacte pour
+`saturn_sh2_extra_cycles`, mais omettait ce traitement dans le pas complet.
+
+Avant, seul Saturnus échoue (+2 au lieu de 0 par rapport au NOP).
+Après, 4/4 sur `sh2_timing`. Cache actif, trois instructions à partir de
+`0x06004000`. Chaque colonne donne les trois observations successives.
+
+| Profil | Cycles cumulés hors dette | Dette | MA | MM | Coût du pas avec dette |
+|---|---|---|---|---|---|
+| none, saturnus | 3, 3, 3 | 0, 2, 8 | 2, 6, 10 | 6, 10, 14 | 3, 2, 6 |
+| ymir | 3, 3, 3 | 0, 3, 6 | 0, 0, 0 | 0, 0, 0 | 3, 3, 3 |
+| yabause | 2, 2, 2 | 0, 2, 4 | 0, 0, 0 | 0, 0, 0 | 2, 2, 2 |
+
+Le NOP coûte un cycle par pas. Le test vérifie les écarts et les deux
+échéances. Aucun changement du runtime, aucun essai sur jeu ou matériel.
+
+## 27 décembre 2026 · F1 · Exceptions du 68000
+
+Départs deepeel `d01f7ef0`, m0boy `b4c4baf2`. Builds F0 réutilisés avec
+les changements locaux GBA et communs. Exécution locale, port 4096 fermé.
+
+```sh
+d=/tmp/satF0.z6Yh
+cc -O2 ../m0boy/tests/m68k_illegal_test.c -o "$d/illegal" && "$d/illegal"
+for p in none saturnus ymir yabause; do
+    cmake --build "$d/$p" -j6 --target test_saturn_m68k_timing
+    ctest --test-dir "$d/$p" -R '^saturn_m68k_timing$' --output-on-failure
+    DEEPEEL_SAT_SNDDBG=1 ctest --test-dir "$d/$p" -R '^saturn_m68k_timing$'
+done
+```
+
+Le cœur partagé reconnaît 19 721 encodages illégaux sur 65 536 et vérifie
+34 cycles sans attente. Sur `none`, attendre 34 dans la machine échouait
+sur les trois cas. Les lectures de l’opcode et du vecteur ajoutent 3 × 2
+cycles sur le bus Saturn. Aucun changement du runtime.
+
+Huit essais réussis, accès direct puis bus instrumenté. CTest impose
+`SATURN_SND_SLICE=1` et un délai de 5 s. Après 3 cycles maître, les mots
+`$103D`, `$A123`, `$F456` conduisent respectivement aux vecteurs 4, 10, 11
+avec SR `$2700` et PC fautif `$1234` empilés. Après 607 cycles maître
+supplémentaires, le gestionnaire a exécuté STOP, le timer A compte
+un échantillon et le reliquat est nul.
+
+L’émetteur `recompiler/src/cpu/m68k/emitter.cpp` refuse ces encodages
+via `m68k_legal`. Ils restent interprétés, sans variante native à comparer.
+Aucun état WipEout identifiable par nom dans les deux dépôts ou `/tmp`.
+Le premier opcode de la campagne reste inconnu.
+
+## 27 décembre 2026 · F2 · Traces des quatre profils
+
+Départs deepeel `fb887b81`, m0boy `b4c4baf2`, modifications GBA et
+communes déjà présentes. Builds F0 séparés, sans port généré. Après
+épuisement du quota temporaire pendant la compilation, déplacement vers
+`output/sat-f2/builds` et conservation du chemin CMake par lien symbolique.
+Recette équivalente depuis un répertoire neuf, fixture de `build/tests`.
+
+```sh
+o=$(mktemp -d output/sat-f2.XXXXXX)
+for p in none saturnus ymir yabause; do
+    d="$o/builds/$p"
+    cmake -S . -B "$d" -DDP_SAT_COMPAT="$p"
+    cmake --build "$d" -j4 --target deepeel
+    python3 tests/saturn_checkpoints.py "$d/deepeel" build/tests/fix_saturn_cd.iso
+done
+python3 tools/saturn_profiles.py "$o/builds" build/tests/fix_saturn_cd.iso "$o/cd" 2 > "$o/cd.txt"
+for run in nights repeat; do
+    python3 tools/saturn_profiles.py "$o/builds" output/nights/*.cue "$o/$run" 60 \
+        --pcs 06004000,060041ee,060059ea,0604cbee,0604ccd8,060056e0,0600572c,0604cc2a > "$o/$run.txt"
+done
+cmp "$o/nights.txt" "$o/repeat.txt"
+for p in none saturnus ymir yabause; do
+    for f in events bus state; do
+        cmp "$o/nights/$p/$f" "$o/repeat/$p/$f"
+    done
+done
+```
+
+Quatre tests de checkpoints réussis avec rejet d’un bus tronqué.
+Les deux séries NiGHTS donnent le même rapport et douze paires de
+fichiers identiques octet par octet. Chaque essai dispose de sa propre
+NVRAM vierge, sans film. L’outil combine `DEEPEEL_SAT_CHECKPOINTS`,
+`DP_SATURN_HWTRACE`, `DEEPEEL_EVLOG` et DSY4. Les lignes `_payload`
+comparent le CPU, le PC et les paramètres sans la trame ni le cycle.
+[Écarts par domaine](SYNC.fr.md#27-décembre-2026--f2--premiers-écarts-entre-profils).
+
+## 27 décembre 2026 · Revalidation F0 à F2
+
+Départs deepeel `06b184e6`, m0boy `699d0433`. Les branches contiennent
+les sommets publiés `83103eea` et `c4716c7e`. Rebase annulé après conflit
+du journal. Travaux GBA et GP32 en parallèle, hors du lot Saturn.
+
+Reprendre la recette F2 ci-dessus avec `o=$(mktemp -d /tmp/satrecheck.XXXX)`
+et remplacer la construction dans la boucle par les commandes suivantes.
+
+```sh
+cmake --build "$d" -j10 --target deepeel test_sh2_timing test_saturn_m68k_timing
+cmake --build "$d" -j6 --target test_saturn_hblank
+ctest --test-dir "$d" -R '^(sh2_timing|saturn_m68k_timing|saturn_hblank)$' --output-on-failure
+```
+
+Avant correction du test, seul Saturnus échouait sur les deux alias
+de TVSTAT. La lecture prend bien 41 cycles. Le cumul après BRA et NOP
+vaut 43 sur Saturnus et 44 ailleurs, conformément à `bra_states` dans
+`test_sh2_timing.c`. Seule l’attente du test change. Les 12 tests CTest
+et les quatre contrôles Python passent. Les deux rapports NiGHTS et les
+douze paires de traces sont identiques entre répétitions. Comparaison
+aux anciens rapports par `diff -u output/sat-f2/cd.txt "$o/cd.txt"` et
+de même pour `nights.txt`. Seul HCNT change dans les premiers écarts
+(voir SYNC). Rapports locaux dans `output/sat-f2/recheck-699d0433/`.
+
+## 27 décembre 2026 · C1, couverture de BF/S
+
+Départ deepeel `db98dccc`, m0boy `52141f4d`. Travail local sans délégation.
+La fixture `fix_saturn.bin` combine BF/S et JMP @R1. Avec
+`build/deepeel saturn explore build/tests/fix_saturn.bin --load 0x06004000 --max-steps 1000 --attract-frames 0`,
+le rapport indique une coupure indirecte forcée. À reprendre au lot des
+sauts indirects. La nouvelle fixture isole BF/S avec deux sorties locales
+et désactive aussi les sessions. Une fourche, les deux sources sur le
+slot et les deux bras attendus, sans modification du noyau.
+
+```sh
+cmake -S . -B build
+cmake --build build --target test_saturn_delay deepeel -j6
+ctest --test-dir build -R '^saturn_(delay|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+Quatre tests réussis. Suite C1, IRQ maître et esclave.
+
+## 27 décembre 2026 · C1, retards d’IRQ SH-2
+
+Départ deepeel `9439d137`, m0boy `52141f4d`. Le crochet ne consultait
+que le maître, avec 13 sources SCU, et le compteur de retard ne diminuait
+pas. Correction dans l’adaptateur Saturn, avec prise en compte du pipeline
+et du retard de l’esclave dans l’empreinte d’état. Runtime m0boy inchangé.
+
+```sh
+cmake --build build --target test_saturn_delay deepeel -j6
+cmake --build build --target test_saturn_irq test_saturn_hblank test_saturn_slave test_saturn_scout -j6
+ctest --test-dir build -R '^saturn_(irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+8/8 réussis. Sans sessions, 500 pas dont 40 au maximum par chemin,
+13 fourches simples observées par CPU, sources 0x4002 sur les gestionnaires.
+Les retards de 1 à 3 instructions sont testés directement sur les instantanés.
+Deux IRQ simultanées restent sélectionnables indépendamment.
+Voir les [limites de la fixture](COUVERTURE.fr.md). Suite C1, sondes TVSTAT.
+
+## 27 décembre 2026 · C1, sonde TVSTAT
+
+Départ deepeel `58cd8367`, m0boy `52141f4d`. Avant correction, six variantes
+en file mais aucun octet exécuté à l’offset 0x40. Le bus ignore l’écriture
+de `saturn_poke` sur TVSTAT. L’adaptateur modifie désormais le seul
+instantané de la variante, sans toucher à m0boy.
+
+Fixture sans sessions, 500 pas au total, 24 par chemin et un armement
+par site. Avec sonde, six cibles exécutées dont cinq supplémentaires.
+Sans sonde, seule la cible ODD est exécutée. Voir [le détail](COUVERTURE.fr.md).
+Après épuisement du quota de /tmp, reprise de l’édition de liens dans le build.
+
+```sh
+cmake -S . -B build
+mkdir -p build/c1-tmp
+export TMPDIR="$PWD/build/c1-tmp"
+cmake --build build --target test_saturn_tvstat deepeel test_saturn_irq test_saturn_delay test_saturn_hblank test_saturn_slave test_saturn_scout -j4
+ctest --test-dir build -R '^saturn_(tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+9/9 tests réussis. Suite C1, sauts indirects.
+
+## 27 décembre 2026 · C1, JMP indirect après BF/S
+
+Départ deepeel `36d8a059`, m0boy `db4ae7a3`. Fixture existante
+`fix_saturn.bin`, sans sessions, 1 000 pas au total et 32 par chemin.
+Une fourche dans chaque configuration. Une coupure indirecte par défaut,
+aucune avec `--no-taint-cut`. Les deux valeurs de R1 et les sources sont
+[contrôlées séparément](COUVERTURE.fr.md). Noyau et runtime inchangés.
+
+```sh
+cmake -S . -B build
+cmake --build build --target test_saturn_indirect -j6
+ctest --test-dir build -R '^saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+10/10 tests réussis, dont neuf tests déjà construits au lot précédent.
+Suite C1, tables indexées.
+
+## 27 décembre 2026 · C1, pointeurs longs SH-2
+
+Départ deepeel `2237c875`, m0boy `db4ae7a3`. Travail local dans un
+worktree dédié, catalogue OpenCode inaccessible au démarrage du serveur.
+Sur la fixture synthétique, avant correction, zéro table et zéro fourche.
+`code_table_targets` lisait à 0x4040 au lieu de 0x06004040 et rejetait
+les pointeurs dont l’octet haut était non nul. Le masque suit désormais
+`ptr_width` (3 pour le 68000, 4 pour le SH-2). Sans sessions, 1 000 pas,
+32 par chemin, trois entrées par parcours, zéro ou trois fourches selon
+`no_dispatch_forks`. Voir [les sources par cible](COUVERTURE.fr.md).
+
+```sh
+cmake --build build --target test_saturn_indirect test_core test_coverage test_m68k_code_table deepeel -j6
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure
+```
+
+13/13 tests ciblés réussis. Suite C1, BRAF.
+
+## 27 décembre 2026 · C1, table relative BRAF
+
+Départ deepeel `e25f690c`, m0boy `db4ae7a3`. Fixture et test préparés
+dans un worktree dédié. Le serveur OpenCode a quitté avec le code 1 avant
+la consultation du catalogue. Après saturation du quota temporaire dans
+le worktree, validation locale dans le build principal avec TMPDIR déplacé.
+
+```sh
+mkdir -p build/braf-tmp
+TMPDIR=$PWD/build/braf-tmp cmake --build build --target test_saturn_indirect -j3
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure -j3
+```
+
+13/13 réussis. Sans sessions, 1 000 pas, 32 par chemin, trois entrées
+par parcours et zéro ou trois fourches selon `no_dispatch_forks`.
+Les déplacements négatifs et positifs donnent les [sources attendues](COUVERTURE.fr.md).
+Aucune modification du moteur. Suite C1, graines statiques SH-2.
+
+## 27 décembre 2026 · C1, graines statiques SH-2
+
+Départ deepeel `cc92bcbc`, m0boy `db4ae7a3`. Préparation dans un worktree
+dédié, validation dans le build principal. Démarrage du serveur OpenCode
+en échec. Sans sessions, 1 000 pas, 32 par chemin, zéro puis deux graines
+selon la présence de l’image. La première assertion attendait à tort
+`DP_CORE_STATIC`. Le parcours sans preuve d’exécution depuis une graine
+utilise `prov`, conformément à `closure_run`. Les 16 octets candidats
+restent provisoires, les huit du témoin restent vierges. Moteur inchangé.
+
+```sh
+mkdir -p build/braf-tmp
+TMPDIR=$PWD/build/braf-tmp cmake --build build --target test_saturn_indirect -j3
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure -j3
+```
+
+13/13 réussis. Suite C1, écrasement RAM.
+
+## 27 décembre 2026 · C1, mot remplacé en WRAM
+
+Départ deepeel `4fc55746`, m0boy `db4ae7a3`. Préparation dans un worktree
+dédié et validation locale dans le build principal. Le serveur OpenCode
+a quitté avec le code 1 avant consultation du catalogue. Deux images
+synthétiques, sans sessions, 1 000 pas, 32 par chemin.
+
+```sh
+cmake -S . -B build
+mkdir -p build/braf-tmp
+TMPDIR=$PWD/build/braf-tmp cmake --build build --target test_saturn_wram -j4
+ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(wram|indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage))$' --output-on-failure -j3
+```
+
+14/14 réussis. Une instruction hors image après MOV.W, zéro sans écriture.
+Les deux octets remplacés perdent leur attribution, les six voisins la
+conservent. [Résultats détaillés](COUVERTURE.fr.md). Moteur inchangé.
+Suite C1, écriture partielle et réécriture identique.

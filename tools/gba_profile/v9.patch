@@ -1,0 +1,54 @@
+diff --git a/targets/common/video/m0_vk.c b/targets/common/video/m0_vk.c
+index 4cc9045..c412ad7 100644
+--- a/targets/common/video/m0_vk.c
++++ b/targets/common/video/m0_vk.c
+@@ -24,6 +24,7 @@ struct M0Vk {
+     uint32_t valid_bits;
+     double tick_us;
+     M0VkReadTimes read_times;
++    uint32_t reported_type;
+     VkQueue queue;
+     uint32_t family;
+     char name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
+@@ -78,6 +79,8 @@ static void buffer_free(M0Vk *v, Buffer *b)
+     memset(b, 0, sizeof *b);
+ }
+ 
++enum { READBACK = 2, READBACK_CACHED = 3 };
++
+ /* host: mapped and coherent; else in the device's own memory. */
+ static int buffer_make(M0Vk *v, Buffer *b, VkDeviceSize size, VkBufferUsageFlags usage, int host)
+ {
+@@ -89,6 +92,20 @@ static int buffer_make(M0Vk *v, Buffer *b, VkDeviceSize size, VkBufferUsageFlags
+         ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+     VkMemoryAllocateInfo allocate = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = need.size,
+         .memoryTypeIndex = memory_type(v, need.memoryTypeBits, wanted) };
++    if (host == READBACK || host == READBACK_CACHED) {
++        uint32_t first = allocate.memoryTypeIndex;
++        uint32_t cached = memory_type(v, need.memoryTypeBits, wanted | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
++        if (host == READBACK_CACHED && cached != UINT32_MAX) allocate.memoryTypeIndex = cached;
++        uint32_t selected = allocate.memoryTypeIndex;
++        if (selected != UINT32_MAX && v->reported_type != selected + 1) {
++            VkPhysicalDeviceMemoryProperties memory;
++            vkGetPhysicalDeviceMemoryProperties(v->physical, &memory);
++            VkMemoryType type = memory.memoryTypes[selected];
++            fprintf(stderr, "readback first=%u cached=%u selected=%u heap=%u flags=%#x\n",
++                    first, cached, selected, type.heapIndex, type.propertyFlags);
++            v->reported_type = selected + 1;
++        }
++    }
+     if (allocate.memoryTypeIndex == UINT32_MAX ||
+         vkAllocateMemory(v->device, &allocate, NULL, &b->memory) != VK_SUCCESS ||
+         vkBindBufferMemory(v->device, b->buffer, b->memory, 0) != VK_SUCCESS ||
+@@ -578,8 +595,10 @@ int m0_vk_read(M0Vk *v, uint32_t *pixels)
+     Buffer host = { 0 };
+     const VkDeviceSize size = (VkDeviceSize)v->width * v->height * 4u;
+     if (!v->picture.buffer || !wait_idle(v)) return 0;
++    const char *mode = getenv("M0_VK_READ_CACHED");
++    int host_mode = mode && !strcmp(mode, "1") ? READBACK_CACHED : READBACK;
+     double start = v->timers ? read_clock_us() : 0;
+-    if (!buffer_make(v, &host, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 1)) return 0;
++    if (!buffer_make(v, &host, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, host_mode)) return 0;
+     if (v->timers) read_split(&start, &v->read_times.allocation);
+     int ok = begin(v);
+     if (ok) {

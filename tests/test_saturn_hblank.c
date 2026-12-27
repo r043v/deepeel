@@ -91,10 +91,12 @@ int main(void)
         DP_SAT_CPU_M(&s->state).r[1] = (through << 29) | (SATURN_VDP2_REGS + 4);
         // A VDP2 data read performs two 20-cycle B-bus transfers (40) plus
         // the one-state opcode, through either P0/P1 alias; the following
-        // BRA and its NOP slot cost three more states.
+        // BRA and its NOP slot cost two states in Saturnus, three elsewhere
+        // (see the independent opcode checks in test_sh2_timing).
         const unsigned read_cycles = 41;
+        const unsigned branch_cycles = saturn_sh2_profile() == 1 ? 2 : 3;
         if (!saturn_step(s) || s->state.cycles + s->owed != read_cycles ||
-            !saturn_step(s) || s->state.cycles + s->owed != read_cycles + 3 ||
+            !saturn_step(s) || s->state.cycles + s->owed != read_cycles + branch_cycles ||
             DP_SAT_CPU_M(&s->state).pc != 0x06004000u) {
             printf("FAIL VDP2 polling cycles (through=%u)\n", through);
             fail = 1;

@@ -1,0 +1,118 @@
+--- a/targets/common/video/m0_vcapture.h
++++ b/targets/common/video/m0_vcapture.h
+@@ -15,6 +15,8 @@
+ 
+ typedef struct { uint32_t line, dst, src, size; } M0VcPatch;    /* memory[dst..] = data[src..] from `line` on */
+ 
++enum { M0_VC_UNFILTERED, M0_VC_SHADOW, M0_VC_OFFSETS };
++
+ typedef struct M0VCapture {
+     uint32_t lines, reg_words, memory_size;
+     uint32_t *regs;             /* lines x reg_words */
+--- a/targets/common/video/m0_vcapture.c
++++ b/targets/common/video/m0_vcapture.c
+@@ -81,7 +81,16 @@
+     const uint32_t blocks = size >> M0_VC_BLOCK_SHIFT;
+     if (c->full) {
+         memset(dirty, 0, blocks);
+-        if (c->filter_first_region && !dst) memcpy(c->shadow, src, size);
++        if (!dst && c->filter_first_region == M0_VC_OFFSETS) {
++            /* Reuse the first region's shadow for byte offsets, never pointers
++             * into data: appending a patch may move the entire buffer. */
++            for (uint32_t j = 0; j < blocks; ++j) {
++                uint32_t pos = c->used + j * M0_VC_BLOCK;
++                memcpy(c->shadow + j * sizeof pos, &pos, sizeof pos);
++            }
++        } else if (!dst && c->filter_first_region == M0_VC_SHADOW) {
++            memcpy(c->shadow, src, size);
++        }
+         add_patch(c, line, dst, src, size);
+         return;
+     }
+@@ -104,7 +113,17 @@
+                 dirty[j] = 0;
+                 if (c->filter_first_region && !dst) {
+                     unsigned offset = j * M0_VC_BLOCK;
+-                    m0_vc_compare(c, line, offset, src + offset, M0_VC_BLOCK);
++                    if (c->filter_first_region == M0_VC_OFFSETS) {
++                        uint32_t pos;
++                        uint8_t *slot = c->shadow + j * sizeof pos;
++                        memcpy(&pos, slot, sizeof pos);
++                        if (!memcmp(c->data + pos, src + offset, M0_VC_BLOCK)) continue;
++                        pos = c->used;
++                        add_patch(c, line, offset, src + offset, M0_VC_BLOCK);
++                        if (!c->failed) memcpy(slot, &pos, sizeof pos);
++                    } else {
++                        m0_vc_compare(c, line, offset, src + offset, M0_VC_BLOCK);
++                    }
+                     continue;
+                 }
+                 add_patch(c, line, dst + (j << M0_VC_BLOCK_SHIFT), src + (j << M0_VC_BLOCK_SHIFT), M0_VC_BLOCK);
+--- a/targets/gba/runtime/test_gba_capture.c
++++ b/targets/gba/runtime/test_gba_capture.c
+@@ -158,8 +158,45 @@
+     return 0;
+ }
+ 
++static int check_offsets(void)
++{
++    M0VCapture c;
++    static uint8_t bytes[96 * 1024];
++    uint8_t marks[sizeof bytes / M0_VC_BLOCK];
++    CHECK(m0_vc_init(&c, 8, 1, sizeof bytes));
++    for (unsigned round = 0; round < 2; ++round) {
++        m0_vc_invalidate(&c);
++        CHECK(!c.filter_first_region);
++        c.filter_first_region = M0_VC_OFFSETS;
++        memset(bytes, round + 1, sizeof bytes);
++        for (unsigned y = 0; y < 5; ++y) {
++            if (y == 1) memset(bytes, 7, sizeof bytes);
++            if (y == 3) bytes[sizeof bytes - 1] = round + 1;
++            memset(marks, 1, sizeof marks);
++            m0_vc_line(&c, y);
++            m0_vc_dirty(&c, y, 0, bytes, sizeof bytes, marks);
++            m0_vc_line_done(&c);
++            CHECK(!c.failed && c.patches == 1u + (y >= 1) + (y >= 3));
++            if (y == 1) {
++                CHECK(c.used == 2 * sizeof bytes);
++                /* Force relocation even when realloc grew in place. */
++                uint8_t *moved = malloc(c.capacity);
++                CHECK(moved);
++                memcpy(moved, c.data, c.used);
++                free(c.data);
++                c.data = moved;
++            }
++        }
++        CHECK(c.patch[2].dst == sizeof bytes - M0_VC_BLOCK &&
++              c.patch[2].size == M0_VC_BLOCK && c.data[c.used - 1] == round + 1);
++    }
++    m0_vc_close(&c);
++    return 0;
++}
++
+ int main(void)
+ {
++    CHECK(!check_offsets());
+     pass();
+     for (unsigned i = 0; i < sizeof gba_vram_dirty; i++) CHECK(gba_vram_dirty[i] == 1);
+     for (unsigned i = 0; i < sizeof gba_palette_dirty; i++) CHECK(gba_palette_dirty[i] == 1);
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -293,6 +293,8 @@
+     values = argc == 5 && (!strcmp(argv[4], "values") || !strcmp(argv[4], "values-reverse"));
+     int same = argc == 5 && (!strcmp(argv[4], "same") || !strcmp(argv[4], "same-reverse"));
+     filtering = same || (argc == 5 && (!strcmp(argv[4], "vary") || !strcmp(argv[4], "vary-reverse")));
++    const char *offset_option = getenv("M0_VK_OFFSETS");
++    int offsets = filtering && offset_option && !strcmp(offset_option, "1");
+     values |= filtering;
+     int updates = argc == 5 && (!strcmp(argv[4], "updates") || !strcmp(argv[4], "updates-reverse"));
+     int barriers = argc == 5 && (!strcmp(argv[4], "barriers") || !strcmp(argv[4], "barriers-reverse"));
+@@ -336,7 +338,7 @@
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         if (paired) {
+             fixed = (i & 1u) ^ reverse;
+-            enabled = filtering && !fixed;
++            enabled = offsets ? (fixed ? M0_VC_SHADOW : M0_VC_OFFSETS) : (filtering && !fixed);
+             constant = filtering ? same : values && fixed;
+             cadence = (barriers || (fixed && !values)) ? 0 : interval;
+             group_lines = (barriers || (fixed && !values)) ? (interval ? interval : 160) : 0;

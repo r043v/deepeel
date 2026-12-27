@@ -1,5 +1,272 @@
 # Plan GP32 et GBA
 
+**Une étape par session, GBA comme GP32.** Après les vérifications,
+mettre à jour le journal et la reprise, puis s’arrêter pour le clear.
+Vérifier les révisions avant de choisir le jalon. La référence memscan
+`dee7d967` contient déjà les validations GP32 58 et 59.
+
+Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation et la vidéo.
+
+<a id="contexte-permanent"></a>
+## Contexte permanent — audit GBA/GP32 du 27 décembre 2026
+
+**Lire cette section en premier après tout clear ou compaction.** Elle donne
+l'état vérifié des dépôts, les résultats acquis, les limites et la prochaine
+action vérifiable. Les sections plus bas sont conservées comme archive :
+leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas
+être relues comme des jalons ouverts. À chaque étape, remplacer la date, les
+révisions, les résultats, les écarts et la prochaine action dans cette
+section, consigner les preuves dans le journal concerné, puis s'arrêter.
+
+### Dépôts et provenance au 27 décembre 2026 (après étape 4)
+
+| Dépôt | Travail local | Référence | État |
+|---|---|---|---|
+| memscan | `master` `55342087` (+ mise à jour de ce plan) | `origin/master` `83103eea` | `origin/master` est ancêtre depuis la fusion `cf1dd374` ; les commits Saturn locaux et les modifications Saturn en cours restent hors périmètre. Arbre suivi propre pour GBA/GP32. |
+| m0boy | `main` `197205c1` | `origin/main` `c4716c7e` | 6 commits d'avance, 0 de retard (`59752549`, `699d0433`, `52141f4d`, `3becc9b7`, `db4ae7a3`, `197205c1`). La base `c4716c7e` inclut `4c71848e` et les corrections GP32 j58–j59 (`c9a23f91`, `5becd840`, `fdc03456`), ainsi que la vidéo GBA amont V1–V5 et `--no-pixels`. |
+
+**Étapes A et B livrées** :
+
+- réconciliation : GBA V28–V35 commité (`a0a457ff`), `origin/master` fusionné
+  (`cf1dd374`), `m0boy` avancé à `origin/main`, patches GBA V1–V32 appliqués
+  dans m0boy (`59752549`) et correction du compteur `gba_draw_line_calls`
+  hors capture (`699d0433`, patch V32 mis à jour `06b184e6`).
+- `src/mach/gba_video/` est supprimé : deepeel compile le runtime GBA, la
+  capture et le backend Vulkan depuis `../m0boy` (`m0boy_machine` +
+  `targets/gba/video/gba_capture.c` + `targets/common/video/`) ; le test
+  `gba_regs_parity` lit donc le fichier réellement compilé. `gba_boot.c` et
+  `gba_play.c` restent hors de deepeel.
+- mode port ARM `M0_ARM_PORT` : `--gba-port`, `--gp32-port` et `--arm-port`
+  dans m0recomp (`GbaAotOptions::port`, `Gp32AotOptions::port`), option CMake
+  `M0_ARM_PORT` dans les projets générés et le runtime GP32. Le défaut fidèle
+  est inchangé ; le port est explicite (`52141f4d`).
+- tests du mode port : `tools/gp32_profile/test_waits.py`,
+  `test_gba_waits.py` et `port_exits.c` (`940708a8`, complété par
+  `be93c3e5`).
+
+**Étape 3 livrée (27 décembre 2026)** :
+
+- GBA (`3becc9b7`) : attentes ARM demi-mot/mot/octet (`arm_poll`) et boucles
+  itérées Thumb/ARM portées en C sans fetch ; soupape `gba_port_backedge`
+  partagée par bus/temps entre boucles imbriquées ; le C généré contient
+  `gba_port_wait`/`gba_port_sample` et plus aucun débit de cycles.
+- GP32 (`3becc9b7`, `db4ae7a3`) : `paired_poll` et `poll_loop` itéré portés
+  sans débit de budget ; un accès périphérique MMIO coûte 16 cycles prélevés
+  sur l'enveloppe du prochain événement par le global `m0_arm_port_run`
+  (défini dans `s3c2400_bus.c`, hors état sérialisé pour recharger un état
+  fidèle en mode port).
+**Étape 4 livrée (27 décembre 2026)** :
+
+- `197205c1` : en mode `M0_ARM_PORT` uniquement, les émetteurs GBA et GP32
+  propagent les constantes de registres le long des instructions (opérations
+  ALU immédiates, littéraux PC lus dans l'image, décalages, chargements
+  littéraux) et spécialisent les chargements/stockages ARM et Thumb à adresse
+  constante connue. Chaque accès porte une garde sur le registre de base (et
+  d'offset) : si un IRQ, une entrée indirecte ou un littéral réécrit change la
+  valeur, le chemin générique fidèle est pris. Le modèle fidèle par défaut
+  n'émet aucun chemin direct.
+- GBA : `gba_fixed_access` (en-tête généré) aiguille à partir de l'adresse
+  constante vers EWRAM/IWRAM directs, `gba_io_access` (registres IO, effets de
+  lecture et DMA immédiat/différé/fin/IRQ) et `gba_video_access` (palette,
+  VRAM et OAM avec miroirs, trous de bitmap et marques de capture) ; ROM,
+  sauvegardes et cas dynamiques retombent sur `gba_memory`/`gba_access`. Les
+  tests `gba_fixed` (programme C) et `test_gba_waits.py` (ARM VCOUNT/WAITCNT
+  et Thumb IWRAM générés) couvrent largeurs, alignement, miroirs, effets de
+  lecture et DMA HBlank/VBlank.
+- GP32 : `gp32_direct_bus`, `gp32_fixed_arm` et `gp32_fixed_thumb`
+  (`arm920t_v4t.inc`, inclus dans le C généré) atteignent directement la
+  SDRAM et les registres MMIO (dont DMA et le forfait port de 16 cycles) quand
+  MMU, observateurs, tampon d'écriture et alignement le permettent ; sinon le
+  bus fidèle reprend. `test_waits.py`/`port_exits.c` vérifient ARM et Thumb,
+  mots/demi-mots/octets, garde en échec et non aligné ; `test_s3c2400.c`
+  vérifie aussi un DMA direct complet avec son IRQ.
+- Les artefacts Saturn non suivis à la racine et dans `docs/platform/saturn/`
+  restent sans rapport : ne pas les toucher ni les commiter.
+
+**Architecture actuelle de deepeel** :
+
+- GP32 : `deepeel_gp32` prend le runtime de `../m0boy/targets/gp32/runtime`,
+  désormais à jour (audio DMA fidèle par défaut, attente native bornée aux
+  tours complets, boucle à cheval sur deux lignes de cache).
+- GBA : `deepeel_gba` compile `m0boy_machine` (runtime de `../m0boy`) avec
+  `GBA_VIDEO_CAPTURE=1`, et ajoute depuis `../m0boy` `gba_capture.c`,
+  `m0_vcapture.c`, `m0_vk.c`, `m0_vk_swapchain.c` et les shaders précompilés
+  quand `BUILD_GBA_VULKAN=ON`. Plus aucune copie vendoriée ne diverge.
+- Vidéo GBA : `--video soft|vulkan|compare` (`DEEPEEL_GBA_VIDEO` en secours),
+  `BUILD_GBA_VULKAN=ON` dans le `build/` courant. `video_machine`,
+  `gba_capture_attach_bus` et la capture active sont des singletons ;
+  `gba_clone` crée une instance sans `video_setup`. Le mode GPU n'est donc
+  validé qu'à `--jobs 1` : les clones multi-travailleurs restent en logiciel.
+
+### État vérifié le 27 décembre 2026
+
+**GBA** :
+
+- Exploration : machine `DpMachine`, pages de 1 Kio, provenance du code copié
+  en RAM vers la cartouche, BIOS HLE ou réel, multiboot, TAS VBM/BK2,
+  `--ram-profile`, instantanés autonomes, fourches d'IRQ et pavé.
+- Natif temporaire : `gba_native.cpp` / `gba_native_emit.cpp` compilent ALU,
+  branches ARM/Thumb et blocs à la volée ; `gba_native_check` compare au cœur
+  sur programmes aléatoires ; `M1`, `M2`, `A1`–`A4` sont dans le journal. Ce
+  n'est pas encore le portage natif : les compteurs et le coût par pas restent
+  dans le modèle fidèle.
+- Vidéo V1–V35 : commitée (`a0a457ff`), sources du runtime dans m0boy, patches
+  historiques dans `tools/gba_profile/`. `soft` est le défaut ; `vulkan`/
+  `compare` sont explicites ; V23 reste expérimental et non activé en lecture ;
+  le cache de tuiles V30 est rejeté (+27,13 %), les listes actives (−0,048 %)
+  et SIMD SSE2 (−0,951 %) restent sous macro. V35 garde SDL par défaut : la
+  composition GPU et l'attente de présentation dominent sur les trames lentes.
+- Port ARM (`--gba-port`, `M0_ARM_PORT`) : le C généré ne contient plus
+  `gba_idle`, `g->now +=`, `gba_rom_run` ni le débit de fetch ; les attentes
+  Thumb invariantes (`thumb_poll` stable) et ARM (`arm_poll`, demi-mot, mot
+  ou octet) lisent l'échantillon puis avancent directement au prochain
+  événement matériel (`gba_port_wait`) ; les boucles itérées Thumb et ARM
+  (`thumb_poll`/`arm_poll` non invariants) s'exécutent en C sans fetch avec
+  une soupape à 4096 tours et `gba_port_backedge` (4096 retours sans horloge)
+  qui fait avancer le prochain événement ; les accès machine restent comptés
+  par `gba_memory`/`gba_access`. Un délai logiciel n'est pas exact en mode
+  port ; VBlank/HBlank sont atteints par le prochain événement du scheduler.
+- Limites GBA : capture GPU mono-machine (`--jobs 1`), fixture synthétique
+  `fix_gba_video.gba` en mode 3/HBlank/DMA/pavé (modes 0 à 5 et effets
+  couverts par les tests m0boy amont), mesures V5/V28 sur cartouches réelles
+  faites avec l'archive `4c71848e` et non rejouées ici ; les attentes en RAM
+  restent sur le chemin traduit ordinaire (`arm_poll`/`thumb_poll` portés
+  seulement en ROM), et la synchronisation HBlank/VBlank est celle du
+  prochain événement matériel, pas un ordonnanceur de ligne dédié.
+
+**GP32** :
+
+- Exploration : ARM920T + S3C2400X01, 170 entrées du registre (test
+  `core_gp32` : 170/170), 32 sources d'IRQ, image de SDRAM après sonde, HLE ou
+  BIOS réel, carte SmartMedia, instantanés `shots` PNG, références statiques,
+  sessions aléatoires/attract. Pas de film TAS pour cette console.
+- Référence de portage : j58 et j59 sont dans `origin/master` et
+  `m0boy origin/main` (attentes ARM stables invariantes avec phase et tours
+  complets, boucle à cheval sur deux lignes de cache, parcours HLE direct
+  Pinball Dreams 1800–2200, 400 VBlank, 173 719 couples stéréo, EEPROM et SDRAM
+  concordants, audio DMA relu à son échéance). Ces validations sont désormais
+  dans l'arbre local après `cf1dd374` et la mise à jour m0boy.
+- Port ARM (`--gp32-port`, `M0_ARM_PORT`) : `EXECUTE`, `compact_loop`,
+  `run_ready` et `local_run` ne débitent plus `run->budget` ; l'attente ARM
+  stable invariante (`poll_loop`) rend `run->wait_span` sans compter de tours
+  et le scheduler avance au prochain événement ; les lectures doubles
+  (`paired_poll`) rendent aussi leur `wait_span`, et les boucles itérées
+  (`poll_loop` non invariant) s'exécutent en C sans fetch avec soupape à 4096
+  tours ; un accès périphérique MMIO coûte 16 cycles prélevés sur l'enveloppe
+  du prochain événement (`m0_arm_port_run`, `port_device_access` dans
+  `arm920t_v4t.inc`, sans entrée dans l'état sérialisé). Le scheduler
+  `s3c2400_run` initialise `idle_budget` avant le code porté et continue de
+  compter le coût du dernier pas/interpréteur. Les délais logiciels ne sont
+  pas exacts en mode port : le modèle fidèle reste la référence.
+- Limites GP32 connues : horloges approximatives, USB/MMC/UART/SPI sans pair
+  complet, lancement direct avec BIOS réel bloqué sur certains titres,
+  écriture carte au démarrage (Her Knights en lecture seule), services HLE
+  inconnus listés en fin de rapport. Seul `Pinball_Dreams.fxe` est extrait
+  dans `roms/gp32/` (`gdlTest.fxe` est une application de test ; Her Knights
+  n'est qu'en archive) : il manque un second parcours jouable direct pour
+  l'étape 6. En mode port, les accès périphériques comptent un forfait de
+  16 cycles (pas le coût matériel exact), et un délai logiciel n'est pas
+  reproduit à sa durée fidèle.
+
+**Commandes et résultats vérifiés** :
+
+```sh
+ctest --test-dir build -R '^(arm_isa|core_gp32|core_gba|core_outputs|gba_video_choice|gp32_regs_parity|gba_regs_parity|arm_poll|gba_native_check|gba_live_native)$' --output-on-failure
+python3 -B tools/gp32_profile/test_waits.py /tmp/opencode/gp32-audit2/emit /home/m/dev/m0boy/targets/gp32/runtime
+python3 -B tools/gp32_profile/test_gba_waits.py /tmp/opencode/m0boy-build/bin/m0recomp
+ctest --test-dir /tmp/opencode/m0boy-build -R '^(gba_capture|gba_video|gba_ring|gba_read_resize|gba_mode3_2x|gba_vulkan|gba_lcd|gba_bus|gba_sequence|gba_parts|gba_devices)$' --output-on-failure
+```
+
+Résultats : **10/10** tests ciblés memscan (`core_outputs` compris),
+**11/11** tests GBA m0boy (dont `gba_vulkan`, `gba_ring`, `gba_capture`,
+`gba_mode3_2x`), `test_waits.py` et `test_gba_waits.py` passés avec leurs
+variantes port (C généré sans débit de cycles ; images et son identiques au
+fidèle sur les fixtures ARM/Thumb ; `port_exits.c` vérifie l'attente
+invariante, la boucle sur registres, `paired_poll`, la boucle itérée, le
+forfait MMIO de 16 cycles, l'état sérialisé compatible et la soupape).
+
+Sur Pinball Dreams en HLE direct, checkpoint trame 10 puis trames 11–20
+(START+A 12 trames sur 50), le port GP32 donne les mêmes pixels et le même
+`media.tsv` (images, audio, EEPROM) que le fidèle, avec 170 912 pas au lieu
+de 13 341 600. Validations longues de l'étape 3 :
+
+- **j58, trames 601–606** : pixels, EEPROM et `media.tsv` (images, audio)
+  identiques au fidèle ; cycles par VBlank identiques (1 334 160) ; 3 786 944
+  pas au lieu de 8 004 960, zéro repli et zéro exception ; la SDRAM diffère
+  de 53 octets (pile/état transitoire au bord de trame).
+- **j59, trames 1800–2200** : 139 525 106 pas au lieu de 533 664 000, zéro
+  repli et zéro exception ; cycles par VBlank identiques ; EEPROM identique et
+  même nombre de couples stéréo (173 719). Les images restent identiques
+  jusqu'à la trame 1810 incluse, mais l'empreinte audio diverge dès la trame
+  1810 et les images dès 1811 (383 trames sur 400 diffèrent ensuite), avec
+  une SDRAM différente dès la trame 1801. Cause vérifiée : la grille
+  matérielle des timers est identique (période 67 584 cycles, mêmes dates
+  `set_irq`), mais le fidèle ne traite que 234 interruptions de chacune des
+  sources 10 et 11 sur 12 trames (1801–1812) contre 237 pour le port : les
+  sections critiques/handlers du fidèle coûtant des cycles, ses bits en
+  attente se regroupent, alors que le port, dont le code coûte zéro cycle,
+  traite chaque échéance. Les compteurs dérivés des timers prennent 3 unités
+  d'avance et le fondu du menu démarre une trame plus tôt. C'est une limite
+  du modèle sans comptage de cycles, pas une attente manquée.
+
+Étape 4 : les tests `ctest` ciblés m0boy passent **20/20** (12 GBA dont
+`gba_fixed`, 8 cœur/GP32 dont `s3c2400`), les 10 tests ciblés memscan passent,
+et `test_waits.py` / `test_gba_waits.py` passent avec leurs assertions sur le
+C généré. Le mode fidèle par défaut reste inchangé (spécialisation émise
+seulement avec `--gba-port`/`--gp32-port` ou `M0_ARM_PORT`).
+
+**Errata documentaires** : les sections historiques de ce plan gardent des
+cases `[ ]` pour j53–j56 et la phrase « les films TAS essayés se
+désynchronisent » alors que le journal GBA du 24 décembre documente Minish Cap
+6214M rejoué en entier et que la référence GP32 marque j56–j59. Le journal GBA
+garde aussi la mention historique « multiboot pas encore accepté » (section
+0.612.0) contredite par la section 0.614.0. `HISTORIQUE.fr.md` n'a pas encore
+reçu M1/V1–V35 ni GP32 j57–j59. Ne pas s'appuyer sur ces lignes anciennes.
+
+### Prochaine action vérifiable
+
+**Étapes A, B, 3 et 4 terminées.** Les dépôts sont réconciliés, le mode port
+`M0_ARM_PORT` ne compte plus les cycles, les attentes ARM/Thumb et GP32
+(stables, doubles, itérées) sont portées, les accès périphériques GP32 sont
+tarifés à 16 cycles, les validations longues sont mesurées, et les adresses
+constantes propagées mènent aux périphériques directs avec retour au bus fidèle
+pour les cas dynamiques. Limites documentées : synchronisation HBlank/VBlank
+par le prochain événement matériel (pas d'ordonnanceur de ligne dédié), délais
+logiciels non exacts, coalescence d'IRQ de timers différente du fidèle (j59
+diverge à partir de la trame 1810), accès directs limités au mode port et aux
+transferts simples alignés.
+
+**Prochaine étape — étape 5 du portage ARM** : former des fonctions C depuis
+les entrées, appels et retours prouvés ; garder les registres en variables
+locales et les matérialiser aux sorties ; émettre des appels C directs avec
+gardes du code modifiable ; garder l'aiguilleur pour les destinations inconnues
+et réinjecter les manques. Comparer images, son, sauvegardes, IRQ et replis au
+mode fidèle.
+
+**Étape suivante** : étape 6 (portage complet validé sur deux parcours
+GP32/GBA et d'autres jeux). Le chantier vidéo GBA V1–V35 est clos pour le
+périmètre actuel ; restent en backlog non bloquant le filtre V23 expérimental,
+le mode HD affine, la capture GPU multi-travailleurs et les mesures de coût ARM
+restantes.
+
+### Rituel de mise à jour
+
+1. Au début : lire ce contexte, comparer les révisions locales aux références
+   distantes, vérifier l'absence de travail non commité à préserver, puis lancer
+   les contrôles ciblés.
+2. Traiter une seule étape par session ; ne pas élargir le périmètre pendant
+   une compaction.
+3. En fin d'étape : consigner date, révisions exactes, commandes, entrées,
+   résultats, premier écart et limites dans le journal concerné (`JOURNAL.fr.md`
+   pour GBA/GP32 ou `ARMv4T.fr.md` pour le cœur et le portage), cocher seulement
+   les jalons démontrés avec lien vers la preuve, puis réécrire cette section
+   (état, prochaine action vérifiable).
+4. Commiter par chemins explicites avec signature (`Co-Authored-By: ...`),
+   synchroniser `memscan/master` et `m0boy/main` avec `git pull --rebase` avant
+   de pousser, puis s'arrêter pour permettre le clear.
+
+---
+
 **GP32 — démarrage direct obligatoire.** Charger le jeu en HLE, sans yAnl,
 sans navigation dans un lanceur et sans état hérité d’un firmware.
 Les anciens parcours et leurs chiffres sont archivés. Suivre le
@@ -61,7 +328,7 @@ La compaction en cours d’étape ne change pas le périmètre.
      cycles. Comparer images aux mêmes trames de jeu, son et sauvegardes
      avec le mode fidèle. Pour la GP32, établir un parcours de jeu HLE
      direct qui exécute effectivement les sites concernés.
-4. [ ] Propager les adresses constantes et appeler les périphériques
+4. [x] Propager les adresses constantes et appeler les périphériques
    directement. Vérifier largeur, alignement, miroirs et effets de lecture.
    Traiter les DMA immédiats et différés, leur fin et les IRQ, avec retour
    au bus fidèle pour les cas dynamiques.
@@ -83,25 +350,32 @@ les références avant de réutiliser un ancien correctif.
 Les jalons 58 et 59 sont commités dans m0boy et memscan. Les éléments du plan
 qui restent ouverts le sont pour les raisons suivantes :
 
-- **Étape 3, retirer le comptage des cycles sur les chemins prouvés** : le
-  générateur débite encore le budget ou `g->now` sur chaque instruction ;
-  `M0_ARM_PORT_CLOCK` ne fait que regrouper des tours. Supprimer ces débits
-  demande un nouveau mode d’émission et la preuve que toutes les lectures
-  temporelles, IRQ et observateurs restent exacts, ce qui n’est pas couvert
-  par les jalons 57–59. C’est le prochain jalon de code.
+- **Étape 3, retirer le comptage des cycles sur les chemins prouvés** : faite
+  (`52141f4d`, `3becc9b7`, `db4ae7a3`, tests `940708a8`, `be93c3e5`) pour le
+  mode explicite `M0_ARM_PORT` ; le modèle fidèle reste le défaut. Limites :
+  les délais logiciels ne sont pas exacts, la synchronisation VBlank/HBlank
+  suit le prochain événement matériel, et la coalescence des IRQ de timers
+  diffère du fidèle (j59 diverge à la trame 1810, cf. ci-dessus).
 - **Doubles lectures natives et autres lectures temporelles** : `paired_poll`
-  existe pour le modèle fidèle et événementiel, mais le saut natif
-  `M0_GP32_NATIVE_WAIT` ne traite que les boucles simples stables ; l’extrait
-  1800–2200 n’exécute aucun site `paired`. Les temporisateurs et autres
-  registres temporels sans lecture LCD gardent le chemin fidèle.
+  et `poll_loop` itéré sont portés dans le mode `M0_ARM_PORT`, mais le saut
+  natif événementiel `M0_GP32_NATIVE_WAIT` ne traite que les boucles simples
+  stables ; les temporisateurs et autres registres temporels sans lecture LCD
+  gardent le chemin fidèle. L’extrait 1800–2200 n’exécute aucun site `paired`.
 - **Synchronisation VBlank/HBlank par défaut** : l’hôte reçoit toujours une
-  trame au VBlank, mais le portage ne pilote pas encore les effets par ligne
-  à chaque HBlank ; `M0_GP32_NATIVE_WAIT` reste donc une option.
-- **Étapes 4 et 5 (périphériques directs, fonctions C)** : aucune propagation
-  inter-instructions des adresses constantes, ni abaissement direct des DMA,
-  ni formation de fonctions avec registres locaux n’existe dans les
-  émetteurs ARM. Ce sont des jalons distincts à concevoir à partir du modèle
-  de portage, pas des correctifs locaux des attentes.
+  trame au VBlank et le port s’arrête au prochain événement matériel (ligne
+  LCD, timer, DMA), mais il n’y a pas encore d’ordonnanceur de ligne dédié
+  pour les effets par ligne ; `M0_GP32_NATIVE_WAIT` reste une option.
+- **Étape 4 (adresses constantes, périphériques directs, DMA)** : faite
+  (`197205c1`, tests `55342087`) en mode `M0_ARM_PORT` ; les transferts simples
+  ARM/Thumb à adresse constante atteignent directement mémoire et registres,
+  les DMA immédiats/différés, leur fin et leurs IRQ passent par les mêmes
+  fonctions périphériques exactes, et tout cas dynamique (MMU, observateurs,
+  non aligné, ROM/sauvegarde, tampon d'écriture, garde en échec) retombe sur le
+  bus fidèle. Limite : pas encore de propagation inter-blocs au-delà des
+  littéraux/ALU, ni de transferts multiples LDM/STM spécialisés.
+- **Étape 5 (fonctions C, registres locaux)** : aucune formation de fonctions
+  depuis les entrées/appels ni abaissement avec registres locaux n'existe
+  encore dans les émetteurs ARM. C'est le prochain jalon de code.
 - **Étape 6 et autres jeux** : seul `PinballDreams.fxe` est présent dans le
   dossier hors dépôt ; Her Knights ou un second jeu réel ne sont pas
   disponibles ici pour la validation demandée.

@@ -6,8 +6,8 @@ Les anciens parcours et leurs chiffres sont archivés. Suivre le
 [protocole direct](ARMv4T.fr.md#jalon-56) pour toute nouvelle mesure.
 
 **Reprise après effacement du contexte** — commencer par le
-[plan et les consignes d’arrêt](PLAN.fr.md), puis le
-[journal des essais](ARMv4T.fr.md#jalon-58).
+[contexte permanent GBA/GP32](PLAN.fr.md#contexte-permanent) et les consignes
+d’arrêt du plan, puis le [journal des essais](ARMv4T.fr.md#jalon-58).
 
 
 La machine est le runtime GP32 de m0boy (`targets/gp32/runtime`) : interpréteur

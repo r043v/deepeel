@@ -1,0 +1,108 @@
+--- a/targets/gba/runtime/test_gba_mode3.c
++++ b/targets/gba/runtime/test_gba_mode3.c
+@@ -12,6 +12,7 @@
+ static uint32_t picture[160 * 960];
+ static uint16_t reference[320][480];
+ static int hd, benchmark;
++static int values, constant;
+ static unsigned cadence = 1;
+ static unsigned group_lines;
+ static double compose_wall, read_wall;
+@@ -149,6 +150,7 @@
+     for (unsigned i = 0; i < sizeof g.vram; ++i)
+         g.vram[i] = (uint8_t)(i * 37 + i / 241);
+     setup(scene);
++    unsigned initial = g.vram[0] | (g.vram[1] << 8);
+     m0_vc_invalidate(c);
+     gba_capture_attach(c);
+     g.dispcnt = 0x403;
+@@ -169,13 +171,34 @@
+         if (hd && reference_line(y)) return 1;
+         gba_lcd_advance(&g, 1);
+         if (!cadence || (y + 1) % cadence) continue;
+-        uint32_t value = 0x8000 | (y * 173);
++        uint32_t value = constant ? initial : 0x8000 | (y * 173);
+         if (!gba_memory(&g, 0x06000000, 2, A4_WRITE, &value)) return 1;
+     }
+     gba_lcd_advance(&g, 160 * GBA_LINE - g.now);
+     M0VCapture *frame = gba_capture_take();
+     if (!frame || frame->failed || frame->first || frame->end != 160 ||
+         frame->patches < (cadence ? 160 / cadence : 1)) return 1;
++    if (values) {
++        unsigned count = cadence ? 160 / cadence : 1;
++        if (frame->patches != count ||
++            frame->used != GBA_CAPTURE_MEMORY + (count - 1) * M0_VC_BLOCK) {
++            fprintf(stderr, "Unexpected capture: %u patches, %u bytes\n", frame->patches, frame->used);
++            return 1;
++        }
++        for (unsigned j = 0; j < count; ++j) {
++            M0VcPatch p = frame->patch[j];
++            unsigned line = j * cadence;
++            unsigned src = j ? GBA_CAPTURE_MEMORY + (j - 1) * M0_VC_BLOCK : 0;
++            unsigned expected = j && !constant ? 0x8000 | ((line - 1) * 173) : initial;
++            if (p.line != line || p.src != src || p.dst != (j ? GBA_CAPTURE_VRAM : 0) ||
++                p.size != (j ? M0_VC_BLOCK : GBA_CAPTURE_MEMORY) ||
++                (frame->data[src] | (frame->data[src + 1] << 8)) != expected ||
++                (j && memcmp(frame->data + src + 2, frame->data + 2, M0_VC_BLOCK - 2))) {
++                fprintf(stderr, "Unexpected copy range or payload at line %u\n", line);
++                return 1;
++            }
++        }
++    }
+     if (group_lines && (frame->patches != 1 || frame->patch[0].line != 0)) {
+         fprintf(stderr, "Expected only the initial video memory snapshot\n");
+         return 1;
+@@ -246,10 +269,11 @@
+ {
+     hd = argc > 1 && !strcmp(argv[1], "2x");
+     int fixed = argc == 5 && !strcmp(argv[4], "fixed");
++    values = argc == 5 && (!strcmp(argv[4], "values") || !strcmp(argv[4], "values-reverse"));
+     int updates = argc == 5 && (!strcmp(argv[4], "updates") || !strcmp(argv[4], "updates-reverse"));
+     int barriers = argc == 5 && (!strcmp(argv[4], "barriers") || !strcmp(argv[4], "barriers-reverse"));
+-    int reverse = argc == 5 && (!strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse") || !strcmp(argv[4], "updates-reverse"));
+-    int paired = updates || barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
++    int reverse = argc == 5 && (!strcmp(argv[4], "values-reverse") || !strcmp(argv[4], "reverse") || !strcmp(argv[4], "barriers-reverse") || !strcmp(argv[4], "updates-reverse"));
++    int paired = values || updates || barriers || reverse || (argc == 5 && !strcmp(argv[4], "pair"));
+     int profile = (argc == 4 || fixed || paired) && !strcmp(argv[1], "1x") && !strcmp(argv[2], "bench");
+     if (argc > 3) {
+         if (!profile || (strcmp(argv[3], "1") && strcmp(argv[3], "8") && strcmp(argv[3], "0"))) return 2;
+@@ -287,8 +311,9 @@
+     for (unsigned i = 0; !failed && i < runs; ++i) {
+         if (paired) {
+             fixed = (i & 1u) ^ reverse;
+-            cadence = (barriers || fixed) ? 0 : interval;
+-            group_lines = (barriers || fixed) ? (interval ? interval : 160) : 0;
++            constant = values && fixed;
++            cadence = (barriers || (fixed && !values)) ? 0 : interval;
++            group_lines = (barriers || (fixed && !values)) ? (interval ? interval : 160) : 0;
+             if (barriers) m0_vk_replay_barriers(vk, !fixed);
+             if (updates) m0_vk_replay_barriers(vk, fixed);
+             m0_vk_limit_dispatch_lines(vk, group_lines);
+@@ -296,15 +321,15 @@
+         failed = compare(vk, &capture, benchmark ? MODE3 : i);
+         if (!failed && benchmark) {
+             unsigned dispatches = m0_vk_dispatches(vk);
+-            unsigned lines = (barriers || fixed) ? group_lines : cadence ? cadence : 160;
++            unsigned lines = (barriers || (fixed && !values)) ? group_lines : cadence ? cadence : 160;
+             if (profile && dispatches != 160 / lines) {
+                 fprintf(stderr, "Frame %u: unexpected dispatch count %u\n", i, dispatches);
+                 failed = 1;
+                 break;
+             }
+-            unsigned copies = updates && !fixed ? dispatches : 1;
++            unsigned copies = values || (updates && !fixed) ? dispatches : 1;
+             unsigned barriers_expected = barriers && fixed ? 2 : 2 * dispatches;
+-            if ((updates || barriers) && (m0_vk_patch_copies(vk) != copies ||
++            if ((values || updates || barriers) && (m0_vk_patch_copies(vk) != copies ||
+                              m0_vk_patch_barriers(vk) != barriers_expected)) {
+                 fprintf(stderr, "Frame %u: unexpected patch copies or barriers\n", i);
+                 failed = 1;
+@@ -321,7 +346,7 @@
+                 if (split) printf(" %.3f %.3f", phases[0], phases[1]);
+                 if (profile) printf(" %u", dispatches);
+                 if (paired) printf(" %d %u", fixed, cadence);
+-                if (updates || barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
++                if (values || updates || barriers) printf(" %u %u", m0_vk_patch_barriers(vk), m0_vk_patch_copies(vk));
+                 putchar('\n');
+             }
+         }

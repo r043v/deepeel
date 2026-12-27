@@ -30,10 +30,11 @@ int main(void)
 {
     const unsigned profile = saturn_sh2_profile();
     if (profile > 3) { printf("FAIL: unknown profile %u\n", profile); return 1; }
-    // Expected values per profile: hardware/0 and Ymir/2 agree on these operations,
-    // Saturnus/1 charges one state plus bus, Yabause/3 its explicit per-opcode totals.
-    static const unsigned mul_extra[4]  = { 0, 0, 2, 1 };   // hardware/0: charged by the multiplier pipeline, see the step below
-    static const unsigned mul_step[4]   = { 2, 0, 2, 1 };
+    // Fixed opcode costs exclude the multiplier pipeline in profiles 0 and 1.
+    static const unsigned mul_extra[4]  = { 0, 0, 2, 1 };
+    static const unsigned mul_step[4][3] = {
+        { 2, 1, 5 }, { 2, 1, 5 }, { 2, 2, 2 }, { 1, 1, 1 }
+    };
     static const unsigned mac_extra[4]  = { 1, 1, 0, 0 };
     static const unsigned dmul_extra[4] = { 0, 0, 1, 1 };
     static const unsigned tas_extra[4]  = { 3, 0, 3, 3 };
@@ -74,24 +75,38 @@ int main(void)
     expect_branch(0x000B, 1, bra_states[profile], "RTS");
     expect_branch(0x002B, 1, bra_states[profile], "RTE");
 
-    // Sanity check through the real step: MUL.L owes its profile extra over NOP,
-    // whatever the fetch model charges.
+    // Compare each step with a NOP at the same address. The second fetch
+    // skips the MA wait (PC bit 1 set), the third sees the busy multiplier.
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
-    uint64_t d[2];
-    for (unsigned i = 0; i < 2; i++) {
+    uint64_t nop[3];
+    for (unsigned mul = 0; mul < 2; mul++) {
         saturn_reset(s, 0x06004000, 0x06008000);
-        const uint16_t op = i ? 0x0007 : 0x0009;
-        saturn_poke(s, 0x06004000, (uint8_t)(op >> 8));
-        saturn_poke(s, 0x06004001, (uint8_t)op);
-        const uint64_t before = s->state.cycles + s->owed;
-        if (!saturn_step(s)) { puts("FAIL: step did not run"); fail = 1; break; }
-        d[i] = s->state.cycles + s->owed - before;
-    }
-    if (d[1] - d[0] != mul_step[profile]) {
-        printf("FAIL: MUL.L step costs %llu more than NOP, expected %u\n",
-               (unsigned long long)(d[1] - d[0]), mul_step[profile]);
-        fail = 1;
+        s->bus_cache = 1;  // Keep the fetch model identical across profiles.
+        for (unsigned i = 0; i < 3; i++) {
+            saturn_poke(s, 0x06004000 + 2*i, 0);
+            saturn_poke(s, 0x06004001 + 2*i, mul ? 0x07 : 0x09);
+        }
+        for (unsigned i = 0; i < 3; i++) {
+            const uint64_t before = s->state.cycles + s->owed;
+            if (!saturn_step(s)) { puts("FAIL: step did not run"); free(s); return 1; }
+            const uint64_t cost = s->state.cycles + s->owed - before;
+            if (!mul) { nop[i] = cost; continue; }
+
+            const uint64_t ma = s->state.sh2[0].ma_until;
+            const uint64_t mm = s->state.sh2[0].mm_until;
+            const unsigned expected_ma = profile < 2 ? 2 + 4*i : 0;
+            const unsigned expected_mm = profile < 2 ? expected_ma + 4 : 0;
+            printf("profile %u MUL.L #%u cycles=%llu owed=%llu ma=%llu mm=%llu\n",
+                   profile, i+1, (unsigned long long)s->state.cycles,
+                   (unsigned long long)s->owed, (unsigned long long)ma, (unsigned long long)mm);
+            if (cost != nop[i] + mul_step[profile][i] || ma != expected_ma || mm != expected_mm) {
+                printf("FAIL: step cost %llu, expected %llu, expected ma=%u mm=%u\n",
+                       (unsigned long long)cost, (unsigned long long)(nop[i] + mul_step[profile][i]),
+                       expected_ma, expected_mm);
+                fail = 1;
+            }
+        }
     }
     free(s);
     puts(fail ? "sh2 timing: FAIL" : "sh2 timing: ok");
