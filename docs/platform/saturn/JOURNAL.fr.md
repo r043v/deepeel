@@ -828,3 +828,35 @@ Après, 4/4 sur `sh2_timing`. Cache actif, trois instructions à partir de
 
 Le NOP coûte un cycle par pas. Le test vérifie les écarts et les deux
 échéances. Aucun changement du runtime, aucun essai sur jeu ou matériel.
+
+## 27 décembre 2026 · F1 · Exceptions du 68000
+
+Départs deepeel `d01f7ef0`, m0boy `b4c4baf2`. Builds F0 réutilisés avec
+les changements locaux GBA et communs. Exécution locale, port 4096 fermé.
+
+```sh
+d=/tmp/satF0.z6Yh
+cc -O2 ../m0boy/tests/m68k_illegal_test.c -o "$d/illegal" && "$d/illegal"
+for p in none saturnus ymir yabause; do
+    cmake --build "$d/$p" -j6 --target test_saturn_m68k_timing
+    ctest --test-dir "$d/$p" -R '^saturn_m68k_timing$' --output-on-failure
+    DEEPEEL_SAT_SNDDBG=1 ctest --test-dir "$d/$p" -R '^saturn_m68k_timing$'
+done
+```
+
+Le cœur partagé reconnaît 19 721 encodages illégaux sur 65 536 et vérifie
+34 cycles sans attente. Sur `none`, attendre 34 dans la machine échouait
+sur les trois cas. Les lectures de l’opcode et du vecteur ajoutent 3 × 2
+cycles sur le bus Saturn. Aucun changement du runtime.
+
+Huit essais réussis, accès direct puis bus instrumenté. CTest impose
+`SATURN_SND_SLICE=1` et un délai de 5 s. Après 3 cycles maître, les mots
+`$103D`, `$A123`, `$F456` conduisent respectivement aux vecteurs 4, 10, 11
+avec SR `$2700` et PC fautif `$1234` empilés. Après 607 cycles maître
+supplémentaires, le gestionnaire a exécuté STOP, le timer A compte
+un échantillon et le reliquat est nul.
+
+L’émetteur `recompiler/src/cpu/m68k/emitter.cpp` refuse ces encodages
+via `m68k_legal`. Ils restent interprétés, sans variante native à comparer.
+Aucun état WipEout identifiable par nom dans les deux dépôts ou `/tmp`.
+Le premier opcode de la campagne reste inconnu.

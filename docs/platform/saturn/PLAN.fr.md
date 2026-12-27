@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · Dernière étape terminée F0, timing MUL.L · Prochaine étape F1, exceptions du 68000.**
+**27 décembre 2026 · Dernière étape terminée F1, exceptions du 68000 · Prochaine étape F2, traces de référence.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -104,5 +104,13 @@ les profils 0 et 1 coûtent 3, 2 puis 6 cycles sur trois multiplications.
 Test renforcé vert sur les quatre profils, runtime inchangé.
 Prochaine action F1, générer la RAM son minimale et vérifier le retour
 de tranche sur les vecteurs 4, 10 et 11.
+
+**F1 · 27 décembre 2026.** Départs deepeel `d01f7ef0`, m0boy `b4c4baf2`.
+[Commandes et résultats](JOURNAL.fr.md#27-décembre-2026--f1--exceptions-du-68000).
+`ctest -R '^saturn_m68k_timing$'` passe sur les quatre builds F0,
+avec et sans `DEEPEEL_SAT_SNDDBG=1`. Les trois exceptions prennent
+40 cycles sur le bus Saturn et le premier échantillon arrive à 256 cycles.
+Aucun état WipEout retrouvé. Prochaine action F2, capturer les traces
+d’une même fixture sur les quatre profils avant de passer à NiGHTS.
 
 **À chaque avancée**, mettre à jour l’en-tête et ajouter ici la date, les deux révisions de départ, la configuration, les commandes, les résultats et les écarts. Lier le journal spécialisé et indiquer la prochaine action vérifiable. Inclure la mise à jour dans le commit du lot probant, puis faire une pause. Retrouver le commit du dernier bilan avec `git log -1 -- docs/platform/saturn/PLAN.fr.md` depuis la racine.
