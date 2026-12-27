@@ -10,6 +10,8 @@ between the two workloads; no game is used.
 
 Usage:
   bench_platforms.py --m0recomp PATH --deepeel PATH --work DIR [platform ...]
+
+The m0boy sources are M0BOY_DIR, or the m0boy directory next to this one.
 """
 from __future__ import annotations
 import argparse
@@ -25,7 +27,7 @@ import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-M0BOY = ROOT / "m0boy"
+M0BOY = pathlib.Path(os.environ.get("M0BOY_DIR") or ROOT / "m0boy").resolve()
 sys.path.insert(0, str(M0BOY / "tests"))
 ENV = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
 ENV.pop("DISPLAY", None)
