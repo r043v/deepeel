@@ -25,6 +25,6 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 | 7 | Neo Geo | [rendu](neogeo.fr.md) | [CONFORMITE](neogeo-conformite.fr.md) | miroirs des ports Z80, octets en palette faits ; carte mémoire, protections, services HLE à faire |
 | 8 | Neo Geo Pocket | [rendu](ngp.fr.md) | à faire | — |
 | 9 | WonderSwan | [rendu](wonderswan.fr.md) | à faire | — |
-| 10 | Vectrex, Cortex-M0+, DOS | en cours | — | — |
+| 10 | Vectrex, Cortex-M0+, DOS | [Vectrex](vectrex.fr.md) ; Cortex-M0+ et DOS en cours | à faire | — |
 
 GBA et GP32 sont confiées à un autre agent.
