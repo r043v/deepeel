@@ -90,3 +90,10 @@ tombe dans les octets d'une instruction exécutée (`drop_inner_starts`).
 `bench_ngp` (instructions hôte par instruction invitée, `instructions:u`) : 59,32 avant, 26,35 après
 (26,14 avec les têtes d'une trace de l'hôte).
 
+
+## 27/12/2026 — NGP : corrections de la contre-vérification de l'audit
+
+Détail et verdicts : [ngp-conformite](../../audits/ngp-conformite.fr.md). Visible dans les rapports : les vecteurs
+`$6FE4` et `$6FE8` s'appellent désormais `TX0` et `RX0` (ils étaient inversés). Côté runtime m0boy, `HALT`
+est réveillé par les interruptions et les timers vont deux fois plus vite : les couvertures et empreintes NGP
+antérieures ne sont plus comparables.

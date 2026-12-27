@@ -10,6 +10,15 @@
 #include "test_util.h"
 
 int main(int argc, char **argv) {
+    // the serial vectors: $6FE4 is transmission (slot 11), $6FE8 reception (slot 12)
+    { extern const DpPlatform* dp_ngp_platform(void);
+      const DpPlatform* p = dp_ngp_platform();
+      for (int i = 0; i < p->irq_count; i++) {
+          const DpIrq* q = &p->irqs[i];
+          CHECK_MSG(q->vector == 0x6FB8 + 4 * q->bit, "vector slot address");
+          if (q->vector == 0x6FE4) CHECK_MSG(q->bit == 11 && !strcmp(q->name, "TX0"), "$6FE4 is TX0");
+          if (q->vector == 0x6FE8) CHECK_MSG(q->bit == 12 && !strcmp(q->name, "RX0"), "$6FE8 is RX0");
+      } }
     // --- decoder pins -------------------------------------------------------
     DpTlcsInsn r;
     { const uint8_t b[] = {0x00};

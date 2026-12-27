@@ -84,8 +84,8 @@ static const DpIrq ngp_irqs[] = {
     { 8, 0x6FD8, "TIMER1" },
     { 9, 0x6FDC, "TIMER2" },
     { 10, 0x6FE0, "TIMER3" },
-    { 12, 0x6FE4, "RX0" },
-    { 11, 0x6FE8, "TX0" },
+    { 11, 0x6FE4, "TX0" },
+    { 12, 0x6FE8, "RX0" },
 };
 
 // the reset entry: the BIOS reads the cartridge header's 24-bit entry at
