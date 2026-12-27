@@ -115,7 +115,7 @@ def ratio(name, work, frames, guest_delta, build_host_fn, run_cmd_fn):
 # --------------------------------------------------------------------------
 # Game Boy (SM83)
 # --------------------------------------------------------------------------
-def gb_bench_rom(K):
+def gb_bench_rom(K, cgb=False):
     from gb_port_fixture import Asm, NINTENDO_LOGO
     class GAsm(Asm):
         def call(self, label):
@@ -159,6 +159,7 @@ def gb_bench_rom(K):
     rom[0x40] = 0xD9            # reti
     rom[0x104:0x134] = NINTENDO_LOGO
     rom[0x134:0x143] = b"GB BENCH FIXTURE"[:15]
+    rom[0x143] = 0x80 if cgb else 0x00
     rom[0x147] = 0x00
     rom[0x148] = 0x00
     rom[0x149] = 0x00
@@ -167,15 +168,15 @@ def gb_bench_rom(K):
     return bytes(rom), starts
 
 
-def bench_gb(args):
-    work = pathlib.Path(args.work) / "gb"
+def bench_gb(args, cgb=False):
+    work = pathlib.Path(args.work) / ("gbc" if cgb else "gb")
     work.mkdir(parents=True, exist_ok=True)
     frames = 20
     K1, K2, loop_len = 128, 256, 9
     vals = {K: {} for K in (K1, K2)}
     for K in (K1, K2):
-        rom, starts = gb_bench_rom(K)
-        rp = work / f"gb{K}.gb"
+        rom, starts = gb_bench_rom(K, cgb)
+        rp = work / (f"gb{K}.gbc" if cgb else f"gb{K}.gb")
         rp.write_bytes(rom)
         cov = cov_from_starts(work / f"gb{K}.cov", "gameboy", starts)
         exe = build_project(args.m0recomp, "gameboy", "meta", rp,
@@ -187,7 +188,7 @@ def bench_gb(args):
     return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
             "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
             "guest_delta": guest,
-            "fixture": "GB synthetic HALT + 9-instruction loop with RAM read/write and CALL/RET K=128/256 20 frames"}
+            "fixture": ("GBC" if cgb else "GB") + " synthetic HALT + 9-instruction loop with RAM read/write and CALL/RET K=128/256 20 frames"}
 
 
 # --------------------------------------------------------------------------
@@ -534,10 +535,9 @@ def bench_snes(args):
     work.mkdir(parents=True, exist_ok=True)
     rp = work / "snes_bench.sfc"
     rp.write_bytes(build_snes_rom())
-    # coverage from the checkout interpreter host (one frame reaches the loop)
     cov = work / "snes.cov"
-    run(pathlib.Path(args.m0recomp).parent / "snes_host", rp, "--frames", "1",
-        "--interp", "--coverage", cov)
+    run(args.deepeel, "snes", "explore", rp, "--attract-frames", "0",
+        "--max-total", "200000", "--max-steps", "200", "--cov", cov)
     project = work / "proj"
     if project.exists():
         shutil.rmtree(project)
@@ -778,22 +778,70 @@ def bench_neogeo(args):
             "fixture": "Neo Geo synthetic cart Z80 M-ROM 6-instruction loop minus JP $, 5 frames, guest=interpreter count"}
 
 
+def neogeo_68k_cart(path, code):
+    neogeo_cart(path, bytes.fromhex("c3 00 00"))
+    with zipfile.ZipFile(path) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    swapped = bytearray(files["game-p1.bin"])
+    for i, byte in enumerate(code):
+        swapped[(0x122 + i) ^ 1] = byte
+    files["game-p1.bin"] = bytes(swapped)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+
+
+def bench_neogeo_68k(args):
+    work = pathlib.Path(args.work) / "neogeo68k"
+    work.mkdir(parents=True, exist_ok=True)
+    frames = 5
+    # MOVEA.L #$100000,A0; loop: MOVE.W (A0),D4; ADD.W D4,D0; EOR.W D0,(A0);
+    # ADD.W D2,D0; ADDQ.W #1,D2; BRA loop.  The idle cart branches to itself (skipped).
+    compute = bytes.fromhex("207c 0010 0000 3810 d044 b150 d042 5242 60f4".replace(" ", ""))
+    idle = bytes.fromhex("60fe")          # BRA self: skipped as a wait loop
+    data = {}
+    for tag, code in (("compute", compute), ("idle", idle)):
+        rp = work / f"ng_{tag}.zip"
+        neogeo_68k_cart(rp, code)
+        cov = work / f"ng_{tag}.cov"
+        run(args.deepeel, "neogeo", "explore", rp, "--attract-frames", "0",
+            "--max-total", "200000", "--max-steps", "200", "--cov", cov)
+        data[tag] = (build_project(args.m0recomp, "neogeo", "desktop", rp, work / f"p_{tag}", cov), rp)
+    vals, count = {}, {}
+    for tag, (exe, rp) in data.items():
+        vals[tag] = {}
+        for mode in ("native", "interp"):
+            cmd = [exe, rp, "--frames", str(frames)] + (["--interp"] if mode == "interp" else [])
+            out = run(*cmd)
+            skipped = re.search(r"m68k (\d+) instructions skipped", out)
+            count[tag] = (int(re.search(r"m68k_instructions=(\d+)", out).group(1))
+                          - (int(skipped.group(1)) if skipped else 0))
+            vals[tag][mode] = perf_instructions(cmd)
+    guest = count["compute"] - count["idle"]
+    if guest <= 0:
+        raise RuntimeError(f"no guest instruction difference: {count}")
+    return {"native": (vals["compute"]["native"] - vals["idle"]["native"]) / guest,
+            "interp": (vals["compute"]["interp"] - vals["idle"]["interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "Neo Geo synthetic cart 68000 6-instruction loop minus a skipped BRA self, 5 frames"}
+
+
 # --------------------------------------------------------------------------
 # Neo Geo Pocket
 # --------------------------------------------------------------------------
 def bench_ngp(args):
-    from ngp_stress import bench as ngp_bench, coverage as ngp_cov
+    from ngp_stress import bench as ngp_bench
     work = pathlib.Path(args.work) / "ngp"
     work.mkdir(parents=True, exist_ok=True)
     frames = 60
-    harness = pathlib.Path(args.m0recomp).parent / "ngp_host"
     data = {}
     for tag, kind in (("loops", "loops"), ("idle", "idle")):
         rp = work / f"ngp_{tag}.ngp"
         rp.write_bytes(ngp_bench(kind))
-        trace = run(harness, rp, "--frames", "0", "--trace", "20000")
         cov = work / f"ngp_{tag}.cov"
-        cov.write_text(ngp_cov(trace))
+        # attract frames: the interrupt handlers run only in the natural run
+        run(args.deepeel, "ngp", "explore", rp, "--attract-frames", "120",
+            "--max-total", "200000", "--max-steps", "200", "--cov", cov)
         exe = build_project(args.m0recomp, "ngp", "desktop", rp, work / f"p_{tag}", cov)
         data[tag] = {"exe": exe, "rp": rp}
     vals, counts = {}, {}
@@ -1191,6 +1239,7 @@ def bench_saturn(args):
 
 PLATFORMS = {
     "gb": bench_gb,
+    "gbc": lambda a: bench_gb(a, True),
     "sg1000": lambda a: bench_z80(a, "sg1000"),
     "sms": lambda a: bench_z80(a, "sms"),
     "gg": lambda a: bench_z80(a, "gg"),
@@ -1201,6 +1250,7 @@ PLATFORMS = {
     "md": bench_md,
     "vectrex": bench_vectrex,
     "neogeo": bench_neogeo,
+    "neogeo68k": bench_neogeo_68k,
     "ngp": bench_ngp,
     "ws": bench_ws,
     "dos": bench_dos,
@@ -1215,8 +1265,15 @@ def main():
     ap.add_argument("--m0recomp", required=True)
     ap.add_argument("--deepeel", default=str(ROOT / "build" / "dp" / "deepeel"))
     ap.add_argument("--work", default=str(ROOT / "tmp" / "bench"))
+    ap.add_argument("--check", metavar="JSON", help="compare with the recorded costs; exit 1 on a regression")
+    ap.add_argument("--tolerance", type=float, default=0.25)
     ap.add_argument("platforms", nargs="*")
     args = ap.parse_args()
+    reference = json.loads(pathlib.Path(args.check).read_text()) if args.check else {}
+    if args.check and subprocess.run(["perf", "stat", "-e", "instructions:u", "true"],
+                                     capture_output=True).returncode:
+        print("perf cannot count instructions here: skipped")
+        sys.exit(77)
     args.m0recomp = pathlib.Path(args.m0recomp).resolve()
     args.deepeel = pathlib.Path(args.deepeel).resolve()
     pathlib.Path(args.work).mkdir(parents=True, exist_ok=True)
@@ -1242,6 +1299,17 @@ def main():
         print(f"  native={r['native']:.2f} interp={r['interp']:.2f} ({r['fixture']})", flush=True)
         results_path.write_text(json.dumps(out, indent=2, ensure_ascii=False))
     print(json.dumps(out, indent=2, ensure_ascii=False))
+    failures = []
+    for name in (names if args.check else []):
+        r, ref = out.get(name, {}), reference.get(name)
+        if "error" in r or ref is None:
+            failures.append(f"{name}: {r.get('error', 'no recorded cost')}")
+        elif r["native"] > (1 + args.tolerance) * ref["native"] or r["native"] >= r["interp"]:
+            failures.append(f"{name}: {r['native']:.2f} host instructions per guest instruction, "
+                            f"recorded {ref['native']:.2f} (interpreter {r['interp']:.2f})")
+    if failures:
+        print("\n".join(failures))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

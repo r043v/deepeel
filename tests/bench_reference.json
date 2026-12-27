@@ -1,0 +1,56 @@
+{
+ "gb": {
+  "native": 12.91
+ },
+ "gbc": {
+  "native": 12.91
+ },
+ "sg1000": {
+  "native": 13.45
+ },
+ "sms": {
+  "native": 16.24
+ },
+ "gg": {
+  "native": 16.24
+ },
+ "msx": {
+  "native": 17.25
+ },
+ "nes": {
+  "native": 8.52
+ },
+ "pce": {
+  "native": 21.31
+ },
+ "snes": {
+  "native": 80.52
+ },
+ "md": {
+  "native": 30.21
+ },
+ "vectrex": {
+  "native": 18.0
+ },
+ "neogeo": {
+  "native": 40.08
+ },
+ "neogeo68k": {
+  "native": 169.92
+ },
+ "ngp": {
+  "native": 59.32
+ },
+ "ws": {
+  "native": 134.22
+ },
+ "dos": {
+  "native": 68.56
+ },
+ "meta": {
+  "native": 12.11
+ },
+ "pokitto": {
+  "native": 147.22
+ }
+}

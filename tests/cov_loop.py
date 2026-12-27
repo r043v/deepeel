@@ -8,6 +8,7 @@ both files, compiles the misses, and a second run reports no miss.
 
 Usage: cov_loop.py DEEPEEL M0RECOMP [platform...]
 """
+import hashlib
 import os
 import pathlib
 import re
@@ -20,6 +21,9 @@ import zipfile
 
 DEEPEEL = pathlib.Path(sys.argv[1]).resolve()
 M0RECOMP = pathlib.Path(sys.argv[2]).resolve()
+# the m0boy tests own the DOS fixture assembler
+M0BOY_TESTS = pathlib.Path(os.environ.get("M0BOY_DIR") or
+                           pathlib.Path(__file__).resolve().parents[2] / "m0boy") / "tests"
 ENV = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
 
 NINTENDO_LOGO = bytes([
@@ -59,15 +63,108 @@ def host_name(cmake_file):
     return re.search(r"add_executable\((\S+)", cmake_file.read_text()).group(1)
 
 
-def build_project(spec, rom, out, coverage):
+def gbc_fixture(path):
+    gb_fixture(path)
+    rom = bytearray(path.read_bytes())
+    rom[0x143] = 0x80
+    rom[0x14D] = (-sum(rom[0x134:0x14D]) - 25) & 0xFF
+    path.write_bytes(rom)
+
+
+def vectrex_fixture(path):
+    cart = bytearray(b"\xff" * 64)
+    header = b"g GCE 2026" + bytes([0x80, 0, 0, 0])
+    cart[:len(header)] = header
+    # LDA #0; STA $C880; BEQ +2 (skips LDA #$FF); INCA; STA $C881; BRA *
+    code = bytes.fromhex("8600 b7c880 2702 86ff 4c b7c881 20fe")
+    cart[14:14 + len(code)] = code
+    path.write_bytes(cart)
+    # system ROM: reset jumps to the cartridge code, the interrupts to an RTI
+    bios = bytearray([0x12] * 8192)
+    bios[0x1000:0x1003] = bytes([0x7E, 0x00, 0x0E])
+    bios[0x1010] = 0x3B
+    for vector in range(0x1FF2, 0x1FFE, 2):
+        bios[vector:vector + 2] = bytes([0xF0, 0x10])
+    bios[0x1FFE:0x2000] = bytes([0xF0, 0x00])
+    path.with_name("system.bin").write_bytes(bios)
+
+
+def dos_fixture(path):
+    sys.path.insert(0, str(M0BOY_TESTS))
+    from dos_fixture import fixture
+    path.write_bytes(fixture())
+
+
+def m0plus_fixture(path, flash, ram):
+    data = bytearray(80)
+    struct.pack_into("<II", data, 0, ram + 0x8000, flash + 9)
+    ops = (0x2005, 0x2103, 0x1842, 0x3A01, 0xAC00, 0x6022, 0x6825, 0x2D07, 0xD100, 0xBF00,
+           0x0040, 0x0849, 0x108A, 0x4008, 0x4048, 0x4308, 0x4680, 0x4646, 0xB403, 0xBC0C,
+           0xB084, 0xA800, 0x2100, 0x5041, 0x5842, 0xB004, 0xF3EF, 0x8110, 0xF381, 0x8810,
+           0xF000, 0xF800, 0xE7FE)
+    struct.pack_into("<" + "H" * len(ops), data, 8, *ops)
+    path.write_bytes(data)
+
+
+def generate(spec, rom, out, coverage):
+    """Run m0recomp on the coverage files only; return its report."""
     args = [M0RECOMP, "--system", spec["system"], rom, "--target", spec["target"],
             "--output-prefix", "loop", "-o", out]
     for cov in coverage:
         args += ["--coverage", cov]
+    if spec.get("bios"):
+        args += ["--bios", rom.with_name("system.bin")]
     if spec.get("precise"):
         args += ["--meta-precise"]
-    generated = run(args)
-    if "instructions" not in generated and "compiled" not in generated:
+    return run(args)
+
+
+# one pattern per report line of the generators
+COUNTS = [r"instructions:\s+(\d+) (?:compiled|translated)", r"compiled:\s+(\d+) instructions",
+          r"^megadrive: (\d+) instructions", r"^68000=(\d+)/", r"compiled_flash_entries=(\d+)"]
+
+
+def translated(out, report):
+    status = out / "native-status.txt"
+    if status.is_file():
+        report += status.read_text()
+    for pattern in COUNTS:
+        match = re.search(pattern, report, re.MULTILINE)
+        if match:
+            return int(match.group(1))
+    raise AssertionError(f"no instruction count in the report:\n{report}")
+
+
+def head_limit(spec, rom, root, init, platform):
+    """m0recomp does no static analysis: it translates the listed heads, no more."""
+    lines = init.read_text().splitlines()
+    heads = [line for line in lines[1:] if line and not line.startswith("#")
+             and int(line.split()[2], 16) & 0x21 == 0x21]
+    if not heads:
+        raise AssertionError(f"{platform}: no executed head in deepeel's coverage")
+    for name, rows in (("none", []), ("one", heads[:1])):
+        cov = root / f"head_{name}.cov"
+        cov.write_text("\n".join([lines[0], *rows]) + "\n")
+        out = root / f"head_{name}"
+        try:
+            count = translated(out, generate(spec, rom, out, [cov]))
+        except RuntimeError as error:
+            # refusing a profile that names no instruction is also no static analysis
+            if name == "none" and "no instruction start" in str(error):
+                continue
+            raise
+        if count > len(rows):
+            raise AssertionError(f"{platform}: {count} instructions translated from {len(rows)} head(s)")
+
+
+def fingerprints(out):
+    """Every state, picture and sound hash a host printed."""
+    return sorted(re.findall(r"\b((?:run|state|image|audio|wram)_hash[= ][0-9a-f]+)", out))
+
+
+def build_project(spec, rom, out, coverage):
+    generated = generate(spec, rom, out, coverage)
+    if "instructions" not in generated and "compiled" not in generated and not (out / "native-status.txt").is_file():
         raise RuntimeError(generated)
     if (out / "host" / "CMakeLists.txt").is_file():
         source, cmake = out / "host", out / "host" / "CMakeLists.txt"
@@ -89,8 +186,21 @@ def run_host(spec, host, rom, frames, miss):
     args = [host]
     if spec.get("rom_arg"):
         args.append(rom)
-    args += ["--frames", str(frames)]
-    return run(args, dict(ENV, M0_COVERAGE=str(miss)))
+    if spec.get("bios"):
+        args += ["--bios", rom.with_name("system.bin")]
+    args += [spec.get("length", "--frames"), str(frames)]
+    dumps = [miss.with_suffix(suffix) for suffix in spec.get("dumps", [])]
+    for dump in dumps:
+        args += ["--" + dump.suffix[1:], dump]
+    out = run(args, dict(ENV, M0_COVERAGE=str(miss)))
+    # a host that prints no hash: its final state line and its dumps instead
+    for dump in dumps:
+        kind = {".ppm": "image", ".wav": "audio"}[dump.suffix]
+        out += f"{kind}_hash={hashlib.sha256(dump.read_bytes()).hexdigest()}\n"
+    if spec.get("state_line"):
+        line = "".join(re.findall(spec["state_line"], out, re.MULTILINE))
+        out += f"state_hash={hashlib.sha256(line.encode()).hexdigest()}\n"
+    return out
 
 
 # ---- synthetic fixtures ---------------------------------------------------
@@ -246,8 +356,13 @@ def neogeo_fixture(path):
 
 
 SPECS = {
+    "gbc": dict(tag="gb", system="gameboy", target="meta", cli=["explore"], fixture=gbc_fixture, ext=".gbc", frames=4, precise=True, host="loop_host"),
+    "vectrex": dict(no_tokens=True, system="vectrex", target="pc", cli=["vectrex", "explore"], fixture=vectrex_fixture, ext=".vec", frames=4, precise=True, bios=True, host="vectrex_pc"),
+    "dos": dict(no_tokens=True, declined=(0xCD, 0xEE, 0x8E), system="dos", target="desktop", cli=["dos", "explore-hle"], fixture=dos_fixture, ext=".exe", frames=100000, length="--steps"),
+    "meta": dict(no_tokens=True, system="meta", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "meta"], fixture=lambda p: m0plus_fixture(p, 0x4000, 0x20000000), ext=".bin", frames=3, host="m0_headless"),
+    "pokitto": dict(no_tokens=True, system="pokitto", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "pokitto"], fixture=lambda p: m0plus_fixture(p, 0, 0x10000000), ext=".bin", frames=40, length="--steps", host="m0_native_pc"),
     "gb": dict(system="gameboy", target="meta", cli=["explore"], fixture=gb_fixture, ext=".gb", frames=4, precise=True, host="loop_host"),
-    "neogeo": dict(system="neogeo", target="desktop", cli=["neogeo", "explore"], fixture=neogeo_fixture, ext=".zip", frames=2, rom_arg=True, init_first_only=True),
+    "neogeo": dict(system="neogeo", target="desktop", cli=["neogeo", "explore"], fixture=neogeo_fixture, ext=".zip", frames=2, rom_arg=True, init_first_only=True, dumps=[".ppm", ".wav"], state_line=r"^frames=.*$"),
     "ngp": dict(system="ngp", target="desktop", cli=["ngp", "explore"], fixture=ngp_fixture, ext=".ngp", frames=2, rom_arg=True),
     "sms": dict(system="sms", target="desktop", cli=["z80", "explore", "sms"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "sms"), ext=".sms", frames=2, precise=True, played_init=True),
     "gg": dict(system="gg", target="desktop", cli=["z80", "explore", "gg"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "gg"), ext=".gg", frames=2, precise=True, played_init=True),
@@ -272,6 +387,7 @@ def loop(root, platform, spec=None):
     if not cov_rows(init):
         raise AssertionError(f"{platform}: deepeel wrote no coverage")
 
+    head_limit(spec, rom, root, init, platform)
     init_build = init
     if spec.get("played_init"):
         lines = init.read_text().splitlines()
@@ -289,24 +405,29 @@ def loop(root, platform, spec=None):
     miss1 = root / "miss1.cov"
     out1 = run_host(spec, host, rom, spec["frames"], miss1)
     rows1 = cov_rows(miss1)
-    if not miss1.is_file() or not miss1.read_text().startswith("# deepeel " + platform + " coverage v1"):
+    if not miss1.is_file() or not miss1.read_text().startswith("# deepeel " + spec.get("tag", platform) + " coverage v1"):
         raise AssertionError(f"{platform}: miss file is not deepeel v1: {miss1.read_text()[:160] if miss1.is_file() else 'missing'}")
     if not rows1:
         raise AssertionError(f"{platform}: the first run reported no interpreted instruction")
-    if not any(" @" in line and " ~" in line for line in rows1):
+    if not spec.get("no_tokens") and not any(" @" in line and " ~" in line for line in rows1):
         raise AssertionError(f"{platform}: misses carry no @/~ tokens: {rows1[:3]}")
 
     p2 = root / "p2"
     host = build_project(spec, rom, p2, [init, miss1])
     miss2 = root / "miss2.cov"
     out2 = run_host(spec, host, rom, spec["frames"], miss2)
-    if cov_rows(miss2):
-        raise AssertionError(f"{platform}: misses remain after recompilation: {cov_rows(miss2)[:4]}\n{out2}")
-    if platform == "pce":
-        hash1 = re.search(r"run_hash=([0-9a-f]+)", out1)
-        hash2 = re.search(r"run_hash=([0-9a-f]+)", out2)
-        if hash1 and hash2 and hash1.group(1) != hash2.group(1):
-            raise AssertionError(f"{platform}: second build changed the run: {out1} / {out2}")
+    # instructions the translator leaves to the interpreter by design
+    # (INT, OUT and segment loads of the DOS translator) may stay misses
+    image = rom.read_bytes() if "declined" in spec else b""
+    left = [line for line in cov_rows(miss2)
+            if not ("declined" in spec and image[int(line.split()[1], 16)] in spec["declined"])]
+    if left:
+        raise AssertionError(f"{platform}: misses remain after recompilation: {left[:4]}\n{out2}")
+    # the first build interprets what it was not given, the second runs it
+    # translated: both must print the same fingerprints
+    hashes1, hashes2 = fingerprints(out1), fingerprints(out2)
+    if not hashes1 or hashes1 != hashes2:
+        raise AssertionError(f"{platform}: interpreted and translated runs differ:\n{out1}\n{out2}")
     print(f"{platform}: {len(cov_rows(init))} initial lines, {len(rows1)} misses compiled, none left")
 
 

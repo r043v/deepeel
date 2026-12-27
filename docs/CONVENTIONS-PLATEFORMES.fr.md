@@ -25,15 +25,76 @@ Elle suit [le modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), puis [le port
 4. un seul traducteur par processeur, partagé entre les plateformes ;
 5. coût mesuré en instructions hôte par instruction invitée, consigné.
 
+## Conformité par plateforme
+
+Six points, chacun prouvé par un test ou justifié. Saturn, GBA et GP32 sont suivis à part.
+
+- (a) `m0recomp` lit directement la couverture v1 de deepeel ;
+- (b) le programme recompilé restitue en v1 ce qu'il a interprété ;
+- (c) traduction par régions, mêmes empreintes que l'interpréteur gardé en option ;
+- (d) un traducteur par processeur ;
+- (e) instructions hôte par instruction invitée mesurées et consignées ;
+- (f) `m0recomp` ne fait aucune analyse statique.
+
+`cov_loop_<p>` (deepeel, `tests/cov_loop.py`) prouve (a), (b) et (f) sur une fixture synthétique : exploration
+deepeel, génération avec une couverture vide (aucune instruction) puis avec une seule tête (une instruction au plus),
+projet natif, manques restitués en v1, recompilation sans manque, et mêmes empreintes entre la passe interprétée et la
+passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<p>` (deepeel).
+
+| Plateforme | (a) (b) (f) | (c) | (d) | (e) instructions hôte / invitée (`bench_<p>`) |
+|---|---|---|---|---|
+| Game Boy | `cov_loop_gb` | `meta_target_end_to_end`, `gb_port_end_to_end` | `one_translator_per_processor` | `bench_gb` : 12,91 |
+| Game Boy Color | `cov_loop_gbc` | `meta_cgb_e2e` | idem | `bench_gbc` : 12,91 |
+| NES | `cov_loop_nes` | `nes_end_to_end`, `nes_port_end_to_end` | idem | `bench_nes` : 8,52 |
+| SNES | `cov_loop_snes` | `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end` | idem | `bench_snes` : 80,52 |
+| Mega Drive | `cov_loop_md` | `megadrive_m68k_end_to_end`, `megadrive_z80_native`, `md_port_end_to_end`, `m68k_forms_md` | idem | `bench_md` : 30,21 |
+| PC Engine (HuCard) | `cov_loop_pce` | `pce_end_to_end`, `pce_port_end_to_end` | idem | `bench_pce` : 21,31 |
+| SG-1000 | `cov_loop_sg1000` | `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | idem | `bench_sg1000` : 13,45 |
+| Master System | `cov_loop_sms` | `sms_port_end_to_end`, `korean150_native_end_to_end` | idem | `bench_sms` : 16,24 |
+| Game Gear | `cov_loop_gg` | `gg_native_end_to_end`, `gg_port_end_to_end` | idem | `bench_gg` : 16,24 |
+| MSX | `cov_loop_msx` | `msx_native_end_to_end`, `msx_port_end_to_end` | idem | `bench_msx` : 17,25 |
+| Neo Geo | `cov_loop_neogeo` | `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | idem | `bench_neogeo68k` : 169,92 (68000) ; `bench_neogeo` : 40,08 (Z80 son) |
+| Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 59,32 |
+| WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 134,22 |
+| Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état ; ni image ni son) | idem | `bench_vectrex` : 18,00 |
+| DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 68,56 |
+| Cortex-M0+ META | `cov_loop_meta` | `m0plus_native_end_to_end` | idem | `bench_meta` : 12,11 |
+| Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end` | idem | `bench_pokitto` : 147,22 |
+| PICO-8 | sans objet | `pico8_native_end_to_end` (non exécuté ici : `p8c` absent) | sans objet | sans objet |
+
+PICO-8 : la cartouche est du Lua en texte, compilé en entier par `p8c`. Il n'y a ni processeur invité, ni mélange
+de code et de données, donc ni couverture, ni analyse statique, ni instruction invitée à compter.
+
+Les coûts `bench_<p>` sont comparés à `tests/bench_reference.json` ; le test échoue si le code traduit coûte 25 % de
+plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sans `perf`.
+
+### Limites restantes
+
+- DOS : `INT`, `OUT` et le chargement d'un registre de segment restent à l'interpréteur et reviennent donc dans les
+  manques. Rien ne l'impose techniquement : c'est un manque du traducteur. Les programmes MZ et COM ne sont pas
+  recompilés.
+- Game Boy : `state_hash` comprend TIMA, mis à jour paresseusement, et le PC vu par le rappel d'image au milieu d'une
+  instruction. Sur la fixture complète de `meta_target_end_to_end`, seules les images et la WRAM sont égales ;
+  `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
+- Vectrex : les empreintes ne couvrent ni l'image ni le son.
+- Neo Geo : l'hôte n'imprime aucune empreinte ; `cov_loop_neogeo` compare la ligne d'état, l'image et le son.
+- Neo Geo, 68000 : 169,92 instructions hôte par instruction invitée contre 447,69 à l'interpréteur sur cette boucle,
+  alors que le même traducteur donne 30,21 sur Mega Drive. L'écart n'est pas analysé.
+- Neo Geo Pocket : 59,32 avec la couverture de deepeel, contre 26,14 avec les têtes d'une trace de l'hôte. deepeel
+  marque une tête seulement spéculative au milieu d'un bloc exécuté (`0x200149`) ; `m0recomp` la compile, ce qui coupe
+  le bloc et matérialise les drapeaux. À corriger dans deepeel.
+- Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
+- PC Engine CD : la recompilation n'est vérifiée par aucun test.
+
 ## État : la couverture deepeel
 
 | Plateforme | Comment `m0recomp` la reçoit | À faire |
 |---|---|---|
-| Game Boy, GBC | lecteur commun, têtes `kStart` seules ; marques statiques de deepeel compilées telles quelles ; `cov_loop` vérifie la boucle complète sur la fixture GB seulement | fixture GBC absente de `cov_loop` (à ajouter) ; retours de sous-programme et liens entre régions |
+| Game Boy, GBC | lecteur commun, têtes `kStart` seules ; marques statiques de deepeel compilées telles quelles ; boucle complète vérifiée par `cov_loop` (gb, gbc) | retours de sous-programme et liens entre régions |
 | Neo Geo, Neo Geo Pocket | lecteur commun, têtes `kStart` seules ; Z80 son par le traducteur Z80 commun ; boucle complète vérifiée par `cov_loop` (neogeo, ngp) | retours de sous-programme, liens entre régions, autres modules |
 | Master System, Game Gear, SG-1000, MSX | lecteur commun, têtes `kStart` seules ; fermeture deepeel (dont Sega) exportée en v1 ; boucle complète vérifiée par `cov_loop` (sms, gg, sg1000, msx) | retours de sous-programme, liens entre régions |
-| Vectrex | format commun v1 écrit par `deepeel vectrex explore`, relu directement par `m0recomp` ; têtes `kStart` seules, aucune expansion de branches ni de vecteurs dans m0recomp ; l'ancien format et l'ancien profil texte sans `kStart` sont refusés | retours de sous-programme, liens entre régions ; la boucle de manques n'est pas dans `cov_loop` (test synthétique dédié seulement) ; voir [couverture](platform/vectrex/COUVERTURE.fr.md) |
-| Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; têtes `kStart` seules, plus de balayage de vecteurs, de pointeurs ni de tables ; `test_m0plus_e2e.py` fournit les têtes | code en RAM non traduit ; exceptions de base (NVIC, SysTick, PendSV, WFI) et périphériques des cartes modélisés partiellement, pas exhaustivement ; pas de boucle `cov_loop` ; portage natif ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
+| Vectrex | format commun v1 écrit par `deepeel vectrex explore`, relu directement par `m0recomp` ; têtes `kStart` seules, aucune expansion de branches ni de vecteurs dans m0recomp ; l'ancien format et l'ancien profil texte sans `kStart` sont refusés | retours de sous-programme, liens entre régions ; boucle complète vérifiée par `cov_loop` (vectrex) ; voir [couverture](platform/vectrex/COUVERTURE.fr.md) |
+| Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; têtes `kStart` seules, plus de balayage de vecteurs, de pointeurs ni de tables ; `test_m0plus_e2e.py` fournit les têtes | code en RAM non traduit ; exceptions de base (NVIC, SysTick, PendSV, WFI) et périphériques des cartes modélisés partiellement, pas exhaustivement ; boucle complète vérifiée par `cov_loop` (meta, pokitto) ; portage natif ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
 | DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; têtes `kStart` seules, aucun repli statique borné | MZ/COM réels, x87 et ports complets ; `test_dos_e2e.py` régénère avec la couverture manquante et compare empreintes/RAM/image, mais ne relance pas le second hôte avec `M0_COVERAGE` pour exiger explicitement zéro manque |
 | NES | lue directement au format v1 seulement (l'en-tête v1 est exigé ; aucun profil propre ni profil sans `kStart` n'est accepté), têtes `kStart` seules ; manques en v1 ; boucle complète vérifiée par `cov_loop` (nes) | marques statiques ; retours de sous-programme, liens entre régions |
 | PC Engine | lue directement (jetons `@adresse` et `~MPR`, boucle complète sur fixture via `cov_loop` (pce)), têtes `kStart` seules ; traducteur 6502/HuC6280 commun | retours de sous-programme, liens entre régions |
@@ -110,7 +171,7 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 | SNES (65C816) | 80,16 | 1006,04 | banc CPU-only C (2 000 000 cycles), boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique ; l'ancien ~89/~1000 de l'audit 600 trames et le 89→50 de `docs/SNES.fr.md` viennent d'autres programmes/mesures (hôte complet ou SPC700/DSP compris), pas de ce banc |
 | Vectrex (6809) | 18,00 | 143,38 | cartouche synthétique (attente T2/IFR + boucle de 10 instructions avec RAM et JSR/RTS, K=32/160, 20 trames), attente VIA sautée, coût fixe de trame annulé |
 | Neo Geo (Z80 son) | 40,08 | 104,83 | cartouche synthétique : boucle Z80 de 6 instructions dans le M-ROM moins la cartouche dont le Z80 ne fait que `JP $`, 5 trames ; instructions invitées = compteur `interpreted` de l'interpréteur (73 487) ; l'ancien 119,6/197,7 comparait deux générateurs Z80, pas le code traduit à l'interpréteur |
-| Neo Geo Pocket (TLCS-900H) | 26,14 | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
+| Neo Geo Pocket (TLCS-900H) | 26,14 (têtes d'une trace de l'hôte ; 59,32 avec la couverture deepeel, voir `bench_ngp`) | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
 | WonderSwan (V30MZ) | 134,22 | 287,24 | fixture V30MZ synthétique (HLT VBlank + boucle de 9 instructions avec RAM et CALL/RET, K=64/128, 20 trames) ; le 20,3/259 antérieur mesurait une fixture terminée sur `jmp $`, attente sautée, et ne mesure pas la traduction |
 | DOS (x86 plat) | 68,56 | 336,29 | fixture LE synthétique `loop_count` 500 000/1 000 000 (boucle de 6 instructions), différence entre les deux charges ; couverture produite par `deepeel dos explore-hle` ; l'ancien 86,3/354,0 divisait un total incluant le coût fixe de démarrage, autre méthode |
 | Cortex-M0+ META | 12,11 | 229,33 | fixture Thumb-1 synthétique (boucle de 9 instructions : 2 lectures RAM, 1 écriture, arithmétique, BNE), K=100 000/200 000, arrêt par encodage réservé ; hash et cycles identiques natif/interpréteur ; compilation `-O2` comme les projets générés m0boy |
@@ -196,26 +257,7 @@ que ces têtes :
   `test_meta_target_e2e.py`. L'affirmation « la carte PNG n'est plus une source de têtes »
   était donc fausse : seule l'option `--coverage-map` a disparu.
 
-Tests exécutés le 27 décembre 2026, tous verts : `tests/cov_loop.py` sur les douze fixtures
-synthétiques `gb`, `neogeo`, `ngp`, `sms`, `gg`, `sg1000`, `msx`, `nes`, `md`, `ws`, `pce`,
-`snes` (exploration deepeel, projet natif, manques signalés en v1 avec `@` et `~`,
-recompilation, second hôte sans aucun manque et même `run_hash`) ; `tests/test_dos_e2e.py`
-(zéro instruction traduite sans profil, mêmes empreintes, RAM et image ; la régénération avec
-la couverture manquante compare les empreintes mais ne relance pas le second hôte avec
-`M0_COVERAGE` pour exiger explicitement zéro manque) ; `tests/test_m0plus_e2e.py` (têtes
-`kStart` fournies ; `run_hash` natif = `--interp` ; état final et écran de `m0_board_test`) ;
-`tests/test_ws_e2e.py` (couverture enregistrée depuis l'interpréteur, empreintes/image/RAM) ;
-`tests/test_vectrex_e2e.py` (ligne d'état = interpréteur, code aléatoire, exploration
-déterministe ; ne teste pas le retour des manques ni l'image/son) ; `tests/test_meta_target_e2e.py`,
-`test_meta_cgb_e2e.py`, `test_meta_rtc_e2e.py`, `test_meta_stat_e2e.py`, `test_nes_e2e.py`,
-`test_pce_e2e.py`, `test_compile_batch.py`, `saturn_code`, `saturn_port`, `saturn_sound`,
-`m68k_forms_ng`, `test_snes_e2e.py`, `test_snes_recomp.py`, `test_ngp_e2e.py`, les tests
-Sega/SMS/GG/MSX/SG-1000/Mega Drive/Neo Geo/6502/6809 cités plus bas, et les tests de
-couverture `test_coverage`, `test_core`, `test_z80_stores`, `core_dos.py`,
-`vectrex_m0plus.py`. Limites de preuve : GBC, Vectrex, DOS, M0+ (META/Pokitto), Saturn, GBA
-et GP32 ne sont pas dans `cov_loop.py` ; le test Vectrex ne couvre pas la boucle de manques ;
-le test GP32 ne compare pas l'image native au rendu interpréteur (seulement l'image embarquée à
-l'image externe) ; `test_dos_e2e.py` ne vérifie pas explicitement zéro manque au second passage.
+Les tests qui prouvent aujourd'hui ce point sont `cov_loop_<p>`, dans le tableau « Conformité par plateforme ».
 
 ### Point (4) — un seul traducteur par processeur
 
@@ -266,13 +308,8 @@ couverture de ROM ni second interpréteur du même projet.
 | GBA | `tests/test_gba_native.py` : ligne d'état (`steps`, `state=`, hashes d'images et de son) native = interprété, y compris carte trouée et BIOS ; pas de capture PPM comparée |
 | GP32 | `tests/test_gp32_native.py` : `state=` natif = interpréteur ; l'image PPM embarquée est comparée à l'image externe, pas au rendu interpréteur ; `gp32_aot_exits.c` vérifie les sorties AOT |
 
-La boucle complète `tests/cov_loop.py` vérifie en plus, pour les douze plateformes `gb`,
-`neogeo`, `ngp`, `sms`, `gg`, `sg1000`, `msx`, `nes`, `md`, `ws`, `pce`, `snes`, que la
-couverture deepeel produit un projet natif, que le premier hôte signale ses instructions
-interprétées en v1 (`@` et `~`), que leur recompilation au tour suivant ne laisse aucun
-manque et que le second hôte garde le même `run_hash`. Les plateformes absentes de cette
-boucle (`gbc`, `vectrex`, `dos`, `meta`, `pokitto`, `saturn`, `gba`, `gp32`) n'ont pas cette
-preuve de bout en bout.
+La boucle complète `cov_loop_<p>` vérifie en plus, pour les dix-sept plateformes hors Saturn, GBA et GP32, que la
+passe interprétée et la passe traduite gardent les mêmes empreintes.
 
 ## Ordre
 

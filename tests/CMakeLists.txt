@@ -1053,8 +1053,23 @@ if(TARGET deepeel AND TARGET m0recomp)
     add_dependencies(cov_loop_tools m0recomp)
     # a disc nobody has run: its static analysis alone gives the port build its code
     add_test(NAME saturn_static_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_static_disc.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
-    add_test(NAME cov_loop_pce_snes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cov_loop.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
-    set_tests_properties(cov_loop_pce_snes PROPERTIES TIMEOUT 600)
+    # the platform conventions, one test per platform (docs/CONVENTIONS-PLATEFORMES.fr.md): coverage v1 read
+    # directly, no translation beyond its heads, misses reported in v1, same fingerprints as the interpreter
+    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo ngp ws vectrex dos meta pokitto)
+      add_test(NAME cov_loop_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cov_loop.py
+        $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${platform})
+      set_tests_properties(cov_loop_${platform} PROPERTIES TIMEOUT 600 LABELS conformance
+        ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    endforeach()
+    # host instructions per guest instruction, against the recorded costs (skipped without perf)
+    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws vectrex dos meta pokitto)
+      add_test(NAME bench_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py
+        --m0recomp $<TARGET_FILE:m0recomp> --deepeel $<TARGET_FILE:deepeel>
+        --work ${CMAKE_CURRENT_BINARY_DIR}/bench/${platform}
+        --check ${CMAKE_CURRENT_SOURCE_DIR}/bench_reference.json ${platform})
+      set_tests_properties(bench_${platform} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 LABELS "conformance;bench"
+        ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    endforeach()
   endif()
 endif()
 
