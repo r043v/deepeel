@@ -57,7 +57,7 @@ lecteurs : `@adresse` (vue par le processeur) et `~contexte` (banque, MPR ou dra
 | Neo Geo | 68000 par régions, Z80 à part | traducteur Z80 commun |
 | Neo Geo Pocket | une fonction par instruction, Z80 interprété | vraie traduction TLCS-900 |
 | WonderSwan | régions V30MZ, portage commencé (`--ws-port`), 20,3 instructions hôte par pas invité sur la fixture (259 avant ; mesure de son auteur) | portage |
-| DOS | copie du décodeur par opcode | traducteur sur le décodeur x86 partagé avec la WonderSwan |
+| DOS | interpréteur seul (copie du décodeur par opcode), aucun générateur | créer la plateforme dans `m0recomp`, sur le décodeur x86 partagé avec la WonderSwan |
 | GBA, GP32 | confiées à un autre agent | |
 
 ## Ordre
