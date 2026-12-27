@@ -525,3 +525,26 @@ la lecture. Le registre reste en lecture seule sur le bus. Le test
 Les six cibles sont naturelles au sens du noyau, sans branche forcée.
 Les dix autres restent inexécutées. La sonde simule une valeur lue.
 Elle ne change ni la région de la machine ni la cadence vidéo.
+
+## C1 · JMP @R1 après BF/S (27 décembre 2026)
+
+Le test `saturn_indirect` exécute les deux issues de BF/S sur
+`fix_saturn.bin` avec `run` et `invert_condition`. Il vérifie R1 avec
+`get_regs` après le MOV.L du slot puis le PC après JMP et son NOP.
+Les offsets sont relatifs à 0x06004000.
+
+| Issue | Littéral | JMP | R1 et PC cible | Source d’exécution |
+|---|---|---|---|---|
+| Prise | 0x60 | 0x20 | 0x06004100 | `DP_SRC_FORK_NATURAL` |
+| Inversée | 0x48 | 0x06 | 0x06004120 | `DP_SRC_FORK_FORCED` avec `--no-taint-cut` |
+
+Par défaut, le noyau arrête le chemin inversé avant le transfert
+`DP_FLOW_INDIRECT`. La fermeture statique repère le JMP à 0x06,
+sans résoudre 0x120. Avec la coupure désactivée, le JMP et sa cible
+sont exécutés sur le chemin forcé. Seul le littéral à 0x60 porte
+`DP_CORE_DATA`, réservé aux lectures naturelles.
+
+Ce test vérifie les destinations exécutées. Le rapprochement automatique
+avec les entrées de table par `jt_note` reste limité aux cibles 16 bits
+et aux mots de deux octets en petit-boutiste. Il ne couvre pas ces
+pointeurs SH-2 de 32 bits en grand-boutiste.

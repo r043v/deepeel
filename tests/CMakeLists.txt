@@ -894,6 +894,12 @@ add_dependencies(test_saturn_irq fixtures)
 add_test(NAME saturn_irq COMMAND test_saturn_irq ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_irq.bin)
 set_tests_properties(saturn_irq PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60 SKIP_RETURN_CODE 77)
 
+add_executable(test_saturn_indirect test_saturn_indirect.c)
+target_link_libraries(test_saturn_indirect PRIVATE deepeel_lib)
+add_dependencies(test_saturn_indirect fixtures)
+add_test(NAME saturn_indirect COMMAND test_saturn_indirect ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.bin)
+set_tests_properties(saturn_indirect PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 30)
+
 add_executable(test_saturn_delay test_saturn_delay.c)
 target_link_libraries(test_saturn_delay PRIVATE deepeel_lib)
 add_dependencies(test_saturn_delay fixtures)

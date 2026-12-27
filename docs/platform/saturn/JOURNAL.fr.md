@@ -1035,3 +1035,20 @@ ctest --test-dir build -R '^saturn_(tvstat|irq|delay|slave|hblank|scout|iso_expl
 ```
 
 9/9 tests réussis. Suite C1, sauts indirects.
+
+## 27 décembre 2026 · C1, JMP indirect après BF/S
+
+Départ deepeel `36d8a059`, m0boy `db4ae7a3`. Fixture existante
+`fix_saturn.bin`, sans sessions, 1 000 pas au total et 32 par chemin.
+Une fourche dans chaque configuration. Une coupure indirecte par défaut,
+aucune avec `--no-taint-cut`. Les deux valeurs de R1 et les sources sont
+[contrôlées séparément](COUVERTURE.fr.md). Noyau et runtime inchangés.
+
+```sh
+cmake -S . -B build
+cmake --build build --target test_saturn_indirect -j6
+ctest --test-dir build -R '^saturn_(indirect|tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+10/10 tests réussis, dont neuf tests déjà construits au lot précédent.
+Suite C1, tables indexées.

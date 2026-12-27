@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, BF/S, fourches VBlank et sonde TVSTAT qualifiées. Suite C1, sauts indirects.**
+**27 décembre 2026 · C1 en cours, JMP indirect après BF/S qualifié. Suite C1, tables indexées.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -186,3 +186,13 @@ VBlank et les deux variantes PAL et ODD. Voir [la couverture](COUVERTURE.fr.md)
 et [le journal](JOURNAL.fr.md). Prochaine action C1, reprendre le BF/S de
 `fix_saturn.bin` et vérifier les deux destinations du JMP indirect aux
 offsets 0x100 et 0x120, leurs sources et la valeur chargée dans le slot.
+
+### 27 décembre 2026 · C1, JMP indirect après BF/S
+
+`saturn_indirect` vérifie R1 après le slot et les deux cibles avec
+`--no-taint-cut`. Par défaut le noyau coupe avant le JMP forcé.
+Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action C1, qualifier `code_table` de `src/mach/sh2_isa.c`
+sur une table de pointeurs longs lue par MOV.L @(R0,Rm),Rn puis JMP @Rn.
+Comparer la cible exécutée et les entrées découvertes par la fermeture,
+avec et sans fourches de table.
