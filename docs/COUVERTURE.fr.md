@@ -635,17 +635,19 @@ et `scout-run`) dès qu'elle le peut, sans attendre que la couverture plafonne :
 | GB, GBC, NES, NGP | oui | oui |
 | GBA | oui (après les films) | oui |
 | SMS, GG | oui | non : le noyau Sega lit ses films hors de `dp_movie_load`, à brancher |
-| Saturn | oui | non : `saturn_host --pads` existe, la synchronisation d'un film (chargements plus courts) reste à établir |
+| Saturn | oui | oui, pads bruts par trame vidéo : désynchro après les premiers chargements (mesure ci-dessous) |
 | MD, SNES, PCE, WS, Neo Geo, M0+, MSX, SG-1000, Vectrex, GP32 | non : le programme généré n'a ni boucle sans écran (`m0_train.h`) ni rejeu de film | non |
 
 `deepeel native-replay ROM --tas FILM [--cov DIR]` rejoue un film seul : construction depuis la couverture de `DIR`,
 film joué en entier, manques ajoutés à `DIR/native-film.partial.cov` que la construction suivante et l'exploration
 relisent. L'émulateur du film vient de l'API TASVideos ; sans réponse, la commande s'arrête. Format du film pour le
-jeu construit : un octet de boutons par trame (`M0_SCOUT_PADS`, m0boy `m0_movie_pad`).
+jeu construit : un octet de boutons par trame (`M0_SCOUT_PADS`, m0boy `m0_movie_pad`), 8 octets sur Saturn (format de
+`saturn_host --pads`). `M0BOY_JOBS` règle le nombre de compilateurs (2 par défaut) ; l'éclaireur se construit sans LTO.
+Avec `DEEPEEL_REF_PIPE`, le jeu GB et le jeu Saturn écrivent le flux `DRP1` de `deepeel desync ingest`.
 
 Limites : le natif ne rapporte que le code qu'il n'a pas compilé. Les lectures de données, les registres et les copies
 ROM→VRAM restent observés par le noyau, qui rejoue donc toujours les films. La synchronisation d'un rejeu natif n'est
-pas vérifiée trame à trame ; une désynchronisation est un défaut à traquer avec `deepeel desync`, pas un film à
+pas assurée ; une désynchronisation est un défaut à traquer avec `deepeel desync`, pas un film à
 réadapter. Test : `native_film` (NES et GB synthétiques).
 
 Mesures du 27/12 (observations de l'outil, un seul passage chacune, 4 cœurs, sans LTO) :
@@ -658,13 +660,20 @@ Mesures du 27/12 (observations de l'outil, un seul passage chacune, 4 cœurs, sa
 - campagne de 150 s sur Sonic (SMS) : 4,9 % sans, 5,0 % avec (une passe a rendu 497 octets). Écart trop petit pour
   conclure sur un seul passage.
 
-À faire, dans l'ordre :
+Film Saturn (NiGHTS `3810M`, 69 997 trames, HLE ; couverture de départ : 100 M pas de rejeu noyau, 68 s) :
 
-1. comparer un rejeu natif au noyau trame à trame (flux `DRP1` et `deepeel desync ingest`, déjà là pour la Saturn) ;
-2. Saturn : film dans l'éclaireur (`SATURN_TICK_PADS`), la plus grosse attente (un film dure plus d'une heure au noyau) ;
-3. films SMS/GG, puis `--replay-only` du noyau précédé du natif ;
-4. boucle sans écran (`m0_train.h`, `m0_movie_pad`) pour MD, SNES, PCE, WS, Neo Geo, M0+, MSX, SG-1000, Vectrex, GP32 ;
-5. mesurer la campagne sur des durées longues et plusieurs passages, et régler `CAMP_SCOUT_AFTER`/`REGROW`.
+- noyau en `--replay-only` : 121 min 37 s (17,2 G pas), 104 336 octets exécutés ;
+- natif : 113 s de construction (un compilateur) puis 344 s de rejeu, film joué en entier ;
+- avec la couverture de départ, 91,9 % des demi-mots exécutés par le noyau sont retrouvés (borne basse : le natif ne
+  rend que ce qu'il a interprété) ; 1 583 demi-mots rendus par le natif ne sont pas exécutés par le noyau.
+
+Comparaison trame à trame (`deepeel desync`) :
+
+- NiGHTS, LRAM, 12 000 trames : écarts passagers (chargements), retour à l'égalité jusqu'à la trame 10 266, divergence
+  durable à partir de 10 267. Au-delà la partie jouée en natif n'est plus celle du film. Correction à faire : pads par
+  temps de jeu (`SATURN_TICK_PADS`), ce qui demande un journal de ticks d'une exécution de référence ;
+- Super Mario Land `5867S` : OAM identique jusqu'à la trame 8 409, divergence à partir de 8 410 (environ une trame),
+  durable à 20 000 ; WRAM et HRAM diffèrent de quelques octets dès le démarrage. Défaut à traquer.
 
 ## 3. Matériel intégral
 

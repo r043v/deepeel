@@ -1211,7 +1211,7 @@ typedef struct { int state, early; pid_t build; char bin[1500]; unsigned dry; si
 // The recompiler reads what the campaign keeps in its directory as it is: no profile to export first.
 static int scout_direct(const DpPlatInfo *p) { return !strcmp(p->id, "saturn") || !strcmp(p->id, "nes"); }
 // The built games that replay a movie frame by frame (deepeel scout-run with a movie).
-static int scout_replays(const DpPlatInfo *p) { return !strcmp(p->id, "gba") || !strcmp(p->id, "gb") || !strcmp(p->id, "gbc") || !strcmp(p->id, "nes") || !strcmp(p->id, "ngp"); }
+static int scout_replays(const DpPlatInfo *p) { return !strcmp(p->id, "gba") || !strcmp(p->id, "gb") || !strcmp(p->id, "gbc") || !strcmp(p->id, "nes") || !strcmp(p->id, "ngp") || !strcmp(p->id, "saturn"); }
 
 static void scout_build(Scout *sc, const char *exe, const char *rom, const char *outdir, const char *profile, const char *why) {
     sc->found = 0;

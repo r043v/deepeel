@@ -128,21 +128,29 @@ static int scout_gba_args(char **a, const char *snaps, char **av) {
     if (prefetch) { av[n++] = "--mgba-prefetch"; av[n++] = prefetch; }
     return 1;
 }
-// The movie of the other consoles as the built games read it (m0boy m0_movie_pad): one byte of buttons per frame.
+// The movie of the other consoles as the built games read it: one byte of buttons per frame (m0boy m0_movie_pad), and on
+// the Saturn the 8 bytes per frame of saturn_host --pads (tools/saturnpads.c): mask, then X, Y, R, L.
 static int scout_pads(const char *platform, const char *movie, const char *emulator, const char *snaps) {
     static const uint32_t bit[8] = { DP_IN_B1, DP_IN_B2, DP_IN_SELECT, DP_IN_START, DP_IN_RIGHT, DP_IN_LEFT, DP_IN_UP, DP_IN_DOWN };
     DpMovie m;
     char err[256] = "", path[1200];
     if (!dp_movie_load(platform, movie, &m, err, sizeof err)) { fprintf(stderr, "scout: %s: %s\n", movie, err); return 0; }
-    uint8_t *out = malloc(m.frames ? m.frames : 1);
+    const size_t width = strcmp(platform, "saturn") ? 1 : 8;
+    uint8_t *out = calloc(m.frames ? m.frames : 1, width);
     for (uint32_t f = 0; out && f < m.frames; f++) {
-        out[f] = 0;
-        for (unsigned i = 0; i < 8; i++) if (m.masks[f] & bit[i]) out[f] |= (uint8_t)(1u << i);
+        if (width == 8) {
+            const DpSaturnPad *pad = m.saturn_pads ? &m.saturn_pads[f] : NULL;
+            const uint32_t mask = pad ? pad->buttons : m.masks[f];   // with a pad table, masks[] holds its indices
+            const uint8_t record[8] = { (uint8_t)mask, (uint8_t)(mask >> 8), pad ? pad->axes[0] : 128, pad ? pad->axes[1] : 128,
+                                        pad ? pad->axes[2] : 0, pad ? pad->axes[3] : 0 };
+            memcpy(out + 8u * f, record, 8);
+        } else
+            for (unsigned i = 0; i < 8; i++) if (m.masks[f] & bit[i]) out[f] |= (uint8_t)(1u << i);
     }
     char *dir = realpath(snaps, NULL);
     snprintf(path, sizeof path, "%s/film.pads", dir ? dir : snaps);
     free(dir);
-    const int ok = out && m.frames && du_write_file(path, out, m.frames);
+    const int ok = out && m.frames && du_write_file(path, out, m.frames * width);
     free(out); dp_movie_free(&m);
     if (!ok) { fprintf(stderr, "scout: cannot write %s\n", path); return 0; }
     dp_emu_profile_apply(platform, emulator, 0);
@@ -238,8 +246,10 @@ static int cmd_scout_run(char **a, int extra) {
 static int cmd_scout_build(char **a) {
     unsetenv("M0_COVERAGE");
     setenv("SATURN_PORT_AGAIN", "1", 1);   // a scout only explores: leave no reported instruction to the interpreter
-    // two compilers at most: it runs beside the campaign, which fills the machine already
-    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2], .jobs = 2 };
+    // two compilers at most (M0BOY_JOBS to say otherwise): it runs beside the campaign, which fills the machine already
+    const char *jobs = getenv("M0BOY_JOBS");
+    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2],
+                                     .jobs = jobs && atoi(jobs) > 0 ? (unsigned)atoi(jobs) : 2 };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
     char path[1200]; snprintf(path, sizeof path, "%s/program", a[2]);
@@ -260,9 +270,10 @@ static int cmd_native_replay(int argc, char **argv) {
     }
     const DpPlatInfo *info = rom ? dp_platform_by_ext(rom) : NULL;
     if (!info && rom && du_has_suffix(rom, ".gb")) info = dp_platform_find("gb");
+    if (!info && rom && (du_has_suffix(rom, ".cue") || du_has_suffix(rom, ".chd"))) info = dp_platform_find("saturn");
     if (!rom || !movie) { fprintf(stderr, "usage: deepeel native-replay ROM --tas FILM [--cov DIR] [--bios FILE]\n"); return 2; }
-    if (!info || (strcmp(info->id, "gb") && strcmp(info->id, "gbc") && strcmp(info->id, "nes") && strcmp(info->id, "gba") && strcmp(info->id, "ngp"))) {
-        fprintf(stderr, "native-replay: no built game of this console replays a movie yet (GB, GBC, NES, GBA, NGP do)\n");
+    if (!info || (strcmp(info->id, "gb") && strcmp(info->id, "gbc") && strcmp(info->id, "nes") && strcmp(info->id, "gba") && strcmp(info->id, "ngp") && strcmp(info->id, "saturn"))) {
+        fprintf(stderr, "native-replay: no built game of this console replays a movie yet (GB, GBC, NES, GBA, NGP, Saturn do)\n");
         return 2;
     }
     DpMovie m;
@@ -290,6 +301,11 @@ static int cmd_native_replay(int argc, char **argv) {
     FILE *f = fopen(program, "r");
     if (!f || !fgets(bin, sizeof bin, f)) { fprintf(stderr, "native-replay: no program was built\n"); if (f) fclose(f); return 1; }
     fclose(f);
+    if (*bios && !strcmp(info->id, "saturn")) {
+        char *absolute = realpath(bios, NULL);   // the game runs from inside its own directory
+        if (absolute) setenv("M0_SCOUT_BIOS", absolute, 1);
+        free(absolute);
+    }
     char *run[12] = { bin, (char *)"-", snaps, screen, report, (char *)"86400", (char *)"1",
                       (char *)info->id, (char *)rom, (char *)bios, (char *)movie, emu };
     const time_t started = time(NULL);

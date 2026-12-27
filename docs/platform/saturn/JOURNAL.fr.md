@@ -1144,3 +1144,7 @@ ctest --test-dir build -R '^(core|coverage|m68k_code_table|saturn_(wram|indirect
 Les deux octets remplacés perdent leur attribution, les six voisins la
 conservent. [Résultats détaillés](COUVERTURE.fr.md). Moteur inchangé.
 Suite C1, écriture partielle et réécriture identique.
+
+## 0.621.0 — Saturn : les films dans l'éclaireur natif
+
+`deepeel native-replay` et la campagne jouent les films Saturn dans le jeu recompilé (m0boy : pads de 8 octets par trame vidéo, sans LTO). NiGHTS `3810M` : 6 min au lieu de 121 min au noyau, mais désynchronisé à partir de la trame 10 267 (LRAM) ; mesures dans `docs/COUVERTURE.fr.md` §2.9.
