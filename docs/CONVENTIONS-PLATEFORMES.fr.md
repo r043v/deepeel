@@ -57,9 +57,9 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 26,35 |
 | WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 134,22 |
 | Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état ; ni image ni son) | idem | `bench_vectrex` : 18,00 |
-| DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 68,56 |
+| DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 36,24 |
 | Cortex-M0+ META | `cov_loop_meta` | `m0plus_native_end_to_end` | idem | `bench_meta` : 12,11 |
-| Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end` | idem | `bench_pokitto` : 147,22 |
+| Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end` | idem | `bench_pokitto` : 107,22 |
 | PICO-8 | sans objet | `pico8_native_end_to_end` (non exécuté ici : `p8c` absent) | sans objet | sans objet |
 
 PICO-8 : la cartouche est du Lua en texte, compilé en entier par `p8c`. Il n'y a ni processeur invité, ni mélange
@@ -167,9 +167,9 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 | Neo Geo (Z80 son) | 40,08 | 104,83 | cartouche synthétique : boucle Z80 de 6 instructions dans le M-ROM moins la cartouche dont le Z80 ne fait que `JP $`, 5 trames ; instructions invitées = compteur `interpreted` de l'interpréteur (73 487) ; l'ancien 119,6/197,7 comparait deux générateurs Z80, pas le code traduit à l'interpréteur |
 | Neo Geo Pocket (TLCS-900H) | 26,35 (couverture deepeel ; 59,32 avant le 27/12, voir le journal NGP) | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
 | WonderSwan (V30MZ) | 134,22 | 287,24 | fixture V30MZ synthétique (HLT VBlank + boucle de 9 instructions avec RAM et CALL/RET, K=64/128, 20 trames) ; le 20,3/259 antérieur mesurait une fixture terminée sur `jmp $`, attente sautée, et ne mesure pas la traduction |
-| DOS (x86 plat) | 68,56 | 336,29 | fixture LE synthétique `loop_count` 500 000/1 000 000 (boucle de 6 instructions), différence entre les deux charges ; couverture produite par `deepeel dos explore-hle` ; l'ancien 86,3/354,0 divisait un total incluant le coût fixe de démarrage, autre méthode |
+| DOS (x86 plat) | 36,24 | 336,29 | fixture LE synthétique `loop_count` 500 000/1 000 000 (boucle de 6 instructions), différence entre les deux charges ; couverture produite par `deepeel dos explore-hle` ; l'ancien 86,3/354,0 divisait un total incluant le coût fixe de démarrage, autre méthode |
 | Cortex-M0+ META | 12,11 | 229,33 | fixture Thumb-1 synthétique (boucle de 9 instructions : 2 lectures RAM, 1 écriture, arithmétique, BNE), K=100 000/200 000, arrêt par encodage réservé ; hash et cycles identiques natif/interpréteur ; compilation `-O2` comme les projets générés m0boy |
-| Cortex-M0+ Pokitto | 147,22 | 198,78 | même fixture Thumb-1 et même boucle, hôte généré `m0_native_pc` (`--interp` comme oracle), K=100 000/200 000 ; l'ancien 87,4/103,6 venait de `m0_board_test` avec une autre boucle et une autre mesure |
+| Cortex-M0+ Pokitto | 107,22 | 198,78 | même fixture Thumb-1 et même boucle, hôte généré `m0_native_pc` (`--interp` comme oracle), K=100 000/200 000 ; l'ancien 87,4/103,6 venait de `m0_board_test` avec une autre boucle et une autre mesure |
 | Saturn (SH-2) | 103,83 | 351,69 | fixture SH-2 synthétique (boucle de 9 instructions : ALU, `BRA` et `NOP` de délai) émise par `saturn_emit_code` et liée au runtime Saturn du build m0boy ; 100 000/200 000 instructions, hash d'état identique ; l'ancien 55 venait d'une observation HLE sur Burning Rangers (jeu), hors règle et non comparable |
 | GP32 (ARMv4T) | non mesuré | non mesuré | l'ancien 35,29 venait de Pinball Dreams (jeu), retiré de ce tableau ; `test_gp32_native.py` fournit une application synthétique exploitable pour un banc |
 | GBA (ARMv4T) | non mesuré | non mesuré | l'ancien 60,29/87,60 venait de Super Mario Advance 2 (jeu), retiré de ce tableau ; `test_gba_native.py` fournit une cartouche synthétique exploitable pour un banc |

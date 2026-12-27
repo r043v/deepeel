@@ -3149,3 +3149,12 @@ l'analyse statique par plateforme est dans [CONVENTIONS-PLATEFORMES.fr.md](CONVE
 ## 0.619.0 — `desync blink` : clignotements et variations d'écran
 
 - **`desync`** : nouvelle sous-commande `blink` (PPM numérotées ou domaine `image` DSY4, référence comparée par fréquence) qui détecte l'alternance une trame sur deux, les disparitions brèves (`--brief N`, défaut 8) et les fondus/disparitions lentes périodiques, rapporte trames, boîte, part d'écran, durée et fréquence, et écrit une image PPM des zones (`--ppm`) ; essai synthétique `desync/tests/desync_blink.py`, doc dans [DESYNC.fr.md](DESYNC.fr.md).
+
+## 2026-12-27 : Cortex-M0+ Pokitto, garde de code lue dans la flash
+
+- Le C autonome relisait l'opcode de garde de chaque instruction (et ses littéraux) par le bus. Il les lit
+  maintenant dans l'image flash, avec repli sur le bus hors de l'image ; mêmes empreintes finales que
+  `--interp`.
+- `bench_pokitto` : 147,22 instructions hôte par instruction invitée avant, 107,22 après (198,78 pour
+  l'interpréteur). Reste : une instruction par appel, puis horloge et exceptions à chaque instruction ; la
+  traduction par chaînes du META n'est pas branchée sur la carte LPC11U68.
