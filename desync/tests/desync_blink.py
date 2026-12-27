@@ -73,6 +73,15 @@ def main(cmd):
 
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
+        # a game at 30 pictures a second: every picture twice, the alternation is between pictures, not frames
+        half = d / "half"
+        half.mkdir()
+        for n in range(1, 37):
+            write_ppm(half / f"f{n}.ppm", W, H, main_frame((n + 1) // 2, brief=False, fade=False))
+        rc, out = run(half / "f%u.ppm", "1-36")
+        assert rc == 0 and "alternation (1/2 frames): 16 pixel(s)" in out, out
+        rc, out = run(half / "f%u.ppm", "1-36", "--every-frame")
+        assert "alternation (1/2 frames): 0 pixel(s)" in out, out
         main_dir = d / "main"
         ref_dir = d / "ref"
         bad_dir = d / "bad"

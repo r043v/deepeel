@@ -48,7 +48,14 @@ typedef struct {
     int w, h, tol, brief_n;
     PxState *px;
     uint32_t nframes, first_frame, last_frame;
+    // A game drawing 30 pictures a second shows each one twice: repeats are dropped and the pixels are fed
+    // picture indices, mapped back to frame numbers in the report.
+    int every_frame;
+    uint8_t *last_rgb;
+    uint32_t *frame_of, npictures, cap, input_last;
 } Analyzer;
+
+static int every_frame;   // --every-frame: keep the repeats
 
 typedef struct {
     int kind;
@@ -208,18 +215,33 @@ static void px_feed(PxState *s, uint32_t frame, const uint8_t *cur, int tol, int
 static Analyzer *an_new(int w, int h, int tol, int brief_n) {
     Analyzer *a = calloc(1, sizeof *a);
     if (!a) return NULL;
-    a->w = w; a->h = h; a->tol = tol; a->brief_n = brief_n;
+    a->w = w; a->h = h; a->tol = tol; a->brief_n = brief_n; a->every_frame = every_frame;
     a->px = calloc((size_t)w * (size_t)h, sizeof *a->px);
-    if (!a->px) { free(a); return NULL; }
+    a->last_rgb = malloc((size_t)w * (size_t)h * 3);
+    if (!a->px || !a->last_rgb) { free(a->px); free(a->last_rgb); free(a); return NULL; }
     return a;
 }
-static void an_free(Analyzer *a) { if (!a) return; free(a->px); free(a); }
+static void an_free(Analyzer *a) { if (!a) return; free(a->px); free(a->last_rgb); free(a->frame_of); free(a); }
 static void an_frame(Analyzer *a, uint32_t frame, const uint8_t *rgb) {
     if (!a->nframes) a->first_frame = frame;
-    a->last_frame = frame; a->nframes++;
+    else if (frame <= a->input_last) return;   // duplicate or unordered input frame: ignored
+    const size_t bytes = (size_t)a->w * (size_t)a->h * 3;
+    const int gap = a->nframes && frame != a->input_last + 1;
+    a->input_last = a->last_frame = frame; a->nframes++;
+    if (!a->every_frame && a->npictures && !gap && !memcmp(a->last_rgb, rgb, bytes)) return;
+    memcpy(a->last_rgb, rgb, bytes);
+    const uint32_t index = a->npictures ? a->npictures + (gap ? 2 : 1) : 1;   // a hole in the input breaks the runs
+    if (index >= a->cap) {
+        const uint32_t cap = index * 2 + 64;
+        uint32_t *grown = realloc(a->frame_of, cap * sizeof *grown);
+        if (!grown) return;
+        a->frame_of = grown; a->cap = cap;
+    }
+    if (gap) a->frame_of[index - 1] = a->frame_of[index - 2];
+    a->frame_of[index] = frame; a->npictures = index;
     for (int y = 0; y < a->h; y++) for (int x = 0; x < a->w; x++) {
         const size_t p = (size_t)y * (size_t)a->w + (size_t)x;
-        px_feed(&a->px[p], frame, rgb + p * 3, a->tol, a->brief_n);
+        px_feed(&a->px[p], index, rgb + p * 3, a->tol, a->brief_n);
     }
 }
 static void an_finish(Analyzer *a) {
@@ -259,7 +281,7 @@ static int build_zones(const Analyzer *a, int kind, Zones *zs) {
     int *stack = malloc(n * sizeof *stack);
     if (!seen || !stack) { free(seen); free(stack); return 0; }
     zs->w = w; zs->h = h; zs->frames = a->nframes;
-    const double span = a->nframes ? (double)(a->last_frame - a->first_frame + 1) : 1.0;
+    const double span = a->npictures ? (double)a->npictures : 1.0;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         const size_t start = (size_t)y * (size_t)w + (size_t)x;
         if (seen[start] || !has_kind(&a->px[start], kind)) continue;
@@ -307,7 +329,7 @@ static int build_zones(const Analyzer *a, int kind, Zones *zs) {
             }
         }
         z.share = 100.0 * (double)z.pixels / ((double)w * (double)h);
-        z.duration = (double)(z.last_frame - z.first_frame + 1);
+        z.duration = (double)(z.last_frame - z.first_frame + 1);   // in pictures, like the period
         if (kind == KIND_ALT) {
             z.alt_trans = trans; z.alt_runs = alt_runs;
             z.frequency = span_sum ? ((double)trans / 2.0) / (double)span_sum : 0.0;
@@ -333,6 +355,8 @@ static int build_zones(const Analyzer *a, int kind, Zones *zs) {
             }
             z.period = z.frequency > 0 ? 1.0 / z.frequency : 0.0;
         }
+        if (z.first_frame && z.first_frame <= a->npictures) z.first_frame = a->frame_of[z.first_frame];
+        if (z.last_frame && z.last_frame <= a->npictures) z.last_frame = a->frame_of[z.last_frame];
         if (!zone_push(zs, &z)) { free(seen); free(stack); return 0; }
     }
     free(seen); free(stack);
@@ -645,7 +669,8 @@ static void usage(void) {
           "       desync blink CAPTURE.dsy [FIRST-LAST[:STEP]] [options]\n"
           "  input: numbered P6 PPM pictures whose name contains %u, or the DSY4 image domain (default 320x224)\n"
           "  options: --ref INPUT [RANGE]       compare detections with another sequence (frequencies, not paired frames)\n"
-          "           --brief N | -n N          brief disappearance threshold in frames (default 8)\n"
+          "           --every-frame             keep repeated pictures (dropped by default: a 30 pictures/s game shows each twice)\n"
+          "           --brief N | -n N          brief disappearance threshold in pictures (default 8)\n"
           "           --ppm OUT.ppm             write a small PPM marking the zones (alias --mark)\n"
           "           --width W --height H      DSY image dimensions (default 320x224; alias --size WxH)\n"
           "           --block NAME              DSY picture domain (default image; alias --domain)\n"
@@ -678,6 +703,7 @@ int dp_desync_blink(int argc, char **argv) {
             }
             continue;
         }
+        if (!strcmp(a, "--every-frame")) { every_frame = 1; continue; }
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!v) { usage(); return 2; }
         if (!strcmp(a, "--ppm") || !strcmp(a, "--mark")) ppm_out = argv[++i];

@@ -34,8 +34,9 @@ Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un fl
 
 ## Clignotements et variations d'écran (`desync blink`)
 
-`deepeel desync blink` (ou `desync blink`) remonte seul les clignotements et variations d'écran qu'on cherchait avec des scripts : alternance une trame sur deux, disparition brève, fondu ou disparition lente périodique d'une zone.
+`deepeel desync blink` (ou `desync blink`) remonte seul les clignotements et variations d'écran qu'on cherchait avec des scripts : alternance une image sur deux, disparition brève, fondu ou disparition lente périodique d'une zone.
 
+- **Images de jeu, pas trames** : les trames qui répètent l'image précédente sont regroupées avant l'analyse, sans quoi un jeu à 30 images par seconde n'alterne jamais d'une trame à la suivante (cas NiGHTS, écran « Dreams »). Les durées et périodes sont en images, les débuts et fins en numéros de trame ; `--every-frame` garde les répétitions.
 - **Entrée** : images PPM numérotées (`P6`) désignées par un motif contenant `%u` et une plage `DEBUT-FIN[:PAS]` (`desync blink 'frames/%u.ppm' 1-120`), ou le domaine `image` d'une capture DSY4 (`desync blink capture.dsy [DEBUT-FIN[:PAS]] [--size LxH]`, `320x224` par défaut, `--block NOM` pour un autre domaine).
 - **Référence facultative** de même forme (`--ref 'ref/%u.ppm' 1-120` ou `--ref ref.dsy`) : les numéros de trames peuvent différer ; les zones sont appariées par type, recouvrement de boîte et fréquence, pas trame à trame. Le bilan affiche `reference: same behaviour` ou `reference: different behaviour`, et chaque zone dit si la référence fait la même chose.
 - **Détections par pixel**, regroupées en zones connexes :
