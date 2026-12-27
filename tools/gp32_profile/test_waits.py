@@ -31,6 +31,8 @@ def main():
         # Same stable poll straddling a cache line boundary.
         struct.pack_into("<I", image, 0x118, 0xe1a00000)
         struct.pack_into("<3I", image, 0x11c, 0xe5910000, 0xe3500000, 0x0afffffc)
+        # Peripheral load for the true-port device-access clock.
+        struct.pack_into("<I", image, 0x100, 0xe5910000)
         (root / "image.bin").write_bytes(image)
         (root / "trace.code").write_text("""base 0c000000
     0 c natural arm
@@ -40,6 +42,7 @@ def main():
     a0 c natural arm
     c0 4 natural thumb
     e0 c natural arm
+    100 4 natural arm
     118 4 natural arm
     11c c natural arm
     """)

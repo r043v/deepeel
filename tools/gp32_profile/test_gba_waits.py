@@ -79,13 +79,15 @@ def main():
         # sound remain those of the faithful build, while steps/state differ.
         for name, source, map_path, baseline in (
             ("arm-port", root / "poll.gba", root / "poll.code", poll_expected),
-            ("thumb-port", rom, coverage, thumb_expected),
+            ("thumb-port", root / "thumb.gba", root / "thumb.code", thumb_expected),
         ):
+            rom = source
             binary = build(name, "-DCMAKE_C_FLAGS=", "--coverage", map_path, "--gba-port")
             generated = root / name / "aot"
             parts = "".join(part.read_text() for part in generated.glob("game.part*.c"))
             for forbidden in ("gba_idle(", "gba_advance(g, cycles)", "g->now +=", "gba_rom_run("):
                 assert forbidden not in parts, (name, forbidden)
+            assert "gba_port_wait(" in parts and "gba_port_sample(" in parts, name
             result = run(binary, source, *frames).splitlines()[0]
             fields = dict(item.split("=", 1) for item in result.split())
             reference_fields = dict(item.split("=", 1) for item in baseline.split())
