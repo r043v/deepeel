@@ -2199,3 +2199,27 @@ avec les preuves détaillées dans le
   synchronisation HBlank/VBlank par le prochain événement matériel, sans
   ordonnanceur de ligne dédié. Prochaine action : étape 4 du portage ARM
   (adresses constantes, périphériques et DMA directs).
+
+
+<a id="etape-4-port-arm"></a>
+## Étape 4 — adresses constantes et périphériques directs (27 décembre 2026)
+
+- m0boy `197205c1` : en `--gba-port`/`M0_ARM_PORT`, propagation des constantes
+  ARM/Thumb (littéraux PC dans l'image compris) et spécialisation des accès
+  simples à adresse constante par `gba_fixed_access` : EWRAM/IWRAM directs,
+  `gba_io_access` pour les registres IO (mêmes effets de lecture et DMA
+  immédiat/différé/fin/IRQ), `gba_video_access` pour palette/VRAM/OAM
+  (miroirs, trous bitmap, marques de capture) ; ROM, sauvegardes et cas
+  dynamiques reviennent au bus fidèle. Garde sur le registre de base et
+  repli générique si la valeur a changé. Le mode fidèle par défaut est
+  inchangé (aucun chemin direct émis).
+- memscan `55342087` : `test_gba_waits.py` vérifie le C généré (ARM
+  VCOUNT/WAITCNT et Thumb IWRAM) et les images/son portés ; nouveau test
+  m0boy `gba_fixed` pour largeurs, alignement, miroirs, effets de lecture et
+  DMA immédiat/HBlank/VBlank/IRQ. Rejeu : 20/20 tests m0boy ciblés (dont 12
+  GBA), 10/10 tests memscan ciblés, scripts rc=0. Détail GP32 et limites dans
+  le [journal GP32](../gp32/JOURNAL.fr.md#étape-4--adresses-constantes-périphériques-directs-et-dma-27-décembre-2026).
+- Limites : propagation linéaire, pas de spécialisation LDM/STM, accès directs
+  seulement en mode port et pour des transferts simples alignés. Prochaine
+  action : étape 5 du portage ARM (fonctions C, registres locaux, appels
+  directs).

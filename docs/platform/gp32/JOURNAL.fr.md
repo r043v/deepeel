@@ -139,3 +139,40 @@ résultat et la prochaine action sont dans le
   sur le chemin traduit ordinaire. Prochaine action : étape 4 (adresses
   constantes, périphériques et DMA directs) dans le
   [contexte permanent](PLAN.fr.md#contexte-permanent).
+
+
+## Étape 4 — adresses constantes, périphériques directs et DMA (27 décembre 2026)
+
+- **m0boy `197205c1`** : en mode `M0_ARM_PORT` uniquement, `emitter.h` porte
+  une propagation de constantes (`Constants`, `track_arm`, `track_thumb`) le
+  long des instructions (ALU immédiates, décalages, littéraux PC sur l'image)
+  et `gba_aot.cpp`/`gp32_aot.cpp` spécialisent les chargements/stockages ARM
+  et Thumb à adresse constante, avec garde sur le registre de base et repli
+  générique. GBA ajoute `gba_fixed_access` (`gba_aot_code.h`), `gba_io_access`
+  et `gba_video_access` (`gba_bus.c`, extraits de `gba_access` sans changer
+  son comportement) ; GP32 ajoute `gp32_direct_bus`, `gp32_fixed_arm` et
+  `gp32_fixed_thumb` (`arm920t_v4t.inc`) pour SDRAM et MMIO (dont le forfait
+  port de 16 cycles), avec repli sur le bus fidèle si MMU, observateur,
+  tampon d'écriture, alignement ou garde échoue. Le modèle fidèle par défaut
+  n'émet aucun chemin direct.
+- **DMA** : les écritures directes aux registres DMA GBA passent par
+  `gba_io_write` (DMA immédiat, HBlank/VBlank différés, fin et IRQ) ; GP32
+  passe par `s3c2400_bus_write` (DMA immédiat/différé, IRQ) sans modifier ces
+  chemins. `gba_fixed` (nouveau test m0boy) couvre mémoire/miroirs/trous,
+  IO/effets de lecture et DMA immédiat + HBlank + VBlank + IRQ ; `test_s3c2400`
+  ajoute un DMA GP32 lancé par accès direct et vérifie copie + IRQ + acquittement.
+- **memscan `55342087`** : `test_waits.py`/`port_exits.c` exercent le C généré
+  GP32 (ARM et Thumb, SDRAM, MMIO, mot/demi-mot/octet, garde en échec, non
+  aligné) ; `test_gba_waits.py` vérifie le C généré GBA (ARM VCOUNT/WAITCNT,
+  Thumb IWRAM) et compare images/son au fidèle.
+- **Résultats** : `ctest` ciblé m0boy **20/20** (12 GBA dont `gba_fixed`,
+  8 cœur/GP32 dont `s3c2400`), `ctest` ciblé memscan **10/10**,
+  `test_waits.py` et `test_gba_waits.py` rc=0. Rejeu port GP32 j58 601–606
+  après étape 4 : pixels, EEPROM et `media.tsv` identiques au fidèle,
+  3 786 944 pas, zéro repli/exception.
+- **Limites** : propagation linéaire (pas inter-blocs au-delà des littéraux
+  et de l'ALU) ; transferts multiples LDM/STM non spécialisés ; accès directs
+  limités au mode port, aux adresses alignées et aux régions prises en charge,
+  tout le reste revenant au chemin fidèle. Prochaine action : étape 5
+  (fonctions C, registres locaux, appels directs) dans le
+  [contexte permanent](PLAN.fr.md#contexte-permanent).

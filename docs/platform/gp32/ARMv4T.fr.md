@@ -2191,3 +2191,29 @@ Preuves détaillées dans le
 [journal GP32](JOURNAL.fr.md#étape-3--attentes-portées-et-validations-longues-27-décembre-2026).
 Prochaine action : étape 4 du portage ARM (adresses constantes, périphériques
 et DMA directs).
+
+
+<a id="etape-4-portage"></a>
+## Étape 4 du portage ARM — adresses constantes et périphériques directs (27 décembre 2026)
+
+En mode explicite `M0_ARM_PORT` (`m0boy 197205c1`, tests `memscan 55342087`),
+les émetteurs GBA et GP32 propagent les constantes de registres entre
+instructions (ALU immédiates, décalages, littéraux PC lus dans l'image) et
+spécialisent les chargements/stockages ARM et Thumb à adresse constante avec
+garde sur le registre de base et repli sur le chemin générique. GBA appelle
+directement EWRAM/IWRAM, les registres IO (effets de lecture et DMA
+immédiat/différé/fin/IRQ) et palette/VRAM/OAM via `gba_fixed_access`,
+`gba_io_access` et `gba_video_access` ; GP32 appelle directement SDRAM et MMIO
+(DMA et forfait port de 16 cycles) via `gp32_direct_bus`/`gp32_fixed_arm`/
+`gp32_fixed_thumb`. MMU, observateurs, tampon d'écriture, alignement, ROM et
+sauvegardes gardent le bus fidèle ; le modèle fidèle par défaut n'émet aucun
+chemin direct.
+
+Validations : 20/20 tests m0boy ciblés (dont le nouveau `gba_fixed` et un DMA
+GP32 direct dans `s3c2400`), 10/10 tests memscan ciblés, `test_waits.py` et
+`test_gba_waits.py` rc=0 ; rejeu port GP32 j58 601–606 identique au fidèle
+(pixels, EEPROM, `media.tsv`, 3 786 944 pas, zéro repli). Limites : propagation
+linéaire sans spécialisation LDM/STM ni accès directs hors mode port. Preuve
+détaillée dans le
+[journal GP32](JOURNAL.fr.md#étape-4--adresses-constantes-périphériques-directs-et-dma-27-décembre-2026).
+Prochaine action : étape 5 (fonctions C, registres locaux, appels directs).

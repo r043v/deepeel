@@ -7,7 +7,7 @@
 décrit les dépôts divergents, les travaux V28–V35 non commités, l’état
 vérifié de GP32 j58–j59 dans la référence et les prochaines actions.
 
-**État local vérifié le 27 décembre 2026 (après étape 3).** V28 à V35
+**État local vérifié le 27 décembre 2026 (après étape 4).** V28 à V35
 sont commitées (`a0a457ff`) avec les patches `tools/gba_profile/`, la fixture
 `fix_gba_video.gba` et le test `gba_video_choice` ; le runtime GBA, la capture
 et le backend Vulkan sont dans m0boy (`59752549`, `699d0433`) et `src/mach/gba_video/`
@@ -20,17 +20,22 @@ et les 11 tests GBA m0boy passent. Le mode port `M0_ARM_PORT` (`--gba-port`,
 m0boy `3becc9b7`) retire le comptage de cycles du C généré, fait avancer les
 attentes Thumb et ARM invariantes au prochain événement (`gba_port_wait`) et
 exécute les boucles itérées Thumb/ARM en C sans fetch (`gba_port_sample`,
-soupape globale `gba_port_backedge`) ; `test_gba_waits.py` valide les deux
-modes portés (images et son identiques au fidèle, état/pas différents).
-Limites restantes : capture GPU mono-machine (`--jobs 1`), attentes en RAM
-restant sur le chemin traduit ordinaire, synchronisation HBlank/VBlank par le
-prochain événement matériel (pas d’ordonnanceur de ligne dédié).
+soupape globale `gba_port_backedge`). L’étape 4 (`197205c1`) propage les
+constantes inter-instructions (littéraux PC compris) et appelle directement
+EWRAM/IWRAM, les registres IO (DMA compris) et palette/VRAM/OAM par
+`gba_fixed_access` avec gardes et repli sur le bus fidèle ; `gba_fixed` et
+`test_gba_waits.py` valident largeurs, alignement, miroirs, effets de lecture,
+DMA HBlank/VBlank et les sorties portées (images et son identiques au fidèle,
+état/pas différents). Limites restantes : capture GPU mono-machine (`--jobs 1`),
+attentes en RAM restant sur le chemin traduit ordinaire, synchronisation
+HBlank/VBlank par le prochain événement matériel (pas d’ordonnanceur de ligne
+dédié), accès directs limités aux transferts simples alignés en mode port.
 
 Décision V35 : garder SDL/`soft` par défaut et Vulkan explicite ; filtre V23
 expérimental, cache de tuiles rejeté, listes actives/SIMD sous macro.
-Prochaine action : étape 4 du portage ARM dans le
-[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (adresses
-constantes, périphériques et DMA directs).
+Prochaine action : étape 5 du portage ARM dans le
+[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent) (fonctions C,
+registres locaux, appels directs et aiguilleur résiduel).
 
 Sur l’export M1, M0_ARM_PORT_CLOCK ne sélectionne pas le regroupement.
 M0_ARM_EVENT_WAIT modifie le décompte des pas. Voir A4 pour les témoins.
