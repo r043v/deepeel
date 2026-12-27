@@ -1013,3 +1013,25 @@ ctest --test-dir build -R '^saturn_(irq|delay|slave|hblank|scout|iso_explore|raw
 Les retards de 1 à 3 instructions sont testés directement sur les instantanés.
 Deux IRQ simultanées restent sélectionnables indépendamment.
 Voir les [limites de la fixture](COUVERTURE.fr.md). Suite C1, sondes TVSTAT.
+
+## 27 décembre 2026 · C1, sonde TVSTAT
+
+Départ deepeel `58cd8367`, m0boy `52141f4d`. Avant correction, six variantes
+en file mais aucun octet exécuté à l’offset 0x40. Le bus ignore l’écriture
+de `saturn_poke` sur TVSTAT. L’adaptateur modifie désormais le seul
+instantané de la variante, sans toucher à m0boy.
+
+Fixture sans sessions, 500 pas au total, 24 par chemin et un armement
+par site. Avec sonde, six cibles exécutées dont cinq supplémentaires.
+Sans sonde, seule la cible ODD est exécutée. Voir [le détail](COUVERTURE.fr.md).
+Après épuisement du quota de /tmp, reprise de l’édition de liens dans le build.
+
+```sh
+cmake -S . -B build
+mkdir -p build/c1-tmp
+export TMPDIR="$PWD/build/c1-tmp"
+cmake --build build --target test_saturn_tvstat deepeel test_saturn_irq test_saturn_delay test_saturn_hblank test_saturn_slave test_saturn_scout -j4
+ctest --test-dir build -R '^saturn_(tvstat|irq|delay|slave|hblank|scout|iso_explore|raw_explore|v1_coverage)$' --output-on-failure
+```
+
+9/9 tests réussis. Suite C1, sauts indirects.

@@ -12,6 +12,14 @@ def build_saturn(out):
             target.write(data)
 
     base = 0x06004000
+    # MOV.W @R1,R0; mask TVSTAT, then jump to base + 0x40 + 4 * (R0 & 15).
+    probe = bytearray(0x80)
+    struct.pack_into(">8HII", probe, 0, 0xd103, 0x6011, 0xc90f, 0x4008,
+                     0xd102, 0x301c, 0x402b, 0x0009, 0x25f80004, base + 0x40)
+    for offset in range(0x40, 0x80, 4):
+        struct.pack_into(">HH", probe, offset, 0xaffe, 0x0009)  # BRA self; NOP
+    write("fix_saturn_tvstat.bin", probe)
+
     code = bytearray(0x180)
 
     def words(offset, *instructions):

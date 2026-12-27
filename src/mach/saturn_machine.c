@@ -1148,9 +1148,10 @@ static int event_probe(void *user, DpMachine *m, uint32_t pc, const uint8_t *byt
     if (hit && k == 0 && getenv("DP_SATURN_TRACE")) fprintf(stderr, "P tvstat read at %08x\n", pc);
     if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, pre);
     if (hit) {
-        saturn_poke(&s->runtime, SATURN_VDP2_REGS + 5, status[k]);
+        // TVSTAT is read-only on the bus. Change only the fork's low nibble.
         m->save(m, snapshot);
-        if (kept) m->rewind(m, DP_KEEP_CURRENT); else m->load(m, pre);
+        uint8_t *tvstat = snapshot + sizeof state_tag + offsetof(SaturnState, vdp2_regs) + 5;
+        *tvstat = (*tvstat & 0xf0) | status[k];
     }
     free(pre);
     return hit;

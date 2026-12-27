@@ -502,3 +502,26 @@ La variante temporelle garde une exécution naturelle au sens du noyau.
 Les IRQ sont injectées au point d’échantillonnage. La génération du signal
 vidéo et les interruptions entièrement consommées entre deux pas du maître
 ne sont pas testées. La clé de site du noyau reste le PC maître.
+
+## C1 · Sonde TVSTAT du SH-2 maître (27 décembre 2026)
+
+Dans `fix_saturn_tvstat.bin`, MOV.W lit TVSTAT à 0x25F80004. Le programme
+saute à 0x06004040 + 4 × (TVSTAT & 15). Sans sonde, seule la valeur 2
+(ODD) est observée au démarrage de cette fixture.
+
+`event_probe` modifie les quatre bits bas dans chaque instantané avant
+la lecture. Le registre reste en lecture seule sur le bus. Le test
+`saturn_tvstat` vérifie les quatre octets de chaque boucle BRA et NOP.
+
+| Valeur | Cible | Sources avec sonde |
+|---|---|---|
+| 0 | 0x06004040 | `DP_SRC_PROBE` |
+| 1 (PAL) | 0x06004044 | `DP_SRC_PROBE` |
+| 2 (ODD) | 0x06004048 | `DP_SRC_PROBE` et `DP_SRC_FORK_NATURAL` |
+| 4 (HBlank) | 0x06004050 | `DP_SRC_PROBE` |
+| 8 (VBlank) | 0x06004060 | `DP_SRC_PROBE` |
+| 12 (les deux) | 0x06004070 | `DP_SRC_PROBE` |
+
+Les six cibles sont naturelles au sens du noyau, sans branche forcée.
+Les dix autres restent inexécutées. La sonde simule une valeur lue.
+Elle ne change ni la région de la machine ni la cadence vidéo.

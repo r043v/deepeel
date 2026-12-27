@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · C1 en cours, BF/S et fourches VBlank des deux SH-2 qualifiées · Suite C1, sondes TVSTAT.**
+**27 décembre 2026 · C1 en cours, BF/S, fourches VBlank et sonde TVSTAT qualifiées. Suite C1, sauts indirects.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -178,3 +178,11 @@ réussis dans le [journal](JOURNAL.fr.md). Reste à couvrir les IRQ qui
 naissent et sont prises pendant le même rattrapage de l’esclave.
 Prochaine action C1, lire TVSTAT depuis une fixture SH-2 et vérifier
 les quatre valeurs de la sonde, les cibles et la source `DP_SRC_PROBE`.
+
+### 27 décembre 2026 · C1, sonde TVSTAT
+
+Le test `saturn_tvstat` qualifie les quatre combinaisons de HBlank et
+VBlank et les deux variantes PAL et ODD. Voir [la couverture](COUVERTURE.fr.md)
+et [le journal](JOURNAL.fr.md). Prochaine action C1, reprendre le BF/S de
+`fix_saturn.bin` et vérifier les deux destinations du JMP indirect aux
+offsets 0x100 et 0x120, leurs sources et la valeur chargée dans le slot.
