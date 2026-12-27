@@ -15,7 +15,7 @@ agent dédié. Un audit n'est pas une preuve : chaque écart est revérifié (co
 
 | Ordre | Cœur | Audit | Contre-vérification | Corrections |
 |---|---|---|---|---|
-| 0 | Saturn | [FIDELITE](../platform/saturn/FIDELITE.fr.md) | [CONFORMITE](../platform/saturn/CONFORMITE.fr.md), en cours | VDP1, VDP2 faits ; SH-2, SCU, SMPC, CD en cours |
+| 0 | Saturn | [FIDELITE](../platform/saturn/FIDELITE.fr.md) | [CONFORMITE](../platform/saturn/CONFORMITE.fr.md) ; lots [A](../platform/saturn/CONTRE-FIDELITE-A.fr.md) et [B](../platform/saturn/CONTRE-FIDELITE-B.fr.md) rendus | VDP1, VDP2 faits ; SH-2, SCU, SMPC, CD en cours ; SCSP, 68000, HLE à faire |
 | 1 | Mega Drive | en cours | — | — |
 | 2 | NES | à faire | — | — |
 | 3 | SNES | à faire | — | — |
