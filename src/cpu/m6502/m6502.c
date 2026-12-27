@@ -413,7 +413,7 @@ static void push(m6502_t *cpu, uint8_t v) { WR((uint16_t)(0x0100 | cpu->s), v); 
 static uint8_t pop(m6502_t *cpu) { cpu->s++; return RD((uint16_t)(0x0100 | cpu->s)); }
 
 static void set_zn(m6502_t *cpu, uint8_t v) {
-    set_flag(cpu, 0x02, !(v & 0x7F));
+    set_flag(cpu, 0x02, !v);
     set_flag(cpu, 0x80, v & 0x80);
 }
 
@@ -458,7 +458,7 @@ static void branch(m6502_t *cpu, int condition, uint8_t offset, unsigned *cycles
     if (!dp_m6502_condition(condition, cpu)) return;
     uint16_t base = cpu->pc;
     cpu->pc = (uint16_t)(cpu->pc + (int8_t)offset);
-    *cycles += (base & 0xFF00) != (cpu->pc & 0xFF00);
+    *cycles += 1u + ((base & 0xFF00) != (cpu->pc & 0xFF00));
 }
 
 static void compare(m6502_t *cpu, uint8_t reg, uint8_t v) {
@@ -508,21 +508,20 @@ static void bit(m6502_t *cpu, uint8_t a, uint8_t v) {
     set_flag(cpu, 0x02, !(a & v));
 }
 
-// hardware dispatch: push PC and P (B set), set I, vector through `vector`
-static void dispatch(m6502_t *cpu, uint16_t vector) {
+// hardware dispatch: push PC and P (B set by BRK only), set I, vector through `vector`
+static void dispatch(m6502_t *cpu, uint16_t vector, uint8_t brk) {
     push(cpu, (uint8_t)(cpu->pc >> 8));
     push(cpu, (uint8_t)cpu->pc);
-    push(cpu, (uint8_t)(cpu->p | 0x10));
+    push(cpu, (uint8_t)((cpu->p & ~0x10) | 0x20 | brk));
     set_flag(cpu, 0x04, 1);
     cpu->pc = (uint16_t)(RD(vector) | ((uint16_t)RD((uint16_t)(vector + 1)) << 8));
-    cpu->cyc += 7;
 }
 
 unsigned m6502_service(m6502_t *cpu) {
     if (cpu->nmi && !cpu->nmi_level) cpu->nmi_pending = 1;
     cpu->nmi_level = cpu->nmi;
-    if (cpu->nmi_pending) { cpu->nmi_pending = 0; dispatch(cpu, 0xFFFA); return 7; }
-    if (cpu->irq && !(cpu->p & 0x04)) { dispatch(cpu, 0xFFFE); return 7; }
+    if (cpu->nmi_pending) { cpu->nmi_pending = 0; dispatch(cpu, 0xFFFA, 0); cpu->cyc += 7; return 7; }
+    if (cpu->irq && !(cpu->p & 0x04)) { dispatch(cpu, 0xFFFE, 0); cpu->cyc += 7; return 7; }
     return 2;
 }
 
@@ -549,7 +548,7 @@ unsigned m6502_step(m6502_t *cpu) {
     switch (op) {
     case 0x00: // BRK: software dispatch through the IRQ vector
         fetch8(cpu); // padding byte
-        dispatch(cpu, 0xFFFE);
+        dispatch(cpu, 0xFFFE, 0x10);
         break;
     case 0x20: // JSR: push the last operand byte's address (pc - 1)
         push(cpu, (uint8_t)((cpu->pc - 1) >> 8));
@@ -572,7 +571,6 @@ unsigned m6502_step(m6502_t *cpu) {
     case 0x6C: cpu->pc = effective(cpu, DP_M6502_IND, lo, hi, &penalty); break;
     case 0x10: case 0x30: case 0x50: case 0x70:
     case 0x90: case 0xB0: case 0xD0: case 0xF0:
-        cycles += 1; // unconditional branch cost
         branch(cpu, branch_condition(op), lo, &cycles);
         break;
     case 0x0A: cpu->a = asl(cpu, cpu->a); break;

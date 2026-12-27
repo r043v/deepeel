@@ -694,3 +694,11 @@ flux ont la même largeur et des hauteurs différentes (NES 256x240 du cœur con
 de tomber sur la grille grossière 16x12 qui désalignait les 8 lignes de surbalayage. Avant ce correctif, tous les
 films NES divergeaient « dès la trame 1 » sur l'écran (65 à 93 % des pixels) ; après, les BizHawk 2.x concordent
 à 0,00-0,03 %. Observation de l'outil, pas une mesure de matériel. Test : `screencmp` (cas surbalayage).
+
+## Conformité du cœur (2026-12-27)
+
+Corrections issues de la contre-vérification de l'audit ([nes-conformite.fr.md](../../audits/nes-conformite.fr.md)).
+Dans le runtime m0boy : priorité des sprites, débordement, lecture de palette, BRK, opcodes non officiels,
+unités de l'APU, bits hauts de `$4016`. Dans `src/cpu/m6502` : Z, branche non prise, B sur NMI/IRQ, coût de BRK.
+Les couvertures et empreintes d'états NES d'avant cette date peuvent différer (le format de l'état APU change
+aussi) ; aucun film NES n'a été rejoué.
