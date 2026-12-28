@@ -1,0 +1,125 @@
+# SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
+
+**Prochaine action — H1** (voir « HLE intégral »), puis S1. Pour S1, générer une cartouche CGB qui lit VBK et SVBK à adresse constante puis via C. Comparer les résultats dans les trois modes sur PC. Le portage DMG existe déjà. La première incertitude concerne le chemin rapide des lectures couleur.
+
+Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
+
+## Périmètre et points d’entrée
+
+Suivre les deux modèles communs, [machine fidèle](../RECOMPILATION-MODELE-SATURN.fr.md) et [portage natif](../RECOMPILATION-PORTAGE.fr.md). Garder le fidèle disponible comme oracle et la fenêtre PC commune de m0boy. La priorité générale reste Saturn, puis GBA et GP32. Le [chantier Z80](RECOMPILATION-Z80.fr.md) partage certains encodages avec le SM83. Conserver la sémantique propre au SM83, notamment les drapeaux et les interruptions.
+
+| Couche | Sources à relire | Contrat observé |
+|---|---|---|
+| Découverte dans deepeel | `src/cpu/sm83/`, `src/mach/gb_machine.c`, `src/explore/core.c`, [couverture GB](gbc/COUVERTURE.fr.md) | Distinguer exécution, voies forcées, données et code copié. Indexer la ROM par `dp_rom_index`. Préserver le PC invité et la banque. |
+| Échange | [couverture v1](../m0boy-consommation.fr.md), `tests/cov_loop.py` | Fournir les fichiers par `--coverage`, recueillir les instructions interprétées et régénérer avec les deux couvertures. |
+| Génération dans m0boy | `recompiler/src/main.cpp`, `recompiler/src/codegen/meta_emitter.cpp` | La cible GB par défaut est `pc`. Le moteur meta émet les régions C, les entrées de dispatch, les variantes RAM et la configuration. |
+| Exécution dans m0boy | `targets/meta/runtime/{gbl.h,gbl_core.c,gbl_gen.h}` | Le bus, les périphériques et le repli interprété restent communs. Lire aussi `docs/platform/gb/RECOMPILATION.fr.md` dans m0boy. |
+
+### Modes à comparer
+
+- **Interpréteur** — lancer l’exécutable généré avec `--interp`. Il contrôle la traduction mais partage les périphériques avec elle. Pour qualifier la machine elle-même, ajouter une référence indépendante.
+- **Fidèle** — génération par défaut, registres dans `gbr`, cycles `CY`, synchronisation `SYNC`, repli sur code inconnu. Ajouter `--meta-precise` pour contrôler les frontières temporelles plus finement.
+- **Portage** — `--gb-port` (alias `--gameboy-port`, option commune `--port`), `GBL_PORT=1`. Cache local `G` vidé et rechargé aux frontières, appels C directs quand la cible est connue, contrôle du retour invité, accès constants spécialisés. Les attentes reconnues avancent jusqu’à `next_evt` ou terminent une temporisation. Examiner `gb_waits.txt` et le C émis. Une boucle de calcul sans attente reconnue mérite un test de progression des IRQ.
+- **Couleur** — utiliser `--target pc --cgb` avec l’octet `$143` à `$80` ou `$C0`, puis contrôler `GBL_CGB=1` dans `src/gbl_config.h`. Le générateur refuse une cartouche exclusivement couleur sans activation CGB. Conserver le cas hybride en mode DMG comme témoin.
+
+Le [bilan GB du 26 décembre](gbc/RECOMPILATION.fr.md) reste utile pour les mesures historiques. F1 est dépassé sur le choix par défaut. Pour G1, le pragma `Os` dépend encore de `GBL_GEN_OPTIMIZE_SIZE` dans l’émetteur. Vérifier la valeur prétraitée du projet PC avant de mesurer. Pour G2, le cache local existe en portage, les accès dynamiques passent encore par le bus. Ne pas extrapoler les gains du fidèle au portage.
+
+## Vérifications du 28 décembre
+
+Depuis la racine de deepeel, avec `M0BOY_DIR` configuré sur `../m0boy` dans le cache CMake local, les commandes suivantes ont réussi.
+
+```sh
+ctest --test-dir build -R '^(core_gb_entry|gb_.*|dpisa|dpmachine|cov_loop_gbc?)$' --output-on-failure
+for t in test_sm83_reader test_cpu_decoders test_register_ir test_meta_ppu_reference
+do
+    "../m0boy/build-nolto/bin/$t" || exit 1
+done
+python3 -B ../m0boy/tests/test_gb_port.py "$PWD/build/bin/m0recomp" "$(mktemp -d)"
+```
+
+| Résultat | Portée et limites |
+|---|---|
+| deepeel 12/12 en 40,52 s | Entrée, boot, ISA, machine, banques et DMA, tables, provenance et deux boucles de couverture. Les deux boucles utilisent `meta` précis sur quatre trames. `gbc_fixture` modifie seulement `$143` et la somme de contrôle. Aucun exercice spécifique du matériel couleur. |
+| m0boy 4/4 en exécution directe | Lecteur, encodages, IR de registres (20 000 séquences aléatoires et cas limites), PPU (300 images aléatoires contre référence par pixel). |
+| `test_gb_port.py` → `gb port ok` | Cartouche DMG synthétique, couverture écrite par le test. Sur dix trames, image 9, WAV, WRAM et `run_hash` identiques entre fidèle et portage. L’interpréteur est comparé par `run_hash`. Le test vérifie aussi le C et les attentes. |
+| Génération PC couleur réussie | Même programme `gb_port_fixture.fixture(wait='poll')`, `$143=$C0`, somme recalculée, même couverture synthétique. Avec `--target pc --cgb --gb-port`, les deux macros valent 1, sept entrées et deux attentes par scrutation. Projet généré uniquement, exécution couleur à vérifier. |
+
+Aucun film ni jeu commercial employé. Ces essais ne mesurent ni le matériel ni les performances du portage.
+
+## Plan de reprise
+
+### S1 — Lectures couleur et preuve de bout en bout
+
+Dans `Generator::const_read`, une lecture constante de `$FF4F` ou `$FF70` en portage peut atteindre `gbl_gen_port_rd_const`. Ce dernier renvoie `$FF` pour `$4C…$7F`, alors que `gbl_core.c` utilise `gbl_vbk` et `gbl_svbk` en CGB. C’est un risque identifié par lecture du code. Vérifier le chemin réellement émis et exécuté avant de conclure.
+
+1. Ajouter une fixture générée dans le build via `tests/build_fixtures.py` et `tests/fixtures/gb.py`. Écrire VBK=0 et SVBK=2, lire chaque registre par `LDH A,(a8)` puis `LDH A,(C)`, déposer les quatre réponses en WRAM fixe. Le bus de référence actuel prévoit `FE FE FA FA`. Changer ensuite les banques et répéter.
+2. Partir de la couverture produite par deepeel comme dans `tests/cov_loop.py`. Générer les projets PC couleur fidèle précis et portage avec la même couverture. Exécuter aussi `--interp`. Contrôler les macros, les instructions traduites et l’absence de repli sur les lectures testées.
+3. Exiger la même signature dans les trois modes et les deux formes d’adressage. En cas d’écart, suivre le protocole ci-dessous. Si le raccourci est en cause, déléguer les registres concernés au bus CGB et conserver le test DMG et le test couleur.
+
+### Étapes suivantes
+
+| Étape | Travail | Critère de sortie |
+|---|---|---|
+| S2 — Banques et code mutable | Deux banques MBC au même PC, appel puis changement de banque, saut indirect, deux versions de code en WRAM et routine HRAM. Vérifier aussi les données VRAM/WRAM sélectionnées par VBK/SVBK. | Signature distincte par banque et version, aucun ancien bloc exécuté après modification. Une version inconnue déclenche un repli enregistré puis disparaît des manques après réinjection. |
+| S3 — Temps et interruptions | Isoler EI différé, HALT, RETI, timer, attente LY/STAT, boucle de calcul longue, STOP et double vitesse. Ajouter DMA OAM puis HDMA, écran éteint et accès pendant transfert. | Comparer l’ordre des événements, les interruptions servies, les octets transférés et la ligne affectée. Toute attente progresse. Conserver un chemin fidèle pour les séquences dont la synchronisation native reste insuffisante. |
+| S4 — Campagne reproductible | Croiser DMG, hybride dans les deux modes et CGB seule. Inclure entrées, sauvegarde batterie, reprise d’état, vidéo et audio via la pile commune. | Publier par scénario durée, couverture, replis, première divergence ou intervalle identique. Vérifier la reprise contre une exécution continue du même mode. |
+| S5 — Coût PC | Refaire G1/G2 à compilateur et couverture fixes. Isoler code traduit, bus, conversion d’image et empreintes. Comparer avec et sans PGO, à travail invité égal. | Publier taille, instructions hôte et temps par trame sur plusieurs passages, avec résultats fonctionnels inchangés. Mesurer séparément toute incidence sur les firmwares. |
+
+## HLE intégral — exigence du propriétaire
+
+**Aucun fichier micrologiciel n'est nécessaire, nulle part** : ni dans deepeel (exploration, rejeu, `play`), ni dans
+les projets générés (fidèle, portage, `--interp`), ni dans les firmwares META, Pokitto et ESPboy. Tout ce que font
+les micrologiciels de la console est du code natif, sans état figé. Le détail des relevés reste dans
+[HLE.fr.md](gbc/HLE.fr.md).
+
+### État constaté (m0boy `b54d0a91`, lecture de code)
+
+- `targets/meta/runtime/gbl_boot_hle.c` exécute **DMG Rev 1, AGB, DMG et CGB sans animation**. `HLE.fr.md` les donne
+  identiques au vrai boot (14/12, non revérifié ici).
+- `DMG0`, `CGB0`, `CGB1` avec animation et les variantes SameBoy retombent sur « non exécuté » (`default`).
+  `MGB` aussi dans le `switch`, à confirmer face à l'identité annoncée avec DMG1.
+- **Le HLE n'est branché sur aucun programme.** Dans m0boy, personne n'appelle `gbl_boot_hle` ; `gbl_reset` pose
+  des registres post-boot constants. Dans deepeel, seul le pont de `desync gb-boot` l'appelle.
+- Aucune fonction Super Game Boy : ni commandes, ni palettes, ni bordure, ni multijoueur.
+
+### Étapes
+
+| Étape | Travail | Critère de sortie |
+|---|---|---|
+| H1 — brancher | `gbl_reset` et le démarrage de deepeel appellent `gbl_boot_hle` ; variante d'après l'en-tête, le film ou une option ; supprimer les registres figés, `dp_tas_find_cgb_bios` et l'échange de pages. Le vrai boot ROM reste une référence facultative de `desync gb-boot`. | Démarrage sans aucun fichier dans tous les modes ; films TAS de référence toujours synchrones ; coût flash et RAM mesuré sur les firmwares, versions incrémentées. |
+| H2 — CGB complet | Animation, palettes, touches pendant le boot, mode CGB puis DMG, échecs de logo et de somme. | `gb-boot` identique sur toutes les cartouches disponibles, état compris. |
+| H3 — autres variantes | DMG0, MGB, CGB0. Sans oracle local : écrire d'après la documentation publique et marquer « non vérifié » jusqu'à disposer d'une mesure. Variante inconnue : refus explicite. | Chaque variante de `GblBootVariant` rend un résultat ou une raison écrite. SameBoy : ce sont des programmes libres, pas un matériel ; les retirer ou les justifier. |
+| H4 — Super Game Boy | HLE du côté SNES : réception des paquets par `$FF00`, palettes et attributs (`PAL_*`, `ATTR_*`), `CHR_TRN`, `PCT_TRN` (bordure), `MASK_EN`, `MLT_REQ`, registres de passation SGB et SGB2. | Fixtures synthétiques par commande ; affichage identique dans le logiciel et Vulkan à l'échelle 1 ; manettes 2 à 4 par la pile commune. |
+| H5 — limites déclarées | `SOU_TRN`, `SOUND`, `DATA_SND`, `DATA_TRN`, `JUMP` demandent le son ou le code de la SNES. | Recenser les jeux qui les emploient ; implémenter avec le cœur SNES de m0boy ou justifier par écrit. |
+
+**Point à trancher par le propriétaire.** La règle posée pour la Saturn est « HLE : aucun octet du BIOS copié ». Le
+boot CGB choisit ses palettes dans des tables, et `meta_emitter.cpp` en contient déjà une transcription tirée de
+SameBoy (licence à créditer). `HLE.fr.md` note « recalcul, sinon table en dur ». Dire si ces tables sont admises.
+
+## Manques relevés à la relecture (28 décembre 2026)
+
+| Manque | Constat | À faire |
+|---|---|---|
+| Cartouches | MMM01, MBC6, MBC7, caméra, TAMA5, HuC1 et HuC3 sont listés avec un contrôleur `-1` (`system/gameboy/rom.cpp`). Le plan n'en parle pas, ni de MBC1M, MBC30, RTC, vibreur, liaison série et infrarouge. | Vérifier le refus explicite, puis un contrôleur par commit avec fixture ; justifier ceux qui restent dehors. |
+| Conformité matérielle | Le tableau `GB_CONFORMANCE.fr.md` date du 4 novembre, d'un cœur DMG sans boot : 430 passes, 291 échecs, 227 sans verdict sur 948. | Relancer après H1 (les tests `boot_*` deviennent jugeables) ; CTest à corpus externe, « skip » sans lui ; comparer à l'écran les suites sans protocole (dmg-acid2, mealybug, gambatte). |
+| Différentiel du code généré | Seul l'IR de registres est testé aléatoirement. | Programmes aléatoires (banques, appels, `RET` à pile manipulée, `HALT`, `EI`, code WRAM/HRAM, interruptions à échéances aléatoires), couverture complète puis amincie, empreintes égales à l'interpréteur. Banc partagé avec le [plan Z80](RECOMPILATION-Z80.fr.md). |
+| Coût | `tests/bench_reference.json` donne 12,91 instructions hôte par instruction invitée en GB et GBC, pour le fidèle sur cible `meta`. Portage et cible `pc` non mesurés. | Étendre `bench_platforms.py` : portage, `pc`, séparément CPU, PPU et APU. |
+| Conventions communes | Le plan ne les reprend pas. | Par cible : lecture v1 ; export des replis v1 ; empreintes égales à l'interpréteur ; un traducteur par processeur ; coût consigné ; aucune analyse statique dans `m0recomp`. Chaque case renvoie à un test ou à une justification. |
+
+Ordre conseillé : H1 (il change l'état de départ de toutes les mesures), S1, S2, S3, H2, le différentiel, S4, S5,
+H3, H4, H5.
+
+## Consignes à l'exécutant
+
+- Une étape à la fois, puis relecture. Arbre de travail isolé, sans publication ; signer avec l'identité réelle de
+  l'intervenant.
+- Aucun boot ROM, ROM, corpus externe ni sortie de jeu dans les dépôts. Aucun code d'un autre émulateur.
+- Compiler avec `-j1`, tests avec `SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`. Ne jamais modifier une référence
+  pour masquer un écart. Annoncer ce qui n'a pas été essayé.
+
+## Protocole permanent
+
+- Pour toute divergence, employer `deepeel desync` contre une référence. Vérifier d’abord la disponibilité des captures pour les exécutables générés et les domaines nécessaires. Si un diagnostic manuel reste nécessaire, étendre desync de façon générique, réessayer la capture et commiter cette extension. Aucun traitement propre à une ROM.
+- Comparer aux mêmes événements observables les entrées, l’image, le son, la mémoire utile et la sauvegarde. Documenter séparément PC, cycles, pile inactive et empreinte d’état brute. Une différence de ces derniers en portage demande une qualification. Ne jamais masquer un décalage visible en déplaçant arbitrairement la trame de départ.
+- Garder les ROMs réelles hors dépôt, les sorties locales dans `output/`. Pour tout TAS, résoudre les métadonnées via `deepeel tasdb emu ROM TRAMES` ou `tools/tasmeta.py` et arrêter si la résolution échoue.
+- À chaque reprise, relever les deux révisions, les modifications locales, la provenance des binaires, les options, la fixture et les résultats. Consigner les mesures dans le [journal GB/GBC](gbc/JOURNAL.fr.md), puis actualiser ici l’état, les risques et la prochaine action vérifiable.
