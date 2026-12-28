@@ -1,5 +1,7 @@
 # Documentation deepeel
 
+[Plan permanent de la campagne, des workers et du rendu Vulkan](plans/DEEPEEL.fr.md)
+
 ## Rangement
 
 - `docs/` : ce qui vaut pour toutes les plateformes.
