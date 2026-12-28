@@ -1595,3 +1595,12 @@ fidèle non comparé. R9 est **non commencé** : disque WipEout présent
 hors dépôt mais aucun profil/build/contrôle du second titre. Aucun
 changement de code pour R8/R9 ; seuls les 10 tests synthétiques R2–R7
 restent verts.
+
+## 28 décembre 2026 · relecture de R4 à R7 avant publication
+
+12 tests ciblés m0boy réussis après rebase. R5 (appels directs) change le C généré de tout port : NiGHTS a été
+généré par l'ancien et le nouveau générateur (même profil, mêmes entrées nulles, 6000 trames). Image finale
+identique, 14 532 interruptions des deux côtés, 4 octets de RAM différents (11 à la trame 600), 7 cycles d'écart :
+un décalage de temps du port, non une divergence qui grandit. Sans jeu à la manette ni comparaison au mode fidèle.
+Limites relevées : `SATURN_SLAVE_THREAD` (désactivé) n'apporte aucun parallélisme ; sous `SATURN_NATIVE_SYNC`, une
+fin de DMA en attente n'est pas dans l'état sauvegardé.
