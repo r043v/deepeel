@@ -5,6 +5,7 @@
 #include "../src/mach/saturn_layout.h"
 #include "saturn_devices.h"
 #include "saturn_scudsp.h"
+#include "saturn_hle.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -277,6 +278,53 @@ static void nmi_request(Saturn *s)
     check(DP_SAT_CPU_M(&s->state).pc & ~0xfu, 0x06005100u, "NMIREQ reaches the NMI vector");
 }
 
+// ST-169 2.3 command NO. 8 ($0D): SYSRES resets the entire system after 100 ms or more, restarts the SH-2 at the
+// power-on vector (here the BIOS reset vector) and retains only the battery-backed RAM.
+static void sysres_run(Saturn *s)
+{
+    const uint32_t frame = saturn_frame_cycles(s);
+    const uint32_t lines = saturn_frame_lines(s);
+    for (uint32_t line = 0; line < 6u * lines; line++) {
+        saturn_devices_tick(s, saturn_line_cycles(s));
+        if (line + 1u < 6u * lines) check(DP_SAT_CPU_M(&s->state).pc, 0x06004000u, "SYSRES waits 100 ms before resetting");
+    }
+    (void)frame;
+}
+
+static void sysres(Saturn *s)
+{
+    static uint8_t bios[0x800];
+    memset(bios, 0, sizeof bios);
+    bios[0] = 0x00; bios[1] = 0x00; bios[2] = 0x12; bios[3] = 0x34;
+    bios[4] = 0x06; bios[5] = 0x00; bios[6] = 0x10; bios[7] = 0x00;
+    s->bios = bios; s->bios_size = sizeof bios;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    DP_SAT_CPU_M(&s->state).pc = 0x06004000u;
+    DP_SAT_CPU_M(&s->state).r[15] = 0x06008000u;
+    saturn_poke(s, 0x06050000u, 0x5a);
+    s->state.backup[0x801] = 0x5a;
+    s->state.vdp2_regs[1] = 0x34;
+    saturn_mmio_write(s, SATURN_SMPC + 0x1f, 1, 0, 0x0d);
+    check(s->state.smpc_done - s->state.cycles, 2695224u, "SYSRES schedules 100 ms (400000 SMPC clocks)");
+    sysres_run(s);
+    check(DP_SAT_CPU_M(&s->state).pc, 0x1234u, "SYSRES restarts at the power-on vector");
+    check(DP_SAT_CPU_M(&s->state).r[15], 0x06001000u, "SYSRES reloads the reset stack pointer");
+    check(saturn_peek(s, 0x06050000u), 0u, "SYSRES clears work RAM");
+    check(s->state.backup[0x801], 0x5au, "SYSRES keeps the battery-backed RAM");
+    check(s->state.vdp2_regs[1], 0u, "SYSRES resets the video registers");
+    s->bios = NULL; s->bios_size = 0;
+    // HLE path: the console boots again with its services seeded and no work RAM of the old program.
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_hle_seed(s, NULL);
+    saturn_poke(s, 0x06050000u, 0x5a);
+    s->state.backup[0x801] = 0xa5;
+    saturn_mmio_write(s, SATURN_SMPC + 0x1f, 1, 0, 0x0d);
+    sysres_run(s);
+    check(saturn_hle_active(s), 1u, "SYSRES reseeds the HLE BIOS");
+    check(saturn_peek(s, 0x06050000u), 0u, "SYSRES HLE clears the old work RAM");
+    check(s->state.backup[0x801], 0xa5u, "SYSRES HLE keeps the battery-backed RAM");
+}
+
 // ST-TECH-46 1 and 6: a data cartridge ROM sits on A-bus CS0 ($02000000, cache-through $22000000), its system ID
 // starts at +0, and its checksum covers +100 to the end.  Reads past the supplied image are open bus ($FF); the ROM
 // ignores writes.  saturn_reset keeps the host-supplied cartridge attached.
@@ -469,7 +517,7 @@ int main(int argc, char **argv)
         { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field }, { "slave-blank", slave_blank },
         { "exceptions", exceptions }, { "ftcsr-write", ftcsr_write }, { "ocr-read", ocr_read }, { "divu-interrupt", divu_interrupt },
         { "dsp-dma-vdp2", dsp_dma_vdp2 }, { "dma-long-table", dma_long_table }, { "wtcsr-reserved", wtcsr_reserved }, { "nmi-request", nmi_request },
-        { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources },
+        { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources }, { "sysres", sysres },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;

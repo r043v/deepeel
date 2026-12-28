@@ -140,7 +140,7 @@ niveau sont approchés par une demande par période de blanking.
 | SCU-04b | Timer 1 : ni T1S ni décompte à 7 MHz | ST-210 n° 31. Touche les temps |
 | SCU-05a | ASR0, ASR1, AREF jamais appliqués | touche les temps, aucune mesure |
 | CD-06b | Seek immédiat, sans état SEEK | touche les temps ; modèle calé sur Saturnus |
-| SMPC-03a | `SYSRES` absent | reset général à concevoir (HLE et BIOS) |
+| SMPC-03a | `SYSRES` absent | corrigé (`test_saturn_fidelity` `sysres`) : reset général après 100 ms, HLE et BIOS, RAM de sauvegarde conservée (ST-169 §2.3) |
 | SMPC-06a, 06b | Souris, clavier, autres manettes, multitap | fonctions à ajouter, format des films compris |
 | MEM-01a | Cartouche ROM de données | fonction à ajouter (image de cartouche) |
 
@@ -289,7 +289,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SMPC-01a | MSHON $00 sans effet propre : pas un défaut | réfuté | ici | `saturn_devices.c:1186` ; ST-169 §2.3 |
 | SMPC-01b | Durées d'exécution des commandes : 300 cycles maître par défaut, 92 … | confirmé | ici | écarté : temps ; délais calés sur une référence, le manuel donne des durées nominales — `saturn_devices.c:1217` ; ST-169 tableau 2.1 |
 | SMPC-02a | CDON $08 / CDOFF $09 absents : le bloc CD n'est jamais éteint/rallumé | confirmé | ici | écarté : un jeu lit son disque tout au long ; l’alimentation du lecteur n’est pas modélisée — `saturn_devices.c:1186` ; ST-169 §2.3 (CDON, CDOFF) |
-| SMPC-03a | SYSRES $0D absent : pas de reset général | confirmé | ici | à faire : §3 |
+| SMPC-03a | SYSRES $0D absent : pas de reset général | confirmé | ici | corrigé : reset complet après 100 ms, vecteur de mise sous tension, RAM de sauvegarde conservée (`test_saturn_fidelity` `sysres`) ; ST-169 §2.3 commande 8 |
 | SMPC-03b | NMIREQ $18 absent : NMI au maître jamais délivré | confirmé | ici | corrigé (`nmi-request`) — `saturn_devices.c:706` ; ST-169 §2.3 (NMIREQ) |
 | SMPC-03c | L'audit affirme que le HLE expose le bouton reset via … | réfuté | ici | `saturn_hle_sys.c:540` ; ST-169 §2.3 |
 | SMPC-03d | Reset matériel global absent (bouton reset / reset WDT / séquence … | confirmé | ici | écarté : aucun hôte n’a de bouton reset ; reset par chien de garde : SH2-08a — `saturn_devices.c:704` ; ST-169 §2.3 (RESENAB) |
