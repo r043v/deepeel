@@ -97,6 +97,7 @@ static uint32_t pk_raw_read(M0Wrap *w, uint32_t addr, unsigned width) {
     const M0Machine *m = &w->u.pk.m;
     const uint8_t *p = addr < m->flash_size && m->flash_size - addr >= width
                        ? m->flash + addr : lpc11u68_ram(&w->u.pk, addr, width);
+    if (!p) p = lpc11u68_rom(addr, width);   // the IAP entry
     uint32_t v = 0;
     for (unsigned i = 0; p && i < width; ++i) v |= (uint32_t)p[i] << (8 * i);
     return v;
@@ -222,8 +223,10 @@ static void m0_save(DpMachine *m, uint8_t *buf) {
         tmp.step_hook = NULL;
         tmp.hook_ctx = NULL;
         tmp.mmio = NULL;
-        tmp.sd_read = NULL;
-        tmp.sd_write = NULL;
+        tmp.sd.read = NULL;
+        tmp.sd.write = NULL;
+        tmp.sd.context = NULL;
+        tmp.flash_rw = NULL;
         memcpy(buf, &tmp, sizeof tmp);
     }
 }
@@ -233,6 +236,7 @@ static void m0_load(DpMachine *m, const uint8_t *buf) {
     if (w->pokitto) {
         memcpy(&w->u.pk, buf, sizeof w->u.pk);
         lpc11u68_attach(&w->u.pk, w->firmware, w->fw_size);
+        w->u.pk.lcd = w->pixels;    // lpc11u68_screen would clear the picture
         pk_bind(w);
     } else {
         Samd21 keep = w->u.meta;
@@ -255,8 +259,10 @@ static void m0_load(DpMachine *m, const uint8_t *buf) {
         s->step_hook = keep.step_hook;
         s->hook_ctx = keep.hook_ctx;
         s->mmio = keep.mmio;
-        s->sd_read = keep.sd_read;
-        s->sd_write = keep.sd_write;
+        s->sd.read = keep.sd.read;
+        s->sd.write = keep.sd.write;
+        s->sd.context = keep.sd.context;
+        s->flash_rw = keep.flash_rw;
     }
 }
 
@@ -342,7 +348,7 @@ static int m0_cut_pc(DpMachine *m, uint32_t pc) {
     M0Wrap *w = wrap_of(m);
     const uint32_t base = w->pokitto ? 0u : 0x4000u;
     if (pc >= base && (uint64_t)pc - base < w->fw_size) return 0;
-    if (w->pokitto) return lpc11u68_ram(&w->u.pk, pc, 1) == NULL;
+    if (w->pokitto) return lpc11u68_ram(&w->u.pk, pc, 1) == NULL && !lpc11u68_rom(pc, 2);
     const M0Machine *mm = &w->u.meta.m;
     return !(pc >= mm->ram_base && (uint64_t)pc - mm->ram_base < mm->ram_size);
 }
@@ -380,13 +386,14 @@ static unsigned m0_domains(DpMachine *m, DpDomain *out, unsigned max) {
 
 static int m0_render(DpMachine *m, uint32_t *argb, unsigned cap, int *rw, int *rh) {
     M0Wrap *w = wrap_of(m);
-    if (w->pokitto || !w->pixels || cap < SAMD21_W * SAMD21_H) return 0;
-    for (unsigned i = 0; i < SAMD21_W * SAMD21_H; ++i) {
+    const unsigned width = w->pokitto ? LPC11U68_LCD_W : SAMD21_W, height = w->pokitto ? LPC11U68_LCD_H : SAMD21_H;
+    if (!w->pixels || cap < width * height) return 0;
+    for (unsigned i = 0; i < width * height; ++i) {
         const uint16_t c = w->pixels[i];
         const uint32_t r = ((c >> 11) & 31u) << 3, g = ((c >> 5) & 63u) << 2, b = (c & 31u) << 3;
         argb[i] = 0xff000000u | r << 16 | g << 8 | b;
     }
-    *rw = SAMD21_W; *rh = SAMD21_H;
+    *rw = (int)width; *rh = (int)height;
     return 1;
 }
 
@@ -420,9 +427,11 @@ DpMachine *dp_machine_m0plus(int pokitto, const uint8_t *firmware, size_t size) 
 
     m->impl = w;
     if (pokitto) {
-        if (lpc11u68_init(&w->u.pk, w->firmware, size)) {
-            free(w->firmware); free(w->image); free(w); free(m); return NULL;
+        w->pixels = calloc((size_t)LPC11U68_LCD_W * LPC11U68_LCD_H, sizeof *w->pixels);
+        if (!w->pixels || lpc11u68_init(&w->u.pk, w->firmware, size)) {
+            free(w->pixels); free(w->firmware); free(w->image); free(w); free(m); return NULL;
         }
+        lpc11u68_screen(&w->u.pk, w->pixels);
         pk_bind(w);
         m->code_base = 0;
         m->plat = dp_platform_pokitto();

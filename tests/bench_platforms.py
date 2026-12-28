@@ -1560,7 +1560,7 @@ def bench_m0plus(args, board):
             src = project / "src"
             main = project / "m0_meta_bench.c"
             main.write_text(M0_META_BENCH)
-            files = ["m0_native.c", "m0_rom.c", "m0_cpu.c", "m0_machine.c", "samd21.c"] + \
+            files = ["m0_native.c", "m0_rom.c", "m0_cpu.c", "m0_machine.c", "samd21.c", "m0_sdcard.c"] + \
                     [p.name for p in sorted(src.glob("m0_native_page_*.c"))]
             exe = work / f"m0_meta_bench{K}"
             flags = ["-O2", "-DNDEBUG", "-std=gnu11", "-w", "-DM0_FLASH_BASE=0x4000u",

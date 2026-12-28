@@ -8,10 +8,10 @@ source à recopier, repli, lanceur ou dépendance de test. Le seul interpréteur
 ARMv6-M en entrée de `m0recomp --system meta|pokitto --target pc`. La cible de sortie
 `--target meta` d'autres consoles est un sujet distinct.
 
-**État au 28 décembre — étape 1 faite pour la machine, retrait de gm0 non fait.** La carte Pokitto est
-commune (`targets/m0plus/runtime/lpc11u68.c`) à deepeel et au programme recompilé, qui se génère et se
-compile sans les sources gm0. La visionneuse gm0 et les usages externes restent, faute de remplaçant
-(voir l'inventaire et les décisions à prendre). [Journal de l'étape](m0plus/JOURNAL.fr.md).
+**État au 28 décembre, après la décision du propriétaire.** Les cartes communes META (`samd21.c`) et
+Pokitto (`lpc11u68.c`) ont écran, son, carte SD, mémoire non volatile et DMA, sur la fenêtre PC commune, sans
+les sources gm0 ([détail](#cartes-meta-et-pokitto-complétées-28-décembre-2026)). La visionneuse gm0 et les
+usages externes restent : voir ce qui manque encore.
 
 **Prochaine action — à relire avant de la lancer : étape 2.** Brancher les captures des deux hôtes sur
 `deepeel desync`, avec les banques SRAM1 et USB, les drapeaux, SysTick/NVIC et l'état des périphériques
@@ -158,6 +158,94 @@ seule copie intégrée). Toute reprise ultérieure du dépôt externe, par exemp
 (commits `5fd8a25`, `a540e50`, `4ad804d`, `152ebe5`, `dd475c0`), y est ajoutée avec le fichier et le commit.
 Les avis MIT de `gamebuino-emulator` et de `PokittoEmu` suivent le code qu'ils couvrent ; la licence du dépôt
 gm0 ne change pas.
+
+## Cartes META et Pokitto complétées (28 décembre 2026)
+
+m0boy `e2eb94d1` et `dfe0073b`. Écrit d'après la fiche SAM D21 (DS40001882), UM10732, la norme SD (mode SPI) et les pilotes
+`targets/consoles/{meta,pokitto}` de m0boy. Aucun code repris du dépôt gm0 externe.
+
+| Périphérique | META (`samd21.c`) | Pokitto (`lpc11u68.c`) | Test |
+|---|---|---|---|
+| Écran | ST7735 sur SERCOM4 (déjà là) | ST7775 sur le port 2, 220x176 | `samd21_board`, `lpc11u68_devices` |
+| Son | DAC | échelle R2R sur GPIO ; journal et rééchantillonnage communs (`m0_dac.h`) | les mêmes |
+| Carte SD | SERCOM4, scrutée et par DMA | SSP0, sélection P0_7 | `m0_sdcard` et les mêmes |
+| Mémoire non volatile | NVMCTRL (rangées et pages) | appels IAP : flash et EEPROM de 4 Kio | les mêmes |
+| DMA | DMAC (complété) | contrôleur à 16 canaux, déclenchement logiciel ou CT32B MAT0 | les mêmes |
+
+- **RAM des puces.** 32 Kio sur META (40 auparavant, repris de gm0), 32 + 2 + 2 sur Pokitto. Le commentaire
+  de `gm0.c` affirme que des jeux à bibliothèque récente reçoivent leurs secteurs SD (SdFat) vers
+  `0x20008860`. **Non reproduit** : sept micrologiciels réels locaux (Cats and Coins, Celeste, Lapinou, deux
+  SML, Tetris, Solar Striker) n'ont fait aucun accès au-delà de 32 Kio en 600 à 900 trames avec une carte ;
+  Cats and Coins monte la carte, lit 9 blocs et en écrit 15. La cause du symptôme de gm0 reste inconnue.
+- **Flash réécrite.** Le code traduit ne relit pas la flash : une page que le micrologiciel a effacée ou
+  programmée est marquée et rendue à l'interpréteur.
+- **Deux blocages trouvés sur des micrologiciels réels**, que les fixtures ne voyaient pas : attente du verrou
+  de la PLL USB, puis de la fin d'étalonnage et d'une conversion de l'ADC. Pandemic et `file_gb` affichent
+  désormais (jeu, puis écran de volume de PokittoLib).
+- **Simplifications.** Transferts DMA et opérations IAP sans durée ; aucune entrée analogique (toute
+  conversion rend la mi-échelle) ; l'écran n'est pas relu ; ni I2C (volume), ni USB, ni USART, ni chien de
+  garde. Les pixels et le son sont des observations du modèle, pas des mesures de console.
+- **Projet Pokitto.** `m0_native_pc` (sans fenêtre : `--frames`, `--ppm`, `--wav`) et `m0_firmware_pc`
+  (fenêtre commune). La visionneuse gm0 est conservée sous le nom `m0_gm0_viewer`.
+
+- **Contrôles.** Dix CTest m0boy M0+ et les six de deepeel passent ; un test par périphérique. Coût AOT :
+  META 12,44 (inchangé), Pokitto 19,42 (+1 % face aux sources précédentes).
+
+**Ce que la visionneuse gm0 fait encore seule** : carte créée à partir d'un dossier, services du chargeur
+Pokitto (`.pop`), volume par I2C. Sur la fenêtre commune, les instantanés (F5) et l'enregistrement des boutons
+existent ; le rejeu en couverture et les profils de cycles par fonction restent à porter. `gm0/`,
+`m0_aka.cpp` et `gm0_embedded.h` ne sont pas supprimés (non tranché).
+
+## Machines suivantes : ESPboy, puis AKA en plateforme source (découpage, non commencé)
+
+L'AKA est déjà une plateforme **cible** (ESP32-S3, `targets/consoles/aka`, `m0_aka_native.cpp`). Elle
+devient aussi une **source** : l'image d'un micrologiciel ESP32-S3 en entrée.
+
+### Ce qui est mutualisé
+
+| Module | Contenu | Origine |
+|---|---|---|
+| `targets/xtensa/runtime/xt_cpu.{h,c}` | un seul cœur, configuré à la compilation : LX106 (call0, sans fenêtres ni FPU), LX7 (fenêtres de registres, FPU, boucles) ; bus par rappels, comme `M0Machine` | `gm0/esp8266_xt.h`, déjà partagé avec `aka.c` (`XT_WINDOWED`, `XT_EXTERNAL_MEMORY`) |
+| Désassemblage et flot Xtensa dans deepeel | une ISA (`src/mach/xtensa_isa.c`), deux machines, les registres nommés par plateforme | à écrire |
+| Fenêtre, manettes, états, enregistrement et rejeu | `pc_frontend.c` | existant |
+| Parties jouées et rejouées | une ligne « trame masque » commune (`--input`), relue par tous les hôtes et par la couverture | format de `m0_firmware_pc` à étendre |
+| Profils de cycles par fonction, compteurs en RAM | `.cyc` produit par le cœur, lu par `tools/profile/m0profile.py` | à porter de `EMU_PROF` et `--dump-ram` |
+| Carte SD, sauvegardes, son | `m0_sdcard.c`, `m0_host_files.h`, `m0_dac.h`, sortis de `m0plus` vers `targets/common` au second usage | existant |
+
+Le temps : les coûts en cycles de `esp8266_xt.h` sont des estimations (ceux d'un émulateur de référence
+mesurés sur console pour l'ESP8266 ; rien de mesuré pour le cache d'instructions ni pour le LX7). Ils restent
+étiquetés ainsi.
+
+### ESPboy (Xtensa LX106)
+
+1. **E1 — cœur.** Sortir le cœur de `gm0` dans `targets/xtensa/runtime`, reprendre `tests/esp` (programmes C
+   compilés pour lx106, comparés à l'hôte ; sautés sans le toolchain) et ajouter des fixtures assemblées à
+   la main qui passent sans toolchain. Liste dans la notice de licence chaque fichier et commit repris.
+2. **E2 — machine et HLE.** ST7735, MCP23017, MCP4725, FRC1, GPIO, SPI1 ; ROM et SDK **au niveau des
+   fonctions**, par noms et adresses seulement (`esp8266_rom_syms.h`, généré depuis le script d'édition de
+   liens) : aucun octet de ROM Espressif. Un test par périphérique d'après la documentation.
+3. **E3 — deepeel et couverture** : ISA, plateforme, desync (domaines complets dès le départ).
+4. **E4 — AOT par pages**, égale à l'interpréteur aux échéances, puis **E5 — port par fonctions**.
+5. **E6 — outils** : sessions, instantanés, cycles ; alors seulement `gm0` peut quitter le parcours ESPboy.
+
+### AKA source (ESP32-S3, Xtensa LX7)
+
+1. **A1 — cœur LX7** sur le module commun, avec `tests/aka` (débordements de fenêtres, FPU). La copie
+   intégrée d'`aka.c` a environ 450 lignes de moins que le dépôt externe, qui fait foi : la reprise se fait
+   depuis celui-ci, fichiers et commits ajoutés à la notice de licence.
+2. **A2 — chargement et services** : image ESP32-S3, PSRAM, services IDF et Arduino par noms, carte SD,
+   écran 320x240, I2S. Les lectures à zéro et écritures ignorées du mode dégradé d'`aka.c` sont comptées et
+   signalées, jamais silencieuses.
+3. **A3 — double cœur.** `aka.c` n'exécute qu'un cœur et ne modélise pas les tâches FreeRTOS (seulement
+   `xTaskGetTickCount`). Le modèle : deux états CPU sur un bus, entrelacés à échéances déterministes, avec
+   les verrous (`S32C1I`), les interruptions inter-cœurs et les tâches, files et sémaphores par noms. C'est
+   l'étape la plus incertaine ; la borner par les micrologiciels que l'on veut réellement porter.
+4. **A4 à A6** — deepeel et desync, AOT, port par fonctions, comme E3 à E5. La cible AKA existante sert au
+   retour sur console d'un programme porté depuis une autre source ; reporter un micrologiciel AKA sur AKA
+   n'a d'intérêt que comme témoin.
+
+Ordre conseillé : E1, A1 (le cœur commun se prouve sur les deux variantes), E2 à E4, A2, A3, puis E5, E6 et
+A4 à A6.
 
 ## Manques relevés à la relecture (28 décembre 2026)
 

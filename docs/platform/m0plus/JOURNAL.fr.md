@@ -73,3 +73,40 @@ avec le pilote SDL `dummy`, projet AKA META non reconstruit, suites complètes n
 L'[inventaire](../RECOMPILATION-M0PLUS.fr.md#inventaire-des-usages-de-gm0-28-décembre-2026) donne les usages et
 les trois décisions demandées. La sortie de l'étape 1 « supprimer la copie des sources et l'émission parallèle »
 n'est pas atteinte : la visionneuse est le seul moyen de voir et d'entendre un firmware Pokitto.
+
+## 28 décembre 2026 — écran, son, carte SD, mémoire non volatile et DMA sur les cartes communes
+
+Révisions : m0boy `a96b2649` (accord MIT), `e2eb94d1` (cartes) et `dfe0073b` (hôte) sur `ag-m0p-1228`. Comparaison de la copie
+intégrée et du dépôt externe, provenance et licences : voir le [plan](../RECOMPILATION-M0PLUS.fr.md). Le
+propriétaire a accepté que le code repris de gm0 soit publié sous MIT dans m0boy.
+
+Construction `-DM0BOY_LTO=OFF`, `-j1`, SDL `dummy`.
+
+- CTest m0boy `m0plus_cpu_core`, `lpc11u68_board`, `samd21_clocks`, `m0_sdcard`, `samd21_board`,
+  `lpc11u68_devices`, `m0plus_native_end_to_end`, `m0plus_random`, `profile_gm0_sessions`, `gm0_scs` :
+  **10/10**. Le test de bout en bout compare désormais les empreintes d'image et de son de la fenêtre
+  Pokitto à celles du programme sans fenêtre.
+- Micrologiciels META réels, locaux, hors dépôt (`m0_headless --sd`, 600 à 900 trames) : sept affichent leur
+  écran avec 32 Kio de RAM, aucun accès au-delà. Cats and Coins : 9 secteurs lus, 15 écrits.
+- Micrologiciels Pokitto réels (`m0_native_pc`, sans couverture, donc interprétés, 900 trames) : Pandemic en
+  jeu avec du son (77 valeurs d'échantillon distinctes) ; `file_gb` à l'écran de volume, son muet à ce stade.
+  Ils restaient noirs tant que la PLL USB et l'ADC n'étaient pas modélisés (`USBPLLSTAT`, `CALMODE`,
+  `SEQA_GDAT`).
+
+Non fait : aucune comparaison avec une console ni avec une référence indépendante (les captures n'ont pas été
+passées à `deepeel desync`, étape 2) ; pas de fenêtre réelle ; volume I2C, USB, USART, chien de garde absents ;
+projet AKA META non reconstruit.
+
+deepeel lie les mêmes modules (`m0_sdcard.c` ajouté), affiche désormais l'écran du Pokitto, et sert au
+programme invité l'entrée IAP de la carte (il n'y écrit ni flash ni carte). `ctest -R 'm0plus|_(meta|pokitto)$'` :
+**6/6**, après correction de la liste de sources du banc META.
+
+| Instructions hôte par instruction invitée | Référence | Sources précédentes, même banc | Maintenant |
+|---|---:|---:|---:|
+| META, AOT | 12,44 | | 12,44 |
+| Pokitto, AOT | 19,02 | 19,24 | 19,42 |
+| Pokitto, interprété | | 261,9 | 252,3 |
+
+Le banc Pokitto a d'abord donné 23,04 : l'hôte hachait l'image de 77 Ko à chaque trame (13 trames pour ce
+programme à 12 MHz). Il ne hache plus que les images changées. Reste +0,2 instruction (1 %) en AOT face aux
+sources précédentes compilées sur le même projet.
