@@ -2351,3 +2351,14 @@ d'instructions invitées par seconde (journal de la campagne en course : 2,1). `
 `saturn_devices_tick`…) se partagent l'essentiel ; ni l'affichage ni l'attente n'y pèsent. À cette cadence le son reste
 haché. Un réglage ne suffit pas pour atteindre 60 images/s : il faut que la partie jouée exécute le programme
 recompilé en collectant la couverture, ce qui reste à faire.
+
+### 28 décembre 2026 · Sega Rally, étape 4 — test de jointure des fentes HD
+
+Ajouté à `tests/saturn_vdp1_gpu_test.c` (m0boy) : 200 maillages de sprites déformés texturés, à arêtes communes, sur
+fond contrasté, lus dans l'image agrandie ; à plus d'un point à l'intérieur du contour aucun ne doit rester au fond,
+à plus de deux à l'extérieur rien ne doit être dessiné. Actif dans les tests à échelle supérieure à 1. Avec le shader
+d'avant `1c1ed20c` : 3 points ouverts à ×2 et 29 à ×4 ; maintenant : 0. Des trapèzes réguliers ou de grandes cellules
+ne montraient pas le défaut. `ctest -R 'saturn_vdp1_gpu|saturn_smooth'` : 7/7 (lavapipe).
+
+**Écart restant.** Avec d'autres graines, un point reste parfois ouvert (1 sur 1,4 million) dans un quad concave : le
+shader traite le contour comme convexe. Non corrigé. La course n'a pas été recapturée à ×1, ×2 et ×4 pour cette étape.
