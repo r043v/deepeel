@@ -348,9 +348,9 @@ static void video_invalidate(Gba *g, int midframe)
 {
     if (!g->video_active) return;
     g->video_epoch++;
-    g->video_need_full = 1;
     (void)midframe;
 #ifdef DP_HAS_GBA_VULKAN
+    g->video_need_full = 1;
     if (g->vk) m0_vk_finish_frame(g->vk);
     if (video_machine == g) video_machine = NULL;
     gba_capture_detach();
