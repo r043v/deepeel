@@ -91,3 +91,28 @@ Une valeur incompatible arrête la conversion. `rank` compte à partir de
 captures avec registres. Comparer ce rang uniquement avec des sondes
 couvrant les mêmes stores, réécritures identiques comprises. Une sonde
 limitée aux changements peut manquer le dernier auteur d’une valeur.
+
+### Comparer des registres SH-2 par instruction
+
+Pour une sonde qui émet une ligne `regs TRAME PC PR R0 R1 … R15`
+(trame décimale, autres champs hexadécimaux), sélectionner les mêmes
+points dans les deux traces. Échantillonner avant chaque instruction
+et utiliser le PC de cette instruction, corrigé du pipeline. La trace
+REF_PCHIT standard ne fournit pas les seize registres.
+
+```bash
+python3 tools/saturn_ref/register_events.py port.log 6001234:3,7 >port.ev
+python3 tools/saturn_ref/register_events.py ref.log 6001234:3,7 --offset 10 >ref.ev
+build/deepeel desync evdiff port.ev ref.ev --kinds reg3
+```
+
+`--offset` soustrait des trames. `--caller` filtre le PR en hexadécimal.
+Chaque événement conserve le PC et place le PR dans le champ adresse.
+Les appels restent dans leur ordre de trace. Le temps est réduit à la
+trame, sans mesure de cycles. Comparer les pointeurs séparément pour
+contrôler que les appels portent sur les mêmes adresses.
+
+Pour isoler par exemple le troisième passage où R10 vaut 06001000,
+ajouter `--match 10=06001000 --rank 3` aux deux conversions. Le rang
+commence à 1 après filtrage et repart à chaque couple PC/PR de chaque trame.
+Plusieurs options `--match` imposent toutes leurs conditions avant le calcul du rang.
