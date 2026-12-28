@@ -51,9 +51,12 @@ retombent sur l'interpréteur à une frontière d'évènement.
 
 - META : chaînes Thumb-1 par pages (`src/m0_native_page_*.c`), avec `--interp` comme
   oracle ; les têtes manquantes sont signalées par `m0_cpu_step` en v1.
-- Pokitto : chemin intégré gm0 (`src/gm0.c`, `gm0_native.inc`) et harnais
-  `m0_native_pc` pour la comparaison CPU/SRAM ; les têtes manquantes sont signalées en v1
-  par `gm0_cov_report`/`m0_cpu_step`.
+- Pokitto : harnais `m0_native_pc` en chaînes Thumb-1 par pages
+  (`src/m0_native_page_*.c`, `m0_native_run` avec budget d'instructions et
+  `m0_machine_room`), même vocabulaire que META sur le bus générique `M0Machine`
+  (`targets/m0plus/runtime/m0_machine_native.c`) ; le projet garde aussi le chemin
+  intégré gm0 (`src/gm0.c`, `gm0_native.inc`) pour le firmware et `m0_board_test`.
+  Les têtes manquantes sont signalées en v1 par `gm0_cov_report`/`m0_cpu_step`.
 
 ## Coût mesuré sur fixture synthétique
 
@@ -65,8 +68,24 @@ le delta connu de la boucle (900 000), et le coût fixe est annulé par la diff�
 
 | Cible | Code traduit | Interpréteur du même projet | Méthode |
 |---|---:|---:|---|
-| Cortex-M0+ META | 12,11 | 229,33 | hôte `m0_native_step`/`m0_cpu_step` sur la même image, arrêt par encodage réservé, hash et cycles identiques, `-O2` |
-| Cortex-M0+ Pokitto | 147,22 | 198,78 | hôte généré `m0_native_pc` (chemin gm0 pour le projet, `--interp` pour l'oracle), même boucle et même delta |
+| Cortex-M0+ META | 12,33 | 218,78 | hôte `m0_native_step`/`m0_cpu_step` sur la même image, arrêt par encodage réservé, hash et cycles identiques, `-O2` |
+| Cortex-M0+ Pokitto | 19,00 | 206,00 | hôte généré `m0_native_pc` (chaînes par pages, `--interp` pour l'oracle), même boucle et même delta, sans LTO |
+
+Le 28 décembre, le profil de Pokitto montrait que le coût venait de la traduction
+instruction par instruction (`m0_native_page_*` et `m0_native_step`) et d'un
+`m0_machine_tick` (comptabilité SysTick/NVIC) appelé après chaque instruction :
+environ 43 % dans la page, 20 % dans `account`, 14 % dans `m0_machine_tick` et
+12 % dans le dispatch, pour 117,78 instructions hôte par instruction invitée sans
+LTO (103,67 avec le LTO par défaut du projet généré). Les mêmes pages en chaînes
+que META, sur `M0Machine` avec `m0_machine_room`, un budget d'instructions exact
+(`m0_native_run`, `m0_native_step` enveloppe d'une instruction) et des accès
+lents génériques, donnent 19,00 sans LTO (18,67 avec LTO), même `run_hash`,
+mêmes cycles et même RAM à `--interp`. Les têtes non traduites (CBZ/CBNZ, SVC/UDF,
+MRS/MSR, encodages réservés) retombent sur l'interpréteur au lieu d'être
+approximées. `tests/test_m0plus_random.py` compare natif et interpréteur sur des
+firmwares Thumb-1 aléatoires (couverture complète et amincie, cas de faute
+compris) ; `tests/test_m0plus_e2e.py` reste l'essai de bout en bout META/Pokitto.
+META remesuré à 12,33 (écart de bruit avec 12,11).
 
 Les anciens chiffres (6,6/210,7 pour META et 87,4/103,6 pour Pokitto, avec 18,08 M
 instructions invitées sur 30 trames) venaient d'une autre boucle de 9 instructions/12 cycles,

@@ -46,7 +46,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Game Boy | `cov_loop_gb` | `meta_target_end_to_end`, `gb_port_end_to_end` | `one_translator_per_processor` | `bench_gb` : 12,91 |
 | Game Boy Color | `cov_loop_gbc` | `meta_cgb_e2e` | idem | `bench_gbc` : 12,91 |
 | NES | `cov_loop_nes` | `nes_end_to_end`, `nes_port_end_to_end` | idem | `bench_nes` : 8,52 |
-| SNES | `cov_loop_snes` | `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end` | idem | `bench_snes` : 80,52 |
+| SNES | `cov_loop_snes` | `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end` | idem | `bench_snes` : 59,43 |
 | Mega Drive | `cov_loop_md` | `megadrive_m68k_end_to_end`, `megadrive_z80_native`, `md_port_end_to_end`, `m68k_forms_md` | idem | `bench_md` : 30,21 |
 | PC Engine (HuCard) | `cov_loop_pce` | `pce_end_to_end`, `pce_port_end_to_end` | idem | `bench_pce` : 21,31 |
 | PC Engine CD | `cov_loop_pcecd` | `pce_cd_end_to_end` (disque synthétique, code chargé en RAM CD) | idem | sans objet (pas de fixture de coût) |
@@ -60,7 +60,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état, image PPM et son WAV) | idem | `bench_vectrex` : 18,00 |
 | DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 36,24 |
 | Cortex-M0+ META | `cov_loop_meta` | `m0plus_native_end_to_end` | idem | `bench_meta` : 12,11 |
-| Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end` | idem | `bench_pokitto` : 107,22 |
+| Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end`, `m0plus_random` | idem | `bench_pokitto` : 19,00 |
 | PICO-8 | sans objet | `pico8_native_end_to_end` (non exécuté ici : `p8c` absent) | sans objet | sans objet |
 
 PICO-8 : la cartouche est du Lua en texte, compilé en entier par `p8c`. Il n'y a ni processeur invité, ni mélange
@@ -129,7 +129,7 @@ compilées comme têtes, et une donnée prouvée (`kData`) n’est jamais compil
 | Neo Geo | 68000 par régions, Z80 son par le traducteur Z80 commun (`recompiler/src/system/neogeo/z80_emitter.cpp` appelle `z80tr::translate`) | portage ; retours de sous-programme |
 | Neo Geo Pocket | régions TLCS-900H, Z80 son traduit par le traducteur Z80 commun (`z80tr::emit_ram_code`), interpréteur conservé comme oracle | portage ; retours de sous-programme |
 | WonderSwan | régions V30MZ, portage commencé (`--ws-port`), 44,44 instructions hôte par instruction invitée sur la boucle de calcul synthétique actuelle (271,02 pour l’interpréteur), 100,85 avant le 28/12 (blocs et retours locaux) ; le 20,3 antérieur incluait l’attente sautée et ne mesure pas la traduction | portage |
-| Cortex-M0+ (META, Pokitto) | chaînes Thumb-1 par pages (META), entrées C/harnais `m0_native_pc` et chemin gm0 (Pokitto), couverture v1, observateurs et registres des cartes ; exceptions de base (NVIC, SysTick, PendSV, WFI) et périphériques des cartes modélisés partiellement | code en RAM non traduit, périphériques complets des cartes, portage natif |
+| Cortex-M0+ (META, Pokitto) | chaînes Thumb-1 par pages pour les deux cibles (`m0_native_run` budgété côté Pokitto sur `M0Machine`), chemin gm0 conservé pour le firmware, couverture v1, observateurs et registres des cartes ; exceptions de base (NVIC, SysTick, PendSV, WFI) et périphériques des cartes modélisés partiellement | code en RAM non traduit, périphériques complets des cartes, portage natif |
 | DOS | régions x86 plates, repli interpréteur, attentes sautées, couverture v1 par deepeel (LE) | MZ/COM réels, x87 et ports complets, relogements MZ |
 | GBA, GP32 | cœur ARMv4T commun et émetteur ARMv4T ; GBA : couverture `# deepeel gba code v1` et portage natif (`test_gba_native.py`) ; GP32 : couverture `# deepeel gp32 code v1` et AOT (`test_gp32_native.py`) | cas limites ARMv4T signalés dans `docs/GBA.fr.md`, portage à compléter, pas de `cov_loop` |
 
@@ -162,14 +162,14 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 | NES (6502) | 8,53 | 61,11 | `tests/6502_bench.py nes` appelé par `bench_platforms.py` : boucle de calcul CPU-only sans attente, hash d'état identique |
 | PC Engine (HuC6280) | 21,31 | 55,44 | `tests/6502_bench.py pce`, même banc synthétique sans attente, traducteur 6502/HuC6280 commun, hash d'état identique |
 | Mega Drive (68000) | 30,19 | 273,63 | fixture 68000 synthétique (VBlank STOP + boucle de 10 instructions avec RAM et BSR/RTS, K=64/128, 20 trames), coût fixe de trame annulé |
-| SNES (65C816) | 80,16 | 1006,04 | banc CPU-only C (2 000 000 cycles), boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique ; l'ancien ~89/~1000 de l'audit 600 trames et le 89→50 de `docs/SNES.fr.md` viennent d'autres programmes/mesures (hôte complet ou SPC700/DSP compris), pas de ce banc |
+| SNES (65C816) | 59,43 | 831,68 | banc CPU-only C (2 000 000 cycles), boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique ; relevé du 28 décembre (appels directs entre régions et tables de division par 6), avant 80,16 / 1006,04 ; l'ancien ~89/~1000 de l'audit 600 trames et le 89→50 de `docs/SNES.fr.md` viennent d'autres programmes/mesures (hôte complet ou SPC700/DSP compris), pas de ce banc |
 | Vectrex (6809) | 18,00 | 143,38 | cartouche synthétique (attente T2/IFR + boucle de 10 instructions avec RAM et JSR/RTS, K=32/160, 20 trames), attente VIA sautée, coût fixe de trame annulé |
 | Neo Geo (Z80 son) | 40,08 | 104,83 | cartouche synthétique : boucle Z80 de 6 instructions dans le M-ROM moins la cartouche dont le Z80 ne fait que `JP $`, 5 trames ; instructions invitées = compteur `interpreted` de l'interpréteur (73 487) ; l'ancien 119,6/197,7 comparait deux générateurs Z80, pas le code traduit à l'interpréteur |
 | Neo Geo Pocket (TLCS-900H) | 26,35 (couverture deepeel ; 59,32 avant le 27/12, voir le journal NGP) | 301,44 | `tests/ngp_stress.py bench loops` moins `HALT` idle, 60 trames, delta `executed=`, hash identique |
 | WonderSwan (V30MZ) | 44,44 (100,65 avant le 28/12) | 271,02 | fixture V30MZ synthétique (HLT VBlank + boucle de 9 instructions avec RAM et CALL/RET, K=64/128, 20 trames) ; le 20,3/259 antérieur mesurait une fixture terminée sur `jmp $`, attente sautée, et ne mesure pas la traduction |
 | DOS (x86 plat) | 36,24 | 336,29 | fixture LE synthétique `loop_count` 500 000/1 000 000 (boucle de 6 instructions), différence entre les deux charges ; couverture produite par `deepeel dos explore-hle` ; l'ancien 86,3/354,0 divisait un total incluant le coût fixe de démarrage, autre méthode |
 | Cortex-M0+ META | 12,11 | 229,33 | fixture Thumb-1 synthétique (boucle de 9 instructions : 2 lectures RAM, 1 écriture, arithmétique, BNE), K=100 000/200 000, arrêt par encodage réservé ; hash et cycles identiques natif/interpréteur ; compilation `-O2` comme les projets générés m0boy |
-| Cortex-M0+ Pokitto | 107,22 | 198,78 | même fixture Thumb-1 et même boucle, hôte généré `m0_native_pc` (`--interp` comme oracle), K=100 000/200 000 ; l'ancien 87,4/103,6 venait de `m0_board_test` avec une autre boucle et une autre mesure |
+| Cortex-M0+ Pokitto | 19,00 | 206,00 | même fixture Thumb-1 et même boucle, hôte généré `m0_native_pc` en chaînes par pages (`--interp` comme oracle), K=100 000/200 000, sans LTO (relevé du 28 décembre ; 18,67/200,67 avec le LTO par défaut du script) ; avant le 28 décembre : 107,22/198,78 mesuré avec LTO |
 | Saturn (SH-2) | 103,83 | 351,69 | fixture SH-2 synthétique (boucle de 9 instructions : ALU, `BRA` et `NOP` de délai) émise par `saturn_emit_code` et liée au runtime Saturn du build m0boy ; 100 000/200 000 instructions, hash d'état identique ; l'ancien 55 venait d'une observation HLE sur Burning Rangers (jeu), hors règle et non comparable |
 | GP32 (ARMv4T) | non mesuré | non mesuré | l'ancien 35,29 venait de Pinball Dreams (jeu), retiré de ce tableau ; `test_gp32_native.py` fournit une application synthétique exploitable pour un banc |
 | GBA (ARMv4T) | non mesuré | non mesuré | l'ancien 60,29/87,60 venait de Super Mario Advance 2 (jeu), retiré de ce tableau ; `test_gba_native.py` fournit une cartouche synthétique exploitable pour un banc |
@@ -297,7 +297,7 @@ couverture de ROM ni second interpréteur du même projet.
 | WonderSwan | `tests/test_ws_e2e.py` : `run_hash` et `state_hash` natifs = interpréteur, + image et RAM |
 | DOS | `tests/test_dos_e2e.py` : `run_hash`, `state_hash`, image et RAM = interpréteur ; régénère avec `M0_COVERAGE` et compare, sans exiger explicitement zéro manque au second passage |
 | Cortex-M0+ META | `tests/test_m0plus_e2e.py` : `run_hash` natif = `--interp` ; `m0_board_test` compare l'état final et l'écran |
-| Cortex-M0+ Pokitto | `tests/test_m0plus_e2e.py` (harnais `m0_board_test`) : état final et écran identiques |
+| Cortex-M0+ Pokitto | `tests/test_m0plus_e2e.py` (harnais `m0_board_test`) : état final et écran identiques ; `tests/test_m0plus_random.py` : code Thumb-1 aléatoire, couverture complète et amincie, natif = interpréteur (`run_hash`, cycles, PC, faute) |
 | Saturn | `tests/saturn_code_test.c` : état complet SH-2 (mémoire, registres, temps) = interpréteur sur fixture ; `tests/saturn_sound_test.c` : état 68000 = interpréteur |
 | GBA | `tests/test_gba_native.py` : ligne d'état (`steps`, `state=`, hashes d'images et de son) native = interprété, y compris carte trouée et BIOS ; pas de capture PPM comparée |
 | GP32 | `tests/test_gp32_native.py` : `state=` natif = interpréteur ; l'image PPM embarquée est comparée à l'image externe, pas au rendu interpréteur ; `gp32_aot_exits.c` vérifie les sorties AOT |

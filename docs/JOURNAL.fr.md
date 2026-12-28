@@ -3164,3 +3164,24 @@ l'analyse statique par plateforme est dans [CONVENTIONS-PLATEFORMES.fr.md](CONVE
 La campagne construit le jeu recompilé dès le premier code (15 s), le reconstruit quand la couverture grandit, et
 l'étend à SMS, GG et NGP. Les films GB, NES et NGP sont aussi joués par le natif, comme ceux de la GBA ; nouvelle
 commande `deepeel native-replay`. Détails et tableau par plateforme : `COUVERTURE.fr.md` §2.9.
+
+
+## 2026-12-28 : Cortex-M0+ Pokitto et SNES — chaînes et appels directs
+
+- **Pokitto (`bench_pokitto`)** : le harnais `m0_native_pc` traduit désormais les mêmes chaînes Thumb-1
+  par pages que META, sur `M0Machine` (`m0_machine_room`, `m0_machine_native.c`), avec un budget
+  d'instructions exact (`m0_native_run`). Les têtes non traduites (CBZ/CBNZ, SVC/UDF, MRS/MSR,
+  encodages réservés) retombent sur l'interpréteur au lieu d'être approximées.
+  Mesure sans LTO : 117,78 → 19,00 instructions hôte par instruction invitée (interpréteur 209,00 →
+  206,00) ; avec le LTO par défaut du script : 103,67 → 18,67. META remesuré à 12,33 (contre 12,11,
+  écart de bruit). Tests : `m0plus_random` (nouveau, code Thumb-1 aléatoire, couverture complète et
+  amincie, cas de faute), `m0plus_native_end_to_end`, `m0plus_cpu_core`.
+- **SNES (`bench_snes`)** : appels directs `JSR`/`JSL` entre régions traduites quand la marge de la
+  région appelée tient dans celle de l'appelant (reprise directe sur le site de retour vérifié par
+  `SNES_RESUMED`, repli par le répartiteur sinon), et table quotient/reste par 6 pour `SNES_FETCH_AT`
+  avec repli sur la division. Mesure sans LTO : 83,61 → 61,51 ; avec le LTO du script : 80,52 → 59,43
+  (interpréteur 831,68). Hash du banc identique à `--interp`. Tests : `snes_recompilation_total`,
+  `snes_native_end_to_end`, `snes_port_end_to_end`.
+- Documentation : `docs/platform/m0plus/RECOMPILATION.fr.md`, `docs/platform/snes/RECOMPILATION.fr.md`,
+  `docs/CONVENTIONS-PLATEFORMES.fr.md`, `docs/PERFORMANCES-PLATEFORMES.fr.md`,
+  `tests/bench_reference.json` ; `m0boy/docs/MULTI_SYSTEM.fr.md`.

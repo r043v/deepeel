@@ -24,7 +24,7 @@
   "native": 21.31
  },
  "snes": {
-  "native": 80.52
+  "native": 60.0
  },
  "md": {
   "native": 30.21
@@ -51,6 +51,6 @@
   "native": 12.11
  },
  "pokitto": {
-  "native": 107.22
+  "native": 19.0
  }
 }

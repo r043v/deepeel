@@ -96,3 +96,17 @@ cycles). Détail et preuves des écarts de frontière dans
   couleur fixe, V du SBC décimal, écritures SPC `$F4-$F7`. Détail : [snes-conformite](../../audits/snes-conformite.fr.md).
 - m0boy (suite) : registres DMA à `$FF` au reset, adresse A du DMA fermée aux pages d'E/S, sauvegarde `.srm` de
   la fenêtre PC (`--save`).
+
+## 28 décembre 2026 — coût du CPU traduit
+
+Le profil du banc `bench_snes` (2 000 000 cycles, boucle avec RAM et JSR/RTS) a montré le coût du
+répartiteur entre régions à chaque appel/retour et la division par 6 de `slow_` à chaque fetch. Les
+`JSR`/`JSL` vers une région traduite deviennent des appels C directs lorsque la marge de la région
+appelée tient dans celle de l'appelant, avec reprise directe sur le site de retour après vérification
+`SNES_RESUMED` (et repli sur le répartiteur si le contexte ou la pile ne correspondent plus) ; la
+reprise utilise l'adresse de l'instruction suivante (`in.next`, et non l'adresse empilée) pour que le
+`RTS`/`RTL` revienne dans la région appelante. `SNES_FETCH_AT` lit le quotient et le reste par 6 dans
+une table bornée, avec repli sur la division générale. Le hash du banc reste identique à `--interp`.
+Mesure : 80,52 → 59,43 instructions hôte par instruction invitée avec le script (sans LTO : 83,61 →
+61,16). `snes_recompilation_total` (2 048 cas), `snes_native_end_to_end` et `snes_port_end_to_end`
+restent verts.

@@ -14,10 +14,23 @@
 
 Ce tableau est le relevé historique du 26 décembre 2026 (audit de 600 trames, hôte complet). Avec le
 code courant, le banc synthétique CPU-only de `memscan/tests/bench_platforms.py` (2 000 000 cycles,
-boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique) donne 80,16 instructions hôte
-par instruction invitée pour le code traduit et 1006,04 pour l'interpréteur du même projet. Le
+boucle de 10 instructions avec RAM et JSR/RTS, hash d'état identique) donne 59,43 instructions hôte
+par instruction invitée pour le code traduit et 831,68 pour l'interpréteur du même projet (relevé du
+28 décembre, 80,16 / 1006,04 avant les changements ci-dessous ; 61,16 sans LTO contre 83,61 avant en
+mesure directe sans LTO). Le
 89 → 50 de `m0boy/docs/SNES.fr.md` provient d'un autre programme et d'un total d'hôte complet, pas de
 ce banc ; voir `memscan/docs/CONVENTIONS-PLATEFORMES.fr.md`.
+
+Le profil du banc montrait deux postes : le renvoi par le répartiteur entre régions à chaque JSR/RTS
+(environ 38 instructions hôte par instruction invitée dans `snes_run`, `snes_native_window`,
+`snes_gen_lookup` et les marges) et la division par 6 de `slow_` à chaque `SNES_FETCH` (environ 18
+instructions par instruction). Depuis le 28 décembre, les appels `JSR`/`JSL` vers une région traduite
+appellent directement la fonction C quand la marge de la région appelée tient dans celle de l'appelant,
+avec reprise directe sur le site de retour si `SNES_RESUMED` confirme l'état (`RTS`/`RTL` revérifié au
+site de retour, repli sinon) ; `SNES_FETCH_AT` utilise une table de quotient/reste par 6 pour la plage
+bornée de `slow_` avec repli sur la division générale. Les 2 048 cas `snes_recompilation_total`, les
+essais `snes_native_end_to_end` et `snes_port_end_to_end` restent la preuve de parité ; le hash du banc
+reste identique à `--interp`.
 
 ## Constats
 
