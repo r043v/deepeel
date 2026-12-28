@@ -2302,3 +2302,19 @@ et le vecteur `06001fe0`–`06001fe8`, puis ajoute l'ancienne valeur de la desti
 trame 2108 le résultat vaut 000292fc contre 0002929e et 00b536fd contre 00b54d48 (natif contre Saturnus). r6 et r7
 diffèrent aussi à cet instant ; leur rôle n'est pas établi. L'âge de l'écriture vaut 0 trame en natif, 1 sur Saturnus.
 La sonde ne dit pas encore si l'écart vient de la matrice, du vecteur ou des deux. L'origine vidéo reste ouverte.
+
+### 28 décembre 2026 · Sega Rally, étapes 1 à 3 — entrées du produit et verdict sur les spectateurs
+
+Sorties locales `output/rally-vec` (points de surveillance matériels en natif, sonde d'écritures dans Saturnus).
+Nouvel outil `tools/saturn_ref/input_events.py` : à chaque écriture d'un résultat, les dernières valeurs écrites dans
+ses entrées (`python3 input_events.py LOG CIBLE ENTRÉE... [--pc PC]`, puis `deepeel desync evdiff`). Au produit de
+`06017e34`, les deux lignes de matrice (`060d1010`–`1018`, `060d1024`–`1028`) sont identiques aux trames 2100–2108 ;
+seuls les deuxième et troisième mots du vecteur diffèrent (`06001fe4`, `06001fe8`, arguments r6 et r7 de `06017e1c`,
+appelé avec retour en `0600fc3e`). Saturnus construit ces données une trame plus tôt que le port.
+
+**Verdict spectateurs : aucune retouche.** Comparaison à l'œil des trames natives 2208 et 2220 avec les trames
+Saturnus 2816 et 2828 (+608) : Saturnus dessine lui aussi des parties de spectateurs par-dessus les barrières
+(buste coupé puis jambes devant à 2208 ; jambes devant le panneau YMGT à 2220). Le VDP1 dessine dans l'ordre de la
+liste produite par le jeu, sans tampon de profondeur. Les deux vues sont décalées de quelques pixels : ce n'est pas
+une égalité au pixel, et la console réelle n'est pas mesurée. L'écart de position entre les moteurs, qui vient de
+l'état du jeu, reste ouvert comme question de synchronisation du port ; il ne concerne pas l'occultation.

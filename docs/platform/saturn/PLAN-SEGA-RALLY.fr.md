@@ -84,10 +84,8 @@ Reprise a0caaae1, output/rally-parent-6qfM. Les dernières écritures à 060d101
 06017e48 (PR 06017e28) dans les deux moteurs ; leurs résultats diffèrent. r2 et r3 sont vérifiés aux cinq trames
 paires 2100–2108.
 
-Prochaine action vérifiable en étape 1 : suivre avec desync les dernières écritures aux entrées du produit avant le
-store de 2108, le vecteur 06001fe0–06001fe8 et la ligne de matrice 060d1010–060d1018 (puis 060d1020–060d1028), et
-dire lesquelles diffèrent d'abord. Conserver ref8 et +608 pour les pads, hors campagne. Attendre l'appariement en
-course avant l'étape 2.
+**Étapes 1 à 3 closes (spectateurs) : Saturnus dessine comme le port, aucune retouche** (voir le journal).
+Le propriétaire a levé les pauses le 28 décembre : enchaîner les étapes 4 à 7.
 
 Lire ce fichier et la dernière entrée Rally du [journal](JOURNAL.fr.md) avant toute reprise.
 À chaque étape, inscrire au journal les révisions, commandes exactes, paramètres, captures,
