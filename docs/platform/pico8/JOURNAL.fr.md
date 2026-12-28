@@ -679,3 +679,16 @@ Ajout des scénarios meta_yield, meta_error et meta_flip dans tests/pico8_desync
 
 Essai négatif natif avec les mêmes scénarios avant portage : meta_yield diffère dès la trame 1 (8 192 octets d’écran). Le runtime de P03m10 prend le retour `-1` d’une métaméthode pour un résultat. Pause avant le portage natif.
 
+
+<a id="p03m12"></a>
+## 2026-12-28 — P03m — Suspensions dans les métaméthodes, opérateurs et accès bruts
+
+`yield`, `flip` et `error` dans une fonction `__index` ou `__newindex` : la fonction reste dans la pile, l'accès devient un point de reprise (`meta<pc>` dans p8c.c) qui la rappelle sans refaire la recherche. Ajout de `__add`, `__sub`, `__mul`, `__div`, `__mod`, `__pow`, `__unm`, `__eq`, `__lt`, `__le`, `__len`, `__concat`, `__call`, et de `rawget`, `rawset`, `rawlen`, `rawequal`. Une suspension dans un opérateur ou dans `__call` est une erreur.
+
+```bash
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$'
+```
+
+Hôte Linux : suite verte, meta_yield, meta_error, meta_flip et operators sur 600 trames identiques à femto8, GC forcé et restauration compris. CTest 1/1. Non vérifié : ARM, matériel, `__le` déduit de `__lt`, `__call` d'arité élevée.

@@ -605,6 +605,41 @@ __gfx__
 """)
         meta_flip_cart = cart.read_text()
         meta_flip = capture(reference, "meta_flip")
+        # Operator metamethods and raw access: one pixel per check, against femto8.
+        cart.write_text(header + """n=0
+m={}
+function v(x) return setmetatable({x=x},m) end
+m.__add=function(a,b) return 1 end
+m.__sub=function(a,b) return 2 end
+m.__mul=function(a,b) return 3 end
+m.__div=function(a,b) return 4 end
+m.__mod=function(a,b) return 5 end
+m.__pow=function(a,b) return 6 end
+m.__unm=function(a) return 7 end
+m.__eq=function(a,b) return a.x==b.x end
+m.__lt=function(a,b) return a.x<b.x end
+m.__len=function(a) return a.x end
+m.__concat=function(a,b) return "c" end
+m.__call=function(self,p,q) return self.x+p+q end
+function _draw()
+ cls()
+ local a,b=v(n%5),v(2)
+ local r={a+1,1-a,a*b,a/2,a%2,a^2,-a,#a,a(n%3,1)}
+ for i=1,#r do pset(i,n%128,r[i]%16) end
+ local t={a==b,a~=b,a<b,a<=b,a>b,a>=b,rawequal(a,b),(a..2)=="c",("x"..a)=="c",rawlen({1,2,3})==3}
+ for i=1,#t do pset(20+i,n%128,t[i] and 11 or 8) end
+ local u=setmetatable({},{__index=function() return 9 end,__newindex=function() end})
+ rawset(u,"k",n%7)
+ u.z=1
+ pset(40,n%128,u.k)
+ pset(41,n%128,rawget(u,"z")==nil and 12 or 8)
+ pset(42,n%128,u.q)
+ n+=1
+end
+__gfx__
+""")
+        operators_cart = cart.read_text()
+        operators = capture(reference, "operators")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -709,6 +744,10 @@ __gfx__
             ("metatable", metatable_cart, metatable),
             ("table_index", table_index_cart, table_index),
             ("index_chain", index_chain_cart, index_chain),
+            ("operators", operators_cart, operators),
+            ("meta_yield", meta_yield_cart, meta_yield),
+            ("meta_error", meta_error_cart, meta_error),
+            ("meta_flip", meta_flip_cart, meta_flip),
             ("function_index", function_index_cart, function_index),
             ("newindex", newindex_cart, newindex),
             ("newindex_chain", newindex_chain_cart, newindex_chain),
