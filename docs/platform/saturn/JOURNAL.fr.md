@@ -1,5 +1,16 @@
 # Sega Saturn : journal détaillé
 
+## 28 décembre 2026 — Bomberman contre Saturnus, et deux réglages du watch
+
+Film TASVideos 2615M (BizHawk 1.6.1), sans cartouche de sauvegarde : avec `DEEPEEL_SAT_CART=backup`, notre côté demande
+où sauvegarder et la référence non. Écrans identiques jusqu'à la trame 1 450 environ. La première commande CD décalée
+connue : le Play qui suit la lecture de 168 secteurs lancée à la trame 1 183 part à 1 265 au lieu de 1 259 (6 trames) ;
+le Play de la vidéo d'introduction part ensuite à 1 504 au lieu de 1 450, et l'appui Start d'une trame à 1 850 ne coupe
+plus l'introduction. Cause du retard de 6 trames : non établie.
+
+Watch : `DEEPEEL_WATCH_STALL_S` règle le délai d'abandon (10 s par défaut, trop court sur une machine chargée) ;
+`DEEPEEL_DUMP_AT` écrit aussi ses images au milieu d'un écart durable.
+
 ## 2026-12-27 — Partie jouée de la campagne : Start ne faisait rien
 
 - La fenêtre de jeu parle un masque commun (haut, bas, gauche, droite, b1, b2, start, select, c, a, s, d, v) que le

@@ -827,7 +827,7 @@ int dp_flight_on_frame(DpFlightRec *fr, DpMachine *m, uint64_t frame, uint32_t i
             if (is_div) {
                 fr->ref_consec_div[k]++;
                 fr->ref_consec_ok[k] = 0;
-                if (!fr->ref_latched[k] && (forced || fr->ref_consec_div[k] >= fr->cfg.diverge_frames)) {
+                if (forced || (!fr->ref_latched[k] && fr->ref_consec_div[k] >= fr->cfg.diverge_frames)) {
                     fr->ref_latched[k] = 1;
                     fr->diverges++;
                     fr->last_diverge_frame = rvf;

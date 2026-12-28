@@ -357,13 +357,16 @@ int dp_watch_bizhawk(const WatchBizhawk *b, const WatchOpts *w) {
     trap_signals();
     int rc = 0;
     uint32_t last_leader = f1->leader; time_t last_move = time(NULL);
+    // a loaded host can stall either side for a while: DEEPEEL_WATCH_STALL_S raises the limit
+    const char *stall_env = getenv("DEEPEEL_WATCH_STALL_S");
+    long stall_s = stall_env && atol(stall_env) > 0 ? atol(stall_env) : 10;
     int reaped = 0;
     while (!(reaped = poll_child(cand, &rc))) {
         if (g_stop) { rc = 130; break; }
         if (b->frames > 0 && (long)f1->leader >= n) break;   // bounded range done: do not wait for the core's own window
         if (f1->leader != last_leader) { last_leader = f1->leader; last_move = time(NULL); }
-        else if ((long)f1->leader < n && time(NULL) - last_move > 10) {
-            fprintf(stderr, "watch: no progress at frame %u after 10 s\n", last_leader);
+        else if ((long)f1->leader < n && time(NULL) - last_move > stall_s) {
+            fprintf(stderr, "watch: no progress at frame %u after %ld s\n", last_leader, stall_s);
             rc = 124;
             break;
         }

@@ -18,6 +18,7 @@ Aucune de ces variables n’est requise pour un usage normal : ce sont des régl
 | `DEEPEEL_DIVERGE_FRAMES` | enregistreur de vol : nombre de trames consécutives au-delà du seuil qui déclenchent la divergence | `explore/core.c` |
 | `DEEPEEL_DIVERGE_PCT` | enregistreur de vol : seuil d’écart d’écran (en %) de la détection de divergence | `explore/core.c` |
 | `DEEPEEL_DIVERGE_TOL` | enregistreur de vol : tolérance par pixel de la détection de divergence | `explore/core.c` |
+| `DEEPEEL_WATCH_STALL_S` | watch : secondes sans avancée avant abandon (défaut 10) ; à relever sur une machine chargée | `core/desync_watch.c` |
 | `DEEPEEL_DSY_BOUNDARY_FORCE` | force la phase de frontière de trame SNES du pilote snes9x (défaut : profil de compatibilité) | `core/desync_run.c` |
 | `DEEPEEL_DSY_DIGEST` | transmis au sous-processus de capture : « 0 » désactive le condensé par trame | `mach/gb_machine.c` |
 | `DEEPEEL_DSY_DIRECT` | `0` rétablit la boucle de l'explorateur pour un rejeu simple ; par défaut un rejeu (`--replay-only`, sans reprise d'état) passe par la boucle directe, sans machinerie de fourches | `explore/core_workers.c` |
