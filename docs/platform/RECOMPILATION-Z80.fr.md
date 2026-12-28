@@ -1,8 +1,8 @@
 # Recompilation Z80 — contexte permanent et plan de reprise
 
-Audit du 28 décembre 2026. Deepeel `514f5c3c` (arbre de travail modifié, notamment le noyau et les tests), m0boy `6af54083` dans `../m0boy`. Les essais utilisent les constructions locales existantes. Ces révisions repèrent les sources lues, sans garantir la provenance des binaires.
+Audit initial du 28 décembre 2026 ; révisions vérifiées pour Z1bis et Z2 : deepeel `3ca0ab6b` (cette mise à jour ne touche que la documentation) et m0boy `0340de81` dans `../m0boy`. Les essais utilisent les constructions locales existantes. Ces révisions repèrent les sources lues, sans garantir la provenance des binaires.
 
-**Prochaine action — Z1bis** (voir « Étapes ajoutées » ; Z0 et Z1 sont faits le 28 décembre, journal ci-dessous). Z0 a relevé les coûts des sept cibles et la base de vérification est verte ; Z1 a ajouté `cov_loop_sms_bank`, qui exporte les deux banques SMS au même PC, vérifie les deux destinations du C et les trois exécutions (interprété, précis, rapide). Garder la priorité générale Saturn, puis GBA et GP32.
+**Prochaine action — Z2bis** (ordre du plan ; Z0, Z1, Z1bis et Z2 sont faits le 28 décembre, journal ci-dessous). Z0 a relevé les coûts des sept cibles et la base de vérification est verte ; Z1 a ajouté `cov_loop_sms_bank`, qui exporte les deux banques SMS au même PC, vérifie les deux destinations du C et les trois exécutions (interprété, précis, rapide) ; Z1bis a ajouté le filet CPU et le différentiel des sept cibles Z80 ; Z2 a ajouté les fixtures de fidélité SG-1000, SMS, GG et MSX. Garder la priorité générale Saturn, puis GBA et GP32.
 
 ## Ce qui existe
 
@@ -41,7 +41,7 @@ Garder une seule fenêtre et les services communs de m0boy dans les deux modes. 
 | Étape | Travail et condition de sortie |
 |---|---|
 | Z1 — chaîne complète | Générer une fixture SMS avec deux banques donnant des résultats distincts au même PC. Utiliser le véritable export deepeel puis régénérer le projet avec `--coverage`. Vérifier les deux contextes dans l’export, les deux destinations dans le C et le résultat après commutation dans les trois exécutions. Ajouter le cas au test de boucle de couverture. **Fait le 28 décembre** (`cov_loop_sms_bank`, journal ci-dessous). |
-| Z2 — fidélité commune | Décliner les cas des quatre premières lignes. Ajouter EI différé, HALT, préfixes DD/FD-CB, répétitions interrompues et pile de retour modifiée. Exiger la même première suite d’évènements et les mêmes états aux échéances en interprété, précis et rapide. |
+| Z2 — fidélité commune | Décliner les cas des quatre premières lignes. Ajouter EI différé, HALT, préfixes DD/FD-CB, répétitions interrompues et pile de retour modifiée. Exiger la même première suite d’évènements et les mêmes états aux échéances en interprété, précis et rapide. **Fait le 28 décembre** (`tests/z80_fidelity.py`, journal ci-dessous). |
 | Z3 — son | Commencer par Mega Drive puis NGP et Neo Geo. Prouver qu’une région est réellement exécutée, invalider une version, observer le repli puis la retraduction. Pour Neo Geo changer la banque à PC identique. Comparer commandes, IRQ/NMI, réponses et audio avec la référence. Tester aussi une couverture vide et la saturation des pages. |
 | Z4 — portage | Sur SG-1000 puis SMS, GG et MSX, relever les appels indirects, les attentes manquées et les opérations génériques les plus exécutées. Convertir une fonction à la fois, valider aux frontières observables et garder le mode fidèle sélectionnable. N’étendre au son qu’après Z3. |
 | Z5 — campagne | Rejouer à entrées fixes hors dépôt, mesurer à durée et options identiques. Publier par cible les instructions couvertes, compilées, exécutées en natif, génériques et interprétées, les causes de repli, les attentes, le coût CPU et le coût vidéo/audio séparés. Distinguer les compteurs statiques des compteurs dynamiques. |
@@ -72,12 +72,19 @@ Relecture du code de m0boy `b54d0a91`, sans exécution nouvelle. « À vérifier
 - **Référence CPU.** Les résultats ZEXDOC/ZEXALL cités dans `MULTI_SYSTEM.fr.md` n'ont pas de test dans `tests/`.
   Ajouter un CTest qui prend le corpus par une variable d'environnement (ZEXALL ou SingleStepTests Z80, hors dépôt,
   « skip » sans lui) et qui le passe en interprété, précis et rapide. `test_z80_fast` ne compare pas le code **généré**.
+  **Correction Z1bis :** le CTest `z80_reference_corpus` (`tests/test_z80_reference.py`, `tests/test_z80_corpus.cpp`)
+  lit `M0BOY_Z80_CORPUS` ou `Z80_CORPUS` (JSON SingleStepTests ou `.com` CP/M, skip 77 sans corpus) et compare
+  `z80_step` (interpréteur de référence) au chemin rapide `z80_step_fast`. Il ne teste pas le code **généré**
+  précis/rapide ; ce sont `z80_diff_<cible>` qui le couvrent. Seul un corpus synthétique JSON/`.com` a été essayé ;
+  le fichier ZEXALL `.sms` hors dépôt n'est pas accepté par le harnais `.com`.
 - **Différentiel du code généré.** Un test à graine fixe par cible : programmes aléatoires avec appels, sauts
   indirects, `DD`/`FD`/`CB`/`ED`, écritures de banque et code écrit en RAM, interruptions à des échéances
   aléatoires, couverture complète puis amincie ; même empreinte d'état qu'avec l'interpréteur. La Neo Geo en a un
   (`tests/test_neogeo_z80_random.py`) : le généraliser dans un module partagé, pas le copier sept fois.
+  **Fait Z1bis :** `tests/z80_diff.py` couvre les sept cibles (graine 1 en CTest), avec plein/aminci, export des
+  manques et régénération sans reste ; `test_neogeo_z80_random.py` est devenu un wrapper de quatre graines.
 - **Retour de couverture.** Les quatre Z80 principaux et les trois coprocesseurs ont un export v1. Ajouter par cible
-  le test « profil aminci → manques exportés → régénération → plus de manque ».
+  le test « profil aminci → manques exportés → régénération → plus de manque ». **Fait Z1bis** dans `z80_diff.py`.
 
 ### Conformité commune à tenir (conventions des plateformes)
 
@@ -103,7 +110,7 @@ des instructions réellement exécutées en natif, pas seulement compilées.
 | Étape | Travail et condition de sortie |
 |---|---|
 | Z0 — base saine (avant Z1) | Partir de `origin/main` à jour (le Z80 Neo Geo y change : reprise à toute instruction, compteur R différé). Reconstruire `m0recomp`, refaire le relevé de vérification, relever les coûts des sept cibles. **Fait le 28 décembre** (journal ci-dessous). |
-| Z1bis — filet | CTest de référence CPU et différentiel commun du code généré. Sortie : les sept cibles passent, ou chaque échec a un cas réduit. |
+| Z1bis — filet | CTest de référence CPU et différentiel commun du code généré. Sortie : les sept cibles passent, ou chaque échec a un cas réduit. **Fait le 28 décembre** (journal ci-dessous ; corpus externe non fourni, CTest en skip 77). |
 | Z2bis — CPU | MEMPTR, cas non documentés, modes d'interruption, temps MSX et Mega Drive. Un point par commit, test d'abord. |
 | Z3bis — code en RAM | `emit_ram_code` pour les Sega 8 bits, MSX et la Neo Geo ; miroir Mega Drive ; opérandes patchés. Sortie : aucune exécution RAM couverte ne reste interprétée sans motif compté. |
 | Z6 — coût | Après la fidélité : profiler les cibles par ordre de coût, baisser les instructions hôte, à empreintes égales. |
@@ -240,3 +247,81 @@ ctest --test-dir memscan/build -R '^cov_loop_sms$' --output-on-failure
 **Écart observé hors test retenu (non bloquant, pas une divergence).** Une première fixture minimale à trois appels (`CALL` avec 6 hits, sous le seuil d’entrée de 8, après une écriture de mapper) donne en précis `compiled=4 interpreted=1 run_hash=6acf7ffa` : l’écriture `$FFFE` pose `machine.remapped`, `sg_event` fait sortir la région au `SYNC` suivant, et le `CALL` séquentiel non marqué entrée est exécuté par l’interpréteur une fois avant que le répartiteur retrouve la banque 2 correcte. Le résultat et l’empreinte restent identiques (`6acf7ffa`) à l’interpréteur et au rapide (`compiled=5 interpreted=0`) ; la fixture retenue à huit tours rend toutes les têtes entrées et supprime ce repli. À garder en tête pour les entrées de reprise après changement de banque (Z1bis/Z3bis).
 
 **Prochaine action.** Z1bis : ajouter le filet CTest de référence CPU et le différentiel commun du code généré pour les sept cibles, en commençant par généraliser `test_neogeo_z80_random.py` sans le copier sept fois, puis en exerçant la couverture amincie et le retour des manques ; aucun échec ne doit être masqué par une référence.
+
+
+## Journal Z1bis et Z2 — 28 décembre 2026
+
+### Révisions, constructions et commandes
+
+**Révisions.** deepeel `3ca0ab6b4693c2685f22a566aa35e0ca384490fb` et m0boy `0340de81` (`Z80 : filet de conformité et fidélité commune`, dans `../m0boy`). Aucun changement de code deepeel : seule cette documentation est mise à jour. Constructions m0boy avec Clang 23.1.1, `M0BOY_LTO=OFF`, `CMAKE_BUILD_TYPE=Release`, `BUILD_TESTS=ON`, sous `TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp`, `SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`, `CMAKE_BUILD_PARALLEL_LEVEL=1`, après attente `pgrep -x cc1plus` + `pgrep -x cc1` < 2, et `systemd-run --user --scope -q --slice=claude.slice nice`. Les projets générés par les tests sont créés dans `m0boy/build/z80_diff_*` et `m0boy/build/z80_fidelity_*` (aucun corpus ni ROM dans le dépôt). Aucun `push`.
+
+SHA-256 des binaires utilisés pour le relevé final : `build/bin/m0recomp` `7f441cf43f59700320a8579cfc2a919faf9b75e95bebcea9e02b5cc3e885569a` ; `build/bin/test_z80_corpus` `ec7119aa33741427be65a76c398a1d2ae50d2a590ad16653a5bbb3fc7c37905c` ; `build/bin/test_z80_execution` `acf45f589e7af7f570b81d34c6914002ae6890bd47ea94cc4d07c6cb8435b3ad` ; `build/bin/test_z80_fast` `491e6978a256bd9bf4e1d1b4f4f620cf412d03a92ff6bf78e041407e1baa7357`.
+
+```bash
+cd /run/media/m/Windows/nights/ds/zplan/m0boy
+cmake --build build --parallel 1          # reconfigure après CMakeLists, puis « no work to do »
+ctest --test-dir build -N -R '^z80_|^neogeo_z80_random$'
+# 15 tests : neogeo_z80_random, z80_execution_reference, z80_fast_path_against_reference,
+# z80_reference_corpus, z80_diff_{sg1000,sms,gg,msx,neogeo,megadrive,ngp},
+# z80_fidelity_{sg1000,sms,gg,msx}
+```
+
+### Z1bis — référence CPU et différentiel des sept cibles
+
+**Fichiers.** `tests/test_z80_corpus.cpp`, `tests/test_z80_reference.py`, `tests/z80_diff.py` et le wrapper `tests/test_neogeo_z80_random.py` ; CTests `z80_reference_corpus`, `z80_diff_<cible>` (graine 1, timeout 1800 s, travaux dans `build/z80_diff_<cible>`), `neogeo_z80_random` inchangé dans son nom. `test_z80_corpus` lit SingleStepTests JSON (un fichier ou un répertoire) et les `.com` CP/M via un harnais BDOS minimal ; variable `M0BOY_Z80_CORPUS` ou `Z80_CORPUS`, retour 77 et skip CTest sans corpus. Il vérifie les champs et la mémoire attendus pour l'interpréteur et le chemin rapide, et compare aussi l'état complet, la mémoire et les cycles entre `z80_step` et `z80_step_fast`.
+
+**Limite corrigée dans le plan.** Le CTest de corpus ne compare que `z80_step` (interpréteur de référence) et `z80_step_fast` (chemin rapide) ; il ne passe ni le build généré précis ni le build généré rapide. Le code généré est couvert séparément par `z80_diff_<cible>`. Aucun corpus externe n'étant présent dans le dépôt, `z80_reference_corpus` est **Skipped** en CTest (`109: z80 reference corpus absent (M0BOY_Z80_CORPUS): skipped`). Le fichier ZEXALL `.sms` disponible hors dépôt n'est pas un `.com` et n'est pas accepté par le harnais actuel ; il n'a pas été testé. Validation du chemin de test sur deux corpus synthétiques temporaires (hors dépôt) :
+
+```text
+z80 vectors: 1 cases, 0 failure(s), interpreter and fast path
+z80 reference vectors: 1 cases from 1 file(s) ok
+z80 reference com: ok (OK)
+```
+
+**Différentiel partagé.** `z80_diff.py` génère un programme Z80 aléatoire à graine fixe (ALU, chargements/stockages, `CALL`/`RET`, sauts indirects, `CB`/`ED`/`DD`/`FD`, banques SMS/GG/MSX, code copié en RAM, interruptions selon la cible), construit un profil complet et un profil aminci, compare les empreintes d'état natives à `--interp`, puis exporte les manques via `M0_COVERAGE`, régénère et exige zéro manque. Les quatre Z80 principaux testent aussi le build précis (`--meta-precise`) contre le build rapide et l'interpréteur ; Neo Geo, Mega Drive et NGP comparent le build natif à l'interpréteur (pas de build précis dans ce script pour ces trois cibles), en plus de `test_z80_fast` pour le cœur rapide. `test_neogeo_z80_random.py` appelle le module partagé pour les graines 1 à 4 (sans retour de couverture) ; le CTest `z80_diff_neogeo` fait le retour de couverture à la graine 1.
+
+**Résultats bruts (graine 1, CTest final).** Les sept CTests `z80_diff_*` passent. Manques exportés par le profil aminci (lignes non-commentaires des fichiers `miss1.cov`) et restes après régénération :
+
+| Cible | Manques exportés | Reste après régénération |
+|---|---:|---:|
+| SG-1000 | 46 | 0 |
+| Master System | 50 | 0 |
+| Game Gear | 47 | 0 |
+| MSX | 50 | 0 |
+| Neo Geo | 12 (Z80) | 0 |
+| Mega Drive | 14 (Z80 ; 18 lignes au total dont 4 lignes 68000) | 0 Z80 (4 lignes 68000 restent hors filtre) |
+| NGP | 13 (Z80 ; 1828 lignes au total dont 1815 TLCS-900H) | 0 Z80 (1815 lignes TLCS restent hors filtre) |
+
+**Limites constatées (non masquées).** Le différentiel est synthétique et à une graine en CTest. Sur SG-1000, SMS, GG et MSX, le code copié en RAM (`$C000+`) reste exécuté par l'interpréteur (manque déjà relevé, Z3bis) ; sur Neo Geo, le code RAM au-delà de `$F800` est refusé par `NeoPlatform::fits` et reste interprété. Les programmes amincis/`strict` de Mega Drive et NGP évitent l'I/O et les interruptions (et Neo Geo strict évite tout sauf les instructions traduisibles) ; le test plein conserve ces fonctions. `test_z80_execution` affiche `Z80 arithmetic, prefixes, timing, interrupts and bus: ok` et `test_z80_fast` affiche `z80_fast: 39328 cases compared, 42592 declined, 0 failure(s)` ; les 42 592 cas déclinés ne comptent pas comme validés sur le chemin rapide.
+
+### Z2 — fidélité commune SG-1000, SMS, GG et MSX
+
+**Fixture.** `tests/z80_fidelity.py` construit une cartouche synthétique par cible et sa couverture complète dans `build/z80_fidelity_<cible>/`, puis compare `--interp`, le build généré précis (`--meta-precise`) et le build généré rapide aux échéances de trames 1 à 5 : sortie complète (`run_hash`, cycles, PC, compteurs, `out_mismatch`), RAM exportée (`--ram-out` pour SG-1000 et MSX ; `--ram-rom-out` pour SMS et GG ; option `--ram-out` ajoutée à `targets/sg1000/host/sg_host.c`) et WAV. La sortie SG-1000 est aussi contrôlée à `out_mismatch=0`. Cas communs : EI différé avec IRQ en attente (le `LD A,($C180)` après EI lit `$11` avant que l'ISR n'écrive `$22` ; journal `A1`, IRQ, `A2`), HALT et réveil sur IRQ avec écritures PSG/AY avant/après (SN76489 période + volume plein puis volume 0 `$9F` ; AY volume canal A `$0F` puis `$00`), préfixes `DD`/`FD`-`CB` (`SET 0,(IY+3)`, `RES 4,(IX+3)`, `RLC (IY+3)` ; `$C123=$4A`, `$C124=$02`), `LDIR` interrompu avec drapeau de répétition (IRQ VBlank `$83` entre `C0` et `C1`, copie `$C200..$C2FF` conforme au motif), pile de retour modifiée (`EX (SP),HL` saute le marqueur `$EE` et journalise `$30`). Cas décisifs : SMS banques 1/2 par `$FFFE` appelées à `$4000` (`$C110=$11`, `$C111=$22`) et IRQ de ligne (reg 0 `$36`, reg 10 `50`, journal `D0 80 D1`) ; GG changement de page `$FFFE`/`$FFFF`, lecture du premier octet `$3E` de la banque 2 en `$8000`, Start à la trame 2 (journal `$50`), registre stéréo `$06` (`$F0` puis `$00`, relecture `$C130=0`) ; MSX deux banques ASCII16 au même PC `$8010` (`$7000`, retours `$A1/$B2/$A1` en `$C140..$C142`), appels BIOS `ENASLT` (`$0024`) et `RSLREG` (`$0138`) avant/après commutation (`$C114==$C115`), retour BIOS/cartouche et hook H.TIMI. Le WAV est aussi vérifié : son non nul avant HALT et silence (octets `0x80`) sur les 400 derniers échantillons après le réveil. Correction de fixture en cours de route : le couple PSG post-réveil `0x80,0x0F` ne coupait pas le son (il réécrivait la période) ; remplacé par `0x9F` (volume canal 0 coupé), et les adresses de travail ont été déplacées pour ne pas recouvrir la destination `LDIR`.
+
+**Écart relevé et limite du mode rapide (non masqué).** Le premier jet échouait en rapide à la trame 3 : `run_hash` différent alors que PC, cycles, journal, WAV et, après nettoyage de la pile résiduelle, RAM étaient identiques. Deux causes distinctes : (1) l'échéance tombait dans la boucle `LDIR` (`pc=01dd`, `interp run_hash=0a13082f` contre `fast run_hash=39046ad9`, RAM différente en `$C3EC` par résidu de pile) ; la fixture a été raccourcie (compteur de passes `$C0F4`, un seul `LDIR`) pour que les trames 1 à 5 tombent dans la boucle d'attente, et la pile résiduelle sous SP est remise à zéro avant l'inactivité ; (2) même dans l'inactivité (`pc=020d` sur SG-1000, `pc=4177` sur MSX), le mode rapide ne calcule que les drapeaux vivants : `XOR A` suivi de `JR Z` émet `Z.f = z80_sz(Z.a)` au lieu de `z80_szp(Z.a)`, donc le bit PV de F diffère de l'interpréteur à l'échéance (`sg1000 f3` : `c8f3b458` contre `4716f3f4` ; `msx f3` : `13015edb` contre `f4036667` lors des essais intermédiaires). La fixture matérialise donc F avant l'inactivité par `XOR A; PUSH AF; POP AF` (`PUSH AF` rend tous les drapeaux vivants pour l'analyse) ; c'est un alignement du point d'observation, pas un correctif du chemin rapide. Le mode rapide peut toujours différer de `run_hash` interpréteur quand des drapeaux morts restent partiels ; aucune référence n'a été modifiée et ce comportement est consigné ici (pas de capture externe à passer à `deepeel desync`, la divergence est interne entre chemins d'exécution du même code généré).
+
+**Résultats bruts (CTest final).**
+
+```text
+sg1000: ok; events 12: a181a2b0208121c083c130f0; states equal at frames (1, 2, 3, 4, 5)
+sms:    ok; events 18: a181a2404142b0208121c083c130d080d1f0; states equal at frames (1, 2, 3, 4, 5)
+gg:     ok; events 18: a181a240414260b020812161c08350c130f0; states equal at frames (1, 2, 3, 4, 5)
+msx:    ok; events 18: a181a23f4041424344b0208121c083c130f0; states equal at frames (1, 2, 3, 4, 5)
+```
+
+### Vérification finale et prochaine action
+
+```bash
+cd /run/media/m/Windows/nights/ds/zplan/m0boy
+TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+  systemd-run --user --scope -q --slice=claude.slice nice \
+  ctest --test-dir build -R '^z80_|^neogeo_z80_random$' --output-on-failure
+# 100% tests passed out of 15 ; 1 Skipped (z80_reference_corpus) ; Total Test time (real) = 354.99 s
+# neogeo_z80_random 62.59 s, z80_execution_reference 0.01 s, z80_fast_path_against_reference 10.56 s,
+# z80_diff_sg1000 22.73 s, sms 25.31 s, gg 26.25 s, msx 26.93 s, neogeo 46.43 s, megadrive 51.15 s, ngp 29.41 s,
+# z80_fidelity_sg1000 11.82 s, sms 13.85 s, gg 13.87 s, msx 14.04 s.
+```
+
+Aucune mesure de performance ni de coût CPU n'a été refaite en Z1bis/Z2 (travail de tests et d'observabilité du harnais ; le changement `sg_host.c` n'ajoute qu'une option d'export). Aucun corpus externe, ROM ou BIOS n'a été ajouté au dépôt ; aucun `push`.
+
+**Prochaine action — Z2bis**, conformément à l'ordre du plan : traiter MEMPTR/WZ, les cas non documentés (`SCF`/`CCF` avec Q, `PV` de `LD A,I`/`LD A,R` interrompu, drapeaux des répétitions de blocs interrompues), les modes d'interruption (IM 0/IM 2, NMI pendant HALT/juste après EI/répétition), le temps du bus MSX et le temps du bus Mega Drive, en commençant par un test par point et en vérifiant les trois chemins (interpréteur, précis, rapide) ; les manques de code RAM des quatre Z80 principaux et de la Neo Geo restent pour Z3bis.
