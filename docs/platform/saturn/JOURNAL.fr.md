@@ -2337,3 +2337,17 @@ tracé agrandi (`vdp1_raster`), même à l'échelle 1 ; le tampon de la machine,
 pans de décor manquent (ciel ou fond à la place) : le jeu ne dessine pas hors de son écran et Sega Rally n'a pas de
 retouches `games/*.edits`. Sans retouches, le mode large montre donc des trous. Le laisser désactivé par défaut pour
 ces jeux reste à décider par le propriétaire.
+
+### 28 décembre 2026 · Sega Rally, étape 7 — partie jouée de la campagne : son rétabli, cadence mesurée
+
+**Son.** La machine Saturn de deepeel n'avait pas `audio_read` : la partie jouée (`--pad-file`) ne sortait aucun son.
+Ajouté (`src/mach/saturn_machine.c`), ce qui sert aussi aux fenêtres de comparaison (`core_screen.c`). Vérifié avec
+`SDL_AUDIODRIVER=disk` : 369 441 échantillons non nuls sur 75 s. Aucun test automatique ajouté.
+
+**Cadence.** Même commande que la fenêtre de campagne (`deepeel saturn explore … --jobs 1 --observe --pad-file`),
+sortie isolée, démonstration : 10,9 images/s entre 25 et 65 s ; un cœur occupé à 100 %, environ 3 millions
+d'instructions invitées par seconde (journal de la campagne en course : 2,1). `perf` sur 20 s : collecte (`run_path`,
+`obs_*`, `rom_index`, `type_write`, `flow`, `state_hash`…) et exécution de l'interpréteur (`step_inner`, `bus_access`,
+`saturn_devices_tick`…) se partagent l'essentiel ; ni l'affichage ni l'attente n'y pèsent. À cette cadence le son reste
+haché. Un réglage ne suffit pas pour atteindre 60 images/s : il faut que la partie jouée exécute le programme
+recompilé en collectant la couverture, ce qui reste à faire.

@@ -74,9 +74,9 @@ typedef struct {
     SDL_AudioDeviceID audio_device;
     atomic_uint keys;
     int controller_init, audio_init;
+#endif
     unsigned audio_count;
     int16_t audio_pcm[2048];
-#endif
     uint64_t streams_read;
     FILE *code_rows;       // DEEPEEL_SAT_CODE_DIR: the instructions this worker executed, for the recompiler
     uint8_t *code_seen;    // the (address, opcode) pairs already written, hashed
@@ -1889,6 +1889,25 @@ static void set_input(DpMachine *m, uint32_t mask)
       if (d) fprintf(stderr, "input frame=%llu pad=%04x\n", (unsigned long long)s->runtime.state.frame, (unsigned)mask); }
 }
 
+static void saturn_audio_sample(void *user, int16_t left, int16_t right)
+{
+    DpSaturn *s = user;
+    if (s->audio_count + 2 > sizeof s->audio_pcm / sizeof *s->audio_pcm) return;
+    s->audio_pcm[s->audio_count++] = left;
+    s->audio_pcm[s->audio_count++] = right;
+}
+// The samples of the SCSP since the last call, for the player window of a campaign (core.c, --pad-file).
+static unsigned audio_read(DpMachine *m, int16_t *stereo, unsigned max_frames)
+{
+    DpSaturn *s = m->impl;
+    s->runtime.audio = saturn_audio_sample;
+    unsigned frames = s->audio_count / 2;
+    if (frames > max_frames) frames = max_frames;
+    memcpy(stereo, s->audio_pcm, frames * 2 * sizeof *stereo);
+    s->audio_count = 0;
+    return frames;
+}
+
 #ifdef DP_HAS_GUI
 static const SDL_Scancode saturn_keys[] = {
     SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
@@ -1911,13 +1930,6 @@ static int SDLCALL saturn_key_event(void *user, SDL_Event *event)
     return 1;
 }
 
-static void saturn_audio_sample(void *user, int16_t left, int16_t right)
-{
-    DpSaturn *s = user;
-    if (s->audio_count + 2 > sizeof s->audio_pcm / sizeof *s->audio_pcm) return;
-    s->audio_pcm[s->audio_count++] = left;
-    s->audio_pcm[s->audio_count++] = right;
-}
 #endif
 
 static void saturn_live_audio(DpMachine *m);
@@ -2432,7 +2444,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         // SaturnState.pad: Up Down Left Right A B C Start X Y Z L R, bits 0 to 12
         .stream_progress = stream_progress,
         .play_pads = saturn_pads, .n_play_pads = sizeof saturn_pads / sizeof *saturn_pads, .input_start = 1u << 7,
-        .input_bits = 0x1FFFu, .human_pad = human_pad, .events = events, .advance_frame = advance_frame, .set_input = set_input,
+        .input_bits = 0x1FFFu, .human_pad = human_pad, .audio_read = audio_read, .events = events, .advance_frame = advance_frame, .set_input = set_input,
         .clone = clone_machine, .close = close_machine,
     };
     const char *pcs = getenv("DEEPEEL_SAT_CHECKPOINTS");
