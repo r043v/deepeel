@@ -61,3 +61,10 @@ antérieures ne sont plus directement comparables.
   états reviennent à deepeel. CTest `ws_scout`.
 - `--load-state` du jeu construit accepte un instantané deepeel d'une cartouche à SRAM.
 - Détails : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
+
+## 2026-12-28 : portage cadencé par les IRQ du jeu
+
+- `--ws-port` ne compte plus les cycles (attentes, IRQ à la ligne, `REP MOVS`/`STOS` en boucles C) ; `bench_ws_port`
+  47,32 -> 26,44. Le son n'est plus identique à l'octet : jugé par `deepeel desync audible`, nouvelle commande.
+- Détails et tolérance : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
+

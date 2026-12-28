@@ -40,6 +40,18 @@ vidéo en cours d'image.
 
 Chaque étape se compare au mode fidèle : images aux mêmes trames de jeu, sauvegardes, son.
 
+## Règle : le portage vise la vitesse, pas le cycle
+
+Décision du propriétaire (28 décembre 2026), pour toutes les plateformes : le portage n'est pas strict, il court-circuite
+au maximum (attentes, sondages, copies, registres). L'exactitude reste au mode fidèle et au mode trame ou ligne.
+
+- Le son et ses évènements sont cadencés par les timers et interruptions du jeu, livrés à la ligne ou à la trame, comme
+  le ferait le portage de l'auteur. Compter des cycles n'est admis que si aucun raccourci ne donne un son juste à
+  l'oreille.
+- La preuve du portage ne demande pas un son identique à l'octet. Elle compare ce qui s'entend (`deepeel desync
+  audible` : suite des écritures sonores par trame, niveau et spectre) avec une tolérance écrite dans le test. La preuve
+  exacte reste celle du mode fidèle.
+
 ## Limites
 
 - Le code chargé ou modifié en RAM garde ses gardes.

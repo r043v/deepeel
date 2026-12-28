@@ -53,7 +53,8 @@ Lire les [contrats de couverture](../COUVERTURE.fr.md), les fiches
 pour tous les modes interactifs.
 
 **État au 28 décembre 2026 (branche `ag-wsdos-1228`) : étape 1 faite et verte** ; le son du portage est réglé (voir
-« Son du portage » ci-dessous). **Étape 1bis faite pour WS** (« Étape 1bis » en fin de document) ; l'étape 2 est la
+« Son du portage » ci-dessous), puis le portage refait au rythme des lignes (« Portage cadencé par les IRQ » en fin de
+document, qui remplace ce choix). **Étape 1bis faite pour WS** (« Étape 1bis » en fin de document) ; l'étape 2 est la
 suite.
 
 ## Plan et critères de sortie
@@ -238,6 +239,8 @@ Le surcoût du portage n'est pas analysé par profil. Piste à vérifier à l'é
 
 ## Son du portage (28 décembre 2026)
 
+Remplacé le même jour : voir « Portage cadencé par les IRQ ». Ce qui suit vaut toujours pour le mode fidèle.
+
 ### Ce qui a été fait
 
 L'instant d'une écriture dépend de toutes les instructions précédentes, interruptions comprises : compter « jusqu'aux
@@ -344,3 +347,60 @@ nouveau (la campagne avait déjà tout le programme) ; trois autres ont été co
 Étape 2 (socle 16 bits) : étendre `tests/test_ws_random.py` (`wonderswan_random`) aux préfixes, au dépassement d'IP,
 aux alias CS:IP, au REP interrompu et au changement de banque entre deux entrées, et comparer longueur, flot et
 destination entre analyse, traduction et exécution.
+
+## Portage cadencé par les IRQ (28 décembre 2026)
+
+Décision du propriétaire : le portage n'est pas strict, il vise la vitesse ; l'exactitude reste au fidèle et au mode
+trame ou ligne ; compter des cycles n'est admis que si aucun raccourci ne donne un son juste à l'oreille. La règle est
+dans le [modèle de portage](../RECOMPILATION-PORTAGE.fr.md).
+
+### Ce qui a été fait
+
+- `--ws-port` ne compte plus aucun cycle : le temps passe d'une ligne aux attentes reconnues, et un filet (`WS_GEN_FUEL`,
+  4096 retours en arrière ou entrées de région) empêche une attente non reconnue de bloquer. `REP MOVS`/`STOS` sont des
+  boucles C. Détail et limites : `docs/platform/ws/RECOMPILATION.fr.md` de m0boy.
+- Nouvelle commande `deepeel desync audible` : niveau et spectre du PCM par fenêtre, suite des écritures par registre
+  sonore. Sert la preuve ; options `--show` et `--list PORT` ajoutées pendant le diagnostic.
+- `ws_recomp_proof` : fidèle inchangé (identique à l'interpréteur sur tout) ; portage jugé par `audible` et par l'image.
+
+### Tolérance écrite
+
+Mêmes valeurs par registre sonore, à 1 trame près. Par fenêtre de 4 trames à partir de la trame 5 (la première contient
+l'amorçage, instantané dans le portage) : niveau à 10 % près, cosinus des spectres à 0,90 au moins ; 0,75 pour le seul
+haut-parleur de la cartouche couleur.
+
+### Résultats (observations de l'outil, cartouches synthétiques)
+
+| | mono | couleur |
+|---|---:|---:|
+| Écritures sonores concordantes | 4887 sur 8 ports | 9656 sur 18 ports |
+| Écart de niveau, au pire | 3,2 % | 2,0 % |
+| Spectre, au pire : haut-parleur / gauche / droite | 0,982 / 0,949 / 1,000 | 0,783 / 0,997 / 0,998 |
+| Instructions interprétées, fidèle puis portage | 30 737 puis 21 | 31 928 puis 21 |
+
+| `bench_platforms.py` | portage d'origine | portage au cycle | portage actuel | fidèle |
+|---|---:|---:|---:|---:|
+| instructions hôte par instruction invitée | 75,78 | 47,32 | 26,44 | 47,30 |
+
+Vérifié aussi : `ws_recomp_proof` avec 100 répétitions, `test_ws_e2e.py`, `test_ws_random.py` (le portage y joue des
+cartouches qui s'arrêtent, avec une attente non reconnue et des `REP`), CTest `ws_scout`, `ws_bridge`, `ws_regs_parity`,
+`cov_loop_ws`, `bench` `ws` et `ws_port`.
+
+### Défauts trouvés en route
+
+- `WS_GEN_SPEND()` versait encore les cycles à chaque sortie de région : le temps passait deux fois et environ 7 IRQ de
+  timer par trame se perdaient. Trouvé avec `desync audible` (retard progressif des écritures), puis `--trace-lines`.
+- Haut-parleur couleur à 0,783 : la voix 2 y est écrite par le DMA sonore tous les 128 cycles et par l'IRQ du timer ; la
+  valeur entendue dépend du cycle de l'IRQ dans la ligne. Confirmé par un essai temporaire sans l'écriture de l'IRQ
+  (0,901). La fixture n'est pas modifiée. **Ce n'est pas jugé à l'oreille** : à écouter si un jeu fait de même.
+
+### Non fait, non vérifié
+
+Aucun jeu réel, aucune écoute humaine. Un son échantillonné cadencé par une boucle de délai, sans timer, serait faux en
+portage. Les trames en retard du jeu d'origine disparaissent. `LODS`/`CMPS`/`SCAS` répétés restent interprétés.
+
+### Prochaine action
+
+Étape 2 (socle 16 bits), comme ci-dessus. Pour le portage : écouter un jeu réel hors dépôt et comparer avec `audible`
+une capture fidèle et une capture portage.
+

@@ -12,6 +12,7 @@ int dp_desync_align(int argc, char **argv);
 int dp_desync_cyclediff(int argc, char **argv);
 int dp_desync_evdiff(int argc, char **argv);
 int dp_desync_syncpoints(int argc, char **argv);
+int dp_desync_audible(int argc, char **argv);
 int dp_desync_costs(int argc, char **argv);
 int dp_desync_info(int argc, char **argv);
 int dp_desync_hashdiff(int argc, char **argv);
