@@ -2373,3 +2373,54 @@ ne montraient pas le défaut. `ctest -R 'saturn_vdp1_gpu|saturn_smooth'` : 7/7 (
 
 **Écart restant.** Avec d'autres graines, un point reste parfois ouvert (1 sur 1,4 million) dans un quad concave : le
 shader traite le contour comme convexe. Non corrigé. La course n'a pas été recapturée à ×1, ×2 et ×4 pour cette étape.
+
+## 28 décembre 2026 · seconde passe Saturn : fermeture des écarts confirmés
+
+Passe sur les branches locales `fid-saturn` de `memscan` (base `b7eaa9d3`) et `m0boy` (base `4a0738ed`),
+sans push, sans toucher Sega Rally ni `/home/m/dev`. Chaque écart confirmé encore « à faire » est corrigé avec son test
+ou écarté avec sa raison dans `CONFORMITE.fr.md` ; l'en-tête et les §3 et §5 ne laissent plus aucun « à faire ».
+
+Corrections :
+
+- **MEM-01a / CART-03a / SCU-01e** — cartouche ROM de données CS0 (`$02000000`, cache `$22000000`) et sources DMA
+  A-bus ROM/dummy : m0boy `99428b80`, tests memscan `bea88dab` (`saturn_fidelity_cart-rom`,
+  `saturn_fidelity_dma-abus-sources`) et option hôte `720f0347` (`--cart-rom`) ; ST-TECH-46 §1/§6, ST-097 §1.2,
+  ST-210 n° 1.
+- **SMPC-03a** — `SYSRES` (`$0D`) : reset général après 100 ms, HLE et BIOS, RAM de sauvegarde conservée ; m0boy
+  `dd6ff68e`, test `d100ddd8` (`saturn_fidelity_sysres`) ; ST-169 §2.3.
+- **SMPC-06a / 06b** — souris (`$E3`), SEGA Tap et SATURN 6P Multitap : m0boy `3fe9af19`, test `1a864966`
+  (`saturn_pad`) ; ST-169 tableaux 3.7, 3.16, 3.17, 3.21.
+- **SCU-04a / 04b / SCU-02a** — Timer 0 remis à zéro à VBlank OUT et incrémenté à chaque HBlank (T0C 0 au VBlank OUT,
+  1..263 sur les lignes), Timer 1 avec T1S rechargé au HBlank (0 = 512) et décompte à 7 MHz (4 horloges maître), T1MD
+  bit 8, facteur DMA 5 sur le front montant de Sound Request sans relance tant qu'il reste haut ; m0boy `96f9cd94`,
+  test `6e2bc041` (`saturn_fidelity_scu-timers`, `saturn_fidelity_dma-sound-request`, mise à jour `saturn_hblank`) ;
+  ST-097 §2.2 figures 2.12-2.14, ST-210 n° 21/30/31. Les IRQ HBlank source 2 restent sur les lignes actives.
+- **V1-6** — modes rotation 16/8 et HDTV de `TVMR` : dessin, effacement et rendu dans le logiciel et Vulkan ; m0boy
+  `dd334b03`, test `saturn_vdp1_manual_test` étendu (effacement TVM), `saturn_vdp2_effects_test` et nouveau
+  `saturn_tvmr_test` (parité logiciel/Vulkan) ; doc memscan `f5d923b2` ; ST-013 §4.1 tableau 4.2 et §4.4, ST-058
+  §6.4. La graine de reset `TVMR` passe de `0x0003` à `0x0000`, car TVM 3 est la rotation 8 dans ST-013 et non le
+  16 bits par défaut.
+- **Fixture `saturn_dma_end`** — `31e9f9c5` : l'esclave du test masque HBlank-in et VBlank-in (`SR=0xf0`), comme sur
+  main (`61dcdd55`) ; sans table de vecteurs il partait en fuite. Le test échouait déjà sur la base `4a0738ed`.
+
+Écartés avec leur raison : **SCU-05a / CART-02c** (attentes A-bus programmables, accès instantané plus permissif,
+aucun jeu du commerce identifié n'en dépend ; ST-097 §3.6) et **CD-06b** (Seek calé sur le modèle Saturnus, ST-162
+§4.2 ne fixe que la position et des bornes ; aucun jeu identifié n'exige l'état intermédiaire).
+
+Vérifications :
+
+- m0boy (`/run/media/m/Windows/nights/br/fid/m0boy-build`) : `ctest -R '^saturn'` hors `saturn_code`,
+  `saturn_unseen_disc`, `saturn_port`, `saturn_wait` et `saturn_sync` donne 40/40 réussis, dont
+  `saturn_vdp1_manual_*`, `saturn_vdp2_effects`, `saturn_tvmr`, `saturn_deinterlace`, `saturn_vdp1_gpu_*` et
+  `saturn_vdp2_gpu*`. `saturn_code` échoue de façon identique sur la base `4a0738ed` (divergence JIT/interpréteur
+  préexistante, cas 12) ; `saturn_unseen_disc` demande `bin/m0recomp` ; `saturn_port`, `saturn_wait` et
+  `saturn_sync` n'ont pas été rejoués.
+- memscan (`/run/media/m/Windows/nights/br/fid/memscan-build`) : `ctest -R '^saturn'` donne 62/66 réussis, 1 sauté
+  (`saturn_memmap_parity`), 3 échecs d'environnement hors modèle : `saturn_checkpoints` (module Python `zstandard`
+  ou Python 3.14 absent), `saturn_r1` et `saturn_static_disc` (`bin/m0recomp` non construit). Tous les tests Saturn du
+  modèle passent, dont les nouveaux `saturn_fidelity_*` et `saturn_pad`, `saturn_hblank`, `saturn_vdp`, `saturn_bus`,
+  `saturn_hle_services`.
+- NiGHTS (image US 3D Control Pad, `--bios-hle auto`, film `n1.pads`, 12 000 premières trames) : log final et dump
+  `SaturnStateDump` identiques octet pour octet entre `4a0738ed` et `fid-saturn` (`pc=060b990a`,
+  `cycles=5743580370`, `irqs=36134`, `hash=aeaafafc55d2f40f`).
+- Aucune ROM, aucun BIOS ni sortie de jeu dans les dépôts ; disque Windows à environ 3923 Mio libres après les builds.

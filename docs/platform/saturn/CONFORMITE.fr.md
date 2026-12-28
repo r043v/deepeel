@@ -3,7 +3,7 @@
 Suite de `FIDELITE.fr.md` (audit du 27/12/2026). Ce document ne retient que ce qui a été **revérifié** : ligne de code et
 manuel Sega. Code de référence : m0boy `targets/saturn`.
 
-**État : chaque écart a une ligne : VDP1 et VDP2 aux §1 et §2, les autres au §5, toutes jugées sur code et manuel. Restent des écarts confirmés « à faire » (cartouche ROM, périphériques, temps du SCU et du bloc CD, SYSRES), aux §3 et §5.**
+**État : chaque écart a une ligne : VDP1 et VDP2 aux §1 et §2, les autres au §5, toutes jugées sur code et manuel. Les écarts confirmés de cette passe sont corrigés avec leur test : cartouche ROM CS0 et sources DMA A-bus, `SYSRES`, souris et multitaps SMPC, timers SCU 0/1 et facteur DMA 5, modes `TVMR` ; les rares lignes encore écartées au §5 donnent leur raison.**
 
 ## 1. VDP1
 
@@ -132,17 +132,17 @@ Restent de ces postes : facteur DMA 5 (Sound Request, il faut mémoriser le fron
 vecteur 67) de l'esclave, masqués par son seul SR ; le HLE pose un `rte` à ces deux vecteurs de l'esclave. Les signaux à
 niveau sont approchés par une demande par période de blanking.
 
-### Confirmés, non corrigés
+### Confirmés : traitement de cette passe
 
-| N° | Écart | Pourquoi pas maintenant |
-|----|-------|-------------------------|
+| N° | Écart | Traitement |
+|----|-------|------------|
 | SCU-04a | Timer 0 compté depuis le début de trame et non depuis VBlank OUT | ST-210 n° 30 le confirme. Corrigé : compteur remis à zéro à VBlank OUT et incrémenté à chaque HBlank, T0C=0 au VBlank OUT et 1..263 sur les lignes (`test_saturn_fidelity` `scu-timers`) ; les IRQ HBlank source 2 restent sur les lignes actives par défaut |
 | SCU-04b | Timer 1 : ni T1S ni décompte à 7 MHz | ST-210 n° 31. Corrigé : T1S chargé au HBlank si arrêté (0 = 512), décompte à 7 MHz (4 horloges maître), T1MD bit 8 (`test_saturn_fidelity` `scu-timers`) |
-| SCU-05a | ASR0, ASR1, AREF jamais appliqués | touche les temps, aucune mesure |
-| CD-06b | Seek immédiat, sans état SEEK | touche les temps ; modèle calé sur Saturnus |
+| SCU-05a | ASR0, ASR1, AREF jamais appliqués | écarté : attentes programmables des cartouches A-bus ; aucun jeu du commerce ne dépend de leur durée, accès instantané reste plus permissif (ST-097 §3.6) |
+| CD-06b | Seek immédiat, sans état SEEK | écarté : déplacement calé sur le modèle Saturnus ; ST-162 §4.2 ne fixe que la position et des bornes de durée, aucun jeu identifié n’exige l’état intermédiaire |
 | SMPC-03a | `SYSRES` absent | corrigé (`test_saturn_fidelity` `sysres`) : reset général après 100 ms, HLE et BIOS, RAM de sauvegarde conservée (ST-169 §2.3) |
 | SMPC-06a, 06b | Souris, clavier, autres manettes, multitap | souris et multitaps SEGA Tap/6P corrigés (`saturn_pad`, ST-169 tableaux 3.7, 3.16, 3.17, 3.21) ; clavier et périphériques à verrou non couverts |
-| MEM-01a | Cartouche ROM de données | fonction à ajouter (image de cartouche) |
+| MEM-01a | Cartouche ROM de données | corrigé : image CS0 fournie par l’hôte (`--cart-rom`), lecture/alias cache et conservation au reset (`cart-rom`) ; ST-TECH-46 §1, §6, ST-097 §1.2 |
 
 ### Réfutés (la contre-vérification se trompait)
 
@@ -269,7 +269,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SCU-03d | Latch SCU (SAT_SCU_LATCH) vs simple bit de statut : écart … | sans objet | ici | `saturn_devices.c:164` ; ST-097 §3.5 |
 | SCU-04a | Timer 0 : compteur simulé par k % frame_lines == T0C, référence de … | confirmé | ici | corrigé avec SCU-04a §3 (`scu-timers`) |
 | SCU-04b | Timer 1 : pas de décompte à 7 MHz, T1S ignoré, IRQ émise à chaque … | confirmé | ici | corrigé avec SCU-04b §3 (`scu-timers`, `saturn_hblank`) |
-| SCU-05a | A-bus : ASR0/ASR1/AREF stockés mais jamais appliqués aux accès … | confirmé | ici | à faire : §3 |
+| SCU-05a | A-bus : ASR0/ASR1/AREF stockés mais jamais appliqués aux accès … | confirmé | ici | écarté : durées d’attente programmables des cartouches A-bus, sans effet sur les données ; accès instantané plus permissif, aucun jeu identifié n’en dépend — `saturn_devices.c:1833` ; ST-097 §3.6 |
 | SCU-05b | RSEL/VER : VER non renseigné (et écriture acceptée), RSEL non exploité | confirmé | ici | écarté : le manuel donne une version 1 à 4 sans dire celle des consoles ; aucune preuve pour en choisir une — `saturn_devices.c:492` ; ST-097 figure 3.32 |
 | SCU-05c | AIACK / A-bus externe : pas de cycle d'acquittement, pas de … | confirmé | ici | écarté : aucun périphérique A-bus modélisé ne lève ces lignes — `saturn_devices.c:216` ; ST-097 §3.6, tableau 2.1 |
 | SCU-06a | ALU : cas limites de débordement/saturation « non couverts par un … | incertain | ici | inchangé : le manuel ne tranche pas les cas limites — `saturn_scudsp.c:71` ; ST-097 §4.5 |
@@ -313,7 +313,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | CD-05a | Initialisation $04 : ni ouverture/fermeture plateau, ni attente de … | confirmé | ici | écarté : pas de couvercle chez les hôtes — `saturn_cd.c:823` ; ST-162 §4.1 |
 | CD-05b | Set Sector Length $60 ignoré : toujours 2048 octets, Calculate … | confirmé | ici | corrigé, côté lecture : 2336, 2340, 2352 et Form 2 de 2324 octets (`saturn_cd`) — `saturn_cd.c:975` ; ST-162 §5.4, `CDC_SetSctLen` |
 | CD-06a | Play Disc : modes de répétition (CDC_PM_REP_*, répétition … | confirmé | ici | corrigé : répétitions 1 à 14 et infinie, compte dans le rapport (`saturn_cd`) — `saturn_cd.c:464` ; ST-162 §4.2, §6.5 |
-| CD-06b | Seek $11 : pas de délai/statut SEEK/BUSY, position sautée … | confirmé | ici | à faire : §3 |
+| CD-06b | Seek $11 : pas de délai/statut SEEK/BUSY, position sautée … | confirmé | ici | écarté : le déplacement suit le modèle Saturnus ; ST-162 §4.2 ne donne que la position et des bornes, aucun jeu du commerce identifié n’exige l’état SEEK intermédiaire — `saturn_cd.c:386` ; ST-162 §4.2 |
 | CD-06c | Scan $12 : statut PAUSE + PEND immédiats, aucun balayage réel, pas … | confirmé | ici | écarté : avance rapide audible, employée par un lecteur de CD — `saturn_cd.c:959` ; ST-162 §4.2 (Scan) |
 | CD-07a | Get Copy Error $67 renvoie toujours 0 : sans objet tant que copie … | sans objet | ici | `saturn_cd.c:972` ; ST-162 §8.2 (GetCopyErr) |
 | CD-07b | Get Sector Info $54 : l'audit affirme qu'il ne renvoie pas les … | réfuté | ici | `saturn_cd.c:962` ; ST-162 §7.2.6 |
@@ -407,7 +407,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | CART-01b | La cartouche de sauvegarde CS1 n'est ni intégrée à BUP_* (device 1) … | confirmé | ici | écarté : avec BUP-01d et BUP-02a — `saturn_bus.c:197` ; ST-162-R1 p. 40 |
 | CART-02a | Extended RAM Cartridge : pas de mode 8 Mbit (ID $5Ah), seulement 32 … | confirmé | ici | écarté : les jeux qui acceptent la carte 1 Mio acceptent la carte 4 Mio |
 | CART-02b | Pas de vérification de l'écriture d'initialisation à $257EFFFE | sans objet | ici | `saturn_bus.c:251` ; ST-TECH-47 §4 |
-| CART-02c | Registres A-bus ASR0/AREF non appliqués ; vitesse carte ≈ WRAM au … | confirmé | ici | à faire : attentes A-bus (ASR0, AREF) sans mesure |
+| CART-02c | Registres A-bus ASR0/AREF non appliqués ; vitesse carte ≈ WRAM au … | confirmé | ici | écarté : attentes programmables des cartouches mémoire, sans effet sur les données ; accès plus rapide, aucun jeu du commerce identifié n’en dépend — `saturn_devices.c:1833` ; ST-097 §3.6 |
 | CART-02d | Restrictions DMA/burst de la RAM cart : « écritures SCU DMA … | réfuté | ici | `saturn_devices.c:322` ; ST-TECH-47 §7 ; ST-210 n° 1 |
 | CART-02e | Division DRAM0/DRAM1 non distincte | sans objet | ici | `saturn_bus.c:42` ; ST-TECH-47 §3 |
 | CART-03a | Cartouche de données ROM CS0 ($02000000/cache $22000000) absente : … | confirmé | ici | corrigé avec MEM-01a (`test_saturn_fidelity` `cart-rom`) ; ST-TECH-46 §1, §6 |
