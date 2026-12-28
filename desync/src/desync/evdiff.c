@@ -47,7 +47,7 @@ static void show(const char *tag, const Ev *e) {
 }
 
 int dp_desync_evdiff(int argc, char **argv) {
-    const char *pa = NULL, *pb = NULL, *kinds = NULL, *dsy = NULL; long long tol = 0, lag = 0, tshift = 0; long long pctol = 0; int align = 0, lagset = 0, tshiftset = 0, nopc = 0, ctx = 3, cpu = -1; long long skipf = 0;
+    const char *pa = NULL, *pb = NULL, *kinds = NULL, *dsy = NULL; long long tol = 0, lag = 0, tshift = 0; long long pctol = 0; int align = 0, lagset = 0, tshiftset = 0, nopc = 0, novalue = 0, ctx = 3, cpu = -1; long long skipf = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--tol") && i + 1 < argc) tol = atoll(argv[++i]);
         else if (!strcmp(argv[i], "--lag") && i + 1 < argc) lag = atoll(argv[++i]), lagset = 1;          // pairs frame f of A with f+lag of B
@@ -58,11 +58,12 @@ int dp_desync_evdiff(int argc, char **argv) {
         else if (!strcmp(argv[i], "--cpu") && i + 1 < argc) cpu = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pc-tol") && i + 1 < argc) pctol = atoll(argv[++i]);   // spin loops: the interrupted pc is phase noise
         else if (!strcmp(argv[i], "--align")) align = 1;
+        else if (!strcmp(argv[i], "--no-value")) novalue = 1;
         else if (!strcmp(argv[i], "--no-pc")) nopc = 1;
         else if (!strcmp(argv[i], "--dsy") && i + 1 < argc) dsy = argv[++i];
         else if (!pa) pa = argv[i]; else if (!pb) pb = argv[i];
     }
-    if (!pa || !pb) { fprintf(stderr, "usage: desync evdiff A.ev B.ev [--tol TICKS] [--lag N] [--tshift T] [--kinds RULES (names, .class, #level, -exclusion)] [--from FRAME] [--cpu N] [--align] [--pc-tol BYTES] [--no-pc] [--context K] [--dsy A.dsy:B.dsy]\n"); return 2; }
+    if (!pa || !pb) { fprintf(stderr, "usage: desync evdiff A.ev B.ev [--tol TICKS] [--lag N] [--tshift T] [--kinds RULES (names, .class, #level, -exclusion)] [--from FRAME] [--cpu N] [--align] [--pc-tol BYTES] [--no-pc] [--no-value] [--context K] [--dsy A.dsy:B.dsy]\n"); return 2; }
     FILE *fa = fopen(pa, "r"), *fb = fopen(pb, "r");
     if (!fa || !fb) { perror("evdiff"); return 2; }
     // Load both streams (kind/cpu filtered).  Two cores never start at the same event, so --align first finds the earliest
@@ -71,7 +72,7 @@ int dp_desync_evdiff(int argc, char **argv) {
 #define WANT(e) (kind_wanted(kinds, (e).k, (e).f) && (cpu < 0 || (int)(e).x == cpu) && (long long)(e).f >= skipf)
     while (rd(fa, &e)) if (WANT(e)) { if (na == ca_) A = realloc(A, (ca_ = ca_ ? ca_ * 2 : 4096) * sizeof *A); A[na++] = e; }
     while (rd(fb, &e)) if (WANT(e)) { if (nb == cb_) B = realloc(B, (cb_ = cb_ ? cb_ * 2 : 4096) * sizeof *B); B[nb++] = e; }
-#define EQ(P, Q) (!strcmp((P).k, (Q).k) && (P).x == (Q).x && (P).a == (Q).a && (P).b == (Q).b && (P).v == (Q).v && (nopc || ((long long)(P).pc - (long long)(Q).pc <= pctol && (long long)(Q).pc - (long long)(P).pc <= pctol)))
+#define EQ(P, Q) (!strcmp((P).k, (Q).k) && (P).x == (Q).x && (P).a == (Q).a && (P).b == (Q).b && (novalue || (P).v == (Q).v) && (nopc || ((long long)(P).pc - (long long)(Q).pc <= pctol && (long long)(Q).pc - (long long)(P).pc <= pctol)))
     size_t i0 = 0, j0 = 0;
     if (align) {
         size_t best = (size_t)-1; const size_t win = 4000;
@@ -92,6 +93,7 @@ int dp_desync_evdiff(int argc, char **argv) {
             hist[nh++ & 15] = *ea;
         } else { content = 1; ca = *ea; cb = *eb; break; }
     }
+    if (novalue) printf("evdiff: ignoring field v (values)\n");
     if (lag) printf("(frame lag %+lld between A and B)\n", lag);
     printf("evdiff: %llu paired events, %llu with |dt| > %lld ticks (max %lld)\n", n, nt, tol, maxd);
     if (timing) { printf("first TIMING difference (B-A = %+lld ticks):\n", td); show("A", &ta); show("B", &tb); }
