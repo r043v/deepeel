@@ -659,3 +659,16 @@ python3 -B tests/pico8_desync.py --generator BUILD/bin/m0recomp --deepeel DEEPEE
 
 Suite réussie sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans métatable pour les deux scénarios. Une clé présente (champ false ou élément du tableau) est écrite sans métaméthode. Une clé absente, ou retirée par nil, passe à la table de repli sans être créée dans la table d’origine. La fonction reçoit la table, la clé et la valeur (nombre, false et nil), son résultat est ignoré. La chaîne à deux niveaux s’arrête à la première table qui possède la clé. Le cycle fait échouer coresume avec le suffixe `loop in settable`. Pause avant le portage natif.
 
+<a id="p03m10"></a>
+## 2026-12-28 — P03m — `__newindex` en natif
+
+m0boy `7b9ffc22`. Dans p8rt.c, `table_set` suit `__newindex` sans récursion (100 consultations), une table sans métatable garde le chemin direct au prix d’une lecture d’en-tête. L’appel des métaméthodes est commun avec `__index` (`meta_call`). Dans p8c.c, les écritures d’une cartouche reprenable passent par `p8_tryset_p`, qui fait échouer la coroutine sur un cycle. Les autres gardent `p8_set_p`. Le profil des sites compte les deux comme écritures.
+
+```bash
+cmake --build BUILD --target m0recomp p8c
+python3 -B tests/pico8_desync.py --generator BUILD/bin/m0recomp --deepeel DEEPEEL --lib LIBDSY4 --femto ../femto8
+ctest --test-dir BUILD -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+```
+
+Suite verte sur hôte Linux. Les scénarios newindex et newindex_chain concordent avec femto8 sur input, screen, palette, rng et fps, en normal et sous P8_GC_STRESS, et la restauration reproduit chaque exécution. CTest 1/1, firmwares Pokitto gcc (81 976 octets) et clang (93 024 octets) construits. Non vérifié : suspension dans la fonction, ARM exécuté et matériel.
+

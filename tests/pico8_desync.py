@@ -584,6 +584,8 @@ __gfx__
             ("table_index", table_index_cart, table_index),
             ("index_chain", index_chain_cart, index_chain),
             ("function_index", function_index_cart, function_index),
+            ("newindex", newindex_cart, newindex),
+            ("newindex_chain", newindex_chain_cart, newindex_chain),
         ):
             cart.write_text(source)
             project = folder / name

@@ -11,7 +11,7 @@ TOOLS = ROOT / "tools/pico8"
 # Count instruction visits, not helper invocations inside a SETLIST loop.
 PATHS = {
     "read": "get_p", "read_string": "gets_p",
-    "write": "set_p", "write_list": "tab_seti",
+    "write": "set_p tryset_p", "write_list": "tab_seti",
     "call": "call",
     "numeric": "add_p sub_p mul_p div_p mod_p arith_p unm_p forprep",
     "compare": "eqi_p lti_p lei_p", "length": "len_p", "concat": "concat_p",
