@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**28 décembre 2026 · R4 périphériques natifs et fin de DMA programmée vérifiés. Suite R5, fonctions.**
+**28 décembre 2026 · R5 fonctions C directes, registres locaux et retours après IRQ vérifiés. Suite R6, concurrence et son.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -327,3 +327,15 @@ après le transfert, et l'image VDP2 rendue (`F80000` → `0000F8`) ;
 4/4 tests ciblés réussis. Voir [la couverture](COUVERTURE.fr.md) et
 [le journal](JOURNAL.fr.md). Prochaine action R5, fonctions C, registres
 locaux et appels directs.
+
+### 28 décembre 2026 · R5, fonctions C directes et registres locaux
+
+Départ deepeel `57e5d4e6`, m0boy `2f91b234`, changement m0boy `14854692`.
+Une fonction C par région, registres SH-2 en locales matérialisées aux
+frontières, appels `BSR` résolus émis en appels C directs après
+`port_region_ready` avec repli `port_call` sinon (compteurs directs 3,
+aiguilleur 0 sur le pilote). Le pilote `saturn_fn` vérifie la chaîne
+imbriquée main→F1→F2→F3 (R0=63, R4 conservé), la sauvegarde de PR et le
+retour après 224 IRQ HBlank. 7/7 tests ciblés réussis. Voir
+[la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action R6, SH-2 esclave sur son fil et équivalents son.

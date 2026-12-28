@@ -1445,3 +1445,40 @@ supplémentaire : `saturn_dma_end` (modèle cycle, non modifié par R4)
 copie directe publiée d'un coup, file de fin hors état sérialisé,
 résolution limitée aux constantes d'un bloc. Prochaine action R5,
 fonctions C et conventions d'appel.
+
+## 28 décembre 2026 · R5, fonctions C directes et registres locaux
+
+Départ deepeel `57e5d4e6`, m0boy `2f91b234` ; changement m0boy `14854692`.
+Toujours dans les worktrees `m0boy-r4`/`memscan-r4` et le build
+`/run/media/m/Windows/nights/br/plan/m0-r4`.
+
+- Émetteur : fonctions `f<id>` externes avec prototypes des seules cibles
+  d'appels directs ; GPR utilisés en variables locales, `LOAD` depuis
+  `c->r` et `SAVE` vers `c->r` aux entrées, appels et retours ; `T/Q/M`
+  par `c->sr`, `MACH/MACL/PR/GBR` dans le contexte. Appels `BSR` vers une
+  cible unique : `port_region_ready` puis appel C direct `f<id>`, compteur
+  `port_direct_calls` ; repli `port_call` compté par
+  `port_dispatcher_calls`.
+- Pilote `saturn_fn` : chaîne main→F1→F2→F3 (R4=10, R5=20, R6=30,
+  F2 +2, F1 +1) avec sauvegarde/restauration de PR (`4F22`/`4F26`) et
+  attente dans F2 du drapeau posé par le gestionnaire HBlank (source 2,
+  vecteur 0x42, 224 IRQ sur une trame). Mesures : R0=63, R4=10,
+  `600D`, drapeau 1, 224 HBlank, directs=3, aiguilleur=0. C généré :
+  8 régions, 53 instructions, 14 entrées, 3 prototypes, 3 sites directs,
+  locales `uint32_t rN` et matérialisations `c->r[n]`.
+- Première exécution du pilote en échec : PR écrasé par l'appel imbriqué
+  (F1 revenait sur l'adresse de retour de F2) ; corrigé par les
+  sauvegardes PR du code invité, résultat 63.
+- Régressions ciblées après changement des locales/émetteur : 7/7 verts
+  (`saturn_fn`, `saturn_dev`, `saturn_sync`, `saturn_wait`,
+  `saturn_port_cuts`, `saturn_port` 21,72 s, `saturn_bus_port` 5,51 s).
+  Limites : cibles directes uniques seulement, appels indirects/overlays
+  par l'aiguilleur, matérialisation conservatrice des registres utilisés.
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_fn|saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts|saturn_port|saturn_bus_port)$' \
+  --output-on-failure -j1
+```
+
+Prochaine action R6, concurrence (SH-2 esclave sur son fil) et son.

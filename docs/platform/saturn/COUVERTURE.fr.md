@@ -950,3 +950,65 @@ l'échéance. Les fins programmées vivent dans `Saturn.port`, hors état
 sérialisé : une sauvegarde au milieu d'un transfert ne conserve pas
 l'échéance. Les adresses connues ne couvrent que les littéraux propagés
 dans un bloc ; le coût par accès périphérique reste réglé à 64 cycles.
+
+## R5 · Fonctions C directes, registres locaux et retours après IRQ (28 décembre 2026)
+
+Dans `recompiler/src/saturn_port.h`, chaque région devient une fonction C
+externe `void f<id>(Saturn *, SaturnCpu *, unsigned entry)` (les
+prototypes des cibles d'appels directs résolus sont émis en tête de chaque
+unité). Les registres SH-2 utilisés par la région sont des variables
+locales `uint32_t rN` ; `LOAD` les matérialise depuis `c->r` à l'entrée
+et après un appel repris, `SAVE` les écrit dans `c->r` aux sorties et
+avant les appels. `T`, `Q`, `M` restent locaux avec le même passage par
+`c->sr` ; `MACH`, `MACL`, `PR`, `GBR` restent dans le contexte.
+
+Pour un `BSR` direct vers une adresse qui appartient à une seule région
+et une seule entrée du profil, le code émet :
+
+```c
+if (P_LIKELY(port_region_ready(s, to, region, entry))) {
+    port_direct_calls++; SAVE c->pc = to;
+    f<id>(s, c, entry);
+    if (c->pc != retour || P_LEFT < 0) return;
+    LOAD
+} else {
+    SAVE c->pc = to; port_call(s, c, retour); ...
+}
+```
+
+`port_region_ready` vérifie le slot actif de la cible (et active la région
+si elle est présente en mémoire) ; `port_call` compte les passages par
+l'aiguilleur dans `port_dispatcher_calls`. Les cibles multiples
+(overlays), les appels indirects et les variantes absentes retombent sur
+`port_call`.
+
+Le pilote `tests/saturn_fn_rows.py` construit une chaîne imbriquée :
+`main` met R4=10 et appelle F1 ; F1 sauvegarde PR (`STS.L PR,@-R15`), met
+R5=20, appelle F2 et ajoute 1 au retour ; F2 sauvegarde PR, met R6=30,
+appelle F3, attend le drapeau partagé posé par le gestionnaire HBlank puis
+ajoute 2 ; F3 renvoie R4+R5+R6. `saturn_fn` vérifie R0=63, R4=10 conservé,
+marqueur `600D`, drapeau à 1, 224 IRQ HBlank sur une trame, et les
+compteurs `port_direct_calls=3`, `port_dispatcher_calls=0`. Une première
+version sans sauvegarde de PR bouclait après le retour de F2 et n'écrivait
+pas les résultats : le test couvre donc bien la convention d'appel.
+
+Le C généré du pilote contient 8 régions, 53 instructions, 14 entrées,
+3 prototypes de cibles directes et 3 sites `port_direct_calls++` ; les
+déclarations locales `uint32_t r0/r1/...` et les lignes
+`r0 = c->r[0];` / `c->r[0] = r0;` sont présentes. L'inventaire compte le
+bloc d'attente `kind=shared` à 0x0603040A et la boucle d'arrêt ambiguë.
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_fn|saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts|saturn_port|saturn_bus_port)$' \
+  --output-on-failure -j1
+```
+
+Résultat : 7/7 réussis (saturn_port 21,72 s, saturn_bus_port 5,51 s,
+les autres < 0,1 s). Limites : la résolution d'un appel direct exige une
+cible unique dans le profil ; les appels indirects, overlays et variantes
+restent dans l'aiguilleur. La sauvegarde des registres d'un gestionnaire
+d'IRQ reste explicite dans le code invité (le test n'utilise que R8/R9,
+préservés par le gestionnaire) ; la matérialisation aux frontières écrit
+tous les registres utilisés par la région, sans analyse fine des valeurs
+vivantes inter-régions.
