@@ -2,6 +2,8 @@
 
 [Plan permanent et audit Saturn](PLAN.fr.md) — priorités, preuves et prochaine étape.
 
+[Sega Rally — audit vidéo et reprise par étape](PLAN-SEGA-RALLY.fr.md)
+
 [Guide complet du natif PC](NATIF.fr.md) — campagne, compilation, jeu,
 collecte du `-found.code`, recompilation et comparaison des exécutions.
 

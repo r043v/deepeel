@@ -1604,3 +1604,701 @@ identique, 14 532 interruptions des deux côtés, 4 octets de RAM différents (1
 un décalage de temps du port, non une divergence qui grandit. Sans jeu à la manette ni comparaison au mode fidèle.
 Limites relevées : `SATURN_SLAVE_THREAD` (désactivé) n'apporte aucun parallélisme ; sous `SATURN_NATIVE_SYNC`, une
 fin de DMA en attente n'est pas dans l'état sauvegardé.
+
+## 28 décembre 2026 · Sega Rally, étape 0 — audit statique
+
+[Plan permanent, commandes et empreintes](PLAN-SEGA-RALLY.fr.md). Lecture de
+m0boy `1c1ed20c` et deepeel `2cdf12db` via `git show`. Trois fichiers du projet
+généré identiques par `cmp` aux sources examinées. Vérification des entrées par
+`sha256sum`. Le parcours VDP1 est partagé et le fichier GPU est écrit à taille fixe.
+Pas de rejeu ni de nouveau verdict visuel. Campagne intacte. Pause avant la
+constitution des captures de référence à l’étape 1.
+
+## 28 décembre 2026 · Sega Rally, étape 1 — témoins de course
+
+[Plan et recette du témoin](PLAN-SEGA-RALLY.fr.md). Données sous
+`output/rally-step1.zRm4` (ignoré), sans écriture dans la campagne. Exécutable
+fourni, SHA-256 `5b04847eeb8c94015974ca5bd34a5288b49870cc94e05854a8518057ecd548c3`.
+Référence vidéo m0boy `1c1ed20c`. Arbre memscan `ee9f2fa6`, sources de
+`desync` et du producteur Saturnus identiques à `2cdf12db` avant ajout du
+convertisseur. Utilisation du binaire local `build/deepeel` (SHA-256
+`55e7fc0866e315fc6395399e42c93569f7bd388d18f7d975b2f007000b0ba78e`).
+Pas de recompilation du jeu. Sans périphérique /dev/dri, SDL hors écran,
+son factice et Vulkan. Le premier essai sous le nom game.chd a échoué à
+l’ouverture du cache. Un lien par essai portant le nom complet du CHD permet
+de lire le cache et de confiner les profils à la sortie.
+
+Les 45 120 octets donnent 5 640 entrées numériques, sans attente, appliquées
+avant chaque trame. Premier Start à la trame 434 (origine 1). La sauvegarde
+DPSATNV v1 est acceptée à chaque lancement. Ses 32 Kio utiles correspondent
+au formatage de Saturnus, réglages SMPC nuls, horloge au 01/01/1994 à 00:07:13 UTC.
+Le convertisseur SAT1 testé restitue les mêmes octets que les bandes utilisées
+avec 0 et 600 trames neutres. Saturnus 2.2.1 utilise le CUE multi-pistes du
+cache du CHD européen, détection automatique de région et BIOS US 1.00a.
+
+Commandes depuis memscan, avec les scripts locaux conservés dans le dossier
+de mesure. Les répertoires de sortie des scripts de rejeu doivent être neufs.
+`pack.c` encapsule les PPM en DSY4 (image RGB888 et dimensions) et DSC1
+(RGB565) sans effectuer de comparaison.
+
+```bash
+r=$PWD/output/rally-step1.zRm4
+bash tools/saturn_ref/build.sh "$r/satref"
+gcc -O2 -Idesync/include "$r/pack.c" build/desync/libdsy4.a -lzstd -pthread -o "$r/pack"
+python3 tools/saturn_ref/test_window_pads.py
+for i in 0 600; do
+  python3 tools/saturn_ref/window_pads.py /run/media/m/Windows/nights/rally/race.{pads,nvram.start} "$r/check$i.sat1" --lead-in "$i"
+done
+cd "$r"
+bash replay.sh c
+bash replay.sh d
+bash repeat.sh
+bash boot.sh boot
+bash ref.sh ref0 0
+bash start-ref.sh start600 600
+bash late-native.sh finish
+bash late.sh ref600 600
+for i in 0 600; do cmp "check$i.sat1" "ref$i/race.sat1"; done
+bash pack.sh boot ref0 start600
+../../build/deepeel desync screens boot.scr ref0.scr --range 48 --window 8 --pct 2 --tol 8
+../../build/deepeel desync screens boot.scr start600.scr --window 8 --range 48
+bash compare.sh
+```
+
+`deepeel desync c.dsy d.dsy --domain image` et son équivalent sur
+`cgpu.dsy` et `dgpu.dsy` donnent chacun 19/19 images identiques. Contrôle
+ponctuel, sans conclusion sur les trames intermédiaires. Le logiciel fournit
+352 × 256 en course et le fichier GPU 320 × 224. Les quatre tests du convertisseur
+passent. Sans préambule, les images de démarrage échantillonnées tous les 25
+pas de 100 à 450 concordent en RGB565 avec 700 à 1050, puis l’appariement
+échoue au seuil de 2 % des cellules et à la tolérance 8.
+
+Avec 600 trames neutres, `boot600.log` donne 51/64 échantillons communs
+aux seuils par défaut. Décalages observés +600, +625, +600. Dernier segment
+natif 775–1525, puis aucun calage de 1550 à 1675 sur cet échantillon.
+Premier essai tardif interrompu à 5059 (code 143), relancé à paramètres
+identiques avec `feed2` et `ref2.log`, terminé à 6240. Les contrôles de
+lecture DSY par comparaison de chaque fichier avec lui-même comptent
+64 images pour `finish.dsy` et 841 pour `ref600.dsy`.
+
+`bash compare.sh | tee comparison.log` teste les 30 images natives 5000–5145
+au pas de 5 contre chaque phase au même pas de Saturnus 5400–6240, par
+`deepeel desync screens last.scr subset.scr --window 6 --range 160`.
+Aucun segment commun aux seuils par défaut. Ce résultat ne permet pas
+de juger l’ordre des primitives. Repères de piste et de barrières inscrits
+au plan à partir de `deepeel desync image finish.dsy 5080-5130:5 'barriere-%u.ppm' --width 352 --height 256`
+et des extractions natives de la ligne droite. Pause dans l’étape 1.
+Reprendre le calage autour de 1300–1700 avant toute correction graphique.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — calage trame par trame
+
+Même paire de travail `ee9f2fa6` / `86d78b47`, mêmes exécutables deepeel et
+natif vérifiés par SHA-256, Saturnus du dossier précédent
+(`ff2ef699f0b42f4acb32de5883207e332dc8ec463f9d2280f4ee5978c07c01a4`).
+Même recette hors écran, NVRAM recopiée à chaque lancement, 600 trames
+neutres côté Saturnus. Premier lot sous /tmp, quota atteint pendant la
+conversion, conversion ref refaite puis transfert sur le disque Windows.
+Suite et nouvelles traces directement sur ce disque hors campagne.
+
+Scripts conservés sous `/run/media/m/Windows/nights/rally-step1-xZtb`.
+Pour reproduire, utiliser un dossier neuf par lot avec les scripts, pack
+et satref du dossier de mesure. Le second lot collecte tous les n1*.
+Commandes de mesure puis de lecture depuis le dossier consolidé :
+
+```bash
+bash run.sh
+bash extend.sh
+bash check.sh
+d=/home/m/dev/memscan/build/deepeel
+for a in native ref native2 ref2; do "$d" desync "$a.dsy" "$a.dsy" --domain image; done
+for s in '' 2; do
+  for n in 24 60; do "$d" desync screens "native$s.scr" "ref$s.scr" --window "$n" --range 160; done
+done
+bash compare-check.sh >check.log 2>&1
+```
+
+Les quatre contrôles de lecture comptent 401, 501, 256 et 342 images.
+Sur 1300–1700 contre 1850–2350, fenêtre 60, 319/401 communes, décalage
++601 jusqu’à 1411, trou puis +608 à partir de 1484, +607 à 1586, +608
+en fin de plage. Fenêtre 24, 292/401. Extension 1701–1956 contre
+2309–2650, 177/256 et 220/256 respectivement pour 60 et 24. Les deux
+fenêtres indiquent +607 sur 1817–1875. Dès 1876 les résultats deviennent
+fragiles. Seule la fenêtre courte retrouve 1900–1940. Le segment final
+1948–1956 à +605 ne contient que neuf images dont huit non identiques.
+
+Avec `--window 24 --range 160 --pct 2 --tol 8`, dernière image commune
+1584, aucune sur le second lot. Contrôle du rejeu instrumenté :
+
+```bash
+./pack repeat.dsy repeat.scr ncheck/race-sw*.ppm
+./pack sample.dsy sample.scr native/race-sw{1525,1550}.ppm native2/race-sw1956.ppm
+"$d" desync sample.dsy repeat.dsy --domain image
+"$d" desync evdiff port2.ev oracle2.ev --kinds sector --align
+```
+
+3/3 identiques. Écarter les premières traces nlog/elog et events.log
+(quota). Seuls ncheck/echeck et check.log font foi. Le convertisseur
+local convert.py encode les événements en DRP1 et evlog sans comparaison.
+Trame native en cours +1, référence −600, un tick par trame. Chaque bloc
+DSY contient le nombre puis huit places de 32 bits petit-boutistes.
+À 1300 les premières FAD sont 0x42a et 0x429. Après saut du premier
+événement Saturnus, evdiff signale un tick d’écart à 0x42c puis un écart
+de contenu à 1323 contre 1326 (0x471 contre 0x1c14). Vérifier que les
+deux sondes incluent les mêmes phases de lecture et de recherche.
+Sur 498 écritures de commande INTBACK appariées, premier écart à 1343
+contre 1346, maximum absolu sept trames. La sonde REF_SMPCLOG enregistre
+l’écriture avant exécution. Elle ne fournit ni la lecture effective
+(IREG[1] & 8, InputLagged) ni les octets publiés. Le producteur DSY du
+port fourni est hors fenêtre et ne propose pas ces domaines. Adaptateur
+à compléter avant attribution causale. Pause en étape 1.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — sondes INTBACK et livraison CD
+
+Base ee9f2fa6 / 86d78b47, projet généré de camp2 lu seul, objets Saturnus
+waterbox locaux. Diagnostic f982f3df. Scripts et résultats conservés dans
+`output/rally-io`. Reproduction dans un dossier vide sans espaces, depuis le dépôt :
+
+```bash
+w=$(mktemp -d)
+cp output/rally-io/*.sh "$w/"
+cd "$w"
+bash build.sh
+bash run.sh
+bash compare.sh 1250 >check.log 2>&1
+d=/home/m/dev/memscan/build/deepeel
+"$d" desync evdiff p.ev r.ev --from 1584 --kinds report
+/tmp/rally.xZtb/pack repeat.dsy repeat.scr port/race-sw*.ppm
+"$d" desync /run/media/m/Windows/nights/rally-step1-xZtb/sample.dsy repeat.dsy --domain image
+```
+
+NVRAM de départ recopiée, 600 neutres, décalages +1 et −600, ordre
+forcé désactivé. Les trois images natives 1525, 1550, 1956 restent identiques.
+Le patch appliqué sur copies reproduit les trois sources instrumentées (cmp).
+
+Sur 1250–1956, 546 livraisons CD appariées sans différence de contenu.
+La divergence de FAD à 1323 disparaît avec la sonde avant incrément.
+Première différence temporelle à 0x1c14, 1325 contre 1326, maximum sept
+trames. Les 498 demandes appariées commencent à 1343 contre 1346.
+Après alignement initial de trois trames, premier écart résiduel à
+1424 contre 1428. Par rang, après 176 rapports, 1627 neutre contre
+1634 bouton B actif. À trame égale dès 1584, 373 rapports identiques
+jusqu’à 1956. Cela exclut un écart des octets publiés sur cet intervalle.
+La phase de jeu à laquelle ils sont consommés reste à mesurer.
+Pas de paire en course validée, aucune conclusion sur l’ordre VDP1.
+Pause en étape 1.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — recherche CD et transitions
+
+Base f982f3df / m0boy 86d78b47, diagnostic 4ca3b021. Même projet camp2
+lu seul et mêmes objets waterbox locaux. Scripts, exécutables et traces
+sur le disque Windows hors campagne. NVRAM recopiée, ordre forcé désactivé,
+600 neutres, natif 1956 et Saturnus 2650. Commandes de reproduction
+dans une copie neuve des scripts, en adaptant w dans check.sh :
+
+```bash
+w=/run/media/m/Windows/nights/rally-seek-g0de
+(cd "$w" && bash build.sh && bash run.sh && bash probe.sh)
+TMPDIR="$w" cmake --build build --target deepeel -j3
+python3 tools/saturn_ref/test_io_events.py
+(cd output/rally-seek && bash check.sh >check.log 2>&1)
+s=/run/media/m/Windows/nights/rally-step1-xZtb
+for n in '' 2; do
+  build/deepeel desync screens "$s/native$n.scr" "$s/ref$n.scr" --changes --range 160 --pct 50
+done
+```
+
+Liaison réussie après saturation du quota de /tmp, test Python réussi.
+Patch essayé sur copies, saturn_cd.c identique à la sonde de port2.
+Sur 1250–1956 (+1, −600), evdiff compare séparément les classes.
+Pour la première recherche de 0x1c14, début 1323 des deux côtés,
+sortie 1325 des deux côtés, livraison 1325 contre 1326. Le contrôle
+supplémentaire --tshift 1 sert uniquement à afficher les premières
+paires égales via leurs numéros de trame bruts. Le port remplit dès
+expiration, Saturnus attend le prochain événement de lecture. La nouvelle
+commande de même cible arrive à 1338 contre 1340. Les 546 livraisons
+concordent en contenu, 320 diffèrent en temps, maximum sept trames.
+Les 373 rapports restent identiques à partir de 1584 avec 600 neutres.
+
+Sur les captures continues précédentes, grille 30×20 et tolérance 24,
+premier changement après 1584 au seuil de 25 % à 1649 (25,50 %)
+contre 2260 (29,17 %). À 50 %, première rupture à 1653 contre 2261
+(82 % et 86,67 %), puis 1789 contre 2390 (57,33 % et 57,67 %).
+Ces repères suggèrent +608 puis +601. Décaler seulement les traces
+Saturnus de −608 ou −601 donne un premier rapport B actif contre neutre
+à 1626 ou 1633 respectivement. Aucun rejeu avec bande modifiée ici.
+Ces transitions ne prouvent pas une scène commune en course. Pause en étape 1.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — huit neutres avant B
+
+deepeel 4ca3b021, m0boy 86d78b47. Saturnus repris de rally-seek-g0de,
+natif inchangé (port2 et captures rally-step1-xZtb). Script replay.sh
+conservé avec la capture. Reproduction depuis le dépôt dans un dossier neuf :
+
+```bash
+w=/run/media/m/Windows/nights/rally-pad-jo6z
+n=$(mktemp -d /run/media/m/Windows/nights/rally-pad-XXXX)
+cp "$w"/{satref,pack,pack.sh,replay.sh} "$n/"
+(cd "$n" && REF_PERLOG=1 REF_SECDELIV=1 REF_SEEKLOG=1 bash replay.sh ref8 600 && bash pack.sh ref8)
+python3 tools/saturn_ref/test_window_pads.py
+python3 tools/saturn_ref/test_io_events.py
+(cd output/rally-pad-jo6z && sed "s|^w=.*|w=$n|" check.sh | bash >check.log 2>&1)
+```
+
+Cinq tests réussis. Bande SAT1 vérifiée identique à la précédente
+avec 16 octets nuls insérés à l’octet 4478 (origine zéro). Premier B
+à 2242 au lieu de 2234. À temps Saturnus égal sur 1850–2556, evdiff
+retrouve le premier écart de rapport à 2234 et les mêmes 8 commandes,
+9 sorties de recherche et 546 livraisons CD aux mêmes trames.
+Contre le natif à +608, 373 rapports identiques de 1584 à 1956.
+
+ref8.dsy et ref8.scr couvrent 2180–2650. Après échec d’écriture du
+découpage dans /tmp, lots recréés sous output. Grille 30×20, tolérance
+24, range 160. Premier lot partiel utilisé uniquement pour les transitions.
+À 50 %, 1653/2261 (82 et 86,67 %) puis 1789/2398 (57,33 et 57 %).
+La seconde rupture recule de huit trames, la première reste fixe.
+À 25 %, screens rapproche 1701–1788 à +608 puis 1789–1956 à +609,
+sans image identique. À 5 %, 235/256 dont des segments à +607,
+à 1 % seulement 22/256. Le contrôle strict entre les deux rejeux
+Saturnus sur 2309–2650 ne trouve aucun segment. Aucun calage fixe
+validé en course. Pause en étape 1 avant le changement à 2604.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — transition 1995/2604
+
+deepeel 4ca3b021 puis 19c02a48, m0boy 86d78b47. Rejeu isolé
+avec host2 de rally-seek-g0de, satref et bande de rally-pad-jo6z
+(SAT1 identique par cmp). Scripts conservés. Depuis le dépôt :
+
+```bash
+w=/run/media/m/Windows/nights/rally-next-qHan
+n=$(mktemp -d /run/media/m/Windows/nights/rally-next-XXXX)
+cp "$w"/{run.sh,boot.sh,replay.sh,host2,satref,pack,pack.sh} "$n/"
+(cd "$n" && bash run.sh)
+export TMPDIR=$PWD/build
+(cd build && make -f desync/CMakeFiles/libdesync.dir/build.make desync/libdesync.a -j4 &&
+ sed 's/-flto=auto/-flto=4/;s/-o deepeel /-o rally-check /;s|dependency-file=CMakeFiles/deepeel.dir/link.d|dependency-file=rally-check.d|' CMakeFiles/deepeel.dir/link.txt | bash)
+python3 desync/tests/desync_screens.py build/rally-test
+python3 tools/saturn_ref/test_window_pads.py
+python3 tools/saturn_ref/test_io_events.py
+(cd output/rally-next-qHan && sed "s|^w=.*|w=$n|" check.sh | bash >check.log 2>&1)
+(cd output/rally-pad-jo6z && ../../build/rally-check desync screens /run/media/m/Windows/nights/rally-step1-xZtb/ref2.scr tmp.*/ref2.scr --range 160 --tol 0 --pct 0)
+```
+
+Quota /tmp atteint, liaison séparée dans build. rally-test lance
+rally-check desync. Tests synthétiques réussis. Correction générique
+de screens : au seuil zéro, deux grilles égales sont acceptées.
+Un segment ne peut plus débuter avant B (ancien affichage 4113–2807
+à 5 %). Le contrôle des bandes différentes sur 2309–2650 reste sans
+segment. À bande égale, les 85 images Saturnus 2566–2650 concordent
+dans screens et dans le domaine image de desync.
+
+native3.dsy et ref3.dsy, 1957–2200 contre 2566–2850. evdiff report
+(+1, −608) donne 617/617 de 1584 à 2200 dont 244/244 sur le nouveau
+lot. Grille 30×20, tolérance 24, range 160. Seule transition à 25 %
+à 1995 (33,17 %) contre 2604 (33,67 %). 244/244 à +609 au seuil
+de 25 %, aucune identité exacte. À 10 %, passage à +607 dès 2171.
+À 5 et 1 %, 1957–1958 hors segment, 1959–2200 à +607 avec deux
+écarts, soit 240/244. La fenêtre débute trop tard côté Saturnus
+pour tester +607 dès 1957. Pause avant validation en course.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — entrées autour de 2171
+
+deepeel 19c02a48 (rally-check existant), m0boy 86d78b47.
+Volume Windows démonté, authentification requise. Contrôle local des
+traces précédentes, sans nouveau rejeu. Les événements report ont t=f.
+La référence est déjà ramenée à +608, donc i=−1 teste +609 et i=1 teste +607.
+
+```bash
+python3 desync/tests/desync_screens.py build/rally-test
+python3 tools/saturn_ref/test_io_events.py
+cd output/rally-next-qHan
+../../build/rally-check desync old.dsy new.dsy --domain image
+for i in -1 0 1; do
+  awk -v i="$i" '{f=substr($2,3)+i; $2="f="f; $3="t="f; print}' r.ev > "shift$i.ev"
+  for start in 2141 2171; do
+    ../../build/rally-check desync evdiff p.ev "shift$i.ev" --kinds report --from "$start" --context 1
+  done
+done
+```
+
+Tests réussis, 85 images Saturnus identiques. À +608, 60/60 rapports
+identiques depuis 2141 et 30/30 depuis 2171. À +609, premier écart
+à 2160 puis à 2171 sur la seconde fenêtre. À +607, respectivement
+2161 et 2172. Le passage visuel à +607 au seuil de 10 % ne justifie
+donc aucun décalage des entrées. Images natives continues indisponibles
+localement pour refaire le contrôle visuel. Pause avant extension à 2450.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — recouvrement 2141–2200 et extension à 2450
+
+deepeel 19c02a48, m0boy 86d78b47, mêmes exécutables que rally-next-qHan.
+Après remontage du volume Windows, rejeu hors campagne sous rally-align-I0Wp.
+Commandes depuis le dépôt, avec le script de contrôle conservé dans output :
+
+```bash
+(
+set -eu
+cd /run/media/m/Windows/nights
+n=$(mktemp -d "$PWD/rally-align-XXXX")
+echo "$n"
+cp rally-next-qHan/{boot.sh,replay.sh,host2,satref,pack,pack.sh} "$n/"
+sed 's/2566/2748/g;s/2850/3100/g;s/1957/2141/g;s/2200/2450/g;s/native3/native4/g;s/ref3/ref4/g' rally-next-qHan/run.sh > "$n/run.sh"
+cd "$n"
+bash run.sh
+cmp ref4/race.sat1 ../rally-pad-jo6z/ref8/race.sat1
+)
+python3 tools/saturn_ref/test_window_pads.py
+python3 tools/saturn_ref/test_io_events.py
+python3 desync/tests/desync_screens.py build/rally-test
+(cd output/rally-align-I0Wp && bash check.sh >check.log 2>&1)
+```
+
+Bande identique par cmp, tests réussis. desync --domain image confirme les
+60 images natives et les 103 images Saturnus de recouvrement à l’identique
+entre rejeux du même moteur. io_events.py (+1, −608, 1250–2450) puis
+evdiff --kinds report --from 1584 donnent 867/867, dont 310/310 depuis 2141.
+
+desync screens sur native4.scr et ref4.scr (310 contre 353, grille 30×20,
+tolérance 24, --range 160 --changes --pct 25 puis 10, 5 et 1).
+Contrôle fixe avec --range 0 --window 10 sur les 60 premières images
+contre trois extraits Saturnus commençant à 2748, 2749 et 2750.
+À 1 et 5 %, seul +607 donne un segment (60/60, aucune identité exacte).
+Sur le lot entier, +607 fixe et recherche libre donnent une dernière image
+rapprochée à 2210 (1 %) et 2212 (5 %). À 25 % en recherche libre,
+252/310, trou à 2227–2271. Cinq transitions Saturnus à 2882, 2884,
+2886, 2888 et 2890, aucune native à ce seuil. À 10 %, cinq pics natifs
+à 2273, 2275, 2277, 2279 et 2281 (19,33 à 22,33 %), soit un décalage
+possible de +609 à contrôler. Aucune conclusion sur le rendu en course.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — rupture à 2211
+
+deepeel 19c02a48, m0boy 86d78b47, captures rally-align-I0Wp inchangées.
+Reconstitution des extraits SCR depuis les PPM des mêmes captures.
+Le script local régénère les DRP avant chaque ingest qui les consomme.
+
+```bash
+cd output/rally-align-I0Wp
+bash focus.sh >focus.log
+bash focus.sh >repeat.log
+cmp focus.log repeat.log
+```
+
+Résultats reproduits. Sur 2190–2300, desync screens --range 0 --window 4
+--changes, grille 30×20, tolérance 24, décalages +607 à +611. Seul +607
+donne un segment à 1 % (jusqu’à 2210) et à 5 % (jusqu’à 2212).
+Sur les paires isolées, 2211 passe à 5 % pour +607 et +608, à 1 %
+pour aucun des cinq décalages. À +609 les pics de changement de
+2273 à 2281 par pas de deux coïncident avec ceux de 2882 à 2890.
+Pour chacune des cinq paires, screens sur une image échoue à 35 %
+et passe à 40 %. Aucun des cinq décalages ne passe à 30 % sur
+ces pics. Cette cadence commune ne valide donc pas un calage à +609.
+
+Sur 2190–2450, io_events.py (+1 et −608, plage 1250–2450) puis
+desync evdiff --from 2190 donnent 261 demandes poll et 261 rapports
+report identiques. Avec --seek, desync ingest puis desync --domain
+sur secdeliv, seekcmd et seekplay donnent 261 trames identiques par
+domaine, sans événement apparié. Ce contrôle ne tranche pas les effets
+des lectures antérieures. Aucun changement de moteur.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — WRAM de 2190 à 2220
+
+deepeel 19c02a48, m0boy local 86d78b47, projet généré camp2 et objets
+rally-seek-g0de inchangés. host2 n’ouvre le flux DRP1 que hors fenêtre.
+Dans une copie locale, probe.sh recompile saturn_window.c et relie les
+objets existants. Appel à saturn_desync_frame juste après capture_frames,
+après saturn_run et avant present. Côté Saturnus, SATREF_RAMDIR après
+FrameAdvance et la capture PPM. WRAM haute de 1 Mio en ordre Saturn,
+trames 2798–2828 renumérotées de −608 à l’ingestion. Aucun changement
+dans le projet généré. Scripts locaux à recopier dans un dossier vide
+pour rejouer depuis la racine du dépôt.
+
+```bash
+python3 tools/saturn_ref/test_window_pads.py
+python3 tools/saturn_ref/test_io_events.py
+n=$(mktemp -d "$PWD/output/rally-ram-XXXX")
+cp output/rally-ram-UgX0/{native,probe,reference,check,io}.sh "$n/"
+cp /run/media/m/Windows/nights/rally-align-I0Wp/{boot.sh,replay.sh,satref,host2} "$n/"
+cd "$n"
+bash reference.sh
+bash probe.sh
+bash io.sh >io.log
+bash check.sh >check.log 2>&1
+bash check.sh >repeat.log 2>&1
+cmp check.log repeat.log
+../../build/rally-check desync n.dsy r.dsy --domain wram --from 2210 --baseline --persist 3 --until 2220 --show 1000 >persist.log
+awk '/since f2211 /{s+=$5} END{print s}' persist.log
+```
+
+Résultats dans output/rally-ram-UgX0. Cinq tests Python réussis.
+Bande identique à ref8. Sans journal CD Saturnus, io.sh limite la copie
+locale du convertisseur à poll et report. evdiff confirme 31/31 de chaque.
+desync --domain image confirme les 31 images de chaque moteur contre
+rally-align-I0Wp. Deux analyses identiques.
+
+À 2190, 33 857 octets diffèrent déjà. Après masquage de ces octets,
+1 088 écarts à 2191. Avec 2210 comme référence initiale, 1 795 nouveaux
+écarts à 2211, dont 866 persistent jusqu’à 2213 et 147 jusqu’à 2220
+(85 plages regroupées, première +c106d..+c1079). À 2220, 736 octets
+diffèrent depuis au moins trois trames, toutes dates de début confondues.
+La première plage est ordonnée par adresse. Elle ne désigne ni la première
+écriture ni une cause établie de la rupture vidéo.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — changements WRAM
+
+Même témoin camp2 et Saturnus que rally-ram-UgX0. deepeel 19c02a48
+puis diagnostic 8971642d, m0boy local 86d78b47. Les tests d’ascendance
+2cdf12db et 1c1ed20c échouent sur les arbres locaux. Mesure sur les
+objets historiques conservés, aucune modification du moteur.
+
+```bash
+python3 tools/saturn_ref/test_write_events.py
+n=$(mktemp -d "$PWD/output/rally-write-XXXX")
+cp output/rally-write-ldnO/{*.sh,watch.gdb,host2,satref} "$n/"
+cd "$n"
+REF_WATCHW=060c106c:e bash reference.sh
+DEEPEEL_SAT_WATCHW=060c106c:14 bash probe.sh
+sed 's/ -s watched/ -s traced/' debug.sh | bash
+../../build/rally-check desync ingest d.drp d.dsy
+../../build/rally-check desync n.dsy d.dsy --domain wram
+bash check.sh >check.log 2>&1
+bash io.sh >io.log
+bash compare.sh >diff.log
+```
+
+Deux tests réussis. Sonde d’environnement absente du port. GDB sur
+copie locale après 2189, quatre mots alignés 060c106c–060c107b,
+trame native +1, Saturnus −608. WRAM identique avec et sans GDB
+sur 31 trames. Images des deux rejeux identiques aux témoins respectifs,
+31 polls et rapports concordants. Les 64 changements natifs viennent
+du maître f9411, PC de bloc et PR 06018bb0, aucun changement DMA
+observé. Saturnus donne les PC 06018bbc/bbe/bc0/bc2 et ce même PR.
+Les stores sans changement échappent à GDB.
+
+evdiff --no-pc après --schedule, 60 changements appariés par rang,
+36 décalés de 1 à 2 trames, premier à 2193/2192. Quatre changements
+natifs sans paire en fin de comparaison. Dès 2190, premier mot
+004d0006 contre 004a0006. --align retrouve deux mots égaux à 2194
+puis 005afffc contre 0059fffc. À 2211, ff7efffa contre 00310004
+à +607 et 002f0003 à +609. À +608 le prochain changement Saturnus
+est à 2212. Une différence de cadence précède la rupture, sans établir
+la cause des valeurs différentes ou du désaccord vidéo.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — sources de 06018bb0
+
+deepeel 8971642d puis 7284b86e, mêmes objets camp2, m0boy local
+86d78b47 et Saturnus 2.2.1. Les scripts locaux de output/rally-src-2Vz6
+recompilent des copies de port_code_31.c et ss.cpp. PR 06018bb0,
+premier store à 060c106c. Au port, après les quatre lectures et avant
+les stores, trame +1. Chez Saturnus, au premier store, trame −608.
+Chaque événement operand donne dans pc le PR commun, dans a le pointeur
+r10 à r13, dans b son rang 0 à 3 et dans v le registre r0 à r3.
+Un tick vaut une trame. Le bloc copie ces mots directement à r7+12..24.
+
+```bash
+(
+ cd build
+ cc -O2 -I../desync/include -c ../desync/src/desync/evdiff.c -o rally-ev.o
+ sed 's|-Wl,--dependency-file=[^ ]*|rally-ev.o|;s/-o deepeel /-o rally-src /;s/-flto=auto/-flto=4/' CMakeFiles/deepeel.dir/link.txt | bash
+)
+python3 desync/tests/desync_evdiff.py build/rally-src desync
+n=$(mktemp -d "$PWD/output/rally-src-XXXX")
+cp output/rally-src-2Vz6/*.sh "$n/"
+cd "$n"
+bash port.sh
+bash refbuild.sh
+bash check.sh >check.log 2>&1
+sed 's/--from 2190/--from 2100/' io.sh | bash
+for k in n r; do
+ ../../build/rally-check desync "$k.dsy" "../rally-write-ldnO/$k.dsy" --domain wram
+done
+bash compare.sh >diff.log
+bash compare.sh >repeat.log
+cmp diff.log repeat.log
+```
+
+Test synthétique réussi. Même bande ref8, 121 polls et rapports identiques
+de 2100 à 2220. Pour chaque moteur, images et WRAM identiques aux témoins
+respectifs sur les 31 trames 2190–2220. 244 lectures par moteur, 61 appels.
+Les 16 premières lectures concordent. À 2108, r10 vaut 060d8030 des deux
+côtés, r0 vaut ffa80000 contre ffa90000. Avec --no-value, les 44 premières
+adresses concordent à trame égale. Puis 060d8030 à 2123 contre 060d8100
+à 2122. À 2190, 060d80e0 contre 060d8100. La différence de valeur est
+donc visible en amont de la copie avant le premier écart de pointeur de
+cette fenêtre. L’identité de l’objet source et la cause vidéo restent ouvertes.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — producteur de 060d8030
+
+deepeel 7284b86e et convertisseur f0a7bd85, m0boy local 86d78b47,
+même témoin camp2 et Saturnus 2.2.1. Scripts et sorties conservés
+dans output/rally-prod-Ly45. Réutilisation de rally-src-2Vz6/code.o.
+Sondes dès 2090, trame du port +1 et Saturnus −608. GDB sur le mot
+entier pour identifier le bloc, puis copie de port_code_110.c pour
+les registres au store haut, y compris les réécritures identiques.
+Saturnus observe les stores de la plage dans une copie de ss.cpp.
+
+```bash
+python3 -m unittest discover -s tools/saturn_ref -p 'test_*events.py'
+n=$(mktemp -d "$PWD/output/rally-prod-XXXX")
+cp output/rally-prod-Ly45/{*.sh,watch.gdb} "$n/"
+cd "$n"
+bash refbuild.sh >build.log 2>&1
+bash debug.sh
+bash regs.sh >regs.log 2>&1
+bash verify.sh >verify.log 2>&1
+bash match.sh >match.log
+bash inputs.sh >inputs.log
+bash inputs.sh >repeat.log
+cmp inputs.log repeat.log
+d=../../build/rally-src
+"$d" desync regs.dsy n.dsy --domain wram
+"$d" desync evdiff regport/play.log watched/play.log --kinds operand
+"$d" desync evdiff ng.ev rg.ev --from 2108 --kinds rank,reg0
+"$d" desync evdiff ng.ev rg.ev --from 2108 --kinds reg1,reg2
+python3 -c 'print([(0xfff1104b-2**32)*r>>32 for r in (0x5d486,0x5d126)])'
+```
+
+Six tests réussis. Rejeux GDB et Saturnus conformes aux témoins respectifs
+sur 31 images, 31 WRAM et 244 lectures. 121 polls et rapports communs.
+Le port instrumenté reproduit aussi les 31 WRAM et 244 lectures du port
+sous GDB. Deux analyses identiques. Les cinq lectures du mot haut de
+2100 à 2108 retrouvent leur producteur dans la même trame. GDB indique
+f23839, PC de boucle 060199a8. Bloc de calcul 060199b2, PC Saturnus
+rapporté au store haut 060199c8. PR 0601994c et rang par trame concordent
+cinq fois. À 2108, rang 3. Ce rang ne prouve pas l’identité de l’objet.
+
+r1 commun aux cinq paires. r2, r3 et r6 diffèrent dès 2100. r3 vaut alors
+0005b2a9 contre 0005af70. À 2108, avec r1=fff1104b, r3=0005d486 contre
+0005d126 donne exactement −88 contre −87 après multiplication signée et
+extraction des 32 bits hauts. Le store de 16 bits écrit ffa8 contre ffa9.
+r2 sert au second produit. L’origine de r3 et le lien vidéo restent ouverts.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — avant la division
+
+Même témoin camp2, m0boy 86d78b47, deepeel f0a7bd85 et convertisseur
+cca27d39, Saturnus 2.2.1. Les deux tests d’ascendance du plan échouent
+sur les arbres locaux. Diagnostic sur les témoins historiques uniquement.
+Scripts et captures conservés sous output/rally-div-Rv1o.
+
+```bash
+python3 -m unittest discover -s tools/saturn_ref -p 'test_*events.py'
+n=$(mktemp -d "$PWD/output/rally-div-XXXX")
+cp output/rally-div-Rv1o/*.sh "$n/"
+cd "$n"
+bash refbuild.sh >build.log 2>&1 & pid=$!
+bash regs.sh >regs.log 2>&1
+wait "$pid"
+bash control.sh
+bash compare-reg.sh >all.log
+bash filtered.sh >filtered.log
+bash even.sh >even.log
+```
+
+Neuf tests passent. ref8 identique, 121 polls et 121 rapports concordent
+à +608 depuis 2100. Images et WRAM 2190–2220 reproduites pour chaque
+moteur. PC Saturnus corrigé de quatre octets. Sur 2100–2108, 260 passages
+natifs à 0601998e contre 289 de référence, ces derniers sur trames paires.
+Ne pas apparier en continu. À 060199a6 le PC de référence repasse dans
+la boucle. Filtrer PR 0601994c, r10=060d8000 ET r11=4 avant le rang 3
+par trame. Sans r11, le résultat ne reproduit pas le store précédent.
+
+Sur les cinq trames paires, evdiff confirme r7=ffffff00, r4=060d1030
+et les mêmes écritures à +16 et +20 (e0 et zéro à 2100). À +0, r3
+issu de [r4+44] diffère cinq fois, 0027500d contre 0027665a à 2100,
+00266bb6 contre 00268201 à 2108. r6 issu de [r4+28] diffère aussi
+(fffe1e81 contre fffe1e23 à 2108). Après lecture à +28 de r7, les cinq
+paires r3 reproduisent celles du store précédent, dont 5d486 contre
+5d126 à 2108. L’écart précède donc la division. Le rang et les pointeurs
+ne garantissent pas la même génération de données.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — écriture après trois MAC.L
+
+deepeel cca27d39, diagnostic 078d3c99, même camp2, m0boy local
+86d78b47 et Saturnus 2.2.1. Témoins historiques hors campagne.
+Sorties et scripts dans output/rally-depth-owz2.
+
+```bash
+python3 -m unittest discover -s tools/saturn_ref -p 'test_*events.py'
+n=$(mktemp -d "$PWD/output/rally-depth-XXXX")
+cp output/rally-depth-owz2/{*.sh,watch.gdb} "$n/"
+cd "$n"
+bash refbuild.sh >build.log 2>&1 & pid=$!
+bash debug2.sh
+bash writer.sh >writer.log 2>&1
+wait "$pid"
+bash audit.sh
+bash control.sh
+bash pair.sh >pair.log
+bash pair.sh >repeat.log
+cmp pair.log repeat.log
+```
+
+GDB nécessite ptrace (premier essai refusé, reprise autorisée dans
+watched2). Surveillance dès 2090. Les 3946 changements observés pour
+f16782 et PR 0601c734 concordent avec les stores de la copie instrumentée
+de port_code_71.c. Cette sonde native est limitée à la boucle 06017e34.
+Saturnus observe les deux adresses dans ss.cpp. Même ref8, 121 polls
+et 121 rapports concordants à +608. Reproduction des 31 images et WRAM
+de chaque moteur, WRAM également identique entre GDB et port instrumenté.
+Dix tests passent, deux analyses identiques.
+
+Même sélection qu’au relevé précédent avec r4=060d1030. Sur les cinq
+trames paires 2100–2108, les deux mots sont écrits dans la trame de
+lecture, au même rang par adresse et PR. À 2108, rang 12, PR 0601c734,
+PC 06017e48 (06017e4c brut Saturnus, correction −4). À 060d105c, r5
+vaut 00b536fd contre 00b54d48, résultat 00266bb6 contre 00268201.
+À 060d104c, r5 vaut 000292fc contre 0002929e, résultat fffe1e81 contre
+fffe1e23. Le bloc lit r5 à la destination avant addition. Pour chacune
+des dix paires, evdiff confirme que le résultat moins r5 modulo 2³²
+concorde. Cela ne démontre pas l’égalité des produits individuels.
+L’écart est présent avant cette mise à jour. L’origine vidéo reste ouverte.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — copie avant les MAC.L
+
+deepeel 078d3c99 puis diagnostic a0caaae1, m0boy local 86d78b47.
+Même projet camp2, capture Saturnus 2.2.1 ref8 de rally-depth-owz2.
+Scripts conservés dans output/rally-copy-P6Qi. Reproduction depuis la racine :
+
+```bash
+python3 -m unittest discover -s tools/saturn_ref -p 'test_*events.py'
+n=$(mktemp -d "$PWD/output/rally-copy-XXXX")
+cp output/rally-depth-owz2/{writer,regs,probe,native,boot}.sh "$n/"
+cp output/rally-copy-P6Qi/{copy,link,pair,verify}.sh "$n/"
+cd "$n"
+ln -s ../rally-depth-owz2/ref ref
+ln -s complete measured
+bash copy.sh >run.log 2>&1
+bash link.sh
+bash verify.sh
+```
+
+Le premier lien ne remplaçait pas les objets de la bibliothèque statique.
+Seul full de link.sh sert à la mesure. Sondes dès 2090 dans f28982 et à
+l’entrée de saturn_poke_ram (valeur complète avant les écritures par octet).
+11 tests passent. Les 31 images et WRAM natives 2190–2220 reproduisent
+le témoin. 121 polls et 121 rapports concordent à +608. Deux analyses
+identiques. Même sélection que précédemment, avec --previous-via reg5.
+Sur les cinq trames paires 2100–2108, evdiff confirme pour les deux
+destinations les mêmes rangs, âges et pointeurs r4 et r5.
+
+À 2108, rang 12, PR 0601c72c, r4=060d1030 et r5=060d1000.
+Le store 06017dd0 (Saturnus −4) copie r2 de +28 à 060d104c,
+000292fc contre 0002929e. Le store du slot de retour 06017de0
+(RTS à 06017dde) copie r3 de +44 à 060d105c, 00b536fd contre
+00b54d48. Saturnus signale ici 0601c72e, conservé brut car le PC
+suit le retour. Appariement par destination, PR, rang et trame.
+Dans les deux cas, la valeur écrite est celle du registre source.
+La sonde ne couvre pas tous les producteurs possibles de WRAM.
+
+### 28 décembre 2026 · Sega Rally, étape 1 — dernière écriture avant la copie
+
+Reprise de la session GPT interrompue (deepeel a0caaae1, mêmes captures). Scripts et sorties dans
+`output/rally-parent-6qfM` (`instrument.sh`, `link.sh`, puis `bash pair.sh >pair.log`).
+`register_events.py --copy-from` choisit à chaque trame le rang mesuré sur la copie (11 à 2100, 12 ensuite) et vérifie
+que le registre lu vaut bien la valeur copiée : r2 (06017dd0) et r3 (06017de0, Saturnus 06017ddc) concordent aux cinq
+trames paires 2100–2108, dans les deux moteurs. `python3 -m unittest discover -s tools/saturn_ref -p 'test_*events.py'` :
+12 tests réussis.
+
+La dernière écriture de `060d101c` et de `060d102c` est la même des deux côtés : `06017e48`, PR `06017e28`, rang 1.
+Le bloc `06017e34` fait trois `MAC.L` entre une ligne de matrice (`060d1010`–`060d1018`, resp. `060d1020`–`060d1028`)
+et le vecteur `06001fe0`–`06001fe8`, puis ajoute l'ancienne valeur de la destination. Les pointeurs concordent. À la
+trame 2108 le résultat vaut 000292fc contre 0002929e et 00b536fd contre 00b54d48 (natif contre Saturnus). r6 et r7
+diffèrent aussi à cet instant ; leur rôle n'est pas établi. L'âge de l'écriture vaut 0 trame en natif, 1 sur Saturnus.
+La sonde ne dit pas encore si l'écart vient de la matrice, du vecteur ou des deux. L'origine vidéo reste ouverte.
