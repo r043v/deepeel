@@ -141,7 +141,7 @@ niveau sont approchés par une demande par période de blanking.
 | SCU-05a | ASR0, ASR1, AREF jamais appliqués | touche les temps, aucune mesure |
 | CD-06b | Seek immédiat, sans état SEEK | touche les temps ; modèle calé sur Saturnus |
 | SMPC-03a | `SYSRES` absent | corrigé (`test_saturn_fidelity` `sysres`) : reset général après 100 ms, HLE et BIOS, RAM de sauvegarde conservée (ST-169 §2.3) |
-| SMPC-06a, 06b | Souris, clavier, autres manettes, multitap | fonctions à ajouter, format des films compris |
+| SMPC-06a, 06b | Souris, clavier, autres manettes, multitap | souris et multitaps SEGA Tap/6P corrigés (`saturn_pad`, ST-169 tableaux 3.7, 3.16, 3.17, 3.21) ; clavier et périphériques à verrou non couverts |
 | MEM-01a | Cartouche ROM de données | fonction à ajouter (image de cartouche) |
 
 ### Réfutés (la contre-vérification se trompait)
@@ -296,8 +296,8 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SMPC-04a | CKCHG : durée 3 VBlank (~50 ms) au lieu de « 100 ms + » : écart … | sans objet | ici | `saturn_devices.c:1230` ; ST-169 §2.3 (CKCHG) |
 | SMPC-04b | CKCHG : reset incomplet des LSI et VRAM conservée contrairement à … | confirmé | ici | écarté : doublon de 12-03b et 12-03c — `saturn_devices.c:1230` ; ST-169 §2.3 (CKCHG) |
 | SMPC-05a | SETTIME/SETSMEM : format BCD, cold reset et persistance conformes | réfuté | ici | `saturn_devices.c:488` ; ST-169 §2.5 |
-| SMPC-06a | INTBACK : seuls le pad digital (ID $02), le 3D pad (ID $16) et le … | confirmé | ici | à faire : §3 (périphériques à ajouter) |
-| SMPC-06b | Port status figé $F1 (1 connecteur) : pas de multitap/6P/SEGA Tap … | confirmé | ici | à faire : §3 (multitap à ajouter) |
+| SMPC-06a | INTBACK : seuls le pad digital (ID $02), le 3D pad (ID $16) et le … | confirmé | ici | corrigé pour la souris SATURN (ID $E3, tableau 3.16) et les manettes des multitaps ; `saturn_pad` ; clavier et périphériques à verrou restent hors modèle (SMPC-06a §3) |
+| SMPC-06b | Port status figé $F1 (1 connecteur) : pas de multitap/6P/SEGA Tap … | confirmé | ici | corrigé : SEGA Tap ($04) et SATURN 6P ($16) avec ID par connecteur (`saturn_pad`) ; ST-169 tableaux 3.7, 3.17, 3.21 |
 | SMPC-06c | INTBACK status : écrit un 17e octet OREG16 non documenté | confirmé | ici | écarté : OREG16 ne porte rien après un état ; inobservable en suivant le protocole — `saturn_devices.c:529` ; ST-169 §3 (OREG) |
 | SMPC-06d | OREG11 (CDRES) reste 0 en permanence | incertain | ici | inchangé : lié à CDOFF, non modélisé (SMPC-02a) — `saturn_devices.c:529` ; ST-169 §2.4 (OREG11) |
 | SMPC-07a | Mode direct SH-2 des ports (DDR/PDR/IOSEL/EXLE, protocole série) … | confirmé | ici | écarté : nul pour les jeux qui passent par INTBACK (ST-TECH-42) |

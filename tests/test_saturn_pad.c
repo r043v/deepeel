@@ -136,6 +136,44 @@ int main(void)
     saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
     CHECK(o[2] == 2 && o[4] == 0xfe && s->state.smpc[0x61] == 0xc2,
           "only port 2 is reported, with latched modes");
+    /* ST-169 table 3.16: SATURN mouse on port 1 in SMPC control mode: ID 0xE3, then YOver/XOver, signs,
+       buttons (1 = pushed) and absolute X/Y deltas, clamped to 255 with the overflow bit. */
+    memset(&s->smpc_port[0], 0, sizeof s->smpc_port[0]);
+    s->smpc_port[0].slot[0].kind = SATURN_SMPC_SLOT_MOUSE;
+    s->smpc_port[0].slot[0].buttons = 0x09;   /* Left + Start */
+    s->smpc_port[0].slot[0].dx = 42;
+    s->smpc_port[0].slot[0].dy = -300;
+    s->state.smpc[0x01] = 0; s->state.smpc[0x03] = 8;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
+    CHECK(o[0] == 0xf1 && o[2] == 0xe3, "mouse port header %02x id %02x", o[0], o[2]);
+    CHECK(o[4] == 0xa9 && o[6] == 42 && o[8] == 255,
+          "mouse report %02x %u %u", o[4], o[6], o[8]);
+    /* ST-169 3.3, tables 3.7/3.21: SATURN 6P Multitap port status 0x16, then one ID per connector
+       (0xFF when unconnected); a SATURN pad uses ID 0x02 and two data bytes. */
+    memset(&s->smpc_port[0], 0, sizeof s->smpc_port[0]);
+    s->smpc_port[0].multitap = SATURN_SMPC_TAP_6P;
+    s->smpc_port[0].slot[0].kind = SATURN_SMPC_SLOT_PAD;
+    s->smpc_port[0].slot[0].buttons = 0x08;   /* Right */
+    s->smpc_port[0].slot[1].kind = SATURN_SMPC_SLOT_MOUSE;
+    s->smpc_port[0].slot[1].buttons = 0x02;   /* Right button */
+    s->smpc_port[0].slot[1].dx = 5; s->smpc_port[0].slot[1].dy = 7;
+    s->state.smpc[0x03] = 8;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
+    CHECK(o[0] == 0x16, "6P multitap port status %02x", o[0]);
+    CHECK(o[2] == 0x02 && o[4] == 0x7f && o[6] == 0xff, "6P slot 1 pad %02x %02x %02x", o[2], o[4], o[6]);
+    CHECK(o[8] == 0xe3 && o[10] == 0x02 && o[12] == 5 && o[14] == 7,
+          "6P slot 2 mouse %02x %02x %u %u", o[8], o[10], o[12], o[14]);
+    CHECK(o[16] == 0xff && o[18] == 0xff && o[20] == 0xff && o[22] == 0xff,
+          "6P unconnected slots %02x %02x %02x %02x", o[16], o[18], o[20], o[22]);
+    /* SEGA Tap: ID 0 + four connectors = port status 0x04 (ST-169 table 3.17). */
+    s->smpc_port[0].multitap = SATURN_SMPC_TAP_SEGA;
+    memset(&s->smpc_port[0].slot[1], 0, sizeof s->smpc_port[0].slot[1]);
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
+    CHECK(o[0] == 0x04 && o[2] == 0x02 && o[8] == 0xff,
+          "SEGA Tap port status and slots %02x %02x %02x", o[0], o[2], o[8]);
     free(s);
     puts(fail ? "FAIL" : "ok");
     return fail;
