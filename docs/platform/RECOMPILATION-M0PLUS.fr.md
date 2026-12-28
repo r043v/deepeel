@@ -122,6 +122,37 @@ Portée, à partir de l'inventaire ci-dessous :
 La copie intégrée et le dépôt externe ont divergé (dernier commit externe le 28 octobre ; `aka.c` plus long à
 l'extérieur) : comparer les deux avant de reprendre quoi que ce soit.
 
+## Copie intégrée et dépôt externe : quelle version fait foi (28 décembre 2026)
+
+Relevé sur `r043v/gm0` (branches `aka` = `dd475c0`, `main` = `152ebe5`, `z80` = `7f68895`) et m0boy
+`3933103d`. La copie intégrée part de la révision externe **`4b4e145`** (27 octobre) : `esp8266*.h` et
+`aka.h` y sont identiques, `aka.c` à huit lignes près. Depuis, les deux côtés ont évolué seuls.
+
+| Partie | Fait foi | Écart |
+|---|---|---|
+| `gm0.c`, META et Pokitto | copie intégrée | elle seule a l'exécution native, SysTick `CSR`/`RVR`, `PCLKSR`, GCLK6, `EMU_MMIO`, `GM0_EMBEDDED`. À l'extérieur, seuls en plus : le repli sans `execv` de F4 sous Windows et la section AKA |
+| `gm0.c`, AKA (affichage, journal) | externe `aka` | `aka_panel_bgr`, `EMU_AKA_DEBUG` absents de la copie |
+| `aka.c`, `aka.h` | externe `aka` | environ 450 lignes absentes de la copie (MADCTL et échange d'octets, arguments des routines ROM, services libc et libgcc, lignes larges asynchrones). La correction « fenêtre des routines ROM » existe des deux côtés, celle de l'extérieur est plus générale |
+| `esp8266.h`, `esp8266_xt.h`, `esp8266_rom_syms.h` | les deux | identiques |
+| Outils (sessions, instantanés, `EMU_PROF`, carte depuis un répertoire) | les deux (même code) | les essais `tests/` et la cible web `wasm/` ne sont qu'à l'extérieur |
+| SG-1000 (branche `z80`) | externe | hors M0+ |
+
+**Provenance et licences.**
+
+| Partie | Origine | Avis à faire suivre |
+|---|---|---|
+| Cœur et SAMD21 de `gm0.c` | port C d'un fork TypeScript de `gamebuino-emulator` (A. O'Neill, 2017) | MIT, avis dans `gm0/LICENSE` |
+| LPC11U68 de `gm0.c` | port C de `PokittoEmu` (F. Manga, 2017) | MIT, avis dans `gm0/LICENSE` |
+| Le reste de la copie (FAT, fenêtre, outils, ESPboy, AKA) | r043v et ses agents | relicencié MIT pour m0boy le 27 octobre |
+| Dépôt externe | r043v | CC BY-NC-SA 4.0 ; la relicence ne s'y applique pas |
+
+**Repris de plus récent que la copie intégrée, pour META et Pokitto : rien.** GO_IDLE de la carte SD
+semble commun avec le commit externe `4ad804d` (28 octobre), mais il était déjà dans m0boy à `832c8550`
+(27 octobre, 14 h 04). Les modules communs de l'étape 3 sont écrits d'après la documentation constructeur et
+les pilotes m0boy des deux consoles. **Pour l'AKA plus tard** (étape 7), reprendre `aka.c` externe demande
+l'accord explicite du propriétaire sur la licence de ces commits (`5fd8a25`, `a540e50`, `4ad804d`,
+`152ebe5`, `dd475c0`).
+
 ## Manques relevés à la relecture (28 décembre 2026)
 
 Lecture de code sur m0boy `a801a6f2`, sans essai.
