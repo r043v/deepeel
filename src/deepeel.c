@@ -117,7 +117,7 @@ static void usage(void) {
             "  deepeel ws explore ROM [options]            WonderSwan / WonderSwan Color\n"
             "  deepeel vectrex explore CART.vec [--bios FILE] [--entry ADDR] [options]\n"
             "  deepeel meta|pokitto|m0plus explore FIRMWARE [--board meta|pokitto] [options]\n"
-            "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--mute]\n"
+            "  deepeel saturn play IMAGE [--bios FILE | --bios-handoff FILE [--boot-cache DIR] | --bios-hle PROFILE|auto [--hle-boot direct|full]] [--nvram FILE] [--cart-ram-4m] [--cart-rom FILE] [--mute]\n"
             "  deepeel saturn static IMAGE [--profile FILE]... [--bios FILE] -o FILE\n"
             "  deepeel saturn explore IMAGE [--load ADDR] [--entry ADDR] [--sh2-coverage FILE] [--disc-files FILE] [--disc-uses FILE] [--sh2-sites FILE --dsy FILE] [options]\n"
             "  deepeel gp32 explore APP [--bios F] [--card F] [--code F] [--cpi N] [options]   GP32 (.fxe .gxb .zpk)\n"
@@ -1957,7 +1957,7 @@ static int cmd_saturn(int argc, char **argv)
     DpCli cli = {0};
     uint32_t load_addr = 0, entry = 0;
     uint8_t *bios = NULL; size_t bios_size = 0;
-    const char *bios_path = NULL, *nvram = NULL, *boot_cache = NULL;
+    const char *bios_path = NULL, *nvram = NULL, *boot_cache = NULL, *cart_rom_path = NULL;
     const char *campaign_cache = NULL;
     int bios_handoff = 0, bios_hle_auto = 0, hle_boot_full = 0;
     SaturnBiosProfile bios_profile = SATURN_BIOS_DEFAULT;
@@ -2009,6 +2009,7 @@ static int cmd_saturn(int argc, char **argv)
         if (i + 1 < argc && !strcmp(opt, "--dsy-pad")) { dsy_pad_path = argv[++i]; continue; }
         if (!strcmp(opt, "--dsy-no-image")) { dsy_no_image = 1; continue; }
         if (!strcmp(opt, "--cart-ram-4m")) { cart_ram = 1; continue; }
+        if (i + 1 < argc && !strcmp(opt, "--cart-rom")) { cart_rom_path = argv[++i]; continue; }
         if (live && !strcmp(opt, "--mute")) { mute = 1; continue; }
         if (!strcmp(opt, "--dsy-window")) { dsy_window = 1; continue; }
         const int used = dp_cli_option(&cli, &cfg, argc, argv, &i);
@@ -2059,6 +2060,11 @@ static int cmd_saturn(int argc, char **argv)
         return 2;
     }
     image.cart_ram_enabled = cart_ram;
+    if (cart_rom_path && !saturn_image_set_cart_rom(&image, cart_rom_path, error, sizeof error)) {
+        fprintf(stderr, "deepeel saturn: %s\n", error);
+        saturn_image_close(&image);
+        return 2;
+    }
     if (bios_path) {
         FILE *bf = fopen(bios_path, "rb");
         if (bf) {
