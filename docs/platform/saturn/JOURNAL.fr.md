@@ -1387,3 +1387,7 @@ Tests : deepeel `core|coverage|saturn|sh2`, 197 tests, un seul échec (`saturn_h
 `bd0bc71d`). m0boy, 7 tests ciblés : 6 réussis. **`saturn_dma_end` échoue**, sur `main` comme avec le plan : les 4 cas
 avec le SH-2 esclave actif finissent avec le drapeau à 0 et le maître en `pc=0`. Il dure aussi environ 14 minutes.
 Cause et date d'apparition non cherchées.
+
+**Suite, même jour : `saturn_dma_end` est réparé.** Le défaut était dans le test, pas dans la machine : depuis
+`968b1d4d` l'esclave reçoit H-Blank-in et V-Blank-in (Sega, *Using Dual CPUs* 2.3), et le test le lançait avec
+`SR=0` sans table de vecteurs. Il masque maintenant ces interruptions ; il passe en moins d'une seconde.
