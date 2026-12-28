@@ -61,7 +61,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 19,29 |
 | Cortex-M0+ META | `cov_loop_meta` | `m0plus_native_end_to_end` | idem | `bench_meta` : 12,11 |
 | Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end`, `m0plus_random` | idem | `bench_pokitto` : 19,00 |
-| PICO-8 | sans objet | `pico8_native_end_to_end` (non exécuté ici : `p8c` absent) | sans objet | sans objet |
+| PICO-8 | sans objet | `pico8_native_end_to_end` (avec femto8 présent) | sans objet | sans objet |
 
 PICO-8 : la cartouche est du Lua en texte, compilé en entier par `p8c`. Il n'y a ni processeur invité, ni mélange
 de code et de données, donc ni couverture, ni analyse statique, ni instruction invitée à compter.

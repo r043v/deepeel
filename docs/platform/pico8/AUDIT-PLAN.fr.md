@@ -1,7 +1,7 @@
 # Audit du plan PICO-8 (28 décembre 2026, Claude)
 
 Relecture de [PLAN.fr.md](PLAN.fr.md) et du code de `../m0boy` (copie de travail, P03 en cours), sans essai.
-Le socle P01 à P03 est solide. Les manques ci-dessous sont à intégrer au plan par la personne qui y travaille.
+Le socle P01 à P03 est solide. Les manques ci-dessous sont intégrés au [plan](PLAN.fr.md) (contrôles communs, P03o, P05, P12) depuis le 28 décembre 2026. La correction du GC (dernière ligne) est commitée dans m0boy.
 
 | Manque | Constat | Proposition |
 |---|---|---|
