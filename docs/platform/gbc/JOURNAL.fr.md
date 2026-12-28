@@ -1570,3 +1570,11 @@ Détail et vérifications dans [HLE.fr.md](HLE.fr.md). Observations de l'outil.
 - `cov_loop_gbc` passe en cible `pc --cgb` sur une fixture CGB-only qui écrit/relit les banques
   WRAM et VRAM puis lance un GDMA ; contrôle direct : 1 ligne initiale, 36 manques compilés, aucun
   manque restant, empreintes identiques au passage `--interp`.
+
+## rtcode : départs d'instruction fournis par deepeel seulement (28/12)
+
+- `m0recomp` (`meta_emitter.cpp`, `load_rtcode`) ne parcourt plus les octets d'une ligne rtcode v1
+  avec `op_length` : chaque ligne nomme un seul départ, son `pc` est la seule tête compilée.
+- CTest `gb_rtcode_heads` : avant correctif, une ligne `c000 3e4218fe` compilait 2 instructions
+  (`c000` et `c002`) et le test échouait ; après, elle en compile 1 et deux lignes contiguës
+  `c020`/`c022` en compilent 2. Test vert.

@@ -27,8 +27,8 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 
 | Plateforme | (a) | (b) | (c) | (d) | (e) | (f) |
 |---|---|---|---|---|---|---|
-| Game Boy | conforme — `cov_loop_gb` | conforme — `cov_loop_gb` | conforme — `meta_target_end_to_end`, `gb_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gb` (12,91) | non conforme — `cov_loop_gb` (chemin v1 seul) |
-| Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (53,19 ; banc CGB `--cgb` dédié) | non conforme — `cov_loop_gbc` (chemin v1 seul) |
+| Game Boy | conforme — `cov_loop_gb` | conforme — `cov_loop_gb` | conforme — `meta_target_end_to_end`, `gb_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gb` (12,91) | conforme — `cov_loop_gb`, `gb_rtcode_heads` |
+| Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (53,19 ; banc CGB `--cgb` dédié) | conforme — `cov_loop_gbc`, `gb_rtcode_heads` |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
 | Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
@@ -105,11 +105,12 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   sa présence et l'appel `run_meta_target` dans `main.cpp`. Test : `one_translator_per_processor`.
 - (e) `memscan/tests/bench_platforms.py:181-204` (fixture SM83 synthétique, K=128/256, 20 trames, cible
   meta), référence `bench_reference.json:2-4` (12,91). Test : `bench_gb`.
-- (f) **Non conforme sur `--rtcode`** : `m0boy/recompiler/src/build.cpp:607` transmet
-  automatiquement l'archive `.rtcode` ; `meta_emitter.cpp:738-787` découpe alors lui-même les octets
-  en instructions par `op_length(run.bytes[o])` (`:782-786`), c'est-à-dire une marche de décodage dans
-  `m0recomp`, hors de deepeel. Le chemin v1 ROM est, lui, limité aux têtes (`meta_emitter.cpp:536-540`)
-  et vérifié par `cov_loop_gb` (`cov_loop.py:138-157`), qui ne passe pas `--rtcode`.
+- (f) **Conforme** : le chemin v1 ROM est limité aux têtes (`meta_emitter.cpp:536-540`) et vérifié
+  par `cov_loop_gb`. Pour `--rtcode` (`build.cpp:607` transmet l'archive), chaque ligne de l'archive
+  rtcode v1 nomme un seul départ d'instruction : `load_rtcode` prend son `pc` comme seule tête et ne
+  parcourt plus ses octets avec `op_length` (supprimé). Test : `m0boy/tests/test_gb_rtcode.py`
+  (CTest `gb_rtcode_heads`) ; une ligne dont les octets contiennent deux instructions ne compile que
+  son `pc`, et deux lignes contiguës compilent les deux départs fournis.
 
 ### Game Boy Color
 
@@ -127,8 +128,8 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   (`SVBK=1`, `$D100`) et gestionnaire VBlank qui fait un GDMA de 16 octets vers la banque VRAM 1
   (`VBK=1`) ; K=128/256 sur 20 trames. Référence `bench_reference.json` : 53,19 instructions hôte par
   instruction invitée (interpréteur 158,15). Test : `bench_gbc` (`--check`).
-- (f) Même chemin `--rtcode` fautif que Game Boy (`meta_emitter.cpp:782-786`, `build.cpp:607`) ;
-  `cov_loop_gbc` ne couvre que le chemin v1 ROM.
+- (f) Même chemin `--rtcode` corrigé que Game Boy ; `cov_loop_gbc` couvre le chemin v1 ROM en
+  `pc --cgb` et `gb_rtcode_heads` le chemin rtcode.
 
 ### NES
 
@@ -468,14 +469,16 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    (`targets/meta/host/gbl_host.c:78-82,783-795`) ; les builds précis passent, le build rapide reste
    hors comparaison (drapeaux morts). `meta_target_e2e` et `meta_cgb_e2e` passent.
 
+8. **Game Boy/GBC : marche d'octets rtcode dans `m0recomp`** — comblé le 28 décembre 2026.
+   `load_rtcode` (`meta_emitter.cpp`) prend le `pc` de chaque ligne rtcode v1 comme seule tête ;
+   le parcours des octets par `op_length` est supprimé. `build.cpp` transmet toujours l'archive
+   `.rtcode` de deepeel, mais chaque ligne ne désigne qu'un départ. Le nouveau CTest
+   `gb_rtcode_heads` (`m0boy/tests/test_gb_rtcode.py`) échouait avant le correctif (« one rtcode
+   line compiled 2 instructions, expected 1 ») et passe après : une ligne `c000 3e4218fe` ne
+   compile que `c000`, deux lignes contiguës `c020`/`c022` compilent les deux départs fournis.
+
 ## Manques classés du plus petit au plus gros
 
-8. **Game Boy/GBC : marche d'octets rtcode dans `m0recomp`** (coût : moyen). `meta_emitter.cpp:782-786`
-   découpe les octets de `--rtcode` avec `op_length`, et `build.cpp:607` transmet automatiquement le
-   fichier `.rtcode` ; c'est une découverte de débuts d'instruction dans `m0recomp`. Action :
-   faire émettre par deepeel les départs d'instruction (ou des lignes v1 dédiées) dans rtcode, ou
-   déplacer ce découpage dans deepeel ; ajouter un CTest `--rtcode` qui vérifie que `m0recomp`
-   n'ajoute aucune tête et compile les seuls départs fournis.
 9. **PC Engine CD : aucun coût consigné** (coût : moyen). Pas d'entrée `pcecd` dans
    `bench_platforms.PLATFORMS` (`:1718-1741`), dans la boucle CTest (`memscan/tests/CMakeLists.txt:1182`)
    ni dans `bench_reference.json`. Action : ajouter `bench_pcecd` sur le disque synthétique existant
