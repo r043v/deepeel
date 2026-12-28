@@ -138,5 +138,16 @@ int main(void) {
     CHECK(stack.nt == 4 && stack.tk[3].key == stack.tk[0].key);
     CHECK(stack.region[7].got == CAMP_RANDOM_AGAIN);
     stack_free(&stack);
+    // A fairness turn must not select a technique blocked before the first build.
+    CHECK(stack_init(&stack, 32, 1, names, sibling));
+    stack.boot_only = 1;
+    stack.launches = CAMP_FLOOR_EVERY - 1;
+    stack.picked[0] = stack.launches;
+    Task *cold = stack_add(&stack, K_RANDOM, 0);
+    CHECK(cold && stack_add(&stack, K_SPLICE, 0));
+    CHECK(stack_next(&stack, 1, 1, 1, 0, 1, NULL) == cold);
+    stack.boot_only = 0;
+    CHECK(stack_next(&stack, 1, 1, 1, 0, 1, NULL)->kind == K_SPLICE);
+    stack_free(&stack);
     return 0;
 }

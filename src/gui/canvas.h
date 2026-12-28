@@ -6,7 +6,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct { int w, h; uint32_t *px; } DpCanvas;
+// Live views can submit primitives directly. Reports keep a pixel buffer.
+typedef struct {
+    int w, h;
+    uint32_t *px;
+    void (*rect)(int x, int y, int w, int h, uint32_t color);
+    void (*tile)(int x, int y, int w, int h, const uint32_t *pixels, int stride, int sw, int sh);
+} DpCanvas;
 
 DpCanvas *dp_canvas_new(int w, int h, uint32_t bg);
 void dp_canvas_free(DpCanvas *c);

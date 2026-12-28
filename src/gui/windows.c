@@ -20,7 +20,8 @@
 #include <unistd.h>
 
 #ifdef DP_HAS_GUI
-#include <SDL.h>
+#include "sdl_window.h"
+#include "livewin.h"
 
 static void draw_text(SDL_Renderer *ren, int x, int y, const char *s, int scale, SDL_Color c) {
     SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
@@ -67,10 +68,8 @@ static void *fb_main(void *arg) {
         fprintf(stderr, "deepeel: watch: SDL_Init: %s\n", SDL_GetError());
         return NULL;
     }
-    SDL_Window *win = SDL_CreateWindow(fb_title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480,
-                                       SDL_WINDOW_RESIZABLE);
-    SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : NULL;   // vsync: presents land on the display's refresh
-    if (win && !ren) ren = SDL_CreateRenderer(win, -1, 0);
+    SDL_Renderer *ren;
+    SDL_Window *win = dp_sdl_window(fb_title, 640, 480, &ren, 1);
     if (!win || !ren) {
         fprintf(stderr, "deepeel: watch: %s\n", SDL_GetError());
         if (win) SDL_DestroyWindow(win);
@@ -92,7 +91,7 @@ static void *fb_main(void *arg) {
     while (!atomic_load(&fb_quit)) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE)) {
+            if (dp_sdl_close_event(&e)) {
                 atomic_store(&fb_quit, 1);
                 kill(getpid(), SIGINT);   // closing the window ends the run like Ctrl-C (report written), not just the display
             } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_d) {
@@ -314,8 +313,8 @@ static void *kw_main(void *arg) {
         W = GAP + cols * (TILE * sc + GAP); H = GAP + rows * (TILE * sc + GAP) + LEG_H;
     }
     uint8_t *rank = !found ? calloc((size_t)W * (H - LEG_H), 1) : NULL;
-    SDL_Window *win = SDL_CreateWindow(kw_title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_RESIZABLE);
-    SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, 0) : NULL;
+    SDL_Renderer *ren;
+    SDL_Window *win = dp_sdl_window(kw_title, W, H, &ren, 0);
     SDL_Texture *tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H - LEG_H) : NULL;
     uint32_t *px = tex ? malloc((size_t)W * (H - LEG_H) * 4) : NULL;
     if (!px) {
@@ -330,7 +329,7 @@ static void *kw_main(void *arg) {
     for (int first = 1; first || !atomic_load(&kw_quit); first = 0) {
         SDL_Event e;
         while (SDL_PollEvent(&e))
-            if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_q))) atomic_store(&kw_quit, 1);
+            if (dp_sdl_close_event(&e)) atomic_store(&kw_quit, 1);
         size_t cnt[4] = { 0, 0, 0, 0 };   // natural, forced, static, data
         for (size_t gi = 0; gi < size; gi++) {
             uint8_t f = __atomic_load_n(&res->flags[gi], __ATOMIC_RELAXED);
@@ -374,7 +373,7 @@ static void *kw_main(void *arg) {
         for (int i = 0; i < 12 && !atomic_load(&kw_quit); i++) {   // ~0.5 s between redraws, responsive to events
             SDL_Event e2;
             while (SDL_PollEvent(&e2))
-                if (e2.type == SDL_QUIT || (e2.type == SDL_KEYDOWN && (e2.key.keysym.sym == SDLK_ESCAPE || e2.key.keysym.sym == SDLK_q))) atomic_store(&kw_quit, 1);
+                if (dp_sdl_close_event(&e2)) atomic_store(&kw_quit, 1);
             SDL_Delay(20);
         }
     }
@@ -401,21 +400,7 @@ void dp_kmapwin_stop(void) {
     kw_running = 0;
 }
 void dp_kmapwin_release(const struct DpCoreResult *r) { if (r == kw_res) dp_kmapwin_stop(); }
-/* watch sound: one queued SDL device, opened on the first frame; the presenter's 60 fps clock paces it */
-static SDL_AudioDeviceID au_dev; static int au_tried;
-void dp_audio_play(const int16_t *st, unsigned frames) {
-    if (!au_tried) {
-        au_tried = 1;
-        if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
-            SDL_AudioSpec want; SDL_zero(want); want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024;
-            au_dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
-            if (au_dev) SDL_PauseAudioDevice(au_dev, 0); else fprintf(stderr, "deepeel: watch: no audio device: %s\n", SDL_GetError());
-        }
-    }
-    if (!au_dev || !frames) return;
-    if (SDL_GetQueuedAudioSize(au_dev) > 44100u / 6u * 4u) return;   /* more than ~170 ms queued: drop, the latency must not grow */
-    SDL_QueueAudio(au_dev, st, frames * 4u);
-}
+void dp_audio_play(const int16_t *st, unsigned frames) { dp_play_audio(st, frames, 0); }
 #else   // built without SDL2: the CLI reports it
 void dp_audio_play(const int16_t *stereo, unsigned frames) { (void)stereo; (void)frames; }
 int dp_fbwatch_available(void) { return 0; }

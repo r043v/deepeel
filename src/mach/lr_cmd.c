@@ -100,7 +100,7 @@ static uint64_t lr_cell(DpLibretro *lr) {
 typedef struct { void *st; uint64_t cell; } LrCellState;
 
 #ifdef DP_HAS_GUI
-#include <SDL.h>
+#include "../gui/sdl_window.h"
 // live view of an exploring core (deepeel lr novelty --watch SCALE): a window refreshed from the core's
 // framebuffer every few frames; closing it (or Q/Escape) stops the display, not the exploration.
 typedef struct { SDL_Window *win; SDL_Renderer *rd; SDL_Texture *tx; int tw, th, scale, off; } LrView;
@@ -111,13 +111,13 @@ static void lr_view_show(LrView *v, DpLibretro *lr) {
     if (!fb) return;
     if (!v->win) {
         if (SDL_Init(SDL_INIT_VIDEO) != 0) { v->off = 1; return; }
-        v->win = SDL_CreateWindow("deepeel lr novelty", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w * v->scale, h * v->scale, 0);
-        v->rd = v->win ? SDL_CreateRenderer(v->win, -1, 0) : NULL;
+        v->win = dp_sdl_window("deepeel lr novelty", w * v->scale, h * v->scale, &v->rd, 0);
+        if (v->rd) SDL_RenderSetLogicalSize(v->rd, w, h);
         if (!v->rd) { v->off = 1; return; }
     }
     SDL_Event e;
     while (SDL_PollEvent(&e))
-        if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_q || e.key.keysym.sym == SDLK_ESCAPE))) {
+        if (dp_sdl_close_event(&e)) {
             v->off = 1;
             return;
         }
@@ -200,7 +200,7 @@ static int lr_novelty(int argc, char **argv) {
 }
 
 #ifdef DP_HAS_GUI
-#include <SDL.h>
+#include "../gui/sdl_window.h"
 // deepeel lr watch CORE ROM [--scale N] [--max-frames N]: human mode on any core. Arrows = d-pad, Z = B,
 // X = A, A = Y, S = X, Enter = start, right shift = select, Q/Escape quits. Real time at ~60 fps.
 static int lr_watch(int argc, char **argv) {
@@ -220,8 +220,9 @@ static int lr_watch(int argc, char **argv) {
     dp_lr_advance(lr, 1);
     int w, h, pitch, fmt;
     if (!dp_lr_framebuffer(lr, &w, &h, &pitch, &fmt)) { fprintf(stderr, "deepeel lr: core produced no video\n"); return 1; }
-    SDL_Window *win = SDL_CreateWindow("deepeel lr watch", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w * scale, h * scale, 0);
-    SDL_Renderer *rd = win ? SDL_CreateRenderer(win, -1, 0) : NULL;
+    SDL_Renderer *rd;
+    SDL_Window *win = dp_sdl_window("deepeel lr watch", w * scale, h * scale, &rd, 0);
+    if (rd) SDL_RenderSetLogicalSize(rd, w, h);
     if (!rd) { fprintf(stderr, "deepeel lr: SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Texture *tx = NULL;
     int tw = 0, th = 0;
@@ -231,7 +232,7 @@ static int lr_watch(int argc, char **argv) {
         Uint32 t0 = SDL_GetTicks();
         SDL_Event e;
         while (SDL_PollEvent(&e))
-            if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_q || e.key.keysym.sym == SDLK_ESCAPE))) quit = 1;
+            if (dp_sdl_close_event(&e)) quit = 1;
         const Uint8 *k = SDL_GetKeyboardState(NULL);
         uint16_t m = 0;
         if (k[SDL_SCANCODE_Z]) m |= 1u << 0;

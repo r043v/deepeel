@@ -16,6 +16,7 @@ DpCanvas *dp_canvas_new(int w, int h, uint32_t bg) {
 void dp_canvas_free(DpCanvas *c) { if (c) { free(c->px); free(c); } }
 
 void dp_canvas_rect(DpCanvas *c, int x, int y, int w, int h, uint32_t argb) {
+    if (c->rect) { c->rect(x, y, w, h, argb); return; }
     int x1 = x + w, y1 = y + h; if (x < 0) x = 0; if (y < 0) y = 0; if (x1 > c->w) x1 = c->w; if (y1 > c->h) y1 = c->h;
     for (int j = y; j < y1; j++) for (int i = x; i < x1; i++) c->px[(size_t)j * c->w + i] = argb;
 }
@@ -49,6 +50,7 @@ int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint3
     if (dw < 1 || dh < 1) return 0;
     const int up = dw >= sw && dh >= sh, f = up ? 1 : -1;
     int ox = cx + (cw - dw) / 2, oy = cy + (ch - dh) / 2;
+    if (c->tile) { c->tile(ox, oy, dw, dh, src, stride, sw, sh); return f; }
     int x0c = ox < 0 ? -ox : 0, x1c = ox + dw > c->w ? c->w - ox : dw;   // columns of the tile that land inside the canvas
     if (x1c <= x0c) return f;
     for (int y = 0; y < dh; y++) {

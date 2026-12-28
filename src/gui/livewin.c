@@ -5,7 +5,7 @@
 #include <string.h>
 #include <time.h>
 #ifdef DP_HAS_GUI
-#include <SDL.h>
+#include "sdl_window.h"
 #include <unistd.h>
 #ifndef _WIN32
 static char decor_dir[64];
@@ -35,7 +35,7 @@ static int video(void) {   // SDL started on first use; 0: no window to be had
     SDL_SetMainReady();
 #else
     const char *d = getenv("DISPLAY"), *w = getenv("WAYLAND_DISPLAY");
-    if ((!d || !*d) && (!w || !*w)) { dead = 1; return 0; }
+    if ((!d || !*d) && (!w || !*w) && !getenv("SDL_VIDEODRIVER")) { dead = 1; return 0; }
     // same minimal decoration as the --watch window: libdecor with its cairo plugin only. Its GTK plugin (picked when SDL runs
     // on the main thread) pulls libglycin, which segfaults. Without that plugin: X11, where the window manager draws the frame.
     if (w && *w && !cairo_decor_only()) { if (d && *d) SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11"); SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "0"); }
@@ -68,46 +68,43 @@ int dp_livewin_area(int *w, int *h) {
 }
 
 // --- the hands-on player ---------------------------------------------------------------------------------------------
-static SDL_Window *pwin; static SDL_Renderer *pren; static SDL_Texture *ptex; static int ptw, pth, pclick, pbtn, mclick, mx, my;
-static SDL_GameController *pctl; static int pshown;   // pshown: the window is up
-static int play_event(const SDL_Event *e) {   // 1: the event belonged to the player window (or its controller)
-    if (e->type == SDL_CONTROLLERDEVICEADDED || e->type == SDL_CONTROLLERDEVICEREMOVED) return 0;   // handled when polling
-    Uint32 id = pwin ? SDL_GetWindowID(pwin) : 0;
-    if (e->type == SDL_WINDOWEVENT && e->window.windowID == id) {
-        if (e->window.event == SDL_WINDOWEVENT_CLOSE) { SDL_HideWindow(pwin); pshown = 0; }
+static int pclick, pbtn, mclick, mx, my, pshown;
+static SDL_GameController *pctl;
+static Uint8 held[SDL_NUM_SCANCODES];
+static int play_event(const SDL_Event *e) {
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+        memset(held, 0, sizeof held);
+    if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) {
+        unsigned code = e->key.keysym.scancode;
+        if (code && code < SDL_NUM_SCANCODES) {
+            if (e->type == SDL_KEYDOWN && held[code]) return 1;
+            held[code] = e->type == SDL_KEYDOWN;
+        }
+        if (e->type == SDL_KEYUP) return 1;
+        switch (e->key.keysym.sym) {
+        case SDLK_ESCAPE: pshown = 0; break;
+        case SDLK_PAGEUP: pclick = -1; break;
+        case SDLK_PAGEDOWN: pclick = 1; break;
+        case SDLK_F5: pbtn = 2; break;
+        case SDLK_F9: pbtn = 1; break;
+        case SDLK_m: pbtn = 3; break;
+        default: break;
+        }
         return 1;
     }
-    if (e->type == SDL_KEYDOWN && e->key.windowID == id) return 1;   // Escape/q in the player must not close the campaign
-    if (e->type == SDL_MOUSEBUTTONDOWN && e->button.windowID == id) {
-        float lx = 0, ly = 0;
-        lx = (float)e->button.x; ly = (float)e->button.y;   // SDL already maps mouse events to the logical size (letterbox included)
-        const int top = pth - 22;   // the footer's first line holds the buttons, the screen holds the arrows
-        if (ly >= top && ly < top + DP_PLAYWIN_BTN_H + 2 && lx >= ptw - 3 * DP_PLAYWIN_BTN_W) pbtn = 1 + (int)(lx - (ptw - 3 * DP_PLAYWIN_BTN_W)) / DP_PLAYWIN_BTN_W;
-        else if (ly >= 0 && ly < top) pclick = lx < DP_PLAYWIN_ARROW_W ? -1 : lx >= ptw - DP_PLAYWIN_ARROW_W ? 1 : 0;
-        return 1;
-    }
-    return 0;
-}
-int dp_playwin_show(const DpCanvas *c, const char *title) {
-    if (!video()) return 0;
-    if (!pwin) {
-        pwin = SDL_CreateWindow(title ? title : "deepeel - play", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, c->w * 2, c->h * 2, SDL_WINDOW_RESIZABLE);
-        pren = pwin ? SDL_CreateRenderer(pwin, -1, 0) : NULL;
-        if (!pren) { if (pwin) SDL_DestroyWindow(pwin); pwin = NULL; return 0; }
-    }
-    if (!ptex || ptw != c->w || pth != c->h) {   // the machine's screen size changed: the logical size follows, the window keeps its own
-        if (ptex) SDL_DestroyTexture(ptex);
-        ptex = SDL_CreateTexture(pren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h);
-        if (!ptex) return 0;
-        SDL_RenderSetLogicalSize(pren, c->w, c->h);
-        ptw = c->w; pth = c->h;
-    }
-    if (!pshown) { SDL_ShowWindow(pwin); pshown = 1; }
-    SDL_UpdateTexture(ptex, NULL, c->px, c->w * 4);
-    SDL_RenderClear(pren); SDL_RenderCopy(pren, ptex, NULL, NULL); SDL_RenderPresent(pren);
+    if (e->type != SDL_MOUSEBUTTONDOWN) return 0;
+    int x = e->button.x, y = e->button.y, top = th - DP_PLAYWIN_FOOT;
+    if (e->button.button != SDL_BUTTON_LEFT || x < 0 || y < 0 || x >= tw || y >= th) return 1;
+    if (y >= top && y < top + DP_PLAYWIN_BTN_H + 2 && x >= tw - 3 * DP_PLAYWIN_BTN_W)
+        pbtn = 1 + (x - (tw - 3 * DP_PLAYWIN_BTN_W)) / DP_PLAYWIN_BTN_W;
+    else if (y < top) pclick = x < DP_PLAYWIN_ARROW_W ? -1 : x >= tw - DP_PLAYWIN_ARROW_W ? 1 : 0;
     return 1;
 }
-int dp_playwin_open(void) { return pwin && pshown; }
+int dp_playwin_show(const DpCanvas *c, const char *title) {
+    pshown = 1;
+    return dp_livewin_show(c, title) == DP_LIVEWIN_SHOWN;
+}
+int dp_playwin_open(void) { return win && pshown; }
 int dp_livewin_click(int *x, int *y) { if (!mclick) return 0; mclick = 0; *x = mx; *y = my; return 1; }
 int dp_playwin_arrow(void) { int a = pclick; pclick = 0; return a; }
 int dp_playwin_button(void) { int b = pbtn; pbtn = 0; return b; }
@@ -122,15 +119,16 @@ void dp_play_audio(const int16_t *st, unsigned frames, int mute) {
             if (dev) SDL_PauseAudioDevice(dev, 0);
         }
     }
-    if (!dev || mute || !frames) return;
+    if (!dev || !frames) return;
+    if (mute) { SDL_ClearQueuedAudio(dev); return; }
     if (SDL_GetQueuedAudioSize(dev) > 44100u / 5 * 4) SDL_ClearQueuedAudio(dev);
     SDL_QueueAudio(dev, st, frames * 4u);
 }
 uint32_t dp_playwin_pad(void) {
-    if (!pwin) return 0;
+    if (!pshown || !win || SDL_GetKeyboardFocus() != win) return 0;
     uint32_t m = 0;
     const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (SDL_GetKeyboardFocus() != NULL) {   // keys count while a deepeel window has them (the desktop may keep the focus on the campaign's)
+    {
         m |= (k[SDL_SCANCODE_UP] ? 1u : 0) | (k[SDL_SCANCODE_DOWN] ? 2u : 0) | (k[SDL_SCANCODE_LEFT] ? 4u : 0) | (k[SDL_SCANCODE_RIGHT] ? 8u : 0);
         m |= (k[SDL_SCANCODE_Z] ? 16u : 0) | (k[SDL_SCANCODE_X] ? 32u : 0) | (k[SDL_SCANCODE_RETURN] ? 64u : 0) | (k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_BACKSPACE] ? 128u : 0);
         m |= (k[SDL_SCANCODE_C] ? 1u << 8 : 0) | (k[SDL_SCANCODE_A] ? 1u << 9 : 0) | (k[SDL_SCANCODE_S] ? 1u << 10 : 0) | (k[SDL_SCANCODE_D] ? 1u << 11 : 0) | (k[SDL_SCANCODE_V] ? 1u << 12 : 0);
@@ -149,7 +147,7 @@ uint32_t dp_playwin_pad(void) {
         if (on < 0) on = getenv("DEEPEEL_PADLOG") != NULL;
         SDL_Window *f = SDL_GetKeyboardFocus();
         if (on && (m != last || f != lastf || !said)) {
-            fprintf(stderr, "playpad: focus=%s pad=%04x controller=%s\n", !f ? "none" : f == pwin ? "play" : "campaign", (unsigned)m, pctl ? SDL_GameControllerName(pctl) : "none");
+            fprintf(stderr, "playpad: focus=%s pad=%04x controller=%s\n", !f ? "none" : "deepeel", (unsigned)m, pctl ? SDL_GameControllerName(pctl) : "none");
             last = m; lastf = f; said = 1;
         }
     }
@@ -157,56 +155,115 @@ uint32_t dp_playwin_pad(void) {
 }
 void dp_playwin_close(void) {
     if (pctl) SDL_GameControllerClose(pctl);
-    if (ptex) SDL_DestroyTexture(ptex);
-    if (pren) SDL_DestroyRenderer(pren);
-    if (pwin) SDL_DestroyWindow(pwin);
-    pctl = NULL; ptex = NULL; pren = NULL; pwin = NULL;
+    pctl = NULL;
+    memset(held, 0, sizeof held);
+    pshown = pclick = pbtn = mclick = 0;
 }
-DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
-    const char *dump = getenv("DEEPEEL_LIVE_DUMP"); static time_t dumped; if (dump && *dump && time(NULL) != dumped) { dumped = time(NULL); char tmp[4096]; snprintf(tmp, sizeof tmp, "%s.tmp", dump); if (dp_canvas_save_png(c, tmp)) rename(tmp, dump); }   /* whole file or the previous one */   // control output: what the window shows, once a second
-    if (!video()) return DP_LIVEWIN_UNAVAILABLE;
+static int prepare(const DpCanvas *c, const char *title) {
+    if (!video()) return 0;
     if (!win || tw != c->w || th != c->h) {   // a new layout resizes the same window: only the texture is made again
-        if (tex) SDL_DestroyTexture(tex);
+        if (tex) { SDL_DestroyTexture(tex); tex = NULL; }
         if (!win) {
             SDL_Rect ub; int ww = c->w, wh = c->h;   // never ask for more than the display can hold
             if (!SDL_GetDisplayUsableBounds(0, &ub) && ub.w > 320 && ub.h > 320) { if (ww > ub.w) ww = ub.w; if (wh > ub.h) wh = ub.h; }
             ask_w = ww; ask_h = wh; ask_t = SDL_GetTicks();
-            win = SDL_CreateWindow(title ? title : "deepeel", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, SDL_WINDOW_RESIZABLE);
-            ren = win ? SDL_CreateRenderer(win, -1, 0) : NULL;
+            win = dp_sdl_window(title ? title : "deepeel", ww, wh, &ren, 0);
         } else {
             int cw, ch; SDL_GetWindowSize(win, &cw, &ch);
-            if ((cw != c->w || ch != c->h) && !sized) {   // a size the user chose is not overridden
+            if ((cw != c->w || ch != c->h) && !sized && !pshown) {   // a size the user chose is not overridden
                 SDL_Rect ub; int ww = c->w, wh = c->h;
                 if (!SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(win), &ub) && ub.w > 320 && ub.h > 320) { if (ww > ub.w) ww = ub.w; if (wh > ub.h) wh = ub.h; }
                 if (ww != ask_w || wh != ask_h) { SDL_SetWindowSize(win, ww, wh); ask_w = ww; ask_h = wh; ask_t = SDL_GetTicks(); }   // asked once per new request: a window manager clamping it is not asked again every frame
             }
         }
-        tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h) : NULL;
-        if (!tex) { fprintf(stderr, "deepeel: live window unavailable: %s\n", SDL_GetError()); dead = 1; return DP_LIVEWIN_UNAVAILABLE; }
-        SDL_RenderSetLogicalSize(ren, c->w, c->h);   // resizing keeps the aspect ratio (letterbox)
+        if (!ren) { dead = 1; return 0; }
+        SDL_RenderSetLogicalSize(ren, c->w, c->h);
         tw = c->w; th = c->h;
     }
+    return 1;
+}
+
+// Batch runs of equal-colour glyph pixels and reuse image textures across frames.
+static SDL_Rect rects[1024];
+static int count;
+static uint32_t ink;
+static void flush_rects(void) {
+    if (!count) return;
+    SDL_SetRenderDrawColor(ren, ink >> 16, ink >> 8, ink, 255);
+    SDL_RenderFillRects(ren, rects, count);
+    count = 0;
+}
+static void live_rect(int x, int y, int w, int h, uint32_t color) {
+    if (count == 1024 || ink != color) flush_rects();
+    ink = color;
+    rects[count++] = (SDL_Rect){x, y, w, h};
+}
+typedef struct { SDL_Texture *texture; int w, h; } Image;
+static Image *images;
+static size_t used, capacity;
+static void live_tile(int x, int y, int w, int h, const uint32_t *pixels, int stride, int sw, int sh) {
+    flush_rects();
+    if (used == capacity) {
+        size_t next = capacity ? capacity * 2 : 8;
+        Image *more = realloc(images, next * sizeof *more);
+        if (!more) return;
+        memset(more + capacity, 0, (next - capacity) * sizeof *more);
+        images = more; capacity = next;
+    }
+    Image *im = &images[used++];
+    if (!im->texture || im->w != sw || im->h != sh) {
+        if (im->texture) SDL_DestroyTexture(im->texture);
+        im->texture = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, sw, sh);
+        if (!im->texture) return;
+        im->w = sw; im->h = sh;
+    }
+    SDL_Rect dst = {x, y, w, h};
+    SDL_UpdateTexture(im->texture, NULL, pixels, stride * 4);
+    SDL_RenderCopy(ren, im->texture, NULL, &dst);
+}
+DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) {
+    pshown = play;
+    if (getenv("DEEPEEL_LIVE_DUMP")) return dp_canvas_new(w, h, bg);
+    DpCanvas *c = calloc(1, sizeof *c);
+    if (!c) return NULL;
+    c->w = w; c->h = h;
+    if (!prepare(c, "deepeel")) { free(c); return NULL; }
+    c->rect = live_rect; c->tile = live_tile;
+    used = count = 0;
+    SDL_SetRenderDrawColor(ren, bg >> 16, bg >> 8, bg, 255);
+    SDL_RenderClear(ren);
+    return c;
+}
+DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
+    const char *dump = getenv("DEEPEEL_LIVE_DUMP"); static time_t dumped; if (c->px && dump && *dump && time(NULL) != dumped) { dumped = time(NULL); char tmp[4096]; snprintf(tmp, sizeof tmp, "%s.tmp", dump); if (dp_canvas_save_png(c, tmp)) rename(tmp, dump); }   /* whole file or the previous one */   // control output: what the window shows, once a second
+    if (!prepare(c, title)) return DP_LIVEWIN_UNAVAILABLE;
+    if (title && strcmp(title, SDL_GetWindowTitle(win))) SDL_SetWindowTitle(win, title);
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (pwin && play_event(&e)) continue;
+        if (pshown && play_event(&e)) { if (!pshown) break; continue; }
         if (e.type == SDL_MOUSEBUTTONDOWN && win && e.button.windowID == SDL_GetWindowID(win) && e.button.button == SDL_BUTTON_LEFT) {
             float lx = 0, ly = 0; lx = (float)e.button.x; ly = (float)e.button.y;
             mx = (int)lx; my = (int)ly; mclick = 1;
         }
-        if (e.type == SDL_QUIT ||
-            (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE) ||
-            (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_q))) {
+        if (dp_sdl_close_event(&e)) {
             dp_livewin_close();
             dead = 1;
             return DP_LIVEWIN_CLOSED;
         }
     }
-    SDL_UpdateTexture(tex, NULL, c->px, c->w * 4);
-    SDL_RenderClear(ren); SDL_RenderCopy(ren, tex, NULL, NULL); SDL_RenderPresent(ren);
+    if (c->px) {
+        if (!tex) tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h);
+        if (!tex) return DP_LIVEWIN_UNAVAILABLE;
+        SDL_UpdateTexture(tex, NULL, c->px, c->w * 4);
+        SDL_RenderClear(ren); SDL_RenderCopy(ren, tex, NULL, NULL);
+    } else flush_rects();
+    SDL_RenderPresent(ren);
     return DP_LIVEWIN_SHOWN;
 }
 void dp_livewin_close(void) {
     dp_playwin_close();
+    for (size_t i = 0; i < capacity; i++) if (images[i].texture) SDL_DestroyTexture(images[i].texture);
+    free(images); images = NULL; capacity = used = count = 0;
     if (tex) SDL_DestroyTexture(tex);
     if (ren) SDL_DestroyRenderer(ren);
     if (win) SDL_DestroyWindow(win);
@@ -216,6 +273,7 @@ void dp_livewin_close(void) {
 #endif
 }
 #else
+DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) { (void)play; return dp_canvas_new(w, h, bg); }
 DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return DP_LIVEWIN_UNAVAILABLE; }
 int dp_livewin_area(int *w, int *h) { *w = 1900; *h = 1000; return 0; }
 void dp_livewin_close(void) {}

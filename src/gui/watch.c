@@ -7,6 +7,7 @@
 #if defined(__has_include)
 #if __has_include(<SDL2/SDL.h>)
 #include <SDL2/SDL.h>
+#include "sdl_window.h"
 #define DP_WATCH_HAVE_SDL 1
 #endif
 #endif
@@ -83,10 +84,9 @@ DpWatch *dp_watch_open(const char *title, int ntiles, const int *w, const int *h
     }
     const int win_w = k->ntiles * tw + (k->ntiles + 1) * DP_WATCH_PAD;
     const int win_h = th + DP_WATCH_CAP + 2 * DP_WATCH_PAD;
-    k->win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                              win_w, win_h, 0);
+    k->win = dp_sdl_window(title, win_w, win_h, &k->ren, 0);
     if (!k->win) { fprintf(stderr, "watch: no window: %s\n", SDL_GetError()); free(k); return NULL; }
-    k->ren = SDL_CreateRenderer(k->win, -1, 0);
+    SDL_RenderSetLogicalSize(k->ren, win_w, win_h);
     for (int i = 0; i < k->ntiles; i++) {
         k->tex[i] = SDL_CreateTexture(k->ren, SDL_PIXELFORMAT_RGB565,
                                       SDL_TEXTUREACCESS_STREAMING, k->bw[i], k->bh[i]);
@@ -124,13 +124,7 @@ void dp_watch_frame(DpWatch *k, int *stop) {
             else
                 fprintf(stderr, "watch: event %d t=%u\n", e.type, SDL_GetTicks());
         }
-        if (e.type == SDL_QUIT) {
-            fprintf(stderr, "watch: SDL_QUIT received, stopping\n");
-            *stop = 1;
-        } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) {
-            fprintf(stderr, "watch: escape pressed, stopping\n");
-            *stop = 1;
-        }
+        if (dp_sdl_close_event(&e)) *stop = 1;
     }
     SDL_SetRenderDrawColor(k->ren, 32, 32, 32, 255);
     SDL_RenderClear(k->ren);

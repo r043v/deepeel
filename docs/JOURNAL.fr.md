@@ -3223,3 +3223,13 @@ commande `deepeel native-replay`. Détails et tableau par plateforme : `COUVERTU
   `cov_loop_dos`.
 - `neogeo_host` imprime désormais `state_hash` (état carte, 68000 et Z80 via
   `ng_state_hash`), comparé par `cov_loop_neogeo` et les tests différentiels.
+
+## 2026-12-28 — Superviseur de campagne
+
+La fenêtre borne les légendes à la largeur des tuiles et regroupe trois parcours de la file en un pour préparer les films et les emplacements. Avant la première compilation native, le tour d’équité respecte les restrictions de démarrage. Voir le [plan permanent](plans/DEEPEEL.fr.md).
+
+## 2026-12-28 — Vue Play et rendu commun
+
+Play remplace temporairement la grille dans la même fenêtre. Un clic sur une tuile active de la même ROM ouvre une session depuis le dernier instantané disponible du worker ou son état de départ. Le bouton triangulaire démarre la machine. Échap revient à la grille, F5 demande une sauvegarde, F9 son chargement, M coupe ou rétablit le son et Page précédente/suivante parcourt les états. La grille affiche l’activité du compilateur natif temporaire et de l’inférence. Le titre de Play reprend cette information.
+
+Le module commun de création de fenêtre préfère le pilote Vulkan quand SDL le propose. La grille et Play soumettent les images et le texte au moteur de rendu. Le calcul de la carte reste sur CPU. Les détails et les étapes restantes figurent dans le [plan permanent](plans/DEEPEEL.fr.md).
