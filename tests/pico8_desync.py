@@ -39,15 +39,369 @@ def main():
 
         def capture(exe, name, inputs=script, restore=0):
             path = folder / (name + ".dsy")
-            subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True, env=env)
+            subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True, env=env, timeout=30)
             return path
 
         oracle = capture(reference, "femto")
+        original = cart.read_text()
+        header = CART.split("function counter")[0]
+        draw = " cls(btn(4) and 8 or 1)\n pset(n%128,0,7)\n n+=1\n"
+        cart.write_text(header + "n=0\nfunction _draw()\n" + draw + "end\n__gfx__\n")
+        callbacks = capture(reference, "callbacks")
+        cart.write_text(header + "n=0\nwhile true do\n" + draw + " flip()\nend\n__gfx__\n")
+        explicit = capture(reference, "explicit")
+        callback_cart = header + """function _init()
+ cls(3)
+ flip()
+ n=0
+end
+function _update()
+ n+=1
+ cls(2)
+ flip()
+ n+=1
+end
+function _draw()
+ cls(n%16)
+ flip()
+ cls(5)
+end
+__gfx__
+"""
+        cart.write_text(callback_cart)
+        phases = capture(reference, "phases")
+        # Each cycle shows creation, suspension and completion on separate frames.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(2+n%3)
+ n+=1
+end
+__gfx__
+""")
+        expected_cycle = capture(reference, "expected_cycle")
+        cart.write_text(header + """n=0
+function worker(x)
+ local saved=x+1
+ local v=yield(9)
+ return saved,v==nil
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  co=cocreate(worker)
+  if costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  local ok,v=coresume(co,n)
+  if ok and v==nil and costatus(co)=="suspended" then color=3 end
+ else
+  local ok,x,empty=coresume(co,8)
+  if ok and x==n and empty and costatus(co)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        coroutine_cart = cart.read_text()
+        coroutine_cycle = capture(reference, "coroutine_cycle")
+        # Reuse the three-color witness for creation, completion and failed resume.
+        cart.write_text(header + """n=0
+function worker()
+ return 7
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  co=cocreate(worker)
+  if costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  local ok,v=coresume(co)
+  if ok and v==7 and costatus(co)=="dead" then color=3 end
+ else
+  local ok,msg=coresume(co)
+  if ok==false and msg=="cannot resume dead coroutine" and costatus(co)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        dead_cart = cart.read_text()
+        dead_resume = capture(reference, "dead_resume")
+        cart.write_text(header + """n=0
+function child(x)
+ if costatus(inner)~="running" or costatus(outer)~="normal" then return -1 end
+ yield()
+ if costatus(inner)~="running" or costatus(outer)~="normal" then return -2 end
+ return x+1,x+2
+end
+function parent(x)
+ local ok,v=coresume(inner,x)
+ if not ok or v~=nil or costatus(inner)~="suspended" or costatus(outer)~="running" then return -3 end
+ yield()
+ local done,a,b=coresume(inner)
+ if not done or costatus(inner)~="dead" or costatus(outer)~="running" then return -4 end
+ return b,a
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  inner=cocreate(child)
+  outer=cocreate(parent)
+  if costatus(inner)=="suspended" and costatus(outer)=="suspended" then color=2 end
+ elseif phase==1 then
+  local ok,v=coresume(outer,n)
+  if ok and v==nil and costatus(inner)=="suspended" and costatus(outer)=="suspended" then color=3 end
+ else
+  local ok,a,b=coresume(outer)
+  if ok and a==n+1 and b==n and costatus(inner)=="dead" and costatus(outer)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        nested_cart = cart.read_text()
+        nested_resume = capture(reference, "nested_resume")
+        cart.write_text(header + """n=0
+function child()
+ if costatus(inner)~="running" or costatus(outer)~="normal" then return false end
+ local ok,msg=coresume(outer)
+ return ok==false and msg=="cannot resume non-suspended coroutine"
+  and costatus(inner)=="running" and costatus(outer)=="normal"
+end
+function parent()
+ if costatus(outer)~="running" or costatus(inner)~="suspended" then return false end
+ local ok,msg=coresume(outer)
+ if ok~=false or msg~="cannot resume non-suspended coroutine" then return false end
+ if costatus(outer)~="running" or costatus(inner)~="suspended" then return false end
+ yield()
+ local done,checked=coresume(inner)
+ return done and checked and costatus(outer)=="running" and costatus(inner)=="dead"
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  outer=cocreate(parent)
+  inner=cocreate(child)
+  if costatus(outer)=="suspended" and costatus(inner)=="suspended" then color=2 end
+ elseif phase==1 then
+  local ok,v=coresume(outer)
+  if ok and v==nil and costatus(outer)=="suspended" and costatus(inner)=="suspended" then color=3 end
+ else
+  local ok,checked=coresume(outer)
+  if ok and checked and costatus(outer)=="dead" and costatus(inner)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        active_cart = cart.read_text()
+        active_resume = capture(reference, "active_resume")
+        # Level zero keeps the error message independent of the source location.
+        cart.write_text(header + """n=0
+function worker()
+ yield()
+ error("after yield",0)
+ reached=true
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  reached=false
+  co=cocreate(worker)
+  if costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  local ok,v=coresume(co)
+  if ok and v==nil and costatus(co)=="suspended" then color=3 end
+ else
+  local ok,msg=coresume(co)
+  if ok==false and msg=="after yield" and costatus(co)=="dead" and not reached then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        error_cart = cart.read_text()
+        error_resume = capture(reference, "error_resume")
+        # flip presents the middle frame while the caller is still in coresume.
+        cart.write_text(header + """n=0
+function worker(x)
+ cls(3)
+ flip()
+ if costatus(co)=="running" then return x+1 end
+end
+function _draw()
+ local color=0
+ if n%2==0 then
+  co=cocreate(worker)
+  if costatus(co)=="suspended" then color=2 end
+ else
+  local ok,v=coresume(co,n)
+  if ok and v==n+1 and costatus(co)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        flip_cart = cart.read_text()
+        flip_resume = capture(reference, "flip_resume")
+        # The caller and suspended worker must share the same captured local.
+        cart.write_text(header + """n=0
+function worker(seed)
+ local x=seed
+ bump=function()
+  x+=7
+  return x
+ end
+ yield()
+ x+=1
+ return x
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  co=cocreate(worker)
+  local ok=coresume(co,n)
+  if ok and costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  if bump()==n+6 and costatus(co)=="suspended" then color=3 end
+ else
+  local ok,v=coresume(co)
+  if ok and v==n+6 and costatus(co)=="dead" and bump()==v+7 then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        upvalue_cart = cart.read_text()
+        open_upvalue = capture(reference, "open_upvalue")
+        # Check identity across frames, including the table returned by setmetatable.
+        cart.write_text(header + """n=0
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  t={x=n}
+  keeper=setmetatable({},{stamp=n})
+  first={}
+  second={}
+  if getmetatable(t)==nil and setmetatable(t,first)==t and getmetatable(t)==first then color=2 end
+ elseif phase==1 then
+  local pressure={}
+  local m=getmetatable(keeper)
+  if m and m.stamp==n-1 and getmetatable(t)==first and setmetatable(t,second)==t and getmetatable(t)==second then color=3 end
+ else
+  if getmetatable(t)==second and setmetatable(t,nil)==t and getmetatable(t)==nil and t.x==n-2 then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        metatable_cart = cart.read_text()
+        metatable = capture(reference, "metatable")
+        # A local false still shadows the fallback. Removing it exposes a live lookup.
+        cart.write_text(header + """n=0
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  fallback={x=n,[1]=n}
+  t=setmetatable({x=false},{__index=fallback})
+  if t.x==false then color=2 end
+ elseif phase==1 then
+  t.x=nil
+  if t.x==n-1 and t[1]==n-1 then color=3 end
+ else
+  fallback.x=n
+  if t.x==n and t.missing==nil then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        table_index_cart = cart.read_text()
+        table_index = capture(reference, "table_index")
+        # Close the chain only after both successful lookups in the same coroutine.
+        cart.write_text(header + """n=0
+function worker()
+ local last={x=n}
+ local middle=setmetatable({x=false},{__index=last})
+ local first=setmetatable({},{__index=middle})
+ observed=first.x
+ yield()
+ middle.x=nil
+ observed=first.x
+ yield()
+ setmetatable(last,{__index=middle})
+ return first.missing
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then co=cocreate(worker) end
+ local ok,v=coresume(co)
+ if phase==0 then
+  if ok and observed==false and costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  if ok and observed==n-1 and costatus(co)=="suspended" then color=3 end
+ else
+  if ok==false and costatus(co)=="dead" and type(v)=="string" and sub(v,#v-15)=="loop in gettable" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        index_chain_cart = cart.read_text()
+        index_chain = capture(reference, "index_chain")
+        # A lookup returns one value even when the fallback returns two.
+        cart.write_text(header + """n=0
+function lookup(receiver,key)
+ calls+=1
+ if receiver==t and key=="x" then return n,99 end
+ if receiver==t and key==7 then return false,99 end
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  calls=0
+  t=setmetatable({x=false},{__index=lookup})
+  if t.x==false and calls==0 then color=2 end
+ elseif phase==1 then
+  t.x=nil
+  local value,extra=t.x
+  if value==n and extra==nil and calls==1 then color=3 end
+ else
+  local value,extra=t[7]
+  if value==false and extra==nil and calls==2 then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        function_index_cart = cart.read_text()
+        function_index = capture(reference, "function_index")
+        cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
 
-        def compare(other, domain=None, frame=None, offset=None):
-            cmd = [args.deepeel, "desync", base, other, "--window", "1"]
+        def compare(other, domain=None, frame=None, offset=None, baseline=base):
+            cmd = [args.deepeel, "desync", baseline, other, "--window", "1"]
             if domain:
                 cmd.extend(["--domain", domain])
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -60,6 +414,27 @@ def main():
             if domain and "only in" in result.stdout:
                 raise AssertionError(result.stdout)
 
+        compare(explicit, baseline=callbacks)
+        compare(coroutine_cycle, "screen", baseline=expected_cycle)
+        compare(dead_resume, "screen", baseline=expected_cycle)
+        compare(nested_resume, "screen", baseline=expected_cycle)
+        compare(active_resume, "screen", baseline=expected_cycle)
+        compare(error_resume, "screen", baseline=expected_cycle)
+        compare(flip_resume, "screen", baseline=expected_cycle)
+        compare(open_upvalue, "screen", baseline=expected_cycle)
+        compare(metatable, "screen", baseline=expected_cycle)
+        compare(table_index, "screen", baseline=expected_cycle)
+        compare(index_chain, "screen", baseline=expected_cycle)
+        compare(function_index, "screen", baseline=expected_cycle)
+        print("PICO-8 DSY4: femto8 function __index arguments, results and call count OK")
+        print("PICO-8 DSY4: femto8 chained __index and cycle error OK")
+        print("PICO-8 DSY4: femto8 table __index shadowing, deletion and mutation OK")
+        print("PICO-8 DSY4: femto8 metatable identity, replacement and removal OK")
+        print("PICO-8 DSY4: femto8 shared upvalue across yield and return OK")
+        print("PICO-8 DSY4: femto8 flip inside coresume OK")
+        print("PICO-8 DSY4: femto8 coroutine error after yield OK")
+        print("PICO-8 DSY4: femto8 self and parent resume rejection OK")
+        print("PICO-8 DSY4: femto8 nested coroutine states and results OK")
         for domain in ("input", "screen", "palette", "rng", "fps"):
             compare(oracle, domain)
         compare(capture(native, "repeat"))
@@ -75,6 +450,63 @@ def main():
         compare(effects, "rng", 102, "")
         compare(effects, "audio", 102, "")
         compare(effects, "screen")
+        cart.write_text(header + """local n=0
+local function present(x)
+ local t={x=x}
+ cls(btn(4) and 8 or 1)
+ pset(n%128,0,7)
+ flip()
+ return t.x+1
+end
+local function step(x)
+ return present(x)
+end
+while true do
+ n=step(n)
+end
+__gfx__
+""")
+        loop = folder / "loop"
+        subprocess.run([args.generator, cart, "--target", "desktop", "-o", loop], check=True)
+        for stress in (False, True):
+            exe = build(folder, loop, None, args.lib, gc_stress=stress)
+            frames = capture(exe, f"loop-{stress}")
+            for domain in ("input", "screen", "palette", "rng", "fps"):
+                compare(frames, domain, baseline=explicit)
+            compare(capture(exe, f"resume-{stress}", restore=301), baseline=frames)
+        cart.write_text(callback_cart)
+        project = folder / "phases"
+        subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
+        exe = build(folder, project, None, args.lib)
+        frames = capture(exe, "native-phases")
+        for domain in ("input", "screen", "palette", "rng", "fps"):
+            compare(frames, domain, baseline=phases)
+        compare(capture(exe, "resume-phases", restore=301), baseline=frames)
+        for name, source, expected in (
+            ("coroutine", coroutine_cart, coroutine_cycle),
+            ("dead_resume", dead_cart, dead_resume),
+            ("nested_resume", nested_cart, nested_resume),
+            ("active_resume", active_cart, active_resume),
+            ("error_resume", error_cart, error_resume),
+            ("flip_resume", flip_cart, flip_resume),
+            ("open_upvalue", upvalue_cart, open_upvalue),
+            ("metatable", metatable_cart, metatable),
+            ("table_index", table_index_cart, table_index),
+            ("index_chain", index_chain_cart, index_chain),
+            ("function_index", function_index_cart, function_index),
+        ):
+            cart.write_text(source)
+            project = folder / name
+            subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
+            for stress in (False, True):
+                exe = build(folder, project, None, args.lib, gc_stress=stress)
+                frames = capture(exe, f"{name}-{stress}")
+                for domain in ("input", "screen", "palette", "rng", "fps"):
+                    compare(frames, domain, baseline=expected)
+                # Frame 302 ends at the internal flip for flip_resume.
+                compare(capture(exe, f"{name}-restore-{stress}", restore=302), baseline=frames)
+        print("PICO-8 DSY4: coroutines, shared upvalue, metatables, GC stress and restore OK")
+        print("PICO-8 DSY4: nested flip, GC stress and resume OK")
         print("PICO-8 DSY4: femto8, replay, restore, input, screen, aliases, palette, RNG and audio OK")
 
 

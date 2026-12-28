@@ -1,0 +1,649 @@
+# PICO-8 — Journal d’implémentation
+
+[Plan permanent et prochaine action](PLAN.fr.md)
+
+## 2026-12-28 — P00 — Audit initial et mise en place du suivi
+
+Base documentaire deepeel `59225a3b`, sources m0boy inspectées à `3933103d`. L’audit a utilisé le générateur local existant `../m0boy/build-ws/bin/m0recomp`. Sa révision de construction et celle de femto8 restent à confirmer par une reconstruction. Aucun changement de code intégré.
+
+### Mesures exploratoires
+
+Cartouche Celeste originale, cible desktop, hôte x86-64, GCC 16.2.1, 30 000 trames avec `--buttons 18`. Sans fenêtre, transfert LCD ni demande de rendu audio. Le harnais appelle le GC toutes les dix trames. La comparaison de temps porte sur le processus entier.
+
+- 97 fonctions, 110 globales et 76 chaînes. Dans le C émis, 584 lectures p8_gets_p, 379 écritures p8_set_p et 378 appels p8_call. Dans le désassemblage O2 avec LTO, 582 sites vers p8_get_str et 376 vers les variantes de p8_call.
+- Profil gprof instrumenté, 26 628 285 appels de p8_get_str (18,48 % du temps propre échantillonné), 5 929 507 de p8_gfx_sprite (16,30 %), 8 676 311 entrées dans alloc_buf_try (9,78 %). Les entrées ne comptent pas les allocations réussies. Échantillonnage court, à confirmer sur d’autres parcours.
+- Pic vivant échantillonné de 22 176 octets dont 13 968 de nœuds associatifs. Pile de valeurs à 54 sur 72. Hôte à valeurs de 16 octets, tas de 65 536 octets. Ces résultats ne dimensionnent pas la META.
+- Trois essais par variante avec LTO. Médianes O2 de 1,183 s et Os de 1,492 s. Sections text de 223 019 et 198 312 octets. Empreinte finale commune `0f0b796f`.
+
+Pour reproduire après la génération P01, depuis le répertoire du projet généré, dans une sortie neuve et avec les mêmes sources C que lors de l’audit :
+
+```bash
+cmake -S host -B prof -G Ninja -DCMAKE_C_FLAGS="-pg -DP8_STACK_STATS"
+cmake --build prof
+./prof/celeste_host --frames 30000 --buttons 18
+gprof -b prof/celeste_host
+for opt in O2 Os; do
+    gcc "-$opt" -flto -fno-pie -no-pie -DP8_HEAP_BYTES=65536 -DP8_STACK_STATS -Isrc host/p8_host.c src/*.c -lm -o "$opt"
+    size "$opt"
+done
+P8_STATS=1 ./O2 --frames 30000 --buttons 18
+objdump -d O2
+```
+
+### Prototype P04 non intégré
+
+Dans une copie temporaire de p8rt.c, parcours des blocs libres depuis imm_free via FREE_NEXT au lieu du balayage de la région fixe. La liste étant décroissante en adresse, accepter aussi une taille égale au meilleur candidat conserve le choix de l’adresse la plus basse. Vérifier cet invariant avant intégration.
+
+Quatre essais alternés en secondes. Témoin 1,192 / 1,184 / 1,192 / 1,201. Candidat 1,184 / 1,158 / 1,174 / 1,164. Gain médian observé proche de 1,9 %, à confirmer. Section text réduite de 48 octets. Même pic vivant, 3 553 collectes, même empreinte finale et 1 000 captures écran identiques espacées de 30 trames. Les trames intermédiaires, l’audio et ARM restent à vérifier. Aucun diagnostic de divergence effectué.
+
+### Suite
+
+P01 à faire. Lors de la rédaction, vérification dans le CMake de m0boy de l’option BUILD_TESTS, de la condition TARGET p8c et du nom du test. Aucun test de recompilation relancé pour cette étape documentaire.
+
+## Modèle pour les prochaines entrées
+
+- Date, étape, statut et périmètre.
+- Révisions deepeel, m0boy, femto8 et outils, changements locaux.
+- Hypothèse, modification et option de retour au témoin.
+- Répertoire, commandes, cible, entrées, graine, durée et artefacts.
+- Tests exécutés, ignorés ou en échec, première divergence éventuelle et référence desync.
+- Mesures avant et après, limites de validité, décision et prochaine vérification reportée dans le plan.
+
+<a id="p01"></a>
+## 2026-12-28 — P01 validée — Référence reproductible
+
+Depuis deepeel `59225a3baf814578a0848f388c852479b3764028` avec documentation et script locaux, m0boy `3933103d7521d23042c3c1417a08f098d7f05365`, femto8 `f9e5097c882d0c9203616689f3de5531e0597c43`. Aucun changement des sources de ces deux dépendances. CMake 4.4.4, générateur construit avec Clang 23.1.1, harnais GCC 16.2.1 en Release O3, LTO, x86-64-v3, P8_STACK_STATS et tas de 65 536 octets. ARM GCC PlatformIO 7.2.1.
+
+Commandes de construction et CTest de P01 dans le [plan](PLAN.fr.md), avec `-j 10` à la construction. La première tentative de lancement du script a précédé la fin de l’édition de liens. Reprise après construction. Premier CTest bloqué en écriture dans le cache PlatformIO du compte, puis relancé avec accès au cache. Test 150 réussi en 13,61 s, sans saut. Journaux locaux sous `output/pico8/build.log` et `output/pico8/ctest.log`.
+
+- Cartouche synthétique existante, hash femto8 enregistré `fd15b7d6` à 600 trames, exécution continue et reprise à 300, avec et sans GC forcé.
+- META, production du firmware vérifiée par le test PlatformIO. Pokitto, GCC 80 712 octets et Clang 91 196 octets, sommes de contrôle, vecteurs et limite du chargeur vérifiés. Aucune exécution physique.
+- Nouveau script `tools/pico8_baseline.py`, deux générations indépendantes, chacune exécutée deux fois par scénario avec graine initiale 0. La fixture mixed exerce une fermeture, les arguments variables, les types mixtes, les mutations et le dessin. Durée WAV de 10 s pour 600 trames, cohérente avec 60 Hz. Ce contrôle ne juge pas la fidélité sonore.
+
+```bash
+python3 tools/pico8_baseline.py
+python3 tools/pico8_baseline.py >output/pico8/repeat.log
+diff -u output/pico8/p01.7vkrxum6/results.txt output/pico8/p01.411j1cnk/results.txt
+```
+
+Aucun écart entre les deux fichiers. Chaque répertoire conserve les empreintes des cartouches, les commandes, les versions et les statistiques dans commands.log. Les entrées variées sont la constante INPUT du script.
+
+| Cas | Trames | Hash final | GC | Pic vivant échantillonné en octets | Pile Val |
+|---|---:|---|---:|---:|---:|
+| mixed, varié | 600 | 5686edeb | 60 | 64 | 8 |
+| Celeste, varié | 600 | 175e090b | 62 | 23 912 | 54 |
+| Celeste, boutons 18 | 30 000 | 0f0b796f | 3 553 | 22 176 | 54 |
+| Practice Mod, varié | 600 | 6233ee29 | 64 | 23 568 | 54 |
+
+Le parcours varié de Celeste atteint un pic supérieur de 1 736 octets au parcours long. Conserver les deux pour les prochains essais. Les captures espacées de 30 trames établissent la répétabilité aux points observés. La comparaison de chaque trame avec un oracle indépendant relève de P02. Pause avant P02.
+
+<a id="p02"></a>
+## 2026-12-28 — P02 — Captures DSY4 sur hôte Linux
+
+Mêmes révisions que P01, deepeel `59225a3b`, m0boy `3933103d`, femto8 `f9e5097`. Ajouts locaux dans deepeel uniquement. GCC 16.2.1, producteur natif O2 et oracle femto8 O0. Le pilote de test utilise le runtime du projet desktop et le lecteur de scripts du harnais. Les deux producteurs écrivent via libdsy4. Le comparateur existant sait localiser les différences. Aucun diagnostic par comparaison manuelle de dumps.
+
+- `tools/pico8_capture.py` compile le pilote `tools/pico8/capture.c` en temporaire. Pas de modification des projets générés. Le mode femto8 utilise le lecteur, le Lua et les callbacks de femto8, avec graine 0, sans fenêtre ni attente. Les options de réduction de lodepng du Makefile échouaient en compilation directe, le pilote compile donc la bibliothèque complète. Le pilote fournit la chaîne de version normalement liée avec main.c.
+- Premier essai de Celeste interrompu par SIGSEGV avant capture. Le débogueur local n’a pas pu utiliser ptrace. L’initialisation explicite de la file audio de femto8 et le mixage synchrone à 44 100 Hz ont permis l’exécution. Ce PCM reste exclu de la comparaison avec le natif à 22 050 Hz.
+- `tools/pico8/logic.h` sérialise par parcours en largeur les globales de p8_gen_state_globals, tables, fermetures et cellules capturées. Les références partagées et les cycles utilisent des numéros de première visite, les clés scalaires sont triées. Les clés objets gardent l’ordre d’itération observable. Aucun pointeur écrit. La comparaison suppose le même ordre de globales, de prototypes et de primitives. À conserver ou à remapper lors de P05. La taille du bloc logique est bornée à 1 Mio avec erreur explicite. Le pilote utilise les structures internes du runtime et recompilera les projets candidats avec ses propres options.
+- Restauration native dans le même processus après 301 trames, avec exécution d’une trame supplémentaire avant rechargement. Comparaison sur la totalité des 600 trames, y compris les blocs audio et logique. Les captures n’évaluent ni les performances du jeu ni la portabilité des fichiers d’état.
+
+Commandes depuis deepeel, avec les projets P01. Le test autonome utilise une variante synthétique comportant notamment un cycle, deux tables de même contenu et une référence partagée.
+
+```bash
+python3 -B tests/pico8_desync.py
+d=output/pico8
+run="$d/p01.7vkrxum6"
+for name in celeste celeste_practice_mod; do
+    python3 tools/pico8_capture.py "$run/$name" "$d/$name.dsy" --input 30:16:10
+    python3 tools/pico8_capture.py "$run/$name" "$d/$name-reload.dsy" --input 30:16:10 --restore-at 301
+    build/deepeel desync "$d/$name.dsy" "$d/$name-reload.dsy"
+    python3 tools/pico8_capture.py "$run/$name" "$d/ref-$name.dsy" --input 30:16:10 --femto ../femto8 --cart "../m0boy/roms/pico8/Celeste/$name.p8.png"
+    build/deepeel desync "$d/ref-$name.dsy" "$d/$name.dsy"
+done
+```
+
+Résultats validés sur hôte. Sur mixed à 60 Hz, Celeste et Practice Mod, les cinq domaines communs avec femto8 concordent à chacune des 600 trames. Les sept domaines natifs concordent entre exécution continue et reprise. Les fichiers de référence réels ont été nommés localement femto-celeste.dsy et femto-mod.dsy. Le script ci-dessus normalise leurs noms pour la reproduction.
+
+Le test autonome réussit. En ajoutant `100:16:1`, première différence du masque à la trame DSY4 101, octet 0, puis de l’écran à la trame 102, octet 0x0299. Le remplacement d’un alias est détecté dans logic à 102 malgré un écran identique. Un autre scénario provoque à 102 une modification de palette à 0x11, du RNG et du PCM, sans changement du framebuffer. Une différence attendue renvoie le code 1.
+
+Pause avant P03. Prochaine vérification dans le [plan](PLAN.fr.md).
+
+<a id="p03a"></a>
+## 2026-12-28 — P03 en cours — Sites et passages sur mixed
+
+deepeel `59225a3b`, m0boy `3933103d`, femto8 `f9e5097`. Changements locaux dans m0boy (p8c.c et docs/PICO8.fr.md) et deepeel (tools/pico8_capture.py, tests/pico8_sites.py et suivi). Première compilation en échec sur un double échappement des guillemets dans p8c, corrigé. Commandes depuis deepeel après configuration P01 et construction P02.
+
+```bash
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_sites.py
+python3 -B tests/pico8_desync.py
+git -C ../m0boy diff --check
+```
+
+Sous Linux, P8_PROFILE_SITES ajoute une table et un compteur par instruction dans le C généré. Le test vérifie les symboles avec nm dans les deux modes, les indices au fil des fonctions et des commentaires d’instructions, les lignes Lua et les passages au PC 0. Sur mixed, 87 sites, 35 440 passages. Entrées de f0 à f5 dans l’ordre 1, 1, 600, 1, 600, 600. Ici f4 commence sur `t.x=step(1,2)` dans _update60. Cette identification ne se transpose pas aux autres cartouches. Les sept domaines DSY4 natifs concordent sur 600 trames avec et sans compteurs. Les passages mesurent le C atteint, y compris les éventuels marqueurs EXTRAARG. Aucun essai console ni mesure de vitesse.
+
+Régression P02 réussie, y compris femto8, reprise et perturbations. Pause avant les compteurs de recherches et collisions.
+
+<a id="p03b"></a>
+## 2026-12-28 — P03 en cours — Recherches et collisions
+
+Même base que P03a (deepeel `59225a3b`, m0boy `3933103d`, femto8 `f9e5097`). Diff local dans p8c.c, p8rt.c, p8rt.h et docs/PICO8.fr.md de m0boy, pilote tools/pico8_capture.py et test tests/pico8_sites.py de deepeel. Depuis deepeel, mêmes quatre commandes que P03a. Deux lancements anticipés de pico8_sites.py ont reçu PermissionError pendant l’édition de liens de m0recomp. Après construction, les deux tests et git diff --check réussissent.
+
+P8_PROFILE_SITES compte les recherches dans hash_find et p8_get_str, même sans capacité, et les liens de collision suivis. Accès directs au tableau et réinsertions internes exclus. Les primitives héritent du site actif. Les retours ordinaires et terminaux restaurent le site précédent. Le test vérifie le contexte final, les sommes, les accès GETTABLE et SETTABLE et l’absence des symboles dans le témoin.
+
+| mixed, Linux, 600 trames | Recherches | Liens suivis |
+|---|---:|---:|
+| Sites Lua | 6 592 | 5 172 |
+| Hors appel Lua, pilote compris | 1 795 | 1 380 |
+| Total runtime | 8 387 | 6 552 |
+
+Les 87 sites cumulent toujours 35 440 passages. Les sept domaines DSY4 concordent à chaque trame entre témoin et profil. Régression P02 réussie. Le travail hors appel inclut la capture et ne mesure pas le jeu isolé. Aucune mesure console ou de vitesse. Pause avant le comptage des appels.
+
+<a id="p03c"></a>
+## 2026-12-28 — P03 en cours — Appels par site
+
+deepeel `59225a3b`, m0boy `3933103d`, femto8 `f9e5097`. Mêmes fichiers locaux que P03b. Les statistiques par site deviennent P8SiteStats et p8_site_stats. Depuis deepeel, succès des commandes suivantes.
+
+```bash
+git -C ../m0boy diff --check
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+python3 -B tests/pico8_sites.py
+```
+
+| mixed, Linux, 600 trames | Lua direct | Lua indirect | Primitive directe | Primitive indirecte |
+|---|---:|---:|---:|---:|
+| Sites Lua | 0 | 601 | 0 | 2 400 |
+| Hors sites | 1 | 1 201 | 0 | 0 |
+| Ensemble | 1 | 1 802 | 0 | 2 400 |
+
+Les 1 803 entrées Lua au PC 0 concordent avec les appels sur cette fixture. Hors sites, f0 est appelé directement, puis _init, _update60 et _draw passent par p8_call. Les quatre sites btn, cls, rectfill et pset donnent chacun 600 appels indirects. Le test vérifie les passages aux instructions d’appel et les sommes par catégorie. La classification porte sur le C émis avant optimisation. Aucune primitive directe émise à ce stade.
+
+Sept domaines DSY4 identiques sur 600 trames, régression P02 réussie, compteurs précédents inchangés (87 sites, 35 440 passages, 8 387 recherches, 6 552 liens). Aucun essai console. Pause avant les allocations.
+
+<a id="p03d"></a>
+## 2026-12-28 — P03 en cours — Allocations réussies
+
+deepeel `66efdc4e`, m0boy `4f1eb541`, femto8 `f9e5097`. Diff local dans p8rt.c, p8rt.h et docs/PICO8.fr.md de m0boy, tools/pico8_capture.py et tests/pico8_sites.py de deepeel. Depuis deepeel, succès de `git -C ../m0boy diff --check`, `cmake --build output/pico8/build --target m0recomp p8c`, `python3 -B tests/pico8_desync.py` et `python3 -B tests/pico8_sites.py`.
+
+Les deux allocateurs comptent après succès, une seule fois après éventuelle reprise, avec les octets demandés avant minimum IMM_BYTES, alignement et en-tête. Les sommes par site et hors site retrouvent le total de chaque catégorie. Linux 64 bits, 600 trames, sept domaines DSY4 identiques avec et sans profil sur chacun des deux tests. Régression P02 réussie.
+
+| Blocs / octets demandés | mixed | mixed avec tableau et concaténation dans _init |
+|---|---:|---:|
+| Str | 0 / 0 | 1 / 16 |
+| Tab | 1 / 24 | 2 / 48 |
+| Clo | 1 / 16 | 1 / 16 |
+| UpV | 1 / 24 | 1 / 24 |
+| Valeurs | 1 / 64 | 2 / 112 |
+| Nœuds | 212 / 25 344 | 212 / 25 344 |
+| Caractères | 0 / 0 | 1 / 3 |
+| Total | 216 / 25 472 | 220 / 25 563 |
+
+Écart ouvert sur une troisième variante. Insérer dans CART de tools/pico8_baseline.py juste avant `t.v=btn` la ligne `local extra={1,2,"a"..t.x}` dans _update60. Le témoin sans profil quitte avec code 2, « frame 10: attempt to concatenate a nil value ». Même erreur avec t.extra ou en séparant t.extra et t.label. Avec `local extra={1,2,"a".."b"}` dans _update60, « frame 10: table index is nil ». La variante validée place cette dernière ligne dans _init. Cause inconnue, aucune conclusion sur le GC. Pas de comparaison complète possible sur ces essais interrompus. Aucun essai console. Pause avant diagnostic avec desync.
+
+<a id="p03e"></a>
+## 2026-12-28 — P03 — Diagnostic des racines GC
+
+deepeel `66efdc4e` puis `61dbed64` (producteur desync et tests), m0boy `4f1eb541` avec diff P03 inchangé, femto8 `f9e5097`. Hôte Linux. Depuis deepeel, `python3 -B tests/pico8_roots.py --expect-missing` et `python3 -B tests/pico8_desync.py` réussissent. La première commande génère les deux variantes, contrôle les intervalles 0, 1 et 10 et exige la divergence DSY4. Comparaison indépendante dans `d=output/pico8/p03e.Pinf` sur la variante locale de P03d (mixed.p8 et projet game, recréables avec la source case du test).
+
+```bash
+python3 -B tools/pico8_capture.py "$d/game" "$d/ref.dsy" --frames 10 --femto ../femto8 --cart "$d/mixed.p8"
+python3 -B tools/pico8_capture.py "$d/game" "$d/game.dsy" --frames 10
+build/deepeel desync "$d/ref.dsy" "$d/game.dsy"
+```
+
+Les cinq domaines communs concordent sur dix trames terminées. Le message « frame 10 » indique le compteur avant incrément, donc échec pendant la onzième trame. Pour chaque intervalle périodique de 1 à 12, arrêt au premier update suivant la collecte. Sans collecte périodique, 30 trames passent. Le domaine logic seul concordait encore après dix trames entre intervalles 0 et 10.
+
+La lecture de p8c montre que la globale t remplace n_time. Elle est sauvegardée mais exclue du marquage comme les primitives immuables. Le nouveau bloc natif gc_roots compare les visiteurs de sauvegarde et de marquage avant collecte périodique. Chaque octet non nul donne le type de la référence au tas omise à cet indice de sauvegarde. Avec t renommé obj comme témoin, desync signale dès la trame 1 « gc_roots +0005 A=00 B=04 » (table), sept autres domaines identiques à cette trame. Ce contrôle porte sur les emplacements globaux, sans prouver la perte de toute référence indirecte. Aucune modification du GC. Pause avant correction du générateur.
+
+<a id="p03f"></a>
+
+## 2026-12-28 — P03 — Racines GC corrigées
+
+deepeel `61dbed64`, m0boy `4f1eb541` avec diff P03 local, femto8 `f9e5097`. Dans m0boy, p8c.c partage désormais le prédicat has_global_slot entre déclaration, marquage et sauvegarde. Il inclut les primitives et constantes réaffectées. Documentation PICO8.fr.md actualisée. Depuis deepeel, sur hôte Linux avec la configuration P01, quatre commandes réussies.
+
+```bash
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_roots.py
+python3 -B tests/pico8_desync.py
+python3 -B tests/pico8_sites.py
+```
+
+desync indique « identical over 600 frame(s) » entre t et obj avec allocation dans _update60. P02 passe, y compris reprise et perturbations. Compteurs sur mixed puis variante _init, respectivement 87 sites et 35 440 passages, 94 sites et 35 447 passages. Le test de racines exerce une primitive réaffectée. Aucune fixture dédiée aux constantes réaffectées ni mesure console à cette étape. Pause avant le profil GC.
+
+<a id="p03g"></a>
+
+## 2026-12-28 — P03 — Collectes par cause et par site
+
+deepeel `61dbed64` avec modifications locales de tools/pico8/capture.c, tools/pico8_capture.py et tests/pico8_sites.py. m0boy `4f1eb541`, diff P03 local complété dans p8rt.c, p8rt.h, p8_host.c et docs/PICO8.fr.md. femto8 `f9e5097`. Depuis deepeel sur hôte Linux, tas de 65 536 octets.
+
+```bash
+python3 -B tests/pico8_sites.py
+python3 -B tests/pico8_desync.py
+python3 -B tests/pico8_roots.py
+```
+
+Les trois tests passent. Pour chaque ligne, deepeel desync trouve les 600 trames identiques avec et sans P8_PROFILE_SITES. La somme par site et hors site concorde pour chaque cause, et le total rejoint p8_gc_count. Les collectes périodiques sont hors site.
+
+| Scénario | Périodiques | Pression mémoire | Stress | Total |
+|---|---:|---:|---:|---:|
+| mixed | 60 | 0 | 0 | 60 |
+| Allocation dans _init | 60 | 0 | 0 | 60 |
+| Allocation dans _update60, intervalle 0 | 0 | 1 | 0 | 1 |
+| mixed avec P8_GC_STRESS | 60 | 0 | 216 | 276 |
+
+Les symboles du profil sont absents du binaire normal selon nm. Mesures du pilote DSY4 sans restauration des compteurs, aucune mesure de durée ni de console. Pause avant les chemins génériques.
+
+<a id="p03h"></a>
+
+## 2026-12-28 — P03 — Chemins génériques du C émis
+
+deepeel `61dbed64` avec diff local dans tools/pico8_capture.py et tests/pico8_sites.py, m0boy `4f1eb541` avec diff P03 inchangé depuis P03g, femto8 `f9e5097`. Depuis deepeel sur Linux, `python3 -B tests/pico8_sites.py` et `git diff --check` réussissent. Quatre comparaisons desync identiques sur 600 trames chacune avec et sans profil.
+
+| Scénario | Sites classés | Passages |
+|---|---:|---:|
+| mixed | 24 | 12 603 |
+| Allocation dans _init | 26 | 12 605 |
+| Allocation dans _update60 sans GC périodique | 27 | 14 403 |
+| mixed avec P8_GC_STRESS | 24 | 12 603 |
+
+Sur les 87 sites et 35 440 passages de mixed, le profil distingue 3 600 lectures à clé chaîne constante, 600 autres lectures, 2 402 écritures, 3 001 appels et 3 000 opérations numériques. Les variantes exercent en plus CONCAT et SETLIST. Le test vérifie les indices classés contre les opcodes attendus et les passages contre SITE.
+
+Le pilote classe les appels aux fonctions du runtime entre marqueurs P8_HIT dans le C généré. Il réutilise les passages existants, y compris les zéros. SETLIST compte une fois par instruction. Les accès directs aux globales sont exclus. Les comparaisons et longueurs sont reconnues mais non exercées ici. Cette attribution décrit le C émis avant optimisation du compilateur et ne mesure ni les branches internes des fonctions ni leur durée. Réexaminer ce classement si un site combine plusieurs chemins. Pause avant le bilan du corpus.
+
+<a id="p03i"></a>
+
+## 2026-12-28 — P03 — Bilan hôte du corpus P01
+
+deepeel `61dbed64` avec diff P03 et nouveau tools/pico8_profile.py, m0boy `4f1eb541` avec diff P03g, femto8 `f9e5097`. Depuis deepeel, hôte Linux, configuration P01.
+
+```bash
+python3 -B tools/pico8_baseline.py
+run=output/pico8/p01.0faqz8zj  # remplacer par le chemin imprimé
+python3 -B tools/pico8_profile.py "$run"
+```
+
+P01 stable sur deux exécutions par scénario, empreintes écran finales dans l’ordre du tableau 5686edeb, 175e090b, 0f0b796f et 6233ee29. Le pilote DSY4 natif utilise 65 536 octets de tas et rend aussi le son sur les deux Celeste. desync confirme l’identité avec et sans profil sur 600, 600, 30 000 et 600 trames. Le masque 18 est maintenu par le script 0:18:30000. Les scénarios variés utilisent INPUT de P01, plus long que le script de P03h.
+
+| Scénario | Fonctions visitées / émises | Sites | Passages | Chemins classés (passages) | Entrées f4 | Passages f4 |
+|---|---:|---:|---:|---:|---:|---:|
+| mixed varié | 6 / 6 | 87 | 35 480 | 12 603 | 600 | 16 230 |
+| Celeste varié | 59 / 97 | 3 952 | 3 210 396 | 1 734 976 | 42 049 | 827 460 |
+| Celeste maintenu | 61 / 97 | 3 952 | 210 433 673 | 108 990 872 | 3 291 976 | 64 900 236 |
+| Practice Mod varié | 67 / 115 | 4 640 | 3 392 474 | 1 811 474 | 48 484 | 951 876 |
+
+| Scénario | Recherches | Collisions | Allocations | Octets cumulés | GC périodique / pression |
+|---|---:|---:|---:|---:|---:|
+| mixed varié | 8 387 | 6 552 | 216 | 25 472 | 60 / 0 |
+| Celeste varié | 869 694 | 897 810 | 45 085 | 1 012 948 | 60 / 2 |
+| Celeste maintenu | 47 745 070 | 47 530 514 | 3 344 094 | 75 004 518 | 3 000 / 553 |
+| Practice Mod varié | 927 439 | 923 338 | 61 073 | 1 306 179 | 60 / 4 |
+
+Le bilan profile.json détaille aussi les appels et familles de chemins. Les sommes par site et hors site concordent avec les compteurs globaux. Lors de cet essai, la fonction report a été exécutée séparément après capture. Une tentative avant la fin de mixed a correctement refusé le corpus incomplet.
+
+Dans mixed, le Proto 4 (lignes 13 à 17) est lié par C4 à G2, _update60. Dans les deux Celeste, f1 est lié par C1 à G0, all. À son PC 17 il crée f4 avec trois captures. Les lignes 19 à 27 du Proto 4 correspondent à la fermeture de parcours des tables dans la préface de femto8 (src/data/lua_api.h). Les 30,8 % de passages de f4 sur le scénario maintenu ne mesurent pas une durée. Aucune spécialisation ni validation console. Pause avant le bilan ARM.
+
+<a id="p03j"></a>
+## 2026-12-28 — P03j — Référence des présentations explicites
+
+Depuis deepeel, hôte Linux, révisions et modifications locales P03i conservées. Diff supplémentaire dans tools/pico8/capture.c, tools/pico8_capture.py et tests/pico8_desync.py. Aucun changement dans les deux dépôts voisins.
+
+```bash
+for d in . ../m0boy ../femto8; do git -C "$d" rev-parse --short HEAD; git -C "$d" status --short; done
+rg 'flip|cocreate|coresume|yield|metatable|cartdata|dget|dset' ../m0boy/{targets/pico8/runtime,recompiler/src/system/pico8}
+python3 -B tests/pico8_desync.py
+```
+
+Révisions 61dbed64, 4f1eb541 et f9e5097. p8_natives.def associe flip à n_nop. p8c écarte les fonctions de coroutine de la préface. Aucune primitive native trouvée pour les métatables et cartdata/dget/dset.
+
+Premier essai interrompu à la compilation par un #endif en trop, corrigé. Le pilote de référence intercepte p8_flip à la liaison GNU dès le chargement Lua et clôt DSY4 au nombre demandé. Le test impose aussi un délai de 30 secondes par capture. desync confirme 600 trames identiques entre deux scripts femto8, boucle infinie avec flip et callback _draw, pixel mobile et bouton 4 aux trames d’entrée 30 à 39 (base zéro). Domaines input, screen, palette, rng et fps. Contrôles P02 existants réussis.
+
+Ce test valide le découpage du pilote sans fenêtre. Il remplace la présentation SDL, sans attente réelle, pause ni vidage cartdata. Il ne valide ni une console ni la suspension du C natif. Pause avant cette dernière.
+
+<a id="p03k"></a>
+## 2026-12-28 — P03k — Reprise native après flip
+
+Depuis deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`, changements locaux précédents conservés. Diff supplémentaire dans tests/pico8_desync.py et, côté m0boy, p8c.c, p8_natives.def, p8main.c et docs/PICO8.fr.md. La première écriture dans le dépôt voisin a rencontré un montage en lecture seule, puis a réussi avec autorisation.
+
+```bash
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+git -C ../m0boy diff --check
+git diff --check -- tests/pico8_desync.py
+```
+
+Pour les programmes lisant flip, p8c émet une reprise aux CALL, TAILCALL et TFORCALL. Le retour interne −1 suspend la chaîne. Chaque cadre conserve son instruction et son sommet variable par indice de base. La pile Val reste accessible au GC et entre dans la sauvegarde avec les points de reprise. Le pilote conserve la phase et livre la première image produite pendant p8_start sans réexécuter la boucle. Format des états modifié. Les compteurs d’appels C incluent les appels de reconstruction.
+
+Sous Linux, desync confirme 600 trames identiques sur input, screen, palette, rng et fps entre la boucle femto8 P03j et la variante native avec fermeture, appel terminal et table locale utilisée après flip, en normal et P8_GC_STRESS. Même résultat pour un second scénario avec flip dans _init, _update et _draw en normal, comparé au même script femto8. Chaque capture native concorde sur tous ses domaines avec sa reprise à 301. Tests P02 verts. TFORCALL suspendu non exercé spécifiquement.
+
+Premier CTest arrêté sur ~/.platformio/platforms.lock en lecture seule. Relance autorisée réussie, 1/1 en 11,17 s. La construction de référence concerne la fixture habituelle, sans preuve du budget ARM avec flip. Aucune mesure physique. Pause avant P03l.
+
+<a id="p03l1"></a>
+## 2026-12-28 — P03l — Référence femto8 des coroutines
+
+Depuis deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Changements locaux antérieurs conservés. Ajout du scénario dans tests/pico8_desync.py, sans modification des dépôts voisins.
+
+```bash
+python3 -B tests/pico8_desync.py
+git diff --check -- tests/pico8_desync.py
+```
+
+Sous Linux, les deux commandes réussissent. Sur le domaine screen, deepeel desync confirme 600 trames identiques à un témoin femto8 sans coroutine. Chaque cycle affiche les couleurs 2, 3 et 4 pour la création (suspended), le premier coresume arrêté par yield (suspended) et le retour final (dead). Une condition fausse affiche 0. La locale calculée depuis le premier argument survit à la suspension. Le second coresume restitue le succès et deux résultats. Comme prévu par src/data/lua_api.h, yield(9) ne transmet pas 9 et le code repris ne reçoit pas 8 via yield. Le test vérifie nil à ces positions sans compter les résultats.
+
+P02 et P03k restent verts. Ces 200 cycles établissent la référence femto8 uniquement. Pause avant le portage natif des coroutines.
+
+<a id="p03l2"></a>
+## 2026-12-28 — P03l — Cycle natif des coroutines
+
+Depuis deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`, changements locaux précédents conservés. Diff local dans tests/pico8_desync.py et tools/pico8/logic.h. Dans m0boy, p8c.c, p8_natives.def, p8main.c, p8rt.c, p8rt.h, p8lib.c et docs/PICO8.fr.md. Régénérer les projets.
+
+```bash
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+git -C ../m0boy diff --check
+git diff --check -- tests/pico8_desync.py tools/pico8/logic.h
+```
+
+Le type thread utilise une table interne tracée par le GC. À la suspension, chaque emplacement sauvegardé occupe trois Val (registre, PC de reprise, sommet variable). La reprise reconstruit les appels au-dessus du cadre appelant. La capture logic suit la table interne en conservant le type de la valeur.
+
+Sur hôte Linux, desync confirme 600 trames identiques à femto8 pour input, screen, palette, rng et fps en normal et sous P8_GC_STRESS. Dans chaque mode, sauvegarder après 302 trames, avancer une trame puis restaurer dans le même processus donne une capture identique sur tous les domaines natifs. P02 et P03k verts. CTest d’abord bloqué par le verrou PlatformIO en lecture seule, puis réussi avec autorisation (1/1 en 13,99 s). Contrôles de diff réussis.
+
+La fixture de bout en bout ne valide pas les coroutines sur ARM. Aucun essai physique. Les erreurs, la reprise après la fin, les reprises imbriquées, flip dans la coroutine et yield avec captures locales ouvertes restent à traiter. Pause avant la référence des erreurs.
+
+<a id="p03l3"></a>
+## 2026-12-28 — P03l — Reprise après terminaison dans femto8
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Changements locaux antérieurs conservés. Scénario ajouté dans tests/pico8_desync.py, dépôts voisins inchangés durant cette étape.
+
+```bash
+python3 -B tests/pico8_desync.py
+git diff --check -- tests/pico8_desync.py
+```
+
+Sous Linux, les deux commandes réussissent. Sur screen, deepeel desync confirme 600 trames identiques au témoin de couleurs 2, 3 et 4. Les 200 cycles vérifient la création en état suspended, le retour réussi de 7 en état dead, puis une nouvelle tentative de coresume qui renvoie false et « cannot resume dead coroutine ». L’état reste dead. Chaque échec de condition afficherait 0.
+
+P02, P03k et le cycle natif P03l2 restent verts. Ce nouveau cas est validé uniquement dans femto8. Pause avant la comparaison native.
+
+<a id="p03l4"></a>
+## 2026-12-28 — P03l — Reprise native après terminaison
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Changements locaux antérieurs conservés. Dans m0boy, targets/pico8/runtime/p8main.c renvoie désormais false et « cannot resume dead coroutine » au lieu d’arrêter la cartouche. Documentation docs/PICO8.fr.md actualisée. Régénérer les projets. Dans deepeel, tests/pico8_desync.py applique les mêmes contrôles aux deux scénarios de coroutine.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+git -C ../m0boy diff --check
+python3 -B tests/pico8_desync.py
+```
+
+Trois commandes réussies sur hôte Linux. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps. Après 302 trames, la coroutine terminée est sauvegardée avant la tentative de reprise. Après restauration, les 600 trames restent identiques au témoin natif sur tous les domaines capturés. P02, P03k et P03l2 restent verts.
+
+Les erreurs du corps de la coroutine restent fatales. Aucun essai ARM ou physique. Pause avant la référence des reprises imbriquées.
+
+<a id="p03l5"></a>
+## 2026-12-28 — P03l — Référence femto8 des reprises imbriquées
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Scénario ajouté dans tests/pico8_desync.py. Changements locaux antérieurs conservés, aucune modification des dépôts voisins durant cette étape.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans coroutine (200 cycles de couleurs 2, 3 et 4). Les deux fils démarrent suspendus. Avant et après son yield, l’enfant se voit running et voit le parent normal. Le parent redevient running à chaque retour de coresume. Il cède à son tour après la première reprise, laissant les deux fils suspendus. À la seconde, il renvoie dans l’ordre inverse les deux résultats calculés par l’enfant depuis l’argument initial. Les deux fils finissent dead.
+
+P02, P03k, P03l2 et P03l4 restent verts. Seule la référence femto8 couvre cette imbrication. Pause avant le portage natif.
+
+<a id="p03l6"></a>
+## 2026-12-28 — P03l — Reprises imbriquées natives
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Changements locaux antérieurs conservés. Dans m0boy, targets/pico8/runtime/p8main.c relie les appels actifs sur la pile C. Chaque appel conserve son indicateur de retour de yield. costatus distingue le fil courant (running) de ses parents actifs (normal). Documentation docs/PICO8.fr.md mise à jour. Régénérer les projets.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+git -C ../m0boy diff --check
+python3 -B tests/pico8_desync.py
+```
+
+Trois commandes réussies sur hôte Linux. Le scénario nested_resume de tests/pico8_desync.py passe en natif en normal et sous P8_GC_STRESS. Dans chaque mode, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps. La restauration après 302 trames, avec les deux fils suspendus, donne une capture identique au témoin natif sur tous les domaines. P02, P03k et les scénarios précédents de P03l restent verts.
+
+Le garde-fou contre la reprise d’un fil déjà actif renvoie false et un message dont la conformité reste à vérifier. Aucune mesure de profondeur maximale, aucun essai ARM ou physique. Pause avant la référence des reprises refusées.
+
+<a id="p03l7"></a>
+## 2026-12-28 — P03l — Référence femto8 des reprises refusées
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Scénario active_resume ajouté dans tests/pico8_desync.py. Changements locaux antérieurs conservés, dépôts voisins inchangés durant cette étape.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans coroutine (200 cycles de couleurs 2, 3 et 4). Quand le parent tente de se reprendre, il reste running et l’enfant reste suspended. Après un yield du parent et sa reprise, l’enfant tente de reprendre le parent. L’enfant reste running et le parent normal. Dans les deux cas, coresume renvoie false et « cannot resume non-suspended coroutine ». Les deux fils terminent normalement.
+
+P02, P03k et les scénarios natifs précédents de P03l restent verts. Ces deux refus sont vérifiés dans femto8 uniquement. Pause avant la comparaison native.
+
+<a id="p03l8"></a>
+## 2026-12-28 — P03l — Reprises refusées en natif
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Ajout de active_resume à la boucle de tests natifs dans tests/pico8_desync.py. Changements locaux antérieurs conservés. Le moteur existant passe sans modification.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps. Sur les 200 cycles, les tentatives de reprendre le fil courant puis son parent actif renvoient false et « cannot resume non-suspended coroutine » sans modifier leurs états. Dans chaque mode, la restauration après 302 trames entre les deux refus reproduit le témoin natif sur tous les domaines capturés.
+
+P02, P03k et les autres scénarios de P03l restent verts. Aucun essai ARM ou physique. Pause avant la référence des erreurs dans le corps d’une coroutine.
+
+<a id="p03l9"></a>
+## 2026-12-28 — P03l — Référence femto8 d’une erreur après yield
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Scénario error_resume ajouté dans tests/pico8_desync.py. Changements locaux antérieurs conservés, dépôts voisins inchangés durant cette étape.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans coroutine (200 cycles de couleurs 2, 3 et 4). Après le premier yield, le fil suspendu exécute `error("after yield",0)` à sa reprise. Le niveau zéro évite le préfixe de localisation. coresume renvoie false et « after yield ». Le fil passe à dead sans exécuter l’affectation suivante. Le programme principal poursuit les cycles.
+
+P02, P03k et les scénarios natifs précédents de P03l restent verts. Cette référence couvre uniquement une erreur explicite de niveau zéro dans femto8. La primitive error est absente de p8_natives.def. Pause avant le portage natif.
+
+<a id="p03l10"></a>
+## 2026-12-28 — P03l — Erreur native après yield
+
+Depuis la racine de deepeel `61dbed64`, m0boy `4f1eb541`, femto8 `f9e5097`. Changements antérieurs conservés. Diff local m0boy dans p8_natives.def, p8main.c et docs/PICO8.fr.md. La primitive error au niveau zéro utilise la remontée de suspension du C généré. coresume ferme les captures du fil en erreur et libère son emplacement de pile sans créer de nouvelle sauvegarde de suspension. Ajout de error_resume aux comparaisons natives dans deepeel.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+git -C ../m0boy diff --check -- targets/pico8/runtime/p8main.c targets/pico8/runtime/p8_natives.def docs/PICO8.fr.md
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+```
+
+Contrôles réussis sur hôte Linux. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps. Sur les 200 cycles, coresume renvoie false et « after yield », le fil est dead et l’affectation suivante reste inexécutée. Après restauration à 302 trames, tous les domaines capturés concordent avec le témoin natif dans chaque mode. P02, P03k et les autres scénarios P03l restent verts.
+
+Seul le niveau zéro explicite dans une coroutine est pris en charge. Les erreurs du moteur restent fatales. Aucun essai ARM ou physique. Pause avant la référence femto8 de flip dans une coroutine.
+
+<a id="p03l11"></a>
+## 2026-12-28 — P03l — Référence femto8 de flip dans une coroutine
+
+Depuis la racine de deepeel `61dbed64`, m0boy `ac6702ff`, femto8 `f9e5097`. Ajout de flip_resume dans tests/pico8_desync.py. Changements locaux antérieurs conservés. Aucun changement apporté aux dépôts voisins à cette étape.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans coroutine. Chacun des 200 cycles occupe deux appels à _draw et trois images. La création du fil suspendu affiche la couleur 2. Pendant le seul appel à coresume, flip présente la couleur 3. Le fil se voit ensuite running et renvoie son argument augmenté de un. Le parent vérifie le succès, la valeur et l’état dead avant d’afficher la couleur 4.
+
+P02, P03k et les scénarios natifs précédents de P03l restent verts. Ce nouveau cas couvre uniquement femto8. Pause avant le portage natif et la restauration au flip interne.
+
+<a id="p03l12"></a>
+## 2026-12-28 — P03l — Flip natif dans une coroutine
+
+Depuis la racine de deepeel `61dbed64`, m0boy `ac6702ff`, femto8 `f9e5097`. Changements antérieurs conservés. Diff local m0boy dans targets/pico8/runtime/p8main.c et docs/PICO8.fr.md. Le flip remonte jusqu’au pilote en conservant la pile Val. À la trame suivante, coresume retrouve les registres en place sans réinitialiser le fil. L’instantané de yield est détaché après sa copie sur la pile. Ajout de flip_resume à la boucle native de tests/pico8_desync.py.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+git -C ../m0boy diff --check -- targets/pico8/runtime/p8main.c docs/PICO8.fr.md
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+```
+
+Quatre commandes réussies sur hôte Linux. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps. Les 200 cycles présentent chacun une image dans coresume avant le retour de la valeur et le passage à dead. Dans les deux modes, la restauration après 302 trames au flip interne reproduit le témoin natif sur tous les domaines capturés. P02, P03k et les autres scénarios P03l restent verts.
+
+Ce scénario exerce un seul fil avec flip. Aucun essai ARM ou physique. Pause avant la référence femto8 des captures ouvertes pendant yield.
+
+<a id="p03l13"></a>
+## 2026-12-28 — P03l — Référence femto8 d’une variable capturée pendant yield
+
+Depuis la racine de deepeel `61dbed64`, m0boy `ac6702ff`, femto8 `f9e5097`. Ajout du scénario open_upvalue dans tests/pico8_desync.py. Changements locaux antérieurs conservés, dépôts voisins inchangés durant cette étape.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans coroutine (200 cycles de couleurs 2, 3 et 4). Pour un cycle commençant à n = k, le fil initialise x à k, publie la fermeture bump puis se suspend. À la trame suivante, bump porte x à k + 7 pendant que le fil reste suspended. À la reprise, le fil ajoute 1 et renvoie k + 8. Une fois le fil dead, bump renvoie k + 15. Le partage est ainsi vérifié dans les deux sens.
+
+P02, P03k et les scénarios natifs précédents de P03l restent verts. Ce nouveau cas couvre uniquement femto8. Pause avant le portage natif.
+
+<a id="p03l14"></a>
+## 2026-12-28 — P03l — Partage natif d’une variable pendant yield
+
+Depuis la racine de deepeel `61dbed64`, m0boy `ac6702ff`, femto8 `f9e5097`. Changements antérieurs conservés. Diff local m0boy dans p8main.c, p8rt.c, p8rt.h et docs/PICO8.fr.md. À la suspension, chaque registre capturé du fil conserve une référence à sa cellule UpV dans l’instantané. Le GC suit cette référence. À la reprise, le moteur rétablit les valeurs courantes et rattache les cellules aux registres par ordre croissant d’adresse.
+
+```bash
+git diff --check -- tests/pico8_desync.py tools/pico8/logic.h
+git -C ../m0boy diff --check -- targets/pico8/runtime/p8main.c targets/pico8/runtime/p8rt.{c,h} docs/PICO8.fr.md
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+```
+
+Premier essai natif open_upvalue interrompu avant comparaison avec « PICO-8 capture: invalid value » (code 2). Dans tools/pico8/logic.h, le domaine logic associe désormais la référence interne P8_SAVED_UPVAL au même identifiant que la cellule de la fermeture. Le garde de compilation préserve les anciens projets sans ce type.
+
+Après reconstruction, quatre commandes réussies sur hôte Linux. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps (200 cycles). Après 302 trames, la restauration dans le même processus entre la modification par bump et la reprise reproduit le témoin natif sur tous les domaines capturés. P02, P03k et les autres scénarios P03l restent verts.
+
+Ce cas exerce une variable numérique partagée avec une fermeture. Aucun essai ARM ou physique. Pause avant P03m.
+
+<a id="p03m1"></a>
+## 2026-12-28 — P03m — Référence femto8 des métatables
+
+Depuis la racine de deepeel `61dbed64`, m0boy `93a42d2c`, femto8 `f9e5097`. Ajout du scénario metatable dans tests/pico8_desync.py. Changements locaux antérieurs conservés. Aucun changement apporté aux dépôts voisins.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans métatable (200 cycles de couleurs 2, 3 et 4). La table neuve n’a pas de métatable. Après installation puis remplacement, getmetatable renvoie la métatable attendue, y compris à la trame suivante. Après retrait par nil, getmetatable renvoie nil et le champ x conserve sa valeur initiale. À chaque opération, setmetatable renvoie la table d’origine.
+
+P02, P03k et P03l restent verts. Ce nouveau cas couvre uniquement femto8 avec deux métatables vides. Pause avant le portage natif.
+
+<a id="p03m2"></a>
+## 2026-12-28 — P03m — Installation, remplacement et retrait en natif
+
+Depuis la racine de deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Changements antérieurs conservés. Diff local m0boy dans p8rt.c, p8rt.h, p8lib.c, p8_natives.def et docs/PICO8.fr.md. Le champ owner de l’en-tête K_TAB contient l’index de la métatable en unités du tas (0 pour absence, maximum 8191). Le GC suit ce lien sans agrandir Tab. Dans tools/pico8/logic.h, une clé nil réservée à la capture représente ce lien dans logic. Dans tests/pico8_desync.py, le scénario vérifie aussi le champ stamp d’une métatable retenue uniquement par keeper après une allocation supplémentaire.
+
+```bash
+git diff --check -- tests/pico8_desync.py tools/pico8/logic.h
+git -C ../m0boy diff --check -- targets/pico8/runtime/p8rt.{c,h} targets/pico8/runtime/p8lib.c targets/pico8/runtime/p8_natives.def docs/PICO8.fr.md
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+```
+
+Quatre commandes réussies sur hôte Linux. Le scénario enrichi concorde avec le témoin sans métatable sur screen. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps (200 cycles). Après 302 trames, entre remplacement et retrait, la restauration dans le même processus reproduit le témoin natif sur tous les domaines capturés. P02, P03k et P03l restent verts.
+
+Validation limitée aux tables ordinaires sans métaméthodes ni protection par __metatable. Aucun essai ARM ou physique. Pause avant la référence femto8 de __index avec table de repli.
+
+<a id="p03m3"></a>
+## 2026-12-28 — P03m — Référence femto8 de `__index` à valeur table
+
+Depuis la racine de deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Changements locaux antérieurs conservés. Ajout du scénario table_index dans tests/pico8_desync.py.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans métatable (200 cycles). Le champ local false masque la valeur numérique de repli (couleur 2). Sa suppression par nil expose cette valeur (3). Une mutation de la table de repli devient visible immédiatement et une clé absente des deux tables renvoie nil (4). Les contrôles existants restent verts.
+
+Ce cas couvre un seul niveau de repli dans femto8. Pause avant le portage natif.
+
+<a id="p03m4"></a>
+## 2026-12-28 — P03m — Repli natif par table
+
+Depuis deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Changements antérieurs conservés. Diff local m0boy dans targets/pico8/runtime/p8rt.c et docs/PICO8.fr.md. Les deux chemins de lecture suivent les replis sans récursion, avec lecture brute de `__index` et limite de 100 consultations comme dans src/lua/lvm.c de femto8. Ajout de la clé entière 1 au scénario table_index.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+git -C ../m0boy diff --check -- targets/pico8/runtime/p8rt.c docs/PICO8.fr.md
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+```
+
+Quatre commandes réussies sur hôte Linux. Sur screen, le scénario femto8 enrichi reproduit le témoin sans métatable. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps. Après 302 trames, la restauration reproduit chaque exécution native sur tous les domaines capturés. Suite verte.
+
+Un seul niveau vérifié. Ni chaînes longues, ni cycles, ni fonctions de repli testés. Aucun essai ARM ou physique. Pause avant la référence des chaînes et cycles.
+
+<a id="p03m5"></a>
+## 2026-12-28 — P03m — Référence femto8 des chaînes et cycles de `__index`
+
+Depuis deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Changements antérieurs conservés. Ajout du scénario index_chain dans tests/pico8_desync.py.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux essais négatifs sur hôte Linux. Sur screen, deepeel desync signale 8192 octets différents à la trame 1 (22 contre 00 en hexadécimal). Le yield de src/data/lua_api.h ignore ses arguments. La coroutine écrit donc le résultat dans observed avant chaque suspension. Au deuxième essai, même étendue à la trame 3 (44 contre 00). Dans src/p8_lua.c, sub ramène un début négatif à 1. Le test extrait les 16 derniers caractères avec `sub(v,#v-15)` pour ignorer la localisation de l’erreur.
+
+Troisième essai réussi, suite verte. Sur screen, 600 trames identiques au témoin sans métatable (200 cycles). Le premier repli renvoie false, puis sa suppression révèle la valeur du deuxième repli. Après fermeture du cycle entre les deux tables, la lecture d’une clé absente fait échouer coresume avec le suffixe `loop in gettable` et la coroutine passe à dead. Pause avant la validation native de ce scénario.
+
+<a id="p03m6"></a>
+## 2026-12-28 — P03m — Chaînes et cycles de `__index` en natif
+
+Depuis deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Changements antérieurs conservés. Ajout de index_chain à la boucle native de tests/pico8_desync.py. Diff local m0boy sur les fichiers contrôlés ci-dessous.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+git -C ../m0boy diff --check -- targets/pico8/runtime/p8rt.{c,h} targets/pico8/runtime/p8main.c recompiler/src/system/pico8/p8c.c docs/PICO8.fr.md
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+```
+
+Premier essai interrompu avant comparaison native, producteur arrêté avec le code 2 et `frame 2: loop in gettable`. Après régénération, les lectures GETTABLE, GETTABUP hors globales et SELF propagent l’erreur à la coroutine active. Hors coroutine, elle reste fatale. Le message natif omet la localisation, seul le suffixe est vérifié.
+
+Sur hôte Linux, suite verte. En normal et sous P8_GC_STRESS, deepeel desync confirme 600 trames identiques à femto8 sur input, screen, palette, rng et fps (200 cycles). Après 302 trames, avant la fermeture du cycle, la restauration reproduit chaque exécution native sur tous les domaines capturés. CTest d’abord bloqué en écriture dans le cache PlatformIO, puis réussi après autorisation (1/1). Aucun essai physique. Pause avant la référence des fonctions de repli.
+
+<a id="p03m7"></a>
+## 2026-12-28 — P03m — Référence femto8 de `__index` à valeur fonction
+
+Depuis deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Changements antérieurs conservés. Ajout du scénario function_index dans tests/pico8_desync.py.
+
+```bash
+git diff --check -- tests/pico8_desync.py
+python3 -B tests/pico8_desync.py
+```
+
+Deux commandes réussies sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans métatable (200 cycles). Le champ local false évite tout appel (couleur 2). Après suppression par nil, la fonction reçoit la table et la clé « x » et renvoie le numéro de trame interne n puis 99 (3). Pour la clé entière 7, elle reçoit la même table et renvoie false puis 99 (4). Chaque lecture manquante provoque un seul appel. Seul le premier résultat est visible, la seconde variable reste nil.
+
+Suite verte. Cette référence couvre une fonction Lua sans suspension. Pause avant le portage natif.
+
+<a id="p03m8"></a>
+## 2026-12-28 — P03m — `__index` à valeur fonction en natif
+
+Reprise de l'étape de Codex (quota épuisé). Depuis deepeel `61dbed64`, m0boy `df42e5fb`, femto8 `f9e5097`. Dans targets/pico8/runtime/p8rt.c, `table_get` appelle la fonction au-dessus du cadre courant avec la table et la clé, et garde un résultat. Le scénario function_index rejoint la boucle native de tests/pico8_desync.py (la cartouche y est désormais mémorisée).
+
+```bash
+cmake --build output/pico8/build --target m0recomp p8c
+python3 -B tests/pico8_desync.py
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+```
+
+Suite verte sur hôte Linux : 600 trames identiques à femto8 sur input, screen, palette, rng et fps en normal et sous P8_GC_STRESS, restauration reproduite. CTest 1/1. Non vérifié : suspension dans la fonction (non prise en charge, non détectée), récursion profonde par `__index`, ARM et matériel.

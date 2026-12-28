@@ -50,6 +50,12 @@ static void value(Val *v) {
     case P8_NUM: put32(v->u.n); break;
     case P8_BOOL: put32(!!v->u.b); break;
     case P8_CFN: put32(function_id(v->u.f, natives)); break;
+#ifdef P8_SAVED_UPVAL
+    case P8_SAVED_UPVAL: reference(UPVALUE, v->u.uv); break;
+#endif
+#ifdef V_THREAD
+    case P8_THREAD:
+#endif
     case P8_TAB: reference(P8_TAB, v->u.t); break;
     case P8_FUN: reference(P8_FUN, v->u.c); break;
     case P8_STR: {
@@ -97,6 +103,16 @@ static void capture_logic(void) {
                 ++n;
             }
             qsort(entries, n, sizeof *entries, compare_entry);
+#ifdef P8_HAS_METATABLE
+            /* A nil key cannot occur in Lua. Reserve it for the metatable edge. */
+            Tab *meta = p8_tab_meta(o.ptr);
+            if (meta) {
+                put32(n + 1);
+                put32(P8_NIL);
+                put32(P8_TAB);
+                reference(P8_TAB, meta);
+            } else
+#endif
             put32(n);
             for (unsigned j = 0; j < n; ++j) {
                 value(&entries[j].key);
@@ -131,6 +147,9 @@ static void check_root(Val *v) {
     missing_roots[i] = 0;
     const void *ptr;
     switch (v->t) {
+#ifdef V_THREAD
+    case P8_THREAD:
+#endif
     case P8_TAB: ptr = v->u.t; break;
     case P8_STR: ptr = v->u.s; break;
     case P8_FUN: ptr = v->u.c; break;

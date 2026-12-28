@@ -71,6 +71,13 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
   derrière une option et utilisée comme oracle) et `docs/RECOMPILATION-PORTAGE.fr.md` (vrai portage natif, la cible).
   Cela vaut pour toutes les plateformes, Saturn d'abord, puis GBA et GP32.
 
+## PICO-8 — contexte permanent
+
+Avant toute étape PICO-8, lire `docs/platform/pico8/PLAN.fr.md` et la dernière entrée de
+`docs/platform/pico8/JOURNAL.fr.md`, y compris pour le travail dans m0boy. À chaque étape, même partielle
+ou bloquée, consigner révisions, commandes, résultats et écarts dans le journal puis actualiser le plan
+(état, décisions, prochaine action vérifiable). Garder les deux fichiers à jour avec les changements.
+
 ## GBA et GP32 — reprise par étape
 
 Pour le cœur, la recompilation et la vidéo, lire et actualiser à chaque étape

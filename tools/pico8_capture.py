@@ -8,14 +8,37 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools/pico8"
 
+# Count instruction visits, not helper invocations inside a SETLIST loop.
+PATHS = {
+    "read": "get_p", "read_string": "gets_p",
+    "write": "set_p", "write_list": "tab_seti",
+    "call": "call",
+    "numeric": "add_p sub_p mul_p div_p mod_p arith_p unm_p forprep",
+    "compare": "eqi_p lti_p lei_p", "length": "len_p", "concat": "concat_p",
+}
 
-def build(folder, project, femto, lib, *, profile=False):
+
+def generic_paths(gen):
+    helpers = {"p8_" + fn: path for path, names in PATHS.items() for fn in names.split()}
+    sites = list(re.finditer(r"P8_HIT\((\d+)\);", gen))
+    for i, site in enumerate(sites):
+        if int(site[1]) != i:
+            raise ValueError("non-contiguous generated site IDs")
+        end = sites[i+1].start() if i+1 < len(sites) else len(gen)
+        calls = [helpers[fn] for fn in re.findall(r"\b(p8_\w+)\(", gen[site.end():end])
+                 if fn in helpers]
+        if len(calls) > 1:
+            raise ValueError(f"multiple dispatch helpers at site {i}")
+        yield calls[0] if calls else None
+
+
+def build(folder, project, femto, lib, *, profile=False, gc_stress=False):
     exe = folder / "capture"
     cmd = ["cc", "-O0" if femto else "-O2", "-std=gnu11", "-I", ROOT / "desync/include",
            "-I", project / "host", TOOLS / "capture.c"]
     if femto:
         src = femto / "src"
-        cmd.extend(["-DFEMTO_REFERENCE", "-DLUA_USE_POSIX"])
+        cmd.extend(["-DFEMTO_REFERENCE", "-DLUA_USE_POSIX", "-Wl,--wrap=p8_flip"])
         for sub in ("", "lua", "data", "lodepng", "lexaloffle"):
             cmd.extend(["-I", src / sub])
             cmd.extend(p for p in sorted((src / sub).glob("*.c")) if p.name != "main.c")
@@ -28,19 +51,27 @@ def build(folder, project, femto, lib, *, profile=False):
         count = int(re.search(r"^#define P8_GEN_FUNCTIONS (\d+)$", gen, re.M)[1])
         functions = ",".join(f"f{i}" for i in range(count))
         unit = folder / "functions.c"
+        if gc_stress:
+            cmd.append("-DP8_GC_STRESS")
         if profile:
             cmd.append("-DP8_PROFILE_SITES")
         unit.write_text('#include "p8_gen.c"\nP8Fn const prototypes[] = {'
                         + functions + ', 0};\n')
         if profile:
             with unit.open("a") as out:
+                paths = ", ".join(f'"{path}"' if path else "0" for path in generic_paths(gen))
+                out.write('static const char *const paths[] = {' + paths + '};\n')
                 out.write(r'''
 #include <stdio.h>
+_Static_assert(sizeof paths / sizeof *paths == sizeof p8_sites / sizeof *p8_sites, "site count");
 static void print_calls(const P8SiteStats *stats) {
     fprintf(stderr, " %llu %llu %llu %llu", stats->direct_lua, stats->indirect_lua,
             stats->direct_native, stats->indirect_native);
 }
-static void print_allocations(const char *scope, size_t index, const P8SiteStats *stats) {
+static void print_memory(const char *scope, size_t index, const P8SiteStats *stats) {
+    if (stats->gc_periodic || stats->gc_pressure || stats->gc_stress)
+        fprintf(stderr, "GC %s %zu %llu %llu %llu\n", scope, index,
+                stats->gc_periodic, stats->gc_pressure, stats->gc_stress);
     for (int kind = K_STR; kind <= K_CHARS; ++kind) {
         const P8AllocationStats *a = &stats->allocations[kind - K_STR];
         if (a->count)
@@ -48,8 +79,9 @@ static void print_allocations(const char *scope, size_t index, const P8SiteStats
     }
 }
 __attribute__((destructor)) static void report_sites(void) {
-    print_allocations("total", 0, &p8_total);
-    print_allocations("outside", 0, &p8_outside);
+    fprintf(stderr, "GC_COUNT %u\n", (unsigned)p8_gc_count);
+    print_memory("total", 0, &p8_total);
+    print_memory("outside", 0, &p8_outside);
     fprintf(stderr, "TOTAL %llu %llu %llu %llu %d\n", p8_total.lookups,
             p8_total.collisions, p8_outside.lookups, p8_outside.collisions,
             p8_current_site == &p8_outside);
@@ -58,7 +90,9 @@ __attribute__((destructor)) static void report_sites(void) {
     print_calls(&p8_outside);
     fputc('\n', stderr);
     for (size_t i = 0; i < sizeof p8_sites / sizeof *p8_sites; i++) {
-        print_allocations("site", i, &p8_site_stats[i]);
+        print_memory("site", i, &p8_site_stats[i]);
+        if (paths[i])
+            fprintf(stderr, "PATH %zu %s %llu\n", i, paths[i], p8_hits[i]);
         const struct P8Site *s = p8_sites + i;
         fprintf(stderr, "SITE %s %d %d %s %d %llu %llu %llu", s->function, s->proto,
                 s->pc, s->opcode, s->line, p8_hits[i],
@@ -79,6 +113,7 @@ def main():
     parser.add_argument("project", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--cart", type=Path)
+    parser.add_argument("--profile", action="store_true", help="report native site counters on stderr")
     parser.add_argument("--femto", type=Path)
     parser.add_argument("--frames", type=int, default=600)
     parser.add_argument("--restore-at", type=int, default=0)
@@ -87,6 +122,8 @@ def main():
     parser.add_argument("--input", default="")
     parser.add_argument("--lib", type=Path, default=ROOT / "build/desync/libdsy4.a")
     args = parser.parse_args()
+    if args.profile and args.femto:
+        parser.error("--profile requires a native capture")
     if args.gc_interval is not None and (args.femto or not 0 <= args.gc_interval < 2**32):
         parser.error("--gc-interval requires a native capture and an unsigned 32-bit interval")
     if args.femto and (not args.cart or args.restore_at):
@@ -96,7 +133,7 @@ def main():
     if args.input and not re.fullmatch(r"\d+:\d+:\d+(,\d+:\d+:\d+)*", args.input):
         parser.error("input must be frame:buttons:length triples")
     with tempfile.TemporaryDirectory() as tmp:
-        exe = build(Path(tmp), args.project, args.femto, args.lib)
+        exe = build(Path(tmp), args.project, args.femto, args.lib, profile=args.profile)
         subprocess.run([exe, args.cart or "-", args.out, str(args.frames), args.input,
                         str(args.restore_at), *([] if args.gc_interval is None else [str(args.gc_interval)])],
                        check=True)
