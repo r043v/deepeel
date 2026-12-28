@@ -27,7 +27,7 @@ static void count_step(DpMach *m, uint16_t pc, uint8_t op, int entry) {
 
 // run `n` instructions from power-on with the given code at $0150
 static void run_code(DpMach *m, const uint8_t *code, int n, int count) {
-    dp_mach_reset(m);
+    dp_mach_skip_boot(m);
     memcpy(m->api->rom + 0x150, code, (size_t)n);
     m->api->gbr->pc = 0x150;
     m->api->gbr->sp = 0xFFFE;
@@ -105,7 +105,7 @@ int main(void) {
         DpCart *c = cart_of(0x01, 0x00, 0x40000); // MBC1, 256 KiB
         DpMach *m = mach_for(c);
         CHECK(m != NULL);
-        dp_mach_reset(m);
+        dp_mach_skip_boot(m);
         CHECK(m->api->gbr->rom_bank == 1); // boot leaves bank 1
         m->api->wr(0x2000, 5);             // ROMB0 = 5
         CHECK(m->api->gbr->rom_bank == 5);
@@ -122,7 +122,7 @@ int main(void) {
     {
         DpCart *c = cart_of(0x00, 0x00, 0x8000);
         DpMach *m = mach_for(c);
-        dp_mach_reset(m);
+        dp_mach_skip_boot(m);
         m->api->io[0x00] = 0x20; // P1 selects the action buttons
         m->api->set_buttons(0xFF);
         CHECK((*m->api->joyp & 0x0F) == 0x00); // P1 low nibble: pressed = 0

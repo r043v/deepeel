@@ -119,11 +119,25 @@ int dp_gb_boot_hle(DpMach *m, int variant, uint32_t lock_frame) {
     return rc;
 }
 
-void dp_mach_reset(DpMach *m) {
+static void restart(DpMach *m) {
     m->last_instrs = 0;
     m->stalls = 0;
     dp_mach_map_cgb_bios(m, 0);
+}
+
+void dp_mach_reset(DpMach *m) {
+    restart(m);
     m->api->reset();
+}
+
+void dp_mach_power_on(DpMach *m) {
+    restart(m);
+    m->api->power_on();
+}
+
+void dp_mach_skip_boot(DpMach *m) {
+    dp_mach_power_on(m);
+    m->api->skip_boot();
 }
 
 int dp_mach_run(DpMach *m) {

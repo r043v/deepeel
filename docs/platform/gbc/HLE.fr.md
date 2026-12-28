@@ -296,6 +296,24 @@ un bouton pressé. Saturn calcule maintenant sa zone de travail par services
 (logo, titre, sommes, drapeau CGB), de la variante et des entrées : il doit
 être **calculé**.
 
+## Branchement du HLE (28/12, étape H1 du plan SM83)
+
+- `gbl_reset()` = `gbl_power_on()` puis `gbl_boot_reset()`. Une cartouche DMG exécute le programme DMG Rev 1 en natif
+  (23 524 216 cycles, aucun fichier) ; l'écran n'est pas rendu et les trames du boot ne sont ni comptées ni livrées à
+  la plateforme : le démarrage est silencieux et immédiat à l'image. L'animation reste à produire.
+- Une cartouche CGB passe encore par `gbl_skip_boot()` (registres de passation posés) : le programme CGB1 avec
+  animation n'est pas écrit (H2).
+- Phase du diviseur à la mise sous tension choisie pour que la passation donne le mot `$ABCC` du matériel.
+- Logo ou somme invalide : la machine reste verrouillée (`gbl_boot_locked`), comme la console.
+- `gbl_skip_boot()` rend exactement l'ancien état : les films TAS, enregistrés avec cet état de départ, l'emploient.
+  Les films CGB de Gambatte exécutent toujours le vrai boot ROM (fichier requis) jusqu'à H2.
+
+### Palettes de compatibilité CGB
+
+Voir « Tables de palettes » dans [RECOMPILATION-SM83.fr.md](../RECOMPILATION-SM83.fr.md). La table
+`gbl_cgb_palettes.h` est relevée sur le vrai boot ROM exécuté par notre machine ; elle remplace la transcription de
+SameBoy, fausse pour dix sommes de titre.
+
 ## Plan
 
 1. ~~**Outil** `deepeel desync gb-boot`~~ **fait** (voir §Protocole d'oracle).

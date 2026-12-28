@@ -650,8 +650,10 @@ static DpMachine *gb_clone(DpMachine *m, unsigned worker) {
         DpMach *d = dp_mach_open_exclusive(o->d->vi, ii);
         if (!d) continue;
         dp_mach_set_rom(d, o->rom, (uint32_t)o->rom_size);
-        dp_mach_reset(d);
-        if (o->tas) gb_tas_tune(d, o->tas);
+        if (o->tas) {
+            dp_mach_skip_boot(d);
+            gb_tas_tune(d, o->tas);
+        } else dp_mach_reset(d);
         DpMachine *c = gb_wrap(d);
         if (!c) { dp_mach_close(d); return NULL; }
         dp_machine_gb_source(c, o->rom, o->rom_size);

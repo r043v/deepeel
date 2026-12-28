@@ -91,7 +91,9 @@ void dp_mach_attach(DpMach *m, void *owner,
 /* Share the ROM image with the instance (all instances of a run share one
  * buffer) and reset the machine. */
 void dp_mach_set_rom(DpMach *m, const uint8_t *rom, uint32_t size);
-void dp_mach_reset(DpMach *m);
+void dp_mach_reset(DpMach *m);     /* power-on and the native boot program */
+void dp_mach_power_on(DpMach *m);  /* before any boot program (gb-boot's oracle protocol) */
+void dp_mach_skip_boot(DpMach *m); /* post-boot registers: the start of a film recorded without a boot ROM */
 void dp_mach_start_cgb_bios(DpMach *m, const uint8_t *bios, uint32_t initial_cycles);
 /* Load a savestate-anchored movie's gambatte newstate (Core.bin, unzstd, int32 len
  * stripped): 0 = the state is in, nonzero = refusal. */

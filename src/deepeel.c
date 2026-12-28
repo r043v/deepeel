@@ -637,6 +637,8 @@ static int cmd_explore(int argc, char **argv) {
                     dp_results_free(&res); dp_cart_free(cart);
                     return 1;
                 }
+                // a replay starts where the recording emulator did; --random-movie keeps the console's own boot
+                if (!gkcfg.random_movie) dp_mach_skip_boot(mach);
                 if (gt.anchored && gt.state) {   // savestate-anchored bk2: frame 0 applies to the Core.bin state, not power-on
                     size_t un = (size_t)ZSTD_getFrameContentSize(gt.state, gt.state_n);
                     if (un == ZSTD_CONTENTSIZE_ERROR) un = 0;

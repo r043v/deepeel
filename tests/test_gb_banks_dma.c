@@ -27,7 +27,7 @@ static void check_gambatte_cgb_power_on(void) {
     CHECK_MSG(raw, "CGB power-on instance opens");
     if (!raw) return;
     dp_mach_set_rom(raw, rom, sizeof rom);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "CGB power-on wrapper opens");
     if (!m) { dp_mach_close(raw); return; }
@@ -53,7 +53,7 @@ static void check_gambatte_halted_frame(void) {
     CHECK_MSG(raw, "HALT instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "HALT wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -90,7 +90,7 @@ static void check_gambatte_timer_stop(void) {
     CHECK_MSG(raw, "CGB timer instance opens");
     if (!raw) return;
     dp_mach_set_rom(raw, rom, sizeof rom);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     const DpGblApi *api = raw->api;
     *api->sync_vba_off_clock = 4;
     api->wr(0xff04, 0);
@@ -118,7 +118,7 @@ static void check_pcm_alu_probe(void) {
     CHECK_MSG(raw, "probe instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "probe wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -158,7 +158,7 @@ static void check_cartridge_ram_banks(void) {
     CHECK_MSG(raw, "banked cartridge instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "banked cartridge wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -202,7 +202,7 @@ static void check_small_cartridge_ram(uint8_t type, uint8_t ram_size) {
     CHECK_MSG(raw, "small cartridge instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "small cartridge wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -244,7 +244,7 @@ static void check_mapper_bank_seeds(int colour, uint8_t type, unsigned banks) {
     CHECK_MSG(raw, "mapper seed instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, (uint32_t)size);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "mapper seed wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -276,7 +276,7 @@ static void check_time_in_state_hash(int colour) {
     CHECK_MSG(raw, "state hash instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "state hash wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -303,7 +303,7 @@ static void check_video_event_probe(int colour) {
     CHECK_MSG(raw, "video probe instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "video probe wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -357,7 +357,7 @@ static void check_ram_instruction_trace(int colour) {
     CHECK_MSG(raw, "RAM execution instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "RAM execution wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -398,7 +398,7 @@ static void check_irq_sources(int colour) {
     CHECK_MSG(raw, "IRQ source instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "IRQ source wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -464,7 +464,7 @@ static void check_internal_serial(int colour) {
     CHECK_MSG(raw, "serial timing instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "serial timing wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -510,7 +510,7 @@ static void check_external_serial_probe(int colour) {
     CHECK_MSG(raw, "serial probe instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "serial probe wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -575,7 +575,7 @@ static void check_pending_input_snapshot(int colour) {
     CHECK_MSG(raw, "input snapshot instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "input snapshot wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -594,7 +594,7 @@ static void check_pending_input_snapshot(int colour) {
         free(snapshot);
     }
     *raw->api->frame = 321;
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     raw->api->wr(0xff00, 0x10);
     CHECK_MSG(*raw->api->frame == 0 && (raw->api->rd(0xff00) & 0x0f) == 0x0f,
               "reset clears the frame counter and prior held input");
@@ -615,7 +615,7 @@ static void check_mbc3_rtc(int present, int colour) {
     CHECK_MSG(raw, "MBC3 instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "MBC3 wrapper opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -682,7 +682,7 @@ static void check_machine(int colour) {
     CHECK_MSG(raw, "instance opens");
     if (!raw) { free(rom); return; }
     dp_mach_set_rom(raw, rom, 0x8000);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     DpMachine *m = dp_machine_gb(raw);
     CHECK_MSG(m, "machine opens");
     if (!m) { dp_mach_close(raw); free(rom); return; }
@@ -858,7 +858,7 @@ static void check_timer_counter_wrap(void) {
     CHECK_MSG(raw, "timer instance opens");
     if (!raw) return;
     dp_mach_set_rom(raw, rom, sizeof rom);
-    dp_mach_reset(raw);
+    dp_mach_skip_boot(raw);
     const DpGblApi *api = raw->api;
     api->wr(0xff04, 0);
     api->gbr->cyc = 0x7ffffff0u;

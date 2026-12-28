@@ -1512,3 +1512,26 @@ l'outil, pas des mesures de matériel.
   CGB ; `m0boy-tas-compat.patch` régénéré, ses correctifs de RAM et de série étant passés dans le runtime.
   Détail : [gameboy-conformite](../../audits/gameboy-conformite.fr.md).
 - m0boy (suite) : RAM cartouche sans mappeur (types `$08/$09`) accessible dès le reset.
+
+## HLE de boot branché et palettes CGB relevées (28/12, deepeel 0.622.0)
+
+Étape H1 du [plan SM83](../RECOMPILATION-SM83.fr.md) et relevé des palettes. Observations de l'outil.
+
+- `gbl_reset` exécute le boot DMG en natif ; cartouche CGB : registres de passation (H2). Détail dans
+  [HLE.fr.md](HLE.fr.md). Versions firmware : META 0.10.81, Pokitto 0.10.42, PC 0.2.9, ESPboy 0.3.12, AKA 0.3.9,
+  ODROID 0.1.1.
+- Coût, Super Mario Land, avec le HLE contre `gbl_skip_boot` : META +3 572 octets de flash, RAM égale ;
+  Pokitto +3 576 octets, RAM égale ; ESPboy +3 384 octets de flash, +48 octets de RAM. Démarrage : 12 ms sur le PC
+  de développement (`-O3`), non mesuré sur console.
+- Films rejoués, capture par trame (empreintes) identique au binaire de référence du 28/12 : 17 films Super Mario
+  Land (VBM et BK2 5867S, films entiers) et Cristal mrwint (12 000 premières trames, vrai boot ROM CGB). Non
+  comparés : 6596M (rejeu ancré qui s'arrête aussitôt, avant comme après), brouillon Link's Awakening DX (non résolu
+  par la base TASVideos).
+- `desync gb-boot` DMG, vrai boot ROM contre HLE : registres, horloge, E/S, VRAM, OAM, HRAM et WRAM identiques ;
+  4 octets du bloc d'état diffèrent (`78` contre `00`, 57 octets avant la fin). Même écart avec le binaire de
+  référence : antérieur, champ non identifié.
+- Effet du démarrage réel sur une fixture m0boy : la passation a lieu à LY=152, écran allumé, VBlank en attente. La
+  fixture de `meta_target_end_to_end` écrivait en VRAM pendant le balayage (gestionnaire VBlank dès `ei`, remplissage
+  de carte) : `IF` effacé et remplissage lancé à LY=128.
+- Un logo ou une somme d'en-tête invalide verrouille la machine. Les fixtures deepeel écrivent désormais le logo ;
+  `gb_boot` l'efface pour garder le chemin d'échec.

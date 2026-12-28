@@ -22,7 +22,12 @@ extern "C" {
 /* Everything deepeel may touch on one compiled instance. */
 typedef struct DpGblApi {
     int variant; /* index in the variant table */
+    /* power-on then the console's boot program as native code (gbl.h) */
     void (*reset)(void);
+    /* the machine before any boot program, and the post-boot registers of a
+     * recorder that runs no boot ROM */
+    void (*power_on)(void);
+    void (*skip_boot)(void);
     void (*run)(void); /* never returns: hooks longjmp out */
     void (*set_buttons)(uint8_t pressed);
     /* the boot ROM rewritten as native code (m0boy gbl_boot_hle.h): 0 = hand-off

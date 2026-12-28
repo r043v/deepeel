@@ -123,7 +123,7 @@ static DpMach *boot_open(const uint8_t *rom, size_t rom_size, uint8_t buttons) {
     if (!m) return NULL;
     dp_mach_set_rom(m, rom, (uint32_t)rom_size);
     m->api->set_buttons(buttons);
-    dp_mach_reset(m);
+    dp_mach_power_on(m);
     return m;
 }
 

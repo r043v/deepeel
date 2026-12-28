@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — H1** (voir « HLE intégral »), puis S1. Pour S1, générer une cartouche CGB qui lit VBK et SVBK à adresse constante puis via C. Comparer les résultats dans les trois modes sur PC. Le portage DMG existe déjà. La première incertitude concerne le chemin rapide des lectures couleur.
+**Prochaine action — relecture de H1 et des palettes** (voir « HLE intégral »), puis S1. Pour S1, générer une cartouche CGB qui lit VBK et SVBK à adresse constante puis via C. Comparer les résultats dans les trois modes sur PC. Le portage DMG existe déjà. La première incertitude concerne le chemin rapide des lectures couleur.
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -82,6 +82,15 @@ les micrologiciels de la console est du code natif, sans état figé. Le détail
   des registres post-boot constants. Dans deepeel, seul le pont de `desync gb-boot` l'appelle.
 - Aucune fonction Super Game Boy : ni commandes, ni palettes, ni bordure, ni multijoueur.
 
+### État de H1 (28 décembre, à relire)
+
+Branché pour les cartouches DMG, dans m0boy et deepeel ; mesures et vérifications au
+[journal GB/GBC](gbc/JOURNAL.fr.md). **Critère non atteint en entier** : les cartouches CGB démarrent encore sur les
+registres de passation (le programme CGB1 avec animation relève de H2), les films CGB de Gambatte exigent toujours le
+fichier du boot ROM (`dp_tas_find_cgb_bios` conservé), et les films, DMG compris, partent de l'état de l'enregistreur
+(`gbl_skip_boot`). Les films DMG Gambatte avec `GB_Firmware` ne sont pas démarrés par le HLE. L'animation n'est pas
+affichée.
+
 ### Étapes
 
 | Étape | Travail | Critère de sortie |
@@ -92,12 +101,25 @@ les micrologiciels de la console est du code natif, sans état figé. Le détail
 | H4 — Super Game Boy | HLE du côté SNES : réception des paquets par `$FF00`, palettes et attributs (`PAL_*`, `ATTR_*`), `CHR_TRN`, `PCT_TRN` (bordure), `MASK_EN`, `MLT_REQ`, registres de passation SGB et SGB2. | Fixtures synthétiques par commande ; affichage identique dans le logiciel et Vulkan à l'échelle 1 ; manettes 2 à 4 par la pile commune. |
 | H5 — limites déclarées | `SOU_TRN`, `SOUND`, `DATA_SND`, `DATA_TRN`, `JUMP` demandent le son ou le code de la SNES. | Recenser les jeux qui les emploient ; implémenter avec le cœur SNES de m0boy ou justifier par écrit. |
 
-**Tables de palettes — décidé le 28 décembre 2026.** Le boot CGB colore les jeux DMG avec des palettes choisies par
-Nintendo, qu'aucun calcul ne retrouve : le HLE embarque ces données (couleurs, sommes de titres, combinaisons de
-touches), et elles seules. Aucun code du boot ROM n'est repris. La règle Saturn « aucun octet du BIOS copié » ne
-s'applique pas à ces tables. La transcription actuelle vient de SameBoy : joindre sa notice de licence (à vérifier
-dans son dépôt) et, en H2, n'en garder qu'une copie, partagée par le HLE et le générateur, contrôlée par
-`desync gb-boot` contre le vrai boot ROM.
+**Tables de palettes — décidé et fait le 28 décembre 2026.** Le boot CGB colore les jeux DMG avec des palettes
+choisies par Nintendo, qu'aucun calcul ne retrouve : ces données (couleurs, sommes de titres, combinaisons de touches)
+sont admises dans le dépôt, et elles seules ; aucun code du boot ROM n'est repris. La règle Saturn « aucun octet du
+BIOS copié » ne s'applique pas à ces tables. La transcription de SameBoy est retirée : les tables sont **notre relevé**,
+produit par `m0boy/targets/meta/tools/cgb_boot_palettes.c` qui exécute le vrai boot ROM CGB sur des cartouches
+synthétiques.
+
+- Sortie unique : `targets/meta/runtime/gbl_cgb_palettes.h` (33 palettes, 51 combinaisons, 26 exceptions de 4e
+  lettre, 12 combinaisons de touches), lue par le générateur ; le HLE CGB (H2) lira la même.
+- Balayage : les 65 536 couples (somme, 4e lettre), l'ancien et le nouveau code d'éditeur, sans éditeur, les 256
+  ensembles de touches. Rejouer : `cgb_boot_palettes BOOT.gbc --sweep sortie.h [cache]`.
+- Test `cgb_boot_palettes` : 539 boots complets concordent avec la table ; « skip » sans le boot ROM
+  (`-DM0BOY_CGB_BOOT=` pour le désigner).
+- Écarts avec l'ancienne transcription : la palette BG était fausse pour les sommes `$36`, `$49`, `$5C`, `$CE`,
+  `$D1`, `$F0` et pour `$27`, `$46`, `$B3`, `$BF` avec leur 4e lettre discriminante (`B`, `E`, `B`, `C`). Les douze
+  combinaisons de touches sont identiques. Seules les touches d'une direction, seule ou avec A ou avec B, agissent :
+  l'ancien code de la plateforme lisait hors de sa table avec A et B ensemble.
+- Non repris : un titre que la console ne reconnaît pas reçoit la palette par défaut (vert et bleu) ; les firmwares
+  le laissent en gris, comme avant. À trancher en H2.
 
 ## Manques relevés à la relecture (28 décembre 2026)
 
