@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from register_events import convert
+from register_events import convert, copy_targets
 
 
 class RegisterEvents(unittest.TestCase):
@@ -40,3 +40,20 @@ class RegisterEvents(unittest.TestCase):
         self.assertIn("k=delta pc=1c a=10 b=0 v=99", out.getvalue())
         self.assertIn("k=age pc=0 a=10 b=0 v=3", out.getvalue())
         self.assertIn("k=reg3 pc=30 a=10 b=0 v=12", out.getvalue())
+
+    def test_copy_targets_pick_the_measured_rank_of_each_frame(self):
+        event = "ev f={} t={} x=0 k={} pc=1 a=10 b=0 v={:x}"
+        measured = [event.format(5, 5, "producer", 0x22), event.format(5, 5, "rank", 2),
+                    event.format(6, 6, "producer", 0x33), event.format(6, 6, "rank", 1)]
+        copies = copy_targets(measured)
+        row = "regs {} ab cd {:x} " + "0 " * 15
+        lines = [row.format(5, 0x11), row.format(5, 0x22), row.format(6, 0x33), row.format(6, 0x44)]
+        out = io.StringIO()
+        self.assertEqual(convert(lines, out, {0xab: [0]}, caller=0xcd, copies=copies), 2)
+        self.assertEqual([l.split("v=")[1] for l in out.getvalue().split("\n") if l], ["22", "33"])
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            convert([row.format(5, 0x11), row.format(5, 0x99)], io.StringIO(), {0xab: [0]}, caller=0xcd, copies=copies)
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            convert(lines[:2], io.StringIO(), {0xab: [0]}, caller=0xcd, copies=copies)
+        with self.assertRaisesRegex(ValueError, "paired"):
+            copy_targets(measured[:1])

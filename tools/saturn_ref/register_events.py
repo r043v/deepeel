@@ -3,7 +3,38 @@ import argparse
 import sys
 
 
-def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None, operand_address=None):
+def copy_targets(lines):
+    """Read one producer and its rank per frame from operand_events."""
+    fields = {"producer": {}, "rank": {}}
+    for line in lines:
+        if not line.startswith("ev "):
+            continue
+        row = dict(item.split("=", 1) for item in line.split()[1:])
+        if row["k"] not in fields:
+            continue
+        frame = int(row["f"])
+        table = fields[row["k"]]
+        if frame in table:
+            raise ValueError(f"Multiple {row['k']} events in frame {frame}")
+        table[frame] = (int(row["a"], 16), int(row["v"], 16))
+    values, ranks = fields.values()
+    if not values or values.keys() != ranks.keys():
+        raise ValueError("Expected paired producer and rank events")
+    targets = {}
+    for frame, (address, value) in values.items():
+        dest, rank = ranks[frame]
+        if dest != address or rank < 1:
+            raise ValueError(f"Invalid copy target in frame {frame}")
+        targets[frame] = rank, value
+    return targets
+
+
+def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None, operand_address=None,
+            copies=None):
+    if copies is not None and (rank is not None or caller is None or
+                               sum(map(len, points.values())) != 1):
+        raise ValueError("Copy selection requires one register, one caller and no fixed rank")
+    pending = set(copies or ())
     ranks = {}
     count = 0
     for line in lines:
@@ -22,6 +53,10 @@ def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None, op
             raise ValueError(f"Invalid snapshot: {line}")
         if any(int(values[i], 16) != v for i, v in matches):
             continue
+        if copies is not None:
+            if frame not in pending:
+                continue
+            rank, expected = copies[frame]
         if rank is not None:
             key = frame, pc, pr
             ranks[key] = ranks.get(key, 0) + 1
@@ -29,11 +64,17 @@ def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None, op
                 continue
         for reg in points[pc]:
             value = int(values[reg], 16)
+            if copies is not None:
+                if value != expected:
+                    raise ValueError(f"Copy value mismatch in frame {frame}, rank {rank}")
+                pending.remove(frame)
             kind = f"reg{reg}" if operand_address is None else "operand"
             address = pr if operand_address is None else operand_address
             print(f"ev f={frame} t={frame} x=0 k={kind} pc={pc:x} "
                   f"a={address:x} b=0 v={value:x}", file=out)
             count += 1
+    if pending:
+        raise ValueError(f"Missing copy snapshots in frames {sorted(pending)}")
     return count
 
 
@@ -44,6 +85,8 @@ if __name__ == "__main__":
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--caller", type=lambda s: int(s, 16))
     parser.add_argument("--match", action="append", default=[], metavar="R=HEX")
+    parser.add_argument("--copy-from", type=argparse.FileType("r"),
+                        help="select per-frame ranks and verify copied values from operand_events")
     parser.add_argument("--rank", type=int)
     parser.add_argument("--operand-address", type=lambda s: int(s, 16))
     args = parser.parse_args()
@@ -73,5 +116,6 @@ if __name__ == "__main__":
     if args.operand_address is not None and sum(map(len, points.values())) != 1:
         parser.error("Select one register at one PC for an operand")
     if not convert(args.log, sys.stdout, points, args.offset, args.caller, matches,
-                   args.rank, args.operand_address):
+                   args.rank, args.operand_address,
+                   copy_targets(args.copy_from) if args.copy_from else None):
         parser.error("No matching snapshots")
