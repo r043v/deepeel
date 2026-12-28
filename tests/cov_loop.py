@@ -376,6 +376,57 @@ def md_fixture(path):
     path.write_bytes(rom)
 
 
+def md_compact_fixture(path):
+    """Colour-loop ROM using only the compact 68000 profile's opcodes, with a
+    forward BRA over a gap to a second code region (two regions once the
+    common emitter is used)."""
+    rom = bytearray(0x400)
+    rom[0:4] = (0x00FFF000).to_bytes(4, "big")
+    rom[4:8] = (0x200).to_bytes(4, "big")
+    rom[0x100:0x10C] = b"SEGA GENESIS"
+    pc = 0x200
+    labels = {}
+    branches = []
+
+    def emit(*words):
+        nonlocal pc
+        for word in words:
+            rom[pc:pc + 2] = (word & 0xFFFF).to_bytes(2, "big")
+            pc += 2
+
+    def long(value):
+        emit((value >> 16) & 0xFFFF, value & 0xFFFF)
+
+    def branch(op, label):
+        nonlocal pc
+        at = pc
+        emit(op, 0)
+        branches.append((at, label))
+
+    emit(0x33FC, 0x8F02); long(0x00C00004)          # VDP auto-increment
+    emit(0x23FC); long(0xC0000000); long(0x00C00004)  # CRAM write address 0
+    emit(0x7000)                                     # MOVEQ #0,D0
+    branch(0x6000, "second")                         # BRA.W over the gap
+    rom[pc:0x240] = b"\xFF" * (0x240 - pc)
+    pc = 0x240
+    labels["second"] = pc
+    emit(0x33C0); long(0x00FF0000)                   # MOVE.W D0,$FF0000 (work RAM)
+    emit(0x7200)                                     # MOVEQ #0,D1
+    labels["wait"] = pc
+    emit(0x5241)                                     # ADDQ.W #1,D1
+    emit(0x0C41, 0x0040)                             # CMPI.W #64,D1
+    branch(0x6600, "wait")
+    emit(0x0640, 0x0020)                             # ADDI.W #$20,D0
+    emit(0x0C40, 0x00E0)                             # CMPI.W #$E0,D0
+    branch(0x6600, "second")
+    emit(0x7000)                                     # MOVEQ #0,D0
+    branch(0x6000, "second")
+    for at, label in branches:
+        delta = labels[label] - (at + 2)
+        rom[at + 2:at + 4] = (delta & 0xFFFF).to_bytes(2, "big")
+    path.write_bytes(rom)
+
+
 def neogeo_fixture(path):
     p = bytearray([0xFF] * 0x20000)
     p[0:4] = (0x0010F000).to_bytes(4, "big")
@@ -415,6 +466,7 @@ SPECS = {
     "msx": dict(system="msx", target="desktop", cli=["z80", "explore", "msx"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:4010"], fixture=lambda p: sega_fixture(p, "msx"), ext=".msx", frames=2, precise=True, played_init=True),
     "nes": dict(system="nes", target="desktop", cli=["nes", "explore"], fixture=nes_fixture, ext=".nes", frames=2, precise=True),
     "md": dict(system="megadrive", target="pc", cli=["md", "explore"], fixture=md_fixture, ext=".md", frames=2),
+    "md_desktop": dict(tag="md", system="megadrive", target="desktop", cli=["md", "explore"], fixture=md_compact_fixture, ext=".md", frames=4),
     "ws": dict(system="ws", target="desktop", cli=["ws", "explore"], fixture=ws_fixture, ext=".ws", frames=2, played_init=True),
     "pce": dict(system="pce", target="desktop", cli=["pce", "explore"], fixture=pce_fixture, ext=".pce", frames=60, precise=True),
     "pcecd": dict(tag="pce", system="pce", target="desktop", cli=["pce", "explore"], fixture=pcecd_fixture, ext=".pcecd", frames=4, precise=True, dumps=[".ppm", ".wav"]),
@@ -566,6 +618,9 @@ def main():
         for platform in platforms:
             if platform == "sms_bank":
                 sms_bank_case(root)
+            elif platform == "md":
+                loop(root, "md")
+                loop(root, "md_desktop")
             else:
                 loop(root, platform)
     print("cov loop: ok")

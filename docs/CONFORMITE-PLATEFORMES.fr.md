@@ -31,7 +31,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (53,19 ; banc CGB `--cgb` dédié) | conforme — `cov_loop_gbc`, `gb_rtcode_heads` |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
-| Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
+| Mega Drive | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` (pc + desktop) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; desktop en cours) |
 | PC Engine (HuCard) | conforme — `cov_loop_pce` | conforme — `cov_loop_pce` | conforme — `pce_end_to_end`, `pce_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pce` (21,31) | conforme — `cov_loop_pce` |
 | PC Engine CD | conforme — `cov_loop_pcecd` | conforme — `cov_loop_pcecd` | conforme — `pce_cd_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pcecd` (14,50) | conforme — `cov_loop_pcecd` |
 | SG-1000 | conforme — `cov_loop_sg1000` | conforme — `cov_loop_sg1000` | conforme — `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sg1000` (13,45) | conforme — `cov_loop_sg1000` |
@@ -176,15 +176,15 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 - (a) Chemin complet : `m0boy/recompiler/src/system/megadrive/generator.cpp:100-131` (en-tête v1,
   `each_cov_line`, filtre `kStart` `:127-130`) ; profil compact : `:377-388` (en-tête v1,
-  `each_cov_head`). Test : `cov_loop_md` (cible `pc`, `cov_loop.py:393`) ; le profil compact lit aussi
-  la v1 mais n'est pas couvert par `cov_loop_md`.
-- (b) **Non conforme pour le profil compact** : le 68000 complet écrit bien ses manques v1
-  (`m0boy/targets/megadrive/runtime/md_full_cpu.c:30-40`) et le Z80 son aussi
-  (`targets/megadrive/runtime/md_full_audio.c:284-290`), ce que vérifie `cov_loop_md`. Mais le
-  programme recompilé par défaut (`--target desktop`, `recompiler/src/main.cpp:654`) est le profil
-  compact : `targets/megadrive/host/md_host.c:23-57` et `targets/megadrive/runtime/md.c:170-205`
-  n'incluent pas `m0_partial_cov.h` et n'appellent jamais `m0_cov_on` / `M0_COVERAGE` ; aucun manque
-  n'est restitué.
+  `each_cov_head`). Test : `cov_loop_md`, qui couvre maintenant la cible `pc` et la cible `desktop`
+  (`md_desktop`, fixture à opcodes du profil compact). `--meta` est refusé par la matrice de
+  capacités.
+- (b) **Conforme** : le 68000 complet écrit ses manques v1 (`md_full_cpu.c:30-40`) et le Z80 son
+  aussi (`md_full_audio.c:284-290`), vérifiés par `cov_loop_md` cible `pc` ; le profil compact
+  copie `m0_partial_cov.h` et son interpréteur `md.c` (`md_seen`, appelé dans `md_run_interp`)
+  écrit chaque instruction exécutée en v1, vérifié par `cov_loop_md` cible `desktop` (18 lignes
+  initiales, 13 manques compilés, aucun manque restant, `--interp` identique). `main.cpp` accepte
+  désormais `--coverage` avec `--target desktop`.
 - (c) **Non conforme pour le profil compact** : le 68000 complet est traduit par régions
   (`recompiler/src/cpu/m68k/emitter.cpp:108`, `:670-685`, `:984-989`) et les tests
   `md_port_end_to_end` (`tests/test_md_port.py:139-145`), `m68k_forms_md` et
@@ -486,14 +486,17 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    `bench_reference.json`, CTest `bench_pcecd` déclaré dans memscan/tests/CMakeLists.txt. Contrôle :
    `bench_platforms.py ... pcecd` donne 14,50 et compare l'état natif/interpréteur.
 
+10. **Mega Drive compact : pas de restitution v1 des manques** — comblé le 28 décembre 2026.
+    Le profil compact copie `m0_partial_cov.h` dans son projet ; `md_run_interp` appelle `md_seen`
+    et écrit l'en-tête `# deepeel md coverage v1` puis chaque instruction interprétée via
+    `m0_cov_add_v1`. `m0recomp` accepte `--coverage` sur `--target desktop`, et `cov_loop_md` fait
+    désormais tourner aussi une fixture compacte `md_desktop` (profil sans liste blanche). Contrôle :
+    `cov_loop_md` passe (pc : 8 lignes/16 manques ; desktop : 18 lignes/13 manques, aucun manque
+    restant, `--interp` identique) et `test_megadrive_e2e.py` passe. `--target meta` reste refusé par
+    la matrice de capacités.
+
 ## Manques classés du plus petit au plus gros
 
-10. **Mega Drive compact : pas de restitution v1 des manques** (coût : moyen). `--target desktop`
-    (cible par défaut, `recompiler/src/main.cpp:654`) n'inclut pas `m0_partial_cov.h`
-    (`targets/megadrive/host/md_host.c:1-57`, `targets/megadrive/runtime/md.c:170-205`) ; seuls les
-    fichiers full natifs (`md_full_cpu.c:30-40`, `md_full_audio.c:284-290`) écrivent la v1. Action :
-    ajouter le signalement `M0_COVERAGE` dans `md_run_interp`/l'hôte compact (ou supprimer le profil
-    compact), puis faire tourner `cov_loop_md` aussi sur `--target desktop`/`meta`.
 11. **Mega Drive compact : traduction sans régions** (coût : moyen/gros). Le profil compact émet un
     `switch (m->pc)` par instruction (`megadrive/generator.cpp:412-419`), hors du traducteur 68000
     commun par régions (`cpu/m68k/emitter.cpp:670-685`). Action : router les cibles compactes vers
@@ -513,8 +516,6 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 - Les points (a), (b), (f) de PCE CD, DOS, Vectrex et Cortex-M0+ lisent/écrivent la v1 sans jeton `@/~`
   dans leurs hôtes (`cov_loop.py:381-384` les marque `no_tokens=True`) : les jetons sont facultatifs
   dans le format commun (`deepeel_cov.h:6-9`).
-- Le profil compact Mega Drive porte un commentaire `md.c:168-169` parlant d'une « static walk » : le
-  générateur actuel ne marche plus, il lit les têtes `kStart` (`generator.cpp:384-387`).
 - Les commentaires de `system/snes/emitter.cpp:7-15` et `system/ngp/generator.cpp:134-137` parlent
   encore de « walk » ; le code de sélection correspondant ne décode que la couverture
   (`snes/emitter.cpp:469-484`, `ngp/emitter.cpp:1031-1039`).

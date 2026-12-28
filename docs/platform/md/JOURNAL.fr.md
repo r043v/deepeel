@@ -1042,3 +1042,12 @@ de boucler sans fin. Témoin `md_ssf2_chain` ; limites dans le [plan 68000](../R
 `md_pc` et `md_host` écrivent leurs trames en DRP1 (`DEEPEEL_REF_PIPE`) : `deepeel desync` compare natif et `--interp`.
 Témoin `md_wram_chain` : routine copiée en WRAM, mot d'extension modifié puis rétabli ; la couverture garde la provenance
 ROM et le programme recompilé interprète ces passages. Détail : [plan 68000](../RECOMPILATION-M68K.fr.md).
+
+## Conformité : restitution v1 des manques par le profil compact (28/12)
+
+- `m0boy/targets/megadrive/runtime/md.c` inclut `m0_partial_cov.h` et signale chaque instruction
+  interprétée par `md_seen`/`m0_cov_add_v1` ; le générateur copie l'en-tête dans le projet compact.
+- `m0recomp` accepte `--coverage` avec `--target desktop` ; `cov_loop_md` couvre aussi une fixture
+  compacte (`md_desktop`, branche au-dessus d'un trou, RAM de travail) : 18 lignes initiales,
+  13 manques compilés, aucun manque restant, empreintes égales au passage `--interp`.
+  `test_megadrive_e2e.py` reste vert.
