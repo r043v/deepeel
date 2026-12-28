@@ -2,6 +2,47 @@
 
 ## Reprise immédiate après effacement du contexte
 
+### Rejeu du 28 décembre 2026 et mise en attente
+
+**NiGHTS passe en dernière priorité** (décision du propriétaire : trop long pour le gain attendu).
+
+Mesuré (observations de l'outil), film `port/tas/n9c0.pads`, 69 110 trames, témoin `port/out/n9w-hle.tick`, HLE,
+allure 100, NVRAM neuve :
+
+| Binaire | Chemin | Enregistrements différents | Instructions hôte | Cycles |
+|---|---|---:|---:|---:|
+| livré `jouer/Nights` = `Nights-max` (24/12, md5 `86713f3e…`) | `--pads`, sans fenêtre | 3 | 1 133,61 G | 445,04 G |
+| `br/tas-watch/Nights-26` (md5 `097ea20f…`) | `--pads`, sans fenêtre | 0 | 1 139,22 G | 443,29 G |
+| livré | `--window` sur `Nights.satpack`, qualité max, Vulkan (`offscreen`), `SATURN_WINDOW_PADS` | 3 | 791,75 G | 445,36 G |
+
+- Les trois écarts du binaire livré sont aux trames 42560, 50548 et 50582, un enregistrement à chaque fois. Seules
+  les empreintes des pages 510 et 511 de la WRAM diffèrent (haut de la WRAM haute) ; la page du temps de jeu, les
+  appuis et tous les enregistrements suivants sont identiques. Les octets en cause ne sont pas identifiés.
+- L'état final sans fenêtre du binaire livré et de `Nights-26` est identique (md5 `5d74dc1c…`). L'ancienne conclusion
+  « le binaire livré désynchronise au boss vers 42560 » venait d'un `cmp` qui s'arrête au premier octet différent :
+  ce rejeu ne montre pas de désynchronisation durable.
+- **La désynchronisation vers la trame 45 000 signalée par le propriétaire n'est pas reproduite** avec ce film, ni sans
+  fenêtre, ni en fenêtre sans écran. On ne sait pas quel film, quelle NVRAM ni quelles options il a utilisés.
+  Non vérifié : écran réel avec synchronisation verticale, son réel, limiteur d'allure actif (`DEEPEEL_NO_PACE` posé).
+- L'état final en fenêtre (`c29e8fba…`) diffère de celui sans fenêtre alors que les 69 110 enregistrements sont les
+  mêmes entre les deux passages ; non analysé.
+
+**Non mesuré** : aucun binaire du `origin/main` actuel (m0boy `ee610de6`, avec les correctifs de fidélité du 28/12)
+n'a été généré ni rejoué. La synchronisation du film avec lui et son coût face au binaire du 27/12 restent inconnus.
+
+**Prochaine action**, quand NiGHTS reprendra, dans un dossier de travail avec `-j1` et sans LTO :
+
+1. Construire `m0recomp` depuis m0boy `origin/main` (la construction a été arrêtée avant la fin).
+2. `deepeel saturn static DISQUE.cue --profile nightscov/full/code-19490-7f340c36b000.partial.cov -o static.sh2`.
+   Essayé : 18 fichiers, 210 809 instructions SH-2 (145 990 jamais exécutées), 4 785 instructions du pilote son,
+   6 programmes d'effets, 64 001 lignes de profil. La sortie a été supprimée.
+3. `m0recomp DISQUE.cue --target pc -o projet --coverage code-….partial.cov --coverage static.sh2`, construire
+   `saturn_host`, rejouer le film avec l'environnement de `port/replay-n9.sh`, puis comparer **tous** les enregistrements
+   (pas seulement le premier écart).
+4. Comparer les instructions hôte à un binaire du 27/12 construit avec les mêmes options.
+5. Ajouter à `deepeel desync` la comparaison de deux journaux `SATURN_TICK_LOG` (tous les écarts, champs, reprise) :
+   la comparaison ci-dessus a été faite par un script jetable.
+
 ### Relire le film adapté, ou l'adapter (23 décembre 2026)
 
 - **Film valable** : `nights/port/tas/n9c0.pads` (69 110 trames), HLE, **`SATURN_PORT_PACE=100`**, horloge à 28,6 MHz.

@@ -2,6 +2,9 @@
 
 Pour reprendre la recompilation, lire et mettre à jour le [plan de travail NiGHTS](AUDIT-OPTIMISATION-NIGHTS.fr.md).
 
+**28 décembre 2026 : NiGHTS est en dernière priorité** (décision du propriétaire). Mesures et prochaine action :
+[rejeu du 28 décembre](AUDIT-OPTIMISATION-NIGHTS.fr.md#rejeu-du-28-décembre-2026-et-mise-en-attente).
+
 ## Priorités du 20 décembre 2026
 
 1. Terminer le duo TAS 3810M et attract, puis vérifier l’inférence de
