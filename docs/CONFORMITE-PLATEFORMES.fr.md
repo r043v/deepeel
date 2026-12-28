@@ -43,7 +43,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | DOS (LE) | conforme — `cov_loop_dos` | conforme — `cov_loop_dos`, `dos_end_to_end` | conforme — `dos_end_to_end`, `dos_random` | conforme — `one_translator_per_processor` | conforme — `bench_dos` (19,29 ; `bench_dos_com` hors recompilation) | conforme — `cov_loop_dos`, `dos_end_to_end` |
 | Cortex-M0+ META | conforme — `cov_loop_meta` | conforme — `cov_loop_meta` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_meta` (12,11) | conforme — `cov_loop_meta` |
 | Cortex-M0+ Pokitto | conforme — `cov_loop_pokitto` | conforme — `cov_loop_pokitto` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_pokitto` (19,0) | conforme — `cov_loop_pokitto` |
-| PICO-8 | impossible — aucun CTest | impossible — aucun CTest | non conforme — `pico8_native_end_to_end` (conditionnel, absent ici) | non vérifié — `pico8_native_end_to_end` (absent), `one_translator_per_processor` ne couvre pas p8c | impossible — aucun CTest | impossible — aucun CTest |
+| PICO-8 | impossible — pas de code binaire invité | sans objet — aucun repli interprété | non conforme — comparé à femto8 (`pico8_native_end_to_end`, `tests/pico8_desync.py`), pas de `--interp` | non vérifié — `p8c` hors de `one_translator_per_processor` | non conforme — aucun coût consigné | impossible — pas de code binaire invité |
 
 Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.json` ; elles diffèrent pour
 SNES (60,0 au lieu de 59,43 dans CONVENTIONS) et WonderSwan (47,32 au lieu de 44,44).
@@ -380,28 +380,17 @@ SNES (60,0 au lieu de 59,43 dans CONVENTIONS) et WonderSwan (47,32 au lieu de 44
 
 ### PICO-8
 
-- (a) **Impossible** : la cartouche est du Lua texte compilé en entier par `p8c`
-  (`m0boy/recompiler/src/system/pico8/generator.cpp:72-78`, `pico8/p8c.c:1-8`) ; il n'y a ni machine
-  invitée adressable ni flux d'octets de code invité à couvrir, donc pas de couverture v1 de deepeel à
-  lire. Aucun CTest n'est enregistré ici : le test `pico8_native_end_to_end` est conditionnel à
-  `TARGET p8c` (`m0boy/CMakeLists.txt:1101-1106`), lui-même conditionné à la présence de femto8
-  (`recompiler/CMakeLists.txt:178-207`), absente de ce checkout.
-- (b) **Impossible** : `p8c` émet directement des fonctions C par fonction Lua
-  (`pico8/p8c.c:161-182`) exécutées par `p8_gen_run_main()` (`targets/pico8/runtime/p8main.c:15-35`) ;
-  il n'y a pas d'interpréteur invité de repli qui produirait des instructions interprétées à restituer.
-- (c) **Non conforme** : pas de traduction par régions (une fonction C par fonction Lua,
-  `p8c.c:161-182`) et pas d'option `--interp` dans le runtime généré ; `pico8_native_end_to_end`
-  (`tests/test_pico8_e2e.py:127-129`) compare seulement l'empreinte d'écran à une constante
-  `EXPECTED_HASH` issue de femto8, pas à un interpréteur gardé en option.
-- (d) **Non vérifié** : `p8c.c` est l'unique compilateur Lua, appelé par `pico8/generator.cpp:72-78`,
-  mais `one_translator_per_processor` ne l'inclut pas dans sa table (`tests/test_one_translator.py:15-36`).
-  Aucun CTest ne vérifie l'unicité pour PICO-8.
-- (e) **Impossible** : il n'y a pas de processeur invité ni de compteur d'instructions invitées ;
-  `p8c` compile le Lua en C par opcode Lua, sans ensemble d'instructions invitées mesuré. Aucun CTest
-  de coût n'existe (`bench_platforms.py:1718-1741`).
-- (f) **Impossible** : il n'y a pas de code binaire invité à analyser ni de mélange code/données ;
-  `p8c` fait la compilation complète du texte Lua (`p8c.c:1-8`, `:402-448`), pas une analyse statique
-  de découverte de code dans `m0recomp`. Aucun CTest.
+Section corrigée à la relecture : le relevé initial a été fait dans une copie sans femto8 à côté.
+
+- (a) et (f) **Impossible** : la cartouche est du Lua texte compilé en entier par `p8c` ; il n'y a ni
+  code binaire invité à couvrir ni mélange code et données à analyser.
+- (b) **Sans objet** : le programme généré n'a pas de repli interprété, donc rien à restituer.
+- (c) **Non conforme** : une fonction C par fonction Lua et pas d'option `--interp`. La comparaison à
+  femto8 existe : `pico8_native_end_to_end` (empreinte d'écran, 1/1 le 28 décembre, enregistré quand
+  femto8 est présent) et `memscan/tests/pico8_desync.py` (600 trames par scénario, lancé à la main).
+- (d) **Non vérifié** : `p8c.c` est l'unique compilateur, mais aucun test ne le vérifie.
+- (e) **Non conforme** : aucun coût consigné. La mesure est possible (instructions hôte par opcode Lua
+  exécuté, comptés par la VM de femto8).
 
 ## Manques classés du plus petit au plus gros
 
@@ -468,13 +457,9 @@ SNES (60,0 au lieu de 59,43 dans CONVENTIONS) et WonderSwan (47,32 au lieu de 44
     passe parce qu'il ne lit que le motif d'appel du chemin complet (`test_one_translator.py:27-30`,
     `:52-59`). Action : supprimer ce traducteur local et passer par `cpu/m68k/emitter.cpp` pour tous
     les modes, puis étendre `test_one_translator.py` pour interdire ce doublon (voir manque 6).
-13. **PICO-8 : pas d'oracle interpréteur ni de test exécutable ici** (coût : gros). `p8c` n'offre pas
-    d'option `--interp` (`pico8/generator.cpp:72-78`, `p8c.c:161-182`), le test
-    `pico8_native_end_to_end` compare à une constante femto8 (`test_pico8_e2e.py:127-129`) et n'est
-    enregistré que si `TARGET p8c` (`m0boy/CMakeLists.txt:1101-1106`), donc absent sans femto8.
-    Action : rendre femto8 disponible à la construction (ou fournir un oracle Lua intégré derrière
-    `--interp`), comparer les empreintes natives à cet oracle dans un CTest exécuté, et ajouter `p8c`
-    à `one_translator_per_processor` (voir manque 6).
+13. **PICO-8 : oracle hors du programme généré, coût non mesuré** (coût : moyen à gros). Action :
+    enregistrer `tests/pico8_desync.py` dans CTest quand femto8 est présent, ajouter `p8c` à
+    `one_translator_per_processor`, mesurer le coût par opcode Lua, puis décider de l'option `--interp`.
 
 ## Remarques hors manques
 
