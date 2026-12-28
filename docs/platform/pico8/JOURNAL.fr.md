@@ -757,3 +757,8 @@ Desert Drift manquait de mémoire : les en-têtes du tas limitaient à 64 Kio. L
 ## 2026-12-29 — P03o — split
 
 `split(chaîne, séparateur ou taille, conversion)`, champs vides compris, ramasse-miettes compris. Scénario split identique à femto8 sur 600 trames. Écart voulu : femto8 lit un séparateur chaîne d'allure numérique ("0") comme une taille ; le manuel réserve la taille aux nombres, c'est lui qui est suivi et ce cas n'est pas comparé.
+
+<a id="p04a"></a>
+## 2026-12-29 — P04, premier pas — profil de Desert Drift, print et liste des trous
+
+Profil (300 trames, instructions hôte) : print 24 %, sspr 10 %, alloc_imm_try 10 %, line 9 %, raw_get_str 11 %. print lit maintenant une rangée de glyphe en un mot et saute les glyphes hors clip ; l'allocateur ne parcourt plus la liste des trous quand aucun n'est assez grand. **3,30 → 2,73 M instructions par image (−17 %)**. Scénarios femto8 et CTest verts. Essai rejeté : servir les grosses demandes d'objets depuis la zone libre (4,11 M, les tampons parcourent alors le tas). Restent : alloc_imm_try (~11 %), raw_get_str (~14 %), sspr, line.
