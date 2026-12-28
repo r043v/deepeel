@@ -782,3 +782,8 @@ p8c détecte une cartouche qui lit ou écrit `_ENV`, a une locale `_ENV` ou calc
 ## 2026-12-29 — P03o — stat
 
 `stat` répond à la mémoire utilisée (0, chiffre propre à ce runtime), à l'usage processeur (1, 2 : 0, non mesuré), au presse-papiers et au paramètre (vides), à la cadence (7, 8), au nombre d'écrans (9) ; le reste vient de l'audio. Scénario stat identique à femto8 sur 600 trames pour les valeurs indépendantes de la machine. L'écart de stattest est donc attendu.
+
+<a id="p03w"></a>
+## 2026-12-29 — P03o — Super Oval, fin du recensement
+
+Super Oval porte un octet nul au milieu d'une chaîne ; le lecteur de cartouche de femto8, repris par p8c, traite le source comme une chaîne C et le coupe là (`unfinished string`). Le corriger demande de changer le lecteur de femto8 ou d'écrire le nôtre : reporté à P14. Non vérifié en lançant femto8. Le langage recensé sur femto8/carts est sinon couvert ; restent load, cstore, tline, rrect.
