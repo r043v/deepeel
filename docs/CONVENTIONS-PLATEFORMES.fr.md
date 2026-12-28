@@ -296,8 +296,8 @@ couverture de ROM ni second interpréteur du même projet.
 | Neo Geo Pocket | `tests/test_ngp_e2e.py` : `run_hash` natif = oracle = `ngp_host` |
 | WonderSwan | `tests/test_ws_e2e.py` : `run_hash` et `state_hash` natifs = interpréteur, + image et RAM |
 | DOS | `tests/test_dos_e2e.py` : `run_hash`, `state_hash`, image et RAM = interpréteur ; régénère avec `M0_COVERAGE` et compare, sans exiger explicitement zéro manque au second passage ; `tests/test_dos_random.py` : code x86 aléatoire, 6 graines et 9 budgets de pas (arrêts en pleine boucle), empreintes et RAM identiques à `--interp` |
-| Cortex-M0+ META | `tests/test_m0plus_e2e.py` : `run_hash` natif = `--interp` ; `m0_board_test` compare l'état final et l'écran |
-| Cortex-M0+ Pokitto | `tests/test_m0plus_e2e.py` (harnais `m0_board_test`) : état final et écran identiques ; `tests/test_m0plus_random.py` : code Thumb-1 aléatoire, couverture complète et amincie, natif = interpréteur (`run_hash`, cycles, PC, faute) |
+| Cortex-M0+ META | `tests/test_m0plus_e2e.py` : `m0_headless` natif = `--interp`, fenêtre commune aux mêmes empreintes |
+| Cortex-M0+ Pokitto | `tests/test_m0plus_e2e.py` : carte commune, `run_hash` AOT = `--interp` avec IRQ, banques, GPIO et entrées ; `m0_board_test` (gm0) pour la visionneuse ; `tests/test_m0plus_random.py` : code Thumb-1 aléatoire, couverture complète et amincie, natif = interpréteur (`run_hash`, cycles, PC, faute) |
 | Saturn | `tests/saturn_code_test.c` : état complet SH-2 (mémoire, registres, temps) = interpréteur sur fixture ; `tests/saturn_sound_test.c` : état 68000 = interpréteur |
 | GBA | `tests/test_gba_native.py` : ligne d'état (`steps`, `state=`, hashes d'images et de son) native = interprété, y compris carte trouée et BIOS ; pas de capture PPM comparée |
 | GP32 | `tests/test_gp32_native.py` : `state=` natif = interpréteur ; l'image PPM embarquée est comparée à l'image externe, pas au rendu interpréteur ; `gp32_aot_exits.c` vérifie les sorties AOT |

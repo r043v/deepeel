@@ -19,8 +19,9 @@ timeout -k 30 -s INT 120 build/memscan/deepeel meta explore FIRMWARE.bin \
 
 - `deepeel m0plus explore FIRMWARE [--board meta|pokitto]` choisit la carte d'après la pile initiale si
   `--board` est absent. Les extensions `.bin` et `.m0` sont reconnues à la détection automatique.
-- META repose sur le runtime SAMD21 de m0boy ; Pokitto modélise les registres et la carte mémoire du LPC11U68
-  dont ses firmwares ont besoin. Les registres sont listés par `regs meta` et `regs pokitto`.
+- META repose sur le runtime SAMD21 de m0boy, Pokitto sur sa carte LPC11U68 (`lpc11u68.c`) : les mêmes modules que
+  les programmes recompilés. La carte Pokitto n’a ni écran, ni son, ni carte SD ([journal](JOURNAL.fr.md)).
+  Les registres sont listés par `regs meta` et `regs pokitto`.
 - Les accès aux données du processeur passent par `on_read` / `on_write` ; la flash est indexée par offset dans
   le fichier.
 - Limites : le code en RAM n’est ni exploré ni traduit ; les exceptions de base (NVIC, SysTick, PendSV, WFI) et les périphériques des cartes utilisés par les firmwares sont modélisés (SAMD21 pour META, LPC11U68 pour Pokitto), mais pas nécessairement tous les périphériques de chaque carte.

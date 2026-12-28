@@ -8,11 +8,16 @@ source à recopier, repli, lanceur ou dépendance de test. Le seul interpréteur
 ARMv6-M en entrée de `m0recomp --system meta|pokitto --target pc`. La cible de sortie
 `--target meta` d'autres consoles est un sujet distinct.
 
-**Prochaine action — étape 1.** Extraire le modèle Pokitto de deepeel vers le runtime commun
-de m0boy et brancher le projet PC sur ce modèle. Prouver sur une construction propre que la
-génération, la compilation et les tests des deux cartes fonctionnent sans le répertoire gm0.
-Le retrait reste à faire. Cette page tient lieu de plan et de journal pour les deux cartes.
-À chaque reprise, actualiser la prochaine action, les révisions, commandes, résultats et écarts par carte.
+**État au 28 décembre — étape 1 faite pour la machine, retrait de gm0 non fait.** La carte Pokitto est
+commune (`targets/m0plus/runtime/lpc11u68.c`) à deepeel et au programme recompilé, qui se génère et se
+compile sans les sources gm0. La visionneuse gm0 et les usages externes restent, faute de remplaçant
+(voir l'inventaire et les décisions à prendre). [Journal de l'étape](m0plus/JOURNAL.fr.md).
+
+**Prochaine action — à relire avant de la lancer : étape 2.** Brancher les captures des deux hôtes sur
+`deepeel desync`, avec les banques SRAM1 et USB, les drapeaux, SysTick/NVIC et l'état des périphériques
+dans les domaines. Aujourd'hui seuls `wram` et `cpu_regs` sont des domaines.
+Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les révisions,
+commandes, résultats et écarts par carte.
 
 Suivre le [modèle fidèle](../RECOMPILATION-MODELE-SATURN.fr.md), conservé derrière une option,
 puis le [portage natif](../RECOMPILATION-PORTAGE.fr.md), cible finale. Respecter la
@@ -20,7 +25,34 @@ puis le [portage natif](../RECOMPILATION-PORTAGE.fr.md), cible finale. Respecter
 [l'historique des mesures](m0plus/RECOMPILATION.fr.md) et
 [l'audit des périphériques](../audits/m0plus.fr.md) à revalider avant correction.
 
-## Audit du code
+## Inventaire des usages de gm0 (28 décembre 2026)
+
+Relevé sur m0boy `4f35dd1e`. « gm0 » désigne deux choses distinctes :
+
+- la **copie intégrée** `m0boy/targets/m0plus/gm0/` (`gm0.c`, `aka.c`, en-têtes ESP8266, licence MIT) ;
+- le **dépôt externe** [r043v/gm0](https://github.com/r043v/gm0), utilisé comme exécutable ou comme sources d'un lecteur.
+
+deepeel ne dépend d'aucun des deux (aucune occurrence hors documentation).
+
+| Usage | gm0 | Fichiers m0boy | Remplaçant vérifié ? | Sort |
+|---|---|---|---|---|
+| Projet PC `--system pokitto` : `m0_firmware_pc` (écran, son, carte SD, EEPROM), `run.py`, banc `m0_board_test`, `gm0_native.inc` | intégré | `recompiler/src/system/m0plus/generator.cpp` | **Partiel.** Le programme recompilé `m0_native_pc` passe par la carte commune ; il n'a ni écran, ni son, ni SD, ni EEPROM. | gm0 **gardé** comme visionneuse séparée, émise seulement si ses sources sont là. |
+| Test `gm0_scs` (SysTick, GCLK, PCLKSR de `gm0.c`) | intégré | `tests/test_gm0_scs.c` | Non : il teste gm0 lui-même, encore utilisé ci-dessus. | Gardé. |
+| `m0_aka.cpp` + `gm0_embedded.h` (META émulé sur AKA) | intégré | `targets/m0plus/platform/` | `m0_aka_native.cpp` + `samd21.c` (ce que `--target aka` génère). Matériel non vérifié ici. | Référencé nulle part ; **suppression à décider** par le propriétaire. |
+| `play.sh` : parties jouées des jeux recompilés (META, Pokitto, **ESPboy**), boutons enregistrés (`m0input`), rejeu, instantanés F2/F4, reprise, carte persistante | externe | `tools/profile/play.sh` | Non. La carte META commune n'a pas de SD, la carte Pokitto ni SD ni écran, et l'ESPboy (Xtensa) n'est pas un Cortex-M0+. | Gardé. |
+| Profils de cycles par fonction (`EMU_PROF`, `.cyc`), compteurs en RAM (`--dump-ram`) pour le plan de stockage GG/SMS | externe | `tools/profile/m0profile.py`, `m0romsim.cpp`, `play.sh` | Non. | Gardé. |
+| `compile.sh` : `PLAY=1` (`SG_PLAYER`), `firmware.sym` pour les cycles, rejeu des sessions dans le harnais | externe | `compile.sh`, `targets/consoles/*/…_size.py.in` | Non (le rejeu des sessions, lui, n'appelle pas gm0). | Gardé. |
+| Lecteur SG-1000 distribuable (frontal gm0, branche `z80`) | externe | `tools/sg1000/package.py` | Non (hors M0+). | Gardé. |
+| Essais facultatifs des firmwares AKA et ESPboy (`AKA_GM0`, `ESPBOY_GM0`) | externe | `tests/test_{aka,sega_aka,espboy}_target.py`, `test_sega_espboy.py` | Non. | Gardé. |
+| Conversion des sessions gm0 en entrées de harnais (`profile_gm0_sessions`) | aucun binaire | `tests/test_profile_sessions.py` | Sans objet. | Gardé. |
+| Mesures et autotests lus dans gm0 (Vectrex, GG/SMS, PICO-8, compilateurs) | externe | notes de `docs/` | Non ; ce sont des estimations. | Gardé. |
+
+**Décisions à demander au propriétaire** : (1) le périmètre « sortir gm0 » reste-t-il limité aux firmwares
+d'entrée `--system meta|pokitto`, les parties jouées et les profils de cycles des firmwares produits gardant
+le gm0 externe ? (2) la visionneuse Pokitto et la copie intégrée ne partent qu'après l'écran, le son et la SD
+de la carte commune (étape 3) : d'accord ? (3) supprimer `m0_aka.cpp` et `gm0_embedded.h`, déjà sans usage ?
+
+## Audit du code (avant l'étape 1)
 
 Sources relues dans memscan `77ca3aee` et m0boy `a801a6f2`. Les chemins m0boy ci-dessous
 sont relatifs à `../m0boy`. Les adresses décrivent les modèles logiciels.
@@ -85,6 +117,10 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | Parties enregistrées | Les films TAS n'existent pas pour ces consoles ; les sessions d'entrées en tiennent lieu et aucune étape ne les rejoue. | Étape 2 : une session de référence par carte, rejouée sans adaptation en interprété, AOT puis port. |
 | Coût | L'étape 5 publie des temps hôte sans objectif. | Références : 12,33 (META) et 18,67 (Pokitto) instructions hôte par instruction invitée ; les relever à chaque étape, un recul se consigne. |
 | Rendu | Les deux cartes dessinent au CPU : un tampon à afficher. | Étape 3 : l'envoyer au shader commun (RGB565, et palettes Pokitto), image identique au logiciel à l'échelle 1. |
+
+**Suite donnée à l'étape 1** (détail au journal) : boutons, CT32B et IRQ, PLL, SSP, MPIN, ports et RAM
+de 32 Kio du Pokitto corrigés par la carte commune et testés ; GCLK6 et `PCLKSR` de META étaient déjà
+corrigés (`e217a24e`), désormais testés ; `CBZ`/`CBNZ` reste pour l'étape 4.
 
 **Ordre conseillé :** inventaire de gm0, 1, 2, 2bis, 3, 4, 5.
 

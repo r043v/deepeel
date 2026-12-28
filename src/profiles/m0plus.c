@@ -23,14 +23,16 @@ const DpPlatInfo dp_info_pokitto = {
 
 static const DpIoReg meta_io[] = {
     R(0x40000800, "SYSCTRL_INTENCLR", "sys"),
-    RW(0x4000080c, "SYSCTRL_INTFLAG", "interrupt", DP_IMPL_IRQ),
-    RW(0x40000844, "SYSCTRL_DPLLCTRLB", "sys", DP_IMPL_EVENT),
-    R(0x40000848, "SYSCTRL_DPLLRATIO", "sys"),
+    R(0x4000080c, "SYSCTRL_PCLKSR", "sys"),
+    RW(0x40000844, "SYSCTRL_DPLLCTRLA", "sys", DP_IMPL_EVENT),
+    RW(0x40000848, "SYSCTRL_DPLLRATIO", "sys", DP_IMPL_EVENT),
+    RW(0x4000084c, "SYSCTRL_DPLLCTRLB", "sys", DP_IMPL_EVENT),
     RW(0x40000850, "SYSCTRL_DPLLSTATUS", "sys", DP_IMPL_EVENT),
     RW(0x40000c00, "GCLK_CTRL", "sys", DP_IMPL_EVENT),
-    R(0x40000c04, "GCLK_STATUS", "sys"),
-    RW(0x40000c08, "GCLK_CLKCTRL", "sys", DP_IMPL_EVENT),
-    RW(0x40000c0c, "GCLK_GENCTRL", "sys", DP_IMPL_EVENT),
+    R(0x40000c01, "GCLK_STATUS", "sys"),
+    RW(0x40000c02, "GCLK_CLKCTRL", "sys", DP_IMPL_EVENT),
+    RW(0x40000c04, "GCLK_GENCTRL", "sys", DP_IMPL_EVENT),
+    RW(0x40000c08, "GCLK_GENDIV", "sys", DP_IMPL_EVENT),
     RW(0x41004004, "NVMCTRL_CTRLB", "sys", DP_IMPL_EVENT),
     R(0x41004008, "NVMCTRL_PARAM", "sys"),
     RW(0x41004014, "NVMCTRL_STATUS", "sys", DP_IMPL_EVENT),
@@ -262,11 +264,11 @@ static int pokitto_find(uint32_t a) {
 
 static const DpIrq meta_irqs[] = {
     { 6, 0, "DMAC" }, { 15, 0, "SysTick" }, { 19, 0, "TC4" }, { 20, 0, "TC5" },
-    { 14, 0, "PendSV" }, { 12, 0, "SERCOM4" },
+    { 14, 0, "PendSV" }, { 13, 0, "SERCOM4" },
 };
 static const DpIrq pokitto_irqs[] = {
-    { 15, 0, "SysTick" }, { 14, 0, "PendSV" }, { 16, 0, "CT32B0" }, { 17, 0, "CT32B1" },
-    { 3, 0, "USART0" }, { 8, 0, "SSP0" }, { 9, 0, "SSP1" },
+    { 15, 0, "SysTick" }, { 14, 0, "PendSV" }, { 18, 0, "CT32B0" }, { 19, 0, "CT32B1" },
+    { 21, 0, "USART0" }, { 20, 0, "SSP0" }, { 14, 0, "SSP1" },
 };
 
 const DpPlatform *dp_platform_meta(void) {

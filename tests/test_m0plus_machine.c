@@ -1,0 +1,78 @@
+/* The Pokitto machine of deepeel over m0boy's LPC11U68 board: pad, observers,
+ * and a save state that restores the three RAM banks and the running timer. */
+#include "core/dpmachine.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+
+static unsigned writes_seen;
+static void on_write(void *user, uint32_t addr, uint8_t v) {
+    (void)user; (void)v;
+    if (addr >= 0x20004000u && addr < 0x20004800u) ++writes_seen;
+}
+
+int main(void) {
+    /* 0x200: pull-down on P1_9, then reads PIN1 and counts in the banks, for ever */
+    static const uint16_t code[] = {
+        0x4c06, 0x2188, 0x6021, /* ldr r4,=IOCON1_9 ; movs r1,#0x88 ; str r1,[r4] */
+        0x4806, 0x6801,         /* loop: ldr r0,=PIN1 ; ldr r1,[r0] */
+        0x4a06, 0x6011,         /* ldr r2,=0x10000000 ; str r1,[r2] */
+        0x3301,                 /* adds r3,#1 */
+        0x4a05, 0x6013,         /* ldr r2,=0x20000000 ; str r3,[r2] */
+        0x4a05, 0x6013,         /* ldr r2,=0x20004000 ; str r3,[r2] */
+        0xe7f5,                 /* b loop */
+    };
+    static const uint32_t pool[] = {0x40044084u, 0xA0002104u, 0x10000000u, 0x20000000u, 0x20004000u};
+    static uint8_t image[0x400];
+    const uint32_t sp = 0x10008000u, reset = 0x201u;
+    memcpy(image, &sp, 4);
+    memcpy(image + 4, &reset, 4);
+    memcpy(image + 0x200, code, sizeof code);
+    memcpy(image + 0x21c, pool, sizeof pool);
+
+    DpMachine *m = dp_machine_m0plus(1, image, sizeof image);
+    if (!m) return 1;
+    static const DpObservers observers = {.on_write = on_write};
+    m->observe(m, &observers, NULL);
+    CHECK(m->work_ram_len == 0x8000u);
+    CHECK(m->ram_index(m, 0x10008000u) < 0);
+
+    DpDomain d[8];
+    CHECK(m->domains(m, d, 8) >= 1 && d[0].len == 0x8000u);
+    const uint8_t *ram = d[0].data;
+
+    for (int i = 0; i < 40; ++i) m->run(m);
+    CHECK((ram[1] & 2) == 0);             /* pulled down, nothing pressed */
+    CHECK(writes_seen > 0);
+    m->set_input(m, 16);                 /* A: P1_9 */
+    for (int i = 0; i < 40; ++i) m->run(m);
+    CHECK((ram[1] & 2) == 2);
+
+    uint8_t *state = malloc(m->state_bytes(m));
+    m->save(m, state);
+    const uint64_t hash = m->state_hash(m);
+    for (int i = 0; i < 200; ++i) m->run(m);
+    const uint64_t later = m->state_hash(m);
+    CHECK(later != hash);
+    m->poke(m, 0x10000100u, 0x5a);
+    m->poke(m, 0x20000100u, 0x5a);
+    m->poke(m, 0x20004100u, 0x5a);
+    CHECK(m->state_hash(m) != later);
+    m->load(m, state);
+    CHECK(m->state_hash(m) == hash);
+    for (int i = 0; i < 200; ++i) m->run(m);
+    CHECK(m->state_hash(m) == later);    /* banks and execution are back */
+
+    /* a restored machine still reports the CPU's writes */
+    writes_seen = 0;
+    for (int i = 0; i < 40; ++i) m->run(m);
+    CHECK(writes_seen > 0);
+
+    free(state);
+    m->close(m);
+    if (!failures) puts("m0plus machine ok");
+    return failures != 0;
+}
