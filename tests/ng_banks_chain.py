@@ -5,8 +5,12 @@
 
 deepeel covers the generated cartridge, its coverage goes untouched to
 m0recomp (faithful and --neogeo-port), and the native programs must replay
-A -> B -> A as the interpreter does.  Bank A is translated; bank B is not yet,
-so exactly its instructions fall back to the interpreter.
+A -> B -> A as the interpreter does.  Both banks are translated (M2): nothing
+is interpreted.  Without bank B in the coverage its instructions, and only
+them, fall back before doing anything, and the reported misses bring them in.
+Every run is also compared with the interpreter by `deepeel desync`, on the
+host's DRP1 stream (m0_desync.h), and an injected difference in the generated
+C must be located by it.
 """
 import os
 import pathlib
@@ -16,6 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from drp_desync import inject_and_locate, run_traced  # noqa: E402
 from fixtures.neogeo import B_INSNS, BANK_A, BANK_B, neogeo_banks_program  # noqa: E402
 
 ENV = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
@@ -61,30 +66,57 @@ def main():
     rows = cov_rows(cov)
     # the same CPU address exported at two offsets, and the fall-through, return and branch of each switch
     for at, offsets in ((0x200000, (BANK_A, BANK_B)), (0x20010C, (BANK_A + 0x10C, BANK_B + 0x10C)),
-                        (0x200208, (BANK_B + 0x208,)), (0x200308, (BANK_B + 0x308,))):
+                        (0x200208, (BANK_B + 0x208,)), (0x200308, (BANK_B + 0x308,)),
+                        (0x200406, (BANK_A + 0x406, BANK_B + 0x406))):
         for off in offsets:
             assert rows.get(off) in (at, 0), f"no coverage head at offset {off:#x} @{at:#x}: {rows.get(off)}"
 
-    for tag, options in (("faithful", []), ("port", ["--neogeo-port"])):
+    def chain(tag, options, coverages, unknown_b):
         project, build = work / tag, work / (tag + "_build")
-        report = run(m0recomp, cart, "--system", "neogeo", "--target", "pc", "--coverage", cov,
-                     "-o", project, *options)
-        assert "68000=" in report, report
+        report = run(m0recomp, cart, "--system", "neogeo", "--target", "pc",
+                     *[x for c in coverages for x in ("--coverage", c)], "-o", project, *options)
+        assert f"{1 if tag == 'unknown' else 2} window bank(s)" in report, report
         run("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DM0BOY_LTO=OFF")
         run("cmake", "--build", build, "--parallel", "1")
         host = build / "neogeo_host"
         misses = work / f"{tag}.miss.cov"
-        native = result(run(host, cart, "--frames", "4", env={"M0_COVERAGE": str(misses)}))
-        interp = result(run(host, cart, "--frames", "4", "--interp"))
+        native, interp = run_traced(deepeel, work / tag, [host, cart, "--frames", "4"], ENV,
+                                    {"M0_COVERAGE": str(misses)})
+        native, interp = result(native), result(interp)
         assert interp[0] == passed, f"{tag}: the interpreter fails the program: pc {interp[0]:06x}"
         assert native[:3] == interp[:3], f"{tag}: native {native} differs from the interpreter {interp}"
         compiled, interpreted = native[3:]
-        assert (compiled, interpreted) == (native[1] - B_INSNS, B_INSNS), \
-            f"{tag}: {compiled} compiled / {interpreted} interpreted of {native[1]}, expected {B_INSNS} from bank B"
-        missed = cov_rows(misses)
-        assert missed and all(BANK_B <= off < BANK_B + 0x100000 for off in missed), \
-            f"{tag}: fallbacks outside bank B: {sorted(missed.items())}"
-        print(f"{tag}: A={compiled} native (fixed and bank A), B={interpreted} interpreted, hash {native[2]}")
+        expected = B_INSNS if unknown_b else 0
+        assert (compiled, interpreted) == (native[1] - expected, expected), \
+            f"{tag}: {compiled} compiled / {interpreted} interpreted of {native[1]}, expected {expected} interpreted"
+        missed = cov_rows(misses) if misses.exists() else {}
+        if unknown_b:
+            assert missed and all(BANK_B <= off < BANK_B + 0x100000 for off in missed), \
+                f"{tag}: fallbacks outside bank B: {sorted(missed.items())}"
+        else:
+            assert not missed, f"{tag}: unexpected fallbacks {sorted(missed.items())}"
+        print(f"{tag}: {compiled} native, {interpreted} interpreted, hash {native[2]}, desync identical")
+        return project, build
+
+    for tag, options in (("faithful", []), ("port", ["--neogeo-port"])):
+        project, build = chain(tag, options, [cov], False)
+
+    # an unknown version: bank B out of the coverage, then back through what the build reports
+    partial = work / "no_b.cov"
+    lines = cov.read_text().splitlines(keepends=True)
+    def in_bank_b(line):   # ROM index: the P ROM comes first, the sound ROM's lines stay
+        bank, offset = line.split()[:2]
+        return BANK_B <= int(bank, 16) * 0x4000 + (int(offset, 16) & 0x3FFF) < BANK_B + 0x100000
+    kept = [l for l in lines if l.startswith("#") or not in_bank_b(l)]
+    partial.write_text("".join(kept))
+    assert len(kept) < len(lines)
+    chain("unknown", [], [partial], True)
+    chain("reinjected", [], [partial, work / "unknown.miss.cov"], False)
+
+    # the generated C altered in bank B: desync alone names the frame, the block and the byte
+    project, build = work / "port", work / "port_build"
+    inject_and_locate(deepeel, work / "injected", project / "native", "0xb001u", "0xb00fu", build,
+                      [build / "neogeo_host", cart, "--frames", "4"], ENV, "wram", 3)
     print("ng banks chain ok")
 
 

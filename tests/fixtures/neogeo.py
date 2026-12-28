@@ -11,9 +11,9 @@ from .common import *  # noqa: F401,F403
 
 WINDOW = 0x200000
 BANK_A, BANK_B = 0x100000, 0x200000          # offsets in the P ROM
-LOG = (0xA001, 0xB001, 0xA001, 0xA002, 0xB002, 0xB004, 0xB005)
+LOG = (0xA001, 0xB001, 0xA001, 0xA002, 0xB002, 0xB004, 0xB005, 0xB006)
 ENTRY = 0x122
-B_INSNS = 8                                  # instructions the program runs from bank B
+B_INSNS = 10                                 # instructions the program runs from bank B
 
 
 def _asm(rom, at, *words):
@@ -62,6 +62,8 @@ def neogeo_banks_program():
     pc = _asm(p, pc, 0x41F9, *_long(0x100800))              # LEA $100800,A0 (scratch)
     for at in (0x10C, 0x208, 0x308):
         pc = call(pc, WINDOW + at)
+    pc = _asm(p, pc, 0x363C, 0)                             # MOVE.W #0,D3: the callee below leaves A mapped
+    pc = call(pc, WINDOW + 0x400)
     pc = _asm(p, pc, 0x41F9, *_long(0x100000))              # LEA $100000,A0
     pc = call(pc, WINDOW)                                   # A
     pc = select(pc, 1)
@@ -73,6 +75,9 @@ def neogeo_banks_program():
     pc = call(pc, WINDOW + 0x200)                           # A switches to B before its RTS
     pc = select(pc, 0)
     pc = call(pc, WINDOW + 0x300)                           # A switches to B before a branch
+    pc = select(pc, 0)
+    pc = _asm(p, pc, 0x363C, 1)                             # MOVE.W #1,D3
+    pc = call(pc, WINDOW + 0x400)                           # A calls the fixed program, which switches: back into B
     fails = []
     for i, word in enumerate(LOG):
         pc = _asm(p, pc, 0x0C79, word, *_long(0x100000 + 2 * i))           # CMPI.W
@@ -103,6 +108,11 @@ def neogeo_banks_program():
     _asm(p, at, 0x6006)                                     # BRA.S +$310
     rts(BANK_A + 0x310)
     rts(log(BANK_B + 0x308, 0xB005))
+    # +$400: the switch is made by a callee in the fixed program, the return lands in the window
+    rts(log(call(BANK_A + 0x400, 0x720), 0xDEAD))
+    rts(log(BANK_B + 0x406, 0xB006))
+    at = _asm(p, 0x720, 0x4A43, 0x6708)                     # TST.W D3; BEQ.S to the RTS
+    rts(select(at, 1))
     return p, passed
 
 

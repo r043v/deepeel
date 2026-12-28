@@ -320,6 +320,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe
   ${CMAKE_CURRENT_BINARY_DIR}/fix_ng_banks.zip
   ${CMAKE_CURRENT_BINARY_DIR}/fix_md_ssf2.md
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_md_wram.md
 )
 
 add_custom_command(
@@ -1165,6 +1166,9 @@ if(TARGET deepeel AND TARGET m0recomp)
     add_test(NAME md_ssf2_chain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/md_ssf2_chain.py
       $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/md_ssf2)
     set_tests_properties(md_ssf2_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900)
+    add_test(NAME md_wram_chain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/md_wram_chain.py
+      $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/md_wram)
+    set_tests_properties(md_wram_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900)
     # host instructions per guest instruction, against the recorded costs (skipped without perf)
     # WonderSwan: one deepeel coverage for the interpreter, the faithful regions and the true port, compared by desync
     add_test(NAME ws_recomp_proof COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ws_recomp_proof.py

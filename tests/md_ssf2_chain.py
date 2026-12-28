@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from drp_desync import inject_and_locate, run_traced  # noqa: E402
 from fixtures.md import SSF2_BANK_A, SSF2_BANK_B, md_ssf2_program  # noqa: E402
 
 ENV = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
@@ -74,8 +75,9 @@ def main():
         run("cmake", "--build", build, "--parallel", "1")
         host = build / "md_pc"
         misses = work / f"{tag}.miss.cov"
-        native = result(run(host, "--rom", rom, "--frames", "2", env={"M0_COVERAGE": str(misses)}))
-        interp = result(run(host, "--rom", rom, "--frames", "2", "--interp"))
+        command = [host, "--rom", rom, "--frames", "2", "--save", work / f"{tag}.sav"]
+        native, interp = run_traced(deepeel, work / tag, command, ENV, {"M0_COVERAGE": str(misses)})
+        native, interp = result(native), result(interp)
         assert interp[:2] == (passed, 0), f"{tag}: the interpreter fails the program: pc {interp[0]:06x} fault {interp[1]}"
         assert (native[0], native[1], native[4]) == (interp[0], interp[1], interp[4]), \
             f"{tag}: native {native} differs from the interpreter {interp}"
@@ -85,6 +87,10 @@ def main():
         assert missed and all(SSF2_BANK_B <= off < SSF2_BANK_B + 0x80000 for off in missed), \
             f"{tag}: fallbacks outside bank B: {sorted(map(hex, missed))}"
         print(f"{tag}: {native[2]} native region entries, B={native[3]} interpreted, hashes {native[4]}")
+    # the generated C altered: desync alone names the frame, the block and the byte
+    build = work / "port_build"
+    inject_and_locate(deepeel, work / "injected", work / "port" / "src", "0xa001u", "0xa00fu", build,
+                      [build / "md_pc", "--rom", rom, "--frames", "2", "--save", work / "injected.sav"], ENV, "wram", 1)
     print("md ssf2 chain ok")
 
 

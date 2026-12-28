@@ -129,3 +129,67 @@ Limites :
 **Prochaine action — M2** (après relecture de M0 et M1). Vérifiable : `ng_banks_chain` étendu à une banque B traduite
 (zéro instruction interprétée en B). Avant, décider d'une sortie DRP1 pour les hôtes natifs, afin que `desync` compare
 natif et interprété.
+
+## Journal de reprise — 28 décembre 2026, trace native et M2
+
+Branche `ag-m68k-1228` des deux dépôts, parties de m0boy `854fbf05` et deepeel `99d974a2`. Constructions `-j1`, sans LTO.
+Aucune ROM réelle, aucun essai sur matériel.
+
+### Trace native (règle `desync`)
+
+Les hôtes `md_pc`, `md_host` et `neogeo_host` écrivent une trame DRP1 par trame quand `DEEPEEL_REF_PIPE` est posé, par le
+module commun `m0boy/targets/common/runtime/m0_desync.h` (blocs et commandes dans [DESYNC.fr.md](../DESYNC.fr.md)).
+Preuves, toutes rejouables :
+
+| Cas | Ce que `deepeel desync` rapporte seul |
+|---|---|
+| Constante altérée dans le C généré Neo Geo, banque B (`ng_banks_chain`) | trame 3, `wram` +$0003, `$01` contre `$0F` |
+| Constante altérée dans le C généré Mega Drive (`md_ssf2_chain`) | trame 1, `wram` +$0001 et +$0005 |
+| Défaut 2 de M1, générateur sans la correction (essai manuel ci-dessous) | trame 1, `wram` +$000E-$000F (`$0EE2` contre `$0A42`, le mot lu à adresse constante dans la fenêtre) et le PC de `m68k_regs` (arrêt « échec ») |
+
+Essai du défaut 2 : remplacer dans `recompiler/src/cpu/m68k/emitter.cpp` la condition
+`(e.value & 0xffffffu) + size <= switched_` par `true`, reconstruire `m0recomp`, générer le projet SSF2 avec la couverture
+de `md_ssf2_chain`, puis comparer natif et `--interp` avec `tests/drp_desync.py` ; la condition est ensuite rétablie.
+
+La localisation est à la trame et à l'octet, pas à l'instruction : une région ne matérialise pas ses registres en cours de
+route. Un défaut a été trouvé dans `deepeel desync ingest` et corrigé : un fichier DRP1 ordinaire donné en entrée était
+supprimé après lecture.
+
+### M2
+
+| Point du plan | Fait | Preuve |
+|---|---|---|
+| Neo Geo : traduire les banques observées | une passe par banque nommée par la couverture, tables de pages par banque, choix par `ng68k_bank` ; la limite à 2 Mio de P-ROM tombe côté générateur | `ng_banks_chain` : 93 instructions natives, 0 interprétée, fidèle et portage, mêmes empreintes et `desync` identique à `--interp` |
+| Revalider après écriture de banque | la tranche se termine à l'écriture ; en portage, la région revérifie aussi l'échéance au retour d'un appel direct | même test, dont un appel vers le programme fixe qui change la banque et revient dans la fenêtre |
+| Version inconnue, puis couverture réinjectée | banque B retirée de la couverture : ses 10 instructions, et elles seules, sont interprétées ; avec les manques exportés : 0 | `ng_banks_chain`, passes `unknown` et `reinjected` |
+| Saturn : un seul mot d'extension changé puis pilote rétabli | refusé avant tout effet, puis de nouveau exécuté ; deux versions au même PC traduites, une troisième refusée | `saturn_sound` (m0boy) |
+| Mega Drive : code copié puis modifié en WRAM | natif égal à `--interp`, provenance ROM des octets exécutés présente dans la couverture deepeel | `md_wram_chain` |
+
+L'ajout de la revérification au retour d'appel direct ne corrige aucun échec observé : le témoin passe aussi sans elle,
+la fonction appelée sortant dès l'écriture du registre de banque. Elle ferme le cas, non reproduit, d'une tranche épuisée
+exactement sur le `RTS`.
+
+Limites :
+
+- Mega Drive : le 68000 exécuté en WRAM reste interprété (aucune traduction à une adresse en RAM) et ses instructions ne
+  figurent pas dans les manques exportés par le programme recompilé ; seule la vue du reset du mapper SSF2 est traduite.
+- Neo Geo : une cartouche d'au plus 1 Mio montre la partie fixe dans la fenêtre ; cette vue reste interprétée. Plus de
+  deux banques de fenêtre : générées, non testées. Aucune ROM réelle rejouée avec la traduction multi-banque.
+- `explore` de `md_pc` ne trace pas ; la trace du profil compact `md_host` n'est exercée par aucun test.
+
+### Essais
+
+```sh
+ctest --test-dir <build m0boy> -j1 -R '^(saturn_sound|saturn_sound_cpu|md_port_end_to_end|ng_port_end_to_end|m68k_(runtime|illegal|forms_md|forms_ng)|neogeo_native_parity)$'
+ctest --test-dir <build deepeel> -j1 -R '^(ng_banks_chain|md_ssf2_chain|md_wram_chain)$' --output-on-failure
+```
+
+Résultats : les neuf premiers tests m0boy et les trois chaînes passent ; en plus, `neogeo_z80_random`,
+`one_translator_per_processor`, `megadrive_z80_native`, `megadrive_m68k_end_to_end`, `megadrive_pc_vdp` (m0boy) et 141
+tests deepeel (`core*`, `coverage`, `md*`, `neogeo_*`, `desync_*`, `cov_loop_md`, `cov_loop_neogeo`, les trois chaînes,
+`bench_md`, `bench_neogeo68k`). Coûts inchangés depuis M1 : `bench_md` 29,53 natif et 275,32 interprété,
+`bench_neogeo68k` 21,61 et 493,82 (instructions hôte par instruction invitée).
+
+**Prochaine action — M2a** (après relecture). Vérifiable : un générateur de programmes 68000 à graine enregistrée (sauts
+indirects, pile modifiée, IRQ, code réécrit), rejoué en couverture complète puis amincie sur Neo Geo et Mega Drive,
+natif = `--interp` par `tests/drp_desync.py`.

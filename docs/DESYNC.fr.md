@@ -32,6 +32,33 @@ pas la différence.
 Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un flux **DRP1** (`refpipe.h`, `dsy4/drp_out.h`) ;
 `deepeel desync ingest FLUX OUT.dsy --aligned` le convertit (le FLUX peut être un tube ou un fichier ordinaire).
 
+## Programmes recompilés : natif contre `--interp`
+
+Les jeux générés par m0boy sont des producteurs DRP1 : avec `DEEPEEL_REF_PIPE` (tube ou fichier ordinaire), l'hôte écrit
+un enregistrement par trame terminée. Le format est écrit une seule fois, dans `m0boy/targets/common/runtime/m0_desync.h`,
+qui empaquette aussi les registres 68000 et Z80 dans les dispositions des domaines `m68k_regs` et `z80_regs` de la machine
+Neo Geo de deepeel. Une nouvelle plateforme n'a qu'à nommer ses blocs et appeler `m0_desync_frame`.
+
+| Hôte | Blocs |
+|---|---|
+| Game Boy (`gb_main.cpp`) | ceux de la machine GB |
+| Mega Drive PC (`md_pc`) | `wram`, `vram`, `vsram`, `cram`, `zram`, `sram`, `vdp_regs`, `m68k_regs` (sans le dernier opcode), `z80_regs`, `board`, `clocks` |
+| Mega Drive, profil compact (`md_host`) | `wram`, `vram`, `cram`, `vdp_regs`, `cpu` |
+| Neo Geo (`neogeo_host`, mesure et `--play`) | `wram`, `sram`, `zram`, `vram`, `palette`, `m68k_regs`, `z80_regs`, `board`, `clocks` |
+
+```sh
+DEEPEEL_REF_PIPE=interp.drp build/neogeo_host cart.zip --frames 600 --interp
+DEEPEEL_REF_PIPE=native.drp build/neogeo_host cart.zip --frames 600
+deepeel desync ingest interp.drp interp.dsy --aligned
+deepeel desync ingest native.drp native.dsy --aligned
+deepeel desync interp.dsy native.dsy
+```
+
+La comparaison nomme la première trame, le bloc et les octets qui diffèrent. La précision est la trame : une région
+recompilée garde ses registres en variables C, il n'y a pas d'état à comparer au milieu. `explore` (`md_pc --explore`) ne
+trace pas. `tests/drp_desync.py` enchaîne ces commandes pour les tests `ng_banks_chain`, `md_ssf2_chain` et
+`md_wram_chain`.
+
 ## Clignotements et variations d'écran (`desync blink`)
 
 `deepeel desync blink` (ou `desync blink`) remonte seul les clignotements et variations d'écran qu'on cherchait avec des scripts : alternance une image sur deux, disparition brève, fondu ou disparition lente périodique d'une zone.

@@ -468,3 +468,48 @@ def md_ssf2_program():
 
 def build_md_ssf2(out):
     save_md(out, "fix_md_ssf2", md_ssf2_program()[0])
+
+
+# ---- 68000 code copied to work RAM, patched and restored (68000 plan, step M2) ------------
+WRAM_SOURCE, WRAM_CODE = 0x400, 0xFF8000            # the routine in ROM, its copy
+WRAM_LOG = (0xC001, 0xC002, 0xC001)                 # original, extension word patched, restored
+WRAM_INSNS = 3                                      # instructions of the routine, run once per log word
+
+
+def md_wram_program():
+    """(ROM, address after the passing STOP)"""
+    r = md_rom()
+
+    def asm(at, *words):
+        for w in words:
+            r[at:at + 2] = (w & 0xFFFF).to_bytes(2, "big")
+            at += 2
+        return at
+
+    asm(WRAM_SOURCE, 0x303C, WRAM_LOG[0], 0x30C0, 0x4E75)    # MOVE.W #$C001,D0; MOVE.W D0,(A0)+; RTS
+    pc = asm(0x200, 0x46FC, 0x2700)                          # MOVE.W #$2700,SR
+    pc = asm(pc, 0x43F9, 0x0000, WRAM_SOURCE)                # LEA source,A1
+    pc = asm(pc, 0x45F9, 0x00FF, WRAM_CODE & 0xFFFF)         # LEA copy,A2
+    pc = asm(pc, 0x7203)                                     # MOVEQ #3,D1
+    pc = asm(pc, 0x34D9, 0x51C9, 0xFFFC)                     # MOVE.W (A1)+,(A2)+; DBF D1
+    pc = asm(pc, 0x41F9, 0x00FF, 0x0000)                     # LEA $FF0000,A0
+    run = lambda at: asm(at, 0x4EB9, 0x00FF, WRAM_CODE & 0xFFFF)                  # JSR copy
+    patch = lambda at, word: asm(at, 0x33FC, word, 0x00FF, (WRAM_CODE & 0xFFFF) + 2)  # MOVE.W #word,copy+2
+    pc = run(pc)
+    pc = run(patch(pc, WRAM_LOG[1]))
+    pc = run(patch(pc, WRAM_LOG[2]))
+    fails = []
+    for i, word in enumerate(WRAM_LOG):
+        pc = asm(pc, 0x0C79, word, 0x00FF, 2 * i)            # CMPI.W
+        fails.append(pc)
+        pc = asm(pc, 0x6600, 0)                              # BNE.W fail
+    pc = asm(pc, 0x4E72, 0x2700)                             # STOP: passed
+    passed = pc
+    for at in fails:
+        asm(at + 2, pc - (at + 2))
+    asm(pc, 0x4E72, 0x2700)                                  # STOP: failed
+    return r, passed
+
+
+def build_md_wram(out):
+    save_md(out, "fix_md_wram", md_wram_program()[0])

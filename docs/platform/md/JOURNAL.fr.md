@@ -1036,3 +1036,9 @@ Détail : [megadrive-conformite](../../audits/megadrive-conformite.fr.md).
 deepeel accepte les cartouches jusqu'à 32 Mio : les registres `$A130F3` à `$A130FF` changent la banque de 512 Kio d'une
 fenêtre, et la couverture est indexée par l'offset en ROM. Un `STOP` qui masque tous les niveaux termine le chemin au lieu
 de boucler sans fin. Témoin `md_ssf2_chain` ; limites dans le [plan 68000](../RECOMPILATION-M68K.fr.md).
+
+## 2026-12-28 — trace desync et code en WRAM (plan 68000, M2)
+
+`md_pc` et `md_host` écrivent leurs trames en DRP1 (`DEEPEEL_REF_PIPE`) : `deepeel desync` compare natif et `--interp`.
+Témoin `md_wram_chain` : routine copiée en WRAM, mot d'extension modifié puis rétabli ; la couverture garde la provenance
+ROM et le programme recompilé interprète ces passages. Détail : [plan 68000](../RECOMPILATION-M68K.fr.md).

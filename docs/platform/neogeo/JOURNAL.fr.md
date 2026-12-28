@@ -91,3 +91,9 @@ profils complet et aminci, trames 5 et 11), `cov_loop_neogeo`, `ng_port_end_to_e
 Témoin `ng_banks_chain` : couverture deepeel d'une cartouche à deux banques, puis m0recomp fidèle et portage. Le portage
 exécutait la banque A après sélection de B par un appel direct ; corrigé dans m0boy. Limites dans le
 [plan 68000](../RECOMPILATION-M68K.fr.md).
+
+## 2026-12-28 — banques natives et trace desync (plan 68000, M2)
+
+`neogeo_host` écrit ses trames en DRP1 (`DEEPEEL_REF_PIPE`) : `deepeel desync` compare natif et `--interp`. Le 68000 est
+traduit pour chaque banque de la fenêtre `$200000` que la couverture nomme, plus seulement la première ; la ligne de
+génération indique le nombre de banques. Détail et limites : [plan 68000](../RECOMPILATION-M68K.fr.md).
