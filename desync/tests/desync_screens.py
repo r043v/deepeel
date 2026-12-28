@@ -40,6 +40,9 @@ def main(exe):
         assert rc == 0 and "shift +2" in out and "2 segments" in out, out
         rc, out = run("screens", a, odd, "--picture", "screen:64x64", "--range", 6)
         assert rc != 0 and "diverged" in out, out
+        cap(odd, movie[2:])
+        rc, out = run("screens", a, odd, "--picture", "screen:64x64", "--range", 6, "--tol", 0, "--pct", 0)
+        assert rc == 0 and "A 1-2  no offset fits" in out and "A 3-240 = B 1-238" in out, out
         x, y = d / "x.ev", d / "y.ev"
         log(x, [(5, 0, 100), (6, 7, 70), (6, 9, 80)]); log(y, [(5, 0, 100), (6, 7, 75), (6, 9, 80)])
         rc, out = run("costs", x, x); print(out)

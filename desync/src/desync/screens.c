@@ -149,13 +149,17 @@ static double distance(const Strip *a, size_t i, const Strip *b, size_t j, const
     return 100.0 * off / cells;
 }
 
+static int within_threshold(double pct, const Opt *o) {
+    return o->pct == 0 ? pct == 0 : pct < o->pct;
+}
+
 // How many pictures of the window starting at `i` fit at this offset; 0 as soon as fewer than `least` can
 static int fits(const Strip *a, size_t i, const Strip *b, long shift, const Opt *o, int least) {
     int n = 0, seen = 0, solid = 0;
     const int len = (int)(a->n - i < (size_t)o->window ? a->n - i : (size_t)o->window);
     for (int k = 0; k < len; k++) {
         const long j = (long)i + k + shift;
-        if (j >= 0 && (size_t)j < b->n && distance(a, i + k, b, (size_t)j, o) < o->pct) { n++; solid += !a->flat[i + k]; }
+        if (j >= 0 && (size_t)j < b->n && within_threshold(distance(a, i + k, b, (size_t)j, o), o)) { n++; solid += !a->flat[i + k]; }
         if (++seen - n > len - least) return 0;
     }
     return solid * 4 >= len ? n : 0;
@@ -201,7 +205,7 @@ int dp_desync_screens(int argc, char **argv) {
             const Strip *s = stream ? &b : &a;
             for (size_t i = 1; i < s->n; i++) {
                 const double pct = distance(s, i - 1, s, i, &o);
-                if (pct >= o.pct) printf("change %c %u -> %u %.2f%%\n", 'A' + stream, s->frame[i - 1], s->frame[i], pct);
+                if (!within_threshold(pct, &o)) printf("change %c %u -> %u %.2f%%\n", 'A' + stream, s->frame[i - 1], s->frame[i], pct);
             }
         }
     }
@@ -216,10 +220,12 @@ int dp_desync_screens(int argc, char **argv) {
 #define GAP(end) do { if (gap != none) { printf("  A %u-%u  %s\n", a.frame[gap], a.frame[end], (end) + 1 == a.n ? "no offset fits to the end" : "no offset fits"); gap = none; } } while (0)
     for (size_t i = 0; i < a.n; i++) {
         const long j = (long)i + shift;
-        if (placed && gap == none && j >= 0 && (size_t)j < b.n && distance(&a, i, &b, (size_t)j, &o) < o.pct) { matched++; last = i; EXACT(j); continue; }
+        if (placed && gap == none && j >= 0 && (size_t)j < b.n && within_threshold(distance(&a, i, &b, (size_t)j, &o), &o)) { matched++; last = i; EXACT(j); continue; }
         const int len = (int)(a.n - i < (size_t)o.window ? a.n - i : (size_t)o.window); int best = 0; long at = 0;
         for (long k = 0; k <= 2L * o.range; k++) {   // nearest first: 0 -1 +1 -2 +2 ...
             const long s = shift + (k & 1 ? -(k + 1) / 2 : k / 2);
+            // A segment must start inside B even if the rest of the window fits.
+            if ((long)i + s < 0 || (size_t)((long)i + s) >= b.n) continue;
             const int n = fits(&a, i, &b, s, &o, best > len * 4 / 5 ? best + 1 : len * 4 / 5 + 1);
             if (n > best) { best = n; at = s; if (n == len) break; }
         }
@@ -231,7 +237,7 @@ int dp_desync_screens(int argc, char **argv) {
                 shift = at; start = i; off = inexact = 0; placed = 1; spansn = 0; spans[0] = 0;
             }
             const long q = (long)i + shift;
-            if (q >= 0 && (size_t)q < b.n && distance(&a, i, &b, (size_t)q, &o) < o.pct) { matched++; last = i; EXACT((size_t)q); } else off++;
+            if (q >= 0 && (size_t)q < b.n && within_threshold(distance(&a, i, &b, (size_t)q, &o), &o)) { matched++; last = i; EXACT((size_t)q); } else off++;
         } else {
             if (gap == none) { if (placed) SEGMENT(i - 1); gap = i; }
             lost++;
