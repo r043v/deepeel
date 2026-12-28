@@ -214,6 +214,12 @@ def pce_fixture(path):
     path.write_bytes(p)
 
 
+def pcecd_fixture(path):
+    sys.path.insert(0, str(M0BOY_TESTS))
+    from test_pce_cd_e2e import synthetic_disc
+    path.write_bytes(synthetic_disc())
+
+
 def snes_fixture(path):
     rom = bytearray([0xEA] * 0x8000)
     rom[0:9] = bytes([0xA9, 0x12, 0x85, 0x10, 0xE6, 0x10, 0x4C, 0x04, 0x80])
@@ -372,6 +378,7 @@ SPECS = {
     "md": dict(system="megadrive", target="pc", cli=["md", "explore"], fixture=md_fixture, ext=".md", frames=2),
     "ws": dict(system="ws", target="desktop", cli=["ws", "explore"], fixture=ws_fixture, ext=".ws", frames=2, played_init=True),
     "pce": dict(system="pce", target="desktop", cli=["pce", "explore"], fixture=pce_fixture, ext=".pce", frames=60, precise=True),
+    "pcecd": dict(tag="pce", system="pce", target="desktop", cli=["pce", "explore"], fixture=pcecd_fixture, ext=".pcecd", frames=4, precise=True, dumps=[".ppm", ".wav"]),
     "snes": dict(system="snes", target="desktop", cli=["snes", "explore"], fixture=snes_fixture, ext=".sfc", frames=1, precise=True),
 }
 
@@ -432,7 +439,7 @@ def loop(root, platform, spec=None):
 
 
 def main():
-    platforms = sys.argv[3:] or ["pce", "snes", "gb", "neogeo", "ngp", "sms", "gg", "sg1000", "msx", "nes", "md", "ws"]
+    platforms = sys.argv[3:] or ["pce", "pcecd", "snes", "gb", "neogeo", "ngp", "sms", "gg", "sg1000", "msx", "nes", "md", "ws"]
     with tempfile.TemporaryDirectory(prefix="cov_loop_") as tmp:
         root = pathlib.Path(tmp)
         for platform in platforms:

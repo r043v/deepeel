@@ -49,6 +49,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | SNES | `cov_loop_snes` | `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end` | idem | `bench_snes` : 80,52 |
 | Mega Drive | `cov_loop_md` | `megadrive_m68k_end_to_end`, `megadrive_z80_native`, `md_port_end_to_end`, `m68k_forms_md` | idem | `bench_md` : 30,21 |
 | PC Engine (HuCard) | `cov_loop_pce` | `pce_end_to_end`, `pce_port_end_to_end` | idem | `bench_pce` : 21,31 |
+| PC Engine CD | `cov_loop_pcecd` | `pce_cd_end_to_end` (disque synthétique, code chargé en RAM CD) | idem | sans objet (pas de fixture de coût) |
 | SG-1000 | `cov_loop_sg1000` | `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | idem | `bench_sg1000` : 13,45 |
 | Master System | `cov_loop_sms` | `sms_port_end_to_end`, `korean150_native_end_to_end` | idem | `bench_sms` : 16,24 |
 | Game Gear | `cov_loop_gg` | `gg_native_end_to_end`, `gg_port_end_to_end` | idem | `bench_gg` : 16,24 |
@@ -78,7 +79,7 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 - Vectrex : les empreintes ne couvrent ni l'image ni le son.
 - Neo Geo : l'hôte n'imprime aucune empreinte ; `cov_loop_neogeo` compare la ligne d'état, l'image et le son.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
-- PC Engine CD : la recompilation n'est vérifiée par aucun test.
+- PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
 
 ## État : la couverture deepeel
 
@@ -91,7 +92,7 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 | Cortex-M0+ (META, Pokitto) | format commun v1 écrit par `deepeel meta explore` et `deepeel pokitto explore`, relu directement par `m0recomp` ; têtes `kStart` seules, plus de balayage de vecteurs, de pointeurs ni de tables ; `test_m0plus_e2e.py` fournit les têtes | code en RAM non traduit ; exceptions de base (NVIC, SysTick, PendSV, WFI) et périphériques des cartes modélisés partiellement, pas exhaustivement ; boucle complète vérifiée par `cov_loop` (meta, pokitto) ; portage natif ; voir [couverture](platform/m0plus/COUVERTURE.fr.md) |
 | DOS | format commun v1 écrit par `deepeel dos explore-hle`, clôture statique comprise (drapeaux 4 et 20) ; relu directement par `m0recomp` ; têtes `kStart` seules, aucun repli statique borné | MZ/COM réels, x87 et ports complets ; `test_dos_e2e.py` régénère avec la couverture manquante et compare empreintes/RAM/image, mais ne relance pas le second hôte avec `M0_COVERAGE` pour exiger explicitement zéro manque |
 | NES | lue directement au format v1 seulement (l'en-tête v1 est exigé ; aucun profil propre ni profil sans `kStart` n'est accepté), têtes `kStart` seules ; manques en v1 ; boucle complète vérifiée par `cov_loop` (nes) | marques statiques ; retours de sous-programme, liens entre régions |
-| PC Engine | lue directement (jetons `@adresse` et `~MPR`, boucle complète sur fixture via `cov_loop` (pce)), têtes `kStart` seules ; traducteur 6502/HuC6280 commun | retours de sous-programme, liens entre régions |
+| PC Engine | lue directement (jetons `@adresse` et `~MPR`, boucle complète sur fixture via `cov_loop` (pce)), têtes `kStart` seules ; traducteur 6502/HuC6280 commun ; disque CD synthétique (`pce_cd_end_to_end`) : chargement IPL en RAM CD, couverture v1 sur offsets de piste, aucune analyse statique | retours de sous-programme, liens entre régions ; System Card HLE, SCSI, ADPCM et CDDA hors du runtime m0boy |
 | Mega Drive | lue directement, têtes `kStart` seules ; plus de vecteurs d'exception ni de marche 68000 dans m0recomp ; les instructions Z80 exécutées en RAM voyagent en v1 avec un jeton `~` (`ram_insn`) et le pilote transmet la v1 telle quelle ; boucle complète vérifiée par `cov_loop` (md) | portage ; retours de sous-programme, liens entre régions |
 | SNES | lue directement (jetons `@adresse` et `~contexte`, boucle complète sur fixture via `cov_loop` (snes)), têtes `kStart` seules ; 65C816 séparé du 6502 (justification ci-dessous) | retours de sous-programme, liens entre régions |
 | Saturn | couverture commune v1 des sessions (`coverage.sh2`) et de `deepeel saturn static` (`static.sh2` : code de chaque fichier du disque, pilotes son 68000, programmes du DSP d’effets), lues telles quelles | portage natif et validation sur profils |
@@ -288,7 +289,7 @@ couverture de ROM ni second interpréteur du même projet.
 | SG-1000, Master System, Game Gear | `tests/test_sg1000_e2e.py`, `test_gg_e2e.py`, `test_korean150_e2e.py` : `run_hash` et image/son = `--interp` |
 | MSX | `tests/test_msx_e2e.py` : `run_hash`, image et son = `--interp` |
 | NES | `tests/test_nes_e2e.py` : `run_hash` (NROM et UROM) = `--interp` ; `tests/6502_bench.py nes` : hash d'état |
-| PC Engine | `tests/test_pce_e2e.py` : `run_hash` = `--interp` ; `tests/6502_bench.py pce` : hash d'état |
+| PC Engine | `tests/test_pce_e2e.py` : `run_hash` = `--interp` ; `tests/6502_bench.py pce` : hash d'état ; `tests/test_pce_cd_e2e.py` : `run_hash`, image PPM et WAV du disque CD synthétique = `--interp` |
 | Vectrex | `tests/test_vectrex_e2e.py` : ligne d'état (`run_hash`, registres, hash RAM) = `--interp` ; ne compare ni image ni son/WAV et ne teste pas le retour des manques |
 | Mega Drive | `tests/test_megadrive_e2e.py` : `run_hash`, `image_hash`, `audio_hash` ; `tests/test_md_z80.py` : trois empreintes |
 | SNES | `tests/test_snes_e2e.py` : sorties stables (`run_hash` et `cycles` masqués) = `--interp`, capture PPM attendue (fond rouge) ; `tests/test_snes_recomp.py` : `snes_t` complet comparé pour 256 opcodes × 8 contextes (2 048 cas, 0 échec) |
@@ -302,8 +303,9 @@ couverture de ROM ni second interpréteur du même projet.
 | GBA | `tests/test_gba_native.py` : ligne d'état (`steps`, `state=`, hashes d'images et de son) native = interprété, y compris carte trouée et BIOS ; pas de capture PPM comparée |
 | GP32 | `tests/test_gp32_native.py` : `state=` natif = interpréteur ; l'image PPM embarquée est comparée à l'image externe, pas au rendu interpréteur ; `gp32_aot_exits.c` vérifie les sorties AOT |
 
-La boucle complète `cov_loop_<p>` vérifie en plus, pour les dix-sept plateformes hors Saturn, GBA et GP32, que la
-passe interprétée et la passe traduite gardent les mêmes empreintes.
+La boucle complète `cov_loop_<p>` vérifie en plus, pour les dix-huit suites hors Saturn, GBA et GP32 (la PC Engine
+HuCard et la PC Engine CD comptent deux fixtures), que la passe interprétée et la passe traduite gardent les mêmes
+empreintes.
 
 ## Ordre
 

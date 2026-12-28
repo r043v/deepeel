@@ -1139,7 +1139,7 @@ if(TARGET deepeel AND TARGET m0recomp)
     add_test(NAME saturn_static_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_static_disc.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
     # the platform conventions, one test per platform (docs/CONVENTIONS-PLATEFORMES.fr.md): coverage v1 read
     # directly, no translation beyond its heads, misses reported in v1, same fingerprints as the interpreter
-    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo ngp ws vectrex dos meta pokitto)
+    foreach(platform gb gbc nes snes md pce pcecd sg1000 sms gg msx neogeo ngp ws vectrex dos meta pokitto)
       add_test(NAME cov_loop_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cov_loop.py
         $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${platform})
       set_tests_properties(cov_loop_${platform} PROPERTIES TIMEOUT 600 LABELS conformance
