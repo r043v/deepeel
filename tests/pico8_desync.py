@@ -827,6 +827,21 @@ __gfx__
 """)
         env_cart = cart.read_text()
         env_trace = capture(reference, "env")
+        # stat: the figures that do not depend on the machine, against femto8.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ pset(stat(7),20,8)
+ pset(stat(8),21,9)
+ pset(stat(3),22,10)
+ pset(#stat(4)+#stat(6),23,11)
+ pset(stat(0)>0 and 1 or 2,24,12)
+ n+=1
+end
+__gfx__
+""")
+        stat_cart = cart.read_text()
+        stat_trace = capture(reference, "stat")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -939,6 +954,7 @@ __gfx__
             ("split", split_cart, split_trace),
             ("spans", spans_cart, spans),
             ("env", env_cart, env_trace),
+            ("stat", stat_cart, stat_trace),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),

@@ -777,3 +777,8 @@ p8c détecte une cartouche qui lit ou écrit `_ENV`, a une locale `_ENV` ou calc
 ## 2026-12-29 — P03o — run et reset
 
 `reset` remet l'état de dessin. `run` sort du code en cours par `longjmp` et redémarre la cartouche ; le compteur de trames de l'hôte continue, cartdata peut être rouvert, les données de cartouche modifiées reprennent leur valeur d'origine. Le redémarrage (menu compris) remet maintenant les globales à zéro : elles pointaient encore dans l'ancien tas, que le ramasse-miettes pouvait suivre. Vérifié sur hôte seulement : une cartouche qui se relance trois fois donne l'écran attendu ; scénarios femto8 et CTest verts. run n'est pas comparé à femto8 (son harnais ne pose pas le point de retour). Non vérifié : run depuis une coroutine, paramètre de run, console.
+
+<a id="p03v"></a>
+## 2026-12-29 — P03o — stat
+
+`stat` répond à la mémoire utilisée (0, chiffre propre à ce runtime), à l'usage processeur (1, 2 : 0, non mesuré), au presse-papiers et au paramètre (vides), à la cadence (7, 8), au nombre d'écrans (9) ; le reste vient de l'audio. Scénario stat identique à femto8 sur 600 trames pour les valeurs indépendantes de la machine. L'écart de stattest est donc attendu.
