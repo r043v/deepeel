@@ -31,14 +31,14 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (53,19 ; banc CGB `--cgb` dédié) | conforme — `cov_loop_gbc`, `gb_rtcode_heads` |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
-| Mega Drive | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` desktop contrôle les régions, `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` |
+| Mega Drive | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` desktop contrôle les régions, `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | conforme — `one_translator_per_processor` | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` |
 | PC Engine (HuCard) | conforme — `cov_loop_pce` | conforme — `cov_loop_pce` | conforme — `pce_end_to_end`, `pce_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pce` (21,31) | conforme — `cov_loop_pce` |
 | PC Engine CD | conforme — `cov_loop_pcecd` | conforme — `cov_loop_pcecd` | conforme — `pce_cd_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pcecd` (14,50) | conforme — `cov_loop_pcecd` |
 | SG-1000 | conforme — `cov_loop_sg1000` | conforme — `cov_loop_sg1000` | conforme — `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sg1000` (13,45) | conforme — `cov_loop_sg1000` |
 | Master System | conforme — `cov_loop_sms`, `cov_loop_sms_bank` | conforme — `cov_loop_sms` | conforme — `gg_native_end_to_end` (boucle SMS), `sms_port_end_to_end`, `korean150_native_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sms` (16,24) | conforme — `cov_loop_sms` |
 | Game Gear | conforme — `cov_loop_gg` | conforme — `cov_loop_gg` | conforme — `gg_native_end_to_end`, `gg_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gg` (16,24) | conforme — `cov_loop_gg` |
 | MSX | conforme — `cov_loop_msx` | conforme — `cov_loop_msx` | conforme — `msx_native_end_to_end`, `msx_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_msx` (17,25) | conforme — `cov_loop_msx` |
-| Neo Geo | conforme — `cov_loop_neogeo` | conforme — `cov_loop_neogeo` | conforme — `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | conforme — `one_translator_per_processor` (réserve : doublon 68000 côté Mega Drive) | conforme — `bench_neogeo` (21,19), `bench_neogeo68k` (21,61) | conforme — `cov_loop_neogeo` |
+| Neo Geo | conforme — `cov_loop_neogeo` | conforme — `cov_loop_neogeo` | conforme — `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | conforme — `one_translator_per_processor` | conforme — `bench_neogeo` (21,19), `bench_neogeo68k` (21,61) | conforme — `cov_loop_neogeo` |
 | Neo Geo Pocket | conforme — `cov_loop_ngp` | conforme — `cov_loop_ngp` | conforme — `ngp_end_to_end`, `ngp_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_ngp` (26,35) | conforme — `cov_loop_ngp` |
 | WonderSwan | conforme — `cov_loop_ws` | conforme — `cov_loop_ws` | conforme — `wonderswan_end_to_end`, `wonderswan_random` | conforme — `one_translator_per_processor` | conforme — `bench_ws` (47,32), `bench_ws_port` (26,44) | conforme — `cov_loop_ws` |
 | Vectrex | conforme — `cov_loop_vectrex` | conforme — `cov_loop_vectrex` | conforme — `vectrex_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_vectrex` (18,0) | conforme — `cov_loop_vectrex` |
@@ -77,9 +77,9 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `bench_reference.json` (`:1758-1798`) ; sauté si `perf` échoue (`:1759-1762`).
 - `one_translator_per_processor` : déclaré dans `m0boy/CMakeLists.txt:936-937` ; liste des
   11 processeurs dans `m0boy/tests/test_one_translator.py:15-38` (dont `pico8` → `p8c.c`, appelé
-  par `system/pico8/generator.cpp`) ; contrôle des appels aux traducteurs `:45-61` ; recherche des
-  décodeurs locaux d'opcodes 68000 hors `cpu/m68k/emitter.cpp` (`:63-85`) avec l'exception datée
-  explicite `system/megadrive/generator.cpp` (2026-12-28, manque 12).
+  par `system/pico8/generator.cpp`) ; contrôle des appels aux traducteurs et recherche des
+  décodeurs locaux d'opcodes 68000 hors `cpu/m68k/emitter.cpp`, sans exception depuis le
+  manque 12.
 
 ### Game Boy
 
@@ -174,17 +174,17 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 ### Mega Drive
 
-- (a) Chemin complet : `m0boy/recompiler/src/system/megadrive/generator.cpp:100-131` (en-tête v1,
-  `each_cov_line`, filtre `kStart` `:127-130`) ; profil compact : `:377-388` (en-tête v1,
-  `each_cov_head`). Test : `cov_loop_md`, qui couvre maintenant la cible `pc` et la cible `desktop`
-  (`md_desktop`, fixture à opcodes du profil compact). `--meta` est refusé par la matrice de
-  capacités.
-- (b) **Conforme** : le 68000 complet écrit ses manques v1 (`md_full_cpu.c:30-40`) et le Z80 son
-  aussi (`md_full_audio.c:284-290`), vérifiés par `cov_loop_md` cible `pc` ; le profil compact
-  copie `m0_partial_cov.h` et son interpréteur `md.c` (`md_seen`, appelé dans `md_run_interp`)
-  écrit chaque instruction exécutée en v1, vérifié par `cov_loop_md` cible `desktop` (18 lignes
-  initiales, 13 manques compilés, aucun manque restant, `--interp` identique). `main.cpp` accepte
-  désormais `--coverage` avec `--target desktop`.
+- (a) `m0boy/recompiler/src/system/megadrive/generator.cpp` (`generate_full_native`) exige
+  l'en-tête v1 (`is_cov_header`), lit les lignes (`each_cov_line`) et ne retient que les têtes
+  `kStart` ; il n'y a plus de second chemin compact. Test : `cov_loop_md`, qui couvre les cibles
+  `pc` et `desktop` (`md_desktop`, fixture à deux régions). `--target meta` est refusé par la
+  matrice de capacités.
+- (b) **Conforme** : le runtime complet écrit ses manques v1 pour le 68000 (`md_full_cpu.c:30-40`)
+  et le Z80 son (`md_full_audio.c:284-290`), désormais commun aux cibles `pc` et `desktop`.
+  `cov_loop_md` vérifie `pc` (8 lignes initiales, 16 manques compilés) et `desktop` (18 lignes
+  initiales, 13 manques compilés), aucun manque restant et empreintes égales au passage `--interp`.
+  L'ancien runtime compact `targets/megadrive/runtime/md.c` garde son signalement `md_seen` pour ses
+  tests unitaires mais n'est plus généré.
 - (c) **Conforme** : `--target desktop` passe par le même runtime complet et le même émetteur 68000
   par régions que `pc`/`aka` (`generate_full_native`, `cpu/m68k/emitter.cpp:108,670-685,984-989`) ;
   son hôte sans SDL `md_host` utilise `md_full_code.c`. `cov_loop_md` cible `desktop` contrôle sur la
@@ -192,17 +192,17 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `switch (m->pc)` n'est produit ; `test_megadrive_e2e.py` et les tests `md_port_end_to_end`,
   `m68k_forms_md` et `megadrive_m68k_end_to_end` comparent au `--interp`. `--target meta` reste
   refusé par la matrice de capacités.
-- (d) **Non conforme** : deuxième traducteur 68000 dans `megadrive/generator.cpp:302-351` (`decode`
-  local, sous-ensemble), en plus du traducteur commun `recompiler/src/cpu/m68k/emitter.cpp:1-15`
-  appelé par le chemin complet (`megadrive/generator.cpp:134`). `one_translator_per_processor`
-  détecte désormais ce doublon (recherche d'un `decode` local 68000 hors traducteur commun) et
-  porte une exception explicite et datée du 28 décembre 2026 (`tests/test_one_translator.py`,
-  manque 12) pour laisser la suite verte ; l'exception devient une erreur si le doublon disparaît.
+- (d) **Conforme** : le `decode()` local du profil compact est supprimé ; `megadrive/generator.cpp`
+  passe tous ses modes (desktop, pc, aka) par le traducteur commun `recompiler/src/cpu/m68k/emitter.cpp`
+  (`m68k::emit_m68k`) et le traducteur Z80 commun (`z80tr::emit_ram_code`). L'exception datée du
+  test est retirée : `one_translator_per_processor` vérifie l'absence de tout décodeur local
+  68000 hors `cpu/m68k/emitter.cpp` ; le contrôle échouait avant retrait de l'exception
+  (« stale dated exception »), puis passe avec 11 processeurs vérifiés.
 - (e) `bench_platforms.py:1071-1097` construit le banc via `--target pc` et la couverture ; référence
   `bench_reference.json:29-31` (30,21). Test : `bench_md`.
-- (f) Les deux chemins ne prennent que des têtes de couverture : complet `generator.cpp:109-131`,
-  compact `:384-387` ; aucune marche de branches. Test : `cov_loop_md` pour le chemin `pc` ; le profil
-  compact n'est pas couvert par ce test (lecture seule du code).
+- (f) Le générateur ne prend que des têtes de couverture (`each_cov_head`/`kStart`) ; le traducteur
+  commun `cpu/m68k/emitter.cpp` ne décode que les graines (`select`) ; aucune marche de branches ni
+  de vecteurs. Test : `cov_loop_md` (cibles `pc` et `desktop`).
 
 ### PC Engine (HuCard)
 
@@ -290,8 +290,8 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `m68k_forms_ng` (`neogeo_native_parity`), `cov_loop_neogeo`.
 - (d) `generator.cpp:146` appelle `m68k::emit_m68k_banked` (traducteur commun
   `cpu/m68k/emitter.cpp`), `z80_emitter.cpp:265` appelle `z80tr::translate` ;
-  `test_one_translator.py:27-30` et `:18-22`. Test : `one_translator_per_processor`. Réserve :
-  l'unicité globale du traducteur 68000 est fausse à cause du profil compact Mega Drive.
+  `test_one_translator.py:27-30` et `:18-22`. Test : `one_translator_per_processor` ; l'unicité
+  globale du traducteur 68000 est désormais vérifiée sans réserve.
 - (e) `bench_platforms.py:1187-1275` ; références `bench_reference.json:35-40` : Z80 son 21,19
   (`bench_neogeo`), 68000 21,61 (`bench_neogeo68k`). Tests : `bench_neogeo`, `bench_neogeo68k`.
 - (f) `read_starts` ne fait aucune marche : seulement les lignes `kStart` (`generator.cpp:80-97`) ;
@@ -455,10 +455,9 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    Le script inclut les sources `.c`, ajoute `pico8` (`system/pico8/p8c.c`, entrée `int p8c_main(`,
    appel `system/pico8/generator.cpp`) à la table (11 processeurs vérifiés) et cherche toute fonction
    locale de décodage d'opcodes 68000 hors du traducteur commun. Sur l'état du dépôt il échouait
-   avec `68000: local opcode decoder in system/megadrive/generator.cpp` (manque 12) ; ce doublon est
-   déclaré par une exception explicite et datée `2026-12-28 (manque 12)` dans le test, qui échoue
-   aussi si l'exception devient périmée. Sortie : `known second 68000 decoder ... / one translator
-   per processor: 11 processors checked`, code 0.
+   avec `68000: local opcode decoder in system/megadrive/generator.cpp` (manque 12) ; ce doublon
+   avait alors été déclaré par une exception datée, retirée au manque 12 une fois le décodeur local
+   supprimé. Sortie actuelle : `one translator per processor: 11 processors checked`, code 0.
 
 7. **Game Boy/GBC : `state_hash` non comparé à l'interpréteur** — comblé le 28 décembre 2026.
    Comparaison ajoutée : `meta_target_e2e` compare `state_hash` des builds précis et Thumb précis au
@@ -487,8 +486,8 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    `bench_reference.json`, CTest `bench_pcecd` déclaré dans memscan/tests/CMakeLists.txt. Contrôle :
    `bench_platforms.py ... pcecd` donne 14,50 et compare l'état natif/interpréteur.
 
-10. **Mega Drive compact : pas de restitution v1 des manques** — comblé le 28 décembre 2026.
-    Le profil compact copie `m0_partial_cov.h` dans son projet ; `md_run_interp` appelle `md_seen`
+10. **Mega Drive compact : pas de restitution v1 des manques** — comblé le 28 décembre 2026
+    (le profil compact a ensuite été retiré de la génération au manque 11). Le profil compact copie `m0_partial_cov.h` dans son projet ; `md_run_interp` appelle `md_seen`
     et écrit l'en-tête `# deepeel md coverage v1` puis chaque instruction interprétée via
     `m0_cov_add_v1`. `m0recomp` accepte `--coverage` sur `--target desktop`, et `cov_loop_md` fait
     désormais tourner aussi une fixture compacte `md_desktop` (profil sans liste blanche). Contrôle :
@@ -504,13 +503,16 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
     aucun `switch (m->pc)` ; `cov_loop_md` et `test_megadrive_e2e.py` passent. `md_ssf2_chain.py`
     attend désormais que `desktop` accepte la cartouche bancée au lieu de la refuser.
 
+12. **Mega Drive : second traducteur 68000** — comblé le 28 décembre 2026. Le `decode()` local et
+    toute la branche compacte du générateur sont supprimés ; tous les modes Mega Drive passent par
+    `cpu/m68k/emitter.cpp` (`m68k::emit_m68k`). L'exception datée de `test_one_translator.py` est
+    retirée ; avec le décodeur supprimé mais l'exception encore là, le test échouait sur
+    « stale dated exception for system/megadrive/generator.cpp », puis passe après :
+    `one translator per processor: 11 processors checked`. Contrôles rejoués :
+    `cov_loop_md` (pc + desktop) et `test_megadrive_e2e.py` verts.
+
 ## Manques classés du plus petit au plus gros
 
-12. **Mega Drive : second traducteur 68000** (coût : gros). `decode()` local
-    (`megadrive/generator.cpp:302-351`) viole « un traducteur par processeur » ; il est désormais
-    détecté par `one_translator_per_processor` via une exception datée explicite, et son maintien
-    reste à corriger. Action : supprimer ce traducteur local, passer par `cpu/m68k/emitter.cpp` pour
-    tous les modes, puis retirer l'exception datée du test (elle échoue si elle devient périmée).
 13. **PICO-8 : oracle hors du programme généré, coût non mesuré** (coût : moyen à gros). Action :
     enregistrer `tests/pico8_desync.py` dans CTest quand femto8 est présent, mesurer le coût par
     opcode Lua, puis décider de l'option `--interp`.

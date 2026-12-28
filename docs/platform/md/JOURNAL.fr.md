@@ -1061,3 +1061,12 @@ ROM et le programme recompilé interprète ces passages. Détail : [plan 68000](
   sont émises et qu'aucun `switch (m->pc)` n'est produit ; `cov_loop_md` et
   `test_megadrive_e2e.py` passent. Le profil compact n'est plus généré ; `md_ssf2_chain.py` attend
   l'acceptation de la cartouche bancée par desktop.
+
+## Mega Drive : suppression du décodeur 68000 local (28/12)
+
+- `system/megadrive/generator.cpp` ne porte plus `Instruction decode()` ni la branche du profil
+  compact : desktop, pc et aka passent tous par `m68k::emit_m68k` (traducteur commun).
+- `test_one_translator.py` retire l'exception datée du manque 12 ; avec le décodeur supprimé et
+  l'exception encore présente le test échouait (« stale dated exception »), puis passe :
+  `one translator per processor: 11 processors checked`. `cov_loop_md` et
+  `test_megadrive_e2e.py` restent verts.

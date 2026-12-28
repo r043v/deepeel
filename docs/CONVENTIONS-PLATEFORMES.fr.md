@@ -236,8 +236,8 @@ que ces têtes :
   non-têtes ;
 - Cortex-M0+ : suppression du balayage des vecteurs, des mots impairs pointant vers un
   prologue, des tables de saut et de la marche récursive ;
-- Mega Drive hors PC : suppression de la marche depuis le vecteur reset et des vecteurs
-  d'exception ; le profil compact interprète les têtes non prises en charge ;
+- Mega Drive : le profil compact est retiré de la génération ; tous les modes passent par
+  l'émetteur 68000 commun par régions, seules les têtes `kStart` sont traduites.
 - SNES : le runtime ne signale plus comme manques les instructions déjà couvertes qu'il
   interprète aux frontières d'évènements (`snes_cpu.c`) ;
 - Neo Geo : `read_starts` exige `kStart` sur les profils modernes ;
