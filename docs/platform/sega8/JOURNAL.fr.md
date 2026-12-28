@@ -1661,3 +1661,13 @@ Limite connue : une routine jamais référencée de moins de trois instructions 
 Compteur H latché par TH (Master System), stéréo Game Gear dans le mélange mono, coïncidences des sprites TMS9918
 transparents ou hors écran ([sms-msx-conformite](../../audits/sms-msx-conformite.fr.md)). Les nombres obtenus avec
 ces registres peuvent différer d'une version précédente.
+
+## Z1 — couverture SMS de deux banques au même PC (28 décembre 2026)
+
+Fixture synthétique de 48 Kio à trois banques (`tests/cov_loop.py::sms_bank_fixture`) : la banque 0 appelle
+`$4000` huit fois avec la banque 1 puis huit fois avec la banque 2. `deepeel z80 explore sms` écrit deux lignes
+`01 4000 … @4000` et `02 4000 … @4000` : la machine Sega n’a pas de `cov_context`, donc pas de jeton `~`, la
+banque vient du champ `bank` et le PC de `@`. `m0recomp` produit deux destinations `0x014000` et `0x024000`
+(régions `r_1`/`r_2`) ; les exécutions interprétée, précise et rapide donnent `C000..C002 = 23 11 23` et
+`run_hash=74dcb885`. Détails, commandes et observation du repli d’un `CALL` non marqué entrée dans le journal du
+plan [RECOMPILATION-Z80.fr.md](../RECOMPILATION-Z80.fr.md).

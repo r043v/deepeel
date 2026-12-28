@@ -438,12 +438,96 @@ def loop(root, platform, spec=None):
     print(f"{platform}: {len(cov_rows(init))} initial lines, {len(rows1)} misses compiled, none left")
 
 
+def sms_bank_fixture(path):
+    """A 48 KiB Master System cartridge (three 16 KiB banks) whose bank 0
+    calls $4000 eight times in bank 1 and eight times in bank 2: the same
+    CPU address returns $11 from bank 1 and $23 from bank 2."""
+    rom = bytearray([0xFF]) * 0xC000
+    main = bytes.fromhex(
+        "f3"              # 0: di
+        "31f0df"          # 1: ld sp,$dff0
+        "0608"            # 4: ld b,8
+        "3e01" "32feff"   # 6,8: ld a,1 ; ld ($fffe),a
+        "cd0040"          # 11: call $4000
+        "3201c0"          # 14: ld ($c001),a
+        "3e02" "32feff"   # 17,19: ld a,2 ; ld ($fffe),a
+        "cd0040"          # 22: call $4000
+        "3202c0"          # 25: ld ($c002),a
+        "10e8"            # 28: djnz $0006
+        "18fe"            # 30: jr $
+    )
+    bank1 = bytes.fromhex("3e11" "3200c0" "c9")            # ld a,$11 ; ld ($c000),a ; ret
+    bank2 = bytes.fromhex("3e22" "3c" "3200c0" "c9")        # ld a,$22 ; inc a ; ld ($c000),a ; ret
+    rom[:len(main)] = main
+    rom[0x4000:0x4000 + len(bank1)] = bank1
+    rom[0x8000:0x8000 + len(bank2)] = bank2
+    path.write_bytes(rom)
+
+
+def sms_bank_case(root):
+    """Z1: the real deepeel export carries both banks at the same PC, the
+    generated C has both destinations, and interpreter, precise and fast
+    executions switch to the right one (same RAM, run_hash and counters)."""
+    work = root / "sms_bank"
+    work.mkdir(parents=True, exist_ok=True)
+    rom = work / "sms_bank.sms"
+    sms_bank_fixture(rom)
+    cov = work / "sms_bank.cov"
+    out = run([DEEPEEL, "z80", "explore", "sms", rom, "--attract-frames", "0",
+               "--max-total", "200000", "--max-steps", "200",
+               "--no-vector-seeds", "--no-closure", "--no-sessions",
+               "--no-solve", "--no-infer", "--entry", "0:0", "--cov", cov])
+    lines = cov.read_text().splitlines()
+    assert lines[0].startswith("# deepeel sms coverage v1"), lines[0]
+    banks = set()
+    for line in lines[1:]:
+        fields = line.split()
+        if len(fields) < 5 or line.startswith("#"):
+            continue
+        bank, offset, flags = (int(fields[0], 16), int(fields[1], 16), int(fields[2], 16))
+        if "@4000" in fields and flags & 0x21 == 0x21:
+            banks.add((bank, offset))
+    assert banks == {(1, 0x4000), (2, 0x4000)}, (
+        f"sms_bank: both bank contexts at $4000 missing from deepeel export: {banks}\n{out}")
+
+    runs = {}
+    for mode, extra, spec in (
+            ("precise", ["--meta-precise"], {"system": "sms", "target": "desktop", "precise": True}),
+            ("fast", [], {"system": "sms", "target": "desktop"})):
+        proj = work / mode
+        host = build_project(spec, rom, proj, [cov])
+        source = (proj / "src" / "sg_gen.c").read_text()
+        assert "0x014000" in source and "0x024000" in source, (
+            f"sms_bank: generated C lacks the two destinations for $4000 ({mode})")
+        for variant, flags in (("native", []), ("interp", ["--interp"])):
+            ram_path = work / f"{mode}_{variant}.ram"
+            text = run([host, "--frames", "2", "--no-render",
+                        "--ram-rom-out", ram_path, *flags])
+            ram = ram_path.read_bytes()[:4]
+            assert ram == bytes([0x23, 0x11, 0x23, 0x00]), (
+                f"sms_bank: {mode}/{variant} RAM {list(ram)}\n{text}")
+            fields = re.search(r"compiled=(\d+) interpreted=(\d+) run_hash=([0-9a-f]+)", text)
+            assert fields, text
+            compiled, interpreted, run_hash = (int(fields[1]), int(fields[2]), fields[3])
+            if variant == "native":
+                assert compiled > 0 and interpreted == 0, (mode, text)
+            else:
+                assert compiled == 0 and interpreted > 0, (mode, text)
+            runs[(mode, variant)] = (ram, run_hash)
+    assert len({value[1] for value in runs.values()}) == 1, runs
+    print(f"sms_bank: banks {sorted(banks)} at @4000; interpreter, precise and fast "
+          f"RAM={list(runs[('fast', 'native')][0])} run_hash={runs[('fast', 'native')][1]}")
+
+
 def main():
-    platforms = sys.argv[3:] or ["pce", "pcecd", "snes", "gb", "neogeo", "ngp", "sms", "gg", "sg1000", "msx", "nes", "md", "ws"]
+    platforms = sys.argv[3:] or ["pce", "pcecd", "snes", "gb", "neogeo", "ngp", "sms", "sms_bank", "gg", "sg1000", "msx", "nes", "md", "ws"]
     with tempfile.TemporaryDirectory(prefix="cov_loop_") as tmp:
         root = pathlib.Path(tmp)
         for platform in platforms:
-            loop(root, platform)
+            if platform == "sms_bank":
+                sms_bank_case(root)
+            else:
+                loop(root, platform)
     print("cov loop: ok")
 
 

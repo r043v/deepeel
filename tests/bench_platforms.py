@@ -58,6 +58,9 @@ def host_name(cmake_file):
     return re.search(r"add_executable\((\S+)", cmake_file.read_text()).group(1)
 
 
+NO_LTO = False
+
+
 def build_project(m0recomp, system, target, rom, out, coverage=None, extra=(), exe_name=None,
                   cflags=None):
     out = pathlib.Path(out)
@@ -79,6 +82,8 @@ def build_project(m0recomp, system, target, rom, out, coverage=None, extra=(), e
     build = out / "build"
     cmake_args = ["cmake", "-G", "Ninja", "-S", source, "-B", build,
                   "-DCMAKE_BUILD_TYPE=Release"]
+    if NO_LTO:
+        cmake_args.append("-DM0BOY_LTO=OFF")
     if cflags:
         cmake_args.append("-DCMAKE_C_FLAGS_RELEASE=" + cflags)
         cmake_args.append("-DCMAKE_EXE_LINKER_FLAGS=-flto=auto")
@@ -1709,8 +1714,12 @@ def main():
     ap.add_argument("--tolerance", type=float, default=0.25)
     ap.add_argument("--n2n4n", action="store_true",
                     help="also run the N/2N/4N full-frame scenarios (three workloads)")
+    ap.add_argument("--no-lto", action="store_true",
+                    help="build the generated projects with M0BOY_LTO=OFF")
     ap.add_argument("platforms", nargs="*")
     args = ap.parse_args()
+    global NO_LTO
+    NO_LTO = args.no_lto
     reference = json.loads(pathlib.Path(args.check).read_text()) if args.check else {}
     if args.check and subprocess.run(["perf", "stat", "-e", "instructions:u", "true"],
                                      capture_output=True).returncode:
