@@ -3233,3 +3233,11 @@ La fenêtre borne les légendes à la largeur des tuiles et regroupe trois parco
 Play remplace temporairement la grille dans la même fenêtre. Un clic sur une tuile active de la même ROM ouvre une session depuis le dernier instantané disponible du worker ou son état de départ. Le bouton triangulaire démarre la machine. Échap revient à la grille, F5 demande une sauvegarde, F9 son chargement, M coupe ou rétablit le son et Page précédente/suivante parcourt les états. La grille affiche l’activité du compilateur natif temporaire et de l’inférence. Le titre de Play reprend cette information.
 
 Le module commun de création de fenêtre préfère le pilote Vulkan quand SDL le propose. La grille et Play soumettent les images et le texte au moteur de rendu. Le calcul de la carte reste sur CPU. Les détails et les étapes restantes figurent dans le [plan permanent](plans/DEEPEEL.fr.md).
+
+## 2026-12-28 — Campagne : trace, comptes des tâches et de la couverture (P0)
+
+La campagne écrit à la fin le compte de ses tâches et l’origine des octets observés ; `<nom>.state` porte `refused` et
+`on_disk`. Avec `--unbounded`, une pile pleine déborde dans `stack.tsv.overflow`. Une sauvegarde de couverture qui échoue
+conserve les fichiers des workers, ne sauvegarde pas la pile et fait sortir avec le code 1. `DEEPEEL_CAMPAIGN_TRACE` trace
+la boucle en JSONL, `DEEPEEL_CAMPAIGN_SCRIPT` rejoue des commandes de fenêtre, `tools/campaign_bench.py` mesure. Relevés et
+limites dans le [plan permanent](plans/DEEPEEL.fr.md).

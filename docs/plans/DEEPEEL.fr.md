@@ -2,7 +2,7 @@
 
 **Reprise du 28 décembre 2026** · Base de lecture `514f5c3c` et arbre de travail en cours. Audit du code et tests ciblés. Les coûts ci-dessous sont des hypothèses à mesurer. Aucun gain de débit ni résultat sur matériel n’est revendiqué.
 
-**Prochaine action** — Session 01, P0a. Reproduire une campagne synthétique à deux workers avec changement de tâche, redimensionnement et fusion simultanés. Enregistrer la chronologie et les compteurs avant de modifier le transport. La cible complète est Vulkan, écrans des workers compris.
+**Prochaine action** — Sessions 01 (P0a) et 02 (P0b) livrées, relevés en fin de fichier. **S’arrêter pour relecture.** La session suivante proposée est P6bis (natif temporaire sur les profils qui n’en ont pas, avec la justesse du natif), selon l’ordre conseillé ; la première expérience est décrite à la fin du relevé. La cible complète est Vulkan, écrans des workers compris.
 
 À chaque reprise, lire [la norme de couverture](../COUVERTURE.fr.md), ce fichier et le dernier relevé. Ajouter en fin de fichier la révision, la commande, le contexte machine, les résultats, les écarts et la prochaine expérience. Ne cocher une étape qu’après son test de sortie. Garder les paramètres de référence sélectionnables pendant les comparaisons.
 
@@ -114,9 +114,7 @@ Vérifier l’activation CLI, le profil et l’exclusion du mode films seuls. Su
 
 Il n’existe donc pas un tube unique à accélérer. Mesurer séparément pixels, progression, couverture durable et commandes. Auditer les descripteurs memfd hérités au lancement des enfants suivants. Contrôler aussi les lectures de progress hors de live_claim, les arrêts par drapeaux volatile et la durée de vie des pointeurs de films après stack_compact. Ce sont des risques identifiés par lecture, à reproduire sous charge.
 
-### Disposition constatée avant les premiers correctifs et maquette cible
-
-`src/gui/livewin.c` adapte la taille au bureau puis au redimensionnement stabilisé. `draw_live` vise 33 ms, crée un canevas CPU et SDL transfère la texture entière. La carte à gauche réserve au moins 400 px en largeur et 220 px de texte, dont dix lignes de journal. À droite, remplissage vertical, 64 tuiles maximum, ratio de la première image ou 160 × 144, 32 px de légende si un film est présent, sinon 13. Le rendu préserve le ratio propre à chaque image. La recherche de taille peut s’arrêter à 48 px sans que tout tienne. Le maximum historique des emplacements ne redescend pas malgré la temporisation de 30 s. Un ancien écran peut rester visible avec un nouveau titre. Le lecteur interactif possédait sa propre fenêtre pwin. Les changements apportés depuis ce relevé figurent dans l’historique.
+### Maquette cible
 
 ```text
 ROM · durée · observé · connu · reste · gain/min      CPU · RAM · disque · pause
@@ -140,9 +138,9 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 
 ### P0 — Mesures et intégrité
 
-- [ ] Ajouter une trace JSONL optionnelle horodatée en temps monotone. Pour chaque lancement, noter identifiant persistant, parent, technique et variante, graine, état, région, score, motif du choix, coûts de démarrage, CPU, RSS, E/S, gain par classe, motif de fin et éventuelle remise en file. Enregistrer aussi les refus de lancement et les seuils.
+- [x] Ajouter une trace JSONL optionnelle horodatée en temps monotone. Pour chaque lancement, noter identifiant persistant, parent, technique et variante, graine, état, région, score, motif du choix, coûts de démarrage, CPU, RSS, E/S, gain par classe, motif de fin et éventuelle remise en file. Enregistrer aussi les refus de lancement et les seuils.
 - [ ] Distinguer gain brut local, gain unique de l’union et doublons. Contrôler le dernier delta avant libération, SIGINT, arrêt forcé, file pleine, disque plein, reprise après écriture incomplète. Faire remonter tout échec d’ajout et différer sur disque si nécessaire.
-- [ ] Sortie attendue sur fixture déterministe avec événements imposés — bilan des tâches réconcilié, union identique après reprise, aucune disparition silencieuse. Tester avec et sans fenêtre. Conserver les contrats de bornage et de spool de la norme, y compris --unbounded.
+- [x] Sortie attendue sur fixture déterministe avec événements imposés — bilan des tâches réconcilié, union identique après reprise, aucune disparition silencieuse. Tester avec et sans fenêtre. Conserver les contrats de bornage et de spool de la norme, y compris --unbounded.
 
 ### P1 — Publication et concurrence
 
@@ -220,6 +218,8 @@ Relecture du code, sans essai de campagne. Ces points complètent les lots ; ils
 | Autres systèmes | `live_buffer.h` a une branche Windows ; aucune étape ne la construit ni ne la teste. | Préciser en P1 : testé, ou déclaré non vérifié. |
 | Texte périmé | « Disposition constatée avant les premiers correctifs » décrit l'ancien état dans le corps du plan. | La déplacer dans l'historique à la prochaine session. |
 
+**Suivi (sessions 01 et 02).** Report sur disque et total des refus : faits. Témoin de couverture : relevé. Plafond mémoire des essais : fait dans le banc. Texte périmé : déplacé dans l’historique. Le code décrit ci-dessous est désormais commité.
+
 **État du code au moment de la relecture.** Les changements décrits dans « Point d'arrêt avant les sessions
 numérotées » (`sdl_window.h`, `test_play_view.c`, `livewin.c`, `auto.c`…) ne sont pas commités : ils n'existent que
 dans le dépôt de travail local, pas sur `master`. Les cases cochées de P2 et P3 ne valent donc que pour cet arbre.
@@ -234,10 +234,14 @@ couverture, qui est le but de la campagne.
 Sur fixtures générées, comparer petite ROM, banques multiples, états volumineux, avec et sans film, avec et sans reprise. Pour les essais réels autorisés, garder ROM hors dépôt et captures dans output/. Fixer versions, graines et budgets, répéter au moins cinq fois, rapporter médiane et dispersion. Mesurer octets naturels et données uniques à temps égal, forcé séparé, temps au premier gain, délai de publication p50/p95, temps CPU du superviseur, pics RSS, E/S et octets transférés au GPU. Comparer sans interface, logiciel et Vulkan. Refuser toute promotion qui masque une perte de couverture ou une régression de fidélité.
 
 ```sh
-cmake --build build --target deepeel test_stack_targets test_live_buffer test_play_view test_map_png -j4
-ctest --test-dir build -R '^(stack_targets|campaign_fixtures|live_buffer|map_png|maprender_cv|mapwin_cli|mapwin_kernel|watch_kernel|watch_kernel_gb|play_view)$' --output-on-failure
+cmake --build build --target deepeel fixtures test_stack_targets test_live_buffer test_play_view test_map_png -j1
+ctest --test-dir build -j1 -R '^(stack_targets|campaign_accounting|campaign_fixtures|live_buffer|map_png|maprender_cv|mapwin_cli|mapwin_kernel|watch_kernel|watch_kernel_gb|play_view)$' --output-on-failure
 ctest --test-dir build --output-on-failure
 ```
+
+### Avant les premiers correctifs (texte déplacé du corps du plan)
+
+`src/gui/livewin.c` adapte la taille au bureau puis au redimensionnement stabilisé. `draw_live` vise 33 ms, crée un canevas CPU et SDL transfère la texture entière. La carte à gauche réserve au moins 400 px en largeur et 220 px de texte, dont dix lignes de journal. À droite, remplissage vertical, 64 tuiles maximum, ratio de la première image ou 160 × 144, 32 px de légende si un film est présent, sinon 13. Le rendu préserve le ratio propre à chaque image. La recherche de taille peut s’arrêter à 48 px sans que tout tienne. Le maximum historique des emplacements ne redescend pas malgré la temporisation de 30 s. Un ancien écran peut rester visible avec un nouveau titre. Le lecteur interactif possédait sa propre fenêtre pwin. Les changements apportés depuis ce relevé figurent dans l’historique.
 
 ### 2026-12-28 — Premier passage
 
@@ -267,3 +271,95 @@ Le test couvre la conservation de la fenêtre, une texture, le dessin du texte, 
 **Résultats** — Compilation réussie. Les dix tests CTest ciblés passent en 87,01 s après reconstruction. Le contrôle Vulkan passe sans message de validation. Sur la fixture générée fix_gb_ref.gb, un essai complémentaire sous Xvfb avec SDL_VIDEODRIVER=x11 a vérifié le clic sur le bouton Play, la création de quick.state avec F5, l’envoi de F9 et le retour à la grille par Échap. Trace locale ignorée dans output/play-check-PO1NMy/. La reprise par clic sur une tuile de worker et la restitution exacte après F9 restent à vérifier de bout en bout. La suite intégrale reste à exécuter.
 
 **Reprise** — Session 01 uniquement. Relever les latences avant de déplacer la supervision. Ne pas engager la session 02 dans la même passe.
+
+### 2026-12-28 — Sessions 01 (P0a) et 02 (P0b)
+
+**Base** — `ee588229`, puis `8ede6f2e` et `20f79134`. `8ede6f2e` n’avait enregistré que les deux fichiers nouveaux du travail
+de la fenêtre commune ; `20f79134` ajoute les fichiers suivis. Les affirmations du plan ont été revérifiées dans le code.
+
+**Livré**
+
+- Trace : `DEEPEEL_CAMPAIGN_TRACE=FICHIER` (`src/explore/camp_trace.c`), une ligne JSON par événement en temps monotone :
+  durées des étapes du superviseur, attentes de verrous, fusions, carte, transferts de textures, présentation, attente des
+  entrées, vie de chaque tâche (identité, parent, technique, graine, état, région, score, motif du choix, coût de lancement,
+  CPU, RSS, E/S, gain par classe, gain brut et doublons, motif de fin, remise en file), refus de lancement, seuils, bilan.
+- Scénario : `DEEPEEL_CAMPAIGN_SCRIPT=FICHIER` envoie redimensionnements, clics, touches et fermeture par la file
+  d’événements de la fenêtre commune (`src/explore/camp_script.c`, injection dans `livewin.c`).
+- Banc : `tools/campaign_bench.py loop|witness|report`, deux CPU, plafond mémoire de 1500 Mio, serveur X privé pour Vulkan.
+- Identité persistante des tâches et de leur parent dans `stack.tsv`. Avec `--unbounded`, une tâche refusée par la pile
+  pleine est écrite dans `stack.tsv.overflow` et relue quand une place se libère, y compris après reprise.
+- Bilan en fin de campagne : tâches lancées, terminées, arrêtées, échouées, tuées, en attente, sur disque, refusées ;
+  octets observés répartis entre reprise, workers, joueur, binaires générés et inférence, avec le reste non attribué.
+  Le fichier `<nom>.state` porte `refused` et `on_disk`.
+
+**Pertes trouvées et corrigées**
+
+- Les fichiers de couverture d’un enfant étaient supprimés dès que `coverage.bin` existait, même si la sauvegarde venait
+  d’échouer. La suppression attend maintenant la réussite ; la pile n’est sauvegardée qu’après la couverture ; un échec est
+  affiché, rend le code de retour 1 et la campagne n’est pas marquée complète.
+- Une remise en file, une suite de run ou un instantané refusés par une pile pleine étaient perdus sous `--unbounded`.
+- Le dernier delta d’un worker tué à l’arrêt était fusionné sans être crédité ; un worker tué pour la mémoire ne fusionnait
+  pas sa couverture d’état ; un lancement impossible faisait disparaître la tâche (elle reste en attente).
+
+**Vérification**
+
+```sh
+ctest --test-dir build -j1 -R '^(stack_targets|campaign_accounting|campaign_fixtures|live_buffer|map_png|maprender_cv|mapwin_cli|mapwin_kernel|watch_kernel|watch_kernel_gb|play_view)$'
+```
+
+Onze tests sur onze. `stack_targets` passe aussi sous AddressSanitizer et UBSan. `campaign_accounting` impose une pile de
+cinq éléments, des fusions toutes tardives, un enfant tué, un arrêt par SIGINT, une reprise, puis une couverture impossible
+à écrire : 10 tâches, 5 terminées et 5 en attente, aucune disparue, 5 reportées et 5 relues, 191 octets après le premier run
+et 191 repris au second, 0 octet non attribué. Les comptes des six passages avec fenêtre sont réconciliés eux aussi.
+`DP_TEST_VULKAN=1 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation xvfb-run -a -s "-screen 0 1920x1080x24" build/tests/test_play_view`
+passe sans message de validation ; avec l’écran par défaut de `xvfb-run` (640×480), le test échoue sur la taille de fenêtre.
+
+**Latences (machine chargée : ces distributions ne sont pas représentatives)** — 16 CPU, campagne liée à 2, charge de 8 à
+14, trois passages de 90 s sur `fix_bankwalk.gb`, sans film. Vulkan logiciel sous Xvfb, aucun GPU. Millisecondes.
+
+| Opération | Logiciel p50 / p95 / p99 / max | Vulkan p50 / p95 / p99 / max |
+|---|---|---|
+| Intervalle entre images, grille | 34,6 / 37,3 / 42,2 / 218 | 51,7 / 65,8 / 80,2 / 161 |
+| Intervalle entre images, Play | 17,1 / 19,3 / 24,2 / 209 | 22,9 / 28,7 / 32,7 / 1792 |
+| Dessin de la grille | 1,47 / 2,67 / 6,48 / 312 | 18,5 / 32,4 / 47,1 / 672 |
+| Présentation | 0,82 / 1,40 / 2,62 / 7,9 | 0,23 / 1,39 / 3,18 / 1268 |
+| Pas de supervision | 0,48 / 10,2 / 23,7 / 31 | 0,70 / 7,1 / 13,9 / 16 |
+| F5 → fichier d’état écrit (3 mesures) | p50 17, max 18 | p50 24, max 50 |
+| F9 → image de l’état chargé (3, puis 2) | p50 68, max 68 | p50 85, max 85 |
+| Clic sur une tuile → image (3, puis 2) | p50 52, max 54 | p50 84, max 84 |
+| Bouton Play → image (3) | p50 71, max 74 | p50 99, max 100 |
+
+Pic de mémoire résidente totale : 184 Mio en logiciel, 361 Mio en Vulkan. Pauses de plus de 100 ms : 5 en logiciel, 13 en
+Vulkan ; la plus longue opération tracée à l’intérieur est le dessin lui-même quand il y en a une, deux pauses en logiciel
+n’en contiennent aucune. Opérations les plus coûteuses au total : présentation et dessin, puis supervision (logiciel) ou
+dessin, transfert et présentation (Vulkan). Aucun correctif choisi : le relevé doit être refait sur machine libre.
+
+Limites du banc : la lecture d’une commande par l’enfant n’est pas horodatée, seul son effet est observé (le noyau n’a pas
+été modifié) ; les workers de la fixture n’enregistrent aucun instantané, le banc copie donc la sauvegarde rapide du joueur
+à côté d’eux pour que le clic sur une tuile ait un état ; sur un passage Vulkan la tuile ne s’est ouverte qu’après
+plusieurs essais et le chargement n’a pas été mesuré.
+
+**Témoin de couverture** — `campaign_bench.py witness`, 60 s par campagne, deux CPU, sans film ni fenêtre, charge de 5 à 6.
+Les octets comptent le prouvé statique de l’inférence finale. Référence pour P4 et P5.
+
+| Fixture | Octets observés | Octets par seconde CPU (3 passages) | Couverture finale atteinte à | Pic RSS |
+|---|---|---|---|---|
+| `fix_bankwalk.gb` | 4282 | 61,2 · 61,3 · 63,7 | 6 s (inférence) | 118 Mio |
+| `fix_bankdata.gb` | 200 | 2,9 · 2,8 · 3,0 | 6 s | 121 Mio |
+| `fix_gb_lock.gb` (nouvelle, 14 banques) | 4850 | 66,8 · 66,4 · 65,7 | 61 s | 170 Mio |
+
+Ces fixtures saturent : la fourche les résout en quelques secondes. Elles détectent une perte de couverture, pas une
+amélioration d’ordonnancement. P4 et P5 ont besoin d’une fixture que seuls les runs aléatoires font progresser.
+
+**Non fait, non vérifié**
+
+- Mort brutale du superviseur puis reprise : couverte par le test unitaire de la pile, pas de bout en bout.
+- Disque réellement plein : simulé par un fichier impossible à écrire.
+- Sans `--unbounded`, les refus restent des pertes, désormais totalisées ; l’écriture des bilans des scouts reste séparée.
+- Suite complète, Windows, affichage réel et GPU physique : non lancés.
+- Une ancienne version 0.621.0 relisant ce `stack.tsv` ignorerait les tâches à 15 champs.
+- La deuxième case de P0 reste ouverte pour les deux premiers points.
+
+**Prochaine expérience** — P6bis, un profil : activer le natif temporaire Mega Drive sur la fixture générée, rejouer la même
+suite d’entrées en instrumenté et en natif, comparer les empreintes avec `deepeel desync`, et n’admettre son apport qu’à
+empreintes égales. Avant toute retouche de la fenêtre (P1), refaire `campaign_bench.py loop` sur machine libre.
