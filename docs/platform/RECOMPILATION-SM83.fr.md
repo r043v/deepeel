@@ -118,8 +118,11 @@ synthétiques.
   `$D1`, `$F0` et pour `$27`, `$46`, `$B3`, `$BF` avec leur 4e lettre discriminante (`B`, `E`, `B`, `C`). Les douze
   combinaisons de touches sont identiques. Seules les touches d'une direction, seule ou avec A ou avec B, agissent :
   l'ancien code de la plateforme lisait hors de sa table avec A et B ensemble.
-- Non repris : un titre que la console ne reconnaît pas reçoit la palette par défaut (vert et bleu) ; les firmwares
-  le laissent en gris, comme avant. À trancher en H2.
+- Pas de mode CGB dans les firmwares META et Pokitto (décision du 28/12, RAM insuffisante). Un titre DMG que la
+  console ne reconnaît pas y reçoit, comme un titre reconnu, l'entrée « GBC » du menu avec la palette par défaut de
+  la Color (vert et bleu). La palette de démarrage reste « Vert » pour tous les titres ; le gris reste au menu et
+  dans les combinaisons de touches. La note antérieure « les firmwares le laissent en gris » était inexacte : ils démarraient
+  en « Vert » et n'avaient pas d'entrée « GBC » pour ces titres.
 - Le dessin « GAME BOY » du boot ROM CGB n'est pas une palette : afficher l'animation demande soit un dessin à
   nous, soit une décision sur cette donnée.
 
