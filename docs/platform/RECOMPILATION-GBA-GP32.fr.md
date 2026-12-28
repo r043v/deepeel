@@ -1,0 +1,81 @@
+# Recompilation GBA et GP32 — contexte permanent
+
+Lire cette page avant chaque session ARM. Elle donne l'état, les écarts et l'ordre des travaux. Elle est la seule
+source de la « prochaine action ». Les plans [GBA](gba/PLAN.fr.md) et [GP32](gp32/PLAN.fr.md) gardent les détails
+techniques (dont le [détail des étapes 1 à 8](gp32/PLAN.fr.md#contexte-permanent)), les journaux
+[GBA](gba/JOURNAL.fr.md) et [GP32](gp32/JOURNAL.fr.md) les preuves.
+
+Le [modèle fidèle](../RECOMPILATION-MODELE-SATURN.fr.md) est l'oracle par défaut, le
+[portage natif](../RECOMPILATION-PORTAGE.fr.md) la cible. Comparer d'abord interpréteur et AOT fidèle pour isoler un
+défaut de traduction, puis AOT fidèle et port, mêmes entrées et même état initial. Le port peut changer le nombre de
+pas ; un écart d'image ou de son reste à expliquer même sans repli.
+
+## Reprise au 28 décembre 2026
+
+- Étapes 1 à 8 faites. **Prochaine action : 9.**
+- Révisions relues : memscan `9aecda06`, m0boy `b54d0a91`. Aucun commit GBA/GP32 dans m0boy depuis `6af54083`.
+- Résultats de l'étape 8 (journal GP32, non rejoués à cette relecture) : Little Wizard, trames 11 à 40, pixels, son,
+  EEPROM et carte identiques ; SDRAM différente de 19 octets ; coût hôte divisé par 11,2.
+
+## Chaîne ARM : où intervenir
+
+| Sujet | Fichiers | À surveiller |
+|---|---|---|
+| Sélection du port | m0boy `recompiler/src/main.cpp` (`--gba-port`, `--gp32-port`, `--arm-port`, `M0_ARM_PORT`) | Régénérer les deux variantes après toute modification de l'émetteur. |
+| Fonctions ARM et Thumb | m0boy `recompiler/src/cpu/armv4t/`, `system/gba_aot.cpp`, `system/gp32_aot.cpp` | Appels internes, boucles bornées, multiplications et transferts multiples sont formés sous gardes. Indirects, SWI, coprocesseur et `LDM`/`STM` à base réécrite restent à l'aiguilleur. |
+| GBA (ARM7TDMI) | m0boy `targets/gba/runtime/` (`gba_bus.c`, `gba_aot_code.h`, `gba_bios.c`) | Accès fixes gardés, repli bus, attentes par évènement, DMA, sauvegardes, code en RAM modifié. |
+| GP32 (ARM920T) | m0boy `targets/gp32/runtime/` (`arm920t_v4t.inc`, `s3c2400*.c`, `gp32_hle.c`) | Attentes HLE d'affichage, forfait MMIO de 16 cycles, soupape de 4 096 tours. |
+| Tests du C généré | memscan `tools/gp32_profile/` (`test_waits.py`, `test_gba_waits.py`, `port_exits.c`) | Relancer après régénération, en plus de CTest. |
+
+## Écarts ouverts
+
+- **GP32 j59**, trames 1800 à 2200 : le port diverge en son à 1810 et en image à 1811 (234 échéances de timer par
+  source en fidèle contre 237 en port sur 12 trames).
+- **GBA**, fixture vidéo : 11 pixels différents à la première trame, images 2 à 24 et son identiques.
+- **ZPK** Dyhard et Dungeon and Guarder : images différentes aux trames 21–25 et 18–21 ; sorties finales identiques.
+- **Carte GP32 en répertoire** : la synchronisation FAT échoue après les écritures de Little Wizard ; l'étape 8 a
+  contourné par une image `.smc` directe.
+
+## Manques relevés à la relecture (28 décembre 2026)
+
+| Manque | Constat (lecture de code) | À faire |
+|---|---|---|
+| **Projet GP32 autonome cassé** | `gp32_aot.cpp` inclut `cpu/armv4t/functions.h`, absent de la liste de `copy_gp32_runtime` (`recompiler/src/main.cpp`), de `cmake/embed_targets.cmake` et des `DEPENDS` de `recompiler/CMakeLists.txt`. `gp32_native_end_to_end` échoue dans la suite complète de m0boy sur cet en-tête manquant. Les validations des étapes 5 à 8 n'ont donc pas couvert ce test. | Ajouter le fichier aux trois listes ; lancer la suite complète, pas seulement les tests ciblés. |
+| Conventions communes | [CONVENTIONS-PLATEFORMES](../CONVENTIONS-PLATEFORMES.fr.md) suit GBA et GP32 à part : ils lisent les cartes `# deepeel gba\|gp32 code v1`, sans `cov_loop` ; l'export des replis n'est pas prouvé. | `cov_loop_gba` et `cov_loop_gp32` : couverture vide puis partielle, manques restitués, recompilation sans manque, mêmes empreintes. Lever ou justifier (a), (b), (f). |
+| Coût (e) | « non mesuré » pour les deux ; `bench_platforms.py` n'a pas de banc ARM. Les rapports actuels viennent de jeux. | `bench_gba` et `bench_gp32` sur fixtures synthétiques, fidèle et port, ARM et Thumb séparés. |
+| HLE du BIOS GBA | `gba_bios.c` ne traite pas les services `0x1A` à `0x1E`, `0x25` et `0x28` à `0x2A` : il les note dans `hle_missing` et continue. | Vérifier que le rapport les signale ; les écrire avec une fixture par service, ou justifier. Aucun BIOS ne doit être nécessaire. |
+| HLE GP32 | Couverture des services non recensée à cette relecture. | Même recensement, service par service. |
+| Rendu | GBA a un backend Vulkan, GP32 non ; aucune mesure de CPU par image n'est consignée pour décider. | Mesurer, puis écrire le choix ; images identiques au logiciel à l'échelle 1, fenêtre commune. |
+| Films TAS | Le rejeu d'un film GBA en fidèle et en port n'apparaît dans aucune étape. | Vérifier ce que deepeel sait rejouer ; ajouter un film de référence, métadonnées par l'API TASVideos. |
+
+## Plan — une étape par session
+
+| Étape | Travail | Critère de sortie |
+|---|---|---|
+| **9 · GP32 puis GBA** | a. Corriger le projet GP32 autonome. b. Fixture SRAM GBA dans `tests/build_fixtures.py` : écrire un motif, fermer, relancer sans état, relire, fichiers séparés par variante. | a. `gp32_native_end_to_end` vert, suite complète lancée. b. Motif relu, fichiers identiques en fidèle et port, et une sauvegarde vide fait échouer le contrôle. |
+| 10 · GP32 | j59 avec `deepeel desync` : échéances, IRQ en attente et servies par source ; correction générique. | Parité son et image sur 1801–1812 puis toute la fenêtre ; j58 et ZPK inchangés. |
+| 11 · GBA | Fixture vidéo sur 24 trames : premier écart avec `deepeel desync`, DMA et limites de ligne. | Parité complète, ou première divergence publiée ; ARM/Thumb, sauvegarde et rendu logiciel/Vulkan inchangés. |
+| 12 · Conventions | `cov_loop_gba`, `cov_loop_gp32`. | (a), (b), (f) prouvés ou justifiés ; CONVENTIONS mis à jour. |
+| 13 · Coût | `bench_gba`, `bench_gp32`. | Instructions hôte par instruction invitée consignées, références enregistrées. |
+| 14 · ARM | Profiler les sorties vers l'aiguilleur, traiter la forme résiduelle la plus coûteuse. | Tests de garde réussie et échouée, coût avant et après (étape 13), aucune nouvelle divergence. |
+| 15 · HLE | Services manquants GBA, recensement GP32. | Une fixture par service écrit ; les autres justifiés. |
+| 16 · Rendu et TAS | Mesure du rendu GP32 et GBA, film de référence. | Choix Vulkan écrit avec sa mesure ; film rejoué en fidèle et en port sans le réadapter. |
+
+L'étape 12 précède les optimisations : sans boucle de couverture ni banc, un gain ne se compare pas.
+
+## Contrôles et entretien
+
+```sh
+git status --short && git rev-parse --short HEAD
+git -C ../m0boy status --short && git -C ../m0boy rev-parse --short HEAD
+grep -E '^(M0BOY_DIR|BUILD_GBA_VULKAN):' build/CMakeCache.txt
+ctest --test-dir build -R 'gba|gp32|arm|^core_outputs$' --output-on-failure
+```
+
+Reconstruire avant de tester après tout changement de code, et lancer la suite complète de m0boy à la fin de chaque
+étape. Compiler avec `-j1` sur une machine chargée ; tests sans son ni fenêtre. Toute divergence se traque avec
+`deepeel desync` ; une analyse à la main doit ensuite l'enrichir de façon générique. Aucune ROM, BIOS, carte,
+sauvegarde ni sortie de jeu dans les dépôts.
+
+À chaque étape, même bloquée : mettre à jour « Reprise » (date, révisions, contrôles réellement lancés, résultats,
+écarts, une seule prochaine action), consigner les mesures dans le journal, puis s'arrêter.

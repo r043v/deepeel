@@ -73,7 +73,8 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
 
 ## GBA et GP32 — reprise par étape
 
-Pour le cœur, la recompilation et la vidéo, lire le plan de la plateforme
+Pour le cœur, la recompilation et la vidéo, lire et actualiser à chaque étape
+`docs/platform/RECOMPILATION-GBA-GP32.fr.md` (contexte permanent commun), puis lire le plan de la plateforme
 (`docs/platform/gba/PLAN.fr.md` ou `docs/platform/gp32/PLAN.fr.md`).
 Traiter une seule étape par session. Consigner les commandes, les révisions,
 les résultats et les écarts dans le journal concerné. Actualiser le plan avec

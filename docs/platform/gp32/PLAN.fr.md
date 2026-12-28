@@ -10,7 +10,8 @@ Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
 
-**Lire cette section en premier après tout clear ou compaction.** Elle donne
+**Détail des étapes 1 à 8.** L'état courant, les écarts et la prochaine action sont désormais dans le
+[contexte permanent GBA/GP32](../RECOMPILATION-GBA-GP32.fr.md), à lire en premier. Texte d'origine : Elle donne
 l'état vérifié des dépôts, les résultats acquis, les limites et la prochaine
 action vérifiable. Les sections plus bas sont conservées comme archive :
 leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas

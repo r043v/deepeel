@@ -3,7 +3,7 @@
 ## Reprise du 27 décembre 2026 — audit et contexte permanent
 
 **Contexte permanent commun à lire en premier :**
-[Contexte permanent GBA/GP32](../gp32/PLAN.fr.md#contexte-permanent). Il
+[Contexte permanent GBA/GP32](../RECOMPILATION-GBA-GP32.fr.md). Il
 décrit les dépôts divergents, les travaux V28–V35 non commités, l’état
 vérifié de GP32 j58–j59 dans la référence et les prochaines actions.
 
@@ -42,7 +42,7 @@ L’étape 6 a validé les fixtures ARM/Thumb/DMA et la fixture vidéo en mode
 port (`gba_video_choice`: `ok`, son identique, trame 1 à 33 octets près et
 trames 2–24 identiques), mesuré le coût hôte (`243 234 483` instructions
 fidèle contre `153 176 591` port sur 24 trames) et consigné les limites dans
-le [contexte permanent](../gp32/PLAN.fr.md#contexte-permanent). Prochaine
+le [contexte permanent](../RECOMPILATION-GBA-GP32.fr.md). Prochaine
 action : réduire le coût ARM restant et étendre la validation GBA (sauvegardes
 persistantes, autres jeux) ; backlog vidéo V23/HD/capture GPU inchangé.
 
@@ -235,7 +235,7 @@ Thumb avec préchargement, les deux valeurs de `M0_ARM_PORT_CLOCK` et le mode
 `M0_ARM_PORT`. Ces contrôles ne couvrent pas encore une partie complète ni
 la validation longue du mode port. Les validations longues GP32 j58/j59 en
 mode port et leur limite de coalescence d’IRQ sont consignées dans le
-[contexte permanent](../gp32/PLAN.fr.md#contexte-permanent).
+[contexte permanent](../RECOMPILATION-GBA-GP32.fr.md).
 Pour une comparaison externe, suivre [SYNC](SYNC.fr.md). Résoudre tout film
 par TASVideos via `deepeel tasdb emu` ou `tools/tasmeta.py`. Garder les ROM
 hors dépôt et les résultats locaux dans `output/`.

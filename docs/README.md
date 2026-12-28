@@ -53,7 +53,7 @@ On ne crée que les fichiers qui ont un contenu. Règles de rédaction :
 |---|---|
 | norme de couverture | [COUVERTURE](COUVERTURE.fr.md), [catalogue des essais](CATALOGUE.fr.md) |
 | égalisation des plateformes | [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md) |
-| recompilation | [modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), [vrai portage](RECOMPILATION-PORTAGE.fr.md), [audit](RECOMPILATION-AUDIT.fr.md), [interface m0boy](m0boy-consommation.fr.md), [plan Z80](platform/RECOMPILATION-Z80.fr.md), [plan 6502](platform/RECOMPILATION-6502.fr.md), [plan SM83](platform/RECOMPILATION-SM83.fr.md) |
+| recompilation | [modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), [vrai portage](RECOMPILATION-PORTAGE.fr.md), [audit](RECOMPILATION-AUDIT.fr.md), [interface m0boy](m0boy-consommation.fr.md), [plan Z80](platform/RECOMPILATION-Z80.fr.md), [plan 6502](platform/RECOMPILATION-6502.fr.md), [plan SM83](platform/RECOMPILATION-SM83.fr.md), [contexte permanent GBA/GP32](platform/RECOMPILATION-GBA-GP32.fr.md) |
 | campagne | [CAMPAGNE](CAMPAGNE.fr.md), [remontée des workers](REMONTEE-WORKERS.fr.md) |
 | synchronisation | [DESYNC](DESYNC.fr.md), [critère d'écran](CRITERE-ECRAN.fr.md), [domaines](DOMAINES.fr.md), [DSY4](../desync/docs/DSY4.fr.md) |
 | émulateurs | [liste](EMULATEURS.fr.md), [profils](COMPATIBILITE-EMULATEURS.fr.md), [matrice](COMPATIBILITE-MATRICE.fr.md) |
