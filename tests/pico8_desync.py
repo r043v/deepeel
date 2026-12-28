@@ -659,6 +659,27 @@ __gfx__
 """)
         cartdata_cart = cart.read_text()
         cartdata = capture(reference, "cartdata")
+        # mset, sset, fset: the cartridge data written, read back and drawn, against femto8.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ local i=n%64
+ for x=0,7 do sset(8+x,(i+x)%8,(n+x)%16) end
+ mset(i%16,2,1)
+ fset(1,n%256)
+ fset(2,3,n%2==0)
+ map(0,0,0,0,16,4,0)
+ spr(1,40,40)
+ pset(0,100,mget(i%16,2))
+ pset(1,100,sget(8,i%8))
+ pset(2,100,fget(1)%16)
+ pset(3,100,fget(2,3) and 11 or 8)
+ n+=1
+end
+__gfx__
+""")
+        writes_cart = cart.read_text()
+        writes = capture(reference, "writes")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -765,6 +786,7 @@ __gfx__
             ("index_chain", index_chain_cart, index_chain),
             ("operators", operators_cart, operators),
             ("cartdata", cartdata_cart, cartdata),
+            ("writes", writes_cart, writes),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),

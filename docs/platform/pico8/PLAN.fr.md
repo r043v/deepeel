@@ -3,7 +3,7 @@
 ## Reprise immédiate
 
 - **État au 28 décembre 2026** — [P01](JOURNAL.fr.md#p01) et [P02](JOURNAL.fr.md#p02) validées dans les périmètres consignés. Capture DSY4 sur hôte Linux. Aucune optimisation intégrée. [P03](JOURNAL.fr.md#p03a) en cours sur hôte Linux, P04 à P15 à faire.
-- **Prochaine action** — P03o : traiter les échecs relevés sur femto8/carts ([recensement](JOURNAL.fr.md#p03p)), en commençant par Hunting Grounds (appel d'une valeur nil), puis Desert Drift (mémoire) et PEEK. Contrôler l'écran contre femto8 à chaque cartouche débloquée. Le manuel PICO-8 fait foi devant femto8.
+- **Prochaine action** — P03o, suite : Desert Drift (mémoire épuisée à la trame 0), puis peek, poke, memcpy, memset et reload sur la disposition mémoire PICO-8, et fillp. [mset, sset et fset faits](JOURNAL.fr.md#p03o1). Contrôler l'écran contre femto8 à chaque cartouche débloquée.
 - **Ordre révisé** — traiter les suspensions, métatables et données persistantes avant de figer P05. Reprendre ensuite le budget ARM de P03 sur META et Pokitto.
 - **Décision actuelle** — conserver le lecteur et le compilateur Lua de femto8. Garder la traduction directe en C comme oracle sélectionnable. Spécialiser progressivement le programme cartouche par cartouche. Aucune hypothèse de type, d’immuabilité ou de disposition fondée sur le seul profil.
 - **Critère de passage** — une étape est validée quand ses contrôles spécifiques et les contrôles communs applicables sont documentés. Indiquer séparément la portée hôte, émulateur et console.

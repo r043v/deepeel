@@ -721,3 +721,8 @@ Référence : le [manuel PICO-8](https://www.lexaloffle.com/dl/docs/pico-8_manua
 Limites : l'égalité des écrans n'a pas été contrôlée pendant cette mesure (Celeste l'est par le test de bout en bout) ; les valeurs de femto8 comprennent son propre chemin graphique ; aucune mesure ARM.
 
 Recensement pour P03o, échecs du natif ou du harnais sur ces cartouches : Desert Drift (mémoire épuisée à la trame 0), Hunting Grounds et sfxmusictest (appel d'une valeur nil), tests (PEEK non compilé), Super Oval (p8c refuse), soundlooptest et touchtest (initialisation Lua du harnais), Pentagram (assertion de femto8).
+
+<a id="p03o1"></a>
+## 2026-12-28 — P03o — mset, sset, fset
+
+p8c met les données de cartouche en RAM (`P8_CART_WRITABLE`, environ 17 Kio) seulement quand la cartouche lit `mset`, `sset` ou `fset` ; les états les emportent. Scénario writes de tests/pico8_desync.py : 600 trames identiques à femto8, restauration comprise ; CTest 1/1. Hunting Grounds démarre (120 trames, écran non comparé). Non vérifié : `reload`, coût en RAM sur console (trop grand pour META), ESPboy.
