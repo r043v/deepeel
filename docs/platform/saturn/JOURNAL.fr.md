@@ -2326,3 +2326,14 @@ affiche 352×256. Elles lisent maintenant l'image composée à sa taille (`satur
 (hôte interprété, lavapipe, échelle 1) aux trames 600 et 1500 : GPU et logiciel en 352×256, identiques au pixel.
 Les marges (16:9) ne sont pas dans cette image ; elles restent dans la sortie `-x<échelle>`. Aucun test automatique
 ajouté. Le binaire jouable `br/rally-native` n'est pas reconstruit.
+
+### 28 décembre 2026 · Sega Rally, étape 5 — marges du mode large
+
+Rejeu de la bande de course sur l'hôte interprété (lavapipe, échelle 1, `SATURN_WIDE=16:9`), trames 600, 1500 et
+2208 ; la sortie `-x1` fait 468×256. La course interprétée montre ici la démonstration, pas la trame native 2208.
+La zone centrale est identique au logiciel à la trame 600 (2D). En 3D elle diffère : 25 414 et 26 718 points sur
+90 112, dont 1 808 et 3 277 avec un écart de plus de 48 niveaux ; aucun décalage. Avec des marges, l'image vient du
+tracé agrandi (`vdp1_raster`), même à l'échelle 1 ; le tampon de la machine, lui, reste exact. Dans les marges, des
+pans de décor manquent (ciel ou fond à la place) : le jeu ne dessine pas hors de son écran et Sega Rally n'a pas de
+retouches `games/*.edits`. Sans retouches, le mode large montre donc des trous. Le laisser désactivé par défaut pour
+ces jeux reste à décider par le propriétaire.
