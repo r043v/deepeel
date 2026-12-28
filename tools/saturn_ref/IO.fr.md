@@ -44,3 +44,24 @@ Pour localiser les transitions indépendamment de l’alignement,
 les paires consécutives dont au moins 25 % des cellules changent au-delà
 de la tolérance. Ce seuil sert également à l’appariement. Une animation
 peut le franchir et un fondu progressif rester en dessous.
+
+### Changements de mots longs en WRAM
+
+Pour une plage de mots alignés surveillée sur les deux moteurs, convertir
+les lignes `ww f=12 A=06000100 w4 v=12345678 pc=06002000` de REF_WATCHW
+et de la sonde native. Dater chaque ligne de la trame contenant l’écriture.
+Un point de surveillance natif doit observer chaque changement du mot.
+Conserver les lignes antérieures pour initialiser la dernière valeur connue.
+Sans historique, la première observation compte comme changement.
+
+```bash
+python3 tools/saturn_ref/write_events.py port.log 0 10 50 >p.ev
+python3 tools/saturn_ref/write_events.py ref.log -2 10 50 >r.ev
+build/deepeel desync evdiff p.ev r.ev --no-pc
+```
+
+Ajouter `--schedule` aux deux conversions pour neutraliser les valeurs
+après filtrage des réécritures identiques. Un tick vaut une trame.
+Le flux unique x=0 regroupe tous les producteurs. Le PC natif peut être
+celui du bloc. Vérifier le producteur dans la sonde avant toute attribution.
+Une écriture partielle dans la fenêtre invalide la conversion.
