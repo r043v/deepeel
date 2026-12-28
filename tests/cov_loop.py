@@ -63,10 +63,36 @@ def host_name(cmake_file):
     return re.search(r"add_executable\((\S+)", cmake_file.read_text()).group(1)
 
 
+GB_LOOP_CODE = bytes.fromhex(
+    "3e01 ea00c0 fa00c0 fe01 2804 0602 1802 0603"
+    " 78 ea01c0 18e8".replace(" ", ""))
+
+
 def gbc_fixture(path):
+    """CGB-only cartridge: WRAM bank 1 (SVBK), VRAM bank 1 (VBK) and a GDMA
+    from WRAM to VRAM, then the shared branch loop of gb_fixture."""
     gb_fixture(path)
     rom = bytearray(path.read_bytes())
-    rom[0x143] = 0x80
+    rom[0x143] = 0xC0
+    cgb = bytes.fromhex(
+        "3e01 e070"          # ld a,1 / ldh ($70),a: SVBK = 1
+        "2100d0"             # ld hl,$D000 (WRAM bank 1)
+        "365a"               # ld (hl),$5A
+        "7e"                 # ld a,(hl)
+        "ea02c0"             # ld ($C002),a
+        "3e01 e04f"          # ld a,1 / ldh ($4F),a: VBK = 1
+        "210080"             # ld hl,$8000 (VRAM bank 1)
+        "36a5"               # ld (hl),$A5
+        "7e"                 # ld a,(hl)
+        "ea03c0"             # ld ($C003),a
+        "3e01 e040"          # ld a,1 / ldh ($40),a: LCDC on
+        "3ed0 e051"          # GDMA source $D000 (WRAM bank 1)
+        "af e052"            # source low 0
+        "af e053"            # dest high $80
+        "af e054"            # dest low 0
+        "3e00 e055"          # one 16-byte block
+    )
+    rom[0x150:0x150 + len(cgb) + len(GB_LOOP_CODE)] = cgb + GB_LOOP_CODE
     rom[0x14D] = (-sum(rom[0x134:0x14D]) - 25) & 0xFF
     path.write_bytes(rom)
 
@@ -116,6 +142,7 @@ def generate(spec, rom, out, coverage):
         args += ["--bios", rom.with_name("system.bin")]
     if spec.get("precise"):
         args += ["--meta-precise"]
+    args += spec.get("generate_extra", [])
     return run(args)
 
 
@@ -251,10 +278,7 @@ def gb_fixture(path):
     rom[0x148] = 0x00
     rom[0x149] = 0x00
     rom[0x100:0x104] = bytes([0x00, 0xC3, 0x50, 0x01])
-    code = bytes.fromhex(
-        "3e01 ea00c0 fa00c0 fe01 2804 0602 1802 0603"
-        " 78 ea01c0 18e8".replace(" ", ""))
-    rom[0x150:0x150 + len(code)] = code
+    rom[0x150:0x150 + len(GB_LOOP_CODE)] = GB_LOOP_CODE
     rom[0x14D] = (-sum(rom[0x134:0x14D]) - 25) & 0xFF
     path.write_bytes(rom)
 
@@ -376,7 +400,7 @@ def neogeo_fixture(path):
 
 
 SPECS = {
-    "gbc": dict(tag="gb", system="gameboy", target="meta", cli=["explore"], fixture=gbc_fixture, ext=".gbc", frames=4, precise=True, host="loop_host"),
+    "gbc": dict(tag="gb", system="gameboy", target="pc", cli=["explore"], fixture=gbc_fixture, ext=".gbc", frames=4, precise=True, host="loop_host", generate_extra=["--cgb"]),
     "vectrex": dict(no_tokens=True, system="vectrex", target="pc", cli=["vectrex", "explore"], fixture=vectrex_fixture, ext=".vec", frames=4, precise=True, bios=True, host="vectrex_pc", dumps=[".ppm", ".wav"]),
     "dos": dict(no_tokens=True, declined=(0xCD, 0xEE, 0x8E), system="dos", target="desktop", cli=["dos", "explore-hle"], fixture=dos_fixture, ext=".exe", frames=100000, length="--steps"),
     "meta": dict(no_tokens=True, system="meta", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "meta"], fixture=lambda p: m0plus_fixture(p, 0x4000, 0x20000000), ext=".bin", frames=3, host="m0_headless"),

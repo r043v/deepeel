@@ -1559,3 +1559,14 @@ Détail et vérifications dans [HLE.fr.md](HLE.fr.md). Observations de l'outil.
 - `gbl_host.c` matérialise désormais TIMA par `gbl_io_rd(0x05)` avant de mélanger l'état et n'inclut
   plus `gbr.pc` dans `state_hash` (non défini au milieu d'une instruction) ; `meta_target_e2e` et
   `meta_cgb_e2e` (dont le test compare aussi `state_hash` précis/rapide à `--interp`) passent.
+
+## Banc GBC dédié et `cov_loop_gbc` en mode couleur (28/12)
+
+- `bench_gbc` construit maintenant une cartouche CGB-only (`0x143=$C0`) avec la cible `pc --cgb` :
+  boucle de 9 instructions en banque WRAM 1 (`SVBK=1`), gestionnaire VBlank qui fait un GDMA de
+  16 octets vers la banque VRAM 1 (`VBK=1`). Référence mesurée par `bench_platforms.py gbc`
+  (`perf stat -e instructions:u`) : 53,19 instructions hôte par instruction invitée (interpréteur
+  158,15), consignée dans `bench_reference.json` et `CONVENTIONS-PLATEFORMES.fr.md`.
+- `cov_loop_gbc` passe en cible `pc --cgb` sur une fixture CGB-only qui écrit/relit les banques
+  WRAM et VRAM puis lance un GDMA ; contrôle direct : 1 ligne initiale, 36 manques compilés, aucun
+  manque restant, empreintes identiques au passage `--interp`.

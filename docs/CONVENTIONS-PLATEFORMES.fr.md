@@ -44,7 +44,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Plateforme | (a) (b) (f) | (c) | (d) | (e) instructions hôte / invitée (`bench_<p>`) |
 |---|---|---|---|---|
 | Game Boy | `cov_loop_gb` | `meta_target_end_to_end`, `gb_port_end_to_end` | `one_translator_per_processor` | `bench_gb` : 12,91 |
-| Game Boy Color | `cov_loop_gbc` | `meta_cgb_e2e` | idem | `bench_gbc` : 12,91 |
+| Game Boy Color | `cov_loop_gbc` (cible `pc --cgb`) | `meta_cgb_e2e` | idem | `bench_gbc` : 53,19 (banc CGB dédié) |
 | NES | `cov_loop_nes` | `nes_end_to_end`, `nes_port_end_to_end` | idem | `bench_nes` : 8,52 |
 | SNES | `cov_loop_snes` | `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end` | idem | `bench_snes` : 60,0 |
 | Mega Drive | `cov_loop_md` | `megadrive_m68k_end_to_end`, `megadrive_z80_native`, `md_port_end_to_end`, `m68k_forms_md` | idem | `bench_md` : 30,21 |
@@ -76,7 +76,7 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 - Game Boy, GBC : le `state_hash` du harnais resynchronise le TIMA paresseux à `gbr.cyc` et n'inclut pas `gbr.pc`
   (non défini au milieu d'une instruction lors du rappel d'image) ; le build précis et `--interp` donnent le même
   `state_hash` sur `meta_target_end_to_end` et `meta_cgb_e2e`, tandis qu'un build rapide peut différer par les
-  drapeaux morts. `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
+  drapeaux morts. `cov_loop_gb` et `cov_loop_gbc` (cible `pc --cgb`, fixture CGB-only) comparent aussi `state_hash` sur une boucle simple.
 - Neo Geo : l'hôte imprime depuis le 28/12 un `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) ; `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur, avec l'image et le son.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
 - PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
@@ -155,7 +155,8 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 
 | Plateforme | Code traduit | Interpréteur du même projet | Méthode et fixture |
 |---|---:|---:|---|
-| Game Boy, GBC | 12,91 | 87,46 | GB : fixture synthétique SM83 (HALT + boucle de 9 instructions avec lecture/écriture RAM et CALL/RET, K=128/256, 20 trames), différence K2−K1 ; GBC non mesuré séparément (même traducteur SM83) |
+| Game Boy | 12,91 | 87,46 | GB : fixture synthétique SM83 (HALT + boucle de 9 instructions avec lecture/écriture RAM et CALL/RET, K=128/256, 20 trames), différence K2−K1 |
+| Game Boy Color | 53,19 | 158,15 | fixture CGB-only `--cgb` : même boucle mais en banque WRAM 1 (`SVBK=1`), gestionnaire VBlank avec GDMA de 16 octets vers la banque VRAM 1 (`VBK=1`), K=128/256, 20 trames |
 | SG-1000 | 13,45 | 78,45 | fixture Z80 synthétique (HALT + boucle de 9 instructions avec RAM et CALL/RET, K=125/250, 20 trames) ; instructions invitées = delta du compteur `interpreted=` de l'interpréteur |
 | Master System | 16,24 | 82,13 | même fixture Z80 synthétique, projet et cible Master System |
 | Game Gear | 16,24 | 85,46 | même fixture Z80 synthétique, projet et cible Game Gear (fixture isolée, pas un chiffre repris de la SMS) |

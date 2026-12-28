@@ -28,7 +28,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | Plateforme | (a) | (b) | (c) | (d) | (e) | (f) |
 |---|---|---|---|---|---|---|
 | Game Boy | conforme — `cov_loop_gb` | conforme — `cov_loop_gb` | conforme — `meta_target_end_to_end`, `gb_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gb` (12,91) | non conforme — `cov_loop_gb` (chemin v1 seul) |
-| Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (12,91 ; banc commun GB) | non conforme — `cov_loop_gbc` (chemin v1 seul) |
+| Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (53,19 ; banc CGB `--cgb` dédié) | non conforme — `cov_loop_gbc` (chemin v1 seul) |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
 | Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
@@ -108,18 +108,20 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 ### Game Boy Color
 
-- (a) Même lecteur `meta_emitter.cpp:505-540` ; test `cov_loop_gbc` (`cov_loop.py:380` : même générateur
-  `gameboy`, cible `meta`, fixture à en-tête CGB). Limite : `cov_loop_gbc` n'active pas `--cgb` (le
-  générateur ne l'accepte que pour `pc`, `meta_emitter.cpp:2686-2689`, et `build.cpp:604` ne l'ajoute
-  que pour `pc`) : il vérifie le chemin SM83/couverture, pas le mode couleur.
+- (a) Même lecteur `meta_emitter.cpp:505-540` ; test `cov_loop_gbc` (`cov_loop.py` : fixture CGB-only
+  `0x143=$C0`, cible `pc` avec `--cgb`, banques WRAM 1 (`SVBK`) et VRAM 1 (`VBK`) puis GDMA avant la
+  boucle à branche). L'en-tête `# deepeel gb coverage v1` reste le format du runtime, y compris en
+  mode couleur.
 - (b) Même runtime `gbl_cpu.c:431-456` (même en-tête `gb` en mode CGB) ; test `cov_loop_gbc`.
 - (c) Mêmes régions `meta_emitter.cpp:433,2142-2143,2263-2264` ; `m0boy/tests/test_meta_cgb_e2e.py:186-197`
   compare `run_hash` et `state_hash` précis/rapide à `--interp` avec `--cgb` (relecture par `parse`,
   `:43-50`), et vérifie les relectures WRAM.
 - (d) Même SM83 unique ; test `one_translator_per_processor`.
-- (e) `bench_gbc` réutilise la fixture et le générateur de `bench_gb` avec
-  `cgb=True` (`bench_platforms.py:181-204`) : cible `meta`, sans `--cgb`, donc coût du même SM83 en
-  mode DMG ; référence `bench_reference.json:5-7` (12,91). Test : `bench_gbc`.
+- (e) `bench_gbc` construit un banc CGB distinct (`bench_platforms.py`, `gb_bench_rom(..., cgb=True)`):
+  cartouche CGB-only (`0x143=$C0`), cible `pc` avec `--cgb`, boucle de 9 instructions en banque WRAM 1
+  (`SVBK=1`, `$D100`) et gestionnaire VBlank qui fait un GDMA de 16 octets vers la banque VRAM 1
+  (`VBK=1`) ; K=128/256 sur 20 trames. Référence `bench_reference.json` : 53,19 instructions hôte par
+  instruction invitée (interpréteur 158,15). Test : `bench_gbc` (`--check`).
 - (f) Même chemin `--rtcode` fautif que Game Boy (`meta_emitter.cpp:782-786`, `build.cpp:607`) ;
   `cov_loop_gbc` ne couvre que le chemin v1 ROM.
 
@@ -425,6 +427,13 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    correction `cov_loop_neogeo` et `cov_loop_ws` échouaient sur « accepted a coverage file without the
    deepeel v1 header », ils passent après avec les deux générateurs reconstruits.
 
+4. **Banc GBC non spécifique** — comblé le 28 décembre 2026. `bench_gbc` utilise désormais un banc
+   CGB dédié (cartouche CGB-only, cible `pc --cgb`, boucle en banque WRAM 1, GDMA VBlank vers la
+   banque VRAM 1) et sa propre référence `53,19` (interpréteur `158,15`), mesurée par
+   `bench_platforms.py gbc` ; `cov_loop_gbc` passe en cible `pc --cgb` sur une fixture CGB-only qui
+   écrit les banques WRAM/VRAM et lance un GDMA. Contrôle : `cov_loop_gbc` (`1` ligne initiale,
+   `36` manques compilés, aucun manque restant, `--interp` identique) et `bench_gbc --check`.
+
 6. **`test_one_translator.py` incomplet** (coût : petit script) — comblé le 28 décembre 2026.
    Le script inclut les sources `.c`, ajoute `pico8` (`system/pico8/p8c.c`, entrée `int p8c_main(`,
    appel `system/pico8/generator.cpp`) à la table (11 processeurs vérifiés) et cherche toute fonction
@@ -448,11 +457,6 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 
 ## Manques classés du plus petit au plus gros
 
-4. **Banc GBC non spécifique** (coût : petite fixture). `bench_gbc` utilise la même fixture et la
-   même cible `meta` que `bench_gb`, sans `--cgb` (`bench_platforms.py:181-204` ; `--cgb` refusé hors
-   `pc` par `meta_emitter.cpp:2686-2689`) ; de même `cov_loop_gbc` (`cov_loop.py:380`) n'active pas le
-   mode couleur. Action : ajouter un banc GBC `--cgb` (fixture avec banques VRAM/WRAM ou GDMA) et une
-   référence distincte, plus un `cov_loop_gbc` en cible `pc --cgb`.
 5. **Couverture de test incomplète pour `cov_loop`** (coût : petit test). `cov_loop_dos` garde une
    liste blanche d'opcodes `declined=(0xCD,0xEE,0x8E)` (`cov_loop.py:382`) qui autorise encore des
    manques alors que `test_dos_e2e.py:132-141` vérifie leur absence ; `cov_loop.py` ne fait pas relire

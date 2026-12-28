@@ -138,6 +138,9 @@ def gb_bench_rom(K, cgb=False):
     a.e(0x31, 0xF0, 0xDF)     # ld sp,$DFF0
     a.e(0xAF)                 # xor a
     a.e(0xE0, 0xFF)           # ldh ($FF),a: IE=0
+    if cgb:
+        a.e(0x3E, 0x01, 0xE0, 0x70)  # SVBK = 1: WRAM bank 1
+        a.e(0x3E, 0x01, 0xE0, 0x4F)  # VBK = 1: VRAM bank 1
     a.e(0x3E, 0x01)
     a.e(0xEA, 0xFF, 0xFF)     # ld ($FFFF),a: IE=VBlank
     a.e(0x3E, 0x91)
@@ -145,7 +148,7 @@ def gb_bench_rom(K, cgb=False):
     a.e(0xAF)
     a.e(0xE0, 0x0F)           # IF=0
     a.e(0xFB)                 # ei
-    a.e(0x21, 0x00, 0xC1)     # ld hl,$C100
+    a.e(0x21, 0x00, 0xD1 if cgb else 0xC1)  # ld hl, WRAM bank 1 or bank 0
     a.e(0x0E, 0x5A)           # ld c,$5A
     a.label("main")
     a.e(0x76)                 # halt
@@ -166,15 +169,25 @@ def gb_bench_rom(K, cgb=False):
     rom = bytearray(0x8000)
     rom[a.base:a.base + len(code)] = code
     rom[0x100:0x104] = bytes([0x00, 0xC3, 0x50, 0x01])
-    rom[0x40] = 0xD9            # reti
+    handler_starts = [0x40]
+    if cgb:
+        # VBlank: VBK = 1, GDMA 16 bytes from WRAM bank 1 ($D000) to VRAM bank 1 ($8000), RETI.
+        handler = bytes.fromhex(
+            "3e01e04f" "3ed0e051" "afe052" "afe053"
+            "afe054" "afe055" "d9".replace(" ", ""))
+        rom[0x40:0x40 + len(handler)] = handler
+        handler_starts = [0x40, 0x42, 0x44, 0x46, 0x48, 0x49, 0x4B,
+                          0x4C, 0x4E, 0x4F, 0x51, 0x52, 0x54]
+    else:
+        rom[0x40] = 0xD9        # reti
     rom[0x104:0x134] = NINTENDO_LOGO
     rom[0x134:0x143] = b"GB BENCH FIXTURE"[:15]
-    rom[0x143] = 0x80 if cgb else 0x00
+    rom[0x143] = 0xC0 if cgb else 0x00
     rom[0x147] = 0x00
     rom[0x148] = 0x00
     rom[0x149] = 0x00
     rom[0x14D] = (-sum(rom[0x134:0x14D]) - 25) & 0xFF
-    starts = sorted(set(a.starts + [0x40, 0x100, 0x101, 0x150]))
+    starts = sorted(set(a.starts + handler_starts + [0x100, 0x101, 0x150]))
     return bytes(rom), starts
 
 
@@ -189,8 +202,9 @@ def bench_gb(args, cgb=False):
         rp = work / (f"gb{K}.gbc" if cgb else f"gb{K}.gb")
         rp.write_bytes(rom)
         cov = cov_from_starts(work / f"gb{K}.cov", "gameboy", starts)
-        exe = build_project(args.m0recomp, "gameboy", "meta", rp,
-                            work / f"p{K}", cov, exe_name="bench_host")
+        exe = build_project(args.m0recomp, "gameboy", "pc" if cgb else "meta", rp,
+                            work / f"p{K}", cov,
+                            extra=["--cgb"] if cgb else (), exe_name="bench_host")
         base = [exe, "--frames", str(frames), "--no-render"]
         vals[K]["native"] = perf_instructions(base)
         vals[K]["interp"] = perf_instructions(base + ["--interp"])
@@ -198,7 +212,9 @@ def bench_gb(args, cgb=False):
     return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
             "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
             "guest_delta": guest,
-            "fixture": ("GBC" if cgb else "GB") + " synthetic HALT + 9-instruction loop with RAM read/write and CALL/RET K=128/256 20 frames"}
+            "fixture": ("GBC --cgb synthetic HALT + 9-instruction loop in WRAM bank 1 with CALL/RET, VBlank GDMA to VRAM bank 1, K=128/256 20 frames"
+                        if cgb else
+                        "GB synthetic HALT + 9-instruction loop with RAM read/write and CALL/RET K=128/256 20 frames")}
 
 
 # --------------------------------------------------------------------------
