@@ -133,6 +133,9 @@ Journal repliable                            Détail sélectionné · jouer · p
 - `dp_canvas_covmap_width` et `dp_canvas_covmap` reproduisent le calcul de grille. Extraire une géométrie unique pour dessin, sélection et tests. La granularité est adaptative malgré CAMP_BLOCK_BYTES. Afficher la taille effective, les limites du dernier bloc et la provenance. Conserver les index ROM compacts.
 - Tester 640×360, 800×600, 1280×720, 1920×1080, 4K, DPI 100/150/200 %, portrait et minimisation. Avec 0, 1, 4, 16, 64 et 96 workers, tailles mixtes, noms longs et changement de résolution, garantir accès à chaque tâche, aucune superposition, aucune déformation. En mode compact, basculer carte/grille, paginer, garder la sélection. Réserver la place des boutons dans la grille.
 
+**Périmé sur `master` :** le tableau des déclencheurs ci-dessus (`EARLY` à 60 s, `LATE`) date de `514f5c3c`. Depuis, le natif
+est construit dès qu'il y a du code et reconstruit quand la couverture grandit ; `LATE` n'existe plus. P6 part de cet état.
+
 ## Lots dans l’ordre de reprise
 
 ### P0 — Mesures et intégrité
@@ -209,7 +212,7 @@ Relecture du code, sans essai de campagne. Ces points complètent les lots ; ils
 
 | Manque | Constat | À faire, et où |
 |---|---|---|
-| **Natif temporaire sur cinq profils seulement** | `.scout` n'est posé que pour Saturn (`EARLY`), GB et GBC, NES (`LATE`) et GBA (`FILMS`). Les autres plateformes ont pourtant un projet natif et la couverture v1 ([conventions](../CONVENTIONS-PLATEFORMES.fr.md)). Règle du propriétaire : deepeel fait un natif dès que possible et accélère la couverture, partout. | Nouveau lot **P6bis**, avant P5 : un profil par session, natif dès la première couverture utile, en tâche de fond, reconstruit quand elle grandit. Une impossibilité s'écrit avec sa raison. |
+| **Natif temporaire sur huit profils** | Sur `master`, `.scout` vaut `EARLY` pour Saturn, GB, GBC, NES, NGP et les deux profils Sega 8 bits, `FILMS` pour GBA (correction : une première version de cette ligne, lue sur un dépôt local en retard, en annonçait cinq). Mega Drive, PC Engine, SNES, Neo Geo, WonderSwan, Vectrex et les autres n'en ont pas, alors qu'ils ont un projet natif. | Lot **P6bis**, avant P5 : un profil par session, natif dès la première couverture utile. Une impossibilité s'écrit avec sa raison. |
 | Justesse du natif temporaire | P6 mesure le coût et le gain, pas la fidélité. Une couverture venue d'un binaire qui diverge serait créditée comme observée. | Avant de fusionner : empreintes égales à l'instrumenté sur un même rejeu ; divergence traquée avec `deepeel desync`, et apport écarté tant qu'elle reste. Les films TAS se rejouent aussi en natif, sans être adaptés. |
 | File plafonnée même avec `--unbounded` | `stack_init` reçoit `2 × groupes + 64 + CAMP_SNAPSHOT_TASKS`, quel que soit le mode. Un ajout refusé est compté (`dropped`) et annoncé une fois : la perte n'est pas silencieuse, mais elle est définitive. `AGENTS.md` demande que `--unbounded` lève le cap de file et mette le surplus sur disque. | Ajouter à P0 : report sur disque des tâches refusées en `--unbounded`, et total des refus dans le bilan. Test avec un plafond abaissé. |
 | Témoin de couverture | P4 et P5 comparent « à la politique actuelle », sans corpus ni relevé de départ. | Dès la session 01 : fixtures multi-banques et budgets fixes, octets uniques par seconde CPU enregistrés comme référence. |
