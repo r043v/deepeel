@@ -1148,3 +1148,20 @@ Suite C1, écriture partielle et réécriture identique.
 ## 0.621.0 — Saturn : les films dans l'éclaireur natif
 
 `deepeel native-replay` et la campagne jouent les films Saturn dans le jeu recompilé (m0boy : pads de 8 octets par trame vidéo, sans LTO). NiGHTS `3810M` : 6 min au lieu de 121 min au noyau, mais désynchronisé à partir de la trame 10 267 (LRAM) ; mesures dans `docs/COUVERTURE.fr.md` §2.9.
+
+## 28 décembre 2026 · fentes bleues au loin en haute définition (Sega Rally)
+
+Signalées en jeu : « des trous au loin sur la piste ». Elles n'apparaissaient qu'en rendu Vulkan agrandi ; le
+logiciel et l'échelle 1 ne les avaient pas. Cause : `vdp1_raster.vert` élargissait les quads texturés d'un décalage
+par coin choisi d'après la boîte englobante, ce qui ouvrait des fentes entre quads déformés voisins. Chaque bord est
+maintenant poussé vers les pixels qu'il couvre (droite et bas), avec un éventail aux coins (m0boy `1c1ed20c`).
+
+Vérification : rejeu déterministe d'une course enregistrée à la manette, échelle 4. Les rayures des collines et de la
+piste lointaine disparaissent en grande partie ; images logicielles et échelle 1 inchangées au pixel aux 13 trames
+comparées. Les 7 tests `saturn_vdp1_gpu*` et `saturn_smooth` passent (lavapipe). **Il reste de petites fentes
+allongées** en haute définition au loin, là où l'arrondi à l'échelle 1 les cache ; un point présent aussi à
+l'échelle 1 vient de la géométrie du jeu. Pas de test dédié à ces fentes.
+
+Non résolu : les spectateurs devant les barrières. L'image est la même en natif, en interprété, en logiciel et en
+Vulkan ; elle suit donc l'ordre des commandes VDP1 que le jeu produit sous notre émulation, pas encore comparé à une
+référence.
