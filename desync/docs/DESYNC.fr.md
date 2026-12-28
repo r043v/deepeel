@@ -21,6 +21,7 @@ domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui 
 | `align`, `phase` | décalage qui rapproche le mieux deux captures |
 | `log A B` | journal ordonné exporté comme domaine, indépendamment des trames |
 | `evdiff A.ev B.ev` | journaux d'événements horodatés : premier écart de contenu, premier écart de temps. Avec `--no-value`, ignorer le champ `v` pendant l’alignement et la comparaison pour isoler les écarts d’adresse ou de cadence |
+| `syncpoints REF CAND` | natif recompilé par blocs contre interpréteur : journaux `sp <horloge> <pc>` ; chaque point observable du candidat (entrée de région, repli) doit être sur le chemin, instruction par instruction, de la référence. Donne le dernier point commun et la suite de la référence (`--context N`) |
 | `costs A.ev B.ev` | durée de chaque service (BIOS, coprocesseur, transfert) des deux côtés, appels appariés par contenu : lequel gagne ou perd du temps |
 | `screens A B` | images de deux captures, `.scr` ou vidéos : segments concordants, décalage suivi à travers les trames de retard, divergence (`--picture BLOC:LxH`, `--range N`) ; signale les trames qui en recouvrent une autre |
 | `picdiff A B --frame N` | où deux images diffèrent : lignes, colonnes, premières valeurs ; `--ppm` écrit A, B et les pixels différents côte à côte (`--picture BLOC:LxH`) |
