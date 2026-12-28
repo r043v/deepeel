@@ -55,7 +55,7 @@ On ne crée que les fichiers qui ont un contenu. Règles de rédaction :
 | sujet | document |
 |---|---|
 | norme de couverture | [COUVERTURE](COUVERTURE.fr.md), [catalogue des essais](CATALOGUE.fr.md) |
-| égalisation des plateformes | [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md) |
+| égalisation des plateformes | [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md), [CONFORMITE-PLATEFORMES](CONFORMITE-PLATEFORMES.fr.md) |
 | recompilation | [modèle fidèle](RECOMPILATION-MODELE-SATURN.fr.md), [vrai portage](RECOMPILATION-PORTAGE.fr.md), [audit](RECOMPILATION-AUDIT.fr.md), [interface m0boy](m0boy-consommation.fr.md), [plan Z80](platform/RECOMPILATION-Z80.fr.md), [plan 6502](platform/RECOMPILATION-6502.fr.md), [plan SM83](platform/RECOMPILATION-SM83.fr.md), [plan WonderSwan et DOS](platform/RECOMPILATION-WS-DOS.fr.md), [plan 68000](platform/RECOMPILATION-M68K.fr.md), [contexte permanent GBA/GP32](platform/RECOMPILATION-GBA-GP32.fr.md), [contexte permanent Cortex-M0+](platform/RECOMPILATION-M0PLUS.fr.md) |
 | campagne | [CAMPAGNE](CAMPAGNE.fr.md), [remontée des workers](REMONTEE-WORKERS.fr.md) |
 | synchronisation | [DESYNC](DESYNC.fr.md), [critère d'écran](CRITERE-ECRAN.fr.md), [domaines](DOMAINES.fr.md), [DSY4](../desync/docs/DSY4.fr.md) |
