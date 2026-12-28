@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**28 décembre 2026 · R7 cibles indirectes résolues, replis signalés et variantes rejouées. Suite R8, jeu complet.**
+**28 décembre 2026 · R7 terminé ; R8 jeu complet et R9 généralisation non satisfaits (écarts mesurés : 300 trames, 295 050 interprétées, 549 instructions manquantes ; WipEout non commencé).**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -366,3 +366,19 @@ et une cible inconnue, puis `saturn_r7_replay` régénère depuis le fichier
 natives, une nouvelle cible reste signalée. 10/10 tests ciblés réussis.
 Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
 Prochaine action R8, construire et éprouver le jeu complet.
+
+### 28 décembre 2026 · R8/R9, essai borné et écarts mesurés
+
+Départ deepeel `600e8a67`, m0boy `86062669`. Profil NiGHTS partiel
+(64 002 lignes) + `nights.edits` : 1 255 régions / 68 016 instructions /
+12 parties, 121 attentes non reconnues. Build headless dans
+`br/plan/m0-r8` et essai 300 trames d'entrée nulle : arrêt trame 186,
+1 049 312 aiguillages dont 295 050 interprétés (28,1 %), 31 soupapes,
+549 instructions manquantes ; essai strict 20 trames repli à 0x06000794.
+R8 est **non satisfait** (zéro interprété/repli absent, aucun parcours
+menus→fin ni sauvegarde/reprise, profil partiel, mode fidèle non
+comparé). R9 est **non commencé** (aucun profil/build WipEout malgré le
+disque hors dépôt). Voir [la couverture](COUVERTURE.fr.md) et
+[le journal](JOURNAL.fr.md). Les 10 tests synthétiques R2–R7 restent
+verts. Prochaine action : couverture complète du jeu et budget disque
+avant toute construction R8.

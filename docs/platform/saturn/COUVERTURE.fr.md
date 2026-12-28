@@ -1131,3 +1131,56 @@ commande de build dédiée sur le pilote) ; le mode strict marque l'échec
 mais le scénario applicatif reste à faire échouer explicitement. Les
 variantes testées sont une fonction à deux formes et une cible inconnue,
 pas encore un jeu qui réécrit son code en cours de partie.
+
+## R8 · Jeu complet — étape non satisfaite (28 décembre 2026)
+
+L'essai borné porte sur le profil Saturn partiel disponible
+`nightscov/full/code-19490-7f340c36b000.partial.cov` (64 002 rangées,
+3,9 Mo) et les éditions `nights.edits` (17 des 39 lignes appliquées),
+car le profil unifié d'une campagne complète n'est pas produit ici et
+l'espace disque libre est de 4,2 Go quand les sorties complètes
+précédentes occupent 27 Go. `saturn_emit_port` produit 3 images,
+1 255 régions, 68 016 instructions, 11 199 entrées, 12 parties,
+4 patches et 663 appels directs ; les attentes inventorient 75 blocs
+d'un coup, 11 boucles plus longues, 1 délai et 121 boucles non reconnues.
+
+Le lecteur a été construit dans `/run/media/m/Windows/nights/br/plan/m0-r8`
+depuis `m0boy-r4` (`SATURN_NATIVE_SYNC=ON`, `SATURN_PORT_DIR` pointant le
+C généré dans `/tmp/opencode/r8probe`, sans tests). Essai headless avec
+`--bios-hle us-1.00a --mute`, NVRAM neuve dans `/tmp` et 300 trames
+d'entrée nulle :
+
+```sh
+saturn_host "$cue" --bios-hle us-1.00a --mute --nvram /tmp/r8.nvram \
+  --pads /tmp/r8_300.pads --dump /tmp/r8.ram
+```
+
+Résultat observé : la boucle s'arrête à la trame 186, horloge
+88 833 890 cycles, 147 IRQ, 8 172 commandes CD, `slave_cycles=88 833 892` ;
+`port dispatches=1 049 312`, `interpreted=295 050` (28,1 % des
+aiguillages), `slow_reads=848 583`, `slow_writes=699 101`,
+`code_stores=73`, `activations=276`, `drops=15`, `slices=51 636`,
+soupape déclenchée 31 fois (sites principaux 0x06007072 ×12,
+0x0600704c ×7, 0x060071ea ×4), et 549 instructions manquantes annoncées
+pour le fichier de couverture (`--pads`/`--dump` restent dans `/tmp` ; le
+fichier `.cue.found.code` créé à côté du CUE a été retiré). Un essai
+strict de 20 trames confirme le premier repli (`port strict: fallback
+reason 4 at 06000794`) avec 14 191 aiguillages dont 536 interprétés et
+une soupape à 0x06004024.
+
+Ces chiffres montrent l'écart à la sortie R8 : zéro instruction
+interprétée et zéro repli ne sont pas atteints, aucune image, sauvegarde,
+reprise, fin de niveau ni parcours de menu ne sont validés, le profil
+n'est pas complet et le mode fidèle de comparaison n'est pas rejoué. La
+limite de disque et le temps de compilation d'un projet complet
+expliquent l'arrêt de l'essai, pas une conformité partielle.
+
+## R9 · Généralisation — non commencée (28 décembre 2026)
+
+Le disque WipEout est présent hors dépôt
+(`/run/media/m/Windows/roms/saturn/WipEout (Europe)/...cue`) mais aucun
+profil Saturn v1, projet porté, build ni scénario n'ont été générés pour
+ce second titre. R8 n'étant pas satisfait, les contrôles R2 à R8 sur un
+deuxième jeu n'ont pas été refaits et les particularités du premier titre
+ne sont pas isolées. Écart mesuré : 0 % du parcours R9 ; seuls les
+10 tests synthétiques R2–R7 passent après les changements communs.

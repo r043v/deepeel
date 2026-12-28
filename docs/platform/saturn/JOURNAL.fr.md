@@ -1556,3 +1556,42 @@ Limites : comptage par instruction interprétée, orchestration de campagne
 non automatisée sur jeu complet, strict non relié à un échec applicatif
 global, variantes synthétiques seulement. Prochaine action R8, tentative
 de jeu complet et mesure honnête des écarts.
+
+## 28 décembre 2026 · R8/R9, essai de jeu complet et généralisation non satisfaits
+
+Départ deepeel `600e8a67`, m0boy `86062669`. Profil utilisé :
+`/run/media/m/Windows/nights/nightscov/full/code-19490-7f340c36b000.partial.cov`
+(64 002 lignes, 3,9 Mo) + `targets/saturn/games/nights.edits`.
+Émission dans `/tmp/opencode/r8probe` : 3 images, 1 255 régions,
+68 016 instructions, 11 199 entrées, 12 parties, 4 patches, 663 appels
+directs, 17/39 édits ; attentes 75 blocs, 11 boucles, 1 délai,
+121 non reconnues.
+
+```sh
+cmake -S /run/media/m/Windows/nights/plan/m0boy-r4 \
+  -B /run/media/m/Windows/nights/br/plan/m0-r8 -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DSATURN_LTO=OFF \
+  -DM0BOY_LTO=OFF -DSATURN_PORT_DIR=/tmp/opencode/r8probe \
+  -DSATURN_NATIVE_SYNC=ON
+cmake --build /run/media/m/Windows/nights/br/plan/m0-r8 --target saturn_host -j1
+saturn_host "$cue" --bios-hle us-1.00a --mute --nvram /tmp/opencode/r8c.nvram \
+  --pads /tmp/opencode/r8_300.pads --dump /tmp/opencode/r8c.ram
+```
+
+Résultat 300 trames d'entrée nulle : arrêt trame 186, 88 833 890 cycles,
+147 IRQ, 8 172 commandes CD, 1 049 312 aiguillages dont 295 050 interprétés
+(28,1 %), 848 583 lectures et 699 101 écritures lentes, 73 écritures de
+code, 276 activations, 15 abandons de région, 51 636 tranches, soupape
+31 fois (0x06007072 ×12, 0x0600704c ×7, 0x060071ea ×4), 549 instructions
+manquantes. Essai strict 20 trames : premier repli raison 4 à 0x06000794,
+14 191 aiguillages / 536 interprétés, soupape 0x06004024. Le
+`Nights...cue.found.code` créé à côté du CUE a été supprimé ; dumps et
+NVRAM sont restés dans `/tmp`.
+
+R8 est déclaré **non satisfait** : aucune validation démarrage à froid,
+menus, niveaux, transitions, échec, fin, sauvegarde et reprise ; zéro
+interprété/zéro repli non atteint ; profil partiel seulement ; mode
+fidèle non comparé. R9 est **non commencé** : disque WipEout présent
+hors dépôt mais aucun profil/build/contrôle du second titre. Aucun
+changement de code pour R8/R9 ; seuls les 10 tests synthétiques R2–R7
+restent verts.
