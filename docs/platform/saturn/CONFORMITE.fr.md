@@ -92,7 +92,7 @@ sans écart entre CPU et Vulkan) :
 | Bit `ODD` de TVSTAT figé en entrelacement | confirmé | corrigé (`odd-field`, voir 12-02a) |
 | Entrelacement simple densité | confirmé | écarté : image identique sur les deux champs |
 | `EXLTFG`, `EXSYFG`, écran externe (V2-6) | confirmé | écarté : matériel additionnel |
-| V1-6 : `TVMR` rotation 16/8 et HDTV | confirmé | à faire : mode rare, aucun film de référence ne l'emploie, effort élevé |
+| V1-6 : `TVMR` rotation 16/8 et HDTV | confirmé | corrigé : dessin 8bpp 512×512 (rotation 8), lecture tournée par le paramètre A de VDP2 (rotation 16/8), mode moniteur 480 lignes 2×2 (HDTV), effacement associé, logiciel et Vulkan (`saturn_vdp1_manual_test` `tvmr`, `saturn_vdp2_effects_test`, `saturn_tvmr_test`) ; ST-013 §4.1 tableau 4.2, ST-058 §6.4 |
 | Sprite à point de zoom en `W+1`, `ENDR`, reprise par `COPR`, temps par commande | incertain | inchangé (voir §1) |
 | Effacement VDP1 en 8 bits et en double entrelacement, commandes 7 et 11 | réfuté | voir §1 |
 | Manches de personnages hachées (§1.9 de l'audit) | incertain | modes 6 et 7 corrigés (V1-2) ; le symptôme n'a pas été revu en jeu |
