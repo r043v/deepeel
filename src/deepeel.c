@@ -101,6 +101,7 @@ static int cmd_m0plus(int argc, char **argv, int default_pokitto);
 #include "explore/cli.h"
 #include "core/dpmachine.h"
 #include "core/emuprofile.h"
+#include "m0_pop.h"
 
 static void usage(void) {
     fprintf(stderr,
@@ -2971,6 +2972,9 @@ static int cmd_m0plus(int argc, char **argv, int default_pokitto) {
     size_t size = 0;
     uint8_t *data = nes_read_file(argv[3], &size);
     if (!data) { fprintf(stderr, "deepeel: cannot read %s\n", argv[3]); return 1; }
+    // a loader .pop: keep the flash image, as m0recomp does, so coverage offsets agree
+    const size_t pop = m0_pop_offset(data, size);
+    if (pop) { memmove(data, data + pop, size - pop); size -= pop; }
     int pokitto = default_pokitto;
     const char *board = NULL;
     for (int i = 4; i + 1 < argc; ++i)
@@ -3070,6 +3074,7 @@ static ArSystem ar_detect(const char *path) {
     if (!strcmp(ext, ".cue") || !strcmp(ext, ".mds") || !strcmp(ext, ".mdf") || !strcmp(ext, ".ccd") || !strcmp(ext, ".chd")) return AR_SATURN;   // disc images: the Saturn explorer (other disc systems have none yet)
     if (!strcmp(ext, ".com") || (n >= 2 && !memcmp(h, "MZ", 2))) return AR_DOS;
     if (!strcmp(ext, ".vec")) return AR_VECTREX;
+    if (!strcmp(ext, ".pop")) return AR_POKITTO;   // a Pokitto loader container
     if ((!strcmp(ext, ".bin") || !strcmp(ext, ".m0")) && n >= 8) {
         uint32_t sp = (uint32_t)h[0] | (uint32_t)h[1] << 8 | (uint32_t)h[2] << 16 | (uint32_t)h[3] << 24;
         uint32_t reset = (uint32_t)h[4] | (uint32_t)h[5] << 8 | (uint32_t)h[6] << 16 | (uint32_t)h[7] << 24;

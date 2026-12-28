@@ -780,6 +780,8 @@ add_library(deepeel_m0plus STATIC
   ${M0BOY_DIR}/targets/m0plus/runtime/lpc11u68.c
   ${M0BOY_DIR}/targets/m0plus/runtime/m0_sdcard.c)
 target_include_directories(deepeel_m0plus PUBLIC src PRIVATE ${M0BOY_DIR}/targets/m0plus/runtime)
+# m0_pop.h: the .pop reader deepeel and m0recomp share
+target_include_directories(deepeel_lib PRIVATE ${M0BOY_DIR}/targets/m0plus/runtime)
 target_link_libraries(deepeel_m0plus PUBLIC deepeel_core m)
 target_link_libraries(deepeel_lib PUBLIC deepeel_m0plus)
 
