@@ -97,8 +97,48 @@ def build_gba_video(out):
         f.write(struct.pack("<38400H", *pixels))
         f.write(struct.pack("<256H", *palette))
 
+def build_gba_sram(out):
+    # Copy what the SRAM holds to IWRAM (256 bytes, then its last byte), then, only if it is blank, write the pattern.
+    # A second process started on the same save file alone must therefore copy the pattern. All ARM.
+    words = [0] * (0xc0 // 4)
+    words[0] = 0xea00002e               # b c0
+    words += [
+        0xe3a0040e,                     # c0  mov r0, #0x0e000000 (SRAM, byte bus)
+        0xe3a01403,                     # c4  mov r1, #0x03000000 (IWRAM)
+        0xe59f4050,                     # c8  ldr r4, =0x7fff
+        0xe3a02000,                     # cc  mov r2, #0
+        0xe7d03002,                     # d0  ldrb r3, [r0, r2]
+        0xe7c13002,                     # d4  strb r3, [r1, r2]
+        0xe2822001,                     # d8  add r2, r2, #1
+        0xe3520c01,                     # dc  cmp r2, #256
+        0x1afffffa,                     # e0  bne d0
+        0xe7d03004,                     # e4  ldrb r3, [r0, r4]
+        0xe5c13100,                     # e8  strb r3, [r1, #256]
+        0xe5d03000,                     # ec  ldrb r3, [r0]
+        0xe35300ff,                     # f0  cmp r3, #0xff
+        0x1a000008,                     # f4  bne 11c
+        0xe3a02000,                     # f8  mov r2, #0
+        0xe3a0300b,                     # fc  mov r3, #11
+        0xe7c03002,                     # 100 strb r3, [r0, r2]
+        0xe2833025,                     # 104 add r3, r3, #37
+        0xe2822001,                     # 108 add r2, r2, #1
+        0xe3520c01,                     # 10c cmp r2, #256
+        0x1afffffa,                     # 110 bne 100
+        0xe3a0305a,                     # 114 mov r3, #0x5a
+        0xe7c03004,                     # 118 strb r3, [r0, r4]
+        0xeafffffe,                     # 11c b 11c
+        0x00007fff,                     # 120 literal
+    ]
+    image = bytearray(struct.pack("<%dI" % len(words), *words).ljust(0x400, b"\0"))
+    image[0xa0:0xa8] = b"SRAMTEST"
+    image[0xb2] = 0x96
+    image[0x200:0x209] = b"SRAM_V113"   # the save library's name, word aligned
+    with open(os.path.join(out, "fix_gba_sram.gba"), "wb") as f:
+        f.write(image)
+
 def build_gba(out):
     build_gba_video(out)
+    build_gba_sram(out)
     # fix_gba_branch: the cartridge; fix_gba_multiboot: the same program linked for the external RAM, behind the entry
     # branch and the two bytes the link cable transfer fills in.
     for name, base, moved in (("fix_gba_branch", 0x08000000, 0), ("fix_gba_multiboot", 0x02000000, 0x20)):

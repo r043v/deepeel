@@ -133,6 +133,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_multiboot.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_video.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_native.gba
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gba_sram.gba
   ${CMAKE_CURRENT_BINARY_DIR}/fix_index_domain.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_sega_mapper.sms
   ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb
@@ -1138,6 +1139,10 @@ if(TARGET deepeel AND TARGET m0recomp)
     add_test(NAME native_film COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_film.py $<TARGET_FILE:deepeel>)
     set_tests_properties(native_film PROPERTIES TIMEOUT 900
       ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    # the SRAM of the faithful and port builds, written by one process and read back by the next
+    add_test(NAME gba_sram_save COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_sram.py
+      $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(gba_sram_save PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 600)
     # a disc nobody has run: its static analysis alone gives the port build its code
     add_test(NAME saturn_static_disc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/saturn_static_disc.py $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
     # the platform conventions, one test per platform (docs/CONVENTIONS-PLATEFORMES.fr.md): coverage v1 read
