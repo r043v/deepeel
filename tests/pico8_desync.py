@@ -793,6 +793,40 @@ __gfx__
 """)
         spans_cart = cart.read_text()
         spans = capture(reference, "spans")
+        # _ENV as a value and as a local, computed global names, objects as environments.
+        cart.write_text(header + """n=0
+g=_ENV
+function step(_ENV)
+ x+=vx
+ if x>100 or x<0 then vx=-vx end
+end
+a=setmetatable({x=3,vx=2},{__index=_ENV})
+function show(_ENV)
+ pset(x,30,8)
+end
+function _update()
+ step(a)
+ g["v"..(n%4)]=n
+ _ENV.n=n+1
+end
+function _draw()
+ cls(1)
+ show(a)
+ local total=0
+ for i=0,3 do total+=g["v"..i] or 0 end
+ pset(total%128,40,11)
+ do
+  local outer=_ENV
+  local _ENV={w=5,pset=outer.pset}
+  w+=1
+  pset(w,50,12)
+ end
+ pset(n%128,60,g.n==n and 10 or 8)
+end
+__gfx__
+""")
+        env_cart = cart.read_text()
+        env_trace = capture(reference, "env")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -904,6 +938,7 @@ __gfx__
             ("mem", mem_cart, mem),
             ("split", split_cart, split_trace),
             ("spans", spans_cart, spans),
+            ("env", env_cart, env_trace),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),

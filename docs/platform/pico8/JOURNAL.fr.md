@@ -767,3 +767,8 @@ Profil (300 trames, instructions hôte) : print 24 %, sspr 10 %, alloc_imm_try 1
 ## 2026-12-29 — P12, premier pas — ellipses pleines et sqrt
 
 Profils : Train Ride passait 18 % dans les rangées d'ellipses (pixel par pixel) et 9 % dans sqrt ; Celeste 16 % dans les sprites et 11 % dans les lectures de champs, le code Lua traduit restant une petite part. Les rangées passent par le remplissage de rectfill et sqrt démarre au premier bit utile. **Train Ride 419 k → 354 k instructions par image (−15 %)**, scénario spans (clip, caméra, sqrt) identique à femto8, CTest 1/1. Ces parts sont mesurées sur PC ; sur Cortex-M0+ elles peuvent différer.
+
+<a id="p03t"></a>
+## 2026-12-29 — P03o — _ENV comme valeur, noms calculés, objets pris pour environnement
+
+p8c détecte une cartouche qui lit ou écrit `_ENV`, a une locale `_ENV` ou calcule un nom de globale. Ses globales vivent alors dans une table, `_ENV` devient une variable capturée ordinaire, et `_init`, `_update`, `_draw` sont relus avant chaque appel. Les autres cartouches gardent les variables C. Au passage, une locale `_ENV` vue par une fonction imbriquée n'est plus prise pour les globales. Scénario env identique à femto8 sur 600 trames, restauration comprise ; CTest 1/1. Le coût de ce mode n'est pas mesuré. `_G` n'est pas défini, comme dans femto8 (non vérifié sur le vrai PICO-8). Non vérifié : ce mode avec les coroutines, sur console.
