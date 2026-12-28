@@ -57,7 +57,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | Neo Geo | `cov_loop_neogeo` | `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | idem | `bench_neogeo68k` : 21,61 (68000) ; `bench_neogeo` : 40,08 (Z80 son) |
 | Neo Geo Pocket | `cov_loop_ngp` | `ngp_end_to_end`, `ngp_port_end_to_end` | idem | `bench_ngp` : 26,35 |
 | WonderSwan | `cov_loop_ws` | `wonderswan_end_to_end` | idem | `bench_ws` : 44,44 |
-| Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état ; ni image ni son) | idem | `bench_vectrex` : 18,00 |
+| Vectrex | `cov_loop_vectrex` | `vectrex_end_to_end` (ligne d'état, image PPM et son WAV) | idem | `bench_vectrex` : 18,00 |
 | DOS (LE) | `cov_loop_dos` (voir ci-dessous) | `dos_end_to_end` | idem | `bench_dos` : 36,24 |
 | Cortex-M0+ META | `cov_loop_meta` | `m0plus_native_end_to_end` | idem | `bench_meta` : 12,11 |
 | Cortex-M0+ Pokitto | `cov_loop_pokitto` | `m0plus_native_end_to_end` | idem | `bench_pokitto` : 107,22 |
@@ -76,7 +76,6 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 - Game Boy : `state_hash` comprend TIMA, mis à jour paresseusement, et le PC vu par le rappel d'image au milieu d'une
   instruction. Sur la fixture complète de `meta_target_end_to_end`, seules les images et la WRAM sont égales ;
   `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
-- Vectrex : les empreintes ne couvrent ni l'image ni le son.
 - Neo Geo : l'hôte imprime depuis le 28/12 un `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) ; `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur, avec l'image et le son.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
 - PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
@@ -290,7 +289,7 @@ couverture de ROM ni second interpréteur du même projet.
 | MSX | `tests/test_msx_e2e.py` : `run_hash`, image et son = `--interp` |
 | NES | `tests/test_nes_e2e.py` : `run_hash` (NROM et UROM) = `--interp` ; `tests/6502_bench.py nes` : hash d'état |
 | PC Engine | `tests/test_pce_e2e.py` : `run_hash` = `--interp` ; `tests/6502_bench.py pce` : hash d'état ; `tests/test_pce_cd_e2e.py` : `run_hash`, image PPM et WAV du disque CD synthétique = `--interp` |
-| Vectrex | `tests/test_vectrex_e2e.py` : ligne d'état (`run_hash`, registres, hash RAM) = `--interp` ; ne compare ni image ni son/WAV et ne teste pas le retour des manques |
+| Vectrex | `tests/test_vectrex_e2e.py` : ligne d'état (`run_hash`, registres, hash RAM), image PPM et son WAV = `--interp`, sur le programme de dessin et les huit graines aléatoires ; ne teste pas le retour des manques ; `cov_loop_vectrex` compare aussi `image_hash` et `audio_hash` |
 | Mega Drive | `tests/test_megadrive_e2e.py` : `run_hash`, `image_hash`, `audio_hash` ; `tests/test_md_z80.py` : trois empreintes |
 | SNES | `tests/test_snes_e2e.py` : sorties stables (`run_hash` et `cycles` masqués) = `--interp`, capture PPM attendue (fond rouge) ; `tests/test_snes_recomp.py` : `snes_t` complet comparé pour 256 opcodes × 8 contextes (2 048 cas, 0 échec) |
 | Neo Geo | `tests/m68k_forms_ng` (`m68k_forms_test.c` avec `FORMS_NEOGEO`) : état, RAM, cycles et accès comparés à l'interpréteur ; `tests/test_ng_port.py` et `cov_loop_neogeo` : `state_hash` (FNV-1a carte + 68000 + Z80), image et son comparés à l'interpréteur ; Z80 son : hash d'état `eb9cbce5da11caff` sur fixture synthétique (`docs/NEOGEO.fr.md`) |

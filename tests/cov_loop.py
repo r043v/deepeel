@@ -363,7 +363,7 @@ def neogeo_fixture(path):
 
 SPECS = {
     "gbc": dict(tag="gb", system="gameboy", target="meta", cli=["explore"], fixture=gbc_fixture, ext=".gbc", frames=4, precise=True, host="loop_host"),
-    "vectrex": dict(no_tokens=True, system="vectrex", target="pc", cli=["vectrex", "explore"], fixture=vectrex_fixture, ext=".vec", frames=4, precise=True, bios=True, host="vectrex_pc"),
+    "vectrex": dict(no_tokens=True, system="vectrex", target="pc", cli=["vectrex", "explore"], fixture=vectrex_fixture, ext=".vec", frames=4, precise=True, bios=True, host="vectrex_pc", dumps=[".ppm", ".wav"]),
     "dos": dict(no_tokens=True, declined=(0xCD, 0xEE, 0x8E), system="dos", target="desktop", cli=["dos", "explore-hle"], fixture=dos_fixture, ext=".exe", frames=100000, length="--steps"),
     "meta": dict(no_tokens=True, system="meta", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "meta"], fixture=lambda p: m0plus_fixture(p, 0x4000, 0x20000000), ext=".bin", frames=3, host="m0_headless"),
     "pokitto": dict(no_tokens=True, system="pokitto", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "pokitto"], fixture=lambda p: m0plus_fixture(p, 0, 0x10000000), ext=".bin", frames=40, length="--steps", host="m0_native_pc"),

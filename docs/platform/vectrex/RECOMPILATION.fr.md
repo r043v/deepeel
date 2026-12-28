@@ -46,5 +46,8 @@ L'ancien relevé (11,1/145,1 sur une boucle de 11 instructions/47 cycles en 600 
 d'une autre fixture et d'un autre décompte ; il est remplacé par le chiffre ci-dessus. Le
 projet traduit compile les régions 6809 (`src/vx_gen.c`), la boucle d'attente VIA étant sautée
 par le détecteur de spin ; le même binaire avec `--interp` sert d'oracle. Le test
-`tests/test_vectrex_e2e.py` compare la ligne d'état (`run_hash`, registres, hash RAM) à
-l'interpréteur et ne vérifie ni image ni son ; il ne teste pas la boucle de retour des manques.
+`tests/test_vectrex_e2e.py` compare la ligne d'état (`run_hash`, registres, hash RAM), l'image
+PPM et le son WAV à l'interpréteur, sur le programme de dessin et les huit graines aléatoires
+(la fixture écrit aussi l'AY-3-8912 pour un son non silencieux) ; il ne teste pas la boucle de
+retour des manques. `cov_loop_vectrex` compare en plus `image_hash` et `audio_hash` entre les
+passes interprétée et traduite.

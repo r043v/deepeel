@@ -33,3 +33,9 @@ côté forcé et boucle finale), l'exploration produit une section
 et le projet Vectrex généré compile (`vx_gen.c`). Les têtes statiques portent
 `kStart` ; `m0recomp` ne suit plus de branches ni de vecteurs par lui-même.
 Ces nombres sont des observations de l'outil, pas des mesures matérielles.
+
+## Recompilation : image et son
+
+`cov_loop_vectrex` compare les empreintes d'état, d'image PPM et de son WAV entre la passe
+interprétée et la passe traduite de la fixture synthétique ; `tests/test_vectrex_e2e.py`
+compare aussi l'image et le WAV à `--interp` sur la cartouche de dessin et le code aléatoire.
