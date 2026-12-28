@@ -438,6 +438,30 @@ static void cart_rom(Saturn *s)
     s->cart_rom = NULL; s->cart_rom_size = 0;
 }
 
+// ST-TECH-47 3 and 5: the 8 Mbit extension RAM cartridge answers ID $5A and holds 512 KiB of DRAM0 at $22400000 and
+// 512 KiB of DRAM1 at $22600000; the 32 Mbit one answers $5C and fills $22400000-$227FFFFF.
+static void cart_ram_8m(Saturn *s)
+{
+    s->cart_ram_enabled = SATURN_CART_RAM_8M;
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    check((uint32_t)saturn_peek(s, 0x24ffffffu), 0x5au, "8 Mbit cartridge ID");
+    static const uint32_t dram[] = { 0x22400000u, 0x2247fffcu, 0x22600000u, 0x2267fffcu };
+    for (unsigned i = 0; i < 4; i++) p32(s, dram[i], 0x11223300u + i);
+    for (unsigned i = 0; i < 4; i++) check(g32(s, dram[i]), 0x11223300u + i, "8 Mbit DRAM0/DRAM1");
+    check(g32(s, 0x02600000u), 0x11223302u, "DRAM1 through the cached alias");
+    static const uint32_t none[] = { 0x22480000u, 0x22500000u, 0x22680000u, 0x22700000u };
+    for (unsigned i = 0; i < 4; i++) {
+        p32(s, none[i], 0x55667788u);
+        check(g32(s, none[i]), 0xffffffffu, "nothing outside the two DRAMs");
+    }
+    for (unsigned i = 0; i < 4; i++) check(g32(s, dram[i]), 0x11223300u + i, "a write outside does not reach them");
+    s->cart_ram_enabled = SATURN_CART_RAM_32M;
+    check((uint32_t)saturn_peek(s, 0x24ffffffu), 0x5cu, "32 Mbit cartridge ID");
+    p32(s, 0x22480000u, 0x55667788u);
+    check(g32(s, 0x22480000u), 0x55667788u, "32 Mbit fills the window");
+    s->cart_ram_enabled = 0;
+}
+
 // ST-210 No. 1 and the SCU manual figure 2.2: SCU DMA reads the A-bus (CS0 data ROM, dummy space) into work RAM
 // but never writes the A-bus.
 static void dma_abus_sources(Saturn *s)
@@ -663,7 +687,7 @@ int main(int argc, char **argv)
         { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field }, { "slave-blank", slave_blank },
         { "exceptions", exceptions }, { "ftcsr-write", ftcsr_write }, { "ocr-read", ocr_read }, { "divu-interrupt", divu_interrupt },
         { "dsp-dma-vdp2", dsp_dma_vdp2 }, { "dma-long-table", dma_long_table }, { "wtcsr-reserved", wtcsr_reserved }, { "nmi-request", nmi_request },
-        { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources }, { "sysres", sysres }, { "state-save", state_save },
+        { "cart-rom", cart_rom }, { "cart-ram-8m", cart_ram_8m }, { "dma-abus-sources", dma_abus_sources }, { "sysres", sysres }, { "state-save", state_save },
         { "scu-timers", scu_timers }, { "dma-sound-request", dma_sound_request },
     };
     Saturn *s = calloc(1, sizeof *s);

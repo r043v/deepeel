@@ -1,5 +1,11 @@
 # Sega Saturn : journal détaillé
 
+## 28 décembre 2026 — carte RAM 8 Mbit (CART-02a)
+
+`--cart-ram-1m` (`saturn_host`, `deepeel saturn`) : ID `$5A`, DRAM0 de 512 Kio à `$22400000`, DRAM1 de 512 Kio à
+`$22600000`, rien entre les deux (ST-TECH-47 §3, §5). `--cart-ram-4m` ne change pas. Essais `cart-ram-8m`, fidélité,
+bus, HLE, DMA SCU.
+
 ## 28 décembre 2026 — couvercle et changement de disque (CD-02a)
 
 Un jeu sur plusieurs disques ne pouvait pas passer au suivant. Le bloc CD a maintenant un couvercle (ST-162 §4.1,

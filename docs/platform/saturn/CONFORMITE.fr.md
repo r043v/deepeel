@@ -5,6 +5,8 @@ manuel Sega. Code de référence : m0boy `targets/saturn`.
 
 **État : chaque écart a une ligne : VDP1 et VDP2 aux §1 et §2, les autres au §5, toutes jugées sur code et manuel. Les écarts confirmés de cette passe sont corrigés avec leur test : cartouche ROM CS0 et sources DMA A-bus, `SYSRES`, souris et multitaps SMPC, timers SCU 0/1 et facteur DMA 5, modes `TVMR` ; les rares lignes encore écartées au §5 donnent leur raison.**
 
+**Lot du 28/12 (soir)** : les écarts des §1 et §2 qui n’avaient pas de ligne sont classés (tableau à la fin du §2) ; deux mises à l’écart qui touchaient des jeux du commerce sont corrigées, le changement de disque (CD-02a) et la carte RAM 8 Mbit (CART-02a). Film NiGHTS non rejoué.
+
 **Relecture du 28/12 : l'état sauvegardé contient désormais les compteurs et l'état des timers SCU 0/1, le niveau Sound Request, le mode TVM d'effacement VDP1 et le drapeau `SYSRES`, rangés dans les trous de padding de `SaturnState` et `SaturnStateDump` : tailles 8 499 680 et 8 499 648 octets et offsets de tous les champs existants inchangés (vérifié par `pahole` avant/après). Un état sauvegardé en cours de ligne avec les deux timers actifs rejoue les mêmes IRQ aux mêmes horloges (`saturn_state`, `saturn_fidelity_state-save`).**
 
 ## 1. VDP1
@@ -98,6 +100,24 @@ sans écart entre CPU et Vulkan) :
 | Sprite à point de zoom en `W+1`, `ENDR`, reprise par `COPR`, temps par commande | incertain | inchangé (voir §1) |
 | Effacement VDP1 en 8 bits et en double entrelacement, commandes 7 et 11 | réfuté | voir §1 |
 | Manches de personnages hachées (§1.9 de l'audit) | incertain | modes 6 et 7 corrigés (V1-2) ; le symptôme n'a pas été revu en jeu |
+
+### Écarts des §1 et §2 sans ligne jusqu’ici (28/12)
+
+Relecture entrée par entrée des §1 et §2 de `FIDELITE.fr.md` : ceux-ci n’avaient pas de ligne ci-dessus.
+
+| Écart | Verdict | Suite |
+|-------|---------|-------|
+| VDP1, FBCR : changement manuel non distingué par les écritures de FCM/FCT | réfuté | une écriture avec FCM=1 arme le mode manuel, FCT choisit changement ou effacement (`saturn_devices.c` `vdp1_exchange`) ; FCM=0 avec FCT=1 est interdit (ST-013 §4.2). L’échéance au front de ligne après VBlank OUT reste une mesure |
+| VDP1, effacement : X1≥X3 ou Y1>Y3 | réfuté | un point, huit en rotation et HDTV (`v1_erase`, essai `saturn_vdp1_manual_test`) |
+| VDP1, mode 5 : seuils des codes transparent et de fin | écarté | ils ne diffèrent que sur 0001H-7FFEH, « setting prohibited » (ST-013, mode RGB) |
+| VDP1, tracé des lignes et polylignes différent des quadrilatères | incertain | ST-013 ne donne pas d’algorithme de parcours |
+| VDP1, pré-découpage des lignes en mode « extérieur » | écarté | coût de tracé seulement, sans mesure |
+| VDP1, framebuffer de 512 points quelle que soit la résolution | réfuté | c’est le format du framebuffer (ST-013 §4.1) |
+| VDP2, fenêtre de calcul de couleur sans bits d’activation propres | réfuté | WCTLD bits 8-15 (CCW0A à CCLOG) ont la disposition des autres fenêtres, que le code lit par l’octet haut (ST-058 ch. 8) |
+| VDP2, mosaïque verticale en rotation et conflit avec le défilement par cellule (shader) | réfuté | `vdp2.comp` `mosaicPos` ne prend que l’horizontale en rotation et coupe le défilement par cellule sous mosaïque |
+| VDP2, CRMD=3 lu comme le mode 2 | écarté | valeur interdite (ST-058 §3.2) |
+| VDP2, VRAM de 8 Mbit (VRAMSZ) | écarté | extension qu’aucune console ne porte |
+| VDP2, relecture des registres en écriture seule | écarté | un programme valide ne les relit pas |
 
 ## 3. SH-2, bus, SCU, SMPC, bloc CD
 
@@ -247,7 +267,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | MEM-01d | Modem / NetLink absent | incertain | ici | inchangé : périphérique non documenté, comportement d’une console sans modem — `saturn_bus.c:47` ; aucun document NetLink |
 | MEM-02a | Interface SMPC : seule l'interface registres existe ; ports directs … | confirmé | ici | écarté : nul pour les jeux qui passent par INTBACK (ST-TECH-42) |
 | MEM-03a | Routage MINIT → FRT esclave, SINIT → FRT maître : l'audit se … | réfuté | ici | `saturn_devices.c:147` ; Dual CPU bulletin §2.2 |
-| MEM-04a | RAM cart : seul le mode 32 Mbit (4 Mio, ID $5C) existe ; mode 8 … | confirmé | ici | écarté : les jeux qui acceptent la carte 1 Mio acceptent la carte 4 Mio |
+| MEM-04a | RAM cart : seul le mode 32 Mbit (4 Mio, ID $5C) existe ; mode 8 … | confirmé | ici | corrigé : mode 8 Mbit (ID $5A, DRAM0 et DRAM1 de 512 Kio), `--cart-ram-1m` (`test_saturn_fidelity` `cart-ram-8m`) ; ST-TECH-47 §3, §5. Les miroirs hors des deux DRAM ne sont pas documentés : rien n’y répond |
 | MEM-04b | Écriture d'initialisation $257EFFFE (mot) ignorée | confirmé | ici | écarté : écriture d’initialisation sans retour ; la carte répond sans elle (plus permissif, sans effet sur un jeu qui l’écrit) — `saturn_bus.c:251` ; ST-TECH-47 §4 |
 | MEM-04c | SCU DMA refusé sur la RAM cart (source et destination) alors que la … | confirmé | ici | corrigé (§3, `test_saturn_fidelity` `dma-abus`) |
 | MEM-04d | Dummy A-bus $05000000 : données non définies et ASR1 (bus … | confirmé | ici | écarté : zone factice, valeurs non définies par la doc — `saturn_bus.c:251` ; ST-097 §3.6 |
@@ -407,7 +427,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | BUP-02e | Format de bloc (64 octets, 4 réservés, en-tête 30 octets, chaînage … | sans objet | ici | `saturn_hle_bup.c:10` ; ST-162-R1 p. 40-42 |
 | CART-01a | Cartouche de sauvegarde CS1 optionnelle : adressage/ID $21 hors … | sans objet | ici | `saturn_bus.c:197` ; ST-162-R1 p. 39-40 |
 | CART-01b | La cartouche de sauvegarde CS1 n'est ni intégrée à BUP_* (device 1) … | confirmé | ici | écarté : avec BUP-01d et BUP-02a — `saturn_bus.c:197` ; ST-162-R1 p. 40 |
-| CART-02a | Extended RAM Cartridge : pas de mode 8 Mbit (ID $5Ah), seulement 32 … | confirmé | ici | écarté : les jeux qui acceptent la carte 1 Mio acceptent la carte 4 Mio |
+| CART-02a | Extended RAM Cartridge : pas de mode 8 Mbit (ID $5Ah), seulement 32 … | confirmé | ici | corrigé avec MEM-04a ; la mise à l’écart précédente (« un jeu qui accepte 1 Mio accepte 4 Mio ») n’était pas établie, ST-TECH-47 §5 prévoit le contraire |
 | CART-02b | Pas de vérification de l'écriture d'initialisation à $257EFFFE | sans objet | ici | `saturn_bus.c:251` ; ST-TECH-47 §4 |
 | CART-02c | Registres A-bus ASR0/AREF non appliqués ; vitesse carte ≈ WRAM au … | confirmé | ici | écarté : attentes programmables des cartouches mémoire, sans effet sur les données ; accès plus rapide, aucun jeu du commerce identifié n’en dépend — `saturn_devices.c:1833` ; ST-097 §3.6 |
 | CART-02d | Restrictions DMA/burst de la RAM cart : « écritures SCU DMA … | réfuté | ici | `saturn_devices.c:322` ; ST-TECH-47 §7 ; ST-210 n° 1 |
@@ -451,7 +471,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | 13-10 | Rendu VDP2 logiciel volontairement simplifié (pas d'ombres, … | confirmé | ici | corrigé (§2 : V2-1 à V2-5, puis gradation, RBG1 et coefficients, m0boy `4d0b3cbd`) |
 | 13-11 | HLE : boot synthétique, commandes son manquantes + moteur de … | confirmé | ici | écarté : doublon de HLE-03a, 03c, 05a, 05c |
 | 13-12 | Horloge PAL non ralentie (mêmes cycles/ligne qu'en NTSC, pas de … | confirmé | ici | corrigé avec 12-01b |
-| 13-13 | Cartes/cartouches non modélisées : ROM CS0 absente, mode 8 Mbit … | confirmé | ici | ROM CS0 corrigée avec CART-03a (mode 8 Mbit de la RAM cart toujours écarté, voir CART-02a) |
+| 13-13 | Cartes/cartouches non modélisées : ROM CS0 absente, mode 8 Mbit … | confirmé | ici | ROM CS0 corrigée avec CART-03a, mode 8 Mbit avec CART-02a |
 | 13-14 | Présentation vidéo … | sans objet | ici | `saturn_vdp.c:1925` ; sans objet matériel |
 | 13-15 | Performances et confort (SATURN_OVERCLOCK/PORT_PACE, … | sans objet | ici | `saturn_cd.c:51` ; sans objet matériel |
 | 13-16 | Diagnostics (DEEPEEL_SAT_*, DEEPEEL_HLELOG, SATURN_DEVICE_PROFILE, … | sans objet | ici | `saturn_devices.c:697` ; sans objet matériel |

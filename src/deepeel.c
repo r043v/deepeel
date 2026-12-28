@@ -2011,7 +2011,8 @@ static int cmd_saturn(int argc, char **argv)
         if (i + 1 < argc && !strcmp(opt, "--nvram")) { nvram = argv[++i]; continue; }
         if (i + 1 < argc && !strcmp(opt, "--dsy-pad")) { dsy_pad_path = argv[++i]; continue; }
         if (!strcmp(opt, "--dsy-no-image")) { dsy_no_image = 1; continue; }
-        if (!strcmp(opt, "--cart-ram-4m")) { cart_ram = 1; continue; }
+        if (!strcmp(opt, "--cart-ram-4m")) { cart_ram = SATURN_CART_RAM_32M; continue; }
+        if (!strcmp(opt, "--cart-ram-1m")) { cart_ram = SATURN_CART_RAM_8M; continue; }
         if (i + 1 < argc && !strcmp(opt, "--cart-rom")) { cart_rom_path = argv[++i]; continue; }
         if (live && !strcmp(opt, "--mute")) { mute = 1; continue; }
         if (!strcmp(opt, "--dsy-window")) { dsy_window = 1; continue; }
