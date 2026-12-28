@@ -315,12 +315,14 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_joined.cue
   ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn_cd.iso
   ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_ng_banks.zip
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_md_ssf2.md
 )
 
 add_custom_command(
   OUTPUT ${FIXTURES}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_BINARY_DIR}
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/common.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gb.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/md.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/z80.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ngp.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/nes_pce.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/movies.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gp32.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gba.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dos.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/saturn.py
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/build_fixtures.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/common.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gb.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/md.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/z80.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ngp.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/nes_pce.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/movies.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gp32.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gba.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dos.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/saturn.py ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/neogeo.py
   COMMENT "building synthetic ROM fixtures"
 )
 
@@ -1153,6 +1155,13 @@ if(TARGET deepeel AND TARGET m0recomp)
       set_tests_properties(cov_loop_${platform} PROPERTIES TIMEOUT 600 LABELS conformance
         ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endforeach()
+    # the same PC in two cartridge banks: coverage, translation and replay (68000 plan, M1)
+    add_test(NAME ng_banks_chain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ng_banks_chain.py
+      $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ng_banks)
+    set_tests_properties(ng_banks_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900)
+    add_test(NAME md_ssf2_chain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/md_ssf2_chain.py
+      $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/md_ssf2)
+    set_tests_properties(md_ssf2_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900)
     # host instructions per guest instruction, against the recorded costs (skipped without perf)
     foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws vectrex dos meta pokitto)
       add_test(NAME bench_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py

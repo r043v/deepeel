@@ -82,3 +82,50 @@ M0BOY_DIR="$PWD/../m0boy" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python3 te
   --m0recomp "$d/bin/m0recomp" --deepeel "$PWD/build/deepeel" --work "$PWD/build/tests/bench/m68audit" \
   --check tests/bench_reference.json neogeo68k
 ```
+
+## Journal de reprise — 28 décembre 2026, M0 et M1
+
+Branche `ag-m68k-1228` des deux dépôts, parties de m0boy `a801a6f2` et deepeel `ee588229`. Résultat côté m0boy : `02918e5c`. Constructions `-j1`, sans LTO
+(`-DM0BOY_LTO=OFF -DDP_LTO=OFF`). Aucune ROM réelle, aucun essai sur matériel.
+
+**M0 (code non modifié).** 9/9 tests m0boy, 3/3 tests deepeel (`md_milestone`, `core_md_dma_copy`, `neogeo_tables`).
+`bench_md` 30,19 natif et 273,22 interprété ; `bench_neogeo68k` 21,61 et 493,82 (instructions hôte par instruction invitée).
+
+**M1.** Deux témoins sur fixtures générées : `ng_banks_chain` (cartouche Neo Geo, deux banques au même PC) et
+`md_ssf2_chain` (cartouche Mega Drive de 5 Mio, mapper SSF2). Chaîne deepeel, couverture non retouchée, m0recomp, modes
+fidèle et portage, mêmes empreintes que l'interpréteur, exactement les 8 instructions de la banque B interprétées.
+
+Défauts trouvés et corrigés :
+
+| Défaut | Correction |
+|---|---|
+| Neo Geo, portage : un appel direct pouvait mener de A dans le code traduit de la banque A alors que B était sélectionnée (reproduit sur le code d'origine : 63 instructions contre 73, état différent). | Appel direct seulement dans la même vue (`emitter.cpp`). |
+| Mega Drive mappée : une lecture à adresse constante dans la fenêtre était repliée en constante avec la banque A. | Pas de repli au-delà de la première fenêtre commutable. |
+| Mega Drive : pas de mapper. Plus de 4 Mio était refusé (m0recomp avec un message sur l'en-tête SEGA, deepeel par `bad ROM size`). | Registres `$A130F3` à `$A130FF` dans le runtime, deepeel et le profil PC ; jusqu'à 32 Mio. Le profil compact refuse explicitement. |
+| deepeel MD : `STOP` avec masque 7 bouclait sans fin (préexistant, reproduit sur une ROM de 512 Kio). | Le chemin se termine (`mdmach.c`) ; `md_ssf2_chain`, qui finit sur un tel `STOP`, le couvre. |
+
+Après changement : 9/9 tests m0boy ; 27/27 tests deepeel choisis (dont `core`, `coverage`, `md`, `neogeo_*`, les deux
+témoins) ; `bench_md` 29,53 natif et 275,32 interprété (+0,8 %, la traduction d'adresse par le mapper) ; `bench_neogeo68k`
+inchangé. Commandes :
+
+```sh
+ctest --test-dir <build m0boy> -R '^(saturn_sound|saturn_sound_cpu|md_port_end_to_end|ng_port_end_to_end|m68k_(runtime|illegal|forms_md|forms_ng)|neogeo_native_parity)$'
+ctest --test-dir <build deepeel> -R '^(ng_banks_chain|md_ssf2_chain)$' --output-on-failure
+```
+
+Limites :
+
+- Mapper Mega Drive : seule la vue du reset (offset égal à l'adresse) est traduite, les autres banques sont
+  interprétées. Lecture Z80 à travers une fenêtre commutée et état sauvé avec banques non testés. Profil AKA non compilé.
+  Les passes statiques de deepeel ne voient que la vue courante.
+- Restent hors périmètre et non gérés : EEPROM de sauvegarde, SVP (aucun code à ce jour), Mega CD, 32X, Neo Geo CD, ROM
+  Neo Geo chiffrées (P-ROM déchiffrée exigée).
+- Sur la cartouche Neo Geo du témoin, l'exploration à fourches clôt la session d'attract avant la fin de l'attente de
+  VBlank ; le témoin produit sa couverture avec `--observe`. Cause non cherchée.
+- La fermeture statique ne suit pas un changement de banque Neo Geo.
+- La divergence Mega Drive a été localisée en lisant le code généré : les hôtes natifs de m0boy n'émettent ni DSY ni
+  DRP1, `deepeel desync` ne peut pas la remonter. La règle « desync obligatoire » n'est donc pas satisfaite ici.
+
+**Prochaine action — M2** (après relecture de M0 et M1). Vérifiable : `ng_banks_chain` étendu à une banque B traduite
+(zéro instruction interprétée en B). Avant, décider d'une sortie DRP1 pour les hôtes natifs, afin que `desync` compare
+natif et interprété.

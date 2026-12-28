@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MD_MAX 0x400000u
+#define MD_MAX 0x2000000u   /* the SSF2 mapper's 64 banks of 512 KiB; past 4 MiB the ROM is banked */
 
 static void field(char *dst, const uint8_t *src, size_t n) {
     memcpy(dst, src, n);
@@ -36,7 +36,7 @@ int dp_md_cart_from_mem(DpMdCart *c, const uint8_t *buf, size_t size, char *err,
     if (!dp_md_detect(buf, size)) { err_set(err, errsz, "no SEGA header at $100"); return -1; }
     int smd = size >= 0x200 && !!(size % 0x4000 == 0x200) && memcmp(buf + 0x100, "SEGA", 4);
     if (smd) { buf += 0x200; size -= 0x200; }
-    if (size > MD_MAX) { err_set(err, errsz, "ROM larger than 4 MiB (mapper not supported yet)"); return -1; }
+    if (size > MD_MAX) { err_set(err, errsz, "ROM larger than the SSF2 mapper's 32 MiB"); return -1; }
     c->rom = malloc(size);
     if (!c->rom) { err_set(err, errsz, "out of memory"); return -1; }
     c->size = size;

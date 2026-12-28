@@ -1030,3 +1030,9 @@ Films Gens anciens (`TEST6` et avant, ex. Castle 250S) : sans octets de manettes
 Avec m0boy `8d2da8df` : DMA fill et copy, règles des ports VDP, miroirs de la RAM, PSG à l'atténuation 15.
 Sonic 1 (2410M) et Streets of Rage (1064M) inchangés (RAM et image, trames échantillonnées).
 Détail : [megadrive-conformite](../../audits/megadrive-conformite.fr.md).
+
+## 2026-12-28 — mapper SSF2 (plan 68000, M1)
+
+deepeel accepte les cartouches jusqu'à 32 Mio : les registres `$A130F3` à `$A130FF` changent la banque de 512 Kio d'une
+fenêtre, et la couverture est indexée par l'offset en ROM. Un `STOP` qui masque tous les niveaux termine le chemin au lieu
+de boucler sans fin. Témoin `md_ssf2_chain` ; limites dans le [plan 68000](../RECOMPILATION-M68K.fr.md).

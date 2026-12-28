@@ -14,7 +14,8 @@ static pthread_mutex_t rom_lock = PTHREAD_MUTEX_INITIALIZER;
 void dp_mdrom_set(const uint8_t *rom, size_t size) {
     pthread_mutex_lock(&rom_lock);
     if (md_rom_size != (uint32_t)size || memcmp(md_rom, rom, size) != 0) {
-        memset(md_rom, 0, sizeof md_rom);
+        /* clear only what the previous ROM left past this one: the rest of the array stays untouched pages */
+        if (md_rom_size > size) memset(md_rom + size, 0, md_rom_size - size);
         memcpy(md_rom, rom, size);
         md_rom_size = (uint32_t)size;
     }
@@ -22,8 +23,7 @@ void dp_mdrom_set(const uint8_t *rom, size_t size) {
 }
 
 uint32_t dp_mdrom_peek32(uint32_t a) {
-    a &= 0xFFFFFFu;
-    if (a + 4u > md_rom_size) return 0;
+    if (md_rom_size < 4u || a > md_rom_size - 4u) return 0;
     return (uint32_t)md_rom[a] << 24 | (uint32_t)md_rom[a + 1] << 16 |
            (uint32_t)md_rom[a + 2] << 8 | md_rom[a + 3];
 }

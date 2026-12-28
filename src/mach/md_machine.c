@@ -51,7 +51,7 @@ extern uint8_t md_rom[]; extern uint32_t md_rom_size;
 // same bytes as n calls of md_fetch: straight from the ROM image when every word md_fetch would read lies inside it
 static void md_fetch_n(DpMachine *m, uint32_t a, uint8_t *o, unsigned n) {
     const uint32_t r = a & 0xFFFFFFu;
-    if (r + n + 3u <= md_rom_size) { memcpy(o, md_rom + r, n); return; }
+    if (md_rom_size <= 0x400000u && r + n + 3u <= md_rom_size) { memcpy(o, md_rom + r, n); return; }   // banked: through the mapper
     for (unsigned i = 0; i < n; i++) o[i] = md_fetch(m, a + i);
 }
 static void md_poke(DpMachine *m, uint32_t a, uint8_t v) { dp_mdmach_poke(((MdMachWrap *)m->impl)->m, a, v); }
@@ -71,7 +71,7 @@ static unsigned md_vector_seeds(DpMachine *m, uint32_t *out, unsigned max) {
     return n;
 }
 static int64_t md_rom_index(DpMachine *m, uint32_t a) {
-    return dp_mdmach_rom_visible(((MdMachWrap *)m->impl)->m, a) ? (int64_t)a : -1;
+    return dp_mdmach_rom_offset(((MdMachWrap *)m->impl)->m, a);
 }
 
 // one instruction: max_steps 1; a cut or fault reports no progress
@@ -108,7 +108,8 @@ static void md_on_dma_read(void *user, uint32_t addr, unsigned size) {
 }
 static void md_on_z80_rom(void *user, uint32_t addr) {   // the sound CPU reads its songs and samples through its bank window
     MdMachWrap *w = user;
-    if (w->obs && w->obs->on_rom && dp_mdmach_rom_visible(w->m, addr)) w->obs->on_rom(w->user, addr, DP_ROM_SOUND);
+    const int64_t at = dp_mdmach_rom_offset(w->m, addr);   // on_rom takes a ROM offset
+    if (w->obs && w->obs->on_rom && at >= 0) w->obs->on_rom(w->user, (uint32_t)at, DP_ROM_SOUND);
 }
 static void md_on_frame(void *user) { ((MdMachWrap *)user)->frames++; }
 static int md_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
@@ -345,7 +346,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     m->set_pc = md_set_pc;
     m->set_input = md_set_input; m->port2 = 1;
     m->state_hash = md_state_hash;
-    m->seed_regs = md_seed_regs;   // no 68000 mapper: bank_view stays NULL (sans objet)
+    m->seed_regs = md_seed_regs;   // the SSF2 banks travel in the machine state: bank_view stays NULL
     m->cut_sp = md_cut_sp;
     m->data_dest = md_data_dest;
     m->copy_dest = md_copy_dest;

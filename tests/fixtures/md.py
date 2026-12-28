@@ -388,3 +388,83 @@ def build_md_z80(out):
     r[0x400:0x40D] = bytes.fromhex("3e2a 32 0040 3a 2083 32 0140 18fe")
     r[0x320] = 0xAB
     save_md(out, "fix_md_z80", r)
+
+
+# ---- SSF2 mapper: two 512 KiB banks behind the same window (68000 plan, step M1) ----------
+SSF2_WINDOW = 0x280000                              # window 5, selected at $A130FB
+SSF2_BANK_A, SSF2_BANK_B = 5 << 19, 9 << 19         # ROM offsets: the reset view, and one past 4 MiB
+SSF2_LOG = (0xA001, 0xB001, 0xA001, 0xA002, 0xB002, 0xB004, 0xB005, 0x0EE2, 0x0EE2)
+
+
+def md_ssf2_program():
+    """(ROM, address after the passing STOP, instructions the program runs from bank B)"""
+    r = md_rom(0x500000)
+
+    def asm(at, *words):
+        for w in words:
+            r[at:at + 2] = (w & 0xFFFF).to_bytes(2, "big")
+            at += 2
+        return at
+
+    hi, lo = (lambda v: (v >> 16) & 0xFFFF), (lambda v: v & 0xFFFF)
+    select = lambda at, bank: asm(at, 0x13FC, bank, 0x00A1, 0x30FB)          # MOVE.B #bank,$A130FB
+    call = lambda at, to: asm(at, 0x4EB9, hi(to), lo(to))                    # JSR abs.l
+    vdp = lambda at, word: asm(at, 0x33FC, word, 0x00C0, 0x0004)             # MOVE.W #word,$C00004
+    command = lambda at, v: asm(at, 0x23FC, hi(v), lo(v), 0x00C0, 0x0004)    # MOVE.L #v,$C00004
+
+    pc = asm(0x200, 0x46FC, 0x2700)                                          # MOVE.W #$2700,SR
+    # run, with bank A mapped, what follows each switch in bank A: the translation then
+    # holds it, and only the bank check keeps the program from running on into it
+    pc = asm(pc, 0x41F9, 0x00FF, 0x0800)                                     # LEA $FF0800,A0 (scratch)
+    for at in (0x10C, 0x208, 0x308):
+        pc = call(pc, SSF2_WINDOW + at)
+    pc = asm(pc, 0x41F9, 0x00FF, 0x0000)                                     # LEA $FF0000,A0
+    pc = call(pc, SSF2_WINDOW)                                               # A
+    pc = select(pc, 9)
+    pc = call(pc, SSF2_WINDOW)                                               # B
+    pc = select(pc, 5)
+    pc = call(pc, SSF2_WINDOW)                                               # A again
+    pc = call(pc, SSF2_WINDOW + 0x100)                                       # A switches to B, falls through into B
+    pc = select(pc, 5)
+    pc = call(pc, SSF2_WINDOW + 0x200)                                       # A switches to B before its RTS
+    pc = select(pc, 5)
+    pc = call(pc, SSF2_WINDOW + 0x300)                                       # A switches to B before a branch
+    # bank B is mapped: a data read, then a VDP DMA of one word into CRAM, read back
+    pc = asm(pc, 0x30F9, hi(SSF2_WINDOW + 0x400), lo(SSF2_WINDOW + 0x400))   # MOVE.W abs.l,(A0)+
+    for word in (0x8F02, 0x8114, 0x9301, 0x9400, 0x9500, 0x9602, 0x9714):    # DMA of 1 word from $280400
+        pc = vdp(pc, word)
+    pc = command(pc, 0xC0000080)
+    pc = command(pc, 0x00000020)                                             # CRAM read
+    pc = asm(pc, 0x30F9, 0x00C0, 0x0000)                                     # MOVE.W $C00000,(A0)+
+    fails = []
+    for i, word in enumerate(SSF2_LOG):
+        pc = asm(pc, 0x0C79, word, 0x00FF, 2 * i)                            # CMPI.W
+        fails.append(pc)
+        pc = asm(pc, 0x6600, 0)                                              # BNE.W fail
+    pc = asm(pc, 0x4E72, 0x2700)                                             # STOP: passed
+    passed = pc
+    for at in fails:
+        asm(at + 2, pc - (at + 2))
+    asm(pc, 0x4E72, 0x2700)                                                  # STOP: failed
+
+    log = lambda at, word: asm(at, 0x30FC, word)                             # MOVE.W #word,(A0)+
+    rts = lambda at: asm(at, 0x4E75)
+    for base, word in ((SSF2_BANK_A, 0xA001), (SSF2_BANK_B, 0xB001)):
+        rts(log(base, word))
+    at = select(log(SSF2_BANK_A + 0x100, 0xA002), 9)
+    rts(log(at, 0xDEAD))
+    at = select(log(SSF2_BANK_B + 0x100, 0xDEAD), 9)
+    rts(log(at, 0xB002))
+    rts(select(SSF2_BANK_A + 0x200, 9))
+    rts(log(SSF2_BANK_B + 0x208, 0xB004))
+    at = select(SSF2_BANK_A + 0x300, 9)
+    asm(at, 0x6006)                                                          # BRA.S +$310
+    rts(SSF2_BANK_A + 0x310)
+    rts(log(SSF2_BANK_B + 0x308, 0xB005))
+    asm(SSF2_BANK_A + 0x400, 0x0A42)
+    asm(SSF2_BANK_B + 0x400, 0x0EE2)
+    return r, passed, 8
+
+
+def build_md_ssf2(out):
+    save_md(out, "fix_md_ssf2", md_ssf2_program()[0])

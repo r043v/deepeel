@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DP_MD_ROM_MAX 0x400000u
+#define DP_MD_ROM_MAX 0x2000000u   /* banked past 4 MiB (SSF2) */
 #define DP_MD_FAULT_BUDGET 0x7E /* MdFull.fault value used to cut by budget */
 #define DP_MD_FAULT_HALT 0x7D   /* path stopped on request (dp_mdmach_halt) */
 
@@ -69,6 +69,8 @@ uint16_t dp_mdmach_vdp_first(const DpMdMach *m);
 uint8_t dp_mdmach_vdp_code(const DpMdMach *m);
 int dp_mdmach_ym_dac(const DpMdMach *m, unsigned part);   // 1: the YM2612 data port writes the DAC
 int dp_mdmach_rom_visible(const DpMdMach *m, uint32_t addr);
+/* The ROM offset a CPU address reads now (the mapper's banks past 4 MiB), -1: not ROM. */
+int64_t dp_mdmach_rom_offset(const DpMdMach *m, uint32_t addr);
 /* Stops the current run after the instruction in progress (fault HALT). */
 void dp_mdmach_halt(DpMdMach *m);
 /* Live-state accessors used by the fork logic. */

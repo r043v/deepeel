@@ -31,7 +31,8 @@ static uint8_t z80_peek(void *u, uint16_t a) {
     if (a < 0x4000u) return m->zram[a & 0x1fffu];
     if (a >= 0x8000u) {
         uint32_t r = (m->z80_bank | (a & 0x7fffu)) & 0xffffffu;
-        return r < md_rom_size ? md_rom[r] : 0xff;
+        const uint32_t at = md_rom_at(m, r);
+        return at < md_rom_size ? md_rom[at] : 0xff;
     }
     return 0xff;
 }
@@ -197,6 +198,8 @@ uint64_t dp_mdmach_run(DpMdMach *d, uint64_t max_steps, int *cut, int *fault) {
     d->budget = max_steps;
     d->m->fault = 0;
     while (!d->m->fault && d->steps < d->budget) {
+        // STOP with level 7 in the mask: a Mega Drive raises nothing above level 6, so no frame will ever wake the CPU
+        if (d->m->stopped && ((d->m->sr >> 8) & 7u) == 7u) break;
         md_full_frame_from(d->m, 0, d->resume_frame);
         d->resume_frame = 1;
         if (!d->m->fault) d->resume_frame = 0;
@@ -303,8 +306,7 @@ void dp_mdmach_set_pad2(DpMdMach *d, int on, uint8_t pad) { if (pad_line0()) { d
 void dp_mdmach_set_pad_ext(DpMdMach *d, uint8_t ext) { if (d->m->pad_ext != ext) { d->m->pad_ext = ext; d->m->pad_cnt = 0; } }
 
 uint32_t dp_mdmach_peek32(const DpMdMach *d, uint32_t a) {
-    (void)d;
-    return dp_mdrom_peek32(a);
+    return dp_mdrom_peek32(md_rom_at(d->m, a & 0xFFFFFFu));   /* the bank mapped now */
 }
 
 void dp_mdmach_state_set_irq(void *buf, int vint, int hint) {
@@ -318,6 +320,9 @@ uint8_t dp_mdmach_vdp_code(const DpMdMach *d) { return d->m->vdp_code; }
 int dp_mdmach_ym_dac(const DpMdMach *d, unsigned part) { return !part && d->m->ym.addr[0] == 0x2A; }
 int dp_mdmach_rom_visible(const DpMdMach *d, uint32_t addr) {
     return addr < 0x400000u && !(d->m->sram_enable && addr >= 0x200000u && addr < 0x210000u);
+}
+int64_t dp_mdmach_rom_offset(const DpMdMach *d, uint32_t addr) {
+    return dp_mdmach_rom_visible(d, addr) ? (int64_t)md_rom_at(d->m, addr) : -1;
 }
 const uint8_t *dp_mdmach_domain(const DpMdMach *d, unsigned i, const char **name, uint32_t *len) {
     const struct { const char *n; const uint8_t *p; uint32_t l; } t[] = {
@@ -350,6 +355,7 @@ uint64_t dp_mdmach_ctx_hash(const DpMdMach *d) {   // C11: the 68000 registers (
     h = fnv_bytes(h, m->d, sizeof m->d); h = fnv_bytes(h, m->a, sizeof m->a);
     h = fnv_bytes(h, &m->pc, sizeof m->pc); h = fnv_bytes(h, &m->usp, sizeof m->usp);
     h = fnv_bytes(h, &m->sr, sizeof m->sr); h = fnv_bytes(h, &m->z80_bank, sizeof m->z80_bank);
+    if (md_rom_mapped()) h = fnv_bytes(h, m->ssf_bank, sizeof m->ssf_bank);
     return h;
 }
 uint64_t dp_mdmach_state_hash(const DpMdMach *d) {
@@ -361,6 +367,7 @@ uint64_t dp_mdmach_state_hash(const DpMdMach *d) {
     h = fnv_bytes(h, m->ram, sizeof m->ram); h = fnv_bytes(h, m->vram, sizeof m->vram);
     h = fnv_bytes(h, m->vsram, sizeof m->vsram); h = fnv_bytes(h, m->cram, sizeof m->cram);
     h = fnv_bytes(h, m->vdp_reg, sizeof m->vdp_reg);
+    if (md_rom_mapped()) h = fnv_bytes(h, m->ssf_bank, sizeof m->ssf_bank);
     h = fnv_bytes(h, &m->vdp_addr, sizeof m->vdp_addr); h = fnv_bytes(h, &m->vdp_first, sizeof m->vdp_first);
     uint8_t flags[] = { m->vdp_code, m->vdp_pending, m->dma_fill, m->pad, m->pad_th, m->pad_control, m->pad_ext, m->pad_cnt, m->pad2, m->pad2_th, m->pad2_on,
                         m->z80_bus, m->z80_reset, m->sram_enable, m->sram_protect, m->stopped, m->fault,

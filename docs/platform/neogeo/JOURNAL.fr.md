@@ -85,3 +85,9 @@ Mesures `perf stat -e instructions:u`, cartouche synthétique du banc, 5 trames 
 Hash d'état `463c4c3a43fb8c30` identique à `--interp` sur la cartouche du banc à 5 trames ;
 `neogeo_host` imprime maintenant `state_hash`. Tests : `neogeo_z80_random` (nouveau, 4 graines,
 profils complet et aminci, trames 5 et 11), `cov_loop_neogeo`, `ng_port_end_to_end` verts.
+
+## 2026-12-28 — deux banques au même PC (plan 68000, M1)
+
+Témoin `ng_banks_chain` : couverture deepeel d'une cartouche à deux banques, puis m0recomp fidèle et portage. Le portage
+exécutait la banque A après sélection de B par un appel direct ; corrigé dans m0boy. Limites dans le
+[plan 68000](../RECOMPILATION-M68K.fr.md).
