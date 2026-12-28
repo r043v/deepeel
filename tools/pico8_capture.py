@@ -1,0 +1,106 @@
+"""Build and run a DSY4 producer from a generated desktop project or femto8."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tools/pico8"
+
+
+def build(folder, project, femto, lib, *, profile=False):
+    exe = folder / "capture"
+    cmd = ["cc", "-O0" if femto else "-O2", "-std=gnu11", "-I", ROOT / "desync/include",
+           "-I", project / "host", TOOLS / "capture.c"]
+    if femto:
+        src = femto / "src"
+        cmd.extend(["-DFEMTO_REFERENCE", "-DLUA_USE_POSIX"])
+        for sub in ("", "lua", "data", "lodepng", "lexaloffle"):
+            cmd.extend(["-I", src / sub])
+            cmd.extend(p for p in sorted((src / sub).glob("*.c")) if p.name != "main.c")
+        cmd.extend(subprocess.check_output(["pkg-config", "--cflags", "--libs", "sdl2"],
+                                           text=True).split())
+    else:
+        src = project / "src"
+        # Expose stable prototype indices in the generated translation unit only.
+        gen = (src / "p8_gen.c").read_text()
+        count = int(re.search(r"^#define P8_GEN_FUNCTIONS (\d+)$", gen, re.M)[1])
+        functions = ",".join(f"f{i}" for i in range(count))
+        unit = folder / "functions.c"
+        if profile:
+            cmd.append("-DP8_PROFILE_SITES")
+        unit.write_text('#include "p8_gen.c"\nP8Fn const prototypes[] = {'
+                        + functions + ', 0};\n')
+        if profile:
+            with unit.open("a") as out:
+                out.write(r'''
+#include <stdio.h>
+static void print_calls(const P8SiteStats *stats) {
+    fprintf(stderr, " %llu %llu %llu %llu", stats->direct_lua, stats->indirect_lua,
+            stats->direct_native, stats->indirect_native);
+}
+static void print_allocations(const char *scope, size_t index, const P8SiteStats *stats) {
+    for (int kind = K_STR; kind <= K_CHARS; ++kind) {
+        const P8AllocationStats *a = &stats->allocations[kind - K_STR];
+        if (a->count)
+            fprintf(stderr, "ALLOC %s %zu %d %llu %llu\n", scope, index, kind, a->count, a->bytes);
+    }
+}
+__attribute__((destructor)) static void report_sites(void) {
+    print_allocations("total", 0, &p8_total);
+    print_allocations("outside", 0, &p8_outside);
+    fprintf(stderr, "TOTAL %llu %llu %llu %llu %d\n", p8_total.lookups,
+            p8_total.collisions, p8_outside.lookups, p8_outside.collisions,
+            p8_current_site == &p8_outside);
+    fprintf(stderr, "CALLS");
+    print_calls(&p8_total);
+    print_calls(&p8_outside);
+    fputc('\n', stderr);
+    for (size_t i = 0; i < sizeof p8_sites / sizeof *p8_sites; i++) {
+        print_allocations("site", i, &p8_site_stats[i]);
+        const struct P8Site *s = p8_sites + i;
+        fprintf(stderr, "SITE %s %d %d %s %d %llu %llu %llu", s->function, s->proto,
+                s->pc, s->opcode, s->line, p8_hits[i],
+                p8_site_stats[i].lookups, p8_site_stats[i].collisions);
+        print_calls(&p8_site_stats[i]);
+        fputc('\n', stderr);
+    }
+}
+''')
+        cmd.extend(["-DP8_HEAP_BYTES=65536", "-I", src, unit])
+        cmd.extend(src / f"{stem}.c" for stem in ("p8gfx", "p8lib", "p8main", "p8_audio", "p8_cart"))
+    subprocess.run([*cmd, lib, "-lzstd", "-pthread", "-lm", "-o", exe], check=True)
+    return exe
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--cart", type=Path)
+    parser.add_argument("--femto", type=Path)
+    parser.add_argument("--frames", type=int, default=600)
+    parser.add_argument("--restore-at", type=int, default=0)
+    parser.add_argument("--gc-interval", type=int, default=None,
+                        help="native periodic collection interval (default 10, 0 disables periodic GC)")
+    parser.add_argument("--input", default="")
+    parser.add_argument("--lib", type=Path, default=ROOT / "build/desync/libdsy4.a")
+    args = parser.parse_args()
+    if args.gc_interval is not None and (args.femto or not 0 <= args.gc_interval < 2**32):
+        parser.error("--gc-interval requires a native capture and an unsigned 32-bit interval")
+    if args.femto and (not args.cart or args.restore_at):
+        parser.error("--femto requires --cart and does not support --restore-at")
+    if not 0 <= args.restore_at < args.frames < 2**32:
+        parser.error("require 0 <= restore-at < frames < 2^32")
+    if args.input and not re.fullmatch(r"\d+:\d+:\d+(,\d+:\d+:\d+)*", args.input):
+        parser.error("input must be frame:buttons:length triples")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = build(Path(tmp), args.project, args.femto, args.lib)
+        subprocess.run([exe, args.cart or "-", args.out, str(args.frames), args.input,
+                        str(args.restore_at), *([] if args.gc_interval is None else [str(args.gc_interval)])],
+                       check=True)
+
+
+if __name__ == "__main__":
+    main()

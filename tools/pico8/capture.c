@@ -1,0 +1,136 @@
+/* Frame boundary driver shared by the independent Lua and generated C builds. */
+#include "dsy4/writer.h"
+#include "m0_host_util.h"
+#include <errno.h>
+
+static void fail(const char *msg) {
+    fprintf(stderr, "PICO-8 capture: %s\n", msg);
+    exit(2);
+}
+
+static void le32(uint8_t *p, uint32_t v) {
+    for (unsigned i = 0; i < 4; ++i) p[i] = v >> (8 * i);
+}
+
+#ifdef FEMTO_REFERENCE
+#include "p8_emu.h"
+#include "p8_parser.h"
+#include "p8_lua.h"
+#include "p8_input.h"
+#include "queue.h"
+#include "p8_audio.h"
+extern queue_t m_sound_queue;
+extern void render_sounds(int16_t *, int);
+const char *femto8_version = "DSY4";
+
+static void start_reference(const char *cart) {
+    /* Allocate the same buffers as p8_init, without opening SDL or an audio device. */
+    m_memory = calloc(1, MEMORY_SIZE);
+    m_cart_memory = calloc(1, CART_MEMORY_SIZE);
+    m_temp_cart_memory = calloc(1, CART_MEMORY_SIZE);
+    m_overlay_memory = calloc(1, MEMORY_SCREEN_SIZE);
+    m_file_buffer = calloc(1, FILE_BUFFER_SIZE);
+    m_decompression_buffer = calloc(1, DECOMPRESSION_BUFFER_SIZE);
+    m_lua_script = calloc(1, LUA_SCRIPT_SIZE);
+    m_temp_lua_script = calloc(1, LUA_SCRIPT_SIZE);
+    if (!m_memory || !m_cart_memory || !m_temp_cart_memory || !m_overlay_memory ||
+        !m_file_buffer || !m_decompression_buffer || !m_lua_script || !m_temp_lua_script)
+        fail("out of memory");
+    if (parse_cart_file(cart, m_cart_memory, m_file_buffer, m_decompression_buffer, m_lua_script, NULL))
+        fail("cannot parse cartridge");
+    _queue_init(&m_sound_queue);
+    p8_reset_cart();
+    p8_seed_rng_state(0);
+    if (lua_init_script(cart, m_lua_script) || lua_init()) fail("Lua initialization");
+}
+#else
+#include "p8main.h"
+#include "p8_audio.h"
+#include "logic.h"
+
+void p8_error(const char *msg, const char *what) {
+    fprintf(stderr, "frame %u: %s %s\n", p8_frames, msg, what);
+    exit(2);
+}
+
+static void rng_word(void *data, uint32_t size, void *ctx) {
+    uint8_t **cursor = ctx;
+    if (size != 4) fail("unexpected RNG layout");
+    le32(*cursor, *(uint32_t *)data);
+    *cursor += size;
+}
+
+static void save(void *data, uint32_t size, void *ctx) {
+    if (fwrite(data, 1, size, ctx) != size) fail("state write");
+}
+
+static void load(void *data, uint32_t size, void *ctx) {
+    if (fread(data, 1, size, ctx) != size) fail("state read");
+}
+
+/* Restore inside the same process: saved pointers never leave their address space. */
+static void restore(void) {
+    FILE *f = tmpfile();
+    if (!f) fail("temporary state");
+    p8_state_io(save, f, 0);
+    p8_frame(0);
+    rewind(f);
+    p8_state_io(load, f, 1);
+    fclose(f);
+}
+#endif
+
+int main(int argc, char **argv) {
+    if (argc != 6 && argc != 7) fail("expected CART OUT FRAMES INPUT RESTORE_AT [GC_INTERVAL]");
+    unsigned count = strtoul(argv[3], NULL, 10), at = strtoul(argv[5], NULL, 10);
+    DpDsyWriter writer;
+#ifdef FEMTO_REFERENCE
+    if (at) fail("restore is native only");
+    start_reference(argv[1]);
+#else
+    unsigned gc_interval = argc == 7 ? strtoul(argv[6], NULL, 10) : 10;
+    p8_start();
+#endif
+    if (!dp_dsy_open_capture(&writer, argv[2], 1)) fail(strerror(errno));
+    for (unsigned i = 0; i < count; ++i) {
+        uint16_t buttons = m0_scripted(argv[4], i);
+        uint8_t input[] = {buttons, buttons >> 8};
+        const char *names[] = {"input", "screen", "palette", "rng", "fps", "audio", "logic", "gc_roots"};
+#ifdef FEMTO_REFERENCE
+        if (lua_update() || lua_draw()) fail("Lua callback");
+        m_buttons[0] = buttons;
+        p8_update_input();
+        unsigned frame = ++m_frames;
+        if (m_fps != 30 && m_fps != 60) fail("unsupported frame rate");
+        uint8_t fps = m_fps;
+        int16_t samples[SAMPLE_RATE / 30];
+        render_sounds(samples, SAMPLE_RATE / fps);
+        const uint8_t *data[] = {input, m_memory + MEMORY_SCREEN, m_memory + MEMORY_PALETTES,
+                                 m_memory + MEMORY_RNG_STATE, &fps};
+        uint32_t sizes[] = {2, 8192, 32, 8, 1};
+#else
+        if (at && i == at) restore();
+        p8_frame(buttons);
+        unsigned frame = p8_frames;
+        if (p8_fps != 30 && p8_fps != 60) fail("unsupported frame rate");
+        uint8_t fps = p8_fps, rng[8], *cursor = rng, palette[32], pcm[735];
+        memcpy(palette, p8g.pal_draw, 16);
+        memcpy(palette + 16, p8g.pal_screen, 16);
+        p8_lib_state_io(rng_word, &cursor);
+        /* Absolute boundaries also preserve the fractional sample on odd restores. */
+        unsigned samples = (uint64_t)frame * 22050 / fps - (uint64_t)i * 22050 / fps;
+        p8_audio_render(pcm, samples);
+        if (dp_dsy_domain_wanted("gc_roots", frame)) capture_roots();
+        if (gc_interval && frame % gc_interval == 0) p8_gc();
+        if (dp_dsy_domain_wanted("logic", frame)) capture_logic();
+        const uint8_t *data[] = {input, p8_screen, palette, rng, &fps, pcm, logic, missing_roots};
+        uint32_t sizes[] = {2, 8192, 32, 8, 1, samples, used, global_count ? global_count : 1};
+#endif
+        if (frame != i + 1) fail("frame counter mismatch");
+        if (!dp_dsy_frame(&writer, frame, sizeof sizes / sizeof *sizes, names, data, sizes))
+            fail("DSY4 write");
+    }
+    if (!dp_dsy_flush(&writer)) fail("DSY4 flush");
+    dp_dsy_close(&writer);
+    return 0;
+}
