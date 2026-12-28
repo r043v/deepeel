@@ -327,5 +327,6 @@ deepeel de 240 s sur 2 cœurs ; `perf stat -e instructions:u`. Détail et métho
 
 Non fait dans ce passage : les autres cœurs et rendus ; la décision Vulkan écrite de DOS, Cortex-M0+ et PICO-8 ; la
 fenêtre commune de DOS et Cortex-M0+. Écart relevé et non traité : `wonderswan_end_to_end` échoue sur sa dernière
-partie (la fenêtre PC `--interp` rend un autre `state_hash` que le harnais), aussi avec le recompilateur d'avant ces
-changements.
+partie : le `state_hash` de la fenêtre PC `--interp` varie d'un lancement à l'autre du même binaire (trois valeurs
+en trois lancements, même `run_hash`), aussi avec le rendu et le recompilateur d'avant ces changements. Cause non
+cherchée.
