@@ -146,3 +146,12 @@ Le registre doit être capturé au store complet. Vérifier la sémantique
 de l’instruction avant d’interpréter cette différence. Si la sonde
 rapporte un PC avancé de quatre octets, `--pc-adjust -4` corrige le
 PC du producteur et du delta, en laissant le PR inchangé.
+
+Pour remonter une mise à jour qui relit la destination, ajouter
+`--previous-via reg5` à operand_events.py si reg5 conserve cette lecture.
+La sonde doit fournir les stores complets dans l’ordre et leurs registres.
+Après validation du dernier store contre l’opérande, le convertisseur
+vérifie l’avant-dernier contre le registre indiqué et projette son rang,
+son PC et ses registres pour desync evdiff. Une valeur égale ne garantit
+pas l’exhaustivité de la sonde. Exclure les changements intermédiaires
+d’octets d’une écriture hôte et vérifier séparément les PC en slot de délai.
