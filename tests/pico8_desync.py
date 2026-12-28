@@ -704,6 +704,41 @@ __gfx__
 """)
         fill_cart = cart.read_text()
         fill = capture(reference, "fill")
+        # peek, poke, memcpy, memset, reload and @ % $ over the memory map, against femto8.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ reload(0,0,64)
+ poke(0x4300,n%256,7,9)
+ poke2(0x4310,-n)
+ poke4(0x4320,n*0.5)
+ memset(0x6000,0x21,128)
+ memcpy(0x6100,0x6000,64)
+ poke(0x6200,@0x4300,peek(0x4301),@0x4302)
+ local a,b=peek(0x4301,2)
+ pset(0,40,a)
+ pset(1,40,b)
+ pset(2,40,(%0x4310==-n) and 11 or 8)
+ pset(3,40,($0x4320==n*0.5) and 11 or 8)
+ pset(4,40,(peek2(0x4310)==-n) and 11 or 8)
+ pset(5,40,(peek4(0x4320)==n*0.5) and 11 or 8)
+ poke(0x0001,n%256)
+ pset(6,40,peek(0x0001)%16)
+ reload(0x4400,0,4)
+ pset(7,40,peek(0x4401)%16)
+ poke(0x5f00,3)
+ rectfill(0,50,20,60,0)
+ poke(0x5f00,0x10)
+ poke(0x5f28,n%8)
+ rectfill(0,70,20,80,12)
+ poke2(0x5f28,0)
+ pset(8,40,peek(0x5f25)%16)
+ n+=1
+end
+__gfx__
+""")
+        mem_cart = cart.read_text()
+        mem = capture(reference, "mem")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -812,6 +847,7 @@ __gfx__
             ("cartdata", cartdata_cart, cartdata),
             ("writes", writes_cart, writes),
             ("fill", fill_cart, fill),
+            ("mem", mem_cart, mem),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),

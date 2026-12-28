@@ -747,3 +747,8 @@ La mesure [P03p](#p03p) comptait du côté natif le relevé d'état du harnais e
 | stattest | 5791 k | 383 k | 15,1 | 76 octets diffèrent dès la trame 1 (affichage de stat(), cause non vérifiée) |
 
 Desert Drift manquait de mémoire : les en-têtes du tas limitaient à 64 Kio. Les hôtes 64 bits ont maintenant des champs de 24 bits et 2 Mio ; les cibles 32 bits sont inchangées. `fillp` (motif et transparence, formes seulement) est comparé à femto8 par le scénario fill. Le son n'est pas comparé ; aucune mesure ARM.
+
+<a id="p03r"></a>
+## 2026-12-29 — P03o — carte mémoire : peek, poke, memcpy, memset, reload
+
+`peek`, `peek2`, `peek4`, `poke`, `poke2`, `poke4`, `memcpy`, `memset`, `reload` (données telles que construites) et les opérateurs `@ % $`. Carte : données de cartouche, RAM utilisateur, cartdata, état de dessin (palettes, clip, stylo, curseur, caméra, fillp), écran, RAM haute (hôtes 64 bits seulement). Les autres registres sont des octets sans effet ; les registres de remappage ne sont pas gérés. Compilé seulement pour les cartouches qui s'en servent. Scénario mem identique à femto8 sur 600 trames ; CTest 1/1. Non vérifié sur console.
