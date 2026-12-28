@@ -6,8 +6,9 @@
 deepeel covers the generated 5 MiB cartridge, its coverage goes untouched to
 m0recomp (faithful and --md-port), and the native programs must replay
 A -> B -> A as the interpreter does.  The bank the reset shows is translated;
-the other one is not yet, so exactly its instructions are interpreted.  A
-compact profile, which has no mapper, must refuse the cartridge.
+the other one is not yet, so exactly its instructions are interpreted.  The
+desktop target now uses the same full runtime and shared emitter as pc, so
+it accepts the banked cartridge instead of refusing it.
 """
 import os
 import pathlib
@@ -63,9 +64,10 @@ def main():
                 SSF2_BANK_B + 0x308):
         assert off in rows, f"no coverage head at offset {off:#x}"
 
-    refused = run(m0recomp, rom, "--system", "megadrive", "--target", "desktop", "-o", work / "compact",
-                  fails=True)
-    assert "no bank mapper" in refused, refused
+    desktop = work / "desktop"
+    run(m0recomp, rom, "--system", "megadrive", "--target", "desktop", "-o", desktop)
+    assert (desktop / "native-status.txt").read_text() == "native-c\n"
+    assert (desktop / "src" / "md_full_code.c").is_file()
 
     for tag, options in (("faithful", []), ("port", ["--md-port"])):
         project, build = work / tag, work / (tag + "_build")

@@ -466,7 +466,7 @@ SPECS = {
     "msx": dict(system="msx", target="desktop", cli=["z80", "explore", "msx"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:4010"], fixture=lambda p: sega_fixture(p, "msx"), ext=".msx", frames=2, precise=True, played_init=True),
     "nes": dict(system="nes", target="desktop", cli=["nes", "explore"], fixture=nes_fixture, ext=".nes", frames=2, precise=True),
     "md": dict(system="megadrive", target="pc", cli=["md", "explore"], fixture=md_fixture, ext=".md", frames=2),
-    "md_desktop": dict(tag="md", system="megadrive", target="desktop", cli=["md", "explore"], fixture=md_compact_fixture, ext=".md", frames=4),
+    "md_desktop": dict(tag="md", system="megadrive", target="desktop", cli=["md", "explore"], fixture=md_compact_fixture, ext=".md", frames=4, regions_min=2),
     "ws": dict(system="ws", target="desktop", cli=["ws", "explore"], fixture=ws_fixture, ext=".ws", frames=2, played_init=True),
     "pce": dict(system="pce", target="desktop", cli=["pce", "explore"], fixture=pce_fixture, ext=".pce", frames=60, precise=True),
     "pcecd": dict(tag="pce", system="pce", target="desktop", cli=["pce", "explore"], fixture=pcecd_fixture, ext=".pcecd", frames=4, precise=True, dumps=[".ppm", ".wav"]),
@@ -513,6 +513,18 @@ def loop(root, platform, spec=None):
 
     p2 = root / "p2"
     host = build_project(spec, rom, p2, [init, miss1])
+    if spec.get("regions_min"):
+        code_path = p2 / "src" / "md_full_code.c"
+        if not code_path.is_file():
+            raise AssertionError(f"{platform}: no region-based code (md_full_code.c missing)")
+        code_text = code_path.read_text()
+        region_count = len(re.findall(
+            r"^static void r_\d+\(M68kMachine \*m, unsigned entry\) \{$", code_text, re.M))
+        if region_count < spec["regions_min"]:
+            raise AssertionError(
+                f"{platform}: {region_count} region(s) emitted, expected at least {spec['regions_min']}")
+        if "switch (m->pc)" in code_text:
+            raise AssertionError(f"{platform}: per-pc switch still emitted instead of regions")
     miss2 = root / "miss2.cov"
     out2 = run_host(spec, host, rom, spec["frames"], miss2)
     left = cov_rows(miss2)

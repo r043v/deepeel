@@ -1051,3 +1051,13 @@ ROM et le programme recompilé interprète ces passages. Détail : [plan 68000](
   compacte (`md_desktop`, branche au-dessus d'un trou, RAM de travail) : 18 lignes initiales,
   13 manques compilés, aucun manque restant, empreintes égales au passage `--interp`.
   `test_megadrive_e2e.py` reste vert.
+
+## Mega Drive desktop : émetteur 68000 commun par régions (28/12)
+
+- `--target desktop` passe par `generate_full_native` : runtime complet (MdFull, VDP, Z80, son) et
+  émetteur 68000 commun par régions ; l'hôte sans SDL `md_host` (`md_host_full.c`) rend la dernière
+  image en PPM et imprime les empreintes.
+- `cov_loop_md` cible `desktop` vérifie sur la fixture à deux blocs séparés qu'au moins 2 régions
+  sont émises et qu'aucun `switch (m->pc)` n'est produit ; `cov_loop_md` et
+  `test_megadrive_e2e.py` passent. Le profil compact n'est plus généré ; `md_ssf2_chain.py` attend
+  l'acceptation de la cartouche bancée par desktop.

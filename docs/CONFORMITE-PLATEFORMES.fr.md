@@ -31,7 +31,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (53,19 ; banc CGB `--cgb` dédié) | conforme — `cov_loop_gbc`, `gb_rtcode_heads` |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
-| Mega Drive | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` (pc + desktop) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; desktop en cours) |
+| Mega Drive | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` (pc + desktop) | conforme — `cov_loop_md` desktop contrôle les régions, `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` |
 | PC Engine (HuCard) | conforme — `cov_loop_pce` | conforme — `cov_loop_pce` | conforme — `pce_end_to_end`, `pce_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pce` (21,31) | conforme — `cov_loop_pce` |
 | PC Engine CD | conforme — `cov_loop_pcecd` | conforme — `cov_loop_pcecd` | conforme — `pce_cd_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pcecd` (14,50) | conforme — `cov_loop_pcecd` |
 | SG-1000 | conforme — `cov_loop_sg1000` | conforme — `cov_loop_sg1000` | conforme — `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sg1000` (13,45) | conforme — `cov_loop_sg1000` |
@@ -185,12 +185,13 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   écrit chaque instruction exécutée en v1, vérifié par `cov_loop_md` cible `desktop` (18 lignes
   initiales, 13 manques compilés, aucun manque restant, `--interp` identique). `main.cpp` accepte
   désormais `--coverage` avec `--target desktop`.
-- (c) **Non conforme pour le profil compact** : le 68000 complet est traduit par régions
-  (`recompiler/src/cpu/m68k/emitter.cpp:108`, `:670-685`, `:984-989`) et les tests
-  `md_port_end_to_end` (`tests/test_md_port.py:139-145`), `m68k_forms_md` et
-  `megadrive_m68k_end_to_end` (`tests/test_megadrive_e2e.py:230-237`) comparent au `--interp`. En
-  revanche le profil compact émet un `switch (m->pc)` par adresse, sans régions :
-  `megadrive/generator.cpp:412-419`.
+- (c) **Conforme** : `--target desktop` passe par le même runtime complet et le même émetteur 68000
+  par régions que `pc`/`aka` (`generate_full_native`, `cpu/m68k/emitter.cpp:108,670-685,984-989`) ;
+  son hôte sans SDL `md_host` utilise `md_full_code.c`. `cov_loop_md` cible `desktop` contrôle sur la
+  fixture à deux blocs séparés qu'au moins 2 régions sont émises (`static void r_N(`) et qu'aucun
+  `switch (m->pc)` n'est produit ; `test_megadrive_e2e.py` et les tests `md_port_end_to_end`,
+  `m68k_forms_md` et `megadrive_m68k_end_to_end` comparent au `--interp`. `--target meta` reste
+  refusé par la matrice de capacités.
 - (d) **Non conforme** : deuxième traducteur 68000 dans `megadrive/generator.cpp:302-351` (`decode`
   local, sous-ensemble), en plus du traducteur commun `recompiler/src/cpu/m68k/emitter.cpp:1-15`
   appelé par le chemin complet (`megadrive/generator.cpp:134`). `one_translator_per_processor`
@@ -495,13 +496,16 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
     restant, `--interp` identique) et `test_megadrive_e2e.py` passe. `--target meta` reste refusé par
     la matrice de capacités.
 
+11. **Mega Drive compact : traduction sans régions** — comblé le 28 décembre 2026. `--target
+    desktop` est routé dans `generate_full_native` (runtime complet partagé et émetteur 68000 par
+    régions `cpu/m68k/emitter.cpp`) avec un hôte sans SDL `md_host` (`targets/megadrive/host/md_host_full.c`) ;
+    le profil compact n'est plus généré (son runtime `md.c` reste pour les tests unitaires).
+    `cov_loop_md` cible `desktop` vérifie sur la fixture à deux blocs séparés : 2 régions émises et
+    aucun `switch (m->pc)` ; `cov_loop_md` et `test_megadrive_e2e.py` passent. `md_ssf2_chain.py`
+    attend désormais que `desktop` accepte la cartouche bancée au lieu de la refuser.
+
 ## Manques classés du plus petit au plus gros
 
-11. **Mega Drive compact : traduction sans régions** (coût : moyen/gros). Le profil compact émet un
-    `switch (m->pc)` par instruction (`megadrive/generator.cpp:412-419`), hors du traducteur 68000
-    commun par régions (`cpu/m68k/emitter.cpp:670-685`). Action : router les cibles compactes vers
-    l'émetteur commun (ou retirer le profil compact) et ajouter un contrôle du nombre de régions dans
-    un test Mega Drive desktop/meta.
 12. **Mega Drive : second traducteur 68000** (coût : gros). `decode()` local
     (`megadrive/generator.cpp:302-351`) viole « un traducteur par processeur » ; il est désormais
     détecté par `one_translator_per_processor` via une exception datée explicite, et son maintien
