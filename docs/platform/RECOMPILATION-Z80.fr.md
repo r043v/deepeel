@@ -1,8 +1,8 @@
 # Recompilation Z80 — contexte permanent et plan de reprise
 
-Audit initial du 28 décembre 2026 ; révisions vérifiées pour Z1bis et Z2 : deepeel `3ca0ab6b` (cette mise à jour ne touche que la documentation) et m0boy `0340de81` dans `../m0boy`. Les essais utilisent les constructions locales existantes. Ces révisions repèrent les sources lues, sans garantir la provenance des binaires.
+Audit initial du 28 décembre 2026 ; révisions vérifiées pour Z3bis : deepeel `3ca0ab6b` (cette mise à jour ne touche que la documentation) et m0boy `8b8d1997` dans `../m0boy` (Z2bis entre `f3c438b2` et `13bfa3be`, Z3bis au commit `8b8d1997`). Les essais utilisent les constructions locales existantes. Ces révisions repèrent les sources lues, sans garantir la provenance des binaires.
 
-**Prochaine action — Z2bis** (ordre du plan ; Z0, Z1, Z1bis et Z2 sont faits le 28 décembre, journal ci-dessous). Z0 a relevé les coûts des sept cibles et la base de vérification est verte ; Z1 a ajouté `cov_loop_sms_bank`, qui exporte les deux banques SMS au même PC, vérifie les deux destinations du C et les trois exécutions (interprété, précis, rapide) ; Z1bis a ajouté le filet CPU et le différentiel des sept cibles Z80 ; Z2 a ajouté les fixtures de fidélité SG-1000, SMS, GG et MSX. Garder la priorité générale Saturn, puis GBA et GP32.
+**Prochaine action — Z3** (ordre du plan ; Z0, Z1, Z1bis, Z2, Z2bis et Z3bis sont faits le 28 décembre, journaux ci-dessous). Z3bis est verte : les 20 tests m0boy sélectionnés passent (1 corpus externe ignoré faute de fichier), dont le nouveau `z80_ram_code` et les sept différentiels / quatre fidélités ; les 20 tests deepeel `z80|msx|sms` passent. Z3 doit maintenant prouver le son Mega Drive, NGP et Neo Geo (région réellement exécutée, invalidation, repli, retraduction, banque Neo Geo, commandes/IRQ/NMI/audio, couverture vide et saturation des pages). Garder la priorité générale Saturn, puis GBA et GP32.
 
 ## Ce qui existe
 
@@ -56,16 +56,16 @@ Relecture du code de m0boy `b54d0a91`, sans exécution nouvelle. « À vérifier
 
 | Manque | Constat dans le code | À faire |
 |---|---|---|
-| Code en RAM des Sega 8 bits et MSX | Le runtime interprète tout PC ≥ `$C000`. `--ram-image` compile un instantané GG/SMS, documenté comme expérimental et divergent (`MULTI_SYSTEM.fr.md`). `emit_ram_code` ne sert qu'à la Mega Drive et à la NGP. | Traduire ces lignes RAM de la couverture avec `emit_ram_code` (gardes d'octets), pour SG-1000, SMS, GG, MSX et la RAM de cartouche. Retirer `--ram-image` une fois couvert. |
-| RAM du Z80 Neo Geo | `NeoPlatform::fits` refuse PC ≥ `$F800`. | Mesurer ce que M1 et SM1 y exécutent ; même traitement par version de RAM si c'est non nul. |
-| Miroir et fenêtre du Z80 Mega Drive | La génération écarte toute adresse ≥ `$2000` : miroir `$2000–$3FFF` et fenêtre 68000 `$8000–$FFFF` restent interprétés. | Replier le miroir sur la RAM ; compter les exécutions par la fenêtre avant de décider. |
-| Opérandes automodifiés | À une adresse, un opcode vu avec trois opérandes ou plus est exclu (`variants < 3`) ; au-delà de 16 pages, l'instruction est perdue sans compteur. | Lire l'opérande patché en RAM à l'exécution au lieu d'exclure ; publier les deux compteurs d'omission. |
-| MEMPTR/WZ | Non modélisé : `BIT n,(HL)` a des bits X/Y faux (66 tests ZEXALL sur 67). | Ajouter WZ au cœur commun et au traducteur, calculé seulement quand un `BIT n,(HL)` peut le lire ; mesurer le coût. |
-| Autres cas non documentés du Z80 | À vérifier : X/Y de `SCF`/`CCF` après une instruction qui n'écrit pas F (registre Q), `PV` de `LD A,I`/`LD A,R` interrompu, drapeaux des répétitions de blocs interrompues. | Tests écrits d'après la documentation, puis corrigés dans le cœur et les trois chemins. |
-| Modes d'interruption | IM 0 avec une instruction autre que `RST` met la CPU en faute. | Vérifier le vecteur IM 0/IM 2 fourni par chaque machine ; NMI pendant `HALT`, juste après `EI`, et pendant une répétition. |
-| Temps du bus MSX | Aucune trace de l'état d'attente ajouté à chaque cycle M1 sur MSX. À vérifier contre la documentation MSX. | S'il manque : le compter dans l'interpréteur, le chemin rapide et le traducteur, via un paramètre de `Platform`. |
-| Temps du bus Mega Drive | À vérifier : pénalité d'accès du Z80 au bus 68000 et au VDP, effet sur le 68000. | Test d'après la documentation Sega avant tout changement. |
-| Latence d'interruption du mode rapide | Synchronisation aux têtes de boucle ; `sync_cycles` la borne seulement s'il est posé. | Mesurer le retard maximal par cible et consigner la borne retenue. |
+| Code en RAM des Sega 8 bits et MSX | Le runtime interprète tout PC ≥ `$C000`. `--ram-image` compile un instantané GG/SMS, documenté comme expérimental et divergent (`MULTI_SYSTEM.fr.md`). `emit_ram_code` ne sert qu'à la Mega Drive et à la NGP. | Traduire ces lignes RAM de la couverture avec `emit_ram_code` (gardes d'octets), pour SG-1000, SMS, GG, MSX et la RAM de cartouche. Retirer `--ram-image` une fois couvert. **Fait Z3bis :** `sg_z80_ram.c`/`sg_z80_ram.h`, runtime `sg1000.c`/`gg.c` et générateur Sega/MSX ; `--ram-image` retiré. |
+| RAM du Z80 Neo Geo | `NeoPlatform::fits` refuse PC ≥ `$F800`. | Mesurer ce que M1 et SM1 y exécutent ; même traitement par version de RAM si c'est non nul. **Fait Z3bis :** `sound_ram.c` et `neogeo_z80_ram.h` compilent la RAM F800-FFFF, couverture v1 et tests Neo Geo. |
+| Miroir et fenêtre du Z80 Mega Drive | La génération écarte toute adresse ≥ `$2000` : miroir `$2000–$3FFF` et fenêtre 68000 `$8000–$FFFF` restent interprétés. | Replier le miroir sur la RAM ; compter les exécutions par la fenêtre avant de décider. **Fait Z3bis :** miroir 2000-3FFF compilé (`md_z80_ram.h`, doublage des entrées) et testé par `z80_ram_code` ; la fenêtre `$8000-$FFFF` (fenêtre 68000 banquée) n'est pas compilée par `emit_ram_code` et reste interprétée, limite consignée. |
+| Opérandes automodifiés | À une adresse, un opcode vu avec trois opérandes ou plus est exclu (`variants < 3`) ; au-delà de 16 pages, l'instruction est perdue sans compteur. | Lire l'opérande patché en RAM à l'exécution au lieu d'exclure ; publier les deux compteurs d'omission. **Fait Z3bis :** au-delà de deux variantes, garde sur le premier octet et `sg_ram_op` décode/exécute les octets vivants ; compteurs `patched`, `omitted variants`, `omitted pages` imprimés ; `z80_ram_code` vérifie le cas à quatre variantes. |
+| MEMPTR/WZ | Non modélisé : `BIT n,(HL)` a des bits X/Y faux (66 tests ZEXALL sur 67). | Ajouter WZ au cœur commun et au traducteur, calculé seulement quand un `BIT n,(HL)` peut le lire ; mesurer le coût. **Fait Z2bis** (`8ab12f58`) ; **correction :** le décompte 66/67 ZEXALL n'a pas été vérifié, aucun corpus externe n'étant présent (CTest skip 77). Coût non mesuré. |
+| Autres cas non documentés du Z80 | À vérifier : X/Y de `SCF`/`CCF` après une instruction qui n'écrit pas F (registre Q), `PV` de `LD A,I`/`LD A,R` interrompu, drapeaux des répétitions de blocs interrompues. | Tests écrits d'après la documentation, puis corrigés dans le cœur et les trois chemins. **Fait Z2bis** (`51b6b2f9`, `c2a64794`, `7b009d73`), tests cœur et fidélité. |
+| Modes d'interruption | IM 0 avec une instruction autre que `RST` met la CPU en faute. | Vérifier le vecteur IM 0/IM 2 fourni par chaque machine ; NMI pendant `HALT`, juste après `EI`, et pendant une répétition. **Fait Z2bis** (`19e5ed17`) : IM 0 général par `z80_im0`, NMI avant l'instruction suivant `EI`, six scénarios `z80_interrupts.py`. |
+| Temps du bus MSX | Aucune trace de l'état d'attente ajouté à chaque cycle M1 sur MSX. À vérifier contre la documentation MSX. | S'il manque : le compter dans l'interpréteur, le chemin rapide et le traducteur, via un paramètre de `Platform`. **Fait Z2bis** (`1a3fcdb8`) : un état par M1 (deux pour CB/ED/DD/FD), `Z80_MSX_WAIT` et `Platform::m1_wait()` ; `test_z80_msx_wait` et deepeel 20/20. |
+| Temps du bus Mega Drive | À vérifier : pénalité d'accès du Z80 au bus 68000 et au VDP, effet sur le 68000. | Test d'après la documentation Sega avant tout changement. **Fait Z2bis** (`8788025d`) : 3 T-states par accès `$8000-$FFFF` ou `$7F00-$7FFF` (`MD_Z80_BUS_WAIT`, moyenne matérielle 2–5), `megadrive_full_bus` ; **limite :** effet sur le 68000 non modélisé. |
+| Latence d'interruption du mode rapide | Synchronisation aux têtes de boucle ; `sync_cycles` la borne seulement s'il est posé. | Mesurer le retard maximal par cible et consigner la borne retenue. **Non fait** après Z2bis/Z3bis : toujours à mesurer par cible. |
 
 ### Vérification à outiller
 
@@ -111,8 +111,8 @@ des instructions réellement exécutées en natif, pas seulement compilées.
 |---|---|
 | Z0 — base saine (avant Z1) | Partir de `origin/main` à jour (le Z80 Neo Geo y change : reprise à toute instruction, compteur R différé). Reconstruire `m0recomp`, refaire le relevé de vérification, relever les coûts des sept cibles. **Fait le 28 décembre** (journal ci-dessous). |
 | Z1bis — filet | CTest de référence CPU et différentiel commun du code généré. Sortie : les sept cibles passent, ou chaque échec a un cas réduit. **Fait le 28 décembre** (journal ci-dessous ; corpus externe non fourni, CTest en skip 77). |
-| Z2bis — CPU | MEMPTR, cas non documentés, modes d'interruption, temps MSX et Mega Drive. Un point par commit, test d'abord. |
-| Z3bis — code en RAM | `emit_ram_code` pour les Sega 8 bits, MSX et la Neo Geo ; miroir Mega Drive ; opérandes patchés. Sortie : aucune exécution RAM couverte ne reste interprétée sans motif compté. |
+| Z2bis — CPU | MEMPTR, cas non documentés, modes d'interruption, temps MSX et Mega Drive. Un point par commit, test d'abord. **Fait le 28 décembre** (journal ci-dessous ; ZEXALL externe non vérifié). |
+| Z3bis — code en RAM | `emit_ram_code` pour les Sega 8 bits, MSX et la Neo Geo ; miroir Mega Drive ; opérandes patchés. Sortie : aucune exécution RAM couverte ne reste interprétée sans motif compté. **Fait le 28 décembre** (journal ci-dessous ; `--ram-image` retiré). |
 | Z6 — coût | Après la fidélité : profiler les cibles par ordre de coût, baisser les instructions hôte, à empreintes égales. |
 
 Ordre : Z0, Z1, Z1bis, Z2, Z2bis, Z3bis, Z3, Z4, Z5, Z6.
@@ -325,3 +325,113 @@ TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEOD
 Aucune mesure de performance ni de coût CPU n'a été refaite en Z1bis/Z2 (travail de tests et d'observabilité du harnais ; le changement `sg_host.c` n'ajoute qu'une option d'export). Aucun corpus externe, ROM ou BIOS n'a été ajouté au dépôt ; aucun `push`.
 
 **Prochaine action — Z2bis**, conformément à l'ordre du plan : traiter MEMPTR/WZ, les cas non documentés (`SCF`/`CCF` avec Q, `PV` de `LD A,I`/`LD A,R` interrompu, drapeaux des répétitions de blocs interrompues), les modes d'interruption (IM 0/IM 2, NMI pendant HALT/juste après EI/répétition), le temps du bus MSX et le temps du bus Mega Drive, en commençant par un test par point et en vérifiant les trois chemins (interpréteur, précis, rapide) ; les manques de code RAM des quatre Z80 principaux et de la Neo Geo restent pour Z3bis.
+
+## Journal Z2bis — 28 décembre 2026
+
+### Révisions, construction et vérification
+
+**Révisions.** deepeel `3ca0ab6b` inchangé (documentation seulement) et m0boy `13bfa3be` (`SG-1000 golden : référence mise à jour après Z2bis`) dans `../m0boy`. Les changements Z2bis vont de `8ab12f58` (WZ) à `13bfa3be` (référence golden) ; le commit `f3c438b2` est le dernier antérieur. Aucun `push`. Aucune ROM, BIOS, couverture de jeu ni corpus externe ajouté au dépôt.
+
+Constructions et tests avec `TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp`, `SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`, `CMAKE_BUILD_PARALLEL_LEVEL=1`, `-j1`, après attente `pgrep -x cc1plus` + `pgrep -x cc1` < 2, sous `systemd-run --user --scope -q --slice=claude.slice nice`. m0boy utilise Clang 23.1.1, `M0BOY_LTO=OFF`, `CMAKE_BUILD_TYPE=Release`, `BUILD_TESTS=ON` ; deepeel utilise GCC 16.2.1, `DP_LTO=OFF`.
+
+```bash
+cd /run/media/m/Windows/nights/ds/zplan/m0boy
+TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+  CMAKE_BUILD_PARALLEL_LEVEL=1 \
+  systemd-run --user --scope -q --slice=claude.slice nice \
+  ctest --test-dir build -R '^(neogeo_z80_random|z80_.*|megadrive_full_bus|sg1000_generated_sources_reference)$' \
+  --output-on-failure
+```
+
+Résultat brut : **100 % des tests passent sur 19**, `112 - z80_reference_corpus (Skipped)`, durée totale 639,51 s. Détail des durées : `neogeo_z80_random` 72,25 s ; `z80_execution_reference` 0,01 s ; `z80_fast_path_against_reference` 10,72 s ; `z80_msx_wait` 0,01 s ; `z80_reference_corpus` ignoré 0,04 s ; `z80_diff_sg1000` 30,07 s, `z80_diff_sms` 43,33 s, `z80_diff_gg` 43,14 s, `z80_diff_msx` 55,19 s, `z80_diff_neogeo` 55,40 s, `z80_diff_megadrive` 73,03 s, `z80_diff_ngp` 34,99 s ; `z80_fidelity_sg1000` 26,14 s, `z80_fidelity_sms` 23,90 s, `z80_fidelity_gg` 25,54 s, `z80_fidelity_msx` 18,61 s ; `z80_interrupt_modes` 126,75 s ; `sg1000_generated_sources_reference` 0,38 s ; `megadrive_full_bus` 0,02 s. `test_z80_execution` affiche `Z80 arithmetic, prefixes, timing, interrupts, bus, MEMPTR, Q, LD A,I/R, blocks and IM0: ok` ; `test_z80_fast` affiche `z80_fast: 39326 cases compared, 42594 declined, 0 failure(s)` (les 42 594 cas déclinés ne comptent pas comme validés sur le chemin rapide). Les manques amincis relevés par `z80_diff.py` restent : SG-1000 46, SMS 50, GG 47, MSX 50, Neo Geo 12, Mega Drive 14, NGP 13 ; restes 0 pour chaque Z80 après régénération.
+
+```bash
+cd /run/media/m/Windows/nights/ds/zplan/memscan
+TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+  CMAKE_BUILD_PARALLEL_LEVEL=1 systemd-run --user --scope -q --slice=claude.slice nice \
+  ninja -j1 -C build deepeel test_z80 test_z80_stores test_msx test_msx_bios \
+  msx_bios_reference msx_bios_instrumented
+TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+  CMAKE_BUILD_PARALLEL_LEVEL=1 systemd-run --user --scope -q --slice=claude.slice nice \
+  ctest --test-dir build -R 'z80|msx|sms' -E 'bench|cov_loop' --output-on-failure
+```
+
+Résultat brut deepeel : **20/20 tests passent** (`core_spool_fair_z80`, `z80`, `msx`, `z80_stores`, `msx_bios`, `msx_bios_equivalence`, `rtcode_sms_source`, `core_cli_msx`, `core_cells_auto_z80`, `core_closure_z80`, `core_closure_reg_z80`, `core_campaign_z80`, `z80_cov_geom`, `core_closure_ixtable_z80`, `core_closure_stackret_z80`, `core_closure_portout_msx`, `core_closure_seedcap_z80`, `core_closure_truth_z80`, `core_map_z80`, `msx_regs_parity`). Les tests deepeel ne révèlent aucune divergence après le changement du temps MSX.
+
+### Travail Z2bis et corrections du plan
+
+| Commit m0boy | Changement | Tests et portée |
+|---|---|---|
+| `8ab12f58` | MEMPTR/WZ dans `z80_t`, cœur `z80_ops.h`, chemin rapide et traducteur ; WZ émis seulement si le scan ROM voit `BIT n,(HL)` ; `z80_fidelity.py` étendu | `test_z80_execution`, `test_z80_fast`, `z80_fidelity` ; `offsetof(z80_t,user)` reste 48 |
+| `51b6b2f9` | registre Q pour `SCF`/`CCF` dans interpréteur, chemin rapide et traducteur ; émission conditionnée par la présence de `SCF`/`CCF` | tests cœur et fidélité |
+| `c2a64794` | `P/V` de `LD A,I` et `LD A,R` effacé par une interruption acceptée (`LI`) dans les trois chemins | test cœur et fidélité |
+| `7b009d73` | drapeaux des répétitions de blocs interrompues (`LDIR`, `CPIR`, `INIR`, `OTIR`) dans l’interpréteur et le traducteur | `test_z80_execution` |
+| `1a3fcdb8` | attente M1 MSX : un état d’attente par cycle M1 (deux pour CB/ED/DD/FD) via `Z80_MSX_WAIT` et `Platform::m1_wait()` ; HALT et interruptions ajustés ; `test_z80_msx_wait` et CTest `z80_msx_wait` | contrat vérifié : NOP 5 T, LD A,n 8 T, BIT 0,A 10 T, LD A,I 11 T, LD IX,nn 16 T, BIT 0,(IX+1) 22 T, SRL (IX+1) 25 T ; fixture de fidélité MSX raccourcie (délai 1500, 16 boucles) |
+| `8788025d` | attente d’accès Z80 au bus 68000/VDP Mega Drive : 3 T-states par accès à `$8000-$FFFF` ou `$7F00-$7FFF`, macro `MD_Z80_BUS_WAIT` (moyenne documentée matériel 2–5) ; `test_megadrive_full_bus` | effet sur le 68000 **non modélisé** : les deux horloges ne se rejoignent qu’aux frontières de rattrapage |
+| `19e5ed17` | `tests/z80_interrupts.py` et CTest `z80_interrupt_modes` : six scénarios (HALT, répétition, EI, `LD A,I`, `LD A,R`, bloc) ; IM 0 général exécute l’opcode fourni par le bus via `z80_im0`, NMI pris avant l’instruction suivant EI par `SYNC`, `LI` effacé à l’acceptation IRQ | 6/6 scénarios, 126,75 s |
+| `2aeb9d4a` | hash d’état Neo Geo : WZ/Q/LI normalisés sur la copie hachée uniquement ; `ng_save`/`ng_load` conservent les octets réels | `test_neogeo_z80_random.py`, graines 1–4 |
+| `13bfa3be` | référence golden SG-1000 mise à jour après changements des en-têtes Z80 copiés et du traducteur | `sg1000_generated_sources_reference` passe ; aucun écart de comportement masqué, les tests Z80 et fidélité sont verts |
+
+**Corrections du plan.**
+
+- **ZEXALL.** L’affirmation « `BIT n,(HL)` a des bits X/Y faux (66 tests ZEXALL sur 67) » n’a pas été vérifiée dans cette passe : aucun corpus externe n’est dans le dépôt et le fichier ZEXALL `.sms` hors dépôt n’est pas accepté par le harnais `.com`. Le CTest `z80_reference_corpus` reste **Skipped** (77) ; les tests synthétiques valident WZ, Q et LI, sans prétendre reproduire le décompte ZEXALL.
+- **Latence d’interruption du mode rapide.** Toujours non mesurée par cible ; le plan laisse la borne `sync_cycles` à établir en Z6/Z3, sans la déclarer acquise.
+- **Mega Drive.** Le temps de bus ajouté est une moyenne déterministe de 3 T-states par accès ; la pénalité subie par le 68000 et la granularité exacte des accès ne sont pas simulées, et ce point reste une limite explicite.
+- **MSX.** L’attente M1 est bien un état par cycle M1 et deux pour les préfixes ; les tests deepeel et le contrat `test_z80_msx_wait` concordent. La construction de référence golden SG-1000 a été mise à jour avec justification dans le commit `13bfa3be`.
+- **Neo Geo.** La normalisation du hash ne masque pas une divergence de comportement : elle exclut seulement WZ/Q/LI internes que le runtime ne maintient pas dans le hachage ; sauvegarde et chargement conservent les valeurs réelles.
+
+**Limites restantes avant Z3bis.** Code RAM non encore compilé sur SG-1000, SMS, GG, MSX et Neo Geo ; miroir Mega Drive `$2000–$3FFF` et fenêtre `$8000–$FFFF` non traités par `emit_ram_code` ; opérandes automodifiés et plafond de 16 pages sans compteurs d’omission ; corpus externe absent ; latence d’interruption du mode rapide non mesurée ; effet 68000 des accès Z80 Mega Drive non modélisé.
+
+**Prochaine action — Z3bis**, conformément à l’ordre du plan : brancher `emit_ram_code` sur les Sega 8 bits, MSX et Neo Geo, ajouter le miroir Mega Drive, lire les opérandes patchés à l’exécution et publier les compteurs d’omission, avec un test de couverture amincie → manques RAM exportés → régénération sans manque.
+
+## Journal Z3bis — 28 décembre 2026
+
+### Révisions et implémentation
+
+**Révisions.** deepeel `3ca0ab6b` inchangé (documentation seulement) et m0boy `8b8d19979935900ca4b24eed000676c029c4aee6` dans `/run/media/m/Windows/nights/ds/zplan/m0boy` (`Z80 : code RAM partagé, miroir Mega Drive et opérandes patchés`). Aucun `push`. Aucune ROM, BIOS, couverture de jeu ni corpus externe ajouté.
+
+- **`ram_code.cpp` / `translate.cpp`.** `RamLayout { base, size, phys_size }` décrit la fenêtre invitée et la RAM physique (miroir par `Z80_RAM_MAP`). `emit_ram_code` émet les accès par `RD`/`WR`, les gardes par `z80_ram_guard` (blocs coupés aux frontières de miroir), un préfixe de régions `zram_r_` pour cohabiter avec `r_` dans `sg_gen.c`, et le mode `m1_wait` MSX. Un opcode vu avec au moins trois variantes au même octet de tête (`Flow::Dynamic`) n'est plus exclu : la garde ne porte que sur le premier octet et `sg_ram_op(pc)` décode et exécute les octets vivants. Les compteurs `ram_patched`, `ram_variant_omissions` et `ram_page_omissions` sont publiés par la sortie de `m0recomp` (`z80 RAM: ...; patched N, omitted variants N, omitted pages N` et `Z80-RAM=...` pour Neo Geo).
+- **Sega 8 bits et MSX.** `sg_z80_ram.h` sert SG-1000, SMS, GG et MSX ; `sg_z80_ram.c` est généré dans chaque projet et appelé par `sg1000.c`/`gg.c` avant l'interpréteur. Les runtimes exportent les instructions RAM interprétées en v1 (`m0_cov_add_z80_v1`, jetons `@`/`~`), avec contrôle de slot MSX et arrêt sur écriture de code ou bascule PPI A8. La fenêtre logique est `C000-FFFF` (physique 1 Kio SG-1000, 8 Kio SMS/GG) ou les `msx_ram` octets du haut pour MSX. L'ancien `--ram-image` (instantané divergent) est retiré du CLI, du générateur, de l'émetteur et de la documentation.
+- **Neo Geo.** `neogeo.c` exporte les instructions de la RAM son `F800-FFFF` en v1 et appelle `z80_ram_run` avant l'interpréteur ; le générateur lit ces lignes et écrit `native/sound_ram.c` avec `neogeo_z80_ram.h`.
+- **Mega Drive.** `md_z80_ram.h` déclare la fenêtre logique `0000-3FFF` pour 8 Kio physiques (miroir `2000-3FFF`) ; le générateur duplique les instructions observées sur les deux alias, et `md_full_audio.c` accepte, note et exporte les PC jusqu'à `3FFF` avec index physique `pc & 1FFF`.
+- **NGP.** Le chemin existant `ngp_z80_gen.c` profite du nouvel en-tête `z80_ram.h` (mêmes garanties de miroir/logique) sans changement de format ; les tests NGP restent verts.
+- **Tests ajoutés/étendus.** `tests/z80_diff.py` inclut les lignes RAM v1 dans les couvertures, exécute réellement la routine copiée en RAM sur les Sega/MSX/Neo Geo/MD/NGP, exige un rapport `z80 RAM` ou `Z80-RAM` non nul et vérifie le retour couverture (manques RAM exportés puis zéro reste). `tests/z80_ram_code.py` (CTest `z80_ram_code`) vérifie les opérandes patchés SG-1000 (quatre variantes, rapport `z80 RAM: 1 compiled in 1 regions; patched 1, omitted variants 3, omitted pages 0`, RAM `11 22 33 44`) et le miroir Mega Drive (`JP 2800` vers les octets chargés en `0800`, cas `0x2800` et `0x0800` dans `md_full_z80.c`, aucune ligne Z80 manquante en `M0_COVERAGE`).
+
+### Commandes et résultats bruts
+
+Construction m0boy sous `TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp`, `SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`, `CMAKE_BUILD_PARALLEL_LEVEL=1`, `-j1`, après attente `pgrep -x cc1plus` + `pgrep -x cc1` < 2, sous `systemd-run --user --scope -q --slice=claude.slice nice`.
+
+```bash
+cd /run/media/m/Windows/nights/ds/zplan/m0boy
+TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+  CMAKE_BUILD_PARALLEL_LEVEL=1 systemd-run --user --scope -q --slice=claude.slice nice \
+  ctest --test-dir build -R '^(neogeo_z80_random|z80_.*|megadrive_full_bus|sg1000_generated_sources_reference)$' \
+  --output-on-failure
+```
+
+Résultat final : **100 % des tests passent sur 20**, `112 - z80_reference_corpus (Skipped)`, durée totale 782,60 s. Durées : `neogeo_z80_random` 218,35 s (graines 1–4 `ok`), `z80_execution_reference` 0,00 s, `z80_fast_path_against_reference` 10,58 s, `z80_msx_wait` 0,00 s, `z80_reference_corpus` ignoré 0,03 s, `z80_diff_sg1000` 57,18 s, `z80_diff_sms` 40,05 s, `z80_diff_gg` 39,65 s, `z80_diff_msx` 45,49 s, `z80_diff_neogeo` 51,54 s, `z80_diff_megadrive` 59,00 s, `z80_diff_ngp` 34,00 s, `z80_fidelity_sg1000` 18,22 s, `z80_fidelity_sms` 20,99 s, `z80_fidelity_gg` 20,99 s, `z80_fidelity_msx` 21,47 s, `z80_interrupt_modes` 104,69 s, `z80_ram_code` 40,12 s, `sg1000_generated_sources_reference` 0,22 s, `megadrive_full_bus` 0,00 s.
+
+Sorties brutes des binaires : `Z80 arithmetic, prefixes, timing, interrupts, bus, MEMPTR, Q, LD A,I/R, blocks and IM0: ok` ; `z80_fast: 39326 cases compared, 42594 declined, 0 failure(s)` ; `z80 MSX M1 waits: ok` ; `megadrive_full_bus: 0 failure(s)` ; `z80 ram code: patched operands and Mega Drive mirror ok` ; `sg1000 generated sources match the reference`.
+
+Manques amincis et restes après régénération : SG-1000 49/0, SMS 52/0, GG 47/0, MSX 52/0, Neo Geo 14/0, Mega Drive 10/0, NGP 17/0. Les compteurs augmentent par rapport à Z2bis parce que les routines RAM copiées sont désormais couvertes et exportées ; tous les restes sont nuls.
+
+Référence golden SG-1000 mise à jour dans `tests/golden/sg1000_synthetic.sha256` : nouveaux SHA-256 `desktop-precise 2d9cb6a2...`, `desktop-default bbbfb441...`, `meta-precise 8b690bde...`, `meta-default 188af129...`, `pokitto-precise 55fc3a6b...`, `pokitto-default 186c2288...`. Justification : les sources générées gagnent `sg_z80_ram.c`, `sg_z80_ram.h`, les macros `SG_Z80_RAM_*` et le dispatch/export RAM de `sg1000.c` ; aucun écart de comportement n'est masqué, les tests Z80, différentiels et fidélité sont verts.
+
+```bash
+cd /run/media/m/Windows/nights/ds/zplan/memscan
+TMPDIR=/run/media/m/Windows/nights/ds/zplan/tmp SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+  CMAKE_BUILD_PARALLEL_LEVEL=1 systemd-run --user --scope -q --slice=claude.slice nice \
+  ctest --test-dir build -R 'z80|msx|sms' -E 'bench|cov_loop' --output-on-failure
+```
+
+Résultat deepeel final : **20/20 tests passent**, 20,08 s ; aucune régression après Z3bis. Aucun corpus externe, aucune ROM ou BIOS utilisé ; `deepeel desync` n'a pas été nécessaire (toutes les comparaisons natives/interpréteur sont identiques et aucune divergence n'est apparue). Aucune mesure de performance ou de coût CPU n'a été refaite en Z2bis/Z3bis.
+
+### Limites restantes et prochaine action
+
+- Le code RAM Sega/MSX/Neo Geo est émis en mode précis (synchronisation à chaque instruction, drapeaux complets), pas avec l'analyse de drapeaux du mode rapide ; aucun coût CPU n'est mesuré.
+- Les opérandes patchés passent par `sg_ram_op` (décodage/exécution par le cœur) et non par une instruction native abaissée ; le préfixe de garde est le premier octet. Le plafond de 16 pages est compté mais un test de saturation de bout en bout reste à faire en Z3 (couverture vide et saturation demandées par Z3).
+- La fenêtre Mega Drive `$8000-$FFFF` (fenêtre 68000 banquée) reste interprétée ; seul le miroir `$2000-$3FFF` est compilé. L'effet des accès Z80 sur le 68000 reste non modélisé.
+- Les bascules de slot MSX par le BIOS simulé ou hors PPI A8 ne sont pas couvertes par un test dédié ; aucune latence d'interruption du mode rapide n'est mesurée.
+- Corpus externes ZEXALL/SingleStepTests absents (CTest `z80_reference_corpus` ignoré 77), pas de validation sur ROM réelle.
+
+**Prochaine action — Z3**, conformément à l'ordre du plan : commencer par Mega Drive puis NGP et Neo Geo (région exécutée, invalidation, repli, retraduction, banque Neo Geo, commandes/IRQ/NMI/audio, couverture vide, saturation des pages), sans commencer Z4/Z5/Z6.
