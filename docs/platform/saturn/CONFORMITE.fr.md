@@ -306,13 +306,13 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | CD-01a | HIRQREQ : la doc a 14 bits utiles (0-10 + MPEG 11-13), le code 11 + … | confirmé | ici | écarté : bits de la carte MPEG, absente — `saturn_cd.c:24` ; ST-162 §3.1 |
 | CD-01b | MPEGRGB et module MPEG absents | confirmé | ici | écarté : carte MPEG en option, non modélisée ; le jeu la déclare absente — `saturn_hle_cd.c:469` ; ST-162 (MPEG) |
 | CD-01c | « Port DATATRNS lisible seulement en flux » : pas un écart documenté | sans objet | ici | `saturn_cd.c:1390` ; ST-162 §3.1 |
-| CD-02a | DCHG (changement de disque / ouverture plateau) jamais généré hors … | confirmé | ici | écarté : aucun hôte ne change de disque. **Un jeu sur plusieurs disques ne passe pas au suivant** : fonction d’hôte à ajouter — `saturn_cd.c:1354` ; ST-162 §4.1 |
+| CD-02a | DCHG (changement de disque / ouverture plateau) jamais généré hors … | confirmé | ici | corrigé : couvercle et changement de disque (`saturn_cd`, `saturn_mode2`) ; `saturn_host --disc`, touche `F9` — ST-162 §4.1, §5.5 |
 | CD-02b | ECPY (fin de copie) jamais levé / commandes copie-déplacement absentes | confirmé | ici | écarté : copie et déplacement de secteurs non servis ; un jeu qui s’en sert est signalé par le compteur `unhandled` — `saturn_cd.c:1040` ; ST-162 §8.2 (copie, déplacement) |
 | CD-02c | L'audit dit « DRDY sur … Read File » : inexact | réfuté | ici | `saturn_cd.c:741` ; ST-162 §8.2 (ReadFile) |
 | CD-03a | Modèle de seek Saturnus optionnel (référence films) : écart … | sans objet | ici | `saturn_cd.c:386` ; ST-162 §3.3 |
 | CD-04a | « Variantes de statut courant/périodique/défaillant » : en réalité … | réfuté | ici | `saturn_cd.c:791` ; ST-162 §8.2.1 |
 | CD-04b | Sous-code Q/RW absent : SCDQ posé périodiquement sans données … | confirmé | ici | écarté : les images BIN de 2352 octets ne portent pas les sous-canaux ; position donnée par le rapport d’état — `saturn_cd.c:1132` ; ST-162 §4.3, §7.2.5 |
-| CD-05a | Initialisation $04 : ni ouverture/fermeture plateau, ni attente de … | confirmé | ici | écarté : pas de couvercle chez les hôtes — `saturn_cd.c:823` ; ST-162 §4.1 |
+| CD-05a | Initialisation $04 : ni ouverture/fermeture plateau, ni attente de … | confirmé | ici | le couvercle existe (CD-02a) et `Initialize` le laisse ouvert ; fermeture par la commande écartée, la console a un couvercle manuel — `saturn_cd.c` ; ST-162 §4.1 |
 | CD-05b | Set Sector Length $60 ignoré : toujours 2048 octets, Calculate … | confirmé | ici | corrigé, côté lecture : 2336, 2340, 2352 et Form 2 de 2324 octets (`saturn_cd`) — `saturn_cd.c:975` ; ST-162 §5.4, `CDC_SetSctLen` |
 | CD-06a | Play Disc : modes de répétition (CDC_PM_REP_*, répétition … | confirmé | ici | corrigé : répétitions 1 à 14 et infinie, compte dans le rapport (`saturn_cd`) — `saturn_cd.c:464` ; ST-162 §4.2, §6.5 |
 | CD-06b | Seek $11 : pas de délai/statut SEEK/BUSY, position sautée … | confirmé | ici | écarté : le déplacement suit le modèle Saturnus ; ST-162 §4.2 ne donne que la position et des bornes, aucun jeu du commerce identifié n’exige l’état SEEK intermédiaire — `saturn_cd.c:386` ; ST-162 §4.2 |

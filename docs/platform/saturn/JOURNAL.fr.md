@@ -1,5 +1,15 @@
 # Sega Saturn : journal détaillé
 
+## 28 décembre 2026 — couvercle et changement de disque (CD-02a)
+
+Un jeu sur plusieurs disques ne pouvait pas passer au suivant. Le bloc CD a maintenant un couvercle (ST-162 §4.1,
+§5.5) : à l'ouverture, `DCHG` et `EFLS` puis l'état `<OPEN>` (06H), tous les champs du rapport à FFH, TOC et
+informations de fichiers perdues ; à la fermeture, `<BUSY>` le temps de la relecture, puis `<PAUSE>` à FAD 150, ou
+`<NODISC>`. `saturn_change_disc` remplace l'image. `saturn_host` accepte `--disc F` (répétable) et `F9` ouvre puis
+referme le couvercle avec le disque suivant. L'état ouvert tient dans le code d'état : format sauvegardé inchangé.
+Essais : `saturn_cd`, `saturn_mode2` ; la touche `F9` n'a pas été essayée en jeu, et elle n'est pas enregistrée par
+`M0BOY_RECORD`. Chemins modifiés seulement couvercle ouvert ou lecteur vide : NiGHTS n'y passe pas.
+
 ## 28 décembre 2026 — Bomberman : les 6 et 54 trames de retard CD (CCR et INTBACK)
 
 Deux causes dans m0boy, aucune dans le lecteur CD.

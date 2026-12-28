@@ -35,6 +35,67 @@ static void poke32(Saturn *s, uint32_t address, uint32_t value)
     for (unsigned i = 0; i < 4; i++) saturn_poke(s, address + i, value >> (24 - 8 * i));
 }
 
+// ST-162-062094: the lid (4.1, CDC_CdOpen: DCHG and EFLS before OPEN), status 06H with every report field invalid,
+// TOC and file information lost until the lid is closed and the TOC read again (5.5), NODISC when there is none (4.1).
+static void lid_and_disc_change(Saturn *s)
+{
+    static uint8_t second[SECTORS * 2048];
+    memcpy(second, "SEGA SEGASATURN ", 16);
+    saturn_reset(s, 0x06004000u, 0x06100000u);
+    s->disc_toc = NULL;   // a plain data disc, one track
+    s->disc = disc; s->disc_size = sizeof disc; s->disc_sector = 2048; s->disc_header = 0;
+    saturn_cd_reset(s);
+    command(s, 0x1080, 150, 0x0080, 8);                       // playing
+    s->state.cdb.hirq = 0;
+    saturn_cd_open_lid(s);
+    CHECK(saturn_cd_lid_open(s));
+    CHECK((s->state.cdb.hirq & 0x0220) == 0x0220);            // DCHG, EFLS
+    command(s, 0x0000, 0, 0, 0);
+    CHECK(cr(s, 0) == 0x06ff && cr(s, 1) == 0xffff && cr(s, 2) == 0xffff && cr(s, 3) == 0xffff);
+    const unsigned buffered = s->state.cdb.buf_count;
+    saturn_cd_advance(s, 100000000u);                         // nothing is read while it is open
+    CHECK(s->state.cdb.buf_count == buffered);
+    command(s, 0x0200, 0, 0, 0);
+    CHECK(cr(s, 0) == 0x4600);
+    saturn_cd_advance(s, s->state.cdb.delayed_hirq_cycles);
+    unsigned bad = 0;
+    for (unsigned i = 0; i < 408; i++) { uint32_t at; bad += saturn_cd_data_byte(s, &at) != 0xff; }
+    CHECK(!bad);
+    command(s, 0x0600, 0, 0, 0);
+    command(s, 0x1080, 150, 0x0080, 1);                       // the console cannot close the lid: still open
+    CHECK(cr(s, 0) >> 8 == 0x06 && saturn_cd_lid_open(s));
+    command(s, 0x0400, 0, 0, 0);
+    CHECK(saturn_cd_lid_open(s));
+    command(s, 0x7300, 0, 0, 2);                              // file information: not there
+    CHECK(cr(s, 0) >> 8 == 0xff && saturn_cd_lid_open(s));
+
+    s->disc = second;
+    saturn_cd_close_lid(s);
+    CHECK(!saturn_cd_lid_open(s));
+    command(s, 0x0000, 0, 0, 0);
+    CHECK(cr(s, 0) >> 8 == 0x00);                             // BUSY while it spins up and reads the TOC
+    saturn_cd_advance(s, s->state.cdb.startup_cycles);
+    command(s, 0x0000, 0, 0, 0);
+    CHECK(cr(s, 0) >> 8 == 0x01 && cr(s, 3) == 150);          // PAUSE at the start of the disc
+    command(s, 0xe100, 0, 0, 0);
+    CHECK(cr(s, 1) == 0);                                     // the new disc is not authenticated yet
+    command(s, 0x0200, 0, 0, 0);
+    CHECK(cr(s, 0) == 0x4100);
+    saturn_cd_advance(s, s->state.cdb.delayed_hirq_cycles);
+    uint8_t first[4];
+    for (unsigned i = 0; i < 4; i++) { uint32_t at; first[i] = saturn_cd_data_byte(s, &at); }
+    CHECK(first[0] == 0x41 && first[3] == 150);
+    command(s, 0x0600, 0, 0, 0);
+
+    saturn_cd_open_lid(s);
+    s->disc = NULL; s->disc_size = 0;
+    command(s, 0x0000, 0, 0, 0);
+    CHECK(saturn_cd_lid_open(s));                             // an empty open drive is OPEN, not NODISC
+    saturn_cd_close_lid(s);
+    command(s, 0x0000, 0, 0, 0);
+    CHECK(cr(s, 0) == 0x07ff && cr(s, 1) == 0xffff);
+}
+
 int main(int argc, char **argv)
 {
     static Saturn s;
@@ -449,6 +510,8 @@ int main(int argc, char **argv)
         CHECK(cr(&s, 1) == (first + second) / 2);
     }
 
+    lid_and_disc_change(&s);
+
     for (int i = 1; i < argc; i++) {
         SaturnImage image;
         char error[512];
@@ -479,6 +542,11 @@ int main(int argc, char **argv)
                 break;
             }
         }
+        saturn_cd_open_lid(&s);                                  // the same file as the next disc of a set
+        CHECK(saturn_change_disc(&s, &image, argv[i], error, sizeof error));
+        CHECK(s.disc == image.disc && s.disc_size == image.disc_size && s.disc_toc == &image.toc);
+        CHECK(!saturn_change_disc(&s, &image, "no such disc.cue", error, sizeof error) && s.disc == image.disc);
+        saturn_cd_close_lid(&s);
         saturn_image_close(&image);
     }
 
