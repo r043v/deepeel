@@ -1376,3 +1376,14 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r2 \
 
 3/3 tests réussis. Prochaine action R4, résoudre les accès périphériques
 en appels natifs et comparer données, drapeaux, IRQ et image.
+
+## 28 décembre 2026 · relecture du plan Saturn (C1 à R3) avant publication
+
+Corrections de relecture : dans le registre IST du SCU, V-Blank occupe les bits 0 et 1 et H-Blank le bit 2
+(l'inventaire des attentes classait une attente H-Blank en V-Blank) ; les compteurs de R1 n'existent plus que sous
+`-DSATURN_STATS=ON`, pour ne pas ajouter un test par instruction.
+
+Tests : deepeel `core|coverage|saturn|sh2`, 197 tests, un seul échec (`saturn_hle`, antérieur au plan et corrigé par
+`bd0bc71d`). m0boy, 7 tests ciblés : 6 réussis. **`saturn_dma_end` échoue**, sur `main` comme avec le plan : les 4 cas
+avec le SH-2 esclave actif finissent avec le drapeau à 0 et le maître en `pc=0`. Il dure aussi environ 14 minutes.
+Cause et date d'apparition non cherchées.
