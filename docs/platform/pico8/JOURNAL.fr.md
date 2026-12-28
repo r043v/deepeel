@@ -726,3 +726,24 @@ Recensement pour P03o, échecs du natif ou du harnais sur ces cartouches : Deser
 ## 2026-12-28 — P03o — mset, sset, fset
 
 p8c met les données de cartouche en RAM (`P8_CART_WRITABLE`, environ 17 Kio) seulement quand la cartouche lit `mset`, `sset` ou `fset` ; les états les emportent. Scénario writes de tests/pico8_desync.py : 600 trames identiques à femto8, restauration comprise ; CTest 1/1. Hunting Grounds démarre (120 trames, écran non comparé). Non vérifié : `reload`, coût en RAM sur console (trop grand pour META), ESPboy.
+
+<a id="p03q"></a>
+## 2026-12-28 — P03 — mesure corrigée, Desert Drift et fillp
+
+La mesure [P03p](#p03p) comptait du côté natif le relevé d'état du harnais et un ramasse-miettes forcé toutes les 10 trames : elle sous-estimait l'avance du natif. Ici, domaine screen seul, sans collecte forcée, tas natif de 2 Mio, écrans comparés par `deepeel desync`.
+
+| Cartouche | femto8 | natif | rapport | écran sur 600 trames |
+|---|---:|---:|---:|---|
+| Celeste | 3768 k | 441 k | 8,6 | identique |
+| Desert Drift | 6343 k | 3240 k | 2,0 | identique |
+| Evening Train Ride | 2375 k | 420 k | 5,7 | identique |
+| Hello World | 1267 k | 369 k | 3,4 | identique |
+| Hunting Grounds | 93 k | 30 k | 3,1 | identique |
+| Maze | 64 k | 22 k | 2,9 | identique |
+| Picad | 52 k | 20 k | 2,6 | identique |
+| time | 415 k | 33 k | 12,6 | identique |
+| sspr | 385 k | 25 k | 15,3 | identique |
+| zoomtest | 521 k | 94 k | 5,5 | identique |
+| stattest | 5791 k | 383 k | 15,1 | 76 octets diffèrent dès la trame 1 (affichage de stat(), cause non vérifiée) |
+
+Desert Drift manquait de mémoire : les en-têtes du tas limitaient à 64 Kio. Les hôtes 64 bits ont maintenant des champs de 24 bits et 2 Mio ; les cibles 32 bits sont inchangées. `fillp` (motif et transparence, formes seulement) est comparé à femto8 par le scénario fill. Le son n'est pas comparé ; aucune mesure ARM.

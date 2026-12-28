@@ -680,6 +680,30 @@ __gfx__
 """)
         writes_cart = cart.read_text()
         writes = capture(reference, "writes")
+        # fillp on the shapes, two colours and transparency, against femto8.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ fillp()
+ rectfill(0,0,127,127,2)
+ fillp(n*37%32768)
+ rectfill(3,5,60,40,0x8b)
+ circfill(90,30,20,0x3a)
+ line(0,50,127,90,0x7c)
+ rect(10,60,50,100,0x4d)
+ fillp(0x5a5a+0x0.8)
+ ovalfill(60,60,120,110,0x9e)
+ pset(5,120,0x21)
+ pset(6,120,0x21)
+ camera(3,2)
+ rectfill(20,100,70,126,0x6f)
+ camera()
+ n+=1
+end
+__gfx__
+""")
+        fill_cart = cart.read_text()
+        fill = capture(reference, "fill")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -787,6 +811,7 @@ __gfx__
             ("operators", operators_cart, operators),
             ("cartdata", cartdata_cart, cartdata),
             ("writes", writes_cart, writes),
+            ("fill", fill_cart, fill),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),
