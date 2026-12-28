@@ -3,6 +3,7 @@
 //   timeline DSY4 differences across the shared movie frames of two captures
 //   timing   event timing differences between two timing traces
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -487,7 +488,8 @@ int dp_desync_phase(int argc, char **argv) {
 }
 
 int dp_desync_timeline(int argc, char **argv) {
-    const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0, persistent = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0, extract = -1;
+    const char *pa = NULL, *pb = NULL, *domains[32]; int nd = 0, in_progress = 0, persistent = 0; long offsets = 4, sustain = 0, min_diffs = 0, shift = 0;
+    int64_t extract = -1;
     const char *align_domain = NULL; long max_shift = 0;
     uint32_t selected_frame = 0;
     struct { char name[32]; uint32_t lo, hi; } ranges[32]; int nr = 0;
@@ -509,7 +511,17 @@ int dp_desync_timeline(int argc, char **argv) {
             }
             selected_frame = (uint32_t)frame;
         }
-        else if (!strcmp(argv[i], "--extract") && i + 1 < argc) extract = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--extract") && i + 1 < argc) {
+            const char *arg = argv[++i];
+            char *end;
+            errno = 0;
+            unsigned long value = strtoul(arg, &end, arg[0] == '0' && (arg[1] == 'x' || arg[1] == 'X') ? 16 : 10);
+            if (!isdigit((unsigned char)*arg) || *end || errno == ERANGE || value > UINT32_MAX) {
+                fprintf(stderr, "desync timeline: invalid --extract %s\n", arg);
+                return 2;
+            }
+            extract = value;
+        }
         else if (!strcmp(argv[i], "--align") && i + 1 < argc) align_domain = argv[++i];
         else if (!strcmp(argv[i], "--max-shift") && i + 1 < argc) max_shift = atol(argv[++i]);
         else if (!strcmp(argv[i], "--range") && i + 1 < argc && nr < 32) {
@@ -606,6 +618,10 @@ int dp_desync_timeline(int argc, char **argv) {
         for (Frame f = {0}; rb > 0 && (frame_free(&b), (rb = cap_next(&cb, &b)) > 0); ) skipped++, (void)f;
     }
     if (!compared) { fprintf(stderr, "desync timeline: the streams have no shared frame numbers\n"); return 2; }
+    if (extract >= 0) {
+        printf("%ld compared, %ld unpaired; extracted %s+0x%x\n", compared, skipped, domains[0], (unsigned)extract);
+        return 0;
+    }
     printf("%ld compared, %ld unpaired; frames with differences by domain: ", compared, skipped);
     int idx[32]; for (int i = 0; i < nd; i++) idx[i] = i;
     for (int i = 0; i < nd; i++) for (int j = i + 1; j < nd; j++) if (strcmp(domains[idx[j]], domains[idx[i]]) < 0) { int t = idx[i]; idx[i] = idx[j]; idx[j] = t; }

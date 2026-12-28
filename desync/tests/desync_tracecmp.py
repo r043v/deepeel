@@ -81,6 +81,13 @@ def main(exe):
         assert "f4: 00 01" in r.stdout, r.stdout
         r = run(exe, "timeline", str(d / "x.dsy"), str(d / "y.dsy"), "--domain", "wram", "--min-diffs", "1", "--sustain", "1")
         assert "first difference -1" in r.stdout, r.stdout
+        cap(d / "y.dsy", [z[:10] + b"\xab" + z[11:]])
+        args = ("timeline", str(d / "x.dsy"), str(d / "y.dsy"), "--domain", "wram", "--extract")
+        for offset in ("0xa", "0XA", "010"):
+            r = run(exe, *args, offset)
+            assert r.returncode == 0 and "f1: 00 ab" in r.stdout and "wram=0" not in r.stdout, r
+        for offset in ("-1", "0x", "2x", "4294967296"):
+            assert run(exe, *args, offset).returncode == 2
 
 
 main(sys.argv[1])
