@@ -57,3 +57,9 @@ Instructions hôte par instruction invitée avec cette référence : 207,56 avan
 
 Les miroirs des ports Z80 sont décodés et l'écriture d'un octet en palette touche les deux moitiés du mot
 ([neogeo-conformite](../../audits/neogeo-conformite.fr.md)). Le boot HLE finit à la trame 281.
+
+## 28/12/2026 — empreinte d'état de l'hôte recompilé
+
+`neogeo_host` imprime `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) sur sa
+ligne d'état. `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur
+(`--interp`), avec l'image et le son.

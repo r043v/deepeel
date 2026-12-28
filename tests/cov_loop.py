@@ -368,7 +368,7 @@ SPECS = {
     "meta": dict(no_tokens=True, system="meta", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "meta"], fixture=lambda p: m0plus_fixture(p, 0x4000, 0x20000000), ext=".bin", frames=3, host="m0_headless"),
     "pokitto": dict(no_tokens=True, system="pokitto", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "pokitto"], fixture=lambda p: m0plus_fixture(p, 0, 0x10000000), ext=".bin", frames=40, length="--steps", host="m0_native_pc"),
     "gb": dict(system="gameboy", target="meta", cli=["explore"], fixture=gb_fixture, ext=".gb", frames=4, precise=True, host="loop_host"),
-    "neogeo": dict(system="neogeo", target="desktop", cli=["neogeo", "explore"], fixture=neogeo_fixture, ext=".zip", frames=2, rom_arg=True, init_first_only=True, dumps=[".ppm", ".wav"], state_line=r"^frames=.*$"),
+    "neogeo": dict(system="neogeo", target="desktop", cli=["neogeo", "explore"], fixture=neogeo_fixture, ext=".zip", frames=2, rom_arg=True, init_first_only=True, dumps=[".ppm", ".wav"]),
     "ngp": dict(system="ngp", target="desktop", cli=["ngp", "explore"], fixture=ngp_fixture, ext=".ngp", frames=2, rom_arg=True),
     "sms": dict(system="sms", target="desktop", cli=["z80", "explore", "sms"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "sms"), ext=".sms", frames=2, precise=True, played_init=True),
     "gg": dict(system="gg", target="desktop", cli=["z80", "explore", "gg"], explore_extra=["--max-total", "1", "--no-vector-seeds", "--no-closure", "--no-sessions", "--no-solve", "--no-infer", "--entry", "0:0"], fixture=lambda p: sega_fixture(p, "gg"), ext=".gg", frames=2, precise=True, played_init=True),

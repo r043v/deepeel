@@ -77,7 +77,7 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
   instruction. Sur la fixture complète de `meta_target_end_to_end`, seules les images et la WRAM sont égales ;
   `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
 - Vectrex : les empreintes ne couvrent ni l'image ni le son.
-- Neo Geo : l'hôte n'imprime aucune empreinte ; `cov_loop_neogeo` compare la ligne d'état, l'image et le son.
+- Neo Geo : l'hôte imprime depuis le 28/12 un `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) ; `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur, avec l'image et le son.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
 - PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
 
@@ -293,7 +293,7 @@ couverture de ROM ni second interpréteur du même projet.
 | Vectrex | `tests/test_vectrex_e2e.py` : ligne d'état (`run_hash`, registres, hash RAM) = `--interp` ; ne compare ni image ni son/WAV et ne teste pas le retour des manques |
 | Mega Drive | `tests/test_megadrive_e2e.py` : `run_hash`, `image_hash`, `audio_hash` ; `tests/test_md_z80.py` : trois empreintes |
 | SNES | `tests/test_snes_e2e.py` : sorties stables (`run_hash` et `cycles` masqués) = `--interp`, capture PPM attendue (fond rouge) ; `tests/test_snes_recomp.py` : `snes_t` complet comparé pour 256 opcodes × 8 contextes (2 048 cas, 0 échec) |
-| Neo Geo | `tests/m68k_forms_ng` (`m68k_forms_test.c` avec `FORMS_NEOGEO`) : état, RAM, cycles et accès comparés à l'interpréteur ; Z80 son : hash d'état `eb9cbce5da11caff` sur fixture synthétique (`docs/NEOGEO.fr.md`) |
+| Neo Geo | `tests/m68k_forms_ng` (`m68k_forms_test.c` avec `FORMS_NEOGEO`) : état, RAM, cycles et accès comparés à l'interpréteur ; `tests/test_ng_port.py` et `cov_loop_neogeo` : `state_hash` (FNV-1a carte + 68000 + Z80), image et son comparés à l'interpréteur ; Z80 son : hash d'état `eb9cbce5da11caff` sur fixture synthétique (`docs/NEOGEO.fr.md`) |
 | Neo Geo Pocket | `tests/test_ngp_e2e.py` : `run_hash` natif = oracle = `ngp_host` |
 | WonderSwan | `tests/test_ws_e2e.py` : `run_hash` et `state_hash` natifs = interpréteur, + image et RAM |
 | DOS | `tests/test_dos_e2e.py` : `run_hash`, `state_hash`, image et RAM = interpréteur ; régénère avec `M0_COVERAGE` et compare, sans exiger explicitement zéro manque au second passage |

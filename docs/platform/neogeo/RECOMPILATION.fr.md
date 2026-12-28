@@ -22,3 +22,6 @@ Les numéros renvoient aux deux audits d'origine.
 garde `memcmp` par instruction et test d'échéance après chaque instruction (`cpu/m68k/emitter.cpp:704`, `:731`, `:757`),
 16,7 instructions hôte par instruction dans le code généré. Direction : garde par région invalidée à l'écriture, temps
 par bloc, échéance aux têtes de boucle (audit Saturn, T10). Travail en cours ailleurs : non approfondi.
+
+L'hôte recompilé `neogeo_host` imprime un `state_hash` (FNV-1a de l'état de la carte, du 68000 et
+du Z80 son) ; `tests/test_ng_port.py` et `cov_loop_neogeo` le comparent à `--interp`.
