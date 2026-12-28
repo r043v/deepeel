@@ -1073,3 +1073,61 @@ Le 68000 son et le DSP s'exécutent encore dans les ticks périphériques du
 fil maître, pas sur un fil séparé ; les programmes testés sont des tâches
 synthétiques (4 instructions 68000, 24 petits programmes DSP), pas encore
 les pilotes complets d'un jeu.
+
+## R7 · Identité du code dynamique, cibles indirectes et rejeu des variantes (28 décembre 2026)
+
+Les appels `JSR @Rn` / `BSRF` et les appels directs sans cible unique
+passent par `port_resolve_fn(s, to, &entry)` : si une région active ou
+présente en mémoire correspond, la fonction C native est appelée
+directement et `port_indirect_calls` est incrémenté ; sinon seulement,
+`port_note_fallback(s, 4, to)` puis `port_call` prennent le relais. Les
+replis du code traduit vers l'interpréteur sont comptés par cause
+(`fb_variant`, `fb_noregion`, `fb_unknown`, `fb_call`) dans `Saturn.port`.
+`SATURN_PORT_STRICT=1`(position lu à l'init) marque `strict_failed` et
+imprime le premier repli ; `SATURN_PORT_MISS` reçoit les instructions
+manquantes, `saturn_port_flush_misses()` les écrit immédiatement, et les
+runs `interp_only` (oracle) ne polluent plus le profil.
+
+Le pilote `tests/saturn_r7_rows.py` contient un appel direct `BSR F1`
+(F1 renvoie 1) et un appel indirect `JSR @R4` vers F2 (renvoie 2) ; le
+profil ne contient que ces formes. `saturn_r7` vérifie :
+
+- normal, strict : OBS = 1/2, `600D`, directs=1, indirects=1,
+  aiguilleur=0, replis=0, `strict_failed=0` ;
+- même PC 0x06030300 avec un second contenu (`MOV #7,R0`) : OBS = 7/2,
+  directs=0, indirects=1 (F2 reste natif), aiguilleur=1, replis=3
+  (`fb_call=1`), `strict_failed=1` ; en mode diagnostic `strict_failed=0`
+  et l'état final (WRAM complète, PC, R0) égale le run interprète ;
+- cible indirecte inconnue 0x06030500 (`MOV #9,R0; RTS; NOP`) : OBS = 1/9,
+  directs=1, indirects=0, aiguilleur=1, replis=3, `strict_failed=1`,
+  état final égal au run interprète ;
+- fichier de couverture : 4 rangées manquantes (`@06030300`, `@06030302`,
+  `@06030500`, `@06030502`).
+
+`r7/miss.txt` est ensuite donné à `saturn_emit_port` avec le profil
+d'origine (`saturn_r7_replay`, commande de build) : le nouvel émetteur
+produit 2 images, 6 régions, 25 instructions, 10 entrées, 1 patch et
+contient le `switch P_LITW` `case 0xe001u` / `case 0xe007u`. Le rejeu
+compile et exécute ce code régénéré :
+
+- variante F1 : OBS 7/2, directs=1, indirects=1, aiguilleur=0, replis=0,
+  strict=0 (native) ;
+- cible 0x06030500 découverte : OBS 1/9, directs=1, indirects=1,
+  aiguilleur=0, replis=0, strict=0 (native) ;
+- nouvelle cible inconnue 0x06030600 : OBS 1/9, indirects=0, aiguilleur=1,
+  replis=3, strict=1 (toujours signalée).
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_r7|saturn_r7_replay|saturn_r6|saturn_fn|saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts|saturn_dsp_port|saturn_sound_cpu)$' \
+  --output-on-failure -j1 --timeout 60
+```
+
+Résultat : 10/10 réussis. Limites : les compteurs de replis comptent les
+instructions interprétées autant que les événements d'appel (3 replis
+pour un appel et deux instructions de F1) ; la découverte n'est pas encore
+orchestrée automatiquement pour un jeu complet (le CTest utilise une
+commande de build dédiée sur le pilote) ; le mode strict marque l'échec
+mais le scénario applicatif reste à faire échouer explicitement. Les
+variantes testées sont une fonction à deux formes et une cible inconnue,
+pas encore un jeu qui réécrit son code en cours de partie.

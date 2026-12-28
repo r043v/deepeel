@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**28 décembre 2026 · R6 fil esclave sérialisé, son 68000 traduit et échantillons vérifiés sous charge. Suite R7, code dynamique.**
+**28 décembre 2026 · R7 cibles indirectes résolues, replis signalés et variantes rejouées. Suite R8, jeu complet.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -353,3 +353,16 @@ l'interpréteur ; 8/8 tests ciblés réussis. Voir [la couverture](COUVERTURE.fr
 et [le journal](JOURNAL.fr.md). Limite : fil sérialisé sans recouvrement
 parallèle, donc pas de gain mesuré. Prochaine action R7, code dynamique
 et replis.
+
+### 28 décembre 2026 · R7, identité dynamique et rejeu des variantes
+
+Départ deepeel `0a5957f4`, m0boy `57b5cfda`, changement m0boy `86062669`.
+Les appels indirects résolus appellent la fonction C native via
+`port_resolve_fn` (compteur indirects) et l'aiguilleur reste aux cibles
+inconnues. Les replis sont comptés par cause et signalés sous
+`SATURN_PORT_STRICT`. Le pilote `saturn_r7` teste deux contenus au même PC
+et une cible inconnue, puis `saturn_r7_replay` régénère depuis le fichier
+`miss.txt` et rejoue : la variante et la cible découverte deviennent
+natives, une nouvelle cible reste signalée. 10/10 tests ciblés réussis.
+Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
+Prochaine action R8, construire et éprouver le jeu complet.

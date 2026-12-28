@@ -1518,3 +1518,41 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
 ```
 
 Prochaine action R7, identité du code dynamique et replis signalés.
+
+## 28 décembre 2026 · R7, cibles indirectes, replis et rejeu des variantes
+
+Départ deepeel `0a5957f4`, m0boy `57b5cfda` ; changement m0boy `86062669`.
+Travail dans les worktrees `m0boy-r4`/`memscan-r4`, build
+`/run/media/m/Windows/nights/br/plan/m0-r4`.
+
+- Runtime/émetteur : `port_resolve_fn` pour les appels indirects et
+  directs non uniques, compteur `port_indirect_calls` ; compteurs de
+  replis (`fallbacks`, `fb_variant/noregion/unknown/call`), mode
+  `SATURN_PORT_STRICT` (`strict_failed`, premier repli imprimé) ;
+  `saturn_port_flush_misses()` ; les runs `interp_only` ne versent plus
+  dans `SATURN_PORT_MISS`.
+- `saturn_r7` : normal OBS 1/2, directs=1, indirects=1, dispatcher=0,
+  replis=0 ; variante `MOV #7` au même PC 0x06030300 : OBS 7/2, directs=0,
+  indirects=1, dispatcher=1, replis=3, strict=1 ; diagnostic égal au run
+  interprète (WRAM/PC/R0) ; cible inconnue 0x06030500 : OBS 1/9, replis=3,
+  strict=1 ; miss.txt = 4 rangées (0x06030300/02, 0x06030500/02).
+- `saturn_r7_replay` : l'émetteur sur `r7/rows.txt` + `miss.txt` donne
+  2 images, 6 régions, 25 instructions, 10 entrées, 1 patch (`case 0xe001u`
+  et `case 0xe007u`) ; rejeu compilé : variante 7/2 native (directs=1,
+  indirects=1, replis=0, strict=0), cible 0x06030500 devenue native (1/9,
+  indirects=1, replay=0, strict=0), nouvelle cible 0x06030600 toujours
+  signalée (replis=3, strict=1).
+- Régressions ciblées : 10/10 vertes (`saturn_r7`, `saturn_r7_replay`,
+  `saturn_r6`, `saturn_fn`, `saturn_dev`, `saturn_sync`, `saturn_wait`,
+  `saturn_port_cuts`, `saturn_dsp_port`, `saturn_sound_cpu`).
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_r7|saturn_r7_replay|saturn_r6|saturn_fn|saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts|saturn_dsp_port|saturn_sound_cpu)$' \
+  --output-on-failure -j1 --timeout 60
+```
+
+Limites : comptage par instruction interprétée, orchestration de campagne
+non automatisée sur jeu complet, strict non relié à un échec applicatif
+global, variantes synthétiques seulement. Prochaine action R8, tentative
+de jeu complet et mesure honnête des écarts.
