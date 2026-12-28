@@ -24,6 +24,12 @@ des manettes entre 1 848 et 1 853, alors que Saturnus y passe quand Start est te
 cycle de trop sur certaines instructions du décodage vidéo (`0609534C`, `06095328`, `0609540C`, adresses des nôtres) ;
 le lien avec la lecture manquée n'est pas démontré.
 
+**Vérification NiGHTS (film entier, par-dessus la branche de fidélité).** 69 997 trames, dernière identique. Sur les
+43 058 trames comparées des deux côtés, 1 506 dépassent 5 % d'écart contre 1 502 avant le correctif ; neuf trames sont
+moins bonnes et deux meilleures, avec des valeurs qui se répètent (mêmes images animées prises à une autre phase).
+197 tests ciblés : 196 passent ; `saturn_checkpoints` a échoué faute de module `zstandard` sous Python 3.11 et passe
+sous Python 3.14.
+
 ## 28 décembre 2026 — branche de fidélité vérifiée sur tout NiGHTS
 
 Film 3810M entier (69 997 trames) contre Saturnus 2.2.1 : sur les 42 367 trames comparées à la fois avec et sans ces
