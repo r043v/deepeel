@@ -103,6 +103,25 @@ Boucle synthétique Thumb de neuf instructions avec accès RAM, delta de 900 000
 invitées. Observations CPU uniquement. Aucun firmware réel, essai matériel ou rejeu audiovisuel
 dans cet audit. Les tests propres à m0boy n'ont pas été relancés.
 
+## Décision du propriétaire (28 décembre 2026) : les cœurs de gm0 entrent dans m0boy
+
+Les cœurs META, Pokitto et ESPboy de gm0 **s'intègrent dans m0boy**. Cela remplace la décision de départ
+(« sortir gm0 entièrement », « aucune reprise de source ») et les points (1) et (2) de l'inventaire : rien ne
+reste confié au gm0 externe, et son code, écrit par le propriétaire, peut être repris.
+
+Portée, à partir de l'inventaire ci-dessous :
+
+- **META et Pokitto** : écran, son, carte SD, EEPROM/IAP et DMA rejoignent les cartes communes
+  (`samd21.c`, `lpc11u68.c`) sur `M0Machine`, sans second cœur ARM ;
+- **ESPboy** : cœur Xtensa LX106 et HLE de la ROM et du SDK ESP8266, nouvelle machine de m0boy ;
+- **outils** : parties jouées, enregistrées et rejouées, instantanés, profils de cycles par fonction,
+  compteurs en RAM, passent sur la fenêtre et les modules communs ;
+- la copie `targets/m0plus/gm0/` et la dépendance au dépôt externe disparaissent quand chaque usage a son
+  remplaçant vérifié.
+
+La copie intégrée et le dépôt externe ont divergé (dernier commit externe le 28 octobre ; `aka.c` plus long à
+l'extérieur) : comparer les deux avant de reprendre quoi que ce soit.
+
 ## Manques relevés à la relecture (28 décembre 2026)
 
 Lecture de code sur m0boy `a801a6f2`, sans essai.
