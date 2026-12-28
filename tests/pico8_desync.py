@@ -483,6 +483,128 @@ __gfx__
 """)
         newindex_chain_cart = cart.read_text()
         newindex_chain = capture(reference, "newindex_chain")
+        # A metamethod may suspend: the pending call keeps its registers and is
+        # not looked up again, even if the metatable changes meanwhile.
+        cart.write_text(header + """n=0
+function lookup(...)
+ local receiver,key=...
+ local marker=key
+ yield()
+ if receiver==t and marker=="x" then return n,99 end
+end
+function store(receiver,key,value)
+ local a,b=key,value
+ yield()
+ if receiver==t then stored=a slot=b end
+end
+function worker()
+ local keep=n
+ local first,extra=t.x
+ observed=first
+ if extra~=nil or keep~=n-1 then observed=nil end
+ t.y=keep
+ if keep~=n-2 then slot=nil end
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  observed=nil stored=nil slot=nil
+  mt={__index=lookup,__newindex=store}
+  t=setmetatable({},mt)
+  co=cocreate(worker)
+  if coresume(co) and observed==nil and costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  mt.__index=nil
+  if coresume(co) and observed==n and stored==nil and costatus(co)=="suspended" then color=3 end
+ else
+  mt.__newindex=nil
+  if coresume(co) and stored=="y" and slot==n-2 and costatus(co)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        meta_yield_cart = cart.read_text()
+        meta_yield = capture(reference, "meta_yield")
+        # error() inside a metamethod ends the coroutine, then a new one runs.
+        cart.write_text(header + """n=0
+function read() error("read",0) end
+function write() error("write",0) end
+function reader()
+ local x=t.x
+ reached=true
+end
+function writer()
+ t.y=1
+ reached=true
+end
+function plain(r,k) return k end
+function worker()
+ local a=u.abc
+ yield()
+ observed=a
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  reached=false observed=nil
+  t=setmetatable({},{__index=read,__newindex=write})
+  local co=cocreate(reader)
+  local ok,v=coresume(co)
+  if ok==false and v=="read" and costatus(co)=="dead" and not reached then color=2 end
+ elseif phase==1 then
+  local co=cocreate(writer)
+  local ok,v=coresume(co)
+  if ok==false and v=="write" and costatus(co)=="dead" and not reached then color=3 end
+ else
+  u=setmetatable({},{__index=plain})
+  local co=cocreate(worker)
+  if coresume(co) and coresume(co) and observed=="abc" and costatus(co)=="dead" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        meta_error_cart = cart.read_text()
+        meta_error = capture(reference, "meta_error")
+        # flip() inside metamethods, on the main thread and inside a coroutine.
+        cart.write_text(header + """n=0
+function lookup(receiver,key)
+ local a=key
+ cls(2)
+ flip()
+ if a=="x" then return 3 end
+end
+function store(receiver,key,value)
+ local b=value
+ cls(4)
+ flip()
+ stored=b
+end
+function worker()
+ while true do
+  local v=t.x
+  cls(v)
+  flip()
+  stored=nil
+  t.y=v+n
+  if stored~=v+n then stop_here() end
+  n+=1
+ end
+end
+t=setmetatable({},{__index=lookup,__newindex=store})
+co=cocreate(worker)
+while true do
+ coresume(co)
+end
+__gfx__
+""")
+        meta_flip_cart = cart.read_text()
+        meta_flip = capture(reference, "meta_flip")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -515,6 +637,10 @@ __gfx__
         compare(function_index, "screen", baseline=expected_cycle)
         compare(newindex, "screen", baseline=expected_cycle)
         compare(newindex_chain, "screen", baseline=expected_cycle)
+        compare(meta_yield, "screen", baseline=expected_cycle)
+        compare(meta_error, "screen", baseline=expected_cycle)
+        compare(meta_flip, "screen", baseline=expected_cycle)
+        print("PICO-8 DSY4: femto8 yield, error and flip inside metamethods OK")
         print("PICO-8 DSY4: femto8 __newindex existing keys, table, function, chain and cycle OK")
         print("PICO-8 DSY4: femto8 function __index arguments, results and call count OK")
         print("PICO-8 DSY4: femto8 chained __index and cycle error OK")

@@ -672,3 +672,10 @@ ctest --test-dir BUILD -R '^pico8_native_end_to_end$' --no-tests=error --output-
 
 Suite verte sur hôte Linux. Les scénarios newindex et newindex_chain concordent avec femto8 sur input, screen, palette, rng et fps, en normal et sous P8_GC_STRESS, et la restauration reproduit chaque exécution. CTest 1/1, firmwares Pokitto gcc (81 976 octets) et clang (93 024 octets) construits. Non vérifié : suspension dans la fonction, ARM exécuté et matériel.
 
+<a id="p03m11"></a>
+## 2026-12-28 — P03m — Référence femto8 de `yield`, `error` et `flip` dans les métaméthodes
+
+Ajout des scénarios meta_yield, meta_error et meta_flip dans tests/pico8_desync.py. Suite réussie sur hôte Linux (600 trames chacun, identiques au témoin sur screen). femto8 suspend une coroutine dans une fonction `__index` ou `__newindex` et la reprend là, même si la métatable change entre-temps. `error(message, 0)` dans ces fonctions termine la coroutine et `coresume` renvoie le message. `flip()` y présente une image, sur le fil principal comme dans une coroutine.
+
+Essai négatif natif avec les mêmes scénarios avant portage : meta_yield diffère dès la trame 1 (8 192 octets d’écran). Le runtime de P03m10 prend le retour `-1` d’une métaméthode pour un résultat. Pause avant le portage natif.
+
