@@ -239,7 +239,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SH2-12a | SBYCR jamais lu : SLEEP entre toujours en sleep, jamais en standby | confirmé | ici | écarté : en standby seuls NMI et reset réveillent ; aucun jeu ne l’emploie — `sh2.c:2045` ; SH7604 §14.3 |
 | SH2-12b | Module standby (MSTP4-0 de SBYCR) non implémenté | confirmé | ici | écarté : un module arrêté continue ; visible seulement d’un programme qui lirait un module qu’il a arrêté — `saturn_devices.c:486` ; SH7604 §14.5 |
 | SH2-12c | Réveil du sleep sur erreur d'adresse DMA absent | confirmé | ici | écarté : avec SH2-01d, défaut de programme — `sh2.c:2045` ; SH7604 §14.2 |
-| MEM-01a | Cartouche de données ROM sur A-bus CS0 ($02000000 / $22000000) absente | confirmé | ici | à faire : image de cartouche ROM à ajouter (KOF 95, Ultraman) |
+| MEM-01a | Cartouche de données ROM sur A-bus CS0 ($02000000 / $22000000) absente | confirmé | ici | corrigé : image fournie par l’hôte (`--cart-rom`), lecture CS0/alias cache, écritures ignorées, conservation au reset (`test_saturn_fidelity` `cart-rom`) ; ST-TECH-46 §1, §6, ST-097 §1.2 |
 | MEM-01b | Cartouche backup CS1 $04000000 (512 Kio, octets impairs, ID $21) … | sans objet | ici | `saturn_bus.c:197` ; ST-097 §1.2 |
 | MEM-01c | Zone externe 1 $00190000-$001FFFFF non modélisée (lecture 0) | incertain | ici | inchangé : aucune doc sur cette zone — `saturn_bus.c:44` ; ST-097 figure 1.3 |
 | MEM-01d | Modem / NetLink absent | incertain | ici | inchangé : périphérique non documenté, comportement d’une console sans modem — `saturn_bus.c:47` ; aucun document NetLink |
@@ -258,7 +258,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SCU-01b | Direct/indirect : DxR/DxW ne sont jamais réécrits (RUP/WUP sans … | confirmé | ici | corrigé (§3, `test_saturn_fidelity` `dma-update`) |
 | SCU-01c | Mode indirect : ordre des champs du descripteur inversé par rapport … | réfuté | ici | ST-210 n° 25 (§3) |
 | SCU-01d | Indirect : table > 256 entrées sans code de fin tronquée … | confirmé | ici | corrigé (`dma-long-table`) ; garde à 16384 entrées pour une table sans fin — `saturn_devices.c:439` ; SCU manual §2.1 |
-| SCU-01e | Sources/destinations autorisées trop restrictives : A-bus … | confirmé | ici | corrigé pour la RAM cart (§3, `dma-abus`) ; sources ROM et dummy : à faire avec la cartouche ROM |
+| SCU-01e | Sources/destinations autorisées trop restrictives : A-bus … | confirmé | ici | corrigé : RAM cart (§3, `dma-abus`), ROM CS0 et espace factice acceptés en source DMA, écriture A-bus refusée (`test_saturn_fidelity` `dma-abus-sources`) ; ST-210 n° 1, ST-097 figure 2.2 |
 | SCU-02a | Facteurs de démarrage Timer 0 (3), Timer 1 (4) et Sound Req (5) … | confirmé | ici | Timer 0 et 1 corrigés (§3, `test_saturn_fidelity` `dma-timer`) ; Sound Request à faire (mémoriser le front) |
 | SCU-02b | DSTP $05FE0060 (DMA force-stop) sans effet | réfuté | ici | ST-210 n° 14 (§3) |
 | SCU-02c | DSTA $05FE007C (DMA status) reste à 0, jamais calculé | réfuté | ici | ST-210 n° 13 (§3) |
@@ -410,7 +410,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | CART-02c | Registres A-bus ASR0/AREF non appliqués ; vitesse carte ≈ WRAM au … | confirmé | ici | à faire : attentes A-bus (ASR0, AREF) sans mesure |
 | CART-02d | Restrictions DMA/burst de la RAM cart : « écritures SCU DMA … | réfuté | ici | `saturn_devices.c:322` ; ST-TECH-47 §7 ; ST-210 n° 1 |
 | CART-02e | Division DRAM0/DRAM1 non distincte | sans objet | ici | `saturn_bus.c:42` ; ST-TECH-47 §3 |
-| CART-03a | Cartouche de données ROM CS0 ($02000000/cache $22000000) absente : … | confirmé | ici | à faire : image de cartouche ROM à ajouter (KOF 95, Ultraman) |
+| CART-03a | Cartouche de données ROM CS0 ($02000000/cache $22000000) absente : … | confirmé | ici | corrigé avec MEM-01a (`test_saturn_fidelity` `cart-rom`) ; ST-TECH-46 §1, §6 |
 | CART-03b | « Code périphérique W dans l'ID système du disque non vérifié par … | réfuté | ici | `saturn_hle_cd.c:234` ; ST-TECH-46 §1.3 |
 | 12-01a | Fréquence maître NTSC : l'audit annonce « 28,6364 exact, 26,85 au … | confirmé | ici | écarté : 0,3 % sur les compteurs en cycles absolus ; lignes de 1708 et 1820 cycles calées sur une référence — `saturn_devices.c:14` ; ST-169 p. 3 ; ST-013 p. 37 |
 | 12-01b | PAL non ralentie : mêmes 1708/1820 cycles par ligne qu’en NTSC, pas … | confirmé | ici | corrigé (m0boy `a20b630f`, `test_saturn_fidelity` `pal-clock`, memscan `1bdafdad`) |
@@ -449,7 +449,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | 13-10 | Rendu VDP2 logiciel volontairement simplifié (pas d'ombres, … | confirmé | ici | corrigé (§2 : V2-1 à V2-5, puis gradation, RBG1 et coefficients, m0boy `4d0b3cbd`) |
 | 13-11 | HLE : boot synthétique, commandes son manquantes + moteur de … | confirmé | ici | écarté : doublon de HLE-03a, 03c, 05a, 05c |
 | 13-12 | Horloge PAL non ralentie (mêmes cycles/ligne qu'en NTSC, pas de … | confirmé | ici | corrigé avec 12-01b |
-| 13-13 | Cartes/cartouches non modélisées : ROM CS0 absente, mode 8 Mbit … | confirmé | ici | à faire : voir CART-03a |
+| 13-13 | Cartes/cartouches non modélisées : ROM CS0 absente, mode 8 Mbit … | confirmé | ici | ROM CS0 corrigée avec CART-03a (mode 8 Mbit de la RAM cart toujours écarté, voir CART-02a) |
 | 13-14 | Présentation vidéo … | sans objet | ici | `saturn_vdp.c:1925` ; sans objet matériel |
 | 13-15 | Performances et confort (SATURN_OVERCLOCK/PORT_PACE, … | sans objet | ici | `saturn_cd.c:51` ; sans objet matériel |
 | 13-16 | Diagnostics (DEEPEEL_SAT_*, DEEPEEL_HLELOG, SATURN_DEVICE_PROFILE, … | sans objet | ici | `saturn_devices.c:697` ; sans objet matériel |

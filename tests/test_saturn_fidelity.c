@@ -277,6 +277,55 @@ static void nmi_request(Saturn *s)
     check(DP_SAT_CPU_M(&s->state).pc & ~0xfu, 0x06005100u, "NMIREQ reaches the NMI vector");
 }
 
+// ST-TECH-46 1 and 6: a data cartridge ROM sits on A-bus CS0 ($02000000, cache-through $22000000), its system ID
+// starts at +0, and its checksum covers +100 to the end.  Reads past the supplied image are open bus ($FF); the ROM
+// ignores writes.  saturn_reset keeps the host-supplied cartridge attached.
+static void cart_rom(Saturn *s)
+{
+    static uint8_t image[0x400];
+    memset(image, 0, sizeof image);
+    memcpy(image, "SEGASATURN DATA ", 16);
+    memcpy(image + 0x100, "KOF95\0", 6);
+    for (unsigned i = 0x200; i < sizeof image; i++) image[i] = (uint8_t)(i * 7 + 3);
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->cart_rom = image; s->cart_rom_size = sizeof image;
+    check(g32(s, 0x02000000u), 0x53454741u, "data cartridge ROM hardware ID at CS0");
+    check(g32(s, 0x22000000u), 0x53454741u, "data cartridge ROM through the cache-through alias");
+    check(g32(s, 0x22000100u), 0x4b4f4639u, "data cartridge payload");
+    check(s->cart_rom[0x3ff] == image[0x3ff], 1u, "synthetic last byte");
+    saturn_poke(s, 0x22000100u, 0x00);
+    check(g32(s, 0x02000100u), 0x4b4f4639u, "data cartridge ROM ignores CPU writes");
+    check((uint32_t)saturn_peek(s, 0x02000400u), 0xffu, "beyond the cartridge image reads open bus");
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    check(g32(s, 0x22000100u), 0x4b4f4639u, "the cartridge ROM stays attached across reset");
+    s->cart_rom = NULL; s->cart_rom_size = 0;
+}
+
+// ST-210 No. 1 and the SCU manual figure 2.2: SCU DMA reads the A-bus (CS0 data ROM, dummy space) into work RAM
+// but never writes the A-bus.
+static void dma_abus_sources(Saturn *s)
+{
+    static uint8_t image[0x400];
+    memset(image, 0, sizeof image);
+    for (unsigned i = 0; i < sizeof image; i++) image[i] = (uint8_t)(0xa0u + (i & 0x1fu));
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    s->cart_rom = image; s->cart_rom_size = sizeof image;
+    dma_setup(s, 0x22000040u, 0x06006000u, 4, 0x102, 7);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x06006000u), 0xa0a1a2a3u, "SCU DMA reads the CS0 data cartridge ROM");
+    check(s->state.dma_unsupported, 0u, "CS0 ROM source accepted");
+    dma_setup(s, 0x05000000u, 0x06006004u, 4, 0x102, 7);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x06006004u), 0u, "SCU DMA reads the dummy A-bus space");
+    check(s->state.dma_unsupported, 0u, "dummy A-bus source accepted");
+    p32(s, 0x06007000u, 0x11223344u);
+    dma_setup(s, 0x06007000u, 0x22000040u, 4, 0x102, 7);
+    dma_enable(s, 0x101);
+    check(g32(s, 0x02000040u), 0xa0a1a2a3u, "SCU DMA does not write the CS0 cartridge ROM");
+    check(s->state.dma_unsupported, 1u, "A-bus write rejected");
+    s->cart_rom = NULL; s->cart_rom_size = 0;
+}
+
 // SH7604 manual 12.2.2: WTCSR bits 4 and 3 are reserved and always read as 1.
 static void wtcsr_reserved(Saturn *s)
 {
@@ -420,6 +469,7 @@ int main(int argc, char **argv)
         { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field }, { "slave-blank", slave_blank },
         { "exceptions", exceptions }, { "ftcsr-write", ftcsr_write }, { "ocr-read", ocr_read }, { "divu-interrupt", divu_interrupt },
         { "dsp-dma-vdp2", dsp_dma_vdp2 }, { "dma-long-table", dma_long_table }, { "wtcsr-reserved", wtcsr_reserved }, { "nmi-request", nmi_request },
+        { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;
