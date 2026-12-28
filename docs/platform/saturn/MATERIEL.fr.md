@@ -95,7 +95,9 @@ partiels.
 
 `--cart-ram-4m` insère une cartouche de RAM de 4 Mio en mode `play` ou
 `explore`. Elle répond avec l’identifiant `$5C` et expose la RAM de
-`$02400000` à `$027FFFFF`. Exemple de lancement de R-Type Leo v30 avec le
+`$02400000` à `$027FFFFF`. Un titre qui n’accepte que la carte de 1 Mio (ID `$5A`, ST-TECH-47) demande
+`--cart-ram-1m`. Pour un jeu sur plusieurs disques, `saturn_host` prend les disques suivants par `--disc F` et `F9`
+ouvre puis referme le couvercle. Exemple de lancement de R-Type Leo v30 avec le
 profil HLE US et un CUE compatible avec le lecteur Saturn de deepeel.
 
 ```sh
