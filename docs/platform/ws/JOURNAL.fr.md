@@ -36,3 +36,13 @@ Détail et verdicts : [wonderswan-conformite](../../audits/wonderswan-conformite
 les fourches prennent bien l'autre issue (`set_pc` rendait une autre adresse, `LE/G` et `BE/A` ne s'inversaient pas
 toujours), `FL` porte ses 16 bits, et les films lisent les colonnes `X2 X4 Y2 Y4`. Les couvertures WonderSwan
 antérieures ne sont plus directement comparables.
+
+## 2026-12-28 : preuve de recompilation, étape 1
+
+- `tests/ws_recomp_proof.py` : une même couverture deepeel pour l'interpréteur, le natif fidèle et le portage, mono et
+  couleur, comparés par `deepeel desync`. Natif fidèle identique à l'interpréteur ; portage identique en image et en
+  événements, mais pas en son (critère ouvert, le test sort en 77).
+- Défauts trouvés et corrigés dans m0boy : saut d'attente après une interruption, `state_hash` dépendant de la pile.
+- Nouvelle sous-commande `deepeel desync syncpoints` (natif par blocs contre interpréteur instruction par instruction).
+- Détails : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
+

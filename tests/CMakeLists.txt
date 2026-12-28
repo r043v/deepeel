@@ -1166,7 +1166,12 @@ if(TARGET deepeel AND TARGET m0recomp)
       $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/md_ssf2)
     set_tests_properties(md_ssf2_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 900)
     # host instructions per guest instruction, against the recorded costs (skipped without perf)
-    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws vectrex dos meta pokitto)
+    # WonderSwan: one deepeel coverage for the interpreter, the faithful regions and the true port, compared by desync
+    add_test(NAME ws_recomp_proof COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ws_recomp_proof.py
+      $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
+    set_tests_properties(ws_recomp_proof PROPERTIES TIMEOUT 900 LABELS conformance SKIP_RETURN_CODE 77
+      ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port vectrex dos dos_com meta pokitto)
       add_test(NAME bench_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py
         --m0recomp $<TARGET_FILE:m0recomp> --deepeel $<TARGET_FILE:deepeel>
         --work ${CMAKE_CURRENT_BINARY_DIR}/bench/${platform}

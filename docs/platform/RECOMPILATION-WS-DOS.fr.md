@@ -52,6 +52,9 @@ Lire les [contrats de couverture](../COUVERTURE.fr.md), les fiches
 [portage natif](../RECOMPILATION-PORTAGE.fr.md). Garder la fenêtre commune
 pour tous les modes interactifs.
 
+**État au 28 décembre 2026 (branche `ag-wsdos-1228`) : étape 1 faite mais non verte** (son du portage), étape 1bis
+non commencée. Voir « Étape 1 : résultats » ci-dessous.
+
 ## Plan et critères de sortie
 
 1. **Établir la preuve WS de bout en bout.** Étendre `tests/cov_loop.py`
@@ -109,7 +112,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | **Fenêtre DOS à part** | `targets/dos/host/dos_host.c` crée sa propre fenêtre SDL sans `pc_frontend.h`. La règle demande une seule fenêtre pour tous les modes. | Étape 5 : passer par le module commun, puis échelle, filtres, plein écran, manettes, états et rejeu comme partout. |
 | **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. « Sortir sur code inconnu » laisserait ces jeux entièrement interprétés. Aucun traitement n'est prévu. | À l'étape 4 : code en RAM gardé par ses octets, comme les variantes RAM du Z80 ; fixture qui se décompresse puis s'exécute. |
 | Périphériques DOS | Aucune carte son n'apparaît dans le runtime ; EMS et XMS non plus. Interruptions matérielles détournées par le programme (timer, clavier) non citées. | À l'étape 4 : recenser ce qu'exigent les jeux visés, écrire ce qui reste dehors ; tester des gestionnaires `INT 8` et `INT 9` installés par le programme. |
-| Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. |
+| Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
 | Films TAS | Aucune étape ne rejoue un film. | À l'étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l'API TASVideos. Pour DOS, vérifier ce que deepeel sait rejouer et l'écrire. |
 | Vidéo | WS a un backend Vulkan (`wonderswan_vulkan`), DOS n'en a pas. | Garder le test WS vert ; pour DOS, qui dessine au CPU, afficher le tampon par le shader commun à l'étape 5. |
@@ -138,3 +141,104 @@ reconstruit, les deux tests m0boy passent (WS mono et couleur, fenêtre PC,
 DOS LE 38 instructions traduites et 49 lignes de couverture). Aucun jeu
 réel testé. Prochaine action, étape 1, commencer par ajouter la variante
 couleur au contrôle du port avec couverture issue de deepeel.
+
+## Étape 1 : résultats (28 décembre 2026)
+
+Base : deepeel `80d40c79`, m0boy `4f35dd1e`, branche `ag-wsdos-1228` dans les deux dépôts.
+
+### Commandes
+
+```sh
+cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DDP_LTO=OFF -DDP_MACHINES=2 -DBUILD_SATURN_VULKAN=OFF
+cmake --build build --target deepeel m0recomp dos_native_host test_ws_bridge desync -j1
+python3 tests/ws_recomp_proof.py build/deepeel build/bin/m0recomp          # CTest ws_recomp_proof
+python3 ../m0boy/tests/test_ws_e2e.py build/bin/m0recomp
+python3 ../m0boy/tests/test_ws_random.py build/bin/m0recomp
+python3 tests/bench_platforms.py --m0recomp build/bin/m0recomp --deepeel build/deepeel \
+  --check tests/bench_reference.json ws ws_port dos dos_com
+```
+
+`-DBUILD_GBA_VULKAN=OFF` ne compile pas sur la base (`gba_machine.c` utilise `video_need_full`, déclaré seulement
+avec le compositeur) : défaut GBA, non corrigé ici.
+
+### Preuve
+
+Fixture synthétique `ws_fixture.fixture(av=True)` (son modifié par l'interruption VBlank ; en couleur, DMA et palette),
+60 trames, couverture de `deepeel ws explore --attract-frames 0 --max-total 200000`.
+
+| | mono | couleur |
+|---|---:|---:|
+| Têtes données / instructions traduites | 763 / 742 | 786 / 765 |
+| Instructions de l'interpréteur | 629 688 | 629 819 |
+| Fidèle : régions distinctes / entrées / attentes sautées | 2 / 19 671 / 18 764 | 2 / 20 194 / 18 764 |
+| Fidèle : pas interprétés (échéance / sans entrée / ombre d'IRQ) | 1 264 (1 240 / 20 / 4) | 1 307 (1 283 / 20 / 4) |
+| Portage : régions / entrées / attentes servies | 46 / 18 869 / 18 764 | 46 / 18 869 / 18 764 |
+| Portage : pas interprétés (sans entrée / ombre d'IRQ) | 24 (20 / 4) | 24 (20 / 4) |
+
+Le test refuse un natif qui n'entre dans aucune région, ne saute aucune attente ou interprète plus de 10 % des
+instructions.
+
+- **Fidèle contre interpréteur** : identiques sur tous les domaines (RAM, image, son, événements, registres, état
+  complet) à chaque trame ; mêmes `run_hash`, `state_hash`, empreinte sonore, RAM et image finales.
+- **Portage contre interpréteur**, au point commun de fin de trame : image et événements (interruptions et écritures
+  de ports, dans l'ordre) identiques sur les 60 trames. **Son différent sur les 60 trames** (environ un tiers des
+  échantillons). RAM différente aux trames 2 et 3 en mono (un octet sous le sommet de pile), registres différents à la
+  trame 1 en couleur.
+- **Déterminisme** : 100 exécutions en série par mode et par modèle, empreintes identiques.
+
+### Écart ouvert : le son du portage
+
+Le portage ne compte pas les cycles : une écriture dans un registre sonore prend effet au point de synchronisation et
+non à son instant dans la trame. À la trame 1, `desync` ne trouve dans l'état que `audio.pending`, `audio.due`, la
+phase et `line_clock` ; la suite ordonnée des écritures est identique. L'explication par l'instant d'écriture est
+cohérente avec ces relevés mais n'est pas prouvée échantillon par échantillon. Le critère « son identique aux mêmes
+points de synchronisation » n'est donc pas atteignable avec le modèle actuel du portage. À décider à la relecture :
+
+1. faire compter au portage les cycles des blocs jusqu'aux seules écritures sonores (et mesurer le coût) ;
+2. ou redéfinir le critère sonore du portage (mêmes écritures, mêmes valeurs, même trame), ce que le test vérifie déjà.
+
+Tant que ce n'est pas tranché, `ws_recomp_proof` sort en 77 (« sauté ») et non en succès.
+
+### Défauts trouvés et corrigés
+
+| Défaut | Constat | Correctif et non-régression |
+|---|---|---|
+| Saut d'attente après une interruption (fidèle et portage) | natif « fidèle » décalé d'un coup d'horloge à la trame 3, image et RAM identiques ; l'ancien e2e ne le voyait pas | `emitter.cpp` : saut seulement si le corps de la boucle vient d'être exécuté ; variantes sonores dans `test_ws_e2e.py` |
+| `state_hash` non reproductible d'un hôte à l'autre | bourrage de `WsRom`, `WsEeprom`, `WsFlash` recopié de la pile dans l'état haché | affectation champ par champ ; contrôle dans `ws_cpu_test` |
+| Trace : interruptions logicielles absentes du natif | `ws_gen_interrupt` ne passait pas par `interrupt()` (défaut de la seule instrumentation) | corrigé |
+
+La première divergence a demandé une trace manuelle pour arriver à l'instruction. `desync` a donc reçu
+`syncpoints` : chaque point observable du natif (entrée de région, repli) doit être, à la même horloge et au même PC,
+sur le déroulé de l'interpréteur. Essayé en remettant le défaut : il désigne seul le dernier point commun
+(horloge 118562, `f0855`, le `jb` au retour d'interruption). Test `desync/tests/desync_syncpoints.py`.
+
+### Mesures de départ (instructions hôte par instruction invitée)
+
+| Banc | Départ (modèles d'avant ce lot) | Après | Remarque |
+|---|---:|---:|---|
+| `ws` (fidèle) | 44,44 | 44,51 | interpréteur 283,31 |
+| `ws_port` (nouveau) | 73,78 | 75,78 | **plus cher que le fidèle** |
+| `dos` (LE) | 19,29 | 19,29 | interpréteur 337,13 |
+| `dos_com` (nouveau) | 228,15 | 228,15 | hôte `dos_native_host`, aucun recompilateur |
+
+La colonne « Après » inclut l'instrumentation du banc de bureau (`WS_INSTRUMENT` : compteurs et rappel à chaque point
+observable), soit environ 2 à 3 % sur le portage.
+
+Le surcoût du portage n'est pas analysé par profil. Piste à vérifier à l'étape 3 : les retours locaux de `CALL`
+(`emit_return_switch`) ne sont émis qu'en mode fidèle.
+
+### Non fait, non vérifié
+
+- Étape 1bis (natif WS en campagne, `.scout`) : non commencée, l'étape 1 n'étant pas verte.
+- Aucun jeu réel ni film ; aucune référence externe (BizHawk) pour ces fixtures : l'oracle est l'interpréteur m0boy.
+- Fenêtre PC : vérifiée par `test_ws_e2e.py` (empreinte et image, pilote factice), pas par la preuve à trois modes.
+- Timers, UART, RTC, DMA sonore et `HLT` répété ne sont pas exercés spécifiquement par la fixture.
+- CTest complets de deepeel et de m0boy non lancés (seulement les tests WS et les bancs ci-dessus).
+
+### Prochaine action
+
+Trancher le critère sonore du portage (ci-dessus). Si le critère « mêmes écritures, même trame » est retenu, faire
+sortir `ws_recomp_proof` en 0, puis commencer l'étape 1bis : poser `.scout` sur `src/profiles/ws.c`, ce qui demande au
+préalable un hôte généré répondant au protocole de `deepeel scout-run` (états relisibles par deepeel), absent de
+`ws_gen_host.c` aujourd'hui.
+

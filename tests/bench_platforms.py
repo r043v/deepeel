@@ -1362,8 +1362,8 @@ def ws_rom(K):
     return bytes(rom), a.starts
 
 
-def bench_ws(args):
-    work = pathlib.Path(args.work) / "ws"
+def bench_ws(args, port=False):
+    work = pathlib.Path(args.work) / ("ws_port" if port else "ws")
     work.mkdir(parents=True, exist_ok=True)
     frames = 20
     K1, K2, loop_len = 64, 128, 9
@@ -1376,7 +1376,8 @@ def bench_ws(args):
                                extra=["--interp"])
         cov = work / f"ws{K}.cov"
         run(interp, "--frames", "2", env=dict(ENV, M0_COVERAGE=str(cov)))
-        exe = build_project(args.m0recomp, "ws", "desktop", rp, work / f"p{K}", cov)
+        exe = build_project(args.m0recomp, "ws", "desktop", rp, work / f"p{K}", cov,
+                            extra=["--ws-port"] if port else [])
         vals[K] = {}
         for mode in ("native", "interp"):
             cmd = [exe, "--frames", str(frames)]
@@ -1387,7 +1388,39 @@ def bench_ws(args):
     return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
             "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
             "guest_delta": guest,
-            "fixture": "WonderSwan synthetic VBlank HLT + 9-instruction compute loop with RAM and CALL/RET K=64/128 20 frames"}
+            "fixture": ("port: " if port else "") + "WonderSwan synthetic VBlank HLT + 9-instruction compute loop with RAM and CALL/RET K=64/128 20 frames"}
+
+
+# --------------------------------------------------------------------------
+# DOS real mode (COM): no recompiler yet, deepeel's host interprets
+# --------------------------------------------------------------------------
+def com_program(outer):
+    """COM loop of 6 instructions, 1000 laps per outer lap, then INT 20h."""
+    body = bytes.fromhex("a10002" "01d8" "31d8" "a30002" "49" "75f3")   # mov/add/xor/mov/dec cx/jnz
+    code = bytes([0xBA, outer & 255, outer >> 8])                       # mov dx,outer
+    code += bytes([0xB9, 0xE8, 0x03]) + body                            # mov cx,1000; loop
+    code += bytes([0x4A, 0x75, (-(len(body) + 3 + 3)) & 255, 0xCD, 0x20])  # dec dx; jnz; int 20h
+    return code
+
+
+def bench_dos_com(args):
+    work = pathlib.Path(args.work) / "dos_com"
+    work.mkdir(parents=True, exist_ok=True)
+    host = args.deepeel.with_name("dos_native_host")
+    if not host.is_file():
+        raise RuntimeError(f"{host} missing")
+    O1, O2 = 500, 1000
+    vals = {}
+    for outer in (O1, O2):
+        prog = work / f"loop{outer}.com"
+        prog.write_bytes(com_program(outer))
+        out = run(host, prog, "--steps", str(outer * 6100 + 100))
+        if "stopped=1" not in out:
+            raise RuntimeError(f"COM fixture did not terminate: {out}")
+        vals[outer] = perf_instructions([host, prog, "--steps", str(outer * 6100 + 100)])
+    guest = (O2 - O1) * (1000 * 6 + 3)
+    return {"native": (vals[O2] - vals[O1]) / guest, "interp": None, "guest_delta": guest,
+            "fixture": "DOS COM synthetic 6-instruction loop, dos_native_host (interpreted, no recompiler)"}
 
 
 # --------------------------------------------------------------------------
@@ -1698,6 +1731,8 @@ PLATFORMS = {
     "neogeo68k": bench_neogeo_68k,
     "ngp": bench_ngp,
     "ws": bench_ws,
+    "ws_port": lambda a: bench_ws(a, True),
+    "dos_com": bench_dos_com,
     "dos": bench_dos,
     "meta": lambda a: bench_m0plus(a, "meta"),
     "pokitto": lambda a: bench_m0plus(a, "pokitto"),
@@ -1747,7 +1782,8 @@ def main():
             out[name] = {"error": str(e)}
             continue
         out[name] = r
-        print(f"  native={r['native']:.2f} interp={r['interp']:.2f} ({r['fixture']})", flush=True)
+        interp = "-" if r["interp"] is None else f"{r['interp']:.2f}"
+        print(f"  native={r['native']:.2f} interp={interp} ({r['fixture']})", flush=True)
         results_path.write_text(json.dumps(out, indent=2, ensure_ascii=False))
     print(json.dumps(out, indent=2, ensure_ascii=False))
     failures = []
@@ -1755,9 +1791,10 @@ def main():
         r, ref = out.get(name, {}), reference.get(name)
         if "error" in r or ref is None:
             failures.append(f"{name}: {r.get('error', 'no recorded cost')}")
-        elif r["native"] > (1 + args.tolerance) * ref["native"] or r["native"] >= r["interp"]:
+        elif r["native"] > (1 + args.tolerance) * ref["native"] or \
+                (r["interp"] is not None and r["native"] >= r["interp"]):
             failures.append(f"{name}: {r['native']:.2f} host instructions per guest instruction, "
-                            f"recorded {ref['native']:.2f} (interpreter {r['interp']:.2f})")
+                            f"recorded {ref['native']:.2f} (interpreter {r['interp']})")
     if failures:
         print("\n".join(failures))
         sys.exit(1)

@@ -44,8 +44,14 @@
  "ws": {
   "native": 44.44
  },
+ "ws_port": {
+  "native": 73.78
+ },
  "dos": {
   "native": 19.29
+ },
+ "dos_com": {
+  "native": 228.15
  },
  "meta": {
   "native": 12.11
