@@ -65,3 +65,29 @@ après filtrage des réécritures identiques. Un tick vaut une trame.
 Le flux unique x=0 regroupe tous les producteurs. Le PC natif peut être
 celui du bloc. Vérifier le producteur dans la sonde avant toute attribution.
 Une écriture partielle dans la fenêtre invalide la conversion.
+
+### Retrouver la dernière écriture avant une lecture
+
+`operand_events.py` accepte un journal chronologique par moteur, trames
+déjà recalées. Déclarer les événements `ev` sur x=0, avec a = adresse
+et v = valeur. Pour `store`, b est la largeur en octets, pc le producteur
+et le suffixe optionnel `pr=...` son registre de retour. Ajouter juste après
+chaque store ses événements `reg0` à `reg15` (même adresse, b = numéro,
+pc = PR). Pour `operand`, b est le rang de la lecture dans le bloc.
+La sonde accepte aussi les lignes ww avec PR de la surveillance native.
+
+```bash
+python3 tools/saturn_ref/operand_events.py port.log 06010000 10 50 --high >p.ev
+python3 tools/saturn_ref/operand_events.py ref.log 06010000 10 50 --high >r.ev
+build/deepeel desync evdiff p.ev r.ev --kinds reg3
+build/deepeel desync evdiff p.ev r.ev --kinds rank
+```
+
+Le mot est de 32 bits, aligné, en ordre Saturn. Avec `--high`, suivre
+les 16 bits de poids fort, y compris les stores de 16 bits à la base.
+Le flux donne la trame de lecture dans f et celle de l’écriture dans t.
+Une valeur incompatible arrête la conversion. `rank` compte à partir de
+1 les écritures observées par trame et PR à cette adresse, pour les
+captures avec registres. Comparer ce rang uniquement avec des sondes
+couvrant les mêmes stores, réécritures identiques comprises. Une sonde
+limitée aux changements peut manquer le dernier auteur d’une valeur.
