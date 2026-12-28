@@ -3,10 +3,14 @@ import argparse
 import sys
 
 
-def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None):
+def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None, operand_address=None):
     ranks = {}
     count = 0
     for line in lines:
+        if operand_address is not None and line.startswith(("ev ", "ww ")):
+            if line.startswith("ww ") or " k=store " in line or " k=reg" in line:
+                print(line.rstrip(), file=out)
+            continue
         if not line.startswith("regs "):
             continue
         _, frame, pc, pr, *values = line.split()
@@ -25,8 +29,10 @@ def convert(lines, out, points, offset=0, caller=None, matches=(), rank=None):
                 continue
         for reg in points[pc]:
             value = int(values[reg], 16)
-            print(f"ev f={frame} t={frame} x=0 k=reg{reg} pc={pc:x} "
-                  f"a={pr:x} b=0 v={value:x}", file=out)
+            kind = f"reg{reg}" if operand_address is None else "operand"
+            address = pr if operand_address is None else operand_address
+            print(f"ev f={frame} t={frame} x=0 k={kind} pc={pc:x} "
+                  f"a={address:x} b=0 v={value:x}", file=out)
             count += 1
     return count
 
@@ -39,6 +45,7 @@ if __name__ == "__main__":
     parser.add_argument("--caller", type=lambda s: int(s, 16))
     parser.add_argument("--match", action="append", default=[], metavar="R=HEX")
     parser.add_argument("--rank", type=int)
+    parser.add_argument("--operand-address", type=lambda s: int(s, 16))
     args = parser.parse_args()
     matches = []
     for spec in args.match:
@@ -63,5 +70,8 @@ if __name__ == "__main__":
         if pc in points or not all(0 <= i < 16 for i in indices):
             parser.error(f"Duplicate PC or invalid register: {spec}")
         points[pc] = indices
-    if not convert(args.log, sys.stdout, points, args.offset, args.caller, matches, args.rank):
+    if args.operand_address is not None and sum(map(len, points.values())) != 1:
+        parser.error("Select one register at one PC for an operand")
+    if not convert(args.log, sys.stdout, points, args.offset, args.caller, matches,
+                   args.rank, args.operand_address):
         parser.error("No matching snapshots")

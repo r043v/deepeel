@@ -116,3 +116,33 @@ Pour isoler par exemple le troisième passage où R10 vaut 06001000,
 ajouter `--match 10=06001000 --rank 3` aux deux conversions. Le rang
 commence à 1 après filtrage et repart à chaque couple PC/PR de chaque trame.
 Plusieurs options `--match` imposent toutes leurs conditions avant le calcul du rang.
+
+### Âge de la dernière écriture
+
+Quand les instantanés et les écritures sont entrelacés dans le même
+journal, sélectionner un registre juste après sa lecture, avec son
+adresse effective vérifiée. Par exemple, pour R6 lu à R4 + 28 décimal
+avec R4 égal à 06001000, au troisième passage par le PC choisi :
+
+```bash
+python3 tools/saturn_ref/register_events.py trace.log 6001234:6 \
+  --match 4=06001000 --rank 3 --operand-address 0600101c >reads.ev
+python3 tools/saturn_ref/operand_events.py reads.ev 0600101c 100 120 --age >port.ev
+build/deepeel desync evdiff port.ev ref.ev --kinds age
+```
+
+Le premier outil conserve les lignes de stores et leurs registres
+dans l’ordre du journal. Les stores doivent déjà être datés dans le
+repère commun, car `--offset` décale uniquement les instantanés.
+L’option `--age` ajoute la différence de trames entre lecture et
+dernière écriture observée. Zéro signifie que les deux événements
+appartiennent à la même trame. Une sonde limitée à un bloc ne voit
+pas les autres producteurs. Contrôler la couverture des écritures et
+l’absence de modification entre lecture et instantané.
+
+Pour une addition sur 32 bits, `--subtract reg5` émet un événement
+`delta` égal à la valeur écrite moins R5 au store, modulo 2³².
+Le registre doit être capturé au store complet. Vérifier la sémantique
+de l’instruction avant d’interpréter cette différence. Si la sonde
+rapporte un PC avancé de quatre octets, `--pc-adjust -4` corrige le
+PC du producteur et du delta, en laissant le PR inchangé.

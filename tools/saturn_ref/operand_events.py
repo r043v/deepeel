@@ -7,7 +7,7 @@ WATCH = re.compile(r"ww f=(\d+) A=(\w+) w(\d+) v=(\w+) pc=(\w+) pr=(\w+)")
 EVENT = re.compile(r"ev f=(\d+) t=\d+ x=0 k=(store|operand|reg[0-9]+) pc=(\w+) a=(\w+) b=(\w+) v=(\w+)(?: pr=(\w+))?")
 
 
-def convert(lines, out, address, first, last, high=False):
+def convert(lines, out, address, first, last, high=False, age=False, subtract=None, pc_adjust=0):
     source = None
     ranks = {}
     registers = {}
@@ -44,7 +44,16 @@ def convert(lines, out, address, first, last, high=False):
             if source is None or source[0] > frame or source[3] != value:
                 raise ValueError(f"No matching last store: {line}")
             written, writer, caller, _ = source
+            if pc_adjust:
+                writer = f"{(int(writer, 16) + pc_adjust) & 0xffffffff:x}"
             print(f"ev f={frame} t={written} x=0 k=producer pc={writer} a={addr:x} b={width} v={value:x}", file=out)
+            if age:
+                print(f"ev f={frame} t={frame} x=0 k=age pc=0 a={addr:x} b={width} v={frame-written:x}", file=out)
+            if subtract is not None:
+                if high or subtract not in registers:
+                    raise ValueError("Subtraction requires a full store and the selected register")
+                delta = (value - registers[subtract]) & 0xffffffff
+                print(f"ev f={frame} t={written} x=0 k=delta pc={writer} a={addr:x} b={width} v={delta:x}", file=out)
             if caller:
                 print(f"ev f={frame} t={written} x=0 k=caller pc={caller} a={addr:x} b={width} v={value:x}", file=out)
             if registers:
@@ -63,5 +72,9 @@ if __name__ == "__main__":
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
     parser.add_argument("--high", action="store_true", help="follow only the high half of a big-endian word")
+    parser.add_argument("--age", action="store_true", help="emit elapsed frames since the store")
+    parser.add_argument("--subtract", metavar="REG", help="emit store minus register, modulo 2^32")
+    parser.add_argument("--pc-adjust", type=int, default=0, help="byte adjustment for the store PC")
     args = parser.parse_args()
-    convert(args.log, sys.stdout, args.address, args.first, args.last, args.high)
+    convert(args.log, sys.stdout, args.address, args.first, args.last, args.high, args.age,
+            args.subtract, args.pc_adjust)

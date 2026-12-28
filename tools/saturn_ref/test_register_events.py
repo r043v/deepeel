@@ -26,3 +26,17 @@ class RegisterEvents(unittest.TestCase):
         self.assertEqual(convert(lines, out, {0xab: [1], 0xac: [1]},
                                  matches=[(0, 1)], rank=2), 1)
         self.assertTrue(out.getvalue().endswith("v=f\n"))
+
+    def test_interleaved_producers(self):
+        from operand_events import convert as producers
+        store = "ev f=2 t=2 x=0 k=store pc=20 a=10 b=4 v=ab pr=30"
+        reg = "ev f=2 t=2 x=0 k=reg3 pc=30 a=10 b=3 v=12"
+        row = "regs 25 ab cd ab " + "0 " * 15
+        stream = io.StringIO()
+        convert([store, reg, row, store], stream, {0xab: [0]}, offset=20,
+                operand_address=16)
+        out = io.StringIO()
+        producers(stream.getvalue().splitlines(), out, 16, 5, 5, age=True, subtract="reg3", pc_adjust=-4)
+        self.assertIn("k=delta pc=1c a=10 b=0 v=99", out.getvalue())
+        self.assertIn("k=age pc=0 a=10 b=0 v=3", out.getvalue())
+        self.assertIn("k=reg3 pc=30 a=10 b=0 v=12", out.getvalue())
