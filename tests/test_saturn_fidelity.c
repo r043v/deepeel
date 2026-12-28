@@ -597,6 +597,63 @@ static void pal_clock(Saturn *s)
     check(pal_samples >= 16520u && pal_samples <= 16530u, 1u, "PAL sound CPU clock against the master clock");
 }
 
+
+// State save/reload in the middle of a scanline with SCU Timer 0 and Timer 1 running: continuing after a save
+// and replaying from the saved state must take the same interrupts at the same clocks (no live field may
+// survive outside SaturnState).  The exchange layout stays frozen: the new fields sit in padding holes.
+static void state_observe_noop(void *user, SaturnAccess access, uint32_t addr, uint8_t value)
+{
+    (void)user; (void)access; (void)addr; (void)value;
+}
+static unsigned state_copy_irqs(const Saturn *s, uint32_t from, uint8_t out[][16])
+{
+    const uint32_t total = s->state.irqlog_total[0];
+    if (total < from || total - from > 256u) return 257u;
+    for (uint32_t k = from; k < total; k++) memcpy(out[k - from], s->state.irqlog[0][k & 255u], 16);
+    return total - from;
+}
+static void state_save(Saturn *s)
+{
+    static uint8_t loop[0x1000], handler[0x40], irq_a[256][16], irq_b[256][16];
+    static SaturnState saved;
+    setenv("DEEPEEL_SAT_BUS_CACHE", "0", 1);
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    for (unsigned i = 0; i < sizeof loop; i += 4) { loop[i] = 0xaf; loop[i + 1] = 0xfe; loop[i + 2] = 0; loop[i + 3] = 9; }
+    for (unsigned i = 0; i < sizeof handler; i += 4) { handler[i] = 0x00; handler[i + 1] = 0x2b; handler[i + 2] = 0; handler[i + 3] = 9; }
+    saturn_load(s, 0x06004000u, loop, sizeof loop);
+    saturn_load(s, 0x06005000u, handler, sizeof handler);
+    p32(s, 0x06000000u + 4u * saturn_irq_vector(s, 3), 0x06005000u);
+    p32(s, 0x06000000u + 4u * saturn_irq_vector(s, 4), 0x06005000u);
+    DP_SAT_CPU_M(&s->state).pc = 0x06004000u; DP_SAT_CPU_M(&s->state).r[15] = 0x06008000u;
+    DP_SAT_CPU_M(&s->state).vbr = 0x06000000u; DP_SAT_CPU_M(&s->state).sr = 0;
+    p32(s, SCU + 0x90, 5);     // T0C = 5
+    p32(s, SCU + 0x94, 64);    // T1S = 64
+    p32(s, SCU + 0x98, 1);     // T1MD on, every line
+    p32(s, SCU + 0xa0, 0xbfe7u);   // unmask Timer 0 (bit 3) and Timer 1 (bit 4)
+    saturn_mmio_write(s, SCU + 0xa0, 4, 0, 0xbfe7u);
+    s->observe = state_observe_noop;
+    const uint32_t lc = saturn_line_cycles(s);
+    uint32_t steps = 0;
+    for (; steps < 4000000u; steps++) {
+        if (!saturn_step(s)) break;
+        const uint32_t line = s->state.video_phase / lc, in_line = s->state.video_phase % lc;
+        if (s->state.frame >= 1 && line >= 9 && line <= 11 && in_line >= 120 && in_line <= 200) break;
+    }
+    if (steps >= 4000000u) { check(0, 1, "state save mid-line reached"); return; }
+    saturn_flush(s);
+    memcpy(&saved, &s->state, sizeof saved);
+    const uint32_t from = saved.irqlog_total[0];
+    for (uint32_t k = 0; k < 80000u; k++) if (!saturn_step(s)) break;
+    const unsigned na = state_copy_irqs(s, from, irq_a);
+    check(na > 0 && na <= 256u, 1, "state save interrupts while continuing");
+    saturn_scout_take(s, &saved);
+    for (uint32_t k = 0; k < 80000u; k++) if (!saturn_step(s)) break;
+    const unsigned nb = state_copy_irqs(s, from, irq_b);
+    check(na == nb, 1, "state save same interrupt count after replay");
+    if (na == nb) for (unsigned i = 0; i < na; i++)
+        if (memcmp(irq_a[i], irq_b[i], 16)) { check(0, 1, "state save IRQ clocks and sources after replay"); break; }
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(Saturn *); } cases[] = {
@@ -606,7 +663,7 @@ int main(int argc, char **argv)
         { "pal-clock", pal_clock }, { "scsp-key-on", scsp_key_on }, { "odd-field", odd_field }, { "slave-blank", slave_blank },
         { "exceptions", exceptions }, { "ftcsr-write", ftcsr_write }, { "ocr-read", ocr_read }, { "divu-interrupt", divu_interrupt },
         { "dsp-dma-vdp2", dsp_dma_vdp2 }, { "dma-long-table", dma_long_table }, { "wtcsr-reserved", wtcsr_reserved }, { "nmi-request", nmi_request },
-        { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources }, { "sysres", sysres },
+        { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources }, { "sysres", sysres }, { "state-save", state_save },
         { "scu-timers", scu_timers }, { "dma-sound-request", dma_sound_request },
     };
     Saturn *s = calloc(1, sizeof *s);
