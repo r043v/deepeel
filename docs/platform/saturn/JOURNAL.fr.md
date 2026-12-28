@@ -2318,3 +2318,11 @@ Saturnus 2816 et 2828 (+608) : Saturnus dessine lui aussi des parties de spectat
 liste produite par le jeu, sans tampon de profondeur. Les deux vues sont décalées de quelques pixels : ce n'est pas
 une égalité au pixel, et la console réelle n'est pas mesurée. L'écart de position entre les moteurs, qui vient de
 l'état du jeu, reste ouvert comme question de synchronisation du port ; il ne concerne pas l'occultation.
+
+### 28 décembre 2026 · Sega Rally, étape 6 — capture F5
+
+La capture `-gpu*.ppm` et la capture d'écran de `saturn_window.c` recopiaient en dur 320×224 : Sega Rally Europe
+affiche 352×256. Elles lisent maintenant l'image composée à sa taille (`saturn_vulkan_render`). Rejeu de la course
+(hôte interprété, lavapipe, échelle 1) aux trames 600 et 1500 : GPU et logiciel en 352×256, identiques au pixel.
+Les marges (16:9) ne sont pas dans cette image ; elles restent dans la sortie `-x<échelle>`. Aucun test automatique
+ajouté. Le binaire jouable `br/rally-native` n'est pas reconstruit.
