@@ -58,7 +58,8 @@ def host_name(cmake_file):
     return re.search(r"add_executable\((\S+)", cmake_file.read_text()).group(1)
 
 
-def build_project(m0recomp, system, target, rom, out, coverage=None, extra=(), exe_name=None):
+def build_project(m0recomp, system, target, rom, out, coverage=None, extra=(), exe_name=None,
+                  cflags=None):
     out = pathlib.Path(out)
     if out.exists():
         shutil.rmtree(out)
@@ -76,8 +77,12 @@ def build_project(m0recomp, system, target, rom, out, coverage=None, extra=(), e
     else:
         raise RuntimeError(f"{system}: no CMake project generated")
     build = out / "build"
-    run("cmake", "-G", "Ninja", "-S", source, "-B", build,
-        "-DCMAKE_BUILD_TYPE=Release")
+    cmake_args = ["cmake", "-G", "Ninja", "-S", source, "-B", build,
+                  "-DCMAKE_BUILD_TYPE=Release"]
+    if cflags:
+        cmake_args.append("-DCMAKE_C_FLAGS_RELEASE=" + cflags)
+        cmake_args.append("-DCMAKE_EXE_LINKER_FLAGS=-flto=auto")
+    run(*cmake_args)
     run("ninja", "-j1", "-C", build)
     name = exe_name or host_name(source / "CMakeLists.txt")
     exe = build / name
@@ -373,7 +378,12 @@ def assemble_z80_source(source, size, base, entry):
 def bench_6502(args, system):
     script = M0BOY / "tests" / "6502_bench.py"
     env = dict(ENV, M0RECOMP=str(args.m0recomp))
-    out = run(sys.executable, script, system, str(pathlib.Path(args.work) / f"6502_{system}"), env=env)
+    outdir = pathlib.Path(args.work) / f"6502_{system}"
+    cmd = [sys.executable, script, system, str(outdir)]
+    json_path = outdir / "n2n4n.json"
+    if getattr(args, "n2n4n", False):
+        cmd += ["--n2n4n", "--json", str(json_path)]
+    out = run(*cmd, env=env)
     native = interp = None
     for line in out.splitlines():
         m = re.search(r"^\s*" + system + r" (native|interp):.*ratio=([0-9.]+)", line)
@@ -384,8 +394,12 @@ def bench_6502(args, system):
                 interp = float(m.group(2))
     if native is None or interp is None:
         raise RuntimeError("cannot parse 6502_bench output:\n" + out)
-    return {"native": native, "interp": interp,
-            "fixture": f"tests/6502_bench.py {system}, CPU-only compute loop, no wait"}
+    result = {"native": native, "interp": interp,
+              "fixture": f"tests/6502_bench.py {system}, CPU-only compute loop, no wait"}
+    if getattr(args, "n2n4n", False):
+        data = json.loads(json_path.read_text())
+        result["n2n4n"] = data[system]
+    return result
 
 
 # --------------------------------------------------------------------------
@@ -530,6 +544,427 @@ int main(int argc, char **argv) {
 """
 
 
+
+SNES_N2N4N_LEVELS = (32, 64, 128)
+SNES_N2N4N_REPS = 5
+SNES_N2N4N_BASE_REPS = 3
+SNES_N2N4N_WORKLOADS = ("ram_compute", "calls_branches", "hw_interrupts")
+
+
+class SnesAsm:
+    """Tiny 65C816 emitter for the synthetic benchmark cartridges (bank 0, 8-bit M/X)."""
+    def __init__(self, origin=0x8000):
+        self.origin = origin
+        self.out = bytearray()
+        self.labels = {}
+        self.fix = []
+
+    def pc(self):
+        return self.origin + len(self.out)
+
+    def label(self, name):
+        self.labels[name] = self.pc()
+
+    def e(self, *bs):
+        self.out.extend(bs)
+
+    def imm(self, op, v):
+        self.e(op, v & 0xFF)
+
+    def abs(self, op, addr):
+        if isinstance(addr, str):
+            self.fix.append(("abs", len(self.out) + 1, addr))
+            self.e(op, 0, 0)
+        else:
+            self.e(op, addr & 0xFF, (addr >> 8) & 0xFF)
+
+    def dp(self, op, d):
+        self.e(op, d & 0xFF)
+
+    def rel(self, op, target):
+        self.fix.append(("rel", len(self.out) + 1, target))
+        self.e(op, 0)
+
+    def resolve(self):
+        for kind, pos, target in self.fix:
+            addr = self.labels[target]
+            if kind == "abs":
+                self.out[pos] = addr & 0xFF
+                self.out[pos + 1] = (addr >> 8) & 0xFF
+            else:
+                off = addr - (self.origin + pos + 1)
+                if not -128 <= off <= 127:
+                    raise ValueError((target, off))
+                self.out[pos] = off & 0xFF
+        return bytes(self.out), self.labels
+
+
+def snes_n2n4n_fixture(workload):
+    a = SnesAsm(0x8000)
+    a.label("reset")
+    a.e(0x78)             # SEI
+    a.e(0xD8)             # CLD
+    a.e(0x18, 0xFB)       # CLC; XCE: native mode (8-bit M/X at reset)
+    a.e(0xE2, 0x30)       # SEP #$30
+    a.imm(0xA2, 0xFF)
+    a.e(0x9A)             # LDX #$FF; TXS
+    a.imm(0xA9, 0x81)
+    a.abs(0x8D, 0x4200)   # LDA #$81; STA $4200: NMI on
+    a.imm(0xA9, 0x80)
+    a.abs(0x8D, 0x2100)   # LDA #$80; STA $2100: force blank
+    a.abs(0x4C, "seedloop")
+    a.label("seedloop")
+    a.imm(0xA9, 0x08)
+    a.rel(0x80, "seedloop")
+    a.label("main")
+    a.rel(0x80, "main")
+    a.label("nmi")
+    a.e(0xAA)             # TAX (K from A)
+    if workload == "ram_compute":
+        a.label("loop")
+        a.dp(0xA5, 0x10)
+        a.e(0x18)
+        a.dp(0x65, 0x11)
+        a.imm(0x49, 0xA5)
+        a.dp(0x85, 0x10)
+        a.dp(0xE6, 0x11)
+        a.e(0xCA)
+        a.rel(0xD0, "loop")
+        a.label("end_loop")
+        a.e(0x40)
+        helper = False
+        loop_len = 8
+        pairs = [("loop", "end_loop")]
+    elif workload == "calls_branches":
+        a.label("loop")
+        a.dp(0xA5, 0x20)
+        a.e(0x18)
+        a.rel(0x90, "taken")
+        a.e(0xEA)
+        a.label("taken")
+        a.e(0x38)
+        a.rel(0x90, "never")
+        a.dp(0xA5, 0x21)
+        a.label("never")
+        a.abs(0x20, "helper")
+        a.e(0xCA)
+        a.rel(0xD0, "loop")
+        a.label("end_loop")
+        a.e(0x40)
+        helper = True
+        loop_len = 11
+        pairs = [("loop", "end_loop"), ("helper", "end_helper")]
+    else:
+        a.label("loop")
+        a.abs(0xAD, 0x4210)   # LDA $4210: NMI flag
+        a.abs(0xAD, 0x4212)   # LDA $4212: H/V blank
+        a.dp(0xA5, 0x30)      # LDA $30 (changes each turn)
+        a.abs(0x8D, 0x2100)   # STA $2100: brightness/value changes
+        a.abs(0xAD, 0x2140)   # LDA $2140: APU port
+        a.dp(0xE6, 0x30)      # INC $30
+        a.e(0xCA)
+        a.rel(0xD0, "loop")
+        a.label("end_loop")
+        a.e(0x40)
+        helper = False
+        loop_len = 8
+        pairs = [("loop", "end_loop")]
+    if helper:
+        a.label("helper")
+        a.dp(0xE6, 0x22)
+        a.e(0x60)
+        a.label("end_helper")
+    a.label("rti_stub")
+    a.e(0x40)
+    code, labels = a.resolve()
+    rom = bytearray([0xEA] * 0x8000)
+    rom[:len(code)] = code
+    for at, name in ((0x7FEA, "nmi"), (0x7FFA, "nmi"), (0x7FFC, "reset"),
+                     (0x7FEE, "rti_stub"), (0x7FE6, "rti_stub"), (0x7FE4, "rti_stub")):
+        v = labels[name]
+        rom[at:at + 2] = bytes([v & 0xFF, v >> 8])
+    rom[0x7FD5] = 0x20
+    return bytes(rom), labels, [(labels[x], labels[y]) for x, y in pairs], loop_len
+
+
+SNES_BENCH_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "snes.h"
+#include "snes_config.h"
+extern const uint8_t snes_rom[];
+extern void snes_run(snes_cpu_t *, uint32_t);
+#ifdef SNES_NATIVE
+extern int snes_native;
+#endif
+int main(int argc, char **argv) {
+    uint32_t until = argc > 1 ? (uint32_t)strtoul(argv[1], 0, 0) : 0u;
+    int interp = argc > 2 && argv[2][0] == 'i';
+    unsigned kval = argc > 3 ? (unsigned)strtoul(argv[3], 0, 10) : 32u;
+    snes_init(snes_rom, SNES_ROM_SIZE, SNES_MAP, SNES_SRAM_BYTES,
+              SNES_DSP1, SNES_SA1, SNES_FX, SNES_SDD1);
+#ifdef SNES_NATIVE
+    snes_native = !interp;
+#endif
+    snes_cpu_t *c = &machine.cpu;
+    c->k = 0; c->pc = __MAIN_PC__u; c->e = 0; c->p = 0x30; c->s = 0x1F00;
+    c->d = 0; c->dbr = 0; c->a = (uint16_t)kval; c->x = 0; c->y = 0;
+    c->cycles = 0; c->slow = 0; c->halted = 0; c->waiting = 0;
+    c->nmi_enable = 1; c->nmi_pending = 1; c->vblank_flag = 0; c->irq_line = 0;
+    machine.scanline = 100; machine.dram_done = 1;
+    machine.hdma_triggered = 1; machine.hdma_init_triggered = 1;
+    machine.s9x_idle_skip = 0; machine.mdma_mask = 0;
+    machine.mdma_prefetched = 0; machine.mdma_fetch_pending = 0;
+    snes_run(c, until);
+    if (argc > 4 && argv[4][0] == 'q') return 0;
+    uint32_t h = 2166136261u;
+#define MIX(v) do { h = (h ^ (uint8_t)(v)) * 16777619u; } while (0)
+    MIX(c->a); MIX(c->a >> 8); MIX(c->x); MIX(c->x >> 8);
+    MIX(c->y); MIX(c->y >> 8); MIX(c->s); MIX(c->s >> 8);
+    MIX(c->p); MIX(c->pc); MIX(c->pc >> 8); MIX(c->k); MIX(c->dbr);
+    MIX(c->d); MIX(c->d >> 8); MIX(c->e);
+    for (unsigned i = 0; i < sizeof machine.wram; i++) MIX(machine.wram[i]);
+    for (unsigned i = 0; i < sizeof machine.ppu_regs; i++) MIX(machine.ppu_regs[i]);
+    printf("cycles=%u pc=%04x hash=%08x\n", (unsigned)c->cycles, (unsigned)c->pc, h);
+    return 0;
+}
+"""
+
+
+def snes_loop_cov_hits(path, ranges):
+    total = 0
+    for line in pathlib.Path(path).read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split()
+        pc = None
+        for tok in fields:
+            if tok.startswith("@"):
+                pc = int(tok[1:], 16)
+                break
+        if pc is None:
+            continue
+        for lo, hi in ranges:
+            if lo <= pc < hi:
+                total += int(fields[3])
+                break
+    return total
+
+
+def snes_loop_cov_stats(path, ranges):
+    per = {}
+    for line in pathlib.Path(path).read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split()
+        pc = None
+        for tok in fields:
+            if tok.startswith("@"):
+                pc = int(tok[1:], 16)
+                break
+        if pc is None:
+            continue
+        for lo, hi in ranges:
+            if lo <= pc < hi:
+                per[pc] = per.get(pc, 0) + int(fields[3])
+                break
+    total = sum(per.values())
+    top = max(per.values()) if per else 0
+    return {"total": total, "max": top, "instructions": len(per),
+            "loop_len_verified": (total / top) if top else None}
+
+
+def snes_addr_cov_hits(path, address):
+    total = 0
+    for line in pathlib.Path(path).read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split()
+        for tok in fields:
+            if tok.startswith("@"):
+                if int(tok[1:], 16) == address:
+                    total += int(fields[3])
+                break
+    return total
+
+
+def snes_parse_harness(text):
+    m = re.search(r"cycles=(\d+) pc=([0-9a-fA-F]+) hash=([0-9a-fA-F]+)", text)
+    if not m:
+        raise RuntimeError("cannot parse SNES harness output:\n" + text)
+    return {"cycles": int(m.group(1)), "pc": int(m.group(2), 16), "hash": m.group(3)}
+
+
+def snes_stats(values):
+    import statistics
+    return {"raw": list(values), "median": statistics.median(values),
+            "min": min(values), "max": max(values), "spread": max(values) - min(values)}
+
+
+def compile_snes_harness(project, out, main_pc):
+    src = project / "src"
+    main = project / "cpu_bench.c"
+    main.write_text(SNES_BENCH_HARNESS.replace("__MAIN_PC__", str(main_pc)))
+    files = ["snes.c", "snes_cpu.c", "snes_ppu.c", "snes_smp.c", "snes_dsp.c",
+             "snes_dsp1.c", "snes_fx.c", "snes_sa1.c", "snes_sdd1.c",
+             "snes_spc7110.c", "snes_obc1.c", "snes_rtc.c", "snes_upd.c",
+             "snes_cx4.c", "snes_cart.c", "snes_gen.c"]
+    flags = ["-O3", "-DNDEBUG", "-std=gnu11", "-ffp-contract=off", "-w",
+             "-flto=auto", "-fno-fat-lto-objects"]
+    if os.uname().machine in ("x86_64", "amd64"):
+        flags += ["-march=x86-64-v3"]
+    run("cc", *flags, "-I", src, main, *[src / f for f in files], "-o", out, "-lm")
+    return out
+
+
+def make_snes_project(m0recomp, rom_path, out, coverage, extra=()):
+    out = pathlib.Path(out)
+    if out.exists():
+        shutil.rmtree(out)
+    args = [m0recomp, "--system", "snes", rom_path, "--target", "desktop",
+            "--output-prefix", "bench", "-o", out, "--coverage", coverage, *extra]
+    run(*args)
+    return out
+
+
+def snes_calibrate(exe, main_pc, kval):
+    def probe(budget):
+        return snes_parse_harness(run(exe, f"0x{budget:08x}", "i", f"{kval:03d}"))
+    hi = 256
+    while True:
+        r = probe(hi)
+        if r["pc"] == (main_pc & 0xFFFF):
+            break
+        hi *= 2
+        if hi > 1 << 20:
+            raise RuntimeError(f"SNES calibration did not reach main pc {main_pc:04x}")
+    lo = 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if probe(mid)["pc"] == (main_pc & 0xFFFF):
+            hi = mid
+        else:
+            lo = mid + 1
+    r = probe(lo)
+    until = r["cycles"]
+    for _ in range(3):
+        r = probe(until)
+        if r["pc"] == (main_pc & 0xFFFF) and r["cycles"] == until:
+            break
+        until = r["cycles"]
+    return until
+
+
+def measure_snes_n2n4n(args):
+    base = pathlib.Path(args.work) / "snes_n2n4n"
+    base.mkdir(parents=True, exist_ok=True)
+    result = {"method": "CPU-only synthetic harness: one hardware NMI per run, K loop turns in the "
+                        "handler (K from CPU A -> TAX), N/2N/4N; host instructions minus the "
+                        "same-binary zero-budget baseline",
+              "levels": list(SNES_N2N4N_LEVELS), "reps": SNES_N2N4N_REPS,
+              "base_reps": SNES_N2N4N_BASE_REPS, "workloads": {}}
+    for workload in SNES_N2N4N_WORKLOADS:
+        work = base / workload
+        work.mkdir(parents=True, exist_ok=True)
+        rom, labels, ranges, loop_len = snes_n2n4n_fixture(workload)
+        rom_path = work / f"snes_{workload}.sfc"
+        rom_path.write_bytes(rom)
+        seed = build_project(args.m0recomp, "snes", "desktop", rom_path, work / "seed",
+                             extra=("--nes-interp",))
+        cov = work / "seed.cov"
+        run(seed, "--frames", "3", "--no-render", "--interp", "--coverage", cov)
+        handler_hits = snes_addr_cov_hits(cov, labels["nmi"])
+        cov_stats = snes_loop_cov_stats(cov, ranges)
+        verification = {"handler_hits": handler_hits, "loop_hits": cov_stats["total"],
+                        "max_hits_per_instruction": cov_stats["max"],
+                        "loop_instructions": cov_stats["instructions"],
+                        "loop_len": loop_len,
+                        "loop_len_verified": cov_stats["loop_len_verified"]}
+        main_pc = labels["main"]
+        faithful_proj = make_snes_project(args.m0recomp, rom_path, work / "faithful", cov)
+        faithful_exe = compile_snes_harness(faithful_proj, work / "faithful_bench", main_pc)
+        port_proj = make_snes_project(args.m0recomp, rom_path, work / "port", cov,
+                                      extra=("--snes-port",))
+        port_exe = compile_snes_harness(port_proj, work / "port_bench", main_pc)
+        exes = {"interp": faithful_exe, "faithful": faithful_exe, "port": port_exe}
+        untils, states = {}, {}
+        for kval in SNES_N2N4N_LEVELS:
+            until = snes_calibrate(faithful_exe, main_pc, kval)
+            untils[str(kval)] = until
+            states[str(kval)] = {}
+            for mode, exe in exes.items():
+                mode_arg = "i" if mode == "interp" else "n"
+                out = run(exe, f"0x{until:08x}", mode_arg, f"{kval:03d}")
+                states[str(kval)][mode] = snes_parse_harness(out)
+        cmds = {}
+        for kval in SNES_N2N4N_LEVELS:
+            until = untils[str(kval)]
+            for mode, exe in exes.items():
+                mode_arg = "i" if mode == "interp" else "n"
+                cmds[(kval, mode)] = ([str(exe), f"0x{until:08x}", mode_arg, f"{kval:03d}", "q"],
+                                      [str(exe), "0x00000000", mode_arg, f"{kval:03d}", "q"])
+        raw = {(k, mode): [] for k in SNES_N2N4N_LEVELS for mode in exes}
+        base_raw = {(k, mode): [] for k in SNES_N2N4N_LEVELS for mode in exes}
+        order = [(k, mode) for k in SNES_N2N4N_LEVELS for mode in ("interp", "faithful", "port")]
+        for rep in range(max(SNES_N2N4N_REPS, SNES_N2N4N_BASE_REPS)):
+            seq = order if rep % 2 == 0 else list(reversed(order))
+            for key in seq:
+                active_cmd, base_cmd = cmds[key]
+                if rep < SNES_N2N4N_REPS:
+                    raw[key].append(perf_instructions(active_cmd))
+                if rep < SNES_N2N4N_BASE_REPS:
+                    base_raw[key].append(perf_instructions(base_cmd))
+        modes = {}
+        hashes = {}
+        for mode in ("interp", "faithful", "port"):
+            med = {}
+            per_k = {}
+            for kval in SNES_N2N4N_LEVELS:
+                a = snes_stats(raw[(kval, mode)])
+                b = snes_stats(base_raw[(kval, mode)])
+                net = a["median"] - b["median"]
+                med[kval] = net
+                per_k[str(kval)] = {"active": a, "baseline": b, "net_median": net}
+            k1, k2, k4 = SNES_N2N4N_LEVELS
+            d12 = (k2 - k1) * loop_len
+            d24 = (k4 - k2) * loop_len
+            r12 = (med[k2] - med[k1]) / d12
+            r24 = (med[k4] - med[k2]) / d24
+            modes[mode] = {
+                "host": per_k, "ratio_n2n": r12, "ratio_2n4n": r24,
+                "linearity_4n_over_2n": r24 / r12 if r12 else None,
+                "guest_delta_n2n": d12, "guest_delta_2n4n": d24,
+                "outputs": {str(k): states[str(k)][mode] for k in SNES_N2N4N_LEVELS},
+            }
+        for kval in SNES_N2N4N_LEVELS:
+            hashes[str(kval)] = {m: states[str(kval)][m]["hash"] for m in ("interp", "faithful", "port")}
+        excluded_modes = []
+        for mode in ("interp", "faithful", "port"):
+            differs = any(hashes[str(k)][mode] != hashes[str(k)]["interp"]
+                          for k in SNES_N2N4N_LEVELS)
+            modes[mode]["excluded"] = differs
+            if differs:
+                modes[mode]["excluded_reason"] = ("guest state hash differs from the interpreter; "
+                                                  "scenario discarded and flagged for 6502-1b")
+                modes[mode]["observed_ratio_n2n"] = modes[mode]["ratio_n2n"]
+                modes[mode]["observed_ratio_2n4n"] = modes[mode]["ratio_2n4n"]
+                modes[mode]["observed_linearity_4n_over_2n"] = modes[mode]["linearity_4n_over_2n"]
+                modes[mode]["ratio_n2n"] = None
+                modes[mode]["ratio_2n4n"] = None
+                modes[mode]["linearity_4n_over_2n"] = None
+                excluded_modes.append(mode)
+        result["workloads"][workload] = {
+            "loop_len": loop_len, "ranges": ranges, "main_pc": main_pc,
+            "verification": verification, "untils": untils,
+            "modes": modes, "hashes": hashes,
+            "state_match": {str(k): len(set(hashes[str(k)].values())) == 1 for k in SNES_N2N4N_LEVELS},
+            "excluded_modes": excluded_modes,
+            "excluded_for_6502_1b": bool(excluded_modes),
+        }
+    return result
+
+
 def bench_snes(args):
     work = pathlib.Path(args.work) / "snes"
     work.mkdir(parents=True, exist_ok=True)
@@ -568,9 +1003,12 @@ def bench_snes(args):
         raise RuntimeError("SNES CPU bench state mismatch:\n" + out_i + out_n)
     native = perf_instructions([exe, cycles, "n"])
     interp = perf_instructions([exe, cycles, "i"])
-    return {"native": native / guest, "interp": interp / guest,
-            "guest_delta": guest,
-            "fixture": "SNES CPU-only bench (2,000,000 cycles), 10-instruction loop with RAM and JSR/RTS, hash identical"}
+    result = {"native": native / guest, "interp": interp / guest,
+              "guest_delta": guest,
+              "fixture": "SNES CPU-only bench (2,000,000 cycles), 10-instruction loop with RAM and JSR/RTS, hash identical"}
+    if getattr(args, "n2n4n", False):
+        result["n2n4n"] = measure_snes_n2n4n(args)
+    return result
 
 
 # --------------------------------------------------------------------------
@@ -1269,6 +1707,8 @@ def main():
     ap.add_argument("--work", default=str(ROOT / "tmp" / "bench"))
     ap.add_argument("--check", metavar="JSON", help="compare with the recorded costs; exit 1 on a regression")
     ap.add_argument("--tolerance", type=float, default=0.25)
+    ap.add_argument("--n2n4n", action="store_true",
+                    help="also run the N/2N/4N full-frame scenarios (three workloads)")
     ap.add_argument("platforms", nargs="*")
     args = ap.parse_args()
     reference = json.loads(pathlib.Path(args.check).read_text()) if args.check else {}

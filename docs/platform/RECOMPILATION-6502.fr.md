@@ -4,7 +4,7 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-1a.** Compléter les mesures du témoin fixe m0boy `b54d0a91` sur les trois charges et les trames complètes. Reproduire ensuite le dépassement SNES en 1b, puis établir les tests de fidélité en 1c. L’ordre général reste Saturn, puis GBA et GP32.
+**Prochaine action — 6502-1b.** Expliquer le dépassement SNES du témoin `b54d0a91` et traiter l’écart `nes/hw_interrupts/port` (`$4016`) signalés au Journal de 1a. Établir ensuite les tests de fidélité en 1c. L’ordre général reste Saturn, puis GBA et GP32.
 
 **Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
 
@@ -89,7 +89,7 @@ Le premier passage isolé SNES donnait 79,50517. Les sources générées sous `s
 
 ### Reproduire le témoin sans changer de branche
 
-Depuis la racine de deepeel. Épingler deepeel (`2015d247049a9a66bf284848d035b809517d083b`, publié sur `origin/master`) comme m0boy, et reconstruire les deux : le relevé ci-dessus utilisait un binaire deepeel local de `514f5c3c`, révision non publiée. Ce script révisé n'a pas encore été exécuté ; 6502-1a le valide et consigne les écarts. La construction de débogage concerne le générateur. Les programmes chronométrés sont compilés séparément par les bancs avec GCC, `-O3`, LTO et `-march=x86-64-v3` sur cet hôte.
+Depuis la racine de deepeel. Épingler deepeel (`2015d247049a9a66bf284848d035b809517d083b`, publié sur `origin/master`) comme m0boy, et reconstruire les deux : le relevé ci-dessus utilisait un binaire deepeel local de `514f5c3c`, révision non publiée. Ce script révisé a été exécuté tel quel en 6502-1a (enveloppé par `TMPDIR` et `systemd-run ... nice` autour des compilations) : il a réussi sans correction fonctionnelle, les écarts avec le tableau sont consignés au Journal. La construction de débogage concerne le générateur. Les programmes chronométrés sont compilés séparément par les bancs avec GCC, `-O3`, LTO et `-march=x86-64-v3` sur cet hôte.
 
 ```bash
 (
@@ -236,3 +236,192 @@ Former les fonctions natives avec le graphe commun et les conventions d’appel 
 - Consigner ici date, révisions, binaire effectivement utilisé, commandes, scénario, résultats et prochaine action vérifiable. Reporter les détails propres à chaque machine dans son journal. Si le noyau change, lancer aussi `ctest --test-dir build --output-on-failure`.
 - Pour toute divergence d’exécution, utiliser `deepeel desync` contre une référence identifiée. Si une analyse manuelle est nécessaire, généraliser le diagnostic dans desync, le tester sur la capture et le commiter. Aucune exception par jeu.
 - Garder les ROMs réelles hors dépôt. Pour un film, résoudre les métadonnées via `deepeel tasdb emu ROM TRAMES` ou `tools/tasmeta.py` et arrêter si l’API TASVideos ne le résout pas. Les observations sur une machine logicielle ne constituent pas des mesures matérielles.
+
+## Journal
+
+### 28 décembre 2026 — 6502-1a : mesures du témoin et du candidat
+
+**Révisions, binaires et conditions.** deepeel épinglé `2015d247049a9a66bf284848d035b809517d083b` (archive git), reconstruit en Release (`DP_LTO=OFF`) : binaire `deepeel` SHA-256 `7485a72f7a856ea19e1f25b856f2f48dea39144ac8328f9b796409968705d113`. m0boy témoin `b54d0a91b9223f400066d07228ada538564cbfe7`, reconstruit en Debug (`CMAKE_CXX_FLAGS_DEBUG=-O0`) : `m0recomp` SHA-256 `177e11579b9b093ba74caceb2893e40647c83426873a9f2f052b75ab954823f0`. La tête de la branche `ds-6502-1228` de m0boy avant le commit des bancs était cette même révision `b54d0a91` ; après le commit `d46964d1` (bancs 6502-1a), `git diff --name-only b54d0a91..HEAD` ne liste que `tests/6502_bench.py` (aucun fichier de `recompiler/` ni de `targets/`), donc le candidat et le témoin ont le même code de recompilation et les mêmes mesures ; le portage est le même binaire lancé avec `--nes-port`, `--pce-port` ou `--snes-port`. Toutes les compilations ont été lancées par `systemd-run --user --scope -q --slice=claude.slice nice` avec `CMAKE_BUILD_PARALLEL_LEVEL=1` et `-j1`, sous `TMPDIR=/run/media/m/Windows/nights/ds/r6502/tmp`, avec `SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`. Les bancs sont compilés avec GCC 16.2.1, `-O3`, LTO (`-flto=auto -fno-fat-lto-objects`) et `-march=x86-64-v3` sur AMD Ryzen 7 PRO 6850H. Les nombres sont des observations d'outil (`perf stat -e instructions:u`) sur cartouches synthétiques, pas des mesures matérielles.
+
+**Étape 1 — reproduction du script du plan.** Le script de la section « Reproduire le témoin sans changer de branche » a été exécuté depuis la racine de deepeel (enveloppé par `TMPDIR` et `systemd-run ... nice` autour des `cmake`, le script fixant déjà `CMAKE_BUILD_PARALLEL_LEVEL=1`, `-j1` et les variables SDL). Aucune correction fonctionnelle n'a été nécessaire ; seul son commentaire « n'a pas encore été exécuté » est remplacé par ce journal. Le dossier de travail est `/run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ`. `python3 "$M0BOY_DIR/tests/test_one_translator.py"` a imprimé `one translator per processor: 10 processors checked`. Le relevé unique du script donne NES `native=8.53 interp=62.99`, PCE `native=21.26 interp=55.47`, SNES `native=79.52 interp=831.68`. Les médianes de cinq répétitions alternées `i`/`n` aux budgets du plan (`1191233`, `4768063`, `2000000`) sur les exécutables du dossier `run/` donnent :
+
+| Cible | Mode | Brut (5 mesures) | Médiane | Hôte/invitée | Empreinte | Tableau du plan | Écart |
+|---|---|---:|---:|---:|---|---:|---:|
+| NES | interprété | 22194084, 22194083, 22194079, 22194077, 22194080 | 22194080 | 62.98838 | `6b21e127` | 62,97122 | +0,027 % |
+| NES | fidèle | 3004942, 3004927, 3004925, 3004926, 3004926 | 3004926 | 8.52819 | `6b21e127` | 8,51033 | +0,210 % |
+| PCE | interprété | 63013407, 63013408, 63013405, 63013408, 63013410 | 63013408 | 55.47062 | `6705459c` | 55,46544 | +0,009 % |
+| PCE | fidèle | 24146496, 24146498, 24146502, 24146497, 24146496 | 24146497 | 21.25613 | `6705459c` | 21,25095 | +0,024 % |
+| SNES | interprété | 368397719, 368397726, 368397719, 368397722, 368397725 | 368397722 | 831.68017 | `32659bf8` | 831,66584 | +0,002 % |
+| SNES | fidèle | 35223769, 35223741, 35223738, 35223735, 35223742 | 35223741 | 79.51973 | `32659bf8` | 79,50486 | +0,019 % |
+
+Les empreintes sont identiques entre les deux modes pour chaque cible ; les écarts avec le tableau sont inférieurs à 0,21 % (bruit de mesure et binaire deepeel reconstruit, l'ancien binaire local `2fe1d494…` n'étant pas réutilisé).
+
+**Étape 2 — extension des bancs.** `m0boy/tests/6502_bench.py` accepte `--n2n4n` (et `--json`) sans changer le banc par défaut ni la sortie `native`/`interp` ; `memscan/tests/bench_platforms.py` accepte `--n2n4n` et transmet l'option à NES/PCE, puis ajoute les scénarios SNES. `tests/bench_reference.json` n'est pas modifié et `--check` garde le compare des ratios historiques. Chaque cible exécute une interruption matérielle unique par lancement (NMI NES, IRQ1 VDC PCE, NMI SNES), l'entrée du gestionnaire fait `TAX` depuis A=K, puis trois charges distinctes de boucle : `ram_compute` (lecture/écriture RAM et calcul sans appel), `calls_branches` (JSR/RTS, saut conditionnel pris et branche non prise), `hw_interrupts` (lectures/écritures de registres matériels dans le gestionnaire d'interruption ; sur NES écriture OAMDATA et registres PPU/APU, sur PCE lecture statut/pad et écriture VDC data, sur SNES lecture $4210/$4212/$2140 et écriture INIDISP). Les tailles de boucle vérifiées par couverture sont 8/11/10 (NES), 8/11/7 (PCE), 8/11/8 (SNES) instructions. Des niveaux K=32, 64, 128 (N/2N/4N) sont exécutés sur le même binaire, sans reconstruction par K ; le budget de cycles est calibré par recherche dichotomique sur le PC de retour au `main` avec l'interpréteur, puis les instructions hôte sont mesurées par `perf stat -e instructions:u` (5 répétitions alternées des modes et des K, 3 répétitions du lancement à budget nul, soustraites par binaire et par K). La vérification de couverture provient d'une graine interpréteur qui exécute huit tours par interruption : le rapport `somme des hits de la boucle / max de hits par instruction` donne exactement la taille de boucle attendue (8/11/10, 8/11/7, 8/11/8). Les empreintes (registres, RAM, plus OAM/PPU sur NES, WRAM/VDC sur PCE, WRAM/PPU sur SNES) sont comparées entre interpréteur, fidèle et portage pour chaque K. La sortie de mesure est silencieuse (`q`) pour ne pas inclure le coût de formatage des empreintes dans les compteurs.
+
+**Étape 3 — ratios N/2N/4N, témoin et candidat (même binaire), fidèle et portage.** Les ratios viennent des médianes nettes : (H(2N)−H(N))/Δinvités et (H(4N)−H(2N))/Δinvités, avec Δinvités=(K2−K1)×taille de boucle ; la linéarité est le rapport des deux ratios.
+
+| Cible | Charge | Mode | Taille boucle | N→2N | 2N→4N | Linéarité 4N/2N | Statut |
+|---|---|---|---:|---:|---:|---:|---|
+| nes | ram_compute | interp | 8 | 58.6211 | 58.6289 | 1.0001 | retenu |
+| nes | ram_compute | faithful | 8 | 1.2344 | 1.2500 | 1.0127 | retenu |
+| nes | ram_compute | port | 8 | 0.6133 | 0.6309 | 1.0287 | retenu |
+| nes | calls_branches | interp | 11 | 54.5256 | 54.5455 | 1.0004 | retenu |
+| nes | calls_branches | faithful | 11 | 23.7898 | 23.8210 | 1.0013 | retenu |
+| nes | calls_branches | port | 11 | 20.8011 | 20.8153 | 1.0007 | retenu |
+| nes | hw_interrupts | interp | 10 | 80.0969 | 80.1000 | 1.0000 | retenu |
+| nes | hw_interrupts | faithful | 10 | 11.8875 | 11.9062 | 1.0016 | retenu |
+| nes | hw_interrupts | port | 10 | 2.7000 | 2.7031 | 1.0012 | écarté : état invité différent (port $4016/$2004), transmis à 6502-1b |
+| pce | ram_compute | interp | 8 | 50.8789 | 50.8887 | 1.0002 | retenu |
+| pce | ram_compute | faithful | 8 | 6.3789 | 6.3867 | 1.0012 | retenu |
+| pce | ram_compute | port | 8 | 5.5000 | 5.5078 | 1.0014 | retenu |
+| pce | calls_branches | interp | 11 | 47.4744 | 47.4460 | 0.9994 | retenu |
+| pce | calls_branches | faithful | 11 | 28.8381 | 28.8068 | 0.9989 | retenu |
+| pce | calls_branches | port | 11 | 26.8324 | 26.8111 | 0.9992 | retenu |
+| pce | hw_interrupts | interp | 7 | 73.1384 | 73.1429 | 1.0001 | retenu |
+| pce | hw_interrupts | faithful | 7 | 22.7188 | 22.7143 | 0.9998 | retenu |
+| pce | hw_interrupts | port | 7 | 11.2812 | 11.2812 | 1.0000 | retenu |
+| snes | ram_compute | interp | 8 | 708.6211 | 708.6621 | 1.0001 | retenu |
+| snes | ram_compute | faithful | 8 | 21.6055 | 21.6641 | 1.0027 | retenu |
+| snes | ram_compute | port | 8 | 21.6172 | 21.6621 | 1.0021 | retenu |
+| snes | calls_branches | interp | 11 | 748.1761 | 748.1790 | 1.0000 | retenu |
+| snes | calls_branches | faithful | 11 | 120.3665 | 120.3537 | 0.9999 | retenu |
+| snes | calls_branches | port | 11 | 65.0028 | 64.9929 | 0.9998 | retenu |
+| snes | hw_interrupts | interp | 8 | 1013.5195 | 1013.1328 | 0.9996 | retenu |
+| snes | hw_interrupts | faithful | 8 | 268.2852 | 267.8789 | 0.9985 | retenu |
+| snes | hw_interrupts | port | 8 | 268.4023 | 268.0059 | 0.9985 | retenu |
+
+**Valeurs brutes, dispersions et empreintes** (actif = lancement mesuré au budget calibré ; base = même binaire à budget nul ; les listes sont les répétitions brutes ; `spread` est max−min de l'actif) :
+
+| Cible | Charge | Mode | K | Invités actifs | Actif brut (5) | Base brut (3) | Net médian | Spread actif | Empreinte | Cycles | Statut |
+|---|---|---|---:|---:|---|---|---:|---:|---|---:|---|
+| nes | ram_compute | interp | 32 | 256 | 199988, 199991, 199991, 199989, 199989 | 184823, 184824, 184824 | 15165 | 3 | b3f6409a | 750 | ok |
+| nes | ram_compute | interp | 64 | 512 | 214998, 214998, 214998, 214999, 214999 | 184826, 184827, 184822 | 30172 | 1 | f699359a | 1486 | ok |
+| nes | ram_compute | interp | 128 | 1024 | 245014, 245014, 245013, 245014, 245013 | 184823, 184825, 184824 | 60190 | 1 | 7c04d81a | 2958 | ok |
+| nes | ram_compute | faithful | 32 | 256 | 187308, 187310, 187310, 187308, 187310 | 186816, 186815, 186818 | 494 | 2 | b3f6409a | 750 | ok |
+| nes | ram_compute | faithful | 64 | 512 | 187630, 187627, 187627, 187628, 187629 | 186818, 186815, 186818 | 810 | 3 | f699359a | 1486 | ok |
+| nes | ram_compute | faithful | 128 | 1024 | 188267, 188268, 188294, 188265, 188266 | 186817, 186817, 186817 | 1450 | 29 | 7c04d81a | 2958 | ok |
+| nes | ram_compute | port | 32 | 256 | 187188, 187191, 187189, 187191, 187207 | 186827, 186826, 186825 | 365 | 19 | b3f6409a | 751 | ok |
+| nes | ram_compute | port | 64 | 512 | 187348, 187350, 187349, 187349, 187350 | 186827, 186827, 186827 | 522 | 2 | f699359a | 1486 | ok |
+| nes | ram_compute | port | 128 | 1024 | 187669, 187670, 187670, 187669, 187670 | 186825, 186826, 186825 | 845 | 1 | 7c04d81a | 2959 | ok |
+| nes | calls_branches | interp | 32 | 352 | 204206, 204203, 204205, 204205, 204206 | 184848, 184845, 184847 | 19358 | 3 | 596f1bd1 | 1198 | ok |
+| nes | calls_branches | interp | 64 | 704 | 223399, 223399, 223400, 223401, 223397 | 184848, 184849, 184846 | 38551 | 4 | 4dcff871 | 2382 | ok |
+| nes | calls_branches | interp | 128 | 1408 | 261798, 261799, 261798, 261796, 261799 | 184847, 184847, 184846 | 76951 | 3 | 590bc631 | 4750 | ok |
+| nes | calls_branches | faithful | 32 | 352 | 195313, 195339, 195311, 195311, 195312 | 186835, 186836, 186835 | 8477 | 28 | 596f1bd1 | 1198 | ok |
+| nes | calls_branches | faithful | 64 | 704 | 203690, 203691, 203691, 203688, 203690 | 186836, 186839, 186866 | 16851 | 3 | 4dcff871 | 2382 | ok |
+| nes | calls_branches | faithful | 128 | 1408 | 220455, 220458, 220456, 220457, 220459 | 186835, 186836, 186836 | 33621 | 4 | 590bc631 | 4750 | ok |
+| nes | calls_branches | port | 32 | 352 | 194305, 194302, 194304, 194303, 194304 | 186837, 186837, 186836 | 7467 | 3 | 596f1bd1 | 1198 | ok |
+| nes | calls_branches | port | 64 | 704 | 201625, 201626, 201625, 201624, 201625 | 186836, 186836, 186837 | 14789 | 2 | 4dcff871 | 2383 | ok |
+| nes | calls_branches | port | 128 | 1408 | 216280, 216281, 216280, 216279, 216281 | 186837, 186838, 186837 | 29443 | 2 | 590bc631 | 4750 | ok |
+| nes | hw_interrupts | interp | 32 | 320 | 210689, 210689, 210689, 210687, 210689 | 184825, 184826, 184823 | 25864 | 2 | 26efaae3 | 1102 | ok |
+| nes | hw_interrupts | interp | 64 | 640 | 236320, 236320, 236323, 236321, 236320 | 184825, 184825, 184825 | 51495 | 3 | 3e22a4a3 | 2190 | ok |
+| nes | hw_interrupts | interp | 128 | 1280 | 287584, 287582, 287583, 287582, 287585 | 184824, 184825, 184822 | 102759 | 3 | 411a34a3 | 4366 | ok |
+| nes | hw_interrupts | faithful | 32 | 320 | 190852, 190852, 190853, 190852, 190852 | 186817, 186819, 186817 | 4035 | 1 | 26efaae3 | 1102 | ok |
+| nes | hw_interrupts | faithful | 64 | 640 | 194658, 194661, 194658, 194659, 194660 | 186820, 186833, 186816 | 7839 | 3 | 3e22a4a3 | 2190 | ok |
+| nes | hw_interrupts | faithful | 128 | 1280 | 202276, 202275, 202274, 202274, 202276 | 186818, 186816, 186815 | 15459 | 2 | 411a34a3 | 4366 | ok |
+| nes | hw_interrupts | port | 32 | 320 | 187945, 187945, 187943, 187943, 187946 | 186827, 186829, 186829 | 1116 | 3 | 25aebc63 | 1102 | écarté |
+| nes | hw_interrupts | port | 64 | 640 | 188809, 188807, 188807, 188807, 188808 | 186827, 186827, 186843 | 1980 | 2 | 3f639323 | 2191 | écarté |
+| nes | hw_interrupts | port | 128 | 1280 | 190536, 190536, 190536, 190535, 190563 | 186826, 186826, 186825 | 3710 | 28 | 425b2323 | 4366 | écarté |
+| pce | ram_compute | interp | 32 | 256 | 213657, 213640, 213640, 213641, 213640 | 200333, 200333, 200333 | 13307 | 17 | 1884cd58 | 917 | ok |
+| pce | ram_compute | interp | 64 | 512 | 226663, 226663, 226664, 226664, 226664 | 200334, 200332, 200332 | 26332 | 1 | 631bc518 | 1813 | ok |
+| pce | ram_compute | interp | 128 | 1024 | 252717, 252720, 252719, 252717, 252718 | 200330, 200331, 200331 | 52387 | 3 | 93e66f58 | 3605 | ok |
+| pce | ram_compute | faithful | 32 | 256 | 202184, 202184, 202184, 202182, 202184 | 200299, 200296, 200298 | 1886 | 2 | 1884cd58 | 917 | ok |
+| pce | ram_compute | faithful | 64 | 512 | 203819, 203815, 203815, 203815, 203815 | 200296, 200326, 200296 | 3519 | 4 | 631bc518 | 1813 | ok |
+| pce | ram_compute | faithful | 128 | 1024 | 207084, 207083, 207085, 207085, 207082 | 200296, 200295, 200294 | 6789 | 3 | 93e66f58 | 3605 | ok |
+| pce | ram_compute | port | 32 | 256 | 202040, 202040, 202040, 202040, 202042 | 200298, 200300, 200299 | 1741 | 2 | 1884cd58 | 920 | ok |
+| pce | ram_compute | port | 64 | 512 | 203446, 203448, 203447, 203448, 203450 | 200299, 200299, 200299 | 3149 | 4 | 631bc518 | 1816 | ok |
+| pce | ram_compute | port | 128 | 1024 | 206269, 206269, 206269, 206268, 206269 | 200297, 200300, 200300 | 5969 | 1 | 93e66f58 | 3608 | ok |
+| pce | calls_branches | interp | 32 | 352 | 217344, 217344, 217345, 217342, 217344 | 200356, 200358, 200359 | 16986 | 3 | 35b9142d | 1429 | ok |
+| pce | calls_branches | interp | 64 | 704 | 234054, 234051, 234054, 234054, 234055 | 200357, 200356, 200357 | 33697 | 4 | 474da44d | 2837 | ok |
+| pce | calls_branches | interp | 128 | 1408 | 267472, 267452, 267455, 267455, 267453 | 200353, 200358, 200356 | 67099 | 20 | 949fa20d | 5653 | ok |
+| pce | calls_branches | faithful | 32 | 352 | 210640, 210667, 210639, 210640, 210639 | 200321, 200323, 200321 | 10319 | 28 | 35b9142d | 1429 | ok |
+| pce | calls_branches | faithful | 64 | 704 | 220791, 220790, 220791, 220788, 220790 | 200320, 200318, 200321 | 20470 | 3 | 474da44d | 2837 | ok |
+| pce | calls_branches | faithful | 128 | 1408 | 241069, 241072, 241073, 241069, 241070 | 200320, 200321, 200318 | 40750 | 4 | 949fa20d | 5653 | ok |
+| pce | calls_branches | port | 32 | 352 | 209994, 209993, 209990, 209994, 210021 | 200324, 200324, 200323 | 9670 | 31 | 35b9142d | 1432 | ok |
+| pce | calls_branches | port | 64 | 704 | 219440, 219437, 219439, 219441, 219438 | 200324, 200324, 200324 | 19115 | 4 | 474da44d | 2840 | ok |
+| pce | calls_branches | port | 128 | 1408 | 238313, 238312, 238314, 238312, 238311 | 200323, 200322, 200322 | 37990 | 3 | 949fa20d | 5656 | ok |
+| pce | hw_interrupts | interp | 32 | 224 | 217158, 217158, 217157, 217157, 217172 | 200332, 200347, 200331 | 16826 | 15 | ed686fe1 | 1085 | ok |
+| pce | hw_interrupts | interp | 64 | 448 | 233542, 233541, 233540, 233540, 233542 | 200332, 200331, 200333 | 33209 | 2 | deec3561 | 2141 | ok |
+| pce | hw_interrupts | interp | 128 | 896 | 266310, 266308, 266308, 266307, 266309 | 200334, 200329, 200331 | 65977 | 3 | 54e191e1 | 4253 | ok |
+| pce | hw_interrupts | faithful | 32 | 224 | 205689, 205690, 205692, 205691, 205692 | 200296, 200298, 200298 | 5393 | 3 | ed686fe1 | 1085 | ok |
+| pce | hw_interrupts | faithful | 64 | 448 | 210780, 210779, 210779, 210778, 210780 | 200297, 200297, 200297 | 10482 | 2 | deec3561 | 2141 | ok |
+| pce | hw_interrupts | faithful | 128 | 896 | 220953, 220955, 220968, 220951, 220954 | 200293, 200296, 200296 | 20658 | 17 | 54e191e1 | 4253 | ok |
+| pce | hw_interrupts | port | 32 | 224 | 203177, 203178, 203178, 203177, 203178 | 200299, 200299, 200300 | 2879 | 1 | ed686fe1 | 1088 | ok |
+| pce | hw_interrupts | port | 64 | 448 | 205706, 205721, 205721, 205707, 205705 | 200301, 200301, 200299 | 5406 | 16 | deec3561 | 2144 | ok |
+| pce | hw_interrupts | port | 128 | 896 | 210759, 210759, 210759, 210758, 210762 | 200299, 200299, 200299 | 10460 | 4 | 54e191e1 | 4256 | ok |
+| snes | ram_compute | interp | 32 | 256 | 1252398, 1252397, 1252397, 1252401, 1252397 | 1071373, 1071373, 1071373 | 181024 | 4 | 6b495b1c | 957 | ok |
+| snes | ram_compute | interp | 64 | 512 | 1433803, 1433805, 1433804, 1433804, 1433807 | 1071373, 1071372, 1071374 | 362431 | 4 | e033f81c | 1896 | ok |
+| snes | ram_compute | interp | 128 | 1024 | 1796638, 1796637, 1796639, 1796638, 1796640 | 1071375, 1071372, 1071372 | 725266 | 3 | 32562e5c | 3773 | ok |
+| snes | ram_compute | faithful | 32 | 256 | 1080096, 1080096, 1080096, 1080095, 1080096 | 1073201, 1073198, 1073203 | 6895 | 1 | 6b495b1c | 957 | ok |
+| snes | ram_compute | faithful | 64 | 512 | 1085629, 1085632, 1085630, 1085628, 1085629 | 1073205, 1073202, 1073203 | 12426 | 4 | e033f81c | 1896 | ok |
+| snes | ram_compute | faithful | 128 | 1024 | 1096719, 1096718, 1096717, 1096717, 1096717 | 1073200, 1073199, 1073199 | 23518 | 2 | 32562e5c | 3773 | ok |
+| snes | ram_compute | port | 32 | 256 | 1080091, 1080089, 1080091, 1080090, 1080088 | 1073202, 1073202, 1073201 | 6888 | 3 | 6b495b1c | 957 | ok |
+| snes | ram_compute | port | 64 | 512 | 1085624, 1085624, 1085624, 1085623, 1085624 | 1073201, 1073202, 1073203 | 12422 | 1 | e033f81c | 1896 | ok |
+| snes | ram_compute | port | 128 | 1024 | 1096716, 1096710, 1096712, 1096712, 1096712 | 1073198, 1073199, 1073203 | 23513 | 6 | 32562e5c | 3773 | ok |
+| snes | calls_branches | interp | 32 | 352 | 1334440, 1334442, 1334444, 1334445, 1334442 | 1071397, 1071397, 1071395 | 263045 | 5 | 159b64e2 | 1491 | ok |
+| snes | calls_branches | interp | 64 | 704 | 1597802, 1597805, 1597800, 1597799, 1597803 | 1071399, 1071397, 1071399 | 526403 | 6 | aa77e582 | 2963 | ok |
+| snes | calls_branches | interp | 128 | 1408 | 2124517, 2124518, 2124513, 2124517, 2124514 | 1071396, 1071400, 1071394 | 1053121 | 5 | 2ad24f42 | 5907 | ok |
+| snes | calls_branches | faithful | 32 | 352 | 1119578, 1119576, 1119578, 1119579, 1119580 | 1073225, 1073225, 1073225 | 46353 | 4 | 159b64e2 | 1491 | ok |
+| snes | calls_branches | faithful | 64 | 704 | 1161948, 1161949, 1161947, 1161946, 1161945 | 1073224, 1073225, 1073225 | 88722 | 4 | aa77e582 | 2963 | ok |
+| snes | calls_branches | faithful | 128 | 1408 | 1246675, 1246675, 1246675, 1246676, 1246676 | 1073221, 1073224, 1073224 | 173451 | 1 | 2ad24f42 | 5907 | ok |
+| snes | calls_branches | port | 32 | 352 | 1100271, 1100274, 1100272, 1100273, 1100275 | 1073226, 1073226, 1073224 | 27047 | 4 | 159b64e2 | 1491 | ok |
+| snes | calls_branches | port | 64 | 704 | 1123151, 1123155, 1123156, 1123152, 1123155 | 1073227, 1073228, 1073227 | 49928 | 5 | aa77e582 | 2963 | ok |
+| snes | calls_branches | port | 128 | 1408 | 1168911, 1168909, 1168906, 1168907, 1168910 | 1073227, 1073226, 1073223 | 95683 | 5 | 2ad24f42 | 5907 | ok |
+| snes | hw_interrupts | interp | 32 | 256 | 1333034, 1333034, 1333032, 1333031, 1333057 | 1071373, 1071375, 1071373 | 261661 | 26 | de099763 | 1181 | ok |
+| snes | hw_interrupts | interp | 64 | 512 | 1592496, 1592495, 1592494, 1592496, 1592495 | 1071373, 1071372, 1071375 | 521122 | 2 | a525dca3 | 2344 | ok |
+| snes | hw_interrupts | interp | 128 | 1024 | 2111218, 2111217, 2111218, 2111216, 2111218 | 1071372, 1071374, 1071370 | 1039846 | 2 | 44239f23 | 4669 | ok |
+| snes | hw_interrupts | faithful | 32 | 256 | 1145736, 1145739, 1145736, 1145736, 1145736 | 1073203, 1073200, 1073203 | 72533 | 3 | de099763 | 1181 | ok |
+| snes | hw_interrupts | faithful | 64 | 512 | 1214413, 1214416, 1214415, 1214415, 1214416 | 1073199, 1073201, 1073202 | 141214 | 3 | a525dca3 | 2344 | ok |
+| snes | hw_interrupts | faithful | 128 | 1024 | 1351569, 1351570, 1351569, 1351571, 1351572 | 1073200, 1073202, 1073228 | 278368 | 3 | 44239f23 | 4669 | ok |
+| snes | hw_interrupts | port | 32 | 256 | 1145762, 1145779, 1145764, 1145762, 1145765 | 1073202, 1073201, 1073201 | 72563 | 17 | de099763 | 1181 | ok |
+| snes | hw_interrupts | port | 64 | 512 | 1214476, 1214474, 1214472, 1214477, 1214475 | 1073201, 1073200, 1073202 | 141274 | 5 | a525dca3 | 2344 | ok |
+| snes | hw_interrupts | port | 128 | 1024 | 1351692, 1351694, 1351693, 1351691, 1351691 | 1073200, 1073198, 1073199 | 278493 | 3 | 44239f23 | 4669 | ok |
+
+**Scénario écarté et signalé pour 6502-1b.** Tous les scénarios retenus ont une empreinte identique entre interpréteur, fidèle et portage et une linéarité comprise entre 0,98 et 1,03. Le seul scénario dont l'état invité diffère est `nes/hw_interrupts/port` : les empreintes port (`25aebc63`, `3f639323`, `425b2323`) diffèrent de l'interpréteur/fidèle (`26efaae3`, `3e22a4a3`, `411a34a3`) pour K=32/64/128. La lecture `$4016` du port (`nes_gen_port_io_rd` dans `nes_gen.h`) ne renvoie que le bit 0 alors que le fidèle renvoie `0x40 | bit` (bus ouvert) ; l'octet écrit dans OAMDATA diffère donc. Ses ratios observés (2,7000 ; 2,7031 ; linéarité 1,0012) sont écartés et transmis à 6502-1b ; seuls les ratios interpréteur (80,10) et fidèle (11,89) de cette charge NES restent retenus. Aucun autre scénario n'est écarté. Les scénarios à travail invité différent sont exclus par le contrôle d'empreinte et signalés ici plutôt que publiés comme gains.
+
+**Profil SPC700 et DSP sur trames complètes.** Un cartouche SNES synthétique (aucune ROM ni BIOS) charge par le protocole IPL un programme SPC700 dans l'APU via les ports CPU, puis exécute 60 trames complètes (`--no-render`, son actif) avec trois variantes de code CPU identique : `idle` (SPC en `SLEEP`, DSP inactif), `spc` (boucle SPC active, aucun registre DSP touché, DSP en chemin inactif), `dsp` (boucle SPC active, 8 voix BRR/ADSR, écho et FLG actifs). Les résultats bruts (instructions/cycles par lancement, base à 0 trame soustraite ; 5 répétitions pour 60 trames, 3 pour la base) sont :
+
+| Variante | Base instr. (3) | 60 trames instr. (5) | Net instr. | Net cycles | Instr/trame | Cycles/trame (instables) |
+|---|---:|---|---:|---:|---:|---:|
+| `idle` | 2924313, 2924311, 2924110 / méd 2924311 | 123645638, 123645629, 123645568, 123645633, 123645430 / méd 123645629 | 120721318 | 35597735 | 2012022 | 593296 |
+| `spc` | 2924365, 2924338, 2924259 / méd 2924338 | 170092630, 170092467, 170092593, 170092669, 170092675 / méd 170092630 | 167168292 | 48411009 | 2786138 | 806850 |
+| `dsp` | 2924159, 2924379, 2924362 / méd 2924362 | 273134595, 273134614, 273134649, 273134521, 273134632 / méd 273134614 | 270210252 | 107336656 | 4503504 | 1788944 |
+
+Par différence : SPC700 seul = `spc − idle` = 46446974 instructions (774116/trame) et 12813274 cycles (213555/trame) ; DSP seul = `dsp − spc` = 103041960 instructions (1717366/trame) et 58925647 cycles (982094/trame). Soit environ 31.1 % du surcoût APU pour le SPC700 et 68.9 % pour le DSP ; le baseline CPU/trame (idle) est 2012022 instructions. Les médianes de cycles sont bruitées par la charge machine (les instructions sont stables à moins de 0,1 %) ; les valeurs brutes sont conservées dans `tmp/6502-1a/apu_profile/profile_results.json`. `perf record -e cycles:u -F 2000` sur `dsp` (600 trames, 680 échantillons) attribue 35,45 % à `snes_dsp_clock`, 9,89 % à `voice_left.constprop.0`, 9,42 % à `voice_level.constprop.0` et 0,75 % à `echo_write.constprop.0` (DSP ≈ 55,5 %), 9,56 % à `smp_step.lto_priv.0`, 8,53 % à `smp_cycle_tick.lto_priv.0` et 7,40 % à `smp_run_master.lto_priv.0` (SPC700 ≈ 25,5 %), le reste étant le CPU 65816 et la trame (`snes_run` 5,60 %, `run_frame` 4,91 %, `snes_self_branch_step` 3,55 %, etc.). Le script de profil est archivé dans `tmp/6502-1a/profile_apu.py` ; il est synthétique et sans corpus externe.
+
+**Commandes exécutées.** Depuis `/run/media/m/Windows/nights/ds/r6502/memscan`, avec `TMPDIR=/run/media/m/Windows/nights/ds/r6502/tmp`, `CMAKE_BUILD_PARALLEL_LEVEL=1`, `SDL_AUDIODRIVER=dummy`, `SDL_VIDEODRIVER=dummy` et l'enveloppe `systemd-run --user --scope -q --slice=claude.slice nice` sur chaque compilation/lancement mesuré :
+
+```bash
+# 1. script du plan (m0boy b54d0a91, deepeel 2015d247)
+systemd-run --user --scope -q --slice=claude.slice nice ./../tmp/6502-1a/repro_witness.sh
+# 2. témoin/candidat, trois cibles, fidèle + portage + N/2N/4N
+M0BOY_DIR=/run/media/m/Windows/nights/ds/r6502/m0boy \
+  systemd-run --user --scope -q --slice=claude.slice nice python3 tests/bench_platforms.py \
+  --deepeel /run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ/dp/deepeel \
+  --m0recomp /run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ/build/bin/m0recomp \
+  --work /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/witness_run --n2n4n nes pce snes
+# 3. remesure NES/PCE avec le mode silencieux q (valeurs brutes du journal)
+M0RECOMP=/run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ/build/bin/m0recomp \
+  systemd-run --user --scope -q --slice=claude.slice nice python3 ../m0boy/tests/6502_bench.py nes \
+  /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/final_nes --n2n4n \
+  --json /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/final_nes/n2n4n.json
+M0RECOMP=/run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ/build/bin/m0recomp \
+  systemd-run --user --scope -q --slice=claude.slice nice python3 ../m0boy/tests/6502_bench.py pce \
+  /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/final_pce --n2n4n \
+  --json /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/final_pce/n2n4n.json
+# 4. profil SPC700/DSP sur 60 trames complètes et rapport par symboles
+systemd-run --user --scope -q --slice=claude.slice nice python3 \
+  /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/profile_apu.py
+cd /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/apu_profile && \
+  systemd-run --user --scope -q --slice=claude.slice nice perf record -o dsp.perf \
+  -e cycles:u -F 2000 -- ./dsp_proj/build/prof_host --frames 600 --no-render
+# 5. contrôle des références existantes
+systemd-run --user --scope -q --slice=claude.slice nice python3 tests/bench_platforms.py \
+  --deepeel /run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ/dp/deepeel \
+  --m0recomp /run/media/m/Windows/nights/ds/r6502/tmp/tmp.YfgQ7sQLAQ/build/bin/m0recomp \
+  --work /run/media/m/Windows/nights/ds/r6502/tmp/6502-1a/check_run \
+  --check tests/bench_reference.json nes pce snes
+```
+
+**Tests et contrôles.** Le script du témoin et `test_one_translator.py` (10 processeurs) sont verts. `python3 memscan/tests/bench_platforms.py --check tests/bench_reference.json nes pce snes` avec le binaire témoin et le script étendu a réussi (NES 8.53/62.99, PCE 21.26/55.47, SNES 79.52/831.68 ; aucune régression).  Les `ctest` deepeel/m0boy complets n'ont pas été relancés en 1a (aucun fichier du noyau ou du compilateur modifié). Les scénarios système complets à 600 trames avec mesure ms/trame, replis, recherches et taille de code du tableau de critères n'ont pas été mesurés ici ; ils restent pour 6502-1b/1c et les étapes suivantes.
+
+**Prochaine action — 6502-1b.** Reproduire le dépassement SNES du témoin épinglé `b54d0a91` à 20 000 000 cycles (interpréteur PC `$8010`, variantes recompilées PC `$801C` à 20 000 011 cycles), balayer les échéances autour de JSR/RTS avec `deepeel desync` en mode précis puis rapide, capturer registres, bus, échéances et IRQ, et corriger ou démontrer le contrat du mode ; traiter aussi l'écart `nes/hw_interrupts/port` (`$4016`, octet haut du bus ouvert) signalé ci-dessus.
