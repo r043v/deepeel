@@ -78,7 +78,7 @@ def build_project(m0recomp, image, coverage, output, logdir, tag):
     build = output / "build"
     _, _, cmake_wall, cmake_cpu, _ = must(
         ["cmake", "-S", str(output), "-B", str(build), "-G", "Ninja",
-         "-DCMAKE_BUILD_TYPE=Release", "-DSATURN_FAITHFUL=ON", "-DSATURN_LTO=OFF", "-DM0BOY_LTO=OFF"],
+         "-DCMAKE_BUILD_TYPE=Release", "-DSATURN_FAITHFUL=ON", "-DSATURN_STATS=ON", "-DSATURN_LTO=OFF", "-DM0BOY_LTO=OFF"],
         stdout_path=logdir / (tag + "-cmake.out"), stderr_path=logdir / (tag + "-cmake.err"))
     out, err, build_wall, build_cpu, build_rss = must(
         ["cmake", "--build", str(build), "--target", "saturn_host", "-j1"],
