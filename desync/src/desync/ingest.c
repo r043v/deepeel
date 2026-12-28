@@ -196,7 +196,7 @@ done:
     else if (rc && p.producer > 0 && !p.exited) { waitpid(p.producer, NULL, 0); }
     free(buf); free(px); free(tile); close(p.fd);
 #ifndef _WIN32
-    unlink(pipe_path);
+    if (!is_file) unlink(pipe_path);   // a stream recorded in a plain file is the caller's
 #endif
     return rc;
 }
