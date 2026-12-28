@@ -53,7 +53,8 @@ Lire les [contrats de couverture](../COUVERTURE.fr.md), les fiches
 pour tous les modes interactifs.
 
 **État au 28 décembre 2026 (branche `ag-wsdos-1228`) : étape 1 faite et verte** ; le son du portage est réglé (voir
-« Son du portage » ci-dessous), l'étape 1bis est la suite.
+« Son du portage » ci-dessous). **Étape 1bis faite pour WS** (« Étape 1bis » en fin de document) ; l'étape 2 est la
+suite.
 
 ## Plan et critères de sortie
 
@@ -107,7 +108,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 
 | Manque | Constat | À faire, et à quelle étape |
 |---|---|---|
-| **Aucun natif en campagne** | `ws.c` et les profils DOS de deepeel ne posent pas `.scout`. La règle du propriétaire demande un natif dès que possible. | Étape **1bis** pour WS, puis à la fin de l'étape 4 pour DOS : export des replis réinjecté, empreintes égales à l'instrumenté avant de créditer un apport. |
+| **Aucun natif en campagne** | `ws.c` et les profils DOS de deepeel ne posent pas `.scout`. La règle du propriétaire demande un natif dès que possible. | Étape **1bis** pour WS, puis à la fin de l'étape 4 pour DOS : export des replis réinjecté, empreintes égales à l'instrumenté avant de créditer un apport. **Fait pour WS** (« Étape 1bis » ci-dessous) ; DOS reste. |
 | Mesure de départ | L'étape 3 parle de « coût hôte » sans référence. Elles existent : `bench_ws` 44,44 et `bench_dos` (LE) 19,29 instructions hôte par instruction invitée. Le portage WS et le DOS réel n'en ont pas. | Les relever à l'étape 1, les reporter à chaque lot ; ajouter un banc portage et un banc MZ/COM. |
 | **Fenêtre DOS à part** | `targets/dos/host/dos_host.c` crée sa propre fenêtre SDL sans `pc_frontend.h`. La règle demande une seule fenêtre pour tous les modes. | Étape 5 : passer par le module commun, puis échelle, filtres, plein écran, manettes, états et rejeu comme partout. |
 | **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. « Sortir sur code inconnu » laisserait ces jeux entièrement interprétés. Aucun traitement n'est prévu. | À l'étape 4 : code en RAM gardé par ses octets, comme les variantes RAM du Z80 ; fixture qui se décompresse puis s'exécute. |
@@ -229,7 +230,7 @@ Le surcoût du portage n'est pas analysé par profil. Piste à vérifier à l'é
 
 ### Non fait, non vérifié
 
-- Étape 1bis (natif WS en campagne, `.scout`) : non commencée, l'étape 1 n'étant pas verte.
+- Étape 1bis (natif WS en campagne, `.scout`) : pas commencée à ce moment-là ; voir plus bas.
 - Aucun jeu réel ni film ; aucune référence externe (BizHawk) pour ces fixtures : l'oracle est l'interpréteur m0boy.
 - Fenêtre PC : vérifiée par `test_ws_e2e.py` (empreinte et image, pilote factice), pas par la preuve à trois modes.
 - Timers, UART, RTC, DMA sonore et `HLT` répété ne sont pas exercés spécifiquement par la fixture.
@@ -282,3 +283,64 @@ ajouté), CTest `ws_bridge`, `ws_regs_parity`, `cov_loop_ws`, `cov_loop_dos`, `c
 Aucun jeu réel. La suite CTest complète n'a pas été lancée. Le test d'écriture ne couvre que ce que le son lit
 (tables d'onde, source du DMA sonore) ; en temps non BizHawk, la copie des sprites à la ligne 144 lit aussi la RAM en
 cours de ligne (les projets générés emploient le temps BizHawk, où elle est faite à une échéance).
+
+## Étape 1bis : natif WS en campagne (28 décembre 2026)
+
+### Ce qui a été fait
+
+- `ws.c` de deepeel pose `.scout = DP_SCOUT_EARLY` : la campagne construit le jeu et le fait jouer comme éclaireur.
+- m0boy `ws_pc.c`, sous `deepeel scout-run` (`m0_train.h`) : sans fenêtre, il reprend les instantanés de
+  l'exploration avec des boutons aléatoires (`select` porte la croix sur le pavé X), ne dessine qu'une trame sur 64,
+  envoie l'image au plus deux fois par seconde et rend des états là où du code neuf apparaît. La sauvegarde `.sram`
+  n'est ni lue ni écrite. Une machine qui s'arrête repart du démarrage.
+- Un état WS est la seule structure machine, comme un instantané deepeel, sans la SRAM (`M0_TRAIN_NO_TAIL` dans
+  `m0_train.h`, qui est désormais copié dans le projet généré).
+- `--load-state` du jeu construit accepte un instantané deepeel d'une cartouche à SRAM (il la refusait :
+  `short state file`).
+
+### Commandes
+
+```sh
+cmake --build build --target deepeel m0recomp -j1
+ctest --test-dir build -j1 --output-on-failure -R '^ws_scout$'
+```
+
+`tests/ws_scout.py` : cartouche synthétique mono, puis couleur avec 8 Kio de SRAM. Instantanés pris par deepeel sur
+un film synthétique, éclaireur construit d'une couverture amputée des gestionnaires d'interruption, puis reconstruit
+avec ce qu'il a rendu.
+
+### Résultats
+
+| | mono | couleur avec SRAM |
+|---|---:|---:|
+| Instantanés deepeel rejoués | 5 | 5 |
+| Têtes retirées de la couverture | 63 | 103 |
+| Retirées et rendues par l'éclaireur | 28 | 46 |
+| États rendus (relus par deepeel) | 1 | 1 |
+
+Après reconstruction, aucune des têtes rendues n'est à nouveau interprétée. Depuis un instantané deepeel, le natif et
+`--interp` du même binaire donnent les mêmes `run_hash` et `state_hash`.
+
+Campagne réelle sur la cartouche couleur de la fixture (`--time 120`, bornée à 4 cœurs et 3 Gio) : éclaireur
+construit et prêt à environ 1 min ; trois passes ont rendu chacune 29 instructions et un état, sans octet de ROM
+nouveau (la campagne avait déjà tout le programme) ; trois autres ont été coupées par `--time` et notées
+`interrupted or failed`, journal vide. Cette campagne montre que la chaîne tourne, pas un gain de couverture.
+
+### Non fait, non vérifié
+
+- L'exigence « empreintes égales à l'instrumenté avant de créditer un apport » n'est pas un contrôle automatique : la
+  campagne crédite les rapports comme sur les autres plateformes. La garantie vient de `ws_recomp_proof` et de la
+  comparaison natif / `--interp` de `ws_scout`, pas d'une comparaison avec la machine deepeel depuis l'instantané.
+- Les instantanés deepeel n'emportant pas la SRAM, l'éclaireur garde la sienne d'un instantané au suivant.
+- Film rejoué en natif (`scout_replays`, `native-replay`) : pas pour le WS.
+- Fourches natives, Windows, DOS et jeu réel : non faits.
+- Une campagne sans film n'a pas été examinée pour savoir quels instantanés elle offre à l'éclaireur au-delà de cette
+  fixture.
+- `native_film` (GB) échoue (`the code behind A was not reported`), aussi avec un m0boy sans les changements de ce
+  lot : défaut antérieur, non analysé.
+
+### Prochaine action
+
+Étape 2 (socle 16 bits) : étendre `tests/test_ws_random.py` (`wonderswan_random`) aux préfixes, au dépassement d'IP,
+aux alias CS:IP, au REP interrompu et au changement de banque entre deux entrées, et comparer longueur, flot et
+destination entre analyse, traduction et exécution.

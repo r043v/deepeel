@@ -1141,6 +1141,10 @@ if(TARGET deepeel AND TARGET m0recomp)
     # m0boy is added EXCLUDE_FROM_ALL: the test needs its recompiler built
     add_custom_target(cov_loop_tools ALL)
     add_dependencies(cov_loop_tools m0recomp)
+    # WonderSwan native scout: snapshots played by the recompiled game, its misses and states fed back
+    add_test(NAME ws_scout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ws_scout.py $<TARGET_FILE:deepeel>)
+    set_tests_properties(ws_scout PROPERTIES TIMEOUT 900
+      ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     # a movie played by the recompiled game reports the code behind its presses
     add_test(NAME native_film COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_film.py $<TARGET_FILE:deepeel>)
     set_tests_properties(native_film PROPERTIES TIMEOUT 900

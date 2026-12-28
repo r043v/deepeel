@@ -647,8 +647,9 @@ autres plateformes, Windows.
 | GB, GBC, NES, NGP | oui | oui |
 | GBA | oui (après les films) | oui |
 | SMS, GG | oui | non : le noyau Sega lit ses films hors de `dp_movie_load`, à brancher |
+| WS | oui, depuis les instantanés de l'exploration (images une fois par seconde, états rendus) | non |
 | Saturn | oui | oui, pads bruts par trame vidéo : désynchro après les premiers chargements (mesure ci-dessous) |
-| MD, SNES, PCE, WS, Neo Geo, M0+, MSX, SG-1000, Vectrex, GP32 | non : le programme généré n'a ni boucle sans écran (`m0_train.h`) ni rejeu de film | non |
+| MD, SNES, PCE, Neo Geo, M0+, MSX, SG-1000, Vectrex, GP32 | non : le programme généré n'a ni boucle sans écran (`m0_train.h`) ni rejeu de film | non |
 
 `deepeel native-replay ROM --tas FILM [--cov DIR]` rejoue un film seul : construction depuis la couverture de `DIR`,
 film joué en entier, manques ajoutés à `DIR/native-film.partial.cov` que la construction suivante et l'exploration

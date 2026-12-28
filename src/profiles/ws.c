@@ -10,6 +10,7 @@ const DpPlatInfo dp_info_ws = {
     .exts = " .ws .wsc ",
     .infer_exts = " .ws .wsc ",
     .native_system = "ws",
+    .scout = DP_SCOUT_EARLY,
     .bh_core = "ws",
     .bh_label = "BizHawk Cygne",
     .bh_extra = "",

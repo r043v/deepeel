@@ -54,3 +54,10 @@ antérieures ne sont plus directement comparables.
 - Corrigé aussi dans le fidèle : table d'onde ou tampon de DMA sonore réécrit en cours de région (trouvé par la fixture
   étendue, `desync`, bloc son trame 5). `bench_ws` 44,50 -> 47,32.
 - Détails : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
+
+## 2026-12-28 : natif WS en campagne (éclaireur)
+
+- La campagne construit le jeu WS et le fait jouer depuis les instantanés de l'exploration ; le code interprété et des
+  états reviennent à deepeel. CTest `ws_scout`.
+- `--load-state` du jeu construit accepte un instantané deepeel d'une cartouche à SRAM.
+- Détails : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
