@@ -29,7 +29,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | non vérifié — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (12,91 ; banc commun GB) | non conforme — `cov_loop_gbc` (chemin v1 seul) |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
-| Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (ne voit pas le doublon) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
+| Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
 | PC Engine (HuCard) | conforme — `cov_loop_pce` | conforme — `cov_loop_pce` | conforme — `pce_end_to_end`, `pce_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pce` (21,31) | conforme — `cov_loop_pce` |
 | PC Engine CD | conforme — `cov_loop_pcecd` | conforme — `cov_loop_pcecd` | conforme — `pce_cd_end_to_end` | conforme — `one_translator_per_processor` | non conforme — aucun `bench_pcecd` | conforme — `cov_loop_pcecd` |
 | SG-1000 | conforme — `cov_loop_sg1000` | conforme — `cov_loop_sg1000` | conforme — `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sg1000` (13,45) | conforme — `cov_loop_sg1000` |
@@ -43,7 +43,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | DOS (LE) | conforme — `cov_loop_dos` | conforme — `cov_loop_dos`, `dos_end_to_end` | conforme — `dos_end_to_end`, `dos_random` | conforme — `one_translator_per_processor` | conforme — `bench_dos` (19,29 ; `bench_dos_com` hors recompilation) | conforme — `cov_loop_dos`, `dos_end_to_end` |
 | Cortex-M0+ META | conforme — `cov_loop_meta` | conforme — `cov_loop_meta` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_meta` (12,11) | conforme — `cov_loop_meta` |
 | Cortex-M0+ Pokitto | conforme — `cov_loop_pokitto` | conforme — `cov_loop_pokitto` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_pokitto` (19,0) | conforme — `cov_loop_pokitto` |
-| PICO-8 | impossible — pas de code binaire invité | sans objet — aucun repli interprété | non conforme — comparé à femto8 (`pico8_native_end_to_end`, `tests/pico8_desync.py`), pas de `--interp` | non vérifié — `p8c` hors de `one_translator_per_processor` | non conforme — aucun coût consigné | impossible — pas de code binaire invité |
+| PICO-8 | impossible — pas de code binaire invité | sans objet — aucun repli interprété | non conforme — comparé à femto8 (`pico8_native_end_to_end`, `tests/pico8_desync.py`), pas de `--interp` | conforme — `one_translator_per_processor` | non conforme — aucun coût consigné | impossible — pas de code binaire invité |
 
 Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.json`, reprises dans
 `CONVENTIONS-PLATEFORMES.fr.md` et `PERFORMANCES-PLATEFORMES.fr.md` (contrôle par `ctest -R 'bench_(snes|ws|ws_port|dos_com)$'`).
@@ -70,8 +70,10 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `perf stat -e instructions:u` (`memscan/tests/bench_platforms.py:45-55`), comparaison à
   `bench_reference.json` (`:1758-1798`) ; sauté si `perf` échoue (`:1759-1762`).
 - `one_translator_per_processor` : déclaré dans `m0boy/CMakeLists.txt:936-937` ; liste des
-  processeurs dans `m0boy/tests/test_one_translator.py:14-36` ; contrôle des appels aux traducteurs
-  `:43-59`.
+  11 processeurs dans `m0boy/tests/test_one_translator.py:15-38` (dont `pico8` → `p8c.c`, appelé
+  par `system/pico8/generator.cpp`) ; contrôle des appels aux traducteurs `:45-61` ; recherche des
+  décodeurs locaux d'opcodes 68000 hors `cpu/m68k/emitter.cpp` (`:63-85`) avec l'exception datée
+  explicite `system/megadrive/generator.cpp` (2026-12-28, manque 12).
 
 ### Game Boy
 
@@ -181,10 +183,10 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `megadrive/generator.cpp:412-419`.
 - (d) **Non conforme** : deuxième traducteur 68000 dans `megadrive/generator.cpp:302-351` (`decode`
   local, sous-ensemble), en plus du traducteur commun `recompiler/src/cpu/m68k/emitter.cpp:1-15`
-  appelé par le chemin complet (`megadrive/generator.cpp:134`). `one_translator_per_processor` ne
-  détecte pas ce doublon : il cherche `m68k::emit_m68k` dans le générateur
-  (`tests/test_one_translator.py:27-30`, présent dans le chemin complet) et ne cherche que les motifs
-  `Emitter::emit_region`/`inline Emitted emit_region` (`:52-59`).
+  appelé par le chemin complet (`megadrive/generator.cpp:134`). `one_translator_per_processor`
+  détecte désormais ce doublon (recherche d'un `decode` local 68000 hors traducteur commun) et
+  porte une exception explicite et datée du 28 décembre 2026 (`tests/test_one_translator.py`,
+  manque 12) pour laisser la suite verte ; l'exception devient une erreur si le doublon disparaît.
 - (e) `bench_platforms.py:1071-1097` construit le banc via `--target pc` et la couverture ; référence
   `bench_reference.json:29-31` (30,21). Test : `bench_md`.
 - (f) Les deux chemins ne prennent que des têtes de couverture : complet `generator.cpp:109-131`,
@@ -391,7 +393,8 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 - (c) **Non conforme** : une fonction C par fonction Lua et pas d'option `--interp`. La comparaison à
   femto8 existe : `pico8_native_end_to_end` (empreinte d'écran, 1/1 le 28 décembre, enregistré quand
   femto8 est présent) et `memscan/tests/pico8_desync.py` (600 trames par scénario, lancé à la main).
-- (d) **Non vérifié** : `p8c.c` est l'unique compilateur, mais aucun test ne le vérifie.
+- (d) **Conforme** : `p8c.c` est l'unique compilateur ; `one_translator_per_processor` vérifie
+  `int p8c_main(` dans `system/pico8/p8c.c` et son appel par `system/pico8/generator.cpp`.
 - (e) **Non conforme** : aucun coût consigné. La mesure est possible (instructions hôte par opcode Lua
   exécuté, comptés par la VM de femto8).
 
@@ -420,6 +423,15 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    correction `cov_loop_neogeo` et `cov_loop_ws` échouaient sur « accepted a coverage file without the
    deepeel v1 header », ils passent après avec les deux générateurs reconstruits.
 
+6. **`test_one_translator.py` incomplet** (coût : petit script) — comblé le 28 décembre 2026.
+   Le script inclut les sources `.c`, ajoute `pico8` (`system/pico8/p8c.c`, entrée `int p8c_main(`,
+   appel `system/pico8/generator.cpp`) à la table (11 processeurs vérifiés) et cherche toute fonction
+   locale de décodage d'opcodes 68000 hors du traducteur commun. Sur l'état du dépôt il échouait
+   avec `68000: local opcode decoder in system/megadrive/generator.cpp` (manque 12) ; ce doublon est
+   déclaré par une exception explicite et datée `2026-12-28 (manque 12)` dans le test, qui échoue
+   aussi si l'exception devient périmée. Sortie : `known second 68000 decoder ... / one translator
+   per processor: 11 processors checked`, code 0.
+
 ## Manques classés du plus petit au plus gros
 
 4. **Banc GBC non spécifique** (coût : petite fixture). `bench_gbc` utilise la même fixture et la
@@ -434,10 +446,6 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    ne compare jamais à `--interp`. Action : supprimer la liste blanche DOS, ajouter un test de
    relecture deepeel d'un `*.partial.cov` produit par un hôte, et ajouter un passage `--interp` aux
    empreintes de `cov_loop`.
-6. **`test_one_translator.py` incomplet** (coût : petit script). Il ne détecte pas le `decode` local
-   du profil compact Mega Drive (`system/megadrive/generator.cpp:302-351`) et ne couvre pas PICO-8
-   (`tests/test_one_translator.py:15-36`). Action : chercher aussi toute fonction locale de décodage
-   d'opcodes 68000 et ajouter `pico8` (`p8c.c`) à la table ; le test doit échouer sur le doublon actuel.
 7. **Game Boy/GBC : `state_hash` non comparé à l'interpréteur** (coût : moyen). Les tests comparent
    `run_hash` et la WRAM (`test_meta_target_e2e.py:611-616`, `test_meta_cgb_e2e.py:193-194`), mais pas
    `state_hash` qui est pourtant lu (`test_meta_target_e2e.py:375-376`) ; seul `run_hash`/image/son/WRAM
@@ -467,13 +475,13 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
     l'émetteur commun (ou retirer le profil compact) et ajouter un contrôle du nombre de régions dans
     un test Mega Drive desktop/meta.
 12. **Mega Drive : second traducteur 68000** (coût : gros). `decode()` local
-    (`megadrive/generator.cpp:302-351`) viole « un traducteur par processeur » ; `one_translator`
-    passe parce qu'il ne lit que le motif d'appel du chemin complet (`test_one_translator.py:27-30`,
-    `:52-59`). Action : supprimer ce traducteur local et passer par `cpu/m68k/emitter.cpp` pour tous
-    les modes, puis étendre `test_one_translator.py` pour interdire ce doublon (voir manque 6).
+    (`megadrive/generator.cpp:302-351`) viole « un traducteur par processeur » ; il est désormais
+    détecté par `one_translator_per_processor` via une exception datée explicite, et son maintien
+    reste à corriger. Action : supprimer ce traducteur local, passer par `cpu/m68k/emitter.cpp` pour
+    tous les modes, puis retirer l'exception datée du test (elle échoue si elle devient périmée).
 13. **PICO-8 : oracle hors du programme généré, coût non mesuré** (coût : moyen à gros). Action :
-    enregistrer `tests/pico8_desync.py` dans CTest quand femto8 est présent, ajouter `p8c` à
-    `one_translator_per_processor`, mesurer le coût par opcode Lua, puis décider de l'option `--interp`.
+    enregistrer `tests/pico8_desync.py` dans CTest quand femto8 est présent, mesurer le coût par
+    opcode Lua, puis décider de l'option `--interp`.
 
 ## Remarques hors manques
 
