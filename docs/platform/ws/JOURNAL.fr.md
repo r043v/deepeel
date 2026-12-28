@@ -46,3 +46,11 @@ antérieures ne sont plus directement comparables.
 - Nouvelle sous-commande `deepeel desync syncpoints` (natif par blocs contre interpréteur instruction par instruction).
 - Détails : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
 
+
+## 2026-12-28 : son du portage et écritures lues par le son
+
+- `--ws-port` compte les cycles comme le fidèle et ne garde que les accès directs aux ports constants ; `ws_recomp_proof`
+  passe (identique à l'interpréteur sur tous les domaines). `bench_ws_port` 75,78 -> 47,32.
+- Corrigé aussi dans le fidèle : table d'onde ou tampon de DMA sonore réécrit en cours de région (trouvé par la fixture
+  étendue, `desync`, bloc son trame 5). `bench_ws` 44,50 -> 47,32.
+- Détails : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).

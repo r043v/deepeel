@@ -1173,7 +1173,7 @@ if(TARGET deepeel AND TARGET m0recomp)
     # WonderSwan: one deepeel coverage for the interpreter, the faithful regions and the true port, compared by desync
     add_test(NAME ws_recomp_proof COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ws_recomp_proof.py
       $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
-    set_tests_properties(ws_recomp_proof PROPERTIES TIMEOUT 900 LABELS conformance SKIP_RETURN_CODE 77
+    set_tests_properties(ws_recomp_proof PROPERTIES TIMEOUT 900 LABELS conformance
       ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     foreach(platform gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port vectrex dos dos_com meta pokitto)
       add_test(NAME bench_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py

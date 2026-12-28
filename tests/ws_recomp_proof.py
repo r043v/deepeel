@@ -7,11 +7,10 @@ mode records a per-frame DRP1 trace (work RAM, picture, sound samples, ordered
 interrupts and port writes, registers) that `deepeel desync` compares:
 
 - faithful == interpreter on every domain, and on the printed fingerprints;
-- port == interpreter on picture and events, frame by frame (the frame end is
-  the shared synchronisation point).  Sound is compared too: the port counts no
-  cycles, so a sound register write takes effect at the synchronisation point
-  and the sample stream differs.  That criterion is OPEN: the test then exits
-  77 (skipped), never 0;
+- port == interpreter on every domain too: it keeps the faithful time model, so
+  a sound write, a DMA and an interrupt land on the same cycle;
+- the cartridges exercise a software voice on the HBlank timer, wave tables
+  rewritten while they play and, in color, the sound DMA and Hyper Voice;
 - a success obtained by falling back to the interpreter is refused;
 - the fingerprints of each mode are identical over --repeat serial runs.
 
@@ -137,15 +136,15 @@ def proof(args, work, color):
     assert (root / "native.ram").read_bytes() == (root / "interp.ram").read_bytes(), "RAM differs"
     assert (root / "native.ppm").read_bytes() == (root / "interp.ppm").read_bytes(), "picture differs"
 
-    same, text = compare(args.deepeel, dsy["interp"], dsy["port"], "screen", "events")
-    assert same, "port diverges from the interpreter (picture, events):\n" + text
-    port_audio, text = compare(args.deepeel, dsy["interp"], dsy["port"], "audio")
-    print(f"{tag}: port audio " + ("identical" if port_audio else "DIFFERS (open criterion):\n" + text[:600]))
-    for domain in ("wram", "regs", "state"):
-        same, text = compare(args.deepeel, dsy["interp"], dsy["port"], domain)
-        print(f"{tag}: port {domain} {'identical' if same else 'differs'}")
-        if not same:
-            print(text[:900])
+    same, text = compare(args.deepeel, dsy["interp"], dsy["port"])
+    if not same:
+        for mode in ("interp", "port"):
+            run(hosts[mode][0], "--frames", FRAMES, "--sync-log", root / f"{mode}.sync")
+        text += run(args.deepeel, "desync", "syncpoints", root / "interp.sync", root / "port.sync", check=False).stdout
+    assert same, "port diverges from the interpreter:\n" + text
+    assert fp["port"] == fp["interp"], f"fingerprints differ: {fp}"
+    assert (root / "port.ram").read_bytes() == (root / "interp.ram").read_bytes(), "port RAM differs"
+    assert (root / "port.ppm").read_bytes() == (root / "interp.ppm").read_bytes(), "port picture differs"
     print(f"{tag}: run/state/audio hashes " + " ".join(f"{m}={'/'.join(fp[m])}" for m in fp))
 
     for mode, (host, _) in hosts.items():
@@ -154,7 +153,7 @@ def proof(args, work, color):
         print(f"{tag}: {mode} state_hash reproducible over {args.repeat} serial runs")
     # the interpreter project and the native binary's --interp oracle agree
     assert fingerprints(run(hosts["native"][0], "--frames", FRAMES, "--interp").stdout) == fp["interp"][:2]
-    return dsy, port_audio
+    return dsy
 
 
 def main():
@@ -167,14 +166,11 @@ def main():
     args.deepeel, args.m0recomp = args.deepeel.resolve(), args.m0recomp.resolve()
     with tempfile.TemporaryDirectory(prefix="ws_proof_") as tmp:
         work = args.work.resolve() if args.work else Path(tmp)
-        mono, mono_audio = proof(args, work, False)
-        color, color_audio = proof(args, work, True)
+        mono = proof(args, work, False)
+        color = proof(args, work, True)
         # the comparison is not vacuous: two different programs diverge
         same, _ = compare(args.deepeel, mono["interp"], color["interp"])
         assert not same, "desync reports two different cartridges as identical"
-    if not (mono_audio and color_audio):
-        print("ws recompilation proof: faithful native and port picture/events ok; port sound OPEN")
-        sys.exit(77)
     print("ws recompilation proof: ok")
 
 

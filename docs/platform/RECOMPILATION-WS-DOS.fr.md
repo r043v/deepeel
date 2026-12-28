@@ -52,8 +52,8 @@ Lire les [contrats de couverture](../COUVERTURE.fr.md), les fiches
 [portage natif](../RECOMPILATION-PORTAGE.fr.md). Garder la fenêtre commune
 pour tous les modes interactifs.
 
-**État au 28 décembre 2026 (branche `ag-wsdos-1228`) : étape 1 faite mais non verte** (son du portage), étape 1bis
-non commencée. Voir « Étape 1 : résultats » ci-dessous.
+**État au 28 décembre 2026 (branche `ag-wsdos-1228`) : étape 1 faite et verte** ; le son du portage est réglé (voir
+« Son du portage » ci-dessous), l'étape 1bis est la suite.
 
 ## Plan et critères de sortie
 
@@ -186,7 +186,7 @@ instructions.
   trame 1 en couleur.
 - **Déterminisme** : 100 exécutions en série par mode et par modèle, empreintes identiques.
 
-### Écart ouvert : le son du portage
+### Écart relevé alors : le son du portage (réglé depuis)
 
 Le portage ne compte pas les cycles : une écriture dans un registre sonore prend effet au point de synchronisation et
 non à son instant dans la trame. À la trame 1, `desync` ne trouve dans l'état que `audio.pending`, `audio.due`, la
@@ -197,7 +197,7 @@ points de synchronisation » n'est donc pas atteignable avec le modèle actuel d
 1. faire compter au portage les cycles des blocs jusqu'aux seules écritures sonores (et mesurer le coût) ;
 2. ou redéfinir le critère sonore du portage (mêmes écritures, mêmes valeurs, même trame), ce que le test vérifie déjà.
 
-Tant que ce n'est pas tranché, `ws_recomp_proof` sort en 77 (« sauté ») et non en succès.
+Décision du propriétaire : « ok fais au mieux », option 1.
 
 ### Défauts trouvés et corrigés
 
@@ -235,10 +235,50 @@ Le surcoût du portage n'est pas analysé par profil. Piste à vérifier à l'é
 - Timers, UART, RTC, DMA sonore et `HLT` répété ne sont pas exercés spécifiquement par la fixture.
 - CTest complets de deepeel et de m0boy non lancés (seulement les tests WS et les bancs ci-dessus).
 
-### Prochaine action
+## Son du portage (28 décembre 2026)
 
-Trancher le critère sonore du portage (ci-dessus). Si le critère « mêmes écritures, même trame » est retenu, faire
-sortir `ws_recomp_proof` en 0, puis commencer l'étape 1bis : poser `.scout` sur `src/profiles/ws.c`, ce qui demande au
-préalable un hôte généré répondant au protocole de `deepeel scout-run` (états relisibles par deepeel), absent de
-`ws_gen_host.c` aujourd'hui.
+### Ce qui a été fait
 
+L'instant d'une écriture dépend de toutes les instructions précédentes, interruptions comprises : compter « jusqu'aux
+seules écritures sonores » n'est pas possible. `--ws-port` reprend donc **le modèle de temps du fidèle** (cycles,
+échéances, interruptions, attentes, mêmes régions) et ne garde en propre que les accès directs aux ports constants,
+sans sortie de région après un port sans effet sur l'aiguilleur ; une attente peut scruter un tel port. Retirés : le
+temps avançant aux seules attentes (`ws_gen_port_wait`) et la fonction C par fonction du jeu avec appels directs. Cela
+s'écarte du [modèle de portage](../RECOMPILATION-PORTAGE.fr.md) (« aucun comptage ») : pour WS, l'étape 3 devra partir
+de ce socle exact.
+
+**Défaut du fidèle trouvé au passage.** Une région versait ses cycles à sa sortie : une table d'onde ou un tampon de
+DMA sonore réécrit par le programme agissait sur des échantillons antérieurs. Avec la fixture étendue et le code
+d'avant, `desync` sort le bloc son à la trame 5 (natif fidèle contre interpréteur, tous les points de synchronisation
+CPU identiques). Le code généré verse maintenant les cycles avant d'écrire dans ces zones. La région ne compte plus
+que `budget_` (cycles à verser : `mark_ - budget_`), le second compteur coûtant à chaque écriture.
+
+### Fixture
+
+`fixture(av=True)` ajoute : voix logicielle écrite par le port `0x89` dans un gestionnaire du timer HBlank (toutes les
+2 lignes), table d'onde et tampon de flux réécrits par la boucle principale, DMA sonore en boucle depuis la RAM et
+Hyper Voice en couleur, attente sur le compteur de ligne (port 2), lecture du compteur du timer.
+
+### Résultats
+
+`ws_recomp_proof` sort en 0 (100 répétitions) : portage et fidèle identiques à l'interpréteur sur tous les domaines et
+toutes les empreintes, mono et couleur. Natif : 2 régions, 3,0 à 3,5 % d'instructions interprétées aux échéances.
+
+| Banc (instructions hôte par instruction invitée) | avant | après |
+|---|---:|---:|
+| `ws` (fidèle) | 44,50 | 47,32 |
+| `ws_port` | 75,78 | 47,32 |
+
+Le fidèle paie 6 % pour l'exactitude des écritures lues par le son (52,55 avec une première version à deux compteurs).
+La piste notée se confirme : le surcoût du portage venait de la traduction par fonctions, où chaque appel passait en
+appel C et chaque `RET` revenait à l'aiguilleur, sans retour local possible. Avec les régions du fidèle il disparaît
+(les deux causes n'ont pas été mesurées séparément).
+
+Vérifié aussi : `test_ws_e2e.py` (le portage doit égaler état et RAM), `test_ws_random.py` (6 cartouches, portage
+ajouté), CTest `ws_bridge`, `ws_regs_parity`, `cov_loop_ws`, `cov_loop_dos`, `core_dos`, `dos_native_chain`.
+
+### Non vérifié
+
+Aucun jeu réel. La suite CTest complète n'a pas été lancée. Le test d'écriture ne couvre que ce que le son lit
+(tables d'onde, source du DMA sonore) ; en temps non BizHawk, la copie des sprites à la ligne 144 lit aussi la RAM en
+cours de ligne (les projets générés emploient le temps BizHawk, où elle est faite à une échéance).
