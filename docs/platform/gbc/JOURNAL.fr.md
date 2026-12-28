@@ -1548,3 +1548,14 @@ Détail et vérifications dans [HLE.fr.md](HLE.fr.md). Observations de l'outil.
   une cartouche DMG en mode DMG sur le boot ROM CGB ; les deux sont corrigés.
 - Coût flash du programme CGB sur Cortex-M0+ (`-Os`, objet `gbl_boot_hle.o`) : 31 401 octets contre 5 528, aucune
   RAM ; absent des firmwares (pas de mode CGB).
+
+## State hash du harnais GB/GBC comparé à l'interpréteur (28/12, deepeel 0.623.0)
+
+- `test_meta_target_e2e` compare maintenant `state_hash` des builds précis et Thumb précis à
+  `--interp` (le build rapide reste hors comparaison : ses drapeaux morts diffèrent par conception).
+  Avant correctif il échouait (`209155da21bb8a6f` contre `86afd66ba41c4d24`) ; le diagnostic par
+  instrumentation du rappel d'image a montré le TIMA paresseux (`08` contre `00`) et `gbr.pc` au
+  milieu d'une instruction (61 trames), sans autre écart sur 260 trames.
+- `gbl_host.c` matérialise désormais TIMA par `gbl_io_rd(0x05)` avant de mélanger l'état et n'inclut
+  plus `gbr.pc` dans `state_hash` (non défini au milieu d'une instruction) ; `meta_target_e2e` et
+  `meta_cgb_e2e` (dont le test compare aussi `state_hash` précis/rapide à `--interp`) passent.

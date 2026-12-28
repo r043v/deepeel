@@ -1,9 +1,11 @@
 # Conformité des plateformes hors Saturn, GBA et GP32
 
 Relevé du 28 décembre 2026, par lecture du code de `m0boy` et de `memscan` et des scripts de test
-déclarés dans les `CMakeLists.txt`. Seul contrôle rejoué : `python3 m0boy/tests/test_one_translator.py`
-(`one translator per processor: 10 processors checked`, code de sortie 0) ; les autres tests CTest sont
-cités d'après leur déclaration et leur source, sans reconstruction complète dans ce relevé.
+déclarés dans les `CMakeLists.txt`. Contrôles rejoués le 28 décembre 2026 : `python3
+m0boy/tests/test_one_translator.py` (`one translator per processor: 11 processors checked`, code 0),
+`ctest -R 'bench_(snes|ws|ws_port|dos_com)$'` (4/4 passés), `ctest -R '^cov_loop_'` (19/19 passés),
+`m0boy/tests/test_meta_target_e2e.py` et `m0boy/tests/test_meta_cgb_e2e.py` (code 0) ; les autres tests
+CTest sont cités d'après leur déclaration et leur source, sans reconstruction complète dans ce relevé.
 
 Convention de statut :
 
@@ -25,8 +27,8 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 
 | Plateforme | (a) | (b) | (c) | (d) | (e) | (f) |
 |---|---|---|---|---|---|---|
-| Game Boy | conforme — `cov_loop_gb` | conforme — `cov_loop_gb` | non vérifié — `meta_target_end_to_end`, `gb_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gb` (12,91) | non conforme — `cov_loop_gb` (chemin v1 seul) |
-| Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | non vérifié — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (12,91 ; banc commun GB) | non conforme — `cov_loop_gbc` (chemin v1 seul) |
+| Game Boy | conforme — `cov_loop_gb` | conforme — `cov_loop_gb` | conforme — `meta_target_end_to_end`, `gb_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gb` (12,91) | non conforme — `cov_loop_gb` (chemin v1 seul) |
+| Game Boy Color | conforme — `cov_loop_gbc` | conforme — `cov_loop_gbc` | conforme — `meta_cgb_e2e` | conforme — `one_translator_per_processor` | conforme — `bench_gbc` (12,91 ; banc commun GB) | non conforme — `cov_loop_gbc` (chemin v1 seul) |
 | NES | conforme — `cov_loop_nes` | conforme — `cov_loop_nes` | conforme — `nes_end_to_end`, `nes_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_nes` (8,52) | conforme — `cov_loop_nes` |
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
 | Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
@@ -84,15 +86,16 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `m0boy/tests/test_meta_target_e2e.py:457-464`.
 - (b) `m0boy/targets/meta/runtime/gbl_cpu.c:431-456` écrit l'en-tête `# deepeel gb coverage v1` et
   chaque instruction interprétée par `m0_cov_add_v1_fields` (bank, offset, flags 1|32|2, hits, `@pc`,
-  `~bank`). Test : `cov_loop_gb` (`cov_loop.py:412-437`).
+  `~bank`). Test : `cov_loop_gb` (`cov_loop.py:427-452`).
 - (c) Régions : `meta_emitter.cpp:433` (`regions_`), `:2142-2143` et `:2263-2264` (émission par
-  région). Empreintes : `m0boy/tests/test_meta_target_e2e.py:401-446` compare le `run_hash` et la WRAM
-  du build précis à l'interpréteur et vérifie que l'interpréteur intégré redonne le hash de référence ;
-  `m0boy/tests/test_gb_port.py:60-72` compare image, son, WRAM, `run_hash` au build fidèle et au
-  `--interp`. **Non vérifié pour l'état complet** : `parse` lit `state_hash`
-  (`test_meta_target_e2e.py:360-376`) mais les contrôles contre l'interpréteur n'utilisent que
-  `run_hash`/`wram_hash` (`:611-616`) ; `state_hash` n'est comparé qu'entre variantes natives
-  (`:583-606`) ; `cov_loop.py:410-437` compare deux passes natives, pas `--interp`.
+  région). Empreintes : `m0boy/tests/test_meta_target_e2e.py` compare le `run_hash`, la WRAM et le
+  `state_hash` du build précis à l'interpréteur (`:419-448` construit aussi l'oracle `--interp` de
+  chaque variante, `:573-581` compare `state_hash` de `precise`/`thumb_precise` au profil et à
+  `--interp`) ; `m0boy/tests/test_gb_port.py:60-72` compare image, son, WRAM, `run_hash` au build
+  fidèle et au `--interp`. Le `state_hash` du harnais (`targets/meta/host/gbl_host.c:78-82,783-795`)
+  matérialise TIMA par `gbl_io_rd(0x05)` avant le mélange et omet `gbr.pc`, non défini au milieu
+  d'une instruction ; le build rapide peut différer par ses drapeaux morts et n'est pas comparé à
+  `--interp` pour `state_hash`. `cov_loop.py:400-453` compare deux passes natives, pas `--interp`.
 - (d) Traducteur unique SM83 : `meta_emitter.cpp:2142-2143` ; `test_one_translator.py:16-17` vérifie
   sa présence et l'appel `run_meta_target` dans `main.cpp`. Test : `one_translator_per_processor`.
 - (e) `memscan/tests/bench_platforms.py:181-204` (fixture SM83 synthétique, K=128/256, 20 trames, cible
@@ -105,15 +108,14 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 ### Game Boy Color
 
-- (a) Même lecteur `meta_emitter.cpp:505-540` ; test `cov_loop_gbc` (`cov_loop.py:365` : même générateur
+- (a) Même lecteur `meta_emitter.cpp:505-540` ; test `cov_loop_gbc` (`cov_loop.py:380` : même générateur
   `gameboy`, cible `meta`, fixture à en-tête CGB). Limite : `cov_loop_gbc` n'active pas `--cgb` (le
   générateur ne l'accepte que pour `pc`, `meta_emitter.cpp:2686-2689`, et `build.cpp:604` ne l'ajoute
   que pour `pc`) : il vérifie le chemin SM83/couverture, pas le mode couleur.
 - (b) Même runtime `gbl_cpu.c:431-456` (même en-tête `gb` en mode CGB) ; test `cov_loop_gbc`.
-- (c) Mêmes régions `meta_emitter.cpp:433,2142-2143,2263-2264` ; `m0boy/tests/test_meta_cgb_e2e.py:183-194`
-  compare `run_hash` précis/rapide à `--interp` avec `--cgb`, et vérifie les relectures WRAM.
-  **Non vérifié pour `state_hash`** : le test ne compare que `run_hash` et les octets relus,
-  `state_hash` n'entre pas dans la comparaison.
+- (c) Mêmes régions `meta_emitter.cpp:433,2142-2143,2263-2264` ; `m0boy/tests/test_meta_cgb_e2e.py:186-197`
+  compare `run_hash` et `state_hash` précis/rapide à `--interp` avec `--cgb` (relecture par `parse`,
+  `:43-50`), et vérifie les relectures WRAM.
 - (d) Même SM83 unique ; test `one_translator_per_processor`.
 - (e) `bench_gbc` réutilise la fixture et le générateur de `bench_gb` avec
   `cgb=True` (`bench_platforms.py:181-204`) : cible `meta`, sans `--cgb`, donc coût du même SM83 en
@@ -166,7 +168,7 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 - (a) Chemin complet : `m0boy/recompiler/src/system/megadrive/generator.cpp:100-131` (en-tête v1,
   `each_cov_line`, filtre `kStart` `:127-130`) ; profil compact : `:377-388` (en-tête v1,
-  `each_cov_head`). Test : `cov_loop_md` (cible `pc`, `cov_loop.py:378`) ; le profil compact lit aussi
+  `each_cov_head`). Test : `cov_loop_md` (cible `pc`, `cov_loop.py:393`) ; le profil compact lit aussi
   la v1 mais n'est pas couvert par `cov_loop_md`.
 - (b) **Non conforme pour le profil compact** : le 68000 complet écrit bien ses manques v1
   (`m0boy/targets/megadrive/runtime/md_full_cpu.c:30-40`) et le Z80 son aussi
@@ -237,7 +239,7 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 - (a) Lecteur Z80 commun `recompiler/src/system/sg1000/generator.cpp:123-185` : en-tête v1
   (`:137-140`), `parse_cov_line` (`:168-183`), filtre `kStart` (`:181-183`). Tests :
   `cov_loop_sg1000`, `cov_loop_sms`, `cov_loop_gg`, `cov_loop_msx` ; `cov_loop_sms_bank` vérifie en
-  plus deux banques au même PC (`memscan/tests/cov_loop.py:470-519`).
+  plus deux banques au même PC (`memscan/tests/cov_loop.py:482-535`).
 - (b) SG-1000 et MSX : `m0boy/targets/sg1000/runtime/sg1000.c:506-583` (en-tête MSX/SG-1000 `:579-581`,
   `m0_cov_add_v1_fields` `:566-569`, instructions Z80 RAM `:534-550`). Game Gear et Master System :
   `m0boy/targets/gamegear/runtime/gg.c:899-949` (en-tête SMS/GG `:944-945`, `m0_cov_add_v1_fields`
@@ -432,26 +434,32 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    aussi si l'exception devient périmée. Sortie : `known second 68000 decoder ... / one translator
    per processor: 11 processors checked`, code 0.
 
+7. **Game Boy/GBC : `state_hash` non comparé à l'interpréteur** — comblé le 28 décembre 2026.
+   Comparaison ajoutée : `meta_target_e2e` compare `state_hash` des builds précis et Thumb précis au
+   profil `--interp` et à l'oracle `--interp` de chaque variante (`test_meta_target_e2e.py:573-581`),
+   `meta_cgb_e2e` compare `run_hash` et `state_hash` des builds précis/rapide à `--interp`
+   (`test_meta_cgb_e2e.py:43-50,186-197`). Avant correction, `meta_target_e2e` échouait sur le build
+   précis (`209155da21bb8a6f` contre `86afd66ba41c4d24`) : diagnostic par instrumentation du rappel
+   VBlank (frames 1 à 260) montrant le TIMA paresseux (08 contre 00) et `gbr.pc` au milieu d'une
+   instruction sur 61 trames, sans autre écart. Le harnais matérialise désormais TIMA
+   (`gbl_io_rd(0x05)`) avant le mélange et n'inclut plus `gbr.pc` dans `state_hash`
+   (`targets/meta/host/gbl_host.c:78-82,783-795`) ; les builds précis passent, le build rapide reste
+   hors comparaison (drapeaux morts). `meta_target_e2e` et `meta_cgb_e2e` passent.
+
 ## Manques classés du plus petit au plus gros
 
 4. **Banc GBC non spécifique** (coût : petite fixture). `bench_gbc` utilise la même fixture et la
    même cible `meta` que `bench_gb`, sans `--cgb` (`bench_platforms.py:181-204` ; `--cgb` refusé hors
-   `pc` par `meta_emitter.cpp:2686-2689`) ; de même `cov_loop_gbc` (`cov_loop.py:365`) n'active pas le
+   `pc` par `meta_emitter.cpp:2686-2689`) ; de même `cov_loop_gbc` (`cov_loop.py:380`) n'active pas le
    mode couleur. Action : ajouter un banc GBC `--cgb` (fixture avec banques VRAM/WRAM ou GDMA) et une
    référence distincte, plus un `cov_loop_gbc` en cible `pc --cgb`.
 5. **Couverture de test incomplète pour `cov_loop`** (coût : petit test). `cov_loop_dos` garde une
-   liste blanche d'opcodes `declined=(0xCD,0xEE,0x8E)` (`cov_loop.py:367`) qui autorise encore des
+   liste blanche d'opcodes `declined=(0xCD,0xEE,0x8E)` (`cov_loop.py:382`) qui autorise encore des
    manques alors que `test_dos_e2e.py:132-141` vérifie leur absence ; `cov_loop.py` ne fait pas relire
    les fichiers de manques par deepeel (`eat_partial_file`, `memscan/src/explore/auto.c:615-638`) et
    ne compare jamais à `--interp`. Action : supprimer la liste blanche DOS, ajouter un test de
    relecture deepeel d'un `*.partial.cov` produit par un hôte, et ajouter un passage `--interp` aux
    empreintes de `cov_loop`.
-7. **Game Boy/GBC : `state_hash` non comparé à l'interpréteur** (coût : moyen). Les tests comparent
-   `run_hash` et la WRAM (`test_meta_target_e2e.py:611-616`, `test_meta_cgb_e2e.py:193-194`), mais pas
-   `state_hash` qui est pourtant lu (`test_meta_target_e2e.py:375-376`) ; seul `run_hash`/image/son/WRAM
-   est vérifié par `test_gb_port.py:60-72`. Action : ajouter une comparaison `state_hash` natif vs
-   `--interp` dans les tests GB et GBC, puis corriger l'écart de TIMA paresseuse / PC au rappel d'image
-   s'il apparaît.
 8. **Game Boy/GBC : marche d'octets rtcode dans `m0recomp`** (coût : moyen). `meta_emitter.cpp:782-786`
    découpe les octets de `--rtcode` avec `op_length`, et `build.cpp:607` transmet automatiquement le
    fichier `.rtcode` ; c'est une découverte de débuts d'instruction dans `m0recomp`. Action :
@@ -486,7 +494,7 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 ## Remarques hors manques
 
 - Les points (a), (b), (f) de PCE CD, DOS, Vectrex et Cortex-M0+ lisent/écrivent la v1 sans jeton `@/~`
-  dans leurs hôtes (`cov_loop.py:366-369` les marque `no_tokens=True`) : les jetons sont facultatifs
+  dans leurs hôtes (`cov_loop.py:381-384` les marque `no_tokens=True`) : les jetons sont facultatifs
   dans le format commun (`deepeel_cov.h:6-9`).
 - Le profil compact Mega Drive porte un commentaire `md.c:168-169` parlant d'une « static walk » : le
   générateur actuel ne marche plus, il lit les têtes `kStart` (`generator.cpp:384-387`).

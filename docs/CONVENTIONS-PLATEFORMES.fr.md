@@ -73,9 +73,10 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
 
 - DOS : les programmes MZ et COM ne sont pas recompilés ; les transferts lointains, `IRET`, `HLT` et le x87 restent à
   l'interpréteur. `INT`, `IN`/`OUT` et les chargements de registre de segment sont traduits (m0boy, 27/12).
-- Game Boy : `state_hash` comprend TIMA, mis à jour paresseusement, et le PC vu par le rappel d'image au milieu d'une
-  instruction. Sur la fixture complète de `meta_target_end_to_end`, seules les images et la WRAM sont égales ;
-  `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
+- Game Boy, GBC : le `state_hash` du harnais resynchronise le TIMA paresseux à `gbr.cyc` et n'inclut pas `gbr.pc`
+  (non défini au milieu d'une instruction lors du rappel d'image) ; le build précis et `--interp` donnent le même
+  `state_hash` sur `meta_target_end_to_end` et `meta_cgb_e2e`, tandis qu'un build rapide peut différer par les
+  drapeaux morts. `cov_loop_gb` et `cov_loop_gbc` comparent aussi `state_hash` sur une boucle simple.
 - Neo Geo : l'hôte imprime depuis le 28/12 un `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) ; `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur, avec l'image et le son.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
 - PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
@@ -284,7 +285,7 @@ couverture de ROM ni second interpréteur du même projet.
 
 | Plateforme | Test d'empreintes |
 |---|---|
-| Game Boy, GBC | `tests/test_meta_target_e2e.py`, `test_meta_cgb_e2e.py`, `test_meta_rtc_e2e.py`, `test_meta_stat_e2e.py` : `run_hash` (et WRAM) précis et rapide = `--interp` |
+| Game Boy, GBC | `tests/test_meta_target_e2e.py`, `test_meta_cgb_e2e.py`, `test_meta_rtc_e2e.py`, `test_meta_stat_e2e.py` : `run_hash` (et WRAM) précis et rapide = `--interp` ; `state_hash` précis = `--interp` (`meta_target_end_to_end`, `meta_cgb_e2e`) |
 | SG-1000, Master System, Game Gear | `tests/test_sg1000_e2e.py`, `test_gg_e2e.py`, `test_korean150_e2e.py` : `run_hash` et image/son = `--interp` |
 | MSX | `tests/test_msx_e2e.py` : `run_hash`, image et son = `--interp` |
 | NES | `tests/test_nes_e2e.py` : `run_hash` (NROM et UROM) = `--interp` ; `tests/6502_bench.py nes` : hash d'état |
