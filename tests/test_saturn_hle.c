@@ -227,7 +227,7 @@ int main(void)
     CHECK(peek32(&s, 0x06000354) == work);
     CHECK(peek32(&s, work) == library);
     CHECK(peek32(&s, config) == 0x00010001);
-    CHECK(peek32(&s, config + 4) == 1);
+    CHECK(peek32(&s, config + 4) == 0);   // no cartridge: unit id 0, no partition
     CHECK(peek32(&s, config + 8) == 0);
 
     const uint32_t format = peek32(&s, work + 8), stat = peek32(&s, work + 12);
