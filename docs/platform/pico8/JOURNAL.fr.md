@@ -647,3 +647,15 @@ ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=er
 ```
 
 Suite verte sur hôte Linux : 600 trames identiques à femto8 sur input, screen, palette, rng et fps en normal et sous P8_GC_STRESS, restauration reproduite. CTest 1/1. Non vérifié : suspension dans la fonction (non prise en charge, non détectée), récursion profonde par `__index`, ARM et matériel.
+
+<a id="p03m9"></a>
+## 2026-12-28 — P03m — Référence femto8 de `__newindex`
+
+Depuis des worktrees sur deepeel `755eb0b2` (plus l’intégration de l’audit) et m0boy `7e3e3fb1`, femto8 `f9e5097`. Ajout des scénarios newindex et newindex_chain dans tests/pico8_desync.py. La commande prend désormais les chemins du générateur et de deepeel quand ils sont hors de l’arbre.
+
+```bash
+python3 -B tests/pico8_desync.py --generator BUILD/bin/m0recomp --deepeel DEEPEEL --lib LIBDSY4 --femto ../femto8
+```
+
+Suite réussie sur hôte Linux. Sur screen, deepeel desync confirme 600 trames identiques au témoin sans métatable pour les deux scénarios. Une clé présente (champ false ou élément du tableau) est écrite sans métaméthode. Une clé absente, ou retirée par nil, passe à la table de repli sans être créée dans la table d’origine. La fonction reçoit la table, la clé et la valeur (nombre, false et nil), son résultat est ignoré. La chaîne à deux niveaux s’arrête à la première table qui possède la clé. Le cycle fait échouer coresume avec le suffixe `loop in settable`. Pause avant le portage natif.
+

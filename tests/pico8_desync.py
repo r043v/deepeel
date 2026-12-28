@@ -396,6 +396,93 @@ __gfx__
 """)
         function_index_cart = cart.read_text()
         function_index = capture(reference, "function_index")
+        # __newindex only sees absent keys: existing keys, table and function fallbacks.
+        cart.write_text(header + """n=0
+calls=0
+function store(receiver,key,value)
+ calls+=1
+ if receiver==t then
+  if key=="x" and value==n then seen+=1 end
+  if key==7 and value==false then seen+=1 end
+  if key==8 and value==nil then seen+=1 end
+ end
+ return 99
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then
+  fallback={}
+  t=setmetatable({1,2,3,x=false},{__newindex=fallback})
+  t.x=n
+  t[2]=n
+  t.y=n
+  t[4]=n
+  t[7]=n
+  if t.x==n and t[2]==n and t.y==nil and t[4]==nil and t[7]==nil and #t==3
+   and fallback.x==nil and fallback[2]==nil and fallback.y==n and fallback[4]==n and fallback[7]==n then color=2 end
+ elseif phase==1 then
+  t.x=nil
+  fallback.x=nil
+  t.x=n
+  if t.x==n-1 or t.x==nil then
+   if fallback.x==n then color=3 end
+  end
+ else
+  calls=0 seen=0
+  t=setmetatable({x=false},{__newindex=store})
+  t.x=1
+  t.x=nil
+  if calls==0 then
+   t.x=n
+   t[7]=false
+   t[8]=nil
+   if calls==3 and seen==3 and t.x==nil and t[7]==nil then color=4 end
+  end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        newindex_cart = cart.read_text()
+        newindex = capture(reference, "newindex")
+        # An existing key stops the chain; closing it fails only for absent keys.
+        cart.write_text(header + """n=0
+function worker()
+ local last={}
+ local middle=setmetatable({b=false},{__newindex=last})
+ local first=setmetatable({},{__newindex=middle})
+ first.a=n
+ observed=last.a
+ yield()
+ first.b=n
+ if last.b==nil and middle.a==nil then observed=middle.b end
+ yield()
+ setmetatable(last,{__newindex=middle})
+ first.b=n
+ first.missing=1
+ observed=nil
+end
+function _draw()
+ local phase=n%3
+ local color=0
+ if phase==0 then co=cocreate(worker) end
+ local ok,v=coresume(co)
+ if phase==0 then
+  if ok and observed==n and costatus(co)=="suspended" then color=2 end
+ elseif phase==1 then
+  if ok and observed==n and costatus(co)=="suspended" then color=3 end
+ else
+  if ok==false and costatus(co)=="dead" and type(v)=="string" and sub(v,#v-15)=="loop in settable" then color=4 end
+ end
+ cls(color)
+ n+=1
+end
+__gfx__
+""")
+        newindex_chain_cart = cart.read_text()
+        newindex_chain = capture(reference, "newindex_chain")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -426,6 +513,9 @@ __gfx__
         compare(table_index, "screen", baseline=expected_cycle)
         compare(index_chain, "screen", baseline=expected_cycle)
         compare(function_index, "screen", baseline=expected_cycle)
+        compare(newindex, "screen", baseline=expected_cycle)
+        compare(newindex_chain, "screen", baseline=expected_cycle)
+        print("PICO-8 DSY4: femto8 __newindex existing keys, table, function, chain and cycle OK")
         print("PICO-8 DSY4: femto8 function __index arguments, results and call count OK")
         print("PICO-8 DSY4: femto8 chained __index and cycle error OK")
         print("PICO-8 DSY4: femto8 table __index shadowing, deletion and mutation OK")
