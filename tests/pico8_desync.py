@@ -39,7 +39,7 @@ def main():
 
         def capture(exe, name, inputs=script, restore=0):
             path = folder / (name + ".dsy")
-            subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True, env=env, timeout=30)
+            subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True, env=env, timeout=30, cwd=folder)
             return path
 
         oracle = capture(reference, "femto")
@@ -640,6 +640,25 @@ __gfx__
 """)
         operators_cart = cart.read_text()
         operators = capture(reference, "operators")
+        # cartdata, dget, dset: 64 fixed-point slots, against femto8.
+        cart.write_text(header + """n=0
+first=cartdata("p8desync")
+again=cartdata("p8desync")
+function _draw()
+ cls()
+ local i=n%64
+ dset(i,n*0.25-3)
+ dset((i+1)%64,-32768)
+ pset(1,n%128,again and 8 or 11)
+ pset(2,n%128,dget(i)==n*0.25-3 and 11 or 8)
+ pset(3,n%128,dget((i+1)%64)==-32768 and 11 or 8)
+ pset(4,n%128,flr(dget(i))%16)
+ n+=1
+end
+__gfx__
+""")
+        cartdata_cart = cart.read_text()
+        cartdata = capture(reference, "cartdata")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -745,6 +764,7 @@ __gfx__
             ("table_index", table_index_cart, table_index),
             ("index_chain", index_chain_cart, index_chain),
             ("operators", operators_cart, operators),
+            ("cartdata", cartdata_cart, cartdata),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),

@@ -90,6 +90,7 @@ void p8_error(const char *msg, const char *what) {
 
 static void rng_word(void *data, uint32_t size, void *ctx) {
     uint8_t **cursor = ctx;
+    if (size > 4) return; /* the library state saves cartdata after the RNG */
     if (size != 4) fail("unexpected RNG layout");
     le32(*cursor, *(uint32_t *)data);
     *cursor += size;

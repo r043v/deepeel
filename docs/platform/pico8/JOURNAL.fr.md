@@ -692,3 +692,12 @@ ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$'
 ```
 
 Hôte Linux : suite verte, meta_yield, meta_error, meta_flip et operators sur 600 trames identiques à femto8, GC forcé et restauration compris. CTest 1/1. Non vérifié : ARM, matériel, `__le` déduit de `__lt`, `__call` d'arité élevée.
+
+<a id="p03n"></a>
+## 2026-12-28 — P03n — cartdata, dget, dset
+
+Natifs dans p8lib.c : 64 nombres en virgule fixe, nom de 1 à 64 caractères (lettres, chiffres, _), une seule ouverture par exécution, contenu dans les états. Stockage par deux fonctions faibles de plateforme ; seul p8_host l'écrit sur disque (`--cartdata DIR`). Les consoles gardent les valeurs en RAM.
+
+Référence : le [manuel PICO-8](https://www.lexaloffle.com/dl/docs/pico-8_manual.html) dit que cartdata renvoie true quand des données ont été chargées ; femto8 renvoie true à toute première ouverture. Le manuel est suivi, et ce retour n'est pas comparé à femto8.
+
+`python3 -B tests/pico8_desync.py` vert (scénario cartdata, 600 trames), CTest 1/1. Relecture vérifiée à la main sur hôte : trois lancements de p8_host relisent et incrémentent la valeur. Non vérifié : stockage sur console, indices hors limites, partage avec peek et poke à 0x5E00.
