@@ -92,9 +92,12 @@ les micrologiciels de la console est du code natif, sans état figé. Le détail
 | H4 — Super Game Boy | HLE du côté SNES : réception des paquets par `$FF00`, palettes et attributs (`PAL_*`, `ATTR_*`), `CHR_TRN`, `PCT_TRN` (bordure), `MASK_EN`, `MLT_REQ`, registres de passation SGB et SGB2. | Fixtures synthétiques par commande ; affichage identique dans le logiciel et Vulkan à l'échelle 1 ; manettes 2 à 4 par la pile commune. |
 | H5 — limites déclarées | `SOU_TRN`, `SOUND`, `DATA_SND`, `DATA_TRN`, `JUMP` demandent le son ou le code de la SNES. | Recenser les jeux qui les emploient ; implémenter avec le cœur SNES de m0boy ou justifier par écrit. |
 
-**Point à trancher par le propriétaire.** La règle posée pour la Saturn est « HLE : aucun octet du BIOS copié ». Le
-boot CGB choisit ses palettes dans des tables, et `meta_emitter.cpp` en contient déjà une transcription tirée de
-SameBoy (licence à créditer). `HLE.fr.md` note « recalcul, sinon table en dur ». Dire si ces tables sont admises.
+**Tables de palettes — décidé le 28 décembre 2026.** Le boot CGB colore les jeux DMG avec des palettes choisies par
+Nintendo, qu'aucun calcul ne retrouve : le HLE embarque ces données (couleurs, sommes de titres, combinaisons de
+touches), et elles seules. Aucun code du boot ROM n'est repris. La règle Saturn « aucun octet du BIOS copié » ne
+s'applique pas à ces tables. La transcription actuelle vient de SameBoy : joindre sa notice de licence (à vérifier
+dans son dépôt) et, en H2, n'en garder qu'une copie, partagée par le HLE et le générateur, contrôlée par
+`desync gb-boot` contre le vrai boot ROM.
 
 ## Manques relevés à la relecture (28 décembre 2026)
 
