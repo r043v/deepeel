@@ -157,6 +157,20 @@ def head_limit(spec, rom, root, init, platform):
             raise AssertionError(f"{platform}: {count} instructions translated from {len(rows)} head(s)")
 
 
+def refuses_non_v1(spec, rom, root, init, platform):
+    """A profile without deepeel's v1 header is refused, not read as v1."""
+    lines = init.read_text().splitlines()
+    bad = root / "not_v1.cov"
+    bad.write_text("# m0boy." + platform + ".coverage.v2\n" + "\n".join(lines[1:]) + "\n")
+    try:
+        generate(spec, rom, root / "not_v1", [bad])
+    except RuntimeError as error:
+        if "deepeel" not in str(error) or "coverage v1" not in str(error):
+            raise AssertionError(f"{platform}: non-v1 profile failed for another reason: {error}")
+        return
+    raise AssertionError(f"{platform}: accepted a coverage file without the deepeel v1 header")
+
+
 def fingerprints(out):
     """Every state, picture and sound hash a host printed."""
     return sorted(re.findall(r"\b((?:run|state|image|audio|wram)_hash[= ][0-9a-f]+)", out))
@@ -395,6 +409,7 @@ def loop(root, platform, spec=None):
         raise AssertionError(f"{platform}: deepeel wrote no coverage")
 
     head_limit(spec, rom, root, init, platform)
+    refuses_non_v1(spec, rom, root, init, platform)
     init_build = init
     if spec.get("played_init"):
         lines = init.read_text().splitlines()

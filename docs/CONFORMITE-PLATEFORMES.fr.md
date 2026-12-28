@@ -59,11 +59,12 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   Relecture par deepeel : `memscan/src/explore/auto.c:612-638` (`eat_partial_file`, lignes `# rom`).
 - `cov_loop_<p>` : déclaré pour `gb gbc nes snes md pce pcecd sg1000 sms sms_bank gg msx neogeo ngp ws
   vectrex dos meta pokitto` dans `memscan/tests/CMakeLists.txt:1160-1164` ; script
-  `memscan/tests/cov_loop.py:138-157` (`head_limit` exige exactement zéro instruction pour la couverture
+  `memscan/tests/cov_loop.py:138-171` (`head_limit` exige exactement zéro instruction pour la couverture
   vide et exactement une pour une seule tête, ou le refus explicite « no instruction start » de la
-  couverture vide), `:386-438` (couverture deepeel, fichier de manques v1, reconstruction avec les
-  manques, zéro manque restant, empreintes comparées). Limite : il compare deux constructions natives
-  (première partiellement traduite, seconde traduite), pas `--interp`.
+  couverture vide ; `refuses_non_v1` refuse tout profil sans en-tête v1), `:400-455` (couverture deepeel,
+  fichier de manques v1, reconstruction avec les manques, zéro manque restant, empreintes comparées).
+  Limite : il compare deux constructions natives (première partiellement traduite, seconde traduite),
+  pas `--interp`.
 - `bench_<p>` : déclaré pour `gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port
   vectrex dos dos_com meta pokitto` dans `memscan/tests/CMakeLists.txt:1182-1189` ; mesure par
   `perf stat -e instructions:u` (`memscan/tests/bench_platforms.py:45-55`), comparaison à
@@ -262,9 +263,9 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 ### Neo Geo
 
-- (a) `m0boy/recompiler/src/system/neogeo/generator.cpp:44-96` : `each_cov_line` (`:72-89`), filtre
-  `code()` + `kStart` (`:84`). Test : `cov_loop_neogeo`. Remarque : `read_starts` ne vérifie pas
-  l'en-tête v1 (absence de `is_cov_header` dans cette fonction).
+- (a) `m0boy/recompiler/src/system/neogeo/generator.cpp:44-104` : en-tête v1 exigé (`:72-79`),
+  `each_cov_line` (`:80-97`), filtre `code()` + `kStart` (`:92`). Test : `cov_loop_neogeo`, y compris
+  le refus d'un profil sans en-tête v1 (`refuses_non_v1`).
 - (b) `m0boy/targets/neogeo/runtime/neogeo.c:135-170` : en-tête `neogeo` (`:18`), manques 68000
   (`:135-147`), Z80 ROM (`:162-169`) et Z80 RAM (`:150-159`). Test : `cov_loop_neogeo`.
 - (c) Régions 68000 : `recompiler/src/cpu/m68k/emitter.cpp:108`, `:670-685`, `:984-999` ;
@@ -272,13 +273,13 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `cpu/z80/translate.cpp:330-360`. Tests : `ng_port_end_to_end`
   (`tests/test_ng_port.py:173-185` : ligne d'état, `state_hash`, image et son égaux au `--interp`),
   `m68k_forms_ng` (`neogeo_native_parity`), `cov_loop_neogeo`.
-- (d) `generator.cpp:138` appelle `m68k::emit_m68k_banked` (traducteur commun
+- (d) `generator.cpp:146` appelle `m68k::emit_m68k_banked` (traducteur commun
   `cpu/m68k/emitter.cpp`), `z80_emitter.cpp:265` appelle `z80tr::translate` ;
   `test_one_translator.py:27-30` et `:18-22`. Test : `one_translator_per_processor`. Réserve :
   l'unicité globale du traducteur 68000 est fausse à cause du profil compact Mega Drive.
 - (e) `bench_platforms.py:1187-1275` ; références `bench_reference.json:35-40` : Z80 son 21,19
   (`bench_neogeo`), 68000 21,61 (`bench_neogeo68k`). Tests : `bench_neogeo`, `bench_neogeo68k`.
-- (f) `read_starts` ne fait aucune marche : seulement les lignes `kStart` (`generator.cpp:72-89`) ;
+- (f) `read_starts` ne fait aucune marche : seulement les lignes `kStart` (`generator.cpp:80-97`) ;
   `m68k::Emitter::select` ne décode que les graines (`cpu/m68k/emitter.cpp:656-667`) ; Z80 même
   principe. Test : `cov_loop_neogeo`.
 
@@ -303,15 +304,16 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
 
 ### WonderSwan
 
-- (a) `m0boy/recompiler/src/system/wonderswan/generator.cpp:99-105` : `each_cov_head` directement.
-  Test : `cov_loop_ws`. Remarque : le générateur ne vérifie pas `is_cov_header`.
+- (a) `m0boy/recompiler/src/system/wonderswan/generator.cpp:99-110` : en-tête v1 exigé (`:102-106`),
+  `each_cov_head` (`:107-109`). Test : `cov_loop_ws`, y compris le refus d'un profil sans en-tête v1
+  (`refuses_non_v1`).
 - (b) `m0boy/targets/wonderswan/runtime/ws_cpu.c:9-25` : en-tête `ws`, `m0_cov_add_v1` avec `@pc` et
   `~cs` (4 chiffres). Test : `cov_loop_ws`.
 - (c) Régions : `system/wonderswan/emitter.cpp:569-585` (sélection), `:620-638` (découpage),
   `:720` et `:1642` (émission). Tests : `wonderswan_end_to_end` (`tests/test_ws_e2e.py:74-90`,
   `run_hash`/`state_hash`/image/RAM = interpréteur et `--interp`, `:146-152` pour le port) et
   `wonderswan_random` (`tests/test_ws_random.py:212-216`).
-- (d) Traducteur V30MZ unique `system/wonderswan/emitter.cpp`, appelé par `generator.cpp:107` ;
+- (d) Traducteur V30MZ unique `system/wonderswan/emitter.cpp`, appelé par `generator.cpp:112` ;
   `test_one_translator.py:33`. Test : `one_translator_per_processor`.
 - (e) `bench_platforms.py:1315-1394` ; références `bench_reference.json:44-49` (47,32 pour `ws`, 26,44 pour
   `ws_port`). Tests : `bench_ws`, `bench_ws_port`.
@@ -410,13 +412,16 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    (`gb`, `gbc`, `nes`, `snes`, `md`, `pce`, `pcecd`, `sg1000`, `sms`, `sms_bank`, `gg`, `msx`,
    `neogeo`, `ngp`, `ws`, `vectrex`, `dos`, `meta`, `pokitto`) passent.
 
+3. **En-tête v1 non validé par deux générateurs** (coût : petite validation) — comblé le
+   28 décembre 2026. Neo Geo (`system/neogeo/generator.cpp:72-79`) et WonderSwan
+   (`system/wonderswan/generator.cpp:102-106`) exigent désormais `is_cov_header` ; un profil
+   remplacé par un en-tête `# m0boy.<plateforme>.coverage.v2` est refusé (`Expected a deepeel coverage
+   v1 file`). Contrôle ajouté à tous les `cov_loop_*` (`cov_loop.py:160-171`, appelé à `:412`) ; avant
+   correction `cov_loop_neogeo` et `cov_loop_ws` échouaient sur « accepted a coverage file without the
+   deepeel v1 header », ils passent après avec les deux générateurs reconstruits.
+
 ## Manques classés du plus petit au plus gros
 
-3. **En-tête v1 non validé par deux générateurs** (coût : petite validation). Neo Geo
-   (`system/neogeo/generator.cpp:65-89`) et WonderSwan (`system/wonderswan/generator.cpp:99-105`)
-   lisent la v1 sans appeler `is_cov_header`, contrairement aux autres plateformes. Action : ajouter
-   le contrôle d'en-tête et un test de refus d'un profil non v1 dans `cov_loop_neogeo` et
-   `cov_loop_ws` (comme les tests de refus NES/Sega).
 4. **Banc GBC non spécifique** (coût : petite fixture). `bench_gbc` utilise la même fixture et la
    même cible `meta` que `bench_gb`, sans `--cgb` (`bench_platforms.py:181-204` ; `--cgb` refusé hors
    `pc` par `meta_emitter.cpp:2686-2689`) ; de même `cov_loop_gbc` (`cov_loop.py:365`) n'active pas le
