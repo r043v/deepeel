@@ -153,6 +153,7 @@ set(FIXTURES
   ${CMAKE_CURRENT_BINARY_DIR}/fix_unreach.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_closure.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_bankdata.gb
+  ${CMAKE_CURRENT_BINARY_DIR}/fix_gb_lock.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_vblank.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_copy1.gb
   ${CMAKE_CURRENT_BINARY_DIR}/fix_wramexec.gb
@@ -403,6 +404,8 @@ add_test(NAME lr_play_cli COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/lr_play_cli.sh 
 add_test(NAME mapwin_cli COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/mapwin_cli.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_bankdata.gb)
 add_test(NAME campaign_fixtures COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/campaign_fixtures.py ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/campaign.md --smoke)
 set_tests_properties(campaign_fixtures PROPERTIES TIMEOUT 1800)
+add_test(NAME campaign_accounting COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/campaign_accounting.py ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/campaign-accounting)
+set_tests_properties(campaign_accounting PROPERTIES TIMEOUT 900)
 if(NOT WIN32)   # the native chain runs m0boy's host toolchain
   add_test(NAME native_chain COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/native_chain.sh $<TARGET_FILE:deepeel> 2
            ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb ${CMAKE_CURRENT_BINARY_DIR}/fix_ngp_branch.ngp

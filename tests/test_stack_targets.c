@@ -126,9 +126,9 @@ int main(void) {
     // Distinct scenes at the same frame should not compete as neighbours.
     // The same scene at another frame shares its running-worker penalty.
     CHECK(stack_init(&stack, 32, 1, names, sibling));
-    CHECK(stack_add_snapshot(&stack, 0, "a", 300, 7u << 16, 512, 1, 0, 0));
-    CHECK(stack_add_snapshot(&stack, 0, "b", 9000, 7u << 16, 4096, 1, 0, 0));
-    CHECK(stack_add_snapshot(&stack, 0, "c", 300, 8u << 16, 32, 1, 0, 0));
+    CHECK(stack_add_snapshot(&stack, 0, "a", 300, 7u << 16, 512, 1, 0, 0, 0, 0));
+    CHECK(stack_add_snapshot(&stack, 0, "b", 9000, 7u << 16, 4096, 1, 0, 0, 0, 0));
+    CHECK(stack_add_snapshot(&stack, 0, "c", 300, 8u << 16, 32, 1, 0, 0, 0, 0));
     stack.tk[0].pid = 1;
     stack_launched(&stack, &stack.tk[0]);
     CHECK(stack_next(&stack, 1, 1, 1, 0, 1, &targeted) == &stack.tk[2]);
@@ -149,5 +149,74 @@ int main(void) {
     stack.boot_only = 0;
     CHECK(stack_next(&stack, 1, 1, 1, 0, 1, NULL)->kind == K_SPLICE);
     stack_free(&stack);
+    // A full stack without an overflow file refuses, and says so.
+    CHECK(stack_init(&stack, 2, 1, names, sibling));
+    const Task item = { .kind = K_RANDOM };
+    int kept;
+    CHECK(stack_push(&stack, &item, &kept) && kept && stack_push(&stack, &item, &kept) && kept);
+    CHECK(!stack_push(&stack, &item, &kept) && !kept && stack.dropped == 1);
+    CHECK(!stack_add_snapshot(&stack, 0, "a", 300, 0, 1, 1, 0, 0, 0, 0) && stack.dropped == 1);   // left to the caller to retry
+    stack_free(&stack);
+    // With one, the refused items go to disk, survive a stop and a resume, and come back in order.
+    const char spill[] = "stack-spill.tsv", state[] = "stack-state.tsv";
+    unlink(spill);
+    CHECK(stack_init(&stack, 2, 1, names, sibling));
+    snprintf(stack.spill, sizeof stack.spill, "%s", spill);
+    stack.spill_new = 1;
+    for (unsigned i = 0; i < 6; i++) {
+        Task t = { .kind = K_RANDOM, .first = i, .parent = 40 + i };
+        CHECK(!stack_push(&stack, &t, &kept) == (i >= 2) && kept);
+    }
+    CHECK(stack.nt == 2 && stack_on_disk(&stack) == 4 && !stack.dropped);
+    CHECK(!stack_refill(&stack));   // no room yet
+    stack.tk[0].done = 1;
+    stack_compact(&stack);
+    CHECK(stack_refill(&stack) == 1 && stack.tk[1].first == 2 && stack.tk[1].uid == 3 && stack.tk[1].parent == 42);
+    CHECK(stack_save(&stack, state));
+    stack_free(&stack);
+    CHECK(stack_init(&stack, 2, 1, names, sibling));
+    snprintf(stack.spill, sizeof stack.spill, "%s", spill);   // resumed without --unbounded: the file is still read
+    CHECK(stack_load(&stack, state) == 2 && stack_on_disk(&stack) == 3 && stack.next_uid == 7);
+    stack.tk[0].done = stack.tk[1].done = 1;
+    stack_compact(&stack);
+    CHECK(stack_refill(&stack) == 2 && stack.tk[0].first == 3 && stack.tk[1].first == 4 && stack_on_disk(&stack) == 1);
+    // A write cut short by a crash: the next record still gets through, the cut one is counted.
+    FILE *f = fopen(spill, "a");
+    CHECK(f && fputs("task\t4\t0\t", f) >= 0 && !fclose(f));
+    stack.spill_new = 1;
+    CHECK(!stack_push(&stack, &item, &kept) && kept && stack_on_disk(&stack) == 2);
+    stack.tk[0].done = stack.tk[1].done = 1;
+    stack_compact(&stack);
+    CHECK(stack_refill(&stack) >= 1 && stack.tk[0].first == 5);
+    stack.tk[0].done = 1;
+    stack_compact(&stack);
+    stack_refill(&stack);
+    stack_refill(&stack);
+    CHECK(!stack_on_disk(&stack) && !stack.dropped);
+    // Killed after a deferral and before the next save: the older state still finds what the file holds.
+    stack.tk[0].done = stack.tk[1].done = 1;
+    stack_compact(&stack);
+    CHECK(stack_push(&stack, &item, &kept) && stack_push(&stack, &item, &kept) && stack_save(&stack, state));
+    CHECK(!stack_push(&stack, &item, &kept) && kept && !stack_push(&stack, &item, &kept) && kept);
+    const unsigned long long uid = stack.next_uid;
+    stack_free(&stack);
+    CHECK(stack_init(&stack, 2, 1, names, sibling));
+    snprintf(stack.spill, sizeof stack.spill, "%s", spill);
+    CHECK(stack_load(&stack, state) == 2);
+    stack_rescan(&stack);
+    CHECK(stack_on_disk(&stack) == 2 && stack.next_uid == uid);
+    stack.tk[0].done = stack.tk[1].done = 1;
+    stack_compact(&stack);
+    CHECK(stack_refill(&stack) == 2 && !stack_on_disk(&stack) && !stack.dropped && stack.next_uid == uid);
+    stack_free(&stack);
+    // The overflow file is gone: what it held is reported lost rather than waited for.
+    unlink(spill);
+    CHECK(stack_init(&stack, 2, 1, names, sibling));
+    snprintf(stack.spill, sizeof stack.spill, "/dev/null");
+    stack.deferred = 3;
+    stack_refill(&stack);
+    CHECK(!stack_on_disk(&stack) && stack.dropped == 3);
+    stack_free(&stack);
+    unlink(state);
     return 0;
 }

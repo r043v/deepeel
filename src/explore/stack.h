@@ -10,6 +10,7 @@
 #include <time.h>
 
 typedef struct {
+    unsigned long long uid, parent;   // persistent identity, and the task that produced this one (0: the campaign itself)
     int kind;                      // K_*
     int movie;                     // the group: index in the movies array, nm for the power-on group
     unsigned frame, first;         // snapshot frame; random and splice: seed rank of the first run
@@ -38,6 +39,11 @@ typedef struct {
     size_t table_aim;               // exact missing entry + 1, transient
     double target_value;
     uint64_t target_dist;           // distance from the snapshot's nearest recorded access to the target block
+    int shown;                      // trace: its first picture reached the window
+    size_t gain_code, gain_data;    // `gain` by class
+    uint8_t *seen;                  // trace: what was known at its launch, one bit per ROM byte
+    const char *stopped_why;        // the campaign ended it: why
+    double launched_ms;             // trace: monotonic time of the launch
     int film;                       // K_SCOUT: plays its movie, not random buttons
     time_t eaten;                   // K_SCOUT: when its report was last read
     int targeting;                  // selected through the target quota rather than broad exploration
@@ -68,7 +74,18 @@ typedef struct {
     size_t target_sector_count;
     int targets_enabled;
     int admission_deferred;        // log each period with a full queue once
-    unsigned long long played[STACK_TECHS], dropped;   // items finished (since the first run) and items the full stack refused
+    unsigned long long played[STACK_TECHS], dropped;   // items finished (since the first run) and items lost: refused, or unreadable
+    unsigned long long next_uid;
+    // Overflow of a full stack (--unbounded): pending items are appended to `spill` and read back when room appears.
+    // The read offset is saved with the stack, so a resumed campaign reads again what it had not saved: an item may
+    // run twice after a crash, none is forgotten.
+    char spill[1200];                              // empty: no overflow file
+    int spill_new;                                 // a full stack may append to it
+    long long spill_off;
+    unsigned long long deferred, refilled;         // items appended and read back, over all runs
+    const char *why;                               // what made stack_next pick its last item
+    void (*event)(void *ctx, const Task *t, const char *what);   // "new", "deferred", "refilled", "restored", "refused"
+    void *event_ctx;
     int boot_only;     // before the first native build: the movies and the random runs from power-on alone
     int await_start;   // the random runs from power-on wait for the state the attract takes past the boot screens
     int hold_random;   // the native scouts play the random part: no further interpreted random run for now
@@ -77,16 +94,26 @@ typedef struct {
 int stack_init(Stack *s, size_t max, size_t ng, const char *const *name, const uint8_t *sibling);
 void stack_free(Stack *s);
 Task *stack_add(Stack *s, int kind, int group);
+// Adds a copy of `proto` under a new identity; a full stack defers it to the overflow file when it may.  NULL: not in
+// memory (deferred or lost).  Returns through *kept (may be NULL) whether it was kept at all.
+Task *stack_push(Stack *s, const Task *proto, int *kept);
+// after a load: counts what the overflow file really holds
+void stack_rescan(Stack *s);
+// reads deferred items back while there is room
+size_t stack_refill(Stack *s);
+unsigned long long stack_on_disk(const Stack *s);
 // forget the finished items (films stay, as done): call when no Task pointer is held
 void stack_compact(Stack *s);
-// the three techniques on one snapshot (film_group: a movie exists to splice from)
-int stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks);
+// the three techniques on one snapshot (film_group: a movie exists to splice from); `first` is the items' first seed
+// rank.  0: nothing was admitted (the caller may try again later); deferring to disk counts as admitted.
+int stack_add_snapshot(Stack *s, int group, const char *snap, unsigned frame, unsigned key, size_t score, unsigned depth, int splice, int forks,
+                       unsigned long long parent, unsigned first);
 // the next item to start, NULL if nothing may start now
 Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned target_every, long target_cap, int *targeted);
 void stack_launched(Stack *s, const Task *t);
 // a child ended on its own: teach the model and, if it found enough, queue it again with other seeds
 void stack_result(Stack *s, Task *t, double cpu_secs, size_t boot_tasks);
-void stack_requeue(Stack *s, const Task *o, int shrink);
+void stack_requeue(Stack *s, const Task *o, int shrink);   // lost items are counted in `dropped`
 // expected new bytes per CPU second of a technique over what was measured so far (for the log)
 double stack_rate(const Stack *s, int tech);
 int stack_save(const Stack *s, const char *path);        // atomic

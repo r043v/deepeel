@@ -1,4 +1,5 @@
 #include "livewin.h"
+#include "../explore/camp_trace.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -184,6 +185,8 @@ static int prepare(const DpCanvas *c, const char *title) {
 }
 
 // Batch runs of equal-colour glyph pixels and reuse image textures across frames.
+static double upload_ms;
+static size_t upload_count, upload_bytes;
 static SDL_Rect rects[1024];
 static int count;
 static uint32_t ink;
@@ -218,7 +221,9 @@ static void live_tile(int x, int y, int w, int h, const uint32_t *pixels, int st
         im->w = sw; im->h = sh;
     }
     SDL_Rect dst = {x, y, w, h};
+    const double t0 = dp_trace_ms();
     SDL_UpdateTexture(im->texture, NULL, pixels, stride * 4);
+    upload_ms += dp_trace_ms() - t0; upload_count++; upload_bytes += (size_t)sw * sh * 4;
     SDL_RenderCopy(ren, im->texture, NULL, &dst);
 }
 DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) {
@@ -239,7 +244,14 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
     if (!prepare(c, title)) return DP_LIVEWIN_UNAVAILABLE;
     if (title && strcmp(title, SDL_GetWindowTitle(win))) SDL_SetWindowTitle(win, title);
     SDL_Event e;
+    const double events0 = dp_trace_ms();
     while (SDL_PollEvent(&e)) {
+        if (dp_trace_on()) {   // how long the event waited for this loop
+            if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_KEYDOWN)
+                dp_trace("input", "\"kind\":\"%s\",\"age\":%u", e.type == SDL_KEYDOWN ? "key" : "click", SDL_GetTicks() - e.common.timestamp);
+            else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+                dp_trace("resize", "\"w\":%d,\"h\":%d,\"age\":%u", e.window.data1, e.window.data2, SDL_GetTicks() - e.common.timestamp);
+        }
         if (pshown && play_event(&e)) { if (!pshown) break; continue; }
         if (e.type == SDL_MOUSEBUTTONDOWN && win && e.button.windowID == SDL_GetWindowID(win) && e.button.button == SDL_BUTTON_LEFT) {
             float lx = 0, ly = 0; lx = (float)e.button.x; ly = (float)e.button.y;
@@ -251,14 +263,60 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             return DP_LIVEWIN_CLOSED;
         }
     }
+    dp_trace_span("events", events0, 1.0);
+    const double present0 = dp_trace_ms();
     if (c->px) {
         if (!tex) tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, c->w, c->h);
         if (!tex) return DP_LIVEWIN_UNAVAILABLE;
+        const double canvas0 = dp_trace_ms();
         SDL_UpdateTexture(tex, NULL, c->px, c->w * 4);
+        upload_ms += dp_trace_ms() - canvas0; upload_count++; upload_bytes += (size_t)c->w * c->h * 4;
         SDL_RenderClear(ren); SDL_RenderCopy(ren, tex, NULL, NULL);
     } else flush_rects();
     SDL_RenderPresent(ren);
+    dp_trace_span("present", present0, 0.0);
+    if (upload_count) dp_trace("upload", "\"ms\":%.3f,\"count\":%zu,\"bytes\":%zu", upload_ms, upload_count, upload_bytes);
+    upload_ms = 0; upload_count = upload_bytes = 0;
     return DP_LIVEWIN_SHOWN;
+}
+// Scripted commands travel the same path as the user's: the window manager for a size, the event queue for the rest.
+void dp_livewin_resize(int w, int h) {
+    if (win) SDL_SetWindowSize(win, w, h);
+}
+void dp_livewin_push_click(int x, int y) {
+    if (!win) return;
+    int wx = x, wy = y;
+    SDL_RenderLogicalToWindow(ren, (float)x, (float)y, &wx, &wy);
+    SDL_Event e;
+    memset(&e, 0, sizeof e);
+    e.type = SDL_MOUSEBUTTONDOWN;
+    e.button.timestamp = SDL_GetTicks();
+    e.button.windowID = SDL_GetWindowID(win);
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.state = SDL_PRESSED;
+    e.button.clicks = 1;
+    e.button.x = wx; e.button.y = wy;
+    SDL_PushEvent(&e);
+}
+void dp_livewin_push_key(const char *name) {
+    if (!win) return;
+    SDL_Event e;
+    memset(&e, 0, sizeof e);
+    e.key.keysym.sym = SDL_GetKeyFromName(name);
+    if (e.key.keysym.sym == SDLK_UNKNOWN) return;
+    e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+    e.key.windowID = SDL_GetWindowID(win);
+    e.type = SDL_KEYDOWN; e.key.state = SDL_PRESSED; e.key.timestamp = SDL_GetTicks();
+    SDL_PushEvent(&e);
+    e.type = SDL_KEYUP; e.key.state = SDL_RELEASED;
+    SDL_PushEvent(&e);
+}
+void dp_livewin_push_close(void) {
+    SDL_Event e;
+    memset(&e, 0, sizeof e);
+    e.type = SDL_QUIT;
+    e.quit.timestamp = SDL_GetTicks();
+    SDL_PushEvent(&e);
 }
 void dp_livewin_close(void) {
     dp_playwin_close();
@@ -277,6 +335,10 @@ DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) { (void)play; r
 DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return DP_LIVEWIN_UNAVAILABLE; }
 int dp_livewin_area(int *w, int *h) { *w = 1900; *h = 1000; return 0; }
 void dp_livewin_close(void) {}
+void dp_livewin_resize(int w, int h) { (void)w; (void)h; }
+void dp_livewin_push_click(int x, int y) { (void)x; (void)y; }
+void dp_livewin_push_key(const char *name) { (void)name; }
+void dp_livewin_push_close(void) {}
 int dp_playwin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return 0; }
 uint32_t dp_playwin_pad(void) { return 0; }
 int dp_playwin_arrow(void) { return 0; }

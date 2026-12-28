@@ -382,6 +382,8 @@ add_library(deepeel_core STATIC
   src/explore/cli.c
   src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c
   src/explore/auto.c
+  src/explore/camp_trace.c
+  src/explore/camp_script.c
   src/explore/profile_set.c
   src/explore/stack.c
   src/explore/origin.c

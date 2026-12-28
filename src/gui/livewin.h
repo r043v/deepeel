@@ -15,6 +15,11 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title);
 // maximized: compose exactly *w x *h), 0 when the canvas chooses its own size within *w x *h (what the screen offers)
 int dp_livewin_area(int *w, int *h);
 void dp_livewin_close(void);
+// Scripted commands (tests and measures), delivered through the same event queue as the user's. Canvas coordinates.
+void dp_livewin_resize(int w, int h);
+void dp_livewin_push_click(int x, int y);
+void dp_livewin_push_key(const char *name);   // an SDL key name: "F5", "Escape"
+void dp_livewin_push_close(void);
 // The hands-on player: a view of the same window showing one machine's screen at its native size, an arrow strip on each side, and
 // the user's keyboard and USB controller as a pad mask (DP_IN_* bits of port 1). Same event pump as the live window.
 enum { DP_PLAYWIN_ARROW_W = 24, DP_PLAYWIN_FOOT = 34 };   // width of each arrow strip, in canvas pixels

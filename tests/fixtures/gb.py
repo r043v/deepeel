@@ -567,6 +567,47 @@ def build(out):
     w(r, 0x8000, *range(1, 9))                   # 8 bytes of data in bank 2 (file offset)
     save(out, "fix_bankdata", r)
 
+    # --- lock: a multi-bank witness of the campaign's coverage.  Fourteen doors, two direction presses each (a wrong one
+    # restarts the door); each opened door runs the code of its own bank.  The fork explorer opens them early; the
+    # rest of the bytes come over the whole campaign. ---
+    r = rom(16, mbc=0x19)
+    w(r, 0x100, 0x00, 0xC3, 0x50, 0x01)
+    code, labels, jumps = bytearray(), {}, []
+    def op(*b):
+        code.extend(b)
+    def jr(opcode, label):
+        op(opcode, 0)
+        jumps.append((len(code) - 1, label))
+    op(0xAF, 0xEA, 0x00, 0xC0, 0xEA, 0x01, 0xC0, 0xEA, 0x02, 0xC0)   # door, press, previous pad = 0
+    labels["loop"] = len(code)
+    op(0xF0, 0x44, 0xFE, 0x90)
+    jr(0x20, "loop")                                                 # wait for line 144
+    op(0x3E, 0x20, 0xE0, 0x00, 0xF0, 0x00, 0xF0, 0x00, 0x2F, 0xE6, 0x0F, 0x47)         # b = directions held
+    op(0xFA, 0x02, 0xC0, 0x2F, 0xA0, 0x4F, 0x78, 0xEA, 0x02, 0xC0, 0x79, 0xB7)          # c = newly pressed
+    jr(0x28, "done")
+    op(0xFA, 0x00, 0xC0, 0xFE, 0x0E)
+    jr(0x30, "done")                                                 # every door is open
+    op(0x87, 0x5F, 0xFA, 0x01, 0xC0, 0x83, 0x5F, 0x16, 0x00, 0x21, 0x00, 0x03, 0x19, 0x7E, 0xA1)   # the expected one?
+    jr(0x28, "reset")
+    op(0xFA, 0x01, 0xC0, 0x3C, 0xEA, 0x01, 0xC0, 0xFE, 0x02)
+    jr(0x38, "done")
+    op(0xAF, 0xEA, 0x01, 0xC0, 0xFA, 0x00, 0xC0, 0x3C, 0xEA, 0x00, 0xC0, 0x3C, 0xEA, 0x00, 0x20, 0xCD, 0x00, 0x40)
+    jr(0x18, "done")
+    labels["reset"] = len(code)
+    op(0xAF, 0xEA, 0x01, 0xC0)
+    labels["done"] = len(code)
+    op(0xF0, 0x44, 0xFE, 0x90)
+    jr(0x28, "done")                                                 # once per frame
+    op(0xC3, (0x150 + labels["loop"]) & 0xFF, (0x150 + labels["loop"]) >> 8)
+    for at, label in jumps:
+        code[at] = (labels[label] - at - 1) & 0xFF
+    r[0x150:0x150 + len(code)] = code
+    for i in range(28):
+        r[0x300 + i] = 1 << ((i * 5 + i // 3) % 4)
+    for bank in range(2, 16):
+        w(r, bank * 0x4000, *([0x3C] * 96), 0xC9)
+    save(out, "fix_gb_lock", r)
+
     # --- vblank: HALT waits the session clock, VBlank handler, JOYP branch ---
     # The forking explorer cannot press keys: only play sessions take both
     # JOYP branches (worker 0 holds A, worker 1 holds START).
