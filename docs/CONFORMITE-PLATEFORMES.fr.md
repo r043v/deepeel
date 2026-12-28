@@ -38,15 +38,15 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | MSX | conforme — `cov_loop_msx` | conforme — `cov_loop_msx` | conforme — `msx_native_end_to_end`, `msx_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_msx` (17,25) | conforme — `cov_loop_msx` |
 | Neo Geo | conforme — `cov_loop_neogeo` | conforme — `cov_loop_neogeo` | conforme — `ng_port_end_to_end`, `m68k_forms_ng`, `neogeo_native_parity` | conforme — `one_translator_per_processor` (réserve : doublon 68000 côté Mega Drive) | conforme — `bench_neogeo` (21,19), `bench_neogeo68k` (21,61) | conforme — `cov_loop_neogeo` |
 | Neo Geo Pocket | conforme — `cov_loop_ngp` | conforme — `cov_loop_ngp` | conforme — `ngp_end_to_end`, `ngp_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_ngp` (26,35) | conforme — `cov_loop_ngp` |
-| WonderSwan | conforme — `cov_loop_ws` | conforme — `cov_loop_ws` | conforme — `wonderswan_end_to_end`, `wonderswan_random` | conforme — `one_translator_per_processor` | conforme — `bench_ws` (47,32), `bench_ws_port` (47,32) | conforme — `cov_loop_ws` |
+| WonderSwan | conforme — `cov_loop_ws` | conforme — `cov_loop_ws` | conforme — `wonderswan_end_to_end`, `wonderswan_random` | conforme — `one_translator_per_processor` | conforme — `bench_ws` (47,32), `bench_ws_port` (26,44) | conforme — `cov_loop_ws` |
 | Vectrex | conforme — `cov_loop_vectrex` | conforme — `cov_loop_vectrex` | conforme — `vectrex_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_vectrex` (18,0) | conforme — `cov_loop_vectrex` |
 | DOS (LE) | conforme — `cov_loop_dos` | conforme — `cov_loop_dos`, `dos_end_to_end` | conforme — `dos_end_to_end`, `dos_random` | conforme — `one_translator_per_processor` | conforme — `bench_dos` (19,29 ; `bench_dos_com` hors recompilation) | conforme — `cov_loop_dos`, `dos_end_to_end` |
 | Cortex-M0+ META | conforme — `cov_loop_meta` | conforme — `cov_loop_meta` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_meta` (12,11) | conforme — `cov_loop_meta` |
 | Cortex-M0+ Pokitto | conforme — `cov_loop_pokitto` | conforme — `cov_loop_pokitto` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_pokitto` (19,0) | conforme — `cov_loop_pokitto` |
 | PICO-8 | impossible — pas de code binaire invité | sans objet — aucun repli interprété | non conforme — comparé à femto8 (`pico8_native_end_to_end`, `tests/pico8_desync.py`), pas de `--interp` | non vérifié — `p8c` hors de `one_translator_per_processor` | non conforme — aucun coût consigné | impossible — pas de code binaire invité |
 
-Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.json` ; elles diffèrent pour
-SNES (60,0 au lieu de 59,43 dans CONVENTIONS) et WonderSwan (47,32 au lieu de 44,44).
+Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.json`, reprises dans
+`CONVENTIONS-PLATEFORMES.fr.md` et `PERFORMANCES-PLATEFORMES.fr.md` (contrôle par `ctest -R 'bench_(snes|ws|ws_port|dos_com)$'`).
 
 ## Preuves
 
@@ -312,7 +312,7 @@ SNES (60,0 au lieu de 59,43 dans CONVENTIONS) et WonderSwan (47,32 au lieu de 44
   `wonderswan_random` (`tests/test_ws_random.py:212-216`).
 - (d) Traducteur V30MZ unique `system/wonderswan/emitter.cpp`, appelé par `generator.cpp:107` ;
   `test_one_translator.py:33`. Test : `one_translator_per_processor`.
-- (e) `bench_platforms.py:1315-1394` ; références `bench_reference.json:44-49` (47,32 pour `ws` et
+- (e) `bench_platforms.py:1315-1394` ; références `bench_reference.json:44-49` (47,32 pour `ws`, 26,44 pour
   `ws_port`). Tests : `bench_ws`, `bench_ws_port`.
 - (f) `select` ne part que des têtes (`emitter.cpp:571-584`) ; `plan` ne marque que des entrées
   existantes (`:594-610`). Test : `cov_loop_ws`.
@@ -392,13 +392,18 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 - (e) **Non conforme** : aucun coût consigné. La mesure est possible (instructions hôte par opcode Lua
   exécuté, comptés par la VM de femto8).
 
+## Manques comblés
+
+1. **Valeurs de référence désynchronisées de la doc** (coût : documentation) — comblé le 28 décembre 2026.
+   Vérification : `bench_reference.json` porte `snes=60.0` (`:26-28`), `ws=47.32` (`:44-46`),
+   `ws_port=26.44` (`:47-49`) — et non 47,32 comme l'indiquait ce relevé — et `dos_com=228.15` (`:53-55`).
+   `CONVENTIONS-PLATEFORMES.fr.md` (tableaux de conformité et de coûts, état WonderSwan), `CONFORMITE-PLATEFORMES.fr.md`
+   et `PERFORMANCES-PLATEFORMES.fr.md` sont alignés sur le JSON, avec `bench_ws_port` et `bench_dos_com` cités.
+   Contrôle : `ctest -R 'bench_(snes|ws|ws_port|dos_com)$'` (les valeurs mesurées restent dans la tolérance de 25 %
+   du JSON, qui n'est pas modifié).
+
 ## Manques classés du plus petit au plus gros
 
-1. **Valeurs de référence désynchronisées de la doc** (coût : documentation). `bench_reference.json`
-   porte `snes=60.0` (`:26-28`), `ws=47.32` et `ws_port=47.32` (`:44-49`), alors que CONVENTIONS donne
-   59,43 et 44,44 ; la doc ne mentionne pas `bench_ws_port` ni `bench_dos_com`. Action vérifiable :
-   réexécuter `ctest -R 'bench_(snes|ws|ws_port|dos_com)$'` et aligner la doc sur
-   `bench_reference.json` (ou remesurer et mettre à jour le JSON).
 2. **`head_limit` trop permissif** (coût : test). `memscan/tests/cov_loop.py:150-157` accepte
    `count == 0` avec une tête fournie ; il ne prouve pas que la tête listée est traduite. Action :
    exiger `count == 0` pour `head_none` et `count == 1` pour `head_one` (ou comparer l'ensemble

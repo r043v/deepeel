@@ -28,12 +28,13 @@ M/trame : millions d'instructions hôte par trame émulée, tout compris (proces
 Mesures synthétiques du 27 décembre 2026, refaites avec le code courant le 28 décembre pour le Z80 son du Neo Geo et DOS (hors jeu, hors boucle d'attente,
 `perf stat -e instructions:u`, fixtures et commande décrites dans
 [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)) : Game Boy 12,91 / 87,46 ; SG-1000 13,45 / 78,45 ;
-Master System 16,24 / 82,13 ; Game Gear 16,24 / 85,46 ; MSX 17,25 / 80,12 ; NES 8,53 / 61,11 ; PC Engine
-21,31 / 55,44 ; Mega Drive 30,19 / 273,63 ; SNES CPU-only 59,43 / 831,68 (28 décembre, avant 80,16 / 1006,04) ; Vectrex 18,00 / 143,38 ; Neo Geo
-Z80 21,19 / 104,84 ; Neo Geo Pocket 26,14 / 301,44 ; WonderSwan 134,22 / 287,24 ; DOS 19,29 / 337,13 ;
-Cortex-M0+ META 12,33 / 218,78 ; Pokitto 19,00 / 206,00 (18,67 / 200,67 avec le LTO par défaut du script ;
+Master System 16,24 / 82,13 ; Game Gear 16,24 / 85,46 ; MSX 17,25 / 80,12 ; NES 8,52 / 61,11 ; PC Engine
+21,31 / 55,44 ; Mega Drive 30,21 / 273,63 ; SNES CPU-only 60,0 / 831,68 (28 décembre, avant 80,16 / 1006,04) ; Vectrex 18,00 / 143,38 ; Neo Geo
+Z80 21,19 / 104,84 ; Neo Geo Pocket 26,35 / 301,44 ; WonderSwan 47,32 / 271,02 (portage `--ws-port` 26,44) ; DOS 19,29 / 337,13
+(`bench_dos_com`, COM interprété sans recompilation, 228,15) ;
+Cortex-M0+ META 12,11 / 229,33 ; Pokitto 19,00 / 206,00 (18,67 / 200,67 avec le LTO par défaut du script ;
 avant le 28 décembre, 107,22 / 198,78 avec LTO, voir `docs/platform/m0plus/RECOMPILATION.fr.md`) ; Saturn 103,83 / 351,69 (code traduit /
-interpréteur du même projet). GP32 et GBA ne sont pas mesurés sur fixture synthétique dans ce tableau ; les
+interpréteur du même projet). Ces valeurs natives sont alignées sur `tests/bench_reference.json`. GP32 et GBA ne sont pas mesurés sur fixture synthétique dans ce tableau ; les
 anciens chiffres de jeu ne sont pas repris. Ce sont des observations d'outil, pas des mesures matérielles, et elles ne se comparent pas aux
 lignes de jeux ci-dessus.
 
@@ -321,7 +322,7 @@ deepeel de 240 s sur 2 cœurs ; `perf stat -e instructions:u`. Détail et métho
 - **Défaut corrigé** : le code traduit prenait `JBE`/`JA` avec « CF et ZF » ; les deux jeux essayés divergeaient de
   `--interp`. Les anciens chiffres de jeu WonderSwan mesuraient donc une exécution fausse.
 - **Code traduit** : blocs au lieu d'une tête par instruction couverte, `RET` proches dans la région. `bench_ws`
-  passe de 100,65 à 44,44. **Aucun gain sur les deux jeux** (6,10 → 6,18 G et 4,35 → 4,35 G à correctif égal) : le
+  passe de 100,65 à 47,32 (26,44 pour le portage `--ws-port` après le changement de modèle de temps). **Aucun gain sur les deux jeux** (6,10 → 6,18 G et 4,35 → 4,35 G à correctif égal) : le
   processeur y pèse peu.
 - **Rendu logiciel** : rangées de huit points. Rockman & Forte 6,18 → 3,85 G (-38 %), Ganso Jajamaru-kun
   4,35 → 2,39 G (-45 %), mêmes empreintes que `--interp`. Le logiciel reste le défaut face au compositeur Vulkan.
