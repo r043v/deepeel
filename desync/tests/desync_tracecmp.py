@@ -33,6 +33,18 @@ def main(exe):
         assert run(exe, *args).returncode == 0
         assert run(exe, *args[:-2], "108:108", "r7").returncode == 2
 
+        # --costs: no alignment needed, the other core's pc shift is found, the slow load is named
+        def cost(pc, d):
+            return f"ct f=1 pc={pc:x} npc=0 d={d} r={','.join(['0'] * 16)} sr=0 pr=0 gbr=0 vbr=0 mac=0,0\n"
+        body = [(0x200, 10), (0x202, 1), (0x204, 2)]
+        left.write_text("".join(cost(pc, c) for pc, c in body * 5))
+        right.write_text("".join(cost(pc + 4, 1 if pc == 0x200 else c) for pc, c in (body[1:] + body[:1]) * 8))
+        r = run(exe, "cyclediff", left, right, "--costs")
+        assert r.returncode == 1 and "B pc = A pc +4" in r.stdout, r.stdout + r.stderr
+        assert "COST pc=00000200: A 5 x 10.00 cycles, B 8 x 1.00 (A spends +45)" in r.stdout, r.stdout
+        assert r.stdout.count("COST ") == 1, r.stdout
+        assert run(exe, "cyclediff", left, left, "--costs").returncode == 0
+
         a = [ins(0x8000 + i, i & 255, i) for i in range(60)]
         b = ["I 7000 a=00\n"] * 3 + [ins(0x8000 + i, i & 255, i + 9) for i in range(60)]
         b[3 + 40] = ins(0x8000 + 40, 0x99, 0)

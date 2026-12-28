@@ -56,9 +56,93 @@ static int probe(FILE *fa, FILE *fb, uint32_t pa, uint32_t pb, int reg) {
     }
 }
 
+// --costs: mean cycle cost per instruction address, for traces that never run in step (one core is late, or waits in a
+// loop the other has left).  A core may report a shifted pc (pipeline), so the shift of B that makes the means agree
+// best is chosen first.  Ranked by the cycles A spends above B's mean for the instructions A executed.
+typedef struct { uint32_t pc; long n; double cycles; } Cost;
+typedef struct { Cost *e; size_t cap, used; } Costs;
+
+static Cost *cost_slot(const Costs *t, uint32_t pc) {
+    size_t i = (size_t)(pc * 2654435761u) & (t->cap - 1);
+    while (t->e[i].n && t->e[i].pc != pc) i = (i + 1) & (t->cap - 1);
+    return &t->e[i];
+}
+
+static int cost_add(Costs *t, uint32_t pc, long n, double cycles) {
+    if (2 * (t->used + 1) > t->cap) {
+        Costs g = { calloc(t->cap ? 2 * t->cap : 4096, sizeof *g.e), t->cap ? 2 * t->cap : 4096, t->used };
+        if (!g.e) return 0;
+        for (size_t i = 0; i < t->cap; i++) if (t->e[i].n) *cost_slot(&g, t->e[i].pc) = t->e[i];
+        free(t->e);
+        *t = g;
+    }
+    Cost *c = cost_slot(t, pc);
+    if (!c->n) { c->pc = pc; t->used++; }
+    c->n += n; c->cycles += cycles;
+    return 1;
+}
+
+typedef struct { uint32_t pc; long na, nb; double ma, mb, excess; } Row;
+
+static int by_excess(const void *a, const void *b) {
+    const double x = ((const Row *)a)->excess, y = ((const Row *)b)->excess, ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    return ax < ay ? 1 : ax > ay ? -1 : ((const Row *)a)->pc < ((const Row *)b)->pc ? -1 : 1;
+}
+
+static int costs(FILE *fa, FILE *fb, long top) {
+    Costs t[2] = { { 0 }, { 0 } };
+    long count[2] = { 0, 0 }, total[2] = { 0, 0 };
+    char line[2048];
+    Ct c;
+    for (int side = 0; side < 2; side++)
+        while (next(side ? fb : fa, &c, line, sizeof line)) {
+            if (!cost_add(&t[side], c.pc, 1, c.d)) { perror("cyclediff"); return 2; }
+            count[side]++; total[side] += c.d;
+        }
+    if (!count[0] || !count[1]) { printf("cyclediff: no instruction in one of the traces\n"); return 2; }
+    static const int shifts[] = { 0, 2, -2, 4, -4 };
+    int shift = 0;
+    double best = -1;
+    for (unsigned k = 0; k < sizeof shifts / sizeof *shifts; k++) {
+        double gap = 0, weight = 0;
+        for (size_t i = 0; i < t[0].cap; i++) {
+            const Cost *a = &t[0].e[i];
+            if (!a->n) continue;
+            const Cost *b = cost_slot(&t[1], a->pc + (uint32_t)shifts[k]);
+            const long n = !b->n ? 0 : a->n < b->n ? a->n : b->n;
+            const double d = n ? a->cycles / a->n - b->cycles / b->n : 0;
+            gap += n * (d < 0 ? -d : d); weight += n;
+        }
+        // the share of A's instructions without a partner counts as a gap too, or a shift that matches little would win
+        const double score = (weight ? gap / weight : 1e9) + 100.0 * (1.0 - weight / count[0]);
+        if (best < 0 || score < best) { best = score; shift = shifts[k]; }
+    }
+    Row *rows = malloc((t[0].used ? t[0].used : 1) * sizeof *rows);
+    if (!rows) { perror("cyclediff"); return 2; }
+    size_t n = 0;
+    for (size_t i = 0; i < t[0].cap; i++) {
+        const Cost *a = &t[0].e[i];
+        if (!a->n) continue;
+        const Cost *b = cost_slot(&t[1], a->pc + (uint32_t)shift);
+        if (!b->n) continue;
+        const double ma = a->cycles / a->n, mb = b->cycles / b->n, excess = a->n * (ma - mb);
+        if (excess > 0.5 || excess < -0.5) rows[n++] = (Row){ a->pc, a->n, b->n, ma, mb, excess };
+    }
+    qsort(rows, n, sizeof *rows, by_excess);
+    printf("cyclediff: A %ld instructions, %.2f cycles each; B %ld instructions, %.2f; B pc = A pc %+d\n",
+           count[0], (double)total[0] / count[0], count[1], (double)total[1] / count[1], shift);
+    for (size_t i = 0; i < n && i < (size_t)top; i++)
+        printf("COST pc=%08x: A %ld x %.2f cycles, B %ld x %.2f (A spends %+.0f)\n",
+               rows[i].pc, rows[i].na, rows[i].ma, rows[i].nb, rows[i].mb, rows[i].excess);
+    if (!n) printf("cyclediff: same mean cost at every common instruction\n");
+    free(rows); free(t[0].e); free(t[1].e);
+    return n ? 1 : 0;
+}
+
 int dp_desync_cyclediff(int argc, char **argv) {
     unsigned probe_a = 0, probe_b = 0;
     int reg = -1;
+    long top = 0;
     const char *pa = NULL, *pb = NULL; long lag = 0, ctx = 6, drift_show = 8; int lag_given = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--probe")) {
@@ -68,14 +152,21 @@ int dp_desync_cyclediff(int argc, char **argv) {
             for (reg = 0; reg < 22 && strcmp(argv[i], NAMES[reg]); reg++) {}
             if (reg == 22) return 2;
         }
+        else if (!strcmp(argv[i], "--costs")) { if (!top) top = 20; }
+        else if (!strcmp(argv[i], "--top") && i + 1 < argc) top = atol(argv[++i]);
         else if (!strcmp(argv[i], "--lag") && i + 1 < argc) { lag = atol(argv[++i]); lag_given = 1; }
         else if (!strcmp(argv[i], "--context") && i + 1 < argc) ctx = atol(argv[++i]);
         else if (!strcmp(argv[i], "--drift") && i + 1 < argc) drift_show = atol(argv[++i]);
         else if (!pa) pa = argv[i]; else if (!pb) pb = argv[i];
     }
-    if (!pa || !pb || (reg >= 0 && lag_given)) { fprintf(stderr, "usage: desync cyclediff A B [--lag N | --probe HEX_PC_A:HEX_PC_B REGISTER] [--context K] [--drift K]\n  lockstep from the first line of each (traces started at frame 0); --lag N instead pairs A frame f with B frame f+N; logs from DEEPEEL_SAT_CYCLETRACE / REF_CYCLETRACE\n"); return 2; }
+    if (!pa || !pb || (reg >= 0 && lag_given) || (top && (reg >= 0 || lag_given))) { fprintf(stderr, "usage: desync cyclediff A B [--lag N | --probe HEX_PC_A:HEX_PC_B REGISTER | --costs [--top N]] [--context K] [--drift K]\n  lockstep from the first line of each (traces started at frame 0); --lag N instead pairs A frame f with B frame f+N; logs from DEEPEEL_SAT_CYCLETRACE / REF_CYCLETRACE\n"); return 2; }
     FILE *fa = fopen(pa, "r"), *fb = fopen(pb, "r");
     if (!fa || !fb) { perror("cyclediff"); return 2; }
+    if (top) {
+        const int result = costs(fa, fb, top);
+        fclose(fa); fclose(fb);
+        return result;
+    }
     if (reg >= 0) {
         int result = probe(fa, fb, probe_a, probe_b, reg);
         fclose(fa); fclose(fb);

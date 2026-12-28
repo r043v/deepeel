@@ -444,6 +444,11 @@ cœurs ne démarrent pas au même point (m0boy à `0x20000200` après le BIOS, S
 ne commencent pas à la même instruction ; la comparaison instruction par instruction demande donc un point de
 départ commun. Le journal d'évènements (tick exact, périphériques, IRQ) sert à le trouver.
 
+Sans point commun (un cœur est en retard, ou attend dans une boucle que l'autre a quittée), `cyclediff A B --costs
+[--top N]` compare le **coût moyen par adresse d'instruction** sur toute la fenêtre : il cherche d'abord le décalage de PC
+entre les deux cœurs (pipeline : Saturnus affiche le PC +4) puis classe les adresses par cycles dépensés en trop par A.
+Une lecture à 9-11 cycles contre 1-3 désigne un cache coupé ou manqué (Saturn Bomberman : `mov.w` sur CCR).
+
 ### Chronologie des instructions et des accès MMIO
 
 `deepeel desync run --timing-trace` ajoute un fichier `*.timing.tsv` par

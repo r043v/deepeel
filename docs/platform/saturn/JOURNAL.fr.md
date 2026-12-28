@@ -1,10 +1,35 @@
 # Sega Saturn : journal détaillé
 
+## 28 décembre 2026 — Bomberman : les 6 et 54 trames de retard CD (CCR et INTBACK)
+
+Deux causes dans m0boy, aucune dans le lecteur CD.
+
+**CCR écrit en 16 bits.** À la trame 1 160 le jeu écrit le mot `$0011` à `$FFFFFE92` (`pc=06006214`). m0boy découpait
+l'écriture en octets : CCR recevait `$00` et le cache du maître restait coupé jusqu'à la fin. Les lectures coûtaient 9 à
+11 cycles au lieu de 1 à 3, et la fenêtre de traitement 1 253 → 1 259 en durait 12. Saturnus (`OnChipRegWrite`) et Ymir
+(`OnChipRegWriteWord`) prennent l'octet bas du mot sur `$FE92-$FE9E` ; le manuel SH7604 ne décrit que l'accès octet.
+
+**INTBACK état puis périphériques.** Avec `IREG1` bit 1 à 0 (optimisation du temps d'acquisition, ST-169), la première
+acquisition demandée par CONTINUE attend elle aussi la fin de trame : SF reste posé. m0boy répondait aussitôt
+(phase ≈ 32 857 au lieu de ≈ 364 370), et les 16 paires RESENAB/RESDISA du jeu, qui attendent SF, partaient trop tôt.
+
+**Mesure (film 2615M, sans cartouche).** Les cinq commandes Play tombent aux trames 1 163, 1 169, 1 182, 1 258 et 1 449,
+soit à chaque fois l'étiquette de la référence moins un (convention de numérotation de Saturnus). Les secteurs de la
+vidéo consommés sont identiques.
+
+**Reste ouvert : Start à 1 850.** Le jeu lit bien Start à cette trame, mais la boucle vidéo ne passe pas par la lecture
+des manettes entre 1 848 et 1 853, alors que Saturnus y passe quand Start est tenu : l'introduction continue chez nous
+(premier écart d'écran au-delà de 5 % à la trame de référence 1 886). Les appels tombent aux mêmes trames jusqu'à
+1 844. `desync cyclediff --costs` (ajouté pour ce cas : coût moyen par instruction, sans alignement) montre encore un
+cycle de trop sur certaines instructions du décodage vidéo (`0609534C`, `06095328`, `0609540C`, adresses des nôtres) ;
+le lien avec la lecture manquée n'est pas démontré.
+
 ## 28 décembre 2026 — branche de fidélité vérifiée sur tout NiGHTS
 
 Film 3810M entier (69 997 trames) contre Saturnus 2.2.1 : sur les 42 367 trames comparées à la fois avec et sans ces
 corrections, une seule diffère (trame 1018, seuil de 5 %). Coût : sur les 3 000 premières trames, 587,8 G instructions
 hôte contre 565,4 G (**recul de 4 %**, `deepeel` sans LTO, `--replay-only`), non expliqué.
+
 
 ## 28 décembre 2026 — Bomberman contre Saturnus, et deux réglages du watch
 

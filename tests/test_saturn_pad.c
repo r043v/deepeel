@@ -62,6 +62,23 @@ int main(void)
         saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
         CHECK(o[4] == 0xff && o[6] == second[i], "button %u data2 %02x", i, o[6]);
     }
+    // Status then peripherals, time-optimised: the scan the CONTINUE asks for waits for the frame end too.
+    s->state.video_phase = saturn_line_cycles(s);
+    s->state.smpc[0x01] = 0x01; s->state.smpc[0x03] = 0x08;
+    saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);
+    saturn_devices_tick(s, s->state.smpc_done - s->state.cycles);
+    CHECK(s->state.intback_next, "status first");
+    DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 7);
+    s->state.video_phase = saturn_line_cycles(s);
+    saturn_mmio_write(s, base + 1, 1, 1, 0x80);
+    CHECK(s->state.smpc_done == s->state.smpc_sf_until && s->state.smpc_done - s->state.cycles > 100u * saturn_line_cycles(s),
+          "optimised scan after CONTINUE waits for the frame end, %llu cycles",
+          (unsigned long long)(s->state.smpc_done - s->state.cycles));
+    saturn_devices_tick(s, s->state.smpc_done - s->state.cycles - 1);
+    CHECK(s->state.smpc[0x63] && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)), "SF held until the scan");
+    saturn_devices_tick(s, 1);
+    CHECK(!s->state.smpc[0x63] && (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 7)), "report and SF release together");
+    s->state.smpc[0x01] = 0x00;
     s->state.pad3d_enabled = 1;
     for (unsigned i = 0; i < 4; i++) s->state.pad3d_axes[i] = 50 * i;
     saturn_mmio_write(s, base + 0x1f, 1, 0, 0x10);

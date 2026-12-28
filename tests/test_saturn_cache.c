@@ -55,6 +55,36 @@ int main(void)
         printf("FAIL external aliases: new=%08x cached=%08x\n", r[5], r[2]);
         fail = 1;
     }
+    // CCR takes the low byte of a word write (Saturnus, Ymir): $0011 purges and enables, as software does it.
+    // A byte mirror ($FE93) reaches the same register.
+    static const uint8_t ccr_code[] = {
+        0x60, 0x30,   // mov.b @r3,r0   (fills the line)
+        0x21, 0x21,   // mov.w r2,@r1
+        0x60, 0x30,   // mov.b @r3,r0   (purged: the new byte)
+        0x60, 0x30,   // mov.b @r3,r0   (cache still on: the line)
+    };
+    for (unsigned mirror = 0; mirror < 2; ++mirror) {
+        saturn_reset(&s, 0x06004000u, 0x06008000u);
+        if (!saturn_load(&s, 0x06004000u, ccr_code, sizeof ccr_code)) return 1;
+        saturn_poke(&s, 0xfffffe92u, 0x01);
+        saturn_poke(&s, 0x06007000u, 0x11);
+        uint32_t *g = DP_SAT_CPU_M(&s.state).r;
+        g[1] = mirror ? 0xfffffe94u : 0xfffffe92u;
+        g[2] = 0x0011;
+        g[3] = 0x06007000u;
+        if (!saturn_step(&s)) return 1;
+        saturn_poke(&s, 0x06007000u, 0x22);
+        if (!saturn_step(&s) || !saturn_step(&s)) return 1;
+        const uint32_t purged = g[0] & 0xffu;
+        saturn_poke(&s, 0x06007000u, 0x33);
+        if (!saturn_step(&s)) return 1;
+        const uint32_t kept = g[0] & 0xffu;
+        if (purged != 0x22u || kept != 0x22u || saturn_peek(&s, 0xfffffe92u) != 0x01u) {
+            printf("FAIL CCR word write at %08x: read %02x then %02x, ccr %02x (want 22 22 01)\n",
+                   mirror ? 0xfffffe94u : 0xfffffe92u, purged, kept, saturn_peek(&s, 0xfffffe92u));
+            fail = 1;
+        }
+    }
 #ifdef SATURN_HAS_DIVU_TIMING
     // A cached VDP1 read fills four longwords once. The cache-through
     // alias always pays two 16-bit beats even for a byte.
