@@ -1012,3 +1012,64 @@ d'IRQ reste explicite dans le code invité (le test n'utilise que R8/R9,
 préservés par le gestionnaire) ; la matérialisation aux frontières écrit
 tous les registres utilisés par la région, sans analyse fine des valeurs
 vivantes inter-régions.
+
+## R6 · Fil dédié au SH-2 esclave, son 68000 traduit et échantillons sous charge (28 décembre 2026)
+
+L'option `SATURN_SLAVE_THREAD` ajoute dans `targets/saturn/runtime/saturn_port_core.h`
+un fil `pthread` dédié à l'exécution de l'esclave. À chaque point de
+synchronisation du port (`port_slave`, après une tranche maître ou un
+événement), le maître dépose une tâche `(Saturn *, cible)` et attend sa fin
+sous mutex/condition ; le fil travaille seul sur `Saturn`, donc les
+échanges restent sérialisés et déterministes mais passent bien par un
+autre fil. Les diagnostics `port_slave_thread_jobs` et
+`port_slave_thread_id` permettent de vérifier l'offload. Cette option est
+désactivée par défaut : aucun recouvrement temporel maître/esclave n'est
+encore fait (le maître bloque pendant la tâche), donc aucun gain de vitesse
+n'est revendiqué.
+
+Le pilote `m0boy/tests/saturn_r6_rows.py` contient deux tâches SH-2 :
+le maître publie M1, libère l'esclave, attend S1, publie M2, libère à
+nouveau, attend S2 puis publie M3 dans un journal WRAM ; l'esclave recopie
+une boîte aux lettres (`12345678`) et publie S1/S2. Il ajoute une tâche
+son 68000 (`7007 5200 11C0 2000 60F8` : MOVEQ #7,D0 ; ADDQ.B #1,D0 ;
+MOVE.B D0,($2000).W ; BRA.S) traduite en C par `port_sound.c` (1 program,
+1 région, 4 instructions) ; `sat68k_holds(0x1000, ...)` le confirme.
+Un secteur CDDA/routage SCSP (EXTS0, slot 16 `0xE0`, volume `0x0F`) fournit
+des échantillons non nuls au puits audio. Le C SH généré fait 4 régions,
+77 instructions, 20 entrées ; l'inventaire relève 6 attentes d'un bloc
+(4 `shared` + 2 boucles d'arrêt ambiguës), 0 plus longue, 0 délai.
+
+`saturn_r6` rejoue le scénario quatre fois : deux fois sans charge et deux
+fois avec deux fils « burner » qui tournent avant et pendant
+`saturn_run`. Résultat identique sur les quatre exécutions :
+
+- journal `00004D31 00005331 00004D32 00005332 00004D33` (M1,S1,M2,S2,M3) ;
+- boîte `12345678`, fin maître `600D`, fin esclave `D0D0` ;
+- octet son `0x2000` passé du témoin `A5` à `80` (seul le premier octet
+  est écrit, le voisin reste `5A`) ;
+- `port_slave_thread_jobs = 264`, identifiant du fil esclave distinct de
+  celui du thread principal ;
+- 737 échantillons audio, empreintes gauche/droite identiques
+  `8c4a221ed8a82d87` ; durées murales observées 0,0030–0,0043 s, sans
+  blocage.
+
+L'équivalent natif DSP est vérifié par `saturn_dsp_port` : 24 programmes
+d'effet compilés contre l'interpréteur sur 3 000 échantillons chacun
+(même état DSP/SCSP). `saturn_sound_cpu` vérifie aussi les deux miroirs du
+68000.
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_r6|saturn_fn|saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts|saturn_dsp_port|saturn_sound_cpu)$' \
+  --output-on-failure -j1 --timeout 60
+```
+
+Résultat : 8/8 réussis. Limites mesurées : fil esclave sérialisé (pas de
+parallélisme simultané, temps muraux comparables sous charge) ; sur les
+exécutions testées, les deux fils de charge n'ont pas allongé sensiblement
+les 3–4 ms du scénario, donc la preuve porte sur l'égalité stricte des
+sorties et l'absence de blocage plutôt que sur une différence de temps.
+Le 68000 son et le DSP s'exécutent encore dans les ticks périphériques du
+fil maître, pas sur un fil séparé ; les programmes testés sont des tâches
+synthétiques (4 instructions 68000, 24 petits programmes DSP), pas encore
+les pilotes complets d'un jeu.

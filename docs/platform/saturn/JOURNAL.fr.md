@@ -1482,3 +1482,39 @@ ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
 ```
 
 Prochaine action R6, concurrence (SH-2 esclave sur son fil) et son.
+
+## 28 décembre 2026 · R6, fil dédié au SH-2 esclave et son sous charge
+
+Départ deepeel `fa30b56f`, m0boy `14854692` ; changement m0boy `57b5cfda`.
+Travail dans les worktrees `m0boy-r4`/`memscan-r4`, build
+`/run/media/m/Windows/nights/br/plan/m0-r4`.
+
+- `SATURN_SLAVE_THREAD` : fil pthread dédié à `port_slave_body`, soumission
+  mutex/condition à chaque `port_slave`, compteurs
+  `port_slave_thread_jobs`/`port_slave_thread_id` ; option OFF par défaut,
+  cible `saturn_r6_test` compilée avec. Le fil maître attend la fin de
+  chaque tâche : sérialisation déterministe, pas de recouvrement.
+- `saturn_r6_rows.py` : SH-2 maître/esclave avec journal M1/S1/M2/S2/M3 et
+  boîte aux lettres ; 4 régions SH, 77 instructions, 20 entrées ; tâche
+  68000 son `7007 5200 11C0 2000 60F8` traduite (port_sound.c : 1 programme,
+  1 région, 4 instructions) et `sat68k_holds(0x1000)` vrai ; CDDA/SCSP
+  EXTS0 (slot 16 route `0xE0`, volume `0x0F`) pour des échantillons non nuls.
+- `saturn_r6` (4 exécutions : 2 sans charge, 2 avec 2 fils burner) :
+  journal identique `00004D31 00005331 00004D32 00005332 00004D33`, boîte
+  `12345678`, `600D`, `D0D0`, octet son `A5`→`80`, 264 tâches sur le fil
+  esclave, identifiant distinct du principal, 737 échantillons, empreinte
+  `8c4a221ed8a82d87` sur gauche et droite, 0,0030–0,0043 s, aucun blocage.
+- Régressions et équivalents : 8/8 verts (`saturn_r6`, `saturn_fn`,
+  `saturn_dev`, `saturn_sync`, `saturn_wait`, `saturn_port_cuts`,
+  `saturn_dsp_port` 24 programmes DSP ×3 000 échantillons identiques à
+  l'interpréteur, `saturn_sound_cpu`). Limites : pas de parallélisme
+  simultané ni gain mesuré (charge sans effet notable sur 3–4 ms), son/DSP
+  encore sur le fil maître, tâches synthétiques seulement.
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_r6|saturn_fn|saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts|saturn_dsp_port|saturn_sound_cpu)$' \
+  --output-on-failure -j1 --timeout 60
+```
+
+Prochaine action R7, identité du code dynamique et replis signalés.

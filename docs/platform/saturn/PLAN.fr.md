@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**28 décembre 2026 · R5 fonctions C directes, registres locaux et retours après IRQ vérifiés. Suite R6, concurrence et son.**
+**28 décembre 2026 · R6 fil esclave sérialisé, son 68000 traduit et échantillons vérifiés sous charge. Suite R7, code dynamique.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -339,3 +339,17 @@ imbriquée main→F1→F2→F3 (R0=63, R4 conservé), la sauvegarde de PR et le
 retour après 224 IRQ HBlank. 7/7 tests ciblés réussis. Voir
 [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
 Prochaine action R6, SH-2 esclave sur son fil et équivalents son.
+
+### 28 décembre 2026 · R6, fil dédié au SH-2 esclave et son sous charge
+
+Départ deepeel `fa30b56f`, m0boy `14854692`, changement m0boy `57b5cfda`.
+Le SH-2 esclave s'exécute sur un fil dédié synchronisé par tâches
+sérialisées (264 tâches, identifiant de fil distinct) ; maître et esclave
+publient M1/S1/M2/S2/M3 dans un journal identique sous 0 et 2 fils de
+charge, avec boîte aux lettres, drapeaux et 737 échantillons audio
+d'empreinte `8c4a221ed8a82d87`. Une tâche 68000 générale est traduite par
+`port_sound.c` et `saturn_dsp_port` valide 24 programmes DSP contre
+l'interpréteur ; 8/8 tests ciblés réussis. Voir [la couverture](COUVERTURE.fr.md)
+et [le journal](JOURNAL.fr.md). Limite : fil sérialisé sans recouvrement
+parallèle, donc pas de gain mesuré. Prochaine action R7, code dynamique
+et replis.
