@@ -1,5 +1,7 @@
 # Cortex-M0+ (Gamebuino META, Pokitto) : exploration et recompilation
 
+> [Plan permanent META et Pokitto](../RECOMPILATION-M0PLUS.fr.md). Les mentions de gm0 ci-dessous décrivent le chemin historique à supprimer.
+
 État relevé le 27 décembre 2026. Les firmwares sont des images `.bin` synthétiques ou des
 firmwares fournis par l'utilisateur ; aucune ROM commerciale n'est utilisée dans les tests.
 
