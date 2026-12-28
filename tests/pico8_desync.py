@@ -768,6 +768,31 @@ __gfx__
 """)
         split_cart = cart.read_text()
         split_trace = capture(reference, "split")
+        # filled ellipses under clip and camera, and sqrt over its range, against femto8.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ clip(3,5,100+n%20,90)
+ camera(n%7-3,n%5-2)
+ circfill(n%140-10,40,n%23,8)
+ ovalfill(-20+n%9,60,50+n%11,100,11)
+ circfill(101,7,12,12)
+ camera()
+ clip()
+ local v={0,0.0001,1,2,n,n*0.37,32767,16384.5,-4}
+ for i=1,#v do
+  local r=sqrt(v[i])
+  pset(i,110,flr(r)%16)
+  pset(i,111,flr(r*16)%16)
+  pset(i,112,flr(r*256)%16)
+  pset(i,113,flr(r*4096)%16)
+ end
+ n+=1
+end
+__gfx__
+""")
+        spans_cart = cart.read_text()
+        spans = capture(reference, "spans")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -878,6 +903,7 @@ __gfx__
             ("fill", fill_cart, fill),
             ("mem", mem_cart, mem),
             ("split", split_cart, split_trace),
+            ("spans", spans_cart, spans),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),

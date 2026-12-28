@@ -762,3 +762,8 @@ Desert Drift manquait de mémoire : les en-têtes du tas limitaient à 64 Kio. L
 ## 2026-12-29 — P04, premier pas — profil de Desert Drift, print et liste des trous
 
 Profil (300 trames, instructions hôte) : print 24 %, sspr 10 %, alloc_imm_try 10 %, line 9 %, raw_get_str 11 %. print lit maintenant une rangée de glyphe en un mot et saute les glyphes hors clip ; l'allocateur ne parcourt plus la liste des trous quand aucun n'est assez grand. **3,30 → 2,73 M instructions par image (−17 %)**. Scénarios femto8 et CTest verts. Essai rejeté : servir les grosses demandes d'objets depuis la zone libre (4,11 M, les tampons parcourent alors le tas). Restent : alloc_imm_try (~11 %), raw_get_str (~14 %), sspr, line.
+
+<a id="p12a"></a>
+## 2026-12-29 — P12, premier pas — ellipses pleines et sqrt
+
+Profils : Train Ride passait 18 % dans les rangées d'ellipses (pixel par pixel) et 9 % dans sqrt ; Celeste 16 % dans les sprites et 11 % dans les lectures de champs, le code Lua traduit restant une petite part. Les rangées passent par le remplissage de rectfill et sqrt démarre au premier bit utile. **Train Ride 419 k → 354 k instructions par image (−15 %)**, scénario spans (clip, caméra, sqrt) identique à femto8, CTest 1/1. Ces parts sont mesurées sur PC ; sur Cortex-M0+ elles peuvent différer.
