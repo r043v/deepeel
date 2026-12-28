@@ -32,6 +32,13 @@ bornée de `slow_` avec repli sur la division générale. Les 2 048 cas `snes_re
 essais `snes_native_end_to_end` et `snes_port_end_to_end` restent la preuve de parité ; le hash du banc
 reste identique à `--interp`.
 
+Le 28 décembre (6502-1b, m0boy `ac5d8892`), la marge de fenêtre du mode rapide couvre désormais tout le
+segment entre deux contrôles d'échéance (et non sa seule instruction la plus chère) et le spin `BRA *`
+ne double plus sa récupération : les échéances 1..600, 2 000 000 et 20 000 000 cycles, le scénario
+système audio SPC/DSP et les essais `snes_native_end_to_end` donnent les mêmes `cycles`, `run_hash`,
+`image_hash`, `audio_hash` et WAV que `--interp`, sans filtrage ; le banc donne 59,44 / 831,68.
+Détail, captures et limites dans [RECOMPILATION-6502](../RECOMPILATION-6502.fr.md).
+
 ## Constats
 
 Les numéros renvoient aux deux audits d'origine.

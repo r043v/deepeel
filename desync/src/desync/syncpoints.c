@@ -2,7 +2,8 @@
 // text logs of `sp <clock> <pc hex>` lines in execution order: the reference has one per instruction, the candidate only
 // the points where it can be observed (block entries, interpreter fallbacks).  Every candidate point must lie on the
 // reference's path, same clock and same pc; the first that does not is reported with the last common point and the
-// reference's instructions from there, which is where the candidate's block went its own way.
+// reference's instructions from there, which is where the candidate's block went its own way.  A candidate point after
+// the reference's last point is a divergence too: the candidate ran past the reference's stop deadline or state.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,7 +45,14 @@ int dp_desync_syncpoints(int argc, char **argv) {
             fseek(fr, common_at, SEEK_SET);
             Point last = common, p;
             while (next_point(fr, &p)) last = p;
-            if (c.clock > last.clock) { printf("reference ends at clock %llu before the candidate\n", last.clock); rc = 2; break; }
+            if (c.clock > last.clock) {
+                printf("DIVERGENCE at sync point %llu: candidate at clock %llu pc %05lx, "
+                       "after the reference ended at clock %llu pc %05lx\n",
+                       matched + 1, c.clock, c.pc, last.clock, last.pc);
+                printf("  last common point: clock %llu pc %05lx\n", common.clock, common.pc);
+                rc = 1;
+                break;
+            }
         }
         if (have_ref && r.clock == c.clock && r.pc == c.pc) {
             common = c;

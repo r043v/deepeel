@@ -110,3 +110,14 @@ une table bornée, avec repli sur la division générale. Le hash du banc reste 
 Mesure : 80,52 → 59,43 instructions hôte par instruction invitée avec le script (sans LTO : 83,61 →
 61,16). `snes_recompilation_total` (2 048 cas), `snes_native_end_to_end` et `snes_port_end_to_end`
 restent verts.
+
+## 28 décembre 2026 — 6502-1b : dépassement d'échéance, événements et spin BRA
+
+Le témoin `b54d0a91` dépassait l'échéance de 20 000 000 cycles de 11 cycles (`$801C` contre `$8010`)
+parce que le mode rapide, qui ne contrôle qu'aux étiquettes, recevait une marge de fenêtre limitée à la
+plus chère instruction au lieu du segment entier entre deux contrôles ; le même trou faisait diverger
+la fixture HDMA/lectures `$4212` en mode rapide. La marge porte sur le segment ; de plus, `BRA *` ne
+facture plus deux fois sa récupération d'opérande avant `SNES_SPIN`, ce qui supprime un écart d'une
+trame/cycle sur le scénario audio SPC/DSP. Les échéances voisines (1..600, 2M, 20M), les scénarios
+précis/rapide et le son concordent maintenant sans filtrage avec `--interp` ; le banc reste à 59,44 /
+831,68. Captures `desync syncpoints` et limites : [RECOMPILATION-6502](../RECOMPILATION-6502.fr.md).

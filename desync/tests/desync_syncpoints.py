@@ -20,8 +20,10 @@ def main(exe):
         p = run(exe, str(ref), str(good))
         assert p.returncode == 0 and "identical: 3 sync points" in p.stdout, p.stdout + p.stderr
         p = run(exe, str(ref), str(bad))
-        assert p.returncode in (1, 2), p.stdout
-        assert "last common point: clock 2 pc 00855" in p.stdout or "reference ends" in p.stdout, p.stdout
+        assert p.returncode == 1, p.stdout
+        assert "DIVERGENCE at sync point 3: candidate at clock 192 pc 00850" in p.stdout, p.stdout
+        assert "after the reference ended at clock 8 pc 00857" in p.stdout, p.stdout
+        assert "last common point: clock 2 pc 00855" in p.stdout, p.stdout
         bad.write_text("sp 0 850\nsp 2 855\nsp 7 850\n")
         p = run(exe, str(ref), str(bad), "--context", "2")
         assert p.returncode == 1 and "DIVERGENCE at sync point 3" in p.stdout, p.stdout
