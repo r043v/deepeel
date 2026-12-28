@@ -45,7 +45,7 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 | Coût (e) | « non mesuré » pour les deux ; `bench_platforms.py` n'a pas de banc ARM. Les rapports actuels viennent de jeux. | `bench_gba` et `bench_gp32` sur fixtures synthétiques, fidèle et port, ARM et Thumb séparés. |
 | HLE du BIOS GBA | `gba_bios.c` ne traite pas les services `0x1A` à `0x1E`, `0x25` et `0x28` à `0x2A` : il les note dans `hle_missing` et continue. | Vérifier que le rapport les signale ; les écrire avec une fixture par service, ou justifier. Aucun BIOS ne doit être nécessaire. |
 | HLE GP32 | Couverture des services non recensée à cette relecture. | Même recensement, service par service. |
-| Rendu | GBA a un backend Vulkan, GP32 non ; aucune mesure de CPU par image n'est consignée pour décider. | Mesurer, puis écrire le choix ; images identiques au logiciel à l'échelle 1, fenêtre commune. |
+| Rendu GP32 en Vulkan | Le jeu dessine tout au CPU : il ne reste qu'à afficher un tampon. `gp32_sdl.c` le décode déjà sur le GPU en OpenGL (tampon en colonnes tourné, 5551, palettes 1 à 8 bits, courbe de la dalle) à partir de `Gp32LcdFrame` (`s3c2400.c`). Il reste à passer sur le Vulkan commun (`targets/common/video/m0_vk*`). | Porter ce shader, sans étude préalable ; image identique au logiciel à l'échelle 1, fenêtre commune. |
 | Films TAS | Le rejeu d'un film GBA en fidèle et en port n'apparaît dans aucune étape. | Vérifier ce que deepeel sait rejouer ; ajouter un film de référence, métadonnées par l'API TASVideos. |
 
 ## Plan — une étape par session
@@ -59,7 +59,7 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 | 13 · Coût | `bench_gba`, `bench_gp32`. | Instructions hôte par instruction invitée consignées, références enregistrées. |
 | 14 · ARM | Profiler les sorties vers l'aiguilleur, traiter la forme résiduelle la plus coûteuse. | Tests de garde réussie et échouée, coût avant et après (étape 13), aucune nouvelle divergence. |
 | 15 · HLE | Services manquants GBA, recensement GP32. | Une fixture par service écrit ; les autres justifiés. |
-| 16 · Rendu et TAS | Mesure du rendu GP32 et GBA, film de référence. | Choix Vulkan écrit avec sa mesure ; film rejoué en fidèle et en port sans le réadapter. |
+| 16 · Rendu et TAS | Shader d'affichage GP32 porté sur le Vulkan commun ; film de référence. | Image identique au logiciel à l'échelle 1 dans les formats 16 bits et à palette ; film rejoué en fidèle et en port sans le réadapter. |
 
 L'étape 12 précède les optimisations : sans boucle de couverture ni banc, un gain ne se compare pas.
 
