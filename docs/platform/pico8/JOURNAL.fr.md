@@ -752,3 +752,8 @@ Desert Drift manquait de mémoire : les en-têtes du tas limitaient à 64 Kio. L
 ## 2026-12-29 — P03o — carte mémoire : peek, poke, memcpy, memset, reload
 
 `peek`, `peek2`, `peek4`, `poke`, `poke2`, `poke4`, `memcpy`, `memset`, `reload` (données telles que construites) et les opérateurs `@ % $`. Carte : données de cartouche, RAM utilisateur, cartdata, état de dessin (palettes, clip, stylo, curseur, caméra, fillp), écran, RAM haute (hôtes 64 bits seulement). Les autres registres sont des octets sans effet ; les registres de remappage ne sont pas gérés. Compilé seulement pour les cartouches qui s'en servent. Scénario mem identique à femto8 sur 600 trames ; CTest 1/1. Non vérifié sur console.
+
+<a id="p03s"></a>
+## 2026-12-29 — P03o — split
+
+`split(chaîne, séparateur ou taille, conversion)`, champs vides compris, ramasse-miettes compris. Scénario split identique à femto8 sur 600 trames. Écart voulu : femto8 lit un séparateur chaîne d'allure numérique ("0") comme une taille ; le manuel réserve la taille aux nombres, c'est lui qui est suivi et ce cas n'est pas comparé.

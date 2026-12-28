@@ -739,6 +739,35 @@ __gfx__
 """)
         mem_cart = cart.read_text()
         mem = capture(reference, "mem")
+        # split: separator, chunk size, conversion, empty fields, under collection, against femto8.
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ local a=split("12,-3.5,ab,,0x10,"..n)
+ local b=split("abcdefg",3)
+ local c=split("1 2 3"," ",false)
+ local d=split("xyz","")
+ local e=split(n*10+5,"x")
+ pset(0,20,#a)
+ pset(1,20,a[1]+a[2])
+ pset(2,20,a[3]=="ab" and 11 or 8)
+ pset(3,20,a[4]=="" and 11 or 8)
+ pset(4,20,a[5]%16)
+ pset(5,20,a[6]%16)
+ pset(6,20,#b)
+ pset(7,20,b[3]=="g" and 11 or 8)
+ pset(8,20,c[2]=="2" and 11 or 8)
+ pset(9,20,#d)
+ pset(10,20,d[2]=="y" and 11 or 8)
+ pset(11,20,#e)
+ pset(12,20,#split(""))
+ pset(13,20,split("a;b",";")[2]=="b" and 11 or 8)
+ n+=1
+end
+__gfx__
+""")
+        split_cart = cart.read_text()
+        split_trace = capture(reference, "split")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -848,6 +877,7 @@ __gfx__
             ("writes", writes_cart, writes),
             ("fill", fill_cart, fill),
             ("mem", mem_cart, mem),
+            ("split", split_cart, split_trace),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),
