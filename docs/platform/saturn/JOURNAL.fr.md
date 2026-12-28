@@ -1,5 +1,11 @@
 # Sega Saturn : journal détaillé
 
+## 28 décembre 2026 — branche de fidélité vérifiée sur tout NiGHTS
+
+Film 3810M entier (69 997 trames) contre Saturnus 2.2.1 : sur les 42 367 trames comparées à la fois avec et sans ces
+corrections, une seule diffère (trame 1018, seuil de 5 %). Coût : sur les 3 000 premières trames, 587,8 G instructions
+hôte contre 565,4 G (**recul de 4 %**, `deepeel` sans LTO, `--replay-only`), non expliqué.
+
 ## 28 décembre 2026 — Bomberman contre Saturnus, et deux réglages du watch
 
 Film TASVideos 2615M (BizHawk 1.6.1), sans cartouche de sauvegarde : avec `DEEPEEL_SAT_CART=backup`, notre côté demande
