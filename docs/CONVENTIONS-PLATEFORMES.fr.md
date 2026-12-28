@@ -37,7 +37,7 @@ Six points, chacun prouvé par un test ou justifié. Saturn, GBA et GP32 sont su
 - (f) `m0recomp` ne fait aucune analyse statique.
 
 `cov_loop_<p>` (deepeel, `tests/cov_loop.py`) prouve (a), (b) et (f) sur une fixture synthétique : exploration
-deepeel, génération avec une couverture vide (aucune instruction) puis avec une seule tête (une instruction au plus),
+deepeel, génération avec une couverture vide (zéro instruction) puis avec une seule tête (exactement une instruction),
 projet natif, manques restitués en v1, recompilation sans manque, et mêmes empreintes entre la passe interprétée et la
 passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<p>` (deepeel).
 

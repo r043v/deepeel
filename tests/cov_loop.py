@@ -153,7 +153,7 @@ def head_limit(spec, rom, root, init, platform):
             if name == "none" and "no instruction start" in str(error):
                 continue
             raise
-        if count > len(rows):
+        if count != len(rows):
             raise AssertionError(f"{platform}: {count} instructions translated from {len(rows)} head(s)")
 
 

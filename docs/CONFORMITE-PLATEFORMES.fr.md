@@ -59,10 +59,11 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   Relecture par deepeel : `memscan/src/explore/auto.c:612-638` (`eat_partial_file`, lignes `# rom`).
 - `cov_loop_<p>` : déclaré pour `gb gbc nes snes md pce pcecd sg1000 sms sms_bank gg msx neogeo ngp ws
   vectrex dos meta pokitto` dans `memscan/tests/CMakeLists.txt:1160-1164` ; script
-  `memscan/tests/cov_loop.py:138-157` (au plus les têtes listées), `:386-438` (couverture deepeel,
-  fichier de manques v1, reconstruction avec les manques, zéro manque restant, empreintes comparées).
-  Limite : `head_limit` n'exige pas `count == 1` pour une tête (`cov_loop.py:150-157`) ; il compare
-  deux constructions natives (première partiellement traduite, seconde traduite), pas `--interp`.
+  `memscan/tests/cov_loop.py:138-157` (`head_limit` exige exactement zéro instruction pour la couverture
+  vide et exactement une pour une seule tête, ou le refus explicite « no instruction start » de la
+  couverture vide), `:386-438` (couverture deepeel, fichier de manques v1, reconstruction avec les
+  manques, zéro manque restant, empreintes comparées). Limite : il compare deux constructions natives
+  (première partiellement traduite, seconde traduite), pas `--interp`.
 - `bench_<p>` : déclaré pour `gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port
   vectrex dos dos_com meta pokitto` dans `memscan/tests/CMakeLists.txt:1182-1189` ; mesure par
   `perf stat -e instructions:u` (`memscan/tests/bench_platforms.py:45-55`), comparaison à
@@ -402,12 +403,15 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    Contrôle : `ctest -R 'bench_(snes|ws|ws_port|dos_com)$'` (les valeurs mesurées restent dans la tolérance de 25 %
    du JSON, qui n'est pas modifié).
 
+2. **`head_limit` trop permissif** (coût : test) — comblé le 28 décembre 2026.
+   `cov_loop.py` exige désormais `count == len(rows)` : exactement 0 instruction traduite depuis la
+   couverture vide (`head_none`, ou refus « no instruction start ») et exactement 1 depuis une seule
+   tête (`head_one`) ; il ne se contente plus de `count <= len(rows)`. Les 19 tests `cov_loop_*`
+   (`gb`, `gbc`, `nes`, `snes`, `md`, `pce`, `pcecd`, `sg1000`, `sms`, `sms_bank`, `gg`, `msx`,
+   `neogeo`, `ngp`, `ws`, `vectrex`, `dos`, `meta`, `pokitto`) passent.
+
 ## Manques classés du plus petit au plus gros
 
-2. **`head_limit` trop permissif** (coût : test). `memscan/tests/cov_loop.py:150-157` accepte
-   `count == 0` avec une tête fournie ; il ne prouve pas que la tête listée est traduite. Action :
-   exiger `count == 0` pour `head_none` et `count == 1` pour `head_one` (ou comparer l'ensemble
-   compilé), puis relancer les `cov_loop_*`.
 3. **En-tête v1 non validé par deux générateurs** (coût : petite validation). Neo Geo
    (`system/neogeo/generator.cpp:65-89`) et WonderSwan (`system/wonderswan/generator.cpp:99-105`)
    lisent la v1 sans appeler `is_cov_header`, contrairement aux autres plateformes. Action : ajouter
