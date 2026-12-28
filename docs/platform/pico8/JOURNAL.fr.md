@@ -787,3 +787,8 @@ p8c détecte une cartouche qui lit ou écrit `_ENV`, a une locale `_ENV` ou calc
 ## 2026-12-29 — P03o — Super Oval, fin du recensement
 
 Super Oval porte un octet nul au milieu d'une chaîne ; le lecteur de cartouche de femto8, repris par p8c, traite le source comme une chaîne C et le coupe là (`unfinished string`). Le corriger demande de changer le lecteur de femto8 ou d'écrire le nôtre : reporté à P14. Non vérifié en lançant femto8. Le langage recensé sur femto8/carts est sinon couvert ; restent load, cstore, tline, rrect.
+
+<a id="p04b"></a>
+## 2026-12-29 — P04 — essai rejeté : deux listes de trous
+
+Séparer les trous d’un objet et les grands, pour que les grosses demandes ne parcourent plus les petits : Desert Drift passe de 2,73 à 3,01 M instructions par image (alloc_imm_try 11 % → 20 %). Annulé. Avant un autre essai, mesurer la taille des demandes et la longueur des parcours.
