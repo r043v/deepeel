@@ -1391,3 +1391,57 @@ Cause et date d'apparition non cherchées.
 **Suite, même jour : `saturn_dma_end` est réparé.** Le défaut était dans le test, pas dans la machine : depuis
 `968b1d4d` l'esclave reçoit H-Blank-in et V-Blank-in (Sega, *Using Dual CPUs* 2.3), et le test le lançait avec
 `SR=0` sans table de vecteurs. Il masque maintenant ces interruptions ; il passe en moins d'une seconde.
+## 28 décembre 2026 · R4, périphériques natifs et fin de DMA programmée
+
+Départ deepeel `b615c8aa`, m0boy `9c139ba5` ; changement m0boy `2f91b234`.
+Le travail a été repris dans un worktree isolé `m0boy-r4` sur `plan-saturn`
+(branche `plan-saturn` de `memscan-r4`) et construit dans
+`/run/media/m/Windows/nights/br/plan/m0-r4` pour ne pas toucher à la
+branche `plan-pub` en cours dans le répertoire principal.
+
+- Émetteur : propagation de constantes par bloc (littéraux `MOV.L/MOV.W
+  @(disp,PC)`, `MOV #`, `ADD #`, `MOV Rm,Rn`, mises à jour pré/post) ;
+  les accès à une adresse de périphérique connue deviennent
+  `P_*_DEV(a, constante)`. Runtime : `P_*_DEV` passe par
+  `port_read_dev`/`port_write_dev` et retombe sur l'accès général si la
+  valeur du registre diffère. `dev/port_code_1.c` contient 25 sites
+  directs sur 16 adresses (SCU `05FE0040..54`, IST/IMS ; SMPC `100063` ;
+  CD `589000C` ; son `5A04000` ; VDP `5F80000/AC/AE`, `5E40000/7F000`).
+- DMA sous `SATURN_NATIVE_SYNC` : copie directe `saturn_copy_block`
+  conservée pour les transferts compatibles ; `saturn_dma_end_schedule`
+  enregistre l'échéance, `saturn_dma_end_next` borne la tranche et
+  `saturn_dma_end_process` lève IRQ/IST à l'échéance. Un transfert de
+  4 096 octets vers la VRAM VDP2 prend 2 048 cycles ; l'IRQ source 9
+  vecteur `0x49` niveau 6 est journalisée à l'horloge 3 367 au lieu du
+  début (vers 1 319).
+- `saturn_dev` : sondes avant `001F001F` / IST 0 / IMS `FFFFFDFF` /
+  SMPC 1 / CD `0010` / son `1234` / VDP `4321` ; pendant, données
+  `7C00557A` déjà là, IST bit 9 à 0, compteur d'IRQ 0 ; gestionnaire avec
+  drapeau « running » à 1 et mêmes données, compteur d'IRQ 1 ; après,
+  copie identique sur 4 096 octets et image `F80000` → `0000F8`.
+  Inventaire pilote : 2 blocs d'attente (dont le drapeau partagé
+  `kind=shared`), 0 inconnue.
+
+```sh
+unset DISPLAY WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+export TMPDIR=/run/media/m/Windows/nights/br/tmp
+cmake -S /run/media/m/Windows/nights/plan/m0boy-r4 \
+  -B /run/media/m/Windows/nights/br/plan/m0-r4 -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DSATURN_LTO=OFF \
+  -DM0BOY_LTO=OFF -DPython3_EXECUTABLE=/usr/bin/python3.14
+cmake --build /run/media/m/Windows/nights/br/plan/m0-r4 \
+  --target saturn_dev_test saturn_sync_test saturn_wait_test -j1
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts)$' \
+  --output-on-failure -j1
+```
+
+4/4 tests réussis (0,07 s, 0,03 s, 0,02 s, 0,02 s). Contrôle
+supplémentaire : `saturn_dma_end` (modèle cycle, non modifié par R4)
+échoue aussi à l'identique sur `plan-saturn` propre dans ce build ;
+écart préexistant, non attribué à R4. Limites consignées dans
+[la couverture](COUVERTURE.fr.md#r4--accès-périphériques-natifs-et-fin-de-dma-programmée-28-décembre-2026) :
+copie directe publiée d'un coup, file de fin hors état sérialisé,
+résolution limitée aux constantes d'un bloc. Prochaine action R5,
+fonctions C et conventions d'appel.

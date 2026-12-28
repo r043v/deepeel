@@ -1,6 +1,6 @@
 # Saturn — audit et plan de reprise
 
-**27 décembre 2026 · R3 synchronisation native, IRQ par ligne et délais vérifiés. Suite R4, périphériques.**
+**28 décembre 2026 · R4 périphériques natifs et fin de DMA programmée vérifiés. Suite R5, fonctions.**
 
 Ce fichier pilote les priorités Saturn après chaque pause. Les plans spécialisés gardent les recettes et les historiques. Si deux bilans divergent, vérifier les révisions, le profil et les entrées avant de reprendre un chiffre.
 
@@ -312,3 +312,18 @@ passe par `port_delay` (1 appel natif contre 302 interprétés) avec le
 même état final. Voir [la couverture](COUVERTURE.fr.md) et [le journal](JOURNAL.fr.md).
 Prochaine action R4, périphériques natifs et comparaison avant/pendant/
 après transfert.
+
+### 28 décembre 2026 · R4, périphériques natifs et fin de DMA programmée
+
+Départ deepeel `b615c8aa`, m0boy `9c139ba5`, changement m0boy `2f91b234`.
+Travail repris dans les worktrees `m0boy-r4` et `memscan-r4` sur
+`plan-saturn` (la copie principale était passée sur `plan-pub`), build
+`/run/media/m/Windows/nights/br/plan/m0-r4`. Les accès aux registres des
+cinq familles à adresse littérale connue deviennent des appels directs
+`P_*_DEV` (25 sites, 16 adresses) ; la DMA compatible copie directement
+et sa fin IRQ/IST est programmée à l'échéance calculée. Le pilote
+`saturn_dev` compare les données relues, drapeaux et IRQ avant, pendant et
+après le transfert, et l'image VDP2 rendue (`F80000` → `0000F8`) ;
+4/4 tests ciblés réussis. Voir [la couverture](COUVERTURE.fr.md) et
+[le journal](JOURNAL.fr.md). Prochaine action R5, fonctions C, registres
+locaux et appels directs.

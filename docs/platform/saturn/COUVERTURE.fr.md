@@ -895,3 +895,58 @@ Résultat : 3/3 réussis. Limites : la scène est synthétique et ne mesure
 pas les effets d'un jeu réel ; le coût de 64 cycles par accès
 périphérique reste un réglage ; les attentes non reconnues restent
 bornées par la soupape.
+
+## R4 · Accès périphériques natifs et fin de DMA programmée (28 décembre 2026)
+
+Dans `recompiler/src/saturn_port.h`, une propagation de constantes limitée
+au bloc reconnaît les adresses littérales des registres SCU, SMPC, CD,
+son et VDP, ainsi que les increments/décrements de base. Un accès mémoire
+à une telle adresse est émis vers `P_RB_DEV`/`P_RW_DEV`/`P_RL_DEV` ou
+`P_WB_DEV`/`P_WW_DEV`/`P_WL_DEV` ; le runtime appelle `port_read_dev` /
+`port_write_dev` (chemin périphérique direct, sans table RAM de travail)
+et revient à l'accès général si le registre ne correspond plus à la
+constante. Sur le pilote, 25 sites d'accès directs couvrent 16 adresses
+des cinq familles (SCU, SMPC, CD, son, VDP) ; les adresses calculées hors
+du bloc ou après branchement restent générales.
+
+Sous `SATURN_NATIVE_SYNC`, une DMA compatible en incrément et sans
+observateur ni port de données CD emprunte toujours la copie directe
+`saturn_copy_block` ; les autres gardent le chemin octet par octet. La
+fin de transfert n'est plus levée au démarrage : `dma()` programme
+l'échéance (`saturn_dma_end_schedule`) dans une file de huit entrées,
+`port_slice` s'arrête à l'échéance et `port_tick` lève l'IRQ et le bit
+IST à ce moment. Une source-destination en RAM haute et le coût par mot
+de bus sont comptés comme dans le modèle fidèle (0 cycle pour RAM haute
+vers RAM haute, 1 par mot VDP2, 13 par mot SCSP).
+
+Le pilote `m0boy/tests/saturn_dev_rows.py` exécute des sondes avant la
+DMA (lecture VDP2, IST, IMS, écriture/lecture SF SMPC, masque HIRQ CD,
+RAM son, VRAM VDP2), programme les registres de la voie 2 du SCU et lance
+4 096 octets de RAM haute vers la VRAM VDP2 (`0x05E40000`). `saturn_dev`
+vérifie :
+
+- avant : données VDP2 `001F001F`, IST sans bit 9, IMS `FFFFFDFF`,
+  SMPC `1`, CD `0010`, son `1234`, VDP `4321` ;
+- pendant : données déjà copiées (`7C00557A`), bit 9 d'IST encore à 0,
+  compteur d'IRQ à 0, drapeau « running » à 1 ;
+- après : gestionnaire entré avec « running » = 1 et données copiées,
+  une seule IRQ source 9 vecteur `0x49` niveau 6 à l'horloge 3 367,
+  copie VDP2 et source identiques sur 4 096 octets, marqueur `600D` ;
+- image présentée par `saturn_render` : fond rouge `F80000` avant, bleu
+  `0000F8` après transfert du mot `7C00` dans la VRAM ; le rendu VDP par
+  shaders n'est pas modifié.
+
+```sh
+ctest --test-dir /run/media/m/Windows/nights/br/plan/m0-r4 \
+  -R '^(saturn_dev|saturn_sync|saturn_wait|saturn_port_cuts)$' \
+  --output-on-failure -j1
+```
+
+Résultat : 4/4 réussis. Limites : la copie directe publie le bloc d'un
+coup (pas de visibilité partielle octet par octet) mais l'IRQ et l'état
+IST restent différés ; la visibilité intermédiaire testée porte donc sur
+les données copiées, le drapeau « running » et l'absence d'IRQ avant
+l'échéance. Les fins programmées vivent dans `Saturn.port`, hors état
+sérialisé : une sauvegarde au milieu d'un transfert ne conserve pas
+l'échéance. Les adresses connues ne couvrent que les littéraux propagés
+dans un bloc ; le coût par accès périphérique reste réglé à 64 cycles.
