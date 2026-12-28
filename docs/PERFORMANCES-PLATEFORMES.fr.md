@@ -310,3 +310,22 @@ cibles PC ; les cibles embarquées (AKA, META) n'ont pas Vulkan.
 Autrement dit : toutes peuvent **présenter** en Vulkan ; toutes celles qui ont une puce graphique peuvent aussi y
 **rendre**, avec une infrastructure commune (état par ligne et copie de VRAM envoyés à des shaders). Le gain est
 fort là où l'affichage domine (WonderSwan, Master System), faible là où le son domine (SNES, Mega Drive).
+
+## WonderSwan, 28 décembre 2026
+
+Mesures avant/après sur les projets générés (options par défaut, x86-64-v3), 1800 trames sans entrée, couverture
+deepeel de 240 s sur 2 cœurs ; `perf stat -e instructions:u`. Détail et méthode :
+`m0boy/docs/platform/ws/RECOMPILATION.fr.md`. Cette section remplace la ligne WonderSwan des tableaux plus haut.
+
+- **Défaut corrigé** : le code traduit prenait `JBE`/`JA` avec « CF et ZF » ; les deux jeux essayés divergeaient de
+  `--interp`. Les anciens chiffres de jeu WonderSwan mesuraient donc une exécution fausse.
+- **Code traduit** : blocs au lieu d'une tête par instruction couverte, `RET` proches dans la région. `bench_ws`
+  passe de 100,65 à 44,44. **Aucun gain sur les deux jeux** (6,10 → 6,18 G et 4,35 → 4,35 G à correctif égal) : le
+  processeur y pèse peu.
+- **Rendu logiciel** : rangées de huit points. Rockman & Forte 6,18 → 3,85 G (-38 %), Ganso Jajamaru-kun
+  4,35 → 2,39 G (-45 %), mêmes empreintes que `--interp`. Le logiciel reste le défaut face au compositeur Vulkan.
+
+Non fait dans ce passage : les autres cœurs et rendus ; la décision Vulkan écrite de DOS, Cortex-M0+ et PICO-8 ; la
+fenêtre commune de DOS et Cortex-M0+. Écart relevé et non traité : `wonderswan_end_to_end` échoue sur sa dernière
+partie (la fenêtre PC `--interp` rend un autre `state_hash` que le harnais), aussi avec le recompilateur d'avant ces
+changements.
