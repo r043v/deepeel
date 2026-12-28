@@ -12,16 +12,16 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 ## Reprise au 28 décembre 2026
 
-- Étapes 1 à 9 faites. **Prochaine action : 10** (j59 avec `deepeel desync`).
-- Révisions de l'étape 9 (branche `ag-gba-1228`) : memscan `b0adb2dd`, m0boy `a359195c` (base `b54d0a91`).
-- Contrôles (`-j1`, sans LTO, sans son ni fenêtre) : suite complète m0boy, 223 tests, 2 ignorés, 3 échecs ;
-  `ctest -R 'gba|gp32|arm|^core_outputs$'` dans memscan, 11 sur 11.
-- Résultats : `gp32_native_end_to_end` et `gba_native_end_to_end` verts ; `gba_sram_save` relit le motif et donne des
-  sauvegardes identiques en fidèle et en port.
-- Écarts hors ARM, reproduits sur la base sans les changements de l'étape : `saturn_code` (corrigé sur `main` par
-  `9c55d9a9`), `saturn_port_audit` (corrigé par `a801a6f2`), `snes_recompilation_total` (délai de 300 s). La branche
-  n'est pas réalignée sur ces commits.
-- Non relancés : `test_waits.py` et `test_gba_waits.py` (l'émetteur est inchangé) ; résultats de l'étape 8 non rejoués.
+- Étapes 1 à 9 faites. **Étape 10 faite en partie** : IRQ et son corrigés, parité d'image de j59 non atteinte
+  (voir les écarts). **Prochaine action : 11** (fixture vidéo GBA sur 24 trames avec `deepeel desync`).
+- Étape 10 (branche `ag-gba-1228`, base memscan `755c5da4`, m0boy `03098fba`) : en port GP32, les gestionnaires IRQ
+  et FIQ s'exécutent au pas fidèle. Outils : `desync evdiff --counts`, journal `DEEPEEL_EVLOG` de `replay`.
+  Mesures dans le [journal GP32](gp32/JOURNAL.fr.md#etape-10-j59).
+- Contrôles : m0boy `317ecda8` (`-j1`, sans LTO, sans son ni fenêtre), 230 tests, 3 ignorés, 4
+  échecs hors GP32 non rejoués sur la base : `snes_recompilation_total` et `dos_random` (délai),
+  `sg1000_generated_sources_reference` (sources générées changées ; la branche ne touche pas le recompilateur),
+  `player_save_states` (délai du lecteur). memscan `ctest -R 'gba|gp32|arm|^core_outputs$'`, 11 sur 11 ; `desync`
+  `evdiff` et `syncpoints` ; `tools/gp32_profile` `gp32_direct` et `gp32_waits`. `test_gba_waits.py` non relancé.
 
 ## Chaîne ARM : où intervenir
 
@@ -35,10 +35,16 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 ## Écarts ouverts
 
-- **GP32 j59**, trames 1800 à 2200 : le port diverge en son à 1810 et en image à 1811 (234 échéances de timer par
-  source en fidèle contre 237 en port sur 12 trames).
+- **GP32 j59**, trames 1800 à 2200 : image différente dès 1811 (383 trames). À cette trame, le port exécute
+  1 607 991 instructions en une trame de 1 334 160 cycles : le fidèle bascule son image une trame plus tard. Le
+  portage abandonne ce temps par construction ; le critère de l'étape 10 « parité image » demande soit d'accepter
+  cette avance, soit de compter aussi le programme principal (ce ne serait plus un portage). Son identique jusqu'à
+  la trame 1863, demandes d'IRQ par source jusqu'à 1908.
+- **GP32, coût du port** : les gestionnaires interprétés coûtent ×1,87 en instructions hôte sur j59 (étape 14).
+- **GBA port** : même modèle de temps ; la durée des gestionnaires n'y a pas été examinée.
 - **GBA**, fixture vidéo : 11 pixels différents à la première trame, images 2 à 24 et son identiques.
-- **ZPK** Dyhard et Dungeon and Guarder : images différentes aux trames 21–25 et 18–21 ; sorties finales identiques.
+- **ZPK** Dyhard et Dungeon and Guarder : images différentes aux trames 21–26, et 18, 19, 27, 28, 35–37 (mêmes
+  trames sans la correction de l'étape 10) ; son et pixels finaux identiques.
 - **Carte GP32 en répertoire** : la synchronisation FAT échoue après les écritures de Little Wizard ; l'étape 8 a
   contourné par une image `.smc` directe.
 
@@ -58,7 +64,7 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 | Étape | Travail | Critère de sortie |
 |---|---|---|
 | **9 · GP32 puis GBA** (faite) | a. Corriger le projet GP32 autonome. b. Fixture SRAM GBA dans `tests/build_fixtures.py` : écrire un motif, fermer, relancer sans état, relire, fichiers séparés par variante. | a. `gp32_native_end_to_end` vert, suite complète lancée. b. Motif relu, fichiers identiques en fidèle et port, et une sauvegarde vide fait échouer le contrôle. |
-| 10 · GP32 | j59 avec `deepeel desync` : échéances, IRQ en attente et servies par source ; correction générique. | Parité son et image sur 1801–1812 puis toute la fenêtre ; j58 et ZPK inchangés. |
+| 10 · GP32 (faite en partie) | j59 avec `deepeel desync` : échéances, IRQ en attente et servies par source ; correction générique. | Parité son et image sur 1801–1812 puis toute la fenêtre ; j58 et ZPK inchangés. |
 | 11 · GBA | Fixture vidéo sur 24 trames : premier écart avec `deepeel desync`, DMA et limites de ligne. | Parité complète, ou première divergence publiée ; ARM/Thumb, sauvegarde et rendu logiciel/Vulkan inchangés. |
 | 12 · Conventions | `cov_loop_gba`, `cov_loop_gp32`. | (a), (b), (f) prouvés ou justifiés ; CONVENTIONS mis à jour. |
 | 13 · Coût | `bench_gba`, `bench_gp32`. | Instructions hôte par instruction invitée consignées, références enregistrées. |

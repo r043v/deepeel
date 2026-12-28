@@ -1,6 +1,8 @@
 #include <unistd.h>
 #include <string.h>
 #include "gp32_state.h"
+#include "dsy4/evlog.h"
+#include "dsy4/select.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
@@ -60,6 +62,25 @@ static void access_data(void *context, const Arm920tAccess *event) {
     } else if (event->kind == S3C2400_STORE) ++site->stores;
 }
 #endif
+
+/* DEEPEEL_EVLOG=path: interrupt requests and entries for `deepeel desync evdiff`. */
+static DpEvLog *events;
+
+static void irq_event(const S3c2400 *s, uint64_t cycle, unsigned source, S3c2400IrqEvent event) {
+    if (dp_evlog_wants(events, event, s->frames))
+        dp_evlog_emit(events, s->frames, cycle, 0, event, s->cpu.r[15], source, 0, s->cpu.cpsr);
+}
+
+static void open_events(void) {
+    static const DpEvKind kinds[] = {
+        {"irq.raise", "source", NULL, "cpsr", "irq", DP_LV_INFO},
+        {"irq.merge", "source", NULL, "cpsr", "irq", DP_LV_INFO},
+        {"irq.serve", "source", NULL, "cpsr", "irq", DP_LV_INFO},
+        {"frame.lcd", "buffer", NULL, NULL, "video", DP_LV_INFO},
+    };
+    events = dp_evlog_open("DEEPEEL_", "gp32", kinds, 4);
+    if (events) s3c2400_irq_observer = irq_event;
+}
 
 static void control(const char *command) {
     if (!getenv("GP32_PERF")) return;
@@ -133,6 +154,7 @@ int main(int argc, char **argv) {
     FILE *image = fopen("image.bin", "wb");
     if (!image || fwrite(s->ram, GP32_RAM_SIZE, 1, image) != 1 || fclose(image)) return 6;
 #endif
+    open_events();
     control("enable");
     while (s->frames < end) {
         int lo = fgetc(inputs), hi = fgetc(inputs);
@@ -169,6 +191,8 @@ int main(int argc, char **argv) {
             audio[1] = seed;
         }
         if (every && !(s->frames % every)) capture_frame(s);
+        if (dp_evlog_wants(events, 3, frame + 1)) /* the buffer shown at the end of the frame */
+            dp_evlog_emit(events, frame + 1, s->cycles, 0, 3, s->cpu.r[15], s->lcd[5], 0, 0);
         uint64_t *row = boundary[frame - first];
         row[0] = s->steps - start;
         row[1] = s->cycles;
@@ -177,6 +201,8 @@ int main(int argc, char **argv) {
         for (unsigned i = 0; i < 16; ++i) row[4 + i] = s->cpu.r[i];
     }
     control("disable");
+    s3c2400_irq_observer = NULL;
+    dp_evlog_close(events);
     if (media) {
         if (fclose(media)) return 6;
         dump("eeprom", s->eeprom, sizeof s->eeprom);

@@ -46,6 +46,9 @@ Chaque étape se compare au mode fidèle : images aux mêmes trames de jeu, sauv
 - Les sauts indirects non résolus gardent un aiguilleur.
 - Le code jamais exécuté ni trouvé statiquement reste à découvrir par la couverture.
 - La précision au cycle est abandonnée : un jeu qui compte le temps en boucles d'instructions demande un cas particulier.
+- Exception GP32 : les gestionnaires IRQ et FIQ gardent le comptage (pas fidèle), car leur durée décide de la fusion
+  des requêtes des timers. Le temps du programme principal reste nul : une image qui demande plus d'une trame sur la
+  machine arrive une trame plus tôt dans le port.
 
 ## Avancement sur la Saturn (27 décembre 2026)
 

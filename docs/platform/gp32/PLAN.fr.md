@@ -7,6 +7,11 @@ Vérifier les révisions avant de choisir le jalon. La référence memscan
 
 Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation et la vidéo.
 
+**Étape 10 (28 décembre 2026), faite en partie** : en port, les gestionnaires IRQ et FIQ gardent le pas fidèle ;
+son de j59 identique jusqu'à la trame 1863, image toujours en avance d'une trame dès 1811. Détail et mesures dans le
+[journal](JOURNAL.fr.md#etape-10-j59), prochaine action dans le
+[contexte permanent](../RECOMPILATION-GBA-GP32.fr.md).
+
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
 

@@ -370,3 +370,46 @@ résultat et la prochaine action sont dans le
   `snes_recompilation_total` (délai de 300 s).
 - memscan `b0adb2dd` : `ctest -R 'gba|gp32|arm|^core_outputs$'`, 11 sur 11 (voir le
   [journal GBA](../gba/JOURNAL.fr.md#etape-9-sram) pour la sauvegarde SRAM).
+
+<a id="etape-10-j59"></a>
+## Étape 10 — j59 avec `deepeel desync` (28 décembre 2026)
+
+Base memscan `755c5da4`, m0boy `03098fba`. Parcours du [jalon 59](ARMv4T.fr.md#jalon-59), état 1800, trames
+1801–2200, port généré par `emit --port` (8 497 sites ARM), construit en `-O1`, `-DM0_ARM_PORT=ON`,
+`-DM0_GP32_NATIVE_WAIT=ON`, sans LTO.
+
+```sh
+# replay writes its interrupt and frame log when DEEPEEL_EVLOG is set
+GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=irq.ev replay game.fxe - checkpoint.state inputs 2200
+deepeel desync evdiff ref/irq.ev port/irq.ev --counts                # per source, first frame where counts differ
+deepeel desync evdiff ref/irq.ev port/irq.ev --no-pc --no-value      # cycle of each request and entry
+```
+
+- **Reproduction** : image dès 1811 (383 trames), son dès 1810 (336), comme à l'étape 8.
+- **Cause des IRQ, confirmée** : sur 400 trames, le fidèle fusionne 39 échéances de chacun des timers 10 et 11, le
+  port aucune (7 857 + 39 = 7 896). Les fusions tombent pendant le gestionnaire du timer 4, une fois par trame : il
+  attend une ligne d'écran puis calcule, 85 800 cycles contre 38 700 dans le port, plus qu'une période des timers
+  (67 584).
+- **Essai rejeté** : facturer après coup les instructions d'un passage entré IRQ masquées. L'attente de ligne du C
+  porté est calculée sur l'horloge du début de passage ; la charge ajoutée fait dépasser la ligne et le
+  gestionnaire ne se termine plus (7 695 fusions).
+- **Correction** : en modes IRQ et FIQ, `s3c2400_run` prend le pas fidèle. Rien n'est propre au jeu. Une section
+  critique hors de ces modes reste gratuite, ainsi qu'un gestionnaire qui repasse en mode système pour
+  s'imbriquer.
+- **Après correction** : demandes et fusions par source identiques jusqu'à la trame 1908, dates au cycle près
+  jusqu'à 1861 (26 cycles à 1862), son identique jusqu'à 1863. 138 119 272 pas au lieu de 127 515 567, dont
+  30 683 933 de gestionnaires (comptés dans `interpreted_steps`, affichés `fallback`).
+- **Image, non atteinte** : toujours 383 trames différentes dès 1811, comme avant. L'événement `frame.lcd` montre
+  la bascule de tampon une trame plus tôt dans le port. La trame 1811 y exécute 1 607 991 instructions pour
+  1 334 160 cycles : c'est le temps du programme principal, pas celui des IRQ.
+- **Coût** (`perf stat -e instructions:u`, hachage média, sans journal) : port 13 227 242 599 instructions en
+  1,13 s avant, 24 685 398 912 en 1,87 s après ; fidèle 470 740 119 857 en 33,7 s.
+- **j58 601–606** : image, son, EEPROM et cycles par VBlank identiques ; SDRAM différente de 2 octets (53 avant),
+  CPSR et r0–r14 identiques aux six VBlank, r15 différent.
+- **ZPK, trames 11–40**, carte `.smc` directe, port avant et après sur la même carte : `Dyhard` images 21–26 dans
+  les deux cas (21–25 notées aux étapes 7 et 8, écart présent sans la correction), SDRAM 89 970 puis 89 969
+  octets ; `Dungeon and Guarder` images 18, 19, 27, 28, 35, 36, 37 dans les deux cas, SDRAM 107 777 puis 106 707.
+  Son, EEPROM et pixels finaux identiques au fidèle.
+- **Contrôles** : test `s3c2400_port` (m0boy `317ecda8`), qui échoue sur la boucle d'origine ; suite m0boy et tests
+  deepeel détaillés dans le [contexte permanent](../RECOMPILATION-GBA-GP32.fr.md).
+- **Non fait** : `Little Wizard` non rejoué ; aucune mesure sur console.

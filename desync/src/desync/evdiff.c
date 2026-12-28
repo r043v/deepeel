@@ -46,8 +46,54 @@ static void show(const char *tag, const Ev *e) {
     printf("  %s f=%llu t=%llu cpu=%u %-6s pc=%08x a=%08x b=%08x v=%08x%s%s%s\n", tag, e->f, e->t, e->x, e->k, e->pc, e->a, e->b, e->v, r ? "  [" : "", r ? r : "", r ? "]" : "");
 }
 
+// --counts: cumulative number of events per (kind, cpu, a) stream. Cores which legitimately differ in pc and clock
+// (a port without cycle counting) still have to agree on HOW MANY of each event happened by the end of every frame.
+typedef struct { char k[16]; unsigned x; uint32_t a; unsigned long long n[2], frame, at[2]; int diverged; } Key;
+static int by_frame(const void *p, const void *q) {
+    const Ev *a = p, *b = q; return a->f < b->f ? -1 : a->f > b->f;
+}
+static int counts(Ev *A, size_t na, Ev *B, size_t nb, long long lag) {
+    Key *keys = NULL; size_t nk = 0, ck = 0;
+    for (size_t j = 0; j < nb; j++) B[j].f = (unsigned long long)((long long)B[j].f - lag);
+    // streams are written in execution order; a stable order by frame is all that is needed
+    Ev *side[2] = {A, B}; size_t len[2] = {na, nb}, pos[2] = {0, 0};
+    qsort(A, na, sizeof *A, by_frame); qsort(B, nb, sizeof *B, by_frame);
+    while (pos[0] < na || pos[1] < nb) {
+        unsigned long long f = ~0ull;
+        for (int s = 0; s < 2; s++) if (pos[s] < len[s] && side[s][pos[s]].f < f) f = side[s][pos[s]].f;
+        for (int s = 0; s < 2; s++) for (; pos[s] < len[s] && side[s][pos[s]].f == f; pos[s]++) {
+            const Ev *e = &side[s][pos[s]];
+            size_t i = 0; while (i < nk && (keys[i].a != e->a || keys[i].x != e->x || strcmp(keys[i].k, e->k))) i++;
+            if (i == nk) {
+                if (nk == ck) keys = realloc(keys, (ck = ck ? ck * 2 : 64) * sizeof *keys);
+                memset(&keys[nk], 0, sizeof *keys); memcpy(keys[nk].k, e->k, sizeof e->k); keys[nk].x = e->x; keys[nk++].a = e->a;
+            }
+            keys[i].n[s]++;
+        }
+        for (size_t i = 0; i < nk; i++) if (!keys[i].diverged && keys[i].n[0] != keys[i].n[1]) {
+            keys[i].diverged = 1; keys[i].frame = f; keys[i].at[0] = keys[i].n[0]; keys[i].at[1] = keys[i].n[1];
+        }
+    }
+    int rc = 0; const Key *first = NULL;
+    printf("counts per (kind, cpu, a):\n");
+    for (size_t i = 0; i < nk; i++) {
+        const Key *k = &keys[i];
+        printf("  %-10s cpu=%u a=%08x A=%llu B=%llu", k->k, k->x, k->a, k->n[0], k->n[1]);
+        if (k->diverged) {
+            printf("  first differ at end of f=%llu (A=%llu B=%llu)", k->frame, k->at[0], k->at[1]);
+            if (!first || k->frame < first->frame) first = k;
+            rc = 1;
+        }
+        printf("\n");
+    }
+    if (first) printf("first count difference: f=%llu %s a=%08x\n", first->frame, first->k, first->a);
+    else printf("counts identical at the end of every frame\n");
+    free(keys);
+    return rc;
+}
+
 int dp_desync_evdiff(int argc, char **argv) {
-    const char *pa = NULL, *pb = NULL, *kinds = NULL, *dsy = NULL; long long tol = 0, lag = 0, tshift = 0; long long pctol = 0; int align = 0, lagset = 0, tshiftset = 0, nopc = 0, novalue = 0, ctx = 3, cpu = -1; long long skipf = 0;
+    const char *pa = NULL, *pb = NULL, *kinds = NULL, *dsy = NULL; long long tol = 0, lag = 0, tshift = 0; long long pctol = 0; int align = 0, by_counts = 0, lagset = 0, tshiftset = 0, nopc = 0, novalue = 0, ctx = 3, cpu = -1; long long skipf = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--tol") && i + 1 < argc) tol = atoll(argv[++i]);
         else if (!strcmp(argv[i], "--lag") && i + 1 < argc) lag = atoll(argv[++i]), lagset = 1;          // pairs frame f of A with f+lag of B
@@ -58,12 +104,13 @@ int dp_desync_evdiff(int argc, char **argv) {
         else if (!strcmp(argv[i], "--cpu") && i + 1 < argc) cpu = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pc-tol") && i + 1 < argc) pctol = atoll(argv[++i]);   // spin loops: the interrupted pc is phase noise
         else if (!strcmp(argv[i], "--align")) align = 1;
+        else if (!strcmp(argv[i], "--counts")) by_counts = 1;
         else if (!strcmp(argv[i], "--no-value")) novalue = 1;
         else if (!strcmp(argv[i], "--no-pc")) nopc = 1;
         else if (!strcmp(argv[i], "--dsy") && i + 1 < argc) dsy = argv[++i];
         else if (!pa) pa = argv[i]; else if (!pb) pb = argv[i];
     }
-    if (!pa || !pb) { fprintf(stderr, "usage: desync evdiff A.ev B.ev [--tol TICKS] [--lag N] [--tshift T] [--kinds RULES (names, .class, #level, -exclusion)] [--from FRAME] [--cpu N] [--align] [--pc-tol BYTES] [--no-pc] [--no-value] [--context K] [--dsy A.dsy:B.dsy]\n"); return 2; }
+    if (!pa || !pb) { fprintf(stderr, "usage: desync evdiff A.ev B.ev [--tol TICKS] [--lag N] [--tshift T] [--kinds RULES (names, .class, #level, -exclusion)] [--from FRAME] [--cpu N] [--align] [--counts] [--pc-tol BYTES] [--no-pc] [--no-value] [--context K] [--dsy A.dsy:B.dsy]\n"); return 2; }
     FILE *fa = fopen(pa, "r"), *fb = fopen(pb, "r");
     if (!fa || !fb) { perror("evdiff"); return 2; }
     // Load both streams (kind/cpu filtered).  Two cores never start at the same event, so --align first finds the earliest
@@ -82,6 +129,7 @@ int dp_desync_evdiff(int argc, char **argv) {
         printf("aligned: skipped %zu events of A and %zu of B; clock offset B->A %+lld ticks, frame lag %+lld\n", i0, j0, tshift, (long long)A[i0].f - (long long)B[j0].f);
         if (!lagset) lag = (long long)B[j0].f - (long long)A[i0].f;
     }
+    if (by_counts) { int rc = counts(A, na, B, nb, lag); free(A); free(B); fclose(fa); fclose(fb); return rc; }
     Ev hist[16]; unsigned nh = 0; unsigned long long n = 0, nt = 0; long long maxd = 0;
     int content = 0, timing = 0; Ev ca, cb, ta, tb; long long td = 0;
     for (size_t i = i0, j = j0; i < na && j < nb; i++, j++) {
