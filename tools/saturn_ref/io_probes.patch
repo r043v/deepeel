@@ -14,6 +14,14 @@
          if (cd->buf_count >= SATURN_CD_BUFFER) break;
 +        fprintf(stderr,"secdeliv f=%llu fad=%x\n",(unsigned long long)s->state.frame,cd->pend_fad);
          route_sector(s, cd->pend_fad++);
+@@ -528,2 +529,3 @@
+     cd->seek_cycles = drive_fast() ? 0 : faster(seek_time(s, old_fad, fad));
++    fprintf(stderr,"seekcmd f=%llu fad=%x\n",(unsigned long long)s->state.frame,fad);
+     if (cd->seek_cycles && seek_is_reference(s) && fad_is_audio(s, fad))
+@@ -1190,2 +1192,3 @@
+             credit -= cd->seek_cycles;
++            fprintf(stderr,"seekplay f=%llu fad=%x\n",(unsigned long long)s->state.frame,cd->pend_fad);
+             cd->seek_cycles = 0;
 --- a/smpc.cpp
 +++ b/smpc.cpp
 @@ -997,0 +998 @@

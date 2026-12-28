@@ -1,4 +1,4 @@
-// desync screens A B [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--in-progress]: compares two picture streams whose frame
+// desync screens A B [--changes] [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--in-progress]: compares two picture streams whose frame
 // numbers need not agree.  A stream is a .scr record (DSC1), a fifo of one, a DSY4 capture with a picture block, or any video ffmpeg can read (a published recording is the only
 // witness of a movie when the emulator that made it cannot be run).  The offset between the two is followed along the way: a lag frame
 // one side has and the other has not opens a new segment, and the frame where no offset fits any more is the divergence.
@@ -167,10 +167,11 @@ typedef struct { const char *path; Strip *s; const Opt *o; int ok; } Job;
 static void *load_job(void *p) { Job *j = p; j->ok = load(j->path, j->s, j->o); return NULL; }
 
 int dp_desync_screens(int argc, char **argv) {
-    Opt o = { .cw = 30, .ch = 20, .tol = 24, .range = 900, .window = 60, .pct = 5.0, .limit = SIZE_MAX }; const char *path[2]; int np = 0;
+    Opt o = { .cw = 30, .ch = 20, .tol = 24, .range = 900, .window = 60, .pct = 5.0, .limit = SIZE_MAX }; const char *path[2]; int np = 0, changes = 0;
     for (int i = 0; i < argc; i++) {
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (argv[i][0] != '-') { if (np == 2) return bad("two streams at most"); path[np++] = argv[i]; continue; }
+        if (!strcmp(argv[i], "--changes")) { changes = 1; continue; }
         if (!strcmp(argv[i], "--in-progress")) { o.live = 1; continue; }   // a capture still being written ends at its last whole record
         if (!v) return bad("option without a value");
         if (!strcmp(argv[i], "--range")) o.range = atoi(v);
@@ -183,7 +184,7 @@ int dp_desync_screens(int argc, char **argv) {
         else return bad("unknown option");
         i++;
     }
-    if (np != 2) { fputs("usage: desync screens A B [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--picture BLOCK:WxH] [--in-progress]\n"
+    if (np != 2) { fputs("usage: desync screens A B [--changes] [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--picture BLOCK:WxH] [--in-progress]\n"
                          "       A, B: a .scr record, a DSY4 capture (its pictures are in BLOCK) or a video (read through ffmpeg)\n", stderr); return 2; }
     if (o.cw < 1 || o.ch < 1 || o.cw > 1024 || o.ch > 1024 || o.window < 4 || o.range < 0 || o.tol < 0 || !o.limit) return bad("option out of range");
     o.cell_bytes = (size_t)o.cw * o.ch * 3;
@@ -195,6 +196,15 @@ int dp_desync_screens(int argc, char **argv) {
     if (threaded) pthread_join(t, NULL);
     if (!ja.ok || !jb.ok) return 2;
     printf("%zu pictures against %zu\n", a.n, b.n);
+    if (changes) {
+        for (int stream = 0; stream < 2; stream++) {
+            const Strip *s = stream ? &b : &a;
+            for (size_t i = 1; i < s->n; i++) {
+                const double pct = distance(s, i - 1, s, i, &o);
+                if (pct >= o.pct) printf("change %c %u -> %u %.2f%%\n", 'A' + stream, s->frame[i - 1], s->frame[i], pct);
+            }
+        }
+    }
     long shift = 0; int placed = 0; size_t start = 0, off = 0, lost = 0, matched = 0, last = 0, segments = 0;
     size_t inexact = 0, run = SIZE_MAX, spansn = 0; char spans[256] = "";   // pictures that fit but are not equal to the pixel: a rendering difference, the program being in step
 #define SPAN(end) do { if (run != SIZE_MAX) { if (spansn + 32 < sizeof spans) spansn += (size_t)snprintf(spans + spansn, sizeof spans - spansn, \

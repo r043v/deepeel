@@ -29,3 +29,18 @@ build/deepeel desync evdiff p.ev r.ev --kinds report --align
 
 Le premier contrôle conserve les trames vides. Le second compare par rang
 après alignement. Une lecture manquante décale les rangs suivants.
+
+Pour des recherches par adresse avec lecteur cadencé, ajouter
+`REF_SEEKLOG=1` côté Saturnus et `--seek` aux deux conversions. Utiliser
+une plage contenant les cinq classes. `seekcmd` compare le début de la
+recherche native à StartSeek (bit d’adresse retiré). `seekplay` date
+l’expiration du délai natif avant remplissage et l’entrée en lecture de
+Saturnus. Le délai jusqu’à `secdeliv` peut donc différer. Éviter les
+commandes par piste et index dont la cible brute ne donne pas la FAD.
+Une recherche annulée peut ne produire aucune sortie.
+
+Pour localiser les transitions indépendamment de l’alignement,
+`deepeel desync screens a.scr b.scr --changes --pct 25` signale aussi
+les paires consécutives dont au moins 25 % des cellules changent au-delà
+de la tolérance. Ce seuil sert également à l’appariement. Une animation
+peut le franchir et un fondu progressif rester en dessous.
