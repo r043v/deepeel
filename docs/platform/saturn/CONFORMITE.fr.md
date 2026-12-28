@@ -5,6 +5,8 @@ manuel Sega. Code de référence : m0boy `targets/saturn`.
 
 **État : chaque écart a une ligne : VDP1 et VDP2 aux §1 et §2, les autres au §5, toutes jugées sur code et manuel. Les écarts confirmés de cette passe sont corrigés avec leur test : cartouche ROM CS0 et sources DMA A-bus, `SYSRES`, souris et multitaps SMPC, timers SCU 0/1 et facteur DMA 5, modes `TVMR` ; les rares lignes encore écartées au §5 donnent leur raison.**
 
+**Relecture du 28/12 : l'état sauvegardé contient désormais les compteurs et l'état des timers SCU 0/1, le niveau Sound Request, le mode TVM d'effacement VDP1 et le drapeau `SYSRES`, rangés dans les trous de padding de `SaturnState` et `SaturnStateDump` : tailles 8 499 680 et 8 499 648 octets et offsets de tous les champs existants inchangés (vérifié par `pahole` avant/après). Un état sauvegardé en cours de ligne avec les deux timers actifs rejoue les mêmes IRQ aux mêmes horloges (`saturn_state`, `saturn_fidelity_state-save`).**
+
 ## 1. VDP1
 
 ### Confirmés
@@ -92,7 +94,7 @@ sans écart entre CPU et Vulkan) :
 | Bit `ODD` de TVSTAT figé en entrelacement | confirmé | corrigé (`odd-field`, voir 12-02a) |
 | Entrelacement simple densité | confirmé | écarté : image identique sur les deux champs |
 | `EXLTFG`, `EXSYFG`, écran externe (V2-6) | confirmé | écarté : matériel additionnel |
-| V1-6 : `TVMR` rotation 16/8 et HDTV | confirmé | corrigé : dessin 8bpp 512×512 (rotation 8), lecture tournée par le paramètre A de VDP2 (rotation 16/8), mode moniteur 480 lignes 2×2 (HDTV), effacement associé, logiciel et Vulkan (`saturn_vdp1_manual_test` `tvmr`, `saturn_vdp2_effects_test`, `saturn_tvmr_test`) ; ST-013 §4.1 tableau 4.2, ST-058 §6.4 |
+| V1-6 : `TVMR` rotation 16/8 et HDTV | confirmé | corrigé : dessin 8bpp 512×512 (rotation 8), lecture tournée par le paramètre A de VDP2 (rotation 16/8), mode moniteur 480 lignes 2×2 (HDTV), effacement associé, logiciel et Vulkan (`saturn_vdp1_manual_test` `tvmr`, `saturn_vdp2_effects_test`, `saturn_tvmr_test`) ; ST-013 §4.1 tableau 4.2, ST-058 §6.4. Graine de reset `TVMR` `0x0000` confirmée avec le BIOS réel US 1.00a sur NiGHTS : écriture `TVMR=0x0000` aux trames 43, 77, 422, 555 et 558, lecture `0x00` à l'entrée IP `0x06002e00` (trame 680, pas 188 747 089), même en forçant la graine à `0x03` avant le BIOS. |
 | Sprite à point de zoom en `W+1`, `ENDR`, reprise par `COPR`, temps par commande | incertain | inchangé (voir §1) |
 | Effacement VDP1 en 8 bits et en double entrelacement, commandes 7 et 11 | réfuté | voir §1 |
 | Manches de personnages hachées (§1.9 de l'audit) | incertain | modes 6 et 7 corrigés (V1-2) ; le symptôme n'a pas été revu en jeu |
@@ -136,7 +138,7 @@ niveau sont approchés par une demande par période de blanking.
 
 | N° | Écart | Traitement |
 |----|-------|------------|
-| SCU-04a | Timer 0 compté depuis le début de trame et non depuis VBlank OUT | ST-210 n° 30 le confirme. Corrigé : compteur remis à zéro à VBlank OUT et incrémenté à chaque HBlank, T0C=0 au VBlank OUT et 1..263 sur les lignes (`test_saturn_fidelity` `scu-timers`) ; les IRQ HBlank source 2 restent sur les lignes actives par défaut |
+| SCU-04a | Timer 0 compté depuis le début de trame et non depuis VBlank OUT | ST-210 n° 30 le confirme. Corrigé : compteur remis à zéro à VBlank OUT et incrémenté à chaque HBlank, T0C=0 au VBlank OUT et 1..263 sur les lignes (`test_saturn_fidelity` `scu-timers`) ; les IRQ HBlank source 2 restent sur les lignes actives par défaut Mesure NiGHTS (12 000 trames contre Saturnus 2.2.1) : `origin/main` et `fid-saturn` ont le même premier écart persistant (trame 705, 4 octets `+0xc8f94`/`+0xc9068` ; trame 3537 en les ignorant) ; le changement de phase est conservé. |
 | SCU-04b | Timer 1 : ni T1S ni décompte à 7 MHz | ST-210 n° 31. Corrigé : T1S chargé au HBlank si arrêté (0 = 512), décompte à 7 MHz (4 horloges maître), T1MD bit 8 (`test_saturn_fidelity` `scu-timers`) |
 | SCU-05a | ASR0, ASR1, AREF jamais appliqués | écarté : attentes programmables des cartouches A-bus ; aucun jeu du commerce ne dépend de leur durée, accès instantané reste plus permissif (ST-097 §3.6) |
 | CD-06b | Seek immédiat, sans état SEEK | écarté : déplacement calé sur le modèle Saturnus ; ST-162 §4.2 ne fixe que la position et des bornes de durée, aucun jeu identifié n’exige l’état intermédiaire |

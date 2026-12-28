@@ -2424,3 +2424,47 @@ Vérifications :
   `SaturnStateDump` identiques octet pour octet entre `4a0738ed` et `fid-saturn` (`pc=060b990a`,
   `cycles=5743580370`, `irqs=36134`, `hash=aeaafafc55d2f40f`).
 - Aucune ROM, aucun BIOS ni sortie de jeu dans les dépôts ; disque Windows à environ 3923 Mio libres après les builds.
+
+## 28 décembre 2026 · relecture de la passe Saturn : état, phase Timer 0, graine TVMR
+
+Rebasage des branches locales `fid-saturn` sur `origin/main` (m0boy `2337bc2f`) et `origin/master` (memscan
+`dcc6fb5e`) ; le conflit de journal a gardé les deux suites d'entrées. Aucun push, aucune écriture sous
+`/home/m/dev`.
+
+- **État non sauvegardé (m0boy `97a33a13`, tests `a32923c2` / memscan `d2af0a14`)** : `scu_timer0_count`,
+  `scu_timer1_value`, `scu_timer1_cycles`, `scu_timer0_line`, `sound_req`, `vdp1_erase_tvm` et
+  `system_reset_pending` vivent maintenant dans `SaturnState` et dans `SaturnStateDump`, dans les trous de
+  padding existants. Vérification `pahole` avant/après : `SaturnState` 8 499 680 octets et `SaturnStateDump`
+  8 499 648 octets, 99 champs existants de l'état vivant et 109 du dump aux mêmes offsets et tailles (aucun
+  déplacement) ; nouveaux offsets vivants 12084, 13165, 4224780, 4224782, 4224795, 4224803, 4291025, et dump 748,
+  12635, 4224252, 4224254, 4224267, 4224275, 4291009. `saturn_state_dump()` copie les sept champs dans
+  l'échange ; un `SaturnState` brut écrit par l'ancien binaire (`oldstate.scout`, 8 499 712 octets avec en-tête)
+  se relit et continue avec le nouveau : `saturn_scout_read=1`. Le test `saturn_state` (m0boy) et
+  `saturn_fidelity_state-save` (memscan) sauvegardent au milieu d'une ligne avec Timer 0 (`T0C=5`) et Timer 1
+  (`T1S=64`) actifs, continuent 80 000 pas, rechargent par `saturn_scout_take` et rejouent en comparant chaque
+  IRQ (horloge, source, vecteur, PC). Il échoue sur l'ancienne bibliothèque (`FAIL: same number of interrupts
+  after reload and replay`) et passe après ; `saturn_state_dump` vérifie en plus les tailles, offsets et la copie
+  des sept champs dans `SaturnStateDump`.
+- **Phase du Timer 0 (mesurée, changement conservé)** : référence Saturnus 2.2.1 (`satref`, BIOS US 1.00a, film
+  TAS 3810M, 12 000 trames, masques SAT1 identiques octet pour octet à l'ancien `watch_saturn.masks` complet)
+  capturée par `deepeel desync ingest`. Candidats `origin/main` (`memscan` + `m0boy` d'origine) puis
+  `fid-saturn` avec la même commande (`saturn explore --bios BIOS --tas movie --tas-emu "BizHawk 2.2.1"
+  --replay-only --jobs 1 --no-event-probes --no-closure --max-total 2000000000 --dsy CAND --dsy-frames 12000
+  --dsy-no-image`, `DEEPEEL_SAT_CART=backup DP_TAS_PAD_SHIFT=0 DP_TAS_PAD_SHIFT_FROM=auto`). Les résultats sont
+  identiques pour les deux versions : `deepeel desync CAND REF --domain wram --from 1` donne le premier écart à
+  la trame 44 (26 octets, zone de travail BIOS) ; `--from 400 --ignore wram:0x1c00-0x2900 --ignore
+  wram:0x662c0-0x662d0 --ignore wram:0xffe00-0xfffff --ignore wram:0xdc000-0xec000 --persist 200` donne le même
+  premier écart persistant depuis la trame 705 (4 octets `+0xc8f94..0xc8f95` et `+0xc9068..0xc9069` : `6e 72`
+  contre `fb 0d` et `6e 7b` contre `fb 16`) ; en ignorant aussi ces quatre octets, les deux versions donnent la
+  trame 3537 (5 octets `+0xec90f..0xec913`). Comparaison directe `origin/main` contre `fid-saturn` : `wram`
+  identique octet pour octet jusqu'à la trame 8519 incluse, premier écart à la trame 8520 (`+0xffedb`, `c8`
+  contre `c6`) ; à cette trame Saturnus vaut `d4`, donc `origin/main` y diffère déjà aussi. Aucun recul contre la
+  référence : la phase du Timer 0 reste celle de VBlank-OUT.
+- **Graine TVMR 3 → 0 (mesurée, graine 0 conservée)** : sonde sur le BIOS réel US 1.00a et le disque NiGHTS,
+  en forçant `TVMR=0x03` après le reset avant de lancer le BIOS. Le BIOS écrit `TVMR=0x0000` (et `TVMR+0=0x00`)
+  aux trames 43, 77, 422, 555 et 558 ; au point d'entrée IP `0x06002e00` (trame 680, pas 188 747 089), `TVMR`
+  vaut `0x00`. La graine `0x0000` correspond donc bien à l'état laissé par le BIOS réel.
+- **Tests** : m0boy `saturn_state`, `saturn_state_dump`, `saturn_bus`, `saturn_tvmr`, `saturn_vdp1_manual_*`,
+  `saturn_vdp2_effects`, `saturn_dma_end` : 11/11. memscan : 26 cas `saturn_fidelity_*` (dont `state-save`),
+  `saturn_hblank`, `saturn_pad`, `saturn_bus`, `saturn_vdp` : 30/30. Les autres tests Saturn n'ont pas été
+  rejoués dans cette relecture.
