@@ -1862,3 +1862,89 @@
 +extern uint8_t gbl_cyc_main[256];
  #endif
  #endif
+--- a/gbl_core.c
++++ b/gbl_core.c
+@@ -3233,6 +3233,39 @@
+     gbl_ppu_compat_state_io(io, ctx, load);
+ }
+ 
++void gbl_ppu_compat_state_describe(gbl_field_fn fn, void *ctx);
++/* gbl_state_describe for the block above */
++static void compat_state_describe(gbl_field_fn fn, void *ctx) {
++#if defined(GBL_DEEPEEL_DMA_HOOK)
++    fn("compat.deepeel_serial_received", &gbl_deepeel_serial_received, sizeof(gbl_deepeel_serial_received), ctx);
++#endif
++#if GBL_TIMER_EDGE
++    fn("compat.tima_reload_at", &tima_reload_at, sizeof(tima_reload_at), ctx);
++#endif
++    fn("compat.echo_old", echo_old, sizeof(echo_old), ctx);
++    fn("compat.vbl_wait", &vbl_wait, sizeof(vbl_wait), ctx);
++    fn("compat.vbl_wst", &vbl_wst, sizeof(vbl_wst), ctx);
++    fn("compat.vbl_ei_insn", &vbl_ei_insn, sizeof(vbl_ei_insn), ctx);
++    fn("compat.halt_state", &halt_state, sizeof(halt_state), ctx);
++    fn("compat.pad_pending", &pad_pending, sizeof(pad_pending), ctx);
++    fn("compat.pad_queued", &pad_queued, sizeof(pad_queued), ctx);
++    fn("compat.pad_at", &pad_at, sizeof(pad_at), ctx);
++    fn("compat.insn_cyc", &gbl_insn_cyc, sizeof(gbl_insn_cyc), ctx);
++    fn("compat.vbl_cyc", &gbl_vbl_cyc, sizeof(gbl_vbl_cyc), ctx);
++    fn("compat.halt_last_cyc", &halt_last_cyc, sizeof(halt_last_cyc), ctx);
++    fn("compat.sync_halt_snd", &gbl_sync_halt_snd, sizeof(gbl_sync_halt_snd), ctx);
++#if GBL_OAM_DMA_BUS
++    fn("compat.dma_s", dma_s, sizeof(dma_s), ctx);
++    fn("compat.dma_e", dma_e, sizeof(dma_e), ctx);
++    fn("compat.dma_src", dma_src, sizeof(dma_src), ctx);
++    fn("compat.dma_n", &dma_n, sizeof(dma_n), ctx);
++    fn("compat.dma_pend", &dma_pend, sizeof(dma_pend), ctx);
++    fn("compat.dma_psrc", &dma_psrc, sizeof(dma_psrc), ctx);
++    fn("compat.dma_pat", &dma_pat, sizeof(dma_pat), ctx);
++#endif
++    gbl_ppu_compat_state_describe(fn, ctx);
++}
++
+ void gbl_state_io(gbl_state_fn io, void *ctx, int load) {
+     state_mem(io, ctx, load);
+     gbl_ppu_state_io(io, ctx, load);
+@@ -3279,6 +3312,7 @@
+ #undef F
+     gbl_ppu_state_describe(fn, ctx);
+     gbl_apu_state_describe(fn, ctx);
++    compat_state_describe(fn, ctx);
+ }
+ 
+ static void count_bytes(void *data, uint32_t bytes, void *ctx) {
+--- a/gbl_ppu.c
++++ b/gbl_ppu.c
+@@ -1894,6 +1894,22 @@
+     io(&q153, sizeof(q153), ctx);
+ }
+ 
++/* gbl_state_describe for the block above */
++void gbl_ppu_compat_state_describe(gbl_field_fn fn, void *ctx) {
++#if GBL_CGB
++    fn("compat.gam_cgb", &gam_cgb, sizeof(gam_cgb), ctx);
++#endif
++    fn("compat.on_pend", &on_pend, sizeof(on_pend), ctx);
++    fn("compat.on_at", &on_at, sizeof(on_at), ctx);
++    fn("compat.off_silent", &off_silent, sizeof(off_silent), ctx);
++    fn("compat.gam_last", &gam_last, sizeof(gam_last), ctx);
++    fn("compat.gam_v0", &gam_v0, sizeof(gam_v0), ctx);
++    fn("compat.gam_v0_pend", &gam_v0_pend, sizeof(gam_v0_pend), ctx);
++    fn("compat.gam_stage", &gam_stage, sizeof(gam_stage), ctx);
++    fn("compat.gam_a", &gam_a, sizeof(gam_a), ctx);
++    fn("compat.q153", &q153, sizeof(q153), ctx);
++}
++
+ void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load) {
+     io(&gbl_ppu_state, sizeof(gbl_ppu_state), ctx);
+     if (!load) return;
+--- a/gbl_internal.h
++++ b/gbl_internal.h
+@@ -85,6 +85,8 @@
+ int gbl_irq_enter(void);     /* push PC and vector if IME and pending */
+ void gbl_halt_wait(int fetched_halt); /* advance time until an interrupt is pending */
+ extern uint8_t gbl_halt_bug;
++/* gbl_boot_hle.c: the boot program's instructions start like the CPU's */
++#define GBL_BOOT_INSN_AT(cycle) (gbl_insn_cyc = (cycle))
+ 
+ #if GBL_ERAM_SIZE > 0 && !GBL_ERAM_ON_SD
+ extern uint8_t gbl_eram[GBL_ERAM_SIZE];

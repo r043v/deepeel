@@ -52,7 +52,7 @@ Le comparateur est en place (14/12, `src/core/desync_gbboot.c`) :
 ```
 deepeel desync gb-boot ROM... [--bios F] [--bios-b F | --hle [VARIANTE]]
                               [--dmg-mode] [--gba-cgb] [--buttons LISTE]
-                              [--max-frames N] [--out DIR] [--log F]
+                              [--max-frames N] [--out DIR] [--log F] [--itrace]
 ```
 
 - côté A : une image de boot ROM (`--bios` ; par défaut la Rev 1 Nintendo du
@@ -79,6 +79,14 @@ deepeel desync gb-boot ROM... [--bios F] [--bios-b F | --hle [VARIANTE]]
 - un boot qui se verrouille n'atteint jamais `$0100` : les deux côtés sont
   alors comparés à la trame du budget (`--max-frames`). Le HLE doit
   verrouiller **dans le même état**, pas seulement refuser la passation.
+- le bloc `state` est découpé en champs nommés par le runtime (`gbl_state_describe`, et les champs que le patch
+  TAS ajoute) ; `vram*` et `wram` sont comparés à la taille de l'instance (2 banques VRAM, 8 banques WRAM) ;
+- `--itrace` : trace des instructions des deux côtés (`boot.itrace`, `hle.itrace`) ; la comparaison donne la
+  première instruction où le chemin (horloge, pc) s'écarte et, à part, la première où les registres diffèrent et
+  sur combien d'instructions ;
+- avec une image CGB, la console boote en mode couleur même pour une cartouche DMG (auparavant la référence
+  tournait en mode DMG et ignorait VBK, les DMA VRAM et les palettes) ; le mode de la cartouche revient à la
+  passation, le runtime n'ayant pas de mode de compatibilité `KEY0` ;
 - code de sortie : 0 identique, 1 divergé, 2 erreur. Test `ctest -R gb_boot`
   (chemin d'échec sur une fixture sans en-tête de boot ; ignoré sans oracle).
 
@@ -313,6 +321,38 @@ un bouton pressé. Saturn calcule maintenant sa zone de travail par services
 Voir « Tables de palettes » dans [RECOMPILATION-SM83.fr.md](../RECOMPILATION-SM83.fr.md). La table
 `gbl_cgb_palettes.h` est relevée sur le vrai boot ROM exécuté par notre machine ; elle remplace la transcription de
 SameBoy, fausse pour dix sommes de titre.
+
+## État du HLE CGB Rev 1 avec animation (28/12) — observations de l'outil
+
+`boot_cgb` (`gbl_boot_hle.c`, variante `GBL_BOOT_CGB1`, `--hle cgb1`) est le programme du boot CGB Rev 1,
+instruction par instruction, registres réels dans `gbr`. Il ne force aucune synchronisation : les périphériques
+avancent à la frontière d'instruction quand un évènement est dû et les accès tombent au cycle de `gbl_acc_last`,
+comme dans l'interpréteur ; le DMA VRAM compte son arrêt du CPU. Les artifices de gel des programmes DMG et AGB
+ne sont pas nécessaires. `gbl_reset` l'exécute pour une cartouche CGB (PC et deepeel ; les firmwares META et
+Pokitto n'ont pas de mode CGB, décision du propriétaire).
+
+Données : logo et en-tête de la cartouche, tuile « ® » (la même que DMG), et les tables de couleurs
+`gbl_cgb_boot_data.h` (`$0012-$0041`, `$06C7-$08FB` : couleurs de l'animation, sommes de titres et 4es lettres,
+combinaisons et palettes, touches), produites par `cgb_boot_palettes BOOT.gbc --tables`. Le dessin « GAME BOY »
+du boot ROM (`$0607-$06C6`) n'est pas une palette : il n'est pas repris, ses octets de VRAM sont écrits à zéro.
+Le programme les efface avant la passation ; seuls l'animation (non rendue) et un boot verrouillé les montreraient.
+
+Vérifications :
+
+- `cgb_boot_palettes BOOT.gbc --hle` (CTest `cgb_boot_hle`, runtime amont) : 563 démarrages synthétiques, état
+  sérialisé complet identique au vrai boot ROM — `$143` = `$80/$C0/$84/$88`, les 256 sommes de titre, les 26
+  exceptions de 4e lettre, les 256 ensembles de touches tenues, sans éditeur, éditeur tiers, logo faux, somme
+  fausse, seconde moitié du logo altérée (la console la démarre). Pour les deux verrouillages, la plage VRAM du
+  dessin est masquée.
+- `deepeel desync gb-boot --hle cgb1 --itrace` (runtime patché TAS), cartouches CGB `$80`, `$C0`, titre long, DMG
+  avec et sans titre connu : identiques, état compris ; 1,14 million d'instructions sur le même chemin ; l'accu
+  diffère des instructions 66 014 à 67 509 (il porte la donnée du dessin).
+- Passations relevées : CGB `AF=1180 BC=0000 DE=FF56 HL=000D`, cycle 13 042 320 (titre `SYNTH`), 13 046 648
+  (titre de 15 lettres) ; DMG `DE=0008 HL=007C`, `B` = somme du titre quand l'éditeur est Nintendo.
+
+Non fait : l'image de l'animation (les trames du boot ne sont ni rendues ni livrées à la plateforme) ; les touches
+changées pendant le boot (le boot lit le registre `P1` à ses cycles, mais `gbl_reset` ne sonde pas la plateforme
+pendant ce temps) ; CGB0 ; films TAS CGB (le vrai boot ROM reste requis dans deepeel, `dp_tas_find_cgb_bios`).
 
 ## Plan
 

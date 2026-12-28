@@ -88,11 +88,17 @@ typedef struct {
 
 static struct { uint64_t steps; int done; } g;
 static FILE *g_log;
+static FILE *g_itrace;   // --itrace: side A's instructions, in the format of the HLE's trace
 static uint32_t g_max_frames;
 
 static void boot_on_step(DpMach *m, uint16_t pc, uint8_t op, int entry) {
     (void)op; (void)entry;
     g.steps++;
+    if (g_itrace && pc != 0x0100) {
+        const gbl_cpu_t *t = m->api->gbr;
+        fprintf(g_itrace, "%" PRIu32 " %04x %02x %02x %04x %04x %04x %04x\n", t->cyc, pc, t->a,
+                (t->zr ? 0 : 0x80) | (t->nf ? 0x40 : 0) | (t->hf ? 0x20 : 0) | (t->cf ? 0x10 : 0), t->bc, t->de, t->hl, t->sp);
+    }
     if (pc != 0x0100) return;
     const gbl_cpu_t *c = m->api->gbr;
     g.done = 1;
@@ -112,6 +118,45 @@ static void boot_on_read(DpMach *m, uint16_t a, uint8_t v) {
 // a boot ROM that locks (bad checksum) never reaches $0100 and never stops: the frame cap is the bound
 static void boot_on_vblank(DpMach *m) {
     if ((uint32_t)*m->api->frame > g_max_frames) dp_mach_cut(m, DP_CUT_QUIT);
+}
+
+// The HLE's instruction trace against the real boot ROM's, line by line: the first instruction where the path (clock and
+// pc) leaves it, and apart from it the first where the registers differ with how long that lasts, so a difference in a
+// value that is carried but not acted on does not hide the rest.  Registers are compared when the HLE writes them.
+// 0 = same, 1 = reported.
+static int boot_itrace_compare(const char *a_path, const char *b_path) {
+    FILE *a = fopen(a_path, "r"), *b = fopen(b_path, "r");
+    if (!a || !b) { if (a) fclose(a); if (b) fclose(b); printf("itrace: no trace to compare\n"); return 0; }
+    char la[96], lb[96];
+    uint64_t n = 0, reg_first = 0, reg_last = 0, reg_count = 0;
+    int rc = 0;
+    for (;;) {
+        char *ra = fgets(la, sizeof la, a), *rb = fgets(lb, sizeof lb, b);
+        if (!ra && !rb) break;
+        unsigned ca = 0, pa = 0, cb = 0, pb = 0;
+        if (!ra || !rb || sscanf(la, "%u %x", &ca, &pa) != 2 || sscanf(lb, "%u %x", &cb, &pb) != 2 || ca != cb || pa != pb) {
+            printf("itrace: the path differs at instruction %" PRIu64 " (cycle pc a f bc de hl sp)\n  A    %s  B    %s",
+                   n, ra ? la : "(end)\n", rb ? lb : "(end)\n");
+            rc = 1;
+            break;
+        }
+        const size_t len = strcspn(lb, "\n");
+        if (strncmp(la, lb, len) || (la[len] != '\n' && la[len] != ' ' && la[len])) {
+            if (!reg_count++) {
+                reg_first = n;
+                printf("itrace: registers differ from instruction %" PRIu64 " (cycle pc a f bc de hl sp)\n  A    %s  B    %s", n, la, lb);
+            }
+            reg_last = n;
+            rc = 1;
+        }
+        n++;
+    }
+    if (reg_count)
+        printf("itrace: registers differ on %" PRIu64 " instructions, %" PRIu64 " to %" PRIu64 "\n", reg_count, reg_first, reg_last);
+    if (!rc) printf("itrace: %" PRIu64 " instructions identical\n", n);
+    else printf("itrace: %" PRIu64 " instructions on the same path\n", n);
+    fclose(a); fclose(b);
+    return rc;
 }
 
 // opens a free instance of the cartridge's variant and brings it to power-on with the buttons held
@@ -134,6 +179,10 @@ static int boot_run(DpMach *m, const uint8_t *rom, const Side *s, BootRun *r) {
     g_max_frames = s->max_frames;
     const uint8_t *image = s->image.data;
     int cgb = s->image.size > 0x100;
+    // a colour console boots in colour mode whatever the cartridge (power-on set it from $143), and this runtime has
+    // no KEY0 compatibility mode: the cartridge's mode comes back at the hand-off, as the HLE does
+    const uint8_t cart_mode = *api->cgb;
+    if (!s->hle && cgb) *api->cgb = 1;
     if (s->hle) {
         // a lock spins to the frame budget inside the HLE: the machine is compared where the real one spins
         int rc = dp_gb_boot_hle(m, s->image.variant, s->max_frames);
@@ -165,10 +214,56 @@ static int boot_run(DpMach *m, const uint8_t *rom, const Side *s, BootRun *r) {
         if (idle > 1000) { r->locked = 1; r->how = "stopped by the machine"; break; }
     }
     if (!cgb && !m->cgb_bios_mapped) memcpy(api->rom, rom, 0x100);
+    if (!s->hle) *api->cgb = cart_mode;
     r->steps = g.steps;
     r->cpu = api->gbr;
     r->frame = (uint32_t)*api->frame;
     return 0;
+}
+
+// the serialised state as named fields: where state_io puts each chunk, then the runtime's names (gbl_state_describe)
+// for the addresses inside those chunks.  Bytes no field covers (structure padding) are "pad".
+typedef struct { const uint8_t *p; uint32_t len, off; } Chunk;
+typedef struct { char name[32]; uint32_t off, len; } Field;
+typedef struct {
+    Chunk chunk[96]; unsigned nchunk; uint32_t size;
+    Field field[192]; unsigned nfield;
+} Layout;
+static void layout_chunk(void *data, uint32_t bytes, void *ctx) {
+    Layout *l = ctx;
+    if (l->nchunk < 96) l->chunk[l->nchunk++] = (Chunk){ data, bytes, l->size };
+    l->size += bytes;
+}
+static void layout_field(const char *name, const void *p, uint32_t bytes, void *ctx) {
+    Layout *l = ctx;
+    const uint8_t *q = p;
+    for (unsigned i = 0; i < l->nchunk && l->nfield < 192; i++) {
+        const Chunk *c = &l->chunk[i];
+        if (q < c->p || q >= c->p + c->len) continue;
+        Field *f = &l->field[l->nfield++];
+        snprintf(f->name, sizeof f->name, "%s", name);
+        f->off = c->off + (uint32_t)(q - c->p); f->len = bytes;
+        return;
+    }
+}
+static int field_order(const void *a, const void *b) {
+    const Field *x = a, *y = b;
+    return x->off < y->off ? -1 : x->off > y->off;
+}
+static const Field *layout_find(const Layout *l, const char *name) {
+    for (unsigned i = 0; i < l->nfield; i++) if (!strcmp(l->field[i].name, name)) return &l->field[i];
+    return NULL;
+}
+static void layout_domain(DpDm *z, const Layout *l, const uint8_t *state) {
+    uint32_t at = 0;
+    for (unsigned i = 0; i < l->nfield; i++) {
+        const Field *f = &l->field[i];
+        if (f->off < at) continue;
+        if (f->off > at) dp_dm_bytes(z, "pad", state + at, f->off - at);
+        dp_dm_bytes(z, f->name, state + f->off, f->len);
+        at = f->off + f->len;
+    }
+    if (l->size > at) dp_dm_bytes(z, "pad", state + at, l->size - at);
 }
 
 // one record: the named small state first (the report reads "regs.bc"), the memory images, then the
@@ -181,6 +276,14 @@ static int boot_record(DpMach *m, const char *path) {
     uint8_t *state = malloc(dp_mach_state_bytes(m));
     if (!state) { dp_dm_free(map); return 0; }
     dp_mach_save(m, state);
+    static Layout l;
+    memset(&l, 0, sizeof l);
+    a->state_io(layout_chunk, &l, 0);
+    a->state_describe(layout_field, &l);
+    qsort(l.field, l.nfield, sizeof *l.field, field_order);
+    // the memories whole, at the size this instance streams them (a colour machine has two VRAM and eight WRAM banks)
+    const Field *vr = layout_find(&l, "vram"), *wr = layout_find(&l, "wram");
+    if (!vr || !wr) { free(state); dp_dm_free(map); return 0; }
     DpDm *z = dp_dm_domain(map, "regs");
     dp_dm_field(z, "pc", &c->pc, sizeof c->pc, 2); dp_dm_field(z, "sp", &c->sp, sizeof c->sp, 2);
     dp_dm_field(z, "a", &c->a, 1, 1); dp_dm_field(z, "ime", &c->ime, 1, 1);
@@ -191,14 +294,12 @@ static int boot_record(DpMach *m, const char *path) {
     dp_dm_field(z, "cyc", &c->cyc, sizeof c->cyc, 4); dp_dm_field(z, "frame", a->frame, sizeof *a->frame, 4); dp_dm_field(z, "next_evt", &c->next_evt, sizeof c->next_evt, 4);
     dp_dm_bytes(dp_dm_domain(map, "io"), "io", a->io, 0x80);
     dp_dm_bytes(dp_dm_domain(map, "ie"), "ie", a->ie, 1);
-    dp_dm_bytes(dp_dm_domain(map, "vram0"), "vram", a->vram, GBL_VRAM_SIZE / 2);
-#if GBL_VRAM_SIZE > 0x2000
-    dp_dm_bytes(dp_dm_domain(map, "vram1"), "vram", a->vram + 0x2000, GBL_VRAM_SIZE - 0x2000);
-#endif
+    dp_dm_bytes(dp_dm_domain(map, "vram0"), "vram", a->vram, vr->len < 0x2000 ? vr->len : 0x2000);
+    if (vr->len > 0x2000) dp_dm_bytes(dp_dm_domain(map, "vram1"), "vram", a->vram + 0x2000, vr->len - 0x2000);
     dp_dm_bytes(dp_dm_domain(map, "oam"), "oam", a->oam, 0xA0);
     dp_dm_bytes(dp_dm_domain(map, "hram"), "hram", a->hram, 0x80);
-    dp_dm_bytes(dp_dm_domain(map, "wram"), "wram", a->wram, GBL_WRAM_SIZE);
-    dp_dm_bytes(dp_dm_domain(map, "state"), "state", state, dp_mach_state_bytes(m));
+    dp_dm_bytes(dp_dm_domain(map, "wram"), "wram", a->wram, wr->len);
+    layout_domain(dp_dm_domain(map, "state"), &l, state);
     DpDsyWriter w;
     int ok = dp_dsy_open(&w, path);
     if (ok) {
@@ -295,9 +396,9 @@ static uint8_t boot_buttons(const char *list) {
 int dp_desync_gbboot(int argc, char **argv) {
     static const char *const USAGE =
         "usage: deepeel desync gb-boot ROM... [--bios F] [--bios-b F | --hle [VARIANT]] [--dmg-mode] [--gba-cgb] [--buttons LIST]\n"
-        "              [--max-frames N] [--out DIR] [--log F]\n";
+        "              [--max-frames N] [--out DIR] [--log F] [--itrace]\n";
     const char *bios = NULL, *bios_b = NULL, *out = NULL, *log = NULL;
-    int dmg_mode = 0, gba_cgb = 0, hle = 0, hle_variant = -1;
+    int dmg_mode = 0, gba_cgb = 0, hle = 0, hle_variant = -1, itrace = 0;
     unsigned max_frames = 4000;
     uint8_t buttons = 0;
     const char *roms[64]; int nroms = 0;
@@ -313,6 +414,7 @@ int dp_desync_gbboot(int argc, char **argv) {
             }
         }
         else if (!strcmp(a, "--dmg-mode")) dmg_mode = 1;
+        else if (!strcmp(a, "--itrace")) itrace = 1;
         else if (!strcmp(a, "--gba-cgb")) gba_cgb = 1;
         else if (!strcmp(a, "--buttons") && i + 1 < argc) {
             int bad = 0;
@@ -374,20 +476,27 @@ int dp_desync_gbboot(int argc, char **argv) {
         snprintf(pa, sizeof pa, "%s/boot.dsy", dir);
         snprintf(pb, sizeof pb, "%s/%s.dsy", dir, hle ? "hle" : "boot-b");
         printf("%s%s\n", roms[k], dmg_mode ? " (DMG mode)" : "");
+        char ia[1100], ib[1100];
+        snprintf(ia, sizeof ia, "%s/boot.itrace", dir);
+        snprintf(ib, sizeof ib, "%s/%s.itrace", dir, hle ? "hle" : "boot-b");
+        if (itrace && !hle) { fprintf(stderr, "gb-boot: --itrace compares a boot ROM with the HLE\n"); itrace = 0; }
         DpMach *m = boot_open(rom, rom_size, buttons);
         if (!m) { fprintf(stderr, "gb-boot: no machine for mapper %02x\n", rom[0x147]); failed = 1; }
         BootRun ra, rb;
         int ok = 0;
         if (m) {
             if (log) g_log = fopen(log, "w");
+            if (itrace) g_itrace = fopen(ia, "w");
             if (!boot_run(m, rom, &A, &ra)) { print_run("A", &A, &ra); ok = boot_record(m, pa); }
             else { fprintf(stderr, "gb-boot: the HLE cannot run this variant\n"); failed = 1; }
             if (g_log) { fclose(g_log); g_log = NULL; }
+            if (g_itrace) { fclose(g_itrace); g_itrace = NULL; }
             dp_mach_close(m);
         }
         if (ok) {
             m = boot_open(rom, rom_size, buttons);
             if (log) g_log = fopen(log, "a");
+            if (itrace) { remove(ib); setenv("GBL_BOOT_HLE_TRACE", ib, 1); }
             if (!m || boot_run(m, rom, &B, &rb)) { fprintf(stderr, "gb-boot: side B failed\n"); failed = 1; }
             else {
                 print_run("B", &B, &rb);
@@ -398,6 +507,7 @@ int dp_desync_gbboot(int argc, char **argv) {
                     uint32_t compared = 0;
                     int rc = dp_dsy_compare(pa, pb, &o, stdout, &compared);
                     if (rc < 0) failed = 1; else if (rc) diverged = 1;
+                    if (itrace && boot_itrace_compare(ia, ib)) diverged = 1;
                 }
             }
             if (g_log) { fclose(g_log); g_log = NULL; }

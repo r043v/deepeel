@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — relecture de H1 et des palettes** (voir « HLE intégral »), puis S1. Pour S1, générer une cartouche CGB qui lit VBK et SVBK à adresse constante puis via C. Comparer les résultats dans les trois modes sur PC. Le portage DMG existe déjà. La première incertitude concerne le chemin rapide des lectures couleur.
+**Prochaine action — S1** (la relecture de H1 et la passation CGB de H2 sont faites, voir « HLE intégral »). Pour S1, générer une cartouche CGB qui lit VBK et SVBK à adresse constante puis via C. Comparer les résultats dans les trois modes sur PC. Le portage DMG existe déjà. La première incertitude concerne le chemin rapide des lectures couleur.
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -96,7 +96,7 @@ affichée.
 | Étape | Travail | Critère de sortie |
 |---|---|---|
 | H1 — brancher | `gbl_reset` et le démarrage de deepeel appellent `gbl_boot_hle` ; variante d'après l'en-tête, le film ou une option ; supprimer les registres figés, `dp_tas_find_cgb_bios` et l'échange de pages. Le vrai boot ROM reste une référence facultative de `desync gb-boot`. | Démarrage sans aucun fichier dans tous les modes ; films TAS de référence toujours synchrones ; coût flash et RAM mesuré sur les firmwares, versions incrémentées. |
-| H2 — CGB complet | Animation, palettes, touches pendant le boot, mode CGB puis DMG, échecs de logo et de somme. | `gb-boot` identique sur toutes les cartouches disponibles, état compris. |
+| H2 — CGB complet | Passation CGB1 faite (28/12, voir [HLE.fr.md](gbc/HLE.fr.md)). Restent : image de l'animation, touches changées pendant le boot, films TAS CGB sans fichier. | `gb-boot` identique sur toutes les cartouches disponibles, état compris. |
 | H3 — autres variantes | DMG0, MGB, CGB0. Sans oracle local : écrire d'après la documentation publique et marquer « non vérifié » jusqu'à disposer d'une mesure. Variante inconnue : refus explicite. | Chaque variante de `GblBootVariant` rend un résultat ou une raison écrite. SameBoy : ce sont des programmes libres, pas un matériel ; les retirer ou les justifier. |
 | H4 — Super Game Boy | HLE du côté SNES : réception des paquets par `$FF00`, palettes et attributs (`PAL_*`, `ATTR_*`), `CHR_TRN`, `PCT_TRN` (bordure), `MASK_EN`, `MLT_REQ`, registres de passation SGB et SGB2. | Fixtures synthétiques par commande ; affichage identique dans le logiciel et Vulkan à l'échelle 1 ; manettes 2 à 4 par la pile commune. |
 | H5 — limites déclarées | `SOU_TRN`, `SOUND`, `DATA_SND`, `DATA_TRN`, `JUMP` demandent le son ou le code de la SNES. | Recenser les jeux qui les emploient ; implémenter avec le cœur SNES de m0boy ou justifier par écrit. |
@@ -120,6 +120,8 @@ synthétiques.
   l'ancien code de la plateforme lisait hors de sa table avec A et B ensemble.
 - Non repris : un titre que la console ne reconnaît pas reçoit la palette par défaut (vert et bleu) ; les firmwares
   le laissent en gris, comme avant. À trancher en H2.
+- Le dessin « GAME BOY » du boot ROM CGB n'est pas une palette : afficher l'animation demande soit un dessin à
+  nous, soit une décision sur cette donnée.
 
 ## Manques relevés à la relecture (28 décembre 2026)
 

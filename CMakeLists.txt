@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.622.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.623.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -221,10 +221,11 @@ extern void ${p}gbl_run(void);
 extern void ${p}gbl_set_buttons(uint8_t pressed);
 extern uint32_t ${p}gbl_state_bytes(void);
 extern void ${p}gbl_state_io(void (*io)(void *data, uint32_t bytes, void *ctx), void *ctx, int load);
+extern void ${p}gbl_state_describe(gbl_field_fn fn, void *ctx);
 extern gbl_cpu_t ${p}gbr;
 extern uint8_t ${p}gbl_io[0x80];
 extern uint8_t ${p}gbl_ie, ${p}gbl_wram[0x2000], ${p}gbl_vram[0x2000], ${p}gbl_oam[0xA0], ${p}gbl_hram[0x80];
-extern uint8_t ${p}gbl_joyp, ${p}gbl_interp_only, ${p}gbl_skip_render;
+extern uint8_t ${p}gbl_joyp, ${p}gbl_interp_only, ${p}gbl_skip_render, ${p}gbl_cgb;
 extern uint8_t ${p}gbl_sync_div_skew, ${p}gbl_sync_vba_off_clock;
 extern uint32_t ${p}gbl_sync_pad_delay, ${p}gbl_sync_rtc_div;
 extern uint8_t ${p}gbl_sync_vba_cycles;
@@ -245,10 +246,10 @@ extern void ${p}gbl_apu_set_rate(uint32_t hz);
 extern void ${p}gbl_apu_render(uint8_t *samples, unsigned count);
 extern uint32_t ${p}gbl_bizstate_load(const uint8_t *st, uint32_t n);
 static const DpGblApi inst_${v}_${i} = {
-    ${v}, ${p}gbl_reset, ${p}gbl_power_on, ${p}gbl_skip_boot, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_boot_hle, ${p}gbl_state_bytes, ${p}gbl_state_io,
+    ${v}, ${p}gbl_reset, ${p}gbl_power_on, ${p}gbl_skip_boot, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_boot_hle, ${p}gbl_state_bytes, ${p}gbl_state_io, ${p}gbl_state_describe,
     &${p}gbr, ${p}gbl_io, &${p}gbl_ie, ${p}gbl_wram, ${p}gbl_vram, ${p}gbl_oam, ${p}gbl_hram,
     &${p}gbl_joyp, ${eram_ref}, (const uint8_t *const *)&${p}gbl_rmap, &${p}gbl_frame,
-    &${p}gbl_interp_instrs, &${p}gbl_interp_only, &${p}gbl_skip_render,
+    &${p}gbl_interp_instrs, &${p}gbl_interp_only, &${p}gbl_skip_render, &${p}gbl_cgb,
     (uint8_t *)${p}gbl_rom, ${rommax}, ${p}gbl_wr, ${p}gbl_rd,
     &${p}gbl_sync_div_skew, &${p}gbl_sync_vba_off_clock, &${p}gbl_sync_pad_delay, &${p}gbl_sync_div_extra, &${p}gbl_sync_ppu_phase, ${p}gbl_ppu_phase_apply, &${p}gbl_rom0_bank, &${p}gbl_rom_banks, &${p}gbl_mbc1m,
     &${p}gbl_sync_echo_old, ${p}gbl_echo_apply, &${p}gbl_sync_ly_lag, &${p}gbl_sync_irq_trim, &${p}gbl_sync_halt_snd,

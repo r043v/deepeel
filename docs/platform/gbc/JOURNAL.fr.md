@@ -1535,3 +1535,16 @@ l'outil, pas des mesures de matériel.
   de carte) : `IF` effacé et remplissage lancé à LY=128.
 - Un logo ou une somme d'en-tête invalide verrouille la machine. Les fixtures deepeel écrivent désormais le logo ;
   `gb_boot` l'efface pour garder le chemin d'échec.
+
+## HLE du boot CGB Rev 1 : passation (28/12, deepeel 0.623.0)
+
+Détail et vérifications dans [HLE.fr.md](HLE.fr.md). Observations de l'outil.
+
+- `gbl_reset` exécute le programme CGB1 en natif pour une cartouche CGB (PC et deepeel) : l'exploration et `play`
+  d'une cartouche CGB partent désormais de la passation du vrai boot, sans fichier.
+- Les « 4 octets du bloc d'état » du 28/12 : `compat.insn_cyc`, le début d'instruction que tient le runtime patché.
+  `desync` nomme maintenant les champs de l'état (`gbl_state_describe`) et le HLE pose ce champ.
+- `gb-boot` comparait les cartouches CGB aux tailles DMG (`vram1` et banques WRAM absents des domaines) et bootait
+  une cartouche DMG en mode DMG sur le boot ROM CGB ; les deux sont corrigés.
+- Coût flash du programme CGB sur Cortex-M0+ (`-Os`, objet `gbl_boot_hle.o`) : 31 401 octets contre 5 528, aucune
+  RAM ; absent des firmwares (pas de mode CGB).

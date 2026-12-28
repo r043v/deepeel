@@ -35,11 +35,14 @@ typedef struct DpGblApi {
     int (*boot_hle)(int variant, const GblBootInput *in, GblBootInfo *out);
     uint32_t (*state_bytes)(void);
     void (*state_io)(void (*io)(void *data, uint32_t bytes, void *ctx), void *ctx, int load);
+    /* the named fields of what state_io streams (gbl.h) */
+    void (*state_describe)(gbl_field_fn fn, void *ctx);
     gbl_cpu_t *gbr;
     uint8_t *io, *ie, *wram, *vram, *oam, *hram, *joyp, *eram;
     const uint8_t *const *rmap; /* gbl_rmap: rmap[a >> 12] + a, NULL = slow */
     uint32_t *frame, *interp_instrs;
     uint8_t *interp_only, *skip_render;
+    uint8_t *cgb;        /* colour mode, from the cartridge's $143 at power-on */
     uint8_t *rom;        /* the instance's ROM copy, filled by dp_mach_set_rom */
     uint32_t rom_max;
     /* the instance's real bus write (mapper registers, seeding): bypasses
