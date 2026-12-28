@@ -576,3 +576,12 @@ Les nombres produits sur ROMs réelles restent des observations de l'outil.
 `huc_isa` (inférence des MPR) traitait les opcodes `$53`-`$5A` et `$43`-`$4A` comme des TAM/TMA ; seuls `$53` et `$43`
 le sont, avec le masque en opérande. Le runtime m0boy embarqué change aussi (ADC décimal, raster `$40`, première ligne
 du fond, lecture de `$1402` et du VCE, bruit PSG) : voir [la contre-vérification](../../audits/pcengine-conformite.fr.md).
+
+## Banc PC Engine CD (28/12)
+
+- `bench_pcecd` ajouté dans `memscan/tests/bench_platforms.py` et la boucle CTest : disque
+  synthétique de quatre secteurs, IPL chargeant le secteur 2 en RAM CD `$4000`, boucle de calcul de
+  8 instructions en RAM CD, harnais CPU seul (sans trame ni VDC) avec K=64/192 calibré à la sortie
+  de boucle. Référence : 14,50 instructions hôte par instruction invitée (interpréteur 58,75),
+  consignée dans `bench_reference.json`, `CONVENTIONS-PLATEFORMES.fr.md` et
+  `PERFORMANCES-PLATEFORMES.fr.md`. Test `bench_platforms.py ... pcecd` code 0.

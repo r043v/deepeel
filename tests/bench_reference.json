@@ -23,6 +23,9 @@
  "pce": {
   "native": 21.31
  },
+ "pcecd": {
+  "native": 14.5
+ },
  "snes": {
   "native": 60.0
  },

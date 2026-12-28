@@ -33,7 +33,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | SNES | conforme — `cov_loop_snes` | conforme — `cov_loop_snes` | conforme — `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end`, `snes_audio` | conforme — `one_translator_per_processor` | conforme — `bench_snes` (60,0) | conforme — `cov_loop_snes` |
 | Mega Drive | conforme — `cov_loop_md` (pc) | non conforme — `cov_loop_md` (pc seul) | non conforme — `megadrive_m68k_end_to_end`, `md_port_end_to_end`, `m68k_forms_md` | non conforme — `one_translator_per_processor` (doublon détecté, exception datée manque 12) | conforme — `bench_md` (30,21) | conforme — `cov_loop_md` (pc ; compact par lecture) |
 | PC Engine (HuCard) | conforme — `cov_loop_pce` | conforme — `cov_loop_pce` | conforme — `pce_end_to_end`, `pce_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pce` (21,31) | conforme — `cov_loop_pce` |
-| PC Engine CD | conforme — `cov_loop_pcecd` | conforme — `cov_loop_pcecd` | conforme — `pce_cd_end_to_end` | conforme — `one_translator_per_processor` | non conforme — aucun `bench_pcecd` | conforme — `cov_loop_pcecd` |
+| PC Engine CD | conforme — `cov_loop_pcecd` | conforme — `cov_loop_pcecd` | conforme — `pce_cd_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_pcecd` (14,50) | conforme — `cov_loop_pcecd` |
 | SG-1000 | conforme — `cov_loop_sg1000` | conforme — `cov_loop_sg1000` | conforme — `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sg1000` (13,45) | conforme — `cov_loop_sg1000` |
 | Master System | conforme — `cov_loop_sms`, `cov_loop_sms_bank` | conforme — `cov_loop_sms` | conforme — `gg_native_end_to_end` (boucle SMS), `sms_port_end_to_end`, `korean150_native_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_sms` (16,24) | conforme — `cov_loop_sms` |
 | Game Gear | conforme — `cov_loop_gg` | conforme — `cov_loop_gg` | conforme — `gg_native_end_to_end`, `gg_port_end_to_end` | conforme — `one_translator_per_processor` | conforme — `bench_gg` (16,24) | conforme — `cov_loop_gg` |
@@ -236,10 +236,12 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `pce_cd_end_to_end`.
 - (d) Même traducteur 6502/HuC6280 unique (`pce/emitter.cpp:876-899`, `test_one_translator.py:23-25`).
   Test : `one_translator_per_processor`.
-- (e) **Non conforme** : aucun banc ni référence PC Engine CD (`bench_platforms.PLATFORMS:1718-1741`
-  n'a pas `pcecd`, la boucle CTest `memscan/tests/CMakeLists.txt:1182` non plus,
-  `bench_reference.json` n'a pas d'entrée). Ce n'est pas impossible : un disque synthétique existe déjà
-  (`m0boy/tests/test_pce_cd_e2e.py:181-194`).
+- (e) **Conforme** : `bench_pcecd` (`bench_platforms.py`) construit un disque synthétique de quatre
+  secteurs dont l'IPL charge le secteur 2 en RAM CD `$4000`, puis un harnais CPU seul (sans trame ni
+  VDC) qui démarre sur la boucle de calcul de 8 instructions en RAM CD ; K=64/192, budget calibré à
+  la sortie de boucle, état comparé à l'interpréteur. Référence `bench_reference.json` : 14,50
+  instructions hôte par instruction invitée (interpréteur 58,75). Déclaré dans la boucle CTest
+  `memscan/tests/CMakeLists.txt` ; test `bench_pcecd`.
 - (f) Générateur limité aux têtes ; test `cov_loop_pcecd` (`cov_loop.py:138-157`).
 
 ### SG-1000, Master System, Game Gear, MSX
@@ -477,13 +479,15 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    line compiled 2 instructions, expected 1 ») et passe après : une ligne `c000 3e4218fe` ne
    compile que `c000`, deux lignes contiguës `c020`/`c022` compilent les deux départs fournis.
 
+9. **PC Engine CD : aucun coût consigné** — comblé le 28 décembre 2026. `bench_platforms.py`
+   gagne `bench_pcecd` sur le disque synthétique à quatre secteurs (IPL chargeant le secteur 2 en
+   RAM CD `$4000`) avec une boucle de calcul de 8 instructions en RAM CD et un harnais CPU seul
+   (K=64/192, sortie de boucle calibrée) ; référence `14,50` (interpréteur `58,75`) ajoutée à
+   `bench_reference.json`, CTest `bench_pcecd` déclaré dans memscan/tests/CMakeLists.txt. Contrôle :
+   `bench_platforms.py ... pcecd` donne 14,50 et compare l'état natif/interpréteur.
+
 ## Manques classés du plus petit au plus gros
 
-9. **PC Engine CD : aucun coût consigné** (coût : moyen). Pas d'entrée `pcecd` dans
-   `bench_platforms.PLATFORMS` (`:1718-1741`), dans la boucle CTest (`memscan/tests/CMakeLists.txt:1182`)
-   ni dans `bench_reference.json`. Action : ajouter `bench_pcecd` sur le disque synthétique existant
-   (`test_pce_cd_e2e.py:181-194`) avec boucle de calcul chargée en RAM CD, l'enregistrer dans le JSON
-   et ajouter le CTest `bench_pcecd`.
 10. **Mega Drive compact : pas de restitution v1 des manques** (coût : moyen). `--target desktop`
     (cible par défaut, `recompiler/src/main.cpp:654`) n'inclut pas `m0_partial_cov.h`
     (`targets/megadrive/host/md_host.c:1-57`, `targets/megadrive/runtime/md.c:170-205`) ; seuls les

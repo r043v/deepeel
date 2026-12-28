@@ -49,7 +49,7 @@ passe traduite. Les autres noms sont des tests `ctest` de `m0boy`, sauf `bench_<
 | SNES | `cov_loop_snes` | `snes_native_end_to_end`, `snes_recompilation_total`, `snes_port_end_to_end` | idem | `bench_snes` : 60,0 |
 | Mega Drive | `cov_loop_md` | `megadrive_m68k_end_to_end`, `megadrive_z80_native`, `md_port_end_to_end`, `m68k_forms_md` | idem | `bench_md` : 30,21 |
 | PC Engine (HuCard) | `cov_loop_pce` | `pce_end_to_end`, `pce_port_end_to_end` | idem | `bench_pce` : 21,31 |
-| PC Engine CD | `cov_loop_pcecd` | `pce_cd_end_to_end` (disque synthétique, code chargé en RAM CD) | idem | sans objet (pas de fixture de coût) |
+| PC Engine CD | `cov_loop_pcecd` | `pce_cd_end_to_end` (disque synthétique, code chargé en RAM CD) | idem | `bench_pcecd` : 14,50 (harnais CPU seul, boucle en RAM CD) |
 | SG-1000 | `cov_loop_sg1000` | `sg1000_native_end_to_end`, `sg1000_port_end_to_end` | idem | `bench_sg1000` : 13,45 |
 | Master System | `cov_loop_sms` | `sms_port_end_to_end`, `korean150_native_end_to_end` | idem | `bench_sms` : 16,24 |
 | Game Gear | `cov_loop_gg` | `gg_native_end_to_end`, `gg_port_end_to_end` | idem | `bench_gg` : 16,24 |
@@ -79,7 +79,7 @@ plus que la valeur consignée ou autant que l'interpréteur, et il est sauté sa
   drapeaux morts. `cov_loop_gb` et `cov_loop_gbc` (cible `pc --cgb`, fixture CGB-only) comparent aussi `state_hash` sur une boucle simple.
 - Neo Geo : l'hôte imprime depuis le 28/12 un `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) ; `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur, avec l'image et le son.
 - Cortex-M0+ : le code exécuté en RAM n'est pas traduit.
-- PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
+- PC Engine CD : `pce_cd_end_to_end` vérifie la recompilation sur un disque synthétique (quatre secteurs générés par le test, IPL qui charge le secteur 2 en RAM CD `$80`, aucun BIOS ni jeu) : la couverture v1 du harnais interpréteur porte les offsets de la piste, les adresses CPU et les contextes MPR, le projet précis compile 138 instructions et donne le même `run_hash`, la même image PPM et le même WAV que `--interp`. `bench_pcecd` mesure le coût sur un disque synthétique analogue avec une boucle de calcul en RAM CD et un harnais CPU seul : 14,50 instructions hôte par instruction invitée (interpréteur 58,75). Le runtime m0boy ne porte que ce démarrage IPL et la RAM CD (`$68-$87`) ; la System Card HLE, le SCSI, l'ADPCM et la CDDA restent dans le pont deepeel (`pce_cd_pc`), donc un jeu CD réel qui appelle le BIOS pilote ou lit des secteurs hors du chargement IPL n'est pas recompilé.
 
 ## État : la couverture deepeel
 

@@ -29,7 +29,7 @@ Mesures synthétiques du 27 décembre 2026, refaites avec le code courant le 28 
 `perf stat -e instructions:u`, fixtures et commande décrites dans
 [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)) : Game Boy 12,91 / 87,46 ; SG-1000 13,45 / 78,45 ;
 Master System 16,24 / 82,13 ; Game Gear 16,24 / 85,46 ; MSX 17,25 / 80,12 ; NES 8,52 / 61,11 ; PC Engine
-21,31 / 55,44 ; Mega Drive 30,21 / 273,63 ; SNES CPU-only 60,0 / 831,68 (28 décembre, avant 80,16 / 1006,04) ; Vectrex 18,00 / 143,38 ; Neo Geo
+21,31 / 55,44 (PC Engine CD 14,50 / 58,75, harnais CPU seul, boucle en RAM CD) ; Mega Drive 30,21 / 273,63 ; SNES CPU-only 60,0 / 831,68 (28 décembre, avant 80,16 / 1006,04) ; Vectrex 18,00 / 143,38 ; Neo Geo
 Z80 21,19 / 104,84 ; Neo Geo Pocket 26,35 / 301,44 ; WonderSwan 47,32 / 271,02 (portage `--ws-port` 26,44) ; DOS 19,29 / 337,13
 (`bench_dos_com`, COM interprété sans recompilation, 228,15) ;
 Cortex-M0+ META 12,11 / 229,33 ; Pokitto 19,00 / 206,00 (18,67 / 200,67 avec le LTO par défaut du script ;

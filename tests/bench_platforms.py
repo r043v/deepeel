@@ -424,6 +424,176 @@ def bench_6502(args, system):
 
 
 # --------------------------------------------------------------------------
+# PC Engine CD (HuC6280 code loaded into CD RAM by the synthetic disc IPL)
+# --------------------------------------------------------------------------
+PCE_CD_BENCH = """
+boot:
+    sei
+    csh
+    cld
+    ldx #$FF
+    txs
+    lda #$FF
+    tam #$01
+    lda #$F8
+    tam #$02
+    lda #$80
+    tam #$04
+    lda #$11
+    sta $2010
+    lda #$55
+    sta $2011
+    lda #$A5
+    sta $2012
+    lda #$00
+    sta $2013
+    sta $2014
+    ldx #$40
+loop:
+    lda $2010
+    clc
+    adc $2011
+    eor $2012
+    sta $2013
+    inc $2014
+    dex
+    bne loop
+park:
+    bra park
+"""
+
+PCE_CD_CPU_MAIN = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "pce.h"
+#include "huc6280.h"
+#include "pce_config.h"
+extern const uint8_t pce_rom[];
+#ifdef PCE_NATIVE
+extern int pce_native;
+#endif
+int main(int argc, char **argv) {
+    uint32_t until = argc > 1 ? (uint32_t)strtoul(argv[1], 0, 0) : 0u;
+    int interp = argc > 2 && argv[2][0] == 'i';
+    unsigned kval = argc > 3 ? (unsigned)strtoul(argv[3], 0, 10) : 64u;
+    pce_init(pce_rom, PCE_ROM_SIZE);
+#ifdef PCE_NATIVE
+    pce_native = !interp;
+#endif
+    huc6280_t *c = &machine.cpu;
+    c->speed = 1;
+    c->pc = %(loop_pc)du;
+    c->a = 0; c->x = (uint8_t)kval; c->y = 0; c->s = 0xFF; c->p = 0; c->cycles = 0;
+    huc6280_run(c, until);
+    if (argc > 4 && argv[4][0] == 'q') return 0;
+    uint32_t h = 2166136261u;
+#define MIX(v) do { h = (h ^ (uint8_t)(v)) * 16777619u; } while (0)
+    MIX(c->a); MIX(c->x); MIX(c->y); MIX(c->s); MIX(c->p);
+    MIX(c->pc); MIX(c->pc >> 8);
+    for (unsigned i = 0; i < sizeof machine.wram; i++) MIX(machine.wram[i]);
+    printf("cycles=%%u pc=%%04x hash=%%08x\n", (unsigned)c->cycles, (unsigned)c->pc, h);
+    return 0;
+}
+"""
+
+
+def pcecd_disc(code, labels):
+    sector = code.ljust(2048, b"\xFF")
+    disc = bytearray(4 * 2048)
+    ipl = memoryview(disc)[2048:4096]
+    ipl[2] = 2                 # sector 2 holds the program
+    ipl[3] = 1                 # one sector
+    ipl[4], ipl[5] = 0x00, 0x40  # load at $4000
+    ipl[6], ipl[7] = 0x00, 0x40  # entry $4000
+    ipl[32:32 + 23] = b"PC Engine CD-ROM SYSTEM"
+    ipl[8:13] = bytes([0, 1, 2, 3, 4])  # MPR2..6 = $80..$84
+    disc[2 * 2048:3 * 2048] = sector
+    return bytes(disc), labels
+
+
+def parse_cpu_bench(text):
+    m = re.search(r"cycles=(\d+) pc=([0-9a-fA-F]+) hash=([0-9a-fA-F]+)", text)
+    if not m:
+        raise RuntimeError("cannot parse CPU benchmark output:\n" + text)
+    return {"cycles": int(m.group(1)), "pc": int(m.group(2), 16), "hash": m.group(3)}
+
+
+def calibrate_pcecd(bench, park_pc, kval):
+    def probe(budget):
+        return parse_cpu_bench(run(bench, f"0x{budget:08x}", "i", f"{kval:03d}"))
+    hi = 256
+    while probe(hi)["pc"] != park_pc:
+        hi *= 2
+        if hi > 1 << 24:
+            raise RuntimeError("PCE CD calibration never reached the park loop")
+    lo = 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if probe(mid)["pc"] == park_pc:
+            hi = mid
+        else:
+            lo = mid + 1
+    until = probe(lo)["cycles"]
+    for _ in range(3):
+        r = probe(until)
+        if r["pc"] == park_pc and r["cycles"] == until:
+            break
+        until = r["cycles"]
+    return until
+
+
+def bench_pcecd(args):
+    import test_pce_e2e as pce_fx
+    work = pathlib.Path(args.work) / "pcecd"
+    work.mkdir(parents=True, exist_ok=True)
+    code, labels = pce_fx.assemble(PCE_CD_BENCH, 0x4000)
+    assert len(code) <= 0x800, len(code)
+    disc_bytes, _ = pcecd_disc(code, labels)
+    disc = work / "pcecd_bench.pcecd"
+    disc.write_bytes(disc_bytes)
+    interp = build_project(args.m0recomp, "pce", "desktop", disc, work / "i",
+                           extra=["--nes-interp"])
+    cov = work / "pcecd.cov"
+    run(interp, "--frames", "2", "--coverage", cov)
+    native_project = work / "p"
+    run(args.m0recomp, disc, "--system", "pce", "--target", "desktop",
+        "--output-prefix", "bench", "-o", native_project,
+        "--coverage", cov, "--meta-precise")
+    src = native_project / "src"
+    main = native_project / "cpu_bench.c"
+    main.write_text(PCE_CD_CPU_MAIN % {"loop_pc": labels["loop"]})
+    files = ["pce.c", "huc6280.c", "vdc.c", "psg.c", "pce_cart.c"] + \
+            [p.name for p in sorted(src.glob("pce_gen*.c"))]
+    bench = work / "pcecd_cpu_bench"
+    flags = ["-O3", "-DNDEBUG", "-std=gnu11", "-ffp-contract=off", "-w",
+             "-flto=auto", "-fno-fat-lto-objects"]
+    if os.uname().machine in ("x86_64", "amd64"):
+        flags += ["-march=x86-64-v3"]
+    run("cc", *flags, "-I", src, main, *[src / f for f in files], "-o", bench, "-lm")
+    K1, K2, loop_len = 64, 192, 8
+    guest = (K2 - K1) * loop_len
+    vals, hashes = {}, {}
+    park_pc = labels["park"]
+    for K in (K1, K2):
+        until = calibrate_pcecd(bench, park_pc, K)
+        vals[K] = {}
+        hashes[K] = {}
+        for mode, arg in (("native", "n"), ("interp", "i")):
+            out = parse_cpu_bench(run(bench, f"0x{until:08x}", arg, f"{K:03d}"))
+            if out["pc"] != park_pc or out["cycles"] != until:
+                raise RuntimeError(f"PCE CD bench stopped at pc={out['pc']:04x} cycles={out['cycles']} (wanted {park_pc:04x}/{until})")
+            hashes[K][mode] = out["hash"]
+            vals[K][mode] = perf_instructions([bench, f"0x{until:08x}", arg, f"{K:03d}", "q"])
+    if hashes[K1]["native"] != hashes[K1]["interp"] or hashes[K2]["native"] != hashes[K2]["interp"]:
+        raise RuntimeError(f"PCE CD CPU benchmark state mismatch: {hashes}")
+    return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
+            "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "PCE CD synthetic 4-sector disc, IPL loads sector 2 in CD RAM $4000, CPU-only harness on an 8-instruction compute loop in CD RAM (K=64/192, until calibrated at loop exit)"}
+
+
+# --------------------------------------------------------------------------
 # SNES
 # --------------------------------------------------------------------------
 def snes_rom(K):
@@ -1740,6 +1910,7 @@ PLATFORMS = {
     "msx": lambda a: bench_z80(a, "msx"),
     "nes": lambda a: bench_6502(a, "nes"),
     "pce": lambda a: bench_6502(a, "pce"),
+    "pcecd": bench_pcecd,
     "snes": bench_snes,
     "md": bench_md,
     "vectrex": bench_vectrex,
