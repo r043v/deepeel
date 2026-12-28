@@ -1,0 +1,22 @@
+--- a/saturn_devices.c
++++ b/saturn_devices.c
+@@ -1095,2 +1095,3 @@
+ #undef OREG
++    if(n>=4) fprintf(stderr,"report f=%llu v=%02x%02x%02x%02x\n",(unsigned long long)s->state.frame,o[0],o[2],o[4],o[6]);
+     s->state.intback_next = 0;
+@@ -1201,2 +1202,3 @@
+         intback_sample(s);
++        if (s->state.smpc[3] & 8) fprintf(stderr,"poll f=%llu v=1\n",(unsigned long long)s->state.frame);
+         s->state.intback_ports = s->state.smpc[0x03];
+--- a/saturn_cd.c
++++ b/saturn_cd.c
+@@ -442,2 +442,3 @@
+         if (cd->buf_count >= SATURN_CD_BUFFER) break;
++        fprintf(stderr,"secdeliv f=%llu fad=%x\n",(unsigned long long)s->state.frame,cd->pend_fad);
+         route_sector(s, cd->pend_fad++);
+--- a/smpc.cpp
++++ b/smpc.cpp
+@@ -997,0 +998 @@
++        fprintf(stderr,"poll f=%d v=1\n", ref_current_frame());
+@@ -1254,0 +1256 @@
++      fprintf(stderr,"report f=%d v=%02x%02x%02x%02x\n",ref_current_frame(),OREG[0],OREG[1],OREG[2],OREG[3]);
