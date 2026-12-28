@@ -12,10 +12,16 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 ## Reprise au 28 décembre 2026
 
-- Étapes 1 à 8 faites. **Prochaine action : 9.**
-- Révisions relues : memscan `9aecda06`, m0boy `b54d0a91`. Aucun commit GBA/GP32 dans m0boy depuis `6af54083`.
-- Résultats de l'étape 8 (journal GP32, non rejoués à cette relecture) : Little Wizard, trames 11 à 40, pixels, son,
-  EEPROM et carte identiques ; SDRAM différente de 19 octets ; coût hôte divisé par 11,2.
+- Étapes 1 à 9 faites. **Prochaine action : 10** (j59 avec `deepeel desync`).
+- Révisions de l'étape 9 (branche `ag-gba-1228`) : memscan `b0adb2dd`, m0boy `a359195c` (base `b54d0a91`).
+- Contrôles (`-j1`, sans LTO, sans son ni fenêtre) : suite complète m0boy, 223 tests, 2 ignorés, 3 échecs ;
+  `ctest -R 'gba|gp32|arm|^core_outputs$'` dans memscan, 11 sur 11.
+- Résultats : `gp32_native_end_to_end` et `gba_native_end_to_end` verts ; `gba_sram_save` relit le motif et donne des
+  sauvegardes identiques en fidèle et en port.
+- Écarts hors ARM, reproduits sur la base sans les changements de l'étape : `saturn_code` (corrigé sur `main` par
+  `9c55d9a9`), `saturn_port_audit` (corrigé par `a801a6f2`), `snes_recompilation_total` (délai de 300 s). La branche
+  n'est pas réalignée sur ces commits.
+- Non relancés : `test_waits.py` et `test_gba_waits.py` (l'émetteur est inchangé) ; résultats de l'étape 8 non rejoués.
 
 ## Chaîne ARM : où intervenir
 
@@ -40,7 +46,6 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 | Manque | Constat (lecture de code) | À faire |
 |---|---|---|
-| **Projet GP32 autonome cassé** | `gp32_aot.cpp` inclut `cpu/armv4t/functions.h`, absent de la liste de `copy_gp32_runtime` (`recompiler/src/main.cpp`), de `cmake/embed_targets.cmake` et des `DEPENDS` de `recompiler/CMakeLists.txt`. `gp32_native_end_to_end` échoue dans la suite complète de m0boy sur cet en-tête manquant. Les validations des étapes 5 à 8 n'ont donc pas couvert ce test. | Ajouter le fichier aux trois listes ; lancer la suite complète, pas seulement les tests ciblés. |
 | Conventions communes | [CONVENTIONS-PLATEFORMES](../CONVENTIONS-PLATEFORMES.fr.md) suit GBA et GP32 à part : ils lisent les cartes `# deepeel gba\|gp32 code v1`, sans `cov_loop` ; l'export des replis n'est pas prouvé. | `cov_loop_gba` et `cov_loop_gp32` : couverture vide puis partielle, manques restitués, recompilation sans manque, mêmes empreintes. Lever ou justifier (a), (b), (f). |
 | Coût (e) | « non mesuré » pour les deux ; `bench_platforms.py` n'a pas de banc ARM. Les rapports actuels viennent de jeux. | `bench_gba` et `bench_gp32` sur fixtures synthétiques, fidèle et port, ARM et Thumb séparés. |
 | HLE du BIOS GBA | `gba_bios.c` ne traite pas les services `0x1A` à `0x1E`, `0x25` et `0x28` à `0x2A` : il les note dans `hle_missing` et continue. | Vérifier que le rapport les signale ; les écrire avec une fixture par service, ou justifier. Aucun BIOS ne doit être nécessaire. |
@@ -52,7 +57,7 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 | Étape | Travail | Critère de sortie |
 |---|---|---|
-| **9 · GP32 puis GBA** | a. Corriger le projet GP32 autonome. b. Fixture SRAM GBA dans `tests/build_fixtures.py` : écrire un motif, fermer, relancer sans état, relire, fichiers séparés par variante. | a. `gp32_native_end_to_end` vert, suite complète lancée. b. Motif relu, fichiers identiques en fidèle et port, et une sauvegarde vide fait échouer le contrôle. |
+| **9 · GP32 puis GBA** (faite) | a. Corriger le projet GP32 autonome. b. Fixture SRAM GBA dans `tests/build_fixtures.py` : écrire un motif, fermer, relancer sans état, relire, fichiers séparés par variante. | a. `gp32_native_end_to_end` vert, suite complète lancée. b. Motif relu, fichiers identiques en fidèle et port, et une sauvegarde vide fait échouer le contrôle. |
 | 10 · GP32 | j59 avec `deepeel desync` : échéances, IRQ en attente et servies par source ; correction générique. | Parité son et image sur 1801–1812 puis toute la fenêtre ; j58 et ZPK inchangés. |
 | 11 · GBA | Fixture vidéo sur 24 trames : premier écart avec `deepeel desync`, DMA et limites de ligne. | Parité complète, ou première divergence publiée ; ARM/Thumb, sauvegarde et rendu logiciel/Vulkan inchangés. |
 | 12 · Conventions | `cov_loop_gba`, `cov_loop_gp32`. | (a), (b), (f) prouvés ou justifiés ; CONVENTIONS mis à jour. |

@@ -2286,3 +2286,17 @@ avec les preuves détaillées dans le
   rejouées dans cette session. Limites GBA inchangées : pas de fixture
   d'écriture persistante de sauvegarde en port, capture GPU mono-machine,
   backlog V23/HD.
+
+
+<a id="etape-9-sram"></a>
+## Étape 9 — sauvegarde SRAM persistante (28 décembre 2026)
+
+- `tests/fixtures/gba.py` produit `fix_gba_sram.gba` : la cartouche recopie en IWRAM les 256 premiers octets de la
+  SRAM et son dernier octet, puis, seulement si la SRAM est vierge, écrit le motif (`i*37+11`, `0x5A` en `0x7fff`).
+- `tests/gba_sram.py` (test CTest `gba_sram_save`) recompile la cartouche en fidèle et en port, avec un fichier
+  `--save` par variante : premier processus, écriture du motif ; second processus avec ce seul fichier, sans état,
+  motif relu et fichier non réécrit ; `interpreted=0` des deux côtés.
+- Résultat : motif relu, fichiers de 32 Kio identiques en fidèle et port ; avec une sauvegarde vide, le contrôle de
+  relecture échoue, comme exigé. Aucun écart à traquer avec `deepeel desync`.
+- Commande : `ctest --test-dir build -R '^gba_sram_save$'`.
+- Non couvert : Flash et EEPROM en port, sauvegarde par DMA, mode fenêtré (`--play`).

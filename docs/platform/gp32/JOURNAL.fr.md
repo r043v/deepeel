@@ -353,3 +353,20 @@ résultat et la prochaine action sont dans le
   sans changer l'émulation) ; les formes ARM/Thumb non modélisées, la
   divergence j59 par timers, les écarts transitoires d'images des autres jeux
   et l'absence de fixture GBA de sauvegarde persistante restent ouvertes.
+
+
+## Étape 9 — projet GP32 autonome (28 décembre 2026)
+
+- **Cause** : `gp32_aot.cpp` inclut `cpu/armv4t/functions.h`, absent de la copie (`main.cpp`), du paquet embarqué
+  (`embed_targets.cmake`), des `DEPENDS` et des `inputs` du projet natif. Les projets générés ne compilaient plus.
+- **Correction** (m0boy `a359195c`) : liste unique `recompiler/cmake/gp32_sources.cmake` pour la copie, le paquet et
+  les dépendances ; le projet natif suit `cpu/armv4t/*.h` par motif.
+- **Garde** : la construction de m0boy échoue si une source de la liste inclut un fichier du recompilateur absent de
+  la liste (vérifié en retirant `functions.h` : message nommant le fichier).
+- **Résultats** (m0boy `a359195c`, `-j1`, sans LTO) : `gp32_native_end_to_end` et `gba_native_end_to_end` verts.
+  Suite complète : 223 tests, 2 ignorés (`meta_register_ir_native`, `meta_register_ir_clang`), 3 échecs reproduits à
+  l'identique sur la base `b54d0a91` : `saturn_code` (cas 12, état rapide différent de la référence pas à pas,
+  corrigé en aval par `9c55d9a9`), `saturn_port_audit` (corrigé en aval par `a801a6f2`) et
+  `snes_recompilation_total` (délai de 300 s).
+- memscan `b0adb2dd` : `ctest -R 'gba|gp32|arm|^core_outputs$'`, 11 sur 11 (voir le
+  [journal GBA](../gba/JOURNAL.fr.md#etape-9-sram) pour la sauvegarde SRAM).
