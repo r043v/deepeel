@@ -63,3 +63,25 @@ Les miroirs des ports Z80 sont décodés et l'écriture d'un octet en palette to
 `neogeo_host` imprime `state_hash` (FNV-1a de l'état de la carte, du 68000 et du Z80 son) sur sa
 ligne d'état. `ng_port_end_to_end` et `cov_loop_neogeo` le comparent à l'interpréteur
 (`--interp`), avec l'image et le son.
+
+
+## 28/12/2026 — Z80 son : chaque instruction est une entrée, R en local
+
+Profil `perf` sur `bench_neogeo` : la boucle traduite coûtait environ 24 instructions hôte par
+instruction, mais le Z80 s'arrête à chaque évènement (arrêt précis sur les cycles) au milieu de
+la région ; seules les têtes de couverture étant des entrées du répartiteur, la reprise
+tombait dans l'interpréteur (3 176 instructions interprétées et 1 591 tentatives de chaîne sur
+5 trames). `z80_emitter.cpp` active `options.entry_all = true` : chaque instruction a son cas
+dans le `switch` et son entrée dans `ng_z80_lookup`. `neogeo_z80.h` redéfinit `ADV` et `SYNC`
+pour accumuler les rafraîchissements dans `sg_rf_` et les replier dans `Z.r` par
+`SG_R_FLUSH` avant un évènement, une lecture de R, un helper générique ou un retour.
+
+Mesures `perf stat -e instructions:u`, cartouche synthétique du banc, 5 trames :
+- sans LTO dans nos builds : 42,49 → 21,24 (interpréteur 124,05) ;
+- avec le LTO par défaut du script `bench_platforms.py` : 40,08 → 21,19 (interpréteur 104,84) ;
+- micro-banc du seul code traduit : 24,07 → 21,74, après une hausse transitoire à 26,4
+  attribuée aux étiquettes/entrées de reprise ; le `switch` et la table de hachage grossissent
+  avec le nombre d'instructions (coût mémoire/flash non mesuré sur ROM réelle).
+Hash d'état `463c4c3a43fb8c30` identique à `--interp` sur la cartouche du banc à 5 trames ;
+`neogeo_host` imprime maintenant `state_hash`. Tests : `neogeo_z80_random` (nouveau, 4 graines,
+profils complet et aminci, trames 5 et 11), `cov_loop_neogeo`, `ng_port_end_to_end` verts.

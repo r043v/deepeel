@@ -25,12 +25,12 @@ M/trame : millions d'instructions hôte par trame émulée, tout compris (proces
 | Saturn | — | — | SH-2 environ 62 %, vidéo 13 %, périphériques 5 % (sous `watch`) |
 | GBA, GP32, DOS, Cortex-M0+ | — | — | — |
 
-Mesures synthétiques du 27 décembre 2026, refaites avec le code courant (hors jeu, hors boucle d'attente,
+Mesures synthétiques du 27 décembre 2026, refaites avec le code courant le 28 décembre pour le Z80 son du Neo Geo et DOS (hors jeu, hors boucle d'attente,
 `perf stat -e instructions:u`, fixtures et commande décrites dans
 [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)) : Game Boy 12,91 / 87,46 ; SG-1000 13,45 / 78,45 ;
 Master System 16,24 / 82,13 ; Game Gear 16,24 / 85,46 ; MSX 17,25 / 80,12 ; NES 8,53 / 61,11 ; PC Engine
 21,31 / 55,44 ; Mega Drive 30,19 / 273,63 ; SNES CPU-only 59,43 / 831,68 (28 décembre, avant 80,16 / 1006,04) ; Vectrex 18,00 / 143,38 ; Neo Geo
-Z80 40,08 / 104,83 ; Neo Geo Pocket 26,14 / 301,44 ; WonderSwan 134,22 / 287,24 ; DOS 68,56 / 336,29 ;
+Z80 21,19 / 104,84 ; Neo Geo Pocket 26,14 / 301,44 ; WonderSwan 134,22 / 287,24 ; DOS 19,29 / 337,13 ;
 Cortex-M0+ META 12,33 / 218,78 ; Pokitto 19,00 / 206,00 (18,67 / 200,67 avec le LTO par défaut du script ;
 avant le 28 décembre, 107,22 / 198,78 avec LTO, voir `docs/platform/m0plus/RECOMPILATION.fr.md`) ; Saturn 103,83 / 351,69 (code traduit /
 interpréteur du même projet). GP32 et GBA ne sont pas mesurés sur fixture synthétique dans ce tableau ; les

@@ -68,11 +68,14 @@ documentée ci-dessous concerne le profil DOS réel.
 
 Sur la fixture LE synthétique de `m0boy/tests/dos_fixture.py` (boucle de
 6 instructions, sans attente, charges `loop_count=500000` et `1000000`),
-`perf stat -e instructions:u` par différence donne 68,56 instructions hôte par
+`perf stat -e instructions:u` par différence donne 19,29 instructions hôte par
 instruction invitée pour l'hôte recompilé avec la couverture deepeel, contre
-336,29 pour son `--interp` (observations d'outil, pas mesure matérielle ; détail
-et commande dans `m0boy/docs/platform/dos/RECOMPILATION.fr.md`). L'ancien
-86,3/354,0 divisait un total incluant le coût fixe de démarrage.
+337,13 pour son `--interp` (observations d'outil, pas mesure matérielle ; détail
+et commande dans `m0boy/docs/platform/dos/RECOMPILATION.fr.md`). Le 28 décembre,
+les ticks locaux, les segments plats résolus par région et les drapeaux
+arithmétiques paresseux font passer le coût de 36,24 à 19,29 (sans LTO de
+38,53 à 22,29 ; interpréteur inchangé). L'ancien 86,3/354,0 divisait un total
+incluant le coût fixe de démarrage.
 
 ## Couverture et désync
 

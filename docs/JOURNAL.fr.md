@@ -3185,3 +3185,41 @@ commande `deepeel native-replay`. Détails et tableau par plateforme : `COUVERTU
 - Documentation : `docs/platform/m0plus/RECOMPILATION.fr.md`, `docs/platform/snes/RECOMPILATION.fr.md`,
   `docs/CONVENTIONS-PLATEFORMES.fr.md`, `docs/PERFORMANCES-PLATEFORMES.fr.md`,
   `tests/bench_reference.json` ; `m0boy/docs/MULTI_SYSTEM.fr.md`.
+
+
+## 2026-12-28 : Neo Geo Z80 son et DOS — reprise à toute instruction, drapeaux paresseux
+
+- **Neo Geo Z80 son (`bench_neogeo`)** : le profil `perf` et le compteur d'instructions montraient
+  que le Z80 s'arrêtait à chaque évènement au milieu de la boucle ; seules les têtes de
+  couverture étaient des entrées du répartiteur, donc la reprise tombait dans l'interpréteur
+  (3 176 instructions interprétées par 5 trames) alors que la boucle traduite coûtait environ
+  24 instructions hôte par instruction. `options.entry_all = true` dans
+  `recompiler/src/system/neogeo/z80_emitter.cpp` marque chaque instruction comme entrée
+  (`switch` et table de hachage) ; le compteur de rafraîchissement `R` est accumulé dans un
+  local de région (`sg_rf_`, `SG_R_FLUSH`, `ADV`/`SYNC` propres à Neo Geo dans
+  `neogeo_z80.h`) et replié avant un évènement, une lecture de R, un helper ou un retour.
+  Sans LTO : 42,49 → 21,24 (interpréteur 124,05) ; avec le LTO par défaut du script :
+  40,08 → 21,19 (interpréteur 104,84). Micro-banc du seul code traduit sur la boucle :
+  24,07 → 21,74, après une hausse transitoire à 26,4 due aux étiquettes/entrées de reprise ;
+  la table de hachage et le `switch` grossissent avec le nombre d'instructions (coût
+  mémoire/flash non mesuré sur ROM réelle). Hash d'état natif = `--interp`
+  (`463c4c3a43fb8c30` sur la cartouche du banc à 5 trames). Tests : nouveau
+  `neogeo_z80_random` (code Z80 aléatoire, profils complet et aminci, 4 graines, empreinte
+  d'état entière à 5 et 11 trames), `cov_loop_neogeo`, `ng_port_end_to_end`.
+- **DOS (`bench_dos`)** : le profil `perf` montrait un chargement/écriture de `cpu->ticks` et
+  des contrôles de segment et de RAM directe à chaque instruction, plus le calcul complet
+  des drapeaux à chaque opération. Le compteur `ticks_` reste dans un registre local de
+  région (relu/écrit aux sorties, services, ports et horloge) ; chaque segment plat est
+  résolu une fois par région (`flat0_`…`flat5_`, mis à jour après un chargement de segment)
+  et les accès plats évitent `dos_gen_mem_ok` et l'addition de base (un offset proche de
+  4 Gio reprend le chemin contrôlé) ; les drapeaux arithmétiques sont calculés à la demande
+  (`DosGenLazy`, emplacements CF et autres, matérialisés par `dos_gen_lazy_need` aux sauts
+  conditionnels, aux helpers qui les lisent et à la sortie de région, donc au budget
+  `--steps` près). Sans LTO : 38,53 → 22,29 (interpréteur 355,63) ; avec le LTO du script :
+  36,24 → 19,29 (interpréteur 337,13). Reculs/trade-offs : code généré plus gros
+  (descripteur de drapeaux et test de borne par accès), aucune régression mesurée sur le
+  banc ni sur `dos_x86_test`. Tests : nouveau `dos_random` (6 graines, 9 budgets de pas dont
+  des arrêts en pleine boucle, empreintes et RAM identiques à `--interp`), `dos_end_to_end`,
+  `cov_loop_dos`.
+- `neogeo_host` imprime désormais `state_hash` (état carte, 68000 et Z80 via
+  `ng_state_hash`), comparé par `cov_loop_neogeo` et les tests différentiels.

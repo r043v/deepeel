@@ -25,3 +25,23 @@ Les chiffres sont des observations de l'outil, pas des mesures de matériel.
   instructions, 36,24 après les accès plats (336 à 337 pour l'interpréteur).
 - Reste : les drapeaux sont calculés par chaque instruction arithmétique, sans analyse de vivacité, et le
   tic d'horloge est compté instruction par instruction.
+
+
+## 28/12/2026 : drapeaux paresseux, ticks locaux et segments plats
+
+- Profil `perf` de `bench_dos` : `cpu->ticks` était lu et écrit à chaque instruction, chaque
+  accès mémoire refaisait les contrôles de segment et de RAM directe, et chaque opération
+  arithmétique calculait tous les drapeaux. Le compteur de ticks reste désormais dans le
+  registre local `ticks_` de la région (écrit/relu aux sorties, services, ports et horloge) ;
+  `flat0_`…`flat5_` sont calculés une fois par région et mis à jour après un chargement de
+  segment, les accès plats évitent `dos_gen_mem_ok` et l'addition de base (un offset proche de
+  4 Gio reprend le chemin contrôlé) ; `DosGenLazy` (emplacements CF et autres) matérialise les
+  drapeaux arithmétiques à la demande via `dos_gen_lazy_need` aux `Jcc`, aux helpers qui les
+  lisent et à la sortie de région, donc au budget `--steps` près.
+- Mesures `perf stat -e instructions:u`, fixture LE `loop_count` 500 000/1 000 000 :
+  sans LTO 38,53 → 22,29 (interpréteur 355,63) ; avec le LTO par défaut du script 36,24 →
+  19,29 (interpréteur 337,13). Reculs/trade-offs : code généré plus gros (descripteur de
+  drapeaux et test de borne par accès), aucune régression mesurée sur le banc ni sur
+  `dos_x86_test`.
+- Tests : `dos_random` (nouveau, 6 graines, 9 budgets de pas dont des arrêts en pleine boucle,
+  empreintes et RAM identiques à `--interp`), `dos_end_to_end`, `cov_loop_dos` verts.
