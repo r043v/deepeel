@@ -8,7 +8,7 @@ Vérifier les révisions avant de choisir le jalon. La référence memscan
 Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation et la vidéo.
 
 <a id="contexte-permanent"></a>
-## Contexte permanent — audit GBA/GP32 du 27 décembre 2026
+## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
 
 **Lire cette section en premier après tout clear ou compaction.** Elle donne
 l'état vérifié des dépôts, les résultats acquis, les limites et la prochaine
@@ -18,12 +18,12 @@ leurs anciennes cases `[ ]` ne décrivent pas l'état courant et ne doivent pas
 révisions, les résultats, les écarts et la prochaine action dans cette
 section, consigner les preuves dans le journal concerné, puis s'arrêter.
 
-### Dépôts et provenance au 27 décembre 2026 (après étape 7)
+### Dépôts et provenance au 28 décembre 2026 (après étape 8)
 
 | Dépôt | Travail local | Référence | État |
 |---|---|---|---|
-| memscan | `master` `530c41ff` (+ mise à jour de ce plan) | `origin/master` `bac23484` | 4 commits locaux hors `origin/master` (`780982d2`, `575f9abc`, `f4e6bfd1`, `530c41ff`) ; branches divergentes (travaux Saturn sur `origin/master`), rebase nécessaire avant push, non poussé. Les commits Saturn locaux et les modifications Saturn en cours restent hors périmètre. Arbre suivi propre pour GBA/GP32. |
-| m0boy | `main` `86d78b47` | `origin/main` `f1b293ed` | 2 commits locaux hors `origin/main` (`c7896789`, `86d78b47`), sur base commune `197205c1` ; `origin/main` porte les travaux Saturn et le socle antérieur, rebase nécessaire avant push, non poussé. |
+| memscan | `origin/master` `b936857d` (+ ce commit de plan) | `origin/master` `b936857d` | Les travaux GBA/GP32 de l'étape 7 sont dans `origin/master` (commits rebasés `ce91ecac`, `688753a3`) ; le checkout partagé `master` porte en plus des commits et modifications Saturn locaux hors périmètre. Arbre suivi propre pour GBA/GP32. |
+| m0boy | `main` `6af54083` | `origin/main` `6af54083` | Poussé et aligné ; commits GBA/GP32 rebasés `ed26b6fd`, `6af54083` sur le socle `origin/main` (travaux Saturn inclus). Arbre suivi propre. |
 
 **Étapes A et B livrées** :
 
@@ -191,6 +191,24 @@ section, consigner les preuves dans le journal concerné, puis s'arrêter.
   `Little Wizard` non validé (quota `/tmp`) ; fixture GBA d'écriture
   persistante de sauvegarde absente.
 
+**Étape 8 validée (28 décembre 2026)** :
+
+- `Little Wizard (eng).zpk` (archive extraite hors dépôt, état 10, trames
+  11–40, image SmartMedia `.smc` directe car la synchronisation FAT de la
+  carte répertoire échoue après les écritures du jeu) : pixels, audio, EEPROM,
+  `media.tsv` et `card.hash` identiques sur 30 trames, SDRAM différente de
+  19 octets seulement, état final registres/CPSR identique ; cycles et
+  exceptions VBlank identiques, 6 lignes VBlank transitoires sur
+  CPSR/r0–r14. Fidèle `20 012 400` pas contre port `7 065 935`,
+  `fallback=0`/`exceptions=0`. `perf stat -e instructions:u` avec hachage
+  média : fidèle `12 447 169 465` instructions en `0,9819 s` contre port
+  `1 114 988 402` en `0,2390 s` (×11,2 instructions, ×4,1 temps).
+- Limites restantes : synchronisation de carte répertoire FAT à contourner par
+  image `.smc` directe pour ce jeu ; formes ARM/Thumb non modélisées ;
+  divergence j59 par coalescence d'IRQ de timers ; écarts transitoires
+  d'images des autres jeux et SDRAM non identique ; fixture GBA d'écriture
+  persistante de sauvegarde absente.
+
 **Architecture actuelle de deepeel** :
 
 - GP32 : `deepeel_gp32` prend le runtime de `../m0boy/targets/gp32/runtime`,
@@ -339,27 +357,25 @@ reçu M1/V1–V35 ni GP32 j57–j59. Ne pas s'appuyer sur ces lignes anciennes.
 
 ### Prochaine action vérifiable
 
-**Étapes A, B, 3, 4, 5, 6 et 7 terminées dans le périmètre disponible.** Le
+**Étapes A, B, 3, 4, 5, 6, 7 et 8 terminées dans le périmètre disponible.** Le
 portage ARM (`M0_ARM_PORT`) ne compte plus les cycles, porte les attentes
 ARM/Thumb et GP32, tarife les accès MMIO GP32, propage les constantes vers les
 périphériques directs, forme les fonctions ARM/Thumb avec appels internes,
 boucles, MUL, LDM/STM et transferts conditionnels gardés, et avance directement
 aux événements d'affichage pour les attentes HLE GP32, tout en conservant
-l'aiguilleur résiduel. La validation de l'étape 7 couvre Pinball Dreams
-j58/j59, `Dyhard` et `Dungeon and Guarder`, les fixtures GBA ARM/Thumb/DMA et
-la fixture vidéo ; les mesures `perf` des ZPK excluent désormais la
-synchronisation Python de carte.
+l'aiguilleur résiduel. La validation des étapes 7–8 couvre Pinball Dreams
+j58/j59, `Dyhard`, `Dungeon and Guarder` et `Little Wizard`, les fixtures GBA
+ARM/Thumb/DMA et la fixture vidéo ; les mesures `perf` des ZPK et de Little
+Wizard excluent désormais la synchronisation Python de carte.
 
-**Prochaine étape vérifiable** : valider `Little Wizard (eng).zpk` avec une
-image SmartMedia directe (l'archive et `unrar` sont disponibles, le quota
-`/tmp` ayant bloqué la synchronisation par répertoire) : état 10, trames
-11–40, comparaison images/audio/EEPROM/carte au fidèle avec `GP32_VERIFY_MEDIA`
-et mesure `perf stat -e instructions:u` sur image `.smc` ; consigner le
-premier écart et les limites. Backlog non bloquant : formes ARM/Thumb encore
-non modélisées (indirects, SWI/coprocesseur, LDM/STM avec base dans la liste
-et writeback), fixture GBA d'écriture persistante de sauvegarde, réduction du
-coût hôte restant, divergence j59 par coalescence d'IRQ de timers, filtre V23,
-mode HD affine et capture GPU multi-travailleurs.
+**Prochaine étape vérifiable** : ajouter une fixture GBA d'écriture
+persistante de sauvegarde (elle manque encore au port) et comparer le fichier
+de sauvegarde et les images/sons fidèle/port. Backlog non bloquant : formes
+ARM/Thumb encore non modélisées (indirects, SWI/coprocesseur, LDM/STM avec
+base dans la liste et writeback), synchronisation FAT de carte répertoire pour
+Little Wizard (l'image `.smc` directe est validée), réduction du coût hôte
+restant, divergence j59 par coalescence d'IRQ de timers, filtre V23, mode HD
+affine et capture GPU multi-travailleurs.
 
 ### Rituel de mise à jour
 

@@ -2312,3 +2312,21 @@ Limites : formes non formées (indirects, SWI/coprocesseur, `LDM/STM` avec base
 dans la liste et writeback), `Little Wizard` à valider, divergence j59 par
 timers, écarts transitoires d'images, SDRAM non identique, sauvegarde GBA
 persistante non couverte.
+
+
+<a id="etape-8-portage"></a>
+## Étape 8 — validation de Little Wizard (28 décembre 2026)
+
+Validation du port ARM (`M0_ARM_PORT`, `m0boy 6af54083`) sur
+`Little Wizard (eng).zpk`, état 10, trames 11–40, avec une image SmartMedia
+`.smc` directe (la carte répertoire échoue à la synchronisation FAT après les
+écritures du jeu). Fidèle et port donnent des pixels, un audio, une EEPROM, un
+`media.tsv` et un `card.hash` identiques sur les 30 trames, avec seulement
+19 octets de SDRAM différents et le même état final registres/CPSR ; cycles et
+exceptions VBlank identiques, 6 lignes VBlank différant transitoirement sur
+CPSR/r0–r14. Le port exécute `7 065 935` pas contre `20 012 400` sans repli
+ni exception. `perf stat -e instructions:u` avec hachage média : fidèle
+`12 447 169 465` instructions en `0,9819 s` contre port `1 114 988 402` en
+`0,2390 s` (×11,2 instructions, ×4,1 temps). Preuve détaillée dans le
+[journal GP32](JOURNAL.fr.md#étape-8--validation-de-little-wizard-28-décembre-2026).
+Prochaine action vérifiable : fixture GBA d'écriture persistante de sauvegarde.

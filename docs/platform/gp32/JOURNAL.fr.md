@@ -323,3 +323,33 @@ résultat et la prochaine action sont dans le
   timers ; écarts transitoires d'images et SDRAM non identique ; fixture GBA
   d'écriture persistante de sauvegarde absente. Les mesures hôte restent des
   observations de l'outil (avec hachage média), pas des mesures matérielles.
+
+
+## Étape 8 — validation de Little Wizard (28 décembre 2026)
+
+- **Extraction et carte** : archive `Little Wizard (eng).rar` extraite hors dépôt
+  (`Little Wizard (eng).zpk`, 10 767 253 octets). La synchronisation de carte
+  répertoire échoue à la fermeture après écriture du jeu (`mcopy` :
+  `Fat problem while decoding 6340 0`, `Streamcache allocation problem:: 4`,
+  image conservée par l'hôte) ; la validation et les mesures utilisent donc une
+  image SmartMedia `.smc` directe construite une fois avec `sync_card.py build`
+  depuis l'état de carte au checkpoint 10, avec une copie identique pour le
+  fidèle et le port.
+- **Validation** (état 10, trames 11–40, entrées nulles, `GP32_VERIFY_MEDIA=1`) :
+  les 30 trames ont des pixels, un audio (nombre et hachage), une EEPROM,
+  `media.tsv` et un `card.hash` identiques ; la SDRAM ne diffère que de
+  **19 octets** ; l'état final `regs`/`cpsr` est identique. Les cycles et
+  exceptions des 30 VBlank sont identiques ; 6 lignes VBlank diffèrent
+  transitoirement sur CPSR/r0–r14 (première trame 11). Fidèle
+  `executed=20 012 400`, port `7 065 935`, `fallback=0` et `exceptions=0` des
+  deux côtés.
+- **Coût hôte** (`perf stat -e instructions:u`, image `.smc` directe, hachage
+  média actif) : fidèle `12 447 169 465` instructions en `0,9819 s` contre port
+  `1 114 988 402` en `0,2390 s`, soit ×11,2 instructions et ×4,1 de temps. Le
+  port n'a aucun repli ; l'écart de 19 octets de SDRAM et les 6 VBlank
+  transitoires restent les seules différences observées.
+- **Limites** : la synchronisation de carte par répertoire reste sensible aux
+  écritures FAT de Little Wizard (l'image `.smc` directe contourne le problème,
+  sans changer l'émulation) ; les formes ARM/Thumb non modélisées, la
+  divergence j59 par timers, les écarts transitoires d'images des autres jeux
+  et l'absence de fixture GBA de sauvegarde persistante restent ouvertes.
