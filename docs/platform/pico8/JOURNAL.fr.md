@@ -701,3 +701,23 @@ Natifs dans p8lib.c : 64 nombres en virgule fixe, nom de 1 à 64 caractères (le
 Référence : le [manuel PICO-8](https://www.lexaloffle.com/dl/docs/pico-8_manual.html) dit que cartdata renvoie true quand des données ont été chargées ; femto8 renvoie true à toute première ouverture. Le manuel est suivi, et ce retour n'est pas comparé à femto8.
 
 `python3 -B tests/pico8_desync.py` vert (scénario cartdata, 600 trames), CTest 1/1. Relecture vérifiée à la main sur hôte : trois lancements de p8_host relisent et incrémentent la valeur. Non vérifié : stockage sur console, indices hors limites, partage avec peek et poke à 0x5E00.
+
+<a id="p03p"></a>
+## 2026-12-28 — P03 — Instructions hôte par image, femto8 contre natif
+
+`python3 -B tools/pico8_vs_femto.py CART... --frames 600` : les deux programmes en `-O2`, même harnais, `perf record -e instructions:u`, écriture de la trace retirée, audio compté à part. Cartouches de `femto8/carts`, hôte Linux x86-64.
+
+| Cartouche | femto8 | natif | rapport |
+|---|---:|---:|---:|
+| Celeste | 3719 k | 1019 k | 3,6 |
+| Evening Train Ride | 2393 k | 440 k | 5,4 |
+| Hello World | 1265 k | 410 k | 3,1 |
+| Maze | 67 k | 31 k | 2,2 |
+| Picad | 55 k | 27 k | 2,0 |
+| time, sspr, sfxtest | 390 à 424 k | 34 à 41 k | 10 à 12 |
+| zoomtest | 527 k | 106 k | 5,0 |
+| stattest | 5790 k | 392 k | 14,8 |
+
+Limites : l'égalité des écrans n'a pas été contrôlée pendant cette mesure (Celeste l'est par le test de bout en bout) ; les valeurs de femto8 comprennent son propre chemin graphique ; aucune mesure ARM.
+
+Recensement pour P03o, échecs du natif ou du harnais sur ces cartouches : Desert Drift (mémoire épuisée à la trame 0), Hunting Grounds et sfxmusictest (appel d'une valeur nil), tests (PEEK non compilé), Super Oval (p8c refuse), soundlooptest et touchtest (initialisation Lua du harnais), Pentagram (assertion de femto8).
